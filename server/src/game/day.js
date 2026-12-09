@@ -98,6 +98,7 @@ function newDay(g, st) {
   try { g.firm.newDay(); } catch (e) { console.warn('[firma]', e.message); }   // Spielerfirmen: Startup-Zahlen, Splits, Ende
   try { g.spinoff.newDay(); } catch (e) { console.warn('[abspaltung]', e.message); }
   try { g.merger.newDay(); } catch (e) { console.warn('[fusion]', e.message); }
+  try { g.npcProd?.newDay(); } catch (e) { console.warn('[produkte]', e.message); }   // Produkte & Forschung (npcproducts.js)
   try { g.agm.newDay(); } catch (e) { console.warn('[hv]', e.message); }
   try { g.mktai?.newDay(); } catch (e) { console.warn('[märkte/ki]', e.message); }   // Protokoll, Rohstoffbericht, Bescheide (mktai.js)
   try { g.after.onNewDay(); } catch (e) { console.warn('[feierabend]', e.message); }

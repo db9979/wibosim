@@ -24,6 +24,7 @@ import { moreDiag } from './eink/morepages.js';
 import { akkuDiag } from './eink/akku.js';
 import { diag as legacyDiag } from './firmlegacy.js';
 import { diag as diagNet } from './firmnet.js';
+import { hasStrategyModule } from './npchooks.js';
 
 const DAY = 86_400_000;
 const humansOf = (g) => [...g.players.values()].filter((p) => !p.rival);
@@ -222,6 +223,21 @@ registerDiagnose('ereignisse', (c) => {
   covers: ['core:events', 'meta:ipo', 'meta:credit', 'meta:delist', 'meta:splits', 'meta:merger', 'meta:spinoff', 'meta:corp', 'meta:agm', 'meta:evt',
     'modul:ipo', 'modul:credit', 'modul:delist', 'modul:splits', 'modul:merger', 'modul:spinoff', 'modul:corp', 'modul:agm', 'modul:evt', 'modul:achievements'],
 });
+
+// ================================================================ Produkte & Forschung, Firmenmeldungen aus echten Nachrichten
+registerDiagnose('produkte', (c) => {
+  const g = c.g;
+  const p = safe(() => g.npcProd.diag(), null), r = safe(() => g.npcRss.diag(), null);
+  const log = safe(() => g.npcRss.snapshot().log, []) ?? [];
+  return {
+    an: { produkte: !!g.cfg.npcProducts, meldungen: !!g.cfg.npcRssEvents, strategiemodul: hasStrategyModule() },
+    produkte: p,
+    laufend: safe(() => g.npcProd.pending.map((x) => ({ symbol: x.symbol, art: x.kind, tag: x.day, chance: x.p, auf: x.up, ab: x.down, quelle: x.source })), []),
+    meldungen: r,
+    // Zuordnung ohne die Schlagzeile selbst (fremder Text): Art, Branche, Ziel oder Grund
+    zuordnung: log.slice(0, 30).map((e) => ({ tag: e.day, art: e.kind, branche: e.sector ?? null, symbol: e.symbol ?? null, platziert: e.placed ?? null, grund: e.why ?? null, wirkung: e.scale ?? null })),
+  };
+}, { label: 'Produkte & Forschung der Computerfirmen, Firmenmeldungen aus echten Nachrichten', covers: ['meta:npcProd', 'modul:npcProd', 'meta:npcRss', 'modul:npcRss'] });
 
 // ================================================================ Geldströme
 registerDiagnose('geldstroeme', (c) => {

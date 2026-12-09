@@ -246,7 +246,7 @@ export function company(g, symbol, pid = null) {
     status: g.ex.status(s), volaEndsAt: s.volaEndsAt || 0, indicative: s.indicative, lastAuction: s.lastAuction,
     news: g.news.filter((n) => n.symbol === symbol || n.affected?.includes(symbol) || n.sectors?.includes(s.sector)).slice(0, 15),
     dailyBars: g.store.dailyBars(symbol, 120),
-    kind: 'stock', corporate: { ...g.corp.view(symbol, pid), spinoff: g.spinoff.view(symbol, pid), merger: g.merger.view(symbol, pid) },
+    kind: 'stock', corporate: { ...g.corp.view(symbol, pid), spinoff: g.spinoff.view(symbol, pid), merger: g.merger.view(symbol, pid), products: g.npcProd?.view(symbol) ?? null },
     oilSens: SECTORS[s.sector].oil, gasSens: s.gasSens ?? SECTORS[s.sector].gas ?? 0, fxSens: SECTORS[s.sector].fx,
     ministry: MINISTRIES.find((m) => m.sectors.includes(s.sector))?.name ?? null,
     seg: g.indices.segOf(symbol), liq: s.liq ?? 1, indexWeights: g.indices.weightsOf(symbol),
@@ -397,6 +397,7 @@ export function calendar(g, p = null) {
   items.push(...g.pol.calendarItems());
   items.push(...g.corp.calendarItems(at));
   items.push(...g.spinoff.calendarItems(at), ...g.merger.calendarItems(at));
+  items.push(...(g.npcProd?.calendarItems(at) ?? []));   // Produkttermine (npcproducts.js)
   items.push(...g.credit.calendarItems(at));
   items.push(...g.agm.calendarItems());
   items.push(...g.splits.calendarItems(at));

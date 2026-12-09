@@ -243,6 +243,14 @@ const GAME_SCHEMA = {
   mergerEveryDays:   [45, { group: 'Abspaltung & Fusion', label: 'Eine Fusion etwa alle (0 = nie)', unit: 'Handelstage', min: 0, max: 500 }],
   mergerDays:        [6, { group: 'Abspaltung & Fusion', label: 'Dauer von der Ankündigung bis zum Vollzug (Hauptversammlung zur Hälfte)', unit: 'Handelstage', min: 2, max: 30 }],
   mergerFailProb:    [0.15, { group: 'Abspaltung & Fusion', label: 'Wahrscheinlichkeit, dass eine Fusion scheitert (Hauptversammlung oder Kartellamt)', unit: 'Anteil', min: 0, max: 0.9 }],
+  // Produkte & Forschung der Computerfirmen (npcproducts.js) und Firmenmeldungen aus echten Nachrichten (npcrss.js); in Tests nur auf Anforderung
+  npcProducts:        [process.env.NODE_ENV !== 'test', { group: 'Unternehmen: Produkte, Zukäufe & Meldungen', label: 'Computerfirmen bringen Produkte heraus, forschen, warten auf Genehmigungen, gewinnen und verlieren Aufträge (angekündigte Termine im Kalender)' }],
+  npcProductsPerYear: [1.5, { group: 'Unternehmen: Produkte, Zukäufe & Meldungen', label: 'Produktereignisse je Firma und Spieljahr im Mittel (Strategie und Lebensphase verschieben das)', unit: 'je Firma', min: 0, max: 12 }],
+  npcRssEvents:       [process.env.NODE_ENV !== 'test', { group: 'Unternehmen: Produkte, Zukäufe & Meldungen', label: 'Echte Meldungen über einzelne Unternehmen (Produktstart, Chefwechsel, Umbau, Gewinnwarnung, Zukauf, Rückruf, Großauftrag) werden bei einer fiktiven Firma derselben Branche nachgespielt' }],
+  npcRssPerDay:       [2, { group: 'Unternehmen: Produkte, Zukäufe & Meldungen', label: 'Höchstens so viele Firmenmeldungen aus echten Nachrichten je Handelstag', unit: 'Meldungen', min: 0, max: 20 }],
+  npcRssCoolFirmH:    [24, { group: 'Unternehmen: Produkte, Zukäufe & Meldungen', label: 'Sperrfrist je Firma nach einer Firmenmeldung aus echten Nachrichten', unit: 'Stunden', min: 0, max: 720 }],
+  npcRssCoolKindH:    [168, { group: 'Unternehmen: Produkte, Zukäufe & Meldungen', label: 'Sperrfrist je Firma und Art (z. B. zweiter Rückruf derselben Firma)', unit: 'Stunden', min: 0, max: 2160 }],
+  npcRssTakeoverDays: [63, { group: 'Unternehmen: Produkte, Zukäufe & Meldungen', label: 'Übernahmeangebot aus einer echten Zukaufsmeldung höchstens alle (0 = nie)', unit: 'Handelstage', min: 0, max: 500 }],
   // Rückzug von der Börse (delist.js); in Tests ohne Zufall, damit Sanierung und Übernahme vorhersagbar bleiben
   delistInsolvency:     [true, { group: 'Börsenrückzug', label: 'Insolvenz kann zur Abwicklung und zum Rückzug von der Börse führen (sonst immer Sanierung)' }],
   delistMinRecovery:    [0.22, { group: 'Börsenrückzug', label: 'Abwicklung, wenn der Restwert der Anleihen höchstens so hoch ist (Vermögen deckt die Schulden kaum)', unit: 'Anteil', min: 0, max: 0.5 }],

@@ -97,6 +97,7 @@ function mergerHtml(c, x) {
       <div><small>${gl('Spanne', 'Spanne')} bis zum Umtauschwert</small><b class="${spread === null ? '' : dirCls(spread)}">${spread === null ? '–' : pct(spread, 1)}</b></div>
       <div><small>Chance auf Vollzug</small><b>${frac(x.probability, 0)}</b><small>${voteDone ? 'nach Zustimmung der HV' : 'HV und Prüfung zusammen'}</small></div>
     </div>
+    ${x.why ? `<p class="small">Hintergrund: ${esc(x.why)}.</p>` : ''}
     <div class="ca-spread" aria-hidden="true"><span class="ca-spread-bar" style="width:${pos.toFixed(1)}%"></span><span class="ca-spread-mark"></span></div>
     <div class="ca-spread-lbl small"><span>Kurs ${eur(x.targetLast)}</span><span>Umtauschwert ${eur(x.exchangeValue)}</span></div>
     ${own}

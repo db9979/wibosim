@@ -7,6 +7,7 @@
 import { XMLParser } from 'fast-xml-parser';
 import { analyze } from './newsanalysis.js';
 import { RECOMMENDED_FEEDS, CUSTOM_WEIGHT, feedInfo, interleaveByHost } from './feeds.js';
+import { classifyHeadline } from './npcrss.js';
 
 export { analyze };
 
@@ -192,7 +193,7 @@ export async function fetchFeed(url, { timeoutMs = 10_000 } = {}) {
 export function newsItem(it, a, info, quiet = false) {
   return {
     id: String(it.key), title: it.title, source: String(info?.name || it.source || ''), url: typeof it.link === 'string' ? it.link : null,
-    real: true, weight: info?.weight ?? CUSTOM_WEIGHT, sentiment: quiet ? 0 : a.sentiment, sectors: a.sectors, ts: Date.now(),
+    real: true, weight: info?.weight ?? CUSTOM_WEIGHT, sentiment: quiet ? 0 : a.sentiment, sectors: a.sectors, ts: Date.now(), ...(quiet ? { quiet: true } : {}),
     analysis: { by: a.by, topics: quiet ? {} : a.topics, sectorImpact: a.sectorImpact, strength: a.strength, reasons: a.reasons, relevant: a.relevant,
       region: a.region, regionBy: a.regionBy, home: a.home },
   };
@@ -233,7 +234,10 @@ export async function checkFeeds(urls, { timeoutMs = 8_000, parallel = 4, now = 
       r.share = rated.length ? r.recognized / rated.length : 0;
       // fünf Beispiele: zuerst die mit erkannter Wirkung, dann die übrigen
       r.samples = [...rated.filter((x) => x.a.relevant), ...rated.filter((x) => !x.a.relevant)].slice(0, 5)
-        .map(({ title, a }) => ({ title, relevant: a.relevant, sentiment: a.sentiment, topics: a.topics, sectors: a.sectors, region: a.region, regionBy: a.regionBy }));
+        .map(({ title, a }) => ({ title, relevant: a.relevant, sentiment: a.sentiment, topics: a.topics, sectors: a.sectors, region: a.region, regionBy: a.regionBy, firm: classifyHeadline(title) }));
+      // Firmenmeldungen (npcrss.js): welche Schlagzeilen würden als Ereignis bei einer fiktiven Firma nachgespielt?
+      r.firmEvents = rated.map(({ title, a }) => ({ title, c: classifyHeadline(title), sector: a.sectors?.[0] ?? null })).filter((x) => x.c)
+        .slice(0, 8).map((x) => ({ title: x.title, kind: x.c.kind, label: x.c.label, sign: x.c.sign, sector: x.sector }));
       // Herkunft der Region über alle geprüften Meldungen (wort/quelle/standard – die Prüfung nutzt kein Sprachmodell)
       r.regionBy = {};
       for (const { a } of rated) r.regionBy[a.regionBy] = (r.regionBy[a.regionBy] ?? 0) + 1;

@@ -91,6 +91,8 @@ export function installAdmin(app, ctx) {
   app.get('/api/admin/marks', admin, wrap(() => game.marks.view()));
   app.get('/api/admin/firms', admin, wrap(() => game.firm.adminView()));   // Spielerfirmen (firm.js): Übersicht; Beenden als Admin-Aktion „firmClose“
   app.get('/api/admin/evt', admin, wrap(() => game.evt.adminView()));   // Sonderereignisse: Plan, Wochenend-Turnier, Finalwoche
+  // Produkte & Forschung der Computerfirmen und Zuordnung echter Firmenmeldungen (Schlagzeile → platziertes Ereignis)
+  app.get('/api/admin/npcevents', admin, wrap(() => ({ products: game.npcProd?.adminView?.() ?? null, rss: game.npcRss?.adminView?.() ?? null })));
   expAdminRoutes(app, { admin, wrap, game, audit: (who, what, d) => store.audit(who, what, d) });   // Leserbriefe (letters.js)
   app.get('/api/admin/energy', admin, wrap(() => ({ energy: game.energy.adminView(), feed: energyFeed.statusView() })));
   let energyManualAt = 0;

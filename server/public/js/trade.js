@@ -865,6 +865,7 @@ function corpHtml(c) {
         <div><small>Angedient (Spieler)</small><b>${int(o.tenderedTotal)} St.</b></div>
         ${target ? `<div><small>Kurs → Angebot</small><b>${pct((o.price / c.last - 1) * 100, 1)}</b></div>` : ''}
       </div>
+      ${o.why ? `<p class="small">Hintergrund: ${esc(o.why.charAt(0).toUpperCase() + o.why.slice(1))}.${o.hostile === true ? ' Der Vorstand lehnt ab – <b>feindliches Angebot</b> (geringere Erfolgschance).' : o.hostile === false ? ' Der Vorstand begrüßt das Angebot.' : ''}</p>` : ''}
       <p class="small">${o.partial ? 'Teilangebot einer Spielerfirma an den Streubesitz: gekauft wird höchstens bis knapp unter 30 % (kein Pflichtangebot), bei Überzeichnung anteilig – der Rest bleibt im Depot. Die Gründergruppe behält die Mehrheit.' : o.authority ? `Prüfung durch das <b>${esc(o.authority)}</b> (gleiche Branche) – kann den Zusammenschluss untersagen.` : 'Keine kartellrechtliche Prüfung (verschiedene Branchen).'}</p>
       ${tender}</div>`);
   }
@@ -880,6 +881,21 @@ function corpHtml(c) {
         <div><small>bei Misserfolg</small><b class="down">▼ ${pct(-t.down * 100, 0)}</b></div>
       </div>
       <p class="muted small">Wirkung auf den Unternehmenswert. Der Kurs preist die Erfolgschance schon ein – bei der Veröffentlichung bewegt er sich nur um die Überraschung.</p></div>`);
+  }
+  const pr = k.products;
+  if (pr?.pending?.length || pr?.recent?.length) {
+    const next = (pr.pending ?? []).map((x) => `<div class="kpis">
+        <div><small>${esc(x.label)}</small><b>„${esc(x.name)}“</b></div>
+        <div><small>Termin</small><b>${x.daysLeft <= 0 ? 'heute' : `in ${int(x.daysLeft)} T`}</b><small>${esc(dayLbl(x.day))}</small></div>
+        <div><small>Erfolgschance</small><b>${frac(x.probability, 0)}</b></div>
+        <div><small>bei Erfolg</small><b class="up">▲ ${pct(x.up * 100, 1)}</b></div>
+        <div><small>bei Misserfolg</small><b class="down">▼ ${pct(-x.down * 100, 1)}</b></div>
+      </div>`).join('');
+    const last = (pr.recent ?? []).slice(0, 4).map((h) => `<li><span class="muted">${esc(dayLbl(h.day))} ·</span> <span class="${h.ok ? 'up' : 'down'}">${h.ok ? 'Erfolg' : 'Rückschlag'}</span> ${esc(h.title)}</li>`).join('');
+    out.push(`<div class="corp-box">
+      <h3 class="h4">${icon('sparkles', { size: 16 })} ${gl('Produkte & Forschung')}</h3>
+      ${next}${next ? '<p class="muted small">Wirkung auf das Gewinnniveau. Der Kurs preist die Erfolgschance schon ein – am Termin bewegt er sich nur um die Überraschung. Der Termin steht auch im Kalender.</p>' : ''}
+      ${last ? `<ul class="plain small">${last}</ul>` : ''}</div>`);
   }
   const sp = c.split?.pending;
   if (sp) {
