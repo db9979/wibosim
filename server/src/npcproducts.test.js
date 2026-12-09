@@ -83,6 +83,9 @@ test('Hooks: neutrale Rückfälle ohne Strategiemodul, Schwächezahl und begrenz
     assert.ok(Math.abs(s.fund.g - g0 - Hk.SHOCK_MAX) < 1e-9);
   }
   // Schwäche: drei verfehlte Quartale, schlechtes Rating → deutlich höher
+  // fester Ausgangspunkt (der Startzustand hängt vom Zufall ab): gute Quartale, Note wie zum Start
+  for (const q of s.fund.quarters.slice(-3)) q.surprise = 0.02;
+  s.fund.cr.n = s.fund.cr.ref ?? 8;
   const w0 = Hk.weakness(s);
   for (const q of s.fund.quarters.slice(-3)) q.surprise = -0.05;
   s.fund.cr.n = Math.min(20, (s.fund.cr.ref ?? 8) + 4);

@@ -87,8 +87,11 @@ export function weakness(s) {
 export function isTarget(s) {
   if (!npc(s)) return 0;
   const f = fn('isTarget');
-  if (f) { const v = Number(safe(() => f(s), NaN)); if (Number.isFinite(v)) return clamp(v, 0, 1); }
-  return weakness(s);
+  const w = weakness(s);
+  // mit Strategiemodul (und Strategie an der Firma): Mittel aus Lage (Phase, Umbau, Führung) und Schwäche (Bewertung,
+  // Quartale, Rating) – sonst nur die Schwäche, damit ein abgeschaltetes Modul nicht alle Ziele auf null setzt
+  if (f && s.strat) { const v = Number(safe(() => f(s), NaN)); if (Number.isFinite(v)) return clamp((clamp(v, 0, 1) + w) / 2, 0, 1); }
+  return w;
 }
 
 /** Strategiewechsel anstoßen (npcstrat.js). Liefert true, wenn er angenommen wurde. Ohne Modul: false. */

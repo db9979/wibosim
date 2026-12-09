@@ -2,6 +2,16 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.120.0', date: '2026-12-09', title: 'Lebendige Unternehmen', items: [
+    { type: 'neu', text: 'Jede Firma Wiboriens verfolgt jetzt eine Strategie: Wachstum, Sparkurs, Zukäufe, Dividende oder Umbau. Sie verschiebt Wachstum, Ausschüttung und Verschuldung und steht mit Begründung auf der Aktienseite und im Porträt.' },
+    { type: 'neu', text: 'Vorstände mit Namen und Stil: Nach schwachen Quartalen, Abstufungen, einer verweigerten Entlastung oder langer Amtszeit wechselt die Führung. Danach schwankt die Aktie eine Weile stärker, oft folgen ein Kassensturz oder eine neue Strategie.' },
+    { type: 'neu', text: 'Lebenszyklus: Firmen sind jung, wachsen, werden reif, geraten in den Niedergang – und finden über Umbau oder neue Führung in die Erneuerung.' },
+    { type: 'neu', text: 'Hauptversammlung: Mit dem neuen Gegenantrag „Strategiewechsel“ können Aktionäre eine andere Strategie erzwingen. Wird die Entlastung von einem Block ab 2 % verweigert, ordnet der Aufsichtsrat eine Strategieprüfung an.' },
+    { type: 'neu', text: 'Produkte und Forschung: Firmen kündigen Produktstarts, Behördenentscheide und Forschungsziele mit Termin und Erfolgschance an (im Kalender). Dazu kommen Großaufträge, Verkaufserfolge, Kundenverluste und Rückrufe.' },
+    { type: 'neu', text: 'Übernahmen aus der Lage: Schwache oder günstig bewertete Firmen werden öfter zum Ziel, finanzstarke und zukaufwillige Firmen bieten. Lehnt der Vorstand ab, ist es ein feindliches Angebot mit höherem Aufschlag und geringerer Erfolgschance.' },
+    { type: 'neu', text: 'Echte Wirtschaftsmeldungen (Produktstart, Chefwechsel, Gewinnwarnung, Rückruf, Zukauf, Großauftrag) werden als Ereignis bei einer erfundenen Firma derselben Branche nachgespielt – mit Wirkungsbudget und Sperrfristen.' },
+    { type: 'neu', text: 'Pressemitteilungen der Firmen: Bei wichtigen Ereignissen erscheint eine Ad-hoc-Mitteilung oder eine ausführliche Pressemitteilung mit Zitat des Vorstands, Hintergrund und Ausblick – formuliert vom Sprachmodell, im Ton je nach Lage der Firma. Nachzulesen im Porträt unter „Mitteilungen“ und aufklappbar in den Nachrichten.' },
+  ] },
   { version: '0.119.0', date: '2026-12-09', title: 'Thesen, Fonds und Hauptversammlungen', items: [
     { type: 'neu', text: 'Saisonthese: In den ersten Handelstagen einer Saison legst du dich fest – bis zu drei Aktien oder eine Branche, Richtung (steigt, fällt, schlägt den WIBO-10) und Überzeugung. Gewertet wird zum Saisonende als Karriere-Baustein; zwei volle Treffer in Folge bringen den Titel „Vordenker“.' },
     { type: 'neu', text: 'Clan-Fonds mit Mandat: frei, Dividende, Wachstum oder Absicherung, mit Grenze für die größte Einzelposition. Die Leitung kann bis zu drei Manager benennen.' },

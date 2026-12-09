@@ -124,7 +124,11 @@ test('E-Mail: Börsenbrief-Vorlage – HTML sicher, Textfassung vollständig, Be
     const blk = todoBlock(g, p);
     assert.equal(blk.type, 'list');
     assert.equal(blk.items.length, 8, 'höchstens 8 Einträge');
-    assert.ok(blk.items[0].text.startsWith('Abstimmung im Parlament'), 'Dringlicheres zuerst');
+    // Dringlicheres zuerst: die Abstimmung (Frist in einer Stunde) steht vor den Beobachtungs-Einträgen
+    // (ein anderer Termin mit früherer Frist am selben Tag, etwa der Prognose-Tipp, darf davor stehen – je nach Uhrzeit)
+    const iVote = blk.items.findIndex((x) => x.text.startsWith('Abstimmung im Parlament'));
+    const iWatch = blk.items.findIndex((x) => /^Eintrag \d+$/.test(x.text));
+    assert.ok(iVote >= 0 && (iWatch < 0 || iVote < iWatch), 'Dringlicheres zuerst: ' + JSON.stringify(blk.items.slice(0, 3)));
     assert.ok(blk.items.every((x) => x.dot && x.meta), 'Farbpunkt und Gruppe/Frist je Eintrag');
   } finally { registerTodo('mailtest', () => []); }
   g.pol.vote(p, e.id, true);
