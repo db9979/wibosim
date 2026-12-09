@@ -163,6 +163,7 @@ export function load(g) {
   g.chronicle = new Chronicle(g, meta.chronicle);   // Firmenchronik (chronicle.js)
   g.npcStrat = new NpcStrat(g, meta.npcStrat);      // Strategie, Vorstand und Lebenszyklus der NPC-Firmen (npcstrat.js)
   g.npcGuide = new NpcGuide(g, meta.npcGuide);      // Branchenwettbewerb, Jahresprognose, Investorentag (npcguide.js)
+  g.npcCred = (s) => { const c = !s?.firm && s?.fund ? g.npcGuide?.credOf?.(s) : null; return Number.isFinite(c?.score) ? c.score / 100 : null; };   // Glaubwürdigkeit für die Analystenreaktion (analystreact.js)
   g.splits = new Splits(g, meta.splits);            // Aktiensplit / Zusammenlegung (splits.js)
   g.pendingBarScales = [];                             // Tagesbalken, die mit dem nächsten Speichern bereinigt werden (Split)
   g.agm = new Agm(g, meta.agm);

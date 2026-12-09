@@ -48,6 +48,7 @@ const watchNotes = (p) => (p.inbox ?? []).filter((i) => i.kind === 'watch');
 test('Analystenreaktion: fest aus den Fakten, ohne inneren Wert, Einstufung nach Kurs und Lage', async () => {
   const { g } = await world();
   const s = npcs(g)[0];
+  g.npcCred = null;   // ohne Glaubwürdigkeit (npcguide.js): reine Faktenwirkung
   const x = { kind: 'warning', facts: { expChangePct: -12 }, phase: null, day: 7 };
   const a = AR.assess(g, s, x);
   assert.ok(a, 'Reaktion');
