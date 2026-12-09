@@ -26,6 +26,7 @@ import { showDelisted } from './delisted.js';
 import { corpActionsHtml, corpActionBadge } from './corpactions.js';
 import { chronicleHtml } from './chronicle.js';
 import { stratHtml } from './npcstrat.js';   // Strategie, Vorstand, Lebenszyklus der NPC-Firma
+import { bidWarHtml, campaignBoxHtml, campaignAct } from './pcampaign.js';   // Bieterkampf, Aktionärskampagnen der Spieler
 import { guideHtml } from './npcguide.js';   // Jahresprognose, Glaubwürdigkeit, Investorentag der NPC-Firma
 import { mktListHtml } from './mktai.js';   // Telefonkonferenz, Analysten, HV, Konzernereignisse (Märkte: KI-Texte)
 import { portraitBtn } from './portrait.js';
@@ -847,7 +848,7 @@ function corpHtml(c) {
     const target = o.role === 'target';
     const own = Math.max(0, S.portfolio?.positions?.find((x) => x.symbol === c.symbol)?.qty ?? 0);
     const mine = o.myTender ?? 0;
-    const tender = !target ? `<p class="muted small">${esc(c.name)} ist hier der Bieter. Bieter zahlen im Mittel zu viel – scheitert die Übernahme, erholt sich der Kurs meist etwas.</p>`
+    const tender = !target ? `<p class="muted small">${esc(c.name)} ist hier ${o.role === 'rival' ? 'der Gegenbieter' : 'der Bieter'}. Bieter zahlen im Mittel zu viel – scheitert die Übernahme, erholt sich der Kurs meist etwas.</p>`
       : loggedIn() ? `<div class="tender">
           <p>Deine ${gl('Andienung')}: <b>${int(mine)} St.</b>${mine ? ` → bei Erfolg ${eur(mine * o.price)}` : ''} · Bestand im Hauptdepot: <b>${int(own)} St.</b></p>
           ${own > 0 || mine ? `<div class="inline-form"><label class="sr" for="tenderQty">Stückzahl andienen (0 = zurückziehen)</label>
@@ -872,7 +873,9 @@ function corpHtml(c) {
       ${o.why ? `<p class="small">Hintergrund: ${esc(o.why.charAt(0).toUpperCase() + o.why.slice(1))}.${o.hostile === true ? ' Der Vorstand lehnt ab – <b>feindliches Angebot</b> (geringere Erfolgschance).' : o.hostile === false ? ' Der Vorstand begrüßt das Angebot.' : ''}</p>` : ''}
       <p class="small">${o.partial ? 'Teilangebot einer Spielerfirma an den Streubesitz: gekauft wird höchstens bis knapp unter 30 % (kein Pflichtangebot), bei Überzeichnung anteilig – der Rest bleibt im Depot. Die Gründergruppe behält die Mehrheit.' : o.authority ? `Prüfung durch das <b>${esc(o.authority)}</b> (gleiche Branche) – kann den Zusammenschluss untersagen.` : 'Keine kartellrechtliche Prüfung (verschiedene Branchen).'}</p>
       ${tender}</div>`);
+    if (o.war) out.push(bidWarHtml(c, o, { own, logged: loggedIn() }));   // Bieterkampf: Gegenangebot, Chancen, Andienung bei Bieter B
   }
+  if (k.campaign) out.push(campaignBoxHtml(c, k.campaign, { logged: loggedIn() }));   // Aktionärskampagne (playeractivist.js)
   const t = k.trial;
   if (t) {
     out.push(`<div class="corp-box">
@@ -1993,16 +1996,18 @@ function quickQty(f) {
 
 async function tender(btn) {
   const sym = btn.dataset.sym;
-  const qty = btn.dataset.zero ? 0 : Math.floor(Number($('#tenderQty')?.value ?? 0));
+  const side = btn.dataset.side === 'b' ? 'b' : 'a';   // Bieterkampf: Andienung beim Gegenbieter
+  const qty = btn.dataset.zero ? 0 : Math.floor(Number($(side === 'b' ? '#tenderQtyB' : '#tenderQty')?.value ?? 0));
   if (!Number.isFinite(qty) || qty < 0) { toast('Bitte eine gültige Stückzahl eingeben', 'err'); return; }
-  const o = S.company?.corporate?.offer;
+  const o0 = S.company?.corporate?.offer;
+  const o = side === 'b' && o0?.war ? { ...o0, price: o0.war.price, probability: o0.war.probability } : o0;
   if (qty > 0 && o) {
-    const ok = await ask({ title: 'Aktien andienen?', html: `<p>${int(qty)} × ${esc(sym)} zum Angebotspreis von <b>${eur(o.price)}</b> (zusammen ${eur(qty * o.price)}) andienen.</p><p class="muted small">${o.partial ? `Teilangebot: In ${int(Math.max(0, o.daysLeft))} ${plural(Math.max(0, o.daysLeft), 'Handelstag', 'Handelstagen')} wird zum Angebotspreis zugeteilt – bei Überzeichnung nur anteilig, der Rest bleibt im Depot.` : o.mandatory ? `Pflichtangebot: Die Aktien werden in ${int(Math.max(0, o.daysLeft))} ${plural(Math.max(0, o.daysLeft), 'Handelstag', 'Handelstagen')} zum Angebotspreis ausgebucht (fehlt dem Bieter Geld, anteilig).` : `Gelingt die Übernahme (Erfolgschance ${frac(o.probability, 0)}), werden die Aktien in ${int(Math.max(0, o.daysLeft))} ${plural(Math.max(0, o.daysLeft), 'Handelstag', 'Handelstagen')} ausgebucht.`} Bis dahin kannst du die Andienung ändern oder zurückziehen.</p>`, ok: 'Andienen' });
+    const ok = await ask({ title: 'Aktien andienen?', html: `<p>${int(qty)} × ${esc(sym)} zum Angebotspreis von <b>${eur(o.price)}</b> (zusammen ${eur(qty * o.price)})${o0?.war ? ` bei ${esc(side === 'b' ? o0.war.bidderName : o0.bidderName)} andienen – eine Andienung beim anderen Bieter wird aufgehoben` : ' andienen'}.</p><p class="muted small">${o.partial ? `Teilangebot: In ${int(Math.max(0, o.daysLeft))} ${plural(Math.max(0, o.daysLeft), 'Handelstag', 'Handelstagen')} wird zum Angebotspreis zugeteilt – bei Überzeichnung nur anteilig, der Rest bleibt im Depot.` : o.mandatory ? `Pflichtangebot: Die Aktien werden in ${int(Math.max(0, o.daysLeft))} ${plural(Math.max(0, o.daysLeft), 'Handelstag', 'Handelstagen')} zum Angebotspreis ausgebucht (fehlt dem Bieter Geld, anteilig).` : `Gelingt die Übernahme (Erfolgschance ${frac(o.probability, 0)}), werden die Aktien in ${int(Math.max(0, o.daysLeft))} ${plural(Math.max(0, o.daysLeft), 'Handelstag', 'Handelstagen')} ausgebucht.`} Bis dahin kannst du die Andienung ändern oder zurückziehen.</p>`, ok: 'Andienen' });
     if (!ok) return;
   }
   try {
-    const r = await request('tender', { symbol: sym, qty });
-    toast(qty ? `${int(r.offer?.myTender ?? qty)} ${sym} zu ${eur(o?.price)} angedient.` : `Andienung für ${sym} zurückgezogen.`, 'ok', { title: o?.mandatory ? 'Pflichtangebot' : o?.partial ? 'Teilangebot' : 'Übernahmeangebot' });
+    const r = await request('tender', { symbol: sym, qty, side });
+    toast(qty ? `${int((side === 'b' ? r.offer?.war?.myTender : r.offer?.myTender) ?? qty)} ${sym} zu ${eur(o?.price)} angedient.` : `Andienung für ${sym} zurückgezogen.`, 'ok', { title: o?.mandatory ? 'Pflichtangebot' : o?.partial ? 'Teilangebot' : 'Übernahmeangebot' });
     await loadCompany();
   } catch (err) { toast(err.message, 'err'); }
 }
@@ -2163,6 +2168,7 @@ export function initTrade(nav) {
       return;
     }
     if (act === 'tender') { tender(a); return; }
+    if (act === 'campLaunch' || act === 'campPledge') { campaignAct(a, { request, toast, ask, reload: loadCompany }); return; }
     if (act === 'squeeze') { squeeze(a); return; }
     if (act === 'sym' && a.dataset.sym) { selectSymbol(a.dataset.sym, { go: true }); return; }
     if (act === 'watch') { toggleWatchSym(S.symbol); return; }

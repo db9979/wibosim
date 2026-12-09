@@ -66,6 +66,7 @@ import { Splits } from '../splits.js';
 import { Chronicle } from '../chronicle.js';
 import { NpcStrat } from '../npcstrat.js';
 import { NpcActivists } from '../npcactivist.js';
+import { PlayerActivism } from '../playeractivist.js';
 import { NpcReview } from '../npcreview.js';
 import { Story } from '../story.js';
 import { Firms } from '../firm.js';
@@ -186,6 +187,7 @@ export function load(g) {
   g.firmPress = new FirmPress(g, meta.firmPress);   // Ad-hoc- und Pressemitteilungen der Computerfirmen (firmpress.js)
   g.watchAlerts = new WatchAlerts(g, meta.watchAlerts);   // Watchlist-Alarme zu Firmenereignissen (watchalerts.js)
   g.npcAct = new NpcActivists(g, meta.npcAct);      // aktivistische Großaktionäre der NPC-Firmen (npcactivist.js)
+  g.pAct = new PlayerActivism(g, meta.pAct);        // Aktionärskampagnen von Spielern und Clans (playeractivist.js)
   // Einstiege der Aktivisten für die Watchlist-Alarme (watchalerts.js erwartet {symbol, day, investor, stakePct})
   g.npcActivist = { list: () => (g.npcAct?.list ?? []).map((c) => ({ symbol: c.sym, day: c.day, investor: c.fund, stakePct: Math.round(c.stake * 1000) / 10 })) };
   g.npcRev = new NpcReview(g, meta.npcRev);         // Vorstandszeugnis zum Saisonende (npcreview.js)
@@ -355,6 +357,7 @@ export function metaSnapshot(g, { split = false } = {}) {
     npcStrat: g.npcStrat?.snapshot() ?? null,   // Salz, Ereignisliste (npcstrat.js)
     npcGuide: g.npcGuide?.snapshot() ?? null,   // Salz, Ereignisliste, Zähler (npcguide.js)
     npcAct: g.npcAct?.snapshot() ?? null,       // laufende und beendete Kampagnen der Aktivisten (npcactivist.js)
+    pAct: g.pAct?.snapshot() ?? null,           // Aktionärskampagnen der Spieler, Verkaufsprozesse (playeractivist.js)
     npcRev: g.npcRev?.snapshot() ?? null,       // Ausgangswerte der Saison und Vorstandszeugnisse (npcreview.js)
     pai: g.pai?.snapshot() ?? null,   // Hinweise der Vorprüfung, Glossar-Kontingent (playerai.js)
   };

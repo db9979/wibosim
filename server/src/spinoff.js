@@ -389,6 +389,7 @@ function adjustHistory(g, s, f) {
   for (const o of g.corp?.offers ?? []) {
     if (o.target !== s.symbol) continue;
     o.price = r2(P(o.price));
+    if (o.rival) o.rival.price = r2(P(o.rival.price));   // Gegenangebot (Bieterkampf)
     if (o.basis) o.basis = { ...o.basis, maxPaid: P(o.basis.maxPaid ?? 0), vwap: P(o.basis.vwap ?? 0) };
   }
   for (const m of g.agm?.state?.meetings ?? []) {

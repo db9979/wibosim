@@ -196,7 +196,9 @@ Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr
 | `propose` | `template, sector` (Bausteine siehe `info.billTemplates`) | `{parliament}` – nur Parteimitglieder, eine offene Vorlage je Spieler |
 | `cosign` | `id` (Vorlage; erneut = zurückziehen) | `{parliament}` |
 | `withdrawBill` | `id` | `{parliament}` |
-| `tender` | `symbol, qty` (0 = Andienung zurückziehen) | `{offer}` – Andienung aus dem Hauptdepot bei laufendem Übernahmeangebot |
+| `tender` | `symbol, qty` (0 = Andienung zurückziehen), `side?` (`'a'` Standard, `'b'` = beim Gegenbieter im Bieterkampf) | `{offer}` – Andienung aus dem Hauptdepot bei laufendem Übernahmeangebot; eine Andienung bei einem Bieter hebt die beim anderen auf |
+| `campaignLaunch` | `symbol, demand ('umbau'\|'dividende'\|'vorstand'\|'verkauf'), clan?: boolean, reason?` | `{campaign}` – Aktionärskampagne starten (siehe Abschnitt „Aktionärskampagnen und Bieterkampf“) |
+| `campaignPledge` | `id` oder `symbol`, `side ('pro'\|'contra'\|'none')` | `{campaign}` – einer Kampagne öffentlich anschließen, dagegenstellen oder die Zusage zurückziehen |
 | `squeezeOut` | `symbol, ack` | Squeeze-out durch den Hauptaktionär nach einem Pflichtangebot; ohne `ack` Rückfrage `{needAck: 'squeeze', cost, price, …}`, mit `ack` `{ok, price, cost}`. Konditionen im Firmenabruf unter `stake.squeeze` |
 | `curve` | – | `{curve}` |
 | `company` | `symbol` | `{company}` – bei Anleihen/Rohstoffen/Devisen die Instrumentansicht (siehe unten) |
@@ -1411,6 +1413,68 @@ Firmenporträt `strategy`, Client `public/js/npcstrat.js`); BALANCING.md Abschni
 
 Abschnitt `npcAktivisten`: laufende und beendete Kampagnen, Zähler, Kandidaten; Zeugnisse mit Notenverteilung. Laufende
 Umbauten und vorgemerkte Wende-Käufe stehen im Abschnitt `npcStrategie` (`umbauLaufend`, `wendeKaeufer`).
+
+## Aktionärskampagnen und Bieterkampf (`playeractivist.js`, `corporate.js`, Client `public/js/pcampaign.js`)
+
+Nur für Computerfirmen (NPC-Aktien mit Strategie); BALANCING.md Abschnitt 50.
+
+### Befehle
+
+- `campaignLaunch {symbol, demand, clan?, reason?}` → `{campaign}` (Sicht wie `company.corporate.campaign`). Voraussetzungen:
+  Anteil ab `pActMinPct` % oder Kurswert ab `pActMinValue` € (Zurechnung wie bei den Meldeschwellen; mit `clan: true` die
+  Bestände aller Clan-Mitglieder, starten dürfen Clanleitung und Fondsmanager), keine laufende eigene Kampagne bzw. des
+  Clans, Wartezeit `pActCooldownDays`, keine Kampagne zur Firma (auch kein Aktivistenfonds), kein Leerverkauf, keine
+  Spielerfirma. Bucht die Kampagnenkosten `pActFee` als Buchungsart `campaign` (`side: 'fee'`, Senke).
+- `campaignPledge {id|symbol, side}` → `{campaign}`. Nicht für Initiatoren bzw. Clan-Mitglieder einer Clan-Kampagne, nicht
+  für Konten vom selben Anschluss wie der Initiator; Zusage nur mit Aktien im Hauptdepot (gezählt höchstens der Bestand).
+- `tender {symbol, qty, side?}`: siehe Tabelle oben.
+
+### Datenstrukturen
+
+- `company.corporate.campaign` oder `null` (nur NPC-Aktien mit Strategie): `{on, campaign|null, sale (Verkaufsprozess
+  läuft), mine?, myPledge? ('pro'|'contra'|null), canPledge?, chance? (Weg Vorstand), lockQty? (nur Initiator), launch?
+  {ok, why, clanOk, clanWhy, fee, minPct, minValue, lockQty, demands: [{k, label, text}]}}`.
+- `campaign` (auch `strategy.campaign` im Kasten „Strategie & Vorstand“ und im Porträt): `{id, by, clan, demand,
+  demandLabel, demandText, reason, since, status ('aktiv'|'erfolg'|'gescheitert'|'abgebrochen'), statusText, route
+  ('hv'|'vorstand'), agmFiled, endDay, startPct, support {proPct, contraPct, score, n}, pledges: [{name, side}]}`.
+- `company.corporate.offer` zusätzlich: `role` auch `'rival'` (die Aktie ist Gegenbieter), `raisedFrom`, `raisedDay`
+  (nachgebessert), `rivalGone {bidder, why}` und `war` oder `null`: `{bidder, bidderName, price, premium, probability,
+  knight (weißer Ritter), since, why, authority, tenderedTotal, myTender, oddsA, oddsB, oddsNone, lead ('a'|'b'), expected
+  (nach Chancen gewichteter Wert), acceptA, acceptB (angedient im Verhältnis zum Spielerbestand), playersHeld, raiseOpen,
+  raiseDay, raised, hints[]}`.
+- Hauptversammlung: Gegenanträge einer Kampagne tragen `campaign` (Kampagnen-ID) und `pid` (Initiator); sie verfallen nicht
+  zum Stichtag. Zum Stichtag tragen Initiatoren und Unterstützer ihre Stimme ein (`agm.castInternal`), sofern sie zum Punkt
+  noch nicht selbst abgestimmt haben.
+- Kalender: `Bieterkampf: Ende der Annahmefrist …` und `Bieterkampf: Frist zur Nachbesserung für …`.
+- Mitteilungen (`firmPress.release`): `activist` (Stellungnahme zum Start und zum Ergebnis, Fakten `headline`, `summary`,
+  `partner`), `bid_war` (Ziel, ad hoc), `takeover_offer` (Gegenbieter), `bid_raise` (Nachbesserung, ad hoc).
+- Erfolg `activist_win` („Aktionärsstimme“, Gruppe Firmenleben).
+
+### Server-API (für Module)
+
+- `g.pAct.launch(p, o)`, `g.pAct.pledge(p, o)`, `g.pAct.whyNot(p, stock, {clan})`, `g.pAct.support(c)`, `g.pAct.chance(c, s)`,
+  `g.pAct.view(symbol)`, `g.pAct.stockView(symbol, pid)`, `g.pAct.saleTargets()`, `g.pAct.onSaleOffer(symbol)`,
+  `g.pAct.onAgmAnnounced(m, s)` (aus `agm.announce`), `g.pAct.onAgmCut(m)` (aus dem Stichtag), `g.pAct.noteFill(fill)` (aus
+  `game.recordFill`: Sperre), `g.pAct.newDay()` (aus `economy.newDay`), `g.pAct.diag()`.
+- `agmsocial.fileCampaignCounter(agm, m, {kind ('strategie'|'entlastung'), target, pid, name, campaign, reason})`,
+  `agmsocial.dropCampaignCounter(agm, m, cmId)`.
+- `g.corp.counterBid(offer, bidderSym?)` → `offer.rival` oder `null`, `g.corp.raise(offer)`, `g.corp.dropRival(offer, why)`,
+  `g.corp.rivalCands(offer)`, `g.corp.inDeal(symbol)` (Ziel, Bieter oder Gegenbieter), `g.corp.tenderedOf(offer, pid)`,
+  `g.corp.warDiag()`; `corporate.warOdds(offer)` → `{a, b, lead}`. `g.corp.takeover(target, bidder, {premium: [lo, hi],
+  source})` – Aufschlagsspanne für den Verkaufsprozess.
+- Angebot `o.rival = {bidder, price, premium, p, knight, sameSector, tenders, day, raiseDay, raiseDone?, accept, why}`;
+  `o.raised = {from, day}`; nach dem Abschluss `o.war = {a, aPrice, b, bPrice, knight, raised, win, oddsA, oddsB}`.
+
+### Einstellungen (Gruppe „Unternehmen: Aktivismus & Bieterkampf“)
+
+`pAct` (an), `pActMinPct` (3 %), `pActMinValue` (1.000.000 €, 0 = nur Anteil), `pActFee` (25.000 €), `pActCooldownDays` (63),
+`pActBoardDays` (20), `pActBaseChance` (10 %), `pActFullPct` (10 %), `bidWar` (an), `bidWarChance` (12 %), `bidWarHostileK`
+(2×), `bidWarStepMin` (5 %), `bidWarStepMax` (12 %), `bidWarRaiseChance` (50 %), `bidWarExtendDays` (5).
+
+### Diagnose
+
+Abschnitt `aktivismusBieterkampf`: `kampagnen` (laufend, beendet, Zähler, Verkaufsprozesse) und `bieterkampf` (Zähler
+`gegenangebote`, `nachbesserungen`, `siegA`, `siegB`, `ohne`; laufende Bieterkämpfe mit Chancen).
 
 ## Infomonitor (E-Ink) (`src/routes/eink.js`, `src/eink/`)
 

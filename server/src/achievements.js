@@ -41,6 +41,7 @@ export const ACHIEVEMENTS = {
   sold_before_default:{ icon: 'alarm', title: 'Rettungsboot',   desc: 'Steige höchstens fünf Handelstage vor einer Insolvenz aus – mit Gewinn oder höchstens 10 % Verlust', group: 'corp' },
   short_default: { icon: 'bear', title: 'Pleitegeier',          desc: 'Halte einen Leerverkauf, bis die Firma abgewickelt wird – eingedeckt zu 0 €', group: 'corp' },
   turnaround_bet:{ icon: 'refresh', title: 'Wette auf die Wende', desc: 'Kaufe eine Firma im Niedergang und halte sie, bis sie in derselben Saison in die Erneuerung kommt', group: 'corp' },
+  activist_win:  { icon: 'flag', title: 'Aktionärsstimme',      desc: 'Setze mit einer eigenen Aktionärskampagne (allein oder für deinen Clan) eine Forderung bei einer Computerfirma durch', group: 'corp' },
   corp_chronicler:{ icon: 'book', title: 'Wirtschaftshistoriker', desc: 'Sammle fünf Erfolge aus dem Firmenleben', group: 'corp' },
   // ---- Unternehmer (Spielerfirmen, firm.js / firmgov.js)
   firm_listed:   { icon: 'rocket', title: 'Glockenläuten',        desc: 'Bring deine eigene Firma an die Börse (als Gründer oder Mitgründer)', group: 'firm' },
@@ -159,6 +160,7 @@ export class AchievementHooks {
       case 'soldBeforeDefault': give('sold_before_default'); break;
       case 'squeezeOut': give('squeeze_out'); break;
       case 'turnaroundBet': give('turnaround_bet'); break;
+      case 'campaignWin': give('activist_win'); break;
       case 'splitHeld': give('split_held'); break;
       case 'spinoffReceived': give('spinoff_received'); break;
       case 'mergerConverted': give('merger_converted'); break;

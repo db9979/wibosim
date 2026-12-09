@@ -385,6 +385,8 @@ export class Splits {
       o.price = r4(P(o.price));
       if (o.basis) o.basis = { ...o.basis, maxPaid: r4(P(o.basis.maxPaid ?? 0)), vwap: r4(P(o.basis.vwap ?? 0)) };
       for (const pid of Object.keys(o.tenders ?? {})) o.tenders[pid] = QI(o.tenders[pid]);
+      if (o.rival) { o.rival.price = r4(P(o.rival.price)); for (const pid of Object.keys(o.rival.tenders ?? {})) o.rival.tenders[pid] = QI(o.rival.tenders[pid]); }   // Gegenangebot (Bieterkampf)
+      if (o.raised) o.raised.from = r4(P(o.raised.from));
     }
     for (const m of g.agm?.state?.meetings ?? []) {
       if (m.symbol !== sym || m.status !== 'open') continue;

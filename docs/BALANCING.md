@@ -3589,6 +3589,118 @@ UIDs; Filter; keine Stückzahlen/Kontostände; Schlüssel erzeugen, erneuern, be
 ohne Sitzung, HEAD, 304, 404). Zusätzlich gegen eine unabhängige iCalendar-Bibliothek (Python `icalendar`) gelesen: 93
 Termine, alle UIDs eindeutig.
 
+## 50. Aktivismus der Spieler und Bieterkampf (2026-12-09)
+
+Ziel: Spieler (und Clans) nehmen bei Computerfirmen selbst die Rolle der aktivistischen Großaktionäre aus Abschnitt 45
+ein. Übernahmeangebote bekommen gelegentlich einen zweiten Bieter. Beides bleibt selten und bringt keine neue Kursquelle
+von Gewicht: Kursreaktionen entstehen nur über den eingepreisten Angebotswert (`corporate.adjust`) und die vorhandenen
+Strategie- und Vorstandswechsel.
+
+**Aktionärskampagne (`playeractivist.js`, Schalter `pAct`).** Start auf der Aktienseite (Kasten „Aktionärskampagne“) mit
+genau einer Forderung: Umbau, mehr Dividende, Vorstandswechsel oder Verkauf der Firma.
+- Schwelle: `pActMinPct` (3 %) der Aktien oder ersatzweise `pActMinValue` (1 Mio. €) Kurswert. 3 % einer NPC-Firma sind
+  für Spieler oft Hunderte Millionen; der Wertersatz hält die Funktion erreichbar. Zugerechnet wird wie bei den
+  Meldeschwellen (Hauptdepot, eigene Battle-Depots, selbst verwalteter Clan-Fonds). Ein Clan startet über Gründer oder
+  Fondsmanager; dann zählt der Bestand aller Mitglieder zusammen.
+- Kosten: `pActFee` (25.000 €) als Senke (Buchungsart `campaign`, in den Geldprüfungen von `invchecks.js`). Dazu eine
+  Sperre: Fällt der Bestand des Initiators (bzw. des Clans) unter die Startschwelle (das kleinere Maß aus Anteil und
+  Kurswert), endet die Kampagne sofort, und die Kosten sind verloren.
+- Missbrauchsschutz:
+  - eine laufende Kampagne je Spieler und je Clan;
+  - Wartezeit `pActCooldownDays` (63 Handelstage) nach dem Ende;
+  - eine Kampagne je Firma, nicht neben einem Aktivistenfonds;
+  - keine Spielerfirmen (dort gelten die Anträge aus Abschnitt 41);
+  - in derselben Firma frühestens ein Quartal nach der letzten Kampagne wieder;
+  - kein Start mit Leerverkauf in der Aktie;
+  - keine Kursreaktion beim Start (sonst Ankündigen und Verkaufen).
+- Unterstützung: Andere Aktionäre schließen sich öffentlich an oder stellen sich dagegen.
+  - Konten vom selben Anschluss wie der Initiator sind ausgeschlossen, Clanmitglieder zählen ohnehin.
+  - Gezählt wird nur, was tatsächlich gehalten wird, höchstens die Zusage: auf der Hauptversammlung der Bestand zum
+    Stichtag, beim Vorstand der Bestand am Entscheidungstag.
+- Weg über die Hauptversammlung: Bei Umbau, Dividende oder Vorstandswechsel stellt die Kampagne mit der Einladung einen
+  Gegenantrag, solange die Hauptversammlung der Saison noch aussteht. Das geschieht über
+  `agmsocial.fileCampaignCounter`: „Strategiewechsel“ bzw. „Entlastung verweigern“, ohne Verfall zum Stichtag.
+  - Zum Stichtag stimmen Initiator, Clan und Unterstützer automatisch Ja und die Gegner Nein (`castInternal`). Wer
+    selbst abstimmt, dessen Stimme gilt.
+  - Die Fonds stimmen nach Passung wie in Abschnitt 41.
+  - Angenommen führt zum Wechsel über `npcstrat.change` (`force`, `by: 'kampagne'`) bzw. `ceoChange`.
+- Weg über den Vorstand: gilt sonst und immer beim Verkauf. Der Vorstand antwortet nach `pActBoardDays` (20 Handelstagen)
+  und gibt nach mit
+  Chance = `pActBaseChance` (10 %) + 0,35 × Unterstützung + 0,6 × Passung + 0,25 × Übernahmeneigung, begrenzt auf
+  3–85 %.
+  - Unterstützung = (Zusagen + Initiator − Gegner) / `pActFullPct` (10 %), begrenzt auf 0..1.
+  - Passung: bei Strategieforderungen `fitOf` der Forderung minus `fitOf` der laufenden Strategie; beim Vorstandswechsel
+    nach schwachen Quartalen, Amtszeit, Abschlag und Bonität; beim Verkauf nach `isTarget` und Abschlag.
+  - Die Würfel kommen aus Hashes; die Folge von `Math.random` bleibt unverändert.
+- Verkauf: Gibt der Vorstand nach, beginnt ein Verkaufsprozess. `corporate.newDay` sucht ein Quartal lang mit Chance
+  3/Quartalslänge je Tag ein Übernahmeangebot (`takeover(…, {premium: [0.1, 0.2], source: 'verkauf'})`). Der Aufschlag
+  ist also bescheidener als sonst (20–40 %), und ein Gegenbieter ist doppelt so wahrscheinlich.
+- Ausgabe:
+  - Meldung, Pressemitteilung `activist` der Firma („Vorstand prüft die Forderungen“, „Vorstand kommt den Aktionären
+    entgegen“, „Vorstand weist Forderungen zurück“, „Vorstand leitet Verkaufsprozess ein“), Chronik und Hinweise an
+    Aktionäre und Unterstützer;
+  - Plakette im Strategie-Kasten des Porträts, Termine im Kalender (Antwort des Vorstands);
+  - Erfolg „Aktionärsstimme“ (`activist_win`, Gruppe Firmenleben) für den Initiator einer erfolgreichen Kampagne.
+
+**Bieterkampf (`corporate.js`, Schalter `bidWar`).** Je Übernahmeangebot für eine NPC-Firma wird einmal (am Tag nach dem
+Start) über ein Gegenangebot entschieden.
+- Chance: `bidWarChance` (12 %), bei feindlichen Angeboten × `bidWarHostileK` (2), im Verkaufsprozess × 2.
+- Bieter B: frei (in keinem laufenden Angebot), mindestens doppelt so groß wie das Ziel, gleiche oder benachbarte Branche,
+  `acquirerScore` ≥ 0,6. Ausgewählt wird nach dem Gewicht der normalen Bieterauswahl.
+- Angebot von B:
+  - `bidWarStepMin`–`bidWarStepMax` (5–12 %) über A;
+  - Erfolgschance 0,6 (gleiche Branche, Kartellrisiko) bzw. 0,78 (benachbarte Branche), jeweils ±0,08;
+  - bei feindlichem A ist B der „weiße Ritter“, den der Vorstand begrüßt (+0,05).
+- Ablauf:
+  - Die Frist wird auf mindestens `bidWarExtendDays` (5) Handelstage verlängert.
+  - Zur Hälfte darf A einmal nachbessern, und zwar 2–6 % über B. Chance `bidWarRaiseChance` (50 %) × (0,6 + 0,2 ×
+    `acquirerScore`), begrenzt auf das 0,5- bis 1,4-Fache.
+  - Weitere Runden gibt es nicht.
+- Spieler dienen bei A oder bei B an (die Andienung bei einem hebt die beim anderen auf) oder halten.
+- Entscheidung zum Fristende (`warOdds`): Das höhere Angebot (bei Gleichstand der weiße Ritter) gelingt mit seiner
+  Chance; scheitert es, kommt das andere mit halber Chance zum Zug. Kommt keiner zum Zug, scheitert die Übernahme
+  (Wettbewerbsamt oder verfehlte Annahmeschwelle), und alle Andienungen verfallen.
+- Kurs des Ziels: läuft wie bisher über `adjust` auf den Angebotswert zu, jetzt den nach `warOdds` gewichteten Wert
+  a × Preis A + b × Preis B + (1 − a − b) × innerer Wert.
+- Wirkung auf die Bieter:
+  - B: einmal innerer Wert × (1 − Aufschlag × Größenverhältnis × 0,5), begrenzt auf 1–8 %;
+  - A beim Nachbessern × 0,99;
+  - der unterlegene Bieter × 1,015.
+- Ausgabe:
+  - Meldungen „Gegenangebot: …“, „Bieterkampf um …: … erhöht“ und „Bieterkampf entschieden: …“;
+  - Pressemitteilungen (`takeover_offer` von B, `bid_war` des Ziels, `bid_raise` von A);
+  - Chronik, Hinweise an alle Aktionäre des Ziels, Kalender (Fristende, Frist zur Nachbesserung), Aufgabe in der
+    Todo-Liste;
+  - Kasten „Bieterkampf“ auf der Aktienseite mit Chancen, erwartetem Wert und Andienen bei B.
+- Robustheit: Splits und Abspaltungen skalieren auch Preis und Andienungen von B. Fällt B weg (Rückzug), läuft A weiter.
+  Zieht B zurück, entfällt nur das Gegenangebot.
+
+**Diagnose und Speicherstand.** `meta.pAct` (Kampagnen, Wartezeiten, Verkaufsprozesse) und `meta.corporate.war`
+(Zähler); Diagnoseabschnitt `aktivismusBieterkampf`.
+
+**Messung** (`balance-years --years 2 --seeds 4 --jobs 4`, Stand vorher → nachher; ohne Spieler gibt es keine Kampagnen,
+gemessen wird also der Bieterkampf):
+- WIBO-10 je Spieljahr Ø +4,1 % → +1,3 % (Median +3,5 % → +3,4 %), je Saison Ø +1,0 % → +0,7 %, Tages-SD 1,08 % →
+  1,09 %, Vola 17,2 % → 17,2 %. Die Läufe im Echtzeitmodus streuen von Lauf zu Lauf; der Median bleibt gleich.
+- Übernahmeangebote 2,8 → 2,6 je Jahr, vollzogen 1,5 → 1,6, gescheitert 1,1 → 0,8, Rückzüge durch Übernahme 0,6 → 0,9.
+- Bieterkampf: 0,4 Gegenangebote je Jahr (3 in 8 Spieljahren, 0–1 je Jahr), 0,3 Nachbesserungen, 0,3 Bieterkämpfe mit
+  Sieger. Etwa jedes siebte Angebot bekommt einen Gegenbieter – selten genug, um ein Ereignis zu bleiben.
+- Änderung der Ø-Note je Jahr −0,20 → −0,21; Firmenausfälle 0,5 → 0,5; Strategiewechsel 17,4 → 16,5,
+  Vorstandswechsel 9,4 → 8,6 je Jahr (Zufall).
+- Der `prt2`-Vergleich (`test/fixtures/prt2-before.json`) wich gelegentlich ab, weil ein Gegenangebot die Folge
+  verschob. Die Lösung: `bidWar` und `pAct` sind in `test/prt2sim.js` abgeschaltet, wie zuvor `npcStrat` und die
+  anderen Funktionen.
+
+Tests: `pactivism.test.js`:
+- `warOdds`;
+- Gegenangebot mit Ansichten, Andienen bei B, Nachbesserung und Todo;
+- Abschluss mit Sieg von B;
+- Schalter, Rückzug und Diagnose;
+- Kampagne: Schwelle, Kosten, Grenzen, Sperre und Wartezeit;
+- Vorstandsweg mit Zusagen, Ausschluss gleicher Anschlüsse, Verkaufsprozess, Erfolg und Kalender;
+- Weg über die Hauptversammlung mit automatischen Stimmen und Strategiewechsel;
+- Clan-Kampagne.
+
 ## 52. Steckbrief, Wochenzeitung, Widgets (2026-12-09)
 
 Alles in diesem Abschnitt liest nur – kein Kurs, keine Wahrscheinlichkeit und kein Ertrag ändert sich. Ziel: die Firmen-

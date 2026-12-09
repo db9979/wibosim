@@ -100,7 +100,8 @@ export class Exchange {
       if (qty === cover && cover * px > acc.cash - res.cash + 1e-6) throw new Error('Nicht genug Guthaben zum Eindecken');
       checkCryptoBuy(g, acc, s, qty - cover, px);   // Krypto-Grenze (cryptocap.js)
     } else {
-      const tendered = acc.owner ? 0 : g.corp?.offers.find((x) => x.target === s.symbol)?.tenders?.[acc.id] ?? 0;   // angediente Aktien sind gesperrt
+      const off = acc.owner ? null : g.corp?.offers.find((x) => x.target === s.symbol);
+      const tendered = off ? (off.tenders?.[acc.id] ?? 0) + (off.rival?.tenders?.[acc.id] ?? 0) : 0;   // angediente Aktien sind gesperrt (auch beim Gegenbieter)
       const have = Math.max(0, pos) - (res.sellQty[s.symbol] ?? 0) - tendered;
       const shortQty = qty - Math.max(0, have);
       if (shortQty > 0) {

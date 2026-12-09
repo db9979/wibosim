@@ -773,6 +773,7 @@ export class NpcStrat {
       charge: f.charge < 0 ? r2(-f.charge) : 0,
       umbauTrack: this.#umbauView(st),
       activist: (() => { try { return g.npcAct?.view?.(s.symbol) ?? null; } catch { return null; } })(),
+      campaign: (() => { try { return g.pAct?.view?.(s.symbol) ?? null; } catch { return null; } })(),   // Aktionärskampagne der Spieler (playeractivist.js)
       review: (() => { try { return g.npcRev?.view?.(s.symbol) ?? null; } catch { return null; } })(),
     };
   }

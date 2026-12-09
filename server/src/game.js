@@ -111,6 +111,7 @@ export class Game {
     this.diag?.onFill(f);         // Geldströme je Buchungsart (diaglog.js)
     this.clubs?.noteFill(f);      // Vorlaufhandel: eigene Ausführungen der Fondsmanager (clubs.js)
     try { this.npcStrat?.noteFill?.(f); } catch (e) { console.warn('[strategie]', e.message); }   // Wette auf die Wende: Kauf im Niedergang (npcstrat.js)
+    try { this.pAct?.noteFill?.(f); } catch (e) { console.warn('[kampagne]', e.message); }       // Sperre einer Aktionärskampagne (playeractivist.js)
   }
 
   metaSnapshot(opts) { return loadSave.metaSnapshot(this, opts); }
