@@ -25,6 +25,7 @@ export const CHRON_KIND = {
   earnings: ['bars', 'info', 'Quartalszahlen'],
   warning: ['chart-down', 'down', 'Gewinnwarnung'],
   trial: ['bulb', 'accent', 'Studie'],
+  product: ['sparkles', 'accent', 'Produkte & Forschung'],
   corporate: ['news', 'muted', 'Unternehmensmeldung'],
   founder: ['user', 'accent', 'Gründerfirma'],
   board: ['briefcase', 'info', 'Vorstandssitzung'],
@@ -41,6 +42,7 @@ function toneOf(e) {
   if (e.kind === 'rating') return /angehoben/.test(e.title) ? 'up' : /gesenkt/.test(e.title) ? 'down' : tone;
   if (e.kind === 'dividend') return /gesenkt|ausgesetzt/.test(e.title) ? 'down' : tone;
   if (e.kind === 'earnings') return /verfehlt/.test(e.title) ? 'down' : 'up';
+  if (e.kind === 'product') return /Fehlschlag|Panne|verloren/.test(e.title) ? 'down' : /Erfolg|gewonnen/.test(e.title) ? 'up' : tone;
   return tone;
 }
 

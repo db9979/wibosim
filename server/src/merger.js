@@ -22,6 +22,7 @@ import { ADJACENT } from './corporate.js';
 import { bookIn, cashFraction, whereTxt, cancelBook, adjustConds, adjustAlerts, mergeFunds, battleSymbols, eur, num } from './corpaction.js';
 import { rnd, clamp, uid, r2 } from './util.js';
 import { balanceSnap, BS_HIST_MAX } from './credit.js';
+import { acquirerScore, targetScore, bidderWhy, targetWhy } from './npchooks.js';
 
 const AUTHORITY = 'Wettbewerbsamt Wiborien';
 const MIN_SIZE = 1.5;   // Käufer mindestens anderthalbmal so groß (Börsenwert) wie das Ziel
@@ -117,7 +118,8 @@ export class Merger {
     } else {
       const pool = [...g.stocks.values()].filter((s) => s.kind === 'stock' && !this.#busy(s)).map((s) => ({ s, n: this.buyers(s).length })).filter((x) => x.n > 0);
       if (!pool.length) throw new Error('Kein passendes Paar gefunden');
-      const w = pool.map((x) => Math.sqrt(x.n) / Math.sqrt(x.s.last * x.s.shares / 1e9 + 0.1));   // kleinere Firmen eher Ziel
+      // kleinere und schwache Firmen eher Ziel (Übernahmeneigung aus npcstrat.js bzw. Schwächezahl, npchooks.js)
+      const w = pool.map((x) => Math.sqrt(x.n) / Math.sqrt(x.s.last * x.s.shares / 1e9 + 0.1) * (0.1 + 3 * targetScore(x.s) ** 2));
       let r = Math.random() * w.reduce((a, x) => a + x, 0);
       target = (pool.find((_, i) => (r -= w[i]) <= 0) ?? pool[0]).s;
     }
@@ -131,7 +133,8 @@ export class Merger {
     } else {
       const c = this.buyers(target);
       if (!c.length) throw new Error(`Kein passender Käufer für ${target.symbol}`);
-      const w = c.map((b) => (b.sector === target.sector ? 2 : 1) * Math.sqrt((b.last * b.shares) / (target.last * target.shares)));
+      // Käufer aus der Lage: gleiche Branche, Größe gedämpft, starke Bilanz und Zukaufstrategie
+      const w = c.map((b) => (b.sector === target.sector ? 2 : 1) * ((b.last * b.shares) / (target.last * target.shares)) ** 0.25 * acquirerScore(b));
       let r = Math.random() * w.reduce((a, x) => a + x, 0);
       buyer = c.find((_, i) => (r -= w[i]) <= 0) ?? c[0];
     }
@@ -157,7 +160,10 @@ export class Merger {
     g.econ.bumpVol(target, 2.5); g.econ.bumpVol(buyer, 1.5);
     g.metaDirty = true;
     const ev = ratio * buyer.last;
-    const title = `Fusion angekündigt: ${buyer.name} übernimmt ${target.name} per Aktientausch – ${num(ratio)} ${buyer.symbol}-Aktien je ${target.symbol}-Aktie (Umtauschwert ${eur(ev)}, Aufschlag ${Math.round(premium * 100)} %). Hauptversammlung am Handelstag ${d.voteDay}${sameSector ? `, Prüfung durch das ${AUTHORITY}` : ''}, Vollzug am Handelstag ${d.endDay}.`;
+    // Begründung aus der Lage (npchooks.js): „… sucht Wachstum durch Zukauf, … ist nach drei schwachen Quartalen günstig bewertet“
+    const tw = target.firm ? '' : targetWhy(target);
+    d.why = `${buyer.name} ${bidderWhy(buyer)}${tw ? `, ${target.name} ${tw}` : ''}`;
+    const title = `Fusion angekündigt: ${buyer.name} übernimmt ${target.name} per Aktientausch – ${num(ratio)} ${buyer.symbol}-Aktien je ${target.symbol}-Aktie (Umtauschwert ${eur(ev)}, Aufschlag ${Math.round(premium * 100)} %). ${d.why}. Hauptversammlung am Handelstag ${d.voteDay}${sameSector ? `, Prüfung durch das ${AUTHORITY}` : ''}, Vollzug am Handelstag ${d.endDay}.`;
     const mn = { id: `merger-${d.id}`, title, source: 'Unternehmensmeldung', real: false, sentiment: 0.5, sectors: [target.sector], symbol: target.symbol, affected: [target.symbol, buyer.symbol], ts: Date.now() };
     try { g.mktai?.corpEvent('merger', { title, firma: target.name, partner: buyer.name, issuer: buyer.name, aufschlag: `${Math.round(premium * 100)} %`, sector: target.sector, symbol: target.symbol }, mn); } catch (e) { console.warn('[märkte/ki] fusion', e.message); }   // Pressemitteilung und Einordnung (mktai.js)
     g.addNews(mn, false);
@@ -421,7 +427,7 @@ export class Merger {
     const ev = d.ratio * b.last;
     return {
       role: d.target === symbol ? 'target' : 'buyer', id: d.id, target: d.target, targetName: d.targetName, buyer: d.buyer, buyerName: d.buyerName,
-      ratio: d.ratio, premium: d.premium, probability: d.p, stage: d.stage, announcedDay: d.announcedDay, voteDay: d.voteDay, endDay: d.endDay, day: g.day,
+      ratio: d.ratio, premium: d.premium, probability: d.p, stage: d.stage, why: d.why ?? null, announcedDay: d.announcedDay, voteDay: d.voteDay, endDay: d.endDay, day: g.day,
       daysToVote: d.voteDay - g.day, daysLeft: d.endDay - g.day, authority: d.sameSector ? AUTHORITY : null,
       exchangeValue: r2(ev), targetLast: t.last, buyerLast: b.last, spread: t.last > 0 ? ev / t.last - 1 : null,
       mine: q ? { qty: q, buyerQty: Math.sign(q) * Math.floor(Math.abs(q) * d.ratio + 1e-9) } : null,

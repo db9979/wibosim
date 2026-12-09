@@ -7,6 +7,8 @@ import { startInstitutional } from './bots.js';
 import { applyFill } from './accounts.js';
 import { rnd, clamp, fmt, uid, r2 } from './util.js';
 import { pctTxt, drawAccept } from './delist.js';
+import { acquirerScore, targetScore, bidderWhy, targetWhy, hostileChance, stratOf } from './npchooks.js';
+import { hrand } from './npcproducts.js';
 
 const AUTHORITY = 'Wettbewerbsamt Wiborien';
 // Wertschöpfungsketten für Übernahmen (wer kauft wen bevorzugt)
@@ -157,23 +159,43 @@ export class Corporate {
     return Number.isFinite(s.last) && s.last > 0 && s.shares > 0;
   }
 
-  /** Zufälliges, plausibles Ziel: nur Aktien mit mindestens einem Bieter; kleinere und günstig bewertete Firmen bevorzugt */
+  /**
+   * Ziel aus der Lage: nur Aktien mit mindestens einem Bieter; bevorzugt kleinere und schwache Firmen (Übernahmeneigung
+   * aus npcstrat.js bzw. Schwächezahl: schwache Quartale, günstige Bewertung, schwaches Rating, Niedergang).
+   */
   #pickTarget() {
     const mcap = (s) => s.last * s.shares;
     const pool = this.stocks().filter((s) => this.#free(s)).map((s) => ({ s, n: this.bidders(s).length })).filter((x) => x.n > 0);
     if (!pool.length) return null;
     const med = pool.map((x) => mcap(x.s)).sort((a, b) => a - b)[Math.floor(pool.length / 2)];
-    const w = pool.map(({ s, n }) => {
-      const cheap = s.fv ? clamp(s.fv / s.last - 1, -0.3, 0.5) : 0;    // unter innerem Wert = attraktiv
-      return Math.sqrt(n) * clamp(med / mcap(s), 0.3, 3) * Math.max(0.2, 1 + 2 * cheap);
-    });
+    const w = pool.map(({ s, n }) => Math.sqrt(n) * clamp(med / mcap(s), 0.3, 3) * (0.1 + 3 * targetScore(s) ** 2));
     let r = Math.random() * w.reduce((a, x) => a + x, 0);
     for (let i = 0; i < pool.length; i++) { r -= w[i]; if (r <= 0) return pool[i].s; }
     return pool[0].s;
   }
 
+  /** Gewicht eines Bieters: gleiche Branche doppelt, Größe gedämpft, Stärke als Käufer (Bilanz, Rating, Zukaufstrategie) */
+  bidderWeight(b, target) {
+    const mcap = (s) => s.last * s.shares;
+    return (b.sector === target.sector ? 2 : 1) * (mcap(b) / mcap(target)) ** 0.25 * acquirerScore(b);
+  }
+
+  /**
+   * Ziel für einen vorgegebenen Käufer (Firmenmeldung aus echter Nachricht, npcrss.js): frei, kleiner, gleiche oder
+   * benachbarte Branche, gewichtet nach Übernahmeneigung. u ∈ [0,1) (deterministischer Zufall des Aufrufers).
+   */
+  pickTargetFor(bidder, u = 0.5) {
+    if (!bidder || !this.#free(bidder, 'bidder')) return null;
+    const pool = this.stocks().filter((t) => t !== bidder && !t.firm && this.#free(t) && this.bidders(t).includes(bidder));
+    if (!pool.length) return null;
+    const w = pool.map((t) => 0.1 + targetScore(t));
+    let r = u * w.reduce((a, x) => a + x, 0);
+    for (let i = 0; i < pool.length; i++) { r -= w[i]; if (r <= 0) return pool[i]; }
+    return pool[pool.length - 1];
+  }
+
   /** Übernahmeangebot: ein deutlich größeres Unternehmen bietet für ein kleineres aus derselben/benachbarter Branche */
-  takeover(targetSym, bidderSym) {
+  takeover(targetSym, bidderSym, opts = {}) {
     const g = this.g;
     const target = targetSym ? g.stocks.get(targetSym) : this.#pickTarget();
     if (!target) { if (targetSym) throw new Error('Unbekanntes Ziel'); return null; }
@@ -183,28 +205,37 @@ export class Corporate {
     const busy = (s) => this.offers.some((o) => o.target === s.symbol || o.bidder === s.symbol) || (s.control && g.day <= s.control.untilDay) || !!g.merger?.dealOf?.(s.symbol) || !!g.spinoff?.badge?.(s.symbol);
     if (busy(target)) { if (targetSym) throw new Error(`${target.symbol} steckt bereits in einer Übernahme`); return null; }
     const mcap = (s) => s.last * s.shares;
-    // Bieter: gleiche Branche bevorzugt, größere Firmen eher
+    // Bieter aus der Lage: gleiche Branche bevorzugt, starke Bilanz und Zukaufstrategie (npchooks.acquirerScore)
     const cands = this.bidders(target);
-    const cw = cands.map((b) => (b.sector === target.sector ? 2 : 1) * Math.sqrt(mcap(b) / mcap(target)));
+    const cw = cands.map((b) => this.bidderWeight(b, target));
     let rr = Math.random() * cw.reduce((a, x) => a + x, 0);
     const picked = cands.find((_, i) => (rr -= cw[i]) <= 0) ?? cands[0];
     const bidder = bidderSym ? g.stocks.get(bidderSym) : picked;
     if (!bidder || bidder === target || bidder.kind !== 'stock' || bidder.delisted) { if (targetSym) throw new Error('Kein passender Bieter'); return null; }
     if (busy(bidder)) throw new Error(`${bidder.symbol} steckt bereits in einer Übernahme`);
-    const premium = rnd(0.2, 0.4);
-    const price = r2(target.last * (1 + premium));
+    let premium = rnd(0.2, 0.4);
     const sameSector = bidder.sector === target.sector;
-    const p = r2(clamp((sameSector ? 0.6 : 0.78) + rnd(-0.08, 0.08), 0.3, 0.9));
+    let p = r2(clamp((sameSector ? 0.6 : 0.78) + rnd(-0.08, 0.08), 0.3, 0.9));
+    // Feindlich oder freundlich (eigener Zufall, Math.random bleibt unberührt): Der Vorstand eines Ziels mit Wachstums-
+    // oder Umbaukurs wehrt sich eher – höherer Aufschlag, geringere Erfolgschance; schwache Ziele begrüßen das Angebot.
+    // Spielerfirmen: Der Vorstand empfiehlt über firmgov.js, hier keine Einordnung.
+    const hostile = !target.firm && hrand('takeover', target.symbol, bidder.symbol, g.day) < hostileChance(target);
+    if (!target.firm) { if (hostile) { premium += 0.05; p = r2(clamp(p - 0.12, 0.2, 0.9)); } else p = r2(clamp(p + 0.05, 0.3, 0.92)); }
+    const price = r2(target.last * (1 + premium));
+    const why = [`${bidder.name} ${bidderWhy(bidder)}`, targetWhy(target) ? `${target.name} ${targetWhy(target)}` : ''].filter(Boolean).join(', ');
     const days = Math.max(2, Math.round(this.cfg.quarterDays * 0.4));
-    const o = { id: uid(3), target: target.symbol, bidder: bidder.symbol, price, premium, p, startDay: g.day, endDay: g.day + days, sameSector, tenders: {}, announcedAt: Date.now(), accept: drawAccept(premium) };
+    const o = { id: uid(3), target: target.symbol, bidder: bidder.symbol, price, premium, p, startDay: g.day, endDay: g.day + days, sameSector, tenders: {}, announcedAt: Date.now(), accept: drawAccept(premium),
+      why, ...(target.firm ? {} : { hostile }), ...(opts.source ? { source: String(opts.source).slice(0, 12) } : {}) };
     g.econ.revalue(() => { this.offers.push(o); if (target.firm) g.firm?.onOffer?.(o); });
     // Bieter zahlt im Mittel zu viel – Kursabschlag je nach relativer Größe
     const overpay = premium * (mcap(target) / mcap(bidder)) * 0.5;
     g.econ.shiftFair(bidder, 1 - clamp(overpay, 0.01, 0.08));
     g.econ.bumpVol(target, 3); g.econ.bumpVol(bidder, 1.8);
     this.lastTakeoverDay = g.day;
-    this.#news(target, `Übernahmeangebot: ${bidder.name} bietet ${fmt(price)} € je Aktie für ${target.name} (Aufschlag ${Math.round(premium * 100)} %). Annahmefrist ${days} Handelstage${sameSector ? `, Prüfung durch das ${AUTHORITY}` : ''}.`, 0.6,
-      { affected: [bidder.symbol], kind: 'takeover', short: `Übernahmeangebot von ${bidder.name}: ${fmt(price)} € je Aktie`, data: { bidder: bidder.symbol, price },
+    // Haltung des Vorstands vor der Begründung: kurz, damit sie nie abgeschnitten wird
+    const stance = target.firm ? '' : hostile ? ` Der Vorstand lehnt ab${stratOf(target) === 'wachstum' ? ' (eigener Wachstumskurs)' : stratOf(target) === 'umbau' ? ' (laufender Umbau)' : ''} – ein feindliches Angebot.` : ' Der Vorstand begrüßt das Angebot.';
+    this.#news(target, `Übernahmeangebot: ${bidder.name} bietet ${fmt(price)} € je Aktie für ${target.name} (Aufschlag ${Math.round(premium * 100)} %).${stance} ${why ? `${why.charAt(0).toUpperCase()}${why.slice(1)}.` : ''} Annahmefrist ${days} Handelstage${sameSector ? `, Prüfung durch das ${AUTHORITY}` : ''}.`.replace(/\s+/g, ' '), 0.6,
+      { affected: [bidder.symbol], kind: 'takeover', short: `${hostile ? 'Feindliches ' : ''}Übernahmeangebot von ${bidder.name}: ${fmt(price)} € je Aktie`, data: { bidder: bidder.symbol, price, ...(target.firm ? {} : { hostile }) },
         mkt: { kind: 'takeover', firma: target.name, partner: bidder.name, issuer: bidder.name, aufschlag: `${Math.round(premium * 100)} %`, sector: target.sector, symbol: target.symbol } });
     g.chronicle?.add?.(bidder.symbol, { kind: 'takeover', title: `Übernahmeangebot für ${target.name}: ${fmt(price)} € je Aktie`, data: { target: target.symbol, price } });
     for (const pl of g.players.values()) if ((pl.positions[target.symbol]?.qty ?? 0) > 0) g.notify(pl.id, { kind: 'corporate', title: `Übernahmeangebot für ${target.symbol}`, text: `${bidder.name} bietet ${fmt(price)} € je Aktie. Du kannst deine Aktien in der Unternehmensansicht andienen.`, action: { symbol: target.symbol } });
@@ -316,7 +347,7 @@ export class Corporate {
     const t = this.g.stocks.get(o.target), b = this.g.stocks.get(o.bidder);
     return {
       mandatory: !!o.mandatory, basis: o.basis ?? null, mine: !!o.mandatory && o.bidder === pid, partial: !!o.partial, maxPct: o.partial ? o.maxPct ?? null : null,
-      id: o.id, target: o.target, targetName: t.name, bidder: o.mandatory ? null : o.bidder, bidderName: o.mandatory ? o.bidderName : b.name, price: o.price, premium: o.premium,
+      id: o.id, target: o.target, targetName: t.name, bidder: o.mandatory ? null : o.bidder, why: o.why ?? null, hostile: o.hostile ?? null, bidderName: o.mandatory ? o.bidderName : b.name, price: o.price, premium: o.premium,
       probability: o.p, endDay: o.endDay, daysLeft: o.endDay - this.g.day, authority: o.sameSector ? AUTHORITY : null,
       tenderedTotal: Object.values(o.tenders).reduce((a, x) => a + x, 0), myTender: pid ? o.tenders[pid] ?? 0 : undefined,
     };

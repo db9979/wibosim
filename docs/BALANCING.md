@@ -3019,3 +3019,95 @@ Geldfluss, Austritt, Absage, Aufsichtsratssitz). Soak-Aktionen in `test/soak-run
   kippen und damit den Kursverlauf ändern.
 - Gegenanträge der Rivalen ziehen ihren Zufall aus einem Hash und nicht aus `Math.random`.
 - Ohne Gegenanträge werden die Beschlüsse wie bisher je Punkt sofort umgesetzt, die Zufallsfolge bleibt also gleich.
+
+## 43. Unternehmen: Produkte & Forschung, Übernahmen aus der Lage, Firmenmeldungen aus echten Nachrichten (2026-12-09)
+
+Ziel: Computerfirmen (nicht `s.firm`) entwickeln sich nicht nur über Zufall, Konjunktur und Zufallsereignisse, sondern über
+nachvollziehbare Anlässe: Produkte, Zulassungen, Forschung, Kunden. Übernahmen entstehen aus der Lage der Firmen, und echte
+Wirtschaftsmeldungen landen als Ereignis bei genau einer fiktiven Firma. Alle Werte stehen in der Gruppe
+„Unternehmen: Produkte, Zukäufe & Meldungen“ in `settings.js`.
+
+**Anschluss an `npcstrat.js` (Strategie, Chef, Lebensphase).**
+- `npchooks.js` lädt `./npcstrat.js` dynamisch. Fehlt das Modul, gelten neutrale Werte:
+  - `stratOf`/`phaseOf`/`ceoOf` → `null`, `isAcquirer` → `false`.
+  - `isTarget` → eigene **Schwächezahl** 0..1: 30 % günstige Bewertung (innerer Wert über Kurs), 25 % Rating (Note und
+    Herabstufung gegen die Referenz), 30 % verfehlte Quartale (letzte drei), 10 % schwaches Wachstum, 5 % Gewinnschwäche.
+  - `requestStrategyChange`/`triggerCeoChange` → `false` (nichts passiert).
+  - `addOutlookShock` → eigener, begrenzter Ersatz: Wachstumserwartung ±0,03 je Anstoß (`SHOCK_MAX`), `fund.g` in
+    [−0,05; 0,4], Neubewertung über `econ.revalue`.
+- Liegt `npcstrat.js` vor, wird es ohne weitere Änderung genutzt (`hasStrategyModule()`; Diagnose „produkte“ zeigt es).
+- Für Spielerfirmen und Nicht-Aktien liefern alle Hooks den neutralen Wert.
+
+**Produkte & Forschung (`npcproducts.js`, `npcProducts`, `npcProductsPerYear` = 1,5).**
+- Je Firma und Handelstag: Chance `npcProductsPerYear / daysPerYear × Faktor`, Mindestabstand 0,3 Quartale.
+  - Strategie: wachstum 1,5, umbau 1,4, zukauf 1, dividende 0,8, sparen 0,6. Phase: jung 1,6, wachstum 1,25, reif 0,9,
+    niedergang 0,7, erneuerung 1,3. Ohne `npcstrat.js` ist der Faktor 1.
+- Arten (Mischung): Produktstart 32 %, Behördenentscheid 15 %, Forschungsziel 13 % (alle drei **angekündigt**), Großauftrag
+  12 %, Verkaufserfolg 8 %, Kunde verloren 10 %, Rückruf 10 % (**sofort**). Konsumgüter haben keinen Behördenentscheid.
+- Je Branche eigene Wörter und fiktive Namen (Software-Version, Automodell, Ladenkonzept, Energieprojekt, Wirkstoff …),
+  bevorzugt Marken aus der Firmengeschichte (`story.js`). Pharma-Studien (`corporate.js`) bleiben unverändert.
+- **Erwartungspreisung wie bei Studien:** Ankündigung mit Chance p und Aufwärtswirkung `up` auf das Gewinnniveau; die
+  Abwärtswirkung ist so gewählt, dass der erwartete Log-Wert null ist (`down = 1 − exp(−p·ln(1+up)/(1−p))`, höchstens 15 %).
+  Der Kurs bewegt sich am Termin nur um die Überraschung. Wachstumserwartung: +dg·(1−p) bei Erfolg, −dg·p sonst.
+  - Produktstart p 0,55–0,8, up 2,5–5 %; Entscheid p 0,6–0,85, up 2–4,5 %; Forschung p 0,4–0,65, up 1,5–3,5 %.
+  - Vorlauf 0,15–0,4 Quartale. Termine stehen im Kalender, auf der Wertpapierseite und im Porträt (Abschnitt
+    „Produkte & Forschung“) mit Chance und beiden Wirkungen: eine Entscheidungsgelegenheit für Spieler.
+- Überraschungen wirken sofort mit 1–3 % (Rückruf 1,5–3,5 %) über `addPolicyEffect` (Niveau sofort im Wert, wandert in den
+  Konsens) und ±0,004 Wachstumserwartung.
+- Zufall: eigener Hash-Zufall (`hrand`, FNV-1a aus Startwert, Tag, Kürzel). `Math.random` wird nicht verbraucht.
+- Meldung, Chronik (Art „Produkte & Forschung“), Notiz für Konzernereignisse; Speicherung `meta:npcProd` (Diagnose „produkte“).
+
+**Übernahmen aus der Lage (`corporate.js`, `merger.js`).**
+- Ziel: bisheriges Gewicht (Bieterzahl, kleine Firmen) × `0,1 + 3 · Übernahmeneigung²`. Schwache Firmen werden deutlich öfter
+  Ziel, die Zahl der Übernahmen bleibt gleich (Auslöser und Takt unverändert).
+- Bieter: gleiche Branche doppelt × (Größenverhältnis)^0,25 × Käuferstärke. Käuferstärke aus Verschuldungsgrad und Rating,
+  ×3 mit `isAcquirer`, ×0,35 bei Sparkurs, ×0,6 im Umbau (begrenzt 0,05–6).
+- Die Meldung nennt den Grund („… sucht Wachstum durch Zukauf“, „… nutzt die starke Bilanz“, „… ist nach drei schwachen
+  Quartalen günstig bewertet“, Herabstufung, Schwächephase, Umbau).
+- **Feindlich oder freundlich** (Hash-Zufall, Chance aus Strategie, Phase und Schwäche des Ziels): feindlich +5 Prozentpunkte
+  Aufschlag und −12 Prozentpunkte Erfolgschance, freundlich +5 Prozentpunkte Erfolgschance. Spielerfirmen sind ausgenommen.
+- Die Zahl der `Math.random`-Aufrufe bleibt gleich. Weil andere Ziele gewählt werden, ändert sich trotzdem der Kursverlauf:
+  der Spielteil von `test/fixtures/prt2-before.json` ist neu erzeugt.
+
+**Firmenmeldungen aus echten Nachrichten (`npcrss.js`, `npcRssEvents`).**
+- Erkennung mit Schlüsselwort-Regeln (Reihenfolge): Gewinnwarnung, Rückruf, Chefwechsel (nur mit Firmen-/Chefbezug, nicht
+  Kanzler, Minister, Notenbank), Zukauf, Umbau/Strategiewechsel, Großauftrag (gewonnen/verloren), Zulassung (erteilt/verweigert),
+  Produktstart. Makro- und Politikmeldungen ohne Firmenbezug werden verworfen.
+- Platzierung bei **genau einer** Computerfirma derselben Branche, deterministisch aus der Schlagzeile, gewichtet nach Passung
+  (Chefwechsel eher bei langer Amtszeit oder schwacher Lage, Gewinnwarnung eher bei schwachen Firmen, Zukauf bei Käuferstärke …).
+- Wirkung je Art: Produktstart, Zulassung, Großauftrag, Rückruf über `npcproducts.js`; Gewinnwarnung über `addOutlookShock`
+  (−0,015 × Budgetanteil) mit eigener Meldung; Chefwechsel und Umbau über `triggerCeoChange`/`requestStrategyChange`
+  (ohne `npcstrat.js` wirkungslos und als übersprungen geloggt); Zukauf als Übernahmeangebot höchstens alle
+  `npcRssTakeoverDays` (63) Handelstage.
+- Grenzen: Wirkungsbudget der Branche (`newsBudget`, Schlüssel `firm:<Branche>`, unter 30 % Restanteil keine Platzierung),
+  höchstens `npcRssPerDay` (2) je Handelstag, Sperrfrist je Firma `npcRssCoolFirmH` (24 h) und je Firma und Art
+  `npcRssCoolKindH` (168 h), keine Folgemeldungen derselben Geschichte, keine erste (stille) Abfrage eines Feeds.
+- Spieltexte nennen nie die echte Firma oder Person. Admin: Feed-Test zeigt die erkannten Firmenmeldungen, „Firmenmeldungen“
+  zeigt Schlagzeile → platziertes Ereignis (`GET /api/admin/npcevents`). Die Schlagzeile selbst geht nicht in den Diagnose-Export.
+
+**Messung** (`node scripts/balance-years.mjs --years 3 --seeds 8`, realtime, 252 Handelstage je Jahr; Woche = 5 Handelstage):
+
+| je Spieljahr (Ø über 24 Jahre) | vorher | nachher | je Spielwoche nachher |
+|---|---|---|---|
+| Produkttermine angekündigt | – | 47,8 | 0,95 |
+| Produkttermine aufgelöst | – | 46,8 | 0,93 |
+| Produkt-Überraschungen (Auftrag, Verkaufserfolg, Kundenverlust, Rückruf) | – | 32,7 | 0,65 |
+| Übernahmeangebote | 3,0 | 3,2 (davon feindlich ≥ 0,9) | 0,06 |
+| Übernahmen vollzogen | 1,8 | 2,1 | 0,04 |
+| Fusionen angekündigt | 5,3 | 5,3 | 0,11 |
+| Rückzüge gesamt | 5,3 | 5,5 | 0,11 |
+
+- Produktereignisse: rund 80 je Jahr bei etwa 55 Computerfirmen, also 1,5 je Firma und Jahr und 1,6 neue Ereignisse je Woche
+  (mit Ergebnismeldungen 2,5 Meldungen je Woche).
+- Übernahmen und Fusionen bleiben in der Zahl gleich, nur Ziel und Bieter ändern sich.
+- Die Zahl feindlicher Angebote ist eine Untergrenze: im Messlauf wurde der Text bei langen Namen noch abgeschnitten.
+- Firmenmeldungen aus echten Nachrichten sind offline nicht messbar (der Messlauf hat keine Feeds). Obergrenze 2 je Handelstag,
+  also 10 je Woche. Wirkungsbudget und Sperrfristen drücken das weiter.
+- Renditen: Der Lauf mit Produkten lag im Mittel unter dem Vergleichslauf (Aktien klein Ø +1,2 % statt +7,5 %). Ein Kontrolllauf
+  mit demselben Code ohne Produkte (+9,2 %) und ein Lauf mit fünffacher Produktrate (1 Jahr, 4 Läufe: WIBO-10 +14,3 % statt
+  +0,1 %, Aktien klein +6,7 % statt −1,1 %) zeigen keine Richtung. Der Unterschied ist Pfadrauschen, weil sich die
+  Zufallsfolge ab dem ersten Ereignis anders entwickelt. Das Modell ist im Log-Erwartungswert neutral.
+
+Tests: `npcproducts.test.js` (Klassifizierung fester Schlagzeilen, Hooks und Schwächezahl, Erwartungspreisung und Überraschung,
+Häufigkeit je Firmenjahr ohne `Math.random`, Namen und Texte, Übernahmen aus der Lage, Platzierung echter Meldungen mit
+Sperren und Tageshöchstzahl, Wirkungsbudget). Der Soak-Lauf schaltet Produkte ein (`npcProductsPerYear` 6).

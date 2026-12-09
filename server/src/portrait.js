@@ -274,6 +274,7 @@ export class Portrait {
         cmp, indexName: idxName, sectorCount: peers.length, yearDays, seasonDays,
       },
       owners, chronicle: { items: chron.items, total: chron.total }, agm, agmOpen, bonds,
+      products: s.firm || delisted ? null : safe(() => g.npcProd?.portraitView(sym)) ?? null,   // npcproducts.js
       split: split?.last || split?.pending ? split : null,
       corporate: corp?.offer ? { offer: { role: corp.offer.role, targetName: corp.offer.targetName, bidderName: corp.offer.bidderName ?? null, price: fin(corp.offer.price), daysLeft: corp.offer.daysLeft, mandatory: corp.offer.mandatory } } : null,
       news, sectorNews, analyses, env,

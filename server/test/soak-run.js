@@ -33,6 +33,7 @@ export function soakSettings() {
     ipoEnabled: true, ipoEveryDays: 3, ipoSignupDays: 1,
     delistInsolvency: true, delistInsolvencyProb: 1, delistTakeover: true, squeezeOutPct: 75, markLockDays: 3,
     corporateEvents: true, taxEnabled: true,
+    npcProducts: true, npcProductsPerYear: 6,   // Produkte & Forschung (npcproducts.js): Termine laufen über Neustarts
     spinoffNoticeDays: 2, mergerDays: 3, mergerFailProb: 0.3,
     // Nachrichten zwischen Schluss und Eröffnung wie im Betrieb (in Tests sonst ohne Dämpfung und Deckel): Prüfung der Eröffnungslücke
     closedNewsImpact: 0.5, closedNewsCap: 0.03, openGapNewsCap: 0.06, newsBudget: true,

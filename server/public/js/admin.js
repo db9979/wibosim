@@ -19,7 +19,7 @@ import { loadUpd, updAction } from './adminupd.js';
 import { diagAction } from './admindiag.js';
 import { A, action, render, setRender } from './adminbase.js';
 import { loadOverview, overviewHtml } from './adminoverview.js';
-import { MAIL_PRESETS, applySetView, diffSettings, energyFetch, feedAdd, feedCheck, feedRecommended, feedRemove, loadEnergyStatus, loadLlmModels, loadSettings, loadUpkeep, saveSettings, settingsHtml, updateCatCounts, updatePresetHint, upkeepRun } from './adminsettings.js';
+import { MAIL_PRESETS, applySetView, diffSettings, energyFetch, feedAdd, feedCheck, feedRecommended, feedRemove, npcRssLog, loadEnergyStatus, loadLlmModels, loadSettings, loadUpkeep, saveSettings, settingsHtml, updateCatCounts, updatePresetHint, upkeepRun } from './adminsettings.js';
 import { botAction, botsHtml, invitesAdminHtml, keyRevoke, loadBots, loadInvites, playerAction, playersHtml } from './adminplayers.js';
 import { controlAction, controlHtml, firmClose, firmCtlAction, firmPressAction, loadFirmsAdmin, loadMarks, loadPrehistory, loadTours, markPick, phAction, setMarkFilter, setSubtab, tourAction } from './admincontrol.js';
 import { bugsHtml, downloadBackup, loadBugs, loadDmReports, logHtml, moderationHtml, restoreBackup, sendTestMail, showBug } from './adminmod.js';
@@ -82,6 +82,7 @@ document.addEventListener('click', async (e) => {
   }
   else if (act === 'llmModels') loadLlmModels();
   else if (act === 'feedCheck') feedCheck(a.dataset.scope === 'all');
+  else if (act === 'npcRssLog') npcRssLog();   // Firmenmeldungen aus echten Nachrichten: Zuordnung (npcrss.js)
   else if (act === 'feedAdd') feedAdd();
   else if (act === 'feedRemove') feedRemove(a.dataset.url);
   else if (act === 'feedRecommended') feedRecommended();

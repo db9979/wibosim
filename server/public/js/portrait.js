@@ -213,6 +213,7 @@ function docHtml(d) {
     ${firmDepthSecHtml(d, sec)}
     ${priceHtml(d)}
     ${ownersHtml(d)}
+    ${productsHtml(d)}
     ${chronHtml(d)}
     ${newsHtml(d)}
     ${peersHtml(d)}
@@ -362,6 +363,19 @@ function ownersHtml(d) {
 // ---------------------------------------------------------------- Chronik
 const CAP_KINDS = new Set(['capitalIncrease', 'buyback', 'split', 'reverseSplit', 'spinoff']);
 const DEAL_KINDS = new Set(['takeover', 'merger', 'mandatory', 'delist']);
+/** Produkte & Forschung (npcproducts.js): Marken, angekündigte Termine, letzte Ereignisse */
+function productsHtml(d) {
+  const p = d.products;
+  if (!p || (!p.products?.length && !p.pending?.length && !p.recent?.length)) return '';
+  const brands = (p.products ?? []).map((x) => esc(typeof x === 'string' ? x : x?.name ?? '')).filter(Boolean).join(', ');
+  const next = (p.pending ?? []).map((x) => `<li><b>${esc(x.label)}</b> „${esc(x.name)}“ · ${x.daysLeft <= 0 ? 'heute' : `in ${int(x.daysLeft)} Handelstagen`} · Erfolgschance ${frac(x.probability, 0)}</li>`).join('');
+  const last = (p.recent ?? []).map((x) => `<li><span class="muted">${esc(dayLbl(x.day))} ·</span> <span class="${x.ok ? 'up' : 'down'}">${x.ok ? 'Erfolg' : 'Rückschlag'}</span> ${esc(x.title)}</li>`).join('');
+  return sec('products', 'Produkte & Forschung', `
+    ${brands ? `<p>Bekannte Produkte und Marken: ${brands}.</p>` : ''}
+    ${next ? `<h3 class="h4">Angekündigte Termine</h3><ul class="plain">${next}</ul>` : ''}
+    ${last ? `<h3 class="h4">Zuletzt</h3><ul class="plain">${last}</ul>` : ''}`);
+}
+
 function chronHtml(d) {
   const items = d.chronicle?.items ?? [];
   const main = items.filter((e) => e.kind !== 'earnings' && e.kind !== 'warning');

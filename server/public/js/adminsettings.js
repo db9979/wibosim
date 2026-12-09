@@ -69,7 +69,7 @@ function fieldHtml(section, key, meta, value) {
 const SET_CATS = [
   ['time', 'Zeit & Handelszeiten', 'timer', ['Zeit', 'Abend & Wochenende']],
   ['market', 'Markt & Handel', 'chart-up', ['Markt', 'Märkte', 'Märkte: KI-Texte', 'Zwischenkurse für die Anzeige', 'Gebühren & Orders', 'Leerverkauf & Margin', 'Steuern']],
-  ['corp', 'Unternehmen', 'briefcase', ['Börsengänge', 'Spielerfirmen', 'Spielerfirmen: Steuerung', 'Spielerfirmen: Finanzierung', 'Spielerfirmen: Tiefe', 'Spielerfirmen: Kommunikation', 'Spielerfirmen: KI-Texte', 'Abspaltung & Fusion', 'Aktiensplit', 'Hauptversammlungen', 'Beteiligungen', 'Börsenrückzug']],
+  ['corp', 'Unternehmen', 'briefcase', ['Börsengänge', 'Spielerfirmen', 'Spielerfirmen: Steuerung', 'Spielerfirmen: Finanzierung', 'Spielerfirmen: Tiefe', 'Spielerfirmen: Kommunikation', 'Spielerfirmen: KI-Texte', 'Abspaltung & Fusion', 'Unternehmen: Produkte, Zukäufe & Meldungen', 'Aktiensplit', 'Hauptversammlungen', 'Beteiligungen', 'Börsenrückzug']],
   ['politics', 'Politik & Wirtschaft', 'scales', ['Politik', 'Politik: KI-Texte', 'Wirtschaft & Szenarien', 'Bevölkerung']],
   ['players', 'Spieler & Gemeinschaft', 'users', ['Spieler & Saison', 'Karriere', 'Analysen & Tippspiel', 'Clans & Fonds', 'Battles', 'Turniere', 'Spieler: KI-Texte']],
   ['unlock', 'Freischaltungen', 'key', ['Freischaltungen']],
@@ -226,9 +226,27 @@ function feedResultHtml(url) {
     return `<li>${esc(x.title)}<small class="block">${mood}${topics ? ` · ${topics}` : ''}${sectors ? ` · ${sectors}` : ''}${reg}</small></li>`;
   }).join('');
   const rb = Object.entries(r.regionBy ?? {}).filter(([, n]) => n > 0).map(([k, n]) => `${esc(REGION_BY[k] ?? k)} ${int(n)}`).join(', ');
+  // Firmenmeldungen (npcrss.js): Schlagzeilen über einzelne Unternehmen, die bei einer fiktiven Firma nachgespielt würden
+  const firm = (r.firmEvents ?? []).map((x) => `<li>${esc(x.title)}<small class="block">${esc(x.label)}${x.sign > 0 ? ' (gut)' : x.sign < 0 ? ' (schlecht)' : ''} → ${x.sector ? `fiktive Firma der Branche ${esc(A.ov?.sectors?.[x.sector] ?? x.sector)}` : '<span class="muted">keine Branche erkannt, würde nicht platziert</span>'}</small></li>`).join('');
   return `<p class="small">${r.source ? `${esc(r.source)} · ` : ''}${int(r.count)} Meldungen · ${num(r.share * 100, 0)} % vom Regelwerk erkannt · ${num(r.ms / 1000, 1)} s</p>
     ${rb ? `<p class="small muted">Region aus: ${rb}</p>` : ''}
-    ${samples ? `<details class="feed-samples"><summary>${int(r.samples.length)} Beispiele mit erkannter Wirkung</summary><ul class="small">${samples}</ul></details>` : ''}`;
+    ${samples ? `<details class="feed-samples"><summary>${int(r.samples.length)} Beispiele mit erkannter Wirkung</summary><ul class="small">${samples}</ul></details>` : ''}
+    ${firm ? `<details class="feed-samples"><summary>${int(r.firmEvents.length)} Firmenmeldungen (würden bei einer fiktiven Firma nachgespielt)</summary><ul class="small">${firm}</ul></details>` : ''}`;
+}
+
+/** Zuordnung echter Firmenmeldungen: Schlagzeile → platziertes Ereignis bei einer fiktiven Firma (nur Admin) */
+export async function npcRssLog() {
+  const el = $('#npcRssLog');
+  if (!el) return;
+  el.innerHTML = '<p class="small muted">Lade …</p>';
+  let d;
+  try { d = await api('/api/admin/npcevents'); } catch (e) { el.innerHTML = `<p class="small down">${esc(e.message)}</p>`; return; }
+  const r = d.rss ?? { log: [], stats: {} }, p = d.products ?? { pending: [], stats: {} };
+  const rows = (r.log ?? []).map((e) => `<li>${esc(e.headline)} <small class="muted">${esc(e.source ?? '')}</small><small class="block">${esc(e.label ?? e.kind)} · ${e.sector ? esc(A.ov?.sectors?.[e.sector] ?? e.sector) : 'ohne Branche'} → ${e.placed ? `<b>${esc(e.firm ?? e.symbol)}</b>: ${esc(e.placed)}${Number.isFinite(e.scale) && e.scale < 1 ? ` (Wirkung ${num(e.scale * 100, 0)} %)` : ''}` : `<span class="muted">nicht platziert: ${esc(e.why ?? '')}</span>`}</small></li>`).join('');
+  const st = r.stats ?? {}, ps = p.stats ?? {};
+  el.innerHTML = `<p class="small">${r.on ? 'Eingeschaltet.' : 'Abgeschaltet (Einstellung „Echte Meldungen über einzelne Unternehmen …“).'} Erkannt ${int(st.seen ?? 0)}, platziert ${int(st.placed ?? 0)}, übersprungen ${int(st.skipped ?? 0)}.
+    Produkte & Forschung: ${int(ps.announced ?? 0)} Termine angekündigt, ${int(ps.resolved ?? 0)} entschieden (${int(ps.ok ?? 0)} erfolgreich), ${int(ps.surprise ?? 0)} Überraschungen, ${int((p.pending ?? []).length)} Termine offen.</p>
+    ${rows ? `<ul class="small feed-list">${rows}</ul>` : '<p class="small muted">Noch keine Firmenmeldungen aus echten Nachrichten.</p>'}`;
 }
 
 /** Auswahl der Standardregion eines eigenen Feeds (leer = keine; dann gilt ohne Schlagwort und Modell Inland) */
@@ -264,7 +282,9 @@ function feedsHtml(active, regs = A.set.values.news.feedRegions ?? {}) {
       Die Adressen im Katalog sind unbestätigt, bis die Prüfung sie vom Server aus erreicht hat.</p>
     <div class="admin-actions"><button type="button" class="btn ghost" data-a="feedCheck">${icon('refresh')} Aktive Feeds prüfen</button>
       <button type="button" class="btn ghost" data-a="feedCheck" data-scope="all">Ganzen Katalog prüfen</button>
-      <button type="button" class="btn ghost" data-a="feedRecommended">Empfohlene Auswahl</button></div>
+      <button type="button" class="btn ghost" data-a="feedRecommended">Empfohlene Auswahl</button>
+      <button type="button" class="btn ghost" data-a="npcRssLog" title="Welche echten Schlagzeilen über Unternehmen bei welcher fiktiven Firma nachgespielt wurden">Firmenmeldungen: Zuordnung</button></div>
+    <div id="npcRssLog" aria-live="polite"></div>
     <p class="small muted" id="feedNote" aria-live="polite">Die Prüfung ruft jeden Feed einmal ab und zeigt, was das Regelwerk daraus machen würde – ohne Kursimpulse. Auswahl danach mit „Änderungen speichern“ übernehmen.</p>
     <div class="feed-cats">${cats}
     <fieldset class="feed-cat" data-sec="news" data-key="feedRegions" data-type="feedregions"><legend>Eigene Feeds</legend>${feedCustom.length ? `<ul class="feed-list">${feedCustom.map((u) => feedRowHtml({ url: u, name: hostOf(u), weight: F.customWeight, on: false }, on.has(u), true, regs)).join('')}</ul>

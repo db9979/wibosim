@@ -89,7 +89,8 @@ export class Economy {
   valueOf(s, ctx) {
     if (s.kind && s.kind !== 'stock') return this.g.assets.value(s, { ...ctx, rateEff: ctx.baseRate ?? ctx.rateEff });
     const v = fundamentalValue(s, ctx);
-    const w = this.g.corp ? this.g.corp.adjust(s, v) : v;
+    let w = this.g.corp ? this.g.corp.adjust(s, v) : v;
+    if (this.g.npcProd?.pending?.length) w = this.g.npcProd.adjust(s, w);   // angekündigte Produkttermine (npcproducts.js)
     return this.g.merger ? this.g.merger.adjust(s, w) : w;   // Fusion per Aktientausch (merger.js)
   }
 

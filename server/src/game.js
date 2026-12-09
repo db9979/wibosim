@@ -487,6 +487,7 @@ export class Game {
     this.broadcast({ type: 'news', news: n });
     this.rivals.onNews(n);
     this.ipo?.onNews(n);
+    try { this.npcRss?.onNews(n); } catch (e) { console.warn('[firmenmeldung]', e.message); }   // echte Firmenmeldung → fiktive Firma (npcrss.js)
     try { this.press?.onNews(n); } catch (e) { console.warn('[presse]', e.message); }
     try { this.diag?.onNews(n); } catch (e) { console.warn('[diagnose]', e.message); }   // Nachrichtenwirkung (diaglog.js)
     try { noteNews(this, n); } catch (e) { console.warn('[infomonitor]', e.message); }   // Ad-hoc eigener Werte → Infomonitor (eink/notes.js)
