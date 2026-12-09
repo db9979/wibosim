@@ -263,6 +263,12 @@ registerDiagnose('npcStrategie', (c) => safe(() => c.g.npcStrat.diag(), null), {
   covers: ['meta:npcStrat', 'modul:npcStrat'],
 });
 
+// ================================================================ Branchenwettbewerb, Jahresprognose, Investorentag (npcguide.js; Daten je Aktie in s.fund)
+registerDiagnose('npcPrognose', (c) => safe(() => c.g.npcGuide.diag(), null), {
+  label: 'Unternehmen: Branchenwettbewerb, Jahresprognosen, Glaubwürdigkeit des Vorstands, Investorentage',
+  covers: ['meta:npcGuide', 'modul:npcGuide'],
+});
+
 // ================================================================ Geldströme
 registerDiagnose('geldstroeme', (c) => {
   const g = c.g, D = g.diag?.st ?? {};

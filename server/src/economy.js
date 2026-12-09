@@ -492,6 +492,8 @@ export class Economy {
     if (earned) g.credit?.review(s, 'Quartalszahlen');
     // NPC-Firmen: Vorstand, Lebenszyklus und Strategie nach den Zahlen (npcstrat.js)
     if (earned && !s.firm) { try { g.npcStrat?.onEarnings(s, earned); } catch (e) { console.warn('[strategie]', e.message); } }
+    // NPC-Firmen: Jahresprognose bestätigen, anheben oder senken, Glaubwürdigkeit des Vorstands (npcguide.js)
+    if (earned && !s.firm) { try { g.npcGuide?.onEarnings(s, earned); } catch (e) { console.warn('[prognose]', e.message); } }
   }
 
   // ================================================================ Branchenausblick

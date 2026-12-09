@@ -22,6 +22,7 @@ export const KINDS = {
   bond: 'Anleihe',   // Team Märkte: neue Anleihe mit fester Fälligkeit (mktbonds.js)
   product: 'Produkte & Forschung',   // Computerfirmen: Markteinführungen, Zulassungen, Aufträge, Pannen (npcproducts.js)
   strategy: 'Strategie', ceo: 'Vorstand',   // NPC-Firmen: Strategie, Lebenszyklus, Vorstandswechsel (npcstrat.js)
+  guidance: 'Prognose', investorday: 'Investorentag',   // NPC-Firmen: Jahresprognose, Investorentag (npcguide.js)
   // Spielerfirmen (firm.js, firmgov.js)
   founder: 'Gründerfirma', board: 'Vorstandssitzung', dealing: 'Eigengeschäft', adhoc: 'Ad-hoc-Meldung', lobby: 'Lobbyregister', notice: 'Hinweis der Aufsicht', press: 'Pressemitteilung',
 };

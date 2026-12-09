@@ -14,6 +14,7 @@ import { art } from './art.js';
 import { dayLbl, datedDays } from './days.js';
 import { chronicleHtml } from './chronicle.js';
 import { stratHtml } from './npcstrat.js';   // NPC-Firma: Strategie, Vorstand, Lebenszyklus
+import { guideHtml } from './npcguide.js';   // NPC-Firma: Jahresprognose, Glaubwürdigkeit, Investorentag
 import { SOURCE, HASH_RE, portraitSym, portraitUrl, barsSvg, lineSvg, norm } from './portraitcore.js';
 import { storySectionHtml, storyShortHtml } from './story.js';
 import { firmDepthSecHtml } from './firmdepth.js';   // Spielerfirma: Produkte, Marktanteil, Meilensteine
@@ -213,6 +214,7 @@ function docHtml(d) {
     ${storySectionHtml(d.story)}
     ${kpiHtml(d)}
     ${d.strategy ? sec('strat', 'Strategie & Vorstand', stratHtml(d.strategy, { heading: false })) : ''}
+    ${d.guidance ? sec('guide', 'Prognose & Investorentag', guideHtml(d.guidance, { heading: false })) : ''}
     ${firmDepthSecHtml(d, sec)}
     ${priceHtml(d)}
     ${ownersHtml(d)}

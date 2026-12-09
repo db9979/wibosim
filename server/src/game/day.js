@@ -100,6 +100,7 @@ function newDay(g, st) {
   try { g.merger.newDay(); } catch (e) { console.warn('[fusion]', e.message); }
   try { g.npcProd?.newDay(); } catch (e) { console.warn('[produkte]', e.message); }   // Produkte & Forschung (npcproducts.js)
   try { g.watchAlerts?.newDay(); } catch (e) { console.warn('[watchlist-alarm]', e.message); }   // Produkttermine morgen, Aktivisten (watchalerts.js)
+  try { g.npcGuide?.newDay(); } catch (e) { console.warn('[prognose]', e.message); }   // Investorentage, Abklingen der Prognose-Reaktion (npcguide.js)
   try { g.agm.newDay(); } catch (e) { console.warn('[hv]', e.message); }
   try { g.mktai?.newDay(); } catch (e) { console.warn('[märkte/ki]', e.message); }   // Protokoll, Rohstoffbericht, Bescheide (mktai.js)
   try { g.after.onNewDay(); } catch (e) { console.warn('[feierabend]', e.message); }

@@ -169,6 +169,13 @@ const GAME_SCHEMA = {
   npcStratBlocPct: [2, { group: 'Unternehmen: Strategie & Vorstand', label: 'Verweigerte Entlastung erzwingt eine Strategieprüfung ab einem Stimmenblock der Spieler (eigene Stimmen, Vollmachten, Pakte) von', unit: '%', min: 0.1, max: 50 }],
   npcStratAgm:     [true, { group: 'Unternehmen: Strategie & Vorstand', label: 'Gegenantrag „Strategiewechsel“ auf Hauptversammlungen von NPC-Firmen' }],
   npcOutlookMax:   [3, { group: 'Unternehmen: Strategie & Vorstand', label: 'Vorübergehende Wachstumsverschiebung durch Firmenereignisse höchstens', unit: 'Pp.', min: 0, max: 5 }],
+  // Unternehmen: Prognosen & Wettbewerb (npcguide.js, BALANCING.md Abschnitt 46) – nur NPC-Firmen
+  npcPeers:        [true, { group: 'Unternehmen: Prognosen & Wettbewerb', label: 'Branchenwettbewerb: Produkterfolg, Großauftrag oder Rückruf einer Firma wirkt umgekehrt und kleiner auf ihre Wettbewerber derselben Branche' }],
+  npcPeerShare:    [0.3, { group: 'Unternehmen: Prognosen & Wettbewerb', label: 'Anteil der Wirkung, der bei den Wettbewerbern mit umgekehrtem Vorzeichen ankommt (nach Börsenwert verteilt, je Firma höchstens 1,2 %)', unit: '×', min: 0, max: 1 }],
+  npcGuide:        [true, { group: 'Unternehmen: Prognosen & Wettbewerb', label: 'Jahresprognose des Vorstands (Gewinn je Aktie): zu Jahresbeginn, zu jedem Quartal bestätigt, angehoben oder gesenkt; Glaubwürdigkeit je Vorstand' }],
+  npcGuideBias:    [1, { group: 'Unternehmen: Prognosen & Wettbewerb', label: 'Färbung von Prognose und Mittelfristzielen durch den Vorstandsstil (Macher zuversichtlich, Kostenwächter und Sanierer vorsichtig)', unit: '×', min: 0, max: 2 }],
+  npcGuideReact:   [0.2, { group: 'Unternehmen: Prognosen & Wettbewerb', label: 'Zusätzliche, abklingende Kursreaktion auf eine geänderte Prognose (Anteil der Änderung; 0,6- bis 1,8-fach nach Glaubwürdigkeit, höchstens 3 %)', unit: '×', min: 0, max: 1 }],
+  npcInvDay:       [true, { group: 'Unternehmen: Prognosen & Wettbewerb', label: 'Investorentag der NPC-Firmen einmal je Spieljahr: Mittelfristziele (Wachstum, Ausschüttung, Verschuldung), ein Jahr später geprüft' }],
   // Spieler & Saison
   registrationOpen:[true, { group: 'Spieler & Saison', label: 'Registrierung offen' }],
   invitesEnabled:  [process.env.INVITES !== 'off', { group: 'Spieler & Saison', label: 'Einladungen aktiv (persönlicher Link, QR-Code, Einladung per E-Mail)' }],

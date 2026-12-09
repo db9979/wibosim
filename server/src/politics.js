@@ -32,7 +32,7 @@ const DAY = 86_400_000;
  */
 export function policyView(g, f) {
   return (f?.policy ?? []).map((x) => {
-    const law = !String(x.bill ?? '').startsWith('studie-') && !String(x.bill ?? '').startsWith('strat:');   // Studien, Strategie der Firma (npcstrat.js)
+    const law = !/^(?:studie-|strat:|wettbewerb:)/.test(String(x.bill ?? ''));   // Studien, Strategie der Firma (npcstrat.js), Wettbewerb (npcguide.js)
     return {
       bill: g.pol?.billTitle?.(x.bill) ?? x.bill, pct: (Math.exp(x.log) - 1) * 100, startDay: x.startDay,
       passedDay: law ? x.startDay - (g.cfg.inForceDays ?? 0) : null,
@@ -88,6 +88,7 @@ export class Politics {
     const k = String(id ?? '');
     if (k.startsWith('studie-')) return `Studie ${k.slice(7)}`;
     if (k.startsWith('strat:')) return `Strategie: ${k.slice(6)}`;   // Gewinnwirkung der Firmenstrategie (npcstrat.js)
+    if (k.startsWith('wettbewerb:')) return `Wettbewerb: ${k.slice(11)}`;   // Erfolg oder Rückschlag eines Wettbewerbers (npcguide.js)
     const t = this.history.find((h) => h.billId === k && h.passed)?.title
       ?? Object.values(this.inForce).find((r) => r.billId === k)?.title
       ?? this.laws.find((l) => l.billId === k)?.title

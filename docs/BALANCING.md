@@ -3276,6 +3276,102 @@ Tests: `firmpress.test.js` (Vorlagen je Art und Stufe gegen die eigene Prüfung,
 Attrappe inkl. Ablehnung fremder Zahlen, echter Namen, fremder Personen, Abstand, Doppelmeldung, Tagesgrenze, Speichern und
 Laden, Porträt und Unternehmensansicht, Haken an Übernahmeangebot und Rückzug).
 
+## 46. Branchenwettbewerb, Prognosen, Investorentag (2026-12-09)
+
+Ziel: Die Computerfirmen hängen nicht nur an Markt und eigenem Zufall, sondern aneinander und an ihrem Wort. Ein Erfolg einer
+Firma ist ein Stück weit der Verlust ihrer Wettbewerber, der Vorstand nennt eine Jahresprognose und Mittelfristziele, und der
+Markt merkt sich, wer hält, was er verspricht. Modul `npcguide.js`, Einstellungen in der Gruppe „Unternehmen: Prognosen &
+Wettbewerb“, Client `public/js/npcguide.js` (Kasten „Prognose & Investorentag“ auf der Aktienseite und im Porträt).
+
+**Branchenwettbewerb** (`npcPeers`, `npcPeerShare` = 0,3).
+- Auslöser: jede Gewinnwirkung aus `npcproducts.js` – Überraschungen (Großauftrag, Verkaufserfolg, Kundenverlust, Panne) und
+  Ergebnisse angekündigter Termine (Erfolg +up, Fehlschlag −down). Damit auch Firmenmeldungen aus echten Nachrichten, die über
+  `npcproducts.js` laufen. Pharma-Studien (`corporate.js`) bleiben außen vor.
+- Wirkung: Alle Computerfirmen derselben Branche (ohne Spielerfirmen) bekommen dieselbe prozentuale Gewinnwirkung mit
+  umgekehrtem Vorzeichen, so dass Σ Börsenwert × Wirkung = −0,3 × Börsenwert × Wirkung bei der Firma. Ein großer Gewinner
+  drückt kleine Wettbewerber also stärker als umgekehrt. Kappung je Wettbewerber: 60 % der eigenen Wirkung, höchstens 1,2 %;
+  unter 0,02 % entfällt sie.
+- Dauerhaft im Gewinnniveau wie das Ereignis selbst (`addPolicyEffect`, Kennung `wettbewerb:<Firma>`, in der Liste der
+  Gewinnwirkungen „Wettbewerb: <Firma>“), sofort im inneren Wert mit eigener Ursache „Konkurrenz: <Ereignis> bei <Firma>“,
+  Meldung „Konkurrenz unter Druck: …“ bzw. „Rückenwind für die Konkurrenz: …“ (ab 0,1 %, Quelle Wirtschaftsredaktion).
+- Index: Die Produktereignisse sind im Log-Erwartungswert neutral, die Gegenwirkung ist linear in ihnen und damit ebenfalls
+  ohne Richtung. Innerhalb der Branche bleibt 70 % der Wirkung netto übrig – Paare aus Gewinner und Verlierer derselben
+  Branche bekommen eine echte Spreizung.
+
+**Jahresprognose** (`npcGuide`, `npcGuideBias` = 1, `npcGuideReact` = 0,2).
+- Erwarteter Jahresgewinn (bereinigt um angekündigten Sonderaufwand): berichtete Quartale des Geschäftsjahrs + Konsens für
+  die restlichen Quartale (mit Wachstum g/4 je Quartal und den noch nicht im Konsens steckenden Gewinnwirkungen).
+  Geschäftsjahr = Quartalsbezeichnung `Qk/y`; nach den Zahlen zu Q4 beginnt das neue Jahr.
+- Spanne: Mitte = Erwartung × (1 + (Stil + Hash ±1 %) × Restquartale/4), Breite ±(1,5 % + 1 % × Restquartale) – zu
+  Jahresbeginn ±5,5 %, vor dem letzten Quartal ±2,5 %. Stil: Macher +5 %, Stratege +1,5 %, Bewahrer 0, Sanierer −3 %,
+  Kostenwächter −4 %.
+- Zu jedem Quartal: liegt die neue Mitte in der alten Spanne → bestätigt; sonst angehoben (Pressemitteilung) oder gesenkt
+  (Ad-hoc-Mitteilung, Chronik). Neue Jahresprognose als kurze Mitteilung, damit sie in der Berichtssaison nicht die
+  Pressemitteilungen des Tages verdrängt.
+- **Keine Doppelzählung:** Die Prognose ändert weder Gewinn, Konsens noch Gewinnwirkungen; sie folgt der Erwartung, die schon
+  im Kurs steckt. Kurswirkung hat nur die Änderung: ein vorübergehender Bewertungsanteil `f.gdLog` (in
+  `fundamentalValue`) = 0,2 × ln(neue/alte Mitte) × Faktor nach Glaubwürdigkeit (0,6 bei 100 Punkten … 1,8 bei 0), je Änderung
+  höchstens ±3 %, insgesamt ±5 %, Halbwertszeit ein Drittel Quartal (21 Handelstage), Abklingen als eigene Ursache.
+  Anhebungen und Senkungen halten sich ungefähr die Waage; der Rest im Index liegt bei unter 0,1 % und klingt ab.
+- **Glaubwürdigkeit** je Vorstand (0–100, `f.cred`): Spielstart 55 ± 8 nach Stil (Kostenwächter +6, Macher −6), neuer
+  Vorstand 50 (der alte Stand bleibt als `prev` sichtbar). Schritte: Jahr erreicht +20 % des Abstands nach oben
+  (übertroffen +15 %), verfehlt −32 % des Stands, Senkung −8 %, Anhebung +4 %, Investorentag erreicht +12 %, verfehlt bis
+  −19 %. Hoch ab 70, gering unter 45. Ein neuer Vorstand übernimmt die laufende Prognose als seine eigene (ohne Wirkung auf
+  seine Glaubwürdigkeit); Prognosen des Vorgängers zählen nicht für ihn.
+- **Jahresbilanz relativ zum Markt:** Das Jahr wird erst nach der Berichtssaison bewertet (alle Firmen gemeldet oder sechs
+  Handelstage nach der ersten). Maßstab ist das Ergebnis geteilt durch den Median aller Firmen (Ergebnis / Erwartung bei der
+  Prognose, 0,85–1,15). Ohne diese Bereinigung entschied die Konjunktur: In Testläufen lagen die Jahresgewinne im Mittel
+  einmal 10 % unter, einmal 8 % über den Prognosen – alle Vorstände verloren bzw. gewannen gleichzeitig.
+
+**Investorentag** (`npcInvDay`).
+- Einmal je Spieljahr und Firma, Tag aus einem Hash (gestaffelt über das Jahr, nicht am Zahlentag), im Kalender ein Quartal
+  im Voraus.
+- Ziele: Gewinnwachstum je Jahr = ½ aktuelles Wachstum + ½ Wachstumsziel der Strategie (`f.gT`) + Strategie (Wachstum +1,
+  Zukäufe und Umbau +0,5, Dividende −0,5 Pp.) + Stil (Macher +2, Stratege +1, Kostenwächter −1 Pp.), auf 0,5 Pp. gerundet;
+  Ausschüttungsquote = aktuelle Quote (auf 5 % gerundet); Nettoverschuldung / EBITDA = Verschuldungsziel (`credit.js`) + Stil
+  (Macher +0,2, Bewahrer −0,2, Sanierer und Kostenwächter −0,3). Banken ohne Verschuldungsziel.
+- Prüfung am nächsten Investorentag: Wachstum (Gewinn der letzten vier Quartale, bereinigt, auf ein Jahr umgerechnet, minus
+  Gewinnwachstum aller Firmen aus einem verketteten Gewinnindex plus 3 %) mindestens Ziel − 2 Pp.; Ausschüttung mindestens
+  Ziel − 5 Pp.; Verschuldung höchstens Ziel + 0,3. Gewichtet (Wachstum doppelt), erreicht ab drei Vierteln – ohne das
+  Wachstumsziel geht es also nicht. Ergebnis im Porträt („Ziele vom Investorentag: 2 von 3 erreicht“), in der Mitteilung
+  und in der Glaubwürdigkeit. Keine Kurswirkung.
+
+**Messung im Zeitraffer** (Turbo, 4 Spieljahre, 60 Firmen, eigene Testläufe): Jahresprognosen erreicht 78 %, verfehlt 22 %;
+Glaubwürdigkeit am Ende 17–90, Mittel 61, 12 Firmen „gering“, 22 „hoch“. Je Firma und Jahr 0,6 Anhebungen und 0,4 Senkungen,
+2,0 Bestätigungen. Investorentage: 45 % erreicht. Gegen die Mitte der Prognose lagen die Ergebnisse bei Machern im Mittel
+11 % darunter, bei Kostenwächtern 7 % darüber (Stilfärbung plus Rauschen).
+
+**Langfrist-Messung** (`scripts/balance-years.mjs --years 2 --seeds 4 --jobs 4`; „vorher“ mit
+`--set '{"npcGuide":false,"npcPeers":false,"npcInvDay":false}'`):
+
+| Kennzahl | vorher | nachher |
+|---|---|---|
+| WIBO-10 Jahresrendite Ø / Median | +11,6 % / +10,6 % | +7,0 % / +10,6 % |
+| WIBO-10 Spanne der Jahre | −1,3 … +26,8 % | −6,0 … +17,5 % |
+| Index-Vola (×√252) | 17,1 % | 17,3 % |
+| Aktien w10 p10 / Median / p90 | −21,4 / +3,8 / +47,5 % | −35,3 / +0,1 / +45,4 % |
+| Aktien mid p10 / Median / p90 | −27,7 / +2,9 / +42,4 % | −38,3 / −7,1 / +28,2 % |
+| Aktien small p10 / Median / p90 | −21,2 / +9,4 / +49,6 % | −29,4 / −2,6 / +36,9 % |
+| Einzelaktien-Vola Median | 35–37 % | 36–37 % |
+| Tagesbewegung p99 | 7,0 % | 7,4 % |
+| Rating-Note Ø Jahresende (Spanne der Läufe) | 8,08–8,22 | 7,92–8,39 |
+| Rating hoch / runter je Jahr | 7,6 / 11,5 | 6,3 / 10,6 |
+| Meldungen Branchenwettbewerb / Prognose hoch / runter / Investorentage je Jahr | 0 | 56 / 44 / 52 / 66 |
+
+Die Läufe laufen nach dem ersten Kursunterschied auseinander (die Händler ziehen dann andere Zufallszahlen); vier Läufe zu je
+zwei Jahren streuen stark (Index-Mittel der Jahre −6 … +27 %). Direkt gemessen (Zeitraffer, zwei Jahre, Summe der
+Wirkungen nach Börsenwert): Die Gegenwirkung der Wettbewerber bewegt den Gesamtmarkt um +0,13 % (Erfolge und Rückschläge
+gleichen sich weitgehend aus, die Kappung auf 60 % bzw. 1,2 % hält sie unter dem Anteil), der Prognose-Bewertungsanteil
+`gdLog` liegt im Marktmittel zu jedem Zeitpunkt zwischen −0,02 % und +0,08 %. Eine systematische Verschiebung des Index
+durch die drei Teile ist damit nicht erkennbar; die schwächeren Einzelaktien-Mediane dieses Vergleichs sind Pfadrauschen
+(Index-Median unverändert). Die Einzelaktien-Streuung nimmt leicht zu (Vola +1 Pp., Tages-p99 +0,4 Pp.), wie gewollt.
+
+Tests: `npcguide.test.js` (Gegenwirkung nach Börsenwert mit Kappung und Ursache, Produktereignisse lösen sie aus, Anhebung und
+Senkung ohne Wirkung auf Gewinn und Konsens, Reaktion nach Glaubwürdigkeit und Abklingen, Färbung nach Stil, neuer Vorstand,
+Jahresbilanz mit Marktbereinigung im Spielverlauf, Investorentag mit Prüfung, Mitteilungsvorlagen gegen die eigene Prüfung,
+Split, Speichern und Laden, Kalender, abgeschaltet, kein `Math.random`). `soak.test.js` und `test/prt2sim.js` schalten die
+drei Teile ab (Vergleichswerte ohne sie); der lange Soak (`scripts/soak.mjs`) prüft mit ihnen.
+
 ## 47. Analystenreaktion, Lesehilfe, Watchlist-Alarme (2026-12-09)
 
 Ziel: Die Mitteilungen der Computerfirmen (§44) bekommen ein Echo und eine Gebrauchsanleitung, und wer eine Aktie hält oder
