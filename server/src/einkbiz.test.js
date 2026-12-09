@@ -87,7 +87,7 @@ test('Börsennachrichten: leer – Marktlage, keine Meldungen, Bild passt', asyn
 
 test('Börsennachrichten: nur börsenrelevant, eigene Werte zuerst, dann Wirkung, Kürzel mit Reaktion', async () => {
   const { g, p, syms } = await setup();
-  const now = Date.now();
+  const now = new Date().setUTCHours(11, 0, 0, 0);   // feste Tageszeit: „Meldungen heute“ hängt sonst an der Uhrzeit des Testlaufs (kurz nach Mitternacht leer)
   fillNews(g, syms, now);
   assert.equal(marketRelevant(g, g.news[0]), true, 'echte Feeds mit Wirkung auf Wiborien');
   assert.equal(marketRelevant(g, g.news[1]), false, 'echte Feeds ohne spürbare Wirkung nicht');
