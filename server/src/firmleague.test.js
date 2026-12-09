@@ -14,6 +14,9 @@ const { settings } = await import('./settings.js');
 const { Store } = await import('./store.js');
 const { Game } = await import('./game.js');
 const L = await import('./firmleague.js');
+const G = await import('./firmgov.js');
+const X = await import('./firmmarket.js');
+const LEG = await import('./firmlegacy.js');
 const { FRAMES } = await import('./career.js');
 
 Object.assign(settings.game, { dayMs: 60_000, tickMs: 1000, rivalsEnabled: false, ipoEveryDays: 0, firmInsideEvents: false, firmLobbyScandal: 0 });
@@ -175,8 +178,9 @@ test('Vorkaufsvorsprung: Anspruch übersteht den Saisonwechsel (Aktien nicht), F
   assert.equal(g.firm.league.claims.length, k);
 });
 
-test('Vorkaufsvorsprung: Angebot mit Vorteil über die eigene Firma, Abwehr per Kapitalerhöhung und weißem Ritter', async () => {
+test('Vorkaufsvorsprung: Teilangebot bis unter 30 %, anteilig, Sitz und Stimme; Abwehr per Kapitalerhöhung mit Bezugsrecht', async () => {
   const g = new Game({ store: new Store(dir()) });
+  settings.game.agmEnabled = true;
   const T = await listed(g);
   const Bd = await listed(g);   // Bieterin: Firma des Inhabers
   const H = Bd.p;
@@ -187,43 +191,112 @@ test('Vorkaufsvorsprung: Angebot mit Vorteil über die eigene Firma, Abwehr per 
   g.endSeason();
   const cl = g.firm.league.claimOf(H.id), cl2 = g.firm.league.claimOf(W.id);
   assert.ok(cl && cl2);
+  assert.ok(cl.pre, 'Vorkaufsrecht für die Saison');
   // Bedenkzeit, Mindestaufschlag
   assert.throws(() => g.firm.league.bid(H, { prem: 15 }), /Bedenkzeit/);
   day(g, 3);
   Bd.s.fund.cr.n = 4;
   settings.game.firmBuyMaxPct = 200;
-  assert.throws(() => g.firm.league.bid(H, { prem: 5 }), /Mindestaufschlag/);
-  // Abwehr 1: Kapitalerhöhung – knapper Anspruch fällt unter die Schwelle
-  const sh0 = T2.s.shares;
+  assert.throws(() => g.firm.league.bid(H, { prem: 2 }), /Mindestaufschlag/);
+  // Abwehr 1: Kapitalerhöhung mit Bezugsrecht – knapper Anspruch fällt unter die Schwelle, die Gründergruppe wächst
+  const sh0 = T2.s.shares, grp0 = g.firm.groupShares(T2.pf) / sh0, cash0 = T2.p.cash;
   g.firm.league.defend(T2.p, { kind: 'kapital' });
   assert.ok(T2.s.shares > sh0, 'neue Aktien');
+  const grp1 = g.firm.groupShares(T2.pf) / T2.s.shares;
+  assert.ok(grp1 > grp0 && grp1 >= 0.5, `Gründergruppe wächst (${grp0} → ${grp1})`);
+  assert.ok(T2.p.cash < cash0, 'der Gründer bezahlt die neuen Aktien aus dem Depot');
   assert.equal(cl2.status, 'abgewehrt');
+  assert.equal(cl2.pre, false, 'Abwehr beendet auch das Vorkaufsrecht');
   assert.ok(inboxHas(W, /abgewehrt/));
   assert.throws(() => g.firm.league.defend(T2.p, { kind: 'ritter' }), /kein Vorkaufsvorsprung/);
   assert.throws(() => g.firm.league.defend(H, { kind: 'kapital' }), /kein Vorkaufsvorsprung/, 'nur der Gründer der Zielfirma');
-  // Kapitalerhöhung bei großer Quote: Vorsprung bleibt (verwässert), zweimal geht nicht
+  // Kapitalerhöhung bei großer Quote: Vorsprung bleibt (verwässert), Gruppe nie unter 50 %, zweimal geht nicht
+  const g0 = g.firm.groupShares(T.pf) / T.s.shares;
   g.firm.league.defend(T.p, { kind: 'kapital' });
   assert.equal(cl.status, 'offen');
+  assert.ok(g.firm.groupShares(T.pf) / T.s.shares > g0, 'Gruppe wächst statt zu schrumpfen');
   assert.ok(g.firm.league.effPct(cl) < cl.pct && g.firm.league.effPct(cl) > 20);
   assert.throws(() => g.firm.league.defend(T.p, { kind: 'kapital' }), /schon genutzt/);
-  // Angebot mit Vorteil: niedriger Aufschlag, läuft über corporate.js wie jedes Übernahmeangebot
+  // Teilangebot: Spieler Q dient an, Streubesitz nach Aufschlag; Grenze knapp unter 30 %
+  const Q = await player(g, 'Kleinaktionaer');
+  stake(Q, T.s, 5);
+  const q0 = Q.positions[T.s.symbol].qty;
+  const nd0 = Bd.s.fund.bs.nd;
   const off = g.firm.league.bid(H, { prem: 12 });
   assert.equal(off.target, T.s.symbol);
   assert.equal(off.bidder, Bd.s.symbol);
-  assert.equal(off.firm, T.pf.id, 'Übernahme einer Spielerfirma (firmgov.js)');
+  assert.ok(off.partial && off.maxQty === L.stakeCap(T.s.shares), 'bis knapp unter 30 %');
+  assert.ok(off.maxQty / T.s.shares < 0.3);
   assert.ok(g.corp.offers.includes(off));
   assert.equal(cl.status, 'angebot');
-  assert.ok(inboxHas(T.p, /Übernahmeangebot für/));
+  assert.ok(g.firm.league.reserved(T.s.symbol), 'andere Übernahmen gesperrt');
+  assert.equal(G.dealFor(g.firm, T.pf).o, null, 'kein Übernahmeangebot für die Gründergruppe');
+  assert.ok(inboxHas(T.p, /Teilangebot für/));
   assert.throws(() => g.firm.league.defend(T.p, { kind: 'ritter' }), /Angebot läuft schon/);
-  // vorhandene Abwehr: Empfehlung ablehnen, nicht andienen – Gründergruppe über 50 %: kein Zustandekommen
-  g.firm.respond(T.p, { rec: 'ablehnen' });
+  g.corp.tender(Q, T.s.symbol, q0);
+  off.accept = 0.95;
+  off.maxQty = Math.floor(off.maxQty / 2);   // kleineres Teilangebot – überzeichnet: anteilige Zuteilung
   off.endDay = g.day + 1;
   day(g, 1);
   assert.equal(g.corp.offers.includes(off), false);
-  assert.equal(T.pf.status, 'listed');
-  assert.equal(cl.status, 'gescheitert');
+  assert.equal(T.pf.status, 'listed', 'keine Übernahme – die Mehrheit bleibt');
+  assert.equal(cl.status, 'erfolgreich');
+  const st = g.firm.league.stakeOf(Bd.pf.id, T.pf.id);
+  assert.ok(st, 'Beteiligung gebucht');
+  const held = g.firm.league.holdersIn(T.pf.id)[0];
+  assert.ok(held.pct > 0.1 && held.pct < 0.3, `unter dem Pflichtangebot (${held.pct})`);
+  const q1 = Q.positions[T.s.symbol]?.qty ?? 0;
+  assert.ok(q1 > 0 && q1 < q0, 'Spieler anteilig bedient');
+  assert.ok(Bd.s.fund.bs.nd > nd0, 'Kaufpreis über den Kredit der Bieterin');
+  assert.ok(g.news.some((n) => /Stimmrechtsmitteilung: .* Meldeschwelle \d+ % überschritten/.test(n.title)), 'Meldeschwelle');
   assert.ok(g.firm.league.cool.some((x) => x.holder === '*' && x.firm === T.pf.id), 'Abklingzeit für das Ziel nach einem Angebot');
+  // (c) Sitz im Aufsichtsrat und Stimme auf der Hauptversammlung
+  assert.ok(X.boardMembers(g.firm, T.pf).some((x) => x.pid === H.id), 'Sitz im Aufsichtsrat');
+  const w = g.firm.agmWeights(T.s);
+  assert.ok(w.blocks?.some((b) => b.pid === H.id && b.w > 0.1), 'Stimmgewicht auf der HV');
+  const cap = G.payCap(g.firm, T.pf, T.s);
+  g.firm.agmPlan(T.p, { pay: Math.max(1, Math.min(cap, 300)), convene: true });
+  const m = g.agm.open.find((x) => x.symbol === T.s.symbol);
+  assert.ok(m);
+  g.agm.vote(H, m.id, { pay: 'no' });   // ohne eigene Aktien: Stimme mit dem Paket der Firma
+  m.endsAt = 0;
+  g.agm.tick();
+  const r = m.results.find((x) => x.key === 'pay');
+  assert.equal(r.ok, false, 'das Paket stimmt die Vergütung nieder (Interessenkonflikt: Gründer stimmt nicht mit)');
+  // Paket abgeben: Schulden sinken, Sitz entfällt
+  const nd1 = Bd.s.fund.bs.nd;
+  g.firm.league.sellStake(H);
+  assert.ok(Bd.s.fund.bs.nd < nd1);
+  assert.equal(g.firm.league.stakeOf(Bd.pf.id, T.pf.id), null);
+  assert.ok(!X.boardMembers(g.firm, T.pf).some((x) => x.pid === H.id));
   settings.game.firmBuyMaxPct = 100;
+});
+
+test('Vorkaufsrecht: bei einer Nachfolge in derselben Saison an die Stelle des Käufers treten', async () => {
+  const g = new Game({ store: new Store(dir()) });
+  const T = await listed(g);
+  const H = await player(g, 'Vorkaeufer');
+  stake(H, T.s, 25);
+  g.endSeason();
+  const cl = g.firm.league.claimOf(H.id);
+  assert.ok(cl?.pre);
+  assert.throws(() => g.firm.league.preempt(H), /keine Übergabe vereinbart/);
+  // Frist des Teilangebots läuft ab – das Vorkaufsrecht bleibt bis zum Saisonende
+  day(g, 12);
+  assert.equal(cl.status, 'abgelaufen');
+  assert.ok(g.firm.league.preOf(H.id), 'Vorkaufsrecht gilt die ganze Saison');
+  const r = await player(g, 'RivaleVorkauf', 0);
+  r.rival = { char: 'max', active: true };
+  g.season.endsAt = Date.now() + 60_000;   // letzte Saisonwoche
+  LEG.act(g.firm, T.p, { op: 'rival' });
+  assert.ok(inboxHas(H, /Vorkaufsrecht: .* wird übergeben/), 'Berechtigter informiert');
+  g.firm.league.preempt(H);
+  assert.equal(T.pf.legacy.sale.buyer, H.id);
+  assert.ok(inboxHas(T.p, /Vorkaufsrecht ausgeübt/));
+  assert.equal(g.firm.league.preOf(H.id), null, 'nur einmal');
+  g.endSeason();
+  assert.equal(T.pf.owner, H.id, 'Übergabe an den Berechtigten');
+  assert.equal(T.p.career.firmSales.length, 1, 'der Gründer verkauft wie vereinbart');
 });
 
 test('Abwehr weißer Ritter: Kosten für die Firma, Vorsprung erlischt', async () => {
@@ -238,6 +311,7 @@ test('Abwehr weißer Ritter: Kosten für die Firma, Vorsprung erlischt', async (
   g.firm.league.defend(T.p, { kind: 'ritter' });
   assert.equal(cl.status, 'abgewehrt');
   assert.ok(cl.knight);
+  assert.equal(g.firm.league.preOf(H.id), null, 'weißer Ritter beendet auch das Vorkaufsrecht');
   assert.ok(T.s.fund.bs.eq < eq0, 'die Abwehr kostet die Firma Geld');
   assert.equal(g.firm.league.reserved(T.s.symbol), false);
   assert.throws(() => g.firm.league.bid(H, { prem: 20 }), /keinen laufenden Vorkaufsvorsprung/);

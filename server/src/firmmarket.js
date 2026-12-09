@@ -633,6 +633,12 @@ export function boardMembers(F, pf) {
     const q = p.positions?.[pf.symbol]?.qty ?? 0;
     if (q > 0 && q * s.last >= min) list.push({ pid: p.id, name: p.name, qty: q, pct: q / s.shares });
   }
+  // Beteiligung einer anderen Spielerfirma (Teilangebot, firmleague.js): ihr Vorstand bekommt einen Sitz für das Paket
+  for (const x of F.league?.holdersIn?.(pf.id) ?? []) {
+    if (x.rival || pf.holders[x.pid]) continue;
+    const had = list.find((y) => y.pid === x.pid);
+    if (had) { had.qty += x.qty; had.pct += x.pct; had.firm = x.firm; } else list.push({ pid: x.pid, name: x.name, qty: x.qty, pct: x.pct, firm: x.firm });
+  }
   return list.sort((a, b) => b.qty - a.qty).slice(0, R.BOARD_SEATS);
 }
 /** Muss der Aufsichtsrat zustimmen? Legt den Antrag an und liefert true (dann wartet die Maßnahme) */

@@ -36,16 +36,24 @@ function claimHtml(c) {
   const m = c.mine, a = c.against;
   if (m) {
     const open = m.status === 'offen';
+    const preOk = m.pre && !m.preWhy?.length;
     out.push(`<div class="note"><b>Dein Vorkaufsvorsprung auf ${esc(m.name)}</b> <span class="badge-s ${CLAIM_DONE[m.status] ?? 'warn'}">${esc(m.statusText)}</span>
-      <p class="small">Zum Saisonende warst du größter Aktionär außerhalb der Gründer mit ${eurDe(m.val)} (nach Kapitalerhöhungen ${eurDe(m.effVal)}). ${open ? `Bis Handelstag ${int(m.untilDay)} kann deine notierte Firma ein Übernahmeangebot mit mindestens ${pctDe(m.prem, 0)} Aufschlag abgeben, frühestens ab Handelstag ${int(m.bidFrom)}. Gratisanteile gibt es nicht.` : ''}</p>
+      <p class="small">Zum Saisonende warst du größter Aktionär außerhalb der Gründer mit ${eurDe(m.val)} (nach Kapitalerhöhungen ${eurDe(m.effVal)}). ${open ? `Bis Handelstag ${int(m.untilDay)} kann deine notierte Firma dem Streubesitz ein Teilangebot mit mindestens ${pctDe(m.prem, 0)} Aufschlag machen, frühestens ab Handelstag ${int(m.bidFrom)}: gekauft wird höchstens bis knapp unter ${pctDe(m.maxPct ?? 30, 0)} des Grundkapitals (kein Pflichtangebot), bei Überzeichnung anteilig. Die Gründergruppe behält die Mehrheit; deine Firma bekommt einen Sitz im Aufsichtsrat und eine Stimme auf der Hauptversammlung.` : ''}</p>
       ${open && m.why?.length ? `<p class="small muted">Noch nicht möglich: ${esc(m.why[0])}</p>` : ''}
-      ${open ? `<button type="button" class="btn small" data-act="flBid" data-min="${esc(m.prem)}"${m.why?.length ? ' disabled' : ''}>Übernahmeangebot abgeben</button>` : ''}</div>`);
+      ${open ? `<button type="button" class="btn small" data-act="flBid" data-min="${esc(m.prem)}"${m.why?.length ? ' disabled' : ''}>Teilangebot abgeben</button>` : ''}
+      ${m.pre ? `<p class="small">Vorkaufsrecht in dieser Saison: Vereinbart der Gründer eine Nachfolge, kannst du zu denselben Bedingungen an die Stelle des Käufers treten.${m.preWhy?.length ? ` <span class="muted">Jetzt nicht möglich: ${esc(m.preWhy[0])}</span>` : ''}</p>
+        <button type="button" class="btn small ghost" data-act="flPreempt"${preOk ? '' : ' disabled'}>Vorkaufsrecht ausüben</button>` : ''}</div>`);
   }
+  if (c.stakes?.length) {
+    out.push(`<div class="note"><b>Beteiligungen deiner Firma an Spielerfirmen</b><ul class="small">${c.stakes.map((x) => `<li>${esc(x.target)}: ${int(x.qty)} Aktien (${pctDe(x.pct, 2)}), Wert ${eurDe(x.value)}, Kaufpreis ${eurDe(x.cost)} – Sitz im Aufsichtsrat und Stimme auf der HV${c.boss ? ` <button type="button" class="btn small ghost" data-act="flStakeSell" data-id="${esc(x.id)}">Paket abgeben</button>` : ''}</li>`).join('')}</ul>
+      <p class="small muted">Das Paket wird zum Kurs mit kleinem Paketabschlag abgegeben; der Erlös senkt die Nettoschulden deiner Firma.</p></div>`);
+  }
+  if (c.holders?.length) out.push(`<p class="small muted">Beteiligte Firmen an deiner Firma: ${c.holders.map((x) => `${esc(x.firm)} (${esc(x.name)}, ${pctDe(x.pct, 2)})`).join(', ')} – je ein Sitz im Aufsichtsrat und Stimmgewicht auf der Hauptversammlung.</p>`);
   if (a) {
     const open = a.status === 'offen';
     out.push(`<div class="note warn"><b>Vorkaufsvorsprung auf deine Firma ${esc(a.name)}</b> <span class="badge-s ${CLAIM_DONE[a.status] ?? 'warn'}">${esc(a.statusText)}</span>
-      <p class="small">${esc(a.holder)} war zum Saisonende euer größter Aktionär außerhalb der Gründergruppe mit ${eurDe(a.val)} (heute gerechnet ${eurDe(a.effVal)}, Schwelle ${eurDe(a.min)}). ${open ? `Angebot möglich ab Handelstag ${int(a.bidFrom)} bis Handelstag ${int(a.untilDay)}.` : ''}${a.knight ? ` Weißer Ritter: ${esc(a.knight)}.` : ''}</p>
-      ${open ? `<p class="small">Abwehr: Eine Kapitalerhöhung um ${pctDe(a.ciPct, 0)} verwässert die Quote – fällt sie unter die Schwelle, erlischt der Vorsprung. Ein weißer Ritter (Rivale) beendet ihn sofort und kostet die Firma ${pctDe(a.knightPct)} ihres Werts. Läuft schon ein Angebot, helfen Empfehlung „ablehnen“ und keine Andienung unter „Meine Firma“.</p>
+      <p class="small">${esc(a.holder)} war zum Saisonende euer größter Aktionär außerhalb der Gründergruppe mit ${eurDe(a.val)} (heute gerechnet ${eurDe(a.effVal)}, Schwelle ${eurDe(a.min)}). ${open ? `Teilangebot an euren Streubesitz (bis knapp unter 30 %) möglich ab Handelstag ${int(a.bidFrom)} bis Handelstag ${int(a.untilDay)}. Eure Mehrheit bleibt unberührt.` : ''}${a.pre ? ' In dieser Saison hat er außerdem ein Vorkaufsrecht, falls du eine Nachfolge vereinbarst.' : ''}${a.knight ? ` Weißer Ritter: ${esc(a.knight)}.` : ''}</p>
+      ${open ? `<p class="small">Abwehr: Kapitalerhöhung mit Bezugsrecht – die Gründergruppe zeichnet bis zu ${pctDe(a.ciPct, 0)} neue Aktien zum Kurs aus deinem Depot, ihr Anteil steigt, die Quote des Herausforderers sinkt; fällt sie unter die Schwelle, erlischt der Vorsprung. Ein weißer Ritter (Rivale) beendet Vorsprung und Vorkaufsrecht sofort und kostet die Firma ${pctDe(a.knightPct)} ihres Werts.</p>
         <p><button type="button" class="btn small ghost" data-act="flDefend" data-kind="kapital"${a.def.includes('kapital') ? ' disabled' : ''}>Kapitalerhöhung</button>
         <button type="button" class="btn small ghost" data-act="flDefend" data-kind="ritter">Weißer Ritter</button></p>` : ''}</div>`);
   }
@@ -69,14 +77,21 @@ export async function firmLeagueClick(a) {
   const act = a.dataset.act;
   if (act === 'flBid') {
     const min = Number(a.dataset.min) || 10;
-    const v = await ask({ title: 'Übernahmeangebot mit Vorkaufsvorsprung', text: 'Deine notierte Firma bietet allen Aktionären der Zielfirma einen Aufschlag auf den letzten Kurs. Der Kaufpreis läuft über den Kredit deiner Firma; zustande kommt das Angebot nur mit genug Annahmen (die Gründergruppe entscheidet mit).', input: { label: `Aufschlag in % (mindestens ${min})`, type: 'number', value: min, min, max: 60, step: 1 }, ok: 'Angebot abgeben' });
+    const v = await ask({ title: 'Teilangebot mit Vorkaufsvorsprung', text: 'Deine notierte Firma bietet dem Streubesitz der Zielfirma einen Aufschlag auf den letzten Kurs – für Aktien bis knapp unter 30 % des Grundkapitals, bei Überzeichnung anteilig. Je höher der Aufschlag, desto mehr Aktionäre dienen an. Der Kaufpreis läuft über den Kredit deiner Firma; die Gründergruppe dient nicht an und behält die Mehrheit.', input: { label: `Aufschlag in % (mindestens ${min})`, type: 'number', value: min, min, max: 60, step: 1 }, ok: 'Angebot abgeben' });
     if (v === null || v === false) return false;
-    try { S.firmRanking = (await request('firmLeague', { op: 'bid', prem: Number(v) })).firmRanking; toast('Übernahmeangebot abgegeben.', 'ok'); } catch (e) { toast(e.message, 'err'); }
+    try { S.firmRanking = (await request('firmLeague', { op: 'bid', prem: Number(v) })).firmRanking; toast('Teilangebot abgegeben.', 'ok'); } catch (e) { toast(e.message, 'err'); }
+    return true;
+  }
+  if (act === 'flPreempt' || act === 'flStakeSell') {
+    const pre = act === 'flPreempt';
+    const ok = await ask({ title: pre ? 'Vorkaufsrecht ausüben?' : 'Paket abgeben?', text: pre ? 'Du trittst zu denselben Bedingungen an die Stelle des vereinbarten Käufers und übernimmst die Firma zum Saisonende. Eine eigene Firma darfst du dann nicht mehr führen.' : 'Deine Firma verkauft die Beteiligung zum Kurs mit kleinem Paketabschlag; Sitz im Aufsichtsrat und Stimme auf der Hauptversammlung entfallen.', ok: pre ? 'Ausüben' : 'Abgeben', danger: !pre });
+    if (!ok) return false;
+    try { S.firmRanking = (await request('firmLeague', pre ? { op: 'preempt' } : { op: 'stakeSell', id: a.dataset.id })).firmRanking; toast(pre ? 'Vorkaufsrecht ausgeübt.' : 'Paket abgegeben.', 'ok'); } catch (e) { toast(e.message, 'err'); }
     return true;
   }
   if (act === 'flDefend') {
     const kind = a.dataset.kind;
-    const ok = await ask({ title: kind === 'kapital' ? 'Kapitalerhöhung zur Abwehr?' : 'Weißen Ritter holen?', text: kind === 'kapital' ? 'Neue Aktien mit Abschlag: Die Quote des Herausforderers wird verwässert – eure Gründergruppe allerdings auch. Nur einmal je Vorkaufsvorsprung.' : 'Ein Rivale nimmt eine Sperrposition; der Vorkaufsvorsprung erlischt sofort. Das kostet die Firma einen Teil ihres Werts.', ok: 'Ausführen', danger: true });
+    const ok = await ask({ title: kind === 'kapital' ? 'Kapitalerhöhung zur Abwehr?' : 'Weißen Ritter holen?', text: kind === 'kapital' ? 'Kapitalerhöhung mit Bezugsrecht: Die Gründergruppe zeichnet die neuen Aktien zum Kurs, bezahlt aus deinem Depot. Ihr Anteil steigt, die Quote des Herausforderers sinkt. Nur einmal je Vorkaufsvorsprung.' : 'Ein Rivale nimmt eine Sperrposition; Vorkaufsvorsprung und Vorkaufsrecht erlöschen sofort. Das kostet die Firma einen Teil ihres Werts.', ok: 'Ausführen', danger: true });
     if (!ok) return false;
     try { S.firmRanking = (await request('firmLeague', { op: 'defend', kind })).firmRanking; toast('Abwehr ausgeführt.', 'ok'); } catch (e) { toast(e.message, 'err'); }
     return true;
@@ -90,9 +105,9 @@ export function firmLeagueHtml() {
   const rows = (r.rows ?? []).slice(0, 10);
   const L = r.firms ?? [];
   const live = r.league?.live ?? {};
-  const rank = rows.length ? `<div class="scroll-x"><table class="firm-t"><thead><tr><th class="num">#</th><th>Firma</th><th>Gründer</th><th class="num">Wert</th><th class="num">Dividenden</th><th>Rating</th><th class="num">Punkte</th><th class="num">Liga</th></tr></thead><tbody>
-      ${rows.map((x, i) => `<tr${x.founder && x.founder === S.profile?.name ? ' class="me"' : ''}><td data-l="#" class="num">${int(x.rank)}</td><td data-l="Firma"><button type="button" class="sym-btn has-logo" data-act="sym" data-sym="${esc(x.symbol)}">${logo(x.symbol, { size: 20, name: x.name })}<b>${esc(x.name)}</b></button></td><td data-l="Gründer">${player(x.founder)}${x.rival ? ' <span class="badge-s">Rivale</span>' : ''}</td><td data-l="Wert" class="num">${sPct(x.tsr, 0)}</td><td data-l="Dividenden" class="num">${int(x.dividends)}</td><td data-l="Rating">${esc(x.rating ?? '–')}</td><td data-l="Punkte" class="num"><b>${int(x.score)}</b>${gapTxt(rows, i)}</td><td data-l="Liga" class="num muted">${live[x.symbol] ? `+${int(live[x.symbol])}` : '–'}</td></tr>`).join('')}
-    </tbody></table></div><p class="muted small">Punkte aus Wertsteigerung je Aktie seit dem Börsengang (mit Dividenden), Zahl der Ausschüttungen, Rating und Meilensteinen (höchstens 25). Zum Saisonende kommen die drei Besten in die Ruhmeshalle. „Liga“: Ligapunkte, wenn die Saison jetzt endete (Zwischenstand).</p>`
+  const rank = rows.length ? `<div class="scroll-x"><table class="firm-t"><thead><tr><th class="num">#</th><th>Firma</th><th>Gründer</th><th class="num">Rendite</th><th class="num">Dividenden</th><th>Rating</th><th class="num">Punkte</th><th class="num">Liga</th></tr></thead><tbody>
+      ${rows.map((x, i) => `<tr${x.founder && x.founder === S.profile?.name ? ' class="me"' : ''}><td data-l="#" class="num">${int(x.rank)}</td><td data-l="Firma"><button type="button" class="sym-btn has-logo" data-act="sym" data-sym="${esc(x.symbol)}">${logo(x.symbol, { size: 20, name: x.name })}<b>${esc(x.name)}</b></button></td><td data-l="Gründer">${player(x.founder)}${x.rival ? ' <span class="badge-s">Rivale</span>' : ''}</td><td data-l="Rendite" class="num">${sPct(x.tsr, 0)}</td><td data-l="Dividenden" class="num">${int(x.dividends)}</td><td data-l="Rating">${esc(x.rating ?? '–')}</td><td data-l="Punkte" class="num"><b>${int(x.score)}</b>${gapTxt(rows, i)}</td><td data-l="Liga" class="num muted">${live[x.symbol] ? `+${int(live[x.symbol])}` : '–'}</td></tr>`).join('')}
+    </tbody></table></div><p class="muted small">Punkte aus der Gesamtrendite je Aktie in dieser Saison (Kursgewinn plus Dividenden; der Kurs wird um Prognose- und Ad-hoc-Effekte bereinigt), Rating und Meilensteinen (höchstens 25). Ausschüttungen zählen nur über die Rendite – eigene Punkte gibt es dafür nicht mehr. Zum Saisonende kommen die drei Besten in die Ruhmeshalle. „Liga“: Ligapunkte, wenn die Saison jetzt endete (Zwischenstand).</p>`
     : emptyArt('trophy', 'Noch keine Spielerfirma an der Börse – die Rangliste beginnt mit dem ersten Börsengang.', { size: 'sm' });
   const fame = (r.fame ?? []).length ? `<h3 class="h4">Ruhmeshalle</h3><ul class="small firm-dec">${r.fame.map((e) => `<li><b>Saison ${int(e.season)}:</b> ${e.top.map((t) => `${int(t.rank)}. ${esc(t.founder)} (${esc(t.name)}, ${int(t.score)} Punkte)`).join(' · ')}</li>`).join('')}</ul>` : '';
   const list = L.length ? `<div class="scroll-x"><table class="firm-t"><thead><tr><th>Firma</th><th>Branche</th><th>Stand</th><th>Gründer</th></tr></thead><tbody>

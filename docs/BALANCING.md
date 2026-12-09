@@ -2540,3 +2540,60 @@ der Themenbranchen +0,02 bis höchstens `firmThemeMood` 0,1 (nie darüber, nie n
   zum Startkapital: erreichbar, aber ein echter Einsatz.
 
 Test: `firmleague.test.js`.
+
+## 36. Unternehmer-Wertung entschärft: Nachfolge, Teilangebot, Saison-Rendite, Gründerdividende (2026-12-09)
+
+(`firmlegacy.js`, `firmleague.js`, `firmgov.js`, `firmmodel.js`, `career.js`; Strategie-Turnier 12 Seeds × 5 Saisons × 3 Firmen
+je Strategie, vorher = Stand vor dieser Änderung.)
+
+- **Nachfolge (Phantom-Verkauf):** Ein Rivale konnte mehreren Gründern gleichzeitig zugesagt werden; übergeben wurde nur eine
+  Firma, die Karrierepunkte und der Titel „Serienunternehmer“ kamen trotzdem für alle. Im Turnier vorher 48 Vereinbarungen,
+  7 vollzogen. Jetzt ist der Käufer mit der Vereinbarung fest vorgemerkt (ein Käufer je Saison, er gründet auch nicht selbst,
+  ein Börsengang ruht so lange). Punkte bucht `career.bookFirmSale` erst nach der Übergabe beim Saisonwechsel. Scheitert sie
+  doch, bleibt die Firma beim Gründer: keine Punkte, dafür die Gründerdividende. Turnier nachher: 11 Vereinbarungen,
+  11 vollzogen.
+- **Vorkaufsvorsprung neu (Berechtigung unverändert):**
+  - (a) Teilangebot an den Streubesitz bis knapp unter 30 % (`stakeCap`, also kein Pflichtangebot), Mindestaufschlag
+    `firmClaimPrem` 5 %. Die Annahmequote des computergesteuerten Streubesitzes steigt mit dem Aufschlag
+    (0,25 + 3 × Aufschlag). Bei Überzeichnung wird anteilig zugeteilt. Meldeschwellen werden veröffentlicht, andere
+    Übernahmen des Ziels ruhen. Die Gründergruppe dient nicht an.
+  - (b) Vorkaufsrecht für die Saison: Eine Nachfolge geht auf Wunsch an den Inhaber, zu denselben Bedingungen.
+  - (c) Mit dem Paket bekommt die Bieterfirma einen Sitz im Aufsichtsrat und auf der HV Stimmgewicht nach ihrem Anteil.
+  - Das Paket ist bilanziell Schuld der Bieterin (`nd`). Der Verkauf läuft mit 3 % Paketabschlag.
+  - Abwehr: Die Kapitalerhöhung ist jetzt eine Bezugsrechtsemission der Gründer zum Kurs, bezahlt aus dem Depot. Die
+    Gründergruppe wächst also, statt unter 50 % zu fallen (höchstens bis `firmMaxStakePct`). Der weiße Ritter bleibt.
+- **Rangliste:** Die Gesamtrendite (TSR) wird wie der Depotwert (`#unitPrice`) mit dem um Prognose und Ad-hoc bereinigten Kurs
+  gerechnet (`cleanPrice`). Sie gilt je Saison: Die Basis setzt `rebase` → `tsrMark`. Bisher lief sie seit dem Börsengang,
+  passte also nicht zum Neustart der Depots und häufte Vorsprung über Saisons an.
+  - Die Dividendenpunkte (5 je Zahlung, höchstens 30) entfallen ganz. Ausschüttungen stecken über `dpsCum` schon in der TSR
+    und wurden doppelt gezählt.
+  - Vorher lieferte „dividende“ 22 von 54 Score-Punkten über Dividenden. Nachher ist die Korrelation des Scores mit der TSR
+    0,96; Rating und Meilensteine liegen bei 0,18 bzw. 0,16.
+- **Gründerdividende:** Sie richtet sich nach der Einlage statt nach dem Startkapital: `legacyDivPct` 2 % der eingezahlten
+  Einlage der Gründergruppe × Faktor 0,6–1,8, gedeckelt bei `legacyDivMaxPct` 1 % des Startkapitals je Firma. Aufgeteilt wird
+  nach Einlage, und ein Käufer ohne Einlage bekommt nichts. Bei 25.000 € Einlage sind das im Standard etwa 500 € (0,5 % des
+  Startkapitals), höchstens 1.000 €.
+  - Vorher (1,5 % bzw. 2,5 % des Startkapitals) machte sie im Median 18–24 Prozentpunkte der Gründerrendite aus: Ø 3,9–7,1 Tsd. €
+    je Gründer, mit Dividende +10 bis +35 %, ohne −8 bis +9 %. Für Gründer mit kleiner Einlage war sie die Hauptrendite.
+  - Nachher: Ø 1,4–2,3 Tsd. €; mit Dividende −2 bis +24 %, ohne −10 bis +16 %, also ein Beitrag von etwa 5–9 Punkten.
+
+Turnier, Ligapunkte je Gründer:
+
+| Strategie | vorher | nachher |
+| --- | --- | --- |
+| vorsichtig | 28,8 | 26,8 |
+| aggressiv | 18,5 | 28,0 |
+| dividende | 48,9 | 29,1 |
+| forschung | 18,1 | 27,9 |
+| lobby | 31,6 | 31,4 |
+| netzwerk | 31,3 | 29,3 |
+| nichts | 21,0 | 24,3 |
+| serie | 29,1 | 22,4 |
+
+„dividende“ war in 9 von 12 Seeds die beste Strategie; jetzt ist keine Strategie in mehr als 3 Seeds vorn. „serie“ verliert
+die Phantompunkte: Die Verkaufspunkte fallen von 10,2 auf 3,1 je Gründer.
+
+Tests:
+- `firmlegacy.test.js`: Regression Phantom-Verkauf.
+- `firmleague.test.js`: Teilangebot, Bezugsrecht, Sitz und Stimme, Vorkaufsrecht.
+- `firmgov.test.js`: Rendite je Saison.

@@ -252,7 +252,7 @@ export function initProgress() {
     else if (a.dataset.act === 'lbTab') { lbTab = a.dataset.tab; render(); if (lbTab === 'career' || lbTab === 'year') loadCareerBoard(); }
     else if (a.dataset.act === 'recap') showRecap(S.profile?.recap);
     else if (a.dataset.act === 'certOpen') openCert(a.dataset.id);
-    else if (a.dataset.act === 'flBid' || a.dataset.act === 'flDefend') firmLeagueClick(a).then((r) => { if (r) render(); });   // Vorkaufsvorsprung (firmleague.js)
+    else if (['flBid', 'flDefend', 'flPreempt', 'flStakeSell'].includes(a.dataset.act)) firmLeagueClick(a).then((r) => { if (r) render(); });   // Vorkaufsvorsprung (firmleague.js)
   });
   sub('quests leaderboard profile career careerBoard certs', () => { if (S.view === 'fortschritt') render(); });
 }

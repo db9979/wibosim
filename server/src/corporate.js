@@ -32,7 +32,7 @@ export class Corporate {
 
   /** Aufschlag auf den Fundamentalwert durch laufende Angebote/Studien (Erwartungswert) */
   adjust(s, v) {
-    const o = this.offers.find((x) => x.target === s.symbol && !x.mandatory);   // Pflichtangebote (holdings.js) wirken nicht auf den Wert
+    const o = this.offers.find((x) => x.target === s.symbol && !x.mandatory && !x.partial);   // Pflicht- und Teilangebote (holdings.js, firmleague.js) wirken nicht auf den Wert
     if (o) v = o.p * o.price + (1 - o.p) * v;
     const t = this.trials.find((x) => x.symbol === s.symbol);
     if (t) v *= t.p * (1 + t.up) + (1 - t.p) * (1 - t.down);
@@ -228,6 +228,11 @@ export class Corporate {
   #settleOffer(o) {
     const g = this.g;
     if (o.mandatory) return g.holdings.settle(o);   // Pflichtangebot eines Spielers (holdings.js)
+    if (o.partial) {   // Teilangebot mit Vorkaufsvorsprung (firmleague.js): Zuteilung bis unter 30 %
+      this.offers = this.offers.filter((x) => x !== o);
+      try { g.firm?.league?.settlePartial?.(o); } catch (e) { console.warn('[firma/liga] teilangebot', e.message); }
+      return;
+    }
     g.causes?.set('Übernahmeangebot entschieden');
     const target = g.stocks.get(o.target), bidder = g.stocks.get(o.bidder);
     // Spielerfirma: Annahme nach Andienung der Gründergruppe und Empfehlung des Vorstands (firmgov.js)
@@ -310,7 +315,7 @@ export class Corporate {
   offerView(o, pid) {
     const t = this.g.stocks.get(o.target), b = this.g.stocks.get(o.bidder);
     return {
-      mandatory: !!o.mandatory, basis: o.basis ?? null, mine: !!o.mandatory && o.bidder === pid,
+      mandatory: !!o.mandatory, basis: o.basis ?? null, mine: !!o.mandatory && o.bidder === pid, partial: !!o.partial, maxPct: o.partial ? o.maxPct ?? null : null,
       id: o.id, target: o.target, targetName: t.name, bidder: o.mandatory ? null : o.bidder, bidderName: o.mandatory ? o.bidderName : b.name, price: o.price, premium: o.premium,
       probability: o.p, endDay: o.endDay, daysLeft: o.endDay - this.g.day, authority: o.sameSector ? AUTHORITY : null,
       tenderedTotal: Object.values(o.tenders).reduce((a, x) => a + x, 0), myTender: pid ? o.tenders[pid] ?? 0 : undefined,

@@ -210,11 +210,39 @@ function agendaText(plan) {
   return parts.join(', ');
 }
 
-/** Gesamtrendite je Aktie seit dem Börsengang (Kurs mit Splits, dazu Dividenden je Ausgabeaktie) */
+/**
+ * Kurs für Wertungen: ohne Prognose-Aufschlag und ohne Ad-hoc-Meldungen des laufenden Quartals (erst die Zahlen zählen).
+ * Depotwert (firm.js stakeValue) und Unternehmer-Rangliste (tsrOf) rechnen gleich – sonst ließe sich die Rangliste mit
+ * einer optimistischen Prognose oder einer Ad-hoc-Meldung kurz vor dem Saisonende aufpumpen.
+ */
+export function cleanPrice(pf, s) {
+  if (!s) return 0;
+  if (s.delisted) return s.delisted.price ?? 0;
+  return s.last / ((1 + (pf.guideB ?? s.fund?.gbias ?? 0)) * (pf.qAdj ?? 1));
+}
+/** bereinigter Kurs mit Splits auf Ausgabeaktien umgerechnet, dazu die Dividenden je Ausgabeaktie seit dem Börsengang */
+function tsrPoint(pf, s) {
+  const k = (s.splitF ?? 1) / (pf.splitF0 ?? 1);
+  return { px: cleanPrice(pf, s) * k, dps: pf.dpsCum ?? 0 };
+}
+/** Saisonstand der Wertung merken (firm.rebase): bereinigter Kurs und Dividenden bis hierher */
+export function tsrMark(pf, s, season) {
+  if (pf.status !== 'listed' || !s || s.delisted || !(pf.ipoPrice > 0)) { delete pf.tsrBase; return; }
+  const t = tsrPoint(pf, s);
+  pf.tsrBase = t.px > 0 ? { season, px: r4(t.px), dps: r4(t.dps) } : undefined;
+  if (!pf.tsrBase) delete pf.tsrBase;
+}
+/**
+ * Gesamtrendite je Aktie in der laufenden Saison (bereinigter Kurs mit Splits, dazu Dividenden) – seit dem Saisonstand
+ * (rebase) bzw. seit dem Börsengang, wenn die Firma erst in dieser Saison an die Börse ging. Wie die Depots zählt die
+ * Rangliste damit nur die Veränderung in der Saison (BALANCING.md).
+ */
 export function tsrOf(pf, s) {
   if (!s || !(pf.ipoPrice > 0)) return 0;
-  const k = (s.splitF ?? 1) / (pf.splitF0 ?? 1);
-  return ((s.delisted ? s.delisted.price : s.last) * k + (pf.dpsCum ?? 0)) / pf.ipoPrice - 1;
+  const t = tsrPoint(pf, s);
+  const b = pf.tsrBase;
+  if (b && b.px > 0) return (t.px + t.dps - (b.dps ?? 0)) / b.px - 1;
+  return (t.px + t.dps) / pf.ipoPrice - 1;
 }
 
 /** Tagesordnung einer Spielerfirma (agm.js #agenda): Anträge des Vorstands, Empfehlung des Stimmrechtsberaters */
@@ -358,7 +386,7 @@ function scandal(F, pf, title) {
 /** laufendes Übernahmeangebot (corporate.js) bzw. Fusion (merger.js), in der die Firma Ziel ist */
 export function dealFor(F, pf) {
   const g = F.g;
-  const o = g.corp?.offers?.find((x) => x.target === pf.symbol && !x.mandatory) ?? null;
+  const o = g.corp?.offers?.find((x) => x.target === pf.symbol && !x.mandatory && !x.partial) ?? null;
   const d = g.merger?.deals?.find((x) => x.target === pf.symbol) ?? null;
   return { o, d };
 }
@@ -536,7 +564,7 @@ export function coverage(F, pf, s) {
 }
 
 // ====================================================================== Unternehmer-Rangliste
-/** Rangliste „Unternehmer der Saison“: notierte Spielerfirmen nach Wertsteigerung seit Börsengang, Dividenden, Rating */
+/** Rangliste „Unternehmer der Saison“: notierte Spielerfirmen nach Wertsteigerung in der Saison (mit Dividenden), Rating, Meilensteinen */
 export function ranking(F) {
   const g = F.g;
   const rows = [];

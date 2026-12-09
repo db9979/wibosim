@@ -129,7 +129,9 @@ export class Agm {
     if (!m) throw new Error('Diese Hauptversammlung ist beendet oder unbekannt');
     if (this.g.clock.now() >= m.endsAt) throw new Error('Die Abstimmung ist bereits geschlossen');
     const qty = Math.max(0, p.positions[m.symbol]?.qty ?? 0);
-    if (qty <= 0) throw new Error(`Abstimmen dürfen nur Aktionäre von ${m.symbol} (Bestand im Hauptdepot)`);
+    // Spielerfirma: Der Vorstand einer beteiligten Firma stimmt mit deren Paket (firmleague.js)
+    const block = qty <= 0 && this.g.stocks.get(m.symbol)?.firm ? this.g.firm?.agmBlock?.(m.symbol, p.id) : null;
+    if (qty <= 0 && !block) throw new Error(`Abstimmen dürfen nur Aktionäre von ${m.symbol} (Bestand im Hauptdepot)`);
     const v = {};
     for (const it of m.items) {
       const c = choices?.[it.key];
@@ -209,8 +211,15 @@ export class Agm {
       if (fw) {
         // Gründergruppe stimmt für die Anträge ihres Vorstands; bei Interessenkonflikt nur die Mitgründer
         const grp = it.conflict ? fw.cof : fw.group;
-        const flt = Math.max(0, 1 - fw.group);
-        share = ((it.against ? 0 : grp) + flt * share) / Math.max(1e-9, grp + flt);   // Paket 1: gegen Aktionärsanträge stimmt die Gruppe mit Nein
+        // Pakete beteiligter Spielerfirmen (firmleague.js): ihr Vorstand stimmt mit dem ganzen Paket, sonst Enthaltung
+        let bAll = 0, bYes = 0, bVote = 0;
+        for (const b of fw.blocks ?? []) {
+          bAll += b.w;
+          const c = m.votes[b.pid]?.choices?.[it.key];
+          if (c === 'yes' || c === 'no') { bVote += b.w; if (c === 'yes') bYes += b.w; }
+        }
+        const flt = Math.max(0, 1 - fw.group - bAll);
+        share = ((it.against ? 0 : grp) + bYes + flt * share) / Math.max(1e-9, grp + bVote + flt);   // Paket 1: gegen Aktionärsanträge stimmt die Gruppe mit Nein
         group = r2(grp * 100);
       }
       const ok = share > 0.5;

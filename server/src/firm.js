@@ -266,8 +266,8 @@ export class Firms {
   #unitPrice(pf) {
     const s = this.stockOf(pf);
     if (!s) return 0;
-    // Prognose-Aufschlag und Ad-hoc-Meldungen des laufenden Quartals herausrechnen (erst die Zahlen zählen)
-    if (pf.status === 'listed') return s.delisted ? 0 : s.last / ((1 + (pf.guideB ?? s.fund?.gbias ?? 0)) * (pf.qAdj ?? 1));
+    // Prognose-Aufschlag und Ad-hoc-Meldungen des laufenden Quartals herausrechnen (erst die Zahlen zählen) – wie die Rangliste (firmgov.cleanPrice)
+    if (pf.status === 'listed') return s.delisted ? 0 : G.cleanPrice(pf, s);
     const eq = s.fund?.bs?.eq ?? 0;
     return s.shares > 0 ? Math.max(0, eq / s.shares) : 0;
   }
@@ -295,6 +295,8 @@ export class Firms {
     const cfg = this.cfg, why = [];
     if (!this.on) why.push('Gründungen sind derzeit abgeschaltet');
     const lvl = levelOfXp(p?.xp ?? 0);
+    // [Vermächtnis] wer zum Saisonende eine Firma übernimmt, ist als Käufer vorgemerkt – eine Firma je Spieler
+    if (p && LEG.reservedFor(this, p.id)) why.push('Du übernimmst zum Saisonende schon eine Firma (Nachfolge) – eine Firma je Spieler');
     if (p?.rival) {
       // Rivalen gründen nur über firmbot.js (Admin-Grenze firmRivalMax), ohne Stufe und ohne Saisonkontingent
       if (this.active().filter((x) => this.g.players.get(x.owner)?.rival).length >= (cfg.firmRivalMax ?? 1)) why.push('Höchstzahl der Rivalen-Firmen erreicht');
@@ -878,6 +880,8 @@ export class Firms {
     }
     // beendete Beteiligungen der alten Saison zählen nicht mehr (die Depots starten neu)
     for (const p of this.g.players.values()) if (p.firmBase) { delete p.firmBase; this.g.markDirty(p); }
+    // Unternehmer-Rangliste: Gesamtrendite ab jetzt (Saisonwertung wie die Depots, firmgov.tsrOf)
+    for (const pf of this.active()) G.tsrMark(pf, this.stockOf(pf), n);
     if (this.seasonCount.season !== n) this.seasonCount = { season: n, n: 0 };
     this.#dirty();
   }
@@ -897,6 +901,7 @@ export class Firms {
     if (s.fund.cr.n >= N_CCC) why.push('Bonität zu schwach (CCC oder schlechter)');
     if (g.day < (pf.ipoCooldown ?? 0)) why.push(`Nach einem abgesagten Börsengang frühestens ab Handelstag ${pf.ipoCooldown}`);
     if (!cfg.ipoEnabled) why.push('Börsengänge sind derzeit abgeschaltet');
+    if (pf.legacy?.sale?.status === 'vereinbart') why.push('Für die Firma ist eine Übergabe zum Saisonende vereinbart – Börsengang erst danach (oder die Übergabe zurückziehen)');
     return why;
   }
 
@@ -1239,7 +1244,16 @@ export class Firms {
   // Paket 1: Aktionärsanträge stehen mit auf der Tagesordnung, Stichtagsbestände, gekürzte Vergütung (firmactivist.js)
   agmPlan(p, o) { P1.agmPlanCheck(this, p, o); return G.agmPlan(this, p, o); }
   agmItems(s) { const it = G.agmItems(this, s); return it ? P1.agmItems(this, s, it) : it; }
-  agmWeights(s) { const w = G.agmWeights(this, s); return w ? { ...w, ...P1.agmWeights(this, s) } : w; }
+  agmWeights(s) {
+    const w = G.agmWeights(this, s);
+    if (!w) return w;
+    // Beteiligung einer anderen Spielerfirma (Teilangebot, firmleague.js): ihr Vorstand stimmt mit dem Paket
+    const pf = this.bySymbol(s.symbol);
+    const blocks = pf ? this.league.holdersIn(pf.id).map((x) => ({ pid: x.pid, w: x.pct })) : [];
+    return { ...w, ...P1.agmWeights(this, s), ...(blocks.length ? { blocks } : {}) };
+  }
+  /** Darf p auf der Hauptversammlung der Spielerfirma mit dem Paket seiner Firma abstimmen? (agm.js vote) */
+  agmBlock(sym, pid) { return this.league.agmBlock(sym, pid); }
   agmApply(m, s, results) { P1.agmApply(this, m, s, results); return G.agmApply(this, m, s, results); }
   /** Paket 1 (Aktionärsbeschlüsse): Dividendenquote, Rückkauf, Abspaltung der Nachbarsparte – wie der Vorstandsbeschluss */
   actLever(pf, s, kind, arg) {
@@ -1664,11 +1678,13 @@ export function firmActions(game, need) {
     firmDesc: (p, m) => ({ firm: game.firm.editDesc(need(p), m.desc) }),
     firmDissolve: (p, m) => ({ firm: game.firm.dissolve(need(p), { confirm: m.confirm === true }) }),
     firmRanking: (p) => ({ firmRanking: game.firm.rankingView(p ?? null) }),
-    // Unternehmer-Liga (firmleague.js): Übernahmeangebot mit Vorkaufsvorsprung bzw. Abwehr des Gründers
+    // Unternehmer-Liga (firmleague.js): Teilangebot, Vorkaufsrecht und Paketverkauf bzw. Abwehr des Gründers
     firmLeague: (p, m) => {
       const pl = need(p);
       if (m.op === 'bid') game.firm.league.bid(pl, { prem: m.prem });
       else if (m.op === 'defend') game.firm.league.defend(pl, { kind: m.kind });
+      else if (m.op === 'preempt') game.firm.league.preempt(pl);
+      else if (m.op === 'stakeSell') game.firm.league.sellStake(pl, { id: m.id });
       else throw new Error('Unbekannte Aktion');
       return { firmRanking: game.firm.rankingView(pl) };
     },

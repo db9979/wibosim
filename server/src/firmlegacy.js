@@ -8,13 +8,17 @@
 //      Meilensteine, überstandene Krisen, Verkauf) mit Rückblick „Was aus deiner Firma wurde“ – Vorlage sofort, das
 //      Sprachmodell formuliert über llmhub nach (Prüfung kicheck.kiValidate, nur Zahlen aus den Daten).
 //   3. Gründerdividende: Wer zum Saisonende Gründer- oder Vorstandsanteile hält, bekommt in der neuen Saison einen
-//      gedeckelten Betrag (Standard 1,5 % des Startkapitals, je nach Gewinn, Wertentwicklung und Rang) in Raten über
-//      die ersten Handelswochen ins Depot – gebucht als Dividende (Abgeltungsteuer wie im Depot). Insolvente oder
-//      verkaufte Firmen zahlen nichts.
+//      kleinen Betrag auf seine Einlage (Standard 2 % der eingezahlten Einlage × Faktor nach Gewinn, Wertentwicklung und
+//      Rang, je Firma höchstens 1 % des Startkapitals) in Raten über die ersten Handelswochen ins Depot – gebucht als
+//      Dividende (Abgeltungsteuer wie im Depot). Insolvente oder verkaufte Firmen zahlen nichts. Bemessen an der Einlage,
+//      nicht am Startkapital: Die Firma selbst bleibt der Haupttreiber der Gründerrendite (BALANCING.md).
 //   4. Nachfolge und Verkauf: In der letzten Saisonwoche kann der Gründer die Firma an einen KI-Rivalen oder an einen
 //      Mitspieler mit Angebot abgeben. Der Erlös sind Karrierepunkte (eigener Baustein „Firmenverkauf“ in career.js),
 //      ab dem zweiten Verkauf der Profil-Titel „Serienunternehmer“ – nie Geld. Übergeben wird beim Saisonwechsel; danach
 //      darf der Verkäufer sofort neu gründen (andere Branche, ohne Saisonkontingent). Die Firma lebt beim Käufer weiter.
+//      Ein Käufer ist mit der Vereinbarung fest vorgemerkt (ein Käufer je Saison, auch Rivalen); Punkte und Titel gibt es
+//      erst, wenn die Übergabe beim Saisonwechsel wirklich vollzogen ist (Nachbuchung in career.js bookFirmSale). Platzt
+//      sie, behält der Gründer die Firma und bekommt keine Punkte.
 //
 // Zustand: an der Firma pf.legacy (season0, survived, cur, chron, sale, bids, kd, hinted), übergreifend F.legacy.divs
 // (offene Raten) – beides im Firmen-Schnappschuss (meta:firm). Verkäufe des Spielers in p.career.firmSales.
@@ -58,8 +62,8 @@ export function rules(cfg = {}) {
   return {
     on: cfg.legacyOn !== false,
     divOn: cfg.legacyDivOn !== false,
-    divPct: n('legacyDivPct', 1.5, 0, 5),
-    divMax: n('legacyDivMaxPct', 2.5, 0, 5),
+    divPct: n('legacyDivPct', 2, 0, 10),
+    divMax: n('legacyDivMaxPct', 1, 0, 5),
     rates: Math.round(n('legacyDivRates', 4, 1, 12)),
     every: Math.round(n('legacyDivEvery', 5, 1, 20)),
     kdPp: n('legacyKdPp', 0.3, 0, 1),
@@ -73,16 +77,19 @@ export function rules(cfg = {}) {
 }
 
 /**
- * Gründerdividende einer Firma (Depot-€, vor Steuer): Startkapital × Satz × Faktor, gedeckelt. Faktor 0,6 Grundbetrag,
- * +0,4 bei Gewinn in der Saison, +0,2 bei gestiegenem Firmenwert, Rang 1/2/3 +0,6/+0,4/+0,25 (sonst in der Wertung +0,1).
+ * Gründerdividende einer Firma (Depot-€, vor Steuer): eingezahlte Einlage der Gründergruppe × Satz × Faktor, je Firma
+ * höchstens divMax % des Startkapitals. Faktor 0,6 Grundbetrag, +0,4 bei Gewinn in der Saison, +0,2 bei gestiegenem
+ * Firmenwert, Rang 1/2/3 +0,6/+0,4/+0,25 (sonst in der Wertung +0,1).
  */
-export function divAmount(R, startCash, { profit = 0, grew = false, rank = null } = {}) {
-  if (!R.divOn || !(startCash > 0)) return 0;
+export function divAmount(R, paid, startCash, { profit = 0, grew = false, rank = null } = {}) {
+  if (!R.divOn || !(paid > 0)) return 0;
   const rk = rank === 1 ? 0.6 : rank === 2 ? 0.4 : rank === 3 ? 0.25 : Number.isFinite(rank) ? 0.1 : 0;
   const k = 0.6 + (profit > 0 ? 0.4 : 0) + (grew ? 0.2 : 0) + rk;
-  const pct = Math.min(R.divMax, R.divPct * k);
-  return r2((startCash * pct) / 100);
+  const cap = startCash > 0 ? (startCash * R.divMax) / 100 : Infinity;
+  return r2(Math.min(cap, (paid * R.divPct * k) / 100));
 }
+/** eingezahlte Einlage der Gründergruppe (Bemessungsgrundlage der Gründerdividende) */
+export const paidOf = (pf) => Object.values(pf?.holders ?? {}).reduce((a, h) => a + (h.shares > 0 && h.paid > 0 ? h.paid : 0), 0);
 /** Betrag in n Raten (Cent genau; die letzte Rate nimmt den Rest) */
 export function rateSplit(total, n) {
   const k = Math.max(1, Math.floor(n));
@@ -282,6 +289,12 @@ function pushChron(L, e) {
 }
 
 // ====================================================================== Verkauf
+/** Firma, für die der Käufer in Saison n fest vorgemerkt ist (bei mehreren zählt die älteste Vereinbarung) */
+export function reservedFor(F, buyerId, n = F.g.season?.n ?? 1) {
+  const list = F.active().filter((x) => x.legacy?.sale?.status === 'vereinbart' && x.legacy.sale.buyer === buyerId && x.legacy.sale.season === n);
+  if (!list.length) return null;
+  return list.sort((a, b) => (a.legacy.sale.day ?? 0) - (b.legacy.sale.day ?? 0) || String(a.id).localeCompare(String(b.id)))[0];
+}
 /** Kann der Spieler als Käufer auftreten? (Liste der Gründe, leer = ja) */
 function buyerWhy(F, pf, p) {
   const why = [];
@@ -290,10 +303,14 @@ function buyerWhy(F, pf, p) {
   if (p.rival) return ['Rivalen kaufen über den Gründer (Verkauf an einen KI-Rivalen)'];
   const mine = F.firmOf(p.id);
   if (mine && mine.id !== pf.id) why.push('Du führst schon eine Firma bzw. bist an einer beteiligt – eine Firma je Spieler');
+  const res = reservedFor(F, p.id);
+  if (res && res.id !== pf.id) why.push(`Du übernimmst zum Saisonende schon die ${res.name} – eine Firma je Spieler`);
   const lk = F.g.unl?.lockOf?.(p, 'firm');
   if (lk) why.push(`Firmen übernehmen ab Stufe ${lk.req?.level ?? '?'}`);
   return why;
 }
+/** firmleague.js (Vorkaufsrecht): Kann p als Käufer der Firma auftreten? (leere Liste = ja) */
+export function buyerReasons(F, pf, p) { return buyerWhy(F, pf, p); }
 /** Ist die vereinbarte Übergabe noch gültig? (Firma lebt, Käufer weiter berechtigt) */
 function saleValid(F, pf, n = F.g.season?.n ?? 1) {
   const x = pf?.legacy?.sale;
@@ -301,6 +318,7 @@ function saleValid(F, pf, n = F.g.season?.n ?? 1) {
   if (x.season !== n) return false;
   const b = F.g.players.get(x.buyer);
   if (!b || b.banned) return false;
+  if (reservedFor(F, b.id, n)?.id !== pf.id) return false;   // derselbe Käufer ist schon für eine andere Firma vorgemerkt
   if (b.rival) return !F.firmOf(b.id) || F.firmOf(b.id).id === pf.id;
   return !buyerWhy(F, pf, b).length;
 }
@@ -310,7 +328,10 @@ function seasonFacts(F, pf, ranking = null) {
   const e = buildEntry(F, pf, F.g.season?.n ?? 1, { ranking });
   return { rank: e.rank, of: e.of, profit: e.profit, grew: Number.isFinite(e.from.value) && Number.isFinite(e.to.value) && e.to.value > e.from.value, listed: e.listed, survived: L.survived };
 }
-/** career.js (Firms.legacySale): vereinbarter Verkauf des Spielers in dieser Saison → Baustein „Firmenverkauf“ */
+/**
+ * Vereinbarter Verkauf des Spielers in dieser Saison: Punkte in Aussicht (nur Vorschau). Gutgeschrieben wird erst beim
+ * Saisonwechsel, wenn die Übergabe vollzogen ist (transfer → career.bookFirmSale).
+ */
 export function saleFor(F, p) {
   if (!F || !p || !on(F)) return null;
   const R = rules(F.cfg);
@@ -319,16 +340,20 @@ export function saleFor(F, p) {
   if (!pf || !saleValid(F, pf)) return null;
   const f = seasonFacts(F, pf);
   const pts = salePoints(R, { ...f, survived: f.survived + 1 });
-  pf.legacy.sale.pts = pts;
-  return { pts, name: pf.name, why: `${pf.name} an ${pf.legacy.sale.buyerName} übergeben (${tradOf(f.survived + 1).label}${f.rank ? `, Platz ${f.rank} der Unternehmer-Rangliste` : ''}${f.listed ? ', börsennotiert' : ''})` };
+  return { pts, name: pf.name, why: saleWhy(pf, pf.legacy.sale.buyerName, f) };
 }
-/** Übergabe beim Saisonwechsel: Gründeranteil, Vorstand und Strategie gehen an den Käufer */
-function transfer(F, pf, n) {
-  const g = F.g, x = pf.legacy.sale;
+const saleWhy = (pf, buyer, f) => `${pf.name} an ${buyer} übergeben (${tradOf(f.survived + 1).label}${f.rank ? `, Platz ${f.rank} der Unternehmer-Rangliste` : ''}${f.listed ? ', börsennotiert' : ''})`;
+/** Übergabe beim Saisonwechsel: Gründeranteil, Vorstand und Strategie gehen an den Käufer; danach Punkte nachbuchen */
+function transfer(F, pf, n, facts = null) {
+  const g = F.g, x = pf.legacy.sale, R = rules(F.cfg);
   const seller = g.players.get(pf.owner), buyer = g.players.get(x.buyer);
   const hs = pf.holders[pf.owner];
   const sellerName = pf.ownerName;
   if (!hs || !buyer) return null;
+  // Punkte aus dem Stand vor der Übergabe (Rang, Alter, Börsennotiz, Gewinn der Saison)
+  const f = facts ?? seasonFacts(F, pf);
+  x.pts = salePoints(R, { ...f, survived: f.survived + 1 });
+  const ptsWhy = saleWhy(pf, buyer.name, f);
   delete pf.holders[pf.owner];
   const had = pf.holders[buyer.id];
   pf.holders[buyer.id] = { ...(had ?? {}), name: buyer.name, role: 'founder', shares: (had?.shares ?? 0) + hs.shares, paid: had?.paid ?? 0, base: 0, baseSeason: g.season.n, day: g.day };
@@ -340,6 +365,7 @@ function transfer(F, pf, n) {
   const c = seller && !seller.rival ? g.career?.ensure?.(seller) : null;
   if (c) {
     c.firmSales = [...(c.firmSales ?? []), { season: n, name: pf.name, symbol: pf.symbol, sector: pf.sector, buyer: buyer.name, rival: !!buyer.rival, pts: x.pts ?? 0, ts: Date.now() }].slice(-50);
+    try { g.career?.bookFirmSale?.(seller, n, { pts: x.pts ?? 0, why: ptsWhy }); } catch (e) { console.warn('[firma/vermaechtnis] karriere', e.message); }
     g.markDirty?.(seller);
   }
   const sale = { seller: sellerName, buyer: buyer.name, rival: !!buyer.rival, pts: x.pts ?? 0, season: n };
@@ -419,12 +445,18 @@ export function onSeason(F, nOld) {
       const L = ensure(F, pf);
       const e = buildEntry(F, pf, nOld, { ranking });
       const sold = R.saleOn && L.sale?.status === 'vereinbart' && L.sale.season === nOld;
+      let sale = null;
       if (sold && saleValid(F, pf, nOld)) {
-        const sale = transfer(F, pf, nOld);
+        sale = transfer(F, pf, nOld, { rank: e.rank, profit: e.profit, listed: e.listed, survived: L.survived });
         if (sale) e.sale = sale;
-      } else if (pf.status !== 'ipo' && R.divOn) {
-        dividends(F, pf, e, nOld);
       }
+      if (sold && !sale) {
+        // Übergabe geplatzt: Die Firma bleibt beim Gründer – keine Punkte; die Gründerdividende wie bei jedem Inhaber
+        const p0 = g.players.get(pf.owner);
+        if (p0 && !p0.rival) g.notify(p0.id, { kind: 'firm', title: `Übergabe der ${pf.name} nicht zustande gekommen`, text: `${L.sale.buyerName ?? 'Der Käufer'} konnte die Firma zum Saisonwechsel nicht übernehmen. Die Firma bleibt bei dir; Karrierepunkte gibt es nur für eine vollzogene Übergabe.`, action: { view: 'gruender', area: 'chronik' } });
+        F.logDecision(pf, { kind: 'nachfolge', text: 'Übergabe zum Saisonende nicht zustande gekommen – die Firma bleibt beim Gründer' });
+      }
+      if (!sale && pf.status !== 'ipo' && R.divOn) dividends(F, pf, e, nOld);
       L.sale = null; L.bids = [];
       L.survived = (L.survived ?? 0) + 1;
       e.tradNext = tradOf(L.survived).label;
@@ -446,14 +478,13 @@ export function onSeason(F, nOld) {
 /** Gründerdividende je Inhaber (Anteil an der Gründergruppe) in Raten ab dem nächsten Handelstag */
 function dividends(F, pf, e, nOld) {
   const g = F.g, R = rules(F.cfg);
-  const total = divAmount(R, Number(F.cfg.startCash) || 0, { profit: e.profit, grew: Number.isFinite(e.from.value) && Number.isFinite(e.to.value) && e.to.value > e.from.value, rank: e.rank });
-  if (!(total > 0)) return;
-  const grp = Object.values(pf.holders).reduce((a, h) => a + (h.shares > 0 ? h.shares : 0), 0);
-  if (!(grp > 0)) return;
+  const paid = paidOf(pf);
+  const total = divAmount(R, paid, Number(F.cfg.startCash) || 0, { profit: e.profit, grew: Number.isFinite(e.from.value) && Number.isFinite(e.to.value) && e.to.value > e.from.value, rank: e.rank });
+  if (!(total > 0) || !(paid > 0)) return;
   let sum = 0;
   for (const [pid, h] of Object.entries(pf.holders)) {
-    if (!(h.shares > 0) || !g.players.get(pid)) continue;
-    const amt = r2((total * h.shares) / grp);
+    if (!(h.shares > 0) || !(h.paid > 0) || !g.players.get(pid)) continue;
+    const amt = r2((total * h.paid) / paid);
     if (!(amt >= 0.01)) continue;
     sum += amt;
     F.legacy.divs.push({ id: uid(3), pid, firm: pf.id, name: pf.name, season: nOld, total: amt, rates: rateSplit(amt, R.rates), k: 0, paid: 0, next: g.day + 1, every: R.every });
@@ -543,11 +574,12 @@ export function act(F, p, o = {}) {
     return F.view(p);
   }
   if (op === 'rival') {
-    const list = (g.rivals?.active?.() ?? []).filter((r) => !F.firmOf(r.id));
-    if (!list.length) throw new Error('Derzeit hat kein KI-Rivale Interesse – alle führen schon eine Firma');
+    const list = (g.rivals?.active?.() ?? []).filter((r) => !F.firmOf(r.id) && !reservedFor(F, r.id));
+    if (!list.length) throw new Error('Derzeit hat kein KI-Rivale Interesse – alle führen schon eine Firma oder übernehmen zum Saisonende eine andere');
     const r = list[Math.floor(Math.random() * list.length)];
     L.sale = { status: 'vereinbart', season: g.season.n, day: g.day, buyer: r.id, buyerName: r.name, rival: true };
     F.logDecision(pf, { kind: 'nachfolge', text: `Übergabe an den Rivalen ${r.name} zum Saisonende vereinbart` });
+    try { F.league?.onSale?.(pf); } catch (e) { console.warn('[firma/vermaechtnis] vorkauf', e.message); }   // Vorkaufsrecht (firmleague.js)
     F.touch();
     return F.view(p);
   }
@@ -563,6 +595,7 @@ export function act(F, p, o = {}) {
     for (const x of L.bids) if (x.pid !== buyer.id) g.notify(x.pid, { kind: 'firm', title: `${pf.name}: anderes Angebot angenommen`, text: `${pf.ownerName} übergibt die Firma an ${buyer.name}.`, action: { view: 'gruender' } });
     L.bids = [];
     F.logDecision(pf, { kind: 'nachfolge', text: `Übergabe an ${buyer.name} zum Saisonende vereinbart` });
+    try { F.league?.onSale?.(pf); } catch (e) { console.warn('[firma/vermaechtnis] vorkauf', e.message); }   // Vorkaufsrecht (firmleague.js)
     F.touch();
     return F.view(p);
   }
@@ -595,11 +628,11 @@ export function view(F, pf, p) {
   const mineDivs = (F.legacy?.divs ?? []).filter((d) => d.pid === p.id && d.firm === pf.id).slice(-4).reverse()
     .map((d) => ({ season: d.season, total: d.total, paid: d.paid ?? 0, k: d.k, n: d.rates.length, next: d.done ? null : d.next, every: d.every, void: d.void ?? null }));
   let est = null;
-  if (R.on && R.divOn && live(pf)) { try { const f = seasonFacts(F, pf); est = { div: divAmount(R, Number(F.cfg.startCash) || 0, f), pts: R.saleOn ? salePoints(R, { ...f, survived: f.survived + 1 }) : 0, rank: f.rank }; } catch { est = null; } }
-  const rivals = (g.rivals?.active?.() ?? []).filter((r) => !F.firmOf(r.id)).length;
+  if (R.on && R.divOn && live(pf)) { try { const f = seasonFacts(F, pf); est = { div: divAmount(R, paidOf(pf), Number(F.cfg.startCash) || 0, f), pts: R.saleOn ? salePoints(R, { ...f, survived: f.survived + 1 }) : 0, rank: f.rank }; } catch { est = null; } }
+  const rivals = (g.rivals?.active?.() ?? []).filter((r) => !F.firmOf(r.id) && !reservedFor(F, r.id)).length;
   return {
     on: R.on, trad: tradView(F, pf), chron: L.chron.slice().reverse().map((e) => chronView(e)), cur: L.cur ? { n: L.cur.n, from: { day: L.cur.day, px: L.cur.px, value: L.cur.value } } : null,
-    divs: mineDivs, rules: { divOn: R.divOn, divPct: R.divPct, divMax: R.divMax, rates: R.rates, every: R.every, saleOn: R.saleOn, saleMax: R.saleMax, window: R.window, startCash: Number(F.cfg.startCash) || 0 },
+    divs: mineDivs, rules: { divOn: R.divOn, divPct: R.divPct, divMax: R.divMax, rates: R.rates, every: R.every, saleOn: R.saleOn, saleMax: R.saleMax, window: R.window, startCash: Number(F.cfg.startCash) || 0, paid: r2(paidOf(pf)) },
     est, window: w, rivalsFree: rivals,
     sale: L.sale ? { status: L.sale.status, buyer: L.sale.buyerName ?? null, rival: !!L.sale.rival, day: L.sale.day } : null,
     bids: pf.owner === p.id ? L.bids.map((b) => ({ pid: b.pid, name: b.name, day: b.day })) : [],
