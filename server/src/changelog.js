@@ -2,6 +2,10 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.121.2', date: '2026-12-09', title: 'Sauberere Stimmungsberichte', items: [
+    { type: 'fix', text: 'Stimmungsbericht und Reportage „Stimmung in Wiborien“: Verunglückte Sätze (Wortketten, angeklebte Vorzeichen, englische Wortreste, ausgeschriebene Punktzahlen) werden verworfen; dann gilt die Vorlage.' },
+    { type: 'besser', text: 'Die Reportage erzählt jetzt mit kurzer Alltagsszene und wörtlichem Zitat je Person, nennt die Lage mit festen Wörtern (50 Punkte sind ausgeglichen) und vergibt Vornamen, Nachnamen und Orte je Ausgabe nur einmal.' },
+  ] },
   { version: '0.121.1', date: '2026-12-09', title: 'Auslieferung von 0.121.0', items: [
     { type: 'fix', text: 'Eine interne Prüfung hatte die Auslieferung von 0.121.0 aufgehalten; alle Neuerungen von 0.121.0 sind jetzt im Spiel.' },
   ] },

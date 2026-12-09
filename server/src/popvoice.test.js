@@ -346,3 +346,29 @@ test('Volk: Probelauf im Leitstand für jeden Zweck', async () => {
     assert.equal(r.ok, true, `${name}: ${r.reason ?? r.error}`);
   }
 });
+
+test('Reportage: Namen und Orte je Ausgabe nur einmal, Lage- und Trendwörter passen zur Skala', async () => {
+  const { reportageTemplate, moodWord, trendWord } = await import('./popvoice.js');
+  const gruppen = ['arbeit', 'rente', 'unter', 'jung', 'land'].map((id) => ({ id, stimmung: 48, veraenderung: -2, gruende: [] }));
+  for (let i = 0; i < 60; i++) {
+    const who = reportageTemplate({ gruppen }, `s${i}`).map((x) => x.who);
+    const first = who.map((w) => w.split(' ')[0]), last = who.map((w) => w.split(',')[0].split(' ').at(-1)), city = who.map((w) => w.split(' aus ').at(-1));
+    assert.equal(new Set(first).size, 5, who.join(' | '));
+    assert.equal(new Set(last).size, 5, who.join(' | '));
+    assert.equal(new Set(city).size, 5, who.join(' | '));
+  }
+  assert.equal(moodWord(50), 'ausgeglichen');
+  assert.equal(moodWord(35), 'eher unzufrieden');
+  assert.equal(trendWord(-4), 'deutlich gesunken');
+  assert.equal(trendWord(1), 'kaum verändert');
+});
+
+test('Sprachprüfung verwirft verunglückte Modelltexte', async () => {
+  const { kiIssue } = await import('./kicheck.js');
+  for (const t of ['hat den-auch-andere-Wert verloren', 'wiegt mitminus dreizehn Punkten', 'bleibt remainierend pessimistisch', 'was zwei Punkte Positiver auslöst', 'sank um vier Punkte']) {
+    assert.ok(kiIssue(t, { lang: true }), t);
+  }
+  for (const t of ['Die Stimmung liegt bei 50 Punkten und ist ausgeglichen.', 'Das Nord-Süd-Gefälle bleibt. Positiver Ausblick fehlt.', '„Wir kommen schon klar“, sagt Arne Rautenberg.']) {
+    assert.equal(kiIssue(t, { lang: true }), null, t);
+  }
+});

@@ -50,10 +50,26 @@ export const NUMBER_WORDS = [
   word(`(?:${NUMW})\\s+Komma\\s+(?:${NUMW})`),                                   // drei Komma eins
   word(`(?:${DIG})(?:\\s+(?:${DIG})){2,}`),                                       // null vier sieben acht
   word(`(?:${NUMW})\\s+Prozent\\p{L}*`),                                          // drei Prozent, zwei Prozentpunkte
-  word(`(?:minus|plus)\\s+(?:${NUMW})`),                                          // Minus drei
+  new RegExp(`(?:minus|plus)\\s+(?:${NUMW})${R}`, 'iu'),                        // Minus drei, auch angeklebt („mitminus drei“)
+  word(`(?:${NUMW})\\s+(?:Punkt\\p{L}*|Zähler\\p{L}*)`),                              // vier Punkte, dreizehn Punkten
   word(`(?:${NUMW})\\s+(?:Euro|Cent|Tausend|Million(?:en)?|Milliarden?|Mio|Mrd)`), // zehn Euro, drei Millionen
   word(`${BIG}|${COMPOUND}`),                                                     // zweihundert, siebenundvierzig
 ];
+/**
+ * Verunglückte Sprache (o.lang): Bindestrich-Ketten aus Kleinwörtern („den-auch-andere-Wert“), angeklebte Vorzeichen
+ * („mitminus“), englische Wortreste („remainierend“), groß geschriebene Adjektive mitten im Satz („zwei Punkte Positiver“).
+ */
+export const LANG_RE = [
+  /(?<![\p{L}])[a-zäöüß]{2,}-[a-zäöüß]{2,}-[a-zäöüß]{2,}/u,
+  /(?<![\p{L}])(?:mit|von|um|auf|bei|zu)(?:minus|plus)(?![\p{L}])/iu,
+  /remain|however|whereas|overall(?![\p{L}])|(?<![\p{L}])(?:the|and|with|while)(?![\p{L}])/iu,
+  /(?<=[\p{Ll}\d] )(?:Positiver|Negativer|Positives|Negatives)(?![\p{L}])/u,
+];
+export function langIssue(t) {
+  const s = String(t ?? '');
+  for (const re of LANG_RE) { const m = s.match(re); if (m) return m[0]; }
+  return null;
+}
 /** Erste ausgeschriebene Zahl im Text (oder null) */
 export function numberWord(t) {
   const s = String(t ?? '');
@@ -157,6 +173,7 @@ export function kiIssue(t, o = {}) {
     ?? (real.length ? hit(real, maskNames(s, o.allow)) : null);
   if (bad) return bad;
   if (o.words !== false) { const w = numberWord(s); if (w) return `Zahl als Wort: „${clip(w)}“`; }
+  if (o.lang) { const w = langIssue(s); if (w) return `verunglückte Sprache: „${clip(w)}“`; }
   if (o.noDigits && /\d/.test(s)) return 'Zahl im Text: keine Zahlen erlaubt';
   if (o.facts != null) {
     const c = factsCheck(s, o.facts, o.tolPct ?? 0, { minDigits: o.minDigits ?? 1 });
