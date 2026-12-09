@@ -32,7 +32,15 @@ export function onbMarketNote(m = S.market) {
 
 function taskHtml(t, i, next) {
   const cur = t === next;
-  const prog = t.n && !t.done ? ` <span class="onb-prog">${int(t.progress ?? 0)}/${int(t.n)}</span>` : '';
+  // gestaffelt: Aufgaben späterer Tage sind schon zu sehen, zählen aber erst an ihrem Tag (früher Erledigtes wird vorgemerkt)
+  if (t.later && !t.done) {
+    return `<li class="onb-task is-later">
+    <span class="onb-mark" aria-hidden="true">${int(i + 1)}</span>
+    <div class="onb-tb"><b>${esc(t.title)}</b><small class="muted">${t.early ? `Schon erledigt – zählt an Tag ${int(t.day)}` : `ab Tag ${int(t.day)}`}</small></div>
+    <span class="onb-xp" title="Erfahrungspunkte">+${int(t.xp)} XP</span><span class="sr">${t.early ? 'vorgemerkt' : 'noch nicht dran'}</span>
+  </li>`;
+  }
+  const prog = t.n && !t.done ?` <span class="onb-prog">${int(t.progress ?? 0)}/${int(t.n)}</span>` : '';
   return `<li class="onb-task${t.done ? ' is-done' : ''}${cur ? ' is-next' : ''}">
     <span class="onb-mark" aria-hidden="true">${t.done ? icon('check', { size: 16 }) : int(i + 1)}</span>
     <div class="onb-tb">
@@ -48,12 +56,13 @@ function taskHtml(t, i, next) {
 export function onbCardHtml(it = onbItem()) {
   const v = it?.onb;
   if (!v?.active) return '';
-  const next = v.tasks.find((t) => !t.done);
+  const next = v.tasks.find((t) => !t.done && !t.later);
+  const kicker = v.staged && v.dayNo ? `Tag ${int(v.dayNo)} von ${int(v.days ?? 5)} · jeden Handelstag kommt etwas dazu` : `Deine ersten ${int(v.days ?? 5)} Handelstage`;
   return `<section class="card onb-card" aria-labelledby="onbH">
     <div class="onb-head">
       ${art('rocket', { cls: 'onb-art' })}
       <div class="onb-hb">
-        <small class="onb-kicker">Deine ersten ${int(v.days ?? 5)} Handelstage</small>
+        <small class="onb-kicker">${kicker}</small>
         <h2 class="onb-h" id="onbH">Dein Einstieg: ${int(v.n)} von ${int(v.total)} geschafft</h2>
         ${meter(v.n / v.total, { label: `Einstieg: ${v.n} von ${v.total} Aufgaben erledigt`, cls: 'onb-meter' })}
         <p class="onb-sub muted small">${int(v.xp)} von ${int(v.xpTotal)} XP · Abzeichen „Gut gestartet“ und +${int(v.bonusXp)} XP, wenn alles erledigt ist · ${leftText(v)}</p>
@@ -70,7 +79,7 @@ export function onbCardHtml(it = onbItem()) {
 export function onbBannerHtml() {
   const v = onbItem()?.onb;
   if (!v?.active) return '';
-  const next = v.tasks.find((t) => !t.done);
+  const next = v.tasks.find((t) => !t.done && !t.later);
   if (!next) return '';
   const r = 15, c = 2 * Math.PI * r, f = v.n / v.total;
   return `<div class="onb-banner" role="group" aria-label="Geführter Einstieg">
@@ -103,7 +112,7 @@ export function initOnboarding(open) {
     } catch (err) { toast(err.message, 'err'); }
   });
   on('onb', (m) => {
-    if (!m.task) return;
+    if (!m.task || m.bundled) return;   // in einer Sammelmeldung (bundle.js) schon enthalten
     const el = toast(m.finished ? `Alle ${int(m.total)} Aufgaben geschafft – dazu +${int(m.bonusXp)} XP und das Abzeichen „Gut gestartet“.` : `${m.task.title} (+${int(m.task.xp)} XP) · ${int(m.n)} von ${int(m.total)} erledigt`,
       'gold', { title: m.finished ? 'Einstieg geschafft' : 'Einstieg: Aufgabe erledigt', art: m.finished ? 'trophy' : 'check', ms: 6000 });
     if (el) {   // burst() beachtet prefers-reduced-motion selbst

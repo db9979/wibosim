@@ -161,6 +161,7 @@ test('Herausforderung an einen Spieler, der noch keine Battles spielen darf, wir
 
 test('Freischaltung bei erfüllter Bedingung: Hinweis, Posteingang, bleibt frei; Handelstage, Einstiegsaufgabe, Admin-Schwelle', async () => {
   const { g, p, sent } = await setup();
+  settings.game.unlPerDay = 0;   // Grenze je Handelstag: eigener Test unten
   const etf = g.stocks.get(kindSym(g, 'etf'));
   const bond = g.stocks.get(kindSym(g, 'bond'));
   const ordEtf = () => g.unl.check(p, 'order', { symbol: etf.symbol, side: 'buy', orderType: 'limit', qty: 1, price: lim(etf) });
@@ -170,13 +171,13 @@ test('Freischaltung bei erfüllter Bedingung: Hinweis, Posteingang, bleibt frei;
   assert.doesNotThrow(ordEtf);
   const msg = sent.find((m) => m.type === 'unlock' && m.pid === p.id);
   assert.ok(msg, 'Live-Hinweis');
-  assert.deepEqual(msg.ids.sort(), ['battlebot', 'etf']);
+  assert.deepEqual(msg.ids.sort(), ['etf'], 'Schnell-Battle braucht zusätzlich einen vergangenen Handelstag');
   assert.equal(msg.unl.features.find((f) => f.id === 'etf').open, true);
   assert.ok(msg.ch, 'Wege nach den Benachrichtigungs-Einstellungen');
   const inbox = p.inbox.find((i) => i.kind === 'unlock');
-  assert.match(inbox.title, /Neu freigeschaltet: ETFs \(Indexfonds\), Schnell-Battle/);
+  assert.match(inbox.title, /Neu freigeschaltet: ETFs \(Indexfonds\)/);
   // Neu-frei-Aufgaben: zu jeder frischen Funktion eine Aufgabe ohne Frist
-  assert.deepEqual(p.quests.fresh.map((e) => e.id).sort(), ['u_battlebot', 'u_etf']);
+  assert.deepEqual(p.quests.fresh.map((e) => e.id).sort(), ['u_etf']);
   assert.ok(p.unl.got.etf);
   // bleibt frei: Saisonwechsel setzt Trades zurück
   p.trades = 0;
@@ -188,11 +189,13 @@ test('Freischaltung bei erfüllter Bedingung: Hinweis, Posteingang, bleibt frei;
   p.onb.done.stop = Date.now();
   const used = g.unl.check(p, 'order', { symbol: st.symbol, side: 'buy', orderType: 'limit', qty: 1, price: lim(st), bracket: { stopTrigger: 1 } });
   assert.deepEqual(used, ['advorders'], 'benötigte Funktionen zählen nach dem Befehl für die Neu-frei-Aufgaben');
-  // Anleihen: Stufe 3 + 3 Trades + 1 Handelstag
+  // Anleihen: Stufe 3 + 3 Trades + 2 vergangene Handelstage
   p.trades = 3; p.xp = xpForLevel(3);
-  throwsLock(() => g.unl.check(p, 'order', { symbol: bond.symbol, side: 'buy', orderType: 'limit', qty: 1, price: lim(bond) }), /noch 1 Handelstag/);
+  const need = 2 - g.unl.daysIn(p);
+  assert.ok(need >= 1);
+  throwsLock(() => g.unl.check(p, 'order', { symbol: bond.symbol, side: 'buy', orderType: 'limit', qty: 1, price: lim(bond) }), new RegExp(`noch ${need} Handelstag`));
   assert.equal(g.unl.stats(p).trades, 4, 'Trades über die Saison hinweg gezählt (1 + 3)');
-  g.day += 1;
+  g.day += need;
   assert.doesNotThrow(() => g.unl.check(p, 'order', { symbol: bond.symbol, side: 'buy', orderType: 'limit', qty: 1, price: lim(bond) }));
   g.prog.used(p, ['bond']);
   assert.equal(p.quests.fresh.find((e) => e.id === 'u_bond')?.done, true, 'Neu frei: erste Anleihen-Order erledigt');

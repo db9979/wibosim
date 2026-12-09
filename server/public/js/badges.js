@@ -7,6 +7,7 @@ import { logo } from './logos.js';
 const B = {
   // Posteingang
   quest: ['check', 'green', 'Aufgabe erledigt'],
+  digest: ['bell', 'blue', 'Sammelmeldung'],
   achievement: ['medal', 'gold', 'Erfolg'],
   level: ['star', 'violet', 'Stufe'],
   welcome: ['sparkles', 'blue', 'Willkommen'],

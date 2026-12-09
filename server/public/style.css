@@ -6382,3 +6382,24 @@ tr.fpl-sum td { border-top: 2px solid var(--line); }
   .hb-stack td:first-child, .hb-stack tr:first-child td:first-child { display: block; padding: 4px 0 6px; border-bottom: 1px solid var(--row-line); margin-bottom: 2px; }
   .hb-stack td:first-child::before { content: none; }
 }
+
+/* Takt und Einstieg: eingeklappte Fortschritte während des Einstiegs, spätere Einstiegsaufgaben, Entscheidungskarten,
+   Plan für Montag, Begründungshilfe im Orderticket */
+.td-fold > summary { cursor: pointer; padding: 10px 12px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 650; }
+.td-fold[open] > summary { border-bottom: 1px solid var(--line); }
+.onb-task.is-later { opacity: .62; }
+.onb-task.is-later .onb-mark { border-style: dashed; }
+.td-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 6px; }
+.td-choice .btn { white-space: nowrap; }
+.td-plan { margin-top: 6px; }
+.td-plan > summary { cursor: pointer; width: max-content; color: var(--accent); font-size: 13px; }
+.td-plan-rows { display: grid; gap: 6px; margin: 8px 0; }
+.td-plan-row { display: grid; grid-template-columns: minmax(0, 1fr) 120px minmax(0, 1.4fr); gap: 6px; align-items: center; }
+.td-plan-sym { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.td-plan-row select, .td-plan-row input { min-width: 0; }
+@media (max-width: 560px) {
+  .td-plan-row { grid-template-columns: minmax(0, 1fr) 110px; }
+  .td-plan-row input { grid-column: 1 / -1; }
+}
+.ticket-why { background: color-mix(in srgb, var(--accent) 10%, transparent); border-radius: 8px; padding: 6px 8px; margin: 6px 0 0; line-height: 1.45; }
+.ticket-why svg { vertical-align: -2px; }

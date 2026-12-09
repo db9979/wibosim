@@ -15,7 +15,7 @@ const NAV = 'nav, .bnav, .mainnav, [role="tab"], .modal-x, .toast-x, [data-nofee
 // Aktionen, die über den WebSocket senden (für das Abfangen bei getrennter Verbindung)
 const WS_ACTS = ['cancel', 'cancelAll', 'vote', 'cosign', 'withdrawBill', 'elVote', 'ncVote', 'partyJoin', 'partyLeave', 'tip', 'alertDel', 'ipoCancel',
   'tender', 'watch', 'alert', 'anaLike', 'respond', 'queueLeave', 'queueBot', 'rematch', 'clanJoin', 'clanDecline', 'clanLeave', 'clanKick', 'clanOpen',
-  'fundOpen', 'fundRedeemAll', 'tourJoin', 'tourLeave', 'unfollow', 'readAll', 'readOne', 'todoClaim', 'todoHide', 'todoUnhide'];
+  'fundOpen', 'fundRedeemAll', 'tourJoin', 'tourLeave', 'unfollow', 'readAll', 'readOne', 'todoClaim', 'todoHide', 'todoUnhide', 'todoDecide', 'todoPlan'];
 const WS_FORMS = ['#ticket', '#propForm', '#foundForm', '#donateForm', '#clanCreateForm', '#clanInviteForm', '#fundInvestForm', '#fundRedeemForm',
   '#challengeForm', '#queueForm', '#followForm', '.agm-form', '.ipo-form', '.c-form', '.ana-form', '#derivTicket'];
 export const WS_SEL = [...WS_ACTS.map((a) => `[data-act="${a}"]`), ...WS_FORMS.map((f) => `${f} [type="submit"]`), '[data-pf="follow"]', '[data-pf="unfollow"]', '[data-ws]'].join(',');

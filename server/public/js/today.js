@@ -7,7 +7,7 @@ import { S, sub, changed, loggedIn } from './state.js';
 import { request, on } from './net.js';
 import { toast } from './ui.js';
 import { esc, $, $$, int, chg, countdown, now, when, patch, setText } from './util.js';
-import { selectSymbol } from './trade.js';
+import { selectSymbol, prefill, askPick } from './trade.js';
 import { openDerivTicket } from './derivs.js';
 import { setPolTab } from './politics.js';
 import { showRecap } from './progress.js';
@@ -26,7 +26,7 @@ const COUNTED = new Set(['urgent', 'today', 'claim']);
 const BTN = {
   margin: 'Zum Depot', recalls: 'Eindecken', takeover: 'Andienen', parliament: 'Abstimmen', agm: 'Abstimmen', ipo: 'Zeichnen',
   predict: 'Tippen', battles: 'Antworten', tournaments: 'Anmelden', clans: 'Ansehen', quests: 'Ansehen', achievements: 'Ansehen',
-  recap: 'Ansehen', holdings: 'Zum Wert', alerts: 'Zum Wert', orders: 'Orders prüfen', strikes: 'Ansehen',
+  recap: 'Ansehen', holdings: 'Zum Wert', plan: 'Ansehen', alerts: 'Zum Wert', orders: 'Orders prüfen', strikes: 'Ansehen',
 };
 // Menüpunkte, die am Handy unter „Mehr“ liegen
 const MORE_VIEWS = ['termine', 'parlament', 'battles', 'clans', 'fortschritt', 'community', 'news', 'hilfe'];
@@ -37,9 +37,15 @@ const ACTS = new Map();
 export function registerTodoAct(name, fn) { ACTS.set(name, fn); }
 
 const items = () => (loggedIn() ? S.todo?.items ?? [] : []);
-/** offene Tagesaufgaben ({done, n}) oder null, wenn alle erledigt sind */
-const questsOpen = () => { const q = loggedIn() ? S.todo?.quests : null; return q && q.done < q.n ? q : null; };
-const counted = () => items().filter((i) => COUNTED.has(i.group));
+/** Läuft der geführte Einstieg? Dann zeigt „Mein Tag“ nur ihn als Fortschritt – die übrigen Systeme sind eingeklappt. */
+const onbOn = () => items().some((i) => i.area === 'onboarding' && i.onb?.active);
+/** Fortschrittssysteme neben dem Einstieg: Tages- und Wochenaufgaben, Erfolge, Stufen, Saisonziele, Rangliste */
+const PROG_AREAS = new Set(['quests', 'achievements', 'unlock', 'seasongoals', 'career']);
+const PROG_START = new Set(['rank', 'battle']);
+const folded = (i) => PROG_AREAS.has(i.area) || (i.area === 'start' && PROG_START.has(i.id));
+/** offene Tagesaufgaben ({done, n}) oder null, wenn alle erledigt sind (während des Einstiegs: ausgeblendet) */
+const questsOpen = () => { const q = loggedIn() && !onbOn() ? S.todo?.quests : null; return q && q.done < q.n ? q : null; };
+const counted = () => { const on = onbOn(); return items().filter((i) => COUNTED.has(i.group) && !(on && folded(i))); };
 const targetView = (t) => t?.view ?? (t?.act === 'recap' ? 'fortschritt' : null);
 
 // ================================================================ Zähler
@@ -103,12 +109,13 @@ function headHtml() {
   const p = S.portfolio, m = S.market;
   const parts = [];
   if (p) parts.push(`Depot ${chg(p.dayPnLPct ?? 0)} ${p.daySince === 'close' ? 'seit Schluss' : 'heute'}`);
+  const onb = onbOn();   // Einstieg: Rang und Tagesaufgaben stehen eingeklappt unten
   if (p?.rank) parts.push(`Rang <b>${int(p.rank.rank)}</b> von ${int(p.rank.of)}`);
-  else if (p) parts.push(`<span class="muted">ohne Rang (${int(p.trades)}/${int(p.minTradesRanked)} Trades)</span>`);
+  else if (p && !onb) parts.push(`<span class="muted">ohne Rang (${int(p.trades)}/${int(p.minTradesRanked)} Trades)</span>`);
   const n = counted().length;
   const q = questsOpen();
   parts.push(n ? `<b>${int(n)}</b> ${n === 1 ? 'Aufgabe' : 'Aufgaben'} offen` : q ? 'nichts fällig' : 'nichts offen');
-  if (S.todo?.quests?.n) parts.push(`<button type="button" class="linkish" data-act="view" data-view="fortschritt" data-tab="quests">Tagesaufgaben <b>${int(S.todo.quests.done)}/${int(S.todo.quests.n)}</b></button>`);
+  if (S.todo?.quests?.n && !onb) parts.push(`<button type="button" class="linkish" data-act="view" data-view="fortschritt" data-tab="quests">Tagesaufgaben <b>${int(S.todo.quests.done)}/${int(S.todo.quests.n)}</b></button>`);
   if (m) {
     const t = now();
     if (m.phase === 'continuous' && m.closeAt > t) parts.push(`Börse schließt in <span class="cd" data-until="${m.closeAt}">${countdown(m.closeAt - t)}</span>`);
@@ -134,9 +141,29 @@ function itemHtml(it) {
   const jump = `<button type="button" class="btn small ${it.claim ? 'ghost' : ''}" data-act="todoGo" data-id="${esc(it.id)}" data-nofeedback>${esc(label)}</button>`;
   const claim = it.claim ? `<button type="button" class="btn small claim" data-act="todoClaim" data-id="${esc(it.id)}" title="Schon gutgeschrieben – nur noch als gesehen markieren">${icon('check', { size: 14 })} Gesehen</button>` : '';
   const hide = `<button type="button" class="linkish td-hide" data-act="todoHide" data-id="${esc(it.id)}" title="Bis 0 Uhr ausblenden – morgen wieder sichtbar">Für heute ausblenden</button>`;
-  return `<li class="td-item" data-id="${esc(it.id)}"><span class="td-ic">${sym ? `${logo(sym, { size: 28 })}<span class="td-badge">${icon(it.icon, { size: 13 })}</span>` : icon(it.icon, { size: 22 })}</span>
-    <div class="td-main"><b class="td-title">${esc(it.title)}</b>${it.detail ? `<span class="td-detail">${esc(it.detail)}</span>` : ''}${dueHtml(it)}</div>
+  const ic = `<span class="td-ic">${sym ? `${logo(sym, { size: 28 })}<span class="td-badge">${icon(it.icon, { size: 13 })}</span>` : icon(it.icon, { size: 22 })}</span>`;
+  const head = `<b class="td-title">${esc(it.title)}</b>${it.detail ? `<span class="td-detail">${esc(it.detail)}</span>` : ''}${dueHtml(it)}`;
+  // Entscheidungskarte (decide.js): drei Knöpfe statt Sprung
+  if (it.decide) {
+    const btns = it.decide.map((d) => `<button type="button" class="btn small${d.k === 'hold' ? ' ghost' : ''}" data-act="todoDecide" data-id="${esc(it.id)}" data-k="${esc(d.k)}">${esc(d.label)}</button>`).join('');
+    return `<li class="td-item td-decide" data-id="${esc(it.id)}">${ic}<div class="td-main">${head}
+      <div class="td-choice" role="group" aria-label="Deine Entscheidung">${btns}<button type="button" class="linkish" data-act="todoGo" data-id="${esc(it.id)}" data-nofeedback>Erst ansehen</button></div></div>
+      <div class="td-acts">${hide}</div></li>`;
+  }
+  // „Plan für Montag“: Notizen zu Watchlist und Depot
+  const plan = it.plan?.rows?.length ? planHtml(it) : '';
+  return `<li class="td-item" data-id="${esc(it.id)}">${ic}
+    <div class="td-main">${head}${plan}</div>
     <div class="td-acts">${claim}${t.view || t.act ? jump : ''}${hide}</div></li>`;
+}
+
+const PLAN_ACTS = [['', '–'], ['buy', 'kaufen'], ['sell', 'verkaufen'], ['hold', 'halten'], ['watch', 'beobachten']];
+function planHtml(it) {
+  const rows = it.plan.rows.map((r) => `<div class="td-plan-row"><span class="td-plan-sym"><b>${esc(r.symbol)}</b> <small class="muted">${esc(r.name)}</small></span>
+    <select data-sym="${esc(r.symbol)}" data-f="act" aria-label="${esc(r.symbol)}: Vorhaben">${PLAN_ACTS.map(([k, l]) => `<option value="${k}"${k === r.act ? ' selected' : ''}>${l}</option>`).join('')}</select>
+    <input type="text" data-sym="${esc(r.symbol)}" data-f="text" maxlength="80" value="${esc(r.text)}" placeholder="Notiz, z. B. Kauf unter 40 €" aria-label="${esc(r.symbol)}: Notiz"></div>`).join('');
+  return `<details class="td-plan" data-k="plan-${esc(it.id)}"><summary>Notizen für ${esc(it.plan.day)}</summary><div class="td-plan-rows">${rows}</div>
+    <button type="button" class="btn small" data-act="todoPlan" data-id="${esc(it.id)}">Plan speichern</button></details>`;
 }
 
 function suggestion() {
@@ -150,7 +177,11 @@ function suggestion() {
 function listHtml() {
   if (!loggedIn()) return '<div class="card"><div class="body"><p>Bitte <button type="button" class="linkish" data-act="login">anmelden</button> – dann siehst du hier alles, was heute für dich ansteht: Abstimmungen, Hauptversammlungen, Tipps, Einladungen und Belohnungen.</p></div></div>';
   if (!S.todo) return '<p class="muted pad">Lade …</p>';
-  const all = items().filter((i) => i.area !== 'onboarding');   // geführter Einstieg: eigene Karte (onboarding.js)
+  const onb = onbOn();
+  const rest = items().filter((i) => i.area !== 'onboarding');   // geführter Einstieg: eigene Karte (onboarding.js)
+  // Während des Einstiegs nur ein Fortschrittssystem: Aufgaben, Erfolge, Stufen, Saisonziele und Rang eingeklappt
+  const fold = onb ? rest.filter(folded) : [];
+  const all = onb ? rest.filter((i) => !folded(i)) : rest;
   const by = Object.fromEntries(GROUPS.map(([k]) => [k, all.filter((i) => i.group === k)]));
   let html = onbCardHtml();
   const real = all.filter((i) => i.group !== 'start');
@@ -165,6 +196,11 @@ function listHtml() {
     html += `<section class="card td-group td-${k}" aria-label="${esc(label)}"><h3 class="td-gh">${icon(ic, { size: 18 })} ${esc(label)} <span class="td-gn">${int(list.length)}</span></h3>
       <ul class="td-list">${list.map(itemHtml).join('')}</ul></section>`;
   }
+  if (fold.length) {
+    const q = S.todo?.quests;
+    html += `<details class="card td-fold" data-k="td-fold"><summary>${icon('bars', { size: 16 })} Weitere Fortschritte <span class="muted small">(${esc([q?.n ? `Tagesaufgaben ${int(q.done)}/${int(q.n)}` : '', 'Stufen, Erfolge, Saisonziele'].filter(Boolean).join(' · '))}) – nach dem Einstieg wichtig</span></summary>
+      <ul class="td-list">${fold.map(itemHtml).join('')}</ul></details>`;
+  }
   const hid = S.todo.hidden ?? 0;
   if (hid) html += `<p class="muted small td-hidden">${int(hid)} ${hid === 1 ? 'Eintrag' : 'Einträge'} für heute ausgeblendet · <button type="button" class="linkish" data-act="todoUnhide">wieder einblenden</button></p>`;
   return html;
@@ -178,6 +214,7 @@ function render() {
       <div class="body"><p class="td-head" id="tdHead"></p></div></div><div id="tdList" class="td-groups"></div></div>`;
   }
   patch($('#tdHead'), loggedIn() ? headHtml() : 'Dein Überblick über alles, was heute ansteht.');
+  if (document.activeElement?.closest?.('.td-plan')) return;   // Plan wird gerade ausgefüllt: Eingaben nicht überschreiben
   patch($('#tdList'), listHtml());
 }
 
@@ -209,6 +246,9 @@ function openTarget(it) {
   } else if (t.view) {
     if (t.view === 'parlament' && t.tab) setPolTab(t.tab);
     go(t.view, t.tab ? { tab: t.tab } : t.area ? { area: t.area } : {});
+    // erste Order im Einstieg: keine Aktie vorausgewählt – kurzer Hinweis, wie man einen Wert findet
+    if (t.first) askPick();
+    if (t.first) toast('Such dir einen Wert aus: eine Firma, die du kennst, oder einen Wert, dessen Kursziel über dem Kurs liegt. Ein Klick öffnet das Orderticket.', 'info', { title: 'Deine erste Order', ms: 7000 });
   }
   if (t.anchor) setTimeout(() => flash(t.anchor), 120);
 }
@@ -236,7 +276,31 @@ export function initToday(nav) {
     const id = a.dataset.id;
     const it = items().find((x) => x.id === id);
     if (a.dataset.act === 'todoGo') { if (it) openTarget(it); }
-    else if (a.dataset.act === 'todoHide') {
+    else if (a.dataset.act === 'todoDecide') {
+      try {
+        const r = await request('todoDecide', { id, k: a.dataset.k });
+        S.todo = r.todo; changed('todo');
+        if (r.prefill) {
+          prefill({ ...r.prefill, tif: 'gtc', why: a.dataset.k === 'hedge'
+            ? 'Absichern: Ein Stop-Loss verkauft automatisch, wenn der Kurs unter den Auslöser fällt. Prüfe den Abstand – zu eng löst schon bei normalen Schwankungen aus.'
+            : 'Nachkaufen: Das Limit steht beim letzten Kurs. Überlege, ob du nach der Meldung wirklich mehr von diesem Wert willst – und wie groß sein Anteil am Depot dann ist.' });
+        } else toast('Entschieden: Du hältst die Position. Am nächsten Handelstag siehst du hier, wie es lief.', 'ok', { ms: 3500 });
+      } catch (err) { toast(err.message, 'err'); }
+    } else if (a.dataset.act === 'todoPlan') {
+      const box = a.closest('.td-plan')?.querySelector('.td-plan-rows');
+      const notes = [];
+      for (const sel of box?.querySelectorAll('select[data-f="act"]') ?? []) {
+        const sym = sel.dataset.sym;
+        const text = box.querySelector(`input[data-f="text"][data-sym="${CSS.escape(sym)}"]`)?.value ?? '';
+        if (sel.value || text.trim()) notes.push({ symbol: sym, act: sel.value, text });
+      }
+      try {
+        const r = await request('todoPlan', { notes });
+        S.todo = r.todo; changed('todo');
+        const n = r.plan?.notes?.length ?? 0;
+        toast(`Plan gespeichert: ${int(n)} ${n === 1 ? 'Notiz' : 'Notizen'}. Nach der Eröffnung siehst du hier, wie es lief.`, 'ok', { ms: 4000 });
+      } catch (err) { toast(err.message, 'err'); }
+    } else if (a.dataset.act === 'todoHide') {
       if (await act('todoHide', id)) toast('Für heute ausgeblendet – ab 0 Uhr wieder sichtbar.', 'info', { ms: 3500 });
     } else if (a.dataset.act === 'todoUnhide') await act('todoUnhide');
     else if (a.dataset.act === 'todoClaim') {

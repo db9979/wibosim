@@ -31,7 +31,7 @@ const FN_LABEL = {
   dmBlock: 'Blockieren', dmUnblock: 'Blockade aufheben', dmPolicy: 'Nachrichten-Freigabe', dmReport: 'Nachricht melden', profile: 'Profil ansehen', friends: 'Freunde',
   follow: 'Folgen', unfollow: 'Entfolgen', comments: 'Kommentare lesen', comment: 'Kommentieren', analyses: 'Analysen lesen', analysisPost: 'Analyse schreiben',
   analysisLike: 'Analyse bewerten', predictList: 'Tippspiel', predictTip: 'Tipp abgeben', quests: 'Aufgaben', league: 'Liga', leaderboard: 'Rangliste',
-  todoHide: 'Mein Tag: ausblenden', todoUnhide: 'Mein Tag: einblenden', todoClaim: 'Mein Tag: abholen', onbSkip: 'Einstieg überspringen', journal: 'Journal', claimAdmin: 'Admin einrichten',
+  todoHide: 'Mein Tag: ausblenden', todoUnhide: 'Mein Tag: einblenden', todoClaim: 'Mein Tag: abholen', todoDecide: 'Mein Tag: Entscheidung', todoPlan: 'Mein Tag: Plan', onbSkip: 'Einstieg überspringen', journal: 'Journal', claimAdmin: 'Admin einrichten',
   surveyAnswer: 'Umfrage beantwortet',
 };
 const ORDER_LABEL = { limit: 'Limit', market: 'Market', stop: 'Stop', stoplimit: 'Stop-Limit', takeprofit: 'Take-Profit', trailing: 'Trailing-Stop', oco: 'OCO', bracket: 'Bracket' };

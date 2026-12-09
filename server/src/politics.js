@@ -381,7 +381,9 @@ export class Politics {
     e.stageEndsAt = now + V * STAGES[stage].f;
     if (stage === 'abstimmung') {
       // Abstimmungen enden bevorzugt am Abend (20 Uhr) – der Markt preist das Ergebnis im Abendhandel bzw. zur Eröffnung ein
-      if (this.cfg.polEveningVotes) e.stageEndsAt = this.g.clock.eveningSlot(e.stageEndsAt);
+      // Toleranz 2 h: beginnt die Abstimmung um 20:00 (direkt nach der vorigen), endet sie nach 48 h wieder um 20:00 statt
+      // erst einen Tag später – so folgt etwa alle 48 h eine Abstimmung
+      if (this.cfg.polEveningVotes) e.stageEndsAt = this.g.clock.eveningSlot(this.g.clock.turbo ? e.stageEndsAt : e.stageEndsAt - 2 * 3_600_000);
       e.endsAt = e.stageEndsAt;
       e.secretFrom = e.endsAt - (e.endsAt - now) * this.cfg.secretPhasePct;
     }
@@ -543,13 +545,24 @@ export class Politics {
         continue;
       }
       if (e.stage === 'lesung') { this.#reprice(e, () => this.#advance(e, 'ausschuss')); this.#broadcast(); }
-      else if (e.stage === 'ausschuss') { this.#committee(e); this.#broadcast(); }
+      else if (e.stage === 'ausschuss') {
+        // läuft noch eine Abstimmung, wartet die nächste Vorlage im Ausschuss, bis sie endet (immer nur eine Abstimmung)
+        const cur = this.cur;
+        if (cur && cur !== e) { if (e.stageEndsAt < cur.endsAt) { e.stageEndsAt = cur.endsAt; this.#broadcast(); } continue; }
+        this.#committee(e); this.#broadcast();
+      }
       else if (e.stage === 'abstimmung') this.close();
       else if (e.stage === 'laenderkammer') this.#chamber(e);
       else if (e.stage === 'gericht') this.#court(e);
     }
-    // immer genau eine Vorlage vor/in der Abstimmung
-    if (!this.pipeline.some((e) => ['lesung', 'ausschuss', 'abstimmung'].includes(e.stage))) this.newBill();
+    // Takt: Die nächste Vorlage geht schon in die Erste Lesung, während die laufende Abstimmung noch offen ist – so
+    // folgt auf jede Abstimmung gleich die nächste (bei 48 h Abstimmungsdauer etwa alle 48 h eine), ohne Tage ohne Vorlage.
+    // Gleichzeitig offen ist weiterhin höchstens eine Abstimmung und höchstens eine Vorlage davor.
+    if (!this.pipeline.some((e) => e.stage === 'lesung' || e.stage === 'ausschuss')) {
+      const cur = this.cur;
+      const lead = this.cfg.billVoteMin * 60_000 * (STAGES.lesung.f + STAGES.ausschuss.f);
+      if (!cur || cur.endsAt - now <= lead) this.newBill();
+    }
   }
 
   #broadcast() { this.g.metaDirty = true; this.g.broadcast({ type: 'parliament', parliament: this.view() }); }

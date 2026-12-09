@@ -26,13 +26,16 @@ export class Social {
     const p = pid && this.g.players.get(pid);
     if (!p || p.banned) return false;
     if (n.email) mailNotify(p, n.email, n.title, n.text ?? '');
-    const ch = routeFor(this.g, p, n);   // zentrale Prüfung der Benachrichtigungs-Einstellungen (notifyprefs.js)
-    if (!anyChannel(ch)) return false;
+    const ch0 = routeFor(this.g, p, n);   // zentrale Prüfung der Benachrichtigungs-Einstellungen (notifyprefs.js)
+    if (!anyChannel(ch0)) return false;
     const item = { id: uid(4), ts: Date.now(), kind: n.kind ?? 'info', title: cleanText(n.title, 120), text: cleanText(n.text, 500), action: n.action ?? null, read: false };
+    // Schwall (Eröffnungsauktion, Handelsschluss): Push und Hinweis kommen gesammelt am Ende des Fensters (bundle.js)
+    let ch = ch0;
+    try { ch = this.g.bundle?.notice(p, n, item, ch0) ?? ch0; } catch (e) { console.warn('[sammelmeldung]', e.message); }
     if (ch.eink) { try { addNote(this.g, p, { kind: item.kind, cat: n.cat, title: item.title, text: item.text, ref: ch.inbox ? item.id : null, extra: einkSym(item.action) }); } catch (e) { console.warn('[infomonitor]', e.message); } }
     if (!ch.toast && !ch.inbox && !ch.push && !ch.taby) return true;   // nur für den Infomonitor
     if (ch.push) { try { this.g.webPush?.notice(p, item, ch)?.catch?.(() => {}); } catch (e) { console.warn('[push]', e.message); } }   // Team App: Web Push (webpush.js) – Weg „push“ aus den Einstellungen
-    if (!ch.inbox) { this.g.sendTo(pid, { type: 'notice', item, ch }); return true; }   // nur Hinweis, nicht im Posteingang
+    if (!ch.inbox) { if (!ch.bundled) this.g.sendTo(pid, { type: 'notice', item, ch }); return true; }   // nur Hinweis, nicht im Posteingang
     p.inbox ??= [];
     p.inbox.unshift(item);
     this.#trimInbox(p);
@@ -41,6 +44,9 @@ export class Social {
     this.g.sendTo(pid, { type: 'inbox', item, unread: this.unread(p), ch });
     return true;
   }
+
+  /** Sammelmeldung zugestellt (bundle.js) – Haken für Auswertungen, hier nichts zu tun */
+  digest(p, item, ch) { void p; void item; void ch; }
 
   /** Höchstens INBOX_MAX Meldungen: zuerst die ältesten ohne Stern streichen */
   #trimInbox(p) {

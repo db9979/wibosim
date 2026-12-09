@@ -2540,3 +2540,44 @@ der Themenbranchen +0,02 bis höchstens `firmThemeMood` 0,1 (nie darüber, nie n
   zum Startkapital: erreichbar, aber ein echter Einsatz.
 
 Test: `firmleague.test.js`.
+
+## 36. Takt und Einstieg (2026-12-09)
+
+(Befund: Audit C „Spielertypen über eine Woche“. Messung: Zeitraffer einer Echtzeit-Woche Mo 11.–So 17.01.2027, drei
+Spielertypen, Sitzungen 12:30 und 20:00, Seeds 1–3. Mittelwerte je Woche.)
+
+| Kennzahl | Neuling vorher | Neuling nachher | Börsenspieler vorher | Börsenspieler nachher | Gründerin vorher | Gründerin nachher |
+|---|---|---|---|---|---|---|
+| Sitzungen ohne Entscheidungsanlass (von 14) | 6 | 5,7 | 6,7 | 5,7 | 6,7 | 6 |
+| Pushes je Woche | 30,3 | 7,7 | 29 | 16 | 20,3 | 12 |
+| davon Fortschritt/XP | 18,3 | 0 | 14 | 0 | 8 | 0 |
+| höchstens Pushes in einer Stunde | 7 | 2 | 4 | 2 | 5 | 2 |
+| höchstens Pushes an einem Tag | 13 | 4 | 11 | 6 | 10 | 4 |
+| verpasste Fristen „nur 22:30“ | 1 (HV) | 0 | 0,7 (HV) | 0 | 0 | 0 |
+| verpasste Fristen „nur 12:30“ / „10 + 16 Uhr“ | 4 (Tipps) | 4 (Tipps) | 4 | 4,3 | 4 | 4 |
+
+Verpasste Tipps sind Sache der Tipp-Runde (R1-C). Die Nachher-Messung lief vor der letzten Korrektur des Parlamentstakts
+(Abstimmung endet mit 2 h Toleranz am 20-Uhr-Termin): Darin kamen 2 Vorlagen je Woche statt 3, weil jede Abstimmung auf den
+übernächsten Abend rutschte. Mit der Korrektur folgt etwa alle 48 h eine.
+
+- **Tagesaufgaben nach Börsenphase** (`progress.js`): `dayLeft()` teilt den Tag in vor Schluss, Abendhandel, danach und
+  handelsfreie Tage (30 min Puffer). Aufgaben mit `need` `trade`/`book`/`auction`/`evening` werden nur gezogen, wenn sie
+  noch erfüllbar sind; bei jedem Abschnittswechsel werden unbegonnene Aufgaben neu geprüft. Neu: „Order vormerken“
+  (`d_plan`) und „im Abendhandel handeln“ (`d_evening`).
+- **Hauptversammlungen** enden mit der Vorbörse des nächsten Handelstags statt um 22 Uhr.
+- **Sammelmeldungen** (`bundle.js`, Schalter `bundleBursts`): Eröffnung (−1 bis +3 min) und Schluss (17:30 bis Ende
+  Schlussauktion + 3 min) werktags; Orders, Aufgaben, Stufen, Freischaltungen, Erfolge, Zeitung, Coach, Wochenbrief gehen
+  still in den Posteingang, danach eine Sammelmeldung. Push für „Erfolge & Fortschritt“ ab Werk aus (gespeicherte
+  Einstellungen bleiben).
+- **Entscheidungskarten** (`decide.js`): Ad-hoc-Meldung, Zahlen heute/morgen oder Ex-Tag eines gehaltenen Werts →
+  „halten, nachkaufen oder absichern?“ mit Ursache, Kursziel, Frist bis zum nächsten Handelstag; höchstens 3; Rückmeldung
+  am Folgetag. „Plan für Montag“ an handelsfreien Tagen mit Notizen und Rückmeldung nach der Eröffnung.
+- **Turnier-Anmeldung** der Wochenend-Modi bis Samstag 18 Uhr; **Parlament** etwa alle 48 h (nächste Vorlage geht in die
+  Lesung, während die laufende Abstimmung noch offen ist).
+- **Einstieg:** höchstens eine Freischaltung je Handelstag (`unlPerDay`), Tage-Bedingungen gestreckt (Battles 3,
+  Politik/Short 5, Hebel 7, Übernahmen 10); Handelstage zählen erst nach dem Schluss (Sonntags-Registrierung: Montag ist
+  Tag 1). Einstiegsaufgaben auf 5 Tage verteilt (`onbStaged`), früher Erledigtes wird vorgemerkt. Rundgang mit 4 Karten;
+  erste Order ohne vorausgewählten Wert, mit Begründungshilfe, vorgemerkt „bis Ausführung“; erste Ausführung einzeln.
+  Rivalen fordern niemanden heraus, für den Battles gesperrt sind.
+
+Tests: `takt.test.js`, `rivals.test.js`, `unlocks.test.js`, `stufen.test.js`, `specialevents.test.js`.

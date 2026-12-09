@@ -230,7 +230,7 @@ test('Zeitung: Abschnitt Sonderereignisse – Vorlage ohne Modell, ersetzt mit M
   assert.equal(g.press.onClose().events, null);
 });
 
-test('Echtzeit: Wochenend-Fenster ab Freitag, Anmeldeschluss Samstag zum Wochenendhandel bzw. Montag zur Eröffnung', async () => {
+test('Echtzeit: Wochenend-Fenster ab Freitag, Anmeldeschluss Samstag 18 Uhr (Wochenend-Modi), zum Wochenendhandel bzw. Montag zur Eröffnung (Sondermodi)', async () => {
   const { Clock } = await import('./calendar.js');
   const { SpecialEvents } = await import('./specialevents.js');
   const cfg = { ...settings.game, timeMode: 'realtime', timezone: 'Europe/Berlin', weekendTrading: true, weekendStart: '10:00', openTime: '09:00', evtWeekendAnnounceHour: 12 };
@@ -242,13 +242,15 @@ test('Echtzeit: Wochenend-Fenster ab Freitag, Anmeldeschluss Samstag zum Wochene
   assert.equal(ev.weekendWindow(at('2026-12-04T11:00:00+01:00')), null, 'Freitag vor der Ankündigung');
   const fr = ev.weekendWindow(at('2026-12-04T13:00:00+01:00'));
   assert.equal(fr.key, '2026-11-30');
-  assert.equal(fr.signupEndsAt, at('2026-12-05T10:00:00+01:00'));
+  assert.equal(fr.signupEndsAt, at('2026-12-05T18:00:00+01:00'), 'Wochenend-Modi: Samstag 18 Uhr');
+  assert.equal(ev.weekendWindow(at('2026-12-04T13:00:00+01:00'), 'smallcaps').signupEndsAt, at('2026-12-05T10:00:00+01:00'), 'Sondermodus mit Handel: zum Wochenendhandel');
   const sa = ev.weekendWindow(at('2026-12-05T15:00:00+01:00'));
   assert.equal(sa.key, '2026-11-30', 'gleiche Woche: nur ein Turnier');
-  assert.equal(sa.signupEndsAt, at('2026-12-05T17:00:00+01:00'), 'zu spät: kurze Anmeldung');
+  assert.equal(sa.signupEndsAt, at('2026-12-05T18:00:00+01:00'), 'Samstagnachmittag: Anmeldung noch bis 18 Uhr');
+  assert.equal(ev.weekendWindow(at('2026-12-05T17:30:00+01:00')).signupEndsAt, at('2026-12-05T19:30:00+01:00'), 'zu spät: kurze Anmeldung');
   cfg.weekendTrading = false;
   // Wochenend-Modi (Standard) brauchen keinen Wochenendhandel: Anmeldeschluss bleibt Samstag
-  assert.equal(ev.weekendWindow(at('2026-12-04T13:00:00+01:00'), 'montip').signupEndsAt, at('2026-12-05T10:00:00+01:00'));
+  assert.equal(ev.weekendWindow(at('2026-12-04T13:00:00+01:00'), 'montip').signupEndsAt, at('2026-12-05T18:00:00+01:00'));
   assert.equal(ev.weekendWindow(at('2026-12-04T13:00:00+01:00'), 'nolever').signupEndsAt, at('2026-12-07T09:00:00+01:00'));
   cfg.evtWeekendSet = 'classic';
   assert.equal(ev.weekendWindow(at('2026-12-04T13:00:00+01:00')).signupEndsAt, at('2026-12-07T09:00:00+01:00'));

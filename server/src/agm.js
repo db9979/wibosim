@@ -1,4 +1,5 @@
-// Hauptversammlungen: Jede Aktie hält einmal pro Saison eine Hauptversammlung ab – abends oder am Wochenende.
+// Hauptversammlungen: Jede Aktie hält einmal pro Saison eine Hauptversammlung ab – abends oder am Wochenende; abgestimmt
+// wird bis zur Vorbörse des nächsten Handelstags.
 //  – Tagesordnung je nach Unternehmen: Sonderdividende, Ermächtigung zum Aktienrückkauf, Kapitalerhöhung,
 //    neues Vergütungssystem für den Vorstand.
 //  – Ein (fiktiver) Stimmrechtsberater gibt vorab Empfehlungen; der Markt preist das erwartete Ergebnis ein.
@@ -29,13 +30,17 @@ export class Agm {
   get open() { return this.state.meetings.filter((m) => m.status === 'open'); }
 
   // ================================================================ Planen
-  /** Ende des nächsten Abend-/Wochenendfensters, das frühestens nach minMs beginnt */
+  /**
+   * Abstimmungsende: Vorbörse nach dem nächsten Abend-/Wochenendfenster, das frühestens nach minMs beginnt. Früher
+   * endete die Versammlung mit dem Abendhandel um 22 Uhr – wer erst spät spielt, verpasste sie. Jetzt bleibt sie über
+   * Nacht offen; das Ergebnis fließt in die Eröffnungsauktion ein.
+   */
   #windowEnd(minMs) {
     const c = this.g.clock, now = c.now();
     const step = c.turbo ? Math.max(1000, this.cfg.dayMs / 40) : 30 * 60_000;
     for (let t = now + minMs; t < now + minMs + (c.turbo ? 3 * this.cfg.dayMs : 6 * 86_400_000); t += step) {
       const st = c.state(t);
-      if (st.after && st.afterEndsAt > t) return st.afterEndsAt;
+      if (st.after && st.afterEndsAt > t) return Math.max(st.afterEndsAt, c.state(st.afterEndsAt).nextPreOpen ?? st.afterEndsAt);
     }
     return now + minMs + (c.turbo ? this.cfg.dayMs : 86_400_000);
   }
@@ -76,7 +81,7 @@ export class Agm {
     g.causes?.set('Hauptversammlung angekündigt (Erwartung eingepreist)');
     g.econ.shiftFair(s, pre);
     const when = new Date(m.endsAt).toLocaleString('de-DE', { timeZone: this.cfg.timezone, weekday: 'short', hour: '2-digit', minute: '2-digit' });
-    const txt = `${s.name} lädt zur Hauptversammlung (Abstimmung bis ${g.clock.turbo ? 'Ende des nächsten Abendhandels' : when}): ${items.map((i) => i.title).join(', ')}`;
+    const txt = `${s.name} lädt zur Hauptversammlung (Abstimmung bis ${g.clock.turbo ? 'zum Beginn des nächsten Handelstags' : when}): ${items.map((i) => i.title).join(', ')}`;
     g.chronicle?.add?.(s.symbol, { kind: 'agm', title: 'Einladung zur Hauptversammlung', text: `Tagesordnung: ${items.map((i) => i.title).join(', ')}` });
     g.addNews({ id: `hv-${m.id}`, title: txt, source: 'Unternehmensmeldung', real: false, sentiment: 0, sectors: [s.sector], symbol: s.symbol, ts: Date.now() }, false);
     g.log('corporate', txt, { symbol: s.symbol });
