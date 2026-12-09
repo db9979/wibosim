@@ -257,6 +257,7 @@ export class NpcRss {
     g.log('corporate', title, { symbol: s.symbol });
     g.corp?.note?.(s, title);
     g.chronicle?.add?.(s.symbol, { kind, title: short, text: title });
+    if (kind === 'warning') g.firmPress?.release(s, { kind: 'warning', level: 'adhoc', newsId: `npcr-${g.day}-${s.symbol}-${kind}`, facts: {} });
   }
 
   /** Admin: Zuordnung Schlagzeile → platziertes Ereignis */

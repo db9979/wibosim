@@ -278,6 +278,16 @@ export class NpcProducts {
     g.log('corporate', title, { symbol: s.symbol });
     g.corp?.note?.(s, title);
     g.chronicle?.add?.(s.symbol, { kind: 'product', title: short, text: title, data: { kind: x.kind, name: x.name, ...(opts.source === 'rss' ? { rss: true } : {}) } });
+    // Mitteilung der Firma (firmpress.js): Ankündigung und Ergebnis ausführlich, Fehlschläge und Pannen ad hoc
+    const pc = (v) => Math.round(v * 1000) / 10;
+    const pr = x.id.endsWith('-r') ? (x.kind === 'launch' || x.kind === 'decision' || x.kind === 'rnd') && (sentiment > 0
+      ? { kind: 'product_ok', level: 'pm', facts: { product: x.name, expChangePct: pc(x.up ?? 0) } }
+      : { kind: 'product_fail', level: 'adhoc', facts: { product: x.name, expChangePct: -pc(x.down ?? 0) } })
+      : x.announcedDay === g.day && x.day > g.day ? { kind: 'product_announce', level: 'pm', facts: { product: x.name, launchDays: x.day - g.day } }
+        : x.kind === 'recall' ? { kind: 'recall', level: 'adhoc', facts: { product: x.name, expChangePct: pc(x.eff ?? 0) } }
+          : x.kind === 'hit' ? { kind: 'product_ok', level: 'pm', facts: { product: x.name, expChangePct: pc(x.eff ?? 0) } }
+            : x.kind === 'win' || x.kind === 'loss' ? { kind: 'other', level: x.kind === 'win' ? 'pm' : 'adhoc', facts: { headline: short, summary: title.replace(`${s.name}: `, ''), expChangePct: pc(x.eff ?? 0) } } : null;
+    if (pr) g.firmPress?.release(s, { ...pr, newsId: n.id });
     g.metaDirty = true;
   }
 
