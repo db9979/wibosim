@@ -5,6 +5,15 @@ import { tickDec } from './ticksize.js';
 /** HTML-Escaping für alle Texte vom Server oder von Spielern */
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+/**
+ * Zahl und Einheit nicht trennen: Leerzeichen zwischen Ziffer und %, €, Pp., Mio., Mrd., Tsd. bzw. zwischen Vorzeichen-
+ * Pfeil und Zahl wird ein geschütztes Leerzeichen (U+00A0). Für Texte vom Server (Vorlagen und Sprachmodell), die normale
+ * Leerzeichen enthalten, z. B. Mitteilungen und Analystenreaktionen.
+ */
+export const nbUnits = (s) => String(s ?? '').replace(/(\d) (?=(?:%|€|Pp\.|Prozentpunkte|Mio\.|Mrd\.|Tsd\.|Depot-€|Handelstag))/g, '$1\u00a0').replace(/(Mio\.|Mrd\.|Tsd\.) €/g, '$1\u00a0€');
+/** esc mit geschützten Leerzeichen zwischen Zahl und Einheit */
+export const escNb = (s) => esc(nbUnits(s));
+
 /** Nur http(s)-Links zulassen, sonst null */
 export function safeUrl(u) {
   try { const url = new URL(String(u)); return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null; } catch { return null; }

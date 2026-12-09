@@ -1,10 +1,10 @@
 // Jahresprognose, Glaubwürdigkeit des Vorstands und Investorentag einer NPC-Firma (Server: src/npcguide.js) – Kasten auf
 // der Aktienseite und im Firmenporträt. Reine Darstellung.
 import { gl } from './ui.js';
-import { esc, num, eur, int } from './util.js';
+import { esc, escNb, num, eur, int } from './util.js';
 import { dayLbl } from './days.js';
 
-const pc = (x, d = 1) => (Number.isFinite(x) ? `${num(x * 100, d)} %` : '–');
+const pc = (x, d = 1) => (Number.isFinite(x) ? `${num(x * 100, d)}\u00a0%` : '–');
 const ST_CLS = { angehoben: 'up', gesenkt: 'down' };
 const CRED_CLS = { hoch: 'up', gering: 'down' };
 const fmtTarget = (it) => (it.k === 'lev' ? `${num(it.target, 1)}×` : pc(it.target));
@@ -20,13 +20,13 @@ export function guideHtml(x, { heading = true } = {}) {
     <small class="block muted">Kursreaktion auf geänderte Prognosen: ${num(c.react, 2)}-fach${c.react > 1.05 ? ' (der Markt traut dem Vorstand wenig zu)' : c.react < 0.95 ? ' (der Markt vertraut dem Vorstand)' : ''}</small>` : '–';
   const last = ly ? `Geschäftsjahr ${int(ly.year)}: ${eur(ly.act)} je Aktie bei einer Prognose von ${eur(ly.lo0)} bis ${eur(ly.hi0)} – <b class="${ly.ok ? 'up' : 'down'}">${ly.over ? 'übertroffen' : ly.ok ? 'erreicht' : 'verfehlt'}</b>${Math.abs((ly.market ?? 1) - 1) >= 0.005 ? ` <small class="muted">(bereinigt um den Markt: alle Firmen ${ly.market > 1 ? '+' : '−'}${pc(Math.abs(ly.market - 1))} gegenüber den Erwartungen)</small>` : ''}${ly.own === false ? ' <small class="muted">(Prognose des früheren Vorstands)</small>' : ''}` : '';
   const tg = inv?.targets;
-  const targets = tg ? [`Gewinnwachstum ${pc(tg.growth)} je Jahr`, tg.payout >= 0.05 ? `Ausschüttung ${pc(tg.payout, 0)}` : 'keine Dividende', ...(Number.isFinite(tg.lev) ? [tg.lev >= 0.3 ? `Verschuldung höchstens ${num(tg.lev, 1)}× EBITDA` : 'ohne Nettoverschuldung'] : [])].map(esc).join(' · ') : '';
-  const invLine = inv ? `${tg ? `${targets} <small class="muted">(vorgestellt ${esc(dayLbl(inv.held))})</small>` : '<span class="muted">noch keine Ziele</span>'}${Number.isFinite(inv.daysLeft) ? `<small class="block muted">Nächster Investorentag ${inv.daysLeft <= 0 ? 'heute' : `in ${int(inv.daysLeft)} Handelstagen`} (${esc(dayLbl(inv.next))})</small>` : ''}` : '–';
+  const targets = tg ? [`Gewinnwachstum ${pc(tg.growth)} je Jahr`, tg.payout >= 0.05 ? `Ausschüttung ${pc(tg.payout, 0)}` : 'keine Dividende', ...(Number.isFinite(tg.lev) ? [tg.lev >= 0.3 ? `Verschuldung höchstens ${num(tg.lev, 1)}× EBITDA` : 'ohne Nettoverschuldung'] : [])].map(escNb).join(' · ') : '';
+  const invLine = inv ? `${tg ? `${targets} <small class="muted">(vorgestellt ${esc(dayLbl(inv.held))})</small>` : '<span class="muted">noch keine Ziele</span>'}${Number.isFinite(inv.daysLeft) ? `<small class="block muted">Nächster Investorentag ${inv.daysLeft <= 0 ? 'heute' : `in ${int(inv.daysLeft)}\u00a0Handelstagen`} (${esc(dayLbl(inv.next))})</small>` : ''}` : '–';
   const r = inv?.result;
   const res = r && r.n ? `<b class="${r.ok === false ? 'down' : r.ok ? 'up' : ''}">${int(r.hit)} von ${int(r.n)} erreicht</b>${r.own === false ? ' <small class="muted">(Ziele des früheren Vorstands)</small>' : ''}
-    <ul class="plain small">${r.items.map((it) => `<li><span class="${it.ok ? 'up' : 'down'}">${it.ok ? 'erreicht' : 'verfehlt'}</span> ${esc(it.label)}: Ziel ${fmtTarget(it)}, erreicht ${fmtActual(it)}${Number.isFinite(it.market) ? ` <small class="muted">(bereinigt um den Markt; selbst ${pc(it.raw)}, alle Firmen ${pc(it.market)})</small>` : ''}</li>`).join('')}</ul>` : '';
+    <ul class="plain small">${r.items.map((it) => `<li><span class="${it.ok ? 'up' : 'down'}">${it.ok ? 'erreicht' : 'verfehlt'}</span> ${escNb(it.label)}: Ziel ${fmtTarget(it)}, erreicht ${fmtActual(it)}${Number.isFinite(it.market) ? ` <small class="muted">(bereinigt um den Markt; selbst ${pc(it.raw)}, alle Firmen ${pc(it.market)})</small>` : ''}</li>`).join('')}</ul>` : '';
   const hist = (g?.hist ?? []).length > 1 ? `<details class="small"><summary>Verlauf der Prognose</summary><ul class="plain">${g.hist.map((h) => `<li><span class="muted">${esc(dayLbl(h.day))} ·</span> ${eur(h.lo)} bis ${eur(h.hi)} <span class="${ST_CLS[h.status] ?? ''}">${esc(h.status)}</span></li>`).join('')}</ul></details>` : '';
-  const credHist = (c?.last ?? []).length ? `<details class="small"><summary>Bilanz des Vorstands</summary><ul class="plain">${c.last.map((h) => `<li><span class="muted">${esc(dayLbl(h.day))} ·</span> <span class="${h.ok ? 'up' : 'down'}">${h.ok ? '+' : '−'}</span> ${esc(h.text)}</li>`).join('')}</ul></details>` : '';
+  const credHist = (c?.last ?? []).length ? `<details class="small"><summary>Bilanz des Vorstands</summary><ul class="plain">${c.last.map((h) => `<li><span class="muted">${esc(dayLbl(h.day))} ·</span> <span class="${h.ok ? 'up' : 'down'}">${h.ok ? '+' : '−'}</span> ${escNb(h.text)}</li>`).join('')}</ul></details>` : '';
   return `<div class="npc-guide">
     ${heading ? '<h3 class="h4">Prognose &amp; Investorentag</h3>' : ''}
     <dl class="kv">

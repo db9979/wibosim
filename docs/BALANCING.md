@@ -3589,6 +3589,96 @@ UIDs; Filter; keine Stückzahlen/Kontostände; Schlüssel erzeugen, erneuern, be
 ohne Sitzung, HEAD, 304, 404). Zusätzlich gegen eine unabhängige iCalendar-Bibliothek (Python `icalendar`) gelesen: 93
 Termine, alle UIDs eindeutig.
 
+## 49. Turnier: neue Firmenwelt (2026-12-09)
+
+Frage: Lohnen sich die neuen Signale der Computerfirmen (Strategie und Lebenszyklus, Aktivisten, Prognosen, Produkttermine,
+Analystenreaktion) – und ist eine Strategie darauf so stark, dass sie Kaufen & Halten schlägt?
+
+**Methode.** `node scripts/npcturnier.mjs --seasons 5 --seeds 8 --jobs 3 --json out.json`, Auswertung mit
+`node scripts/npcturnier-auswertung.mjs out.json`. Zeitraffer-Uhr (60 s je Handelstag) mit Echtzeit-Kalender (Quartal 63,
+Saison 65 Handelstage), Standardwerte des Servers, Rivalen ohne Sprachmodell. Je Strategie ein Bot (Zufall: drei), Depots zu
+jedem Saisonende zurückgesetzt, gemessen wird die Saisonrendite (n = 40 je Strategie). „Ø Rendite − investiert × Index“
+bereinigt um den Anteil, der nur im Markt war. Dazu eine Ereignisstudie: Kurs gegen den gleichgewichteten Durchschnitt aller
+Computerfirmen 1/5/10/20 Handelstage nach dem Ereignis.
+
+Neue Bots:
+
+| Bot | Regel |
+|---|---|
+| Aktivist-Mitläufer | kauft, solange eine Kampagne aktiv ist, stimmt auf der Hauptversammlung mit „Ja“, verkauft nach Erfolg, Scheitern oder Ende; Variante ohne Stimme |
+| Wende-Wetter | kauft Firmen im Niedergang mit sichtbarem Neuanfang (Umbau oder neuer Vorstand seit Beginn des Niedergangs), hält bis die Phase wechselt (Erneuerung) oder bis zum Stopp; Variante „naiv“: jeder Niedergang |
+| Prognose-Händler | kauft nach Prognose-Anhebung oder Hochstufung auf „Kaufen“, hält 10 Handelstage (raus bei Senkung); Gegenläufer kauft nach Senkung, hält 15 Handelstage |
+| Produkt-Termin-Spieler | kauft 5 Tage vor Produktterminen mit ≥ 70 % Erfolgschance, verkauft nach der Entscheidung; Variante: jeder Termin ab Ankündigung |
+
+**Ergebnis** (Ø Saisonrendite; vorher = Stand 0.121.1, nachher = mit den Anpassungen unten):
+
+| Strategie | vorher | SD | nachher | SD | P(Verlust) nachher | bereinigt nachher | Ø je Trade nachher |
+|---|---|---|---|---|---|---|---|
+| Kaufen & Halten (Index) | +4,5 % | 4,1 | +4,5 % | 3,5 | 8 % | +0,4 % | – |
+| Kaufen & Halten (gleichgewichtet) | +4,4 % | 3,6 | +4,0 % | 2,7 | 8 % | −0,1 % | – |
+| Trendfolger | −17,5 % | 8,3 | −16,2 % | 10,7 | 93 % | −20,4 % | −0,80 % |
+| Zufallshändler | −0,1 % | 6,6 | −0,3 % | 5,8 | 46 % | −2,8 % | −0,25 % |
+| Aktivist-Mitläufer | +0,2 % | 2,0 | +0,3 % | 2,1 | 25 % | −0,2 % | **+1,01 %** (vorher −4,09 %) |
+| Aktivist-Mitläufer ohne Stimme | +0,1 % | 1,8 | +0,3 % | 1,9 | 23 % | −0,1 % | +0,84 % |
+| Wende-Wetter | +1,1 % | 5,0 | +1,0 % | 3,6 | 13 % | −0,0 % | −12,1 % (n=3; vorher −23,4 %) |
+| Wende-Wetter naiv | +2,1 % | 5,6 | +1,2 % | 4,0 | 20 % | −0,1 % | −5,5 % (n=5; vorher −22,4 %) |
+| Prognose-Händler | −0,0 % | 3,0 | −0,4 % | 3,8 | 50 % | −1,4 % | −1,94 % |
+| Prognose-Gegenläufer | +1,0 % | 2,8 | +1,5 % | 3,0 | 38 % | +0,6 % | +0,81 % |
+| Produkt-Termin-Spieler (≥ 70 %) | −0,4 % | 4,2 | −0,4 % | 4,0 | 45 % | −0,9 % | −0,48 % |
+| Produkt-Termin, jeder Termin | +1,6 % | 7,8 | +1,6 % | 7,7 | 43 % | −2,0 % | +0,19 % |
+
+**Bewertung.** Keine Strategie dominiert: alle neuen liegen unter Kaufen & Halten, keine hat bei gleichem Risiko eine
+bessere Rendite, und die bereinigten Werte liegen innerhalb von etwa zwei Standardfehlern um null. Nutzlos sind sie nicht
+mehr: Aktivisten und Wende bringen je Einstieg nun ein kleines Plus bzw. deutlich weniger Verlust, der Gegenläufer auf
+Prognosesenkungen verdient leicht (+0,6 % ± 0,4 bereinigt – Übertreibung nach schlechten Nachrichten, gewollt klein). Der
+Produkt-Termin-Spieler gewinnt nichts, weil der Erwartungswert des Termins schon im inneren Wert steckt (so gewollt: kein
+sicheres Geld aus öffentlichen Terminen); er trägt nur das Termin-Risiko.
+
+Ereignisstudie (nachher, +5 / +20 Handelstage gegen den Durchschnitt):
+
+| Ereignis | n | +5 Tage | +20 Tage |
+|---|---|---|---|
+| Kampagnenstart Aktivist | 26 | −0,4 % ± 1,1 | +1,5 % ± 1,7 (vorher −1,7 % / −3,3 % nach Erfolg) |
+| Niedergang beginnt | 48 | −1,4 % ± 0,6 | +0,1 % ± 1,3 (vorher −5,3 % ± 2,4) |
+| Produkttermin ≥ 70 %, 5 Tage vorher | 233 | −0,7 % ± 0,6 | +0,1 % ± 0,8 |
+| Prognose angehoben | 568 | −1,4 % ± 0,2 | −2,0 % ± 0,4 |
+| Quartalszahlen (alle) | 2498 | −1,2 % ± 0,1 | −0,7 % ± 0,8 |
+| Zufälliger Tag (Kontrolle) | 2428 | −0,1 % ± 0,1 | −0,2 % ± 0,2 |
+
+**Anpassungen.**
+
+| Einstellung / Änderung | Wert | Warum |
+|---|---|---|
+| `npcActWinReact` (neu) | 1,5 % | Setzt sich der Fonds durch, bekam die Firma bisher nur den langsamen Umbau – der Kurs fiel danach im Mittel um 3 %. Jetzt einmalig +1,5 % auf den inneren Wert (glaubwürdiger Plan). Je Einstieg −4,1 % → +1,0 % |
+| `npcRenewMinQ` (neu) | 1 Quartal | Erneuerung nach Umbau oder neuem Vorstand kam in 8 Läufen 0-mal vor (60 Niedergänge). Jetzt frühestens nach 1 Quartal (höchstens der halben Mindestdauer), eine Prüfung genügt statt zwei |
+| `npcDeclineUmbauQ` (neu) | 1 Quartal | Im Niedergang darf der Vorstand schon nach 1 Quartal seit dem letzten Strategiewechsel zum Umbau greifen (mit 50 % Wahrscheinlichkeit je Prüfung), statt die volle Sperrfrist abzuwarten |
+| Gewinntrend ohne Umbau-Sonderlast | – | Der Trend des Jahresgewinns (Phase) rechnete die Umbaukosten mit; dadurch blieb der Trend vier Quartale tief negativ und die Erneuerung unerreichbar. Jetzt bereinigt (`eps / (1 + charge)`). Ergebnis: 5 Erneuerungen in 8 Läufen, Kurs nach Beginn des Niedergangs +20 Tage −5,3 % → +0,1 % |
+
+**Offener Befund (Folgeaufgabe).** Nach Quartalszahlen fällt der Kurs im Mittel 0,8 % am Folgetag und 1,2 % nach 5 Tagen
+gegen den Durchschnitt (n ≈ 2500, ± 0,1) – unabhängig davon, ob die Zahlen gut oder schlecht waren. Nach Prognose-Anhebungen
+kommt noch der Abbau der Prognose-Reaktion (Halbwertszeit 21 Tage) dazu. Das erklärt den Großteil des Verlusts des
+Prognose-Händlers. Ursache vermutlich: die Reaktion am Zahlentag wird über die nächsten Tage teilweise zurückgenommen.
+Nicht in diesem Schritt geändert, weil es alle Firmen und alle bisherigen Turniere betrifft.
+
+**Weitere Messungen und kleine Korrekturen.**
+
+- Parlament im Echtzeitmodus (Seed 1, 4 Wochen, 60-s-Schritte): 13 Abstimmungen und 14 erste Lesungen, Abstand genau 48 h,
+  immer 20:00 Uhr – also 3,5 Abstimmungen je Kalenderwoche (3,25 einschließlich Anlauf), im Zielband 2,5–3,5. Etwa jede
+  3,5. fällt aufs Wochenende. Keine Änderung.
+- Vorlaufhandel-Gedächtnis der Fondsmanager (eigene Ausführungen im Fenster `fundFrontMin`) wird jetzt im Meta-Snapshot
+  (`clubs.own`) gespeichert; nach einem Neustart wird ein Vorlauf weiterhin erkannt. Abgelaufene Einträge werden beim
+  Speichern verworfen, höchstens 50, alte Spielstände ohne Feld laden wie bisher (`clanfonds.test.js`).
+- Kein Zeilenumbruch mehr zwischen Zahl und Einheit (%, €, Pp., Mio./Mrd./Tsd., Handelstag) in Pressemitteilung,
+  Prognose-, Strategie- und Aktivistenkasten sowie Analystenreaktion (geschütztes Leerzeichen, `nbUnits`/`escNb` in
+  `util.js`).
+- Bildschirmprüfung in hell, dunkel und Börse (Schreibtisch und Handy): lange Kennzeichen im Strategie- und Prognosekasten
+  liefen auf dem Handy über den Rand (jetzt Umbruch); der Aktivisten-Status war ein klein geschriebener Satzrest (jetzt ganze
+  Sätze, z. B. „Der Gegenantrag „Strategiewechsel“ steht auf der Tagesordnung der Hauptversammlung“).
+
+**Tests:** `npcactivist.test.js` (Erfolg hebt den inneren Wert um `npcActWinReact`, Erneuerung nach `npcRenewMinQ`, Umbau im
+Niedergang nach `npcDeclineUmbauQ`), `clanfonds.test.js` (Vorlaufhandel über Neustart), `review-client.test.js`
+(`nbUnits`/`escNb`).
+
 ## 50. Aktivismus der Spieler und Bieterkampf (2026-12-09)
 
 Ziel: Spieler (und Clans) nehmen bei Computerfirmen selbst die Rolle der aktivistischen Großaktionäre aus Abschnitt 45

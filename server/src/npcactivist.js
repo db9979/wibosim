@@ -15,7 +15,8 @@
 //     (npcstrat.onAgmStrategy).
 //  3. Weg über Druck (Hauptversammlung schon gelaufen oder kein Antrag möglich): nach npcActPressureQ Quartalen gibt der
 //     Vorstand mit npcActPressureChance % nach (npcstrat.request, mit Sperrfrist) – seltener als auf der Versammlung.
-//  4. Ausstieg: npcActExitDays Handelstage nach Erfolg oder Scheitern verkauft der Fonds (Meldung); nach einem Scheitern
+//  4. Erfolg: einmalig innerer Wert × (1 + npcActWinReact %). Ausstieg: npcActExitDays Handelstage nach Erfolg oder
+//     Scheitern verkauft der Fonds (Meldung); nach einem Scheitern
 //     ein kleiner Abschlag (halbe Einstiegsreaktion), nach einem Erfolg keiner.
 //
 // Zufall nur aus einem Hash (Salz, Tag, Kürzel) – die Folge von Math.random bleibt unverändert.
@@ -177,6 +178,12 @@ export class NpcActivists {
     c.endDay = g.day;
     c.result = why;
     this.counts[c.status] = (this.counts[c.status] ?? 0) + 1;
+    // Erfolg: der Markt honoriert die durchgesetzte Forderung (einmalig, eigene Ursache). Ohne diese Reaktion lohnte das
+    // Mitmachen nicht – Einstieg schon im Kurs, Scheitern −1 %, Erfolg ±0 (BALANCING.md Abschnitt 49).
+    if (ok) {
+      const win = this.#num('npcActWinReact', 1.5, 0, 10) / 100;
+      if (win > 0) this.#shift(s, 1 + win, `Aktivist setzt sich durch: ${c.fund}`);
+    }
     const title = ok ? `${s.name}: ${c.fund} setzt sich durch – ${why}` : `${s.name}: ${c.fund} scheitert mit der Forderung nach ${DEMANDS[c.demand]} – ${why}`;
     const nid = `act-e-${g.day}-${c.sym}`;
     g.addNews?.({ id: nid, title, source: 'Unternehmensmeldung', real: false, sentiment: 0, sectors: [s.sector], symbol: s.symbol, affected: [s.symbol], ts: Date.now() }, false);
@@ -230,8 +237,8 @@ export class NpcActivists {
     const c = this.active(sym) ?? this.done.find((x) => x.sym === sym && this.g.day - (x.exitDay ?? x.endDay ?? x.day) <= this.qDays());
     if (!c) return null;
     const statusText = c.status === 'aktiv'
-      ? (c.route === 'hv' ? (c.cm ? 'Gegenantrag „Strategiewechsel“ auf der Hauptversammlung' : 'will auf der nächsten Hauptversammlung einen Gegenantrag stellen') : 'setzt den Vorstand direkt unter Druck (keine Hauptversammlung in Sicht)')
-      : c.status === 'erfolg' ? `hat sich durchgesetzt: ${c.result}` : c.status === 'gescheitert' ? `gescheitert: ${c.result}` : c.result ?? 'beendet';
+      ? (c.route === 'hv' ? (c.cm ? 'Der Gegenantrag „Strategiewechsel“ steht auf der Tagesordnung der Hauptversammlung' : 'Der Fonds will auf der nächsten Hauptversammlung einen Gegenantrag stellen') : 'Der Fonds setzt den Vorstand direkt unter Druck (keine Hauptversammlung in Sicht)')
+      : c.status === 'erfolg' ? `Der Fonds hat sich durchgesetzt: ${c.result}` : c.status === 'gescheitert' ? `Der Fonds ist gescheitert: ${c.result}` : c.result ?? 'Kampagne beendet';
     return {
       fund: c.fund, stakePct: r2(c.stake * 1000) / 10, demand: c.demand, demandLabel: KINDS[c.demand]?.label ?? c.demand, demandText: DEMANDS[c.demand] ?? '',
       since: c.day, status: c.status, statusText, route: c.route, agmFiled: !!c.cm, endDay: c.endDay ?? null, exited: !!c.exitDay,

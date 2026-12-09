@@ -6,7 +6,7 @@
 // Wahl unter Profil & Einstellungen – die Lesehilfe „Zwischen den Zeilen“ (src/readaid.js, r.aid; notifycore.js aidOn).
 import { S, changed } from './state.js';
 import { request, on } from './net.js';
-import { esc } from './util.js';
+import { esc, escNb } from './util.js';
 import { icon } from './icons.js';
 import { dayLbl } from './days.js';
 import { aidOn, normPrefs } from './notifycore.js';
@@ -30,7 +30,7 @@ export function analystHtml(a) {
   return `<aside class="fp-ar" aria-label="Analystenreaktion">
     <p class="fp-ar-h">${icon('target', { size: 14 })}<b>Analystenreaktion</b> · ${esc(a.house)}${kiMark(a.by)}</p>
     <p class="fp-ar-k"><span class="fp-ar-r fp-ar-${RATING_CLS[a.rating] ?? 'flat'}">${esc(a.rating)}</span>${moved ? ` <small class="muted">bisher ${esc(a.prevRating)}</small>` : ''} <span class="fp-ar-t">Kursziel ${tgt}</span></p>
-    <p class="fp-ar-x">${esc(a.text ?? '')}</p>
+    <p class="fp-ar-x">${escNb(a.text ?? '')}</p>
   </aside>`;
 }
 
@@ -40,7 +40,7 @@ export function aidHtml(r) {
   if (!items?.length || !aidOn(normPrefs(S.profile?.notifyPrefs), S.profile?.level, S.simple)) return '';
   return `<aside class="fp-aid" aria-label="Zwischen den Zeilen">
     <p class="fp-aid-h">${icon('cap', { size: 14 })}<b>Zwischen den Zeilen</b> <small class="muted">Lesehilfe</small></p>
-    <ul>${items.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+    <ul>${items.map((t) => `<li>${escNb(t)}</li>`).join('')}</ul>
     <p class="fp-aid-f small muted">Abschalten oder für alle Stufen einschalten: <button type="button" class="linkish" data-act="fpAidSettings">Profil &amp; Einstellungen</button></p>
   </aside>`;
 }
@@ -51,11 +51,11 @@ export function npcPressDocHtml(r, { h = 'h4' } = {}) {
   const adhoc = r.level === 'adhoc';
   return `<article class="fp-doc${adhoc ? ' fp-adhoc' : ''}" data-k="fp-${esc(r.id)}">
     <p class="fp-kicker"><span class="fp-lvl">${esc(r.levelLabel ?? (adhoc ? 'Ad-hoc-Mitteilung' : 'Pressemitteilung'))}</span> · ${esc(r.kindLabel ?? '')}</p>
-    <${h} class="fp-title">${esc(r.title)}${kiMark(r.by)}</${h}>
+    <${h} class="fp-title">${escNb(r.title)}${kiMark(r.by)}</${h}>
     <p class="fp-line">${esc(r.dateline ?? '')}${Number.isFinite(r.day) ? ` <small class="muted">(${esc(dayLbl(r.day))})</small>` : ''}</p>
-    ${(r.paras ?? []).map((p) => `<p class="fp-p">${esc(p)}</p>`).join('')}
-    ${r.closing ? `<p class="fp-end small muted">${esc(r.closing)}</p>` : ''}
-    ${r.about ? `<p class="fp-about small"><b>Über ${esc(r.name)}:</b> ${esc(r.about)}</p>` : ''}
+    ${(r.paras ?? []).map((p) => `<p class="fp-p">${escNb(p)}</p>`).join('')}
+    ${r.closing ? `<p class="fp-end small muted">${escNb(r.closing)}</p>` : ''}
+    ${r.about ? `<p class="fp-about small"><b>Über ${esc(r.name)}:</b> ${escNb(r.about)}</p>` : ''}
     ${analystHtml(r.analyst)}${aidHtml(r)}
   </article>`;
 }
@@ -76,7 +76,7 @@ export function npcPressListHtml(list) {
   if (!list?.length) return '<p class="muted small">Diese Firma hat im Spiel noch keine Ad-hoc- oder Pressemitteilung veröffentlicht.</p>';
   for (const r of list) cache.set(r.id, r);
   return `<ul class="fp-list">${list.map((r, i) => `<li><details class="fp-det"${i === 0 ? ' open' : ''}>
-    <summary><span class="fp-lvl${r.level === 'adhoc' ? ' fp-adhoc' : ''}">${esc(r.levelLabel)}</span> <time>${esc(dayLbl(r.day))}</time> <span class="fp-st">${esc(r.title)}</span>${kiMark(r.by)}</summary>
+    <summary><span class="fp-lvl${r.level === 'adhoc' ? ' fp-adhoc' : ''}">${esc(r.levelLabel)}</span> <time>${esc(dayLbl(r.day))}</time> <span class="fp-st">${escNb(r.title)}</span>${kiMark(r.by)}</summary>
     ${npcPressDocHtml(r, { h: 'h3' })}</details></li>`).join('')}</ul>
     <p class="muted small fp-foot">Mitteilungen der Firmen selbst: Fakten und Zahlen stammen aus dem Spiel, der Ton aus der Lage der Firma und dem Stil des Vorstands. Die Analystenreaktionen sind Einschätzungen erfundener Analysehäuser aus denselben Fakten und bewegen keine Kurse. Mit „KI“ markierte Texte hat ein Sprachmodell daraus formuliert. Keine Anlageberatung.</p>`;
 }

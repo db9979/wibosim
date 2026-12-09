@@ -6458,6 +6458,8 @@ tr.fpl-sum td { border-top: 2px solid var(--line); }
 .fp-ar-flat { color: var(--muted); }
 .fp-ar-t { font-size: var(--fs-sm, 13px); font-variant-numeric: tabular-nums; }
 .fp-ar-x { line-height: 1.45; font-size: var(--fs-sm, 13px); }
+/* Strategie- und Prognosekasten (npcstrat.js, npcguide.js): lange Kennzeichen umbrechen statt aus dem Kasten zu laufen (Handy) */
+.npc-strat .badge-s, .npc-guide .badge-s { white-space: normal; max-width: 100%; }
 .fp-aid { border-style: dashed; border-color: color-mix(in srgb, var(--gold) 50%, var(--line)); background: color-mix(in srgb, var(--gold) 6%, var(--panel)); }
 .fp-aid-h svg { color: var(--gold); }
 .fp-aid ul { margin: 0 0 4px; padding-left: 18px; }
