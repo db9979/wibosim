@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.121.1', date: '2026-12-09', title: 'Auslieferung von 0.121.0', items: [
+    { type: 'fix', text: 'Eine interne Prüfung hatte die Auslieferung von 0.121.0 aufgehalten; alle Neuerungen von 0.121.0 sind jetzt im Spiel.' },
+  ] },
   { version: '0.121.0', date: '2026-12-09', title: 'Firmen mit Plan, Prognose und Gegenspielern', items: [
     { type: 'neu', text: 'Umbau-Fortschritt: Baut eine Firma um, zeigt eine Leiste im Porträt und auf der Aktienseite den Stand – angekündigt, Sonderaufwand gebucht, erste Wirkung, Ergebnis – mit Zwischenmeldungen der Firma.' },
     { type: 'neu', text: 'Aktivistische Großaktionäre: Erfundene Beteiligungsfonds steigen bei schwachen oder günstigen Firmen ein, verlangen Umbau oder mehr Dividende und stellen auf der Hauptversammlung einen Gegenantrag. Du kannst dich anschließen oder dagegen stimmen.' },

@@ -19,6 +19,8 @@ const R = await import('./firmrules.js');
 
 Object.assign(settings.game, { dayMs: 60_000, tickMs: 1000, rivalsEnabled: false, ipoEveryDays: 0, firmInsideEvents: false, firmLobbyScandal: 0 });
 settings.news.enabled = false;
+// Texte der Computerfirmen (Mitteilungen, Analysten, Zeugnis) belegen sonst die Warteschlange des Modells: hier geht es um die Spielerfirma
+Object.assign(settings.game, { npcPressLlm: false, npcAnalystLlm: false, npcReviewLlm: false });
 
 const dir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-firmai-'));
 const player = async (g, name, xp = 3000) => { const p = (await g.register({ name, password: 'geheim123' })).player; p.xp = xp; return p; };
