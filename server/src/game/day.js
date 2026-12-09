@@ -172,6 +172,7 @@ function closeDay(g) {
 }
 
 export function endSeason(g) {
+  try { g.npcRev?.seasonEnd(); } catch (e) { console.warn('[vorstandszeugnis]', e.message); }   // Vorstandszeugnis je NPC-Firma (npcreview.js), vor dem Saisonwechsel
   closeSeasonAccounts(g, true);
   const now = Date.now();
   g.season = { n: g.season.n + 1, startedAt: now, endsAt: now + seasonMs(g.cfg) };

@@ -3275,3 +3275,56 @@ recall).
 Tests: `firmpress.test.js` (Vorlagen je Art und Stufe gegen die eigene Prüfung, Ton nach Lage und Stil, Modellweg mit
 Attrappe inkl. Ablehnung fremder Zahlen, echter Namen, fremder Personen, Abstand, Doppelmeldung, Tagesgrenze, Speichern und
 Laden, Porträt und Unternehmensansicht, Haken an Übernahmeangebot und Rückzug).
+
+## 45. Umbau-Fortschritt, Aktivisten, Wende, Vorstandszeugnis (2026-12-09)
+
+Ziel: Die Strategie der Computerfirmen (Abschnitt 42) wird sichtbarer und gibt Spielern Anlässe, mitzuentscheiden – ohne
+neue Kursquellen von Gewicht.
+
+**Umbau-Fortschritt (`npcstrat.js`, `s.strat.ub`).** Beschließt ein Vorstand einen Umbau, zeigt der Kasten „Strategie &
+Vorstand“ (Aktienseite und Porträt) vier Stufen: angekündigt → Sonderaufwand gebucht (nächste Quartalszahlen) → erste Wirkung
+(Zahlen danach) → Ergebnis (fällige Wirkung aus `st.pend`, etwa zwei Quartale nach dem Beschluss). Offene Stufen tragen den
+erwarteten Handelstag. Der Zwischenstand („im Plan“, „gemischt“, „hinter Plan“) folgt der späteren Wirkung plus fester
+Unschärfe (Hash, σ 2,5 Pp.) – ein Hinweis, keine Gewissheit. Sonderaufwand und Zwischenstand gehen als Ad-hoc-Mitteilung
+(`umbau_charge`, `umbau_mid`) und in die Chronik, nicht in den Nachrichtenstrom: keine Kurswirkung. Start (Strategiewechsel)
+und Ergebnis (`umbau_ok`/`umbau_fail`) nutzen die vorhandenen Mitteilungen. Schalter `npcUmbauTrack`.
+
+**Aktivistische Großaktionäre (`npcactivist.js`).** Erfundene Fonds (z. B. „Hafenkontor Beteiligungen“, „Kieselgrund
+Kapital“) steigen selten ein: je Vorbörse Chance `npcActPerYear`/Spieljahr (3), höchstens `npcActMax` (2) gleichzeitig, je
+Firma höchstens eine Kampagne je Spieljahr. Ziele gewichtet nach Übernahmeneigung (`isTarget`), schwachen Quartalen, Abschlag
+zum inneren Wert und Hochzinsnote; Forderung Umbau oder Dividende, wenn sie zur Lage passt (`fitOf` ≥ 0,3 und höchstens 0,1
+unter der laufenden Strategie – ob sie besser passt, entscheiden die Fonds). Anteil 3–8 %. Einstieg: Meldung,
+Ad-hoc-Mitteilung, Chronik, Hinweis an die Aktionäre, einmalig innerer Wert × 1,02 (eigene Ursache „Aktivist steigt ein“);
+im Orderbuch ändert sich nichts.
+- Steht die Hauptversammlung der Saison noch aus: Gegenantrag „Strategiewechsel“ mit der Einladung
+  (`agmsocial.fileFundCounter`, verfällt nicht zum Stichtag). Der Anteil stimmt mit Ja als `npcActVoteK` (4) × Anteil der
+  Fondsstimmen (5 % → +20 % der Fondsstimmen); die Fonds stimmen wie bei Spieleranträgen nach Passung. Spieler schließen sich
+  an oder stimmen dagegen – bei knappen Lagen entscheiden sie.
+- Sonst Druck: nach `npcActPressureQ` (1) Quartal gibt der Vorstand mit `npcActPressureChance` (35 %) nach, über
+  `npcstrat.request` (mit Sperrfrist, daher seltener).
+- Ausstieg `npcActExitDays` (10) Handelstage nach Erfolg oder Scheitern (Meldung); nach Scheitern innerer Wert × 0,99.
+
+**Wette auf die Wende.** Käufe im Hauptdepot einer Firma im Niedergang werden an der Aktie vorgemerkt (`s.strat.nb`, aus
+`game.recordFill`). Wechselt die Firma in derselben Saison in die Erneuerung und der Spieler hält noch: Erfolg „Wette auf die
+Wende“ (`turnaround_bet`, Gruppe Firmenleben) und `p.wende` für das gleichnamige Saisonziel (`wende`).
+
+**Vorstandszeugnis (`npcreview.js`).** Zum Saisonende je NPC-Firma eine Schulnote 1–6 für den amtierenden Vorstand:
+Punkte = 0,4 × Rendite gegen die Branche (±15 Pp. = ±1) + 0,25 × Überraschung gegen den Markt (±3 % = ±1) + 0,2 × Bonität
+(±2 Stufen = ±1) + 0,15 × Strategie (Umbau-Ergebnis ±1, Wechsel in die Erneuerung +0,5, in den Niedergang −0,5); Note =
+round(3 − 2,6 × Punkte). Vorlage sofort, das Sprachmodell (Zweck `npcReview`, `npcReviewPerHour` 10) formuliert nach;
+Prüfung wie bei den Mitteilungen (Zahlen aus den Daten, keine echten Namen, keine Empfehlung, Note genannt). Keine
+Kurswirkung.
+
+**Messung** (`balance-years --years 2 --seeds 4`, vorher → nachher; Abweichungen im Rahmen des Zufalls, weil zusätzliche
+Tagesordnungspunkte die Zufallsfolge der Hauptversammlungen verschieben):
+- WIBO-10 je Spieljahr Ø +14,0 % → +11,5 % (Median +11,9 % → +18,9 %), je Saison Ø +3,2 % → +3,4 %, Tages-SD 1,12 % → 1,09 %.
+- Änderung der Ø-Note je Jahr −0,19 → −0,24 Stufen; Firmenausfälle 0,8 → 1,0; Strategiewechsel 13,3 → 14,5,
+  Vorstandswechsel 8,8 → 9,8, Lebenszyklus 10,5 → 11,3 je Jahr.
+- Aktivisten: 5–7 Kampagnen je Lauf in zwei Spieljahren (≈ 3 je Jahr); 4 über die Hauptversammlung (1 angenommen, die
+  abgelehnten mit 28–39 % Zustimmung ohne Spielerstimmen), der Rest über Druck (2 von 13 erfolgreich). Ohne Spieler meist
+  erfolglos – mit einem Stimmenblock der Spieler realistisch.
+- Zeugnisse (alle Saisons, 4 Läufe): Note 1 9 %, 2 26 %, 3 30 %, 4 26 %, 5 9 %, 6 kaum.
+
+Tests: `npcactivist.test.js` (Stufen und Termine, Zwischenmeldungen, Schalter, Einstieg mit Kursreaktion, Gegenantrag mit
+Fondsanteil, Ablehnung und Ausstieg, Annahme mit Strategiewechsel, Druckweg, Seltenheit, Wende mit Erfolg und Saisonziel,
+Zeugnisnoten und Prüfung, Speichern und Laden, Diagnose).

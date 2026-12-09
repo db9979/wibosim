@@ -245,6 +245,15 @@ registerDiagnose('npcStrategie', (c) => safe(() => c.g.npcStrat.diag(), null), {
   covers: ['meta:npcStrat', 'modul:npcStrat'],
 });
 
+// ================================================================ Aktivisten und Vorstandszeugnis (npcactivist.js, npcreview.js; Umbau-Fortschritt steht in s.strat.ub)
+registerDiagnose('npcAktivisten', (c) => ({
+  aktivisten: safe(() => c.g.npcAct.diag(), null),
+  vorstandszeugnis: safe(() => c.g.npcRev.diag(), null),
+}), {
+  label: 'Unternehmen: aktivistische Großaktionäre, Vorstandszeugnis, Wette auf die Wende',
+  covers: ['meta:npcAct', 'modul:npcAct', 'meta:npcRev', 'modul:npcRev', 'player:wende'],
+});
+
 // ================================================================ Geldströme
 registerDiagnose('geldstroeme', (c) => {
   const g = c.g, D = g.diag?.st ?? {};

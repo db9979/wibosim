@@ -1285,6 +1285,48 @@ Meldung (vorher oder nachher eingespielt): `news[].fp` (ID), `news[].fpLvl`.
 Ton, Länge und Stilwunsch unter „KI-Stil“ (`kiFirmPressTon`, `kiFirmPressLaenge`, `kiFirmPressHinweis`). Die Namen `firmPress*`
 ohne Präfix gehören zu den Pressemitteilungen der Spielerfirmen.
 
+## Umbau-Fortschritt, Aktivisten, Wette auf die Wende, Vorstandszeugnis (`npcstrat.js`, `npcactivist.js`, `npcreview.js`)
+
+Alles nur für Computerfirmen (NPC-Aktien). Anzeige im Kasten „Strategie & Vorstand“ (Aktienseite `company.strategy`,
+Firmenporträt `strategy`, Client `public/js/npcstrat.js`); BALANCING.md Abschnitt 45.
+
+### Datenstrukturen (zusätzlich in `strategy`, der Sicht aus `npcStrat.view`)
+
+- `umbauTrack` oder `null`: `{stages: [{key: 'start'|'charge'|'mid'|'result', label, day|null, exp|null, done, note|null,
+  skipped?}], current (erledigte Stufen), done, ok (Ergebnis positiv, sonst null)}`. Sichtbar, solange die Wirkung des Umbaus
+  aussteht, und zwei Quartale nach dem Ergebnis. `exp` ist der erwartete Handelstag (aus `s.strat.ub`, abgeleitet aus
+  `s.strat.pend` und `fund.nextEarningsDay`).
+- `activist` oder `null`: `{fund, stakePct, demand ('umbau'|'dividende'), demandLabel, demandText, since, status
+  ('aktiv'|'erfolg'|'gescheitert'|'abgebrochen'), statusText, route ('hv'|'druck'), agmFiled, endDay, exited}`.
+- `review` oder `null`: `{season, day, grade (1–6), gradeLabel, ceo, partial, paras[], by ('vorlage'|'ki'), tsr, sectorTsr,
+  surprise, ratingFrom, ratingTo, umbau, earlier: [{season, grade, ceo}]}`.
+- Hauptversammlung (`agm` Ansicht): Gegenanträge eines Fonds tragen `fund: true, stakePct`; der Punkt zählt zusätzlich
+  `it.fundShare × Fondsstimmen` als Ja.
+- Spieler: `p.wende = {n (Saison), hits, syms[]}` – erwischte Wenden der Saison. Saisonziel `wende`, Erfolg `turnaround_bet`.
+
+### Server-API (für Module)
+
+- `g.npcAct.start(stock, 'umbau'|'dividende', {fund?, stake?})` → Kampagne oder `null`; `g.npcAct.onAgmAnnounced(m, s)` (aus
+  `agm.announce`), `g.npcAct.view(symbol)`, `g.npcAct.candidates()`, `g.npcAct.diag()`.
+- `agmsocial.fileFundCounter(agm, meeting, {name, target, stake, voteK, reason})` → Gegenantrag „Strategiewechsel“ ohne
+  Spielerkonto (verfällt nicht zum Stichtag) oder `null`.
+- `g.npcStrat.noteFill(fill)` (aus `game.recordFill`): Kauf im Niedergang vormerken (`s.strat.nb`).
+- `g.npcRev.seasonEnd()` (aus `game/day.js endSeason`, vor dem Saisonwechsel) → Zeugnisse; `g.npcRev.view(symbol)`,
+  `g.npcRev.compute()`, `g.npcRev.diag()`. Sprachmodell-Zweck `npcReview` („Vorstandszeugnisse (Firmen)“).
+- Mitteilungen (`firmPress.release`, Stufe `adhoc`, Fakten `headline`, `summary`): `umbau_charge`, `umbau_mid`, `activist`
+  (mit `partner`, `stakePct`), `activist_exit`.
+
+### Einstellungen (Gruppe „Unternehmen: Strategie & Vorstand“)
+
+`npcUmbauTrack`, `npcActivists`, `npcActPerYear` (3), `npcActMax` (2), `npcActStakeMin` (3 %), `npcActStakeMax` (8 %),
+`npcActPriceReact` (2 %), `npcActVoteK` (4×), `npcActPressureQ` (1 Quartal), `npcActPressureChance` (35 %),
+`npcActExitDays` (10), `npcReview`, `npcReviewLlm`, `npcReviewPerHour` (10).
+
+### Diagnose
+
+Abschnitt `npcAktivisten`: laufende und beendete Kampagnen, Zähler, Kandidaten; Zeugnisse mit Notenverteilung. Laufende
+Umbauten und vorgemerkte Wende-Käufe stehen im Abschnitt `npcStrategie` (`umbauLaufend`, `wendeKaeufer`).
+
 ## Infomonitor (E-Ink) (`src/routes/eink.js`, `src/eink/`)
 
 Ablauf, Bitformat und Firmware: `docs/INFOMONITOR.md`. Gerät-Antworten mit `Cache-Control: no-store` bzw. `no-cache`,
