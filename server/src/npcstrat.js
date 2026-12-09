@@ -138,7 +138,7 @@ export function fitOf(g, s, kind, ctx = {}) {
     case 'sparen': x = 0.25 + (hy ? 0.4 : 0) + Math.max(0, -tr) * 1.5 + (ph === 'niedergang' ? 0.2 : ph === 'reif' ? 0.05 : 0) + Math.max(0, lr - 1) * 0.3 - Math.max(0, gr - 0.06) * 3; break;
     case 'zukauf': x = 0.2 + cap * 6 + (lr < 0.7 ? 0.2 : 0) + sz * 0.2 + (gr < 0.04 ? 0.1 : 0) + (ph === 'reif' ? 0.1 : 0) - (hy ? 0.5 : 0) - (ph === 'niedergang' ? 0.2 : 0); break;
     case 'dividende': x = 0.25 + (DEFENSIVE.has(sec) ? 0.2 : 0) + (gr < 0.04 ? 0.15 : -Math.max(0, gr - 0.06) * 3) + (n <= 7 ? 0.1 : 0) + cap * 3 + (ph === 'reif' ? 0.1 : 0) - (hy ? 0.4 : 0) - (ph === 'niedergang' ? 0.15 : 0); break;
-    case 'umbau': x = 0.05 + (ph === 'niedergang' ? 0.45 : 0) + Math.max(0, -tr) * 2 + (hy ? 0.2 : 0) + (n >= 13 ? 0.2 : 0) - (ph === 'jung' || ph === 'wachstum' ? 0.3 : 0); break;
+    case 'umbau': x = 0.12 + (ph === 'niedergang' ? 0.55 : ph === 'reif' && tr < -0.05 ? 0.15 : 0) + Math.max(0, -tr) * 2.5 + (hy ? 0.2 : 0) + (n >= 13 ? 0.2 : 0) - (ph === 'jung' || ph === 'wachstum' ? 0.3 : 0); break;
     default: x = 0;
   }
   return clamp(x, 0, 1);
@@ -538,13 +538,15 @@ export class NpcStrat {
         else if (tr < -0.15 && gr < 0.04) want = 'niedergang';
         break;
       case 'niedergang': {
-        const renewed = (st.umbauDone && st.umbauDone >= (st.phaseSince ?? 0)) || (st.ceo?.since ?? 0) >= (st.phaseSince ?? 0);
-        if (renewed && st.kind === 'umbau' && tr > -0.05) want = 'erneuerung';
-        else if (renewed && tr > -0.03) want = 'erneuerung';
+        // erneuert: Umbau abgeschlossen oder begonnen, oder neue Führung seit Beginn des Niedergangs
+        const renewed = (st.umbauDone && st.umbauDone >= (st.phaseSince ?? 0)) || (st.ceo?.since ?? 0) >= (st.phaseSince ?? 0)
+          || (st.kind === 'umbau' && (st.since ?? 0) >= (st.phaseSince ?? 0));
+        if (renewed && st.kind === 'umbau' && tr > -0.1) want = 'erneuerung';
+        else if (renewed && tr > -0.06) want = 'erneuerung';
         else if (tr > 0.06) want = 'reif';
         break;
       }
-      case 'erneuerung': if (inPhase >= 4) want = gr >= 0.06 || tr > 0.08 ? 'wachstum' : tr < -0.08 ? 'niedergang' : 'reif'; break;
+      case 'erneuerung': if (inPhase >= 6) want = gr >= 0.06 || tr > 0.08 ? 'wachstum' : tr < -0.08 ? 'niedergang' : 'reif'; break;
       default: want = 'reif';
     }
     if (want === st.phase || inPhase < minQ) { st.phasePend = null; return; }
