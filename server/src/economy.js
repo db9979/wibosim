@@ -268,6 +268,7 @@ export class Economy {
   newDay() {
     const g = this.g, cfg = this.cfg;
     for (const s of g.stocks.values()) if (s.kind === 'stock') this.#runFundamentals(s);
+    try { g.npcStrat?.newDay(); } catch (e) { console.warn('[strategie]', e.message); }   // fällige Strategiewirkungen, Unsicherheitsphase (npcstrat.js)
     g.assets.newDay();
     g.corp?.newDay();
     this.#runCascades();
@@ -485,6 +486,8 @@ export class Economy {
     if (Math.abs(move - 1) > 0.02) startInstitutional(s, move > 1 ? 'buy' : 'sell', clamp(Math.abs(move - 1) * 25, 0.5, 3));
     s.fv = after;
     if (earned) g.credit?.review(s, 'Quartalszahlen');
+    // NPC-Firmen: Vorstand, Lebenszyklus und Strategie nach den Zahlen (npcstrat.js)
+    if (earned && !s.firm) { try { g.npcStrat?.onEarnings(s, earned); } catch (e) { console.warn('[strategie]', e.message); } }
   }
 
   // ================================================================ Branchenausblick

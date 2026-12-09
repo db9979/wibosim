@@ -26,6 +26,8 @@ export const CHRON_KIND = {
   warning: ['chart-down', 'down', 'Gewinnwarnung'],
   trial: ['bulb', 'accent', 'Studie'],
   corporate: ['news', 'muted', 'Unternehmensmeldung'],
+  strategy: ['target', 'accent', 'Strategie'],
+  ceo: ['briefcase', 'info', 'Vorstand'],
   founder: ['user', 'accent', 'Gründerfirma'],
   board: ['briefcase', 'info', 'Vorstandssitzung'],
   dealing: ['exchange', 'muted', 'Eigengeschäft'],

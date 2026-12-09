@@ -296,7 +296,11 @@ export class Credit {
     const ni = ev.quarter.eps * s.shares;
     const div = (ev.dividend ?? 0) * s.shares;
     b.eq += ni - div;
-    b.niQ = [...(b.niQ ?? []), ni].slice(-4);
+    // Sonderaufwand (npcstrat.js: Umbau, Kassensturz) mindert das Eigenkapital, aber nicht die bereinigte Ertragskraft,
+    // nach der die Note gemessen wird (wie bei Ratingagenturen üblich)
+    const chg = ev.quarter.charge;
+    const niA = Number.isFinite(chg) && chg < 0 && chg > -1 ? ni / (1 + chg) : ni;
+    b.niQ = [...(b.niQ ?? []), niA].slice(-4);
     if (b.paid12) b.paid12 *= 0.75;                               // Gedächtnis für Sonderausschüttungen ≈ ein Jahr
     if (b.bank) {
       b.assets *= 1 + clamp((f.g ?? G_STAR) / 4, -0.02, 0.04);
@@ -305,7 +309,7 @@ export class Credit {
     } else {
       const interestQ = (b.debt * b.kd) / 4;
       const da = (b.daRate * (b.eq + Math.max(0, b.nd))) / 4;
-      const ebitda = (ni > 0 ? ni / (1 - TAX) : ni) + interestQ + Math.max(0, da);
+      const ebitda = (niA > 0 ? niA / (1 - TAX) : niA) + interestQ + Math.max(0, da);
       b.ebitdaQ = [...(b.ebitdaQ ?? []), ebitda].slice(-4);
       const e = ttm(b.ebitdaQ) + (b.acqEbitda ?? 0);
       const target = b.levT * Math.max(0, e);

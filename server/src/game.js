@@ -214,6 +214,7 @@ export class Game {
       ...(sv?.closedNews?.key ? { closedNews: { key: sv.closedNews.key, sum: Number(sv.closedNews.sum) || 0, closed: Number(sv.closedNews.closed) || 0 } } : {}),
       ...(sv?.mmState?.mid > 0 ? { mmState: { mid: sv.mmState.mid, half: sv.mmState.half ?? 0, ticks: 0 } } : {}),
       delisted: sv?.delisted ?? null,   // von der Börse genommen (delist.js): bleibt für Journal und Historie auflösbar
+      ...(sv?.strat?.kind ? { strat: sv.strat } : {}),   // Strategie, Vorstand, Lebenszyklus der NPC-Firma (npcstrat.js)
     };
   }
 

@@ -223,6 +223,12 @@ registerDiagnose('ereignisse', (c) => {
     'modul:ipo', 'modul:credit', 'modul:delist', 'modul:splits', 'modul:merger', 'modul:spinoff', 'modul:corp', 'modul:agm', 'modul:evt', 'modul:achievements'],
 });
 
+// ================================================================ Strategie & Vorstand der NPC-Firmen (npcstrat.js; s.strat steht unter meta:stocks)
+registerDiagnose('npcStrategie', (c) => safe(() => c.g.npcStrat.diag(), null), {
+  label: 'Unternehmen: Strategie, Vorstand und Lebenszyklus der NPC-Firmen',
+  covers: ['meta:npcStrat', 'modul:npcStrat'],
+});
+
 // ================================================================ Geldströme
 registerDiagnose('geldstroeme', (c) => {
   const g = c.g, D = g.diag?.st ?? {};

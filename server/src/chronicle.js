@@ -20,6 +20,7 @@ export const KINDS = {
   default: 'Zahlungsausfall', restructure: 'Sanierung', takeover: 'Übernahme', agm: 'Hauptversammlung', dividend: 'Dividende',
   earnings: 'Quartalszahlen', warning: 'Gewinnwarnung', trial: 'Studie', mandatory: 'Pflichtangebot', corporate: 'Unternehmensmeldung',
   bond: 'Anleihe',   // Team Märkte: neue Anleihe mit fester Fälligkeit (mktbonds.js)
+  strategy: 'Strategie', ceo: 'Vorstand',   // NPC-Firmen: Strategie, Lebenszyklus, Vorstandswechsel (npcstrat.js)
   // Spielerfirmen (firm.js, firmgov.js)
   founder: 'Gründerfirma', board: 'Vorstandssitzung', dealing: 'Eigengeschäft', adhoc: 'Ad-hoc-Meldung', lobby: 'Lobbyregister', notice: 'Hinweis der Aufsicht', press: 'Pressemitteilung',
 };

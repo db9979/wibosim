@@ -155,6 +155,18 @@ const GAME_SCHEMA = {
   // Wirtschaft & Szenarien
   corporateEvents: [true, { group: 'Wirtschaft & Szenarien', label: 'Unternehmensereignisse (Kapitalerhöhung, Rückkauf, Übernahme, Studien)' }],
   scenario:        ['normal', { group: 'Wirtschaft & Szenarien', label: 'Szenario für die nächste Saison', enum: { normal: 'Normale Saison', zufall: 'Zufällig', zinswende: 'Zinswende', kiblase: 'KI-Blase', energiekrise: 'Energiekrise', rezession: 'Rezession', schuldenkrise: 'Schuldenkrise' } }],
+  // Unternehmen: Strategie & Vorstand (npcstrat.js, BALANCING.md Abschnitt 42) – nur NPC-Firmen, nicht Spielerfirmen
+  npcStrat:        [true, { group: 'Unternehmen: Strategie & Vorstand', label: 'Strategie, Vorstand und Lebenszyklus der NPC-Firmen (Hauptschalter)' }],
+  npcStratScale:   [1, { group: 'Unternehmen: Strategie & Vorstand', label: 'Stärke der Strategiewirkungen (Wachstumsziel, Ausschüttung, Verschuldungsziel, Gewinnpfad)', unit: '×', min: 0, max: 2 }],
+  npcStratCooldownQ: [3, { group: 'Unternehmen: Strategie & Vorstand', label: 'Strategie frühestens wieder wechseln nach (außer Hauptversammlung und neuer Vorstand)', unit: 'Quartale', min: 1, max: 12 }],
+  npcCeoRandomQ:   [1, { group: 'Unternehmen: Strategie & Vorstand', label: 'Vorstandswechsel ohne besonderen Anlass: Chance je Quartal', unit: '%', min: 0, max: 10 }],
+  npcCeoTenureY:   [8, { group: 'Unternehmen: Strategie & Vorstand', label: 'Amtszeit, ab der ein Vorstandswechsel wahrscheinlicher wird', unit: 'Spieljahre', min: 2, max: 20 }],
+  npcCeoUncertQ:   [1.5, { group: 'Unternehmen: Strategie & Vorstand', label: 'Unsicherheitsphase nach einem Vorstandswechsel (stärkere Schwankung, breitere Analystenspanne)', unit: 'Quartale', min: 0, max: 4 }],
+  npcCeoUncertVol: [1.25, { group: 'Unternehmen: Strategie & Vorstand', label: 'Schwankung in der Unsicherheitsphase: Aufschlag je Handelstag', unit: '×', min: 1, max: 2 }],
+  npcPhaseMinQ:    [3, { group: 'Unternehmen: Strategie & Vorstand', label: 'Lebenszyklus: frühestens nächste Phase nach', unit: 'Quartale', min: 1, max: 12 }],
+  npcStratBlocPct: [2, { group: 'Unternehmen: Strategie & Vorstand', label: 'Verweigerte Entlastung erzwingt eine Strategieprüfung ab einem Stimmenblock der Spieler (eigene Stimmen, Vollmachten, Pakte) von', unit: '%', min: 0.1, max: 50 }],
+  npcStratAgm:     [true, { group: 'Unternehmen: Strategie & Vorstand', label: 'Gegenantrag „Strategiewechsel“ auf Hauptversammlungen von NPC-Firmen' }],
+  npcOutlookMax:   [3, { group: 'Unternehmen: Strategie & Vorstand', label: 'Vorübergehende Wachstumsverschiebung durch Firmenereignisse höchstens', unit: 'Pp.', min: 0, max: 5 }],
   // Spieler & Saison
   registrationOpen:[true, { group: 'Spieler & Saison', label: 'Registrierung offen' }],
   invitesEnabled:  [process.env.INVITES !== 'off', { group: 'Spieler & Saison', label: 'Einladungen aktiv (persönlicher Link, QR-Code, Einladung per E-Mail)' }],

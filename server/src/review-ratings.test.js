@@ -66,6 +66,7 @@ test('Schuldenabbau: über dem Verschuldungsziel tilgt die Firma aus dem freien 
 test('Ausschüttungspolitik: Hochzinsfirmen kürzen die Dividende, ab CCC+ keine Dividende', () => {
   const g = newGame();
   const s = nonBank(g).find((x) => payoutOf(x) > 0.2);
+  delete s.strat;   // ohne NPC-Strategie (npcstrat.js verschiebt die Quote zusätzlich, eigener Test)
   assert.equal(creditPayoutK(9), 1);
   assert.ok(creditPayoutK(10) < 1 && creditPayoutK(13) < creditPayoutK(10) && creditPayoutK(15) > 0);
   assert.equal(creditPayoutK(N_CCC), 0);

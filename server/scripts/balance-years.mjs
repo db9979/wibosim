@@ -100,6 +100,10 @@ async function yearsJob(job, g, clock, { simulatedNews, settings, INDEX_SYMBOLS 
     else if (id.startsWith('warn-') && n.symbol) note('warn', n.symbol);
     else if (id.startsWith('crate-')) note(t.includes(' hebt ') ? 'ratingUp' : 'ratingDown');
     else if (id.startsWith('default-')) note('default');
+    else if (id.startsWith('strat-')) note('npcStrat');      // NPC-Strategiewechsel (npcstrat.js)
+    else if (id.startsWith('ceo-')) note('npcCeo');          // Vorstandswechsel
+    else if (id.startsWith('phase-')) note('npcPhase');      // Wechsel im Lebenszyklus
+    else if (id.startsWith('kasse-')) note('npcKasse');      // Kassensturz
     else if (id.startsWith('merger-') && !/^merger-[vfd]-/.test(id)) note('mergerAnn');
     else if (id.startsWith('merger-f-')) note('mergerFail');
     else if (id.startsWith('corp-')) {
@@ -169,6 +173,7 @@ async function yearsJob(job, g, clock, { simulatedNews, settings, INDEX_SYMBOLS 
         notch: mean(L.map((s) => s.fund?.cr?.n).filter((n) => Number.isFinite(n) && n < 21)), hy: L.filter((s) => (s.fund?.cr?.n ?? 0) >= 10).length, bLow: L.filter((s) => (s.fund?.cr?.n ?? 0) >= 13).length,
         penny: L.filter((s) => s.prevClose < 5).length, sub1: L.filter((s) => s.prevClose < 1).length, over400: L.filter((s) => s.prevClose > cfg.splitThreshold).length,
         rate: m.rate, infl: m.inflation, u: m.unemployment, gdp: m.gdp, px,
+        npc: L.reduce((o, s) => { if (s.strat?.phase) { o.ph[s.strat.phase] = (o.ph[s.strat.phase] ?? 0) + 1; o.k[s.strat.kind] = (o.k[s.strat.kind] ?? 0) + 1; } return o; }, { ph: {}, k: {} }),
       });
       idxOpen = null; idxLow = Infinity;
       for (const k of Object.keys(opens)) delete opens[k];
@@ -310,7 +315,8 @@ function analyse(r) {
   return {
     seed: r.seed, mode: r.mode, seasonLen: SL, years: years.length, idxYears, idxSeasons, stockYears, strat, extremes,
     jumpStats: jumpStats(jumps, D.length), maxPerSeason,
-    ev: Object.fromEntries(['ipo', 'split', 'reverse', 'spinoff', 'merger', 'mergerAnn', 'mergerFail', 'offer', 'takeoverDone', 'takeoverFail', 'capInc', 'buyback', 'ratingUp', 'ratingDown', 'default'].map((k) => [k, evYear(k)])),
+    ev: Object.fromEntries(['ipo', 'split', 'reverse', 'spinoff', 'merger', 'mergerAnn', 'mergerFail', 'offer', 'takeoverDone', 'takeoverFail', 'capInc', 'buyback', 'ratingUp', 'ratingDown', 'default', 'npcStrat', 'npcCeo', 'npcPhase', 'npcKasse'].map((k) => [k, evYear(k)])),
+    npc: years.map((Y) => Y.at(-1).npc ?? null),
     delist: Object.fromEntries(['insolvency', 'takeover', 'merger', 'admin'].map((k) => [k, evYear('delist', k)])),
     listed: years.map((Y) => ({ start: Y[0].nListed, end: Y.at(-1).nListed, min: Math.min(...Y.map((d) => d.nListed)), max: Math.max(...Y.map((d) => d.nListed)), penny: mean(Y.map((d) => d.penny)), notch: Y.at(-1).notch, hy: Y.at(-1).hy, bLow: Y.at(-1).bLow, notch0: D[0].notch, sub1: mean(Y.map((d) => d.sub1)), over400: mean(Y.map((d) => d.over400)) })),
     macro: years.map((Y) => ({ rate: [Math.min(...Y.map((d) => d.rate)), Math.max(...Y.map((d) => d.rate))], infl: [Math.min(...Y.map((d) => d.infl)), Math.max(...Y.map((d) => d.infl))], u: [Math.min(...Y.map((d) => d.u)), Math.max(...Y.map((d) => d.u))], gdp: [Math.min(...Y.map((d) => d.gdp)), Math.max(...Y.map((d) => d.gdp))] })),
@@ -368,10 +374,17 @@ function report(all, A) {
   const perYear = (arr) => mean(arr.flatMap((x) => x));
   console.log('\nEreignisse je Spieljahr (Ø, Min–Max über Läufe/Jahre):');
   const evRow = (lbl, get) => { const v = all.flatMap(get); console.log(`  ${lbl.padEnd(32)} ${f(mean(v), 1).padStart(6)}   (${Math.min(...v)}–${Math.max(...v)})`); };
-  const L = { ipo: 'Börsengänge', split: 'Splits', reverse: 'Zusammenlegungen', spinoff: 'Abspaltungen (vollzogen)', mergerAnn: 'Fusionen angekündigt', merger: 'Fusionen vollzogen', mergerFail: 'Fusionen gescheitert', offer: 'Übernahmeangebote', takeoverDone: 'Übernahmen vollzogen', takeoverFail: 'Übernahmen gescheitert', capInc: 'Kapitalerhöhungen', buyback: 'Aktienrückkäufe', ratingUp: 'Rating hoch', ratingDown: 'Rating runter', default: 'Firmenausfälle (Insolvenz)' };
+  const L = { ipo: 'Börsengänge', split: 'Splits', reverse: 'Zusammenlegungen', spinoff: 'Abspaltungen (vollzogen)', mergerAnn: 'Fusionen angekündigt', merger: 'Fusionen vollzogen', mergerFail: 'Fusionen gescheitert', offer: 'Übernahmeangebote', takeoverDone: 'Übernahmen vollzogen', takeoverFail: 'Übernahmen gescheitert', capInc: 'Kapitalerhöhungen', buyback: 'Aktienrückkäufe', ratingUp: 'Rating hoch', ratingDown: 'Rating runter', default: 'Firmenausfälle (Insolvenz)', npcStrat: 'NPC-Strategiewechsel', npcCeo: 'NPC-Vorstandswechsel', npcPhase: 'NPC-Lebenszyklus-Wechsel', npcKasse: 'NPC-Kassensturz' };
   for (const [k, lbl] of Object.entries(L)) evRow(lbl, (r) => r.ev[k]);
   for (const k of ['insolvency', 'takeover', 'merger', 'admin']) evRow(`Rückzug: ${k}`, (r) => r.delist[k]);
   evRow('Rückzüge gesamt', (r) => r.delist.insolvency.map((_, i) => r.delist.insolvency[i] + r.delist.takeover[i] + r.delist.merger[i] + r.delist.admin[i]));
+  // NPC-Strategien (npcstrat.js): Verteilung am Jahresende, Ø über Läufe und Jahre
+  const npcRows = all.flatMap((r) => r.npc ?? []).filter(Boolean);
+  if (npcRows.length) {
+    const avg = (key) => { const o = {}; for (const x of npcRows) for (const [k, v] of Object.entries(x[key])) o[k] = (o[k] ?? 0) + v / npcRows.length; return Object.entries(o).map(([k, v]) => `${k} ${f(v, 1)}`).join(', '); };
+    console.log(`  NPC-Phasen am Jahresende (Ø)       ${avg('ph')}`);
+    console.log(`  NPC-Strategien am Jahresende (Ø)   ${avg('k')}`);
+  }
   console.log('\nGelistete Aktien (Jahresende je Lauf):');
   for (const r of all) console.log(`  Seed ${r.seed}: ${r.listed.map((l) => `${l.end} (${l.min}–${l.max})`).join(' → ')}   Pennystocks <5 € Ø ${r.listed.map((l) => f(l.penny, 1)).join('/')}, <1 € Ø ${r.listed.map((l) => f(l.sub1, 1)).join('/')}, >Split-Schwelle Ø ${r.listed.map((l) => f(l.over400, 1)).join('/')}`);
   console.log(`  Splits/Zusammenlegungen: ${all.map((r) => r.splitsAt.join(', ') || '–').join(' | ')}`);
