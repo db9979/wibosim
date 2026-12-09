@@ -3701,6 +3701,104 @@ Tests: `pactivism.test.js`:
 - Weg über die Hauptversammlung mit automatischen Stimmen und Strategiewechsel;
 - Clan-Kampagne.
 
+## 51. Telefonkonferenz, Directors' Dealings, Leerverkäufer (2026-12-09)
+
+Drei Bausteine rund um die Quartalszahlen der Computerfirmen (NPC-Aktien; Spielerfirmen haben eigene Werkzeuge). Technik,
+Daten und Aktionen: docs/API.md, „Telefonkonferenz, Directors' Dealings, Leerverkäufer-Studien“. Zufall nur über Hash
+(Salz, Kürzel, Tag) – die Folge von `Math.random` bleibt gleich, Läufe mit festem Seed ändern sich nur durch die gewollten
+Kursanstöße.
+
+**Telefonkonferenz** (`npccall.js`). Nach jedem Bericht (höchstens `npcCallPerDay` = 6 je Handelstag; Werte mit
+eingereichter Spielerfrage immer) beantwortet der Vorstandsvorsitz zwei Fragen erfundener Analysten (Häuser aus dem
+Konsens; Themen nach Lage gewichtet: verfehltes Quartal, gesenkte Prognose, hohe Verschuldung, Umbau, Produkttermin, offene
+Studie) und eine Frage eines Aktionärs. Antworten nur aus veröffentlichten Werten; der Ton (offen, ausweichend, vorsichtig,
+souverän) folgt aus „Fakten schlecht?“, Stil und Glaubwürdigkeit. Er verrät nur, was die Zahlen ohnehin zeigen – verborgene
+Werte (innerer Wert, Wahrheit einer Studie, Schieflage) gehen nicht ein. **Keine Kurswirkung**: Spielstand, Konsens und
+fairer Kurs bleiben unverändert (Test). Der Auszug aus `mktai.js` entfällt für diese Werte, damit es nur eine Konferenz gibt.
+Sprachmodell: nur die Antworten, gleiche Anzahl, jede Zahl muss in den Fakten stehen (Zahlen aus der Spielerfrage zählen
+nicht), keine fremden Personen, keine Empfehlung – sonst bleibt die Vorlage.
+
+| Größe | Wert | Warum |
+|---|---|---|
+| Konferenzen je Handelstag | 6 (plus alle mit Spielerfrage) | Echtzeit: rund 0,5 Berichte je Tag und Firma-Gruppe; im Lauf ~130 Konferenzen je 315 Tage – genug, ohne das Modell zu fluten |
+| Spielerfrage | jede Position (`npcCallAskMinPct` 0), eine je Konferenz per Hash | auch Kleinaktionäre sollen fragen dürfen; Großaktionäre bevorzugen hieße Fragen kaufen |
+| Freitext | 10–200 Zeichen, Frage, ohne Links/Beleidigungen/echte Namen/Personen | Moderation ohne Handarbeit; Themenwahl als sicherer Weg |
+| Archiv | 4 je Firma (Porträt bis 12 aus dem Archiv) | Aktienseite zeigt die letzten 2 |
+
+**Directors' Dealings** (`npcdeals.js`). Vorstandsvorsitz, Finanzvorstand und Aufsichtsratsvorsitz handeln im Schnitt
+`npcDealsPerQ` = 0,8-mal je Firma und Quartal (ohne Folgekäufe), nie in der Handelssperre (`npcDealsBlackout` = 10
+Handelstage vor dem Bericht, höchstens ein halbes Quartal; auch nicht am Zahlentag selbst). Nur veröffentlicht, kein
+Orderbuch. Ablauf je Geschäft: mit `npcDealsNoiseSell` = 45 % ein Verkauf ohne Information (Steuern, Hauskauf …); sonst ein
+informiertes Geschäft, dessen Richtung mit `npcDealsAcc` = 62 % zum Abstand des inneren Werts vom Kurs (plus doppelt
+gewichtete verborgene Schieflage einer zutreffenden Studie) passt. Nach einem Kauf folgt ein zweites Mitglied (Häufung)
+mit 50 % bei richtigem, 15 % bei falschem Kauf. Kursanstoß über `shiftFair` mit eigener Ursache: Kauf +0,3 %, Häufung
++0,45 %, Verkauf −0,1 %, je Firma und Quartal höchstens ±1 % – vorübergehend, der Kurs kehrt wie immer zum inneren Wert
+zurück.
+
+Backtest (Echtzeit-Kalender, 5 Seeds × 315 Handelstage, Zeitraffer, alle Konzernereignisse an; Skript im Scratch-Ordner,
+nicht eingecheckt): 1 364 Geschäfte (478 Käufe, 886 Verkäufe, 122 Häufungen), informierte Richtung zu 65 % richtig
+(531 von 822). Überrendite gegen den gleichgewichteten Markt der Computerfirmen ab Schluss des Meldetags:
+
+| Signal | 21 Tage | 63 Tage | 126 Tage |
+|---|---|---|---|
+| Käufe (n = 458/374/285) | +0,77 % ± 0,41 | +0,62 % ± 0,83 | +1,51 % ± 1,32 |
+| davon Folgekauf einer Häufung | +0,61 % ± 0,56 | +1,30 % ± 1,14 | +2,05 % ± 1,76 |
+| Verkäufe (n = 829/677/490) | −0,11 % ± 0,30 | +0,11 % ± 0,60 | −1,18 % ± 0,90 |
+| davon ohne Information | −0,61 % ± 0,38 | 0,00 % ± 0,80 | −1,59 % ± 1,11 |
+
+Realisiert liegt ein Kauf nach 21 Tagen nur in 54 % der Fälle vorn (Häufung über 126 Tage 54 %) – das Rauschen des Kurses
+ist viel größer als der Informationsvorsprung. „Jede Kaufmeldung 63 Tage halten“ bringt grob +2,5 % Überrendite je Jahr
+vor Spanne und Gebühren, bei großer Streuung: ein kleiner Vorteil für Leser der Meldungen, keine Gelddruckmaschine.
+Verkäufe sind wie gewollt kaum ein Signal.
+
+**Leerverkäufer-Studie** (`npcshort.js`). Im Schnitt `npcShortPerYear` = 3 Studien je Spieljahr im ganzen Markt (höchstens 2
+offen, je Firma eine je Jahr, nicht in den letzten Tagen vor den Zahlen). Auswahl mit Gewicht 0,2 + Schwäche (Bonität,
+Verschuldung, Glaubwürdigkeit des Vorstands, Umbau/Niedergang, Bewertung gegen inneren Wert und Branche);
+Wahrheit bei Veröffentlichung per Hash mit 0,15 + Schwäche (15–85 %), verborgen. Sofort ein Abschlag von 6 % (0,8- bis
+1,2-fach) als `s.fund.srLog` im inneren Wert – eingepreist bis zur Auflösung, sonst würde der Kurs ihn über die Rückkehr zum
+inneren Wert von selbst abbauen (planbarer Gewinn). Zutreffend: die nächsten k = 1–2 Quartalsüberraschungen −5 bis −9 %
+(`s.fund.tilt`, über `drawQuarter`, also auch über Gewinnwarnungen), danach mit 40 % ein Vorstandswechsel. Unzutreffend:
+nichts davon. Aufgelöst wird nach k Berichten – k ist für wahre und falsche Studien gleich verteilt, der Zeitpunkt verrät
+nichts. Dazu Stellungnahme der Firma (Ad-hoc, mit Analystenreaktion, Grundton −2 %) und Trefferquote je Haus.
+
+Messung: im Backtest 13 Studien in 5 × 315 Tagen (≈ 2 je Seed und Jahr bei der Vorgabe 3, weil Firmen kurz vor den Zahlen
+und mit offener Studie ausscheiden), mittlere Wahrscheinlichkeit 0,49, 7 zutreffend; 4 bestätigt, 5 widerlegt, 4 noch offen,
+2 Vorstandswechsel. Gezieltes Experiment (10 Studien gleichzeitig gegen 14–24 Kontrollwerte, 2 Seeds, je einmal alle
+falsch und alle wahr, sonst gleiche Werte und Tage): am Tag der Studie −3 bis −8 % gegenüber der Kontrolle; zwei Tage ab
+dem Auflösungstag widerlegt +9,2 % / +12,1 %, bestätigt +1,6 % / +0,9 %. Der Unterschied (7,6 bzw. 11,2 Prozentpunkte) ist
+die Schieflage; der Wegfall des Abschlags (+6 %) wirkt in beiden Fällen, der Rest ist das gemeinsame Quartal (alle zehn
+Werte berichten im selben Quartal). Wer nach einer Studie kauft, gewinnt im Mittel nur etwa (1 − p) · 6 % − p · 4 % ≈ 1 %
+– mit hoher Streuung; Leerverkaufen nach der Studie ebenso wenig. Die Trefferquote des Hauses und die sichtbaren
+Schwächen der Firma helfen beim Einschätzen, entscheiden aber nichts.
+
+**Messung im Spiel.** `soak.mjs --days 20 --seed 7`: alle Invarianten erfüllt; `smoke.mjs`: in Ordnung.
+`balance-years.mjs --years 2 --seeds 4 --jobs 4` mit allen drei Bausteinen (Vergleich: Abschnitt 46, „nachher“):
+
+| Kennzahl | Abschnitt 46 | jetzt |
+|---|---|---|
+| WIBO-10 Jahresrendite Ø / Median | +7,0 % / +10,6 % | +11,3 % / +10,1 % |
+| WIBO-10 Spanne der Jahre | −6,0 … +17,5 % | −3,0 … +30,5 % |
+| Index-Vola (×√252) | 17,3 % | 16,9 % |
+| Aktien w10 / mid / small Median | +0,1 / −7,1 / −2,6 % | +7,2 / +2,1 / +8,2 % |
+| Einzelaktien-Vola Median | 36–37 % | 35–37 % |
+| Tagesbewegung p99 | 7,4 % | 7,3 % |
+| Rating-Note Ø Jahresende (Spanne der Läufe) | 7,92–8,39 | 7,82–8,26 |
+| Rating hoch / runter je Jahr | 6,3 / 10,6 | 8,5 / 10,3 |
+| Firmenausfälle (Insolvenz) je Jahr | – | 0,1 (0–1); Rückzug wegen Insolvenz 0 |
+| NPC-Vorstandswechsel je Jahr | – | 9,4 (2–17) |
+
+Index und Ratings liegen im Rauschen der bisherigen Läufe; die Abschläge der Studien (zwei bis drei Werte im Jahr, je
+rund 6 % bis zur Auflösung) und die gedeckelten Anstöße der Insidergeschäfte (höchstens ±1 % je Firma und Quartal,
+vorübergehend) sind für den Gesamtmarkt zu klein, um sichtbar zu werden.
+
+**Tests:** `npcdesk.test.js` (Spielerfrage: Länge, Links, Beleidigung, echte Namen, Personen, Thema, nur Aktionäre,
+Mindestanteil, Schalter; Konferenz: zwei Analystenfragen und die Spielerfrage, keine Kurswirkung, Meldung verlinkt, keine
+Spieler-ID öffentlich, Vorlage gegen die eigene Prüfung, Ablehnung fremder Zahlen, Tagesgrenze; jede Zahl der Vorlagen aus
+den Fakten; Modellweg mit Attrappe; Dealings: Sperre, Mindestgröße, Häufungen, Trefferquote, Käufe besser als Verkäufe,
+verborgene Felder, Deckel des Kursanstoßes, Schalter; Studie: Abschlag bis zur Auflösung, Stellungnahme, verborgene
+Wahrheit, Auflösung nach k Quartalen, Trefferquote, Schieflage in der Quartalsüberraschung, Auswahl über `newDay`;
+Speichern und Laden, Porträt, Diagnose).
+
 ## 52. Steckbrief, Wochenzeitung, Widgets (2026-12-09)
 
 Alles in diesem Abschnitt liest nur – kein Kurs, keine Wahrscheinlichkeit und kein Ertrag ändert sich. Ziel: die Firmen-

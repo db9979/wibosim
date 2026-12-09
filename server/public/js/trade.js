@@ -28,6 +28,7 @@ import { chronicleHtml } from './chronicle.js';
 import { stratHtml } from './npcstrat.js';   // Strategie, Vorstand, Lebenszyklus der NPC-Firma
 import { bidWarHtml, campaignBoxHtml, campaignAct } from './pcampaign.js';   // Bieterkampf, Aktionärskampagnen der Spieler
 import { guideHtml } from './npcguide.js';   // Jahresprognose, Glaubwürdigkeit, Investorentag der NPC-Firma
+import { deskHtml } from './npcdesk.js';   // Telefonkonferenz, Directors' Dealings, Leerverkäufer-Studien
 import { mktListHtml } from './mktai.js';   // Telefonkonferenz, Analysten, HV, Konzernereignisse (Märkte: KI-Texte)
 import { portraitBtn } from './portrait.js';
 import { art } from './art.js';
@@ -793,6 +794,7 @@ function companyHtml(c) {
   ${creditHtml(c)}
   ${stratHtml(c.strategy)}
   ${guideHtml(c.guidance)}
+  ${deskHtml(c.desk)}
   <div class="grid3">
     <div>
       <h3 class="h4">Profil</h3>
@@ -2230,6 +2232,7 @@ export function initTrade(nav) {
     if (n && (n.symbol === S.symbol || n.affected?.includes(S.symbol)) && n.id !== lastNewsId) { lastNewsId = n.id; loadCompany(); }
   });
   sub('market', () => { if (stab === 'company' && S.company?.kind && S.company.kind !== 'stock' && S.company.symbol === S.symbol) renderStabs(); });
+  sub('npcDesk', () => { if (stab === 'company') renderStabs(); });
   // Nur zeichnen, was zu sehen ist: In anderen Ansichten (Depot, Mein Tag …) ist der Handelsbereich ausgeblendet –
   // go() zeichnet beim Zurückwechseln alles neu. Am Handy zeigt „Markt“ nur die Liste, „Handeln“ nur Aktie und Ticket.
   sub('market', () => {

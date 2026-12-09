@@ -110,6 +110,7 @@ export class WatchAlerts {
   /** neue Mitteilung einer Computerfirma (firmpress.js): rec = gespeicherte Mitteilung, s = Aktie */
   onRelease(rec, s) {
     if (!rec || !s) return 0;
+    if (rec.kind === 'shortreply') return 0;   // Stellungnahme zur Leerverkäufer-Studie: npcshort.js meldet die Studie selbst (Art shortreport)
     const kind = FROM_PRESS[rec.kind] ?? 'press';
     const head = kind === 'press' ? `${LEVELS[rec.lvl] ?? 'Mitteilung'}: ${rec.title}` : rec.title;
     const first = String(rec.paras?.[0] ?? '');

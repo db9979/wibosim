@@ -173,6 +173,7 @@ export const KINDS = {
   rating: { label: 'Rating', level: 'adhoc', pol: (f) => (f.up ? 1 : -1) },
   guidance: { label: 'Jahresprognose', level: 'pm', pol: (f) => (f.change === 'gesenkt' ? -1 : f.change === 'angehoben' ? 1 : 0) },   // npcguide.js
   investorday: { label: 'Investorentag', level: 'pm', pol: 0 },   // npcguide.js
+  shortreply: { label: 'Stellungnahme zur Leerverkäufer-Studie', level: 'adhoc', pol: 0 },   // npcshort.js
   other: { label: 'Unternehmensmitteilung', level: 'adhoc', pol: 0 },
 };
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);

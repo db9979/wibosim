@@ -24,7 +24,7 @@ export const NOTIF_CATS = [
   { k: 'corporate', label: 'Firmenmeldungen zu deinem Depot', desc: 'Splits, Übernahmen, Hauptversammlungen, Ratings, Abspaltungen und Börsengänge deiner Werte, dazu deine eigene Firma.', ic: 'handshake', art: 'briefcase',
     kinds: ['corporate', 'agm', 'ipo', 'firm', 'firmact'], ch: ['toast', 'inbox', 'push', 'eink'], def: { toast: true, inbox: true, push: true, eink: false } },
   // Watchlist-Alarme (src/watchalerts.js): welche Ereignisse und für welche Werte, steht in prefs.watch (WATCH_KINDS)
-  { k: 'watch', label: 'Watchlist & Depot: Firmenereignisse', desc: 'Strategie-, Vorstands- und Phasenwechsel, Produkttermine am nächsten Handelstag, Aktivisten, neuer Ausblick und Mitteilungen der Firmen auf deiner Watchlist und in deinem Depot – höchstens einige am Tag, der Rest gesammelt zum Handelsschluss.', ic: 'eye', art: 'bell',
+  { k: 'watch', label: 'Watchlist & Depot: Firmenereignisse', desc: 'Strategie-, Vorstands- und Phasenwechsel, Produkttermine am nächsten Handelstag, Aktivisten, neuer Ausblick, Mitteilungen, Telefonkonferenzen, Directors’ Dealings und Leerverkäufer-Studien der Firmen auf deiner Watchlist und in deinem Depot – höchstens einige am Tag, der Rest gesammelt zum Handelsschluss.', ic: 'eye', art: 'bell',
     kinds: ['watch'], ch: ['toast', 'inbox', 'push', 'taby', 'eink'], def: { toast: true, inbox: true, push: false, taby: false, eink: false } },
   { k: 'firmdue', label: 'Fristen deiner Firma', desc: 'Krisenfrist morgen, Frist der Tarifrunde, verletzte Förderauflage, fällige Absicherung – einmal je Ereignis, für die Gründergruppe.', ic: 'alarm', art: 'calendar',
     kinds: ['firmdue'], ch: ['toast', 'inbox', 'push', 'eink'], def: { toast: true, inbox: true, push: true, eink: true } },
@@ -116,6 +116,9 @@ export const WATCH_KINDS = [
   { k: 'activist', label: 'Aktivist steigt ein', def: true },
   { k: 'guidance', label: 'Neuer Ausblick des Vorstands', def: true },
   { k: 'press', label: 'Neue Ad-hoc- oder Pressemitteilung', def: true },
+  { k: 'call', label: 'Telefonkonferenz zu den Quartalszahlen', def: true },
+  { k: 'dealings', label: "Directors' Dealings (Insiderkäufe und -verkäufe)", def: true },
+  { k: 'shortreport', label: 'Leerverkäufer-Studie und ihre Auflösung', def: true },
 ];
 const WATCH_KEYS = WATCH_KINDS.map((x) => x.k);
 /** Für welche Werte: Depot und Watchlist (Vorgabe beide) */

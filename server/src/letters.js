@@ -18,7 +18,7 @@ export const LETTER_MAX = 400;
 const LETTER_MIN = 15;
 const KEEP = 120;   // höchstens so viele Briefe im Meta-Stand (älteste erledigte fliegen zuerst)
 /** grobe Beleidigungen (Wortanfänge); bewusst kurz – die Spielleitung liest ohnehin jeden Brief */
-const RUDE_RE = /\b(arschl[oö]ch|vollidiot|idiot|wichser|wixer|hurens[oö]hn|huren?\b|fotze|schlampe|spast|spasti|missgeburt|penner|trottel|schwachk[oö]pf|bastard|drecks[a-zäöü]|mistkerl|pisser|nazi|kanake|schwuchtel)/i;
+export const RUDE_RE = /\b(arschl[oö]ch|vollidiot|idiot|wichser|wixer|hurens[oö]hn|huren?\b|fotze|schlampe|spast|spasti|missgeburt|penner|trottel|schwachk[oö]pf|bastard|drecks[a-zäöü]|mistkerl|pisser|nazi|kanake|schwuchtel)/i;
 const STATUS = new Set(['new', 'ok', 'no', 'printed']);
 const TOPIC_RE = /Börse|Aktie|Kurs|WIBO|Index|Depot|Dividend|Zins|Parlament|Gesetz|Regierung|Minister|Steuer|Zeitung|Schlussglocke|Firma|Unternehmen|Branche|Saison|Rivale|Clan|Turnier|Wiborien/gi;
 

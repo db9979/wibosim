@@ -12,6 +12,7 @@ import { dayLbl } from './days.js';
 import { lettersSectionHtml } from './exp.js';
 import { mktNewsBtn } from './mktai.js';   // Volltext zu Meldungen (Märkte: KI-Texte)
 import { npcPressNewsHtml } from './npcpress.js';   // Ad-hoc- und Pressemitteilungen der Firmen im Wortlaut
+import { callNewsBtn } from './npcdesk.js';   // Telefonkonferenz zu den Quartalszahlen
 
 const KI_TITLE = 'Von einem Sprachmodell formuliert – alle Fakten und Zahlen stammen aus dem Spiel';
 /** Fließtext: escapen, „WIBO-10“ nicht am Bindestrich umbrechen */
@@ -21,7 +22,7 @@ export const kiTag = (by) => (by === 'ki' ? `<abbr class="pr-ki" title="${KI_TIT
 /** Meldungstext unter einer Nachricht (nur wenn vorhanden) */
 export function newsTextHtml(n) {
   const p = n?.press;
-  const fp = n?.fp ? `<div class="n-body fp-nb">${npcPressNewsHtml(n)}</div>` : '';
+  const fp = `${n?.fp ? `<div class="n-body fp-nb">${npcPressNewsHtml(n)}</div>` : ''}${n?.call ? `<div class="n-body nc-nb">${callNewsBtn(n)}</div>` : ''}`;
   if (!p?.text) return `${n?.mkt ? `<p class="n-body">${mktNewsBtn(n)}</p>` : ''}${fp}`;
   return `<p class="n-body">${esc(p.text)} ${kiTag(p.by)}${n.mkt ? ` ${mktNewsBtn(n)}` : ''}</p>${fp}`;
 }

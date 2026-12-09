@@ -557,6 +557,8 @@ export class Game {
   chartRange(symbol, range = '1M', opt = {}) { return views.chartRange(this, symbol, range, opt); }
 
   company(symbol, pid = null) { return views.company(this, symbol, pid); }
+  /** Telefonkonferenz, Directors' Dealings, Leerverkäufer-Studien einer NPC-Aktie (Aktion npcDesk) */
+  deskView(symbol, p = null, opt = {}) { return views.deskView(this, symbol, p, opt); }
 
   /**
    * „Ehemalige Firmen“: alle von der Börse genommenen Aktien (neueste zuerst) mit Grund, Abfindung, letztem Kurs,

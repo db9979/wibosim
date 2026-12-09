@@ -291,6 +291,17 @@ registerDiagnose('aktivismusBieterkampf', (c) => ({
   covers: ['meta:pAct', 'modul:pAct'],
 });
 
+// ================================================================ Telefonkonferenz, Directors' Dealings, Leerverkäufer (npccall.js, npcdeals.js, npcshort.js; §51)
+// Je Aktie: s.fund.srLog (eingepreister Abschlag einer offenen Studie) und s.fund.tilt (verborgene Schieflage) stehen unter meta:stocks.
+registerDiagnose('npcKonferenzInsider', (c) => ({
+  telefonkonferenz: safe(() => c.g.npcCall.diag(), null),
+  directorsDealings: safe(() => c.g.npcDeals.diag(), null),
+  leerverkaeufer: safe(() => c.g.npcShort.diag(), null),
+}), {
+  label: "Unternehmen: Telefonkonferenz mit Spielerfragen, Directors' Dealings, Leerverkäufer-Studien",
+  covers: ['meta:npcCall', 'modul:npcCall', 'meta:npcDeals', 'modul:npcDeals', 'meta:npcShort', 'modul:npcShort'],
+});
+
 // ================================================================ Geldströme
 registerDiagnose('geldstroeme', (c) => {
   const g = c.g, D = g.diag?.st ?? {};

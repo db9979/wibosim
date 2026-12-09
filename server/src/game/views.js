@@ -257,8 +257,22 @@ export function company(g, symbol, pid = null) {
     credit: g.credit.companyView(s), outlook: g.econ.outlookView()?.find((o) => o.sector === s.sector) ?? null,
     strategy: s.firm ? null : g.npcStrat?.view?.(s) ?? null,   // Strategie, Vorstand, Lebenszyklus (npcstrat.js)
     guidance: s.firm ? null : g.npcGuide?.view?.(s) ?? null,   // Jahresprognose, Glaubwürdigkeit, Investorentag (npcguide.js)
+    desk: s.firm ? null : deskView(g, symbol, pid ? g.players.get(pid) ?? null : null),   // Telefonkonferenz, Directors' Dealings, Leerverkäufer (npccall/npcdeals/npcshort.js)
     ...(s.firm ? { firm: g.firm?.publicInfo(symbol, pid ? g.players.get(pid) ?? null : null) ?? null } : {}),
   };
+}
+
+/**
+ * Telefonkonferenz (letzte zwei, Fragemöglichkeit), Directors' Dealings (Tabelle) und Leerverkäufer-Studien einer NPC-Aktie
+ * (npccall.js, npcdeals.js, npcshort.js); p = Spieler oder null. full: alle Konferenzen im Archiv (Firmenporträt).
+ */
+export function deskView(g, symbol, p = null, { full = false } = {}) {
+  const s = g.stocks.get(symbol);
+  if (!s || s.kind !== 'stock' || s.firm) return null;
+  const calls = g.npcCall?.companyView?.(s, p) ?? null;
+  if (calls && full) calls.list = g.npcCall.forSymbol(symbol, 12);
+  const shorts = g.npcShort?.forSymbol?.(symbol) ?? [];
+  return { calls, deals: g.npcDeals?.view?.(symbol) ?? null, shorts, houses: shorts.length ? g.npcShort.housesView() : null };
 }
 
 /** Eingestellte Aktie/Anleihe (alter Link, Journal): Hinweis statt Handelsmaske */

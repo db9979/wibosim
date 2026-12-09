@@ -1330,7 +1330,7 @@ optional über `g.npcStrat.credibilityOf(s)`, `g.npcCred(s)` oder `s.strat.cred`
 
 - Kategorie `watch` in `NOTIF_CATS` (Wege In der App, Posteingang, Push, Infomonitor; Vorgabe App und Posteingang an), Meldungsart
   `kind: 'watch'` mit `action {symbol}` (Sammelmeldung: `action {view: 'termine'}`).
-- `notifyPrefs.watch {held, list, mode: 'live'|'daily', k: {strategy, ceo, phase, product, activist, guidance, press}}` (Vorgabe
+- `notifyPrefs.watch {held, list, mode: 'live'|'daily', k: {strategy, ceo, phase, product, activist, guidance, press, call, dealings, shortreport}}` (Vorgabe
   alles an, `mode: 'live'`). `watchWants(prefs, kind, {held, list})`.
 - E-Mail: `notify.watch` (Vorgabe aus) – eine Zusammenfassung je Handelstag zum Handelsschluss.
 - Server-API: `g.watchAlerts.signal(symbol, kind, {title, text?, key?})` → Zahl der erreichten Spieler (jedes `key` einmal je
@@ -1475,6 +1475,69 @@ Nur für Computerfirmen (NPC-Aktien mit Strategie); BALANCING.md Abschnitt 50.
 
 Abschnitt `aktivismusBieterkampf`: `kampagnen` (laufend, beendet, Zähler, Verkaufsprozesse) und `bieterkampf` (Zähler
 `gegenangebote`, `nachbesserungen`, `siegA`, `siegB`, `ohne`; laufende Bieterkämpfe mit Chancen).
+
+## Telefonkonferenz, Directors' Dealings, Leerverkäufer-Studien (`npccall.js`, `npcdeals.js`, `npcshort.js`, Client `public/js/npcdesk.js`)
+
+Nur Computerfirmen (NPC-Aktien), BALANCING.md Abschnitt 51. Anzeige auf der Aktienseite (Reiter „Unternehmen“, unter
+„Prognose & Investorentag“) und im Firmenporträt (Abschnitte „Telefonkonferenz zu den Zahlen“, „Directors' Dealings“,
+„Leerverkäufer-Studien“).
+
+### Client → Server
+
+| Aktion | Daten | Antwort |
+|---|---|---|
+| `npcCall` | `{id}` | `{call}` – Abschrift einer Konferenz (nur lesend) |
+| `npcDesk` | `{symbol}` | `{desk}` – wie `company.desk` (nur lesend) |
+| `npcCallAsk` | `{symbol, topic?, text?, op?: 'withdraw'}` | `{calls}` – Frage einreichen (ersetzt die eigene) oder zurückziehen; neue Sicht `desk.calls` |
+
+`npcCallAsk`: nur Aktionäre des Werts (ab `npcCallAskMinPct` % der Aktien), nicht gesperrte Konten. `topic` aus
+`prognose|schulden|produkte|strategie|umbau|dividende` oder `text` (10–200 Zeichen, als Frage formuliert, ohne Links,
+Beleidigungen, echte Firmen/Marken/Orte und Personennamen außer Firma und Vorstand; ein passendes Thema wird erkannt).
+
+### Server → Client
+
+- `{type: 'newsCall', id, call}` – die Zahlenmeldung `id` verweist jetzt auf die Konferenz `call` (`news.call`).
+- `{type: 'npcCallText', id, call}` – das Sprachmodell hat die Antworten nachgereicht.
+- Zusammenfassung einer Studie vom Sprachmodell: wie gewohnt `{type: 'newsText', id, press}`.
+
+### Datenstrukturen
+
+- `company.desk` und `portrait.desk` (oder `null` bei Spielerfirmen, Anleihen usw.): `{calls, deals, shorts[], houses}`.
+- `calls`: `{on, list[] (Aktienseite die letzten 2, Porträt bis 12), ask: {can, why, minPct, nextDay, waiting, topics[] {k,
+  label, q}, mine: {topic, topicLabel, text}|null, max}|null}`. Konferenz: `{id, symbol, name, day, ts, quarter, ceo, by
+  ('vorlage'|'ki'), newsId, title, parts[] {role: 'intro'|'q'|'a', who, text, topic, topicLabel, tone ('offen'|
+  'ausweichend'|'vorsichtig'|'souverän'), player}, askedBy}` (Name des Fragestellers, keine Spieler-ID).
+- `deals`: `{on, rows[] {id, symbol, day, ts, who, role, side ('buy'|'sell'), qty, price, value, reason, cluster, newsId},
+  blackoutDays, inBlackout, blackoutFrom, board[] {name, role}}`.
+- `shorts[]`: `{id, symbol, name, house, kind ('bilanz'|'produkt'|'schulden'), kindLabel, day, ts, title, summary, by,
+  points[] {k, label, text}, dropPct, status ('offen'|'bestaetigt'|'widerlegt'|'eingestellt'), resDay, newsId, replyId,
+  recordAtPub, record {hits, misses, n, rate}, ceoOut?}`. Die Wahrheit steht nicht in der Sicht.
+- `houses[]`: `{house, hits, misses, n, rate}` (nur wenn die Firma Studien hat).
+- Meldungen (`news[]`, ohne Stimmung und Kurswirkung über `addNews`): `dd-…` (Feld `dd`, Quelle „Meldung nach
+  Marktmissbrauchsrecht“), `sr-…` (Feld `sr`, Text in `press`), `srr-…` (Auflösung); die Zahlenmeldung `earn-…` trägt `call`.
+- Ursachen der Kursbewegung: „Directors' Dealings: Insiderkauf|Häufung von Insiderkäufen|Insiderverkauf“, „Leerverkäufer-Studie:
+  <Haus>“, „Leerverkäufer-Studie bestätigt|widerlegt: <Haus>“.
+- Mitteilung (`firmPress.release`, Stufe `adhoc`): `shortreply` „Stellungnahme zur Leerverkäufer-Studie“ (Fakten `headline`,
+  `summary`, `partner`) mit Analystenreaktion.
+- Watchlist-Alarme: neue Arten `call`, `dealings`, `shortreport` in `notifyPrefs.watch.k` (Vorgabe an).
+- Je Aktie in `s.fund`: `srLog` (Abschlag der offenen Studie im inneren Wert, Logarithmus), `tilt {v, q}` (Schieflage der
+  nächsten `q` Quartalsüberraschungen, nur bei zutreffender Studie).
+- Meta: `npcCall {calls[], asks {SYM: [{pid, name, topic, text, free, day}]}, cnt {day, n}, stats}`, `npcDeals {salt,
+  list[] (mit verborgenem k), pend[], nudge {SYM: {q, sum}}, stats}`, `npcShort {salt, list[] (mit verborgenem x: truth,
+  pTrue, w, log), houses {Haus: {hits, misses}}, stats}`.
+- Server-API: `g.npcCall.onEarnings(stock, ev, news)` und `g.npcShort.onEarnings(stock)` (aus `economy.js`),
+  `g.npcCall.takes(stock)` (dann entfällt der Konferenz-Auszug aus `mktai.js`), `g.npcDeals.newDay()`, `g.npcShort.newDay()`
+  (aus `game/day.js`), `g.npcShort.publish(stock, {truth?, house?, kind?})`, `g.deskView(symbol, player?, {full})`.
+- Sprachmodell-Zwecke: `npcCall` („Telefonkonferenz (Firmen)“, nur die Antworten, gleiche Zahl, keine fremden Zahlen) und
+  `npcShort` („Leerverkäufer-Studien (Firmen)“).
+- Diagnose: Abschnitt `npcKonferenzInsider` (Zähler, Trefferquote der informierten Geschäfte, offene Studien ohne Wahrheit).
+
+### Einstellungen (Gruppe „Unternehmen: Konferenz, Insider & Leerverkäufer“)
+
+`npcCall` (an), `npcCallPerDay` (6), `npcCallQuestions` (an), `npcCallAskMinPct` (0 %), `npcCallKeep` (4), `npcCallLlm` (an),
+`npcCallPerHour` (10); `npcDeals` (an), `npcDealsPerQ` (0,8), `npcDealsBlackout` (10 Handelstage), `npcDealsAcc` (62 %),
+`npcDealsNoiseSell` (45 %), `npcDealsNudge` (0,3 %), `npcDealsNudgeCap` (1 %); `npcShort` (an), `npcShortPerYear` (3),
+`npcShortMax` (2), `npcShortDrop` (6 %), `npcShortCeo` (40 %), `npcShortLlm` (an), `npcShortPerHour` (6).
 
 ## Infomonitor (E-Ink) (`src/routes/eink.js`, `src/eink/`)
 

@@ -91,7 +91,8 @@ export class Portrait {
     const sym = String(symbol ?? '').trim().toUpperCase().slice(0, 16);
     const pkg = this.build(sym);
     return { ...pkg, fazit: this.fazit(pkg), story: this.g.story?.view?.(sym) ?? null,   // Firmengeschichte (story.js)
-      npcPress: this.g.firmPress?.forSymbol?.(sym) ?? [] };   // Ad-hoc- und Pressemitteilungen der Firma (firmpress.js), neueste zuerst
+      npcPress: this.g.firmPress?.forSymbol?.(sym) ?? [],   // Ad-hoc- und Pressemitteilungen der Firma (firmpress.js), neueste zuerst
+      desk: (() => { try { return this.g.deskView?.(sym, null, { full: true }) ?? null; } catch { return null; } })() };   // Telefonkonferenz, Directors' Dealings, Leerverkäufer (Abschnitt 51)
   }
 
   /** Paket bauen bzw. aus dem Zwischenspeicher (je Symbol, Handelstag und Zeitfenster) */
