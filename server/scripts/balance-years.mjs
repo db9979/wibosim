@@ -118,6 +118,9 @@ async function yearsJob(job, g, clock, { simulatedNews, settings, INDEX_SYMBOLS 
       else if (t.startsWith('Übernahmeangebot')) { note('offer'); if (t.includes('feindliches Angebot')) note('offerHostile'); }
       else if (t.startsWith('Übernahme vollzogen')) note('takeoverDone');
       else if (t.startsWith('Übernahme gescheitert')) note('takeoverFail');
+      else if (t.startsWith('Gegenangebot:')) note('bidWar');               // Bieterkampf (corporate.js, Abschnitt 50)
+      else if (t.startsWith('Bieterkampf um')) note('bidRaise');
+      else if (t.startsWith('Bieterkampf entschieden')) note('bidWarDone');
     }
     return origAdd(n, apply);
   };
@@ -321,7 +324,7 @@ function analyse(r) {
   return {
     seed: r.seed, mode: r.mode, seasonLen: SL, years: years.length, idxYears, idxSeasons, stockYears, strat, extremes,
     jumpStats: jumpStats(jumps, D.length), maxPerSeason,
-    ev: Object.fromEntries(['ipo', 'split', 'reverse', 'spinoff', 'merger', 'mergerAnn', 'mergerFail', 'offer', 'offerHostile', 'takeoverDone', 'takeoverFail', 'prodAnn', 'prodResult', 'prodSurprise', 'capInc', 'buyback', 'ratingUp', 'ratingDown', 'default', 'npcStrat', 'npcCeo', 'npcPhase', 'npcKasse', 'npcPeer', 'guideUp', 'guideDown', 'invDay'].map((k) => [k, evYear(k)])),
+    ev: Object.fromEntries(['ipo', 'split', 'reverse', 'spinoff', 'merger', 'mergerAnn', 'mergerFail', 'offer', 'offerHostile', 'takeoverDone', 'takeoverFail', 'bidWar', 'bidRaise', 'bidWarDone', 'prodAnn', 'prodResult', 'prodSurprise', 'capInc', 'buyback', 'ratingUp', 'ratingDown', 'default', 'npcStrat', 'npcCeo', 'npcPhase', 'npcKasse', 'npcPeer', 'guideUp', 'guideDown', 'invDay'].map((k) => [k, evYear(k)])),
     npc: years.map((Y) => Y.at(-1).npc ?? null),
     delist: Object.fromEntries(['insolvency', 'takeover', 'merger', 'admin'].map((k) => [k, evYear('delist', k)])),
     listed: years.map((Y) => ({ start: Y[0].nListed, end: Y.at(-1).nListed, min: Math.min(...Y.map((d) => d.nListed)), max: Math.max(...Y.map((d) => d.nListed)), penny: mean(Y.map((d) => d.penny)), notch: Y.at(-1).notch, hy: Y.at(-1).hy, bLow: Y.at(-1).bLow, notch0: D[0].notch, sub1: mean(Y.map((d) => d.sub1)), over400: mean(Y.map((d) => d.over400)) })),
@@ -380,7 +383,7 @@ function report(all, A) {
   const perYear = (arr) => mean(arr.flatMap((x) => x));
   console.log('\nEreignisse je Spieljahr (Ø, Min–Max über Läufe/Jahre):');
   const evRow = (lbl, get) => { const v = all.flatMap(get); console.log(`  ${lbl.padEnd(32)} ${f(mean(v), 1).padStart(6)}   (${Math.min(...v)}–${Math.max(...v)})`); };
-  const L = { ipo: 'Börsengänge', split: 'Splits', reverse: 'Zusammenlegungen', spinoff: 'Abspaltungen (vollzogen)', mergerAnn: 'Fusionen angekündigt', merger: 'Fusionen vollzogen', mergerFail: 'Fusionen gescheitert', offer: 'Übernahmeangebote', offerHostile: 'davon feindlich', prodAnn: 'Produkttermine angekündigt', prodResult: 'Produkttermine aufgelöst', prodSurprise: 'Produkt-Überraschungen', takeoverDone: 'Übernahmen vollzogen', takeoverFail: 'Übernahmen gescheitert', capInc: 'Kapitalerhöhungen', buyback: 'Aktienrückkäufe', ratingUp: 'Rating hoch', ratingDown: 'Rating runter', default: 'Firmenausfälle (Insolvenz)', npcStrat: 'NPC-Strategiewechsel', npcCeo: 'NPC-Vorstandswechsel', npcPhase: 'NPC-Lebenszyklus-Wechsel', npcKasse: 'NPC-Kassensturz', npcPeer: 'Branchenwettbewerb (Meldungen)', guideUp: 'Jahresprognose angehoben', guideDown: 'Jahresprognose gesenkt', invDay: 'Investorentage' };
+  const L = { ipo: 'Börsengänge', split: 'Splits', reverse: 'Zusammenlegungen', spinoff: 'Abspaltungen (vollzogen)', mergerAnn: 'Fusionen angekündigt', merger: 'Fusionen vollzogen', mergerFail: 'Fusionen gescheitert', offer: 'Übernahmeangebote', offerHostile: 'davon feindlich', prodAnn: 'Produkttermine angekündigt', prodResult: 'Produkttermine aufgelöst', prodSurprise: 'Produkt-Überraschungen', takeoverDone: 'Übernahmen vollzogen', takeoverFail: 'Übernahmen gescheitert', bidWar: 'Gegenangebote (Bieterkampf)', bidRaise: 'Nachbesserungen', bidWarDone: 'Bieterkämpfe mit Sieger', capInc: 'Kapitalerhöhungen', buyback: 'Aktienrückkäufe', ratingUp: 'Rating hoch', ratingDown: 'Rating runter', default: 'Firmenausfälle (Insolvenz)', npcStrat: 'NPC-Strategiewechsel', npcCeo: 'NPC-Vorstandswechsel', npcPhase: 'NPC-Lebenszyklus-Wechsel', npcKasse: 'NPC-Kassensturz', npcPeer: 'Branchenwettbewerb (Meldungen)', guideUp: 'Jahresprognose angehoben', guideDown: 'Jahresprognose gesenkt', invDay: 'Investorentage' };
   for (const [k, lbl] of Object.entries(L)) evRow(lbl, (r) => r.ev[k]);
   for (const k of ['insolvency', 'takeover', 'merger', 'admin']) evRow(`Rückzug: ${k}`, (r) => r.delist[k]);
   evRow('Rückzüge gesamt', (r) => r.delist.insolvency.map((_, i) => r.delist.insolvency[i] + r.delist.takeover[i] + r.delist.merger[i] + r.delist.admin[i]));

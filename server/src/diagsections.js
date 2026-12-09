@@ -278,6 +278,15 @@ registerDiagnose('npcAktivisten', (c) => ({
   covers: ['meta:npcAct', 'modul:npcAct', 'meta:npcRev', 'modul:npcRev', 'player:wende'],
 });
 
+// ================================================================ Aktionärskampagnen der Spieler und Bieterkampf (playeractivist.js, corporate.js; Abschnitt 50)
+registerDiagnose('aktivismusBieterkampf', (c) => ({
+  kampagnen: safe(() => c.g.pAct.diag(), null),
+  bieterkampf: safe(() => c.g.corp.warDiag(), null),
+}), {
+  label: 'Unternehmen: Aktionärskampagnen der Spieler, Verkaufsprozesse, Bieterkämpfe bei Übernahmen',
+  covers: ['meta:pAct', 'modul:pAct'],
+});
+
 // ================================================================ Geldströme
 registerDiagnose('geldstroeme', (c) => {
   const g = c.g, D = g.diag?.st ?? {};

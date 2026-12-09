@@ -409,6 +409,45 @@ export function fileFundCounter(A, m, o = {}) {
   g.broadcast?.({ type: 'agm', agm: { id: m.id, symbol: m.symbol, status: 'open' } });
   return cm;
 }
+/**
+ * Gegenantrag einer Aktionärskampagne von Spielern (playeractivist.js): „Strategiewechsel“ (target) oder „Entlastung
+ * verweigern“ (Vorstandswechsel). o: {kind, target, pid, name, reason, campaign}. Ohne Stimmgewicht eines Fonds – die
+ * Initiatoren und Unterstützer stimmen mit ihren eigenen Aktien (Stichtagsbestand, playeractivist.onAgmCut). Liefert den
+ * Gegenantrag oder null (Frist vorbei, Tagesordnung voll, Art schon belegt, Gegenanträge aus).
+ */
+export function fileCampaignCounter(A, m, o = {}) {
+  const g = A.g;
+  if (!onOff(A, 'agmCounter') || !m || m.status !== 'open') return null;
+  if (m.cut || g.clock.now() >= (m.cutAt ?? 0)) return null;
+  m.counter ??= [];
+  const kind = o.kind === 'entlastung' ? 'entlastung' : 'strategie';
+  if (!cmKinds(A, m).some((k) => k.k === kind)) return null;
+  if ((m.counter ?? []).filter((c) => c.status === 'offen').length >= num(A, 'agmCmMax', 3, 1, 10)) return null;
+  const s = g.stocks.get(m.symbol);
+  const tg = String(o.target ?? '');
+  if (kind === 'strategie' && !stratTargets(A, m).some((x) => x.k === tg)) return null;
+  const cm = { id: uid(3), pid: o.pid ?? null, campaign: String(o.campaign ?? ''), name: cleanText(String(o.name ?? 'Aktionärskampagne'), 60), kind, status: 'offen', ts: g.clock.now(), day: g.day, reason: o.reason ? cleanText(String(o.reason), REASON) : null, stance: null,
+    ...(kind === 'strategie' ? { target: tg, from: s.strat.kind } : {}) };
+  m.counter.push(cm);
+  const it = counterItem(A, m, s, cm, {}, null);
+  it.desc += ' Gestellt von einer Aktionärskampagne: Initiatoren und Unterstützer stimmen mit ihrem Bestand zum Stichtag dafür.';
+  m.items.push(it);
+  cm.key = it.key;
+  const txt = `Gegenantrag zur Hauptversammlung ${m.name}: Aktionärskampagne von ${cm.name} beantragt ${cmText(cm, {})}`;
+  g.addNews?.({ id: `hv-g-${m.id}-${cm.id}`, title: txt, source: 'Unternehmensmeldung', real: false, sentiment: kind === 'entlastung' ? -0.1 : 0, sectors: s ? [s.sector] : [], symbol: m.symbol, ts: Date.now() }, false);
+  g.chronicle?.add?.(m.symbol, { kind: 'agm', title: CM_KINDS[kind].title, text: txt });
+  g.metaDirty = true;
+  g.broadcast?.({ type: 'agm', agm: { id: m.id, symbol: m.symbol, status: 'open' } });
+  return cm;
+}
+/** Gegenantrag einer Kampagne zurückziehen (Kampagne beendet); nach der Antragsfrist bleibt er stehen */
+export function dropCampaignCounter(A, m, cid, how = 'zurückgezogen') {
+  const cm = (m?.counter ?? []).find((c) => c.id === cid && c.status === 'offen');
+  if (!cm || m.cut || A.g.clock.now() >= (m.cutAt ?? 0)) return false;
+  dropCounter(A, m, cm, how);
+  A.g.metaDirty = true;
+  return true;
+}
 function cmText(cm, extra) {
   if (cm.kind === 'dividende') return `eine Sonderdividende von ${fmt(cm.amount)} € statt ${fmt(extra.base)} € je Aktie`;
   if (cm.kind === 'aufsichtsrat') return `${cm.cand?.name ?? cm.name} als Gegenkandidat für einen Sitz im Aufsichtsrat`;
@@ -434,7 +473,7 @@ function counterItem(A, m, s, cm, extra, pf) {
 export function countersAtCut(A, m) {
   const s = A.g.stocks.get(m.symbol);
   for (const cm of (m.counter ?? []).filter((c) => c.status === 'offen')) {
-    if (cm.fund) continue;   // Großaktionär ohne Spielerkonto (npcactivist.js): sein Anteil steht fest
+    if (cm.fund || cm.campaign) continue;   // Großaktionär ohne Spielerkonto (npcactivist.js) bzw. Kampagne (Sperrfrist in playeractivist.js)
     if (!eligible(A, s, A.g.players.get(cm.pid))) {
       dropCounter(A, m, cm, 'verfallen');
       if (!A.g.players.get(cm.pid)?.rival) A.g.notify(cm.pid, { kind: 'agm', title: `Gegenantrag verfallen: ${m.name}`, text: 'Zum Stichtag lag dein Bestand unter der Schwelle für Gegenanträge.', action: { view: 'termine' } });

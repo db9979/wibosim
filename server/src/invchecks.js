@@ -13,6 +13,7 @@ export const MONEY = {
   deriv: xfer, derivExpiry: xfer, derivKO: xfer, derivSeason: xfer, derivClose: xfer, derivDelist: xfer,
   dividend: (f) => f.realized, coupon: (f) => f.realized, tax: (f) => f.realized,
   cancel: (f) => -f.fee, borrow: (f) => -f.fee, fine: (f) => -f.fee, party: (f) => -f.fee, lobby: (f) => -f.fee,
+  campaign: (f) => -f.fee,   // Kampagnenkosten einer Aktionärskampagne (playeractivist.js), Senke
   fund: () => 0, fundfee: () => 0,
   admin: (f) => (f.side === 'deposit' ? 1 : -1) * (f.price ?? 0),
   split: (f) => f.cash ?? 0,

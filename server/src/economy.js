@@ -270,6 +270,7 @@ export class Economy {
     const g = this.g, cfg = this.cfg;
     for (const s of g.stocks.values()) if (s.kind === 'stock') this.#runFundamentals(s);
     try { g.npcStrat?.newDay(); } catch (e) { console.warn('[strategie]', e.message); }   // fällige Strategiewirkungen, Unsicherheitsphase (npcstrat.js)
+    try { g.pAct?.newDay(); } catch (e) { console.warn('[kampagne]', e.message); }       // Aktionärskampagnen der Spieler (playeractivist.js)
     g.assets.newDay();
     g.corp?.newDay();
     this.#runCascades();

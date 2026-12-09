@@ -103,6 +103,7 @@ export class Agm {
       g.notify(p.id, { kind: 'agm', title: `Einladung: Hauptversammlung ${s.name}`, text: `Als Aktionär stimmst du mit ${p.positions[s.symbol].qty} Stimmen über ${items.length} Punkte ab. Gegenanträge, Stimmpakte und Stichtag bis ${cut}; Vollmachten bis zum Ende der Abstimmung.`, action: { view: 'termine' } });
     }
     try { g.npcAct?.onAgmAnnounced?.(m, s); } catch (e) { console.warn('[aktivisten]', e.message); }   // Gegenantrag eines Aktivisten (npcactivist.js)
+    try { g.pAct?.onAgmAnnounced?.(m, s); } catch (e) { console.warn('[kampagne]', e.message); }   // Gegenantrag einer Aktionärskampagne (playeractivist.js)
     g.metaDirty = true;
     g.broadcast({ type: 'agm', agm: this.publicView(m) });
     return m;
@@ -241,6 +242,7 @@ export class Agm {
     }
     m.record = rec;
     S.countersAtCut(this, m);
+    try { g.pAct?.onAgmCut?.(m); } catch (e) { console.warn('[kampagne]', e.message); }   // Unterstützer einer Aktionärskampagne stimmen mit (playeractivist.js)
     S.pactsAtCut(this, m);
     g.metaDirty = true;
   }

@@ -25,6 +25,14 @@ export function activistHtml(a) {
     <br>${esc(a.statusText)}.${a.status === 'aktiv' && a.route === 'hv' ? ' Als Aktionär stimmst du auf der Hauptversammlung mit: dafür (dem Fonds anschließen) oder dagegen.' : ''}</p></div>`;
 }
 
+/** Aktionärskampagne von Spielern (x.campaign, Server: playeractivist.js) – Anzeige im Porträt; Mitmachen auf der Aktienseite */
+export function campaignHtml(k) {
+  if (!k?.by) return '';
+  return `<div class="npc-activist"><h4 class="h5">${gl('Aktionärskampagne')}</h4>
+    <p class="small"><b>${esc(k.by)}</b>${Number.isFinite(k.startPct) ? ` (${num(k.startPct, 2)} % der Aktien)` : ''} verlangt ${esc(k.demandText)} (seit ${esc(dayLbl(k.since))}).
+    <br>${esc(k.statusText)}.${k.status === 'aktiv' ? ' Anschließen oder dagegenstellen kannst du als Aktionär auf der Aktienseite.' : ''}</p></div>`;
+}
+
 /** Vorstandszeugnis der letzten Saison (x.review) */
 export function reviewHtml(r) {
   if (!r?.grade) return '';
@@ -45,6 +53,7 @@ export function stratHtml(x, { heading = true } = {}) {
     x.charge > 0 ? `<span class="badge-s" title="Angekündigter Sonderaufwand im nächsten Quartal">Sonderaufwand ${pc(x.charge, 0)} eines Quartalsgewinns</span>` : '',
     x.acquirer ? '<span class="badge-s" title="Strategie Zukäufe: sucht Übernahmeziele">sucht Zukäufe</span>' : '',
     x.activist?.status === 'aktiv' ? `<span class="badge-s halt" title="Ein Großaktionär verlangt einen Strategiewechsel">Aktivist: ${esc(x.activist.fund)}</span>` : '',
+    x.campaign?.status === 'aktiv' ? `<span class="badge-s halt" title="Aktionäre verlangen öffentlich: ${esc(x.campaign.demandText)}">Aktionärskampagne: ${esc(x.campaign.by)}</span>` : '',
   ].filter(Boolean).join(' ');
   const hist = (x.hist ?? []).length > 1 ? `<details class="small"><summary>Frühere Strategien</summary><ul class="plain">${x.hist.slice(1).map((h) => `<li><span class="muted">${esc(dayLbl(h.day))} ·</span> ${esc(h.label)}${h.why ? ` – ${esc(h.why)}` : ''}</li>`).join('')}</ul></details>` : '';
   const ceoHist = (x.ceoHist ?? []).length ? `<details class="small"><summary>Vorstandswechsel</summary><ul class="plain">${x.ceoHist.map((h) => `<li><span class="muted">${esc(dayLbl(h.day))} ·</span> ${esc(h.name)} folgt auf ${esc(h.from || '–')}${h.why ? ` (${esc(h.why)})` : ''}</li>`).join('')}</ul></details>` : '';
@@ -57,7 +66,7 @@ export function stratHtml(x, { heading = true } = {}) {
       <dt>Folgen</dt><dd>${esc(x.plan?.text ?? '')}</dd>
     </dl>
     <p class="small">${esc(x.why)}</p>
-    ${umbauTrackHtml(x.umbauTrack)}${activistHtml(x.activist)}${reviewHtml(x.review)}
+    ${umbauTrackHtml(x.umbauTrack)}${activistHtml(x.activist)}${campaignHtml(x.campaign)}${reviewHtml(x.review)}
     ${hist}${ceoHist}
   </div>`;
 }
