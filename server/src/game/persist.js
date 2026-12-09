@@ -4,6 +4,9 @@
 import { Press } from '../press.js';
 import { FirmPress } from '../firmpress.js';
 import { WatchAlerts } from '../watchalerts.js';
+import { NpcCall } from '../npccall.js';
+import { NpcDeals } from '../npcdeals.js';
+import { NpcShort } from '../npcshort.js';
 import { MktAi } from '../mktai.js';
 import { Experience } from '../experience.js';
 import { bumpOrderId, roundTick } from '../orderbook.js';
@@ -185,6 +188,9 @@ export function load(g) {
   g.firmPress = new FirmPress(g, meta.firmPress);   // Ad-hoc- und Pressemitteilungen der Computerfirmen (firmpress.js)
   g.watchAlerts = new WatchAlerts(g, meta.watchAlerts);   // Watchlist-Alarme zu Firmenereignissen (watchalerts.js)
   g.npcAct = new NpcActivists(g, meta.npcAct);      // aktivistische Großaktionäre der NPC-Firmen (npcactivist.js)
+  g.npcCall = new NpcCall(g, meta.npcCall);         // Telefonkonferenz zu den Quartalszahlen mit Spielerfragen (npccall.js)
+  g.npcDeals = new NpcDeals(g, meta.npcDeals);      // Directors' Dealings der NPC-Firmen (npcdeals.js)
+  g.npcShort = new NpcShort(g, meta.npcShort);      // Leerverkäufer-Studien (npcshort.js)
   // Einstiege der Aktivisten für die Watchlist-Alarme (watchalerts.js erwartet {symbol, day, investor, stakePct})
   g.npcActivist = { list: () => (g.npcAct?.list ?? []).map((c) => ({ symbol: c.sym, day: c.day, investor: c.fund, stakePct: Math.round(c.stake * 1000) / 10 })) };
   g.npcRev = new NpcReview(g, meta.npcRev);         // Vorstandszeugnis zum Saisonende (npcreview.js)
@@ -350,6 +356,9 @@ export function metaSnapshot(g, { split = false } = {}) {
     npcStrat: g.npcStrat?.snapshot() ?? null,   // Salz, Ereignisliste (npcstrat.js)
     npcGuide: g.npcGuide?.snapshot() ?? null,   // Salz, Ereignisliste, Zähler (npcguide.js)
     npcAct: g.npcAct?.snapshot() ?? null,       // laufende und beendete Kampagnen der Aktivisten (npcactivist.js)
+    npcCall: g.npcCall?.snapshot() ?? null,     // Telefonkonferenzen, eingereichte Spielerfragen (npccall.js)
+    npcDeals: g.npcDeals?.snapshot() ?? null,   // Directors' Dealings (npcdeals.js)
+    npcShort: g.npcShort?.snapshot() ?? null,   // Leerverkäufer-Studien und Trefferquoten der Häuser (npcshort.js)
     npcRev: g.npcRev?.snapshot() ?? null,       // Ausgangswerte der Saison und Vorstandszeugnisse (npcreview.js)
     pai: g.pai?.snapshot() ?? null,   // Hinweise der Vorprüfung, Glossar-Kontingent (playerai.js)
   };

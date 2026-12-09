@@ -6468,3 +6468,27 @@ tr.fpl-sum td { border-top: 2px solid var(--line); }
 .np-watch .check { margin: 0; font-size: var(--fs-sm, 13px); }
 .np-row:has(.np-watch) > .np-cell { align-self: start; padding-top: 4px; }
 @media (pointer: coarse) { .fp-nbtn { min-height: 32px; } .fp-det > summary { min-height: 40px; } }
+/* ---------- Telefonkonferenz, Directors' Dealings, Leerverkäufer-Studien (npcdesk.js) */
+.npc-desk > div { margin-top: 14px; }
+.nc-nbtn { display: inline-flex; gap: 4px; align-items: center; font-size: .85rem; }
+.nc-nbtn svg { flex: none; }
+.nc-inline { margin-top: 6px; }
+.nc-doc { border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 10px; padding: 10px 12px; background: color-mix(in srgb, var(--panel2) 70%, transparent); min-width: 0; }
+.nc-title { margin: 0 0 2px; line-height: 1.3; }
+.nc-line { margin: 0 0 8px; }
+.nc-parts { margin: 0; }
+.nc-parts > div { margin: 0 0 8px; }
+.nc-parts dt { font-weight: 700; font-size: var(--fs-sm, 13px); }
+.nc-parts dd { margin: 2px 0 0; line-height: 1.5; }
+.nc-parts .nc-a dd { padding-left: 10px; border-left: 2px solid var(--row-line); }
+.nc-parts .nc-pl dt { color: var(--gold); }
+.nc-list { list-style: none; margin: 0; padding: 0; }
+.nc-list > li { border-bottom: 1px solid var(--row-line); padding: 6px 0; }
+.nc-list summary { cursor: pointer; }
+.nc-list details[open] > .nc-doc { margin-top: 8px; }
+.nc-ask { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.nc-ask input[type="text"] { width: min(100%, 32em); }
+.dd-t td { vertical-align: top; }
+.sr-list > li { border-bottom: 1px solid var(--row-line); padding: 6px 0; }
+.sr-list p { margin: 0 0 4px; }
+@media (pointer: coarse) { .nc-nbtn { min-height: 32px; } }

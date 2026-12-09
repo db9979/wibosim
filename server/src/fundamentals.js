@@ -70,8 +70,9 @@ export function fundamentalValue(s, ctx) {
   const core = coreValue(s, ctx) * (ctx.growthAccrual ? growthAccrual(f, ctx.day, ctx.quarterDays) : 1);
   // Spielerfirmen (firm.js): Glaubwürdigkeitsabschlag nach verfehlten optimistischen Prognosen (f.credLog, log.),
   // Risikoabschlag für offene Preisrisiken und schwankende Gewinne (f.riskLog, firmrisk.js); NPC-Firmen: vorübergehende
-  // Reaktion auf eine geänderte Jahresprognose (f.gdLog, npcguide.js, klingt ab)
-  return Math.max(0.5, core * bookAnchor(s, core) * Math.exp(streakLog(f) - creditLog(f) - (f.credLog ?? 0) - (f.riskLog ?? 0) + (f.gdLog ?? 0))) + accruedDividend(s, ctx.day, ctx.quarterDays);
+  // Reaktion auf eine geänderte Jahresprognose (f.gdLog, npcguide.js, klingt ab); Abschlag einer offenen Leerverkäufer-Studie
+  // (f.srLog, npcshort.js: bis zur Auflösung eingepreist)
+  return Math.max(0.5, core * bookAnchor(s, core) * Math.exp(streakLog(f) - creditLog(f) - (f.credLog ?? 0) - (f.riskLog ?? 0) + (f.gdLog ?? 0) + (f.srLog ?? 0))) + accruedDividend(s, ctx.day, ctx.quarterDays);
 }
 
 /**
@@ -230,7 +231,9 @@ function drawQuarter(s, macro) {
   const sn = s.sens;
   const drift = (sn?.gdp ?? sec.gdpSens) * (macro.gdp - TREND_GDP) * 0.02 + (sn?.pc ?? (sec.pricing - sec.cost)) * infl * 0.01
     + (macro.sectorMood[s.sector] ?? 0) * 0.04 + (macro.regime === 'recession' ? -0.06 * recessionLev(s) * (sn?.rec ?? 1) : 0);
-  return { surprise: clamp(gauss() * 0.04 + drift + 0.005, -0.4, 0.4), drift, cutF: 1 };
+  // verborgene Schieflage (npcshort.js: zutreffende Leerverkäufer-Studie): die nächsten Quartale enttäuschen um tilt.v
+  const tilt = Number.isFinite(s.fund?.tilt?.v) ? s.fund.tilt.v : 0;
+  return { surprise: clamp(gauss() * 0.04 + drift + 0.005 + tilt, -0.4, 0.4), drift, cutF: 1 };
 }
 
 /** Hoch verschuldete Firmen trifft eine Rezession härter (Mittel über alle Firmen ≈ 1) */
@@ -384,6 +387,7 @@ export function dailyFundamentals(s, day, macro, quarterDays, idioSd = IDIO_SD) 
     const div = r2(Math.max(0, eps) * payoutNow(s));
     q.dps = div;                                                       // tatsächlich erklärte Dividende je Aktie (Porträt)
     if (div > 0) { f.pendingDividend = div; f.exDivDay = day + 1; }
+    if (f.tilt) { f.tilt.q = (Number(f.tilt.q) || 1) - 1; if (f.tilt.q <= 0) delete f.tilt; }   // Schieflage gilt je Quartal (npcshort.js)
     out.push({ kind: 'earnings', quarter: q, guidance, dividend: div, broke, streak: streakLen(f) });
   }
   return out;

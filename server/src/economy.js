@@ -440,7 +440,7 @@ export class Economy {
     g.causes?.set('Quartalszahlen & Unternehmensdaten');
     const before = this.valueOf(s, this.ctx());
     const sl0 = streakLog(s.fund);
-    let earned = null;
+    let earned = null, earnNews0 = null;
     for (const ev of dailyFundamentals(s, g.day, this.macro, this.cfg.quarterDays, this.cfg.fundIdioSd)) {
       if (ev.kind === 'earnings') {
         const q = ev.quarter;
@@ -452,7 +452,9 @@ export class Economy {
         const st = ev.broke ? ` · Gewinnserie nach ${ev.broke.n} Quartalen gerissen` : streakText(s.fund) && ev.streak >= 3 ? ` · ${streakText(s.fund)}` : '';
         const title = `${s.name}: Gewinn je Aktie ${fmt(q.eps)} € – Erwartung ${fmt(q.est)} € ${q.surprise >= 0 ? 'übertroffen' : 'verfehlt'} (${q.surprise >= 0 ? '+' : ''}${(q.surprise * 100).toFixed(1)} %), Ausblick ${ev.guidance >= 0.01 ? 'angehoben' : ev.guidance <= -0.01 ? 'gesenkt' : 'bestätigt'}${ev.dividend > 0 ? ` · Dividende ${fmt(ev.dividend)} €` : ''}${st}`;
         const earnNews = { id: `earn-${Date.now()}-${s.symbol}`, title, source: 'Unternehmensmeldung', real: false, sentiment: clamp(q.surprise * 4, -1, 1), sectors: [s.sector], symbol: s.symbol, affected: [s.symbol], ts: Date.now() };
-        try { g.mktai?.earnings(s, ev, earnNews); } catch (e) { console.warn('[märkte/ki] telefonkonferenz', e.message); }   // Auszug der Telefonkonferenz (mktai.js), nur Text
+        earnNews0 = earnNews;
+        // Auszug der Telefonkonferenz (mktai.js), nur Text – entfällt, wenn die Firma ihre eigene Konferenz hält (npccall.js)
+        if (s.firm || !g.npcCall?.takes(s)) { try { g.mktai?.earnings(s, ev, earnNews); } catch (e) { console.warn('[märkte/ki] telefonkonferenz', e.message); } }
         g.addNews(earnNews, false);
         // Firmenchronik: deutliche Überraschungen, gerissene Serien und Dividendenänderungen
         if (Math.abs(q.surprise) >= 0.05 || ev.broke) g.chronicle?.add?.(s.symbol, { kind: 'earnings', title: `Quartalszahlen ${q.label}: Erwartung ${q.surprise >= 0 ? 'übertroffen' : 'verfehlt'} (${q.surprise >= 0 ? '+' : ''}${(q.surprise * 100).toFixed(1).replace('.', ',')} %)`, text: `Gewinn je Aktie ${fmt(q.eps)} € (Erwartung ${fmt(q.est)} €)${st}`, data: { eps: q.eps, surprise: q.surprise } });
@@ -494,6 +496,9 @@ export class Economy {
     if (earned && !s.firm) { try { g.npcStrat?.onEarnings(s, earned); } catch (e) { console.warn('[strategie]', e.message); } }
     // NPC-Firmen: Jahresprognose bestätigen, anheben oder senken, Glaubwürdigkeit des Vorstands (npcguide.js)
     if (earned && !s.firm) { try { g.npcGuide?.onEarnings(s, earned); } catch (e) { console.warn('[prognose]', e.message); } }
+    // NPC-Firmen: Leerverkäufer-Studie auflösen (npcshort.js), danach die Telefonkonferenz mit allen Fakten (npccall.js, nur Text)
+    if (earned && !s.firm) { try { g.npcShort?.onEarnings(s, earned); } catch (e) { console.warn('[leerverkaeufer]', e.message); } }
+    if (earned && !s.firm) g.npcCall?.onEarnings(s, earned, earnNews0);
   }
 
   // ================================================================ Branchenausblick

@@ -20,7 +20,7 @@ import { normPhase, hashOf, KINDS } from './firmpress.js';
 
 export const P_AR = 'analystReact';
 /** Arten, auf die ein Analysehaus reagiert (einschneidend genug) */
-export const AR_KINDS = new Set(['warning', 'kasse', 'umbau_ok', 'umbau_fail', 'product_ok', 'product_fail', 'recall', 'strategy', 'ceo', 'phase', 'takeover_offer', 'takeover_fail', 'default', 'rating', 'spinoff', 'guidance']);
+export const AR_KINDS = new Set(['warning', 'kasse', 'umbau_ok', 'umbau_fail', 'product_ok', 'product_fail', 'recall', 'strategy', 'ceo', 'phase', 'takeover_offer', 'takeover_fail', 'default', 'rating', 'spinoff', 'guidance', 'shortreply']);
 export const RATINGS = ['Verkaufen', 'Halten', 'Kaufen'];
 const RANK = { Verkaufen: 0, Halten: 1, Kaufen: 2 };
 
@@ -30,7 +30,7 @@ const BASE = {
   strategy: (f) => (/umbau/i.test(String(f.to ?? '')) ? -0.02 : 0), ceo: 0, guidance: 0,
   phase: (f) => ({ wachstum: 0.03, start: 0.02, reife: 0, niedergang: -0.04, krise: -0.06, sanierung: 0.01 }[normPhase(f.to)] ?? 0),
   takeover_offer: (f) => (f.role === 'target' ? 0 : -0.02), takeover_fail: (f) => (f.role === 'target' ? -0.06 : 0.01),
-  rating: (f) => (f.up ? 0.03 : -0.04), spinoff: 0.02,
+  rating: (f) => (f.up ? 0.03 : -0.04), spinoff: 0.02, shortreply: -0.02,
 };
 /** Anlass im Satz: „nach …“ */
 const WHY = {
@@ -38,7 +38,7 @@ const WHY = {
   product_ok: 'nach dem Produkterfolg', product_fail: 'nach dem Fehlschlag beim Produkt', recall: 'nach dem Rückruf', strategy: 'nach dem Strategiewechsel',
   ceo: 'nach dem Wechsel an der Spitze', phase: 'nach der Einschätzung zur neuen Unternehmensphase', takeover_offer: 'nach dem Übernahmeangebot',
   takeover_fail: 'nach der gescheiterten Übernahme', default: 'nach dem Zahlungsausfall', rating: 'nach der neuen Bonitätsnote', spinoff: 'nach der angekündigten Abspaltung',
-  guidance: 'nach dem neuen Ausblick des Vorstands',
+  guidance: 'nach dem neuen Ausblick des Vorstands', shortreply: 'nach der Leerverkäufer-Studie',
 };
 const r2 = (x) => Math.round(x * 100) / 100;
 const r1 = (x) => Math.round(x * 10) / 10;

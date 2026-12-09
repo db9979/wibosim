@@ -19,6 +19,7 @@ import { SOURCE, HASH_RE, portraitSym, portraitUrl, barsSvg, lineSvg, norm } fro
 import { storySectionHtml, storyShortHtml } from './story.js';
 import { firmDepthSecHtml } from './firmdepth.js';   // Spielerfirma: Produkte, Marktanteil, Meilensteine
 import { npcPressListHtml } from './npcpress.js';   // Ad-hoc- und Pressemitteilungen der Firma
+import { deskSecHtml } from './npcdesk.js';   // Telefonkonferenz, Directors' Dealings, Leerverkäufer-Studien
 
 export { portraitSym, portraitUrl, portraitBtn } from './portraitcore.js';
 
@@ -215,6 +216,7 @@ function docHtml(d) {
     ${kpiHtml(d)}
     ${d.strategy ? sec('strat', 'Strategie & Vorstand', stratHtml(d.strategy, { heading: false })) : ''}
     ${d.guidance ? sec('guide', 'Prognose & Investorentag', guideHtml(d.guidance, { heading: false })) : ''}
+    ${deskSecHtml(d, sec)}
     ${firmDepthSecHtml(d, sec)}
     ${priceHtml(d)}
     ${ownersHtml(d)}
