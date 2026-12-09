@@ -371,6 +371,44 @@ export function counterOp(A, p, o = {}) {
   g.metaDirty = true;
   g.broadcast?.({ type: 'agm', agm: { id: m.id, symbol: m.symbol, status: 'open' } });
 }
+/**
+ * Gegenantrag „Strategiewechsel“ eines fiktiven Großaktionärs ohne Spielerkonto (aktivistischer Fonds, npcactivist.js).
+ * o: {name, target, stake (Anteil 0..1), voteK (Stimmgewicht des Anteils im Verhältnis zu den Fondsstimmen), reason}.
+ * Der Anteil stimmt mit Ja (it.fundShare × Fondsstimmen, agm.js); Spieler schließen sich mit ihren Stimmen an oder stimmen
+ * dagegen. Liefert den Gegenantrag oder null (Frist vorbei, Tagesordnung voll, Ziel unpassend, Gegenanträge aus).
+ */
+export function fileFundCounter(A, m, o = {}) {
+  const g = A.g;
+  if (!onOff(A, 'agmCounter') || !m || m.status !== 'open') return null;
+  if (m.cut || g.clock.now() >= (m.cutAt ?? 0)) return null;
+  m.counter ??= [];
+  if (!cmKinds(A, m).some((k) => k.k === 'strategie')) return null;
+  if ((m.counter ?? []).filter((c) => c.status === 'offen').length >= num(A, 'agmCmMax', 3, 1, 10)) return null;
+  const tg = String(o.target ?? '');
+  if (!stratTargets(A, m).some((x) => x.k === tg)) return null;
+  const s = g.stocks.get(m.symbol);
+  const stake = clamp(Number(o.stake) || 0, 0, 0.3);
+  const cm = { id: uid(3), pid: null, fund: true, name: cleanText(String(o.name ?? 'Großaktionär'), 60), kind: 'strategie', status: 'offen', ts: g.clock.now(), day: g.day, reason: o.reason ? cleanText(String(o.reason), REASON) : null, stance: null, target: tg, from: s.strat.kind, stake: r2(stake * 1000) / 10 };
+  m.counter.push(cm);
+  const it = counterItem(A, m, s, cm, {}, null);
+  // Stimmen des Anteils (als Anteil an den Fondsstimmen) und erwartete Annahme neu
+  it.fundShare = r2(clamp(stake * clamp(Number(o.voteK) || 4, 0, 10), 0, 0.6) * 1000) / 1000;
+  const eff = (it.inst + it.fundShare) / (1 + it.fundShare);
+  it.p = r2(clamp(0.5 + (eff - 0.5) * 2.2, 0.08, 0.92));
+  it.desc += ` ${cm.name} hält etwa ${pctS(stake)} der Aktien und stimmt mit diesem Anteil dafür.`;
+  m.items.push(it);
+  cm.key = it.key;
+  const txt = `Gegenantrag zur Hauptversammlung ${m.name}: Großaktionär ${cm.name} (${pctS(stake)}) beantragt ${cmText(cm, {})}`;
+  g.addNews?.({ id: `hv-g-${m.id}-${cm.id}`, title: txt, source: 'Unternehmensmeldung', real: false, sentiment: 0, sectors: s ? [s.sector] : [], symbol: m.symbol, ts: Date.now() }, false);
+  g.chronicle?.add?.(m.symbol, { kind: 'agm', title: CM_KINDS.strategie.title, text: txt });
+  for (const p of g.players.values()) {
+    if (!human(p) || qtyOf(p, m.symbol) <= 0) continue;
+    g.notify(p.id, { kind: 'agm', title: `Aktivist auf der Hauptversammlung ${m.name}`, text: `${txt}. Du kannst dich mit deinen Stimmen anschließen oder dagegen stimmen.`, action: { view: 'termine' } });
+  }
+  g.metaDirty = true;
+  g.broadcast?.({ type: 'agm', agm: { id: m.id, symbol: m.symbol, status: 'open' } });
+  return cm;
+}
 function cmText(cm, extra) {
   if (cm.kind === 'dividende') return `eine Sonderdividende von ${fmt(cm.amount)} € statt ${fmt(extra.base)} € je Aktie`;
   if (cm.kind === 'aufsichtsrat') return `${cm.cand?.name ?? cm.name} als Gegenkandidat für einen Sitz im Aufsichtsrat`;
@@ -396,6 +434,7 @@ function counterItem(A, m, s, cm, extra, pf) {
 export function countersAtCut(A, m) {
   const s = A.g.stocks.get(m.symbol);
   for (const cm of (m.counter ?? []).filter((c) => c.status === 'offen')) {
+    if (cm.fund) continue;   // Großaktionär ohne Spielerkonto (npcactivist.js): sein Anteil steht fest
     if (!eligible(A, s, A.g.players.get(cm.pid))) {
       dropCounter(A, m, cm, 'verfallen');
       if (!A.g.players.get(cm.pid)?.rival) A.g.notify(cm.pid, { kind: 'agm', title: `Gegenantrag verfallen: ${m.name}`, text: 'Zum Stichtag lag dein Bestand unter der Schwelle für Gegenanträge.', action: { view: 'termine' } });
@@ -615,7 +654,7 @@ export function meetingView(A, m, viewer, totals) {
   const out = {
     cutAt: m.cutAt ?? null, cut: !!m.cut || now >= (m.cutAt ?? 0),
     avw: m.items.map((it) => ({ key: it.key, choice: m.avw?.[it.key]?.choice ?? null, why: m.avw?.[it.key]?.why ?? null })),
-    counter: (m.counter ?? []).filter((c) => c.status === 'offen').map((c) => ({ id: c.id, key: c.key, kind: c.kind, name: c.name, amount: c.amount ?? null, cand: c.cand?.name ?? null, target: c.target ? STRAT_KINDS[c.target]?.label ?? c.target : null, reason: c.reason, stance: c.stance, mine: viewer?.id === c.pid })),
+    counter: (m.counter ?? []).filter((c) => c.status === 'offen').map((c) => ({ id: c.id, key: c.key, kind: c.kind, name: c.name, amount: c.amount ?? null, cand: c.cand?.name ?? null, target: c.target ? STRAT_KINDS[c.target]?.label ?? c.target : null, reason: c.reason, stance: c.stance, mine: viewer?.id === c.pid, ...(c.fund ? { fund: true, stakePct: c.stake ?? null } : {}) })),
     pacts: [],
   };
   const disc = num(A, 'agmPactDisclosePct', 3, 0, 50) / 100;

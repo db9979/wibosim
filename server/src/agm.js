@@ -102,6 +102,7 @@ export class Agm {
       if (p.rival || (p.positions[s.symbol]?.qty ?? 0) <= 0) continue;
       g.notify(p.id, { kind: 'agm', title: `Einladung: Hauptversammlung ${s.name}`, text: `Als Aktionär stimmst du mit ${p.positions[s.symbol].qty} Stimmen über ${items.length} Punkte ab. Gegenanträge, Stimmpakte und Stichtag bis ${cut}; Vollmachten bis zum Ende der Abstimmung.`, action: { view: 'termine' } });
     }
+    try { g.npcAct?.onAgmAnnounced?.(m, s); } catch (e) { console.warn('[aktivisten]', e.message); }   // Gegenantrag eines Aktivisten (npcactivist.js)
     g.metaDirty = true;
     g.broadcast({ type: 'agm', agm: this.publicView(m) });
     return m;
@@ -303,6 +304,7 @@ export class Agm {
     const instYes = noise ? clamp(it.inst + rnd(-0.08, 0.08), 0.02, 0.98) : it.inst;
     t.yes += Math.round(inst * instYes);
     t.no += Math.round(inst * (1 - instYes));
+    if (it.fundShare > 0) t.yes += Math.round(inst * it.fundShare);   // Anteil eines aktivistischen Großaktionärs (npcactivist.js)
     const c = m.avw?.[it.key]?.choice;
     if (avw > 0 && (c === 'yes' || c === 'no' || c === 'abstain')) { t[c] += avw; t.avw = avw; }
   }

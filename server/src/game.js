@@ -110,6 +110,7 @@ export class Game {
     this.exp?.goals.noteFill(f);  // Saisonziele (seasongoals.js)
     this.diag?.onFill(f);         // Geldströme je Buchungsart (diaglog.js)
     this.clubs?.noteFill(f);      // Vorlaufhandel: eigene Ausführungen der Fondsmanager (clubs.js)
+    try { this.npcStrat?.noteFill?.(f); } catch (e) { console.warn('[strategie]', e.message); }   // Wette auf die Wende: Kauf im Niedergang (npcstrat.js)
   }
 
   metaSnapshot(opts) { return loadSave.metaSnapshot(this, opts); }

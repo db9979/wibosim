@@ -50,6 +50,10 @@ export const GOALS = {
       return { state: failed ? 'failed' : enough && k.final ? 'ok' : 'open', value: failed ? (k.lever ? 'Hebelprodukt gekauft' : 'Leerverkauf eröffnet') : `bisher sauber · ${Math.min(k.trades, GOAL_MIN_TRADES)} von ${GOAL_MIN_TRADES} Trades`, pct: failed ? 0 : Math.min(1, k.trades / GOAL_MIN_TRADES) };
     },
   },
+  wende: {
+    title: 'Wette auf die Wende', icon: 'refresh', desc: 'Kaufe eine Firma im Niedergang und halte sie, bis sie in dieser Saison in die Erneuerung kommt (Lebenszyklus unter „Strategie & Vorstand“).',
+    check: (k) => ({ state: k.wende >= 1 ? 'ok' : 'open', value: k.wende >= 1 ? `Wende erwischt${k.wende > 1 ? ` (${k.wende}×)` : ''}` : k.nbHeld ? `${k.nbHeld} im Niedergang gekaufte Firma${k.nbHeld > 1 ? 'n' : ''} im Depot – noch keine Wende` : 'noch keine Firma im Niedergang gekauft', pct: k.wende >= 1 ? 1 : k.nbHeld ? 0.5 : 0 }),
+  },
   hitrate: {
     title: 'Treffsicher', icon: 'target', desc: 'Mindestens 20 abgeschlossene Trades mit einer Trefferquote über 50 %.',
     check: (k) => {
@@ -152,6 +156,9 @@ export class SeasonGoals {
     return {
       returnPct: (eq / start - 1) * 100, indexPct, dd: maxDrawdown([start, ...pts, eq]), sectors: t.sec.length,
       lever: t.lever, short: t.short, closed: t.closed, wins: t.wins, trades: p.trades ?? 0, final,
+      // Wette auf die Wende (npcstrat.js): erwischte Wenden und noch gehaltene Käufe im Niedergang
+      wende: p.wende?.n === g.season.n ? p.wende.hits ?? 0 : 0,
+      nbHeld: Object.entries(p.positions ?? {}).filter(([sym, x]) => x?.qty > 0 && g.stocks.get(sym)?.strat?.nb?.[p.id]?.n === g.season.n).length,
     };
   }
 

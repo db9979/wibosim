@@ -65,6 +65,8 @@ import { NpcRss } from '../npcrss.js';
 import { Splits } from '../splits.js';
 import { Chronicle } from '../chronicle.js';
 import { NpcStrat } from '../npcstrat.js';
+import { NpcActivists } from '../npcactivist.js';
+import { NpcReview } from '../npcreview.js';
 import { Story } from '../story.js';
 import { Firms } from '../firm.js';
 import { MktBonds } from '../mktbonds.js';
@@ -182,6 +184,10 @@ export function load(g) {
   g.press = new Press(g, meta.press);   // Firmenmeldungen und Börsenzeitung (press.js)
   g.firmPress = new FirmPress(g, meta.firmPress);   // Ad-hoc- und Pressemitteilungen der Computerfirmen (firmpress.js)
   g.watchAlerts = new WatchAlerts(g, meta.watchAlerts);   // Watchlist-Alarme zu Firmenereignissen (watchalerts.js)
+  g.npcAct = new NpcActivists(g, meta.npcAct);      // aktivistische Großaktionäre der NPC-Firmen (npcactivist.js)
+  // Einstiege der Aktivisten für die Watchlist-Alarme (watchalerts.js erwartet {symbol, day, investor, stakePct})
+  g.npcActivist = { list: () => (g.npcAct?.list ?? []).map((c) => ({ symbol: c.sym, day: c.day, investor: c.fund, stakePct: Math.round(c.stake * 1000) / 10 })) };
+  g.npcRev = new NpcReview(g, meta.npcRev);         // Vorstandszeugnis zum Saisonende (npcreview.js)
   g.mktai = new MktAi(g, meta.mktai);   // Märkte: KI-Texte – Zentralbank, Telefonkonferenzen, Analysten, HV, Konzern, Rohstoffe, Aufsicht (mktai.js)
   g.exp = new Experience(g, meta.exp);  // Rückkehr-Zusammenfassung, Leserbriefe, Saisonziele (experience.js)
   g.career = new Career(g, meta.career);   // Karriere über alle Saisons (career.js)
@@ -343,6 +349,8 @@ export function metaSnapshot(g, { split = false } = {}) {
     mktBonds: g.mktBonds.snapshot(),
     npcStrat: g.npcStrat?.snapshot() ?? null,   // Salz, Ereignisliste (npcstrat.js)
     npcGuide: g.npcGuide?.snapshot() ?? null,   // Salz, Ereignisliste, Zähler (npcguide.js)
+    npcAct: g.npcAct?.snapshot() ?? null,       // laufende und beendete Kampagnen der Aktivisten (npcactivist.js)
+    npcRev: g.npcRev?.snapshot() ?? null,       // Ausgangswerte der Saison und Vorstandszeugnisse (npcreview.js)
     pai: g.pai?.snapshot() ?? null,   // Hinweise der Vorprüfung, Glossar-Kontingent (playerai.js)
   };
 }

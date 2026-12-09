@@ -13,6 +13,11 @@
 //    Gewinnentwicklung und Alter; verschiebt das Wachstumsziel und die passenden Strategien.
 //  – Spieler: Gegenantrag „Strategiewechsel“ auf der Hauptversammlung (agmsocial.js), verweigerte Entlastung mit großem
 //    Stimmenblock erzwingt eine Strategieprüfung (agm.js ruft onDischargeDenied).
+//  – Umbau-Fortschritt (Abschnitt 45): s.strat.ub mit den Stufen angekündigt → Sonderaufwand gebucht → erste Wirkung →
+//    Ergebnis (Termine aus st.pend und dem nächsten Berichtstag); Zwischenstufen als Ad-hoc-Mitteilung, ohne Spielwirkung.
+//  – Wette auf die Wende (Abschnitt 45): Käufe im Niedergang (s.strat.nb, aus game.recordFill) werden beim Wechsel in die
+//    Erneuerung gewertet (Saisonziel „wende“, Erfolg „turnaround_bet“). Aktivisten und Vorstandszeugnis: npcactivist.js,
+//    npcreview.js (laufen im Takt von newDay).
 //
 // Zufall: nur aus einem Hash (Symbol, Tag, Zähler, Salz) – die Folge von Math.random bleibt unverändert.
 //
@@ -338,6 +343,9 @@ export class NpcStrat {
         s.fund.charge = clamp((s.fund.charge ?? 0) + ch * Math.min(1, sc), -0.9, 0);
         const eff = clamp(0.03 + 0.035 * hashGauss(`${this.salt}|${s.symbol}|${g.day}|umbau|${st.n}`), -0.03, 0.09) * sc;
         st.pend = [...(st.pend ?? []), { day: g.day + 2 * q, eff, label: eff >= 0 ? 'strat:Umbau zahlt sich aus' : 'strat:Umbau enttäuscht', umbau: true }];
+        // Umbau-Fortschritt (nur Anzeige und Mitteilungen): angekündigt → Sonderaufwand gebucht → erste Wirkung → Ergebnis
+        const ce = Number.isFinite(s.fund.nextEarningsDay) && s.fund.nextEarningsDay > g.day ? s.fund.nextEarningsDay : g.day + q;
+        st.ub = { start: g.day, n: st.n, chargePct: r2(-ch * Math.min(1, sc) * 100), chargeExp: ce, chargeDay: null, midExp: ce + q, midDay: null, mid: null, resExp: g.day + 2 * q, resDay: null, eff: null };
       }
       this.#recenter();
       this.#fx(s);
@@ -449,6 +457,7 @@ export class NpcStrat {
           this.#apply(s, x.label.replace(/^strat:/, 'Strategie: '), () => addPolicyEffect(s, x.eff, day, this.qDays(), x.label));
           if (x.umbau) {
             st.umbauDone = day; st.umbauEff = x.eff;
+            if (st.ub && st.ub.resDay == null) { st.ub.resDay = day; st.ub.eff = r2(x.eff * 1e4) / 1e4; }
             this.#news(s, 'umbau', `${s.name}: ${x.eff >= 0 ? 'Umbau zahlt sich aus' : 'Umbau enttäuscht'} – Gewinnerwartung ${x.eff >= 0 ? '+' : '−'}${pc(Math.abs(x.eff))}`, x.eff >= 0 ? 0.4 : -0.4,
               { kind: 'strategy', title: x.eff >= 0 ? 'Umbau zahlt sich aus' : 'Umbau enttäuscht', text: `Wirkung auf den Gewinn: ${x.eff >= 0 ? '+' : '−'}${pc(Math.abs(x.eff))}` },
               { kind: x.eff >= 0 ? 'umbau_ok' : 'umbau_fail', level: x.eff >= 0 ? 'pm' : 'adhoc', facts: { expChangePct: Math.round(x.eff * 1000) / 10 } });
@@ -468,6 +477,91 @@ export class NpcStrat {
       for (const s of this.stocks()) if (s.strat?.kind) this.#fx(s);
       this.fxCenter = this.#fxKey();
     }
+    // aktivistische Großaktionäre und Vorstandszeugnis (npcactivist.js, npcreview.js) laufen im selben Takt
+    try { g.npcAct?.newDay?.(); } catch (e) { console.warn('[aktivisten]', e.message); }
+    try { g.npcRev?.newDay?.(); } catch (e) { console.warn('[vorstandszeugnis]', e.message); }
+  }
+
+  // ---------------------------------------------------------------- Umbau-Fortschritt (BALANCING.md Abschnitt 45)
+  /** Zwischenstufen nach den Quartalszahlen: Sonderaufwand gebucht, danach erste Wirkung (nur Text, ohne Spielwirkung) */
+  #umbauStep(s, qq) {
+    const st = s.strat, ub = st.ub, g = this.g;
+    if (!ub || ub.resDay != null || !(qq?.day >= ub.start)) return;
+    const say = this.cfg.npcUmbauTrack !== false;
+    if (ub.chargeDay == null) {
+      if (!(qq.charge < 0) && qq.day < ub.chargeExp) return;
+      ub.chargeDay = qq.day;
+      if (qq.charge < 0) ub.chargePct = r2(-qq.charge * 100);
+      if (say) this.#ubSay(s, 'umbau_charge', 'Umbau: Sonderaufwand gebucht', `Der Sonderaufwand von etwa ${pc(ub.chargePct / 100)} eines Quartalsgewinns steht in den Zahlen. Erste Wirkung erwartet um Handelstag ${ub.midExp}, Ergebnis um Handelstag ${ub.resExp}.`,
+        `Sonderaufwand für den Umbau gebucht`, `Der Sonderaufwand für den Umbau ist mit den Quartalszahlen verbucht (etwa ${pc(ub.chargePct / 100)} eines Quartalsgewinns); über erste Fortschritte berichtet der Vorstand mit den nächsten Zahlen.`);
+      return;
+    }
+    if (ub.midDay != null || qq.day <= ub.chargeDay) return;
+    // Zwischenstand: Signal aus der späteren Wirkung mit fester Unschärfe (Hash) – ein Hinweis, keine Gewissheit
+    const pend = (st.pend ?? []).find((x) => x.umbau);
+    const sig = (pend?.eff ?? 0) + 0.025 * hashGauss(`${this.salt}|${s.symbol}|ubmid|${ub.start}`);
+    ub.mid = sig >= 0.025 ? 'plan' : sig >= -0.005 ? 'gemischt' : 'hinter';
+    ub.midDay = qq.day;
+    const txt = { plan: 'Der Umbau liegt im Plan: erste Einsparungen sind sichtbar.', gemischt: 'Gemischtes Bild: Teile des Umbaus greifen, andere verzögern sich.', hinter: 'Der Umbau liegt hinter dem Plan: die Einsparungen bleiben bisher aus.' }[ub.mid];
+    if (say) this.#ubSay(s, 'umbau_mid', `Umbau: erste Wirkung (${{ plan: 'im Plan', gemischt: 'gemischt', hinter: 'hinter Plan' }[ub.mid]})`, `${txt} Ergebnis erwartet um Handelstag ${ub.resExp}.`,
+      { plan: 'Umbau im Plan', gemischt: 'Umbau mit gemischtem Zwischenstand', hinter: 'Umbau hinter dem Plan' }[ub.mid], `${txt} Das Ergebnis des Umbaus folgt in den nächsten Wochen.`);
+    g.metaDirty = true;
+  }
+  /** Zwischenmeldung zum Umbau: Chronik und Ad-hoc-Mitteilung, keine Meldung im Nachrichtenstrom (bewegt keine Kurse) */
+  #ubSay(s, kind, chronTitle, chronText, headline, summary) {
+    const g = this.g;
+    g.chronicle?.add?.(s.symbol, { kind: 'strategy', title: chronTitle, text: chronText });
+    g.firmPress?.release(s, { kind, level: 'adhoc', facts: { headline, summary }, ceo: pressCeo(s), phase: s.strat?.phase, strategy: KINDS[s.strat?.kind]?.label });
+  }
+  /** Fortschritt für die Anzeige (Aktienseite, Porträt): vier Stufen mit Tag bzw. erwartetem Tag */
+  #umbauView(st) {
+    const ub = st.ub, day = this.g.day;
+    if (!ub) return null;
+    // läuft, solange die Wirkung des Umbaus aussteht (auch wenn ein neuer Vorstand die Strategie inzwischen gewechselt hat)
+    const live = ub.resDay == null && (st.pend ?? []).some((x) => x.umbau && x.day >= ub.start);
+    if (!live && !(ub.resDay != null && day - ub.resDay <= 2 * this.qDays())) return null;
+    const mid = { plan: 'im Plan', gemischt: 'gemischt', hinter: 'hinter Plan' }[ub.mid] ?? null;
+    const stages = [
+      { key: 'start', label: 'angekündigt', day: ub.start, exp: null, done: true, note: null },
+      { key: 'charge', label: 'Sonderaufwand gebucht', day: ub.chargeDay, exp: ub.chargeExp, done: ub.chargeDay != null, note: ub.chargeDay != null && ub.chargePct ? `${pc(ub.chargePct / 100)} eines Quartalsgewinns` : null },
+      { key: 'mid', label: 'erste Wirkung', day: ub.midDay, exp: ub.midExp, done: ub.midDay != null, note: mid, skipped: ub.midDay == null && ub.resDay != null },
+      { key: 'result', label: 'Ergebnis', day: ub.resDay, exp: ub.resExp, done: ub.resDay != null, note: ub.resDay != null ? `${ub.eff >= 0 ? 'zahlt sich aus' : 'enttäuscht'}: Gewinnerwartung ${ub.eff >= 0 ? '+' : '−'}${pc(Math.abs(ub.eff))}` : null },
+    ];
+    return { stages, done: ub.resDay != null, ok: ub.resDay != null ? ub.eff >= 0 : null, current: stages.filter((x) => x.done).length };
+  }
+
+  // ---------------------------------------------------------------- Wette auf die Wende (Saisonziel und Erfolg)
+  /** Ausführung (game.recordFill): Kauf im Hauptdepot während der Niedergangsphase vormerken */
+  noteFill(f) {
+    if (!f || f.side !== 'buy' || f.account !== f.owner || !['trade', 'auction', 'evening'].includes(f.kind ?? 'trade')) return;
+    const s = this.g.stocks.get(f.symbol);
+    if (!isNpc(s) || s.strat?.phase !== 'niedergang') return;
+    const p = this.g.players.get(f.owner);
+    if (!p || p.rival || p.bot) return;
+    const nb = (s.strat.nb ??= {});
+    if (!nb[f.owner]) {
+      const keys = Object.keys(nb);
+      if (keys.length >= 300) delete nb[keys[0]];
+      nb[f.owner] = { n: this.g.season?.n ?? 0, d: this.g.day };
+    }
+  }
+  /** Phase wechselt von Niedergang zu Erneuerung: wer im Niedergang gekauft hat und noch hält, hat die Wende erwischt */
+  #wende(s) {
+    const g = this.g, nb = s.strat.nb ?? {};
+    let n = 0;
+    for (const [pid, e] of Object.entries(nb)) {
+      const p = g.players?.get?.(pid);
+      if (!p || p.rival || p.banned || e?.n !== g.season?.n || !((p.positions?.[s.symbol]?.qty ?? 0) > 0)) continue;
+      const w = p.wende?.n === g.season.n ? p.wende : { n: g.season.n, hits: 0, syms: [] };
+      if (w.syms.includes(s.symbol)) continue;
+      p.wende = { n: w.n, hits: w.hits + 1, syms: [...w.syms, s.symbol].slice(-10) };
+      n++;
+      try { g.markDirty?.(p); } catch { /* egal */ }
+      try { g.achievements?.onEvent?.(p, 'turnaroundBet', { symbol: s.symbol }); } catch { /* egal */ }
+      try { g.notify?.(p.id, { kind: 'corporate', title: `Wette auf die Wende: ${s.symbol}`, text: `${s.name} kommt aus dem Niedergang in die Erneuerung – du hast im Niedergang gekauft und hältst noch.`, action: { symbol: s.symbol } }); } catch { /* egal */ }
+    }
+    this.counts.wende = (this.counts.wende ?? 0) + n;
+    delete s.strat.nb;
   }
 
   /** nach den Quartalszahlen einer NPC-Aktie (economy.#runFundamentals, nach der Ratingprüfung) */
@@ -487,6 +581,7 @@ export class NpcStrat {
     st.rv ??= { weak: 0 };
     st.rv.weak = weak ? (st.rv.weak ?? 0) + 1 : 0;
     this.#scanAgm(s);
+    this.#umbauStep(s, qq);
     // 1. Vorstand
     const n = f.cr?.n ?? 8;
     const n0 = st.ceo?.n0 ?? n;
@@ -563,6 +658,7 @@ export class NpcStrat {
       this.#fx(s);
     });
     this.#note(s, 'phase', from, want, '');
+    if (from === 'niedergang') { if (want === 'erneuerung') this.#wende(s); else delete st.nb; }
     const txt = {
       wachstum: 'wächst wieder kräftig – Analysten sehen die Firma in einer Wachstumsphase',
       reif: 'ist in einer reifen Phase angekommen – stabiles Geschäft, wenig Wachstum',
@@ -675,6 +771,9 @@ export class NpcStrat {
       hist: (st.hist ?? []).slice(0, 5).map((h) => ({ day: h.day, label: KINDS[h.kind]?.label ?? h.kind, why: h.why ?? '' })),
       ceoHist: (st.ceoHist ?? []).slice(0, 4).map((h) => ({ day: h.day, name: h.name, from: h.from, why: h.why ?? '' })),
       charge: f.charge < 0 ? r2(-f.charge) : 0,
+      umbauTrack: this.#umbauView(st),
+      activist: (() => { try { return g.npcAct?.view?.(s.symbol) ?? null; } catch { return null; } })(),
+      review: (() => { try { return g.npcRev?.view?.(s.symbol) ?? null; } catch { return null; } })(),
     };
   }
   /** Diagnose: Verteilung und Ereignisse */
@@ -691,6 +790,8 @@ export class NpcStrat {
       letztesJahr: { strategie: by('strat'), vorstand: by('ceo'), phase: by('phase') }, gesamt: this.counts,
       zentrum: r2(this.center * 1e4) / 1e4, wachstumsziel: gT.length ? { min: Math.min(...gT), max: Math.max(...gT), mittel: r2((gT.reduce((a, x) => a + x, 0) / gT.length) * 1e4) / 1e4 } : null,
       sonderaufwand: L.filter((s) => s.fund?.charge < 0).length,
+      umbauLaufend: L.filter((s) => s.strat?.ub && s.strat.ub.resDay == null).map((s) => ({ wert: s.symbol, start: s.strat.ub.start, sonderaufwand: s.strat.ub.chargeDay, zwischenstand: s.strat.ub.mid, ergebnisErwartet: s.strat.ub.resExp })),
+      wendeKaeufer: L.reduce((a, s) => a + Object.keys(s.strat?.nb ?? {}).length, 0),
       log: this.log.slice(0, 20).map((x) => ({ tag: x.day, wert: x.sym, art: x.type, von: x.from, nach: x.to })),
     };
   }
