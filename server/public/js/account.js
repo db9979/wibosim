@@ -9,6 +9,7 @@ import { soundOn, setSound, unlockSound, playConfirm } from './sound.js';
 import { themeChooser } from './theme.js';
 import { pendingInvite, inviteHeadHtml, afterRegister, inviteFieldsetHtml } from './invite.js';
 import { agentKeysFieldsetHtml, bindAgentKeys } from './agentkeys.js';
+import { calSubFieldsetHtml, bindCalSub } from './calsub.js';   // Kalender abonnieren (iCal)
 import { tabyFieldsetHtml, bindTaby } from './taby.js';
 import { privacyFieldsetHtml, bindPrivacy, policyLink } from './privacy.js';
 import { unlFieldsetHtml } from './unlockui.js';
@@ -136,7 +137,8 @@ function dmSettingsHtml() {
     ${d.blocks?.length ? `<p class="small"><b>Blockiert:</b></p><ul class="plain dm-blocks">${d.blocks.map((n) => `<li>${esc(n)} <button type="button" class="btn ghost small" data-dm="unblock" data-with="${esc(n)}">Aufheben</button></li>`).join('')}</ul>` : '<p class="muted small">Du hast niemanden blockiert.</p>'}`;
 }
 
-export function openSettings() {
+/** @param {{section?: string}} [opt] section 'kalender': Abschnitt „Kalender abonnieren“ gleich aufgeklappt */
+export function openSettings(opt = {}) {
   const p = S.profile;
   if (!p) { openAuth(); return; }
   const n = p.notify ?? {};
@@ -179,6 +181,7 @@ export function openSettings() {
       ${privacyFieldsetHtml()}
       </div></div>
       <h3 class="set-more-h">Selten gebraucht</h3>
+      <details class="set-more" id="sMoreCal"><summary>Kalender abonnieren <small class="muted">Termine in der Kalender-App auf iPhone, Mac, Google, Outlook</small></summary>${calSubFieldsetHtml()}</details>
       <details class="set-more" id="sMoreAgents"><summary>KI-Agenten (MCP) <small class="muted">eigene Programme mit deinem Depot verbinden</small></summary>${agentKeysFieldsetHtml()}</details>
       <details class="set-more" id="sMoreTaby"><summary>Taby (Mac) <small class="muted">Erinnerungen und Animationen auf dem Mac</small></summary>${tabyFieldsetHtml()}</details>
       <details class="trail-box"><summary>Meine letzten Aktionen</summary>
@@ -195,6 +198,8 @@ export function openSettings() {
       </div>
     </form>`, { label: 'Profil und Einstellungen', cls: 'modal-set' });
   bindAgentKeys(el);
+  bindCalSub(el);
+  if (opt.section === 'kalender') { const d = el.querySelector('#sMoreCal'); if (d) { d.open = true; setTimeout(() => d.scrollIntoView({ block: 'start' }), 50); } }
   bindTaby(el);
   bindPrivacy(el, () => close());
   bindIpShare(el);

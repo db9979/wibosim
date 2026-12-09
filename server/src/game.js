@@ -570,7 +570,7 @@ export class Game {
   dayDates() { return views.dayDates(this); }
 
   /** Ereigniskalender: Zahlen, Ex-Tage, Konjunkturdaten, Zinsentscheid, Abstimmungsende, Saisonende */
-  calendar(p = null) { return views.calendar(this, p); }
+  calendar(p = null, opt = {}) { return views.calendar(this, p, opt); }
 
   /** Morgenbriefing: Nachrichten seit Handelsschluss, Termine des Tages, Lage der eigenen Positionen */
   briefing(p) { return views.briefing(this, p); }
