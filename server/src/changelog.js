@@ -2,6 +2,26 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.118.0', date: '2026-12-09', title: 'Mehr echte Entscheidungen', items: [
+    { type: 'neu', text: 'Wertungsrendite: Ranglisten zählen jetzt die Rendite abzüglich eines Aufschlags für hohe Schwankung über einem Freibetrag. Wer mit Glück und Hebel vorn liegt, wird nicht mehr automatisch belohnt.' },
+    { type: 'besser', text: 'Prognose-Tippspiel mit Einsatz: Du gibst zu jedem Tipp an, wie sicher du bist. Gewertet wird die Treffsicherheit – sichere Fehltipps kosten, vorsichtige Treffer bringen weniger.' },
+    { type: 'besser', text: 'Analysen werden am WIBO-10 gemessen und brauchen ein Kursziel mit Mindestabstand; reine Mitläufer-Analysen bringen kaum noch Punkte.' },
+    { type: 'neu', text: 'Entscheidungskarten: Bei Ad-hoc-Meldung, Zahlen oder Ex-Tag eines Werts in deinem Depot fragt das Spiel „halten, nachkaufen oder absichern?“ – mit Ursache, Kursziel, Frist und Rückmeldung am Folgetag.' },
+    { type: 'neu', text: '„Plan für Montag“: An handelsfreien Tagen Notizen zu Werten aus Watchlist und Depot, mit Rückmeldung nach der Eröffnung.' },
+    { type: 'besser', text: 'Weniger Meldungsflut: Zur Eröffnung und zum Handelsschluss kommt eine Sammelmeldung statt vieler einzelner; Pushes für Erfolge und Fortschritt sind ab Werk aus.' },
+    { type: 'besser', text: 'Tagesaufgaben passen zur Börsenphase: Es kommen nur Aufgaben, die heute noch erfüllbar sind. Neu: „Order vormerken“ und „im Abendhandel handeln“.' },
+    { type: 'besser', text: 'Ruhigerer Einstieg: höchstens eine Freischaltung je Handelstag, Einstiegsaufgaben über fünf Tage, kürzerer Rundgang, erste Order mit selbst gewähltem Wert und Begründungshilfe.' },
+    { type: 'besser', text: 'Mehr Zeit für Fristen: Hauptversammlungen laufen bis zur Vorbörse des nächsten Handelstags, Turnieranmeldung bis Samstag 18:00, Parlamentsabstimmungen am Abend mit Toleranz.' },
+    { type: 'neu', text: 'Vorkaufsvorsprung neu: Statt Komplettübernahme ein Teilangebot an den Streubesitz (unter 30 %), Eintrittsrecht in eine vereinbarte Nachfolge sowie Sitz und Stimme in Vorstand und Hauptversammlung. Die Kapitalerhöhung zur Abwehr stärkt jetzt die Gründer.' },
+    { type: 'neu', text: 'Bank und Risiko: Unter BBB kostet Kredit Aufschlag. Bei gebrochenen Kreditauflagen folgt ein Bankgespräch mit fünf Tagen Frist – tilgen, Verzicht gegen Gebühr oder Kapitalerhöhung.' },
+    { type: 'besser', text: 'Absicherung zählt: Preisschocks bei Strom, Gas, Öl und Dollar treffen nur den nicht abgesicherten Teil; offenes Risiko drückt Bonität und Bewertung.' },
+    { type: 'neu', text: 'Vorstandsanlässe: Mindestens einmal pro Woche eine Entscheidung für deine Firma (Zulieferer in Not, Rabattforderung, Schlüsselkraft, Gelegenheit, Eilauftrag) mit Frist bis 20 Uhr.' },
+    { type: 'besser', text: 'Langzeitprojekte: Nach jeder Stufe kommt ein Befund und du wählst zügig, wie geplant, gründlich oder beenden. Fortschritt wird schon anteilig eingepreist; Start auch über Investitionskredit.' },
+    { type: 'besser', text: 'Investieren lohnt sich: offensive Investitionen günstiger, Kredit wirkt spürbarer, Werbung und Standorte kosten laufend statt einmalig.' },
+    { type: 'fix', text: 'Nachfolge: Karrierepunkte und Titel gibt es erst bei der tatsächlichen Übergabe zum Saisonwechsel; ein Käufer kann nur eine Firma je Saison übernehmen.' },
+    { type: 'fix', text: 'Unternehmer-Rangliste: Dividenden wurden doppelt gezählt (Punkte plus Rendite). Die Rendite wird jetzt je Saison und ohne Prognose- und Ad-hoc-Effekte gemessen.' },
+    { type: 'besser', text: 'Gründerdividende kleiner und an die Einlage gebunden (Standard etwa 500 € je 25.000 € Einlage, höchstens 1 % des Startkapitals).' },
+  ] },
   { version: '0.117.1', date: '2026-12-08', title: 'Vorkaufsvorsprung erreichbar', items: [
     { type: 'besser', text: 'Vorkaufsvorsprung: Berechtigt ist jetzt je Spielerfirma der größte Aktionär außerhalb der Gründer, wenn er zum Saisonende mindestens 10 % des Startkapitals (10.000 €) in der Aktie hält. Die alte Schwelle von 20 % aller Aktien war mit dem Startkapital praktisch unerreichbar.' },
   ] },
