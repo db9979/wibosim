@@ -418,7 +418,12 @@ export class Agm {
           const title = `${m.name}: Hauptversammlung verweigert dem Vorstand die Entlastung (Gegenantrag von ${cm.name})`;
           g.addNews({ id: `hv-e-${m.id}`, title, source: 'Unternehmensmeldung', real: false, sentiment: -0.3, sectors: [s.sector], symbol: m.symbol, ts: Date.now() }, false);
           g.chronicle?.add?.(m.symbol, { kind: 'agm', title: 'Entlastung des Vorstands verweigert', text: title });
+          // NPC-Firma: mit großem Stimmenblock Strategieprüfung, sonst höhere Wechselgefahr für den Vorstand (npcstrat.js)
+          try { g.npcStrat?.onDischargeDenied?.(s, m, r, cm); } catch (e) { console.warn('[hv/strategie]', e.message); }
         }
+      } else if (cm.kind === 'strategie' && !fw) {
+        // Strategiewechsel beschlossen: der Vorstand muss umsteuern, ohne Sperrfrist (npcstrat.js)
+        try { g.npcStrat?.onAgmStrategy?.(s, cm); } catch (e) { console.warn('[hv/strategie]', e.message); }
       } else if (cm.kind === 'aufsichtsrat' && fw && cm.cand) {
         const pf = g.firm?.bySymbol?.(m.symbol);
         if (!pf) continue;

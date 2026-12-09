@@ -35,14 +35,15 @@ export function agmSocialHtml(m, v) {
   // Gegenanträge
   let cm = '';
   if (on.counter) {
-    const list = (m.counter ?? []).map((c) => `<li>${esc(items[c.key]?.title ?? 'Gegenantrag')} von <b>${esc(c.name)}</b>${c.amount ? `: ${eur(c.amount)} je Aktie` : ''}${c.cand ? `: ${esc(c.cand)}` : ''}${c.stance ? ` <span class="badge-s">Vorstand ${c.stance === 'yes' ? 'dafür' : 'dagegen'}</span>` : ''}
+    const list = (m.counter ?? []).map((c) => `<li>${esc(items[c.key]?.title ?? 'Gegenantrag')} von <b>${esc(c.name)}</b>${c.amount ? `: ${eur(c.amount)} je Aktie` : ''}${c.cand ? `: ${esc(c.cand)}` : ''}${c.target ? `: ${esc(c.target)}` : ''}${c.stance ? ` <span class="badge-s">Vorstand ${c.stance === 'yes' ? 'dafür' : 'dagegen'}</span>` : ''}
       ${c.mine && !m.cut ? ` <button type="button" class="btn ghost small" data-act="agmCmWithdraw" data-id="${esc(m.id)}" data-cid="${esc(c.id)}">zurückziehen</button>` : ''}
       ${m.isFounder && c.kind === 'dividende' ? ` <button type="button" class="btn ghost small" data-act="agmStance" data-id="${esc(m.id)}" data-cid="${esc(c.id)}" data-yes="1">Vorstand dafür</button> <button type="button" class="btn ghost small" data-act="agmStance" data-id="${esc(m.id)}" data-cid="${esc(c.id)}" data-yes="0">dagegen</button>` : ''}</li>`).join('');
     const r = m.divRange;
     const form = m.cmKinds?.length ? `<form class="agm-counter" data-id="${esc(m.id)}">
       <div class="row-actions"><label class="small">Art <select name="kind">${m.cmKinds.map((k) => `<option value="${esc(k.k)}">${esc(k.short)}</option>`).join('')}</select></label>
       ${r ? `<label class="small">Betrag je Aktie <input name="amount" type="number" step="0.01" min="${r.lo}" max="${r.hi}" value="${r.hi > r.base ? r.hi : r.lo}"> <span class="muted">(${eur(r.lo)} bis ${eur(r.hi)}, Vorstand ${eur(r.base)})</span></label>` : ''}
-      ${m.cmKinds.some((k) => k.k === 'aufsichtsrat') ? '<label class="small">Kandidat <input name="cand" maxlength="24" placeholder="leer = du selbst" autocomplete="off"></label>' : ''}</div>
+      ${m.cmKinds.some((k) => k.k === 'aufsichtsrat') ? '<label class="small">Kandidat <input name="cand" maxlength="24" placeholder="leer = du selbst" autocomplete="off"></label>' : ''}
+      ${m.stratTargets?.length ? `<label class="small">Neue Strategie (nur bei Strategiewechsel) <select name="target">${m.stratTargets.map((x) => `<option value="${esc(x.k)}">${esc(x.label)}</option>`).join('')}</select></label>` : ''}</div>
       <label class="small">Begründung (optional) <input name="reason" maxlength="200" autocomplete="off"></label>
       <div class="btn-row"><button type="submit" class="btn ghost small">Gegenantrag stellen</button></div></form>` : `<p class="muted small">${esc(m.cmWhy || 'Keine weiteren Gegenanträge möglich.')}</p>`;
     cm = `<h4 class="h5">Gegenanträge</h4>${list ? `<ul class="plain small">${list}</ul>` : ''}${form}`;
@@ -127,7 +128,7 @@ export function initAgmSocial(reload) {
       if (sc === 'agm') for (const el of f.querySelectorAll('select[name^="i-"]')) if (el.value !== 'free') instr[el.name.slice(2)] = el.value;
       run('agmProxy', { op: 'grant', id: f.dataset.id, scope: sc === 'agm' ? 'agm' : 'standing', symbol: sc === 'all' ? '*' : f.dataset.sym, to: { type: v('to'), name: v('name').trim() }, instr }, 'Vollmacht erteilt.');
     } else if (f.classList.contains('agm-counter')) {
-      run('agmCounter', { op: 'file', id: f.dataset.id, kind: v('kind'), amount: Number(v('amount')) || null, cand: v('cand').trim() || null, reason: v('reason').trim() || null }, 'Gegenantrag gestellt – er steht jetzt auf der Tagesordnung.');
+      run('agmCounter', { op: 'file', id: f.dataset.id, kind: v('kind'), amount: Number(v('amount')) || null, cand: v('cand').trim() || null, target: v('target') || null, reason: v('reason').trim() || null }, 'Gegenantrag gestellt – er steht jetzt auf der Tagesordnung.');
     } else if (f.classList.contains('agm-pact')) {
       run('agmPact', { op: 'create', id: f.dataset.id, item: v('item'), choice: v('choice'), qty: Math.floor(Number(v('qty'))), invite: v('invite') }, 'Stimmpakt gegründet – Kaution reserviert.');
     } else if (f.classList.contains('agm-join')) {

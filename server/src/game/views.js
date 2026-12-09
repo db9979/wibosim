@@ -255,6 +255,7 @@ export function company(g, symbol, pid = null) {
     mktDocs: g.mktai?.forSymbol(symbol) ?? [],
     npcPress: g.firmPress?.list(symbol) ?? [],   // Ad-hoc- und Pressemitteilungen der Firma (firmpress.js), Volltext über npcPress {id}   // Telefonkonferenz, Analystenkommentare, Hauptversammlung, Konzernereignisse (mktai.js)
     credit: g.credit.companyView(s), outlook: g.econ.outlookView()?.find((o) => o.sector === s.sector) ?? null,
+    strategy: s.firm ? null : g.npcStrat?.view?.(s) ?? null,   // Strategie, Vorstand, Lebenszyklus (npcstrat.js)
     ...(s.firm ? { firm: g.firm?.publicInfo(symbol, pid ? g.players.get(pid) ?? null : null) ?? null } : {}),
   };
 }

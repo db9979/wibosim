@@ -19,8 +19,9 @@ export const KINDS = {
   delist: 'Rückzug von der Börse', capitalIncrease: 'Kapitalerhöhung', buyback: 'Aktienrückkauf', rating: 'Rating',
   default: 'Zahlungsausfall', restructure: 'Sanierung', takeover: 'Übernahme', agm: 'Hauptversammlung', dividend: 'Dividende',
   earnings: 'Quartalszahlen', warning: 'Gewinnwarnung', trial: 'Studie', mandatory: 'Pflichtangebot', corporate: 'Unternehmensmeldung',
-  bond: 'Anleihe',
-  product: 'Produkte & Forschung',   // Computerfirmen: Markteinführungen, Zulassungen, Aufträge, Pannen (npcproducts.js)   // Team Märkte: neue Anleihe mit fester Fälligkeit (mktbonds.js)
+  bond: 'Anleihe',   // Team Märkte: neue Anleihe mit fester Fälligkeit (mktbonds.js)
+  product: 'Produkte & Forschung',   // Computerfirmen: Markteinführungen, Zulassungen, Aufträge, Pannen (npcproducts.js)
+  strategy: 'Strategie', ceo: 'Vorstand',   // NPC-Firmen: Strategie, Lebenszyklus, Vorstandswechsel (npcstrat.js)
   // Spielerfirmen (firm.js, firmgov.js)
   founder: 'Gründerfirma', board: 'Vorstandssitzung', dealing: 'Eigengeschäft', adhoc: 'Ad-hoc-Meldung', lobby: 'Lobbyregister', notice: 'Hinweis der Aufsicht', press: 'Pressemitteilung',
 };

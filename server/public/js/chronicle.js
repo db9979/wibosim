@@ -27,6 +27,8 @@ export const CHRON_KIND = {
   trial: ['bulb', 'accent', 'Studie'],
   product: ['sparkles', 'accent', 'Produkte & Forschung'],
   corporate: ['news', 'muted', 'Unternehmensmeldung'],
+  strategy: ['target', 'accent', 'Strategie'],
+  ceo: ['briefcase', 'info', 'Vorstand'],
   founder: ['user', 'accent', 'Gründerfirma'],
   board: ['briefcase', 'info', 'Vorstandssitzung'],
   dealing: ['exchange', 'muted', 'Eigengeschäft'],

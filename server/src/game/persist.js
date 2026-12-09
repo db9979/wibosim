@@ -62,6 +62,7 @@ import { NpcProducts } from '../npcproducts.js';
 import { NpcRss } from '../npcrss.js';
 import { Splits } from '../splits.js';
 import { Chronicle } from '../chronicle.js';
+import { NpcStrat } from '../npcstrat.js';
 import { Story } from '../story.js';
 import { Firms } from '../firm.js';
 import { MktBonds } from '../mktbonds.js';
@@ -158,6 +159,7 @@ export function load(g) {
   g.marks.migrate();
   g.delist = new Delist(g, meta.delist);
   g.chronicle = new Chronicle(g, meta.chronicle);   // Firmenchronik (chronicle.js)
+  g.npcStrat = new NpcStrat(g, meta.npcStrat);      // Strategie, Vorstand und Lebenszyklus der NPC-Firmen (npcstrat.js)
   g.splits = new Splits(g, meta.splits);            // Aktiensplit / Zusammenlegung (splits.js)
   g.pendingBarScales = [];                             // Tagesbalken, die mit dem nächsten Speichern bereinigt werden (Split)
   g.agm = new Agm(g, meta.agm);
@@ -189,6 +191,8 @@ export function load(g) {
     // ältere Spielstände: Bilanz und Rating werden beim Laden erzeugt (credit.js)
     if (s.kind === 'stock') { if (!s.fund) s.fund = g.econ.init(s, idx); else { g.credit.ensure(s); upgradeRevenue(s); } } else s.asset ??= initAsset(s, g.day);
   });
+  // NPC-Firmen ohne Strategie (neue Welt, alter Spielstand): still anlegen, vor dem ersten inneren Wert (npcstrat.js)
+  try { g.npcStrat.ensureAll({ silent: true }); } catch (e) { console.warn('[strategie]', e.message); }
   g.econ.initOutlook();
   g.econ.refreshFv();
   g.assets.seed();
@@ -301,6 +305,7 @@ export function metaSnapshot(g, { split = false } = {}) {
       // eingestellte Werte: Intraday-Kerzen nicht mehr mitschleppen (Tageskerzen liegen in der DB)
       ...(split ? {} : { fund: s.fund, candles: s.delisted ? [] : s.candles.slice(-CANDLE_KEEP) }), refAuction: s.refAuction, lastAuction: s.lastAuction, lend: s.lend, flowPrev: s.flowPrev,
       shares: s.shares, asset: s.asset, control: s.control, delisted: s.delisted ?? null,
+      ...(s.strat ? { strat: s.strat } : {}),   // Strategie, Vorstand, Lebenszyklus der NPC-Firma (npcstrat.js)
       ...(s.volaEndsAt ? { volaEndsAt: s.volaEndsAt } : {}),   // laufende Volatilitätsunterbrechung (Auktion) übersteht einen Neustart
       ...(s.splitF && s.splitF !== 1 ? { splitF: s.splitF } : {}),
       // Abend-/Wochenendhandel: Druck auf den Market-Maker-Kurs und Stand der Quotes überstehen einen Neustart
@@ -330,6 +335,7 @@ export function metaSnapshot(g, { split = false } = {}) {
     career: g.career?.snapshot() ?? null,   // Jahresmeister, Saisonende-Hinweis (career.js)
     exp: g.exp.snapshot(),   // Leserbriefe (letters.js)
     mktBonds: g.mktBonds.snapshot(),
+    npcStrat: g.npcStrat?.snapshot() ?? null,   // Salz, Ereignisliste (npcstrat.js)
     pai: g.pai?.snapshot() ?? null,   // Hinweise der Vorprüfung, Glossar-Kontingent (playerai.js)
   };
 }

@@ -25,6 +25,7 @@ import { dayLbl, dayAxis, dayHover } from './days.js';
 import { showDelisted } from './delisted.js';
 import { corpActionsHtml, corpActionBadge } from './corpactions.js';
 import { chronicleHtml } from './chronicle.js';
+import { stratHtml } from './npcstrat.js';   // Strategie, Vorstand, Lebenszyklus der NPC-Firma
 import { mktListHtml } from './mktai.js';   // Telefonkonferenz, Analysten, HV, Konzernereignisse (Märkte: KI-Texte)
 import { portraitBtn } from './portrait.js';
 import { art } from './art.js';
@@ -782,12 +783,13 @@ function companyHtml(c) {
   const office = S.government?.me?.office ?? S.profile?.office;
   const conflict = office?.sectors?.includes(c.sector);
   const policy = (c.policy ?? []).length
-    ? `<h3 class="h4">Wirkung beschlossener Gesetze</h3><ul class="plain">${c.policy.map((p) => `<li>${esc(p.bill)}: <span class="${dirCls(p.pct)}">${pct(p.pct, 1)}</span> auf den Gewinn · ${p.startDay > c.day ? 'in Kraft ab' : 'in Kraft seit'} ${dayLbl(p.startDay)}${Number.isFinite(p.passedDay) ? ` <small class="muted">(beschlossen ${dayLbl(p.passedDay)})</small>` : ''}</li>`).join('')}</ul>` : '';
+    ? `<h3 class="h4">Gewinnwirkung von Gesetzen, Studien und Strategie</h3><ul class="plain">${c.policy.map((p) => `<li>${esc(p.bill)}: <span class="${dirCls(p.pct)}">${pct(p.pct, 1)}</span> auf den Gewinn · ${p.startDay > c.day ? 'in Kraft ab' : 'in Kraft seit'} ${dayLbl(p.startDay)}${Number.isFinite(p.passedDay) ? ` <small class="muted">(beschlossen ${dayLbl(p.passedDay)})</small>` : ''}</li>`).join('')}</ul>` : '';
   return `
   <p class="prt-hint">${portraitBtn(c.symbol, { cls: 'btn ghost small', label: 'Firmenporträt öffnen' })} <span class="muted small">Alle Zahlen, Chronik und Wettbewerber auf einer Seite – zum Drucken oder als PDF.</span></p>
   ${corpHtml(c)}
   ${firmHtml(c)}
   ${creditHtml(c)}
+  ${stratHtml(c.strategy)}
   <div class="grid3">
     <div>
       <h3 class="h4">Profil</h3>

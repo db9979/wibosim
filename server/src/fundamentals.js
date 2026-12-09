@@ -7,7 +7,9 @@ import { gauss, clamp, r2, rnd } from './util.js';
 import { deriveRevenue, REV_VERSION } from './margins.js';
 
 const FIRMS = ['Bergmann & Co.', 'Nordbank Research', 'Alpenkapital', 'Hanse Securities', 'Main Equity', 'Isar Invest', 'Elbe Analytics', 'Rhein Capital'];
-const G_STAR = 0.03;    // langfristiges nominales Gewinnwachstum, auf das alle Firmen zulaufen
+// langfristiges nominales Gewinnwachstum, auf das alle Firmen zulaufen. NPC-Firmen mit Strategie (npcstrat.js) laufen auf
+// ihr eigenes Ziel f.gT zu (Strategie und Lebenszyklus, über alle Firmen auf diesen Wert zentriert).
+export const G_STAR = 0.03;
 const ERP = 0.06;       // Aktienrisikoprämie
 // Konjunkturabhängiger Teil der Gewinne (Margen im Auf- und Abschwung) kehrt zum Normalniveau zurück: Anteil je Quartal.
 // Ohne diese Rückkehr summierten sich Rezessions- und Kostendellen über viele Spieljahre dauerhaft auf (siehe docs/BALANCING.md).
@@ -37,7 +39,11 @@ export function payoutOf(s) { return s.payout ?? SECTORS[s.sector].payout; }
 const PAYOUT_BY_NOTCH = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0.85, 0.75, 0.65, 0.5, 0.4, 0.3, 0, 0, 0, 0, 0];
 export function creditPayoutK(n) { return Number.isFinite(n) ? PAYOUT_BY_NOTCH[Math.max(0, Math.min(20, Math.round(n)))] ?? 0 : 1; }
 /** tatsächliche Ausschüttungsquote: Branchenüblich × Kürzung nach Bonität */
-export function payoutNow(s) { return payoutOf(s) * creditPayoutK(s.fund?.cr?.n); }
+export function payoutNow(s) {
+  const p = payoutOf(s) * creditPayoutK(s.fund?.cr?.n);
+  const k = s.strat?.payK;   // Strategie der NPC-Firma (npcstrat.js): mehr oder weniger Ausschüttung
+  return Number.isFinite(k) && k !== 1 && !s.firm ? Math.min(0.95, p * k) : p;
+}
 
 /** KGV aus Sektor-Basis, Wachstum und Zinsniveau (Wachstumswerte reagieren stärker auf Zinsen) */
 export function valuationPe(s, rateEff) {
@@ -77,12 +83,12 @@ export function fundamentalValue(s, ctx) {
 export function growthAccrual(f, day, quarterDays) {
   if (!Number.isFinite(f?.nextEarningsDay) || !Number.isFinite(day) || !(quarterDays > 0)) return 1;
   const left = clamp((f.nextEarningsDay - day) / quarterDays, 0, 1);
-  return left > 0 ? Math.exp(-reportStep(f.g ?? 0) * left) : 1;
+  return left > 0 ? Math.exp(-reportStep(f.g ?? 0, f.gT) * left) : 1;
 }
 
 /** erwartete log. Wertänderung an einem Zahlentag ohne Überraschung: Gewinn rückt um g/4 vor, Wachstum und KGV sinken */
-export function reportStep(g) {
-  const g1 = g - 0.1 * (g - G_STAR);
+export function reportStep(g, gT = G_STAR) {
+  const g1 = g - 0.1 * (g - (Number.isFinite(gT) ? gT : G_STAR));
   return clamp(Math.log(1 + g / 4) + Math.log(growthPrem(g1) / growthPrem(g)), -0.05, 0.1);
 }
 
@@ -260,9 +266,10 @@ export function epsTTM(f) { return f.quarters.slice(-4).reduce((a, q) => a + q.e
 
 /** Analystenurteile (8 Häuser mit eigener Hausmeinung und Streuung). Es wird nur die Spanne veröffentlicht. */
 export function updateAnalysts(s, fv) {
+  const disp = 0.07 * (s.strat?.uncK ?? 1);   // nach einem Vorstandswechsel sind sich die Analysten uneiniger (npcstrat.js)
   const ratings = FIRMS.map((firm, i) => {
     const bias = (((i * 37) % 11) - 5) / 100;
-    const target = r2(fv * (1 + (s.fund.g ?? 0.05) * 0.5) * (1 + bias + gauss() * 0.07));
+    const target = r2(fv * (1 + (s.fund.g ?? 0.05) * 0.5) * (1 + bias + gauss() * disp));
     const view = target / s.last - 1;
     const rating = view > 0.1 ? 'Kaufen' : view < -0.05 ? 'Verkaufen' : 'Halten';
     return { firm, rating, target };
@@ -299,7 +306,8 @@ export function dailyFundamentals(s, day, macro, quarterDays, idioSd = IDIO_SD) 
   }
   f.policy = f.policy.filter((p) => Math.abs(p.log) > 1e-4);
   // Schätzungsänderungen (ohne Rundung auf Cent, sonst gingen kleine Schritte bei kleinen Gewinnen verloren)
-  const sdDay = (idioSd ?? IDIO_SD) / Math.sqrt(4 * quarterDays);
+  // Unsicherheitsphase nach einem Vorstandswechsel (npcstrat.js): Schätzungen schwanken stärker
+  const sdDay = ((idioSd ?? IDIO_SD) * (s.strat?.uncK ?? 1)) / Math.sqrt(4 * quarterDays);
   if (sdDay > 0) f.consensus = r4(f.consensus * Math.exp(sdDay * gauss() - (sdDay * sdDay) / 2));
   // Enttäuschungsabschlag nach einer gerissenen Gewinnserie klingt ab (Halbwertszeit anderthalb Quartale)
   if (f.streak?.hit) {
@@ -341,25 +349,31 @@ export function dailyFundamentals(s, day, macro, quarterDays, idioSd = IDIO_SD) 
     // Spielerfirmen (firm.js): f.gbias = Abstand des Konsens von der wahren Erwartung durch die Prognose des Vorstands.
     // Das Ergebnis bemisst sich an der wahren Erwartung, die Überraschung am (verzerrten) Konsens.
     const gb = f.gbias ?? 0;
-    const eps = r2((est / (1 + gb) / (pre.cutF ?? 1)) * (1 + pre.surprise));
-    const surprise = est > 0 ? eps / est - 1 : 0;
+    // Sonderaufwand (npcstrat.js: Umbau, Kassensturz): angekündigt, also in der Erwartung des Quartals enthalten; der
+    // Konsens danach rechnet mit dem bereinigten Gewinn weiter (einmalig, kein dauerhafter Rückgang)
+    const chg = f.charge < 0 ? Math.max(-0.9, f.charge) : 0;
+    if (f.charge !== undefined) delete f.charge;
+    const eps0 = (est / (1 + gb) / (pre.cutF ?? 1)) * (1 + pre.surprise);
+    const eps = r2(eps0 * (1 + chg));
+    const surprise = est > 0 ? eps / (est * (1 + chg)) - 1 : 0;
     // Umsatz: erwarteter Gewinn / Marge (Branche, Firma, Jahreszeit, Konjunktur und Energie). Das Rauschen nutzt den
     // gauss()-Wert, der schon immer an dieser Stelle gezogen wurde – die Zufallsfolge und damit Gewinne und Kurse bleiben gleich.
     const label = nextQuarterLabel(f.quarters);
     const revenue = deriveRevenue(s, est / (1 + gb) / (pre.cutF ?? 1), eps, label, { noise: gauss(), macro });
-    const q = { label, eps, est, surprise, revenue, day };
+    const q = { label, eps, est: chg ? r4(est * (1 + chg)) : est, surprise, revenue, day };
     if (gb) q.under = pre.surprise;
+    if (chg) q.charge = r4(chg);
     f.quarters.push(q);
     const broke = updateStreak(f, q);
     if (f.quarters.length > 12) f.quarters.shift();
-    f.g = f.g - 0.1 * (f.g - G_STAR);                                  // Wachstum läuft langfristig zurück (wie reportStep)
+    f.g = f.g - 0.1 * (f.g - (Number.isFinite(f.gT) ? f.gT : G_STAR));   // Wachstum läuft langfristig zurück (wie reportStep)
     const outlook = sec.gdpSens * (macro.gdp - TREND_GDP) * 0.005 + (sec.pricing - sec.cost) * infl * 0.003;
     const noise = gauss() * 0.025;
     const guidance = clamp(noise + pre.surprise * 0.3, -0.1, 0.1);
     // Konjunkturteil (log) fortschreiben: Abstand zum Pfad ohne Konjunktureinfluss (Überraschung, Nachhall in der Prognose,
     // Ausblick). Analysten erwarten, dass sich davon CYC_REVERT je Quartal zurückbildet.
     const base = (est / (1 + gb) / (pre.cutF ?? 1)) * (1 + pre.surprise - pre.drift) * (1 + f.g / 4 + clamp(noise + (pre.surprise - pre.drift) * 0.3, -0.1, 0.1));
-    const full = eps * (1 + f.g / 4 + guidance + outlook);
+    const full = (chg ? eps0 : eps) * (1 + f.g / 4 + guidance + outlook);
     const cyc = (f.cyc ?? 0) + (base > 0 && full > 0 ? Math.log(full / base) : 0);
     f.cyc = cyc * (1 - CYC_REVERT);
     f.consensus = r2(Math.max(0.01, full * Math.exp(-CYC_REVERT * cyc)));

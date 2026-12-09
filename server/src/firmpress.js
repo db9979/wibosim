@@ -38,12 +38,12 @@ export const LEVELS = { adhoc: 'Ad-hoc-Mitteilung', pm: 'Pressemitteilung' };
 // ---------------------------------------------------------------- Lage, Stil, Ton
 /** Lage (Lebensphase) der Firma: Eingabe (deutsch oder englisch) → Schlüssel */
 const PHASE_ALIAS = {
-  start: 'start', startup: 'start', aufbau: 'start', gruendung: 'start',
+  start: 'start', jung: 'start', startup: 'start', aufbau: 'start', gruendung: 'start',
   wachstum: 'wachstum', growth: 'wachstum', expansion: 'wachstum',
-  reife: 'reife', mature: 'reife', maturity: 'reife', stabil: 'reife',
+  reife: 'reife', reif: 'reife', mature: 'reife', maturity: 'reife', stabil: 'reife',
   niedergang: 'niedergang', decline: 'niedergang', schrumpfung: 'niedergang',
   krise: 'krise', crisis: 'krise', distress: 'krise',
-  sanierung: 'sanierung', turnaround: 'sanierung', umbau: 'sanierung', restructuring: 'sanierung',
+  sanierung: 'sanierung', turnaround: 'sanierung', umbau: 'sanierung', erneuerung: 'sanierung', restructuring: 'sanierung',
 };
 export const PHASES = { start: 'Aufbau', wachstum: 'Wachstum', reife: 'Reife', niedergang: 'Niedergang', krise: 'Krise', sanierung: 'Sanierung' };
 /** wie die Firma ihre eigene Lage nach außen nennt */
@@ -60,7 +60,7 @@ export const STYLES = {
   patriarch: ['Patriarch', 'traditionsbewusst, väterlich, betont Belegschaft und Verantwortung', 'Unsere Belegschaft kann sich auf uns verlassen.', 'Wir lassen unsere Belegschaft nicht im Stich.'],
   macher: ['Macher', 'tatkräftig, kurze Sätze, will Tempo', 'Jetzt zählt das Tempo.', 'Jetzt wird angepackt.'],
 };
-const STYLE_ALIAS = { visionary: 'visionaer', visionaerin: 'visionaer', saniererin: 'sanierer', turnaround: 'sanierer', strategist: 'stratege', strategin: 'stratege', cfo: 'finanzer', controller: 'finanzer', zahlenmensch: 'finanzer', buchhalter: 'finanzer', patriarchin: 'patriarch', matriarchin: 'patriarch', matriarch: 'patriarch', doer: 'macher', macherin: 'macher' };
+const STYLE_ALIAS = { visionary: 'visionaer', visionaerin: 'visionaer', saniererin: 'sanierer', turnaround: 'sanierer', strategist: 'stratege', strategin: 'stratege', cfo: 'finanzer', controller: 'finanzer', zahlenmensch: 'finanzer', buchhalter: 'finanzer', patriarchin: 'patriarch', matriarchin: 'patriarch', matriarch: 'patriarch', bewahrer: 'patriarch', bewahrerin: 'patriarch', doer: 'macher', macherin: 'macher' };
 export const normStyle = (x) => { const k = normKey(x); return STYLES[k] ? k : STYLE_ALIAS[k] ?? null; };
 
 /** Ton der Mitteilung → Anweisung für das Modell */
@@ -404,7 +404,7 @@ export class FirmPress {
     this.ready = Promise.resolve(null);
     this.stats = { released: 0, deduped: 0, downgraded: 0, ki: 0 };
     /** Vorstand einer Firma, wenn der Aufrufer keinen nennt (npcstrat.js kann das ersetzen): (s) → {name, style, gender}|null */
-    this.ceoOf = (s) => s?.ceo ?? s?.npc?.ceo ?? null;
+    this.ceoOf = (s) => s?.ceo ?? s?.npc?.ceo ?? (s?.strat?.ceo?.name ? { name: s.strat.ceo.name, style: s.strat.ceo.style ?? null } : null);
     this.llm?.purpose?.(P_FP, { label: 'Pressemitteilungen (Firmen)', perHour: () => (this.cfg.npcPress === false || this.cfg.npcPressLlm === false ? 0 : this.cfg.npcPressPerHour ?? 20) });
     this.llm?.sampler?.(P_FP, () => this.#sample());
   }
@@ -446,7 +446,7 @@ export class FirmPress {
       return this.pub(dup);
     }
     const ceo = this.#ceo(o.ceo ?? this.ceoOf(s));
-    const phase = o.phase ?? s.phase ?? s.npc?.phase ?? null;
+    const phase = o.phase ?? s.phase ?? s.npc?.phase ?? s.strat?.phase ?? null;
     const strategy = o.strategy ?? s.strategy ?? s.npc?.strategy ?? null;
     const tone = toneOf({ level, phase, style: ceo?.style });
     const id = `fp-${uid(4)}`;

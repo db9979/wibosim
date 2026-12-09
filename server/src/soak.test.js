@@ -18,8 +18,9 @@ const { MONEY, instrument } = await import('../test/simkit.js');
 test('Prüf-Simulation: Invarianten über mehrere Handelstage mit allen Ereignisarten', { timeout: 120_000 }, async () => {
   const rep = await runSoak({ days: 7, seed: 11, players: 6, restartEvery: 2, crashEvery: 3, seasonAt: 6, actionsPerTick: 5,
     // Saisonthemen verschieben die Branchenstimmung und damit den Zufallsverlauf; die Ereignisliste unten ist auf den
-    // Verlauf ohne Thema abgestimmt. Mit Thema prüft der lange Lauf (scripts/soak.mjs).
-    settings: { firmThemes: false } });
+    // Verlauf ohne Thema abgestimmt. Mit Thema prüft der lange Lauf (scripts/soak.mjs). Dasselbe gilt für die Strategien
+    // der NPC-Firmen (npcstrat.js): Sie verschieben Kurse und damit, ob ein Börsengang zustande kommt.
+    settings: { firmThemes: false, npcStrat: false } });
   assert.deepEqual(rep.fails, [], rep.fails.join('\n'));
   assert.deepEqual(rep.warnings, []);
   // die Ereignisse sind tatsächlich vorgekommen (sonst prüft der Lauf nichts)

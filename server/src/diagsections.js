@@ -239,6 +239,12 @@ registerDiagnose('produkte', (c) => {
   };
 }, { label: 'Produkte & Forschung der Computerfirmen, Firmenmeldungen aus echten Nachrichten', covers: ['meta:npcProd', 'modul:npcProd', 'meta:npcRss', 'modul:npcRss'] });
 
+// ================================================================ Strategie & Vorstand der NPC-Firmen (npcstrat.js; s.strat steht unter meta:stocks)
+registerDiagnose('npcStrategie', (c) => safe(() => c.g.npcStrat.diag(), null), {
+  label: 'Unternehmen: Strategie, Vorstand und Lebenszyklus der NPC-Firmen',
+  covers: ['meta:npcStrat', 'modul:npcStrat'],
+});
+
 // ================================================================ Geldströme
 registerDiagnose('geldstroeme', (c) => {
   const g = c.g, D = g.diag?.st ?? {};

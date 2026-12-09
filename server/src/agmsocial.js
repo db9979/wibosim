@@ -27,12 +27,15 @@
 //    X % der Stimmen“ ab agmPactDisclosePct %.
 import { LINK_RE } from './messages.js';
 import { clamp, cleanText, fmt, r2, uid } from './util.js';
+import { KINDS as STRAT_KINDS } from './npcstrat.js';
 
 export const AVW = 'Aktionärsvereinigung Wiborien';
 export const CM_KINDS = {
   dividende: { title: 'Gegenantrag: andere Sonderdividende', short: 'Sonderdividende in anderer Höhe' },
   entlastung: { title: 'Gegenantrag: Entlastung verweigern', short: 'dem Vorstand die Entlastung verweigern' },
   aufsichtsrat: { title: 'Gegenantrag: Gegenkandidat für den Aufsichtsrat', short: 'Gegenkandidat für einen Sitz im Aufsichtsrat', firmOnly: true },
+  // NPC-Firmen (npcstrat.js): der Vorstand soll eine andere Strategie verfolgen
+  strategie: { title: 'Gegenantrag: Strategiewechsel', short: 'einen Strategiewechsel verlangen', npcOnly: true },
 };
 export const INSTR = { yes: 'zustimmen', no: 'ablehnen', abstain: 'enthalten', free: 'nach Ermessen' };
 const CHOICE = { yes: 'Ja', no: 'Nein', abstain: 'Enthaltung' };
@@ -80,6 +83,7 @@ export function avwGuide(A, s, it) {
   if (it.counter) {
     if (it.cmKind === 'dividende') return it.amount > (it.base ?? 0) ? { choice: 'yes', why: 'Mehr Ausschüttung, solange die Bilanz sie trägt' } : { choice: 'no', why: 'Keine Kürzung der Ausschüttung an Kleinaktionäre' };
     if (it.cmKind === 'entlastung') return (it.bad ?? false) ? { choice: 'yes', why: 'Schwache Entwicklung: keine Entlastung' } : { choice: 'no', why: 'Kein Anlass, die Entlastung zu verweigern' };
+    if (it.cmKind === 'strategie') return A.g.npcStrat?.avwChoice?.(s, it.target) ?? { choice: 'abstain', why: 'Strategiefragen überlässt sie dem Vorstand' };
     return { choice: 'abstain', why: 'Personalfragen überlässt sie den Großaktionären' };
   }
   switch (it.key) {
@@ -260,11 +264,23 @@ export function cmKinds(A, m) {
   for (const [k, v] of Object.entries(CM_KINDS)) {
     if (open.some((c) => c.kind === k)) continue;
     if (v.firmOnly && !pf) continue;
+    if (v.npcOnly && (pf || !stratOn(A, m))) continue;
     if (k === 'dividende' && !divRange(A, m)) continue;
     if (k === 'entlastung' && pf && !m.items.some((x) => x.key === 'discharge')) continue;
     out.push({ k, title: v.title, short: v.short });
   }
   return out;
+}
+/** Gegenantrag „Strategiewechsel“ möglich: NPC-Aktie mit Strategie, Schalter an */
+function stratOn(A, m) {
+  const s = A.g.stocks.get(m.symbol);
+  return !!s && !s.firm && !!s.strat?.kind && A.cfg.npcStrat !== false && A.cfg.npcStratAgm !== false && !!A.g.npcStrat;
+}
+/** wählbare Ziel-Strategien (alle außer der laufenden) */
+export function stratTargets(A, m) {
+  if (!stratOn(A, m)) return [];
+  const cur = A.g.stocks.get(m.symbol)?.strat?.kind;
+  return Object.entries(STRAT_KINDS).filter(([k]) => k !== cur).map(([k, v]) => ({ k, label: v.label }));
 }
 /** Haltung der Fonds (Zustimmungsanteil) zu einem Gegenantrag: Bewertung und Kennzahlen */
 function cmStance(A, m, s, cm, extra) {
@@ -283,6 +299,9 @@ function cmStance(A, m, s, cm, extra) {
     inst = 0.18 - prem * 0.8 + (surprise < -0.03 ? 0.15 : 0) + (score != null ? (score < 0 ? 0.25 : 0) + (score < -0.3 ? 0.15 : 0) : 0);
   } else if (cm.kind === 'aufsichtsrat') {
     inst = 0.3 + (score != null && score < 0 ? 0.15 : 0);
+  } else if (cm.kind === 'strategie') {
+    // Passung der verlangten Strategie zur Lage (npcstrat.fitOf): die Fonds stimmen nur zu, wenn sie besser passt
+    inst = g.npcStrat?.agmStance?.(s, cm.target) ?? 0.1;
   }
   return clamp(inst, 0.05, 0.85);
 }
@@ -314,6 +333,11 @@ export function counterOp(A, p, o = {}) {
       if (pf?.holders?.[c.id]) throw new Error('Die Gründergruppe kann nicht für den Aufsichtsrat kandidieren');
       if (qtyOf(c, m.symbol) <= 0) throw new Error(`${c.name} hält keine Aktien von ${m.symbol} im Hauptdepot`);
       cm.cand = { pid: c.id, name: c.name };
+    } else if (kind === 'strategie') {
+      const tg = String(o.target ?? '');
+      if (!stratTargets(A, m).some((x) => x.k === tg)) throw new Error(`Bitte eine andere Strategie wählen: ${stratTargets(A, m).map((x) => x.label).join(', ')}`);
+      cm.target = tg;
+      cm.from = s.strat.kind;
     }
     if (o.reason) {
       const t = cleanText(String(o.reason).replace(/\s+/g, ' '), REASON);
@@ -350,6 +374,7 @@ export function counterOp(A, p, o = {}) {
 function cmText(cm, extra) {
   if (cm.kind === 'dividende') return `eine Sonderdividende von ${fmt(cm.amount)} € statt ${fmt(extra.base)} € je Aktie`;
   if (cm.kind === 'aufsichtsrat') return `${cm.cand?.name ?? cm.name} als Gegenkandidat für einen Sitz im Aufsichtsrat`;
+  if (cm.kind === 'strategie') return `einen Strategiewechsel zu „${STRAT_KINDS[cm.target]?.label ?? cm.target}“ (bisher „${STRAT_KINDS[cm.from]?.label ?? cm.from ?? '–'}“)`;
   return 'dem Vorstand die Entlastung zu verweigern';
 }
 function counterItem(A, m, s, cm, extra, pf) {
@@ -358,9 +383,9 @@ function counterItem(A, m, s, cm, extra, pf) {
   const score = m.items.find((x) => x.key === 'discharge')?.score;
   const it = {
     key: `gg_${cm.id}`, title: CM_KINDS[cm.kind].title, icon: 'flag', impact: 0, counter: cm.id, cmKind: cm.kind,
-    desc: `${cmText(cm, extra).replace(/^./, (c) => c.toUpperCase())}. Antrag von ${cm.name}${cm.reason ? `: „${cm.reason}“` : ''}.${cm.kind === 'dividende' ? ' Wird er angenommen, gilt dieser Betrag statt des Vorschlags des Vorstands.' : cm.kind === 'entlastung' ? ' Wird er angenommen, ist die Entlastung verweigert.' : ' Wird er angenommen, bekommt der Kandidat für diese und die nächste Saison einen Sitz.'}`,
+    desc: `${cmText(cm, extra).replace(/^./, (c) => c.toUpperCase())}. Antrag von ${cm.name}${cm.reason ? `: „${cm.reason}“` : ''}.${cm.kind === 'dividende' ? ' Wird er angenommen, gilt dieser Betrag statt des Vorschlags des Vorstands.' : cm.kind === 'entlastung' ? ' Wird er angenommen, ist die Entlastung verweigert.' : cm.kind === 'strategie' ? ' Wird er angenommen, muss der Vorstand die Strategie wechseln (ohne Sperrfrist).' : ' Wird er angenommen, bekommt der Kandidat für diese und die nächste Saison einen Sitz.'}`,
     advice: inst >= 0.5 ? 'yes' : 'no', inst, p: r2(clamp(0.5 + (inst - 0.5) * 2.2, 0.08, 0.92)),
-    amount: cm.amount ?? null, base: extra.base ?? null, bad: cm.kind === 'entlastung' ? prem < -0.1 || (score != null && score < 0) : false,
+    amount: cm.amount ?? null, base: extra.base ?? null, ...(cm.target ? { target: cm.target } : {}), bad: cm.kind === 'entlastung' ? prem < -0.1 || (score != null && score < 0) : false,
   };
   if (pf) Object.assign(it, { firm: true, against: true, conflict: cm.kind !== 'dividende' });
   m.avw ??= {};
@@ -590,7 +615,7 @@ export function meetingView(A, m, viewer, totals) {
   const out = {
     cutAt: m.cutAt ?? null, cut: !!m.cut || now >= (m.cutAt ?? 0),
     avw: m.items.map((it) => ({ key: it.key, choice: m.avw?.[it.key]?.choice ?? null, why: m.avw?.[it.key]?.why ?? null })),
-    counter: (m.counter ?? []).filter((c) => c.status === 'offen').map((c) => ({ id: c.id, key: c.key, kind: c.kind, name: c.name, amount: c.amount ?? null, cand: c.cand?.name ?? null, reason: c.reason, stance: c.stance, mine: viewer?.id === c.pid })),
+    counter: (m.counter ?? []).filter((c) => c.status === 'offen').map((c) => ({ id: c.id, key: c.key, kind: c.kind, name: c.name, amount: c.amount ?? null, cand: c.cand?.name ?? null, target: c.target ? STRAT_KINDS[c.target]?.label ?? c.target : null, reason: c.reason, stance: c.stance, mine: viewer?.id === c.pid })),
     pacts: [],
   };
   const disc = num(A, 'agmPactDisclosePct', 3, 0, 50) / 100;
@@ -607,6 +632,8 @@ export function meetingView(A, m, viewer, totals) {
   out.cmWhy = cmWhy(A, m, viewer);
   out.cmKinds = out.cmWhy ? [] : cmKinds(A, m);
   out.divRange = divRange(A, m);
+  out.stratTargets = out.cmKinds.some((k) => k.k === 'strategie') ? stratTargets(A, m) : [];
+  out.strategy = (() => { const st = A.g.stocks.get(m.symbol)?.strat; return st?.kind && !pf ? { kind: st.kind, label: STRAT_KINDS[st.kind]?.label ?? st.kind } : null; })();
   out.isFounder = !!pf && pf.owner === viewer.id;
   const mine = pactOf(A, m, viewer.id);
   out.myPact = mine ? pactView(A, mine, viewer) : null;

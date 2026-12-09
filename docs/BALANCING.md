@@ -3020,6 +3020,130 @@ Geldfluss, Austritt, Absage, Aufsichtsratssitz). Soak-Aktionen in `test/soak-run
 - Gegenanträge der Rivalen ziehen ihren Zufall aus einem Hash und nicht aus `Math.random`.
 - Ohne Gegenanträge werden die Beschlüsse wie bisher je Punkt sofort umgesetzt, die Zufallsfolge bleibt also gleich.
 
+## 42. NPC-Firmen mit Strategie, Vorstand und Lebenszyklus (2026-12-09)
+
+Ziel: Börsennotierte NPC-Firmen (nicht Spielerfirmen) handeln erkennbar strategisch. Jede hat eine öffentliche Strategie, einen
+(frei erfundenen) Vorstandsvorsitz und eine Phase im Lebenszyklus. Wechsel haben Anlässe, kosten oder bringen Wachstum und
+erscheinen als Meldung und in der Chronik. Spieler können per Hauptversammlung eingreifen. Modul: `npcstrat.js`, Einstellungen
+in der Gruppe „Unternehmen: Strategie & Vorstand“ (Hauptschalter `npcStrat`).
+
+**Strategien** (`KINDS`, Wirkung bei `npcStratScale` = 1):
+
+| Strategie | Wachstumsziel | Ausschüttung | Verschuldungsziel | Gewinnpfad |
+|---|---|---|---|---|
+| Wachstum | +1,2 Pp. | ×0,85 | ×1,15 | −2 % ab sofort, nach 4 Quartalen zurück |
+| Sparkurs | −0,6 Pp. | ×1,0 | ×0,85 | +2 % über ein Quartal |
+| Zukäufe | +0,4 Pp. | ×0,9 | ×1,25 | – (gilt als Käufer, `isAcquirer`) |
+| Dividende | −0,8 Pp. | ×1,3 (höchstens 95 %) | ×1,0 | – |
+| Umbau | −0,4 Pp. | ×0,7 | ×0,9 | Sonderaufwand 25–60 % eines Quartals, nach 2 Quartalen Erholung +3 % ± 3,5 % (−3 … +9 %) |
+
+- Das Wachstumsziel `f.gT` ersetzt für NPC-Firmen das feste `G_STAR` (3 %), auf das `f.g` je Quartal um 10 % zurückläuft
+  (`fundamentals.js`, auch in `reportStep`/`growthAccrual`). Dazu kommt der Lebenszyklus: jung +2, Wachstum +1, reif 0,
+  Niedergang −1,5, Erneuerung +0,5 Pp.
+- **Zentrierung:** Von der Summe aus Strategie und Phase wird der Mittelwert über alle NPC-Firmen abgezogen, Kappung je Firma
+  −3 … +4 Pp. Strategien verteilen Wachstum also um, sie schaffen keins für den ganzen Markt. Die Indexdrift bleibt dadurch
+  im Mittel unverändert.
+- Ausschüttung über `payoutNow` (Faktor `s.strat.payK`), Verschuldungsziel über `b.levT` = `levBase` × Faktor (`credit.js`
+  baut Schulden zum Ziel auf oder ab). `levBase` liegt in `s.strat`, damit die Faktoren nicht kumulieren.
+- Auch diese beiden Faktoren werden durch ihr Mittel über alle NPC-Firmen geteilt (`payC`, `levC`). Ohne diese Zentrierung
+  lag das Verschuldungsziel im Mittel 14 % höher (Wachstum und Zukäufe überwiegen zum Start), und die erste Messung zeigte
+  deutlich mehr Hochzinsfirmen (17–25 statt 9–19 am Jahresende) und eine höhere Indexrendite. Die Faktoren für das
+  Verschuldungsziel sind zudem kleiner als im ersten Entwurf (Wachstum 1,15 statt 1,25, Zukäufe 1,25 statt 1,35).
+- Kurswirkung nur über die Bewertung: Jede Änderung misst den inneren Wert davor und danach und verschiebt den fairen Wert um
+  genau diese Differenz (`shiftFair`, eigene Ursache „Strategiewechsel: …“).
+- Gewinnwirkungen laufen als `f.policy`-Einträge mit Präfix `strat:` (in der Gesetzesliste als „Strategie: …“ markiert, nicht
+  als Gesetz).
+- **Sonderaufwand** (`f.charge`, Umbau und Kassensturz): angekündigt, deshalb gegen die bereinigte Erwartung gemessen (keine
+  Überraschung). Gemeldet wird `eps × (1 + charge)`, der Konsens danach rechnet mit dem bereinigten Gewinn weiter.
+  `credit.js` bucht den Aufwand gegen das Eigenkapital, misst die Note aber an der bereinigten Ertragskraft (`niQ`,
+  `ebitdaQ` ohne Sonderaufwand).
+
+**Anlage.** Beim Spielstart, beim Laden alter Stände (still, ohne Kurswirkung), bei Börsengängen und Abspaltungen. Die Wahl ist
+die beste Passung (`fitOf`: Branche, Bonität, Wachstum, Größe, freies Kapital, Verschuldung) plus kleiner Hash-Anteil je
+Symbol und Salz, plus Vorliebe des Vorstandsstils. Phase aus Wachstum und Gründungsjahr; Börsengänge der letzten vier Quartale
+starten „jung“.
+
+**Wechsel nach Lage** (nach den Quartalszahlen, `onEarnings`):
+- Sperrfrist `npcStratCooldownQ` (3 Quartale), außer bei Hauptversammlung und neuem Vorstand.
+- Hochzins (ab BB+) → Sparkurs oder Umbau; Umbau abgeschlossen → beste andere Strategie; viel freies Kapital bei wenig
+  Wachstum und niedriger Verschuldung → Zukäufe oder Dividende; sonst nur, wenn eine Strategie um mehr als 0,25 besser passt,
+  und dann mit 35 % je Prüfung.
+- Schwache Quartale werden **relativ zum Markt** gemessen (Median der Überraschung und des Gewinntrends aller NPC-Firmen).
+  Ohne diesen Bezug löste die erste Rezession im Test fast 30 Niedergänge und 60 Vorstandswechsel in drei Jahren aus.
+
+**Vorstand.**
+- Anlässe je Quartal: Grundrate `npcCeoRandomQ` (1 %), ab drei schwachen Quartalen in Folge +8 Pp. je weiterem, Abstufung um
+  zwei Noten seit Amtsantritt +12 Pp., verweigerte Entlastung in den letzten zwei Quartalen +35 Pp., Amtszeit über
+  `npcCeoTenureY` (8 Jahre) +5 Pp. je Jahr. Höchstens 80 %, frühestens zwei Quartale nach dem letzten Wechsel.
+- Folgen: Unsicherheitsphase `npcCeoUncertQ` (1,5 Quartale) mit 1,5-fachem Schätzungsrauschen und Analystenstreuung und
+  Tagesvola ×`npcCeoUncertVol` (1,25). Mit 40 % ein Kassensturz (Sonderaufwand 15–45 % eines Quartals). Mit 70 % ein
+  Strategiewechsel zum Stil der neuen Führung (Macher → Wachstum, Sanierer → Umbau, Bewahrer → Dividende, Stratege →
+  Zukäufe, Controller → Sparkurs), wenn er passt, sonst zur passendsten anderen Strategie, wenn sie höchstens 0,15
+  schlechter passt.
+- Namen aus eigenen Vor- und Nachnamenlisten, frei erfunden.
+
+**Lebenszyklus** (`npcPhaseMinQ` = 3 Quartale je Phase, Wechsel erst nach zwei Prüfungen in Folge):
+jung → Wachstum oder reif (nach 6 Quartalen an der Börse); Wachstum → reif (Wachstum < 5 % und Trend nicht über dem Markt);
+reif → Wachstum (≥ 8 % oder Trend deutlich über dem Markt) oder Niedergang (Trend 15 % unter dem Markt bei < 4 % Wachstum);
+Niedergang → Erneuerung nur nach Umbau oder neuem Vorstand, sonst → reif bei Trend über dem Markt; Erneuerung → nach 4
+Quartalen Wachstum, reif oder zurück in den Niedergang. Niedergang erhöht `isTarget` (Übernahmekandidat) auf 0,5.
+
+**Hauptversammlung** (`agmsocial.js`, `agm.js`):
+- Neuer Gegenantrag „Strategiewechsel“ (nur NPC-Firmen, `npcStratAgm`) mit Ziel-Strategie. Die Fonds stimmen nach Passung:
+  Zustimmung 0,2 + 0,7 × (Passung Ziel − Passung jetzt), +0,1 nach schwachen Quartalen, − halbe Überbewertung, 5–85 %. Die
+  Aktionärsvereinigung stimmt zu, wenn das Ziel um mehr als 0,1 besser passt. Angenommen → Wechsel ohne Sperrfrist.
+- Verweigerte Entlastung mit einem Spielerblock (eigene Stimmen, Vollmachten, Pakte) oder einem Antragsteller (auch eine
+  Spielerfirma mit Beteiligung) ab `npcStratBlocPct` (2 %) → Strategieprüfung: Meldung, mit 50 % neuer Vorstand, Wechsel
+  zur passendsten anderen Strategie. Darunter steigt nur die Wechselgefahr des Vorstands.
+- Halter der Aktie werden bei Strategie- und Vorstandswechsel benachrichtigt.
+
+**Schnittstelle für andere Module:** `stratOf`, `phaseOf`, `ceoOf`, `isAcquirer`, `isTarget` (0..1),
+`requestStrategyChange(g, s, kind, reason)` (mit Sperrfrist), `triggerCeoChange(g, s, reason)`,
+`addOutlookShock(g, s, {dg, quarters, reason})` (höchstens `npcOutlookMax` = 3 Pp., drei gleichzeitig, Summe ±4 Pp., läuft
+nach `quarters` aus).
+
+**Zufall:** ausschließlich Hash (`hashUnit`/`hashGauss` mit eigenem Salz), kein `Math.random`. Die Zufallsfolge der übrigen
+Simulation bleibt gleich; die Kurse ändern sich trotzdem über die Wirkungen. Der Spielteil von
+`test/fixtures/prt2-before.json` bleibt unverändert: `test/prt2sim.js` schaltet `npcStrat` dort ab (wie `firmThemes`).
+
+**Speicherung:** `s.strat` je Aktie in der Meta (`stocks`), Modulzustand (Salz, Protokoll, Zähler) unter `meta.npcStrat`,
+Diagnoseabschnitt `npcStrategie`. Alte Stände werden beim Laden still ergänzt. Die Vorgeschichte (`prehistory.js`) rechnet
+das Modul über `econ.newDay` mit.
+
+**Messung** (`node scripts/balance-years.mjs --years 3 --seeds 8`, realtime, 24 Spieljahre; das Skript zählt jetzt auch
+Strategie-, Vorstands- und Phasenwechsel sowie Kassenstürze und zeigt die Verteilung am Jahresende):
+
+| | vorher | nachher |
+|---|---|---|
+| WIBO-10 Jahresrendite Ø / Median | +5,5 % / +4,6 % | +3,7 % / +4,0 % |
+| WIBO-10 Vola | 17,0 % | 17,3 % |
+| WIBO-10 je Saison Ø / SD | +1,3 % / 8,3 % | +1,1 % / 6,0 % |
+| Einzelaktien w10 p10 / p90 | −37,6 % / +40,8 % | −37,1 % / +35,0 % |
+| Einzelaktien mid p10 / p90 | −30,7 % / +42,2 % | −31,7 % / +35,7 % |
+| Einzelaktien small p10 / p90 | −26,5 % / +39,2 % | −28,8 % / +42,0 % |
+| Rating hoch / runter je Jahr | 4,5 / 9,7 | 5,9 / 12,4 |
+| Änderung Ø-Note je Jahr | −0,14 | −0,08 |
+| Hochzinsfirmen am Jahresende | 9–19 | 10–21 |
+| Insolvenzen je Jahr | 0,5 | 0,3 |
+| NPC-Strategiewechsel je Jahr | – | 16,0 (9–27) |
+| NPC-Vorstandswechsel je Jahr | – | 11,1 (1–23), davon 4,5 Kassenstürze |
+| Wechsel im Lebenszyklus je Jahr | – | 12,8 (0–27) |
+
+- Phasen am Jahresende (Ø von rund 65 Firmen): reif 23,5, Wachstum 19,4, jung 14,7 (vor allem Börsengänge),
+  Niedergang 7,0, Erneuerung 0,8. Strategien: Wachstum 22,8, Sparkurs 17,2, Zukäufe 12,7, Dividende 10,8, Umbau 1,8.
+- Die Indexrendite schwankt zwischen Varianten mit denselben Seeds um einige Prozentpunkte, weil jede Änderung die Pfade
+  verschiebt (Zwischenstände dieser Arbeit: +10,8 % ohne Zentrierung von Ausschüttung und Verschuldung, +5,9 % mit
+  Zentrierung, +3,7 % mit kleineren Verschuldungsfaktoren und bereinigter Ertragskraft). Ein systematischer Effekt ist bei
+  24 Spieljahren nicht zu erkennen.
+- Etwas mehr Ratingbewegung ist gewollt: Strategien mit höherem Verschuldungsziel bauen Schulden auf, Sparkurs und Umbau ab.
+
+**Tests:** `npcstrat.test.js` (Anlage und Reproduzierbarkeit, Zentrierung, Ausschüttung und Verschuldungsziel, Sperrfrist
+und Hauptschalter, Umbau mit Sonderaufwand ohne Überraschung und bereinigter Bonität, Vorstandswechsel mit
+Unsicherheitsphase, Ausblicksschock mit Grenzen, Lebenszyklus Niedergang und Erneuerung, Gegenantrag Strategiewechsel mit
+Fondsstimmen und Annahme, verweigerte Entlastung mit großem und kleinem Block, Ansichten, Speichern und Laden alter Stände).
+`soak.test.js` und `test/prt2sim.js` laufen ohne NPC-Strategien, weil ihre Vergleichswerte auf den Kursverlauf ohne
+Strategien abgestimmt sind; der lange Soak (`scripts/soak.mjs`) prüft mit Strategien.
+
 ## 43. Unternehmen: Produkte & Forschung, Übernahmen aus der Lage, Firmenmeldungen aus echten Nachrichten (2026-12-09)
 
 Ziel: Computerfirmen (nicht `s.firm`) entwickeln sich nicht nur über Zufall, Konjunktur und Zufallsereignisse, sondern über

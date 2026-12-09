@@ -269,6 +269,8 @@ export class Portrait {
       head, kpi, quarters, years,
       // Spielerfirma (firmdepth.js): Produkte mit Phase, Marktanteil, Schlüsselpersonen, Meilenstein-Abzeichen
       firmDepth: s.firm ? safe(() => g.firm.publicInfo(sym)?.depth) ?? null : null,
+      // NPC-Firma (npcstrat.js): Strategie mit Begründung, Vorstand, Lebenszyklus
+      strategy: !s.firm && !delisted ? safe(() => g.npcStrat?.view?.(s)) ?? null : null,
       price: {
         series: bars.map((b) => [b[0], b[1]]), index: idxHist.filter((p) => p[0] >= firstDay), sector: sectorLine,
         year: hiLo(yearBars), season: hiLo(seasonBars), vola: fin(volaOf(closes.slice(-yearDays - 1), yearDays), 4), volaNow: delisted ? null : fin(safe(() => g.econ.volNow(s)), 4),
