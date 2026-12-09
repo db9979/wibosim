@@ -10,7 +10,7 @@ import { mio, card, help } from './firmfmt.js';
 const pc = (x, d = 0) => frac(x, d);
 const dis = (f) => (f.isFounder ? '' : ' disabled');
 const founderNote = (f) => (f.isFounder ? '' : '<p class="note small">Entscheidungen trifft der Gründer (Vorstand); Mitgründer sehen alles mit.</p>');
-const ST = { laeuft: 'läuft', fertig: 'fertig – geht zum Saisonwechsel in Betrieb', aktiv: 'in Betrieb', abgebrochen: 'abgebrochen' };
+const ST = { laeuft: 'läuft', fertig: 'fertig – geht mit dem nächsten Quartalsbericht in Betrieb', aktiv: 'in Betrieb', abgebrochen: 'abgebrochen' };
 const okMark = (ok) => (ok ? `<span class="up">${icon('check', { size: 13, label: 'erfüllt' })}</span>` : `<span class="down" aria-label="offen">–</span>`);
 const checkVal = (c) => (c.have == null ? '' : ['mcap', 'turn'].includes(c.id) ? ` (jetzt ${mio(c.have)})` : c.id === 'float' ? ` (jetzt ${pc(c.have)})` : ['rev', 'val'].includes(c.id) ? ` (jetzt ${esc(String(c.have).replace('.', ','))} Mio. €)` : ` (jetzt ${int(c.have)})`);
 const checksHtml = (cs, id) => `<ul class="plain small fgr-checks" id="${esc(id)}">${cs.map((c) => `<li>${okMark(c.ok)} ${esc(c.label)}${checkVal(c)}</li>`).join('')}</ul>`;
@@ -65,11 +65,11 @@ function longStartHtml(f, x) {
     const cost = k.abroad ? 'je nach Land' : mio(k.cost);
     const btn = k.abroad
       ? `<form class="inline-form fgr-abroad" data-kind="${esc(k.id)}"><label class="sr" for="fgrLand">Land</label><select id="fgrLand">${x.countries.map((c) => `<option value="${esc(c.id)}"${c.why ? ' disabled' : ''}>${esc(c.name)} – ${mio(c.cost)}${c.why ? ` (${esc(c.why)})` : ''}</option>`).join('')}</select><button type="submit" class="btn small"${blocked || !f.isFounder ? ' disabled' : ''}>Starten</button></form>`
-      : `<button type="button" class="btn small" data-act="fgrStart" data-kind="${esc(k.id)}" data-label="${esc(k.label)}" data-cost="${esc(cost)}" data-need="${int(k.need)}"${blocked ? ' disabled' : dis(f)}>Starten</button>`;
+      : `<button type="button" class="btn small" data-act="fgrStart" data-kind="${esc(k.id)}" data-label="${esc(k.label)}" data-cost="${esc(cost)}" data-need="${int(k.need)}"${blocked ? ' disabled' : dis(f)}>Starten</button>${x.credit ? ` <button type="button" class="btn small ghost" data-act="fgrStart" data-credit="1" data-kind="${esc(k.id)}" data-label="${esc(k.label)}" data-cost="${esc(cost)}" data-fee="${esc(mio(k.cost * x.credit.fee))}" data-need="${int(k.need)}"${blocked || x.credit.why ? ' disabled' : dis(f)} title="${esc(x.credit.why ?? `Ohne Quartalsbudget, Gebühr ${pc(x.credit.fee)} der Startkosten`)}">Mit Investitionskredit</button>` : ''}`;
     return `<li class="fgr-kind"><p><b>${esc(k.label)}</b> <span class="muted small">ab ${esc(k.tier)} · ${int(k.need)} Quartale · Start ${cost}, dann etwa ${mio(k.run)} je Quartal · Verzögerungsrisiko ${pc(k.delay)} je Quartal</span></p>
       <p class="small">${esc(k.text)}</p>${blocked ? `<p class="small muted">${esc(blocked)}</p>` : ''}${btn}</li>`;
   }).join('');
-  return card('fgrLong', `Langzeitprojekte <span class="muted small">${int(L?.list?.length ?? 0)} von ${int(L?.max ?? 0)}</span>`, `<p class="small">Große Vorhaben über mehrere Quartale: Die Kosten fallen jetzt an, die Wirkung beginnt erst mit dem Saisonwechsel nach der Fertigstellung – dafür dauerhaft. Fortschritt gibt es je Quartalsbericht; verzögert sich ein Quartal, laufen die Kosten weiter. Beschleunigen lässt sich nichts.</p>
+  return card('fgrLong', `Langzeitprojekte <span class="muted small">${int(L?.list?.length ?? 0)} von ${int(L?.max ?? 0)}</span>`, `<p class="small">Große Vorhaben über mehrere Quartale: Die Kosten fallen jetzt an, die volle Wirkung beginnt mit dem Quartal nach der Fertigstellung – dafür dauerhaft. Mit jedem Quartal Fortschritt preist der Markt schon einen Teil ein. Fortschritt gibt es je Quartalsbericht; verzögert sich ein Quartal, laufen die Kosten weiter. Beschleunigen lässt sich nichts.${x.credit ? ` Statt aus dem Quartalsbudget lässt sich der Start über einen Investitionskredit bezahlen (Gebühr ${pc(x.credit.fee)} der Startkosten, erhöht die Schulden; nur bei ordentlicher Bonität)${x.credit.why ? ` – gerade nicht: ${esc(x.credit.why)}` : ''}.` : ''}</p>
     <ul class="plain fgr-kinds">${kinds}</ul>${L ? `<p class="small muted">Dauerhafte Wirkung bisher: Gewinnniveau +${pc(L.k, 1)} (höchstens ${pc(L.capK)}), Wachstum +${pc(L.g, 1)} je Jahr.</p>` : ''}${founderNote(f)}`);
 }
 
@@ -104,7 +104,8 @@ export function initFirmGrowth({ run }) {
     if (!a || a.disabled) return;
     const d = a.dataset;
     if (d.act === 'fgrStart') {
-      if (await ask({ title: `${d.label} starten?`, text: `Kostet jetzt ${d.cost} aus dem Quartalsbudget, dazu laufende Kosten je Quartal. ${d.need} Quartale Fortschritt (Verzögerungen möglich); die Wirkung beginnt erst mit dem Saisonwechsel nach der Fertigstellung.`, ok: 'Starten' })) run('firmGrowth', { op: 'start', kind: d.kind }, `${d.label} gestartet.`);
+      const cr = d.credit === '1';
+      if (await ask({ title: `${d.label} starten${cr ? ' (Investitionskredit)' : ''}?`, text: `Kostet jetzt ${d.cost}${cr ? ` über einen Kredit der Bank (Gebühr ${d.fee}, die Schulden steigen)` : ' aus dem Quartalsbudget'}, dazu laufende Kosten je Quartal. ${d.need} Quartale Fortschritt (Verzögerungen möglich); einen Teil der Wirkung preist der Markt mit jedem Fortschritt ein, voll wirkt es ab dem Quartal nach der Fertigstellung.`, ok: 'Starten' })) run('firmGrowth', { op: 'start', kind: d.kind, ...(cr ? { finance: 'kredit' } : {}) }, `${d.label} gestartet.`);
     } else if (d.act === 'fgrStop') {
       if (await ask({ title: `${d.name} abbrechen?`, text: `Die bisherigen Kosten (${d.spent}) sind verloren; eine Wirkung gibt es nicht.`, ok: 'Abbrechen', danger: true })) run('firmGrowth', { op: 'stop', id: d.id }, `${d.name} abgebrochen.`);
     }
@@ -121,7 +122,7 @@ export function initFirmGrowth({ run }) {
       e.preventDefault();
       const sel = fm.querySelector('select');
       const name = sel.selectedOptions[0]?.textContent ?? '';
-      if (await ask({ title: 'Auslandsniederlassung starten?', text: `${name}. Kosten jetzt, dazu laufende Kosten je Quartal; nach der Fertigstellung kommt der Markt zum Saisonwechsel dazu – auch über die Höchstzahl der Auslandsmärkte hinaus.`, ok: 'Starten' })) run('firmGrowth', { op: 'start', kind: 'ausland', country: sel.value }, 'Auslandsniederlassung gestartet.');
+      if (await ask({ title: 'Auslandsniederlassung starten?', text: `${name}. Kosten jetzt, dazu laufende Kosten je Quartal; nach der Fertigstellung kommt der Markt mit dem nächsten Quartalsbericht dazu – auch über die Höchstzahl der Auslandsmärkte hinaus.`, ok: 'Starten' })) run('firmGrowth', { op: 'start', kind: 'ausland', country: sel.value }, 'Auslandsniederlassung gestartet.');
     }
   });
 }

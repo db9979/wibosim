@@ -27,6 +27,7 @@ import { initFirmPlus } from './firmplus.js';   // [Paket Strategie]
 import { initFirmGrowth } from './firmgrowth.js';   // Wachstum über Saisons
 import { legacyAreaHtml, legacyBadge, playerLegacyHtml, initFirmLegacy } from './firmlegacy.js';   // [Vermächtnis] Chronik, Tradition, Nachfolge
 import { initFirmNet } from './firmnet.js';   // Mentoring, Wirtschaftsrat
+import { riskBanners } from './firmrisk.js';   // Vorstandsanlass und Bankgespräch oben in der Übersicht
 
 const STATUS = { startup: 'Startup', ipo: 'Zeichnung läuft', listed: 'an der Börse', closed: 'beendet' };
 const ENDED = {
@@ -243,6 +244,7 @@ function roadHtml(f, v) {
 function cockpitHtml(f, v) {
   const x = f.info ?? {};
   return `${crisisBanner(f)}
+    ${riskBanners(f)}
     ${loopHtml(f)}
     ${stepsHtml(f)}
     <div class="grid2 firm-cockpit">${todoHtml(f)}${kpisHtml(f)}</div>

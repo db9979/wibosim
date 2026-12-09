@@ -85,6 +85,24 @@ export function book(F, pf, s, real) {
 }
 /** Gewinnniveau dauerhaft ändern (k = relative Änderung) */
 export function level(s, k) { if (s?.fund && Number.isFinite(k) && k) s.fund.consensus = Math.max(0.01, s.fund.consensus * (1 + k)); }
+/**
+ * Laufende Kosten als Gewinnniveau (BALANCING 36): Werbung (R.ADS cost) und Fixkosten je weiterem Standort (R.SITE_RUN).
+ * Der Markt preist sie ein wie Löhne – vorher liefen Werbekosten als Barbuchung (1 : 1), die Wirkung der Marke aber über
+ * das Gewinnniveau (etwa 60-fach). pf.run merkt, was schon im Gewinnniveau steckt; ältere Stände ziehen beim ersten
+ * Abgleich nach.
+ */
+export function runTarget(pf) { return { ads: R.ADS[pf.brand?.ads]?.cost ?? 0, sites: Math.max(0, (pf.sites?.length ?? 1) - 1) * R.SITE_RUN }; }
+export function syncRun(F, pf, s) {
+  if (!s?.fund) return;
+  const t = runTarget(pf);
+  pf.run ??= { ads: 0, sites: 0 };
+  for (const k of ['ads', 'sites']) {
+    const cur = pf.run[k] ?? 0;
+    if (Math.abs(t[k] - cur) < 1e-9) continue;
+    mut(F, pf, s, () => level(s, (1 - t[k]) / (1 - cur) - 1), k === 'ads' ? 'marke' : 'standorte');
+    pf.run[k] = t[k];
+  }
+}
 function decide(F, pf, kind, text) { F.logDecision(pf, { kind, text }); }
 function news(F, pf, title, sentiment = 0, extra = {}) {
   const g = F.g;
@@ -102,8 +120,25 @@ function founderOnly(F, p) {
   return { pf, s };
 }
 
+/** Gründer aus Fleisch und Blut (KI-Rivalen entscheiden sofort, ohne Frist) */
+export const human = (F, pf) => !F.g.players.get(pf.owner)?.rival;
+/**
+ * Frist „bis heute 20 Uhr“ (Zeitstempel): ab 18 Uhr gilt der nächste Abend. Im Zeitraffer ein halber Handelstag. Fällig
+ * gewordene Entscheidungen setzt der nächste Tagestakt um (vor dem Handel).
+ */
+export function dueEvening(F) {
+  const c = F.g.clock, now = c?.now?.() ?? Date.now();
+  if (!c?.eveningSlot || c.turbo) return now + Math.max(1000, Math.round((F.cfg.dayMs ?? 60_000) / 2));
+  return c.eveningSlot(now + 2 * 3_600_000);
+}
+/** Erfolgschance der Stufe i eines Projekts (laufende Stufe mit Befund und Stufenentscheidung) */
+export function stagePOf(pf, x, i = x.stage, o = {}) {
+  const cur = i === x.stage;
+  return R.stageP(x.kind, i, { budget: x.budget, size: x.size, mood: pf.staff?.mood ?? 60, accel: x.accel, bonus: R.keyBonus(pf), signal: cur ? x.signal ?? null : null, choice: cur ? x.mode ?? null : null, ...o });
+}
+
 // ====================================================================== 1. Projekte
-/** Projekt starten, Budget ändern, beschleunigen oder abbrechen. o: {op, size, budget, id} */
+/** Projekt starten, Budget ändern, beschleunigen, Stufe entscheiden oder abbrechen. o: {op, size, budget, id, choice} */
 export function project(F, p, o = {}) {
   const { pf, s } = founderOnly(F, p);
   const op = String(o.op ?? 'start');
@@ -123,6 +158,12 @@ export function project(F, p, o = {}) {
   if (!x) throw new Error('Unbekanntes Projekt');
   if (x.jv && !x.jv.lead && op !== 'stop') throw new Error('Das Joint Venture steuert der Partner, der es vorgeschlagen hat');
   const k = R.kindOf(pf.sector);
+  if (op === 'stage') {
+    stageChoice(F, pf, s, x, String(o.choice ?? ''), o);
+    F.touch();
+    return F.view(p);
+  }
+  if (x.pick && op !== 'stop') throw new Error('Erst die Stufenentscheidung treffen – wie geht es nach dem Befund weiter?');
   if (op === 'budget') {
     const budget = String(o.budget ?? '');
     if (!R.PROJ_BUDGET[budget] || budget === x.budget) throw new Error('Bitte ein anderes Budget wählen');
@@ -205,7 +246,7 @@ export function stageWindow(F, pf, s, x) {
     x.endBy = 'tage';
     return x;
   }
-  if (!Number.isFinite(x.stageEnd)) x.stageEnd = x.stageStart + R.stageDays(x.kind, x.stage, { size: x.size, budget: x.budget, qd: F.cfg.quarterDays ?? 21 });
+  if (!Number.isFinite(x.stageEnd)) x.stageEnd = x.stageStart + R.stageDays(x.kind, x.stage, { size: x.size, budget: x.budget, choice: x.mode ?? null, qd: F.cfg.quarterDays ?? 21 });
   return x;
 }
 /** Joint Venture: Fenster der laufenden Stufe auf die Partnerseite übertragen */
@@ -242,7 +283,7 @@ function describe(F, pf, x) {
  */
 function decideDue(F, pf, s) {
   for (const x of [...pf.projects]) {
-    if ((x.jv && !x.jv.lead) || !Number.isFinite(x.stageEnd) || F.g.day < x.stageEnd) continue;
+    if ((x.jv && !x.jv.lead) || x.pick || !Number.isFinite(x.stageEnd) || F.g.day < x.stageEnd) continue;
     decideStage(F, pf, s, x);
   }
 }
@@ -254,24 +295,61 @@ function decideStage(F, pf, s, x) {
   let ok = true;
   for (let i = 0; i < steps && ok; i++) {
     const st = R.STAGES[x.kind][x.stage];
-    ok = Math.random() < R.stageP(x.kind, x.stage, { budget: x.budget, mood: pf.staff.mood, accel: x.accel, bonus: R.keyBonus(pf) });
+    ok = Math.random() < stagePOf(pf, x);
     if (!ok) { fail(F, pf, x, st); break; }
     x.stage++;
+    x.signal = null; x.mode = null;
     if (x.stage >= R.STAGES[x.kind].length) { launch(F, pf, s, x); ok = false; break; }
   }
   if (ok && pf.projects.includes(x)) {
     x.accel = false;
-    x.due = pf.reports + 1;
-    x.stageStart = F.g.day;
-    x.stageEnd = null;
-    x.mid = null;
-    stageWindow(F, pf, s, x);   // eigene Laufzeit der neuen Stufe
-    const st = R.STAGES[x.kind][x.stage];
-    payStage(F, pf, s, x, R.stageCost(x.kind, x.stage, { size: x.size, budget: x.budget }));
-    x.desc = `${x.name}: ${R.STAGES[x.kind][x.stage - 1].label} bestanden, jetzt ${st.label}.`;
-    if (x.jv) partnerSync(F, x, (q, qs, y) => { y.stage = x.stage; y.due = x.due; y.stageStart = x.stageStart; y.stageEnd = x.stageEnd; y.endBy = 'tage'; y.mid = null; y.desc = x.desc; payStage(F, q, qs, y, R.stageCost(y.kind, y.stage, { size: y.size, budget: y.budget })); });
-    F.tell(pf, `Projekt ${x.name}: Stufe geschafft`, `${R.STAGES[x.kind][x.stage - 1].label} bestanden – weiter mit ${st.label}. Die nächste Entscheidung fällt an Handelstag ${x.stageEnd} (in ${x.stageEnd - F.g.day} Handelstagen).`);
+    // Stufenentscheidung (BALANCING 36): Befund der bestandenen Stufe, dann wählt der Vorstand bis zum Abend, wie es
+    // weitergeht. KI-Rivalen gehen sofort nach Plan weiter.
+    x.signal = R.drawSignal();
+    if (human(F, pf) && F.cfg.firmStageChoice !== false) { openPick(F, pf, x); return; }
+    nextStage(F, pf, s, x, 'plan');
   }
+}
+/** Stufenentscheidung eröffnen: Befund melden, Frist bis zum Abend */
+function openPick(F, pf, x) {
+  const prev = R.STAGES[x.kind][x.stage - 1], st = R.STAGES[x.kind][x.stage], sig = R.STAGE_SIGNAL[x.signal] ?? R.STAGE_SIGNAL.ordentlich;
+  x.pick = { stage: x.stage, day: F.g.day, dueAt: dueEvening(F) };
+  x.desc = `${x.name}: ${prev.label} bestanden, Befund ${sig.label} – der Vorstand entscheidet, wie es mit ${st.label} weitergeht.`;
+  diagFirm(F, pf, 'stufenwahl');
+  F.tell(pf, `Projekt ${x.name}: ${prev.label} bestanden – wie weiter?`, `Befund ${sig.label}: ${sig.text} Wählt bis heute Abend (20 Uhr), wie es mit ${st.label} weitergeht: zügig (kürzer, riskanter), wie geplant oder gründlich (teurer, sicherer) – oder das Projekt beenden. Ohne Wahl geht es wie geplant weiter.`);
+}
+/** nächste Stufe beginnen (nach der Stufenentscheidung bzw. sofort) */
+function nextStage(F, pf, s, x, choice) {
+  x.pick = null;
+  x.mode = choice && choice !== 'plan' && R.STAGE_CHOICE[choice] ? choice : null;
+  x.due = pf.reports + 1;
+  x.stageStart = F.g.day;
+  x.stageEnd = null;
+  x.mid = null;
+  stageWindow(F, pf, s, x);   // eigene Laufzeit der neuen Stufe
+  const st = R.STAGES[x.kind][x.stage];
+  payStage(F, pf, s, x, R.stageCost(x.kind, x.stage, { size: x.size, budget: x.budget, choice: x.mode }));
+  x.desc = `${x.name}: ${R.STAGES[x.kind][x.stage - 1].label} bestanden, jetzt ${st.label}${x.mode ? ` (${R.STAGE_CHOICE[x.mode].label.toLowerCase()})` : ''}.`;
+  if (x.jv) partnerSync(F, x, (q, qs, y) => { y.stage = x.stage; y.due = x.due; y.stageStart = x.stageStart; y.stageEnd = x.stageEnd; y.endBy = 'tage'; y.mid = null; y.desc = x.desc; y.mode = x.mode; y.signal = x.signal; payStage(F, q, qs, y, R.stageCost(y.kind, y.stage, { size: y.size, budget: y.budget, choice: y.mode })); });
+  F.tell(pf, `Projekt ${x.name}: Stufe geschafft`, `${R.STAGES[x.kind][x.stage - 1].label} bestanden – weiter mit ${st.label}${x.mode ? ` (${R.STAGE_CHOICE[x.mode].label})` : ''}. Die nächste Entscheidung fällt an Handelstag ${x.stageEnd} (in ${x.stageEnd - F.g.day} Handelstagen), Erfolgschance etwa ${pctS(stagePOf(pf, x))}.`);
+}
+/** Stufenentscheidung des Vorstands (bzw. „wie geplant“ nach Fristablauf) */
+function stageChoice(F, pf, s, x, choice, o = {}) {
+  if (!x.pick) throw new Error('Für dieses Projekt steht gerade keine Stufenentscheidung an');
+  if (!R.STAGE_CHOICE[choice]) throw new Error('Bitte wählen, wie es weitergeht');
+  const now = F.g.clock?.now?.() ?? Date.now();
+  if (!o.auto && now > x.pick.dueAt) { nextStage(F, pf, s, x, 'plan'); F.touch(); throw new Error('Die Frist ist abgelaufen – das Projekt läuft wie geplant weiter'); }
+  if (choice === 'stopp') {
+    endProject(F, pf, x, 'abgebrochen');
+    if (x.jv) { const q = F.get(x.jv.partner); const y = q?.projects?.find((z) => z.id === x.id); if (y) endProject(F, q, y, 'abgebrochen', { quiet: true }); }
+    return;
+  }
+  // Mehrkosten von „gründlich“ ziehen aus dem Quartalsbudget (Überziehen nur mit Zustimmung)
+  const extra = R.stageCost(x.kind, x.stage, { size: x.size, budget: x.budget, choice }) - R.stageCost(x.kind, x.stage, { size: x.size, budget: x.budget });
+  const over = !o.auto && extra > 0 ? P.gate(F, pf, s, extra * (x.jv ? x.jv.E * x.jv.share : qE(s)), o) : 0;
+  decide(F, pf, 'project', `Projekt ${x.name}: ${o.auto ? 'Frist verstrichen – ' : ''}${R.STAGE_CHOICE[choice].label} (Befund ${R.STAGE_SIGNAL[x.signal]?.label ?? '–'})`);
+  nextStage(F, pf, s, x, choice);
+  P.charge(F, pf, s, over, `Projekt ${x.name} gründlich`);
 }
 /** Zwischenbericht zur Halbzeit jeder Stufe (einmal je Stufe), damit Gründer den Stand kennen, bevor entschieden wird */
 function midReports(F, pf) {
@@ -283,7 +361,7 @@ function midReports(F, pf) {
     x.mid = x.stage;
     diagFirm(F, pf, 'zwischenbericht');
     const st = R.STAGES[x.kind][x.stage];
-    const p = R.stageP(x.kind, x.stage, { budget: x.budget, mood: pf.staff.mood, accel: x.accel, bonus: R.keyBonus(pf) });
+    const p = stagePOf(pf, x);
     F.tell(pf, `Projekt ${x.name}: Zwischenbericht`, `${st.label}: Halbzeit. Die Entscheidung fällt an Handelstag ${x.stageEnd} (noch ${left} Handelstage), Erfolgschance derzeit ${pctS(p)}${x.accel ? ' – beschleunigt, die nächste Stufe wird gleich mit entschieden' : ''}. Mehr Budget (Meine Firma → Geschäft) verkürzt die Reststufe.`);
   }
 }
@@ -302,14 +380,20 @@ function fail(F, pf, x, st) {
   F.tell(pf, `Projekt ${x.name} gescheitert`, `${st.label} nicht bestanden. Die bisherigen Entwicklungskosten (${mio(x.spent)}) sind abgeschrieben.`);
   if (x.jv) partnerSync(F, x, (q, qs, y) => { endProject(F, q, y, 'gescheitert'); F.tell(q, `Joint Venture ${x.name} gescheitert`, `${st.label} nicht bestanden.`); });
 }
+/** eigene Produkte am Markt, die noch nicht im Rückgang sind (Marktsättigung) */
+export function activeProducts(pf) {
+  return (pf.products ?? []).filter((p) => R.prodCurve((pf.reports ?? 0) - (p.r0 ?? pf.reports ?? 0), p.care ?? 0).phase !== 'rueckgang').length;
+}
 function launch(F, pf, s, x) {
   const g = F.g;
   // Wettbewerb: hat eine andere Spielerfirma derselben Branche gerade ein Produkt gebracht, teilt man sich den Markt
   const rival = F.active().some((q) => q !== pf && q.sector === pf.sector && q.lastLaunch != null && g.day - q.lastLaunch <= (F.cfg.quarterDays ?? 21) && (!x.jv || q.id !== x.jv.partner));
   const kRival = rival ? R.PROJ_RIVAL_K : 1;
-  const k = R.PROJ_SIZE[x.size]?.k ?? 1;
+  const k = R.PROJ_SIZE[x.size]?.gain ?? 1;
+  // Marktsättigung: eigene Produkte am Markt (nicht im Rückgang) teilen sich die Kundschaft (BALANCING 36)
+  const sat = R.satK(activeProducts(pf));
   // Tiefe (firmdepth.js): aus dem Projekt wird ein Produkt mit Lebenszyklus – Anlauf sofort, volle Wirkung in der Reife
-  const peakE = R.PROD_PEAK[x.kind] * k * kRival;
+  const peakE = R.PROD_PEAK[x.kind] * k * kRival * sat;
   const gainE = peakE * R.prodCurve(0).w;
   const apply = (q, qs, share) => {
     const eNow = qE(qs);
@@ -323,7 +407,7 @@ function launch(F, pf, s, x) {
   endProject(F, pf, x, 'erfolgreich eingeführt');
   if (prod && pf.projDone?.[0]) pf.projDone[0].prod = prod.id;   // Zeitleiste: Verweis aufs Produkt
   news(F, pf, `${pf.name}: ${x.kind === 'pharma' ? `${x.name} erhält die Zulassung` : `Markteinführung von ${x.name} gelungen`}${rival ? ' – Wettbewerber drängen gleichzeitig auf den Markt' : ''}`, 0.3, { chronicle: 'board', short: `${x.name} eingeführt` });
-  F.tell(pf, `Projekt ${x.name} erfolgreich`, `Die Markteinführung ist gelungen. Aus dem Projekt wird ein Produkt: Im Anlauf steigt das Gewinnniveau um etwa ${pctS(gainE * (x.jv?.share ?? 1), 1)}, in der Reife um bis zu ${pctS(peakE * (x.jv?.share ?? 1), 1)}${rival ? ' (weniger, weil ein Wettbewerber gleichzeitig startet)' : ''}. Den Lebenszyklus siehst du unter „Produkte“.`);
+  F.tell(pf, `Projekt ${x.name} erfolgreich`, `Die Markteinführung ist gelungen. Aus dem Projekt wird ein Produkt: Im Anlauf steigt das Gewinnniveau um etwa ${pctS(gainE * (x.jv?.share ?? 1), 1)}, in der Reife um bis zu ${pctS(peakE * (x.jv?.share ?? 1), 1)}${rival ? ' (weniger, weil ein Wettbewerber gleichzeitig startet)' : ''}${sat < 1 ? ' – eure übrigen Produkte teilen sich dieselbe Kundschaft' : ''}. Den Lebenszyklus siehst du unter „Produkte“.`);
   if (x.jv) partnerSync(F, x, (q, qs, y) => { const pr = apply(q, qs, y.jv.share); endProject(F, q, y, 'erfolgreich eingeführt'); if (pr && q.projDone?.[0]) q.projDone[0].prod = pr.id; F.tell(q, `Joint Venture ${x.name} erfolgreich`, 'Die Markteinführung ist gelungen.'); });
 }
 
@@ -445,6 +529,7 @@ export function site(F, p, o = {}) {
     const E = qE(s);
     pf.sites = pf.sites.filter((y) => y !== x);
     mut(F, pf, s, () => { book(F, pf, s, -R.SITE_CLOSE * E); level(s, R.siteMargin(pf.sites).margin / old - 1); }, 'standorte');
+    syncRun(F, pf, s);   // Fixkosten des Standorts fallen weg
     F.regrow(pf);
     decide(F, pf, 'site', `Standort ${R.REGIONS[x.region].label} geschlossen`);
     if (pf.status === 'listed') news(F, pf, `${pf.name} schließt den Standort ${R.REGIONS[x.region].label}`, -0.05);
@@ -457,6 +542,7 @@ export function openSite(F, pf, s, r) {
   const E = qE(s);
   pf.sites.push({ region: r, main: false, day: F.g.day, cost: Math.round(R.SITE_OPEN * E) });   // cost: für die Fehlerkorrektur
   mut(F, pf, s, () => { book(F, pf, s, -R.SITE_OPEN * E); level(s, R.siteMargin(pf.sites).margin / old - 1); }, 'standorte');
+  syncRun(F, pf, s);   // laufende Fixkosten des neuen Standorts
   P.spend(F, pf, s, R.SITE_OPEN * E, 'standorte');
   F.regrow(pf);
   decide(F, pf, 'site', `Neuer Standort: ${R.REGIONS[r].label} (${mio(R.SITE_OPEN * E)})`);
@@ -504,7 +590,7 @@ export function hedge(F, p, o = {}) {
   const notional = frac * R.exposure(pf.sector, inst) * E;
   const days = qn * (F.cfg.quarterDays ?? 21);
   const lock = hedgeForward(F, inst, days);
-  const fee = R.HEDGE_FEE * notional * R.keyHedge(pf);   // Finanzvorstand senkt die Bankgebühr
+  const fee = R.HEDGE_FEE * qn * notional * R.keyHedge(pf);   // je Quartal Laufzeit; der Finanzvorstand senkt die Bankgebühr
   mut(F, pf, s, () => book(F, pf, s, -fee), 'absicherung');
   const h = { id: uid(3), inst, side, frac, notional: Math.round(notional), lock, day: F.g.day, due: F.g.day + days, fee: Math.round(fee) };
   pf.hedges.push(h);
@@ -540,20 +626,19 @@ function quarterEnergy(F, pf, s) {
 
 // ====================================================================== 8. Marke und Investorentag
 export function brand(F, p, o = {}) {
-  const { pf } = founderOnly(F, p);
+  const { pf, s } = founderOnly(F, p);
   const ads = String(o.ads ?? '');
   if (!R.ADS[ads] || ads === pf.brand.ads) throw new Error('Bitte ein anderes Werbebudget wählen');
   decide(F, pf, 'brand', `Werbebudget: ${R.ADS[ads].label}`);
   pf.brand.ads = ads;
+  syncRun(F, pf, s);   // laufende Werbekosten als Gewinnniveau – der Markt preist sie sofort ein
   F.touch();
   return F.view(p);
 }
 function quarterBrand(F, pf, s) {
   const g = F.g;
   const climate = g.pop?.on ? g.pop.climateNow?.() ?? 0 : 0;
-  const E = qE(s);
-  const ad = R.ADS[pf.brand.ads] ?? R.ADS.keins;
-  if (ad.cost) { mut(F, pf, s, () => book(F, pf, s, -ad.cost * E), 'marke'); P.spend(F, pf, s, ad.cost * E, 'marke'); }
+  syncRun(F, pf, s);   // Werbung und Standorte: laufende Kosten im Gewinnniveau (ältere Stände ziehen nach)
   const t = clamp(R.brandTarget(pf.brand.ads, climate) + R.keyBrand(pf), 10, 95);   // Vertriebsvorstand stärkt die Marke
   pf.brand.value = Math.round(clamp(pf.brand.value + 0.3 * (t - pf.brand.value), 0, 100) * 10) / 10;
   const m = R.brandMult(pf.brand.value, pf.sector);
@@ -654,6 +739,9 @@ export function day(F, pf) {
   const s = F.stockOf(pf);
   if (!s?.fund) return;
   for (const x of pf.projects) stageWindow(F, pf, s, x);
+  // Stufenentscheidung nicht getroffen: nach der Frist geht es wie geplant weiter
+  const now = g.clock?.now?.() ?? Date.now();
+  for (const x of [...pf.projects]) if (x.pick && (now >= x.pick.dueAt || g.day > x.pick.day)) stageChoice(F, pf, s, x, 'plan', { auto: true });   // spätestens am nächsten Handelstag
   decideDue(F, pf, s);
   midReports(F, pf);
   if (pf.crisis && g.day >= pf.crisis.due) settleCrisis(F, pf, s, null, true);
@@ -718,7 +806,7 @@ export function timeline(F, pf, s, x) {
   const total = decide != null ? Math.max(1, decide - start) : null;
   const left = decide != null ? Math.max(0, decide - g.day) : null;
   const base = x.jv ? x.jv.E * x.jv.share : qE(s);
-  const opt = { budget: x.budget, mood: pf.staff.mood, bonus: R.keyBonus(pf) };
+  const opt = {};
   const accelTo = x.accel ? Math.min(st.length - 1, x.stage + 1) : x.stage;
   const qd = Math.max(1, F.cfg.quarterDays ?? 21);
   let reach = 1;
@@ -728,7 +816,7 @@ export function timeline(F, pf, s, x) {
     const status = i < x.stage ? 'done' : i <= accelTo ? 'now' : 'open';
     const paid = x.paid ? x.paid[i] ?? (status === 'open' ? null : 0) : null;
     const exp = Math.round(R.stageCost(x.kind, i, { size: x.size, budget: x.budget }) * base);
-    const p = status === 'done' ? null : r2(R.stageP(x.kind, i, { ...opt, accel: x.accel && i <= accelTo }));
+    const p = status === 'done' ? null : r2(stagePOf(pf, x, i, { ...opt, accel: x.accel && i <= accelTo }));
     if (p != null) reach *= p;
     if (status === 'open' && at != null) at += Math.max(R.STAGE_MIN_DAYS, Math.round(R.stageQuarters(x.kind, i, { size: x.size, budget: x.budget }) * qd));
     const end = status === 'done' ? null : at;
@@ -763,6 +851,20 @@ function doneView(pf) {
   });
 }
 
+/** offene Stufenentscheidung für die Ansicht: Befund, Frist, je Wahl Kosten (€), Chance und Laufzeit der nächsten Stufe */
+function pickView(F, pf, x, E) {
+  if (!x.pick) return null;
+  const base = x.jv ? x.jv.E * x.jv.share : E;
+  const qd = Math.max(1, F.cfg.quarterDays ?? 21);
+  const sig = R.STAGE_SIGNAL[x.signal] ?? R.STAGE_SIGNAL.ordentlich;
+  return {
+    stage: R.STAGES[x.kind][x.stage]?.label ?? '–', signal: x.signal, signalLabel: sig.label, signalText: sig.text, dueAt: x.pick.dueAt,
+    options: Object.entries(R.STAGE_CHOICE).map(([id, c]) => (id === 'stopp'
+      ? { id, label: c.label, short: c.short, cost: 0, p: null, days: null, spent: Math.round(x.spent ?? 0) }
+      : { id, label: c.label, short: c.short, cost: Math.round(R.stageCost(x.kind, x.stage, { size: x.size, budget: x.budget, choice: id }) * base), p: r2(stagePOf(pf, x, x.stage, { choice: id })), days: Math.max(R.STAGE_MIN_DAYS, Math.round(R.stageQuarters(x.kind, x.stage, { size: x.size, budget: x.budget, choice: id }) * qd)) })),
+  };
+}
+
 // ====================================================================== Ansichten
 const moodText = (m) => (m >= 70 ? 'sehr gut' : m >= 50 ? 'gut' : m >= 35 ? 'angespannt' : 'schlecht');
 const brandText = (b) => (b >= 70 ? 'stark' : b >= 55 ? 'bekannt' : b >= 45 ? 'durchschnittlich' : 'schwach');
@@ -776,7 +878,7 @@ export function view(F, pf) {
   const projects = pf.projects.map((x) => {
     const st = R.STAGES[x.kind][x.stage];
     return { id: x.id, name: x.name, desc: x.desc, stage: x.stage, stages: R.STAGES[x.kind].map((y) => y.label), stageLabel: st?.label ?? '–', size: x.size, budget: x.budget, accel: x.accel, due: x.due, spent: x.spent,
-      p: r2(R.stageP(x.kind, x.stage, { budget: x.budget, mood: pf.staff.mood, accel: x.accel, bonus: R.keyBonus(pf) })), nextCost: Math.round(R.stageCost(x.kind, Math.min(x.stage + 1, R.STAGES[x.kind].length - 1), { size: x.size, budget: x.budget }) * (x.jv ? x.jv.E * x.jv.share : E)),
+      p: r2(stagePOf(pf, x)), pick: pickView(F, pf, x, E), mode: x.mode ?? null, signal: x.signal ?? null, nextCost: Math.round(R.stageCost(x.kind, Math.min(x.stage + 1, R.STAGES[x.kind].length - 1), { size: x.size, budget: x.budget }) * (x.jv ? x.jv.E * x.jv.share : E)),
       jv: x.jv ? { partner: F.get(x.jv.partner)?.name ?? '–', share: x.jv.share, lead: !!x.jv.lead } : null, tl: timeline(F, pf, s, x), stageStart: x.stageStart, stageEnd: x.stageEnd ?? null };
   });
   const C = pf.crisis ? R.CRISES[pf.crisis.kind] : null;
@@ -784,7 +886,8 @@ export function view(F, pf) {
   return {
     E: Math.round(E), vq: Math.round(vq),
     projects, projMax: (F.cfg.firmProjMax ?? R.PROJ_MAX) + GR.projBonus(F, pf), projDone: doneView(pf), long: GR.longView(F, pf, s),
-    ev: Object.fromEntries(Object.keys(R.PROJ_SIZE).map((k) => [k, Math.round(R.projectEV(R.kindOf(pf.sector), { size: k, mood: pf.staff.mood, vq: Math.min(120, vq) }).ev * E)])),
+    ev: Object.fromEntries(Object.keys(R.PROJ_SIZE).map((k) => [k, Math.round(R.projectEV(R.kindOf(pf.sector), { size: k, mood: pf.staff.mood, vq: Math.min(120, vq), products: activeProducts(pf) }).ev * E)])),
+    sat: r2(R.satK(activeProducts(pf))),
     crisis: C ? { id: pf.crisis.id, kind: pf.crisis.kind, title: C.title, text: C.text, story: pf.crisis.story ?? null, day: pf.crisis.day, due: pf.crisis.due, left: pf.crisis.due - g.day, pub: !!C.pub,
       options: C.options.map((o) => ({ id: o.id, label: o.label, short: o.short, cost: Math.round((o.cost ?? 0) * E * R.keyCrisis(pf)), worst: !!o.worst, exp: Math.round(R.optionCost(o, Math.min(120, vq)) * E) })) } : null,
     crises: pf.crises, fx: pf.fx.length,
@@ -872,6 +975,7 @@ export function adminUndo(F, pf, kind, id) {
     pf.sites = pf.sites.filter((y) => y !== x);
     // Eröffnungskosten zurück, Kosten- und Wachstumswirkung des Standorts wieder heraus – ohne Abfindung wie beim Schließen
     mut(F, pf, s, () => { book(F, pf, s, cost); level(s, R.siteMargin(pf.sites).margin / old - 1); });
+    syncRun(F, pf, s);
     F.regrow(pf);
     const what = `Standort ${R.REGIONS[x.region]?.label ?? x.region}`;
     decide(F, pf, 'site', `Spielleitung: ${what} zurückgenommen (Fehlerkorrektur), ${mio(cost)} erstattet`);

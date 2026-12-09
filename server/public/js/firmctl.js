@@ -13,6 +13,7 @@ import { p1TilesHtml, patentsTabHtml, clientsTabHtml } from './firmpaket1.js';  
 import { PLUS_SUBS, plusTabHtml, plusTilesHtml } from './firmplus.js';   // [Paket Strategie] Verantwortung, Tarif, Ausland, Töchter
 import { growthTabHtml, growthTileHtml, longProjHtml } from './firmgrowth.js';   // Wachstum über Saisons
 import { netPartnerHtml } from './firmnet.js';   // Mentoring, Liefernetz, Hinweis Wirtschaftsrat
+import { anlassHtml, bankHtml, pickHtml, riskAct } from './firmrisk.js';   // Vorstandsanlässe, Bank und Preisrisiko, Stufenwahl
 
 // Bereiche (Cockpit + Bereiche): Übersicht ist das Cockpit; die übrigen Bereiche bündeln die früheren Reiter. Alte
 // Reiter-Schlüssel (Posteingang, Lesezeichen) bleiben als Aliase gültig.
@@ -90,7 +91,7 @@ export function tilesHtml(f) {
 export function tabHtml(f, v, part = null) {
   const cat = v.ctlCatalog;
   if (!cat) return '';
-  if (tab === 'geld') return `${part ?? ''}<div class="grid2">${financeHtml(f, cat)}</div>${f.ctl ? buyTabHtml(f) : ''}`;
+  if (tab === 'geld') return `${part ?? ''}<div class="grid2">${financeHtml(f, cat)}${bankHtml(f)}</div>${f.ctl ? buyTabHtml(f) : ''}`;
   if (!f.ctl) return '';
   if (tab === 'strategie') return sub.strategie === 'wachstum' ? growthTabHtml(f) : plusTabHtml(f, sub.strategie);   // [Paket Strategie], Wachstum
   if (tab === 'team') return `<div class="grid2">${staffHtml(f, cat)}${sitesHtml(f, cat)}${keysCardHtml(f)}${payCardHtml(f)}</div>`;
@@ -98,7 +99,7 @@ export function tabHtml(f, v, part = null) {
   const k = sub.geschaeft;
   if (k === 'projekte') return `<div class="grid2">${projectsHtml(f, cat)}${longProjHtml(f)}</div>`;
   if (k === 'produkte') return productsTabHtml(f);
-  if (k === 'lage') return `<div class="grid2">${crisisHtml(f)}${tendersHtml(f, cat)}${energyHtml(f)}</div>`;
+  if (k === 'lage') return `<div class="grid2">${anlassHtml(f)}${crisisHtml(f)}${tendersHtml(f, cat)}${energyHtml(f)}</div>`;
   if (k === 'partner') return `<div class="grid2">${partnerHtml(f, cat)}${netPartnerHtml(f)}${competitionHtml(f)}${boardHtml(f)}</div>`;
   if (k === 'marke') return `<div class="grid2">${brandHtml(f, cat)}${shareMiniHtml(f)}${idayHtml(f, cat)}${pressHtml(f)}</div>`;
   if (k === 'patente') return patentsTabHtml(f);   // Paket 1
@@ -160,6 +161,7 @@ function projectsHtml(f, cat) {
   const list = c.projects.length ? c.projects.map((x) => `<div class="firm-proj" id="fpProj-${esc(x.id)}">
       <p><b>${esc(x.name)}</b>${x.jv ? ` <span class="badge-s">Joint Venture mit ${esc(x.jv.partner)} (${pc(x.jv.share)})</span>` : ''} <span class="muted small">${esc(cat.sizes.find((s) => s.id === x.size)?.label ?? x.size)}, Budget ${esc(cat.budgets.find((s) => s.id === x.budget)?.label ?? x.budget)}${x.accel ? ', beschleunigt' : ''}</span></p>
       ${projBar(x)}
+      ${pickHtml(f, x)}
       ${projTimeline(x)}
       ${x.desc ? `<p class="small">${esc(x.desc)}</p>` : ''}
       <p class="small muted">Erfolgschance der laufenden Stufe ${pc(x.p)} · bisher ${mio(x.spent)} · nächste Stufe etwa ${mio(x.nextCost)}</p>
@@ -412,6 +414,7 @@ export function initFirmCtl({ run, render, reloadCompany, goArea }) {
     if (!a) return;
     const act = a.dataset.act;
     if (act === 'firmTab') goArea(a.dataset.tab);
+    else if (await riskAct(act, a, run)) { /* Vorstandsanlass, Bankgespräch, Stufenwahl (firmrisk.js) */ }
     else if (act === 'firmCrisisOpt') { if (await ask({ title: `„${a.dataset.label}“ wählen?`, text: `Sofort ${a.dataset.cost} aus der Firmenkasse, der Rest zeigt sich mit den nächsten Zahlen. Die Reaktion lässt sich nicht zurücknehmen.`, ok: `„${a.dataset.label}“ wählen`, cancel: 'Noch überlegen' })) run('firmCrisis', { option: a.dataset.opt }, `Krise: „${a.dataset.label}“ gewählt – sofort ${a.dataset.cost}, der Rest mit den nächsten Zahlen.`); }
     else if (act === 'firmProjAccel') { if (await ask({ title: 'Projekt beschleunigen?', text: 'Die nächste Stufe wird gleich mitbezahlt und am selben Tag wie die laufende entschieden – ihre Laufzeit entfällt, aber teurer und riskanter.', ok: 'Beschleunigen' })) run('firmProject', { op: 'accel', id: a.dataset.id }, 'Projekt beschleunigt.'); }
     else if (act === 'firmProjStop') { if (await ask({ title: 'Projekt abbrechen?', text: `Die bisherigen Kosten${a.dataset.spent ? ` (${a.dataset.spent})` : ''} sind verloren; es entstehen keine weiteren.`, ok: 'Projekt abbrechen', cancel: 'Weiterlaufen lassen', danger: true })) run('firmProject', { op: 'stop', id: a.dataset.id }, 'Projekt abgebrochen.'); }

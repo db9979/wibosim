@@ -170,6 +170,9 @@ test('Projekte entscheiden an ihrem eigenen Tag (nicht mit dem Bericht), mit Zwi
   assert.equal(k.stage, 0, 'vor dem Tag keine Entscheidung');
   withRandom(0, () => day(g, 1));
   assert.equal(k.stage, 1, 'am eigenen Tag entschieden');
+  // Stufenentscheidung des Vorstands (BALANCING 36): Befund, Wahl bis zum Abend – hier gleich „wie geplant“
+  assert.ok(k.pick, 'Stufenentscheidung offen');
+  g.firm.project(A.p, { op: 'stage', id: k.id, choice: 'plan' });
   assert.equal(k.stageStart, endK);
   assert.ok(k.stageEnd > g.day, 'nächste Stufe mit eigener Laufzeit');
   assert.ok(notes.some((t) => t.includes(`Projekt ${k.name}: Stufe geschafft`)));

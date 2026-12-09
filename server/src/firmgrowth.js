@@ -2,9 +2,12 @@
 // Quartalsbericht, Saisonwechsel, Wachstum, Ansichten, Aktionen) und firmops.js (Projektplätze, Projekt-Zeitleiste):
 //
 // 1. Langzeitprojekte (Forschungszentrum, neues Werk, Auslandsniederlassung): Kosten jetzt (Start aus dem
-//    Quartalsbudget), Fortschritt je Quartalsbericht mit Risiko auf Verzögerung, laufende Kosten je Quartal. Fertig
-//    gemeldet wirken sie erst ab dem nächsten Saisonwechsel – dauerhaft über Gewinnniveau und Wachstum bzw. als
-//    zusätzlicher Auslandsmarkt (firmabroad.grant). Nichts lässt sich beschleunigen; höchstens ein bis zwei gleichzeitig.
+//    Quartalsbudget oder über einen Bankkredit), Fortschritt je Quartalsbericht mit Risiko auf Verzögerung, laufende
+//    Kosten je Quartal. Mit jedem Fortschritt preist der Markt einen Teil der Wirkung ein (Teilwert, LONG_PRE), mit der
+//    Fertigstellung wirkt der Rest ab dem neuen Quartal – dauerhaft über Gewinnniveau und Wachstum bzw. als zusätzlicher
+//    Auslandsmarkt (firmabroad.grant). Nichts lässt sich beschleunigen; höchstens ein bis zwei gleichzeitig.
+//    Bis 0.117 wirkten sie erst zum Saisonwechsel nach der Fertigstellung und gingen in typischer Spieldauer nie in
+//    Betrieb (docs/BALANCING.md, Abschnitt 36).
 // 2. Firmenstufen Startup → Mittelstand → Konzern → Indexkandidat nach Jahresumsatz, Wert und Dauer. Jede Stufe schaltet
 //    etwas frei (Langzeitprojekte, zweiter Platz, Auslandsniederlassung, zusätzlicher Projektplatz, WIBO-10-Prüfung).
 //    Indexüberprüfung zu jedem Saisonwechsel nach festen Regeln (Börsenwert, Ø Tagesumsatz, Streubesitz, zweimal in
@@ -17,8 +20,9 @@
 //    bzw. mit passendem Branchenschwerpunkt bekommen dazu einen kleinen Nachfrage-Rückenwind im Gewinnniveau (gedeckelt,
 //    gilt eine Saison). Den Schwerpunkt (eine Nachbarbranche) kann der Gründer einmal je Saison gegen Kosten umstellen.
 //
-// Fairness: Wirkungen kommen nur zum Saisonwechsel und VOR dem Neusetzen der Ranglistenbasis (firm.rebase) – der Sprung
-// zählt also für keine Saison-Rangliste. Alles läuft über Unternehmenszahlen, nie direkt über den Kurs.
+// Wirkung der Langzeitprojekte: Teilwert und Rest zählen in der laufenden Saison (gewollt: die Wahl soll sich im Rang
+// zeigen). Saisonthemen wirken weiter zum Saisonwechsel VOR dem Neusetzen der Ranglistenbasis (firm.rebase). Alles läuft
+// über Unternehmenszahlen, nie direkt über den Kurs.
 // Zustand: an der Firma pf.growth, übergreifend F.plus.growth (Saisonthema, Indexüberprüfungen) – beides im
 // Firmen-Schnappschuss (Diagnose-Export: Bereich meta:firm).
 import * as C from './firmops.js';
@@ -30,6 +34,7 @@ import { startInstitutional } from './bots.js';
 import { seasonMs } from './game/consts.js';
 import { news, mio, pctS, seeded, front } from './firmstrat.js';
 import { clamp, r2, uid } from './util.js';
+import { RATINGS } from './ratings.js';
 
 const DAY = 86_400_000;
 const PAPER = 'Börsenzeitung';
@@ -41,17 +46,23 @@ const live = (pf) => pf.status === 'startup' || pf.status === 'listed';
 /** Langzeitprojekte. cost/run: Quartalsgewinne (E) beim Start bzw. je Quartal; need: Quartale Fortschritt; delay:
  *  Grundrisiko je Quartal; k: Gewinnniveau (dauerhaft); g: Wachstum (dauerhaft, je Jahr) */
 export const LONG = {
-  forschung: { label: 'Forschungszentrum', tier: 1, cost: 2.5, run: 0.15, need: 3, delay: 0.2, k: 0.04, g: 0.003,
+  forschung: { label: 'Forschungszentrum', tier: 1, cost: 1.5, run: 0.15, need: 3, delay: 0.2, k: 0.04, g: 0.003,
     text: 'Eigenes Forschungszentrum: bessere Produkte und Verfahren – dauerhaft höhere Marge und etwas mehr Wachstum.' },
-  werk: { label: 'Neues Werk', tier: 1, cost: 4, run: 0.2, need: 4, delay: 0.25, k: 0.07, g: 0.002,
+  werk: { label: 'Neues Werk', tier: 1, cost: 2.5, run: 0.2, need: 4, delay: 0.25, k: 0.07, g: 0.002,
     text: 'Zweites großes Werk: mehr Kapazität und Umsatz – dauerhaft höheres Gewinnniveau, etwas mehr Wachstum.' },
   ausland: { label: 'Auslandsniederlassung', tier: 2, cost: 1.2, run: 0.1, need: 3, delay: 0.3, k: 0, g: 0, abroad: true,
     text: 'Eigene Niederlassung in einem Nachbarland: ein Auslandsmarkt über die Höchstzahl hinaus, Anlauf ab der zweiten Stufe und bessere Qualität des Eintritts.' },
 };
-/** Firmenstufen (Mio. €, mal firmTierScale). Indexkandidat ergibt sich aus den Indexregeln (unten). */
+/** Teilwert: mit jedem Quartal Fortschritt preist der Markt diesen Anteil der Wirkung (Gewinnniveau) ein */
+export const LONG_PRE = 0.5;
+/** Start über einen Bankkredit statt aus dem Quartalsbudget: Bereitstellungsgebühr (Anteil der Startkosten), nur bis
+ *  zur Note BB (Hochzins darunter bekommt keinen Investitionskredit); die Schulden steigen um die Startkosten */
+export const LONG_CREDIT = { fee: 0.06, maxNotch: 11 };
+/** Firmenstufen (Mio. €, mal firmTierScale). Indexkandidat ergibt sich aus den Indexregeln (unten). Mittelstand: 2 statt
+ *  4 Quartalsberichte (in Echtzeit etwa ein Bericht je Saison; BALANCING 36) */
 export const TIERS = [
   { id: 'startup', label: 'Startup', opens: 'Projekte, Standorte, Marke, Börsengang' },
-  { id: 'mittelstand', label: 'Mittelstand', rev: 12, val: 60, reports: 4, opens: 'Langzeitprojekte: Forschungszentrum und neues Werk (eines gleichzeitig)' },
+  { id: 'mittelstand', label: 'Mittelstand', rev: 12, val: 60, reports: 2, opens: 'Langzeitprojekte: Forschungszentrum und neues Werk (eines gleichzeitig)' },
   { id: 'konzern', label: 'Konzern', rev: 30, val: 150, seasons: 2, listed: true, opens: 'Zwei Langzeitprojekte gleichzeitig, Auslandsniederlassung über die Höchstzahl der Auslandsmärkte hinaus, ein zusätzlicher Projektplatz' },
   { id: 'index', label: 'Indexkandidat', opens: 'Aufnahme in den WIBO-10 bei der Indexüberprüfung zum Saisonwechsel' },
 ];
@@ -234,6 +245,13 @@ function pay(F, pf, s, real, o, what, why = 'projekte') {
   P.spend(F, pf, s, real, 'wachstum');
   if (over) P.charge(F, pf, s, over, what);
 }
+/** Warum kein Investitionskredit (leer = möglich) */
+export function creditWhy(F, pf, s) {
+  const n = s?.fund?.cr?.n ?? 99;
+  if (n > LONG_CREDIT.maxNotch) return [`Die Bank finanziert Langzeitprojekte nur bis zur Note BB (jetzt ${RATINGS[Math.min(RATINGS.length - 1, Math.round(n))] ?? '–'})`];
+  if (pf.bank?.open) return ['Erst das offene Bankgespräch klären'];
+  return [];
+}
 function start(F, pf, s, kind, country, o) {
   const L = LONG[kind];
   if (!L) throw new Error('Bitte eine Projektart wählen');
@@ -242,13 +260,22 @@ function start(F, pf, s, kind, country, o) {
   if (why.length) throw new Error(why[0]);
   const cost = costOf(F, pf, s, kind, country);
   const name = L.abroad ? `${L.label} ${AB.COUNTRIES[country].name}` : L.label;
-  pay(F, pf, s, cost, o, name);
+  const credit = o.finance === 'kredit';
+  if (credit) {
+    // Investitionskredit: nicht aus dem Quartalsbudget, dafür Gebühr; die Schulden steigen (Kreditauflagen, firmrisk.js)
+    const cw = creditWhy(F, pf, s);
+    if (cw.length) throw new Error(cw[0]);
+    const fee = Math.round(cost * LONG_CREDIT.fee);
+    C.mut(F, pf, s, () => C.book(F, pf, s, -cost), 'projekte');
+    C.mut(F, pf, s, () => C.book(F, pf, s, -fee), 'zinsen');
+    F.logDecision(pf, { kind: 'wachstum', text: `${name} über einen Investitionskredit finanziert: ${mio(cost)}, Gebühr ${mio(fee)}` });
+  } else pay(F, pf, s, cost, o, name);
   const x = ensure(pf);
-  const y = { id: uid(3), kind, name, country: L.abroad ? country : null, day: F.g.day, season: F.g.season.n, rep: pf.reports ?? 0, need: L.need, prog: 0, delays: 0, spent: cost, cost, status: 'laeuft', doneDay: null, doneSeason: null, log: [] };
+  const y = { id: uid(3), kind, name, country: L.abroad ? country : null, day: F.g.day, season: F.g.season.n, rep: pf.reports ?? 0, need: L.need, prog: 0, delays: 0, spent: cost, cost, status: 'laeuft', doneDay: null, doneSeason: null, log: [], kPre: 0, credit };
   x.long.push(y);
-  F.logDecision(pf, { kind: 'wachstum', text: `Langzeitprojekt ${name} gestartet: ${mio(cost)}, ${L.need} Quartale, Wirkung frühestens ab der nächsten Saison` });
+  F.logDecision(pf, { kind: 'wachstum', text: `Langzeitprojekt ${name} gestartet: ${mio(cost)}, ${L.need} Quartale, Teilwert mit jedem Fortschritt, volle Wirkung ab dem Quartal nach der Fertigstellung` });
   if (pf.status === 'listed') news(F, pf, `${pf.name} startet ein Langzeitprojekt: ${name}`, 0.03, { chronicle: 'board', short: `${name} gestartet` });
-  F.tell(pf, `Langzeitprojekt ${name} gestartet`, `Kosten ${mio(cost)}. Fortschritt je Quartalsbericht (${L.need} Quartale, Verzögerungsrisiko etwa ${pctS(delayP(F, pf, kind))} je Quartal, laufende Kosten etwa ${mio(runOf(F, pf, s, y))} je Quartal). Die Wirkung beginnt mit dem ersten Saisonwechsel nach der Fertigstellung.`);
+  F.tell(pf, `Langzeitprojekt ${name} gestartet`, `Kosten ${mio(cost)}${credit ? ' über einen Investitionskredit' : ''}. Fortschritt je Quartalsbericht (${L.need} Quartale, Verzögerungsrisiko etwa ${pctS(delayP(F, pf, kind))} je Quartal, laufende Kosten etwa ${mio(runOf(F, pf, s, y))} je Quartal). Mit jedem Fortschritt preist der Markt einen Teil der Wirkung ein; voll wirkt es ab dem Quartal nach der Fertigstellung.`);
   F.g.diag?.count?.('firma', `langzeit:${kind}`);
   return y;
 }
@@ -256,7 +283,14 @@ function stop(F, pf, id) {
   const x = ensure(pf);
   const y = x.long.find((z) => z.id === id);
   if (!y) throw new Error('Unbekanntes Langzeitprojekt');
-  if (y.status !== 'laeuft') throw new Error('Ein fertiges Projekt geht zum Saisonwechsel in Betrieb');
+  if (y.status !== 'laeuft') throw new Error('Ein fertiges Projekt geht mit dem nächsten Quartal in Betrieb');
+  // der schon eingepreiste Teilwert fällt wieder weg
+  if (y.kPre > 0) {
+    const s = F.stockOf(pf);
+    if (s?.fund) C.mut(F, pf, s, () => C.level(s, 1 / (1 + y.kPre) - 1), 'projekte');
+    x.k = Math.max(0, Math.round((x.k - y.kPre) * 1e5) / 1e5);
+    y.kPre = 0;
+  }
   x.long = x.long.filter((z) => z !== y);
   x.done = front(x.done, { ...y, status: 'abgebrochen', endDay: F.g.day, endSeason: F.g.season.n, log: undefined }, 8);
   F.logDecision(pf, { kind: 'wachstum', text: `Langzeitprojekt ${y.name} abgebrochen – ${mio(y.spent)} abgeschrieben` });
@@ -264,7 +298,9 @@ function stop(F, pf, id) {
 /** Quartalsbericht: Fortschritt oder Verzögerung, laufende Kosten (nicht im Startquartal) */
 function quarterLong(F, pf, s) {
   const x = ensure(pf);
-  for (const y of x.long) {
+  // ältere Stände: fertig gemeldet und noch nicht in Betrieb → jetzt (ab dem Quartal nach der Fertigstellung)
+  if (x.long.some((y) => y.status === 'fertig')) activateLong(F, pf, s, { now: true });
+  for (const y of [...x.long]) {
     if (y.status !== 'laeuft' || (pf.reports ?? 0) <= y.rep) continue;
     const run = runOf(F, pf, s, y);
     if (run > 0) {
@@ -281,26 +317,39 @@ function quarterLong(F, pf, s) {
     }
     y.prog++;
     y.log = front(y.log, { day: F.g.day, what: `Quartal ${y.prog} von ${y.need}` }, 8);
+    // Teilwert: der Markt preist einen Teil der Wirkung mit jedem Fortschritt ein (gedeckelt wie die volle Wirkung)
+    const L = LONG[y.kind];
+    if (L?.k && y.prog < y.need) {
+      const k = Math.max(0, Math.min((L.k * LONG_PRE) / y.need, capK(F) - x.k));
+      if (k > 0) {
+        C.mut(F, pf, s, () => C.level(s, k), 'projekte');
+        y.kPre = Math.round(((1 + (y.kPre ?? 0)) * (1 + k) - 1) * 1e5) / 1e5;
+        x.k = Math.round((x.k + k) * 1e5) / 1e5;
+      }
+    }
     if (y.prog >= y.need) {
       y.status = 'fertig'; y.doneDay = F.g.day; y.doneSeason = F.g.season.n;
-      F.logDecision(pf, { kind: 'wachstum', text: `Langzeitprojekt ${y.name} fertig – geht zum Saisonwechsel in Betrieb` });
-      F.tell(pf, `${y.name} fertig`, 'Das Projekt ist abgeschlossen und geht mit dem nächsten Saisonwechsel in Betrieb – ab dann wirkt es dauerhaft.');
-      if (pf.status === 'listed') news(F, pf, `${pf.name}: ${y.name} fertiggestellt – Betrieb ab der neuen Saison`, 0.05, { chronicle: 'board', short: `${y.name} fertig` });
+      F.logDecision(pf, { kind: 'wachstum', text: `Langzeitprojekt ${y.name} fertig – in Betrieb ab dem neuen Quartal` });
+      if (pf.status === 'listed') news(F, pf, `${pf.name}: ${y.name} fertiggestellt und in Betrieb`, 0.05, { chronicle: 'board', short: `${y.name} fertig` });
+      activateLong(F, pf, s, { now: true });
     }
   }
 }
-/** Saisonwechsel: fertige Projekte gehen in Betrieb (dauerhafte Wirkung, gedeckelt) */
-function activateLong(F, pf, s) {
+/** fertige Projekte gehen in Betrieb (dauerhafte Wirkung, gedeckelt): mit dem Bericht der Fertigstellung (now) bzw.
+ *  ältere Stände spätestens zum Saisonwechsel */
+function activateLong(F, pf, s, { now = false } = {}) {
   const x = ensure(pf);
   for (const y of [...x.long]) {
-    if (y.status !== 'fertig' || !(y.doneSeason < F.g.season.n)) continue;
+    if (y.status !== 'fertig' || (!now && !(y.doneSeason < F.g.season.n))) continue;
     const L = LONG[y.kind];
     let eff = '';
     if (L.abroad) {
       const m = AB.grant(F, pf, s, y.country, { q: 1.15, stage: 1 });
       eff = m ? `Auslandsmarkt ${AB.COUNTRIES[y.country].name} (Anlauf ab Stufe 2)` : 'kein zusätzlicher Markt (schon vorhanden)';
     } else {
-      const k = Math.max(0, Math.min(L.k, capK(F) - x.k));
+      // Rest nach dem Teilwert: Gesamtwirkung (1 + kPre)(1 + k) = 1 + L.k
+      const pre = y.kPre ?? 0;
+      const k = Math.max(0, Math.min((1 + L.k) / (1 + pre) - 1, capK(F) - x.k));
       if (k > 0) C.mut(F, pf, s, () => C.level(s, k), 'projekte');
       x.k = Math.round((x.k + k) * 1e5) / 1e5;
       x.g = Math.round((x.g + L.g) * 1e5) / 1e5;
@@ -311,7 +360,7 @@ function activateLong(F, pf, s) {
     x.long = x.long.filter((z) => z !== y);
     x.done = front(x.done, { ...y, log: undefined, endDay: F.g.day, endSeason: F.g.season.n }, 8);
     F.logDecision(pf, { kind: 'wachstum', text: `${y.name} in Betrieb: ${eff}` });
-    F.tell(pf, `${y.name} in Betrieb`, `Ab dieser Saison wirkt das Langzeitprojekt dauerhaft: ${eff}.`);
+    F.tell(pf, `${y.name} in Betrieb`, `Ab jetzt wirkt das Langzeitprojekt dauerhaft: ${eff}.`);
   }
 }
 
@@ -564,7 +613,7 @@ export function longView(F, pf, s) {
       prog: y.prog, need: y.need, delays: y.delays, spent: y.spent, status: y.status, day: y.day, season: y.season,
       steps: Array.from({ length: y.need }, (_, i) => (i < y.prog ? 'done' : i === y.prog && y.status === 'laeuft' ? 'now' : 'open')),
       eta, etaIn: eta != null ? Math.max(0, eta - g.day) : null, run: runOf(F, pf, s, y), p: r2(1 - delayP(F, pf, y.kind)),
-      live: y.status === 'fertig' ? 'zum nächsten Saisonwechsel' : 'mit dem ersten Saisonwechsel nach der Fertigstellung', log: (y.log ?? []).slice(0, 4),
+      live: y.status === 'fertig' ? 'mit dem nächsten Quartalsbericht' : 'ab dem Quartal nach der Fertigstellung (Teilwert schon mit jedem Fortschritt)', kPre: y.kPre ?? 0, credit: !!y.credit, log: (y.log ?? []).slice(0, 4),
       effect: LONG[y.kind]?.abroad ? 'zusätzlicher Auslandsmarkt' : `Gewinnniveau +${pctS(LONG[y.kind].k, 0)}, Wachstum +${pctS(LONG[y.kind].g, 1)} je Jahr`,
     };
   });
@@ -586,7 +635,8 @@ export function view(F, pf, p) {
     next: nextTier ? { label: TIERS[nextTier].label, checks: tierChecks(F, pf, s, nextTier) } : null,
     revenue: annualRevenue(s), value: Math.round(valueOf(pf, s)), seasons: seasonsOld(F, pf),
     long: longView(F, pf, s),
-    kinds: Object.entries(LONG).map(([id, L]) => ({ id, label: L.label, text: L.text, tier: TIERS[L.tier].label, need: L.need, cost: L.abroad ? null : costOf(F, pf, s, id), run: Math.round(L.run * qE(s)), delay: r2(delayP(F, pf, id)), k: L.k, g: L.g, abroad: !!L.abroad, why: L.abroad ? whyNot(F, pf, s, id).filter((w) => !/Land/.test(w))[0] ?? null : whyNot(F, pf, s, id)[0] ?? null })),
+    kinds: Object.entries(LONG).map(([id, L]) => ({ id, label: L.label, text: L.text, tier: TIERS[L.tier].label, need: L.need, cost: L.abroad ? null : costOf(F, pf, s, id), run: Math.round(L.run * qE(s)), delay: r2(delayP(F, pf, id)), k: L.k, g: L.g, pre: LONG_PRE, abroad: !!L.abroad, why: L.abroad ? whyNot(F, pf, s, id).filter((w) => !/Land/.test(w))[0] ?? null : whyNot(F, pf, s, id)[0] ?? null })),
+    credit: { fee: LONG_CREDIT.fee, why: creditWhy(F, pf, s)[0] ?? null, free: Math.max(0, Math.round((P.budget(F, pf, s).limit ?? 0) - (P.budget(F, pf, s).used ?? 0))) },
     countries,
     index: on(F) ? {
       member: inIndex(pf), cand: x.cand ?? 0, need: Math.max(1, Math.round(Number(F.cfg.firmIndexReviews ?? 2))), slots: Math.max(0, Math.round(Number(F.cfg.firmIndexSlots ?? 1))),
@@ -618,5 +668,5 @@ export function adminRow(pf) {
 }
 /** Spieler-Aktionen (firm.js firmActions) */
 export function actions(game, need) {
-  return { firmGrowth: (p, m) => ({ firm: act(game.firm, need(p), { op: m.op, kind: m.kind, country: m.country, id: m.id, focus: m.focus, over: m.over === true }) }) };
+  return { firmGrowth: (p, m) => ({ firm: act(game.firm, need(p), { op: m.op, kind: m.kind, country: m.country, id: m.id, focus: m.focus, over: m.over === true, finance: m.finance === 'kredit' ? 'kredit' : null }) }) };
 }
