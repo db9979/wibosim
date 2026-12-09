@@ -17,6 +17,9 @@ import { cleanText, clamp } from './util.js';
 import { seasonMs } from './game/consts.js';
 import { mentorIpos, mentorPoints } from './firmnet.js';
 
+/** Größter Abzug im Baustein „Rendite gegen WIBO-10“ (Punkte) */
+export const ALPHA_FLOOR = 10;
+
 /** Saisons je Karrierejahr (Jahreswertung) */
 export const YEAR_SEASONS = 4;
 export const yearOf = (n) => Math.max(1, Math.ceil(Number(n) / YEAR_SEASONS));
@@ -82,14 +85,15 @@ const sign = (x, d = 1) => `${x >= 0 ? '+' : '−'}${Math.abs(x).toLocaleString(
  */
 export function seasonPoints(x, w = careerWeights()) {
   const parts = [];
-  const add = (id, label, base, why, wk) => parts.push({ id, label, pts: Math.round(Math.max(0, base) * (w[wk] ?? 100) / 100), base: Math.max(0, base), why });
+  // neg: Baustein darf Punkte kosten (nur Rendite gegen den Index, gedeckelt)
+  const add = (id, label, base, why, wk, neg = false) => { const b = neg ? base : Math.max(0, base); parts.push({ id, label, pts: Math.round(b * (w[wk] ?? 100) / 100), base: b, why }); };
   const ranked = !!x.ranked && Number.isFinite(x.rank);
   const played = ranked || (x.trades ?? 0) > 0;
   // 1. Gesamtwertung: Perzentil (bis 40) und Podest (15/10/6)
   if (ranked) {
     const pct = Number.isFinite(x.percentile) ? x.percentile : Math.round((1 - (x.rank - 1) / Math.max(1, x.of ?? 1)) * 100);
     const pod = x.rank === 1 ? 15 : x.rank === 2 ? 10 : x.rank === 3 ? 6 : 0;
-    add('rank', 'Gesamtwertung', Math.round(pct * 0.4) + pod, `Platz ${x.rank} von ${x.of} (Perzentil ${pct})${pod ? ` – Podest +${pod}` : ''}`, 'rank');
+    add('rank', 'Gesamtwertung', Math.round(pct * 0.4) + pod, `Platz ${x.rank} von ${x.of} (Perzentil ${pct})${Number.isFinite(x.scorePct) ? `, Wertungsrendite ${sign(x.scorePct, 2)} %` : ''}${pod ? ` – Podest +${pod}` : ''}`, 'rank');
     add('play', 'Saison gewertet', 5, 'Mindestzahl an Trades erreicht', 'rank');
   } else add('rank', 'Gesamtwertung', 0, played ? 'Nicht in der Wertung (zu wenige Trades)' : 'Diese Saison nicht gehandelt', 'rank');
   // 2. Liga: Stufe (4 je Stufe), Platz in der Gruppe (bis 10), Aufstieg (+8)
@@ -100,13 +104,15 @@ export function seasonPoints(x, w = careerWeights()) {
     const up = x.leagueChange === 'Aufstieg' ? 8 : 0;
     add('league', 'Liga', t * 4 + posPts + up, `${TIERS[t]}${Number.isFinite(pos) ? `, Platz ${pos} von ${n} in der Gruppe` : x.est ? ' (Ligaplatz aus Altdaten unbekannt)' : ''}${x.leagueChange ? ` – ${x.leagueChange}` : ''}`, 'league');
   } else add('league', 'Liga', 0, 'Nur mit gewerteter Saison', 'league');
-  // 3. Rendite gegen den Leitindex: je Prozentpunkt Vorsprung 1 (bis 20), Plus am Ende +5
+  // 3. Rendite gegen den Leitindex in beide Richtungen: je Prozentpunkt Vorsprung +1 (bis +20), je Prozentpunkt
+  //    Rückstand −1 (bis −ALPHA_FLOOR); Plus am Ende +5. Verluste gegen den Markt kosten also Punkte – sonst wäre
+  //    maximale Streuung (Hebel) ohne Nachteil.
   if (played) {
     const r = Number(x.returnPct) || 0;
     const hasIdx = Number.isFinite(x.indexPct);
     const alpha = hasIdx ? r - x.indexPct : null;
-    const a = hasIdx ? clamp(Math.round(alpha), 0, 20) : 0;
-    add('alpha', 'Rendite gegen WIBO-10', a + (r > 0 ? 5 : 0), `${sign(r, 2)} % Rendite${hasIdx ? `, ${sign(alpha, 1)} Pp. gegen den Index` : ' (Indexvergleich aus Altdaten nicht verfügbar)'}`, 'alpha');
+    const a = hasIdx ? clamp(Math.round(alpha), -ALPHA_FLOOR, 20) : 0;
+    add('alpha', 'Rendite gegen WIBO-10', a + (r > 0 ? 5 : 0), `${sign(r, 2)} % Rendite${hasIdx ? `, ${sign(alpha, 1)} Pp. gegen den Index${a < 0 ? ` (Abzug höchstens ${ALPHA_FLOOR})` : ''}` : ' (Indexvergleich aus Altdaten nicht verfügbar)'}`, 'alpha', true);
   } else add('alpha', 'Rendite gegen WIBO-10', 0, 'Diese Saison nicht gehandelt', 'alpha');
   // 4. Saisonziele: 6 je erreichtem Ziel
   const gh = Math.max(0, x.goalsHit ?? 0);
@@ -127,7 +133,7 @@ export function seasonPoints(x, w = careerWeights()) {
   const mi = Math.max(0, x.mentorIpos ?? 0);
   if (mi > 0) add('mentor', 'Mentor', Math.max(0, x.mentorPts ?? 0), `${mi} betreute${mi === 1 ? 's' : ''} Startup${mi === 1 ? '' : 's'} an die Börse gebracht`, 'firm');
   const raw = parts.reduce((a, p) => a + p.pts, 0);
-  const total = Math.min(w.cap, raw);
+  const total = clamp(raw, 0, w.cap);   // eine Saison kostet nie Karrierepunkte aus früheren Saisons
   return { parts, raw, total, cap: w.cap, capped: raw > w.cap };
 }
 
@@ -238,7 +244,7 @@ export class Career {
       n, pts: res.total, raw: res.raw, capped: res.capped || undefined, parts: res.parts.map(({ id, label, pts, why }) => ({ id, label, pts, why })),
       rank: x.ranked ? x.rank : null, of: x.of ?? null, percentile: x.ranked ? (Number.isFinite(x.percentile) ? x.percentile : null) : null,
       tier: Number.isFinite(x.tierIndex) ? TIERS[x.tierIndex] : null, newTier: extra.newTier ?? null, leagueChange: x.leagueChange ?? null,
-      returnPct: r2(x.returnPct ?? 0), indexPct: Number.isFinite(x.indexPct) ? r2(x.indexPct) : null,
+      returnPct: r2(x.returnPct ?? 0), indexPct: Number.isFinite(x.indexPct) ? r2(x.indexPct) : null, ...(Number.isFinite(x.scorePct) ? { scorePct: r2(x.scorePct) } : {}),
       best: extra.best ? { name: extra.best.name, symbol: extra.best.symbol, pnl: r2(extra.best.pnl), pct: r2(extra.best.pct) } : null,
       worst: extra.worst ? { name: extra.worst.name, symbol: extra.worst.symbol, pnl: r2(extra.worst.pnl), pct: r2(extra.worst.pct) } : null,
       firm: extra.firm ?? null, ts: Date.now(), ...(x.est ? { est: true } : {}),
@@ -291,6 +297,7 @@ export class Career {
         tierIndex: Number.isFinite(rc?.tierIndex) ? rc.tierIndex : rc?.tier ? Math.max(0, TIERS.indexOf(rc.tier)) : p.league?.tier ?? 0,
         leaguePos: rc?.leaguePos ?? null, leagueN: rc?.leagueN ?? null, leagueChange: rc?.leagueChange ?? null,
         returnPct: rc?.returnPct ?? d?.returnPct ?? 0, indexPct: Number.isFinite(d?.indexPct) ? d.indexPct : null,
+        ...(rc?.riskOn && Number.isFinite(rc?.scorePct) ? { scorePct: rc.scorePct } : {}),
         goalsHit: goals?.final !== false ? goals?.hits ?? 0 : 0, goalsN: goals?.list?.length ?? 0,
         battleWins: Math.max(0, (p.battleStats?.w ?? 0) - (c?.bs0?.w ?? 0)), tourWins: this.#tourWins(p, n),
         firmRank: f?.rank ?? null, firmOf: f?.of ?? 0, firmName: f?.name ?? null, firmMiles: f?.miles ?? 0,
@@ -505,6 +512,8 @@ export class Career {
     try { ranking = g.firm?.ranking?.() ?? []; } catch { ranking = []; }
     const rc = r ? { rank: r.rank, of: r.of, percentile: Math.round((1 - (r.rank - 1) / Math.max(1, r.of)) * 100), trades: p.trades ?? 0, tierIndex: lg?.tierIndex ?? p.league?.tier ?? 0, leaguePos: me?.pos ?? null, leagueN: lg?.table?.length ?? null, leagueChange: lc, returnPct: rv?.returnPct ?? 0 }
       : { rank: null, trades: p.trades ?? 0, returnPct: rv?.returnPct ?? 0 };
+    const sc = g.prog.scoreOf?.(p.id);
+    if (sc) Object.assign(rc, { scorePct: sc.scorePct, riskOn: !!g.prog.riskOn?.() });
     const { x } = this.#inputs(p, rc, rv, n, ranking);
     // laufende Saisonziele: nur, was gerade erreicht ist
     const gp = g.exp?.goals?.reviewPart?.(p, n);

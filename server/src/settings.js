@@ -167,6 +167,9 @@ const GAME_SCHEMA = {
   imgDailyMax:     [6, { group: 'Eigene Bilder', label: 'Uploads je Spieler und Tag (Kontingent)', unit: 'Bilder', min: 1, max: 50 }],
   imgQueueMax:     [200, { group: 'Eigene Bilder', label: 'Höchstens so viele Bilder gleichzeitig in der Warteschlange', unit: 'Bilder', min: 10, max: 5000 }],
   minTradesRanked: [5, { group: 'Spieler & Saison', label: 'Mindest-Trades für die Wertung', unit: 'Trades', min: 0, max: 1000 }],
+  // Wertungsrendite (riskscore.js): Rendite minus Faktor × (Schwankung − Freibetrag); Saisonrang, Liga und Karriere
+  scoreRiskK:      [2, { group: 'Spieler & Saison', label: 'Wertung: Faktor des Schwankungsabzugs (0 = Wertung nach reiner Rendite)', unit: 'Faktor', min: 0, max: 10 }],
+  scoreFreeVol:    [2, { group: 'Spieler & Saison', label: 'Wertung: freie Tagesschwankung ohne Abzug (Freibetrag = Wert × Wurzel der Handelstage)', unit: '% je Tag', min: 0, max: 20 }],
   leagueSize:      [30, { group: 'Spieler & Saison', label: 'Spieler je Ligagruppe', unit: 'Spieler', min: 5, max: 200 }],
   motd:            ['Willkommen bei WiBoSim – viel Erfolg an der Börse!', { group: 'Spieler & Saison', label: 'Begrüßungstext', maxLen: 300 }],
   // Clans & Fonds
@@ -184,6 +187,9 @@ const GAME_SCHEMA = {
   polEveningVotes: [true, { group: 'Politik', label: 'Parlamentsabstimmungen enden abends um 20 Uhr (Echtzeit)' }],
   analysesEnabled: [true, { group: 'Analysen & Tippspiel', label: 'Spieler veröffentlichen Analysen mit Trefferquote' }],
   analysisDays:    [5, { group: 'Analysen & Tippspiel', label: 'Zeithorizont einer Analyse', unit: 'Handelstage', min: 1, max: 60 }],
+  analysisMinTargetPct: [3, { group: 'Analysen & Tippspiel', label: 'Kursziel mindestens so weit vom Kurs entfernt (bei unruhigen Werten mehr: halbe erwartete Bewegung im Zeithorizont)', unit: '%', min: 0, max: 30 }],
+  analysisXpWeek:  [60, { group: 'Analysen & Tippspiel', label: 'Erfahrungspunkte aus Analysen höchstens je Woche', unit: 'XP', min: 0, max: 10_000 }],
+  predictDayRound: [true, { group: 'Analysen & Tippspiel', label: 'Tippspiel: zusätzliche Runde tagsüber (ab Eröffnung bis Handelsschluss, z. B. Zahlen und Zinsentscheid)' }],
   weekendCrypto:   [true, { group: 'Märkte', label: 'Krypto-Ereignisse am Wochenende' }],
   weekendCryptoScale: [process.env.NODE_ENV === 'test' ? 1 : 0.35, { group: 'Märkte', label: 'Krypto: Stärke der Wochenend-Ereignisse (Anteil der Krypto-Ereignisse)', unit: 'Faktor', min: 0, max: 2 }],
   weekendCryptoPace: [process.env.NODE_ENV === 'test' ? 1 : 0.5, { group: 'Märkte', label: 'Krypto: Drift und Rauschen an handelsfreien Tagen (Anteil der Nachtbewegung)', unit: 'Anteil', min: 0, max: 1 }],

@@ -4,6 +4,7 @@
 import { SECTORS, SECTOR_OF } from './world.js';
 import { tzParts, isTradingDate } from './calendar.js';
 import { UNL_BY_ID, UNL_FINAL, UNL_MAX_LEVEL, unlXpFor, unlMissText } from '../public/js/unlocks.js';
+import { riskScore, riskParams, seriesOf } from './riskscore.js';
 
 export const TIERS = ['Bronze', 'Silber', 'Gold', 'Platin', 'Diamant'];
 
@@ -155,8 +156,34 @@ export class Progress {
     this.hallOfFame = saved?.hallOfFame ?? [];
     this.board = null;
     this.ranks = new Map();
+    this.scores = new Map();   // pid → Aufschlüsselung der Wertungsrendite (riskscore.js)
+    // Ab welcher Saison die Wertungsrendite Rang, Liga und Karriere bestimmt. Bestehende Spielstände stellen erst zur
+    // nächsten Saison um (eine laufende Saison wechselt nicht mittendrin die Regeln); neue Spielwelten sofort.
+    this.riskFrom = Number.isFinite(saved?.riskFrom) ? saved.riskFrom : null;
+    this.legacySave = !!saved && !Number.isFinite(saved?.riskFrom);
   }
-  snapshot() { return { hallOfFame: this.hallOfFame.slice(0, 30) }; }
+  snapshot() { return { hallOfFame: this.hallOfFame.slice(0, 30), ...(Number.isFinite(this.riskFrom) ? { riskFrom: this.riskFrom } : {}) }; }
+
+  /** Zählt in dieser Saison die Wertungsrendite (sonst noch die Rendite)? */
+  riskOn() {
+    const n = this.g.season?.n ?? 1;
+    if (!Number.isFinite(this.riskFrom)) {
+      const traded = this.legacySave && [...this.g.players.values()].some((p) => !p.rival && (p.trades ?? 0) > 0);
+      this.riskFrom = traded ? n + 1 : n;
+      this.g.metaDirty = true;
+    }
+    return n >= this.riskFrom;
+  }
+  /** Aufschlüsselung der Wertungsrendite eines Spielers (aus der letzten Ranglisten-Berechnung) */
+  scoreOf(pid) { if (!this.rows) this.refresh(); return this.scores.get(pid) ?? null; }
+  /** Wertungsrendite eines Spielers jetzt (rein aus Depotwerten) */
+  #score(p, eq) {
+    const r = riskScore(seriesOf(p, eq), { startCash: this.g.cfg.startCash, ...riskParams(this.g.cfg) });
+    const r2 = (x) => Math.round(x * 100) / 100;
+    return { returnPct: r2(r.returnPct), scorePct: r2(r.scorePct), penaltyPct: r2(r.penaltyPct), volPct: r2(r.volPct), freePct: r2(r.freePct), days: r.days };
+  }
+  /** Sortierschlüssel der Saisonwertung */
+  #key(r) { return this.riskOn() ? r.scorePct : r.returnPct; }
 
   // ================================================================ Spieler
   initPlayer(p) {
@@ -419,10 +446,13 @@ export class Progress {
     const g = this.g, cfg = g.cfg;
     // pausierte Rivalen tauchen nicht auf; aktive stehen mit Kennzeichen in den Ranglisten
     const active = [...g.players.values()].filter((p) => !p.banned && (!p.rival || p.rival.active));
+    this.scores = new Map();
     const rows = active.map((p) => {
       const eq = g.equity(p);
+      const sc = this.#score(p, eq);
+      this.scores.set(p.id, sc);
       return {
-        id: p.id, name: p.name, equity: eq, returnPct: (eq / cfg.startCash - 1) * 100, trades: p.trades ?? 0,
+        id: p.id, name: p.name, equity: eq, returnPct: (eq / cfg.startCash - 1) * 100, scorePct: sc.scorePct, penaltyPct: sc.penaltyPct, trades: p.trades ?? 0,
         dayPct: (eq / Math.max(1, this.dayBase(p).v) - 1) * 100,
         weekPct: (eq / Math.max(1, p.weekStartEquity ?? cfg.startCash) - 1) * 100,
         sharpe: this.#sharpe(p), level: levelOf(p.xp ?? 0), tier: TIERS[p.league?.tier ?? 0], league: p.league,
@@ -431,7 +461,9 @@ export class Progress {
         ...(this.#agent(p) ? { agent: true } : {}),
       };
     });
-    const ranked = rows.filter((r) => r.ranked).sort((a, b) => b.equity - a.equity);
+    // Saisonwertung: Wertungsrendite (Rendite minus Schwankungsabzug, riskscore.js), bei Gleichstand die Rendite
+    const on = this.riskOn();
+    const ranked = rows.filter((r) => r.ranked).sort((a, b) => (on ? b.scorePct - a.scorePct : 0) || b.equity - a.equity);
     // „außer Konkurrenz“: Rivalen stehen in der Liste, nehmen aber keinen Rang weg
     const competing = ranked.filter((r) => !r.outside);
     this.ranks = new Map(competing.map((r, i) => [r.id, { rank: i + 1, of: competing.length }]));
@@ -445,6 +477,7 @@ export class Progress {
       // Bezug der Ranglisten „Tag“ und „Woche“ (Client: Hinweis unter den Reitern)
       basis: { day: this.sinceClose() ? 'close' : 'open', lastCloseAt: g.market?.lastCloseAt || null, week: this.seasonStartedThisWeek() ? 'season' : 'week' },
       minTrades: cfg.minTradesRanked,
+      risk: { on, from: this.riskFrom, k: riskParams(cfg).k, free: riskParams(cfg).freeDaily * 100 },
       equity: ranked.slice(0, 50).map(strip),
       unranked: rows.filter((r) => !r.ranked).length,
       day: top(ranked, 'dayPct'),
@@ -467,13 +500,13 @@ export class Progress {
   league(p) {
     if (!this.rows) this.refresh();
     const lg = p.league ?? { tier: 0, group: 1 };
-    const members = this.rows.filter((r) => r.league?.tier === lg.tier && r.league?.group === lg.group && !r.outside).sort((a, b) => b.returnPct - a.returnPct);
+    const members = this.rows.filter((r) => r.league?.tier === lg.tier && r.league?.group === lg.group && !r.outside).sort((a, b) => this.#key(b) - this.#key(a) || b.returnPct - a.returnPct);
     const n = members.length;
     const zone = n >= 10 ? 5 : n >= 6 ? 2 : 0;
     return {
       tier: TIERS[lg.tier], tierIndex: lg.tier, group: lg.group, tiers: TIERS, size: this.g.cfg.leagueSize,
-      promote: lg.tier < TIERS.length - 1 ? zone : 0, relegate: lg.tier > 0 ? zone : 0,
-      table: members.map((r, i) => ({ pos: i + 1, name: r.name, bot: !!r.bot, agent: !!r.agent, returnPct: r.returnPct, trades: r.trades, me: r.id === p.id, level: r.level })),
+      promote: lg.tier < TIERS.length - 1 ? zone : 0, relegate: lg.tier > 0 ? zone : 0, risk: this.riskOn(),
+      table: members.map((r, i) => ({ pos: i + 1, name: r.name, bot: !!r.bot, agent: !!r.agent, returnPct: r.returnPct, scorePct: r.scorePct, trades: r.trades, me: r.id === p.id, level: r.level })),
     };
   }
 
@@ -491,8 +524,9 @@ export class Progress {
       const r = this.ranks.get(p.id);
       let stats = null;
       try { stats = g.tradeJournal?.stats(p) ?? g.store.journalStats(p.id, g.season.n); } catch { /* egal */ }
+      const sc = this.scores.get(p.id) ?? this.#score(p, eq);
       recaps.set(p.id, {
-        season: g.season.n, returnPct: (eq / cfg.startCash - 1) * 100, equity: eq, rank: r?.rank ?? null, of: n,
+        season: g.season.n, returnPct: (eq / cfg.startCash - 1) * 100, scorePct: sc.scorePct, penaltyPct: sc.penaltyPct, riskOn: this.riskOn(), equity: eq, rank: r?.rank ?? null, of: n,
         percentile: r ? Math.round((1 - (r.rank - 1) / Math.max(1, n)) * 100) : null,
         trades: p.trades ?? 0, bestTrade: stats?.best ?? 0, worstTrade: stats?.worst ?? 0, winRate: stats?.winRate ?? 0,
         sharpe: this.#sharpe(p), tier: TIERS[p.league?.tier ?? 0], xp: p.xp ?? 0, level: levelOf(p.xp ?? 0),
@@ -500,7 +534,7 @@ export class Progress {
     }
     this.hallOfFame.unshift({
       season: g.season.n, endedAt: Date.now(),
-      top: ranked.slice(0, 10).map((x, i) => ({ rank: i + 1, name: x.name, returnPct: x.returnPct, equity: x.equity })),
+      top: ranked.slice(0, 10).map((x, i) => ({ rank: i + 1, name: x.name, returnPct: x.returnPct, scorePct: x.scorePct, equity: x.equity })),
     });
     if (this.hallOfFame.length > 50) this.hallOfFame.pop();
     try { g.pai?.laudSeason(this.hallOfFame[0], ranked.length); } catch (e) { console.warn('[laudatio]', e.message); }   // Laudatio (playerai.js)
@@ -519,7 +553,8 @@ export class Progress {
     }
     const newTier = new Map();
     for (const list of groups.values()) {
-      list.sort((a, b) => (recaps.get(b.id)?.returnPct ?? 0) - (recaps.get(a.id)?.returnPct ?? 0));
+      const key = (p) => { const rc = recaps.get(p.id); return (this.riskOn() ? rc?.scorePct : rc?.returnPct) ?? 0; };
+      list.sort((a, b) => key(b) - key(a) || (recaps.get(b.id)?.returnPct ?? 0) - (recaps.get(a.id)?.returnPct ?? 0));
       const zone = list.length >= 10 ? 5 : list.length >= 6 ? 2 : 0;
       list.forEach((p, i) => {
         const t = p.league?.tier ?? 0;

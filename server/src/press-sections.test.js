@@ -45,6 +45,8 @@ test('Zeitung: Teil „Vom Parkett“ mit Tagessieger, Spitze und Wechsel an der
   g.day += 1;
   const b = [...g.players.values()].find((p) => p.name === 'Bruno');
   b.cash = g.cfg.startCash * 1.2;
+  // gleichmäßig gestiegen: ohne Schwankungsabzug der Wertungsrendite (riskscore.js)
+  b.eqHist = Array.from({ length: 8 }, (_, i) => g.cfg.startCash * (1 + 0.2 * (i + 1) / 8));
   const next = g.press.publish({ kind: 'vorab' });
   assert.match(next.players.text, /Neu an der Spitze der Gesamtwertung steht Bruno/);
   await g.press.ready;

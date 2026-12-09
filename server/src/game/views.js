@@ -75,6 +75,7 @@ export function portfolio(g, acc) {
     locked: !!acc.locked, recalls: acc.recalls ?? [], borrowAccrued: acc.borrowAccrued ?? 0,
     positions, orders, cond, compliance: isMain ? acc.compliance : undefined,
     rank: isMain ? g.prog.rankOf(acc.id) : null, minTradesRanked: g.cfg.minTradesRanked,
+    score: isMain ? g.prog.scoreOf?.(acc.id) ?? null : undefined,   // Wertungsrendite mit Aufschlüsselung (riskscore.js)
     watch: isMain ? acc.watch ?? [] : undefined, alerts: isMain ? acc.alerts ?? [] : undefined,
     derivs: g.derivs.positions(acc), derivValue: m.derivValue ?? 0, tax: g.tax.view(acc),
     crypto: cryptoView(g, acc),   // Krypto-Grenze (cryptocap.js): Anteil, Spielraum

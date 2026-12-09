@@ -2540,3 +2540,135 @@ der Themenbranchen +0,02 bis höchstens `firmThemeMood` 0,1 (nie darüber, nie n
   zum Startkapital: erreichbar, aber ein echter Einsatz.
 
 Test: `firmleague.test.js`.
+
+## 36. Wertung und Einsatz: Wertungsrendite, symmetrisches Alpha, Tippspiel und Analysen mit Einsatz (2026-12-09)
+
+(`riskscore.js`, `progress.js` Ranglisten/Liga/Saisonende, `career.js` Baustein „Rendite gegen WIBO-10“, `predict.js`,
+`analyses.js`; Einstellungen `scoreRiskK`, `scoreFreeVol`, `analysisMinTargetPct`, `analysisXpWeek`, `predictDayRound`.)
+
+### Befund vorher
+
+- Saisonrang, Liga und Karriere-Perzentil sortierten nach roher Rendite, das Karriere-Alpha war bei 0 abgeschnitten
+  (`clamp(alpha, 0, 20)`). Die Belohnung war damit konvex: Wer hinten lag, fuhr mit Turbos 20× auf viele Basiswerte am
+  besten (Verlust kostet nichts, ein Glückstreffer bringt Podest und Aufstieg).
+- Tippspiel: Fehltipps kosteten nichts, eine Serie brachte bis +10. Wer jede Frage tippte, lag vorn. Die Zinsfrage nannte die
+  Markterwartung („Markt folgen“ fast sicher), die Indexfrage schloss erst zur Vorbörse, wenn die Indikation feststand.
+  Getippt werden konnte nur von 17:35 bis 08:00.
+- Analysen: Richtung +10 ohne Malus, Kursziel 1 Cent über dem Kurs brachte bei jedem Treffer weitere +10, Likes unter
+  Freunden bis +10.
+
+### Wertungsrendite
+
+`Wertung = Rendite − k · max(0, Schwankung − Freibetrag)` mit
+
+- Schwankung = √Σ r², r = Tagesveränderung des Depots (Schluss zu Schluss, dazu der laufende Tag), in Prozent;
+- Freibetrag = f · √max(Tage, 20), f = `scoreFreeVol` = 2 % je Tag (etwa ein einzelnes Aktieninvestment; der WIBO-10
+  schwankt 0,9 % je Tag, gestreute Depots 1–1,5 %); die Untergrenze 20 Tage verhindert, dass zu Saisonbeginn schon ein
+  einzelner guter Tag Abzug kostet;
+- k = `scoreRiskK` = 2.
+
+Eigenschaften: Ohne großen Hebel ist die Wertung gleich der Rendite (Rendite bleibt das Herz). Die Rendite wächst mit den
+Tagen, der Abzug nur mit ihrer Wurzel. Ein einzelner großer Tag wird fast ganz abgezogen. Keine Schätzung von Mittelwert
+oder Standardabweichung, daher robust bei wenigen Tagen (0 Tage: kein Abzug). Bestehende Spielstände stellen erst zur
+nächsten Saison um (`prog.riskFrom`; neue Spielwelten sofort), die laufende Saison wechselt nicht mittendrin die Regeln.
+
+Sortiert wird danach: Gesamt-Rangliste (Podest, Ruhmeshalle, Saisonsieger-Erfolge), Liga-Tabelle und Auf-/Abstieg,
+Perzentil der Karriere. Die Rangliste „Gesamt“ und die Liga zeigen die Spalten „Rendite“ und „Wertung“ getrennt, über der
+Tabelle steht die eigene Aufschlüsselung (Rendite, Abzug, Schwankung, Freibetrag, Tage).
+
+Gewählt nach der Simulation unten: k = 1 bei f = 1,5 % kostete auch Depots mit nur 3 Aktien schon Abzug, ließ der
+Turbo-Streuung aber noch 12 % der Saisonsiege. k = 2 bei f = 2 % lässt gewöhnliche Depots unberührt (Abzug 0) und senkt die
+Turbo-Streuung unter die soliden Strategien. Verworfen: Sharpe-Quote mit Mindeststreuung (Rendite ist dann nicht mehr das
+Herz, Verluste würden gestaucht) und Abzug nach größtem Rückgang (ein Glückstreffer ohne Zwischentief hat keinen).
+
+### Karriere: Alpha in beide Richtungen
+
+Baustein „Rendite gegen WIBO-10“: je Prozentpunkt Vorsprung +1 (bis +20), je Prozentpunkt Rückstand −1 (bis −10,
+`ALPHA_FLOOR`), +5 bei positiver Rendite wie bisher. Die Saisonsumme bleibt zwischen 0 und dem Deckel – eine Saison kostet
+nie Punkte aus früheren Saisons.
+
+### Battles und Turniere (geprüft, unverändert)
+
+Battles dauern 5 Minuten bis 24 Stunden; für die Wertungsrendite fehlen dort die Tagesreihen, und eine Kennzahl aus
+Minutenwerten wäre eine andere Regel als die der Saison. Der Einsatz besteht schon: Elo (K 32) sinkt bei jeder Niederlage,
+und im Karriere-Baustein zählen nur Siege (2 je Sieg, höchstens 10). Ein Hebel-Glückstreffer im Battle bringt also höchstens
+einen Sieg; das ist gewollt (kurzes Duell, binäres Ergebnis).
+
+### Tippspiel mit Einsatz
+
+- Sicherheit je Tipp: vorsichtig, normal, sicher (`CONF`, Anteil 0,2 / 0,5 / 0,8 des Wegs von der Ausgangswahrscheinlichkeit
+  b zur Gewissheit). Punkte nach quadratischer (Brier-)Regel `S = (o − b)² − (o − c)²`, normiert auf (1 − 1/Anzahl)² und die
+  Grundpunkte der Frage. Ja/Nein mit 10 Grundpunkten: vorsichtig +4/−4, normal +8/−12, sicher +10/−22. Ehrlich: Am besten
+  fährt im Mittel, wer die Stufe wählt, die seiner Trefferchance entspricht; Raten kostet auf jeder Stufe.
+- Zinsfrage: Die Markterwartung bleibt bekannte Information (sie steht im Text), b ist aber die Markterwartung der gewählten
+  Antwort zum Zeitpunkt des Tipps. Wer dem Markt folgt (90 % „halten“), bekommt 0 und riskiert −5; Abweichungen bringen bei
+  Treffer bis +27.
+- Indexfrage: gewertet gegen die vorbörsliche Indikation zum Zeitpunkt des Tipps (wie WiboCoin gegen den Kurs beim Tipp).
+  Ein später Tipp kennt die Indikation, gewinnt damit aber nichts.
+- Tagesrunde (`predictDayRound`): ab der Eröffnung Zahlen und Zinsentscheid des nächsten Handelstags (bis zur Vorbörse) und
+  „Schließt der WIBO-10 morgen höher als heute?“ (bis Handelsschluss, Bezug ist der heutige Schluss, aufgelöst zum nächsten
+  Schluss). Die Abendrunde legt Zahlen und Zinsentscheid nicht doppelt an.
+- Punkte können negativ sein (Rangliste „Prognose-Profis“), XP nur für Plus-Punkte. Der Serienbonus entfällt; die Serie
+  bleibt als Anzeige.
+
+### Analysen nach Größe und Treffsicherheit
+
+- Aktien gegen den WIBO-10 (sonst bringt „steigt“ schon wegen des Marktanstiegs Treffer), übrige Werte absolut.
+- Richtung: Treffer +4 bis +10, Fehltreffer −4 bis −10, nach `m = min(1,5; |Bewegung| / erwartete Bewegung)`, erwartete
+  Bewegung = Vola · √(Horizont/252).
+- Kursziel: Mindestabstand `analysisMinTargetPct` (3 %) bzw. halbe erwartete Bewegung; erreicht `5 + 5 · min(2; Abstand /
+  erwartete Bewegung)`, verfehlt −3.
+- „Hilfreich“ nur von Spielern ohne Folgen-Beziehung (in beide Richtungen) und außerhalb des eigenen Clans, höchstens +5.
+- XP nur aus Plus-Punkten, höchstens `analysisXpWeek` (60) je Woche.
+
+### Messung vorher → nachher
+
+Monte-Carlo (`mc-wertung.mjs` im Scratchpad, 2.000 Saisons à 63 Handelstage, 42 Spieler, je 6 je Strategie; Markt nach
+Abschnitt 14/22: WIBO-10 Tages-SD 0,9 %, +6,5 % p. a., Einzelaktien ≈ 32 % p. a. mit Zahlensprung, Value trifft zu 75 %
+unterbewertete Werte mit +3 % je Saison; Turbos 20×: Knock-out bei −5 %, Finanzierung 5 % p. a. auf den Basiswert, Spanne
+1 %; Turbo-Streuung = 80 % des Depots in 10 Turbos, Nachkauf nach Knock-out; Aufholjagd = Index bis Tag 42, dann
+Turbo-Streuung, wenn unter +3 %). „Roh“ = alte Regeln (Rang nach Rendite, Alpha ab 0), „neu“ = Wertungsrendite und
+symmetrisches Alpha (Karriere ohne Liga, Ziele, Battles, Firma; Saison mindestens 0). Werte je Spieler:
+
+| Strategie | Ø Rendite | Ø Abzug | P(Verlust) | Podest roh / neu | Top 10 % roh / neu | Ø Perzentil roh / neu | Aufstieg roh / neu | Karriere Ø roh / neu |
+|---|---|---|---|---|---|---|---|---|
+| Index halten | +1,6 % | 0,0 Pp. | 45 % | 0,2 % / 0,4 % | 0,6 % / 1,0 % | 59 / 63 | 27 % / 31 % | 26,6 / 27,8 |
+| Value 8 Aktien | +3,5 % | 0,0 Pp. | 37 % | 5,9 % / 9,5 % | 10,7 % / 15,8 % | 68 / 71 | 47 % / 52 % | 33,8 / 33,9 |
+| Value 3 Aktien | +3,5 % | 0,0 Pp. | 40 % | 17,0 % / 23,4 % | 22,2 % / 28,7 % | 64 / 67 | 46 % / 50 % | 34,9 / 34,4 |
+| Aktiver Zocker (Kosten) | −2,6 % | 0,0 Pp. | 61 % | 6,2 % / 8,5 % | 8,3 % / 10,9 % | 47 / 50 | 23 % / 26 % | 22,9 / 19,9 |
+| Turbo 5× Index, 30 % | +0,5 % | 0,1 Pp. | 57 % | 1,0 % / 1,8 % | 1,8 % / 3,0 % | 52 / 55 | 19 % / 22 % | 24,4 / 22,9 |
+| Turbo-Streuung 20× | +15,6 % | 392 Pp. | 89 % | 8,1 % / 2,8 % | 9,1 % / 3,0 % | 18 / 11 | 10 % / 3 % | 10,7 / 4,5 |
+| Aufholjagd 20× ab Tag 42 | +4,7 % | 103 Pp. | 47 % | 11,6 % / 3,6 % | 14,0 % / 4,2 % | 50 / 42 | 28 % / 17 % | 27,3 / 19,4 |
+
+Saisonsiege (Anteil der Saisons, 6 Spieler je Strategie): Turbo-Streuung + Aufholjagd vorher 50,6 %, nachher 19,9 %; Value
+8 + Value 3 vorher 35,7 %, nachher 59,0 %.
+
+Lesart: Vorher war die Aufholjagd für jemanden, der hinten liegt, die beste Wahl (Podest 0,2 % → 11,6 %, Aufstieg 27 % →
+28 %, Karriere 26,6 → 27,3). Nachher kostet sie Aufstieg (31 % → 17 %) und Karrierepunkte (27,8 → 19,4); das Podest bleibt als
+kleine Restchance (3,6 %). Die Turbo-Streuung hat im Mittel sogar die höchste Rendite (+15,6 %, getragen von seltenen
+Vervielfachungen bei 89 % Verlustsaisons), dominiert aber nicht mehr: Podest je Spieler 2,8 % gegen 9,5 % (Value 8) und
+23,4 % (Value 3). Solide Strategien gewinnen häufiger als vorher; maßvoller Hebel (Turbo 5× auf 30 % des Depots) kostet
+praktisch nichts (0,1 Pp.).
+
+Tippspiel und Analysen (`mc-tipps.mjs`, erwartete Punkte; Tippspiel je Saison mit täglich Index, WiboCoin und Branche, alle
+30 Tage Zinsentscheid mit 90 % Erwartung „halten“):
+
+| Strategie | vorher | nachher |
+|---|---|---|
+| Tipps: jede Frage zufällig (normal) | +878 | −623 |
+| Tipps: jede Frage zufällig (sicher) | +881 | −1.778 |
+| Tipps: später Indextipp mit Kenntnis der Indikation (alt 80 % Treffer angenommen) | +803 | −374 |
+| Tipps: Zinsfrage, Markt folgen | +29 | −1 |
+| Tipps: Kenner (65 % Index, 20 % Branche), normal | +1.289 | −74 |
+| Tipps: Kenner (65 % Index, 20 % Branche), vorsichtig | +1.292 | +170 |
+| Analyse: immer „steigt“, Kursziel 1 Cent bzw. Mindestabstand | +10,2 | −0,0 |
+| Analyse: immer „steigt“ ohne Kursziel | +5,1 | −0,0 |
+| Analyse: Kenner, 1 % Vorsprung je 5 Tage | +5,9 | +1,7 |
+| Analyse: Kenner mit Kursziel 1 erwartete Bewegung | +8,2 | +1,6 |
+
+Der Kenner mit „normal“ verliert, weil „normal“ bei der Branchenfrage (9 Antworten) 56 % Sicherheit bedeutet, er aber nur zu
+20 % trifft – die ehrliche Regel belohnt die passende Stufe („vorsichtig“ = 29 %). Die Prozentzahl steht deshalb an jeder
+Antwort.
+
+Tests: `riskscore.test.js`, `progress-risk.test.js`, `career.test.js`, `predict.test.js`, `analyses.test.js`,
+`afterhours.test.js`.

@@ -938,6 +938,11 @@ tr.bot-row td .plink { color: inherit; }
 .tip-opt.right { outline: 2px solid var(--up); }
 span.tip-opt { cursor: default; }
 .tip-board { margin-top: 8px; }
+.tip-conf { margin: 4px 0; }
+.tip-pay { font-weight: 600; opacity: .9; }
+.tip-opt.on .tip-pay .up, .tip-opt.on .tip-pay .down { color: inherit; }
+.lb-risk { margin: 0 0 8px; }
+.lb-risk p { margin: 0 0 4px; }
 
 /* ===== Feierabend: Plan, Watchlist, Analysen ===== */
 .plan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }

@@ -67,7 +67,11 @@ test('Analysen: Regeln, Likes, Auswertung nach Ablauf, Ruf', async () => {
   const s = g.stocks.get('HNSA');
   assert.throws(() => g.analyses.post(a, { symbol: 'HNSA', dir: 'up', text: 'zu kurz' }), /30 Zeichen/);
   assert.throws(() => g.analyses.post(a, { symbol: 'HNSA', dir: 'up', target: s.last * 0.9, text: 'Starke Zahlen erwartet, Auftragsbuch voll, Marge steigt.' }), /über/);
-  const x = g.analyses.post(a, { symbol: 'HNSA', dir: 'up', target: Math.round(s.last * 1.02 * 100) / 100, text: 'Starke Zahlen erwartet, Auftragsbuch voll, Marge steigt.' });
+  // Kursziel 1 Cent über dem Kurs zählt nicht: Mindestabstand
+  assert.throws(() => g.analyses.post(a, { symbol: 'HNSA', dir: 'up', target: s.last + 0.01, text: 'Starke Zahlen erwartet, Auftragsbuch voll, Marge steigt.' }), /mindestens/);
+  const minPct = g.analyses.view('HNSA', a).minTargetPct;
+  assert.ok(minPct >= 3);
+  const x = g.analyses.post(a, { symbol: 'HNSA', dir: 'up', target: Math.round(s.last * (1 + minPct / 100 + 0.01) * 100) / 100, text: 'Starke Zahlen erwartet, Auftragsbuch voll, Marge steigt.' });
   assert.throws(() => g.analyses.post(a, { symbol: 'HNSA', dir: 'down', text: 'Doch lieber short, die Bewertung ist einfach zu hoch.' }), /bereits/);
   assert.throws(() => g.analyses.like(a, x.id), /Eigene/);
   assert.equal(g.analyses.like(b, x.id).likes, 1);
@@ -75,7 +79,10 @@ test('Analysen: Regeln, Likes, Auswertung nach Ablauf, Ruf', async () => {
   for (let i = 0; i < 1000 && g.day < startDay + 3; i++) step(ctx, 5);
   const done = g.analyses.state.list.find((y) => y.id === x.id);
   assert.equal(done.status, 'done');
-  assert.ok(done.pts >= 1, 'Like zählt');
+  assert.equal(done.likePts, 1, 'Like eines Nicht-Freunds zählt');
+  assert.equal(done.pts, done.dirPts + done.tgtPts + done.likePts);
+  assert.ok(Math.abs(done.dirPts) >= 4, 'Richtung: Treffer oder Malus');
+  assert.ok(Number.isFinite(done.idxRet), 'Aktie: gegen den WIBO-10 gemessen');
   const rep = g.analyses.repOf(a.id);
   assert.equal(rep.n, 1);
   assert.equal(g.analyses.board()[0].name, 'Analystin');

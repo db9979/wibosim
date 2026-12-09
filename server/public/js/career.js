@@ -34,8 +34,8 @@ function partsHtml(parts, { total, raw, cap, capped, live = false } = {}) {
   const max = Math.max(10, ...parts.map((p) => p.pts));
   return `<ul class="car-parts">${parts.map((p) => `<li class="${p.pts ? '' : 'zero'}"><span class="cp-ic">${icon(PART_ICON[p.id] ?? 'star', { size: 16 })}</span>
       <span class="cp-l"><b>${esc(p.label)}</b><small class="muted">${esc(p.why)}</small></span>
-      <span class="cp-bar">${meter(p.pts / max, { label: `${p.label}: ${p.pts} Punkte`, cls: 'car-meter' })}</span><b class="cp-v">${p.pts ? `+${int(p.pts)}` : '0'}</b></li>`).join('')}</ul>
-    <p class="car-sum">${live ? 'Voraussichtlich' : 'Summe'} <b>${int(total)} Karrierepunkte</b>${capped ? ` <small class="muted">(${int(raw)} erreicht, je Saison höchstens ${int(cap)})</small>` : ''}</p>`;
+      <span class="cp-bar">${meter(Math.max(0, p.pts) / max, { label: `${p.label}: ${p.pts} Punkte`, cls: 'car-meter' })}</span><b class="cp-v${p.pts < 0 ? ' down' : ''}">${p.pts > 0 ? `+${int(p.pts)}` : p.pts < 0 ? `−${int(-p.pts)}` : '0'}</b></li>`).join('')}</ul>
+    <p class="car-sum">${live ? 'Voraussichtlich' : 'Summe'} <b>${int(total)} Karrierepunkte</b>${capped ? ` <small class="muted">(${int(raw)} erreicht, je Saison höchstens ${int(cap)})</small>` : raw < 0 ? ` <small class="muted">(${int(raw)} erreicht, eine Saison zählt mindestens 0)</small>` : ''}</p>`;
 }
 
 /** Leiter der Karriereränge */

@@ -119,7 +119,7 @@ export function createActions({ game, guard }) {
     portrait: (p, m) => ({ portrait: game.portrait.view(String(m.symbol ?? '')) }),   // Firmenporträt (portrait.js), nur lesen
     analysisPost: (p, m) => ({ analysis: game.analyses.post(need(p), { symbol: String(m.symbol ?? ''), dir: m.dir, target: m.target, text: m.text }) }),
     analysisLike: (p, m) => ({ analysis: game.analyses.like(need(p), m.id) }),
-    predictTip: (p, m) => ({ question: game.predict.tip(need(p), m.id, String(m.choice ?? '')) }),
+    predictTip: (p, m) => ({ question: game.predict.tip(need(p), m.id, String(m.choice ?? ''), m.conf ?? 2) }),
     agmVote: (p, m) => ({ agm: game.agm.vote(need(p), m.id, m.choices) }),
     ipoSubscribe: (p, m) => { const pl = need(p); return { ipo: game.ipo.subscribe(pl, m.id, m.qty) }; },
     regulator: () => ({ cases: game.cases.slice(0, 50).map(({ owner, ...c }) => c), violations: VIOLATIONS }),

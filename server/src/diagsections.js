@@ -338,6 +338,8 @@ registerDiagnose('spieler', (c) => {
       id: A.pid(p), aktiv7: now - (p.lastSeen ?? 0) < 7 * DAY, aktiv1: now - (p.lastSeen ?? 0) < DAY, gesperrt: !!p.banned, admin: !!p.isAdmin,
       seitTagen: p.joined ? Math.round((now - p.joined) / DAY) : null, saisons: p.seasonsPlayed ?? 1,
       rendite: eq !== null ? rd(eq / start - 1, 4) : null, depot: eq !== null ? Math.round(eq) : null, hebel: eq > 0 ? rd(gross / eq, 3) : null,
+      // Wertungsrendite (riskscore.js): Prozent bzw. Prozentpunkte Abzug
+      wertung: safe(() => { const w = g.prog.scoreOf(p.id); return w ? { pct: rd(w.scorePct, 2), abzug: rd(w.penaltyPct, 2), schwankung: rd(w.volPct, 2), tage: w.days } : null; }),
       trades: p.trades ?? 0, orders: p.seasonOrders ?? 0, gebuehren: Math.round(p.fees ?? 0), realisiert: Math.round(p.realized ?? 0),
       liga: p.league ? { stufe: p.league.tier, gruppe: p.league.group } : null, xp: p.xp ?? 0,
       karriere: p.career ? { punkte: p.career.points ?? 0, bestes: p.career.best ?? null, saisons: (p.career.seasons ?? []).length } : null,
@@ -358,7 +360,11 @@ registerDiagnose('spieler', (c) => {
     verteilung: {
       rendite: dist(traders.map((r) => r.rendite)), depot: dist(traders.map((r) => r.depot)), hebel: dist(traders.map((r) => r.hebel).filter((x) => x !== null)),
       trades: dist(traders.map((r) => r.trades)), gebuehren: dist(traders.map((r) => r.gebuehren)), karrierepunkteJeSaison: dist(careerPts),
+      wertung: dist(traders.map((r) => r.wertung?.pct).filter((x) => x !== null && x !== undefined)),
+      schwankungsabzug: dist(traders.map((r) => r.wertung?.abzug).filter((x) => x !== null && x !== undefined)),
     },
+    // Wertungsrendite: ab welcher Saison sie Rang, Liga und Karriere bestimmt (progress.js riskFrom) und Parameter
+    wertungsregel: safe(() => ({ abSaison: g.prog.riskFrom ?? null, aktiv: g.prog.riskOn(), faktor: g.cfg.scoreRiskK, freiProTag: g.cfg.scoreFreeVol }), null),
     ligen: tiers,
     erfolge: { quote: Object.fromEntries(Object.keys(ACHIEVEMENTS).map((k) => [k, rows.length ? rd((achCount[k] ?? 0) / rows.length, 3) : 0])) },
     battles: safe(() => ({ laufend: g.bat.list.filter((b) => b.status === 'running').length, gesamt: g.bat.list.length }), null),
@@ -613,13 +619,21 @@ registerDiagnose('spielerlebnis', (c) => {
     rueckkehr: { nach1Tag: back(1), nach7Tagen: back(7) },
     einstieg: { mitDaten: onb.length, abgeschlossen: onbDone, abbruchQuote: onb.length ? rd(1 - onbDone / onb.length, 3) : null, ohneTrade: humans.filter((p) => !(p.trades > 0)).length },
     aufgaben: { gesamt: quests.length, erledigt: quests.filter((q) => q?.done || q?.claimed).length },
-    tippspiel: safe(() => { const s = g.predict.snapshot(); const qs = s.qs ?? s.list ?? []; return { fragen: qs.length, tipps: qs.reduce((a, q) => a + Object.keys(q.tips ?? q.bets ?? {}).length, 0) }; }),
+    tippspiel: safe(() => {
+      // Fragen mit Antworten, Sicherheit (1–3) und Punkten je Tipp (predict.js); Analysen: Punkte nach Größe und Treffsicherheit
+      const s = g.predict.snapshot(); const qs = s.questions ?? [];
+      const conf = { 1: 0, 2: 0, 3: 0 }, got = [];
+      for (const q of qs) { for (const pid of Object.keys(q.answers ?? {})) conf[q.conf?.[pid] ?? 2] = (conf[q.conf?.[pid] ?? 2] ?? 0) + 1; for (const v of Object.values(q.got ?? {})) got.push(v); }
+      const runde = {}; for (const q of qs) runde[q.round ?? 'evening'] = (runde[q.round ?? 'evening'] ?? 0) + 1;
+      return { fragen: qs.length, runde, tipps: qs.reduce((a, q) => a + Object.keys(q.answers ?? {}).length, 0), sicherheit: conf, punkteJeTipp: dist(got), saisonpunkte: dist(Object.values(s.scores ?? {}).map((x) => x.pts)) };
+    }),
+    analysen: safe(() => { const st = g.analyses.snapshot(); const done = (st.list ?? []).filter((a) => a.status === 'done' && Number.isFinite(a.pts)); return { ausgewertet: done.length, punkte: dist(done.map((a) => a.pts)), trefferquote: done.length ? rd(done.filter((a) => a.hit).length / done.length, 3) : null, mitKursziel: done.filter((a) => a.target).length, zielErreicht: done.filter((a) => a.targetHit).length }; }),
     einladungen: safe(() => g.invites.stats()),
     umfrage: safe(() => ({ an: !!c.ctx?.dat?.survey })),
   };
 }, {
   label: 'Spielerlebnis und Bindung',
-  covers: ['meta:predict', 'modul:predict', 'modul:datUsage', 'modul:onb', 'modul:unl', 'modul:invites', 'modul:todo', 'modul:social', 'table:usage_daily', 'table:invites', 'table:invite_codes', 'table:survey_done', 'table:survey_answers', 'kv:datSurveySecret'],
+  covers: ['meta:predict', 'modul:predict', 'meta:analyses', 'modul:analyses', 'modul:datUsage', 'modul:onb', 'modul:unl', 'modul:invites', 'modul:todo', 'modul:social', 'table:usage_daily', 'table:invites', 'table:invite_codes', 'table:survey_done', 'table:survey_answers', 'kv:datSurveySecret'],
 });
 
 // ================================================================ Eingriffe der Spielleitung
@@ -751,8 +765,6 @@ for (const [area, why] of Object.entries({
   'modul:marks': 'Logo-Pool (Kosmetik); Invariante in invarianten',
   'meta:after': 'Wochen- und Feierabendrückblick: Texte für Spieler, keine Balancing-Werte',
   'modul:after': 'Wochen- und Feierabendrückblick: Texte für Spieler',
-  'meta:analyses': 'Analystenberichte (Texte); Kursziele und Fehlbewertung stehen in maerkte',
-  'modul:analyses': 'Analystenberichte (Texte); Fehlbewertung in maerkte',
   'meta:mktai': 'Markttexte (Zentralbank, Telefonkonferenzen, Analysten, HV, Aufsicht): Erzähltexte; Aufrufe und Rückfälle zählt ki, Kennzahlen stehen in maerkte',
   'modul:mktai': 'Markttexte (Erzähltexte); Aufrufe in ki',
   'meta:pai': `${P}KI-Texte je Spieler (Wochenbrief, Spielbericht, Chronik, Laudatio, Urkunden); Aufrufe und Rückfälle zählt ki`,

@@ -44,10 +44,15 @@ test('Tippspiel: Fragen nach Handelsschluss, Sperre zur Vorbörse, Auflösung mi
   assert.throws(() => g.predict.tip(a, sec.id, 'banks'), /geschlossen/);
   const q = g.predict.qs.find((x) => x.id === idx.id);
   assert.equal(q.status, 'done');
-  const winner = q.correct === 'up' ? a : b, loser = winner === a ? b : a;
-  assert.equal(g.predict.state.scores[winner.id].pts, 10);
-  assert.equal(g.predict.state.scores[loser.id].pts, 0);
-  assert.ok(winner.xp >= 10);
+  // Bezug je Spieler: Indikation beim Tipp; beide haben zur selben Zeit getippt
+  assert.ok(q.refs[a.id] > 0 && q.refs[b.id] > 0);
+  const winner = q.won.includes(a.id) ? a : b, loser = winner === a ? b : a;
+  assert.equal(q.won.length, 1);
+  // Sicherheit „normal“ (Standard): Treffer +8, Fehltipp −12 (quadratische Regel)
+  assert.equal(g.predict.state.scores[winner.id].pts, 8);
+  assert.equal(g.predict.state.scores[loser.id].pts, -12);
+  assert.ok(winner.xp >= 8);
+  assert.equal(g.predict.view(loser).done.find((x) => x.id === idx.id).got, -12);
   // Branchenfrage wird zum Handelsschluss aufgelöst
   for (let i = 0; i < 200 && !g.afterHours(); i++) step(ctx);
   const sq = g.predict.qs.find((x) => x.id === sec.id);
@@ -63,4 +68,68 @@ test('Tippspiel: Fragen nach Handelsschluss, Sperre zur Vorbörse, Auflösung mi
   const g2 = new Game({ store: new Store(ctx.dir), now: () => ctx.clock.t });
   assert.equal(g2.predict.state.scores[winner.id].pts, pts);
   assert.ok(g2.predict.qs.length > 0);
+});
+
+const { tipPoints, confProb, CONF, PTS } = await import('./predict.js');
+
+test('Tippspiel-Punkte: Einsatz nach Sicherheit, ehrliche Regel, raten kostet, Markt folgen bringt fast nichts', () => {
+  // ja/nein ohne Vorwissen: vorsichtig +4/−4, normal +8/−12, sicher +10/−22
+  assert.deepEqual(CONF.map((c) => [tipPoints({ kind: 'index_open', n: 2, lvl: c.lvl, hit: true }), tipPoints({ kind: 'index_open', n: 2, lvl: c.lvl, hit: false })]), [[4, -4], [8, -12], [10, -22]]);
+  // ehrlich: Bei wahrer Trefferchance p ist die Stufe am besten, deren Wahrscheinlichkeit p am nächsten liegt
+  const ev = (p, lvl, x) => p * tipPoints({ ...x, lvl, hit: true }) + (1 - p) * tipPoints({ ...x, lvl, hit: false });
+  const bin = { kind: 'index_open', n: 2 };
+  for (const [p, best] of [[0.6, 1], [0.75, 2], [0.92, 3]]) {
+    const evs = CONF.map((c) => ev(p, c.lvl, bin));
+    assert.equal(evs.indexOf(Math.max(...evs)) + 1, best, `p = ${p}`);
+  }
+  // raten kostet im Mittel Punkte – auf jeder Stufe, auch bei der Branchenfrage mit vielen Antworten
+  for (const c of CONF) {
+    assert.ok(ev(0.5, c.lvl, bin) <= 0);
+    assert.ok(ev(1 / 9, c.lvl, { kind: 'sector', n: 9 }) < 0);
+  }
+  // Zinsfrage: wer der Markterwartung (90 % „halten“) folgt, bekommt kaum etwas und riskiert viel
+  const follow = { kind: 'cb', n: 3, b: 0.9 };
+  assert.ok(tipPoints({ ...follow, lvl: 3, hit: true }) <= 1);
+  assert.ok(tipPoints({ ...follow, lvl: 3, hit: false }) <= -5);
+  // Abweichung von der Erwartung lohnt bei Treffer deutlich
+  assert.ok(tipPoints({ kind: 'cb', n: 3, b: 0.08, lvl: 2, hit: true }) >= PTS.cb);
+  assert.ok(confProb(0.5, 3) > confProb(0.5, 1));
+});
+
+test('Tippspiel: Sicherheit wählen, Tagesrunde ab Eröffnung, Indexfrage misst gegen die Indikation beim Tipp', async () => {
+  const ctx = setup();
+  const { g } = ctx;
+  const a = (await g.register({ name: 'Mittag', password: 'geheim123' })).player;
+  // bis zur Eröffnung: Tagesrunde „Schließt der WIBO-10 morgen höher?“, Tipps bis Handelsschluss
+  for (let i = 0; i < 400 && g.market.phase !== 'continuous'; i++) step(ctx);
+  const v = g.predict.view(a);
+  const dq = v.open.find((q) => q.kind === 'index_close');
+  assert.ok(dq, 'Tagesfrage angelegt');
+  assert.equal(dq.round, 'day');
+  const st = g.clock.state();
+  assert.equal(dq.lockAt, st.closeAt);
+  assert.equal(dq.options[0].pay.length, 3, 'Einsatz je Sicherheit sichtbar');
+  assert.throws(() => g.predict.tip(a, dq.id, 'up', 7), /Sicherheit/);
+  g.predict.tip(a, dq.id, 'up', 3);
+  assert.equal(g.predict.view(a).open.find((q) => q.id === dq.id).mineLvl, 3);
+  // Handelsschluss: Bezug festgehalten, Frage gesperrt
+  for (let i = 0; i < 400 && !g.afterHours(); i++) step(ctx);
+  const q = g.predict.qs.find((x) => x.id === dq.id);
+  assert.equal(q.status, 'locked');
+  assert.ok(Number.isFinite(q.ref));
+  assert.throws(() => g.predict.tip(a, dq.id, 'down'), /geschlossen/);
+  // Abendrunde: Indexfrage, Bezug ist die vorbörsliche Indikation beim Tipp
+  const io = g.predict.view(a).open.find((x) => x.kind === 'index_open');
+  assert.ok(io && /Indikation/.test(io.text));
+  g.predict.tip(a, io.id, 'down', 1);
+  const raw = g.predict.qs.find((x) => x.id === io.id);
+  assert.ok(Math.abs(raw.refs[a.id] / g.predict.indexRef() - 1) < 1e-9);
+  assert.match(g.predict.view(a).open.find((x) => x.id === io.id).text, /bei deinem Tipp/);
+  // nächster Handelsschluss: Tagesfrage aufgelöst, Punkte nach Sicherheit „sicher“
+  for (let i = 0; i < 400 && g.market.phase !== 'continuous'; i++) step(ctx);
+  for (let i = 0; i < 400 && !g.afterHours(); i++) step(ctx);
+  assert.equal(q.status, 'done');
+  assert.equal(q.got[a.id], q.correct === 'up' ? 10 : -22);
+  // eine Tagesrunde je Handelstag
+  assert.equal(g.predict.qs.filter((x) => x.kind === 'index_close' && x.day === q.day).length, 1);
 });

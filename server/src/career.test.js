@@ -52,8 +52,16 @@ test('Punkteberechnung: Bausteine mit Begründung, Gewichte, Deckel', () => {
   const none = seasonPoints({ ranked: false, trades: 0, goalsHit: 0, battleWins: 1 });
   assert.equal(none.total, 2);
   assert.match(none.parts.find((p) => p.id === 'rank').why, /nicht gehandelt/);
-  // negative Rendite gegen den Index gibt keine Minuspunkte
-  assert.equal(seasonPoints({ ...base, returnPct: -12, indexPct: 3 }).parts.find((p) => p.id === 'alpha').pts, 0);
+  // Rendite gegen den Index in beide Richtungen: Rückstand kostet je Prozentpunkt 1, höchstens 10
+  assert.equal(seasonPoints({ ...base, returnPct: -12, indexPct: 3 }).parts.find((p) => p.id === 'alpha').pts, -10);
+  assert.equal(seasonPoints({ ...base, returnPct: -1, indexPct: 3 }).parts.find((p) => p.id === 'alpha').pts, -4);
+  assert.match(seasonPoints({ ...base, returnPct: -12, indexPct: 3 }).parts.find((p) => p.id === 'alpha').why, /Abzug höchstens 10/);
+  // Plus am Ende gleicht einen kleinen Rückstand teilweise aus: +2 % bei Index +4 % → −2 + 5
+  assert.equal(seasonPoints({ ...base, returnPct: 2, indexPct: 4 }).parts.find((p) => p.id === 'alpha').pts, 3);
+  // eine Saison ist nie negativ
+  const bad = seasonPoints({ ranked: false, trades: 3, returnPct: -40, indexPct: 2 });
+  assert.equal(bad.parts.find((p) => p.id === 'alpha').pts, -10);
+  assert.equal(bad.total, 0);
 });
 
 test('Karriererang, Trophäe, Ø-Perzentil, Karrierejahr', () => {
@@ -123,6 +131,9 @@ test('Saisonwechsel: Punkte, Archiv, Benachrichtigung, Depot-Reset bleibt fair, 
   a.trades = 10; a.cash = start * 1.2;
   b.trades = 10; b.cash = start * 1.05;
   c.trades = 1; c.cash = start * 0.9;
+  // Saisonverlauf: gleichmäßig gestiegen (die Wertungsrendite zieht bei ruhigem Verlauf nichts ab)
+  const ramp = (to, n = 20) => Array.from({ length: n }, (_, i) => start * (1 + (to - 1) * (i + 1) / n));
+  a.eqHist = ramp(1.2); b.eqHist = ramp(1.05);
   a.battleStats.w = 3;
   const n = g.season.n;
   // Hinweis vor Saisonende: einmal je Saison

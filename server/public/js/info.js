@@ -318,22 +318,31 @@ async function loadPlan() {
 }
 
 // ================================================================ Prognose-Tippspiel
+/** gewählte Sicherheit je offener Frage (1 vorsichtig, 2 normal, 3 sicher); ohne Wahl die des eigenen Tipps */
+const tipLvl = new Map();
+const lvlOf = (q) => tipLvl.get(q.id) ?? q.mineLvl ?? 2;
+const sgnPts = (x) => `${x > 0 ? '+' : x < 0 ? '−' : '±'}${int(Math.abs(x))}`;
 function predictHtml(v) {
   if (!v) return '<p class="muted">Lade …</p>';
   const opt = (q, o) => {
     const on = q.mine === o.key;
-    if (q.status === 'open') return `<button type="button" class="chip tip-opt ${on ? 'on' : ''}" data-act="tip" data-id="${esc(q.id)}" data-c="${esc(o.key)}" aria-pressed="${on}" ${loggedIn() ? '' : 'disabled'}>${esc(o.label)}</button>`;
+    if (q.status === 'open') {
+      const pay = o.pay?.find((x) => x.lvl === lvlOf(q));
+      return `<button type="button" class="chip tip-opt ${on ? 'on' : ''}" data-act="tip" data-id="${esc(q.id)}" data-c="${esc(o.key)}" data-lvl="${lvlOf(q)}" aria-pressed="${on}" ${loggedIn() ? '' : 'disabled'}${pay ? ` title="Treffer ${sgnPts(pay.win)}, Fehltipp ${sgnPts(pay.lose)} Punkte (${int(pay.conf)} % sicher)"` : ''}>${esc(o.label)}${pay ? ` <small class="tip-pay"><span class="up">${sgnPts(pay.win)}</span>/<span class="down">${sgnPts(pay.lose)}</span></small>` : ''}</button>`;
+    }
     const right = q.correct === o.key;
     return `<span class="chip tip-opt ${on ? 'on' : ''} ${right ? 'right' : ''}">${right ? '✓ ' : ''}${esc(o.label)}${o.share !== null ? ` <small>${frac(o.share, 0)}</small>` : ''}</span>`;
   };
-  const qHtml = (q) => `<li class="tip-q"><div>${esc(q.text)} <span class="muted small">· ${int(q.pts)}\u00a0Punkte${q.status === 'open' ? ` · Tipps bis ${when(q.lockAt)}` : ''}${q.tips ? ` · ${int(q.tips)} Tipps` : ''}</span></div>
-    <div class="chips">${q.options.map((o) => opt(q, o)).join('')}</div>
-    ${q.status === 'done' ? `<div class="small">${q.void ? '<span class="muted">Ohne Wertung.</span>' : q.mine ? ((q.hit ?? q.mine === q.correct) ? '<span class="up">Richtig getippt!</span>' : '<span class="down">Daneben.</span>') : '<span class="muted">Nicht getippt.</span>'}${q.detail ? ` <span class="muted">${esc(q.detail)}</span>` : ''}</div>` : ''}</li>`;
+  const conf = (q) => (q.status === 'open' && loggedIn() ? `<div class="seg w-auto mini tip-conf" role="group" aria-label="Sicherheit des Tipps">${(v.conf ?? []).map((c) => `<button type="button" data-act="tipLvl" data-id="${esc(q.id)}" data-lvl="${int(c.lvl)}" aria-pressed="${c.lvl === lvlOf(q)}">${esc(c.label)}</button>`).join('')}</div>` : '');
+  const res = (q) => (q.void ? '<span class="muted">Ohne Wertung.</span>' : q.mine ? `${(q.hit ?? q.mine === q.correct) ? '<span class="up">Richtig getippt!</span>' : '<span class="down">Daneben.</span>'}${Number.isFinite(q.got) ? ` <b class="${q.got >= 0 ? 'up' : 'down'}">${sgnPts(q.got)}\u00a0Punkte</b>` : ''}` : '<span class="muted">Nicht getippt.</span>');
+  const qHtml = (q) => `<li class="tip-q"><div>${q.round === 'day' ? '<span class="badge-s">Tagesrunde</span> ' : ''}${esc(q.text)} <span class="muted small">${q.status === 'open' ? `· Tipps bis ${when(q.lockAt)}` : ''}${q.tips ? ` · ${int(q.tips)} Tipps` : ''}${q.mine && q.status !== 'done' ? ` · dein Tipp: ${esc(['vorsichtig', 'normal', 'sicher'][(q.mineLvl ?? 2) - 1] ?? 'normal')}` : ''}</span></div>
+    ${conf(q)}<div class="chips">${q.options.map((o) => opt(q, o)).join('')}</div>
+    ${q.status === 'done' ? `<div class="small">${res(q)}${q.detail ? ` <span class="muted">${esc(q.detail)}</span>` : ''}</div>` : ''}</li>`;
   const me = v.me ? `<p class="small">Deine Saison: <b>${int(v.me.pts)}\u00a0Punkte</b> · ${int(v.me.hits)} von ${int(v.me.n)} richtig (${frac(v.me.rate, 0)}) · Serie ${int(v.me.streak)} (beste ${int(v.me.best)})</p>` : '';
   const board = v.board.length ? `<details class="tip-board"><summary>Rangliste „Prognose-Profis“ (Saison ${int(v.season)})</summary><table><thead><tr><th>#</th><th>Spieler</th><th class="num">Punkte</th><th class="num">Treffer</th><th class="num">Serie</th></tr></thead><tbody>
     ${v.board.map((r, i) => `<tr><td>${i + 1}</td><td>${player(r.name)}${r.bot ? ' <span class="badge-s" title="Rivale">KI</span>' : ''}</td><td class="num">${int(r.pts)}</td><td class="num">${frac(r.rate, 0)}</td><td class="num">${int(r.best)}</td></tr>`).join('')}</tbody></table></details>` : '';
   return `${me}
-    ${v.open.length ? `<h3 class="h4">Jetzt tippen</h3><ul class="plain tip-list">${v.open.map(qHtml).join('')}</ul>` : '<p class="muted">Neue Fragen gibt es nach Handelsschluss – getippt wird abends und am Wochenende für den nächsten Handelstag.</p>'}
+    ${v.open.length ? `<h3 class="h4">Jetzt tippen</h3><p class="muted small">Erst die Sicherheit wählen, dann die Antwort. Treffer bringen Punkte, Fehltipps kosten Punkte – je sicherer, desto mehr. Wer rät, verliert im Mittel.</p><ul class="plain tip-list">${v.open.map(qHtml).join('')}</ul>` : `<p class="muted">Neue Fragen gibt es ${v.dayRound ? 'ab der Eröffnung (Tagesrunde) und ' : ''}nach Handelsschluss – getippt wird für den nächsten Handelstag.</p>`}
     ${v.waiting.length ? `<h3 class="h4">Wird aufgelöst</h3><ul class="plain tip-list">${v.waiting.map(qHtml).join('')}</ul>` : ''}
     ${v.done.length ? `<details><summary>Aufgelöst (${v.done.length})</summary><ul class="plain tip-list">${v.done.map(qHtml).join('')}</ul></details>` : ''}
     ${board}`;
@@ -463,7 +472,15 @@ export function initInfo() {
     }
     else if (a.dataset.act === 'tip') {
       const label = a.textContent.trim();
-      try { await request('predictTip', { id: a.dataset.id, choice: a.dataset.c }); toast(`Tipp abgegeben: „${label}“ – bis zum Stichtag änderbar.`, 'ok', { title: 'Tippspiel' }); } catch (err) { toast(err.message, 'err'); }
+      try { await request('predictTip', { id: a.dataset.id, choice: a.dataset.c, conf: Number(a.dataset.lvl) || 2 }); toast(`Tipp abgegeben: „${label.replace(/\s*[+−±]\d+\/[+−±]\d+$/, '')}“ – bis zum Stichtag änderbar.`, 'ok', { title: 'Tippspiel' }); } catch (err) { toast(err.message, 'err'); }
+      loadPredict();
+    }
+    else if (a.dataset.act === 'tipLvl') {
+      // Sicherheit wählen; ist schon getippt, gilt sie sofort für den Tipp
+      const lvl = Number(a.dataset.lvl) || 2;
+      tipLvl.set(a.dataset.id, lvl);
+      const q = S.predict?.open?.find((x) => x.id === a.dataset.id);
+      if (q?.mine) { try { await request('predictTip', { id: q.id, choice: q.mine, conf: lvl }); } catch (err) { toast(err.message, 'err'); } }
       loadPredict();
     }
     else if (a.dataset.act === 'idxSel') loadIndex(a.dataset.id);
@@ -499,7 +516,7 @@ export function initInfo() {
   on('predict', () => { loadPredict(); });
   on('alert', () => { if (S.view === 'termine') loadPlan(); });
   document.addEventListener('wibo:alerts', () => { if (S.view === 'termine') loadPlan(); });
-  on('predictResult', (m) => toast(m.ok ? `Richtig getippt: +${m.pts}\u00a0Punkte${m.streak > 1 ? ` (Serie ${m.streak})` : ''}` : 'Tipp daneben – beim nächsten Mal!', m.ok ? 'ok' : 'info', { title: 'Tippspiel', ms: 4500 }));
+  on('predictResult', (m) => toast(m.ok ? `Richtig getippt (${m.conf ?? 'normal'}): ${sgnPts(m.pts)}\u00a0Punkte${m.streak > 1 ? ` · Serie ${m.streak}` : ''}` : `Tipp daneben (${m.conf ?? 'normal'}): ${sgnPts(m.pts ?? 0)}\u00a0Punkte`, m.ok ? 'ok' : 'info', { title: 'Tippspiel', ms: 4500 }));
   on('agm', (m) => {
     if (m.agm?.status === 'done' && noticeOk('corporate')) toast(`Hauptversammlung ${m.agm.symbol}: ${m.agm.results.map((r) => `${r.title} ${r.ok ? 'angenommen' : 'abgelehnt'}`).join(', ')}`, 'info', { title: 'Abstimmungsergebnis', ms: 7000 });
     loadAgm();
