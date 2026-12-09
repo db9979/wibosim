@@ -2770,3 +2770,84 @@ Tests:
 - `firmlegacy.test.js`: Regression Phantom-Verkauf.
 - `firmleague.test.js`: Teilangebot, Bezugsrecht, Sitz und Stimme, Vorkaufsrecht.
 - `firmgov.test.js`: Rendite je Saison.
+
+## 39. Spielerfirmen: Investieren lohnt, Risiko ist echt, Anlässe zum Entscheiden (2026-12-09)
+
+(`firmmodel.js`, `firmplay.js`, `firmrules.js`, `firmops.js`, `firmgrowth.js`, neu `firmrisk.js` und `firmanlass.js`. Befund
+aus dem Strategie-Turnier: 0 Insolvenzen in 288 Läufen, kein Langzeitprojekt in Betrieb, „nichts tun“ und „dividende“ vorn.)
+
+**Investieren lohnt sich**
+- `INVEST.offensiv.cost` 0,08 → 0,05: Mit 8 % Marge holte das Mehrwachstum die Kosten in typischer Spieldauer nie ein.
+  Einbehaltener Gewinn finanziert mehr Wachstum (`PAYOUT_BOOST` 0,02 → 0,04).
+- `DEBT.mittel/hoch.boost` 0,009/0,016 → 0,013/0,025 – dafür ist Kredit jetzt riskant (unten). Spielerfirmen nehmen den Kredit
+  ihres Verschuldungsziels zügig auf (halber Weg je Bericht statt 14 %, `credit.js`). Sonst blieb „viel Kredit“ bei der Kasse
+  aus Gründung und Börsengang jahrelang folgenlos.
+- Firmenstufen: Mittelstand nach 2 statt 4 Berichten (der Echtzeit-Kalender bringt etwa einen Bericht je Saison).
+  Langzeitprojekte: Start Forschungszentrum 2,5 → 1,5, Werk 4 → 2,5 Quartalsgewinne. Ein Teilwert (`LONG_PRE` = die Hälfte
+  der Wirkung) wird mit jedem Fortschritt eingepreist; der Rest wirkt ab dem Bericht der Fertigstellung, nicht mehr erst
+  zum Saisonwechsel. Investitionskredit (`LONG_CREDIT`: 6 % Gebühr, nur bis Note BB) statt Quartalsbudget.
+- Projekte mit abnehmendem Grenznutzen: „groß“ kostet das 1,6-Fache, bringt das 1,4-Fache und hat 3 Punkte weniger Chance;
+  „klein“ 0,5/0,6 und 2 Punkte mehr. Jedes eigene Produkt am Markt senkt den Ertrag eines neuen um 20 % (`PROJ_SAT`). EV bei
+  einer Bewertung von 60 Quartalsgewinnen: klein +0,23, mittel +0,22, groß +0,10 Quartalsgewinne.
+- Stufenentscheidung (`firmops.decideStage`): Nach jeder bestandenen Stufe gibt es einen Befund (stark 30 % / ordentlich 45 % /
+  schwach 25 %, Chance +6 / 0 / −10 Punkte). Dann wählt der Gründer bis 20 Uhr: zügig (Kosten ×0,9, Zeit ×0,7, −8 Punkte),
+  wie geplant, gründlich (×1,35, ×1,2, +8 Punkte) oder beenden. Ohne Wahl gilt spätestens am nächsten Handelstag „wie
+  geplant“. KI-Rivalen gehen sofort nach Plan weiter.
+- Laufende Kosten: Werbung (wenig 2 %, viel 5 %) und jeder weitere Standort (0,6 %) mindern das Gewinnniveau
+  (`firmops.syncRun`, `pf.run`), statt bar gebucht zu werden. Die Marke wirkte über das KGV etwa 60-fach, die Kosten nur 1 : 1.
+- Budget strenger: Überziehen kostet 50 % statt 25 % Aufschlag und 3 Punkte Ansehen. Mehr als den doppelten Rahmen
+  finanziert die Bank in einem Quartal nicht vor (`BUDGET.overMaxK`).
+
+**Risiko ist echt** (`firmrisk.js`)
+- Zinsaufschlag: Unterhalb von BBB je Bericht `Nettoschulden × (spreadPp(Note) − spreadPp(BBB)) / 4` als Sondereffekt
+  „Zinsen“.
+- Kreditauflagen: Vorwarnung ab Verschuldung 3,0 EBITDA oder Note BB−. Bruch ab 4,0 EBITDA, bei Zinsdeckung unter 2,5,
+  Note B oder ohne EBITDA. Dann Bankgespräch, Frist 5 Handelstage:
+  - tilgen (Verschuldungsziel eine Stufe tiefer, 0,15 E Notverkauf),
+  - Verzicht (0,25 E, steigend, höchstens zweimal),
+  - Kapitalerhöhung (nur notiert).
+- Ohne Antwort kündigt die Bank: Kredit auf „wenig“, 0,6 E Strafe, Note +1 für vier Berichte, Ansehen −10. Bricht die Firma
+  die Auflagen in den vier Berichten nach der Kündigung erneut oder ist das Eigenkapital beim Bruch ≤ 0: Insolvenz, im
+  nächsten Tagestakt.
+- Preisschocks: je Strom, Gas, Öl und Dollar 8 % je Quartal (täglich anteilig, nur solange Spielerfirmen laufen), Sprung
+  0,5 / 1,5 / 4 mit 60 / 30 / 10 %. Treffer `Sprung × 1,5 × Anteil am Geschäft × (1 − abgesichert) × E`, für alle Firmen
+  zugleich.
+- Absichern hat einen Wert: Die Gebühr beträgt jetzt 1,2 % des Nennwerts je Quartal Laufzeit (vorher einmalig 0,8 %), etwa so
+  viel, wie die Schocks im Mittel kosten. Dazu zählt das offene Risiko `u = Σ 1,5 × Anteil × (1 − abgesichert)`:
+  - Note `+2 × (u − 0,08)` (`b.riskAdj` in `credit.scoreNotch`),
+  - Bewertung `−0,08 × (u − 0,08)`,
+  - Gewinnstreuung `−0,15 × (Streuung − 0,15)` (log., `f.riskLog` in `fundamentals.fundamentalValue`).
+
+**Anlässe zum Entscheiden** (`firmanlass.js`)
+- Mindestens ein Vorstandsanlass je Woche: ab 3 Handelstagen mit 35 % je Tag, spätestens nach 5. Nur für menschliche
+  Gründer und nicht während einer Krise.
+- Frist `firmops.dueEvening` (20 Uhr, im Zeitraffer ein halber Handelstag), sonst gilt die markierte Standardantwort.
+- Arten: Zulieferer in Not, Rabattforderung, Schlüsselkraft, Gelegenheit (aus dem Budget), Eilauftrag. Keine Antwort
+  dominiert nach Mittelwert und Streuung (Test).
+- Der Einsatz wird mit 21/Quartalslänge skaliert. So bewegen die etwa 13 Anlässe je Echtzeit-Quartal zusammen nicht mehr als
+  die großen Hebel.
+
+**Messung** (Turnier 8 Seeds × 4 Saisons × 3 Firmen je Strategie). Antworten im Turnier:
+- Bank: aggressiv handelt Verzichte aus, alle anderen tilgen.
+- Anlässe: vorsichtig wählt die kleinste Streuung, alle anderen den besten Mittelwert.
+- Stufen: aggressiv zügig, vorsichtig gründlich.
+
+| Strategie | Gründerrendite Median vorher | nachher | P10 / P90 nachher | Ø TSR vorher | nachher | Insolvenz nachher | Note Ende nachher |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| vorsichtig | +13,3 % | +14,6 % | −8,5 / +37,4 % | +2,3 % | −0,3 % | 0 % | 6,1 |
+| aggressiv | +9,6 % | +9,9 % | −28,6 / +33,5 % | +2,0 % | −0,6 % | 4 % | 12,8 |
+| dividende | +18,6 % | +7,0 % | −7,2 / +47,3 % | +10,2 % | +5,7 % | 0 % | 7,6 |
+| forschung | +2,4 % | +4,8 % | −16,7 / +44,7 % | +0,5 % | +3,9 % | 4 % | 10,1 |
+| nichts | +11,1 % | +15,7 % | −12,8 / +46,8 % | +10,4 % | +10,7 % | 0 % | 7,4 |
+
+- Je Seed gemittelt liegen die Renditen nachher eng beieinander: vorsichtig +13,2, dividende +14,3, forschung +14,2,
+  nichts +11,3, aggressiv +3,5 %.
+- aggressiv streut am stärksten und hat Bankgespräche (3) und eine Insolvenz.
+- Ein erster Lauf ohne Skalierung der Anlässe zeigte forschung +13,5 % und dividende +14,2 %. Die Unterschiede zwischen zwei
+  Läufen sind so groß wie die zwischen den Strategien; keine Strategie dominiert.
+- Langzeitprojekte werden gestartet, sind nach vier Saisons (etwa vier Berichten) aber noch nicht ganz in Betrieb. Bis dahin
+  wirken sie über den Teilwert.
+- Die Ligapunkte hängen an `rankScore` (Dividendenpunkte) und sind hier nicht verändert.
+
+Tests: `firmrisk.test.js` (Zinsen, Auflagen, Bank, Insolvenz, Schocks, Anlässe, Stufenwahl); angepasst `firmgrowth.test.js`,
+`firmplay.test.js`, `realtime.test.js`.

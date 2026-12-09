@@ -26,7 +26,8 @@ export const PRICE = {
 export const INVEST = {
   gewinn: { label: 'Gewinn mitnehmen', short: 'Kaum investieren, Marge schonen', cost: 0, boost: 0, sd: 0 },
   normal: { label: 'Normal investieren', short: 'Laufende Forschung und Investitionen', cost: 0.03, boost: 0.012, sd: 0.012 },
-  offensiv: { label: 'Offensiv investieren', short: 'Viel Forschung: teuer, unsicher, mehr Wachstum', cost: 0.08, boost: 0.03, sd: 0.025 },
+  // offensiv: Kosten 0,08 → 0,05 (docs/BALANCING.md, Abschnitt 36) – mit 8 % Marge holte das Wachstum die Kosten in typischer Spieldauer nie ein
+  offensiv: { label: 'Offensiv investieren', short: 'Viel Forschung: teuer, unsicher, mehr Wachstum', cost: 0.05, boost: 0.03, sd: 0.025 },
 };
 /** Ausrichtung */
 export const FOCUS = {
@@ -38,12 +39,16 @@ export const FOCUS = {
 export const DEBT = {
   netcash: { label: 'Schuldenfrei', short: 'Mehr Kasse als Schulden', levT: -0.5, boost: 0 },
   niedrig: { label: 'Wenig Kredit', short: 'Nettoschulden bis knapp ein EBITDA', levT: 0.8, boost: 0.004 },
-  mittel: { label: 'Mittlerer Kredit', short: 'Nettoschulden etwa zwei EBITDA', levT: 2, boost: 0.009 },
-  hoch: { label: 'Viel Kredit', short: 'Nettoschulden dreieinhalb EBITDA – riskant', levT: 3.5, boost: 0.016 },
+  // mittel/hoch: mehr Wachstum (0,009 → 0,013, 0,016 → 0,025), dafür echtes Ausfallrisiko über Zinsaufschlag und
+  // Kreditauflagen (firmrisk.js, docs/BALANCING.md, Abschnitt 36)
+  mittel: { label: 'Mittlerer Kredit', short: 'Nettoschulden etwa zwei EBITDA', levT: 2, boost: 0.013 },
+  hoch: { label: 'Viel Kredit', short: 'Nettoschulden dreieinhalb EBITDA – riskant: Kreditauflagen der Bank', levT: 3.5, boost: 0.025 },
 };
 export const DEBT_ORDER = ['netcash', 'niedrig', 'mittel', 'hoch'];
 /** Dividendenquote (Anteil am Gewinn) */
 export const PAYOUTS = [0, 0.25, 0.5, 0.75];
+/** Wachstum je Jahr aus einbehaltenem Gewinn: PAYOUT_BOOST × (0,4 − Quote); 0,02 → 0,04 (BALANCING Abschnitt 36) */
+export const PAYOUT_BOOST = 0.04;
 /** Prognose des Vorstands: Abstand des Analystenkonsens von der wahren Erwartung */
 export const GUIDE = {
   vorsichtig: { label: 'Vorsichtig', short: 'Lieber übertreffen – Analysten merken es mit der Zeit', bias: -0.04 },
@@ -91,7 +96,7 @@ export function levelOf(l) {
 
 /** Zusätzliches Wachstum (pro Jahr) aus den Hebeln; rd = Forschungserfolg (1 = wie geplant) */
 export function boostOf(l, { rd = 1, expanded = false } = {}) {
-  const payoutBoost = 0.02 * (0.4 - (l.payout ?? 0));     // einbehaltener Gewinn finanziert Wachstum
+  const payoutBoost = PAYOUT_BOOST * (0.4 - (l.payout ?? 0));     // einbehaltener Gewinn finanziert Wachstum
   return (PRICE[l.price]?.boost ?? 0) + (INVEST[l.invest]?.boost ?? 0) * rd + (FOCUS[l.focus]?.boost ?? 0)
     + (DEBT[l.debt]?.boost ?? 0) + payoutBoost + (expanded ? EXPAND_BOOST : 0);
 }

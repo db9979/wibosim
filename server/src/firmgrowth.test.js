@@ -63,7 +63,7 @@ const bigBudget = (F, pf, s) => { const b = P.budget(F, pf, s); b.limit = Math.m
 const nextSeason = (g) => { g.season = { ...g.season, n: g.season.n + 1, startedAt: Date.now(), endsAt: Date.now() + 30 * 86_400_000 }; g.firm.onSeason(); };
 const rel = (a, b) => Math.abs(a / b - 1);
 
-test('Langzeitprojekt: Kosten jetzt, Fortschritt je Quartal, Wirkung erst nach dem Saisonwechsel, nicht abkürzbar', async () => {
+test('Langzeitprojekt: Kosten jetzt, Fortschritt je Quartal, Teilwert unterwegs, Wirkung ab Fertigstellung, nicht abkürzbar', async () => {
   const g = new Game({ store: new Store(dir()) });
   settings.game.firmThemeBoost = 0;   // Rückenwind des Saisonthemas hier heraushalten
   settings.game.firmLongDelay = 0;    // ohne Verzögerung: genau need Quartale
@@ -87,30 +87,28 @@ test('Langzeitprojekt: Kosten jetzt, Fortschritt je Quartal, Wirkung erst nach d
     const tl = C.view(F, pf).long;
     assert.equal(tl.list.length, 1);
     assert.deepEqual(tl.list[0].steps, ['now', 'open', 'open']);
-    // drei Quartalsberichte (der erste im Startquartal zählt nicht, falls er noch im selben Berichtszeitraum liegt)
-    for (let i = 0; i < 6 && y.status === 'laeuft'; i++) toReport(g, pf);
-    assert.equal(y.status, 'fertig');
-    assert.equal(y.prog, 3);
-    assert.ok(y.spent > y.cost, 'laufende Kosten je Quartal');
-    assert.equal(pf.growth.k, 0, 'vor dem Saisonwechsel keine Wirkung');
-    assert.equal(GR.gAdd(pf), 0);
-    // fertig gemeldet zählt weiter als laufend: kein zweites Projekt im Mittelstand
+    // drei Quartalsberichte (der erste im Startquartal zählt nicht, falls er noch im selben Berichtszeitraum liegt);
+    // unterwegs preist der Markt schon einen Teil der Wirkung ein (BALANCING 36: GR.LONG_PRE)
+    const L = GR.LONG.forschung;
+    for (let i = 0; i < 6 && y.prog < 1; i++) toReport(g, pf);
+    assert.equal(y.prog, 1);
+    assert.ok(y.kPre > 0 && pf.growth.k > 0 && pf.growth.k < L.k * GR.LONG_PRE, 'Teilwert nach dem ersten Fortschritt');
     assert.throws(() => GR.act(F, p, { op: 'start', kind: 'werk' }), /Höchstens 1/);
-    assert.throws(() => GR.act(F, p, { op: 'stop', id: y.id }), /Saisonwechsel in Betrieb/);
-    const cons0 = s.fund.consensus, g0 = s.fund.g;
-    nextSeason(g);
+    for (let i = 0; i < 6 && pf.growth.long.length; i++) toReport(g, pf);
+    // fertig: sofort in Betrieb (ab dem Quartal nach der Fertigstellung), Gesamtwirkung wie vorher
     assert.equal(pf.growth.long.length, 0);
     assert.equal(pf.growth.done[0].status, 'aktiv');
-    assert.equal(pf.growth.k, GR.LONG.forschung.k);
-    assert.ok(rel(s.fund.consensus, cons0 * (1 + GR.LONG.forschung.k)) < 1e-6, 'Gewinnniveau dauerhaft höher');
-    assert.ok(Math.abs(s.fund.g - (g0 + GR.LONG.forschung.g)) < 1e-6 || s.fund.g === 0.4, 'Wachstum dauerhaft höher');
-    // Fairness: der Sprung liegt vor dem Neusetzen der Ranglistenbasis
-    const h = pf.holders[p.id];
-    assert.equal(h.baseSeason, g.season.n);
-    assert.ok(Math.abs(F.stakeValue(pf, p.id) - h.base) < 0.01);
-    // Wirkung bleibt bei weiteren Saisonwechseln (kein doppeltes Anrechnen)
+    assert.equal(pf.growth.done[0].prog, 3);
+    assert.ok(pf.growth.done[0].spent > pf.growth.done[0].cost, 'laufende Kosten je Quartal');
+    assert.ok(Math.abs(pf.growth.k - L.k) < 2e-3, `Gewinnniveau gesamt ${pf.growth.k} statt ${L.k}`);
+    assert.ok(Math.abs(GR.gAdd(pf) - L.g) < 1e-9, 'Wachstum dauerhaft höher');
+    // Wirkung bleibt bei Saisonwechseln (kein doppeltes Anrechnen)
+    const k1 = pf.growth.k, cons1 = s.fund.consensus;
     nextSeason(g);
-    assert.equal(pf.growth.k, GR.LONG.forschung.k);
+    assert.equal(pf.growth.k, k1);
+    assert.ok(rel(s.fund.consensus, cons1) < 0.2, 'kein Sprung zum Saisonwechsel');
+    nextSeason(g);
+    assert.equal(pf.growth.k, k1);
   } finally { settings.game.firmThemeBoost = 2; settings.game.firmLongDelay = 1; }
 });
 

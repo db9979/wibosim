@@ -456,6 +456,23 @@ registerDiagnose('firmenWachstum', (c) => {
     ueberpruefungen: (st.reviews ?? []).slice(0, 4).map((r) => ({ saison: r.season, kandidaten: r.cands?.length ?? 0, erfuellt: (r.cands ?? []).filter((x) => x.ok).length, aufnahme: !!r.in, herausnahme: r.out?.length ?? 0 })),
   };
 }, { label: 'Spielerfirmen: Wachstum über Saisons (Stufen, Langzeitprojekte, Saisonthema, WIBO-10)', covers: [] });
+// Risiko und Vorstandsanlässe (firmrisk.js, firmanlass.js, BALANCING 36): pf.bank (Bankgespräch, Verzichte, Kündigung,
+// Zinsaufschläge), pf.risk (offenes Preisrisiko, letzter Schock), pf.anlass (offener Anlass, Folgen), pf.run (laufende
+// Kosten im Gewinnniveau), Stufenwahl der Projekte (x.pick, x.signal, x.mode) und Teilwert der Langzeitprojekte (y.kPre) –
+// alles an der Firma in meta:firm (oben abgedeckt); hier Kennzahlen ohne Namen
+registerDiagnose('firmenRisiko', (c) => {
+  const list = (c.g.firm?.list ?? []).filter((pf) => pf.status !== 'closed');
+  const sum = (fn) => list.reduce((a, pf) => a + (fn(pf) || 0), 0);
+  const ended = (c.g.firm?.list ?? []).filter((pf) => pf.ended?.reason === 'insolvenz').length;
+  const anl = {};
+  for (const pf of list) for (const x of pf.anlass?.log ?? []) anl[x.kind] = (anl[x.kind] ?? 0) + 1;
+  return {
+    bank: { gespraecheOffen: list.filter((pf) => pf.bank?.talk).length, brueche: sum((pf) => pf.bank?.breaches), verzichte: sum((pf) => pf.bank?.waivers), gekuendigt: list.filter((pf) => pf.bank?.called != null).length, zinsaufschlag: rd(sum((pf) => (pf.bank?.interest ?? 0) / (pf.scale || 1)), 0), insolvenzen: ended },
+    preisrisiko: { offenMittel: rd(list.length ? sum((pf) => pf.risk?.u) / list.length : 0, 3), notenaufschlag: rd(list.length ? sum((pf) => pf.risk?.adj) / list.length : 0, 3), bewertungsabschlag: rd(list.length ? sum((pf) => pf.risk?.log) / list.length : 0, 4) },
+    anlaesse: { offen: list.filter((pf) => pf.anlass?.cur).length, gesamt: sum((pf) => pf.anlass?.n), fristVerpasst: sum((pf) => (pf.anlass?.log ?? []).filter((x) => x.auto).length), arten: anl, folgenOffen: sum((pf) => pf.anlass?.later?.length) },
+    stufenwahl: { offen: sum((pf) => (pf.projects ?? []).filter((x) => x.pick).length), zuegig: sum((pf) => (pf.projects ?? []).filter((x) => x.mode === 'zuegig').length), gruendlich: sum((pf) => (pf.projects ?? []).filter((x) => x.mode === 'gruendlich').length) },
+  };
+}, { label: 'Spielerfirmen: Kreditauflagen, Preisrisiko, Vorstandsanlässe, Stufenwahl', covers: [] });
 // [Vermächtnis] (firmlegacy.js): Tradition, Saisonchronik, Gründerdividende, Nachfolge – Felder an der Firma (pf.legacy)
 // und offene Raten (F.legacy) in meta:firm, Verkäufe des Spielers in player:career (beides oben abgedeckt)
 registerDiagnose('firmenVermaechtnis', (c) => safe(() => legacyDiag(c.g.firm), null), { label: 'Spielerfirmen: Tradition, Chronik, Gründerdividende, Nachfolge', covers: [] });

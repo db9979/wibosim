@@ -5,12 +5,14 @@
 //
 // Budget: Die Vorstandssitzung legt mit dem Hebel „Investieren“ das Investitionsbudget des Quartals fest – ein Quartals-
 // gewinn plus ein kleiner Teil der Kasse (höchstens ein weiterer Quartalsgewinn), mal 0,6 / 1 / 1,5 je nach Hebel.
-// Projekte (alle Stufen), neue Standorte, Werbung, Preiskampf, Relaunches und Führungskräfte (Antrittsgeld, Gespräch mit
-// Bewerbern) ziehen daraus. Laufende Verpflichtungen
-// (nächste Projektstufe, Werbung zum Quartalsbeginn) werden nur gezählt; neue Entscheidungen über dem Rahmen gehen nur
-// mit ausdrücklicher Zustimmung und kosten 25 % Aufschlag auf den überzogenen Betrag (teure Zwischenfinanzierung, als
-// Sondereffekt „Zinsen“), bei notierten Firmen zusätzlich Ansehen. Das Budget erzeugt nie Geld; es macht Knappheit
-// sichtbar und verteuert das „alles machen“.
+// Projekte (alle Stufen), neue Standorte, Preiskampf, Relaunches und Führungskräfte (Antrittsgeld, Gespräch mit
+// Bewerbern) ziehen daraus. Werbung und weitere Standorte kosten seit BALANCING 36 laufend als Gewinnniveau (firmops
+// syncRun) und nicht mehr aus dem Budget. Laufende Verpflichtungen
+// (nächste Projektstufe) werden nur gezählt; neue Entscheidungen über dem Rahmen gehen nur
+// mit ausdrücklicher Zustimmung und kosten 50 % Aufschlag auf den überzogenen Betrag (teure Zwischenfinanzierung, als
+// Sondereffekt „Zinsen“), bei notierten Firmen zusätzlich Ansehen. Mehr als den Rahmen noch einmal gibt die Bank nicht
+// her (höchstens doppelter Rahmen je Quartal). Das Budget erzeugt nie Geld; es macht Knappheit sichtbar und verteuert das
+// „alles machen“ (docs/BALANCING.md, Abschnitt 36: mit 25 % lag der Aufschlag unter der Rendite der Projekte).
 import * as R from './firmrules.js';
 import * as C from './firmops.js';
 import { clamp } from './util.js';
@@ -23,8 +25,9 @@ export const BUDGET = {
   cashK: 0.01,           // Anteil der Kasse …
   cashCapE: 1,           // … höchstens so viele Quartalsgewinne
   invest: { gewinn: 0.6, normal: 1, offensiv: 1.5 },
-  overFee: 0.25,         // Aufschlag auf den überzogenen Betrag
-  overRep: 2,            // Ansehen je Überziehung (nur notiert)
+  overFee: 0.5,          // Aufschlag auf den überzogenen Betrag (bis 0.117: 0,25)
+  overRep: 3,            // Ansehen je Überziehung (nur notiert)
+  overMaxK: 1,           // höchstens so viel des Rahmens zusätzlich (Ausgaben eines Quartals ≤ 2 × Rahmen)
 };
 /** Kategorien, die aus dem Budget ziehen (Schlüssel wie die Gewinnbrücke) */
 export const BUDGET_KINDS = { projekte: 'Projekte', standorte: 'Standorte', marke: 'Werbung', preiskampf: 'Preiskampf', produkte: 'Relaunches', personal: 'Führungskräfte (Antrittsgeld, Gespräche)' };
@@ -109,6 +112,8 @@ export function gate(F, pf, s, real, o = {}) {
   const free = b.limit - b.used;
   if (real <= free + 1) return 0;
   const over = Math.round(real - Math.max(0, free));
+  const room = b.limit * (1 + BUDGET.overMaxK) - b.used;
+  if (real > room + 1) throw new Error(`Quartalsbudget ausgeschöpft: Mehr als den doppelten Rahmen (${mio(b.limit * (1 + BUDGET.overMaxK))}) finanziert die Bank in einem Quartal nicht vor – frei bis dahin ${mio(Math.max(0, room))}, nötig ${mio(real)}`);
   if (!o.over) throw new Error(`Quartalsbudget reicht nicht: frei ${mio(Math.max(0, free))}, nötig ${mio(real)}. Überziehen kostet ${mio(over * BUDGET.overFee)} Aufschlag (Zwischenfinanzierung)${pf.status === 'listed' ? ' und etwas Ansehen' : ''}.`);
   return over;
 }

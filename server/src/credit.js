@@ -213,7 +213,8 @@ export function scoreNotch(s, f = s.fund) {
     const cyc = 1.0 * ((SECTORS[s.sector]?.gdpSens ?? 1) - 1);        // konjunkturabhängige Branchen etwas schlechter
     v = 8 + 1.1 * L - 1.8 * Math.log(icr / 6) + stab + loss + size + cyc + (m.ebitda <= 0 ? 4 : 0);
   }
-  return clamp(v + (b.adj ?? 0), 0, N_C);
+  // Spielerfirmen (firmrisk.js): offenes Preisrisiko ohne Absicherung, Kündigung durch die Bank
+  return clamp(v + (b.adj ?? 0) + (b.riskAdj ?? 0), 0, N_C);
 }
 
 // ---------------------------------------------------------------- Laufzeit
@@ -315,8 +316,10 @@ export class Credit {
         const fcf = Math.max(0, ni - div) + FCF_DA * Math.max(0, da);
         b.nd -= Math.min(b.nd - target, Math.max((b.nd - target) * 0.14, FCF_REPAY * fcf));
       } else {
-        // unter dem Ziel: Investitionen und Ausschüttungen auf Kredit, Halbwertszeit gut ein Jahr
-        b.nd += (target - b.nd) * 0.14;
+        // unter dem Ziel: Investitionen und Ausschüttungen auf Kredit, Halbwertszeit gut ein Jahr. Spielerfirmen nehmen den
+        // Kredit ihres Verschuldungsziels zügig auf (halber Weg je Bericht, BALANCING 36) – sonst bliebe „viel Kredit“
+        // bei der Kasse aus Gründung und Börsengang jahrelang folgenlos
+        b.nd += (target - b.nd) * (s.firm ? 0.5 : 0.14);
       }
       if (ni < 0) b.nd += -ni * 0.5;                           // Verluste verbrennen Kasse
       if (b.acqEbitda) b.acqEbitda *= 1 + G_STAR / 4;

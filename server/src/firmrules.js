@@ -31,7 +31,40 @@ export const STAGES = {
 export const PROJ_GAIN = { std: 0.03, pharma: 0.075 };
 export const PROJ_G = 0.003;
 export const PROJ_G_DECAY = 0.85;           // je Quartal
-export const PROJ_SIZE = { klein: { label: 'klein', k: 0.5, short: 'kleinerer Ertrag, kürzere Stufen' }, mittel: { label: 'mittel', k: 1, short: 'üblicher Ertrag und Zeitplan' }, gross: { label: 'groß', k: 1.6, short: 'größerer Ertrag, längere Stufen' } };
+/**
+ * Umfang: k = Kosten (und Relaunch-Kosten), gain = Ertrag des Produkts, dp = Erfolgschance je Stufe. Abnehmender
+ * Grenznutzen: „groß“ kostet 1,6-mal so viel, bringt aber nur 1,4-mal den Ertrag und ist riskanter; „klein“ ist im
+ * Verhältnis am günstigsten (docs/BALANCING.md, Abschnitt 36 – vorher war „groß“ linear besser).
+ */
+export const PROJ_SIZE = {
+  klein: { label: 'klein', k: 0.5, gain: 0.6, dp: 0.02, short: 'günstig, kleinerer Ertrag, kürzere Stufen' },
+  mittel: { label: 'mittel', k: 1, gain: 1, dp: 0, short: 'üblicher Ertrag und Zeitplan' },
+  gross: { label: 'groß', k: 1.6, gain: 1.4, dp: -0.03, short: 'größter Ertrag, aber teurer je Ertrag, riskanter und länger' },
+};
+/** Marktsättigung: jedes eigene Produkt, das schon am Markt ist (nicht im Rückgang), senkt den Ertrag eines neuen um 20 % */
+export const PROJ_SAT = 0.8;
+export function satK(active = 0) { return PROJ_SAT ** Math.max(0, Math.floor(Number(active) || 0)); }
+/**
+ * Stufenentscheidung (zwischen zwei Stufen): Nach einer bestandenen Stufe liegt ein Befund vor (stark, ordentlich,
+ * schwach – verschiebt die Erfolgschance der nächsten Stufe), dann wählt der Vorstand bis zum Abend, wie es weitergeht.
+ * cost: Faktor auf die Kosten der nächsten Stufe, t: Faktor auf ihre Laufzeit, dp: Erfolgschance. Ohne Wahl gilt „plan“.
+ */
+export const STAGE_CHOICE = {
+  zuegig: { label: 'Zügig weiter', short: 'kürzer und etwas günstiger, aber riskanter', cost: 0.9, t: 0.7, dp: -0.08 },
+  plan: { label: 'Wie geplant', short: 'Kosten, Zeitplan und Chance wie vorgesehen', cost: 1, t: 1, dp: 0 },
+  gruendlich: { label: 'Gründlich nachbessern', short: 'teurer und länger, dafür sicherer', cost: 1.35, t: 1.2, dp: 0.08 },
+  stopp: { label: 'Projekt beenden', short: 'keine weiteren Kosten, das Bisherige ist abgeschrieben' },
+};
+export const STAGE_SIGNAL = {
+  stark: { label: 'stark', text: 'Die Ergebnisse übertreffen die Erwartungen.', dp: 0.06, w: 0.3 },
+  ordentlich: { label: 'ordentlich', text: 'Die Ergebnisse liegen im Plan.', dp: 0, w: 0.45 },
+  schwach: { label: 'schwach', text: 'Die Ergebnisse sind durchwachsen – die nächste Stufe wird schwerer.', dp: -0.1, w: 0.25 },
+};
+export function drawSignal(rnd = Math.random) {
+  let x = rnd();
+  for (const [k, v] of Object.entries(STAGE_SIGNAL)) { x -= v.w; if (x <= 0) return k; }
+  return 'ordentlich';
+}
 export const PROJ_BUDGET = {
   knapp: { label: 'knapp', short: 'günstiger, geringere Erfolgschance, dauert länger', cost: 0.7, dp: -0.08 },
   normal: { label: 'normal', short: 'wie geplant', cost: 1, dp: 0 },
@@ -52,14 +85,14 @@ export const STAGE_JITTER = 0.2;
 /** kürzeste Stufe in Handelstagen (schnelle Testuhr) */
 export const STAGE_MIN_DAYS = 3;
 /** erwartete Laufzeit einer Stufe in Quartalen (ohne Zufall) */
-export function stageQuarters(kind, stage, { size = 'mittel', budget = 'normal' } = {}) {
+export function stageQuarters(kind, stage, { size = 'mittel', budget = 'normal', choice = null } = {}) {
   const q = STAGE_Q[kind]?.[stage];
   if (q == null) return 0;
-  return q * (STAGE_T_SIZE[size] ?? 1) * (STAGE_T_BUDGET[budget] ?? 1);
+  return q * (STAGE_T_SIZE[size] ?? 1) * (STAGE_T_BUDGET[budget] ?? 1) * (STAGE_CHOICE[choice]?.t ?? 1);
 }
-/** Laufzeit einer Stufe in Handelstagen: Grundwert × Umfang × Budget × Quartalslänge, ± Zufall */
-export function stageDays(kind, stage, { size = 'mittel', budget = 'normal', qd = 63, rnd = Math.random } = {}) {
-  const q = stageQuarters(kind, stage, { size, budget });
+/** Laufzeit einer Stufe in Handelstagen: Grundwert × Umfang × Budget × Stufenentscheidung × Quartalslänge, ± Zufall */
+export function stageDays(kind, stage, { size = 'mittel', budget = 'normal', choice = null, qd = 63, rnd = Math.random } = {}) {
+  const q = stageQuarters(kind, stage, { size, budget, choice });
   const j = 1 + STAGE_JITTER * (2 * rnd() - 1);
   return Math.max(STAGE_MIN_DAYS, Math.round(q * Math.max(1, qd) * j));
 }
@@ -86,26 +119,32 @@ export function projectName(sector, rnd = Math.random) {
   const a = NAME_A[sector] ?? NAME_A.industry, b = NAME_B[sector] ?? NAME_B.industry;
   return `${a[Math.floor(rnd() * a.length)]}${b[Math.floor(rnd() * b.length)].toLowerCase()}`;
 }
-/** Erfolgschance einer Stufe: Grundwert + Budget + Arbeitgeberimage (+ Beschleunigung) */
-export function stageP(kind, stage, { budget = 'normal', mood = 60, accel = false, bonus = 0 } = {}) {
+/**
+ * Erfolgschance einer Stufe: Grundwert + Budget + Umfang + Arbeitgeberimage (+ Beschleunigung, Befund und
+ * Stufenentscheidung). bonus: Technikvorstand (Schlüsselperson, Abschnitt 9 unten); signal/choice: Stufenentscheidung
+ */
+export function stageP(kind, stage, { budget = 'normal', size = 'mittel', mood = 60, accel = false, bonus = 0, signal = null, choice = null } = {}) {
   const st = STAGES[kind]?.[stage];
   if (!st) return 0;
   const img = mood >= 70 ? 0.04 : mood < 35 ? -0.04 : 0;
-  // bonus: Technikvorstand (Schlüsselperson, Abschnitt 9 unten)
-  return clamp(st.p + (PROJ_BUDGET[budget]?.dp ?? 0) + img + (accel ? ACCEL.dp : 0) + (Number(bonus) || 0), 0.05, 0.95);
+  const extra = (PROJ_SIZE[size]?.dp ?? 0) + (STAGE_SIGNAL[signal]?.dp ?? 0) + (STAGE_CHOICE[choice]?.dp ?? 0);
+  return clamp(st.p + (PROJ_BUDGET[budget]?.dp ?? 0) + img + (accel ? ACCEL.dp : 0) + (Number(bonus) || 0) + extra, 0.05, 0.95);
 }
 /** Kosten einer Stufe in Quartalsgewinnen */
-export function stageCost(kind, stage, { size = 'mittel', budget = 'normal', accel = false } = {}) {
+export function stageCost(kind, stage, { size = 'mittel', budget = 'normal', accel = false, choice = null } = {}) {
   const st = STAGES[kind]?.[stage];
   if (!st) return 0;
-  return st.cost * (PROJ_SIZE[size]?.k ?? 1) * (PROJ_BUDGET[budget]?.cost ?? 1) * (accel ? ACCEL.cost : 1);
+  return st.cost * (PROJ_SIZE[size]?.k ?? 1) * (PROJ_BUDGET[budget]?.cost ?? 1) * (accel ? ACCEL.cost : 1) * (STAGE_CHOICE[choice]?.cost ?? 1);
 }
-/** Erwartungswert eines Projekts (in Quartalsgewinnen) bei einem Kurs-Gewinn-Verhältnis je Quartal vq (Wert ÷ E) */
-export function projectEV(kind, { size = 'mittel', budget = 'normal', mood = 60, vq = 60 } = {}) {
+/**
+ * Erwartungswert eines Projekts (in Quartalsgewinnen) bei einem Kurs-Gewinn-Verhältnis je Quartal vq (Wert ÷ E).
+ * products: eigene Produkte am Markt (Sättigung, satK)
+ */
+export function projectEV(kind, { size = 'mittel', budget = 'normal', mood = 60, vq = 60, products = 0 } = {}) {
   let reach = 1, cost = 0;
-  STAGES[kind].forEach((_, i) => { cost += reach * stageCost(kind, i, { size, budget }); reach *= stageP(kind, i, { budget, mood }); });
-  // Ertrag: das eingeführte Produkt folgt seinem Lebenszyklus (Abschnitt 9) – bewertet mit 80 % der Höchstwirkung
-  const gain = reach * PROD_PEAK[kind] * PROD_EV_K * (PROJ_SIZE[size]?.k ?? 1) * vq;
+  STAGES[kind].forEach((_, i) => { cost += reach * stageCost(kind, i, { size, budget }); reach *= stageP(kind, i, { budget, size, mood }); });
+  // Ertrag: das eingeführte Produkt folgt seinem Lebenszyklus (Abschnitt 9) – bewertet mit 70 % der Höchstwirkung
+  const gain = reach * PROD_PEAK[kind] * PROD_EV_K * (PROJ_SIZE[size]?.gain ?? 1) * satK(products) * vq;
   return { p: reach, cost, gain, ev: gain - cost };
 }
 
@@ -239,6 +278,8 @@ export const REGIONS = {
 };
 export const SITE_MAX = 3;
 export const SITE_OPEN = 0.6, SITE_CLOSE = 0.3, SITE_G = 0.004;
+/** laufende Fixkosten je weiterem Standort (Anteil am Gewinnniveau): der Markt preist sie ein wie Löhne (BALANCING 36) */
+export const SITE_RUN = 0.006;
 /** Gewinnniveau aus den Standortkosten (Mittel der Regionen, schwach gewichtet) */
 export function siteMargin(sites) {
   const list = (sites ?? []).filter((x) => REGIONS[x.region]);
@@ -272,7 +313,10 @@ export function usdGain(sector, devUsd) { return clamp((ENERGY[sector]?.usd ?? 0
 export const HEDGE = {
   strom: { label: 'Strom', half: 20 }, gas: { label: 'Erdgas', half: 45 }, oel: { label: 'Rohöl', half: 45 }, usd: { label: 'US-Dollar', half: 60 },
 };
-export const HEDGE_FEE = 0.008;              // Gebühr der Bank (Anteil am Nennwert)
+// Gebühr der Bank je Quartal Laufzeit (Anteil am Nennwert, der Jahresbezugsgröße); bis 0.117 einmalig 0,8 % für jede
+// Laufzeit. Absicherung schützt jetzt vor Preisschocks und verbessert Bonität und Bewertung (firmrisk.js) – dafür kostet
+// sie etwa so viel, wie die Schocks im Mittel kosten (docs/BALANCING.md, Abschnitt 36)
+export const HEDGE_FEE = 0.012;
 export const HEDGE_MAX_Q = 4;                // Laufzeit höchstens 4 Quartale
 export const HEDGE_PNL_CAP = 0.5;            // Gewinn/Verlust höchstens 50 % des Nennwerts
 /** Terminpreis = erwarteter Preis bei Fälligkeit (Rückkehr zum Mittel und Jahreszeit), damit es keine sichere Wette gibt */
@@ -350,10 +394,15 @@ export const BOARD_DAYS = 2;
 export const BOARD_ITEMS = { project: 'Großprojekt', bond: 'Anleihe', jv: 'Joint Venture', site: 'Neuer Standort' };
 
 // ====================================================================== 8. Marke & Kommunikation
+/**
+ * Werbung: cost = laufende Kosten als Anteil am Gewinnniveau (der Markt preist sie ein wie Löhne). Bis 0.117 liefen sie
+ * als Barbuchung (0,06 bzw. 0,16 Quartalsgewinne) – die wirkte 1 : 1, die Marke aber über das Gewinnniveau etwa
+ * 60-fach, Werbung war deshalb fast immer gut (BALANCING 36). Jetzt lohnt sie sich in Endkundenbranchen knapp, sonst kaum.
+ */
 export const ADS = {
   keins: { label: 'keine Werbung', cost: 0, lift: 0 },
-  wenig: { label: 'wenig Werbung', cost: 0.06, lift: 10 },
-  viel: { label: 'viel Werbung', cost: 0.16, lift: 22 },
+  wenig: { label: 'wenig Werbung', cost: 0.02, lift: 10 },
+  viel: { label: 'viel Werbung', cost: 0.05, lift: 22 },
 };
 /** Markenwert-Ziel: Werbung wirkt stärker, wenn die Leute gern einkaufen (Konsumklima −1 … +1) */
 export function brandTarget(ads, climate = 0) { return clamp(50 + (ADS[ads]?.lift ?? 0) * (1 + 0.5 * clamp(climate, -1, 1)) + 10 * clamp(climate, -1, 1), 10, 95); }
@@ -372,7 +421,7 @@ export function ctlCatalog() {
   const list = (t) => Object.entries(t).map(([id, v]) => ({ id, label: v.label, short: v.short ?? '' }));
   return {
     sizes: list(PROJ_SIZE), budgets: list(PROJ_BUDGET), wages: list(WAGES), regions: Object.entries(REGIONS).map(([id, v]) => ({ id, label: v.label, cost: v.cost, energy: v.energy, sub: v.sub })),
-    hedges: list(HEDGE), subsidies: Object.entries(SUBSIDIES).map(([id, v]) => ({ id, label: v.label, cond: v.cond, quarters: v.quarters })), bids: list(BIDS),
+    hedges: list(HEDGE), hedgeFee: HEDGE_FEE, stageChoices: list(STAGE_CHOICE), signals: list(STAGE_SIGNAL), subsidies: Object.entries(SUBSIDIES).map(([id, v]) => ({ id, label: v.label, cond: v.cond, quarters: v.quarters })), bids: list(BIDS),
     terms: BOND_TERMS, jvShares: JV_SHARE, supplyPrices: SUPPLY_PRICE, supplyQ: SUPPLY_Q, ads: list(ADS), tones: list(IDAY_TONES),
     stageQ: STAGE_Q, stageT: { size: STAGE_T_SIZE, budget: STAGE_T_BUDGET, jitter: STAGE_JITTER },
   };
@@ -451,7 +500,8 @@ export function keyLoyB(c) { return (traitOf(c)?.loyal ?? 0) + (KEY_WB[c?.wb]?.l
 /** Faktor auf die Sofortkosten einer Krise (bester krisenerfahrener Mensch im Vorstand) */
 export function keyCrisis(pf) { return Math.min(1, ...(pf?.keys ?? []).map((k) => traitOf(k)?.crisis ?? 1)); }
 /** dauerhafte Wirkung aufs Gewinnniveau (ohne Gehalt) */
-export function keyLevel(role, str) { return role === 'vertrieb' ? 0.003 * str : role === 'finanzen' ? 0.0035 * str : 0; }
+// Vertrieb 0,003 → 0,002 je Stärke: dazu wirkt die Marke; vorher war der Vertriebsvorstand netto fast immer ein Gewinn
+export function keyLevel(role, str) { return role === 'vertrieb' ? 0.002 * str : role === 'finanzen' ? 0.0035 * str : 0; }
 export const keyStageBonus = (str) => 0.025 * str;
 export const keyBrandLift = (str) => 2 * str;
 export const keyCouponCut = (str) => 0.125 * str;          // Prozentpunkte weniger Kupon bei neuen Anleihen

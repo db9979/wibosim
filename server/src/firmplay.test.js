@@ -79,11 +79,12 @@ test('Budget: Ausgaben zählen, Überziehen nur mit Zustimmung und gegen Aufschl
   g.firm.project(p, { op: 'start', size: 'mittel', budget: 'normal' });
   assert.equal(pf.budget.used, Math.round(R.stageCost('std', 0, {}) * E));
   assert.equal(pf.budget.items.projekte, pf.budget.used);
-  // Rahmen künstlich knapp: ein Standort passt nicht mehr
-  pf.budget.limit = pf.budget.used + Math.round(0.1 * E);
+  // Rahmen künstlich knapp: ein Standort passt nicht mehr (aber in den doppelten Rahmen, bis zu dem die Bank vorfinanziert)
+  pf.budget.limit = Math.max(pf.budget.used + Math.round(0.1 * E), Math.round(R.SITE_OPEN * E));
+  pf.budget.used = pf.budget.limit - Math.round(0.1 * E);
   assert.throws(() => g.firm.site(p, { open: Object.keys(R.REGIONS).find((r) => !pf.sites.some((x) => x.region === r)) }), /Quartalsbudget reicht nicht/);
   assert.equal(pf.sites.length, 1, 'nichts passiert');
-  // mit Zustimmung: Aufschlag 25 % auf den überzogenen Teil, öffentlich im Verlauf
+  // mit Zustimmung: Aufschlag (BUDGET.overFee) auf den überzogenen Teil, öffentlich im Verlauf
   const cash0 = s.fund.bs.cash;
   const region = Object.keys(R.REGIONS).find((r) => !pf.sites.some((x) => x.region === r));
   g.firm.site(p, { open: region, over: true });
@@ -154,10 +155,15 @@ test('Aktionen reichen „over“ an die Budgetprüfung durch (Spieler-Schnittst
   const g = new Game({ store: new Store(dir()) });
   const { p, pf, s } = await startup(g);
   const acts = firmActions(g, (x) => x);
-  P.budget(g.firm, pf, s).limit = 1;
+  const b = P.budget(g.firm, pf, s);
+  b.limit = Math.round(R.SITE_OPEN * C.qE(s) * 0.6); b.used = Math.round(R.SITE_OPEN * C.qE(s) * 0.1);
   const region = Object.keys(R.REGIONS).find((r) => !pf.sites.some((x) => x.region === r));
   assert.throws(() => acts.firmSite(p, { open: region }), /Quartalsbudget reicht nicht/);
   acts.firmSite(p, { open: region, over: true });
   assert.equal(pf.sites.length, 2);
   assert.ok(pf.budget.over > 0);
+  // mehr als den doppelten Rahmen finanziert die Bank nicht vor – auch nicht mit Zustimmung
+  b.limit = 1; b.used = 1;
+  const r2 = Object.keys(R.REGIONS).find((r) => !pf.sites.some((x) => x.region === r));
+  assert.throws(() => acts.firmSite(p, { open: r2, over: true }), /Quartalsbudget ausgeschöpft/);
 });

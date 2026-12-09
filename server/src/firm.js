@@ -53,6 +53,8 @@ import { FirmLeague } from './firmleague.js';   // Unternehmer-Liga über vier S
 import * as GR from './firmgrowth.js';   // Wachstum über Saisons: Langzeitprojekte, Firmenstufen, WIBO-10, Saisonthemen
 import * as LEG from './firmlegacy.js';   // [Vermächtnis] Tradition, Chronik, Gründerdividende, Nachfolge
 import * as NET from './firmnet.js';   // Einfluss statt Geld: Wirtschaftsrat, Mentor, Lieferketten der Lieferverträge
+import * as RK from './firmrisk.js';   // Risiko: Zinsaufschlag, Kreditauflagen und Bankgespräch, Preisschocks (BALANCING 36)
+import * as AN from './firmanlass.js';   // Vorstandsanlässe: wöchentliche Dilemmata mit Frist bis zum Abend (BALANCING 36)
 import { clamp, cleanText, fmt, r2, rnd, uid } from './util.js';
 
 const RUDE_RE = /(arschl[oö]ch|vollidiot|idiot|wichser|wixer|hurens[oö]hn|\bhuren?\b|fotze|schlampe|spast|missgeburt|penner|trottel|bastard|drecks|mistkerl|pisser|nazi|kanake|schwuchtel|scheiß|scheiss|\bfick)/i;
@@ -177,6 +179,7 @@ export class Firms {
       P1.shiftDays(pf, d);   // Paket 1
       EXT.shiftDays(pf, d);   // [Paket Strategie]
       GR.shiftDays(pf, d);   // Wachstum über Saisons
+      RK.shiftDays(pf, d); AN.shiftDays(pf, d);   // Bankgespräch, Vorstandsanlässe
     }
     X.shiftDays(this, d);
     EXT.shiftAll(this, d);
@@ -212,6 +215,13 @@ export class Firms {
   }
   /** Kapitalerhöhung um k (Hauptversammlung; Abschlag wie in der Vorstandssitzung) */
   capIncrease(pf, s, k) { this.#capitalIncrease(pf, s, k); }
+  /** Verschuldungsziel von außen setzen (Bankgespräch, firmrisk.js): Hebel, halber Weg sofort, Wachstum neu */
+  setDebtLever(pf, s, debt) {
+    if (!M.DEBT[debt] || !s?.fund || pf.levers?.debt === debt) return;
+    const run = () => { pf.levers = { ...pf.levers, debt }; this.#setDebt(s, M.DEBT[debt].levT); s.fund.g = this.#growth(pf, pf.levers); };
+    if (pf.status === 'listed' && !s.delisted && this.inRep !== pf.symbol) this.g.econ.revalue(run); else run();
+    if (pf.status === 'listed') this.g.credit.review?.(s, 'Verschuldungsziel'); else this.#rateShadow(s);
+  }
   // ---- Brücken für firmops.js / firmmarket.js (Schritt C)
   /** Wachstum neu rechnen: Grundpfad, Hebel, Produkte (Schritt C) und weitere Standorte */
   regrow(pf) { const s = this.stockOf(pf); if (s?.fund) s.fund.g = this.#growth(pf, pf.levers); }
@@ -707,6 +717,7 @@ export class Firms {
     GR.quarter(this, pf, s);   // Langzeitprojekte und Firmenstufe (fängt Fehler selbst)
     try { I.reportEnd(this, pf, s, q); } catch (e) { console.warn('[firma/info]', pf.id, e.message); }
     try { P.reportEnd(this, pf, s, q, cred); } catch (e) { console.warn('[firma/note]', pf.id, e.message); }   // Quartalsnote, Glaubwürdigkeit
+    try { AN.quarter(this, pf, s); RK.quarter(this, pf, s); } catch (e) { console.warn('[firma/risiko]', pf.id, e.message); }   // Folgen der Anlässe, Zinsen, Kreditauflagen
     P1.quarter(this, pf, s, q);   // Paket 1: Patente, Großkunden, Telefonkonferenz, Bewertungsabschlag
     return cred;
   }
@@ -766,6 +777,7 @@ export class Firms {
         if (pf.status !== 'closed') C.day(this, pf);
         if (pf.status !== 'closed') I.day(this, pf);   // Fristen melden, Zwischenstand
         if (pf.status !== 'closed') EXT.day(this, pf);   // [Paket Strategie]
+        if (pf.status !== 'closed') AN.day(this, pf);   // Vorstandsanlass: Frist, neuer Anlass
       } catch (e) { console.warn('[firma]', pf.id, e.message); }
       // Einladungen verfallen nach einem Quartal
       const before = pf.invites.length;
@@ -783,6 +795,7 @@ export class Firms {
     GR.dayAll(this);   // Saisonthema: Ankündigung, Branchenstimmung (fängt Fehler selbst)
     try { LEG.dayAll(this); } catch (e) { console.warn('[firma/vermaechtnis]', e.message); }   // [Vermächtnis] Raten, Zinsvorteil
     try { NET.dayAll(this); } catch (e) { console.warn('[firma/netz]', e.message); }   // Lieferketten-Aufschlag, Mentoring
+    try { RK.dayAll(this); } catch (e) { console.warn('[firma/risiko]', e.message); }   // Preisschocks, Frist des Bankgesprächs
     this.pushRev();
   }
   /** Gründergruppen benachrichtigen: „Meine Firma“ hat sich geändert (die Oberfläche lädt dann neu statt im Takt zu fragen) */
@@ -1288,7 +1301,7 @@ export class Firms {
   crisis(p, o) { return C.respondCrisis(this, p, o); }
   staff(p, o) { return C.staff(this, p, o); }
   site(p, o) { return C.site(this, p, o); }
-  hedge(p, o) { return C.hedge(this, p, o); }
+  hedge(p, o) { const r = C.hedge(this, p, o); const pf = this.founderFirm(p); try { RK.apply(this, pf, this.stockOf(pf)); } catch (e) { console.warn('[firma/risiko]', e.message); } return r; }
   brand(p, o) { return C.brand(this, p, o); }
   investorDay(p, o) { return C.investorDay(this, p, o); }
   question(p, o) { return C.question(this, p, o); }
@@ -1541,6 +1554,8 @@ export class Firms {
       play: C.on(this) ? P.view(this, pf, s) : null,
       plus: EXT.view(this, pf, p),   // [Paket Strategie]
       growth: GR.view(this, pf, p),   // Wachstum über Saisons
+      risk: C.on(this) && s?.fund && pf.status !== 'ipo' && pf.status !== 'closed' ? RK.view(this, pf, s) : null,   // Bank, Preisrisiko (BALANCING 36)
+      anlass: C.on(this) && s?.fund && pf.status !== 'ipo' && pf.status !== 'closed' ? AN.view(this, pf, s) : null,   // Vorstandsanlass
       legacy: LEG.view(this, pf, p),   // [Vermächtnis]
       net: NET.view(this, pf, p),   // Wirtschaftsrat, Mentor, Liefernetz
       lobbyBills: pf.owner === p.id && (pf.status === 'startup' || listed) ? this.#lobbyBills(pf) : [],
@@ -1694,7 +1709,7 @@ export function firmActions(game, need) {
     firmWithdraw: (p, m) => ({ firm: game.firm.withdraw(need(p), { confirm: m.confirm === true }) }),
     firmLobby: (p, m) => ({ firm: (game.pol.lobby(need(p), m.id, Number(m.dir)), game.firm.view(p)) }),
     // Schritt C
-    firmProject: (p, m) => ({ firm: game.firm.project(need(p), { op: m.op, size: m.size, budget: m.budget, id: m.id, over: m.over === true }) }),
+    firmProject: (p, m) => ({ firm: game.firm.project(need(p), { op: m.op, size: m.size, budget: m.budget, id: m.id, choice: m.choice, over: m.over === true }) }),
     firmCrisis: (p, m) => ({ firm: game.firm.crisis(need(p), { option: m.option }) }),
     firmStaff: (p, m) => ({ firm: game.firm.staff(need(p), { wage: m.wage }) }),
     firmSite: (p, m) => ({ firm: game.firm.site(need(p), { open: m.open, close: m.close, over: m.over === true }) }),
@@ -1727,6 +1742,8 @@ export function firmActions(game, need) {
     ...GR.actions(game, need),   // Wachstum über Saisons: firmGrowth
     ...LEG.actions(game, need),   // [Vermächtnis] firmLegacy
     ...NET.actions(game, need),   // Wirtschaftsrat, Mentor (firmnet.js)
+    ...RK.actions(game, need),   // firmBank: Antwort auf das Bankgespräch (firmrisk.js)
+    ...AN.actions(game, need),   // firmAnlass: Vorstandsanlass (firmanlass.js)
   };
   // Schlanke Antworten: Mit {lite: true} lässt die Antwort die festen Kataloge weg (eigene Aktion firmCatalog, wird im
   // Browser zwischengespeichert); mit {rev} und unveränderter Ansicht kommt nur {same: true, rev} zurück.
