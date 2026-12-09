@@ -2,6 +2,20 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.121.0', date: '2026-12-09', title: 'Firmen mit Plan, Prognose und Gegenspielern', items: [
+    { type: 'neu', text: 'Umbau-Fortschritt: Baut eine Firma um, zeigt eine Leiste im Porträt und auf der Aktienseite den Stand – angekündigt, Sonderaufwand gebucht, erste Wirkung, Ergebnis – mit Zwischenmeldungen der Firma.' },
+    { type: 'neu', text: 'Aktivistische Großaktionäre: Erfundene Beteiligungsfonds steigen bei schwachen oder günstigen Firmen ein, verlangen Umbau oder mehr Dividende und stellen auf der Hauptversammlung einen Gegenantrag. Du kannst dich anschließen oder dagegen stimmen.' },
+    { type: 'neu', text: 'Branchenwettbewerb: Erfolg, Großauftrag oder Rückruf einer Firma wirken umgekehrt und kleiner auf ihre Konkurrenten derselben Branche.' },
+    { type: 'neu', text: 'Jahresprognose des Vorstands: Firmen nennen eine Spanne für den Gewinn je Aktie und bestätigen, erhöhen oder senken sie zu den Quartalszahlen. Jeder Vorstand hat eine Glaubwürdigkeit – wer oft daneben liegt, wird an der Börse härter bestraft.' },
+    { type: 'neu', text: 'Investorentag einmal im Jahr: Mittelfristziele zu Wachstum, Ausschüttung und Verschuldung, die ein Jahr später überprüft werden. Termin im Kalender.' },
+    { type: 'neu', text: 'Analysten reagieren auf wichtige Firmenmitteilungen mit Einstufung und Kursziel.' },
+    { type: 'neu', text: 'Lesehilfe „Zwischen den Zeilen“: Unter Firmenmitteilungen erklärt ein Hinweis, was Ton und Wortwahl verraten (für Einsteiger automatisch, für alle einschaltbar).' },
+    { type: 'neu', text: 'Watchlist-Alarme: Hinweise zu Strategie-, Vorstands- und Phasenwechseln, Produktterminen, Aktivisten, Prognosen und neuen Mitteilungen deiner Depot- und Watchlist-Werte – mit Tagesgrenze und Sammelmeldung.' },
+    { type: 'neu', text: 'Wette auf die Wende: Neue Saisonaufgabe und Erfolg für alle, die eine Firma im Niedergang kaufen und halten, bis sie in die Erneuerung kommt.' },
+    { type: 'neu', text: 'Vorstandszeugnis: Zum Saisonende bekommt jeder Vorstand eine Schulnote mit kurzer Begründung, nachzulesen im Porträt.' },
+    { type: 'neu', text: 'Kalender-Abo: Die Spieltermine lassen sich in den eigenen Kalender einbinden (iCloud, Google, Outlook, Thunderbird) – unter Profil & Einstellungen → Kalender abonnieren, mit Filtern und Erinnerungen.' },
+    { type: 'besser', text: 'Firmen im Niedergang greifen öfter zum Umbau und finden leichter in die Erneuerung.' },
+  ] },
   { version: '0.120.0', date: '2026-12-09', title: 'Lebendige Unternehmen', items: [
     { type: 'neu', text: 'Jede Firma Wiboriens verfolgt jetzt eine Strategie: Wachstum, Sparkurs, Zukäufe, Dividende oder Umbau. Sie verschiebt Wachstum, Ausschüttung und Verschuldung und steht mit Begründung auf der Aktienseite und im Porträt.' },
     { type: 'neu', text: 'Vorstände mit Namen und Stil: Nach schwachen Quartalen, Abstufungen, einer verweigerten Entlastung oder langer Amtszeit wechselt die Führung. Danach schwankt die Aktie eine Weile stärker, oft folgen ein Kassensturz oder eine neue Strategie.' },
