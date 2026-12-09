@@ -37,11 +37,15 @@ test('Regeln: Rang nach Alter, Dividende gedeckelt, Raten, Verkaufspunkte gedeck
   assert.equal(L.tradOf(6).label, 'Institution');
   assert.deepEqual(L.tradOf(4).next, { label: 'Institution', in: 2 });
   const R = L.rules({});
-  assert.equal(L.divAmount(R, 100_000, { profit: 1, grew: false }), 1500, 'Standard: 1,5 % bei Gewinn');
-  assert.equal(L.divAmount(R, 100_000, { profit: -1 }), 900, 'ohne Gewinn: Faktor 0,6');
-  assert.equal(L.divAmount(R, 100_000, { profit: 1, grew: true, rank: 1 }), 2500, 'gedeckelt auf 2,5 %');
-  assert.equal(L.divAmount(L.rules({ legacyDivMaxPct: 1 }), 100_000, { profit: 1, rank: 1 }), 1000, 'Obergrenze einstellbar');
-  assert.equal(L.divAmount(L.rules({ legacyDivOn: false }), 100_000, { profit: 1 }), 0);
+  // Bemessung: eingezahlte Einlage (hier 25.000 €), Deckel je Firma in Prozent des Startkapitals (100.000 €)
+  assert.equal(L.divAmount(R, 25_000, 100_000, { profit: 1, grew: false }), 500, 'Standard: 2 % der Einlage bei Gewinn');
+  assert.equal(L.divAmount(R, 25_000, 100_000, { profit: -1 }), 300, 'ohne Gewinn: Faktor 0,6');
+  assert.equal(L.divAmount(R, 25_000, 100_000, { profit: 1, grew: true, rank: 1 }), 900, 'bester Fall: Faktor 1,8');
+  assert.equal(L.divAmount(R, 50_000, 100_000, { profit: 1, grew: true, rank: 1 }), 1000, 'gedeckelt auf 1 % des Startkapitals');
+  assert.equal(L.divAmount(L.rules({ legacyDivMaxPct: 0.5 }), 25_000, 100_000, { profit: 1, rank: 1 }), 500, 'Obergrenze einstellbar');
+  assert.equal(L.divAmount(L.rules({ legacyDivPct: 4 }), 25_000, 100_000, { profit: 1 }), 1000, 'Satz einstellbar');
+  assert.equal(L.divAmount(R, 0, 100_000, { profit: 1 }), 0, 'ohne Einlage keine Gründerdividende');
+  assert.equal(L.divAmount(L.rules({ legacyDivOn: false }), 25_000, 100_000, { profit: 1 }), 0);
   assert.deepEqual(L.rateSplit(100, 4), [25, 25, 25, 25]);
   const r = L.rateSplit(100.01, 3);
   assert.equal(r.length, 3);
@@ -113,11 +117,13 @@ test('Gründerdividende: gedeckelt, nach Anteilen, in Raten als Dividende; Insol
   const divs = g.firm.legacy.divs.filter((d) => d.firm === pf.id && d.season === n0);
   assert.equal(divs.length, 2, 'Gründer und Mitgründer');
   const total = divs.reduce((a, d) => a + d.total, 0);
-  const cap = (g.cfg.startCash * (g.cfg.legacyDivMaxPct ?? 2.5)) / 100;
+  const paid = pf.holders[p.id].paid + pf.holders[f.id].paid;
+  const cap = Math.min((g.cfg.startCash * (g.cfg.legacyDivMaxPct ?? 1)) / 100, (paid * (g.cfg.legacyDivPct ?? 2) * 1.8) / 100);
   assert.ok(total > 0 && total <= cap + 0.01, `gedeckelt (${total} ≤ ${cap})`);
+  assert.ok(total <= paid * 0.036 + 0.01, 'an der Einlage bemessen, nicht am Startkapital');
   const dp = divs.find((d) => d.pid === p.id), df = divs.find((d) => d.pid === f.id);
-  const sp = pf.holders[p.id].shares, sf = pf.holders[f.id].shares;
-  assert.ok(Math.abs(dp.total / df.total - sp / sf) < 0.01, 'Aufteilung nach Anteilen');
+  const sp = pf.holders[p.id].paid, sf = pf.holders[f.id].paid;
+  assert.ok(Math.abs(dp.total / df.total - sp / sf) < 0.01, 'Aufteilung nach Einlage');
   assert.equal(dp.rates.length, 4);
   assert.equal(pf.legacy.chron.at(-1).div.total > 0, true, 'in der Chronik vermerkt');
   // erste Rate am ersten Handelstag, dann wöchentlich
@@ -240,6 +246,64 @@ test('Nachfolge platzt bei Insolvenz vor dem Saisonende: keine Punkte, keine Üb
   assert.equal(g.firm.firmOf(b.id), null);
   assert.ok(!(p.career.firmSales ?? []).length);
   assert.ok(!p.career.seasons.find((x) => x.n === n0)?.parts.some((x) => x.id === 'sale'));
+});
+
+test('Nachfolge: Käufer fest vorgemerkt, Punkte nur für vollzogene Übergabe (Regression Phantom-Verkauf)', async () => {
+  const g = new Game({ store: new Store(dir()) });
+  const a = await player(g, 'Erstverkauf');
+  const b = await player(g, 'Zweitverkauf');
+  const k = await player(g, 'Kaufwillig');
+  g.firm.found(a, { ...FOUND, name: 'Erlental Werke' });
+  g.firm.found(b, { ...FOUND, name: 'Fichtau Werke' });
+  const pa = g.firm.firmOf(a.id), pb = g.firm.firmOf(b.id);
+  const r = await player(g, 'RivaleEinzig', 0);
+  r.rival = { char: 'max', active: true };
+  day(g, 3);
+  windowOpen(g);
+  day(g, 1);
+  // 1. Rivale: fest vorgemerkt, kein zweiter Gründer bekommt ihn, er gründet nicht selbst
+  L.act(g.firm, a, { op: 'rival' });
+  assert.equal(pa.legacy.sale.buyer, r.id);
+  assert.equal(L.reservedFor(g.firm, r.id)?.id, pa.id);
+  assert.throws(() => L.act(g.firm, b, { op: 'rival' }), /kein KI-Rivale/);
+  assert.equal(g.firm.view(b).firm.legacy.rivalsFree, 0, 'Ansicht: kein freier Rivale');
+  assert.match(g.firm.canFound(r).join(' '), /übernimmst zum Saisonende/);
+  assert.match(g.firm.ipoCheck(pa).join(' '), /Übergabe zum Saisonende vereinbart/, 'kein Börsengang während einer vereinbarten Übergabe');
+  // 2. Mitspieler: nach einer angenommenen Übernahme ist er für andere Firmen gesperrt
+  L.act(g.firm, b, { op: 'offer' });
+  L.act(g.firm, k, { op: 'bid', id: pb.id });
+  // Altbestand vor dem Fix: zweite Vereinbarung mit demselben Rivalen (nur die ältere zählt)
+  pb.legacy.sale = { status: 'vereinbart', season: g.season.n, day: g.day + 1, buyer: r.id, buyerName: r.name, rival: true };
+  assert.equal(g.firm.legacySale(b), null, 'keine Punkte in Aussicht für die jüngere Vereinbarung');
+  assert.ok(g.firm.legacySale(a)?.pts > 0);
+  const n0 = g.season.n;
+  g.endSeason();
+  // Übergabe a → Rivale vollzogen: Punkte, Verkauf im Profil
+  assert.equal(pa.owner, r.id);
+  assert.equal(a.career.firmSales.length, 1);
+  const pa0 = a.career.seasons.find((x) => x.n === n0)?.parts.find((x) => x.id === 'sale');
+  assert.ok(pa0?.pts > 0, 'Baustein Firmenverkauf nach vollzogener Übergabe');
+  // b: keine Übergabe, keine Punkte, Firma bleibt, Gründerdividende wie jeder Inhaber
+  assert.equal(pb.owner, b.id, 'Firma bleibt beim Gründer');
+  assert.equal(g.firm.firmOf(b.id)?.id, pb.id);
+  assert.ok(!(b.career?.firmSales ?? []).length, 'kein Verkauf im Profil');
+  assert.ok(!(b.career?.seasons ?? []).find((x) => x.n === n0)?.parts.some((x) => x.id === 'sale'), 'keine Karrierepunkte');
+  assert.ok(g.firm.legacy.divs.some((d) => d.firm === pb.id && d.season === n0 && d.pid === b.id), 'Gründerdividende für die behaltene Firma');
+  assert.ok((b.inbox ?? []).some((x) => /nicht zustande gekommen/.test(x.title)), 'Gründer informiert');
+  assert.equal(pb.legacy.sale, null);
+  // Mitspieler-Sperre: k bietet in der nächsten Saison auf zwei Firmen, nur eine Übernahme
+  windowOpen(g);
+  L.act(g.firm, b, { op: 'offer' });
+  L.act(g.firm, k, { op: 'bid', id: pb.id });
+  L.act(g.firm, b, { op: 'accept', pid: k.id });
+  const c2 = await player(g, 'Drittgruender');
+  g.firm.found(c2, { ...FOUND, name: 'Hagebuche Werke', sector: g.firm.foundSectors().find((x) => x !== pb.sector) });
+  const pc = g.firm.firmOf(c2.id);
+  day(g, 1);
+  windowOpen(g);
+  L.act(g.firm, c2, { op: 'offer' });
+  assert.throws(() => L.act(g.firm, k, { op: 'bid', id: pc.id }), /übernimmst zum Saisonende schon/);
+  assert.match(g.firm.canFound(k).join(' '), /übernimmst zum Saisonende/);
 });
 
 test('KI-Rückblick: geprüfter Text ersetzt die Vorlage, fremde Zahlen und Empfehlungen nicht', async () => {

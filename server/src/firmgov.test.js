@@ -359,10 +359,35 @@ test('Rangliste, Erfolge und Ruhmeshalle', async () => {
   assert.equal(g.firm.fame[0].season, g.season.n - 1);
   assert.ok(p.achievements.includes('firm_top'));
   assert.ok(g.firm.publicInfo(pf.symbol).rank?.rank === 1);
-  // Punkte: Wertsteigerung, Dividenden, Rating
+  // Punkte: Wertsteigerung (mit Dividenden), Rating – keine Zählpunkte je Ausschüttung (kein doppeltes Zählen)
   const sc = M.rankScore({ tsr: 0.5, dividends: 2, notch: 3 });
-  assert.deepEqual([sc.value, sc.divs, sc.rating], [50, 10, 12]);
-  assert.equal(M.rankScore({ tsr: 99, dividends: 99, notch: 30 }).total, 500 + 30 - 24);
+  assert.deepEqual([sc.value, sc.divs, sc.rating], [50, 0, 12]);
+  assert.equal(M.rankScore({ tsr: 99, dividends: 99, notch: 30 }).total, 500 - 24);
+});
+
+test('Unternehmer-Rangliste: Gesamtrendite je Saison, Prognose- und Ad-hoc-Aufschlag wie im Depot bereinigt', async () => {
+  const g = new Game({ store: new Store(dir()) });
+  const { p, pf, s } = await listed(g);
+  g.endSeason();
+  assert.equal(pf.tsrBase?.season, g.season.n, 'Saisonstand gemerkt');
+  assert.ok(Math.abs(G.tsrOf(pf, s)) < 1e-6, 'zum Saisonstart 0');
+  // Kurs +10 %: zählt; Dividende zählt über dpsCum
+  const px0 = s.last;
+  s.last = px0 * 1.1;
+  assert.ok(Math.abs(G.tsrOf(pf, s) - 0.1) < 1e-3);
+  const k = (s.splitF ?? 1) / (pf.splitF0 ?? 1);
+  pf.dpsCum = (pf.dpsCum ?? 0) + 0.05 * px0 * k;
+  assert.ok(Math.abs(G.tsrOf(pf, s) - 0.15) < 2e-3, 'Dividende in der Gesamtrendite');
+  // Ad-hoc-Aufschlag (qAdj) und Prognose (guideB) zählen weder im Depot noch in der Rangliste
+  const v0 = g.firm.stakeValue(pf, p.id), t0 = G.tsrOf(pf, s);
+  const q0 = pf.qAdj ?? 1;
+  pf.qAdj = q0 * 1.2; s.last *= 1.2;
+  assert.ok(Math.abs(g.firm.stakeValue(pf, p.id) - v0) < 0.01, 'Depot bereinigt');
+  assert.ok(Math.abs(G.tsrOf(pf, s) - t0) < 1e-6, 'Rangliste bereinigt');
+  pf.qAdj = q0; s.last /= 1.2;
+  // nächste Saison: neuer Stand, die alte Wertsteigerung zählt nicht mehr
+  g.endSeason();
+  assert.ok(Math.abs(G.tsrOf(pf, s)) < 1e-6, 'neue Saison beginnt bei 0');
 });
 
 test('Analysten bewerten Spielerfirmen nach den Zahlen', async () => {
@@ -425,12 +450,11 @@ test('Neuaufsetzen: Firmen werden mitgenommen und neu bewertet – oder auf Wuns
   assert.equal(out.stocks[pf.symbol].fund.nextEarningsDay, s.fund.nextEarningsDay + 500, 'Tage verschoben');
   const out2 = carryFirms(live, sim, { ...sim }, { keepStocks: false });
   assert.ok(out2.firm.list.length === 2 && !out2.ipo.listed.length, 'ohne Aktien');
-  // Neubewertung: Wertung seit dem Börsengang bleibt
+  // Neubewertung: Der Sprung zählt nicht, die Saisonwertung beginnt neu (wie die Depots)
   s.last *= 1.7;
-  const tsr0 = G.tsrOf(pf, s);
   const n = g.firm.afterRestart();
   assert.equal(n, 1);
-  assert.ok(Math.abs(G.tsrOf(pf, s) - tsr0) < 0.01, 'Wertung seit dem Börsengang bleibt');
+  assert.ok(Math.abs(G.tsrOf(pf, s)) < 0.01, 'Saisonwertung beginnt nach dem Neuaufsetzen neu');
   assert.ok(Math.abs(g.firm.equityOf(p.id)) < 1, 'Saisonstand neu gesetzt');
   // Auflösen: Einlagen zurück, ranglistenneutral
   // nach dem Neuaufsetzen gehört der alte Saisonstand zur alten Saison

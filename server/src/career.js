@@ -301,7 +301,7 @@ export class Career {
         goalsHit: goals?.final !== false ? goals?.hits ?? 0 : 0, goalsN: goals?.list?.length ?? 0,
         battleWins: Math.max(0, (p.battleStats?.w ?? 0) - (c?.bs0?.w ?? 0)), tourWins: this.#tourWins(p, n),
         firmRank: f?.rank ?? null, firmOf: f?.of ?? 0, firmName: f?.name ?? null, firmMiles: f?.miles ?? 0,
-        firmSale: (() => { try { return this.g.firm?.legacySale?.(p) ?? null; } catch { return null; } })(),   // [Vermächtnis]
+        firmSale: null,   // [Vermächtnis] Firmenverkauf erst nach vollzogener Übergabe (bookFirmSale, firm.onSeason)
         ...this.#mentorInput(p, n),
       },
       firm: f ? { name: f.name, symbol: f.symbol, rank: f.rank, of: f.of, miles: f.miles, founder: f.founder } : null,
@@ -567,6 +567,32 @@ export class Career {
     if (p.rival) throw new Error('Computergesteuerte Rivalen haben keine Karriere');
     const v = this.view(p);
     return { name: p.name, ...v, adj: (p.career.adj ?? []).slice().reverse(), weights: this.weights(), seasonsPlayed: p.seasonsPlayed ?? 1, bestReturn: p.bestReturn ?? 0 };
+  }
+
+  /**
+   * Firmenverkauf nachbuchen (firmlegacy.js transfer): Die Übergabe läuft beim Saisonwechsel nach seasonEnd. Erst wenn
+   * sie vollzogen ist, kommt der Baustein „Firmenverkauf“ in den Eintrag der Saison n (Deckel und Trophäe neu).
+   */
+  bookFirmSale(p, n, { pts = 0, why = '' } = {}) {
+    if (!this.on || !(pts > 0)) return null;
+    const c = this.ensure(p);
+    if (!c) return null;
+    const w = this.weights();
+    const sale = { pts: Math.round(pts), why: why || 'Firma übergeben' };
+    let e = c.seasons.find((x) => x.n === n);
+    if (!e) {
+      e = this.#entry(n, { firmSale: sale }, w);
+      this.#push(c, e);
+    } else {
+      e.parts = [...(e.parts ?? []).filter((x) => x.id !== 'sale'), { id: 'sale', label: 'Firmenverkauf', pts: sale.pts, why: sale.why }];
+      e.raw = e.parts.reduce((a, x) => a + (x.pts ?? 0), 0);
+      e.pts = Math.min(w.cap, e.raw);
+      e.capped = e.raw > w.cap || undefined;
+      e.trophy = trophyOf(e);
+    }
+    this.#recount(c);
+    this.g.markDirty?.(p);
+    return e;
   }
 
   /** Fehlerkorrektur: Punkte nachträglich anpassen (mit Grund; Audit-Log über adminAction) */

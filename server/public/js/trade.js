@@ -855,17 +855,17 @@ function corpHtml(c) {
         : '<p class="muted small">Zum Andienen bitte <button type="button" class="linkish" data-act="login">anmelden</button>.</p>';
     if (o.mandatory) out.push(mandatoryHtml(c, o, tender));
     else out.push(`<div class="corp-box offer">
-      <h3 class="h4">${gl('Übernahmeangebot')}${target ? '' : ' – als Bieter'}</h3>
+      <h3 class="h4">${o.partial ? 'Teilangebot (Vorkaufsvorsprung)' : gl('Übernahmeangebot')}${target ? '' : ' – als Bieter'}</h3>
       <p>${target ? `<b>${esc(o.bidderName)}</b> (${symLink(o.bidder)}) bietet` : `<b>${esc(c.name)}</b> bietet für <b>${esc(o.targetName)}</b> (${symLink(o.target)})`} <b class="num">${eur(o.price)}</b> je Aktie.</p>
       <div class="kpis">
         <div><small>Angebotspreis</small><b>${eur(o.price)}</b></div>
         <div><small>Aufschlag</small><b>${frac(o.premium, 0)}</b></div>
-        <div><small>Erfolgschance</small><b>${frac(o.probability, 0)}</b></div>
+        ${o.partial ? `<div><small>Höchstens</small><b>${pct(o.maxPct ?? 29.99, 2)}</b><small>des Grundkapitals</small></div>` : `<div><small>Erfolgschance</small><b>${frac(o.probability, 0)}</b></div>`}
         <div><small>Annahmefrist</small><b>${o.daysLeft <= 0 ? 'endet heute' : `${int(o.daysLeft)} Handelstage`}</b></div>
         <div><small>Angedient (Spieler)</small><b>${int(o.tenderedTotal)} St.</b></div>
         ${target ? `<div><small>Kurs → Angebot</small><b>${pct((o.price / c.last - 1) * 100, 1)}</b></div>` : ''}
       </div>
-      <p class="small">${o.authority ? `Prüfung durch das <b>${esc(o.authority)}</b> (gleiche Branche) – kann den Zusammenschluss untersagen.` : 'Keine kartellrechtliche Prüfung (verschiedene Branchen).'}</p>
+      <p class="small">${o.partial ? 'Teilangebot einer Spielerfirma an den Streubesitz: gekauft wird höchstens bis knapp unter 30 % (kein Pflichtangebot), bei Überzeichnung anteilig – der Rest bleibt im Depot. Die Gründergruppe behält die Mehrheit.' : o.authority ? `Prüfung durch das <b>${esc(o.authority)}</b> (gleiche Branche) – kann den Zusammenschluss untersagen.` : 'Keine kartellrechtliche Prüfung (verschiedene Branchen).'}</p>
       ${tender}</div>`);
   }
   const t = k.trial;
@@ -1977,12 +1977,12 @@ async function tender(btn) {
   if (!Number.isFinite(qty) || qty < 0) { toast('Bitte eine gültige Stückzahl eingeben', 'err'); return; }
   const o = S.company?.corporate?.offer;
   if (qty > 0 && o) {
-    const ok = await ask({ title: 'Aktien andienen?', html: `<p>${int(qty)} × ${esc(sym)} zum Angebotspreis von <b>${eur(o.price)}</b> (zusammen ${eur(qty * o.price)}) andienen.</p><p class="muted small">${o.mandatory ? `Pflichtangebot: Die Aktien werden in ${int(Math.max(0, o.daysLeft))} ${plural(Math.max(0, o.daysLeft), 'Handelstag', 'Handelstagen')} zum Angebotspreis ausgebucht (fehlt dem Bieter Geld, anteilig).` : `Gelingt die Übernahme (Erfolgschance ${frac(o.probability, 0)}), werden die Aktien in ${int(Math.max(0, o.daysLeft))} ${plural(Math.max(0, o.daysLeft), 'Handelstag', 'Handelstagen')} ausgebucht.`} Bis dahin kannst du die Andienung ändern oder zurückziehen.</p>`, ok: 'Andienen' });
+    const ok = await ask({ title: 'Aktien andienen?', html: `<p>${int(qty)} × ${esc(sym)} zum Angebotspreis von <b>${eur(o.price)}</b> (zusammen ${eur(qty * o.price)}) andienen.</p><p class="muted small">${o.partial ? `Teilangebot: In ${int(Math.max(0, o.daysLeft))} ${plural(Math.max(0, o.daysLeft), 'Handelstag', 'Handelstagen')} wird zum Angebotspreis zugeteilt – bei Überzeichnung nur anteilig, der Rest bleibt im Depot.` : o.mandatory ? `Pflichtangebot: Die Aktien werden in ${int(Math.max(0, o.daysLeft))} ${plural(Math.max(0, o.daysLeft), 'Handelstag', 'Handelstagen')} zum Angebotspreis ausgebucht (fehlt dem Bieter Geld, anteilig).` : `Gelingt die Übernahme (Erfolgschance ${frac(o.probability, 0)}), werden die Aktien in ${int(Math.max(0, o.daysLeft))} ${plural(Math.max(0, o.daysLeft), 'Handelstag', 'Handelstagen')} ausgebucht.`} Bis dahin kannst du die Andienung ändern oder zurückziehen.</p>`, ok: 'Andienen' });
     if (!ok) return;
   }
   try {
     const r = await request('tender', { symbol: sym, qty });
-    toast(qty ? `${int(r.offer?.myTender ?? qty)} ${sym} zu ${eur(o?.price)} angedient.` : `Andienung für ${sym} zurückgezogen.`, 'ok', { title: o?.mandatory ? 'Pflichtangebot' : 'Übernahmeangebot' });
+    toast(qty ? `${int(r.offer?.myTender ?? qty)} ${sym} zu ${eur(o?.price)} angedient.` : `Andienung für ${sym} zurückgezogen.`, 'ok', { title: o?.mandatory ? 'Pflichtangebot' : o?.partial ? 'Teilangebot' : 'Übernahmeangebot' });
     await loadCompany();
   } catch (err) { toast(err.message, 'err'); }
 }

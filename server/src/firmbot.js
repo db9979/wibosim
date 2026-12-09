@@ -124,7 +124,7 @@ export function act(F, pf, p, strat, err = () => {}) {
     tryDo('adhoc-pump', () => F.adhoc(p, { kind: 'grossauftrag', size: 'stark' }));
   }
   // Übernahmeangebot: Vorstand empfiehlt bei mindestens 25 % Aufschlag die Annahme und dient an
-  const off = g.corp?.offers?.find((o) => o.target === pf.symbol && !o.mandatory);
+  const off = g.corp?.offers?.find((o) => o.target === pf.symbol && !o.mandatory && !o.partial);
   if (off && pf.offerRec?.id !== off.id) {
     const good = (off.premium ?? 0) >= 0.25;
     tryDo('offer', () => F.respond(p, { rec: good ? 'annehmen' : 'ablehnen', tender: good }));
