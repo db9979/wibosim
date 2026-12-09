@@ -448,7 +448,7 @@ export class NpcStrat {
         for (const x of due) {
           this.#apply(s, x.label.replace(/^strat:/, 'Strategie: '), () => addPolicyEffect(s, x.eff, day, this.qDays(), x.label));
           if (x.umbau) {
-            st.umbauDone = day;
+            st.umbauDone = day; st.umbauEff = x.eff;
             this.#news(s, 'umbau', `${s.name}: ${x.eff >= 0 ? 'Umbau zahlt sich aus' : 'Umbau enttäuscht'} – Gewinnerwartung ${x.eff >= 0 ? '+' : '−'}${pc(Math.abs(x.eff))}`, x.eff >= 0 ? 0.4 : -0.4,
               { kind: 'strategy', title: x.eff >= 0 ? 'Umbau zahlt sich aus' : 'Umbau enttäuscht', text: `Wirkung auf den Gewinn: ${x.eff >= 0 ? '+' : '−'}${pc(Math.abs(x.eff))}` },
               { kind: x.eff >= 0 ? 'umbau_ok' : 'umbau_fail', level: x.eff >= 0 ? 'pm' : 'adhoc', facts: { expChangePct: Math.round(x.eff * 1000) / 10 } });
@@ -534,7 +534,9 @@ export class NpcStrat {
       case 'jung': if (ageQ >= 6 || inPhase >= 8) want = gr >= 0.06 || tr > 0.1 ? 'wachstum' : 'reif'; break;
       case 'wachstum': if (gr < 0.05 && tr < 0.05) want = 'reif'; break;
       case 'reif':
-        if (gr >= 0.08 || (tr > 0.25 && gr >= 0.04)) want = 'wachstum';
+        // erfolgreicher Umbau einer reifen Firma: Neuanfang
+        if (st.umbauDone && st.umbauDone >= (st.phaseSince ?? 0) && (st.umbauEff ?? 0) > 0 && tr > -0.05) want = 'erneuerung';
+        else if (gr >= 0.08 || (tr > 0.25 && gr >= 0.04)) want = 'wachstum';
         else if (tr < -0.15 && gr < 0.04) want = 'niedergang';
         break;
       case 'niedergang': {
@@ -549,7 +551,9 @@ export class NpcStrat {
       case 'erneuerung': if (inPhase >= 6) want = gr >= 0.06 || tr > 0.08 ? 'wachstum' : tr < -0.08 ? 'niedergang' : 'reif'; break;
       default: want = 'reif';
     }
-    if (want === st.phase || inPhase < minQ) { st.phasePend = null; return; }
+    // der Weg in die Erneuerung braucht nur die halbe Mindestdauer
+    const need = want === 'erneuerung' ? minQ / 2 : minQ;
+    if (want === st.phase || inPhase < need) { st.phasePend = null; return; }
     // zwei Prüfungen in Folge (über mehrere Saisons, kein Hin und Her)
     if (st.phasePend !== want) { st.phasePend = want; return; }
     const from = st.phase;
