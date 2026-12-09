@@ -89,6 +89,8 @@ Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr
 | `fundOpen` | – (nur Gründer; legt das Fondskonto `f:<clanId>` an) | `{clan}` |
 | `fundInvest` | `amount` (€, aus dem Hauptdepot in den Fonds des eigenen Clans, zum aktuellen NAV) | `{result: {units, nav, amount}, clan}` |
 | `fundRedeem` | `clanId, units` oder `all: true` | `{result: {units, nav, amount}, clan}`; Fehler, wenn das freie Fondsguthaben nicht reicht |
+| `fundMandate` | `mandate` (`frei`, `dividende`, `wachstum`, `defensiv` = „Absicherung“; nur Clanleitung) | `{clan}`; neue Fondskäufe werden gegen Mandat und größte Einzelposition (`fundMaxPosPct`) geprüft |
+| `fundAccess` | `access` (`leitung` oder `manager`), `managers[]` (Namen von Mitgliedern, höchstens `fundManagersMax`; nur Clanleitung) | `{clan}`; `clan.club.fund` enthält `mandate{kind, label, desc, maxPosPct}`, `mandates[]`, `access`, `managers[{name, lead}]`, `frontMin`, `perf{rate, cap, gain, fee, shares[{name, orders, share, fee, forfeited}]}`, `flags[{ts, season, name, symbol, side, ownQty, fundQty, mins}]`, `log[{ts, text}]` |
 | `tournaments` | – | `{tournaments}` (siehe **tournaments**) |
 | `tourJoin` | `tournamentId` (bis Anmeldeschluss) | `{tournaments}` |
 | `tourLeave` | `tournamentId` (bis Anmeldeschluss) | `{tournaments}` |
@@ -734,7 +736,7 @@ stammen aus dem Spiel. Alle Aktionen nur angemeldet, über WebSocket oder `POST 
 - Kurschart: `myTrades {symbol}` → `{trades}` – eigene Käufe und Verkäufe des Werts in der laufenden Saison („Meine Trades“).
 - Einstieg und Journal: `onbSkip` → `{onb}`; `tradeJournal` → `{tradeJournal}`.
 - Indizes und Kalender: `indexDetail {id}` → `{index}`; `dayDates` → `{days}` (Handelstag → Datum).
-- Hebelprodukte: `derivs {symbol}` → `{derivs}`; `derivQuote {id}` → `{deriv}`; `derivOrder {id, side, qty, account?, limit?, ack?, clientId?}` → `{order}`.
+- Hebelprodukte: `derivs {symbol}` → `{derivs}`; `derivQuote {id}` → `{deriv}` (Optionsscheine und Turbos mit `event{add, pct, items[{kind, label, at, day, jumpPct, detail?}]}` – Ereignisaufschlag vor Terminen, bei Optionsscheinen zusätzlich `sigmaBase`, bei Turbos `askOnly: true`); `derivOrder {id, side, qty, account?, limit?, ack?, clientId?}` → `{order}`.
 - Direktnachrichten: `dmList` → `{dms}`; `dmThread {with}` → `{thread}`; `dmSend {to, text}` → `{…, dms}`;
   `dmAct {with, op: read|unread|star|unstar|archive|unarchive|delete}`, `dmBlock {with}`, `dmUnblock {with}`,
   `dmPolicy {policy: all|friends|none}` → `{dms}`; `dmReport {id, reason?}`.
@@ -1123,6 +1125,7 @@ vor dem Zurücksetzen der Depots) bekommt jeder Spieler, der gehandelt hat, eine
 |---|---|---|
 | `career` | – | `{career}`: `{points, rank{i, title, min, next, progress}, ranks[], best, avgPct, seasons, legacy?, year{n, from, to, pts}, yearWins[], title, frame, archive[{n, pts, rank, of, percentile, tier, newTier, leagueChange, returnPct, indexPct, best, worst, firm, trophy{kind, metal, label}, est}], details{n: {parts[{id, label, pts, why}], raw, capped}}, adj[], cap, on, preview{season, pts, raw, cap, capped, parts}, firm, style{frame, title, frames[], titles[]}, seasonEnd{n, endsAt, hintDays}}` (nur lesen) |
 | `careerBoard` | – | `{board}`: `{season, eternal[{rank, name, pts, title, seasons, best, avgPct, frame, yearWins}], year{year, from, to, done, rows[]}, hall[{year, from, to, top[]}], me{eternal, year}}` (nur lesen) |
+| `thesisFile` | `{symbols[]}` (bis zu 3 Aktien) oder `{sector}`, dazu `dir` (`up`, `down`, `beat`) und `conv` (`niedrig`, `mittel`, `hoch`) | `{career}`; nur in den ersten `thesisDays` Handelstagen der Saison, danach gesperrt. `career.thesis`: `{window{on, open, dayIn, days, left}, public, publicFrom, cur{label, dir, conv, day, picks, sector, exp, base, live{ret, idxRet, hit, weak, pts, z}}, hist[], title, maxPicks, dirs, conv, sectors[]}`; im öffentlichen Profil `thesis{cur (erst ab Saisonmitte), hidden, hist, title}` |
 | `careerStyle` | `{frame?, title?}` (`null` = zurücksetzen) | `{career}`; nur freigeschaltete Rahmen (`bronze`, `silber`, `gold`, `legende`, `sieger`, `meister`) und Titel (`r0`…`r8`, `sieger`, `meister`) |
 
 `profile` (öffentliches Spielerprofil) enthält `career` (öffentlicher Teil ohne `details`), `me` enthält `career{points, title, rank}`,

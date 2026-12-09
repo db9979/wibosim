@@ -351,6 +351,7 @@ export class Splits {
     for (const p of g.players.values()) {
       let dirty = false;
       for (const a of p.alerts ?? []) if (a.symbol === sym && a.price) { a.price = r4(P(a.price)); alerts++; dirty = true; }   // Prozent-Alarme: Einstand wird mit umgerechnet
+      if (p.thesis?.base?.[sym] > 0) { p.thesis.base[sym] = P(p.thesis.base[sym]); dirty = true; }   // Saisonthese (thesis.js): Ausgangskurs
       const e = p.rival?.mem?.entry?.[sym];
       if (e && Number.isFinite(e.px)) { e.px = P(e.px); dirty = true; }
       if (dirty) g.markDirty(p);

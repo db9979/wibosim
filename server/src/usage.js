@@ -36,10 +36,10 @@ export const FEATURE_GROUPS = [
   ['Zeitung', ['paper']],
   ['Politik', ['parliament', 'vote', 'propose', 'cosign', 'withdrawBill', 'government', 'partyFound', 'partyJoin', 'partyLeave', 'electionVote', 'noConfidenceVote', 'lobby', 'agmList', 'agmVote']],
   ['Battles & Turniere', ['battles', 'challenge', 'respond', 'rematch', 'queue', 'queueLeave', 'wkEntry', 'liveBattles', 'tournaments', 'tourJoin', 'tourLeave', 'evtView']],
-  ['Clans & Fonds', ['clans', 'clan', 'clanCreate', 'clanJoin', 'clanDecline', 'clanLeave', 'clanKick', 'clanInvite', 'clanSettings', 'fundOpen', 'fundInvest', 'fundRedeem']],
+  ['Clans & Fonds', ['clans', 'clan', 'clanCreate', 'clanJoin', 'clanDecline', 'clanLeave', 'clanKick', 'clanInvite', 'clanSettings', 'fundOpen', 'fundInvest', 'fundRedeem', 'fundMandate', 'fundAccess']],
   ['Coach & KI', ['coach', 'coachAsk', 'coachHelp', 'coachResult', 'tradeJournal', 'rivalInterviews', 'seasonReview']],
   ['Gemeinschaft', ['inbox', 'inboxAct', 'dmList', 'dmThread', 'dmSend', 'dmAct', 'dmBlock', 'dmUnblock', 'dmPolicy', 'dmReport', 'profile', 'friends', 'follow', 'unfollow', 'comments', 'comment', 'analyses', 'analysisPost', 'analysisLike', 'predictList', 'predictTip']],
-  ['Fortschritt', ['quests', 'league', 'leaderboard', 'todoHide', 'todoUnhide', 'todoClaim', 'todoDecide', 'todoPlan', 'onbSkip', 'journal']],
+  ['Fortschritt', ['quests', 'league', 'leaderboard', 'todoHide', 'todoUnhide', 'todoClaim', 'todoDecide', 'todoPlan', 'onbSkip', 'journal', 'thesisFile']],
 ];
 const GROUP_OF = new Map(FEATURE_GROUPS.flatMap(([g, list]) => list.map((a) => [a, g])));
 export const groupOf = (name) => GROUP_OF.get(name) ?? 'Sonstiges';

@@ -109,6 +109,7 @@ export class Game {
     this.holdings?.noteFill(f);   // Meldeschwellen am Ende des Takts prüfen
     this.exp?.goals.noteFill(f);  // Saisonziele (seasongoals.js)
     this.diag?.onFill(f);         // Geldströme je Buchungsart (diaglog.js)
+    this.clubs?.noteFill(f);      // Vorlaufhandel: eigene Ausführungen der Fondsmanager (clubs.js)
   }
 
   metaSnapshot(opts) { return loadSave.metaSnapshot(this, opts); }

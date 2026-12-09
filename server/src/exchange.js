@@ -143,6 +143,8 @@ export class Exchange {
       if (Math.abs(price / s.last - 1) > 0.2) throw new Error('Limit weicht mehr als 20 % vom Kurs ab');
     }
     this.#checkLock(acc, s, o.side);
+    // Clan-Fonds (clubs.js): Zugriff, Mandat und größte Einzelposition; nach dem Platzieren Vorlaufhandel prüfen
+    const fund = acc.kind === 'fund' ? g.clubs.checkFundOrder(p, acc, s, o.side, qty, price ?? (o.side === 'buy' ? s.book.bestAsk() : s.book.bestBid()) ?? s.last) : null;
     g.gov?.checkTrade(p, s, o.side, acc, qty);
     g.holdings?.checkOrder(p, acc, s, o.side, qty, price ?? s.book.bestAsk() ?? s.last, o);   // 30 %: Pflichtangebot bestätigen
     // vorgemerkt: Hauptdepot, Börse für diesen Wert gerade nicht im fortlaufenden Handel (Tagesaufgabe „Order vormerken“)
@@ -150,6 +152,7 @@ export class Exchange {
     if (COND_TYPES.has(type)) {
       const r = this.#placeConditional(p, acc, s, { ...o, type, qty, price });
       if (collected) g.prog.event(p, 'preorder');
+      if (fund) g.clubs.noteFundOrder(p, acc, s, o.side, qty);
       return r;
     }
 
@@ -183,6 +186,7 @@ export class Exchange {
     this.#countOrder(acc);
     if (type === 'limit') g.prog.event(p, 'limit');   // geführter Einstieg: erste Limit-Order
     if (collected) g.prog.event(p, 'preorder');
+    if (fund) g.clubs.noteFundOrder(p, acc, s, o.side, qty);
     return publicOrder(order);
   }
 
@@ -225,9 +229,11 @@ export class Exchange {
       if (o.side === 'buy' ? px > lim + 1e-9 : px < lim - 1e-9) throw new Error(`Market Maker ${o.side === 'buy' ? 'verkauft' : 'kauft'} nur zu ${fmt(px)} € – dein Limit ${fmt(lim)} € wird nicht erreicht. Wähle ein Limit ${o.side === 'buy' ? 'ab' : 'bis'} ${fmt(px)} € oder „Für Eröffnung vormerken“ – dann wartet die Order auf die Eröffnungsauktion.`);
     } else if (o.type && o.type !== 'market') throw new Error('Im Abendhandel nur Market- oder Limit-Orders');
     this.#checkLock(acc, s, o.side);
+    const fund = acc.kind === 'fund' ? g.clubs.checkFundOrder(p, acc, s, o.side, qty, px) : null;   // Clan-Fonds: Mandat (clubs.js)
     g.gov?.checkTrade(p, s, o.side, acc, qty);
     g.holdings?.checkOrder(p, acc, s, o.side, qty, px, o);
     this.#checkRisk(acc, s, { side: o.side, type: 'limit', qty, price: px }, this.reserved(acc));
+    if (fund) g.clubs.noteFundOrder(p, acc, s, o.side, qty);
     g.derivs?.touch(g.ownerOf(acc), s.symbol, s.last);   // Hebelprodukte: Kurs vor dem eigenen Handel (Manipulationsschutz)
     const ts = this.now();
     const mine = { id: `e${ts.toString(36)}${Math.floor(Math.random() * 1e4)}`, ownerId: acc.id, group: g.ownerOf(acc), side: o.side, type: 'evening', price: px, qty, filled: qty, meta: {} };
@@ -613,6 +619,20 @@ export class Exchange {
       const avg = s.tape.length ? s.tape.reduce((a, t) => a + t.qty * t.price, 0) / s.tape.length : 5000;
       this.g.findings(this.g.reg.checkCancel({ owner: p.id, order: o, avgTradeNotional: avg, nearBest: best ? Math.abs(o.price / best - 1) < 0.01 : true }));
       return o;
+    }
+    // benannte Fondsmanager (clubs.js): Orders des Clan-Fonds gehören zur Gruppe der Clanleitung – streichen dürfen sie trotzdem
+    let fund = null;
+    try { fund = this.g.clubs?.managedFund?.(p) ?? null; } catch { fund = null; }
+    if (fund && fund.owner !== p.id) {
+      for (const s of this.g.stocks.values()) {
+        const mine = s.book.orders?.get?.(Number(orderId));
+        if (mine?.ownerId !== fund.id) continue;
+        const o = s.book.cancel(Number(orderId));
+        if (!o) break;
+        this.#dropChildren(o.id);
+        this.g.markDirty(fund);
+        return o;
+      }
     }
     throw new Error('Order nicht gefunden');
   }

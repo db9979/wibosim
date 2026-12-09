@@ -1652,6 +1652,7 @@ body:not(.admin) .mainnav { position: sticky; top: var(--hdr-h, 56px); z-index: 
 .d-kpis > div { display: flex; justify-content: space-between; gap: 6px; border-bottom: 1px dashed var(--line); padding: 2px 0; min-width: 0; }
 .d-kpis dt { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .d-kpis dd { margin: 0; white-space: nowrap; }
+.d-event { margin: -4px 0 10px; padding: 6px 8px; border-left: 3px solid var(--gold); background: color-mix(in srgb, var(--gold) 8%, transparent); border-radius: 4px; }
 .d-ticket .seg.mini { margin-bottom: 8px; }
 .d-ticket .btn-row { display: flex; gap: 4px; flex-wrap: wrap; }
 .lbl-s { display: block; color: var(--muted); font-size: 12px; margin-bottom: 3px; }
@@ -5359,6 +5360,12 @@ table.fd-pay .fd-cv-d { margin-top: 2px; }
 .car-det summary { cursor: pointer; color: var(--accent); font-size: 13px; padding: 2px 0 6px; }
 .car-det details[open] { padding-bottom: 8px; }
 .car-adj { margin: 0; padding-left: 18px; }
+.car-th-hist { margin: 6px 0 0; padding-left: 18px; font-size: 13px; }
+.th-form .row { gap: 8px; margin: 6px 0; align-items: end; }
+.th-form .th-sym { width: 8em; text-transform: uppercase; }
+.f-rules { margin: 10px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; }
+.f-rules .f-access fieldset { border: 0; padding: 0; margin: 4px 0; gap: 8px; }
+.f-flags ul { margin: 2px 0 6px; padding-left: 18px; }
 .car-style .car-frames { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
 .car-fr { position: relative; display: grid; justify-items: center; gap: 4px; width: 94px; padding: 10px 6px 8px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: inherit; cursor: pointer; font: inherit; }
 .car-fr small { font-size: 11px; line-height: 1.2; text-align: center; }

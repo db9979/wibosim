@@ -369,7 +369,28 @@ registerDiagnose('spieler', (c) => {
     erfolge: { quote: Object.fromEntries(Object.keys(ACHIEVEMENTS).map((k) => [k, rows.length ? rd((achCount[k] ?? 0) / rows.length, 3) : 0])) },
     battles: safe(() => ({ laufend: g.bat.list.filter((b) => b.status === 'running').length, gesamt: g.bat.list.length }), null),
     turniere: safe(() => ({ gesamt: g.tour.snapshot().list.length, ruhmeshalle: g.tour.snapshot().hall.length }), null),
-    clans: safe(() => ({ anzahl: g.clubs.clubs.size, fonds: [...g.clubs.clubs.values()].filter((x) => x.fund).length, mitglieder: dist([...g.clubs.clubs.values()].map((x) => (x.members ?? []).length)) }), null),
+    clans: safe(() => {
+      const list = [...g.clubs.clubs.values()];
+      const mandat = {};
+      for (const c of list) if (c.fundId) mandat[c.mandate?.kind ?? 'frei'] = (mandat[c.mandate?.kind ?? 'frei'] ?? 0) + 1;
+      return {
+        anzahl: g.clubs.clubs.size, fonds: list.filter((x) => x.fundId).length, mitglieder: dist(list.map((x) => (x.members ?? []).length)),
+        // Mandat, Zugriff und Vorlaufhandel (clubs.js): Zählwerte ohne Namen
+        mandat, mitManagern: list.filter((x) => (x.fundManagers ?? []).length).length, vorlaufMeldungen: list.reduce((a, x) => a + (x.fundFlags ?? []).length, 0),
+      };
+    }, null),
+    // Saisonthesen (thesis.js): abgegebene Thesen der laufenden Saison, Richtung und Überzeugung, Trefferquote der letzten Saison
+    saisonthesen: safe(() => {
+      const n = g.season.n, richtung = {}, ueberzeugung = {};
+      let abgegeben = 0, gewertet = 0, treffer = 0;
+      for (const p of g.players.values()) {
+        if (p.rival) continue;
+        if (p.thesis?.n === n) { abgegeben++; richtung[p.thesis.dir] = (richtung[p.thesis.dir] ?? 0) + 1; ueberzeugung[p.thesis.conv] = (ueberzeugung[p.thesis.conv] ?? 0) + 1; }
+        const last = (p.career?.theses ?? []).find((e) => e.n === n - 1);
+        if (last) { gewertet++; if (last.hit) treffer++; }
+      }
+      return { abgegeben, richtung, ueberzeugung, vorsaison: { gewertet, treffer } };
+    }, null),
     karriere: safe(() => ({ ruhmeshalle: g.career.snapshot().hall.length, gewerteteSaisons: g.career.snapshot().scored ?? null }), null),
     // Entscheidungskarten und „Plan für Montag“ (decide.js): Wahl je Art, Pläne mit Notizen
     entscheidungen: safe(() => {
@@ -388,7 +409,7 @@ registerDiagnose('spieler', (c) => {
     'modul:bat', 'modul:prog', 'modul:clubs', 'modul:tour', 'modul:career', 'modul:tradeJournal',
     ...['isAdmin', 'banned', 'joined', 'lastSeen', 'elo', 'battleStats', 'achievements', 'seasonsPlayed', 'bestReturn', 'cash', 'positions', 'realized', 'fees', 'trades', 'peakEquity',
       'wasDown20', 'locked', 'recalls', 'borrowAccrued', 'derivs', 'dayStartEquity', 'weekStartEquity', 'eqHist', 'marginWarned', 'dayStats', 'tax', 'stakes', 'seasonOrders', 'seasonTrack',
-      'seasonAch', 'achNew', 'compliance', 'dividendCount', 'votes', 'novice', 'party', 'xp', 'league', 'quests', 'onb', 'unl', 'career', 'recap', 'weekRecap', 'alerts', 'watch', 'rival', 'bot', 'botOk', 'decide', 'plan'].map((f) => `player:${f}`)],
+      'seasonAch', 'achNew', 'compliance', 'dividendCount', 'votes', 'novice', 'party', 'xp', 'league', 'quests', 'onb', 'unl', 'career', 'recap', 'weekRecap', 'alerts', 'watch', 'rival', 'bot', 'botOk', 'decide', 'plan', 'thesis'].map((f) => `player:${f}`)],
 });
 
 // ================================================================ Spielerfirmen (anonymer Gründer)

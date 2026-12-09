@@ -3,7 +3,7 @@
 import { emptyArt } from './art.js';
 import { S, sub, changed, loggedIn } from './state.js';
 import { request } from './net.js';
-import { toast, ask, openModal } from './ui.js';
+import { toast, ask, openModal, gl } from './ui.js';
 import { renderComments } from './social.js';
 import { esc, $, int, num, eur, chg, frac, when, dateY, patch, player, debounce } from './util.js';
 import { logo } from './logos.js';
@@ -90,11 +90,37 @@ function suggestHtml(c) {
     <p class="muted small">Aktive Spieler ohne Clan auf ähnlichem Niveau. Eingeladene verschwinden aus der Liste.</p></div></div>`;
 }
 
+/** Mandat, Zugriff, Erfolgsgebühr und Meldungen zum Vorlaufhandel (Mitglieder sehen alles, die Leitung kann ändern) */
+function fundRulesHtml(c, f) {
+  if (!f.mandate) return '';
+  const lead = c.isFounder;
+  const mandate = lead
+    ? `<label>Mandat <select id="fMandate" data-k="fMandate">${f.mandates.map((m) => `<option value="${esc(m.key)}" ${m.key === f.mandate.kind ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}</select></label>`
+    : `<b>${esc(f.mandate.label)}</b>`;
+  const maxPos = f.mandate.kind === 'frei' ? 'ohne Grenze je Wert' : `höchstens ${num(f.mandate.maxPosPct, 1)} % des Fondsvermögens in einem Wert`;
+  const others = c.members.filter((m) => !m.founder);
+  const mgrNames = new Set(f.managers.filter((m) => !m.lead).map((m) => m.name));
+  const access = lead
+    ? `<form id="fundAccessForm" class="f-access"><label>Wer handelt <select id="fAccess" data-k="fAccess"><option value="leitung" ${f.access === 'leitung' ? 'selected' : ''}>nur die Clanleitung</option><option value="manager" ${f.access === 'manager' ? 'selected' : ''}>Clanleitung und benannte Manager</option></select></label>
+        ${others.length ? `<fieldset class="row wrap"><legend class="small">Benannte Manager (höchstens ${int(f.managersMax)})</legend>${others.map((m) => `<label class="check"><input type="checkbox" name="fMgr" value="${esc(m.name)}" ${mgrNames.has(m.name) ? 'checked' : ''}> ${esc(m.name)}</label>`).join('')}</fieldset>` : ''}
+        <button type="submit" class="btn small">Zugriff speichern</button></form>`
+    : `<p class="small">Handeln dürfen: ${f.managers.map((m) => esc(m.name)).join(', ')}</p>`;
+  const pf = f.perf;
+  const perf = pf && pf.rate > 0 ? `<p class="small">${gl('Erfolgsgebühr')}: ${num(pf.rate * 100, 0)} % vom Fondsgewinn der Saison, höchstens ${eur(pf.cap, 0)} – aufgeteilt nach Fondsorders, ausgezahlt bei der Auflösung zum Saisonende. Stand jetzt: Gewinn ${eur(pf.gain, 0)}, Gebühr ${eur(pf.fee, 0)}${pf.shares.length ? ` (${pf.shares.map((x) => `${esc(x.name)} ${int(x.orders)} Order${x.orders === 1 ? '' : 's'}${x.forfeited ? ', verwirkt' : ''}`).join('; ')})` : ''}.</p>` : '';
+  const flags = f.flags?.length ? `<div class="f-flags"><p class="small warn">${gl('Vorlaufhandel')} gemeldet:</p><ul class="small">${f.flags.map((x) => `<li>${when(x.ts)}: ${esc(x.name)} – ${int(x.ownQty)} ${esc(x.symbol)} im eigenen Depot ${x.side === 'buy' ? 'gekauft' : 'verkauft'}, etwa ${int(x.mins)} Handelsminuten später ${int(x.fundQty)} Stück für den Fonds (Saison ${int(x.season)}, Erfolgsgebühr verwirkt)</li>`).join('')}</ul></div>` : '';
+  const log = f.log?.length ? `<details class="small"><summary>Protokoll der Fondsregeln</summary><ul>${f.log.map((l) => `<li>${when(l.ts)}: ${esc(l.text)}</li>`).join('')}</ul></details>` : '';
+  return `<div class="f-rules"><h3 class="h4">${gl('Fondsmandat')} und Aufsicht</h3>
+    <p class="small">Mandat: ${mandate} <span class="muted">– ${esc(f.mandate.desc)} Neue Käufe werden geprüft, ${maxPos}.</span></p>
+    ${access}${perf}
+    <p class="muted small">Wer für den Fonds handelt und kurz vorher (bis ${int(f.frontMin)} Handelsminuten) im eigenen Depot denselben Wert in dieselbe Richtung handelt, wird dem Clan gemeldet und verliert seine Erfolgsgebühr der Saison.</p>
+    ${flags}${log}</div>`;
+}
+
 function fundHtml(c) {
   const f = c.fund;
   if (!f) {
     return `<div class="card"><h2 class="card-h">Clan-Fonds</h2><div class="body">
-      <p>Ein Clan-Fonds ist ein gemeinsames Depot: Mitglieder zahlen Geld aus ihrem Hauptdepot ein und erhalten Anteile zum aktuellen Anteilswert (NAV, Start ${num(100)} €). Der Gründer handelt den Fonds; Gewinne und Verluste tragen alle Anleger anteilig.</p>
+      <p>Ein Clan-Fonds ist ein gemeinsames Depot: Mitglieder zahlen Geld aus ihrem Hauptdepot ein und erhalten Anteile zum aktuellen Anteilswert (NAV, Start ${num(100)} €). Die Clanleitung (und auf Wunsch benannte Manager) handelt den Fonds unter einem Mandat; Gewinne und Verluste tragen alle Anleger anteilig.</p>
       ${c.isFounder ? '<button type="button" class="btn" data-act="fundOpen">Fonds auflegen</button>' : '<p class="muted">Der Gründer hat noch keinen Fonds aufgelegt.</p>'}
     </div></div>`;
   }
@@ -110,6 +136,7 @@ function fundHtml(c) {
       <div><small>Anteile im Umlauf</small><b>${num(f.totalUnits, 2)}</b></div>
       <div><small>Meine Anteile</small><b>${num(f.myUnits, 2)}</b><small>${eur(f.myValue)}</small></div>
     </div>
+    ${c.member ? fundRulesHtml(c, f) : ''}
     <div class="grid2 tight">
       ${c.member ? `<form id="fundInvestForm"><div class="field"><label for="fInvest">Einzahlen (€, aus dem Hauptdepot)</label><input id="fInvest" data-k="fInvest" type="number" inputmode="decimal" min="${f.minInvest}" step="100" placeholder="${int(f.minInvest)} oder mehr"></div>
         <button type="submit" class="btn buy">Einzahlen</button>
@@ -239,7 +266,7 @@ export function initClans(nav) {
   });
   document.addEventListener('submit', async (e) => {
     const id = e.target.id;
-    if (!['clanCreateForm', 'clanInviteForm', 'clanSearchForm', 'fundInvestForm', 'fundRedeemForm'].includes(id)) return;
+    if (!['clanCreateForm', 'clanInviteForm', 'clanSearchForm', 'fundInvestForm', 'fundRedeemForm', 'fundAccessForm'].includes(id)) return;
     e.preventDefault();
     if (id === 'clanCreateForm') {
       if (await run('clanCreate', { name: $('#clName').value.trim(), tag: $('#clTag').value.trim().toUpperCase(), open: $('#clOpen').checked }, (r) => `Clan gegründet${r.clan?.club ? `: [${r.clan.club.tag}] ${r.clan.club.name}` : ''}.`)) { $('#clName') && ($('#clName').value = ''); }
@@ -258,11 +285,22 @@ export function initClans(nav) {
       const amount = Number($('#fInvest').value);
       if (!(amount > 0)) { toast('Bitte einen Betrag eingeben', 'err'); return; }
       if (await run('fundInvest', { amount }, (r) => `${eur(r.result.amount)} eingezahlt: ${num(r.result.units, 2)} Anteile zu ${num(r.result.nav)} €.`)) $('#fInvest').value = '';
+    } else if (id === 'fundAccessForm') {
+      const access = $('#fAccess').value;
+      const managers = [...e.target.querySelectorAll('input[name="fMgr"]:checked')].map((x) => x.value);
+      run('fundAccess', { access, managers }, access === 'manager' && managers.length ? `Handeln dürfen jetzt: Clanleitung und ${managers.join(', ')}.` : 'Handeln darf nur die Clanleitung.');
     } else if (id === 'fundRedeemForm') {
       const units = Number($('#fRedeem').value);
       if (!(units > 0)) { toast('Bitte die Anzahl Anteile eingeben', 'err'); return; }
       if (await run('fundRedeem', { clanId: e.target.dataset.clan, units }, (r) => `${num(r.result.units, 2)} Anteile zurückgegeben: ${eur(r.result.amount)}.`)) $('#fRedeem').value = '';
     }
+  });
+  document.addEventListener('change', async (e) => {
+    if (e.target?.id !== 'fMandate') return;
+    const mandate = e.target.value;
+    const label = e.target.selectedOptions?.[0]?.textContent ?? mandate;
+    if (await ask({ title: `Mandat „${label}“ setzen?`, text: 'Bestehende Positionen bleiben. Neue Käufe für den Fonds werden ab jetzt gegen das Mandat und die größte Einzelposition geprüft. Alle Mitglieder werden benachrichtigt.', ok: 'Mandat setzen' })) run('fundMandate', { mandate }, `Mandat jetzt „${label}“.`);
+    else render();
   });
   document.addEventListener('input', debounce((e) => { if (e.target.id === 'clSearch') { query = e.target.value.trim(); loadClans(); } }, 300));
   sub('clan', () => { if (S.view === 'clans') render(); });   // offene Einladungen zählt „Mein Tag“

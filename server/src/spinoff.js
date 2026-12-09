@@ -28,6 +28,7 @@ import { liqFor } from './ipo.js';
 import { profileKeyOf } from './credit.js';
 import { scaleFund, scaleFundInPlace, freshBsHist, bookIn, cashFraction, whereTxt, cancelBook, adjustConds, adjustAlerts, battleSymbols, eur, num } from './corpaction.js';
 import { rnd, clamp, uid, r2, cleanText } from './util.js';
+import { thesisAdjust } from './thesis.js';
 
 // Sparten je Branche: Wort für den Namen der Tochter („Novalith Cloud AG“) und Beschreibung
 const UNITS = {
@@ -314,6 +315,7 @@ export class Spinoff {
     try { g.indices?.onSpinoff?.(parent.symbol, child.symbol, 1 / N, w10Before); } catch (e) { console.warn('[abspaltung/index]', e.message); }
     let derivs = 0;
     try { derivs = g.derivs?.adjustUnderlying?.(parent.symbol, f, why) ?? 0; } catch (e) { console.warn('[abspaltung/hebel]', e.message); }
+    try { thesisAdjust(g, parent.symbol, (b) => b * f); } catch (e) { console.warn('[abspaltung/these]', e.message); }   // Saisonthese: Ausgangskurs wie der Kurs
     // Battle „3 Aktien“: Wer die Mutter handeln darf, darf auch die eingebuchte Tochter verkaufen
     battleSymbols(g, (list) => (list.includes(parent.symbol) && !list.includes(child.symbol) ? [...list, child.symbol] : null));
 

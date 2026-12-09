@@ -132,7 +132,20 @@ function kpis(x) {
     : [['Knock-out', `${num(x.ko)}${unit}`, 'Knock-out'], ['Abstand', `${num((x.dist ?? 0) * 100, 1)} %`, null], ['Bezugsverhältnis', num(x.ratio, x.ratio < 0.01 ? 3 : 2), 'Bezugsverhältnis'],
       ['Hebel', num(x.lev, 1), 'Hebel'], ['Basispreis', `${num(x.strike)}${unit}`, 'Basispreis'], ['Finanzierung je Tag', `${n3(x.theta)} €`, 'Finanzierungskosten'],
       ['Aufgeld', `${num(x.premiumPct, 1)} %`, 'Aufgeld'], ['Break-even', `${num(x.breakEven)}${unit}`, null], ['Laufzeit', 'open end', null]];
+  if (x.event) items.push(['Ereignisaufschlag', `+${num(x.event.pct ?? 0, 1)} % <small class="muted">(${n3(x.event.add)} €${x.event.askOnly ? ', nur Brief' : ''})</small>`, 'Ereignisaufschlag']);
   return `<dl class="d-kpis">${items.map(([k, v, g]) => `<div><dt>${g ? gl(g, k) : esc(k)}</dt><dd class="num">${v}</dd></div>`).join('')}</dl>`;
+}
+
+/** Termine des Basiswerts, die im Preis stecken (Ereignisaufschlag), mit Hinweis auf den Vola-Crush */
+function eventNote(x) {
+  const ev = x.event;
+  if (!ev?.items?.length) return '';
+  const when = (e) => (Number.isFinite(e.day) ? dayLbl(e.day, { wd: true, year: false }) : new Date(e.at).toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' }));
+  const list = ev.items.map((e) => `${esc(e.label)}${e.detail ? ` „${esc(e.detail)}“` : ''} ${esc(when(e))} <span class="muted">(erwarteter Sprung ±${num(e.jumpPct, 1)} %)</span>`).join(' · ');
+  const say = ev.askOnly
+    ? 'Der Emittent rechnet mit einer Kurslücke über die Knock-out-Schwelle und schlägt sie auf den Briefkurs auf. Der Geldkurs bleibt gleich.'
+    : `Der Emittent preist den erwarteten Kurssprung in die Volatilität ein. Nach dem Termin fällt der Aufschlag weg (${gl('Vola-Crush')}): Bewegt sich der Kurs weniger als erwartet, verliert der Schein auch bei richtiger Richtung.`;
+  return `<p class="d-event small" role="note"><b>${gl('Ereignisaufschlag', 'Ereignisaufschlag')}:</b> ${list}. ${say}</p>`;
 }
 
 function ticketBody() {
@@ -161,7 +174,7 @@ function ticketBody() {
   return `<div class="d-quote">
       <div><small>Geld</small><b class="num down">${n3(x.bid)} €</b></div><div><small>Brief</small><b class="num up">${n3(x.ask)} €</b></div>
       <div><small>${esc(uName(x.u))}</small><b class="num">${num(x.spot)}</b></div><div><small>Spanne</small><b class="num">${num((x.spread ?? 0) * 100, 1)} %</b></div></div>
-    ${kpis(x)}
+    ${kpis(x)}${eventNote(x)}
     ${band}${accSeg}
     <div class="seg side" data-on="${side}" role="group" aria-label="Richtung"><button type="button" data-dside="buy" aria-pressed="${side === 'buy'}">Kaufen</button><button type="button" data-dside="sell" aria-pressed="${side === 'sell'}" ${held ? '' : 'disabled title="Nicht im Depot – Leerverkauf ist nicht möglich"'}>Verkaufen</button></div>
     <div class="row2"><div class="field"><label for="dQty">Stück</label><input id="dQty" data-k="dQty" type="number" inputmode="numeric" min="1" step="1" value="${qty || ''}"></div>

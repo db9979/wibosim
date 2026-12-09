@@ -101,6 +101,11 @@ const GAME_SCHEMA = {
   smallCapImpact:  [process.env.NODE_ENV === 'test' ? 0 : 0.5, { group: 'Markt', label: 'Nebenwerte: Dämpfung des Kursimpulses (Exponent auf die Liquidität; 0 = volle Wirkung der dünnen Markttiefe, 1 = wie ein Standardwert)', unit: 'Exponent', min: 0, max: 1 }],
   derivDepthMult:  [5, { group: 'Markt', label: 'Hebelprodukte: Emissionsvolumen je Basiswert und Spieler (Vielfaches der Markttiefe)', unit: '×', min: 0.5, max: 50 }],
   derivSelfWindow: [3, { group: 'Markt', label: 'Hebelprodukte: Schutzfrist nach eigenem Handel im Basiswert (Vielfaches des Abklingens des Market Impact; 0 = aus)', unit: '×', min: 0, max: 20 }],
+  // Ereignisaufschlag (derivatives.js, BALANCING.md Abschnitt 40): bekannte Termine als Kurssprung in der Volatilität
+  derivEventOn:    [true, { group: 'Markt', label: 'Hebelprodukte: Ereignisaufschlag vor Zahlen, Hauptversammlung, Ex-Tag, Parlamentsabstimmung und Zinsentscheid (Vola-Crush danach)' }],
+  derivEventEarn:  [6, { group: 'Markt', label: 'Hebelprodukte: erwarteter Kurssprung an Zahlentagen (Standardabweichung)', unit: '%', min: 0, max: 20 }],
+  derivEventMult:  [1.2, { group: 'Markt', label: 'Hebelprodukte: Aufschlag des Emittenten auf den erwarteten Ereignissprung (1 = fair, darüber zahlen Käufer drauf)', unit: '×', min: 0.5, max: 3 }],
+  derivEventTurboDays: [1, { group: 'Markt', label: 'Hebelprodukte: Turbos – Lückenaufschlag im Briefkurs für Termine bis so viele Handelstage voraus (0 = aus)', unit: 'Handelstage', min: 0, max: 5 }],
   staticCorridor:  [0.08, { group: 'Markt', label: 'Statischer Preiskorridor (ggü. letzter Auktion)', unit: 'Anteil', min: 0.01, max: 0.5 }],
   dynamicCorridor: [0.03, { group: 'Markt', label: 'Dynamischer Preiskorridor (ggü. letztem Trade)', unit: 'Anteil', min: 0.005, max: 0.3 }],
   volAuctionSec:   [P.volAuctionSec, { group: 'Markt', label: 'Dauer Volatilitätsunterbrechung (Auktion)', unit: 's', min: 10, max: 1800 }],
@@ -177,6 +182,12 @@ const GAME_SCHEMA = {
   fundFeeRate:     [0, { group: 'Clans & Fonds', label: 'Verwaltungsgebühr Clan-Fonds p. a. (an den Fondsmanager)', unit: 'Anteil', min: 0, max: 0.05 }],
   fundMaxInvest:   [0, { group: 'Clans & Fonds', label: 'Max. Fondsanlage je Spieler (0 = unbegrenzt)', unit: '€', min: 0, max: 100_000_000 }],
   fundMinInvest:   [100, { group: 'Clans & Fonds', label: 'Mindestbetrag je Einzahlung', unit: '€', min: 1, max: 1_000_000 }],
+  // Mandat, Erfolgsgebühr, Zugriff, Vorlaufhandel (clubs.js, BALANCING.md Abschnitt 40)
+  fundPerfFee:     [10, { group: 'Clans & Fonds', label: 'Erfolgsgebühr: Anteil am Fondsgewinn der Saison für die handelnden Manager (0 = aus)', unit: '%', min: 0, max: 30 }],
+  fundPerfFeeCap:  [5000, { group: 'Clans & Fonds', label: 'Erfolgsgebühr: höchstens so viel je Saison und Fonds', unit: '€', min: 0, max: 1_000_000 }],
+  fundMaxPosPct:   [25, { group: 'Clans & Fonds', label: 'Mandat: größte Einzelposition in Prozent des Fondsvermögens (gilt für Dividende und Wachstum; „Absicherung“: zwei Drittel davon; „frei“ ohne Grenze)', unit: '%', min: 5, max: 100 }],
+  fundManagersMax: [3, { group: 'Clans & Fonds', label: 'Höchstens so viele benannte Fondsmanager neben der Clanleitung', unit: 'Spieler', min: 0, max: 10 }],
+  fundFrontMin:    [30, { group: 'Clans & Fonds', label: 'Vorlaufhandel: eigener Handel eines Managers im selben Wert und in dieselbe Richtung so kurz vor einer Fondsorder wird gemeldet (Handelsminuten; 0 = aus)', unit: 'min', min: 0, max: 600 }],
   // Turniere
   tournamentWeekly:      [false, { group: 'Turniere', label: 'Wöchentliches Turnier automatisch anlegen' }],
   tournamentWeeklySize:  [8, { group: 'Turniere', label: 'Teilnehmer Wochenturnier (4, 8 oder 16)', unit: 'Spieler', min: 4, max: 16 }],
@@ -569,6 +580,10 @@ const GAME_SCHEMA = {
   careerWBattle:      [100, { group: 'Karriere', label: 'Gewicht Battles und Turniere', unit: '%', min: 0, max: 300 }],
   careerWFirm:        [100, { group: 'Karriere', label: 'Gewicht eigene Firma (Unternehmer-Rangliste, Meilensteine)', unit: '%', min: 0, max: 300 }],
   careerHintDays:     [3, { group: 'Karriere', label: 'Hinweis „Was bleibt, was startet neu“ so viele Tage vor Saisonende (0 = aus)', unit: 'Tage', min: 0, max: 30 }],
+  // Saisonthese (thesis.js): Baustein „Saisonthese“ der Karriere, nur Prestige
+  thesisOn:           [true, { group: 'Karriere', label: 'Saisonthese: zu Saisonbeginn eine These zu bis zu 3 Aktien oder einer Branche abgeben (Karriere-Baustein, kein Geld)' }],
+  thesisDays:         [5, { group: 'Karriere', label: 'Saisonthese: abgeben bis zu so vielen Handelstagen nach Saisonbeginn', unit: 'Handelstage', min: 1, max: 20 }],
+  careerWThesis:      [100, { group: 'Karriere', label: 'Gewicht Saisonthese', unit: '%', min: 0, max: 300 }],
   expAwayLlm:         [true, { group: 'KI-Funktionen', label: '„Während du weg warst“: Einleitungssatz vom Sprachmodell formulieren lassen (sonst Vorlage)' }],
   expLettersLlm:      [true, { group: 'KI-Funktionen', label: 'Leserbriefe: Vorauswahl für die Spielleitung vom Sprachmodell vorschlagen lassen (sonst Regeln)' }],
   expLlmPerHour:      [20, { group: 'KI-Funktionen', label: 'Erlebnis (Rückkehr, Leserbriefe): höchstens so viele Anfragen je Zweck', unit: 'je Std.', min: 0, max: 500 }],

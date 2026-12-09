@@ -10,6 +10,11 @@
 //    Laufzeiten in Handelstagen des Spielkalenders (1M/1Q/1J nach daysPerYear), rollierend neu aufgelegt.
 //  – Turbos: open end, Basispreis = Knock-out-Schwelle, täglich um Finanzierungskosten angepasst. Berührt der
 //    Basiswert die Schwelle, verfällt der Turbo sofort wertlos (Benachrichtigung, „Mein Tag“, Toast).
+//  – Ereignisaufschlag (docs/BALANCING.md Abschnitt 40): Bekannte Termine des Basiswerts bis zur Fälligkeit
+//    (Quartalszahlen, Hauptversammlung, Ex-Tag, Parlamentsabstimmung mit Wirkung auf die Branche, beim WIBO-10 der
+//    Zinsentscheid) gehen als eigener Kurssprung in die Volatilität ein: Gesamtvarianz = σ² · T + Σ (m · Sprung)².
+//    Nach dem Termin fällt der Sprung heraus („Vola-Crush“). m (derivEventMult) ist der Aufschlag des Emittenten.
+//    Turbos: erwarteter Lückenverlust über die Schwelle nur im Briefkurs (Inhaber gewinnen nichts, Käufer zahlen mehr).
 //
 // Bewertung im Depot zum Geldkurs. Hebelprodukte belasten keine Margin (Verlust höchstens der Einsatz) und dienen
 // auch nicht als Sicherheit für Leerverkäufe.
@@ -45,6 +50,20 @@ export const DERIV = {
   minKoDist: 0.005,         // so nah an der Schwelle stellt der Emittent keinen Briefkurs mehr
   koNear: 0.03,             // „Mein Tag“: Knock-out-Nähe
 };
+/**
+ * Erwarteter Kurssprung (Standardabweichung, Anteil) je Ereignisart. Zahlen: Einstellung derivEventEarn (Standard 6 %,
+ * gemessen: mittlere |Rendite| am Zahlentag 4–7 % gegen 2,4–4 % sonst, docs/BALANCING.md Abschnitte 14 und 22).
+ * Abstimmung: |Wirkung auf den Branchengewinn| × √(p · (1 − p)), höchstens BILL_MAX.
+ */
+export const EVENT_JUMP = { agm: 0.015, exdiv: 0.005, cb: 0.008 };
+const BILL_MAX = 0.04;
+export const EVENT_LABEL = { earn: 'Quartalszahlen', agm: 'Hauptversammlung', exdiv: 'Ex-Tag', bill: 'Parlamentsabstimmung', cb: 'Zinsentscheid' };
+/** Erwarteter Verlust je Einheit des Basiswerts, wenn ein Sprung (Standardabweichung j) über einen Abstand d hinausgeht */
+export function gapLoss(d, j) {
+  if (!(j > 0)) return 0;
+  const z = Math.max(0, d) / j;
+  return j * Math.exp(-0.5 * z * z) / Math.sqrt(2 * Math.PI) - Math.max(0, d) * (1 - normCdf(z));
+}
 export const RISK_TEXT = 'Totalverlust möglich, Zeitwert schmilzt täglich, Knock-out kann jederzeit eintreten.';
 
 const r3 = (x) => Math.round(x * 1000) / 1000;
@@ -205,6 +224,92 @@ export class Derivs {
       : st === 'call' ? 'Im Basiswert läuft eine Auktion – Handel mit Hebelprodukten ruht' : 'Der Basiswert wird gerade nicht gehandelt';
   }
 
+  // ================================================================ Ereignisse (Ereignisaufschlag)
+  #evCfg() {
+    const c = this.cfg;
+    const num = (k, d) => (Number.isFinite(Number(c[k])) ? Number(c[k]) : d);
+    return { on: c.derivEventOn !== false, earn: Math.max(0, num('derivEventEarn', 6)) / 100, m: Math.max(0, num('derivEventMult', 1.2)), turboDays: Math.max(0, Math.round(num('derivEventTurboDays', 1))) };
+  }
+  /** Beginn (Vorbörse) des Handelstags g.day + k (k ≥ 1); je Minute zwischengespeichert, ebenso die Ereignislisten */
+  #dayStart(k) {
+    const g = this.g, now = g.clock.now();
+    const key = `${g.day}|${g.market.phase}|${Math.floor(now / 60_000)}`;
+    if (this.evCache?.key !== key) this.evCache = { key, m: new Map(), ev: new Map() };
+    const hit = this.evCache.m.get(k);
+    if (hit !== undefined) return hit;
+    const st = g.phaseInfo ?? g.clock.state(now);
+    // nach Handelsschluss zeigt die Uhr schon auf den nächsten Handelstag, der Spieltag zählt erst zur Vorbörse hoch
+    const off = g.market.phase === 'closed' && g.market.date && st.date !== g.market.date ? 1 : 0;
+    const v = g.clock.tradingDayStart(Math.max(0, k - off), now);
+    this.evCache.m.set(k, v);
+    return v;
+  }
+
+  /**
+   * Bekannte Termine des Basiswerts, die noch bevorstehen: [{kind, at, jump, day?, detail?}] – at = Zeitpunkt des
+   * Kurssprungs (Zahlen und Ex-Tag zur Vorbörse, Hauptversammlung und Abstimmung zum Ende, Zinsentscheid im Handel).
+   */
+  events(u) {
+    const ev = this.#evCfg();
+    if (!ev.on) return [];
+    const g = this.g, now = g.clock.now();
+    this.#dayStart(1);
+    const hit = this.evCache.ev.get(u);
+    if (hit) return hit;
+    const out = [];
+    const dayEv = (kind, D, jump) => { const k = D - g.day; if (k >= 1 && jump > 0) out.push({ kind, at: this.#dayStart(k), day: D, jump }); };
+    if (u === IDX) {
+      const kc = (g.econ?.nextCbDay?.() ?? NaN) - g.day;
+      if (Number.isFinite(kc) && kc >= 0) {
+        const at = kc === 0 ? g.econ.cbAt : this.#dayStart(kc) + 1;
+        if (at > now) out.push({ kind: 'cb', at, day: g.day + kc, jump: EVENT_JUMP.cb });
+      }
+    } else {
+      const s = g.stocks.get(u);
+      if (s?.kind === 'stock' && !s.delisted && s.fund) {
+        const f = s.fund;
+        if (Number.isFinite(f.nextEarningsDay)) dayEv('earn', f.nextEarningsDay, ev.earn);
+        if (f.exDivDay && f.pendingDividend > 0) dayEv('exdiv', f.exDivDay, EVENT_JUMP.exdiv);
+        for (const m of g.agm?.open ?? []) if (m.symbol === u && m.endsAt > now) out.push({ kind: 'agm', at: m.endsAt, jump: EVENT_JUMP.agm });
+        for (const e of g.pol?.pipeline ?? []) {
+          if (e.stage !== 'abstimmung' || !(e.endsAt > now)) continue;
+          const eff = Math.abs(Number(e.bill?.effects?.[s.sector]) || 0), pr = clamp(Number(e.p) || 0.5, 0, 1);
+          const j = Math.min(BILL_MAX, eff * Math.sqrt(pr * (1 - pr)));
+          if (j >= 0.002) out.push({ kind: 'bill', at: e.endsAt, jump: j, detail: e.bill?.title ?? '' });
+        }
+      }
+    }
+    out.sort((a, b) => a.at - b.at);
+    this.evCache.ev.set(u, out);
+    return out;
+  }
+
+  /** Ereignisvarianz eines Optionsscheins bei Restlaufzeit `days` (Termine nach dem Bewertungszeitpunkt bis zur Fälligkeit) */
+  #eventVar(p, days) {
+    const list = this.events(p.u);
+    if (!list.length) return { v: 0, list };
+    const shift = Math.max(0, Math.round(this.daysLeft(p) - days));   // Theta: Bewertung „morgen“
+    const t0 = shift > 0 ? this.#dayStart(shift) : this.g.clock.now();
+    const tEnd = this.#dayStart(p.expDay - this.g.day + 1);           // Barausgleich zum Schluss des Fälligkeitstags
+    const used = list.filter((e) => e.at > t0 && e.at < tEnd);
+    const m = this.#evCfg().m;
+    return { v: used.reduce((a, e) => a + (m * e.jump) ** 2, 0), list: used };
+  }
+
+  /** Turbos: Termine bis zum Beginn des Handelstags nach derivEventTurboDays → Gesamtsprung (Standardabweichung) */
+  #turboJump(u) {
+    const ev = this.#evCfg();
+    const list = this.events(u);
+    if (!list.length || !(ev.turboDays > 0)) return null;
+    const until = this.#dayStart(ev.turboDays + 1);
+    const used = list.filter((e) => e.at < until);
+    if (!used.length) return null;
+    return { j: ev.m * Math.sqrt(used.reduce((a, e) => a + e.jump ** 2, 0)), list: used };
+  }
+
+  /** Ereignisse für Anzeige und Orderticket */
+  #evItems(list) { return list.map((e) => ({ kind: e.kind, label: EVENT_LABEL[e.kind] ?? e.kind, at: e.at, day: e.day ?? null, jumpPct: Math.round(e.jump * 1000) / 10, ...(e.detail ? { detail: e.detail } : {}) })); }
+
   // ================================================================ Zeit
   /** Anteil des laufenden Handelstags, der noch vor der Schlussauktion liegt (1 vor Eröffnung, 0 nach Schluss) */
   #todayLeft() {
@@ -252,16 +357,25 @@ export class Derivs {
   }
 
   /** Kurse zu einem bestimmten Kurs des Basiswerts (ohne Referenzkurs-Schutz) */
-  #quote(p, { spot = this.spot(p.u), days = this.daysLeft(p), sigma = this.sigma(p.u), r = this.r() } = {}) {
+  #quote(p, { spot = this.spot(p.u), days = this.daysLeft(p), sigma = this.sigma(p.u), r = this.r(), events = true } = {}) {
     if (p.status !== 'active') return { bid: 0, ask: 0, mid: 0, spread: 0, spot, intrinsic: 0, lev: null, delta: 0, value: p.settle ?? 0 };
     const k = p.ratio;
     if (isWarrant(p.kind)) {
       const T = days / Math.max(1, this.cfg.daysPerYear);
       const div = this.divUntil(p.u, days);
+      // Ereignisaufschlag: bekannte Termine bis zur Fälligkeit als zusätzliche Varianz (verteilt auf die Restlaufzeit)
+      const ev = events && T > 1e-9 ? this.#eventVar(p, days) : { v: 0, list: [] };
+      const sigmaBase = sigma;
+      if (ev.v > 0) sigma = Math.sqrt(sigma * sigma + ev.v / T);
       const bs = blackScholes({ type: p.kind, S: spot, K: p.strike, T, r, sigma, div });
       const floor = floorValue(p.kind, spot, p.strike, div);
       const unit = Math.max(bs.price, floor);
       const mid = unit * k;
+      let event = null;
+      if (ev.v > 0) {
+        const mid0 = Math.max(blackScholes({ type: p.kind, S: spot, K: p.strike, T, r, sigma: sigmaBase, div }).price, floor) * k;
+        event = { add: mid - mid0, pct: mid0 > 0 ? (mid / mid0 - 1) * 100 : null, sigmaBase, items: this.#evItems(ev.list) };
+      }
       const intrinsic = Math.max(0, p.kind === 'call' ? spot - p.strike : p.strike - spot) * k;
       const sdT = Math.max(0.03, sigma * Math.sqrt(Math.max(T, 1e-6)));
       const otm = Math.max(0, p.kind === 'call' ? Math.log(p.strike / Math.max(1e-9, spot - div)) : Math.log(Math.max(1e-9, spot - div) / p.strike));
@@ -270,13 +384,16 @@ export class Derivs {
       // Zeitwertverlust: Wert morgen bei gleichem Kurs
       const T1 = Math.max(0, days - 1) / Math.max(1, this.cfg.daysPerYear);
       const div1 = this.divUntil(p.u, Math.max(0, days - 1));
-      const next = Math.max(blackScholes({ type: p.kind, S: spot, K: p.strike, T: T1, r, sigma, div: div1 }).price, floorValue(p.kind, spot, p.strike, div1)) * k;
+      // morgen: Termine, die bis dahin vorbei sind, fallen aus der Varianz (der Vola-Crush steckt im Theta)
+      const ev1 = ev.v > 0 && T1 > 1e-9 ? this.#eventVar(p, Math.max(0, days - 1)) : { v: 0 };
+      const sigma1 = ev1.v > 0 ? Math.sqrt(sigmaBase * sigmaBase + ev1.v / T1) : sigmaBase;
+      const next = Math.max(blackScholes({ type: p.kind, S: spot, K: p.strike, T: T1, r, sigma: sigma1, div: div1 }).price, floorValue(p.kind, spot, p.strike, div1)) * k;
       const delta = unit > floor + 1e-12 || floor === 0 ? bs.delta : (p.kind === 'call' ? 1 : -1);
       const ref = q.ask || mid;
       const omega = ref > 0 ? Math.abs(delta) * spot * k / ref : null;
       const breakEven = p.kind === 'call' ? p.strike + q.ask / k : p.strike - q.ask / k;
       const premiumPct = (p.kind === 'call' ? breakEven / spot - 1 : 1 - breakEven / spot) * 100;
-      return { bid: q.bid, ask: q.ask, mid, spread, spot, intrinsic, lev: omega, omega, delta, theta: next - mid, premiumPct, breakEven, sigma, daysLeft: days, div };
+      return { bid: q.bid, ask: q.ask, mid, spread, spot, intrinsic, lev: omega, omega, delta, theta: next - mid, premiumPct, breakEven, sigma, daysLeft: days, div, event };
     }
     const long = p.kind === 'long';
     const inner = (long ? spot - p.strike : p.strike - spot);
@@ -285,12 +402,24 @@ export class Derivs {
     const mid = (inner + DERIV.turboPremium * spot) * k;
     const spread = turboSpread(dist);
     const q = quotePair(mid, spread, inner * k);
+    // Ereignisaufschlag der Turbos: erwarteter Verlust des Emittenten, wenn der Kurs zum Termin über die Schwelle springt
+    // (Lückenrisiko). Nur im Briefkurs – Inhaber gewinnen durch einen nahenden Termin nichts, Käufer zahlen ihn.
+    let event = null;
+    const tj = events ? this.#turboJump(p.u) : null;
+    if (tj) {
+      const add = gapLoss(dist, tj.j) * spot * k;
+      if (add >= DERIV.tick / 2) {
+        const before = q.ask;
+        q.ask = r3(Math.max(q.ask, ceil3(q.ask + add)));
+        event = { add: q.ask - before, pct: before > 0 ? (q.ask / before - 1) * 100 : null, askOnly: true, items: this.#evItems(tj.list) };
+      }
+    }
     const lev = q.ask > 0 ? spot * k / q.ask : null;
     const fin = this.finRate(p.kind);
     return {
       bid: q.bid, ask: q.ask, mid, spread, spot, intrinsic: inner * k, lev, delta: long ? 1 : -1, dist, ko: false,
       theta: -(Math.abs(fin) * p.strike * k) / Math.max(1, this.cfg.daysPerYear), premiumPct: (DERIV.turboPremium * spot * k) / Math.max(1e-9, q.ask) * 100,
-      breakEven: long ? p.strike + q.ask / k : p.strike - q.ask / k,
+      breakEven: long ? p.strike + q.ask / k : p.strike - q.ask / k, event,
     };
   }
   /** Finanzierungssatz p. a. für die tägliche Anpassung des Basispreises (Long: steigt, Short: sinkt – nie zugunsten des Inhabers) */
@@ -309,7 +438,7 @@ export class Derivs {
       tenor: p.tenor ?? null, expDay: p.expDay ?? null, daysLeft: w ? q.daysLeft ?? this.daysLeft(p) : null, expTs: w ? this.expTs(p) : null,
       ko: w ? null : p.strike, dist: w ? null : q.dist ?? null,
       bid: q.bid, ask: q.ask, spread: q.spread, spot: q.spot, intrinsic: q.intrinsic, lev: q.lev, delta: q.delta, theta: q.theta ?? null,
-      premiumPct: q.premiumPct ?? null, breakEven: q.breakEven ?? null, sigma: q.sigma ?? null, issuedDay: p.issuedDay,
+      premiumPct: q.premiumPct ?? null, breakEven: q.breakEven ?? null, sigma: q.sigma ?? null, issuedDay: p.issuedDay, event: q.event ?? null,
       settle: p.settle ?? null, endedAt: p.endedAt ?? null,
     };
   }
@@ -434,7 +563,12 @@ export class Derivs {
       const c = this.closeOf(u);
       const st = this.vol[u];
       if (!(c > 0)) continue;
-      if (st?.last > 0) {
+      // Zahlentag: Der Sprung ist als Ereignisaufschlag getrennt bepreist und zählt nicht zur laufenden Schwankung –
+      // sonst stiege die Vola nach den Zahlen sofort wieder an und der Vola-Crush bliebe aus
+      const su = u === IDX ? null : g.stocks.get(u);
+      const earnDay = this.#evCfg().on && su?.fund?.quarters?.at(-1)?.day === g.day;
+      if (st?.last > 0 && earnDay) st.last = c;
+      else if (st?.last > 0) {
         const ret = Math.log(c / st.last);
         st.v = 0.92 * st.v + 0.08 * ret * ret * Math.max(1, this.cfg.daysPerYear);
         st.last = c;

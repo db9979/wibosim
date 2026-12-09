@@ -5,6 +5,7 @@
 // zusätzlich in READ_ONLY.
 import { VIOLATIONS } from '../regulator.js';
 import { clubActions } from '../clubs.js';
+import { fileThesis } from '../thesis.js';
 import { tournamentActions } from '../tournaments.js';
 import { evtActions } from '../specialevents.js';
 import { expActions, EXP_READ } from '../experience.js';
@@ -176,6 +177,8 @@ export function createActions({ game, guard }) {
     career: (p) => ({ career: game.career.view(need(p)) }),
     careerBoard: (p) => ({ board: game.career.board(p ?? null) }),
     careerStyle: (p, m) => ({ career: game.career.setStyle(need(p), { frame: m.frame, title: m.title }) }),
+    // Saisonthese (thesis.js): in den ersten Handelstagen abgeben, danach gesperrt
+    thesisFile: (p, m) => { fileThesis(game, need(p), { symbols: m.symbols, sector: m.sector, dir: m.dir, conv: m.conv }); return { career: game.career.view(p) }; },
     friends: (p) => ({ friends: game.social.friends(need(p)) }),
     follow: (p, m) => ({ friends: game.social.follow(need(p), m.name) }),
     unfollow: (p, m) => ({ friends: game.social.unfollow(need(p), m.name) }),

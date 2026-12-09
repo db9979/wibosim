@@ -16,6 +16,7 @@ import { registerTodo } from './todo.js';
 import { cleanText, clamp } from './util.js';
 import { seasonMs } from './game/consts.js';
 import { mentorIpos, mentorPoints } from './firmnet.js';
+import { thesisInput, thesisSeasonEnd, thesisView } from './thesis.js';
 
 /** Größter Abzug im Baustein „Rendite gegen WIBO-10“ (Punkte) */
 export const ALPHA_FLOOR = 10;
@@ -58,9 +59,9 @@ export const FRAMES = {
   unternehmer: { label: 'Unternehmerrahmen', need: 'einmal Unternehmer des Jahres (Unternehmer-Liga)', special: 'unternehmer' },
 };
 /** Sondertitel neben den Rängen */
-const SPECIAL_TITLES = { sieger: 'Saisonsieger', meister: 'Jahresmeister', unternehmer: 'Unternehmer des Jahres', profi: 'Börsenprofi', serie: 'Serienunternehmer' };   // serie: firmlegacy.js, unternehmer: firmleague.js
+const SPECIAL_TITLES = { sieger: 'Saisonsieger', meister: 'Jahresmeister', unternehmer: 'Unternehmer des Jahres', profi: 'Börsenprofi', serie: 'Serienunternehmer', these: 'Vordenker' };   // serie: firmlegacy.js, unternehmer: firmleague.js, these: thesis.js
 /** Bedingung der Sondertitel ohne eigenen Rahmen */
-const TITLE_NEED = { profi: 'Stufe 10 erreicht (Abschluss der Freischaltungen)', serie: 'zwei eigene Firmen verkauft (Nachfolge zum Saisonende)' };
+const TITLE_NEED = { profi: 'Stufe 10 erreicht (Abschluss der Freischaltungen)', serie: 'zwei eigene Firmen verkauft (Nachfolge zum Saisonende)', these: 'Saisonthese in zwei Saisons nacheinander getroffen (nicht nur mit dem Markt)' };
 
 /** Gewichte (Prozent, 100 = normal) und Deckel aus den Einstellungen */
 export function careerWeights(cfg = {}) {
@@ -68,7 +69,7 @@ export function careerWeights(cfg = {}) {
   return {
     cap: clamp(Number(cfg.careerCap ?? 150) || 0, 10, 1000),
     rank: w('careerWRank'), league: w('careerWLeague'), alpha: w('careerWAlpha'),
-    goals: w('careerWGoals'), battle: w('careerWBattle'), firm: w('careerWFirm'),
+    goals: w('careerWGoals'), battle: w('careerWBattle'), firm: w('careerWFirm'), thesis: w('careerWThesis'),
   };
 }
 
@@ -132,6 +133,8 @@ export function seasonPoints(x, w = careerWeights()) {
   // 7. Mentor (firmnet.js): Börsengänge betreuter Startups – nur wenn es welche gab, Punkte schon gedeckelt (settings.js)
   const mi = Math.max(0, x.mentorIpos ?? 0);
   if (mi > 0) add('mentor', 'Mentor', Math.max(0, x.mentorPts ?? 0), `${mi} betreute${mi === 1 ? 's' : ''} Startup${mi === 1 ? '' : 's'} an die Börse gebracht`, 'firm');
+  // 8. Saisonthese (thesis.js): nur wenn abgegeben; Treffer bringen, Fehlschläge kosten Punkte (schon gedeckelt)
+  if (x.thesis) add('these', 'Saisonthese', Number(x.thesis.pts) || 0, x.thesis.why ?? '', 'thesis', true);
   const raw = parts.reduce((a, p) => a + p.pts, 0);
   const total = clamp(raw, 0, w.cap);   // eine Saison kostet nie Karrierepunkte aus früheren Saisons
   return { parts, raw, total, cap: w.cap, capped: raw > w.cap };
@@ -303,6 +306,7 @@ export class Career {
         firmRank: f?.rank ?? null, firmOf: f?.of ?? 0, firmName: f?.name ?? null, firmMiles: f?.miles ?? 0,
         firmSale: null,   // [Vermächtnis] Firmenverkauf erst nach vollzogener Übergabe (bookFirmSale, firm.onSeason)
         ...this.#mentorInput(p, n),
+        thesis: thesisInput(this.g, p, n),
       },
       firm: f ? { name: f.name, symbol: f.symbol, rank: f.rank, of: f.of, miles: f.miles, founder: f.founder } : null,
     };
@@ -330,12 +334,15 @@ export class Career {
       const row = byPlayer.get(p.id);
       const { x, firm } = this.#inputs(p, rc, row?.data, n, ranking);
       const before = careerRank(c.points).i;
-      const played = x.ranked || x.trades > 0 || x.battleWins > 0 || x.tourWins > 0 || !!x.firmRank || x.firmMiles > 0 || !!x.firmSale || (x.mentorIpos ?? 0) > 0;
+      const played = x.ranked || x.trades > 0 || x.battleWins > 0 || x.tourWins > 0 || !!x.firmRank || x.firmMiles > 0 || !!x.firmSale || (x.mentorIpos ?? 0) > 0 || !!x.thesis;
       c.bs0 = { ...(p.battleStats ?? { w: 0, l: 0, d: 0 }) };
       if (!played) { g.markDirty(p); continue; }
       const e = this.#entry(n, x, w, { newTier: rc?.newTier ?? null, best: row?.data?.best, worst: row?.data?.worst, firm });
       this.#push(c, e);
       this.#recount(c);
+      if (thesisSeasonEnd(g, p, c, x.thesis, n)) {
+        g.social?.notify?.(p.id, { kind: 'season', title: 'Titel „Vordenker“ freigeschaltet', text: 'Deine Saisonthese hat zwei Saisons nacheinander getroffen. Den Titel kannst du unter „Karriere“ im Profil zeigen – nur Ansehen, kein Geld.', action: { view: 'fortschritt', tab: 'career' } });
+      }
       const rk = careerRank(c.points);
       const info = { season: n, pts: e.pts, raw: e.raw, cap: w.cap, capped: !!e.capped, parts: e.parts, total: c.points, title: rk.title, rankUp: rk.i > before, trophy: e.trophy };
       if (rc) rc.career = { pts: e.pts, total: c.points, title: rk.title, rankUp: rk.i > before };
@@ -427,7 +434,7 @@ export class Career {
     if (m && Number(m[1]) <= careerRank(c.points).i) return CAREER_RANKS[Number(m[1])].title;
     return careerRank(c.points).title;
   }
-  #special(c, id) { return id === 'sieger' ? c.seasons.some((e) => e.rank === 1) : id === 'meister' ? (c.yearWins ?? []).length > 0 : id === 'unternehmer' ? (c.entWins ?? []).length > 0 : id === 'profi' ? !!c.profi : id === 'serie' ? (c.firmSales ?? []).length >= 2 : false; }
+  #special(c, id) { return id === 'sieger' ? c.seasons.some((e) => e.rank === 1) : id === 'meister' ? (c.yearWins ?? []).length > 0 : id === 'unternehmer' ? (c.entWins ?? []).length > 0 : id === 'profi' ? !!c.profi : id === 'serie' ? (c.firmSales ?? []).length >= 2 : id === 'these' ? !!c.thesisTitle : false; }
 
   /** Unternehmer des Jahres (firmleague.js): Unternehmerrahmen und Titel freischalten – nur Kosmetik */
   grantEntrepreneur(p, year) {
@@ -469,6 +476,7 @@ export class Career {
       points: c.points, rank: rk, ranks: CAREER_RANKS.map((r) => r.title), best: c.best, avgPct: avgPercentile(c.seasons),
       seasons: archive.length + (legacy?.legacy ?? 0), legacy: legacy ? { seasons: legacy.legacy, pts: legacy.pts } : null,
       year: { n: y, ...yearSpan(y), pts: yPts }, yearWins: c.yearWins ?? [], entWins: c.entWins ?? [], title: this.#titleOf(c), frame: this.#frameOf(c), archive, firmSales: (c.firmSales ?? []).length,
+      thesis: (() => { try { return thesisView(this.g, p, null); } catch { return null; } })(),   // ab der Saisonmitte öffentlich
     };
   }
 
@@ -484,7 +492,7 @@ export class Career {
     const firm = (() => { try { const pf = this.g.firm?.firmOf(p.id); return pf ? { name: pf.name, symbol: pf.symbol ?? null } : null; } catch { return null; } })();
     return {
       ...pub, details, adj: (c.adj ?? []).slice(-20).reverse().map((a) => ({ ts: a.ts, delta: a.delta, why: a.why, season: a.season })),
-      cap: this.weights().cap, on: this.on, preview, firm,
+      cap: this.weights().cap, on: this.on, preview, firm, thesis: thesisView(this.g, p, p),
       style: {
         frame: this.#frameOf(c), title: c.style?.title ?? null,
         frames: Object.entries(FRAMES).map(([id, f]) => ({ id, label: f.label, need: f.need, ok: this.#frameOk(c, id) })),

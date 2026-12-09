@@ -2851,3 +2851,87 @@ aus dem Strategie-Turnier: 0 Insolvenzen in 288 Läufen, kein Langzeitprojekt in
 
 Tests: `firmrisk.test.js` (Zinsen, Auflagen, Bank, Insolvenz, Schocks, Anlässe, Stufenwahl); angepasst `firmgrowth.test.js`,
 `firmplay.test.js`, `realtime.test.js`.
+
+## 40. Spieltiefe: Saisonthese, Clan-Fonds mit Mandat, Ereignisaufschlag bei Scheinen (2026-12-09)
+
+Drei Bausteine, die Entscheidungen mit Vorlauf belohnen: eine festgelegte These statt täglichem Hin und Her, ein
+Clan-Fonds mit Regeln statt Vertrauen, und Optionsscheine, die Termine einpreisen.
+
+### 40.1 Saisonthese (`thesis.js`, Karriere-Baustein „Saisonthese“)
+
+- Abgabe nur in den ersten `thesisDays` = 5 Handelstagen (Zählung wie im Saisonrückblick ab `review.state.d0`, sonst
+  ab Saisonbeginn). Bis zu 3 Aktien (keine Spielerfirmen, ETFs, Rohstoffe, Krypto) **oder** eine Branche (alle wählbaren
+  Aktien, mindestens 2), Richtung „steigt“, „fällt“ oder „schlägt den WIBO-10“, Überzeugung niedrig/mittel/hoch. Danach
+  gesperrt; im fremden Profil ab der Saisonmitte sichtbar (vorher nur „abgegeben“).
+- Korb gleich gewichtet; Ausgangskurse werden bei Split und Abspaltung angepasst (`splits.js`, `spinoff.js`).
+- **Wertung**: x = Korbrendite (fällt: −Rendite; schlägt: Rendite − Indexrendite). Überzeugung = angegebene
+  Trefferwahrscheinlichkeit q (55 / 65 / 80 %). Punkte nach der quadratischen Regel wie im Tippspiel (Abschnitt 36):
+  S = ((o − ½)² − (o − q)²) / ¼, × 12, × Größe m = ½ + |x| / (2 · erwartete Bewegung), 0,5 bis 1,5. Erwartete Bewegung =
+  Korbschwankung (Korrelation 0,35) × Wurzel der Restlaufzeit, bei „schlägt“ die Schwankung gegen den Index, mindestens 2 %.
+  „steigt“/„fällt“ getroffen, aber nur mit dem Markt (schwächer als der Index): halbe Punkte. Grenzen −20 bis +15.
+
+| Überzeugung | Treffer (m = 1) | Fehlschlag (m = 1) | Erwartung bei 50 % Treffern | bei passender Trefferquote (ungerundet) |
+| --- | --- | --- | --- | --- |
+| niedrig (55 %) | +2 | −3 | −0,5 | +0,1 |
+| mittel (65 %) | +6 | −8 | −1 | +1,1 |
+| hoch (80 %) | +10 | −19 | −4,5 | +4,3 |
+
+- Raten kostet im Mittel, „hoch“ am meisten; wer zu 80 % richtig liegt, fährt mit „hoch“ am besten (ehrliche Regel).
+  Der Baustein ist klein gegen Platz (bis 40) und Alpha – ein Würzelement, kein neuer Hauptweg. Gewicht
+  `careerWThesis` = 100 %.
+- Titel „Vordenker“: zwei Saisons nacheinander voll getroffen (Treffer, nicht nur mit dem Markt). Kein Geld.
+- Rivalen geben keine These ab.
+
+### 40.2 Clan-Fonds mit Mandat (`clubs.js`)
+
+- **Mandat** (nur Clanleitung): frei, Dividende (≥ 2 % Rendite aus letzter Quartalsdividende × 4, Anleihen, ETFs),
+  Wachstum (≥ 8 % erwartetes Gewinnwachstum, ETFs), Absicherung (Anleihen, Gold, ETFs, Pharma/Konsum/Versorger/Immobilien).
+  Geprüft werden neue Käufe beim Platzieren (`exchange.place`, `placeEvening`); Verkäufe sind immer erlaubt.
+- **Größte Einzelposition** `fundMaxPosPct` = 25 % des Fondsvermögens (Absicherung: zwei Drittel, 16,7 %). Unter „frei“
+  gilt keine Grenze – so bleiben bestehende Fonds unverändert.
+- **Zugriff**: nur Clanleitung oder zusätzlich bis zu `fundManagersMax` = 3 benannte Mitglieder. Co-Manager handeln
+  im Orderticket mit dem Konto „Clan-Fonds“ und können Fondsorders stornieren.
+- **Erfolgsgebühr** `fundPerfFee` = 10 % vom Saisongewinn (Kasse nach Glattstellung minus eingezahlter Einstand), höchstens
+  `fundPerfFeeCap` = 5.000 €; aufgeteilt nach der Zahl der Fondsorders je Manager in der Saison; ausgezahlt bei der
+  Auflösung zum Saisonende, vor der Auszahlung an die Anleger und vor der Saisonwertung (zählt also für die Rendite der
+  Manager). Wird der Fonds vorher aufgelöst (Clan aufgelöst, letzter Anleger gelöscht), entfällt sie. Verfallene Anteile
+  gelöschter Konten zählen mit ihrem Einstand – sie sind kein Handelsgewinn.
+  10 % sind halb so viel wie üblich bei echten Hedgefonds; mit Deckel kann ein großer Fonds die Rangliste nicht über die
+  Gebühr kippen (5.000 € = 5 % des Startkapitals).
+- **Vorlaufhandel** `fundFrontMin` = 30 Handelsminuten (im Zeitraffer anteilig am Handelstag): eigener Handel eines
+  Managers im selben Wert und in dieselbe Richtung höchstens so lange vor einer Fondsorder → Meldung an alle Mitglieder,
+  Eintrag im Fonds, Erfolgsgebühr der Saison verwirkt (bei der Clanleitung auch die tägliche Verwaltungsgebühr). Die Order
+  wird nicht abgelehnt – Aufsicht statt Sperre. Die eigenen Ausführungen werden nur im Speicher gehalten (nach Neustart
+  frisch); das genügt für ein 30-Minuten-Fenster.
+
+### 40.3 Ereignisaufschlag und Vola-Crush (`derivatives.js`)
+
+- Ereignisse aus dem Kalender: Quartalszahlen (`fund.nextEarningsDay`), Ex-Tag (`exDivDay`/`pendingDividend`), laufende
+  Hauptversammlung (`g.agm.open`), Parlamentsabstimmung in Stufe „abstimmung“ mit Wirkung auf die Branche, Zinsentscheid
+  (nur Index).
+- Sprunggrößen j: Zahlen `derivEventEarn` = 6 %, HV 1,5 %, Ex-Tag 0,5 %, Zinsentscheid (Index) 0,8 %, Abstimmung
+  min(4 %, |Brancheneffekt| · √(p(1 − p))). Optionsscheine: σ_eff² = σ² + Σ (m · j)² / T mit `derivEventMult` = 1,2 –
+  der Emittent verlangt etwas mehr als den fairen Sprung (Spread für sein Risiko).
+- Warum 6 %: Die Kursreaktion auf Quartalszahlen im Spiel liegt typisch bei 3 bis 8 %; mit m = 1,2 ist der Aufschlag
+  etwas höher als die mittlere Bewegung, so dass Scheine vor Zahlen im Mittel leicht verlieren (wie am echten Markt),
+  aber bei großer Überraschung klar gewinnen.
+
+| Call am Geld, σ = 30 % | ohne Ereignis | mit Zahlen in der Laufzeit | Aufschlag |
+| --- | --- | --- | --- |
+| 1 Monat | 100 % | ≈ 130 % | ≈ +30 % |
+| 1 Quartal | 100 % | ≈ 111 % | ≈ +11 % |
+| 1 Jahr (4 Zahlen) | 100 % | ≈ 111 % | ≈ +11 % |
+
+- Kurze Scheine trifft der Aufschlag stark – genau dort wird mit Zahlen spekuliert. Nach dem Ereignis fällt der Anteil
+  weg (Vola-Crush); Theta enthält den Abbau. Die Tagesrendite am Zahlentag fließt nicht in die EWMA-Volatilität, sonst
+  wäre der Sprung nach dem Crush doppelt im Preis.
+- Turbos: Aufschlag nur auf den Briefkurs, wenn ein Ereignis in den nächsten `derivEventTurboDays` = 1 Tagen liegt –
+  erwarteter Lückenverlust über die Knock-out-Schwelle. Turbo 20× (Abstand 5 %) vor Zahlen: Brief ≈ +13,6 %. Halter
+  gewinnen dadurch nichts (Geldkurs unverändert), es gibt also keinen Kaufen-vor-Ankündigung-Trick.
+- Unstetigkeit: Zahltermine stehen immer fest, der Aufschlag wächst also stetig heran. HV und Abstimmungen tauchen
+  plötzlich auf, sind aber klein (1,5 % bzw. höchstens 4 %).
+- `derivEventOn` = aus schaltet alles ab (Preise wie vorher).
+
+Tests: `thesis.test.js` (Wertung, Abgabe, Sperre, Sichtbarkeit, Kapitalmaßnahme, Saisonende, Titel), `clanfonds.test.js`
+(Mandatsregeln, Einzelposition, Zugriff, Vorlaufhandel, Erfolgsgebühr, Auflösung), `derivevent.test.js` (Aufschlag,
+Vola-Crush, EWMA, Ereignisarten, Turbo nur Brief).
