@@ -29,7 +29,7 @@ export const BOT_ACTIONS = { melden: 'Nur melden', pruefen: 'Menschen-Bestätigu
 
 const SCRIPT_UA = /python|curl|wget|httpie|postman|insomnia|axios|node-fetch|undici|got\/|go-http|okhttp|java\/|libwww|scrapy|aiohttp|requests|headless|phantom|selenium|puppeteer|playwright|webdriver|bot\b|spider|crawler/i;
 /** Befehle, an denen Automatisierung gemessen wird (Handel und spielrelevante Klicks) */
-export const WATCHED = new Set(['order', 'cancel', 'cancelAll', 'tender', 'squeezeOut', 'ipoSubscribe', 'agmVote', 'predictTip', 'vote', 'electionVote',
+export const WATCHED = new Set(['order', 'cancel', 'cancelAll', 'tender', 'squeezeOut', 'ipoSubscribe', 'agmVote', 'agmProxy', 'agmCounter', 'agmPact', 'predictTip', 'vote', 'electionVote',
   'challenge', 'respond', 'rematch', 'queue', 'alertAdd', 'analysisPost', 'analysisLike', 'comment', 'follow', 'lobby', 'derivOrder', 'dmSend']);
 const HALF_LIFE_MS = 24 * 3_600_000;
 const HOUR = 3_600_000;

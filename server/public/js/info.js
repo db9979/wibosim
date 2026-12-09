@@ -22,6 +22,7 @@ import { storyShortHtml, prospectusHtml, storyDetailsHtml } from './story.js';  
 import { noticeOk } from './notifyprefs.js';
 import { isPctAlert, alertLabel } from './pctalertcore.js';
 import { polBriefHtml } from './polai.js';   // politische Lage (Team P)
+import { agmSocialHtml, agmMineHtml, agmVoteAck, initAgmSocial } from './agmsocial.js';   // Vollmachten, Gegenanträge, Stimmpakte
 
 const KIND = {
   earnings: ['bars', 'Quartalszahlen'], exdiv: ['euro', 'Ex-Dividende'], macro: ['chart-up', 'Konjunktur'], cb: ['bank', 'Zentralbank'],
@@ -357,25 +358,26 @@ const VOTE_LBL = { yes: 'Ja', no: 'Nein', abstain: 'Enthaltung' };
 function agmHtml(v) {
   if (!v) return '<p class="muted">Lade …</p>';
   const open = v.open.map((m) => {
-    const can = loggedIn() && m.myQty > 0;
+    const can = loggedIn() && (m.canVote ?? m.myQty > 0);
     const rows = m.items.map((it) => {
       const mine = m.mine?.[it.key] ?? '';
-      return `<fieldset class="agm-item"><legend>${icon(it.icon)} ${esc(it.title)}</legend>
+      return `<fieldset class="agm-item"><legend>${icon(it.icon)} ${esc(it.title)}${it.counter ? ' <span class="badge-s">Gegenantrag</span>' : ''}</legend>
         <p class="small">${esc(it.desc)}</p>
-        <p class="small muted">Empfehlung ${esc(v.advisor)}: <b>${it.advice === 'yes' ? 'Zustimmen' : 'Ablehnen'}</b> · Markt erwartet Annahme zu ${frac(it.p, 0)}</p>
+        <p class="small muted">Empfehlung ${esc(v.advisor)}: <b>${it.advice === 'yes' ? 'Zustimmen' : 'Ablehnen'}</b>${it.avw ? ` · ${esc(v.avw ?? 'Aktionärsvereinigung')}: <b>${VOTE_LBL[it.avw]}</b>` : ''} · Markt erwartet Annahme zu ${frac(it.p, 0)}</p>
         ${can ? `<div class="seg agm-vote" role="radiogroup" aria-label="Stimme zu ${esc(it.title)}">${['yes', 'no', 'abstain'].map((c) => `<label class="seg-radio"><input type="radio" name="agm-${esc(m.id)}-${esc(it.key)}" value="${c}" data-item="${esc(it.key)}" ${mine === c ? 'checked' : ''}> ${VOTE_LBL[c]}</label>`).join('')}</div>` : ''}
       </fieldset>`;
     }).join('');
     return `<article class="agm">
       <h3 class="h4 with-logo">${logo(m.symbol, { size: 32 })}<button type="button" class="linkish" data-act="sym" data-sym="${esc(m.symbol)}">${esc(m.name)}</button> <span class="muted">(${esc(m.symbol)})</span> ${m.live ? '<span class="badge-s allday">läuft jetzt</span>' : ''} <span class="muted small">Abstimmung bis ${when(m.endsAt)}</span></h3>
       <form class="agm-form" data-id="${esc(m.id)}">${rows}
-        ${can ? `<div class="btn-row"><button type="submit" class="btn small">${m.mine ? 'Stimmen ändern' : `Mit ${int(m.myQty)} Stimmen abstimmen`}</button></div>` : ''}
+        ${can ? `<div class="btn-row"><button type="submit" class="btn small">${m.mine ? 'Stimmen ändern' : m.myQty > 0 ? `Mit ${int(m.myQty)} Stimmen abstimmen` : 'Als Vertreter abstimmen'}</button></div>` : ''}
       </form>
       <p class="muted small">${int(m.voters)} ${plural(m.voters, 'Aktionär hat', 'Aktionäre haben')} abgestimmt. ${can ? 'Gezählt wird dein Bestand bei Versammlungsende (höchstens so viel wie bei der Stimmabgabe).' : loggedIn() ? `Abstimmen können nur Aktionäre – kaufe ${esc(m.symbol)}-Aktien, auch abends über den Market Maker.` : 'Zum Abstimmen bitte anmelden.'}</p>
+      ${loggedIn() ? agmSocialHtml(m, v) : ''}
     </article>`;
   }).join('');
-  const hist = v.history.length ? `<h3 class="h4">Ergebnisse</h3><ul class="plain">${v.history.map((h) => `<li><b>${esc(h.name)}</b>: ${h.results.map((r) => `${esc(r.title)} <span class="${r.ok ? 'up' : 'down'}">${r.ok ? 'angenommen' : 'abgelehnt'}</span> (${num(r.share, 1)}\u00a0%)${(r.ok ? 'yes' : 'no') !== r.advice ? ' <span class="badge-s halt" title="gegen die Empfehlung">Überraschung</span>' : ''}`).join(' · ')} <span class="muted small">· ${int(h.voters)} Spieler, ${int(h.playerVotes)} Spielerstimmen</span></li>`).join('')}</ul>` : '';
-  return (open || emptyArt('ballot', 'Gerade keine Hauptversammlung. Jede Aktie lädt einmal pro Saison ein – abgestimmt wird abends und am Wochenende.', { size: 'sm' })) + hist;
+  const hist = v.history.length ? `<h3 class="h4">Ergebnisse</h3><ul class="plain">${v.history.map((h) => `<li><b>${esc(h.name)}</b>: ${h.results.map((r) => `${esc(r.title)} <span class="${r.ok ? 'up' : 'down'}">${r.ok ? 'angenommen' : 'abgelehnt'}</span> (${num(r.share, 1)}\u00a0%)${(r.ok ? 'yes' : 'no') !== r.advice ? ' <span class="badge-s halt" title="gegen die Empfehlung">Überraschung</span>' : ''}`).join(' · ')} <span class="muted small">· ${int(h.voters)} Spieler, ${int(h.playerVotes)} Spielerstimmen${h.proxyVotes ? `, davon ${int(h.proxyVotes)} per Vollmacht` : ''}</span></li>`).join('')}</ul>` : '';
+  return (open || emptyArt('ballot', 'Gerade keine Hauptversammlung. Jede Aktie lädt einmal pro Saison ein – abgestimmt wird abends und am Wochenende.', { size: 'sm' })) + (loggedIn() ? agmMineHtml(v) : '') + hist;
 }
 async function loadAgm() {
   try { S.agm = (await request('agmList')).agm; } catch { /* egal */ }
@@ -502,7 +504,7 @@ export function initInfo() {
     for (const r of f.querySelectorAll('input[type=radio]:checked')) choices[r.dataset.item] = r.value;
     if (!Object.keys(choices).length) { toast('Bitte mindestens einen Punkt abstimmen.', 'err'); return; }
     const n = Object.keys(choices).length;
-    try { await request('agmVote', { id: f.dataset.id, choices }); toast(`Stimme gezählt – ${int(n)} Tagesordnungspunkt${n === 1 ? '' : 'e'} abgestimmt.`, 'ok', { title: 'Hauptversammlung' }); } catch (err) { toast(err.message, 'err'); }
+    try { if (await agmVoteAck(f.dataset.id, choices)) toast(`Stimme gezählt – ${int(n)} Tagesordnungspunkt${n === 1 ? '' : 'e'} abgestimmt.`, 'ok', { title: 'Hauptversammlung' }); } catch (err) { toast(err.message, 'err'); }
     loadAgm();
   });
   document.addEventListener('submit', (e) => {
@@ -529,6 +531,7 @@ export function initInfo() {
   sub('news events', () => { if (S.view === 'news' && newsTab !== 'macro' && newsTab !== 'paper') renderNews(); });
   initPress({ render: renderNews, isOpen: () => S.view === 'news' && newsTab === 'paper' });
   initMktAi();
+  initAgmSocial(loadAgm);
   sub('mktdocs', () => { if (S.view === 'news' && ['macro', 'energy', 'cases'].includes(newsTab)) renderNews(); });
   sub('market', () => { if (S.view === 'news' && (newsTab === 'macro' || newsTab === 'indices' || newsTab === 'energy')) renderNews(); });
 }

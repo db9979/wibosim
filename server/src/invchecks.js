@@ -18,6 +18,7 @@ export const MONEY = {
   split: (f) => f.cash ?? 0,
   spinoff: () => 0, merger: () => 0, spinoffCash: (f) => f.cash, mergerCash: (f) => f.cash,
   firm: (f) => f.cash ?? 0,
+  pact: (f) => f.cash ?? 0,   // Stimmpakt (agmsocial.js): verfallene Kaution (−) bzw. Anteil der Treuen (+), Rest Senke
 };
 /** Buchungen, die Aktien-/Anleihebestände (acc.positions) bewegen */
 export const POS_KINDS = new Set(['trade', 'auction', 'evening', 'ipo', 'tender', 'fundclose', 'delist', 'default', 'maturity', 'spinoff', 'merger']);

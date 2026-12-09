@@ -21,6 +21,8 @@
 //     split                    – Spitzenausgleich bei einer Zusammenlegung (Betrag im Feld cash, sonst 0)
 //     spinoffCash, mergerCash  – Barausgleich für Bruchteile bei Abspaltung/Fusion (Betrag im Feld cash)
 //     firm                     – Spielerfirma (firm.js): Einlage, Eigengeschäft, Auszahlung (Betrag mit Vorzeichen im Feld cash)
+//     pact                     – Stimmpakt (agmsocial.js): verfallene Kaution (−), Anteil der treuen Mitglieder (+, höchstens
+//                                die eigene Kaution); die Differenz geht an den Anlegerschutzfonds (Senke). Betrag im Feld cash
 //   Ohne Geldwirkung: spinoff (Einbuchung der Tochter), merger (Ausbuchung des Ziels, Einbuchung des Käufers)
 //   Überträge zwischen Konten (neutral): fund (Fonds-Ein-/Auszahlung), fundfee (Verwaltungsgebühr an den Manager)
 // Konten anlegen (Registrierung, Rivale, Battle-Depot, Fonds) ist eine Quelle in Höhe des Startguthabens; Konten

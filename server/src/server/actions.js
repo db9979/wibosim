@@ -120,7 +120,11 @@ export function createActions({ game, guard }) {
     analysisPost: (p, m) => ({ analysis: game.analyses.post(need(p), { symbol: String(m.symbol ?? ''), dir: m.dir, target: m.target, text: m.text }) }),
     analysisLike: (p, m) => ({ analysis: game.analyses.like(need(p), m.id) }),
     predictTip: (p, m) => ({ question: game.predict.tip(need(p), m.id, String(m.choice ?? ''), m.conf ?? 2) }),
-    agmVote: (p, m) => ({ agm: game.agm.vote(need(p), m.id, m.choices) }),
+    agmVote: (p, m) => ({ agm: game.agm.vote(need(p), m.id, m.choices, { ack: m.ack === true }) }),
+    // Hauptversammlungen: Vollmachten, Gegenanträge, Stimmpakte (agmsocial.js); Antwort ist die ganze HV-Ansicht
+    agmProxy: (p, m) => ({ agm: game.agm.proxy(need(p), { op: m.op, id: m.id, scope: m.scope, symbol: m.symbol, to: m.to, instr: m.instr, pid: m.pid }) }),
+    agmCounter: (p, m) => ({ agm: game.agm.counter(need(p), { op: m.op, id: m.id, kind: m.kind, amount: m.amount, cand: m.cand, reason: m.reason, cid: m.cid, yes: m.yes === true }) }),
+    agmPact: (p, m) => ({ agm: game.agm.pact(need(p), { op: m.op, id: m.id, pact: m.pact, item: m.item, choice: m.choice, qty: m.qty, invite: m.invite, name: m.name }) }),
     ipoSubscribe: (p, m) => { const pl = need(p); return { ipo: game.ipo.subscribe(pl, m.id, m.qty) }; },
     regulator: () => ({ cases: game.cases.slice(0, 50).map(({ owner, ...c }) => c), violations: VIOLATIONS }),
     // Politik

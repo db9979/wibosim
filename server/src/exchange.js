@@ -73,6 +73,7 @@ export class Exchange {
     }
     cash += this.g.ipo?.hold(acc) ?? 0;   // Zeichnungen für Börsengänge
     cash += this.g.holdings?.hold(acc) ?? 0;   // reserviert für ein laufendes Pflichtangebot (holdings.js)
+    cash += this.g.agm?.hold?.(acc) ?? 0;   // Kautionen laufender Stimmpakte (agmsocial.js)
     return { cash, sellQty, shortNotional, count };
   }
 

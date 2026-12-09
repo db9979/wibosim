@@ -34,7 +34,7 @@ export const FEATURE_GROUPS = [
   ['Hebelprodukte', ['derivs', 'derivQuote', 'derivOrder']],
   ['Information', ['company', 'chart', 'candles', 'calendar', 'briefing', 'indexDetail', 'curve', 'chronicle', 'formerList', 'population', 'regulator', 'ipoList']],
   ['Zeitung', ['paper']],
-  ['Politik', ['parliament', 'vote', 'propose', 'cosign', 'withdrawBill', 'government', 'partyFound', 'partyJoin', 'partyLeave', 'electionVote', 'noConfidenceVote', 'lobby', 'agmList', 'agmVote']],
+  ['Politik', ['parliament', 'vote', 'propose', 'cosign', 'withdrawBill', 'government', 'partyFound', 'partyJoin', 'partyLeave', 'electionVote', 'noConfidenceVote', 'lobby', 'agmList', 'agmVote', 'agmProxy', 'agmCounter', 'agmPact']],
   ['Battles & Turniere', ['battles', 'challenge', 'respond', 'rematch', 'queue', 'queueLeave', 'wkEntry', 'liveBattles', 'tournaments', 'tourJoin', 'tourLeave', 'evtView']],
   ['Clans & Fonds', ['clans', 'clan', 'clanCreate', 'clanJoin', 'clanDecline', 'clanLeave', 'clanKick', 'clanInvite', 'clanSettings', 'fundOpen', 'fundInvest', 'fundRedeem']],
   ['Coach & KI', ['coach', 'coachAsk', 'coachHelp', 'coachResult', 'tradeJournal', 'rivalInterviews', 'seasonReview']],

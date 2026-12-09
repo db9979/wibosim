@@ -21,7 +21,7 @@ const FN_LABEL = {
   chronicle: 'Firmenchronik', formerList: 'Ehemalige Firmen', population: 'Bevölkerung', regulator: 'Börsenaufsicht', ipoList: 'Börsengänge', paper: 'Börsenzeitung lesen',
   parliament: 'Parlament ansehen', vote: 'Abstimmen (Gesetz)', propose: 'Gesetz vorschlagen', cosign: 'Mitzeichnen', withdrawBill: 'Vorschlag zurückziehen',
   government: 'Regierung ansehen', partyFound: 'Partei gründen', partyJoin: 'Partei beitreten', partyLeave: 'Partei verlassen', electionVote: 'Wählen',
-  noConfidenceVote: 'Misstrauensvotum', lobby: 'Lobby-Spende', agmList: 'Hauptversammlungen', agmVote: 'HV-Abstimmung',
+  noConfidenceVote: 'Misstrauensvotum', lobby: 'Lobby-Spende', agmList: 'Hauptversammlungen', agmVote: 'HV-Abstimmung', agmProxy: 'HV-Vollmacht', agmCounter: 'HV-Gegenantrag', agmPact: 'HV-Stimmpakt',
   battles: 'Battles ansehen', challenge: 'Herausfordern', respond: 'Herausforderung beantworten', rematch: 'Revanche', queue: 'Battle-Warteschlange', queueLeave: 'Warteschlange verlassen',
   liveBattles: 'Live-Battles', tournaments: 'Turniere ansehen', tourJoin: 'Turnier beitreten', tourLeave: 'Turnier verlassen', evtView: 'Sonderereignisse',
   clans: 'Clans ansehen', clan: 'Clan ansehen', clanCreate: 'Clan gründen', clanJoin: 'Clan beitreten', clanDecline: 'Clan-Einladung ablehnen', clanLeave: 'Clan verlassen',

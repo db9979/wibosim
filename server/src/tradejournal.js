@@ -21,7 +21,7 @@ const sPc = (x, d = 1) => `${x >= 0 ? '+' : '−'}${de(Math.abs(x), d)} %`;
 
 const isDeriv = (k) => String(k ?? '').startsWith('deriv');
 /** Ausführungen, die Bestände bewegen; Fonds-Buchungen und Splits laufen über eigene Wege */
-const SKIP_KINDS = new Set(['fund', 'fundclose', 'fundfee', 'split', 'tax', 'admin', 'fine', 'lobby', 'party']);
+const SKIP_KINDS = new Set(['fund', 'fundclose', 'fundfee', 'split', 'tax', 'admin', 'fine', 'lobby', 'party', 'pact']);
 /** Zwangsweise oder durch Firmenereignisse geschlossen – zählt im Ergebnis, aber nicht als eigene Entscheidung im Muster */
 const FORCED = new Set(['delist', 'default', 'maturity', 'liquidation', 'merger', 'mergerCash', 'spinoff', 'spinoffCash', 'derivKO', 'derivExpiry', 'derivSeason', 'derivDelist']);
 export const KIND_LABEL = { stock: 'Aktien', etf: 'ETFs', bond: 'Anleihen', commodity: 'Rohstoffe', fx: 'Devisen', crypto: 'Krypto', deriv: 'Hebelprodukte' };

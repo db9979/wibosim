@@ -2851,3 +2851,87 @@ aus dem Strategie-Turnier: 0 Insolvenzen in 288 Läufen, kein Langzeitprojekt in
 
 Tests: `firmrisk.test.js` (Zinsen, Auflagen, Bank, Insolvenz, Schocks, Anlässe, Stufenwahl); angepasst `firmgrowth.test.js`,
 `firmplay.test.js`, `realtime.test.js`.
+
+## 41. Hauptversammlungen: Vollmachten, Gegenanträge, Stimmpakte (2026-12-09)
+
+Ziel: Die Hauptversammlung (NPC-Aktien und Spielerfirmen) wird ein Ort echter Entscheidungen zwischen Spielern. Die Logik
+liegt in `agmsocial.js`, `agm.js` ruft sie auf. Alle Werte stehen in der Gruppe „Hauptversammlungen“ in `settings.js`.
+
+**Zeitplan.**
+- Die Versammlung bleibt wie bisher bis zum nächsten Vorbörsenblock offen (siehe Abschnitt 37).
+- Neu ist der **Stichtag** (`cutoffAt`), der Beginn des Abendfensters (etwa 17:35). Er liegt mindestens 30 % der Laufzeit nach
+  der Einberufung und mindestens 20 % vor dem Ende, also zwischen den Sitzungen um 12:30 und 20:00.
+- Am Stichtag passiert dreierlei:
+  - Die Bestände werden festgeschrieben (Record Date).
+  - Gegenanträge unter der Schwelle verfallen.
+  - Stimmpakte binden ihre Mitglieder.
+- Abgestimmt wird bis zum Schluss. Es zählt höchstens der Bestand am Stichtag.
+
+**Stimmrechtsvollmachten** (`agmProxies`):
+- Eine Vollmacht gilt für eine Versammlung, eine Aktie oder alle Versammlungen bis zum Widerruf. Sie geht an einen Spieler,
+  einen Club oder an die Aktionärsvereinigung Wiborien.
+- Je Tagesordnungspunkt gibt es eine Weisung: zustimmen, ablehnen oder nach Ermessen.
+- Die Stimmen zählen mit min(Bestand am Stichtag, Bestand jetzt). Die eigene Stimme geht vor, die genaueste Vollmacht gewinnt.
+- Vollmachten sind nicht übertragbar und bis zum Abstimmungsschluss widerrufbar.
+- Der Vollmachtgeber sieht nach dem Schluss, wie seine Stimmen verwendet wurden.
+- Die **Aktionärsvereinigung Wiborien** veröffentlicht ihre Richtlinie mit der Einberufung:
+  - Dividende: nur bei gedeckter Ausschüttung.
+  - Entlastung: abhängig von der Rendite.
+  - Kapitalmaßnahmen: abhängig vom Aufschlag.
+- Sie stimmt mit eigenem Gewicht (`agmAvwShare` × institutionelle Stimmen, Standard 0,15) plus den ihr übertragenen Stimmen.
+  Der Standard bleibt bewusst unter 0,2, damit eine einige Spielermehrheit weiter gewinnt.
+
+**Gegenanträge** (`agmCounter`):
+- Einreichen darf, wer mindestens `agmCmMinPct` (0,5 %) der Aktien oder `agmCmMinValue` (10.000 €) Kurswert hält. Diese
+  Schwelle muss am Stichtag noch erfüllt sein, sonst verfällt der Antrag. Es gibt höchstens `agmCmMax` Anträge je Versammlung
+  und einen je Spieler.
+- Arten:
+  - **Dividende ändern** in ±`agmCmDivRange` (50 %) um den Vorschlag, begrenzt durch die Ausschüttungsfähigkeit. Wird der
+    Antrag angenommen, ersetzt er die Dividende der Verwaltung.
+  - **Entlastung verweigern.**
+    - NPC-Aktie: Der faire Wert sinkt einmalig um `agmCmDischargeHit` (1 %), dazu eine Meldung.
+    - Spielerfirma: Die Entlastung gilt als verweigert, mit dem bekannten Glaubwürdigkeitsabzug.
+  - **Gegenkandidat Aufsichtsrat** (nur Spielerfirmen): Der Kandidat ersetzt den kleinsten Sitz für die laufende und die nächste
+    Saison, solange er Aktien hält.
+- NPC-Halter stimmen über ein einfaches Haltungsmodell ab, das auf Aufschlag, Rendite und Ausschüttungsdeckung beruht.
+- Die Gründergruppe einer Spielerfirma stimmt gegen Gegenanträge. Bei Interessenkonflikt (Entlastung, Aufsichtsrat) zählen
+  nur die übrigen Gründer.
+- Bei einem Dividenden-Gegenantrag kann der Gründer zustimmen.
+- Gegenanträge der Gründergruppe selbst sind gesperrt.
+
+**Stimmpakte mit Kaution** (`agmPacts`):
+- Mitglieder sagen eine Stimmzahl und eine Stimmrichtung je Punkt zu und hinterlegen eine Kaution:
+  max(`agmPactKautionMin` 250 €, `agmPactKautionPct` 5 % des zugesagten Kurswerts).
+- Die Kaution wird nur reserviert (`exchange.reserved`) und nicht gebucht.
+- Beitritt nur auf Einladung, höchstens `agmPactMaxMembers` (8) Mitglieder.
+- Austritt ist bis zum Stichtag frei.
+- Ein Pakt und eine Vollmacht für dieselbe Versammlung schließen sich aus.
+- **Bruch** liegt vor bei einer Stimme gegen den Pakt (die Abstimmung verlangt eine Bestätigung) oder bei weniger Aktien als
+  zugesagt am Stichtag oder beim Schluss.
+  - Der Brecher zahlt die Kaution, höchstens sein Bargeld, mit der Buchungsart `pact`.
+  - `agmPactForfeitShare` (50 %) davon geht anteilig an die treuen Mitglieder, je Mitglied höchstens dessen eigene Kaution.
+  - Der Rest fließt in den Anlegerschutzfonds und ist damit eine Geldsenke.
+- Ohne Bruch wird die Kaution freigegeben. Dasselbe gilt bei Absage der Versammlung und beim Saisonwechsel.
+- Mitglieder sehen den ganzen Pakt. Öffentlich erscheint nur „Stimmpakt mit X % der Stimmen“, und das erst ab
+  `agmPactDisclosePct` (3 %).
+
+**Geldfluss.**
+- `pact` ist in `invchecks.js` (MONEY) registriert. Die Summe aller `pact`-Buchungen ist ≤ 0: Es wird nie mehr ausgezahlt als
+  eingezogen.
+- Soak (`--days 20 --seed 7`): 2 Paktbuchungen, Fluss −500 €, alle Invarianten erfüllt.
+
+**Missbrauchsschutz.**
+- Kautionen farmen lohnt sich nicht:
+  - Treue Mitglieder bekommen höchstens ihre eigene Kaution und insgesamt nur 50 % der verfallenen.
+  - Konten mit derselben Verbindung (`sharedIp`) dürfen keinen gemeinsamen Pakt bilden.
+  - Zusagen brauchen echte Aktien am Stichtag.
+- Vollmachten an Konten derselben Verbindung sind gesperrt. Es gibt höchstens 20 Vollmachten je Spieler, und sie sind nicht
+  weitergebbar.
+
+Tests: `agmsocial.test.js` (Stichtag, Vollmacht mit Weisung und Stichtag, Vorrang der eigenen Stimme, Widerruf, AVW,
+Club-Vollmacht, Sperren, Dividenden- und Entlastungs-Gegenantrag NPC und Spielerfirma, Verfall unter Schwelle, Paktbruch mit
+Geldfluss, Austritt, Absage, Aufsichtsratssitz). Soak-Aktionen in `test/soak-run.js`.
+- Der Spielteil von `test/fixtures/prt2-before.json` ist neu erzeugt, weil die Stimmen der Vereinigung einzelne Beschlüsse
+  kippen und damit den Kursverlauf ändern.
+- Gegenanträge der Rivalen ziehen ihren Zufall aus einem Hash und nicht aus `Math.random`.
+- Ohne Gegenanträge werden die Beschlüsse wie bisher je Punkt sofort umgesetzt, die Zufallsfolge bleibt also gleich.
