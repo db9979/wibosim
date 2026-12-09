@@ -563,6 +563,15 @@ const GAME_SCHEMA = {
   npcPressKeep:      [6, { group: 'KI-Funktionen', label: 'Pressemitteilungen der Firmen: Archiv – so viele Mitteilungen je Firma aufbewahren', unit: 'Mitteilungen', min: 1, max: 30 }],
   npcPressCooldownDays: [3, { group: 'KI-Funktionen', label: 'Pressemitteilungen der Firmen: Abstand zwischen zwei ausführlichen Pressemitteilungen einer Firma (sonst nur Ad-hoc-Mitteilung)', unit: 'Handelstage', min: 0, max: 60 }],
   npcPressPmPerDay:  [10, { group: 'KI-Funktionen', label: 'Pressemitteilungen der Firmen: höchstens so viele ausführliche Pressemitteilungen je Handelstag (alle Firmen; darüber nur Ad-hoc-Mitteilungen)', min: 0, max: 100 }],
+  // Analystenreaktion auf Mitteilungen der Firmen (analystreact.js): Einstufung und Kursziel eines Analysehauses aus den
+  // Fakten der Mitteilung – nur Text und eine Meldung ohne Kurswirkung (docs/BALANCING.md §47)
+  npcAnalystReact:   [true, { group: 'KI-Funktionen', label: 'Analystenreaktion: Nach einschneidenden Mitteilungen der Firmen reagiert ein Analysehaus mit Einstufung und Kursziel (nur Text, keine Kurswirkung)' }],
+  npcAnalystLlm:     [true, { group: 'KI-Funktionen', label: 'Analystenreaktion: Text vom Sprachmodell glätten lassen (sonst regelbasierte Vorlage) – braucht die KI-Auswertung' }],
+  npcAnalystPerHour: [num('NPC_ANALYST_PER_HOUR', 10), { group: 'KI-Funktionen', label: 'Analystenreaktion: höchstens so viele Anfragen ans Sprachmodell', unit: 'je Std.', min: 0, max: 200 }],
+  npcAnalystPerDay:  [8, { group: 'KI-Funktionen', label: 'Analystenreaktion: höchstens so viele Reaktionen je Handelstag (alle Firmen; je Firma höchstens eine am Tag)', min: 0, max: 50 }],
+  // Watchlist-Alarme (watchalerts.js): Firmenereignisse zu Werten aus Watchlist und Depot, je Spieler gebündelt und gedeckelt
+  watchAlerts:       [true, { group: 'Spieler & Saison', label: 'Watchlist-Alarme: Hinweise zu Strategie-, Vorstands- und Phasenwechsel, Produktterminen, Aktivisten, Ausblick und Mitteilungen der Werte aus Watchlist und Depot' }],
+  watchAlertsPerDay: [5, { group: 'Spieler & Saison', label: 'Watchlist-Alarme: höchstens so viele Einzelhinweise je Spieler und Handelstag (der Rest kommt gesammelt zum Handelsschluss)', min: 1, max: 30 }],
   pressPaperMailWaitSec: [180, { group: 'KI-Funktionen', label: 'Börsenzeitung per E-Mail: höchstens so lange auf die Modelltexte warten', unit: 's', min: 0, max: 1800 }],
   // Team Einstieg: geführter Einstieg (onboarding.js) und Trade-Auswertung (tradejournal.js)
   onbEnabled:        [true, { group: 'Spieler & Saison', label: 'Geführter Einstieg: neue Spieler bekommen in der ersten Woche kleine Aufgaben mit Erfahrungspunkten' }],

@@ -10,7 +10,7 @@ import { art } from './art.js';
 import { burstFrom } from './celebrate.js';
 import { openSettings } from './account.js';
 import { pushDeviceHtml } from './pwa.js';   // Team App
-import { NOTIF_CATS, NOTIF_CHANNELS, EINK_SYS_CATS, INTERVIEW_SCOPES, RELATED_HINT, DM_PREVIEWS, PAPER_KINDS, normPrefs, defaultPrefs, route, inQuiet } from './notifycore.js';
+import { NOTIF_CATS, NOTIF_CHANNELS, EINK_SYS_CATS, INTERVIEW_SCOPES, RELATED_HINT, DM_PREVIEWS, PAPER_KINDS, WATCH_KINDS, WATCH_SCOPES, WATCH_MODES, normPrefs, defaultPrefs, route, inQuiet } from './notifycore.js';
 
 /** Arten mit eigenem Live-Hinweis (Feierkarte, Battle-Toast): die Posteingangs-Meldung zeigt dann keinen zweiten Toast */
 const LIVE = new Set(['achievement', 'level', 'quest', 'battle', 'unlock']);
@@ -78,6 +78,16 @@ function paperKindsHtml(pr) {
     ${PAPER_KINDS.map((k) => `<label class="check small" title="${esc(k.when)}"><input type="checkbox" data-nppaper="${k.k}" ${pr.paper?.[k.k] ? 'checked' : ''}> ${esc(k.label)} <small class="muted">${esc(k.when)}</small></label>`).join('')}</span>`;
 }
 
+/** Watchlist-Alarme: für welche Werte, welche Ereignisse, einzeln oder gesammelt (gilt auch für die E-Mail) */
+function watchHtml(pr) {
+  const w = pr.watch;
+  return `<span class="np-scope np-watch" role="group" aria-label="Watchlist-Alarme">
+    <span class="np-wk">${WATCH_SCOPES.map((x) => `<label class="check"><input type="checkbox" data-npwatch="${x.k}" ${w[x.k] ? 'checked' : ''}> ${esc(x.label)}</label>`).join('')}</span>
+    <small class="muted">Ereignisse:</small>
+    <span class="np-wk">${WATCH_KINDS.map((x) => `<label class="check"><input type="checkbox" data-npwk="${x.k}" ${w.k[x.k] ? 'checked' : ''}> ${esc(x.label)}</label>`).join('')}</span>
+    <label class="sr" for="npWatchMode">Zustellung</label><select id="npWatchMode" data-npwmode>${Object.entries(WATCH_MODES).map(([k, v]) => `<option value="${k}" ${w.mode === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></span>`;
+}
+
 function pageHtml(pr) {
   const chans = NOTIF_CHANNELS.filter((c) => c.k !== 'taby' || tabyOn());
   const q = pr.quiet;
@@ -94,6 +104,7 @@ function pageHtml(pr) {
         ${cat.scope ? `<span class="np-scope"><label class="sr" for="npScope">Welche Interviews</label><select id="npScope" data-npscope="interview">${Object.entries(INTERVIEW_SCOPES).map(([k, v]) => `<option value="${k}" ${pr.scope.interview === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
           <small class="muted np-rel">${esc(RELATED_HINT)}</small></span>` : ''}
         ${cat.k === 'paper' ? paperKindsHtml(pr) : ''}
+        ${cat.k === 'watch' ? watchHtml(pr) : ''}
         ${cat.preview ? `<span class="np-scope"><label class="sr" for="npDmPrev">Was der Push zeigt</label><select id="npDmPrev" data-npscope="dm">${Object.entries(DM_PREVIEWS).map(([k, v]) => `<option value="${k}" ${pr.scope.dm === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></span>` : '' /* Team App */}</span></span>
         ${chans.map((ch) => cellHtml(cat, ch, pr.c[cat.k]?.[ch.k])).join('')}</div>`).join('')}
       ${sysRowsHtml(pr, chans)}
@@ -124,6 +135,10 @@ function readForm(el, base) {
   for (const i of el.querySelectorAll('[data-np]')) out.c[i.dataset.np][i.dataset.ch] = i.checked;
   for (const sc of el.querySelectorAll('[data-npscope]')) out.scope[sc.dataset.npscope] = sc.value;   // Team App: interview und dm
   for (const i of el.querySelectorAll('[data-nppaper]')) out.paper[i.dataset.nppaper] = i.checked;   // Zeitung: Ausgaben im Abo
+  for (const i of el.querySelectorAll('[data-npwatch]')) out.watch[i.dataset.npwatch] = i.checked;   // Watchlist-Alarme: Depot, Watchlist
+  for (const i of el.querySelectorAll('[data-npwk]')) out.watch.k[i.dataset.npwk] = i.checked;
+  const wm = el.querySelector('[data-npwmode]');
+  if (wm) out.watch.mode = wm.value;
   out.quiet = { on: el.querySelector('#npQuiet').checked, from: el.querySelector('#npFrom').value || base.quiet.from, to: el.querySelector('#npTo').value || base.quiet.to, toast: el.querySelector('#npQToast').checked, tz: devTz() };
   return normPrefs(out);
 }

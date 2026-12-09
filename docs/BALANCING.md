@@ -3275,3 +3275,64 @@ recall).
 Tests: `firmpress.test.js` (Vorlagen je Art und Stufe gegen die eigene Prüfung, Ton nach Lage und Stil, Modellweg mit
 Attrappe inkl. Ablehnung fremder Zahlen, echter Namen, fremder Personen, Abstand, Doppelmeldung, Tagesgrenze, Speichern und
 Laden, Porträt und Unternehmensansicht, Haken an Übernahmeangebot und Rückzug).
+
+## 47. Analystenreaktion, Lesehilfe, Watchlist-Alarme (2026-12-09)
+
+Ziel: Die Mitteilungen der Computerfirmen (§44) bekommen ein Echo und eine Gebrauchsanleitung, und wer eine Aktie hält oder
+beobachtet, erfährt rechtzeitig von einschneidenden Ereignissen. Nichts davon ändert den Spielstand.
+
+**Analystenreaktion (`analystreact.js`).**
+- Auslöser: Mitteilung der Arten Gewinnwarnung, Kassensturz, Umbau (abgeschlossen/verfehlt), Produkterfolg und -fehlschlag,
+  Rückruf, Strategie-, Vorstands- und Phasenwechsel, Übernahmeangebot und -scheitern, Zahlungsausfall (ohne Abwicklung),
+  Rating, Abspaltung, neuer Ausblick. Produktankündigungen, vollzogene Übernahmen und Rückzüge bleiben ohne Reaktion.
+- Grenzen: höchstens eine Reaktion je Firma und Handelstag, insgesamt `npcAnalystPerDay` (8) je Handelstag.
+- Haus: eines der acht Häuser, die die Aktie im Konsens covern (`s.fund.analysts.ratings`), fest per Hash aus Kürzel, Tag
+  und Art. Ausgangspunkt ist dessen Kursziel – Teil des öffentlichen Analystenbilds –, nie der innere Wert.
+- Änderung des Kursziels `e` (fest, ohne Zufall), in dieser Reihenfolge:
+  1. Zahlungsausfall: −Gläubigeranteil an den Aktien (20–90 %, Verwässerung).
+  2. Änderung der Gewinnerwartung in den Fakten: `e = 0,6 × expChangePct` (Quartalserwartung wirkt nicht eins zu eins auf
+     den Wert), begrenzt −40 … +25 %.
+  3. Schlechte Nachricht mit Betrag (Sonderbelastung, Abschreibung, Kosten): −Betrag / Börsenwert, 1–25 %.
+  4. Sonst feste Tendenz je Art: Gewinnwarnung −5 %, Kassensturz −4 %, Umbau verfehlt −5 %, Umbau abgeschlossen +4 %,
+     Produkterfolg +3 %, Fehlschlag −4 %, Rückruf −3 %, Rating hoch +3 % / runter −4 %, Abspaltung +2 %, Phase Wachstum +3 %,
+     Niedergang −4 %, Krise −6 %, Strategiewechsel zum Umbau −2 %, gescheiterte Übernahme als Ziel −6 %, sonst 0.
+- Lage: In Krise und Niedergang wiegen schlechte Nachrichten ×1,2, gute ×0,8; in Aufbau und Wachstum gute ×1,1.
+- Glaubwürdigkeit des Vorstands (nur wenn ein Modul sie liefert: `g.npcStrat.credibilityOf`, `g.npcCred` oder
+  `s.strat.cred`, 0..1): gute Nachrichten ×(0,5 + 0,5·c), schlechte ×(1 + 0,5·(1 − c)). Ohne Modul neutral.
+- Übernahmeangebot an das Ziel: Kursziel mindestens der gebotene Preis, Einstufung höchstens „Halten“.
+- Einstufung aus neuem Kursziel gegen aktuellen Kurs mit den Schwellen von `updateAnalysts`: über +10 % Kaufen, unter −5 %
+  Verkaufen, sonst Halten; in Krise und Niedergang braucht Kaufen +18 %.
+- **Keine Kurswirkung:** Die Reaktion steht an der Mitteilung (`ar`) und als Meldung mit Stimmung 0 über `addNews(…, false)`
+  (keine Nachrichtenwirkung, kein Handel der Rivalen, die nur ab |Stimmung| ≥ 0,3 reagieren). `s.fund.analysts` bleibt
+  unberührt; das Haus revidiert seine Zahl im Konsens bei der nächsten regulären Revision (im Mittel alle 5 Handelstage).
+  Die Kursbewegung kommt wie bisher allein aus dem Ereignis.
+- Text: Vorlage mit zwei Sätzen (Kursziel und Anlass; Einstufung mit Abstand zum Kurs und, wenn nötig, Lage oder
+  Glaubwürdigkeit). Sprachmodell optional (Zweck `analystReact`, `npcAnalystPerHour` 10) mit derselben Prüfung: jede Zahl aus
+  den Daten, keine echten Namen, Haus, Einstufung und Kursziel müssen drinstehen, keine fremde Einstufung.
+
+**Lesehilfe „Zwischen den Zeilen“ (`readaid.js`).** Zwei bis fünf feste Sätze an jeder Mitteilung: Ad-hoc gegen
+Pressemitteilung, Ton (nur bei Pressemitteilungen, weil Ad-hoc immer nüchtern ist), bis zu zwei beschönigende Wendungen im
+Klartext („passt die Prognose an“ = senkt, „Serviceaktion“ = Rückruf, „schafft Klarheit in der Bilanz“ = Sonderbelastung …)
+und ein Satz zur Art. Der Ton folgt ohnehin öffentlich aus Lage und Stil (§44), die Hilfe verrät also nichts Neues.
+Sichtbar automatisch auf den Stufen 1–3 und im Einsteiger-Modus, sonst nach Wahl (`notifyPrefs.aid`: auto, an, aus).
+
+**Watchlist-Alarme (`watchalerts.js`).**
+- Für Werte im Depot und auf der Watchlist: Strategie-, Vorstands-, Phasenwechsel, Produkttermin am nächsten Handelstag,
+  Aktivist (falls ein Modul `g.npcActivist` existiert), neuer Ausblick (über `signal` oder eine Mitteilung der Art
+  `guidance`), jede neue Mitteilung (mit Einstufung der Analystenreaktion im Text).
+- Vorgaben: Depot und Watchlist an, alle Arten an, In der App und Posteingang an, Push und Infomonitor aus, E-Mail aus.
+- Gegen die Flut: jedes Ereignis einmal je Spieler und Tag; höchstens `watchAlertsPerDay` (5) Einzelhinweise je Spieler und
+  Handelstag, der Rest als eine Sammelmeldung zum Handelsschluss; Modus „nur gesammelt“ für alles. E-Mail höchstens eine
+  Zusammenfassung je Handelstag. Strategie- und Vorstandswechsel bekommen Halter schon als Firmenmeldung (`npcstrat.js`) –
+  der Alarm geht dann nur an Spieler, die den Wert (auch) auf der Watchlist haben.
+- Speicherung: Meta `watchAlerts` (Tag, je Spieler Schlüssel und Liste des Tages, gemeldete Aktivisten), Diagnose
+  `watchAlarme` (Zähler, Lesehilfe-Wahl, Zahl der E-Mail-Abos; ohne Namen und Texte).
+
+**Messung.** Keine neue Kurswirkung, daher keine Balancing-Zahlen: `soak.mjs --days 20 --seed 7` erfüllt alle Invarianten
+unverändert. Beispiel aus dem Test: Gewinnwarnung −12 % → Kursziel −7,2 % (Niedergang: −8,6 %).
+
+**Tests:** `watchalerts.test.js` (Einschätzung fest und ohne inneren Wert, Lage und Glaubwürdigkeit, Übernahmeziel,
+Vorlage gegen die eigene Prüfung; Meldung ohne Kurswirkung, Konsens unverändert, Grenzen je Firma und Tag, Schalter,
+Speichern und Laden; Modellweg mit Attrappe inkl. Ablehnung fremder Zahlen und Einstufungen; Lesehilfe und Sichtbarkeit;
+Alarme: Vorgaben und Eingaben, Depot und Watchlist, keine Doppelmeldung an Halter, Tagesgrenze mit Sammelmeldung und
+E-Mail, Modus „gesammelt“, Produkttermin, Aktivisten-Modul, Speichern und Laden, Diagnose).

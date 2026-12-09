@@ -23,6 +23,9 @@ export const NOTIF_CATS = [
     kinds: ['alert'], ch: ['toast', 'inbox', 'push', 'taby', 'eink'], def: { toast: true, inbox: true, push: true, taby: true, eink: true } },
   { k: 'corporate', label: 'Firmenmeldungen zu deinem Depot', desc: 'Splits, Übernahmen, Hauptversammlungen, Ratings, Abspaltungen und Börsengänge deiner Werte, dazu deine eigene Firma.', ic: 'handshake', art: 'briefcase',
     kinds: ['corporate', 'agm', 'ipo', 'firm', 'firmact'], ch: ['toast', 'inbox', 'push', 'eink'], def: { toast: true, inbox: true, push: true, eink: false } },
+  // Watchlist-Alarme (src/watchalerts.js): welche Ereignisse und für welche Werte, steht in prefs.watch (WATCH_KINDS)
+  { k: 'watch', label: 'Watchlist & Depot: Firmenereignisse', desc: 'Strategie-, Vorstands- und Phasenwechsel, Produkttermine am nächsten Handelstag, Aktivisten, neuer Ausblick und Mitteilungen der Firmen auf deiner Watchlist und in deinem Depot – höchstens einige am Tag, der Rest gesammelt zum Handelsschluss.', ic: 'eye', art: 'bell',
+    kinds: ['watch'], ch: ['toast', 'inbox', 'push', 'eink'], def: { toast: true, inbox: true, push: false, eink: false } },
   { k: 'firmdue', label: 'Fristen deiner Firma', desc: 'Krisenfrist morgen, Frist der Tarifrunde, verletzte Förderauflage, fällige Absicherung – einmal je Ereignis, für die Gründergruppe.', ic: 'alarm', art: 'calendar',
     kinds: ['firmdue'], ch: ['toast', 'inbox', 'push', 'eink'], def: { toast: true, inbox: true, push: true, eink: true } },
   { k: 'interview', label: 'Interviews', desc: 'Ein Rivale gibt einem Wirtschaftsmedium ein Interview.', ic: 'chat', art: 'chat',
@@ -103,6 +106,39 @@ export const PAPER_KINDS = [
 const PAPER_KEYS = PAPER_KINDS.map((x) => x.k);
 /** Art einer Ausgabe → Abo-Schlüssel (die Vorabausgabe zählt zur Abendausgabe) */
 export const paperSubKey = (kind) => (PAPER_KEYS.includes(kind) ? kind : 'abend');
+/** Watchlist-Alarme: Arten von Ereignissen (je einzeln abwählbar), def = Vorgabe */
+export const WATCH_KINDS = [
+  { k: 'strategy', label: 'Strategiewechsel', def: true },
+  { k: 'ceo', label: 'Vorstandswechsel', def: true },
+  { k: 'phase', label: 'Neue Unternehmensphase', def: true },
+  { k: 'product', label: 'Produkttermin am nächsten Handelstag', def: true },
+  { k: 'activist', label: 'Aktivist steigt ein', def: true },
+  { k: 'guidance', label: 'Neuer Ausblick des Vorstands', def: true },
+  { k: 'press', label: 'Neue Ad-hoc- oder Pressemitteilung', def: true },
+];
+const WATCH_KEYS = WATCH_KINDS.map((x) => x.k);
+/** Für welche Werte: Depot und Watchlist (Vorgabe beide) */
+export const WATCH_SCOPES = [{ k: 'held', label: 'Werte in deinem Depot' }, { k: 'list', label: 'Werte auf deiner Watchlist' }];
+/** Zustellung: einzeln (bis zur Tagesgrenze, Rest gesammelt) oder nur eine Sammelmeldung zum Handelsschluss */
+export const WATCH_MODES = { live: 'Einzeln (Rest gesammelt)', daily: 'Nur gesammelt zum Schluss' };
+/** Ein Alarm dieser Art für diese Beziehung zum Wert (held: im Depot, list: auf der Watchlist) erwünscht? */
+export function watchWants(prefs, kind, { held = false, list = false } = {}) {
+  const w = prefs?.watch;
+  if (!w || w.k?.[kind] === false) return false;
+  return (held && w.held !== false) || (list && w.list !== false);
+}
+
+/** Lesehilfe „Zwischen den Zeilen“ unter Mitteilungen der Firmen: automatisch (Einsteiger), immer oder nie */
+export const AID_MODES = { auto: 'Automatisch (Stufe 1–3, Einsteiger-Modus)', on: 'Immer zeigen', off: 'Nie zeigen' };
+export const AID_MAX_LEVEL = 3;
+/** Lesehilfe zeigen? prefs normalisiert; level = Stufe des Spielers; simple = Einsteiger-Modus */
+export function aidOn(prefs, level, simple = false) {
+  const m = prefs?.aid ?? 'auto';
+  if (m === 'on') return true;
+  if (m === 'off') return false;
+  return !!simple || !(Number(level) > AID_MAX_LEVEL);
+}
+
 /** Hat der Spieler diese Ausgabe abonniert? (prefs normalisiert oder roh; fehlt die Angabe: Vorgabe) */
 export function paperSub(prefs, kind) {
   const k = paperSubKey(kind);
@@ -137,6 +173,8 @@ export function defaultPrefs() {
     scope: { interview: 'related', dm: 'sender' },   // dm: Team App (Vorschau im Push; Sperrbildschirm: Vorgabe nur Absender)
     quiet: { on: false, from: '22:00', to: '07:00', tz: null, toast: false },
     paper: Object.fromEntries(PAPER_KINDS.map((x) => [x.k, x.def])),   // Zeitungsausgaben im Abo
+    watch: { held: true, list: true, mode: 'live', k: Object.fromEntries(WATCH_KINDS.map((x) => [x.k, x.def])) },   // Watchlist-Alarme
+    aid: 'auto',   // Lesehilfe unter Mitteilungen der Firmen
   };
 }
 
@@ -159,6 +197,14 @@ export function normPrefs(raw) {
   if (Object.hasOwn(INTERVIEW_SCOPES, raw.scope?.interview)) out.scope.interview = raw.scope.interview;
   if (Object.hasOwn(DM_PREVIEWS, raw.scope?.dm)) out.scope.dm = raw.scope.dm;   // Team App
   if (raw.paper && typeof raw.paper === 'object') for (const k of PAPER_KEYS) if (typeof raw.paper[k] === 'boolean') out.paper[k] = raw.paper[k];
+  const w = raw.watch;
+  if (w && typeof w === 'object') {
+    if (typeof w.held === 'boolean') out.watch.held = w.held;
+    if (typeof w.list === 'boolean') out.watch.list = w.list;
+    if (Object.hasOwn(WATCH_MODES, w.mode)) out.watch.mode = w.mode;
+    if (w.k && typeof w.k === 'object') for (const k of WATCH_KEYS) if (typeof w.k[k] === 'boolean') out.watch.k[k] = w.k[k];
+  }
+  if (Object.hasOwn(AID_MODES, raw.aid)) out.aid = raw.aid;
   const q = raw.quiet;
   if (q && typeof q === 'object') {
     out.quiet.on = q.on === true;

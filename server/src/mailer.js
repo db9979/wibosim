@@ -145,6 +145,7 @@ const CATEGORY = {
   battle: ['Battle', 'Battles und Herausforderungen'], season: ['Saisonabschluss', 'Saisonergebnisse'],
   achievements: ['Erfolg freigeschaltet', 'Erfolge'], margin: ['Risikohinweis · Margin', 'Margin-Warnungen'],
   messages: ['Nachricht', 'Neue Nachrichten von Spielern'],
+  watch: ['Watchlist & Depot', 'Firmenereignisse zu Watchlist und Depot (Tageszusammenfassung)'],
 };
 /** Inhalt einer Benachrichtigungs-Mail (auch für Vorschau und Tests) */
 export function notifyMail(player, category, subject, text) {
