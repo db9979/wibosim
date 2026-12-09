@@ -12,7 +12,7 @@ import { copyText } from './invite.js';
 import { dayTs, datedDays } from './days.js';
 import {
   DEFAULT_URL, FEATURES, ANIM_KINDS, ANIM_GAP_MS, McpClient, normPair, normUrl, fitArgs, resultData, resultText, animationList, pickAnimations,
-  createThrottle, createSentSet, zoneOf, isoInZone, alertReminder, koNear, koNearReminder, marginReminder, pickDates, dateReminder, journalNote,
+  createThrottle, createSentSet, zoneOf, isoInZone, alertReminder, watchReminder, koNear, koNearReminder, marginReminder, pickDates, dateReminder, journalNote,
 } from './tabycore.js';
 
 const BRIDGE_ORIGINS = ['https://wibosim.metaluna9.i234.me', 'http://192.168.178.21:8080'];   // Standard der Brücke
@@ -20,7 +20,7 @@ const ERR_TOAST_GAP = 15 * 60_000;
 const MAX_QUEUE = 20;
 
 // ---------------------------------------------------------------- Einstellungen (nur dieses Gerät)
-const blank = () => ({ url: DEFAULT_URL, pair: '', paired: false, on: { alerts: true, dates: true, anim: true, journal: true }, map: {}, anims: [] });
+const blank = () => ({ url: DEFAULT_URL, pair: '', paired: false, on: { alerts: true, dates: true, watch: true, anim: true, journal: true }, map: {}, anims: [] });
 let cfg = { ...blank(), ...(store.get('taby', null) ?? {}) };
 cfg.on = { ...blank().on, ...cfg.on };
 const save = () => store.set('taby', cfg);
@@ -152,6 +152,10 @@ function wire() {
   on('fill', () => { if (active('anim')) run(() => play('fill')); });
   on('derivKO', () => { if (active('anim')) run(() => play('ko')); });
   on('alert', (m) => { if (active('alerts') && m.ch?.taby !== false) { const r = alertReminder(m); r.id += `:${day()}`; run(() => remind(r)); } });
+  // Firmenereignisse der Watchlist: nur, wenn der Weg „Taby“ für „Watchlist & Depot“ gewählt ist (m.ch vom Server)
+  const onWatch = (m) => { if (m.item?.kind === 'watch' && m.ch?.taby && active('watch')) { const r = watchReminder(m.item); if (r && !sent.has(r.id)) run(() => remind(r)); } };
+  on('inbox', onWatch);
+  on('notice', onWatch);
   on('marginWarning', (m) => { if (active('alerts')) run(() => remind(marginReminder(m, day()))); });
   // Ausfall-Meldungen an die Spielleitung (nur Admins bekommen sie; Server: src/sysalerts.js)
   on('sysAlert', (m) => { if (active('alerts') && m.id) run(() => remind({ id: `sys:${m.id}`, title: String(m.title ?? 'WiBoSim: Betrieb').slice(0, 120), text: String(m.text ?? '').slice(0, 400) })); });

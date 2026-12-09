@@ -696,6 +696,16 @@ stammen aus dem Spiel. Alle Aktionen nur angemeldet, über WebSocket oder `POST 
   `pressPaperFeiertag` + `pressPaperFeiertagAt` (10:00), `pressPaperMorgen` + `pressPaperMorgenMin` (30 min vor der Eröffnung,
   frühestens zur Vorbörse), `pressPaperLlm`, `pressPaperPerHour`, `pressPaperKeep` (Archiv: Ausgaben der letzten so vielen
   Kalendertage, Standard 8, höchstens 3 je Tag), `pressPaperMailWaitSec`.
+- **Firmen der Woche** (`kind: firmen`, `src/firmweek.js`): Wochenzeitung sonntags um `pressPaperFirmenAt` (11:00, im Turbo
+  keine), Schalter `pressPaperFirmen`. Bis zu 6 Geschichten aus den Unternehmen der Woche (Vorstandswechsel, Wende, Abstieg,
+  Lebenszyklus, Strategie, Umbau-Fortschritt, Aktivisten, Prognose angehoben/gesenkt, Produkttermine, Übernahmen), je Firma eine,
+  dazu Zeugnisse (beste/schwächste Vorstandsnote). Felder: `lead`, `comment`, `storyKeys` (`s1`…`s6`), je Geschichte
+  `{key, symbol, name, sector, topic, topicLabel, title, text, by, pol, weekChange, cont {weeks, prevTitle, since} | null}`,
+  `follow[{symbol, name, title, text}]` („Was wurde aus …?“ – Geschichten der Vorwoche ohne neues Ereignis), `grades[{symbol, name, grade, label, ceo}]`,
+  `week`, `index`, `indexLabel`. Geschichtsfäden über Wochen (`cont`, „Fortsetzung von letzter Woche“) stehen im Meta-Stand unter
+  `press.fw {key, threads, prev}`. Das Sprachmodell schreibt Aufmacher, Geschichten und Kommentar mit derselben Prüfung wie die
+  übrigen Ausgaben (Zahlen aus den Fakten, keine anderen Firmennamen); ohne Modell bleibt die Vorlage.
+  Abo: `notifyPrefs.paper.firmen` (Vorgabe an).
 
 ## Erlebnis: Während du weg warst, Leserbriefe, Saisonziele
 
@@ -1532,3 +1542,23 @@ Glossar-Beispiel) bekommen nur Daten der betroffenen Person und gehen nur an sie
 
 `paiPerHour`, `paiWeek`, `paiComment`, `paiCommentMin`, `paiCommentMax`, `paiReport`, `paiFundLetter`, `paiClanChronicle`,
 `paiLaud`, `paiCert`, `paiCertRarePct`, `paiExample`, `paiExamplePerDay`, `paiMsgCheck`.
+
+## Firmen-Steckbrief und Heute kompakt (`src/steckbrief.js`, Client `public/js/steckbrief.js`, `public/js/kompakt.js`)
+
+- `factCards` (`symbols[]`, höchstens 40; auch `symbol`) → `{facts: {day, on, cards[]}}` – nur lesen, sehr billig. Je Computerfirma
+  (Spielerfirmen, Fonds und andere Anlageklassen fehlen) eine Karte `{symbol, name, sector, phase {key, label, since},
+  strategy {key, label, since, uncertain}, ceo {name, since, years, grade {grade, label, season} | null, cred {score, label} | null},
+  umbau {stage, of: 4, label, mid, done, ok, nextDay, start} | null, activist {fund, stakePct, demand, since, route, text} | null,
+  guidance {year, lo, hi, status, day, change {day, dir, lo, hi, fromLo, fromHi} | null} | null, dates[{kind, label, day, dayIn, ts, when, ...}], day}`.
+  `dates` sind die nächsten drei Termine (`earnings`, `agm`, `product`, `invday`). Schalter `factCards` (Gruppe „Unternehmen:
+  Strategie & Vorstand“); aus → `on: false`, keine Karten. Der Client hält die Karten je Handelstag zwischengespeichert
+  (`localStorage factCache`) und fragt gebündelt (40 ms) nach.
+- `todayWidget` → `{widget: {day, when, held, watch, dates[{..., symbol, name, mark: Depot|Watchlist}], events[{symbol, kind, tag,
+  title, day, ts, name, mark}]}}` – die nächsten 3 Termine eigener Werte (Depot und Watchlist, auch Dividende `exdiv`) und die
+  jüngsten Firmenereignisse dieser Werte (Watchlist-Alarme des Tages, Mitteilungen der Firmen).
+- Firmenporträt: `portrait.facts` = Karte wie oben (oben im Porträt), `null` bei Spielerfirmen oder ohne Schalter.
+- App: Ansicht `#kompakt` („Heute kompakt“, erste Verknüpfung im PWA-Manifest), Steckbrief in der Watchlist (aufklappbare Zeile),
+  als Popover beim Überfahren von Kürzeln (Maus) bzw. als Blatt nach langem Tippen (Touch).
+- Infomonitor: zuschaltbare Seite `heute` („Heute: Termine & Watchlist“, `src/eink/widgetpage.js`).
+- Taby: Watchlist-Ereignisse (`inbox`/`notice` mit `item.kind = 'watch'` und `ch.taby`) → Erinnerung `reminders_create`; Weg „Taby“ in der
+  Kategorie „Watchlist & Depot: Firmenereignisse“ (Vorgabe aus), Schalter „Watchlist-Ereignisse“ in den Taby-Einstellungen.

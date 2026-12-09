@@ -28,6 +28,7 @@ import { ROUND_KEY } from './kistyle.js';
 import { kiIssue, REAL } from './kicheck.js';
 import { STAGE_LABELS } from './politics.js';
 import { pressSection as budgetSection } from './budget.js';
+import { FW_KIND, FW_JOBS, firmenSlot, buildFirmWeek } from './firmweek.js';   // Wochenzeitung „Firmen der Woche“
 
 export const PAPER_NAME = 'Die Schlussglocke';
 export const PAPER_CLAIM = 'Abendblatt für Börse und Wirtschaft in Wiborien';
@@ -59,9 +60,10 @@ export const EDITIONS = {
   sonntag: { label: 'Sonntagsausgabe', claim: 'Sonntagsausgabe: was die neue Woche in Wiborien bringt' },
   feiertag: { label: 'Feiertagsausgabe', claim: 'Feiertagsausgabe: Die Börse in Wiborien ruht' },
   morgen: { label: 'Morgenausgabe', claim: 'Morgenausgabe: kurz vor der Eröffnung' },
+  firmen: { label: 'Firmen der Woche', claim: 'Wochenzeitung: die Geschichten aus den Unternehmen von Wiborien' },
 };
 /** Ausgaben nach Kalender (tick); Abend/Vorab entstehen zum Handelsschluss */
-export const SPECIAL_KINDS = ['wochenende', 'sonntag', 'feiertag', 'morgen'];
+export const SPECIAL_KINDS = ['wochenende', 'sonntag', 'feiertag', 'morgen', FW_KIND];
 const isDaily = (x) => !x?.kind || x.kind === 'abend' || x.kind === 'vorab';
 /** Schalter und Uhrzeit je Art in den Einstellungen */
 const KIND_CFG = { wochenende: ['pressPaperWochenende', 'pressPaperWochenendeAt', [10, 0]], sonntag: ['pressPaperSonntag', 'pressPaperSonntagAt', [18, 0]], feiertag: ['pressPaperFeiertag', 'pressPaperFeiertagAt', [10, 0]] };
@@ -129,6 +131,7 @@ const SPECIAL_JOBS = {
   morgen: {
     lead: ['Schreibe den Text zum Aufmacher der Morgenausgabe in zwei bis drei kurzen Sätzen: Meldungen der Nacht und vorbörsliche Indikation.', 'Aufmacher'],
   },
+  [FW_KIND]: FW_JOBS,   // Firmen der Woche (firmweek.js): Aufmacher, Geschichten s1–s6, Kommentar
 };
 /** Aufgaben des Modells für eine Ausgabe */
 const jobsOf = (kind) => SPECIAL_JOBS[kind] ?? PAPER_JOBS;
@@ -295,6 +298,8 @@ export class Press {
     for (const x of this.issues) if (SPECIAL_KINDS.includes(x.kind) && !(this.sched[x.kind] >= x.date)) this.sched[x.kind] = x.date;
     /** Wochenbasis für den Wochenrückblick: {key (Woche), from (Handelstag), days, idx {Index → Stand}, px {Symbol → Kurs}} */
     this.wk = sv?.wk && typeof sv.wk === 'object' ? sv.wk : null;
+    /** Erzählfäden der Wochenzeitung „Firmen der Woche“ je Firma (firmweek.js): {key, threads, prev} */
+    this.fw = sv?.fw && typeof sv.fw === 'object' ? sv.fw : null;
     this.lastMin = null;           // zuletzt geprüfte Minute (tick)
     this.pending = new Set();      // Meldungen, deren Text gerade beim Modell liegt (nur im Speicher)
     this.ready = Promise.resolve(null);
@@ -306,7 +311,7 @@ export class Press {
 
   get cfg() { return settings.game; }
   get llm() { return this.g.llm; }
-  snapshot() { return { nr: this.nr, issues: this.issues, sched: this.sched, wk: this.wk }; }
+  snapshot() { return { nr: this.nr, issues: this.issues, sched: this.sched, wk: this.wk, fw: this.fw }; }
 
   /** Kalendertag (Zeitzone der Börse, im Turbo „T…“) eines Zeitpunkts */
   #dateOf(ts) {
@@ -432,6 +437,13 @@ export class Press {
     const min = Math.floor(now / 60_000);
     if (min === this.lastMin) return null;
     this.lastMin = min;
+    // Firmen der Woche (sonntags, eigene Uhrzeit, firmweek.js): unabhängig von der Sonntagsausgabe
+    const fws = firmenSlot(this.cfg, now, this.g.clock?.turbo);
+    if (fws && this.sched[FW_KIND] !== fws.date) {
+      this.sched[FW_KIND] = fws.date;
+      this.g.metaDirty = true;
+      return this.publish({ kind: FW_KIND, now, date: fws.date });
+    }
     const slot = paperSlot(this.cfg, now, this.g.clock?.turbo);
     if (!slot || this.sched[slot.kind] === slot.date) return null;
     if (slot.kind === 'morgen' && !['preopen', 'opening'].includes(this.g.market?.phase)) return null;
@@ -605,7 +617,7 @@ export class Press {
       id: `${season}-${kind}-${date}`, day: g.day, season, date, ts: now, kind, edition: EDITIONS[kind].label, claim: EDITIONS[kind].claim,
       name: PAPER_NAME, by: 'vorlage', close: g.market?.phase === 'closed',
     };
-    const build = { wochenende: this.#buildWeekend, sonntag: this.#buildSunday, feiertag: this.#buildHoliday, morgen: this.#buildMorning }[kind];
+    const build = { wochenende: this.#buildWeekend, sonntag: this.#buildSunday, feiertag: this.#buildHoliday, morgen: this.#buildMorning, [FW_KIND]: this.#buildFirmen }[kind];
     const { issue, facts } = build.call(this, base);
     facts.ausgabe = EDITIONS[kind].label;
     facts.aufmacher = { thema: issue.lead.title, text: issue.lead.text };
@@ -885,6 +897,14 @@ export class Press {
     return null;
   }
 
+  /** Firmen der Woche (firmweek.js): Geschichten der Woche mit Fortsetzungen; der Fadenzustand wird hier fortgeschrieben */
+  #buildFirmen(base) {
+    const weekKey = this.g.clock.localDay(base.ts).week;
+    const r = buildFirmWeek(this.g, base, { fw: this.fw, wk: this.wk, weekKey });
+    this.fw = r.fw;
+    return { issue: r.issue, facts: r.facts };
+  }
+
   /** Börsenfreier Werktag: Rückblick auf den letzten Handelstag, Meldungen seither, nächster Handelstag */
   #buildHoliday(base) {
     const g = this.g, now = base.ts;
@@ -990,6 +1010,7 @@ export class Press {
     for (const b of issue.briefs ?? []) names.add(b.symbol);
     if (issue.lead.symbol) names.add(issue.lead.symbol);
     if (issue.feature?.symbol) names.add(issue.feature.symbol);
+    for (const k of issue.storyKeys ?? []) if (issue[k]?.symbol) names.add(issue[k].symbol);   // Firmen der Woche
     // Namen aus Meldungstiteln (z. B. Käufer bei Fusionen) dürfen vorkommen – sie stehen in den Fakten
     const forbid = this.#names(names).filter((nm) => !data.includes(nm));
     const [task, label] = jobsOf(issue.kind)[key];

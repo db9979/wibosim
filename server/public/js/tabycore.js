@@ -10,6 +10,7 @@ export const FEATURES = {
   alerts: { label: 'Kursalarme', desc: 'Ausgelöster Kursalarm, Turbo nahe Knock-out, Margin-Warnung → sofort eine Erinnerung.' },
   dates: { label: 'Börsentermine', desc: 'Zahlen, Hauptversammlungen und Fälligkeiten deiner Werte (Depot, Merkliste) → Erinnerung mit Uhrzeit.' },
   anim: { label: 'Animationen', desc: 'Ausgeführte Order, Knock-out, Aufstieg in der Rangliste → Animation auf Taby (höchstens alle 20 s).' },
+  watch: { label: 'Watchlist-Ereignisse', desc: 'Vorstandswechsel, Aktivisten, neuer Ausblick, Produkttermine deiner Watchlist- und Depotwerte → Erinnerung (wenn unter Benachrichtigungen bei „Watchlist & Depot“ der Weg Taby an ist).' },
   journal: { label: 'Börsentagebuch', desc: 'Nach Handelsschluss einmal am Tag eine Notiz mit Depotwert, Tages-G/V, Positionen, Rang und Orders.' },
 };
 export const ANIM_KINDS = { fill: 'Ausgeführte Order', ko: 'Knock-out', rank: 'Rangaufstieg' };
@@ -305,6 +306,12 @@ export function alertReminder(m) {
   }
   return { id: `alert:${m.symbol}:${m.target}:${m.dir}`, title: `WiBoSim: ${m.symbol} ${up ? '≥' : '≤'} ${px(m.target)} – jetzt ${px(m.price)}`,
     text: `Kursalarm ausgelöst: ${m.symbol} ist ${up ? 'über' : 'unter'} ${px(m.target)} ${up ? 'gestiegen' : 'gefallen'} (aktuell ${px(m.price)}).${m.note ? ` Notiz: ${String(m.note).slice(0, 120)}` : ''}` };
+}
+/** Firmenereignis der Watchlist (Posteingang/Hinweis kind „watch“, watchalerts.js) → Erinnerung; Dubletten über die Meldungs-Id */
+export function watchReminder(item) {
+  if (!item || item.kind !== 'watch') return null;
+  const key = item.id ?? `${item.action?.symbol ?? ''}:${String(item.title ?? '').slice(0, 60)}`;
+  return { id: `watch:${key}`, title: `WiBoSim: ${String(item.title ?? 'Watchlist-Ereignis')}`.replace(/\s+/g, ' ').slice(0, 120), text: String(item.text ?? '').slice(0, 400) };
 }
 /** Turbos mit weniger als `limit` Abstand zur Knock-out-Schwelle (Hauptdepot) */
 export function koNear(portfolio, limit = 0.03) {

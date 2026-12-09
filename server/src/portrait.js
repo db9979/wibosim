@@ -21,6 +21,7 @@ import { cleanText } from './llmhub.js';
 import { kiIssue, REAL } from './kicheck.js';
 import { KiSaver } from './kisave.js';
 import { revenueKind, REVENUE_LABEL } from './margins.js';
+import { factCard } from './steckbrief.js';   // Firmen-Steckbrief oben im Porträt
 
 export const P_FAZIT = 'prtFazit';
 const SAVE_KEY = 'prtFazit';
@@ -273,6 +274,8 @@ export class Portrait {
       strategy: !s.firm && !delisted ? safe(() => g.npcStrat?.view?.(s)) ?? null : null,
       // NPC-Firma (npcguide.js): Jahresprognose, Glaubwürdigkeit des Vorstands, Ziele vom Investorentag
       guidance: !s.firm && !delisted ? safe(() => g.npcGuide?.view?.(s)) ?? null : null,
+      // NPC-Firma (steckbrief.js): Steckbrief mit Phase, Strategie, Vorstand, Umbau, Aktivist, Prognose, nächsten Terminen
+      facts: !s.firm && !delisted && g.cfg.factCards !== false ? safe(() => factCard(g, s)) ?? null : null,
       price: {
         series: bars.map((b) => [b[0], b[1]]), index: idxHist.filter((p) => p[0] >= firstDay), sector: sectorLine,
         year: hiLo(yearBars), season: hiLo(seasonBars), vola: fin(volaOf(closes.slice(-yearDays - 1), yearDays), 4), volaNow: delisted ? null : fin(safe(() => g.econ.volNow(s)), 4),

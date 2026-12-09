@@ -1,0 +1,111 @@
+/* Firmen-Steckbrief (js/steckbrief.js), Wochenzeitung „Firmen der Woche“ (js/press.js) und Heute kompakt (js/kompakt.js).
+   Eigene Datei, damit style.css nicht weiter wächst; nutzt nur die Farbvariablen aus style.css (Dunkel, Hell, Börse). */
+
+/* ---------- Steckbrief-Karte */
+.sb-card { display: grid; gap: 8px; font-size: 13px; line-height: 1.4; min-width: 0; }
+.sb-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sb-top-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-sym { color: var(--muted); font-size: 12px; font-weight: 600; }
+.sb-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.sb-chip { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: var(--r-pill); background: var(--panel3); color: var(--text); white-space: nowrap; }
+.sb-chip .ico { width: 12px; height: 12px; }
+.sb-ph-jung { background: color-mix(in srgb, var(--violet) 22%, transparent); color: var(--violet); }
+.sb-ph-wachstum { background: color-mix(in srgb, var(--up) 18%, transparent); color: var(--up); }
+.sb-ph-reif { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--info); }
+.sb-ph-niedergang { background: color-mix(in srgb, var(--down) 16%, transparent); color: var(--down); }
+.sb-ph-erneuerung { background: color-mix(in srgb, var(--gold) 20%, transparent); color: var(--gold); }
+.sb-unc { background: color-mix(in srgb, var(--gold) 16%, transparent); color: var(--gold); }
+.sb-act { background: color-mix(in srgb, var(--down) 12%, transparent); color: var(--down-soft); }
+.sb-kv { display: grid; gap: 3px; margin: 0; }
+.sb-kv > div { display: grid; grid-template-columns: 74px 1fr; gap: 8px; align-items: baseline; }
+.sb-kv dt { color: var(--muted); font-size: 12px; }
+.sb-kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.sb-grade { font-weight: 700; }
+.sb-meta { display: block; font-size: 12px; color: var(--muted); }
+.sb-chip small { font-weight: 500; opacity: .8; font-size: 11px; }
+/* Tabellen setzen <small> teils als eigene Zeile ohne Umbruch (.pg-watch) – in der Karte nicht */
+.sb-card small { display: inline; white-space: normal; }
+.sb-steps { display: inline-flex; gap: 2px; vertical-align: middle; }
+.sb-steps i { width: 14px; height: 6px; border-radius: 3px; background: var(--panel3); border: 1px solid var(--line); }
+.sb-steps i.on { background: var(--accent); border-color: var(--accent); }
+.sb-steps i.on.ok { background: var(--up); border-color: var(--up); }
+.sb-steps i.on.bad { background: var(--down); border-color: var(--down); }
+.sb-next { border-top: 1px solid var(--line); padding-top: 6px; }
+.sb-next-h { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 700; margin-bottom: 2px; }
+.sb-dates { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.sb-dates li { display: grid; grid-template-columns: 76px 16px 1fr; gap: 6px; align-items: center; }
+.sb-d-w { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sb-dates .ico { color: var(--muted); }
+.sb-none { margin: 2px 0; }
+.sb-wide .sb-kv > div { grid-template-columns: 110px 1fr; }
+.prt-facts .sb-card { font-size: 14px; }
+@media (min-width: 761px) { .prt-facts .sb-wide { grid-template-columns: 1fr 1fr; column-gap: 24px; } .prt-facts .sb-wide .sb-chips { grid-column: 1 / -1; } .prt-facts .sb-wide .sb-next { border-top: 0; padding-top: 0; } }
+
+/* Einblendung an Kürzeln (Maus) */
+.sb-pop { position: absolute; z-index: 90; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: 0 10px 32px var(--shadow-lg); padding: 12px; width: min(380px, calc(100vw - 16px)); }
+
+/* Watchlist: Knopf und aufgeklappte Zeile */
+.sb-tog { width: 24px; height: 24px; min-height: 0; padding: 0; margin-right: 4px; vertical-align: middle; border-radius: 50%; color: var(--muted); background: transparent; border: 1px solid var(--line); display: inline-grid; place-items: center; cursor: pointer; }
+.sb-tog:hover, .sb-tog[aria-expanded="true"] { color: var(--accent); border-color: var(--accent); }
+.sb-tog[aria-expanded="true"] { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+@media (pointer: coarse) { .sb-tog { width: 32px; height: 32px; } }
+tr.sb-row > td { background: var(--panel2); padding: 10px 12px; border-top: 0; white-space: normal; }
+tr.sb-row .sb-slot { position: sticky; left: 0; max-width: min(760px, calc(100vw - 56px)); }
+tr.sb-row .sb-card { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); column-gap: 24px; align-items: start; }
+tr.sb-row .sb-chips { grid-column: 1 / -1; }
+tr.sb-row td, tr.sb-row td * { text-align: left; }
+.sb-hint { margin-top: 4px; }
+
+/* Blatt von unten (Handy, langer Druck auf ein Kürzel) */
+.sb-sheet { padding: 18px 16px 14px; }
+.sb-sheet-act { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+@media (max-width: 760px) {
+  .modal-bg:has(> .sb-sheet) { align-items: flex-end; padding: 0; }
+  .modal.sb-sheet { width: 100%; max-width: none; border-radius: var(--r-lg) var(--r-lg) 0 0; padding-bottom: max(14px, var(--safe-b)); max-height: 80dvh; animation: sb-up .18s ease-out; }
+}
+@keyframes sb-up { from { transform: translateY(30px); opacity: .4; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .modal.sb-sheet { animation: none; } }
+
+/* ---------- Wochenzeitung „Firmen der Woche“ */
+.pr-fw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 14px; margin-top: 12px; }
+.pr-fw-story { border-top: 3px solid var(--line); padding-top: 8px; min-width: 0; }
+.pr-fw-story.pos { border-top-color: var(--up); }
+.pr-fw-story.neg { border-top-color: var(--down); }
+.pr-fw-head { display: flex; gap: 8px; align-items: flex-start; }
+.pr-fw-logo { background: none; border: 0; padding: 0; cursor: pointer; flex: none; }
+.pr-fw-cont { display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--gold); margin-bottom: 2px; }
+.pr-fw-topic { color: var(--muted); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
+.pr-fw-grades { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pr-fw-grades ul { list-style: none; margin: 0; padding: 0; }
+.pr-fw-grades li { display: flex; justify-content: space-between; gap: 6px; padding: 2px 0; border-bottom: 1px solid var(--row-line); }
+.pr-fw-follow li { margin-bottom: 4px; }
+@media (max-width: 520px) { .pr-fw-grades { grid-template-columns: 1fr; } }
+.pr-k-firmen { color: var(--violet); }
+
+/* ---------- Heute kompakt (#kompakt) */
+body[data-view="kompakt"] #v-kompakt { display: block; }
+.kp { max-width: 560px; margin: 0 auto; padding: 4px 0 24px; display: grid; gap: 14px; }
+.kp-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.kp-k { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.kp-h { font-size: var(--fs-xl); line-height: 1.15; }
+.kp-ix { margin: 0; font-size: 14px; }
+.kp-sec { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 12px; }
+.kp-sh { font-size: 15px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.kp-sh small { font-weight: 400; font-size: 12px; margin-left: auto; }
+.kp-dates, .kp-evs { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.kp-row { width: 100%; display: grid; grid-template-columns: 74px 30px 1fr auto auto; gap: 10px; align-items: center; text-align: left; background: var(--panel2); border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px; color: var(--text); font: inherit; cursor: pointer; min-height: 56px; }
+.kp-row:hover { border-color: var(--accent); }
+.kp-when { font-weight: 800; font-size: 15px; font-variant-numeric: tabular-nums; }
+.kp-t { display: grid; min-width: 0; }
+.kp-t b { font-size: 15px; }
+.kp-t small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kp-row .ico { color: var(--muted); }
+.kp-mark { font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: var(--r-pill); border: 1px solid var(--line); color: var(--muted); }
+.kp-mark.kp-depot { border-color: var(--accent); color: var(--accent); }
+.kp-ev { width: 100%; display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: start; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--row-line); padding: 6px 0; color: var(--text); font: inherit; cursor: pointer; }
+.kp-ev-t { min-width: 0; }
+.kp-tag { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--accent); }
+.kp-empty { margin: 4px 0; }
+.kp-foot { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0; }
+.kp-foot small { margin-left: auto; }
+@media (max-width: 420px) { .kp-row { grid-template-columns: 62px 26px 1fr auto; } .kp-row > .ico { display: none; } .kp-t small { white-space: normal; } }

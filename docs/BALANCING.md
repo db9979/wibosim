@@ -3510,3 +3510,37 @@ Tests: `calfeed.test.js` (Format zurückgelesen: CRLF, Faltung an 75 Oktetten oh
 UIDs; Filter; keine Stückzahlen/Kontostände; Schlüssel erzeugen, erneuern, beenden; gesperrt/gelöscht; am echten Server
 ohne Sitzung, HEAD, 304, 404). Zusätzlich gegen eine unabhängige iCalendar-Bibliothek (Python `icalendar`) gelesen: 93
 Termine, alle UIDs eindeutig.
+
+## 52. Steckbrief, Wochenzeitung, Widgets (2026-12-09)
+
+Alles in diesem Abschnitt liest nur – kein Kurs, keine Wahrscheinlichkeit und kein Ertrag ändert sich. Ziel: die Firmen-
+geschichten der Computerfirmen (Abschnitte 42 bis 47) dort zeigen, wo gehandelt wird, statt nur im Porträt.
+
+**Firmen-Steckbrief** (`src/steckbrief.js`, Schalter `factCards`): eine Karte je Computerfirma mit Phase, Strategie (mit
+„unsicher“, solange ein Wechsel offen ist), Vorstandsvorsitz (Amtszeit in Jahren, letzte Zeugnisnote, Glaubwürdigkeit),
+Umbau-Stufe (1–4: angekündigt, Sonderaufwand, erste Wirkung, Ergebnis), aktivistischem Großaktionär (Anteil, Forderung),
+Jahresprognose (Spanne, Stand, letzte Änderung mit Richtung) und den nächsten drei Terminen (Quartalszahlen, Hauptversammlung,
+Produkttermin, Investorentag). Kosten: eine Karte liest nur vorhandene Zustände – 40 Karten (Obergrenze je Abruf) in rund
+2 ms. Der Client fragt gebündelt und hält die Karten je Handelstag; eine volle Watchlist kostet damit einen Abruf am Tag.
+Spielerfirmen bekommen keine Karte (ihre Lage steht in der öffentlichen Firmenansicht).
+
+**Firmen der Woche** (`src/firmweek.js`, `pressPaperFirmen`, sonntags `pressPaperFirmenAt` 11:00; im Turbo keine Ausgabe):
+Ereignisse der Handelswoche mit Gewicht – Wende und Übernahme 4, Übernahmeangebot 3,8, Aktivist 3 bis 3,2, Vorstandswechsel 3,
+Umbau-Ergebnis 3, Abstieg 2,5, Prognoseänderung 2, Umbau-Zwischenstufe 1,8, Produkttermin 1,5, Phase 1,2. Je Firma zählt das
+stärkste Ereignis voll, jedes weitere mit 35 %; eine Fortsetzung aus der Vorwoche bekommt +0,6, damit Geschichten nicht nach
+einer Woche abreißen, eine große neue Geschichte eine alte aber verdrängt. Höchstens 6 Geschichten, je Firma eine. Fäden
+werden 6 Wochen ohne Ereignis behalten; Geschichten der Vorwoche ohne neue Ereignisse erscheinen (höchstens 4) unter „Was
+wurde aus …?“. Zeugnisse: beste und schwächste Note, wenn in der Woche welche erschienen sind. Texte: Vorlage sofort; das
+Sprachmodell (Zweck wie die übrigen Ausgaben) ersetzt Aufmacher, Geschichten und Kommentar nur nach derselben Prüfung –
+jede Zahl aus den Fakten, nur die Firmen der Ausgabe.
+
+**Widgets**: „Heute kompakt“ (App-Ansicht `#kompakt`, erste Verknüpfung im PWA-Manifest) und die Infomonitor-Seite `heute`
+zeigen die nächsten 3 Termine eigener Werte (Depot und Watchlist als Marke, nach Zeit sortiert) und die jüngsten 6 bzw. 8
+Ereignisse. Die E-Ink-Seite trägt keine Countdowns (Tag statt „in 3 h“), damit das Bild nur bei neuen Terminen oder
+Ereignissen neu gezeichnet wird; Takt „mittel“ (höchstens alle 15 Minuten). Taby bekommt Watchlist-Ereignisse nur, wenn der
+Weg „Taby“ in der Kategorie „Watchlist & Depot“ gewählt ist (Vorgabe aus) – die Kategorie ist ohnehin auf wenige Hinweise
+am Tag gedrosselt (Abschnitt 47).
+
+Tests: `steckbrief.test.js` (Karten, Obergrenze, Spielerfirmen ohne Karte, Schalter, Termine, Heute kompakt, Aktionen über
+REST, Manifest), `firmweek.test.js` (Zeitfenster, Fortsetzung über zwei Wochen, „Was wurde aus …?“, Ausgabe in der Zeitung,
+Abo-Schlüssel, Mail), `einkwidget.test.js` (Modell stabil, SVG mit Terminen und Ereignissen, leere Seite).

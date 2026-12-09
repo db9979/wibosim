@@ -189,6 +189,7 @@ const GAME_SCHEMA = {
   npcActPressureChance: [35, { group: 'Unternehmen: Strategie & Vorstand', label: 'Aktivisten ohne Hauptversammlung: Chance, dass der Vorstand nachgibt (mit Sperrfrist der Strategie)', unit: '%', min: 0, max: 100 }],
   npcActExitDays:  [10, { group: 'Unternehmen: Strategie & Vorstand', label: 'Aktivisten: Ausstieg nach Erfolg oder Scheitern nach', unit: 'Handelstage', min: 0, max: 120 }],
   npcReview:       [true, { group: 'Unternehmen: Strategie & Vorstand', label: 'Vorstandszeugnis je NPC-Firma zum Saisonende (Schulnote 1–6)' }],
+  factCards:       [true, { group: 'Unternehmen: Strategie & Vorstand', label: 'Firmen-Steckbrief: kompakte Karte je NPC-Firma (Phase, Strategie, Vorstand, Umbau, Aktivist, Prognose, nächste Termine) in Watchlist, Porträt und als Einblendung an Kürzeln' }],
   npcReviewLlm:    [true, { group: 'Unternehmen: Strategie & Vorstand', label: 'Vorstandszeugnis: Text vom Sprachmodell formulieren lassen (sonst Vorlage) – braucht die KI-Auswertung' }],
   npcReviewPerHour:[10, { group: 'Unternehmen: Strategie & Vorstand', label: 'Vorstandszeugnis: höchstens so viele Anfragen ans Sprachmodell', unit: 'je Std.', min: 0, max: 200 }],
   // Spieler & Saison
@@ -572,6 +573,8 @@ const GAME_SCHEMA = {
   pressPaperWochenendeAt: ['10:00', { group: 'KI-Funktionen', label: 'Börsenzeitung: Wochenendausgabe erscheint samstags um (Zeitzone der Börse)', unit: 'Uhrzeit', pattern: /^([01]\d|2[0-3]):[0-5]\d$/ }],
   pressPaperSonntag: [true, { group: 'KI-Funktionen', label: 'Börsenzeitung: Sonntagsausgabe (Vorschau auf die Woche)' }],
   pressPaperSonntagAt: ['18:00', { group: 'KI-Funktionen', label: 'Börsenzeitung: Sonntagsausgabe erscheint sonntags um (Zeitzone der Börse)', unit: 'Uhrzeit', pattern: /^([01]\d|2[0-3]):[0-5]\d$/ }],
+  pressPaperFirmen: [true, { group: 'KI-Funktionen', label: 'Börsenzeitung: Wochenzeitung „Firmen der Woche“ am Sonntag (Vorstandswechsel, Wenden, Aktivisten, Prognosen, Produkte, Übernahmen, Zeugnisse – mit Fortsetzungen)' }],
+  pressPaperFirmenAt: ['11:00', { group: 'KI-Funktionen', label: 'Börsenzeitung: „Firmen der Woche“ erscheint sonntags um (Zeitzone der Börse)', unit: 'Uhrzeit', pattern: /^([01]\d|2[0-3]):[0-5]\d$/ }],
   pressPaperFeiertag: [true, { group: 'KI-Funktionen', label: 'Börsenzeitung: Feiertagsausgabe an börsenfreien Werktagen' }],
   pressPaperFeiertagAt: ['10:00', { group: 'KI-Funktionen', label: 'Börsenzeitung: Feiertagsausgabe erscheint um (Zeitzone der Börse)', unit: 'Uhrzeit', pattern: /^([01]\d|2[0-3]):[0-5]\d$/ }],
   pressPaperMorgen:  [true, { group: 'KI-Funktionen', label: 'Börsenzeitung: Morgenausgabe an Handelstagen in der Vorbörse (Spieler abonnieren sie einzeln, ab Werk aus)' }],

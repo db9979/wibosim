@@ -45,9 +45,11 @@ import { wireMessages } from './js/appmessages.js';
 import { initFirm, showFirm, firmLogoSource } from './js/firm.js';
 import { initImgUpload } from './js/imgupload.js';   // eigene Bilder: Avatar, Firmenlogo
 import { initInfomonitor } from './js/infomonitor.js';   // E-Ink-Infomonitor (Xteink X3)
+import { initFacts } from './js/steckbrief.js';   // Firmen-Steckbrief: Watchlist, Einblendung an Kürzeln, Porträt
+import { showKompakt } from './js/kompakt.js';   // Heute kompakt (Kurzbefehl auf dem Home-Bildschirm)
 
 const PHASE_SHORT = { closed: 'Börse geschlossen', preopen: 'Vorbörse', opening: 'Eröffnungsauktion', continuous: 'Fortlaufender Handel', closing: 'Schlussauktion' };
-const VIEWS = ['heute', 'markt', 'handeln', 'depot', 'termine', 'parlament', 'battles', 'clans', 'gruender', 'fortschritt', 'community', 'post', 'news', 'hilfe', 'mehr'];
+const VIEWS = ['heute', 'kompakt', 'markt', 'handeln', 'depot', 'termine', 'parlament', 'battles', 'clans', 'gruender', 'fortschritt', 'community', 'post', 'news', 'hilfe', 'mehr'];
 const isMobile = () => matchMedia('(max-width: 760px)').matches;
 let tourRunning = false;
 
@@ -79,6 +81,7 @@ function go(view, opt = {}) {
   }
   navFitCurrent();
   if (view === 'heute') showToday();
+  else if (view === 'kompakt') showKompakt();
   else if (view === 'markt' || view === 'handeln') { tradeHooks.renderMarketList(); tradeHooks.renderStock(); tradeHooks.renderBook(); tradeHooks.drawChart(); tradeHooks.renderStabs(); tradeHooks.updateTicket(); }
   else if (view === 'depot') showDepot();
   else if (view === 'termine') showTermine();
@@ -419,6 +422,7 @@ async function main() {
   initTaby();
   initUnlocks(go);   // Stufen: Funktionen schrittweise freischalten (unlockui.js)
   initPortrait();    // Firmenporträt (portrait.js): Knöpfe data-prt, Adresse #firma/SYM
+  initFacts();       // Firmen-Steckbrief (steckbrief.js)
   sub('tutorial', () => runTour());
   sub('profile', () => { renderUser(); if (S.view === 'mehr') renderMore(); });
   sub('inbox dms', () => { if (S.view === 'mehr') renderMore(); });
