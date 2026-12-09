@@ -106,9 +106,9 @@ test('Erscheinen: genau einmal je Art und Tag, auch nach Neustart; Morgenausgabe
 
 test('Abo je Art: Vorgaben, Prüfung, Hinweis nur bei abonnierter Ausgabe', async () => {
   const d = defaultPrefs();
-  assert.deepEqual(d.paper, { abend: true, wochenende: true, sonntag: true, feiertag: true, morgen: false });
+  assert.deepEqual(d.paper, { abend: true, wochenende: true, sonntag: true, feiertag: true, morgen: false, firmen: true });
   const n = normPrefs({ paper: { morgen: true, wochenende: false, abend: 'ja', fremd: true } });
-  assert.deepEqual(n.paper, { abend: true, wochenende: false, sonntag: true, feiertag: true, morgen: true });
+  assert.deepEqual(n.paper, { abend: true, wochenende: false, sonntag: true, feiertag: true, morgen: true, firmen: true });
   assert.equal(paperSub(null, 'morgen'), false);
   assert.equal(paperSub(null, 'vorab'), true, 'Vorabausgabe zählt zur Abendausgabe');
   const pr = normPrefs({ c: { paper: { toast: true, inbox: true } }, paper: { wochenende: false } });

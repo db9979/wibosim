@@ -372,7 +372,7 @@ export function urgentSecs(secs, st, urgent) {
 export const PAGE_PACE = Object.freeze({
   markt: 'live', merkliste: 'live', kurse: 'live', gross: 'live', battle: 'live', abendhandel: 'live',
   meldungen: 'mittel', benachrichtigungen: 'mittel', firma: 'mittel', aufgaben: 'mittel', boersennews: 'mittel', chef: 'mittel', briefing: 'ruhig', abend: 'ruhig', bedienung: 'ruhig', gesten: 'ruhig',
-  termine: 'ruhig', rangliste: 'mittel', depotdetail: 'live', woche: 'ruhig', [AWARD_PAGE]: 'mittel',
+  termine: 'ruhig', rangliste: 'mittel', depotdetail: 'live', woche: 'ruhig', heute: 'mittel', [AWARD_PAGE]: 'mittel',
 });
 export const PACE_MIN_SECS = Object.freeze({ live: 0, mittel: 900, ruhig: 1800 });
 export const CHARGE_SECS = Object.freeze({ live: 90, mittel: 300, ruhig: 900 });

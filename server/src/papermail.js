@@ -12,7 +12,7 @@ const plain = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 
 /** Textteile der Ausgaben (Reihenfolge in der Mail); Abend: market, politics …; weitere Arten: eigene Rubriken */
 const TEXT_KEYS = ['week', 'review', 'night', 'market', 'weekend', 'monday', 'politics', 'players', 'events', 'budget', 'feature', 'next'];
-const KIND_LABEL = { abend: 'Abendausgabe', vorab: 'Vorabausgabe', wochenende: 'Wochenendausgabe', sonntag: 'Sonntagsausgabe', feiertag: 'Feiertagsausgabe', morgen: 'Morgenausgabe' };
+const KIND_LABEL = { abend: 'Abendausgabe', vorab: 'Vorabausgabe', wochenende: 'Wochenendausgabe', sonntag: 'Sonntagsausgabe', feiertag: 'Feiertagsausgabe', morgen: 'Morgenausgabe', firmen: 'Firmen der Woche' };
 /** Bezeichnung der Ausgabe („Wochenendausgabe“) – gespeichert an der Ausgabe, ältere nach Art */
 export const editionOf = (x) => x?.edition ?? KIND_LABEL[x?.kind] ?? 'Abendausgabe';
 
@@ -35,6 +35,10 @@ export function paperMailContent(issue, player = null) {
       ] },
       { type: 'text', text: plain(x.lead?.text) },
       ...TEXT_KEYS.filter((k) => k !== 'politics' && k !== 'players' && k !== 'events' && k !== 'budget' && k !== 'feature' && k !== 'next').map((k) => sec(x[k])),
+      // Firmen der Woche (firmweek.js): Geschichten mit Fortsetzungen, Zeugnisse, „Was wurde aus …?“
+      ...(x.storyKeys ?? []).map((k) => (x[k]?.text ? { type: 'text', text: `${x[k].cont ? `Fortsetzung (Woche ${x[k].cont.weeks}) – ` : ''}${plain(x[k].title)}: ${plain(x[k].text)}` } : null)),
+      x.grades ? { type: 'list', title: 'Vorstandszeugnisse der Woche', items: [...x.grades.best.map((r) => `Beste: ${plain(r.name)} – Note ${r.grade} (${plain(r.label)})`), ...x.grades.worst.map((r) => `Schwächste: ${plain(r.name)} – Note ${r.grade} (${plain(r.label)})`)] } : null,
+      x.follow?.length ? { type: 'list', title: 'Was wurde aus …?', items: x.follow.map((f) => `${plain(f.name)} (letzte Woche: ${plain(f.prevTitle)}): ${plain(f.text)}`) } : null,
       x.indices?.length ? { type: 'table', title: x.indicesTitle ?? 'Indizes', head: ['Index', 'Stand', ml.col ?? 'Woche'], align: ['l', 'r', 'r'],
         rows: x.indices.map((i) => [i.name, Number.isFinite(i.value) ? i.value.toLocaleString('de-DE', { maximumFractionDigits: 2 }) : '–', { html: move(i.change), text: pct(i.change) }]) } : null,
       (x.movers?.up?.length || x.movers?.down?.length) ? { type: 'table', title: ml.title ?? 'Gewinner und Verlierer', head: ['Wert', ml.price ?? 'Schluss', ml.col ?? 'Heute'], align: ['l', 'r', 'r'],

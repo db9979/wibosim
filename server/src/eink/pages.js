@@ -13,6 +13,7 @@ import { noteState } from './notes.js';
 import { catOf } from '../../public/js/notifycore.js';
 import { liveModel, LIVE_PAGE_IDS, LIVE_RIGHT, LIVE_BODY, qrLink, qrBlock } from './livepages.js';
 import { bizModel, BIZ_PAGE_IDS, BIZ_RIGHT, BIZ_BODY } from './bizpages.js';
+import { widgetModel, widgetRight, widgetBody, WIDGET_PAGE, WIDGET_HEAD } from './widgetpage.js';
 import { moreModel, MORE_PAGE_IDS, MORE_HEAD, MORE_RIGHT, MORE_BODY, FAZIT_PAGE, AWARD_PAGE, nightPageOf } from './morepages.js';
 
 export const PAGES = [
@@ -36,11 +37,12 @@ export const PAGES = [
   { id: 'rangliste', title: 'Rangliste & Liga' },             // Platz, Nachbarn mit Abstand, Top 3, Clan (morepages.js)
   { id: 'depotdetail', title: 'Depot im Detail' },            // alle Positionen mit Einstand, G/V und Gewichtung (morepages.js)
   { id: 'woche', title: 'Wochenrückblick' },                  // nur nach Freitagsschluss bis zur Vorbörse (morepages.js)
+  { id: 'heute', title: 'Heute: Termine & Watchlist' },       // nächste eigene Termine und Watchlist-Ereignisse (widgetpage.js)
 ];
 export const PAGE_IDS = PAGES.map((p) => p.id);
 export const NOTE_PAGE = 'benachrichtigungen';
 /** Seiten, die man selbst zuschaltet (ab Werk aus, kommen auch zu bestehenden Auswahlen nicht von selbst dazu) */
-export const OPTIONAL_PAGES = [NOTE_PAGE, 'briefing', 'abend', 'kurse', 'gross', 'battle', 'abendhandel', 'bedienung', 'gesten', 'boersennews', 'chef', 'termine', 'rangliste', 'depotdetail', 'woche'];
+export const OPTIONAL_PAGES = [NOTE_PAGE, 'briefing', 'abend', 'kurse', 'gross', 'battle', 'abendhandel', 'bedienung', 'gesten', 'boersennews', 'chef', 'termine', 'rangliste', 'depotdetail', 'woche', 'heute'];
 /** Nachtbild in der Nachtruhe (Tagesfazit oder Morgen-Briefing mit „Nachtruhe bis …“, morepages.js nightPageOf); keine wählbare Seite */
 export const NIGHT_PAGE = 'nacht';
 const HEAD = { markt: 'Markt & Depot', meldungen: 'Meldungen', firma: 'Meine Firma', aufgaben: 'Aufgaben & Ligen', merkliste: 'Merkliste', briefing: 'Morgen-Briefing', abend: 'Abendbilanz', kurse: 'Kurse', gross: 'Großanzeige', battle: 'Battle live', abendhandel: 'Außerbörslich', bedienung: 'Bedienung', gesten: 'Bedienung', boersennews: 'Börsennachrichten', chef: 'Chefbüro' };
@@ -392,8 +394,8 @@ export function buildModel(g, p, id, ctx = {}) {
   const data = id === 'markt' ? marketModel(g, p) : id === 'meldungen' ? newsModel(g, p, now) : id === 'firma' ? firmModel(g, p)
     : id === 'merkliste' ? watchModel(g, p) : id === 'briefing' ? briefingModel(g, p, now, ctx.rest) : id === 'abend' ? eveningModel(g, p, now, ctx.memo)
       : LIVE_PAGE_IDS.includes(id) ? liveModel(g, p, id, now) : BIZ_PAGE_IDS.includes(id) ? bizModel(g, p, id, now)
-        : MORE_PAGE_IDS.includes(id) || id === FAZIT_PAGE || id === AWARD_PAGE ? moreModel(g, p, id, now, ctx) : id === 'bedienung' || id === 'gesten' ? { v: 1 } : tasksModel(g, p, now, ctx.memo);
-  return { id, head: HEAD[id] ?? MORE_HEAD[id], data, foot: { index: ctx.index ?? 1, count: ctx.count ?? PAGES.length, battery: Number.isFinite(ctx.battery) ? Math.round(ctx.battery / 5) * 5 : null, wifi: ctx.wifi ?? null, update: ctx.update ?? null, ...(ctx.sleep ? { sleep: true } : {}) } };
+        : MORE_PAGE_IDS.includes(id) || id === FAZIT_PAGE || id === AWARD_PAGE ? moreModel(g, p, id, now, ctx) : id === WIDGET_PAGE ? widgetModel(g, p, now) : id === 'bedienung' || id === 'gesten' ? { v: 1 } : tasksModel(g, p, now, ctx.memo);
+  return { id, head: HEAD[id] ?? MORE_HEAD[id] ?? (id === WIDGET_PAGE ? WIDGET_HEAD : undefined), data, foot: { index: ctx.index ?? 1, count: ctx.count ?? PAGES.length, battery: Number.isFinite(ctx.battery) ? Math.round(ctx.battery / 5) * 5 : null, wifi: ctx.wifi ?? null, update: ctx.update ?? null, ...(ctx.sleep ? { sleep: true } : {}) } };
 }
 
 // ---------------------------------------------------------------- SVG-Bausteine
@@ -998,6 +1000,7 @@ export function pageSvg(m, stand) {
   if (m.id === NOTE_PAGE) return frame({ ...m, right: fit(m.data.fresh ? `${m.data.fresh} neu` : 'nichts Neues', 17, 250, { weight: 600 }) }, svgNotes(m.data), stand, lay);
   if (LIVE_PAGE_IDS.includes(m.id)) return frame({ ...m, right: fit(LIVE_RIGHT[m.id](m.data), 17, 250, { weight: 600 }) }, LIVE_BODY[m.id](m.data, bottom), stand, { ...lay, design: bottom });
   if (BIZ_PAGE_IDS.includes(m.id)) return frame({ ...m, right: fit(BIZ_RIGHT[m.id](m.data), 17, 250, { weight: 600 }) }, BIZ_BODY[m.id](m.data, bottom), stand, { ...lay, design: bottom });
+  if (m.id === WIDGET_PAGE) return frame({ ...m, right: fit(widgetRight(m.data), 17, 250, { weight: 600 }) }, widgetBody(m.data, bottom), stand, { ...lay, design: bottom });
   if (MORE_BODY[m.id]) return frame({ ...m, right: fit(MORE_RIGHT[m.id](m.data), 17, 250, { weight: 600 }) }, MORE_BODY[m.id](m.data, bottom), stand, { ...lay, design: bottom });
   return frame({ ...m, right: fit(RIGHT[m.id](m.data), 17, 250, { weight: 600 }) }, BODY[m.id](m.data), stand, lay);
 }

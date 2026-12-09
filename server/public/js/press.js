@@ -65,8 +65,8 @@ export function dateLbl(date, day) {
 }
 /** Ausgabe zum Handelsschluss (Abend, Vorab) oder nach Kalender (Wochenende, Sonntag, Feiertag, Morgen)? */
 const isDaily = (x) => !x?.kind || x.kind === 'abend' || x.kind === 'vorab';
-const EDITION = { abend: 'Abendausgabe', vorab: 'Vorabausgabe', wochenende: 'Wochenendausgabe', sonntag: 'Sonntagsausgabe', feiertag: 'Feiertagsausgabe', morgen: 'Morgenausgabe' };
-const KIND_SHORT = { abend: 'Abend', vorab: 'Vorab', wochenende: 'Wochenende', sonntag: 'Sonntag', feiertag: 'Feiertag', morgen: 'Morgen' };
+const EDITION = { abend: 'Abendausgabe', vorab: 'Vorabausgabe', wochenende: 'Wochenendausgabe', sonntag: 'Sonntagsausgabe', feiertag: 'Feiertagsausgabe', morgen: 'Morgenausgabe', firmen: 'Firmen der Woche' };
+const KIND_SHORT = { abend: 'Abend', vorab: 'Vorab', wochenende: 'Wochenende', sonntag: 'Sonntag', feiertag: 'Feiertag', morgen: 'Morgen', firmen: 'Firmen' };
 export const editionLbl = (x) => x?.edition ?? EDITION[x?.kind] ?? EDITION.abend;
 
 /** Zeitpunkt der Zahlen in der Kopfzeile: „Stand: Schluss Fr 04.12.26“ oder „Stand: Fr 04.12.26, 14:32 Uhr“ */
@@ -171,8 +171,29 @@ function valueTable(title, rows, col, { link = false } = {}) {
   </tbody></table></section>`;
 }
 
+/** Firmen der Woche (Server: src/firmweek.js): Geschichten s1–s6 mit Fortsetzungen, Zeugnisse, „Was wurde aus …?“ */
+const TOPIC_CLS = { wende: 'pos', abstieg: 'neg' };
+function firmenBody(x) {
+  const stories = (x.storyKeys ?? []).map((k) => x[k]).filter(Boolean);
+  const story = (st) => `<article class="pr-art pr-fw-story ${st.pol > 0 ? 'pos' : st.pol < 0 ? 'neg' : TOPIC_CLS[st.topic] ?? ''}">
+      ${st.cont ? `<span class="pr-fw-cont">${icon('repeat', { size: 12 })} Fortsetzung von letzter Woche${st.cont.weeks > 2 ? ` · Woche ${int(st.cont.weeks)}` : ''}</span>` : ''}
+      <div class="pr-fw-head"><button type="button" class="pr-fw-logo" data-act="sym" data-sym="${esc(st.symbol)}" aria-label="${esc(st.name)} öffnen">${logo(st.symbol, { size: 32 })}</button>
+        <div><p class="pr-fw-topic">${esc(st.topicLabel)} · ${esc(st.name)}</p><h3 class="pr-h">${esc(st.title)}</h3></div></div>
+      <p class="pr-txt">${txt(st.text)} ${kiTag(st.by)}</p>
+      ${Number.isFinite(st.weekChange) ? `<p class="small muted">Aktie in der Woche ${mv(st.weekChange)}</p>` : ''}
+    </article>`;
+  const gr = x.grades;
+  const gRow = (r) => `<li><button type="button" class="linkish" data-act="sym" data-sym="${esc(r.symbol)}">${esc(r.name)}</button><span><b>Note ${int(r.grade)}</b> <small class="muted">${esc(r.label)}</small></span></li>`;
+  const grades = gr ? `<section class="pr-art"><h3 class="pr-h">Vorstandszeugnisse der Woche</h3><div class="pr-fw-grades"><div><h4 class="pr-sub">Beste Noten</h4><ul>${gr.best.map(gRow).join('')}</ul></div>${gr.worst.length ? `<div><h4 class="pr-sub">Schwächste Noten</h4><ul>${gr.worst.map(gRow).join('')}</ul></div>` : ''}</div></section>` : '';
+  const follow = x.follow?.length ? `<section class="pr-art pr-fw-follow"><h3 class="pr-h">Was wurde aus …?</h3><ul class="plain small">${x.follow.map((f) => `<li><button type="button" class="linkish" data-act="sym" data-sym="${esc(f.symbol)}">${esc(f.name)}</button> <span class="muted">(letzte Woche: ${esc(f.prevTitle)})</span> – ${esc(f.text)}</li>`).join('')}</ul></section>` : '';
+  return `${stories.length ? `<div class="pr-fw-grid">${stories.map(story).join('')}</div>` : '<p class="muted pr-off">Keine Firmengeschichten in dieser Woche.</p>'}
+    ${grades && follow ? `<div class="pr-grid"><div class="pr-col">${grades}</div><div class="pr-col">${follow}</div></div>` : grades || follow}
+    ${x.comment ? `<aside class="pr-comment" aria-label="Kommentar"><p class="pr-kicker">Kommentar der Redaktion</p><h3 class="pr-h">${esc(x.comment.title)}</h3><p class="pr-txt">${txt(x.comment.text)} ${kiTag(x.comment.by)}</p></aside>` : ''}`;
+}
+
 /** Inhalt der Ausgaben nach Kalender: eigene Rubriken je Art */
 function specialBody(x) {
+  if (x.kind === 'firmen') return firmenBody(x);
   const ml = x.moversLabel ?? {};
   const movers = (x.movers?.up?.length || x.movers?.down?.length) ? `<div class="pr-movers">
       <section><h4 class="pr-sub">${icon('chart-up', { size: 15 })} ${esc(ml.up ?? 'Gewinner')}</h4><ul>${moverRows(x.movers?.up, 'Keine Gewinner.')}</ul></section>

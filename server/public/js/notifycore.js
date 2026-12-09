@@ -25,7 +25,7 @@ export const NOTIF_CATS = [
     kinds: ['corporate', 'agm', 'ipo', 'firm', 'firmact'], ch: ['toast', 'inbox', 'push', 'eink'], def: { toast: true, inbox: true, push: true, eink: false } },
   // Watchlist-Alarme (src/watchalerts.js): welche Ereignisse und für welche Werte, steht in prefs.watch (WATCH_KINDS)
   { k: 'watch', label: 'Watchlist & Depot: Firmenereignisse', desc: 'Strategie-, Vorstands- und Phasenwechsel, Produkttermine am nächsten Handelstag, Aktivisten, neuer Ausblick und Mitteilungen der Firmen auf deiner Watchlist und in deinem Depot – höchstens einige am Tag, der Rest gesammelt zum Handelsschluss.', ic: 'eye', art: 'bell',
-    kinds: ['watch'], ch: ['toast', 'inbox', 'push', 'eink'], def: { toast: true, inbox: true, push: false, eink: false } },
+    kinds: ['watch'], ch: ['toast', 'inbox', 'push', 'taby', 'eink'], def: { toast: true, inbox: true, push: false, taby: false, eink: false } },
   { k: 'firmdue', label: 'Fristen deiner Firma', desc: 'Krisenfrist morgen, Frist der Tarifrunde, verletzte Förderauflage, fällige Absicherung – einmal je Ereignis, für die Gründergruppe.', ic: 'alarm', art: 'calendar',
     kinds: ['firmdue'], ch: ['toast', 'inbox', 'push', 'eink'], def: { toast: true, inbox: true, push: true, eink: true } },
   { k: 'interview', label: 'Interviews', desc: 'Ein Rivale gibt einem Wirtschaftsmedium ein Interview.', ic: 'chat', art: 'chat',
@@ -102,6 +102,7 @@ export const PAPER_KINDS = [
   { k: 'sonntag', label: 'Sonntagsausgabe', when: 'sonntags: Vorschau auf die Woche', def: true },
   { k: 'feiertag', label: 'Feiertagsausgabe', when: 'an börsenfreien Werktagen', def: true },
   { k: 'morgen', label: 'Morgenausgabe', when: 'vor der Eröffnung an Handelstagen', def: false },
+  { k: 'firmen', label: 'Firmen der Woche', when: 'sonntags: die Geschichten aus den Unternehmen, mit Fortsetzungen', def: true },
 ];
 const PAPER_KEYS = PAPER_KINDS.map((x) => x.k);
 /** Art einer Ausgabe → Abo-Schlüssel (die Vorabausgabe zählt zur Abendausgabe) */

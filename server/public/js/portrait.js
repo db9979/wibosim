@@ -19,6 +19,7 @@ import { SOURCE, HASH_RE, portraitSym, portraitUrl, barsSvg, lineSvg, norm } fro
 import { storySectionHtml, storyShortHtml } from './story.js';
 import { firmDepthSecHtml } from './firmdepth.js';   // Spielerfirma: Produkte, Marktanteil, Meilensteine
 import { npcPressListHtml } from './npcpress.js';   // Ad-hoc- und Pressemitteilungen der Firma
+import { factsTopHtml } from './steckbrief.js';   // Firmen-Steckbrief oben im Porträt
 
 export { portraitSym, portraitUrl, portraitBtn } from './portraitcore.js';
 
@@ -211,6 +212,7 @@ function barHtml(sym) {
 function docHtml(d) {
   return `<article class="prt-doc" data-sym="${esc(d.symbol)}">
     ${headHtml(d)}
+    ${factsTopHtml(d.facts)}
     ${storySectionHtml(d.story)}
     ${kpiHtml(d)}
     ${d.strategy ? sec('strat', 'Strategie & Vorstand', stratHtml(d.strategy, { heading: false })) : ''}
