@@ -116,6 +116,10 @@ export const FIELDS = {
   child: ['Tochtergesellschaft', 'text'], unit: ['Sparte', 'text'], sharePct: ['Anteil am Konzern', 'pct'],
   recordDay: ['Börsengang der Tochter', 'day'], voteDay: ['Hauptversammlung', 'day'], endDay: ['Vollzug', 'day'],
   votePct: ['Zustimmung', 'pct'], up: ['Note angehoben', 'text'], liquidated: ['Abwicklung', 'text'], headline: ['Überschrift', 'text'], summary: ['Kurzfassung', 'text'],
+  // Jahresprognose und Investorentag (npcguide.js)
+  change: ['Prognose', 'text'], fiscalYear: ['Geschäftsjahr', 'int'], guideLo: ['Gewinn je Aktie mindestens', 'eur'], guideHi: ['Gewinn je Aktie höchstens', 'eur'],
+  oldLo: ['bisher mindestens', 'eur'], oldHi: ['bisher höchstens', 'eur'], growthTargetPct: ['Ziel Gewinnwachstum je Jahr', 'pct'],
+  payoutTargetPct: ['Ziel Ausschüttungsquote', 'pct'], levTarget: ['Ziel Nettoverschuldung höchstens das Vielfache des EBITDA', 'num'], prevResult: ['Ziele des Vorjahres', 'text'],
 };
 const ROLE = { bidder: 'Bieter', target: 'Zielgesellschaft' };
 
@@ -161,6 +165,8 @@ export const KINDS = {
   delist: { label: 'Rückzug von der Börse', level: 'adhoc', pol: 0 },
   spinoff: { label: 'Abspaltung', level: 'pm', pol: 1 },
   rating: { label: 'Rating', level: 'adhoc', pol: (f) => (f.up ? 1 : -1) },
+  guidance: { label: 'Jahresprognose', level: 'pm', pol: (f) => (f.change === 'gesenkt' ? -1 : f.change === 'angehoben' ? 1 : 0) },   // npcguide.js
+  investorday: { label: 'Investorentag', level: 'pm', pol: 0 },   // npcguide.js
   other: { label: 'Unternehmensmitteilung', level: 'adhoc', pol: 0 },
 };
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
@@ -289,6 +295,32 @@ function core(kind, c) {
       return { topic: 'die neue Note', title: `${N} nimmt Stellung zum Rating`,
         lead: `${ag} hat die Note von ${id}${chg} ${f.up ? 'angehoben' : 'gesenkt'}.${why}`, back: f.up ? 'Die Finanzierung wird damit günstiger.' : 'Die Finanzierung wird damit teurer.',
         adhoc: `${ag} hat die Note von ${id}${chg} ${f.up ? 'angehoben' : 'gesenkt'}.${why}` };
+    }
+    case 'guidance': {
+      const yr = F.fiscalYear ? ` für das Geschäftsjahr ${F.fiscalYear}` : ' für das laufende Geschäftsjahr';
+      const rng = F.guideLo && F.guideHi ? `einen Gewinn je Aktie von ${F.guideLo} bis ${F.guideHi}` : 'ein Ergebnis im Rahmen der Planung';
+      const old = F.oldLo && F.oldHi ? ` (bisher ${F.oldLo} bis ${F.oldHi})` : '';
+      const back = 'Die Prognose beruht auf der Planung des Vorstands; die nächsten Quartalszahlen zeigen, ob sie trägt.';
+      if (f.change === 'gesenkt') {
+        return { topic: c.tone === 'euphemistisch' ? 'die angepasste Prognose' : 'die gesenkte Prognose', title: `${N} senkt die Jahresprognose`, titleEu: `${N} passt die Jahresprognose an`,
+          lead: `${id} senkt die Prognose${yr} und erwartet nun ${rng}${old}.`, back, adhoc: `${id} senkt die Prognose${yr} und erwartet nun ${rng}${old}.` };
+      }
+      if (f.change === 'angehoben') {
+        return { topic: 'die angehobene Prognose', title: `${N} hebt die Jahresprognose an`,
+          lead: `${id} hebt die Prognose${yr} an und erwartet nun ${rng}${old}.`, back, adhoc: `${id} hebt die Prognose${yr} an und erwartet nun ${rng}${old}.` };
+      }
+      return { topic: 'die Prognose', title: `${N} gibt die Jahresprognose ab`,
+        lead: `${id} erwartet${yr} ${rng}.`, back, adhoc: `${id} erwartet${yr} ${rng}.` };
+    }
+    case 'investorday': {
+      const goals = [F.growthTargetPct ? `ein Gewinnwachstum von ${F.growthTargetPct} je Jahr` : null, F.payoutTargetPct ? `eine Ausschüttung von ${F.payoutTargetPct} des Gewinns` : null,
+        F.levTarget ? `eine Nettoverschuldung von höchstens dem ${F.levTarget}-Fachen des operativen Ergebnisses vor Abschreibungen (EBITDA)` : null].filter(Boolean);
+      const list = goals.length > 1 ? `${goals.slice(0, -1).join(', ')} und ${goals.at(-1)}` : goals[0] ?? null;
+      const prev = F.prevResult ? ` Bilanz der Ziele des Vorjahres: ${F.prevResult}.` : '';
+      return { topic: 'unser Plan für die kommenden Jahre', title: `${N} stellt am Investorentag die Mittelfristziele vor`,
+        lead: list ? `${id} hat am Investorentag die Ziele für die kommenden Jahre vorgestellt: ${list}.` : `${id} hat am Investorentag die Ziele für die kommenden Jahre vorgestellt.`,
+        back: `${prev.trim() || 'Die Ziele werden am nächsten Investorentag überprüft.'}`,
+        adhoc: list ? `${id} nennt am Investorentag als Ziele ${list}.${prev}` : `${id} stellt am Investorentag neue Ziele vor.${prev}` };
     }
     default:
       return { topic: 'die Entscheidung', title: F.headline ? `${N}: ${F.headline}` : `${N}: Mitteilung des Vorstands`,

@@ -256,6 +256,7 @@ export function company(g, symbol, pid = null) {
     npcPress: g.firmPress?.list(symbol) ?? [],   // Ad-hoc- und Pressemitteilungen der Firma (firmpress.js), Volltext über npcPress {id}   // Telefonkonferenz, Analystenkommentare, Hauptversammlung, Konzernereignisse (mktai.js)
     credit: g.credit.companyView(s), outlook: g.econ.outlookView()?.find((o) => o.sector === s.sector) ?? null,
     strategy: s.firm ? null : g.npcStrat?.view?.(s) ?? null,   // Strategie, Vorstand, Lebenszyklus (npcstrat.js)
+    guidance: s.firm ? null : g.npcGuide?.view?.(s) ?? null,   // Jahresprognose, Glaubwürdigkeit, Investorentag (npcguide.js)
     ...(s.firm ? { firm: g.firm?.publicInfo(symbol, pid ? g.players.get(pid) ?? null : null) ?? null } : {}),
   };
 }
@@ -399,6 +400,7 @@ export function calendar(g, p = null) {
   items.push(...g.corp.calendarItems(at));
   items.push(...g.spinoff.calendarItems(at), ...g.merger.calendarItems(at));
   items.push(...(g.npcProd?.calendarItems(at) ?? []));   // Produkttermine (npcproducts.js)
+  items.push(...(g.npcGuide?.calendarItems(at) ?? []));   // Investorentage der Computerfirmen (npcguide.js)
   items.push(...g.credit.calendarItems(at));
   items.push(...g.agm.calendarItems());
   items.push(...g.splits.calendarItems(at));

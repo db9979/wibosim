@@ -69,8 +69,9 @@ export function fundamentalValue(s, ctx) {
   const f = s.fund;
   const core = coreValue(s, ctx) * (ctx.growthAccrual ? growthAccrual(f, ctx.day, ctx.quarterDays) : 1);
   // Spielerfirmen (firm.js): Glaubwürdigkeitsabschlag nach verfehlten optimistischen Prognosen (f.credLog, log.),
-  // Risikoabschlag für offene Preisrisiken und schwankende Gewinne (f.riskLog, firmrisk.js)
-  return Math.max(0.5, core * bookAnchor(s, core) * Math.exp(streakLog(f) - creditLog(f) - (f.credLog ?? 0) - (f.riskLog ?? 0))) + accruedDividend(s, ctx.day, ctx.quarterDays);
+  // Risikoabschlag für offene Preisrisiken und schwankende Gewinne (f.riskLog, firmrisk.js); NPC-Firmen: vorübergehende
+  // Reaktion auf eine geänderte Jahresprognose (f.gdLog, npcguide.js, klingt ab)
+  return Math.max(0.5, core * bookAnchor(s, core) * Math.exp(streakLog(f) - creditLog(f) - (f.credLog ?? 0) - (f.riskLog ?? 0) + (f.gdLog ?? 0))) + accruedDividend(s, ctx.day, ctx.quarterDays);
 }
 
 /**

@@ -59,6 +59,7 @@ import { Delist } from '../delist.js';
 import { Spinoff } from '../spinoff.js';
 import { Merger } from '../merger.js';
 import { NpcProducts } from '../npcproducts.js';
+import { NpcGuide } from '../npcguide.js';
 import { NpcRss } from '../npcrss.js';
 import { Splits } from '../splits.js';
 import { Chronicle } from '../chronicle.js';
@@ -160,6 +161,7 @@ export function load(g) {
   g.delist = new Delist(g, meta.delist);
   g.chronicle = new Chronicle(g, meta.chronicle);   // Firmenchronik (chronicle.js)
   g.npcStrat = new NpcStrat(g, meta.npcStrat);      // Strategie, Vorstand und Lebenszyklus der NPC-Firmen (npcstrat.js)
+  g.npcGuide = new NpcGuide(g, meta.npcGuide);      // Branchenwettbewerb, Jahresprognose, Investorentag (npcguide.js)
   g.splits = new Splits(g, meta.splits);            // Aktiensplit / Zusammenlegung (splits.js)
   g.pendingBarScales = [];                             // Tagesbalken, die mit dem nächsten Speichern bereinigt werden (Split)
   g.agm = new Agm(g, meta.agm);
@@ -193,6 +195,7 @@ export function load(g) {
   });
   // NPC-Firmen ohne Strategie (neue Welt, alter Spielstand): still anlegen, vor dem ersten inneren Wert (npcstrat.js)
   try { g.npcStrat.ensureAll({ silent: true }); } catch (e) { console.warn('[strategie]', e.message); }
+  try { g.npcGuide.ensureAll(); } catch (e) { console.warn('[prognose]', e.message); }   // Jahresprognose, Investorentag still anlegen (npcguide.js)
   g.econ.initOutlook();
   g.econ.refreshFv();
   g.assets.seed();
@@ -336,6 +339,7 @@ export function metaSnapshot(g, { split = false } = {}) {
     exp: g.exp.snapshot(),   // Leserbriefe (letters.js)
     mktBonds: g.mktBonds.snapshot(),
     npcStrat: g.npcStrat?.snapshot() ?? null,   // Salz, Ereignisliste (npcstrat.js)
+    npcGuide: g.npcGuide?.snapshot() ?? null,   // Salz, Ereignisliste, Zähler (npcguide.js)
     pai: g.pai?.snapshot() ?? null,   // Hinweise der Vorprüfung, Glossar-Kontingent (playerai.js)
   };
 }

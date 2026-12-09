@@ -74,7 +74,7 @@ export async function gameSim(dir, { seed = 11, days = 16 } = {}) {
   const { settings } = await imp(dir, 'settings.js');
   settings.news.enabled = false;
   settings.news.simulatedEveryMin = 0;
-  Object.assign(settings.game, { timeMode: 'turbo', dayMs: 30_000, tickMs: 1000, candleMs: 2000, volAuctionSec: 3, seasonDays: 14, firmThemes: false, npcStrat: false });   // Vergleichswerte stammen aus der Zeit vor den Saisonthemen und den NPC-Strategien
+  Object.assign(settings.game, { timeMode: 'turbo', dayMs: 30_000, tickMs: 1000, candleMs: 2000, volAuctionSec: 3, seasonDays: 14, firmThemes: false, npcStrat: false, npcGuide: false, npcPeers: false, npcInvDay: false });   // Vergleichswerte stammen aus der Zeit vor den Saisonthemen, den NPC-Strategien und den Prognosen (npcguide.js)
   const { Store } = await imp(dir, 'store.js');
   const { Game } = await imp(dir, 'game.js');
   const store = new Store(process.env.DATA_DIR);

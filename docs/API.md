@@ -1249,6 +1249,9 @@ Meldung (vorher oder nachher eingespielt): `news[].fp` (ID), `news[].fpLvl`.
   creditorsPct, rating, liquidated, reason}`, `delist {reason, price}`, `spinoff {child, unit, ratio, sharePct, recordDay}`,
   `rating {up, ratingFrom, ratingTo, agency, reason}`, sonst `other {headline, summary}`. Überall möglich: `expChangePct`
   (Änderung der Gewinnerwartung in %, mit Vorzeichen), `eps`. Zahlen roh übergeben, formatiert wird hier.
+- Jahresprognose und Investorentag (`npcguide.js`): `guidance {change: 'neu'|'angehoben'|'gesenkt', fiscalYear, guideLo,
+  guideHi, oldLo, oldHi, expChangePct}` (Anhebung `pm`, Senkung und neue Prognose `adhoc`; Tendenz nach `change`), `investorday {growthTargetPct,
+  payoutTargetPct, levTarget, prevResult}` (`pm`).
 - `phase`: `start`, `wachstum`, `reife`, `niedergang`, `krise`, `sanierung` (auch englisch). `ceo.style`: `sanierer`,
   `visionaer`, `stratege`, `finanzer`, `patriarch`, `macher`. Ton (fest, ohne Zufall): Ad-hoc nüchtern; Sanierer nüchtern;
   Niedergang und Krise beschönigend; Sanierung nüchtern; Aufbau, Wachstum oder Visionär zuversichtlich; sonst gemessen.
@@ -1284,6 +1287,34 @@ Meldung (vorher oder nachher eingespielt): `news[].fp` (ID), `news[].fpLvl`.
 `npcPress` (Hauptschalter), `npcPressLlm`, `npcPressPerHour`, `npcPressKeep`, `npcPressCooldownDays`, `npcPressPmPerDay`;
 Ton, Länge und Stilwunsch unter „KI-Stil“ (`kiFirmPressTon`, `kiFirmPressLaenge`, `kiFirmPressHinweis`). Die Namen `firmPress*`
 ohne Präfix gehören zu den Pressemitteilungen der Spielerfirmen.
+
+## Branchenwettbewerb, Jahresprognose, Investorentag (`npcguide.js`, Client `public/js/npcguide.js`)
+
+Nur Computerfirmen (NPC-Aktien), BALANCING.md Abschnitt 46. Kein eigener Nachrichtentyp: die Daten stecken in der
+Aktienansicht (`stock`) und im Firmenporträt.
+
+- `stock.guidance` und `portrait.guidance` (oder `null`): `{guidance: {year, lo, hi, lo0, hi0, status: 'neu'|'bestätigt'|
+  'angehoben'|'gesenkt', day, hist[] {day, lo, hi, status}}, cred: {ceo, score (0–100), label: 'hoch'|'mittel'|'gering',
+  hits, misses, raises, cuts, invOk, invMiss, react (Faktor der Kursreaktion, 0,6–1,8), last[] {day, kind: 'jahr'|'anhebung'|
+  'senkung'|'invday', ok, text}, prev: {ceo, score, hits, misses}|null}, investorDay: {next, daysLeft, held, ceo, targets:
+  {growth, payout, lev|null}, result: {day, from, hit, n, own, ok, items[] {k: 'growth'|'payout'|'lev', label, target,
+  actual, raw?, market?, ok, w}}|null}, lastYear: {year, act, lo0, hi0, ok, over, market, own}|null, react}`. Beträge je
+  Aktie im aktuellen Aktienmaßstab (nach Splits umgerechnet), Quoten als Anteil (0,05 = 5 %).
+- Kalender: `{kind: 'corporate', symbol, title: 'Investorentag: …', detail}` für Investorentage im nächsten Quartal.
+- Meldungen (`news[]`): `guide-n-…` (neue Jahresprognose), `guide-u-…`/`guide-d-…` (angehoben/gesenkt), `invday-…`,
+  `peer-…` (Wettbewerb, `affected` = Wettbewerber, Quelle „Wirtschaftsredaktion“). Ursachen der Kursbewegung:
+  „Konkurrenz: … bei …“, „Jahresprognose angehoben/gesenkt“, „Prognose: Reaktion klingt ab“.
+- Gewinnwirkungen der Wettbewerber stehen in `stock.policy[]` als „Wettbewerb: <Firma>“ (Kennung `wettbewerb:<Firma>`).
+- Chronik-Arten `guidance` (Senkung, verfehltes Jahr) und `investorday`.
+- Server-API: `g.npcGuide.peers(stock, eff, {label, name})` (Gegenwirkung bei den Wettbewerbern, `npcproducts.js` ruft es
+  bei Überraschungen und Terminergebnissen), `onEarnings(stock, ev)` (aus `economy.js`), `investorDay(stock)`, `view(stock)`,
+  `calendarItems(at)`, `diag()` (Diagnoseabschnitt `npcPrognose`).
+- Speicherung: je Aktie in `s.fund` (`gd`, `gdLast`, `gdClose`, `cred`, `inv`, `gdLog`; Beträge × `s.splitF`), Modul unter
+  `meta.npcGuide` (`{v, salt, log[], stats, pend[], mkt, mk: {idx[] {day, v}, last}}`).
+
+### Einstellungen (Gruppe „Unternehmen: Prognosen & Wettbewerb“)
+
+`npcPeers` (an), `npcPeerShare` (0,3), `npcGuide` (an), `npcGuideBias` (1), `npcGuideReact` (0,2), `npcInvDay` (an).
 
 ## Infomonitor (E-Ink) (`src/routes/eink.js`, `src/eink/`)
 

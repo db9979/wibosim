@@ -230,6 +230,8 @@ export class NpcProducts {
     g.econ.revalue(() => addPolicyEffect(s, eff, g.day, Math.max(1, this.cfg.quarterDays ?? 63), `produkt-${name}`));
     g.econ.bumpVol(s, 1.6);
     addOutlookShock(g, s, { dg: sign * 0.004, quarters: 2, reason: why });
+    // Branchenwettbewerb (npcguide.js): Gegenwirkung bei den Wettbewerbern derselben Branche
+    g.npcGuide?.peers(s, eff, { label: kind === 'win' ? 'Großauftrag' : kind === 'hit' ? `Verkaufserfolg „${name}“` : kind === 'loss' ? 'Kundenverlust' : `Panne bei „${name}“`, name });
     this.state.stats.surprise++;
     const title = kind === 'win' ? `${s.name} gewinnt ${sp.win}`
       : kind === 'hit' ? `${s.name}: „${name}“ wird zum Verkaufserfolg – ${sp.ok}`
@@ -253,6 +255,7 @@ export class NpcProducts {
     });
     // Wachstum: Überraschung gegen die Erwartung (Erwartungswert null)
     addOutlookShock(g, s, { dg: ok ? x.dg * (1 - x.p) : -x.dg * x.p, quarters: 4, reason: why });
+    g.npcGuide?.peers(s, ok ? x.up : -x.down, { label: `${ok ? 'Erfolg' : 'Rückschlag'} mit „${x.name}“`, name: x.name });   // Branchenwettbewerb (npcguide.js)
     g.econ.bumpVol(s, 2);
     this.state.stats.resolved++;
     if (ok) this.state.stats.ok++;

@@ -26,6 +26,7 @@ import { showDelisted } from './delisted.js';
 import { corpActionsHtml, corpActionBadge } from './corpactions.js';
 import { chronicleHtml } from './chronicle.js';
 import { stratHtml } from './npcstrat.js';   // Strategie, Vorstand, Lebenszyklus der NPC-Firma
+import { guideHtml } from './npcguide.js';   // Jahresprognose, Glaubwürdigkeit, Investorentag der NPC-Firma
 import { mktListHtml } from './mktai.js';   // Telefonkonferenz, Analysten, HV, Konzernereignisse (Märkte: KI-Texte)
 import { portraitBtn } from './portrait.js';
 import { art } from './art.js';
@@ -790,6 +791,7 @@ function companyHtml(c) {
   ${firmHtml(c)}
   ${creditHtml(c)}
   ${stratHtml(c.strategy)}
+  ${guideHtml(c.guidance)}
   <div class="grid3">
     <div>
       <h3 class="h4">Profil</h3>
