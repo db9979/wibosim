@@ -239,6 +239,24 @@ registerDiagnose('produkte', (c) => {
   };
 }, { label: 'Produkte & Forschung der Computerfirmen, Firmenmeldungen aus echten Nachrichten', covers: ['meta:npcProd', 'modul:npcProd', 'meta:npcRss', 'modul:npcRss'] });
 
+// ================================================================ Analystenreaktion, Lesehilfe, Watchlist-Alarme (docs/BALANCING.md §47)
+registerDiagnose('watchAlarme', (c) => {
+  const g = c.g;
+  let aid = { auto: 0, on: 0, off: 0 }, watchOff = 0, mail = 0;
+  for (const p of g.players?.values?.() ?? []) {
+    if (p.rival) continue;
+    const pr = p.notifyPrefs;
+    aid[pr?.aid === 'on' || pr?.aid === 'off' ? pr.aid : 'auto']++;
+    if (pr?.c?.watch && Object.values(pr.c.watch).every((v) => v === false)) watchOff++;
+    if (p.notify?.watch) mail++;
+  }
+  return {
+    alarme: safe(() => g.watchAlerts?.diagView?.()),
+    analysten: safe(() => g.firmPress?.diagView?.()?.analysten),
+    lesehilfe: aid, alarmeAus: watchOff, mitEmail: mail,
+  };
+}, { label: 'Analystenreaktion, Lesehilfe und Watchlist-Alarme', covers: ['meta:watchAlerts', 'modul:watchAlerts'] });
+
 // ================================================================ Strategie & Vorstand der NPC-Firmen (npcstrat.js; s.strat steht unter meta:stocks)
 registerDiagnose('npcStrategie', (c) => safe(() => c.g.npcStrat.diag(), null), {
   label: 'Unternehmen: Strategie, Vorstand und Lebenszyklus der NPC-Firmen',

@@ -14,6 +14,7 @@ import { privacyFieldsetHtml, bindPrivacy, policyLink } from './privacy.js';
 import { unlFieldsetHtml } from './unlockui.js';
 import { avatarFieldsetHtml } from './imgupload.js';
 import { ipShareHtml, bindIpShare } from './ipshare.js';
+import { AID_MODES, normPrefs } from './notifycore.js';   // Lesehilfe unter Mitteilungen der Firmen
 
 let onAuthed = async () => {};
 let onLoggedOut = () => {};
@@ -139,7 +140,7 @@ export function openSettings() {
   const p = S.profile;
   if (!p) { openAuth(); return; }
   const n = p.notify ?? {};
-  const NOTI = { battle: 'Battle-Einladungen & -Ergebnisse', season: 'Saisonende & Rückblick', achievements: 'Neue Erfolge', margin: 'Margin-Warnungen & Margin Call', morning: 'Morgenbriefing (vor Börsenöffnung)', daily: 'Tagesbericht (nach Handelsschluss)', paper: 'Börsenzeitung „Die Schlussglocke“ (welche Ausgaben: Benachrichtigungen → Zeitung)', messages: 'Neue Nachrichten von Spielern (wenn du nicht online bist)' };
+  const NOTI = { battle: 'Battle-Einladungen & -Ergebnisse', season: 'Saisonende & Rückblick', achievements: 'Neue Erfolge', margin: 'Margin-Warnungen & Margin Call', morning: 'Morgenbriefing (vor Börsenöffnung)', daily: 'Tagesbericht (nach Handelsschluss)', paper: 'Börsenzeitung „Die Schlussglocke“ (welche Ausgaben: Benachrichtigungen → Zeitung)', messages: 'Neue Nachrichten von Spielern (wenn du nicht online bist)', watch: 'Watchlist & Depot: Firmenereignisse des Tages (eine Zusammenfassung zum Handelsschluss)' };
   const canNotify = 'Notification' in window;
   const { el, close } = openModal(`
     <h2>Profil &amp; Einstellungen</h2>
@@ -157,6 +158,7 @@ export function openSettings() {
       <fieldset><legend>Im Browser</legend>
         <label class="check"><input type="checkbox" id="sBrowser" ${canNotify && store.get('browserNotify', false) && Notification.permission === 'granted' ? 'checked' : ''} ${canNotify ? '' : 'disabled'}> Browser-Benachrichtigungen, wenn WiBoSim im Hintergrund ist${canNotify ? '' : ' (nicht unterstützt)'}</label>
         <label class="check"><input type="checkbox" id="sSimple" ${S.simple ? 'checked' : ''}> Einsteiger-Modus (fortgeschrittene Orderarten ausblenden)</label>
+        <div class="field"><label for="sAid">Lesehilfe „Zwischen den Zeilen“ unter Mitteilungen der Firmen</label><select id="sAid">${Object.entries(AID_MODES).map(([k, v]) => `<option value="${k}" ${(normPrefs(p.notifyPrefs).aid) === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></div>
         <label class="check"><input type="checkbox" id="sSound" ${soundOn() ? 'checked' : ''}> Leiser Bestätigungston bei ausgeführter Order</label>
         <button type="button" class="btn ghost small" data-set="tutorial">Einführung erneut ansehen</button>
       </fieldset>
@@ -230,6 +232,8 @@ export function openSettings() {
   el.querySelector('#setForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const body = { email: el.querySelector('#sMail').value.trim(), notify: {} };
+    const aid = el.querySelector('#sAid')?.value;
+    if (aid && aid !== normPrefs(p.notifyPrefs).aid) body.notifyPrefs = { ...normPrefs(p.notifyPrefs), aid };   // Lesehilfe (notifycore.js aidOn)
     for (const c of el.querySelectorAll('[data-notify]')) body.notify[c.dataset.notify] = c.checked;
     const np = el.querySelector('#sNew').value;
     if (np) {

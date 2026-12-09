@@ -6438,4 +6438,26 @@ tr.fpl-sum td { border-top: 2px solid var(--line); }
 .fp-det > summary .fp-st { flex: 1 1 14em; min-width: 0; }
 .fp-det[open] > .fp-doc { margin-top: 8px; }
 .fp-foot { margin-top: 8px; }
+/* Analystenreaktion (analystreact.js) und Lesehilfe „Zwischen den Zeilen“ (readaid.js) unter einer Mitteilung */
+.fp-ar, .fp-aid { margin-top: 10px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
+.fp-ar p, .fp-aid p { margin: 0; }
+.fp-ar-h, .fp-aid-h { display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: center; font-size: var(--fs-xs); color: var(--muted); margin-bottom: 4px !important; }
+.fp-ar-h b, .fp-aid-h b { color: var(--text); text-transform: uppercase; letter-spacing: .05em; font-size: var(--fs-xs); }
+.fp-ar-h svg, .fp-aid-h svg { flex: none; color: var(--accent); }
+.fp-ar-k { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin-bottom: 4px !important; }
+.fp-ar-r { font-weight: 700; padding: 1px 8px; border-radius: 999px; font-size: var(--fs-sm, 13px); border: 1px solid var(--line); }
+.fp-ar-up { color: var(--up); border-color: color-mix(in srgb, var(--up) 45%, var(--line)); background: color-mix(in srgb, var(--up) 10%, transparent); }
+.fp-ar-down { color: var(--down); border-color: color-mix(in srgb, var(--down) 45%, var(--line)); background: color-mix(in srgb, var(--down) 10%, transparent); }
+.fp-ar-flat { color: var(--muted); }
+.fp-ar-t { font-size: var(--fs-sm, 13px); font-variant-numeric: tabular-nums; }
+.fp-ar-x { line-height: 1.45; font-size: var(--fs-sm, 13px); }
+.fp-aid { border-style: dashed; border-color: color-mix(in srgb, var(--gold) 50%, var(--line)); background: color-mix(in srgb, var(--gold) 6%, var(--panel)); }
+.fp-aid-h svg { color: var(--gold); }
+.fp-aid ul { margin: 0 0 4px; padding-left: 18px; }
+.fp-aid li { margin: 0 0 3px; line-height: 1.4; font-size: var(--fs-sm, 13px); }
+.fp-aid-f { margin-top: 4px !important; }
+/* Benachrichtigungen: Auswahl für die Watchlist-Alarme */
+.np-watch .np-wk { display: flex; flex-direction: column; gap: 2px; }
+.np-watch .check { margin: 0; font-size: var(--fs-sm, 13px); }
+.np-row:has(.np-watch) > .np-cell { align-self: start; padding-top: 4px; }
 @media (pointer: coarse) { .fp-nbtn { min-height: 32px; } .fp-det > summary { min-height: 40px; } }

@@ -1285,6 +1285,50 @@ Meldung (vorher oder nachher eingespielt): `news[].fp` (ID), `news[].fpLvl`.
 Ton, Länge und Stilwunsch unter „KI-Stil“ (`kiFirmPressTon`, `kiFirmPressLaenge`, `kiFirmPressHinweis`). Die Namen `firmPress*`
 ohne Präfix gehören zu den Pressemitteilungen der Spielerfirmen.
 
+## Analystenreaktion, Lesehilfe, Watchlist-Alarme (`analystreact.js`, `readaid.js`, `watchalerts.js`)
+
+Hintergrund und Zahlen: `docs/BALANCING.md` §47.
+
+### Analystenreaktion
+
+Nach einer Mitteilung (`g.firmPress.release`) der Arten `warning`, `kasse`, `umbau_ok`, `umbau_fail`, `product_ok`,
+`product_fail`, `recall`, `strategy`, `ceo`, `phase`, `takeover_offer`, `takeover_fail`, `default` (nicht bei Abwicklung),
+`rating`, `spinoff`, `guidance` reagiert ein Analysehaus aus `s.fund.analysts.ratings` (Wahl per Hash aus Kürzel, Tag, Art).
+Höchstens eine je Firma und Handelstag, insgesamt `npcAnalystPerDay`. Fest aus den Fakten; Glaubwürdigkeit des Vorstands
+optional über `g.npcStrat.credibilityOf(s)`, `g.npcCred(s)` oder `s.strat.cred` (0..1).
+
+- An der Mitteilung: `release.analyst {house, rating, prevRating, target, prevTarget, chgPct, viewPct, text, by, day}`
+  (`rating`: `Kaufen`|`Halten`|`Verkaufen`; `chgPct` Kurszieländerung, `viewPct` Abstand Kursziel zum Kurs, beide in %).
+- Meldung im Ticker: `news[]` mit `id: 'ar-<Mitteilungs-ID>'`, `source` = Analysehaus, `sentiment: 0`, ohne Kurswirkung
+  (`addNews(…, false)`), `press {text, by}`, Verweis `fp`/`fpLvl` auf die Mitteilung, `analyst: true`.
+- Sprachmodell: Zweck `analystReact` („Analystenreaktionen (Firmen)“), `npcAnalystPerHour`; danach `npcPressText` (Mitteilung)
+  und `newsText` (Meldung).
+
+### Lesehilfe „Zwischen den Zeilen“
+
+- An jeder Mitteilung: `release.tone` (`nuechtern`|`euphemistisch`|`zuversichtlich`|`gemessen`) und `release.aid {tone, items[]}`
+  (2–5 feste Sätze aus Stufe, Art, Ton und Wortlaut).
+- Sichtbar laut `notifyPrefs.aid`: `auto` (Vorgabe: Stufe 1–3 oder Einsteiger-Modus), `on`, `off` – `aidOn(prefs, level, simple)`
+  in `public/js/notifycore.js`. Gespeichert über `PUT /api/me` (`{notifyPrefs}`), einstellbar unter Profil & Einstellungen.
+
+### Watchlist-Alarme
+
+- Kategorie `watch` in `NOTIF_CATS` (Wege In der App, Posteingang, Push, Infomonitor; Vorgabe App und Posteingang an), Meldungsart
+  `kind: 'watch'` mit `action {symbol}` (Sammelmeldung: `action {view: 'termine'}`).
+- `notifyPrefs.watch {held, list, mode: 'live'|'daily', k: {strategy, ceo, phase, product, activist, guidance, press}}` (Vorgabe
+  alles an, `mode: 'live'`). `watchWants(prefs, kind, {held, list})`.
+- E-Mail: `notify.watch` (Vorgabe aus) – eine Zusammenfassung je Handelstag zum Handelsschluss.
+- Server-API: `g.watchAlerts.signal(symbol, kind, {title, text?, key?})` → Zahl der erreichten Spieler (jedes `key` einmal je
+  Spieler und Handelstag); `onRelease(rec, stock)` (aus `firmpress.js`); `newDay()` (Produkttermine mit `day = heute + 1` aus
+  `g.npcProd.pending`; Aktivisten aus `g.npcActivist.list()` bzw. `.stakes`: `{symbol, day, investor|name, stakePct|pct}`,
+  falls ein solches Modul existiert); `onClose()` (Sammelmeldung, E-Mail).
+- Meta-Stand `watchAlerts {day, per: {pid: {n, keys[], list[], done}}, seenAct[], stats}`; Diagnoseabschnitt `watchAlarme`.
+
+### Einstellungen
+
+Gruppe „KI-Funktionen“: `npcAnalystReact`, `npcAnalystLlm`, `npcAnalystPerHour` (10), `npcAnalystPerDay` (8). Gruppe
+„Spieler & Saison“: `watchAlerts`, `watchAlertsPerDay` (5).
+
 ## Infomonitor (E-Ink) (`src/routes/eink.js`, `src/eink/`)
 
 Ablauf, Bitformat und Firmware: `docs/INFOMONITOR.md`. Gerät-Antworten mit `Cache-Control: no-store` bzw. `no-cache`,

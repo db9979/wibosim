@@ -99,6 +99,7 @@ function newDay(g, st) {
   try { g.spinoff.newDay(); } catch (e) { console.warn('[abspaltung]', e.message); }
   try { g.merger.newDay(); } catch (e) { console.warn('[fusion]', e.message); }
   try { g.npcProd?.newDay(); } catch (e) { console.warn('[produkte]', e.message); }   // Produkte & Forschung (npcproducts.js)
+  try { g.watchAlerts?.newDay(); } catch (e) { console.warn('[watchlist-alarm]', e.message); }   // Produkttermine morgen, Aktivisten (watchalerts.js)
   try { g.agm.newDay(); } catch (e) { console.warn('[hv]', e.message); }
   try { g.mktai?.newDay(); } catch (e) { console.warn('[märkte/ki]', e.message); }   // Protokoll, Rohstoffbericht, Bescheide (mktai.js)
   try { g.after.onNewDay(); } catch (e) { console.warn('[feierabend]', e.message); }
@@ -161,6 +162,7 @@ function closeDay(g) {
   try { g.analyses.onClose(); } catch (e) { console.warn('[analysen]', e.message); }
   try { g.after.onClose(); } catch (e) { console.warn('[wochenrückblick]', e.message); }
   try { g.press.onClose(); } catch (e) { console.warn('[presse]', e.message); }
+  try { g.watchAlerts?.onClose(); } catch (e) { console.warn('[watchlist-alarm]', e.message); }   // Sammelmeldung und E-Mail (watchalerts.js)
   const idx = g.index();
   g.log('market', `Handelsschluss Tag ${g.day}: WIBO-10 ${fmt(idx.value)} (${pctDe(idx.change)})`);
   try { reports.daily(g); } catch (e) { console.warn('[report]', e.message); }

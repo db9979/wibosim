@@ -17,12 +17,18 @@
 //
 // API: g.firmPress.release(stock | symbol, {kind, level: 'adhoc'|'pm', facts, newsId?, ceo?: {name, style, gender?},
 //   phase?, strategy?}) → öffentliche Mitteilung oder null (aus, Spielerfirma, unbekannte Aktie).
+//
+// Dazu (docs/BALANCING.md §47): Analystenreaktion auf einschneidende Mitteilungen (analystreact.js, gespeichert an der
+// Mitteilung als ar, dazu eine kurze Meldung ohne Kurswirkung), Lesehilfe „Zwischen den Zeilen“ (readaid.js, in pub als
+// aid) und der Haken für die Watchlist-Alarme (g.watchAlerts.onRelease, watchalerts.js).
 import { settings } from './settings.js';
 import { SECTORS } from './world.js';
 import { cleanText } from './llmhub.js';
 import { kiIssue, numbersIn, REAL } from './kicheck.js';
 import { ROUND_KEY } from './kistyle.js';
 import { uid } from './util.js';
+import { P_AR, AR_KINDS, assess, arTemplate, arRequest, arPub, arHeadline } from './analystreact.js';
+import { readAid } from './readaid.js';
 
 export const P_FP = 'firmPress';
 const TOTAL_MAX = 300;          // Mitteilungen im Archiv (alle Firmen)
@@ -402,11 +408,13 @@ export class FirmPress {
     for (const x of [...this.items].reverse()) if (x.news && !this.byNews.has(x.news)) this.byNews.set(x.news, x.id);
     this.pending = new Set();
     this.ready = Promise.resolve(null);
-    this.stats = { released: 0, deduped: 0, downgraded: 0, ki: 0 };
+    this.stats = { released: 0, deduped: 0, downgraded: 0, ki: 0, analyst: 0, analystKi: 0, analystSkipped: 0 };
+    this.arPending = new Set();
     /** Vorstand einer Firma, wenn der Aufrufer keinen nennt (npcstrat.js kann das ersetzen): (s) → {name, style, gender}|null */
     this.ceoOf = (s) => s?.ceo ?? s?.npc?.ceo ?? (s?.strat?.ceo?.name ? { name: s.strat.ceo.name, style: s.strat.ceo.style ?? null } : null);
     this.llm?.purpose?.(P_FP, { label: 'Pressemitteilungen (Firmen)', perHour: () => (this.cfg.npcPress === false || this.cfg.npcPressLlm === false ? 0 : this.cfg.npcPressPerHour ?? 20) });
     this.llm?.sampler?.(P_FP, () => this.#sample());
+    this.llm?.purpose?.(P_AR, { label: 'Analystenreaktionen (Firmen)', perHour: () => (this.cfg.npcAnalystReact === false || this.cfg.npcAnalystLlm === false ? 0 : this.cfg.npcAnalystPerHour ?? 10) });
   }
 
   get cfg() { return settings.game; }
@@ -466,7 +474,57 @@ export class FirmPress {
     g.metaDirty = true;
     g.broadcast?.({ type: 'npcPress', release: this.pub(rec, false) });
     this.#improve(rec, ctx, { phase, strategy });
+    try { this.#react(rec, s, facts, phase); } catch (e) { console.warn('[analystenreaktion]', e.message); }
+    try { g.watchAlerts?.onRelease?.(rec, s); } catch (e) { console.warn('[watchlist-alarm]', e.message); }
     return this.pub(rec);
+  }
+
+  // ------------------------------------------------ Analystenreaktion (analystreact.js)
+  /** Reaktion eines Analysehauses: an der Mitteilung (rec.ar) und als kurze Meldung ohne Kurswirkung */
+  #react(rec, s, facts, phase) {
+    const g = this.g;
+    if (this.cfg.npcAnalystReact === false || !AR_KINDS.has(rec.kind)) return null;
+    const day = g.day;
+    const max = Math.max(0, Number(this.cfg.npcAnalystPerDay ?? 8));
+    if (this.items.filter((x) => x.ar?.day === day).length >= max || this.items.some((x) => x !== rec && x.sym === s.symbol && x.ar?.day === day)) { this.stats.analystSkipped++; return null; }
+    const a = assess(g, s, { kind: rec.kind, facts, phase, day });
+    if (!a) { this.stats.analystSkipped++; return null; }
+    const text = arTemplate(a, s.name, `${s.symbol}|${day}`);
+    rec.ar = { house: a.house, rating: a.rating, prevRating: a.prevRating, target: a.target, prevTarget: a.prevTarget, chgPct: a.chgPct, viewPct: a.viewPct, text: cleanText(text, 420), by: 'vorlage', day, ...(a.offer ? { offer: true } : {}) };
+    const nid = `ar-${rec.id}`;
+    rec.ar.news = nid;
+    // Meldung: Stimmung 0 und applyImpact = false – bewegt keinen Kurs, löst keinen Handel der Rivalen aus
+    g.addNews?.({ id: nid, title: arHeadline(rec.ar, s.name), source: a.house, real: false, sentiment: 0, sectors: [s.sector], symbol: s.symbol, ts: g.clock?.now?.() ?? Date.now(),
+      press: { text: rec.ar.text, by: 'vorlage' }, fp: rec.id, fpLvl: rec.lvl, analyst: true }, false);
+    this.stats.analyst++;
+    g.metaDirty = true;
+    this.#polish(rec, s, a);
+    return rec.ar;
+  }
+
+  /** Sprachmodell glättet die Vorlage der Analystenreaktion (Zweck analystReact), gleiche Prüfung wie die Vorlage */
+  #polish(rec, s, a) {
+    if (this.cfg.npcAnalystLlm === false || !this.llm?.configured) return;
+    if (!this.llm.canAsk(P_AR) || this.arPending.size >= PENDING_MAX) { this.llm.noteFallback(P_AR); return; }
+    const forbid = [];
+    for (const x of this.g.stocks.values()) if (x.kind === 'stock' && x.name && x.name.length >= 4 && x.symbol !== s.symbol) forbid.push(x.name);
+    const r = arRequest(this.g, s, a, rec.ar.text, forbid);
+    this.arPending.add(rec.id);
+    this.arReady = this.llm.askText(P_AR, r.system, r.user, r.o)
+      .then((t) => {
+        this.arPending.delete(rec.id);
+        const cur = this.items.find((x) => x.id === rec.id);
+        if (!t || !cur?.ar) return null;
+        cur.ar.text = cleanText(t, 420);
+        cur.ar.by = 'ki';
+        this.stats.analystKi++;
+        this.g.metaDirty = true;
+        const n = this.g.news?.find?.((x) => x.id === cur.ar.news);
+        if (n) { n.press = { text: cur.ar.text, by: 'ki' }; this.g.broadcast?.({ type: 'newsText', id: n.id, press: n.press }); }
+        this.g.broadcast?.({ type: 'npcPressText', id: cur.id, release: this.pub(cur, false) });
+        return cur.ar;
+      })
+      .catch(() => { this.arPending.delete(rec.id); return null; });
   }
 
   /** neue Meldung (game.addNews, vor dem Verteilen): Verweis setzen, wenn schon eine Mitteilung dazu existiert */
@@ -601,6 +659,7 @@ export class FirmPress {
       id: x.id, symbol: x.sym, name: x.name, kind: x.kind, kindLabel: KINDS[x.kind]?.label ?? KINDS.other.label, level: x.lvl, levelLabel: LEVELS[x.lvl] ?? LEVELS.adhoc,
       day: x.day, date: x.date ?? null, ts: x.ts, newsId: x.news ?? null, title: x.title, dateline: x.line, paras: x.paras, by: x.by,
       ...(x.lvl === 'adhoc' ? { closing: 'Ende der Ad-hoc-Mitteilung' } : {}),
+      tone: x.tone ?? null, aid: readAid(x), ...(x.ar ? { analyst: arPub(x.ar) } : {}),
       ...(full && x.lvl === 'pm' ? { about: this.about(x.sym) } : {}),
     };
   }
@@ -616,6 +675,10 @@ export class FirmPress {
   diagView() {
     const perKind = {}, perLevel = {};
     for (const x of this.items) { perKind[x.kind] = (perKind[x.kind] ?? 0) + 1; perLevel[x.lvl] = (perLevel[x.lvl] ?? 0) + 1; }
-    return { an: this.cfg.npcPress !== false, archiv: this.items.length, jeArt: perKind, jeStufe: perLevel, ki: this.items.filter((x) => x.by === 'ki').length, laufend: this.pending.size, ...this.stats };
+    const ar = this.items.filter((x) => x.ar);
+    const perRating = {};
+    for (const x of ar) perRating[x.ar.rating] = (perRating[x.ar.rating] ?? 0) + 1;
+    return { an: this.cfg.npcPress !== false, archiv: this.items.length, jeArt: perKind, jeStufe: perLevel, ki: this.items.filter((x) => x.by === 'ki').length, laufend: this.pending.size, ...this.stats,
+      analysten: { an: this.cfg.npcAnalystReact !== false, imArchiv: ar.length, jeEinstufung: perRating, ki: ar.filter((x) => x.ar.by === 'ki').length, laufend: this.arPending.size } };
   }
 }
