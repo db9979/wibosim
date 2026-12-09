@@ -13,6 +13,7 @@ import { unlActions } from '../unlocks.js';
 import { firmActions, FIRM_READ } from '../firm.js';
 import { myTrades } from '../tradeoverlay.js';
 import { portfolioMsg } from './tick.js';
+import { clientCandles } from '../candlecap.js';
 
 /**
  * Aktionen anlegen. guard = Bot-Erkennung (botguard.js).
@@ -89,7 +90,7 @@ export function createActions({ game, guard }) {
     curve: () => ({ curve: game.assets.curveView() }),
     tender: (p, m) => ({ offer: game.corp.tender(need(p), String(m.symbol), m.qty) }),
     squeezeOut: (p, m) => ({ squeeze: game.holdings.squeezeOut(need(p), String(m.symbol), { ack: m.ack === true }) }),   // Squeeze-out als Hauptaktionär (holdings.js)
-    candles: (p, m) => { const s = game.stocks.get(String(m.symbol)); if (!s) throw new Error('Unbekannt'); return { candles: s.candles }; },
+    candles: (p, m) => { const s = game.stocks.get(String(m.symbol)); if (!s) throw new Error('Unbekannt'); return { candles: clientCandles(game, s) }; },
     calendar: (p) => ({ calendar: game.calendar(p ?? null) }),
     indexDetail: (p, m) => ({ index: game.indices.detail(String(m.id ?? 'WIBO10')) }),
     formerList: () => ({ former: game.formerCompanies() }),

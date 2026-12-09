@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { Worker } from 'node:worker_threads';
+import { candleCap } from './candlecap.js';
 
 /** Sicherung in einem eigenen Thread (eigene Leseverbindung, VACUUM INTO): blockiert den Spieltakt nicht */
 const BACKUP_WORKER = `
@@ -248,7 +249,7 @@ export class Store {
       for (const h of w.deletedSessions ?? []) q.sessDel.run(h);
       for (const pid of w.deletedSessionsOf ?? []) q.sessDelPlayer.run(pid);
       const candlesNow = [];
-      for (const [sym, list] of w.candles ?? []) { const st = this.#writeCandles(sym, list, w.candleKeep ?? 300); if (st) candlesNow.push([sym, st]); }
+      for (const [sym, list] of w.candles ?? []) { const st = this.#writeCandles(sym, list, w.candleKeep ?? candleCap(60_000)); if (st) candlesNow.push([sym, st]); }
       this.db.exec('COMMIT');
       for (const [k, str] of metaNow) this.metaWritten.set(k, str);
       for (const [sym, st] of candlesNow) this.candlesWritten.set(sym, st);

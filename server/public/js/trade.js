@@ -310,7 +310,7 @@ function onBook(m) {
     const c = S.candles;
     const last = c[c.length - 1];
     if (last && last.t === m.candle.t) c[c.length - 1] = m.candle;
-    else if (!last || m.candle.t > last.t) { c.push(m.candle); if (c.length > 500) c.shift(); }
+    else if (!last || m.candle.t > last.t) { c.push(m.candle); if (c.length > 2000) c.shift(); }   // Server: candlecap.js
   }
   if (m.fc && fine.sym === m.symbol) {   // laufende 5-Sekunden-Kerze (finecandles.js)
     const f = fine.bars, last = f[f.length - 1];

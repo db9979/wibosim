@@ -9,6 +9,7 @@ import { runBots, auctionLadder } from './bots.js';
 import { VIOLATIONS } from './regulator.js';
 import { checkCryptoBuy, cryptoFillOk } from './cryptocap.js';
 import { gapPct, quoteFair } from './offex.js';
+import { candleCap } from './candlecap.js';
 
 const DAY = 86_400_000;
 const ORDER_TYPES = new Set(['limit', 'market', 'stop', 'stoplimit', 'takeprofit', 'trailing']);
@@ -744,7 +745,7 @@ export class Exchange {
     if (c && c.t === t) { c.h = Math.max(c.h, px); c.l = Math.min(c.l, px); c.c = px; c.v += qty; }
     else {
       s.candles.push({ t, o: c?.c ?? px, h: Math.max(px, c?.c ?? px), l: Math.min(px, c?.c ?? px), c: px, v: qty });
-      if (s.candles.length > 500) s.candles.shift();
+      if (s.candles.length > candleCap(this.cfg.candleMs)) s.candles.shift();   // ganzer Handelstag samt Abendhandel bzw. 24 h (candlecap.js)
     }
   }
 

@@ -55,7 +55,7 @@ Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr
 | `formerList` | – | `{former[]}` – ehemalige (eingestellte) Firmen mit Grund, Datum, Abfindung, letztem Kurs, Verlauf |
 | `chronicle` | `symbol, limit? (1–200, Standard 60)` | `{chronicle}` – Firmenchronik (Einträge `{kind, title, text, day, ts, data?}`, neueste zuerst) |
 | `company` | `symbol` | `{company}` |
-| `candles` | `symbol` | `{candles}` |
+| `candles` | `symbol` | `{candles}` – wie bei `subscribe`: mindestens die letzten 500 Minutenkerzen, dazu alles seit der gezeigten Sitzung (Krypto: 24 Stunden), höchstens 1.500 |
 | `chart` | `symbol, range ('1T'\|'1W'\|'1M'\|'1Q'\|'1J'\|'Max'), fine?` | `{chart}` – Kursverlauf für einen Zeitraum, siehe unten (nur lesend, ohne Anmeldung); `fine: true` (nur `1T`) liefert zusätzlich die 5-Sekunden-Kerzen |
 | `calendar` | – | `{calendar: {items[], day, reportingSeason, now}}` |
 | `briefing` | – | `{briefing}` |
@@ -151,7 +151,7 @@ Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr
 - `bars[]`: Tagesstufen `{day, dayTo?, ts, tsTo?, o, h, l, c, v, n?, live?, vPrev?}` (`ts` = Zeitpunkt des Handelsschlusses; zusammengefasste Balken von `day`/`ts` bis `dayTo`/`tsTo`), Minutenstufe `{t, o, h, l, c, v, day?}`. Ein noch laufender Handelstag erscheint als letzter Balken mit `live: true` (`vPrev` = Volumen des Blocks ohne den laufenden Tag); der Client schreibt ihn mit dem aktuellen Kurs fort.
 - `from`/`to`: erster und letzter Handelstag mit Daten (`null` ohne Daten); `wantFrom`: gewünschter erster Tag (kann vor Tag 1 liegen); `partial: true`, wenn weniger Tage vorliegen als der Zeitraum umfasst („Daten seit Tag N“).
 - `base`: Bezugskurs für die Veränderung im Zeitraum – Schluss des Handelstags vor `from`, sonst Eröffnung des ersten Balkens; bei `1T` der Vortagesschluss.
-- `1T`: Minutenkerzen seit dem letzten Handelsschluss vor heute (`since`). `1W` nutzt Minutenkerzen (zusammengefasst auf ≤ 150), wenn die Intraday-Historie im Speicher (500 Kerzen) bis vor den Zeitraum zurückreicht – praktisch nur im Turbo-Modus –, sonst Tageskerzen.
+- `1T`: Minutenkerzen seit dem letzten Handelsschluss vor heute (`since`). `1W` nutzt Minutenkerzen (zusammengefasst auf ≤ 150), wenn die Intraday-Historie im Speicher (bis 1.800 Kerzen je Wert, `candlecap.js`) bis vor den Zeitraum zurückreicht – praktisch nur im Turbo-Modus –, sonst Tageskerzen.
 - `dated`: `false` mit der internen schnellen Uhr (Tests; mehrere Handelstage je Kalendertag) – dann beschriftet der Client mit „T12“ statt mit dem Datum aus `ts`.
 - Das 120-Tage-Limit von `company.dailyBars` gilt hier nicht.
 - `1T` zusätzlich: `fineLevels` – feinere Kerzenlängen für den Zoom (ms, von grob nach fein; bei `candleMs` 60 000: 30 000, 15 000, 5 000; Turbo: 5 000). Mit `fine: true` außerdem `fine: {ms, t0, rows: [[k, o, h, l, c, v], …]}` – 5-Sekunden-Kerzen seit `since` aus dem Speicher des Servers (letzte Stunde Handel, nach einem Neustart leer), Zeit `t = t0 + k × ms`. Gröbere Stufen (15 s, 30 s) bildet der Client daraus.

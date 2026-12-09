@@ -1,5 +1,5 @@
 // Kursverlauf für einen Zeitraum (1T · 1W · 1M · 1Q · 1J · Max).
-// Tagesbalken kommen dauerhaft aus SQLite (daily_bars), Minutenkerzen aus dem Speicher (s.candles, max. 500).
+// Tagesbalken kommen dauerhaft aus SQLite (daily_bars), Minutenkerzen aus dem Speicher (s.candles, max. candlecap.js).
 // Werden es mehr als MAX_BARS Balken, fassen wir serverseitig zu Wochen-, Monats-, Quartals- oder Jahreskerzen zusammen.
 
 export const RANGES = ['1T', '1W', '1M', '1Q', '1J', 'Max'];

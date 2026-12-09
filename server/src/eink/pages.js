@@ -7,7 +7,7 @@ import { newsCat, NEWS_CATS } from '../../public/js/newscat.js';
 import { qrMatrix } from '../../public/js/qr.js';
 import { W, H, LEVELS } from './render.js';
 import { textWidth, fit, wrap } from './fontmetrics.js';
-import { indication, indexIndication, preMarket, dayBase } from '../offex.js';
+import { indication, indexIndication, preMarket, dayBase, afterView } from '../offex.js';
 import { INDEX_SYMBOLS } from '../world.js';
 import { noteState } from './notes.js';
 import { catOf } from '../../public/js/notifycore.js';
@@ -252,12 +252,15 @@ function watchModel(g, p) {
   const live = LIVE_PHASES.includes(g.market?.phase);
   const pre = !live && preMarket(g);
   const rows = syms.length > WATCH_ROWS ? WATCH_ROWS - 1 : syms.length;
-  let anyInd = false, anyClose = false;
+  let anyInd = false, anyClose = false, anyAh = '';
   const items = syms.slice(0, rows).map((sym) => {
     const s = g.stocks.get(sym);
     const qty = p.positions?.[sym]?.qty ?? 0;
     let px = s.last, ch = s.prevClose > 0 ? (s.last / s.prevClose - 1) * 100 : null, tag = '';
-    if (pre && !s.allDay) {
+    // außerhalb des Handels: außerbörslicher Kurs wie auf „Kurse“ (gekennzeichnet), sonst die Indikation (Platz: „Ind.“)
+    const ah = pre && !s.allDay ? afterView(s) : null;
+    if (ah) { px = ah.price; ch = ah.change; tag = 'außerb.'; anyAh = ah.venue === 'weekend' ? 'Wo.-Ende' : 'abends'; }
+    else if (pre && !s.allDay) {
       const ind = indication(g, s);
       if (ind) { px = ind.price; ch = ind.change; tag = 'Ind.'; anyInd = true; }
       else { px = s.close > 0 ? s.close : s.last; ch = s.prevClose > 0 ? (px / s.prevClose - 1) * 100 : null; tag = 'Schluss'; anyClose = true; }
@@ -269,7 +272,7 @@ function watchModel(g, p) {
     };
   });
   const note = !syms.length ? '' : live ? 'Kurse und Veränderung heute'
-    : anyInd ? 'Vorbörsliche Indikation zum Schlusskurs' : anyClose ? 'Schlusskurse · Veränderung zum Vortag' : 'Letzte Kurse';
+    : anyInd ? (anyAh ? `Ind. = vorauss. Eröffnung · außerb. = ${anyAh}` : 'Ind. = voraussichtliche Eröffnung (Indikation)') : anyAh ? 'Außerbörsliche Kurse zum Schlusskurs' : anyClose ? 'Schlusskurse · Veränderung zum Vortag' : 'Letzte Kurse';
   return { status: marketStatus(g), total: syms.length, more: syms.length - items.length, note, items };
 }
 
@@ -830,7 +833,10 @@ function svgMerkliste(d) {
     o.push(T(RX, top + 31, fit(price, 22, RX - sx - sw - 14, { weight: 700 }), { size: 22, w: 700, a: 'end' }));
     const dl = it.ch === null ? { svg: T(RX, top + 57, '–', { size: 19, a: 'end' }), w: textWidth('–', 19) } : delta(RX, top + 57, it.ch, pct(it.ch), 19, { a: 'end' });
     o.push(dl.svg);
-    if (it.tag) o.push(T(RX - dl.w - 8, top + 57, it.tag, { size: 15, w: 600, c: D, a: 'end' }));
+    if (it.tag) {   // Kennzeichnung neben der Veränderung, kleiner, wenn sie sonst in den Tagesverlauf ragt
+      const ts = RX - dl.w - 8 - textWidth(it.tag, 15, { weight: 600 }) >= sx + sw + 6 ? 15 : 13;
+      o.push(T(RX - dl.w - 8, top + 57, it.tag, { size: ts, w: 600, c: D, a: 'end' }));
+    }
     y += rh;
   }
   o.push(Ln(PX, y, RX, y, D, 1));
