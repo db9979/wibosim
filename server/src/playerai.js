@@ -150,7 +150,7 @@ export class PlayerAi {
     });
     const eq = Math.max(1, g.equity(p));
     const pos = Object.entries(p.positions ?? {}).filter(([, x]) => x?.qty).map(([sym, x]) => {
-      const px = g.stocks.get(sym)?.last ?? 0;
+      const px = g.stocks.has(sym) ? g.priceOf(sym) : 0;   // Bewertungskurs wie im Depot
       return { name: g.stocks.get(sym)?.name ?? sym, value: x.qty * px };
     }).sort((x, y) => Math.abs(y.value) - Math.abs(x.value));
     const m = g.margin(p);
@@ -376,7 +376,7 @@ export class PlayerAi {
     const qd = Math.max(3, Number(this.cfg.quarterDays ?? 63) || 63);
     const fq = Math.max(1, Math.floor(g.day / qd));
     const pos = Object.entries(acc.positions ?? {}).filter(([, x]) => x?.qty).map(([sym, x]) => {
-      const last = g.stocks.get(sym)?.last ?? 0;
+      const last = g.stocks.has(sym) ? g.priceOf(sym) : 0;   // Bewertungskurs wie der Anteilswert
       return { wert: g.stocks.get(sym)?.name ?? sym, anteil: (x.qty * last) / eq, seitKauf: x.avgCost ? (last / x.avgCost - 1) * 100 : 0 };
     }).sort((a, b) => b.anteil - a.anteil).slice(0, 3);
     const prev = (c.fundLetters ?? []).find((l) => l.fund === acc.id && l.nav);

@@ -399,13 +399,20 @@ async function loadMyTrades(sym = S.symbol) {
 }
 /** Markierungen und Linien für die gezeigten Balken – nur neu berechnet, wenn sich Balken, Trades oder Orders ändern */
 function overlayFor(bars, minute) {
-  if (!marksOn || !loggedIn() || !bars?.length) return null;
+  if (!loggedIn() || !bars?.length) return null;
+  // außerbörsliche eigene Abschlüsse (Abend-/Wochenendhandel) immer zeigen: sie sind kein Marktgeschehen, sondern der eigene
+  // Handel mit dem Market Maker – ohne Markierung läse sich ein Kauf zum Brief wie ein Kurssprung
+  const off = range === '1T' && !ticker()?.allDay ? offZone() : null;
+  if (!marksOn && !off) return null;
   if (myTr.sym !== S.symbol) loadMyTrades();
-  const levels = orderLevels([{ acc: 'main', p: S.portfolio }, { acc: 'battle', p: S.battlePortfolio }, { acc: 'fund', p: S.fundPortfolio }], S.symbol);
+  const levels = marksOn ? orderLevels([{ acc: 'main', p: S.portfolio }, { acc: 'battle', p: S.battlePortfolio }, { acc: 'fund', p: S.fundPortfolio }], S.symbol) : [];
   const f = bars[0], l = bars[bars.length - 1];
-  const key = [S.symbol, range, minute, shownRes(), bars.length, f.t ?? f.ts, l.t ?? l.tsTo ?? l.ts, myTr.sym === S.symbol ? myTr.ver : -1, levelsKey(levels)].join('/');
+  const key = [S.symbol, range, minute, shownRes(), bars.length, f.t ?? f.ts, l.t ?? l.tsTo ?? l.ts, myTr.sym === S.symbol ? myTr.ver : -1, levelsKey(levels), marksOn, off?.from, off?.to].join('/');
   if (key !== ovl.key) {
-    const marks = myTr.sym === S.symbol ? tradeMarks(myTr.list, bars, { minute }) : [];
+    const inOff = (t) => !!off && t >= off.from && !(t >= (off.to ?? Infinity));
+    const list = myTr.sym === S.symbol ? (marksOn ? myTr.list : myTr.list.filter((x) => inOff(x.ts))) : [];
+    const marks = tradeMarks(list, bars, { minute });
+    for (const m of marks) if (inOff(bars[m.i]?.t)) m.off = true;
     ovl = { key, marks, levels, text: overlayText(marks, levels) };
   }
   return ovl;
@@ -474,6 +481,8 @@ function resOpt(since) {
   return { ms: shownRes(), levels, from, base, max: BUNDLE_MAX, full: bundleFor(n, base), onRes: chartRes };
 }
 
+/** Erklärung zur goldenen Zone im Tageschart (offex.js markPrice) */
+const OFF_MID_NOTE = 'Letzter Abendkurs = letzter Abschluss mit dem Market Maker; bewertet wird dein Depot abends mit der Mitte (gestrichelte Linie)';
 /** außerbörslicher Zeitraum im Tageschart: ab dem letzten Handelsschluss bis zur nächsten Eröffnung (offex.js) */
 function offZone() {
   const m = S.market;
@@ -505,11 +514,11 @@ function drawChart() {
     const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
     const multiDay = bars.length > 1 && new Date(bars[0].t).toDateString() !== new Date(bars[bars.length - 1].t).toDateString();
     const wd = (ts) => (multiDay ? `${WD[new Date(ts).getDay()]} ` : '');
-    chart.set(bars, { ...ovOpt, style, viewKey, ind: chartInd, last: t?.last, indicative: ind, prevClose: t?.prevClose, base: t?.prevClose, fit: style !== 'candle', off: t?.allDay ? null : offZone(),
+    chart.set(bars, { ...ovOpt, style, viewKey, ind: chartInd, last: t?.last, indicative: ind, prevClose: t?.prevClose, base: t?.prevClose, fit: style !== 'candle', off: t?.allDay ? null : offZone(), mid: t?.eve?.mid,
       minBars: RES_MIN, res: resOpt(since), xLabel: sec ? (b) => `${wd(b.t)}${timeS(b.t)}` : multiDay ? (b) => `${wd(b.t)}${time(b.t)}` : undefined, liveBar: !!bars.length && now() < bars[bars.length - 1].t + ms,
       tipTitle: (b) => `${multiDay ? `${WD[new Date(b.t).getDay()]} ${date(b.t)} ` : ''}${(sec ? timeS : time)(b.t)}${bundled ? `–${(sec ? timeS : time)(b.t + ms)}` : ''} Uhr`, empty: 'Heute noch keine Umsätze – der Verlauf beginnt mit dem ersten Handel.' });
     const what = bundled ? `${ms >= 60_000 ? `${Math.round(ms / 60_000)}-Min` : minuteWord(ms)}-Kerzen` : ms < baseMs() ? `${minuteWord(ms)}-Kerzen` : `${S.market?.turbo ? minuteWord(baseMs()) : 'Minuten'}kerzen`;
-    const offNote = !t?.allDay && offZone() && bars.some((b) => b.t >= offZone().from) ? ' · golden hinterlegt: außerbörslich (Abend-/Wochenendhandel)' : '';
+    const offNote = !t?.allDay && offZone() && bars.some((b) => b.t >= offZone().from) ? ` · golden hinterlegt: außerbörslich (Abend-/Wochenendhandel) · ${OFF_MID_NOTE}` : '';
     note.textContent = bars.length ? `${what} seit ${wd(bars[0].t)}${time(bars[0].t)}${multiDay ? ' · Handelstag mit Abend- und Wochenendhandel' : ''} · gestrichelt: Vortagesschluss${offNote}` : '';
     // gebündelte Kerzen auch am Handy nennen (dort ist die Zeile darunter ausgeblendet)
     patch(stats, t ? `${statsHtml(t.change, t.high, t.low, 'heute')}${bundled ? ` <span class="muted cc-res-hint">· ${what}</span>` : ''}` : '');
@@ -621,7 +630,7 @@ function renderStock() {
   } else if (t.status === 'call') {
     txt = `<b>${esc(S.market?.label ?? 'Auktion')}</b> – Orders werden gesammelt und zu einem Preis ausgeführt.`;
   } else if (t.eve) {
-    txt = `<b>${t.eve.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'} (außerbörslich)</b> – der Market Maker stellt Kurse (Geld ${kurs(t.eve.bid)} € / Brief ${kurs(t.eve.ask)} €). ${t.ah ? `Letzter außerbörslicher Kurs ${kurs(t.last)} € (${chg(t.ah.change)} ggü. Schlusskurs ${kurs(t.close)} €).` : `Noch kein Abschluss – der Kurs steht beim Schlusskurs ${kurs(t.close ?? t.last)} €.`} Im Orderticket gehen Orders mit „${t.eve.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'} – sofort“ direkt an den Market Maker, mit „Für Eröffnung vormerken“ in die Eröffnungsauktion.`;
+    txt = `<b>${t.eve.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'} (außerbörslich)</b> – der Market Maker stellt Kurse (Geld ${kurs(t.eve.bid)} € / Brief ${kurs(t.eve.ask)} €, Mitte ${kurs(t.eve.mid)} €). ${t.ah ? `Letzter außerbörslicher Kurs ${kurs(t.last)} € (${chg(t.ah.change)} ggü. Schlusskurs ${kurs(t.close)} €) – das ist der letzte Abschluss mit dem Market Maker, kein Börsenkurs.` : `Noch kein Abschluss – der Kurs steht beim Schlusskurs ${kurs(t.close ?? t.last)} €.`} Bewertet wird dein Depot abends mit der Mitte. Im Orderticket gehen Orders mit „${t.eve.venue === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'} – sofort“ direkt an den Market Maker, mit „Für Eröffnung vormerken“ in die Eröffnungsauktion.`;
   } else if (t.allDay && ph !== 'continuous') {
     txt = `<b>${esc(t.name)} handelt rund um die Uhr</b> – auch jetzt, während die Börse geschlossen ist. Achtung: nachts ist das Orderbuch dünner.`;
   } else if (ph === 'closed' || ph === 'preopen') {

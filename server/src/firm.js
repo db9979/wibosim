@@ -56,6 +56,7 @@ import * as NET from './firmnet.js';   // Einfluss statt Geld: Wirtschaftsrat, M
 import * as RK from './firmrisk.js';   // Risiko: Zinsaufschlag, Kreditauflagen und Bankgespräch, Preisschocks (BALANCING 36)
 import * as AN from './firmanlass.js';   // Vorstandsanlässe: wöchentliche Dilemmata mit Frist bis zum Abend (BALANCING 36)
 import { clamp, cleanText, fmt, r2, rnd, uid } from './util.js';
+import { markPrice } from './offex.js';   // Bewertungskurs der Beteiligung (abends Mitte des Market Makers)
 
 const RUDE_RE = /(arschl[oö]ch|vollidiot|idiot|wichser|wixer|hurens[oö]hn|\bhuren?\b|fotze|schlampe|spast|missgeburt|penner|trottel|bastard|drecks|mistkerl|pisser|nazi|kanake|schwuchtel|scheiß|scheiss|\bfick)/i;
 const NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} &.'-]{1,26}[\p{L}\p{N}.]$/u;
@@ -277,7 +278,7 @@ export class Firms {
     const s = this.stockOf(pf);
     if (!s) return 0;
     // Prognose-Aufschlag und Ad-hoc-Meldungen des laufenden Quartals herausrechnen (erst die Zahlen zählen) – wie die Rangliste (firmgov.cleanPrice)
-    if (pf.status === 'listed') return s.delisted ? 0 : G.cleanPrice(pf, s);
+    if (pf.status === 'listed') return s.delisted ? 0 : G.cleanPrice(pf, s, markPrice(this.g, s));   // abends: Mitte des Market Makers (offex.js markPrice)
     const eq = s.fund?.bs?.eq ?? 0;
     return s.shares > 0 ? Math.max(0, eq / s.shares) : 0;
   }

@@ -8,7 +8,7 @@ import { rnd, clamp, fmt, pushFront } from './util.js';
 import { runBots, auctionLadder } from './bots.js';
 import { VIOLATIONS } from './regulator.js';
 import { checkCryptoBuy, cryptoFillOk } from './cryptocap.js';
-import { gapPct, quoteFair } from './offex.js';
+import { gapPct, quoteFair, mmMid } from './offex.js';
 
 const DAY = 86_400_000;
 const ORDER_TYPES = new Set(['limit', 'market', 'stop', 'stoplimit', 'takeprofit', 'trailing']);
@@ -198,7 +198,7 @@ export class Exchange {
     if (!after || s.allDay || s.delisted) return null;
     // Mitte wie in der Eröffnungsauktion (fairer Wert mit Kursimpuls des Tages) plus eigener Abenddruck: so schließt die
     // Quote an den Schluss an, und die Indikation (offex.js) zeigt denselben Kurs, den die Eröffnung ohne Orders hätte
-    const mid = quoteFair(s) * Math.exp((s.imp ?? 0) + (s.eveImp ?? 0));
+    const mid = mmMid(s);
     // Small Caps (s.liq < 1): breitere Spanne und kleinere Höchststückzahl beim Market Maker
     const liq = s.liq ?? 1;
     const half = this.cfg.eveningSpread * (1 + 2 * this.g.econ.volNow(s)) * (after === 'weekend' ? 1.5 : 1) / Math.sqrt(liq);
@@ -246,6 +246,11 @@ export class Exchange {
     s.eveImp = clamp((s.eveImp ?? 0) + (sign * 2 * cfg.impactPerDepth * qty * px) / depthNotional(s), -0.1, 0.1);
     // Kurs = Preis dieses Abschlusses (#settle), außerbörslich bis zur nächsten Eröffnung (offex.js); die Quote folgt eveImp
     s.ah = { venue: q.venue, ts };
+    // Mitte des Market Makers zum Abschluss an der Kerze merken (Feld m, nur außerbörsliche Kerzen): der Tageschart zeigt
+    // damit die Linie „Mitte“, an der das Depot abends bewertet wird (offex.js markPrice) – ein eigener Kauf zum Brief
+    // liest sich so nicht als Kurssprung
+    const cdl = s.candles[s.candles.length - 1];
+    if (cdl && cdl.t <= ts) cdl.m = q.mid;
     this.#countOrder(acc);
     const pl = g.players.get(g.ownerOf(acc));
     if (pl) g.prog.event(pl, 'evening');

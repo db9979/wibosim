@@ -225,7 +225,7 @@ export class SeasonReview {
     try { fills = g.store.seasonFills(p.id, n); } catch { /* keine Datenbank */ }
     fills = [...fills, ...g.pendingFills.filter((f) => f.owner === p.id && f.season === n)];
     const fig = tradeFigures(fills, {
-      account: p.id, positions: p.positions, priceOf: (s) => g.stocks.get(s)?.last,
+      account: p.id, positions: p.positions, priceOf: (s) => (g.stocks.has(s) ? g.priceOf(s) : undefined),   // Bewertungskurs (offex.js markPrice)
       nameOf: (s) => g.stocks.get(s)?.name ?? s, kindOf: (s) => g.stocks.get(s)?.kind ?? 'stock',
       deriv: (id) => { const x = g.derivs?.products?.get(id); return x ? { name: g.derivs.name(x), u: x.u } : null; },
     });

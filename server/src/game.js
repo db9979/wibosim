@@ -24,7 +24,7 @@ import { clamp, fmt, uid, cleanText, safeUrl } from './util.js';
 import * as loadSave from './game/persist.js';      // Laden, Meta-Stand, Speichern
 import { migratePlayer, freshAccount } from './game/players.js';
 import * as dayFlow from './game/day.js';
-import { exLast } from './offex.js';         // Handelstag, Tagesabschluss, Saison
+import { exLast, markPrice, marginPrice } from './offex.js';         // Handelstag, Tagesabschluss, Saison
 import { QUOTE_PAUSE_MS } from './economy.js';   // Quote-Basis: gleitender Übergang nach Neustart/Pause
 import * as views from './game/views.js';         // Ansichten für Client und Admin
 import * as adminOps from './game/admin.js';      // Admin-Aktionen
@@ -310,7 +310,10 @@ export class Game {
   notify(pid, n) { this.social.notify(pid, n); }
 
   // ================================================================ Konten
-  priceOf = (sym) => this.stocks.get(sym).last;
+  /** Bewertungskurs (offex.js markPrice): im Abend-/Wochenendhandel die Mitte des Market Makers statt des letzten Abschlusses */
+  priceOf = (sym) => markPrice(this, this.stocks.get(sym));
+  /** Kurs für Margin und Kaufkraft (offex.js marginPrice): nie günstiger als der letzte Kurs */
+  marginPriceOf = (sym, qty) => marginPrice(this, this.stocks.get(sym), qty);
   account(id) { return this.players.get(id) ?? this.battleAccounts.get(id) ?? null; }
   ownerOf(acc) { return acc.owner ?? acc.id; }
   allAccounts() { return [...this.players.values(), ...this.battleAccounts.values()]; }
@@ -318,7 +321,7 @@ export class Game {
   equity(acc) { return equityOf(acc, this.priceOf) + (this.derivs?.value(acc) ?? 0) + (acc.owner ? 0 : (this.clubs?.unitsValue(acc.id) ?? 0) + (this.firm?.equityOf(acc.id) ?? 0)); }
   /** Margin: Hebelprodukte zählen zum Eigenkapital (zum Geldkurs), aber nicht als Sicherheit für Leerverkäufe */
   margin(acc) {
-    const m = marginInfo(acc, this.priceOf, this.cfg);
+    const m = marginInfo(acc, this.marginPriceOf, this.cfg);
     const dv = acc.derivs && this.derivs ? this.derivs.value(acc) : 0;
     if (dv) { m.equity += dv; m.derivValue = dv; }
     return m;

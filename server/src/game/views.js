@@ -9,7 +9,8 @@ import { buildRange, rangeDays } from '../chartrange.js';
 import { fineLevels } from '../finecandles.js';
 import { ARCHETYPES } from '../bots.js';
 import { publicOrder, COND_LABEL } from '../exchange.js';
-import { indication, afterView, indexIndication, dayChangeShown, sessionChangePct } from '../offex.js';
+import { indication, afterView, indexIndication, dayChangeShown, sessionChangePct, markView } from '../offex.js';
+import { exposure } from '../accounts.js';
 import { policyView } from '../politics.js';
 import { levelOf, TIERS } from '../progress.js';
 import { prefsOf as notifyPrefsOf } from '../notifyprefs.js';
@@ -44,12 +45,17 @@ export function portfolio(g, acc) {
   const m = g.margin(acc);
   const fundValue = acc.owner ? 0 : g.clubs?.unitsValue(acc.id) ?? 0;   // Fondsanteile (nur Hauptdepot)
   const firmValue = acc.owner ? 0 : g.firm?.equityOf(acc.id) ?? 0;     // Gründerbeteiligung (Veränderung seit Saisonstart)
-  const eqAll = m.equity + fundValue + firmValue;
+  // Depotwert mit dem Bewertungskurs (offex.js markPrice: abends Mitte des Market Makers) wie Ranglisten und Battles;
+  // Kaufkraft, Leerverkaufsspielraum und Margin bleiben bei der vorsichtigeren Rechnung (game.margin)
+  const ex = exposure(acc, g.priceOf);
+  const eqAll = acc.cash + ex.long - ex.short + (m.derivValue ?? 0) + fundValue + firmValue;
   const positions = Object.entries(acc.positions).filter(([, pos]) => pos.qty !== 0).map(([sym, pos]) => {
     const s = g.stocks.get(sym);
+    const mv = markView(g, s), px = mv?.price ?? s.last;
     return {
-      symbol: sym, qty: pos.qty, avgCost: pos.avgCost, last: s.last, value: pos.qty * s.last,
-      pnl: (s.last - pos.avgCost) * pos.qty, pnlPct: pos.avgCost ? (s.last / pos.avgCost - 1) * 100 * Math.sign(pos.qty) : 0,
+      symbol: sym, qty: pos.qty, avgCost: pos.avgCost, last: s.last, value: pos.qty * px,
+      ...(mv ? { mark: mv.price, markKind: mv.kind } : {}),   // Bewertung weicht vom letzten Kurs ab (Abendkurs): Hinweis im Depot
+      pnl: (px - pos.avgCost) * pos.qty, pnlPct: pos.avgCost ? (px / pos.avgCost - 1) * 100 * Math.sign(pos.qty) : 0,
       dayChange: dayChangeShown(s), short: pos.qty < 0,   // gleiche Basis und Rundung wie die Marktliste (offex.js)
       borrowRate: pos.qty < 0 ? g.ex.lendRate(s) : null,
       ...(g.splits.recent(sym) ? { split: g.splits.recent(sym) } : {}),
@@ -71,7 +77,7 @@ export function portfolio(g, acc) {
     cash: acc.cash, available: m.buyingPower - res.cash, equity: eqAll, fundValue, firmValue, startCash: start,
     returnPct: (eqAll / start - 1) * 100, realized: acc.realized, fees: acc.fees, trades: acc.trades ?? 0,
     dayPnL: eqAll - dayStart, dayPnLPct: (eqAll / Math.max(1, dayStart) - 1) * 100, daySince: db.since,
-    longValue: m.long, shortValue: m.short, shortCapacity: m.shortCapacity, marginUsage: m.usage,
+    longValue: ex.long, shortValue: ex.short, shortCapacity: m.shortCapacity, marginUsage: m.usage,
     locked: !!acc.locked, recalls: acc.recalls ?? [], borrowAccrued: acc.borrowAccrued ?? 0,
     positions, orders, cond, compliance: isMain ? acc.compliance : undefined,
     rank: isMain ? g.prog.rankOf(acc.id) : null, minTradesRanked: g.cfg.minTradesRanked,

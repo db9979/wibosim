@@ -28,7 +28,7 @@ export function applyFill(acc, symbol, signedQty, price, fee) {
 export function exposure(acc, priceOf) {
   let long = 0; let short = 0;
   for (const [sym, pos] of Object.entries(acc.positions)) {
-    const v = pos.qty * priceOf(sym);
+    const v = pos.qty * priceOf(sym, pos.qty);   // Margin: Kurs je Richtung (game.marginPriceOf)
     if (v > 0) long += v; else short -= v;
   }
   return { long, short };

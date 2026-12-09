@@ -331,7 +331,7 @@ export class TradeJournal {
       kindOf: (s) => g.stocks.get(s)?.kind ?? 'stock', sectorOf: (s) => g.stocks.get(s)?.sector ?? null,
       nameOf: (s) => g.stocks.get(s)?.name ?? s,
       deriv: (id) => { const x = g.derivs?.products?.get(id); return x ? { name: g.derivs.name(x), u: x.u } : null; },
-      positions: p.positions, priceOf: (s) => g.stocks.get(s)?.last,
+      positions: p.positions, priceOf: (s) => (g.stocks.has(s) ? g.priceOf(s) : undefined),   // Bewertungskurs wie im Depot (offex.js markPrice)
     });
     this.cache.set(p.id, { at: Date.now(), key, v });
     if (this.cache.size > 500) this.cache.delete(this.cache.keys().next().value);

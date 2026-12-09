@@ -80,8 +80,10 @@ function roundRect(ctx, x, y, w, h, r) {
  * opt: {style: 'candle'|'line'|'area', fit (Standardansicht: alles), viewKey (andere Daten → Ausschnitt zurücksetzen),
  *       last, indicative, prevClose (gestrichelt), base (Zeitraumbeginn → Farbe), xLabel(b), tipTitle(b), empty,
  *       off {from, to?, label?} (außerbörslicher Zeitraum der Kerzen b.t, hinterlegt und beschriftet),
+ *       mid (aktuelle Mitte des Market Makers: dünne Linie „Mitte“ über den außerbörslichen Bereich, mit b.m der Kerzen),
  *       daily (ohne Kursmarke, Beschriftung b.label), ind {ma20, ma50, bb},
- *       marks [{i (Index in bars), buy {qty, px}|null, sell {qty, px}|null, tip [Text]}] eigene Trades (chartmarks.js),
+ *       marks [{i (Index in bars), buy {qty, px}|null, sell {qty, px}|null, tip [Text], off?}] eigene Trades (chartmarks.js;
+ *       off: außerbörslich ausgeführt → zusätzlich beschriftet „dein Kauf“/„dein Verkauf“),
  *       levels [{p, kind: 'stop'|'tp'|'limit', side, label, tip}] aktive eigene Orders als Linien,
  *       liveBar (letzte Kerze läuft noch: Anzeige-Zwischenkurse bewegen auch sie), minBars (Mindestanzahl sichtbarer Balken), res {ms, levels [ms grob → fein], from {ms: erste Zeit}, base (Kerzenlänge des Spiels; gröbere Stufen sind gebündelt), max (höchstens
  *       so viele Kerzen im Bild, sonst gröber bündeln), full (Stufe für „Alles“), onRes(ms, win)}:
@@ -331,7 +333,7 @@ export class CandleChart {
     if (on.ma50) pushInd(I.ma50.a);
     if (on.bb) { pushInd(I.bb.a.up); pushInd(I.bb.a.lo); }
     const levels = (o.levels ?? []).filter((l) => Number.isFinite(l.p) && l.p > 0);
-    const near = [...levels.map((l) => l.p), o.indicative, rightEdge ? o.prevClose : NaN, rightEdge && !line ? (Number.isFinite(o.last) ? lastP : NaN) : NaN];
+    const near = [...levels.map((l) => l.p), o.indicative, o.off ? o.mid : NaN, rightEdge ? o.prevClose : NaN, rightEdge && !line ? (Number.isFinite(o.last) ? lastP : NaN) : NaN];
     const pr = scaleRange(priceRange(all, from, to, { line, extras, near, pad: 0.08 }), this.yk);
     const { lo, hi, vmax } = pr;
     const infoRows = plotW < 430 ? 2 : 1;
@@ -452,6 +454,37 @@ export class CandleChart {
     }
     if (on.ma50) indPath(I.ma50.a, col.ma2, 1.5);
     if (on.ma20) indPath(I.ma20.a, col.ma1, 1.5);
+    // ---- Mitte des Market Makers über den außerbörslichen Bereich (dünne Linie „Mitte“): daran wird das Depot abends
+    // bewertet; ein einzelner Abschluss zu Geld oder Brief liegt sichtbar neben ihr statt als Kurssprung zu wirken
+    const midPts = [];
+    let midBox = null;   // Platz der Beschriftung „Mitte“ (eigene Abschlüsse weichen ihr aus)
+    if (o.off && Number.isFinite(o.off.from)) {
+      const inOff = (b) => Number.isFinite(b?.t) && b.t >= o.off.from && !(b.t >= (o.off.to ?? Infinity));
+      const idx = [];
+      for (let i = 0; i < n; i++) if (inOff(all[i])) idx.push(i);
+      // je Kerze die Mitte zum Abschluss (b.m); davor ohne Wert die nächste bekannte, am Ende die aktuelle Mitte
+      let nx = Number.isFinite(o.mid) && !o.off.to ? o.mid : NaN;
+      const vals = idx.map(() => NaN);
+      for (let j = idx.length - 1; j >= 0; j--) { const m = all[idx[j]].m; if (m > 0) nx = m; vals[j] = nx; }
+      idx.forEach((i, j) => { if (Number.isFinite(vals[j])) midPts.push([X(i), y(vals[j])]); });
+      if (idx.length && !o.off.to && Number.isFinite(o.mid)) midPts.push([X(idx[idx.length - 1]) + slot / 2, y(o.mid)]);
+      if (midPts.length) midPts.unshift([X(idx[0]) - slot / 2, midPts[0][1]]);
+      if (midPts.length > 1) {
+        ctx.strokeStyle = alpha(col.gold, 0.95); ctx.lineWidth = 1.25; ctx.setLineDash([5, 3]);
+        ctx.beginPath(); ctx.moveTo(midPts[0][0], midPts[0][1]);
+        for (let j = 1; j < midPts.length; j++) { ctx.lineTo(midPts[j][0], midPts[j - 1][1]); ctx.lineTo(midPts[j][0], midPts[j][1]); }
+        ctx.stroke(); ctx.setLineDash([]); ctx.lineWidth = 1;
+        // Beschriftung links vor dem Beginn der Linie, knapp darunter (eigene Abschlüsse stehen darüber bzw. daneben)
+        const [lx, ly] = midPts[0];
+        ctx.font = `600 ${FONT}`; ctx.textAlign = 'right'; ctx.textBaseline = 'top';
+        const lbl = 'Mitte', tw = ctx.measureText(lbl).width;
+        const tx = Math.max(tw + 6, lx - 4), ty = Math.min(priceBot - 12, ly + 3);
+        ctx.fillStyle = alpha(col.bg, 0.85); ctx.fillRect(tx - tw - 3, ty - 1, tw + 6, 14);
+        midBox = { x0: tx - tw - 3, x1: tx + 3, y0: ty - 1, y1: ty + 13 };
+        ctx.fillStyle = col.gold; ctx.fillText(lbl, tx, ty);
+        ctx.font = FONT;
+      }
+    }
     ctx.restore();
 
     // ---- Vortagesschluss (gestrichelt, beschriftet)
@@ -498,6 +531,19 @@ export class CandleChart {
         const py = Math.max(padT, Math.min(priceBot, y(m[kk].px)));
         ctx.beginPath(); ctx.moveTo(cx, py + 2 * d); ctx.lineTo(cx - 6, py + 12 * d); ctx.lineTo(cx + 6, py + 12 * d); ctx.closePath();
         ctx.fillStyle = kk === 'buy' ? col.up : col.down; ctx.strokeStyle = col.bg; ctx.lineWidth = 1.5; ctx.fill(); ctx.stroke(); ctx.lineWidth = 1;
+        if (m.off) {   // außerbörslich: eigener Abschluss mit dem Market Maker, kein Marktgeschehen → deutlich beschriften
+          const lbl = kk === 'buy' ? 'dein Kauf' : 'dein Verkauf';
+          ctx.font = `600 ${FONT}`; ctx.textBaseline = 'middle';
+          const tw = ctx.measureText(lbl).width + 10;
+          const left = cx - 10 - tw >= 2 && cx + 10 + tw > plotW;
+          const bx = left ? cx - 10 - tw : Math.min(plotW - tw - 2, cx + 10);
+          let by = py + 7 * d;
+          if (midBox && bx < midBox.x1 && bx + tw > midBox.x0 && by + 8 > midBox.y0 && by - 8 < midBox.y1) by = d > 0 ? midBox.y0 - 9 : midBox.y1 + 9;
+          roundRect(ctx, bx, by - 8, tw, 16, 3); ctx.fillStyle = alpha(col.bg, 0.92); ctx.fill();
+          ctx.strokeStyle = kk === 'buy' ? col.up : col.down; ctx.lineWidth = 1; ctx.stroke();
+          ctx.fillStyle = kk === 'buy' ? col.up : col.down; ctx.textAlign = 'left'; ctx.fillText(lbl, bx + 5, by + 0.5);
+          ctx.font = FONT;
+        }
       }
     }
 
@@ -596,6 +642,7 @@ export class CandleChart {
       const add = (lbl, val, color) => seg.push({ lbl, val, color });
       if (line) add('Kurs', num(b.c, pd), dc);
       else { add('E', num(b.o, pd), dc); add('H', num(b.h, pd), dc); add('T', num(b.l, pd), dc); add('S', num(b.c, pd), dc); }
+      if (b.m > 0) add('Mitte', num(b.m, pd), col.gold);   // außerbörslich: Mitte des Market Makers zum Abschluss
       const row2 = [];
       row2.push({ lbl: '', val: `${d > 0 ? '+' : d < 0 ? '−' : '±'}${num(Math.abs(d), 2)} %`, color: d >= 0 ? col.up : col.down });
       row2.push({ lbl: 'Vol', val: compact(b.v ?? 0), color: col.fg });

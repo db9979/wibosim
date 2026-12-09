@@ -25,6 +25,7 @@
 import { roundTick, MIN_TICK } from './orderbook.js';
 import { isBot } from './exchange.js';
 import { fmt, r2, rnd, uid } from './util.js';
+import { markPrice } from './offex.js';
 
 const r4 = (x) => Math.round(x * 1e4) / 1e4;
 const r6 = (x) => Math.round(x * 1e6) / 1e6;
@@ -300,8 +301,10 @@ export class Splits {
       let realized = 0, pay = 0;
       if (frac > 1e-9) {
         // Spitzenausgleich: Bruchteile zum neuen Kurs in bar (long: Gutschrift, short: Belastung)
-        pay = sign * frac * s.last;
-        realized = sign * frac * (s.last - avg);
+        // zum Bewertungskurs (offex.js markPrice; im Handel und vorbörslich ohne Abendkurs = letzter Kurs): Wert bleibt gleich
+        const px = markPrice(g, s);
+        pay = sign * frac * px;
+        realized = sign * frac * (px - avg);
         acc.cash += pay; acc.realized = (acc.realized ?? 0) + realized;
         cashOut += pay;
       }
