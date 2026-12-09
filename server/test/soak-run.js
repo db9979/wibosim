@@ -501,6 +501,24 @@ export async function runSoak(opts = {}) {
       } else if (a < 0.88) {
         const of = g.corp.offers[0];
         if (of) tryDo('tender', () => g.corp.tender(p, of.target, Math.floor(R() * Math.max(1, p.positions[of.target]?.qty ?? 0))));
+      } else if (a < 0.92 && g.agm.open.length) {
+        // Hauptversammlungen (agmsocial.js): Vollmacht, Gegenantrag, Stimmpakt mit Kaution, Gegenstimme im Pakt (Kaution verfällt)
+        const held = g.agm.open.filter((x) => (p.positions[x.symbol]?.qty ?? 0) > 0);
+        const m = pick(held.length ? held : g.agm.open);
+        const own = Math.max(0, p.positions[m.symbol]?.qty ?? 0);
+        const b = R();
+        if (b < 0.2) tryDo('hv vollmacht', () => g.agm.proxy(p, { op: 'grant', id: m.id, to: R() < 0.5 ? { type: 'avw' } : { type: 'player', name: pick(players).name } }));
+        else if (b < 0.3) tryDo('hv gegenantrag', () => { const v = g.agm.publicView(m, p); return g.agm.counter(p, { op: 'file', id: m.id, kind: v.cmKinds?.[0]?.k ?? 'entlastung', amount: v.divRange?.hi }); });
+        else if (b < 0.6) {
+          const x = g.agm.state.pacts.find((y) => y.agm === m.id && y.status === 'offen' && !y.members.some((z) => z.pid === p.id));
+          const lead = x && players.find((q) => x.members.some((z) => z.pid === q.id && z.status === 'aktiv'));
+          if (x && lead) tryDo('hv pakt', () => { g.agm.pact(lead, { op: 'invite', pact: x.id, name: p.name }); return g.agm.pact(p, { op: 'join', pact: x.id, qty: Math.max(1, Math.floor(own / 2)) }); });
+          else tryDo('hv pakt', () => g.agm.pact(p, { op: 'create', id: m.id, item: m.items[0].key, choice: R() < 0.5 ? 'yes' : 'no', qty: Math.max(1, Math.floor(own / 2)) }));
+        } else if (b < 0.85) tryDo('hv stimme', () => g.agm.vote(p, m.id, { [pick(m.items).key]: R() < 0.5 ? 'yes' : 'no' }, { ack: R() < 0.5 }));
+        else {
+          const x = g.agm.state.proxies.find((y) => y.from === p.id && y.status === 'aktiv');
+          if (x) tryDo('hv widerruf', () => g.agm.proxy(p, { op: 'revoke', pid: x.id }));
+        }
       }
     }
     if (o.checkEvery === 'tick') checkAll(g, L, `nach Aktionen Schritt ${steps}`, EXTRA_CHECKS);

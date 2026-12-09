@@ -94,7 +94,7 @@ export async function logout() {
 // ---------------------------------------------------------------- Meine letzten Aktionen (aus dem Protokoll in net.js)
 const ACT_LABEL = {
   order: 'Order', cancel: 'Order gestrichen', cancelAll: 'Alle Orders gestrichen', tender: 'Aktien angedient', ipoSubscribe: 'Börsengang gezeichnet',
-  agmVote: 'Stimme in der Hauptversammlung', predictTip: 'Tipp abgegeben', vote: 'Stimme im Parlament', electionVote: 'Wahlstimme', noConfidenceVote: 'Misstrauensvotum',
+  agmVote: 'Stimme in der Hauptversammlung', agmProxy: 'Stimmrechtsvollmacht', agmCounter: 'Gegenantrag zur Hauptversammlung', agmPact: 'Stimmpakt', predictTip: 'Tipp abgegeben', vote: 'Stimme im Parlament', electionVote: 'Wahlstimme', noConfidenceVote: 'Misstrauensvotum',
   propose: 'Vorlage eingebracht', cosign: 'Vorlage mitgezeichnet', withdrawBill: 'Vorlage zurückgezogen', partyFound: 'Partei gegründet', partyJoin: 'Partei beigetreten',
   partyLeave: 'Partei verlassen', lobby: 'Parteispende', challenge: 'Battle-Herausforderung', respond: 'Battle-Einladung beantwortet', rematch: 'Revanche angefragt',
   queue: 'Battle-Suche gestartet', queueLeave: 'Battle-Suche beendet', spectate: 'Battle zuschauen', alertAdd: 'Kursalarm gesetzt', alertEdit: 'Kursalarm geändert', alertDel: 'Kursalarm gelöscht', dmSend: 'Nachricht gesendet', dmAct: 'Unterhaltung bearbeitet', dmBlock: 'Spieler blockiert', dmUnblock: 'Blockierung aufgehoben', dmPolicy: 'Nachrichten-Einstellung geändert', dmReport: 'Nachricht gemeldet', inboxAct: 'Posteingang bearbeitet',

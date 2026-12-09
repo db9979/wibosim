@@ -135,7 +135,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 // Echte Eingaben (Maus, Tastatur, Touch) zählen – der Server erkennt daran Skripte, die ohne Bedienung handeln
 let humanInputs = 0;
 for (const t of ['pointerdown', 'keydown', 'touchstart']) addEventListener(t, (e) => { if (e.isTrusted) humanInputs++; }, { capture: true, passive: true });
-const WATCHED = new Set(['order', 'cancel', 'cancelAll', 'tender', 'ipoSubscribe', 'agmVote', 'predictTip', 'vote', 'electionVote',
+const WATCHED = new Set(['order', 'cancel', 'cancelAll', 'tender', 'ipoSubscribe', 'agmVote', 'agmProxy', 'agmCounter', 'agmPact', 'predictTip', 'vote', 'electionVote',
   'challenge', 'respond', 'rematch', 'queue', 'alertAdd', 'analysisPost', 'analysisLike', 'comment', 'follow', 'lobby', 'derivOrder', 'dmSend']);
 
 // Reine Abfragen (wie READ_ONLY am Server) und Verbindungsverwaltung: binden sich nicht an Buttons

@@ -10,7 +10,12 @@
 //  – Ergebnis zum Versammlungsende; Überraschungen gegenüber der Empfehlung bewegen den Kurs.
 //  – Spielerfirmen (firmgov.js): Anträge des Vorstands; die Gründergruppe stimmt mit ihren Anteilen am Grundkapital
 //    (bei Vergütung und Entlastung nur die Mitgründer), Spieler und Fonds teilen sich den Streubesitz.
+//  – Spieltiefe Runde 2, Teil B (agmsocial.js, BALANCING.md Abschn. 41): Stimmrechtsvollmachten, Aktionärsvereinigung
+//    Wiborien mit vorab veröffentlichter Leitlinie, Gegenanträge als eigene Punkte, Stimmpakte mit Kaution. Antragsfrist
+//    und Stichtag (m.cutAt) mit Beginn des Abendhandels; Vollmachten zählen mit dem Bestand zum Stichtag.
 import { rnd, clamp, uid, fmt, r2 } from './util.js';
+import * as S from './agmsocial.js';
+import { hashUnit } from './margins.js';
 
 const ITEMS = {
   dividend: { title: 'Sonderdividende', icon: 'euro' },
@@ -19,11 +24,14 @@ const ITEMS = {
   pay: { title: 'Neues Vergütungssystem für den Vorstand', icon: 'briefcase' },
 };
 const ADVISOR = 'Stimmrechtsberatung Glass & Lewitz';   // fiktiv
+const CHOICE = { yes: 'Ja', no: 'Nein', abstain: 'Enthaltung' };
+const stamp = (A, t) => new Date(t).toLocaleString('de-DE', { timeZone: A.cfg.timezone, weekday: 'short', hour: '2-digit', minute: '2-digit' });
 
 export class Agm {
   constructor(g, saved) {
     this.g = g;
-    this.state = { meetings: [], history: [], held: {}, ...(saved ?? {}) };
+    this.state = { meetings: [], history: [], held: {}, proxies: [], pacts: [], ...(saved ?? {}) };
+    S.ensure(this);
   }
   get cfg() { return this.g.cfg; }
   snapshot() { return this.state; }
@@ -71,8 +79,12 @@ export class Agm {
     const minMs = g.clock.turbo ? this.cfg.dayMs * 0.5 : 8 * 3_600_000;
     const m = {
       id: uid(4), symbol: s.symbol, name: s.name, items, announcedAt: g.clock.now(), announcedDay: g.day,
-      endsAt: this.#windowEnd(minMs), status: 'open', votes: {}, season: g.season.n,
+      endsAt: this.#windowEnd(minMs), status: 'open', votes: {}, season: g.season.n, counter: [], record: null, cut: false, avw: {},
     };
+    // Antragsfrist und Stichtag (Gegenanträge, Stimmpakte, Bestand für Vollmachten): Beginn des Abendhandels
+    m.cutAt = S.cutoffAt(this, m.announcedAt, m.endsAt);
+    // Leitlinie der Aktionärsvereinigung: mit der Einladung veröffentlicht
+    for (const it of items) m.avw[it.key] = S.avwGuide(this, s, it);
     this.state.meetings.push(m);
     this.state.held[s.symbol] = g.season.n;
     // Der Markt preist die erwarteten Beschlüsse sofort ein
@@ -80,14 +92,15 @@ export class Agm {
     for (const it of items) pre *= Math.exp(it.impact * it.p);
     g.causes?.set('Hauptversammlung angekündigt (Erwartung eingepreist)');
     g.econ.shiftFair(s, pre);
-    const when = new Date(m.endsAt).toLocaleString('de-DE', { timeZone: this.cfg.timezone, weekday: 'short', hour: '2-digit', minute: '2-digit' });
+    const when = stamp(this, m.endsAt);
     const txt = `${s.name} lädt zur Hauptversammlung (Abstimmung bis ${g.clock.turbo ? 'zum Beginn des nächsten Handelstags' : when}): ${items.map((i) => i.title).join(', ')}`;
-    g.chronicle?.add?.(s.symbol, { kind: 'agm', title: 'Einladung zur Hauptversammlung', text: `Tagesordnung: ${items.map((i) => i.title).join(', ')}` });
+    g.chronicle?.add?.(s.symbol, { kind: 'agm', title: 'Einladung zur Hauptversammlung', text: `Tagesordnung: ${items.map((i) => i.title).join(', ')}. Leitlinie der ${S.AVW}: ${items.map((i) => `${i.title} ${CHOICE[m.avw[i.key].choice]}`).join(', ')}` });
     g.addNews({ id: `hv-${m.id}`, title: txt, source: 'Unternehmensmeldung', real: false, sentiment: 0, sectors: [s.sector], symbol: s.symbol, ts: Date.now() }, false);
     g.log('corporate', txt, { symbol: s.symbol });
+    const cut = g.clock.turbo ? 'zum Abendhandel' : stamp(this, m.cutAt);
     for (const p of g.players.values()) {
       if (p.rival || (p.positions[s.symbol]?.qty ?? 0) <= 0) continue;
-      g.notify(p.id, { kind: 'agm', title: `Einladung: Hauptversammlung ${s.name}`, text: `Als Aktionär stimmst du mit ${p.positions[s.symbol].qty} Stimmen über ${items.length} Punkte ab.`, action: { view: 'termine' } });
+      g.notify(p.id, { kind: 'agm', title: `Einladung: Hauptversammlung ${s.name}`, text: `Als Aktionär stimmst du mit ${p.positions[s.symbol].qty} Stimmen über ${items.length} Punkte ab. Gegenanträge, Stimmpakte und Stichtag bis ${cut}; Vollmachten bis zum Ende der Abstimmung.`, action: { view: 'termine' } });
     }
     g.metaDirty = true;
     g.broadcast({ type: 'agm', agm: this.publicView(m) });
@@ -129,14 +142,15 @@ export class Agm {
   }
 
   // ================================================================ Abstimmen
-  vote(p, id, choices) {
+  vote(p, id, choices, { ack = false } = {}) {
     const m = this.open.find((x) => x.id === String(id ?? ''));
     if (!m) throw new Error('Diese Hauptversammlung ist beendet oder unbekannt');
     if (this.g.clock.now() >= m.endsAt) throw new Error('Die Abstimmung ist bereits geschlossen');
     const qty = Math.max(0, p.positions[m.symbol]?.qty ?? 0);
     // Spielerfirma: Der Vorstand einer beteiligten Firma stimmt mit deren Paket (firmleague.js)
     const block = qty <= 0 && this.g.stocks.get(m.symbol)?.firm ? this.g.firm?.agmBlock?.(m.symbol, p.id) : null;
-    if (qty <= 0 && !block) throw new Error(`Abstimmen dürfen nur Aktionäre von ${m.symbol} (Bestand im Hauptdepot)`);
+    // Vertreter mit Stimmrechtsvollmacht (agmsocial.js) stimmen auch ohne eigene Aktien ab
+    if (qty <= 0 && !block && !S.proxiesHeld(this, m, p).length) throw new Error(`Abstimmen dürfen nur Aktionäre von ${m.symbol} (Bestand im Hauptdepot) und Vertreter mit Vollmacht`);
     const v = {};
     for (const it of m.items) {
       const c = choices?.[it.key];
@@ -145,24 +159,53 @@ export class Agm {
       v[it.key] = c;
     }
     if (!Object.keys(v).length) throw new Error('Bitte mindestens einen Punkt abstimmen');
+    // Stimmpakt: eine andere Stimme zum Paktpunkt bricht den Pakt – nur nach ausdrücklicher Bestätigung
+    const pact = S.pactFor(this, m, p.id);
+    const me = pact?.members.find((y) => y.pid === p.id && y.status === 'aktiv');
+    if (me && v[pact.item] && v[pact.item] !== pact.choice && !ack) throw new Error(`Stimmpakt: Du hast zu „${pact.itemTitle}“ ${CHOICE[pact.choice]} zugesagt. Eine andere Stimme bricht den Pakt und kostet deine Kaution von ${fmt(me.kaution)} €. Bitte bestätigen.`);
     const first = !m.votes[p.id];
     m.votes[p.id] = { qty, choices: { ...(m.votes[p.id]?.choices ?? {}), ...v }, ts: this.g.clock.now() };
     this.g.metaDirty = true;
     if (first && !p.rival) { this.g.prog.event(p, 'agm'); this.g.prog.addXp(p, 10); }
     return this.publicView(m, p);
   }
+  /** Stimme ohne Prüfungen eintragen (Stimmpakt: Zusage beim Beitritt und vor der Auszählung) */
+  castInternal(p, m, choices) {
+    m.votes[p.id] = { qty: Math.max(0, p.positions[m.symbol]?.qty ?? 0), choices: { ...(m.votes[p.id]?.choices ?? {}), ...choices }, ts: this.g.clock.now() };
+    this.g.metaDirty = true;
+  }
+
+  // ================================================================ Vollmachten, Gegenanträge, Stimmpakte (agmsocial.js)
+  proxy(p, o) { S.proxyOp(this, p, o); return this.view(p); }
+  counter(p, o) { S.counterOp(this, p, o); return this.view(p); }
+  pact(p, o) { S.pactOp(this, p, o); return this.view(p); }
+  /** reservierte Kautionen eines Kontos (exchange.reserved) */
+  hold(acc) { return S.hold(this, acc); }
 
   /** Rivalen stimmen nach Charakter ab (aus rivals.js, gelegentlich) */
   rivalVotes() {
     const g = this.g;
     for (const m of this.open) {
+      // Gegenanträge großer Rivalen: Einkommensjäger wollen mehr Dividende, Querdenker verweigern bei Unterbewertung die Entlastung
+      if (this.cfg.agmCounter !== false && !m.cut && g.clock.now() < (m.cutAt ?? 0)) {
+        const s = g.stocks.get(m.symbol);
+        for (const p of g.rivals?.active() ?? []) {
+          if (hashUnit(`cm|${m.id}|${p.id}|${Math.floor(g.clock.now() / 3.6e6)}`) > 0.04 || (p.positions[m.symbol]?.qty ?? 0) <= 0) continue; // ohne Math.random: der Kursverlauf bleibt gleich
+          const style = g.rivals.character(p).style;
+          try {
+            const r = S.divRange(this, m);
+            if (style === 'income' && r && r.hi >= r.base * 1.06) S.counterOp(this, p, { op: 'file', id: m.id, kind: 'dividende', amount: r2(Math.min(r.hi, r.base * 1.3)), _rival: true });
+            else if (style === 'contra' && s?.fv > 0 && s.last < s.fv * 0.92) S.counterOp(this, p, { op: 'file', id: m.id, kind: 'entlastung', _rival: true });
+          } catch { /* nicht berechtigt */ }
+        }
+      }
       for (const p of g.rivals?.active() ?? []) {
-        if (m.votes[p.id] || (p.positions[m.symbol]?.qty ?? 0) <= 0) continue;
+        if (m.items.every((it) => m.votes[p.id]?.choices?.[it.key]) || (p.positions[m.symbol]?.qty ?? 0) <= 0) continue;
         const style = g.rivals.character(p).style;
         const ch = {};
         for (const it of m.items) {
           let yes = it.advice === 'yes';
-          if (style === 'income' && it.key === 'dividend') yes = true;
+          if (style === 'income' && (it.key === 'dividend' || (it.cmKind === 'dividende' && it.amount > it.base))) yes = true;
           if (style === 'value' && (it.key === 'buyback' || it.key === 'dividend')) yes = true;
           if (style === 'value' && it.key === 'capital') yes = false;
           if (style === 'contra') yes = !yes;
@@ -178,21 +221,45 @@ export class Agm {
   // ================================================================ Takt
   tick() {
     const now = this.g.clock.now();
-    for (const m of this.open) if (now >= m.endsAt) { try { this.#close(m); } catch (e) { console.warn('[hv]', e.message); m.status = 'done'; } }
+    for (const m of this.open) {
+      if (!m.cut && now >= (m.cutAt ?? 0) && now < m.endsAt) { try { this.#cut(m); } catch (e) { console.warn('[hv/frist]', e.message); m.cut = true; } }
+      if (now >= m.endsAt) { try { this.#close(m); } catch (e) { console.warn('[hv]', e.message); m.status = 'done'; S.release(this, m, 'Auszählung nicht möglich'); } }
+    }
+    if ((this.state.pacts.length || this.state.proxies.length) && S.sweep(this)) this.g.metaDirty = true;
   }
 
-  #close(m) {
-    const g = this.g, s = g.stocks.get(m.symbol);
-    m.status = 'done';
-    // gültige Stimmen: Minimum aus Bestand bei Abgabe und jetzt
-    let playerVotes = 0;
-    // Spielerfirma: Gewichte der Gründergruppe; mit Aktionärsanträgen auch die Stichtagsbestände (firmactivist.js, Paket 1)
-    const fw = s?.firm && m.items.some((it) => it.firm) ? g.firm?.agmWeights?.(s) : null;
-    const tally = Object.fromEntries(m.items.map((it) => [it.key, { yes: 0, no: 0, abstain: 0, players: { yes: 0, no: 0 } }]));
-    for (const [pid, v] of Object.entries(m.votes)) {
+  /** Antragsfrist und Stichtag: Bestände festhalten, Gegenanträge prüfen, Stimmpakte binden */
+  #cut(m) {
+    const g = this.g;
+    m.cut = true;
+    const rec = {};
+    for (const p of g.players.values()) {
+      if (p.rival) continue;
+      const q = Math.max(0, p.positions[m.symbol]?.qty ?? 0);
+      if (q > 0) rec[p.id] = q;
+    }
+    m.record = rec;
+    S.countersAtCut(this, m);
+    S.pactsAtCut(this, m);
+    g.metaDirty = true;
+  }
+
+  /**
+   * Stimmen zählen: eigene Stimmen (Minimum aus Bestand bei Abgabe und jetzt), Vollmachten (Bestand zum Stichtag, höchstens
+   * jetzt; die eigene Stimme geht vor), Fonds und Aktionärsvereinigung. noise = Streuung der Fonds (nur echte Auszählung).
+   */
+  #count(m, fw, noise) {
+    const g = this.g;
+    const tally = Object.fromEntries(m.items.map((it) => [it.key, { yes: 0, no: 0, abstain: 0, players: { yes: 0, no: 0 }, proxy: { yes: 0, no: 0 }, avw: 0 }]));
+    const weight = (pid, cap) => {
       const p = g.players.get(pid);
-      let w = Math.min(v.qty, Math.max(0, p?.positions[m.symbol]?.qty ?? 0));
+      let w = Math.min(cap, Math.max(0, p?.positions[m.symbol]?.qty ?? 0));
       if (fw?.record) w = Math.min(w, fw.record[pid] ?? 0);   // Paket 1: nach dem Stichtag gekaufte Aktien stimmen nicht mit
+      return w;
+    };
+    let playerVotes = 0;
+    for (const [pid, v] of Object.entries(m.votes)) {
+      const w = weight(pid, v.qty);
       if (w <= 0) continue;
       playerVotes += w;
       for (const [k, c] of Object.entries(v.choices)) {
@@ -201,16 +268,70 @@ export class Agm {
         if (c !== 'abstain') tally[k].players[c] += w;
       }
     }
-    // Fonds: Präsenz etwa anderthalbmal so groß wie die Spielerstimmen (mindestens 2.000 Stimmen)
+    const uses = [], idle = [];
+    if (this.cfg.agmProxies !== false) {
+      const from = new Set(this.state.proxies.filter((x) => x.status === 'aktiv').map((x) => x.from));
+      for (const pid of from) {
+        const x = S.proxyFor(this, m, pid);
+        if (!x || g.players.get(pid)?.rival) continue;
+        const w = weight(pid, m.record ? (m.record[pid] ?? 0) : Infinity);
+        if (!(w > 0)) continue;
+        const own = m.votes[pid]?.choices ?? {};
+        const used = {};
+        for (const it of m.items) {
+          if (own[it.key]) continue;   // eigene Stimme geht der Vollmacht vor
+          const c = S.proxyChoice(this, m, x, it.key);
+          if (c !== 'yes' && c !== 'no' && c !== 'abstain') continue;
+          const t = tally[it.key];
+          t[c] += w;
+          if (c !== 'abstain') { t.players[c] += w; t.proxy[c] += w; }
+          used[it.key] = c;
+        }
+        if (Object.keys(used).length) { playerVotes += w; uses.push({ x, w, used }); } else idle.push({ x, w });
+      }
+    }
+    // Fonds: Präsenz etwa anderthalbmal so groß wie die Spielerstimmen (mindestens 2.000 Stimmen); dazu die Kleinaktionäre der
+    // Aktionärsvereinigung nach ihrer Leitlinie
     const inst = Math.max(2000, Math.round(playerVotes * this.cfg.agmFundWeight));
+    const avw = S.avwBase(this, inst);
+    // echte Auszählung: Fonds und Vereinigung erst in #close je Punkt (Zufallsfolge wie vor den Gegenanträgen)
+    if (!noise) for (const it of m.items) this.#inst(m, tally[it.key], it, inst, avw, false);
+    return { tally, playerVotes, inst, avw, uses, idle };
+  }
+  /** Fonds- und Vereinigungsstimmen zu einem Punkt */
+  #inst(m, t, it, inst, avw, noise) {
+    const instYes = noise ? clamp(it.inst + rnd(-0.08, 0.08), 0.02, 0.98) : it.inst;
+    t.yes += Math.round(inst * instYes);
+    t.no += Math.round(inst * (1 - instYes));
+    const c = m.avw?.[it.key]?.choice;
+    if (avw > 0 && (c === 'yes' || c === 'no' || c === 'abstain')) { t[c] += avw; t.avw = avw; }
+  }
+
+  #close(m) {
+    const g = this.g, s = g.stocks.get(m.symbol);
+    if (!m.cut) this.#cut(m);
+    m.status = 'done';
+    S.pactsBeforeTally(this, m);   // Bruch feststellen, Zusagen treuer Mitglieder als Stimme eintragen
+    // Spielerfirma: Gewichte der Gründergruppe; mit Aktionärsanträgen auch die Stichtagsbestände (firmactivist.js, Paket 1)
+    const fw = s?.firm && m.items.some((it) => it.firm) ? g.firm?.agmWeights?.(s) : null;
+    const { tally, playerVotes, inst, avw, uses, idle } = this.#count(m, fw, true);
+    // Beschlüsse umsetzen. Ohne Gegenanträge sofort je Punkt (wie bisher, gleiche Zufallsfolge); mit Gegenanträgen erst,
+    // wenn alle Ergebnisse feststehen (ein angenommener Dividenden-Gegenantrag ersetzt die Dividende der Verwaltung)
+    const defer = m.items.some((it) => it.counter);
+    let factor = 1;
+    const apply = (it, r) => {
+      // Überraschung gegenüber der Erwartung
+      factor *= Math.exp(it.impact * ((r.ok ? 1 : 0) - it.p));
+      if (!s || it.firm || it.counter) return;
+      if (r.ok && it.key === 'dividend' && !r.replaced) { g.ex.exDividend(s, it.amount, 'Sonderdividende'); g.credit?.onPayout(s, it.amount * s.shares); }
+      if (r.ok && it.key === 'buyback') g.corp.buyback(s, it.k);
+      if (r.ok && it.key === 'capital') g.corp.capitalIncrease(s, it.k);
+    };
     // Spielerfirma: Spieler und Fonds vertreten den Streubesitz
     const results = [];
-    let factor = 1;
     for (const it of m.items) {
       const t = tally[it.key];
-      const instYes = clamp(it.inst + rnd(-0.08, 0.08), 0.02, 0.98);
-      t.yes += Math.round(inst * instYes);
-      t.no += Math.round(inst * (1 - instYes));
+      this.#inst(m, t, it, inst, avw, true);
       let share = t.yes / Math.max(1, t.yes + t.no);
       let group = null;
       if (fw) {
@@ -228,20 +349,23 @@ export class Agm {
         group = r2(grp * 100);
       }
       const ok = share > 0.5;
-      results.push({ key: it.key, title: it.title, ok, share: r2(share * 100), yes: t.yes, no: t.no, abstain: t.abstain, players: t.players, advice: it.advice, ...(group !== null ? { group } : {}) });
-      // Überraschung gegenüber der Erwartung
-      factor *= Math.exp(it.impact * ((ok ? 1 : 0) - it.p));
-      if (!s || it.firm) continue;
-      if (ok && it.key === 'dividend') { g.ex.exDividend(s, it.amount, 'Sonderdividende'); g.credit?.onPayout(s, it.amount * s.shares); }
-      if (ok && it.key === 'buyback') g.corp.buyback(s, it.k);
-      if (ok && it.key === 'capital') g.corp.capitalIncrease(s, it.k);
+      results.push({ key: it.key, title: it.title, ok, share: r2(share * 100), yes: t.yes, no: t.no, abstain: t.abstain, players: t.players, advice: it.advice, ...(group !== null ? { group } : {}),
+        ...(t.proxy.yes || t.proxy.no ? { proxy: t.proxy } : {}), ...(t.avw ? { avw: m.avw?.[it.key]?.choice ?? null } : {}), ...(it.counter ? { counter: true } : {}) });
+      if (!defer) apply(it, results.at(-1));
     }
+    // Gegenanträge: angenommene ersetzen bzw. ergänzen die Beschlüsse (Wirkungen begrenzt)
+    const fx = this.#counterEffects(m, s, results, fw);
+    factor *= fx.factor;
+    if (defer) for (const it of m.items) apply(it, results.find((x) => x.key === it.key));
+    if (s && !fw && fx.div > 0) { g.ex.exDividend(s, fx.div, 'Sonderdividende (Gegenantrag)'); g.credit?.onPayout(s, fx.div * s.shares); }
     g.causes?.set('Beschlüsse der Hauptversammlung');
     if (s) g.econ.shiftFair(s, factor);
     if (s && fw) { try { g.firm.agmApply(m, s, results); } catch (e) { console.warn('[hv/firma]', e.message); } }
     m.results = results;
     m.playerVotes = playerVotes;
     m.instVotes = inst;
+    S.pactsSettle(this, m);   // Kautionen: verfallen an die Treuen bzw. frei
+    this.#proxyReport(m, results, uses, idle);
     const swung = results.filter((r) => (r.ok ? 'yes' : 'no') !== r.advice);
     const txt = `Hauptversammlung ${m.name}: ${results.map((r) => `${r.title} ${r.ok ? 'angenommen' : 'abgelehnt'} (${String(r.share).replace('.', ',')} %)`).join(' · ')}`;
     { const ok = results.filter((r) => r.ok).map((r) => r.title); g.chronicle?.add?.(m.symbol, { kind: 'agm', title: ok.length ? `Hauptversammlung: ${ok.join(', ')} beschlossen` : 'Hauptversammlung: alle Vorschläge abgelehnt', text: txt.replace(/^Hauptversammlung [^:]*: /, ''), data: { swung: swung.length } }); }
@@ -256,11 +380,71 @@ export class Agm {
       const won = results.filter((r) => mine[r.key] && mine[r.key] !== 'abstain' && (mine[r.key] === 'yes') === r.ok).length;
       g.notify(pid, { kind: 'agm', title: `Ergebnis der Hauptversammlung ${m.name}`, text: `${won} von ${results.length} Punkten wie von dir gewünscht entschieden.${swung.length ? ' Die Aktionäre haben gegen die Empfehlung der Stimmrechtsberatung gestimmt!' : ''}`, action: { view: 'termine' } });
     }
-    this.state.history.unshift({ id: m.id, symbol: m.symbol, name: m.name, endsAt: m.endsAt, results, playerVotes, instVotes: inst, voters: Object.keys(m.votes).length });
+    const proxyVotes = uses.reduce((a, u) => a + u.w, 0);
+    this.state.history.unshift({ id: m.id, symbol: m.symbol, name: m.name, endsAt: m.endsAt, results, playerVotes, instVotes: inst, voters: Object.keys(m.votes).length, ...(proxyVotes ? { proxyVotes } : {}), ...(m.counter?.length ? { counter: m.counter.filter((c) => ['angenommen', 'abgelehnt'].includes(c.status)).length } : {}) });
     this.state.history = this.state.history.slice(0, 30);
     this.state.meetings = this.state.meetings.filter((x) => x.status === 'open');
+    S.release(this, m, 'Versammlung beendet');
+    S.prune(this);
     g.metaDirty = true;
     g.broadcast({ type: 'agm', agm: { id: m.id, symbol: m.symbol, status: 'done', results } });
+  }
+
+  /**
+   * Angenommene Gegenanträge umsetzen. Dividende: der Gegenbetrag ersetzt den Vorschlag (höchstens die Ausschüttungsfähigkeit);
+   * Entlastung verweigert: Spielerfirma über firmgov (Glaubwürdigkeit), sonst kleiner Abschlag auf den inneren Wert;
+   * Aufsichtsrat: Sitz für diese und die nächste Saison (firmmarket.boardMembers).
+   */
+  #counterEffects(m, s, results, fw) {
+    const g = this.g;
+    const out = { factor: 1, div: 0 };
+    for (const cm of (m.counter ?? []).filter((c) => c.status === 'offen')) {
+      const r = results.find((x) => x.key === cm.key);
+      cm.status = r?.ok ? 'angenommen' : 'abgelehnt';
+      cm.share = r?.share ?? null;
+      if (!r?.ok || !s) continue;
+      if (cm.kind === 'dividende') {
+        const b = results.find((x) => x.key === 'dividend'), it = m.items.find((x) => x.key === 'dividend');
+        if (!b || !it) continue;
+        const cap = (g.credit?.payoutCapacity?.(s) ?? 0) * s.last;
+        const amt = r2(Math.max(0.01, Math.min(cm.amount, Math.max(it.amount, cap))));
+        b.replaced = true;
+        r.amount = amt;
+        if (fw) { b.ok = true; it.amount = amt; } else out.div = amt;
+      } else if (cm.kind === 'entlastung') {
+        const b = results.find((x) => x.key === 'discharge');
+        if (b) { b.ok = false; b.denied = true; } else {
+          out.factor *= 1 - clamp(Number(this.cfg.agmCmDischargeHit ?? 1), 0, 5) / 100;
+          const title = `${m.name}: Hauptversammlung verweigert dem Vorstand die Entlastung (Gegenantrag von ${cm.name})`;
+          g.addNews({ id: `hv-e-${m.id}`, title, source: 'Unternehmensmeldung', real: false, sentiment: -0.3, sectors: [s.sector], symbol: m.symbol, ts: Date.now() }, false);
+          g.chronicle?.add?.(m.symbol, { kind: 'agm', title: 'Entlastung des Vorstands verweigert', text: title });
+        }
+      } else if (cm.kind === 'aufsichtsrat' && fw && cm.cand) {
+        const pf = g.firm?.bySymbol?.(m.symbol);
+        if (!pf) continue;
+        pf.agmSeat = { pid: cm.cand.pid, name: cm.cand.name, season: g.season.n, until: g.season.n + 1, day: g.day };
+        const title = `${pf.name}: Hauptversammlung wählt ${cm.cand.name} in den Aufsichtsrat (Gegenantrag)`;
+        g.addNews({ id: `hv-a-${m.id}`, title, source: 'Unternehmensmeldung', real: false, sentiment: 0, sectors: [s.sector], symbol: m.symbol, ts: Date.now() }, false);
+        g.chronicle?.add?.(m.symbol, { kind: 'agm', title: 'Gegenkandidat in den Aufsichtsrat gewählt', text: title });
+        if (!g.players.get(cm.cand.pid)?.rival) g.notify(cm.cand.pid, { kind: 'agm', title: `Gewählt: Aufsichtsrat ${pf.name}`, text: 'Du hast für diese und die nächste Saison einen Sitz im Aufsichtsrat und stimmst über Großprojekte, Anleihen, Joint Ventures und Standorte mit.', action: { view: 'termine' } });
+      }
+    }
+    return out;
+  }
+
+  /** Vollmachtgeber erfahren, wie ihre Stimmen genutzt wurden */
+  #proxyReport(m, results, uses, idle) {
+    const g = this.g;
+    const title = (k) => m.items.find((i) => i.key === k)?.title ?? k;
+    for (const u of uses) {
+      const items = Object.entries(u.used).map(([k, c]) => ({ title: title(k), c, ok: results.find((r) => r.key === k)?.ok ?? null, instr: !!u.x.instr?.[k] }));
+      u.x.uses = [{ agm: m.id, name: m.name, symbol: m.symbol, day: g.day, w: u.w, by: u.x.to.name, items }, ...(u.x.uses ?? [])].slice(0, 5);
+      g.notify(u.x.from, { kind: 'agm', title: `Deine Vollmacht: Hauptversammlung ${m.name}`, text: `${u.x.to.name} hat mit deinen ${u.w} Stimmen abgestimmt: ${items.map((i) => `${i.title} ${CHOICE[i.c]}${i.instr ? ' (Weisung)' : ''}`).join(' · ')}.`, action: { view: 'termine' } });
+    }
+    for (const u of idle) {
+      u.x.uses = [{ agm: m.id, name: m.name, symbol: m.symbol, day: g.day, w: 0, by: u.x.to.name, items: [] }, ...(u.x.uses ?? [])].slice(0, 5);
+      g.notify(u.x.from, { kind: 'agm', title: `Deine Vollmacht: Hauptversammlung ${m.name}`, text: `${u.x.to.name} hat nicht abgestimmt – deine ${u.w} Stimmen blieben ungenutzt.`, action: { view: 'termine' } });
+    }
   }
 
   /**
@@ -274,32 +458,51 @@ export class Agm {
       m.status = 'cancelled';
       for (const pid of Object.keys(m.votes ?? {})) { const p = g.players.get(pid); if (p && !p.rival) g.notify(pid, { kind: 'agm', title: `Hauptversammlung ${m.name} abgesagt`, text: `${why}.` }); }
       g.chronicle?.add?.(sym, { kind: 'agm', title: 'Hauptversammlung abgesagt', text: why });
+      S.release(this, m, `Hauptversammlung abgesagt: ${why}`);
     }
     if (hit.length) { this.state.meetings = this.state.meetings.filter((x) => x.status === 'open'); g.metaDirty = true; }
     return hit.length;
   }
 
-  /** neue Saison: Zählung beginnt neu */
-  onSeason() { this.state.meetings = []; }
+  /** neue Saison: Zählung beginnt neu (Pakte ohne Geldwirkung aufgelöst – die Depots starten ohnehin neu) */
+  onSeason() { S.release(this, null, 'Saisonwechsel'); this.state.meetings = []; }
 
   // ================================================================ Ansichten
   publicView(m, viewer = null) {
+    const g = this.g;
     const myQty = viewer ? Math.max(0, viewer.positions?.[m.symbol]?.qty ?? 0) : 0;
+    // Gewicht der Stimmpakte für die Veröffentlichung: Anteil an allen Stimmen des Punkts (Probezählung ohne Streuung)
+    let totals = null;
+    if (this.state.pacts.some((x) => x.agm === m.id && ['offen', 'gebunden'].includes(x.status))) {
+      const s = g.stocks.get(m.symbol);
+      const fw = s?.firm && m.items.some((it) => it.firm) ? g.firm?.agmWeights?.(s) : null;
+      const c = this.#count(m, fw, false);
+      totals = Object.fromEntries(Object.entries(c.tally).map(([k, t]) => [k, t.yes + t.no + t.abstain]));
+    }
+    const soc = S.meetingView(this, m, viewer, totals);
+    const block = viewer && myQty <= 0 && g.stocks.get(m.symbol)?.firm ? g.firm?.agmBlock?.(m.symbol, viewer.id) : null;
     return {
       id: m.id, symbol: m.symbol, name: m.name, endsAt: m.endsAt, status: m.status, advisor: ADVISOR,
-      live: !!this.g.afterHours(),
-      items: m.items.map((it) => ({ key: it.key, title: it.title, icon: it.icon, desc: it.desc, advice: it.advice, p: it.p })),
+      live: !!g.afterHours(),
+      items: m.items.map((it) => ({ key: it.key, title: it.title, icon: it.icon, desc: it.desc, advice: it.advice, p: it.p, counter: !!it.counter, cmKind: it.cmKind ?? null, avw: m.avw?.[it.key]?.choice ?? null, avwWhy: m.avw?.[it.key]?.why ?? null })),
       voters: Object.keys(m.votes).length, votes: Object.values(m.votes).reduce((a, v) => a + v.qty, 0),
       mine: viewer ? m.votes[viewer.id]?.choices ?? null : null, myQty, results: m.results ?? null,
+      canVote: !!viewer && (myQty > 0 || !!block || !!soc.held),
+      ...soc,
     };
   }
   view(viewer) {
     return {
       open: this.open.map((m) => this.publicView(m, viewer)).sort((a, b) => b.myQty - a.myQty || a.endsAt - b.endsAt),
-      history: this.state.history.slice(0, 10), advisor: ADVISOR,
+      history: this.state.history.slice(0, 10), advisor: ADVISOR, avw: S.AVW, me: S.mineView(this, viewer),
     };
   }
   calendarItems() {
-    return this.open.map((m) => ({ ts: m.endsAt, kind: 'agm', symbol: m.symbol, title: `Hauptversammlung ${m.name}`, detail: m.items.map((i) => i.title).join(', ') }));
+    const now = this.g.clock.now();
+    return this.open.flatMap((m) => [
+      ...(!m.cut && (m.cutAt ?? 0) > now ? [{ ts: m.cutAt, kind: 'agm', symbol: m.symbol, title: `Antragsfrist Hauptversammlung ${m.name}`, detail: 'Gegenanträge, Stimmpakte, Stichtag für Vollmachten' }] : []),
+      { ts: m.endsAt, kind: 'agm', symbol: m.symbol, title: `Hauptversammlung ${m.name}`, detail: m.items.map((i) => i.title).join(', ') },
+    ]);
   }
+  diag() { return S.diag(this); }
 }

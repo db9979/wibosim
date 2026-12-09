@@ -639,7 +639,16 @@ export function boardMembers(F, pf) {
     const had = list.find((y) => y.pid === x.pid);
     if (had) { had.qty += x.qty; had.pct += x.pct; had.firm = x.firm; } else list.push({ pid: x.pid, name: x.name, qty: x.qty, pct: x.pct, firm: x.firm });
   }
-  return list.sort((a, b) => b.qty - a.qty).slice(0, R.BOARD_SEATS);
+  const out = list.sort((a, b) => b.qty - a.qty).slice(0, R.BOARD_SEATS);
+  // Gegenkandidat, den die Hauptversammlung gewählt hat (agmsocial.js): fester Sitz für diese und die nächste Saison,
+  // solange er Aktionär bleibt; er ersetzt den kleinsten Sitz
+  const seat = pf.agmSeat;
+  const sp = seat && seat.until >= (g.season?.n ?? 0) ? g.players.get(seat.pid) : null;
+  if (sp && !sp.banned && !pf.holders[sp.id] && !out.some((y) => y.pid === sp.id)) {
+    const q = sp.positions?.[pf.symbol]?.qty ?? 0;
+    if (q > 0) { if (out.length >= R.BOARD_SEATS) out.pop(); out.push({ pid: sp.id, name: sp.name, qty: q, pct: q / s.shares, elected: true }); }
+  }
+  return out;
 }
 /** Muss der Aufsichtsrat zustimmen? Legt den Antrag an und liefert true (dann wartet die Maßnahme) */
 export function boardGate(F, pf, kind, params, p) {

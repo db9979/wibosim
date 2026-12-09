@@ -213,7 +213,7 @@ registerDiagnose('ereignisse', (c) => {
     fusionen: { saison: inSeason(safe(() => g.merger.snapshot().history, [])).length, laufend: safe(() => (g.merger.deals ?? []).length, 0) },
     abspaltungen: inSeason(safe(() => g.spinoff.snapshot().history, [])).length,
     uebernahmen: { angebote: (g.corp.offers ?? []).length, studien: (g.corp.trials ?? []).length, verlauf: inSeason(safe(() => g.corp.snapshot().history, [])).length },
-    hauptversammlungen: safe(() => ({ offen: g.agm.state.meetings.filter((m) => m.status === 'open').length, gesamt: g.agm.state.meetings.length }), null),
+    hauptversammlungen: safe(() => ({ offen: g.agm.state.meetings.filter((m) => m.status === 'open').length, gesamt: g.agm.state.meetings.length, ...g.agm.diag() }), null),
     letzteEreignisse: (g.events ?? []).slice(0, 60).map((e) => ({ ts: e.ts, art: e.kind, text: e.kind === 'player' || e.kind === 'clan' || e.kind === 'battle' ? null : String(e.text ?? '').slice(0, 160) })),
     sonder: safe(() => ({ wochenende: !!c.g.evt.snapshot().weekend, finale: !!c.g.evt.finaleActive?.() }), null),
   };
