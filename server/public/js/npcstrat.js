@@ -1,7 +1,7 @@
 // Strategie, Vorstand und Lebenszyklus einer NPC-Firma (Server: src/npcstrat.js) – Kasten auf der Aktienseite und im
 // Firmenporträt. Reine Darstellung.
 import { gl } from './ui.js';
-import { esc, num } from './util.js';
+import { esc, escNb, num } from './util.js';
 import { dayLbl } from './days.js';
 
 const pc = (x, d = 1) => (Number.isFinite(x) ? `${num(x * 100, d)} %` : '–');
@@ -12,7 +12,7 @@ export function umbauTrackHtml(t) {
   const li = t.stages.map((st) => {
     const cls = st.done ? 'done' : st.skipped ? 'skip' : 'open';
     const when = st.done ? esc(dayLbl(st.day)) : st.skipped ? 'entfallen' : Number.isFinite(st.exp) ? `erwartet ${esc(dayLbl(st.exp))}` : '';
-    return `<li class="ub-${cls}">${st.done ? `<b>${esc(st.label)}</b>` : esc(st.label)} <small class="muted">${when}</small>${st.note ? ` <small>(${esc(st.note)})</small>` : ''}</li>`;
+    return `<li class="ub-${cls}">${st.done ? `<b>${esc(st.label)}</b>` : esc(st.label)} <small class="muted">${when}</small>${st.note ? ` <small>(${escNb(st.note)})</small>` : ''}</li>`;
   }).join('');
   return `<div class="npc-umbau"><h4 class="h5">${gl('Umbau-Fortschritt')} <small class="muted">${t.done ? (t.ok ? 'abgeschlossen: zahlt sich aus' : 'abgeschlossen: enttäuscht') : `Stufe ${t.current} von ${t.stages.length}`}</small></h4><ol class="plain ub-track">${li}</ol></div>`;
 }
@@ -21,8 +21,8 @@ export function umbauTrackHtml(t) {
 export function activistHtml(a) {
   if (!a?.fund) return '';
   return `<div class="npc-activist"><h4 class="h5">${gl('Aktivistischer Aktionär', 'Aktivistischer Großaktionär')}</h4>
-    <p class="small"><b>${esc(a.fund)}</b> hält etwa ${num(a.stakePct, 1)} % der Aktien (seit ${esc(dayLbl(a.since))}) und verlangt ${esc(a.demandText)} (Strategie „${esc(a.demandLabel)}“).
-    <br>${esc(a.statusText)}.${a.status === 'aktiv' && a.route === 'hv' ? ' Als Aktionär stimmst du auf der Hauptversammlung mit: dafür (dem Fonds anschließen) oder dagegen.' : ''}</p></div>`;
+    <p class="small"><b>${esc(a.fund)}</b> hält etwa ${num(a.stakePct, 1)}\u00a0% der Aktien (seit ${esc(dayLbl(a.since))}) und verlangt ${escNb(a.demandText)} (Strategie „${esc(a.demandLabel)}“).
+    <br>${escNb(a.statusText)}.${a.status === 'aktiv' && a.route === 'hv' ? ' Als Aktionär stimmst du auf der Hauptversammlung mit: dafür (dem Fonds anschließen) oder dagegen.' : ''}</p></div>`;
 }
 
 /** Vorstandszeugnis der letzten Saison (x.review) */
@@ -31,7 +31,7 @@ export function reviewHtml(r) {
   const earlier = (r.earlier ?? []).length ? ` <small class="muted">Davor: ${r.earlier.map((e) => `Saison ${esc(e.season)} Note ${esc(e.grade)}`).join(', ')}</small>` : '';
   return `<div class="npc-review"><h4 class="h5">${gl('Vorstandszeugnis', 'Was hat der Vorstand erreicht?')} <small class="muted">Saison ${esc(r.season)}</small></h4>
     <p><span class="badge-s grade g${esc(r.grade)}" title="Schulnote 1 (sehr gut) bis 6 (ungenügend)">Note ${esc(r.grade)} · ${esc(r.gradeLabel)}</span>${r.ceo ? ` <small class="muted">${esc(r.ceo)}</small>` : ''}${earlier}</p>
-    ${(r.paras ?? []).map((p) => `<p class="small">${esc(p)}</p>`).join('')}
+    ${(r.paras ?? []).map((p) => `<p class="small">${escNb(p)}</p>`).join('')}
     ${r.by === 'ki' ? '<p class="small muted">Text sprachlich überarbeitet (KI), Zahlen aus dem Spiel.</p>' : ''}</div>`;
 }
 
@@ -46,7 +46,7 @@ export function stratHtml(x, { heading = true } = {}) {
     x.acquirer ? '<span class="badge-s" title="Strategie Zukäufe: sucht Übernahmeziele">sucht Zukäufe</span>' : '',
     x.activist?.status === 'aktiv' ? `<span class="badge-s halt" title="Ein Großaktionär verlangt einen Strategiewechsel">Aktivist: ${esc(x.activist.fund)}</span>` : '',
   ].filter(Boolean).join(' ');
-  const hist = (x.hist ?? []).length > 1 ? `<details class="small"><summary>Frühere Strategien</summary><ul class="plain">${x.hist.slice(1).map((h) => `<li><span class="muted">${esc(dayLbl(h.day))} ·</span> ${esc(h.label)}${h.why ? ` – ${esc(h.why)}` : ''}</li>`).join('')}</ul></details>` : '';
+  const hist = (x.hist ?? []).length > 1 ? `<details class="small"><summary>Frühere Strategien</summary><ul class="plain">${x.hist.slice(1).map((h) => `<li><span class="muted">${esc(dayLbl(h.day))} ·</span> ${esc(h.label)}${h.why ? ` – ${escNb(h.why)}` : ''}</li>`).join('')}</ul></details>` : '';
   const ceoHist = (x.ceoHist ?? []).length ? `<details class="small"><summary>Vorstandswechsel</summary><ul class="plain">${x.ceoHist.map((h) => `<li><span class="muted">${esc(dayLbl(h.day))} ·</span> ${esc(h.name)} folgt auf ${esc(h.from || '–')}${h.why ? ` (${esc(h.why)})` : ''}</li>`).join('')}</ul></details>` : '';
   return `<div class="npc-strat">
     ${heading ? '<h3 class="h4">Strategie &amp; Vorstand</h3>' : ''}
@@ -54,9 +54,9 @@ export function stratHtml(x, { heading = true } = {}) {
       <dt>${gl('Unternehmensstrategie', 'Strategie')}</dt><dd><b>${esc(x.label)}</b> <small class="muted">seit ${esc(dayLbl(x.since))}</small> ${flags}</dd>
       <dt>${gl('Lebenszyklus')}</dt><dd>${esc(x.phaseLabel)}</dd>
       <dt>${gl('Vorstandswechsel', 'Vorstandsvorsitz')}</dt><dd>${ceo}</dd>
-      <dt>Folgen</dt><dd>${esc(x.plan?.text ?? '')}</dd>
+      <dt>Folgen</dt><dd>${escNb(x.plan?.text ?? '')}</dd>
     </dl>
-    <p class="small">${esc(x.why)}</p>
+    <p class="small">${escNb(x.why)}</p>
     ${umbauTrackHtml(x.umbauTrack)}${activistHtml(x.activist)}${reviewHtml(x.review)}
     ${hist}${ceoHist}
   </div>`;

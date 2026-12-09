@@ -134,3 +134,40 @@ test('Zugriff, Vorlaufhandel und Erfolgsgebühr: benannte Manager handeln, Vorla
   assert.equal(c.fundTraders, null);
   assert.deepEqual(c.feeForfeit, {});
 });
+
+test('Vorlaufhandel über einen Neustart: eigene Ausführungen im Fenster werden gespeichert und nach dem Laden erkannt', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-cf-re-'));
+  const clock = { t: Date.now() };
+  const g = new Game({ store: new Store(dir), now: () => clock.t, sendTo: () => {} });
+  const ctx = { g, clock };
+  const m = await player(g, 'Neustartleitung'), x = await player(g, 'Neustartanleger');
+  const club = g.clubs.create(m, { name: 'Neustartclan', tag: 'NEU' });
+  g.clubs.join(x, club.id);
+  g.clubs.openFund(m);
+  g.clubs.invest(x, 40_000);
+  toContinuous(ctx);
+  const sym = 'NVLT';
+  g.placeOrder(m, { symbol: sym, side: 'buy', type: 'market', qty: 5 });
+  assert.equal(g.clubs.own.get(m.id)?.length, 1, 'eigene Ausführung vorgemerkt');
+  assert.equal(g.clubs.snapshot().own[m.id][0].sym, sym, 'im Spielstand');
+  g.flush(true);
+  // Neustart: neues Spiel aus demselben Speicher, kurz danach die Fondsorder
+  const g2 = new Game({ store: new Store(dir), now: () => clock.t, sendTo: () => {} });
+  assert.equal(g2.clubs.own.get(m.id)?.[0]?.side, 'buy', 'nach dem Laden wieder da');
+  const ctx2 = { g: g2, clock };
+  step(ctx2, 1);
+  toContinuous(ctx2);
+  const m2 = g2.players.get(m.id);
+  g2.placeOrder(m2, { symbol: sym, side: 'buy', type: 'market', qty: 5, account: 'fund' });
+  const c2 = g2.clubs.get(club.id);
+  assert.equal(c2.fundFlags?.length, 1, 'Vorlaufhandel trotz Neustart gemeldet');
+  assert.equal(c2.feeForfeit[m.id], g2.season.n);
+  // außerhalb des Fensters wird nichts mehr gespeichert
+  clock.t += 30_000;
+  assert.deepEqual(g2.clubs.snapshot().own, {}, 'abgelaufene Einträge fallen weg');
+  // alter Spielstand ohne Feld und kaputte Einträge
+  const { Clubs } = await import('./clubs.js');
+  const stub = { battleAccounts: new Map(), deletedAccounts: new Set() };
+  assert.equal(new Clubs(stub, { list: [] }).own.size, 0);
+  assert.equal(new Clubs(stub, { list: [], own: { a: [{ sym: 1 }], b: 'x', c: [{ sym: 'X', side: 'buy', ts: 5 }] } }).own.size, 1);
+});

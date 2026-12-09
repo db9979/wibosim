@@ -1,7 +1,7 @@
 // Client-Prüfung: reine Hilfsfunktionen aus public/js/util.js (ohne Browser)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rowPlan, setText } from '../public/js/util.js';
+import { rowPlan, setText, nbUnits, escNb } from '../public/js/util.js';
 
 const row = (k, head = `<tr data-sym="${k}"><td>${k}</td>`, tail = '<td>1</td><td>2</td>') => ({ k, head, tail });
 
@@ -39,4 +39,13 @@ test('setText: schreibt nur bei Änderung (kein unnötiges Layout jede Sekunde)'
   assert.equal(writes, 1);
   assert.equal(el.textContent, 'b');
   setText(null, 'x');   // fehlendes Element: kein Fehler
+});
+
+test('nbUnits/escNb: Zahl und Einheit bleiben zusammen (geschütztes Leerzeichen), sonst unverändert', () => {
+  const NB = '\u00a0';
+  assert.equal(nbUnits('Kursziel 12,50 € (+4,0 %)'), `Kursziel 12,50${NB}€ (+4,0${NB}%)`);
+  assert.equal(nbUnits('in 3 Handelstagen, 2 Pp. und 5 Mio. €'), `in 3${NB}Handelstagen, 2${NB}Pp. und 5${NB}Mio.${NB}€`);
+  assert.equal(nbUnits('Saison 3 Note 2'), 'Saison 3 Note 2', 'ohne Einheit nichts');
+  assert.equal(nbUnits(null), '');
+  assert.equal(escNb('<b>7 %</b>'), `&lt;b&gt;7${NB}%&lt;/b&gt;`);
 });

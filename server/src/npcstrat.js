@@ -105,7 +105,10 @@ export function addOutlookShock(g, s, o) { try { return !!g?.npcStrat?.shock(s, 
 function ttmTrend(f) {
   const q = f?.quarters ?? [];
   if (q.length < 8) return null;
-  const a = q.slice(-4).reduce((x, y) => x + y.eps, 0), b = q.slice(-8, -4).reduce((x, y) => x + y.eps, 0);
+  // bereinigt um angekündigten Sonderaufwand (Umbau, Kassensturz; q.charge): sonst hielt der Aufwand des Umbaus den
+  // Trend vier Quartale lang unter der Schwelle, und der Weg aus dem Niedergang in die Erneuerung blieb versperrt
+  const adj = (y) => (y.charge < 0 && y.charge > -0.95 ? y.eps / (1 + y.charge) : y.eps);
+  const a = q.slice(-4).reduce((x, y) => x + adj(y), 0), b = q.slice(-8, -4).reduce((x, y) => x + adj(y), 0);
   return b > 0 ? clamp(a / b - 1, -1, 2) : a > 0 ? 0.2 : -0.2;
 }
 /** Gewinntrend relativ zum Markt (Median aller NPC-Firmen): eine Rezession allein ist kein Niedergang */
@@ -646,11 +649,15 @@ export class NpcStrat {
       case 'erneuerung': if (inPhase >= 6) want = gr >= 0.06 || tr > 0.08 ? 'wachstum' : tr < -0.08 ? 'niedergang' : 'reif'; break;
       default: want = 'reif';
     }
-    // der Weg in die Erneuerung braucht nur die halbe Mindestdauer
-    const need = want === 'erneuerung' ? minQ / 2 : minQ;
+    // Der Weg in die Erneuerung hat einen konkreten Anlass (Umbau, neuer Vorstand): kürzere Mindestdauer npcRenewMinQ
+    // (höchstens die halbe Mindestdauer) und eine Prüfung genügt. Mit halber Mindestdauer und zwei Prüfungen lag die
+    // Erneuerung frühestens drei Quartale nach Beginn des Niedergangs – im Anleger-Turnier (BALANCING.md Abschnitt 49)
+    // kam sie in acht Läufen über fünf Saisons kein einziges Mal vor, die Wette auf die Wende ging nie auf.
+    const renewQ = clamp(Number(this.cfg.npcRenewMinQ ?? 1), 0.25, 12);
+    const need = want === 'erneuerung' ? Math.min(minQ / 2, renewQ) : minQ;
     if (want === st.phase || inPhase < need) { st.phasePend = null; return; }
-    // zwei Prüfungen in Folge (über mehrere Saisons, kein Hin und Her)
-    if (st.phasePend !== want) { st.phasePend = want; return; }
+    // sonst zwei Prüfungen in Folge (über mehrere Saisons, kein Hin und Her)
+    if (st.phasePend !== want && want !== 'erneuerung') { st.phasePend = want; return; }
     const from = st.phase;
     this.#apply(s, `Lebenszyklus: ${PHASES[want].label}`, () => {
       st.phase = want; st.phaseSince = g.day; st.phasePend = null;
@@ -676,7 +683,16 @@ export class NpcStrat {
     const st = s.strat, g = this.g, f = s.fund;
     const q = this.qDays();
     const cool = Math.max(1, Number(this.cfg.npcStratCooldownQ ?? 3)) * q;
-    if (g.day - (st.since ?? -1e9) < cool) return;
+    const sinceCh = g.day - (st.since ?? -1e9);
+    if (sinceCh < cool) {
+      // im Niedergang greift der Vorstand schon nach npcDeclineUmbauQ Quartalen zum Umbau (Weg in die Erneuerung) –
+      // sonst sperrte die Frist der letzten Strategie den Neuanfang oft länger, als der Niedergang dauert
+      const dq = clamp(Number(this.cfg.npcDeclineUmbauQ ?? 1), 0.25, 12) * q;
+      if (sinceCh >= dq && st.phase === 'niedergang' && st.kind !== 'umbau' && !(st.umbauDone >= (st.phaseSince ?? 0)) && this.#rnd(s, 'declineUmbau') < 0.5) {
+        this.change(s, 'umbau', 'Geschäft im Niedergang', { force: true });
+      }
+      return;
+    }
     const n = f.cr?.n ?? 8;
     const size = this.#sizeRank(s);
     const fit = Object.fromEntries(Object.keys(KINDS).map((k) => [k, fitOf(g, s, k, { size })]));

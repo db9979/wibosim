@@ -65,8 +65,12 @@ export class Clubs {
     /** @type {Map<string, any>} */
     this.clubs = new Map((saved?.list ?? []).map((c) => [c.id, c]));
     this.feeDay = saved?.feeDay ?? null;
-    /** @type {Map<string, Array<{sym: string, side: string, ts: number, qty: number, flagged?: boolean}>>} eigene Ausführungen der Manager (Vorlaufhandel, nur im Speicher) */
+    /** @type {Map<string, Array<{sym: string, side: string, ts: number, qty: number, flagged?: boolean}>>} eigene Ausführungen der Manager (Vorlaufhandel; mit dem Spielstand gespeichert, damit ein Neustart das Fenster nicht löscht) */
     this.own = new Map();
+    for (const [pid, list] of Object.entries(saved?.own ?? {})) {
+      const ok = Array.isArray(list) ? list.filter((x) => x && typeof x.sym === 'string' && (x.side === 'buy' || x.side === 'sell') && Number.isFinite(x.ts)).slice(-50) : [];
+      if (ok.length) this.own.set(pid, ok.map((x) => ({ sym: x.sym, side: x.side, ts: x.ts, qty: Number(x.qty) || 0, ...(x.flagged ? { flagged: true } : {}) })));
+    }
     // Konsistenz nach dem Laden: Fonds-Konto muss existieren, verwaiste Fonds-Konten werden entfernt
     for (const c of this.clubs.values()) if (c.fundId && !g.battleAccounts.get(c.fundId)) c.fundId = null;
     for (const acc of [...g.battleAccounts.values()]) {
@@ -75,7 +79,19 @@ export class Clubs {
       }
     }
   }
-  snapshot() { return { list: [...this.clubs.values()], feeDay: this.feeDay }; }
+  snapshot() { return { list: [...this.clubs.values()], feeDay: this.feeDay, own: this.#ownSnap() }; }
+  /** Ausführungen der Manager, die noch im Fenster für Vorlaufhandel liegen (ältere zählen ohnehin nicht mehr) */
+  #ownSnap() {
+    const frac = this.#frontFrac();
+    if (!(frac > 0) || !this.own.size) return {};
+    const now = this.g.clock.now();
+    const out = {};
+    for (const [pid, list] of this.own) {
+      const keep = list.filter((x) => this.g.clock.dayFraction(Math.max(0, now - x.ts)) <= frac);
+      if (keep.length) out[pid] = keep;
+    }
+    return out;
+  }
   #dirty() { this.g.metaDirty = true; }
 
   // ================================================================ Abfragen

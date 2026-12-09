@@ -44,9 +44,9 @@ const r2 = (x) => Math.round(x * 100) / 100;
 const r1 = (x) => Math.round(x * 10) / 10;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const nf = (x, d) => Number(x).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
-export const eur = (x) => `${nf(x, 2)} €`;
-export const spct = (x) => `${x > 0 ? '+' : x < 0 ? '−' : '±'}${nf(Math.abs(x), 1)} %`;
-const pct = (x) => `${nf(Math.abs(x), 1)} %`;
+export const eur = (x) => `${nf(x, 2)}\u00a0€`;
+export const spct = (x) => `${x > 0 ? '+' : x < 0 ? '−' : '±'}${nf(Math.abs(x), 1)}\u00a0%`;
+const pct = (x) => `${nf(Math.abs(x), 1)}\u00a0%`;
 
 /** Glaubwürdigkeit des Vorstands 0..1, wenn ein Modul sie liefert (sonst null) */
 export function credOf(g, s) {

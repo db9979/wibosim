@@ -163,8 +163,10 @@ test('Aktivist: angenommener Gegenantrag erzwingt den Strategiewechsel', async (
   g.agm.vote(h, m.id, { [it.key]: 'yes' });
   until(ctx, () => !g.agm.open.some((x) => x.id === m.id));
   assert.equal(s.strat.kind, 'dividende');
+  const f0 = s.fair;
   g.npcAct.newDay();
   assert.equal(c.status, 'erfolg');
+  assert.ok(Math.abs(s.fair / f0 - 1.015) < 0.002, `Erfolg: innerer Wert +1,5 % (npcActWinReact), ${s.fair / f0}`);
   const f1 = s.fair;
   g.day += 10;
   g.npcAct.newDay();
@@ -247,6 +249,55 @@ test('Wette auf die Wende: Kauf im Niedergang, Wechsel in die Erneuerung → Erf
   pr = g.exp.goals.progress(p).find((x) => x.id === 'wende');
   assert.equal(pr.state, 'ok');
   assert.equal(st.nb, undefined, 'Vormerkungen gelöscht');
+});
+
+test('Erneuerung: nach Umbau oder neuem Vorstand schon nach npcRenewMinQ Quartalen und einer Prüfung', () => {
+  const { g } = setup();
+  g.npcStrat.ceoChange = () => false;
+  const s = npc(g).find((x) => x.strat.kind !== 'umbau');
+  const st = s.strat;
+  const q = g.npcStrat.qDays();
+  const cooldown = settings.game.npcStratCooldownQ;
+  settings.game.npcStratCooldownQ = 99;   // keine Strategieprüfung in diesem Test
+  try {
+    st.phase = 'niedergang'; st.phaseSince = g.day - Math.round(0.5 * q); st.phasePend = null;
+    st.ceo.since = g.day - 1;   // neuer Vorstand seit Beginn des Niedergangs
+    for (let i = 0; i < 8; i++) quarter(g, s);
+    g.npcStrat.onEarnings(s, { quarter: s.fund.quarters.at(-1) });
+    assert.equal(st.phase, 'niedergang', 'ein halbes Quartal reicht nicht');
+    st.phaseSince = g.day - q - 1;
+    g.npcStrat.onEarnings(s, { quarter: s.fund.quarters.at(-1) });
+    assert.equal(st.phase, 'erneuerung', 'nach einem Quartal genügt eine Prüfung');
+    // Einstellung höher: wartet entsprechend (höchstens die halbe Mindestdauer)
+    settings.game.npcRenewMinQ = 1.5;
+    st.phase = 'niedergang'; st.phaseSince = g.day - q - 1; st.ceo.since = g.day - 1; st.phasePend = null;
+    g.npcStrat.onEarnings(s, { quarter: s.fund.quarters.at(-1) });
+    assert.equal(st.phase, 'niedergang');
+  } finally { settings.game.npcStratCooldownQ = cooldown; settings.game.npcRenewMinQ = 1; }
+});
+
+test('Niedergang: Umbau schon nach npcDeclineUmbauQ statt erst nach der Sperrfrist der Strategie', () => {
+  const { g } = setup();
+  g.npcStrat.ceoChange = () => false;
+  const q = g.npcStrat.qDays();
+  const cooldown = settings.game.npcStratCooldownQ;
+  settings.game.npcStratCooldownQ = 99;
+  try {
+    const list = npc(g).filter((x) => x.strat.kind !== 'umbau').slice(0, 12);
+    const prep = (s, since) => { Object.assign(s.strat, { phase: 'niedergang', phaseSince: g.day - 2 * q, since, phasePend: null }); delete s.strat.umbauDone; s.strat.ceo.since = g.day - 1000; quarter(g, s); };
+    // zu kurz nach dem letzten Wechsel: keiner
+    for (const s of list) { prep(s, g.day - Math.round(q / 2)); g.npcStrat.onEarnings(s, { quarter: s.fund.quarters.at(-1) }); }
+    assert.ok(list.every((s) => s.strat.kind !== 'umbau'), 'vor Ablauf von npcDeclineUmbauQ kein Umbau');
+    // nach einem Quartal: etwa die Hälfte (Hash) greift zum Umbau; reife Firmen nicht
+    for (const s of list) { prep(s, g.day - q - 1); g.npcStrat.onEarnings(s, { quarter: s.fund.quarters.at(-1) }); }
+    const n = list.filter((s) => s.strat.kind === 'umbau').length;
+    assert.ok(n >= 1 && n < list.length, `Umbau bei ${n} von ${list.length}`);
+    const r = npc(g).find((x) => !list.includes(x) && x.strat.kind !== 'umbau');
+    Object.assign(r.strat, { phase: 'reif', phaseSince: g.day - 2 * q, since: g.day - q - 1, phasePend: null });
+    quarter(g, r);
+    g.npcStrat.onEarnings(r, { quarter: r.fund.quarters.at(-1) });
+    assert.notEqual(r.strat.kind, 'umbau', 'nur im Niedergang');
+  } finally { settings.game.npcStratCooldownQ = cooldown; }
 });
 
 test('Vorstandszeugnis: Note aus Rendite, Erwartungen, Bonität und Umbau; Vorlage sofort; Speichern und Laden', () => {
