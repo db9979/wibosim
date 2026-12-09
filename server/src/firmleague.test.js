@@ -265,6 +265,8 @@ test('Vorkaufsvorsprung: Teilangebot bis unter 30 %, anteilig, Sitz und Stimme; 
   assert.equal(r.ok, false, 'das Paket stimmt die Vergütung nieder (Interessenkonflikt: Gründer stimmt nicht mit)');
   // Paket abgeben: Schulden sinken, Sitz entfällt
   const nd1 = Bd.s.fund.bs.nd;
+  // ein zufälliges Fremdangebot auf das Ziel (je nach Takt) sperrt den Verkauf; hier geht es nur um die Abgabe des Pakets
+  if (g.corp?.offers) g.corp.offers = g.corp.offers.filter((x) => x.target !== T.s.symbol);
   g.firm.league.sellStake(H);
   assert.ok(Bd.s.fund.bs.nd < nd1);
   assert.equal(g.firm.league.stakeOf(Bd.pf.id, T.pf.id), null);

@@ -2,6 +2,16 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.119.0', date: '2026-12-09', title: 'Thesen, Fonds und Hauptversammlungen', items: [
+    { type: 'neu', text: 'Saisonthese: In den ersten Handelstagen einer Saison legst du dich fest – bis zu drei Aktien oder eine Branche, Richtung (steigt, fällt, schlägt den WIBO-10) und Überzeugung. Gewertet wird zum Saisonende als Karriere-Baustein; zwei volle Treffer in Folge bringen den Titel „Vordenker“.' },
+    { type: 'neu', text: 'Clan-Fonds mit Mandat: frei, Dividende, Wachstum oder Absicherung, mit Grenze für die größte Einzelposition. Die Leitung kann bis zu drei Manager benennen.' },
+    { type: 'neu', text: 'Erfolgsgebühr für Fondsmanager (10 % vom Saisongewinn, gedeckelt). Wer kurz vor einer Fondsorder im eigenen Depot in dieselbe Richtung handelt, wird als Vorlaufhandel gemeldet und verliert die Gebühr.' },
+    { type: 'neu', text: 'Ereignisaufschlag bei Optionsscheinen und Turbos: Vor Zahlen, Hauptversammlung, Ex-Tag oder Abstimmungen werden Scheine teurer, danach fällt der Aufschlag weg („Vola-Crush“). Das Orderticket zeigt ihn an.' },
+    { type: 'neu', text: 'Stimmrechtsvollmachten: Gib deine Stimme für eine Hauptversammlung oder bis auf Widerruf an Mitspieler, Clan oder die Aktionärsvereinigung Wiborien – mit Weisung je Tagesordnungspunkt.' },
+    { type: 'neu', text: 'Gegenanträge: Ab 0,5 % der Aktien oder 10.000 € kannst du eine andere Dividende beantragen, die Entlastung verweigern oder bei Spielerfirmen einen Gegenkandidaten für den Aufsichtsrat aufstellen.' },
+    { type: 'neu', text: 'Stimmpakte mit Kaution: Bis zu acht Mitspieler binden ihre Stimmen. Wer bricht, verliert die Kaution – die Hälfte geht an die treuen Mitglieder.' },
+    { type: 'fix', text: 'Zwei Tests, die unter Last gelegentlich fehlschlugen, sind stabil.' },
+  ] },
   { version: '0.118.0', date: '2026-12-09', title: 'Mehr echte Entscheidungen', items: [
     { type: 'neu', text: 'Wertungsrendite: Ranglisten zählen jetzt die Rendite abzüglich eines Aufschlags für hohe Schwankung über einem Freibetrag. Wer mit Glück und Hebel vorn liegt, wird nicht mehr automatisch belohnt.' },
     { type: 'besser', text: 'Prognose-Tippspiel mit Einsatz: Du gibst zu jedem Tipp an, wie sicher du bist. Gewertet wird die Treffsicherheit – sichere Fehltipps kosten, vorsichtige Treffer bringen weniger.' },
