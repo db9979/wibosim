@@ -233,8 +233,8 @@ export function bucketBars(bars, ms) {
   let cur = null;
   for (const b of bars ?? []) {
     const t = Math.floor(b.t / ms) * ms;
-    if (cur && cur.t === t) { if (b.h > cur.h) cur.h = b.h; if (b.l < cur.l) cur.l = b.l; cur.c = b.c; cur.v += b.v ?? 0; }
-    else { cur = { t, o: b.o, h: b.h, l: b.l, c: b.c, v: b.v ?? 0 }; out.push(cur); }
+    if (cur && cur.t === t) { if (b.h > cur.h) cur.h = b.h; if (b.l < cur.l) cur.l = b.l; cur.c = b.c; cur.v += b.v ?? 0; if (b.m > 0) cur.m = b.m; }
+    else { cur = { t, o: b.o, h: b.h, l: b.l, c: b.c, v: b.v ?? 0 }; if (b.m > 0) cur.m = b.m; out.push(cur); }   // m: Mitte des Market Makers (außerbörslich)
   }
   return out;
 }

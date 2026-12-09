@@ -16,6 +16,13 @@ import { roundTick } from './orderbook.js';
  */
 export const quoteFair = (s) => (s.qd ? s.fair * Math.exp(s.qd) : s.fair);
 
+/**
+ * Ungerundete Mitte des Market Makers im Abend-/Wochenendhandel: fairer Wert mit Kursimpuls des Tages und Abenddruck
+ * (exchange.eveningQuote rundet sie aufs Kursraster). Der Bewertungskurs nimmt sie ungerundet – so bleibt der Depotwert
+ * bei einem Aktiensplit exakt gleich.
+ */
+export const mmMid = (s) => quoteFair(s) * Math.exp((s.imp ?? 0) + (s.eveImp ?? 0));
+
 /** Börse geschlossen oder Vorbörse (vor der Eröffnungsauktion): Zeit der Indikation */
 export const preMarket = (g) => g.market.phase === 'closed' || g.market.phase === 'preopen';
 
@@ -46,6 +53,45 @@ export function indexIndication(g, members) {
     ind += (i?.price ?? px) * s.baseShares;
   }
   return now > 0 ? { factor: ind / now, change: Math.round((ind / now - 1) * 1e8) / 1e6 } : null;
+}
+
+/**
+ * Bewertungskurs eines Werts für Depotwert, Ranglisten, Battles, Clan-Fonds und Erfolge (docs/BALANCING.md, Abschnitt 53).
+ * Im Börsenhandel und bei Krypto/eingestellten Werten der letzte Kurs. Im Abend-/Wochenendhandel die Mitte des Market
+ * Makers (wie die Indikation): ein einzelner Abschluss zu Geld oder Brief bewertet sonst die ganze Position zum Spread-Rand.
+ * Außerhalb des Market-Maker-Fensters (Nacht, Vorbörse, Eröffnungsauktion) der offizielle Schlusskurs, auch wenn ein
+ * Abendkurs gilt.
+ * Zum Tagesabschluss (g.markClose, game/day.js) zählt der offizielle Schlusskurs: Depotverlauf, Tagesrangliste und
+ * Saisonende rechnen mit Schlusskursen. Mit der Eröffnungsauktion wird der Auktionskurs zum Bewertungskurs.
+ */
+export function markPrice(g, s) {
+  if (!s) return 0;
+  if (s.allDay || s.delisted) return s.last;
+  const ph = g.market?.phase;
+  // ein Abendkurs (s.ah) gilt bis zur Eröffnung – auch während der Eröffnungsauktion zählt er nicht
+  if (!s.ah && ph !== 'closed' && ph !== 'preopen') return s.last;
+  const close = s.ah && s.close > 0 ? s.close : s.last;
+  if (g.markClose) return close;
+  const q = g.ex?.eveningQuote?.(s);
+  if (!q) return close;
+  const m = mmMid(s);
+  return m > 0 ? m : q.mid > 0 ? q.mid : close;
+}
+
+/**
+ * Kurs für Margin und Kaufkraft: nie günstiger als bisher (letzter Kurs). Long-Positionen zählen mit dem kleineren,
+ * Leerverkäufe mit dem größeren von Bewertungskurs und letztem Kurs.
+ */
+export function marginPrice(g, s, qty) {
+  const m = markPrice(g, s);
+  return qty < 0 ? Math.max(m, s.last) : Math.min(m, s.last);
+}
+
+/** Bewertungskurs weicht vom angezeigten Kurs ab (für Hinweise wie „abends bewertet mit Mitte …“) oder null */
+export function markView(g, s) {
+  const m = markPrice(g, s);
+  if (!(m > 0) || Math.abs(m - s.last) < 1e-9) return null;
+  return { price: m, kind: g.ex?.eveningQuote?.(s) && !g.markClose ? 'mid' : 'close' };
 }
 
 /** Außerbörslicher Kurs (Abend-/Wochenendhandel) für die Anzeige oder null */

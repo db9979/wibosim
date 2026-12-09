@@ -3832,3 +3832,57 @@ am Tag gedrosselt (Abschnitt 47).
 Tests: `steckbrief.test.js` (Karten, Obergrenze, Spielerfirmen ohne Karte, Schalter, Termine, Heute kompakt, Aktionen über
 REST, Manifest), `firmweek.test.js` (Zeitfenster, Fortsetzung über zwei Wochen, „Was wurde aus …?“, Ausgabe in der Zeitung,
 Abo-Schlüssel, Mail), `einkwidget.test.js` (Modell stabil, SVG mit Terminen und Ereignissen, leere Seite).
+
+## 53. Bewertung außerhalb der Börsenzeit (2026-12-09)
+
+**Anlass.** Im Abendhandel (Geld 272,90 / Brief 277,38, Schluss 270,42, Mitte 275,14) kaufte ein Spieler 90 Stück; der
+Abschluss zum Brief wurde zum „letzten außerbörslichen Kurs“ 277,10 (+2,47 %). Der Depotwert rechnete bisher mit
+`s.last` (`game.priceOf`), also wurde die **ganze** Position zum Brief bewertet. Ein Kauf von einem Stück zum Brief hob
+so Depotwert, Rangliste, Battle-Stand und Fonds-NAV um Spread × Bestand – ausnutzbar; im Tageschart sah der eigene
+Kauf wie ein Kurssprung aus.
+
+**Regel (offex.js `markPrice(g, s)`), zentral für `g.priceOf`:**
+
+| Lage | Bewertungskurs |
+| --- | --- |
+| Börsenhandel (Auktionen, fortlaufend), kein Abendkurs | `s.last` |
+| Krypto (`allDay`), eingestellte Werte | `s.last` |
+| Abend-/Wochenendhandel (Market-Maker-Quote vorhanden) | Mitte der Quote (`mmMid(s)`, ungerundet; `eveningQuote(s).mid` und die Indikation zeigen sie aufs Kursraster gerundet) |
+| Abendkurs gilt (`s.ah`), aber kein Market-Maker-Fenster (Nacht, Vorbörse, Eröffnungsauktion) | offizieller Schluss `s.close` |
+| geschlossen ohne Abendkurs und ohne Quote | `s.last` (= Schluss) |
+| Tagesabschluss (`g.markClose` in `game/day.js closeDay`) | offizieller Schluss |
+
+Mit der Eröffnungsauktion (`ex.onOpen` löscht `s.ah`) wird der Auktionskurs zum Bewertungskurs – kein eigener Sprung
+außer der normalen Eröffnungslücke. Beim Wechsel in den Abendhandel springt die Bewertung vom Schluss auf die Mitte
+(gewollt: die Mitte ist die Indikation, die der Spieler sieht); nach dem Fenster zurück auf den Schluss.
+
+**Verbraucher.** Über `g.priceOf` / `g.equity`: Depotwert und Ranglisten (`progress.refresh`, Tages-/Wochenrendite),
+Battles (Battle-Depots), Clan-Fonds-NAV (`clubs.nav` → `g.equity`) und Fondsansicht, Fondsauflösung, Erfolge
+(`periodic`, `closeDay`), Höchststand, Wochenrückblick, Saisonrückblick (`seasonreview`: offene Positionen zum
+Bewertungskurs), Trade-Auswertung im Depot (`tradejournal`), Wochen- und Fondsbrief (`playerai`), Gründerbeteiligung
+(`firm.#unitPrice` → `firmgov.cleanPrice(pf, s, markPrice)`), Spitzenausgleich bei Zusammenlegungen (`splits.apply`: Bruchteile zum Bewertungskurs, damit der Depotwert exakt gleich bleibt; im Handel und vorbörslich ohne Abendkurs wie bisher der letzte Kurs), Depotansicht (`views.portfolio`: `equity`, `value`,
+`pnl`, Hinweis `mark`/`markKind`). Tagesabschluss, Depotverlauf (`eqHist`), Saisonende und Saisonschnappschuss rechnen
+mit dem offiziellen Schluss (`g.markClose`).
+
+**Margin bleibt vorsichtig.** `g.margin` rechnet mit `marginPrice` je Richtung: Long zum kleineren, Short zum größeren
+von Bewertungskurs und `s.last` – nie laxer als vorher. Die Margin-Prüfung selbst läuft nur im fortlaufenden Handel,
+dort sind beide gleich. Kaufkraft und Leerverkaufsspielraum im Abendhandel können dadurch etwas kleiner sein.
+
+**Unverändert.** `s.last` bleibt der angezeigte gehandelte Kurs (Kursliste, Kopf, Chart), Index und Indizes rechnen mit
+`exLast` (Schluss statt Abendkurs), Stops/Knock-outs/Kursalarme greifen erst zur Eröffnung (Abschnitt 23). Latente
+Steuer und Meldeschwellen-Werte rechnen weiter mit dem letzten Kurs (nur Information bzw. Schwellen).
+
+**Chart und Anzeige.** Abendabschlüsse merken die Mitte an der Kerze (`m`, nur außerbörsliche Kerzen mit Abschluss –
+kleine Nutzlast). Der Tageschart zieht über den golden hinterlegten Bereich eine gestrichelte Linie „Mitte“ (Kerzen-`m`,
+am rechten Ende die aktuelle Mitte), eigene Abschlüsse dort tragen „dein Kauf“/„dein Verkauf“ (auch wenn „Meine
+Trades“ aus ist). Legende: „Letzter Abendkurs = letzter Abschluss mit dem Market Maker; bewertet wird dein Depot abends
+mit der Mitte“. Kursliste, Kopf und Depot nennen die Indikation im Abend-/Wochenendhandel „Mitte“; das Depot zeigt bei
+Abweichung „abends bewertet mit Mitte 275,14 €“ (bzw. „bewertet mit Schluss …“ nach dem Fenster).
+
+**Beispiel.** 300 Stück, Mitte 275,14, Brief 277,38: Kauf von 1 Stück zum Brief. Vorher: Depotwert +300 × (277,38 −
+270,42) ≈ +2.088 € (Bewertung zum Abschluss). Jetzt: Depotwert −(277,38 − 275,14) − Gebühr ≈ −3,3 €; die Rangliste
+ändert sich nicht.
+
+Tests: `offexmark.test.js` (Ein-Stück-Kauf zum Brief: Depotwert sinkt um halben Spread und Gebühr, Ranglistenplätze
+bleiben, Depotansicht = Rangliste, Margin nie günstiger, nach dem Fenster Schlusskurs, ab Eröffnung Börsenkurs;
+Tagesabschluss im Depotverlauf zum Schluss; Krypto zum letzten Kurs).

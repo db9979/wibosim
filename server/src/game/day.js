@@ -152,6 +152,13 @@ function closeDay(g) {
   try { g.derivs.onClose(); } catch (e) { console.warn('[hebel]', e.message); }
   g.market.lastCloseAt = now;
   setPhase(g, 'closed');
+  // Tagesabschluss (Erfolge, Depotverlauf, Ranglisten, Saisonende) mit dem offiziellen Schlusskurs bewerten, nicht schon
+  // mit der Mitte des Abendhandels (offex.js markPrice)
+  g.markClose = true;
+  try { closeDayRest(g, now); } finally { g.markClose = false; }
+}
+
+function closeDayRest(g, now) {
   // Renditeerfolge mit dem Depotwert zum Schluss (achievements.js)
   for (const p of g.players.values()) {
     if (p.banned) continue;

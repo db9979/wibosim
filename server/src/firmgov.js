@@ -215,10 +215,10 @@ function agendaText(plan) {
  * Depotwert (firm.js stakeValue) und Unternehmer-Rangliste (tsrOf) rechnen gleich – sonst ließe sich die Rangliste mit
  * einer optimistischen Prognose oder einer Ad-hoc-Meldung kurz vor dem Saisonende aufpumpen.
  */
-export function cleanPrice(pf, s) {
+export function cleanPrice(pf, s, px = s?.last) {
   if (!s) return 0;
   if (s.delisted) return s.delisted.price ?? 0;
-  return s.last / ((1 + (pf.guideB ?? s.fund?.gbias ?? 0)) * (pf.qAdj ?? 1));
+  return px / ((1 + (pf.guideB ?? s.fund?.gbias ?? 0)) * (pf.qAdj ?? 1));
 }
 /** bereinigter Kurs mit Splits auf Ausgabeaktien umgerechnet, dazu die Dividenden je Ausgabeaktie seit dem Börsengang */
 function tsrPoint(pf, s) {

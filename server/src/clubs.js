@@ -671,8 +671,8 @@ export class Clubs {
       free: this.freeCash(acc), openedAt: acc.openedAt, manager: this.#name(acc.owner), isManager, trades: acc.trades ?? 0,
       feeRate: this.cfg.fundFeeRate, feesPaid: acc.feesPaid ?? 0, maxInvest: this.cfg.fundMaxInvest, minInvest: this.cfg.fundMinInvest,
       positions: Object.entries(acc.positions).filter(([, x]) => x.qty !== 0).map(([sym, x]) => {
-        const last = g.priceOf(sym);
-        return { symbol: sym, qty: x.qty, avgCost: x.avgCost, last, value: x.qty * last, pnlPct: x.avgCost ? (last / x.avgCost - 1) * 100 : 0, weight: eq ? (x.qty * last) / eq : 0 };
+        const last = g.stocks.get(sym)?.last ?? 0, px = g.priceOf(sym);   // Bewertung wie der Anteilswert (offex.js markPrice)
+        return { symbol: sym, qty: x.qty, avgCost: x.avgCost, last, ...(px !== last ? { mark: px } : {}), value: x.qty * px, pnlPct: x.avgCost ? (px / x.avgCost - 1) * 100 : 0, weight: eq ? (x.qty * px) / eq : 0 };
       }),
       holders: Object.entries(acc.units).filter(([, u]) => u > EPS).map(([pid, u]) => ({ name: this.#name(pid), units: u, value: u * nav, share: acc.totalUnits ? u / acc.totalUnits : 0 })).sort((a, b) => b.units - a.units),
       myUnits: acc.units[viewerId] ?? 0, myValue: (acc.units[viewerId] ?? 0) * nav,

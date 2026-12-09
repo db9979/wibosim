@@ -210,7 +210,7 @@ test('Zusammenlegung 1:10: Spitzen in bar, Orders ohne ganze Aktie entfallen, We
   const eq0 = g.equity(a), cash0 = a.cash;
   g.splits.apply(s, { num: 1, den: 10 });
   assert.equal(a.positions[sym].qty, 10);
-  assert.ok(near(a.cash, cash0 + 0.5 * s.last, 1e-9), 'halbe neue Aktie in bar ausgeglichen');
+  assert.ok(near(a.cash, cash0 + 0.5 * g.priceOf(sym), 1e-9), 'halbe neue Aktie in bar ausgeglichen (zum Bewertungskurs, offex.js markPrice)');
   assert.ok(near(g.equity(a), eq0, 1e-9));
   assert.equal(g.portfolio(a).orders.filter((o) => o.symbol === sym).length, 0, 'Order über 7 alte Aktien entfällt');
   assert.ok(g.chronicle.list(sym).some((e) => e.kind === 'reverseSplit'));
