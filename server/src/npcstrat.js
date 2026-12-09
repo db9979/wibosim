@@ -541,8 +541,8 @@ export class NpcStrat {
         // erneuert: Umbau abgeschlossen oder begonnen, oder neue Führung seit Beginn des Niedergangs
         const renewed = (st.umbauDone && st.umbauDone >= (st.phaseSince ?? 0)) || (st.ceo?.since ?? 0) >= (st.phaseSince ?? 0)
           || (st.kind === 'umbau' && (st.since ?? 0) >= (st.phaseSince ?? 0));
-        if (renewed && st.kind === 'umbau' && tr > -0.1) want = 'erneuerung';
-        else if (renewed && tr > -0.06) want = 'erneuerung';
+        if (renewed && st.kind === 'umbau' && tr > -0.15) want = 'erneuerung';
+        else if (renewed && tr > -0.08) want = 'erneuerung';
         else if (tr > 0.06) want = 'reif';
         break;
       }
@@ -584,6 +584,9 @@ export class NpcStrat {
     let to = null, why = '';
     if (n >= 10 && !['sparen', 'umbau'].includes(st.kind)) {
       to = fit.umbau > fit.sparen ? 'umbau' : 'sparen'; why = `Bonität ${RATINGS[n] ?? ''} im Hochzinsbereich`;
+    } else if (st.phase === 'niedergang' && st.kind !== 'umbau' && !(st.umbauDone >= (st.phaseSince ?? 0)) && this.#rnd(s, 'declineUmbau') < 0.5) {
+      // im Niedergang greift der Vorstand oft zum Umbau (Weg in die Erneuerung)
+      to = 'umbau'; why = 'Geschäft im Niedergang';
     } else if (st.kind === 'umbau' && st.umbauDone && st.umbauDone >= st.since) {
       to = Object.keys(fit).filter((k) => k !== 'umbau').sort((a, b) => fit[b] - fit[a])[0]; why = 'Umbau abgeschlossen';
     } else {
