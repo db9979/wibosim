@@ -47,7 +47,7 @@ export function tokenize(text, { split = false } = {}) {
 }
 
 // Wörter, die zwar mit einem Muster beginnen oder enden, aber etwas anderes bedeuten („Autorin“, „Messerangriff“, „Netzwerk“)
-const FALSE_FRIENDS = ['autor', 'autorit', 'autobahn', 'messerangriff', 'messerattacke', 'tarifkonflikt', 'interessenkonflikt', 'ausrüstung',
+const FALSE_FRIENDS = ['autor', 'automat', 'autorit', 'autobahn', 'messerangriff', 'messerattacke', 'tarifkonflikt', 'interessenkonflikt', 'ausrüstung',
   'datenbank', 'ersatzbank', 'sitzbank', 'werkbank', 'parkbank', 'anklagebank', 'feuerwerk', 'netzwerk', 'handwerk', 'regelwerk',
   'kunstwerk', 'meisterwerk', 'lebenswerk', 'hilfswerk', 'bauwerk', 'uhrwerk', 'bollwerk', 'flüchtlingsstr', 'besucherstr', 'touristenstr',
   'golfstrom', 'atomwaff', 'handelskrieg', 'biontech',
