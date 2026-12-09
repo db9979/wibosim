@@ -3236,6 +3236,84 @@ Tests: `npcproducts.test.js` (Klassifizierung fester Schlagzeilen, Hooks und Sch
 Häufigkeit je Firmenjahr ohne `Math.random`, Namen und Texte, Übernahmen aus der Lage, Platzierung echter Meldungen mit
 Sperren und Tageshöchstzahl, Wirkungsbudget). Der Soak-Lauf schaltet Produkte ein (`npcProductsPerYear` 6).
 
+### Nachschärfung mit echten Schlagzeilen (2026-12-09)
+
+**Stichprobe.** Die Feed-Hosts des Katalogs waren aus der Messumgebung nicht erreichbar (Proxy: Host nicht freigegeben). Echte
+Schlagzeilen kamen deshalb über die öffentliche Nachrichtenliste des laufenden Spielservers (`GET /api/news`, dieselben
+Katalog-Feeds: ZDFheute, DW, ORF, heise, n-tv, manager magazin, Bundesbank, SPIEGEL, WELT, SRF, Deutschlandfunk). Am Abend
+kamen in einer Stunde nur 9 neue Meldungen dazu, die Live-Stichprobe blieb bei **109 Schlagzeilen** (8 Firmenereignisse).
+Ergänzt um **105 echte Schlagzeilen aus einer Websuche** (gezielt Firmenereignisse und Beinahe-Treffer: Gerüchte, Dementis,
+Analystenstücke, Erklärstücke, deutsch und englisch; 65 Firmenereignisse) sind das 214 von Hand eingeordnete Schlagzeilen.
+Danach blind eine **Kontrollgruppe** von 29 weiteren Schlagzeilen (15 Firmenereignisse), an der vorher nichts eingestellt wurde.
+Die Schlagzeilen liegen nur in der Messumgebung, nicht im Repository.
+
+**Typische Fehlgriffe der alten Regeln** (12 falsche Treffer bei 45 Treffern): Vermutungen und Gespräche als Zukauf
+(„erwägt Übernahme-Angebot“, „prüft Fusion“, „schmiedet Mega-Fusion: Kommt …?“, „offen für Übernahme“; 5 von 6 falschen
+Zukäufen), Dementis und Berichte als Stellenabbau („dementiert Medienbericht über Stellenabbau“, „soll laut Bericht“), Fragen
+und Erklärstücke („Kfz-Rückrufe: Warum es so viele gibt …“), abgesagte Vorhaben („beenden abrupt Fusionsgespräche“) und falsche
+Art („stellt neue Strategie vor“ als Produktstart). **Typische Lücken** (40 verpasste Firmenereignisse): Länderwörter sperrten
+ganze Meldungen („baut in Deutschland 2.300 Stellen ab“), englische Schlagzeilen fehlten ganz, andere Wortstellung („muss
+Prognose senken“, „Abbau von 3200 Stellen“, „Jobs sollen wegfallen“), Chefwechsel ohne die erwarteten Verben („CEO … geht“,
+„Führungswechsel“, „Wechsel an der Konzernspitze“), Beträge mit „bis zu“.
+
+**Regeln neu** (`npcrss.js scoreHeadline`): je Art starke und schwache Muster (Grundsicherheit 0,70 bzw. 0,45), dazu deutsche
+und englische Muster; Firmenhinweis +0,10; Abzüge für Lage und Politik (−0,35 ohne, −0,12 mit Firmenhinweis), Sport (−0,6),
+Kultur (−0,4), Frage oder W-Wort am Anfang (−0,3), Vermutung (−0,25: könnte, erwägt, prüft, Insider, Bericht, Gespräche,
+could, may, talks …), Absicht (−0,08: will, plant, soll), Verneinung und Absage (−0,45: kein, dementiert, geplatzt, beenden,
+denies, scrapped …), Meinung und Analyse (−0,3), Ticker und Überblick (−0,4), Statistik (−0,3), Rückblick (−0,4), Signalwort nur
+im Zitat (−0,25), Rückbezug „nach der Gewinnwarnung“ (−0,2), Chefwechsel ohne Firmenchef (−0,35). Ausnahmen je Art (`not`):
+„übernimmt den Vorsitz“, „Kosten übernehmen“, „stellt Zahlen/Strategie/Haushalt vor“, „Konjunkturprognose“, „ruft
+Botschafter zurück“, Handelsdeals. Bänder: **sicher ab 0,60** (Regeln allein platzieren), **unsicher ab 0,30** (das
+Sprachmodell entscheidet mit), darunter nichts. Branche: Auswertung der Meldung, sonst Sprachmodell, sonst Gattungswort der
+Schlagzeile („Außenwerber“ → Medien, „Aufzugsriese“ → Industrie, „Tablette“ → Pharma; `sectorHint`). Von den 73
+Firmenereignissen hatten 31 keine Branche aus der Auswertung, mit Gattungswörtern noch 21 (meist nur ein Firmenname; die
+liefert das Modell). Gefunden, aber nicht geändert (gehört zu `newsanalysis.js`): „automatisiert“ zählt als Branche Auto.
+
+**Messung** (Regeln allein, nur sichere Treffer; „mit Modell“ = Obergrenze, wenn das Modell alle unsicheren Treffer richtig
+entscheidet):
+
+| Art | Genauigkeit vorher | Trefferquote vorher | Genauigkeit nachher | Trefferquote nachher | mit Modell höchstens |
+|---|---|---|---|---|---|
+| Gewinnwarnung | 100 % (7/7) | 35 % | 100 % (15/15) | 79 % | 100 % |
+| Rückruf | 83 % (5/6) | 100 % | 100 % (4/4) | 80 % | 100 % |
+| Chefwechsel | 100 % (3/3) | 33 % | 100 % (9/9) | 90 % | 100 % |
+| Zukauf | 33 % (3/9) | 43 % | 100 % (3/3) | 43 % | 100 % |
+| Umbau | 67 % (8/12) | 38 % | 100 % (16/16) | 76 % | 95 % |
+| Großauftrag | 100 % (4/4) | 80 % | 100 % (4/4) | 80 % | 80 % |
+| Zulassung | 100 % (2/2) | 100 % | 100 % (2/2) | 100 % | 100 % |
+| Produktstart | 50 % (1/2) | 25 % | 100 % (1/1) | 25 % | 50 % |
+| **gesamt (214)** | **73 %** (33/45) | **45 %** | **100 %** (54/54) | **74 %** | **95 %** |
+| nur Live-Stichprobe (109) | 60 % (3/5) | 38 % | 100 % (3/3) | 38 % | 88 % |
+| Kontrollgruppe (29), blind | 64 % (7/11) | 47 % | 100 % (6/6) | 40 % | 47 % |
+| Kontrollgruppe nach Nachbesserung | | | 100 % (11/11) | 73 % | 100 % |
+
+- Die Zahlen „nachher“ der 214 sind optimistisch: An ihnen wurde eingestellt. Ehrlicher ist die Kontrollgruppe: blind keine
+  falschen Treffer mehr, aber zunächst weniger gefunden (Chefwechsel „geht vorzeitig“, „ist neuer X-Chef“, „Wechsel an der
+  X-Spitze“, „dämpft Erwartungen“, „Prognosekorrektur“, „will X übernehmen“). Diese Muster sind danach ergänzt (letzte Zeile,
+  nicht mehr unabhängig).
+- Unsicher waren 27 der 214 (davon 15 echte Firmenereignisse), in der Live-Stichprobe 4 von 109 (alle echt). Mit Gegenprobe der
+  sicheren Treffer fragt das Modell bei echten Feeds also rund 7 von 100 Schlagzeilen – weit unter dem Stundenbudget.
+- Absicht wiegt bewusst wenig: „will 50.000 Stellen streichen“ ist für das Spiel ein Firmenereignis, „erwägt“ und „prüft“ nicht.
+
+**Zweite Stufe: Sprachmodell** (`llmhub.js`, Zweck `npcRssCheck`, Einstellungen `npcRssLlm` an, `npcRssLlmVerify` an,
+`npcRssLlmPerHour` 20). Gefragt werden unsichere Treffer und – zur Gegenprobe – sichere, solange Budget frei ist; Schlagzeilen
+ohne Regeltreffer nie. Antwort nur als JSON `{firmEvent, kind, sign, confidence, sector}`, streng geprüft (nur diese Schlüssel,
+Wahrheitswert, Art aus der Liste, sign −1/0/1, confidence 0–1, Branche aus der Liste; sonst verworfen und in der
+Ablehnungsstatistik gezählt). `onNews` wartet nie: Der Eintrag steht als „wartet auf Modell“ im Log, die Antwort wird später
+mit denselben Grenzen angewandt (Tageshöchstzahl, Wirkungsbudget, Sperrfristen, Firmenwahl). Entscheidung
+(`combineVerdict`): einig → platzieren (bei unsicheren Regeln Modell ≥ 50 %); andere Art → nur ab 80 % Modellsicherheit, dann
+mit der Art des Modells; Veto gegen sichere Regeltreffer nur ab 80 %; Modell aus, ohne Budget, gesperrt oder ohne gültige
+Antwort → nur sichere Regeltreffer. Offene Prüfungen gelten nach einem Neustart als abgebrochen.
+
+**Admin „Firmenmeldungen: Zuordnung“**: je Schlagzeile Regel-Art mit Sicherheit, Band und Gründen der Abzüge, Urteil des
+Modells (Art, Richtung, Sicherheit, Branche, Dauer) oder warum nicht gefragt, Entscheidung mit Grund und Herkunft der Branche;
+dazu Zählung je Kalendertag und Art (erkannt, davon unsicher, vom Modell geprüft, platziert; 14 Tage). Der Feed-Test zeigt
+Sicherheit und unsichere Treffer.
+
+Tests: `npcrss.test.js` (feste Auswahl verallgemeinerter Schlagzeilen deutsch und englisch: 33 sichere, 29 Fehlgriffe, 6
+unsichere; Branchenwörter; strenge JSON-Prüfung; Zusammenführung; zweite Stufe im Spiel mit Testmodell: wartet nicht, Veto,
+ungültige Antwort, Ausfall → Regeln, Branche vom Modell, Abschalten, Neustart).
+
 ## 44. Pressemitteilungen der Firmen (2026-12-09)
 
 Ziel: Die Computerfirmen bekommen eine eigene Stimme. Bei einschneidenden Ereignissen veröffentlichen sie eine Ad-hoc- oder
