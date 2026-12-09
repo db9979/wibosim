@@ -2050,8 +2050,10 @@ async function squeeze(btn) {
 function updateSticky() {
   const t = ticker();
   if (!t) return;
-  setText($('#stBuy'), t.ask ? kurs(t.ask) : kurs(t.last));
-  setText($('#stSell'), t.bid ? kurs(t.bid) : kurs(t.last));
+  // abends/am Wochenende: Kurse des Market Makers statt des letzten Abschlusses
+  const ev = eveOn(t) ? t.eve : null;
+  setText($('#stBuy'), ev?.ask ? kurs(ev.ask) : t.ask ? kurs(t.ask) : kurs(t.last));
+  setText($('#stSell'), ev?.bid ? kurs(ev.bid) : t.bid ? kurs(t.bid) : kurs(t.last));
 }
 
 // ================================================================ Init
