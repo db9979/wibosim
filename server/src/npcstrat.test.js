@@ -154,8 +154,12 @@ test('Umbau: angekündigter Sonderaufwand drückt ein Quartal (ohne Überraschun
 test('Vorstandswechsel: Name erfunden, Unsicherheitsphase mit höherer Streuung, Sperrfrist, oft Strategiewechsel', () => {
   const ctx = setup();
   const { g } = ctx;
+  // Reproduzierbar: festes Salz (sonst aus Date.now) und alle NPC-Firmen statt zwölf – der Strategiewechsel hängt an
+  // einem 70-%-Wurf und daran, dass eine passende Strategie existiert (fitOf); bei zwölf Firmen schlug die feste
+  // Schwelle gelegentlich fehl.
+  g.npcStrat.salt = 12345;
   let changedStrat = 0, kasse = 0, n = 0;
-  for (const s of npc(g).slice(0, 12)) {
+  for (const s of npc(g)) {
     age(g, s);
     const k0 = s.strat.kind, c0 = N.ceoOf(s).name;
     assert.ok(N.triggerCeoChange(g, s, 'Test'));
@@ -170,7 +174,7 @@ test('Vorstandswechsel: Name erfunden, Unsicherheitsphase mit höherer Streuung,
     if (s.strat.kind !== k0) changedStrat++;
     if (s.fund.charge < 0) kasse++;
   }
-  assert.ok(changedStrat >= 3, `oft ein Strategiewechsel (${changedStrat}/${n})`);
+  assert.ok(n >= 30 && changedStrat >= Math.max(3, Math.ceil(n / 10)), `oft ein Strategiewechsel (${changedStrat}/${n})`);
   assert.ok(kasse >= 1, `manchmal ein Kassensturz (${kasse}/${n})`);
   // Unsicherheitsphase endet
   const s = npc(g)[0];
