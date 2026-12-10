@@ -2,6 +2,10 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.122.3', date: '2026-12-10', title: 'Faire Kurse rund um die Quartalszahlen', items: [
+    { type: 'fix', text: 'Nach Quartalszahlen fielen Computerfirmen im Schnitt in den Tagen danach leicht, egal wie gut die Zahlen waren. Ursache: Der Markt rechnete erwartbar gute Zahlen erst am Berichtstag ein, und ausbleibende Gewinnwarnungen zählten nicht als gute Nachricht. Jetzt steckt das Erwartbare schon vorher im Kurs; nach den Zahlen bleibt im Schnitt keine Richtung übrig, gute und schlechte Überraschungen bewegen den Kurs weiter deutlich.' },
+    { type: 'besser', text: 'Einmalig nach dem Update: Firmen, die gerade berichtet haben, können am ersten Handelstag etwas (bis etwa 2 %) tiefer starten.' },
+  ] },
   { version: '0.122.2', date: '2026-12-10', title: 'Auslieferung von 0.122.0', items: [
     { type: 'fix', text: 'Eine zweite interne Prüfung, die nur kurz nach Mitternacht anschlug, hatte die Auslieferung aufgehalten; alle Neuerungen von 0.122.0 sind jetzt im Spiel.' },
   ] },
