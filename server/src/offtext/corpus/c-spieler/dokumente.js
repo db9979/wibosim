@@ -335,7 +335,7 @@ export const MAERKTE_DOKS = {
       const T = { pay: 'Vergütungssystem des Vorstands', capital: 'Kapitalerhöhung', buyback: 'Ermächtigung zum Aktienrückkauf', dividend: 'Sonderdividende' };
       const ks = d.some(Object.keys(T), d.int(1, 3));
       const punkte = ks.map((k) => ({ titel: T[k], ergebnis: d.r() < 0.7 ? 'angenommen' : 'abgelehnt', zustimmung: pct(d.num(30, 98)), empfehlung: d.r() < 0.6 ? 'Zustimmung' : 'Ablehnung' }));
-      return { firma: f.name, kuerzel: f.symbol, berater: 'Stimmrechtsberatung Glass & Lewitz', punkte, gegenDieEmpfehlung: d.int(0, 1), k1: ks[0], k2: ks[1] ?? null };
+      return { firma: f.name, kuerzel: f.symbol, berater: 'Stimmrechtsberatung Brennecke & Oltrup', punkte, gegenDieEmpfehlung: d.int(0, 1), k1: ks[0], k2: ks[1] ?? null };
     },
   },
 

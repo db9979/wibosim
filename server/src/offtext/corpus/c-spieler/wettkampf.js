@@ -56,11 +56,15 @@ const BERICHT = {
     { if: 'turnier', t: ['die Partie im Turnier „{turnier}“', 'das Duell beim Turnier „{turnier}“', '[?runde:die Begegnung der {runde} von „{turnier}“][?!runde:die Begegnung beim Turnier „{turnier}“]'] },
     { if: '!turnier', t: ['das Battle ({modus})', 'das Duell im Modus {modus}', 'das {modus}-Battle', 'den Vergleich im Modus {modus}'] },
   ],
+  battlewortNom: [
+    { if: 'turnier', t: ['die Partie im Turnier „{turnier}“', 'das Duell beim Turnier „{turnier}“', '[?runde:die Begegnung der {runde} von „{turnier}“][?!runde:die Begegnung beim Turnier „{turnier}“]'] },
+    { if: '!turnier', t: ['das Battle ({modus})', 'das Duell im Modus {modus}', 'das {modus}-Battle', 'der Vergleich im Modus {modus}'] },
+  ],
   gewinnt: ['gewinnt', 'entscheidet', 'holt sich', 'sichert sich', 'für sich entscheidet'],
   sieg: [
     '{sieger} gewinnt <battlewort> gegen {verlierer}: {rSieger} zu {rVerlierer}.',
     '{sieger} [entscheidet|holt sich|sichert sich] <battlewort> mit {rSieger} zu {rVerlierer}[ gegen {verlierer}|; {verlierer} hat das Nachsehen].',
-    '[Sieg für {sieger}|{sieger} jubelt|Der Punkt geht an {sieger}]: <battlewort> endet {rSieger} zu {rVerlierer}[, {verlierer} unterliegt|, {verlierer} muss gratulieren|].',
+    '[Sieg für {sieger}|{sieger} jubelt|Der Punkt geht an {sieger}]: <battlewortNom> endet {rSieger} zu {rVerlierer}[, {verlierer} unterliegt|, {verlierer} muss gratulieren| gegen {verlierer}].',
     '[Am Ende|Nach dem Schlusspfiff|Unterm Strich] [hat|behält] {sieger} die Nase vorn und gewinnt <battlewort> gegen {verlierer} – {rSieger} zu {rVerlierer}.',
   ],
   remis: [

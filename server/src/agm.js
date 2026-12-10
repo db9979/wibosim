@@ -23,7 +23,7 @@ const ITEMS = {
   capital: { title: 'Kapitalerhöhung', icon: 'plus' },
   pay: { title: 'Neues Vergütungssystem für den Vorstand', icon: 'briefcase' },
 };
-const ADVISOR = 'Stimmrechtsberatung Glass & Lewitz';   // fiktiv
+const ADVISOR = 'Stimmrechtsberatung Brennecke & Oltrup';   // fiktiv
 const CHOICE = { yes: 'Ja', no: 'Nein', abstain: 'Enthaltung' };
 const stamp = (A, t) => new Date(t).toLocaleString('de-DE', { timeZone: A.cfg.timezone, weekday: 'short', hour: '2-digit', minute: '2-digit' });
 

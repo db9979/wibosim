@@ -2,6 +2,15 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.126.0', date: '2026-12-10', title: 'Das ganze Spiel auch ohne Sprachmodell', items: [
+    { type: 'neu', text: 'Fällt das Sprachmodell aus (oder ist „Nur Offline-Texte“ an), schreibt jetzt die Textmaschine fast alle Texte des Spiels: Börsenzeitung „Die Schlussglocke“, Pressemitteilungen, Ad-hoc-Meldungen, Analystenstimmen, Telefonkonferenzen, Firmen der Woche, Politik, Reden, Leserbriefe, Marktberichte, Zentralbank, Hauptversammlungen, Rohstoffe, Aufsicht, Wochenbriefe, Urkunden, Spielberichte, Laudationes, Interviews, Rivalen-Sprüche, Kursalarme, Porträt-Fazit und alle Texte rund um die eigene Firma. Über 70 000 Wörter Bausteine; in Messungen über 500 Texte sind je Textart mindestens 90 % der Sätze verschieden, und kein Text folgt sich selbst.' },
+    { type: 'neu', text: 'Hilfe-Chat ohne Sprachmodell: sucht die passende Stelle in Glossar, Bereichshilfen und Handbuch, antwortet mit einigen Sätzen, nennt verwandte Themen und bei Bedarf deinen Spielstand (z. B. Margin-Auslastung, offene Orders). Fragen ohne Spielbezug lehnt er ehrlich ab.' },
+    { type: 'neu', text: 'Meine Firma: Formulierungshilfe für Pressemitteilungen, Vorstandsbriefe, Investorenbriefe, Krisentexte, Produkt- und Patentnamen, Lebensläufe von Bewerbern, Liga- und Anlasstexte entstehen auch ohne Sprachmodell.' },
+    { type: 'besser', text: 'Handelstagebuch: Die Erklärung zu deinen Trades kommt in vielen Fassungen statt in einer festen Vorlage.' },
+    { type: 'besser', text: 'Nachrichtenbewertung ohne Sprachmodell erkennt Dementis, Verneinungen („kein Rückruf“, „rechnen nicht mit Zinssenkung“), aufgehobene Embargos, Gaslieferstopps und mehr Länder; jede wichtige Meldung bekommt einen Satz zur Wirkung auf Wiborien.' },
+    { type: 'besser', text: 'Spielleitung: Die Tageszusammenfassung im Leitstand entsteht ohne Sprachmodell aus den Kennzahlen – Lage, Warnungen mit nächstem Schritt, Spieler und Handel, Markt und Wirtschaft, Technik (Feeds, Infomonitore, Fehlerberichte, Sprachmodell). Ankündigungsentwürfe ebenfalls.' },
+    { type: 'fix', text: 'Der Stimmrechtsberater bei Hauptversammlungen heißt jetzt „Brennecke & Oltrup“.' },
+  ] },
   { version: '0.125.0', date: '2026-12-10', title: 'Lesbare Tastenschilder und Texte ohne Sprachmodell', items: [
     { type: 'fix', text: 'Tastenschilder am Infomonitor: größer, kräftiger und nicht mehr vom Gehäuserahmen abgeschnitten; die Lage der Schilder passt jetzt zu den Knöpfen unten und am Rand.' },
     { type: 'neu', text: 'Neue Textmaschine für den Fall, dass das Sprachmodell ausfällt: Texte entstehen aus einem großen Bestand an Bausteinen mit vielen Varianten und merken sich, was zuletzt kam – deutlich weniger Wiederholungen. Als Erstes umgestellt: Wochenbericht und Reportage zur Bevölkerung, Proteste, Umfragen und Bürgerstimmen; Politik folgt.' },

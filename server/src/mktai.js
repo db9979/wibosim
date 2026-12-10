@@ -54,7 +54,7 @@ export const CB = 'Zentralbank von Wiborien';
 export const AUTH = 'Börsenaufsicht WiBaFin';
 export const PAPER = 'Börsenzeitung';
 const CLUB = 'Schutzgemeinschaft der Kleinanleger Wiboriens';
-const ADVISOR = 'Stimmrechtsberatung Glass & Lewitz';
+const ADVISOR = 'Stimmrechtsberatung Brennecke & Oltrup';
 /** Rohstoffe im Wochenbericht (Strom kommt aus energy.js) */
 export const COMMODS = ['OEL', 'GAS', 'WEIZ', 'WIBC'];
 /** Fälle der Aufsicht, zu denen ein Bescheid erscheint (Manipulation, Insider, Vermögensverschiebung) */

@@ -386,8 +386,8 @@ Anlageberatung“ im Porträt-Fazit und einen einzelnen Satz bei `rivalen.kommen
 
 **Noch nicht umgestellt** (Rückfall wie bisher die festen Vorlagen der Module): `spMeldungscheck` (prüft nur, kein
 Text); rivalmind.js: Lagebild der Rivalen und Begründung der Abstimmung (`decideVote`) – Zwecke `rivalen.lagebild` und
-`rivalen.abstimmung` sind noch nicht angelegt. Offen außerdem: der Name des Stimmrechtsberaters „Glass & Lewitz“ in
-agm.js, mktai.js und dokumente.js klingt an einen echten Anbieter an und sollte durch einen eindeutig erfundenen ersetzt werden.
+`rivalen.abstimmung` sind noch nicht angelegt. Der Stimmrechtsberater heißt jetzt durchgehend „Brennecke & Oltrup“
+(frei erfunden).
 
 Fallstrick der Regel-Syntax: In `[?…:…]` verneint ein führendes `!` die ganze Bedingung (`[?!a & b:…]` heißt
 `!(a & b)`); für „nicht a und nicht b“ `[?!a | b:…]` schreiben, für „b und nicht a“ `[?b & !a:…]`.

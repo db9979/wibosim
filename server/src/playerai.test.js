@@ -144,7 +144,7 @@ test('Ohne Sprachmodell: jeder Punkt hat eine Vorlage, das Spiel läuft gleich',
   g.unlock(e, 'tournament_win');
   assert.equal(e.certs?.length, 1);
   assert.equal(e.certs[0].by, 'vorlage');
-  assert.match(e.certs[0].text, /Erste|niemand/);
+  assert.match(e.certs[0].text, /Erste|niemand/i);
   assert.equal(g.pai.certs(d).certs.length, 0, 'fremde Urkunden nicht sichtbar');
   g.unlock(d, 'tournament_win');
   assert.ok(!d.certs?.length, 'zweiter von fünf (40 %) ist nicht selten');

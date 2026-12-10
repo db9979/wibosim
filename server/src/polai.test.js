@@ -94,7 +94,7 @@ test('Ohne Sprachmodell: jeder Punkt hat sofort eine Vorlage, Spielwerte bleiben
   // 3. Ausschussbericht
   const rep = ai.committee(e);
   assert.equal(rep.by, 'vorlage');
-  assert.match(rep.text, /Ausschuss/);
+  assert.match(rep.text, /ausschuss/i);
   assert.equal(A.textIssue(rep.text, { forbid: [A.MARKET_RE] }), null, 'Bericht ohne Kursaussagen');
   // 4. Programme aller Parteien
   ai.ensurePrograms();
