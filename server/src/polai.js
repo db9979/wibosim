@@ -31,6 +31,7 @@ import { checkFirmText } from './firm.js';
 import { LINK_RE } from './messages.js';
 import { cleanText } from './llmhub.js';
 import { clamp, uid } from './util.js';
+import { offRender } from './offtext/index.js';
 
 export const P = {
   bill: 'polVorlage', committee: 'polAusschuss', program: 'polProgramm', campaign: 'polWahlkampf',
@@ -380,7 +381,9 @@ JSON: {"titel": "…", "begruendung": "…", "baustein": "foerder", "branche": "
   // ==================================================================== 3. Ausschussbericht
   committee(e) {
     if (!e?.bill) return null;
-    const { text, groups } = committeeTpl(e, this.cfg.inForceDays ?? 2);
+    const tpl = committeeTpl(e, this.cfg.inForceDays ?? 2);
+    const groups = tpl.groups;
+    const text = this.#offCommittee(e, groups) ?? tpl.text;
     e.report = { text, by: 'vorlage', groups, day: this.g.day };
     const b = e.bill;
     const facts = JSON.stringify({
@@ -398,6 +401,24 @@ JSON: {"titel": "…", "begruendung": "…", "baustein": "foerder", "branche": "
     return e.report;
   }
 
+  /** Ausschussbericht aus dem Offline-Bestand (offtext/, Gebiet B); null = feste Vorlage */
+  #offCommittee(e, groups) {
+    const b = e.bill;
+    const eff = Object.entries(b.effects ?? {}).filter(([, v]) => Math.abs(v) >= 0.001);
+    const side = (xs) => xs.slice(0, 4).map(([k, v]) => ({ name: secName(k), staerke: strength(v) }));
+    return offRender(this.g, 'polAusschuss', {
+      titel: b.title, kompromiss: !!e.compromise, gewinner: side(eff.filter(([, v]) => v > 0).sort((x, y) => y[1] - x[1])), verlierer: side(eff.filter(([, v]) => v < 0).sort((x, y) => x[1] - y[1])),
+      gp: Object.entries(groups).filter(([, v]) => v >= 0.05).sort((x, y) => y[1] - x[1]).map(([k]) => GROUPS[k].name), gn: Object.entries(groups).filter(([, v]) => v <= -0.05).sort((x, y) => x[1] - y[1]).map(([k]) => GROUPS[k].name),
+      kosten: Number(b.cost) || 0, rechtlich: (b.legal ?? 0) >= 0.2, tage: this.cfg.inForceDays ?? 2,
+    }, { key: `aus|${e.id}` })?.text ?? null;
+  }
+  /** Kurzprogramm aus dem Offline-Bestand; null = feste Vorlage */
+  #offProgram(party, key) {
+    const axes = Object.entries(party?.pos ?? {}).filter(([k, v]) => PROG_AXIS[k] && Math.abs(v) >= 0.15).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 2).map(([k, v]) => ({ k, pos: v >= 0 }));
+    const kern = BILLS.map((b) => ({ b, s: supportOf(party, b) })).sort((x, y) => y.s - x.s || x.b.id.localeCompare(y.b.id)).slice(0, 3).map((x) => x.b.title);
+    return offRender(this.g, 'polProgramm', { name: party.name, short: party.short, achsen: axes, kern }, { key })?.text ?? null;
+  }
+
   // ==================================================================== 4. Wahlprogramme
   /** Programme der computergesteuerten Parteien (je Saison neu formuliert) */
   ensurePrograms() {
@@ -405,7 +426,7 @@ JSON: {"titel": "…", "begruendung": "…", "baustein": "foerder", "branche": "
     for (const party of NPC_PARTIES) {
       const cur = this.programs[party.id];
       if (cur && cur.season === season) continue;
-      const text = programTpl(party);
+      const text = this.#offProgram(party, `prog|${party.id}|${season}`) ?? programTpl(party);
       const rec = this.programs[party.id] = { text, by: 'vorlage', season, ts: Date.now() };
       this.#askProgram(party, text, `prog|${party.id}|${season}`, (t) => { if (this.programs[party.id] === rec) { rec.text = t; rec.by = 'ki'; this.pushGov(); } });
     }
@@ -439,7 +460,7 @@ JSON: {"titel": "…", "begruendung": "…", "baustein": "foerder", "branche": "
     if (op !== 'suggest') throw new Error('Unbekannte Aktion');
     const prev = this.suggest[pp.id];
     if (prev && Date.now() - prev.at < HOUR && (prev.by === 'ki' || this.pending.has(`progs|${pp.id}|${prev.at}`))) return { suggestion: { text: prev.text, by: prev.by, pending: prev.by !== 'ki' } };
-    const sug = this.suggest[pp.id] = { text: programTpl(pp), by: 'vorlage', at: Date.now() };
+    const sug = this.suggest[pp.id] = { text: this.#offProgram(pp, `progs|${pp.id}|${this.g.day}`) ?? programTpl(pp), by: 'vorlage', at: Date.now() };
     const pending = this.#askProgram(pp, sug.text, `progs|${pp.id}|${sug.at}`, (t) => {
       if (this.suggest[pp.id] !== sug) return;
       sug.text = t; sug.by = 'ki';
@@ -468,7 +489,7 @@ JSON: {"titel": "…", "begruendung": "…", "baustein": "foerder", "branche": "
       lines.push({ who: 'Moderation', text: tp.q });
       for (const p of [first, second]) lines.push({ who: `${sp(p).name} (${p.short})`, party: p.id, text: stanceLine(p, tp.id) });
     }
-    lines.push({ who: 'Moderation', text: `Die Blitzumfrage nach der Sendung sieht ${winner.short} vorn – ${loser.short} wirkte in der Defensive.` });
+    lines.push({ who: 'Moderation', text: offRender(g, 'polWahlkampf.fazit', { sieger: winner.short, verlierer: loser.short }, { key: `duel|${season}|${g.day}` })?.text ?? `Die Blitzumfrage nach der Sendung sieht ${winner.short} vorn – ${loser.short} wirkte in der Defensive.` });
     const sc = this.#addScene({ id: uid(5), kind: 'duel', season, day: g.day, ts: Date.now(), title: `TV-Duell: ${A.name} (${winner.short}) gegen ${B.name} (${loser.short})`, topics: topics.map((x) => x.label), winner: winner.short, lines, by: 'vorlage', newsId: news?.id ?? null });
     if (news) { news.press = { text: sceneText(sc), by: 'vorlage' }; g.metaDirty = true; }
     const facts = JSON.stringify({ themen: topics.map((x) => ({ thema: x.label, frage: x.q })), parteien: [first, second].map((p) => ({ kuerzel: p.short, name: p.name, kandidat: sp(p).name, haltung: p.pos })), sieger: winner.short, protokoll: lines.map((l) => `${l.who}: ${l.text}`) });
@@ -502,9 +523,9 @@ JSON: {"titel": "…", "begruendung": "…", "baustein": "foerder", "branche": "
     const tp = topicsNow(g)[0];
     const seed = `${season}|${g.day}|${party.id}`;
     const city = pickH(CITIES, seed);
-    const text = good
+    const text = offRender(g, good ? 'polWahlkampf.kundgebung' : 'polWahlkampf.patzer', { name: sp.name, rolle: sp.role, short: party.short, ort: city, thema: tp.label, haltung: stanceLine(party, tp.id) }, { key: seed })?.text ?? (good
       ? `Auf dem Marktplatz von ${city} sprach ${sp.name}, ${sp.role}, vor vollen Reihen über ${tp.label}. „${stanceLine(party, tp.id).replace(/\.$/, '')}“, rief ${surname(sp.name)} unter Applaus. Die Umfrageinstitute sehen danach Rückenwind für die ${party.short}.`
-      : `Im Sonntagsinterview geriet ${sp.name}, ${sp.role}, bei der Frage nach ${tp.label} ins Schlingern und musste eine Aussage später korrigieren. Die Konkurrenz nutzte den Patzer sofort – die ${party.short} ist in der Defensive.`;
+      : `Im Sonntagsinterview geriet ${sp.name}, ${sp.role}, bei der Frage nach ${tp.label} ins Schlingern und musste eine Aussage später korrigieren. Die Konkurrenz nutzte den Patzer sofort – die ${party.short} ist in der Defensive.`);
     const sc = this.#addScene({ id: uid(5), kind: good ? 'rally' : 'patzer', season, day: g.day, ts: Date.now(), title: good ? `Kundgebung der ${party.short} in ${city}` : `Patzer im Sonntagsinterview: ${party.short}`, topics: [tp.label], lines: [{ who: null, party: party.id, text }], by: 'vorlage', newsId: news?.id ?? null });
     if (news) { news.press = { text, by: 'vorlage' }; g.metaDirty = true; }
     const facts = JSON.stringify({ partei: `${party.name} (${party.short})`, kandidat: sp.name, rolle: sp.role, ort: city, thema: tp.label, ausgang: good ? 'gelungene Kundgebung, Rückenwind in den Umfragen' : 'Patzer, Partei in der Defensive', vorlage: text });
@@ -526,7 +547,8 @@ JSON: {"titel": "…", "begruendung": "…", "baustein": "foerder", "branche": "
     const seats = c.parties.reduce((a, id) => a + (gov.seats?.[id] ?? 0), 0);
     const agenda = (c.agenda ?? []).map((id) => BILLS.find((b) => b.id === id)).filter(Boolean);
     const steps = [];
-    steps.push({ title: `Sondierung: ${names.join(', ')}`, text: `${reason ? `${reason}: ` : ''}${parties.length > 1 ? `Die ${list(names)} sondieren eine gemeinsame Regierung.` : `Die ${names[0]} bereitet eine Alleinregierung vor.`} Zusammen ${parties.length > 1 ? 'kommen sie' : 'kommt sie'} auf ${seats} von ${SEATS} Sitzen – genug für eine Mehrheit.` });
+    const offK = (id, d) => offRender(this.g, id, d, { key: `${c.formedAt ?? c.parties.join('-')}|${id}` })?.text ?? null;
+    steps.push({ title: `Sondierung: ${names.join(', ')}`, text: offK('polKoalition.sondierung', { parteien: names, sitze: seats, gesamt: SEATS, grund: reason }) ?? `${reason ? `${reason}: ` : ''}${parties.length > 1 ? `Die ${list(names)} sondieren eine gemeinsame Regierung.` : `Die ${names[0]} bereitet eine Alleinregierung vor.`} Zusammen ${parties.length > 1 ? 'kommen sie' : 'kommt sie'} auf ${seats} von ${SEATS} Sitzen – genug für eine Mehrheit.` });
     if (parties.length > 1) {
       let best = null;
       for (const ax of Object.keys(AXIS_WANT)) {
@@ -535,13 +557,13 @@ JSON: {"titel": "…", "begruendung": "…", "baustein": "foerder", "branche": "
         if (!best || spread > best.spread) best = { ax, spread, hi: s[0], lo: s.at(-1) };
       }
       const hard = agenda.map((b) => ({ b, s: Math.min(...parties.map((p) => supportOf(p, b))) })).sort((x, y) => x.s - y.s)[0];
-      steps.push({ title: `Streitpunkte: ${AXIS_LABEL[best.ax]}`, text: `Gestritten wurde vor allem über ${AXIS_LABEL[best.ax]}: Die ${best.hi.short} drängt auf ${AXIS_WANT[best.ax][0]}, die ${best.lo.short} hält mit ${AXIS_WANT[best.ax][1]} dagegen.${hard ? ` Am längsten gerungen wurde um „${hard.b.title}“.` : ''}` });
+      steps.push({ title: `Streitpunkte: ${AXIS_LABEL[best.ax]}`, text: offK('polKoalition.streit', { achse: AXIS_LABEL[best.ax], hi: best.hi.short, lo: best.lo.short, wantHi: AXIS_WANT[best.ax][0], wantLo: AXIS_WANT[best.ax][1], hart: hard?.b.title ?? null }) ?? `Gestritten wurde vor allem über ${AXIS_LABEL[best.ax]}: Die ${best.hi.short} drängt auf ${AXIS_WANT[best.ax][0]}, die ${best.lo.short} hält mit ${AXIS_WANT[best.ax][1]} dagegen.${hard ? ` Am längsten gerungen wurde um „${hard.b.title}“.` : ''}` });
       const per = parties.map((p) => ({ p, n: (gov.ministers ?? []).filter((m) => m.partyId === p.id).length })).filter((x) => x.n > 0);
-      if (per.length) steps.push({ title: 'Ressorts verteilt', text: `Bei den Ministerien einigten sich die Partner nach Sitzen: ${list(per.map((x) => `${x.n} für die ${x.p.short}`))}.` });
+      if (per.length) steps.push({ title: 'Ressorts verteilt', text: offK('polKoalition.ressorts', { verteilung: per.map((x) => ({ n: x.n, short: x.p.short })) }) ?? `Bei den Ministerien einigten sich die Partner nach Sitzen: ${list(per.map((x) => `${x.n} für die ${x.p.short}`))}.` });
     } else {
-      steps.push({ title: 'Programm statt Kompromiss', text: `Die ${names[0]} regiert allein – Streitpunkte mussten nur innerhalb der eigenen Reihen geklärt werden.` });
+      steps.push({ title: 'Programm statt Kompromiss', text: offK('polKoalition.allein', { partei: names[0] }) ?? `Die ${names[0]} regiert allein – Streitpunkte mussten nur innerhalb der eigenen Reihen geklärt werden.` });
     }
-    steps.push({ title: 'Einigung: Koalitionsvertrag steht', text: `${agenda.length ? `Im Vertrag stehen ${list(agenda.map((b) => `„${b.title}“`))}.` : 'Der Vertrag setzt auf Verwalten statt neuer Vorhaben.'} Regierungschef/in wird ${c.head}.` });
+    steps.push({ title: 'Einigung: Koalitionsvertrag steht', text: offK('polKoalition.einigung', { vorhaben: agenda.map((b) => b.title), chef: c.head }) ?? `${agenda.length ? `Im Vertrag stehen ${list(agenda.map((b) => `„${b.title}“`))}.` : 'Der Vertrag setzt auf Verwalten statt neuer Vorhaben.'} Regierungschef/in wird ${c.head}.` });
     const contract = [`${parties.length > 1 ? `Die ${list(names)} bilden` : `Die ${names[0]} bildet`} die Regierung von Wiborien.`];
     for (const b of agenda) {
       const { winners, losers } = billSides(b);
@@ -654,7 +676,8 @@ JSON: {"titel": "…", "begruendung": "…", "baustein": "foerder", "branche": "
     const seed = `${p.id}|${g.day}|${topic}`;
     const group = T.group;
     const asker = `${pickH(VOICES[group]?.who ?? ['Bürgerin'], `${seed}|w`)} aus ${pickH(CITIES, `${seed}|c`)}`;
-    const text = topic === 'vorlage' ? `Wie stimmen Sie bei „${this.pol.cur.bill.title}“ ab – und warum?` : T.q;
+    const text = offRender(g, 'polBuergerfrage.frage', { thema: topic, titel: this.pol.cur?.bill?.title ?? '' }, { key: seed })?.text
+      ?? (topic === 'vorlage' ? `Wie stimmen Sie bei „${this.pol.cur.bill.title}“ ab – und warum?` : T.q);
     const q = { id: uid(5), pid: p.id, name: p.name, office: h.office, topic, asker, text, by: 'vorlage', day: g.day, due: g.day + Math.max(1, Number(this.cfg.polAiQuestionDue ?? 2)), answer: null, ansBy: null, ansDay: null, good: null, newsId: null };
     this.questions.unshift(q);
     this.qLast[p.id] = g.day;
@@ -697,7 +720,8 @@ JSON: {"titel": "…", "begruendung": "…", "baustein": "foerder", "branche": "
   }
   #autoAnswer(q) {
     const T = Q_TOPIC[q.topic] ?? Q_TOPIC.arbeit;
-    const text = `Das Büro von ${q.name} teilt mit: Man nehme die Sorgen um ${T.label} ernst und arbeite an Lösungen im laufenden Verfahren. Eine persönliche Antwort steht noch aus.`;
+    const text = offRender(this.g, 'polBuergerfrage.buero', { name: q.name, thema: T.label }, { key: q.id })?.text
+      ?? `Das Büro von ${q.name} teilt mit: Man nehme die Sorgen um ${T.label} ernst und arbeite an Lösungen im laufenden Verfahren. Eine persönliche Antwort steht noch aus.`;
     q.answer = text; q.ansBy = 'buero'; q.ansDay = this.g.day; q.good = false; q.by2 = 'vorlage';
     q.newsId = this.#news({ id: `bfr-${q.id}`, title: `Bürgerfrage an ${q.name} (${q.office}): Antwort des Büros`, source: 'Bürgerfragen' }, `${q.asker} fragt: „${q.text}“ ${text}`).id;
     const facts = JSON.stringify({ amt: q.office, name: q.name, frage: q.text, thema: T.label });
@@ -719,7 +743,7 @@ JSON: {"titel": "…", "begruendung": "…", "baustein": "foerder", "branche": "
     if (!items.length) return null;
     const key = `${g.day}|${items.map((i) => `${i.id}:${i.stage}`).join(',')}`;
     if (this.brief?.key !== key) {
-      const text = `Diese Woche im Parlament: ${items.map((i) => `${i.stage === 'abstimmung' ? 'Abstimmung über' : `${i.stageLabel}:`} „${i.title}“${i.sectors.length ? ` – betroffen sein könnten ${list(i.sectors)}` : ''}`).join('; ')}. Ob die Vorlagen am Ende in Kraft treten, ist offen.`;
+      const text = offRender(g, 'polBriefing', { items: items.map((i) => ({ titel: i.title, stufe: i.stageLabel, abstimmung: i.stage === 'abstimmung', branchen: i.sectors })) }, { key })?.text ?? `Diese Woche im Parlament: ${items.map((i) => `${i.stage === 'abstimmung' ? 'Abstimmung über' : `${i.stageLabel}:`} „${i.title}“${i.sectors.length ? ` – betroffen sein könnten ${list(i.sectors)}` : ''}`).join('; ')}. Ob die Vorlagen am Ende in Kraft treten, ist offen.`;
       const rec = this.brief = { key, text, by: 'vorlage' };
       const facts = JSON.stringify({ vorlagen: items.map((i) => ({ titel: i.title, stufe: i.stageLabel, branchen: i.sectors })) });
       this.order({
@@ -737,7 +761,7 @@ JSON: {"titel": "…", "begruendung": "…", "baustein": "foerder", "branche": "
   scandalStory({ firm, founder = null, sector = null, bill, symbol = null } = {}) {
     if (!firm || !bill || !this.on('scandal')) return null;
     const sec = sector ? secName(sector) : null;
-    const text = `Nach Recherchen der Börsenzeitung hat ${firm}${sec ? ` (Branche ${sec})` : ''} im Ringen um „${bill}“ mehr getan, als im Lobbyregister steht: Vertreter der Firma sollen Abgeordnete wiederholt und mit Nachdruck bedrängt haben.${founder ? ` Gründer ${founder} äußerte sich bislang nicht.` : ''} Die Folgen sind schon sichtbar: Das Ansehen der Firma hat gelitten, Analysten rechnen einen Abschlag auf ihre Glaubwürdigkeit ein, und in der Bevölkerung wächst der Unmut über Lobbyarbeit.`;
+    const text = offRender(this.g, 'polEnthuellung.lobby', { firma: firm, gruender: founder, branche: sec, vorlage: bill }, { key: `${firm}|${bill}` })?.text ?? `Nach Recherchen der Börsenzeitung hat ${firm}${sec ? ` (Branche ${sec})` : ''} im Ringen um „${bill}“ mehr getan, als im Lobbyregister steht: Vertreter der Firma sollen Abgeordnete wiederholt und mit Nachdruck bedrängt haben.${founder ? ` Gründer ${founder} äußerte sich bislang nicht.` : ''} Die Folgen sind schon sichtbar: Das Ansehen der Firma hat gelitten, Analysten rechnen einen Abschlag auf ihre Glaubwürdigkeit ein, und in der Bevölkerung wächst der Unmut über Lobbyarbeit.`;
     const n = this.#news({ id: `enth-${uid(6)}`, title: `Börsenzeitung: Wie ${firm} um „${bill}“ warb – die Recherche`, source: 'Börsenzeitung', ...(symbol ? { symbol, affected: [symbol] } : {}) }, text);
     const facts = JSON.stringify({ firma: firm, gruender: founder, branche: sec, vorlage: bill, folgen: 'Ansehen der Firma beschädigt, Abschlag auf die Glaubwürdigkeit, Unmut in der Bevölkerung', vorlageText: text });
     this.order({
@@ -759,7 +783,7 @@ JSON: {"titel": "…", "begruendung": "…", "baustein": "foerder", "branche": "
     if (Number.isFinite(last) && last <= g.day && g.day - last < 5) return null;
     this.donLast[p.id] = g.day;
     const sec = secName(e.sector);
-    const text = `Die Börsenzeitung hat das Lobbyregister ausgewertet: ${p.name} spendete ${nf(e.amount, 0)} € an die ${party.short} – mit erklärtem Interesse an der Branche ${sec} (${e.direction}). ${conflict ? `Pikant: ${p.name} leitet selbst das ${office.ministry}, das für diese Branche zuständig ist.` : 'Spenden dieser Größenordnung sind selten.'} Die Spende ist zulässig und öffentlich eingetragen; weitere Folgen hat sie nicht.`;
+    const text = offRender(g, 'polEnthuellung.spende', { name: p.name, partei: party.short, betrag: `${nf(e.amount, 0)} €`, branche: sec, richtung: e.direction, amt: conflict ? office.ministry : null }, { key: `${p.id}|${g.day}` })?.text ?? `Die Börsenzeitung hat das Lobbyregister ausgewertet: ${p.name} spendete ${nf(e.amount, 0)} € an die ${party.short} – mit erklärtem Interesse an der Branche ${sec} (${e.direction}). ${conflict ? `Pikant: ${p.name} leitet selbst das ${office.ministry}, das für diese Branche zuständig ist.` : 'Spenden dieser Größenordnung sind selten.'} Die Spende ist zulässig und öffentlich eingetragen; weitere Folgen hat sie nicht.`;
     const n = this.#news({ id: `enth-${uid(6)}`, title: `Börsenzeitung: Spende von ${p.name} an die ${party.short} wirft Fragen auf`, source: 'Börsenzeitung' }, text);
     const facts = JSON.stringify({ spender: p.name, partei: party.short, betrag: `${nf(e.amount, 0)} €`, branche: sec, richtung: e.direction, amt: conflict ? office.ministry : null, vorlageText: text });
     this.order({

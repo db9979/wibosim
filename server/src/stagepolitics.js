@@ -5,6 +5,7 @@
 // Niemandem werden Worte in den Mund gelegt, die er nicht selbst geschrieben hat.
 import { NPC_PARTIES, NPC_FIRST, NPC_LAST, SECTORS, MINISTRIES, BILLS } from './world.js';
 import { supportOf } from './government.js';
+import { offRender } from './offtext/index.js';
 
 /** kleiner, stabiler Hash für reproduzierbare Auswahl (gleiche Vorlage → gleicher Sprecher, gleiche Formulierung) */
 export function hash(s) {
@@ -124,14 +125,35 @@ export function moreSpeechTemplate(e, sp) {
   return [lead, ...body.slice(1)].join(' ');
 }
 
+/** Rede aus dem Offline-Bestand (offtext/, Gebiet B) – null, wenn nichts Passendes entsteht (dann gilt die Vorlage) */
+export function offSpeech(g, e, side, { support, key = side } = {}) {
+  const b = e.bill;
+  const { winners, losers } = billSides(b);
+  return offRender(g, 'stagePolitics.rede', { seite: side, titel: b.title, aufhebung: !!b.repeals, achse: b.axis, gewinner: winners, verlierer: losers, kosten: Number(b.cost) || 0, rechtlich: (b.legal ?? 0) >= 0.3, ...(Number.isFinite(support) ? { support } : {}) }, { key: `${e.id}|${key}` })?.text ?? null;
+}
+/** Regierungserklärung aus dem Offline-Bestand (null = Vorlage) */
+export function offDeclaration(g) {
+  const gov = g.gov, c = gov?.coalition;
+  if (!c) return null;
+  const bud = gov.budget ?? {};
+  return offRender(g, 'stagePolitics.erklaerung', { parteien: c.parties.map((id) => gov.party(id)?.short ?? id), achse: Object.entries(c.pos ?? {}).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0]?.[0] ?? 'staat',
+    vorhaben: (c.agenda ?? []).map((id) => BILLS.find((b) => b.id === id)?.title).filter(Boolean), ...(Number.isFinite(bud.debt) ? { schulden: Math.round(bud.debt) } : {}), ...(bud.rating ? { rating: bud.rating } : {}) }, { key: `decl|${c.formedAt}` })?.text ?? null;
+}
+/** Wahlaufruf aus dem Offline-Bestand (null = Vorlage) */
+export function offPledge(g, party) {
+  const ax = Object.entries(party.pos ?? {}).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0] ?? ['staat', 0.5];
+  const m = g.econ?.publicMacro?.() ?? {};
+  return offRender(g, 'stagePolitics.wahlaufruf', { short: party.short, achse: ax[0], pos: ax[1] >= 0, inflation: Number(m.inflation) || 0, arbeitslosigkeit: Number(m.unemployment) || 0, flaute: Number(m.gdp) < 0.5 }, { key: `pledge|${party.id}|${g.season?.n}` })?.text ?? null;
+}
+
 /** Debatte zu einer Vorlage anlegen (Vorlagen sofort, Sprecher fest): Rede, Gegenrede und bis zu zwei weitere Fraktionen */
 export function billDebate(g, e) {
   const sp = billSpeakers(g, e);
   const more = billMoreSpeakers(g, e, new Set([sp.pro.party, sp.contra.party]));
   return {
-    pro: { ...sp.pro, text: billSpeechTemplate(e, 'pro'), by: 'vorlage' },
-    contra: { ...sp.contra, text: billSpeechTemplate(e, 'contra'), by: 'vorlage' },
-    more: more.map((x) => ({ ...x, text: moreSpeechTemplate(e, x), by: 'vorlage' })),
+    pro: { ...sp.pro, text: offSpeech(g, e, 'pro') ?? billSpeechTemplate(e, 'pro'), by: 'vorlage' },
+    contra: { ...sp.contra, text: offSpeech(g, e, 'contra') ?? billSpeechTemplate(e, 'contra'), by: 'vorlage' },
+    more: more.map((x) => ({ ...x, text: offSpeech(g, e, x.side, { support: x.support, key: x.party }) ?? moreSpeechTemplate(e, x), by: 'vorlage' })),
   };
 }
 /** alle Beiträge in Redereihenfolge (ältere Debatten ohne „more“ eingeschlossen) */

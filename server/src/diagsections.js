@@ -666,14 +666,17 @@ registerDiagnose('ki', (c) => {
   const st = safe(() => c.g.llm.status(), {});
   const purposes = (st.purposes ?? []).map((p) => {
     const tries = (p.ok ?? 0) + (p.failed ?? 0) + (p.fallback ?? 0);
-    return { zweck: p.name, grenzeStd: p.perHour, genutzt: p.used, ok: p.ok, fehler: p.failed, rueckfall: p.fallback, rueckfallQuote: tries ? rd((p.fallback + p.failed) / tries, 3) : null, repariert: p.repaired ?? 0, zweiterVersuch: p.retried ?? 0, letzteMs: p.lastMs, ablehnungen: (p.rejects ?? []).map((r) => ({ art: r.kind, grund: r.reason, n: r.n })) };
+    return { zweck: p.name, grenzeStd: p.perHour, genutzt: p.used, ok: p.ok, fehler: p.failed, rueckfall: p.fallback, rueckfallQuote: tries ? rd((p.fallback + p.failed) / tries, 3) : null, repariert: p.repaired ?? 0, zweiterVersuch: p.retried ?? 0, letzteMs: p.lastMs, ablehnungen: (p.rejects ?? []).map((r) => ({ art: r.kind, grund: r.reason, n: r.n })),
+      offline: p.off ? { texte: p.off.n, wiederholt: p.off.wiederholt, quote: p.off.quote, fehlschlag: p.off.fehlschlag } : null };
   });
   const tot = purposes.reduce((a, p) => ({ ok: a.ok + (p.ok ?? 0), f: a.f + (p.fehler ?? 0) + (p.rueckfall ?? 0) }), { ok: 0, f: 0 });
   return {
     eingerichtet: !!st.configured, erreichbar: !!st.available, sicherung: st.breaker ? { offen: st.breaker.open, fehlschlaege: st.breaker.fails, ausgeloest: st.breaker.opened, letzterFehler: st.breaker.lastError } : null,
     warteschlange: st.queue, summen: st.totals, rueckfallQuote: tot.ok + tot.f ? rd(tot.f / (tot.ok + tot.f), 3) : null, zwecke: purposes,
+    // Offline-Texte (offtext/): je Offline-Zweck Zahl, Wiederholungsquote, Prüfgründe; nurOffline = Admin-Schalter llmOffline
+    nurOffline: !!st.offline, offlineTexte: safe(() => c.g.offtext?.diag() ?? [], []),
   };
-}, { label: 'Sprachmodell: Zwecke, Aufrufe, Fehler, Rückfälle', covers: ['modul:llm', 'kv:kiOps', 'kv:kiCoach', 'kv:story', 'kv:prtFazit', 'kv:portrait', 'modul:coach', 'modul:story', 'modul:portrait', 'modul:stage'] });
+}, { label: 'Sprachmodell: Zwecke, Aufrufe, Fehler, Rückfälle', covers: ['modul:llm', 'meta:offtext', 'modul:offtext', 'kv:kiOps', 'kv:kiCoach', 'kv:story', 'kv:prtFazit', 'kv:portrait', 'modul:coach', 'modul:story', 'modul:portrait', 'modul:stage'] });
 
 // ================================================================ Betrieb
 registerDiagnose('betrieb', (c) => {

@@ -7,7 +7,7 @@
 // Fällt das Modell aus, ist es nicht eingerichtet oder ist das Budget aufgebraucht, bleibt die Vorlage stehen.
 // Das Modell bekommt nur Spieldaten und entscheidet nie über Spielwerte – nur über Formulierungen.
 import { NPC_PARTIES } from './world.js';
-import { billDebate, billFacts, debateSpeeches, debateNewsText, declarationSpeaker, declarationTemplate, declarationFacts, pledgeSpeaker, pledgeTemplate, pledgeFacts } from './stagepolitics.js';
+import { billDebate, billFacts, debateSpeeches, debateNewsText, declarationSpeaker, declarationTemplate, declarationFacts, pledgeSpeaker, pledgeTemplate, pledgeFacts, offDeclaration, offPledge } from './stagepolitics.js';
 import { reviewStoryTemplate, reviewFacts } from './stagereview.js';
 import { interviewTemplate, interviewFacts, topPosition } from './stageinterview.js';
 import { CHARACTERS } from './rivals.js';
@@ -108,7 +108,7 @@ Schreib den Redebeitrag in der Ich- bzw. Wir-Form, zwei bis vier Sätze, höchst
     const c = gov?.coalition;
     if (c && !c.declaration) {
       const sp = declarationSpeaker(g);
-      c.declaration = { ...sp, text: declarationTemplate(g), by: 'vorlage', ts: g.clock.now() };
+      c.declaration = { ...sp, text: offDeclaration(g) ?? declarationTemplate(g), by: 'vorlage', ts: g.clock.now() };
       g.metaDirty = true;
       this.#broadcastGovernment();
       const decl = c.declaration;
@@ -127,7 +127,7 @@ Schreib die Regierungserklärung: drei bis fünf Sätze, höchstens 650 Zeichen,
       for (const party of NPC_PARTIES) {
         if (!gov.party(party.id)) continue;
         const sp = pledgeSpeaker(party, el.season ?? g.season?.n);
-        const pl = el.pledges[party.id] = { ...sp, text: pledgeTemplate(g, party), by: 'vorlage' };
+        const pl = el.pledges[party.id] = { ...sp, text: offPledge(g, party) ?? pledgeTemplate(g, party), by: 'vorlage' };
         this.ask('stagePolitics', `pledge|${el.season}|${el.at}|${party.id}`,
           `Du schreibst eine Wahlkampfaussage für die Parlamentswahl in Wiborien. Sprecher: ${sp.name}, ${sp.role}.`,
           `${pledgeFacts(g, party)}
