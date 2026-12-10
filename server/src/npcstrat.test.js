@@ -155,7 +155,7 @@ test('Vorstandswechsel: Name erfunden, Unsicherheitsphase mit höherer Streuung,
   const ctx = setup();
   const { g } = ctx;
   let changedStrat = 0, kasse = 0, n = 0;
-  for (const s of npc(g).slice(0, 12)) {
+  for (const s of npc(g).slice(0, 30)) {  // viele Firmen: mit nur 12 schwankte die Zahl der Strategiewechsel zu stark (Test wackelte)
     age(g, s);
     const k0 = s.strat.kind, c0 = N.ceoOf(s).name;
     assert.ok(N.triggerCeoChange(g, s, 'Test'));

@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.124.1', date: '2026-12-10', title: 'Auslieferung von 0.124.0', items: [
+    { type: 'fix', text: 'Eine interne Prüfung, die nur zufällig anschlug, hatte die Auslieferung aufgehalten; Gerätesoftware 1.6.0 und die Tastenschilder aus 0.124.0 sind jetzt im Spiel.' },
+  ] },
   { version: '0.124.0', date: '2026-12-10', title: 'Infomonitor 1.6.0: schneller, sparsamer, mit Tastenschildern', items: [
     { type: 'neu', text: 'Tastenschilder: Neben den Knöpfen des Infomonitors steht, was sie gerade tun – auf dem Morgen-Briefing und bei Abstimmungen immer, nach dem Aufwecken auf jeder Seite. Die Lage der Knöpfe lernt das Gerät bei der Tasten-Einmessung; einstellbar unter Anzeige.' },
     { type: 'besser', text: 'Gerätesoftware 1.6.0: schneller im WLAN (gemerkte Adresse), Bilder kommen gepackt oder nur als Änderung – meist ein Bruchteil der Datenmenge, weniger Funkzeit und mehr Akku.' },
