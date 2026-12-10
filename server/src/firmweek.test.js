@@ -63,6 +63,9 @@ test('Ausgabe: Geschichten aus den Ereignissen, Fortsetzung in der Folgewoche, �
   for (const s of [a, b]) { s.strat.since = g.day - 1000; s.strat.ceo.since = g.day - 1000; }
   assert.ok(g.npcStrat.ceoChange(a, 'Test', { force: true }) !== false);
   g.npcStrat.change(b, 'umbau', 'Test', { force: true });
+  // nur die beiden Testfirmen im Vorstands- und Strategie-Protokoll: sonst verdrängen zufällige Ereignisse anderer Firmen
+  // aus den 300 Takten die Geschichte von a aus den sechs Plätzen (Test wackelte)
+  g.npcStrat.log = g.npcStrat.log.filter((e) => e.sym === a.symbol || e.sym === b.symbol);
   const i1 = g.press.publish({ kind: 'firmen' });
   assert.equal(i1.kind, 'firmen');
   assert.equal(i1.edition, 'Firmen der Woche');
