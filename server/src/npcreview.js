@@ -15,6 +15,7 @@ import { cleanText } from './llmhub.js';
 import { kiIssue, REAL } from './kicheck.js';
 import { ROUND_KEY } from './kistyle.js';
 import { clamp, r2 } from './util.js';
+import { offRender } from './offtext/index.js';
 
 export const P_REV = 'npcReview';
 export const GRADES = { 1: 'sehr gut', 2: 'gut', 3: 'befriedigend', 4: 'ausreichend', 5: 'mangelhaft', 6: 'ungenügend' };
@@ -131,6 +132,7 @@ export class NpcReview {
     const list = this.compute();
     for (const r of list) {
       r.paras = this.template(r);
+      this.#offline(r);
       r.by = 'vorlage';
       this.last[r.sym] = [r, ...(this.last[r.sym] ?? []).filter((x) => x.season !== r.season)].slice(0, KEEP);
       this.counts.zeugnisse++;
@@ -168,6 +170,14 @@ export class NpcReview {
     out.push(facts.join(' '));
     if (r.partial) out.push(`${who} ist erst seit Handelstag ${r.ceoSince} im Amt – das Zeugnis gilt für eine kurze Amtszeit.`);
     return out;
+  }
+
+  /** Zeugnis aus dem Offline-Bestand (Gebiet A) statt der festen Vorlage – mit derselben Prüfung wie ein Modelltext */
+  #offline(r) {
+    const t = offRender(this.g, 'npcReview', r, { key: `${r.sym}|${r.season}` })?.text;
+    const paras = String(t ?? '').split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+    if (!paras.length || this.request(r).check(paras.join('\n'))) return;
+    r.paras = paras.map((p) => cleanText(p, 600));
   }
 
   // ---------------------------------------------------------------- Sprachmodell

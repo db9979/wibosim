@@ -108,7 +108,7 @@ export const lc1 = (s) => { const t = String(s ?? ''); return t.charAt(0).toLowe
 /** Satzende entfernen (für Zitate in Anführungszeichen mit nachgestelltem „, sagte …“) */
 export const ohnePunkt = (s) => String(s ?? '').trim().replace(/[.]$/, '');
 
-const ABBR = /(?:z\.\s?B|u\.\s?a|d\.\s?h|bzw|ca|Nr|Dr|Prof|vgl|usw|etc|o\.\s?ä|Mio|Mrd|Std|St|i\.\s?d\.\s?R)\.$/;
+const ABBR = /(?:z\.\s?B|u\.\s?a|d\.\s?h|bzw|ca|Nr|Dr|Prof|vgl|usw|etc|o\.\s?ä|Co|Mio|Mrd|Std|St|i\.\s?d\.\s?R)\.$/;
 /**
  * Feinschliff eines zusammengesetzten Textes: Leerzeichen, Zeichensetzung, Großschreibung am Satzanfang.
  * Absätze („\n\n“) bleiben erhalten.

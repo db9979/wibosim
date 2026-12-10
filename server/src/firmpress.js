@@ -29,6 +29,7 @@ import { ROUND_KEY } from './kistyle.js';
 import { uid } from './util.js';
 import { P_AR, AR_KINDS, assess, arTemplate, arRequest, arPub, arHeadline } from './analystreact.js';
 import { readAid } from './readaid.js';
+import { offRender } from './offtext/index.js';
 
 export const P_FP = 'firmPress';
 const TOTAL_MAX = 300;          // Mitteilungen im Archiv (alle Firmen)
@@ -404,6 +405,30 @@ export function template(ctx) {
   return { title, paras: [lead, `„${q}“, ${who}.`, k.back, out].filter(Boolean), tone };
 }
 
+/**
+ * Mitteilung aus dem Offline-Bestand (Gebiet A, Zwecke firmPress.pm/.adhoc): Absätze oder null. Kernsätze und Zahlen
+ * kommen wie bei template() aus core(); der Bestand formuliert Einordnung, Zitat, Hintergrund und Ausblick.
+ */
+export function offRelease(g, ctx) {
+  const { F } = factsView(ctx.facts);
+  const f = ctx.facts ?? {};
+  const kind = KINDS[ctx.kind] ? ctx.kind : 'other';
+  const tone = ctx.tone ?? toneOf(ctx);
+  const sec = SECTORS[ctx.sector]?.name ?? 'Wirtschaft';
+  const k = core(kind, { N: ctx.name, sym: ctx.symbol, sec, F, f, role: f.role, ceoName: ctx.ceo?.name ?? null, tone });
+  const gender = ctx.ceo?.gender ?? ctx.ceo?.g ?? null;
+  const d = {
+    name: ctx.name, symbol: ctx.symbol, branche: sec, sektor: ctx.sector, art: kind, pol: polarityOf(kind, f), ton: tone, stil: normStyle(ctx.ceo?.style),
+    chef: ctx.ceo?.name ? { name: ctx.ceo.name, weiblich: gender === 'f' ? true : gender === 'm' ? false : null } : null,
+    topic: k.topic, lead: k.lead, back: k.back ?? '', adhoc: k.adhoc ?? k.lead, exp: F.expChangePct ? { chg: F.expChangePct, eps: F.eps ?? null } : null,
+    qIn: F.daysToEarnings && !String(k.back ?? '').includes(F.daysToEarnings) ? F.daysToEarnings : null, rolle: f.role ?? null,
+  };
+  const r = offRender(g, ctx.level === 'adhoc' ? 'firmPress.adhoc' : 'firmPress.pm', d, { key: `${ctx.seed ?? ''}|${kind}|${ctx.level}` });
+  const paras = String(r?.text ?? '').split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+  if (!paras.length || (ctx.level === 'pm' && paras.length !== 4)) return null;
+  return paras;
+}
+
 // ---------------------------------------------------------------- Prüfung der Modelltexte
 const PERSON_RE = /(?:Herrn?|Frau|Dr\.|Prof\.)\s+([A-ZÄÖÜ][\p{L}-]+)/gu;
 const SPEAKER_RE = /(?<![\p{L}])(?:sagt|sagte|so|erklärt|erklärte|betont|betonte|ergänzt|ergänzte|kommentiert|unterstreicht)\s+([A-ZÄÖÜ][\p{L}-]+\s+[A-ZÄÖÜ][\p{L}-]+)/gu;
@@ -500,6 +525,7 @@ export class FirmPress {
       title: cleanText(tpl.title, 200), line: this.#dateline(s.symbol, ts), paras: tpl.paras.map((p) => cleanText(p, 700)), by: 'vorlage',
       ...(ceo ? { ceo: ceo.name } : {}),
     };
+    this.#offline(rec, ctx);
     this.items.unshift(rec);
     this.#trim();
     if (rec.news) { if (!this.byNews.has(rec.news)) this.byNews.set(rec.news, rec.id); this.#link(rec); }
@@ -512,6 +538,15 @@ export class FirmPress {
     return this.pub(rec);
   }
 
+  /** Text aus dem Offline-Bestand statt der festen Vorlage – mit derselben Prüfung wie ein Modelltext (sonst bleibt die Vorlage) */
+  #offline(rec, ctx) {
+    const paras = offRelease(this.g, ctx);
+    if (!paras) return;
+    const t = paras.join('\n\n');
+    if (this.request(rec, ctx, {}).o.validate(t, () => null) !== t) return;
+    rec.paras = paras.map((p) => cleanText(p, 900));
+  }
+
   // ------------------------------------------------ Analystenreaktion (analystreact.js)
   /** Reaktion eines Analysehauses: an der Mitteilung (rec.ar) und als kurze Meldung ohne Kurswirkung */
   #react(rec, s, facts, phase) {
@@ -522,7 +557,10 @@ export class FirmPress {
     if (this.items.filter((x) => x.ar?.day === day).length >= max || this.items.some((x) => x !== rec && x.sym === s.symbol && x.ar?.day === day)) { this.stats.analystSkipped++; return null; }
     const a = assess(g, s, { kind: rec.kind, facts, phase, day });
     if (!a) { this.stats.analystSkipped++; return null; }
-    const text = arTemplate(a, s.name, `${s.symbol}|${day}`);
+    const tpl = arTemplate(a, s.name, `${s.symbol}|${day}`);
+    // Offline-Bestand (Gebiet A) statt der festen Vorlage, mit derselben Prüfung wie ein Modelltext
+    const off = offRender(g, 'analystReact', { ...a, name: s.name }, { key: `${s.symbol}|${day}|${a.house}` })?.text;
+    const text = off && arRequest(g, s, a, tpl).o.validate(off, () => null) === off ? off : tpl;
     rec.ar = { house: a.house, rating: a.rating, prevRating: a.prevRating, target: a.target, prevTarget: a.prevTarget, chgPct: a.chgPct, viewPct: a.viewPct, text: cleanText(text, 420), by: 'vorlage', day, ...(a.offer ? { offer: true } : {}) };
     const nid = `ar-${rec.id}`;
     rec.ar.news = nid;

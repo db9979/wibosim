@@ -45,11 +45,14 @@ test('Zahlenprüfung: nur Zahlen aus den Fakten, einstellige frei', () => {
   assert.equal(factsOnly('Gewinn steigt um 17 %', '{"kurs":"1.234,50 €"}'), false);
 });
 
-test('Firmenmeldung ohne Modell: Titel bleibt, kein Fehler, kein Text', async () => {
-  const { g } = setup();
-  const n = corpNews(g, firstStock(g));
+test('Firmenmeldung ohne Modell: Titel bleibt, Meldungstext aus dem Offline-Bestand', async () => {
+  const { g, sent } = setup();
+  const s = firstStock(g);
+  const n = corpNews(g, s);
   assert.ok(n);
-  assert.equal(n.press, undefined);
+  assert.equal(n.press?.by, 'vorlage');
+  assert.ok(n.press.text.length >= 60);
+  assert.ok(sent.some((m) => m.type === 'newsText' && m.id === n.id));
   assert.ok(g.llm.status().purposes.find((p) => p.name === 'pressNews').fallback >= 1);
 });
 
@@ -84,11 +87,11 @@ test('Firmenmeldung: erfundene Zahl oder fremde Firma → Vorlage bleibt', async
   g.llm.setBackend({ stats: {}, chat: async () => ({ text: mode === 'zahl' ? 'Der Gewinn stieg um 37 Prozent, sagt der Vorstand. Ein starkes Quartal.' : `Auch ${other.name} dürfte davon profitieren, heißt es am Markt.` }) });
   const a = corpNews(g, s, `earn-a-${s.symbol}`);
   await new Promise((r) => setTimeout(r, 10));
-  assert.equal(a.press, undefined);
+  assert.equal(a.press?.by, 'vorlage');
   mode = 'firma';
   const b = corpNews(g, s, `earn-b-${s.symbol}`);
   await new Promise((r) => setTimeout(r, 10));
-  assert.equal(b.press, undefined);
+  assert.equal(b.press?.by, 'vorlage');
 });
 
 test('Firmenmeldung: werfendes Modell → Sicherung, Spiel läuft mit Titel weiter', async () => {
@@ -97,7 +100,7 @@ test('Firmenmeldung: werfendes Modell → Sicherung, Spiel läuft mit Titel weit
   const s = firstStock(g);
   for (let i = 0; i < 4; i++) corpNews(g, s, `corp-${i}-${s.symbol}`);
   await new Promise((r) => setTimeout(r, 20));
-  assert.ok(g.news.filter((n) => n.id.startsWith('corp-')).every((n) => !n.press));
+  assert.ok(g.news.filter((n) => n.id.startsWith('corp-')).every((n) => n.press?.by !== 'ki'));
   assert.equal(g.llm.available, false, 'Sicherung ausgelöst');
 });
 
