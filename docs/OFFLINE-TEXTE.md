@@ -48,8 +48,8 @@ den Teil vor dem Punkt).
 | polai.js | polBuergerfrage | Bürgerfrage, Antwort des Büros | Frage 1–2 Sätze; Antwort 2 Sätze ohne Ziffern | Thema, Amt, Name | 1 Frage je Thema, 1 Antwort | `polBuergerfrage.frage`, `.buero` |
 | polai.js | polBriefing | Morgenbriefing Parlament | 2–5 Sätze | Vorlagen, Stufe, Branchen | 1 Satzbau | `polBriefing` |
 | polai.js | polEnthuellung | Lobby-Skandal, auffällige Spende | 3–4 Sätze | Firma, Vorlage, Spender, Betrag, Amt | je 1 Satzbau | `polEnthuellung.lobby`, `.spende` |
-| stage.js / stagepolitics.js | stagePolitics | Reden, Regierungserklärung, Wahlaufrufe, Misstrauensvotum/Erwiderung | 2–6 Sätze | Vorlage, Haltung, Wirtschaft, Haushalt | je 3 Sätze zur Auswahl | `stagePolitics.rede`, `.erklaerung`, `.wahlaufruf`, `.misstrauen`, `.erwiderung` |
-| letters.js | expLetters | Vorauswahl Leserbriefe: Begründung | Stichwort | Bewertung nach Regeln | 2 feste Stichworte | `expLetters.grund` |
+| stage.js / stagepolitics.js | stagePolitics | Reden, Regierungserklärung, Wahlaufrufe, Misstrauensvotum/Erwiderung | 2–6 Sätze | Vorlage, Haltung, Partei der Sprecherin, Wirtschaft, Haushalt, Regierung/Opposition | je 3 Sätze zur Auswahl | `stagePolitics.rede`, `.erklaerung`, `.wahlaufruf`, `.misstrauen`, `.erwiderung` |
+| letters.js | expLetters | Vorauswahl Leserbriefe: Begründung | Stichwort | Bewertung nach Regeln, Art der Zuschrift, Themen | 2 feste Stichworte | `expLetters.grund` |
 
 `polVorlage` bleibt ohne Offline-Gegenstück: ein Gesetzentwurf hat Spielwirkung (Branchen, Makro, Kosten). Ohne Modell
 kommen Vorlagen aus dem geprüften Katalog in world.js; eine zufällig zusammengesetzte Vorlage wäre nicht balanciert.
@@ -92,7 +92,7 @@ server/src/offtext/
     index.js     sammelt die Gebiete (jedes registriert sich in seiner eigenen Datei)
     gemeinsam/   Namen, Orte, gemeinsame Regeln (person(), zudem, tageszeitwort …)
     a-presse/    Gebiet A (leer, Vorlage für die Umstellung)
-    b-politik/   Gebiet B: figuren.js, volk.js, politik.js, buehne.js, briefe.js, beispiele.js
+    b-politik/   Gebiet B: figuren.js, volk.js, politik.js, parteien.js, buehne.js, briefe.js, beispiele.js
     c-spieler/   Gebiet C (leer)
     d-firma/     Gebiet D (leer)
 server/scripts/offtext-check.mjs   Prüfwerkzeug
@@ -230,28 +230,70 @@ Prüfungsfehler, Länge min/mittel/max, verworfene Versuche mit Grund, die häuf
 
 ---
 
-## 7. Stand Gebiet B (Politik & Volk)
+## 7. Stand Gebiet B (Politik & Volk) – abgeschlossen
 
-Bestand: 29 Offline-Zwecke, 314 Regeln, rund 1150 Alternativen mit rund 1460 Auswahlteilen im Satz, gut 11 000 Wörter;
+Alle 29 Offline-Zwecke erreichen die Zielwerte (≥ 90 % verschiedene Sätze bei 500 Beispielen, 0 Wiederholungen in Folge,
+0 Ausfälle, 0 Prüfungsfehler). `gebiet-b.test.js` prüft das Varianzziel für **alle** B-Zwecke (300 Beispiele je Zweck,
+fester Startwert).
+
+Bestand: 29 Offline-Zwecke, 451 Regeln, 1916 Alternativen mit 5093 Auswahlteilen in `[a|b]`, gut 22 000 Wörter
+(vorher, gleich gezählt: 313 Regeln, 1113 Alternativen, 2017 Auswahlteile, gut 11 000 Wörter);
 Namen: 83 weibliche und 81 männliche Vornamen, 145 Nachnamen, 42 Städte, 30 Dörfer, 10 Viertel von Wiborg (alle erfunden).
 
-Varianz (Anteil verschiedener Sätze, Beispieldaten aus `beispiel()`, alte Vorlagen mit denselben Daten gemessen):
+Varianz (Anteil verschiedener Sätze, Beispieldaten aus `beispiel()`):
 
-| Zweck | vorher (alte Vorlage, 300 Texte) | nachher (500 Texte) | in Folge vorher → nachher |
-|---|---|---|---|
-| popWeek | 12,4 % | 93,4 % | 249 → 0 |
-| popReport.absatz | 25,0 % | 93,6 % | 1952 → 0 |
-| popVoices.stimme | (3–4 Zitate je Fall) | 95,0 % | → 0 |
-| bevoelkerung.stimme | (Math.random) | 93,6 % | → 0 |
-| popProtest.meldung | 22,0 % | 96,0 % | 143 → 0 |
-| popProtest.ausgang | 9,7 % | 100 % | 20 → 0 |
-| popPolls | 27,6 % | 93,0 % | 67 → 0 |
-| popAsk | 44,7 % | 92,1 % | 305 → 0 |
+| Zweck | alte Vorlage (300 Texte) | erste Umstellung (500 Texte) | jetzt (500 Texte) | in Folge jetzt |
+|---|---|---|---|---|
+| popWeek | 12,4 % | 93,4 % | 93,4 % | 0 |
+| popReport.absatz | 25,0 % | 93,6 % | 93,6 % | 0 |
+| popVoices.stimme | (3–4 Zitate je Fall) | 95,0 % | 95,0 % | 0 |
+| bevoelkerung.stimme | (Math.random) | 93,6 % | 93,6 % | 0 |
+| popProtest.meldung | 22,0 % | 96,0 % | 96,0 % | 0 |
+| popProtest.ausgang | 9,7 % | 100 % | 100 % | 0 |
+| popPolls | 27,6 % | 93,0 % | 93,0 % | 0 |
+| popAsk | 44,7 % | 92,1 % | 92,1 % | 0 |
+| polAusschuss | 1 Satzbau | 58,0 % | 96,8 % | 0 |
+| polProgramm | 1–2 Sätze je Achse | 40,1 % | 93,0 % | 0 |
+| polWahlkampf.kundgebung | 1 Satzbau | 64,5 % | 97,3 % | 0 |
+| polWahlkampf.patzer | 1 Satzbau | 63,0 % | 95,6 % | 0 |
+| polWahlkampf.fazit | 1 Satzbau | 71,0 % | 100 % | 0 |
+| polKoalition.sondierung | 1 Satzbau | 33,2 % | 93,0 % | 0 |
+| polKoalition.streit | 1 Satzbau | 51,3 % | 94,7 % | 0 |
+| polKoalition.ressorts | 1 Satzbau | 20,0 % | 100 % | 0 |
+| polKoalition.allein | 1 Satzbau | 3,0 % | 99,0 % | 0 |
+| polKoalition.einigung | 1 Satzbau | 78,1 % | 98,9 % | 0 |
+| polBuergerfrage.frage | 1 Frage je Thema | 14,0 % | 96,3 % | 0 |
+| polBuergerfrage.buero | 1 Antwort | 50,5 % | 97,8 % | 0 |
+| polBriefing | 1 Satzbau | 72,3 % | 97,0 % | 0 |
+| polEnthuellung.lobby | 1 Satzbau | 40,5 % | 93,2 % | 0 |
+| polEnthuellung.spende | 1 Satzbau | 39,4 % | 91,8 % | 0 |
+| stagePolitics.rede | 3 Sätze zur Auswahl | 24,0 % | 93,3 % | 0 |
+| stagePolitics.erklaerung | 3 Sätze zur Auswahl | 20,3 % | 92,9 % | 0 |
+| stagePolitics.wahlaufruf | 3 Sätze zur Auswahl | 3,8 % | 92,1 % | 0 |
+| stagePolitics.misstrauen | 1 Satzbau | 4,5 % | 92,9 % | 0 |
+| stagePolitics.erwiderung | 1 Satzbau | 0,7 % | 91,4 % | 0 |
+| expLetters.grund | 2 Stichworte | 8,4 % | 100 % | 0 |
 
-Die Politik- und Bühnenzwecke (`pol*`, `stagePolitics.*`, `expLetters.grund`) sind umgestellt, gültig (0 Ausfälle,
-0 Prüfungsfehler, 0 Wiederholungen in Folge bei 40 Texten im Test) und abwechslungsreicher als die alten Vorlagen,
-erreichen das Varianzziel aber **noch nicht** (300 Texte: polAusschuss 70 %, polEnthuellung 40–42 %, polProgramm 53 %,
-stagePolitics.rede 30 %, Koalitions-Kurztexte und Misstrauensvotum/Erwiderung deutlich darunter). Diese Texte erscheinen
-im Spiel selten (einmal je Vorlage, Wahl oder Koalition), brauchen aber für das Ziel noch mehr Auswahlstellen je Satz
-(Muster: `volk.js`). Der Test `gebiet-b.test.js` prüft das Varianzziel daher bisher nur für die Volk-Zwecke (Liste
-`VARIANZ`); neue Zwecke kommen dort hinzu, sobald sie das Ziel erreichen.
+Was den Politik-Bestand trägt:
+- **Parteien-Rhetorik** (`b-politik/parteien.js`): Stil je Partei (`WVP` bürgerlich, `SUW` sozial, `GA` grün, `BB` Heimat,
+  `LMP` liberal; Spielerparteien aus ihrer stärksten Achse, sonst „Mitte“) mit eigenen Werten (`wert_<stil>`),
+  Selbstbild (`wir_<stil>`), Seitenhieben (`hieb_<stil>`) und Schlussformeln (`schlusswort_<stil>`); dazu Genus und
+  Artikel aus dem Parteinamen (`parteiArtikel('Bürgerbund')` → „der“), damit Parteien mit Artikel und im richtigen Kasus
+  erscheinen. `programTpl` in polai.js nimmt den Artikel von dort („Der Bürgerbund (BB)“ statt „Die Bürgerbund“).
+- **Reden** (`buehne.js`): Anrede im ersten Satz (kein eigener, sich wiederholender Satz) → These je Achse und Seite →
+  Belege (Gewinner/Verlierer als „die Betriebe aus …“, Kosten mit Titel der Vorlage, Recht) → Angriff bzw. Angebot →
+  Schluss im Parteistil. Regierungserklärung, Wahlaufruf, Misstrauensvotum und Erwiderung nennen Regierung und
+  Opposition mit Namen, so dass Sätze mit Zahlen (Schulden, Inflation, Wachstum) nicht leer wiederkehren.
+- **Politik** (`politik.js`): Ausschussberichte mit Gruppen als Nomen, Programme mit Kernvorhaben je Partei,
+  Koalitionsschritte, Bürgerfragen aus Lebenslagen (Thema × Lage × Frage), Enthüllungen nach Skandalart (Druck,
+  Formulierungshilfe, Treffen, Reisen, Studie, Berater).
+- **Leserbriefe** (`briefe.js`): Art der Zuschrift (Frage, Empörung, eigene Zahlen, Erfahrung, Lob, sachlich – letters.js
+  `letterKind`) und erkannte Themen (`letterTopics`) gehen in die Begründung ein.
+
+Neue (optionale) Daten: `stagePolitics.rede.partei` (stagepolitics.js `offSpeech`, Kürzel der Rednerin bzw. des
+Redners), `stagePolitics.misstrauen` / `.erwiderung` mit `regierung`, `opposition`/`alternative`, `partei`, `gruppe`
+(polai.js `noConf` nutzt sie jetzt; vorher nur Vorlage), `expLetters.grund.themen` / `.typ`.
+
+Muster für weitere Gebiete: Sätze, die nur Zahlen tragen („Die Inflation liegt bei 4 %.“), wiederholen sich in der
+Messung trotz Auswahl, weil Zahlen nicht zählen. Solche Sätze mit wechselnden Daten (Parteien, Titel, Namen) oder einem
+zweiten Baustein im selben Satz verbinden, statt sie allein stehen zu lassen.

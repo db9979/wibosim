@@ -32,6 +32,7 @@ import { LINK_RE } from './messages.js';
 import { cleanText } from './llmhub.js';
 import { clamp, uid } from './util.js';
 import { offRender } from './offtext/index.js';
+import { parteiArtikel } from './offtext/corpus/b-politik/parteien.js';
 
 export const P = {
   bill: 'polVorlage', committee: 'polAusschuss', program: 'polProgramm', campaign: 'polWahlkampf',
@@ -145,7 +146,8 @@ const PROG_AXIS = {
 export function programTpl(party) {
   const pos = party?.pos ?? {};
   const axes = Object.entries(pos).filter(([k, v]) => PROG_AXIS[k] && Math.abs(v) >= 0.15).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 2);
-  const t = [`Die ${party.name} (${party.short}) tritt an für ein Wiborien, das ${axes[0]?.[0] === 'oeko' && axes[0][1] > 0 ? 'sauber und modern' : axes[0]?.[0] === 'markt' && axes[0][1] > 0 ? 'wirtschaftlich stark' : axes[0]?.[0] === 'staat' && axes[0][1] > 0 ? 'gerecht und sicher' : 'bodenständig und bezahlbar'} ist.`];
+  const art = parteiArtikel(party.name);
+  const t = [`${art.charAt(0).toUpperCase()}${art.slice(1)} ${party.name} (${party.short}) tritt an für ein Wiborien, das ${axes[0]?.[0] === 'oeko' && axes[0][1] > 0 ? 'sauber und modern' : axes[0]?.[0] === 'markt' && axes[0][1] > 0 ? 'wirtschaftlich stark' : axes[0]?.[0] === 'staat' && axes[0][1] > 0 ? 'gerecht und sicher' : 'bodenständig und bezahlbar'} ist.`];
   for (const [k, v] of axes) t.push(PROG_AXIS[k][v >= 0 ? 'pos' : 'neg']);
   if (!axes.length) t.push('Wir stehen für Ausgleich statt Lagerdenken.');
   const top = BILLS.map((b) => ({ b, s: supportOf(party, b) })).sort((x, y) => y.s - x.s || x.b.id.localeCompare(y.b.id)).slice(0, 3).map((x) => `„${x.b.title}“`);
@@ -627,8 +629,14 @@ JSON: {"titel": "…", "begruendung": "…", "baustein": "foerder", "branche": "
     if (Number(m.gdp) > TREND_GDP) rt.push(`Die Wirtschaft wächst um ${nf(m.gdp)} %.`);
     rt.push('Ein Misstrauensvotum löst kein einziges Problem – es lähmt das Land.');
     rt.push('Ich bitte das Parlament, diese Regierung weiterarbeiten zu lassen.');
-    nc.motion = { name: npcName(`mv|${nc.id}|${lead.id}`), role: `Fraktionsvorsitz der ${lead.short}`, party: lead.id, short: lead.short, text: mt.join(' '), by: 'vorlage' };
-    nc.reply = rs ? { ...rs, text: rt.join(' '), by: 'vorlage' } : null;
+    const govShorts = c.parties.map((id) => gov.party(id)?.short ?? id);
+    const motionOff = offRender(g, 'stagePolitics.misstrauen', { zustimmung: appr, ...(worst && wMood < 45 ? { gruppe: worst, stimmung: wMood } : {}),
+      arbeitslosigkeit: Number(m.unemployment) > 6.5 ? `${nf(m.unemployment)} %` : null, inflation: !(Number(m.unemployment) > 6.5) && Number(m.inflation) > 3 ? `${nf(m.inflation)} %` : null,
+      krise: !!gov.budget?.crisis, alternative: alt.map((p) => p.short), regierung: govShorts, partei: lead.short }, { key: `mv|${nc.id}|motion` })?.text;
+    const replyOff = rs ? offRender(g, 'stagePolitics.erwiderung', { umgesetzt: done, gesamt: (c.agenda ?? []).length, wachstum: Number(m.gdp) > TREND_GDP ? `${nf(m.gdp)} %` : null,
+      regierung: govShorts, opposition: alt.map((p) => p.short), partei: rs.short ?? govShorts[0] }, { key: `mv|${nc.id}|reply` })?.text : null;
+    nc.motion = { name: npcName(`mv|${nc.id}|${lead.id}`), role: `Fraktionsvorsitz ${parteiArtikel(lead.name ?? '') === 'die' ? 'der' : 'des'} ${lead.short}`, party: lead.id, short: lead.short, text: motionOff ?? mt.join(' '), by: 'vorlage' };
+    nc.reply = rs ? { ...rs, text: replyOff ?? rt.join(' '), by: 'vorlage' } : null;
     const facts = { zustimmungRegierung: `${appr} %`, gruppe: worst ? `${GROUPS[worst].name}: ${wMood} von 100` : null, arbeitslosigkeit: `${nf(m.unemployment)} %`, inflation: `${nf(m.inflation)} %`, wachstum: `${nf(m.gdp)} %`, haushaltskrise: !!gov.budget?.crisis, umgesetzt: `${done} von ${(c.agenda ?? []).length}`, herausforderer: alt.map((p) => p.short), regierung: c.parties.map((id) => gov.party(id)?.short ?? id) };
     const data = JSON.stringify(facts);
     const check = (t, why) => { const bad = newNumber(t, data); return bad ? why(`Zahl nicht in den Daten: „${bad}“`) : t; };

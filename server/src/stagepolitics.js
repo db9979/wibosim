@@ -126,10 +126,10 @@ export function moreSpeechTemplate(e, sp) {
 }
 
 /** Rede aus dem Offline-Bestand (offtext/, Gebiet B) – null, wenn nichts Passendes entsteht (dann gilt die Vorlage) */
-export function offSpeech(g, e, side, { support, key = side } = {}) {
+export function offSpeech(g, e, side, { support, key = side, partei } = {}) {
   const b = e.bill;
   const { winners, losers } = billSides(b);
-  return offRender(g, 'stagePolitics.rede', { seite: side, titel: b.title, aufhebung: !!b.repeals, achse: b.axis, gewinner: winners, verlierer: losers, kosten: Number(b.cost) || 0, rechtlich: (b.legal ?? 0) >= 0.3, ...(Number.isFinite(support) ? { support } : {}) }, { key: `${e.id}|${key}` })?.text ?? null;
+  return offRender(g, 'stagePolitics.rede', { seite: side, titel: b.title, aufhebung: !!b.repeals, achse: b.axis, gewinner: winners, verlierer: losers, kosten: Number(b.cost) || 0, rechtlich: (b.legal ?? 0) >= 0.3, ...(Number.isFinite(support) ? { support } : {}), ...(partei ? { partei } : {}) }, { key: `${e.id}|${key}` })?.text ?? null;
 }
 /** Regierungserklärung aus dem Offline-Bestand (null = Vorlage) */
 export function offDeclaration(g) {
@@ -151,9 +151,9 @@ export function billDebate(g, e) {
   const sp = billSpeakers(g, e);
   const more = billMoreSpeakers(g, e, new Set([sp.pro.party, sp.contra.party]));
   return {
-    pro: { ...sp.pro, text: offSpeech(g, e, 'pro') ?? billSpeechTemplate(e, 'pro'), by: 'vorlage' },
-    contra: { ...sp.contra, text: offSpeech(g, e, 'contra') ?? billSpeechTemplate(e, 'contra'), by: 'vorlage' },
-    more: more.map((x) => ({ ...x, text: offSpeech(g, e, x.side, { support: x.support, key: x.party }) ?? moreSpeechTemplate(e, x), by: 'vorlage' })),
+    pro: { ...sp.pro, text: offSpeech(g, e, 'pro', { partei: sp.pro.short }) ?? billSpeechTemplate(e, 'pro'), by: 'vorlage' },
+    contra: { ...sp.contra, text: offSpeech(g, e, 'contra', { partei: sp.contra.short }) ?? billSpeechTemplate(e, 'contra'), by: 'vorlage' },
+    more: more.map((x) => ({ ...x, text: offSpeech(g, e, x.side, { support: x.support, key: x.party, partei: x.short }) ?? moreSpeechTemplate(e, x), by: 'vorlage' })),
   };
 }
 /** alle Beiträge in Redereihenfolge (ältere Debatten ohne „more“ eingeschlossen) */
