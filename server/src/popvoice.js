@@ -18,6 +18,7 @@ import { cleanText } from './llmhub.js';
 import { kiIssue, REAL } from './kicheck.js';
 import { ROUND_KEY } from './kistyle.js';
 import { fmt, uid } from './util.js';
+import { offRender } from './offtext/index.js';
 
 export const POP_PURPOSES = {
   popWeek: 'Bevölkerung: Stimmungsbericht der Woche',
@@ -381,10 +382,18 @@ export class PopVoice {
   weekReport() {
     const g = this.g;
     const f = this.weekFacts();
-    const text = weekTemplate(f);
+    const id0 = `${g.season?.n ?? 1}-${g.day}`;
+    // Grundtext aus dem Offline-Bestand (offtext/, Gebiet B); die feste Vorlage bleibt Notfall
+    const text = offRender(g, 'popWeek', f, { key: id0 })?.text ?? weekTemplate(f);
     if (this.week) { this.weeks.unshift({ id: this.week.id, day: this.week.day, text: this.week.text, by: this.week.by }); if (this.weeks.length > 4) this.weeks.length = 4; }
     const id = `${g.season?.n ?? 1}-${g.day}`;
-    const lines = reportageTemplate(f, id);
+    const lines = reportageTemplate(f, id).map((x) => {
+      const grp = f.gruppen.find((y) => y.id === x.group);
+      const rest = x.who.slice(x.name.length + 2), at = rest.lastIndexOf(' aus ');
+      const person = { name: x.name, vorname: x.name.split(' ')[0], rolle: at > 0 ? rest.slice(0, at) : rest, ort: at > 0 ? rest.slice(at + 5) : '' };
+      const off = grp && person.ort ? offRender(g, 'popReport.absatz', { gruppe: grp, person }, { key: `${id}|${x.group}` }) : null;
+      return off ? { ...x, text: off.text } : x;
+    });
     this.week = { id, day: g.day, ts: Date.now(), title: 'Stimmungsbericht der Woche', text, by: 'vorlage', groups: f.gruppen.map((x) => ({ id: x.id, mood: x.stimmung, change: x.veraenderung })),
       reportage: this.cfg.popReportage === false ? null : { title: 'Stimmung in Wiborien', lines: lines.map(({ name, ...x }) => x), by: 'vorlage' } };
     g.metaDirty = true;
@@ -493,7 +502,10 @@ Keine Sätze über die Daten selbst („werden nicht genannt“, „bleibt unerk
       protest: `Bürgerstimmen zu ${ctx.sector ? `den Streiks in der Branche ${SECTORS[ctx.sector]?.name ?? ctx.sector}` : `den Protesten (${GROUPS[ctx.group]?.name ?? ''})`}`,
     }[kind];
     const groups = this.#voiceGroups(kind, ctx);
-    const tpl = this.#tplVoices(kind, groups, g.season?.n ?? 1);
+    const tpl = this.#tplVoices(kind, groups, g.season?.n ?? 1).map((x) => {
+      const off = offRender(g, 'popVoices.stimme', { gruppe: x.group, anlass: EVT[kind].q[x.group] ? kind : 'protest' }, { key: `${kind}|${x.group}` });
+      return off ? { group: x.group, text: off.text, who: off.who } : x;
+    });
     const n = this.#news(title, fmtVoices(tpl), { sentiment: 0 });
     g.metaDirty = true;
     this.#ask('popVoices', `voices:${n.id}`, this.#voicesReq(kind, this.#evtFacts(kind, { title, demands: ctx.demands }), groups), (t) => this.#setNewsText(n.id, t));
@@ -503,13 +515,16 @@ Keine Sätze über die Daten selbst („werden nicht genannt“, „bleibt unerk
   // ================================================================ (3) Protest- und Streikmeldungen
   /** Ausformulierter Meldungstext zu einem Protest (aus population.js#protest; Auslöser, Stärke, Kurswirkung bleiben dort) */
   protestText(k, { sector = null } = {}) {
-    return protestDetails(k, { day: this.g.day, sector, sectorName: sector ? SECTORS[sector]?.name ?? sector : null, seed: this.g.season?.n ?? 1, cause: this.#cause(k) });
+    const sectorName = sector ? SECTORS[sector]?.name ?? sector : null;
+    const tpl = protestDetails(k, { day: this.g.day, sector, sectorName, seed: this.g.season?.n ?? 1, cause: this.#cause(k) });
+    const off = offRender(this.g, 'popProtest.meldung', { gruppe: k, branche: sectorName, anlass: this.#cause(k, true) }, { key: `${k}|${sector ?? ''}` });
+    return off ? { text: off.text, speaker: off.speaker, role: off.role, org: off.org, city: off.city, where: off.where, demands: off.demands, quote: off.quote, cause: tpl.cause } : tpl;
   }
   /** Anlass eines Protests: der stärkste Grund für schlechte Stimmung der Gruppe (aus der Ansicht der Bevölkerung) */
-  #cause(k) {
+  #cause(k, raw = false) {
     let r = null;
     try { r = this.pop.view().groups.find((x) => x.id === k)?.reasons?.find((x) => x.amt < 0) ?? null; } catch { r = null; }
-    return r ? reasonPhrase(r.label) : null;
+    return r ? (raw ? r.label : reasonPhrase(r.label)) : null;
   }
   /**
    * Ausgang eines Protests oder Streiks (population.js): kind einigung | zugestaendnis | abgeebbt. Steht als ev.outcome
@@ -520,7 +535,8 @@ Keine Sätze über die Daten selbst („werden nicht genannt“, „bleibt unerk
     const k = ev.group ?? 'arbeit';
     const days = Math.max(1, this.g.day - (ev.day ?? this.g.day));
     const sectorName = ev.sector ? SECTORS[ev.sector]?.name ?? ev.sector : null;
-    const text = protestOutcomeTpl(k, kind, { days, sectorName, what });
+    const text = offRender(this.g, 'popProtest.ausgang', { gruppe: k, art: kind, tage: days, branche: sectorName, was: what ?? 'Entlastungen' }, { key: ev.id })?.text
+      ?? protestOutcomeTpl(k, kind, { days, sectorName, what });
     ev.outcome = { kind, text, by: 'vorlage', day: this.g.day };
     const out = ev.outcome;
     this.#ask('popProtest', `outcome:${ev.id}`, this.#textReq('Schreibe in ein bis zwei Sätzen, wie dieser Protest bzw. Streik ausgegangen ist. Nur Organisationen und Fakten aus den Daten; der Ausgang steht fest.',
@@ -596,7 +612,7 @@ Keine Sätze über die Daten selbst („werden nicht genannt“, „bleibt unerk
     if (phase === 'end') st.start ??= g.day;
     const f = this.pollFacts(phase);
     if (!f) return null;
-    const text = pollTemplate(f);
+    const text = offRender(g, 'popPolls', f, { key: `${key}|${phase}` })?.text ?? pollTemplate(f);
     const title = phase === 'start' ? 'Wahlkampfauftakt: Wer wandert wohin? Die Umfrage-Analyse' : 'Kurz vor der Wahl: Wählerwanderung in den Umfragen';
     const n = this.#news(title, text, { source: 'Umfrage-Analyse', prefix: 'popp' });
     this.pollNote = { key, phase, day: g.day, ts: Date.now(), title, text, by: 'vorlage', newsId: n.id };
@@ -669,8 +685,11 @@ JSON: {"groups": {"arbeit": 0, "rente": 0, "unter": 0, "jung": 0, "land": 0}, "r
     const res = {
       id: `${g.day}-${p.id.slice(-6)}`, day: g.day, ts: Date.now(), template: String(template), sector: String(sector), title: bill.title, cost,
       groups: Object.keys(GROUPS).map((k) => ({ id: k, name: GROUPS[k].name, amt: rule[k], mood: Math.round(50 + 50 * (this.pop.mood[k] ?? 0)) })),
-      voices: picks.map(([k, v]) => ({ group: k, text: hpick(VOICES[k][v >= 0 ? 'pos' : 'neg'], `${seed}|t`), who: `${hpick(VOICES[k].who, `${seed}|w`)} aus ${hpick(CITIES, `${seed}|${k}|c`)}` })),
-      text: askTemplate(bill.title, rule), by: 'vorlage', hint: null, pending: false,
+      voices: picks.map(([k, v]) => {
+        const off = offRender(g, 'bevoelkerung.stimme', { gruppe: k, pos: v >= 0, titel: bill.title }, { key: `${seed}|${k}` });
+        return off ? { group: k, text: off.text, who: off.who } : { group: k, text: hpick(VOICES[k][v >= 0 ? 'pos' : 'neg'], `${seed}|t`), who: `${hpick(VOICES[k].who, `${seed}|w`)} aus ${hpick(CITIES, `${seed}|${k}|c`)}` };
+      }),
+      text: offRender(g, 'popAsk', { titel: bill.title, gruppen: rule }, { key: seed })?.text ?? askTemplate(bill.title, rule), by: 'vorlage', hint: null, pending: false,
     };
     this.asks[p.id] = { day: g.day, res };
     for (const [pid, a] of Object.entries(this.asks)) if (g.day - a.day > 7) delete this.asks[pid];

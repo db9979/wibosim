@@ -783,6 +783,7 @@ const NEWS_SCHEMA = {
   llmTimeoutSec:     [num('LLM_TIMEOUT_SEC', 25), { group: 'KI-Auswertung', label: 'Zeitlimit je Anfrage', unit: 's', min: 3, max: 180 }],
   llmNoThink:        [process.env.LLM_NO_THINK !== 'off', { group: 'KI-Auswertung', label: 'Denkmodus abschalten (z. B. Qwen3: schneller, Antwort passt ins Tokenlimit)' }],
   llmMinTokens:      [num('LLM_MIN_TOKENS', 600), { group: 'KI-Auswertung', label: 'Mindestens so viele Antwort-Token erlauben', min: 100, max: 8000 }],
+  llmOffline:        [false, { group: 'KI-Auswertung', label: 'Sprachmodell aus – nur Offline-Texte (keine Anfragen ans Modell, alle Texte aus dem Offline-Bestand)' }],
   llmMaxParallel:    [num('LLM_MAX_PARALLEL', 1), { group: 'KI-Auswertung', label: 'Gleichzeitige Anfragen ans Modell', min: 1, max: 8 }],
   llmQueueMax:       [num('LLM_QUEUE_MAX', 40), { group: 'KI-Auswertung', label: 'Warteschlange höchstens', unit: 'Anfragen', min: 1, max: 500 }],
   llmBreakerFails:   [num('LLM_BREAKER_FAILS', 3), { group: 'KI-Auswertung', label: 'Sicherung löst aus nach Fehlschlägen in Folge', min: 1, max: 20 }],

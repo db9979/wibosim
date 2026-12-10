@@ -12,6 +12,7 @@ import { cleanText } from './llmhub.js';   // nur für Modellantworten
 import { LINK_RE } from './messages.js';
 import { tzParts } from './calendar.js';
 import { uid, cleanText as plainText } from './util.js';   // Spielereingaben: nichts stillschweigend entfernen
+import { offRender } from './offtext/index.js';
 
 export const P_LETTERS = 'expLetters';
 export const LETTER_MAX = 400;
@@ -47,7 +48,8 @@ export function ruleSuggest(list, n = 3) {
   for (const l of [...list].map((x) => ({ x, s: score(x) })).sort((a, b) => b.s - a.s || a.x.ts - b.x.ts)) {
     if (out.length >= n || l.s < 1 || who.has(l.x.pid)) continue;
     who.add(l.x.pid);
-    out.push({ id: l.x.id, why: l.s >= 6 ? 'klarer Bezug zum Spielgeschehen' : 'passt zur Ausgabe' });
+    const why = offRender(null, 'expLetters.grund', { stark: l.s >= 6, lang: l.x.text.length >= 160 }, { key: l.x.id })?.text;
+    out.push({ id: l.x.id, why: why ?? (l.s >= 6 ? 'klarer Bezug zum Spielgeschehen' : 'passt zur Ausgabe') });
   }
   return out;
 }

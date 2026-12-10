@@ -10,6 +10,7 @@ import { noteLawCost } from './budget.js';
 import { TREND_GDP, SECTORS } from './world.js';
 import { clamp, rnd, uid } from './util.js';
 import { PopVoice } from './popvoice.js';
+import { offRender } from './offtext/index.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
@@ -220,7 +221,7 @@ export class Population {
     const label = bill.repeals ? bill.title : `Gesetz: ${bill.title}`;
     for (const k of GROUP_IDS) if (rule[k]) this.impulses.push({ group: k, amt: rule[k] * (this.cfg.popStrength ?? 1), label, day: this.g.day });
     this.#trim();
-    this.lastLaw = { title: bill.title, groups: rule, reason: null, by: 'regeln', voices: this.#ruleVoices(rule), day: this.g.day };
+    this.lastLaw = { title: bill.title, groups: rule, reason: null, by: 'regeln', voices: this.#ruleVoices(rule, bill.title), day: this.g.day };
     this.#voicesNews(bill.title, this.lastLaw.voices);
     // Sprachmodell: bei Spielervorlagen Wirkung verfeinern, sonst nur Bürgerstimmen formulieren
     if (this.#take()) this.#askLaw(bill, rule).catch(() => {});
@@ -255,12 +256,16 @@ export class Population {
 
   #trim() { const min = this.g.day - HALF_LIFE * 5; this.impulses = this.impulses.filter((x) => x.day >= min).slice(-80); }
 
-  #ruleVoices(groups) {
+  #ruleVoices(groups, title = '') {
     const sorted = Object.entries(groups).filter(([, v]) => Math.abs(v) >= 0.05).sort((a, b) => b[1] - a[1]);
     const picks = [];
     if (sorted.length) picks.push(sorted[0]);
     if (sorted.length > 1 && sorted.at(-1)[1] < 0) picks.push(sorted.at(-1));
-    return picks.map(([k, v]) => ({ group: k, text: pick(VOICES[k][v >= 0 ? 'pos' : 'neg']), who: `${pick(VOICES[k].who)} aus ${pick(CITIES)}` }));
+    // Offline-Bestand (offtext/, Gebiet B): deterministisch und mit Wiederholungsschutz; die alte Liste bleibt Notfall
+    return picks.map(([k, v]) => {
+      const off = offRender(this.g, 'bevoelkerung.stimme', { gruppe: k, pos: v >= 0, titel: title }, { key: `${title}|${k}` });
+      return off ? { group: k, text: off.text, who: off.who } : { group: k, text: pick(VOICES[k][v >= 0 ? 'pos' : 'neg']), who: `${pick(VOICES[k].who)} aus ${pick(CITIES)}` };
+    });
   }
   #voicesNews(title, voices) {
     if (!voices?.length) return;

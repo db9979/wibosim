@@ -73,7 +73,8 @@ export class Game {
     this.maintenance = null;
     /** Sprachmodell (llmhub.js): Warteschlange, Sicherung, Budgets. Ohne Modell liefert jede Anfrage null → Vorlage */
     this.llm = new LlmHub(() => settings.news, () => Date.now());
-    this.llm.styler = (purpose) => styleFor(settings.game, purpose);   // Ton und Länge je KI-Funktion (kistyle.js)
+    this.llm.styler = (purpose) => styleFor(settings.game, purpose);
+    this.llm.offStats = (purpose) => this.offtext?.stats(purpose) ?? null;   // Offline-Texte je Zweck (offtext/index.js)   // Ton und Länge je KI-Funktion (kistyle.js)
     this.llm.purpose('rivalen', { label: 'Rivalen (Lagebild, Notizen)', perHour: () => settings.game.rivalsLlmPerHour ?? 60 });
     this.llm.purpose('bevoelkerung', { label: 'Bevölkerung (Gesetzesreaktionen)', perHour: () => settings.game.popLlmPerHour ?? 20 });
     this.fine = new FineCandles();

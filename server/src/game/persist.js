@@ -28,6 +28,7 @@ import { PlayerAi } from '../playerai.js';
 import { Stage } from '../stage.js';
 import { Coach } from '../coach.js';
 import { Onboarding } from '../onboarding.js';
+import { OffText } from '../offtext/index.js';
 import { Unlocks } from '../unlocks.js';
 import { TradeJournal } from '../tradejournal.js';
 import { Portrait } from '../portrait.js';
@@ -91,6 +92,8 @@ export function load(g) {
   // Turbo-Kalender: Anker und Tageslänge aus dem Spielstand (ältere Stände: nur turboEpoch, im Turbo gespeichert)
   g.clock.restore(core.clock ?? (core.turboEpoch ? { turboEpoch: core.turboEpoch, turbo: g.clock.turbo ? undefined : false } : null));
   g.day = core.day ?? 1;
+  // Offline-Texte (offtext/): Gedächtnis gegen Wiederholungen und Zähler je Zweck; vor allen Modulen, die Texte bauen
+  g.offtext = new OffText(meta.offtext);
   g.season = core.season ?? { n: 1, startedAt: Date.now(), endsAt: Date.now() + seasonMs(g.cfg) };
   g.events = core.events ?? [];
   g.news = core.news ?? [];
@@ -359,6 +362,7 @@ export function metaSnapshot(g, { split = false } = {}) {
     ex: { nextCondId: g.ex.nextCondId, marketHaltLevel: g.ex.marketHaltLevel }, derivs: g.derivs.snapshot(), indices: g.indices.snapshot(),
     career: g.career?.snapshot() ?? null,   // Jahresmeister, Saisonende-Hinweis (career.js)
     exp: g.exp.snapshot(),   // Leserbriefe (letters.js)
+    offtext: g.offtext?.snapshot() ?? null,   // Gedächtnis und Zähler der Offline-Texte (offtext/index.js)
     mktBonds: g.mktBonds.snapshot(),
     npcStrat: g.npcStrat?.snapshot() ?? null,   // Salz, Ereignisliste (npcstrat.js)
     npcGuide: g.npcGuide?.snapshot() ?? null,   // Salz, Ereignisliste, Zähler (npcguide.js)
