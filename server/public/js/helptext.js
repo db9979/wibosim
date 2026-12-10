@@ -1751,7 +1751,7 @@ export const MANUAL = [
         ['Rangliste &amp; Liga <span class="hb-since">zuschaltbar</span>', 'dein Platz gesamt und in deiner Liga, die Spieler direkt vor und hinter dir mit Abstand in Euro bzw. Prozentpunkten, die Top 3 der Saison und – im Clan – der Clan-Platz. Das Saisonende steht als Datum da.'],
         ['Depot im Detail <span class="hb-since">zuschaltbar</span>', 'alle Positionen, die größten zuerst: Stückzahl, Einstand, Kurs, Gewinn oder Verlust in Euro und Prozent und der Anteil am Depot als Balken. Dazu Bargeld und Depotwert; ab 12 Positionen der Rest als „+N weitere“.'],
         ['Wochenrückblick <span class="hb-since">zuschaltbar</span>', 'deine Woche: Rendite gegenüber dem WIBO-10, die Depotlinie der Woche, bester und schwächster Wert, deine Trades, erreichte Erfolge und wie sich dein Platz verändert hat. Erscheint auf dem Gerät nur vom Freitagsschluss bis Montag zur Vorbörse.'],
-      ], tip: 'Unter Einstellungen → Infomonitor → <b>Anzeige</b> wählst du den Zeitraum der Kursbilder (Tag aus Minutenkerzen, 1 Woche oder 1 Monat aus Tagesschlusskursen), ob die Fläche unter der Kurve gerastert wird und welcher Wert in der Großanzeige steht.' },
+      ], tip: 'Unter Einstellungen → Infomonitor → <b>Anzeige</b> wählst du den Zeitraum der Kursbilder (Tag aus Minutenkerzen, 1 Woche oder 1 Monat aus Tagesschlusskursen), ob die Flächen unter den Kurven und der Abendhandel hinterlegt werden (Raster, bei Graustufen hellgrau) und welcher Wert in der Großanzeige steht.' },
       { h: 'QR-Codes', list: [
         'Unten rechts auf jeder Seite steht ein kleiner QR-Code.',
         'Mit dem Handy gescannt, öffnet er den passenden Bereich im Spiel, etwa Depot, Handel, Meine Firma oder Battles.',

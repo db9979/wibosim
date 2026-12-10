@@ -234,7 +234,7 @@ function viewHtml() {
     <div class="ek-opt"><label class="ek-field">Großanzeige zeigt <select id="ekBig">${big.join('')}</select></label>
       ${why('Ein Wert riesig, gut lesbar aus der Entfernung: dein Depotwert oder ein Wert aus Depot und Merkliste. Die Seite „Großanzeige“ im Reiter „Seiten“ zuschalten.')}</div>
     <div class="ek-opt"><label class="ek-field">Kursbilder (Seite „Kurse“) <select id="ekRange">${Object.entries(st.ranges ?? {}).map(([k, l]) => `<option value="${esc(k)}" ${v.range === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
-      <label class="check"><input type="checkbox" id="ekFill" ${v.fill ? 'checked' : ''}> Fläche unter der Kurve gerastert füllen</label></div>
+      <label class="check"><input type="checkbox" id="ekFill" ${v.fill ? 'checked' : ''}> Flächen in Kursbildern und Depotlinien hinterlegen (Raster, bei Graustufen hellgrau)</label></div>
     ${st.nightImages ? `<div class="ek-opt"><label class="ek-field">Nachtbild <select id="ekNightImg">${Object.entries(st.nightImages).map(([k, l]) => `<option value="${esc(k)}" ${(v.night ?? 'fazit') === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
       ${why('Steht die ganze Nacht auf dem Gerät und wird nur einmal zu Beginn der Nachtruhe gezeichnet. Tagesfazit: Depotwert, Tagesergebnis, ein Satz zum Tag und die Depotlinie der Woche. Morgen-Briefing: Termine und Lage für den nächsten Handelstag.')}</div>` : ''}
     <div class="ek-opt"><label class="check"><input type="checkbox" id="ekAward" ${v.award !== false ? 'checked' : ''}> Urkunde bei Stufenaufstieg und Saisonende</label>

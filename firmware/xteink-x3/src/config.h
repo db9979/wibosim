@@ -4,7 +4,7 @@
 #pragma once
 
 #ifndef WIBO_FW_VERSION
-#define WIBO_FW_VERSION "1.4.4"
+#define WIBO_FW_VERSION "1.5.0"
 #endif
 // Adresse des Spiels (z. B. https://boerse.example.org); leer = im Einrichtungs-WLAN eintragen
 #ifndef WIBO_SERVER_URL
@@ -153,6 +153,11 @@
 #endif
 #ifndef WIBO_SELFTEST_HOLD_MS
 #define WIBO_SELFTEST_HOLD_MS 5000  // „Zurück“ so lange halten = Selbsttest (Diagnose, Tasten einmessen, Graustufen)
+#endif
+// Aktionen per Taste (ab 1.5.0): „Weiter“ bzw. „Zurück“ ab WIBO_LONG_MS = erste bzw. zweite Aktion der Seite (Tagestipp,
+// Abstimmung), „Zurück“ ab dieser Zeit (bis unter WIBO_SELFTEST_HOLD_MS) = dritte Aktion (Enthaltung)
+#ifndef WIBO_ACT_HOLD2_MS
+#define WIBO_ACT_HOLD2_MS 2500
 #endif
 #ifndef WIBO_SELFTEST_TIMEOUT_MS
 #define WIBO_SELFTEST_TIMEOUT_MS 180000  // Selbsttest bzw. Graustufen-Einmessen ohne Tastendruck so lange offen

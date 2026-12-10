@@ -29,6 +29,11 @@
 //        eine andere Seite geschickt), X-Wifi (offene WLAN-Aufträge → GET /api/device/wifi). Kopf X-Nets: gespeicherte SSIDs.
 //        Sammelabruf mit subs=1: Zeilen „<seite> … <seiten-id> <unterseiten>“ und „<seite>.<k> …“ für Unterseiten; X-Have
 //        auch mit „P.k="etag"“.
+//        Ab Firmware 1.5.0 (oder Kopf X-Cap: act): Antwort X-Act „nonce/n/p/e“ – Aktionen dieser Seite je Taste (n = „Weiter“
+//        1 s, p = „Zurück“ 1 s, e = „Zurück“ 3 s; „-“ = keine), eink/actions.js. Sammelabruf mit acts=1: je Zeile zusätzlich
+//        „<unterseiten> <act>“ („-“ = keine). Ältere Firmware bekommt weder Kopfzeile noch Tastenhinweise im Bild.
+//   POST /api/device/act           {page, act, nonce} Aktion per Taste (ab 1.5.0): Tagestipp, Abstimmung – nie Orders.
+//                                  → 200 {ok, text} | 409 {code: stale|same} | 410 {code: expired} | 429 {code: rate} | 400/422
 //   GET  /api/device/wifi          WLAN-Aufträge aus dem Spiel (ab 1.4.0, NUR über HTTPS; Passwort AES-256-GCM mit dem
 //                                  Übertragungsschlüssel des Geräts, eink/devices.js wifiFetch)
 //   POST /api/device/wifi/ack      {got: [id]} empfangen (Passwort auf dem Server gelöscht) | {res: [{id, ok, why}]} geprüft
@@ -108,13 +113,15 @@ export function installEink(app, ctx) {
     const fmt = pick(req.query.fmt, FORMATS, 'planes');
     try {
       rememberBase(req.owner.id, baseOf(req));   // QR-Codes auf den Seiten: so, wie das Gerät das Spiel erreicht
-      const f = devices.frame(req.device, req.owner, { page: req.query.page, sub: req.query.sub, fmt, rot: pick(req.query.rot, ROTATIONS, 'cw'), etag: req.get('if-none-match'), wake: pick(req.get('x-wake'), ['timer', 'button'], ''), prefetch: req.get('x-prefetch') === '1' });
+      const f = devices.frame(req.device, req.owner, { page: req.query.page, sub: req.query.sub, fmt, rot: pick(req.query.rot, ROTATIONS, 'cw'), etag: req.get('if-none-match'), wake: pick(req.get('x-wake'), ['timer', 'button'], ''), prefetch: req.get('x-prefetch') === '1', cap: req.get('x-cap') ?? '' });
       res.set({
         'Cache-Control': 'no-cache', ETag: f.etag, 'X-Refresh': String(f.refresh), 'X-Page': String(f.page), 'X-Pages': String(f.pages), 'X-Page-Id': f.pageId, 'X-Page-Set': f.pageSet,
         'X-Orient': String(f.orient), 'X-Home': String(f.home), ...(f.rest ? { 'X-Rest': String(f.rest) } : {}),
         ...(f.firmware ? { 'X-Firmware-Target': f.firmware, ...(f.updNow ? { 'X-Update-Now': '1' } : {}) } : {}), 'X-Config': f.config, ...(f.note ? { 'X-Note': f.note } : {}),
         // ab Firmware 1.4.0
         ...(f.sub !== undefined ? { 'X-Sub': String(f.sub), 'X-Subs': String(f.subs), 'X-Fav': String(f.fav), 'X-Home-Page': String(f.homePage), 'X-Wifi': String(f.wifi), ...(f.jump ? { 'X-Jump': f.jump } : {}) } : {}),
+        // ab 1.5.0: Aktionen per Taste auf dieser Seite
+        ...(f.act ? { 'X-Act': f.act } : {}),
       });
       if (!f.body) return res.status(304).end();
       sendBin(res, f.body, fmt);
@@ -131,10 +138,11 @@ export function installEink(app, ctx) {
     try {
       rememberBase(req.owner.id, baseOf(req));
       const subs = req.query.subs === '1';   // ab 1.4.0: nur auf ausdrücklichen Wunsch (ältere Firmware liest 5 Felder je Zeile)
-      const r = await devices.frames(req.device, req.owner, { fmt, rot: pick(req.query.rot, ROTATIONS, 'cw'), have: parseHave(req.get('x-have')), skip: Math.floor(Number(req.query.skip)) || 0, subs });
+      const acts = req.query.acts === '1';   // ab 1.5.0: dazu je Zeile die Aktionen der Seite (7. Feld, „-“ = keine)
+      const r = await devices.frames(req.device, req.owner, { fmt, rot: pick(req.query.rot, ROTATIONS, 'cw'), have: parseHave(req.get('x-have')), skip: Math.floor(Number(req.query.skip)) || 0, subs, cap: acts ? 'act' : req.get('x-cap') ?? '' });
       const out = [];
       for (const x of r.parts) {
-        const head = subs ? `${x.page}${x.sub ? `.${x.sub}` : ''} ${x.status} ${x.body ? x.body.length : 0} ${x.etag} ${x.pageId} ${x.subs}` : `${x.page} ${x.status} ${x.body ? x.body.length : 0} ${x.etag} ${x.pageId}`;
+        const head = subs || acts ? `${x.page}${x.sub ? `.${x.sub}` : ''} ${x.status} ${x.body ? x.body.length : 0} ${x.etag} ${x.pageId} ${x.subs}${acts ? ` ${x.act || '-'}` : ''}` : `${x.page} ${x.status} ${x.body ? x.body.length : 0} ${x.etag} ${x.pageId}`;
         out.push(Buffer.from(`${head}\n`, 'latin1'));
         if (x.body) out.push(x.body);
       }
@@ -162,6 +170,12 @@ export function installEink(app, ctx) {
     const r = markDone(game, req.owner, req.body?.id);
     if (r.ok) devices.stats.notesDone++;
     noStore(res).status(r.ok ? 200 : 404).json(r.ok ? r : { ...r, error: 'Keine offene Meldung', code: 'none' });
+  });
+  // Aktionen per Taste (ab 1.5.0): Tagestipp und Abstimmungen – nie Orders; eigene, enge Grenze je Gerät in devices.act
+  app.post('/api/device/act', deviceLimit, device, (req, res) => {
+    const b = req.body ?? {};
+    const r = devices.act(req.device, req.owner, { page: b.page, act: b.act, nonce: b.nonce });
+    noStore(res).status(r.status).json(r.body);
   });
   // WLANs aus dem Spiel (ab 1.4.0): nur über HTTPS, eigene Antwort (nie in Kopfzeilen); Passwörter für die Übertragung mit dem
   // Schlüssel des Geräts verschlüsselt. Keine Protokollzeile mit SSID oder Passwort.

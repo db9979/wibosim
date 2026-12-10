@@ -11,10 +11,12 @@ import { indication, indexIndication, preMarket, dayBase, afterView } from '../o
 import { INDEX_SYMBOLS } from '../world.js';
 import { noteState } from './notes.js';
 import { catOf } from '../../public/js/notifycore.js';
-import { liveModel, LIVE_PAGE_IDS, LIVE_RIGHT, LIVE_BODY, qrLink, qrBlock } from './livepages.js';
+import { liveModel, LIVE_PAGE_IDS, LIVE_RIGHT, LIVE_BODY, qrLink, qrBlock, viewPrefs } from './livepages.js';
 import { bizModel, BIZ_PAGE_IDS, BIZ_RIGHT, BIZ_BODY } from './bizpages.js';
 import { widgetModel, widgetRight, widgetBody, WIDGET_PAGE, WIDGET_HEAD } from './widgetpage.js';
 import { moreModel, MORE_PAGE_IDS, MORE_HEAD, MORE_RIGHT, MORE_BODY, FAZIT_PAGE, AWARD_PAGE, nightPageOf } from './morepages.js';
+import { actState, actHints, tipSvg, votesBody, votesRight, ACT_PAGE, ACT_HEAD } from './actions.js';
+import { shadeDefs, areaPath, halo, shadeOf } from './shade.js';
 
 export const PAGES = [
   { id: 'markt', title: 'Markt & Depot' },
@@ -38,11 +40,12 @@ export const PAGES = [
   { id: 'depotdetail', title: 'Depot im Detail' },            // alle Positionen mit Einstand, G/V und Gewichtung (morepages.js)
   { id: 'woche', title: 'Wochenrückblick' },                  // nur nach Freitagsschluss bis zur Vorbörse (morepages.js)
   { id: 'heute', title: 'Heute: Termine & Watchlist' },       // nächste eigene Termine und Watchlist-Ereignisse (widgetpage.js)
+  { id: 'abstimmung', title: 'Abstimmungen (HV, Kampagnen)' }, // offene Abstimmungen, ab Firmware 1.5.0 per Taste (actions.js)
 ];
 export const PAGE_IDS = PAGES.map((p) => p.id);
 export const NOTE_PAGE = 'benachrichtigungen';
 /** Seiten, die man selbst zuschaltet (ab Werk aus, kommen auch zu bestehenden Auswahlen nicht von selbst dazu) */
-export const OPTIONAL_PAGES = [NOTE_PAGE, 'briefing', 'abend', 'kurse', 'gross', 'battle', 'abendhandel', 'bedienung', 'gesten', 'boersennews', 'chef', 'termine', 'rangliste', 'depotdetail', 'woche', 'heute'];
+export const OPTIONAL_PAGES = [NOTE_PAGE, 'briefing', 'abend', 'kurse', 'gross', 'battle', 'abendhandel', 'bedienung', 'gesten', 'boersennews', 'chef', 'termine', 'rangliste', 'depotdetail', 'woche', 'heute', 'abstimmung'];
 /** Nachtbild in der Nachtruhe (Tagesfazit oder Morgen-Briefing mit „Nachtruhe bis …“, morepages.js nightPageOf); keine wählbare Seite */
 export const NIGHT_PAGE = 'nacht';
 const HEAD = { markt: 'Markt & Depot', meldungen: 'Meldungen', firma: 'Meine Firma', aufgaben: 'Aufgaben & Ligen', merkliste: 'Merkliste', briefing: 'Morgen-Briefing', abend: 'Abendbilanz', kurse: 'Kurse', gross: 'Großanzeige', battle: 'Battle live', abendhandel: 'Außerbörslich', bedienung: 'Bedienung', gesten: 'Bedienung', boersennews: 'Börsennachrichten', chef: 'Chefbüro' };
@@ -389,6 +392,16 @@ function eveningModel(g, p, now, memo) {
 }
 
 /**
+ * Aktionen per Taste (ab Firmware 1.5.0, actions.js): sichtbarer Zustand der Seite; ctx.act = Gerät kann Aktionen
+ * (dann Tastenhinweise im Bild). Fristen nach der Spieluhr.
+ */
+function actModel(g, p, id, ctx) {
+  const st = actState(g, p, id, g.clock?.now?.() ?? ctx.now ?? Date.now());
+  if (!st) return id === ACT_PAGE ? { n: 0, open: 0, cur: null, list: [], more: 0, hints: null } : null;
+  return { ...st.view, hints: ctx.act ? actHints(st) : null };
+}
+
+/**
  * Modell einer Seite. ctx: { index, count, battery, wifi (Text), update (Text zur Firmware), memo(pos) → Vortagsplatz }.
  * @returns {{id: string, head: string, data: any, foot: {index: number, count: number, battery: number|null}}}
  */
@@ -397,8 +410,11 @@ export function buildModel(g, p, id, ctx = {}) {
   const data = id === 'markt' ? marketModel(g, p) : id === 'meldungen' ? newsModel(g, p, now) : id === 'firma' ? firmModel(g, p)
     : id === 'merkliste' ? watchModel(g, p) : id === 'briefing' ? briefingModel(g, p, now, ctx.rest) : id === 'abend' ? eveningModel(g, p, now, ctx.memo)
       : LIVE_PAGE_IDS.includes(id) ? liveModel(g, p, id, now) : BIZ_PAGE_IDS.includes(id) ? bizModel(g, p, id, now)
-        : MORE_PAGE_IDS.includes(id) || id === FAZIT_PAGE || id === AWARD_PAGE ? moreModel(g, p, id, now, ctx) : id === WIDGET_PAGE ? widgetModel(g, p, now) : id === 'bedienung' || id === 'gesten' ? { v: 1 } : tasksModel(g, p, now, ctx.memo);
-  return { id, head: HEAD[id] ?? MORE_HEAD[id] ?? (id === WIDGET_PAGE ? WIDGET_HEAD : undefined), data, foot: { index: ctx.index ?? 1, count: ctx.count ?? PAGES.length, battery: Number.isFinite(ctx.battery) ? Math.round(ctx.battery / 5) * 5 : null, wifi: ctx.wifi ?? null, update: ctx.update ?? null, ...(ctx.sleep ? { sleep: true } : {}) } };
+        : MORE_PAGE_IDS.includes(id) || id === FAZIT_PAGE || id === AWARD_PAGE ? moreModel(g, p, id, now, ctx) : id === WIDGET_PAGE ? widgetModel(g, p, now)
+          : id === ACT_PAGE ? actModel(g, p, id, ctx) : id === 'bedienung' || id === 'gesten' ? { v: 1 } : tasksModel(g, p, now, ctx.memo);
+  // Morgen-Briefing (auch als Nachtbild): Tagestipp des Prognose-Tippspiels; Tastenhinweise nur für fähige Geräte (actions.js)
+  if (id === 'briefing') data.tip = actModel(g, p, id, ctx);
+  return { id, head: HEAD[id] ?? MORE_HEAD[id] ?? (id === WIDGET_PAGE ? WIDGET_HEAD : id === ACT_PAGE ? ACT_HEAD : undefined), data, foot: { index: ctx.index ?? 1, count: ctx.count ?? PAGES.length, battery: Number.isFinite(ctx.battery) ? Math.round(ctx.battery / 5) * 5 : null, wifi: ctx.wifi ?? null, update: ctx.update ?? null, ...(ctx.sleep ? { sleep: true } : {}) } };
 }
 
 // ---------------------------------------------------------------- SVG-Bausteine
@@ -805,6 +821,8 @@ function svgMerkliste(d) {
   o.push(T(RX, 86, cnt, { size: 17, w: 600, c: D, a: 'end' }));
   const rh = d.items.length <= 6 ? 84 : 71;
   const sx = 246, sw = 90;   // Tagesverlauf
+  const shade = shadeOf(d, null);
+  o.push(shadeDefs(shade));
   let y = 98;
   for (const it of d.items) {
     o.push(Ln(PX, y, RX, y, D, 1));
@@ -827,8 +845,10 @@ function svgMerkliste(d) {
       if (hi - lo < hi * 0.002) { lo -= hi * 0.001 || 0.01; hi += hi * 0.001 || 0.01; }
       const ly = (v) => top + 14 + (1 - (v - lo) / (hi - lo)) * 42;
       const lx = (i) => sx + (i / (it.line.length - 1)) * sw;
+      const pts = it.line.map((v, i) => `${lx(i).toFixed(1)},${ly(v).toFixed(1)}`);
+      o.push(areaPath(pts, top + 58, shade));   // Fläche unter dem Tagesverlauf (eink/shade.js)
       if (it.ref !== null) o.push(Ln(sx, ly(it.ref).toFixed(1), sx + sw, ly(it.ref).toFixed(1), D, 1.2, '3 4'));
-      o.push(`<polyline points="${it.line.map((v, i) => `${lx(i).toFixed(1)},${ly(v).toFixed(1)}`).join(' ')}" fill="none" stroke="${K}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`);
+      o.push(`${halo(pts, 2.4, shade)}<polyline points="${pts.join(' ')}" fill="none" stroke="${K}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`);
     }
     // rechts: Kurs (mit Kennzeichnung Indikation/Schluss) und Veränderung
     const price = Number.isFinite(it.px) ? `${num(it.px, 2)}${it.unit ? ` ${it.unit}` : ''}` : '–';
@@ -884,18 +904,22 @@ function svgBriefing(d) {
     o.push(delta(RX, y, d.idx.idxCh, pct(d.idx.idxCh), 20, { a: 'end' }).svg);
     y += 22;
   }
+  // Tagestipp WIBO-10 (Prognose-Tippspiel; ab Firmware 1.5.0 per Taste, actions.js) – dafür eine Wertzeile weniger
+  const rows = d.tip ? d.rows.slice(0, BRIEF_ROWS - 1) : d.rows;
+  const more = (d.more ?? 0) + d.rows.length - rows.length;
+  if (d.tip) { y += 6; o.push(Ln(PX, y, RX, y, D, 1)); y += 4 + tipSvg(o, d.tip, y + 4); }
   // Werte
   y += 10;
   o.push(T(PX, y, d.live ? 'Deine Werte heute' : 'Deine Werte vorbörslich', { size: 17, w: 600, c: D }));
-  if (d.more > 0) o.push(T(RX, y, `+${d.more} weitere`, { size: 15, c: D, a: 'end' }));
+  if (more > 0) o.push(T(RX, y, `+${more} weitere`, { size: 15, c: D, a: 'end' }));
   y += 8;
   const rh = 56;
-  if (!d.rows.length) {
+  if (!rows.length) {
     o.push(Ln(PX, y, RX, y, D, 1));
     o.push(T(PX, y + 32, 'Noch nichts im Depot oder auf der Merkliste.', { size: 18, c: D }));
     y += 48;
   }
-  for (const it of d.rows) { o.push(quoteLine(it, y)); y += rh; }
+  for (const it of rows) { o.push(quoteLine(it, y)); y += rh; }
   o.push(Ln(PX, y, RX, y, D, 1));
   y += 30;
   // Meldung seit Börsenschluss
@@ -1007,6 +1031,7 @@ export function pageSvg(m, stand) {
   if (LIVE_PAGE_IDS.includes(m.id)) return frame({ ...m, right: fit(LIVE_RIGHT[m.id](m.data), 17, 250, { weight: 600 }) }, LIVE_BODY[m.id](m.data, bottom), stand, { ...lay, design: bottom });
   if (BIZ_PAGE_IDS.includes(m.id)) return frame({ ...m, right: fit(BIZ_RIGHT[m.id](m.data), 17, 250, { weight: 600 }) }, BIZ_BODY[m.id](m.data, bottom), stand, { ...lay, design: bottom });
   if (m.id === WIDGET_PAGE) return frame({ ...m, right: fit(widgetRight(m.data), 17, 250, { weight: 600 }) }, widgetBody(m.data, bottom), stand, { ...lay, design: bottom });
+  if (m.id === ACT_PAGE) return frame({ ...m, right: fit(votesRight(m.data), 17, 250, { weight: 600 }) }, votesBody(m.data, bottom), stand, { ...lay, design: bottom });
   if (MORE_BODY[m.id]) return frame({ ...m, right: fit(MORE_RIGHT[m.id](m.data), 17, 250, { weight: 600 }) }, MORE_BODY[m.id](m.data, bottom), stand, { ...lay, design: bottom });
   return frame({ ...m, right: fit(RIGHT[m.id](m.data), 17, 250, { weight: 600 }) }, BODY[m.id](m.data), stand, lay);
 }
@@ -1017,6 +1042,9 @@ const NOTE_TAG = {
   season: 'Saison', firmdue: 'Frist', corporate: 'Firmenmeldung', battle: 'Battle', clan: 'Clan', politics: 'Politik', interview: 'Interview',
   paper: 'Zeitung', weekletter: 'Wochenbrief', coach: 'Coach', achievement: 'Erfolg', social: 'Freunde',
 };
+/** Seiten mit Kursbildern bzw. Depotlinien, deren Flächen hinterlegt werden (eink/shade.js) */
+// Seiten mit Kursbildern bzw. Depotlinien (Funktion: FAZIT_PAGE kommt aus morepages.js, das pages.js zirkulär importiert)
+const shadeIds = () => ['kurse', 'gross', 'merkliste', 'woche', FAZIT_PAGE];
 const noteTag = (cat) => NOTE_TAG[cat] ?? catOf(cat)?.label ?? 'Hinweis';
 
 /**
@@ -1042,6 +1070,11 @@ export function withNotes(g, p, id, ctx = {}) {
   const m = id === NIGHT_PAGE ? buildModel(g, p, nightPageOf(p), { ...ctx, rest: ctx.rest ?? 'Nachtruhe' }) : buildModel(g, p, id, ctx);
   const b = st.open[0];
   if (b) m.band = { id: b.id, when: when(b.ts, now, tz), tag: noteTag(b.cat), title: b.title, text: b.text, more: st.open.length - 1 };
+  // Bestätigung einer Aktion per Taste (ab Firmware 1.5.0, actions.js): kurz im Band dieser Seite, vor der Meldung
+  if (ctx.ack) m.band = { id: '', ack: true, when: hm(ctx.ack.at ?? now, tz), tag: 'Am Gerät', title: ctx.ack.text, text: ctx.ack.ok === false ? 'nicht gespeichert' : '', more: 0 };
+  // Flächen in Kursbildern und Depotlinien (Anzeige › „Flächen hinterlegen“): Raster im Schwarzweißbild, echtes Hellgrau nur,
+  // wenn das Gerät Graustufen zeigt (ctx.gray, Format planes/gray2)
+  if (shadeIds().includes(m.id) && m.data && typeof m.data === 'object') m.data.shade = viewPrefs(p).fill ? (ctx.gray ? 'gray' : 'raster') : null;
   // QR-Code zum passenden Bereich im Spiel (Teil der Fußzeile: ein- oder ausgeschaltet zählt als wesentliche Änderung)
   const q = qrLink(p, id, m.data);
   if (q) m.foot.qr = q;
@@ -1050,7 +1083,7 @@ export function withNotes(g, p, id, ctx = {}) {
 
 /** IDs der Meldungen, die dieses Bild zeigt (gelten nach einer Weile als gezeigt) */
 export function noteIdsOf(m) {
-  if (m?.band) return [m.band.id];
+  if (m?.band) return m.band.ack ? [] : [m.band.id];
   if (m?.id === NOTE_PAGE) return (m.data?.items ?? []).map((x) => x.id);
   return [];
 }

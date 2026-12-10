@@ -384,6 +384,7 @@ Press waitPress(uint32_t timeoutMs, Button &which) {
           if (!power && !powerSeen) {
             if (b == PREV && held >= WIBO_SELFTEST_HOLD_MS) return SELFTEST;
             if (b == NEXT && held >= WIBO_NOTE_HOLD_MS) return NOTE;
+            if (b == PREV && held >= WIBO_ACT_HOLD2_MS) return LONG2;  // ab 1.5.0: dritte Aktion (sonst wie LONG)
           }
           return LONG;
         }

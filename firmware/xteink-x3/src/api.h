@@ -39,6 +39,7 @@ struct Frame {
   int homePage = -1;         // X-Home-Page: Seite für „zurück nach …“ (Tageszeit-Profil)
   String jump;               // X-Jump: "p" Profil, "e" Ereignis – der Server hat eine andere Seite geschickt
   int wifi = -1;             // X-Wifi: offene WLAN-Aufträge aus dem Spiel
+  String act;                // ab 1.5.0: X-Act „nonce/n/p/e“ – Aktionen dieser Seite je Taste (leer = keine)
 };
 
 // Graustufen nur, wenn am Gerät eine Wellenform gewählt und vom Server erlaubt ist; sonst „bw“
@@ -60,6 +61,10 @@ bool report(const Settings &s, const String &json);
 int keyCal(const Settings &s, const String &json);
 // Meldung im Band als gelesen markieren: POST /api/device/note/done {id}; true = erledigt
 bool noteDone(const Settings &s, const String &id);
+// ab 1.5.0: Aktion per Taste (Tagestipp, Abstimmung): POST /api/device/act {page, act, nonce}; liefert den HTTP-Status
+// (200 gespeichert, 409 veraltet/schon abgegeben, 410 Frist vorbei, 429 zu viele; <= 0 Netzfehler). Die Bestätigung
+// steht danach im Band der Seite (neu laden).
+int act(const Settings &s, int page, const String &id, const String &nonce);
 bool pairStart(const Settings &s, Pairing &p);
 // Einrichtungsbild mit Code und QR-Code vom Server auf das Display
 bool pairScreen(const Settings &s, const Pairing &p);
@@ -87,6 +92,9 @@ struct Batch {
   bool broken = false;                           // Antwort mittendrin abgebrochen (Verbindung geschlossen)
   String pageSet;                                // X-Page-Set der Antwort
   uint32_t ms = 0;
+  // ab 1.5.0: Aktionen je Seite (7. Feld, „nonce/n/p/e“; leer = keine); acts = der Server hat das Feld geschickt
+  char act[WIBO_CACHE_MAX_PAGES][28] = {{0}};
+  bool acts = false;
 };
 // ab 1.4.0: wantSubs = auch die Unterseiten (subs=1; haveSub[p-1][k-1] = ETag der Kopie von Unterseite k der Seite p)
 Batch frames(const Settings &s, int skip, const String *have, int n, bool wantSubs = false, const String (*haveSub)[WIBO_SUB_MAX] = nullptr);

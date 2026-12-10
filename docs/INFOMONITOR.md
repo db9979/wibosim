@@ -10,10 +10,10 @@ Seiten des Spielers – auch wenn WiBoSim nirgends offen ist:
 | Meine Firma & Clan | eigene Firma (Kurs, Rang, Bewertung, Vertrauen, Quartalsfortschritt) und Clan (Rang, Fonds) |
 | Aufgaben & Ligen | Ligaplatz mit Veränderung seit gestern, Tagesaufgaben mit Fortschritt, laufendes Battle |
 | Merkliste | gemerkte Werte (Stern unter Handel) in der Reihenfolge des Spielers: Kürzel, Name, Kurs, Veränderung mit Pfeil und Vorzeichen, Tagesverlauf, Markierung „Depot“/„Short“; bis 9 Werte, sonst 8 und „+N weitere“; außerhalb der Handelszeit vorbörsliche Indikation („Ind.“) bzw. Schlusskurs |
-| Morgen-Briefing (zuschaltbar, `briefing`) | Eröffnung mit Countdown, WIBO-10 (vorbörslich als Indikation), bis 5 Depot- und Merklistenwerte (Depot zuerst, nach Wert) mit vorbörslicher Indikation („Ind.“) bzw. Schlusskurs, wichtigste Meldung seit Börsenschluss (Ad-hoc und eigene Werte zuerst), Termine des (nächsten) Handelstags: eigene Werte sowie Konjunktur und Zinsentscheid. Wahlweise das **Nachtbild** in der Nachtruhe (oben rechts „Nachtruhe bis 7:00“, ohne Seitenpunkte) – auch wenn die Seite nicht eingeschaltet ist |
+| Morgen-Briefing (zuschaltbar, `briefing`) | Eröffnung mit Countdown, WIBO-10 (vorbörslich als Indikation), bis 5 Depot- und Merklistenwerte (Depot zuerst, nach Wert) mit vorbörslicher Indikation („Ind.“) bzw. Schlusskurs, wichtigste Meldung seit Börsenschluss (Ad-hoc und eigene Werte zuerst), Termine des (nächsten) Handelstags: eigene Werte sowie Konjunktur und Zinsentscheid. Gibt es eine offene WIBO-10-Frage des Prognose-Tippspiels, steht darunter der **Tagestipp** (Frage, eigener Tipp, Tippschluss; dafür ein Wert weniger) – ab Firmware 1.5.0 per Taste abzugeben (siehe „Ab Firmware 1.5.0: Aktionen per Taste“). Wahlweise das **Nachtbild** in der Nachtruhe (oben rechts „Nachtruhe bis 7:00“, ohne Seitenpunkte) – auch wenn die Seite nicht eingeschaltet ist |
 | Abendbilanz (zuschaltbar, `abend`) | dein Tag: Depot ± in Euro und Prozent, Depotwert und Saisonrendite, beste und schwächste Position (Euro und Prozent), erledigte Tagesaufgaben mit XP, Ligaplatz mit Veränderung seit gestern, WIBO-10 heute. Im Handel als „Zwischenstand“, am Wochenende „Letzter Handelstag“ |
 | Benachrichtigungen (zuschaltbar) | die eigenen Benachrichtigungen der letzten 24 Stunden mit Uhrzeit, neue markiert (siehe „Benachrichtigungen“) |
-| Kurse (zuschaltbar, `kurse`) | bis 4 Kursbilder: die größten Depotwerte (höchstens 2, wenn die Merkliste Werte hat) und die Merkliste. Je Wert Kürzel, Name, Kurs, Veränderung (Basis wie im Spiel, `dayChangePct`) und ein Kursbild als scharfe 1-Bit-Linie mit Achsenmarken rechts (Hoch, Tief, letzter Kurs schwarz hinterlegt), gestrichelt der Vortagesschluss, optional gerastert gefüllt. Zeitraum Tag (Minutenkerzen der Sitzung auf fester Zeitachse mit Uhrzeiten aus den echten Sitzungszeiten, z. B. 9:00, 12:00, 15:00, 17:30; WiboCoin 24 Stunden mit Marken alle 6 Stunden; im Handel füllt sich das Bild von links; fehlen Kerzen ab der Eröffnung, steht „Verlauf ab 12:30“ im leeren Bereich), 1 Woche oder 1 Monat (Tagesschlusskurse, gestrichelt der Schluss davor). Nach dem Schluss reicht die Achse bis zum Ende des Abendhandels (22:00) und über die Fenster des Wochenendhandels: senkrechte Marke „Schluss“, außerbörsliche Kurse rechts davon dünn gepunktet. Eine klare Kurszeile: ohne außerbörslichen Kurs groß „Schluss“ mit Tagesveränderung, darunter ausgeschrieben „Eröffnung morgen voraussichtlich …“ (Indikation); mit Abend-/Wochenendkurs (`s.ah`) groß dieser Kurs, gekennzeichnet „Abendhandel“/„Wochenendhandel“, mit Veränderung zum Schluss, darunter „Schluss …“. Nach dem Abendhandel, nachts, in der Vorbörse und am Wochenende außerhalb des Wochenendhandels (Morgen-Modus) zeigt das Kursbild den ganzen Tag samt Abend und rechts die erwartete Eröffnung als Pfeil, darunter „Eröffnung Do 9:00 voraussichtlich …“. Kopfzeile: „Abendhandel bis 22:00“ nur, wenn ein gezeigter Wert einen Abendkurs hat, sonst „Börse zu · Eröffnung Do 9:00“ |
+| Kurse (zuschaltbar, `kurse`) | bis 4 Kursbilder: die größten Depotwerte (höchstens 2, wenn die Merkliste Werte hat) und die Merkliste. Je Wert Kürzel, Name, Kurs, Veränderung (Basis wie im Spiel, `dayChangePct`) und ein Kursbild als scharfe 1-Bit-Linie mit Achsenmarken rechts (Hoch, Tief, letzter Kurs schwarz hinterlegt), gestrichelt der Vortagesschluss, die Fläche darunter und die Abendhandels-Zone hinterlegt (Raster bzw. Hellgrau, abschaltbar). Zeitraum Tag (Minutenkerzen der Sitzung auf fester Zeitachse mit Uhrzeiten aus den echten Sitzungszeiten, z. B. 9:00, 12:00, 15:00, 17:30; WiboCoin 24 Stunden mit Marken alle 6 Stunden; im Handel füllt sich das Bild von links; fehlen Kerzen ab der Eröffnung, steht „Verlauf ab 12:30“ im leeren Bereich), 1 Woche oder 1 Monat (Tagesschlusskurse, gestrichelt der Schluss davor). Nach dem Schluss reicht die Achse bis zum Ende des Abendhandels (22:00) und über die Fenster des Wochenendhandels: senkrechte Marke „Schluss“, außerbörsliche Kurse rechts davon dünn gepunktet. Eine klare Kurszeile: ohne außerbörslichen Kurs groß „Schluss“ mit Tagesveränderung, darunter ausgeschrieben „Eröffnung morgen voraussichtlich …“ (Indikation); mit Abend-/Wochenendkurs (`s.ah`) groß dieser Kurs, gekennzeichnet „Abendhandel“/„Wochenendhandel“, mit Veränderung zum Schluss, darunter „Schluss …“. Nach dem Abendhandel, nachts, in der Vorbörse und am Wochenende außerhalb des Wochenendhandels (Morgen-Modus) zeigt das Kursbild den ganzen Tag samt Abend und rechts die erwartete Eröffnung als Pfeil, darunter „Eröffnung Do 9:00 voraussichtlich …“. Kopfzeile: „Abendhandel bis 22:00“ nur, wenn ein gezeigter Wert einen Abendkurs hat, sonst „Börse zu · Eröffnung Do 9:00“ |
 | Großanzeige (zuschaltbar, `gross`) | ein Wert riesig, lesbar aus der Entfernung: Depotwert (mit Tages-Euro, Saisonrendite, Positionen) oder ein Kürzel (Kurs, Tagesveränderung wie im Spiel, Kursbild des Tages); dazu Börsenstatus und „Stand“ mit Art des Kurses (Börsenkurs, Schlusskurs, außerbörslich) bzw. Indikation |
 | Battle live (zuschaltbar, `battle`, **nur während eines laufenden Battles**) | Gegner, Modus, Platz (1 oder 2), Abstand in Punkten, beide Renditen (Wochenend-Modi: Wertung) als Balken um die Nulllinie, Restzeit und Ende, ruhende Battle-Uhr, Battle-Depot; im Clan der Fortschritt des Clan-Wochenziels „Feierabend“ |
 | Abend- & Wochenendhandel (zuschaltbar, `abendhandel`, **nur außerhalb der Börsenzeit**: geschlossen oder Vorbörse) | Abend- bzw. Wochenendhandel bis …, Vorbörse und Eröffnung mit Countdown; bis 5 Depot- und Merklistenwerte (ohne Krypto) mit Indikation zur Eröffnung, außerbörslichem Kurs mit Zeit, Schluss mit Tagesveränderung und Geld/Brief des Market Makers (`g.ex.eveningQuote`) |
@@ -25,6 +25,7 @@ Seiten des Spielers – auch wenn WiBoSim nirgends offen ist:
 | Depot im Detail (zuschaltbar, `depotdetail`) | Depotwert mit Bargeld, Positionen und Saisonrendite; alle Positionen nach Wert (größte zuerst): Kürzel, Name, Stück, Einstand → Kurs, G/V in Euro und Prozent, Anteil am Depot als Balken; ab 12 Positionen der Rest als „+N weitere“ mit Summe |
 | Wochenrückblick (zuschaltbar, `woche`, **nur vom Freitagsschluss bis zur Vorbörse am Montag**) | Wochenrendite gegenüber dem WIBO-10, Depotlinie der Woche (Schlusswerte seit Montag), beste und schwächste Position der Woche, Trades der Woche (Käufe, Verkäufe, geschlossene Trades mit Ergebnis), erreichte Erfolge, Platzänderung seit Wochenbeginn |
 | Heute (zuschaltbar, `heute`) | Wie das App-Widget „Heute kompakt“: die nächsten drei Termine deiner Werte (Depot und Watchlist: Quartalszahlen, Hauptversammlung, Produkttermin, Investorentag, Dividende) groß mit Tag, darunter die jüngsten Ereignisse dieser Werte (Watchlist-Alarme, Firmenmitteilungen); ohne Countdowns, das Bild ändert sich nur mit neuen Terminen oder Ereignissen |
+| Abstimmungen (zuschaltbar, `abstimmung`) | offene Abstimmungen des Spielers: Hauptversammlungen mit Stimmrecht (je Tagesordnungspunkt, auch Gegenanträge von Aktionären) und laufende Aktionärskampagnen zu eigenen Aktien. Oben groß der nächste Punkt ohne eigene Stimme (Versammlung, Punkt x von y, Frist, Beschreibung, Empfehlung des Stimmrechtsberaters), darunter die Liste mit „jetzt“, „offen“ bzw. der abgegebenen Stimme. Ab Firmware 1.5.0 per Taste: dafür, dagegen, Enthaltung; ältere Firmware zeigt den Hinweis auf das Spiel (`eink/actions.js`) |
 
 **Nachtbild** (Anzeige & Takt › Anzeige › Nachtbild): ab Werk das **Tagesfazit** – großer Depotwert, Tagesergebnis, ein Satz zum
 Tag (gegenüber dem WIBO-10), die Depotlinie der Woche als ruhige Grafik und „Nachtruhe bis 7:00“ –, wahlweise das Morgen-Briefing.
@@ -102,6 +103,7 @@ sofort HIGH, `hw::deepSleep()` hält sie durch den Schlaf (`gpio_hold_en` + `gpi
 | **„Weiter“ mindestens 3 Sekunden halten** | **Meldung im Band als erledigt markieren** – sie gilt dann auch im Posteingang des Spiels als gelesen; das Bild wird sofort neu geladen (Band zeigt die nächste offene Meldung). Ohne offene Meldung passiert nichts außer dem Neuladen. |
 | **„Zurück“ mindestens 5 Sekunden halten** | **Selbsttest** (nur wenn dabei der Einschaltknopf nicht gedrückt ist) |
 | Einschaltknopf 3 Sekunden | ausschalten (wie bisher) |
+| ab Firmware 1.5.0 auf Seiten mit Aktionen: „Weiter“ 1 s, „Zurück“ 1 s, „Zurück“ 3 s (2,5 bis unter 5 s) | Aktion statt Neuladen (Tagestipp, Abstimmung; siehe „Ab Firmware 1.5.0: Aktionen per Taste“). Neu laden dort mit dem Einschaltknopf 1 s |
 
 Die Geste wird beim Loslassen ausgewertet: Wer „Weiter“ 3 Sekunden hält, bekommt nie ein zusätzliches Neuladen dazu.
 
@@ -571,6 +573,11 @@ POST /api/device/wifi/ack {got:[id], res:[{id,ok,why}]} → {ok, n}
                                                                                 PUT   /api/eink/prefs {subs, fav, prof, ev}
                                                                                 PATCH /api/eink/devices/:id {opt:{upd, fullMin}} | {ptest:true} | {wifi:{op,…}}
                                                                                 POST  /api/admin/eink/:id {op:"force"|"unforce"}
+ab Firmware 1.5.0 zusätzlich (X-Firmware ≥ 1.5.0 oder X-Cap: act):
+GET  /api/device/frame …  X-Cap: act           → X-Act „<nonce>/<n>/<p>/<e>“ (Aktionen der Seite, fehlt = keine)
+GET  /api/device/frames?…&acts=1                → Zeilen „<P[.k]> <200|304> <länge> <etag> <seiten-id> <unterseiten> <aktionen|->“
+POST /api/device/act {page, act, nonce}         → 200 {ok:true, text} | 409 {code:"stale"|"same"} | 410 {code:"expired"}
+                                                  | 400 {code:"invalid"} | 422 {code:"refused"} | 429 {code:"rate"}
 ```
 
 - `page` zählt über die eingeschalteten Seiten und läuft im Kreis (`page=6` bei 5 Seiten = Seite 1); `X-Page` ist die
@@ -593,6 +600,8 @@ POST /api/device/wifi/ack {got:[id], res:[{id,ok,why}]} → {ok, n}
   | `X-Rollback` | Gerät → Server | ab 1.3.0: Version, von der das Gerät nach Fehlstarts zurückgefallen ist; bis zum nächsten erfolgreichen Abruf |
   | `X-Acts` | Gerät → Server | ab 1.3.2: Wirkung der Tastendrücke seit dem letzten Abruf, je Eintrag `A/H/Q/ms/l1/l2`: Aktion (`N` Weiter, `P` Zurück, `R` neu laden, `W` Wecken per Einschaltknopf, `O` anderes), Übernahme (`S` kurz, `L` lang, `Q` während Laden/Zeichnen gemerkt, `W` Wecken; verworfen `D` Warteschlange voll, `B` Entprellen – dann ms = Anzahl), Bildquelle (`F` Flash, `A` ältere Kopie, dann Netz, `N` Netz, `U` unverändert, `Z` übersprungen, `X` Fehler, `-` ohne Bild), ms vom Druck bis zum Bild, Spannungen des Drucks. Der Server hängt den Text als „Wirkung“ an die Rohdaten mit denselben Spannungen. `X-Diag` ab 1.3.2 dazu `fi`, `sb`, `cv`, `zf` |
   | `X-Have` | Gerät → Server | ab 1.3.2, nur beim Sammelabruf: ETags der Kopien im Flash je Seite (`2="…",3="…"`) |
+  | `X-Cap` | Gerät → Server | ab 1.5.0: Fähigkeiten, `act` = Aktionen per Taste. Der Server schaltet sie auch über `X-Firmware` ≥ 1.5.0 frei; `X-Cap` erlaubt es eigenen Builds mit anderer Versionsnummer |
+  | `X-Act` | Server → Gerät | ab 1.5.0, nur für fähige Geräte: `<nonce>/<n>/<p>/<e>` – nonce (12 Hex-Zeichen) und je Taste eine kurze Aktions-ID oder `-` (`n` = „Weiter“ 1 s, `p` = „Zurück“ 1 s, `e` = „Zurück“ 3 s). Fehlt auf Seiten ohne Aktion, auf dem Nachtbild, der Urkunde und Unterseiten; kommt auch mit 304 |
 
 - Fehler: 401 `{code: "unknown"|"revoked"}` → Gerät löscht den Schlüssel und koppelt neu; 403 `{code: "blocked"}` → Hinweis,
   Gerät schläft eine Stunde; 5xx/Netz → Fehlerbild ab dem zweiten Fehlschlag, dann Rückzug 1, 2, 4 … 60 Minuten.
@@ -847,6 +856,63 @@ Priorität: Die Firmware probiert die Netze in der gespeicherten Reihenfolge, so
   Nachtbild holt). Ohne Nachtruhe und mit „Akku schonen“ wacht das Gerät zwischen 1 und 5 Uhr oft nicht auf – dann
   kommt das Update nach 48 h Wartezeit beim nächsten planmäßigen Abruf ohne Bedienung (Rückfall, am Gerät zu prüfen).
 
+## Ab Firmware 1.5.0: Aktionen per Taste
+
+Zwei Dinge lassen sich am Gerät erledigen, ohne das Spiel zu öffnen: der **Tagestipp** des Prognose-Tippspiels (WIBO-10) im
+Morgen-Briefing und **Abstimmungen** (Hauptversammlung samt Aktionärsanträgen, Aktionärskampagnen) auf der Seite
+„Abstimmungen“. **Bewusst keine Orders vom Gerät** – kein Kauf, kein Verkauf, keine Limits.
+
+### Tasten
+
+| Taste | Morgen-Briefing (Tagestipp) | Abstimmungen (aktueller Punkt) |
+|---|---|---|
+| „Weiter“ 1 s (0,9 s bis unter 3 s) | steigt (`up`) | dafür (`yes`) |
+| „Zurück“ 1 s (0,9 s bis unter 2,5 s) | fällt (`dn`) | dagegen (`no`) |
+| „Zurück“ 3 s (2,5 s bis unter 5 s) | – (wie „Zurück“ 1 s) | Enthaltung (`abs`) |
+
+- Die Tasten stehen im Bild (schwarze Schilder „Weiter 1 s“ usw.), nur auf Geräten, die Aktionen können. Der eigene Tipp
+  fällt als Taste weg („Dein Tipp: steigt“ – „Zurück 1 s fällt“ ändert ihn bis zum Tippschluss).
+- Auf Seiten ohne Aktion bleibt alles wie bisher: langer Druck lädt neu bzw. wechselt die Seite (Unterseiten), „Weiter“ 3 s
+  markiert die Meldung im Band, „Zurück“ 5 s öffnet den Selbsttest. „Zurück“ 2,5 bis 5 s wirkt dort wie ein langer Druck.
+- Der Einschaltknopf löst nie eine Aktion aus (kurz blättern, 1 s neu laden, zweimal Schnellwahl, 3 s aus). Auf Seiten mit
+  Aktionen lädt man mit dem Einschaltknopf 1 s neu.
+- Abstimmungen gehen Punkt für Punkt: Nach der Stimme zeigt die Seite den nächsten Punkt ohne eigene Stimme. Bei einer
+  Kampagne heißt „dafür“ anschließen, „dagegen“ dagegenstellen, „Enthaltung“ keine Zusage (der Punkt gilt dann als erledigt).
+
+### Ablauf
+
+1. Der Server ermittelt beim Zeichnen den Zustand der Seite (`eink/actions.js` `actState`): Frage bzw. aktueller Punkt und
+   eigene Stimme. Daraus entsteht die **nonce** = SHA-256(`wibo-act|<Gerät>|<Seite>|<Zustand>`), gekürzt auf 12 Hex-Zeichen.
+   Sie steckt mit den Tasten in `X-Act` (bzw. im 7. Feld des Sammelabrufs mit `acts=1`).
+2. Die Firmware merkt sich `X-Act` je Seite im RTC-Speicher, passend zur Kopie im Flash. Langer Druck auf eine Seitentaste:
+   `POST /api/device/act {page, act, nonce}` (Seitennummer wie beim Blättern), danach holt sie die Seite neu.
+3. Der Server prüft der Reihe nach: Grenze je Gerät (8 in 10 Minuten → 429), bekannte Aktion (400), Seite und nonce
+   (passt nicht → 409 `stale`: das Bild war veraltet, z. B. inzwischen im Spiel getippt oder von einem anderen Gerät
+   abgestimmt; nonce gehört zu einem anderen Gerät → ebenfalls `stale`), Frist (Tippschluss bzw. Versammlungsende vorbei →
+   410 `expired`), Doppelabgabe (gleiche Wahl mit dem alten Bild noch einmal → 409 `same`). Dann gibt er den Tipp bzw. die
+   Stimme über dieselben Funktionen ab wie das Spiel (`predict.tip`, `agm.vote`, `pAct.pledge`) – lehnt das Spiel ab, 422.
+4. Die Bestätigung steht 3 Minuten im Band der Seite: „Tipp: steigt – gespeichert“, „Stimme NVLT Sonderdividende: dafür –
+   gespeichert“; Ablehnungen ebenso („Frist abgelaufen – nicht gespeichert“, „Anzeige war veraltet – nichts gespeichert“).
+
+**Ältere Firmware** (ohne `X-Firmware` ≥ 1.5.0 und ohne `X-Cap: act`) bekommt weder `X-Act` noch Tastenhinweise; das
+Briefing zeigt den Tagestipp nur zum Lesen, „Abstimmungen“ den Hinweis „Abstimmen im Spiel (QR-Code) oder ab Firmware 1.5.0
+per Taste“. Die Firmware 1.5.0 schickt `X-Cap: act` und kommt mit älteren Servern klar (ohne `X-Act` keine Aktion, langer
+Druck lädt wie bisher neu). Die Zählung der Tastendrücke (`X-Acts`) kennt dafür die Aktion `T`. Der RTC-Speicher bekommt
+eine neue Kennung („WB05“): Nach dem Update startet das Gerät einmal mit leerem RTC-Stand (wie bei jedem Format-Wechsel).
+
+Statistik: `stats.acts` (gespeichert) und `stats.actsRejected` (abgelehnt) im Admin-Bereich des Infomonitors.
+
+### Am Gerät noch zu prüfen
+
+- Trifft man „Zurück“ 3 s sicher (2,5 s bis unter 5 s), ohne versehentlich den Selbsttest (5 s) oder nur „Zurück“ 1 s zu
+  erwischen? Schwelle notfalls über `WIBO_ACT_HOLD2_MS` verschieben.
+- Bestätigung im Band: Kommt sie nach dem Druck schnell (WLAN-Aufbau, `POST`, dann Abruf der Seite) und bleibt sie bis zum
+  nächsten Bild stehen?
+- Kopie aus dem Flash nach einem Sammelabruf: Passt die gemerkte `X-Act` zur gezeigten Kopie (z. B. nach einem Tipp im Spiel
+  → „Anzeige war veraltet“ statt einer falschen Abgabe)?
+- Raster und Hellgrau in den Kursbildern auf dem echten Panel (siehe „Flächen in Kursbildern“): Moiré, Lesbarkeit der Linie,
+  Geisterbilder bei Teilaktualisierung.
+
 ## Bildformat
 
 Der Server zeichnet jede Seite als SVG im **Hochformat 528 × 792** (`eink/pages.js`), rastert mit resvg und den mitgelieferten
@@ -889,7 +955,7 @@ Seitenauswahl (`p.eink.pages`, Reihenfolge = Blätterreihenfolge): Neben der Aus
 Speichern gab (`p.eink.known`). Kommt später eine Seite aus `DEFAULT_PAGES` dazu (wie die Merkliste), ist sie bei bestehenden
 Auswahlen eingeschaltet und steht hinten; Auswahlen ohne `known` (vor der Merkliste gespeichert) gelten als Auswahl aus den ersten
 vier Seiten. Eine bewusst ausgeschaltete Seite bleibt aus. Die zuschaltbaren Seiten (`OPTIONAL_PAGES`: Benachrichtigungen,
-Morgen-Briefing, Abendbilanz, Kurse, Großanzeige, Battle live, Abend- & Wochenendhandel) sind ab Werk aus und kommen auch zu bestehenden Auswahlen nicht von selbst dazu – der Spieler
+Morgen-Briefing, Abendbilanz, Kurse, Großanzeige, Battle live, Abend- & Wochenendhandel, Abstimmungen u. a.) sind ab Werk aus und kommen auch zu bestehenden Auswahlen nicht von selbst dazu – der Spieler
 schaltet sie in der Seitenliste ein. Weitere Einstellungen in `p.eink`: `mode` (Takt), `home` (Seite halten), `night`
 (`{from, to}` oder `false`; fehlt = 22–7), `lg` (Ligaplatz des Vortags), `view` (Anzeige, siehe unten).
 
@@ -905,11 +971,26 @@ Ist eine bedingte Seite trotzdem zu sehen (Vorschau im Spiel), zeigt sie einen H
 |---|---|---|
 | `qr` | `true` | QR-Code unten rechts auf jeder Seite |
 | `range` | `tag` | Zeitraum der Kursbilder: `tag` (Minutenkerzen), `woche`, `monat` (Tagesschlusskurse) |
-| `fill` | `true` | Fläche unter der Kurve gerastert füllen (einzelne schwarze Pixel, bleibt im 1-Bit-Bild erhalten) |
+| `fill` | `true` | Flächen in Kursbildern und Depotlinien hinterlegen: unter der Kurslinie hell, die Abendhandels-Zone rechts der Schluss-Marke (Raster im Schwarzweißbild, Hellgrau bei Graustufen; siehe „Flächen in Kursbildern“). Gilt für Kurse, Großanzeige, Merkliste, Wochenrückblick und Tagesfazit/Nachtbild |
 | `big` | `depot` | Großanzeige: Depotwert oder ein gelistetes Kürzel (Auswahl im Spiel: Depot und Merkliste) |
 
 Nach dem Speichern verwirft der Server die Bilder des Spielers (`devices.invalidate`). Im Diagnose-Export zählt der Abschnitt
 `infomonitorAnsicht` die Einstellungen und die zugeschalteten neuen Seiten (ohne Spieler, ohne Kürzel).
+
+### Flächen in Kursbildern: Raster oder Hellgrau
+
+Kursbilder (Kurse, Großanzeige, Merkliste) und Depotlinien (Tagesfazit/Nachtbild, Wochenrückblick) hinterlegen die Fläche unter
+der Linie; im Tageschart ist die Zone des Abendhandels (rechts der Schluss-Marke) ruhiger hinterlegt (`eink/shade.js`):
+
+- **Schwarzweiß** (`fmt=bw`, Vorschau): feines Punktraster aus einzelnen schwarzen Pixeln, das die 1-Bit-Quantisierung
+  übersteht (Hellgrau würde im `bw`-Bild weiß). Unter der Linie 1 Pixel je 8 (Muster 4 × 4, diagonal versetzt), die Abendzone
+  1 Pixel je 18 (6 × 6). Ein weißer Saum hält das Raster 2 Pixel von der Linie fern, damit sie scharf bleibt.
+- **Graustufen** (`fmt=planes`/`gray2`, das Gerät zeigt Graustufen): echtes Hellgrau `#aaa` statt Raster.
+- **Aus**: Anzeige › „Flächen in Kursbildern und Depotlinien hinterlegen“ (`fill`, Vorgabe an).
+
+Die Muster liegen auf dem festen Seitenraster (`patternUnits="userSpaceOnUse"`): gleiches Modell, Pixel für Pixel gleiches Bild.
+Der Modus steht im Seitenmodell (`data.shade`), gehört also zum Hash – ETag und „Nur bei echter Änderung neu zeichnen“ bleiben
+stabil; Schwarzweiß- und Graustufen-Geräte bekommen getrennte Bilder (Zwischenspeicher je Modus).
 
 ### QR-Codes
 
@@ -1011,6 +1092,7 @@ python3 firmware/xteink-x3/tools/ca.py root.crt   # schreibt src/ca_local.h (nic
 | `WIBO_WIFI_CONNECT_MS` / `WIBO_WIFI_TRIES` | 10000 / 3 | je Netz nach der Suche / so viele Netze probieren |
 | `WIBO_NOTE_HOLD_MS` | 3000 | ab 1.3.0: „Weiter“ so lange halten = Meldung erledigt |
 | `WIBO_SELFTEST_HOLD_MS` / `WIBO_SELFTEST_TIMEOUT_MS` | 5000 / 180000 | „Zurück“ so lange halten = Selbsttest / Selbsttest endet nach so langer Ruhe |
+| `WIBO_ACT_HOLD2_MS` | 2500 | ab 1.5.0: „Zurück“ so lange (bis unter `WIBO_SELFTEST_HOLD_MS`) halten = dritte Aktion der Seite (Enthaltung); ohne Aktion wie langer Druck |
 | `WIBO_CHARGE_MA` | 5 | ab diesem Strom (BQ27220) gilt das Gerät als „lädt“ (Diashow, „Bitte laden“) |
 | `WIBO_BATT_CRIT` | 5 | kritischer Ladestand, bis der Server `bc` schickt |
 | `WIBO_ROLLBACK_BOOTS` | 3 | Starts ohne erfolgreichen Abruf bis zum Rückfall auf die vorige Firmware |

@@ -46,7 +46,7 @@
 #include "settings.h"
 
 namespace {
-constexpr uint32_t kMagic = 0x57423034;  // „WB04“ (ab 1.4.0: Unterseiten u. a.; „WB03“ ab 1.3.2, „WB02“ ab 1.2.0)
+constexpr uint32_t kMagic = 0x57423035;  // „WB05“ (ab 1.5.0: Aktionen je Seite; „WB04“ ab 1.4.0, „WB03“ ab 1.3.2, „WB02“ ab 1.2.0)
 
 // bleibt im Tiefschlaf erhalten (RTC-Speicher)
 RTC_DATA_ATTR uint32_t rtcMagic = 0;
@@ -81,6 +81,8 @@ RTC_DATA_ATTR bool rtcPartialBad = false;
 RTC_DATA_ATTR bool rtcSlide = false;
 RTC_DATA_ATTR bool rtcCritShown = false;
 RTC_DATA_ATTR char rtcNote[16];
+// ab 1.5.0: Aktionen je Seite aus X-Act bzw. dem Sammelabruf („nonce/n/p/e“, leer = keine) – passend zum Bild im Flash
+RTC_DATA_ATTR char rtcAct[WIBO_CACHE_MAX_PAGES][28];
 struct Times {
   uint32_t wifi, fetch, draw, awake;
   uint32_t first;  // ab 1.3.2: ms vom letzten Tastendruck bis zum Bild
@@ -246,6 +248,28 @@ bool drawPlane(const uint8_t *plane, bool fieldOnly = false) {
   if (cfg.partial && useCache && !rtcPartialBad) cache::storeShown(plane, epd::orient());
 #endif
   rtcT.draw = millis() - t0;
+  return true;
+}
+
+// ab 1.5.0: Aktion zum langen Druck auf eine Seitentaste (nicht Einschaltknopf, nicht „Neu laden“, nur auf der Seite selbst):
+// „Weiter“ = n, „Zurück“ = p, „Zurück“ 2,5 s = e (fehlt e, dann p). Format „nonce/n/p/e“, „-“ = keine. false = keine Aktion
+bool actFor(int page, int sub, hw::Press pr, hw::Button b, String &id, String &nonce) {
+  if ((pr != hw::LONG && pr != hw::LONG2) || b == hw::RELOAD || hw::lastWasPower() || sub != 0 || rtcRest) return false;
+  if (page < 1 || page > WIBO_CACHE_MAX_PAGES || !rtcAct[page - 1][0]) return false;
+  String parts[4];
+  const String tok = rtcAct[page - 1];
+  int from = 0;
+  for (int i = 0; i < 4; i++) {
+    const int to = tok.indexOf('/', from);
+    parts[i] = to < 0 ? tok.substring(from) : tok.substring(from, to);
+    if (to < 0) break;
+    from = to + 1;
+  }
+  if (parts[0].length() != 12) return false;
+  String pick = b == hw::NEXT ? parts[1] : pr == hw::LONG2 && parts[3].length() && parts[3] != "-" ? parts[3] : parts[2];
+  if (!pick.length() || pick == "-") return false;
+  id = pick;
+  nonce = parts[0];
   return true;
 }
 
@@ -690,7 +714,7 @@ void pair() {
     while (!restart && (int32_t)(deadline - millis()) > 0) {
       hw::Button b;
       const hw::Press pr = hw::waitPress((uint32_t)p.poll * 1000, b);
-      if (pr == hw::LONG || pr == hw::NOTE || pr == hw::SELFTEST) break;  // lang drücken: neuer Code
+      if (pr == hw::LONG || pr == hw::LONG2 || pr == hw::NOTE || pr == hw::SELFTEST) break;  // lang drücken: neuer Code
       String key, name;
       const String st = api::pairPoll(cfg, p, key, name);
       if (st == "paired") {
@@ -832,7 +856,10 @@ bool prefetchBatch(int cur, int n, bool subs) {
   rtcBatchUsed = b.http == 200;
   const uint32_t now = nowSecs();
   for (int p = 1; p <= n; p++) {
-    if (b.state[p - 1] == 1 || b.state[p - 1] == 2) rtcCacheAt[p - 1] = now;
+    if (b.state[p - 1] == 1 || b.state[p - 1] == 2) {
+      rtcCacheAt[p - 1] = now;
+      if (b.acts) strlcpy(rtcAct[p - 1], b.act[p - 1], sizeof(rtcAct[0]));  // ab 1.5.0
+    }
     if (b.subs[p - 1] != 255 && b.subs[p - 1] != rtcSubs[p - 1]) {
       rtcSubs[p - 1] = b.subs[p - 1];
       cache::trimSubs(p, rtcSubs[p - 1]);
@@ -1492,6 +1519,7 @@ void setup() {
     rtcSlide = false;
     rtcCritShown = false;
     memset(rtcNote, 0, sizeof(rtcNote));
+    memset(rtcAct, 0, sizeof(rtcAct));
     memset(&rtcT, 0, sizeof(rtcT));
     rtcNoBatch = 0;
     rtcBatchUsed = false;
@@ -1672,6 +1700,7 @@ void setup() {
           Serial.println("[speicher] Seitenauswahl geändert");
           dropCache(f.stored ? cache::key(f.page, f.sub) : 0);
           memset(rtcSubs, 0, sizeof(rtcSubs));
+          memset(rtcAct, 0, sizeof(rtcAct));
         }
         strlcpy(rtcPageSet, f.pageSet.c_str(), sizeof(rtcPageSet));
         if (useCache) cache::setKey(f.pageSet);
@@ -1708,6 +1737,9 @@ void setup() {
         ptestNow = !rtcPtDone && configFlag(f.config, "pt=1") && !api::grayMode();
         if (cfg.partial && !wasPartial) rtcNeedFull = true;  // gemerktes Bild ist veraltet: erst einmal voll zeichnen
         if (f.pageId != "nacht") strlcpy(rtcNote, f.note.c_str(), sizeof(rtcNote));
+        // ab 1.5.0: Aktionen der Seite (Nachtbild und Unterseiten: keine)
+        if (f.page >= 1 && f.page <= WIBO_CACHE_MAX_PAGES && sub == 0)
+          strlcpy(rtcAct[f.page - 1], f.pageId == "nacht" ? "" : f.act.c_str(), sizeof(rtcAct[0]));
         if (rtcRest && f.restSecs <= 0) rtcNeedFull = true;  // nach der Nachtruhe einmal voll zeichnen
         rtcRest = f.restSecs > 0;
         rtcT.fetch = f.ms;
@@ -1825,7 +1857,10 @@ void setup() {
     const bool fav = pr == hw::SHORT && !queued && b == hw::NEXT && hw::lastWasPower() && secondPower(WIBO_DOUBLE_MS);
     // ab 1.3.2: Wirkung melden – Aktion und Übernahme jetzt, Bildquelle und Zeit, sobald das Bild steht
     actDone('-');  // ein noch offener Druck (ohne Bild) ist damit erledigt
-    actBegin(fav ? 'F' : pr == hw::SELFTEST || pr == hw::NOTE ? 'O' : pr == hw::LONG || b == hw::RELOAD ? 'R' : b == hw::NEXT ? 'N' : 'P',
+    // ab 1.5.0: langer Druck auf eine Seitentaste löst auf Seiten mit Aktionen (X-Act) die Aktion aus statt neu zu laden
+    String actId, actNonce;
+    const bool doAct = !fav && actFor(page, sub, pr, b, actId, actNonce);
+    actBegin(fav ? 'F' : doAct ? 'T' : pr == hw::SELFTEST || pr == hw::NOTE ? 'O' : pr == hw::LONG || pr == hw::LONG2 || b == hw::RELOAD ? 'R' : b == hw::NEXT ? 'N' : 'P',
              queued ? 'Q' : pr == hw::SHORT ? 'S' : 'L', millis());
     if (pr == hw::SELFTEST || pr == hw::NOTE) actDone('-');
     if (pr == hw::SELFTEST) {
@@ -1842,6 +1877,14 @@ void setup() {
       }
       continue;
     }
+    if (doAct) {
+      Serial.printf("[tasten] %s lang → Aktion %s auf Seite %d\n", b == hw::NEXT ? "Weiter" : "Zurück", actId.c_str(), page);
+      ensureWifi();
+      api::act(cfg, page, actId, actNonce);
+      rtcAct[page - 1][0] = 0;  // gilt nur einmal; das neue Bild bringt die nächsten Aktionen mit
+      cacheAt(cache::key(page, 0)) = 0;  // diese Seite gleich neu holen: Bestätigung im Band, neuer Stand
+      continue;
+    }
     if (fav) {
       page = min<int>(max<int>(1, cfg.fav), n);
       sub = 0;
@@ -1850,14 +1893,15 @@ void setup() {
     }
     // ab 1.4.0: langer Druck auf eine Seitentaste wechselt auf Seiten mit Unterseiten die Seite (kurz blättert dort durch die
     // Einträge); sonst – und mit dem Einschaltknopf – wie bisher alles neu laden
-    const bool pageJump = pr == hw::LONG && b != hw::RELOAD && !hw::lastWasPower() && subsOf(page) > 0;
+    const bool isLong = pr == hw::LONG || pr == hw::LONG2;  // LONG2 („Zurück“ 2,5 s) ohne Aktion wie bisher lang
+    const bool pageJump = isLong && b != hw::RELOAD && !hw::lastWasPower() && subsOf(page) > 0;
     if (pageJump) {
       const int dir = b == hw::NEXT ? 1 : -1;
       page = ((page - 1 + dir) % n + n) % n + 1;
       sub = 0;
       Serial.printf("[tasten] %s lang → Seite %d\n", b == hw::NEXT ? "Weiter" : "Zurück", page);
-    } else if (pr == hw::LONG || b == hw::RELOAD) {
-      Serial.println(pr == hw::LONG ? "[tasten] lang gedrückt → alle Seiten neu laden" : "[tasten] Taste „Neu laden“ → alle Seiten neu laden");
+    } else if (isLong || b == hw::RELOAD) {
+      Serial.println(isLong ? "[tasten] lang gedrückt → alle Seiten neu laden" : "[tasten] Taste „Neu laden“ → alle Seiten neu laden");
       force = true;
     } else {
       stepShort(page, sub, b == hw::NEXT ? 1 : -1, n);

@@ -6,8 +6,9 @@ namespace hw {
 // RELOAD (ab 1.3.1) = eine eingemessene Taste, der im Spiel „Neu laden“ zugeordnet ist (wirkt wie langer Druck)
 enum Button : uint8_t { NONE = 0, PREV, NEXT, RELOAD };
 // OFF = Einschaltknopf WIBO_OFF_MS lang gehalten; NOTE = „Weiter“ (Seitentaste) WIBO_NOTE_HOLD_MS gehalten;
-// SELFTEST = „Zurück“ WIBO_SELFTEST_HOLD_MS gehalten (ab 1.3.0, nur im Wachzustand)
-enum Press : uint8_t { NO_PRESS = 0, SHORT, LONG, OFF, NOTE, SELFTEST };
+// SELFTEST = „Zurück“ WIBO_SELFTEST_HOLD_MS gehalten (ab 1.3.0, nur im Wachzustand); LONG2 (ab 1.5.0) = „Zurück“
+// WIBO_ACT_HOLD2_MS bis unter WIBO_SELFTEST_HOLD_MS gehalten – dritte Aktion einer Seite, sonst wie LONG
+enum Press : uint8_t { NO_PRESS = 0, SHORT, LONG, OFF, NOTE, SELFTEST, LONG2 };
 
 // Werte der Tastenleitern (mV und Rohwert 0…4095) und daraus erkannte Taste
 struct Adc {

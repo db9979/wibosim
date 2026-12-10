@@ -63,5 +63,19 @@ erneut senden; Einschaltknopf kurz oder 3 Minuten nichts → zurück. Seitentast
   Gerät es auf „Tasten bereit“ bzw. „lädt Seite N ...“ und vor dem Schlaf zurück (nie per Vollbild).
 - Neue RTC-Kennung: nach dem Aufspielen beginnt das Gerät einmal ohne gemerkte Werte (WLAN-Schnellstart, Alter der Kopien).
 
+## Aktionen per Taste ab 1.5.0
+
+- Auf Seiten mit Aktionen (Server schickt `X-Act: <nonce>/<n>/<p>/<e>`) löst ein langer Druck auf eine Seitentaste die
+  Aktion aus statt neu zu laden: „Weiter“ 1 s = `n`, „Zurück“ 1 s = `p`, „Zurück“ 3 s (2,5 bis unter 5 s,
+  `WIBO_ACT_HOLD2_MS`) = `e` (fehlt `e`, dann `p`). Morgen-Briefing: Tagestipp steigt/fällt; Seite „Abstimmungen“:
+  dafür/dagegen/Enthaltung. Bewusst keine Orders.
+- Das Gerät schickt `POST /api/device/act {page, act, nonce}` und holt die Seite danach neu (Bestätigung im Band, z. B.
+  „Tipp: steigt – gespeichert“). Der Einschaltknopf löst nie eine Aktion aus (1 s = neu laden).
+- `X-Act` je Seite im RTC-Speicher, auch aus dem Sammelabruf (`acts=1`, 7. Feld); `X-Cap: act` bei jedem Seitenabruf.
+  Ohne `X-Act` (ältere Server, andere Seiten) bleibt alles wie bisher; „Zurück“ 2,5–5 s wirkt dort wie ein langer Druck.
+- Neue RTC-Kennung „WB05“: nach dem Aufspielen beginnt das Gerät einmal ohne gemerkte Werte.
+- `dist/` und `.pio/` sind nicht eingecheckt (`.gitignore`); die Abbilder für Server und Web-Flasher baut die CI
+  (`server/firmware/xteink-x3/`).
+
 Alles Weitere – Protokoll, Bitformat, Einstellungen, Fehlersuche, Quellen und was an der Hardware ungewiss ist:
 [`docs/INFOMONITOR.md`](../../docs/INFOMONITOR.md).
