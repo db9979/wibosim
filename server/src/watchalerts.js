@@ -19,6 +19,7 @@ import { route, anyChannel, watchWants, WATCH_KINDS } from '../public/js/notifyc
 import { notify as mailNotify } from './mailer.js';
 import { cleanText } from './llmhub.js';
 import { LEVELS } from './firmpress.js';
+import { offRender } from './offtext/index.js';
 
 const LIST_MAX = 40;    // Ereignisse je Spieler und Tag (für Sammelmeldung und E-Mail)
 const KEYS_MAX = 120;
@@ -130,7 +131,10 @@ export class WatchAlerts {
       if (!s || s.delisted) continue;
       const lbl = g.npcProd.view?.(x.symbol)?.pending?.find((y) => y.name === x.name && y.day === x.day)?.label ?? 'Produkttermin';
       const p = Number.isFinite(x.p) ? ` Erfolgschance ${Math.round(x.p * 100)} %.` : '';
-      this.signal(x.symbol, 'product', { title: `${s.name}: ${lbl} „${x.name}“ am nächsten Handelstag`, text: `Der Termin steht im Kalender und auf der Wertpapierseite.${p}`, key: `product|${x.symbol}|${x.day}|${x.name}` });
+      const key = `product|${x.symbol}|${x.day}|${x.name}`;
+      // Hinweistext als Offline-Text (offtext watch.produkt), der feste Satz bleibt Rückfall
+      const off = offRender(g, 'watch.produkt', { firma: s.name, label: lbl, produkt: x.name, chance: Number.isFinite(x.p) ? `${Math.round(x.p * 100)} %` : null }, { key })?.text;
+      this.signal(x.symbol, 'product', { title: `${s.name}: ${lbl} „${x.name}“ am nächsten Handelstag`, text: off ?? `Der Termin steht im Kalender und auf der Wertpapierseite.${p}`, key });
     }
     this.#activists();
   }
@@ -153,7 +157,9 @@ export class WatchAlerts {
       if (this.seenAct.includes(key)) continue;
       this.seenAct.push(key);
       if (this.seenAct.length > 200) this.seenAct.splice(0, this.seenAct.length - 200);
-      this.signal(sym, 'activist', { title: `${s.name}: ${who} steigt als Aktivist ein`, text: Number.isFinite(pct) ? `Anteil ${pct.toLocaleString('de-DE', { maximumFractionDigits: 1 })} %.` : '', key });
+      const anteil = Number.isFinite(pct) ? `${pct.toLocaleString('de-DE', { maximumFractionDigits: 1 })} %` : null;
+      const off = offRender(g, 'watch.aktivist', { firma: s.name, investor: who, anteil }, { key })?.text;
+      this.signal(sym, 'activist', { title: `${s.name}: ${who} steigt als Aktivist ein`, text: off ?? (anteil ? `Anteil ${anteil}.` : ''), key });
     }
   }
 

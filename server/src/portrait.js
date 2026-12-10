@@ -22,6 +22,7 @@ import { kiIssue, REAL } from './kicheck.js';
 import { KiSaver } from './kisave.js';
 import { revenueKind, REVENUE_LABEL } from './margins.js';
 import { factCard } from './steckbrief.js';   // Firmen-Steckbrief oben im Porträt
+import { offRender } from './offtext/index.js';
 
 export const P_FAZIT = 'prtFazit';
 const SAVE_KEY = 'prtFazit';
@@ -70,6 +71,7 @@ export class Portrait {
     this.g = g;
     this.cache = new Map();     // Symbol → {key, v}
     this.fazits = new Map();    // `${Symbol}|${Tag}` → {text, by, at}
+    this.offFazits = new Map(); // `${Symbol}|${Tag}` → Offline-Text (je Firma und Handelstag fest, nicht bei jedem Aufruf neu)
     this.pending = new Set();   // laufende Modellanfragen (Schlüssel wie fazits)
     this.failed = new Map();    // Schlüssel → Zeitpunkt einer abgelehnten/gescheiterten Anfrage (keine Wiederholung bei jedem Aufruf)
     this.stats = { built: 0, hits: 0 };
@@ -368,13 +370,55 @@ export class Portrait {
     return out.join(' ');
   }
 
+  /** Daten für den Offline-Text 'prtFazit' (offtext/corpus/c-spieler/portraet.js): dieselben Zahlen wie template() */
+  fazitData(pkg) {
+    const h = pkg.head, k = pkg.kpi ?? {}, p = pkg.price, yy = pkg.years ?? [];
+    const peOk = Number.isFinite(k.pe) && Number.isFinite(k.sectorPe) && k.sectorPe > 0;
+    const r = peOk ? k.pe / k.sectorPe : null;
+    const gr = yy.length >= 2 && yy[1].revenue > 0 ? (yy[0].revenue / yy[1].revenue - 1) * 100 : null;
+    const cq = (p.cmp ?? []).find((c) => c.key === 'q');
+    const risks = [];
+    if (pkg.owners?.lending?.hardToBorrow) risks.push('der Leihpool ist fast ausgeschöpft');
+    if (pkg.owners && pkg.owners.shortPct >= 1) risks.push(`${nf(pkg.owners.shortPct, 2)} % der Aktien sind leerverkauft`);
+    const pol = (pkg.env?.policy ?? []).filter((x) => Math.abs(x.pct) >= 0.5);
+    if (pol.length) risks.push(`beschlossene Gesetze wirken mit ${pctTxt(pol[0].pct, 1)} auf den Gewinn`);
+    if (Math.abs(pkg.env?.sens?.rate ?? 0) >= 0.01) risks.push('das Zinsniveau beeinflusst den Gewinn spürbar');
+    const plural = !!k.revKind && k.revKind !== 'umsatz';
+    return {
+      firma: h.name, notiert: !!h.listed, rueckzug: h.listed ? null : h.delisted?.reasonText ?? 'Rückzug',
+      kgv: peOk ? nf(k.pe, 1) : null, branchenKgv: peOk ? nf(k.sectorPe, 0) : null, bewertung: peOk ? (r > 1.15 ? 'hoeher' : r < 0.85 ? 'niedriger' : 'aehnlich') : null,
+      keinGewinn: !peOk && k.epsTTM !== undefined && !(k.epsTTM > 0),
+      umsatzArt: k.revKind === 'ertraege' ? 'Die Erträge' : k.revKind === 'beitraege' ? 'Die Beitragseinnahmen' : 'Der Umsatz', plural,
+      wachstum: gr === null ? null : `${nf(Math.abs(gr), 1)} %`, richtung: gr === null ? null : Math.abs(gr) < 1 ? 'flat' : gr > 0 ? 'up' : 'down',
+      marge: Number.isFinite(k.margin) ? `${nf(k.margin * 100, 1)} %` : null,
+      rating: h.rating ?? null, ausblick: h.rating && h.outlook ? h.outlook : null,
+      lev: !h.rating || !Number.isFinite(k.lev) || k.bank ? null : k.lev <= 0.05 ? 'bar' : nf(k.lev, 1),
+      quartal: cq && Number.isFinite(cq.stock) ? {
+        aktie: `${nf(Math.abs(cq.stock), 1)} %`, plus: cq.stock >= 0, indexName: p.indexName ?? null,
+        index: Number.isFinite(cq.index) ? pctTxt(cq.index, 1) : null, branche: Number.isFinite(cq.index) && Number.isFinite(cq.sector) ? pctTxt(cq.sector, 1) : null,
+      } : null,
+      divRendite: Number.isFinite(k.divYield) && k.divYield > 0 ? `${nf(k.divYield * 100, 1)} %` : null,
+      risikoT: risks.length ? risks.join(', ') : null,
+    };
+  }
+
+  /** Offline-Fazit je Firma und Handelstag (fest, damit die Seite beim Neuladen nicht springt); null ohne Text */
+  #offFazit(pkg, key) {
+    if (this.offFazits.has(key)) return this.offFazits.get(key);
+    const text = offRender(this.g, P_FAZIT, this.fazitData(pkg), { key })?.text ?? null;
+    if (text && ADVICE_RE.test(text)) return null;
+    this.offFazits.set(key, text);
+    while (this.offFazits.size > FAZIT_KEEP) this.offFazits.delete(this.offFazits.keys().next().value);
+    return text;
+  }
+
   /** Fazit für ein Paket: gespeichertes Modell-Fazit des Tages, sonst Vorlage (und ggf. Anfrage im Hintergrund) */
   fazit(pkg) {
     if (this.cfg.prtFazit === false) return null;
     const key = `${pkg.symbol}|${pkg.day}`;
     const saved = this.fazits.get(key);
     if (saved?.by === 'ki') return { text: saved.text, by: 'ki', pending: false };
-    const text = this.template(pkg);
+    const text = this.#offFazit(pkg, key) ?? this.template(pkg);
     const pending = this.#order(pkg, key, text);
     return { text, by: 'vorlage', pending };
   }

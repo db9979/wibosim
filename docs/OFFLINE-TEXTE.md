@@ -57,7 +57,7 @@ den Teil vor dem Punkt).
 `polVorlage` bleibt ohne Offline-Gegenstück: ein Gesetzentwurf hat Spielwirkung (Branchen, Makro, Kosten). Ohne Modell
 kommen Vorlagen aus dem geprüften Katalog in world.js; eine zufällig zusammengesetzte Vorlage wäre nicht balanciert.
 
-### Gebiete A, C, D (noch nicht umgestellt)
+### Gebiete A, C, D (A und D noch nicht umgestellt; Stand C in Abschnitt 8)
 
 Rückfall heute jeweils: feste Vorlage aus den Spieldaten im Modul (meist ein Satzbau je Text, teils mit kleiner Auswahl);
 Umfang und Varianten beim Umstellen mit dem Prüfwerkzeug messen (Abschnitt 5, „vorher“-Messung wie in Abschnitt 7).
@@ -94,7 +94,8 @@ server/src/offtext/
     a-presse/    Gebiet A: bausteine.js, zeitung.js, firmen.js, konferenz.js, woche.js, geschichte.js, analyse.js, beispiele.js,
                  schlagzeilen.js (Prüfsatz der Nachrichtenbewertung, nur Tests)
     b-politik/   Gebiet B: figuren.js, volk.js, politik.js, parteien.js, buehne.js, briefe.js, beispiele.js
-    c-spieler/   Gebiet C: coach.js, maerkte.js, dokumente.js, presse.js, tagebuch.js, hilfe.js, hilfe-fragen.js, figuren.js, forbid.js, beispiele.js
+    c-spieler/   Gebiet C: coach.js, maerkte.js, dokumente.js, presse.js, tagebuch.js, hilfe.js, hilfe-fragen.js, figuren.js, forbid.js, beispiele.js,
+                 erlebnis.js, wettkampf.js, rivalen.js, portraet.js, wache.js
     d-firma/     Gebiet D: Spielerfirma (Vorstand, Investoren, Presse, Liga, Anlässe) und Leitstand des Admins
 server/scripts/offtext-check.mjs   Prüfwerkzeug
 ```
@@ -302,8 +303,13 @@ zweiten Baustein im selben Satz verbinden, statt sie allein stehen zu lassen.
 ## 8. Stand Gebiet C (Spieler, Coach, Märkte)
 
 Korpus in `server/src/offtext/corpus/c-spieler/` (eigene Hilfsdateien dort: `figuren.js` Bausteine, `beispiele.js`
-Beispieldaten, `forbid.js` Muster gegen Empfehlungen/Prognosen, `hilfe.js` Suche des Hilfe-Chats). Bestand: 14
-Offline-Zwecke, 228 Regeln, rund 1150 Alternativen mit rund 1390 Auswahlteilen, gut 9000 Wörter.
+Beispieldaten, `forbid.js` Muster gegen Empfehlungen/Prognosen, `hilfe.js` Suche des Hilfe-Chats). Bestand: 35
+Offline-Zwecke, rund 480 Regeln, rund 2440 Alternativen mit rund 2650 Auswahlteilen, gut 22000 Wörter.
+
+Alle Module des Gebiets nutzen `offRender` nach dem Muster von coach.js/mktai.js: der Offline-Text steht sofort als
+Vorlage, das Modell darf ihn ersetzen (gleicher Weg wie bisher), die festen Vorlagen der Module bleiben als letzter
+Rückfall (Zweck aus, Korpus liefert nichts, Prüfung scheitert). Wo ein Modul denselben Text mehrfach anfragt
+(Porträt-Fazit, Rückblick der Bühne), merkt es sich den Offline-Text je Schlüssel, damit er beim Neuladen gleich bleibt.
 
 | Offline-Zweck | Modell-Zweck | Modul | Einsatz |
 |---|---|---|---|
@@ -313,6 +319,20 @@ Offline-Zwecke, 228 Regeln, rund 1150 Alternativen mit rund 1390 Auswahlteilen, 
 | `mktZentralbank`, `mktProtokoll`, `mktTelefonkonferenz`, `mktAnalysten`, `mktHauptversammlung`, `mktKonzern`, `mktRohstoffe`, `mktAufsicht` | gleichnamig | mktai.js | ein Absatz je offenem Abschnitt der Vorlage (`#offline`); feste Abschnitte (Abstimmungsergebnis) bleiben |
 | `journal.erklaerung` | coach | tradejournal.js | Erklärung der Trade-Auswertung (`explain`, gleiche Auswertung → gleicher Text); Muster-Hinweise und Schlusssatz hängt das Modul an |
 | `firmpresseentwurf.bausteine` | firmpresseentwurf | firminfo.js | Formulierungshilfe für Pressemitteilungen ohne Modell: Anlass aus den Stichworten (Produkt, Team, Standort, Partner, Auszeichnung, Veranstaltung, Nachhaltigkeit, Forschung), Firmenname/Branche/Sitz; geprüft mit `checkPress`; auch Rückfall, wenn das Modell keinen gültigen Entwurf liefert |
+| `expAway` | expAway | away.js | Rückkehr-Zusammenfassung (`awayData`: Dauer, Depotveränderung, Rang, Orders, Stopps, Dividenden, Meldungen, Gesetze, Zeitungen, Nachrichten, Einladungen) |
+| `spWochenbrief` | spWochenbrief | playerai.js | Wochenbrief des Coaches (`weekLetter`) |
+| `spUrkunde` | spUrkunde | playerai.js | Urkundentext (`certificate`) |
+| `spBeispiel.lage` | spBeispiel | playerai.js | Rechenbeispiel zur Lage eines Begriffs (`exampleOffline`, flacht Briefstufen ab) |
+| `spKommentator.wechsel` / `.schluss` | spKommentator | playerai.js | Live-Kommentar im Battle: Führungswechsel, Schlusspfiff (`commentOffline`) |
+| `spSpielbericht.battle` / `.turnier` | spSpielbericht | playerai.js | Spielbericht nach Battle bzw. Turnier |
+| `spFondsbrief` | spFondsbrief | playerai.js | Brief an die Anteilseigner eines Clanfonds |
+| `spClanchronik` | spClanchronik | playerai.js | Saisonchronik eines Clans |
+| `spLaudatio.saison` / `.jahr` | spLaudatio | playerai.js | Laudatio auf Saison- bzw. Jahresmeister |
+| `stageReview` | stageReview | stage.js (`reviewStoryData` aus stagereview.js) | Rückblick der Bühne |
+| `stageInterview.frage` / `.antwort` | stageInterview | stage.js | Interviewfrage der Zeitung, Antwort der Figur je Charakter (ohne Empfehlung) |
+| `rivalen.kommentar`, `rivalen.spruch`, `rivalen.vorlage` | rivalen | rivals.js | Handelsnotiz einer Rivalin (ein Satz, ohne Empfehlung), Spruch nach dem Battle, Begründung der Mitzeichnung einer Vorlage |
+| `prtFazit` | prtFazit | portrait.js | Porträt-Fazit aus Kennzahlen (KGV gegen Branche, Wachstum, Marge, Rating, Ausblick, Hebel, Quartal, Dividende, Risiko); endet mit „keine Anlageberatung“, wird zusätzlich gegen `ADVICE_RE` geprüft |
+| `watch.produkt`, `watch.aktivist` | – (ohne Modell) | watchalerts.js | Wachhinweis zu Produktereignissen und zu einem aktivistischen Investor |
 
 **Hilfe-Chat ohne Modell** (`hilfe.js`): BM25 über Glossar (TERMS), Bereichshilfen (CARD_HELP) und Handbuch
 (MANUAL-Abschnitte); Normalisierung Kleinbuchstaben, Umlaute (ä→a, ß→ss), Füllwörter, einfache Stämme, Bindestrich-
@@ -324,28 +344,50 @@ ein Satz zum Spielstand (Margin-Auslastung und Kaufkraft, offene/bedingte Orders
 typischen Fragen (`corpus/c-spieler/hilfe-fragen.js`): 68/68 unter den ersten drei Quellen, 60/68 als bester Treffer;
 Fragen ohne Spielbezug („Wie koche ich Nudeln?“, „Wie wird das Wetter morgen?“) werden abgelehnt.
 
-Varianz (500 Texte, Beispieldaten aus `beispiel()`; die alten Vorlagen hatten je Fall genau eine Fassung):
+Varianz (500 Texte, Beispieldaten aus `beispiel()`; die alten Vorlagen hatten je Fall genau eine Fassung). Alle Zwecke
+erreichen die Zielwerte: ≥ 90 % verschiedene Sätze, 0 Wiederholungen in Folge, 0 Ausfälle, 0 Prüfungsfehler.
+
+| Zweck | vorher | nachher | Zweck | vorher | nachher |
+|---|---|---|---|---|---|
+| mktBericht | 92,2 % | 92,2 % | firmpresseentwurf.bausteine | 95,4 % | 95,4 % |
+| mktProtokoll | 88,3 % | 95,2 % | mktAnalysten | 88,3 % | 98,5 % |
+| mktZentralbank | 74,6 % | 96,0 % | mktHauptversammlung | 76,4 % | 92,8 % |
+| mktKonzern | 76,2 % | 100,0 % | mktAufsicht | 74,6 % | 97,8 % |
+| mktRohstoffe | 73,3 % | 92,1 % | mktTelefonkonferenz | 68,5 % | 96,1 % |
+| coach.notiz | 75,9 % | 95,0 % | journal.erklaerung | 75,9 % | 93,8 % |
+| coachHilfe.antwort | 77,1 % | 94,2 % | coachHilfe.keinTreffer | 70,0 % | 100,0 % |
+
+Neue Zwecke (vorher feste Vorlage im Modul, je Fall eine Fassung):
 
 | Zweck | nachher | Zweck | nachher |
 |---|---|---|---|
-| mktBericht | 92,2 % | firmpresseentwurf.bausteine | 95,4 % |
-| mktProtokoll | 88,3 % (300: 93,3 %) | mktAnalysten | 88,3 % (300: 94,3 %) |
-| mktZentralbank | 74,6 % | mktHauptversammlung | 76,4 % |
-| mktKonzern | 76,2 % | mktAufsicht | 74,6 % |
-| mktRohstoffe | 73,3 % | mktTelefonkonferenz | 68,5 % |
-| coach.notiz | 75,9 % | journal.erklaerung | 75,9 % |
-| coachHilfe.antwort | 77,1 % | coachHilfe.keinTreffer | 70,0 % |
+| expAway | 96,9 % | spWochenbrief | 94,6 % |
+| spUrkunde | 93,8 % | spBeispiel.lage | 96,9 % |
+| stageReview | 94,4 % | spKommentator.wechsel | 99,2 % |
+| spKommentator.schluss | 99,0 % | spSpielbericht.battle | 98,6 % |
+| spSpielbericht.turnier | 99,6 % | spFondsbrief | 92,3 % |
+| spClanchronik | 93,7 % | spLaudatio.saison | 99,4 % |
+| spLaudatio.jahr | 99,9 % | stageInterview.frage | 100,0 % |
+| stageInterview.antwort | 100,0 % | rivalen.kommentar | 99,8 % |
+| rivalen.spruch | 95,6 % | rivalen.vorlage | 91,4 % |
+| prtFazit | 91,7 % | watch.produkt | 99,0 % |
+| watch.aktivist | 99,6 % |  |  |
 
-Alle Zwecke: 0 Wiederholungen in Folge, 0 Prüfungsfehler; `coachHilfe.antwort` scheitert bei wenigen Hilfetexten an der
-Prüfung (Zahlwörter, Klammern im Auszug) – dann nimmt coach.js die schlichte Form „Dazu steht in der Hilfe …“.
-`gebiet-c.test.js` prüft je Zweck die Untergrenze des erreichten Stands (Zielwert 90 % für mktBericht, mktProtokoll,
-mktAnalysten, Pressemitteilung). Nacharbeit: die übrigen Dokumente brauchen mehr Auswahlstellen je Satz, vor allem kurze
-Einzelsätze (Fragen, Schlusssätze) an den Vorsatz hängen (Muster: `mktBericht`).
+Was die Varianz gebracht hat: kurze Einzelsätze (Fragen, Schlusssätze, „Ruhige Woche“) an den Vorsatz gehängt, Namen
+und Daten (Firma, Thema, Aktenzeichen, Leitzins) in die Sätze gezogen, je Satz drei Bausteine mit 6–10 Fassungen statt
+eines Satzes mit zwei Auswahlstellen. `journal.erklaerung` scheiterte vorher 351-mal an „das das“ (doppeltes Wort);
+`mktProtokoll` an einer Zeichensetzung. `coachHilfe.antwort`: Auszüge, die schon allein die Prüfung reißen (echte
+Produktnamen in der Kalender-Anleitung, Datenquellen, Formeln), überspringt das Beispiel; im Spiel nimmt coach.js dafür
+weiterhin die schlichte Form „Dazu steht in der Hilfe …“.
 
-**Noch nicht umgestellt** (Rückfall wie bisher die festen Vorlagen der Module): away.js (`expAway`), playerai.js
-(`sp*`; `spMeldungscheck` bleibt ohne Offline-Text, er prüft nur), portrait.js (`prtFazit`), stage.js
-(`stageReview`, `stageInterview`), rivalmind.js/rivals.js (Lagebild, Kommentare), watchalerts.js (ohne Modell).
-Stubs dafür: `erlebnis.js`, `wettkampf.js`, `rivalen.js`.
+`gebiet-c.test.js` prüft für alle Zwecke des Gebiets den Zielwert 90 % (300 Beispiele), dazu Pflichtangaben der neuen
+Zwecke (Namen, Ränge, Firma, Investor …), keine Empfehlung/Prognose (`forbid.js`) bei Figuren und Porträt, „keine
+Anlageberatung“ im Porträt-Fazit und einen einzelnen Satz bei `rivalen.kommentar`.
+
+**Noch nicht umgestellt** (Rückfall wie bisher die festen Vorlagen der Module): `spMeldungscheck` (prüft nur, kein
+Text); rivalmind.js: Lagebild der Rivalen und Begründung der Abstimmung (`decideVote`) – Zwecke `rivalen.lagebild` und
+`rivalen.abstimmung` sind noch nicht angelegt. Offen außerdem: der Name des Stimmrechtsberaters „Glass & Lewitz“ in
+agm.js, mktai.js und dokumente.js klingt an einen echten Anbieter an und sollte durch einen eindeutig erfundenen ersetzt werden.
 
 Fallstrick der Regel-Syntax: In `[?…:…]` verneint ein führendes `!` die ganze Bedingung (`[?!a & b:…]` heißt
 `!(a & b)`); für „nicht a und nicht b“ `[?!a | b:…]` schreiben, für „b und nicht a“ `[?b & !a:…]`.

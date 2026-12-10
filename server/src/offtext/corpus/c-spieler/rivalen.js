@@ -1,1 +1,244 @@
-export const RIVALEN_ZWECKE = {};
+// Gebiet C – Rivalen: Sätze der acht Rivalen-Figuren (rivals.js CHARACTERS) im Ton ihres Charakters.
+//   stageInterview.frage / .antwort  Interview nach großem Tagesgewinn oder -verlust (stage.js, stageinterview.js)
+//   rivalen.kommentar               Kommentar zum eigenen Handel (rivals.js #say)
+//   rivalen.spruch                  Spruch nach dem Battle an den Gegner (rivals.js onBattleEnd)
+//   rivalen.vorlage                 Satz beim Mitzeichnen einer Gesetzesvorlage (rivals.js, Politik)
+// Die Figuren sprechen nur über ihr eigenes Depot und ihre eigene Haltung, nie als Rat an andere: keine Kauf- oder
+// Verkaufsaufforderung, kein Kursziel, keine Vorhersage (forbid.js). Alle Personen und Medien sind erfunden.
+import { dice, FIRMEN, spieler, MODI, nf, sp } from './beispiele.js';
+import { RIVALEN } from './figuren.js';
+import { FORBID } from './forbid.js';
+
+const J = (x) => JSON.stringify(x);
+const OUTLETS = ['Parkettfunk Wiborien', 'Börsenmagazin Kurswechsel', 'Wiborischer Wirtschaftskanal', 'Tagesblatt Handelsplatz'];
+const NAMEN = { max: 'Max Momentum', doris: 'Doris Dividende', nina: 'Nina Newsflash', kurt: 'Kurt Kontra', rita: 'Rita Rohstoff', stefan: 'Stefan Strippe', viktor: 'Viktor Value', ingrid: 'Ingrid Index' };
+const charVars = (c) => Object.fromEntries(RIVALEN.map((k) => [`c_${k}`, (RIVALEN.includes(c) ? c : 'ingrid') === k]));
+
+// ==================================================================== Interview: Frage
+const FRAGE = {
+  text: [{ if: 'gain', t: ['<qGain>'] }, { if: '!gain', t: ['<qLoss>'] }],
+  anrede: ['{name}', '{name}, Sie sind heute Gesprächsstoff am Parkett', '{name}, schön, dass Sie Zeit haben', '{name}, danke für das Gespräch', '{name}, eine Frage vorweg', '{name}, ganz direkt gefragt'],
+  gPlus: ['Plus {pct} an einem Tag', '{pct} Tagesgewinn', 'heute {pct} im Plus', 'ein Tag mit {pct} mehr im Depot', 'Ihr Depot legt heute {pct} zu', 'ein Sprung um {pct} an einem Tag', '{pct} Zuwachs bis zum Nachmittag'],
+  gMinus: ['Minus {pct} an einem Tag', '{pct} Tagesverlust', 'heute {pct} im Minus', 'ein Tag mit {pct} weniger im Depot', 'Ihr Depot verliert heute {pct}', 'ein Rückgang um {pct} an einem Tag', '{pct} weniger bis zum Nachmittag'],
+  topG: [{ if: 'top', t: [', vor allem dank {top}', ' – und {top} spielt dabei eine große Rolle', ', getragen von {top}', ''] }, { if: '!top', t: ['', ' – und das fast ohne große Einzelposition'] }],
+  topL: [{ if: 'top', t: [', vor allem wegen {top}', ' – und {top} ist mittendrin', ', und {top} zieht kräftig mit', ''] }, { if: '!top', t: ['', ' – und das ohne große Einzelposition'] }],
+  fragG: ['was ist Ihr Geheimnis', 'wie haben Sie das gemacht', 'wie fühlt sich das an', 'was steckt dahinter', 'ist das Glück oder Können', 'ist das Strategie oder Zufall', 'feiern Sie schon', 'haben Sie damit gerechnet', 'wie erklären Sie das unseren Leserinnen und Lesern'],
+  fragL: ['wie geht es Ihnen', 'was ist schiefgelaufen', 'wie erklären Sie das', 'wie reagieren Sie', 'zweifeln Sie an Ihrem Stil', 'ist das Zeit für einen Strategiewechsel', 'schlafen Sie heute ruhig', 'was lernen Sie daraus', 'bleiben Sie Ihrem Stil treu'],
+  qGain: ['<anrede>: <gPlus><topG> – <fragG>?', '<anrede> – <gPlus><topG>: <fragG>?'],
+  qLoss: ['<anrede>: <gMinus><topL> – <fragL>?', '<anrede> – <gMinus><topL>: <fragL>?'],
+};
+
+// ==================================================================== Interview: Antwort (je Figur, Gewinn/Verlust)
+const ANTWORT = {
+  text: ['<a1>; <a2>.', '<a1> – <a2>.'],
+  pos: [{ if: 'top', t: ['{top}', 'meine Position in {top}', 'mein Anteil an {top}'] }, { if: '!top', t: ['mein Depot', 'meine Aufstellung', 'meine Strategie'] }],
+  a1: [
+    { if: 'c_max & gain', t: [
+      '[Wer zögert, verliert|Tempo ist alles|Der Trend war mein Freund|Mut zahlt sich aus] – [<pos> hat geliefert|ich war bei <pos> früh dabei|<pos> lief genau in meine Richtung]',
+      '[Satte {pct} an einem Tag|Plus {pct}|Heute {pct} mehr]: [Das ist mein Spiel|So mag ich die Börse|Genau dafür stehe ich morgens auf], und [<pos> war der Motor|<pos> hat den Unterschied gemacht|ohne <pos> wäre es weniger gewesen]',
+    ] },
+    { if: 'c_max & !gain', t: [
+      '[Hohes Risiko, hohe Ausschläge|Wer laut spielt, fällt auch mal laut|Das gehört zu meinem Stil] – [heute hat mich <pos> erwischt|<pos> lief gegen mich|{pct} weniger, das tut kurz weh]',
+      '[Heute {pct} Minus|Ein Tag mit {pct} weniger|Minus {pct}]: [Passiert|Abgehakt|Kurz ärgern, dann weiter], [<pos> war heute nicht mein Freund|bei <pos> lag ich daneben|<pos> hat mir die Bilanz verhagelt]',
+    ] },
+    { if: 'c_doris & gain', t: [
+      '[Geduld zahlt sich aus|Ich freue mich, aber ich bleibe ruhig|Solide Arbeit trägt Früchte] – [<pos> ist kein Strohfeuer|<pos> war eine ruhige Wahl|bei <pos> habe ich nichts überstürzt]',
+      '[Ein Tag mit {pct} mehr ist schön|Ein Plus von {pct} nehme ich gern|Heute {pct} mehr, wie erfreulich], [aber wichtiger sind mir die laufenden Dividenden|doch ich messe in Jahren, nicht in Tagen|und trotzdem bleibt meine Reserve unangetastet]',
+    ] },
+    { if: 'c_doris & !gain', t: [
+      '[Ein schlechter Tag ist noch keine schlechte Anlage|Schwankungen gehören dazu|Ich gerate nicht in Panik] – [{pct} weniger lassen mich ruhig schlafen|<pos> bleibt, wie es ist|meine Reserve ist da, die Nerven auch]',
+      '[Minus {pct}|Heute {pct} weniger|Ein Tag mit {pct} Minus], [das ist ärgerlich|das notiere ich mir|das gehört zum Geschäft], [aber hektisch werde ich deswegen nicht|doch meine Dividendenwerte zahlen weiter|und morgen ist auch noch ein Tag]',
+    ] },
+    { if: 'c_nina & gain', t: [
+      '[Meldung gelesen, gehandelt, fertig|Information ist alles|Wer zuerst liest, hat mehr vom Tag] – [bei <pos> war ich schneller als die anderen|<pos> war mein schnellster Treffer|heute hatte ich die Nachricht zuerst]',
+      '[Heute {pct} Plus|Satte {pct} an einem Tag|Ein Plus von {pct}]: [Das war Lesegeschwindigkeit|Das war ein schneller Daumen|Das waren die Eilmeldungen von heute], [und <pos> hat es mir gedankt|<pos> passte genau ins Bild|der Rest war Timing]',
+    ] },
+    { if: 'c_nina & !gain', t: [
+      '[Die Nachrichtenlage hat sich gedreht|Heute war ich einmal zu schnell|Die Meldung hielt nicht, was sie versprach] – [und ich stand bei <pos> auf der falschen Seite|<pos> hat es mir gezeigt|{pct} weniger sind die Quittung]',
+      '[Minus {pct}|Heute {pct} weniger|Ein Tag mit {pct} Minus]: [Passiert, wenn man schnell ist|Das ist der Preis für Tempo|Gehört zu meinem Stil], [und <pos> war heute der Haken|<pos> hat mich ausgebremst|morgen kommen neue Meldungen]',
+    ] },
+    { if: 'c_kurt & gain', t: [
+      '[Alle sind weggelaufen, ich bin geblieben|Die Herde lag wieder falsch|Gegen den Strom ist mein Strom] – [<pos> war mein Beweis|<pos> hat mir recht gegeben|{pct} mehr sprechen für sich]',
+      '[Heute {pct} Plus|Ein Plus von {pct}|Satte {pct} an einem Tag]: [Ich habe nur gegen die Stimmung gehalten|Ich habe mich nicht von der Menge treiben lassen|Ich war wieder einmal auf der anderen Seite], [und <pos> hat es bestätigt|<pos> war der Lohn|bei <pos> sieht man es]',
+    ] },
+    { if: 'c_kurt & !gain', t: [
+      '[Der Markt bleibt länger irrational, als man denkt|Gegen den Strom schwimmen kostet manchmal Kraft|Die Herde hatte heute die Oberhand] – [<pos> hat mich {pct} gekostet|bei <pos> halte ich trotzdem dagegen|aufgeben werde ich nicht]',
+      '[Minus {pct}|Heute {pct} weniger|Ein Tag mit {pct} Minus]: [Das nehme ich in Kauf|Das ist der Preis meiner Haltung|Ich bleibe bei meiner Sicht], [auch wenn <pos> heute gegen mich lief|<pos> ändert daran nichts|die Menge irrt auch mal lange]',
+    ] },
+    { if: 'c_rita & gain', t: [
+      '[Das große Bild stimmt|Makro schlägt Rauschen|Zinsen, Inflation, Rohstoffe – mein Modell lag richtig] – [<pos> passte genau hinein|{pct} sind die Bestätigung|bei <pos> sieht man es heute]',
+      '[Heute {pct} Plus|Ein Plus von {pct}|Satte {pct} an einem Tag]: [Das ist kein Zufall, das ist Konjunktur|Das kommt vom Blick auf die großen Linien|Das zeigt, dass meine Annahmen tragen], [und <pos> war der Baustein dazu|<pos> spiegelt das wider|der Rest folgt den Daten]',
+    ] },
+    { if: 'c_rita & !gain', t: [
+      '[Kurzfristig regiert der Zufall|Die Daten waren heute gegen mich|Ein Tag ist kein Konjunkturzyklus] – [<pos> hat {pct} gekostet|bei <pos> prüfe ich meine Annahmen|mein Bild der Wirtschaft hat sich nicht geändert]',
+      '[Minus {pct}|Heute {pct} weniger|Ein Tag mit {pct} Minus]: [Ich prüfe meine Annahmen – in Ruhe|Das notiere ich im Modell|Kein Grund, das große Bild zu verwerfen], [auch wenn <pos> heute schwach war|<pos> war heute der Ausreißer|die Zinsen bleiben mein Kompass]',
+    ] },
+    { if: 'c_stefan & gain', t: [
+      '[Politik bewegt Märkte|Wer das Parlament liest, liest die Kurse|Gute Vorbereitung zahlt sich aus] – [<pos> hat davon profitiert|bei <pos> war ich vorbereitet|{pct} sind das Ergebnis]',
+      '[Heute {pct} Plus|Ein Plus von {pct}|Satte {pct} an einem Tag]: [Gute Beziehungen und gute Vorbereitung|Ich verfolge jede Lesung|Ich sitze nah an den Entscheidungen] – [mehr verrate ich nicht|<pos> spricht für sich|den Rest dürfen Sie sich denken]',
+    ] },
+    { if: 'c_stefan & !gain', t: [
+      '[Auch in der Politik verliert man mal eine Abstimmung|Gegenwind aus dem Parlament|Heute lief die Debatte anders als gedacht] – [<pos> hat das zu spüren bekommen|{pct} weniger sind die Quittung|ich bleibe am Ball]',
+      '[Minus {pct}|Heute {pct} weniger|Ein Tag mit {pct} Minus]: [Die nächste Lesung kommt bestimmt|Mehrheiten ändern sich|Politik ist ein langes Spiel], [und <pos> bleibt Teil meines Plans|<pos> war heute nur Kollateralschaden|ich arbeite schon an der nächsten Vorlage]',
+    ] },
+    { if: 'c_viktor & gain', t: [
+      '[Bewertung schlägt Bauchgefühl|Geduld und eine saubere Rechnung|Ich halte nur, was unter Wert war] – [<pos> war zu billig, jetzt sieht es auch der Markt|<pos> hat aufgeholt|{pct} sind die Belohnung]',
+      '[Heute {pct} Plus|Ein Plus von {pct}|Satte {pct} an einem Tag]: [Das ist Rechnen, nicht Raten|Das ist der Lohn der Geduld|Das Kurs-Gewinn-Verhältnis hat gesprochen], [<pos> zeigt es heute deutlich|und <pos> war der Kern|der Rest ist Wartezeit]',
+    ] },
+    { if: 'c_viktor & !gain', t: [
+      '[Kurzfristig ist die Börse eine Abstimmungsmaschine|Billig kann noch billiger werden|Ein Tag ändert keinen inneren Wert] – [<pos> bleibt für mich, was es war|ich rechne nach und warte|{pct} weniger ändern meine Rechnung nicht]',
+      '[Minus {pct}|Heute {pct} weniger|Ein Tag mit {pct} Minus]: [Langfristig zählt der Wert|Ich rechne lieber zweimal|Ungeduld ist der teuerste Fehler], [auch bei <pos>|gerade bei <pos>|und das gilt für <pos> genauso]',
+    ] },
+    { if: 'c_ingrid & gain', t: [
+      '[Ich habe heute gar nichts gemacht|Breit gestreut, ruhig geschlafen|Nichts tun ist meine Strategie] – [der Markt hat den Rest erledigt|{pct} kamen ganz von allein|<pos> ist nur ein Teil davon]',
+      '[Heute {pct} Plus|Ein Plus von {pct}|Satte {pct} an einem Tag]: [Das war der ganze Markt, nicht ich|Ich habe nicht einmal hingesehen|Dafür musste ich nichts tun], [und <pos> lief einfach mit|so funktioniert Streuung|morgen schaue ich vielleicht wieder hin]',
+    ] },
+    { if: 'c_ingrid & !gain', t: [
+      '[Der ganze Markt fällt, mein Depot fällt mit|Langfristig gewinnt der Markt, heute ist kurzfristig|Schwankungen sind der Eintrittspreis] – [{pct} weniger, na und|<pos> gehört dazu|ich schaue morgen wieder hin, vielleicht]',
+      '[Minus {pct}|Heute {pct} weniger|Ein Tag mit {pct} Minus]: [Da tue ich, was ich immer tue: nichts|Ich bleibe gelassen|Das gleicht sich über die Jahre aus], [auch <pos> ändert daran nichts|<pos> inklusive|und mein Tee wird trotzdem warm]',
+    ] },
+  ],
+  a2: [
+    { if: 'gain', t: ['[mein Stil bleibt, wie er ist|ich bleibe bei meiner Linie|am Ansatz ändere ich nichts|ich mache weiter wie bisher|abheben werde ich nicht|ich bleibe auf dem Teppich], [denn|ganz einfach:|mein Motto:|wie immer:] <ichGain>', '<ichGain>[ – das bleibt mein Motto| – daran ändert auch {pct} nichts| – so einfach ist das|, mehr steckt nicht dahinter]'] },
+    { if: '!gain', t: ['[mein Stil bleibt, wie er ist|ich bleibe bei meiner Linie|am Ansatz ändere ich nichts|ich mache weiter wie bisher|umwerfen lasse ich mich nicht|ich bleibe gelassen], [denn|ganz einfach:|mein Motto:|wie immer:] <ichLoss>', '<ichLoss>[ – das bleibt mein Motto| – daran ändern auch {pct} nichts| – so einfach ist das|, mehr gibt es nicht zu sagen]'] },
+  ],
+  ichGain: [
+    { if: 'c_max', t: ['Tempo und Mut', 'wer stillsteht, verliert', 'nur noch eine Spur lauter', 'Applaus nehme ich mit'] },
+    { if: 'c_doris', t: ['Qualität und Geduld', 'die Porzellankiste bleibt heil', 'langsam, aber sicher', 'ohne Hektik'] },
+    { if: 'c_nina', t: ['lesen, entscheiden, handeln', 'die nächste Eilmeldung wartet schon', 'schnell bleiben', 'Nachrichten zuerst'] },
+    { if: 'c_kurt', t: ['gegen die Herde', 'die Menge darf gern weiter laufen', 'ich höre auf mich, nicht auf die anderen', 'Widerspruch ist mein Handwerk'] },
+    { if: 'c_rita', t: ['das große Bild zählt', 'Zinsen zuerst', 'das Modell entscheidet', 'Daten statt Stimmung'] },
+    { if: 'c_stefan', t: ['das Parlament im Blick', 'gute Vorbereitung', 'Politik ist mein Werkzeug', 'die nächste Debatte kommt'] },
+    { if: 'c_viktor', t: ['rechnen statt raten', 'der Wert zählt', 'Geduld ist mein Vorteil', 'erst die Bilanz, dann der Rest'] },
+    { if: 'c_ingrid', t: ['breit gestreut', 'Ruhe im Depot', 'möglichst wenig tun', 'der Markt arbeitet für mich'] },
+  ],
+  ichLoss: [
+    { if: 'c_max', t: ['ein Rückschlag bremst mich nicht', 'wer nicht wagt, gewinnt auch nicht', 'das hole ich mir zurück', 'Risiko ist mein Revier'] },
+    { if: 'c_doris', t: ['Panik ist kein Plan', 'die Reserve hält', 'gute Werte bleiben gute Werte', 'ich verliere nicht die Ruhe'] },
+    { if: 'c_nina', t: ['die nächste Meldung kommt bestimmt', 'Tempo hat seinen Preis', 'aus Fehlern lerne ich schnell', 'ich lese einfach weiter'] },
+    { if: 'c_kurt', t: ['recht behalten dauert manchmal', 'ich halte dagegen', 'die Herde irrt nicht ewig', 'aufgeben ist nicht mein Stil'] },
+    { if: 'c_rita', t: ['ich prüfe meine Annahmen in Ruhe', 'Rauschen ist kein Signal', 'die Konjunktur denkt in Quartalen', 'das Modell bekommt ein Update, kein neues Fundament'] },
+    { if: 'c_stefan', t: ['die nächste Lesung kommt', 'Mehrheiten sind beweglich', 'ich bleibe am Ball', 'Politik vergisst schnell'] },
+    { if: 'c_viktor', t: ['der innere Wert ändert sich nicht über Nacht', 'ich rechne nach und warte', 'Geduld ist billiger als Hektik', 'die Bilanz zählt, nicht der Tag'] },
+    { if: 'c_ingrid', t: ['nichts tun bleibt die Strategie', 'langfristig zählt anderes', 'ich schaue in einem Jahr wieder hin', 'Gelassenheit kostet nichts'] },
+  ],
+};
+
+// ==================================================================== Kommentar zum eigenen Handel
+const KOMM = {
+  text: ['<k1>.'],
+  k1: [
+    { if: 'c_max & buy', t: ['{s} läuft[, und ich bin dabei|, ich springe auf|, also rein] – [der Trend ist mein Freund|wer zögert, verliert|volle Fahrt voraus|Tempo zählt]', '[Rein in {s}|{s} ist jetzt in meinem Depot|Position in {s} eröffnet] – [der Trend zeigt nach oben, und ich fahre mit|Tempo zählt|ich mag, was ich sehe|wer zögert, verliert]'] },
+    { if: 'c_max & sell', t: ['{s} verliert an Schwung[, also raus und weiter|, Position geschlossen|, ich bin weg] – [der nächste Trend wartet|kein Platz für Sentimentalitäten|Tempo zählt]', '[Gewinne laufen lassen, aber nicht bei {s}|Bei {s} ist die Luft raus|{s} lahmt] – [Position zu|ich bin draußen|weiter zum nächsten Trend]'] },
+    { if: 'c_max & short', t: ['{s} geht runter, und ich [verdiene mit|bin auf der anderen Seite|wette mit Absicht dagegen] – [Leerverkauf läuft|Short offen|ab geht es]', '[Der Trend bei {s} zeigt nach unten|{s} hat keinen Zug mehr|Bei {s} kippt die Stimmung] – [Leerverkauf eröffnet|ich bin short|Short gesetzt]'] },
+    { if: 'c_doris & buy', t: ['{s} [zahlt verlässlich Dividende|ist ein ruhiger Wert|passt in meine Sammlung] – [ein Stück mehr für mein Depot|ich habe ein paar Anteile dazugenommen|meine Position wächst behutsam]', '[Ruhig bleiben, Qualität sammeln|Langsam, aber sicher|Ohne Hektik]: [{s} liegt jetzt etwas schwerer in meinem Depot|ein paar Anteile {s} mehr|{s} bekommt einen Platz mehr]'] },
+    { if: 'c_doris & !buy', t: ['Bei {s} [nehme ich einen Teil des Gewinns mit|reduziere ich behutsam|trenne ich mich von einem Teil] – [Vorsicht ist die Mutter der Porzellankiste|man muss nicht alles ausreizen|die Reserve freut sich|ganz ohne Hektik]'] },
+    { if: 'c_nina & buy', t: ['[?n:„{n}“ – das passt zu {s}][?!n:Neue Meldungslage bei {s}], [ich bin dabei|Position offen|schneller als die anderen]', '[Eilmeldung gelesen|Meldung auf dem Schirm|Nachricht verarbeitet], [{s} ist jetzt in meinem Depot|Position in {s} eröffnet|bei {s} bin ich drin][, bevor die anderen aufwachen| – Tempo ist alles|]'] },
+    { if: 'c_nina & sell', t: ['[?n:„{n}“ – das schadet {s}][?!n:Die Nachrichtenlage bei {s} dreht], [also raus|Position zu|ich bin draußen]', '[Schlechte Nachrichten für {s}|Die Meldungen zu {s} kippen|{s} rutscht in die falschen Schlagzeilen] – [ich bin auf der anderen Seite|Position geschlossen|ich ziehe weiter]'] },
+    { if: 'c_nina & short', t: ['[?n:„{n}“ – {s} bekommt Gegenwind][?!n:Die Nachrichtenlage bei {s} dreht], [Leerverkauf läuft|Short offen|ich bin dagegen positioniert]'] },
+    { if: 'c_kurt & buy', t: ['[Alle wollen {s} loswerden|Bei {s} herrscht Panik|Die Herde flieht aus {s}], [dann nehme ich sie|genau meine Lieblingszeit|also halte ich dagegen] – [Übertreibung|Position eröffnet|wie immer gegen den Strom]'] },
+    { if: 'c_kurt & sell', t: ['{s} [ist wieder normal bewertet|hat sich beruhigt|ist zurück auf Normalmaß] – [danke, Herde|Position geschlossen|mein Job ist erledigt]'] },
+    { if: 'c_kurt & short', t: ['{s} [ist heiß gelaufen|glüht vor Euphorie|wird von der Menge gefeiert] – [ich halte dagegen|zu viel Jubel für meinen Geschmack|Short gesetzt]'] },
+    { if: 'c_rita & buy', t: ['[Die Makrolage spricht für {s}|Zinsen und Konjunktur passen zu {s}|Mein Modell sieht {s} im Rückenwind] – [Position aufgebaut|ich bin dabei|{s} kommt ins Depot]'] },
+    { if: 'c_rita & sell', t: ['Bei {s} [hat sich das Bild gedreht|passt das große Bild nicht mehr|sprechen die Daten anders] – [reduziert|Position verkleinert|ich gehe auf Abstand]'] },
+    { if: 'c_rita & short', t: ['[{s} ist aus Makrosicht zu teuer|Das große Bild spricht gegen {s}|Zinsen und Konjunktur arbeiten gegen {s}] – [Short gesetzt|ich halte dagegen|Leerverkauf eröffnet]'] },
+    { if: 'c_stefan & buy', t: ['[Das Parlament hat {s} im Blick|Die Gesetzgebung spielt {s} in die Hände|Politisch passt {s}] – [ich bin vorbereitet|Position aufgebaut|{s} ist jetzt in meinem Depot]'] },
+    { if: 'c_stefan & sell', t: ['Bei {s} [weht politisch Gegenwind|kippt die Mehrheit|wird die Debatte rau] – [Position geschlossen|ich gehe raus|reduziert]'] },
+    { if: 'c_stefan & short', t: ['[Das neue Gesetz trifft {s}|Die Debatte im Parlament geht gegen {s}|Politisch hat {s} schlechte Karten] – [ich halte dagegen|Short gesetzt|Leerverkauf eröffnet]'] },
+    { if: 'c_viktor & buy', t: ['{s} [notiert für meine Rechnung zu günstig|liegt unter meinem fairen Wert|ist nach meiner Bewertung billig] – [Position aufgebaut|Geduld wird belohnt|ich nehme mir Zeit]'] },
+    { if: 'c_viktor & sell', t: ['{s} [hat meinen fairen Wert erreicht|ist für meine Rechnung ausgereizt|ist jetzt voll bewertet] – [Position geschlossen|Rechnung aufgegangen|ich ziehe weiter]'] },
+    { if: 'c_viktor & short', t: ['{s} [ist nach meiner Rechnung klar überbewertet|kostet mehr, als die Bilanz hergibt|ist zu teuer für das, was sie verdient] – [Short gesetzt|ich halte dagegen|Leerverkauf eröffnet]'] },
+    { if: 'c_ingrid & buy', t: ['[Breit streuen, ruhig schlafen|Ein bisschen vom ganzen Markt|Nichts Besonderes, nur Streuung] – [{s} ist nachgefüllt|bei {s} habe ich nachgelegt|{s} gehört eben dazu]'] },
+    { if: 'c_ingrid & !buy', t: ['[Kleines Rebalancing bei {s}|Bei {s} ziehe ich die Gewichtung gerade|{s} war etwas übergewichtet] – [mehr passiert hier nicht|weiter im Ruhemodus|zurück zum Nichtstun]'] },
+  ],
+};
+
+// ==================================================================== Spruch nach dem Battle
+const SPRUCH = {
+  text: ['<sp1>'],
+  sp1: [
+    { if: 'c_max & won', t: ['[Zu langsam, {gegner}|{gegner}, das war zu zahm|Mehr Risiko, {gegner}]! [Nächstes Mal mehr wagen|Ich habe Tempo gemacht|{rMine} gegen {rTheirs} – so sieht Mut aus].', '{rMine} gegen {rTheirs} – [danke für das Duell|gut gespielt|starke Gegenwehr], {gegner}, [aber heute gehörte die Bühne mir|aber Tempo hat gewonnen|doch ich war schneller].'] },
+    { if: 'c_max & !won', t: ['[Glück gehabt, {gegner}|Respekt, {gegner}|Stark gespielt, {gegner}] – [Revanche?|der Markt war heute gegen mich|nächstes Mal drehe ich auf].', '{rMine} gegen {rTheirs} – [das hole ich mir zurück|zu viel riskiert, zu wenig bekommen|heute warst du besser], {gegner}[. Revanche?|].'] },
+    { if: 'c_doris & won', t: ['[Langsam, aber sicher|Ruhe gewinnt|Ohne Hektik] – [danke für das faire Duell, {gegner}|gut gespielt, {gegner}|schön war es, {gegner}] ({rMine} gegen {rTheirs}).'] },
+    { if: 'c_doris & !won', t: ['[Hektik ist nichts für mich|Heute war ich zu vorsichtig|Glückwunsch, {gegner}] – [gut gespielt|verdient gewonnen|ein faires Duell] ({rMine} gegen {rTheirs})[, {gegner}|].'] },
+    { if: 'c_nina & won', t: ['[Information ist alles|Schnell gelesen, schnell gewonnen|Die Meldungen waren auf meiner Seite], {gegner} – [{rMine} gegen {rTheirs}|danke fürs Duell|gern wieder].'] },
+    { if: 'c_nina & !won', t: ['[Die Nachrichtenlage war heute zäh|Heute war ich zu schnell|Glückwunsch, {gegner}] – [{rMine} gegen {rTheirs}|gut gespielt|nächstes Mal lese ich gründlicher][, {gegner}|].'] },
+    { if: 'c_kurt & won', t: ['[Gegen den Strom zu schwimmen zahlt sich aus|Die Herde hat wieder verloren|Widerspruch gewinnt], {gegner} – [{rMine} gegen {rTheirs}|danke für das Duell|nichts für ungut].'] },
+    { if: 'c_kurt & !won', t: ['[Der Markt bleibt länger irrational, als man denkt|Heute hatte die Herde recht|Glückwunsch, {gegner}] – [{rMine} gegen {rTheirs}|gut gespielt|ich bleibe trotzdem bei meiner Sicht][, {gegner}|].'] },
+    { if: 'c_rita & won', t: ['[Das große Bild schlägt das Rauschen|Makro gewinnt|Die Daten waren auf meiner Seite], {gegner} – [{rMine} gegen {rTheirs}|danke für das Duell|gut gespielt].'] },
+    { if: 'c_rita & !won', t: ['[Kurzfristig regiert der Zufall|Heute hat das Rauschen gewonnen|Glückwunsch, {gegner}] – [{rMine} gegen {rTheirs}|ich prüfe meine Annahmen|gut gespielt][, {gegner}|].'] },
+    { if: 'c_stefan & won', t: ['[Gute Vorbereitung zahlt sich aus|Mehrheit gewonnen|Das war Strategie], {gegner} – [{rMine} gegen {rTheirs}|danke für das Duell|gern wieder im Plenum der Börse].'] },
+    { if: 'c_stefan & !won', t: ['[Auch in der Politik verliert man mal eine Abstimmung|Heute fehlte mir die Mehrheit|Glückwunsch, {gegner}] – [{rMine} gegen {rTheirs}|gut gespielt|die nächste Runde kommt][, {gegner}|].'] },
+    { if: 'c_viktor & won', t: ['[Bewertung schlägt Bauchgefühl|Gerechnet und gewonnen|Geduld zahlt sich aus], {gegner} – [{rMine} gegen {rTheirs}|danke für das Duell|faires Spiel].'] },
+    { if: 'c_viktor & !won', t: ['[Kurzfristig ist die Börse eine Abstimmungsmaschine|Heute hat der Tag gewonnen, nicht der Wert|Glückwunsch, {gegner}] – [{rMine} gegen {rTheirs}|gut gespielt|ich rechne nach][, {gegner}|].'] },
+    { if: 'c_ingrid & won', t: ['[Nichts tun ist manchmal die beste Strategie|Gestreut und gewonnen|Ich habe kaum etwas gemacht], {gegner} – [{rMine} gegen {rTheirs}|danke für das Duell|nimm es gelassen].'] },
+    { if: 'c_ingrid & !won', t: ['[Langfristig gewinnt der Markt|Heute warst du schneller|Glückwunsch, {gegner}] – [{rMine} gegen {rTheirs}|gut gespielt|ich nehme es gelassen][, {gegner}|].'] },
+  ],
+};
+
+// ==================================================================== Vorlage mitzeichnen
+const VORLAGE = {
+  text: ['<v1>.'],
+  v1: [
+    { if: 'c_stefan', t: ['[„{titel}“ ist gut für Wiborien|„{titel}“ ist eine Vorlage nach meinem Geschmack|Mit „{titel}“ kommt Wiborien voran] – [und für die Börse|und für alle, die an der Börse aktiv sind|und für das Parkett][, bitte mitzeichnen|, ich habe unterschrieben – wer folgt|, meine Unterschrift steht schon]'] },
+    { if: '!c_stefan', t: [
+      '[„{titel}“ ist eine sinnvolle Vorlage|„{titel}“ ist vernünftig|„{titel}“ passt zu meiner Haltung] – [unterschrieben|ich zeichne mit|meine Unterschrift steht][, <vGrund>|]',
+      '[Ich habe „{titel}“ mitgezeichnet|Meine Unterschrift für „{titel}“|„{titel}“ bekommt meine Unterstützung schon jetzt|Für „{titel}“ setze ich gern meinen Namen] – <vGrund>[, die Richtung stimmt|, gut für Wiborien|]',
+    ] },
+  ],
+  vGrund: [
+    { if: 'c_max', t: ['weniger Bremsen, mehr Tempo', 'endlich kommt Bewegung rein', 'mutig, so mag ich das', 'wer zögert, verliert auch im Parlament'] },
+    { if: 'c_doris', t: ['solide und maßvoll', 'ohne Hektik durchdacht', 'vernünftig und verlässlich', 'eine ruhige Hand für Wiborien'] },
+    { if: 'c_nina', t: ['klare Regeln, klare Meldungen', 'das wird gute Schlagzeilen geben', 'schnell umsetzbar', 'genau die richtige Nachricht zur richtigen Zeit'] },
+    { if: 'c_kurt', t: ['auch wenn die Mehrheit noch zögert', 'gerade weil viele dagegen sind', 'gegen den Strom, wie immer', 'die Herde wird es noch merken'] },
+    { if: 'c_rita', t: ['gut für das große Bild', 'passt zu Zinsen und Konjunktur', 'makroökonomisch stimmig', 'die Daten sprechen dafür'] },
+    { if: 'c_viktor', t: ['eine Rechnung, die aufgeht', 'Kosten und Nutzen stimmen', 'nüchtern gerechnet vernünftig', 'der Wert stimmt'] },
+    { if: 'c_ingrid', t: ['vernünftig und unaufgeregt', 'breit gedacht', 'nichts Aufregendes, aber richtig', 'gut für alle, nicht nur für wenige'] },
+    { if: 'c_stefan', t: ['gut für das Land'] },
+  ],
+};
+
+const bsp = (salt, f) => (i) => { const d = dice(i, salt); return f(d); };
+
+export const RIVALEN_ZWECKE = {
+  /** Interviewfrage. Daten: {dir: gain|loss, pct („4,2 %“), name, outlet, top (Firmenname)|null} */
+  'stageInterview.frage': {
+    label: 'Rivalen-Interview: Frage', llm: 'stageInterview', len: [20, 220],
+    check: { facts: (d) => J(d), forbid: FORBID },
+    vars: (d) => ({ gain: d.dir === 'gain', top: d.top ?? null }),
+    rules: FRAGE,
+    beispiel: bsp('iq', (d) => { const c = d.one(RIVALEN); return { dir: d.r() < 0.5 ? 'gain' : 'loss', pct: `${nf(d.num(3, 12, 1), 1)} %`, name: NAMEN[c], outlet: d.one(OUTLETS), top: d.r() < 0.85 ? d.one(FIRMEN).name : null }; }),
+  },
+  /** Interviewantwort im Ton der Figur. Daten: {char, dir, pct, name, top|null} */
+  'stageInterview.antwort': {
+    label: 'Rivalen-Interview: Antwort', llm: 'stageInterview', len: [40, 360],
+    check: { facts: (d) => J(d), forbid: [FORBID[1]] },
+    vars: (d) => ({ ...charVars(d.char), gain: d.dir === 'gain', top: d.top ?? null }),
+    rules: ANTWORT,
+    beispiel: bsp('ia', (d) => { const c = d.one(RIVALEN); return { char: c, dir: d.r() < 0.5 ? 'gain' : 'loss', pct: `${nf(d.num(3, 12, 1), 1)} %`, name: NAMEN[c], top: d.r() < 0.85 ? d.one(FIRMEN).name : null }; }),
+  },
+  /** Kommentar zum eigenen Handel. Daten: {char, art: buy|sell|short, s (Firmenname), n (Schlagzeile)|null} */
+  'rivalen.kommentar': {
+    label: 'Rivalen: Kommentar zum eigenen Handel', llm: 'rivalSay', len: [20, 260],
+    check: { facts: (d) => J(d), forbid: [FORBID[1]] },
+    vars: (d) => ({ ...charVars(d.char), buy: d.art === 'buy', sell: d.art === 'sell', short: d.art === 'short', n: d.n ?? null }),
+    rules: KOMM,
+    beispiel: bsp('rk', (d) => { const c = d.one(RIVALEN); return { char: c, art: d.one(['buy', 'buy', 'sell', 'short']), s: d.one(FIRMEN).name, n: c === 'nina' && d.r() < 0.8 ? d.one(['Auftragsbücher gut gefüllt', 'Werk steht still', 'Neue Großkundin gewonnen', 'Prüfung durch die Aufsicht', 'Rekordquartal gemeldet']) : null }; }),
+  },
+  /** Spruch nach dem Battle an den Gegner. Daten: {char, won, gegner, rMine („+1,20 %“), rTheirs, modus} */
+  'rivalen.spruch': {
+    label: 'Rivalen: Spruch nach dem Battle', llm: 'rivalSay', len: [15, 220],
+    check: { facts: (d) => J(d), forbid: FORBID },
+    vars: (d) => ({ ...charVars(d.char), won: !!d.won }),
+    rules: SPRUCH,
+    beispiel: bsp('rs', (d) => { const c = d.one(RIVALEN); const a = d.num(-6, 9, 2), b = d.num(-6, 9, 2); const won = d.r() < 0.5; return { char: c, won, gegner: spieler(d), rMine: sp(won ? Math.max(a, b) : Math.min(a, b), 2), rTheirs: sp(won ? Math.min(a, b) : Math.max(a, b), 2), modus: d.one(MODI) }; }),
+  },
+  /** Satz beim Mitzeichnen einer Gesetzesvorlage. Daten: {char, titel} */
+  'rivalen.vorlage': {
+    label: 'Rivalen: Vorlage mitzeichnen', llm: 'rivalSay', len: [15, 220],
+    check: { facts: (d) => J(d), forbid: FORBID },
+    vars: (d) => charVars(d.char),
+    rules: VORLAGE,
+    beispiel: bsp('rv', (d) => ({ char: d.one(RIVALEN), titel: d.one(['Gesetz zur Stärkung des Mittelstands', 'Börsenumsatzsteuer', 'Hafenausbaugesetz', 'Gesetz über saubere Energie', 'Steuerentlastung für Familien', 'Digitalgesetz', 'Gesetz zur Bahnreform', 'Bürokratieabbaugesetz']) })),
+  },
+};
