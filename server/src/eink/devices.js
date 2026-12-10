@@ -42,6 +42,7 @@ import { tzParts, isTradingDate, zonedTs } from '../calendar.js';
 import { PAGES, PAGE_IDS, pageSvg, setupSvg, withNotes, noteIdsOf, OPTIONAL_PAGES, NIGHT_PAGE, NOTE_PAGE } from './pages.js';
 import { visiblePages } from './livepages.js';
 import { awardDue, awardShown, AWARD_PAGE } from './morepages.js';
+import { riskAlarms } from './eventpages.js';
 import { BATT_STEP_MIN, BATT_DAYS, recordBattery, noteUse, akkuView } from './akku.js';
 import { markShown, urgentWaiting, noteState } from './notes.js';
 import { subCount, subModel, subSvg, subsOn, SUB_PAGES, SUB_BATCH_MAX, SUB_FW } from './subpages.js';
@@ -374,6 +375,7 @@ export const PAGE_PACE = Object.freeze({
   meldungen: 'mittel', benachrichtigungen: 'mittel', firma: 'mittel', aufgaben: 'mittel', boersennews: 'mittel', chef: 'mittel', briefing: 'ruhig', abend: 'ruhig', bedienung: 'ruhig', gesten: 'ruhig',
   termine: 'ruhig', rangliste: 'mittel', depotdetail: 'live', woche: 'ruhig', heute: 'mittel', [AWARD_PAGE]: 'mittel',
   zeitung: 'ruhig', steckbrief: 'mittel', politik: 'ruhig', konjunktur: 'mittel',
+  berichtssaison: 'mittel', orders: 'live', kampagne: 'mittel',
 });
 export const PACE_MIN_SECS = Object.freeze({ live: 0, mittel: 900, ruhig: 1800 });
 export const CHARGE_SECS = Object.freeze({ live: 90, mittel: 300, ruhig: 900 });
@@ -1612,7 +1614,7 @@ export class Devices {
     };
   }
 
-  /** Ereignis-Sprung (ab 1.4.0): Ziel für die nächste eilige Meldung bzw. einen Battle-Start, je Ereignis nur einmal; null = keiner */
+  /** Ereignis-Sprung (ab 1.4.0): Ziel für die nächste eilige Meldung, einen Battle-Start bzw. einen Risiko-Alarm (Knock-out nah, Margin hoch), je Ereignis nur einmal; null = keiner */
   #eventJump(d, p, pages, now) {
     const done = Array.isArray(d.evDone) ? d.evDone : (d.evDone = []);
     const mark = (key) => { done.push(key); if (done.length > 40) done.splice(0, done.length - 40); this.dirty.add(d.id); };
@@ -1623,6 +1625,13 @@ export class Devices {
       mark(`b:${b.id}`);
       const id = pick('battle', NOTE_PAGE);
       if (id) return { id };
+    }
+    // Orders & Risiko (eventpages.js): Turbo nahe an der Knock-out-Schwelle, hohe Margin-Auslastung – je Alarm und Tag
+    // einmal; alle gerade anstehenden Alarme gelten mit einem Sprung als erledigt
+    if (pages.includes('orders')) {
+      let fresh = [];
+      try { fresh = riskAlarms(this.g, p).map((a) => `r:${a.key}`).filter((k) => !done.includes(k)); } catch { fresh = []; }
+      if (fresh.length) { for (const k of fresh) mark(k); return { id: 'orders' }; }
     }
     const x = noteState(p, now).open.find((y) => y.urgent && !done.includes(`n:${y.id}`));
     if (!x) return null;

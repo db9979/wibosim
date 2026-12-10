@@ -19,6 +19,7 @@ import { LESE_PAGES } from './lesepages.js';
 import { LAGE_PAGES } from './lagepages.js';
 /** Lese- und Lageseiten (lesepages.js, lagepages.js): je Seite {title, head, model, right, body}; erst beim Aufruf nachschlagen (Kreisimport) */
 const readPage = (id) => (Object.hasOwn(LESE_PAGES, id) ? LESE_PAGES[id] : Object.hasOwn(LAGE_PAGES, id) ? LAGE_PAGES[id] : null);
+import { eventModel, EVENT_PAGE_IDS, EVENT_HEAD, EVENT_RIGHT, EVENT_BODY } from './eventpages.js';
 
 export const PAGES = [
   { id: 'markt', title: 'Markt & Depot' },
@@ -46,12 +47,15 @@ export const PAGES = [
   { id: 'steckbrief', title: 'Firmen-Steckbrief' },           // gewähltes Kürzel oder reihum Depot/Merkliste (lesepages.js)
   { id: 'politik', title: 'Politik & Volk' },                 // Regierung, Umfragen, Abstimmungen, Volksstimmung (lagepages.js)
   { id: 'konjunktur', title: 'Konjunktur & Energie' },        // Leitzins, Inflation, Strom/Gas, Rohstoffe (lagepages.js)
+  { id: 'berichtssaison', title: 'Berichtssaison' },          // nur in der Woche der Quartalszahlen (eventpages.js)
+  { id: 'orders', title: 'Orders & Risiko' },                 // offene Orders, Margin, Knock-out-Abstand (eventpages.js)
+  { id: 'kampagne', title: 'Kampagne & HV live' },            // nur solange Kampagne oder Bieterkampf läuft (eventpages.js)
 ];
 export const PAGE_IDS = PAGES.map((p) => p.id);
 export const NOTE_PAGE = 'benachrichtigungen';
 /** Seiten, die man selbst zuschaltet (ab Werk aus, kommen auch zu bestehenden Auswahlen nicht von selbst dazu) */
 export const OPTIONAL_PAGES = [NOTE_PAGE, 'briefing', 'abend', 'kurse', 'gross', 'battle', 'abendhandel', 'bedienung', 'gesten', 'boersennews', 'chef', 'termine', 'rangliste', 'depotdetail', 'woche', 'heute',
-  'zeitung', 'steckbrief', 'politik', 'konjunktur'];
+  'zeitung', 'steckbrief', 'politik', 'konjunktur', 'berichtssaison', 'orders', 'kampagne'];
 /** Nachtbild in der Nachtruhe (Tagesfazit oder Morgen-Briefing mit „Nachtruhe bis …“, morepages.js nightPageOf); keine wählbare Seite */
 export const NIGHT_PAGE = 'nacht';
 const HEAD = { markt: 'Markt & Depot', meldungen: 'Meldungen', firma: 'Meine Firma', aufgaben: 'Aufgaben & Ligen', merkliste: 'Merkliste', briefing: 'Morgen-Briefing', abend: 'Abendbilanz', kurse: 'Kurse', gross: 'Großanzeige', battle: 'Battle live', abendhandel: 'Außerbörslich', bedienung: 'Bedienung', gesten: 'Bedienung', boersennews: 'Börsennachrichten', chef: 'Chefbüro' };
@@ -406,8 +410,8 @@ export function buildModel(g, p, id, ctx = {}) {
   const data = id === 'markt' ? marketModel(g, p) : id === 'meldungen' ? newsModel(g, p, now) : id === 'firma' ? firmModel(g, p)
     : id === 'merkliste' ? watchModel(g, p) : id === 'briefing' ? briefingModel(g, p, now, ctx.rest) : id === 'abend' ? eveningModel(g, p, now, ctx.memo)
       : LIVE_PAGE_IDS.includes(id) ? liveModel(g, p, id, now) : BIZ_PAGE_IDS.includes(id) ? bizModel(g, p, id, now)
-        : MORE_PAGE_IDS.includes(id) || id === FAZIT_PAGE || id === AWARD_PAGE ? moreModel(g, p, id, now, ctx) : id === WIDGET_PAGE ? widgetModel(g, p, now) : readPage(id) ? readPage(id).model(g, p, now, ctx) : id === 'bedienung' || id === 'gesten' ? { v: 1 } : tasksModel(g, p, now, ctx.memo);
-  return { id, head: HEAD[id] ?? MORE_HEAD[id] ?? readPage(id)?.head ?? (id === WIDGET_PAGE ? WIDGET_HEAD : undefined), data, foot: { index: ctx.index ?? 1, count: ctx.count ?? PAGES.length, battery: Number.isFinite(ctx.battery) ? Math.round(ctx.battery / 5) * 5 : null, wifi: ctx.wifi ?? null, update: ctx.update ?? null, ...(ctx.sleep ? { sleep: true } : {}) } };
+        : EVENT_PAGE_IDS.includes(id) ? eventModel(g, p, id, now) : MORE_PAGE_IDS.includes(id) || id === FAZIT_PAGE || id === AWARD_PAGE ? moreModel(g, p, id, now, ctx) : id === WIDGET_PAGE ? widgetModel(g, p, now) : readPage(id) ? readPage(id).model(g, p, now, ctx) : id === 'bedienung' || id === 'gesten' ? { v: 1 } : tasksModel(g, p, now, ctx.memo);
+  return { id, head: HEAD[id] ?? MORE_HEAD[id] ?? readPage(id)?.head ?? EVENT_HEAD[id] ?? (id === WIDGET_PAGE ? WIDGET_HEAD : undefined), data, foot: { index: ctx.index ?? 1, count: ctx.count ?? PAGES.length, battery: Number.isFinite(ctx.battery) ? Math.round(ctx.battery / 5) * 5 : null, wifi: ctx.wifi ?? null, update: ctx.update ?? null, ...(ctx.sleep ? { sleep: true } : {}) } };
 }
 
 // ---------------------------------------------------------------- SVG-Bausteine
@@ -476,8 +480,9 @@ function frame(m, body, stand, lay = { qr: null, design: 744, bottom: 744 }) {
   const standTxt = stand ? `Stand ${stand}` : '';
   const akku = f.battery === null ? '' : `Akku ${f.battery} %`;
   let dx = 22, x0 = W / 2 - ((f.count - 1) * dx) / 2, rOn = 6.5, rOff = 5.5;
-  if (qr) {
-    const l = PX + (standTxt ? textWidth(standTxt, 16) + 14 : 0), r = fr - (akku ? textWidth(akku, 16) + 14 : 0);
+  // mit QR-Code immer, ohne erst bei vielen Seiten (mehr als etwa 13): Punkte zwischen „Stand“ und „Akku“ einpassen
+  const l = PX + (standTxt ? textWidth(standTxt, 16) + 14 : 0), r = fr - (akku ? textWidth(akku, 16) + 14 : 0);
+  if (qr || f.count * dx > r - l) {
     dx = Math.min(22, (r - l) / Math.max(1, f.count));
     x0 = (l + r) / 2 - ((f.count - 1) * dx) / 2;
     if (dx < 18) { rOn = Math.max(3, dx * 0.34); rOff = Math.max(2.5, dx * 0.28); }
@@ -1018,6 +1023,7 @@ export function pageSvg(m, stand) {
   if (m.id === WIDGET_PAGE) return frame({ ...m, right: fit(widgetRight(m.data), 17, 250, { weight: 600 }) }, widgetBody(m.data, bottom), stand, { ...lay, design: bottom });
   const rp = readPage(m.id);
   if (rp) return frame({ ...m, right: fit(rp.right(m.data), 17, 250, { weight: 600 }) }, rp.body(m.data, Math.min(bottom, 724)), stand, { ...lay, design: bottom });
+  if (EVENT_BODY[m.id]) return frame({ ...m, right: fit(EVENT_RIGHT[m.id](m.data), 17, 250, { weight: 600 }) }, EVENT_BODY[m.id](m.data, bottom), stand, { ...lay, design: bottom });
   if (MORE_BODY[m.id]) return frame({ ...m, right: fit(MORE_RIGHT[m.id](m.data), 17, 250, { weight: 600 }) }, MORE_BODY[m.id](m.data, bottom), stand, { ...lay, design: bottom });
   return frame({ ...m, right: fit(RIGHT[m.id](m.data), 17, 250, { weight: 600 }) }, BODY[m.id](m.data), stand, lay);
 }

@@ -153,7 +153,7 @@ function pagesTabHtml() {
       <p class="muted small">Haken = auf dem Gerät. Mit den Pfeilen die Reihenfolge ändern.</p>
       ${pagesHtml()}
       ${why('Mit den Tasten blätterst du am Gerät vor und zurück (ab Firmware 1.2.0 sofort aus dem Speicher des Geräts); lang drücken lädt alle Seiten neu (ab Firmware 1.3.0: „Weiter“ 3 s halten = Meldung erledigt, „Zurück“ 5 s = Selbsttest). Ab Firmware 1.4.0 blättert ein kurzer Druck auf Seiten mit Unterseiten Eintrag für Eintrag, ein langer wechselt die Seite. „Battle live“ erscheint nur während eines laufenden Battles, „Abend- &amp; Wochenendhandel“ nur außerhalb der Börsenzeit.', 'Tasten am Gerät')}</section>
-    ${subsHtml()}${jumpHtml()}</div>
+    ${subsHtml()}${jumpHtml()}${riskHtml()}</div>
     <section class="eink-card soft eink-prev-card"><h3>Vorschau <small class="muted">so sieht es auf dem Gerät aus (4 Graustufen)</small></h3>${previewHtml()}</section>
   </div>`;
 }
@@ -187,6 +187,25 @@ function jumpHtml() {
     <div class="ek-opt"><label class="check"><input type="checkbox" id="ekEv" ${pr.ev ? 'checked' : ''}> Bei wichtigen Ereignissen springen</label>
       ${why('Bei einem laufenden Battle, einem eiligen Kursalarm, einer ausgeführten Order oder einer neuen wichtigen Meldung springt das Gerät beim nächsten planmäßigen Abruf einmal auf die passende Seite – nicht, wenn du gerade blätterst (2 Minuten ohne Taste).', 'Ereignis-Sprung')}</div>
     ${fwNote()}</section>`;
+}
+
+/** Seite „Orders & Risiko“: Schwellen für den Ereignis-Sprung (PUT /api/eink/risk) */
+function riskHtml() {
+  if (!st.risk || !st.riskChoices) return '';
+  const r = st.risk, c = st.riskChoices;
+  const opts = (list, cur, unit) => list.map((v) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(`${String(v).replace('.', ',')} ${unit}`)}</option>`).join('');
+  return `<section class="eink-card soft"><h3>Orders &amp; Risiko</h3>
+    <div class="ek-opt"><label class="ek-field">Turbo nahe am Knock-out unter <select id="ekRiskKo">${opts(c.ko, r.ko, '%')}</select></label>
+      <label class="ek-field">Margin-Auslastung ab <select id="ekRiskMargin">${opts(c.margin, r.margin, '%')}</select></label>
+      ${why('Ist die Seite „Orders &amp; Risiko“ eingeschaltet, springt das Gerät beim nächsten planmäßigen Abruf einmal dorthin, wenn ein Turbo näher als diese Schwelle an seiner Knock-out-Schwelle steht oder deine Margin so weit ausgelastet ist – je Turbo bzw. Margin höchstens einmal am Tag, nur mit eingeschaltetem Ereignis-Sprung. „Berichtssaison“ erscheint nur in der Woche der Quartalszahlen, „Kampagne &amp; HV live“ nur, solange deine Kampagne oder ein Bieterkampf um einen deiner Werte läuft.', 'Risiko-Sprung')}</div></section>`;
+}
+
+async function saveRisk(body) {
+  try {
+    Object.assign(st, await api('/api/eink/risk', { method: 'PUT', body }));
+    render();
+    loadPreviews();
+  } catch (e) { toast(e.message, 'err'); render(); }
 }
 
 // ---------------------------------------------------------------- Anzeige & Takt
@@ -533,6 +552,7 @@ export function openInfomonitor(code = '') {
     if (sb) { savePrefs(undefined, undefined, undefined, undefined, { subs: { [sb.dataset.ekSub]: sb.checked } }); return; }
     if (e.target.id === 'ekFav') { savePrefs(undefined, undefined, undefined, undefined, { fav: e.target.value }); return; }
     if (e.target.id === 'ekEv') { savePrefs(undefined, undefined, undefined, undefined, { ev: e.target.checked }); return; }
+    if (e.target.id === 'ekRiskKo' || e.target.id === 'ekRiskMargin') { saveRisk({ [e.target.id === 'ekRiskKo' ? 'ko' : 'margin']: Number(e.target.value) }); return; }
     if (e.target.id === 'ekProfOn') { savePrefs(undefined, undefined, undefined, undefined, { prof: { on: e.target.checked } }); return; }
     const pf = e.target.closest('[data-ek-prof]');
     if (pf) {
