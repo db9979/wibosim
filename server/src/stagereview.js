@@ -38,6 +38,23 @@ export function reviewStoryTemplate(r) {
   return t.join(' ');
 }
 
+/** Daten für den Offline-Text 'stageReview' (offtext/corpus/c-spieler/erlebnis.js): dieselben Kennzahlen wie die Vorlage */
+export function reviewStoryData(r) {
+  const op = (x) => x.pct !== null && x.pct !== undefined;
+  const best = r.best ? { name: r.best.name, pnlT: eur(r.best.pnl), pctT: op(r.best) ? sp(r.best.pct) : null, offen: r.best.kind === 'open' } : null;
+  const title = r.titles?.[0];
+  return {
+    name: r.name, season: r.season, live: !!r.live, days: r.days ?? null, indexName: r.indexName, indexT: sp(r.indexPct, 2), retT: sp(r.returnPct, 2), ret: r.returnPct,
+    alphaT: n1(r.alpha), beat: r.alpha >= 0.05, even: Math.abs(r.alpha) < 0.05,
+    rank: r.rank ?? null, of: r.of ?? null, bestRank: r.bestRank ?? null, leagueChange: r.live ? null : r.leagueChange ?? null,
+    best, worst: r.worst ? { name: r.worst.name, pnlT: eur(r.worst.pnl) } : null,
+    bestOpen: r.bestOpen ? { name: r.bestOpen.name, pnlT: eur(r.bestOpen.pnl), pctT: op(r.bestOpen) ? sp(r.bestOpen.pct) : null } : null,
+    top: r.top && r.top.fills >= 3 && (!r.best || r.top.symbol !== r.best.symbol) ? { name: r.top.name, fills: r.top.fills } : null,
+    ddT: r.maxDrawdown >= 10 && r.returnPct > 0 ? `${n1(r.maxDrawdown)} %` : null,
+    titel: title && title.id !== 'solide' ? title.title : null, erfolge: r.achievements?.length ?? 0, ohneTrade: !r.orders && !r.fills,
+  };
+}
+
 /** Datenblock für das Sprachmodell (nur Kennzahlen und Namen aus dem Rückblick) */
 export function reviewFacts(r) {
   const tr = (x, lbl) => (x ? `${lbl}: ${x.name}, ${x.pnl >= 0 ? '+' : '−'}${eur(x.pnl)}${x.pct !== null && x.pct !== undefined ? ` (${sp(x.pct)})` : ''}${x.kind === 'open' ? ', offene Position' : ''}` : `${lbl}: keiner`);

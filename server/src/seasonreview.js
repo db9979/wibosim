@@ -12,7 +12,8 @@
 // Offene Positionen (zum Saisonende auf das Startkapital zurückgesetzt, ihr Buchgewinn zählt in der Wertung) stehen
 // getrennt als größter Buchgewinn/-verlust (bestOpen/worstOpen) – so stimmen Depot, Journal und Rückblick überein.
 import { ACHIEVEMENTS } from './achievements.js';
-import { reviewStoryTemplate } from './stagereview.js';
+import { reviewStoryTemplate, reviewStoryData } from './stagereview.js';
+import { offRender } from './offtext/index.js';
 import { analyzeTrades } from './tradejournal.js';
 
 const TRACK_MAX = 400;
@@ -278,7 +279,10 @@ export class SeasonReview {
       if (p.banned || p.rival) continue;
       try {
         const data = this.build(p, { recap: recaps.get(p.id) ?? null, live: false });
-        data.story = { text: reviewStoryTemplate(data), by: 'vorlage' };   // Erzähltext (stage.js tauscht ihn ggf. aus)
+        // Erzähltext: Offline-Text (erlebnis.js stageReview), sonst feste Vorlage; gespeichert, damit er nach einem
+        // Neustart gleich bleibt (stage.js tauscht ihn ggf. gegen den Modelltext aus)
+        const off = offRender(g, 'stageReview', reviewStoryData(data), { key: `story|${p.id}|${g.season.n}|end` })?.text;
+        data.story = off ? { text: off, by: 'vorlage', off: true } : { text: reviewStoryTemplate(data), by: 'vorlage' };
         rows.push({ player: p.id, season: g.season.n, data });
       }
       catch (e) { console.warn('[saisonrückblick]', p.name, e.message); }

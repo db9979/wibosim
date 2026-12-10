@@ -111,7 +111,7 @@ export function repairRivals(g) {
   for (const it of g.rivals?.state?.interviews ?? []) {
     if (!kiBad(it, 'a')) continue;
     const top = it.symbol ? { name: g.stocks?.get?.(it.symbol)?.name ?? it.symbol } : null;
-    it.a = interviewTemplate({ id: it.id, char: it.char, name: it.name, title: it.title ?? '', dir: it.dir, pct: it.pct ?? 0, top }).a;
+    it.a = it.aVorlage ?? interviewTemplate({ id: it.id, char: it.char, name: it.name, title: it.title ?? '', dir: it.dir, pct: it.pct ?? 0, top }).a;
     it.by = 'vorlage';
     n++;
   }

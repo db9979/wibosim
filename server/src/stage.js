@@ -8,8 +8,9 @@
 // Das Modell bekommt nur Spieldaten und entscheidet nie über Spielwerte – nur über Formulierungen.
 import { NPC_PARTIES } from './world.js';
 import { billDebate, billFacts, debateSpeeches, debateNewsText, declarationSpeaker, declarationTemplate, declarationFacts, pledgeSpeaker, pledgeTemplate, pledgeFacts, offDeclaration, offPledge } from './stagepolitics.js';
-import { reviewStoryTemplate, reviewFacts } from './stagereview.js';
+import { reviewStoryTemplate, reviewFacts, reviewStoryData } from './stagereview.js';
 import { interviewTemplate, interviewFacts, topPosition } from './stageinterview.js';
+import { offRender } from './offtext/index.js';
 import { CHARACTERS } from './rivals.js';
 import { noticeAll } from './notifyprefs.js';
 import { BASE, NUMBER_WORDS, REAL, REAL_PARTIES, kiValidate } from './kicheck.js';
@@ -39,6 +40,7 @@ export class Stage {
     this.g = g;
     this.inflight = new Set();
     this.stories = new Map();          // Erzähltexte zum Zwischenstand: Schlüssel → {text, by}
+    this.offStories = new Map();       // Offline-Erzähltexte (Vorlage): Schlüssel → Text, damit die Ansicht beim Neuladen nicht springt
     const c = () => g.cfg;
     g.llm.purpose('stageReview', { label: 'Saisonrückblick (Erzähltext)', perHour: () => (c().stageReviewLlm ? c().stageReviewPerHour : 0) });
     g.llm.purpose('stagePolitics', { label: 'Politik-Texte (Reden, Erklärungen, Wahlkampf)', perHour: () => (c().stagePoliticsLlm ? c().stagePoliticsPerHour : 0) });
@@ -184,9 +186,13 @@ Schreib eine knappe, einprägsame Wahlkampfaussage: zwei bis drei Sätze, höchs
     const id = `iv${g.clock.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
     const dir = pct >= 0 ? 'gain' : 'loss';
     const tpl = interviewTemplate({ id, char: p.rival?.char, name: p.name, title: c.title ?? '', dir, pct: Math.abs(pct), top });
+    // Frage und Antwort als Offline-Text (rivalen.js stageInterview.*) im Ton der Figur; feste Sätze als Rückfall
+    const od = { dir, pct: `${(Math.round(Math.abs(pct) * 10) / 10).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`, name: p.name, outlet: tpl.outlet, top: top?.name ?? null, char: p.rival?.char ?? 'ingrid' };
+    const q = offRender(g, 'stageInterview.frage', od, { key: `iv|${id}` })?.text ?? tpl.q;
+    const a = offRender(g, 'stageInterview.antwort', od, { key: `iv|${id}` })?.text ?? tpl.a;
     const it = {
       id, ts: g.clock.now(), day: g.day, name: p.name, char: p.rival?.char ?? null, title: c.title ?? '', dir, pct: Math.round(Math.abs(pct) * 10) / 10,
-      outlet: tpl.outlet, headline: tpl.headline, q: tpl.q, a: tpl.a, by: 'vorlage', symbol: top?.symbol ?? null,
+      outlet: tpl.outlet, headline: tpl.headline, q, a, aVorlage: a, by: 'vorlage', symbol: top?.symbol ?? null,
     };
     st.interviews.unshift(it);
     if (st.interviews.length > 30) st.interviews.length = 30;
@@ -230,7 +236,19 @@ Beantworte die Frage im Ton deines Charakters: zwei bis drei Sätze, höchstens 
     const key = review.live ? `${p.id}|${review.season}|live|${g.day}` : `${p.id}|${review.season}|end`;
     const known = this.stories.get(key);
     if (known) { review.story = known; return review; }
-    review.story = { text: reviewStoryTemplate(review), by: 'vorlage' };
+    // Vorlage: Offline-Text (erlebnis.js stageReview, je Schlüssel fest), sonst der feste Text
+    // Saisonende: der beim Speichern erzeugte Offline-Text bleibt (sonst nach einem Neustart eine andere Fassung)
+    if (!review.live && review.story?.by === 'vorlage' && review.story.off && review.story.text) {
+      this.#askStory(p.id, review, key, 'niedrig');
+      return review;
+    }
+    let off = this.offStories.get(key);
+    if (off === undefined) {
+      off = offRender(g, 'stageReview', reviewStoryData(review), { key: `story|${key}` })?.text ?? null;
+      this.offStories.set(key, off);
+      if (this.offStories.size > 400) this.offStories.delete(this.offStories.keys().next().value);
+    }
+    review.story = { text: off ?? reviewStoryTemplate(review), by: 'vorlage' };
     this.#askStory(p.id, review, key, review.live ? 'normal' : 'niedrig');
     return review;
   }

@@ -13,6 +13,7 @@ import { hashPw } from './auth.js';
 import { rnd, clamp, uid } from './util.js';
 import { RivalMind } from './rivalmind.js';
 import { rivalMsg, pctTxt } from './inboxtext.js';
+import { offRender } from './offtext/index.js';
 
 const MIN = 60_000, HOUR = 3_600_000, DAY = 86_400_000;
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -575,7 +576,11 @@ export class Rivals {
       const author = g.players.get(x.by);
       if ((author?.party && author.party === p.party) || (c.pos[x.bill?.axis] ?? 0) > 0.3) {
         pol.cosign(p, x.id);
-        if (Math.random() < c.chat * 0.3) this.#comment(p, `bill:${x.id}`, pick(CHARACTERS[p.rival.char].say.bill ?? ['Sinnvolle Vorlage – unterschrieben.']));
+        if (Math.random() < c.chat * 0.3) {
+          // Offline-Text im Ton der Figur (offtext rivalen.vorlage), feste Sätze als Rückfall
+          const off = x.bill?.title ? offRender(g, 'rivalen.vorlage', { char: p.rival.char, titel: x.bill.title }, { key: `rv|${p.id}` })?.text : null;
+          this.#comment(p, `bill:${x.id}`, off ?? pick(CHARACTERS[p.rival.char].say.bill ?? ['Sinnvolle Vorlage – unterschrieben.']));
+        }
         return;
       }
     }
@@ -689,8 +694,10 @@ export class Rivals {
       const won = bt.winner === p.name;
       const other = bt[side === 'a' ? 'b' : 'a'];
       if (!this.g.players.get(other) || this.g.players.get(other).rival) continue;
-      const fallback = pick(won ? c.say.battleWin : c.say.battleLose);
       const mine = side === 'a' ? bt.aReturn : bt.bReturn, theirs = side === 'a' ? bt.bReturn : bt.aReturn;
+      // Spruch: Offline-Text im Ton der Figur (offtext rivalen.spruch), feste Sätze als letzte Rückfalllinie
+      const fallback = offRender(this.g, 'rivalen.spruch', { char: p.rival.char, won, gegner: this.g.players.get(other).name, rMine: pctTxt(mine), rTheirs: pctTxt(theirs), modus: bt.modeName ?? null }, { key: `rs|${p.id}` })?.text
+        ?? pick(won ? c.say.battleWin : c.say.battleLose);
       // Rahmen um den Spruch: Titel „<Name> schreibt dir“, Text = Zitat plus Ausgang aus Sicht des Empfängers (inboxtext.js)
       const send = (t) => {
         const m = rivalMsg({ name: p.name, quote: t, mine: theirs, theirs: mine, tip: bt.wkKind === 'tip' });
@@ -706,7 +713,10 @@ export class Rivals {
     if (!this.cfg.rivalsChat || Math.random() > c.chat * 0.35 || !this.#commentFree()) return;
     const lines = c.say[kind] ?? c.say.buy;
     if (!lines?.length) return;
-    const txt = pick(lines).replace('{s}', s.name ?? s.symbol).replace('{n}', String(n?.title ?? '').slice(0, 70));
+    // Offline-Text im Ton der Figur (offtext rivalen.kommentar), die festen Sätze oben bleiben Rückfall
+    const off = ['buy', 'sell', 'short'].includes(kind)
+      ? offRender(this.g, 'rivalen.kommentar', { char: p.rival.char, art: kind, s: s.name ?? s.symbol, n: n?.title ? String(n.title).slice(0, 70) : null }, { key: `rk|${p.id}|${kind}` })?.text : null;
+    const txt = off ?? pick(lines).replace('{s}', s.name ?? s.symbol).replace('{n}', String(n?.title ?? '').slice(0, 70));
     this.#reserveComment();
     if (!this.mind.on) { this.#post(p, `stock:${s.symbol}`, txt); return; }
     const what = { buy: 'gekauft', sell: 'verkauft', short: 'leerverkauft (short)' }[kind] ?? 'gehandelt';

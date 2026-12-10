@@ -9,7 +9,11 @@
 //   presse.js     Entwurf einer Pressemitteilung der Spielerfirma (ohne Modell oder als dessen Rückfall)
 //   forbid.js     Muster gegen Empfehlungen, Kursziele, Prognosen
 //   beispiele.js  Beispieldaten je Zweck (Prüfwerkzeug und Tests)
-//   erlebnis.js, wettkampf.js, rivalen.js: noch leer (Rückkehr, Spielertexte, Bühne, Rivalen – Stand in der Doku)
+//   erlebnis.js   Rückkehr, Wochenbrief, Urkunde, Glossar-Beispiel, Saisonrückblick (persönliche Texte)
+//   wettkampf.js  Battles und Turniere (Kommentator, Spielbericht), Fondsbrief, Clan-Chronik, Laudatio
+//   rivalen.js    Rivalen: Interviews, Kommentare, Sprüche, Abstimmungen, Lagebild
+//   portraet.js   Analystenfazit im Firmenporträt
+//   wache.js      Watchlist-Alarme (Produkttermin, Aktivist)
 // Aufbau, Regel-Syntax, Tests und Zielwerte: docs/OFFLINE-TEXTE.md (Vorbild: ../b-politik/).
 import { REGELN } from './figuren.js';
 import { MAERKTE } from './maerkte.js';
@@ -19,12 +23,14 @@ import { WETTKAMPF } from './wettkampf.js';
 import { RIVALEN_ZWECKE } from './rivalen.js';
 import { TAGEBUCH } from './tagebuch.js';
 import { PRESSE } from './presse.js';
+import { PORTRAET } from './portraet.js';
+import { WACHE } from './wache.js';
 
 export default {
   gebiet: 'C',
   name: 'Spieler, Coach, Erlebnis, Märkte, Rivalen',
   /** Zweck-Id → Definition {label, llm?, len, vars, rules, felder?, check?, beispiel} */
-  zwecke: { ...MAERKTE, ...COACH, ...ERLEBNIS, ...WETTKAMPF, ...RIVALEN_ZWECKE, ...TAGEBUCH, ...PRESSE },
+  zwecke: { ...MAERKTE, ...COACH, ...ERLEBNIS, ...WETTKAMPF, ...RIVALEN_ZWECKE, ...TAGEBUCH, ...PRESSE, ...PORTRAET, ...WACHE },
   /** Regeln, die alle Zwecke dieses Gebiets nutzen dürfen */
   regeln: REGELN,
 };

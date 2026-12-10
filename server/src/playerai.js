@@ -14,6 +14,8 @@
 //   14. Vorprüfung gemeldeter Spielernachrichten: Hinweis für die Spielleitung (anstößig, Spam, Belästigung) – nur in der
 //       Moderation, nie automatische Sperre; ohne Sprachmodell kein Hinweis.
 //
+// Offline-Texte (offtext/corpus/c-spieler/erlebnis.js und wettkampf.js): Die sofortige Vorlage ist ein Offline-Text mit
+// vielen Fassungen; die festen Sätze unten (weekTemplate, commentTemplate, …) bleiben die letzte Rückfalllinie.
 // Grundsätze wie in firmai.js und polai.js: Immer steht sofort eine Vorlage; das Modell ersetzt sie später (asynchron, nie
 // im Spieltakt warten). Jeder Punkt hat einen eigenen Zweck mit Stundenlimit (Leitstand) und eine Einstellung (Gruppe
 // „Spieler: KI-Texte“). Ergebnisse werden gespeichert und nicht neu erfragt. Keine neuen Zahlen (jede Zahl muss in den
@@ -27,6 +29,7 @@ import { textIssue } from './polai.js';
 import { cleanText } from './llmhub.js';
 import { uid } from './util.js';
 import { TERMS } from '../public/js/helptext.js';
+import { offRender } from './offtext/index.js';
 
 export const P = {
   week: 'spWochenbrief', comment: 'spKommentator', report: 'spSpielbericht', fund: 'spFondsbrief',
@@ -198,7 +201,9 @@ export class PlayerAi {
     const g = this.g;
     if (!p || p.rival || p.banned) return null;
     const f = this.weekFacts(p, recap, since);
-    const text = this.weekTemplate(f);
+    const r = Number(recap.pct ?? 0);
+    const off = offRender(g, P.week, { ...f, plus: r >= 0, vorn: recap.index != null && r > recap.index }, { key: `wl|${p.id}|${recap.week ?? g.day}` })?.text;
+    const text = off ?? this.weekTemplate(f);
     const t0 = Date.now();
     if (!g.social?.notify?.(p.id, { kind: 'weekletter', title: 'Dein Depot diese Woche', text, action: { view: 'termine' } })) return null;
     const item = (p.inbox ?? []).find((i) => i.kind === 'weekletter' && i.ts >= t0) ?? null;
@@ -248,7 +253,7 @@ export class PlayerAi {
     if (kind === 'schluss') cm.fin = true;
     cm.n++; cm.at = now;
     const f = this.#battleFacts(bt, v, kind);
-    const line = { id: uid(4), t: now, kind, text: this.commentTemplate(f, kind, `${bt.id}|${cm.n}`), by: 'vorlage' };
+    const line = { id: uid(4), t: now, kind, text: this.commentOffline(f, kind, `${bt.id}|${cm.n}`) ?? this.commentTemplate(f, kind, `${bt.id}|${cm.n}`), by: 'vorlage' };
     bt.comments = [...(bt.comments ?? []), line].slice(-8);
     this.#pushBattle(bt);
     const facts = JSON.stringify(f);
@@ -268,6 +273,16 @@ export class PlayerAi {
       renditeA: sPct(a), renditeB: sPct(b), vorn: leader, dahinter: other, abstandProzentpunkte: pp(a - b),
       ...(bt.tournament ? { turnier: bt.tournament.name, runde: bt.tournament.roundName ?? null } : {}),
     };
+  }
+
+  /** Kommentar als Offline-Text (wettkampf.js spKommentator.*); null, wenn kein Text entsteht */
+  commentOffline(f, kind, seed) {
+    const aVorn = f.vorn === f.spielerA;
+    const d = {
+      vorn: f.vorn, dahinter: f.dahinter, rVorn: aVorn ? f.renditeA : f.renditeB, rDahinter: aVorn ? f.renditeB : f.renditeA, abstand: f.abstandProzentpunkte,
+      a: f.spielerA, b: f.spielerB, modus: f.modus, turnier: f.turnier ?? null, runde: f.runde ?? null, knapp: Number(String(f.abstandProzentpunkte).replace(',', '.')) < 0.5,
+    };
+    return offRender(this.g, `${P.comment}.${kind === 'wechsel' ? 'wechsel' : 'schluss'}`, d, { key: `cm|${seed}` })?.text ?? null;
   }
 
   commentTemplate(f, kind, seed) {
@@ -323,7 +338,13 @@ export class PlayerAi {
     if (s.length >= 3) t.push(changes ? `Die Führung wechselte ${changes === 1 ? 'einmal' : `${changes}-mal`}.` : win ? `${win} gab die Führung nie ab.` : 'Keiner konnte sich absetzen.');
     const big = maxA >= maxB ? [f.groessterVorsprungA, f.spielerA] : [f.groessterVorsprungB, f.spielerB];
     if (big[0]) t.push(`Größter Vorsprung: ${big[0]} für ${big[1]}.`);
-    bt.report = { text: t.join(' '), by: 'vorlage' };
+    const bigPp = maxA >= maxB ? maxA : maxB;
+    const off = offRender(this.g, `${P.report}.battle`, {
+      modus: f.modus, a: f.spielerA, b: f.spielerB, rA: f.ergebnisA, rB: f.ergebnisB, sieger: win, verlierer: win ? (aW ? f.spielerB : f.spielerA) : null,
+      rSieger: aW ? f.ergebnisA : f.ergebnisB, rVerlierer: aW ? f.ergebnisB : f.ergebnisA, unentschieden: !win, wechsel: changes, verlauf: s.length >= 3,
+      vorsprung: big[0] ? { pp: pp(bigPp), wer: big[1] } : null, turnier: f.turnier ?? null, runde: f.runde ?? null,
+    }, { key: `rep|${bt.id}` })?.text;
+    bt.report = { text: off ?? t.join(' '), by: 'vorlage' };
     this.g.metaDirty = true;
     const facts = JSON.stringify(f);
     this.order({
@@ -352,7 +373,12 @@ export class PlayerAi {
     const txt = t.winnerName
       ? `${t.winnerName} gewinnt „${t.name}“ (${t.modeName}, ${f.spieler} Spieler)${fin ? ` und schlägt im Finale ${fin.gegner}${fin.ergebnis !== 'kampflos' ? ` mit ${fin.ergebnis}` : ' kampflos'}` : ''}.${path.length > 1 ? ` Auf dem Weg dorthin: ${list(path.slice(0, -1).map((x) => `${x.gegner} (${x.runde})`))}.` : ''}`
       : `„${t.name}“ endet ohne Sieger – das Finale wurde nicht ausgetragen.`;
-    t.report = { text: txt, by: 'vorlage' };
+    const weg = path.slice(0, -1).map((x) => ({ gegner: x.gegner, runde: x.runde }));
+    const off = t.winnerName ? offRender(this.g, `${P.report}.turnier`, {
+      turnier: t.name, modus: t.modeName, spieler: f.spieler, sieger: t.winnerName, finalist: f.finalist ?? fin?.gegner ?? null,
+      finale: fin ? { gegner: fin.gegner, ergebnis: fin.ergebnis === 'kampflos' ? null : fin.ergebnis } : null, weg, wegT: list(weg.map((x) => `${x.gegner} (${x.runde})`)),
+    }, { key: `tour|${t.id}` })?.text : null;
+    t.report = { text: off ?? txt, by: 'vorlage' };
     const hall = () => (this.g.tour?.hall ?? []).find((h) => h.id === t.id);
     const h0 = hall();
     if (h0) h0.report = t.report;
@@ -412,7 +438,10 @@ export class PlayerAi {
     const { _nav, ...pub } = f;
     const id = `fb-${acc.id}-${kind}-${g.season?.n ?? 0}-${g.day}`;
     if ((c.fundLetters ?? []).some((l) => l.id === id)) return null;
-    const letter = { id, fund: acc.id, kind, day: g.day, season: g.season?.n ?? null, ts: Date.now(), nav: _nav, title: pub.anlass, text: this.fundTemplate(pub), by: 'vorlage' };
+    const off = offRender(g, P.fund, {
+      ...pub, abschluss: kind === 'abschluss', plus: _nav >= 100, posT: list(pub.groesstePositionen.map((x) => `${x.wert} (${x.anteil})`)),
+    }, { key: id })?.text;
+    const letter = { id, fund: acc.id, kind, day: g.day, season: g.season?.n ?? null, ts: Date.now(), nav: _nav, title: pub.anlass, text: off ?? this.fundTemplate(pub), by: 'vorlage' };
     c.fundLetters = [letter, ...(c.fundLetters ?? [])].slice(0, 6);
     g.metaDirty = true;
     for (const pid of Object.keys(acc.units ?? {})) {
@@ -455,7 +484,8 @@ export class PlayerAi {
     if (tours.length) t.push(`${list([...new Set(tours.map((x) => x.sieger))])} ${tours.length === 1 ? `gewann das Turnier „${tours[0].turnier}“` : `holte ${tours.length} Turniersiege`}.`);
     if (bw) t.push(`Battle-Siege der Mitglieder: ${bw}.`);
     if (f.fonds) t.push(`Der Clan-Fonds schloss bei ${f.fonds} seit Auflage.`);
-    const entry = { season: n, ts: Date.now(), text: t.join(' '), by: 'vorlage' };
+    const off = offRender(g, P.chronicle, { ...f, siegerT: list([...new Set(tours.map((x) => x.sieger))]) }, { key: `chr|${c.id}|${n}` })?.text;
+    const entry = { season: n, ts: Date.now(), text: off ?? t.join(' '), by: 'vorlage' };
     c.chronicle = [entry, ...(c.chronicle ?? [])].slice(0, 12);
     g.metaDirty = true;
     const facts = JSON.stringify(f);
@@ -475,7 +505,7 @@ export class PlayerAi {
     const [w, s2, s3] = h.top;
     const f = { saison: h.season, sieger: w.name, rendite: sPct(w.returnPct), zweiter: s2 ? { name: s2.name, rendite: sPct(s2.returnPct) } : null, dritter: s3 ? { name: s3.name, rendite: sPct(s3.returnPct) } : null, gewerteteDepots: ranked ?? null };
     const text = `Die Ruhmeshalle ehrt ${w.name}: Mit ${f.rendite} gewinnt ${w.name} die Saison ${h.season}${s2 ? ` vor ${s2.name} (${f.zweiter.rendite})${s3 ? ` und ${s3.name} (${f.dritter.rendite})` : ''}` : ''}. ${ranked ? `Unter ${ranked} gewerteten Depots lag am Ende keines weiter vorn.` : 'Am Ende lag kein Depot weiter vorn.'}`;
-    h.laud = { text, by: 'vorlage' };
+    h.laud = { text: offRender(this.g, `${P.laud}.saison`, f, { key: `laud|s|${h.season}` })?.text ?? text, by: 'vorlage' };
     return this.#laud(h, `laud|s|${h.season}`, f, 'die Saisonsiegerin oder den Saisonsieger');
   }
 
@@ -486,7 +516,8 @@ export class PlayerAi {
     const [w, s2, s3] = h.top;
     const f = { jahr: h.year, saisons: `${h.from} bis ${h.to}`, meister: w.name, karrierepunkte: w.pts, zweiter: s2 ? { name: s2.name, punkte: s2.pts } : null, dritter: s3 ? { name: s3.name, punkte: s3.pts } : null };
     const text = `Jahresmeister ${h.year}: ${w.name} sammelt in den Saisons ${h.from} bis ${h.to} ${w.pts} Karrierepunkte${s2 ? ` und verweist ${s2.name} (${s2.pts})${s3 ? ` sowie ${s3.name} (${s3.pts})` : ''} auf die Plätze` : ''}. Vier Saisons Beständigkeit – dafür gibt es den Meisterrahmen und einen Platz in der Ruhmeshalle.`;
-    h.laud = { text, by: 'vorlage' };
+    const off = offRender(this.g, `${P.laud}.jahr`, { jahr: h.year, von: h.from, bis: h.to, meister: w.name, punkte: w.pts, zweiter: f.zweiter, dritter: f.dritter }, { key: `laud|y|${h.year}` })?.text;
+    h.laud = { text: off ?? text, by: 'vorlage' };
     return this.#laud(h, `laud|y|${h.year}`, f, 'den Jahresmeister oder die Jahresmeisterin über vier Saisons');
   }
 
@@ -528,7 +559,8 @@ export class PlayerAi {
     const ts = Date.now();
     const f = { name: p.name, erfolg: a.title, beschreibung: a.desc, datum: dateDe(ts, this.cfg.timezone), saison: g.season?.n ?? null, inhaber: r.holders, spieler: r.humans, erster: r.holders === 1 };
     const text = `Urkunde für ${p.name}: Am ${f.datum} (Saison ${f.saison}) hast du den Erfolg „${a.title}“ errungen – ${String(a.desc).replace(/\.$/, '')}. ${r.holders === 1 ? 'Du bist die oder der Erste in Wiborien, der das geschafft hat.' : `Erst ${r.holders} von ${r.humans} Spielerinnen und Spielern ist das gelungen.`}`;
-    const cert = { id: `c-${uid(5)}`, ach: achId, title: a.title, icon: a.icon ?? null, ts, day: g.day, season: g.season?.n ?? null, holders: r.holders, humans: r.humans, text, by: 'vorlage' };
+    const off = offRender(g, P.cert, f, { key: `cert|${p.id}|${achId}` })?.text;
+    const cert = { id: `c-${uid(5)}`, ach: achId, title: a.title, icon: a.icon ?? null, ts, day: g.day, season: g.season?.n ?? null, holders: r.holders, humans: r.humans, text: off ?? text, by: 'vorlage' };
     p.certs = [cert, ...(p.certs ?? [])].slice(0, 30);
     g.markDirty?.(p);
     g.social?.notify?.(p.id, { kind: 'achievement', title: `Urkunde: ${a.title}`, text: r.holders === 1 ? 'Du hast als Erste oder Erster in Wiborien diesen Erfolg errungen – deine Urkunde liegt unter „Erfolge“.' : `Ein seltener Erfolg (${r.holders} von ${r.humans}) – deine Urkunde liegt unter „Erfolge“.`, action: { view: 'fortschritt', tab: 'achievements' } });
@@ -572,7 +604,35 @@ export class PlayerAi {
     return f;
   }
 
-  /** Beispiel aus den Spieldaten (Vorlage) – null, wenn es für den Begriff keins gibt */
+  /** Art des Beispiels für den Offline-Text (erlebnis.js spBeispiel.lage) – dieselbe Auswahl wie exampleTemplate */
+  exampleArt(f, term) {
+    const a = f.aktie, t = String(term), dd = f.deinDepot;
+    if (/^Spread$/i.test(t) && a?.spread) return 'spread';
+    if (/^Limit$/i.test(t) && a?.brief) return 'limit';
+    if (/^(Market|Orderbuch)$/i.test(t) && a?.briefStufen) return 'orderbuch';
+    if (/^KGV$/i.test(t) && a?.kgv) return 'kgv';
+    if (/^Dividende$/i.test(t) && a?.dividendeJeQuartal) return 'dividende';
+    if (/^(Margin|Leerverkauf)$/i.test(t) && dd?.leerverkaufWert) return 'shortOffen';
+    if (/^(Margin|Leerverkauf)$/i.test(t) && a) return 'shortNeu';
+    if (/^Kaufkraft$/i.test(t) && dd) return 'kaufkraft';
+    if (/^Elo$/i.test(t) && dd) return 'elo';
+    if (/^Leitzins$/i.test(t) && f.wirtschaft) return 'leitzins';
+    if (/^Inflation$/i.test(t) && f.wirtschaft) return 'inflation';
+    return null;
+  }
+
+  /** Beispiel als Offline-Text; null, wenn es für den Begriff keins gibt */
+  exampleOffline(f, term, key = '') {
+    const art = this.exampleArt(f, term);
+    if (!art) return null;
+    const a = f.aktie ? { ...f.aktie } : null;
+    if (a?.briefStufen) Object.assign(a, { st0: a.briefStufen[0].stueck, p0: a.briefStufen[0].preis, st1: a.briefStufen[1].stueck, p1: a.briefStufen[1].preis });
+    if (a) delete a.briefStufen;
+    const d = { art, aktie: a, depot: f.deinDepot ?? null, wirtschaft: f.wirtschaft ?? null, initialMargin: f.initialMargin, schwelle: '100 %', korb: '100 €' };
+    return offRender(this.g, `${P.example}.lage`, d, { key: `ex|${key}|${term}` })?.text ?? null;
+  }
+
+  /** Beispiel aus den Spieldaten (feste Vorlage) – null, wenn es für den Begriff keins gibt */
   exampleTemplate(f, term) {
     const a = f.aktie;
     const t = String(term);
@@ -601,10 +661,10 @@ export class PlayerAi {
     if (!t || !Object.hasOwn(TERMS, t) && !/^[\p{L}\p{N} ./()-]{2,60}$/u.test(t)) throw new Error('Unbekannter Begriff');
     const sym = typeof symbol === 'string' && g.stocks.has(symbol) ? symbol : null;
     const f = this.exampleFacts(p, t, sym);
-    const live = this.exampleTemplate(f, t);
     const fixed = TERMS[t]?.example && TERMS[t].example !== '–' ? TERMS[t].example : null;
     // Cache je Spieler: die Daten enthalten sein eigenes Depot (Kaufkraft, Elo) – nie an andere ausliefern
     const key = `${p?.id ?? '-'}|${t}|${sym ?? '-'}|${f.aktie?.kurs ?? ''}|${f.aktie?.spread ?? ''}`;
+    const live = this.exampleOffline(f, t, key) ?? this.exampleTemplate(f, t);
     const ex = { key: String(hash(key)), term: t, symbol: sym, text: live ?? fixed ?? `Für „${t}“ gibt es noch kein Beispiel.`, by: live ? 'spiel' : 'vorlage', pending: false };
     const hit = this.exCache.get(key);
     if (hit && Date.now() - hit.at < HOUR) return { ex: { ...ex, text: hit.text, by: 'ki' }, quota: this.#exQuota(p) };

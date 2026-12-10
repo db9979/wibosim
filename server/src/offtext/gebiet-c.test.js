@@ -8,22 +8,20 @@ import { checkPurpose, ZIEL } from '../../scripts/offtext-check.mjs';
 import { hilfeSuche, hilfeTrifft, auszug, naechsteThemen } from './corpus/c-spieler/hilfe.js';
 import { HILFE_FRAGEN } from './corpus/c-spieler/hilfe-fragen.js';
 import { anlassVon } from './corpus/c-spieler/presse.js';
+import { FORBID } from './corpus/c-spieler/forbid.js';
 
 const T0 = Date.UTC(2026, 2, 2, 7);
 const C = [...REGISTRY].filter(([, r]) => r.area.gebiet === 'C').map(([id]) => id);
 
-/** Varianz je Zweck bei 300 Beispielen: Zielwert erreicht (≥ 90 %) bzw. Untergrenze des erreichten Stands (Nacharbeit
- * siehe docs/OFFLINE-TEXTE.md, Abschnitt „Stand Gebiet C“) – schützt vor Rückschritten */
-const VARIANZ = {
-  mktBericht: ZIEL.distinct, mktProtokoll: ZIEL.distinct, mktAnalysten: ZIEL.distinct, 'firmpresseentwurf.bausteine': ZIEL.distinct,
-  mktZentralbank: 0.75, mktTelefonkonferenz: 0.7, mktHauptversammlung: 0.75, mktKonzern: 0.78, mktRohstoffe: 0.75, mktAufsicht: 0.78,
-  'coach.notiz': 0.78, 'coachHilfe.antwort': 0.75, 'coachHilfe.keinTreffer': 0.65, 'journal.erklaerung': 0.75,
-};
-/** Hilfe-Antworten bauen auf Hilfetexten auf; scheitert die Prüfung an einem Auszug, nimmt coach.js die schlichte Form */
-const AUSFALL_OK = { 'coachHilfe.antwort': 2 };
+/** Varianz je Zweck bei 300 Beispielen: alle Zwecke des Gebiets erreichen den Zielwert (≥ 90 % verschiedene Sätze, siehe
+ * docs/OFFLINE-TEXTE.md, Abschnitt „Stand Gebiet C“) – schützt vor Rückschritten */
+const VARIANZ = Object.fromEntries(C.map((id) => [id, ZIEL.distinct]));
+/** Hilfe-Antworten bauen auf Hilfetexten auf; Auszüge, die schon allein eine Prüfung reißen, überspringt das Beispiel
+ * (im Spiel nimmt coach.js dafür die schlichte Form) */
+const AUSFALL_OK = {};
 
 test('Gebiet C: alle Zwecke registriert und mit Beispiel-Daten', () => {
-  assert.ok(C.length >= 14, `nur ${C.length} Zwecke`);
+  assert.ok(C.length >= 35, `nur ${C.length} Zwecke`);
   for (const id of C) assert.equal(typeof REGISTRY.get(id).def.beispiel, 'function', id);
   for (const id of Object.keys(VARIANZ)) assert.ok(C.includes(id), id);
 });
@@ -111,5 +109,41 @@ test('Formulierungshilfe Pressemitteilung: Anlass aus Stichworten, Grenzen der M
     assert.ok(r.title.length >= 5 && r.title.length <= 80, r.title);
     assert.ok(r.text.length >= 20 && r.text.length <= 280, r.text);
     assert.ok(!/prognose|empfehl|ad[\s-]?hoc/i.test(`${r.title} ${r.text}`));
+  }
+});
+
+test('Erlebnis, Wettkampf, Rivalen, Porträt, Wache: Pflichtangaben stehen im Text, keine Empfehlung', () => {
+  /** Datenfelder, die jeder Text des Zwecks nennen muss */
+  const PFLICHT = {
+    expAway: ['dauerA'], 'spKommentator.wechsel': ['vorn'], 'spKommentator.schluss': ['vorn'],
+    'spSpielbericht.battle': ['sieger', 'rSieger', 'rVerlierer'], 'spSpielbericht.turnier': ['turnier', 'sieger', 'finalist'],
+    spFondsbrief: ['anteilswert', 'barreserve'], spClanchronik: ['clan', 'platz'], 'spLaudatio.saison': ['sieger', 'rendite'],
+    'spLaudatio.jahr': ['meister'], 'stageInterview.frage': ['name', 'pct'], 'rivalen.vorlage': ['titel'],
+    prtFazit: ['firma', 'rating'], 'watch.produkt': ['chance'], 'watch.aktivist': ['firma', 'investor', 'anteil'],
+    spWochenbrief: ['platz', 'barreserve'], spUrkunde: ['erfolg', 'datum'], stageReview: ['name', 'titel'],
+  };
+  const ot = new OffText();
+  for (const [id, keys] of Object.entries(PFLICHT)) {
+    const def = REGISTRY.get(id).def;
+    for (let i = 0; i < 25; i++) {
+      const d = def.beispiel(i);
+      const r = ot.render(id, d, { day: i, now: T0 + i * 60_000, key: `${id}|${i}` });
+      assert.ok(r, `${id} #${i}: kein Text`);
+      for (const k of keys.filter((x) => d[x] != null)) assert.ok(r.text.includes(String(d[k])), `${id} #${i}: ${k} „${d[k]}“ fehlt in ${r.text}`);
+    }
+  }
+  // Figuren und Porträt: keine Kauf- oder Verkaufsempfehlung, keine Kursprognose
+  for (const id of ['stageInterview.antwort', 'rivalen.kommentar', 'rivalen.spruch', 'rivalen.vorlage', 'prtFazit', 'watch.aktivist']) {
+    const def = REGISTRY.get(id).def;
+    for (let i = 0; i < 40; i++) {
+      const r = ot.render(id, def.beispiel(i), { day: i, now: T0 + i * 60_000, key: `${id}|${i}` });
+      assert.ok(!FORBID.some((re) => re.test(r.text)), `${id} #${i}: ${r.text}`);
+    }
+  }
+  // Porträt-Fazit endet mit dem Hinweis, dass es keine Anlageberatung ist; Rivalen-Kommentar ist ein einzelner Satz
+  for (let i = 0; i < 20; i++) {
+    assert.match(ot.render('prtFazit', REGISTRY.get('prtFazit').def.beispiel(i), { day: i, now: T0, key: `p${i}` }).text, /keine Anlageberatung/i);
+    const k = ot.render('rivalen.kommentar', REGISTRY.get('rivalen.kommentar').def.beispiel(i), { day: i, now: T0, key: `k${i}` }).text;
+    assert.equal(k.split(/(?<=[.!?])\s+/).length, 1, k);
   }
 });
