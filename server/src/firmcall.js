@@ -18,6 +18,7 @@ import * as A from './firmai.js';
 import { LINK_RE } from './messages.js';
 import { SECTORS } from './world.js';
 import { clamp, cleanText, fmt, r2, uid } from './util.js';
+import { offRender } from './offtext/index.js';   // Wortlaut ohne Modell (Gebiet D)
 
 A.extend('call', 'firmcallfragen', 'firmAiCall', 'Spielerfirmen: Fragen der Telefonkonferenz');
 
@@ -67,6 +68,34 @@ export function topics(F, pf, s, q) {
   out.push({ topic: 'prognose', bad: false, facts: {}, text: pf.levers?.guidance === 'optimistisch' ? 'Ihre Prognose ist ehrgeizig. Bleiben Sie dabei?' : 'Wie sehen Sie das nächste Quartal?' });
   return out;
 }
+/**
+ * Daten der Offline-Frage (firmcallfragen) aus Thema und Lage – dieselben Fakten wie die Vorlage in topics().
+ * Liefert den Fragetext oder null (dann bleibt die Vorlage).
+ */
+export function offQuestion(F, pf, s, q, t, haus, key) {
+  const g = F.g, qd = Math.max(3, F.cfg.quarterDays ?? 21);
+  const sur = q?.surprise ?? 0;
+  const d = { thema: t.topic, firma: pf.name, branche: pf.sector, haus, eps: fmt(q?.eps ?? 0), konsens: fmt(q?.est ?? 0), lage: sur < -0.005 ? 'unter' : sur > 0.005 ? 'ueber' : 'auf' };
+  if (t.topic === 'krise') d.krise = (pf.crises ?? []).find((c) => g.day - c.day <= qd + 3)?.title ?? 'im Betrieb';
+  if (t.topic === 'kunden') {
+    const lost = pf.clients?.lost?.find((l) => g.day - l.day <= qd + 3);
+    d.verloren = !!lost; d.kunde = lost?.name ?? ''; d.anteil = t.facts?.anteil ?? 0;
+  }
+  if (t.topic === 'patente') {
+    const suit = pf.ip?.suits?.find((c) => c.status !== 'erledigt');
+    const pat = pf.ip?.list?.find((p) => g.day - p.day <= qd + 3);
+    d.klage = !!suit; d.beklagt = suit?.role === 'beklagt'; d.patent = suit?.name ?? pat?.name ?? '';
+  }
+  if (t.topic === 'projekte') {
+    const pd = (pf.projDone ?? []).find((x) => g.day - x.day <= qd + 3);
+    d.projekt = pd?.name ?? ''; d.erfolg = /erfolgreich/.test(pd?.how ?? ''); d.wie = pd?.how ?? '';
+  }
+  if (t.topic === 'verschuldung') d.faktor = Number(t.facts?.faktor ?? 0).toLocaleString('de-DE');
+  if (t.topic === 'markt') d.preiskampf = !!t.bad;
+  if (t.topic === 'prognose') d.optimistisch = pf.levers?.guidance === 'optimistisch';
+  const o = offRender(g, 'firmcallfragen', d, { key })?.text?.trim();
+  return o && /\?$/.test(o) ? cleanText(o, 320) : null;
+}
 /** drei Fragen: die Zahlen, dann Problemthemen zuerst */
 export function pick(list) {
   const [first, ...rest] = list;
@@ -100,7 +129,10 @@ export function quarter(F, pf, s, q) {
   const houses = (s.fund?.analysts?.ratings ?? []).map((r) => r.firm);
   const days = Math.max(1, Math.round(Number(F.cfg.firmCallDays ?? 1)));
   x.cur = { id: uid(3), report: pf.reports, label: q?.label ?? `Q${pf.reports}`, day: F.g.day, due: F.g.day + days, done: false, answers: {},
-    qs: qs.map((t, i) => ({ id: `q${i + 1}`, topic: t.topic, bad: t.bad, by: 'vorlage', who: houses.length ? houses[(pf.reports * 3 + i) % houses.length] : HOUSES[i], text: t.text, facts: t.facts })) };
+    qs: qs.map((t, i) => {
+      const who = houses.length ? houses[(pf.reports * 3 + i) % houses.length] : HOUSES[i];
+      return { id: `q${i + 1}`, topic: t.topic, bad: t.bad, by: 'vorlage', who, text: offQuestion(F, pf, s, q, t, houses.length ? who : '', `call|${pf.id}|${pf.reports}|${i}`) ?? t.text, facts: t.facts };
+    }) };
   for (const qq of x.cur.qs) askText(F, pf, x.cur, qq);
   F.tell(pf, `Telefonkonferenz zu ${x.cur.label}: drei Analystenfragen`, `Antworte bis Handelstag ${x.cur.due} je Frage offen, vorsichtig oder ausweichend (sonst „vorsichtig“). Offenheit bei Problemen kostet kurz Erwartung, stärkt aber das Vertrauen; Ausweichen kostet Glaubwürdigkeit. Unter „Kapitalmarkt → Telefonkonferenz“.`);
 }

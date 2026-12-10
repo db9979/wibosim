@@ -13,6 +13,7 @@ export function installOpsDesk(app, ctx) {
     hub: game.llm, cfg: () => settings.game,
     facts: () => collectFacts({ game, bugs, guard, metrics, memoryMb: process.memoryUsage().rss / 1e6 }),
     store,   // Zusammenfassung und Entwürfe überstehen einen Neustart
+    game,    // Gedächtnis der Offline-Textmaschine (Wortlaut ohne Modell)
   });
   every(60_000, 'leitstand', () => ops.auto(game.market.phase)).unref();
   const opsView = () => ({ ...ops.view(), status: game.llm.status(), model: news.llm ? settings.news.llmModel : null, style: styleView(settings.game) });

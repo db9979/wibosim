@@ -49,7 +49,7 @@ export function coachHtml(x) {
       <div><b>${esc(c.title)}</b><p class="small">${esc(c.ai ?? c.text)}</p>
       ${c.explain?.filter(Boolean).length || c.ai ? `<details class="fi-explain"><summary>Erklären</summary><ul class="small">${c.ai ? `<li>${esc(c.text)}</li>` : ''}${(c.explain ?? []).filter(Boolean).map((l) => `<li>${esc(l)}</li>`).join('')}</ul></details>` : ''}</div></li>`).join('')}</ul>
     ${more > 0 ? `<p class="muted small">Dazu ${int(more)} weitere${more === 1 ? 'r Hinweis' : ' Hinweise'} niedrigerer Stufe.</p>` : ''}
-    <p class="muted small">Der Coach rechnet nur mit euren eigenen Zahlen – er sagt nichts über den Kurs voraus.${shown.some((c) => c.ai) ? ' Einzelne Sätze formuliert das Sprachmodell; die Zahlen stehen unter „Erklären“.' : ''}</p>`, ' id="firmCoachCard"');
+    <p class="muted small">Der Coach rechnet nur mit euren eigenen Zahlen – er sagt nichts über den Kurs voraus.${shown.some((c) => c.ai && c.aiBy !== 'offline') ? ' Einzelne Sätze formuliert das Sprachmodell; die Zahlen stehen unter „Erklären“.' : ''}</p>`, ' id="firmCoachCard"');
 }
 
 /** kleine Verlaufslinie (SVG) */

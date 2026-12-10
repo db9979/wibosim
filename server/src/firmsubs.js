@@ -100,7 +100,7 @@ function sell(F, pf, s, sub) {
   cut(F, pf, s, sub, sub.share, price, `an ${buyer} verkauft`);
   F.logDecision(pf, { kind: 'tochter', text: `${sub.name} an ${buyer} verkauft: ${mio(price)}` });
   const n = news(F, pf, `${pf.name} verkauft die Tochter ${sub.name} an ${buyer}`, 0, { chronicle: 'board', short: `Verkauf ${sub.name}` });
-  try { A.paper(F, pf, 'tochter', { headline: n.title, text: `${pf.name} trennt sich von der Tochter ${sub.name}. Käufer ist ${buyer}; der Preis von ${mio(price)} fließt in die Firmenkasse.`, preis: mio(price) }, n); } catch (e) { console.warn('[firma/ki]', e.message); }
+  try { A.paper(F, pf, 'tochter', { headline: n.title, text: `${pf.name} trennt sich von der Tochter ${sub.name}. Käufer ist ${buyer}; der Preis von ${mio(price)} fließt in die Firmenkasse.`, preis: mio(price), tochter: sub.name, kaeufer: buyer }, n); } catch (e) { console.warn('[firma/ki]', e.message); }
   F.tell(pf, `Tochter ${sub.name} verkauft`, `${buyer} zahlt ${mio(price)} (${k >= 0 ? '+' : '−'}${pctS(Math.abs(k))} gegenüber dem fairen Anteil am Konzernwert). Das Segment fällt aus den Konzernzahlen.`);
 }
 function spin(F, pf, s, sub) {

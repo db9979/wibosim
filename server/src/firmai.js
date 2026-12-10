@@ -18,10 +18,20 @@
 //   in diesen Daten vorkommen. Öffentliche Texte bekommen nur öffentliche Fakten. Kursziele, Empfehlungen und Prognosen
 //   sind verboten, ebenso echte Marken, Länder und Personen (nur Wiborien).
 // - Kein Einfluss auf Kurs oder Spielwerte: Artikel der Börsenzeitung haben sentiment 0 und laufen ohne Kurswirkung.
+// - Ohne Modell formuliert die Offline-Textmaschine (offtext, Gebiet D) den Wortlaut der Vorlage aus denselben Fakten;
+//   die festen Vorlagen hier sind nur der Notweg, wenn sie keinen brauchbaren Text liefert. Die Vorprüfung der
+//   Pressemitteilungen (8.) bleibt dem Modell vorbehalten – ohne Modell gibt es dort bewusst keinen Hinweis.
 import * as R from './firmrules.js';
 import { SECTORS } from './world.js';
 import { REAL, kiIssue, numbersIn, factsCheck } from './kicheck.js';
 import { cleanText, uid } from './util.js';
+import { offRender } from './offtext/index.js';
+
+/** Wortlaut aus der Offline-Textmaschine oder null (dann bleibt die feste Vorlage); ok: Zusatzbedingung an den Text */
+function offText(F, id, data, key, ok = null) {
+  const t = offRender(F?.g, id, data, key ? { key } : {})?.text ?? null;
+  return t && (!ok || ok(t)) ? t : null;
+}
 
 export const P = {
   letter: 'firmbrief', coach: 'firmcoach', paper: 'firmzeitung', iday: 'firmantwort',
@@ -148,15 +158,34 @@ function letterFacts(pf, b, pub) {
   if (pub) return { ...f, teile: b.rows.map((r) => `${r.label}: ${sMio(r.v)}`) };
   return { ...f, operativ: mio(b.op), sondereffekte: sMio(b.special), einmaligDiesesQuartal: Object.entries(b.bk ?? {}).map(([k, v]) => `${BR_LBL[k] ?? k}: ${sAmt(v)}`), einmaligVorquartal: Object.entries(b.prevBk ?? {}).map(([k, v]) => `${BR_LBL[k] ?? k}: ${sAmt(v)}`), veraenderungJeUrsache: b.rows.map((r) => `${r.label}: ${sAmt(r.v)}`) };
 }
+const byAbs = (x, y) => Math.abs(y[1]) - Math.abs(x[1]);
+/** Daten der Offline-Texte firmbrief / firmbrief.oeffentlich: dieselben Posten wie letterTpl, schon formatiert */
+function letterData(pf, b, pub) {
+  const t = trend(b.from, b.to);
+  const d = { firma: pf.name, branche: pf.sector, quartal: b.label, trend: t === 'stieg' || t === 'sank' ? t : 'gleich', von: mio(b.from), bis: mio(b.to) };
+  if (pub) {
+    const base = b.rows.find((r) => r.k === 'markt')?.v ?? 0, sp = b.rows.find((r) => r.k === 'sonder')?.v ?? 0;
+    return { ...d, grund: sAmt(base), sonder: sAmt(sp), sonderKaum: Math.abs(sp) < 1000 };
+  }
+  d.vorquartal = b.prevLabel ?? null;
+  d.operativ = Number.isFinite(b.op) ? mio(b.op) : null;
+  d.operativVor = Number.isFinite(b.prevOp) && b.prevLabel ? mio(b.prevOp) : null;
+  if (b.bk) {
+    d.einmalig = Object.entries(b.bk).filter(([, v]) => Math.abs(v) >= 1000).sort(byAbs).slice(0, 3).map(([k, v]) => ({ was: BR_LBL[k] ?? k, betrag: sAmt(v) }));
+    d.entfallen = Object.entries(b.prevBk ?? {}).filter(([k, v]) => Math.abs(v) >= 1000 && Math.abs(b.bk[k] ?? 0) < 1000).sort(byAbs).slice(0, 2).map(([k, v]) => ({ was: BR_LBL[k] ?? k, betrag: sAmt(v), belastung: v < 0 }));
+  } else d.veraenderung = (b.rows ?? []).filter((r) => r.k !== 'sonst' && Math.abs(r.v) >= 1000).sort((x, y) => Math.abs(y.v) - Math.abs(x.v)).slice(0, 3).map((r) => ({ was: r.label, betrag: sAmt(r.v) }));
+  return d;
+}
 /**
  * Brief zur Brücke festhalten (firminfo.reportEnd): b.letter (Gründergruppe), bei notierten Firmen b.pubLetter aus der
- * groben Brücke (pubB). Vorlage sofort, Modell ersetzt.
+ * groben Brücke (pubB). Vorlage sofort (Wortlaut der Offline-Textmaschine), Modell ersetzt.
  */
 export function letter(F, pf, b, pubB = null) {
-  b.letter = { text: letterTpl(pf, b), by: 'vorlage' };
+  const hasQ = (t) => t.includes(b.label);
+  b.letter = { text: offText(F, 'firmbrief', letterData(pf, b, false), `brief|${pf.id}|${b.label}`, hasQ) ?? letterTpl(pf, b), by: 'vorlage' };
   askLetter(F, pf, b, b, 'letter', false);
   if (pubB) {
-    b.pubLetter = { text: letterTpl(pf, pubB, { pub: true }), by: 'vorlage' };
+    b.pubLetter = { text: offText(F, 'firmbrief.oeffentlich', letterData(pf, pubB, true), `pub|${pf.id}|${b.label}`, hasQ) ?? letterTpl(pf, pubB, { pub: true }), by: 'vorlage' };
     askLetter(F, pf, b, pubB, 'pubLetter', true);
   }
   return b;
@@ -183,7 +212,10 @@ export function coach(F, pf, list) {
     const facts = [c.title, c.text, ...(c.explain ?? [])].filter(Boolean).join(' | ');
     const key = `${c.id}|${hash(facts)}`;
     const hit = pf.coachAi[key];
-    if (hit) { c.ai = hit.t; continue; }
+    if (hit && hit.by !== 'offline') { c.ai = hit.t; continue; }
+    // ohne Modelltext: Satz der Offline-Textmaschine (einmal je Datenlage, im selben Zwischenspeicher)
+    const o = hit ?? (() => { const t = offText(F, 'firmcoach', { id: c.id, level: c.level, title: c.title, text: c.text, branche: pf.sector }, `coach|${pf.id}|${key}`); return t ? (pf.coachAi[key] = { t, d: F.g?.day ?? 0, by: 'offline' }) : null; })();
+    if (o) { c.ai = o.t; c.aiBy = 'offline'; }
     order(F, {
       key: 'coach', id: `coach|${pf.id}|${key}`, facts, minLen: 30, maxLen: 240, maxTokens: 160,
       system: 'Du bist der Gründer-Coach einer Spielerfirma. Formuliere den Hinweis in einem freundlichen, klaren Satz (höchstens 220 Zeichen) mit einem konkreten nächsten Schritt. Sag nichts über den künftigen Aktienkurs.',
@@ -196,6 +228,8 @@ export function coach(F, pf, list) {
       if (keys.length > COACH_CACHE) for (const k of keys.sort((a, b) => pf.coachAi[a].d - pf.coachAi[b].d).slice(0, keys.length - COACH_CACHE)) delete pf.coachAi[k];
     });
   }
+  const keys = Object.keys(pf.coachAi);
+  if (keys.length > COACH_CACHE) for (const k of keys.sort((a, b) => pf.coachAi[a].d - pf.coachAi[b].d).slice(0, keys.length - COACH_CACHE)) delete pf.coachAi[k];
   return list;
 }
 
@@ -225,9 +259,11 @@ export function paper(F, pf, kind, f = {}, news = null) {
   const g = F.g;
   if (!enabled(F, 'paper') || !PAPER_KINDS[kind]) return null;
   let n = news;
+  const offP = () => offText(F, 'firmzeitung', { gruender: pf.ownerName, ...f, kind, firma: pf.name, branche: pf.sector }, `paper|${pf.id}|${kind}|${f.headline ?? ''}`);
+  if (n && (!n.press || n.press.by === 'vorlage')) { const t = offP(); if (t) n.press = { text: cleanText(t, 700), by: 'vorlage' }; }
   if (!n) {
     const listed = pf.status === 'listed';
-    const tpl = cleanText(paperTpl(pf, kind, f), 600);
+    const tpl = cleanText(offP() ?? paperTpl(pf, kind, f), 700);
     n = { id: `firmz-${pf.id}-${kind}-${uid(3)}`, title: `${PAPER}: ${cleanText(f.headline ?? `${PAPER_KINDS[kind]} bei ${pf.name}`, 200)}`, source: PAPER, real: false, sentiment: 0, sectors: [pf.sector], ...(listed ? { symbol: pf.symbol, affected: [pf.symbol] } : {}), ts: Date.now(), press: { text: tpl, by: 'vorlage' } };
     g.addNews(n, false);
   }
@@ -253,7 +289,9 @@ export function unionTpl(pf, r) {
 }
 /** Tarifrunde (firmlabor.js): round.story = {text, by}; Forderung und Wirkung bleiben fest */
 export function union(F, pf, r) {
-  r.story = { text: unionTpl(pf, r), by: 'vorlage' };
+  const gruende = (r.parts ?? []).filter((x) => Math.abs(x.v) >= 0.3 && x.k !== 'basis').map((x) => x.label.replace(/ [\d.,]+ %$/, ''));
+  const ud = { firma: pf.name, branche: pf.sector, forderung: String(r.demand).replace('.', ','), inflation: String(r.infl).replace('.', ','), gruende };
+  r.story = { text: offText(F, 'firmgewerkschaft', ud, `union|${pf.id}|${r.id}`) ?? unionTpl(pf, r), by: 'vorlage' };
   if (!enabled(F, 'union')) return r.story;
   const facts = JSON.stringify({ firma: pf.name, branche: SECTORS[pf.sector]?.name ?? pf.sector, forderungProzent: String(r.demand).replace('.', ','), inflationProzent: String(r.infl).replace('.', ','), gruende: (r.parts ?? []).filter((x) => Math.abs(x.v) >= 0.3).map((x) => x.label) });
   order(F, {
@@ -281,7 +319,7 @@ export function idayAnswers(F, pf, d) {
   let n = 0;
   for (const x of (d.questions ?? []).slice(0, R.IDAY_Q_MAX ?? 12)) {
     if (x.answer || x.auto) continue;
-    x.auto = { text: answerTpl(d.tone, x), by: 'vorlage' };
+    x.auto = { text: offText(F, 'firmantwort', { ton: d.tone, frage: x.text, firma: pf.name, branche: pf.sector }, `iday|${pf.id}|${x.id}`) ?? answerTpl(d.tone, x), by: 'vorlage' };
     n++;
     const facts = `${d.letter} | Frage: ${x.text}`;
     order(F, {
@@ -330,7 +368,11 @@ export function splitCvs(text, names, why = (r) => { throw new Error(r); }) {
  */
 export function cvs(F, pf, list) {
   const L = list ?? [];
-  for (const c of L) if (!c.cv) c.cv = { text: cvTpl(c, pf.sector), by: 'vorlage' };
+  for (const c of L) {
+    if (c.cv) continue;
+    const t = offText(F, 'firmlebenslauf', { name: c.name, past: c.past, str: c.str, role: c.role, trait: c.trait ?? null, branche: pf.sector }, `cv|${pf.id}|${c.id}`, (x) => x.includes(c.name) && !/\d/.test(x));
+    c.cv = { text: t ?? cvTpl(c, pf.sector), by: 'vorlage' };
+  }
   const open = L.filter((c) => c.cv.by !== 'ki');
   if (!open.length) return L;
   const names = open.map((c) => c.name);
@@ -362,7 +404,8 @@ export function crisisTpl(pf, k) {
 export function crisis(F, pf) {
   const x = pf.crisis;
   if (!x) return null;
-  x.story = { text: crisisTpl(pf, x.kind), by: 'vorlage' };
+  const site = pf.sites?.find((y) => y.main) ?? pf.sites?.[0];
+  x.story = { text: offText(F, 'firmkrise', { kind: x.kind, firma: pf.name, branche: pf.sector, region: site?.region ?? null }, `crisis|${pf.id}|${x.id}`) ?? crisisTpl(pf, x.kind), by: 'vorlage' };
   if (!enabled(F, 'crisis')) return x.story;
   const C = R.CRISES[x.kind];
   const main = pf.sites?.find((y) => y.main) ?? pf.sites?.[0];
@@ -395,7 +438,7 @@ export function productTpl(pf, p) {
  */
 export function product(F, pf, p) {
   p.code ??= p.name;
-  if (!p.desc) p.desc = productTpl(pf, p);
+  if (!p.desc) p.desc = offText(F, 'firmproduktname', { name: p.name, firma: pf.name, branche: pf.sector, gross: p.size === 'gross' }, `prod|${pf.id}|${p.id}`, (t) => t.includes(p.name)) ?? productTpl(pf, p);
   p.descBy ??= 'vorlage';
   order(F, {
     key: 'product', id: `prod|${pf.id}|${p.id}`, noDigits: true, minLen: 40, maxLen: 260, maxTokens: 180, template: `${p.name}: ${p.desc}`,

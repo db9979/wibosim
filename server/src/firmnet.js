@@ -28,6 +28,7 @@ import { SUPPLY } from './economy.js';
 import { RATINGS } from './ratings.js';
 import { REAL, REAL_PARTIES, kiValidate } from './kicheck.js';
 import * as C from './firmops.js';
+import { offRender } from './offtext/index.js';   // Wortlaut ohne Modell (Gebiet D)
 import { PRICE, INVEST, FOCUS, DEBT } from './firmmodel.js';
 import { clamp, r2, uid } from './util.js';
 
@@ -98,6 +99,12 @@ export function councilFrom(F, size = opts(F.cfg).councilSize) {
   return out;
 }
 
+/** Protokoll aus der Offline-Textmaschine (alle Mitglieder genannt) oder null */
+function minutesOff(F, c) {
+  const data = { saison: c.season, vorsaison: c.from, mitglieder: c.members.map((m) => ({ name: m.name, firma: m.firm, platz: m.rank, branche: m.sector })) };
+  const t = offRender(F?.g, 'wirtschaftsrat', data, { key: `rat|${c.season}` })?.text;
+  return t && c.members.every((m) => t.includes(m.name)) ? t : null;
+}
 /** Vorlage des Sitzungsprotokolls (steht sofort; das Modell ersetzt sie ggf. später) */
 export function minutesTpl(c) {
   const who = c.members.map((m) => `${m.name} (${m.firm}, Platz ${m.rank} der Unternehmer-Rangliste)`).join(', ');
@@ -138,7 +145,7 @@ export function onSeason(F, ended) {
   const members = councilFrom(F, o.councilSize);
   if (!members.length) return null;
   const c = { season: g.season.n, from: ended, ts: Date.now(), members, minutes: null };
-  c.minutes = { text: minutesTpl(c), ki: false, ts: Date.now() };
+  c.minutes = { text: minutesOff(F, c) ?? minutesTpl(c), ki: false, ts: Date.now() };
   net.council = c;
   for (const m of members) {
     g.notify?.(m.pid, { kind: 'firm', title: 'Berufung in den Wirtschaftsrat von Wiborien', text: `Platz ${m.rank} der Unternehmer-Rangliste in Saison ${ended}: Du gehörst in Saison ${c.season} dem Wirtschaftsrat an und kannst einmal eine Vorlage direkt ins Parlament einbringen (Politik).`, action: { view: 'politik' } });
@@ -318,15 +325,17 @@ function figures(F, pf) {
 const lbl = (T, k) => T[k]?.label ?? k ?? '–';
 /** bis zu drei Tipps für den Mentee aus dem Vergleich mit dem Mentor (feste Bausteine, keine Prognosen) */
 export function tips(F, mentee, mentor) {
-  const a = figures(F, mentee), b = figures(F, mentor), out = [];
-  if (Number.isFinite(a.notch) && Number.isFinite(b.notch) && a.notch > b.notch + 1) out.push(`Bonität: ${mentor.name} steht bei ${b.rating}, ihr bei ${a.rating}. Weniger Verschuldung („${lbl(DEBT, b.levers.debt)}“ wie beim Mentor) verbessert die Note.`);
-  if (Number.isFinite(a.margin) && Number.isFinite(b.margin) && a.margin < b.margin - 0.01) out.push(`Marge: ${mentor.name} verdiente zuletzt ${pctS(b.margin)} vom Umsatz, ihr ${pctS(a.margin)}. Der Mentor setzt bei der Preisstrategie auf „${lbl(PRICE, b.levers.price)}“ und beim Schwerpunkt auf „${lbl(FOCUS, b.levers.focus)}“.`);
-  if (a.levers.invest !== b.levers.invest) out.push(`Investitionen: Der Mentor fährt „${lbl(INVEST, b.levers.invest)}“, ihr „${lbl(INVEST, a.levers.invest)}“ – wer an die Börse will, braucht Gewinn im letzten Quartal und genug Umsatz.`);
+  const a = figures(F, mentee), b = figures(F, mentor), raw = [];
+  // Wortlaut aus der Offline-Textmaschine (ohne Gedächtnis: gleiche Lage → gleicher Satz am selben Tag), sonst Baustein
+  const out = { push: (tpl, d) => raw.push(offRender(F.g, 'firmmentor.tipp', { mentor: mentor.name, ...d }, { memo: false, seed: `tipp|${mentee.id}|${JSON.stringify(d)}` })?.text ?? tpl) };
+  if (Number.isFinite(a.notch) && Number.isFinite(b.notch) && a.notch > b.notch + 1) out.push(`Bonität: ${mentor.name} steht bei ${b.rating}, ihr bei ${a.rating}. Weniger Verschuldung („${lbl(DEBT, b.levers.debt)}“ wie beim Mentor) verbessert die Note.`, { art: 'bonitaet', ratingM: b.rating, ratingE: a.rating, debt: lbl(DEBT, b.levers.debt) });
+  if (Number.isFinite(a.margin) && Number.isFinite(b.margin) && a.margin < b.margin - 0.01) out.push(`Marge: ${mentor.name} verdiente zuletzt ${pctS(b.margin)} vom Umsatz, ihr ${pctS(a.margin)}. Der Mentor setzt bei der Preisstrategie auf „${lbl(PRICE, b.levers.price)}“ und beim Schwerpunkt auf „${lbl(FOCUS, b.levers.focus)}“.`, { art: 'marge', margeM: pctS(b.margin), margeE: pctS(a.margin), preis: lbl(PRICE, b.levers.price), fokus: lbl(FOCUS, b.levers.focus) });
+  if (a.levers.invest !== b.levers.invest) out.push(`Investitionen: Der Mentor fährt „${lbl(INVEST, b.levers.invest)}“, ihr „${lbl(INVEST, a.levers.invest)}“ – wer an die Börse will, braucht Gewinn im letzten Quartal und genug Umsatz.`, { art: 'invest', investM: lbl(INVEST, b.levers.invest), investE: lbl(INVEST, a.levers.invest) });
   let why = [];
   try { why = F.ipoCheck(mentee); } catch { why = []; }
-  if (why.length) out.push(`Bis zum Börsengang fehlt noch: ${why[0]}.`);
-  else if (mentee.status === 'startup') out.push('Alle Voraussetzungen für den Börsengang sind erfüllt – der Mentor rät, das Zeitfenster bei guter Stimmung zu nutzen.');
-  return out.slice(0, 3);
+  if (why.length) out.push(`Bis zum Börsengang fehlt noch: ${why[0]}.`, { art: 'ipo', fehlt: why[0] });
+  else if (mentee.status === 'startup') out.push('Alle Voraussetzungen für den Börsengang sind erfüllt – der Mentor rät, das Zeitfenster bei guter Stimmung zu nutzen.', { art: 'ipobereit' });
+  return raw.slice(0, 3);
 }
 
 /** Börsengang (firm.onListed): Erfolg für beide, Karrierepunkte für den Mentor nach mindestens einem gemeinsamen Bericht */

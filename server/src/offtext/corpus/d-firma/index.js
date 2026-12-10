@@ -1,12 +1,27 @@
-// Offline-Texte, Gebiet D – Spielerfirma & Admin (firmai.js, firmops.js, firmnet.js, firmlegacy.js, firmleague.js,
-// firmcall.js, firmip.js, firmlabor.js, opsdesk.js …). Noch leer: hier meldet das Gebiet seine Zwecke an.
-// Aufbau, Regel-Syntax, Daten-Platzhalter, Tests und Zielwerte: docs/OFFLINE-TEXTE.md (Vorbild: ../b-politik/).
-// Nur Dateien in diesem Ordner gehören zum Gebiet – gemeinsame Bausteine liegen in ../gemeinsam/ (dort nur ergänzen).
+// Offline-Texte, Gebiet D – Spielerfirma & Admin.
+//   branchen.js  Branchen-Eigenheiten (Produkte, Kundschaft, Orte, Großkunden, Lieferanten, Berufe), Banken, Beratungen
+//   vorstand.js  Vorstandsbrief (intern und öffentlich)
+//   kapital.js   Gründer-Coach, Investorentag (Antworten, Aktionärsbrief, Bericht), Telefonkonferenz
+//   betrieb.js   Krisenlage, Projekt- und Produktbeschreibung, Patenttitel, Vorstandsanlässe
+//   personal.js  Werdegänge der Bewerbungen, Erklärung der Gewerkschaft
+//   zeitung.js   Börsenzeitung über Spielerfirmen
+//   netz.js      Wirtschaftsrat, Mentoring, Saisonrückblick, Unternehmer-Liga
+//   leitstand.js Admin-Leitstand: Tageszusammenfassung aus Kennzahlen, Durchsagen der Spielleitung
+//   gemeinsam.js gemeinsame Muster und Regeln des Gebiets
+//   beispiele.js Beispieldaten (Prüfwerkzeug und Tests)
+// Aufbau, Regel-Syntax, Tests und Zielwerte: docs/OFFLINE-TEXTE.md (Abschnitt Gebiet D).
+import { REGELN } from './gemeinsam.js';
+import { VORSTAND } from './vorstand.js';
+import { KAPITAL } from './kapital.js';
+import { BETRIEB } from './betrieb.js';
+import { PERSONAL } from './personal.js';
+import { ZEITUNG } from './zeitung.js';
+import { NETZ } from './netz.js';
+import { LEITSTAND } from './leitstand.js';
+
 export default {
   gebiet: 'D',
   name: 'Spielerfirma & Admin',
-  /** Zweck-Id → Definition {label, llm?, len, vars, rules, felder?, check?, beispiel} */
-  zwecke: {},
-  /** Regeln, die alle Zwecke dieses Gebiets nutzen dürfen */
-  regeln: {},
+  zwecke: { ...VORSTAND, ...KAPITAL, ...BETRIEB, ...PERSONAL, ...ZEITUNG, ...NETZ, ...LEITSTAND },
+  regeln: REGELN,
 };

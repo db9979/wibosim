@@ -30,6 +30,7 @@ import { REAL, kiValidate } from './kicheck.js';
 import { ROUND_KEY } from './kistyle.js';
 import { seasonMs } from './game/consts.js';
 import { clamp, cleanText, fmt, r2, uid } from './util.js';
+import { offRender } from './offtext/index.js';   // Wortlaut ohne Modell (Gebiet D)
 
 export const P_REVIEW = 'firmrueckblick';
 /** Ränge nach überstandenen Saisons */
@@ -257,10 +258,25 @@ export function reviewTpl(pf, e) {
   else out.push(`Sie geht als ${e.tradNext ?? e.trad} in die nächste Saison.`);
   return out.join(' ');
 }
-/** Rückblick beim Sprachmodell bestellen (ohne zu warten); die Vorlage steht sofort */
+/** Daten des Offline-Rückblicks (firmrueckblick): dieselben Fakten wie reviewTpl, schon formatiert */
+function reviewData(pf, e) {
+  const has = Number.isFinite(e.from?.value) && Number.isFinite(e.to?.value) && e.from.value > 0;
+  const ch = has ? e.to.value / e.from.value - 1 : 0;
+  return {
+    firma: pf.name, branche: pf.sector, saison: e.n, gruender: e.owner, listed: !!e.listed,
+    von: has ? mio(e.from.value) : null, bis: Number.isFinite(e.to?.value) ? mio(e.to.value) : null, veraenderung: has ? pctTxt(ch) : null,
+    trend: !has || Math.abs(ch) < 0.005 ? 'gleich' : ch > 0 ? 'hoch' : 'runter', rang: e.rank ?? null, of: e.of ?? null,
+    best: e.best ? { label: e.best.label, betrag: mio(e.best.profit) } : null,
+    worst: e.best && e.worst && e.best.label !== e.worst.label ? { label: e.worst.label, betrag: mio(e.worst.profit) } : null,
+    miles: (e.miles ?? []).slice(0, 3), krisen: (e.crises ?? []).slice(0, 2).map((c) => c.title), ende: e.end?.text ?? null,
+    kaeufer: e.sale?.buyer ?? null, verkaeufer: e.sale?.seller ?? null, tradition: e.tradNext ?? e.trad,
+  };
+}
+/** Rückblick beim Sprachmodell bestellen (ohne zu warten); die Vorlage (Offline-Textmaschine) steht sofort */
 function orderReview(F, pf, e) {
   const g = F.g, R = rules(F.cfg);
-  e.review = { text: cleanText(reviewTpl(pf, e), 900), by: 'vorlage' };
+  const off = offRender(g, 'firmrueckblick', reviewData(pf, e), { key: `rueck|${pf.id}|${e.n}` })?.text;
+  e.review = { text: cleanText(off ?? reviewTpl(pf, e), 900), by: 'vorlage' };
   if (!R.ai || !g.llm?.askText) return false;
   if (!g.llm.canAsk?.(P_REVIEW)) { g.llm.noteFallback?.(P_REVIEW); return false; }
   const facts = JSON.stringify({

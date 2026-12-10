@@ -137,10 +137,10 @@ test('Ohne Sprachmodell: überall Vorlagen, Spiel läuft identisch', async () =>
   assert.equal(b.letter.by, 'vorlage');
   assert.match(b.letter.text, new RegExp(b.label.replace('/', '\\/')));
   assert.equal(b.pubLetter, undefined, 'Startup: kein öffentlicher Brief');
-  // 2. Coach: kein formulierter Satz, Vorlage bleibt
+  // 2. Coach: kein Modellsatz – höchstens der Satz der Offline-Textmaschine (aiBy offline), die Vorlage bleibt unter „Erklären“
   const v = g.firm.view(p).firm;
   assert.ok(v.info.coach.length > 0);
-  assert.ok(v.info.coach.every((c) => !c.ai));
+  assert.ok(v.info.coach.every((c) => !c.ai || c.aiBy === 'offline'));
   // 5. Lebensläufe
   assert.ok(v.depth.cands.length > 0 && v.depth.cands.every((c) => c.cv?.by === 'vorlage' && c.cv.text.includes(c.name) && !/\d/.test(c.cv.text)));
   // 6. Krise
@@ -158,7 +158,7 @@ test('Ohne Sprachmodell: überall Vorlagen, Spiel läuft identisch', async () =>
   const d = { tone: 'selbstkritisch', letter: 'Liebe Aktionäre, Gewinn je Aktie 1,20 €.', questions: [{ id: 'q1', name: 'Bernd', text: 'Wie geht es mit dem Werk weiter?', answer: null }, { id: 'q2', name: 'Clara', text: 'Was ist mit der Marke?', answer: 'Wir werben mehr.' }] };
   assert.equal(A.idayAnswers(g.firm, pf, d), 1, 'nur unbeantwortete Fragen');
   assert.equal(d.questions[0].auto.by, 'vorlage');
-  assert.match(d.questions[0].auto.text, /nicht alles gelungen/);
+  assert.match(d.questions[0].auto.text, /nicht alles gelungen|Fehler|hinter unserem Anspruch|nicht so, wie|zu spät/, 'selbstkritischer Ton');
   assert.equal(d.questions[1].auto, undefined, 'Gründer hat selbst geantwortet: keine Vorlage');
   // 3. und 8. Pressemitteilung: Artikel als Vorlage, keine Vorprüfung
   g.firm.view(p);

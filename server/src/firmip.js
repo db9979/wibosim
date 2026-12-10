@@ -22,6 +22,7 @@ import * as R from './firmrules.js';
 import * as A from './firmai.js';
 import { SECTORS } from './world.js';
 import { clamp, cleanText, r2, uid } from './util.js';
+import { offRender } from './offtext/index.js';   // Wortlaut ohne Modell (Gebiet D)
 
 A.extend('patent', 'firmpatentname', 'firmAiPatent', 'Spielerfirmen: Patentnamen');
 
@@ -152,7 +153,10 @@ function grant(F, pf, s, prod) {
   const x = ensure(pf);
   const k = R.PROJ_SIZE[prod.size]?.k ?? 1;
   const str = r2(clamp(0.3 + Math.random() * 0.5 + 0.15 * (k - 1) + 2 * R.keyBonus(pf), 0.2, 1));
-  let name = patentName(pf.sector);
+  // Titel aus der Offline-Textmaschine (je Versuch ein anderer Schlüssel), sonst Baustein; in der Firma eindeutig
+  let name = null;
+  for (let i = 0; i < 5 && (!name || nameTaken(pf, name)); i++) name = offRender(F.g, 'firmpatentname', { branche: pf.sector, produkt: prod.name }, { key: `pat|${pf.id}|${x.n + 1}|${i}` })?.text?.replace(/[.]+$/, '') ?? null;
+  if (!name || nameTaken(pf, name)) name = patentName(pf.sector);
   for (let i = 0; i < 5 && nameTaken(pf, name); i++) name = patentName(pf.sector);
   const life = IP.life[R.kindOf(pf.sector)] ?? IP.life.std;
   const pat = { id: uid(3), no: ++x.n, name, by: 'vorlage', sector: pf.sector, prod: prod.id, prodName: prod.name, str, q0: pf.reports, end: pf.reports + life, life, day: F.g.day, use: 'eigen', applied: 0, lic: [], bought: null, sued: [] };
