@@ -10,20 +10,20 @@
 // (pos) mit; ältere Einmessungen bekommen die Lage im Spiel (Auswahl „Lage“ je Taste). Ohne bekannte Lage keine Randschilder.
 //
 // Schilder: schwarzes Kästchen direkt am Rand neben dem Knopf mit weißer Schrift (an den Seiten senkrecht), kleine Kerbe zum
-// Knopf. Der Rand (0…23 px links und rechts, 0…12 oben, 780…792 unten) ist frei vom Seiteninhalt (PX = 26); unten links
+// Knopf. Der Rand (2…24 px links und rechts, 2…21 oben, 771…790 unten; die äußersten Pixel verdeckt der Gehäuserahmen) ist frei vom Seiteninhalt (PX = 26); unten links
 // weicht das Zustandsfeld (SLEEP_FIELD) einem Schild (bottomLeft).
 import { textWidth } from './fontmetrics.js';
 
 export const W = 528, H = 792;
 /** Lage → Bereich am Rand (Anteile der Displayhöhe bzw. -breite, Vorgabe-Ausrichtung) und Text der Einmessung */
 export const KEY_POS = Object.freeze({
-  rl: Object.freeze({ side: 'left', from: 0.11, to: 0.34, label: 'Taste links am Rand' }),
-  rr: Object.freeze({ side: 'right', from: 0.06, to: 0.33, label: 'Taste rechts am Rand' }),
+  rl: Object.freeze({ side: 'left', from: 0.14, to: 0.30, label: 'Taste links am Rand' }),
+  rr: Object.freeze({ side: 'right', from: 0.14, to: 0.30, label: 'Taste rechts am Rand' }),
   b1: Object.freeze({ side: 'bottom', at: 0.14, label: 'unten ganz links' }),
-  b2: Object.freeze({ side: 'bottom', at: 0.45, label: 'unten zweite von links' }),
-  b3: Object.freeze({ side: 'bottom', at: 0.64, label: 'unten dritte' }),
-  b4: Object.freeze({ side: 'bottom', at: 0.92, label: 'unten ganz rechts' }),
-  pw: Object.freeze({ side: 'top', at: 0.85, label: 'Einschaltknopf' }),
+  b2: Object.freeze({ side: 'bottom', at: 0.41, label: 'unten zweite von links' }),
+  b3: Object.freeze({ side: 'bottom', at: 0.57, label: 'unten dritte' }),
+  b4: Object.freeze({ side: 'bottom', at: 0.86, label: 'unten ganz rechts' }),
+  pw: Object.freeze({ side: 'top', at: 0.875, label: 'Einschaltknopf' }),
 });
 /** Reihenfolge der Einmessung (Firmware ab 1.6.0) */
 export const KEY_POS_ORDER = Object.freeze(['rl', 'rr', 'b1', 'b2', 'b3', 'b4']);
@@ -100,22 +100,20 @@ export function labelsSvg(list, { K = '#000', WH = '#fff' } = {}) {
     if (l.side === 'left' || l.side === 'right') {
       // senkrechtes Kästchen nah am Rand (Breite 18), Länge nach Text, mittig zum Knopf; Kerbe zeigt zum Rand (Knopf)
       const full = l.s ? `${l.t} · ${l.s}` : l.t;
-      const fits = textWidth(full, 13, { weight: 700 }) + 16 <= l.b - l.a;
+      const fits = textWidth(full, 16, { weight: 700 }) + 20 <= Math.max(l.b - l.a, 150);
       const show = fits ? full : l.t;
-      const len = Math.min(l.b - l.a, Math.ceil(textWidth(show, 13, { weight: 700 })) + 16);
-      const y0 = Math.round(mid - len / 2), x0 = l.side === 'left' ? 5 : W - 23;
-      o.push(`<rect x="${x0}" y="${y0}" width="18" height="${len}" rx="4" fill="${K}"/>`);
-      const nx = l.side === 'left' ? 5 : W - 5, d = l.side === 'left' ? -5 : 5;
-      o.push(`<path d="M${nx} ${mid - 6} L${nx + d} ${mid} L${nx} ${mid + 6} Z" fill="${K}"/>`);
-      o.push(`<g transform="translate(${x0 + 9} ${mid}) rotate(${l.side === 'left' ? -90 : 90})">${txt(0, 4.5, show, 13)}</g>`);
+      const len = Math.max(l.b - l.a, Math.ceil(textWidth(show, 16, { weight: 700 })) + 20);
+      const y0 = Math.round(mid - len / 2), x0 = l.side === 'left' ? 2 : W - 24;
+      o.push(`<rect x="${x0}" y="${y0}" width="22" height="${len}" rx="5" fill="${K}"/>`);
+      o.push(`<g transform="translate(${x0 + 11} ${mid}) rotate(${l.side === 'left' ? -90 : 90})">${txt(0, 5.5, show, 16)}</g>`);
     } else {
       // waagerechtes Kästchen oben bzw. unten (Höhe 12), Breite nach Text
       const s = l.s && l.side === 'top' ? `${l.t} ${l.s}` : l.t;
-      const w = Math.ceil(textWidth(s, 10, { weight: 700 })) + 10;
-      const x0 = Math.max(0, Math.min(W - w, Math.round(mid - w / 2)));
-      const y0 = l.side === 'top' ? 0 : H - 12;
-      o.push(`<rect x="${x0}" y="${y0}" width="${w}" height="12" rx="3" fill="${K}"/>`);
-      o.push(txt(x0 + w / 2, y0 + 9.5, s, 10));
+      const w = Math.ceil(textWidth(s, 14, { weight: 700 })) + 14;
+      const x0 = Math.max(2, Math.min(W - w - 2, Math.round(mid - w / 2)));
+      const y0 = l.side === 'top' ? 2 : H - 21;
+      o.push(`<rect x="${x0}" y="${y0}" width="${w}" height="19" rx="4" fill="${K}"/>`);
+      o.push(txt(x0 + w / 2, y0 + 14.5, s, 14));
     }
   }
   return o.join('');

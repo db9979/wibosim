@@ -33,8 +33,10 @@ const CAP = 'act,rle,delta,clk';
 async function setup({ fw = '1.6.0', battery = '80' } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-einkfw16-'));
   dirs.push(dir);
-  const g = new Game({ store: new Store(dir), now: () => Date.now(), sendTo: () => {} });
+  // Spieluhr an der festen Testuhr: mit Date.now() konnte zwischen zwei setup()-Aufrufen die Börsenphase wechseln
+  // (Turbo-Tag 60 s) und damit der Takt – der Vergleich in „Takt bei schwachem Akku“ wackelte
   const clk = { t: T0 };
+  const g = new Game({ store: new Store(dir), now: () => clk.t, sendTo: () => {} });
   const dv = g.eink = new Devices({ game: g, firmware: { info: () => null }, now: () => clk.t });
   const p = (await g.register({ name: 'Prüferin', password: 'geheim123' })).player;
   const a = dv.start({ model: 'X3', fw });
@@ -198,7 +200,7 @@ test('ältere Firmware: kein X-Enc, keine Felder, keine Schilder, Sammelabruf wi
 
 test('Tastenschilder: Lage aus der Einmessung, Drehung, Hilfe nach dem Aufwecken, ohne Lage keine', async () => {
   // Lagen und Drehung
-  assert.deepEqual(kl.placeOf('rl'), { side: 'left', a: 87, b: 269 });
+  assert.deepEqual(kl.placeOf('rl'), { side: 'left', a: 111, b: 238 });
   assert.equal(kl.placeOf('rl', { flip: true }).side, 'right');
   assert.equal(kl.placeOf('b1', { flip: true }).side, 'top');
   assert.equal(kl.placeOf('rl', { mirror: true }).side, 'right');

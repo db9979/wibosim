@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.125.0', date: '2026-12-10', title: 'Lesbare Tastenschilder und Texte ohne Sprachmodell', items: [
+    { type: 'fix', text: 'Tastenschilder am Infomonitor: größer, kräftiger und nicht mehr vom Gehäuserahmen abgeschnitten; die Lage der Schilder passt jetzt zu den Knöpfen unten und am Rand.' },
+    { type: 'neu', text: 'Neue Textmaschine für den Fall, dass das Sprachmodell ausfällt: Texte entstehen aus einem großen Bestand an Bausteinen mit vielen Varianten und merken sich, was zuletzt kam – deutlich weniger Wiederholungen. Als Erstes umgestellt: Wochenbericht und Reportage zur Bevölkerung, Proteste, Umfragen und Bürgerstimmen; Politik folgt.' },
+    { type: 'neu', text: 'Spielleitung: Schalter „Nur Offline-Texte“ – das Spiel läuft dann ganz ohne Sprachmodell.' },
+  ] },
   { version: '0.124.1', date: '2026-12-10', title: 'Auslieferung von 0.124.0', items: [
     { type: 'fix', text: 'Eine interne Prüfung, die nur zufällig anschlug, hatte die Auslieferung aufgehalten; Gerätesoftware 1.6.0 und die Tastenschilder aus 0.124.0 sind jetzt im Spiel.' },
   ] },
