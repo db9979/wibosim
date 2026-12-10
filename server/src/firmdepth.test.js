@@ -253,7 +253,8 @@ test('Meilensteine: erstes Produkt und Börsengang, Benachrichtigung, Punkte in 
 
 test('Firmenkauf: Startup mit Zustimmung, Prüfung, Vollzug, Barauszahlung, Aufsicht und Finanzierung', async () => {
   const g = new Game({ store: new Store(dir()) });
-  Object.assign(settings.game, { firmBuyPerSeason: 3, firmBuyMaxPct: 200, firmBuyMaxLev: 50 });
+  const cds = settings.game.creditDefaultScale;
+  Object.assign(settings.game, { firmBuyPerSeason: 3, firmBuyMaxPct: 200, firmBuyMaxLev: 50, creditDefaultScale: 0 });   // kein zufälliger Ausfall der kreditfinanzierten Käuferin
   try {
     const A = await listed(g);
     const T = await startup(g);
@@ -302,12 +303,17 @@ test('Firmenkauf: Startup mit Zustimmung, Prüfung, Vollzug, Barauszahlung, Aufs
     assert.ok(A.pf.integ && A.pf.integ.left === R.BUY.synQ);
     // Wert der Käuferin: vorher + fairer Wert − Kaufpreis − Integrationskosten (kein Geldautomat)
     const V1 = C.valueOf(A.pf, A.s);
-    assert.ok(V1 < V0 + fair - total + 0.1 * V0,   // Spielraum: Prüffrist von zwei Handelstagen mit täglichem Wachstum
+    assert.ok(V1 < V0 + fair - total + 0.2 * V0,   // Spielraum: Prüffrist von drei Handelstagen mit täglichem Wachstum und Zufall
        `Wert ${V1} gegen ${V0} + ${fair} − ${total}`);
     assert.ok(A.pf.miles.zukauf, 'Meilenstein Zukauf');
     // Spielleitung stoppt einen laufenden Kauf
     const T2 = await startup(g);
-    day(g, settings.game.quarterDays + 1);
+    // ein Quartal warten, ohne dass die kreditfinanzierte Käuferin zufällig ausfällt (darum geht es hier nicht)
+    const fi = settings.game.firmInsolvency;
+    settings.game.firmInsolvency = false;
+    for (let i = 0; i <= settings.game.quarterDays; i++) { A.s.fund.cr.n = Math.min(A.s.fund.cr.n, 8); day(g, 1); }
+    settings.game.firmInsolvency = fi;
+    assert.notEqual(A.pf.status, 'closed');
     A.s.fund.cr.n = 8;   // Bonität nach dem kreditfinanzierten Kauf und einem Quartal Zufall wieder festlegen (sonst gelegentlich „Bonität zu schwach“)
     g.firm.buyFirm(A.p, { op: 'offer', target: T2.pf.symbol, prem: 0 });
     g.adminAction({ name: 'admin' }, 'firmBuyStop', { value: { id: A.pf.id } });
@@ -321,7 +327,7 @@ test('Firmenkauf: Startup mit Zustimmung, Prüfung, Vollzug, Barauszahlung, Aufs
     settings.game.firmBuyPerSeason = 1;
     assert.throws(() => g.firm.buyFirm(A.p, { op: 'offer', target: T2.pf.symbol, prem: 0.1 }), /je Saison/);
   } finally {
-    Object.assign(settings.game, { firmBuyPerSeason: 1, firmBuyMaxPct: 100, firmBuyMaxLev: 3.5 });
+    Object.assign(settings.game, { firmBuyPerSeason: 1, firmBuyMaxPct: 100, firmBuyMaxLev: 3.5, creditDefaultScale: cds });
   }
 });
 
