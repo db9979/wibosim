@@ -14,6 +14,9 @@ import { SECTORS } from './world.js';
 import { COND_LABEL } from './exchange.js';
 import { KiSaver } from './kisave.js';
 import { kiIssue } from './kicheck.js';
+import { offRender, timeVars } from './offtext/index.js';
+import { hilfeSuche, hilfeTrifft, auszug, naechsteThemen, zustandThema } from './offtext/corpus/c-spieler/hilfe.js';
+import { levelOf } from './progress.js';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -530,7 +533,75 @@ Regeln: Schreibe auf Deutsch in der Du-Form, freundlich und sachlich, ohne Aufz�
   }
 
   // ---------------------------------------------------------------- Tagesnotiz
+  /** Tonlage der Tagesnotiz: warnend (Warnhinweis), aufmunternd (Verlust, Einsteiger), lobend (gute Bilanz), sonst nüchtern */
+  #tone(f, tips) {
+    if (tips.some((t) => t.level === 'warn')) return 'warnend';
+    const r = f.pf.returnPct ?? 0, d = f.pf.dayPnLPct ?? 0;
+    if (!f.pos.length || r <= -3 || d <= -1.5) return 'aufmunternd';
+    if (r >= 5 && d >= 0) return 'lobend';
+    return 'nuechtern';
+  }
+
+  /** Tagesnotiz aus dem Offline-Korpus (Gebiet C); null → feste Vorlage */
+  #noteOffline(p, f, tips) {
+    const { pf, pos } = f;
+    const top = pos[0];
+    const first = tips.find((t) => t.level !== 'good');
+    const leer = !pos.length && !f.derivs.length;
+    const d = {
+      tag: this.g.day, ton: this.#tone(f, tips), leer, cashT: eur(pf.cash), equityT: eur(pf.equity), retT: sgn(pf.returnPct), heuteT: sgn(pf.dayPnLPct),
+      top: top ? { name: top.name, anteilT: pc(top.share * 100, 0) } : null, hinweis: leer ? null : first?.title ?? null,
+    };
+    return offRender(this.g, 'coach.notiz', d, { key: `${p.id}|${this.g.day}` })?.text ?? null;
+  }
+
+  /** Börsenphase für den Marktbericht */
+  #phase() {
+    const g = this.g, ph = g.market?.phase;
+    const now = g.clock?.now?.() ?? Date.now();
+    const wd = new Date(now).getUTCDay();
+    if (ph !== 'continuous' && ph !== 'preopen' && (wd === 0 || wd === 6)) return 'wochenende';
+    if (ph === 'preopen') return 'eroeffnung';
+    if (ph === 'continuous') { const h = timeVars(now, g.cfg?.timezone).stunde ?? 12; return h < 11 ? 'eroeffnung' : h < 15 ? 'mittag' : 'schluss'; }
+    if (ph === 'closing') return 'schluss';
+    return 'abend';
+  }
+
+  /** Daten des Marktberichts: Leitindex, Breite, beste/schlechteste Aktie, Branchen, Rohstoffe, WiboCoin, Leitzins */
+  #marketData() {
+    const g = this.g;
+    let idx = null;
+    try { idx = g.index?.(); } catch { idx = null; }
+    if (!idx || !Number.isFinite(idx.value)) return null;
+    const chg = (s) => (s.prevClose > 0 ? (s.last / s.prevClose - 1) * 100 : 0);
+    const st = [...(g.stocks?.values?.() ?? [])].filter((s) => s.kind === 'stock' && s.prevClose > 0 && !s.halted);
+    const by = [...st].sort((a, b) => chg(b) - chg(a));
+    const sec = {};
+    for (const s of st) { const k = s.sector; if (!k) continue; (sec[k] ??= []).push(chg(s)); }
+    const secs = Object.entries(sec).filter(([, a]) => a.length >= 2).map(([k, a]) => ({ name: SECTORS[k]?.name ?? k, chg: Math.round(a.reduce((x, y) => x + y, 0) / a.length * 10) / 10 })).sort((a, b) => b.chg - a.chg);
+    const r1 = (x) => Math.round(x * 10) / 10;
+    const roh = ['OEL', 'GAS', 'WEIZ'].map((k) => g.stocks.get(k)).filter((s) => s && s.prevClose > 0).map((s) => ({ name: s.name.replace(/\s*\(.*\)$/, ''), chg: r1(chg(s)) }));
+    const c = g.stocks.get('WIBC');
+    const rate = g.macro?.published?.rate ?? g.macro?.rate;
+    return {
+      phase: this.#phase(), index: { name: 'WIBO-10', wert: Math.round(idx.value), chg: Math.round(idx.change * 100) / 100 },
+      up: st.filter((s) => chg(s) > 0.05).length, down: st.filter((s) => chg(s) < -0.05).length,
+      beste: by[0] ? { name: by[0].name, chg: r1(chg(by[0])) } : null, schlechteste: by.at(-1) ? { name: by.at(-1).name, chg: r1(chg(by.at(-1))) } : null,
+      bTop: secs[0] ?? null, bFlop: secs.at(-1) ?? null, rohstoffe: roh,
+      krypto: c && c.prevClose > 0 ? { name: 'WiboCoin', chg: r1(chg(c)) } : null, leitzins: Number.isFinite(rate) ? rate : null,
+    };
+  }
+
+  /** Marktbericht zur Börsenphase (gleich für alle Spieler einer Phase) */
+  marketReport() {
+    const d = this.#marketData();
+    if (!d) return null;
+    return offRender(this.g, 'mktBericht', d, { key: `mkb|${this.g.day}|${d.phase}` })?.text ?? null;
+  }
+
   #noteTemplate(p, f, tips) {
+    const off = this.#noteOffline(p, f, tips);
+    if (off) return off;
     const { pf, pos } = f;
     if (!pos.length && !f.derivs.length) return `Handelstag ${this.g.day}: Dein Depot besteht aus ${eur(pf.cash)} Bargeld. ${tips[0]?.text ?? ''}`.trim();
     const top = pos[0];
@@ -557,7 +628,9 @@ Regeln: Schreibe auf Deutsch in der Du-Form, freundlich und sachlich, ohne Aufz�
     if (cur && !fresh && !moved && cur.at >= validFrom) return cur;
     if (moved && !fresh) priority = 'niedrig';
     const tips = this.tips(p, f);
-    const n = { at: g.clock.now(), day: g.day, text: this.#noteTemplate(p, f, tips), by: 'vorlage', pending: false, guard };
+    let markt = null;
+    try { markt = this.marketReport(); } catch { markt = null; }
+    const n = { at: g.clock.now(), day: g.day, text: this.#noteTemplate(p, f, tips), by: 'vorlage', pending: false, guard, ...(markt ? { markt } : {}) };
     this.notes.set(p.id, n);
     this.#dirty();
     if (this.#canLlm('coach')) {
@@ -666,11 +739,10 @@ Regeln: Schreibe auf Deutsch in der Du-Form, freundlich und sachlich, ohne Aufz�
     if (!this.cfg.coachHelpEnabled) throw new Error('Der Hilfe-Chat ist abgeschaltet');
     const question = cleanQuestion(q);
     if (question.length < 3) throw new Error('Bitte stelle eine Frage');
-    const hits = searchHelp(question, 5);
-    const items = hits.slice(0, 3).map((h) => ({ title: h.title, kind: h.kind, text: excerpt(h.text, 260), ref: h.ref }));
-    const text = hits.length
-      ? 'Dazu steht in der Hilfe des Spiels:'
-      : 'Dazu habe ich in Handbuch und Glossar nichts Passendes gefunden. Versuche es mit einem Begriff aus dem Spiel, zum Beispiel „Stop-Loss“, „Gebühren“, „Leerverkauf“, „Hauptversammlung“ oder „Battle“.';
+    const found = hilfeSuche(question, 5);
+    const hits = hilfeTrifft(found) ? found : [];
+    const items = hits.slice(0, 3).map((h) => ({ title: h.title, kind: h.kind, text: excerpt(auszug(question, h, { min: 1, max: 3, chars: 260 }) || h.text, 260), ref: h.ref }));
+    const text = hits.length ? this.#helpText(p, question, hits) : this.#helpNone(p, question);
     const a = this.#store(p, { id: `h${++this.seq}`, kind: 'help', q: question, text, items, by: 'vorlage', pending: false, ts: this.g.clock.now() });
     const quota = this.#quota(p);
     if (hits.length && this.#canLlm('coachHilfe') && quota.ok) {
@@ -681,6 +753,35 @@ Regeln: Schreibe auf Deutsch in der Du-Form, freundlich und sachlich, ohne Aufz�
         .then((t) => this.#finish(p, a, t), () => this.#finish(p, a, null));
     } else if (hits.length && !quota.ok && this.cfg.coachHelpLlm && this.g.llm.available) a.limited = true;
     return { answer: a, quota: this.#quota(p) };
+  }
+
+  /** Spielstand zur Frage (Margin, Orders, Stufe, Depot) – nur, wenn die Frage das Thema berührt */
+  #helpState(p, question) {
+    const art = zustandThema(question);
+    if (!art) return null;
+    try {
+      const pf = this.g.portfolio(p);
+      if (art === 'margin') return { art, auslastungT: pc((pf.marginUsage ?? 0) * 100, 0), ...(Number.isFinite(pf.available) ? { kaufkraftT: eur(pf.available) } : {}) };
+      if (art === 'orders') return { art, offen: (pf.orders ?? []).length, bedingt: (pf.cond ?? []).length };
+      if (art === 'stufe') return { art, stufe: levelOf(p.xp ?? 0), xpT: `${Math.round(p.xp ?? 0).toLocaleString('de-DE')} XP` };
+      return { art, equityT: eur(pf.equity), cashT: eur(pf.cash), posN: (pf.positions ?? []).length };
+    } catch { return null; }
+  }
+
+  /** Antwort ohne Modell: 2 bis 4 Sätze aus der besten Stelle, Spielstand, Verweis (Offline-Korpus, sonst schlicht) */
+  #helpText(p, question, hits) {
+    const h = hits[0];
+    const kern = auszug(question, h);
+    const d = { titel: h.title, link: h.link ?? h.title, kern, weitere: hits.slice(1, 3).map((x) => x.title), zustand: this.#helpState(p, question) };
+    const off = offRender(this.g, 'coachHilfe.antwort', d, { key: `${p.id}|${question}` })?.text;
+    return off ?? `Dazu steht in der Hilfe des Spiels („${h.title}“):\n\n${kern}\n\nMehr dazu: ${d.link}.`;
+  }
+
+  /** Ehrliche Absage mit den nächstliegenden Themen */
+  #helpNone(p, question) {
+    const themen = naechsteThemen(question, 3);
+    const off = offRender(this.g, 'coachHilfe.keinTreffer', { themen }, { key: `${p.id}|${question}` })?.text;
+    return off && /nichts Passendes/.test(off) ? off : `Dazu habe ich in Handbuch und Glossar nichts Passendes gefunden. Versuche es mit einem Begriff aus dem Spiel, zum Beispiel ${themen.map((t) => `„${t}“`).join(', ')}.`;
   }
 
   /** Anfrage für den Hilfe-Chat (auch für den Probelauf im Leitstand); Vorlage = Liste der besten Treffer */

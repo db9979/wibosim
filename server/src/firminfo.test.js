@@ -249,11 +249,20 @@ test('Pressemitteilung: KI-Entwurf aus Stichworten oder Umformulieren füllt nur
   I.pressDraft(g.firm, p, { mode: 'umformulieren', title: 'Werkstatt', text: 'Wir haben jetzt eine neue Werkstatt am Hafen.' });
   await wait();
   assert.match(asked.at(-1).user, /Formuliere/);
-  assert.ok(sent.at(-1).m.error, 'Entwurf mit Zahl wird nicht eingesetzt');
+  assert.ok(!/500/.test(sent.at(-1).m.text ?? ''), 'Entwurf mit Zahl wird nicht eingesetzt');
+  assert.equal(sent.at(-1).m.offline, true, 'stattdessen Entwurf aus Bausteinen (ohne Sprachmodell)');
+  assert.match(sent.at(-1).m.text, /neue Werkstatt am Hafen/, 'Umformulieren behält den eigenen Text');
   // Begrenzung je Stunde
   for (let i = 0; i < 4; i++) I.pressDraft(g.firm, p, { mode: 'stichworte', notes: 'Tag der offenen Tür' });
   assert.throws(() => I.pressDraft(g.firm, p, { mode: 'stichworte', notes: 'noch einer' }), /je Stunde/);
-  // ohne KI: verständliche Meldung, keine KI-Hilfe im Formular
+  // ohne KI: Formulierungshilfe aus Bausteinen (Offline-Korpus Gebiet C), passend zum Anlass, gültig wie eine echte Mitteilung
   g.llm = null;
-  assert.equal(g.firm.view(p).firm.info.press.ai, false);
+  assert.equal(g.firm.view(p).firm.info.press.ai, true);
+  const o = I.pressDraft(g.firm, p, { mode: 'stichworte', notes: 'Tag der offenen Tür in der neuen Werkstatt' });
+  assert.ok(o.pending && o.offline);
+  const om = sent.at(-1).m;
+  assert.equal(om.id, o.id);
+  assert.ok(om.title.length >= 5 && om.title.length <= 80 && om.text.length >= 20 && om.text.length <= 280);
+  assert.doesNotThrow(() => I.checkPress(om.title, om.text));
+  assert.match(om.text, /offenen Tür/);
 });

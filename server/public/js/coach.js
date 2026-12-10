@@ -67,7 +67,7 @@ export function coachCardHtml() {
     <div class="coach-note${note?.pending ? ' is-pending' : ''}">
       ${robot()}
       <div class="coach-note-b"><small class="coach-kicker">Tagesnotiz · ${noteWhen(note, c)} ${kiBadge(note?.by)}</small>
-        <p>${esc(note?.text ?? '')}</p></div>
+        <p>${esc(note?.text ?? '')}</p>${note?.markt ? `<p class="coach-markt small">${esc(note.markt)}</p>` : ''}</div>
     </div>
     <ul class="coach-tips" aria-label="Hinweise des Coaches">${tips.map((t) => {
       const [ic, lbl] = LEVEL[t.level] ?? LEVEL.hint;

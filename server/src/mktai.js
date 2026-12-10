@@ -26,6 +26,7 @@ import { VIOLATIONS } from './regulator.js';
 import { preMarket, indication } from './offex.js';
 import { cleanText } from './llmhub.js';
 import { fmt } from './util.js';
+import { offRender } from './offtext/index.js';
 
 export const P = {
   cb: 'mktZentralbank', minutes: 'mktProtokoll', call: 'mktTelefonkonferenz', analyst: 'mktAnalysten',
@@ -142,6 +143,20 @@ export function cbTpl(d) {
     { who: 'Präsidentin der Zentralbank', text: `Die Arbeitslosigkeit liegt bei ${f.arbeitslosigkeit}. ${d.unemployment >= 7 ? 'Das beobachten wir mit Sorge, unser Auftrag bleibt aber die Preisstabilität.' : 'Der Arbeitsmarkt ist robust – unser Auftrag bleibt die Preisstabilität.'} Zu künftigen Schritten legen wir uns heute nicht fest.` },
   ];
 }
+/** Lage gegenüber einem Ziel als Merkmal für die Offline-Texte */
+const lageOf = (x, ref) => (x > ref + 0.3 ? 'ueber' : x < ref - 0.3 ? 'unter' : 'nahe');
+/** Merkmale der Zinsentscheidung für die Offline-Texte (ohne eigene Zahlen) */
+const cbOff = (d) => ({ dec: d.decision, inflLage: lageOf(d.inflation, INFL_TARGET), gdpLage: lageOf(d.gdp, TREND_GDP), alHoch: d.unemployment >= 7 });
+/** Begründung des Analystenkommentars als Merkmal (wie analystTpl) */
+function analystGrund(s, ch) {
+  const up = RANK[ch.to] > RANK[ch.from];
+  const eps = (s.fund?.quarters ?? []).slice(-4).reduce((a, x) => a + x.eps, 0);
+  const pe = eps > 0 ? s.last / eps : null, spe = SECTORS[s.sector]?.pe ?? 0;
+  const surp = s.fund?.quarters?.at(-1)?.surprise ?? 0;
+  if (up) return pe && pe < spe * 0.92 ? 'billig' : surp > 0.02 ? 'ueber' : 'wachstum';
+  return pe && pe > spe * 1.08 ? 'teuer' : surp < -0.02 ? 'verfehlt' : 'eingepreist';
+}
+
 /** 1b. Fakten zum Protokoll: Daten der Sitzung und die heutige Markterwartung (beides öffentlich) */
 export function minutesFacts(d, nextMean = 0) {
   const n = Math.round((nextMean ?? 0) * 100);
@@ -227,6 +242,11 @@ const AGM_Q = {
   buyback: ['Warum kaufen Sie Aktien zurück, statt in das Geschäft zu investieren?', 'Beides schließt sich nicht aus. Die Ermächtigung ist ein Werkzeug, das wir nur nutzen, wenn genug Mittel übrig sind.'],
   dividend: ['Ist die Sonderdividende ein Zeichen von Stärke oder fehlen Ideen für Investitionen?', 'Wir schütten aus, was wir für das laufende Geschäft nicht brauchen. Die laufenden Investitionen sind davon nicht berührt.'],
 };
+/** 4. Themen der beiden Fragen (wie agmTpl) für die Offline-Texte */
+function agmKeys(results) {
+  const keys = results.map((r) => r.key).filter((k) => AGM_Q[k]);
+  return { k1: keys[0] ?? 'dividend', k2: keys[1] ?? null };
+}
 /** 4. Hauptversammlung: Rede, zwei kritische Fragen mit Antworten, Ergebnis (fest) */
 export function agmTpl(m, results) {
   const f = agmFacts(m, results);
@@ -373,9 +393,10 @@ export class MktAi {
   }
 
   /** Dokument anlegen (Vorlage) und beim Modell bestellen */
-  #doc(kind, { title, symbol = null, parts, facts, meta = {}, newsId = null, system, forbid = [] }) {
+  #doc(kind, { title, symbol = null, parts, facts, meta = {}, newsId = null, system, forbid = [], off = null }) {
     const g = this.g;
     const d = { id: `mk${++this.seq}-${kind}`, kind, day: g.day, ts: Date.now(), title: cleanText(title, 200), symbol, newsId, parts, by: 'vorlage', meta, facts: JSON.stringify(facts) };
+    if (off) this.#offline(d, off);
     this.docs.unshift(d);
     const same = this.docs.filter((x) => x.kind === kind);
     if (same.length > (KEEP[kind] ?? 10)) { const drop = new Set(same.slice(KEEP[kind] ?? 10)); this.docs = this.docs.filter((x) => !drop.has(x)); }
@@ -383,6 +404,16 @@ export class MktAi {
     g.metaDirty = true;
     this.#ask(d, system, forbid);
     return d;
+  }
+
+  /** Offene Abschnitte aus dem Offline-Korpus (Gebiet C) formulieren: ein Absatz je offenem Abschnitt, sonst Vorlage */
+  #offline(d, off) {
+    const open = d.parts.map((x, i) => (x.fixed ? -1 : i)).filter((i) => i >= 0);
+    const r = open.length ? offRender(this.g, P[d.kind], off, { key: d.id }) : null;
+    const ps = String(r?.text ?? '').split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+    if (ps.length !== open.length) return false;
+    open.forEach((i, k) => { d.parts[i] = { ...d.parts[i], text: ps[k] }; });
+    return true;
   }
 
   /**
@@ -473,7 +504,7 @@ export class MktAi {
     let d = null;
     if (this.on('cb')) {
       d = this.#doc('cb', {
-        title: `Pressekonferenz nach dem Zinsentscheid (Leitzins ${nf(rate, 2)} %)`, parts: cbTpl(d0), facts: cbFacts(d0), meta: { ...d0, ownText: true },
+        title: `Pressekonferenz nach dem Zinsentscheid (Leitzins ${nf(rate, 2)} %)`, parts: cbTpl(d0), facts: cbFacts(d0), meta: { ...d0, ownText: true }, off: { ...cbFacts(d0), ...cbOff(d0) },
         system: `Du schreibst das Wortprotokoll der Pressekonferenz der ${CB} nach dem Zinsentscheid: sachlich, die Präsidentin antwortet ruhig und legt sich zu künftigen Zinsschritten nicht fest. Die Journalisten fragen kritisch, aber höflich.`,
       });
       if (news) { this.#link(news, d); news.press = { text: d.parts[0].text, by: d.by }; }
@@ -490,7 +521,7 @@ export class MktAi {
     if (!this.on('minutes')) return null;
     const mean = this.g.econ?.cbExpect?.mean ?? 0;
     const d = this.#doc('minutes', {
-      title: `Protokoll der Zinssitzung (Leitzins ${nf(x.meeting.rate, 2)} %)`, parts: minutesTpl(x.meeting, mean), facts: minutesFacts(x.meeting, mean), meta: { ...x.meeting, meetingDay: x.day },
+      title: `Protokoll der Zinssitzung (Leitzins ${nf(x.meeting.rate, 2)} %)`, parts: minutesTpl(x.meeting, mean), facts: minutesFacts(x.meeting, mean), off: { ...minutesFacts(x.meeting, mean), ...cbOff(x.meeting), lean: mean > 0.05 ? 1 : mean < -0.05 ? -1 : 0 }, meta: { ...x.meeting, meetingDay: x.day },
       system: `Du schreibst die Zusammenfassung des Protokolls einer Sitzung des Rats der ${CB}: nüchtern, in der dritten Person („die Mitglieder“), ohne Namen. Hinweise auf die Zukunft nur vorsichtig und nur in der Richtung der Vorlage.`,
     });
     this.#news(d, { id: `cbmin-${d.id}`, title: `${CB}: Protokoll der Zinssitzung veröffentlicht`, source: CB });
@@ -510,7 +541,7 @@ export class MktAi {
     const h1 = rest.length ? rest[hash(`${ev.quarter.label}${s.symbol}`) % rest.length] : 'Ein weiteres Analysehaus';
     const d = this.#doc('call', {
       title: `${s.name}: Telefonkonferenz zu den Zahlen ${ev.quarter.label}`, symbol: s.symbol,
-      parts: callTpl(s, ev, yAgo, [h0, h1]), facts: { ...callFacts(s, ev, yAgo), analysehaeuser: [h0, h1] },
+      parts: callTpl(s, ev, yAgo, [h0, h1]), facts: { ...callFacts(s, ev, yAgo), analysehaeuser: [h0, h1] }, off: { ...callFacts(s, ev, yAgo), analysehaeuser: [h0, h1], beat: ev.quarter.surprise >= 0 },
       meta: { quarter: ev.quarter.label, eps: ev.quarter.eps, est: ev.quarter.est, note: this.nightNote(s) },
       forbid: this.#others(new Set([s.symbol, s.name])),
       system: `Du schreibst einen kurzen Auszug aus der Telefonkonferenz der ${s.name} zu den Quartalszahlen: Vorstand und Finanzvorstand sprechen sachlich in der ersten Person Plural, Analysten fragen knapp. Keine Aussagen zum Aktienkurs, keine neuen Zahlen.`,
@@ -545,7 +576,7 @@ export class MktAi {
     const sx = { ...s, sectorMood: this.g.macro?.sectorMood?.[s.sector] ?? 0 };
     return this.#doc('analyst', {
       title: `${ch.firm} stuft ${s.name} ${RANK[ch.to] > RANK[ch.from] ? 'herauf' : 'herab'}: „${ch.to}“`, symbol: s.symbol,
-      parts: analystTpl(sx, ch), facts: analystFacts(sx, ch), meta: { firm: ch.firm, from: ch.from, to: ch.to, target: ch.target, up: RANK[ch.to] > RANK[ch.from] },
+      parts: analystTpl(sx, ch), facts: analystFacts(sx, ch), off: { ...analystFacts(sx, ch), up: RANK[ch.to] > RANK[ch.from], grund: analystGrund(sx, ch) }, meta: { firm: ch.firm, from: ch.from, to: ch.to, target: ch.target, up: RANK[ch.to] > RANK[ch.from] },
       forbid: this.#others(new Set([s.symbol, s.name])),
       system: `Du schreibst die kurze Begründung eines Analysehauses zu seiner neuen Einstufung der ${s.name}: nüchtern, in der dritten Person über das Haus. Nenne keinen Kurs und kein Kursziel und sag nicht voraus, wie sich die Aktie entwickelt.`,
     });
@@ -556,7 +587,7 @@ export class MktAi {
   agm(m, s, results, news = null) {
     if (!this.on('agm') || !m || !results?.length || s?.firm || results.some((r) => r.group != null)) return null;
     const d = this.#doc('agm', {
-      title: `Hauptversammlung der ${m.name}`, symbol: m.symbol, parts: agmTpl(m, results), facts: agmFacts(m, results),
+      title: `Hauptversammlung der ${m.name}`, symbol: m.symbol, parts: agmTpl(m, results), facts: agmFacts(m, results), off: { ...agmFacts(m, results), ...agmKeys(results) },
       meta: { results: results.map((r) => ({ title: r.title, ok: r.ok, share: r.share })) },
       forbid: this.#others(new Set([m.symbol, m.name])),
       system: `Du schreibst einen Auszug aus der Hauptversammlung der ${m.name}: Der Vorstand spricht förmlich, die Aktionäre fragen kritisch und direkt. Die Fragen dürfen zugespitzt sein, bleiben aber höflich.`,
@@ -575,7 +606,7 @@ export class MktAi {
     const s = this.g.stocks.get(e.symbol);
     if (s?.firm) return null;   // Spielerfirmen: Börsenzeitung über firmai.js
     const d = this.#doc('corp', {
-      title: `${e.art ?? CORP_ART[kind]}: ${e.firma}`, symbol: e.symbol, parts: corpTpl(kind, e), facts: corpFacts(kind, e),
+      title: `${e.art ?? CORP_ART[kind]}: ${e.firma}`, symbol: e.symbol, parts: corpTpl(kind, e), facts: corpFacts(kind, e), off: { ...corpFacts(kind, e), kind, issuer: e.issuer ?? e.firma },
       meta: { art: e.art ?? CORP_ART[kind], note: this.nightNote(s) },
       forbid: this.#others(new Set([e.symbol, e.firma, e.partner, e.issuer].filter(Boolean))),
       system: `Zuerst die Pressemitteilung des Unternehmens (werbend, aber sachlich, ohne Zahlen außer denen der Meldung), dann die Einordnung der ${PAPER} (nüchtern, erklärt, was das Ereignis für Aktionäre bedeutet – ohne Kursprognose).`,
@@ -625,7 +656,7 @@ export class MktAi {
     if (!w || !w.items.length) return null;
     this.commodDay = g.day;
     const d = this.#doc('commod', {
-      title: 'Rohstoff- und Energiebericht der Woche', parts: commodTpl(w), facts: commodFacts(w), meta: { items: w.items, power: w.power },
+      title: 'Rohstoff- und Energiebericht der Woche', parts: commodTpl(w), facts: commodFacts(w), off: { ...commodFacts(w), chg: Object.fromEntries(w.items.map((x) => [x.symbol, x.chg])) }, meta: { items: w.items, power: w.power },
       system: `Du schreibst den wöchentlichen Rohstoff- und Energiebericht der ${PAPER}: knapp, anschaulich, nur was in der Woche passiert ist. Preise und Veränderungen nur aus den Daten, keine Vorhersage.`,
     });
     this.#news(d, { id: `rohbericht-${d.id}`, title: `${PAPER}: Rohstoff- und Energiebericht der Woche`, source: PAPER, sectors: ['energy'] });
@@ -653,7 +684,7 @@ export class MktAi {
     const yy = Number(g.season?.n ?? 1);
     const az = `WBF ${c.kind === 'firm' ? 'IN' : 'MA'} ${yy}-${String(this.seq + 1).padStart(4, '0')}`;
     const d = this.#doc('bafin', {
-      title: `${AUTH}: Bescheid im Verfahren ${az}`, parts: bafinTpl(c, az), facts: bafinFacts(c, az), meta: { az, kind: c.kind, fine: c.fine > 0 ? c.fine : 0 },
+      title: `${AUTH}: Bescheid im Verfahren ${az}`, parts: bafinTpl(c, az), facts: bafinFacts(c, az), off: bafinFacts(c, az), meta: { az, kind: c.kind, fine: c.fine > 0 ? c.fine : 0 },
       forbid: c.fine > 0 ? [] : [...g.players.values()].filter((p) => p.name?.length >= 3).slice(0, 400).map((p) => new RegExp(`\\b${esc(p.name)}\\b`, 'i')),
       system: `Du schreibst den knappen, amtlichen Bescheid der ${AUTH}: Sachverhalt, Ermittlungsergebnis, Entscheidung. Nenne nur die Betroffenen aus den Daten, keine weiteren Namen, keine Einzelheiten zu Geschäften.`,
     });
