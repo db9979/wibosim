@@ -2,6 +2,17 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.123.0', date: '2026-12-10', title: 'Infomonitor: acht neue Seiten und Tasten zum Mitmachen', items: [
+    { type: 'neu', text: 'Infomonitor-Seite „Zeitung lesen“: die aktuelle Schlussglocke mit Titelseite und Inhaltsverzeichnis, dazu „Firmen der Woche“ – mit den Tasten blätterst du durch die Zeitungsseiten.' },
+    { type: 'neu', text: 'Infomonitor-Seite „Firmen-Steckbrief“: eine Computerfirma auf einen Blick, fest gewählt oder reihum deine Depot- und Merklistenwerte.' },
+    { type: 'neu', text: 'Infomonitor-Seiten „Politik & Volk“ (Regierung, Umfragen, Abstimmungen, Volksstimmung) und „Konjunktur & Energie“ (Leitzins, Inflation, Strom und Gas, Rohstoffe).' },
+    { type: 'neu', text: 'Infomonitor-Seite „Berichtssaison“: In der Woche der Quartalszahlen siehst du, wer heute und morgen berichtet, und danach Überraschung, Kursreaktion, Prognose und Ton der Telefonkonferenz – deine Werte zuerst.' },
+    { type: 'neu', text: 'Infomonitor-Seite „Orders & Risiko“: offene Orders mit Abstand zum Limit, Margin-Auslastung und Turbos mit Abstand zur Knock-out-Schwelle. Wird es eng, springt das Gerät einmal auf diese Seite; die Schwellen stellst du selbst ein.' },
+    { type: 'neu', text: 'Infomonitor-Seiten „Kampagne & HV live“ (Stimmenstand und Countdown deiner Kampagne, Bieterkämpfe um deine Werte) und „Abstimmungen“ (offene Hauptversammlungen und Kampagnen).' },
+    { type: 'neu', text: 'Mit der Gerätesoftware 1.5.0 tippst du auf dem Morgen-Briefing den WIBO-10 per Taste („Weiter“ 1 s: steigt, „Zurück“ 1 s: fällt) und stimmst auf der Seite „Abstimmungen“ dafür, dagegen oder enthältst dich („Zurück“ 3 s). Orders gibt es vom Gerät bewusst nicht.' },
+    { type: 'besser', text: 'Kursbilder auf dem Infomonitor: Die Fläche unter der Kurve ist fein gerastert und der Abendhandel hinterlegt (bei Graustufen hellgrau) – abschaltbar unter Anzeige.' },
+    { type: 'fix', text: 'Infomonitor: Zeichen, die die Geräteschrift nicht kennt, erscheinen lesbar statt als Lücke; bei vielen Seiten laufen die Seitenpunkte nicht mehr in „Stand“ und „Akku“. Höchstens 20 Seiten können gleichzeitig an sein.' },
+  ] },
   { version: '0.122.4', date: '2026-12-10', title: 'Auslieferung von 0.122.3', items: [
     { type: 'fix', text: 'Eine interne Prüfung, die nur zufällig anschlug, hatte die Auslieferung aufgehalten; die fairen Kurse rund um die Quartalszahlen aus 0.122.3 sind jetzt im Spiel.' },
   ] },
