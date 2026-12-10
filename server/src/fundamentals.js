@@ -3,7 +3,7 @@
 //            × dauerhafte Politikeffekte × eingepreiste Erwartungen + aufgelaufene Dividende.
 import { SECTORS, NEUTRAL_RATE, TREND_GDP, INFL_TARGET } from './world.js';
 import { equityPenalty } from './ratings.js';
-import { gauss, clamp, r2, rnd } from './util.js';
+import { gauss, clamp, r2, rnd, normCdf } from './util.js';
 import { deriveRevenue, REV_VERSION } from './margins.js';
 
 const FIRMS = ['Bergmann & Co.', 'Nordbank Research', 'Alpenkapital', 'Hanse Securities', 'Main Equity', 'Isar Invest', 'Elbe Analytics', 'Rhein Capital'];
@@ -71,8 +71,10 @@ export function fundamentalValue(s, ctx) {
   // Spielerfirmen (firm.js): Glaubwürdigkeitsabschlag nach verfehlten optimistischen Prognosen (f.credLog, log.),
   // Risikoabschlag für offene Preisrisiken und schwankende Gewinne (f.riskLog, firmrisk.js); NPC-Firmen: vorübergehende
   // Reaktion auf eine geänderte Jahresprognose (f.gdLog, npcguide.js, klingt ab); Abschlag einer offenen Leerverkäufer-Studie
-  // (f.srLog, npcshort.js: bis zur Auflösung eingepreist)
-  return Math.max(0.5, core * bookAnchor(s, core) * Math.exp(streakLog(f) - creditLog(f) - (f.credLog ?? 0) - (f.riskLog ?? 0) + (f.gdLog ?? 0) + (f.srLog ?? 0))) + accruedDividend(s, ctx.day, ctx.quarterDays);
+  // (f.srLog, npcshort.js: bis zur Auflösung eingepreist); NPC-Firmen kurz vor den Zahlen: ausgebliebene oder erfolgte
+  // Gewinnwarnung (f.wLog, preEarningsLog, nur mit growthAccrual)
+  return Math.max(0.5, core * bookAnchor(s, core) * Math.exp(streakLog(f) - creditLog(f) - (f.credLog ?? 0) - (f.riskLog ?? 0) + (f.gdLog ?? 0) + (f.srLog ?? 0)
+    + (ctx.growthAccrual ? f.wLog ?? 0 : 0))) + accruedDividend(s, ctx.day, ctx.quarterDays);
 }
 
 /**
@@ -85,7 +87,29 @@ export function fundamentalValue(s, ctx) {
 export function growthAccrual(f, day, quarterDays) {
   if (!Number.isFinite(f?.nextEarningsDay) || !Number.isFinite(day) || !(quarterDays > 0)) return 1;
   const left = clamp((f.nextEarningsDay - day) / quarterDays, 0, 1);
-  return left > 0 ? Math.exp(-reportStep(f.g ?? 0, f.gT) * left) : 1;
+  const beat = Number.isFinite(f.beat) ? f.beat : 0;
+  return left > 0 ? Math.exp(-(reportStep(f.g ?? 0, f.gT) + beat) * left) : 1;
+}
+
+/**
+ * Erwartete log. Änderung des Konsens am nächsten Zahlentag über das Wachstum (reportStep) hinaus – nur aus öffentlich
+ * bekannten Größen (Konjunktur, Inflation, Stimmung, Konjunkturteil f.cyc), ohne verborgene Schieflage (f.tilt).
+ * Firmen übertreffen die Erwartung im Mittel (+0,5 % plus Konjunkturteil), der Ausblick greift das zu 30 % auf, die
+ * Analysten rechnen mit der Rückkehr des Konjunkturteils (CYC_REVERT). Ohne diesen Anteil sprang der innere Wert am Zahlentag
+ * im Mittel um +2 % und lag in den Tagen davor und danach gegen den Markt zurück, der in derselben Berichtswoche die
+ * Sprünge der übrigen Firmen bekam (docs/BALANCING.md, Abschnitt 54). Läuft wie das Wachstum über growthAccrual ein
+ * (f.beat, täglich in dailyFundamentals gesetzt; Spielerfirmen ausgenommen, ihr Konsens folgt der Prognose des Vorstands).
+ */
+export function expectedBeat(s, macro) {
+  const f = s.fund;
+  const sec = SECTORS[s.sector];
+  if (!f || !sec || !macro) return 0;
+  const drift = f.pre && Number.isFinite(f.pre.drift) ? f.pre.drift : quarterDrift(s, macro);
+  const su = drift + 0.005;
+  const infl = (macro.inflation ?? INFL_TARGET) - INFL_TARGET;
+  const outlook = sec.gdpSens * ((macro.gdp ?? TREND_GDP) - TREND_GDP) * 0.005 + (sec.pricing - sec.cost) * infl * 0.003;
+  const cyc = (f.cyc ?? 0) + 1.3 * drift + outlook;
+  return clamp(1.3 * su + outlook - CYC_REVERT * cyc, -0.1, 0.1);
 }
 
 /** erwartete log. Wertänderung an einem Zahlentag ohne Überraschung: Gewinn rückt um g/4 vor, Wachstum und KGV sinken */
@@ -225,15 +249,45 @@ export function initFundamentals(s, idx, day) {
 
 /** Ergebnis des laufenden Quartals relativ zur Erwartung: Zufall + Konjunkturteil (drift) */
 function drawQuarter(s, macro) {
+  const drift = quarterDrift(s, macro);
+  // verborgene Schieflage (npcshort.js: zutreffende Leerverkäufer-Studie): die nächsten Quartale enttäuschen um tilt.v
+  const tilt = Number.isFinite(s.fund?.tilt?.v) ? s.fund.tilt.v : 0;
+  return { surprise: clamp(gauss() * 0.04 + drift + 0.005 + tilt, -0.4, 0.4), drift, cutF: 1 };
+}
+
+/**
+ * Lage kurz vor den Zahlen (log.), solange das Quartal im Unternehmen feststeht (f.pre): Der Markt weiß, dass ein deutlich
+ * verfehltes Quartal oft vorab gewarnt wird. Bleibt die Warnung aus, ist das gute Nachricht (Erwartung der Überraschung unter
+ * der Bedingung „keine Warnung nach k Prüftagen“); nach einer Warnung ist das Quartal grob bekannt (die Senkung nimmt im Mittel
+ * 1/1,19 der Abweichung vorweg). Ohne diesen Teil fiel der Kurs in den Tagen vor den Zahlen gegen den Markt (nur schlechte
+ * Nachrichten kamen vorab) und holte das am Zahlentag im Mittel wieder auf – planbar für „vor den Zahlen kaufen, wenn keine
+ * Warnung kam“ (docs/BALANCING.md, Abschnitt 54). Am Zahlentag fällt der Teil weg, es wirkt nur noch die echte Überraschung.
+ */
+export function preEarningsLog(s) {
+  const f = s.fund, pre = f?.pre;
+  if (!pre || s.firm) return 0;
+  const mu = (Number.isFinite(pre.drift) ? pre.drift : 0) + 0.005, sd = 0.04;
+  if (f.warningIssued) {
+    const c = clamp(1 - (pre.cutF ?? 1), 0, 0.3);
+    const su = Math.min(WARN_BELOW, -1.19 * c);
+    return clamp(Math.log((1 + su) / (1 - c)) + 0.3 * su - 1.3 * mu, -0.1, 0.1);
+  }
+  const z = (WARN_BELOW - mu) / sd, P = normCdf(z);
+  const q = P * (1 - (1 - WARN_P) ** (pre.k ?? 0));
+  if (!(P > 1e-9) || !(q > 0)) return 0;
+  const low = mu - (sd * Math.exp((-z * z) / 2)) / Math.sqrt(2 * Math.PI) / P;   // Erwartung, wenn deutlich verfehlt
+  const m = (mu - q * low) / (1 - q);
+  return clamp(1.3 * (m - mu), -0.1, 0.1);
+}
+
+/** Konjunkturteil der Abweichung eines Quartals von der Erwartung (öffentliche Lage: Wachstum, Inflation, Stimmung, Rezession) */
+function quarterDrift(s, macro) {
   const sec = SECTORS[s.sector];
   const infl = macro.inflation - INFL_TARGET;
   // s.sens: eigene Empfindlichkeiten einer Spielerfirma (firm.js: Preisstrategie, Nachbarbranche) statt der Branchenwerte
   const sn = s.sens;
-  const drift = (sn?.gdp ?? sec.gdpSens) * (macro.gdp - TREND_GDP) * 0.02 + (sn?.pc ?? (sec.pricing - sec.cost)) * infl * 0.01
-    + (macro.sectorMood[s.sector] ?? 0) * 0.04 + (macro.regime === 'recession' ? -0.06 * recessionLev(s) * (sn?.rec ?? 1) : 0);
-  // verborgene Schieflage (npcshort.js: zutreffende Leerverkäufer-Studie): die nächsten Quartale enttäuschen um tilt.v
-  const tilt = Number.isFinite(s.fund?.tilt?.v) ? s.fund.tilt.v : 0;
-  return { surprise: clamp(gauss() * 0.04 + drift + 0.005 + tilt, -0.4, 0.4), drift, cutF: 1 };
+  return (sn?.gdp ?? sec.gdpSens) * (macro.gdp - TREND_GDP) * 0.02 + (sn?.pc ?? (sec.pricing - sec.cost)) * infl * 0.01
+    + (macro.sectorMood?.[s.sector] ?? 0) * 0.04 + (macro.regime === 'recession' ? -0.06 * recessionLev(s) * (sn?.rec ?? 1) : 0);
 }
 
 /** Hoch verschuldete Firmen trifft eine Rezession härter (Mittel über alle Firmen ≈ 1) */
@@ -342,6 +396,8 @@ export function dailyFundamentals(s, day, macro, quarterDays, idioSd = IDIO_SD) 
     f.warningIssued = true;
     out.push({ kind: 'warning', cut });
   }
+  // ein weiterer Prüftag ohne Warnung (für preEarningsLog)
+  if (f.pre && !s.firm && !f.warningIssued && daysLeft > 0) f.pre.k = (f.pre.k ?? 0) + 1;
 
   // Quartalszahlen
   if (day >= f.nextEarningsDay) {
@@ -389,6 +445,12 @@ export function dailyFundamentals(s, day, macro, quarterDays, idioSd = IDIO_SD) 
     if (div > 0) { f.pendingDividend = div; f.exDivDay = day + 1; }
     if (f.tilt) { f.tilt.q = (Number(f.tilt.q) || 1) - 1; if (f.tilt.q <= 0) delete f.tilt; }   // Schieflage gilt je Quartal (npcshort.js)
     out.push({ kind: 'earnings', quarter: q, guidance, dividend: div, broke, streak: streakLen(f) });
+  }
+  // erwarteter Sprung am nächsten Zahlentag, läuft über growthAccrual vorher ein (nur Computerfirmen)
+  if (!s.firm) {
+    f.beat = r4(expectedBeat(s, macro));
+    const w = preEarningsLog(s);
+    if (w) f.wLog = r4(w); else delete f.wLog;
   }
   return out;
 }

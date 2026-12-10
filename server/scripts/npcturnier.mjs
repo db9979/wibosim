@@ -2,7 +2,8 @@
 // Abschnitt 49. Zeitraffer-Uhr (60 s je Handelstag) mit Echtzeit-Kalender (Quartal 63, Saison 65 Handelstage), Rivalen
 // ohne Sprachmodell, Standardwerte des Servers für Firmenzufall, Abspaltung, Fusion und Produkte. Anleger-Bots spielen je
 // eine Strategie; Depots werden zu jedem Saisonende zurückgesetzt, gemessen wird die Rendite je Saison. Dazu eine
-// Ereignisstudie (Kurs nach 1/5/10/20 Handelstagen gegen den gleichgewichteten Durchschnitt aller Computerfirmen).
+// Ereignisstudie (Gesamtrendite mit Dividende nach 1/5/10/20 Handelstagen gegen den gleichgewichteten Durchschnitt aller
+// Computerfirmen; bis 0.122 nur Kurs).
 // Aufruf (im Ordner server): node scripts/npcturnier.mjs --seasons 5 --seeds 8 --jobs 3 --json out.json [--set '{"k":v}']
 // Auswertung: node scripts/npcturnier-auswertung.mjs out.json   (Laufzeit: etwa 4 min je Seed und Prozess ohne Last)
 import { fork } from 'node:child_process';
@@ -142,19 +143,25 @@ async function tour(job, g, clock, settings) {
   const closes = [];   // Schlusskurse je Tag (Trendfolger)
   let lastClosesDay = -1;
 
-  const snapAll = () => Object.fromEntries([...g.stocks.values()].filter((x) => x.kind === 'stock' && !x.firm && !x.delisted && x.last > 0).map((x) => [x.symbol, x.last]));
+  // Gesamtrendite: ausgeschüttete Dividenden je Wert aufsummieren (sonst steckt der Ex-Abschlag am Tag nach den Zahlen in der
+  // Ereignisstudie, im Mittel −0,7 %; BALANCING.md Abschnitt 54)
+  const divCum = {};
+  const origEx = g.ex.exDividend.bind(g.ex);
+  g.ex.exDividend = (s, amount, label = 'Dividende') => { if (label !== 'Kupon' && s.kind === 'stock') divCum[s.symbol] = (divCum[s.symbol] ?? 0) + amount; return origEx(s, amount, label); };
+  const tr = (x) => x.last + (divCum[x.symbol] ?? 0);
+  const snapAll = () => Object.fromEntries([...g.stocks.values()].filter((x) => x.kind === 'stock' && !x.firm && !x.delisted && x.last > 0).map((x) => [x.symbol, tr(x)]));
   const evStep = () => {
     const ix = g.index().value;
     for (const e of [...evs]) {
       const s = g.stocks.get(e.sym);
       if (!s || s.delisted) { evs.splice(evs.indexOf(e), 1); continue; }
-      if (e.px0 == null) { e.px0 = s.last; e.ix0 = ix; e.all0 = snapAll(); continue; }
+      if (e.px0 == null) { e.px0 = tr(s); e.ix0 = ix; e.all0 = snapAll(); continue; }
       const d = g.day - e.day0;
       for (const h of [1, 5, 10, 20]) if (d >= h && e.r[h] == null) {
         // gegen den Durchschnitt aller Computerfirmen (gleichgewichtet), nicht gegen den kapitalgewichteten Index
-        const rel = Object.entries(e.all0).map(([k, v]) => { const x = g.stocks.get(k); return x && !x.delisted && x.last > 0 ? x.last / v : null; }).filter((v) => v != null);
+        const rel = Object.entries(e.all0).map(([k, v]) => { const x = g.stocks.get(k); return x && !x.delisted && x.last > 0 ? tr(x) / v : null; }).filter((v) => v != null);
         const ew = rel.length ? rel.reduce((a, v) => a + v, 0) / rel.length : 1;
-        e.r[h] = Math.round((s.last / e.px0 - ew) * 1e4) / 1e4;
+        e.r[h] = Math.round((tr(s) / e.px0 - ew) * 1e4) / 1e4;
       }
       if (e.r[20] != null) { evDone.push({ type: e.type, r: e.r }); evs.splice(evs.indexOf(e), 1); }
     }

@@ -3658,7 +3658,7 @@ Ereignisstudie (nachher, +5 / +20 Handelstage gegen den Durchschnitt):
 gegen den Durchschnitt (n ≈ 2500, ± 0,1) – unabhängig davon, ob die Zahlen gut oder schlecht waren. Nach Prognose-Anhebungen
 kommt noch der Abbau der Prognose-Reaktion (Halbwertszeit 21 Tage) dazu. Das erklärt den Großteil des Verlusts des
 Prognose-Händlers. Ursache vermutlich: die Reaktion am Zahlentag wird über die nächsten Tage teilweise zurückgenommen.
-Nicht in diesem Schritt geändert, weil es alle Firmen und alle bisherigen Turniere betrifft.
+Nicht in diesem Schritt geändert, weil es alle Firmen und alle bisherigen Turniere betrifft. Erledigt in Abschnitt 54.
 
 **Weitere Messungen und kleine Korrekturen.**
 
@@ -3976,3 +3976,108 @@ Abweichung „abends bewertet mit Mitte 275,14 €“ (bzw. „bewertet mit Schl
 Tests: `offexmark.test.js` (Ein-Stück-Kauf zum Brief: Depotwert sinkt um halben Spread und Gebühr, Ranglistenplätze
 bleiben, Depotansicht = Rangliste, Margin nie günstiger, nach dem Fenster Schlusskurs, ab Eröffnung Börsenkurs;
 Tagesabschluss im Depotverlauf zum Schluss; Krypto zum letzten Kurs).
+
+## 54. Kursdrift nach Quartalszahlen (2026-12-10)
+
+Frage (offener Befund aus Abschnitt 49): Nach Quartalszahlen einer Computerfirma fiel der Kurs gegen den gleichgewichteten
+Durchschnitt aller Computerfirmen im Mittel 0,8 % am Folgetag und 1,2 % nach 5 Handelstagen – gleich, ob die Zahlen gut
+oder schlecht waren. Erwartet: im Mittel keine Drift, die Richtung der Überraschung soll weiter wirken.
+
+**Methode.** Neues Skript `node scripts/zahlendrift.mjs --days 320 --seeds 8 --jobs 4 [--comp] [--json out.json]` (im
+Ordner server; gespeicherte Läufe mit `--load out.json` auswerten). Einstellungen wie das Anleger-Turnier (Zeitraffer-Uhr
+60 s je Handelstag, Echtzeit-Kalender, Standardwerte des Servers), ohne Anleger-Bots. Je Handelstag und Computerfirma:
+Kurs kurz nach der Eröffnung und zum Schluss, innerer Wert, Dividende am Ex-Tag, Split-Faktor; mit `--comp` zusätzlich die
+Zerlegung des inneren Werts (Konsens, KGV, eingelaufenes Wachstum, Buchwert-Anker, Gewinnserie, Bonität, Prognose-Reaktion,
+Leerverkäufer-Studie, aufgelaufene Dividende). Gemessen wird die Überrendite gegen den gleichgewichteten Durchschnitt:
+Tage −5..−1 vor dem Zahlentag (Vorlauf), Zahlentag bis Eröffnung und bis Schluss, danach +1/+2/+5/+10/+20 Handelstage ab
+Schluss des Zahlentags; als Kursrendite, Gesamtrendite (mit Dividende), log. Rendite und innerer Wert. Aufgeteilt nach
+Überraschung, Gewinnwarnung, gerissener Serie, Sonderaufwand, Ausblick, Jahresprognose (npcguide), Dividende, Phase,
+Strategie, Analystenreaktion, Ton der Telefonkonferenz und Directors' Dealings in den 5 Tagen danach. 8 Seeds × 320
+Handelstage, je Lauf rund 2 900 Zahlentermine.
+
+**Ergebnis „alle Zahlentermine“** (Überrendite in %, ± Standardfehler; vorher = 0.122.2, nachher = mit der Änderung unten):
+
+| Zeitraum | Kurs vorher | Kurs nachher | Gesamtrendite vorher | Gesamtrendite nachher | innerer Wert vorher | innerer Wert nachher |
+|---|---|---|---|---|---|---|
+| −5..−1 | −0,77 ± 0,09 | +0,04 ± 0,11 | −0,92 ± 0,09 | −0,10 ± 0,11 | −0,88 ± 0,07 | −0,12 ± 0,09 |
+| Zahlentag (Schluss) | +1,80 ± 0,15 | +0,30 ± 0,14 | +1,70 ± 0,15 | +0,20 ± 0,14 | +1,68 ± 0,14 | +0,21 ± 0,13 |
+| +1 | −0,82 ± 0,04 | −0,50 ± 0,04 | −0,21 ± 0,04 | +0,10 ± 0,04 | −0,19 ± 0,03 | +0,06 ± 0,03 |
+| +5 | −1,00 ± 0,09 | −0,34 ± 0,09 | −0,71 ± 0,09 | −0,04 ± 0,09 | −0,62 ± 0,06 | −0,03 ± 0,06 |
+| +20 | −1,05 ± 0,17 | −0,24 ± 0,17 | −0,78 ± 0,17 | +0,04 ± 0,16 | −0,77 ± 0,12 | −0,04 ± 0,11 |
+
+Die Kursrendite am Folgetag enthält weiterhin den Dividendenabschlag (Ex-Tag = Zahlentag + 1, im Mittel 0,74 % des Kurses):
+das ist keine Drift, die Aktionäre bekommen den Betrag gutgeschrieben. Maßgeblich ist die Gesamtrendite.
+
+Nach der Überraschung (Gesamtrendite, Zahlentag / +5 Tage danach):
+
+| Gruppe | vorher Zahlentag | vorher +5 | nachher Zahlentag | nachher +5 |
+|---|---|---|---|---|
+| Überraschung > +3 % | +7,5 % | −1,03 % | +5,9 % | −0,40 % |
+| 0 bis +3 % | +1,3 % | −0,48 % | +0,1 % | +0,13 % |
+| −3 bis 0 % | −2,2 % | −0,73 % | −3,0 % | +0,10 % |
+| < −3 % | −5,9 % | −0,24 % | −7,1 % | +0,07 % |
+| mit Gewinnwarnung | −3,7 % (Vorlauf −5,3 %) | −0,82 % | −0,5 % (Vorlauf −7,0 %) | +0,10 % |
+| Jahresprognose angehoben | +7,2 % | −1,19 % | +5,7 % | −0,66 % |
+| Jahresprognose gesenkt | −4,5 % | −0,23 % | −4,7 % | +0,24 % |
+
+Die Reaktion auf die Richtung bleibt deutlich (gute Zahlen +5,9 %, schwache −7,1 %), sie ist jetzt symmetrisch um null statt
+um +1,7 %. Analystenreaktion, Ton der Telefonkonferenz, Directors' Dealings, Phase und Strategie zeigen nach dem Zahlentag
+keine eigene Drift (alle Gruppen innerhalb von etwa zwei Standardfehlern um null); die Telefonkonferenz bewegt den Kurs nicht.
+
+**Ursache.** Nicht der Zahlentag selbst, sondern ein planbarer Sprung am Zahlentag zusammen mit der Berichtssaison:
+
+1. *Planbarer Sprung.* Der Konsens war systematisch zu niedrig: Firmen übertreffen ihn im Mittel (`drawQuarter` in
+   `fundamentals.js`: +0,5 % plus Konjunkturteil; im Lauf Ø Überraschung +1,6 %, 63 % positiv), der Ausblick greift 30 %
+   davon auf, die Analysten rechnen mit der Rückkehr des Konjunkturteils (`CYC_REVERT`). Der innere Wert ließ zwischen den
+   Zahlen über `growthAccrual` nur das Wachstum (`reportStep`, Abschnitt 18) einlaufen – der Rest kam als Sprung am Zahlentag,
+   im Mittel +2 % (Zerlegung: Konsens +2,6 %, davon Wachstum ≈ 0,9 %). Der Wert wuchs also nicht gleichmäßig, sondern in
+   Stufen.
+2. *Berichtssaison.* Alle Firmen berichten innerhalb einer Woche (`nextEarningsDay = day + 2 + idx % 5`). In den Tagen vor
+   und nach den eigenen Zahlen bekommt der Durchschnitt die Sprünge der übrigen Firmen, die eigene Aktie nicht – gegen den
+   Markt sieht das wie eine Drift nach unten aus (vorher und nachher), egal wie die eigenen Zahlen ausfielen. Über das Quartal
+   gleicht sich das aus; „vor den Zahlen kaufen, am Zahlentag verkaufen“ brachte aber planbar +1,7 %.
+3. *Gewinnwarnung nur nach unten.* Ein deutlich verfehltes Quartal wird oft vorab gewarnt (bis drei Tage vorher), ein gutes
+   nie. Ohne Warnung bis zum Vortag ist das gute Nachricht – der Wert preiste das nicht ein (Vorlauf −0,9 %, am Zahlentag
+   die Erleichterung).
+4. Messung: Die Kursrendite des Turniers enthielt den Dividendenabschlag am Folgetag (0,7 % der 0,8 %).
+
+Geprüft und **nicht** ursächlich: Telefonkonferenz (keine Kurswirkung), Directors' Dealings nach der Handelssperre,
+Analystenreaktion (nur Text), Strategieprüfung und Vorstandswechsel (selten, beide Richtungen), Volatilität am Zahlentag
+(log. Rendite zeigt dieselbe Drift), asymmetrische Begrenzungen (keine gefunden), Prognose-Reaktion `gdLog` (im Mittel klein,
+wirkt nur nach Änderungen, siehe unten).
+
+**Änderung** (`fundamentals.js`, nur Computerfirmen, nur mit `growthAccrual` – im Testbetrieb also aus):
+
+| Änderung | Wirkung |
+|---|---|
+| `expectedBeat` → `f.beat` (täglich in `dailyFundamentals`) | Erwartete log. Änderung des Konsens am nächsten Zahlentag über das Wachstum hinaus, nur aus öffentlichen Größen (Konjunktur, Inflation, Stimmung, Rezession, Konjunkturteil `f.cyc`; ohne die verborgene Schieflage einer Leerverkäufer-Studie): 1,3 × (0,5 % + Konjunkturteil) + Ausblick − Rückkehr des Konjunkturteils. Läuft wie das Wachstum über `growthAccrual` gleichmäßig ein (`exp(−(reportStep + beat) × Restanteil)`). Am Zahlentag wirkt nur noch die Abweichung davon |
+| `preEarningsLog` → `f.wLog` (solange das Quartal feststeht) | Ohne Warnung nach k Prüftagen: Erwartung der Überraschung unter dieser Bedingung (Normalverteilung, Warnschwelle −4 %, 50 % je Tag), nach einer Warnung: Rest der Enttäuschung (Senkung nimmt im Mittel 1/1,19 der Abweichung vorweg). Fällt am Zahlentag weg |
+
+Keine neue Einstellung: beides hängt an `growthAccrual` (Server an, Tests aus), Spielerfirmen ausgenommen (ihr Konsens
+folgt der Prognose des Vorstands, firm.js). Die Zufallsfolge bleibt unverändert. Beim ersten Handelstag nach dem Update
+verschiebt sich der innere Wert einmalig um −`beat` × Restanteil des Quartals (Firmen direkt nach ihren Zahlen bis etwa
+−2 %, kurz vor den Zahlen kaum), danach läuft der Teil gleichmäßig ein.
+
+**Was bleibt.** Nach Anhebungen der Jahresprognose fällt der Kurs weiter etwas (+5 Tage −0,7 %, +20 Tage −1,5 %), nach
+Senkungen steigt er (+20 Tage +1,2 %): das ist der gewollte Abbau der vorübergehenden Prognose-Reaktion `gdLog`
+(Halbwertszeit ein Drittel Quartal, Abschnitt 46). Am Zahlentag bleiben im Mittel +0,2 % ± 0,14 (nicht signifikant).
+Die Ereignisstudie im Turnierskript (`npcturnier.mjs`) rechnet jetzt mit Gesamtrendite (Dividenden aufsummiert).
+
+**Langlauf** (`node scripts/balance-years.mjs --years 2 --seeds 4 --jobs 4`, vorher 0.122.2 / nachher):
+
+| Kennzahl | vorher | nachher |
+|---|---|---|
+| WIBO-10 je Spieljahr Ø / Median | +10,6 % / +7,2 % | +8,5 % / +9,7 % |
+| Vola (×√252) / Tages-SD | 16,5 % / 1,04 % | 17,5 % / 1,10 % |
+| WIBO-10 je Saison Ø / Median / SD | +2,2 % / +0,7 % / 7,3 | +1,3 % / +2,2 % / 7,0 |
+| Zahlentag \|Δ\| (Lücke) | 3,58 % (3,09 %) | 3,62 % (3,00 %) |
+| Änderung der Ø-Note je Jahr | −0,12 | −0,16 |
+| Firmenausfälle je Spieljahr | 0,3 | 0,6 |
+
+Unterschiede im Rahmen des Zufalls (8 Spieljahre; Spanne der Jahresrendite −25 … +35 %). Die langfristige Rendite ändert
+sich nicht: dieselben Gewinnsprünge, nur gleichmäßig verteilt.
+
+**Tests:** `zahlendrift.test.js` (eine Firma über 600 Quartale mit wechselnder Konjunktur: mittlerer Sprung des inneren
+Werts am Zahlentag ≈ 0, vorher deutlich positiv; gute Zahlen > +2 %, schwache < −1 %; drei Tage davor kein Rückgang;
+Vorzeichen von `expectedBeat` und `preEarningsLog`). Für das ganze Spiel: `scripts/zahlendrift.mjs` (Zeile „alle“,
+Gesamtrendite +1..+20 innerhalb von ±2 Standardfehlern um null).
