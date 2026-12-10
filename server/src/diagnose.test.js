@@ -59,7 +59,6 @@ async function world() {
   try { a.dmPolicy = 'all'; b.dmPolicy = 'all'; g.msgs.send(a, { to: b.name, text: secrets.dm }); } catch { /* Richtlinie */ }
   try { g.clubs.create(a, { name: `Club ${secrets.names[0]}`, tag: 'HSO', open: true }); } catch { /* Stufe */ }
   // Namen in Texten, die im Export landen können: Ereignisprotokoll, Server-Protokoll, Browser-Fehler, Aufsichtsfall
-  g.log('margin', `Margin Call: 10 Stück Short-Positionen von ${secrets.names[1]} zwangsweise eingedeckt`);
   hookServerLog();
   console.warn(`[test] Anmeldung ${secrets.names[0]} <${secrets.emails[0]}> von ${secrets.ip} Bearer ${secrets.token} password=${secrets.password}`);
   g.diag.clientError(`TypeError bei ${secrets.names[1]}: ${secrets.emails[1]}`, `/js/app.js:12:3?token=${secrets.token}`);
@@ -70,6 +69,8 @@ async function world() {
     clock.t += 1000; g.tick();
     if (i % 40 === 0) { try { g.placeOrder(i % 80 ? a : b, { symbol: syms[i % syms.length], side: 'buy', type: 'market', qty: 3 }); } catch { /* Phase */ } }
   }
+  // erst nach dem Handel, sonst verdrängen viele Ereignisse den Eintrag aus den letzten 60 im Export
+  g.log('margin', `Margin Call: 10 Stück Short-Positionen von ${secrets.names[1]} zwangsweise eingedeckt`);
   return { g, store, dir, secrets, clock, a, b };
 }
 
