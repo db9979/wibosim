@@ -94,7 +94,7 @@ server/src/offtext/
     a-presse/    Gebiet A: bausteine.js, zeitung.js, firmen.js, konferenz.js, woche.js, geschichte.js, analyse.js, beispiele.js,
                  schlagzeilen.js (Prüfsatz der Nachrichtenbewertung, nur Tests)
     b-politik/   Gebiet B: figuren.js, volk.js, politik.js, parteien.js, buehne.js, briefe.js, beispiele.js
-    c-spieler/   Gebiet C: coach.js, maerkte.js, dokumente.js, hilfe.js, hilfe-fragen.js, figuren.js, forbid.js, beispiele.js
+    c-spieler/   Gebiet C: coach.js, maerkte.js, dokumente.js, presse.js, tagebuch.js, hilfe.js, hilfe-fragen.js, figuren.js, forbid.js, beispiele.js
     d-firma/     Gebiet D: Spielerfirma (Vorstand, Investoren, Presse, Liga, Anlässe) und Leitstand des Admins
 server/scripts/offtext-check.mjs   Prüfwerkzeug
 ```
