@@ -1565,9 +1565,9 @@ Grenzen: 120 Anfragen je 10 Minuten und Anschluss für Bilder, Status und OTA; 2
 
 | Route | Zweck |
 |---|---|
-| `GET /api/eink` | `{devices[{id, name, model, created, lastSeen, battery, rssi, fw, blocked, ready, fetches, orient, update, forecast{days, text}\|null}], max: 5, prefs{pages[], mode, home, night{from, to}\|null, nightKey}, pages[{id, title}], modes{}, homes{}, nights{}, firmware, view{qr, fill, range: tag\|woche\|monat, big: depot\|Kürzel}, viewChoices[{sym, name, held}], ranges{}}` |
-| `PUT /api/eink/view` | `{qr?: boolean, fill?: boolean, range?: tag\|woche\|monat, big?: depot\|Kürzel}` – Anzeige: QR-Codes (Vorgabe an), Kursbilder der Seite „Kurse“, Wert der Großanzeige (gelistetes Kürzel, sonst 400); Antwort `{view, viewChoices, ranges}` |
-| `PUT /api/eink/prefs` | `{pages?: [IDs in Reihenfolge], mode?: boerse\|akku\|m15\|h1, home?: m10\|h1\|nie, night?: aus\|22-7\|23-6\|{from, to}}` (mindestens eine Seite; Nachtruhe in vollen Stunden 0–23, Beginn ≠ Ende; sonst 400) |
+| `GET /api/eink` | `{devices[{id, name, model, created, lastSeen, battery, rssi, fw, blocked, ready, fetches, orient, update, forecast{days, text}\|null}], max: 5, prefs{pages[], mode, home, night{from, to}\|null, nightKey}, pages[{id, title}], modes{}, homes{}, nights{}, firmware, view{qr, fill, range: tag\|woche\|monat, big: depot\|Kürzel, card: auto\|Kürzel}, viewChoices[{sym, name, held}], ranges{}, maxOn: 20, cachePages: 12}` |
+| `PUT /api/eink/view` | `{qr?: boolean, fill?: boolean, range?: tag\|woche\|monat, big?: depot\|Kürzel, card?: auto\|Kürzel}` – Anzeige: QR-Codes (Vorgabe an), Kursbilder der Seite „Kurse“, Wert der Großanzeige (gelistetes Kürzel, sonst 400), Firmen-Steckbrief (`auto` = reihum Depot und Merkliste, sonst ein gelistetes Kürzel); Antwort `{view, viewChoices, ranges}` |
+| `PUT /api/eink/prefs` | `{pages?: [IDs in Reihenfolge], mode?: boerse\|akku\|m15\|h1, home?: m10\|h1\|nie, night?: aus\|22-7\|23-6\|{from, to}}` (mindestens eine Seite, höchstens `maxOn` = 20 gleichzeitig – eine ältere, längere Auswahl lässt sich weiter ordnen und verkleinern; Nachtruhe in vollen Stunden 0–23, Beginn ≠ Ende; sonst 400) |
 | `POST /api/eink/pair` | `{code}` – koppelt das Gerät mit diesem Code; 8 falsche Codes je 10 Minuten, höchstens 5 Geräte |
 | `PATCH /api/eink/devices/:id` · `DELETE /api/eink/devices/:id` | umbenennen `{name}`, Ausrichtung `{orient}`, Geräte-Einstellungen `{opt: {partial, fullEvery, slide, slideMin, lowBatt, gray}}` (fehlende Felder bleiben, 400 bei ungültigen Werten), Update erneut freigeben `{otaRetry: true}` · abmelden (Schlüssel sofort ungültig). Die Geräteansicht in `GET /api/eink` enthält `opt` und `diag` (Kennwerte, Tastendrücke, letzte Berichte, Ereignisse, `ota`). Dazu `wake` (Weckgründe 24 h/7 Tage `{t, b, k, r, ac, tb}`, letzter Weckgrund mit `rrText`, `warn` „wacht am Akku nicht von selbst auf“, `updHint`) und `otaErr` (Grund des letzten misslungenen Updates, ab Firmware 1.4.4); beides auch in `GET /api/admin/eink`. |
 | `GET /api/eink/preview/:page` · `GET /api/eink/preview-setup` | PNG-Vorschau (genau das Gerätebild); `:page` auch `nacht` (Nachtbild) |
@@ -1686,6 +1686,7 @@ Glossar-Beispiel) bekommen nur Daten der betroffenen Person und gehen nur an sie
 - Firmenporträt: `portrait.facts` = Karte wie oben (oben im Porträt), `null` bei Spielerfirmen oder ohne Schalter.
 - App: Ansicht `#kompakt` („Heute kompakt“, erste Verknüpfung im PWA-Manifest), Steckbrief in der Watchlist (aufklappbare Zeile),
   als Popover beim Überfahren von Kürzeln (Maus) bzw. als Blatt nach langem Tippen (Touch).
-- Infomonitor: zuschaltbare Seite `heute` („Heute: Termine & Watchlist“, `src/eink/widgetpage.js`).
+- Infomonitor: zuschaltbare Seite `heute` („Heute: Termine & Watchlist“, `src/eink/widgetpage.js`) und `steckbrief`
+  („Firmen-Steckbrief“, `src/eink/lesepages.js`: Kürzel aus `view.card` oder reihum Depot und Merkliste als Unterseiten).
 - Taby: Watchlist-Ereignisse (`inbox`/`notice` mit `item.kind = 'watch'` und `ch.taby`) → Erinnerung `reminders_create`; Weg „Taby“ in der
   Kategorie „Watchlist & Depot: Firmenereignisse“ (Vorgabe aus), Schalter „Watchlist-Ereignisse“ in den Taby-Einstellungen.

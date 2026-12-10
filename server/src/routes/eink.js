@@ -185,7 +185,7 @@ export function installEink(app, ctx) {
   const viewState = (p) => ({ view: viewPrefs(p), viewChoices: viewChoices(game, p), ranges: CHART_RANGES, nightImages: NIGHT_IMAGES });
   app.get('/api/eink', auth, wrap((req) => ({ ...devices.state(req.player), ...viewState(req.player) })));
   app.put('/api/eink/view', ctx.limits.apiLimit, auth, wrap((req) => {
-    setViewPrefs(game, req.player, { qr: req.body?.qr, fill: req.body?.fill, range: req.body?.range, big: req.body?.big, night: req.body?.night, award: req.body?.award });
+    setViewPrefs(game, req.player, { qr: req.body?.qr, fill: req.body?.fill, range: req.body?.range, big: req.body?.big, night: req.body?.night, award: req.body?.award, card: req.body?.card });
     devices.invalidate(req.player.id);   // Bilder neu zeichnen (Zwischenspeicher je Spieler)
     return viewState(req.player);
   }));

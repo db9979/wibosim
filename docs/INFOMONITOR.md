@@ -1,7 +1,7 @@
 # Infomonitor (E-Ink): Xteink X3 als WiBoSim-Anzeige
 
 Ein Xteink X3 (E-Ink-Lesegerät, ESP32-C3, Display 792 × 528 Pixel) bekommt eine eigene Firmware und zeigt danach bis zu zwanzig
-Seiten des Spielers – auch wenn WiBoSim nirgends offen ist:
+Seiten des Spielers gleichzeitig (Auswahl aus allen Seiten unten, siehe „Seitenzahl“) – auch wenn WiBoSim nirgends offen ist:
 
 | Seite | Inhalt |
 |---|---|
@@ -25,6 +25,10 @@ Seiten des Spielers – auch wenn WiBoSim nirgends offen ist:
 | Depot im Detail (zuschaltbar, `depotdetail`) | Depotwert mit Bargeld, Positionen und Saisonrendite; alle Positionen nach Wert (größte zuerst): Kürzel, Name, Stück, Einstand → Kurs, G/V in Euro und Prozent, Anteil am Depot als Balken; ab 12 Positionen der Rest als „+N weitere“ mit Summe |
 | Wochenrückblick (zuschaltbar, `woche`, **nur vom Freitagsschluss bis zur Vorbörse am Montag**) | Wochenrendite gegenüber dem WIBO-10, Depotlinie der Woche (Schlusswerte seit Montag), beste und schwächste Position der Woche, Trades der Woche (Käufe, Verkäufe, geschlossene Trades mit Ergebnis), erreichte Erfolge, Platzänderung seit Wochenbeginn |
 | Heute (zuschaltbar, `heute`) | Wie das App-Widget „Heute kompakt“: die nächsten drei Termine deiner Werte (Depot und Watchlist: Quartalszahlen, Hauptversammlung, Produkttermin, Investorentag, Dividende) groß mit Tag, darunter die jüngsten Ereignisse dieser Werte (Watchlist-Alarme, Firmenmitteilungen); ohne Countdowns, das Bild ändert sich nur mit neuen Terminen oder Ereignissen |
+| Zeitung lesen (zuschaltbar, `zeitung`) | Lesemodus für die Börsenzeitung: Titelseite der aktuellen Ausgabe der „Schlussglocke“ (Abend-, Vorab-, Wochenend-, Sonntags-, Feiertags- oder Morgenausgabe; `g.press.issues`) mit WIBO-10, Aufmacher und Inhaltsverzeichnis mit Seitenzahlen, darunter die Sonntagsausgabe „Firmen der Woche“ (`firmweek.js`), solange sie im Archiv ist. Die Zeitungsseiten sind **Unterseiten** (Taste kurz = umblättern): Artikel in 20-Pixel-Schrift, Rubrik, Überschrift, Text; lange Artikel laufen mit „(Fortsetzung)“ auf die nächste Seite. Höchstens 5 Zeitungsseiten (Tagesausgabe zuerst, „Firmen der Woche“ bis zu zwei); was nicht passt, endet mit „…“ und „Weiter im Spiel unter Zeitung“, im Inhaltsverzeichnis „im Spiel“. Ohne Ausgabe: Hinweis (`eink/lesepages.js`) |
+| Firmen-Steckbrief (zuschaltbar, `steckbrief`) | Steckbrief einer Computerfirma (`steckbrief.js factCard`): Kürzel, Name, Kurs mit Tagesveränderung, Wochenlinie (Tagesschluss), Phase, Strategie, Vorstand mit Amtszeit, Note des Vorstandszeugnisses und Glaubwürdigkeit, Umbau (Stufe 1–4 als Balken), Aktivist, Jahresprognose (Gewinn je Aktie, angehoben/gesenkt), nächste Termine. Wert: Anzeige-Einstellung `card` – ein Kürzel oder „reihum“ (Vorgabe): Übersicht = größter Depotwert, **Unterseiten** = weitere Depot- und Merklistenwerte (höchstens 5). Spielerfirmen und Rohstoffe: Hinweis „keine Aktie“/„Spielerfirma“; ohne Werte: Hinweis. QR-Code öffnet das Firmenporträt (`eink/lesepages.js`) |
+| Politik & Volk (zuschaltbar, `politik`) | Regierung (Koalition, Regierungschef, Sitze), Umfragewerte der Parteien als Balken (Regierungsparteien schwarz, 5-%-Hürde gestrichelt; neueste Umfrage, sonst Prognose), anstehende Abstimmungen und Wahlen mit Tag und Uhrzeit (Parlamentswahl, Misstrauensvotum, Abstimmungsende und Stufen der Gesetzesvorlagen), Stimmung je Bevölkerungsgruppe mit Punkten, `moodWord` und `trendWord` (`popvoice.js`), Konsumklima, Auszug der Reportage „Stimmung in Wiborien“ (sonst des Stimmungsberichts), falls vorhanden; rechts oben die Bonität (`eink/lagepages.js`) |
+| Konjunktur & Energie (zuschaltbar, `konjunktur`) | Leitzins mit letzter Entscheidung, nächster Sitzung der Zentralbank (Datum aus dem Kalender) und Markterwartung; Kacheln Inflation (mit Ziel), Wachstum (Konjunkturlage), Arbeitslosigkeit (Einkaufsmanagerindex); Strompreis (Tagesmittel der Energiedaten, Abweichung vom Normal) und Gaspreis (Kurs von Erdgas, Wochenveränderung) als Wochenlinie, Gasspeicher; Rohstoffe OEL, GAS, GOLD, WEIZ mit Kurs und Tagesveränderung. Ohne Stromdaten: Hinweis (`eink/lagepages.js`) |
 
 **Nachtbild** (Anzeige & Takt › Anzeige › Nachtbild): ab Werk das **Tagesfazit** – großer Depotwert, Tagesergebnis, ein Satz zum
 Tag (gegenüber dem WIBO-10), die Depotlinie der Woche als ruhige Grafik und „Nachtruhe bis 7:00“ –, wahlweise das Morgen-Briefing.
@@ -49,9 +53,9 @@ ein **QR-Code** unten rechts, der den passenden Bereich im Spiel öffnet (siehe 
 fertiges Bild, schreibt es ins Display und schläft bis zur nächsten Aktualisierung. Neue Inhalte brauchen deshalb nie ein
 Firmware-Update.
 
-Code: Server `server/src/eink/` (Seiten `pages.js`, weitere Seiten, Anzeige-Einstellungen und QR-Codes `livepages.js`, `bizpages.js`, `morepages.js`, Akku-Auswertung `akku.js`) und
+Code: Server `server/src/eink/` (Seiten `pages.js`, weitere Seiten, Anzeige-Einstellungen und QR-Codes `livepages.js`, `bizpages.js`, `morepages.js`, Zeitung und Steckbrief `lesepages.js`, Politik und Konjunktur `lagepages.js`, Akku-Auswertung `akku.js`) und
 `server/src/routes/eink.js`, Spieler-Oberfläche `server/public/js/infomonitor.js`,
-Admin `server/public/js/admineink.js`, Firmware `firmware/xteink-x3/`, Tests `server/src/eink.test.js`, `einknotes.test.js`, `einkakku.test.js` (Taktung, Nachtruhe, Akku, neue Seiten), `einklive.test.js` (Kurse, Großanzeige, Battle live, Abend- & Wochenendhandel, QR-Codes), `einkbiz.test.js` (Börsennachrichten, Chefbüro), `einkmore.test.js` (Termine, Rangliste & Liga, Depot im Detail, Wochenrückblick, Tagesfazit, Urkunde, Akku-Auswertung).
+Admin `server/public/js/admineink.js`, Firmware `firmware/xteink-x3/`, Tests `server/src/eink.test.js`, `einknotes.test.js`, `einkakku.test.js` (Taktung, Nachtruhe, Akku, neue Seiten), `einklive.test.js` (Kurse, Großanzeige, Battle live, Abend- & Wochenendhandel, QR-Codes), `einkbiz.test.js` (Börsennachrichten, Chefbüro), `einkmore.test.js` (Termine, Rangliste & Liga, Depot im Detail, Wochenrückblick, Tagesfazit, Urkunde, Akku-Auswertung), `einklese.test.js` (Zeitung, Steckbrief, Politik & Volk, Konjunktur & Energie, Seitenzahl).
 
 ## Für Spieler
 
@@ -266,8 +270,8 @@ eilige Meldungen wirken danach wie oben, nie über die nächste Vorbörse hinaus
 | Seiten (`PAGE_PACE`) | Takt im Handel / Abendhandel | am Netzteil |
 |---|---|---|
 | live: Markt & Depot, Merkliste, Kurse, Großanzeige, Battle live, Abend- & Wochenendhandel | wie der Modus | alle 90 s |
-| mittel: Meldungen & Termine, Benachrichtigungen, Firma & Clan, Aufgaben & Ligen | mindestens 15 Minuten | alle 5 Minuten |
-| ruhig: Morgen-Briefing, Abendbilanz | mindestens 30 Minuten | alle 15 Minuten |
+| mittel: Meldungen & Termine, Benachrichtigungen, Firma & Clan, Aufgaben & Ligen, Firmen-Steckbrief, Konjunktur & Energie | mindestens 15 Minuten | alle 5 Minuten |
+| ruhig: Morgen-Briefing, Abendbilanz, Zeitung lesen, Politik & Volk | mindestens 30 Minuten | alle 15 Minuten |
 
 „Am Netzteil“ heißt: die Kennwerte des Abrufs (`X-Diag`, ab Firmware 1.3.0) melden Ladestrom (`ch=1`) oder USB am Rechner
 (`us=1`), höchstens 15 Minuten alt. Strom kostet dann nichts, und ein unverändertes Bild ist nur ein 304 – neu gezeichnet wird
@@ -742,6 +746,8 @@ Seiten mit Unterseiten (`server/src/eink/subpages.js`, im Spiel je Seite schaltb
 | Merkliste | je Wert die Großanzeige | aus |
 | Börsennachrichten | je Meldung eine ganze Seite | an |
 | Benachrichtigungen | je Meldung eine ganze Seite | an |
+| Zeitung lesen | je Zeitungsseite eine Unterseite (Übersicht = Titelseite) | an |
+| Firmen-Steckbrief | reihum: je weiterer Depot-/Merklistenwert ein Steckbrief (nur bei `card` = reihum) | an |
 
 Höchstens 5 Einträge je Seite (`SUB_MAX`), höchstens 8 Unterseiten in einem Sammelabruf. Am Gerät: **kurz** blättert von der
 Übersicht (Unterseite 0) Eintrag für Eintrag und nach dem letzten zur nächsten Seite (rückwärts entsprechend), **lang** auf einer
@@ -889,8 +895,19 @@ Seitenauswahl (`p.eink.pages`, Reihenfolge = Blätterreihenfolge): Neben der Aus
 Speichern gab (`p.eink.known`). Kommt später eine Seite aus `DEFAULT_PAGES` dazu (wie die Merkliste), ist sie bei bestehenden
 Auswahlen eingeschaltet und steht hinten; Auswahlen ohne `known` (vor der Merkliste gespeichert) gelten als Auswahl aus den ersten
 vier Seiten. Eine bewusst ausgeschaltete Seite bleibt aus. Die zuschaltbaren Seiten (`OPTIONAL_PAGES`: Benachrichtigungen,
-Morgen-Briefing, Abendbilanz, Kurse, Großanzeige, Battle live, Abend- & Wochenendhandel) sind ab Werk aus und kommen auch zu bestehenden Auswahlen nicht von selbst dazu – der Spieler
-schaltet sie in der Seitenliste ein. Weitere Einstellungen in `p.eink`: `mode` (Takt), `home` (Seite halten), `night`
+Morgen-Briefing, Abendbilanz, Kurse, Großanzeige, Battle live, Abend- & Wochenendhandel und alle später dazugekommenen wie Zeitung,
+Steckbrief, Politik und Konjunktur) sind ab Werk aus und kommen auch zu bestehenden Auswahlen nicht von selbst dazu – der Spieler
+schaltet sie in der Seitenliste ein.
+
+**Seitenzahl.** Die Firmware kennt keine feste Obergrenze für die Zahl der Seiten (`X-Pages` als Zahl, Blättern im Kreis), aber
+Flash-Zwischenspeicher, Vorabruf und Unterseiten gibt es nur für die Plätze 1–12 (`WIBO_CACHE_MAX_PAGES`, `rtcSubs` je Platz;
+Server `BATCH_MAX`, `parseHave` nimmt nur diese Plätze). Seiten ab Platz 13 holt das Gerät beim Blättern jedes Mal übers WLAN
+(langsamer, mehr Strom) und ohne Unterseiten – der Server meldet dort `X-Subs: 0`, damit das Gerät nichts Unerreichbares
+erwartet. Weil es inzwischen mehr als zwanzig Seiten gibt, gilt serverseitig eine Grenze für **gleichzeitig eingeschaltete**
+Seiten: höchstens `MAX_ON_PAGES` = 20 (`PUT /api/eink/prefs` antwortet sonst 400 „Höchstens 20 Seiten gleichzeitig“; die
+Fußzeile mit den Seitenpunkten bleibt so lesbar). Eine ältere, längere Auswahl bleibt gültig und lässt sich ordnen und
+verkleinern, aber nicht vergrößern. Im Spiel steht der Hinweis unter der Seitenliste: Seiten mit Unterseiten (Zeitung,
+Steckbrief, Kurse) gehören nach vorn. Keine Firmware-Änderung nötig. Weitere Einstellungen in `p.eink`: `mode` (Takt), `home` (Seite halten), `night`
 (`{from, to}` oder `false`; fehlt = 22–7), `lg` (Ligaplatz des Vortags), `view` (Anzeige, siehe unten).
 
 **Bedingte Seiten** (`CONDITIONAL_PAGES` in `livepages.js`): „Battle live“ erscheint nur, solange der Spieler in einem laufenden
@@ -907,6 +924,7 @@ Ist eine bedingte Seite trotzdem zu sehen (Vorschau im Spiel), zeigt sie einen H
 | `range` | `tag` | Zeitraum der Kursbilder: `tag` (Minutenkerzen), `woche`, `monat` (Tagesschlusskurse) |
 | `fill` | `true` | Fläche unter der Kurve gerastert füllen (einzelne schwarze Pixel, bleibt im 1-Bit-Bild erhalten) |
 | `big` | `depot` | Großanzeige: Depotwert oder ein gelistetes Kürzel (Auswahl im Spiel: Depot und Merkliste) |
+| `card` | `auto` | Firmen-Steckbrief: `auto` = reihum Depot (nach Wert) und Merkliste, sonst ein gelistetes Kürzel (Auswahl im Spiel: Depot und Merkliste) |
 
 Nach dem Speichern verwirft der Server die Bilder des Spielers (`devices.invalidate`). Im Diagnose-Export zählt der Abschnitt
 `infomonitorAnsicht` die Einstellungen und die zugeschalteten neuen Seiten (ohne Spieler, ohne Kürzel).
@@ -929,6 +947,10 @@ ganzzahlig und `crispEdges`, Ruhezone links und oben mindestens 10 Pixel). Er en
 | Großanzeige (Kürzel) | `#firma/<Kürzel>` (Firmenporträt) |
 | Battle live | `#battles` |
 | Benachrichtigungen | `#post` |
+| Zeitung lesen | `#news` |
+| Firmen-Steckbrief | `#firma/<Kürzel>` (Firmenporträt), ohne Wert `#markt` |
+| Politik & Volk | `#parlament` |
+| Konjunktur & Energie | `#markt` |
 
 Adresse: so, wie das Gerät den Server erreicht (Host seiner Anfrage, nur im Speicher je Spieler); bis zum ersten Abruf eines Geräts
 die Adresse der Vorschau im Browser. Ohne bekannte Adresse kein QR-Code. Die Fußzeile rückt links neben den Code (Seitenpunkte

@@ -373,6 +373,7 @@ export const PAGE_PACE = Object.freeze({
   markt: 'live', merkliste: 'live', kurse: 'live', gross: 'live', battle: 'live', abendhandel: 'live',
   meldungen: 'mittel', benachrichtigungen: 'mittel', firma: 'mittel', aufgaben: 'mittel', boersennews: 'mittel', chef: 'mittel', briefing: 'ruhig', abend: 'ruhig', bedienung: 'ruhig', gesten: 'ruhig',
   termine: 'ruhig', rangliste: 'mittel', depotdetail: 'live', woche: 'ruhig', heute: 'mittel', [AWARD_PAGE]: 'mittel',
+  zeitung: 'ruhig', steckbrief: 'mittel', politik: 'ruhig', konjunktur: 'mittel',
 });
 export const PACE_MIN_SECS = Object.freeze({ live: 0, mittel: 900, ruhig: 1800 });
 export const CHARGE_SECS = Object.freeze({ live: 90, mittel: 300, ruhig: 900 });
@@ -385,8 +386,11 @@ export function pageSecs(secs, { id = '', mode = 'boerse', st = null, now = 0, c
   if (Number.isFinite(st?.nextPreOpen) && st.nextPreOpen > now) s = Math.min(s, Math.max(60, Math.ceil((st.nextPreOpen + 30_000 - now) / 1000)));
   return Math.max(60, s);
 }
-/** Sammelabruf: höchstens so viele Seiten (Seiten-Zwischenspeicher der Firmware, WIBO_CACHE_MAX_PAGES) */
+/** Sammelabruf: höchstens so viele Seiten (Seiten-Zwischenspeicher der Firmware, WIBO_CACHE_MAX_PAGES). Nur diese Plätze
+ *  haben Flash-Kopien und Unterseiten (Firmware: rtcSubs je Platz 1…12); weitere Seiten holt das Gerät beim Blättern übers WLAN */
 export const BATCH_MAX = 12;
+/** höchstens so viele Seiten gleichzeitig eingeschaltet (Seitenpunkte der Fußzeile bleiben lesbar; docs/INFOMONITOR.md) */
+export const MAX_ON_PAGES = 20;
 /** X-Have „2="abc-bw-cw",3="def-bw-cw"“ → Map Seite → ETag (Unsinn fällt weg) */
 export function parseHave(h) {
   const out = new Map();
@@ -1428,6 +1432,8 @@ export class Devices {
     }
     const list = Array.isArray(pages) ? [...new Set(pages.map(String))].filter((x) => PAGE_IDS.includes(x)) : cur.pages;
     if (!list.length) throw new Error('Mindestens eine Seite muss eingeschaltet bleiben');
+    // Grenze gilt fürs Einschalten: ältere, längere Auswahlen lassen sich weiter ordnen und verkleinern
+    if (list.length > MAX_ON_PAGES && list.length > cur.pages.length) throw new Error(`Höchstens ${MAX_ON_PAGES} Seiten gleichzeitig – erst eine andere Seite ausschalten`);
     if (mode !== undefined && !Object.hasOwn(REFRESH_MODES, mode)) throw new Error('Unbekannte Aktualisierung');
     if (home !== undefined && !Object.hasOwn(HOME_MODES, home)) throw new Error('Unbekannte Einstellung für Seite 1');
     const nt = night !== undefined ? Devices.parseNight(night) : undefined;
@@ -1555,7 +1561,8 @@ export class Devices {
       sleep: !!d.fw && cmpVersion(d.fw, '1.3.2') >= 0 };
     let img = this.#image(p, id, { index: i + 1, count: nightImg ? 0 : n, ...look, rest: nightImg ? nw.label : null });
     // ab 1.4.0: Unterseiten (Einträge der Seite einzeln); der Ereignis-Sprung zu einem Kursalarm öffnet den Eintrag des Werts
-    const subs = v14 && !nightImg && !award ? subCount(p, img.model) : 0;
+    // Unterseiten nur auf den Plätzen mit Flash-Zwischenspeicher (1…BATCH_MAX); dahinter kennt die Firmware keine
+    const subs = v14 && !nightImg && !award && i < BATCH_MAX ? subCount(p, img.model) : 0;
     if (jumpSym && subs) { const j = (img.model?.data?.items ?? []).slice(0, subs).findIndex((x) => x?.sym === jumpSym); if (j >= 0) k = j + 1; }
     if (k > subs) k = 0;
     if (k > 0) img = this.#image(p, id, { index: i + 1, count: n, ...look, sub: k, overview: img.model });
@@ -1775,6 +1782,7 @@ export class Devices {
       // ab 1.4.0: Auswahl für Unterseiten, Tageszeit-Profile, Update-Fenster, Vollbild-Abstand
       subPages: Object.fromEntries(Object.entries(SUB_PAGES).map(([k, v]) => [k, v.label])), profWindows: PROF_WINDOWS, profWindow: profWindow(this.g.clock.state(this.now()), this.now(), this.g.cfg.timezone, this.prefs(p).prof),
       updModes: UPD_MODES, fullMinSteps: FULL_MIN_STEPS, fw14: FW_14,
+      maxOn: MAX_ON_PAGES, cachePages: BATCH_MAX,   // höchstens so viele Seiten an; Zwischenspeicher und Unterseiten auf den ersten
     };
   }
 

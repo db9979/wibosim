@@ -89,8 +89,8 @@ test('Seitenliste: Kurse, Großanzeige, Battle live, Abend- & Wochenendhandel �
 
 test('Anzeige-Einstellungen: Vorgaben, Ändern, Fehlwerte; Setzen der Seitenliste behält sie', async () => {
   const { g, dv, p, syms } = await setup();
-  assert.deepEqual(viewPrefs(p), { qr: true, fill: true, range: 'tag', big: 'depot', night: 'fazit', award: true }, 'Vorgabe: QR an');
-  assert.deepEqual(setViewPrefs(g, p, { qr: false, range: 'woche', big: syms[4].symbol.toLowerCase() }), { qr: false, fill: true, range: 'woche', big: syms[4].symbol, night: 'fazit', award: true });
+  assert.deepEqual(viewPrefs(p), { qr: true, fill: true, range: 'tag', big: 'depot', night: 'fazit', award: true, card: 'auto' }, 'Vorgabe: QR an');
+  assert.deepEqual(setViewPrefs(g, p, { qr: false, range: 'woche', big: syms[4].symbol.toLowerCase() }), { qr: false, fill: true, range: 'woche', big: syms[4].symbol, night: 'fazit', award: true, card: 'auto' });
   assert.throws(() => setViewPrefs(g, p, { range: 'jahr' }), /Zeitraum/);
   assert.throws(() => setViewPrefs(g, p, { big: 'GIBTSNICHT' }), /Unbekanntes Kürzel/);
   assert.throws(() => setViewPrefs(g, p, { big: '<b>' }), /Unbekanntes Kürzel/);

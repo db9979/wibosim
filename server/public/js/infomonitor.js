@@ -127,7 +127,8 @@ function pagesHtml() {
       <span class="ek-pnr num" aria-hidden="true">${on.includes(id) ? int(i + 1) : ''}</span>
       <label class="check"><input type="checkbox" data-ek-page="${esc(id)}" ${on.includes(id) ? 'checked' : ''}> ${esc(title(id))}</label>
       <span class="eink-ord"><button type="button" class="btn ghost small icon-only" data-ek="up" data-id="${esc(id)}" aria-label="${esc(title(id))} nach oben" ${i === 0 || !on.includes(id) ? 'disabled' : ''}>${chev(true)}</button>
-      <button type="button" class="btn ghost small icon-only" data-ek="down" data-id="${esc(id)}" aria-label="${esc(title(id))} nach unten" ${!on.includes(id) || i >= on.length - 1 ? 'disabled' : ''}>${chev(false)}</button></span></li>`).join('')}</ol>`;
+      <button type="button" class="btn ghost small icon-only" data-ek="down" data-id="${esc(id)}" aria-label="${esc(title(id))} nach unten" ${!on.includes(id) || i >= on.length - 1 ? 'disabled' : ''}>${chev(false)}</button></span></li>`).join('')}</ol>
+    ${st.maxOn ? `<p class="muted small">Höchstens ${int(st.maxOn)} Seiten gleichzeitig. Die ersten ${int(st.cachePages ?? 12)} speichert das Gerät zwischen (Blättern ohne WLAN), nur dort gibt es Unterseiten – Seiten mit Unterseiten (Zeitung, Steckbrief, Kurse) deshalb nach vorn.</p>` : ''}`;
 }
 
 const SHOTS_EXTRA = [{ id: 'nacht', title: 'Nachtbild (Nachtruhe)' }, { id: 'urkunde', title: 'Urkunde (Beispiel)' }, { id: 'setup', title: 'Einrichtung (Beispiel)' }];
@@ -228,11 +229,15 @@ function viewHtml() {
   const v = st.view;
   const big = [`<option value="depot" ${v.big === 'depot' ? 'selected' : ''}>Depotwert</option>`,
     ...(st.viewChoices ?? []).map((c) => `<option value="${esc(c.sym)}" ${v.big === c.sym ? 'selected' : ''}>${esc(c.sym)} – ${esc(c.name)}${c.held ? ' (Depot)' : ''}</option>`)];
+  const card = [`<option value="auto" ${(v.card ?? 'auto') === 'auto' ? 'selected' : ''}>Reihum Depot und Merkliste</option>`,
+    ...(st.viewChoices ?? []).map((c) => `<option value="${esc(c.sym)}" ${v.card === c.sym ? 'selected' : ''}>${esc(c.sym)} – ${esc(c.name)}${c.held ? ' (Depot)' : ''}</option>`)];
   return `<section class="eink-card soft"><h3>Anzeige</h3>
     <div class="ek-opt"><label class="check"><input type="checkbox" id="ekQr" ${v.qr ? 'checked' : ''}> QR-Codes anzeigen</label>
       ${why('Kleiner QR-Code unten rechts auf jeder Seite: Mit dem Handy scannen öffnet den passenden Bereich im Spiel (etwa Depot, Handel, Meine Firma oder Battles).')}</div>
     <div class="ek-opt"><label class="ek-field">Großanzeige zeigt <select id="ekBig">${big.join('')}</select></label>
       ${why('Ein Wert riesig, gut lesbar aus der Entfernung: dein Depotwert oder ein Wert aus Depot und Merkliste. Die Seite „Großanzeige“ im Reiter „Seiten“ zuschalten.')}</div>
+    <div class="ek-opt"><label class="ek-field">Firmen-Steckbrief zeigt <select id="ekCard">${card.join('')}</select></label>
+      ${why('Phase, Strategie, Vorstand mit Note und Glaubwürdigkeit, Umbau, Aktivist, Prognose und Termine einer Computerfirma. „Reihum“ zeigt Depot und Merkliste nacheinander (Taste kurz drücken). Die Seite „Firmen-Steckbrief“ im Reiter „Seiten“ zuschalten.')}</div>
     <div class="ek-opt"><label class="ek-field">Kursbilder (Seite „Kurse“) <select id="ekRange">${Object.entries(st.ranges ?? {}).map(([k, l]) => `<option value="${esc(k)}" ${v.range === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
       <label class="check"><input type="checkbox" id="ekFill" ${v.fill ? 'checked' : ''}> Fläche unter der Kurve gerastert füllen</label></div>
     ${st.nightImages ? `<div class="ek-opt"><label class="ek-field">Nachtbild <select id="ekNightImg">${Object.entries(st.nightImages).map(([k, l]) => `<option value="${esc(k)}" ${(v.night ?? 'fazit') === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
@@ -539,6 +544,7 @@ export function openInfomonitor(code = '') {
     if (e.target.id === 'ekQr') { saveView({ qr: e.target.checked }); return; }
     if (e.target.id === 'ekFill') { saveView({ fill: e.target.checked }); return; }
     if (e.target.id === 'ekBig') { saveView({ big: e.target.value }); return; }
+    if (e.target.id === 'ekCard') { saveView({ card: e.target.value }); return; }
     if (e.target.id === 'ekRange') { saveView({ range: e.target.value }); return; }
     if (e.target.id === 'ekNightImg') { saveView({ night: e.target.value }); return; }
     if (e.target.id === 'ekAward') { saveView({ award: e.target.checked }); return; }
@@ -552,6 +558,7 @@ export function openInfomonitor(code = '') {
     if (!pg) return;
     const id = pg.dataset.ekPage;
     const on = st.prefs.pages.filter((x) => x !== id);
+    if (pg.checked && st.maxOn && on.length >= st.maxOn) { pg.checked = false; toast(`Höchstens ${st.maxOn} Seiten gleichzeitig – erst eine andere Seite ausschalten.`, 'warn'); return; }
     if (pg.checked) on.push(id);
     if (!on.length) { pg.checked = true; toast('Mindestens eine Seite muss eingeschaltet bleiben.', 'warn'); return; }
     savePrefs(on);

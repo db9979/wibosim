@@ -30,17 +30,19 @@ const p2 = (x) => (Number.isFinite(x) ? Math.round(x * 100) / 100 : null);
 export const CHART_RANGES = { tag: 'Tag (Minutenkerzen)', woche: '1 Woche (Tagesschluss)', monat: '1 Monat (Tagesschluss)' };
 /** Nachtbild in der Nachtruhe (eink/morepages.js): Tagesfazit (Vorgabe) oder Morgen-Briefing */
 export const NIGHT_IMAGES = { fazit: 'Tagesfazit', briefing: 'Morgen-Briefing' };
-/** Vorgaben: QR-Codes an, Kursbilder vom Tag mit gerasterter Fläche, Großanzeige = Depotwert, Nachtbild Tagesfazit, Urkunden an */
+/** Vorgaben: QR-Codes an, Kursbilder vom Tag mit gerasterter Fläche, Großanzeige = Depotwert, Nachtbild Tagesfazit, Urkunden an,
+ *  Firmen-Steckbrief reihum Depot und Merkliste (card 'auto', sonst ein Kürzel; lesepages.js) */
 export function viewPrefs(p) {
   const v = p?.eink?.view ?? {};
   return {
     qr: v.qr !== false, fill: v.fill !== false, range: Object.hasOwn(CHART_RANGES, v.range) ? v.range : 'tag',
     big: typeof v.big === 'string' && /^[A-Z0-9.-]{1,16}$/.test(v.big) ? v.big : 'depot',
     night: Object.hasOwn(NIGHT_IMAGES, v.night) ? v.night : 'fazit', award: v.award !== false,
+    card: typeof v.card === 'string' && /^[A-Z0-9.-]{1,16}$/.test(v.card) ? v.card : 'auto',
   };
 }
-/** Einstellungen ändern ({qr, fill, range, big, night, award}; fehlende bleiben) – big: 'depot' oder ein gelistetes Kürzel */
-export function setViewPrefs(g, p, { qr, fill, range, big, night, award } = {}) {
+/** Einstellungen ändern ({qr, fill, range, big, night, award, card}; fehlende bleiben) – big: 'depot' oder ein gelistetes Kürzel, card: 'auto' oder ein Kürzel */
+export function setViewPrefs(g, p, { qr, fill, range, big, night, award, card } = {}) {
   const next = { ...viewPrefs(p) };
   if (qr !== undefined) { if (typeof qr !== 'boolean') throw new Error('QR-Codes: an oder aus'); next.qr = qr; }
   if (fill !== undefined) { if (typeof fill !== 'boolean') throw new Error('Füllung: an oder aus'); next.fill = fill; }
@@ -60,6 +62,16 @@ export function setViewPrefs(g, p, { qr, fill, range, big, night, award } = {}) 
       next.big = sym;
     }
   }
+  if (card !== undefined && card !== null) {
+    const b = String(card).trim();
+    if (!b || b === 'auto') next.card = 'auto';
+    else {
+      const sym = b.toUpperCase();
+      const s = /^[A-Z0-9.-]{1,16}$/.test(sym) ? g.stocks.get(sym) : null;
+      if (!s || s.delisted) throw new Error(`Unbekanntes Kürzel „${b.slice(0, 16)}“`);
+      next.card = sym;
+    }
+  }
   p.eink = { ...(p.eink ?? {}), view: next };
   g.markDirty?.(p);
   return viewPrefs(p);
@@ -69,8 +81,8 @@ export function viewChoices(g, p) {
   const ok = (sym) => { const s = g.stocks?.get(sym); return !!s && !s.delisted; };
   const val = (sym) => Math.abs((p.positions?.[sym]?.qty ?? 0) * (g.stocks.get(sym)?.last ?? 0));
   const depot = Object.entries(p.positions ?? {}).filter(([sym, x]) => x && x.qty !== 0 && ok(sym)).map(([sym]) => sym).sort((a, b) => val(b) - val(a));
-  const cur = viewPrefs(p).big;
-  const syms = [...new Set([...depot, ...(p.watch ?? []).filter(ok), ...(cur !== 'depot' && ok(cur) ? [cur] : [])])].slice(0, 40);
+  const { big: cur, card } = viewPrefs(p);
+  const syms = [...new Set([...depot, ...(p.watch ?? []).filter(ok), ...(cur !== 'depot' && ok(cur) ? [cur] : []), ...(card !== 'auto' && ok(card) ? [card] : [])])].slice(0, 40);
   return syms.map((sym) => ({ sym, name: String(g.stocks.get(sym)?.name ?? '').slice(0, 60), held: depot.includes(sym) }));
 }
 /** Zählung für den Diagnose-Export (diagsections.js, Abschnitt infomonitorAnsicht) – ohne Spieler und ohne Kürzel */
@@ -116,6 +128,7 @@ export const QR_HASH = {
   markt: 'markt', meldungen: 'news', firma: 'gruender', aufgaben: 'fortschritt', merkliste: 'handeln', briefing: 'heute', nacht: 'heute',
   abend: 'depot', benachrichtigungen: 'post', kurse: 'depot', gross: 'depot', battle: 'battles', abendhandel: 'handeln', bedienung: 'hilfe', gesten: 'hilfe',
   boersennews: 'news', chef: 'gruender', termine: 'termine', rangliste: 'fortschritt', depotdetail: 'depot', woche: 'depot', urkunde: 'fortschritt', heute: 'kompakt',
+  zeitung: 'news', steckbrief: 'markt', politik: 'parlament', konjunktur: 'markt',
 };
 // Adresse des Spiels je Spieler: so, wie das Gerät den Server erreicht (Host seiner Anfrage, routes/eink.js) – nur im Speicher
 const BASES = new Map();
@@ -134,7 +147,7 @@ export function qrLink(p, id, data) {
   if (!viewPrefs(p).qr) return null;
   const base = BASES.get(p.id);
   if (!base) return null;
-  const h = id === 'gross' && data?.mode === 'wert' && data.sym ? `firma/${data.sym}` : QR_HASH[id] ?? 'heute';
+  const h = id === 'gross' && data?.mode === 'wert' && data.sym ? `firma/${data.sym}` : id === 'steckbrief' && data?.card?.sym && !data.card.missing ? `firma/${data.card.sym}` : QR_HASH[id] ?? 'heute';
   return `${base}/#${h}`;
 }
 const QR_CACHE = new Map();

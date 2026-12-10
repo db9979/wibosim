@@ -4,6 +4,7 @@
 //   kurse, merkliste            → Großanzeige des Werts (livepages.js, mit dem Kürzel des Eintrags)
 //   boersennews                 → Meldung mit Wirkung und betroffenen Werten
 //   benachrichtigungen          → Benachrichtigung in voller Länge
+//   zeitung, steckbrief         → eigene Seiten (lesepages.js, Art „own“): Zeitungsseiten bzw. Steckbrief des nächsten Werts
 // Protokoll (eink/devices.js, routes/eink.js): GET /api/device/frame?page=P&sub=k → Kopfzeilen X-Sub (k), X-Subs (Anzahl n
 // der Einträge dieser Seite, 0 = keine Unterseiten). Der Sammelabruf liefert Unterseiten nur, wenn die Firmware sie
 // ausdrücklich anfordert (subs=1) – ältere Firmware sieht nichts davon.
@@ -11,12 +12,15 @@
 // aus: Sie gehört zu den Standardseiten, und ein langer Druck lädt dort weiter alles neu.
 import { withNotes, pageFrame, T, R, Ln, K, D, L, WH, PX, RX, CW, delta, pct } from './pages.js';
 import { fit, wrap, textWidth } from './fontmetrics.js';
+import { leseSub, leseSubRight, leseSubBody } from './lesepages.js';
 
 export const SUB_PAGES = Object.freeze({
   kurse: { def: true, label: 'Kurse: je Wert die Großanzeige' },
   merkliste: { def: false, label: 'Merkliste: je Wert die Großanzeige' },
   boersennews: { def: true, label: 'Börsennachrichten: je Meldung eine Seite' },
   benachrichtigungen: { def: true, label: 'Benachrichtigungen: je Meldung eine Seite' },
+  zeitung: { def: true, label: 'Zeitung: weiterblättern zu den Artikeln' },
+  steckbrief: { def: true, label: 'Firmen-Steckbrief: reihum Depot und Merkliste' },
 });
 /** höchstens so viele Einträge je Seite (Platz im Flash: je Unterseite 52 KB) */
 export const SUB_MAX = 5;
@@ -42,7 +46,7 @@ export function subItems(m) {
       return list.map((x) => ({ kind: 'text', when: x.when, tag: x.tag, title: x.title, text: x.effect ?? '', syms: x.syms ?? [], mark: x.mark ?? '' }));
     case 'benachrichtigungen':
       return list.map((x) => ({ kind: 'text', when: x.when, tag: x.tag, title: x.title, text: x.text ?? '', syms: [], mark: x.fresh ? 'NEU' : '', urgent: !!x.urgent, id: x.id }));
-    default: return [];
+    default: return Array.isArray(d.subs) ? d.subs.map((x) => ({ kind: 'own', ...x })) : [];
   }
 }
 
@@ -71,6 +75,11 @@ export function subModel(g, p, overview, k, ctx = {}) {
   }
   const foot = { ...overview.foot };
   delete foot.qr;
+  if (it.kind === 'own') {
+    const data = leseSub(g, p, overview.id, k, ctx.now ?? Date.now());
+    if (!data) return null;
+    return { id: 'sub', head: overview.head, sub, data: { own: overview.id, ...data }, ...(overview.band ? { band: overview.band } : {}), foot };
+  }
   return { id: 'sub', head: overview.head, sub, data: { ...it, id: undefined }, ...(overview.band && overview.id !== 'benachrichtigungen' ? { band: overview.band } : {}), foot };
 }
 
@@ -116,6 +125,7 @@ function svgEntry(d) {
 /** SVG einer Unterseite (Großanzeige über pageSvg, sonst eigener Inhalt im gewohnten Rahmen) */
 export function subSvg(m, stand, pageSvg) {
   if (m.id !== 'sub') return pageSvg(m, stand);
+  if (m.data?.own) return pageFrame({ ...m, right: fit(leseSubRight(m), 17, 250, { weight: 600 }) }, leseSubBody(m.data), stand);
   const right = fit(`Eintrag ${m.sub.k} von ${m.sub.n}`, 17, 250, { weight: 600 });
   return pageFrame({ ...m, right }, svgEntry(m.data), stand);
 }

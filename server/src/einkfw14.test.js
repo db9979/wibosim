@@ -56,7 +56,7 @@ const syms = (g, n) => [...g.stocks.values()].filter((s) => !s.delisted && s.kin
 
 test('Unterseiten: Vorgaben, Kopfzeilen nur ab 1.4.0, eigene Bilder je Eintrag, Sammelabruf mit subs=1', async () => {
   const { g, dv, d, p } = await setup();
-  assert.deepEqual(subsOn(p), { kurse: true, merkliste: false, boersennews: true, benachrichtigungen: true }, 'Merkliste ab Werk aus');
+  assert.deepEqual(subsOn(p), { kurse: true, merkliste: false, boersennews: true, benachrichtigungen: true, zeitung: true, steckbrief: true }, 'Merkliste ab Werk aus');
   p.watch = syms(g, 6);
   dv.setPrefs(p, { pages: ['markt', 'kurse', 'merkliste', 'benachrichtigungen'] });
   const o = dv.frame(d, p, { page: 2, fmt: 'bw' });
