@@ -31,6 +31,7 @@ import { STYLES as PRESS_STYLES, normStyle } from './firmpress.js';
 import { KINDS as STRAT_KINDS, PHASES as STRAT_PHASES } from './npcstrat.js';
 import { RUDE_RE } from './letters.js';
 import { levOf } from './npcshort.js';
+import { offRender } from './offtext/index.js';
 
 export const P_CALL = 'npcCall';
 /** Themen: Bezeichnung und vorgeschlagene Frage (für Spieler) */
@@ -317,13 +318,16 @@ export class NpcCall {
     const analyst = (h) => ANALYSTS[Math.floor(hashUnit(`analyst|${h}`) * ANALYSTS.length)];
     const ceoWho = `${ceoName} (Vorstandsvorsitz)`;
     const parts = [];
-    const opening = `Guten Tag und vielen Dank, dass Sie dabei sind. Im Quartal ${F.quartal} haben wir je Aktie ${F.gewinnJeAktie} verdient, bei einer Erwartung von ${F.erwartung}. Den Ausblick für das kommende Quartal haben wir ${F.ausblickQuartal}.`;
+    // Texte aus dem Offline-Bestand (Gebiet A), sonst die festen Vorlagen; tpl: Vorlage der Antwort, falls die Prüfung den Bestand verwirft
+    const off = (id, d, key) => offRender(g, id, { ...d, F }, { key: `${seed}|${key}` })?.text ?? null;
+    const opening = off('npcCall.eroeffnung', {}, 'open') ?? `Guten Tag und vielen Dank, dass Sie dabei sind. Im Quartal ${F.quartal} haben wir je Aktie ${F.gewinnJeAktie} verdient, bei einer Erwartung von ${F.erwartung}. Den Ausblick für das kommende Quartal haben wir ${F.ausblickQuartal}.`;
     parts.push({ role: 'intro', who: ceoWho, text: opening });
     topics.forEach((t, i) => {
       const h = i ? h1 : h0;
-      parts.push({ role: 'q', who: `${analyst(h)} (${h})`, text: analystQuestion(t, F), topic: t });
+      parts.push({ role: 'q', who: `${analyst(h)} (${h})`, text: off('npcCall.frage', { topic: t }, `q${i}`) ?? analystQuestion(t, F), topic: t });
       const tone = toneOf(!!bad[t], style, cred);
-      parts.push({ role: 'a', who: ceoWho, text: answer(t, F, tone, seed), topic: t, tone });
+      const tpl = answer(t, F, tone, seed);
+      parts.push({ role: 'a', who: ceoWho, text: off('npcCall.antwort', { topic: t, ton: tone }, `a${i}`) ?? tpl, topic: t, tone, tpl });
     });
     let asked = null;
     if (chosen) {
@@ -331,19 +335,24 @@ export class NpcCall {
       const qText = chosen.text ?? TOPICS[t]?.q ?? 'Was ist Ihnen in diesem Quartal am wichtigsten?';
       parts.push({ role: 'q', who: `Aus dem Kreis der Aktionäre: ${chosen.name}`, text: qText, topic: t ?? 'allgemein', player: true });
       const tone = toneOf(t ? !!bad[t] : false, style, cred);
-      parts.push({ role: 'a', who: ceoWho, text: answer(t ?? 'allgemein', F, tone, `${seed}|p`), topic: t ?? 'allgemein', tone });
+      const tpl = answer(t ?? 'allgemein', F, tone, `${seed}|p`);
+      parts.push({ role: 'a', who: ceoWho, text: off('npcCall.antwort', { topic: t ?? 'allgemein', ton: tone }, 'ap') ?? tpl, topic: t ?? 'allgemein', tone, tpl });
       asked = { pid: chosen.pid, name: chosen.name };
       this.stats.playerQ++;
     }
     // Schlusssatz nach Stil des Vorstands (firmpress.js)
     const sk = styleKey(style);
     const last = parts.at(-1);
-    if (sk && last?.role === 'a') last.text = `${last.text} ${PRESS_STYLES[sk][Object.values(bad).filter(Boolean).length >= 2 ? 3 : 2]}`;
+    const sig = sk && last?.role === 'a' ? ` ${PRESS_STYLES[sk][Object.values(bad).filter(Boolean).length >= 2 ? 3 : 2]}` : '';
+    if (sig) { last.text += sig; last.tpl += sig; }
     const rec = {
       id: `call-${s.symbol}-${g.day}`, sym: s.symbol, name: s.name, day: g.day, ts: g.clock?.now?.() ?? Date.now(), quarter: ev.quarter.label,
-      ceo: ceoName, style: sk, parts: parts.map((x) => ({ ...x, text: cleanText(x.text, 600) })), by: 'vorlage', facts: F,
+      ceo: ceoName, style: sk, parts: parts.map(({ tpl, ...x }) => ({ ...x, text: cleanText(x.text, 600) })), by: 'vorlage', facts: F,
       ...(asked ? { asked } : {}), ...(news?.id ? { news: news.id } : {}),
     };
+    // Antworten aus dem Bestand bestehen dieselbe Prüfung wie Modelltexte – sonst die festen Vorlagen
+    const rq = this.request(rec);
+    if (rq.o.validate(rq.template, () => null) !== rq.template) rec.parts.forEach((x, i) => { if (x.role === 'a') x.text = cleanText(parts[i].tpl, 600); });
     this.calls = this.calls.filter((x) => x.id !== rec.id);
     this.calls.unshift(rec);
     this.#trim();

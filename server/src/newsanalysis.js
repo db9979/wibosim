@@ -16,6 +16,7 @@
 
 import { SECTORS } from './world.js';
 import { readJsonCapped } from './llmmodels.js';
+import { offRender } from './offtext/index.js';
 
 export const TOPICS = {
   oil: 'Ölpreis', gas: 'Gaspreis', rates: 'Zinsen', inflation: 'Inflation', usd: 'Dollar', gold: 'Goldpreis',
@@ -112,6 +113,10 @@ const MOOD = lex({
   'jobabbau': -1.2, 'personalabbau': -1.2, 'arbeitsplatzabbau': -1.2, 'stellenstreichung*': -1.2, 'streicht stellen': -1.2, 'streicht ? stellen': -1.2,
   'streichen stellen': -1.2, 'streichen ? stellen': -1.2, 'werksschließung*': -1, 'standortschließung*': -1, 'schließt ? werke': -1, 'schließt ? werk': -1,
   'milliardenschäden': -0.8, 'milliardenschaden': -0.8, 'verwüstet': -0.6, 'katastrophe*': -0.8, '*katastrophe': -0.8,
+  // ab Version 0.26 (Gebiet A, Prüfsatz offtext/corpus/a-presse/schlagzeilen.js): Rekordmeldungen, Ausbau, Beruhigung, Kampf mit …
+  'exportrekord*': 1, 'umsatzrekord*': 1, 'absatzrekord*': 1, 'gewinnrekord*': 1, 'auftragsrekord*': 1, 'rekordumschlag*': 0.8, 'rekordquartal*': 1,
+  'baut aus': 0.6, 'bauen aus': 0.6, 'beflügel*': 0.8, 'beruhigt': 0.6, 'beruhigen': 0.6, 'beruhigung*': 0.6, 'entwarnung': 0.8,
+  'kämpft mit': -0.7, 'kämpfen mit': -0.7, '*flaute': -0.8, 'durststrecke': -0.6, 'verlustzone': -1, 'tiefrote zahlen': -1, 'rote zahlen': -0.8,
 });
 
 // Richtungswörter (für Themen und Kennzahlen)
@@ -127,6 +132,7 @@ const UP = lex({
   'höhere': 0.8, 'höheren': 0.8, 'strafft': 1, 'straffen': 1, 'straffung': 1, 'beschleunigt sich': 0.8, 'beschleunigen sich': 0.8, 'treibt': 0.8, 'treiben': 0.8,
   'gestört': 1, 'unterbrochen': 1, 'blockiert': 1, 'lahmgelegt': 1, 'legt lahm': 1, 'legt ? lahm': 1, 'legen ? lahm': 1, 'stützt': 0.6, 'stützen': 0.6,
   'starker': 0.6, 'starke': 0.6, 'teuer': 0.8, 'weitet aus': 1, 'weiten aus': 1, 'weitet ? aus': 1, 'weiten ? aus': 1,
+  'hoch': 0.6, 'bleibt hoch': 0.8, 'bleiben hoch': 0.8, 'nach oben': 0.8, 'schafft': 0.6, 'schaffen': 0.6,
 });
 const DOWN = lex({
   'sinkt': 1, 'sinken': 1, 'sank': 1, 'sanken': 1, 'gesunken': 1, 'fällt': 1, 'fallen': 1, 'gefallen': 1, 'fiel': 1, 'fielen': 1,
@@ -142,7 +148,8 @@ const DOWN = lex({
   'niedrigere': 0.8, 'niedrigeren': 0.8, 'entspannt sich': 1, 'entspannen sich': 1, 'lockern': 0.8, 'gelockert': 0.8, 'drückt': 0.8, 'drücken': 0.8,
   'lässt nach': 0.8, 'lassen nach': 0.8, 'löst sich auf': 1, 'lösen sich auf': 1, 'setzt aus': 1, 'setzen aus': 1, 'ausgesetzt': 1,
   'aufgehoben': 1, 'aufheben': 1, 'hebt auf': 1, 'heben auf': 1, 'schwacher': 0.6, 'schwache': 0.6,
-  'steigen kaum': 0.6, 'steigt kaum': 0.6, 'billig': 0.8, 'langsamer': 0.8, 'wächst so langsam': 1, 'wachsen so langsam': 1, 'wächst langsamer': 1, 'wachsen langsamer': 1,
+  'steigen kaum': 0.6, 'steigt kaum': 0.6, 'steigen langsamer': 1, 'steigt langsamer': 1, 'tiefstand': 1, 'tiefpunkt': 1, 'rekordtief': 1.2,
+  'kühlt ab': 0.8, 'kühlen ab': 0.8, 'abgekühlt': 0.8, 'abkühlung': 0.8, 'wieder frei': 1, 'wieder offen': 1, 'wieder passierbar': 1, 'nach unten': 0.8, 'billig': 0.8, 'langsamer': 0.8, 'wächst so langsam': 1, 'wachsen so langsam': 1, 'wächst langsamer': 1, 'wachsen langsamer': 1,
 });
 
 // Weltgeschehen – stehen vor den allgemeinen Mustern, damit das genauere zuerst greift („Exportkontrolle“ ist kein Export,
@@ -186,6 +193,8 @@ const WORLD_TOPICS = {
   'weltwirtschaft': { t: 'growth' }, 'uswirtschaft': { t: 'growth' }, 'konjunkturpaket*': { t: 'growth', dir: 1 }, 'konjunkturprogramm*': { t: 'growth', dir: 1 },
   'arbeitsmarkt*': { t: 'labor' }, '*arbeitsmarkt': { t: 'labor' }, 'jobbericht*': { t: 'labor' }, 'arbeitsmarktbericht*': { t: 'labor' },
   'stellenzuwachs': { t: 'labor', dir: 1 }, 'jobwachstum': { t: 'labor', dir: 1 },
+  'neue stellen': { t: 'labor', dir: 1, w: 0.8 }, 'neue jobs': { t: 'labor', dir: 1, w: 0.8 }, 'mehr stellen': { t: 'labor', dir: 1, w: 0.8 }, 'mehr jobs': { t: 'labor', dir: 1, w: 0.8 },
+  'spannungen': { t: 'risk', w: 0.7 }, 'entlastungspaket*': { t: 'growth', dir: 1, w: 0.5 },
   // Unwetter und Naturkatastrophen dämpfen die Wirtschaft (Versicherer siehe Branchen)
   'unwetter*': { t: 'growth', dir: -1, w: 0.3 }, 'hurrikan*': { t: 'growth', dir: -1, w: 0.4 }, 'wirbelsturm*': { t: 'growth', dir: -1, w: 0.4 },
   'taifun*': { t: 'growth', dir: -1, w: 0.4 }, 'hochwasser*': { t: 'growth', dir: -1, w: 0.4 }, 'überschwemmung*': { t: 'growth', dir: -1, w: 0.4 },
@@ -216,7 +225,7 @@ const TOPIC_WORDS = lex({
   'gasspeicher*': { t: 'gas', invert: true }, 'speicherfüllstand*': { t: 'gas', invert: true },
   'gasmangel*': { t: 'gas', dir: 1 }, 'gasknappheit': { t: 'gas', dir: 1 }, 'gasnotstand': { t: 'gas', dir: 1, w: 1.2 }, 'gaslieferstopp*': { t: 'gas', dir: 1, w: 1.2 },
   'pipelinestörung*': { t: 'gas', dir: 1, w: 0.8 }, 'pipelineausfall': { t: 'gas', dir: 1, w: 0.8 },
-  'gaslieferung*': { t: 'gas', supply: true }, 'gasversorgung*': { t: 'gas', supply: true }, 'gasimport*': { t: 'gas', supply: true },
+  'gaslieferung*': { t: 'gas', supply: true }, 'gasexport*': { t: 'gas', supply: true }, 'gasrationierung*': { t: 'gas', dir: 1 }, 'gasversorgung*': { t: 'gas', supply: true }, 'gasimport*': { t: 'gas', supply: true },
   'lng*': { t: 'gas', supply: true }, 'flüssiggas*': { t: 'gas', supply: true }, 'pipeline*': { t: 'gas', supply: true, w: 0.6 },
   'zins': { t: 'rates' }, 'zinsen': { t: 'rates' }, '*zins': { t: 'rates' }, '*zinsen': { t: 'rates' }, 'leitzins*': { t: 'rates' },
   'zinserhöhung*': { t: 'rates', dir: 1 }, 'zinsanhebung*': { t: 'rates', dir: 1 }, 'zinsschritt*': { t: 'rates', dir: 1, w: 0.6 },
@@ -309,13 +318,21 @@ const KPI = lex({ 'prognose': 1, 'prognosen': 1, '*prognose': 1, 'jahresprognose
   'aktie': 1, '*aktie': 1, '*aktien': 1, 'kurs': 0.6, '*kurs': 0.6, 'dividende': 0.8, '*gewinn': 1, '*umsatz': 0.8, '*absatz': 0.8 });
 // Nachgestellte Wörter, die das Vorangehende ins Gegenteil kehren: „Rezession abgewendet“, „Friedensgespräche gescheitert“
 const REVERSAL = new Set(['abgewendet', 'abgewandt', 'verhindert', 'gebannt', 'vermieden', 'ausgeräumt', 'gescheitert', 'scheitert', 'scheitern',
-  'geplatzt', 'platzt', 'abgebrochen', 'gebrochen']);
+  'geplatzt', 'platzt', 'abgebrochen', 'gebrochen', 'abgesagt', 'abgeblasen', 'zerstreut', 'dementiert', 'unbegründet', 'widerlegt', 'falsch']);
+// Dementi und Ausschluss davor: „Notenbank dementiert Bericht über Zinserhöhung“, „Konzern verzichtet auf Werksschließung“,
+// „Notenbank schließt Zinserhöhung aus“ (mit „aus“ danach); dazu „… ist vom Tisch“ (danach)
+const DENY_BEFORE = new Set(['dementiert', 'dementieren', 'bestreitet', 'bestreiten', 'verzichtet', 'verzichten', 'dementi']);
+const EXCLUDE = new Set(['schließt', 'schließen']);
 // Wendungen, die eine Bewegung abwürgen: „Erholung gerät ins Stocken“, „Rally verpufft“, „Aufschwung kommt zum Erliegen“.
 // Sie kehren das Bezugswort gedämpft um (eine stockende Erholung ist leicht negativ, kein Einbruch).
 const STALL = lex({ 'gerät ins stocken': 1, 'geraten ins stocken': 1, 'ins stocken': 1, 'stockt': 1, 'stocken': 1, 'stockende': 1, 'stockender': 1,
   'verpufft': 1, 'verpuffen': 1, 'verpuffte': 1, 'zum erliegen': 1, 'erlahmt': 1, 'erlahmen': 1, 'ebbt ab': 1, 'ebben ab': 1,
   'luft aus': 1, 'gestoppt': 1, 'ausgebremst': 1, 'gebremst': 1, 'endet': 1, 'vorbei': 1 });
 const STALL_DAMP = 0.6;
+// Angebot bricht weg: „Gaslieferungen gestoppt“, „Gasexporte eingestellt“
+const SUPPLY_STOP = ['gestoppt', 'stoppt', 'eingestellt', 'unterbrochen', 'ausgefallen', 'gekappt'];
+// Richtungswörter, die eine Störung (Embargo, Lieferstopp) aufheben
+const CANCEL = /^(aufgehoben|aufheben|hebt auf|heben auf|setzt aus|setzen aus|ausgesetzt|gelockert|lockert|lockern|wieder frei|wieder offen)$/;
 // Beilegung eines Konflikts kehrt Krisen- und Zollthemen um: „Einigung im Zollstreit“, „Handelskrieg beigelegt“
 const RESOLVE = lex({ 'einigung*': 1, 'einigen sich': 1, 'einigt sich': 1, 'geeinigt': 1, 'beigelegt': 1, 'beilegung': 1, 'beendet': 1 });
 
@@ -332,7 +349,7 @@ function modifier(toks, i) {
   let prep = false;   // „Keine Einigung im Zollstreit“: die Verneinung gilt der Einigung, nicht dem Zollstreit
   for (let k = i - 1; k >= Math.max(0, i - 3) && !toks.ends?.has(k); k--) {
     const t = toks[k];
-    if (PREPOSITIONS.has(t)) prep = true;
+    if (PREPOSITIONS.has(t) && !(t === 'mit' && NEGATION.has(toks[k - 1]))) prep = true;   // „rechnen nicht mit Zinssenkung“
     if (NEGATION.has(t) && !prep && toks[k + 1] !== 'ende') neg = !neg;   // „kein Ende der Flaute“ ist keine Verneinung
     if (INTENSIFY[t]) f *= INTENSIFY[t];
     if (SOFTEN[t]) f *= SOFTEN[t];
@@ -342,10 +359,26 @@ function modifier(toks, i) {
 
 /** Wird der Treffer bei i durch ein nachgestelltes Wort umgekehrt („Rezession vorerst abgewendet“)? → dessen Position oder -1 */
 function reversedAt(toks, i, len) {
-  if (toks.ends?.has(i + len - 1)) return -1;
-  for (let k = i + len; k <= i + len + 4 && k < toks.length; k++) {
-    if (REVERSAL.has(toks[k])) return k;
-    if (toks.ends?.has(k)) return -1;
+  if (!toks.ends?.has(i + len - 1)) {
+    for (let k = i + len; k <= i + len + 4 && k < toks.length; k++) {
+      if (REVERSAL.has(toks[k])) return k;
+      if (toks[k] === 'tisch' && toks[k - 1] === 'vom') return k;   // „Zinserhöhung ist vom Tisch“
+      if (toks.ends?.has(k)) break;
+    }
+  }
+  return deniedAt(toks, i, len);
+}
+
+/** Dementi oder Ausschluss vor dem Treffer im selben Satzteil („dementiert Bericht über …“, „schließt … aus“) → Position oder -1 */
+function deniedAt(toks, i, len) {
+  for (let k = i - 1; k >= Math.max(0, i - 4) && !toks.ends?.has(k); k--) {
+    if (DENY_BEFORE.has(toks[k])) return k;
+    if (EXCLUDE.has(toks[k])) {
+      for (let j = i + len; j <= i + len + 3 && j < toks.length; j++) {
+        if (toks[j] === 'aus' && (toks.ends?.has(j) || j === toks.length - 1)) return k;
+        if (toks.ends?.has(j)) break;
+      }
+    }
   }
   return -1;
 }
@@ -404,6 +437,7 @@ function analyzePart(text, weight, acc) {
   const resolves = scan(toks, RESOLVE).filter((h) => !modifier(toks, h.i).neg);   // „keine Einigung“ zählt nicht
   const stalls = scan(toks, STALL);
   const used = new Set();
+  const dirSpans = [];   // Richtungswörter der Themen mit Vorzeichen (zählen nicht noch einmal gegenläufig als Stimmungswort)
   const dirTaken = {};   // je Thema: schon verwendete Richtungswörter (keine Doppelzählung „EZB … Leitzins … senkt“, „Euro steigt zum Dollar“)
 
   // Themen
@@ -427,7 +461,10 @@ function analyzePart(text, weight, acc) {
       const conflict = meta.t === 'risk' || meta.t === 'tariffs' || meta.t === 'supply';
       if (conflict && near && near.dir < 0 && !meta.supply && !near.crosses) dir *= -1;   // nicht „Zollpause: USA setzen Zölle aus“
       if (conflict && dir > 0 && resolves.some((r) => Math.abs(r.i - h.i) <= 6)) dir = -dir;
+      // „Ölembargo aufgehoben“, „Förderstopp beendet“: auch bei Öl und Gas hebt das Richtungswort die Störung auf
+      else if (!conflict && meta.dir > 0 && near && !near.crosses && CANCEL.test(near.word)) dir = -dir;
     } else if (near) dir = near.dir;
+    else if (meta.supply && SUPPLY_STOP.some((w) => toks.slice(h.i + h.len, h.i + h.len + 5).includes(w))) dir = -1;   // „Gaslieferungen … gestoppt“
     else if (meta.cartel) continue;   // „OPEC tagt“ ohne Richtung
     else continue;
     if (meta.needDir && !near) continue;
@@ -440,7 +477,7 @@ function analyzePart(text, weight, acc) {
     if (meta.invert) dir = -dir;
     const rev = reversedAt(toks, h.i, h.len);
     if (rev >= 0) { dir = -dir; used.add(rev); }
-    const stall = stalled(toks, h.i, h.len, stalls);
+    const stall = !meta.supply && stalled(toks, h.i, h.len, stalls);
     if (stall) dir *= -STALL_DAMP;   // „Aufschwung gerät ins Stocken“
     let w = (meta.w ?? 1) * (meta.weak && !near ? 0.4 : 1) * m.f * weight;
     if (near && meta.dir === undefined) {
@@ -453,6 +490,7 @@ function analyzePart(text, weight, acc) {
     }
     if (meta.foreign && meta.t === 'rates') acc.topics.usd = (acc.topics.usd ?? 0) + dir * 0.6 * w;   // US-Zinsen stärken den Dollar
     acc.topics[meta.t] = (acc.topics[meta.t] ?? 0) + dir * w;
+    if (near) dirSpans.push({ at: near.at, len: near.word.split(' ').length, sgn: Math.sign(near.dir) });
     for (let k = 0; k < h.len; k++) used.add(h.i + k);
     // Das Richtungswort einer Krypto-Meldung („Bitcoin bricht ein“) ist keine Aussage über die Börse insgesamt
     if (meta.t === 'crypto' && near) for (let k = 0; k < near.word.split(' ').length; k++) used.add(near.at + k);
@@ -474,6 +512,7 @@ function analyzePart(text, weight, acc) {
   // Stimmungswörter
   for (const h of scan(toks, MOOD)) {
     if (used.has(h.i)) continue;
+    if (dirSpans.some((d) => h.i >= d.at && h.i < d.at + d.len && d.sgn !== Math.sign(h.e.v))) continue;   // „wächst langsamer“
     const m = modifier(toks, h.i);
     const rev = reversedAt(toks, h.i, h.len);
     if (rev >= 0) { m.neg = !m.neg; used.add(rev); }
@@ -551,7 +590,22 @@ export function analyze(title, desc = '', { source = null } = {}) {
     sentiment: Math.round(sentiment * 100) / 100, sectors: sectors.filter((s) => SECTORS[s]), sectorImpact, topics, strength: Math.round(strength * 100) / 100,
     relevant, surprise: acc.surprise, reasons: acc.reasons.slice(0, 6), by: 'regeln',
   };
-  return toHome(res, { title, desc, source });
+  const out = toHome(res, { title, desc, source });
+  // Einordnung in einem Satz vor den Fundstellen (wie das Feld „reason“ des Sprachmodells), aus dem Offline-Korpus
+  const satz = out.relevant ? einordnung(out, title) : null;
+  if (satz) out.reasons = [satz, ...out.reasons].slice(0, 6);
+  return out;
+}
+
+/** Ein Satz zur Wirkung auf Wiborien aus Thema, Stimmung, Branche und Region (Gebiet A, newsAnalyse.einordnung) oder null */
+export function einordnung(res, seed = '') {
+  const top = Object.entries(res.topics ?? {}).filter(([k]) => TOPICS[k]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];
+  const s = res.sentiment ?? 0;
+  const data = {
+    stimmung: s > 0.1 ? 'gut' : s < -0.1 ? 'schlecht' : 'neutral', thema: top ? top[0] : '', richtung: top && top[1] < 0 ? 'ab' : 'auf',
+    branche: SECTORS[(res.sectors ?? [])[0]]?.name ?? '', fern: (res.home ?? 1) < 0.5, region: res.region ?? 'inland',
+  };
+  return offRender(null, 'newsAnalyse.einordnung', data, { seed: String(seed), key: String(seed), memo: false, day: 0, now: 0 })?.text ?? null;
 }
 
 // ------------------------------------------------------------ Region: Wirkung auf Wiborien
@@ -595,11 +649,12 @@ const REGION_WORDS = {
     'belarus', 'türkei', 'türkisch*', 'erdogan'],
   usa: ['usa', 'amerika', 'amerikas', 'amerikanisch*', 'vereinigte staaten', 'vereinigten staaten', 'washington', 'trump*', 'biden', 'fed', 'federal reserve',
     'usnotenbank*', 'powell', 'wall street', 'nasdaq', 'dow jones', 'weißen haus', 'weiße haus', 'kalifornien', 'texas', 'arizona', 'silicon valley', 'new york'],
-  asien: ['china', 'chinas', 'chinesisch*', 'peking', 'shanghai', 'hongkong', 'japan*', 'tokio', 'südkorea*', 'korea*', 'taiwan*', 'indien*', 'asien*', 'asiatisch*'],
+  asien: ['china', 'chinas', 'chinesisch*', 'peking', 'shanghai', 'hongkong', 'japan*', 'tokio', 'südkorea*', 'korea*', 'taiwan*', 'indien*', 'asien*', 'asiatisch*',
+    'indonesien*', 'vietnam*', 'thailand*', 'malaysia*', 'philippinen', 'singapur*', 'bangladesch*', '*asien'],
   welt: ['weltwirtschaft*', 'weltweit*', 'global*', 'welthandel*', 'weltmarkt*', 'weltkonjunktur', 'iwf', 'g7', 'g20', 'wto', 'weltbank', 'opec*',
     // übrige Welt: Nahost, Afrika, Lateinamerika, Ozeanien, Kanada
     'israel*', 'israelisch*', 'gaza*', 'gazastreifen', 'hamas', 'hisbollah', 'netanjahu', 'nahost*', 'nahen osten', 'naher osten', 'westjordanland',
-    'libanon*', 'syrien*', 'iran*', 'iranisch*', 'teheran', 'irak*', 'saudi-arabien', 'saudi*', 'jemen', 'katar', 'emirate', 'ägypten*', 'afrika*',
+    'libanon*', 'syrien*', 'iran*', 'iranisch*', 'teheran', 'irak*', 'saudi-arabien', 'saudi*', 'jemen', 'katar', 'emirate', 'ägypten*', 'afrika*', '*afrika',
     'afrikanisch*', 'nigeria', 'südafrika', 'kenia', 'sudan', 'äthiopien', 'lateinamerika*', 'südamerika*', 'brasilien*', 'argentinien*', 'mexiko*',
     'venezuela*', 'kolumbien*', 'chile*', 'peru', 'kuba', 'kanada*', 'kanadisch*', 'carney', 'australien*', 'australisch*', 'sydney', 'bondi',
     'neuseeland', 'pakistan*', 'afghanistan*', 'vereinte nationen', 'uno', 'un-sicherheitsrat'],

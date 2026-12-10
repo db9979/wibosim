@@ -27,6 +27,7 @@ import { hash32, hrand } from './npcproducts.js';
 import { acquirerScore, weakness, stratOf, phaseOf, ceoTenure, addOutlookShock, triggerCeoChange, requestStrategyChange } from './npchooks.js';
 import { clamp, r2 } from './util.js';
 import { SECTORS } from './world.js';
+import { offRender } from './offtext/index.js';
 
 const LOG_MAX = 60;
 const H = 3_600_000;
@@ -51,6 +52,8 @@ export const SCORE_UNSURE = 0.3;
 
 // Chef-Wörter, die keine Firmenchefs sind (Notenbank, Politik, Sport, Kirche …)
 const NOT_FIRM_CHEF = /^(fed|ezb|notenbank|zentralbank|bundesbank|regierungs|partei|staats|fraktions|nato|uno|un|iwf|imf|kreml|polizei|geheimdienst|minister|bundestags|landes|kanzleramts|armee|militär|generalstabs|verfassungsschutz|bundes|grünen|spd|cdu|csu|fdp|afd|linken|bsw|weltbank|opec|who|fifa|uefa|dfb|ioc|gewerkschafts|verdi|igmetall|kirchen|chefarzt|chefin|chefs|küchen|sterne|ober|chefredakteur|chefökonom|chefvolkswirt|chefankläger|chefunterhändler|chefdiplomat|chefstratege|chefberater|chefideologe|chefaufseher|sport|team|teamchef|renn|rennstall|vereins|klub|club|liga|verbands|fußball|fussball|trainer|ski|wm|em|olympia|turnier|hamas|hisbollah|taliban|miliz|milizen|rebellen|clan|mafia|kartell|wagner|armee|marine|luftwaffe|polit|regierung|behörden|amts|bistums|bischofs|polizeichef|feuerwehr|bezirks|stadt|kreis|gemeinde|dorf|wahlkampf|kampagnen|stabs|protokoll|opposition|oppositions)$/;
+// Umfeld, in dem ein allgemeiner „Chefwechsel“ keinen Firmenchef meint
+const NOT_FIRM_CONTEXT = /(?<![\p{L}])(notenbank|zentralbank|bundesbank|regierung|ministerium|partei|fraktion|verein|klub|club|polizei|behörde|armee|gewerkschaft|kirche|nationalmannschaft)\p{L}*/iu;
 const CHEF_TOKEN = /(?<![\p{L}\p{N}])([\p{L}]*?)-?(chef(?:in)?|ceo)(?![\p{L}])/giu;
 const FIRM_WORDS = WE('\\p{L}*(konzern|hersteller|unternehmen|händler|zulieferer|anbieter|versicherer|reederei|riese|gigant|autobauer|maschinenbauer|flugzeugbauer|anlagenbauer|dienstleister|betreiber|kette)\\p{L}*|firma|firmen\\p{L}*|vorstand\\p{L}*|aufsichtsrat\\p{L}*|ag|se|gmbh|holding|tochter\\p{L}*|\\p{L}*aktie|\\p{L}*aktien|börsennotiert\\p{L}*|airline|fluggesellschaft|bank|start-?up|company|firm|maker|group|inc|corp|plc|shares|stock|chain|retailer|carmaker|automaker|drugmaker|chipmaker|lender|insurer');
 
@@ -88,7 +91,7 @@ export const RULES = [
   { kind: 'product', label: 'Produktstart', sign: 1,
     strong: W(`markteinführung\\p{L}*|marktstart\\p{L}*|(bringt|bringen) ${G(4)}auf den markt|(stellt|stellen|präsentiert|präsentieren|enthüllt|enthüllen|zeigt|zeigen) ${G(3)}(neue|neues|neuen|neuer)(?![\\p{L}])|neues (modell|smartphone|produkt|auto|elektroauto|medikament|handy|tablet)|neue (modellreihe|generation|konsole)|launcht|serienstart|produktionsstart|startet ${G(3)}(verkauf|serienproduktion|produktion)|(launch\\p{L}*|unveils?|introduces?|rolls? out|debuts?) ${G(3)}(new|its|first)`),
     weak: W(`stellt ${G(4)}vor(?![\\p{L}])|stellen ${G(4)}vor(?![\\p{L}])|präsentiert|präsentieren|enthüllt|neue (version|plattform)|startet ${G(3)}(dienst|angebot|app)|startet ${G(1)}in (deutschland|europa|der eu|den usa|österreich|der schweiz)|kommt nach (deutschland|europa)|launch\\p{L}*|unveils?`),
-    not: W(`(stellt|stellen|präsentiert|präsentieren|zeigt|zeigen|enthüllt|legt|legen) ${G(3)}(zahlen|bilanz|quartalszahlen|jahreszahlen|ergebnis\\p{L}*|strategie|plan|pläne|bericht|studie|konzept|programm|haushalt|forderung\\p{L}*|vorschl\\p{L}*|gesetz\\p{L}*|reform|kandidat\\p{L}*|team|kabinett|prognose|umfrage|liste|regeln|richtlinie\\p{L}*|weichen|fragen|rekord|zukunftsplan|vision|sparprogramm|sparpläne|bedingungen|ultimatum|weg|wahlprogramm|koalitionsvertrag|untersuchung|ermittlung\\p{L}*|anklage|beweise)(?![\\p{L}])`) },
+    not: W(`(stellt|stellen|präsentiert|präsentieren|zeigt|zeigen|enthüllt|legt|legen) ${G(3)}(zahlen|bilanz|quartalszahlen|jahreszahlen|ergebnis\\p{L}*|strategie|plan|pläne|bericht|\\p{L}*studie\\p{L}*|\\p{L}*ergebnisse|konzept|programm|haushalt|forderung\\p{L}*|vorschl\\p{L}*|gesetz\\p{L}*|reform|kandidat\\p{L}*|team|kabinett|prognose|umfrage|liste|regeln|richtlinie\\p{L}*|weichen|fragen|rekord|zukunftsplan|vision|sparprogramm|sparpläne|bedingungen|ultimatum|weg|wahlprogramm|koalitionsvertrag|untersuchung|ermittlung\\p{L}*|anklage|beweise)(?![\\p{L}])`) },
 ];
 
 // Abzüge (Wortgrenzen an beiden Enden, damit „no“ nicht „November“ trifft)
@@ -100,15 +103,19 @@ const PEN = {
   frage: /\?|^(wie|was|warum|wieso|weshalb|wer|wo|wann|welche[rsmn]?|why|how|what|who|when|where)(?![\p{L}])/iu,
   vermutung: WE('könnte|könnten|dürfte|dürften|erwägt|erwägen|erwogen|prüft|prüfen|offenbar|angeblich|insider\\p{L}*|kreise\\p{L}*|gerücht\\p{L}*|spekulation\\p{L}*|spekuliert|medienbericht\\p{L}*|bericht|berichte|laut|womöglich|möglicherweise|eventuell|vielleicht|gespräche|verhandlungen|verhandelt|verhandeln|interesse|ins auge|reportedly|report|could|may|might|considers?|considering|weighs?|weighing|mulls?|explores?|exploring|in talks|talks|rumou?rs?|sources|eyes|potential|possible|interest'),
   absicht: WE('will|wollen|plant|planen|geplant\\p{L}*|soll|sollen|droht|drohen|plans?|planning|set to|aims? to|seeks?'),
+  // zusätzlich zur Verneinung: ein dementiertes Ereignis ist keines
+  dementi: WE('dementiert\\p{L}*|dementier\\p{L}*|dementi|bestreitet|bestreiten|weist ([\\p{L}-]+ ){0,3}zurück|zerstreut|unbegründet|denies|denied'),
   verneinung: WE('kein|keine|keinen|keiner|nicht|weder|nie|niemals|dementiert\\p{L}*|dementi|ausgeschlossen|abgesagt|abgeblasen|geplatzt|gescheitert|scheitert|beendet|beenden|stoppt|gestoppt|untersagt|verbietet|verboten|blockiert|aus für|no|not|denies|denied|rules out|ruled out|scraps?|scrapped|called off|calls off|abandons?|abandoned|blocks?|blocked|halts?|halted|walks away'),
   meinung: WE('analyst\\p{L}*|experte\\p{L}*|experten|kommentar\\p{L}*|meinung|kolumne|leitartikel|interview|podcast|ratgeber|faq|tipps?|wissen sollten|was (sie|halter|kunden|verbraucher|anleger|sparer|mieter) \\p{L}+|so (funktioniert|geht|reagiert)|hintergrund|einschätzung|kursziel\\p{L}*|stuft|rating|charttechnik|analyse|analysis|opinion|column|explainer|what it means|chancen und risiken|lohnt sich'),
   ticker: WE('liveblog|live-blog|ticker|newsblog|liveticker|am morgen|am mittag|am abend|im überblick|überblick|wochenrückblick|dax|mdax|sdax|tecdax|dow|nasdaq|märkte|marktbericht|briefing|newsletter|presseschau|börsentag|kurz notiert|\\+\\+\\+'),
   statistik: WE('statistik\\p{L}*|\\p{L}*hoch|zahl der|anzahl|insgesamt|im jahr \\d{4}|bilanz für \\d{4}|studie|umfrage|index|so viele|immer mehr|immer weniger|rekordzahl|jeder (zweite|dritte|vierte|fünfte)|survey|study'),
   rückblick: WE('vor \\d+ jahren|jahrestag|jubiläum|damals|einst|nachruf|gestorben|stirbt|tot|years ago|anniversary|died'),
 };
-const PEN_SIZE = { lage: [0.35, 0.12], sport: [0.6, 0.6], kultur: [0.4, 0.3], frage: [0.3, 0.3], vermutung: [0.25, 0.25], absicht: [0.08, 0.08], verneinung: [0.45, 0.45], meinung: [0.3, 0.3], ticker: [0.4, 0.4], statistik: [0.3, 0.3], rückblick: [0.4, 0.4] };
-export const FLAG_LABELS = { firma: 'Firmenhinweis', lage: 'Lage/Politik', sport: 'Sport', kultur: 'Kultur', frage: 'Frage/Erklärstück', vermutung: 'Vermutung', absicht: 'Absicht', verneinung: 'Verneinung/abgesagt', meinung: 'Meinung/Analyse', ticker: 'Ticker/Überblick', statistik: 'Statistik', rückblick: 'Rückblick', zitat: 'nur im Zitat', rückbezug: 'Rückbezug (nach …)', ohneChef: 'kein Firmenchef genannt', schwach: 'schwaches Signalwort' };
+const PEN_SIZE = { lage: [0.35, 0.12], sport: [0.6, 0.6], kultur: [0.4, 0.3], frage: [0.3, 0.3], vermutung: [0.25, 0.25], absicht: [0.08, 0.08], verneinung: [0.45, 0.45], dementi: [0.2, 0.2], meinung: [0.3, 0.3], ticker: [0.4, 0.4], statistik: [0.3, 0.3], rückblick: [0.4, 0.4] };
+export const FLAG_LABELS = { firma: 'Firmenhinweis', lage: 'Lage/Politik', sport: 'Sport', kultur: 'Kultur', frage: 'Frage/Erklärstück', vermutung: 'Vermutung', absicht: 'Absicht', verneinung: 'Verneinung/abgesagt', dementi: 'Dementi', verneint: 'verneintes Ereignis', meinung: 'Meinung/Analyse', ticker: 'Ticker/Überblick', statistik: 'Statistik', rückblick: 'Rückblick', zitat: 'nur im Zitat', rückbezug: 'Rückbezug (nach …)', ohneChef: 'kein Firmenchef genannt', schwach: 'schwaches Signalwort' };
 
+// „Kein Rückruf“, „keine Gewinnwarnung“, „nicht zurückgetreten“: Verneinung unmittelbar vor dem Treffer
+const NEG_BEFORE = /(?<![\p{L}])(kein|keine|keinen|keiner|nicht|no|not)(\s+[\p{L}-]+)?\s+$/iu;
 const AFTER = /(?<![\p{L}])(nach|after|following|seit)( der| dem| den| einer| einem| a| the)? $/iu;
 const QUOTED = /[„“"«»‚‘]([^„“"«»‚‘”]{1,160})[“”"»«‘’]/gu;
 
@@ -121,7 +128,8 @@ export function mentionsFirmChef(text) {
     if (NOT_FIRM_CHEF.test(pre)) continue;
     return true;                                       // „Konzernchef“, „Vorstandschefin“, „VW-Chef“
   }
-  return /(?<![\p{L}])(vorstandsvorsitzende[rn]?|vorstandsvorsitz|firmengründer\p{L}*|chief executive|boss of|führungswechsel|chefwechsel|spitzenwechsel|wechsel an der [\p{L}-]*spitze)(?![\p{L}])/iu.test(text);
+  if (/(?<![\p{L}])(vorstandsvorsitzende[rn]?|vorstandsvorsitz|firmengründer\p{L}*|chief executive|boss of)(?![\p{L}])/iu.test(text)) return true;
+  return /(?<![\p{L}])(führungswechsel|chefwechsel|spitzenwechsel|wechsel an der [\p{L}-]*spitze)(?![\p{L}])/iu.test(text) && !NOT_FIRM_CONTEXT.test(text);
 }
 
 /** Treffer einer Regel: {strong, neg, at} oder null */
@@ -154,7 +162,7 @@ export function scoreHeadline(title) {
   RULES.forEach((r, i) => {
     const h = ruleHit(r, t);
     if (!h) return;
-    const base = (h.strong ? 0.7 : 0.45) - (h.after ? 0.2 : 0);
+    const base = (h.strong ? 0.7 : 0.45) - (h.after ? 0.3 : 0);
     if (!best || base > best.base) best = { r, h, base, i };
   });
   if (!best) return none;
@@ -174,6 +182,7 @@ export function scoreHeadline(title) {
     flags.push(k);
   }
   if (inQuotes(h.tt, h.at, h.len)) { score -= 0.25; flags.push('zitat'); }
+  if (!h.neg && NEG_BEFORE.test(h.tt.slice(Math.max(0, h.at - 16), h.at))) { score -= 0.4; flags.push('verneint'); }
   if (r.chef && !firmChef) { score -= 0.35; flags.push('ohneChef'); }
   score = Math.round(clamp(score, 0, 1) * 100) / 100;
   const band = score >= SCORE_SURE ? 'sicher' : score >= SCORE_UNSURE ? 'unsicher' : 'nein';
@@ -506,7 +515,8 @@ export class NpcRss {
         const got = addOutlookShock(g, s, { dg, quarters: 4, reason: 'Gewinnwarnung (Branchenlage)' });
         if (!got) return (this.lastWhy = 'Ausblick unverändert', null);
         g.econ.bumpVol(s, 1.8);
-        const title = `${s.name} senkt den Ausblick: Das Management erwartet ein langsameres Wachstum als bisher`;
+        const title = offRender(g, 'npcRss.warnung', { firma: s.name, branche: SECTORS[s.sector]?.name ?? s.sector, sektor: s.sector }, { key: `${s.symbol}|${g.day}` })?.text
+          ?? `${s.name} senkt den Ausblick: Das Management erwartet ein langsameres Wachstum als bisher`;
         this.#news(s, title, -0.5, 'warning', 'Ausblick gesenkt');
         return `Ausblick gesenkt (Wachstum ${r2(got * 100)} Pp.)`;
       }

@@ -26,6 +26,7 @@ import { clamp, r2 } from './util.js';
 import { SECTORS } from './world.js';
 import { RATINGS } from './ratings.js';
 import { cleanText } from './llmhub.js';
+import { offRender } from './offtext/index.js';
 import { kiIssue, REAL } from './kicheck.js';
 import { pressCeo, triggerCeoChange, KINDS as STRAT_KINDS } from './npcstrat.js';
 
@@ -179,6 +180,9 @@ export class NpcShort {
     };
     r.title = `${house} veröffentlicht Leerverkäufer-Studie zu ${s.name}: ${THESES[kind].label}`;
     r.summary = this.template(r, s);
+    // Offline-Bestand (Gebiet A) statt der festen Vorlage – mit derselben Prüfung wie ein Modelltext
+    const off = offRender(g, 'npcShort.studie', { house, name: s.name, kind, these: THESES[kind].label, punkte: points.map((p) => ({ k: p.k, text: p.text })), abschlag: r.dropPct }, { key: id })?.text;
+    if (off && this.request(r, s).o.validate(off, () => null) === off) r.summary = cleanText(off, 900);
     this.list.unshift(r);
     if (this.list.length > LIST_MAX) this.list.length = LIST_MAX;
     this.stats.studien++;

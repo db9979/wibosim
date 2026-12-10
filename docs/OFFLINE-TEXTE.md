@@ -21,6 +21,7 @@ liefert. Der Client sieht weiter `by: 'vorlage'` bzw. `by: 'ki'`.
 7. [Stand Gebiet B (Politik & Volk)](#7-stand-gebiet-b-politik--volk)
 8. [Stand Gebiet C (Spieler, Coach, Märkte)](#8-stand-gebiet-c-spieler-coach-märkte)
 9. [Stand Gebiet D (Spielerfirma & Admin)](#9-stand-gebiet-d-spielerfirma--admin)
+10. [Stand Gebiet A (Presse & Firmen-Nachrichten)](#10-stand-gebiet-a-presse--firmen-nachrichten)
 
 ---
 
@@ -63,10 +64,7 @@ Umfang und Varianten beim Umstellen mit dem Prüfwerkzeug messen (Abschnitt 5, �
 
 | Gebiet | Modul | Modell-Zweck(e) | Zweck |
 |---|---|---|---|
-| A | press.js | pressNews, pressPaper | Zeitungsmeldungen, Ausgaben der Börsenzeitung |
-| A | firmpress.js, firmweek.js, analystreact.js | firmPress u. a. | Firmen-Pressemitteilungen, Wochenrückblick, Analystenreaktionen |
-| A | npcrss.js, npccall.js, npcshort.js, npcreview.js | npcRssCheck, npcCall, npcShort, npcReview | NPC-Meldungen, Telefonkonferenzen, Leerverkäufer-Studien, Vorstandszeugnisse |
-| A | story.js | story | Geschichten der Woche |
+| A | press.js, firmpress.js, firmweek.js, analystreact.js, npcrss.js, npccall.js, npcshort.js, npcreview.js, story.js, newsanalysis.js | – | **umgestellt**, siehe Abschnitt 8 |
 | C | coach.js | coach, coachHilfe | Coach-Hinweise, Hilfe |
 | C | away.js | expAway | Rückkehr-Zusammenfassung |
 | C | playerai.js | spBeispiel, spClanchronik, spFondsbrief, spKommentator, spLaudatio, spMeldungscheck, spSpielbericht, spUrkunde, spWochenbrief | Spielertexte |
@@ -93,10 +91,11 @@ server/src/offtext/
   corpus/
     index.js     sammelt die Gebiete (jedes registriert sich in seiner eigenen Datei)
     gemeinsam/   Namen, Orte, gemeinsame Regeln (person(), zudem, tageszeitwort …)
-    a-presse/    Gebiet A (leer, Vorlage für die Umstellung)
+    a-presse/    Gebiet A: bausteine.js, zeitung.js, firmen.js, konferenz.js, woche.js, geschichte.js, analyse.js, beispiele.js,
+                 schlagzeilen.js (Prüfsatz der Nachrichtenbewertung, nur Tests)
     b-politik/   Gebiet B: figuren.js, volk.js, politik.js, parteien.js, buehne.js, briefe.js, beispiele.js
-    c-spieler/   Gebiet C (leer)
-    d-firma/     Gebiet D (leer)
+    c-spieler/   Gebiet C: coach.js, maerkte.js, dokumente.js, hilfe.js, hilfe-fragen.js, figuren.js, forbid.js, beispiele.js
+    d-firma/     Gebiet D: Spielerfirma (Vorstand, Investoren, Presse, Liga, Anlässe) und Leitstand des Admins
 server/scripts/offtext-check.mjs   Prüfwerkzeug
 ```
 
@@ -442,3 +441,81 @@ Modells für die Spielleitung, kein Text für Spieler; ohne Modell gibt es dort 
 (500 Texte), Pflichten (Rückruf nennt den Fehler, Werdegang mit Namen ohne Ziffern, Produktname, Frage mit „?“,
 Patenttitel, Quartal im Brief, alle Ratsmitglieder, Durchsagen) und die Tageszusammenfassung mit Kennzahlen,
 Reihenfolge und Absätzen. Prüfwerkzeug: `node scripts/offtext-check.mjs --gebiet d`.
+
+## 10. Stand Gebiet A (Presse & Firmen-Nachrichten)
+
+Bestand: 25 Offline-Zwecke, 180 Regeln (dazu 30 gemeinsame Regeln des Gebiets in `bausteine.js`), gut 1000 Alternativen
+mit rund 3800 Auswahlstellen, rund 17 000 Wörter. Firmen kommen aus `world.js`, Analysehäuser, Leerverkäufer, Vorstände
+und Produkte sind erfunden. Jedes Modul nimmt zuerst den Offline-Text und prüft ihn mit seiner bisherigen Prüfung
+(`validate`/`check` des Modell-Zwecks); nur wenn das scheitert, erscheint die alte Vorlage.
+
+| Modul | Offline-Zweck(e) | Einsatz |
+|---|---|---|
+| press.js | pressNews | Meldungstext ohne Modell (auch bei Absage, leerer Antwort oder Fehler), `by: 'vorlage'` |
+| press.js („Die Schlussglocke“) | pressPaper.aufmacher, .aufmacherFirma, .markt, .kommentar, .wochenkommentar, .woche, .sonntag, .feiertag, .morgen, .ruhig | Aufmacher, Markt, Kommentar, Wochenend-, Sonntags-, Feiertags- und Morgenausgabe, ruhiger Politikteil |
+| firmpress.js | firmPress.pm, firmPress.adhoc | Pressemitteilung (vier Absätze) und Ad-hoc-Meldung |
+| firmpress.js (analystreact.js) | analystReact | Reaktion der Analysehäuser |
+| npcshort.js | npcShort.studie | Leerverkäufer-Studie |
+| npcrss.js | npcRss.warnung | Schlagzeile zum gesenkten Ausblick |
+| npccall.js | npcCall.eroeffnung, .frage, .antwort | Telefonkonferenz (Vorlage bleibt als Rückfall im Datensatz) |
+| npcreview.js | npcReview | Vorstandszeugnis zum Saisonende |
+| firmweek.js | firmWeek.geschichte, .aufmacher, .kommentar | Wochenzeitung „Firmen der Woche“ |
+| story.js | story.gruendung | Gründungsgeschichte |
+| newsanalysis.js | newsAnalyse.einordnung | ein Satz zur Wirkung auf Wiborien als erster Grund der Regel-Auswertung (wie das Feld `reason` des Modells) |
+
+Varianz (Anteil verschiedener Sätze, Beispieldaten aus `beispiel()`; „vorher“ = erste Messung mit dem alten Satzbau):
+
+| Zweck | vorher | nachher (500 Texte) |
+|---|---|---|
+| pressNews | 83,2 % | 93,8 % |
+| pressPaper.aufmacher | 50,2 % | 95,5 % |
+| pressPaper.aufmacherFirma | 39,9 % | 90,3 % |
+| pressPaper.markt | 33,2 % | 99,6 % |
+| pressPaper.kommentar | 7,8 % | 94,4 % |
+| pressPaper.wochenkommentar | 4,5 % | 91,0 % |
+| pressPaper.woche | 43,7 % | 95,6 % |
+| pressPaper.sonntag | 6,4 % | 92,1 % |
+| pressPaper.feiertag | 46,5 % | 96,3 % |
+| pressPaper.morgen | 29,4 % | 98,3 % |
+| pressPaper.ruhig | 10,3 % | 100 % |
+| firmWeek.geschichte | 83,4 % | 95,1 % |
+| firmWeek.aufmacher | 37,1 % | 100 % |
+| firmWeek.kommentar | 64,7 % | 93,1 % |
+| story.gruendung | 56,8 % | 91,9 % |
+| firmPress.pm / .adhoc | feste Vorlage (ein Satzbau) | 94,6 % / 91,3 % |
+| analystReact | feste Vorlage | 95,9 % |
+| npcShort.studie | feste Vorlage | 97,0 % |
+| npcRss.warnung | feste Vorlage | 99,2 % |
+| npcCall.eroeffnung / .frage / .antwort | feste Vorlagen | 95,4 % / 99,0 % / 91,2 % |
+| npcReview | feste Vorlage | 93,4 % |
+| newsAnalyse.einordnung | (nur Fundstellen) | 99,8 % |
+
+Alle Zwecke: 0 Ausfälle, 0 Prüfungsfehler, 0 Sätze in zwei Texten hintereinander. Test: `gebiet-a.test.js` (alle Zwecke
+gültig bei 40 Texten, Varianzziel bei 300 Texten für alle A-Zwecke, Pflichten: vier Absätze der Pressemitteilung,
+Haus/Einstufung/Kursziel in der Analystenreaktion, keine Kursaussagen des Vorstands in der Telefonkonferenz, Note und
+Notenwort im Zeugnis, Einordnung ohne Ziffern und höchstens 120 Zeichen).
+
+### Nachrichtenbewertung ohne Sprachmodell
+
+Prüfsatz `corpus/a-presse/schlagzeilen.js`: 153 handgeschriebene Meldungen (erwartete Stimmung, Region, Thema mit
+Richtung, Branche) für `newsanalysis.js` und 54 Firmenmeldungen (erwartete Art, Band, Richtung) für `npcrss.js`, dazu
+ein Kontrollsatz (25 + 10), der erst nach den Regeländerungen geschrieben und nicht zum Abstimmen benutzt wurde.
+Firmen, Personen und Institutionen sind erfunden bzw. allgemein benannt („Notenbank“).
+
+| Satz | vorher | nachher |
+|---|---|---|
+| Prüfsatz Meldungen (153) | 79,1 % (Stimmung 80,4 %, Region 88,2 %, Thema 84,1 %) | 100 % |
+| Prüfsatz Firmenmeldungen (54) | 87,0 % | 100 % |
+| Prüfsatz gesamt (207) | 81,2 % | 100 % |
+| Kontrollsatz (35) | 74,3 % | 80,0 % |
+
+Neue Regeln: Dementi und Ausschluss kehren um („dementiert Bericht über Zinserhöhung“, „schließt Zinserhöhungen aus“,
+„verzichtet auf Werksschließung“, „ist vom Tisch“, „Gerüchte zerstreut“, „abgesagt“); Verneinung vor „mit“ („rechnen
+nicht mit Zinssenkung“); aufgehobene Störungen bei Öl und Gas („Ölembargo aufgehoben“); gestoppte Lieferungen als
+Angebotsausfall („Gaslieferungen gestoppt“), Gasexporte, Gasrationierung; „steigen langsamer“, „kühlt ab“, „Tiefstand“,
+„wieder frei“, „hoch“; Spannungen als Krisenthema; neue Stellen; Rekordmeldungen und Ausbau als Stimmungswörter; ein
+Richtungswort eines Themas zählt nicht zusätzlich gegenläufig als Stimmungswort („Wirtschaft wächst langsamer“);
+weitere Länder Asiens und „…afrika“. Firmenmeldungen: Verneinung direkt vor dem Treffer („Kein Rückruf“), Dementi als
+eigener Abzug, stärkerer Abzug beim Rückbezug („Nach der Gewinnwarnung …“), allgemeiner „Chefwechsel“ bei Notenbank,
+Politik oder Sport kein Firmenchef, Studienergebnisse kein Produktstart. Der Test in `gebiet-a.test.js` verlangt im
+Prüfsatz mindestens 97 % (Meldungen) bzw. 95 % (Firmen) und im Kontrollsatz mindestens 75 %.
