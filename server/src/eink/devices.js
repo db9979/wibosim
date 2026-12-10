@@ -50,6 +50,7 @@ import { VERSION_RE } from './firmware.js';
 import { renderAll, encode, unpack2 } from './render.js';
 import { cmpVersion } from './firmware.js';
 import { normTable, keyTabHeader, nextRev, KEY_ACTS, KEYCAL_REQ_MS } from './keys.js';
+import { actCapable, actState, actToken, actNonce, applyAct, choiceOf, choiceText, ACT_RATE, ACK_MS, ACT_RE } from './actions.js';
 
 export const KEY_PREFIX = 'wbd_';
 export const KEY_RE = /^wbd_[A-Za-z0-9_-]{40}$/;
@@ -216,14 +217,14 @@ export function parseKeys(h) {
  *   ms vom Druck (bei Q: von der Übernahme) bis zum fertigen Bild; l1/l2 Spannungen des Drucks (-1 = unbekannt)
  */
 export const ACT_TEXT = Object.freeze({
-  a: { N: 'Weiter', P: 'Zurück', R: 'Neu laden', W: 'Wecken', O: 'Anderes', F: 'Schnellwahl' },
+  a: { N: 'Weiter', P: 'Zurück', R: 'Neu laden', W: 'Wecken', O: 'Anderes', F: 'Schnellwahl', T: 'Aktion per Taste' },
   how: { S: 'kurz', L: 'lang', Q: 'gemerkt (während Laden/Zeichnen)', W: 'weckt', D: 'verworfen: Warteschlange voll', B: 'verworfen: Entprellen' },
   src: { F: 'aus dem Flash', A: 'alte Kopie aus dem Flash, dann Netz', N: 'aus dem Netz', U: 'unverändert', Z: 'übersprungen', X: 'kein Bild (Fehler)', '-': 'ohne Bild' },
 });
 export function parseActs(h) {
   const out = [];
   for (const part of String(h ?? '').slice(0, 800).split(',')) {
-    const m = /^([NPRWOF])\/([SLQWDB])\/([FANUZX-])\/(\d{1,6})\/(-?\d{1,4})\/(-?\d{1,4})$/.exec(part.trim());
+    const m = /^([NPRWOFT])\/([SLQWDB])\/([FANUZX-])\/(\d{1,6})\/(-?\d{1,4})\/(-?\d{1,4})$/.exec(part.trim());
     if (!m || out.length >= 16) continue;
     out.push({ a: m[1], how: m[2], src: m[3], ms: Number(m[4]), l1: Number(m[5]), l2: Number(m[6]) });
   }
@@ -373,7 +374,7 @@ export function urgentSecs(secs, st, urgent) {
 export const PAGE_PACE = Object.freeze({
   markt: 'live', merkliste: 'live', kurse: 'live', gross: 'live', battle: 'live', abendhandel: 'live',
   meldungen: 'mittel', benachrichtigungen: 'mittel', firma: 'mittel', aufgaben: 'mittel', boersennews: 'mittel', chef: 'mittel', briefing: 'ruhig', abend: 'ruhig', bedienung: 'ruhig', gesten: 'ruhig',
-  termine: 'ruhig', rangliste: 'mittel', depotdetail: 'live', woche: 'ruhig', heute: 'mittel', [AWARD_PAGE]: 'mittel',
+  termine: 'ruhig', rangliste: 'mittel', depotdetail: 'live', woche: 'ruhig', heute: 'mittel', abstimmung: 'mittel', [AWARD_PAGE]: 'mittel',
   zeitung: 'ruhig', steckbrief: 'mittel', politik: 'ruhig', konjunktur: 'mittel',
   berichtssaison: 'mittel', orders: 'live', kampagne: 'mittel',
 });
@@ -625,13 +626,20 @@ export class Devices {
       // ab 1.3.2: Sammelabrufe und ihre Seiten (davon unverändert), wiederverwendete kodierte Bilder, Abrufe mit Netzteil-Takt
       batches: 0, batchParts: 0, batchUnchanged: 0, encodeHits: 0, chargeFrames: 0,
       // ab 1.4.0: Unterseiten, Sprünge (Ereignis, Tageszeit-Profil), zurückgehaltene Updates, WLAN-Aufträge
-      subFrames: 0, eventJumps: 0, profileJumps: 0, otaHeld: 0, wifiOps: 0, wifiFetched: 0, wifiOk: 0, wifiFailed: 0, wifiExpired: 0 };
+      subFrames: 0, eventJumps: 0, profileJumps: 0, otaHeld: 0, wifiOps: 0, wifiFetched: 0, wifiOk: 0, wifiFailed: 0, wifiExpired: 0,
+      // ab 1.5.0: Aktionen per Taste (gespeichert, abgelehnt)
+      acts: 0, actsRejected: 0 };
     /** Renderzeit je Seite seit dem Start: id → {n, ms, max} (Admin-Kennzahlen) */
     this.pageRender = new Map();
     /** Spieler, deren Seiten gerade im Hintergrund vorausgerendert werden */
     this.pre = new Set();
     /** zuletzt gemeldeter Weckgrund je Gerät (X-Wake, nur im Speicher) – für „wach“/„schläft“ im Spiel */
     this.wakeOf = new Map();
+    /** ab 1.5.0: ausgegebene Aktions-nonces je Gerät (`gerät|nonce` → {id, ref, until, at}), Aktionen je Gerät (Rate-Limit),
+     * Bestätigung im Band je Spieler ({page, text, ok, at, until}) – alles nur im Speicher */
+    this.actIssued = new Map();
+    this.actHits = new Map();
+    this.acks = new Map();
     this.reload();
   }
 
@@ -1458,12 +1466,14 @@ export class Devices {
   }
 
   /** Bild einer Seite (zwischengespeichert); liefert {hash, stand, levels, gray2} */
-  #image(p, id, { index, count, battery, wifi = null, update = null, rest = null, pre = false, stamp = null, sleep = false, sub = 0, overview = null }) {
-    const key = `${p.id}|${id}${sub ? `.${sub}` : ''}|${index}/${count}|${stamp ?? ''}|${Number.isFinite(battery) ? Math.round(battery / 5) : '-'}|${wifi ?? ''}|${update ?? ''}|${rest ?? ''}|${sleep ? 's' : ''}${['merkliste', 'briefing', NIGHT_PAGE].includes(id) ? `|${(p.watch ?? []).join(',')}` : ''}`;
+  #image(p, id, { index, count, battery, wifi = null, update = null, rest = null, pre = false, stamp = null, sleep = false, sub = 0, overview = null, act = false, gray = false }) {
+    // ab 1.5.0: Tastenhinweise (act), Hellgrau statt Raster (gray), Bestätigung einer Aktion im Band (ack)
+    const ack = this.#ackFor(p.id, id);
+    const key = `${p.id}|${id}${sub ? `.${sub}` : ''}|${index}/${count}|${stamp ?? ''}|${Number.isFinite(battery) ? Math.round(battery / 5) : '-'}|${wifi ?? ''}|${update ?? ''}|${rest ?? ''}|${sleep ? 's' : ''}${act ? 'a' : ''}${gray ? 'g' : ''}|${ack?.text ?? ''}${['merkliste', 'briefing', NIGHT_PAGE].includes(id) ? `|${(p.watch ?? []).join(',')}` : ''}`;
     const t = this.now();
     let c = this.cache.get(key);
     if (c && t - c.at < CACHE_MS) return c;
-    const ctx = { index, count, battery, wifi, update, rest, sleep, now: t, memo: this.#memo(p) };
+    const ctx = { index, count, battery, wifi, update, rest, sleep, now: t, memo: this.#memo(p), act, gray, ack };
     // ab 1.4.0: Unterseite k einer Seite (eink/subpages.js) aus dem Modell ihrer Übersicht
     const m = sub ? subModel(this.g, p, overview, sub, ctx) : withNotes(this.g, p, id, ctx);
     if (!m) throw new Error('Unterseite gibt es nicht');
@@ -1520,7 +1530,7 @@ export class Devices {
    * Ab Firmware 1.3.0 kommen dazu: config (X-Config, Geräte-Einstellungen) und note (X-Note, Kennung der Meldung im Band).
    * @returns {{body: Buffer|null, etag: string, refresh: number, page: number, pages: number, pageId: string, pageSet: string, firmware: string|null, orient: number, home: number, rest: number|null, config: string, note: string}}
    */
-  frame(d, p, { page = 1, fmt = 'planes', rot = 'cw', etag = '', wake = '', prefetch = false, sub = 0 } = {}) {
+  frame(d, p, { page = 1, fmt = 'planes', rot = 'cw', etag = '', wake = '', prefetch = false, sub = 0, cap = '' } = {}) {
     if (!FORMATS.includes(fmt)) throw new Error('Unbekanntes Format');
     const now = this.now(), tz = this.g.cfg.timezone;
     const pr = this.prefs(p);
@@ -1560,7 +1570,10 @@ export class Devices {
     const look = { battery: d.battery, wifi: wifiText(d.rssi), update: this.updateState(d).foot,
       stamp: fixed ? `${String(tpn.hh).padStart(2, '0')}:${String(tpn.mm).padStart(2, '0')}` : null,
       // Zustandsfeld „Schläft · Einschaltknopf“ (pages.js SLEEP_FIELD) nur für Firmware, die es kennt (ab 1.3.2)
-      sleep: !!d.fw && cmpVersion(d.fw, '1.3.2') >= 0 };
+      sleep: !!d.fw && cmpVersion(d.fw, '1.3.2') >= 0,
+      // ab 1.5.0: Tastenhinweise nur für Geräte mit Aktionen (Firmware ab 1.5.0 oder X-Cap: act); Flächen in Hellgrau nur für
+      // Geräte, die Graustufen zeigen (Format planes/gray2), sonst Raster (eink/shade.js)
+      act: actCapable(d, cap) && !nightImg, gray: fmt === 'planes' || fmt === 'gray2' };
     let img = this.#image(p, id, { index: i + 1, count: nightImg ? 0 : n, ...look, rest: nightImg ? nw.label : null });
     // ab 1.4.0: Unterseiten (Einträge der Seite einzeln); der Ereignis-Sprung zu einem Kursalarm öffnet den Eintrag des Werts
     // Unterseiten nur auf den Plätzen mit Flash-Zwischenspeicher (1…BATCH_MAX); dahinter kennt die Firmware keine
@@ -1606,12 +1619,96 @@ export class Devices {
     // ab Firmware 1.4.3: „Sofort“ installiert auch nach einem Tastendruck (X-Update-Now) – sonst kommt ein Update auf Akku
     // nie an, wenn das Gerät nur per Knopf aufwacht
     const target = this.#target(d, { wake, now });
+    // ab 1.5.0: Aktionen dieser Seite (X-Act „nonce/n/p/e“) – nur für fähige Geräte, nie auf Nachtbild, Urkunde, Unterseiten
+    const act = look.act && !award && k === 0 ? this.#issueAct(d, p, id) : '';
     return {
       body: same ? null : this.#encode(img, fmt, rot), etag: out, refresh, page: i + 1, pages: n, pageId: nightImg ? 'nacht' : id, pageSet: pageSetKey(pages),
       firmware: target, updNow: !!target && optOf(d).upd === 'sofort', orient: orientFlags(orientOf(d)), home: HOME_MODES[pr.home].secs, rest: nw.on ? refresh : null,
       config: configHeader(d, this.now()), note: img.model?.band?.id ?? '',
       ...(v14 ? { sub: k, subs, fav: pages.indexOf(favPage(pr.fav, pages)) + 1, homePage: homeId ? pages.indexOf(homeId) + 1 : 1, jump, wifi: this.wifiPending(d) } : {}),
+      ...(look.act ? { act } : {}),
     };
+  }
+
+  // ---------------------------------------------------------------- Aktionen per Taste (ab Firmware 1.5.0, eink/actions.js)
+  /** Bestätigung im Band, solange frisch und nur auf der Seite, auf der gedrückt wurde */
+  #ackFor(pid, id) {
+    const a = this.acks.get(pid);
+    if (!a) return null;
+    if (this.now() >= a.until) { this.acks.delete(pid); return null; }
+    return a.page === id ? a : null;
+  }
+  #ack(p, id, text, ok) {
+    this.acks.set(p.id, { page: id, text: String(text).slice(0, 120), ok, at: this.now(), until: this.now() + ACK_MS });
+    this.invalidate(p.id);
+  }
+  /** Aktionen einer Seite ermitteln und die nonce merken (für „Frist abgelaufen“ statt „veraltet“); '' = keine */
+  #issueAct(d, p, id) {
+    const st = actState(this.g, p, id, this.g.clock.now());
+    const tok = actToken(d, id, st);
+    if (!tok) return '';
+    const nonce = tok.slice(0, 12);
+    const k = `${d.id}|${nonce}`;
+    this.actIssued.delete(k);
+    this.actIssued.set(k, { id, ref: st.ref, until: st.until ?? null, at: this.now() });
+    while (this.actIssued.size > 1000) this.actIssued.delete(this.actIssued.keys().next().value);
+    return tok;
+  }
+  /**
+   * Aktion vom Gerät (POST /api/device/act {page, act, nonce}). page = Seitennummer (1…n wie beim Blättern) oder Seiten-ID.
+   * Prüft Rate-Limit, nonce (Gerät, Seite, gezeigter Zustand), Frist und Doppelabgabe; schreibt die Bestätigung ins Band.
+   * @returns {{status: number, body: {ok: boolean, code?: string, text: string}}}
+   */
+  act(d, p, { page, act, nonce } = {}) {
+    const now = this.now(), gnow = this.g.clock.now();
+    const no = (status, code, text, id = null) => {
+      this.stats.actsRejected++;
+      if (id) this.#ack(p, id, text, false);
+      return { status, body: { ok: false, code, text } };
+    };
+    const hits = (this.actHits.get(d.id) ?? []).filter((t) => now - t < ACT_RATE.ms);
+    if (hits.length >= ACT_RATE.n) { this.actHits.set(d.id, hits); return no(429, 'rate', 'Zu viele Aktionen – bitte kurz warten'); }
+    hits.push(now);
+    this.actHits.set(d.id, hits);
+    const a = String(act ?? ''), n = String(nonce ?? '');
+    if (!ACT_RE.test(a) || !choiceOf(a) || !/^[0-9a-f]{12}$/.test(n)) return no(400, 'invalid', 'Unbekannte Aktion');
+    const pages = visiblePages(this.g, p, this.prefs(p).pages);
+    const id = typeof page === 'string' && !/^\d+$/.test(page) ? page : pages[(Math.max(1, Math.floor(Number(page) || 1)) - 1) % pages.length];
+    if (!pages.includes(id)) return no(409, 'stale', 'Anzeige war veraltet – nichts gespeichert');
+    const st = actState(this.g, p, id, gnow);
+    const rec = this.actIssued.get(`${d.id}|${n}`) ?? null;
+    if (!st?.key || actNonce(d, id, st.key) !== n) {
+      if (rec && Number.isFinite(rec.until) && rec.until <= gnow) return no(410, 'expired', 'Frist abgelaufen – nicht gespeichert', id);
+      // Doppelabgabe: dieselbe Wahl zum selben Punkt ist schon gespeichert (zweiter Druck mit dem alten Bild)
+      const same = rec && st && st.ref === rec.ref && st.mine === choiceOf(a);
+      const voted = rec && !same && this.#votedSame(p, id, rec.ref, choiceOf(a), gnow);
+      if (same || voted) return no(409, 'same', `Schon abgegeben: ${choiceText(a)}`, id);
+      return no(409, 'stale', 'Anzeige war veraltet – nichts gespeichert', id);
+    }
+    const slot = Object.values(st.slots).find((x) => x.id === a);
+    if (!slot) {
+      if (st.mine === choiceOf(a)) return no(409, 'same', `Schon abgegeben: ${choiceText(a)}`, id);
+      return no(400, 'invalid', 'Diese Aktion gibt es hier nicht', id);
+    }
+    let text;
+    try { text = applyAct(this.g, p, st, a); } catch (e) {
+      const msg = String(e?.message ?? 'Abgelehnt');
+      if (/geschlossen|beendet|Frist/.test(msg)) return no(410, 'expired', 'Frist abgelaufen – nicht gespeichert', id);
+      return no(422, 'refused', msg.slice(0, 110), id);
+    }
+    this.stats.acts++;
+    this.#ack(p, id, text, true);
+    return { status: 200, body: { ok: true, text } };
+  }
+  /** Ist die Stimme zu einem Punkt (ref aus einem älteren Bild) schon so abgegeben? (Abstimmung: der Punkt ist dann erledigt) */
+  #votedSame(p, id, ref, choice, gnow) {
+    if (id === 'briefing' || !ref) return false;
+    const [kind, mref, key] = String(ref).split(':');
+    if (kind === 'hv') {
+      const m = this.g.agm?.open?.find((x) => x.id === mref);
+      return !!m && m.endsAt > gnow && m.votes?.[p.id]?.choices?.[key] === choice;
+    }
+    return false;
   }
 
   /** Ereignis-Sprung (ab 1.4.0): Ziel für die nächste eilige Meldung, einen Battle-Start bzw. einen Risiko-Alarm (Knock-out nah, Margin hoch), je Ereignis nur einmal; null = keiner */
@@ -1671,7 +1768,7 @@ export class Devices {
    * Anfragen dran (setImmediate), das Rendern blockiert den Server also nicht am Stück.
    * @returns {Promise<{parts: {page: number, status: number, etag: string, pageId: string, body: Buffer|null}[], pages: number, pageSet: string}>}
    */
-  async frames(d, p, { fmt = 'bw', rot = 'cw', have = new Map(), skip = 0, subs = false } = {}) {
+  async frames(d, p, { fmt = 'bw', rot = 'cw', have = new Map(), skip = 0, subs = false, cap = '' } = {}) {
     const pages = visiblePages(this.g, p, this.prefs(p).pages);
     const n = Math.min(pages.length, BATCH_MAX);
     const parts = [];
@@ -1682,10 +1779,10 @@ export class Devices {
     for (let k = 1; k <= n; k++) {
       if (k === skip && !subs) continue;
       if (parts.length) await new Promise((r) => setImmediate(r));
-      const f = this.frame(d, p, { page: k, fmt, rot, etag: k === skip ? '' : have.get(k) ?? '', wake: 'button', prefetch: true });
+      const f = this.frame(d, p, { page: k, fmt, rot, etag: k === skip ? '' : have.get(k) ?? '', wake: 'button', prefetch: true, cap });
       if (subs && f.subs) subOf.set(k, f.subs);
       if (k === skip) continue;
-      parts.push({ page: f.page, sub: 0, subs: f.subs ?? 0, status: f.body ? 200 : 304, etag: f.etag, pageId: f.pageId, body: f.body });
+      parts.push({ page: f.page, sub: 0, subs: f.subs ?? 0, status: f.body ? 200 : 304, etag: f.etag, pageId: f.pageId, body: f.body, act: f.act ?? '' });
       if (!f.body) this.stats.batchUnchanged++;
     }
     if (subs) {
@@ -1694,9 +1791,9 @@ export class Devices {
       for (const k of order) {
         for (let j = 1; j <= subOf.get(k) && left > 0; j++, left--) {
           await new Promise((r) => setImmediate(r));
-          const f = this.frame(d, p, { page: k, sub: j, fmt, rot, etag: have.get(`${k}.${j}`) ?? '', wake: 'button', prefetch: true });
+          const f = this.frame(d, p, { page: k, sub: j, fmt, rot, etag: have.get(`${k}.${j}`) ?? '', wake: 'button', prefetch: true, cap });
           if (f.sub !== j) continue;
-          parts.push({ page: f.page, sub: j, subs: f.subs, status: f.body ? 200 : 304, etag: f.etag, pageId: f.pageId, body: f.body });
+          parts.push({ page: f.page, sub: j, subs: f.subs, status: f.body ? 200 : 304, etag: f.etag, pageId: f.pageId, body: f.body, act: '' });
           if (!f.body) this.stats.batchUnchanged++;
         }
       }

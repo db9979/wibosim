@@ -41,7 +41,7 @@ struct Conn {
 };
 
 const char *kHeaders[] = {"ETag", "X-Refresh", "X-Page", "X-Pages", "X-Firmware-Target", "X-Update-Now", "X-Firmware-Version", "X-Firmware-Sha256", "X-Orient", "X-Home", "X-Rest", "X-Page-Id", "X-Page-Set", "X-Config", "X-Note", "X-Parts",
-                          "X-Sub", "X-Subs", "X-Fav", "X-Home-Page", "X-Jump", "X-Wifi"};
+                          "X-Sub", "X-Subs", "X-Fav", "X-Home-Page", "X-Jump", "X-Wifi", "X-Act"};
 uint8_t grayChoice = 0;
 String extraDiag, extraKeys, extraRollback, extraActs, extraNets;
 
@@ -285,6 +285,7 @@ Frame frameOnce(const Settings &s, int page, int sub, const String &etag, int ba
   if (extraRollback.length()) c->http.addHeader("X-Rollback", extraRollback);
   if (extraActs.length()) c->http.addHeader("X-Acts", extraActs);
   if (extraNets.length() && !prefetch) c->http.addHeader("X-Nets", extraNets);
+  c->http.addHeader("X-Cap", "act");  // ab 1.5.0: Aktionen per Taste (X-Act)
   f.http = c->http.GET();
   if (f.http == 200 || f.http == 304) {
     f.refresh = c->http.header("X-Refresh").toInt();
@@ -297,6 +298,7 @@ Frame frameOnce(const Settings &s, int page, int sub, const String &etag, int ba
     f.pageSet = c->http.header("X-Page-Set");
     f.config = c->http.header("X-Config");
     f.note = c->http.header("X-Note");
+    f.act = c->http.header("X-Act");  // ab 1.5.0
     // ab 1.4.0
     f.subs = headerInt(c->http, "X-Subs");
     f.sub = f.subs >= 0 ? max(0, headerInt(c->http, "X-Sub")) : 0;
@@ -416,7 +418,7 @@ Batch framesOnce(const Settings &s, int skip, const String *have, int n, bool wa
     pageConn->reuse = true;
   }
   Conn *c = pageConn;
-  if (!c->open(s.server + "/api/device/frames?skip=" + skip + (wantSubs ? "&subs=1" : "") + "&" + fmtParams())) {
+  if (!c->open(s.server + "/api/device/frames?skip=" + skip + (wantSubs ? "&subs=1" : "") + "&acts=1&" + fmtParams())) {
     disconnect();
     return b;
   }
@@ -436,6 +438,7 @@ Batch framesOnce(const Settings &s, int skip, const String *have, int n, bool wa
   c->http.collectHeaders(kHeaders, sizeof(kHeaders) / sizeof(kHeaders[0]));
   c->http.addHeader("Authorization", "Bearer " + s.key);
   c->http.addHeader("X-Firmware", WIBO_FW_VERSION);
+  c->http.addHeader("X-Cap", "act");
   if (hv.length()) c->http.addHeader("X-Have", hv);
   b.http = c->http.GET();
   bool ok = b.http == 200;
@@ -447,18 +450,23 @@ Batch framesOnce(const Settings &s, int skip, const String *have, int n, bool wa
     char line[160];
     while (ok && total > 0 && used < (size_t)total) {
       if (!readLine(st, line, sizeof(line), used)) { ok = false; break; }
-      // „<seite>[.<unterseite>] <status> <länge> <etag> <id>[ <unterseiten>]“ (Unterseiten ab 1.4.0, nur mit subs=1)
+      // „<seite>[.<unterseite>] <status> <länge> <etag> <id>[ <unterseiten>[ <aktionen>]]“ (Unterseiten ab 1.4.0, nur mit
+      // subs=1 oder acts=1; Aktionen ab 1.5.0 mit acts=1, „-“ = keine)
       int page = 0, sub = 0, status = 0, len = -1, subs = -1;
-      char etag[64] = {0}, id[20] = {0};
+      char etag[64] = {0}, id[20] = {0}, act[28] = {0};
       char *sp = strchr(line, ' ');
       if (sp) *sp = 0;
       page = atoi(line);
       const char *dot = strchr(line, '.');
       if (dot) sub = atoi(dot + 1);
-      const int got = sp ? sscanf(sp + 1, "%d %d %63s %19s %d", &status, &len, etag, id, &subs) : 0;
+      const int got = sp ? sscanf(sp + 1, "%d %d %63s %19s %d %27s", &status, &len, etag, id, &subs, act) : 0;
       if (got < 4 || len < 0 || used + (size_t)len > (size_t)total) { ok = false; break; }
       const bool mine = page >= 1 && page <= WIBO_CACHE_MAX_PAGES && (page != skip || sub > 0) && sub >= 0 && sub <= WIBO_SUB_MAX && strcmp(id, "nacht") != 0;
       if (mine && sub == 0 && subs >= 0) b.subs[page - 1] = (uint8_t)min(subs, WIBO_SUB_MAX);
+      if (got >= 6) {
+        b.acts = true;
+        if (mine && sub == 0) strlcpy(b.act[page - 1], strcmp(act, "-") == 0 ? "" : act, sizeof(b.act[0]));
+      }
       uint8_t *state = !mine ? nullptr : sub ? &b.subState[page - 1][sub - 1] : &b.state[page - 1];
       if (status == 304 && len == 0) {
         if (state) { *state = 1; b.same++; }
@@ -550,6 +558,12 @@ bool noteDone(const Settings &s, const String &id) {
   const int code = postJson(s, "/api/device/note/done", String("{\"id\":") + q(id) + "}");
   Serial.printf("[meldung] als gelesen markieren: HTTP %d\n", code);
   return code == 200;
+}
+
+int act(const Settings &s, int page, const String &id, const String &nonce) {
+  const int code = postJson(s, "/api/device/act", String("{\"page\":") + page + ",\"act\":" + q(id) + ",\"nonce\":" + q(nonce) + "}");
+  Serial.printf("[aktion] Seite %d, %s: HTTP %d\n", page, id.c_str(), code);
+  return code;
 }
 
 // ---------------------------------------------------------------- WLANs aus dem Spiel (ab 1.4.0)

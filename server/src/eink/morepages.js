@@ -20,6 +20,7 @@ import { textWidth, fit, wrap } from './fontmetrics.js';
 import { levelOf } from '../progress.js';
 import { analyzeTrades } from '../tradejournal.js';
 import { badge, viewPrefs } from './livepages.js';
+import { shadeDefs, areaPath, halo, shadeOf } from './shade.js';
 import {
   K, D, L, WH, PX, RX, CW, num, sgn, pct, eur, hm, wd, sameDay, heldSet, LIVE_PHASES, T, R, Ln, delta, bar,
 } from './pages.js';
@@ -72,15 +73,18 @@ const secHead = (o, y, text, right = '') => {
   if (right) o.push(T(RX, y, right, { size: 14, w: 600, c: D, a: 'end' }));
 };
 /** Linie (Depotverlauf): Werte gleichmäßig über x, gestrichelte Bezugslinie ref, Punkt am Ende */
-function lineSvg(o, vals, x, y, w, h, { ref = null, lw = 3, dots = false } = {}) {
+function lineSvg(o, vals, x, y, w, h, { ref = null, lw = 3, dots = false, shade = null } = {}) {
   if (vals.length < 2) return false;
   const all = ref !== null ? [...vals, ref] : vals;
   let lo = Math.min(...all), hi = Math.max(...all);
   if (hi - lo < Math.abs(hi) * 0.002 || hi === lo) { const e = Math.abs(hi) * 0.001 || 1; lo -= e; hi += e; }
   const Y = (v) => y + 6 + (1 - (v - lo) / (hi - lo)) * (h - 12);
   const X = (i) => x + 6 + (i / (vals.length - 1)) * (w - 12);
+  const pts = vals.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`);
+  // Fläche unter der Depotlinie hell (eink/shade.js: Raster bzw. Hellgrau, abschaltbar)
+  if (shade) o.push(shadeDefs(shade), areaPath(pts, y + h, shade));
   if (ref !== null) o.push(Ln(x, Y(ref).toFixed(1), x + w, Y(ref).toFixed(1), D, 1.5, '5 6'));
-  o.push(`<polyline points="${vals.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(' ')}" fill="none" stroke="${K}" stroke-width="${lw}" stroke-linejoin="round" stroke-linecap="round"/>`);
+  o.push(`${halo(pts, lw, shade)}<polyline points="${pts.join(' ')}" fill="none" stroke="${K}" stroke-width="${lw}" stroke-linejoin="round" stroke-linecap="round"/>`);
   if (dots) vals.forEach((v, i) => o.push(disc(X(i), Y(v), i === vals.length - 1 ? 5.5 : 3.5)));
   else o.push(disc(X(vals.length - 1), Y(vals.at(-1)), 5));
   return true;
@@ -550,7 +554,7 @@ function svgWoche(d, B) {
   let y = 196;
   // Depotverlauf der Woche (gestrichelt: Wochenbeginn)
   const ch = 96;
-  if (lineSvg(o, d.line, PX, y, CW, ch, { ref: d.start, lw: 3, dots: d.line.length <= 7 })) {
+  if (lineSvg(o, d.line, PX, y, CW, ch, { ref: d.start, lw: 3, dots: d.line.length <= 7, shade: shadeOf(d, null) })) {
     o.push(Ln(PX, y + ch, RX, y + ch, L, 2));
     o.push(T(PX, y + ch + 18, `Wochenbeginn ${eur(d.start)}`, { size: 14, c: D }));
     o.push(T(RX, y + ch + 18, `jetzt ${eur(d.equity)}`, { size: 14, c: D, a: 'end' }));
@@ -663,7 +667,7 @@ function svgFazit(d, B) {
   const ch = 150;
   if (y + ch + 30 <= B - 110) {
     o.push(T(PX, y, 'Depot diese Woche', { size: 15, w: 600, c: D }));
-    if (lineSvg(o, d.line, PX, y + 10, CW, ch, { ref: d.start, lw: 2.5, dots: d.line.length <= 7 })) o.push(Ln(PX, y + 10 + ch, RX, y + 10 + ch, L, 2));
+    if (lineSvg(o, d.line, PX, y + 10, CW, ch, { ref: d.start, lw: 2.5, dots: d.line.length <= 7, shade: shadeOf(d, null) })) o.push(Ln(PX, y + 10 + ch, RX, y + 10 + ch, L, 2));
     else o.push(T(PX, y + 70, 'Noch kein Verlauf in dieser Woche', { size: 17, c: D }));
     y += ch + 30;
   }

@@ -17,6 +17,7 @@ import { textWidth, fit, wrap } from './fontmetrics.js';
 import { indication, afterView, dayChangePct, sessionChangePct } from '../offex.js';
 import { weekVisible } from './morepages.js';
 import { eventVisible, EVENT_CONDITIONAL } from './eventpages.js';
+import { shadeDefs, areaPath, zoneFill, halo, shadeOf } from './shade.js';
 import {
   K, D, L, WH, PX, RX, CW, num, sgn, pct, eur, hm, wd, sameDay, when, LIVE_PHASES, r2, countdown, T, R, Ln, delta, bar, marketStatus,
 } from './pages.js';
@@ -578,9 +579,6 @@ export function liveModel(g, p, id, now) {
 }
 
 // ---------------------------------------------------------------- SVG
-const RASTER_ID = 'ek-raster';
-/** Rastermuster für Flächen: einzelne schwarze Pixel im Abstand 4 (diagonal versetzt) – bleibt im 1-Bit-Bild erhalten */
-const rasterDefs = () => `<defs><pattern id="${RASTER_ID}" width="4" height="4" patternUnits="userSpaceOnUse"><rect x="0" y="0" width="1" height="1" fill="${K}"/><rect x="2" y="2" width="1" height="1" fill="${K}"/></pattern></defs>`;
 
 /** Markierung „DEPOT“/„SHORT“ (schwarzes Kästchen); liefert {svg, w} */
 export function badge(x, yTop, text, size = 12) {
@@ -600,7 +598,8 @@ export const AXIS_H = 15;
  * rechts davon dünn gepunktet, „Verlauf ab“ im leeren Bereich, wenn Kerzen ab der Eröffnung fehlen. gap: erwartete
  * Eröffnung als Pfeil am rechten Rand. Alle Beschriftungen bleiben im Kasten x…x+w, y…y+h.
  */
-function chartSvg(c, x, y, w, h, { fill = true, unit = '', lw = 3, labels = true, size = 16, gap = null } = {}) {
+function chartSvg(c, x, y, w, h, { fill = 'raster', unit = '', lw = 3, labels = true, size = 16, gap = null } = {}) {
+  const mode = fill === true ? 'raster' : fill || null;   // Flächen: 'raster' | 'gray' | null (eink/shade.js)
   const o = [];
   const lab = labels ? Math.max(84, Math.ceil(Math.max(textWidth(num(c.hi ?? 0, 2), size, { weight: 700 }), textWidth(num(c.lo ?? 0, 2), size, { weight: 700 })) + 22)) : 0;
   const cw = w - lab;
@@ -623,7 +622,11 @@ function chartSvg(c, x, y, w, h, { fill = true, unit = '', lw = 3, labels = true
   const main = cut ? c.line.slice(0, cut) : c.line;
   const pts = main.map(pt);
   const end = main.length - 1;
-  if (fill && main.length > 1) o.push(`${rasterDefs()}<path d="M${X(0).toFixed(1)} ${y + ph} L${pts.join(' L')} L${X(end).toFixed(1)} ${y + ph} Z" fill="url(#${RASTER_ID})"/>`);
+  o.push(shadeDefs(mode));
+  // Abendhandels-Zone (rechts der Schluss-Marke bis zum Ende der Achse) hinterlegt, Fläche unter der Linie der Sitzung hell
+  const close = (c.marks ?? []).find((m) => m.t === 'Schluss');
+  if (close && zoneFill(mode)) { const zx = Math.round(XA(close.at)); if (x + cw - zx >= 2) o.push(R(zx, y + 14, Math.round(x + cw - zx), Math.round(ph - 14), { fill: zoneFill(mode) })); }
+  if (main.length > 1) o.push(areaPath(pts, y + ph, mode));
   o.push(Ln(x, y + ph, x + cw, y + ph, K, 1.5));
   if (c.ref !== null) o.push(`<line x1="${x}" y1="${Y(c.ref).toFixed(0)}" x2="${x + cw}" y2="${Y(c.ref).toFixed(0)}" stroke="${K}" stroke-width="2" stroke-dasharray="7 6" shape-rendering="crispEdges"/>`);
   // Grenzen zwischen Abschnitten (Wochenendhandel) und Schluss-Marke
@@ -635,10 +638,11 @@ function chartSvg(c, x, y, w, h, { fill = true, unit = '', lw = 3, labels = true
     const tx = Math.max(x, Math.min(x + cw - tw, mx - tw / 2));
     o.push(R(tx - 2, y, tw + 4, 13, { fill: WH }), T(tx, y + 11, m.t, { size: 12, w: 600 }));
   }
-  if (main.length > 1) o.push(`<polyline points="${pts.join(' ')}" fill="none" stroke="${K}" stroke-width="${lw}" stroke-linejoin="round" stroke-linecap="round" shape-rendering="crispEdges"/>`);
+  if (main.length > 1) o.push(`${halo(pts, lw, mode)}<polyline points="${pts.join(' ')}" fill="none" stroke="${K}" stroke-width="${lw}" stroke-linejoin="round" stroke-linecap="round" shape-rendering="crispEdges"/>`);
   // außerbörslich (Abend-/Wochenendhandel): dünn gepunktet, ab dem letzten Punkt der Sitzung
   if (cut) {
     const ap = c.line.slice(cut - 1).map((v, i) => pt(v, cut - 1 + i));
+    o.push(halo(ap, 2, mode));
     o.push(`<polyline points="${ap.join(' ')}" fill="none" stroke="${K}" stroke-width="2" stroke-dasharray="4 3" shape-rendering="crispEdges"/>`);
   }
   // erwartete Eröffnung: Pfeil vom letzten Kurs am rechten Rand
@@ -751,7 +755,7 @@ function svgKurse(d, B0) {
     const sub = firstFit(it.subs, 16, CW);
     const subH = sub ? 21 : 0;
     const cy = y + 58, chh = ph - 58 - 4 - subH;
-    o.push(chartSvg(it.chart, PX, cy, CW, Math.max(30, chh), { fill: d.fill, unit: it.unit, gap: it.gap }));
+    o.push(chartSvg(it.chart, PX, cy, CW, Math.max(30, chh), { fill: shadeOf(d), unit: it.unit, gap: it.gap }));
     if (sub) o.push(T(PX, y + ph - 6, sub, { size: 16, w: 600 }));
   });
   return o.join('');
@@ -796,7 +800,7 @@ function svgGross(d, B0) {
     const sub = fitLine(d.subs, [20, 17], CW, 700);
     if (sub.text) { o.push(T(PX, y, sub.text, { size: sub.size, w: 700 })); y += 32; }
     const ch = B - y - 8;
-    if (ch >= 70) o.push(chartSvg(d.chart, PX, y + 4, CW, ch, { fill: true, unit: d.unit, size: 17, gap: d.gap }));
+    if (ch >= 70) o.push(chartSvg(d.chart, PX, y + 4, CW, ch, { fill: shadeOf(d), unit: d.unit, size: 17, gap: d.gap }));
   } else {
     o.push(Ln(PX, y, RX, y, D, 1));
     const rows = [['Seit Saisonstart', pct(d.ret)], ['Positionen', String(d.positions)]];
