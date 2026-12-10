@@ -11,6 +11,7 @@
 // regelbasiert; ist ein Sprachmodell eingerichtet, formuliert der Coach sie über game.llm nach – fällt es aus, bleibt
 // die Vorlage stehen. Das Modell bekommt nur Zahlen und Namen aus dem Spiel und entscheidet über nichts.
 import { SECTORS } from './world.js';
+import { offRender } from './offtext/index.js';
 
 const r2 = (x) => Math.round(x * 100) / 100;
 const de = (x, d = 2) => Number(x ?? 0).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -287,6 +288,24 @@ export function explainTemplate(a, { turbo = false, dayMs = 86_400_000 } = {}) {
   return p.join('\n\n');
 }
 
+/** Daten für die Erklärung aus dem Offline-Korpus (Gebiet C, journal.erklaerung): fertig formatierte Werte */
+export function explainData(a, { turbo = false, dayMs = 86_400_000 } = {}) {
+  const hl = (ms) => holdLabel(ms, { turbo, dayMs });
+  const bs = a.bySector.filter((x) => x.n > 0);
+  const top = bs[0] ?? null, low = bs.length > 1 && bs.at(-1).pnl < 0 ? bs.at(-1) : null;
+  const dec = (x) => x && { name: x.name, pnlT: sEur(x.pnl), pctT: x.pct !== null ? sPc(x.pct) : null };
+  return {
+    closed: a.closed, wins: a.wins, hitPct: Math.round(a.hitRate * 100), hitT: pc(a.hitRate * 100), realizedT: sEur(a.realized),
+    pfT: a.profitFactor !== null ? de(a.profitFactor, 2) : null,
+    hold: a.holdMs !== null ? { schnitt: hl(a.holdMs), gew: a.holdWinMs !== null && a.holdLossMs !== null ? hl(a.holdWinMs) : null, verl: a.holdLossMs !== null ? hl(a.holdLossMs) : null } : null,
+    verlLaenger: a.holdWinMs !== null && a.holdLossMs !== null && a.holdWinMs < a.holdLossMs,
+    top: top ? { label: top.label, pnlT: sEur(top.pnl), n: top.n } : null, low: low ? { label: low.label, pnlT: sEur(low.pnl) } : null,
+    kinds: a.byKind.length > 1 ? a.byKind.map((x) => `${x.label} ${sEur(x.pnl)}`) : [],
+    best: dec(a.best), worst: dec(a.worst), feesT: eur(a.fees), feePctT: pc(a.feePctTurnover, 2),
+    feeGrossT: a.feeShareGross !== null ? pc(a.feeShareGross * 100) : null, grossT: a.feeShareGross === null && a.gross < 0 ? sEur(a.gross) : null, netT: sEur(a.net),
+  };
+}
+
 /** Knappe Daten für das Sprachmodell (nur Spielwerte und Namen aus dem Spiel) */
 export function promptData(a, { turbo = false, dayMs = 86_400_000 } = {}) {
   const hl = (ms) => (ms === null ? null : holdLabel(ms, { turbo, dayMs }));
@@ -338,6 +357,25 @@ export class TradeJournal {
     return v;
   }
 
+  /**
+   * Erklärung: aus dem Offline-Korpus in wechselnden Fassungen (gleiche Auswertung → gleicher Text), Muster und
+   * Schlusssatz wie in der Vorlage; ohne Korpus die Vorlage explainTemplate.
+   */
+  explain(p, a = this.analysis(p), o = this.#opts()) {
+    if (!a.closed) return explainTemplate(a, o);
+    const key = `${p.id}|${a.closed}|${Math.round(a.realized)}|${Math.round(a.fees)}`;
+    this.explained ??= new Map();
+    const hit = this.explained.get(p.id);
+    if (hit?.key === key) return hit.text;
+    const off = offRender(this.g, 'journal.erklaerung', explainData(a, o), { key })?.text;
+    if (!off) return explainTemplate(a, o);
+    const pat = (a.patterns ?? []).filter((x) => x.id !== 'wenig');
+    const text = [off, ...(pat.length ? [pat.map((x) => `${x.title}: ${x.text}`).join('\n\n')] : []), 'Diese Auswertung gilt nur für das Spiel und ist keine Anlageberatung.'].join('\n\n');
+    this.explained.set(p.id, { key, text });
+    if (this.explained.size > 500) this.explained.delete(this.explained.keys().next().value);
+    return text;
+  }
+
   /** Kennzahlen fürs Journal und den Coach (gleiche Zählung wie die Auswertung) */
   stats(p) { return journalStatsOf(this.analysis(p)); }
 
@@ -352,7 +390,7 @@ export class TradeJournal {
       enabled: true, season: this.g.season.n, ...a,
       hold: hl(a.holdMs), holdWin: hl(a.holdWinMs), holdLoss: hl(a.holdLossMs),
       best: dec(a.best), worst: dec(a.worst), open: undefined, decisions: undefined,
-      explain: explainTemplate(a, o),
+      explain: this.explain(p, a, o),
       coach: !!this.g.cfg.coachEnabled,
     };
   }
@@ -366,7 +404,7 @@ export class TradeJournal {
     return {
       id: 'journal', level: warn ? 'warn' : 'hint', topic: 'journal', title: 'Auswertung deiner Trades',
       text: a.closed ? `${de(a.closed, 0)} geschlossene Trades, Trefferquote ${pc(a.hitRate * 100)}${warn ? ` – auffällig: ${warn.title}` : ''}.` : 'Noch keine geschlossenen Trades.',
-      detail: explainTemplate(a, o), data: promptData(a, o), llm: this.g.cfg.journalCoachLlm !== false,
+      detail: this.explain(p, a, o), data: promptData(a, o), llm: this.g.cfg.journalCoachLlm !== false,
     };
   }
 }

@@ -19,6 +19,7 @@ liefert. Der Client sieht weiter `by: 'vorlage'` bzw. `by: 'ki'`.
 5. [Prüfwerkzeug und Zielwerte](#5-prüfwerkzeug-und-zielwerte)
 6. [Admin: Schalter „nur Offline-Texte“, Diagnose](#6-admin-schalter-nur-offline-texte-diagnose)
 7. [Stand Gebiet B (Politik & Volk)](#7-stand-gebiet-b-politik--volk)
+8. [Stand Gebiet C (Spieler, Coach, Märkte)](#8-stand-gebiet-c-spieler-coach-märkte)
 
 ---
 
@@ -297,3 +298,55 @@ Redners), `stagePolitics.misstrauen` / `.erwiderung` mit `regierung`, `oppositio
 Muster für weitere Gebiete: Sätze, die nur Zahlen tragen („Die Inflation liegt bei 4 %.“), wiederholen sich in der
 Messung trotz Auswahl, weil Zahlen nicht zählen. Solche Sätze mit wechselnden Daten (Parteien, Titel, Namen) oder einem
 zweiten Baustein im selben Satz verbinden, statt sie allein stehen zu lassen.
+
+## 8. Stand Gebiet C (Spieler, Coach, Märkte)
+
+Korpus in `server/src/offtext/corpus/c-spieler/` (eigene Hilfsdateien dort: `figuren.js` Bausteine, `beispiele.js`
+Beispieldaten, `forbid.js` Muster gegen Empfehlungen/Prognosen, `hilfe.js` Suche des Hilfe-Chats). Bestand: 14
+Offline-Zwecke, 228 Regeln, rund 1150 Alternativen mit rund 1390 Auswahlteilen, gut 9000 Wörter.
+
+| Offline-Zweck | Modell-Zweck | Modul | Einsatz |
+|---|---|---|---|
+| `mktBericht` | coach | coach.js | Marktbericht je Börsenphase (Eröffnung, Mittag, Schluss, Abendhandel, Wochenende): Leitindex, Breite, Gewinner/Verlierer, Branchen, Rohstoffe, WiboCoin, Leitzins; Feld `markt` der Tagesnotiz |
+| `coach.notiz` | coach | coach.js | Tagesnotiz in vier Tonlagen (aufmunternd, nüchtern, warnend, lobend) |
+| `coachHilfe.antwort` / `.keinTreffer` | coachHilfe | coach.js | Hilfe-Chat ohne Modell (siehe unten) |
+| `mktZentralbank`, `mktProtokoll`, `mktTelefonkonferenz`, `mktAnalysten`, `mktHauptversammlung`, `mktKonzern`, `mktRohstoffe`, `mktAufsicht` | gleichnamig | mktai.js | ein Absatz je offenem Abschnitt der Vorlage (`#offline`); feste Abschnitte (Abstimmungsergebnis) bleiben |
+| `journal.erklaerung` | coach | tradejournal.js | Erklärung der Trade-Auswertung (`explain`, gleiche Auswertung → gleicher Text); Muster-Hinweise und Schlusssatz hängt das Modul an |
+| `firmpresseentwurf.bausteine` | firmpresseentwurf | firminfo.js | Formulierungshilfe für Pressemitteilungen ohne Modell: Anlass aus den Stichworten (Produkt, Team, Standort, Partner, Auszeichnung, Veranstaltung, Nachhaltigkeit, Forschung), Firmenname/Branche/Sitz; geprüft mit `checkPress`; auch Rückfall, wenn das Modell keinen gültigen Entwurf liefert |
+
+**Hilfe-Chat ohne Modell** (`hilfe.js`): BM25 über Glossar (TERMS), Bereichshilfen (CARD_HELP) und Handbuch
+(MANUAL-Abschnitte); Normalisierung Kleinbuchstaben, Umlaute (ä→a, ß→ss), Füllwörter, einfache Stämme, Bindestrich-
+Begriffe auch zusammengeschrieben; Synonyme (Short/Leerverkauf, KO/Knock-out/Turbo, Stopp/Stop-Loss, Kosten/Gebühr,
+HV, IPO/Börsengang, Level/Stufe, Duell/Battle, Bitcoin/Krypto, Tagebuch/Journal …). Antwort: 2–4 passende Sätze der
+besten Stelle (lange Sätze am Komma gekürzt), Verweis auf die Hilfeseite und verwandte Stellen, bei passendem Thema
+ein Satz zum Spielstand (Margin-Auslastung und Kaufkraft, offene/bedingte Orders, Stufe und XP, Depot). Schwellen in
+`hilfeTrifft`: passt nichts, ehrliche Absage („nichts Passendes“) mit den nächstliegenden Themen. Trefferquote mit 68
+typischen Fragen (`corpus/c-spieler/hilfe-fragen.js`): 68/68 unter den ersten drei Quellen, 60/68 als bester Treffer;
+Fragen ohne Spielbezug („Wie koche ich Nudeln?“, „Wie wird das Wetter morgen?“) werden abgelehnt.
+
+Varianz (500 Texte, Beispieldaten aus `beispiel()`; die alten Vorlagen hatten je Fall genau eine Fassung):
+
+| Zweck | nachher | Zweck | nachher |
+|---|---|---|---|
+| mktBericht | 92,2 % | firmpresseentwurf.bausteine | 95,4 % |
+| mktProtokoll | 88,3 % (300: 93,3 %) | mktAnalysten | 88,3 % (300: 94,3 %) |
+| mktZentralbank | 74,6 % | mktHauptversammlung | 76,4 % |
+| mktKonzern | 76,2 % | mktAufsicht | 74,6 % |
+| mktRohstoffe | 73,3 % | mktTelefonkonferenz | 68,5 % |
+| coach.notiz | 75,9 % | journal.erklaerung | 75,9 % |
+| coachHilfe.antwort | 77,1 % | coachHilfe.keinTreffer | 70,0 % |
+
+Alle Zwecke: 0 Wiederholungen in Folge, 0 Prüfungsfehler; `coachHilfe.antwort` scheitert bei wenigen Hilfetexten an der
+Prüfung (Zahlwörter, Klammern im Auszug) – dann nimmt coach.js die schlichte Form „Dazu steht in der Hilfe …“.
+`gebiet-c.test.js` prüft je Zweck die Untergrenze des erreichten Stands (Zielwert 90 % für mktBericht, mktProtokoll,
+mktAnalysten, Pressemitteilung). Nacharbeit: die übrigen Dokumente brauchen mehr Auswahlstellen je Satz, vor allem kurze
+Einzelsätze (Fragen, Schlusssätze) an den Vorsatz hängen (Muster: `mktBericht`).
+
+**Noch nicht umgestellt** (Rückfall wie bisher die festen Vorlagen der Module): away.js (`expAway`), playerai.js
+(`sp*`; `spMeldungscheck` bleibt ohne Offline-Text, er prüft nur), portrait.js (`prtFazit`), stage.js
+(`stageReview`, `stageInterview`), rivalmind.js/rivals.js (Lagebild, Kommentare), watchalerts.js (ohne Modell).
+Stubs dafür: `erlebnis.js`, `wettkampf.js`, `rivalen.js`.
+
+Fallstrick der Regel-Syntax: In `[?…:…]` verneint ein führendes `!` die ganze Bedingung (`[?!a & b:…]` heißt
+`!(a & b)`); für „nicht a und nicht b“ `[?!a | b:…]` schreiben, für „b und nicht a“ `[?b & !a:…]`.
+

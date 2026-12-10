@@ -24,7 +24,10 @@ import { INSTRUMENTS } from './assets.js';
 import { registerTodo } from './todo.js';
 import { checkFirmText, DESC_FIGURE_RE, START_CASH } from './firm.js';
 import { clamp, cleanText, r2, uid, plural } from './util.js';
-import * as A from './firmai.js';   // KI-Texte: Vorstandsbrief, Coach, Börsenzeitung, Vorprüfung
+import * as A from './firmai.js';
+import { SECTORS } from './world.js';
+import { offRender } from './offtext/index.js';
+import { anlassVon } from './offtext/corpus/c-spieler/presse.js';   // KI-Texte: Vorstandsbrief, Coach, Börsenzeitung, Vorprüfung
 import * as EXT from './firmplus.js';   // [Paket Strategie] Termine und offene Entscheidungen
 import * as P1 from './firmpaket1.js';   // Paket 1: offene Entscheidungen (Telefonkonferenz, Großkunden, Patente)
 
@@ -611,7 +614,15 @@ export function pressDraft(F, p, o = {}) {
     if (title) checkFirmText(title, 'Titel');
     checkFirmText(text, 'Text');
   }
-  if (!A.enabled(F, 'draft') || !g.llm?.available) throw new Error('Die KI-Hilfe ist gerade nicht verfügbar – bitte selbst formulieren');
+  const id0 = uid(3);
+  const sendTo = (id, m) => { try { g.sendTo?.(p.id, { type: 'firmPressDraft', id, ...m }); } catch { /* offline */ } };
+  if (!A.enabled(F, 'draft') || !g.llm?.available) {
+    // ohne Sprachmodell: Entwurf aus Bausteinen (Nachricht wie beim KI-Entwurf, der Client wartet darauf)
+    const r = offlineDraft(F, pf, { mode, notes, title, text });
+    if (!r) throw new Error('Für diese Stichworte gibt es keinen passenden Entwurf – bitte selbst formulieren');
+    sendTo(id0, { title: r.title, text: r.text, offline: true });
+    return { pending: true, id: id0, offline: true };
+  }
   const now = Date.now();
   const log = (draftLog.get(pf.id) ?? []).filter((t) => now - t < 3_600_000);
   if (log.length >= DRAFTS_PER_HOUR) throw new Error(`Höchstens ${DRAFTS_PER_HOUR} KI-Entwürfe je Stunde – bitte etwas später noch einmal`);
@@ -620,9 +631,31 @@ export function pressDraft(F, p, o = {}) {
   const id = uid(3);
   const send = (m) => { try { g.sendTo?.(p.id, { type: 'firmPressDraft', id, ...m }); } catch { /* offline */ } };
   A.pressDraft(F, pf, { mode, notes, title, text, check: checkPress, limits: { title: PRESS_TITLE, text: PRESS_TEXT } })
-    .then((r) => send(r ? { title: r.title, text: r.text } : { error: 'Die KI hat gerade keinen passenden Entwurf geliefert – bitte noch einmal versuchen oder selbst formulieren' }))
-    .catch(() => send({ error: 'Die KI-Hilfe ist gerade nicht verfügbar' }));
+    .then((r) => {
+      if (r) return send({ title: r.title, text: r.text });
+      const o2 = offlineDraft(F, pf, { mode, notes, title, text });
+      return send(o2 ? { title: o2.title, text: o2.text, offline: true } : { error: 'Die KI hat gerade keinen passenden Entwurf geliefert – bitte noch einmal versuchen oder selbst formulieren' });
+    })
+    .catch(() => { const o2 = offlineDraft(F, pf, { mode, notes, title, text }); send(o2 ? { title: o2.title, text: o2.text, offline: true } : { error: 'Die KI-Hilfe ist gerade nicht verfügbar' }); });
   return { pending: true, id };
+}
+
+/**
+ * Entwurf ohne Sprachmodell (Gebiet C, firmpresseentwurf.bausteine): Bausteine passend zum Anlass aus den Stichworten
+ * und zu den Firmendaten; geprüft wie eine echte Pressemitteilung. null, wenn kein gültiger Entwurf entsteht.
+ */
+export function offlineDraft(F, pf, { mode, notes, title, text }) {
+  const s = F.g.stocks?.get?.(pf.symbol);
+  const sector = pf.sector ?? s?.sector ?? null;
+  const branche = (sector && SECTORS[sector]?.name) || 'Wirtschaft';
+  const stichworte = notes.replace(/[.!?\s]+$/, '').slice(0, 160);
+  const d = { firma: pf.name, branche, ort: pf.hq ?? null, anlass: anlassVon(notes || text), stichworte, modus: mode, eigen: mode === 'umformulieren' ? text : '', eigenTitel: mode === 'umformulieren' ? title : '' };
+  for (let i = 0; i < 4; i++) {
+    const r = offRender(F.g, 'firmpresseentwurf.bausteine', i < 2 ? d : { ...d, ort: null }, { key: `${pf.id}|${mode}|${notes}|${text}|${i}` });
+    if (!r?.text || !r.title) continue;
+    try { return checkPress(r.title, r.text); } catch { /* nächster Versuch */ }
+  }
+  return null;
 }
 
 /** Mitspieler meldet eine Pressemitteilung (einmal je Spieler), die Spielleitung sieht es in der Firmenübersicht */
@@ -694,7 +727,7 @@ export function view(F, pf, p) {
     coach: pf.status === 'ipo' ? [] : A.coach(F, pf, coach(F, pf, s, open)),   // je Hinweis ggf. ein formulierter Satz (ai)
     monthly: monthlyView(F, pf, s),
     bridge: pf.bridge?.hist ?? [],
-    press: { list: (pf.press ?? []).map((x) => ({ ...pressRow(x), reports: x.reports?.length ?? 0 })), why: isFounder ? why : 'Pressemitteilungen schreibt der Gründer (Vorstand)', every: pressEvery(F), title: PRESS_TITLE, text: PRESS_TEXT, lock: !!pf.pressLock, ai: !!(isFounder && A.enabled(F, 'draft') && F.g.llm?.available) },
+    press: { list: (pf.press ?? []).map((x) => ({ ...pressRow(x), reports: x.reports?.length ?? 0 })), why: isFounder ? why : 'Pressemitteilungen schreibt der Gründer (Vorstand)', every: pressEvery(F), title: PRESS_TITLE, text: PRESS_TEXT, lock: !!pf.pressLock, ai: !!isFounder },
     day: F.g.day,
   };
 }
