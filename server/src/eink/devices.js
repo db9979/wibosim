@@ -39,7 +39,9 @@ import { randomBytes, randomInt, createHash, createHmac, timingSafeEqual, create
 import { tokenHash } from '../auth.js';
 import { cleanText, uid } from '../util.js';
 import { tzParts, isTradingDate, zonedTs } from '../calendar.js';
-import { PAGES, PAGE_IDS, pageSvg, setupSvg, withNotes, noteIdsOf, OPTIONAL_PAGES, NIGHT_PAGE, NOTE_PAGE } from './pages.js';
+import { PAGES, PAGE_IDS, pageSvg, setupSvg, withNotes, noteIdsOf, OPTIONAL_PAGES, NIGHT_PAGE, NOTE_PAGE, fieldsOf, fieldHeader } from './pages.js';
+import { packBits, deltaEncode, crcHex, capsOf, BaseStore } from './codec.js';
+import { keyLabels, turnOf, KEY_POS, KEY_POS_ORDER, LABEL_MODES, LABEL_DEFAULT } from './keylabels.js';
 import { visiblePages } from './livepages.js';
 import { awardDue, awardShown, AWARD_PAGE } from './morepages.js';
 import { riskAlarms } from './eventpages.js';
@@ -81,7 +83,7 @@ export const FORMATS = ['planes', 'bw', 'gray2', 'png'];
 export const HOME_MODES = { m10: { label: 'Nach 10 Minuten zurück zu Seite 1', secs: 600 }, h1: { label: 'Nach 1 Stunde zurück zu Seite 1', secs: 3600 }, nie: { label: 'Gewählte Seite bleibt stehen', secs: 0 } };
 export const OTA_MIN_BATTERY = 30;   // wie WIBO_OTA_MIN_BATTERY in der Firmware
 /** Geräte-Einstellungen (je Gerät, im Spiel unter Einstellungen › Infomonitor › Gerät): Vorgaben sind die sicheren Werte */
-export const OPT_DEFAULT = Object.freeze({ partial: false, fullEvery: 10, slide: false, slideMin: 2, lowBatt: 15, gray: true, fullMin: 30, upd: 'nachts' });
+export const OPT_DEFAULT = Object.freeze({ partial: false, fullEvery: 10, slide: false, slideMin: 2, lowBatt: 15, gray: true, fullMin: 30, upd: 'nachts', labels: LABEL_DEFAULT });
 export const OPT_LIMITS = { fullEvery: [2, 50], slideMin: [1, 30] };
 /** ab 1.4.0: volles Bild spätestens alle so viele Minuten (Teilaktualisierung „Test“, gegen Geisterbilder) */
 export const FULL_MIN_STEPS = [10, 30, 60, 120];
@@ -106,7 +108,38 @@ export const BATT_CRIT = 5;
 export const REPORT_MAX = 5, KEYS_MAX = 60, EVENTS_MAX = 12, ACTS_MAX = 30;
 /** ein ausgeliefertes Update, nach dem sich das Gerät so oft mit der alten Version meldet, gilt als fehlgeschlagen */
 export const OTA_MAX_FAILS = 2;
-export const optOf = (d) => ({ ...OPT_DEFAULT, ...(d?.opt ?? {}) });
+/** ab 1.6.0: Teilaktualisierung ab Werk an, gepackte Bilder, Differenzbilder, Uhr-Felder, Takt bei schwachem Akku gestreckt */
+export const FW_16 = '1.6.0';
+export const fw16 = (d) => !!d?.fw && cmpVersion(d.fw, FW_16) >= 0;
+/**
+ * Geräte-Einstellungen samt Vorgaben. Ab Firmware 1.6.0 ist die Teilaktualisierung ab Werk an – außer der Spieler hat sie
+ * selbst geschaltet (opt.partialSet, gesetzt von setOpt ab Server 1.6.0). Vorher gespeicherte Einstellungen tragen immer
+ * partial (setOpt speicherte alle Felder) – ob ein „aus“ darin gewählt oder nur die Vorgabe war, lässt sich nicht trennen;
+ * es gilt daher als Vorgabe.
+ */
+export const optOf = (d) => {
+  const { partialSet, ...o } = { ...OPT_DEFAULT, ...(d?.opt ?? {}) };
+  if (!partialSet && fw16(d)) o.partial = true;
+  return o;
+};
+/** ab 1.6.0: Takt bei schwachem Akku strecken (nicht am Netzteil): unter 20 % doppelt, unter 10 % vierfach so lang */
+export const BATT_STRETCH = Object.freeze([[10, 4], [20, 2]]);
+/** gestreckt wird höchstens bis zu diesem Abstand (Sekunden); längere Takte bleiben, wie sie sind */
+export const BATT_STRETCH_MAX_S = 4 * 3600;
+export function batteryStretch(battery, charging = false) {
+  if (charging || !Number.isFinite(battery)) return 1;
+  for (const [lim, f] of BATT_STRETCH) if (battery < lim) return f;
+  return 1;
+}
+export function batterySecs(secs, battery, charging = false) {
+  const f = batteryStretch(battery, charging);
+  return f === 1 ? secs : Math.max(secs, Math.min(secs * f, BATT_STRETCH_MAX_S));
+}
+/** Zeitzonen-Versatz in Sekunden (für die Uhr-Felder der Firmware) */
+export function tzOffsetS(now, tz) {
+  const p = tzParts(now, tz);
+  return Math.round((Date.UTC(p.y, p.m - 1, p.d, p.hh, p.mm, p.ss) - Math.floor(now / 1000) * 1000) / 1000);
+}
 /** X-Config für die Firmware ab 1.3.0: pu (Teilaktualisierung), pf (voll alle N), ss (Diashow, Minuten, 0 = aus), bc, g */
 /** ab 1.3.1 dazu: kt (Tastentabelle, sobald der Server eine kennt) und kc=1 (bitte Tasten einmessen) – ältere Firmware ignoriert sie */
 export function configHeader(d, now = Date.now()) {
@@ -131,6 +164,10 @@ const DIAG_KEYS = {
   // ab 1.4.4: Nummer der Wachphase seit dem Kaltstart; Grund des letzten misslungenen Updates (OTA_FAIL), HTTP-Status bzw.
   // Ladestand, Fehler von Update.getError() und Version als Zahl a·10000 + b·100 + c
   wn: [0, 65_535], of: [0, 20], oh: [-99, 999], oe: [0, 255], ov: [0, 999_999],
+  // ab 1.6.0: Netz (0 DHCP, 1 gespeicherte Adresse, 2 gespeicherte Adresse ging nicht → DHCP), Kälte-Stufe (0 normal, 1 unter
+  // 10 °C: keine Teilbilder, 2 unter 0 °C), Byte über die Leitung im letzten Durchgang, Art des letzten Bilds (0 roh,
+  // 1 gepackt, 2 Differenz, 3 Differenz verworfen → voll), Uhr-Felder nachgezeichnet seit dem Start
+  wi: [0, 2], cl: [0, 2], zb: [0, 2_000_000], ze: [0, 3], tk: [0, 65_535],
 };
 
 // ---------------------------------------------------------------- Weckgrund (X-Wake, X-Diag rr/ch/wn; Zählung ab 1.3.1)
@@ -454,7 +491,10 @@ export function material(a, b) {
   if (!a || !b) return true;
   if (a.id !== b.id || a.head !== b.head) return true;
   if (JSON.stringify(a.band ?? null) !== JSON.stringify(b.band ?? null)) return true;
-  if (JSON.stringify({ ...a.foot, wifi: null }) !== JSON.stringify({ ...b.foot, wifi: null })) return true;
+  // Tastenschilder (ab 1.6.0) allein sind keine wesentliche Änderung: die Tastenhilfe nach dem Aufwecken verschwindet mit dem
+  // nächsten Bild, das ohnehin kommt – sie erzwingt kein eigenes (Schilder für Aktionen hängen am Zustand in data)
+  const kf = (f) => { const { keys: _k, sleep: _s, ...r } = f ?? {}; return a.foot?.keys || b.foot?.keys ? { ...r, wifi: null } : { ...f, wifi: null }; };
+  if (JSON.stringify(kf(a.foot)) !== JSON.stringify(kf(b.foot))) return true;
   return differs(a.data, b.data, '', null, a.data);
 }
 
@@ -622,9 +662,11 @@ export class Devices {
     this.cache = new Map();     // Bild je Spieler/Seite/Akku-Stufe
     /** zuletzt an ein Gerät gesendetes Bild je Seite/Format: {tag, model, at} – für „nur bei echter Änderung neu zeichnen“ (nur im Speicher) */
     this.sent = new Map();
+    /** ab 1.6.0: zuletzt gesendete Ebene je Gerät und Seite (Differenzbilder, codec.js) */
+    this.bases = new BaseStore();
     this.stats = { pairStarts: 0, paired: 0, pairFails: 0, frames: 0, notModified: 0, softNotModified: 0, nightFrames: 0, prefetches: 0, prerenders: 0, errors: 0, renders: 0, renderMs: 0, setupScreens: 0, ota: 0, reports: 0, notesDone: 0, keyCals: 0,
       // ab 1.3.2: Sammelabrufe und ihre Seiten (davon unverändert), wiederverwendete kodierte Bilder, Abrufe mit Netzteil-Takt
-      batches: 0, batchParts: 0, batchUnchanged: 0, encodeHits: 0, chargeFrames: 0,
+      batches: 0, batchParts: 0, batchUnchanged: 0, encodeHits: 0, chargeFrames: 0, rleFrames: 0, deltaFrames: 0, rawBytes: 0, wireBytes: 0, stretched: 0,
       // ab 1.4.0: Unterseiten, Sprünge (Ereignis, Tageszeit-Profil), zurückgehaltene Updates, WLAN-Aufträge
       subFrames: 0, eventJumps: 0, profileJumps: 0, otaHeld: 0, wifiOps: 0, wifiFetched: 0, wifiOk: 0, wifiFailed: 0, wifiExpired: 0,
       // ab 1.5.0: Aktionen per Taste (gespeichert, abgelehnt)
@@ -1132,6 +1174,14 @@ export class Devices {
       if (!act.some((a) => a === 'N') || !act.some((a) => a === 'P')) throw new Error('Mindestens eine Taste muss „Weiter“ und eine „Zurück“ sein');
       if (act.every((a, i) => a === cur.keys[i].act)) return this.view(d);
       d.keyTab = { ...cur, rev: nextRev(cur), at: this.now(), keys: cur.keys.map((k, i) => ({ ...k, act: act[i] })) };
+    } else if (o.pos !== undefined) {
+      // ab 1.6.0: Lage je Taste von Hand (ältere Einmessungen); ändert nur die Schilder, nicht die Tastentabelle am Gerät
+      if (!cur?.keys?.length) throw new Error('Noch keine eingemessenen Tasten');
+      if (!Array.isArray(o.pos) || o.pos.length !== cur.keys.length) throw new Error(`Lage für ${cur.keys.length} Tasten erwartet`);
+      const pos = o.pos.map((x) => (x === null || x === '' ? null : String(x)));
+      if (pos.some((x) => x !== null && !KEY_POS_ORDER.includes(x))) throw new Error('Unbekannte Lage');
+      if (new Set(pos.filter(Boolean)).size !== pos.filter(Boolean).length) throw new Error('Zwei Tasten mit derselben Lage');
+      d.keyTab = { ...cur, keys: cur.keys.map((k, i) => { const { pos: _p, ...rest } = k; return pos[i] ? { ...rest, pos: pos[i] } : rest; }) };
     } else if (o.table !== undefined) {
       const t = normTable(o.table, { free: Array.isArray(o.free) ? o.free : null, idle });
       if (t.keys.length && (!t.keys.some((k) => k.act === 'N') || !t.keys.some((k) => k.act === 'P'))) throw new Error('Mindestens eine Taste muss „Weiter“ und eine „Zurück“ sein');
@@ -1147,10 +1197,12 @@ export class Devices {
     const t = d.keyTab;
     return {
       calRequested: keyCalPending(d, this.now()) ? d.keyCalReq : null,
-      tab: t ? { rev: t.rev, at: t.at, src: t.src ?? null, keys: (t.keys ?? []).map((k) => ({ l: k.l, mv: k.mv, raw: k.raw ?? -1, act: k.act })), free: t.free ?? [0, 0] } : null,
+      tab: t ? { rev: t.rev, at: t.at, src: t.src ?? null, keys: (t.keys ?? []).map((k) => ({ l: k.l, mv: k.mv, raw: k.raw ?? -1, act: k.act, pos: k.pos ?? null })), free: t.free ?? [0, 0] } : null,
       // Stand am Gerät (X-Diag): gleich = übernommen
       deviceRev: Number.isFinite(d.kv?.kr) ? d.kv.kr : null, devicePending: d.kv?.kp === 1,
       acts: KEY_ACTS,
+      // ab 1.6.0: Lagen am Gehäuse (Reihenfolge der Einmessung) für die Auswahl „Lage“ und die Tastenschilder
+      positions: KEY_POS_ORDER.map((id) => ({ id, label: KEY_POS[id].label })),
     };
   }
 
@@ -1160,6 +1212,9 @@ export class Devices {
     if (!o || typeof o !== 'object' || Array.isArray(o)) throw new Error('Einstellungen fehlen');
     const cur = optOf(d);
     for (const k of ['partial', 'slide', 'gray']) if (o[k] !== undefined) cur[k] = !!o[k];
+    // ab 1.6.0: selbst geschaltet bleibt geschaltet; sonst gilt weiter die Vorgabe (optOf)
+    if (o.partial !== undefined || d.opt?.partialSet) cur.partialSet = true;
+    else cur.partial = d.opt?.partial ?? OPT_DEFAULT.partial;
     if (o.fullEvery !== undefined) {
       const n = Number(o.fullEvery);
       if (!Number.isInteger(n) || n < OPT_LIMITS.fullEvery[0] || n > OPT_LIMITS.fullEvery[1]) throw new Error(`Volles Bild alle ${OPT_LIMITS.fullEvery[0]}–${OPT_LIMITS.fullEvery[1]} Bilder`);
@@ -1183,6 +1238,10 @@ export class Devices {
     if (o.upd !== undefined) {
       if (!Object.hasOwn(UPD_MODES, o.upd)) throw new Error('Unbekanntes Update-Fenster');
       cur.upd = o.upd;
+    }
+    if (o.labels !== undefined) {
+      if (!Object.hasOwn(LABEL_MODES, o.labels)) throw new Error('Unbekannte Einstellung für die Tastenschilder');
+      cur.labels = o.labels;
     }
     d.opt = cur;
     this.#save(d);
@@ -1466,14 +1525,14 @@ export class Devices {
   }
 
   /** Bild einer Seite (zwischengespeichert); liefert {hash, stand, levels, gray2} */
-  #image(p, id, { index, count, battery, wifi = null, update = null, rest = null, pre = false, stamp = null, sleep = false, sub = 0, overview = null, act = false, gray = false }) {
+  #image(p, id, { index, count, battery, wifi = null, update = null, rest = null, pre = false, stamp = null, sleep = false, sub = 0, overview = null, act = false, gray = false, keys = null }) {
     // ab 1.5.0: Tastenhinweise (act), Hellgrau statt Raster (gray), Bestätigung einer Aktion im Band (ack)
     const ack = this.#ackFor(p.id, id);
-    const key = `${p.id}|${id}${sub ? `.${sub}` : ''}|${index}/${count}|${stamp ?? ''}|${Number.isFinite(battery) ? Math.round(battery / 5) : '-'}|${wifi ?? ''}|${update ?? ''}|${rest ?? ''}|${sleep ? 's' : ''}${act ? 'a' : ''}${gray ? 'g' : ''}|${ack?.text ?? ''}${['merkliste', 'briefing', NIGHT_PAGE].includes(id) ? `|${(p.watch ?? []).join(',')}` : ''}`;
+    const key = `${p.id}|${id}${sub ? `.${sub}` : ''}|${index}/${count}|${stamp ?? ''}|${Number.isFinite(battery) ? Math.round(battery / 5) : '-'}|${wifi ?? ''}|${update ?? ''}|${rest ?? ''}|${sleep ? 's' : ''}${act ? 'a' : ''}${gray ? 'g' : ''}|${ack?.text ?? ''}${keys ? `|k${JSON.stringify(keys)}` : ''}${['merkliste', 'briefing', NIGHT_PAGE].includes(id) ? `|${(p.watch ?? []).join(',')}` : ''}`;
     const t = this.now();
     let c = this.cache.get(key);
     if (c && t - c.at < CACHE_MS) return c;
-    const ctx = { index, count, battery, wifi, update, rest, sleep, now: t, memo: this.#memo(p), act, gray, ack };
+    const ctx = { index, count, battery, wifi, update, rest, sleep, now: t, memo: this.#memo(p), act, gray, ack, keys };
     // ab 1.4.0: Unterseite k einer Seite (eink/subpages.js) aus dem Modell ihrer Übersicht
     const m = sub ? subModel(this.g, p, overview, sub, ctx) : withNotes(this.g, p, id, ctx);
     if (!m) throw new Error('Unterseite gibt es nicht');
@@ -1508,6 +1567,31 @@ export class Devices {
     if (b) { this.stats.encodeHits++; return b; }
     const out = encode(img.levels, img.gray2, fmt, rot);
     img.enc.set(k, out);
+    return out;
+  }
+  /** ab 1.6.0: gepackt (PackBits) und Prüfsumme der ungepackten Ebene, je Bild zwischengespeichert */
+  #packed(img, fmt, rot, raw) {
+    const k = `${fmt}|${rot}|z`;
+    let z = img.enc.get(k);
+    if (!z) { z = { z: packBits(raw), crc: crcHex(raw) }; img.enc.set(k, z); }
+    return z;
+  }
+
+  /** ab 1.6.0: Tastenschilder für dieses Bild oder null (nur mit bekannter Lage der Tasten) */
+  #keyLabels(d, p, id, { rot, wake, prefetch, off, act, now }) {
+    if (off || !fw16(d) || !d.keyTab?.keys?.some((k) => k.pos)) return null;
+    const mode = optOf(d).labels;
+    if (mode === 'aus') return null;
+    const st = act ? actState(this.g, p, id, this.g.clock?.now?.() ?? now) : null;
+    const help = mode === 'wach' && wake === 'button' && !prefetch;
+    return keyLabels(d.keyTab, { slots: st?.slots ?? null, help, turn: turnOf(rot, orientOf(d), ORIENT_DEFAULT) });
+  }
+
+  /** ab 1.6.0: Takt bei schwachem Akku strecken (batterySecs); ältere Firmware wie bisher */
+  #stretch(d, secs, charging, prefetch) {
+    if (!fw16(d)) return secs;
+    const out = batterySecs(secs, d.battery, charging);
+    if (out !== secs && !prefetch) this.stats.stretched++;
     return out;
   }
 
@@ -1574,7 +1658,10 @@ export class Devices {
       // ab 1.5.0: Tastenhinweise nur für Geräte mit Aktionen (Firmware ab 1.5.0 oder X-Cap: act); Flächen in Hellgrau nur für
       // Geräte, die Graustufen zeigen (Format planes/gray2), sonst Raster (eink/shade.js)
       act: actCapable(d, cap) && !nightImg, gray: fmt === 'planes' || fmt === 'gray2' };
-    let img = this.#image(p, id, { index: i + 1, count: nightImg ? 0 : n, ...look, rest: nightImg ? nw.label : null });
+    // ab 1.6.0: Tastenschilder am Rand neben den Knöpfen (keylabels.js) – auf Seiten mit Aktionen und, nach einem Druck aufs
+    // Gerät, die normale Belegung („auch nach dem Aufwecken“; das nächste planmäßige Bild kommt wieder ohne)
+    const keys = this.#keyLabels(d, p, id, { rot, wake, prefetch, off: nightImg || award, act: look.act, now });
+    let img = this.#image(p, id, { index: i + 1, count: nightImg ? 0 : n, ...look, rest: nightImg ? nw.label : null, keys });
     // ab 1.4.0: Unterseiten (Einträge der Seite einzeln); der Ereignis-Sprung zu einem Kursalarm öffnet den Eintrag des Werts
     // Unterseiten nur auf den Plätzen mit Flash-Zwischenspeicher (1…BATCH_MAX); dahinter kennt die Firmware keine
     const subs = v14 && !nightImg && !award && i < BATCH_MAX ? subCount(p, img.model) : 0;
@@ -1587,7 +1674,7 @@ export class Devices {
     // Takt je Seite und am Netzteil (pageSecs, ab 1.3.2); in der Nachtruhe bleibt es bei ihrem Ende
     const charging = !nw.on && this.charging(d);
     const refresh = nw.on ? refreshSecs(pr.mode, st, now, tz, pr.night)
-      : urgentSecs(pageSecs(refreshSecs(pr.mode, st, now, tz, pr.night), { id, mode: pr.mode, st, now, charging }), st, urgentWaiting(p, now));
+      : urgentSecs(this.#stretch(d, pageSecs(refreshSecs(pr.mode, st, now, tz, pr.night), { id, mode: pr.mode, st, now, charging }), charging, prefetch), st, urgentWaiting(p, now));
     if (charging && !prefetch) this.stats.chargeFrames++;
     if (!prefetch) noteUse(d, { id: nightImg ? 'nacht' : id, wake, refresh, now });   // Verbrauchsanteile je Seite (akku.js)
     d.fetches++;
@@ -1602,13 +1689,15 @@ export class Devices {
     const sk = `${d.id}|${i}|${id}|${k}|${fmt}|${rot}`;
     const prev = this.sent.get(sk);
     let out = tag, same = have.includes(tag);
-    if (!fixed && !same && prev && prev.tag !== tag && have.includes(prev.tag)) {
+    // neue Tastenschilder (ab 1.6.0) kommen immer an; wegfallende warten auf das nächste wesentliche Bild (material)
+    const kj = keys ? JSON.stringify(keys) : '';
+    if (!fixed && !same && prev && prev.tag !== tag && have.includes(prev.tag) && (!kj || prev.kj === kj)) {
       const live = TRADING.includes(st?.phase) || !!st?.after;
       if (now - prev.at < (live ? MAX_AGE_TRADING : MAX_AGE_QUIET) && !material(prev.model, img.model)) { same = true; out = prev.tag; this.stats.softNotModified++; }
     }
     if (!same || (out === tag && prev?.tag !== tag)) {
       this.sent.delete(sk);
-      this.sent.set(sk, { tag, model: img.model, at: now });
+      this.sent.set(sk, { tag, model: img.model, at: now, kj });
       while (this.sent.size > 2000) this.sent.delete(this.sent.keys().next().value);
     }
     if (same) { d.notModified++; this.stats.notModified++; } else this.stats.frames++;
@@ -1621,8 +1710,30 @@ export class Devices {
     const target = this.#target(d, { wake, now });
     // ab 1.5.0: Aktionen dieser Seite (X-Act „nonce/n/p/e“) – nur für fähige Geräte, nie auf Nachtbild, Urkunde, Unterseiten
     const act = look.act && !award && k === 0 ? this.#issueAct(d, p, id) : '';
+    // ab 1.6.0 (X-Cap rle/delta/clk, nur Format bw): gepackt oder als Differenz zur Kopie im Gerät; Uhr-Felder (X-Field)
+    let body = same ? null : this.#encode(img, fmt, rot);
+    const cp = capsOf(cap), z16 = {};
+    if (body && fmt === 'bw' && cp.rle) {
+      const raw = body, pk = this.#packed(img, fmt, rot, raw);
+      body = pk.z; z16.enc = 'rle'; z16.crc = pk.crc;
+      if (cp.delta) {
+        const bk = `${d.id}|${id}|${k}|${rot}`;
+        for (const h of have) {
+          if (h === tag) continue;
+          const old = this.bases.get(bk, h, now);
+          if (!old || old.length !== raw.length) continue;
+          const de = deltaEncode(old, raw);
+          if (de.length < body.length) { body = de; z16.enc = 'delta'; z16.base = h; }
+          break;
+        }
+        this.bases.put(bk, tag, raw, now);
+      }
+      this.stats[z16.enc === 'delta' ? 'deltaFrames' : 'rleFrames']++;
+      this.stats.rawBytes += raw.length; this.stats.wireBytes += body.length;
+    }
+    if (cp.clk) { z16.field = nightImg ? '' : fieldHeader(fieldsOf(img.model, now, tzOffsetS(now, tz))); z16.now = Math.floor(now / 1000); }
     return {
-      body: same ? null : this.#encode(img, fmt, rot), etag: out, refresh, page: i + 1, pages: n, pageId: nightImg ? 'nacht' : id, pageSet: pageSetKey(pages),
+      body, etag: out, ...z16, refresh, page: i + 1, pages: n, pageId: nightImg ? 'nacht' : id, pageSet: pageSetKey(pages),
       firmware: target, updNow: !!target && optOf(d).upd === 'sofort', orient: orientFlags(orientOf(d)), home: HOME_MODES[pr.home].secs, rest: nw.on ? refresh : null,
       config: configHeader(d, this.now()), note: img.model?.band?.id ?? '',
       ...(v14 ? { sub: k, subs, fav: pages.indexOf(favPage(pr.fav, pages)) + 1, homePage: homeId ? pages.indexOf(homeId) + 1 : 1, jump, wifi: this.wifiPending(d) } : {}),
@@ -1782,7 +1893,7 @@ export class Devices {
       const f = this.frame(d, p, { page: k, fmt, rot, etag: k === skip ? '' : have.get(k) ?? '', wake: 'button', prefetch: true, cap });
       if (subs && f.subs) subOf.set(k, f.subs);
       if (k === skip) continue;
-      parts.push({ page: f.page, sub: 0, subs: f.subs ?? 0, status: f.body ? 200 : 304, etag: f.etag, pageId: f.pageId, body: f.body, act: f.act ?? '' });
+      parts.push({ page: f.page, sub: 0, subs: f.subs ?? 0, status: f.body ? 200 : 304, etag: f.etag, pageId: f.pageId, body: f.body, act: f.act ?? '', enc: f.enc ?? '', crc: f.crc ?? '', field: f.field ?? '' });
       if (!f.body) this.stats.batchUnchanged++;
     }
     if (subs) {
@@ -1793,7 +1904,7 @@ export class Devices {
           await new Promise((r) => setImmediate(r));
           const f = this.frame(d, p, { page: k, sub: j, fmt, rot, etag: have.get(`${k}.${j}`) ?? '', wake: 'button', prefetch: true, cap });
           if (f.sub !== j) continue;
-          parts.push({ page: f.page, sub: j, subs: f.subs, status: f.body ? 200 : 304, etag: f.etag, pageId: f.pageId, body: f.body, act: '' });
+          parts.push({ page: f.page, sub: j, subs: f.subs, status: f.body ? 200 : 304, etag: f.etag, pageId: f.pageId, body: f.body, act: '', enc: f.enc ?? '', crc: f.crc ?? '', field: f.field ?? '' });
           if (!f.body) this.stats.batchUnchanged++;
         }
       }
@@ -1862,6 +1973,15 @@ export class Devices {
   // ================================================================ Spieler & Spielleitung
   mine(pid) { return [...this.byId.values()].filter((d) => d.player === pid && !d.revoked).sort((a, b) => a.created - b.created); }
 
+  /** ab 1.6.0: Kälte am Gerät (X-Diag tc = Akku-Temperatur in Zehntel °C, cl = Kälte-Stufe der Firmware) */
+  coldView(d) {
+    const kv = d?.kv;
+    if (!kv || !Number.isFinite(kv.tc)) return null;
+    const c = Math.round(kv.tc) / 10;
+    const lvl = Number.isFinite(kv.cl) ? kv.cl : c < 0 ? 2 : c < 10 ? 1 : 0;
+    return { c, level: lvl, text: lvl >= 2 ? 'Frost: nur volle Bilder, Anzeige träge' : lvl === 1 ? 'Kalt: nur volle Bilder (keine Teilbilder)' : '' };
+  }
+
   view(d) {
     const fc = Number.isFinite(d.battery) ? batteryForecast(d.bh, this.now()) : null;
     return {
@@ -1875,6 +1995,8 @@ export class Devices {
       // (otaErr nur, solange das Gerät die Version noch nicht hat)
       wake: this.wakeView(d), otaErr: d.otaErr && !(d.otaErr.v && d.fw && cmpVersion(d.fw, d.otaErr.v) >= 0) ? { at: d.otaErr.at, v: d.otaErr.v, of: d.otaErr.of, why: d.otaErr.why } : null,
       ptest: { requested: Number.isFinite(d.ptReq) && this.now() - d.ptReq < PTEST_REQ_MS ? d.ptReq : null, last: d.ptRes ?? null },
+      // ab 1.6.0: Takt bei schwachem Akku gestreckt (Faktor, 1 = nein), Kälte (Temperatur des Akkus in °C, Stufe)
+      fw16: fw16(d), stretch: fw16(d) ? batteryStretch(d.battery, this.charging(d)) : 1, cold: this.coldView(d),
     };
   }
   /** Ansicht für den Besitzer: dazu die WLAN-Verwaltung (SSIDs am Gerät, Aufträge – nie Passwörter) */
@@ -1974,6 +2096,10 @@ export class Devices {
       geraeteEinstellungen: {
         teilaktualisierung: live.filter((d) => optOf(d).partial).length, diashow: live.filter((d) => optOf(d).slide).length,
         graustufenAus: live.filter((d) => !optOf(d).gray).length, akkuWarnungAus: live.filter((d) => !optOf(d).lowBatt).length,
+        // ab 1.6.0: Tastenschilder je Einstellung, Geräte mit bekannter Lage der Tasten, Grundlagen für Differenzbilder im Speicher
+        tastenschilder: Object.fromEntries(Object.keys(LABEL_MODES).map((k) => [k, live.filter((d) => optOf(d).labels === k).length])),
+        tastenLage: live.filter((d) => d.keyTab?.keys?.some((k) => k.pos)).length,
+        differenzGrundlagen: { anzahl: this.bases.size, kByte: Math.round(this.bases.bytes / 1024) },
         // ab 1.4.0: Update-Fenster je Gerät, erzwungene Updates, Geräte mit WLAN-Verwaltung aus dem Spiel (nur Zählungen)
         updateFenster: Object.fromEntries(Object.keys(UPD_MODES).map((k) => [k, live.filter((d) => optOf(d).upd === k).length])),
         updateErzwungen: live.filter((d) => d.otaForce).length, wlanAusDemSpielBereit: live.filter((d) => this.wifiState(d).ok).length,
@@ -2019,7 +2145,7 @@ export class Devices {
         ruhewerte: d.kv ? { l1: d.kv.i1 ?? null, l2: d.kv.i2 ?? null, roh1: d.kv.r1 ?? null, roh2: d.kv.r2 ?? null, freiAb1: d.kv.f1 ?? null, freiAb2: d.kv.f2 ?? null, lightSleep: d.kv.ls ?? null } : null,
         tastenTabelle: d.keyTab ? {
           stand: d.keyTab.rev, quelle: d.keyTab.src ?? null, vorStunden: Math.round((t - (d.keyTab.at ?? t)) / 360_000) / 10, freiAb: d.keyTab.free ?? [0, 0],
-          zentren: (d.keyTab.keys ?? []).map((k) => ({ leiter: k.l, mv: k.mv, roh: k.raw ?? -1, wirkung: k.act })), ruhe: d.keyTab.idle ?? null,
+          zentren: (d.keyTab.keys ?? []).map((k) => ({ leiter: k.l, mv: k.mv, roh: k.raw ?? -1, wirkung: k.act, lage: k.pos ?? null })), ruhe: d.keyTab.idle ?? null,
           amGeraet: d.kv?.kr ?? null,
         } : null,
         einmessenAngefordert: keyCalPending(d, t),

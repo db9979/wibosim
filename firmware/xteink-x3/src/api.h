@@ -40,7 +40,26 @@ struct Frame {
   String jump;               // X-Jump: "p" Profil, "e" Ereignis – der Server hat eine andere Seite geschickt
   int wifi = -1;             // X-Wifi: offene WLAN-Aufträge aus dem Spiel
   String act;                // ab 1.5.0: X-Act „nonce/n/p/e“ – Aktionen dieser Seite je Taste (leer = keine)
+  // ab 1.6.0
+  uint8_t enc = 0;           // Art der Übertragung: 0 roh, 1 gepackt (rle), 2 Differenz (delta), 3 Differenz verworfen → voll
+  uint32_t wire = 0;         // Byte über die Leitung (Bild)
+  String field;              // X-Field: Uhr-Felder „k:x:y:w:h:s:f:t+…“ („-“ bzw. leer = keine)
+  uint32_t now = 0;          // X-Now: Uhrzeit des Servers (Sekunden seit 1970; 0 = nicht gesendet)
 };
+
+// ab 1.6.0: Uhr-Feld einer Seite (X-Field „k:x:y:w:h:s:f:t“, mehrere mit „+“): k 1 = Wochentag und Uhrzeit (t = Versatz der
+// Zeitzone in s), 2 = Countdown (t = Ziel in s seit 1970); Lage im Hochformat; s Schriftgröße, f Bits (1 weiß auf Schwarz,
+// 2 rechtsbündig); ns = kein Zustandsfeld auf diesem Bild (Tastenschild unten links)
+struct Field {
+  uint8_t k = 0, ns = 0, s = 2, f = 0;
+  int16_t x = 0, y = 0, w = 0, h = 0;
+  int32_t t = 0;
+};
+// X-Field lesen (ein Uhr-Feld je Seite reicht: Meldungen bzw. Briefing); leer/„-“ = keins
+Field parseField(const char *s);
+
+// ab 1.6.0: Fähigkeiten dieser Firmware (Kopfzeile X-Cap): Aktionen, gepackte Bilder, Differenzbilder, Uhr-Felder
+#define WIBO_CAPS "act,rle,delta,clk"
 
 // Graustufen nur, wenn am Gerät eine Wellenform gewählt und vom Server erlaubt ist; sonst „bw“
 bool grayMode();
@@ -95,6 +114,10 @@ struct Batch {
   // ab 1.5.0: Aktionen je Seite (7. Feld, „nonce/n/p/e“; leer = keine); acts = der Server hat das Feld geschickt
   char act[WIBO_CACHE_MAX_PAGES][28] = {{0}};
   bool acts = false;
+  // ab 1.6.0 (z=1): Uhr-Felder je Seite (wie X-Field; leer = keine), Byte über die Leitung, Differenzen verworfen
+  Field field[WIBO_CACHE_MAX_PAGES];
+  uint32_t wire = 0;
+  int deltaBad = 0;
 };
 // ab 1.4.0: wantSubs = auch die Unterseiten (subs=1; haveSub[p-1][k-1] = ETag der Kopie von Unterseite k der Seite p)
 Batch frames(const Settings &s, int skip, const String *have, int n, bool wantSubs = false, const String (*haveSub)[WIBO_SUB_MAX] = nullptr);

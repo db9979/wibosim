@@ -38,7 +38,7 @@ void Settings::load() {
   portalMin = p.getUChar("pmin", WIBO_PORTAL_AUTO_MIN);
   orient = p.getUChar("orient", WIBO_EPD_ORIENT) & 7;
   homeSecs = p.getULong("home", WIBO_HOME_AFTER_MS / 1000);
-  partial = p.getBool("pu", false);
+  partial = p.getBool("pu", true);  // ab 1.6.0 ab Werk an (der Server schickt die Einstellung mit jedem Bild)
   fullEvery = p.getUChar("pf", WIBO_PARTIAL_FULL_EVERY);
   slideMin = p.getUChar("ss", 0);
   battCrit = p.getUChar("bc", WIBO_BATT_CRIT);

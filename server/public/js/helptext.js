@@ -1817,7 +1817,7 @@ export const MANUAL = [
         [`${K('Einschaltknopf')} kurz oder 3 Minuten nichts`, 'Selbsttest beenden'],
       ] } },
       { h: 'Geräte-Einstellungen', badge: 'ab Firmware 1.3.0', text: 'Ebenfalls unter Einstellungen → Infomonitor → Gerät:', defs: [
-        ['Teilaktualisierung', 'Test: zeichnet nur geänderte Bereiche. Ab Werk aus.'],
+        ['Teilaktualisierung', 'zeichnet nur geänderte Bereiche. Ab Firmware 1.6.0 ab Werk an (vorher Test, ab Werk aus); unter 10 °C zeichnet das Gerät trotzdem nur volle Bilder.'],
         ['Diashow am Netzteil', 'blättert beim Laden alle paar Minuten weiter'],
         ['Akku-Warnung', 'Benachrichtigung ab 15 %'],
         ['Graustufen', 'erlauben oder immer schwarzweiß'],
@@ -1841,7 +1841,14 @@ export const MANUAL = [
         ['Updates installieren', '<b>Nachts</b> (Vorgabe, in der Nachtruhe; ohne Nachtruhe 1–5 Uhr; wartet ein Update schon zwei Tage, kommt es auch tagsüber), <b>Sofort</b> oder <b>Nur am Netzteil</b>. Bei „Nachts“ und „Nur am Netzteil“ nie während du das Gerät bedienst: erst 5 Minuten nach dem letzten Tastendruck und nur beim planmäßigen Abruf. „Sofort“ kommt beim nächsten Abruf, auch direkt nach einem Tastendruck.'],
         ['Volles Bild', 'mit Teilaktualisierung zeichnet das Gerät nach der gewählten Anzahl Bilder oder spätestens nach der gewählten Zeit wieder voll.'],
         ['Testmuster zeichnen', 'ein volles Bild und fünf Teilbilder. Bleiben Schatten oder Flecken, die Teilaktualisierung aus lassen. Die Zeiten stehen danach in der Diagnose.'],
-      ], note: 'Die Teilaktualisierung ist ein Test und am X3 noch nicht erprobt. Läuft ein Update nicht stabil, fällt das Gerät weiterhin von selbst zurück.' },
+      ], note: 'Bis Firmware 1.5 war die Teilaktualisierung ein Test; ab 1.6.0 ist sie ab Werk an und bleibt aus, wenn du sie selbst ausschaltest. Läuft ein Update nicht stabil, fällt das Gerät weiterhin von selbst zurück.' },
+      { h: 'Uhr, Tastenschilder und schwacher Akku', badge: 'ab Firmware 1.6.0', defs: [
+        ['Uhr und Countdown', 'die Uhrzeit oben rechts auf „Meldungen“ und der Countdown bis zur Eröffnung im Morgen-Briefing (unter einer Stunde) laufen am Gerät ohne WLAN weiter: solange es wach ist und am Netzteil jede Minute, auf Akku beim nächsten planmäßigen Aufwachen. Nur mit Teilaktualisierung.'],
+        ['Tastenschilder', 'kleine schwarze Schilder am Bildrand direkt neben den Knöpfen. Auf Seiten mit Aktionen (Tagestipp, Abstimmungen) steht dort, was die Taste tut; nach einem Druck auf den Einschaltknopf auf Wunsch auch die normale Belegung. Einstellung unter Gerät: aus, nur bei Aktionen oder auch nach dem Aufwecken (Vorgabe).'],
+        ['Lage der Tasten', 'die Einmessung fragt die Tasten der Reihe nach ab: links am Rand, rechts am Rand, unten von links nach rechts. Bei älteren Einmessungen die Lage unter Gerät → Tasten je Taste wählen. Ohne Lage gibt es keine Schilder, nur die Textzeile mit den Tasten.'],
+        ['Akku schwach', `unter 20 % holt das Gerät nur halb so oft ein neues Bild, unter 10 % nur noch ein Viertel so oft (höchstens alle 4 Stunden). Am Netzteil wieder normal. Beim Gerät steht dann „Akku schwach: Takt gestreckt“.`],
+        ['Kälte', 'unter 10 °C (Messwert am Akku) zeichnet das Gerät nur volle Bilder, unter 0 °C steht „Frost“ in der Diagnose: das Display reagiert dann träge.'],
+      ], note: 'Bilder kommen gepackt oder nur als Unterschied zum vorigen Bild – meist ein Drittel bzw. unter 2 % der bisherigen Datenmenge. Das Gerät prüft jedes Bild über eine Prüfsumme und holt bei einem Fehler das ganze Bild.' },
       { h: 'Aufwachen und Update-Probleme', badge: 'ab Firmware 1.3.1', text: 'Unter Einstellungen → Infomonitor → Übersicht steht bei jedem Gerät, wie oft es in den letzten 24 Stunden aufgewacht ist und warum. Den Verlauf über 7 Tage zeigt der Reiter Diagnose.', defs: [
         ['Zeitgeber', 'das Gerät kam von selbst zum geplanten Abruf. Am Akku sollte fast jeder Abruf so kommen.'],
         ['Knopf', 'du hast eine Taste oder den Einschaltknopf gedrückt.'],

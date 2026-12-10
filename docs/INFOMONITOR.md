@@ -495,6 +495,21 @@ das WLAN läuft aber parallel zum Zeichnen – die Wachzeit sinkt um ≈ 3 s (�
 kommt nur bei echter Änderung dazu (≈ 0,02 mAh). Funk ohne Stromsparpausen erhöht den Strom zwischen zwei Paketen, verkürzt
 aber die Zeit mit WLAN; insgesamt geschätzt neutral bis günstiger.
 
+**Ab 1.6.0** (Schätzung wie oben; gemessen sind nur die Datenmengen): Die gespeicherte Adresse spart die DHCP-Runde, je nach
+Router etwa 0,3–1,5 s WLAN (angenommen 0,8 s ≈ 0,02 mAh je Aufwachen). Ein neues Bild kommt gepackt mit ≈ 15 statt 52 KB
+bzw. als Differenz mit ≈ 1 KB: bei ≈ 100 KB/s über TLS ≈ 0,35–0,5 s weniger Funk (≈ 0,01 mAh) je geänderter Seite.
+
+| Aufwachen | 1.3.2 … 1.5.0 | ab 1.6.0 |
+|---|---|---|
+| angezeigte Seite unverändert (304), übrige unverändert | ≈ 0,16 mAh | WLAN ≈ 3,4 s → **≈ 0,14 mAh** |
+| angezeigte Seite neu | ≈ 0,19 mAh | Differenz statt 52 KB → **≈ 0,16 mAh** |
+| je weitere geänderte Seite (Sammelabruf) | ≈ 0,0125 mAh | **≈ 0,002 mAh** |
+
+Damit etwa 10–15 % weniger je Aufwachen; „Nach Börsenzeit, Seite Markt“ ≈ 110 statt 128 mAh je Woche (**etwa 6 Wochen**),
+„Akku schonen“ ≈ 43 mAh je Woche (**etwa 15 Wochen**). Unter 20 % Akku halbiert der gestreckte Takt die Abrufe, unter 10 %
+viertelt er sie – die letzten 20 % reichen damit etwa doppelt so lange. Die Uhr am Netzteil kostet nur Netzstrom; auf Akku
+weckt sie nicht zusätzlich. Ein Minuten-Teilbild am Netzteil ≈ 0,3 s × 25 mA.
+
 Mit nur einer Seite entfällt der Zwischenspeicher-Anteil (≈ 0,11 mAh je Aufwachen). Ein Tastendruck kostet ab 1.2.0 mit
 frischer Kopie nur das Zeichnen (≈ 0,01–0,02 mAh), ohne Kopie etwa 0,1 mAh (Neuverbinden und Abruf) – bis 1.1.2 waren es
 etwa 0,1 mAh plus 30 s wach mit WLAN. Schwaches WLAN, `https` mit langem TLS-Handshake
@@ -731,7 +746,7 @@ Rückkehr zu Seite 1 („Seite halten“) gilt während der Diashow nicht.
 
 ### Teilaktualisierung (Test)
 
-Ab Werk **aus**. Eingeschaltet merkt sich das Gerät das zuletzt gezeigte Bild im Flash (`/shown.bin`, 52 KB) und vergleicht
+Bis Firmware 1.5 ab Werk **aus**, ab 1.6.0 ab Werk **an** (siehe „Ab Firmware 1.6.0“). Eingeschaltet merkt sich das Gerät das zuletzt gezeigte Bild im Flash (`/shown.bin`, 52 KB) und vergleicht
 das neue Zeile für Zeile. Gezeichnet wird nur das Rechteck der geänderten Zeilen (in Spalten auf 8 Pixel gerundet) über das
 UC81xx-Teilfenster (Befehle 0x91 Teilmodus an, 0x90 Fenster, 0x92 aus). Ein volles Bild kommt nach N Teilbildern (Vorgabe 10),
 nach der Nachtruhe, nach jedem lokalen Bildschirm (Fehler, Einrichtung, Ausgeschaltet …), wenn mehr als 60 %
@@ -926,6 +941,141 @@ Statistik: `stats.acts` (gespeichert) und `stats.actsRejected` (abgelehnt) im Ad
   → „Anzeige war veraltet“ statt einer falschen Abgabe)?
 - Raster und Hellgrau in den Kursbildern auf dem echten Panel (siehe „Flächen in Kursbildern“): Moiré, Lesbarkeit der Linie,
   Geisterbilder bei Teilaktualisierung.
+
+## Ab Firmware 1.6.0: schneller, sparsamer, Uhr ohne WLAN, Tastenschilder
+
+Alles Neue verhandelt das Gerät mit dem Server: Die Firmware schickt `X-Cap: act,rle,delta,clk` (Aktionen, gepackte
+Bilder, Differenzbilder, Uhr-Felder). Ohne diese Kennungen bzw. mit älterer Firmware (`X-Firmware` < 1.6.0) bleibt alles wie
+bisher – gleiche Bilder, gleiche Kopfzeilen, gleicher Takt. Das RTC-Format wechselt auf „WB06“ (nach dem Update beginnt das
+Gerät mit leerem RTC-Stand; die Kopien im Flash bleiben gültig).
+
+### Schneller ins WLAN: gespeicherte Adresse
+
+Neben Netz, Kanal und Zugangspunkt merkt sich das Gerät im RTC-Speicher die Adresse aus dem DHCP (IP, Gateway, Netzmaske, zwei
+DNS-Server). Beim nächsten Schnellstart mit **demselben Netz und demselben Zugangspunkt** setzt es sie fest (`WiFi.config`)
+und spart die DHCP-Runde. Die Adresse gilt höchstens 12 Stunden (`WIBO_LEASE_S`), danach wieder DHCP und neu merken. Klappt
+der Schnellstart mit der gespeicherten Adresse nicht – oder kommt danach keine Verbindung zum Server zustande –, verwirft
+das Gerät sie und versucht es **einmal** mit DHCP. Suche und andere Netze laufen immer über DHCP. `X-Diag wi` meldet die Art
+(0 DHCP, 1 gespeicherte Adresse, 2 Rückfall auf DHCP); die WLAN-Zeit steht wie bisher in `wm`.
+
+### Gepackte Bilder und Differenzbilder
+
+Nur Format `bw` (Schwarzweiß, 52 272 Byte); Graustufen bleiben ungepackt.
+
+- **Gepackt (`X-Enc: rle`)**: PackBits auf den Bytes der Ebene (Kopfbyte 0…127 = so viele + 1 Byte wörtlich, 129…255 =
+  nächstes Byte 257 − n mal). Das Gerät entpackt im Datenstrom direkt in den 52-KB-Puffer, kein zweiter Puffer, keine
+  Bibliothek (`src/codec.cpp`, ≈ 100 Zeilen).
+- **Differenz (`X-Enc: delta`, `X-Base: <etag>`)**: Hat das Gerät eine Kopie (ETag in `If-None-Match` bzw. `X-Have`), schickt
+  der Server nur die geänderten Zeilen: Kopf y0 und n (je u16 LE), dann PackBits von alt XOR neu über diese Zeilen. Der Server
+  hält dafür je Gerät und Seite das zuletzt gesendete Bild (gepackt) vor, höchstens 8 MB insgesamt und 12 Stunden
+  (`eink/codec.js` BaseStore; am längsten nicht genutzte zuerst raus). Ist die Differenz größer als das gepackte Bild, kommt das
+  gepackte.
+- **Prüfsumme**: `X-Img-Crc` = CRC-32 (wie zlib) über die entpackte neue Ebene. Passt sie nicht (falsche Basis, Übertragung),
+  verwirft das Gerät die Kopie und holt das volle Bild (ohne `If-None-Match`); im Sammelabruf wird die Seite beim nächsten Mal
+  voll geholt. `X-Diag ze` (0 roh, 1 gepackt, 2 Differenz, 3 Differenz verworfen) und `zb` (Byte über die Leitung).
+- **ETag und Bild-Hash** beziehen sich immer auf das ungepackte Bild. Der **Flash-Zwischenspeicher bleibt ungepackt**: das
+  Zeichnen aus dem Flash (Blättern ohne WLAN) braucht kein Entpacken, die Prüfsumme der Datei bleibt wie bisher, die Kopie ist
+  direkt Basis für die nächste Differenz, und Platz ist genug (12 Seiten samt Unterseiten passen).
+- Sammelabruf mit `z=1`: je Zeile zusätzlich `<enc> <crc> <felder>` (`-` = keine).
+
+Gemessen mit `server/scripts/einkgroessen.mjs` (alle 29 Seiten eines frischen Spielstands, Format bw):
+
+| | Byte je Seite | Anteil |
+|---|---|---|
+| ungepackt (bis 1.5.0) | 52 272 | 100 % |
+| gepackt, Mittel (Spanne) | ≈ 15 000 (7 300 Rangliste … 23 900 Konjunktur) | ≈ 29 % (14–46 %) |
+| Differenz nach 7 Minuten (Akkustand, Uhrzeit, Kurse geändert), Mittel | ≈ 820 (750 … 1 600) | ≈ 1,6 % |
+
+Rechenzeit am Server je Bild (Node, ein Kern): packen ≈ 0,2 ms, Differenz ≈ 0,15 ms, CRC ≈ 0,02 ms. Entpacken und Differenz
+anwenden prüft `firmware/xteink-x3/test/host_codec.sh` auf dem Rechner gegen Beispieldaten des Servers (g++).
+
+### Uhr und Countdown ohne WLAN
+
+Seiten beschreiben ein kleines Feld, das die Firmware selbst weiterzählt (`X-Field: k:x:y:w:h:s:f:t`, mehrere mit `+`;
+Koordinaten im Hochformat wie das Zustandsfeld; `pages.js fieldsOf`):
+
+- `wh`: Wochentag und Uhrzeit oben rechts auf **Meldungen** („Mi 10:35“), `t` = Zeitzonen-Versatz in Sekunden.
+- `cd`: Countdown bis zur Eröffnung im **Morgen-Briefing** (im schwarzen Kasten, weiß auf schwarz), `t` = Ziel in Sekunden
+  seit 1970; die Firmware zählt nur unter einer Stunde („in 35 Min.“, wie der Server), darüber bleibt der Text des Servers.
+- `ns`: auf diesem Bild kein Zustandsfeld (Tastenschild unten links, siehe unten).
+- Nur ohne Meldungsband und ohne QR-Code (sonst ist der Seiteninhalt verkleinert und die Lage nicht fest).
+
+Die Uhrzeit kommt mit jedem Abruf als `X-Now` (Sekunden seit 1970, nach der Uhr des Servers); die Firmware merkt sich den
+Versatz zur eigenen Systemzeit, die im Tiefschlaf weiterläuft. Gezeichnet wird mit der eingebauten 5×7-Schrift (Größe 2 =
+12 × 16 Pixel; passt der Text nicht, eine Stufe kleiner) und **nur per Teilaktualisierung** (Teilaktualisierung an, nicht
+gestört, nicht zu kalt). Wann: solange das Gerät wach ist zu jedem Minutenwechsel; **am Netzteil** weckt es sich dafür jede
+Minute ohne WLAN (Teilbild aus dem Flash, dann weiterschlafen); **auf Akku** nur beim nächsten planmäßigen Aufwachen – kein
+zusätzliches Aufwachen. Die Kopie im Flash bleibt ohne Uhr; `X-Diag tk` zählt die nachgezeichneten Felder.
+
+### Kälte
+
+Den Temperaturfühler des Displays (UC8253, Befehl 0x40) kann die Firmware **nicht lesen**: Lesen über die Datenleitung ist
+am X3 nicht verdrahtet (die Leitung MISO gehört der SD-Karte, das Display wird nur beschrieben). Statt dessen zählt die
+Temperatur des Akku-Messchips BQ27220 (liegt im selben Gehäuse; `X-Diag tc`, schon seit 1.3.0). Unter **10 °C**
+(`WIBO_COLD_C10`) zeichnet das Gerät nur volle Bilder (keine Teilbilder, damit auch keine Uhr-Felder), unter **0 °C**
+(`WIBO_FROST_C10`) meldet es Stufe 2 („Frost“ im Spiel: Anzeige träge, Kontrast schwächer). Eine längere Wellenform bei
+Frost ist nicht eingebaut: die Werte dafür sind ohne Messung am Panel geraten; der Controller wählt seine eingebaute
+Wellenform ohnehin nach seinem eigenen Fühler. 1 °C Abstand beim Zurückschalten. `X-Diag cl` (0, 1, 2); Diagnose und Admin
+zeigen Temperatur und Stufe.
+
+### Teilaktualisierung ab Werk an
+
+Ab Firmware 1.6.0 ist die Teilaktualisierung **ab Werk an** (`X-Config pu=1`; die Firmware selbst nimmt bis zum ersten Abruf
+ebenfalls „an“). Schutz wie bisher: volles Bild nach N Teilbildern und spätestens nach der gewählten Zeit, nach der
+Nachtruhe, über 60 % Änderung, `pb=1` schaltet bei einem Fehler des Controllers bis zum Neustart ab, dazu neu: Kälte. Im
+Spiel abschaltbar; wer sie **selbst ausschaltet**, behält das (der Server merkt sich die Wahl, `opt.partialSet`). Einschränkung:
+Einstellungen, die vor Server 1.6.0 gespeichert wurden, enthalten „aus“ auch dann, wenn nur eine andere Einstellung geändert
+wurde – ein bewusstes Aus lässt sich davon nicht unterscheiden, es gilt deshalb die neue Vorgabe. Ältere Firmware: wie bisher
+ab Werk aus.
+
+### Takt bei schwachem Akku
+
+Nicht am Netzteil streckt der Server den Takt (`X-Refresh`): unter **20 %** doppelt so lang, unter **10 %** viermal so lang,
+höchstens bis 4 Stunden (längere Takte bleiben). Eilige Benachrichtigungen und die Nachtruhe gehen weiter vor. Am Netzteil
+sofort wieder normal. Im Spiel steht beim Gerät und in der Akku-Karte „Akku schwach: Takt gestreckt“; die Prognose rechnet
+weiter mit dem gemessenen Verbrauch (eher zu knapp). Nur für Firmware ab 1.6.0.
+
+### Tastenschilder am Bildrand
+
+Lage der Knöpfe am X3 (hochkant wie im Alltag, Bild 528 × 792 nach der Drehung; nach einem Foto, `eink/keylabels.js`
+`KEY_POS`): Einschaltknopf oben am Gehäuse rechts (≈ 85 % der Breite), eine Seitentaste links am Rand (≈ 11–34 % der Höhe),
+eine rechts am Rand (≈ 6–33 %), vier Tasten unter dem Display (zwei Wippen, Mitten bei ≈ 14, 45, 64 und 92 % der Breite).
+
+- **Einmessung nach Lage**: Ab 1.6.0 fragt die Einmessung der Reihe nach „die Taste links am Rand“, „rechts am Rand“, „unten
+  ganz links“, „unten zweite von links“, „unten dritte“, „unten ganz rechts“ und meldet je Taste die Lage mit
+  (`POST /api/device/keycal`, Feld `pos`: `rl`, `rr`, `b1`…`b4`). Ältere Einmessungen: im Spiel je Taste „Lage“ wählen.
+  Ohne bekannte Lage keine Schilder, nur die bisherige Textzeile.
+- **Schilder**: schwarzes Kästchen direkt am Rand neben dem Knopf (an den Seiten senkrecht beschriftet, mit Kerbe zum Rand),
+  unten 12 Pixel hoch, oben rechts „Neu laden 1 s“ am Einschaltknopf. Auf Seiten mit **Aktionen** (Tagestipp, Abstimmungen)
+  steht die Aktion der Taste (Weiter-Tasten: „steigt“/„dafür“, Zurück-Tasten: „fällt“/„dagegen“, dazu „1 s“ bzw. „3 s:
+  Enthaltung“). **Nach dem Aufwecken** (Abruf mit `X-Wake: button`) auf jeder Seite die normale Belegung (Weiter, Zurück,
+  Neu laden).
+- **Platz**: Der Seiteninhalt beginnt bei x = 26 (links und rechts), die Schilder liegen in 0…23 bzw. 505…528, oben in
+  0…12 (über der Kopfzeile, Text ab y ≈ 28), unten in 780…792 (unter der Fußzeile). Unten links weicht das Zustandsfeld
+  „Schläft · Einschaltknopf“ einem Schild (`X-Field ns`, die Firmware zeichnet dann auch kein „Tasten bereit“). Unter dem
+  QR-Code (unten rechts) kein Schild, seine Ruhezone bleibt frei.
+- **Drehung**: Bei `rot=ccw` oder „Um 180° drehen“ anders als ab Werk wandern die Schilder mit (links ↔ rechts, oben ↔ unten,
+  Lage gespiegelt); nur „Spiegeln“ tauscht links und rechts. Querformat (`rot=none`): keine Schilder.
+- **Einstellung** „Tastenschilder“ (Gerät): aus / nur bei Aktionen / auch nach dem Aufwecken (Vorgabe).
+- **Bildhash und „Nur bei echter Änderung“**: Die Schilder gehören zum Seitenmodell (Fußteil) und damit zum Hash und ETag.
+  Neue Schilder kommen immer an (der weiche 304 greift nicht, wenn das Gerät sie noch nicht hat). Wegfallende Schilder allein
+  sind keine wesentliche Änderung (`material`): Die Tastenhilfe nach dem Aufwecken verschwindet mit dem nächsten Bild, das
+  ohnehin kommt (spätestens nach 30 Minuten im Handel bzw. 2 Stunden) – sie erzwingt kein zusätzliches Neuzeichnen.
+
+### Am Gerät noch zu prüfen
+
+- Gespeicherte Adresse: Wie viel WLAN-Zeit spart sie wirklich (`wm` vorher/nachher)? Fällt sie bei Router-Neustart sauber auf
+  DHCP zurück (`wi=2`, danach wieder `wi=1`)?
+- Entpacken im Datenstrom: Zeit für gepackte Seiten und Differenzen (`fm`, `zb`, `ze`), freier Speicher (`hk`) beim Laden der
+  Basis aus dem Flash.
+- Uhr-Felder: Lage und Lesbarkeit der eingebauten Schrift im schwarzen Kasten des Briefings und oben rechts auf Meldungen;
+  Geisterbilder nach vielen Minuten-Teilbildern am Netzteil (volles Bild kommt weiter nach `pm` Minuten); Stromaufnahme des
+  Minuten-Weckers am Netzteil.
+- Kälte: Stimmt die Akku-Temperatur grob mit der Umgebung überein (Gerät lag eine Stunde im Kalten)? Sieht ein volles Bild
+  unter 0 °C brauchbar aus?
+- Teilaktualisierung ab Werk: Bleiben auf dem echten Panel nach Tagen Schatten? (Testmuster im Spiel.)
+- Tastenschilder: Passen die Lagen zum Gehäuse (Foto-Schätzung), auch nach „Um 180° drehen“? Sind 10-Pixel-Schrift unten und
+  die senkrechte Schrift an den Seiten lesbar? Lässt die Einmessung nach Lage sich ohne Anleitung durchlaufen?
 
 ## Bildformat
 
@@ -1130,6 +1280,8 @@ python3 firmware/xteink-x3/tools/ca.py root.crt   # schreibt src/ca_local.h (nic
 | `WIBO_PORTAL_AUTO_MIN` | 5 | Vorgabe: Einrichtungs-WLAN bei unbekanntem Standort (Minuten; auf der Einrichtungsseite 0–30) |
 | `WIBO_MAX_WIFI` | 5 | Anzahl speicherbarer WLANs |
 | `WIBO_WIFI_FAST_MS` | 6000 | Schnellstart mit dem zuletzt genutzten WLAN |
+| `WIBO_LEASE_S` | 43200 | ab 1.6.0: Adresse aus dem DHCP so lange fest weiterverwenden (0 = immer DHCP) |
+| `WIBO_COLD_C10` / `WIBO_FROST_C10` | 100 / 0 | ab 1.6.0: Kälte-Schwellen in Zehntel °C (Akku-Temperatur): darunter nur volle Bilder bzw. Stufe „Frost“ |
 | `WIBO_WIFI_CONNECT_MS` / `WIBO_WIFI_TRIES` | 10000 / 3 | je Netz nach der Suche / so viele Netze probieren |
 | `WIBO_NOTE_HOLD_MS` | 3000 | ab 1.3.0: „Weiter“ so lange halten = Meldung erledigt |
 | `WIBO_SELFTEST_HOLD_MS` / `WIBO_SELFTEST_TIMEOUT_MS` | 5000 / 180000 | „Zurück“ so lange halten = Selbsttest / Selbsttest endet nach so langer Ruhe |

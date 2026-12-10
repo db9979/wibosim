@@ -4,7 +4,7 @@
 #pragma once
 
 #ifndef WIBO_FW_VERSION
-#define WIBO_FW_VERSION "1.5.0"
+#define WIBO_FW_VERSION "1.6.0"
 #endif
 // Adresse des Spiels (z. B. https://boerse.example.org); leer = im Einrichtungs-WLAN eintragen
 #ifndef WIBO_SERVER_URL
@@ -268,6 +268,11 @@
 #ifndef WIBO_WIFI_SCAN_MS
 #define WIBO_WIFI_SCAN_MS 120
 #endif
+// ab 1.6.0: Adresse aus dem DHCP so lange (Sekunden) fest weiterverwenden – nur für das zuletzt genutzte Netz und denselben
+// Zugangspunkt; geht keine Verbindung zum Server, einmal mit DHCP und die Adresse verwerfen. 0 = immer DHCP
+#ifndef WIBO_LEASE_S
+#define WIBO_LEASE_S (12 * 3600)
+#endif
 // ab 1.3.2: 1 = Funk ohne Stromsparpausen, solange das WLAN an ist (schnellere Antworten, kürzere WLAN-Zeit insgesamt)
 #ifndef WIBO_WIFI_NO_PS
 #define WIBO_WIFI_NO_PS 1
@@ -291,12 +296,19 @@
 
 // ---------------------------------------------------------------- Teilaktualisierung (ab 1.3.0, Versuch)
 // Nur Bereiche neu zeichnen, die sich geändert haben (Partial-Fenster 0x90/0x91/0x92 des UC81xx). Ob der X3-Controller das
-// so kann, ist nicht erprobt: deshalb im Spiel abschaltbar und ab Werk AUS (kommt mit jedem Bild, Kopfzeile X-Config).
-// 0 = gar nicht einbauen.
+// so kann, ist nicht erprobt: deshalb im Spiel abschaltbar; ab Firmware 1.6.0 ab Werk AN (kommt mit jedem Bild, Kopfzeile
+// X-Config). 0 = gar nicht einbauen.
 #ifndef WIBO_PARTIAL
 #define WIBO_PARTIAL 1
 #endif
 // geänderter Anteil der Fläche, ab dem doch voll gezeichnet wird (Prozent)
+// ab 1.6.0: Kälte (Temperatur des Akku-Messchips in Zehntel °C): darunter nur volle Bilder bzw. Stufe „Frost“
+#ifndef WIBO_COLD_C10
+#define WIBO_COLD_C10 100
+#endif
+#ifndef WIBO_FROST_C10
+#define WIBO_FROST_C10 0
+#endif
 #ifndef WIBO_PARTIAL_MAX_PCT
 #define WIBO_PARTIAL_MAX_PCT 60
 #endif

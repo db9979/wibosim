@@ -2,6 +2,7 @@
 // Nur fiktive Spieldaten (keine echten Nachrichtenfeeds, keine E-Mail-Adressen oder anderen Personendaten außer
 // Spielernamen). Das Modell enthält alles, was auf dem Bild steht – sein Hash ist das ETag (eink/devices.js); die
 // Uhrzeit „Stand“ gehört nicht dazu, damit ein unverändertes Bild nicht neu übertragen wird.
+import { labelsSvg, bottomLeft } from './keylabels.js';
 import { tzParts, isTradingDate } from '../calendar.js';
 import { newsCat, NEWS_CATS } from '../../public/js/newscat.js';
 import { qrMatrix } from '../../public/js/qr.js';
@@ -361,7 +362,7 @@ function briefingModel(g, p, now, rest) {
     .map((i) => ({ when: hm(i.ts, tz), title: String(i.title).slice(0, 90), tag: CAL_TAG[i.kind] ?? '', mine: mine(i) }));
   let open;
   if (live) open = { title: marketStatus(g, now), countdown: '' };
-  else if (Number.isFinite(pv.openAt) && pv.openAt > now) open = { title: `Eröffnung ${sameDay(pv.openAt, now, tz) ? 'heute' : wd(pv.openAt, tz)} ${hm(pv.openAt, tz)}`, countdown: countdown(pv.openAt - now) };
+  else if (Number.isFinite(pv.openAt) && pv.openAt > now) open = { title: `Eröffnung ${sameDay(pv.openAt, now, tz) ? 'heute' : wd(pv.openAt, tz)} ${hm(pv.openAt, tz)}`, countdown: countdown(pv.openAt - now), at: pv.openAt };
   else open = { title: marketStatus(g, now), countdown: '' };
   return { rest: rest ?? null, day: dmy(dayTs, tz), live, open, idx, rows, more: syms.length - rows.length, news, dates };
 }
@@ -426,7 +427,7 @@ export function buildModel(g, p, id, ctx = {}) {
         : EVENT_PAGE_IDS.includes(id) ? eventModel(g, p, id, now) : MORE_PAGE_IDS.includes(id) || id === FAZIT_PAGE || id === AWARD_PAGE ? moreModel(g, p, id, now, ctx) : id === WIDGET_PAGE ? widgetModel(g, p, now) : readPage(id) ? readPage(id).model(g, p, now, ctx) : id === ACT_PAGE ? actModel(g, p, id, ctx) : id === 'bedienung' || id === 'gesten' ? { v: 1 } : tasksModel(g, p, now, ctx.memo);
   // Morgen-Briefing (auch als Nachtbild): Tagestipp des Prognose-Tippspiels; Tastenhinweise nur für fähige Geräte (actions.js)
   if (id === 'briefing') data.tip = actModel(g, p, id, ctx);
-  return { id, head: HEAD[id] ?? MORE_HEAD[id] ?? readPage(id)?.head ?? EVENT_HEAD[id] ?? (id === WIDGET_PAGE ? WIDGET_HEAD : id === ACT_PAGE ? ACT_HEAD : undefined), data, foot: { index: ctx.index ?? 1, count: ctx.count ?? PAGES.length, battery: Number.isFinite(ctx.battery) ? Math.round(ctx.battery / 5) * 5 : null, wifi: ctx.wifi ?? null, update: ctx.update ?? null, ...(ctx.sleep ? { sleep: true } : {}) } };
+  return { id, head: HEAD[id] ?? MORE_HEAD[id] ?? readPage(id)?.head ?? EVENT_HEAD[id] ?? (id === WIDGET_PAGE ? WIDGET_HEAD : id === ACT_PAGE ? ACT_HEAD : undefined), data, foot: { index: ctx.index ?? 1, count: ctx.count ?? PAGES.length, battery: Number.isFinite(ctx.battery) ? Math.round(ctx.battery / 5) * 5 : null, wifi: ctx.wifi ?? null, update: ctx.update ?? null, ...(ctx.sleep && !bottomLeft(ctx.keys) ? { sleep: true } : {}), ...(ctx.keys ? { keys: ctx.keys } : {}) } };
 }
 
 // ---------------------------------------------------------------- SVG-Bausteine
@@ -470,6 +471,31 @@ function fitBody(body, y0, design, bottom) {
   return `<g transform="${tf}">${body}</g>`;
 }
 /**
+ * Felder, die die Firmware ab 1.6.0 ohne WLAN selbst weiterzählt (X-Field, nur für Geräte mit X-Cap „clk“ und eingeschalteter
+ * Teilaktualisierung): Uhrzeit oben rechts auf „Meldungen“ (wh = Wochentag und Uhrzeit) und der Countdown bis zur Eröffnung
+ * im Morgen-Briefing (cd, nur unter einer Stunde; darüber bleibt der Text des Servers stehen). Koordinaten im Hochformat
+ * (528 × 792) wie SLEEP_FIELD; s = Schriftgröße der eingebauten Schrift (2 = 12 × 16 Pixel je Zeichen), f = Bits
+ * (1 weiß auf Schwarz, 2 rechtsbündig), t = Ziel in Sekunden seit 1970 (cd) bzw. Zeitzonen-Versatz in Sekunden (wh).
+ * Dazu ns = kein Zustandsfeld auf diesem Bild (Tastenschild unten links, keylabels.js).
+ * Nur ohne Band und ohne QR-Code: dann ist der Seiteninhalt nicht verkleinert und die Lage fest.
+ * @returns {{k: string, x: number, y: number, w: number, h: number, s: number, f: number, t: number}[]}
+ */
+export function fieldsOf(m, now, tzOffsetS) {
+  if (!m) return [];
+  // Tastenschild unten links (keylabels.js): dort kein Zustandsfeld – die Firmware zeichnet „Tasten bereit“ dann nicht
+  const out = bottomLeft(m.foot?.keys) ? [{ k: 'ns', x: 0, y: 0, w: 0, h: 0, s: 0, f: 0, t: 0 }] : [];
+  if (m.band || m.foot?.qr) return out;
+  if (m.id === 'meldungen' && m.data?.clock) out.push({ k: 'wh', x: RX - 110, y: 26, w: 110, h: 22, s: 2, f: 2, t: tzOffsetS });
+  const o = m.id === 'briefing' ? m.data?.open : null;
+  if (o?.countdown && Number.isFinite(o.at) && o.at > now) {
+    const w = Math.max(132, Math.ceil(textWidth(o.countdown, 18, { weight: 600 })) + 4);
+    out.push({ k: 'cd', x: RX - 12 - w, y: 82, w, h: 34, s: 2, f: 3, t: Math.floor(o.at / 1000) });
+  }
+  return out;
+}
+/** X-Field: Felder als „k:x:y:w:h:s:f:t“, mehrere mit „+“ verbunden (leer = keine) */
+export const fieldHeader = (list) => list.map((x) => [x.k, x.x, x.y, x.w, x.h, x.s, x.f, x.t].join(':')).join('+');
+/**
  * Zustandsfeld (ab Firmware 1.3.2, foot.sleep): fester Bereich unten links unter „Stand“ (x 20…229, y 775…791 im Hochformat,
  * SLEEP_FIELD). Der Server zeichnet dort immer „Schläft · Einschaltknopf“ mit einem Mond (Vektor) – so zeigt das Bild im
  * Tiefschlaf den richtigen Zustand. Ist am Gerät die Teilaktualisierung an, überschreibt die Firmware nur dieses Feld mit
@@ -512,7 +538,7 @@ function frame(m, body, stand, lay = { qr: null, design: 744, bottom: 744 }) {
     ${Ln(PX, 53, RX, 53, K, 2)}
     ${m.band ? bandSvg(m.band, body, lay.design, lay.bottom) : fitBody(body, 56, lay.design, lay.bottom)}
     ${f.update ? T(PX, 744, f.update, { size: 14, w: 600, c: K }) : ''}${f.wifi ? T(fr, 744, f.wifi, { size: 14, c: D, a: 'end' }) : ''}${T(PX, 770, standTxt, { size: 16, c: D })}${dots.join('')}${T(fr, 770, akku, { size: 16, c: D, a: 'end' })}
-    ${qr ? qr.svg : ''}${f.sleep ? sleepSvg() : ''}
+    ${qr ? qr.svg : ''}${f.sleep ? sleepSvg() : ''}${f.keys ? labelsSvg(f.keys, { K, WH }) : ''}
   </svg>`;
 }
 
@@ -1076,7 +1102,7 @@ export function withNotes(g, p, id, ctx = {}) {
     const items = st.live.slice(0, 8).map((x) => ({ id: x.id, when: when(x.ts, now, tz), tag: noteTag(x.cat), title: x.title, text: x.text, fresh: open.has(x.id), urgent: !!x.urgent }));
     const nm = {
       id, head: 'Benachrichtigungen', data: { fresh: st.open.length, items, older: Math.max(0, st.live.length - items.length) },
-      foot: { index: ctx.index ?? 1, count: ctx.count ?? 4, battery: Number.isFinite(ctx.battery) ? Math.round(ctx.battery / 5) * 5 : null, wifi: ctx.wifi ?? null, update: ctx.update ?? null, ...(ctx.sleep ? { sleep: true } : {}) },
+      foot: { index: ctx.index ?? 1, count: ctx.count ?? 4, battery: Number.isFinite(ctx.battery) ? Math.round(ctx.battery / 5) * 5 : null, wifi: ctx.wifi ?? null, update: ctx.update ?? null, ...(ctx.sleep && !bottomLeft(ctx.keys) ? { sleep: true } : {}), ...(ctx.keys ? { keys: ctx.keys } : {}) },
     };
     const q = qrLink(p, id, nm.data);
     if (q) nm.foot.qr = q;

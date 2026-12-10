@@ -212,6 +212,10 @@ bool storePlane(int page, const Meta &m, const uint8_t *plane) {
   return ok;
 }
 
+void drop(int page) {
+  if (mounted && valid(page)) rm(path(page));
+}
+
 void wipe(int keep) {
   if (!mounted) return;
   for (int p = 1; p <= WIBO_CACHE_MAX_PAGES; p++)

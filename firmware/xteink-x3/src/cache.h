@@ -46,6 +46,8 @@ bool storePlane(int page, const Meta &m, const uint8_t *plane);
 // alle Kopien löschen (andere Seitenauswahl, Ausrichtung, Abmelden, Werksreset); keep = diese Seite behalten (ab 1.3.2
 // ohne sie neu zu schreiben)
 void wipe(int keep = 0);
+// ab 1.6.0: Kopie einer Seite löschen (Differenz passte nicht dazu)
+void drop(int page);
 // ab 1.3.2: Anzahl gültiger Kopien der Seiten 1…pages (nur Köpfe lesen; für X-Diag cv)
 int count(int pages);
 // Kennung der Seitenauswahl, zu der die gespeicherten Seiten gehören (übersteht auch einen Neustart; "" = unbekannt)

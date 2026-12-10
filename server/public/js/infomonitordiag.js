@@ -42,11 +42,14 @@ function devOptsHtml(d) {
   if (!o) return '';
   const id = esc(d.id);
   return `<section class="eink-card soft"><h3>Geräte-Einstellungen</h3>
-    <div class="ek-opt"><label class="check"><input type="checkbox" data-ek-opt="partial" data-id="${id}" ${o.partial ? 'checked' : ''}> Teilaktualisierung (Test)</label>
+    <div class="ek-opt"><label class="check"><input type="checkbox" data-ek-opt="partial" data-id="${id}" ${o.partial ? 'checked' : ''}> Teilaktualisierung${d.fw16 ? '' : ' (Test)'}</label>
       <label class="ek-field">volles Bild alle <select data-ek-opt="fullEvery" data-id="${id}" aria-label="Volles Bild alle">${opts(FULL, o.fullEvery, (v) => `${v} Bilder`)}</select></label>
       ${d.fw14 && Number.isFinite(o.fullMin) ? `<label class="ek-field">oder spätestens nach <select data-ek-opt="fullMin" data-id="${id}" aria-label="Volles Bild spätestens nach">${opts(FULL_MIN, o.fullMin, (v) => (v < 60 ? `${v} Minuten` : `${v / 60} ${v === 60 ? 'Stunde' : 'Stunden'}`))}</select></label>` : ''}
-      ${why('Zeichnet nur die geänderten Bereiche neu (weniger Flackern). Am X3 noch nicht erprobt – sieht das Bild danach fleckig oder unvollständig aus, wieder ausschalten. Nach der Nachtruhe und nach einem Hinweisbild zeichnet das Gerät immer voll; ab Firmware 1.4.0 auch nach der gewählten Zeit, damit sich kein Schatten festsetzt. Ab Firmware 1.3.0.')}
+      ${d.fw16 ? why('Ab Firmware 1.6.0 ab Werk an: Das Gerät zeichnet nur die geänderten Bereiche neu (weniger Flackern, weniger Strom) und hält Uhrzeit und Countdown ohne WLAN aktuell. Ein volles Bild kommt weiter nach der gewählten Zahl von Bildern bzw. Minuten, nach der Nachtruhe und bei Kälte (unter 10 °C nur volle Bilder). Sieht das Bild fleckig aus, hier ausschalten – das bleibt dann so.') : ''}
+      ${d.fw16 ? '' : why('Zeichnet nur die geänderten Bereiche neu (weniger Flackern). Am X3 noch nicht erprobt – sieht das Bild danach fleckig oder unvollständig aus, wieder ausschalten. Nach der Nachtruhe und nach einem Hinweisbild zeichnet das Gerät immer voll; ab Firmware 1.4.0 auch nach der gewählten Zeit, damit sich kein Schatten festsetzt. Ab Firmware 1.3.0.')}
       ${ptestHtml(d)}</div>
+    ${d.fw16 ? `<div class="ek-opt"><label class="ek-field">Tastenschilder <select data-ek-opt="labels" data-str="1" data-id="${id}" aria-label="Tastenschilder">${Object.entries(LABELS).map(([k, l]) => `<option value="${k}" ${o.labels === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+      ${why('Kleine schwarze Schilder am Bildrand direkt neben den Knöpfen: auf Seiten mit Aktionen (Tagestipp, Abstimmungen) was die Taste dort tut, auf Wunsch nach einem Druck auf den Einschaltknopf auch die normale Belegung (Weiter, Zurück, Neu laden). Dafür muss die Lage jeder Taste bekannt sein – ab Firmware 1.6.0 fragt die Einmessung danach, sonst unter „Tasten“ je Taste wählen. Ab Firmware 1.6.0.')}</div>` : ''}
     <div class="ek-opt"><label class="check"><input type="checkbox" data-ek-opt="slide" data-id="${id}" ${o.slide ? 'checked' : ''}> Diashow am Netzteil</label>
       <label class="ek-field">alle <select data-ek-opt="slideMin" data-id="${id}" aria-label="Diashow alle">${opts(SLIDE, o.slideMin, (v) => `${v} ${v === 1 ? 'Minute' : 'Minuten'}`)}</select></label>
       ${why('Solange das Gerät lädt (am USB), blättert es von selbst durch die Seiten – aus dem Speicher des Geräts. Auf Akku und in der Nachtruhe nie.')}</div>
@@ -58,6 +61,7 @@ function devOptsHtml(d) {
 }
 
 const ACTS = { N: 'Weiter', P: 'Zurück', R: 'Neu laden', X: 'nichts' };
+const LABELS = { aus: 'aus', aktionen: 'nur bei Aktionen', wach: 'auch nach dem Aufwecken' };
 const SRC = { geraet: 'am Gerät eingemessen', fern: 'von Hand gesetzt', zurueck: 'zurückgesetzt' };
 
 /** Tasten einmessen, Zuordnung je Taste, Zurücksetzen (ab Firmware 1.3.1) */
@@ -75,12 +79,14 @@ function devKeysHtml(d) {
       <div class="eink-row"><button type="button" class="btn ghost small" data-ek="keycalstop" data-id="${id}">Anforderung zurücknehmen</button></div>`
       : `<div class="eink-row"><button type="button" class="btn small" data-ek="keycal" data-id="${id}">Tasten einmessen</button>${keys.length || (t?.free ?? []).some(Boolean) ? `<button type="button" class="btn ghost small" data-ek="keyreset" data-id="${id}">Einmessung zurücksetzen</button>` : ''}</div>`}
     ${why('Reagieren die Seitentasten nicht oder falsch, misst das Gerät sie selbst ein (ab Firmware 1.3.1): „Tasten einmessen“ wählen, dann am Gerät den <b>Einschaltknopf</b> drücken. Das Gerät holt die Bitte mit dem nächsten Bild und zeigt „Drücke jetzt Taste 1 von 6 …“: jede Seitentaste einmal etwa eine halbe Sekunde drücken, nach jedem Druck warten, bis sich die Anzeige erneuert. Einschaltknopf = fertig.', 'So funktioniert das Einmessen')}
-    ${keys.length ? `<div class="scroll-x ek-tscroll"><table class="ek-tbl ek-keytab"><thead><tr><th>Taste</th><th class="num">Leiter</th><th class="num">Zentrum</th><th>Wirkung</th></tr></thead><tbody>
+    ${keys.length ? `<div class="scroll-x ek-tscroll"><table class="ek-tbl ek-keytab"><thead><tr><th>Taste</th><th class="num">Leiter</th><th class="num">Zentrum</th><th>Wirkung</th>${k.positions ? '<th>Lage</th>' : ''}</tr></thead><tbody>
       ${keys.map((x, i) => `<tr><td data-l="Taste"><span class="badge-s ek-key">T${int(i + 1)}</span></td><td class="num" data-l="Leiter">${int(x.l)}</td>
         <td class="num" data-l="Zentrum">${n0(x.mv)} mV${x.raw >= 0 ? ` <span class="muted ek-raw">roh ${n0(x.raw)}</span>` : ''}</td>
-        <td data-l="Wirkung"><select data-ek-keyact="${i}" data-id="${id}" aria-label="Wirkung Taste ${int(i + 1)}">${Object.entries(ACTS).map(([v, l]) => `<option value="${v}" ${v === x.act ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></td></tr>`).join('')}
+        <td data-l="Wirkung"><select data-ek-keyact="${i}" data-id="${id}" aria-label="Wirkung Taste ${int(i + 1)}">${Object.entries(ACTS).map(([v, l]) => `<option value="${v}" ${v === x.act ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></td>${k.positions ? `
+        <td data-l="Lage"><select data-ek-keypos="${i}" data-id="${id}" aria-label="Lage Taste ${int(i + 1)}"><option value="">unbekannt</option>${k.positions.map((p) => `<option value="${esc(p.id)}" ${p.id === x.pos ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}</select></td>` : ''}</tr>`).join('')}
     </tbody></table></div>
     <p class="muted small">Frei ab <span class="num">${n0(t.free?.[0])} / ${n0(t.free?.[1])} mV</span> (Leiter 1 / 2). Mindestens eine Taste muss „Weiter“ und eine „Zurück“ sein.</p>
+    ${k.positions ? why('Die Lage am Gehäuse braucht das Gerät für die Tastenschilder am Bildrand. Ab Firmware 1.6.0 fragt die Einmessung die Tasten der Reihe nach ab (links am Rand, rechts am Rand, unten von links nach rechts) und trägt die Lage selbst ein; bei älteren Einmessungen hier wählen. Ohne Lage bleibt es bei der Textzeile mit den Tasten.', 'Wozu die Lage?') : ''}
     ${why('Die Nummern folgen den Leitern und der Spannung, nicht der Lage am Gerät – welche Taste welche ist, zeigt der Reiter „Diagnose“ (Tastendrücke, Spalte „Taste“).', 'Welche Taste ist welche?')}` : ''}
   </section>`;
 }
@@ -205,7 +211,7 @@ function kvHtml(kv) {
     ['Abruf', esc(ago(kv.at))],
     ['Akku', `<span class="num">${volt(kv.mv)}</span>`],
     ['Strom', `<span class="num">${n0(kv.ma)} mA</span>`],
-    ['Temperatur', `<span class="num">${temp(kv.tc)}</span>`],
+    ['Temperatur', `<span class="num">${temp(kv.tc)}</span>${kv.cl >= 2 ? ' <span class="badge-s halt">Frost: nur volle Bilder</span>' : kv.cl === 1 ? ' <span class="badge-s">kalt: nur volle Bilder</span>' : ''}`],
     ['WLAN', ms(kv.wm)], ['Laden', ms(kv.fm)], ['Zeichnen', ms(kv.dm)],
     ['Speicher frei', `<span class="num">${n0(kv.hk)} KB</span>`],
     ['Ruhe L1', `<span class="num">${n0(kv.i1)} mV</span>${Number.isFinite(kv.r1) ? ` <span class="muted">roh ${n0(kv.r1)}</span>` : ''}`],
@@ -279,6 +285,14 @@ export function onDevOptChange(e, reload) {
     const sel = [...document.querySelectorAll(`[data-ek-keyact][data-id="${CSS.escape(ka.dataset.id)}"]`)].sort((a, b) => a.dataset.ekKeyact - b.dataset.ekKeyact);
     api(`/api/eink/devices/${encodeURIComponent(ka.dataset.id)}`, { method: 'PATCH', body: { keys: { act: sel.map((s) => s.value) } } })
       .then(() => toast('Gespeichert – gilt beim nächsten Abruf des Geräts.', 'ok'), (ex) => { toast(ex.message, 'err'); reload(); });
+    return true;
+  }
+  const kp = e.target.closest('[data-ek-keypos]');
+  if (kp) {
+    // Lage je Taste (ab 1.6.0): alle Auswahlfelder dieses Geräts zusammen schicken
+    const sel = [...document.querySelectorAll(`[data-ek-keypos][data-id="${CSS.escape(kp.dataset.id)}"]`)].sort((a, b) => a.dataset.ekKeypos - b.dataset.ekKeypos);
+    api(`/api/eink/devices/${encodeURIComponent(kp.dataset.id)}`, { method: 'PATCH', body: { keys: { pos: sel.map((s) => s.value || null) } } })
+      .then(() => toast('Gespeichert – die Schilder erscheinen mit dem nächsten Bild.', 'ok'), (ex) => { toast(ex.message, 'err'); reload(); });
     return true;
   }
   const el = e.target.closest('[data-ek-opt]');

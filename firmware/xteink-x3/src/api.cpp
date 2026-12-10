@@ -10,6 +10,7 @@
 #include <mbedtls/sha256.h>
 
 #include "cache.h"
+#include "codec.h"
 #include "certs.h"
 #include "config.h"
 #include "epd.h"
@@ -41,7 +42,7 @@ struct Conn {
 };
 
 const char *kHeaders[] = {"ETag", "X-Refresh", "X-Page", "X-Pages", "X-Firmware-Target", "X-Update-Now", "X-Firmware-Version", "X-Firmware-Sha256", "X-Orient", "X-Home", "X-Rest", "X-Page-Id", "X-Page-Set", "X-Config", "X-Note", "X-Parts",
-                          "X-Sub", "X-Subs", "X-Fav", "X-Home-Page", "X-Jump", "X-Wifi", "X-Act"};
+                          "X-Sub", "X-Subs", "X-Fav", "X-Home-Page", "X-Jump", "X-Wifi", "X-Act", "X-Enc", "X-Img-Crc", "X-Base", "X-Field", "X-Now"};
 uint8_t grayChoice = 0;
 String extraDiag, extraKeys, extraRollback, extraActs, extraNets;
 
@@ -76,6 +77,9 @@ String q(const String &s) {
   for (char c : s) if (c >= 0x20 && c != '"' && c != '\\') o += c;
   return o + "\"";
 }
+
+bool skipBytes(WiFiClient *s, size_t n);
+bool skipStream(WiFiClient *s, int n) { return n <= 0 || skipBytes(s, (size_t)n); }
 
 // genau n Byte aus dem Datenstrom in die gerade offene Displayebene schreiben
 // n Byte aus dem Datenstrom lesen: ins Display (dst == nullptr) oder in den Speicher
@@ -140,6 +144,67 @@ bool toDisplay(HTTPClient &http, bool gray) {
   return ok;
 }
 
+// ab 1.6.0: gepacktes Bild (enc 1) bzw. Differenz (enc 2) aus dem Datenstrom (genau len Byte) entpacken – direkt in einen
+// 52-KB-Puffer, bei der Differenz in die Kopie aus dem Flash (baseKey, ETag baseEtag). Danach CRC-32 der Ebene prüfen.
+// Liefert den Puffer (malloc) oder nullptr; bad = Daten passen nicht (Prüfsumme, Basis fehlt) – der Datenstrom ist dann
+// trotzdem vollständig gelesen (die Verbindung bleibt nutzbar), außer read = false.
+uint8_t *receive(WiFiClient *s, int len, uint8_t enc, const char *crcHex, int baseKey, const char *baseEtag, bool &bad, bool &read) {
+  bad = false;
+  read = true;
+  uint32_t want = 0;
+  uint8_t *plane = nullptr;
+  if (!codec::parseHex32(crcHex, want) || len < (enc == 2 ? 4 : 1)) bad = true;
+  if (!bad && enc == 2) {
+    cache::Meta m;
+    plane = cache::load(baseKey, &m);
+    if (!plane || (baseEtag && *baseEtag && strcmp(m.etag, baseEtag) != 0)) bad = true;
+  } else if (!bad) {
+    plane = (uint8_t *)malloc(EPD_PLANE);
+    if (!plane) bad = true;
+  }
+  if (bad) {
+    if (plane) free(plane);
+    read = skipStream(s, len);
+    return nullptr;
+  }
+  codec::Unpack u;
+  static uint8_t buf[512];
+  size_t n = (size_t)len, got = 0;
+  uint8_t head[4];
+  if (enc == 1) u.begin(plane, EPD_PLANE, false);
+  uint32_t last = millis();
+  while (n) {
+    const size_t avail = s->available();
+    if (!avail) {
+      if (!s->connected() || millis() - last > kReadTimeoutMs) { read = false; break; }
+      hw::poll();
+      delay(2);
+      continue;
+    }
+    size_t k = s->read(buf, min(min(avail, sizeof(buf)), n));
+    if (!k) continue;
+    n -= k;
+    last = millis();
+    size_t off = 0;
+    while (enc == 2 && got < 4 && off < k) head[got++] = buf[off++];
+    if (enc == 2 && got == 4 && off > 0 && u.dst == nullptr) {
+      uint16_t y0, cnt;
+      if (!codec::deltaHead(head, EPD_H, y0, cnt)) u.err = true;
+      else u.begin(plane + (size_t)y0 * EPD_ROW, (size_t)cnt * EPD_ROW, true);
+    }
+    if (u.dst && off < k) u.feed(buf + off, k - off);
+  }
+  if (enc == 2 && got == 4 && !u.dst) u.err = true;
+  const bool ok = read && (u.done() || (enc == 2 && got == 4 && u.len == 0)) && codec::crc32(0, plane, EPD_PLANE) == want;
+  if (!ok) {
+    free(plane);
+    bad = read;
+    if (read) Serial.printf("[bild] %s passt nicht (Prüfsumme) – verworfen\n", enc == 2 ? "Differenz" : "gepacktes Bild");
+    return nullptr;
+  }
+  return plane;
+}
+
 // Schwarzweiß-Bild vom Server vollständig in den Speicher (52 KB); gezeichnet wird später (WLAN dann schon aus)
 uint8_t *load(HTTPClient &http) {
   const int len = http.getSize();
@@ -160,6 +225,26 @@ uint8_t *load(HTTPClient &http) {
 
 String fmtParams() { return String("fmt=") + (grayMode() ? "planes" : "bw") + "&rot=" + WIBO_ROT; }
 }  // namespace
+
+Field parseField(const char *s) {
+  Field out;
+  while (s && *s && *s != '-') {
+    char k[4] = {0};
+    int x, y, w, h, sz, fl;
+    long t;
+    if (sscanf(s, "%3[a-z]:%d:%d:%d:%d:%d:%d:%ld", k, &x, &y, &w, &h, &sz, &fl, &t) == 8) {
+      if (!strcmp(k, "ns")) out.ns = 1;
+      else if (!out.k && (!strcmp(k, "wh") || !strcmp(k, "cd")) && w > 0 && h > 0 && x >= 0 && y >= 0 && x + w <= 528 && y + h <= 792) {
+        out.k = k[0] == 'w' ? 1 : 2;
+        out.x = (int16_t)x; out.y = (int16_t)y; out.w = (int16_t)w; out.h = (int16_t)h;
+        out.s = (uint8_t)constrain(sz, 1, 3); out.f = (uint8_t)(fl & 3); out.t = (int32_t)t;
+      }
+    }
+    s = strchr(s, '+');
+    if (s) s++;
+  }
+  return out;
+}
 
 bool grayMode() { return grayChoice > 0; }
 void setGray(uint8_t lut) { grayChoice = lut <= kGrayLutCount ? lut : 0; }
@@ -285,7 +370,7 @@ Frame frameOnce(const Settings &s, int page, int sub, const String &etag, int ba
   if (extraRollback.length()) c->http.addHeader("X-Rollback", extraRollback);
   if (extraActs.length()) c->http.addHeader("X-Acts", extraActs);
   if (extraNets.length() && !prefetch) c->http.addHeader("X-Nets", extraNets);
-  c->http.addHeader("X-Cap", "act");  // ab 1.5.0: Aktionen per Taste (X-Act)
+  c->http.addHeader("X-Cap", WIBO_CAPS);  // ab 1.5.0: Aktionen per Taste (X-Act); ab 1.6.0: gepackt, Differenz, Uhr-Felder
   f.http = c->http.GET();
   if (f.http == 200 || f.http == 304) {
     f.refresh = c->http.header("X-Refresh").toInt();
@@ -299,6 +384,13 @@ Frame frameOnce(const Settings &s, int page, int sub, const String &etag, int ba
     f.config = c->http.header("X-Config");
     f.note = c->http.header("X-Note");
     f.act = c->http.header("X-Act");  // ab 1.5.0
+    // ab 1.6.0: Art der Daten, Prüfsumme, Basis der Differenz, Uhr-Felder, Uhrzeit des Servers
+    const String en = c->http.header("X-Enc");
+    const uint8_t enc = en == "rle" ? 1 : en == "delta" ? 2 : 0;
+    const String ic = c->http.header("X-Img-Crc"), base = c->http.header("X-Base");
+    f.field = c->http.header("X-Field");
+    f.now = (uint32_t)strtoul(c->http.header("X-Now").c_str(), nullptr, 10);
+    if (f.http == 200 && c->http.getSize() > 0) f.wire = (uint32_t)c->http.getSize();
     // ab 1.4.0
     f.subs = headerInt(c->http, "X-Subs");
     f.sub = f.subs >= 0 ? max(0, headerInt(c->http, "X-Sub")) : 0;
@@ -326,6 +418,30 @@ Frame frameOnce(const Settings &s, int page, int sub, const String &etag, int ba
     if (f.page < 1) f.page = 1;
     if (f.http == 304) f.result = NOT_MODIFIED;
     else if (grayMode()) f.result = (f.drawn = toDisplay(c->http, true)) ? OK : NET_ERROR;
+    else if (enc) {
+      // ab 1.6.0: gepackt bzw. Differenz zur Kopie im Flash – entpackt in den RAM, dann wie bisher in den Flash
+      bool bad = false, rd = true;
+      f.enc = enc;
+      uint8_t *pl = receive(c->http.getStreamPtr(), c->http.getSize(), enc, ic.c_str(), cache::key(page, sub), base.c_str(), bad, rd);
+      if (!pl) {
+        if (bad && enc == 2) f.enc = 3;  // Differenz passt nicht: frame() holt gleich das volle Bild
+        f.result = NET_ERROR;
+      } else if (toCache && f.pageId != "nacht" && cache::ready() && (f.sub == 0 || cache::freeBytes() >= (size_t)WIBO_SUB_MIN_FREE)) {
+        cache::Meta m;
+        strlcpy(m.etag, f.etag.c_str(), sizeof(m.etag));
+        strlcpy(m.id, f.pageId.c_str(), sizeof(m.id));
+        strlcpy(m.set, f.pageSet.c_str(), sizeof(m.set));
+        m.orient = epd::orient();
+        m.subs = (uint8_t)constrain(f.subs, 0, WIBO_SUB_MAX);
+        f.stored = cache::storePlane(cache::key(f.page, f.sub), m, pl);
+        if (f.stored) free(pl);
+        else f.plane = pl;
+        f.result = OK;
+      } else {
+        f.plane = pl;
+        f.result = OK;
+      }
+    }
     else if (toCache && f.pageId != "nacht" && cache::ready()) {
       if (c->http.getSize() != (int)EPD_PLANE) {
         Serial.printf("[bild] unerwartete Größe %d statt %u\n", c->http.getSize(), (unsigned)EPD_PLANE);
@@ -358,6 +474,13 @@ Frame frameOnce(const Settings &s, int page, int sub, const String &etag, int ba
 Frame frame(const Settings &s, int page, int sub, const String &etag, int battery, int rssi, const char *wake, bool toCache, bool prefetch) {
   const bool reused = pageConn && pageConnUsed;
   Frame f = frameOnce(s, page, sub, etag, battery, rssi, wake, toCache, prefetch);
+  // ab 1.6.0: Differenz passte nicht zur Kopie im Flash (Prüfsumme) → Kopie verwerfen, volles Bild holen
+  if (f.enc == 3) {
+    cache::drop(cache::key(page, sub));
+    f = frameOnce(s, page, sub, String(), battery, rssi, wake, toCache, prefetch);
+    if (f.enc == 0 || f.enc == 1) f.enc = 3;
+    return f;
+  }
   // Der Server kann eine wiederverwendete Verbindung inzwischen geschlossen haben (Leerlauf): einmal neu verbinden
   if (reused && f.http < 0) {
     Serial.println("[netz] Verbindung war geschlossen – neu verbinden");
@@ -418,7 +541,7 @@ Batch framesOnce(const Settings &s, int skip, const String *have, int n, bool wa
     pageConn->reuse = true;
   }
   Conn *c = pageConn;
-  if (!c->open(s.server + "/api/device/frames?skip=" + skip + (wantSubs ? "&subs=1" : "") + "&acts=1&" + fmtParams())) {
+  if (!c->open(s.server + "/api/device/frames?skip=" + skip + (wantSubs ? "&subs=1" : "") + "&acts=1&z=1&" + fmtParams())) {
     disconnect();
     return b;
   }
@@ -438,7 +561,7 @@ Batch framesOnce(const Settings &s, int skip, const String *have, int n, bool wa
   c->http.collectHeaders(kHeaders, sizeof(kHeaders) / sizeof(kHeaders[0]));
   c->http.addHeader("Authorization", "Bearer " + s.key);
   c->http.addHeader("X-Firmware", WIBO_FW_VERSION);
-  c->http.addHeader("X-Cap", "act");
+  c->http.addHeader("X-Cap", WIBO_CAPS);
   if (hv.length()) c->http.addHeader("X-Have", hv);
   b.http = c->http.GET();
   bool ok = b.http == 200;
@@ -447,19 +570,20 @@ Batch framesOnce(const Settings &s, int skip, const String *have, int n, bool wa
     const int total = c->http.getSize();
     WiFiClient *st = c->http.getStreamPtr();
     size_t used = 0;
-    char line[160];
+    char line[256];
     while (ok && total > 0 && used < (size_t)total) {
       if (!readLine(st, line, sizeof(line), used)) { ok = false; break; }
       // „<seite>[.<unterseite>] <status> <länge> <etag> <id>[ <unterseiten>[ <aktionen>]]“ (Unterseiten ab 1.4.0, nur mit
       // subs=1 oder acts=1; Aktionen ab 1.5.0 mit acts=1, „-“ = keine)
       int page = 0, sub = 0, status = 0, len = -1, subs = -1;
-      char etag[64] = {0}, id[20] = {0}, act[28] = {0};
+      char etag[64] = {0}, id[20] = {0}, act[28] = {0}, enc[8] = {0}, crc[12] = {0}, fld[72] = {0};
       char *sp = strchr(line, ' ');
       if (sp) *sp = 0;
       page = atoi(line);
       const char *dot = strchr(line, '.');
       if (dot) sub = atoi(dot + 1);
-      const int got = sp ? sscanf(sp + 1, "%d %d %63s %19s %d %27s", &status, &len, etag, id, &subs, act) : 0;
+      // ab 1.6.0 (z=1) dazu „<enc> <crc> <felder>“ („-“ = keine)
+      const int got = sp ? sscanf(sp + 1, "%d %d %63s %19s %d %27s %7s %11s %71s", &status, &len, etag, id, &subs, act, enc, crc, fld) : 0;
       if (got < 4 || len < 0 || used + (size_t)len > (size_t)total) { ok = false; break; }
       const bool mine = page >= 1 && page <= WIBO_CACHE_MAX_PAGES && (page != skip || sub > 0) && sub >= 0 && sub <= WIBO_SUB_MAX && strcmp(id, "nacht") != 0;
       if (mine && sub == 0 && subs >= 0) b.subs[page - 1] = (uint8_t)min(subs, WIBO_SUB_MAX);
@@ -467,12 +591,40 @@ Batch framesOnce(const Settings &s, int skip, const String *have, int n, bool wa
         b.acts = true;
         if (mine && sub == 0) strlcpy(b.act[page - 1], strcmp(act, "-") == 0 ? "" : act, sizeof(b.act[0]));
       }
+      if (got >= 9 && mine && sub == 0) b.field[page - 1] = parseField(fld);
+      const uint8_t ec = got >= 9 ? (strcmp(enc, "rle") == 0 ? 1 : strcmp(enc, "delta") == 0 ? 2 : 0) : 0;
+      if (status == 200) b.wire += (uint32_t)len;
       uint8_t *state = !mine ? nullptr : sub ? &b.subState[page - 1][sub - 1] : &b.state[page - 1];
       if (status == 304 && len == 0) {
         if (state) { *state = 1; b.same++; }
         continue;
       }
       const bool room = sub == 0 || cache::freeBytes() >= (size_t)WIBO_SUB_MIN_FREE;
+      if (status == 200 && ec && state && room) {
+        // ab 1.6.0: gepackt bzw. Differenz zur Kopie im Flash (Basis = ETag aus X-Have, geprüft über die Prüfsumme)
+        bool bad = false, rd = true;
+        uint8_t *pl = receive(st, len, ec, crc, cache::key(page, sub), nullptr, bad, rd);
+        if (!rd) { *state = 3; b.failed++; ok = false; break; }
+        used += len;
+        if (!pl) {
+          *state = 3;
+          b.failed++;
+          if (ec == 2) { b.deltaBad++; cache::drop(cache::key(page, sub)); }  // Kopie passt nicht: beim nächsten Mal voll
+          continue;
+        }
+        cache::Meta m;
+        strlcpy(m.etag, etag, sizeof(m.etag));
+        strlcpy(m.id, id, sizeof(m.id));
+        strlcpy(m.set, b.pageSet.c_str(), sizeof(m.set));
+        m.orient = epd::orient();
+        m.subs = sub == 0 && subs > 0 ? (uint8_t)min(subs, WIBO_SUB_MAX) : 0;
+        const bool okw = cache::storePlane(cache::key(page, sub), m, pl);
+        free(pl);
+        *state = okw ? 2 : 3;
+        if (okw) b.stored++;
+        else b.failed++;
+        continue;
+      }
       if (status == 200 && len == (int)EPD_PLANE && state && room) {
         cache::Meta m;
         strlcpy(m.etag, etag, sizeof(m.etag));

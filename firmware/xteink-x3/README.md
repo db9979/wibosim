@@ -77,5 +77,23 @@ erneut senden; Einschaltknopf kurz oder 3 Minuten nichts → zurück. Seitentast
 - `dist/` und `.pio/` sind nicht eingecheckt (`.gitignore`); die Abbilder für Server und Web-Flasher baut die CI
   (`server/firmware/xteink-x3/`).
 
+## Ab 1.6.0
+
+- `X-Cap: act,rle,delta,clk`. Bilder im Format bw kommen gepackt (PackBits, im Mittel ≈ 29 % von 52 KB) oder als
+  Differenz zur Kopie im Flash (meist unter 2 KB); Prüfsumme `X-Img-Crc` (CRC-32), bei Abweichung volles Bild.
+  Entpacken im Datenstrom ohne zweiten Puffer (`src/codec.cpp`, reines C++); Test auf dem Rechner: `sh test/host_codec.sh`
+  (g++, Beispieldaten vom Server). Der Flash-Zwischenspeicher bleibt ungepackt.
+- WLAN: Adresse aus dem DHCP im RTC (je Netz und Zugangspunkt, 12 h, `WIBO_LEASE_S`), beim Schnellstart fest gesetzt;
+  klappt es nicht, einmal mit DHCP. `X-Diag wi`.
+- Uhr-Felder (`X-Field`, `X-Now`): Uhrzeit auf „Meldungen“, Countdown im Morgen-Briefing zählt die Firmware selbst weiter
+  (eingebaute Schrift, nur per Teilaktualisierung): wach jede Minute, am Netzteil mit Minuten-Wecker ohne WLAN, auf Akku
+  beim planmäßigen Aufwachen.
+- Kälte nach der Akku-Temperatur (BQ27220; den Fühler des Displays kann die Firmware nicht lesen): unter 10 °C nur volle
+  Bilder, unter 0 °C Stufe „Frost“ (`X-Diag cl`).
+- Teilaktualisierung ab Werk an (Server schickt `pu=1`, im Spiel abschaltbar).
+- Einmessung fragt die Tasten nach Lage ab (links am Rand, rechts am Rand, unten von links nach rechts) und meldet `pos`
+  mit – Grundlage der Tastenschilder, die der Server neben die Knöpfe zeichnet.
+- Neue RTC-Kennung „WB06“: nach dem Aufspielen beginnt das Gerät einmal ohne gemerkte Werte.
+
 Alles Weitere – Protokoll, Bitformat, Einstellungen, Fehlersuche, Quellen und was an der Hardware ungewiss ist:
 [`docs/INFOMONITOR.md`](../../docs/INFOMONITOR.md).

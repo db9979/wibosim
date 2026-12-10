@@ -32,6 +32,10 @@
 //        Ab Firmware 1.5.0 (oder Kopf X-Cap: act): Antwort X-Act „nonce/n/p/e“ – Aktionen dieser Seite je Taste (n = „Weiter“
 //        1 s, p = „Zurück“ 1 s, e = „Zurück“ 3 s; „-“ = keine), eink/actions.js. Sammelabruf mit acts=1: je Zeile zusätzlich
 //        „<unterseiten> <act>“ („-“ = keine). Ältere Firmware bekommt weder Kopfzeile noch Tastenhinweise im Bild.
+//        Ab Firmware 1.6.0 (Kopf X-Cap mit rle, delta, clk; eink/codec.js): Format bw gepackt (X-Enc: rle) oder als Differenz
+//        zur Kopie aus If-None-Match (X-Enc: delta, X-Base: ETag der Basis), X-Img-Crc = CRC-32 der entpackten Ebene; Uhr-Felder
+//        X-Field „k:x:y:w:h:s:f:t+…“ („-“ = keine) und X-Now (Sekunden seit 1970). Sammelabruf mit z=1: je Zeile dazu
+//        „<enc> <crc> <field>“ („-“ = keine; Basis einer Differenz ist die Kopie aus X-Have). Ohne diese Kennungen wie bisher.
 //   POST /api/device/act           {page, act, nonce} Aktion per Taste (ab 1.5.0): Tagestipp, Abstimmung – nie Orders.
 //                                  → 200 {ok, text} | 409 {code: stale|same} | 410 {code: expired} | 429 {code: rate} | 400/422
 //   GET  /api/device/wifi          WLAN-Aufträge aus dem Spiel (ab 1.4.0, NUR über HTTPS; Passwort AES-256-GCM mit dem
@@ -124,6 +128,9 @@ export function installEink(app, ctx) {
         ...(f.sub !== undefined ? { 'X-Sub': String(f.sub), 'X-Subs': String(f.subs), 'X-Fav': String(f.fav), 'X-Home-Page': String(f.homePage), 'X-Wifi': String(f.wifi), ...(f.jump ? { 'X-Jump': f.jump } : {}) } : {}),
         // ab 1.5.0: Aktionen per Taste auf dieser Seite
         ...(f.act ? { 'X-Act': f.act } : {}),
+        // ab 1.6.0 (nur mit X-Cap rle/delta/clk): Art der Daten, Prüfsumme der entpackten Ebene, Basis der Differenz, Uhr-Felder, Uhrzeit
+        ...(f.enc ? { 'X-Enc': f.enc, 'X-Img-Crc': f.crc } : {}), ...(f.base ? { 'X-Base': f.base } : {}),
+        ...(f.field !== undefined ? { 'X-Field': f.field || '-', 'X-Now': String(f.now) } : {}),
       });
       if (!f.body) return res.status(304).end();
       sendBin(res, f.body, fmt);
@@ -141,10 +148,14 @@ export function installEink(app, ctx) {
       rememberBase(req.owner.id, baseOf(req));
       const subs = req.query.subs === '1';   // ab 1.4.0: nur auf ausdrücklichen Wunsch (ältere Firmware liest 5 Felder je Zeile)
       const acts = req.query.acts === '1';   // ab 1.5.0: dazu je Zeile die Aktionen der Seite (7. Feld, „-“ = keine)
-      const r = await devices.frames(req.device, req.owner, { fmt, rot: pick(req.query.rot, ROTATIONS, 'cw'), have: parseHave(req.get('x-have')), skip: Math.floor(Number(req.query.skip)) || 0, subs, cap: acts ? 'act' : req.get('x-cap') ?? '' });
+      // ab 1.6.0: z=1 → je Zeile dazu Art der Daten, Prüfsumme und Uhr-Felder („-“ = keine); gepackt nur mit z=1
+      const z = req.query.z === '1';
+      const caps = String(req.get('x-cap') ?? '');
+      const r = await devices.frames(req.device, req.owner, { fmt, rot: pick(req.query.rot, ROTATIONS, 'cw'), have: parseHave(req.get('x-have')), skip: Math.floor(Number(req.query.skip)) || 0, subs, cap: [acts ? 'act' : '', z ? caps : caps.replace(/\b(rle|delta)\b/gi, '')].join(',') });
       const out = [];
       for (const x of r.parts) {
-        const head = subs || acts ? `${x.page}${x.sub ? `.${x.sub}` : ''} ${x.status} ${x.body ? x.body.length : 0} ${x.etag} ${x.pageId} ${x.subs}${acts ? ` ${x.act || '-'}` : ''}` : `${x.page} ${x.status} ${x.body ? x.body.length : 0} ${x.etag} ${x.pageId}`;
+        const head = z ? `${x.page}${x.sub ? `.${x.sub}` : ''} ${x.status} ${x.body ? x.body.length : 0} ${x.etag} ${x.pageId} ${x.subs} ${x.act || '-'} ${x.enc || '-'} ${x.crc || '-'} ${x.field || '-'}`
+          : subs || acts ? `${x.page}${x.sub ? `.${x.sub}` : ''} ${x.status} ${x.body ? x.body.length : 0} ${x.etag} ${x.pageId} ${x.subs}${acts ? ` ${x.act || '-'}` : ''}` : `${x.page} ${x.status} ${x.body ? x.body.length : 0} ${x.etag} ${x.pageId}`;
         out.push(Buffer.from(`${head}\n`, 'latin1'));
         if (x.body) out.push(x.body);
       }

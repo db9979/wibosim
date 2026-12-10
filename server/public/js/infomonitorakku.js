@@ -68,7 +68,8 @@ export function akkuHtml(d, nowTs = Date.now()) {
   return `<section class="eink-card soft ek-wide ek-akku"><h3>Akku <small class="muted">letzte ${int(a.days)} Tage · ${esc(a.text ?? '')}</small></h3>
     ${curveSvg(a, nowTs) || '<p class="muted small">Die Kurve erscheint nach ein paar Abrufen – höchstens ein Punkt je Stunde.</p>'}
     <dl class="kv-row ek-kv">${kv.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>
-    ${c?.hint ? `<p class="small"><b>Größter Posten:</b> ${esc(c.hint)}</p>` : ''}
+    ${d.stretch > 1 ? `<p class="small"><b>Akku schwach: Takt gestreckt</b> – ${d.stretch >= 4 ? 'unter 10 %' : 'unter 20 %'} holt das Gerät nur noch alle <span class="num">${int(d.stretch)}</span>-mal so lange ein neues Bild (höchstens alle 4 Stunden), am Netzteil wieder normal. Die Prognose oben rechnet mit dem bisherigen Verbrauch und ist damit eher zu knapp. Ab Firmware 1.6.0.</p>` : ''}
+        ${c?.hint ? `<p class="small"><b>Größter Posten:</b> ${esc(c.hint)}</p>` : ''}
     ${parts}${split}
     ${why(`Der Verbrauch wird aus der Kurve gemessen: nur Zeiten, in denen der Akku sinkt – Ladezeiten und lange Pausen (Gerät aus) zählen nicht. mAh mit etwa ${int(a.capacity)} mAh Nennkapazität. Die Anteile sind eine Schätzung aus der Zahl der Weckabrufe je Seite und Takt, den Tastendrücken und den vom Gerät gemeldeten WLAN-, Zeichen- und Wachzeiten (ab Firmware 1.3.0, sonst typische Werte) mit Datenblatt-Strömen: WLAN etwa 90 mA, Zeichnen 25 mA, Warten 15 mA, Tiefschlaf 0,05 mA.`, 'Wie wird gerechnet?')}
   </section>`;

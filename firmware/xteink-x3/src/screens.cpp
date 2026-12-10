@@ -319,6 +319,23 @@ void stampNote(uint8_t *plane, const char *text) {
   g.print(t);
 }
 
+void stampText(uint8_t *plane, int x, int y, int w, int h, int size, bool inv, bool right, const char *text) {
+  if (!plane) return;
+  PlaneGfx g(plane);
+  g.setRotation(rotation());
+  g.cp437(true);
+  g.fillRect(x, y, w, h, inv ? 0 : 1);
+  const String t = cp437(text);
+  int sz = constrain(size, 1, 3);
+  while (sz > 1 && ((int)t.length() * 6 * sz > w - 4 || 8 * sz > h)) sz--;
+  const int tw = t.length() * 6 * sz - sz;  // ohne Abstand nach dem letzten Zeichen
+  g.setTextSize(sz);
+  g.setTextColor(inv ? 1 : 0);
+  g.setTextWrap(false);
+  g.setCursor(right ? x + w - 2 - tw : x + 2, y + (h - 8 * sz) / 2);
+  g.print(t);
+}
+
 void testPattern(uint8_t *plane, int step, int steps) {
   if (!plane) return;
   PlaneGfx g(plane);

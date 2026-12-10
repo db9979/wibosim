@@ -46,7 +46,7 @@
 #include "settings.h"
 
 namespace {
-constexpr uint32_t kMagic = 0x57423035;  // „WB05“ (ab 1.5.0: Aktionen je Seite; „WB04“ ab 1.4.0, „WB03“ ab 1.3.2, „WB02“ ab 1.2.0)
+constexpr uint32_t kMagic = 0x57423036;  // „WB06“ (ab 1.6.0: Uhr-Felder, gespeicherte Adresse; „WB05“ ab 1.5.0, „WB04“ ab 1.4.0, „WB03“ ab 1.3.2, „WB02“ ab 1.2.0)
 
 // bleibt im Tiefschlaf erhalten (RTC-Speicher)
 RTC_DATA_ATTR uint32_t rtcMagic = 0;
@@ -118,6 +118,28 @@ RTC_DATA_ATTR api::OtaError rtcOtaErr;
 RTC_DATA_ATTR uint32_t rtcOtaErrVer = 0;
 RTC_DATA_ATTR uint32_t rtcOtaLowVer = 0;
 RTC_DATA_ATTR uint16_t rtcWakeN = 0;
+// ab 1.6.0: Uhr-Feld je Seite (X-Field), Uhrzeit des Servers als Versatz zu time() (X-Now; rtcEpochOk = bekannt), zuletzt
+// gezeichneter Text des Felds, Wecker nur für die Uhr (am Netzteil), gespeicherte Adresse aus dem DHCP des zuletzt genutzten
+// Netzes (rtcSsid/rtcBssid) samt Zeitpunkt, Netz-Art (X-Diag wi), Kälte-Stufe (cl), Art und Größe der letzten Übertragung
+// (ze, zb), nachgezeichnete Uhr-Felder (tk)
+RTC_DATA_ATTR api::Field rtcFld[WIBO_CACHE_MAX_PAGES];
+RTC_DATA_ATTR int32_t rtcEpochOff = 0;
+RTC_DATA_ATTR bool rtcEpochOk = false;
+RTC_DATA_ATTR char rtcClockTxt[16];
+RTC_DATA_ATTR bool rtcTickWake = false;
+struct Lease {
+  uint32_t ip, gw, mask, dns1, dns2;
+  uint32_t at;  // nowSecs() beim Speichern (0 = keine)
+};
+RTC_DATA_ATTR Lease rtcLease;
+RTC_DATA_ATTR uint8_t rtcNetMode = 0;
+RTC_DATA_ATTR uint8_t rtcCold = 0;
+RTC_DATA_ATTR uint8_t rtcEnc = 0;
+RTC_DATA_ATTR uint32_t rtcWire = 0;
+RTC_DATA_ATTR uint16_t rtcTicks = 0;
+// ab 1.6.0: Lage je eingemessener Taste (Reihenfolge der Tastentabelle; „rl“, „rr“, „b1“…„b4“, leer = unbekannt) bis der
+// Server die Einmessung hat
+RTC_DATA_ATTR char rtcCalPos[hw::kMaxCal][3];
 
 Settings cfg;
 int batteryPct = -1;
@@ -185,10 +207,77 @@ void actsSent() {
 
 uint32_t nowSecs() { return (uint32_t)time(nullptr); }
 
+// ---------------------------------------------------------------- Uhr-Felder ohne WLAN (ab 1.6.0)
+// Uhrzeit nach dem Server (X-Now); die Systemzeit läuft im Tiefschlaf weiter
+uint32_t epochNow() { return (uint32_t)((int64_t)time(nullptr) + rtcEpochOff); }
+// Uhr-Feld der Seite (nur Seiten selbst, keine Unterseiten); nullptr = keins
+const api::Field *fieldOf(int key) {
+  const int p = cache::pageOf(key);
+  if (cache::subOf(key) != 0 || p < 1 || p > WIBO_CACHE_MAX_PAGES) return nullptr;
+  return &rtcFld[p - 1];
+}
+// kein Zustandsfeld auf dieser Seite (Tastenschild unten links)?
+bool noStatusField(int key) {
+  const api::Field *f = fieldOf(key);
+  return f && f->ns;
+}
+bool partialOk();
+// zählt die Firmware auf dieser Seite eine Uhr weiter? (Uhrzeit bekannt, Teilaktualisierung an, nicht zu kalt)
+bool clockOn(int key) {
+  const api::Field *f = fieldOf(key);
+  return f && f->k && rtcEpochOk && partialOk();
+}
+// Text des Uhr-Felds jetzt; false = nichts zu zeichnen (Countdown ab einer Stunde: Text des Servers bleibt)
+bool clockText(const api::Field &f, char *out, size_t n) {
+  static const char *kDays[] = {"So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"};
+  const int64_t now = epochNow();
+  if (f.k == 1) {
+    const int64_t loc = now + f.t;
+    const int d = (int)((loc / 86400 + 4) % 7), m = (int)((loc / 60) % 1440);
+    snprintf(out, n, "%s %02d:%02d", kDays[d], m / 60, m % 60);
+    return true;
+  }
+  const int64_t rem = (int64_t)f.t - now;
+  if (rem <= 0) {  // vorbei: Feld leeren (der Server zeichnet es dann auch nicht mehr)
+    out[0] = 0;
+    return true;
+  }
+  const int64_t mins = (rem + 59) / 60;
+  if (mins >= 60) return false;
+  snprintf(out, n, "in %d Min.", (int)mins);
+  return true;
+}
+// Uhr-Feld in ein Bild der Seite key einzeichnen (vor dem Zeichnen); merkt sich den Text
+void stampClock(uint8_t *plane, int key) {
+  if (!plane || !clockOn(key)) return;
+  const api::Field &f = *fieldOf(key);
+  char t[16];
+  if (!clockText(f, t, sizeof(t))) return;
+  screens::stampText(plane, f.x, f.y, f.w, f.h, f.s, f.f & 1, f.f & 2, t);
+  strlcpy(rtcClockTxt, t, sizeof(rtcClockTxt));
+}
+// ms bis zum nächsten Minutenwechsel (nach der Uhr des Servers)
+uint32_t msToMinute() { return (uint32_t)(60 - epochNow() % 60) * 1000; }
+
+// ab 1.6.0: Kälte nach der Temperatur des Akku-Messchips (BQ27220, liegt neben dem Display): unter WIBO_COLD_C10 (Zehntel °C)
+// nur volle Bilder, unter WIBO_FROST_C10 Stufe 2 (Hinweis im Spiel). Den Temperaturfühler des Displays kann die Firmware nicht
+// lesen (Lesen über die Datenleitung ist am X3 nicht verdrahtet). 1 °C Abstand beim Zurückschalten, damit es nicht pendelt.
+void updateCold() {
+  const hw::Fuel f = hw::fuel();
+  if (!f.ok || f.temp10 <= -2000) return;  // ohne Messwert bleibt es beim letzten Stand
+  const int t = f.temp10, hy = rtcCold ? 10 : 0;
+  const uint8_t was = rtcCold;
+  rtcCold = t < WIBO_FROST_C10 + hy ? 2 : t < WIBO_COLD_C10 + hy ? 1 : 0;
+  if (rtcCold != was) {
+    Serial.printf("[epd] Temperatur %d,%d °C – %s\n", t / 10, abs(t % 10), rtcCold ? "nur volle Bilder" : "Teilbilder wieder erlaubt");
+    if (rtcCold) rtcNeedFull = true;
+  }
+}
+
 // Teilaktualisierung möglich? (im Spiel eingeschaltet, Zwischenspeicher, nicht gestört)
 bool partialOk() {
 #if WIBO_PARTIAL
-  return cfg.partial && useCache && !rtcPartialBad;
+  return cfg.partial && useCache && !rtcPartialBad && rtcCold == 0;  // ab 1.6.0: bei Kälte nur volle Bilder
 #else
   return false;
 #endif
@@ -200,6 +289,7 @@ void forgetShown() {
   rtcShownTag[0] = 0;
   rtcNeedFull = true;  // das Display zeigt nicht mehr das gemerkte Bild: nächstes Bild voll zeichnen
   fieldShown = false;
+  rtcClockTxt[0] = 0;
 }
 
 // Bild zeichnen: voll – oder (Versuch, im Spiel eingeschaltet) nur den geänderten Bereich gegenüber dem angezeigten Bild.
@@ -340,8 +430,9 @@ bool drawCached(int page) {
   uint8_t *plane = cache::load(page, &m);
   if (!plane) return false;
   const uint32_t t1 = millis();
-  const bool field = awakeUser && partialOk();
+  const bool field = awakeUser && partialOk() && !noStatusField(page);
   if (field) screens::stampField(plane, "Tasten bereit");
+  stampClock(plane, page);  // ab 1.6.0
   drawPlane(plane);
   fieldShown = field;
   free(plane);
@@ -379,16 +470,18 @@ void fieldSleep() {
   uint8_t *plane = cache::load(rtcShown);
   if (!plane) return;
   hw::setLowPower(true);
+  stampClock(plane, rtcShown);
   if (drawPlane(plane, true)) Serial.println("[epd] Zustandsfeld: schläft");
   free(plane);
 }
 
 // ab 1.3.2: angezeigte Seite unverändert, aber jemand bedient das Gerät → nur das Zustandsfeld auf „Tasten bereit“
 void fieldAwake() {
-  if (fieldShown || !awakeUser || rtcShown < 1 || !partialOk()) return;
+  if (fieldShown || !awakeUser || rtcShown < 1 || !partialOk() || noStatusField(rtcShown)) return;
   uint8_t *plane = cache::load(rtcShown);
   if (!plane) return;
   screens::stampField(plane, "Tasten bereit");
+  stampClock(plane, rtcShown);
   if (drawPlane(plane, true)) {
     fieldShown = true;
     Serial.println("[epd] Zustandsfeld: Tasten bereit");
@@ -399,7 +492,7 @@ void fieldAwake() {
 // ab 1.3.2: Seite liegt nicht im Flash – sofortige Rückmeldung „lädt Seite N ...“ im Zustandsfeld des angezeigten Bilds,
 // nur per Teilaktualisierung (sonst nichts)
 void loadingHint(int page) {
-  if (rtcShown < 1 || !partialOk()) return;
+  if (rtcShown < 1 || !partialOk() || noStatusField(rtcShown)) return;
   uint8_t *plane = cache::loadShown(epd::orient());
   if (!plane) return;
   const int sub = cache::subOf(page);
@@ -409,6 +502,37 @@ void loadingHint(int page) {
     Serial.printf("[epd] Hinweis: lädt Seite %d.%d\n", cache::pageOf(page), sub);
   }
   free(plane);
+}
+
+// ab 1.6.0: Uhr-Feld der angezeigten Seite nachzeichnen, wenn sich sein Text geändert hat (Teilbild aus dem Flash, ohne WLAN)
+void tickClock() {
+  if (rtcShown < 1 || !clockOn(rtcShown)) return;
+  char t[16];
+  if (!clockText(*fieldOf(rtcShown), t, sizeof(t)) || !strcmp(t, rtcClockTxt)) return;
+  if (drawCached(rtcShown)) {
+    if (rtcTicks < 65535) rtcTicks++;
+    Serial.printf("[uhr] %s\n", t);
+  }
+}
+// Wachzeit mit Uhr: bis zu ms auf eine Taste warten, dabei zu jedem Minutenwechsel das Uhr-Feld nachzeichnen
+hw::Press waitClock(uint32_t ms, hw::Button &b) {
+  const uint32_t t0 = millis();
+  for (;;) {
+    const uint32_t used = millis() - t0, left = used >= ms ? 0 : ms - used;
+    const uint32_t step = clockOn(rtcShown) ? min<uint32_t>(left, msToMinute() + 300) : left;
+    const hw::Press pr = hw::waitPress(step, b);
+    if (pr != hw::NO_PRESS || millis() - t0 >= ms) return pr;
+    tickClock();
+  }
+}
+// am Netzteil mit Uhr-Feld: höchstens bis zum nächsten Minutenwechsel schlafen (Wecker nur für die Uhr)
+uint32_t clockSleep(uint32_t s) {
+  rtcTickWake = false;
+  if (rtcRest || rtcShown < 1 || !clockOn(rtcShown) || !hw::charging()) return s;
+  const uint32_t m = msToMinute() / 1000 + 1;
+  if (m >= s) return s;
+  rtcTickWake = true;
+  return m;
 }
 
 [[noreturn]] void sleepFor(uint32_t seconds) {
@@ -495,9 +619,16 @@ bool waitJoin(const WifiNet &n, uint32_t t0, uint32_t timeoutMs) {
   if (st == WL_CONNECTED) {
     Serial.printf("[wlan] verbunden mit \"%s\" nach %lu ms, Signal %d dBm, Kanal %d, IP %s\n", n.ssid.c_str(),
                   (unsigned long)(millis() - t0), WiFi.RSSI(), WiFi.channel(), WiFi.localIP().toString().c_str());
+    // ab 1.6.0: Adresse aus dem DHCP für das nächste Aufwachen merken (gilt für dieses Netz und diesen Zugangspunkt)
+    const bool same = !strcmp(rtcSsid, n.ssid.c_str()) && !memcmp(rtcBssid, WiFi.BSSID(), sizeof(rtcBssid));
     strlcpy(rtcSsid, n.ssid.c_str(), sizeof(rtcSsid));
     memcpy(rtcBssid, WiFi.BSSID(), sizeof(rtcBssid));
     rtcChannel = (uint8_t)WiFi.channel();
+    if (rtcNetMode != 1 || !same) {
+      rtcLease = Lease{(uint32_t)WiFi.localIP(), (uint32_t)WiFi.gatewayIP(), (uint32_t)WiFi.subnetMask(), (uint32_t)WiFi.dnsIP(0),
+                       (uint32_t)WiFi.dnsIP(1), max<uint32_t>(1, nowSecs())};
+      if (!rtcLease.ip || !rtcLease.gw || !rtcLease.mask) rtcLease.at = 0;
+    }
     return true;
   }
   Serial.printf("[wlan] \"%s\": %s nach %lu ms\n", n.ssid.c_str(), wifiStatus(st), (unsigned long)(millis() - t0));
@@ -515,6 +646,26 @@ void wifiPrep() {
 #endif
 }
 
+// ab 1.6.0: gespeicherte Adresse (DHCP spart beim Schnellstart oft eine Sekunde) – nur für das zuletzt genutzte Netz, nicht
+// älter als WIBO_LEASE_S; useLease = false: wieder DHCP
+void netConfig(bool useLease) {
+  const uint32_t now = nowSecs();
+  const bool ok = useLease && WIBO_LEASE_S > 0 && rtcLease.at && now >= rtcLease.at && now - rtcLease.at < (uint32_t)WIBO_LEASE_S;
+  if (ok) {
+    WiFi.config(IPAddress(rtcLease.ip), IPAddress(rtcLease.gw), IPAddress(rtcLease.mask), IPAddress(rtcLease.dns1), IPAddress(rtcLease.dns2));
+    rtcNetMode = 1;
+    Serial.printf("[wlan] gespeicherte Adresse %s (ohne DHCP)\n", IPAddress(rtcLease.ip).toString().c_str());
+  } else {
+    WiFi.config(IPAddress((uint32_t)0), IPAddress((uint32_t)0), IPAddress((uint32_t)0));
+    if (rtcNetMode == 1) rtcNetMode = 0;
+  }
+}
+// gespeicherte Adresse verwerfen (ging nicht): beim nächsten Verbinden wieder DHCP
+void dropLease() {
+  rtcLease.at = 0;
+  rtcNetMode = 2;
+}
+
 // eine Verbindung versuchen; channel/bssid optional (beschleunigt, wenn bekannt)
 bool tryJoin(const WifiNet &n, int32_t channel, const uint8_t *bssid, uint32_t timeoutMs) {
   WiFi.disconnect();
@@ -530,6 +681,7 @@ void wifiKick() {
   if (last < 0) return;
   hw::setLowPower(false);
   wifiPrep();
+  netConfig(rtcNetMode != 2);
   const WifiNet &n = cfg.nets[last];
   WiFi.begin(n.ssid.c_str(), n.pass.length() ? n.pass.c_str() : nullptr, rtcChannel, rtcBssid);
   kickT0 = millis();
@@ -550,16 +702,20 @@ Net connectWifi() {
     kickT0 = 0;
     if (waitJoin(cfg.nets[kickNet], t0, WIBO_WIFI_FAST_MS)) return Net::OK;
     rtcChannel = 0;  // beim nächsten Mal nicht wieder blind probieren
+    if (rtcNetMode == 1) dropLease();
   } else {
     kickT0 = 0;
     wifiPrep();
     const int last = rtcChannel ? cfg.find(String(rtcSsid)) : -1;
     if (last >= 0) {
       Serial.printf("[wlan] Schnellstart mit \"%s\" (Kanal %d) …\n", rtcSsid, rtcChannel);
+      netConfig(rtcNetMode != 2);
       if (tryJoin(cfg.nets[last], rtcChannel, rtcBssid, WIBO_WIFI_FAST_MS)) return Net::OK;
       rtcChannel = 0;  // beim nächsten Mal nicht wieder blind probieren
+      if (rtcNetMode == 1) dropLease();
     }
   }
+  netConfig(false);  // ab 1.6.0: Suche und andere Netze immer mit DHCP
 
   // 2. Suchen und unter den bekannten sichtbaren Netzen das stärkste nehmen. Ab 1.3.2 erst kurz je Kanal
   // (WIBO_WIFI_SCAN_MS), nur ohne bekanntes Netz noch einmal mit der üblichen Dauer (300 ms)
@@ -854,11 +1010,14 @@ bool prefetchBatch(int cur, int n, bool subs) {
     return false;
   }
   rtcBatchUsed = b.http == 200;
+  rtcWire += b.wire;  // ab 1.6.0
+  if (b.deltaBad) rtcEnc = 3;
   const uint32_t now = nowSecs();
   for (int p = 1; p <= n; p++) {
     if (b.state[p - 1] == 1 || b.state[p - 1] == 2) {
       rtcCacheAt[p - 1] = now;
       if (b.acts) strlcpy(rtcAct[p - 1], b.act[p - 1], sizeof(rtcAct[0]));  // ab 1.5.0
+      if (b.http == 200) rtcFld[p - 1] = b.field[p - 1];  // ab 1.6.0 (ältere Server: leer)
     }
     if (b.subs[p - 1] != 255 && b.subs[p - 1] != rtcSubs[p - 1]) {
       rtcSubs[p - 1] = b.subs[p - 1];
@@ -966,7 +1125,10 @@ String diagHeader() {
              ";ui=" + min<uint32_t>(sinceInput(), 864000) + ";pq=" + rtcPq + ";pd=" + rtcPd + ";fd=" + rtcFd + ";cs=" + validSubs() +
              (rtcPtDone ? ";pt=1" : "") +
              // ab 1.4.4: Nummer der Wachphase (seit dem Kaltstart) und Grund des letzten misslungenen Updates
-             ";wn=" + rtcWakeN;
+             ";wn=" + rtcWakeN +
+             // ab 1.6.0: Netz (0 DHCP, 1 gespeicherte Adresse, 2 Rückfall auf DHCP), Kälte-Stufe, Byte und Art der letzten
+             // Übertragung, nachgezeichnete Uhr-Felder
+             ";wi=" + rtcNetMode + ";cl=" + rtcCold + ";zb=" + rtcWire + ";ze=" + rtcEnc + ";tk=" + rtcTicks;
   if (rtcOtaErr.code) d += String(";of=") + rtcOtaErr.code + ";oh=" + rtcOtaErr.http + ";oe=" + rtcOtaErr.err + ";ov=" + rtcOtaErrVer;
   if (rollback::pending()) d += String(";ob=") + rollback::boots();
   return d;
@@ -1096,7 +1258,9 @@ bool uploadKeyCal(const char *status, bool withTable) {
     j += String(",\"free\":[") + t.free[0] + "," + t.free[1] + "],\"keys\":[";
     for (int i = 0; i < t.n; i++) {
       if (i) j += ',';
-      j += String("{\"l\":") + t.k[i].ladder + ",\"mv\":" + t.k[i].mv + ",\"raw\":" + t.k[i].raw + "}";
+      j += String("{\"l\":") + t.k[i].ladder + ",\"mv\":" + t.k[i].mv + ",\"raw\":" + t.k[i].raw;
+      if (i < hw::kMaxCal && rtcCalPos[i][0]) j += String(",\"pos\":\"") + rtcCalPos[i] + "\"";  // ab 1.6.0: Lage am Gehäuse
+      j += "}";
     }
     j += "]";
   }
@@ -1120,14 +1284,19 @@ void keyCalib() {
   Serial.println("[tasten] Einmessen gestartet");
   radioOff();
   struct M {
-    int l, mv, raw;
+    int l, mv, raw, pos;
   } got[hw::kMaxCal];
+  // ab 1.6.0: der Reihe nach je Lage am Gehäuse fragen (Kennungen wie server/src/eink/keylabels.js KEY_POS_ORDER)
+  static const char *kPosId[] = {"rl", "rr", "b1", "b2", "b3", "b4"};
+  static const char *kPosText[] = {"die Taste links am Rand", "die Taste rechts am Rand", "unten die Taste ganz links",
+                                   "unten die zweite Taste von links", "unten die dritte Taste von links", "unten die Taste ganz rechts"};
   int n = 0;
   const uint32_t t0 = millis();
   const char *status = "zeit";
-  String hint = "Das Gerät erkennt jede Seitentaste selbst - die Reihenfolge ist egal.";
+  String hint = "Gerät hochkant halten wie im Alltag (Einschaltknopf oben rechts). Die Lage braucht das Spiel für die Tastenschilder am Bildrand.";
   for (;;) {
-    String head = String("Drücke jetzt Taste ") + (n + 1) + " von " + hw::kMaxCal + ": eine beliebige, noch nicht gemessene Seitentaste, etwa eine halbe Sekunde, dann loslassen.";
+    String head = String("Drücke jetzt Taste ") + (n + 1) + " von " + hw::kMaxCal + ": " + kPosText[min(n, hw::kMaxCal - 1)] +
+                  ", etwa eine halbe Sekunde, dann loslassen.";
     String done = "Gemessen: ";
     for (int i = 0; i < n; i++) done += String(i ? ", " : "") + "L" + got[i].l + " " + got[i].mv + " mV";
     if (!n) done += "noch keine";
@@ -1148,7 +1317,8 @@ void keyCalib() {
       hint = String("Diese Taste (L") + r + ", " + mv + " mV) ist schon gemessen - bitte eine andere.";
       continue;
     }
-    got[n++] = M{r, mv, raw};
+    got[n] = M{r, mv, raw, n};
+    n++;
     hint = String("Taste ") + n + ": Leiter " + r + ", " + mv + " mV (roh " + raw + ").";
     Serial.printf("[tasten] Einmessen: Taste %d = Leiter %d, %d mV (roh %d)\n", n, r, mv, raw);
   }
@@ -1163,6 +1333,7 @@ void keyCalib() {
   }
   // Tabelle bauen: je Leiter nach Zentrum sortiert, abwechselnd Weiter/Zurück
   hw::KeyTable t;
+  memset(rtcCalPos, 0, sizeof(rtcCalPos));
   t.rev = hw::keyTable().rev;
   t.pending = 1;
   int i1, i2;
@@ -1178,6 +1349,7 @@ void keyCalib() {
         if (!taken && (best < 0 || got[i].mv < got[best].mv)) best = i;
       }
       if (best < 0) break;
+      strlcpy(rtcCalPos[t.n], got[best].pos < 6 ? kPosId[got[best].pos] : "", sizeof(rtcCalPos[0]));
       t.k[t.n++] = hw::CalKey{(uint8_t)l, (uint8_t)(k % 2 ? hw::PREV : hw::NEXT), (int16_t)got[best].mv, (int16_t)got[best].raw};
       top = got[best].mv;
       k++;
@@ -1534,7 +1706,20 @@ void setup() {
     memset(&rtcOtaErr, 0, sizeof(rtcOtaErr));
     rtcOtaErrVer = rtcOtaLowVer = 0;
     rtcWakeN = 0;
+    memset(rtcFld, 0, sizeof(rtcFld));
+    rtcEpochOff = 0;
+    rtcEpochOk = false;
+    memset(rtcClockTxt, 0, sizeof(rtcClockTxt));
+    rtcTickWake = false;
+    memset(&rtcLease, 0, sizeof(rtcLease));
+    rtcNetMode = 0;
+    rtcCold = 0;
+    rtcEnc = 0;
+    rtcWire = 0;
+    rtcTicks = 0;
+    memset(rtcCalPos, 0, sizeof(rtcCalPos));
   }
+  if (rtcNetMode == 2) rtcNetMode = 0;  // ab 1.6.0: nach dem Rückfall auf DHCP gilt wieder die neu gespeicherte Adresse
   rtcWakeN++;  // ab 1.4.4: jede Wachphase einmal (X-Diag wn)
   checkFactoryReset();
   cfg.load();
@@ -1558,11 +1743,22 @@ void setup() {
     sleepFor(0);
   }
   rtcCritShown = false;
+  updateCold();  // ab 1.6.0: unter 10 °C nur volle Bilder
 
   // vom Wecker (timer) oder vom Menschen (Einschaltknopf, Einstecken, Neustart): bestimmt, wie lange auf Tasten gewartet wird,
   // und in der Nachtruhe, ob der Server das Nachtbild oder die gewählte Seite schickt
   bool user = esp_sleep_get_wakeup_cause() != ESP_SLEEP_WAKEUP_TIMER;
   useCache = WIBO_PAGE_CACHE && !api::grayMode() && cache::begin();
+
+  // ab 1.6.0: Wecker nur für die Uhr (am Netzteil, Uhr-Feld auf dem angezeigten Bild, nächster Abruf noch nicht fällig):
+  // Feld ohne WLAN nachzeichnen und weiterschlafen
+  if (!user && rtcTickWake && cfg.paired() && rtcNextAt && nowSecs() + 30 < rtcNextAt) {
+    awakeUser = false;
+    tickClock();
+    const uint32_t now = nowSecs();
+    sleepFor(clockSleep(rtcNextAt > now + 20 ? rtcNextAt - now : 20));
+  }
+  rtcTickWake = false;
 
   // Diashow am Netzteil: Wecker vor dem nächsten Abruf und das Gerät lädt noch → nächste Seite aus dem Flash
   const bool slide = rtcSlide && !user && rtcNextAt && nowSecs() + 30 < rtcNextAt && cfg.slideMin > 0 && hw::charging();
@@ -1614,6 +1810,7 @@ void setup() {
       if (rtcShown == want && tagFor(want) == rtcShownTag) {
         Serial.printf("[seite] Seite %d.%d wird schon angezeigt\n", page, sub);
         fieldAwake();
+        tickClock();
         actDone('U');
       } else if (!drawCached(want)) {
         cacheAt(want) = 0;  // Kopie unlesbar: über das WLAN holen
@@ -1672,6 +1869,13 @@ void setup() {
             sleepFor(3600);
           case api::SERVER_ERROR:
           case api::NET_ERROR:
+            // ab 1.6.0: mit gespeicherter Adresse keine Verbindung zum Server → Adresse verwerfen, einmal mit DHCP versuchen
+            if (f.result == api::NET_ERROR && rtcNetMode == 1) {
+              Serial.println("[wlan] gespeicherte Adresse geht nicht – neu mit DHCP");
+              dropLease();
+              radioOff();
+              continue;
+            }
             actDone('X');
             // ab 1.3.2: Seite aus dem Flash mit „Offline“-Hinweis (wartet jemand: sofort), sonst wie bisher das Fehlerbild
             failed([] { screens::serverError("Bitte später erneut versuchen."); }, want, user && !staleShown);
@@ -1714,6 +1918,16 @@ void setup() {
           Serial.printf("[seite] Server springt zu Seite %d.%d (%s)\n", f.page, f.sub, f.jump == "e" ? "Ereignis" : "Tageszeit-Profil");
         }
         cfg.applyPages(f.fav, f.homePage);
+        // ab 1.6.0: Uhrzeit des Servers, Uhr-Feld der Seite, Art und Größe der Übertragung
+        if (f.now > 1000000000UL) {
+          rtcEpochOff = (int32_t)((int64_t)f.now - (int64_t)time(nullptr));
+          rtcEpochOk = true;
+        }
+        if (f.page >= 1 && f.page <= WIBO_CACHE_MAX_PAGES && f.sub == 0) rtcFld[f.page - 1] = api::parseField(f.field.c_str());
+        if (f.result == api::OK) {
+          rtcEnc = f.enc;
+          rtcWire = f.wire;
+        }
         page = rtcPage = f.page;
         sub = rtcSub = f.subs >= 0 ? f.sub : 0;
         const int got = cache::key(f.page, sub);
@@ -1765,6 +1979,7 @@ void setup() {
               m.subs = sub == 0 ? (uint8_t)subsOf(f.page) : 0;
               if (cache::storePlane(got, m, f.plane)) cacheAt(got) = nowSecs();
             }
+            stampClock(f.plane, got);  // ab 1.6.0
             drawPlane(f.plane);
             api::release(f);
             markShown(got, f.etag);
@@ -1785,6 +2000,7 @@ void setup() {
           if (redraw) ok = draw();
           if (ok) {
             if (!redraw) fieldAwake();
+            tickClock();  // ab 1.6.0: Bild unverändert, aber die Uhr ist weitergelaufen
             actDone(redraw ? 'N' : 'U');
           }
         } else {
@@ -1792,6 +2008,7 @@ void setup() {
           if (redraw) ok = draw();
           if (ok) {
             if (!redraw) fieldAwake();
+            tickClock();
             actDone(staleShown ? 'A' : redraw ? 'N' : 'U');
           }
           if (ok && f.pageId != "nacht") prefetch(f.page, f.pages, false, user ? "button" : "timer", subsOk);
@@ -1829,7 +2046,7 @@ void setup() {
     const bool queued = b != hw::NONE;  // während Laden/Zeichnen gedrückt (ab 1.3.2 bis zu 3 gemerkt)
     // Einschaltknopf während Laden/Zeichnen gedrückt und noch gehalten: zum Ausschalten weiter messen
     if (hw::powerDown() && hw::powerHoldTime(WIBO_OFF_MS) >= WIBO_OFF_MS) powerOff();
-    const hw::Press pr = queued ? hw::SHORT : hw::waitPress(user ? WIBO_AWAKE_MS : WIBO_AWAKE_AUTO_MS, b);
+    const hw::Press pr = queued ? hw::SHORT : waitClock(user ? WIBO_AWAKE_MS : WIBO_AWAKE_AUTO_MS, b);
     if (pr == hw::NO_PRESS) {
       const uint32_t now = nowSecs();
       uint32_t s = rtcNextAt > now + 20 ? rtcNextAt - now : 20;
@@ -1845,6 +2062,7 @@ void setup() {
         const uint32_t home = cfg.homeSecs;
         if (home > 0) s = min<uint32_t>(s, since >= home ? 60 : home - since + 5);
       }
+      if (!rtcSlide) s = clockSleep(s);  // ab 1.6.0: am Netzteil weckt die Uhr jede Minute (ohne WLAN)
       Serial.printf("[zeit] wach insgesamt %lu ms\n", (unsigned long)millis());
       sleepFor(s);
     }

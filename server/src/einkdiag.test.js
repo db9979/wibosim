@@ -67,7 +67,7 @@ test('Geräte-Einstellungen: prüfen, speichern, als X-Config ans Gerät, Diasho
   assert.throws(() => dv.setOpt(p, d.id, { lowBatt: 99 }));
   assert.throws(() => dv.setOpt({ id: 'fremd' }, d.id, { partial: true }), 'nur eigene Geräte');
   const v = dv.setOpt(p, d.id, { partial: true, fullEvery: 5, slide: true, slideMin: 10, gray: false, lowBatt: 20 });
-  assert.deepEqual(v.opt, { partial: true, fullEvery: 5, slide: true, slideMin: 10, lowBatt: 20, gray: false, fullMin: 30, upd: 'nachts' });
+  assert.deepEqual(v.opt, { partial: true, fullEvery: 5, slide: true, slideMin: 10, lowBatt: 20, gray: false, fullMin: 30, upd: 'nachts', labels: 'wach' });
   assert.equal(configHeader(d), `pu=1;pf=5;ss=10;bc=${BATT_CRIT};g=0`);
   dv.setOpt(p, d.id, { slide: false });
   assert.match(configHeader(d), /ss=0/, 'Diashow aus: ss=0');

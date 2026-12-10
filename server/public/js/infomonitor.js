@@ -84,6 +84,8 @@ function devCardHtml(d) {
       <div><dt>Firmware</dt><dd>${d.fw ? `<span class="num">${esc(d.fw)}</span>${u?.[0] === 'ok' ? ' <span class="muted">aktuell</span>' : ''}` : '–'}</dd></div>
     </dl>
     ${d.forecast?.text ? `<p class="small muted">${esc(d.forecast.text)}${d.akku?.costs?.hint ? ` · ${esc(d.akku.costs.hint)}` : ''}</p>` : ''}
+    ${d.stretch > 1 ? `<p class="eink-note small" role="note">${icon('info', { size: 14 })} <span>Akku schwach: Takt gestreckt (${int(d.stretch)}× so lange zwischen den Abrufen, bis das Gerät lädt).</span></p>` : ''}
+    ${d.cold?.text ? `<p class="small muted">${esc(d.cold.text)} (<span class="num">${esc(String(d.cold.c).replace('.', ','))} °C</span>)</p>` : ''}
     ${u && u[0] !== 'ok' ? `<p class="eink-note small" role="note">${icon(u[0] === 'warn' ? 'warn' : 'info', { size: 14 })} <span>${u[1](d.update)}</span></p>` : ''}
     ${wakeHtml(d)}
     <div class="eink-row ek-dev-act">
