@@ -23,7 +23,7 @@ Object.assign(settings.game, { dayMs: 60_000, tickMs: 1000, rivalsEnabled: false
 settings.news.enabled = false;
 
 function setup() {
-  const clock = { t: Date.now() };
+  const clock = { t: Date.UTC(2026, 11, 8, 9, 0) };  // feste Zeit: mit Date.now() war die Geschichtenauswahl vom Zufall abhängig
   const g = new Game({ store: new Store(fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-fw-'))), now: () => clock.t, sendTo: () => {} });
   return { g, clock };
 }
