@@ -80,7 +80,7 @@ test('Seitenliste: Kurse, Gro√üanzeige, Battle live, Abend- & Wochenendhandel ‚Ä
     assert.ok(OPTIONAL_PAGES.includes(id), `${id} zuschaltbar`);
     assert.ok(!DEFAULT_PAGES.includes(id), `${id} nicht ab Werk`);
   }
-  assert.deepEqual(CONDITIONAL_PAGES, ['battle', 'abendhandel', 'chef', 'woche']);
+  assert.deepEqual(CONDITIONAL_PAGES, ['battle', 'abendhandel', 'chef', 'woche', 'berichtssaison', 'kampagne']);
   // bestehende Auswahl (alle bisherigen Seiten bekannt): neue Seiten bleiben aus
   const old = { id: 'alt', eink: { pages: ['markt', 'merkliste'], known: ['markt', 'meldungen', 'firma', 'aufgaben', 'merkliste', 'briefing', 'abend', 'benachrichtigungen'] } };
   assert.deepEqual(dv.prefs(old).pages, ['markt', 'merkliste']);

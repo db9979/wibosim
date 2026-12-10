@@ -1,7 +1,7 @@
 # Infomonitor (E-Ink): Xteink X3 als WiBoSim-Anzeige
 
-Ein Xteink X3 (E-Ink-Lesegerät, ESP32-C3, Display 792 × 528 Pixel) bekommt eine eigene Firmware und zeigt danach bis zu zwanzig
-Seiten des Spielers – auch wenn WiBoSim nirgends offen ist:
+Ein Xteink X3 (E-Ink-Lesegerät, ESP32-C3, Display 792 × 528 Pixel) bekommt eine eigene Firmware und zeigt danach über zwanzig
+Seiten des Spielers (keine feste Obergrenze, siehe „Seitenzahl“ unter „Bildformat“) – auch wenn WiBoSim nirgends offen ist:
 
 | Seite | Inhalt |
 |---|---|
@@ -25,6 +25,9 @@ Seiten des Spielers – auch wenn WiBoSim nirgends offen ist:
 | Depot im Detail (zuschaltbar, `depotdetail`) | Depotwert mit Bargeld, Positionen und Saisonrendite; alle Positionen nach Wert (größte zuerst): Kürzel, Name, Stück, Einstand → Kurs, G/V in Euro und Prozent, Anteil am Depot als Balken; ab 12 Positionen der Rest als „+N weitere“ mit Summe |
 | Wochenrückblick (zuschaltbar, `woche`, **nur vom Freitagsschluss bis zur Vorbörse am Montag**) | Wochenrendite gegenüber dem WIBO-10, Depotlinie der Woche (Schlusswerte seit Montag), beste und schwächste Position der Woche, Trades der Woche (Käufe, Verkäufe, geschlossene Trades mit Ergebnis), erreichte Erfolge, Platzänderung seit Wochenbeginn |
 | Heute (zuschaltbar, `heute`) | Wie das App-Widget „Heute kompakt“: die nächsten drei Termine deiner Werte (Depot und Watchlist: Quartalszahlen, Hauptversammlung, Produkttermin, Investorentag, Dividende) groß mit Tag, darunter die jüngsten Ereignisse dieser Werte (Watchlist-Alarme, Firmenmitteilungen); ohne Countdowns, das Bild ändert sich nur mit neuen Terminen oder Ereignissen |
+| Berichtssaison (zuschaltbar, `berichtssaison`, **nur in der Woche der Quartalszahlen der Computerfirmen**) | wer heute und am nächsten Handelstag berichtet (Kürzel, eigene Werte schwarz hinterlegt), danach je Bericht der Saison: Überraschung gegenüber dem Konsens, Kursreaktion (am Berichtstag die Tagesveränderung, vor der Eröffnung die Indikation „Ind.“, sonst Schluss zu Schluss aus den Tagesbalken), Jahresprognose (angehoben, gesenkt, bestätigt, neu – nur wenn am Berichtstag gesetzt, `npcguide.js`) und Ton der Telefonkonferenz (häufigster Ton der Antworten, `npccall.js`). Depot- und Merklistenwerte zuerst, markiert DEPOT/MERKLISTE; bis 8 Berichte, sonst „+N weitere“ (`eink/eventpages.js`) |
+| Orders & Risiko (zuschaltbar, `orders`) | Warnkasten bei Turbo nahe der Knock-out-Schwelle bzw. hoher Margin-Auslastung; Margin-Auslastung des Hauptdepots als Balken mit Marke an der Warnschwelle (Leerverkauft, Spielraum); Hebelprodukte (auch Battle-Depots): Turbos mit Abstand zur Knock-out-Schwelle in Prozent (nahe schwarz hinterlegt), Optionsscheine mit Restlaufzeit; offene Orders (Orderbuch und bedingte Orders) mit Abstand des Kurses zu Limit bzw. Auslöser in Prozent, nächste zuerst; heute ausgeführte Orders (Teilausführungen zusammengefasst). Löst den Ereignis-Sprung aus (siehe dort) |
+| Kampagne & HV live (zuschaltbar, `kampagne`, **nur solange etwas läuft**) | eigene Aktionärskampagne bzw. eine, der man sich angeschlossen oder entgegengestellt hat (`playeractivist.js`): Forderung, Rolle, Unterstützung dafür und dagegen in Prozent der Aktien (Balken, Maßstab `pActFullPct`), Zusagen, Rückhalt, Weg (Gegenantrag auf der Hauptversammlung mit Stichtag oder Antwort des Vorstands) und Countdown dazu; Bieterkämpfe um gehaltene Werte (`corporate.js`): Gebot A gegen B mit Preis und Erfolgschance (`warOdds`), vorn liegendes Gebot schwarz, eigene Andienung, weißer Ritter, Ende der Annahmefrist mit Countdown. Höchstens zwei Einträge, eigene Kampagne zuerst |
 
 **Nachtbild** (Anzeige & Takt › Anzeige › Nachtbild): ab Werk das **Tagesfazit** – großer Depotwert, Tagesergebnis, ein Satz zum
 Tag (gegenüber dem WIBO-10), die Depotlinie der Woche als ruhige Grafik und „Nachtruhe bis 7:00“ –, wahlweise das Morgen-Briefing.
@@ -49,9 +52,9 @@ ein **QR-Code** unten rechts, der den passenden Bereich im Spiel öffnet (siehe 
 fertiges Bild, schreibt es ins Display und schläft bis zur nächsten Aktualisierung. Neue Inhalte brauchen deshalb nie ein
 Firmware-Update.
 
-Code: Server `server/src/eink/` (Seiten `pages.js`, weitere Seiten, Anzeige-Einstellungen und QR-Codes `livepages.js`, `bizpages.js`, `morepages.js`, Akku-Auswertung `akku.js`) und
+Code: Server `server/src/eink/` (Seiten `pages.js`, weitere Seiten, Anzeige-Einstellungen und QR-Codes `livepages.js`, `bizpages.js`, `morepages.js`, Berichtssaison, Orders & Risiko und Kampagne `eventpages.js`, Akku-Auswertung `akku.js`) und
 `server/src/routes/eink.js`, Spieler-Oberfläche `server/public/js/infomonitor.js`,
-Admin `server/public/js/admineink.js`, Firmware `firmware/xteink-x3/`, Tests `server/src/eink.test.js`, `einknotes.test.js`, `einkakku.test.js` (Taktung, Nachtruhe, Akku, neue Seiten), `einklive.test.js` (Kurse, Großanzeige, Battle live, Abend- & Wochenendhandel, QR-Codes), `einkbiz.test.js` (Börsennachrichten, Chefbüro), `einkmore.test.js` (Termine, Rangliste & Liga, Depot im Detail, Wochenrückblick, Tagesfazit, Urkunde, Akku-Auswertung).
+Admin `server/public/js/admineink.js`, Firmware `firmware/xteink-x3/`, Tests `server/src/eink.test.js`, `einknotes.test.js`, `einkakku.test.js` (Taktung, Nachtruhe, Akku, neue Seiten), `einklive.test.js` (Kurse, Großanzeige, Battle live, Abend- & Wochenendhandel, QR-Codes), `einkbiz.test.js` (Börsennachrichten, Chefbüro), `einkmore.test.js` (Termine, Rangliste & Liga, Depot im Detail, Wochenrückblick, Tagesfazit, Urkunde, Akku-Auswertung), `einkevent.test.js` (Berichtssaison, Orders & Risiko mit Risiko-Sprung, Kampagne & HV live, Seitenpunkte bei vielen Seiten).
 
 ## Für Spieler
 
@@ -775,7 +778,12 @@ löst keinen Sprung aus. `X-Home-Page` nennt die Seite, zu der das Gerät ohne T
 
 Einmal je Ereignis (abschaltbar, Vorgabe an), nur beim planmäßigen Abruf und mit `ui` ≥ 120: laufendes Battle → „Battle live“;
 eiliger Kursalarm → Kurse (Unterseite des Werts); ausgeführte Order → Depot bzw. Markt; sonst neue wichtige Meldung →
-Benachrichtigungen. `X-Jump: e`. Erledigte Ereignisse merkt der Server je Gerät (`evDone`, höchstens 40). Nach jedem Sprung gilt
+Benachrichtigungen. Ist „Orders & Risiko“ eingeschaltet, springt das Gerät nach einem Battle-Start und vor den Meldungen dorthin,
+sobald ein Turbo (Haupt- oder Battle-Depot) näher als die Knock-out-Schwelle steht als eingestellt (Vorgabe 3 %, wählbar 1, 2, 3, 5,
+8 %) oder die Margin-Auslastung des Hauptdepots die Schwelle erreicht (Vorgabe 80 %, wählbar 60, 70, 80, 90 %) – je Turbo bzw.
+Margin und Handelstag einmal (`r:ko:<Produkt>:<Tag>`, `r:mg:<Tag>`; alle gerade anstehenden Alarme gelten mit einem Sprung als
+erledigt). Schwellen je Spieler in `p.eink.risk` (`PUT /api/eink/risk`, Einstellungen › Infomonitor › Seiten › „Orders & Risiko“;
+`eink/eventpages.js` `riskAlarms`). `X-Jump: e`. Erledigte Ereignisse merkt der Server je Gerät (`evDone`, höchstens 40). Nach jedem Sprung gilt
 für die Rückkehr zur Startseite die Zeit ab dem Sprung (`sinceHold`).
 
 ### Update-Fenster
@@ -898,6 +906,19 @@ Battle ist (`g.bat.active`), „Abend- & Wochenendhandel“ nur außerhalb der B
 `visiblePages(g, p, pages)` filtert die eingeschalteten Seiten (Reihenfolge bleibt, nie leer – sonst `markt`); Blättern, `X-Pages`
 und `X-Page-Set` richten sich nach den sichtbaren Seiten, die Firmware verwirft beim Wechsel ihren Seiten-Zwischenspeicher.
 Ist eine bedingte Seite trotzdem zu sehen (Vorschau im Spiel), zeigt sie einen Hinweis („Kein laufendes Battle“, „Die Börse ist offen“).
+„Berichtssaison“ erscheint, wenn mindestens drei Computerfirmen in den Handelstagen um heute (±4) berichten und heute oder am
+nächsten Handelstag eine berichtet bzw. am Vortag eine berichtet hat – vom Vortag der ersten bis zum Tag nach den letzten Zahlen
+(`seasonVisible`; sonst Hinweis „Gerade keine Berichtssaison“ mit dem nächsten Zahlentermin). „Kampagne & HV live“ erscheint, solange
+eine Kampagne mit eigener Beteiligung (Initiator, Clan, Zusage dafür oder dagegen) läuft oder ein Bieterkampf um einen Wert im
+Hauptdepot (`campaignVisible`; sonst Hinweis „Keine laufende Kampagne“). Beide in `eink/eventpages.js` (`eventVisible`).
+
+**Seitenzahl:** Weder Server noch Firmware begrenzen die Zahl der Seiten. Die Firmware zählt Seiten als `int` (`rtcPages`, aus
+`X-Pages`), Lieblings- und Startseite als `uint8_t`. Begrenzt ist nur der Seiten-Zwischenspeicher: höchstens 12 Seiten
+(`WIBO_CACHE_MAX_PAGES`, je Seite 52 KB im Flash) und ebenso viele im Sammelabruf (`BATCH_MAX`, `X-Have` nimmt nur Seiten 1–12).
+Seiten ab der 13. holt das Gerät beim Blättern jedes Mal aus dem Netz (WLAN an, langsamer, mehr Strom) und hat für sie keine
+Unterseiten im Speicher. Sichtbar ist das Problem bei vielen Seiten nur in der Fußzeile: Die Seitenpunkte rücken ohne QR-Code ab
+etwa 14 Seiten wie mit QR-Code enger zwischen „Stand“ und „Akku“ (bei 24 Seiten etwa 12 Pixel Abstand). Wer mehr als 12 Seiten
+einschaltet, sollte die oft gebrauchten nach vorn legen.
 
 **Anzeige** (`p.eink.view`, Einstellungen › Infomonitor › Anzeige, `PUT /api/eink/view`):
 
@@ -928,6 +949,9 @@ ganzzahlig und `crispEdges`, Ruhezone links und oben mindestens 10 Pixel). Er en
 | Abendbilanz, Kurse, Großanzeige (Depotwert) | `#depot` |
 | Großanzeige (Kürzel) | `#firma/<Kürzel>` (Firmenporträt) |
 | Battle live | `#battles` |
+| Berichtssaison | `#termine` |
+| Orders & Risiko | `#depot` |
+| Kampagne & HV live | `#firma/<Kürzel>` des ersten Eintrags (sonst `#depot`) |
 | Benachrichtigungen | `#post` |
 
 Adresse: so, wie das Gerät den Server erreicht (Host seiner Anfrage, nur im Speicher je Spieler); bis zum ersten Abruf eines Geräts

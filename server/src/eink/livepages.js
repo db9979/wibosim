@@ -16,13 +16,14 @@ import { tzParts, zonedTs, isTradingDate } from '../calendar.js';
 import { textWidth, fit, wrap } from './fontmetrics.js';
 import { indication, afterView, dayChangePct, sessionChangePct } from '../offex.js';
 import { weekVisible } from './morepages.js';
+import { eventVisible, EVENT_CONDITIONAL } from './eventpages.js';
 import {
   K, D, L, WH, PX, RX, CW, num, sgn, pct, eur, hm, wd, sameDay, when, LIVE_PHASES, r2, countdown, T, R, Ln, delta, bar, marketStatus,
 } from './pages.js';
 
 /** Seiten dieses Moduls (alle ab Werk aus) und die, die nur zeitweise erscheinen */
 export const LIVE_PAGE_IDS = ['kurse', 'gross', 'battle', 'abendhandel'];
-export const CONDITIONAL_PAGES = ['battle', 'abendhandel', 'chef', 'woche'];
+export const CONDITIONAL_PAGES = ['battle', 'abendhandel', 'chef', 'woche', 'berichtssaison', 'kampagne'];
 
 const p2 = (x) => (Number.isFinite(x) ? Math.round(x * 100) / 100 : null);
 
@@ -95,9 +96,10 @@ export function viewDiag(g) {
 /**
  * Battle live nur im laufenden Battle, Abend- & Wochenendhandel nur außerhalb der Börsenzeit (geschlossen oder Vorbörse),
  * Chefbüro nur mit eigener Firma (Gründer oder Mitgründer), Wochenrückblick nur nach dem letzten Handelsschluss der Woche bis
- * zur nächsten Vorbörse (morepages.js weekVisible)
+ * zur nächsten Vorbörse (morepages.js weekVisible); Berichtssaison und Kampagne & HV nach eventpages.js eventVisible
  */
 export function pageVisible(g, p, id) {
+  if (EVENT_CONDITIONAL.includes(id)) return eventVisible(g, p, id);
   if (id === 'woche') return weekVisible(g);
   if (id === 'battle') { try { return !!g.bat?.active?.(p.id); } catch { return false; } }
   if (id === 'chef') { try { return !!g.firm?.firmOf?.(p.id); } catch { return false; } }
@@ -116,6 +118,7 @@ export const QR_HASH = {
   markt: 'markt', meldungen: 'news', firma: 'gruender', aufgaben: 'fortschritt', merkliste: 'handeln', briefing: 'heute', nacht: 'heute',
   abend: 'depot', benachrichtigungen: 'post', kurse: 'depot', gross: 'depot', battle: 'battles', abendhandel: 'handeln', bedienung: 'hilfe', gesten: 'hilfe',
   boersennews: 'news', chef: 'gruender', termine: 'termine', rangliste: 'fortschritt', depotdetail: 'depot', woche: 'depot', urkunde: 'fortschritt', heute: 'kompakt',
+  berichtssaison: 'termine', orders: 'depot', kampagne: 'depot',
 };
 // Adresse des Spiels je Spieler: so, wie das Gerät den Server erreicht (Host seiner Anfrage, routes/eink.js) – nur im Speicher
 const BASES = new Map();
@@ -134,7 +137,7 @@ export function qrLink(p, id, data) {
   if (!viewPrefs(p).qr) return null;
   const base = BASES.get(p.id);
   if (!base) return null;
-  const h = id === 'gross' && data?.mode === 'wert' && data.sym ? `firma/${data.sym}` : QR_HASH[id] ?? 'heute';
+  const h = id === 'gross' && data?.mode === 'wert' && data.sym ? `firma/${data.sym}` : id === 'kampagne' && data?.items?.[0]?.sym ? `firma/${data.items[0].sym}` : QR_HASH[id] ?? 'heute';
   return `${base}/#${h}`;
 }
 const QR_CACHE = new Map();
