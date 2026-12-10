@@ -20,6 +20,7 @@ liefert. Der Client sieht weiter `by: 'vorlage'` bzw. `by: 'ki'`.
 6. [Admin: Schalter „nur Offline-Texte“, Diagnose](#6-admin-schalter-nur-offline-texte-diagnose)
 7. [Stand Gebiet B (Politik & Volk)](#7-stand-gebiet-b-politik--volk)
 8. [Stand Gebiet C (Spieler, Coach, Märkte)](#8-stand-gebiet-c-spieler-coach-märkte)
+9. [Stand Gebiet D (Spielerfirma & Admin)](#9-stand-gebiet-d-spielerfirma--admin)
 
 ---
 
@@ -350,3 +351,94 @@ Stubs dafür: `erlebnis.js`, `wettkampf.js`, `rivalen.js`.
 Fallstrick der Regel-Syntax: In `[?…:…]` verneint ein führendes `!` die ganze Bedingung (`[?!a & b:…]` heißt
 `!(a & b)`); für „nicht a und nicht b“ `[?!a | b:…]` schreiben, für „b und nicht a“ `[?b & !a:…]`.
 
+---
+
+## 9. Stand Gebiet D (Spielerfirma & Admin)
+
+Umgestellt: 23 Offline-Zwecke für 19 Modell-Zwecke, Bestand in `server/src/offtext/corpus/d-firma/` (angemeldet in
+`index.js`). Den Entwurf der Pressemitteilung (`firmpresseentwurf`) übernimmt Gebiet C.
+
+| Datei | Offline-Zweck(e) | eingesetzt in (Modul → Stelle) |
+|---|---|---|
+| vorstand.js | `firmbrief`, `firmbrief.oeffentlich` | firmai.js `letter` (Vorstandsbrief intern/öffentlich, nennt immer das Quartal) |
+| kapital.js | `firmcoach` | firmai.js `coach` (Satz je Hinweis, Zwischenspeicher `pf.coachAi` mit `by: 'offline'`, Client-Feld `aiBy`) |
+| kapital.js | `firmantwort`, `firminvestor.brief`, `firminvestor` | firmai.js `idayAnswers`; firmops.js `letterText` (Aktionärsbrief), `holdIday` (Bericht der Börsenzeitung) |
+| kapital.js | `firmcallfragen` | firmcall.js `quarter` → `offQuestion` (Analystenfrage, endet mit „?“) |
+| betrieb.js | `firmkrise`, `firmprojekt`, `firmproduktname`, `firmpatentname` | firmai.js `crisis`, `product`; firmops.js `describe`; firmip.js `grant` (Titel je Firma eindeutig, sonst neuer Schlüssel) |
+| betrieb.js | `firmanlass`, `firmanlass.folge` | firmanlass.js `open` (Lage, nennt den Namen), `quarter` (Folge der Entscheidung) |
+| personal.js | `firmlebenslauf`, `firmgewerkschaft` | firmai.js `cvs` (Name, keine Ziffern), `union` |
+| zeitung.js | `firmzeitung` | firmai.js `paper` (alle Arten; auch für Meldungen, die das Modul schon angelegt hat) |
+| netz.js | `wirtschaftsrat`, `firmmentor.tipp`, `firmrueckblick`, `firmliga`, `firmliga.saison` | firmnet.js `onSeason` (alle Mitglieder genannt), `tips`; firmlegacy.js `orderReview`; firmleague.js `#yearEnd`, `seasonEnd` |
+| leitstand.js | `opsSummary`, `opsDraft` | opsdesk.js `summaryTemplate`, `draftTemplate` |
+| branchen.js | – | Branchen-Eigenheiten: je Branche Produkte (94), Nutzen (64), Kundschaft (74), Orte (60), Sorgen (45), Stolz (45), dazu Berufe, Großkunden, Lieferanten, Märkte; Banken, Beratungen, Analysehäuser, Regionen |
+
+**Bestand:** 274 Regeln, rund 920 Alternativen mit gut 4000 Auswahlteilen, etwa 25 700 Wörter in 1950 Zeilen; alle
+Firmen, Personen und Institutionen erfunden. Stimmen: Vorstand (Wir-Form, nüchtern/zuversichtlich/selbstkritisch),
+Redaktion der Börsenzeitung, Gewerkschaftssprecherin, Analysehäuser, Gründer-Coach (Du-Form), Geschäftsstelle des
+Wirtschaftsrats, Leitstand (knapp, mit nächstem Schritt im Admin-Bereich), Spielleitung (Durchsagen, „ihr“).
+
+**Varianz** (Anteil verschiedener Sätze, 500 Texte je Zweck aus `beispiel()`; „vorher“ = alte Vorlage mit denselben
+Daten und derselben Messung). In allen Zwecken: 0 Wiederholungen in Folge, 0 Ausfälle, 0 Prüfungsfehler.
+
+| Zweck | vorher | nachher | | Zweck | vorher | nachher |
+|---|---|---|---|---|---|---|
+| firmbrief | – ¹ | 90,7 % | | firmanlass | 50,7 % | 95,6 % |
+| firmbrief.oeffentlich | – ¹ | 94,3 % | | firmanlass.folge | 0,6 % | 99,8 % |
+| firmcoach | 0,2 % | 100 % | | firmlebenslauf | 54,5 % | 99,5 % |
+| firmantwort | 5,3 % | 96,2 % | | firmgewerkschaft | 47,3 % | 94,8 % |
+| firminvestor.brief | 16,3 % | 90,1 % | | firmzeitung | 58,4 % | 91,7 % |
+| firminvestor | 45,9 % | 92,5 % | | wirtschaftsrat | 28,6 % | 92,2 % |
+| firmcallfragen | – ¹ | 95,8 % | | firmmentor.tipp | 31,2 % | 93,4 % |
+| firmkrise | 10,5 % | 93,6 % | | firmrueckblick | – ¹ | 92,6 % |
+| firmprojekt | 12,0 % ² | 100 % | | firmliga | 51,5 % | 93,3 % |
+| firmproduktname | 100 % ³ | 100 % | | firmliga.saison | 39,1 % | 96,0 % |
+| firmpatentname | 33,6 % | 98,4 % | | opsSummary | 23,6 % | 94,2 % |
+| | | | | opsDraft | 16,4 % | 95,9 % |
+
+¹ Die alte Vorlage rechnet mit Rohzahlen der Brücke bzw. des Eintrags, die Beispieldaten sind schon formatiert – nicht
+vergleichbar gemessen; Aufbau vorher: ein Satzbau je Absatz. ² Vorher nur die Statuszeile „Name: Stufe gestartet“.
+³ Ein Satz je Produkt mit dem Produktnamen – verschieden nur durch den Namen, der Satzbau war immer derselbe.
+
+**Admin-Tageszusammenfassung** (`opsSummary`, ohne Modell): Die Kennzahlen sammelt `collectFacts` (neu: Handel des
+Tages aus `g.diag.day`, Nachrichten-Feeds aus `g.diag.feedStats`, Infomonitore aus `g.eink.diag()`, Browser- und
+Serverfehler aus der Diagnose, Zahl der Offline-Texte). `summaryPoints` entscheidet weiter allein, was Warnung ist
+(Ampel, Schlüssel je Bereich); die Reihenfolge ist Alarm vor Achtung, bei gleicher Stufe Betrieb vor Spielern vor
+Markt. Der Text hat feste Absätze: Lage in einem Satz → alle Warnungen mit nächstem Schritt → Spieler & Handel →
+Markt & Wirtschaft → Technik, KI, Feeds und Infomonitore; was oben als Warnung steht, kommt unten nicht noch einmal. Der
+Titel bleibt die feste Zeile aus `summaryTemplate` („N Punkte brauchen Aufmerksamkeit: Bereiche“). Die Vorschau (noch keine Zusammenfassung erstellt)
+rendert ohne Gedächtnis mit festem Startwert je Tag, damit sie beim Nachfragen des Clients nicht flackert. Der Client
+zeigt die Absätze (`.ops-sum-text` mit `white-space: pre-line`). Beispiel:
+
+> **4 Punkte brauchen Aufmerksamkeit: Bot-Erkennung, Fehlerberichte, Feeds, Wirtschaft**
+>
+> Handelstag 12, Saison 3 – nach Handelsschluss: Es gibt 4 Warnungen, die wichtigsten betreffen die Bot-Erkennung und
+> die Fehlerberichte.
+>
+> Verdacht auf Skripthandel bei Skripto (80 Punkte); im Admin-Bereich unter Bot-Erkennung prüfen und erst dann
+> entscheiden. Offen ist 1 Fehlerbericht – 1 kam in den letzten 24 Stunden dazu (Fehler); unter Fehlerberichte nach
+> Dubletten schauen. Die Feeds stocken: 1 von 2 Feeds liefert seit mehreren Abrufen nichts; bitte die Feed-Adressen
+> prüfen. Wirtschaft mit Warnzeichen: der Leitstand sieht eine Inflation von 7,1 %; dazu Leitzins 2,50 % und
+> Arbeitslosigkeit 5,2 % – eine Durchsage zur Lage könnte helfen.
+>
+> Spielerseite: Aktiv seit gestern: 3 von 3, 1 gerade online, 1 Neuanmeldung; heute 87 Ausführungen von Spielern,
+> zusammen 1,3 Mio. € von 6,6 Mio. € am ganzen Markt; die Börsenaufsicht zählt 1 Fall in 24 Stunden, Bußgelder 500 €.
+>
+> Markt und Wirtschaft: Gefragt ist Alpha Werke (+10,0 %), am meisten verliert Beta Bau (−5,0 %) – der Leitindex hält
+> 10.250 Punkte (+1,2 %).
+>
+> Betrieb: Spieltakt im Mittel 14,2 ms, 180 MB belegt – kein Grund zur Sorge; ohne Sprachmodell – die Offline-
+> Textmaschine schreibt alle Texte; bei den Infomonitoren: 2 von 3 waren in 24 Stunden aktiv – Akkuprognose im Mittel
+> 41 Tage; 1 Browserfehler in 24 Stunden und 2 Serverantworten mit Fehlercode in der Saison, nichts Dramatisches.
+
+**Durchsagen** (`opsDraft`): Anlass (Wartung, Saisonende, Marktlage, Neuerung, freier Hinweis) und Stichpunkte der
+Spielleitung; die Stichpunkte stehen wörtlich im Text (sonst Notvorlage), Saisonende nennt „Saison N endet“, die
+Marktlage den stärksten und schwächsten Wert und „nur im Spiel“, höchstens 300 Zeichen.
+
+**Bewusst nicht offline:** `firmpressecheck` (Vorprüfung der Pressemitteilungen) – das ist eine Einschätzung des
+Modells für die Spielleitung, kein Text für Spieler; ohne Modell gibt es dort keinen Hinweis (eine regelbasierte
+„Prüfung“ würde Sicherheit vortäuschen). Die harten Regeln (Links, echte Namen, Länge) prüft das Spiel ohnehin.
+
+**Tests:** `server/src/offtext/gebiet-d.test.js` – alle D-Zwecke gültig (40 Texte), Varianzziel für alle 23 Zwecke
+(500 Texte), Pflichten (Rückruf nennt den Fehler, Werdegang mit Namen ohne Ziffern, Produktname, Frage mit „?“,
+Patenttitel, Quartal im Brief, alle Ratsmitglieder, Durchsagen) und die Tageszusammenfassung mit Kennzahlen,
+Reihenfolge und Absätzen. Prüfwerkzeug: `node scripts/offtext-check.mjs --gebiet d`.

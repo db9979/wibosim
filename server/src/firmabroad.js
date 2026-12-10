@@ -93,7 +93,7 @@ function enter(F, pf, s, id, o) {
   step(F, pf, s, ab.markets.at(-1));
   F.logDecision(pf, { kind: 'ausland', text: `Markteintritt ${c.name}: ${mio(cost)}` });
   const n = news(F, pf, `${pf.name} expandiert nach ${c.name}`, 0, { short: `Markteintritt ${c.name}` });
-  try { A.paper(F, pf, 'ausland', { headline: n.title, text: `${pf.name} tritt in den Markt ${c.name} ein (${c.text}). Bis das Geschäft dort voll läuft, vergehen zwei Quartale; der Kurs der Währung ${c.cur} verschiebt den Auslandsgewinn.`, land: c.name, waehrung: c.cur }, n); } catch (e) { console.warn('[firma/ki]', e.message); }
+  try { A.paper(F, pf, 'ausland', { headline: n.title, text: `${pf.name} tritt in den Markt ${c.name} ein (${c.text}). Bis das Geschäft dort voll läuft, vergehen zwei Quartale; der Kurs der Währung ${c.cur} verschiebt den Auslandsgewinn.`, land: c.name, waehrung: c.cur, beschreibung: c.text }, n); } catch (e) { console.warn('[firma/ki]', e.message); }
   F.tell(pf, `Markteintritt ${c.name}`, `Kosten ${mio(cost)}. Anlauf: ${AB.ramp.map((x) => pctS(x)).join(' → ')} der Wirkung, je Quartalsbericht eine Stufe.`);
 }
 /** Anlaufstufe anwenden: Gewinnniveau auf die neue Zielwirkung bringen, kleiner Wachstumsimpuls */

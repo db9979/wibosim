@@ -15,6 +15,7 @@ import * as P from './firmplay.js';
 import * as R from './firmrules.js';
 import { mio, pctS } from './firmstrat.js';
 import { clamp, uid } from './util.js';
+import { offRender } from './offtext/index.js';   // Wortlaut ohne Modell (Gebiet D)
 
 export const LV = 8;          // Wert einer dauerhaften Änderung des Gewinnniveaus um 1 (in Quartalsgewinnen) für den Vergleich
 export const MOOD_E = 0.004;  // Wert eines Punkts Stimmung (in Quartalsgewinnen)
@@ -101,7 +102,9 @@ export function open(F, pf, kind = null) {
   const k = kind && KINDS[kind] ? kind : keys[Math.floor(Math.random() * keys.length)];
   const K = KINDS[k];
   const name = K.person ? R.keyName() : K.names[Math.floor(Math.random() * K.names.length)];
-  const text = K.text.replaceAll('{name}', name).replaceAll('{firm}', pf.name);
+  // Lage in Worten aus der Offline-Textmaschine (nennt den Namen); feste Vorlage als Notweg
+  const off = offRender(F.g, 'firmanlass', { kind: k, name, firma: pf.name, branche: pf.sector }, { key: `anlass|${pf.id}|${a.n ?? 0}` })?.text;
+  const text = off?.includes(name) ? off : K.text.replaceAll('{name}', name).replaceAll('{firm}', pf.name);
   a.cur = { id: uid(3), kind: k, name, text, day: F.g.day, dueAt: C.dueEvening(F) };
   a.last = F.g.day; a.lastKind = k; a.n = (a.n ?? 0) + 1;
   const def = K.options.find((o) => o.id === K.def);
@@ -177,7 +180,10 @@ export function quarter(F, pf, s) {
     const lv = lv0 * sk;
     if (b) C.mut(F, pf, s, () => C.book(F, pf, s, b * E), x.why);
     if (lv) C.mut(F, pf, s, () => C.level(s, lv), x.why);
-    if (b || lv) F.tell(pf, `Folge der Entscheidung „${x.label}“`, b > 0 ? `Es hat sich gelohnt: ${mio(b * E)} für die Firmenkasse.` : b < 0 ? `Es ist schiefgegangen: ${mio(-b * E)} Kosten.` : `Das Gewinnniveau ändert sich um ${pctS(lv)}.`);
+    if (!b && !lv) continue;
+    const tpl = b > 0 ? `Es hat sich gelohnt: ${mio(b * E)} für die Firmenkasse.` : b < 0 ? `Es ist schiefgegangen: ${mio(-b * E)} Kosten.` : `Das Gewinnniveau ändert sich um ${pctS(lv)}.`;
+    const off = offRender(F.g, 'firmanlass.folge', { label: x.label, betrag: b ? mio(Math.abs(b * E)) : '', gut: b > 0, schlecht: b < 0, level: b ? '' : pctS(lv) }, { key: `folge|${pf.id}|${x.label}|${pf.reports ?? 0}` })?.text;
+    F.tell(pf, `Folge der Entscheidung „${x.label}“`, off ?? tpl);
   }
 }
 
