@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.126.1', date: '2026-12-10', title: 'Auslieferung von 0.126.0', items: [
+    { type: 'fix', text: 'Eine interne Prüf-Simulation, die nur zufällig anschlug, hatte die Auslieferung aufgehalten; die Offline-Texte aus 0.126.0 sind jetzt im Spiel.' },
+  ] },
   { version: '0.126.0', date: '2026-12-10', title: 'Das ganze Spiel auch ohne Sprachmodell', items: [
     { type: 'neu', text: 'Fällt das Sprachmodell aus (oder ist „Nur Offline-Texte“ an), schreibt jetzt die Textmaschine fast alle Texte des Spiels: Börsenzeitung „Die Schlussglocke“, Pressemitteilungen, Ad-hoc-Meldungen, Analystenstimmen, Telefonkonferenzen, Firmen der Woche, Politik, Reden, Leserbriefe, Marktberichte, Zentralbank, Hauptversammlungen, Rohstoffe, Aufsicht, Wochenbriefe, Urkunden, Spielberichte, Laudationes, Interviews, Rivalen-Sprüche, Kursalarme, Porträt-Fazit und alle Texte rund um die eigene Firma. Über 70 000 Wörter Bausteine; in Messungen über 500 Texte sind je Textart mindestens 90 % der Sätze verschieden, und kein Text folgt sich selbst.' },
     { type: 'neu', text: 'Hilfe-Chat ohne Sprachmodell: sucht die passende Stelle in Glossar, Bereichshilfen und Handbuch, antwortet mit einigen Sätzen, nennt verwandte Themen und bei Bedarf deinen Spielstand (z. B. Margin-Auslastung, offene Orders). Fragen ohne Spielbezug lehnt er ehrlich ab.' },
