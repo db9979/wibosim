@@ -44,7 +44,7 @@ struct Conn {
 const char *kHeaders[] = {"ETag", "X-Refresh", "X-Page", "X-Pages", "X-Firmware-Target", "X-Update-Now", "X-Firmware-Version", "X-Firmware-Sha256", "X-Orient", "X-Home", "X-Rest", "X-Page-Id", "X-Page-Set", "X-Config", "X-Note", "X-Parts",
                           "X-Sub", "X-Subs", "X-Fav", "X-Home-Page", "X-Jump", "X-Wifi", "X-Act", "X-Enc", "X-Img-Crc", "X-Base", "X-Field", "X-Now"};
 uint8_t grayChoice = 0;
-String extraDiag, extraKeys, extraRollback, extraActs, extraNets;
+String extraDiag, extraKeys, extraRollback, extraActs, extraNets, extraSpi;
 
 // Zahl aus einer Kopfzeile (-1 = fehlt)
 int headerInt(HTTPClient &http, const char *name) {
@@ -205,24 +205,6 @@ uint8_t *receive(WiFiClient *s, int len, uint8_t enc, const char *crcHex, int ba
   return plane;
 }
 
-// Schwarzweiß-Bild vom Server vollständig in den Speicher (52 KB); gezeichnet wird später (WLAN dann schon aus)
-uint8_t *load(HTTPClient &http) {
-  const int len = http.getSize();
-  if (len != (int)EPD_PLANE) {
-    Serial.printf("[bild] unerwartete Größe %d statt %u\n", len, (unsigned)EPD_PLANE);
-    return nullptr;
-  }
-  uint8_t *plane = (uint8_t *)malloc(EPD_PLANE);
-  if (!plane) {
-    Serial.println("[bild] kein Speicher frei");
-    return nullptr;
-  }
-  if (pipe(http.getStreamPtr(), EPD_PLANE, plane)) return plane;
-  Serial.println("[bild] Übertragung abgebrochen");
-  free(plane);
-  return nullptr;
-}
-
 String fmtParams() { return String("fmt=") + (grayMode() ? "planes" : "bw") + "&rot=" + WIBO_ROT; }
 }  // namespace
 
@@ -256,6 +238,7 @@ void setExtra(const String &diag, const String &keys, const String &rollback) {
 }
 void setActs(const String &acts) { extraActs = acts; }
 void setNets(const String &nets) { extraNets = nets; }
+void setSpi(const String &spi) { extraSpi = spi; }
 
 int cmpVersion(const String &a, const String &b) {
   int x[3] = {0, 0, 0}, y[3] = {0, 0, 0};
@@ -344,6 +327,127 @@ void disconnect() {
 }
 
 namespace {
+// Kopfzeilen jeder Seitenanfrage (frame, frames, bundle)
+void stdHeaders(Conn *c, const Settings &s) {
+  c->http.collectHeaders(kHeaders, sizeof(kHeaders) / sizeof(kHeaders[0]));
+  c->http.addHeader("Authorization", "Bearer " + s.key);
+  c->http.addHeader("X-Firmware", WIBO_FW_VERSION);
+  c->http.addHeader("X-Cap", WIBO_CAPS);  // ab 1.5.0: Aktionen per Taste (X-Act); ab 1.6.0: gepackt, Differenz, Uhr-Felder; ab 1.7.0 s. api.h
+  if (extraSpi.length()) c->http.addHeader("X-Spi", extraSpi);  // ab 1.7.0
+}
+// Kopfzeilen einer angezeigten Seite (frame und bundle)
+void frameHeaders(Conn *c, const String &etag, int battery, int rssi, const char *wake, bool prefetch) {
+  if (battery >= 0) c->http.addHeader("X-Battery", String(battery));
+  if (rssi < 0) c->http.addHeader("X-RSSI", String(rssi));
+  if (etag.length()) c->http.addHeader("If-None-Match", etag);
+  if (wake && *wake) c->http.addHeader("X-Wake", wake);
+  if (prefetch) c->http.addHeader("X-Prefetch", "1");
+  if (extraDiag.length()) c->http.addHeader("X-Diag", extraDiag);
+  if (extraKeys.length()) c->http.addHeader("X-Keys", extraKeys);
+  if (extraRollback.length()) c->http.addHeader("X-Rollback", extraRollback);
+  if (extraActs.length()) c->http.addHeader("X-Acts", extraActs);
+  if (extraNets.length() && !prefetch) c->http.addHeader("X-Nets", extraNets);
+}
+// Antwort-Kopfzeilen einer Seite lesen (ab 1.7.0 auch für den Abruf mit Bild und Sammelteil)
+void readFrameHead(HTTPClient &http, Frame &f) {
+  f.refresh = http.header("X-Refresh").toInt();
+  f.page = http.header("X-Page").toInt();
+  f.pages = http.header("X-Pages").toInt();
+  f.etag = http.header("ETag");
+  f.firmwareTarget = http.header("X-Firmware-Target");
+  f.updateNow = http.header("X-Update-Now") == "1";
+  f.pageId = http.header("X-Page-Id");
+  f.pageSet = http.header("X-Page-Set");
+  f.config = http.header("X-Config");
+  f.note = http.header("X-Note");
+  f.act = http.header("X-Act");  // ab 1.5.0
+  f.field = http.header("X-Field");  // ab 1.6.0: Uhr-Felder, Uhrzeit des Servers
+  f.now = (uint32_t)strtoul(http.header("X-Now").c_str(), nullptr, 10);
+  // ab 1.4.0
+  f.subs = headerInt(http, "X-Subs");
+  f.sub = f.subs >= 0 ? max(0, headerInt(http, "X-Sub")) : 0;
+  if (f.sub > WIBO_SUB_MAX) f.sub = 0;
+  f.fav = headerInt(http, "X-Fav");
+  f.homePage = headerInt(http, "X-Home-Page");
+  f.wifi = headerInt(http, "X-Wifi");
+  f.jump = http.header("X-Jump");
+  const String hm = http.header("X-Home");
+  if (hm.length() && isDigit(hm[0])) f.homeSecs = hm.toInt();
+  const String rs = http.header("X-Rest");  // ältere Server senden es nicht
+  if (rs.length() && isDigit(rs[0])) f.restSecs = rs.toInt();
+  // Ausrichtung aus dem Spiel: gilt schon für dieses Bild
+  const String o = http.header("X-Orient");
+  if (o.length() && isDigit(o[0])) {
+    const uint8_t bits = (uint8_t)(o.toInt() & 7);
+    if (bits != epd::orient()) {
+      Serial.printf("[bild] neue Ausrichtung %u (vorher %u)\n", bits, epd::orient());
+      epd::setOrient(bits);
+      f.orientChanged = true;
+    }
+  }
+  if (f.refresh < 60) f.refresh = 300;
+  if (f.pages < 1) f.pages = 1;
+  if (f.page < 1) f.page = 1;
+}
+
+cache::Meta metaOf(const char *etag, const char *id, const char *set, int subs) {
+  cache::Meta m;
+  strlcpy(m.etag, etag, sizeof(m.etag));
+  strlcpy(m.id, id, sizeof(m.id));
+  strlcpy(m.set, set, sizeof(m.set));
+  m.orient = epd::orient();
+  m.subs = (uint8_t)constrain(subs, 0, WIBO_SUB_MAX);
+  return m;
+}
+
+// Bild der angezeigten Seite (200, Schwarzweiß) aus dem Datenstrom: gepackt/Differenz → RAM und Flash, roh → Flash bzw. RAM.
+// read = false: Datenstrom nicht mehr in Takt (Verbindung schließen)
+void mainBody(WiFiClient *st, int len, uint8_t enc, const char *crc, const char *base, Frame &f, int page, int sub, bool toCache, bool &read) {
+  read = true;
+  if (enc) {
+    // ab 1.6.0: gepackt bzw. Differenz zur Kopie im Flash – entpackt in den RAM, dann wie bisher in den Flash
+    bool bad = false;
+    f.enc = enc;
+    uint8_t *pl = receive(st, len, enc, crc, cache::key(page, sub), base, bad, read);
+    if (!pl) {
+      if (bad && enc == 2) f.enc = 3;  // Differenz passt nicht: frame() holt gleich das volle Bild
+      f.result = NET_ERROR;
+    } else if (toCache && f.pageId != "nacht" && cache::ready() && (f.sub == 0 || cache::freeBytes() >= (size_t)WIBO_SUB_MIN_FREE)) {
+      f.stored = cache::storePlane(cache::key(f.page, f.sub), metaOf(f.etag.c_str(), f.pageId.c_str(), f.pageSet.c_str(), f.subs), pl);
+      if (f.stored) free(pl);
+      else f.plane = pl;
+      f.result = OK;
+    } else {
+      f.plane = pl;
+      f.result = OK;
+    }
+    return;
+  }
+  if (len != (int)EPD_PLANE) {
+    Serial.printf("[bild] unerwartete Größe %d statt %u\n", len, (unsigned)EPD_PLANE);
+    f.result = NET_ERROR;
+    read = false;
+    return;
+  }
+  // ab 1.4.0: Unterseiten nur, solange im Flash genug Platz bleibt (die Seiten selbst gehen vor)
+  if (toCache && f.pageId != "nacht" && cache::ready() && !(f.sub > 0 && cache::freeBytes() < (size_t)WIBO_SUB_MIN_FREE)) {
+    f.stored = cache::store(cache::key(f.page, f.sub), metaOf(f.etag.c_str(), f.pageId.c_str(), f.pageSet.c_str(), f.subs), st, kReadTimeoutMs);
+    f.result = f.stored ? OK : NET_ERROR;
+    read = f.stored;
+    return;
+  }
+  uint8_t *plane = (uint8_t *)malloc(EPD_PLANE);
+  if (plane && pipe(st, EPD_PLANE, plane)) {
+    f.plane = plane;
+    f.result = OK;
+    return;
+  }
+  Serial.println(plane ? "[bild] Übertragung abgebrochen" : "[bild] kein Speicher frei");
+  free(plane);
+  f.result = NET_ERROR;
+  read = false;
+}
+
 Frame frameOnce(const Settings &s, int page, int sub, const String &etag, int battery, int rssi, const char *wake, bool toCache, bool prefetch) {
   Frame f;
   const uint32_t t0 = millis();
@@ -357,107 +461,22 @@ Frame frameOnce(const Settings &s, int page, int sub, const String &etag, int ba
     return f;
   }
   pageConnUsed = true;
-  c->http.collectHeaders(kHeaders, sizeof(kHeaders) / sizeof(kHeaders[0]));
-  c->http.addHeader("Authorization", "Bearer " + s.key);
-  c->http.addHeader("X-Firmware", WIBO_FW_VERSION);
-  if (battery >= 0) c->http.addHeader("X-Battery", String(battery));
-  if (rssi < 0) c->http.addHeader("X-RSSI", String(rssi));
-  if (etag.length()) c->http.addHeader("If-None-Match", etag);
-  if (wake && *wake) c->http.addHeader("X-Wake", wake);
-  if (prefetch) c->http.addHeader("X-Prefetch", "1");
-  if (extraDiag.length()) c->http.addHeader("X-Diag", extraDiag);
-  if (extraKeys.length()) c->http.addHeader("X-Keys", extraKeys);
-  if (extraRollback.length()) c->http.addHeader("X-Rollback", extraRollback);
-  if (extraActs.length()) c->http.addHeader("X-Acts", extraActs);
-  if (extraNets.length() && !prefetch) c->http.addHeader("X-Nets", extraNets);
-  c->http.addHeader("X-Cap", WIBO_CAPS);  // ab 1.5.0: Aktionen per Taste (X-Act); ab 1.6.0: gepackt, Differenz, Uhr-Felder
+  stdHeaders(c, s);
+  frameHeaders(c, etag, battery, rssi, wake, prefetch);
   f.http = c->http.GET();
   if (f.http == 200 || f.http == 304) {
-    f.refresh = c->http.header("X-Refresh").toInt();
-    f.page = c->http.header("X-Page").toInt();
-    f.pages = c->http.header("X-Pages").toInt();
-    f.etag = c->http.header("ETag");
-    f.firmwareTarget = c->http.header("X-Firmware-Target");
-    f.updateNow = c->http.header("X-Update-Now") == "1";
-    f.pageId = c->http.header("X-Page-Id");
-    f.pageSet = c->http.header("X-Page-Set");
-    f.config = c->http.header("X-Config");
-    f.note = c->http.header("X-Note");
-    f.act = c->http.header("X-Act");  // ab 1.5.0
-    // ab 1.6.0: Art der Daten, Prüfsumme, Basis der Differenz, Uhr-Felder, Uhrzeit des Servers
+    readFrameHead(c->http, f);
+    // ab 1.6.0: Art der Daten, Prüfsumme, Basis der Differenz
     const String en = c->http.header("X-Enc");
     const uint8_t enc = en == "rle" ? 1 : en == "delta" ? 2 : 0;
     const String ic = c->http.header("X-Img-Crc"), base = c->http.header("X-Base");
-    f.field = c->http.header("X-Field");
-    f.now = (uint32_t)strtoul(c->http.header("X-Now").c_str(), nullptr, 10);
     if (f.http == 200 && c->http.getSize() > 0) f.wire = (uint32_t)c->http.getSize();
-    // ab 1.4.0
-    f.subs = headerInt(c->http, "X-Subs");
-    f.sub = f.subs >= 0 ? max(0, headerInt(c->http, "X-Sub")) : 0;
-    if (f.sub > WIBO_SUB_MAX) f.sub = 0;
-    f.fav = headerInt(c->http, "X-Fav");
-    f.homePage = headerInt(c->http, "X-Home-Page");
-    f.wifi = headerInt(c->http, "X-Wifi");
-    f.jump = c->http.header("X-Jump");
-    const String hm = c->http.header("X-Home");
-    if (hm.length() && isDigit(hm[0])) f.homeSecs = hm.toInt();
-    const String rs = c->http.header("X-Rest");  // ältere Server senden es nicht
-    if (rs.length() && isDigit(rs[0])) f.restSecs = rs.toInt();
-    // Ausrichtung aus dem Spiel: gilt schon für dieses Bild
-    const String o = c->http.header("X-Orient");
-    if (o.length() && isDigit(o[0])) {
-      const uint8_t bits = (uint8_t)(o.toInt() & 7);
-      if (bits != epd::orient()) {
-        Serial.printf("[bild] neue Ausrichtung %u (vorher %u)\n", bits, epd::orient());
-        epd::setOrient(bits);
-        f.orientChanged = true;
-      }
-    }
-    if (f.refresh < 60) f.refresh = 300;
-    if (f.pages < 1) f.pages = 1;
-    if (f.page < 1) f.page = 1;
     if (f.http == 304) f.result = NOT_MODIFIED;
     else if (grayMode()) f.result = (f.drawn = toDisplay(c->http, true)) ? OK : NET_ERROR;
-    else if (enc) {
-      // ab 1.6.0: gepackt bzw. Differenz zur Kopie im Flash – entpackt in den RAM, dann wie bisher in den Flash
-      bool bad = false, rd = true;
-      f.enc = enc;
-      uint8_t *pl = receive(c->http.getStreamPtr(), c->http.getSize(), enc, ic.c_str(), cache::key(page, sub), base.c_str(), bad, rd);
-      if (!pl) {
-        if (bad && enc == 2) f.enc = 3;  // Differenz passt nicht: frame() holt gleich das volle Bild
-        f.result = NET_ERROR;
-      } else if (toCache && f.pageId != "nacht" && cache::ready() && (f.sub == 0 || cache::freeBytes() >= (size_t)WIBO_SUB_MIN_FREE)) {
-        cache::Meta m;
-        strlcpy(m.etag, f.etag.c_str(), sizeof(m.etag));
-        strlcpy(m.id, f.pageId.c_str(), sizeof(m.id));
-        strlcpy(m.set, f.pageSet.c_str(), sizeof(m.set));
-        m.orient = epd::orient();
-        m.subs = (uint8_t)constrain(f.subs, 0, WIBO_SUB_MAX);
-        f.stored = cache::storePlane(cache::key(f.page, f.sub), m, pl);
-        if (f.stored) free(pl);
-        else f.plane = pl;
-        f.result = OK;
-      } else {
-        f.plane = pl;
-        f.result = OK;
-      }
+    else {
+      bool rd = true;
+      mainBody(c->http.getStreamPtr(), c->http.getSize(), enc, ic.c_str(), base.c_str(), f, page, sub, toCache, rd);
     }
-    else if (toCache && f.pageId != "nacht" && cache::ready()) {
-      if (c->http.getSize() != (int)EPD_PLANE) {
-        Serial.printf("[bild] unerwartete Größe %d statt %u\n", c->http.getSize(), (unsigned)EPD_PLANE);
-        f.result = NET_ERROR;
-      } else {
-        cache::Meta m;
-        strlcpy(m.etag, f.etag.c_str(), sizeof(m.etag));
-        strlcpy(m.id, f.pageId.c_str(), sizeof(m.id));
-        strlcpy(m.set, f.pageSet.c_str(), sizeof(m.set));
-        m.orient = epd::orient();
-        m.subs = (uint8_t)constrain(f.subs, 0, WIBO_SUB_MAX);
-        // ab 1.4.0: Unterseiten nur, solange im Flash genug Platz bleibt (die Seiten selbst gehen vor)
-        if (f.sub > 0 && cache::freeBytes() < (size_t)WIBO_SUB_MIN_FREE) f.result = (f.plane = load(c->http)) ? OK : NET_ERROR;
-        else f.result = (f.stored = cache::store(cache::key(f.page, f.sub), m, c->http.getStreamPtr(), kReadTimeoutMs)) ? OK : NET_ERROR;
-      }
-    } else f.result = (f.plane = load(c->http)) ? OK : NET_ERROR;
   } else if (f.http == 401) f.result = REVOKED;
   else if (f.http == 403) f.result = BLOCKED;
   else if (f.http > 0) f.result = SERVER_ERROR;
@@ -533,6 +552,121 @@ bool skipBytes(WiFiClient *s, size_t n) {
   return true;
 }
 
+// ab 1.7.0: erste Zeile des Abrufs mit Bild = angezeigte Seite (Kopfzeilen kamen schon mit der Antwort)
+struct MainPart {
+  Frame *f = nullptr;
+  int page = 0, sub = 0;
+  bool done = false;
+};
+
+// Teile einer Sammelantwort: je Teil eine Zeile „<seite>[.<unterseite>] <status> <länge> <etag> <id>[ <unterseiten>[ <aktionen>
+// [ <enc> <crc> <felder>]]]“ (Unterseiten ab 1.4.0, nur mit subs=1 oder acts=1; Aktionen ab 1.5.0 mit acts=1, „-“ = keine;
+// ab 1.6.0 mit z=1 Art der Daten, Prüfsumme und Uhr-Felder), danach <länge> Byte Bild. false = Datenstrom nicht mehr in Takt
+bool readParts(WiFiClient *st, int total, Batch &b, int skip, MainPart *mp) {
+  size_t used = 0;
+  bool ok = true;
+  char line[256];
+  while (ok && total > 0 && used < (size_t)total) {
+    if (!readLine(st, line, sizeof(line), used)) { ok = false; break; }
+    int page = 0, sub = 0, status = 0, len = -1, subs = -1;
+    char etag[64] = {0}, id[20] = {0}, act[28] = {0}, enc[8] = {0}, crc[12] = {0}, fld[72] = {0};
+    char *sp = strchr(line, ' ');
+    if (sp) *sp = 0;
+    page = atoi(line);
+    const char *dot = strchr(line, '.');
+    if (dot) sub = atoi(dot + 1);
+    const int got = sp ? sscanf(sp + 1, "%d %d %63s %19s %d %27s %7s %11s %71s", &status, &len, etag, id, &subs, act, enc, crc, fld) : 0;
+    if (got < 4 || len < 0 || used + (size_t)len > (size_t)total) { ok = false; break; }
+    const uint8_t ec = got >= 9 ? (strcmp(enc, "rle") == 0 ? 1 : strcmp(enc, "delta") == 0 ? 2 : 0) : 0;
+    if (mp && !mp->done && page == mp->page && sub == mp->sub) {
+      // ab 1.7.0: die angezeigte Seite (Kopfzeilen schon gelesen) – wie frame(), Basis einer Differenz ist die Kopie im Flash
+      mp->done = true;
+      Frame &f = *mp->f;
+      if (status == 304 && len == 0) {
+        f.result = NOT_MODIFIED;
+        continue;
+      }
+      if (status != 200) {
+        f.result = SERVER_ERROR;
+        if (!skipBytes(st, len)) { ok = false; break; }
+        used += len;
+        continue;
+      }
+      f.wire = (uint32_t)len;
+      bool rd = true;
+      mainBody(st, len, ec, crc, nullptr, f, page, sub, true, rd);
+      if (!rd) { ok = false; break; }
+      used += len;
+      continue;
+    }
+    const bool mine = page >= 1 && page <= WIBO_CACHE_MAX_PAGES && (page != skip || sub > 0) && sub >= 0 && sub <= WIBO_SUB_MAX && strcmp(id, "nacht") != 0;
+    if (mine && sub == 0 && subs >= 0) b.subs[page - 1] = (uint8_t)min(subs, WIBO_SUB_MAX);
+    if (got >= 6) {
+      b.acts = true;
+      if (mine && sub == 0) strlcpy(b.act[page - 1], strcmp(act, "-") == 0 ? "" : act, sizeof(b.act[0]));
+    }
+    if (got >= 9 && mine && sub == 0) b.field[page - 1] = parseField(fld);
+    if (status == 200) b.wire += (uint32_t)len;
+    uint8_t *state = !mine ? nullptr : sub ? &b.subState[page - 1][sub - 1] : &b.state[page - 1];
+    if (status == 304 && len == 0) {
+      if (state) { *state = 1; b.same++; }
+      continue;
+    }
+    const bool room = sub == 0 || cache::freeBytes() >= (size_t)WIBO_SUB_MIN_FREE;
+    if (status == 200 && ec && state && room) {
+      // ab 1.6.0: gepackt bzw. Differenz zur Kopie im Flash (Basis = ETag aus X-Have, geprüft über die Prüfsumme)
+      bool bad = false, rd = true;
+      uint8_t *pl = receive(st, len, ec, crc, cache::key(page, sub), nullptr, bad, rd);
+      if (!rd) { *state = 3; b.failed++; ok = false; break; }
+      used += len;
+      if (!pl) {
+        *state = 3;
+        b.failed++;
+        if (ec == 2) { b.deltaBad++; cache::drop(cache::key(page, sub)); }  // Kopie passt nicht: beim nächsten Mal voll
+        continue;
+      }
+      const bool okw = cache::storePlane(cache::key(page, sub), metaOf(etag, id, b.pageSet.c_str(), sub == 0 && subs > 0 ? subs : 0), pl);
+      free(pl);
+      *state = okw ? 2 : 3;
+      if (okw) b.stored++;
+      else b.failed++;
+      continue;
+    }
+    if (status == 200 && len == (int)EPD_PLANE && state && room) {
+      if (!cache::store(cache::key(page, sub), metaOf(etag, id, b.pageSet.c_str(), sub == 0 && subs > 0 ? subs : 0), st, kReadTimeoutMs)) {
+        *state = 3;  // Datenstrom nicht mehr in Takt: Verbindung schließen
+        b.failed++;
+        ok = false;
+        break;
+      }
+      used += len;
+      *state = 2;
+      b.stored++;
+      continue;
+    }
+    if (!skipBytes(st, len)) { ok = false; break; }
+    used += len;
+  }
+  return ok;
+}
+
+// X-Have: ETags der Kopien im Flash („2="etag",3.1="etag"“), ohne die Seite skip selbst
+String haveHeader(int skip, const String *have, int n, bool wantSubs, const String (*haveSub)[WIBO_SUB_MAX]) {
+  String hv;
+  for (int p = 1; p <= n && p <= WIBO_CACHE_MAX_PAGES; p++) {
+    if (p == skip || !have[p - 1].length()) continue;
+    if (hv.length()) hv += ',';
+    hv += String(p) + "=" + have[p - 1];
+  }
+  for (int p = 1; wantSubs && haveSub && p <= n && p <= WIBO_CACHE_MAX_PAGES; p++)
+    for (int k = 1; k <= WIBO_SUB_MAX; k++) {
+      if (!haveSub[p - 1][k - 1].length()) continue;
+      if (hv.length()) hv += ',';
+      hv += String(p) + "." + k + "=" + haveSub[p - 1][k - 1];
+    }
+  return hv;
+}
+
 Batch framesOnce(const Settings &s, int skip, const String *have, int n, bool wantSubs, const String (*haveSub)[WIBO_SUB_MAX]) {
   Batch b;
   const uint32_t t0 = millis();
@@ -546,106 +680,14 @@ Batch framesOnce(const Settings &s, int skip, const String *have, int n, bool wa
     return b;
   }
   pageConnUsed = true;
-  String hv;
-  for (int p = 1; p <= n && p <= WIBO_CACHE_MAX_PAGES; p++) {
-    if (p == skip || !have[p - 1].length()) continue;
-    if (hv.length()) hv += ',';
-    hv += String(p) + "=" + have[p - 1];
-  }
-  for (int p = 1; wantSubs && haveSub && p <= n && p <= WIBO_CACHE_MAX_PAGES; p++)
-    for (int k = 1; k <= WIBO_SUB_MAX; k++) {
-      if (!haveSub[p - 1][k - 1].length()) continue;
-      if (hv.length()) hv += ',';
-      hv += String(p) + "." + k + "=" + haveSub[p - 1][k - 1];
-    }
-  c->http.collectHeaders(kHeaders, sizeof(kHeaders) / sizeof(kHeaders[0]));
-  c->http.addHeader("Authorization", "Bearer " + s.key);
-  c->http.addHeader("X-Firmware", WIBO_FW_VERSION);
-  c->http.addHeader("X-Cap", WIBO_CAPS);
+  const String hv = haveHeader(skip, have, n, wantSubs, haveSub);
+  stdHeaders(c, s);
   if (hv.length()) c->http.addHeader("X-Have", hv);
   b.http = c->http.GET();
   bool ok = b.http == 200;
   if (ok) {
     b.pageSet = c->http.header("X-Page-Set");
-    const int total = c->http.getSize();
-    WiFiClient *st = c->http.getStreamPtr();
-    size_t used = 0;
-    char line[256];
-    while (ok && total > 0 && used < (size_t)total) {
-      if (!readLine(st, line, sizeof(line), used)) { ok = false; break; }
-      // „<seite>[.<unterseite>] <status> <länge> <etag> <id>[ <unterseiten>[ <aktionen>]]“ (Unterseiten ab 1.4.0, nur mit
-      // subs=1 oder acts=1; Aktionen ab 1.5.0 mit acts=1, „-“ = keine)
-      int page = 0, sub = 0, status = 0, len = -1, subs = -1;
-      char etag[64] = {0}, id[20] = {0}, act[28] = {0}, enc[8] = {0}, crc[12] = {0}, fld[72] = {0};
-      char *sp = strchr(line, ' ');
-      if (sp) *sp = 0;
-      page = atoi(line);
-      const char *dot = strchr(line, '.');
-      if (dot) sub = atoi(dot + 1);
-      // ab 1.6.0 (z=1) dazu „<enc> <crc> <felder>“ („-“ = keine)
-      const int got = sp ? sscanf(sp + 1, "%d %d %63s %19s %d %27s %7s %11s %71s", &status, &len, etag, id, &subs, act, enc, crc, fld) : 0;
-      if (got < 4 || len < 0 || used + (size_t)len > (size_t)total) { ok = false; break; }
-      const bool mine = page >= 1 && page <= WIBO_CACHE_MAX_PAGES && (page != skip || sub > 0) && sub >= 0 && sub <= WIBO_SUB_MAX && strcmp(id, "nacht") != 0;
-      if (mine && sub == 0 && subs >= 0) b.subs[page - 1] = (uint8_t)min(subs, WIBO_SUB_MAX);
-      if (got >= 6) {
-        b.acts = true;
-        if (mine && sub == 0) strlcpy(b.act[page - 1], strcmp(act, "-") == 0 ? "" : act, sizeof(b.act[0]));
-      }
-      if (got >= 9 && mine && sub == 0) b.field[page - 1] = parseField(fld);
-      const uint8_t ec = got >= 9 ? (strcmp(enc, "rle") == 0 ? 1 : strcmp(enc, "delta") == 0 ? 2 : 0) : 0;
-      if (status == 200) b.wire += (uint32_t)len;
-      uint8_t *state = !mine ? nullptr : sub ? &b.subState[page - 1][sub - 1] : &b.state[page - 1];
-      if (status == 304 && len == 0) {
-        if (state) { *state = 1; b.same++; }
-        continue;
-      }
-      const bool room = sub == 0 || cache::freeBytes() >= (size_t)WIBO_SUB_MIN_FREE;
-      if (status == 200 && ec && state && room) {
-        // ab 1.6.0: gepackt bzw. Differenz zur Kopie im Flash (Basis = ETag aus X-Have, geprüft über die Prüfsumme)
-        bool bad = false, rd = true;
-        uint8_t *pl = receive(st, len, ec, crc, cache::key(page, sub), nullptr, bad, rd);
-        if (!rd) { *state = 3; b.failed++; ok = false; break; }
-        used += len;
-        if (!pl) {
-          *state = 3;
-          b.failed++;
-          if (ec == 2) { b.deltaBad++; cache::drop(cache::key(page, sub)); }  // Kopie passt nicht: beim nächsten Mal voll
-          continue;
-        }
-        cache::Meta m;
-        strlcpy(m.etag, etag, sizeof(m.etag));
-        strlcpy(m.id, id, sizeof(m.id));
-        strlcpy(m.set, b.pageSet.c_str(), sizeof(m.set));
-        m.orient = epd::orient();
-        m.subs = sub == 0 && subs > 0 ? (uint8_t)min(subs, WIBO_SUB_MAX) : 0;
-        const bool okw = cache::storePlane(cache::key(page, sub), m, pl);
-        free(pl);
-        *state = okw ? 2 : 3;
-        if (okw) b.stored++;
-        else b.failed++;
-        continue;
-      }
-      if (status == 200 && len == (int)EPD_PLANE && state && room) {
-        cache::Meta m;
-        strlcpy(m.etag, etag, sizeof(m.etag));
-        strlcpy(m.id, id, sizeof(m.id));
-        strlcpy(m.set, b.pageSet.c_str(), sizeof(m.set));
-        m.orient = epd::orient();
-        m.subs = sub == 0 && subs > 0 ? (uint8_t)min(subs, WIBO_SUB_MAX) : 0;
-        if (!cache::store(cache::key(page, sub), m, st, kReadTimeoutMs)) {  // Datenstrom nicht mehr in Takt: Verbindung schließen
-          *state = 3;
-          b.failed++;
-          ok = false;
-          break;
-        }
-        used += len;
-        *state = 2;
-        b.stored++;
-        continue;
-      }
-      if (!skipBytes(st, len)) { ok = false; break; }
-      used += len;
-    }
+    ok = readParts(c->http.getStreamPtr(), c->http.getSize(), b, skip, nullptr);
   } else if (b.http > 0) (void)c->http.getString();  // kurze Fehlerantwort lesen, damit die Verbindung wiederverwendbar bleibt
   c->http.end();
   if (!ok) disconnect();
@@ -654,6 +696,56 @@ Batch framesOnce(const Settings &s, int skip, const String *have, int n, bool wa
                 ok || b.http != 200 ? "" : ", abgebrochen");
   b.broken = b.http == 200 && !ok;
   return b;
+}
+
+// ab 1.7.0: angezeigte Seite und alle übrigen in einer Anfrage (GET /api/device/bundle): Kopfzeilen wie bei frame(), Inhalt
+// wie beim Sammelabruf mit der angezeigten Seite als erstem Teil. onHead läuft nach den Kopfzeilen, vor den Bildern (Seitenauswahl,
+// Ausrichtung: Zwischenspeicher verwerfen, bevor neue Kopien hineinkommen)
+Frame bundleOnce(const Settings &s, int page, int sub, const String &etag, int battery, int rssi, const char *wake, const String *have, int n, bool wantSubs,
+                 const String (*haveSub)[WIBO_SUB_MAX], Batch &b, void (*onHead)(Frame &)) {
+  Frame f;
+  b = Batch();
+  const uint32_t t0 = millis();
+  if (!pageConn) {
+    pageConn = new Conn();
+    pageConn->reuse = true;
+  }
+  Conn *c = pageConn;
+  if (!c->open(s.server + "/api/device/bundle?page=" + page + (sub > 0 ? String("&sub=") + sub : String()) + (wantSubs ? "&subs=1" : "") + "&acts=1&z=1&" + fmtParams())) {
+    disconnect();
+    return f;
+  }
+  pageConnUsed = true;
+  const String hv = haveHeader(page, have, n, wantSubs, haveSub);
+  stdHeaders(c, s);
+  frameHeaders(c, etag, battery, rssi, wake, false);
+  if (hv.length()) c->http.addHeader("X-Have", hv);
+  f.http = b.http = c->http.GET();
+  bool ok = f.http == 200;
+  if (ok) {
+    readFrameHead(c->http, f);
+    if (onHead) onHead(f);
+    b.pageSet = f.pageSet;
+    f.result = NET_ERROR;  // bis die Zeile der angezeigten Seite gelesen ist
+    MainPart mp;
+    mp.f = &f;
+    mp.page = f.page;
+    mp.sub = f.sub;
+    ok = readParts(c->http.getStreamPtr(), c->http.getSize(), b, f.page, &mp);
+    if (!mp.done) Serial.println("[bild] Abruf mit Bild ohne die angezeigte Seite");
+  } else if (f.http == 401) f.result = REVOKED;
+  else if (f.http == 403) f.result = BLOCKED;
+  else if (f.http > 0) {
+    f.result = SERVER_ERROR;
+    (void)c->http.getString();
+  } else f.result = NET_ERROR;
+  c->http.end();
+  if (!ok) disconnect();
+  b.broken = f.http == 200 && !ok;
+  f.ms = b.ms = millis() - t0;
+  Serial.printf("[zeit] Abruf mit Bild (Seite %d.%d und %d weitere): %lu ms (HTTP %d, %d neu, %d unverändert%s)\n", f.page, f.sub, b.stored + b.same,
+                (unsigned long)f.ms, f.http, b.stored, b.same, b.broken ? ", abgebrochen" : "");
+  return f;
 }
 
 // kleine authentifizierte POST-Anfrage mit JSON; liefert den HTTP-Status (<= 0 = Netzfehler)
@@ -682,6 +774,31 @@ Batch frames(const Settings &s, int skip, const String *have, int n, bool wantSu
     b = framesOnce(s, skip, have, n, wantSubs, haveSub);
   }
   return b;
+}
+
+Frame bundle(const Settings &s, int page, int sub, const String &etag, int battery, int rssi, const char *wake, const String *have, int n, bool wantSubs,
+             const String (*haveSub)[WIBO_SUB_MAX], Batch &b, void (*onHead)(Frame &)) {
+  if (!cache::ready() || grayMode()) {
+    b = Batch();
+    b.http = 404;
+    return Frame();
+  }
+  const bool reused = pageConn && pageConnUsed;
+  Frame f = bundleOnce(s, page, sub, etag, battery, rssi, wake, have, n, wantSubs, haveSub, b, onHead);
+  if (reused && f.http < 0) {
+    Serial.println("[netz] Verbindung war geschlossen – neu verbinden");
+    f = bundleOnce(s, page, sub, etag, battery, rssi, wake, have, n, wantSubs, haveSub, b, onHead);
+  }
+  // Differenz der angezeigten Seite passte nicht (Prüfsumme): Kopie verwerfen, diese Seite einzeln voll holen
+  if (f.enc == 3) {
+    cache::drop(cache::key(f.page, f.sub));
+    const int pg = f.page, sb = f.sub;
+    Frame g = frameOnce(s, pg, sb, String(), battery, rssi, wake, true, false);
+    g.headDone = f.headDone;
+    if (g.enc == 0 || g.enc == 1) g.enc = 3;
+    return g;
+  }
+  return f;
 }
 
 bool report(const Settings &s, const String &json) {

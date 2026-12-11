@@ -47,6 +47,12 @@ void Settings::load() {
   fav = max<uint8_t>(1, p.getUChar("fav", 1));
   homePage = max<uint8_t>(1, p.getUChar("hp", 1));
   fullMin = p.getUChar("pm", WIBO_PARTIAL_FULL_MIN);
+  fast = p.getBool("ft", WIBO_FAST);
+  fastEvery = p.getUChar("fn", WIBO_FAST_EVERY);
+  fastSwap = p.getBool("fx", false);
+  spiSafe = p.getBool("sps", false);
+  spiFall = p.getBool("spf", false);
+  spiWhy = p.getUChar("spw", 0);
   cand.ssid = p.getString("cs", "");
   cand.pass = p.getString("cp", "");
   candId = p.getString("ci", "");
@@ -93,6 +99,23 @@ void Settings::save() {
   p.putUChar("fav", fav);
   p.putUChar("hp", homePage);
   p.putUChar("pm", fullMin);
+  p.putBool("ft", fast);
+  p.putUChar("fn", fastEvery);
+  p.putBool("fx", fastSwap);
+  p.putBool("sps", spiSafe);
+  p.putBool("spf", spiFall);
+  p.putUChar("spw", spiWhy);
+  p.end();
+}
+
+void Settings::setSpiFall(bool on, uint8_t why) {
+  if (spiFall == on && spiWhy == why) return;
+  spiFall = on;
+  spiWhy = why;
+  Preferences p;
+  p.begin("wibo", false);
+  p.putBool("spf", on);
+  p.putUChar("spw", why);
   p.end();
 }
 
@@ -166,8 +189,8 @@ void Settings::moveWifi(int index, int prio) {
 
 bool Settings::applyConfig(const String &c) {
   if (!c.length()) return false;
-  bool pu = partial, ga = grayAllowed;
-  int pf = fullEvery, ss = slideMin, bc = battCrit, pm = fullMin;
+  bool pu = partial, ga = grayAllowed, ft = fast, fx = fastSwap, sps = spiSafe;
+  int pf = fullEvery, ss = slideMin, bc = battCrit, pm = fullMin, fn = fastEvery;
   int start = 0;
   while (start < (int)c.length()) {
     int end = c.indexOf(';', start);
@@ -183,10 +206,16 @@ bool Settings::applyConfig(const String &c) {
       else if (k == "bc") bc = constrain(v, 0, 20);
       else if (k == "g") ga = v != 0;
       else if (k == "pm") pm = constrain(v, 1, 240);  // ab 1.4.0
+      else if (k == "ft") ft = v != 0;                 // ab 1.7.0
+      else if (k == "fn") fn = constrain(v, 1, 50);
+      else if (k == "fx") fx = v != 0;
+      else if (k == "sp") sps = v > 0 && v <= 10;
     }
     start = end + 1;
   }
-  if (pu == partial && pf == fullEvery && ss == slideMin && bc == battCrit && ga == grayAllowed && pm == fullMin) return false;
+  if (pu == partial && pf == fullEvery && ss == slideMin && bc == battCrit && ga == grayAllowed && pm == fullMin && ft == fast && fn == fastEvery &&
+      fx == fastSwap && sps == spiSafe)
+    return false;
   Serial.printf("[einstellungen] vom Server: Teilaktualisierung %s (voll alle %d), Diashow %d min, Akku kritisch %d %%, Graustufen %s\n",
                 pu ? "an" : "aus", pf, ss, bc, ga ? "erlaubt" : "aus");
   partial = pu;
@@ -195,6 +224,13 @@ bool Settings::applyConfig(const String &c) {
   battCrit = (uint8_t)bc;
   grayAllowed = ga;
   fullMin = (uint8_t)pm;
+  fast = ft;
+  fastEvery = (uint8_t)fn;
+  fastSwap = fx;
+  // ab 1.7.0: „sicher“ und danach wieder „automatisch“ im Spiel = Rückfall vergessen, 20 MHz erneut versuchen
+  if (spiSafe && !sps) spiFall = false, spiWhy = 0;
+  spiSafe = sps;
+  Serial.printf("[einstellungen] schnelles Blättern %s (voll nach %d), SPI %s\n", ft ? "an" : "aus", fn, sps ? "sicher (10 MHz)" : "automatisch");
   save();
   return true;
 }

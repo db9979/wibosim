@@ -1077,6 +1077,28 @@ eine rechts am Rand (≈ 6–33 %), vier Tasten unter dem Display (zwei Wippen, 
 - Tastenschilder: Passen die Lagen zum Gehäuse (Foto-Schätzung), auch nach „Um 180° drehen“? Sind 10-Pixel-Schrift unten und
   die senkrechte Schrift an den Seiten lesbar? Lässt die Einmessung nach Lage sich ohne Anleitung durchlaufen?
 
+## Ab Firmware 1.7.0: schneller blättern, kürzer wach
+
+Die Firmware schickt `X-Cap: act,rle,delta,clk,fast,bundle,spi`. Geräte mit `X-Firmware` < 1.7.0 bzw. ohne diese Kennungen
+sehen nichts davon (gleiche Kopfzeilen, gleiche Einstellungen im Spiel). RTC-Format „WB07“. Einzelheiten und was am Gerät
+zu prüfen ist: [`firmware/xteink-x3/README.md`](../firmware/xteink-x3/README.md#neu-in-170).
+
+- **Abruf mit Bild** `GET /api/device/bundle?page=&sub=&subs=1&acts=1&z=1&fmt=bw&rot=…`: Kopf wie `/frame` (If-None-Match,
+  X-Battery, X-Diag, X-Acts …) plus `X-Have` wie `/frames`. Antwort 200 mit allen Kopfzeilen von `/frame` (ETag, X-Refresh,
+  X-Page, X-Config, X-Enc, X-Field …) und `X-Pages`, `X-Page-Set`, `X-Parts`; Körper wie der Sammelabruf mit `z=1`, die
+  angezeigte Seite als **erste** Zeile (200 oder 304; Differenz zur Kopie aus If-None-Match), danach die übrigen Seiten und
+  Unterseiten. Nachtbild/Nachtruhe: nur die erste Zeile. Ältere Server: 404 → die Firmware holt `/frame` und `/frames`
+  wie bisher (und fragt etwa einen Tag lang nicht erneut). `devices.js bundle()`.
+- **X-Config** dazu `ft` (schnelles Blättern 0/1), `fn` (volles Bild nach N schnellen Seitenwechseln: 3, 6, 10, 15),
+  `fx` (schnelle Wellenform umgekehrt), `sp` (SPI-Takt: 20 = automatisch mit Rückfall, 10 = sicher). Einstellungen im
+  Spiel unter Infomonitor › Gerät (`opt.fast`, `fastEvery`, `fastSwap`, `spi`; nur für Geräte ab 1.7.0 sichtbar).
+- **X-Spi** (Gerät → Server): „20“ oder „10/k“ (Rückfall: kein BUSY nach dem Zeichenbefehl), „10/b“ (Rückfall:
+  BUSY-Zeitüberschreitung), „10/s“ (im Spiel sicher), „10/c“ (beim Bauen festgelegt). Gespeichert als `d.spi`, Rückfall
+  einmal als Ereignis „SPI-Takt auf 10 MHz zurückgefallen“.
+- **X-Diag** dazu sp, sq, sd, vh, vs, wo, bu, hm, tx, bz, wk (Bedeutung in `devices.js DIAG_KEYS`).
+- **X-Acts** mit optionalem 7. Feld Zeichenart (v voll, s schnell, t Teilbild, - keine) und Quelle `V` (Bild aus dem
+  Vorab-Puffer im RAM); 6 Felder wie bisher bleiben gültig.
+
 ## Bildformat
 
 Der Server zeichnet jede Seite als SVG im **Hochformat 528 × 792** (`eink/pages.js`), rastert mit resvg und den mitgelieferten

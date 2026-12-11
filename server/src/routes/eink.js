@@ -36,6 +36,14 @@
 //        zur Kopie aus If-None-Match (X-Enc: delta, X-Base: ETag der Basis), X-Img-Crc = CRC-32 der entpackten Ebene; Uhr-Felder
 //        X-Field „k:x:y:w:h:s:f:t+…“ („-“ = keine) und X-Now (Sekunden seit 1970). Sammelabruf mit z=1: je Zeile dazu
 //        „<enc> <crc> <field>“ („-“ = keine; Basis einer Differenz ist die Kopie aus X-Have). Ohne diese Kennungen wie bisher.
+//   GET  /api/device/bundle?page=&sub=&subs=1&acts=1&z=1&fmt=bw&rot=…   Abruf mit Bild (ab Firmware 1.7.0, X-Cap „bundle“):
+//        angezeigte Seite und übrige Seiten in EINER Antwort. Kopf wie /frame (If-None-Match, X-Battery, X-Diag, …) und X-Have
+//        wie /frames. Antwort 200 mit allen Kopfzeilen von /frame (ETag, X-Refresh, X-Page, X-Config, X-Enc, …) und dazu
+//        X-Pages, X-Page-Set, X-Parts; Körper wie /frames mit z=1, die angezeigte Seite als ERSTE Zeile (Status 200 oder 304,
+//        Differenz zur Kopie aus If-None-Match). Nachtbild/Nachtruhe: nur diese eine Zeile. Ältere Server antworten 404 – die
+//        Firmware holt dann wie bisher /frame und /frames.
+//        Ab 1.7.0 außerdem: Kopf X-Spi („20“ bzw. „10/k“: SPI-Takt des Displays in MHz, Grund eines Rückfalls); X-Config
+//        trägt ft, fn, fx, sp (schnelles Blättern, SPI-Takt); X-Acts mit 7. Feld (Zeichenart).
 //   POST /api/device/act           {page, act, nonce} Aktion per Taste (ab 1.5.0): Tagestipp, Abstimmung – nie Orders.
 //                                  → 200 {ok, text} | 409 {code: stale|same} | 410 {code: expired} | 429 {code: rate} | 400/422
 //   GET  /api/device/wifi          WLAN-Aufträge aus dem Spiel (ab 1.4.0, NUR über HTTPS; Passwort AES-256-GCM mit dem
@@ -97,7 +105,7 @@ export function installEink(app, ctx) {
     const v = devices.verify(tokenOf(req));
     if (!v.device) return fail(res, v.status, v.error, v.code);
     req.device = v.device; req.owner = v.player;
-    devices.report(v.device, { battery: req.get('x-battery'), rssi: req.get('x-rssi'), fw: req.get('x-firmware'), diag: req.get('x-diag'), keys: req.get('x-keys'), rollback: req.get('x-rollback'), acts: req.get('x-acts'), wake: req.get('x-wake'), nets: req.get('x-nets') });
+    devices.report(v.device, { battery: req.get('x-battery'), rssi: req.get('x-rssi'), fw: req.get('x-firmware'), diag: req.get('x-diag'), keys: req.get('x-keys'), rollback: req.get('x-rollback'), acts: req.get('x-acts'), wake: req.get('x-wake'), nets: req.get('x-nets'), spi: req.get('x-spi') });
     next();
   };
 
@@ -115,23 +123,36 @@ export function installEink(app, ctx) {
     if (!buf) return fail(res, 404, 'Keine offene Kopplung', 'unknown');
     sendBin(noStore(res), buf, fmt);
   });
+  /** Kopfzeilen einer angezeigten Seite (GET /frame, ab 1.7.0 auch GET /bundle) */
+  const frameHeaders = (f) => ({
+    'Cache-Control': 'no-cache', ETag: f.etag, 'X-Refresh': String(f.refresh), 'X-Page': String(f.page), 'X-Pages': String(f.pages), 'X-Page-Id': f.pageId, 'X-Page-Set': f.pageSet,
+    'X-Orient': String(f.orient), 'X-Home': String(f.home), ...(f.rest ? { 'X-Rest': String(f.rest) } : {}),
+    ...(f.firmware ? { 'X-Firmware-Target': f.firmware, ...(f.updNow ? { 'X-Update-Now': '1' } : {}) } : {}), 'X-Config': f.config, ...(f.note ? { 'X-Note': f.note } : {}),
+    // ab Firmware 1.4.0
+    ...(f.sub !== undefined ? { 'X-Sub': String(f.sub), 'X-Subs': String(f.subs), 'X-Fav': String(f.fav), 'X-Home-Page': String(f.homePage), 'X-Wifi': String(f.wifi), ...(f.jump ? { 'X-Jump': f.jump } : {}) } : {}),
+    // ab 1.5.0: Aktionen per Taste auf dieser Seite
+    ...(f.act ? { 'X-Act': f.act } : {}),
+    // ab 1.6.0 (nur mit X-Cap rle/delta/clk): Art der Daten, Prüfsumme der entpackten Ebene, Basis der Differenz, Uhr-Felder, Uhrzeit
+    ...(f.enc ? { 'X-Enc': f.enc, 'X-Img-Crc': f.crc } : {}), ...(f.base ? { 'X-Base': f.base } : {}),
+    ...(f.field !== undefined ? { 'X-Field': f.field || '-', 'X-Now': String(f.now) } : {}),
+  });
+  /** Zeile eines Teils im Sammelabruf bzw. Abruf mit Bild */
+  const partLine = (x, { subs, acts, z }) => (z ? `${x.page}${x.sub ? `.${x.sub}` : ''} ${x.status} ${x.body ? x.body.length : 0} ${x.etag} ${x.pageId} ${x.subs} ${x.act || '-'} ${x.enc || '-'} ${x.crc || '-'} ${x.field || '-'}`
+    : subs || acts ? `${x.page}${x.sub ? `.${x.sub}` : ''} ${x.status} ${x.body ? x.body.length : 0} ${x.etag} ${x.pageId} ${x.subs}${acts ? ` ${x.act || '-'}` : ''}` : `${x.page} ${x.status} ${x.body ? x.body.length : 0} ${x.etag} ${x.pageId}`);
+  const partsBody = (parts, o) => {
+    const out = [];
+    for (const x of parts) {
+      out.push(Buffer.from(`${partLine(x, o)}\n`, 'latin1'));
+      if (x.body) out.push(x.body);
+    }
+    return Buffer.concat(out);
+  };
   app.get('/api/device/frame', deviceLimit, device, (req, res) => {
     const fmt = pick(req.query.fmt, FORMATS, 'planes');
     try {
       rememberBase(req.owner.id, baseOf(req));   // QR-Codes auf den Seiten: so, wie das Gerät das Spiel erreicht
       const f = devices.frame(req.device, req.owner, { page: req.query.page, sub: req.query.sub, fmt, rot: pick(req.query.rot, ROTATIONS, 'cw'), etag: req.get('if-none-match'), wake: pick(req.get('x-wake'), ['timer', 'button'], ''), prefetch: req.get('x-prefetch') === '1', cap: req.get('x-cap') ?? '' });
-      res.set({
-        'Cache-Control': 'no-cache', ETag: f.etag, 'X-Refresh': String(f.refresh), 'X-Page': String(f.page), 'X-Pages': String(f.pages), 'X-Page-Id': f.pageId, 'X-Page-Set': f.pageSet,
-        'X-Orient': String(f.orient), 'X-Home': String(f.home), ...(f.rest ? { 'X-Rest': String(f.rest) } : {}),
-        ...(f.firmware ? { 'X-Firmware-Target': f.firmware, ...(f.updNow ? { 'X-Update-Now': '1' } : {}) } : {}), 'X-Config': f.config, ...(f.note ? { 'X-Note': f.note } : {}),
-        // ab Firmware 1.4.0
-        ...(f.sub !== undefined ? { 'X-Sub': String(f.sub), 'X-Subs': String(f.subs), 'X-Fav': String(f.fav), 'X-Home-Page': String(f.homePage), 'X-Wifi': String(f.wifi), ...(f.jump ? { 'X-Jump': f.jump } : {}) } : {}),
-        // ab 1.5.0: Aktionen per Taste auf dieser Seite
-        ...(f.act ? { 'X-Act': f.act } : {}),
-        // ab 1.6.0 (nur mit X-Cap rle/delta/clk): Art der Daten, Prüfsumme der entpackten Ebene, Basis der Differenz, Uhr-Felder, Uhrzeit
-        ...(f.enc ? { 'X-Enc': f.enc, 'X-Img-Crc': f.crc } : {}), ...(f.base ? { 'X-Base': f.base } : {}),
-        ...(f.field !== undefined ? { 'X-Field': f.field || '-', 'X-Now': String(f.now) } : {}),
-      });
+      res.set(frameHeaders(f));
       if (!f.body) return res.status(304).end();
       sendBin(res, f.body, fmt);
     } catch (e) {
@@ -152,19 +173,32 @@ export function installEink(app, ctx) {
       const z = req.query.z === '1';
       const caps = String(req.get('x-cap') ?? '');
       const r = await devices.frames(req.device, req.owner, { fmt, rot: pick(req.query.rot, ROTATIONS, 'cw'), have: parseHave(req.get('x-have')), skip: Math.floor(Number(req.query.skip)) || 0, subs, cap: [acts ? 'act' : '', z ? caps : caps.replace(/\b(rle|delta)\b/gi, '')].join(',') });
-      const out = [];
-      for (const x of r.parts) {
-        const head = z ? `${x.page}${x.sub ? `.${x.sub}` : ''} ${x.status} ${x.body ? x.body.length : 0} ${x.etag} ${x.pageId} ${x.subs} ${x.act || '-'} ${x.enc || '-'} ${x.crc || '-'} ${x.field || '-'}`
-          : subs || acts ? `${x.page}${x.sub ? `.${x.sub}` : ''} ${x.status} ${x.body ? x.body.length : 0} ${x.etag} ${x.pageId} ${x.subs}${acts ? ` ${x.act || '-'}` : ''}` : `${x.page} ${x.status} ${x.body ? x.body.length : 0} ${x.etag} ${x.pageId}`;
-        out.push(Buffer.from(`${head}\n`, 'latin1'));
-        if (x.body) out.push(x.body);
-      }
       res.set({ 'Cache-Control': 'no-cache', 'X-Pages': String(r.pages), 'X-Page-Set': r.pageSet, 'X-Parts': String(r.parts.length) });
-      sendBin(res, Buffer.concat(out), fmt);
+      sendBin(res, partsBody(r.parts, { subs, acts, z }), fmt);
     } catch (e) {
       req.device.errors++;
       devices.stats.errors++;
       console.warn('[infomonitor] Sammelabruf fehlgeschlagen:', e.message);
+      if (!res.headersSent) fail(res, 500, 'Bilder konnten nicht erzeugt werden', 'render');
+    }
+  });
+  // Abruf mit Bild (ab Firmware 1.7.0): angezeigte Seite samt Kopfzeilen und die übrigen Seiten in einer Antwort
+  app.get('/api/device/bundle', deviceLimit, device, async (req, res) => {
+    const fmt = pick(req.query.fmt, ['bw', 'planes', 'gray2'], 'bw');
+    try {
+      rememberBase(req.owner.id, baseOf(req));
+      const subs = req.query.subs === '1', acts = req.query.acts === '1', z = req.query.z === '1';
+      const caps = String(req.get('x-cap') ?? '');
+      const r = await devices.bundle(req.device, req.owner, {
+        page: req.query.page, sub: req.query.sub, fmt, rot: pick(req.query.rot, ROTATIONS, 'cw'), etag: req.get('if-none-match'), wake: pick(req.get('x-wake'), ['timer', 'button'], ''),
+        have: parseHave(req.get('x-have')), subs, cap: [acts ? 'act' : '', z ? caps : caps.replace(/\b(rle|delta)\b/gi, '')].join(','),
+      });
+      res.set({ ...frameHeaders(r.frame), 'Cache-Control': 'no-cache', 'X-Pages': String(r.pages), 'X-Page-Set': r.pageSet, 'X-Parts': String(r.parts.length) });
+      sendBin(res, partsBody(r.parts, { subs, acts, z }), fmt);
+    } catch (e) {
+      req.device.errors++;
+      devices.stats.errors++;
+      console.warn('[infomonitor] Abruf mit Bild fehlgeschlagen:', e.message);
       if (!res.headersSent) fail(res, 500, 'Bilder konnten nicht erzeugt werden', 'render');
     }
   });

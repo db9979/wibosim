@@ -327,9 +327,17 @@ bool usbPlugged() {
 #endif
 }
 
+static bool boosted = false;
+void cpuBoost(bool on) {
+  if (!lowPower || on == boosted || WIBO_CPU_FAST_MHZ == WIBO_CPU_IDLE_MHZ) return;
+  boosted = on;
+  setCpuFrequencyMhz(on ? WIBO_CPU_FAST_MHZ : WIBO_CPU_IDLE_MHZ);
+}
+
 void setLowPower(bool on) {
   if (on == lowPower) return;
   lowPower = on;
+  boosted = false;
   setCpuFrequencyMhz(on ? WIBO_CPU_IDLE_MHZ : WIBO_CPU_WIFI_MHZ);
   if (!on && napTimer) {
     esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_TIMER);

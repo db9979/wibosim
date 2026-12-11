@@ -10,6 +10,7 @@ pio run -e x3 -t upload       # per USB flashen
 | Datei | Inhalt |
 |---|---|
 | `src/main.cpp` | Ablauf: WLAN (Schnellstart, stärkstes bekanntes Netz, neuer Standort), Kopplung, alle Seiten laden, Blättern aus dem Flash, Tasten, Tiefschlaf, OTA-Auslöser, `[zeit]`-Messungen; ab 1.3.0 Selbsttest, Graustufen-Wahl, Teilaktualisierung, Diashow am Netzteil, „Bitte laden“ |
+| `src/diff.cpp` | ab 1.7.0: Vergleich zweier Ebenen (Bänder, geänderte Pixel) und Wahl der Zeichenart (voll, schnell, Fenster); reines C++, Test `sh test/host_diff.sh` |
 | `src/cache.cpp` | Seiten-Zwischenspeicher im Flash (LittleFS auf der Datenpartition `spiffs`), zuletzt gezeigtes Bild für die Teilaktualisierung (`/shown.bin`, zeilenweiser Vergleich) |
 | `src/rollback.cpp` | Rückfall nach misslungenem Update: zählt Starts ohne erfolgreichen Abruf, nach 3 zurück auf die vorige App-Partition (ESP-IDF-Rollback + NVS-Zähler) |
 | `src/api.cpp` | Geräte-API (Kopplung, Seiten über eine Keep-Alive-Verbindung in RAM oder Flash, OTA mit SHA-256) |
@@ -94,6 +95,68 @@ erneut senden; Einschaltknopf kurz oder 3 Minuten nichts → zurück. Seitentast
 - Einmessung fragt die Tasten nach Lage ab (links am Rand, rechts am Rand, unten von links nach rechts) und meldet `pos`
   mit – Grundlage der Tastenschilder, die der Server neben die Knöpfe zeichnet.
 - Neue RTC-Kennung „WB06“: nach dem Aufspielen beginnt das Gerät einmal ohne gemerkte Werte.
+
+## Neu in 1.7.0
+
+Ziel: kürzer wach, schneller blättern. Alles Neue verhandelt das Gerät mit dem Server (`X-Cap: …,fast,bundle,spi`); ältere
+Server bzw. 1.6.0-Geräte bleiben wie bisher.
+
+- **SPI 20 MHz** (`WIBO_SPI_HZ`, vorher 10 MHz) für die Bilddaten. Meldet sich das Display nach dem Zeichenbefehl nicht
+  (kein BUSY in 25 ms) oder läuft BUSY in die Zeitgrenze, zeichnet der Treiber dasselbe Bild sofort noch einmal mit
+  `WIBO_SPI_SAFE_HZ` (10 MHz); das Gerät merkt sich den Rückfall im NVS und bleibt bei 10 MHz. Im Spiel: „SPI-Takt“
+  automatisch/sicher (`X-Config sp=20|10`; „sicher“ und wieder „automatisch“ löscht den Rückfall). `WIBO_SPI_AUTO=0` = fest
+  der sichere Takt. Kopf `X-Spi` („20“, „10/k“ kein BUSY, „10/b“ BUSY-Zeit, „10/s“ im Spiel sicher, „10/c“ beim Bauen) –
+  sichtbar im Spiel (Gerät › SPI-Takt) und im Admin über die Kennwerte (`X-Diag sp`).
+- **Schnelles Blättern**: Seitenwechsel per Taste mit eigener Wellenform (Register 0x20–0x24 im KW-Modus: nur
+  schwarz→weiß und weiß→schwarz werden getrieben, `WIBO_FAST_FRAMES` = 12 Frames + 2 Ruhe statt ≈ 50 Frames der
+  Original-Wellenform), ohne Löschen. Alte Ebene nach 0x10, neue nach 0x13. Volles Bild nach `fn` schnellen Wechseln
+  (im Spiel 3/6/10/15, Vorgabe 6, `WIBO_FAST_EVERY`), wenn mehr als 40 % der Pixel wechseln (`WIBO_FAST_MAX_PCT`), wenn die
+  Summe der geänderten Prozent seit dem letzten vollen Bild 150 übersteigt (`WIBO_FAST_GHOST_PCT`, Geisterbilder), nach
+  der Nachtruhe, nach Hinweisbildern und wie bisher nach Minuten. Graustufen nur im vollen Bild (Graustufen-Betrieb: nie
+  schnell). Planmäßige Abrufe ohne Tastendruck zeichnen nie schnell. Im Spiel: „Schnelles Blättern“, „volles Bild nach
+  N Seitenwechseln“, „Schnelle Wellenform umgekehrt“ (`X-Config ft`, `fn`, `fx`).
+- **Mehrere Fenster** statt eines umschließenden Rechtecks: geänderte Zeilen werden zu Bändern zusammengefasst (Lücke bis
+  24 Zeilen gehört dazu, `WIBO_WIN_GAP_ROWS`), höchstens 3 Fenster (`WIBO_WIN_MAX`, die nächstgelegenen werden vereinigt),
+  je Fenster nur die geänderten Bytespalten. Ist die Fläche zu groß (`WIBO_PARTIAL_MAX_PCT`), volles bzw. schnelles Bild.
+  Mehrere Fenster laufen nacheinander in einer Init-Runde (der Controller behält seinen RAM nach dem Reset nicht).
+- **Arbeit während BUSY**: Solange das Display zeichnet (Hunderte ms bis Sekunden), legt das Gerät das Bild als
+  „angezeigt“ ab (Kopie im RAM, `/shown.bin`), lädt die **nächste Seite** (wie „Weiter“) aus dem Flash in einen zweiten
+  Puffer (52 KB, nur wenn danach noch `WIBO_PREFETCH_RESERVE` = 40 KB am Stück frei sind, sonst ausgelassen, `X-Diag vs`)
+  und holt nach einem Tastendruck mit Bild aus dem Netz die Nachbarseiten (`WIBO_BUSY_NET`, ab 15 % Akku). Vor dem WLAN
+  gibt das Gerät die RAM-Puffer frei, wenn TLS den Platz braucht. Der Vergleich fürs nächste Bild läuft gegen die Kopie im
+  RAM statt gegen den Flash.
+- **Ein Abruf statt zwei**: planmäßig holt das Gerät angezeigte Seite und übrige Seiten in einer Anfrage
+  (`GET /api/device/bundle`, Kopfzeilen wie `/frame`, Körper wie `/frames?z=1`, angezeigte Seite zuerst). Ältere Server
+  antworten 404 – dann etwa einen Tag lang wie bisher getrennt. WLAN aus direkt nach dem letzten Byte (`[zeit] WLAN an
+  insgesamt`, `X-Diag wo`).
+- **CPU**: 80 MHz beim Warten (BUSY, Tasten), 160 MHz nur für Entpacken, Vergleich, Drehen und Senden (`WIBO_CPU_FAST_MHZ`);
+  nie unter 80 MHz (APB-Takt für SPI). Wartezeiten verkürzt (BUSY-Abfrage alle 2 ms, WLAN-Verbindung alle 10 ms).
+- **Messungen**: `[zeit] Bild voll|schnell|Teilbild: Übertragung … ms (SPI … MHz), BUSY … ms, nebenher … ms`,
+  `[zeit] WLAN an insgesamt …`, `[zeit] Abruf mit Bild …`. `X-Diag`: sp (MHz), sq/sd (schnelle Bilder, Dauer des letzten),
+  vh/vs (Vorladen getroffen/ausgelassen), wo (WLAN-Zeit), bu (Abruf mit Bild), hm (kleinster freier Speicher, KB),
+  tx/bz (Übertragung/BUSY des letzten Bilds), wk (Fenster). `X-Acts` mit 7. Feld Zeichenart (v voll, s schnell, t
+  Teilbild) und Quelle `V` (Vorab-Puffer).
+- Neue RTC-Kennung „WB07“: nach dem Aufspielen beginnt das Gerät einmal ohne gemerkte Werte (Kopien im Flash bleiben).
+
+Erwartete Zeiten (gerechnet, nicht gemessen): Übertragung einer Ebene 52 KB bei 10 MHz ≈ 42 ms, bei 20 MHz ≈ 21 ms
+(volles Bild schreibt zwei Ebenen: ≈ 84 → 42 ms). Schnelle Wellenform 14 statt ≈ 50 Frames: BUSY etwa ein Drittel
+(geschätzt ≈ 1,5 s → 0,5 s, je nach Temperatur und Ein-/Ausschalten der Spannungen). Blättern aus dem Vorab-Puffer spart
+Lesen und Prüfsumme aus dem Flash (≈ 50–150 ms). Ein Abruf statt zwei spart je planmäßigem Aufwachen eine HTTP-Runde
+(≈ 100–300 ms WLAN-Zeit, je nach TLS und Netz).
+
+### Am Gerät prüfen (1.7.0 ist am X3 noch nicht erprobt)
+
+1. **SPI 20 MHz**: serielle Ausgabe `[epd] bereit (…, SPI 20 MHz)`, Bilder sauber (keine Streifen, keine verschobenen
+   Zeilen), kein `SPI-Rückfall gespeichert`. Im Spiel „Gerät meldet: 20 MHz“. Bei Streifen ohne Rückfall: im Spiel „sicher“.
+2. **Schnelle Wellenform**: mehrmals blättern – Text schwarz auf weiß (sonst „Schnelle Wellenform umgekehrt“ einschalten
+   und melden), Restschatten der vorigen Seite erträglich, nach 6 Wechseln ein volles Bild. Zu blass: `WIBO_FAST_FRAMES`
+   erhöhen (15–20), zu viel Schatten: `WIBO_FAST_EVERY` kleiner. `[zeit] Bild schnell` mit BUSY-Zeit notieren.
+3. **Mehrere Fenster**: Uhr-Feld oben und Zustandsfeld unten ändern sich – `[epd] Fenster: 2 Fenster …`, keine Reste
+   außerhalb der Fenster.
+4. **Arbeit während BUSY**: keine Abstürze/Unterspannung beim gleichzeitigen Zeichnen und WLAN (Nachbarseiten nach
+   Tastendruck); `X-Diag hm` (kleinster freier Speicher) sollte über 40 KB bleiben; `vh` steigt beim Blättern.
+5. **Ein Abruf**: `[zeit] Abruf mit Bild (Seite … und … weitere)` beim planmäßigen Aufwachen, `X-Diag bu=1`, und die
+   WLAN-Zeit `wo` gegenüber 1.6.0 (`wm` + Sammelabruf) vergleichen.
 
 Alles Weitere – Protokoll, Bitformat, Einstellungen, Fehlersuche, Quellen und was an der Hardware ungewiss ist:
 [`docs/INFOMONITOR.md`](../../docs/INFOMONITOR.md).

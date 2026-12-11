@@ -45,6 +45,8 @@ struct Frame {
   uint32_t wire = 0;         // Byte über die Leitung (Bild)
   String field;              // X-Field: Uhr-Felder „k:x:y:w:h:s:f:t+…“ („-“ bzw. leer = keine)
   uint32_t now = 0;          // X-Now: Uhrzeit des Servers (Sekunden seit 1970; 0 = nicht gesendet)
+  // ab 1.7.0
+  bool headDone = false;     // Kopfzeilen schon ausgewertet (Abruf mit Bild: vor den Bildern, main.cpp headApply)
 };
 
 // ab 1.6.0: Uhr-Feld einer Seite (X-Field „k:x:y:w:h:s:f:t“, mehrere mit „+“): k 1 = Wochentag und Uhrzeit (t = Versatz der
@@ -58,8 +60,9 @@ struct Field {
 // X-Field lesen (ein Uhr-Feld je Seite reicht: Meldungen bzw. Briefing); leer/„-“ = keins
 Field parseField(const char *s);
 
-// ab 1.6.0: Fähigkeiten dieser Firmware (Kopfzeile X-Cap): Aktionen, gepackte Bilder, Differenzbilder, Uhr-Felder
-#define WIBO_CAPS "act,rle,delta,clk"
+// ab 1.6.0: Fähigkeiten dieser Firmware (Kopfzeile X-Cap): Aktionen, gepackte Bilder, Differenzbilder, Uhr-Felder;
+// ab 1.7.0: schnelle Wellenform (fast, X-Config ft/fn/fx), Abruf mit Bild und Sammelteil (bundle), SPI-Takt (spi, X-Config sp)
+#define WIBO_CAPS "act,rle,delta,clk,fast,bundle,spi"
 
 // Graustufen nur, wenn am Gerät eine Wellenform gewählt und vom Server erlaubt ist; sonst „bw“
 bool grayMode();
@@ -73,6 +76,9 @@ void setExtra(const String &diag, const String &keys, const String &rollback);
 void setActs(const String &acts);
 // ab 1.4.0: X-Nets – gespeicherte SSIDs (prozent-kodiert, durch Komma getrennt); leer = nicht senden
 void setNets(const String &nets);
+// ab 1.7.0: X-Spi – SPI-Takt des Displays in MHz, nach einem Rückfall mit Grund („20“, „10/k“ kein BUSY, „10/b“ BUSY-Zeit,
+// „10/s“ im Spiel auf sicher gestellt)
+void setSpi(const String &spi);
 // Selbsttest-Bericht (JSON) an den Server: POST /api/device/report; true = angenommen
 bool report(const Settings &s, const String &json);
 // Ergebnis „Tasten einmessen“ (ab 1.3.1, JSON) an den Server: POST /api/device/keycal; liefert den Stand (rev) der
@@ -121,6 +127,11 @@ struct Batch {
 };
 // ab 1.4.0: wantSubs = auch die Unterseiten (subs=1; haveSub[p-1][k-1] = ETag der Kopie von Unterseite k der Seite p)
 Batch frames(const Settings &s, int skip, const String *have, int n, bool wantSubs = false, const String (*haveSub)[WIBO_SUB_MAX] = nullptr);
+// ab 1.7.0: angezeigte Seite und alle übrigen in EINER Anfrage (GET /api/device/bundle): Kopfzeilen und Ergebnis wie frame()
+// (mit Zwischenspeicher: das Bild liegt danach im Flash, f.stored), die übrigen Seiten wie frames() in b. onHead (optional)
+// läuft nach den Kopfzeilen, bevor Bilder gespeichert werden. b.http 404 = Server kennt den Abruf nicht (dann frame + frames).
+Frame bundle(const Settings &s, int page, int sub, const String &etag, int battery, int rssi, const char *wake, const String *have, int n, bool wantSubs,
+             const String (*haveSub)[WIBO_SUB_MAX], Batch &b, void (*onHead)(Frame &) = nullptr);
 // ab 1.4.0: WLAN-Aufträge aus dem Spiel (GET /api/device/wifi, nur über HTTPS). Passwörter kommen mit AES-256-GCM
 // verschlüsselt (Schlüssel = HMAC-SHA-256(Lese-Schlüssel, "wibo-wifi-wire-v1"), Zusatzdaten = Auftrags-ID) und werden hier
 // entschlüsselt. Liefert die Zahl der Aufträge, -1 = Netz/Server, -2 = kein HTTPS
