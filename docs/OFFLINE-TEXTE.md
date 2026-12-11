@@ -22,6 +22,7 @@ liefert. Der Client sieht weiter `by: 'vorlage'` bzw. `by: 'ki'`.
 8. [Stand Gebiet C (Spieler, Coach, Märkte)](#8-stand-gebiet-c-spieler-coach-märkte)
 9. [Stand Gebiet D (Spielerfirma & Admin)](#9-stand-gebiet-d-spielerfirma--admin)
 10. [Stand Gebiet A (Presse & Firmen-Nachrichten)](#10-stand-gebiet-a-presse--firmen-nachrichten)
+11. [Kontext: Gedächtnis, Figuren, Stimmung, Lokales](#11-kontext-gedächtnis-figuren-stimmung-lokales)
 
 ---
 
@@ -561,3 +562,126 @@ weitere Länder Asiens und „…afrika“. Firmenmeldungen: Verneinung direkt v
 eigener Abzug, stärkerer Abzug beim Rückbezug („Nach der Gewinnwarnung …“), allgemeiner „Chefwechsel“ bei Notenbank,
 Politik oder Sport kein Firmenchef, Studienergebnisse kein Produktstart. Der Test in `gebiet-a.test.js` verlangt im
 Prüfsatz mindestens 97 % (Meldungen) bzw. 95 % (Firmen) und im Kontrollsatz mindestens 75 %.
+
+---
+
+## 11. Kontext: Gedächtnis, Figuren, Stimmung, Lokales
+
+Texte sollen wissen, was vorher war, wer schreibt, wie die Lage ist und wo es spielt. Alles steckt in neuen Dateien;
+die Maschine (`engine.js`, `de.js`, `check.js`) ist unverändert. Die Spiellogik wird nur beobachtet, nie verändert.
+
+| Datei | Inhalt |
+|---|---|
+| `server/src/offtext/kontext.js` | Gedächtnis, Kalender, Wetter, Stimmung, Figurenwahl, Stilgewichte, Aufbau von `kx` |
+| `corpus/gemeinsam/stimmen.js` | 18 Figuren mit Stilprofil und Marotten |
+| `corpus/gemeinsam/lokal.js` | Regionen und Orte, Sprüche, Passanten, Regionalzeitungen |
+| `corpus/gemeinsam/kontext-regeln.js` | gemeinsame Regeln `kx_*` (Einstiege, Serien, Rückbezüge, Fäden, Haltung, Lokales, persönlicher Bezug) |
+| `server/src/offtext/kontext.test.js` | Tests |
+
+**Einhängen.** `offRender()` (index.js) ergänzt für Zwecke aus `KONTEXT_ZWECKE` die Daten um `kx`, wenn die Daten
+keinen mitbringen. `OffText.render()` wählt die Marotte der Figur (mit Sperrzeit), gewichtet Stilmarken nach der Figur
+und liefert `autor` (Byline) als Metadatum. Der Tagesabschluss (`game/day.js`, vor `dayClose`) ruft
+`g.offtext.kontext.tagesschluss(g)` – in `try/catch`, damit ein Fehler nie den Handelstag stört.
+
+**Zwecke mit Kontext** (`KONTEXT_ZWECKE`): `pressPaper.kommentar`, `pressPaper.wochenkommentar`, `pressPaper.markt`,
+`pressNews`, `mktBericht`, `mktZentralbank`, `mktRohstoffe`, `popWeek`, `popProtest.meldung`, `polBriefing`,
+`spKommentator.wechsel/.schluss`, `firmliga`, `firmzeitung`, `spWochenbrief`, `expAway`, `spUrkunde`. Je Zweck:
+`ressort` (welche Figuren schreiben), `feld` (Art der Einstiege), `thema` (Ereignisarten für Rückbezüge), `lokal`, `ich`.
+Ein Zweck nutzt den Kontext nur über **zusätzliche** Alternativen mit Bedingungen (`[?kx.serie:…]`, `{t, if: 'kx.bezug'}`);
+die alten Alternativen bleiben, ohne `kx` ist alles wie vorher.
+
+### Gedächtnis (`Gedaechtnis`, im Spielstand unter `offtext.kontext`)
+
+- `scan(g)`: liest neue Einträge aus `g.events` und `g.news` (nur fiktive) und erkennt per Muster (`erkenne()`):
+  Zinsentscheid (hoch/runter/pause), Übernahme (Start/Ende), Skandal, Wahl, Gesetz, Haushalt (Start/Ende),
+  Misstrauensvotum, Streik (Start/Ende), Insolvenz, Börsengang, Energieschock, Konjunkturdaten. Doppelte Meldungen
+  desselben Tages (Protokoll und Nachricht) zählen einmal.
+- `tagesschluss(g)`: Leitindex (Wert, Veränderung, Marktbreite) und Serien je Wert (`s:SYM`), Branche (`b:sektor`) und
+  Index (`i`): Zahl der Tage in Folge mit gleicher Richtung.
+- `faeden()`: offene Geschichten (Start ohne Ende) mit Zahl der Meldungen – daraus „Die Übernahmeschlacht um X geht
+  in die zweite Woche“.
+- Grenzen (`GED`): höchstens 160 Ereignisse, 45 Tage; 30 Indextage; Serien verfallen nach 20 Tagen; der Schnappschuss
+  bleibt unter 24 000 Byte (erst fallen die ältesten Ereignisse, dann die Serien der Einzelwerte). Ein alter Spielstand
+  ohne `kontext` startet leer.
+
+Aus dem Gedächtnis entstehen in `kx`: `serie` (`tage`, `ord` „dritten“, `ordN` „dritte“, `auf/ab`, nur wenn die heutige
+Richtung passt), `bezug` (früheres Ereignis mit `dat` „nach der Zinsanhebung“, `wann` „vom Dienstag“, `gleich` = Markt
+reagierte damals in dieselbe Richtung) und `faden` (`nom`, `woche`, `seit`). Jede Angabe kommt nur mit einer
+Wahrscheinlichkeitsschwelle, damit nicht jeder Text darauf zurückgreift. Bei `pressNews`/`firmzeitung` gibt es
+Rückbezüge nur zur genannten Firma.
+
+### Figuren (`corpus/gemeinsam/stimmen.js`)
+
+Jede Figur hat Ressorts, Haltung (`skeptisch`, `begeistert`, `trocken`, `ironisch`), Satzlänge (`kurz`, `lang`),
+Bildfeld (`see`, `garten`, `sport`, `buehne`, `uhrwerk`, `schach`, `wetter`, `werkstatt`), Byline und 3–4 Marotten.
+Die Figur eines Ressorts wechselt je Spieltag (`autorFuer`). Stilmarken an Alternativen: `'@skeptisch Text'` oder
+`{t, stil: 'ironisch'}` – passt die Marke zur Figur, zählt die Alternative vierfach, fremde Haltung ein Fünftel, fremde
+Satzlänge die Hälfte; ohne Figur zählt alles gleich (`stilAlts`). Marotten (`{kx.marotte}`) stehen höchstens einmal
+im Text und dürfen bei derselben Figur erst nach `MAROTTE_PAUSE` (6) weiteren Texten wiederkommen.
+
+| Figur | Rolle | Haltung / Satz | Byline |
+|---|---|---|---|
+| Henrike Valborn | Kolumnistin | ironisch / lang | Henrike Valborn, Kolumne „Logenplatz“ |
+| Ottokar Brühwiese | Kommentator | skeptisch / lang | Ottokar Brühwiese, Kommentar |
+| Edda Kornblum | Kolumnistin | trocken / kurz | Edda Kornblum, Kolumne „Kassensturz“ |
+| Bastian Querfurth | Analyst | skeptisch / kurz | Bastian Querfurth, Analyse |
+| Jule Sprengelkamp | Marktreporterin | begeistert / kurz | Jule Sprengelkamp, vom Parkett |
+| Fiete Ankerholt | Marktreporter | trocken / kurz | Fiete Ankerholt, Marktbericht |
+| Selma Grauwinkel | Analystin | trocken / lang | Selma Grauwinkel, Analyse |
+| Ilka Zinngraf | Notenbank-Beobachterin | ironisch / lang | Ilka Zinngraf, Notenbank-Beobachterin |
+| Lorenz Eichhaber | Notenbank-Reporter | trocken / kurz | Lorenz Eichhaber, Zentralbank |
+| Konrad Haubentaler | Parlamentskorrespondent | ironisch / lang | Konrad Haubentaler, aus dem Parlament |
+| Merle Austerfeld | Politikreporterin | trocken / kurz | Merle Austerfeld, Politik |
+| Hauke Brinkhege | Lokalreporter | begeistert / kurz | Hauke Brinkhege, Lokales |
+| Gesa Möwenstedt | Lokalreporterin | ironisch / lang | Gesa Möwenstedt, Lokales |
+| Rudi Prasselmann | Battle-Kommentator | begeistert / kurz | Rudi Prasselmann, live |
+| Nele Funkenberg | Ligakommentatorin | ironisch / lang | Nele Funkenberg, Ligabericht |
+| Ansgar Torfmöller | Rohstoffreporter | skeptisch / lang | Ansgar Torfmöller, Rohstoffe |
+| Wiebke Sandkuhl | Firmenreporterin | begeistert / kurz | Wiebke Sandkuhl, Firmen |
+| Jasper Kniephoff | Wirtschaftsredakteur | skeptisch / lang | Jasper Kniephoff, Wirtschaft |
+
+Die Presseansicht zeigt beim Kommentar der Redaktion die Byline klein unter dem Text (`comment.autor`).
+
+### Stimmung und Kalender
+
+- `stimmungAus(reihe, heute)`: `euphorie`, `optimismus`, `unsicherheit`, `panik`, `flaute` aus Trend, Schwankung und
+  Breite der letzten Indextage. In `kx`: `stimmung`, `st_<name>`, dazu `ton` (`gut`/`schlecht`/`ruhig`, aus der heutigen
+  Veränderung, sonst aus der Stimmung).
+- `kalender(now, tz)`: Wochentag, Tageszeit, Jahreszeit, Monat, Quartal, Monats-/Quartals-/Jahresende, Feiertage
+  Wiboriens (feste Tage und Ostern aus dem Code), Vortag eines Feiertags. Dazu aus dem Spiel: Saisonstart, -ende,
+  Finale, Wahlwoche.
+- `wetter(j, m, t, region)`: erfundenes Wetter je Tag und Region, deterministisch (fnv-Saat), gewichtet nach Jahreszeit
+  und Klima der Region (Küste windiger, Bergland schneereicher, Ebene nebliger), mit 40 % Beständigkeit vom Vortag;
+  Temperatur passend (Schnee/Frost unter null, Hitze ab 28 Grad, kein Schnee im Sommer, keine Hitze im Winter).
+- Einstiege (`kx_auftakt`) kommen sparsam: nur hinter einer Schwelle und nur als eine von mehreren Alternativen.
+
+### Lokales (`corpus/gemeinsam/lokal.js`)
+
+Sechs Regionen (Wiborg, Nordhafen, Talheim mit Lindau am See, Kesselbach, Oberwald, Rotenmoor) mit Orten, Klima und je
+vier erfundenen Sprüchen; 14 Passanten-Typen, deren Satz zur Stimmung passt; vier Regionalzeitungen:
+**Nordhafener Möwenpost** (spöttisch), **Talheimer Ährenblatt** (bedächtig), **Kesselbacher Funkenflug** (kämpferisch),
+**Oberwälder Gipfelbote** (heimatverbunden) – mit Schlagzeilen im Ton der Zeitung. Genutzt in `popWeek`,
+`popProtest.meldung` und `firmzeitung`; je Text höchstens ein lokales Element (`kx_lokal`).
+
+### Persönlicher Bezug (`ichFakten`)
+
+Nur für Texte, die genau ein Spieler liest (`spWochenbrief`, `expAway`, `spUrkunde`); der Aufrufer gibt `spieler: p.id`
+im ctx mit (playerai.js, away.js). Fakten: eigene Position (bevorzugt eine im Text genannte, Tagesveränderung),
+Watchlist (größte Bewegung ab 0,5 %), Clan, wer in der öffentlichen Rangliste direkt davor liegt (nur der Name).
+Höchstens zwei Fakten, nur wahre Werte aus dem Spiel, keine Depotdaten anderer Spieler, keine Ratschläge
+(`corpus/c-spieler/forbid.js` gilt wie für alle Texte von Gebiet C).
+
+### Beispiele und Prüfung
+
+`beispielKontext(i, id, data)` baut ein künstliches Gedächtnis (Indexreihe, Ereignisse, Serien, persönliche Fakten) mit
+wechselnder Lage; die Beispiele der Zwecke sind mit `mitKontext(id, fn)` umhüllt, damit das Prüfwerkzeug auch die
+Kontext-Alternativen trifft. Zielwerte wie in Abschnitt 5 (≥ 90 % verschiedene Sätze, 0 in Folge, 0 Ausfälle,
+0 Prüffehler).
+
+### Eine neue Regel mit Kontext anlegen
+
+1. Zweck in `KONTEXT_ZWECKE` eintragen (Ressort, Feld, Themen).
+2. Im Gebiet eine zusätzliche Alternative mit Bedingung schreiben, z. B.
+   `{ t: '<kx_auftakt> {text}', if: 'kx.auftakt' }` oder `'… [?kx.serie:<kx_serie>]'`.
+3. Beispiel mit `mitKontext('zweck', (i) => …)` umhüllen und `node scripts/offtext-check.mjs --zweck zweck` laufen lassen.
+

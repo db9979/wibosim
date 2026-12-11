@@ -7,6 +7,7 @@
 // Alle Zahlen kommen fertig formatiert aus dem Modul (Zahlenprüfung: nur Zahlen aus den Daten). Keine Empfehlung, kein
 // Blick auf künftige Kurse (forbid.js). Kurze Einzelsätze hängen an datenreichen Sätzen (Wiederholungsschutz).
 import { dice, FIRMEN, spieler, nf, sp, seur } from './beispiele.js';
+import { mitKontext } from '../../kontext.js';   // Kontext kx (persönlicher Bezug, Kalender)
 import { FORBID } from './forbid.js';
 
 const J = (x) => JSON.stringify(x);
@@ -17,6 +18,9 @@ const AWAY = {
   text: [
     { if: 'zweiter', t: ['<s1> <s2>'] },
     { if: '!zweiter', t: ['<s1>'] },
+    // Kontext: ein persönlicher Fakt (eigener Depotwert, Watchlist, Rangliste, Clan)
+    { if: 'kx.ich & zweiter', w: 2, t: ['<s1> <kx_ich_eins>', '<s1> <s2> <kx_ich_eins>'] },
+    { if: 'kx.ich & !zweiter', w: 2, t: ['<s1> <kx_ich_eins>'] },
   ],
   gruss: ['Willkommen zurück', 'Schön, dass du wieder da bist', 'Da bist du ja wieder', 'Hallo und willkommen zurück', 'Willkommen zurück an der Börse von Wiborien', 'Gut, dich wiederzusehen', 'Zurück auf dem Parkett', 'Willkommen zurück im Spiel'],
   trenn: [' – ', ': ', ', '],
@@ -79,6 +83,8 @@ const WOCHE = {
   text: [
     '<w1> <w2>[?zeigGeb:<gebAnhang>]. <w4>[?muster:<w5>].',
     '<w1> <w2>. <w4>[?zeigGeb:<gebAnhang2>][?muster:<w5>].',
+    // Kontext: Einstieg aus Kalender/Wetter, persönlicher Bezug (eigene Werte, Watchlist, Clan, öffentliche Rangliste)
+    { if: 'kx.ich | kx.auftakt', w: 2, t: ['[?kx.auftakt:<kx_auftakt> ]<w1> <w2>. <w4>.[?kx.ich: <kx_ich_eins>]', '<w1> <w2>[?zeigGeb:<gebAnhang>].[?kx.ich: <kx_ich>] <w4>[?muster:<w5>].'] },
   ],
   deineWoche: ['Deine Woche', 'Die Woche in Zahlen', 'Dein Wochenstand', 'Rückblick auf deine Woche', 'Deine Handelswoche', 'Die Bilanz der Woche', 'Dein Depot in dieser Woche', 'Kurz zur Woche'],
   rendite: [
@@ -135,7 +141,12 @@ const WOCHE = {
 
 // ==================================================================== Urkunde
 const URKUNDE = {
-  text: ['<u1> <u2>', '<u1> <u2>[ <u3>|]', '<u1> <u2> <u3>'],
+  text: ['<u1> <u2>', '<u1> <u2>[ <u3>|]', '<u1> <u2> <u3>', { if: 'kx.ich.clan | kx.ich.vorMir', w: 1.5, t: '<u1> <u2> <kx_urkunde>' }],
+  // Kontext: Clan bzw. öffentliche Rangliste (nur eigene, wahre Angaben)
+  kx_urkunde: [
+    { if: 'kx.ich.clan', t: ['Auch dein Clan {kx.ich.clan.name} darf [stolz sein|sich mitfreuen].', 'Glückwünsche gehen auch an deinen Clan {kx.ich.clan.name}.', 'Für deinen Clan {kx.ich.clan.name} [ist das ein schöner Tag|zählt dieser Erfolg mit].'] },
+    { if: 'kx.ich.vorMir & !kx.ich.clan', t: ['In der Rangliste steht {kx.ich.vorMir.name} [gerade|im Moment] direkt vor dir.', 'Direkt vor dir in der Rangliste: {kx.ich.vorMir.name}.'] },
+  ],
   kopf: ['Urkunde für {name}', 'Hiermit wird {name} geehrt', 'Diese Urkunde gehört {name}', 'Ausgestellt für {name}', 'Zur Erinnerung für {name}', 'Ehrenurkunde für {name}'],
   am: ['Am {datum}', 'An diesem {datum}', 'Am {datum} in Saison {saison}', 'Am {datum}, Saison {saison},'],
   errungen: ['hast du den Erfolg „{erfolg}“ errungen', 'hast du „{erfolg}“ geschafft', 'ist dir „{erfolg}“ gelungen', 'hast du dir „{erfolg}“ verdient', 'hast du den Erfolg „{erfolg}“ freigespielt'],
@@ -321,7 +332,7 @@ export const ERLEBNIS = {
       return v;
     },
     rules: AWAY,
-    beispiel(i) {
+    beispiel: mitKontext('expAway', (i) => {
       const d = dice(i, 'away');
       const h = d.r() < 0.5 ? d.int(12, 47) : d.int(48, 400);
       const dauer = h >= 48 ? Math.floor(h / 24) : h;
@@ -337,7 +348,7 @@ export const ERLEBNIS = {
         orders: n(0.5, 1, 12), stopps: n(0.25, 1, 3), verfallen: n(0.2, 1, 3), dividenden: dn ? { n: dn, sumT: eurT(d.int(5, 900)) } : null,
         meldungen: n(0.35, 1, 6), gesetze: n(0.3, 1, 4), zeitungen: n(0.4, 1, 5), nachrichten: n(0.3, 1, 9), einladungen: n(0.15, 1, 3),
       };
-    },
+    }),
   },
 
   /**
@@ -353,7 +364,7 @@ export const ERLEBNIS = {
       short: !!d.leerverkaufAnteil, muster: (d.muster ?? []).length > 0, musterT: (d.muster ?? []).join(', '), plus: d.plus !== false, vorn: !!d.vorn,
     }),
     rules: WOCHE,
-    beispiel(i) {
+    beispiel: mitKontext('spWochenbrief', (i) => {
       const d = dice(i, 'woche');
       const r = d.num(-6, 6, 2), ix = d.num(-4, 4, 2); const [f1, f2, f3] = d.some(FIRMEN, 3);
       const closed = d.r() < 0.8 ? d.int(1, 20) : 0; const w = closed ? d.int(0, closed) : 0;
@@ -366,7 +377,7 @@ export const ERLEBNIS = {
         leerverkaufAnteil: d.r() < 0.2 ? `${d.int(1, 40)} %` : null, marginAuslastung: `${d.int(1, 90)} %`, barreserve: `${d.int(0, 90)} %`,
         muster: d.r() < 0.35 ? d.some(['Übertraden', 'Gewinne zu früh mitgenommen', 'Verluste laufen lassen', 'Klumpenrisiko', 'Viele kleine Orders'], d.int(1, 2)) : [], plus: r >= 0, vorn: r > ix,
       };
-    },
+    }),
   },
 
   /** Urkunde für einen seltenen Erfolg. Daten: {name, erfolg, beschreibung, datum, saison, inhaber, spieler, erster} */
@@ -375,14 +386,14 @@ export const ERLEBNIS = {
     check: { facts: (d) => J(d), forbid: FORBID },
     vars: (d) => ({ beschr: String(d.beschreibung ?? '').replace(/[.\s]+$/, '').replace(/^(Ein|Eine|Einen|Einem|Einer|Fünf|Hundert|Zehn)\b/u, (c) => c.toLowerCase()), vorname: String(d.name ?? '').split(/[\s_.]/)[0], erster: !!d.erster }),
     rules: URKUNDE,
-    beispiel(i) {
+    beispiel: mitKontext('spUrkunde', (i) => {
       const d = dice(i, 'urk');
       const E = [['Turniersieger', 'Ein Turnier gewonnen.'], ['Hundert Trades', 'Hundert Orders ausgeführt.'], ['Ruhige Hand', 'Eine Position über 60 Handelstage gehalten.'], ['Dividendensammler', 'Dividenden von über 1.000 € kassiert.'],
         ['Battle-Serie', 'Fünf Battles in Folge gewonnen.'], ['Saisonsieg', 'Eine Saison auf Platz 1 beendet.'], ['Krisenfest', 'Einen Börsencrash mit Plus überstanden.'], ['Leerverkaufsprofi', 'Einen Leerverkauf mit über 20 % Gewinn geschlossen.'], ['Gründer', 'Eine eigene Firma an die Börse gebracht.'], ['Parlamentarier', 'Ein Gesetz im Parlament durchgebracht.']];
       const [erfolg, beschreibung] = d.one(E);
       const sp2 = d.int(5, 400); const inh = d.r() < 0.4 ? 1 : d.int(2, Math.max(2, Math.floor(sp2 / 10)));
       return { name: spieler(d), erfolg, beschreibung, datum: `${d.int(1, 28)}. ${d.one(['Januar', 'März', 'April', 'Juni', 'August', 'Oktober', 'November'])} ${d.int(2025, 2027)}`, saison: d.int(1, 30), inhaber: inh, spieler: sp2, erster: inh === 1 };
-    },
+    }),
   },
 
   /**

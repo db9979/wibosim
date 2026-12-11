@@ -5,6 +5,7 @@ import { person } from '../gemeinsam/index.js';
 import { GRUPPEN_IDS, GRUPPE_NAMEN, VERBAND, ROLLEN, ORTE_GRUPPE, FORDERUNGEN, grundNomen, lageWort, stimmungsKlasse } from './figuren.js';
 import { dice, wochenFakten, TITEL } from './beispiele.js';
 import { NPC_PARTIES, SECTORS } from '../../../world.js';
+import { mitKontext } from '../../kontext.js';   // Kontext kx: Wetter, Kalender, Lokales (Stimmen, Sprüche, Regionalzeitungen)
 
 /** Gruppe mit wechselnder Wendung (erste Wendung = Grundform, gewichtet) */
 export function gruppeVar(h, id, key) {
@@ -63,6 +64,11 @@ export const VOLK = {
         '<einstieg> [?mover:<mover>] <grund_worst> <hintergrund>',
         '<hintergrund_vorn> <einstieg> <grund_worst> [?55:<grund_best>]',
         '<einstieg> <grund_worst> [?70:<grund_best>] <hintergrund>',
+        // Kontext: Einstieg aus Kalender und Wetter, ein Stück Lokalkolorit (Straßenstimme, Redensart, Regionalzeitung)
+        { if: 'kx.auftakt | kx.lokal.eins', w: 2, t: [
+          '[?kx.auftakt:<kx_auftakt> ]<einstieg> <grund_worst> [?kx.lokal.eins:<kx_lokal> ]<hintergrund>',
+          '<einstieg> [?mover:<mover>] <grund_worst> [?kx.lokal.eins:<kx_lokal>]',
+        ] },
       ],
       wv: ['zur Vorwoche', 'gegenüber der Vorwoche', 'im Wochenvergleich', 'binnen einer Woche', 'seit der letzten Auswertung'],
       chg_best: [{ if: 'best.veraendert', t: ' ({best.chg|signed:0} <wv>)' }, { if: '!best.veraendert', t: [' (wie in der Vorwoche)', ' (unverändert zur Vorwoche)', ' (ohne Veränderung)'] }],
@@ -139,7 +145,7 @@ export const VOLK = {
         '[Ob sich das bis zur nächsten Woche ändert|Wie lange diese Verteilung hält|Ob {worst.g|nom} bald wieder aufholen|Ob {best.g|nom} vorn bleiben], [ist offen|bleibt abzuwarten|wird sich zeigen] – [viel hängt an den Preisen|die Konjunktur gibt den Takt vor|das Parlament hat es mit in der Hand|auch neue Gesetze können das Bild drehen].',
       ],
     },
-    beispiel: (i) => wochenFakten(i),
+    beispiel: mitKontext('popWeek', (i) => wochenFakten(i)),
   },
 
   // ==================================================================== Reportage „Stimmung in Wiborien“ (je Gruppe ein Absatz)
@@ -244,6 +250,8 @@ export const VOLK = {
         '<aktion> <forderung> [?anlass:<anlass>] <zitatsatz> [?branche:<branche>]',
         '<aktion> [?anlass:<anlass>] <zitatsatz> <forderung> [?branche:<branche>]',
         '<aktion> [?branche:<branche>] <zitatsatz> <forderung> [?anlass:<anlass>]',
+        // Kontext: Lokalkolorit (Straßenstimme, Redensart, Regionalzeitung) bzw. laufender Streik
+        { if: 'kx.lokal.eins | kx.faden', w: 2, t: ['<aktion> <forderung> <zitatsatz> [?kx.faden:<kx_faden>][?kx.lokal.eins & !kx.faden:<kx_lokal>]', '<aktion> [?anlass:<anlass>] <zitatsatz> [?kx.lokal.eins:<kx_lokal>]'] },
       ],
       wo: [{ if: 'land', t: ['Rund um {ort}', 'Auf den Zufahrtsstraßen rund um {ort}', 'Vor den Toren von {ort}', 'Auf den Landstraßen nach {ort}'] }, { if: '!land', t: ['In {ort}', 'Mitten in {ort}', 'Im Zentrum von {ort}', 'Vor dem Rathaus von {ort}', 'Auf dem Marktplatz von {ort}'] }],
       wie: ['friedlich, aber laut', 'mit Transparenten und Trillerpfeifen', 'bei Nieselregen und Wind', 'unter den Augen vieler Schaulustiger', 'mit selbst gemalten Schildern', 'begleitet von einem großen Polizeiaufgebot', 'mit Trommeln und Sprechchören'],
@@ -297,7 +305,7 @@ export const VOLK = {
         'Für die Branche {branche} bedeutet das [Stillstand|leere Hallen|ruhende Bänder] – [bis zu einer Tarifeinigung|bis ein neues Angebot vorliegt|vorerst ohne absehbares Ende].',
       ],
     },
-    beispiel: (i) => { const d = dice(i, 'pr'); const k = d.one(GRUPPEN_IDS); return { gruppe: k, branche: k === 'arbeit' ? SECTORS[d.one(Object.keys(SECTORS))].name : null, anlass: d.r() < 0.6 ? d.one(['Wirtschaftslage (Jobs, Preise, Wachstum)', 'Heizkosten (Gaspreis)', 'Lobby-Skandal', 'Boykott', ...TITEL.slice(0, 12).map((t) => `Gesetz: ${t}`), 'Zugeständnis: Lohnzuschüsse']) : null }; },
+    beispiel: mitKontext('popProtest.meldung', (i) => { const d = dice(i, 'pr'); const k = d.one(GRUPPEN_IDS); return { gruppe: k, branche: k === 'arbeit' ? SECTORS[d.one(Object.keys(SECTORS))].name : null, anlass: d.r() < 0.6 ? d.one(['Wirtschaftslage (Jobs, Preise, Wachstum)', 'Heizkosten (Gaspreis)', 'Lobby-Skandal', 'Boykott', ...TITEL.slice(0, 12).map((t) => `Gesetz: ${t}`), 'Zugeständnis: Lohnzuschüsse']) : null }; }),
   },
   /** Daten: {gruppe, art: 'einigung'|'zugestaendnis'|'abgeebbt', tage, branche?, was?} */
   'popProtest.ausgang': {

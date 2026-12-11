@@ -4,6 +4,7 @@
 // keine Empfehlung (forbid.js). Sportlicher Ton, aber ohne Spott über Unterlegene.
 import { dice, FIRMEN, spieler, CLANS, TURNIERE, MODI, nf, sp } from './beispiele.js';
 import { FORBID } from './forbid.js';
+import { mitKontext } from '../../kontext.js';   // Kontext kx: Kommentator mit eigener Stimme (gemeinsam/stimmen.js)
 
 const J = (x) => JSON.stringify(x);
 const eu2 = (x) => `${nf(x, 2)} €`;
@@ -19,13 +20,19 @@ const KOMMENTAR = {
   zieht: ['zieht an {dahinter} vorbei', 'überholt {dahinter}', 'schiebt sich vor {dahinter}', 'verdrängt {dahinter} von der Spitze', 'übernimmt die Führung von {dahinter}', 'lässt {dahinter} hinter sich', 'setzt sich vor {dahinter}'],
   stand: ['{rVorn} gegen {rDahinter}', '{rVorn} zu {rDahinter}', '{rVorn} bei {vorn}, {rDahinter} bei {dahinter}', 'jetzt {rVorn} gegen {rDahinter}'],
   abst: ['{abstand} Prozentpunkte', 'ein Vorsprung von {abstand} Prozentpunkten', 'ein Polster von {abstand} Prozentpunkten', '{abstand} Prozentpunkte Luft'],
-  offen: ['noch ist alles offen', 'die Uhr läuft weiter', 'das letzte Wort ist nicht gesprochen', 'die Antwort kann prompt kommen', 'jetzt ist {dahinter} gefordert', 'spannend bleibt es allemal', 'wer hält die Nerven?'],
+  offen: ['noch ist alles offen', 'die Uhr läuft weiter', 'das letzte Wort ist nicht gesprochen', 'die Antwort kann prompt kommen', 'jetzt ist {dahinter} gefordert', 'spannend bleibt es allemal', 'wer hält die Nerven?',
+    // Stimme des Kommentators (Stilmarken, kontext.js): wird je nach Figur bevorzugt
+    '@begeistert was für ein Krimi', '@begeistert da steht die Halle Kopf', '@begeistert genau dafür lieben wir diese Duelle',
+    '@ironisch das Drehbuch liebt offenbar Wendungen', '@ironisch die Tabelle schaut ungläubig zu', '@ironisch wer hätte das beim Anpfiff gedacht',
+    '@trocken der Abstand ist notiert, weiter geht es', '@skeptisch zu früh für Jubel'],
   wechsel: [
     '<wende> <rahmen>: {vorn} <zieht> – <stand>[, <offen>|].',
     '<wende>! {vorn} <zieht> <rahmen>, <stand>[ – <offen>|].',
     '{vorn} <zieht> <rahmen>: <abst>[ bei <stand>|][ – <offen>|].',
     '[Jetzt|Plötzlich|Auf einmal|Mit einem Schlag] liegt {vorn} <rahmen> vorn: <stand>, <abst>[ – <offen>|].',
     '[Was für eine Wendung|Da ist die Wende|Das ging schnell] <rahmen>: {dahinter} [verliert die Spitze an {vorn}|muss {vorn} vorbeilassen|wird von {vorn} abgefangen], <stand>.',
+    // mit Kommentatorstimme und Marotte (höchstens eine je Text, Sperrzeit in kontext.js)
+    { if: 'kx.autor', w: 2, t: ['<wende> <rahmen>: {vorn} <zieht>, <stand> – <offen>[?kx.marotte: – {kx.marotte}].', '{vorn} <zieht> <rahmen>, <stand>[?kx.marotte: – {kx.marotte}]; <offen>.'] },
   ],
   schlussWort: ['Schlussphase', 'Die letzten Minuten', 'Endspurt', 'Die Zielgerade', 'Die Schlussminuten', 'Letzte Runde'],
   schlussKlein: ['in der Schlussphase', 'in den letzten Minuten', 'im Endspurt', 'auf der Zielgeraden', 'in den Schlussminuten', 'kurz vor dem Schlusspfiff'],
@@ -43,6 +50,7 @@ const KOMMENTAR = {
       '[In der Schlussphase|Auf der Zielgeraden|Kurz vor Schluss] <rahmen> [führt|liegt vorn:] {vorn} mit <stand>[ – <offen>|; <offen>].',
       '{dahinter} [läuft {vorn} hinterher|jagt {vorn}|muss gegen {vorn} aufholen] – <schlussKlein> <rahmen>, <stand>[, <offen>|].',
     ] },
+    { if: 'kx.autor', w: 2, t: ['<schlussWort> <rahmen>: {vorn} gegen {dahinter}, <stand> – <offen>[?kx.marotte: – {kx.marotte}].'] },
   ],
 };
 
@@ -217,7 +225,7 @@ export const WETTKAMPF = {
     check: { facts: (d) => J(d), forbid: FORBID },
     vars: (d) => ({ turnier: d.turnier ?? null, runde: d.runde ?? null }),
     rules: { ...KOMMENTAR, text: ['<wechsel>'] },
-    beispiel: komBeispiel('kw'),
+    beispiel: mitKontext('spKommentator.wechsel', komBeispiel('kw')),
   },
   /** Kommentator, Schlussphase. Daten wie oben plus knapp (Abstand unter 0,5 Prozentpunkten) */
   'spKommentator.schluss': {
@@ -225,7 +233,7 @@ export const WETTKAMPF = {
     check: { facts: (d) => J(d), forbid: FORBID },
     vars: (d) => ({ turnier: d.turnier ?? null, runde: d.runde ?? null, knapp: !!d.knapp }),
     rules: { ...KOMMENTAR, text: ['<schluss>'] },
-    beispiel: komBeispiel('ks'),
+    beispiel: mitKontext('spKommentator.schluss', komBeispiel('ks')),
   },
   /**
    * Spielbericht nach dem Battle. Daten: {modus, a, b, rA, rB, sieger, verlierer, rSieger, rVerlierer, unentschieden,

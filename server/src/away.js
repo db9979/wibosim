@@ -267,7 +267,7 @@ export class Away {
       .map((x) => ({ id: x.id, nr: x.nr, day: x.day, headline: cleanText(x.lead?.title ?? '', 140) }));
 
     // Einleitungssatz: Offline-Text (viele Fassungen), die feste Vorlage bleibt letzte Rückfalllinie
-    const off = offRender(g, P_AWAY, awayData(out), { key: `${p.id}|${since}` })?.text;
+    const off = offRender(g, P_AWAY, awayData(out), { key: `${p.id}|${since}`, spieler: p.id })?.text;
     out.line = { text: off ?? awayLineTemplate(out), by: 'vorlage' };
     out.empty = !out.orders.filled && !out.orders.stops && !out.orders.expired && !out.dividends.n && !out.corp.length && !out.laws.length
       && !out.social.dms && !out.social.inbox && !out.social.invites && !out.papers.length && !(Math.abs(out.depot?.pct ?? 0) >= 0.05);
