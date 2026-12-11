@@ -1089,6 +1089,7 @@ zu prüfen ist: [`firmware/xteink-x3/README.md`](../firmware/xteink-x3/README.md
   angezeigte Seite als **erste** Zeile (200 oder 304; Differenz zur Kopie aus If-None-Match), danach die übrigen Seiten und
   Unterseiten. Nachtbild/Nachtruhe: nur die erste Zeile. Ältere Server: 404 → die Firmware holt `/frame` und `/frames`
   wie bisher (und fragt etwa einen Tag lang nicht erneut). `devices.js bundle()`.
+- Schnelles Blättern ist ab Werk **aus** (`ft=0`), bis die Wellenform am eigenen Gerät geprüft ist; einschalten unter Einstellungen › Infomonitor › Gerät.
 - **X-Config** dazu `ft` (schnelles Blättern 0/1), `fn` (volles Bild nach N schnellen Seitenwechseln: 3, 6, 10, 15),
   `fx` (schnelle Wellenform umgekehrt), `sp` (SPI-Takt: 20 = automatisch mit Rückfall, 10 = sicher). Einstellungen im
   Spiel unter Infomonitor › Gerät (`opt.fast`, `fastEvery`, `fastSwap`, `spi`; nur für Geräte ab 1.7.0 sichtbar).

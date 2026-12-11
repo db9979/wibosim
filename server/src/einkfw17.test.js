@@ -66,7 +66,7 @@ function parseParts(buf) {
 
 test('X-Config: ft/fn/fx/sp nur für 1.7.0 (oder X-Cap fast); 1.6.0 unverändert', async () => {
   const { dv, d, p } = await setup();
-  assert.match(configHeader(d), /;ft=1;fn=6;fx=0;sp=20$/, 'Vorgaben: schnell an, volles Bild nach 6, SPI automatisch');
+  assert.match(configHeader(d), /;ft=0;fn=6;fx=0;sp=20$/, 'Vorgaben: schnell aus (erst nach Prüfung am Gerät einschalten), volles Bild nach 6, SPI automatisch');
   assert.deepEqual({ fast: optOf(d).fast, fastEvery: optOf(d).fastEvery, fastSwap: optOf(d).fastSwap, spi: optOf(d).spi }, { ...FAST_DEFAULT });
   dv.setOpt(p, d.id, { fast: false, fastEvery: 10, fastSwap: true, spi: 'sicher' });
   assert.match(configHeader(d), /;ft=0;fn=10;fx=1;sp=10$/);
@@ -83,7 +83,7 @@ test('X-Config: ft/fn/fx/sp nur für 1.7.0 (oder X-Cap fast); 1.6.0 unverändert
   assert.equal(o.dv.view(o.d).opt.fast, undefined, 'Ansicht für 1.6.0 unverändert');
   assert.equal(o.dv.view(o.d).spi, null);
   // ein Gerät, das „fast“ ankündigt, bekommt die Felder auch bei unbekannter Version
-  assert.match(configHeader(o.d, Date.now(), 'act,fast'), /;ft=1;fn=6;fx=0;sp=20$/);
+  assert.match(configHeader(o.d, Date.now(), 'act,fast'), /;ft=0;fn=6;fx=0;sp=20$/);
   assert.deepEqual(capsOf(CAP17), { rle: true, delta: true, clk: true, fast: true, bundle: true, spi: true });
   assert.deepEqual(capsOf('act,rle'), { rle: true, delta: false, clk: false }, 'ohne neue Kennungen wie bisher');
 });
@@ -165,7 +165,7 @@ test('HTTP: GET /api/device/bundle mit allen Kopfzeilen, X-Spi landet beim Gerä
   const buf = Buffer.from(await r.arrayBuffer());
   const parts = parseParts(buf);
   assert.equal(r.headers.get('x-page'), '1');
-  assert.match(r.headers.get('x-config'), /;ft=1;fn=6;fx=0;sp=20$/);
+  assert.match(r.headers.get('x-config'), /;ft=0;fn=6;fx=0;sp=20$/);
   assert.ok(r.headers.get('etag'));
   assert.equal(r.headers.get('x-parts'), String(parts.length));
   assert.equal(parts[0].page, 1, 'angezeigte Seite zuerst');

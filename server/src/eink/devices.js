@@ -119,7 +119,7 @@ export const fw16 = (d) => !!d?.fw && cmpVersion(d.fw, FW_16) >= 0;
  */
 export const FW_17 = '1.7.0';
 export const fw17 = (d) => !!d?.fw && cmpVersion(d.fw, FW_17) >= 0;
-export const FAST_DEFAULT = Object.freeze({ fast: true, fastEvery: 6, fastSwap: false, spi: 'auto' });
+export const FAST_DEFAULT = Object.freeze({ fast: false, fastEvery: 6, fastSwap: false, spi: 'auto' });
 export const FAST_STEPS = [3, 6, 10, 15];
 export const SPI_MODES = Object.freeze({ auto: 'automatisch (20 MHz, Rückfall auf 10 MHz)', sicher: 'sicher (immer 10 MHz)' });
 /** X-Spi „20“ bzw. „10/k“: Takt in MHz, beim langsamen Takt der Grund (c beim Bauen festgelegt, s im Spiel auf sicher,
