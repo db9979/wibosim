@@ -2,7 +2,7 @@
 // Nach der Antwort zeigt sie kurz ihren Ausgang (offen, ausgeführt …) bzw. „abgelehnt“ und verschwindet dann –
 // die echte Order kommt mit dem nächsten Depotstand vom Server.
 import { changed } from './state.js';
-import { esc, int, num } from './util.js';
+import { esc, int, kurs } from './util.js';
 
 /** @type {{cid: string, symbol: string, side: string, type: string, qty: number, price?: number, trigger?: number, account: string, state: 'sending'|'ok'|'err', id?: any, note?: string}[]} */
 export const pendingOrders = [];
@@ -44,10 +44,9 @@ export function pendingBadge(p) {
   return `<span class="badge-s fail" title="${esc(p.note)}">✗ abgelehnt</span>${p.note ? `<small class="block down">${esc(p.note)}</small>` : ''}`;
 }
 
-/** Zeile für die Depot-Tabelle „Offene Orders“ (8 Spalten) */
+/** Eintrag für die Depot-Liste „Offene Orders“ (gleicher Aufbau wie die echten Orders in depot.js) */
 export function pendingRowDepot(p) {
-  return `<tr class="ord-pending ${p.state === 'sending' ? '' : p.state}" aria-live="polite">
-    <td>${esc(p.symbol)}</td><td class="${p.side === 'buy' ? 'up' : 'down'}">${p.side === 'buy' ? '▲ Kauf' : '▼ Verkauf'}</td><td>${esc(TYPE[p.type] ?? p.type)}</td>
-    <td class="num">${p.price ? kurs(p.price) : p.trigger ? `<small>Auslöser</small> ${kurs(p.trigger)}` : 'Market'}</td><td class="num">– / ${int(p.qty)}</td><td></td>
-    <td>${pendingBadge(p)}</td><td></td></tr>`;
+  return `<li class="dp-or ord-pending ${p.state === 'sending' ? '' : p.state}" aria-live="polite">
+    <span class="dp-or-t"><b>${esc(p.symbol)}</b> <span class="${p.side === 'buy' ? 'up' : 'down'}">${p.side === 'buy' ? '▲ Kauf' : '▼ Verkauf'}</span> <span class="dp-or-ty">${esc(TYPE[p.type] ?? p.type)}</span></span>
+    <span class="dp-or-m"><span class="num">${p.price ? `Limit ${kurs(p.price)}` : p.trigger ? `Auslöser ${kurs(p.trigger)}` : 'Market'}</span> · <span class="num">${int(p.qty)} St.</span> ${pendingBadge(p)}</span></li>`;
 }

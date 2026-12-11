@@ -271,17 +271,26 @@ export function derivDepotHtml(p) {
   const list = p?.derivs ?? [];
   if (!list.length) return '';
   const total = list.reduce((a, x) => a + x.value, 0), pnl = list.reduce((a, x) => a + x.pnl, 0);
-  const rows = list.map((x) => {
-    const w = isW(x.kind);
-    const risk = w ? `${fmtExp(x)}<small class="block ${x.daysLeft < 2 ? 'down' : 'muted'}">${num(x.daysLeft, 1)} Handelstage</small>` : `KO ${num(x.ko)}<small class="block ${x.dist < 0.03 ? 'down' : 'muted'}">${num((x.dist ?? 0) * 100, 1)} % Abstand</small>`;
-    return `<tr><td><button type="button" class="linkish" data-act="derivOpen" data-id="${esc(x.id)}"><b>${esc(x.name)}</b></button><small class="muted block">${esc(x.id)}</small></td>
+  const riskOf = (x) => (isW(x.kind) ? `${fmtExp(x)}<small class="block ${x.daysLeft < 2 ? 'down' : 'muted'}">${num(x.daysLeft, 1)} Handelstage</small>` : `KO ${num(x.ko)}<small class="block ${x.dist < 0.03 ? 'down' : 'muted'}">${num((x.dist ?? 0) * 100, 1)} % Abstand</small>`);
+  const sell = (x) => `<button type="button" class="btn ghost small" data-act="derivSell" data-id="${esc(x.id)}" data-qty="${x.qty}" ${x.bid > 0 ? '' : 'disabled title="Kein Geldkurs – wertlos"'}>Verkaufen</button>`;
+  const rows = list.map((x) => `<tr><td><button type="button" class="linkish" data-act="derivOpen" data-id="${esc(x.id)}"><b>${esc(x.name)}</b></button><small class="muted block">${esc(x.id)}</small></td>
       <td class="num">${int(x.qty)}</td><td class="num">${n3(x.avgCost)}</td><td class="num">${n3(x.bid)}</td><td class="num">${eur(x.value)}</td>
-      <td class="num">${chgEur(x.pnl)}<small class="block">${chg(x.pnlPct)}</small></td><td class="num">${x.lev ? num(x.lev, 1) : '–'}</td><td>${risk}</td>
-      <td><div class="row-actions"><button type="button" class="btn ghost small" data-act="derivSell" data-id="${esc(x.id)}" data-qty="${x.qty}" ${x.bid > 0 ? '' : 'disabled title="Kein Geldkurs – wertlos"'}>Verkaufen</button></div></td></tr>`;
+      <td class="num">${chgEur(x.pnl)}<small class="block">${chg(x.pnlPct)}</small></td><td class="num">${x.lev ? num(x.lev, 1) : '–'}</td><td>${riskOf(x)}</td>
+      <td><div class="row-actions">${sell(x)}</div></td></tr>`).join('');
+  // Handy: Karten statt breiter Tabelle (gleiche Umschaltung wie die Positionen im Depot, .dp-cards / .dp-ptable)
+  const cards = list.map((x) => {
+    const near = isW(x.kind) ? x.daysLeft < 2 : x.dist < 0.03;
+    const risk = isW(x.kind) ? `fällig ${fmtExp(x)} (${num(x.daysLeft, 1)} Handelstage)` : `KO ${num(x.ko)} (${num((x.dist ?? 0) * 100, 1)} % Abstand)`;
+    return `<li class="dp-pc">
+      <div class="dp-pc-top"><button type="button" class="linkish dp-dname" data-act="derivOpen" data-id="${esc(x.id)}"><b>${esc(x.name)}</b></button>
+        <span class="dp-pc-val"><b class="num">${eur(x.value)}</b><span class="num dp-pc-pnl">${chgEur(x.pnl)} <small>${chg(x.pnlPct)}</small></span></span></div>
+      <div class="dp-pc-mid"><span class="muted small num">${int(x.qty)} St. · Ø ${n3(x.avgCost)} → ${n3(x.bid)}${x.lev ? ` · Hebel ${num(x.lev, 1)}` : ''}</span></div>
+      <div class="dp-pc-bot"><span class="small ${near ? 'down' : 'muted'}">${risk}</span><span class="row-actions">${sell(x)}</span></div></li>`;
   }).join('');
-  return `<div class="card d-depot"><h2 class="card-h">Hebelprodukte <span class="muted small">${int(list.length)} · ${eur(total)} · G/V ${chgEur(pnl)}</span></h2><div class="body flush scroll-x">
-    <table><thead><tr><th>Produkt</th><th class="num">Stück</th><th class="num">Ø Einstand</th><th class="num">Geld</th><th class="num">Wert</th><th class="num">G/V</th><th class="num">Hebel</th><th>Fälligkeit / Knock-out</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>${rows}</tbody></table>
-    <p class="muted small pad">Bewertet zum Geldkurs des Emittenten. Hebelprodukte belasten keine Margin – du kannst höchstens den Einsatz verlieren. Optionsscheine werden bei Fälligkeit bar abgerechnet, Turbos verfallen bei Knock-out sofort.</p></div></div>`;
+  return `<div class="card d-depot" id="dpDerivs"><h2 class="card-h"><span class="ch-t">Hebelprodukte <span class="dp-gn">${int(list.length)}</span></span> <span class="muted small num">${eur(total, 0)} · G/V ${chgEur(pnl)}</span></h2><div class="body flush scroll-x">
+    <ul class="dp-cards" aria-label="Hebelprodukte">${cards}</ul>
+    <table class="dp-ptable"><thead><tr><th>Produkt</th><th class="num">Stück</th><th class="num">Ø Einstand</th><th class="num">Geld</th><th class="num">Wert</th><th class="num">G/V</th><th class="num">Hebel</th><th>Fälligkeit / Knock-out</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>${rows}</tbody></table>
+    <p class="muted small pad">Bewertet zum Geldkurs des Emittenten, ohne Margin – du kannst höchstens den Einsatz verlieren. Optionsscheine werden bei Fälligkeit bar abgerechnet, Turbos verfallen bei Knock-out sofort.</p></div></div>`;
 }
 
 // ---------------------------------------------------------------- Ereignisse

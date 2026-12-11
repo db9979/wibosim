@@ -1,6 +1,7 @@
 // Browser-Smoketest (Team Wache): startet einen eigenen Server mit frischen Testdaten im Turbo-Modus, registriert einen
 // Spieler, öffnet alle Hauptansichten auf Desktop (1440 px) und iPhone-Größe samt einer Wochenendausgabe der Zeitung,
 // prüft die Seite „Termine & Briefing“ (alle Karten da, Filter der Agenda bedienbar, kein Querscrollen, am Handy Tippziele ≥ 32 px),
+// nach der Order das Depot (Kopf, Positionen, Orders, kein Querscrollen, am Handy Karten statt Tabelle und Tippziele ≥ 32 px),
 // bewertet je Gerät einen Offline-Text der Zeitung mit dem Daumen (am Handy angetippt, Größe und Lage geprüft), gibt eine Order über das Orderticket auf und öffnet die
 // Admin-Hauptseiten. Jeder Seitenfehler (pageerror) und jede
 // Konsolen-Fehlermeldung lässt den Test scheitern (Exit-Code 1).
@@ -265,6 +266,44 @@ try {
     else if (res.err) errors.push(`[${where}] Order abgelehnt: ${res.text}`);
     else log(`${dk}: Order aufgegeben – ${res.text.replace(/\s+/g, ' ').slice(0, 90)}`);
     await shot('order');
+
+    // ---------------------------------------------------------------- Depot: Aufbau, Querscrollen, Tippziele (nach der Order: Position oder offene Order)
+    where = `${dk}/depot`;
+    await page.evaluate(() => {
+      ([...document.querySelectorAll('[data-act="view"][data-view="depot"]')].find((x) => x.offsetParent !== null) ?? document.querySelector('[data-act="view"][data-view="depot"]'))?.click();
+    });
+    const dpOk = await page.waitForSelector('#dpHead .dp-eq', { timeout: 10_000 }).then(() => true).catch(() => false);
+    if (!dpOk) errors.push(`[${where}] Depot wird nicht gezeichnet`);
+    else {
+      await page.waitForTimeout(600);
+      await clean();
+      const geo = await page.evaluate((phone) => {
+        const W = document.documentElement.clientWidth;
+        const cards = ['dpHead', 'dpPositions', 'dpOrders'].filter((id) => !document.getElementById(id));
+        const wide = [];
+        for (const el of document.querySelectorAll('#v-depot *')) {
+          if (el.closest('table, .dp-sort')) continue;   // breite Tabellen liegen in .scroll-x, am Handy ausgeblendet
+          const r = el.getBoundingClientRect();
+          if (r.width && r.right > W + 1) wide.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}`);
+        }
+        const small = [];
+        if (phone) {
+          for (const el of document.querySelectorAll('#v-depot :is(.btn, summary, .seg button, .td-more, .sym-btn)')) {
+            const r = el.getBoundingClientRect();
+            if (r.width && r.height && r.height < 32) small.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]} ${Math.round(r.height)} px „${el.textContent.trim().slice(0, 20)}“`);
+          }
+        }
+        const tableShown = [...document.querySelectorAll('#v-depot table.dp-ptable')].some((t) => t.offsetParent !== null);
+        return { cards, wide: [...new Set(wide)].slice(0, 5), small: [...new Set(small)].slice(0, 5), sw: document.documentElement.scrollWidth, W, tableShown,
+          pos: document.querySelectorAll('#dpPositions .dp-pc').length, ord: document.querySelectorAll('#dpOrders .dp-or').length };
+      }, dk === 'phone');
+      if (geo.cards.length) errors.push(`[${where}] Bereiche fehlen: ${geo.cards.join(', ')}`);
+      if (geo.sw > geo.W + 1 || geo.wide.length) errors.push(`[${where}] Seite breiter als der Bildschirm (${geo.sw} > ${geo.W} px): ${geo.wide.join(', ')}`);
+      if (dk === 'phone' && geo.tableShown) errors.push(`[${where}] breite Positionstabelle am Handy sichtbar (statt Karten)`);
+      if (geo.small.length) errors.push(`[${where}] Tippziele unter 32 px: ${geo.small.join(' · ')}`);
+      log(`${dk}: Depot – ${geo.pos} Positionen, ${geo.ord} Orders, ohne Querscrollen${dk === 'phone' ? ', Tippziele ≥ 32 px' : ''}`);
+      await shot('depot-check');
+    }
 
     // ---------------------------------------------------------------- Admin
     where = `${dk}/admin`;
