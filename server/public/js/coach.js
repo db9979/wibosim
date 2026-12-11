@@ -64,18 +64,22 @@ export function coachCardHtml() {
   if (!c) return `<div class="card coach-card"><h2 class="card-h">Börsencoach</h2><div class="body"><p class="muted">Coach schaut sich dein Depot an …</p></div></div>`;
   const tips = (c.tips ?? []).slice(0, 4);
   const note = c.note;
+  const tipLi = (t) => {
+    const [ic, lbl] = LEVEL[t.level] ?? LEVEL.hint;
+    return `<li class="coach-tip lv-${esc(t.level)}"><span class="coach-lv" title="${lbl}">${icon(ic, { size: 16, label: lbl })}</span>
+        <div class="coach-tip-b"><b>${esc(t.title)}</b><span>${esc(t.text)}</span></div>
+        <button type="button" class="btn ghost small" data-act="coachTip" data-tip="${esc(t.id)}" data-k="ct-${esc(t.id)}" aria-label="Erklären: ${esc(t.title)}">Erklären</button></li>`;
+  };
+  // Zwei Hinweise sofort, der Rest und der Marktbericht aufklappbar (die Karte steht im Depot unter den Positionen)
+  const more = tips.slice(2);
   return `<div class="card coach-card"><h2 class="card-h">Börsencoach</h2><div class="body">
     <div class="coach-note${note?.pending ? ' is-pending' : ''}">
       ${robot()}
       <div class="coach-note-b"><small class="coach-kicker">Tagesnotiz · ${noteWhen(note, c)} ${kiBadge(note?.by)}</small>
-        <p>${esc(note?.text ?? '')}${note?.pending ? '' : rateHtml(note)}</p>${note?.markt ? `<p class="coach-markt small">${esc(note.markt)}${rateHtml(note, 'markt')}</p>` : ''}</div>
+        <p>${esc(note?.text ?? '')}${note?.pending ? '' : rateHtml(note)}</p>${note?.markt ? `<details class="tm-fold coach-markt-f" data-k="coach-markt"><summary>Marktbericht zum Tag</summary><p class="coach-markt small">${esc(note.markt)}${rateHtml(note, 'markt')}</p></details>` : ''}</div>
     </div>
-    <ul class="coach-tips" aria-label="Hinweise des Coaches">${tips.map((t) => {
-      const [ic, lbl] = LEVEL[t.level] ?? LEVEL.hint;
-      return `<li class="coach-tip lv-${esc(t.level)}"><span class="coach-lv" title="${lbl}">${icon(ic, { size: 16, label: lbl })}</span>
-        <div class="coach-tip-b"><b>${esc(t.title)}</b><span>${esc(t.text)}</span></div>
-        <button type="button" class="btn ghost small" data-act="coachTip" data-tip="${esc(t.id)}" data-k="ct-${esc(t.id)}" aria-label="Erklären: ${esc(t.title)}">Erklären</button></li>`;
-    }).join('')}</ul>
+    ${tips.length ? `<ul class="coach-tips" aria-label="Hinweise des Coaches">${tips.slice(0, 2).map(tipLi).join('')}</ul>` : ''}
+    ${more.length ? `<details class="tm-fold" data-k="coach-more"><summary>Weitere Hinweise <small class="muted">${more.length}</small></summary><ul class="coach-tips" aria-label="Weitere Hinweise des Coaches">${more.map(tipLi).join('')}</ul></details>` : ''}
     <div class="coach-acts">
       <button type="button" class="btn small" data-act="coachChat">${icon('chat')} Frag den Coach</button>
       ${c.helpEnabled ? `<button type="button" class="btn ghost small" data-act="helpChat">${icon('help')} Hilfe-Chat</button>` : ''}

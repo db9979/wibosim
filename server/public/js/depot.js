@@ -1,4 +1,6 @@
-// Depot: Kennzahlen, Margin, Positionen, offene & bedingte Orders, Rückrufe, Rang und Journal.
+// Depot: Kopf mit Depotwert und Kennzahlen (Kaufkraft, Realisiert, Margin, Rang), Positionen nach Art gruppiert und
+// sortierbar, Hebelprodukte, offene und bedingte Orders, danach Coach, Auswertung, Steuer und Journal (kompakt bzw.
+// aufklappbar). Sprungziele: #dpHead, #dpPositions, #dpOrders.
 import { emptyArt } from './art.js';
 import { S, sub, loggedIn } from './state.js';
 import { request } from './net.js';
@@ -29,28 +31,33 @@ const STATUS = { open: 'offen', partial: 'teilausgeführt', queued: 'gesammelt (
 const TYPE = { limit: 'Limit', market: 'Market', stop: 'Stop-Loss', stoplimit: 'Stop-Limit', takeprofit: 'Take-Profit', trailing: 'Trailing-Stop' };
 const TIFL = { day: 'Tag', gtc: 'GTC', gtd: 'GTD', ioc: 'IOC', fok: 'FOK' };
 
-/** Steuer-Übersicht (Abgeltungsteuer): gezahlt, Töpfe, Freibetrag, latente Steuer */
+/** Steuer-Übersicht (Abgeltungsteuer): oben gezahlt, Freibetrag und latente Steuer, Töpfe und Regeln aufklappbar */
 function taxHtml(p) {
   const t = p.tax;
   if (!t) return '';
-  const h = '<h2 class="card-h">Steuer</h2>';   // „?“ setzt help.js an die Überschrift
+  const h = '<h2 class="card-h"><span class="ch-t">Steuer</span></h2>';   // „?“ setzt help.js an die Überschrift
   if (!t.on) {
     const why = t.exempt === 'battle' ? 'Battle-Depots sind steuerfrei – im Duell zählt der reine Handelserfolg.'
       : t.exempt === 'fund' ? 'Der Clan-Fonds selbst zahlt keine Steuer. Versteuert wird beim Anleger: Gibt ein Mitglied Anteile mit Gewinn zurück, wird der Gewinn in seinem Hauptdepot besteuert.'
         : t.nextSeason ? 'Die Abgeltungsteuer ist eingeschaltet und gilt ab der nächsten Saison. In dieser Saison bleiben Gewinne steuerfrei.'
           : 'In dieser Saison gibt es keine Steuer auf Gewinne.';
-    return `<div class="card">${h}<div class="body"><p class="muted small">${why}</p></div></div>`;
+    return `<div class="card dp-tax">${h}<div class="body"><p class="muted small dp-none">${why}</p></div></div>`;
   }
+  const kp = (k, v, sub = '') => `<div class="td-kpi"><small>${k}</small><b>${v}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
   const rate = num(t.fullRate * 100, 3).replace(/0+$/, '').replace(/,$/, '');
-  return `<div class="card">${h}<div class="body">
-    <div class="kpis">
-      <div><small>Gezahlt (Saison)</small><b>${eur(t.paid)}</b><small>einbehalten ${eur(t.withheld)} · erstattet ${eur(t.refunded)}</small></div>
-      <div><small>${gl('Sparerpauschbetrag', 'Freibetrag')} übrig</small><b>${eur(t.allowanceLeft)}</b><small>von ${eur(t.allowance)}</small></div>
-      <div><small>Aktien-${gl('Verlustverrechnungstopf', 'Verlusttopf')}</small><b>${eur(t.stockLossPot)}</b><small>nur mit Aktiengewinnen</small></div>
-      <div><small>Allgemeiner Verlusttopf</small><b>${eur(t.generalLossPot)}</b><small>mit allen Erträgen</small></div>
-      <div><small>Latente Steuer</small><b>${eur(t.latent)}</b><small>falls du jetzt alles verkaufst</small></div>
+  return `<div class="card dp-tax">${h}<div class="body">
+    <div class="dp-kpis">
+      ${kp('Gezahlt (Saison)', eur(t.paid), `einbehalten ${eur(t.withheld)} · erstattet ${eur(t.refunded)}`)}
+      ${kp(`${gl('Sparerpauschbetrag', 'Freibetrag')} übrig`, eur(t.allowanceLeft), `von ${eur(t.allowance)}`)}
+      ${kp('Latente Steuer', eur(t.latent), 'falls du jetzt alles verkaufst')}
     </div>
-    <p class="muted small">${gl('Abgeltungsteuer')}: ${num(t.rate * 100, 0)} % plus Solidaritätszuschlag = ${rate} % auf realisierte Gewinne, Dividenden, Kupons und Hebelprodukte – direkt beim Verkauf einbehalten. Verluste später in der Saison werden mit gezahlter Steuer verrechnet und erstattet. Saldo Aktien ${eur(t.stock)} · übrige Erträge ${eur(t.other)}. Die Rangliste rechnet mit dem Depotwert nach Steuern; die latente Steuer ist nur eine Information.</p>
+    <details class="tm-fold" data-k="dp-tax"><summary>Verlusttöpfe und Regeln <small class="muted">${rate} % auf Gewinne</small></summary><div class="tm-fold-b">
+      <div class="dp-kpis">
+        ${kp(`Aktien-${gl('Verlustverrechnungstopf', 'Verlusttopf')}`, eur(t.stockLossPot), 'nur mit Aktiengewinnen')}
+        ${kp('Allgemeiner Verlusttopf', eur(t.generalLossPot), 'mit allen Erträgen')}
+      </div>
+      <p class="muted small">${gl('Abgeltungsteuer')}: ${num(t.rate * 100, 0)} % plus Solidaritätszuschlag = ${rate} % auf realisierte Gewinne, Dividenden, Kupons und Hebelprodukte – direkt beim Verkauf einbehalten. Verluste später in der Saison werden mit gezahlter Steuer verrechnet und erstattet. Saldo Aktien ${eur(t.stock)} · übrige Erträge ${eur(t.other)}. Die Rangliste rechnet mit dem Depotwert nach Steuern; die latente Steuer ist nur eine Information.</p>
+    </div></details>
   </div></div>`;
 }
 
@@ -85,7 +92,7 @@ function allocation(p) {
 /** Ring (Donut) mit Legende */
 function donutHtml(p) {
   const { total, minus, segs } = allocation(p);
-  if (!total) return '';
+  if (!total || !segs.some((s) => s.k !== 'cash')) return '';   // nur Bargeld: kein Ring
   const R = 15.9155;   // Umfang 100
   let off = 25;        // Start oben
   const gap = segs.length > 1 ? 0.6 : 0;
@@ -111,7 +118,7 @@ function sparkHtml(p) {
   const h = p.eqHist ?? [];
   if (!h.length) return '';
   const vals = [...(h.length < 120 ? [p.startCash] : []), ...h, p.equity].filter(Number.isFinite);
-  if (vals.length < 2) return '';
+  if (vals.length < 2 || Math.max(...vals) - Math.min(...vals) < 0.005) return '';   // flache Linie sagt nichts
   const W = 300, H = 84, pad = 6;
   let lo = Math.min(...vals), hi = Math.max(...vals);
   const span = Math.max(hi - lo, Math.abs(hi) * 0.004, 1);
@@ -137,28 +144,24 @@ function sparkHtml(p) {
   </figure>`;
 }
 
-/** Kleine Kennzahl-Kachel mit farbigem Symbol */
-const tile = (ic, tone, label, value, sub = '') => `<div class="dp-tile t-${tone}"><span class="dp-ti">${icon(ic, { size: 18 })}</span><div><small>${label}</small><b>${value}</b>${sub ? `<small class="dp-ts">${sub}</small>` : ''}</div></div>`;
+/** Kennzahl im Kopf (gleiches Muster wie „Mein Tag“: .td-kpi) */
+const kpi = (k, v, sub = '', cls = '') => `<div class="td-kpi${cls ? ` ${cls}` : ''}"><small>${k}</small><b>${v}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
 
-function rankTile(p) {
+function rankKpi(p) {
   if (p.kind !== 'main') return '';
-  if (!p.rank) return `<div class="dp-tile dp-rank t-gold off"><span class="dp-ti">${icon('trophy', { size: 18 })}</span><div><small>Rang</small><b class="small">noch nicht gewertet</b><small class="dp-ts">mind. ${int(p.minTradesRanked)} Trades (${int(p.trades)} bisher)</small></div></div>`;
+  if (!p.rank) return kpi('Rang', '<span class="muted">–</span>', `ab ${int(p.minTradesRanked)} Trades (${int(p.trades)} bisher)`);
   const r = p.rank.rank;
-  return `<div class="dp-tile dp-rank t-gold${r <= 3 ? ` r${r}` : ''}"><span class="dp-ti">${icon('trophy', { size: 20 })}</span><div><small>Rang</small><b><span class="dp-rank-n">${int(r)}.</span> <span class="muted small">von ${int(p.rank.of)}</span></b></div></div>`;
+  return kpi('Rang', `<span class="dp-rank-n">${int(r)}.</span> <small class="muted">von ${int(p.rank.of)}</small>`, '', `dp-rank-k${r <= 3 ? ` r${r}` : ''}`);
 }
 
-/** Margin-Auslastung als Balken mit Ampel */
-function marginHtml(p, usage) {
+/** Margin-Auslastung als Kennzahl mit kleinem Balken (nur mit Short-Positionen oder Auslastung) */
+function marginKpi(p, usage) {
+  if (!(usage > 0.0005 || (p.shortValue ?? 0) > 0)) return '';
   const lvl = usage >= 0.8 ? 'red' : usage >= 0.5 ? 'yellow' : 'green';
   const word = { green: 'entspannt', yellow: 'erhöht', red: 'kritisch' }[lvl];
   const w = Math.max(0, Math.min(1, usage)) * 100;
-  return `<div class="dp-margin m-${lvl}">
-    <div class="dp-margin-h"><span>${gl('Margin')}-Auslastung</span>
-      <span class="dp-ampel" role="img" aria-label="Ampel: ${word}"><i class="a-g"></i><i class="a-y"></i><i class="a-r"></i></span>
-      <b class="num">${frac(usage, 0)}</b><span class="dp-margin-w">${word}</span></div>
-    <div class="dp-mbar" role="progressbar" aria-label="Margin-Auslastung" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(w)}"><div style="width:${w.toFixed(1)}%"></div><i style="left:50%"></i><i style="left:80%"></i></div>
-    <div class="muted small">Long ${eur(p.longValue, 0)} · Short ${eur(p.shortValue, 0)} · Short-Kapazität ${eur(p.shortCapacity, 0)}</div>
-  </div>`;
+  return `<div class="td-kpi dp-margin-k m-${lvl}${lvl === 'red' ? ' urgent' : ''}"><small>${gl('Margin')}-Auslastung</small><b><span class="dp-mk-v">${frac(usage, 0)}</span> <small class="dp-margin-w">${word}</small></b>
+    <div class="dp-mbar" role="progressbar" aria-label="Margin-Auslastung" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(w)}"><div style="width:${w.toFixed(1)}%"></div><i style="left:50%"></i><i style="left:80%"></i></div></div>`;
 }
 
 /** Schmaler G/V-Balken (Mitte = 0, voll bei ±40 %) */
@@ -166,6 +169,94 @@ function pnlBar(x) {
   const v = Math.max(-1, Math.min(1, (x.pnlPct ?? 0) / 40));
   const w = Math.abs(v) * 50;
   return `<span class="dp-pbar ${v >= 0 ? 'up' : 'down'}" aria-hidden="true"><i style="left:${(v >= 0 ? 50 : 50 - w).toFixed(1)}%;width:${Math.max(w, 1).toFixed(1)}%"></i></span>`;
+}
+
+// ---------------------------------------------------------------- Positionen: Gruppen, Sortierung, Kürzen
+const GROUPS = [['stock', 'Aktien'], ['etf', 'ETFs & Fonds'], ['bond', 'Anleihen'], ['other', 'Rohstoffe, Devisen & Krypto'], ['short', 'Short']];
+const groupOf = (x) => {
+  if (x.short) return 'short';
+  const k = S.tickerMap?.get(x.symbol)?.kind ?? 'stock';
+  return k === 'etf' || k === 'bond' ? k : k === 'stock' ? 'stock' : 'other';
+};
+const SORTS = { value: ['Wert', (a, b) => Math.abs(b.value ?? 0) - Math.abs(a.value ?? 0)], pnl: ['G/V', (a, b) => (b.pnlPct ?? 0) - (a.pnlPct ?? 0)], day: ['Heute', (a, b) => (b.dayChange ?? 0) - (a.dayChange ?? 0)], sym: ['A–Z', (a, b) => a.symbol.localeCompare(b.symbol)] };
+let sortKey = SORTS[store.get('depotSort')] ? store.get('depotSort') : 'value';
+/** Wie viele Positionen bzw. Orders je Gruppe sofort sichtbar sind; der Rest hinter „Alle N anzeigen“ */
+const CAP = 8;
+const expanded = new Set();
+/** sichtbarer Teil einer Liste (nie nur einen einzelnen Eintrag verstecken) und Knopf „Alle N anzeigen“ */
+function capped(list, k, cap = CAP) {
+  const open = expanded.has(k);
+  const shown = open || list.length <= cap + 1 ? list : list.slice(0, cap);
+  const more = list.length > cap + 1
+    ? `<button type="button" class="td-more" data-act="dpMore" data-k="${esc(k)}" aria-expanded="${open}">${open ? 'Weniger anzeigen' : `Alle ${int(list.length)} anzeigen <span class="muted">(${int(list.length - shown.length)} weitere)</span>`}</button>` : '';
+  return { shown, more };
+}
+
+function positionsHtml(p, pos) {
+  const tkOf = (sym) => S.tickers?.find((t) => t.symbol === sym);   // Indikation / außerbörslich (offex.js)
+  const eqBase = Math.max(1, Math.abs(p.equity ?? 0));
+  const splitChip = (x) => (x.split ? ` <span class="badge-s split-chip" title="${x.split.reverse ? 'Aktien zusammengelegt' : 'Aktiensplit'} ${esc(x.split.label)}: Stückzahl und Einstand wurden umgerechnet, der Wert ist gleich geblieben.">${x.split.reverse ? 'Zusammengelegt' : 'Split'} ${esc(x.split.label)}</span>` : '');
+  const acts = (x, pre) => `<button type="button" class="btn ghost small" data-act="posTrade" data-sym="${esc(x.symbol)}">Handeln</button><button type="button" class="btn ghost small" data-act="posClose" data-sym="${esc(x.symbol)}" data-qty="${x.qty}" data-k="${pre}close-${esc(x.symbol)}">${x.short ? 'Eindecken' : 'Verkaufen'}</button>`;
+  const share = (x) => `${frac(Math.abs(x.value) / eqBase, 1)} vom Depot`;
+  const row = (x) => `<tr${x.short ? ' class="is-short"' : ''}>
+    <td><button type="button" class="sym-btn has-logo" data-act="sym" data-sym="${esc(x.symbol)}">${logo(x.symbol, { size: 26 })}<b>${esc(x.symbol)}</b></button>${x.short ? ' <span class="badge-s short">Short</span>' : ''}${splitChip(x)}${stopChipHtml(x, p)}</td>
+    <td class="num">${int(x.qty)}</td><td class="num">${num(x.avgCost)}</td><td class="num">${kurs(x.last)}${posTag(tkOf(x.symbol))}${markHint(x)}${x.short ? `<small class="block muted">Leihzins ${frac(x.borrowRate, 1)}</small>` : ''}</td>
+    <td class="num">${eur(x.value)}<small class="block muted">${share(x)}</small></td><td class="num dp-pnl">${chgEur(x.pnl)}<small class="block">${chg(x.pnlPct)}</small>${pnlBar(x)}</td>
+    <td class="num">${chg(x.dayChange)}</td>
+    <td><div class="row-actions">${acts(x, '')}${protectBtnHtml(x, p, depotAcc)}</div></td></tr>`;
+  // Handy: Positionen als Karten statt breiter Tabelle (per CSS umgeschaltet)
+  const card = (x) => `<li class="dp-pc${x.short ? ' is-short' : ''}">
+    <div class="dp-pc-top"><button type="button" class="sym-btn has-logo" data-act="sym" data-sym="${esc(x.symbol)}">${logo(x.symbol, { size: 30 })}<b>${esc(x.symbol)}</b></button>${x.short ? '<span class="badge-s short">Short</span>' : ''}${splitChip(x)}${stopChipHtml(x, p)}
+      <span class="dp-pc-val"><b class="num">${eur(x.value)}</b><span class="num dp-pc-pnl">${chgEur(x.pnl)} <small>${chg(x.pnlPct)}</small></span></span></div>
+    <div class="dp-pc-mid"><span class="muted small num">${int(x.qty)} St. · Ø ${num(x.avgCost)} → ${kurs(x.last)}${posTag(tkOf(x.symbol))}${markHint(x)}</span><span class="small num">heute ${chg(x.dayChange)}</span></div>
+    ${pnlBar(x)}
+    <div class="dp-pc-bot"><span class="muted small" title="${share(x)}">${frac(Math.abs(x.value) / eqBase, 1)} Anteil${x.short ? ` · Leihzins ${frac(x.borrowRate, 1)}` : ''}</span><span class="row-actions">${acts(x, 'm')}${protectBtnHtml(x, p, depotAcc)}</span></div></li>`;
+  const cmp = SORTS[sortKey][1];
+  const groups = GROUPS.map(([k, label]) => ({ k, label, list: pos.filter((x) => groupOf(x) === k).sort(cmp) })).filter((g) => g.list.length);
+  const one = groups.length === 1 && groups[0].k === 'stock';   // nur Aktien: keine Gruppenzeile nötig
+  const gHead = (g) => `${esc(g.label)} <span class="dp-gn">${int(g.list.length)}</span><span class="dp-gv num">${eur(g.list.reduce((a, x) => a + (x.value ?? 0), 0), 0)}</span>`;
+  let rows = '', cards = '';
+  for (const g of groups) {
+    const { shown, more } = capped(g.list, `pos-${g.k}`);
+    if (!one) { rows += `<tr class="dp-gh"><th colspan="8" scope="colgroup">${gHead(g)}</th></tr>`; cards += `<li class="dp-gh">${gHead(g)}</li>`; }
+    rows += shown.map(row).join('');
+    cards += shown.map(card).join('');
+    if (more) { rows += `<tr class="dp-more-r"><td colspan="8">${more}</td></tr>`; cards += `<li class="dp-more-r">${more}</li>`; }
+  }
+  return `<ul class="dp-cards" aria-label="Positionen">${cards}</ul><table class="dp-ptable"><thead><tr><th>Wert</th><th class="num">Stück</th><th class="num">Ø Einstand</th><th class="num">Kurs</th><th class="num">Wert</th><th class="num">G/V</th><th class="num">Heute</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+// ---------------------------------------------------------------- Orders: offene und bedingte als eine Liste
+const side = (s) => `<span class="${s === 'buy' ? 'up' : 'down'}">${s === 'buy' ? '▲ Kauf' : '▼ Verkauf'}</span>`;
+const ordLi = (o) => `<li class="dp-or">
+  <span class="dp-or-t"><b>${esc(o.symbol)}</b> ${side(o.side)} <span class="dp-or-ty">${esc(TYPE[o.type] ?? o.type)}${o.peak ? ` · Iceberg ${int(o.peak)}` : ''}${o.bracket ? ' · Bracket' : ''}</span></span>
+  <span class="dp-or-m"><span class="num">${o.price ? `Limit ${kurs(o.price)}` : 'Market'}</span> · <span class="num">${int(o.filled)} von ${int(o.qty)} St. ausgeführt</span> · ${esc(TIFL[o.tif] ?? o.tif ?? '')}${o.expireAt && o.tif === 'gtd' ? ` bis ${dateY(o.expireAt)}` : ''} <span class="badge-s ${o.status === 'queued' ? 'auction' : ''}">${esc(STATUS[o.status] ?? o.status)}</span></span>
+  <button type="button" class="btn ghost small" data-act="cancel" data-id="${esc(o.id)}" data-k="cx-${esc(o.id)}" aria-label="Order ${esc(o.id)} stornieren">Stornieren</button></li>`;
+const condLi = (c) => `<li class="dp-or">
+  <span class="dp-or-t"><b>${esc(c.symbol)}</b> ${side(c.side)} <span class="dp-or-ty">${esc(c.label ?? TYPE[c.type])}${c.oco ? ` · ${gl('OCO')}` : ''}${c.parent ? ' · Bracket' : ''}</span></span>
+  <span class="dp-or-m"><span class="num">Auslöser ${kurs(c.trigger)}</span>${c.trailPct ? ` (${num(c.trailPct * 100, 1)} % Abstand)` : ''}${c.limit ? ` · <span class="num">Limit ${kurs(c.limit)}</span>` : ''} · <span class="num">${int(c.qty)} St.</span> <span class="badge-s">${esc(STATUS[c.status] ?? c.status)}</span></span>
+  <button type="button" class="btn ghost small" data-act="cancel" data-id="${esc(c.id)}" data-k="cx-${esc(c.id)}" aria-label="Bedingte Order ${esc(c.id)} löschen">Löschen</button></li>`;
+
+function ordersHtml(p) {
+  const open = [...pendingFor(depotAcc, p).map(pendingRowDepot), ...(p.orders ?? []).map(ordLi)];
+  const cond = (p.cond ?? []).map(condLi);
+  if (!open.length && !cond.length) return '<p class="muted small dp-none">Keine offenen Orders. Limit-, Stop- und Trailing-Orders erscheinen hier, bis sie ausgeführt oder gelöscht sind.</p>';
+  const part = (k, label, list) => {
+    if (!list.length) return '';
+    const { shown, more } = capped(list, `ord-${k}`, 6);
+    return `<h3 class="dp-sh">${label} <span class="dp-gn">${int(list.length)}</span></h3><ul class="dp-olist">${shown.join('')}</ul>${more}`;
+  };
+  return part('open', 'Offen', open) + part('cond', 'Bedingt <small class="muted">(Stop, Take-Profit, Trailing, OCO)</small>', cond);
+}
+
+/** wichtigster Hinweis des Coaches (Stufe „Achtung“) als Zeile im Kopf; Erklären öffnet den Coach */
+function nextHintHtml(p) {
+  if (p.kind !== 'main') return '';
+  const t = (S.coach?.enabled ? S.coach.tips ?? [] : []).find((x) => x.level === 'warn');
+  if (!t) return '';
+  return `<div class="td-next dp-next urgent"><span class="td-next-k">${icon('warn', { size: 16 })} Coach-Hinweis</span>
+    <span class="td-next-t"><b>${esc(t.title)}</b><span class="muted small">${esc(t.text)}</span></span>
+    <button type="button" class="btn ghost small" data-act="coachTip" data-tip="${esc(t.id)}" data-k="hct-${esc(t.id)}" aria-label="Erklären: ${esc(t.title)}">Erklären</button></div>`;
 }
 
 function render() {
@@ -182,37 +273,16 @@ function render() {
   for (const r of p.recalls ?? []) warn.push(`<div class="banner-in down-b" role="alert"><b>Rückruf ${esc(r.symbol)}:</b> Leihgeber fordern Aktien zurück. Short-Position bis <b>${when(r.deadline)}</b> (noch <span class="cd" data-until="${r.deadline}">${countdown(r.deadline - now())}</span>) auf höchstens ${int(r.targetShort)} St. reduzieren, sonst wird zwangsweise eingedeckt.</div>`);
 
   const pos = p.positions ?? [];
-  const tkOf = (sym) => S.tickers?.find((t) => t.symbol === sym);   // Indikation / außerbörslich (offex.js)
-  const eqBase = Math.max(1, Math.abs(p.equity ?? 0));
-  const splitChip = (x) => (x.split ? ` <span class="badge-s split-chip" title="${x.split.reverse ? 'Aktien zusammengelegt' : 'Aktiensplit'} ${esc(x.split.label)}: Stückzahl und Einstand wurden umgerechnet, der Wert ist gleich geblieben.">${x.split.reverse ? 'Zusammengelegt' : 'Split'} ${esc(x.split.label)}</span>` : '');
-  const posRows = pos.map((x) => `<tr>
-    <td><button type="button" class="sym-btn has-logo" data-act="sym" data-sym="${esc(x.symbol)}">${logo(x.symbol, { size: 26 })}<b>${esc(x.symbol)}</b></button>${x.short ? ' <span class="badge-s short">Short</span>' : ''}${splitChip(x)}${stopChipHtml(x, p)}</td>
-    <td class="num">${int(x.qty)}</td><td class="num">${num(x.avgCost)}</td><td class="num">${kurs(x.last)}${posTag(tkOf(x.symbol))}${markHint(x)}</td>
-    <td class="num">${eur(x.value)}<small class="block muted">${frac(Math.abs(x.value) / eqBase, 1)} vom Depot</small></td><td class="num dp-pnl">${chgEur(x.pnl)}<small class="block">${chg(x.pnlPct)}</small>${pnlBar(x)}</td>
-    <td class="num">${chg(x.dayChange)}</td><td class="num">${x.short ? frac(x.borrowRate, 1) : '–'}</td>
-    <td><div class="row-actions"><button type="button" class="btn ghost small" data-act="posTrade" data-sym="${esc(x.symbol)}">Handeln</button><button type="button" class="btn ghost small" data-act="posClose" data-sym="${esc(x.symbol)}" data-qty="${x.qty}" data-k="close-${esc(x.symbol)}">${x.short ? 'Eindecken' : 'Verkaufen'}</button>${protectBtnHtml(x, p, depotAcc)}</div></td></tr>`).join('');
-  // Handy: Positionen als Karten statt breiter Tabelle (per CSS umgeschaltet)
-  const posCards = pos.map((x) => `<li class="dp-pc${x.short ? ' is-short' : ''}">
-    <div class="dp-pc-top"><button type="button" class="sym-btn has-logo" data-act="sym" data-sym="${esc(x.symbol)}">${logo(x.symbol, { size: 32 })}<b>${esc(x.symbol)}</b></button>${x.short ? '<span class="badge-s short">Short</span>' : ''}${splitChip(x)}${stopChipHtml(x, p)}
-      <span class="dp-pc-val"><b class="num">${eur(x.value)}</b><small class="muted">${frac(Math.abs(x.value) / eqBase, 1)} vom Depot</small></span></div>
-    <div class="dp-pc-mid"><span class="muted small num">${int(x.qty)} St. · Ø ${num(x.avgCost)} → ${kurs(x.last)}${posTag(tkOf(x.symbol))}${markHint(x)}</span><span class="num dp-pc-pnl">${chgEur(x.pnl)} <small>${chg(x.pnlPct)}</small></span></div>
-    ${pnlBar(x)}
-    <div class="dp-pc-bot"><span class="small">Heute ${chg(x.dayChange)}${x.short ? ` · Leihzins ${frac(x.borrowRate, 1)}` : ''}</span>
-      <span class="row-actions"><button type="button" class="btn ghost small" data-act="posTrade" data-sym="${esc(x.symbol)}">Handeln</button><button type="button" class="btn ghost small" data-act="posClose" data-sym="${esc(x.symbol)}" data-qty="${x.qty}" data-k="mclose-${esc(x.symbol)}">${x.short ? 'Eindecken' : 'Verkaufen'}</button>${protectBtnHtml(x, p, depotAcc)}</span></div></li>`).join('');
-  const ordRows = pendingFor(depotAcc, p).map(pendingRowDepot).join('') + (p.orders ?? []).map((o) => `<tr>
-    <td>${esc(o.symbol)}</td><td class="${o.side === 'buy' ? 'up' : 'down'}">${o.side === 'buy' ? '▲ Kauf' : '▼ Verkauf'}</td><td>${esc(TYPE[o.type] ?? o.type)}${o.peak ? ` · Iceberg ${int(o.peak)}` : ''}${o.bracket ? ' · Bracket' : ''}</td>
-    <td class="num">${o.price ? kurs(o.price) : 'Market'}</td><td class="num">${int(o.filled)} / ${int(o.qty)}</td>
-    <td>${esc(TIFL[o.tif] ?? o.tif ?? '')}${o.expireAt && o.tif === 'gtd' ? ` bis ${dateY(o.expireAt)}` : ''}</td>
-    <td><span class="badge-s ${o.status === 'queued' ? 'auction' : ''}">${esc(STATUS[o.status] ?? o.status)}</span></td>
-    <td><button type="button" class="btn ghost small" data-act="cancel" data-id="${esc(o.id)}" data-k="cx-${esc(o.id)}" aria-label="Order ${esc(o.id)} stornieren">Stornieren</button></td></tr>`).join('');
-  const condRows = (p.cond ?? []).map((c) => `<tr>
-    <td>${esc(c.symbol)}</td><td class="${c.side === 'buy' ? 'up' : 'down'}">${c.side === 'buy' ? '▲ Kauf' : '▼ Verkauf'}</td>
-    <td>${esc(c.label ?? TYPE[c.type])}${c.oco ? ` · ${gl('OCO')}` : ''}${c.parent ? ' · Bracket' : ''}</td>
-    <td class="num">${kurs(c.trigger)}${c.trailPct ? `<small class="block">${num(c.trailPct * 100, 1)} % Abstand</small>` : ''}</td><td class="num">${c.limit ? kurs(c.limit) : '–'}</td>
-    <td class="num">${int(c.qty)}</td><td><span class="badge-s">${esc(STATUS[c.status] ?? c.status)}</span></td>
-    <td><button type="button" class="btn ghost small" data-act="cancel" data-id="${esc(c.id)}" data-k="cx-${esc(c.id)}" aria-label="Bedingte Order ${esc(c.id)} löschen">Löschen</button></td></tr>`).join('');
+  const nOrd = (p.orders?.length ?? 0) + (p.cond?.length ?? 0);
   const comp = p.compliance;
-  patch(el, `<div class="page">
+  // Fußzeile des Kopfs: seltener gebrauchte Zahlen in einer Zeile
+  const foot = [`${int(p.trades)} ${plural(p.trades, 'Trade', 'Trades')}`, (p.borrowAccrued ?? 0) > 0.005 ? `Leihgebühren ${eur(p.borrowAccrued)}` : '',
+    (p.shortValue ?? 0) > 0 ? `Long ${eur(p.longValue, 0)} · Short ${eur(p.shortValue, 0)} · Short-Kapazität ${eur(p.shortCapacity, 0)}` : '',
+    comp && (comp.cases || comp.fines) ? `Börsenaufsicht: ${int(comp.cases)} Verfahren · ${int(comp.warnings)} ${plural(comp.warnings, 'Verwarnung', 'Verwarnungen')} · ${int(comp.fines)} ${plural(comp.fines, 'Bußgeld', 'Bußgelder')}, gesamt ${eur(comp.finedTotal)}` : ''].filter(Boolean);
+  const rules = [p.rules?.symbols ? `Battle-Regel: nur ${esc(p.rules.label ? `${p.rules.label} (${p.rules.symbols.join(', ')})` : p.rules.symbols.join(', '))} handelbar.` : '',
+    p.rules?.noShort ? `${p.kind === 'fund' ? 'Fonds-Regel' : 'Battle-Regel'}: keine Leerverkäufe.` : '', p.rules?.noLever ? 'Battle-Regel: keine Hebelprodukte.' : ''].filter(Boolean);
+  const sortSeg = pos.length > 1 ? `<span class="seg w-auto mini dp-sort" role="group" aria-label="Positionen sortieren nach">${Object.entries(SORTS).map(([k, [l]]) => `<button type="button" data-act="dpSort" data-s="${k}" aria-pressed="${sortKey === k}">${l}</button>`).join('')}</span>` : '';
+  patch(el, `<div class="page dp">
     ${S.battlePortfolio || S.fundPortfolio ? `<div class="seg w-auto acc-seg" role="group" aria-label="Depot wählen">${['main', S.battlePortfolio ? 'battle' : null, S.fundPortfolio ? 'fund' : null].filter(Boolean).map((k) => `<button type="button" data-act="depotAcc" data-acc="${k}" class="${accCls(k)}" aria-pressed="${depotAcc === k}">${icon(ACC_KINDS[k].icon, { size: 15 })}${ACC_LABEL[k]}</button>`).join('')}</div>` : ''}
     ${depotAcc !== 'main' ? accBandHtml(depotAcc, { lead: 'Du bist im' }) : ''}
     ${p.kind === 'main' && p.fundValue ? `<p class="muted small">Im Depotwert enthalten: Clan-Fondsanteile ${eur(p.fundValue)} (<button type="button" class="linkish" data-act="view" data-view="clans">Clans &amp; Fonds</button>). Kaufkraft und Margin beziehen sich nur auf das Hauptdepot.</p>` : ''}
@@ -220,44 +290,36 @@ function render() {
     ${warn.join('')}
     ${p.kind === 'main' ? onbBannerHtml() : ''}
     ${depotAcc === 'battle' ? emptyDepotHint(p, S.battle ?? S.battles?.active) : ''}
-    <div class="card dp-hero acc-card ${accCls(depotAcc)}"><div class="body">
+    <div class="card dp-hero acc-card ${accCls(depotAcc)}" id="dpHead"><div class="body">
       <div class="dp-hero-main">
         <small class="dp-eq-l">Depotwert ${accTagHtml(depotAcc)}</small>
         <div class="dp-eq num">${eur(p.equity)}</div>
-        <div class="dp-chips"><span class="dp-chip ${dirCls(p.returnPct)}"><small>Rendite</small> ${chg(p.returnPct)}</span><span class="dp-chip ${dirCls(p.dayPnL)}" title="${p.daySince === 'close' ? 'Veränderung seit dem letzten Handelsschluss (heute ist kein Handelstag)' : 'Veränderung seit Beginn des Handelstags'}"><small>${p.daySince === 'close' ? 'Seit Schluss' : 'Heute'}</small>${chgEur(p.dayPnL)} <small class="num">(${pct(p.dayPnLPct)})</small></span></div>
+        <div class="dp-chips"><span class="dp-chip ${dirCls(p.dayPnL)}" title="${p.daySince === 'close' ? 'Veränderung seit dem letzten Handelsschluss (heute ist kein Handelstag)' : 'Veränderung seit Beginn des Handelstags'}"><small>${p.daySince === 'close' ? 'Seit Schluss' : 'Heute'}</small>${chgEur(p.dayPnL)} <small class="num">(${pct(p.dayPnLPct)})</small></span><span class="dp-chip ${dirCls(p.returnPct)}"><small>Rendite</small> ${chg(p.returnPct)}</span></div>
         ${sparkHtml(p)}
       </div>
       ${donutHtml(p)}
-    </div></div>
-    <div class="card"><div class="body">
-      <div class="dp-tiles">
-        ${tile('moneybag', 'accent', 'Bargeld', eur(p.cash))}
-        ${tile('cart', 'up', gl('Kaufkraft'), eur(p.available))}
-        ${tile('check', p.realized < 0 ? 'down' : 'up', 'Realisiert', chgEur(p.realized), 'nach Gebühren, vor Steuern')}
-        ${tile('ticket', 'muted', 'Gebühren', eur(p.fees))}
-        ${tile('handshake', 'violet', 'Leihgebühren', eur(p.borrowAccrued))}
-        ${tile('repeat', 'info', 'Trades', int(p.trades))}
-        ${rankTile(p)}
+      <div class="dp-kpis">
+        ${kpi(gl('Kaufkraft'), eur(p.available), `Bargeld ${eur(p.cash)}`)}
+        ${kpi('Realisiert', chgEur(p.realized), `Gebühren ${eur(p.fees)}`)}
+        ${marginKpi(p, usage)}
+        ${rankKpi(p)}
       </div>
-      ${p.kind === 'main' ? `<button type="button" class="sv-teaser" data-act="seasonReview">${icon('season', { size: 20 })}<span><b>Saisonrückblick</b><small>Zwischenstand: Rendite gegen den WIBO-10, bester Trade, Platz und deine Titel</small></span>${icon('go', { size: 16 })}</button>` : ''}
-      ${marginHtml(p, usage)}
-      ${p.rules?.symbols ? `<p class="muted">Battle-Regel: nur ${esc(p.rules.label ? `${p.rules.label} (${p.rules.symbols.join(', ')})` : p.rules.symbols.join(', '))} handelbar.</p>` : ''}${p.rules?.noShort ? `<p class="muted">${p.kind === 'fund' ? 'Fonds-Regel' : 'Battle-Regel'}: keine Leerverkäufe.</p>` : ''}${p.rules?.noLever ? '<p class="muted">Battle-Regel: keine Hebelprodukte.</p>' : ''}
-      ${comp && (comp.cases || comp.fines) ? `<p class="muted small">Börsenaufsicht: ${int(comp.cases)} Verfahren · ${int(comp.warnings)} ${plural(comp.warnings, 'Verwarnung', 'Verwarnungen')} · ${int(comp.fines)} ${plural(comp.fines, 'Bußgeld', 'Bußgelder')}, gesamt ${eur(comp.finedTotal)}</p>` : ''}
+      <div class="dp-foot"><span class="muted small">${foot.join(' · ')}</span>${p.kind === 'main' ? `<button type="button" class="btn ghost small" data-act="seasonReview" title="Zwischenstand: Rendite gegen den WIBO-10, bester Trade, Platz und deine Titel">${icon('season', { size: 15 })} Saisonrückblick</button>` : ''}</div>
+      ${rules.length ? `<p class="muted small dp-rules">${rules.join(' ')}</p>` : ''}
+      ${nextHintHtml(p)}
+    </div></div>
+    <div class="card dp-pos" id="dpPositions"><h2 class="card-h"><span class="ch-t">Positionen <span class="dp-gn">${int(pos.length)}</span></span>${sortSeg ? ` <span class="ch-acts">${sortSeg}</span>` : ''}</h2><div class="body flush scroll-x">
+      ${pos.length ? positionsHtml(p, pos)
+        : emptyArt('briefcase', `Wähle im Markt einen Wert und kaufe deine ersten Stücke – außerhalb der Handelszeit wird die Order für die nächste Auktion gesammelt.${p.kind === 'main' ? ` Für die Rangliste brauchst du mindestens ${int(S.leaderboard?.minTrades ?? 5)} Trades.` : ''}`, { title: 'Dein Depot ist noch leer', size: 'sm', btn: '<button type="button" class="btn small" data-act="view" data-view="handeln">Zum Handel</button><button type="button" class="btn ghost small" data-act="view" data-view="termine">Morgenbriefing lesen</button>' })}
+    </div></div>
+    ${derivDepotHtml(p)}
+    <div class="card dp-ord" id="dpOrders"><h2 class="card-h"><span class="ch-t">Offene Orders <span class="dp-gn">${int(nOrd)}</span></span>${nOrd ? ' <span class="ch-acts"><button type="button" class="btn ghost small" data-act="cancelAll">Alle stornieren</button></span>' : ''}</h2><div class="body">
+      ${ordersHtml(p)}
     </div></div>
     ${p.kind === 'main' ? coachCardHtml() : ''}
-    <div class="card"><h2 class="card-h">Positionen <span class="muted small">${int(pos.length)}</span></h2><div class="body flush scroll-x">
-      ${pos.length ? `<ul class="dp-cards" aria-label="Positionen">${posCards}</ul><table class="dp-ptable"><thead><tr><th>Wert</th><th class="num">Stück</th><th class="num">Ø Einstand</th><th class="num">Kurs</th><th class="num">Wert</th><th class="num">G/V</th><th class="num">Heute</th><th class="num">Leihzins</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>${posRows}</tbody></table>`
-        : emptyArt('briefcase', `Wähle im Markt einen Wert und kaufe deine ersten Stücke – außerhalb der Handelszeit wird die Order für die nächste Auktion gesammelt.${p.kind === 'main' ? ` Für die Rangliste brauchst du mindestens ${int(S.leaderboard?.minTrades ?? 5)} Trades.` : ''}`, { title: 'Dein Depot ist noch leer', btn: '<button type="button" class="btn small" data-act="view" data-view="handeln">Zum Handel</button><button type="button" class="btn ghost small" data-act="view" data-view="termine">Morgenbriefing lesen</button>' })}
-    </div></div>
-    ${taxHtml(p)}
-    ${derivDepotHtml(p)}
-    <div class="card"><h2 class="card-h">Offene Orders <span>${(p.orders?.length || p.cond?.length) ? '<button type="button" class="btn ghost small" data-act="cancelAll">Alle stornieren</button>' : ''}</span></h2><div class="body flush scroll-x">
-      ${ordRows ? `<table><thead><tr><th>Wert</th><th>Seite</th><th>Typ</th><th class="num">Limit</th><th class="num">Ausgeführt</th><th>Gültig</th><th>Status</th><th><span class="sr">Aktion</span></th></tr></thead><tbody>${ordRows}</tbody></table>` : '<p class="muted pad">Keine offenen Orders.</p>'}
-      <h3 class="h4 pad">Bedingte Orders (Stop, Take-Profit, Trailing, OCO)</h3>
-      ${condRows ? `<table><thead><tr><th>Wert</th><th>Seite</th><th>Typ</th><th class="num">Auslöser</th><th class="num">Limit</th><th class="num">Stück</th><th>Status</th><th><span class="sr">Aktion</span></th></tr></thead><tbody>${condRows}</tbody></table>` : '<p class="muted pad">Keine bedingten Orders.</p>'}
-    </div></div>
     ${p.kind === 'main' ? tradeJournalCardHtml() : ''}
-    ${p.kind === 'main' ? `<div class="card"><h2 class="card-h">Journal <button type="button" class="btn ghost small" data-act="journal" aria-expanded="${journalOpen}">${journalOpen ? 'Aktualisieren' : 'Anzeigen'}</button></h2><div class="body" id="journalBody">${journalOpen ? journalHtml() : '<p class="muted">Alle Ausführungen, Gebühren und Kennzahlen dieser Saison.</p>'}</div></div>` : ''}
+    ${taxHtml(p)}
+    ${p.kind === 'main' ? `<div class="card dp-journal"><h2 class="card-h"><span class="ch-t">Journal</span> <span class="ch-acts"><button type="button" class="btn ghost small" data-act="journal" aria-expanded="${journalOpen}">${journalOpen ? 'Aktualisieren' : 'Anzeigen'}</button></span></h2><div class="body" id="journalBody">${journalOpen ? journalHtml() : '<p class="muted small dp-none">Alle Ausführungen, Gebühren und Kennzahlen dieser Saison.</p>'}</div></div>` : ''}
   </div>`, { morph: true }); // laufende Kurse: nur geänderte Zahlen nachziehen, nicht die ganze Seite
 }
 
@@ -269,19 +331,18 @@ function journalHtml() {
   const SIDE = { buy: '▲ Kauf', sell: '▼ Verkauf', fee: 'Gebühr', deposit: 'Einzahlung', withdraw: 'Belastung', invest: 'Fonds-Einzahlung', redeem: 'Fonds-Rückgabe', tax: 'Steuer einbehalten', taxrefund: 'Steuer erstattet',
     div: 'Ausschüttung', coupon: 'Kupon', found: 'Firmengründung (Einlage)', join: 'Einstieg als Mitgründer', stakeBuy: 'Anteile gekauft', stakeSell: 'Anteile verkauft', payout: 'Auszahlung', pay: 'Zahlung' };
   const kindOf = (r) => (r.kind === 'evening' && r.venue === 'weekend' ? 'Wochenendhandel' : KIND[r.kind] ?? 'Sonstiges');
-  return `<div class="kpis">
-      <div><small>Geschlossene Trades</small><b>${int(s.closedTrades)}</b><small class="muted">Teilausführungen einer Order = 1 Trade</small></div>
-      <div><small>Trefferquote</small><b>${frac(s.winRate, 0)}</b></div>
-      <div><small>Ø Gewinn</small><b class="up">${eur(s.avgWin)}</b></div>
-      <div><small>Ø Verlust</small><b class="down">${eur(s.avgLoss)}</b></div>
-      <div><small>Bester</small><b>${chgEur(s.best ?? 0)}</b></div>
-      <div><small>Schlechtester</small><b>${chgEur(s.worst ?? 0)}</b></div>
-      <div><small>Gebühren gesamt</small><b>${eur(S.portfolio?.fees ?? 0)}</b><small class="muted">Einzelbeträge unten auf Cent gerundet</small></div>
-      <div><small>Profit-Faktor</small><b>${s.profitFactor === null || s.profitFactor === undefined ? '–' : num(s.profitFactor, 2)}</b></div>
+  const { shown, more } = capped(j.rows ?? [], 'journal', 15);
+  return `<div class="dp-kpis dp-jkpis">
+      ${kpi('Geschlossene Trades', int(s.closedTrades), 'Teilausführungen einer Order = 1 Trade')}
+      ${kpi('Trefferquote', frac(s.winRate, 0))}
+      ${kpi('Ø Gewinn / Verlust', `<span class="up">${eur(s.avgWin)}</span>`, `<span class="down">${eur(s.avgLoss)}</span>`)}
+      ${kpi('Bester / Schlechtester', chgEur(s.best ?? 0), chgEur(s.worst ?? 0))}
+      ${kpi('Gebühren gesamt', eur(S.portfolio?.fees ?? 0), 'Einzelbeträge unten auf Cent gerundet')}
+      ${kpi('Profit-Faktor', s.profitFactor === null || s.profitFactor === undefined ? '–' : num(s.profitFactor, 2))}
     </div>
-    ${j.rows?.length ? `<div class="scroll-x"><table><thead><tr><th>Zeit</th><th>Art</th><th>Wert</th><th>Seite</th><th class="num">Stück</th><th class="num">Preis</th><th class="num">Gebühr</th><th class="num">Realisiert</th><th>Depot</th></tr></thead><tbody>
-      ${j.rows.map((r) => `<tr><td>${when(r.ts)}</td><td>${esc(kindOf(r))}</td><td>${r.kind === 'delist' || (r.kind === 'merger' && S.tickerMap && !S.tickerMap.has(r.symbol)) ? `<button type="button" class="linkish" data-act="sym" data-sym="${esc(r.symbol)}" title="Von der Börse genommen – Details">${esc(r.symbol)}</button> <span class="dl-tag">eingestellt</span>` : esc(r.symbol)}</td><td>${esc(SIDE[r.side] ?? r.side)}</td><td class="num">${r.qty ? int(r.qty) : ''}</td><td class="num">${r.price ? num(r.price) : ''}</td><td class="num">${num(r.fee)}</td><td class="num">${r.realized ? chgEur(r.realized) : ''}</td><td>${String(r.account).startsWith('b:') ? 'Battle' : String(r.account).startsWith('f:') || r.kind === 'fund' ? 'Fonds' : 'Haupt'}</td></tr>`).join('')}</tbody></table></div>`
-      : '<p class="muted">Noch keine Einträge in dieser Saison.</p>'}`;
+    ${j.rows?.length ? `<div class="scroll-x dp-jtable"><table><thead><tr><th>Zeit</th><th>Art</th><th>Wert</th><th>Seite</th><th class="num">Stück</th><th class="num">Preis</th><th class="num">Gebühr</th><th class="num">Realisiert</th><th>Depot</th></tr></thead><tbody>
+      ${shown.map((r) => `<tr><td>${when(r.ts)}</td><td>${esc(kindOf(r))}</td><td>${r.kind === 'delist' || (r.kind === 'merger' && S.tickerMap && !S.tickerMap.has(r.symbol)) ? `<button type="button" class="linkish" data-act="sym" data-sym="${esc(r.symbol)}" title="Von der Börse genommen – Details">${esc(r.symbol)}</button> <span class="dl-tag">eingestellt</span>` : esc(r.symbol)}</td><td>${esc(SIDE[r.side] ?? r.side)}</td><td class="num">${r.qty ? int(r.qty) : ''}</td><td class="num">${r.price ? num(r.price) : ''}</td><td class="num">${num(r.fee)}</td><td class="num">${r.realized ? chgEur(r.realized) : ''}</td><td>${String(r.account).startsWith('b:') ? 'Battle' : String(r.account).startsWith('f:') || r.kind === 'fund' ? 'Fonds' : 'Haupt'}</td></tr>`).join('')}</tbody></table></div>${more}`
+      : '<p class="muted small dp-none">Noch keine Einträge in dieser Saison.</p>'}`;
 }
 
 async function loadJournal() {
@@ -305,7 +366,9 @@ export function initDepot() {
       const n = (p?.orders?.length ?? 0) + (p?.cond?.length ?? 0);
       if (!(await ask({ title: 'Alle Orders stornieren?', text: `Alle offenen und bedingten Orders im Konto „${ACC_LABEL[depotAcc]}“ werden gelöscht.`, ok: 'Alle stornieren', danger: true }))) return;
       try { await request('cancelAll', { account: depotAcc }); toast(`${int(n)} Order${n === 1 ? '' : 's'} im ${ACC_LABEL[depotAcc]} gestrichen.`, 'ok', { title: 'Orders gestrichen' }); } catch (err) { toast(err.message, 'err'); }
-    } else if (act === 'depotAcc') { if (ACCS.includes(a.dataset.acc)) { wantAcc = a.dataset.acc; store.set('depotAcc', wantAcc); } render(); }
+    } else if (act === 'dpSort') { if (SORTS[a.dataset.s]) { sortKey = a.dataset.s; store.set('depotSort', sortKey); } render(); }
+    else if (act === 'dpMore') { const k = a.dataset.k; if (expanded.has(k)) expanded.delete(k); else expanded.add(k); render(); }
+    else if (act === 'depotAcc') { if (ACCS.includes(a.dataset.acc)) { wantAcc = a.dataset.acc; store.set('depotAcc', wantAcc); } render(); }
     else if (act === 'posTrade') prefill({ symbol: a.dataset.sym, account: depotAcc });
     else if (act === 'posClose') {
       const q = Number(a.dataset.qty);

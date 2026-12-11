@@ -1,7 +1,6 @@
 // Auswertung der eigenen Trades (Server: tradejournal.js) als eigener Bereich im Depot: Trefferquote, Haltedauer,
 // Ergebnis je Branche und Produktart, beste und schlechteste Entscheidung, Gebührenanteil und Verhaltensmuster.
 // „Coach erklärt das“ öffnet den Börsencoach mit der Auswertung (Vorlage sofort, Sprachmodell formuliert ggf. nach).
-import { emptyArt } from './art.js';
 import { S, changed, loggedIn, sub } from './state.js';
 import { request } from './net.js';
 import { esc, int, num, eur, chgEur, frac } from './util.js';
@@ -66,7 +65,7 @@ export function tradeJournalCardHtml() {
   const head = `<h2 class="card-h">Auswertung deiner Trades${v ? ` <span class="muted small">Saison ${int(v.season)}</span>` : ''}</h2>`;
   if (!v) return `<div class="card tj-card">${head}<div class="body"><p class="muted">Deine Trades werden ausgewertet …</p></div></div>`;
   if (!v.closed) {
-    return `<div class="card tj-card">${head}<div class="body">${emptyArt('chart', 'Sobald du eine Position wieder verkaufst (oder einen Leerverkauf eindeckst), siehst du hier Trefferquote, Haltedauer, deine besten und schlechtesten Entscheidungen und typische Muster.', { title: 'Noch nichts auszuwerten', size: 'sm' })}</div></div>`;
+    return `<div class="card tj-card">${head}<div class="body"><p class="muted small dp-none">Noch nichts auszuwerten: Sobald du eine Position wieder verkaufst oder einen Leerverkauf eindeckst, siehst du hier Trefferquote, Haltedauer, beste und schlechteste Entscheidung und typische Muster.</p></div></div>`;
   }
   const fee = v.feeShareGross !== null && v.feeShareGross !== undefined ? `${frac(v.feeShareGross, 0)} vom Gewinn vor Gebühren` : `${num(v.feePctTurnover, 2)} % vom Umsatz`;
   const pats = (v.patterns ?? []).map((t) => {
@@ -83,6 +82,7 @@ export function tradeJournalCardHtml() {
       ${tile('check', v.net < 0 ? 'down' : 'up', 'Realisiert', chgEur(v.net), `nach Gebühren, vor Steuern${v.profitFactor === null || v.profitFactor === undefined ? '' : ` · Profit-Faktor ${num(v.profitFactor, 2)}`}`)}
       ${tile('ticket', 'muted', 'Gebühren', eur(v.fees), esc(fee))}
     </div>
+    <details class="tm-fold" data-k="tj-more"><summary>Branchen, Entscheidungen und Muster <small class="muted">${int((v.patterns ?? []).length)} Muster</small></summary><div class="tm-fold-b">
     <div class="tj-grid">
       ${barsHtml(v.bySector, { title: 'Ergebnis je Branche (Aktien)', sector: true })}
       ${barsHtml(v.byKind, { title: 'Ergebnis je Produktart' })}
@@ -91,6 +91,7 @@ export function tradeJournalCardHtml() {
     <div class="tj-decs">${decisionHtml(v.best, true)}${decisionHtml(v.worst, false)}</div>
     <h3 class="h4 tj-ph">Verhaltensmuster</h3>
     <ul class="coach-tips tj-pats" aria-label="Verhaltensmuster">${pats}</ul>
+    </div></details>
     <div class="coach-acts tj-acts">${explain}<small class="muted coach-disc">Nur für das Spiel – keine Anlageberatung.</small></div>
   </div></div>`;
 }
