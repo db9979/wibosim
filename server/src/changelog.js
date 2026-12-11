@@ -2,6 +2,14 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.131.0', date: '2026-12-11', title: 'Depot und Handel aufgeräumt, Weltgeschehen genauer eingeordnet', items: [
+    { type: 'besser', text: 'Depot: oben Depotwert mit Tagesänderung und Gesamtrendite, darunter Kaufkraft, Realisiert, Margin-Auslastung (nur mit Shorts) und Rang. Die Positionen kommen direkt danach, gruppiert nach Aktien, ETFs & Fonds, Anleihen, Rohstoffe/Devisen/Krypto und Short, sortierbar nach Wert, G/V, Heute oder A–Z. Offene und bedingte Orders stehen in einer Liste; Coach, Auswertung, Steuer und Journal sind kompakt oder zum Aufklappen.' },
+    { type: 'besser', text: 'Handel: Eigene Werte sind in der Marktliste markiert, dazu der neue Filter „Im Depot“. Lange Gruppen, Meldungen, Analysen, Kommentare und Hebelprodukte sind gekürzt und lassen sich aufklappen. Beim Unternehmen bleiben Profil, Kennzahlen und Bilanz offen, Strategie, Prognose, Telefonkonferenzen und Geschichte klappst du bei Bedarf auf.' },
+    { type: 'besser', text: 'Auf dem Handy: Depot und Handel ohne seitliches Scrollen, Positionen, Hebelprodukte und Directors\' Dealings als Karten, Orderticket gleich unter dem Chart, alle Knöpfe groß genug zum Tippen.' },
+    { type: 'besser', text: 'Weltgeschehen: Tippfehler in Schlagzeilen drehen die Wirkung nicht mehr um, Redewendungen wie „verliert seinen Schrecken“ oder „Entwarnung“ werden als Entspannung erkannt, und eine bloße Erwähnung („trotz Irankrieg“) zählt nicht mehr als Krise.' },
+    { type: 'fix', text: 'Folgemeldungen derselben Geschichte bewegen nur die Werte der ersten Meldung, nie stärker und in derselben Richtung. „Warum?“ nennt nur Branchen, die sich wirklich bewegen, und zeigt bei Auslandsmeldungen immer, dass die Wirkung abgeschwächt ist.' },
+    { type: 'fix', text: 'Depot: Eine gerade aufgegebene Order löst keinen Fehler mehr aus, und die Derivate-Tabelle erscheint im Handel nicht mehr in fremden Reitern.' },
+  ] },
   { version: '0.130.0', date: '2026-12-11', title: 'Mein Tag und Termine & Briefing aufgeräumt', items: [
     { type: 'besser', text: 'Mein Tag: oben vier Kennzahlen (Depotwert mit Tagesänderung, Rang, offene Aufgaben, Börse) und „Als Nächstes“ mit dem dringendsten Schritt. Lange Listen sind gekürzt und lassen sich mit „Alle anzeigen“ aufklappen, lange Texte zeigen erst zwei Zeilen, und „Für heute ausblenden“ ist ein kleines × am Eintrag. Die Seite ist nur noch halb so lang.' },
     { type: 'besser', text: 'Termine & Briefing: Sprungleiste oben, das Morgenbriefing als kurze Zusammenfassung mit „Das Wichtigste“ und den Schlagzeilen seit Handelsschluss – Positionen, Politik, Märkte und alle Meldungen zum Aufklappen.' },
