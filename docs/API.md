@@ -616,6 +616,31 @@ der Client fragt per `GET /api/admin/ops` nach. Entwürfe werden nie automatisch
   (Budget je Zweck und Stunde, 0 = nur Vorlagen; Vorbelegung `OPS_LLM_PER_HOUR`). Zwecke: `opsSummary`, `opsDraft`.
 - Die Admin-Übersicht enthält zusätzlich `newsAnalysis.hub` (= `status`).
 
+### Text-Werkstatt der Offline-Texte (Admin, `src/routes/werkstatt.js`)
+
+Alle Routen verlangen einen Admin (sonst 401/403); Fehler kommen als 400 mit deutscher Meldung. Regeltexte höchstens
+600 Zeichen, nur geparst (nie ausgeführt). Ausführlich: docs/OFFLINE-TEXTE.md, Abschnitt 11.
+
+| Methode | Pfad | Antwort |
+|---|---|---|
+| GET | `/api/admin/werkstatt` | `{zwecke[{id, gebiet, label, ki, eigene, kandidaten, aus, bewertet, proben, varianz}], varianz {laeuft, fortschritt, at, beispiele}, einstellungen {schatten, lernen, spieler, nurOffline}, summen}` |
+| GET | `/api/admin/werkstatt/zweck/:id` | Einzelansicht: `{regeln[{name, varianten[{key, i, text, eigen, aus, hoch, runter, faktor}]}], weitere, eigene, kandidaten, lernen, proben, varianz, daten, lernbarStelle}` |
+| POST | `/api/admin/werkstatt/zweck/:id/vorschau` | Body `{n? (1–10), t?, regel?}` → `{texte[{text, titel}], baustein {regel, proben[{text, pruefung}]} \| null, quelle ('aktuell'\|'beispiel')}`; speichert nichts |
+| POST | `/api/admin/werkstatt/variante` | Body `{zweck, regel, t, w? (0,1–5)}` → `{eigen, detail}`; Syntax-, Längen-, Regel- und Prüffehler → 400 (Audit `werkVariante`) |
+| DELETE | `/api/admin/werkstatt/variante/:vid` | eigenen Baustein entfernen → `{detail}` |
+| POST | `/api/admin/werkstatt/kandidat/:kid` | Body `{aktion: 'frei'\|'weg', regel?, t?}` → `{kand, eigen?, detail}` (Audit `werkFreigabe`/`werkVerworfen`) |
+| POST | `/api/admin/werkstatt/aus` | Body `{key: 'Zweck/Stelle#i', aus}` → `{key, aus}` |
+| POST | `/api/admin/werkstatt/bewertung` | Body `{text, gut}` → Admin-Stimme (zählt dreifach), eine je Text |
+| POST | `/api/admin/werkstatt/varianz` | Body `{zwecke?, beispiele? (20–500)}` → `{laeuft, gesamt}`; Messung im Worker, eine gleichzeitig |
+| GET | `/api/admin/werkstatt/auswertung?tage=7` | Auswertung der echten Texte: `{tage, bisTag, modus, schatten, summen, zwecke[{art, zweck, ki, texte, saetze, neueSaetze, eroeffnungWdh, pruefFehler, ausfall, vorlageNotfall}], abgelehnt, ohneOffline}` |
+| GET | `/api/admin/werkstatt/export` | `{format: 'wibosim-offtext-werkstatt', formatVersion, erstellt, bausteine, aus, bewertungen}` |
+| POST | `/api/admin/werkstatt/import` | Body `{daten, ersetzen?}` (bis 1 MB) → `{neu, uebersprungen, fehler[], uebersicht}` |
+| POST | `/api/texte/bewertung` | Spieler (angemeldet): Body `{text, gut}` → `{ok, varianten}`; eine Stimme je Text, 20 je Stunde; abgeschaltet über `offRatePlayers` |
+
+- `GET /api/info` enthält `offRate` (Bewertung durch Spieler an/aus).
+- Einstellungen (Gruppe „KI-Auswertung“): `offShadow` (Offline-Schattenmodus, Standard aus), `offLearn` (Lernen aus
+  Modelltexten, Standard an), `offRatePlayers` (Standard an).
+
 ## Steuer, ETFs und Beteiligungen
 
 - `portfolio.tax`: `{on, enabled, nextSeason, rate, fullRate, allowance, stock, other, paid, withheld, refunded,

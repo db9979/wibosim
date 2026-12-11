@@ -1,0 +1,332 @@
+// Text-Werkstatt der Offline-Texte: Lernen aus Modelltexten (Platzhalter, verworfene Sätze), Freigabe/Verwerfen/
+// Abschalten, Persistenz über einen Neustart, Export/Import, Bewertungen (Gewichte, Ratenbegrenzung, eine Stimme je
+// Text), Schattenmodus (Paare, Grenzen), Auswertung und Varianz-Messung im Worker.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import os from 'node:os';
+import fs from 'node:fs';
+import path from 'node:path';
+import '../../test/tmpclean.js';
+
+process.env.NODE_ENV = 'test';
+process.env.TIME_MODE = 'turbo';
+process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-werk-'));
+const { settings } = await import('../settings.js');
+const { Store } = await import('../store.js');
+const { Game } = await import('../game.js');
+const { OffText, REGISTRY } = await import('./index.js');
+const { Session, rng } = await import('./engine.js');
+const { Werkstatt, voteFactor, LIMITS, ADMIN_VOTE } = await import('./werkstatt.js');
+const { extract, templateSentence, valueIndex } = await import('./lernen.js');
+const { nomen } = await import('./de.js');
+
+Object.assign(settings.game, { rivalsEnabled: false, ipoEveryDays: 0, agmEnabled: false });
+settings.news.enabled = false;
+
+const ID = 'popWeek';
+const fresh = () => { const ot = new OffText(); const w = new Werkstatt(null, { cfg: () => settings.news, day: () => 3 }); ot.werk = w; w.g = { offtext: ot }; return { ot, w }; };
+/** Variablen eines Zwecks mit Beispieldaten (über einen echten Durchlauf) */
+function varsOf(w, ot, id = ID, i = 3) {
+  const data = REGISTRY.get(id).def.beispiel(i);
+  ot.render(id, data, { memo: false, still: true, seed: 'v' });
+  return { data, v: w.lastV };
+}
+
+// ================================================================ Lernen
+test('Lernen: Platzhalter für Namen, Fälle, Zahlen und Prozente; Gegenprobe ergibt den Satz', () => {
+  const v = { firma: 'Nordlicht AG', gruppe: nomen('f', 'Belegschaft'), quote: 2.345, inflation: '2,3 %', kurs: 1234.5, tage: 4 };
+  const r = templateSentence('Bei der Belegschaft wächst der Unmut, die Nordlicht AG meldet 2,35 % Rendite.', v);
+  assert.equal(r.t, 'Bei {gruppe|dat} wächst der Unmut, die {firma} meldet {quote|pct:2} Rendite.');
+  const r2 = templateSentence('Die Teuerung liegt bei 2,3 % und der Kurs bei 1.235 €.', v);
+  assert.equal(r2.t, 'Die Teuerung liegt bei {inflation} und der Kurs bei {kurs|eur}.');
+  // Minus und Vorzeichen
+  const r3 = templateSentence('Gegenüber der Vorwoche steht ein Minus von −4 Punkten zu Buche.', { chg: -4 });
+  assert.equal(r3.t, 'Gegenüber der Vorwoche steht ein Minus von {chg} Punkten zu Buche.');
+  // Sonderzeichen der Regel-Syntax im Literal werden gesichert
+  const r4 = templateSentence('Die Lage ist ruhig | sagt die Zeitung, und das schon länger.', {});
+  assert.equal(r4.t, 'Die Lage ist ruhig \\| sagt die Zeitung, und das schon länger.');
+  assert.ok(valueIndex(v).some((x) => x.path === 'gruppe' && x.filter === 'dat'));
+});
+
+test('Lernen: Sätze mit nicht ersetzbaren Namen oder Zahlen und verbotene Wendungen fallen weg', () => {
+  const v = { firma: 'Nordlicht AG', wert: 3.1 };
+  const cases = [
+    ['Greta Kerner aus dem Hafenviertel ist mit der Lage unzufrieden.', /Name ohne Datenbezug/],
+    ['Vorstand Malte Brenner sieht die Nordlicht AG gut aufgestellt.', /Name ohne Datenbezug/],
+    ['Der Umsatz legte um 17,4 % zu, die Stimmung ist gut.', /Zahl ohne Datenbezug/],
+    ['Auch die Firma Sonnwerk Kontor profitiert von der Entwicklung.', /Eigenname/],
+    ['Der Branchenprimus KWX legt wieder zu, sagen Beobachter.', /Kürzel/],
+    ['Anleger sollten jetzt kaufen, solange die Nordlicht AG günstig ist.', /Prüfung: verbotenes Wort/],
+    ['Wie bei Siemens läuft das Geschäft der Nordlicht AG gut.', /Prüfung: verbotenes Wort/],
+    ['Das Kursziel für die Aktie liegt deutlich über dem Stand.', /Prüfung/],
+  ];
+  for (const [s, re] of cases) {
+    const r = templateSentence(s, v);
+    assert.equal(r.t, undefined, `nicht verworfen: ${s}`);
+    assert.match(r.grund, re, s);
+  }
+  const ex = extract('Die Nordlicht AG legt um 3,1 % zu. Greta Kerner ist begeistert. Die Stimmung bleibt freundlich, heißt es.', v);
+  assert.deepEqual(ex.saetze.map((x) => x.t), ['Die {firma} legt um {wert|pct} zu.', 'Die Stimmung bleibt freundlich, heißt es.']);
+  assert.equal(ex.verworfen.length, 1);
+  assert.equal(ex.ganz, null, 'ganzer Text nur, wenn jeder Satz übertragbar ist');
+});
+
+test('Lernen: Modelltext über das Sprachmodell wird Vorschlag – nichts geht ohne Freigabe live', () => {
+  const { ot, w } = fresh();
+  const { v } = varsOf(w, ot);
+  const before = w.kand.length;
+  const best = v.best.g;
+  w.onText('popWeek', `Rückenwind bekommen ${best.nom} vor allem durch die Lage. Die Stimmung im Land bleibt gemischt, heißt es aus den Verbänden. Bettina Novak sieht das anders.`,
+    { off: { id: ID, data: {}, v } });
+  const neu = w.kand.filter((k) => k.st === 'neu');
+  assert.equal(neu.length - before, 2);
+  assert.ok(neu.some((k) => k.t.includes('{best.g}')), JSON.stringify(neu.map((k) => k.t)));
+  assert.ok(neu.every((k) => k.r === 'lernbar' && k.z === ID && k.n === 1 && k.b));
+  // gleicher Satz noch einmal: Zähler statt Dublette
+  w.learn(ID, 'Die Stimmung im Land bleibt gemischt, heißt es aus den Verbänden.', v);
+  assert.equal(w.kand.find((k) => k.t.startsWith('Die Stimmung im Land')).n, 2);
+  assert.equal(w.eigen.length, 0, 'nichts automatisch freigegeben');
+  // abgeschaltetes Lernen
+  settings.news.offLearn = false;
+  try { w.onText('popWeek', 'Die Verbände zeigen sich insgesamt eher abwartend gegenüber der Politik.', { off: { id: ID, data: {}, v } }); } finally { settings.news.offLearn = true; }
+  assert.ok(!w.kand.some((k) => k.t.startsWith('Die Verbände zeigen')));
+});
+
+test('Lernen: Größengrenze je Zweck', () => {
+  const { w } = fresh();
+  for (let i = 0; i < LIMITS.kandProZweck + 15; i++) w.learn(ID, `Die Lage bleibt angespannt, und zwar ${'sehr '.repeat(0)}im Bereich ${['Nord', 'Süd', 'Ost', 'West'][i % 4]}wind Variante ${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + Math.floor(i / 26))} heute.`, {});
+  assert.ok(w.kand.filter((k) => k.z === ID && k.st === 'neu').length <= LIMITS.kandProZweck);
+});
+
+// ================================================================ Freigeben, verwerfen, abschalten
+test('Freigabe: gelernter Baustein erscheint als Schlusssatz, verworfener nie; Prüfung gilt auch für Bausteine', () => {
+  const { ot, w } = fresh();
+  const { data, v } = varsOf(w, ot);
+  w.learn(ID, 'Die Stimmung im Land bleibt gemischt, heißt es aus den Verbänden. Unterm Strich bleibt die Lage unübersichtlich für alle Beteiligten.', v);
+  const [a, b] = w.kand.filter((k) => k.st === 'neu');
+  assert.ok(a && b);
+  w.decide(b.id, { aktion: 'weg' });
+  assert.throws(() => w.decide(b.id, { aktion: 'frei' }), /schon entschieden/);
+  const r = w.decide(a.id, { aktion: 'frei' }, 'Adele');
+  assert.equal(r.eigen.quelle, 'gelernt');
+  assert.equal(r.eigen.r, 'lernbar');
+  let seenA = 0, seenB = 0;
+  for (let i = 0; i < 60; i++) {
+    const t = ot.render(ID, data, { day: i, key: `k${i}` })?.text ?? '';
+    if (t.includes('bleibt gemischt, heißt es aus den Verbänden')) seenA++;
+    if (t.includes('Unterm Strich bleibt die Lage unübersichtlich')) seenB++;
+  }
+  assert.ok(seenA > 0, 'freigegebener Baustein kommt vor');
+  assert.equal(seenB, 0, 'verworfener Baustein nie');
+  // ein Baustein mit verbotener Wendung oder echtem Namen besteht die Prüfung nicht
+  assert.throws(() => w.addVariant({ zweck: ID, regel: 'lernbar', t: 'Jetzt kaufen Sie am besten sofort Aktien, wir empfehlen das.' }), /Prüfung/);
+  assert.throws(() => w.addVariant({ zweck: ID, regel: 'lernbar', t: 'Ganz wie bei Siemens sieht es aus, meinen die Fachleute.' }), /Prüfung/);
+  assert.throws(() => w.addVariant({ zweck: ID, regel: 'lernbar', t: 'Unbekannt bleibt {gibtsnicht.feld} für alle.' }), /Prüfung/);
+});
+
+test('Eigene Variante: Syntax, Längen, Regelnamen; Vorschau ohne Speichern; Abschalten einer Variante', () => {
+  const { ot, w } = fresh();
+  const { data } = varsOf(w, ot);
+  assert.throws(() => w.addVariant({ zweck: 'gibtsnicht', t: 'x' }), /Unbekannter Zweck/);
+  assert.throws(() => w.addVariant({ zweck: ID, regel: 'a b', t: 'x' }), /Regelname/);
+  assert.throws(() => w.addVariant({ zweck: ID, regel: 'unbekannteRegel', t: 'x' }), /gibt es in diesem Zweck nicht/);
+  assert.throws(() => w.addVariant({ zweck: ID, regel: 'text', t: 'Offen [a|b ohne Ende' }), /Syntaxfehler/);
+  assert.throws(() => w.addVariant({ zweck: ID, regel: 'text', t: 'x'.repeat(601) }), /zu lang/);
+  assert.throws(() => w.addVariant({ zweck: ID, regel: 'text', t: 'Gut so.', w: 9 }), /Gewicht/);
+  // Vorschau speichert nichts und zeigt den Baustein allein (geprüft)
+  const pv = w.preview(ID, { n: 3, t: '[Insgesamt|Alles in allem] bleibt das Bild der Gruppen gemischt, und die Debatte geht weiter.', regel: 'lernbar' });
+  assert.equal(pv.texte.length, 3);
+  assert.ok(pv.baustein.proben.every((p) => p.pruefung === null), JSON.stringify(pv.baustein));
+  assert.ok(pv.texte.some((x) => x.text?.includes('bleibt das Bild der Gruppen gemischt')));
+  assert.equal(w.eigen.length, 0);
+  // Abschalten: popWeek/text#0 wird nie mehr gewählt, wieder einschalten geht
+  const key = `${ID}/text#0`;
+  w.setAus(key, true);
+  for (let i = 0; i < 40; i++) {
+    const r = ot.render(ID, data, { day: i, key: `a${i}` });
+    assert.ok(!r.spur.includes(key), 'abgeschaltete Variante gewählt');
+  }
+  assert.throws(() => w.setAus('fremd/text#0', true), /Ungültige Variante/);
+  assert.throws(() => w.setAus(`${ID}/text`, true), /Ungültige Variante/);
+  w.setAus(key, false);
+  assert.equal(w.tune(`${ID}/text`, 0), 1);
+});
+
+test('Persistenz: Bausteine, Vorschläge, Abschaltungen und Bewertungen überstehen einen Neustart; Export und Import', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-werk-p-'));
+  const g = new Game({ store: new Store(dir), sendTo: () => {}, broadcast: () => {} });
+  assert.ok(g.offwerk && g.offtext.werk === g.offwerk, 'Werkstatt hängt am Spiel');
+  const w = g.offwerk;
+  const { v } = varsOf(w, g.offtext);
+  w.learn(ID, 'Die Stimmung im Land bleibt gemischt, heißt es aus den Verbänden.', v);
+  const e = w.addVariant({ zweck: ID, regel: 'lernbar', t: '[Insgesamt|Alles in allem] bleibt das Bild der Gruppen gemischt.' }, 'Adele');
+  w.setAus(`${ID}/text#1`, true);
+  const t = g.offtext.render(ID, REGISTRY.get(ID).def.beispiel(1), { day: 1, key: 'persist' }).text;
+  w.vote({ pid: 'p1', text: t, gut: false });
+  g.flush(true);
+  g.store.close();
+
+  const g2 = new Game({ store: new Store(dir), sendTo: () => {}, broadcast: () => {} });
+  const w2 = g2.offwerk;
+  assert.equal(w2.eigen.length, 1);
+  assert.equal(w2.eigen[0].t, e.t);
+  assert.equal(w2.kand.length, 1);
+  assert.ok(w2.aus.has(`${ID}/text#1`));
+  assert.ok(w2.votes.size > 0);
+  assert.ok(w2.voters.has(`p1|${w.findSpur(t).h}`), 'Stimme je Text bleibt gemerkt');
+  assert.equal(g2.offtext.werk, w2);
+
+  // Export → leere Werkstatt → Import
+  const x = JSON.parse(JSON.stringify(w2.exportData()));
+  assert.equal(x.format, 'wibosim-offtext-werkstatt');
+  assert.equal(x.bausteine.length, 1);
+  const w3 = new Werkstatt(null, { cfg: () => settings.news });
+  const res = w3.importData({ ...x, bausteine: [...x.bausteine, { zweck: ID, regel: 'text', t: 'Kaputt [a|b' }, { zweck: 'gibtsnicht', regel: 'text', t: 'Gut.' }] });
+  assert.equal(res.neu, 1);
+  assert.equal(res.uebersprungen, 2);
+  assert.equal(res.fehler.length, 2);
+  assert.ok(w3.aus.has(`${ID}/text#1`));
+  assert.deepEqual([...w3.votes.keys()].sort(), [...w2.votes.keys()].sort());
+  assert.throws(() => w3.importData({ format: 'anders' }), /Keine Werkstatt-Datei/);
+  // ersetzen: vorher leeren
+  const res2 = w3.importData({ format: 'wibosim-offtext-werkstatt', bausteine: [], aus: [] }, { ersetzen: true });
+  assert.equal(res2.neu, 0);
+  assert.equal(w3.eigen.length, 0);
+  assert.equal(w3.aus.size, 0);
+  g2.store.close();
+});
+
+// ================================================================ Bewertungen
+test('Bewertungen: Gewichte (nie null), eine Stimme je Text, Ratenbegrenzung, Admin-Stimme zählt mehr', () => {
+  assert.equal(voteFactor(0, 0), 1);
+  assert.ok(voteFactor(0, 5) < 1 && voteFactor(0, 5) >= 0.3);
+  assert.equal(voteFactor(0, 1000), 0.3, 'nie null');
+  assert.ok(voteFactor(4, 0) > 1 && voteFactor(100, 0) <= 1.6);
+
+  const { ot, w } = fresh();
+  const data = REGISTRY.get(ID).def.beispiel(2);
+  const r = ot.render(ID, data, { day: 1, key: 'bew' });
+  assert.ok(Array.isArray(r.spur) && r.spur.length > 0, 'Spur im Ergebnis');
+  assert.ok(!Object.keys(r).includes('spur'), 'Spur nicht aufzählbar (nicht im Spielstand)');
+  assert.ok(!JSON.stringify(r).includes('spur'));
+  const res = w.vote({ pid: 'p1', text: r.text, gut: false });
+  assert.ok(res.varianten > 0);
+  const k = w.findSpur(r.text).k[0];
+  assert.deepEqual(w.votes.get(k), [0, 1]);
+  assert.ok(w.tune(k.replace(/#\d+$/, ''), Number(k.split('#').at(-1))) < 1);
+  assert.throws(() => w.vote({ pid: 'p1', text: r.text, gut: true }), /schon bewertet/);
+  // ein Satz des Textes reicht (Module kürzen oder setzen Texte zusammen)
+  const first = r.text.split(/(?<=[.!?])\s+/).find((s) => s.length > 30);
+  w.vote({ pid: 'p2', text: `Vorspann. ${first}`, gut: true });
+  assert.throws(() => w.vote({ pid: 'p3', text: 'Diesen Text gab es nie im Spiel, das ist frei erfunden.', gut: true }), /nicht \(mehr\) bewerten/);
+  assert.throws(() => w.vote({ pid: 'p3', text: r.text, gut: 'ja' }), /Bewertung fehlt/);
+  // Admin-Stimme
+  w.vote({ pid: 'admin:a', text: r.text, gut: true, admin: true });
+  assert.equal(w.votes.get(k)[0], 1 + ADMIN_VOTE);
+  // Ratenbegrenzung je Spieler
+  const texts = [];
+  for (let i = 0; i < LIMITS.rateMax + 3; i++) texts.push(ot.render(ID, REGISTRY.get(ID).def.beispiel(i + 10), { day: 2 + i, key: `r${i}` }).text);
+  let ok = 0, limited = 0;
+  for (const t of texts) { try { w.vote({ pid: 'spam', text: t, gut: false }); ok++; } catch (e) { if (/Zu viele/.test(e.message)) limited++; } }
+  assert.ok(ok <= LIMITS.rateMax);
+  assert.ok(limited >= 3);
+});
+
+test('Bewertungen: schlecht bewertete Varianten werden seltener gewählt, gut bewertete etwas öfter', () => {
+  const rules = (name) => (name === 'r' ? ['alpha', 'beta', 'gamma'] : undefined);
+  const count = (tune) => {
+    const n = { alpha: 0, beta: 0, gamma: 0 };
+    for (let i = 0; i < 3000; i++) n[new Session({ rules, v: {}, rand: rng(i * 7 + 1), where: 'x', tune }).rule('r')]++;
+    return n;
+  };
+  const base = count(null);
+  const w = new Werkstatt();
+  w.votes.set('x/r#0', [0, 12]);   // alpha schlecht
+  w.votes.set('x/r#2', [6, 0]);    // gamma gut
+  const tuned = count((s, i) => w.tune(s, i));
+  assert.ok(tuned.alpha < base.alpha * 0.6, JSON.stringify({ base, tuned }));
+  assert.ok(tuned.alpha > 0, 'nie ganz weg ohne Abschalten');
+  assert.ok(tuned.gamma > base.gamma, JSON.stringify({ base, tuned }));
+  // abgeschaltet: nie; alle abgeschaltet: Abschaltung wirkt nicht (Text bleibt möglich)
+  w.aus.set('x/r#1', 1);
+  assert.equal(count((s, i) => w.tune(s, i)).beta, 0);
+  w.aus.set('x/r#0', 1); w.aus.set('x/r#2', 1);
+  const all = count((s, i) => w.tune(s, i));
+  assert.ok(all.alpha + all.beta + all.gamma === 3000 && all.alpha > 0);
+});
+
+// ================================================================ Schattenmodus und Auswertung
+test('Schattenmodus: Paare Modelltext/Offline-Text je Zweck, Ringpuffer mit Grenze; aus = keine Paare', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-werk-s-'));
+  const g = new Game({ store: new Store(dir), sendTo: () => {}, broadcast: () => {} });
+  const w = g.offwerk;
+  const data = REGISTRY.get(ID).def.beispiel(4);
+  const backend = { stats: { lastError: null }, chat: async () => ({ text: 'Die Stimmung der Gruppen geht weit auseinander, die Lage bleibt insgesamt gemischt und unübersichtlich für alle Beteiligten im Land.' }) };
+  g.llm.setBackend(backend);
+  g.llm.purpose('popWeek', { label: 'Stimmungsbericht', perHour: 1000 });   // Stundenbudget für den Test
+  const ask = async () => {
+    g.offtext.render(ID, data, { day: g.day, key: `s${Math.random()}` });
+    return g.llm.askText('popWeek', 'System', 'Daten', { minLen: 20 });
+  };
+  settings.news.offShadow = false;
+  assert.ok(await ask());
+  assert.equal((w.proben.popWeek ?? []).length, 0, 'Schattenmodus aus: keine Paare');
+  settings.news.offShadow = true;
+  try {
+    for (let i = 0; i < LIMITS.proben + 3; i++) assert.ok(await ask());
+    // ohne vorab erzeugten Offline-Text: Paar mit Grund
+    w.last.clear();
+    await g.llm.askText('popWeek', 'System', 'Daten', { minLen: 20 });
+    // Funktion ohne Offline-Zweck
+    await g.llm.askText('nurModell', 'System', 'Daten', { minLen: 20 });
+  } finally { settings.news.offShadow = false; }
+  const list = w.proben.popWeek;
+  assert.equal(list.length, LIMITS.proben);
+  assert.match(list[0].grund, /keine Daten/);
+  const p = list[1];
+  assert.equal(p.zweck, ID);
+  assert.ok(p.ki.includes('Stimmung der Gruppen'));
+  assert.ok(p.off && p.off.length > 50, 'Offline-Text mit denselben Daten');
+  assert.match(w.proben.nurModell[0].grund, /kein Offline-Zweck/);
+  // Detailansicht zeigt die Paare, Auswertung zählt Modell- und Offline-Texte
+  assert.equal(w.detail(ID).proben.length, LIMITS.proben);
+  const rep = w.report(7);
+  const ki = rep.zwecke.find((r) => r.art === 'sprachmodell' && r.zweck === 'popWeek');
+  const off = rep.zwecke.find((r) => r.art === 'offline' && r.zweck === ID);
+  assert.ok(ki.texte >= LIMITS.proben && off.texte >= LIMITS.proben);
+  assert.ok(ki.eroeffnungWdh > 0.5, 'immer gleicher Satzanfang fällt auf');
+  assert.equal(ki.pruefFehler, 0);
+  w.onText('popWeek', 'Die Lage bleibt die die gleiche für alle hier im Land.', {});
+  assert.equal(w.report(7).zwecke.find((r) => r.art === 'sprachmodell' && r.zweck === 'popWeek').pruefFehler, 1, 'Prüffehler im Modelltext gezählt');
+  assert.ok(rep.ohneOffline.some((x) => x.zweck === 'nurModell'));
+  // Diagnose-Abschnitt
+  const d = w.diag();
+  assert.ok(d.auswertung.zwecke.length && d.schatten.some((x) => x.zweck === 'popWeek'));
+  g.store.close();
+});
+
+test('Auswertung im Modus „nur Offline-Texte“: gezählt werden die tatsächlich erzeugten Texte und Ausfälle', () => {
+  const { ot, w } = fresh();
+  const data = REGISTRY.get(ID).def.beispiel(5);
+  for (let i = 0; i < 6; i++) ot.render(ID, data, { day: 3, key: `o${i}` });
+  w.observe({ id: ID, fail: true, ctx: { day: 3 } });
+  const r = w.report(7);
+  const row = r.zwecke.find((x) => x.zweck === ID);
+  assert.equal(row.texte, 6);
+  assert.equal(row.ausfall, 1);
+  assert.equal(row.vorlageNotfall, 1);
+  assert.ok(row.neueSaetze > 0.5);
+  assert.deepEqual(r.abgelehnt, [{ zweck: ID, ausfall: 1 }]);
+});
+
+test('Varianz-Messung läuft im Worker mit den Bausteinen der Werkstatt', { timeout: 60_000 }, async () => {
+  const w = new Werkstatt(null, { cfg: () => ({}) });
+  const r = w.startVarianz({ ids: [ID, 'gibtsnicht'], n: 20 });
+  assert.equal(r.gesamt, 1);
+  assert.throws(() => w.startVarianz({ ids: [ID] }), /läuft schon/);
+  const vr = await w.waitVarianz();
+  assert.equal(vr.rows.length, 1);
+  assert.equal(vr.rows[0].id, ID);
+  assert.ok(vr.rows[0].distinct > 0 && vr.rows[0].n === 20, JSON.stringify(vr.rows[0]));
+  assert.ok(w.overview().zwecke.find((z) => z.id === ID).varianz);
+});

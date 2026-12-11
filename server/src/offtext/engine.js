@@ -229,8 +229,10 @@ export function jaccard(a, b) {
  * memo: Memory oder null. Gewählte Alternativen landen in picks (erst nach Annahme des Textes ins Gedächtnis).
  */
 export class Session {
-  constructor({ rules, v, rand, memo = null, where = '', avoid = 0.6 }) {
+  constructor({ rules, v, rand, memo = null, where = '', avoid = 0.6, tune = null }) {
     this.rules = rules; this.v = v; this.rand = rand; this.memo = memo; this.where = where; this.avoid = avoid;
+    // Werkstatt-Haken (werkstatt.js): tune(stelle, i) → Gewichtsfaktor einer Alternative (0 = abgeschaltet, sonst > 0)
+    this.tune = tune;
     this.picks = [];
     this.depth = 0;
     this.missing = [];
@@ -262,12 +264,16 @@ export class Session {
     const recent = this.memo?.recent(site) ?? [];
     const pending = this.picks.filter((p) => p.site === site).map((p) => p.i);
     const used = new Set([...recent, ...pending]);
-    let pool = ok.map((x, j) => ({ j, w: used.has(x.i) ? 0 : Math.max(0, x.w) }));
+    // Werkstatt: Faktor je Alternative (Bewertungen, abgeschaltet = 0); sind alle abgeschaltet, gilt keiner
+    const fac = this.tune ? ok.map((x) => { const f = Number(this.tune(site, x.i)); return Number.isFinite(f) && f >= 0 ? f : 1; }) : null;
+    const live = !fac || fac.some((f) => f > 0);
+    const f = (j) => (fac && live ? fac[j] : 1);
+    let pool = ok.map((x, j) => ({ j, w: used.has(x.i) ? 0 : Math.max(0, x.w) * f(j) }));
     if (!pool.some((x) => x.w > 0)) {
       // alles kürzlich gewählt: die am längsten nicht gewählte Alternative
       const order = [...recent, ...pending];
       let best = 0, bestAt = Infinity;
-      ok.forEach((x, j) => { const at = order.lastIndexOf(x.i); if (at < bestAt) { bestAt = at; best = j; } });
+      ok.forEach((x, j) => { if (f(j) <= 0) return; const at = order.lastIndexOf(x.i); if (at < bestAt) { bestAt = at; best = j; } });
       return best;
     }
     const sum = pool.reduce((a, x) => a + x.w, 0);
@@ -311,7 +317,7 @@ export class Session {
         const recent = this.memo?.recent(site) ?? [];
         let take = this.rand() < nd.p;
         if (recent.length >= 2 && recent.at(-1) === recent.at(-2) && recent.at(-1) === (take ? 1 : 0) && nd.p > 0.15 && nd.p < 0.85) take = !take;
-        this.picks.push({ site, i: take ? 1 : 0, keep: 2 });
+        this.picks.push({ site, i: take ? 1 : 0, keep: 2, o: 1 });   // o: optionaler Teil (keine Variante für die Werkstatt)
         return take ? this.seq(nd.seq) : '';
       }
       case 'm': {

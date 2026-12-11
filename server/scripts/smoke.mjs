@@ -31,7 +31,7 @@ const { chromium, devices } = pw;
 const T0 = Date.now();
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const GAME_VIEWS = ['heute', 'markt', 'handeln', 'depot', 'termine', 'parlament', 'battles', 'clans', 'gruender', 'fortschritt', 'community', 'post', 'news', 'hilfe', 'mehr'];
-const ADMIN_SECS = ['overview', 'settings', 'players', 'control', 'moderation', 'bots', 'ki', 'bugs', 'log'];
+const ADMIN_SECS = ['overview', 'settings', 'players', 'control', 'moderation', 'bots', 'ki', 'werkstatt', 'bugs', 'log'];
 const DEVS = [['desk', { viewport: { width: 1440, height: 900 } }], ['phone', { ...devices['iPhone 13'] }]].filter(([k]) => !a.only || a.only === k);
 // Meldungen, die nichts mit dem Spiel zu tun haben (Testserver ohne Internet)
 const IGNORE = [/favicon/i];
@@ -195,6 +195,12 @@ try {
       await page.waitForTimeout(700);
       const empty = await page.evaluate((s) => !(document.getElementById(`sec-${s}`)?.textContent.trim()), s);
       if (empty) errors.push(`[${where}] Bereich bleibt leer`);
+      if (s === 'werkstatt') {   // Text-Werkstatt: einen Zweck öffnen und eine Vorschau erzeugen
+        await page.evaluate(() => document.querySelector('#werkList [data-a="werkSel"]')?.click());
+        await page.waitForTimeout(700);
+        await page.evaluate(() => document.querySelector('#werkDet [data-a="werkPv"]')?.click());
+        await page.waitForTimeout(700);
+      }
       secs++;
       await shot(`admin-${s}`);
     }

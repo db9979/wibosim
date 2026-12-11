@@ -784,6 +784,10 @@ const NEWS_SCHEMA = {
   llmNoThink:        [process.env.LLM_NO_THINK !== 'off', { group: 'KI-Auswertung', label: 'Denkmodus abschalten (z. B. Qwen3: schneller, Antwort passt ins Tokenlimit)' }],
   llmMinTokens:      [num('LLM_MIN_TOKENS', 600), { group: 'KI-Auswertung', label: 'Mindestens so viele Antwort-Token erlauben', min: 100, max: 8000 }],
   llmOffline:        [false, { group: 'KI-Auswertung', label: 'Sprachmodell aus – nur Offline-Texte (keine Anfragen ans Modell, alle Texte aus dem Offline-Bestand)' }],
+  // Text-Werkstatt der Offline-Texte (offtext/werkstatt.js, Admin „Text-Werkstatt“)
+  offShadow:         [false, { group: 'KI-Auswertung', label: 'Offline-Schattenmodus: zu jedem Modelltext den passenden Offline-Text mit denselben Daten erzeugen und zum Vergleich ablegen' }],
+  offLearn:          [true, { group: 'KI-Auswertung', label: 'Bausteine aus Modelltexten lernen (nur Vorschläge – live erst nach Freigabe in der Text-Werkstatt)' }],
+  offRatePlayers:    [true, { group: 'KI-Auswertung', label: 'Spieler dürfen Texte ohne Sprachmodell mit Daumen hoch/runter bewerten' }],
   llmMaxParallel:    [num('LLM_MAX_PARALLEL', 1), { group: 'KI-Auswertung', label: 'Gleichzeitige Anfragen ans Modell', min: 1, max: 8 }],
   llmQueueMax:       [num('LLM_QUEUE_MAX', 40), { group: 'KI-Auswertung', label: 'Warteschlange höchstens', unit: 'Anfragen', min: 1, max: 500 }],
   llmBreakerFails:   [num('LLM_BREAKER_FAILS', 3), { group: 'KI-Auswertung', label: 'Sicherung löst aus nach Fehlschlägen in Folge', min: 1, max: 20 }],

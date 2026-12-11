@@ -9,6 +9,7 @@ import { request, on } from './net.js';
 import { esc, escNb } from './util.js';
 import { icon } from './icons.js';
 import { dayLbl } from './days.js';
+import { rateHtml } from './textrate.js';
 import { aidOn, normPrefs } from './notifycore.js';
 import { openSettings } from './account.js';
 
@@ -54,7 +55,7 @@ export function npcPressDocHtml(r, { h = 'h4' } = {}) {
     <${h} class="fp-title">${escNb(r.title)}${kiMark(r.by)}</${h}>
     <p class="fp-line">${esc(r.dateline ?? '')}${Number.isFinite(r.day) ? ` <small class="muted">(${esc(dayLbl(r.day))})</small>` : ''}</p>
     ${(r.paras ?? []).map((p) => `<p class="fp-p">${escNb(p)}</p>`).join('')}
-    ${r.closing ? `<p class="fp-end small muted">${escNb(r.closing)}</p>` : ''}
+    ${r.closing ? `<p class="fp-end small muted">${escNb(r.closing)}</p>` : ''}${(r.paras ?? []).length ? `<p class="fp-rate small">${rateHtml((r.paras ?? []).join(' '), r.by)}</p>` : ''}
     ${r.about ? `<p class="fp-about small"><b>Über ${esc(r.name)}:</b> ${escNb(r.about)}</p>` : ''}
     ${analystHtml(r.analyst)}${aidHtml(r)}
   </article>`;

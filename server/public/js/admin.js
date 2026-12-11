@@ -1,13 +1,14 @@
 // Admin-Bereich: lädt die Bereichsmodule und verdrahtet sie – Navigation, Neuzeichnen des gewählten Bereichs,
 // Klick-/Eingabe-Ereignisse und Start. Die Bereiche: adminoverview (Übersicht), adminsettings (Einstellungen),
 // adminplayers (Spieler, Bot-Erkennung), admincontrol (Spielsteuerung), adminmod (Moderation, Protokoll, Käfer),
-// adminops (KI-Leitstand), admindata (Daten); gemeinsamer Zustand in adminbase (A).
+// adminops (KI-Leitstand), adminwerk (Text-Werkstatt der Offline-Texte), admindata (Daten); gemeinsamer Zustand in adminbase (A).
 import { api, getToken, setToken } from './net.js';
 import { toast, ask } from './ui.js';
 import { initTheme, setTheme } from './theme.js';
 import { initVersion } from './version.js';
 import { esc, $, $$, num } from './util.js';
 import { initOps, opsHtml, loadOps, opsClick, opsSubmit, opsInput } from './adminops.js';
+import { initWerk, werkHtml, loadWerk, werkClick, werkSubmit, werkInput, werkChange } from './adminwerk.js';
 import { initEvtAdmin, loadEvtAdmin } from './adminevt.js';
 import { initLettersAdmin } from './adminexp.js';
 import { initImagesAdmin } from './adminimg.js';
@@ -39,6 +40,7 @@ async function renderSection() {
   else if (A.sec === 'bugs') { el.innerHTML = bugsHtml(); loadBugs(); }
   else if (A.sec === 'bots') { el.innerHTML = botsHtml(); loadBots(); loadMulti(); }
   else if (A.sec === 'ki') { el.innerHTML = opsHtml(); loadOps(); }
+  else if (A.sec === 'werkstatt') { el.innerHTML = werkHtml(); loadWerk(); }
   else if (A.sec === 'data') { el.innerHTML = dataHtml(); loadData(); }
 }
 
@@ -59,6 +61,7 @@ document.addEventListener('click', async (e) => {
   if (!a) return;
   const act = a.dataset.a;
   if (act.startsWith('ops')) { opsClick(act, a); return; }
+  if (act.startsWith('werk')) { werkClick(act, a); return; }
   if (act === 'saveSettings') saveSettings();
   else if (act === 'resetSettings') render();
   else if (act === 'bugReload') loadBugs();
@@ -111,6 +114,7 @@ document.addEventListener('click', async (e) => {
 });
 document.addEventListener('submit', async (e) => {
   if (opsSubmit(e)) return;
+  if (werkSubmit(e)) return;
   if (e.target.id === 'invCodeForm') {
     e.preventDefault();
     try {
@@ -128,6 +132,7 @@ document.addEventListener('submit', async (e) => {
 });
 document.addEventListener('input', (e) => {
   if (opsInput(e)) return;
+  if (werkInput(e)) return;
   if (e.target.id === 'pFilter') { A.filter = e.target.value; render(); }
   else if (e.target.id === 'nSent') $('#nSentV').textContent = num(Number(e.target.value), 1);
   else if (e.target.id === 'oilSize') { const v = Number(e.target.value); $('#oilSizeV').textContent = `${v > 0 ? '+' : v < 0 ? '−' : '±'}${num(Math.abs(v), 2)}`; }
@@ -143,6 +148,7 @@ document.addEventListener('input', (e) => {
   }
 });
 document.addEventListener('change', (e) => {
+  if (werkChange(e)) return;
   if (e.target.id === 'llmModelSel' && e.target.value) { const inp = $('#s-news-llmModel'); inp.value = e.target.value; inp.dispatchEvent(new Event('input', { bubbles: true })); return; }
   if (e.target.closest('#sec-settings [data-key]')) e.target.dispatchEvent(new Event('input', { bubbles: true })); });
 
@@ -150,6 +156,7 @@ setRender(renderSection);
 initTheme();
 initVersion();
 initOps(() => A.sec === 'ki');
+initWerk(() => A.sec === 'werkstatt');
 initDataAdmin();
 initEvtAdmin();
 initLettersAdmin();

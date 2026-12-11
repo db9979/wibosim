@@ -22,6 +22,7 @@ liefert. Der Client sieht weiter `by: 'vorlage'` bzw. `by: 'ki'`.
 8. [Stand Gebiet C (Spieler, Coach, Märkte)](#8-stand-gebiet-c-spieler-coach-märkte)
 9. [Stand Gebiet D (Spielerfirma & Admin)](#9-stand-gebiet-d-spielerfirma--admin)
 10. [Stand Gebiet A (Presse & Firmen-Nachrichten)](#10-stand-gebiet-a-presse--firmen-nachrichten)
+11. [Werkstatt, Lernen, Bewertung, Schattenmodus](#11-werkstatt-lernen-bewertung-schattenmodus)
 
 ---
 
@@ -573,3 +574,102 @@ weitere Länder Asiens und „…afrika“. Firmenmeldungen: Verneinung direkt v
 eigener Abzug, stärkerer Abzug beim Rückbezug („Nach der Gewinnwarnung …“), allgemeiner „Chefwechsel“ bei Notenbank,
 Politik oder Sport kein Firmenchef, Studienergebnisse kein Produktstart. Der Test in `gebiet-a.test.js` verlangt im
 Prüfsatz mindestens 97 % (Meldungen) bzw. 95 % (Firmen) und im Kontrollsatz mindestens 75 %.
+
+---
+
+## 11. Werkstatt, Lernen, Bewertung, Schattenmodus
+
+Die **Text-Werkstatt** (Admin → „Text-Werkstatt“, `server/src/offtext/werkstatt.js`, Routen `src/routes/werkstatt.js`,
+Oberfläche `public/js/adminwerk.js`) ist die Qualitätsschleife des Offline-Bestands: Bausteine ergänzen, aus
+Modelltexten lernen, Varianten bewerten oder abschalten und offline gegen Sprachmodell vergleichen.
+
+**Wo die Änderungen liegen.** Nichts davon ändert den Repo-Korpus. Eigene und freigegebene Bausteine, Abschaltungen,
+Bewertungen, Lern-Vorschläge, Schattenpaare und die Auswertung liegen im Spielstand (Meta-Eintrag `offwerk`) und
+überstehen Neustarts. „Export (JSON)“ liefert `{format: 'wibosim-offtext-werkstatt', formatVersion: 1, bausteine
+[{zweck, regel, t, w, quelle}], aus [Stelle#i], bewertungen {Stelle#i: [hoch, runter]}}`; „Import …“ liest so eine Datei
+wieder ein (ergänzen oder ersetzen; jeder Baustein wird wie beim Anlegen geprüft, ungültige werden mit Grund
+übersprungen). Gute Bausteine wandern so später von Hand in den Korpus.
+
+### Haken in der Maschine
+
+- `OffText.werk` (bzw. `setWerk()` für die gemeinsame Instanz und den Worker) ist optional. Die Maschine fragt:
+  `rules(id, name, base)` – Alternativen einer Regel plus freigegebene Bausteine (angehängt, die Indizes des Korpus
+  bleiben gleich); `tune(stelle, i)` – Gewichtsfaktor je Alternative (Session-Option `tune`, engine.js); `anhang(id,
+  def)` – Wahrscheinlichkeit, mit der `<lernbar>` an den Text gehängt wird; `observe(…)` nach jedem Text.
+- **Spur**: Jedes Ergebnis von `render()` trägt die gewählten Alternativen als nicht aufzählbares Feld `spur`
+  (`['popWeek/text#3', 'popWeek/einstieg.5@24#1', …]`, ohne optionale Teile). Es landet nie im Spielstand oder beim
+  Client; die Werkstatt merkt sich die Spur je Text (und je Satz) im Speicher (höchstens 6000 Einträge) – darüber
+  finden Bewertungen ihre Varianten. Nach einem Neustart sind ältere Texte nicht mehr bewertbar.
+- **Stelle `<lernbar>`**: Leere Regel, die jeder Zweck nutzen darf. Hat ein Zweck freigegebene Lern-Bausteine und keine
+  eigene Stelle `<lernbar>` im Korpus, hängt die Maschine sie mit 35 % als Schlusssatz an (`[?35:<lernbar>]`). Die
+  Prüfung des ganzen Textes gilt wie immer (Länge, Zahlen, Namen) – sonst nimmt die Maschine einen anderen Versuch.
+- Sprachmodell (`llmhub.js`): `offCtx(purpose)` liefert beim Stellen einer Textanfrage die Daten des Offline-Texts,
+  der gerade eben (≤ 3 s) für denselben Modell-Zweck entstand; `onText(purpose, text, info)` bekommt jeden geprüften
+  Modelltext. Aufrufer können die Daten auch ausdrücklich mitgeben (`askText(…, {off: {id, data, v}})`).
+
+### Lernen aus Modelltexten (Einstellung `offLearn`, Standard an)
+
+Besteht ein Modelltext die Prüfung des Moduls und gibt es passende Offline-Daten, zerlegt `lernen.js` ihn in Sätze:
+
+1. Jeder Satz wird zuerst geprüft (check.js `textIssue`, Beratungsverbot aus `corpus/c-spieler/forbid.js`, verbotene
+   Muster des Zwecks, echte Namen). Treffer → verworfen.
+2. Werte der Variablen des Zwecks werden durch Platzhalter ersetzt: Texte (Namen, Firmen, formatierte Zahlen wie
+   „2,3 %“, Nomen in allen vier Fällen → `{best.g|dat}`), Zahlen in allen Schreibweisen (`{x}`, `{x|pct}`, `{x|eur}`,
+   `{x|signed}`, `{x|ganz}` …). Längste Treffer zuerst; vor Zahlen darf kein Vorzeichen stehen.
+3. Bleibt danach ein konkreter Fakt stehen, fällt der Satz weg: eine Ziffer, ein Zitat oder Titel in Anführungszeichen,
+   ein Firmen- oder Parteiname aus dem Spiel, ein Kürzel in Großbuchstaben bzw. eine Rechtsform, ein Vor-, Nach- oder
+   Ortsname aus dem gemeinsamen Bestand, „Herr/Frau X“ oder zwei großgeschriebene Wörter hintereinander mitten im Satz.
+4. Gegenprobe: Der Baustein muss mit denselben Daten genau den Satz ergeben.
+
+Ergebnis: Vorschläge `{zweck, regel ('lernbar' je Satz, 'text' für den ganzen Text, wenn jeder Satz übertragbar war),
+t, b (Herkunft), at, d, n (wie oft gesehen)}`; Dubletten zählen hoch. Höchstens 40 offene Vorschläge je Zweck und 800
+insgesamt (die seltensten und ältesten fallen zuerst). **Nichts geht automatisch live**: Freigeben (auch nach
+Bearbeiten im Formular) oder Verwerfen in der Werkstatt. Grenze: Aussagen, die nur bei bestimmten Daten stimmen
+(„während der Staat in der Haushaltskrise steckt“), erkennt das Lernen nicht als Fakt – vor der Freigabe lesen und bei
+Bedarf mit `[?krise:…]` absichern.
+
+### Eigene Varianten, Prüfung, Abschalten
+
+- Formular je Zweck: Regel (`text` = ganzer Text, `lernbar`, oder eine Regel des Zwecks bzw. Gebiets), Regeltext in
+  derselben Syntax wie der Korpus (höchstens 600 Zeichen), Gewicht 0,1–5. Der Text wird nur geparst (engine.js), nie
+  ausgeführt; Syntaxfehler kommen mit Stelle zurück.
+- **Vorschau** (nichts wird gespeichert): der Baustein allein mit den aktuellen Daten (letzter echter Text des Zwecks,
+  sonst Beispieldaten), jeweils mit Prüfergebnis, und ganze Texte, in denen die Regel nur diesen Baustein hat.
+- Speichern und Freigeben verlangen, dass der Baustein allein die Prüfung des Zwecks besteht (dazu immer das
+  Beratungsverbot). Grenzen: 400 Bausteine, 60 je Zweck.
+- **Abschalten** einzelner Varianten (Regel-Alternativen und Alternativen im Satz) über ihre Stelle `Zweck/Regel#i`:
+  Gewicht 0. Sind alle Alternativen einer Stelle abgeschaltet, gilt keine Abschaltung (der Text bleibt möglich).
+
+### Bewertungen
+
+- Admin (Vorschau) und – abschaltbar über `offRatePlayers` (Standard an) – Spieler bewerten Texte ohne Sprachmodell mit
+  Daumen hoch/runter: Coach-Tagesnotiz, Stimmungsbericht der Woche, Firmenmitteilungen (`public/js/textrate.js`, klein
+  neben dem Text, nur angemeldet und nicht bei Modelltexten).
+- Eine Stimme je Text und Person; Spieler höchstens 20 Bewertungen je Stunde; Admin-Stimmen zählen dreifach.
+- Jede Stimme gilt für alle Varianten der Spur. Faktor `(hoch + 3) / (runter + 3)`, begrenzt auf 0,3 … 1,6: schlecht
+  bewertete Varianten kommen seltener, gut bewertete etwas öfter, ganz weg nur durch Abschalten.
+
+### Varianz je Zweck
+
+„Varianz aller Zwecke messen“ startet einen Worker (`werkstatt-worker.js`, `messung.js`), der jeden Zweck mit den
+Beispieldaten und denselben Bausteinen, Bewertungen und Abschaltungen wie im Spiel rendert (50/200/500 Texte) und je
+Zweck meldet: verschiedene Sätze, Satzanfänge wiederholt (gleiche ersten drei Wörter wie in einem der zehn Texte
+davor), Wiederholungen in Folge, Ausfälle, Prüffehler, Länge. Der Server blockiert dabei nicht; immer nur eine Messung.
+
+### Schattenmodus und Auswertung
+
+- **Offline-Schattenmodus** (`offShadow`, Standard aus): Liefert das Sprachmodell einen Text, erzeugt die Werkstatt mit
+  denselben Daten den passenden Offline-Text (ohne Gedächtnis, ohne Wirkung aufs Spiel) und legt beide als Paar ab:
+  Ringpuffer mit 8 Paaren je Modell-Zweck, höchstens 80 Zwecke. Gibt es kein Gegenstück, steht der Grund dabei („kein
+  Offline-Zweck für diese Funktion“, „keine Daten“, „Offline-Text abgelehnt“). Die Werkstatt zeigt die Paare je Zweck.
+- **Auswertung der echten Texte** (letzte 7 Tage, je Tag gezählt): je Zweck getrennt nach Sprachmodell und offline –
+  Texte, Anteil neuer Sätze, wiederholte Satzanfänge, Prüffehler (Modelltexte gegen `textIssue`), Ausfälle (Offline-Text
+  abgelehnt → das Modul nahm die feste Vorlage als letzten Notfall), dazu die Funktionen des Sprachmodells ohne
+  Offline-Text mit ihren Rückfällen. Im Modus „Nur Offline-Texte“ laufen dieselben Zahlen über die tatsächlich
+  erzeugten Offline-Texte.
+- Diagnose-Export: Abschnitt `offlineWerkstatt` (Zählungen, Auswertung, Schattenpaare gekürzt, Zwecke unter dem
+  Varianzziel).
+
+Tests: `src/offtext/werkstatt.test.js` (Lernen, Freigabe/Abschalten, Persistenz, Export/Import, Bewertungen,
+Schattenmodus, Auswertung, Worker) und `src/werkroutes.test.js` (Routen nur für Admins, Eingabeprüfung,
+Spielerbewertung).

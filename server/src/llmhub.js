@@ -65,6 +65,11 @@ export class LlmHub {
     this.styler = null;          // (purpose) => {text, len} | null – Ton und Länge aus den Einstellungen
     this.probing = null;
     this.offStats = null;        // (purpose) => Zählung der Offline-Texte {n, quote, …} | null (game.js: offtext.stats)
+    // Text-Werkstatt (offtext/werkstatt.js): offCtx(purpose) liefert beim Stellen einer Textanfrage den zuletzt
+    // erzeugten Offline-Text desselben Zwecks (Daten für Schattenmodus und Lernen); onText(purpose, text, info) bekommt
+    // jeden geprüften Modelltext. Beide optional, Fehler darin bleiben folgenlos.
+    this.offCtx = null;
+    this.onText = null;
   }
 
   /** Verbindung zum Modell setzen (LlmAnalyzer mit chat()) oder null = aus */
@@ -187,7 +192,9 @@ export class LlmHub {
   async askText(purpose, system, user, o = {}) {
     this.#remember(purpose, { system, user, o });
     const r = this.#textReq(purpose, system, user, o);
-    return this.#enqueue(purpose, r.messages, r.o);
+    let off = o.off ?? null;
+    if (!off && this.offCtx) { try { off = this.offCtx(purpose) ?? null; } catch { off = null; } }
+    return this.#enqueue(purpose, r.messages, { ...r.o, werkText: { off, template: typeof o.template === 'string' ? o.template : null } });
   }
 
   /**
@@ -412,6 +419,7 @@ export class LlmHub {
     if (val != null) {
       job.p.ok++; job.p.lastMs = ms; job.p.lastAt = this.now(); this.totals.ok++;
       if (job.key) { this.cache.set(job.key, { at: this.now(), ttl: job.o.ttlMs ?? HOUR, val }); if (this.cache.size > 300) this.cache.delete(this.cache.keys().next().value); }
+      if (job.o.werkText && typeof val === 'string' && this.onText) { try { this.onText(job.purpose, val, job.o.werkText); } catch (e) { console.warn('[werkstatt]', e.message); } }
     }
     job.resolve(val);
   }

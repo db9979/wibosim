@@ -678,6 +678,11 @@ registerDiagnose('ki', (c) => {
   };
 }, { label: 'Sprachmodell: Zwecke, Aufrufe, Fehler, Rückfälle', covers: ['modul:llm', 'meta:offtext', 'modul:offtext', 'kv:kiOps', 'kv:kiCoach', 'kv:story', 'kv:prtFazit', 'kv:portrait', 'modul:coach', 'modul:story', 'modul:portrait', 'modul:stage'] });
 
+// Text-Werkstatt der Offline-Texte (offtext/werkstatt.js): Bausteine, Vorschläge, Bewertungen, Schattenpaare und die
+// Auswertung der echten Texte der letzten Tage (Varianz, Satzanfänge, Prüffehler, Ausfälle, Funktionen ohne Offline-Text)
+registerDiagnose('offlineWerkstatt', (c) => safe(() => c.g.offwerk?.diag() ?? null, null),
+  { label: 'Offline-Texte: Text-Werkstatt (eigene und gelernte Bausteine, Bewertungen, Schattenmodus) und Auswertung der echten Texte je Zweck', covers: ['meta:offwerk', 'modul:offwerk'] });
+
 // ================================================================ Betrieb
 registerDiagnose('betrieb', (c) => {
   const g = c.g, X = c.ctx ?? {}, D = g.diag?.st ?? {}, store = g.store;

@@ -30,6 +30,7 @@ import { initBug } from './js/bug.js';
 import { initHuman, announceClient } from './js/human.js';
 import { initHelp, showHandbook, hintsForView } from './js/help.js';
 import { initCoach } from './js/coach.js';
+import { initTextRate } from './js/textrate.js';
 import { initInvite, inviteLanding } from './js/invite.js';
 import { icon } from './js/icons.js';
 import { setLogoSource } from './js/logos.js';
@@ -395,6 +396,7 @@ async function main() {
   initTrade(go);
   initDepot();
   initCoach();
+  initTextRate();   // Daumen an Texten ohne Sprachmodell (Text-Werkstatt)
   initDerivs();
   initInfo();
   initTicker();
