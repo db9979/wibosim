@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.128.0', date: '2026-12-11', title: 'Rivalen, Zeitung und Daumen ohne Sprachmodell', items: [
+    { type: 'neu', text: 'Rivalen ohne Sprachmodell: Lagebild und Begründung ihrer Abstimmungen kommen jetzt in eigener Stimme jeder Figur, mit echten Zahlen aus dem Spiel – Leitindex, beste und schwächste Branche, Zins, Inflation, offene Gesetze und das eigene Depot.' },
+    { type: 'besser', text: 'Zeitung: Der Marktbericht kennt jetzt den Verlauf des WIBO-10 („so hoch wie seit sechs Handelstagen nicht mehr“), und der Aufmacher nennt den Platz der Aktie in ihrer Branche und unter allen Aktien.' },
+    { type: 'neu', text: 'Daumen an allen Texten ohne Sprachmodell: Zeitung, Firmenmeldungen, Coach-Antworten und „Erklären“, Hilfe-Chat, Wochenbrief, Handelstagebuch, Stimmungsbericht und Politik.' },
+    { type: 'besser', text: 'Bewertungen bleiben erhalten, auch wenn neue Textfassungen hinzukommen oder der Server neu startet.' },
+    { type: 'besser', text: 'Hilfe-Chat: findet jetzt bei allen 252 Testfragen die richtige Stelle unter den ersten drei Treffern, beantwortet Fragen zum Infomonitor und zu Turbo-Kosten über Nacht, und Turbo, Innerer Wert und Finanzierungskosten werden ohne Formeln erklärt.' },
+  ] },
   { version: '0.127.0', date: '2026-12-11', title: 'Coach, Hilfe und Texte ohne Sprachmodell: lebendiger und abwechslungsreicher', items: [
     { type: 'neu', text: 'Börsencoach ohne Sprachmodell: versteht jetzt 22 Themen statt 8 – unter anderem Dividende, Steuer, Fonds, eigene Firma, WiboCoin, Abendhandel, Battles, Rangliste, Ordertypen, „Warum ist meine Aktie gefallen?“, Watchlist, Anleihen, Hauptversammlung und Stufe – und antwortet mit deinen echten Zahlen, in vielen Fassungen. Auch „Erklären“ bei Coach-Hinweisen kommt jetzt in mehreren Erklärungen mit Beispiel aus deinem Depot und einem nächsten Schritt.' },
     { type: 'besser', text: 'Hilfe-Chat: findet bei über 230 typischen Fragen fast immer die richtige Stelle (99 % unter den ersten drei Treffern), versteht Mehrzahl und zusammengesetzte Wörter und kennt neue Begriffe: Aktiensplit, Zusammenlegung, Fusion, Erfolge, Posteingang, Direktnachricht, Fehler melden.' },
