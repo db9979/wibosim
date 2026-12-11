@@ -2,6 +2,14 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.134.0', date: '2026-12-11', title: 'Battles, Clans, Meine Firma und weitere Seiten aufgeräumt', items: [
+    { type: 'besser', text: 'Battles: oben Battle-Elo, laufendes Battle, Einladungen und Turniere mit einem „Als Nächstes“. Das laufende Battle steht mit Live-Verlauf und Depot in einer Karte, Einladungen (erhalten und gesendet) in einer; Verlauf, Live-Liste und Finale-Rangliste sind gekürzt, beendete Turniere und Regeln zum Aufklappen.' },
+    { type: 'besser', text: 'Clans & Fonds: Kennzahlen-Kopf mit nächstem Schritt, links Clan und Pinnwand, rechts der Fonds. Anleger, Mandat und Aufsicht, Regeln, Chronik und Mitgliedschaft klappst du bei Bedarf auf; lange Listen sind gekürzt.' },
+    { type: 'besser', text: 'Community: Überblick über Freunde, Posteingang, Einladungen und Interviews; Freunde online zuerst, Vorschau auf drei Nachrichten.' },
+    { type: 'besser', text: 'Meine Firma: oben die eine Entscheidung, die gerade wartet, und sechs Kennzahlen; Erklärtexte stehen aufklappbar am Kartenende, lange Listen sind gekürzt, und die Gründungsseite zeigt erst die Voraussetzungen.' },
+    { type: 'besser', text: 'Aufgaben & Ligen mit Kennzahlen-Kopf; gesperrte Erfolge als kompakte Liste statt 58 Karten. News mit Filtern („Meine Werte“, Kategorien) und gebündelten Volatilitätsunterbrechungen. Posteingang lädt lange Listen in Schritten, Hilfe am Handy mit einklappbarer Kapitelliste.' },
+    { type: 'besser', text: 'Auf dem Handy: alle diese Seiten einspaltig, ohne seitliches Scrollen und mit Knöpfen, die groß genug zum Tippen sind.' },
+  ] },
   { version: '0.133.1', date: '2026-12-11', title: 'Infomonitor ohne Meldungsband', items: [
     { type: 'besser', text: 'Infomonitor: Das schwarze Meldungsband über den Seiten ist weg – es verdeckte den Inhalt und störte beim Lesen. Benachrichtigungen stehen nur noch auf der Seite „Benachrichtigungen“, die du unter Einstellungen › Infomonitor zuschalten kannst.' },
     { type: 'fix', text: 'Infomonitor: Eilige Meldungen lassen das Gerät nicht mehr alle 5 Minuten abrufen, und „Weiter“ gedrückt halten markiert keine Meldung mehr unbemerkt als gelesen.' },
