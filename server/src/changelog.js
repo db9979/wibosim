@@ -2,6 +2,10 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.133.1', date: '2026-12-11', title: 'Infomonitor ohne Meldungsband', items: [
+    { type: 'besser', text: 'Infomonitor: Das schwarze Meldungsband über den Seiten ist weg – es verdeckte den Inhalt und störte beim Lesen. Benachrichtigungen stehen nur noch auf der Seite „Benachrichtigungen“, die du unter Einstellungen › Infomonitor zuschalten kannst.' },
+    { type: 'fix', text: 'Infomonitor: Eilige Meldungen lassen das Gerät nicht mehr alle 5 Minuten abrufen, und „Weiter“ gedrückt halten markiert keine Meldung mehr unbemerkt als gelesen.' },
+  ] },
   { version: '0.133.0', date: '2026-12-11', title: 'Politik aufgeräumt', items: [
     { type: 'besser', text: 'Politik: oben eine Übersicht mit Regierung und Sitzen, laufender Abstimmung (Countdown, Markterwartung, deine Stimme), Wahl oder Misstrauensvotum, Stimmung im Volk und Haushalt – ein Klick springt zur passenden Karte.' },
     { type: 'besser', text: 'Abstimmung: Titel, „Betrifft dein Depot“, Markterwartung und Spielerstimmen nebeneinander, darunter gleich Ja/Nein. Wirkung, Reden, Ausschussbericht und Interessenregister klappst du bei Bedarf auf; die laufende Abstimmung steht nicht mehr doppelt in der Vorgangsliste.' },

@@ -51,7 +51,7 @@
 //   POST /api/device/wifi/ack      {got: [id]} empfangen (Passwort auf dem Server gelöscht) | {res: [{id, ok, why}]} geprüft
 //   POST /api/device/status        {battery, rssi, fw}
 //   POST /api/device/report        Selbsttest-Bericht (ab 1.3.0, JSON; SSID wird nur gehasht gespeichert)
-//   POST /api/device/note/done     {id} Meldung im Band erledigt (ab 1.3.0; gilt auch im Posteingang als gelesen)
+//   POST /api/device/note/done     {id} Meldung erledigt (ab 1.3.0; nur mit Kennung, seit 0.133.1 ohne Band praktisch ungenutzt)
 //   POST /api/device/keycal        Ergebnis „Tasten einmessen“ (ab 1.3.1): {status: ok|abbruch|zeit, keys: [{l, mv, raw}], free, idle}
 //                                  → {ok, rev}; X-Config trägt danach kt=… (Tastentabelle) bzw. kc=1 (bitte einmessen)
 //   GET  /api/device/firmware      OTA-Abbild (nur App) mit X-Firmware-Version und X-Firmware-Sha256

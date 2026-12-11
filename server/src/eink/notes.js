@@ -1,7 +1,7 @@
 // Benachrichtigungen für den E-Ink-Infomonitor (Weg „Infomonitor“ in den Benachrichtigungs-Einstellungen, notifycore.js).
 // Gesammelt wird je Spieler am Spieler selbst (p.einkNotes, höchstens NOTE_MAX Meldungen, keine älter als 24 h) und nur,
 // solange ein Gerät gekoppelt ist. Das Gerät lässt sich nicht anstoßen: Meldungen erscheinen beim nächsten Abruf –
-// als Meldungsband unter der Kopfzeile jeder Seite (die neueste ungezeigte) und auf der Seite „Benachrichtigungen“.
+// auf der Seite „Benachrichtigungen“ (seit 0.133.1 kein Meldungsband mehr über den anderen Seiten).
 //
 // Quellen: social.notify (Posteingang/Hinweise, Weg eink), Live-Nachricht „fill“ (ausgeführte Orders, zusammengefasst je
 // Wert und Richtung) und Ad-hoc-Meldungen zu Werten im Depot bzw. der eigenen Firma (game.addNews).
@@ -129,7 +129,8 @@ export function markShown(g, p, ids, now = Date.now()) {
 export function markDone(g, p, id, now = Date.now()) {
   const list = p?.einkNotes ?? [];
   const want = typeof id === 'string' ? id.slice(0, 16) : '';
-  const x = (want && list.find((n) => n && n.id === want)) || noteState(p, now).open[0] || null;
+  // nur mit Kennung: ohne Meldungsband (seit 0.133.1) schickt das Gerät keine, und „Weiter“ halten soll nichts still erledigen
+  const x = (want && list.find((n) => n && n.id === want)) || null;
   if (!x) return { ok: false, id: null, inbox: false };
   let inbox = false;
   if (!x.done) {

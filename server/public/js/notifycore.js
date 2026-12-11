@@ -10,7 +10,7 @@ export const NOTIF_CHANNELS = [
   { k: 'inbox', label: 'Posteingang', short: 'Post', hint: 'Meldung bleibt im Posteingang, auch wenn du nicht da bist' },
   { k: 'push', label: 'Push', short: 'Push', hint: 'Benachrichtigung des Geräts, wenn WiBoSim im Hintergrund ist' },
   { k: 'taby', label: 'Taby', short: 'Taby', hint: 'Erinnerung in der Taby-App, falls verbunden' },
-  { k: 'eink', label: 'Infomonitor', short: 'E-Ink', hint: 'Meldungsband auf deinem E-Ink-Infomonitor – erscheint beim nächsten Abruf des Geräts' },
+  { k: 'eink', label: 'Infomonitor', short: 'E-Ink', hint: 'Seite „Benachrichtigungen“ auf deinem E-Ink-Infomonitor – erscheint beim nächsten Abruf des Geräts' },
 ];
 const CH_KEYS = NOTIF_CHANNELS.map((c) => c.k);
 

@@ -1,6 +1,6 @@
 // Benachrichtigungen auf dem E-Ink-Infomonitor: Weg „Infomonitor“ (Vorgaben, Übernahme alter Einstellungen, nur mit
 // gekoppeltem Gerät), Sammeln und Begrenzen (20 Meldungen, 24 h, Teilausführungen zusammengefasst), Erledigt-Logik
-// (gezeigt nach einer Weile, im Posteingang gelesen), Meldungsband auf jeder Seite, eigene Seite, ETag, Taktung.
+// (gezeigt nach einer Weile, im Posteingang gelesen), eigene Seite (kein Meldungsband mehr), ETag, Taktung.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
@@ -121,46 +121,36 @@ test('Sammeln: nur mit Gerät, begrenzt auf 20 Meldungen und 24 h, Teilausführu
   void dv; void clk;
 });
 
-test('Band auf jeder Seite, eigene Seite, ETag ändert sich, Erledigt-Logik und Taktung', async () => {
+test('Kein Band über den Seiten, eigene Seite, Erledigt-Logik und Taktung', async () => {
   const { g, dv, d, mit, clk } = await setup();
   assert.ok(PAGE_IDS.includes(NOTE_PAGE));
   assert.ok(!DEFAULT_PAGES.includes(NOTE_PAGE), 'Seite schaltet man selbst zu');
   dv.setPrefs(mit, { pages: [...DEFAULT_PAGES, NOTE_PAGE], night: 'aus' });
   const f0 = dv.frame(d, mit, { page: 1 });
-  assert.equal(noteIdsOf(withNotes(g, mit, 'markt', { now: clk.t })).length, 0, 'ohne Meldung kein Band');
 
   g.notify(mit.id, { kind: 'margin', title: 'Margin Call: Eigenkapital unter der Schwelle', text: 'Bitte Positionen verkleinern oder Geld nachschießen.' });
   g.notify(mit.id, { kind: 'alert', title: 'Kursalarm ABC: 12,00 €', text: 'ABC ist über 12,00 € gestiegen.' });
+  // seit 0.133.1: kein Meldungsband mehr (störte beim Lesen)
   for (const id of DEFAULT_PAGES) {
     const m = withNotes(g, mit, id, { now: clk.t });
-    assert.equal(m.band?.title, 'Kursalarm ABC: 12,00 €', `Band auf ${id}`);
-    assert.equal(m.band.more, 1);
-    const svg = pageSvg(m, '10:00');
-    assert.match(svg, /KURSALARM/);
-    assert.match(svg, /\+1 weitere/);
+    assert.equal(m.band, undefined, `kein Band auf ${id}`);
+    assert.equal(noteIdsOf(m).length, 0);
+    assert.doesNotMatch(pageSvg(m, '10:00'), /KURSALARM/);
   }
-  // Band ist ein schwarzer Balken unter der Kopfzeile
-  const r = renderAll(pageSvg(withNotes(g, mit, 'markt', { now: clk.t }), '10:00'));
-  const row = r.levels.slice(528 * 68, 528 * 69);
-  assert.ok(row.filter((v) => v === 0).length > 400, 'Zeile 68 überwiegend schwarz');
-
-  const f1 = dv.frame(d, mit, { page: 1, etag: f0.etag });
-  assert.notEqual(f1.etag, f0.etag, 'neue Meldung → neues Bild');
-  assert.ok(f1.body, 'kein 304');
-  assert.ok(mit.einkNotes[0].shown, 'angezeigt');
-  assert.equal(mit.einkNotes[1].shown, null, 'die zweite stand nur als „+1“ im Band');
-  assert.equal(dv.frame(d, mit, { page: 1, etag: f1.etag }).body, null, 'unverändert → 304');
+  dv.frame(d, mit, { page: 1, etag: f0.etag });
+  assert.equal(mit.einkNotes[0].shown, null, 'noch nicht gezeigt');
 
   // eigene Seite: beide Meldungen mit Uhrzeit, neue markiert
   const np = withNotes(g, mit, NOTE_PAGE, { now: clk.t });
   assert.equal(np.band, undefined, 'kein Band auf der eigenen Seite');
   assert.equal(np.data.items.length, 2);
   assert.ok(np.data.items.every((x) => x.fresh && /^\d\d:\d\d$/.test(x.when)));
+  assert.equal(noteIdsOf(np).length, 2);
   const npSvg = pageSvg(np, '10:00');
   assert.match(npSvg, /Margin Call/);
   assert.match(npSvg, /2 neu/);
 
-  // eilige Meldung wartet: höchstens 5 Minuten während der Handelszeit, auch bei „Stündlich“
+  // Taktregel für eilige Meldungen bleibt rechnerisch bestehen, wird ohne Band aber nicht mehr angestoßen
   assert.equal(urgentWaiting(mit, clk.t), true);
   assert.equal(urgentSecs(3600, { phase: 'continuous' }, true), 300);
   assert.equal(urgentSecs(1800, { phase: 'closed', after: 'evening' }, true), 300, 'Abendhandel');
@@ -168,14 +158,9 @@ test('Band auf jeder Seite, eigene Seite, ETag ändert sich, Erledigt-Logik und 
   assert.equal(urgentSecs(3600, { phase: 'continuous' }, false), 3600);
   assert.equal(urgentSecs(300, { phase: 'continuous' }, true), 300, 'ohnehin 5 Minuten: unverändert');
 
-  // nach einer Weile gilt die angezeigte Meldung als gezeigt: Band zeigt die nächste
-  clk.t += SHOWN_MS + 1000;
-  const f2 = dv.frame(d, mit, { page: 1, etag: f1.etag });
-  assert.notEqual(f2.etag, f1.etag);
-  assert.equal(withNotes(g, mit, 'markt', { now: clk.t }).band.title, 'Margin Call: Eigenkapital unter der Schwelle');
-  // im Spiel gelesen → entfällt im Band
+  // im Spiel gelesen → nicht mehr neu
   g.social.inboxAct(mit, [mit.inbox.find((i) => i.kind === 'margin').id], 'read');
-  assert.equal(withNotes(g, mit, 'markt', { now: clk.t }).band, undefined);
+  g.social.inboxAct(mit, [mit.inbox.find((i) => i.kind === 'alert').id], 'read');
   assert.equal(urgentWaiting(mit, clk.t), false);
   const late = withNotes(g, mit, NOTE_PAGE, { now: clk.t });
   assert.equal(late.data.fresh, 0);

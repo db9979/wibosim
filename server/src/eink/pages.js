@@ -1211,8 +1211,7 @@ export function withNotes(g, p, id, ctx = {}) {
   }
   // Nachtbild: Tagesfazit oder Morgen-Briefing mit „Nachtruhe bis …“ (ctx.rest; Anzeige-Einstellung night)
   const m = id === NIGHT_PAGE ? buildModel(g, p, nightPageOf(p), { ...ctx, rest: ctx.rest ?? 'Nachtruhe' }) : buildModel(g, p, id, ctx);
-  const b = st.open[0];
-  if (b) m.band = { id: b.id, when: when(b.ts, now, tz), tag: noteTag(b.cat), title: b.title, text: b.text, more: st.open.length - 1 };
+  // Kein Meldungsband mehr über den Seiten (störte beim Lesen): Meldungen stehen nur noch auf der Seite „Benachrichtigungen“
   // Bestätigung einer Aktion per Taste (ab Firmware 1.5.0, actions.js): kurz im Band dieser Seite, vor der Meldung
   if (ctx.ack) m.band = { id: '', ack: true, when: hm(ctx.ack.at ?? now, tz), tag: 'Am Gerät', title: ctx.ack.text, text: ctx.ack.ok === false ? 'nicht gespeichert' : '', more: 0 };
   // Flächen in Kursbildern und Depotlinien (Anzeige › „Flächen hinterlegen“): Raster im Schwarzweißbild, echtes Hellgrau nur,

@@ -50,7 +50,8 @@ und Pausen über 36 Stunden zählen nicht –, daraus die Prognose mit Datum. Da
 und Wachzeiten (`eink_devices.use`) mit Datenblatt-Strömen (WLAN 90 mA, Zeichnen 25 mA, Warten 15 mA, Tiefschlaf 0,05 mA;
 `eink/akku.js`).
 
-Dazu auf jeder Seite ein **Meldungsband** unter der Kopfzeile mit der neuesten ungezeigten Benachrichtigung und – abschaltbar –
+Ein **Meldungsband** über den Seiten gibt es seit 0.133.1 nicht mehr (es störte beim Lesen); Benachrichtigungen stehen nur auf
+der Seite „Benachrichtigungen“. Dazu – abschaltbar –
 ein **QR-Code** unten rechts, der den passenden Bereich im Spiel öffnet (siehe „QR-Codes“).
 
 **Grundsatz: Der Server rendert, das Gerät zeigt nur an.** Das Gerät kennt kein Spiel, keine Kurse und keine Logik; es lädt ein

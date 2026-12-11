@@ -265,10 +265,10 @@ test('Nur bei echter Änderung neu zeichnen: 304 bei kleiner Änderung, Höchsta
   clk.t += 21_000;
   assert.ok(dv.frame(d, p, { page: 1, fmt: 'bw', etag: f4.etag }).body, 'Akkustufe');
   const f5 = dv.frame(d, p, { page: 1, fmt: 'bw' });
-  // Benachrichtigungsband
+  // Benachrichtigung: seit 0.133.1 kein Band mehr über den Seiten, das Bild bleibt gleich
   g.notify(p.id, { kind: 'alert', title: 'Kursalarm ABC', text: 'über 12 €' });
   clk.t += 1000;
-  assert.ok(dv.frame(d, p, { page: 1, fmt: 'bw', etag: f5.etag }).body, 'Band');
+  assert.equal(dv.frame(d, p, { page: 1, fmt: 'bw', etag: f5.etag }).body, null, 'kein Band');
   // andere Seite: eigenes ETag
   assert.ok(dv.frame(d, p, { page: 2, fmt: 'bw', etag: f5.etag }).body, 'andere Seite');
 });

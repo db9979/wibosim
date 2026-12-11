@@ -46,7 +46,7 @@ import { visiblePages } from './livepages.js';
 import { awardDue, awardShown, AWARD_PAGE } from './morepages.js';
 import { riskAlarms } from './eventpages.js';
 import { BATT_STEP_MIN, BATT_DAYS, recordBattery, noteUse, akkuView } from './akku.js';
-import { markShown, urgentWaiting, noteState } from './notes.js';
+import { markShown, noteState } from './notes.js';
 import { subCount, subModel, subSvg, subsOn, SUB_PAGES, SUB_BATCH_MAX, SUB_FW } from './subpages.js';
 import { VERSION_RE } from './firmware.js';
 import { renderAll, encode, unpack2 } from './render.js';
@@ -1726,7 +1726,7 @@ export class Devices {
     // Takt je Seite und am Netzteil (pageSecs, ab 1.3.2); in der Nachtruhe bleibt es bei ihrem Ende
     const charging = !nw.on && this.charging(d);
     const refresh = nw.on ? refreshSecs(pr.mode, st, now, tz, pr.night)
-      : urgentSecs(this.#stretch(d, pageSecs(refreshSecs(pr.mode, st, now, tz, pr.night), { id, mode: pr.mode, st, now, charging }), charging, prefetch), st, urgentWaiting(p, now));
+      : urgentSecs(this.#stretch(d, pageSecs(refreshSecs(pr.mode, st, now, tz, pr.night), { id, mode: pr.mode, st, now, charging }), charging, prefetch), st, false);   // ohne Meldungsband kein schnellerer Takt für eilige Meldungen
     if (charging && !prefetch) this.stats.chargeFrames++;
     if (!prefetch) noteUse(d, { id: nightImg ? 'nacht' : id, wake, refresh, now });   // Verbrauchsanteile je Seite (akku.js)
     d.fetches++;

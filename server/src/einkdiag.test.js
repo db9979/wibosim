@@ -107,23 +107,21 @@ test('Selbsttest-Bericht: feste Felder, Zahlen begrenzt, SSID nur gehasht, höch
   assert.equal(dv.diagDevices().tastenJeTaste.N.n, 2);
 });
 
-test('Meldung am Gerät erledigt: gilt auch im Posteingang als gelesen, Band zeigt die nächste', async () => {
+test('Meldung am Gerät erledigt: gilt auch im Posteingang als gelesen; kein Band, kein X-Note', async () => {
   const { g, dv, d, p, clk } = await setup();
   dv.setPrefs(p, { night: 'aus' });
   g.notify(p.id, { kind: 'margin', title: 'Margin Call', text: 'Bitte nachschießen' });
   g.notify(p.id, { kind: 'alert', title: 'Kursalarm ABC', text: 'über 12 €' });
   const f = dv.frame(d, p, { page: 1 });
-  assert.ok(f.note, 'X-Note: ID der Meldung im Band');
-  const shown = p.einkNotes.find((n) => n.id === f.note);
+  assert.equal(f.note, '', 'kein Band → kein X-Note');
+  const shown = noteState(p, clk.t).open[0];
   assert.equal(shown.title, 'Kursalarm ABC');
-  const r = markDone(g, p, f.note, clk.t);
-  assert.deepEqual(r, { ok: true, id: f.note, inbox: true });
+  const r = markDone(g, p, shown.id, clk.t);
+  assert.deepEqual(r, { ok: true, id: shown.id, inbox: true });
   assert.equal(p.inbox.find((i) => i.id === shown.ref).read, true, 'im Posteingang gelesen');
-  assert.ok(!noteState(p, clk.t).open.some((n) => n.id === f.note), 'nicht mehr offen');
-  const f2 = dv.frame(d, p, { page: 1, etag: f.etag });
-  assert.notEqual(f2.note, f.note, 'Band zeigt die nächste Meldung');
-  // ohne ID: die neueste offene; danach nichts mehr offen
-  assert.equal(markDone(g, p, '', clk.t).ok, true);
+  assert.ok(!noteState(p, clk.t).open.some((n) => n.id === shown.id), 'nicht mehr offen');
+  // ohne ID: nichts (das Gerät hat kein Band mehr, aus dem es eine Kennung kennen könnte)
+  assert.equal(markDone(g, p, '', clk.t).ok, false);
   assert.equal(markDone(g, p, 'gibtsnicht', clk.t).ok, false);
 });
 
@@ -277,17 +275,11 @@ test('Server: Bericht, Kennwerte, X-Config/X-Note, Meldung erledigen, Einstellun
   const cash = await req('/api/admin/action', { method: 'POST', headers: bearer(token), body: { action: 'cash', id: reg.json.profile.id, value: 1000 } });
   assert.equal(cash.status, 200, JSON.stringify(cash.json));
   const f3 = await req('/api/device/frame?page=1&fmt=bw', { headers: h });
-  const note = f3.headers.get('x-note');
-  assert.ok(note, 'X-Note: Meldung im Band');
-  const before = (await req('/api/action/inbox', { method: 'POST', headers: bearer(token), body: {} })).json.inbox;
-  const item = before.items.find((x) => x.kind === 'admin');
-  assert.equal(item.read, false);
-  const done = await req('/api/device/note/done', { method: 'POST', headers: bearer(key), body: { id: note } });
-  assert.equal(done.status, 200, JSON.stringify(done.json));
-  assert.deepEqual(done.json, { ok: true, id: note, inbox: true });
-  const afterBox = (await req('/api/action/inbox', { method: 'POST', headers: bearer(token), body: {} })).json.inbox;
-  assert.equal(afterBox.items.find((x) => x.id === item.id).read, true, 'im Posteingang gelesen');
-  const f4 = await req('/api/device/frame?page=1&fmt=bw', { headers: h });
-  assert.equal(f4.headers.get('x-note'), null, 'Band leer');
+  assert.equal(f3.headers.get('x-note'), null, 'kein Band → kein X-Note');
+  // „Weiter“ halten ohne Kennung erledigt nichts still
+  const blank = await req('/api/device/note/done', { method: 'POST', headers: bearer(key), body: { id: '' } });
+  assert.equal(blank.status, 404);
+  const box = (await req('/api/action/inbox', { method: 'POST', headers: bearer(token), body: {} })).json.inbox;
+  assert.equal(box.items.find((x) => x.kind === 'admin').read, false, 'bleibt ungelesen');
   assert.ok(!S.err.includes('TypeError'), S.err);
 });
