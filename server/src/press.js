@@ -29,7 +29,7 @@ import { kiIssue, REAL } from './kicheck.js';
 import { STAGE_LABELS } from './politics.js';
 import { pressSection as budgetSection } from './budget.js';
 import { FW_KIND, FW_JOBS, firmenSlot, buildFirmWeek } from './firmweek.js';
-import { offRender } from './offtext/index.js';   // Wochenzeitung „Firmen der Woche“
+import { offRender, offDaten } from './offtext/index.js';   // Wochenzeitung „Firmen der Woche“, Marktbericht mit Zeitreihe
 
 export const PAPER_NAME = 'Die Schlussglocke';
 export const PAPER_CLAIM = 'Abendblatt für Börse und Wirtschaft in Wiborien';
@@ -217,13 +217,23 @@ export function paperFallback(issue, key) {
   return null;
 }
 
-/** Marktbericht aus dem Offline-Bestand (Gebiet A), ohne Gedächtnis: dieselbe Ausgabe ergibt denselben Text (kirepair.js) */
-function offMarket(id, { index, breadth, up = [], down = [], rate = null }) {
+/**
+ * Marktbericht aus dem Offline-Bestand (Gebiet A), ohne Gedächtnis: dieselbe Ausgabe ergibt denselben Text (kirepair.js).
+ * Mit Spielstand g kommt die Zeitreihe des WIBO-10 dazu (Hoch/Tief seit …, Serien – zeitung.js wiboReihe); ohne g (Reparatur
+ * alter Ausgaben) bleibt es beim Tagesbild.
+ */
+function offMarket(id, mx) { return offMarketPart(id, mx).text; }
+/** wie offMarket, mit den Daten des Texts (für die Werkstatt) */
+function offMarketPart(id, { index, breadth, up = [], down = [], rate = null }, g = null) {
   const m = (x) => (x ? { name: x.name, change: r2(x.change) } : null);
   const d = { wibo: { value: r2(index?.value), change: r2(index?.change) }, breite: { up: breadth?.up ?? 0, down: breadth?.down ?? 0 }, up: m(up?.[0]), down: m(down?.[0]),
     zins: Number.isFinite(rate) ? rate : null };
-  return offRender(null, 'pressPaper.markt', d, { key: `${id}|markt`, memo: false, day: 0, now: 0 })?.text ?? null;
+  const dd = g ? offDaten(g, 'pressPaper.markt', d, { kx: false }) : d;
+  const text = offRender(null, 'pressPaper.markt', dd, { key: `${id}|markt`, memo: false, day: 0, now: 0 })?.text ?? null;
+  return { text, data: text ? dd : null };
 }
+/** Offline-Daten eines Zeitungsteils für die Werkstatt anheften (nicht aufzählbar: nie im Spielstand oder beim Client) */
+const withOff = (part, id, data) => (data ? Object.defineProperty(part, 'off', { value: { id, data }, enumerable: false, configurable: true }) : part);
 
 // Zahlenprüfung (numbersIn, factsCheck, factsOnly, parseDe) steht in kicheck.js – hier weiter exportiert für bestehende Aufrufer
 export { numbersIn, factsOnly, factsCheck, parseDe } from './kicheck.js';
@@ -349,7 +359,8 @@ export class Press {
     if (!this.llm.canAsk(P_NEWS) || this.pending.size >= 8) { this.llm.noteFallback(P_NEWS); this.#offNews(n, s); return null; }
     const r = this.#newsReq(n, s);
     this.pending.add(n.id);
-    const p = this.llm.askText(P_NEWS, r.system, r.user, r.o)
+    // Werkstatt: Offline-Daten ausdrücklich mitgeben – der Offline-Meldungstext entsteht nur, wenn das Modell ausfällt
+    const p = this.llm.askText(P_NEWS, r.system, r.user, { ...r.o, off: { id: 'pressNews', data: this.#newsData(n, s) } })
       .then((t) => {
         this.pending.delete(n.id);
         if (!t) { this.#offNews(n, s); return null; }
@@ -367,16 +378,20 @@ export class Press {
   #offNews(n, s) {
     const cur = this.g.news.find((x) => x.id === n.id) ?? n;
     if (cur.press) return;
-    const chg = s.prevClose ? (s.last / s.prevClose - 1) * 100 : 0;
-    const others = [...new Set(n.affected ?? [])].filter((x) => x !== s.symbol).map((x) => this.g.stocks.get(x)).filter((x) => x?.kind === 'stock');
-    const art = CORP_ART[String(n.id).match(CORP_ID)?.[1]] ?? 'firma';
-    const d = { meldung: cleanText(n.title, 300), quelle: cleanText(n.source, 80), firma: s.name, kuerzel: s.symbol, sektor: s.sector, branche: SECTORS[s.sector]?.name ?? s.sector,
-      kurs: Math.round(s.last * 100) / 100, heute: Math.round(chg * 100) / 100, tendenz: Number(n.sentiment) || 0, art, beteiligt: others.slice(0, 3).map((x) => x.name) };
-    const text = offRender(this.g, 'pressNews', d, { key: n.id })?.text;
+    const text = offRender(this.g, 'pressNews', this.#newsData(n, s), { key: n.id })?.text;
     if (!text) return;
     cur.press = { text, by: 'vorlage' };
     this.g.metaDirty = true;
     this.g.broadcast({ type: 'newsText', id: n.id, press: cur.press });
+  }
+
+  /** Daten des Offline-Meldungstexts (corpus/a-presse/zeitung.js pressNews) */
+  #newsData(n, s) {
+    const chg = s.prevClose ? (s.last / s.prevClose - 1) * 100 : 0;
+    const others = [...new Set(n.affected ?? [])].filter((x) => x !== s.symbol).map((x) => this.g.stocks.get(x)).filter((x) => x?.kind === 'stock');
+    const art = CORP_ART[String(n.id).match(CORP_ID)?.[1]] ?? 'firma';
+    return { meldung: cleanText(n.title, 300), quelle: cleanText(n.source, 80), firma: s.name, kuerzel: s.symbol, sektor: s.sector, branche: SECTORS[s.sector]?.name ?? s.sector,
+      kurs: Math.round(s.last * 100) / 100, heute: Math.round(chg * 100) / 100, tendenz: Number(n.sentiment) || 0, art, beteiligt: others.slice(0, 3).map((x) => x.name) };
   }
 
   /** Gemeinsame Prüfung (kicheck.js): echte Welt, Empfehlungen, Links, KI-Selbstauskunft, Emoji, Zahlwörter, Zahlen mit Rundungstoleranz; Grund über why */
@@ -575,7 +590,9 @@ export class Press {
       const s = g.stocks.get(top.symbol);
       const c = s?.prevClose ? chg(s) : 0;
       const o = s ? this.#off('pressPaper.aufmacherFirma', { firma: s.name, branche: SECTORS[s.sector]?.name ?? s.sector, kurs: r2(exLast(s)), change: r2(c), gut: (top.sentiment ?? 0) > 0,
-        wibo: { value: r2(idx.value), change: r2(idxChg) } }, `${seed}|leadf`) : null;
+        wibo: { value: r2(idx.value), change: r2(idxChg) },
+        // Tagesveränderungen der Branche und aller Aktien: daraus der Rang des Tages (zeitung.js, de.js rang)
+        sektor: stocks.filter((x) => x.sector === s.sector).map((x) => r2(chg(x))), markt: stocks.map((x) => r2(chg(x))) }, `${seed}|leadf`) : null;
       lead = {
         kicker: s?.name ?? top.symbol, symbol: top.symbol,
         title: cleanText(top.title, 140),
@@ -589,7 +606,8 @@ export class Press {
 
     // ---- Marktbericht
     const mx = { index: { value: idx.value, change: idxChg }, breadth, up, down, rate: Number.isFinite(macro.inflation) ? macro.rate ?? null : null };
-    const market = { title: 'Marktbericht', text: offMarket(`${g.season?.n ?? 1}-${day}`, mx) ?? paperMarketText({ ...mx, rate: macro.rate }), by: 'vorlage' };
+    const om = offMarketPart(`${g.season?.n ?? 1}-${day}`, mx, g);
+    const market = withOff({ title: 'Marktbericht', text: om.text ?? paperMarketText({ ...mx, rate: macro.rate }), by: 'vorlage' }, 'pressPaper.markt', om.data);
 
     // ---- Vom Parkett: Tagessieger, Spitze der Gesamtwertung, Clan (nur öffentliche Ranglistendaten)
     const plx = playersFacts(g, this.issues.find((x) => isDaily(x) && x.day !== day)?.leaderId ?? null);
@@ -1044,7 +1062,8 @@ export class Press {
     const run = async (key) => {
       if (!this.llm.canAsk(P_PAPER)) { this.llm.noteFallback(P_PAPER); return; }
       const r = this.#paperReq(issue, facts, key);
-      const t = await this.llm.askText(P_PAPER, r.system, r.user, r.o);
+      // Vorlage mitgeben: der Offline-Text des Teils – darüber findet die Werkstatt dessen Daten (llmhub askText)
+      const t = await this.llm.askText(P_PAPER, r.system, r.user, { ...r.o, template: r.template ?? undefined, ...(issue[key]?.off ? { off: issue[key].off } : {}) });
       const cur = this.issues.find((x) => x.id === issue.id);
       if (!t || !cur) return;
       cur[key] = { ...cur[key], text: t, by: 'ki', tpl: cur[key]?.tpl ?? cur[key]?.text ?? null };   // Vorlage bleibt für spätere Bereinigungen (kirepair.js)

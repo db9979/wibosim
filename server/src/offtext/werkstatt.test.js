@@ -330,3 +330,50 @@ test('Varianz-Messung läuft im Worker mit den Bausteinen der Werkstatt', { time
   assert.ok(vr.rows[0].distinct > 0 && vr.rows[0].n === 20, JSON.stringify(vr.rows[0]));
   assert.ok(w.overview().zwecke.find((z) => z.id === ID).varianz);
 });
+
+test('Schattenmodus aus echten Modulen: Meldungstext, Zeitung und Rivalen-Lagebild liefern Paare mit Offline-Text', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-werk-m-'));
+  Object.assign(settings.game, { rivalsEnabled: true, rivalsTarget: 4, rivalsMin: 1, rivalsInLeagues: false });
+  const g = new Game({ store: new Store(dir), sendTo: () => {}, broadcast: () => {} });
+  const w = g.offwerk;
+  const backend = {
+    stats: { lastError: null },
+    chat: async (msgs) => {
+      const sys = String(msgs[0]?.content ?? '');
+      if (String(msgs.at(-1)?.content ?? '').includes('Schätze die Lage')) return { mood: 0.2, risk: 0.5, sectors: {}, assets: {}, note: 'Ich bleibe ruhig und sehe mir die Lage in aller Ruhe an.' };
+      if (sys.includes('Meldungstexte')) return { text: 'Die Meldung sorgt auf dem Parkett für Gesprächsstoff, die Anleger schauen jetzt sehr genau hin.' };
+      return { text: 'Ein Handelstag mit vielen Facetten: Die Händler sprachen von einem lebhaften Geschäft, das Bild blieb insgesamt gemischt und spannend.' };
+    },
+  };
+  g.llm.setBackend(backend);
+  for (const p of ['pressNews', 'pressPaper', 'rivalen']) g.llm.purpose(p, { label: p, perHour: 1000 });
+  settings.news.offShadow = true;
+  try {
+    // (1) Meldungstext: Offline-Text entsteht nur bei Ausfall – die Daten kommen ausdrücklich mit (askText o.off)
+    const s = [...g.stocks.values()].find((x) => x.kind === 'stock' && !x.delisted);
+    g.addNews({ id: `earn-w1-${s.symbol}`, title: `${s.name}: Quartal über den Erwartungen`, source: 'Unternehmensmeldung', real: false, sentiment: 0.4, sectors: [s.sector], symbol: s.symbol, affected: [s.symbol], ts: Date.now() }, false);
+    await g.press.onNews(g.news.find((n) => n.id === `earn-w1-${s.symbol}`));
+    // (2) Zeitung: jeder Teil wird einzeln bestellt; die Daten kommen über die Vorlage (Offline-Text) oder ausdrücklich
+    g.press.publish({ kind: 'abend' });
+    await g.press.ready;
+    // (3) Rivalen-Lagebild (JSON-Antwort): Notiz als Modelltext, Offline-Lagebild aus denselben Daten
+    await g.rivals.ensure();
+    g.rivals.mind.setLlm(g.llm);
+    const r = g.rivals.active()[0];
+    assert.ok(r, 'ein Rivale');
+    await g.rivals.mind.requestView(r);
+  } finally { settings.news.offShadow = false; settings.game.rivalsEnabled = false; }
+  const paar = (purpose, id) => (w.proben[purpose] ?? []).find((x) => (!id || x.zweck === id) && x.off);
+  const news = paar('pressNews', 'pressNews');
+  assert.ok(news, `Meldungstext: ${JSON.stringify(w.proben.pressNews)}`);
+  assert.ok(news.ki.includes('Gesprächsstoff') && news.off.length > 40);
+  const paper = (w.proben.pressPaper ?? []);
+  assert.ok(paper.length >= 2, 'Zeitungsteile');
+  assert.ok(paper.filter((x) => x.off).length >= 2, `Zeitung: ${JSON.stringify(paper.map((x) => [x.zweck, x.grund]))}`);
+  assert.ok(paper.some((x) => x.zweck === 'pressPaper.markt' && x.off), 'Marktbericht mit Daten');
+  assert.ok(!paper.some((x) => /keine Daten/.test(x.grund ?? '')), 'kein „keine Daten“');
+  const riv = paar('rivalen', 'rivalen.lagebild');
+  assert.ok(riv, `Lagebild: ${JSON.stringify(w.proben.rivalen)}`);
+  assert.ok(riv.ki.includes('ruhig') && riv.off.length > 20);
+  g.store.close();
+});

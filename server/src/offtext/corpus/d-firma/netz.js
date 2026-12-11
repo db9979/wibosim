@@ -4,6 +4,7 @@
 import { branche, sektorName } from './branchen.js';
 import { dice, firmName, personName, spielerName, mio, SEKTOREN } from './beispiele.js';
 import { ADVICE } from './gemeinsam.js';
+import { mitKontext } from '../../kontext.js';   // Kontext kx (firmliga): Ligakommentatorin mit eigener Stimme
 
 const facts = (d) => JSON.stringify(d);
 const pctTxt = (x) => `${x >= 0 ? '+' : '−'}${Math.abs(x * 100).toLocaleString('de-DE', { maximumFractionDigits: 1 })} %`;
@@ -173,7 +174,7 @@ export const NETZ = {
   // ==================================================================== Liga: Laudatio „Unternehmer des Jahres“
   /** Daten: {year, from, to, top: [{name, firm, pts}]} – nennt den Sieger */
   firmliga: {
-    label: 'Unternehmer-Liga: Laudatio', len: [80, 480],
+    label: 'Unternehmer-Liga: Laudatio', len: [80, 600],
     check: { facts, forbid: ADVICE },
     vars(d, h) {
       const [w, s2, s3] = d.top ?? [];
@@ -182,7 +183,16 @@ export const NETZ = {
         bild: h.pick(['mit langem Atem', 'mit kühlem Kopf', 'mit viel Gespür für den Markt', 'mit Ausdauer und Glück', 'mit klarer Linie', 'mit Mut zum Risiko'], 'bild') };
     },
     rules: {
-      text: ['<titel_satz> <weg> [?hat2:<verfolger>] <ehre>', '<titel_satz> [?hat2:<verfolger>] <weg> <ehre>', '<titel_satz> <weg> <ehre>'],
+      text: ['<titel_satz> <weg> [?hat2:<verfolger>] <ehre>', '<titel_satz> [?hat2:<verfolger>] <weg> <ehre>', '<titel_satz> <weg> <ehre>',
+        // Kontext: die Figur des Ligaberichts (kontext.js, Ressort liga) setzt einen Schlusssatz in ihrer Haltung
+        { if: 'kx.autor', w: 2, t: ['<titel_satz> <weg> [?hat2:<verfolger>] <kx_liga>', '<titel_satz> [?hat2:<verfolger>] <ehre> <kx_liga>'] }],
+      kx_liga: [
+        '@ironisch [Die Konkurrenz darf sich das notieren|Die Liga hat Humor, aber ein gutes Gedächtnis|Bescheidenheit wird überschätzt, Ligapunkte nicht|Applaus gibt es gratis, Ligapunkte nicht|Wer nachrechnet, kommt auf dasselbe Ergebnis] – [{w.name} hat es vorgemacht|und {w.name} weiß das|so viel zur Theorie|das Publikum klatscht trotzdem|die Verfolger nehmen es sportlich][?kx.marotte:, {kx.marotte}].',
+        '@begeistert [Was für ein Liga-Jahr|Ganz großes Kino in der Unternehmer-Liga|So sieht ein verdienter Titel aus|Davon wird man in der Liga noch lange reden|Mehr Ligagefühl geht kaum] – [Glückwunsch an {w.name}|Hut ab vor {w.name|dat}|{w.name} hat es sich verdient|die Ruhmeshalle freut sich|die Verfolger dürfen staunen][?kx.marotte:, {kx.marotte}]!',
+        '@trocken [Die Punkte sprechen für sich|Mehr muss man dazu nicht sagen|Die Bücher der Liga sind geschlossen|Gezählt wird am Ende, und gezählt ist|Die Tabelle ist eindeutig] – [{w.pts} Punkte sind {w.pts} Punkte|Titel vergeben|nächstes Jahr wird neu gezählt|das Protokoll ist unterschrieben][?kx.marotte:, {kx.marotte}].',
+        '@skeptisch [Ob der Titel hält, zeigt erst das nächste Liga-Jahr|Ein Titel ist eine Momentaufnahme, kein Abonnement|Die Verfolger werden im nächsten Jahr genauer rechnen|Auch ein Titel will verteidigt werden] – [{w.name} weiß das sicher selbst|die Liga fängt wieder von vorn an|das ist die Kehrseite des Ruhms][?kx.marotte:, {kx.marotte}].',
+        '[Für den Ligabericht|Im Ligabericht|Zum Schluss des Ligaberichts] [notiert|hält] {kx.autor.name} [fest|dazu fest]: [ein verdienter Titel|ein Jahr mit klarer Spitze|ein Titel mit Ansage|eine Liga mit einem klaren Sieger|ein Sieger mit langem Atem][ für {w.name}| für {wf}|][?kx.marotte: – {kx.marotte}].',
+      ],
       titel_satz: [
         'Unternehmer des Jahres {year}: {w.name} führt {wf} in den Saisons {from} bis {to} zu {w.pts} Ligapunkten.',
         '[Der Titel „Unternehmer des Jahres {year}“ geht an|Ausgezeichnet als Unternehmer des Jahres {year}:|Die Unternehmer-Liga ehrt als Unternehmer des Jahres {year}] {w.name}[ – mit {w.pts} Ligapunkten aus den Saisons {from} bis {to}|].',
@@ -213,12 +223,12 @@ export const NETZ = {
         '[In der Ruhmeshalle der Unternehmer-Liga|In der Ruhmeshalle|Auf der Ehrentafel des Jahres {year}] steht ab sofort der Name {w.name}[, dazu gibt es den Unternehmerrahmen|; der Unternehmerrahmen gehört dazu| – mit {wf|dat} als Firma dahinter].',
       ],
     },
-    beispiel(i) {
+    beispiel: mitKontext('firmliga', (i) => {
       const d = dice(i, 'laud');
       const y = d.int(1, 4), n = d.int(1, 3);
       const pts = [d.int(30, 60), d.int(18, 29), d.int(8, 17)];
       return { year: y, from: (y - 1) * 4 + 1, to: y * 4, top: Array.from({ length: n }, (_, k) => ({ name: spielerName(d), firm: firmName(d), pts: pts[k] })) };
-    },
+    }),
   },
 
   // ==================================================================== Liga: Kommentar zu den Punkten einer Saison

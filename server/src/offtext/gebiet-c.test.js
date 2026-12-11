@@ -10,6 +10,7 @@ import { hilfeSuche, hilfeTrifft, auszug, naechsteThemen } from './corpus/c-spie
 import { HILFE_FRAGEN, HILFE_FREMD } from './corpus/c-spieler/hilfe-fragen.js';
 import { anlassVon } from './corpus/c-spieler/presse.js';
 import { FORBID } from './corpus/c-spieler/forbid.js';
+import { RIVALEN } from './corpus/c-spieler/figuren.js';
 
 const T0 = Date.UTC(2026, 2, 2, 7);
 const C = [...REGISTRY].filter(([, r]) => r.area.gebiet === 'C').map(([id]) => id);
@@ -162,4 +163,33 @@ test('Erlebnis, Wettkampf, Rivalen, Porträt, Wache: Pflichtangaben stehen im Te
     const k = ot.render('rivalen.kommentar', REGISTRY.get('rivalen.kommentar').def.beispiel(i), { day: i, now: T0, key: `k${i}` }).text;
     assert.equal(k.split(/(?<=[.!?])\s+/).length, 1, k);
   }
+});
+
+test('Rivalen ohne Sprachmodell: Lagebild nennt echte Zahlen, Abstimmung nennt Vorlage und Entscheidung, eigene Stimme je Figur', () => {
+  const ot = new OffText();
+  const esc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const lage = REGISTRY.get('rivalen.lagebild').def, abst = REGISTRY.get('rivalen.abstimmung').def;
+  for (let i = 0; i < 60; i++) {
+    const d = lage.beispiel(i);
+    const r = ot.render('rivalen.lagebild', d, { day: i, now: T0 + i * 60_000, key: `rl|${i}` });
+    assert.ok(r, `Lagebild #${i}: kein Text`);
+    const namen = [d.best?.name, d.worst?.name, d.anlage?.name, d.meldung, d.vorlage?.titel, d.depot?.top?.name].filter(Boolean);
+    assert.ok(/\d/.test(r.text) || namen.some((n) => r.text.includes(n)), `Lagebild #${i} ohne Daten: ${r.text}`);
+    assert.ok(!FORBID.some((re) => re.test(r.text)), `Lagebild #${i}: ${r.text}`);
+    const a = abst.beispiel(i);
+    const t = ot.render('rivalen.abstimmung', a, { day: i, now: T0 + i * 60_000, key: `ra|${i}` }).text;
+    const T = esc(`„${a.titel}“`);
+    const ja = new RegExp(`(Ja zu|[Ff]ür) ${T}|${T} bekommt mein Ja`), nein = new RegExp(`(Nein zu|[Gg]egen) ${T}|${T} bekommt mein Nein`);
+    assert.ok(a.ja ? ja.test(t) && !nein.test(t) : nein.test(t) && !ja.test(t), `Abstimmung #${i} (ja=${a.ja}): ${t}`);
+    assert.ok(!FORBID.some((re) => re.test(t)), `Abstimmung #${i}: ${t}`);
+  }
+  // gleiche Lage, andere Figur: die Texte unterscheiden sich (eigene Stimme statt gemeinsamer Schablone)
+  const chars = RIVALEN;
+  let gleich = 0;
+  for (let i = 0; i < 20; i++) {
+    const d = lage.beispiel(i);
+    const texte = new Set(chars.map((c) => ot.render('rivalen.lagebild', { ...d, char: c }, { day: i, now: T0 + i * 60_000, key: `rlc|${c}|${i}` })?.text));
+    if (texte.size < chars.length) gleich++;
+  }
+  assert.ok(gleich <= 2, `zu oft gleiche Texte für verschiedene Figuren: ${gleich}`);
 });

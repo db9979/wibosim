@@ -240,7 +240,16 @@ am Ende Mittelwerte je Gebiet, die Liste der Zwecke, die ein Satzbau-Ziel verfeh
 
 **Zielwerte**: ≥ 90 % verschiedene Sätze bei 500 Beispielen, 0 Wiederholungen in Folge, 0 Ausfälle, 0 Prüfungsfehler,
 **Eröffnung wiederholt ≤ 30 %**, **neue Satzanfänge ≥ 40 %** (Abschnitt 14). `--streng` beendet mit Fehlercode, wenn ein
-Ziel verfehlt ist. Die Tests der Gebiete (`gebiet-<x>.test.js`) prüfen dieselben Ziele mit 300 bzw. 500 Beispielen.
+Ziel verfehlt ist.
+
+Zusätzlich gilt als verfehlt:
+- **Stilmarke im Text** (`@ironisch`, `@kurz` … wörtlich in einem erzeugten Text; `check.js stilMarke`, auch
+  `textIssue` lehnt solche Texte ab) und **Stilmarke mitten im Satz** – eine Marke, die nicht am Anfang einer
+  Alternative steht (`[@ironisch a|b]`), wirkt nicht und bliebe als Text stehen (`stilMarkenImSatz(id)`, prüft die
+  Regeln des Zwecks, seines Gebiets und die gemeinsamen Regeln).
+- **Kontext ohne Beispiel**: Ein Zweck nutzt `kx` (steht in `KONTEXT_ZWECKE` oder seine Regeln nennen `kx`), aber
+  keines seiner ersten 20 Beispiele bringt Kontext mit – dann prüft das Werkzeug die Kontext-Alternativen nie
+  (`kontextOhneBeispiel(id)`). Abhilfe: Beispiel mit `mitKontext(id, fn)` umhüllen. Die Tests der Gebiete (`gebiet-<x>.test.js`) prüfen dieselben Ziele mit 300 bzw. 500 Beispielen.
 
 ---
 
@@ -355,6 +364,8 @@ Rückfall (Zweck aus, Korpus liefert nichts, Prüfung scheitert). Wo ein Modul d
 | `stageReview` | stageReview | stage.js (`reviewStoryData` aus stagereview.js) | Rückblick der Bühne |
 | `stageInterview.frage` / `.antwort` | stageInterview | stage.js | Interviewfrage der Zeitung, Antwort der Figur je Charakter (ohne Empfehlung) |
 | `rivalen.kommentar`, `rivalen.spruch`, `rivalen.vorlage` | rivalen | rivals.js | Handelsnotiz einer Rivalin (ein Satz, ohne Empfehlung), Spruch nach dem Battle, Begründung der Mitzeichnung einer Vorlage |
+| `rivalen.lagebild` | rivalen | rivalmind.js (`lageDaten`, `lagebild`) | Lagebild einer Figur aus der öffentlichen Lage: Leitindex, beste/schwächste Branche, Leitzins, Inflation gegen Ziel, Wachstum, Arbeitslosigkeit, größte Bewegung einer Anlage, Meldung, Vorlage mit Chance, eigenes Depot (Zahl der Positionen, größte mit Anteil) |
+| `rivalen.abstimmung` | rivalen | rivalmind.js (`voteData`, `voteReason`), rivals.js | Begründung der Stimme: Titel und Ja/Nein, Grund Depot (Branche, Betrag, Gewinnwirkung) oder Haltung (Achse Markt/Staat/Öko), dazu Kosten für den Haushalt, rechtliches Risiko, Chance auf Annahme, eigene Partei |
 | `prtFazit` | prtFazit | portrait.js | Porträt-Fazit aus Kennzahlen (KGV gegen Branche, Wachstum, Marge, Rating, Ausblick, Hebel, Quartal, Dividende, Risiko); endet mit „keine Anlageberatung“, wird zusätzlich gegen `ADVICE_RE` geprüft |
 | `watch.produkt`, `watch.aktivist` | – (ohne Modell) | watchalerts.js | Wachhinweis zu Produktereignissen und zu einem aktivistischen Investor |
 
@@ -420,9 +431,22 @@ weiterhin die schlichte Form „Dazu steht in der Hilfe …“.
 Zwecke (Namen, Ränge, Firma, Investor …), keine Empfehlung/Prognose (`forbid.js`) bei Figuren und Porträt, „keine
 Anlageberatung“ im Porträt-Fazit und einen einzelnen Satz bei `rivalen.kommentar`.
 
+**Rivalen ohne Sprachmodell** (`rivalen.lagebild`, `rivalen.abstimmung`): Jede der acht Figuren hat eigene Kernsätze
+je Lage (ruhig, aufwärts, abwärts; mit und ohne Konjunkturdaten) und eigene Anhänge – Max jagt Tempo, Doris rechnet,
+Nina liest Meldungen, Kurt bleibt bei Dividenden, Rita schaut auf Makro, Stefan hält an Positionen fest, Viktor geht
+gegen die Herde, Ingrid sieht das große Bild. Das Lagebild entsteht je Figur höchstens einmal im Intervall
+(`rivalsLlmViewMin`, im Turbo ein Viertel) und liegt in `mem.offView`; Profil und Leitstand zeigen es mit `by: 'vorlage'`,
+solange kein Modell-Lagebild da ist. Die Handelsregeln nutzen weiter nur das Modell-Lagebild (`view()`). Die
+Abstimmungsbegründung kommt ohne Modell oder ohne Budget aus dem Bestand und erscheint (gedrosselt wie Modelltexte) als
+Debattenbeitrag; die feste Vorlage `voteTemplate` („Ja zu „…“ – gut für mein Depot.“) bleibt der letzte Rückfall.
+Beide Zwecke reichen ihre Daten ans Modell weiter (`werkText`, Abschnitt 11). Die Verbotsmuster (`forbid.js`) prüfen bei
+`rivalen.vorlage`/`.lagebild`/`.abstimmung` alles außer wörtlichen Zitaten in „…“ – Titel wie „Strategische Ölreserve
+aufstocken“ sind keine Empfehlung der Figur (`OhneZitat` in rivalen.js); Meldungen mit englischem Dezimalpunkt
+(„62.0 %“) zitiert das Lagebild nicht. Varianz (500 Beispiele):
+`rivalen.lagebild` 94,5 %, `rivalen.abstimmung` 95,9 %, 0 in Folge, 0 Ausfälle.
+
 **Noch nicht umgestellt** (Rückfall wie bisher die festen Vorlagen der Module): `spMeldungscheck` (prüft nur, kein
-Text); rivalmind.js: Lagebild der Rivalen und Begründung der Abstimmung (`decideVote`) – Zwecke `rivalen.lagebild` und
-`rivalen.abstimmung` sind noch nicht angelegt. Der Stimmrechtsberater heißt jetzt durchgehend „Brennecke & Oltrup“
+Text). Der Stimmrechtsberater heißt jetzt durchgehend „Brennecke & Oltrup“
 (frei erfunden).
 
 Fallstrick der Regel-Syntax: In `[?…:…]` verneint ein führendes `!` die ganze Bedingung (`[?!a & b:…]` heißt
@@ -658,9 +682,20 @@ wieder ein (ergänzen oder ersetzen; jeder Baustein wird wie beim Anlegen geprü
 - **Stelle `<lernbar>`**: Leere Regel, die jeder Zweck nutzen darf. Hat ein Zweck freigegebene Lern-Bausteine und keine
   eigene Stelle `<lernbar>` im Korpus, hängt die Maschine sie mit 35 % als Schlusssatz an (`[?35:<lernbar>]`). Die
   Prüfung des ganzen Textes gilt wie immer (Länge, Zahlen, Namen) – sonst nimmt die Maschine einen anderen Versuch.
-- Sprachmodell (`llmhub.js`): `offCtx(purpose)` liefert beim Stellen einer Textanfrage die Daten des Offline-Texts,
-  der gerade eben (≤ 3 s) für denselben Modell-Zweck entstand; `onText(purpose, text, info)` bekommt jeden geprüften
-  Modelltext. Aufrufer können die Daten auch ausdrücklich mitgeben (`askText(…, {off: {id, data, v}})`).
+- Sprachmodell (`llmhub.js`): Beim Stellen einer Textanfrage sucht `askText` die Daten des passenden Offline-Texts in
+  dieser Reihenfolge: (1) ausdrücklich mitgegeben (`askText(…, {off: {id, data, v}})`), (2) über die Vorlage
+  `o.template` – ist sie ein Offline-Text, findet die Werkstatt dessen Daten (`offFor(text)`, die letzten 600 Texte, Leerraum
+  vereinheitlicht); das passt auch, wenn die Anfrage erst später aus einer Warteschlange läuft oder der Text aus einem
+  Zwischenspeicher kommt, (3) `offCtx(purpose)`: der Offline-Text, der gerade eben (≤ 3 s) für denselben Modell-Zweck
+  entstand. `onText(purpose, text, info)` bekommt jeden geprüften Modelltext. JSON-Anfragen (`ask`/`chat`) nehmen teil,
+  wenn der Aufrufer `werkText: {off, text: (antwort) => Text}` mitgibt (Rivalen: Notiz des Lagebilds, Begründung der
+  Abstimmung, nur wenn das Modell gleich entscheidet wie die Regel).
+- **Ausdrücklich mitgegeben** wird `off` dort, wo der Offline-Text nur beim Ausfall des Modells entsteht oder lange vor
+  der Anfrage: `pressNews` (press.js `onNews`, Daten aus `#newsData`), Zeitungsteile (`#improve`: Vorlage je Teil, der
+  Marktbericht trägt seine Daten nicht aufzählbar als `market.off`), `npcReview` (Warteschlange, npcreview.js),
+  `prtFazit` (Fazit aus dem Zwischenspeicher, portrait.js), `rivalen.lagebild`/`rivalen.abstimmung` (rivalmind.js).
+  Kein Modul rendert dafür einen zusätzlichen Offline-Text; der Schattenmodus rendert wie immer einmal zum Vergleich und
+  reichert rohe Daten dabei an wie `offRender` (`offDaten`: Zeitreihen, Kontext).
 
 ### Lernen aus Modelltexten (Einstellung `offLearn`, Standard an)
 
@@ -726,7 +761,7 @@ davor), Wiederholungen in Folge, Ausfälle, Prüffehler, Länge. Der Server bloc
   Varianzziel).
 
 Tests: `src/offtext/werkstatt.test.js` (Lernen, Freigabe/Abschalten, Persistenz, Export/Import, Bewertungen,
-Schattenmodus, Auswertung, Worker) und `src/werkroutes.test.js` (Routen nur für Admins, Eingabeprüfung,
+Schattenmodus – auch aus echten Modulen: Meldungstext, Zeitung, Rivalen-Lagebild –, Auswertung, Worker) und `src/werkroutes.test.js` (Routen nur für Admins, Eingabeprüfung,
 Spielerbewertung).
 
 ## 12. Kontext: Gedächtnis, Figuren, Stimmung, Lokales
@@ -840,7 +875,8 @@ Höchstens zwei Fakten, nur wahre Werte aus dem Spiel, keine Depotdaten anderer 
 
 `beispielKontext(i, id, data)` baut ein künstliches Gedächtnis (Indexreihe, Ereignisse, Serien, persönliche Fakten) mit
 wechselnder Lage; die Beispiele der Zwecke sind mit `mitKontext(id, fn)` umhüllt, damit das Prüfwerkzeug auch die
-Kontext-Alternativen trifft. Zielwerte wie in Abschnitt 5 (≥ 90 % verschiedene Sätze, 0 in Folge, 0 Ausfälle,
+Kontext-Alternativen trifft (das Prüfwerkzeug meldet Zwecke, bei denen das fehlt – Abschnitt 5; zuletzt nachgezogen:
+`firmliga` mit eigenen Ligaberichts-Sätzen je Figur, `kx_liga`). Zielwerte wie in Abschnitt 5 (≥ 90 % verschiedene Sätze, 0 in Folge, 0 Ausfälle,
 0 Prüffehler).
 
 ### Eine neue Regel mit Kontext anlegen
@@ -904,7 +940,15 @@ Rohstoff aus den Kerzen: „so teuer wie seit 12 Handelstagen nicht“, Serien),
 „höher lag die Inflation seit N Veröffentlichungen nicht“, „zum dritten Mal in Folge“, Inflation im Verhältnis zum
 Ziel „gut doppelt so hoch“), `popWeek` (Stimmungsreihe je Gruppe: „so gut gelaunt wie seit N Wochen nicht“).
 Die Reihen liefert der Zweck selbst über `reihen(g, daten)` aus dem Spielstand; ohne Spielstand (`offRender(null, …)`)
-fehlen sie, und die Sätze entfallen.
+fehlen sie, und die Sätze entfallen. Wer ohne Gedächtnis rendern muss, aber einen Spielstand hat, reichert die Daten
+vorher mit `offDaten(g, id, daten, {kx: false})` an – so der Marktbericht der Zeitung (press.js `offMarketPart`): fest
+je Ausgabe, aber mit WIBO-10-Reihe. Nur die Reparatur alter Ausgaben (kirepair.js) rendert weiter ohne Reihe.
+
+**Rang** (`rang`): `pressPaper.aufmacherFirma` bekommt die Tagesveränderungen der Branche (`sektor`) und aller Aktien
+(`markt`) und ordnet die Firma ein – „stärkster Wert der Branche“, „Schlusslicht unter allen 28 Aktien“, „In der Branche
+Konsum reichte das für Platz 3 von 6“, „Unter allen 31 Aktien bedeutete das Rang 2“. Die Zahlen stehen in `fx` und
+bestehen damit die Zahlenprüfung. Test: `press.test.js` spielt einige Handelstage und findet Serien- und Rangangaben
+mit den richtigen Zahlen in den Zeitungstexten.
 
 ---
 

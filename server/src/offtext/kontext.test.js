@@ -217,3 +217,17 @@ test('Persönlicher Bezug: nur eigene, wahre Fakten, höchstens zwei, keine Frem
   // ohne Spieler-ID kein persönlicher Bezug
   assert.equal(kontextFuer(g, g.offtext.kontext, 'spWochenbrief', {}, { key: 'x' })?.ich ?? null, null);
 });
+
+test('Aufräumen: keine Stilmarke mitten im Satz, kein Kontext-Zweck ohne Beispiel mit Kontext, Stilmarke im Text ist ein Prüffehler', async () => {
+  const { stilMarkenImSatz, kontextOhneBeispiel } = await import('../../scripts/offtext-check.mjs');
+  const { textIssue, stilMarke } = await import('./check.js');
+  assert.deepEqual(stilMarkenImSatz(), [], 'gemeinsame Regeln');
+  for (const id of REGISTRY.keys()) {
+    assert.deepEqual(stilMarkenImSatz(id), [], id);
+    assert.equal(kontextOhneBeispiel(id), false, `${id}: nutzt kx, kein Beispiel bringt Kontext mit`);
+  }
+  assert.equal(stilMarke('Ein ganz normaler Satz über den Markt.'), null);
+  assert.equal(stilMarke('Der Markt @ironisch bleibt ruhig.'), '@ironisch');
+  assert.equal(stilMarke('Post an info@kurzweil.example'), null, 'kein Treffer in längeren Wörtern');
+  assert.match(textIssue('Der Leitindex @trocken schloss im Plus, die Händler blieben gelassen.') ?? '', /Stilmarke/);
+});

@@ -12,7 +12,7 @@
 // Haken ins Sprachmodell (llmhub.js): offCtx(purpose) liefert die Daten des passenden Offline-Texts, onText(…) bekommt
 // jeden geprüften Modelltext (Lernen, Schattenmodus, Auswertung).
 import { Worker } from 'node:worker_threads';
-import { REGISTRY, llmPurposeOf, OffText } from './index.js';
+import { REGISTRY, llmPurposeOf, OffText, offDaten } from './index.js';
 import { AREAS, SHARED } from './corpus/index.js';
 import { Session, compile, rng, fnv, norm } from './engine.js';
 import { feinschliff, saetze } from './de.js';
@@ -23,13 +23,15 @@ import { eroeffnung } from './messung.js';
 
 export const LIMITS = {
   kand: 800, kandProZweck: 40, eigen: 400, eigenProZweck: 60, aus: 2000, votes: 6000, voters: 3000, spuren: 6000,
-  proben: 8, probenZwecke: 80, evalTage: 7, evalHash: 80, evalOpen: 20, textLen: 600, rateMax: 20, rateMs: 3_600_000,
+  proben: 8, probenZwecke: 80, evalTage: 7, evalHash: 80, evalOpen: 20, textLen: 600, rateMax: 20, rateMs: 3_600_000, byText: 600,
 };
 /** Gewicht einer Admin-Stimme gegenüber einer Spielerstimme */
 export const ADMIN_VOTE = 3;
 const REGEL_RE = /^[\p{L}\d_]{1,40}$/u;
 const clip = (s, n) => (s == null ? null : String(s).slice(0, n));
 const h36 = (s) => fnv(s).toString(36);
+/** Schlüssel eines Texts für die Paarung Vorlage und Offline-Daten: Leerraum vereinheitlicht, Hash statt Volltext */
+const textKey = (t) => { const s = String(t ?? '').replace(/\s+/g, ' ').trim(); return s.length >= 12 ? `${s.length}:${h36(s)}` : null; };
 
 /** Faktor aus Stimmen: nie 0 (abschalten nur von Hand), schlecht bis 0,3, gut bis 1,6 */
 export function voteFactor(up = 0, down = 0) {
@@ -84,6 +86,7 @@ export class Werkstatt {
     this.spuren = new Map();      // Texthash bzw. Satzhash → {h, z, k}
     this.last = new Map();        // Modell-Zweck → {id, data, v, at} (letzter Offline-Text, für offCtx)
     this.lastData = new Map();    // Offline-Zweck → {data, v, at}
+    this.byText = new Map();      // Offline-Text (Leerraum vereinheitlicht) → {id, data, v, at}: Paarung über die Vorlage einer Anfrage
     this.rate = new Map();        // Spieler → Zeitpunkte der Bewertungen
     this.override = null;         // Vorschau: {id, regel, t}
     this.job = null;              // laufende Varianz-Messung
@@ -107,6 +110,7 @@ export class Werkstatt {
     if (g.offtext) g.offtext.werk = this;
     if (g.llm) {
       g.llm.offCtx = (purpose) => this.offCtx(purpose);
+      g.llm.offByText = (text) => this.offFor(text);
       g.llm.onText = (purpose, text, info) => this.onText(purpose, text, info);
     }
     return this;
@@ -152,6 +156,12 @@ export class Werkstatt {
     const now = Date.now();
     this.last.set(llmPurposeOf(e.id), { id: e.id, data: e.data, v: e.v, at: now });
     this.lastData.set(e.id, { data: e.data, v: e.v, at: now });
+    const tk = textKey(e.out.text);
+    if (tk) {
+      this.byText.delete(tk);
+      this.byText.set(tk, { id: e.id, data: e.data, v: e.v, at: now });
+      while (this.byText.size > LIMITS.byText) this.byText.delete(this.byText.keys().next().value);
+    }
     this.#evalText(`off:${e.id}`, e.out.text, day);
   }
 
@@ -160,6 +170,14 @@ export class Werkstatt {
   offCtx(purpose) {
     const x = this.last.get(purpose);
     return x && Date.now() - x.at <= 3000 ? { id: x.id, data: x.data, v: x.v } : null;
+  }
+  /**
+   * Daten des Offline-Texts, der als Vorlage einer Anfrage dient (askText o.template): passt auch, wenn die Anfrage erst
+   * später aus einer Warteschlange läuft oder der Text aus einem Zwischenspeicher kommt
+   */
+  offFor(text) {
+    const x = this.byText.get(textKey(text));
+    return x ? { id: x.id, data: x.data, v: x.v } : null;
   }
   /** Geprüfter Modelltext: Auswertung, Schattenmodus, Lernen */
   onText(purpose, text, info = {}) {
@@ -364,7 +382,10 @@ export class Werkstatt {
     if (!off?.id) grund = ids.length ? 'keine Daten: zu dieser Anfrage entstand vorab kein Offline-Text' : 'kein Offline-Zweck für diese Funktion';
     else {
       try {
-        const r = (this.g?.offtext ?? new OffText()).render(off.id, off.data ?? {}, { memo: false, still: true, seed: `schatten|${Date.now()}`, day });
+        // Daten wie im Spiel anreichern (Zeitreihen, Kontext), falls der Aufrufer sie roh übergibt (askText o.off)
+        let data = off.data ?? {};
+        try { data = offDaten(this.g ?? null, off.id, data, { ctx: { day } }) ?? data; } catch { /* roh */ }
+        const r = (this.g?.offtext ?? new OffText()).render(off.id, data, { memo: false, still: true, seed: `schatten|${Date.now()}`, day });
         offText = r?.text ?? null;
         if (!r) grund = 'Offline-Text abgelehnt (kein Versuch bestand die Prüfung)';
       } catch (e) { grund = `Fehler: ${String(e.message).slice(0, 100)}`; }

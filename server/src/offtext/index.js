@@ -228,6 +228,26 @@ function helpers(s, id) {
 /** Gemeinsame Instanz ohne Spielstand (Skripte, Attrappen in Tests) */
 export const shared = new OffText();
 /** Text über g.offtext (falls vorhanden) – sonst über die gemeinsame Instanz */
+/**
+ * Daten eines Zwecks so anreichern, wie offRender es tut: Zeitreihen aus dem Spielstand (def.reihen), wenn die Daten keine
+ * mitbringen, und Kontext kx für Zwecke mit Kontext. Für Aufrufer, die die Daten selbst weitergeben (Lern- und
+ * Schattenmodus der Werkstatt, deterministische Berichte ohne Gedächtnis). Optionen: kx (Kontext mischen), ctx (wie offRender).
+ */
+export function offDaten(g, id, data, { kx = true, ctx = {} } = {}) {
+  if (!data || typeof data !== 'object') return data;
+  const def = REGISTRY.get(id)?.def;
+  if (g && def?.reihen && !data.reihen) {
+    try { const r = def.reihen(g, data); if (r && Object.keys(r).length) data = { ...data, reihen: r }; } catch { /* ohne Reihen */ }
+  }
+  if (kx && KONTEXT_ZWECKE[id] && data.kx === undefined) {
+    let k = null;
+    const c = { day: g?.day, now: g?.clock?.now?.() ?? undefined, tz: g?.cfg?.timezone, ...ctx };
+    try { k = kontextFuer(g, g?.offtext?.kontext ?? null, id, data, c); } catch (e) { console.warn('[offtext/kontext]', id, e.message); }
+    if (k) data = { ...data, kx: k };
+  }
+  return data;
+}
+
 export function offRender(g, id, data, ctx = {}) {
   try {
     const ot = g?.offtext ?? shared;
@@ -235,17 +255,9 @@ export function offRender(g, id, data, ctx = {}) {
     // Spieler-Id: ctx.player (Gedächtnis je Spieler) und ctx.spieler (Kontext, persönlicher Bezug) meinen dasselbe
     const pid = ctx.player ?? ctx.spieler;
     if (pid != null) { c.player = pid; c.spieler = pid; }
-    // Datenanreicherung: Zeitreihen aus dem Spielstand (Kurse, Indizes, Konjunktur), wenn der Zweck sie anfordert
-    const def = REGISTRY.get(id)?.def;
-    if (g && def?.reihen && data && !data.reihen) {
-      try { const r = def.reihen(g, data); if (r && Object.keys(r).length) data = { ...data, reihen: r }; } catch { /* ohne Reihen */ }
-    }
-    // Kontext (kontext.js) in die Daten mischen – nur für Zwecke mit Kontext und nur, wenn die Daten keinen mitbringen
-    if (KONTEXT_ZWECKE[id] && data?.kx === undefined) {
-      let kx = null;
-      try { kx = kontextFuer(g, g?.offtext?.kontext ?? null, id, data, c); } catch (e) { console.warn('[offtext/kontext]', id, e.message); }
-      if (kx) data = { ...data, kx };
-    }
+    // Datenanreicherung: Zeitreihen aus dem Spielstand (Kurse, Indizes, Konjunktur), wenn der Zweck sie anfordert, und
+    // Kontext (kontext.js) – nur für Zwecke mit Kontext und nur, wenn die Daten keinen mitbringen
+    data = offDaten(g, id, data, { ctx: c });
     return ot.render(id, data, c);
   } catch (e) {
     console.warn('[offtext]', id, e.message);

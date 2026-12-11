@@ -16,8 +16,10 @@
 // Dazu gemeldet: Streuung der Satzlängen, Gleichtakt, Wortwiederholung im Text, doppelter Satzanfang, Grammatik-Treffer.
 import { OffText, REGISTRY } from '../src/offtext/index.js';
 import { saetze, norm } from '../src/offtext/engine.js';
-import { textIssue, grammarIssue } from '../src/offtext/check.js';
+import { textIssue, grammarIssue, STIL_MARKE_RE } from '../src/offtext/check.js';
 import { struktur, strukturOk, ZIEL_STRUKTUR, EROEFFNUNG_FREI } from '../src/offtext/struktur.js';
+import { KONTEXT_ZWECKE } from '../src/offtext/kontext.js';
+import { SHARED } from '../src/offtext/corpus/index.js';
 
 const args = process.argv.slice(2);
 const opt = (k, d = null) => { const i = args.indexOf(`--${k}`); return i < 0 ? d : args[i + 1]; };
@@ -30,6 +32,36 @@ const area = opt('gebiet');
 export const ZIEL = { distinct: 0.9, inFolge: 0, ausfall: 0, ...ZIEL_STRUKTUR, anfang: ZIEL_STRUKTUR.eroeffnung };
 export { EROEFFNUNG_FREI };
 
+/**
+ * Stilmarken mitten im Satz: „@ironisch“ wirkt nur am Anfang einer Alternative (kontext.js stilAlts); in einer Auswahl
+ * im Satz (`[@ironisch …|…]`) bliebe sie als Text stehen. Liefert [{stelle, t}] für die Regeln eines Zwecks, seines
+ * Gebiets und die gemeinsamen Regeln (ohne Zweck: nur die gemeinsamen).
+ */
+export function stilMarkenImSatz(id = null) {
+  const out = [];
+  const seen = new Set();
+  const walk = (x, where) => {
+    if (typeof x === 'string') {
+      const rest = x.replace(/^(?:@[a-zäöü]+\s+)+/u, '');
+      if (STIL_MARKE_RE.test(rest)) out.push({ stelle: where, t: x.slice(0, 120) });
+    } else if (Array.isArray(x)) x.forEach((a, i) => walk(a, `${where}#${i}`));
+    else if (x && typeof x === 'object' && 't' in x) walk(x.t, where);
+  };
+  const rules = (obj, pre) => { if (!obj || seen.has(obj)) return; seen.add(obj); for (const [k, v] of Object.entries(obj)) walk(v, `${pre}${k}`); };
+  if (id && REGISTRY.has(id)) { const { def, area } = REGISTRY.get(id); rules(def.rules, `${id}/`); rules(area.regeln, `${REGISTRY.get(id).areaKey}/`); }
+  rules(SHARED, 'gemeinsam/');
+  return out;
+}
+
+/** Nutzt der Zweck den Kontext (kx), ohne dass seine Beispiele einen mitbringen? true = Beispiel ohne Kontext */
+export function kontextOhneBeispiel(id, n = 20) {
+  const { def } = REGISTRY.get(id);
+  const nutzt = !!KONTEXT_ZWECKE[id] || JSON.stringify(def.rules ?? {}).includes('kx');
+  if (!nutzt || !def.beispiel) return false;
+  for (let i = 0; i < n; i++) { try { if (def.beispiel(i)?.kx) return false; } catch { /* unten */ } }
+  return true;
+}
+
 /** Ein Zweck: N Beispiele rendern und auswerten */
 export function checkPurpose(id, n = N, { show = 0, ot = new OffText(), t0 = Date.UTC(2026, 2, 2, 7) } = {}) {
   const { def } = REGISTRY.get(id);
@@ -38,7 +70,7 @@ export function checkPurpose(id, n = N, { show = 0, ot = new OffText(), t0 = Dat
   const issueEx = new Map();
   const samples = [];
   const texts = [];
-  let grammatik = 0;
+  let grammatik = 0, stilmarken = 0;
   const grammatikEx = [];
   for (let i = 0; i < n; i++) {
     const data = def.beispiel ? def.beispiel(i) : {};
@@ -50,6 +82,7 @@ export function checkPurpose(id, n = N, { show = 0, ot = new OffText(), t0 = Dat
     if (bad) { issues++; if (issueEx.size < 5) issueEx.set(bad, r.text); }
     lens.push(r.text.length);
     texts.push(r.text);
+    if (STIL_MARKE_RE.test(r.text)) stilmarken++;
     const gi = grammarIssue(r.text);
     if (gi) { grammatik++; if (grammatikEx.length < 3) grammatikEx.push(gi); }
     const ss = saetze(r.text).map(norm).filter((s) => s.length >= 12);
@@ -64,7 +97,8 @@ export function checkPurpose(id, n = N, { show = 0, ot = new OffText(), t0 = Dat
   const st = struktur(texts);
   return { id, n, saetze: all.length, distinct, inFolge: inRow, ausfall: fail, pruefung: issues, anfang: st.eroeffnung, issueEx: [...issueEx], top, samples,
     len: lens.length ? { min: lens[0], mittel: Math.round(lens.reduce((a, b) => a + b, 0) / lens.length), max: lens.at(-1) } : null,
-    stats: ot.st[id] ?? null, struktur: st, grammatik, grammatikEx };
+    stats: ot.st[id] ?? null, struktur: st, grammatik, grammatikEx, stilmarken,
+    stilImSatz: stilMarkenImSatz(id), kxOhneBeispiel: kontextOhneBeispiel(id) };
 }
 
 const isMain = process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/').split('/').pop());
@@ -81,7 +115,7 @@ if (isMain) {
     const s = r.struktur;
     const frei = EROEFFNUNG_FREI.has(id);
     const sOk = strukturOk(s, frei ? { ...ZIEL_STRUKTUR, eroeffnung: 1 } : ZIEL_STRUKTUR);
-    const ok = r.distinct >= ZIEL.distinct && r.inFolge <= ZIEL.inFolge && r.ausfall <= ZIEL.ausfall && !r.pruefung && sOk;
+    const ok = r.distinct >= ZIEL.distinct && r.inFolge <= ZIEL.inFolge && r.ausfall <= ZIEL.ausfall && !r.pruefung && sOk && !r.stilmarken && !r.stilImSatz.length && !r.kxOhneBeispiel;
     if (!ok) miss++;
     if (!sOk) schwach.push([id, s]);
     const g = REGISTRY.get(id).areaKey;
@@ -94,6 +128,9 @@ if (isMain) {
     if (!sOk) for (const [k, c] of s.topEroeffnung) console.log(`     Eröffnung ${c}× „${k}“`);
     if (!sOk) for (const [k, c] of s.topAnfaenge) console.log(`     Satzanfang ${c}× „${k}“`);
     for (const gi of r.grammatikEx) console.log(`     Grammatik: ${gi}`);
+    if (r.stilmarken) console.log(`     Stilmarke als Text in ${r.stilmarken} Texten`);
+    for (const x of r.stilImSatz.slice(0, 5)) console.log(`     Stilmarke mitten im Satz (wirkt nicht, bliebe als Text stehen): ${x.stelle} „${x.t}“`);
+    if (r.kxOhneBeispiel) console.log('     Kontext (kx) genutzt, aber beispiel(i) bringt keinen mit – Beispiel mit mitKontext(…) umhüllen');
     if (r.stats?.issues && Object.keys(r.stats.issues).length) console.log(`     verworfene Versuche: ${Object.entries(r.stats.issues).map(([k, v]) => `${k} ${v}×`).join(', ')}`);
     for (const [s, c] of r.top) console.log(`     ${c}× „${s.slice(0, 110)}“`);
     for (const [why, t] of r.issueEx) console.log(`     Prüfung: ${why} – ${t.slice(0, 160)}`);
