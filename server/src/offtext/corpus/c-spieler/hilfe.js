@@ -11,6 +11,8 @@
 // vorkommen, werden in zwei bekannte Teile zerlegt („Bevölkerungsstimmung“, „Weizenpreis“); umgekehrt zählen
 // zusammengesetzte Glossartitel auch für ihre Teile („Firma verkaufen“ → Firmenverkauf). Die Antwort lässt Sätze aus,
 // die schon allein die Prüfung der Offline-Texte reißen (echte Produktnamen, Formeln), solange genug andere bleiben.
+// Listenpunkte und Tabellenzeilen des Handbuchs sind eigene Sätze. Eine Stelle, deren Titel mehrere Wörter der Frage
+// deckt, geht dem einzelnen Begriff vor; eine Wendung der Frage geht dem wörtlich genannten Titel vor.
 import { CARD_HELP, TERMS, MANUAL, chapterParts } from '../../../../public/js/helptext.js';
 import { textIssue } from '../../check.js';
 
@@ -67,6 +69,7 @@ const SYN = {
   handelstagebuch: ['journal', 'trade-journal'], tagebuch: ['journal'], journal: ['tagebuch'],
   strom: ['energieindex', 'strom'], gas: ['erdgas'], ol: ['rohol'], olpreis: ['rohol'], gaspreis: ['erdgas'], strompreis: ['strompreis', 'energieindex'],
   gultig: ['gultigkeit'], lauft: ['ablauf'], zugeteilt: ['zuteilung'], zeichn: ['zeichnung', 'borsengang'],
+  installier: ['hinzufugen', 'einrichten'], einricht: ['installieren'],
   find: ['such'], haltekost: ['finanzierungskosten'], zinskost: ['finanzierungskosten'],
   spinoff: ['abspaltung'], abspalt: ['abspaltung'],
   herabstuf: ['rating', 'abstufung'], abstuf: ['rating'], hochstuf: ['rating'], bonitat: ['rating'],
@@ -90,6 +93,7 @@ const WENDUNG = [
   [/\bwie oft\b.*\b(aktualisier|erneuer|abruf|neu)|\b(aktualisier|abruf)\w*\b.*\bwie oft\b/, ['aktualisier', 'abruf', 'oft'], ['Aktualisierung']],
   [/\binnere[nrs]? wert\w*\b.*\b(optionsschein|schein|call|put)|\b(optionsschein|schein|call|put)\w*\b.*\binnere[nrs]? wert/, ['inner', 'wert'], ['Innerer Wert (Optionsschein)']],
   [/\b(optionsschein|schein|call|put)\w*\b.*\bvor\b.*\b(quartalszahl|zahlen|hauptversamml|zinsentscheid|ereignis|abstimmung)/, ['vor', 'teu', 'optionsschein'], ['Ereignisaufschlag']],
+  [/\b(versteuer|besteuer|steuerpflichtig|steuerfrei)\w*|\bsteuer\w* (zahl|abfuhr|abzieh|einbehalt)|\b(zahl|zahle)\w* (ich )?(dafur |darauf )?steuer/, ['versteu', 'besteu', 'steu'], ['Steuer', 'Abgeltungsteuer']],
   [/\bschwelle\b.*\b(wandert|verschieb|ruckt|steigt|andert)|\b(wandert|verschieb|ruckt|steigt|andert)\w*\b.*\bschwelle\b/, ['schwell'], ['Finanzierungskosten']],
 ];
 
@@ -108,11 +112,15 @@ export function hTokens(s) {
   return out;
 }
 /** Synonymliste mit Schlüsseln als Stämme (Schlüssel dürfen als Wort oder Stamm geschrieben sein) */
+// Ein Ziel mit Bindestrich zählt nur als Ganzes („Home-Bildschirm-App“ → homebildschirmapp), nicht zusätzlich mit jedem
+// Teil: sonst sammelt ein einziges Synonym der Frage mehrere Treffer (home, bildschirm, app) und drängt genauere Stellen ab.
 let SYNS = null;
-const syns = () => (SYNS ??= Object.entries(SYN).map(([k, v]) => [stem(k), [...new Set(v.flatMap((x) => hTokens(x)))]]));
+const syns = () => (SYNS ??= Object.entries(SYN).map(([k, v]) => [stem(k), [...new Set(v.flatMap((x) => (x.includes('-') ? hTokens(x).slice(0, 2) : hTokens(x))))]]));
 const synOf = (t) => {
   const out = [];
-  for (const [k, v] of syns()) if (t === k || (k.length >= 4 && t.startsWith(k))) out.push(...v);
+  // hat das Wort einen eigenen Eintrag, gilt nur dieser („ranglist“ nicht zusätzlich über „rang“ → Karriererang)
+  const exakt = syns().some(([k]) => k === t);
+  for (const [k, v] of syns()) if (t === k || (!exakt && k.length >= 4 && t.startsWith(k))) out.push(...v);
   return out;
 };
 const expand = (toks) => {
@@ -125,9 +133,34 @@ const expand = (toks) => {
 };
 // ---------------------------------------------------------------- Index (einmal je Prozess)
 let IDX = null;
-const K1 = 1.3, B = 0.72, TITLE_W = 3, TITEL_BONUS = 1.25;
+const K1 = 1.3, B = 0.72, TITLE_W = 3, TITEL_BONUS = 1.25, TITEL_DECKT = 2;
 /** ab so vielen Zeichen wird ein Handbuchabschnitt mit Begriffsliste in Unterabschnitte geteilt */
 const LANG = 2000;
+const flachText = (v) => (v == null || typeof v === 'boolean' ? '' : typeof v === 'string' || typeof v === 'number' ? String(v)
+  : (Array.isArray(v) ? v : Object.values(v)).map(flachText).filter(Boolean).join(' '));
+const satzEnde = (s) => { const t = plain(s); return !t || /[.!?:…]$/.test(t) ? t : `${t}.`; };
+/**
+ * Text eines Handbuchabschnitts für die Suche: Listenpunkte und Tabellenzeilen werden eigene Sätze („Zeile: Wert.“),
+ * damit der Auszug einzelne Sätze wählen und solche auslassen kann, die allein die Prüfung reißen (Quellenangaben mit
+ * echten Namen). Die Kopfzeile einer Tabelle zählt nur als Kurztext.
+ */
+function teilText(b) {
+  const { h: _h, num: _n, ...rest } = b;
+  const out = [], kopf = [];
+  for (const [k, v] of Object.entries(rest)) {
+    if (k === 'table' && v && Array.isArray(v.rows)) {
+      const head = (v.head ?? []).map((x) => plain(flachText(x)));
+      kopf.push(...head);
+      // eine Kopfzelle, die mit „…“ endet, leitet ihre Spalte ein („meldet sich, wenn …“ + „der Kurs …“)
+      for (const r of v.rows) {
+        const [a, ...w] = r.map((x, j) => { const z = plain(flachText(x)); return /…$/.test(head[j] ?? '') ? `${head[j].replace(/\s*…$/, '')} ${z}` : z; });
+        out.push(satzEnde(w.length ? `${a}: ${w.join(', ')}` : a));
+      }
+    } else if (Array.isArray(v)) for (const x of v) out.push(satzEnde(flachText(x)));
+    else out.push(typeof v === 'object' && v ? satzEnde(flachText(v)) : plain(flachText(v)));
+  }
+  return { text: out.filter(Boolean).join(' '), kopf: plain(kopf.join(' ')) };
+}
 /** Dokumente der Hilfe: {title, kind, text, ref, link, tf: Map, len} */
 export function hilfeIndex() {
   if (IDX) return IDX;
@@ -161,9 +194,10 @@ export function hilfeIndex() {
         defs.forEach(([k, v], j) => add(`${c.title}: ${plain(p.h)}: ${namen[j]}`, `${namen[j]}: ${plain(v)}`, { book: c.id, para: i, def: j }, 'Handbuch', link));
         return;
       }
-      const text = plain(p.h ? `${p.h}: ${p.text}` : p.text);
+      const t = b && typeof b === 'object' ? teilText(b) : { text: p.text, kopf: '' };
+      const text = plain(p.h ? `${p.h}: ${t.text}` : t.text);
       const lead = p.h ? plain(p.h) : text.match(/^([^:]{3,40}):\s/)?.[1];
-      add(lead ? `${c.title}: ${lead}` : c.title, text, { book: c.id, para: i }, 'Handbuch', link);
+      add(lead ? `${c.title}: ${lead}` : c.title, text, { book: c.id, para: i }, 'Handbuch', link, t.kopf);
     });
   }
   const zaehle = () => { const df = new Map(); for (const d of docs) for (const t of d.tf.keys()) df.set(t, (df.get(t) ?? 0) + 1); return df; };
@@ -202,6 +236,8 @@ function zerlege(I, w, auchBekannt = false) {
 /** Frage → Wörter (Stämme) mit ihren Suchbegriffen: {w, toks: Map(Stamm → Gewicht)} */
 function frageWoerter(I, q) {
   const out = new Map();
+  const roh = new Map();   // Stamm → Wort der Frage, aus dem er stammt („clan-fonds“ → clan, fond)
+  out.roh = roh;
   const put = (w, t, g) => {
     const e = out.get(w) ?? out.set(w, new Map()).get(w);
     if ((e.get(t) ?? 0) < g) e.set(t, g);
@@ -211,6 +247,7 @@ function frageWoerter(I, q) {
     const parts = raw.split('-').filter((p) => p.length >= 2 && !STOP.has(p));
     if (!parts.length) continue;
     const ws = parts.map(stem);
+    for (const w of ws) if (!roh.has(w)) roh.set(w, raw);
     if (parts.length > 1) for (const t of [raw.split('-').filter(Boolean).join('-'), stem(raw.replace(/-/g, ''))]) for (const w of ws) { put(w, t, 1); for (const y of synOf(t)) put(w, y, 0.9); }
     for (const w of ws) {
       put(w, w, 1);
@@ -269,14 +306,16 @@ export function hilfeSuche(q, k = 5) {
     }
     if (!hit) continue;
     const cover = words.length ? hitBase.size / words.length : 0;
+    const wendTitel = d.kt.size > 0 && [...d.kt].every((t) => W.wend.has(t));
     if (d.ft.length >= 3 && fq.includes(d.ft)) s *= 1.8;          // ganzer Titel steht in der Frage
     else if (d.lead && fq.includes(d.lead)) s *= d.lead.includes(' ') ? 1.8 : 1.5;   // Abschnittstitel des Handbuchs steht in der Frage
     // eine Wendung der Frage nennt genau den Titel („Turbo über Nacht“ → Finanzierungskosten)
-    else if (d.kt.size && [...d.kt].every((t) => W.wend.has(t))) s *= 1.8;
+    else if (wendTitel) s *= 1.8;
     // ein Synonym der Frage ist genau der Titel („shorten“ → Leerverkauf), solange die Frage keinen Titel wörtlich nennt
     else if (!ganz && d.kt.size && words.some((w) => [...d.kt].every((t) => (W.get(w).get(t) ?? 0) >= 0.9))) s *= 1.5;
-    // nennt die Frage mehrere ganze Titel, geht der erste vor („Preisspanne bei einem Börsengang“ → Preisspanne)
-    if (erster && (d.ft === erster || d.lead === erster)) s *= 1.45;
+    // nennt die Frage mehrere ganze Titel, geht der erste vor („Preisspanne bei einem Börsengang“ → Preisspanne); trägt
+    // eine Wendung die Frage, geht deren Titel vor („Wird meine Dividende versteuert?“ → Abgeltungsteuer, nicht Dividende)
+    if (W.wend.size ? wendTitel : erster && (d.ft === erster || d.lead === erster)) s *= 1.45;
     if (d.kind === 'Begriff') s *= 1.12;
     if (d.ref.def != null) s *= 0.8;                             // Eintrag eines geteilten Abschnitts: Abschnitt und Begriffe gehen vor
     const tw = d.ft.split(/[^a-z0-9]+/);
@@ -286,6 +325,10 @@ export function hilfeSuche(q, k = 5) {
       || words.some((w) => [...W.get(w)].some(([t, g]) => d.tt.has(t) && (g === 0.75 || g === 0.95 || (g === 0.9 && d.tt.size <= 2))))
       || (d.tp && words.filter((w) => d.tp.has(w)).length >= 2);
     if (titel) s *= TITEL_BONUS;
+    // Titel deckt mehrere Wörter der Frage (wörtlich oder als Synonym; Wörter mit Bindestrich zählen einmal): die genauere
+    // Stelle geht vor („Hebelprodukte im Clan-Fonds“ → Abschnitt „Battles und Clan-Fonds“ statt Begriff Clan-Fonds)
+    const nT = new Set(words.filter((w) => [...W.get(w)].some(([t, g]) => g >= 0.9 && d.tt.has(t))).map((w) => W.roh.get(w))).size;
+    if (nT >= 2) s *= TITEL_DECKT ** (nT - 1);
     res.push({ d, s: s * (0.4 + cover), cover, titel });
   }
   res.sort((a, b) => b.s - a.s);

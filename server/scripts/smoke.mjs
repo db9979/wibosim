@@ -1,6 +1,6 @@
 // Browser-Smoketest (Team Wache): startet einen eigenen Server mit frischen Testdaten im Turbo-Modus, registriert einen
 // Spieler, öffnet alle Hauptansichten auf Desktop (1440 px) und iPhone-Größe samt einer Wochenendausgabe der Zeitung,
-// bewertet einen Offline-Text der Zeitung mit dem Daumen, gibt eine Order über das Orderticket auf und öffnet die
+// bewertet je Gerät einen Offline-Text der Zeitung mit dem Daumen (am Handy angetippt, Größe und Lage geprüft), gibt eine Order über das Orderticket auf und öffnet die
 // Admin-Hauptseiten. Jeder Seitenfehler (pageerror) und jede
 // Konsolen-Fehlermeldung lässt den Test scheitern (Exit-Code 1).
 //
@@ -145,14 +145,45 @@ try {
         if (shown.trim() !== 'Wochenendausgabe') errors.push(`[${where}] Wochenendausgabe wird nicht angezeigt`);
         else log(`${dk}: Zeitung – Wochenendausgabe geöffnet`);
         // Daumen an den Offline-Texten der Ausgabe: Die Ausgabe entstand vor dem Serverstart, ihre Spuren kommen aus dem
-        // Spielstand (werkstatt.js). Auf dem Desktop einmal bewerten.
+        // Spielstand (werkstatt.js). Je Gerät einen noch nicht bewerteten Text mit einem echten Klick (am Handy: Tippen)
+        // bewerten; der Daumen muss sichtbar sein, groß genug zum Tippen (am Handy ≥ 32 px) und darf keinen Text verdecken.
         const thumbs = await page.evaluate(() => document.querySelectorAll('.pr-paper .trate [data-act="offRate"]').length);
         if (!thumbs) errors.push(`[${where}] keine Daumen an den Offline-Texten der Zeitung`);
-        else if (dk === 'desk') {
-          await page.evaluate(() => document.querySelector('.pr-paper .trate [data-act="offRate"]').click());
-          const thanks = await page.waitForFunction(() => [...document.querySelectorAll('.pr-paper .trate')].some((x) => x.textContent.includes('Danke')), null, { timeout: 8000 }).then(() => true).catch(() => false);
-          if (!thanks) errors.push(`[${where}] Bewertung eines Zeitungstextes ging nicht durch`);
-          else log(`${dk}: Zeitung – ${thumbs / 2} Texte mit Daumen, einer bewertet`);
+        else {
+          // Desktop und Handy sind derselbe Spieler: jedes Gerät nimmt einen anderen Text (eine Stimme je Text)
+          const boxes = page.locator('.pr-paper .trate:has([data-act="offRate"])');
+          const box = dk === 'phone' ? boxes.last() : boxes.first();
+          await box.scrollIntoViewIfNeeded().catch(() => {});
+          const geo = await box.evaluate((el) => {
+            const bs = [...el.querySelectorAll('[data-act="offRate"]')].map((b) => b.getBoundingClientRect());
+            const vis = bs.every((r) => r.width > 0 && r.height > 0) && getComputedStyle(el).visibility !== 'hidden';
+            // verdeckt der Daumen Text? Mitte jedes Knopfs muss den Knopf selbst treffen, und kein Textzeichen des
+            // Absatzes darf unter einem Knopf liegen
+            const oben = bs.every((r) => { const x = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!x?.closest('.trate'); });
+            const p = el.parentElement, rg = document.createRange(), ueber = [];
+            const walk = document.createTreeWalker(p, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (el.contains(n) || !n.textContent.trim() ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+            for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+              rg.selectNodeContents(n);
+              for (const t of rg.getClientRects()) for (const r of bs) if (t.left < r.right - 1 && t.right > r.left + 1 && t.top < r.bottom - 1 && t.bottom > r.top + 1) ueber.push(n.textContent.trim().slice(0, 30));
+            }
+            return { vis, oben, ueber, w: Math.min(...bs.map((r) => r.width)), h: Math.min(...bs.map((r) => r.height)) };
+          });
+          const minPx = dk === 'phone' ? 32 : 0;
+          if (!geo.vis) errors.push(`[${where}] Daumen der Zeitung nicht sichtbar`);
+          else if (geo.w < minPx || geo.h < minPx) errors.push(`[${where}] Daumen der Zeitung zu klein zum Tippen (${geo.w.toFixed(0)}×${geo.h.toFixed(0)} px, nötig ${minPx} px)`);
+          if (!geo.oben) errors.push(`[${where}] Daumen der Zeitung ist verdeckt`);
+          if (geo.ueber.length) errors.push(`[${where}] Daumen der Zeitung liegt über Text: ${geo.ueber.slice(0, 2).join(' / ')}`);
+          const rid = await box.getAttribute('data-rid');
+          const antwort = page.waitForResponse((r) => r.url().endsWith('/api/texte/bewertung') && r.request().method() === 'POST', { timeout: 8000 }).catch(() => null);
+          const knopf = box.locator('[data-act="offRate"]').first();
+          if (dk === 'phone') await knopf.tap({ timeout: 5000 }).catch((e) => errors.push(`[${where}] Daumen lässt sich nicht antippen: ${e.message.split('\n')[0]}`));
+          else await knopf.click({ timeout: 5000 }).catch((e) => errors.push(`[${where}] Daumen lässt sich nicht anklicken: ${e.message.split('\n')[0]}`));
+          const r = await antwort;
+          const thanks = r?.ok() && await page.waitForFunction((rid) => document.querySelector(`.pr-paper .trate[data-rid="${CSS.escape(rid)}"]`)?.textContent.includes('Danke'), rid, { timeout: 8000 }).then(() => true).catch(() => false);
+          if (!r) errors.push(`[${where}] Daumen schickt keine Bewertung (POST /api/texte/bewertung)`);
+          else if (!r.ok()) errors.push(`[${where}] Bewertung eines Zeitungstextes abgelehnt: ${r.status()} ${(await r.text().catch(() => '')).slice(0, 200)}`);
+          else if (!thanks) errors.push(`[${where}] Bewertung eines Zeitungstextes ging nicht durch`);
+          else log(`${dk}: Zeitung – ${thumbs / 2} Texte mit Daumen (${geo.w.toFixed(0)}×${geo.h.toFixed(0)} px), einer bewertet`);
         }
         await clean();
         await shot('zeitung');

@@ -39,6 +39,13 @@ export function initTextRate() {
       box.textContent = 'Danke!';
       box.classList.add('muted', 'small');
     } catch (err) {
+      // auf einem anderen Gerät oder in einer früheren Sitzung schon bewertet: Daumen ausblenden statt erneut anbieten
+      if (/schon bewertet/i.test(err.message ?? '')) {
+        rated.add(id);
+        box.textContent = 'Schon bewertet';
+        box.classList.add('muted', 'small');
+        return;
+      }
       toast(err.message, 'info');
       for (const x of box.querySelectorAll('button')) x.disabled = false;
     }

@@ -409,18 +409,36 @@ Orders, Stufe und XP, Depot). Schwellen in `hilfeTrifft`: passt nichts, ehrliche
 nächstliegenden Themen. Trefferquote mit 252 typischen Fragen aus allen Bereichen (Handeln, Instrumente,
 Kapitalmaßnahmen, Wirtschaft und Politik, Spielerfirma, Wettbewerb, Soziales, Werkzeuge und Infomonitor, dazu
 umgangssprachliche Fragen und 19 Fragen zu den Seiten des Infomonitors und zu Hebelprodukten;
-`corpus/c-spieler/hilfe-fragen.js`): **252/252 (100 %) unter den ersten drei Quellen, 247/252 (98,0 %) als bester
-Treffer**. Zum Vergleich: der Stand davor schaffte mit der alten Liste (233 Fragen) 231/233 (99,1 %) und 216/233
-(92,7 %), mit der neuen Liste 245/252 (97,2 %) und 226/252 (89,7 %). Die beiden früheren Ausreißer „Welche Seiten zeigt
-der Infomonitor?“ (jetzt Abschnitt „Seiten“ unter den ersten drei) und „Was kostet mich ein Turbo über Nacht?“ (jetzt
-Finanzierungskosten als bester Treffer) sind gelöst und in `gebiet-c.test.js` festgehalten. Nur unter den ersten drei,
-nicht vorn: „Wird meine Dividende versteuert?“, „Wie finanziere ich meine Firma vor dem Börsengang?“, „Wie installiere
-ich die App auf dem iPhone?“, „Wie bekomme ich die Rangliste auf den Infomonitor?“, „Darf ich Hebelprodukte im
-Clan-Fonds kaufen?“. Die Offline-Antwort (`coachHilfe.antwort`) besteht bei allen Treffern die Prüfung außer zwei
-Handbuchstellen, deren Text schon allein reißt (Datenquellen Energielage, Kursalarme); dort antwortet coach.js mit der
-schlichten Form. Neue Glossarbegriffe der ersten Runde: Aktiensplit, Zusammenlegung, Fusion, Erfolge, Posteingang,
-Direktnachricht, Fehler melden. 19 Fragen ohne Spielbezug (`HILFE_FREMD`: „Wie koche ich Nudeln?“, „Wie viele Beine hat
-eine Spinne?“ …) werden weiter abgelehnt.
+`corpus/c-spieler/hilfe-fragen.js`): **252/252 (100 %) unter den ersten drei Quellen, 252/252 (100 %) als bester
+Treffer** (Test: ≥ 99 % bzw. ≥ 97 %). Davor 252/252 und 247/252 (98,0 %); zum Vergleich der Stand davor mit der alten
+Liste (233 Fragen) 231/233 (99,1 %) und 216/233 (92,7 %), mit der neuen Liste 245/252 (97,2 %) und 226/252 (89,7 %).
+Die letzten fünf Ausreißer (nur unter den ersten drei) – „Wird meine Dividende versteuert?“, „Wie finanziere ich meine
+Firma vor dem Börsengang?“, „Wie installiere ich die App auf dem iPhone?“, „Wie bekomme ich die Rangliste auf den
+Infomonitor?“, „Darf ich Hebelprodukte im Clan-Fonds kaufen?“ – löst die zweite Runde mit allgemeinen Regeln:
+- **Titel deckt mehrere Fragewörter**: Je weiteres Wort der Frage, das (wörtlich oder als Synonym) im Titel einer Stelle
+  steht, zählt sie doppelt (`TITEL_DECKT`; Wörter mit Bindestrich wie „Clan-Fonds“ zählen einmal). Die genauere Stelle
+  („Hebelprodukte: …: Battles und Clan-Fonds“, „Finanzierung vor dem Börsengang“) schlägt den einzelnen Begriff.
+- **Synonyme mit Bindestrich zählen als Ganzes**: „App“ → „Home-Bildschirm-App“ trifft nicht mehr zusätzlich „home“ und
+  „bildschirm“ einzeln (vorher sammelte ein Synonym drei Treffer). Ebenso „Dividende“ → „Ex-Tag“.
+- **Eigener Synonym-Eintrag geht vor Präfix**: „Rangliste“ hat einen eigenen Eintrag und läuft nicht mehr zusätzlich über
+  „Rang“ → Karriererang.
+- **Wendung vor wörtlichem Titel**: Trägt eine Wendung die Frage, bekommt ihr Titel den Vorrang des ersten Titels (× 1,45),
+  nicht der wörtlich genannte Begriff. Neue Wendung Steuer („versteuert“, „besteuert“, „steuerfrei“, „Steuern zahlen“)
+  → Steuer/Abgeltungsteuer. Neues Synonym „installieren“ ↔ „hinzufügen“/„einrichten“.
+Festgehalten in `gebiet-c.test.js` mit eigenen Umformulierungen („Muss ich Kursgewinne versteuern?“, „Darf ich
+Hebelprodukte im Battle kaufen?“, „Kann ich die App auf Android installieren?“, „Zeigt der Infomonitor die Rangliste?“).
+
+**Auszüge aus Listen und Tabellen**: Handbuchabschnitte mit Liste oder Tabelle wurden vorher zu einem langen „Satz“
+ohne Satzende zusammengezogen; ein einzelner Listenpunkt mit Quellenangabe (echte Namen der Datenquellen) riss so den
+ganzen Auszug. Jetzt wird jeder Listenpunkt und jede Tabellenzeile ein eigener Satz („Zeile: Wert.“; eine Kopfzelle mit
+„…“ leitet ihre Spalte ein: „seit Kauf: meldet sich, wenn der Kurs …“), die Kopfzeile zählt nur als Kurztext. Der Auszug
+lässt die Quellenzeilen aus. Text: „Datenquellen der Energielage“ hat einen Satz ohne Namen dazu bekommen (welche Strom-
+und Gasdaten zugrunde liegen), „Kursalarme in Prozent“ sagt „zwei Alarme in Prozent“ statt „zwei Prozent-Alarme“
+(die Prüfung las das als Zahl in Worten). Damit besteht der Auszug **jeder** Hilfestelle (512) die Prüfung allein;
+`gebiet-c.test.js` prüft das für alle Stellen, coach.js braucht die schlichte Form nur noch als Rückfall.
+19 Fragen ohne Spielbezug (`HILFE_FREMD`) werden weiter abgelehnt. Neue Glossarbegriffe der ersten Runde: Aktiensplit, Zusammenlegung, Fusion, Erfolge, Posteingang,
+Direktnachricht, Fehler melden (Beispiele für `HILFE_FREMD`: „Wie koche ich Nudeln?“, „Wie viele Beine hat eine
+Spinne?“).
 
 Varianz (500 Texte, Beispieldaten aus `beispiel()`; die alten Vorlagen hatten je Fall genau eine Fassung). Alle Zwecke
 erreichen die Zielwerte: ≥ 90 % verschiedene Sätze, 0 Wiederholungen in Folge, 0 Ausfälle, 0 Prüfungsfehler.
@@ -454,9 +472,9 @@ Neue Zwecke (vorher feste Vorlage im Modul, je Fall eine Fassung):
 Was die Varianz gebracht hat: kurze Einzelsätze (Fragen, Schlusssätze, „Ruhige Woche“) an den Vorsatz gehängt, Namen
 und Daten (Firma, Thema, Aktenzeichen, Leitzins) in die Sätze gezogen, je Satz drei Bausteine mit 6–10 Fassungen statt
 eines Satzes mit zwei Auswahlstellen. `journal.erklaerung` scheiterte vorher 351-mal an „das das“ (doppeltes Wort);
-`mktProtokoll` an einer Zeichensetzung. `coachHilfe.antwort`: Auszüge, die schon allein die Prüfung reißen (echte
-Produktnamen in der Kalender-Anleitung, Datenquellen, Formeln), überspringt das Beispiel; im Spiel nimmt coach.js dafür
-weiterhin die schlichte Form „Dazu steht in der Hilfe …“.
+`mktProtokoll` an einer Zeichensetzung. `coachHilfe.antwort`: Sätze, die schon allein die Prüfung reißen (echte
+Produktnamen in der Kalender-Anleitung, Quellenangaben, Formeln), lässt der Auszug aus; reißt ein Auszug trotzdem,
+überspringt ihn das Beispiel, und coach.js nimmt die schlichte Form „Dazu steht in der Hilfe …“ (derzeit bei keiner Stelle).
 
 `gebiet-c.test.js` prüft für alle Zwecke des Gebiets den Zielwert 90 % (300 Beispiele), dazu Pflichtangaben der neuen
 Zwecke (Namen, Ränge, Firma, Investor …), keine Empfehlung/Prognose (`forbid.js`) bei Figuren und Porträt, „keine
@@ -796,6 +814,11 @@ Bedarf mit `[?krise:…]` absichern.
   wo `offId` gesetzt ist, und schickt `{id, text, gut}`; die Stimme sucht zuerst die Spur zur Kennung, dann wie bisher
   zum Text.
 - Eine Stimme je Text und Person; Spieler höchstens 20 Bewertungen je Stunde; Admin-Stimmen zählen dreifach.
+- **Handy**: Auf Touch-Geräten und schmalen Bildschirmen (`pointer: coarse` oder ≤ 760 px) sind die Daumen 36 × 36 px
+  groß, mit Abstand zum Text und deutlicher sichtbar (kein Hover). Meldet der Server „schon bewertet“ (anderes Gerät,
+  frühere Sitzung), blendet der Client die Daumen aus („Schon bewertet“) statt einer Fehlermeldung.
+  `scripts/smoke.mjs` prüft auf Desktop und iPhone-Größe: Daumen sichtbar, nicht verdeckt, über keinem Text, am Handy
+  ≥ 32 px; je Gerät wird ein anderer Text mit echtem Klick bzw. Tippen bewertet (Antwort von `POST /api/texte/bewertung`).
 - Jede Stimme gilt für alle Varianten der Spur. Faktor `(hoch + 3) / (runter + 3)`, begrenzt auf 0,3 … 1,6: schlecht
   bewertete Varianten kommen seltener, gut bewertete etwas öfter, ganz weg nur durch Abschalten.
 
