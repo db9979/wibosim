@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { REGISTRY, OffText } from './index.js';
 import { checkPurpose, ZIEL } from '../../scripts/offtext-check.mjs';
+import { strukturOk, strukturZiel, strukturText } from './struktur.js';
 import { LlmHub } from '../llmhub.js';
 import { parteiArtikel, parteiNomen } from './corpus/b-politik/parteien.js';
 import { programTpl } from '../polai.js';
@@ -31,11 +32,12 @@ test('Gebiet B: jeder Zweck liefert gültige Texte (feste Startwerte, keine offe
   }
 });
 
-test('Gebiet B: Varianz-Zielwerte für alle Zwecke (300 Beispiele je Zweck)', () => {
+test('Gebiet B: Varianz- und Satzbau-Zielwerte für alle Zwecke (300 Beispiele je Zweck)', () => {
   for (const id of VARIANZ) {
     const r = checkPurpose(id, 300, { ot: new OffText(), t0: T0 });
     assert.ok(r.distinct >= ZIEL.distinct, `${id}: nur ${(r.distinct * 100).toFixed(1)} % verschiedene Sätze`);
     assert.equal(r.inFolge, 0, id);
+    assert.ok(strukturOk(r.struktur, strukturZiel(id)), `${id}: Satzbau – ${strukturText(r.struktur)}`);
   }
 });
 

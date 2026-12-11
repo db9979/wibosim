@@ -9,7 +9,8 @@ export const GESCHICHTE = {
   'story.gruendung': {
     llm: 'story', label: 'Gründungsgeschichte einer Firma', len: [160, 900],
     check: { facts: (d) => JSON.stringify(d) },
-    vars: (d) => ({ stem: String(d.name ?? '').split(/\s+/)[0] }),
+    // Jahreszahl als Text, sonst setzt die Zahlformatierung einen Tausenderpunkt („2.006“)
+    vars: (d) => ({ stem: String(d.name ?? '').split(/\s+/)[0], year: d.year == null ? d.year : String(d.year) }),
     rules: {
       text: ['<anfang> <aufstieg> <heute>[?ipo: <boerse>]'],
       anfang: [
@@ -18,7 +19,16 @@ export const GESCHICHTE = {
         'Am Anfang von {name} stand {year} in {hq} eine Idee von {founders}: ein kleiner Betrieb, zunächst {origin}.',
         'Im Jahr {year} wurde in {hq} der Grundstein für {name} gelegt – von {founders}, damals {origin}.',
         '[Gegründet|Ins Leben gerufen] {year} in {hq} von {founders}, begann {name} [bescheiden|klein|ohne großes Kapital] – zunächst {origin}.',
-        'Wer heute auf {name} schaut, ahnt kaum, wie [bescheiden|klein|improvisiert] alles {year} in {hq} begann: {founders|cap} [starteten|wagten den Anfang] {origin}.',
+        'Wer heute auf {name} schaut, ahnt kaum, wie [bescheiden|klein|improvisiert] alles {year} in {hq} begann: Gegründet von {founders}, [startete|begann] das Haus {origin}.',
+        'Im Jahr {year} in {hq}: [Hier|Dort] wurde von {founders} der Grundstein für {name} gelegt – zunächst {origin}.',
+        'Es war {year}, als {name} in {hq} von {founders} [gegründet|aus der Taufe gehoben] wurde – [anfangs|zunächst|ganz am Anfang] {origin}.',
+        '[Bescheiden|Klein|Ohne viel Aufhebens] fing es an: {year} wurde {name} in {hq} von {founders} gegründet, zunächst {origin}.',
+        '[Die Wurzeln von {name} liegen|Seinen Ursprung hat {name}] in {hq}, wo das Unternehmen {year} von {founders} [gegründet|ins Leben gerufen] wurde – zunächst {origin}.',
+        'Seit {year} gibt es {name}: [Damals|In jenem Jahr] wurde in {hq} von {founders} [ein kleiner Betrieb|ein junges Unternehmen] gegründet, zunächst {origin}.',
+        'Aus einer [kleinen|bescheidenen] Gründung in {hq} ist {name} hervorgegangen: {year} wagte man den Schritt, angestoßen von {founders} – zunächst {origin}.',
+        'Gründungsjahr {year}, Gründungsort {hq}: [So steht es|So beginnt es] in der Chronik von {name}. Gegründet wurde das Haus von {founders}, zunächst {origin}.',
+        'Viel Kapital war nicht da, als {name} {year} in {hq} von {founders} gegründet wurde – zunächst {origin}.',
+        'Die Anfänge von {name} reichen ins Jahr {year} zurück: In {hq} wurde das Unternehmen von {founders} gegründet, zunächst {origin}.',
       ],
       aufstieg: ['<a1> <a2>'],
       a1: [
@@ -29,9 +39,11 @@ export const GESCHICHTE = {
         '[Wichtige Aufträge|Die ersten großen Aufträge|Treue Kunden] aus {hq} und dem Umland gaben [dem jungen Unternehmen|{stem}|der Gründung von {founders}] früh eine sichere Grundlage.',
       ],
       a2: [
+        '[Irgendwann|Später|Nach Jahren des Aufbaus] [übernahm eine neue Generation die Führung|rückte eine neue Generation an die Spitze] von {stem} – [mit neuen Ideen|mit frischem Blick|ohne die Wurzeln zu vergessen].',
         'Ein Generationswechsel an der Spitze von {stem} brachte [neue Ideen, ohne die alten Tugenden über Bord zu werfen|frischen Wind, ohne die Wurzeln in {hq} zu vergessen|neuen Schwung und eine klarere Ausrichtung].',
         '[Später|Mit den Jahren|Irgendwann] [kam die Marke {prod} hinzu|folgte die Marke {prod}], [die schnell zum Aushängeschild wurde|mit der {stem} weit über {hq} hinaus bekannt wurde].',
         '[Rückschläge blieben nicht aus|Nicht jede Idee zündete|Es gab auch Fehlschläge], doch [{stem} lernte daraus|{stem} fand immer wieder zurück in die Spur|der Kern des Geschäfts von {stem} blieb stabil].',
+        '[Größer|Bekannter] wurde {stem} [vor allem|nicht zuletzt] durch [eigene Entwicklungen|treue Kunden|einen langen Atem][, während der Sitz in {hq} blieb|].',
         'Mit wachsender Größe [kamen bei {stem} eigene Labore und Werkstätten hinzu|wurden die Abläufe bei {stem} professioneller|wuchs auch die Verantwortung von {stem} für die Region um {hq}].',
         '[Den Ruf von {stem}|Das Ansehen des Hauses aus {hq}] [prägten bald Verlässlichkeit und Qualität|machte vor allem die Nähe zu den Kunden aus|begründeten Sorgfalt und ein langer Atem].',
       ],

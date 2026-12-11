@@ -33,7 +33,8 @@ export const ZEITUNG = {
         // Kontext: laufender Faden bzw. Rückbezug zur eigenen Firma, sonst gelegentlich die Stimme einer Regionalzeitung
         { if: 'kx.faden | kx.bezug | kx.lokal.zeitung', t: '<a_{k}> [?kx.faden:<kx_faden>][?kx.bezug & !kx.faden:<kx_bezug>][?kx.lokal.zeitung & !kx.faden & !kx.bezug:<kx_zeitung_firma>]' },
       ],
-      kx_zeitung_firma: ['{kx.lokal.zeitung.nom|cap} [kommentiert|schreibt|meint] [zur Nachricht von|mit Blick auf|über] {f|akk}: „<kx_schlagzeile>“.', '{kx.lokal.zeitung.im|cap} [steht zu|liest man über] {f|akk}: „<kx_schlagzeile>“.'],
+      // Fall nach der Präposition: „von/zu“ verlangen den Dativ, „auf/über“ den Akkusativ
+      kx_zeitung_firma: ['{kx.lokal.zeitung.nom|cap} [kommentiert|schreibt|meint] [zur Nachricht von {f|dat}|mit Blick auf {f|akk}|über {f|akk}]: „<kx_schlagzeile>“.', '{kx.lokal.zeitung.im|cap} [steht zu {f|dat}|liest man über {f|akk}]: „<kx_schlagzeile>“.'],
       neutral: ['[Die Redaktion|Die Börsenzeitung] gibt die Angaben {f|gen} ohne eigene Bewertung wieder.', 'Eine Bewertung der Aktie {f|gen} ist damit nicht verbunden[ – die Redaktion berichtet nur|].', 'Was das für das Geschäft {f|gen} bedeutet, [lässt sich noch nicht beziffern|wird sich erst zeigen|bleibt abzuwarten].', '[In der Branche {sektor}|Bei {kunden}] wird die Nachricht [aufmerksam|genau|mit Interesse] verfolgt[ – eine Bewertung der Aktie ist damit nicht verbunden|].'],
       a_meilenstein: [
         '{f|nom} (Branche {sektor}) hat einen Meilenstein erreicht: {label}. <ms_{ms}> [Für das Firmenporträt gibt es dafür ein Abzeichen|Im Firmenporträt steht dafür jetzt ein Abzeichen][ – ein Erfolg, auf den man {ort} stolz ist|].',
@@ -91,7 +92,7 @@ export const ZEITUNG = {
       ],
       a_tochter: [
         { if: 'tochF', t: [
-          '{f|nom} [verkauft|trennt sich von] die Tochter {tochter}[ an {kaeufer}|]: [der Preis von {preis} fließt in die Firmenkasse|{kaeufer} zahlt {preis}|für {preis} wechselt die Firma den Besitzer]. [Die Firma konzentriert sich damit auf ihr Kerngeschäft|Damit wird {f|nom} schlanker|Der Verkauf war schon länger erwartet worden|Für die Belegschaft von {tochter} beginnt ein neues Kapitel].',
+          '{f|nom} [verkauft die Tochter|trennt sich von der Tochter] {tochter}[ an {kaeufer}|]: [der Preis von {preis} fließt in die Firmenkasse|{kaeufer} zahlt {preis}|für {preis} wechselt die Firma den Besitzer]. [Die Firma konzentriert sich damit auf ihr Kerngeschäft|Damit wird {f|nom} schlanker|Der Verkauf war schon länger erwartet worden|Für die Belegschaft von {tochter} beginnt ein neues Kapitel].',
           '[Verkauf einer Tochter|Abschied von einer Tochterfirma|Neuordnung bei {f|dat}]: {tochter} geht für {preis} an {kaeufer}. [In der Branche {sektor} wird der Schritt als Konzentration aufs Wesentliche gelesen|Das Geld stärkt die Kasse {f|gen}|Das Segment fällt damit aus den Konzernzahlen]; <neutral>',
         ] },
         { if: '!tochF', t: ['{meldung} [Die Firma konzentriert sich damit auf ihr Kerngeschäft|Damit wird {f|nom} schlanker]. <neutral>'] },

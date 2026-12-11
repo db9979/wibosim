@@ -4,6 +4,7 @@ import { nomen, liste } from '../../de.js';
 import { person } from '../gemeinsam/index.js';
 import { GRUPPEN_IDS, GRUPPE_NAMEN, VERBAND, ROLLEN, ORTE_GRUPPE, FORDERUNGEN, grundNomen, lageWort, stimmungsKlasse } from './figuren.js';
 import { dice, wochenFakten, TITEL } from './beispiele.js';
+import { reiheBeispiel } from '../gemeinsam/index.js';
 import { NPC_PARTIES, SECTORS } from '../../../world.js';
 import { mitKontext } from '../../kontext.js';   // Kontext kx: Wetter, Kalender, Lokales (Stimmen, Sprüche, Regionalzeitungen)
 
@@ -45,24 +46,33 @@ export const VOLK = {
   popWeek: {
     label: 'Stimmungsbericht der Woche', len: [120, 780],
     check: { facts: (d, v) => `${factsAll(d)} ${v.spanne}` },
+    /** Stimmungsreihe je Gruppe aus dem Spielstand (population.js history, ein Wert je Tag) */
+    reihen: (g) => {
+      const h = g.pop?.history ?? [];
+      if (h.length < 5) return null;
+      const ids = Object.keys(h.at(-1)?.mood ?? {});
+      return Object.fromEntries(ids.map((id) => [id, h.slice(-60).map((x) => x.mood?.[id]).filter(Number.isFinite)]));
+    },
     vars(f, h) {
       const gs = [...(f.gruppen ?? [])].sort((a, b) => b.stimmung - a.stimmung || a.id.localeCompare(b.id));
       const grp = (x, key) => {
         if (!x) return null;
         const neg = (x.gruende ?? []).find((r) => r.wirkung < 0), pos = (x.gruende ?? []).find((r) => r.wirkung > 0);
+        const fr = f.reihen?.[x.id]?.length >= 5 ? h.de.reihenFakten(f.reihen[x.id]) : null;
         return { id: x.id, g: gruppeVar(h, x.id, key), stimmung: x.stimmung, chg: x.veraenderung, veraendert: !!x.veraenderung, plus: x.veraenderung > 0, lage: lageWort(x.stimmung),
+          f: fr, hoch: (fr?.hochTage ?? 0) >= 7, tief: (fr?.tiefTage ?? 0) >= 7,
           grundNeg: neg ? grundNomen(neg.grund) : null, grundPos: pos ? grundNomen(pos.grund) : null };
       };
       const best = grp(gs[0], 'best'), worst = grp(gs.at(-1), 'worst');
       const m = [...(f.gruppen ?? [])].filter((x) => Math.abs(x.veraenderung) >= 3).sort((a, b) => Math.abs(b.veraenderung) - Math.abs(a.veraenderung))[0];
       const mover = m && m.id !== best?.id && m.id !== worst?.id ? grp(m, 'mover') : null;
-      return { best, worst, mover, krise: !!f.haushaltskrise, worstNeg: (worst?.stimmung ?? 50) < 45, bestPos: (best?.stimmung ?? 50) >= 55, spanne: (best?.stimmung ?? 0) - (worst?.stimmung ?? 0) };
+      return { best, worst, mover, krise: !!f.haushaltskrise, fakt: !!(best?.hoch || worst?.tief), worstNeg: (worst?.stimmung ?? 50) < 45, bestPos: (best?.stimmung ?? 50) >= 55, spanne: (best?.stimmung ?? 0) - (worst?.stimmung ?? 0) };
     },
     rules: {
       text: [
-        '<einstieg> <grund_worst> [?65:<grund_best>] [?mover:<mover>] <hintergrund> [?30:<ausblick>]',
-        '<einstieg> [?mover:<mover>] <grund_worst> <hintergrund>',
-        '<hintergrund_vorn> <einstieg> <grund_worst> [?55:<grund_best>]',
+        '<einstieg> [?fakt:<gruppe_fakt>] <grund_worst> [?65:<grund_best>] [?mover:<mover>] <hintergrund> [?30:<ausblick>]',
+        '<einstieg> [?mover:<mover>] <grund_worst> [?fakt:<gruppe_fakt>] <hintergrund>',
+        '<hintergrund_vorn> <einstieg> [?fakt:<gruppe_fakt>] <grund_worst> [?55:<grund_best>]',
         '<einstieg> <grund_worst> [?70:<grund_best>] <hintergrund>',
         // Kontext: Einstieg aus Kalender und Wetter, ein Stück Lokalkolorit (Straßenstimme, Redensart, Regionalzeitung)
         { if: 'kx.auftakt | kx.lokal.eins', w: 2, t: [
@@ -70,6 +80,12 @@ export const VOLK = {
           '<einstieg> [?mover:<mover>] <grund_worst> [?kx.lokal.eins:<kx_lokal>]',
         ] },
       ],
+      // Zahlen erzählen aus der Stimmungsreihe (population.js history): so zufrieden/unzufrieden wie seit … nicht
+      gruppe_fakt: [
+        { if: 'best.hoch', t: ['[So zufrieden waren {best.g|nom} seit {best.f.hochTage} Tagen nicht|Einen höheren Wert hatten {best.g|nom} zuletzt vor {best.f.hochTage} Tagen|Für {best.g|akk} ist das der beste Stand seit {best.f.hochTage} Tagen][ – <gf_nach>|].'] },
+        { if: 'worst.tief', t: ['[So unzufrieden waren {worst.g|nom} seit {worst.f.tiefTage} Tagen nicht|Einen tieferen Wert hatten {worst.g|nom} zuletzt vor {worst.f.tiefTage} Tagen|Für {worst.g|akk} ist das der schlechteste Stand seit {worst.f.tiefTage} Tagen][ – <gf_nach>|].'] },
+      ],
+      gf_nach: ['ein Ausschlag, der auffällt', 'das zeigt die Reihe der täglichen Werte', 'ein Wert, den die Parteien genau lesen werden', 'eine deutliche Bewegung'],
       wv: ['zur Vorwoche', 'gegenüber der Vorwoche', 'im Wochenvergleich', 'binnen einer Woche', 'seit der letzten Auswertung'],
       chg_best: [{ if: 'best.veraendert', t: ' ({best.chg|signed:0} <wv>)' }, { if: '!best.veraendert', t: [' (wie in der Vorwoche)', ' (unverändert zur Vorwoche)', ' (ohne Veränderung)'] }],
       chg_worst: [{ if: 'worst.veraendert', t: ' ({worst.chg|signed:0} <wv>)' }, { if: '!worst.veraendert', t: [' (wie in der Vorwoche)', ' (keine Veränderung zur Vorwoche)', ' (stabil)'] }],
@@ -145,7 +161,12 @@ export const VOLK = {
         '[Ob sich das bis zur nächsten Woche ändert|Wie lange diese Verteilung hält|Ob {worst.g|nom} bald wieder aufholen|Ob {best.g|nom} vorn bleiben], [ist offen|bleibt abzuwarten|wird sich zeigen] – [viel hängt an den Preisen|die Konjunktur gibt den Takt vor|das Parlament hat es mit in der Hand|auch neue Gesetze können das Bild drehen].',
       ],
     },
-    beispiel: mitKontext('popWeek', (i) => wochenFakten(i)),
+    beispiel: mitKontext('popWeek', (i) => {
+      const f = wochenFakten(i);
+      if (i % 3) return f;
+      const d = dice(i, 'reihe');
+      return { ...f, reihen: Object.fromEntries(f.gruppen.map((x) => [x.id, reiheBeispiel(d.r, x.stimmung, x.veraenderung / 3, 20, 4).map((v) => Math.round(v))])) };
+    }),
   },
 
   // ==================================================================== Reportage „Stimmung in Wiborien“ (je Gruppe ein Absatz)
@@ -364,6 +385,7 @@ export const VOLK = {
         '<einstieg> [?w1:<wander_{w1.art}@w1>] [?w2:<wander_{w2.art}@w2>] [?reg:<regierung>] [?w3:<wander_{w3.art}@w3>] [?!w1:<ruhig>]',
       ],
       phase: [{ if: 'start', t: ['Zum Auftakt des Wahlkampfs', 'Pünktlich zum Auftakt des Wahlkampfs', 'Mit dem Auftakt des Wahlkampfs', 'Gleich zum Auftakt des Wahlkampfs'] }, { if: '!start', t: ['Kurz vor der Wahl', 'Wenige Tage vor der Wahl', 'Auf der Zielgeraden vor der Wahl', 'Unmittelbar vor der Wahl'] }],
+      phase_kl: [{ if: 'start', t: ['zum Auftakt des Wahlkampfs', 'pünktlich zum Auftakt des Wahlkampfs', 'gleich zum Auftakt des Wahlkampfs'] }, { if: '!start', t: ['kurz vor der Wahl', 'wenige Tage vor der Wahl', 'auf der Zielgeraden', 'unmittelbar vor der Wahl'] }],
       einstieg: [
         { if: 'b', t: [
           '<phase> sieht {inst|nom} die {a.partei} bei {a.anteil} und die {b.partei} bei {b.anteil}.',
@@ -371,21 +393,31 @@ export const VOLK = {
           '<phase> [veröffentlicht|meldet|präsentiert] {inst|nom} neue Zahlen: {a.partei} {a.anteil}, {b.partei} {b.anteil}.',
           '<phase> ist das Rennen [eröffnet|in vollem Gang|offen]: {inst|nom|cap} misst die {a.partei} bei {a.anteil}, die {b.partei} bei {b.anteil}.',
           '<phase> [führt|steht vorn] die {a.partei} – {inst|nom} sieht sie bei {a.anteil}, die {b.partei} [kommt auf|liegt bei] {b.anteil}.',
+          'Die {a.partei} bei {a.anteil}, die {b.partei} bei {b.anteil}: So [sieht|misst] {inst|nom} die Lage <phase_kl>.',
+          'Die {a.partei} [liegt|steht] <phase_kl> vorn – {a.anteil} laut {inst|dat}, die {b.partei} [folgt mit|kommt auf] {b.anteil}.',
+          'Neue Zahlen <phase_kl>: {inst|nom|cap} [sieht|misst] die {a.partei} bei {a.anteil} und die {b.partei} bei {b.anteil}.',
+          '[Vorn liegt|An der Spitze steht|Die Nase vorn hat] <phase_kl> die {a.partei} mit {a.anteil}; die {b.partei} [folgt mit|kommt auf] {b.anteil}[ – so {inst|nom}|].',
+          'Laut {inst|dat} [kommt|liegt] die {a.partei} <phase_kl> auf {a.anteil}, die {b.partei} auf {b.anteil}.',
+          'Wer <phase_kl> [auf die Zahlen|auf die Umfragen] schaut, sieht die {a.partei} mit {a.anteil} vor der {b.partei} mit {b.anteil}[ – so {inst|nom}|].',
+          '[Das Rennen|Der Wettstreit|Das Kräftemessen] <phase_kl>: {a.partei} {a.anteil}, {b.partei} {b.anteil}[, gemessen von {inst|dat}|].',
         ] },
-        { if: '!b & a', t: ['<phase> sieht {inst|nom} die {a.partei} vorn mit {a.anteil}.', '<phase> führt laut {inst|dat} die {a.partei} mit {a.anteil}.'] },
-        { if: '!a', t: ['<phase> gibt es noch keine belastbaren Zahlen der Institute.'] },
+        { if: '!b & a', t: ['<phase> sieht {inst|nom} die {a.partei} vorn mit {a.anteil}.', '<phase> führt laut {inst|dat} die {a.partei} mit {a.anteil}.', 'Die {a.partei} führt <phase_kl> mit {a.anteil}[ – so {inst|nom}|].', 'Laut {inst|dat} liegt die {a.partei} <phase_kl> vorn: {a.anteil}.', 'Die {a.partei} bei {a.anteil}: [So sieht|So misst] {inst|nom} die Lage <phase_kl>.'] },
+        { if: '!a', t: ['<phase> gibt es noch keine belastbaren Zahlen der Institute.', 'Noch fehlen <phase_kl> belastbare Zahlen der Institute.', 'Belastbare Umfragen gibt es <phase_kl> noch nicht.'] },
       ],
       reg_wer: ['Die Regierungsparteien ({reg.parteien})', 'Die Regierungsfraktionen ({reg.parteien})', 'Die Parteien der Regierung ({reg.parteien})', 'Die Parteien im Regierungslager ({reg.parteien})'],
       reg_wert: ['bringen es zusammen auf {reg.anteil}', 'liegen gemeinsam bei {reg.anteil}', 'kommen zusammen auf {reg.anteil}', 'stehen gemeinsam bei {reg.anteil}', 'erreichen zusammen {reg.anteil}', 'landen bei {reg.anteil}', 'halten {reg.anteil}'],
       reg_chg: [', {reg.veraenderung} gegenüber {vergleich}', ' – {reg.veraenderung} im Vergleich mit {vergleich}', '; gemessen an {vergleich} sind das {reg.veraenderung}', ' ({reg.veraenderung} gegenüber {vergleich})'],
       reg_dazu: ['', ' – <reg_deut>'],
       reg_deut: ['Jubel löst das nicht aus', 'in den Fraktionen wird gerechnet', 'die Spitzen geben sich trotzdem gelassen', 'eine Mehrheit ist das nicht', 'für eine eigene Mehrheit reicht das nicht', 'das sorgt für Nervosität in den Fraktionen', 'die Opposition wittert ihre Chance', 'die Regierung wird das genau lesen', 'ein klares Signal ist das nicht'],
-      regierung: ['<reg_wer> <reg_wert>[?regChg:<reg_chg>]<reg_dazu>.'],
+      reg_wer2: ['die Regierungsparteien ({reg.parteien})', 'die Regierungsfraktionen ({reg.parteien})', 'die Parteien der Regierung ({reg.parteien})', 'die Parteien im Regierungslager ({reg.parteien})'],
+      regierung: ['<reg_wer> <reg_wert>[?regChg:<reg_chg>]<reg_dazu>.', '[Zusammen|Gemeinsam] [kommen|landen] <reg_wer2> auf {reg.anteil}[?regChg:<reg_chg>]<reg_dazu>.', 'Und die Regierung? <reg_wer> <reg_wert>[?regChg:<reg_chg>]<reg_dazu>.', 'Für <reg_wer2> [stehen|stehen zusammen] {reg.anteil} zu Buche[?regChg:<reg_chg>]<reg_dazu>.'],
       wander_weg: [
         'Unzufrieden sind vor allem {x.g|nom} (Stimmung {x.mood} von 100) – ein Teil von ihnen wandert von der {x.from} zur {x.to}.',
+        'Von der {x.from} zur {x.to} [wandern|wechseln] [Teile|manche] {x.g|gen} – ihre Stimmung liegt bei {x.mood} von 100.',
+        'Die {x.to} [gewinnt|holt] bei {x.g|dat} [Boden|Stimmen] – auf Kosten der {x.from}; die Stimmung dort: {x.mood} von 100.',
         'Bei {x.g|dat} (Stimmung {x.mood} von 100) [bröckelt|wackelt|schwindet] die Unterstützung: Ein Teil wandert von der {x.from} zur {x.to}.',
         '{x.g|nom|cap} {x.g|num:kehrt:kehren} der {x.from} [teilweise|zum Teil|in Teilen] den Rücken und {x.g|num:wendet:wenden} sich der {x.to} zu – die Stimmung liegt dort bei {x.mood} von 100.',
-        'Der Unmut {x.g|gen} (Stimmung {x.mood} von 100) [kostet|schadet] die {x.from} – davon [profitiert|zehrt] die {x.to}.',
+        'Der Unmut {x.g|gen} (Stimmung {x.mood} von 100) [kostet die {x.from}|schadet der {x.from}] – davon [profitiert|zehrt] die {x.to}.',
         '[Bewegung gibt es|Es bewegt sich etwas] bei {x.g|dat}: Mit einer Stimmung von {x.mood} von 100 [wandern|wechseln] [viele|manche|nicht wenige] von der {x.from} zur {x.to}.',
       ],
       wander_wegohne: [

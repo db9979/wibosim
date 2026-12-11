@@ -569,7 +569,7 @@ function lageAusSpiel(g, mem, id, data, ctx) {
   } catch { heute = null; }
   const cfg = KONTEXT_ZWECKE[id] ?? {};
   return { mem, now, tz: g.cfg?.timezone ?? ctx.tz, turbo, day: g.day, saison, wahlwoche, firmen, heute,
-    ich: cfg.ich && ctx.spieler ? ichFakten(g, ctx.spieler, data) : null, seed: `${id}|${ctx.key ?? ''}|${g.day ?? ''}` };
+    ich: cfg.ich && (ctx.spieler ?? ctx.player) ? ichFakten(g, ctx.spieler ?? ctx.player, data) : null, seed: `${id}|${ctx.key ?? ''}|${g.day ?? ''}` };
 }
 
 /**

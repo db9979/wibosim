@@ -111,6 +111,14 @@ const SUMMARY_RULES = {
     '[Lagebild|Tageslage|Überblick|Stand] für Handelstag {day} der Saison {season}[?phaseTxt:, {phaseTxt}]: <lage_kern>[?szen:; im Spiel läuft das Szenario „{szen}“].',
     'Handelstag {day}, Saison {season}[?phaseTxt: – {phaseTxt}][?szen:, Szenario „{szen}“]: <lage_kern>.',
     'Saison {season}, Tag {day}[?phaseTxt: ({phaseTxt})]: <lage_kern>[?szen:; Szenario „{szen}“ aktiv].',
+    'Zum Handelstag {day} der Saison {season}[?phaseTxt: ({phaseTxt})] meldet der Leitstand: <lage_kern>[?szen:; Szenario „{szen}“ läuft].',
+    'Kurz zur Lage an Tag {day} der Saison {season}[?phaseTxt:, {phaseTxt}]: <lage_kern>[?szen:; im Spiel läuft „{szen}“].',
+    'Ein Blick auf den Leitstand an Handelstag {day} (Saison {season}[?phaseTxt:, {phaseTxt}]): <lage_kern>[?szen:; Szenario „{szen}“ aktiv].',
+    'Die Zusammenfassung für Tag {day} der Saison {season}[?phaseTxt: – {phaseTxt}][?szen:, Szenario „{szen}“]: <lage_kern>.',
+    'Was der Leitstand an Tag {day} sieht[?phaseTxt: ({phaseTxt}, Saison {season})][?!phaseTxt: (Saison {season})]: <lage_kern>[?szen:; Szenario „{szen}“ läuft mit].',
+    'Heute ist Handelstag {day} der Saison {season}[?phaseTxt:, {phaseTxt}][?szen:, mit dem Szenario „{szen}“] – <lage_kern>.',
+    'Aus dem Leitstand, Saison {season}, Handelstag {day}[?phaseTxt: ({phaseTxt})]: <lage_kern>[?szen:; Szenario „{szen}“ aktiv].',
+    'Lage zum Tag {day}[?phaseTxt: ({phaseTxt})] in Saison {season}: <lage_kern>[?szen:; das Szenario „{szen}“ läuft].',
   ],
   lage_kern: [
     { if: 'alarm', t: [

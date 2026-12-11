@@ -7,10 +7,15 @@
 //   offRender(g, id, daten, ctx) – dasselbe, ohne dass g.offtext existieren muss (Tests mit Attrappen)
 // null heißt: kein Text bestand die Prüfung → das Modul nimmt seine alte Notvorlage.
 //
+// Zahlen erzählen: daten.reihen = {name: Zeitreihe} (vom Modul oder über def.reihen(g, daten) hier angereichert) ergibt
+// v.fakten.name = {hochTage, tiefTage, serie, abstandRekord, vergleichVorperiode, …} (de.js reihenFakten); der Bestand
+// fragt sie wie jede Variable ab ({fakten.wibo.hochTage|tage}, Bedingung `fakten.wibo.serie>=3`).
+// Persönliche Texte: ctx.player (Spieler-Id) – das Gedächtnis je Spieler meidet Sätze und Eröffnungen, die er schon las.
+//
 // Ablauf je Text: Variablen (vars des Zwecks) → Regel „text“ (und „titel“, Felder) → Feinschliff (de.js) →
 // Prüfung (check.js) → Wiederholungsschutz (gleiche bzw. sehr ähnliche Sätze wie zuletzt → neuer Versuch).
 // Nach der Annahme wandern die gewählten Alternativen und Sätze ins Gedächtnis (Memory, persistiert in meta.offtext).
-import { Memory, Session, fnv, rng, stable, repeatScore, feinschliff, compile, SIMILAR } from './engine.js';
+import { Memory, PlayerMemory, Session, fnv, rng, stable, repeatScore, feinschliff, compile, openHash, SIMILAR } from './engine.js';
 import { textIssue } from './check.js';
 import * as de from './de.js';
 import { AREAS, SHARED } from './corpus/index.js';
@@ -31,10 +36,15 @@ export const llmPurposeOf = (id) => REGISTRY.get(id)?.def.llm ?? String(id).spli
 export const purposes = () => [...REGISTRY.keys()];
 
 /** Tageszeit-Merkmale aus der Uhrzeit (Zeitzone des Spiels) */
+const STUNDE_FMT = new Map();   // Zeitzone → Formatierer (das Anlegen ist teuer)
 export function timeVars(now, tz = 'Europe/Berlin') {
   if (!Number.isFinite(now)) return {};
   let h = 12;
-  try { h = Number(new Intl.DateTimeFormat('de-DE', { hour: 'numeric', hourCycle: 'h23', timeZone: tz }).formatToParts(new Date(now)).find((x) => x.type === 'hour')?.value); } catch { h = NaN; }
+  try {
+    let f = STUNDE_FMT.get(tz);
+    if (!f) { f = new Intl.DateTimeFormat('de-DE', { hour: 'numeric', hourCycle: 'h23', timeZone: tz }); if (STUNDE_FMT.size < 20) STUNDE_FMT.set(tz, f); }
+    h = Number(f.formatToParts(new Date(now)).find((x) => x.type === 'hour')?.value);
+  } catch { h = NaN; }
   if (!Number.isFinite(h)) h = new Date(now).getUTCHours();
   const tageszeit = h < 5 ? 'nachts' : h < 11 ? 'morgens' : h < 14 ? 'mittags' : h < 18 ? 'nachmittags' : h < 23 ? 'abends' : 'nachts';
   return { stunde: h, tageszeit, [tageszeit]: true };
@@ -53,17 +63,21 @@ export class OffText {
   /** @param {object} sv gespeicherter Stand (snapshot) */
   constructor(sv = null) {
     this.memo = new Memory(sv?.memo);
+    this.players = new PlayerMemory(sv?.pl);  // Spieler-Id → gelesene Sätze und Eröffnungen (persönliche Texte)
     this.count = { ...(sv?.count ?? {}) };    // Zweck → Zahl der Texte (Teil des Startwerts)
     this.st = { ...(sv?.st ?? {}) };          // Zweck → {n, rep, sim, extra, fail, issues{}, at}
     this.kontext = new Gedaechtnis(sv?.kontext);   // Geschichte, Serien, Marotten der Figuren (kontext.js)
   }
-  snapshot() { return { v: 1, memo: this.memo.snapshot(), count: this.count, st: this.st, kontext: this.kontext.snapshot() }; }
+  snapshot() { return { v: 1, memo: this.memo.snapshot(), count: this.count, st: this.st, kontext: this.kontext.snapshot(), pl: this.players.snapshot() }; }
+  /** Gedächtnis eines gelöschten Spielers entfernen (privacy.js scrubAfterDelete) */
+  forgetPlayer(id) { return this.players.forget(id); }
 
   has(id) { return REGISTRY.has(id); }
 
   /**
    * Text für einen Zweck erzeugen. ctx: {day, key (eigener Schlüssel statt der Daten), seed (fester Startwert, ohne
-   * Zähler), now, tz, memo: false (ohne Gedächtnis, rein), tries}. Liefert {text, title?, …felder, by} oder null.
+   * Zähler), now, tz, memo: false (ohne Gedächtnis, rein), tries, player (Spieler-Id bei Texten, die ein Spieler selbst
+   * liest: meidet, was er schon gelesen hat)}. Liefert {text, title?, …felder, by} oder null.
    */
   render(id, data = {}, ctx = {}) {
     const reg = REGISTRY.get(id);
@@ -84,16 +98,24 @@ export class OffText {
     const st = memo ? (this.st[id] ??= { n: 0, rep: 0, sim: 0, extra: 0, fail: 0, issues: {}, at: 0 }) : null;
     const [min, max] = def.len ?? [0, 0];
     const tries = Math.max(1, ctx.tries ?? def.tries ?? TRIES);
+    const pid0 = ctx.player ?? ctx.spieler;   // Spieler-Id (beide Namen sind gleichwertig)
+    const pid = memo && pid0 != null && pid0 !== '' ? String(pid0) : null;
+    const player = pid ? { mem: this.players, id: pid } : null;
+    // zuletzt verwendete Eröffnungen: je Zweck und (persönliche Texte) je Spieler
+    const opens = memo ? new Set([...memo.openings(id), ...(pid ? this.players.openings(pid) : [])]) : null;
     let best = null;
+    const zeit = timeVars(ctx.now, ctx.tz);
     for (let a = 0; a < tries; a++) {
       const rand = rng(base + a * 7919);
-      const s = new Session({ rules, v: {}, rand, memo, where: id, tune });
+      const s = new Session({ rules, v: {}, rand, memo, where: id, tune, opens });
       let out;
       try {
         const h = helpers(s, id);
-        s.v = { ...timeVars(ctx.now, ctx.tz), ...data, ...(def.vars ? def.vars(data, h, ctx) : {}) };
+        s.v = { ...zeit, ...data, fakten: faktenAus(data.reihen), ...(def.vars ? def.vars(data, h, ctx) : {}) };
         for (const f of def.vorab ?? []) s.v[f] = feinschliff(s.rule(f));   // vorab gerenderte Teile ({zitat} im Text)
+        s.track = true;   // Eröffnungs-Schutz: nur der Haupttext zählt
         let raw = s.rule('text');
+        s.track = false;
         // freigegebene Lern-Bausteine: Zwecke ohne eigene Stelle <lernbar> bekommen sie manchmal als Schlusssatz
         const lp = wk?.anhang?.(id, def) ?? 0;   // Wahrscheinlichkeit in Prozent (0 = kein Anhang)
         if (lp > 0) raw = `${raw} ${s.seq(compile(`[?${Math.min(100, Math.round(lp))}:<lernbar>]`, `${id}/+lernbar`))}`;
@@ -105,17 +127,20 @@ export class OffText {
         continue;
       }
       const chk = { min, max, forbid: def.check?.forbid, noDigits: def.check?.noDigits, real: def.check?.real, allow: def.check?.allow,
-        facts: def.check?.facts === false ? null : def.check?.facts ? def.check.facts(data, s.v) : null };
+        facts: def.check?.facts === false ? null : def.check?.facts ? `${def.check.facts(data, s.v)} ${zahlenAus(s.v.fakten)} ${s.derived.join(' ')}` : null };
       let issue = textIssue(out.text, chk);
       if (!issue && out.title != null) issue = textIssue(out.title, { forbid: chk.forbid, real: chk.real, allow: chk.allow, max: def.titleMax ?? 160 });
       for (const f of def.felder ?? []) if (!issue) issue = textIssue(out[f], { forbid: chk.forbid, real: chk.real, allow: chk.allow, max: def.fieldMax?.[f] ?? 400 });
       if (issue) { if (st) note(st, issue); continue; }
       const all = [out.text, ...(def.felder ?? []).filter((f) => def.repeatFields?.includes(f)).map((f) => out[f])].join('\n');
-      const rep = repeatScore(all, memo, id);
-      // gleiche Sätze wie in den letzten Texten wiegen schwer, ältere Wiederholungen und sehr ähnliche Sätze leichter
-      const score = rep.exact * 10 + rep.older * 2 + Math.max(0, rep.maxSim - SIMILAR + 0.001) * 5;
-      if (!best || score < best.score) best = { out, s, rep, score, a };
-      if (score === 0) break;
+      const rep = repeatScore(all, memo, id, player);
+      const open = openHash(out.text);
+      const openRep = !!(opens && open && opens.has(open));
+      // gleiche Sätze wie in den letzten Texten wiegen schwer, schon vom Spieler gelesene und ältere Wiederholungen und sehr
+      // ähnliche Sätze leichter; eine wiederholte Eröffnung kostet wenig (höchstens ein zusätzlicher Versuch)
+      const score = rep.exact * 10 + rep.spieler * 4 + rep.older * 2 + Math.max(0, rep.maxSim - SIMILAR + 0.001) * 5 + (openRep ? 0.5 : 0);
+      if (!best || score < best.score) best = { out, s, rep, score, a, open };
+      if (score === 0 || (a >= 1 && score < 1)) break;
     }
     if (!best) {
       if (st) { st.fail++; st.at = ctx.now ?? st.at; }
@@ -126,6 +151,8 @@ export class OffText {
     if (memo) {
       for (const p of best.s.picks) memo.pick(p.site, p.i, p.keep);
       memo.addSentences(id, best.rep.sents, ctx.day);
+      memo.addOpening(id, best.open);
+      if (pid) this.players.add(pid, best.rep.sents, best.open);
       this.count[id] = n + 1;
       st.n++; st.extra += best.a;
       if (best.rep.exact) st.rep++;
@@ -165,6 +192,14 @@ function marotte(mem, kx, seed) {
   return i < 0 ? null : { t: f.marotten[i], i };
 }
 
+/** Fakten je Zeitreihe (de.js reihenFakten): daten.reihen = {name: [Werte, älteste zuerst]} → v.fakten.name */
+function faktenAus(reihen) {
+  if (!reihen || typeof reihen !== 'object') return {};
+  return Object.fromEntries(Object.entries(reihen).map(([k, r]) => [k, de.reihenFakten(r)]));
+}
+/** Zahlen der Fakten als Text für die Zahlenprüfung */
+const zahlenAus = (f) => (f && Object.keys(f).length ? JSON.stringify(f).replace(/\./g, ',') + JSON.stringify(f) : '');
+
 function note(st, issue) {
   const k = String(issue).replace(/: .*/, '').slice(0, 60);
   st.issues[k] = (st.issues[k] ?? 0) + 1;
@@ -197,6 +232,14 @@ export function offRender(g, id, data, ctx = {}) {
   try {
     const ot = g?.offtext ?? shared;
     const c = { day: g?.day, now: g?.clock?.now?.() ?? undefined, tz: g?.cfg?.timezone, ...ctx };
+    // Spieler-Id: ctx.player (Gedächtnis je Spieler) und ctx.spieler (Kontext, persönlicher Bezug) meinen dasselbe
+    const pid = ctx.player ?? ctx.spieler;
+    if (pid != null) { c.player = pid; c.spieler = pid; }
+    // Datenanreicherung: Zeitreihen aus dem Spielstand (Kurse, Indizes, Konjunktur), wenn der Zweck sie anfordert
+    const def = REGISTRY.get(id)?.def;
+    if (g && def?.reihen && data && !data.reihen) {
+      try { const r = def.reihen(g, data); if (r && Object.keys(r).length) data = { ...data, reihen: r }; } catch { /* ohne Reihen */ }
+    }
     // Kontext (kontext.js) in die Daten mischen – nur für Zwecke mit Kontext und nur, wenn die Daten keinen mitbringen
     if (KONTEXT_ZWECKE[id] && data?.kx === undefined) {
       let kx = null;

@@ -244,7 +244,7 @@ export const BUEHNE = {
       vh_zus: ['dafür steht diese Regierung', 'an diesen Vorhaben messen Sie uns', 'mit klarer Finanzierung', 'zügig und gründlich', 'das haben wir vereinbart'],
       regsub: [{ if: 'koal', t: ['die Koalition aus {pn|dat}', 'diese Koalition aus {pn|dat}', 'das Bündnis aus {pn|dat}'] }, { if: '!koal', t: ['{p0|nom}', 'die Regierung {p0|gen}', 'diese Regierung {p0|gen}'] }],
       haushalt: [
-        '[Auch für|Gerade für|Für] <regsub> gilt: [Solide Finanzen bleiben der Maßstab|Jeder Euro wird zweimal umgedreht|Ausgaben brauchen eine Deckung|Der Haushalt ist kein Selbstbedienungsladen|Wir wirtschaften mit Augenmaß] – die Schulden [liegen|stehen] bei {spct} des BIP[?rating:, die Bonität bei {rating}][, <hh_zus>|].',
+        '[Auch für|Gerade für|Für] <regsub:akk> gilt: [Solide Finanzen bleiben der Maßstab|Jeder Euro wird zweimal umgedreht|Ausgaben brauchen eine Deckung|Der Haushalt ist kein Selbstbedienungsladen|Wir wirtschaften mit Augenmaß] – die Schulden [liegen|stehen] bei {spct} des BIP[?rating:, die Bonität bei {rating}][, <hh_zus>|].',
         'Die Schulden [liegen|stehen] bei {spct} des BIP[?rating:, die Bonität bei {rating}], und <regsub> [wird daran nichts ändern, ohne gegenzufinanzieren|wird jede Ausgabe prüfen|macht keine Schulden ohne Plan|hält das Geld der Steuerzahler zusammen|setzt Prioritäten statt Gießkanne][ – <hh_zus>|].',
         '[Dabei behalten wir den Haushalt im Blick|Solide Finanzen bleiben unser Maßstab|Wir wirtschaften mit Augenmaß|Jeder Euro wird zweimal umgedreht|Wir verteilen nur, was da ist]: Die Schulden [liegen|stehen] bei {spct} des BIP[?rating:, die Bonität bei {rating}] – <wir_{stil}>.',
       ],
@@ -361,7 +361,7 @@ export const BUEHNE = {
       mv_zus: ['und das zu Recht', 'die Menschen haben genug', 'das ist keine Momentaufnahme', 'die Wählerinnen und Wähler haben ihr Urteil gesprochen', 'das wissen Sie selbst'],
       gruppe: [
         '{gn|nom|cap} {gn|num:ist:sind} so unzufrieden wie lange nicht – [die Stimmung liegt bei {stimmung} von 100|{stimmung} von 100 Punkten, so die jüngste Auswertung|nur {stimmung} von 100 Punkten][ – <gr_zus>|].',
-        '[Fragen Sie|Schauen Sie auf|Reden Sie mit] {gn|akk}: [Stimmung {stimmung} von 100|{stimmung} von 100 Punkten bei der Stimmung|gerade einmal {stimmung} von 100 Punkten] – [das ist das Zeugnis dieser Regierung|so sieht Vertrauensverlust aus|da hilft keine Pressekonferenz|<gr_zus>].',
+        '[Fragen Sie {gn|akk}|Schauen Sie auf {gn|akk}|Reden Sie mit {gn|dat}]: [Stimmung {stimmung} von 100|{stimmung} von 100 Punkten bei der Stimmung|gerade einmal {stimmung} von 100 Punkten] – [das ist das Zeugnis dieser Regierung|so sieht Vertrauensverlust aus|da hilft keine Pressekonferenz|<gr_zus>].',
         '[Bei {gn|dat}|Unter {gn|dat}] [liegt die Stimmung bei|ist die Stimmung auf|steht die Stimmung bei] {stimmung} von 100 [Punkten|] – [und die Regierung tut, als ginge sie das nichts an|und niemand auf der Regierungsbank reagiert|<gr_zus>|das ist ein Alarmsignal].',
       ],
       gr_zus: ['und das hat Gründe', 'die Regierung hat sie vergessen', 'das ist kein Zufall', 'sie fühlen sich im Stich gelassen', 'und das ändert sich nicht von allein'],
@@ -374,7 +374,7 @@ export const BUEHNE = {
         '[Die Inflation liegt bei|Die Teuerung steht bei|Die Preise steigen um] {inflation}[?krise:<krise>] – <lage_reg>.',
         '{inflation} Inflation – [das zahlen die Menschen jeden Tag|das spürt jeder an der Kasse|Woche für Woche], [und|aber] <lage_reg>[?krise:<krise>].',
       ],
-      lage_reg: ['<regierung> schaut zu', '<regierung> hat keine Antwort', '<regierung> verwaltet nur', '<regierung> streitet lieber', '<regierung> hat keinen Plan', 'von <regierung> kommt nichts', '<regierung> redet die Lage schön'],
+      lage_reg: ['<regierung> schaut zu', '<regierung> hat keine Antwort', '<regierung> verwaltet nur', '<regierung> streitet lieber', '<regierung> hat keinen Plan', 'von <regierung:dat> kommt nichts', '<regierung> redet die Lage schön'],
       lage_zus: ['und die Regierung hat keine Antwort', 'ohne dass jemand gegensteuert', 'das ist die Bilanz', 'und es wird nicht besser', 'Woche für Woche'],
       krise_allein: [
         '[Obendrein steckt der Staat|Dazu steckt der Staat|Und der Staat steckt|Zu allem Überfluss steckt der Staat] in der Haushaltskrise – [<regierung> hat die Kasse nicht im Griff|und keiner auf der Regierungsbank übernimmt Verantwortung|das ist das Ergebnis ihrer Politik|<lage_zus>].',
@@ -432,14 +432,14 @@ export const BUEHNE = {
       ],
       antragsteller: [{ if: 'ol', t: ['{ol|nom} hier {ol|num:vorschlägt:vorschlagen}', '{ol|nom} hier {ol|num:beantragt:beantragen}', '{ol|nom} hier {ol|num:anbietet:anbieten}'] }, { if: '!ol', t: ['die Antragsteller hier vorschlagen', 'die Opposition hier beantragt'] }],
       ereg: [{ if: 'rl', t: ['die Regierung aus {rl|dat}', 'die Koalition aus {rl|dat}', 'das Bündnis aus {rl|dat}'] }, { if: '!rl', t: ['diese Regierung', 'die Koalition', 'die Regierung'] }],
-      ereg_dat: [{ if: 'rl', t: ['der Regierung aus {rl|dat}', 'der Koalition aus {rl|dat}', 'dem Bündnis aus {rl|dat}'] }, { if: '!rl', t: ['dieser Regierung', 'der Koalition', 'der Regierung'] }],
+      // Dativ über die Beugung: <ereg:dat> („der Regierung aus …“, „dem Bündnis aus …“, „dieser Regierung“)
       oppo: [{ if: 'ol', t: ['die Opposition aus {ol|dat}', 'die Opposition aus {ol|dat}', 'die Opposition'] }, { if: '!ol', t: ['die Opposition', 'die Opposition in diesem Haus'] }],
       oppo2: [{ if: 'ol', t: ['{ol|gen}', 'der Opposition', 'von {ol|dat}'] }, { if: '!ol', t: ['der Opposition', 'der Antragsteller'] }],
       lae_zus: ['das Land braucht Stabilität', 'und das in dieser Lage', 'die Menschen erwarten Arbeit, nicht Theater', 'mit uns nicht', 'das ist verantwortungslos'],
       angebot: ['[Ich sage es offen|Ehrlich gesagt|Das gehört zur Wahrheit]: <hieb_{stil}> – [das gilt auch für diesen Antrag|und dieser Antrag zeigt es|daran erinnert uns dieser Tag|und das sollte jeder hier bedenken].'],
       bitte: [
-        '[Ich bitte das Parlament|Ich bitte dieses Haus|Wir bitten Sie], [<ereg> weiterarbeiten zu lassen|den Antrag <oppo2> abzulehnen|<ereg_dat> das Vertrauen zu erhalten|<ereg_dat> die Zeit zu geben, die Arbeit zu Ende zu bringen][ – für <wert_{stil}>| – im Interesse des ganzen Landes|].',
-        '[Lassen Sie <ereg> weiterarbeiten|Geben Sie <ereg_dat> die Zeit, die Arbeit zu Ende zu bringen|Lehnen Sie den Antrag <oppo2> ab|Stimmen Sie gegen den Antrag <oppo2>] – [für <wert_{stil}>|das Land hat Besseres verdient als Stillstand|<sw_zus>|im Interesse des ganzen Landes].',
+        '[Ich bitte das Parlament|Ich bitte dieses Haus|Wir bitten Sie], [<ereg> weiterarbeiten zu lassen|den Antrag <oppo2> abzulehnen|<ereg:dat> das Vertrauen zu erhalten|<ereg:dat> die Zeit zu geben, die Arbeit zu Ende zu bringen][ – für <wert_{stil}>| – im Interesse des ganzen Landes|].',
+        '[Lassen Sie <ereg> weiterarbeiten|Geben Sie <ereg:dat> die Zeit, die Arbeit zu Ende zu bringen|Lehnen Sie den Antrag <oppo2> ab|Stimmen Sie gegen den Antrag <oppo2>] – [für <wert_{stil}>|das Land hat Besseres verdient als Stillstand|<sw_zus>|im Interesse des ganzen Landes].',
         '<schlusswort_{stil}>',
       ],
     },

@@ -72,6 +72,11 @@ export const PERSONAL = {
       forderung: [
         'Die Gewerkschaft fordert für die Beschäftigten {f|gen} {forderung} % mehr Lohn[ – das hat {sprecherin}, Sprecherin der Gewerkschaft, dem Vorstand übergeben| – so steht es im Schreiben an den Vorstand|].',
         '[{forderung} % mehr Lohn|Ein Plus von {forderung} %|Lohnerhöhungen von {forderung} %] – [so lautet die Forderung der Gewerkschaft an {f|akk}|mit dieser Forderung geht die Gewerkschaft in die Tarifrunde {f|gen}|das verlangt die Gewerkschaft in den Verhandlungen mit {f|dat}][ – überbracht von {sprecherin}|].',
+        'In die Tarifrunde bei {f|dat} geht die Gewerkschaft mit einer klaren Zahl: {forderung} % mehr Lohn[ – überbracht von {sprecherin}|].',
+        'Tarifrunde bei {f|dat}: [Die Gewerkschaft verlangt|Auf dem Tisch liegt die Forderung nach] {forderung} % mehr Lohn[ für alle Beschäftigten {ort}|].',
+        '{sprecherin} hat dem Vorstand {f|gen} die Forderung der Gewerkschaft übergeben: {forderung} % mehr Lohn.',
+        'Es geht um {forderung} % mehr Lohn: [Die Gewerkschaft eröffnet|So beginnt] die Tarifrunde bei {f|dat}[ – Sprecherin ist {sprecherin}|].',
+        '[Mehr Geld für die Beschäftigten {f|gen}|Mehr Lohn bei {f|dat}]: Die Gewerkschaft [fordert|verlangt] {forderung} %[, vorgetragen von {sprecherin}|].',
         '[„Wir fordern {forderung} % mehr Lohn“, sagt {sprecherin} von der Gewerkschaft|Die Gewerkschaft legt die Latte bei {forderung} % mehr Lohn an|Mit {forderung} % mehr Lohn als Forderung eröffnet die Gewerkschaft die Tarifrunde] bei {f|dat}[ – für alle Beschäftigten {ort}|].',
       ],
       grund: [
