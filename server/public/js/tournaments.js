@@ -1,6 +1,5 @@
 // Turniere (K.-o.-System) in der Battles-Ansicht: Liste, Anmeldung/Abmeldung, Turnierbaum, laufende Paarungen
 // mit „Zuschauen“ (nutzt das bestehende Zuschauen der Battles) und die letzten Turniersieger.
-import { emptyArt } from './art.js';
 import { S, sub, changed, loggedIn } from './state.js';
 import { request } from './net.js';
 import { toast } from './ui.js';
@@ -43,22 +42,24 @@ function tourHtml(t) {
   return `<li class="tn">${head}${players}${bracketHtml(t)}${t.status === 'done' ? reportHtml(t.report, { title: 'Turnierbericht', cls: 'tn-rep' }) : ''}</li>`;
 }
 
+const fold = (summary, body) => (body ? `<details class="tm-fold bt-fold"><summary>${summary}</summary><div class="tm-fold-b">${body}</div></details>` : '');
+
 export function renderTournaments() {
   const host = $('#v-battles');
   if (!host) return;
   let box = host.querySelector('#btTour');
   if (!box) {
-    // in die Seitenspalte einhängen (gleicher Abstand wie die übrigen Karten)
-    (host.querySelector(':scope > .page:not(.card)') ?? host).insertAdjacentHTML('beforeend', '<div class="card page" id="btTourCard"><h2 class="card-h">Turniere <span class="muted small">K.-o.-System, gesetzt nach Elo</span></h2><div class="body" id="btTour"></div></div>');
+    // Rückfall: Karte anhängen, falls die Seite (noch) keinen Platz dafür hat
+    (host.querySelector('.bt-col') ?? host.querySelector(':scope > .page:not(.card)') ?? host).insertAdjacentHTML('beforeend', '<div class="card" id="btTourCard"><h2 class="card-h"><span class="ch-t">Turniere</span><span class="muted small">K.-o.-System, gesetzt nach Elo</span></h2><div class="body" id="btTour"></div></div>');
     box = host.querySelector('#btTour');
   }
   const d = S.tournaments;
-  if (!d) { patch(box, '<p class="muted">Lade Turniere …</p>'); return; }
+  if (!d) { patch(box, '<p class="muted small bt-none">Lade Turniere …</p>'); return; }
   const active = d.list.filter((t) => t.status === 'signup' || t.status === 'running');
   const past = d.list.filter((t) => t.status === 'done' || t.status === 'cancelled').slice(0, 5);
-  patch(box, `${active.length ? `<ul class="plain tours">${active.map(tourHtml).join('')}</ul>` : emptyArt('trophy', 'Gerade läuft kein Turnier. Die Spielleitung kündigt neue Turniere an – Anmeldungen erscheinen hier.', { size: 'sm' })}
-    ${past.length ? `<h3 class="h4">Zuletzt</h3><ul class="plain tours">${past.map(tourHtml).join('')}</ul>` : ''}
-    <p class="muted small">Jede Paarung ist ein normales Battle (zählt für Elo). Bei Gleichstand entscheidet die höhere Rendite auf 4 Nachkommastellen, sonst der besser Gesetzte. Wer beim Rundenstart schon in einem anderen Battle steckt, verliert kampflos. Sieger: XP, Erfolg „Turniersieger“ und ein Platz in der Ruhmeshalle.</p>`);
+  patch(box, `${active.length ? `<ul class="plain tours">${active.map(tourHtml).join('')}</ul>` : '<p class="muted small bt-none">Gerade läuft kein Turnier – Wochenturniere und Ankündigungen der Spielleitung erscheinen hier.</p>'}
+    ${fold(`Zuletzt beendet <small class="muted">(${int(past.length)})</small>`, past.length ? `<ul class="plain tours">${past.map(tourHtml).join('')}</ul>` : '')}
+    ${fold('So laufen Turniere', '<p class="muted small">Jede Paarung ist ein normales Battle (zählt für Elo). Bei Gleichstand entscheidet die höhere Rendite auf 4 Nachkommastellen, sonst der besser Gesetzte. Wer beim Rundenstart schon in einem anderen Battle steckt, verliert kampflos. Sieger: XP, Erfolg „Turniersieger“ und ein Platz in der Ruhmeshalle.</p>')}`);
 }
 
 export async function loadTournaments() {

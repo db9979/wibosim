@@ -4,7 +4,8 @@
 // bewertet je Gerät einen Offline-Text der Zeitung mit dem Daumen (am Handy angetippt, Größe und Lage geprüft), gibt eine Order über das Orderticket auf,
 // prüft die Handelsseite je Detail-Reiter (kein Querscrollen, am Handy Tippziele ≥ 32 px),
 // nach der Order das Depot (Kopf, Positionen, Orders, kein Querscrollen, am Handy Karten statt Tabelle und Tippziele ≥ 32 px),
-// die Politik-Seite je Reiter (Kennzahlen-Kopf, kein Querscrollen, am Handy Tippziele ≥ 32 px) und öffnet die
+// die Politik-Seite je Reiter (Kennzahlen-Kopf, kein Querscrollen, am Handy Tippziele ≥ 32 px), die Battles-Seite
+// (Kennzahlen-Kopf, Karten, kein Querscrollen, am Handy Tippziele ≥ 32 px) und öffnet die
 // Admin-Hauptseiten. Jeder Seitenfehler (pageerror) und jede
 // Konsolen-Fehlermeldung lässt den Test scheitern (Exit-Code 1).
 //
@@ -380,6 +381,42 @@ try {
       await page.evaluate(() => document.querySelector('#v-parlament .pol-tabs [data-tab="gesetz"]')?.click());
       log(`${dk}: Politik – ${plGeo.length} Reiter ohne Querscrollen${dk === 'phone' ? ', Tippziele ≥ 32 px' : ''}`);
       await shot('politik');
+    }
+
+    // ---------------------------------------------------------------- Battles: Kopf, Karten, Querscrollen, Tippziele
+    where = `${dk}/battles`;
+    await page.evaluate(() => {
+      ([...document.querySelectorAll('[data-act="view"][data-view="battles"]')].find((x) => x.offsetParent !== null) ?? document.querySelector('[data-act="view"][data-view="battles"]'))?.click();
+    });
+    const btOk = await page.waitForSelector('#btHead .bt-k', { timeout: 10_000 }).then(() => true).catch(() => false);
+    if (!btOk) errors.push(`[${where}] Kopf der Battles-Seite wird nicht gezeichnet`);
+    else {
+      await page.waitForTimeout(1200);
+      await clean();
+      const g = await page.evaluate((phone) => {
+        const W = document.documentElement.clientWidth;
+        const wide = [];
+        for (const el of document.querySelectorAll('#v-battles *')) {
+          if (el.closest('.scroll-x, .bracket') || el.offsetParent === null) continue;
+          const r = el.getBoundingClientRect();
+          if (r.width && r.right > W + 1) wide.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}`);
+        }
+        const small = [];
+        if (phone) {
+          for (const el of document.querySelectorAll('#v-battles :is(.bt-k, summary, .btn, .td-more, .help-q, select)')) {
+            const r = el.getBoundingClientRect();
+            if (r.width && r.height && r.height < 31.5) small.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]} ${Math.round(r.height)} px „${el.textContent.trim().slice(0, 20)}“`);
+          }
+        }
+        const cards = ['btTourCard', 'btLiveCard', 'btEvtCard'].filter((id) => document.getElementById(id)?.offsetParent).length;
+        return { sw: document.documentElement.scrollWidth, W, wide: [...new Set(wide)].slice(0, 5), small: [...new Set(small)].slice(0, 5), cards, forms: !!document.querySelector('#v-battles #challengeForm, #v-battles #btActive:not([hidden])') };
+      }, dk === 'phone');
+      if (g.cards < 3) errors.push(`[${where}] nur ${g.cards} von 3 Karten (Turniere, Live, Sonderereignisse) sichtbar`);
+      if (!g.forms) errors.push(`[${where}] weder Formular „Herausfordern“ noch laufendes Battle sichtbar`);
+      if (g.sw > g.W + 1 || g.wide.length) errors.push(`[${where}] Seite breiter als der Bildschirm (${g.sw} > ${g.W} px): ${g.wide.join(', ')}`);
+      if (g.small.length) errors.push(`[${where}] Tippziele unter 32 px: ${g.small.join(' · ')}`);
+      log(`${dk}: Battles – Kopf und ${g.cards} Karten, ohne Querscrollen${dk === 'phone' ? ', Tippziele ≥ 32 px' : ''}`);
+      await shot('battles-check');
     }
 
     // ---------------------------------------------------------------- Admin
