@@ -732,7 +732,7 @@ Spielerbewertung).
 ## 12. Kontext: Gedächtnis, Figuren, Stimmung, Lokales
 
 Texte sollen wissen, was vorher war, wer schreibt, wie die Lage ist und wo es spielt. Alles steckt in neuen Dateien;
-die Maschine (`engine.js`, `de.js`, `check.js`) ist unverändert. Die Spiellogik wird nur beobachtet, nie verändert.
+die Maschine selbst (`engine.js`, `de.js`, `check.js`) braucht dafür nichts Eigenes. Die Spiellogik wird nur beobachtet, nie verändert.
 
 | Datei | Inhalt |
 |---|---|

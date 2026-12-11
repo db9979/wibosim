@@ -88,8 +88,8 @@ const WOCHE = {
   ],
   deineWoche: ['Deine Woche', 'Die Woche in Zahlen', 'Dein Wochenstand', 'Rückblick auf deine Woche', 'Deine Handelswoche', 'Die Bilanz der Woche', 'Dein Depot in dieser Woche', 'Kurz zur Woche'],
   rendite: [
-    { if: 'plus', t: ['dein Depot [legte|kam auf|schaffte] {wocheRendite}[ zu|]', 'ein Plus von {wocheRendite}', '{wocheRendite} für dein Depot', 'dein Depot [steht|liegt] bei {wocheRendite} auf Wochensicht'] },
-    { if: '!plus', t: ['dein Depot [kam auf|landete bei|stand bei] {wocheRendite}', 'ein Minus von {wocheRendite}', '{wocheRendite} für dein Depot', 'dein Depot [steht|liegt] bei {wocheRendite} auf Wochensicht'] },
+    { if: 'plus', t: ['dein Depot [legte|kam auf|schaffte] {wocheRendite}[ zu|]', 'ein Wochenergebnis von {wocheRendite}', '{wocheRendite} für dein Depot', 'dein Depot [steht|liegt] bei {wocheRendite} auf Wochensicht'] },
+    { if: '!plus', t: ['dein Depot [kam auf|landete bei|stand bei] {wocheRendite}', 'ein Wochenergebnis von {wocheRendite}', '{wocheRendite} für dein Depot', 'dein Depot [steht|liegt] bei {wocheRendite} auf Wochensicht'] },
   ],
   vergleich: [
     { if: 'idx & vorn', t: ['der WIBO-10 schaffte {wibo10Woche}[, du lagst also vorn|, du warst besser als der Markt|]', 'mehr als der WIBO-10 mit {wibo10Woche}', 'besser als der Leitindex ({wibo10Woche})', 'der Leitindex kam nur auf {wibo10Woche}'] },

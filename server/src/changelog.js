@@ -2,6 +2,16 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.127.0', date: '2026-12-11', title: 'Coach, Hilfe und Texte ohne Sprachmodell: lebendiger und abwechslungsreicher', items: [
+    { type: 'neu', text: 'Börsencoach ohne Sprachmodell: versteht jetzt 22 Themen statt 8 – unter anderem Dividende, Steuer, Fonds, eigene Firma, WiboCoin, Abendhandel, Battles, Rangliste, Ordertypen, „Warum ist meine Aktie gefallen?“, Watchlist, Anleihen, Hauptversammlung und Stufe – und antwortet mit deinen echten Zahlen, in vielen Fassungen. Auch „Erklären“ bei Coach-Hinweisen kommt jetzt in mehreren Erklärungen mit Beispiel aus deinem Depot und einem nächsten Schritt.' },
+    { type: 'besser', text: 'Hilfe-Chat: findet bei über 230 typischen Fragen fast immer die richtige Stelle (99 % unter den ersten drei Treffern), versteht Mehrzahl und zusammengesetzte Wörter und kennt neue Begriffe: Aktiensplit, Zusammenlegung, Fusion, Erfolge, Posteingang, Direktnachricht, Fehler melden.' },
+    { type: 'neu', text: 'Die Zeitung hat Gesichter: 18 erfundene Kolumnistinnen, Reporter und Kommentatoren schreiben mit eigenem Stil und Namen unter dem Kommentar. Dazu Regionalzeitungen, Stimmen von der Straße und Orte aus ganz Wiborien.' },
+    { type: 'neu', text: 'Texte erinnern sich: Serien („sechster Handelstag in Folge“), Rückbezüge („nach der Zinsanhebung vom Dienstag“) und laufende Geschichten („die Übernahmeschlacht geht in die zweite Woche“). Ton nach Marktstimmung, Wochentag, Feiertagen und Wetter in Wiborien.' },
+    { type: 'besser', text: 'Zahlen werden erzählt („knapp ein Fünftel“, „gut doppelt so hoch“, „bester Tag seit drei Wochen“), Texte beginnen viel seltener gleich, die Grammatik passt sich an (Fall und Geschlecht), und du liest weniger oft einen Satz, den du schon kennst – das merkt sich das Spiel jetzt für jeden Spieler einzeln.' },
+    { type: 'besser', text: 'Wochenbrief und Urkunden nennen auf Wunsch kurz deine eigenen Werte, deinen Clan und wer in der Rangliste direkt vor dir liegt.' },
+    { type: 'neu', text: 'Kleine Daumen an Coach-Notiz, Volksbericht und Firmenmeldungen: Texte ohne Sprachmodell bewerten – schwache Fassungen kommen dann seltener.' },
+    { type: 'neu', text: 'Spielleitung: Text-Werkstatt mit Vorschau, eigenen Varianten, Abschalten einzelner Fassungen, Bausteinen, die aus geprüften Modelltexten gelernt und erst nach Freigabe genutzt werden, Export/Import, Varianzmessung und Offline-Schattenmodus mit Auswertung der echten Texte.' },
+  ] },
   { version: '0.126.1', date: '2026-12-10', title: 'Auslieferung von 0.126.0', items: [
     { type: 'fix', text: 'Eine interne Prüf-Simulation, die nur zufällig anschlug, hatte die Auslieferung aufgehalten; die Offline-Texte aus 0.126.0 sind jetzt im Spiel.' },
   ] },
