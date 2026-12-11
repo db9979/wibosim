@@ -15,7 +15,7 @@ import { logo, markSvg, noteMark } from './logos.js';
 import { icon } from './icons.js';
 import { art, emptyArt } from './art.js';
 import { dayLbl } from './days.js';
-import { mio, sMio, dep, pct, sPct, pct1, n as nm, opts, card, help, cashRowsHtml } from './firmfmt.js';
+import { mio, sMio, dep, pct, sPct, pct1, n as nm, opts, card, help, fold, cashRowsHtml } from './firmfmt.js';
 import { tabsHtml, tilesHtml, tabHtml, curTab, setTab, tabPath, initFirmCtl } from './firmctl.js';
 import { inboundHtml, milesCardHtml, afterRender as depthAfter, initFirmDepth } from './firmdepth.js';   // Tiefe (Produkte, Meilensteine, Zukäufe)
 import { foundLogoHtml, uploadFoundLogo, firmLogoCtlHtml } from './imgupload.js';   // eigenes Firmenlogo
@@ -100,10 +100,11 @@ function foundHtml(v) {
   const regions = v.ctlCatalog?.regions ?? [];
   const step = (k, title, body) => `<fieldset class="firm-step" data-step="${k}"${fstep === k ? '' : ' hidden'}><legend class="firm-step-h"><span class="firm-step-n">${k}</span> ${title}</legend>${body}</fieldset>`;
   const nav = `<ol class="firm-steps" aria-label="Schritte der Gründung">${['Steckbrief', 'Sitz und Strategie', 'Einlage'].map((t, i) => `<li class="${fstep === i + 1 ? 'now' : fstep > i + 1 ? 'done' : ''}"${fstep === i + 1 ? ' aria-current="step"' : ''}><button type="button" class="linkish" data-act="firmStep" data-step="${i + 1}">${i + 1}. ${t}</button></li>`).join('')}</ol>`;
-  return `<section class="card firm-found" id="firmFoundCard"><h2 class="card-h">${art('rocket', { cls: 'firm-found-art', label: '' })} Firma gründen</h2><div class="body">
+  return `<section class="card firm-found" id="firmFoundCard"><h2 class="card-h">Firma gründen ${art('rocket', { cls: 'firm-found-art', label: '' })}</h2><div class="body">
     <p>Gründe deine eigene Aktiengesellschaft in Wiborien und führe sie Quartal für Quartal – nach ${r.ipoMinQuarters === 1 ? 'einem Quartal' : `${int(r.ipoMinQuarters)} Quartalen`} mit Zahlen kann sie an die Börse.</p>
     ${help(`Deine Einlage zählt im Verhältnis 1 : ${int(r.scale)}: Aus 25.000 Depot-€ werden ${mio(25_000 * r.scale)} Firmenkapital (ergänzt durch Förderkredite und stille Beteiligungen der Wiborischen Gründerbank). Alle Firmenbeträge stehen in diesem Maßstab; dein Beteiligungswert folgt der Firma zurück in Depot-€. ${v.early ? 'Von der Spielleitung vorzeitig freigegeben.' : v.firmFree ? 'Gründen ist für dich freigeschaltet.' : `Gründen ab Stufe ${int(r.minLevel)} (du: Stufe ${int(v.level)}).`} Eine Firma je Spieler; diese Saison ${int(r.seasonUsed)} von ${int(r.maxPerSeason)} Gründungen, ${int(r.active)} von ${int(r.maxActive)} Firmen aktiv. Nach dem Börsengang gilt eine Haltefrist von ${int(r.lockDays)} Handelstagen, danach Eigengeschäfte nur im Handelsfenster nach den Quartalszahlen.`, 'Wie funktioniert das?')}
-    ${why.length ? `<div class="note warn" role="status"><b>Noch nicht möglich:</b> ${why.map(esc).join(' · ')}</div>` : ''}
+    ${why.length ? `<div class="note warn fm-why" role="status"><b>Noch nicht möglich:</b> ${why.map(esc).join(' · ')}</div>` : ''}
+    ${why.length ? `<details class="tm-fold fm-found-fold" id="firmFoundFold"><summary>Gründung schon planen <small class="muted">Formular ansehen, Entwurf bleibt erhalten</small></summary><div class="tm-fold-b">` : ''}
     ${nav}
     <form id="firmFoundForm" class="firm-form" data-draft novalidate${why.length ? ' aria-disabled="true"' : ''}>
       ${step(1, 'Steckbrief', `<div class="row2"><div class="field"><label for="ffName">Name (ohne Rechtsform)</label><input id="ffName" required minlength="3" maxlength="28" autocomplete="off" placeholder="z. B. Nordlicht Werke"><small class="field-err" id="ffNameErr" role="alert"></small></div>
@@ -126,7 +127,7 @@ function foundHtml(v) {
         <div class="firm-preview" id="ffPreview" aria-live="polite"></div>
         <div class="row-actions"><button type="button" class="btn ghost" data-act="firmStep" data-step="2">Zurück</button><button type="submit" class="btn"${why.length ? ' disabled' : ''}>Firma gründen</button></div>
         <p class="muted small">Die Firmengeschichte schreibt der Wirtschaftsredakteur (KI) im Hintergrund – bis dahin steht eine Vorlage mit deiner Kurzbeschreibung im Porträt. Produkte entstehen erst aus euren Projekten.</p>`)}
-    </form></div></section>`;
+    </form>${why.length ? '</div></details>' : ''}</div></section>`;
 }
 /** Vorschau der Gründung (Schritt 3), ohne Neuzeichnen der Seite */
 function previewFound() {
@@ -176,21 +177,34 @@ function trend(cur, prev, fmt = sMio) {
   if (Math.abs(d) < 1e-9) return '<small class="muted">unverändert</small>';
   return `<small class="${d > 0 ? 'up' : 'down'}">${icon(d > 0 ? 'chart-up' : 'chart-down', { size: 12, label: d > 0 ? 'gestiegen' : 'gesunken' })} ${fmt(d)}</small>`;
 }
+/** Kennzahl im Kopf (gleiches Muster wie „Mein Tag“, „Depot“, „Politik“: .td-kpi) */
+const kpi = (label, val, sub = '', cls = '') => `<div class="td-kpi${cls ? ` ${cls}` : ''}"><small>${esc(label)}</small><b>${val}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
+/** offene Entscheidungen (ohne die Krise, wenn sie schon als Banner oben steht) */
+const todoList = (f) => (f.info?.todo ?? []).filter((x) => !(x.id.startsWith('crisis') && f.ctl?.crisis));
+const todoDay = (f) => (f.info?.cal?.[0] ? f.info.cal[0].day - f.info.cal[0].in : null);
+/** Kopf der Übersicht: wichtigste Kennzahlen und die eine nächste Entscheidung */
 function kpisHtml(f) {
   const listed = f.status === 'listed', li = f.listedInfo;
   const q = f.quarters ?? [], a = q.at(-1), b = q.at(-2);
   const cash = f.info?.cash;
-  const k = (label, val, small = '') => `<div><small>${esc(label)}</small><b>${val}</b>${small}</div>`;
-  return card('firmKpis', 'Kennzahlen', `<div class="kpis firm-kpis">
-    ${k('Dein Beteiligungswert', dep(f.mine?.value), `<small class="muted">Einlage ${dep(f.mine?.paid)}</small>`)}
-    ${listed ? k('Kurs', `${num(li.last)} €`, `<small class="muted">Ausgabe ${num(li.ipoPrice)} € · Börsenwert ${mio(li.mcap)}</small>`) : k('Buchwert je Aktie', `${num(f.valuation?.bps)} €`, `<small class="muted">innerer Wert ${num(f.valuation?.fv)} €</small>`)}
-    ${k(`Quartalsergebnis${a ? ` ${a.label}` : ''}`, a ? mio(a.profit) : '–', a && b ? trend(a.profit, b.profit) : '<small class="muted">operativ und Sondereffekte</small>')}
-    ${k('Umsatz', a?.revenue != null ? `${num(a.revenue, 0)} Mio. €` : '–', a && b && a.revenue != null && b.revenue != null ? trend(a.revenue * 1e6, b.revenue * 1e6) : '')}
-    ${k('Kasse', mio(f.balance?.cash), cash?.since != null ? trend(cash.now, cash.since) : '')}
-    ${k('Bonität', esc(f.rating ?? '–'), `<small class="muted">${esc(f.outlook ?? '')}</small>`)}
-    ${k('Mitarbeitende', int(f.employees), f.growth != null ? `<small class="muted">Wachstum erwartet ${pct1(f.growth)}</small>` : '')}
-    ${f.mine?.divs ? k('Dividenden erhalten', dep(f.mine.divs)) : ''}
-  </div>`);
+  const list = todoList(f), t = list[0], day = todoDay(f);
+  const rev = [a && b && a.revenue != null && b.revenue != null ? trend(a.revenue * 1e6, b.revenue * 1e6) : '', Number.isFinite(f.growth) ? `Wachstum erwartet ${pct1(f.growth)}` : ''].filter(Boolean).join(' · ');
+  const nb = (t) => t.replace(/Depot-€/g, 'Depot\u2011€');   // „Depot-€“ nicht am Bindestrich umbrechen
+  const next = t
+    ? `<div class="fm-next fi-${esc(t.level)}" id="firmNext"><span class="fm-next-ic">${icon(TODO_IC[t.level] ?? 'info', { size: 18 })}</span>
+        <div class="fm-next-t"><small>Jetzt entscheiden${list.length > 1 ? ` <span class="badge-s halt" aria-label="${int(list.length)} offen">${int(list.length)}</span>` : ''}</small><b>${esc(t.title)}</b><span>${esc(t.text)}${t.due != null && day != null ? ` · <b>${inDays(t.due - day)}</b>` : ''}${t.founder && !f.isFounder ? ' · entscheidet der Gründer' : ''}</span></div>
+        <button type="button" class="btn${t.level === 'warn' ? ' sell' : ''}" data-act="firmGo" data-area="${esc(t.area ?? 'uebersicht')}">Öffnen</button></div>`
+    : `<div class="fm-next fi-ok" id="firmNext"><span class="fm-next-ic">${icon('check', { size: 18 })}</span>
+        <div class="fm-next-t"><small>Jetzt entscheiden</small><b>Gerade wartet keine Entscheidung auf dich.</b><span>Nächste Quartalszahlen ${f.nextReportIn != null ? inDays(f.nextReportIn) : 'nach dem Quartal'}.</span></div></div>`;
+  return `<section class="fm-head" id="firmKpis" aria-label="Firma auf einen Blick">${next}
+    <div class="fm-kpis">
+      ${kpi('Dein Beteiligungswert', nb(dep(f.mine?.value)), nb(`Einlage ${dep(f.mine?.paid)}${f.mine?.divs ? ` · Dividenden erhalten ${dep(f.mine.divs)}` : ''}`))}
+      ${listed ? kpi('Kurs', `${num(li.last)} €`, `Ausgabe ${num(li.ipoPrice)} € · Börsenwert ${mio(li.mcap)}`) : kpi('Buchwert je Aktie', `${num(f.valuation?.bps)} €`, `innerer Wert ${num(f.valuation?.fv)} €`)}
+      ${kpi(`Quartalsergebnis${a ? ` ${a.label}` : ''}`, a ? mio(a.profit) : '–', a && b ? trend(a.profit, b.profit) : 'operativ und Sondereffekte')}
+      ${kpi('Umsatz', a?.revenue != null ? `${num(a.revenue, 0)} Mio. €` : '–', rev)}
+      ${kpi('Kasse', mio(f.balance?.cash), cash?.since != null ? trend(cash.now, cash.since) : '')}
+      ${kpi('Bonität', esc(f.rating ?? '–'), `${esc(f.outlook ?? '')}${f.employees != null ? `${f.outlook ? ' · ' : ''}${int(f.employees)} Mitarbeitende` : ''}`)}
+    </div></section>`;
 }
 function crisisBanner(f) {
   const c = f.ctl?.crisis;
@@ -200,24 +214,32 @@ function crisisBanner(f) {
     <button type="button" class="btn sell" data-act="firmGo" data-area="geschaeft/lage">Jetzt entscheiden</button></section>`;
 }
 const TODO_IC = { warn: 'warn', hint: 'alarm', idea: 'bulb' };
+/** gekürzte Listen („Alle anzeigen“ wie in „Mein Tag“): welche ganz offen sind */
+const moreOpen = new Set();
+function capList(k, list, n = 3) {
+  const open = moreOpen.has(k);
+  const shown = open || list.length <= n + 1 ? list : list.slice(0, n);
+  const btn = list.length > n + 1 ? `<button type="button" class="td-more" data-act="firmMore" data-k="${esc(k)}" aria-expanded="${open}">${open ? 'Weniger anzeigen' : `Alle ${int(list.length)} anzeigen <span class="muted">(${int(list.length - shown.length)} weitere)</span>`}</button>` : '';
+  return { shown, btn };
+}
+/** weitere offene Entscheidungen (die erste steht im Kopf) */
 function todoHtml(f) {
-  const list = (f.info?.todo ?? []).filter((x) => !(x.id.startsWith('crisis') && f.ctl?.crisis));
-  const top = list.slice(0, 3);
-  const day = f.info?.cal?.[0] ? f.info.cal[0].day - f.info.cal[0].in : null;
-  const body = top.length ? `<ul class="firm-todo plain">${top.map((x) => `<li class="fi-${esc(x.level)}"><span class="firm-todo-ic">${icon(TODO_IC[x.level] ?? 'info', { size: 16 })}</span>
+  const rest = todoList(f).slice(1);
+  if (!rest.length) return '';
+  const day = todoDay(f);
+  const { shown, btn } = capList('todo', rest);
+  return card('firmTodo', `Weitere Entscheidungen <span class="badge-s halt">${int(rest.length)}</span>`, `<ul class="firm-todo plain">${shown.map((x) => `<li class="fi-${esc(x.level)}"><span class="firm-todo-ic">${icon(TODO_IC[x.level] ?? 'info', { size: 16 })}</span>
       <div><b>${esc(x.title)}</b><small>${esc(x.text)}${x.due != null && day != null ? ` · <b>${inDays(x.due - day)}</b>` : ''}${x.founder && !f.isFounder ? ' · entscheidet der Gründer' : ''}</small></div>
-      <button type="button" class="btn small${x.level === 'warn' ? ' sell' : ''}" data-act="firmGo" data-area="${esc(x.area ?? 'uebersicht')}">Öffnen</button></li>`).join('')}</ul>
-      ${list.length > 3 ? `<p class="muted small">Dazu ${int(list.length - 3)} weitere Punkte in den Bereichen.</p>` : ''}`
-    : emptyArt('check', 'Gerade wartet keine Entscheidung auf dich.', { size: 'sm' });
-  return card('firmTodo', `Jetzt entscheiden${list.length ? ` <span class="badge-s halt">${int(list.length)}</span>` : ''}`, body);
+      <button type="button" class="btn small${x.level === 'warn' ? ' sell' : ' ghost'}" data-act="firmGo" data-area="${esc(x.area ?? 'uebersicht')}">Öffnen</button></li>`).join('')}</ul>${btn}`, { cls: 'fm-list' });
 }
 const TONE_IC = { good: ['check', 'gut'], bad: ['warn', 'schlecht'], info: ['info', 'Hinweis'] };
 function recentHtml(f) {
-  const list = (f.info?.recent ?? []).slice(0, 5);
-  if (!list.length) return '';
+  const all = (f.info?.recent ?? []).slice(0, 8);
+  if (!all.length) return '';
+  const { shown: list, btn } = capList('recent', all);
   return card('firmRecent', 'Zuletzt passiert', `<ul class="firm-recent plain">${list.map((r) => `<li class="tone-${esc(r.tone)}"><span class="firm-recent-ic">${icon(TONE_IC[r.tone]?.[0] ?? 'info', { size: 15, label: TONE_IC[r.tone]?.[1] ?? '' })}</span>
     <div><b>${esc(r.title)}</b><small>${esc(r.text)}</small><small class="muted">${esc(dayLbl(r.day, { year: false }))}</small></div>
-    ${r.area ? `<button type="button" class="btn small ghost" data-act="firmGo" data-area="${esc(r.area)}" aria-label="${esc(`${r.title}: öffnen`)}">${icon('go', { size: 14 })}</button>` : ''}</li>`).join('')}</ul>`);
+    ${r.area ? `<button type="button" class="btn small ghost" data-act="firmGo" data-area="${esc(r.area)}" aria-label="${esc(`${r.title}: öffnen`)}">${icon('go', { size: 14 })}</button>` : ''}</li>`).join('')}</ul>${btn}`, { cls: 'fm-list' });
 }
 /** Weg zur Börse: Voraussetzungen als Checkliste mit Fortschritt */
 function ipoSteps(f, v) {
@@ -243,13 +265,16 @@ function roadHtml(f, v) {
 }
 function cockpitHtml(f, v) {
   const x = f.info ?? {};
+  // Aufbau wie „Mein Tag“: Kopf mit Kennzahlen und der nächsten Entscheidung, dann Handlungsbedarf, dann Rückblick
   return `${crisisBanner(f)}
     ${riskBanners(f)}
+    ${kpisHtml(f)}
     ${loopHtml(f)}
     ${stepsHtml(f)}
-    <div class="grid2 firm-cockpit">${todoHtml(f)}${kpisHtml(f)}</div>
-    <div class="grid2">${budgetHtml(f)}${gradeHtml(f)}</div>
-    <div class="grid2">${recentHtml(f)}${roadHtml(f, v)}${coachHtml(x)}${calendarHtml(x, 3)}</div>
+    <div class="fm-cols">
+      <div class="fm-col">${todoHtml(f)}${budgetHtml(f)}${recentHtml(f)}</div>
+      <div class="fm-col">${calendarHtml(x, 3)}${gradeHtml(f)}${roadHtml(f, v)}${coachHtml(x, 2)}</div>
+    </div>
     ${monthlyHtml(f)}
     ${inboundHtml(f)}
     ${tilesHtml(f)}`;
@@ -530,12 +555,12 @@ function cashHtml(f) {
   if (!b) return '';
   const last = (f.info?.bridge ?? [])[0];
   const lev = b.lev;
-  return `${card('firmCash', 'Kasse &amp; Bilanz', `<div class="kpis"><div><small>Kasse</small><b>${mio(b.cash)}</b>${c?.since != null ? trend(c.now, c.since) : ''}</div>
+  return `<div class="grid2 fm-cash">${card('firmCash', 'Kasse &amp; Bilanz', `<div class="kpis"><div><small>Kasse</small><b>${mio(b.cash)}</b>${c?.since != null ? trend(c.now, c.since) : ''}</div>
       <div><small>Eigenkapital</small><b>${mio(b.equity)}</b></div><div><small>Schulden</small><b>${mio(b.debt)}</b></div>
       <div><small>${(b.netDebt ?? 0) < 0 ? 'Nettokasse' : 'Nettoschulden'}</small><b>${mio(Math.abs(b.netDebt ?? 0))}</b>${lev != null && (b.netDebt ?? 0) > 0 ? `<small class="muted">${nm(lev, 1)} × EBITDA</small>` : ''}</div></div>
     ${cashRowsHtml(c, f.reports)}
     ${help('Gewinn und Verschuldungsziel wirken mit dem Quartalsbericht; Buchungen der Steuerung (Projekte, Standorte, Absicherungen …) sofort. Die ganze Rechnung je Quartal steht unter Berichte.')}`)}
-    ${last?.cash ? cashFlowHtml(last) : ''}`;
+    ${last?.cash ? cashFlowHtml(last) : ''}</div>`;
 }
 function quartersHtml(f) {
   if (!f.quarters.length) return card('firmQuarters', 'Quartalszahlen', emptyArt('chart', `Die ersten Zahlen kommen ${(f.nextReportIn ?? 0) > 1 ? `in ${int(f.nextReportIn)} Handelstagen` : inDays(f.nextReportIn ?? 0)}.`, { size: 'sm' }));
@@ -546,7 +571,8 @@ function quartersHtml(f) {
 }
 function historyHtml(f) {
   if (!f.decisions.length) return '';
-  return card('firmHistory', 'Beschlüsse &amp; Verlauf', `<ul class="small firm-dec">${f.decisions.map((d) => `<li><span class="muted">${esc(dayLbl(d.day, { year: false }))}</span> ${esc(d.text)}</li>`).join('')}</ul>`);
+  const { shown, btn } = capList('dec', f.decisions, 6);
+  return card('firmHistory', 'Beschlüsse &amp; Verlauf', `<ul class="small firm-dec">${shown.map((d) => `<li><span class="muted">${esc(dayLbl(d.day, { year: false }))}</span> ${esc(d.text)}</li>`).join('')}</ul>${btn}`, { cls: 'fm-list' });
 }
 
 // ================================================================ Darstellung
@@ -725,6 +751,7 @@ export function firmArea(area) { if (area != null) setTab(area || 'uebersicht');
 // ================================================================ Ereignisse (Tabelle statt if/else-Ketten)
 const CLICK = {
   firmGo: (a) => goArea(a.dataset.area),
+  firmMore: (a) => { const k = a.dataset.k; if (moreOpen.has(k)) moreOpen.delete(k); else moreOpen.add(k); render(true); },
   firmStep: (a) => {
     const to = Number(a.dataset.step);
     if (to > fstep) {

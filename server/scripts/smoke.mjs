@@ -6,7 +6,8 @@
 // nach der Order das Depot (Kopf, Positionen, Orders, kein Querscrollen, am Handy Karten statt Tabelle und Tippziele ≥ 32 px),
 // die Politik-Seite je Reiter (Kennzahlen-Kopf, kein Querscrollen, am Handy Tippziele ≥ 32 px), die Battles-Seite
 // (Kennzahlen-Kopf, Karten, kein Querscrollen, am Handy Tippziele ≥ 32 px), Aufgaben & Ligen, Posteingang,
-// Nachrichten, Hilfe und „Heute kompakt“ (kein Querscrollen, am Handy Tippziele ≥ 32 px) und öffnet die
+// Nachrichten, Hilfe und „Heute kompakt“ (kein Querscrollen, am Handy Tippziele ≥ 32 px), „Meine Firma“ ohne und mit
+// Firma (Gründung, Kopf, Bereiche; kein Querscrollen, am Handy Tippziele ≥ 32 px) und öffnet die
 // Admin-Hauptseiten. Jeder Seitenfehler (pageerror) und jede
 // Konsolen-Fehlermeldung lässt den Test scheitern (Exit-Code 1).
 //
@@ -509,6 +510,67 @@ try {
       await shot(where.split('/')[1]);
     }
 
+    // ---------------------------------------------------------------- Meine Firma: Gründung (ohne Firma) und Firmenseite (mit Firma), Querscrollen, Tippziele
+    where = `${dk}/firma`;
+    {
+      // Prüft #v-gruender: nichts breiter als der Bildschirm, am Handy Tippziele ≥ 32 px
+      const fmGeo = (pg) => pg.evaluate((phone) => {
+        const W = document.documentElement.clientWidth, wide = [], small = [];
+        for (const el of document.querySelectorAll('#v-gruender *')) {
+          if (el.closest('.scroll-x, .firm-tabs, .firm-subtabs, .fd-cc-row') || el.offsetParent === null) continue;
+          const r = el.getBoundingClientRect();
+          if (r.width && r.right > W + 1) wide.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}`);
+        }
+        if (phone) {
+          for (const el of document.querySelectorAll('#v-gruender :is(.btn, summary, .td-more, [role=tab], .firm-tile, select, .help-q, .linkish, .plink)')) {
+            const r = el.getBoundingClientRect();
+            if (r.width && r.height && r.height < 31.5 && el.offsetParent !== null) small.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]} ${Math.round(r.height)} px „${el.textContent.trim().slice(0, 20)}“`);
+          }
+        }
+        return { sw: document.documentElement.scrollWidth, W, wide: [...new Set(wide)].slice(0, 5), small: [...new Set(small)].slice(0, 5), cards: document.querySelectorAll('#v-gruender .card, #v-gruender .fm-head').length };
+      }, dk === 'phone');
+      const fmCheck = (tag, g) => {
+        if (!g.cards) errors.push(`[${where}/${tag}] keine Karten`);
+        if (g.sw > g.W + 1 || g.wide.length) errors.push(`[${where}/${tag}] Seite breiter als der Bildschirm (${g.sw} > ${g.W} px): ${g.wide.join(', ')}`);
+        if (g.small.length) errors.push(`[${where}/${tag}] Tippziele unter 32 px: ${g.small.join(' · ')}`);
+      };
+      const openFirm = (pg) => pg.evaluate(() => {
+        ([...document.querySelectorAll('[data-act="view"][data-view="gruender"]')].find((x) => x.offsetParent !== null) ?? document.querySelector('[data-act="view"][data-view="gruender"]'))?.click();
+      });
+      // ohne Firma: Gründungskarte
+      await openFirm(page);
+      if (!await page.waitForSelector('#firmFoundCard', { timeout: 10_000 }).then(() => true).catch(() => false)) errors.push(`[${where}] Gründungskarte fehlt (Spieler ohne Firma)`);
+      else { await page.waitForTimeout(400); await clean(); fmCheck('gruendung', await fmGeo(page)); await shot('firma-gruendung'); }
+      // mit Firma: eigener Spieler je Gerät, vorzeitig freigegeben, gründet über die Aktion firmFound
+      const fr = await post('/api/register', { name: `Firmentest${dk}`, password: 'smoketest123', email: '' });
+      await post('/api/admin/action', { action: 'firmEarly', id: fr.profile.id, value: true }, token);
+      const fv = (await post('/api/action/firmView', {}, fr.token)).firm;
+      await post('/api/action/firmFound', { name: `Smoke ${dk === 'phone' ? 'Handy' : 'Pult'} Werke`, legal: 'AG', sector: fv.sectors?.[0]?.id ?? 'tech', hq: fv.hqs?.[0], desc: 'Wir testen die Firmenseite auf allen Bildschirmgrößen in Wiborien.', capital: fv.rules?.minCapital ?? 25_000, levers: { price: 'premium', invest: 'normal', focus: 'ausgewogen', debt: 'niedrig' } }, fr.token);
+      const fctx = await browser.newContext({ ...dopt });
+      await fctx.addInitScript((t) => { localStorage.setItem('wibo.token', t); localStorage.setItem('wibo.visited', '1'); localStorage.setItem('wibo.simpleChosen', '1'); }, fr.token);
+      const fp = await fctx.newPage();
+      fp.on('pageerror', (e) => errors.push(`[${where}] Seitenfehler: ${e.message}`));
+      fp.on('console', (m) => { if (m.type() === 'error' && !IGNORE.some((re) => re.test(m.text()))) errors.push(`[${where}] Konsole: ${m.text().slice(0, 300)}`); });
+      await fp.goto(`${BASE}/`);
+      await fp.waitForSelector('[data-act="view"]', { state: 'attached', timeout: 15_000 });
+      await fp.waitForTimeout(500);
+      await fp.evaluate(() => document.querySelectorAll('.modal-bg, .tour, #splash, .cel-wrap').forEach((m) => m.remove()));
+      await openFirm(fp);
+      if (!await fp.waitForSelector('#firmKpis .td-kpi', { timeout: 10_000 }).then(() => true).catch(() => false)) errors.push(`[${where}] Kopf der Firmenseite (#firmKpis) fehlt`);
+      else {
+        const areas = ['uebersicht', 'vorstand', 'geschaeft/projekte', 'geschaeft/lage', 'team', 'geld', 'berichte'];
+        for (const ar of areas) {
+          await fp.evaluate((ar) => { const b = document.createElement('button'); b.dataset.act = 'firmGo'; b.dataset.area = ar; b.hidden = true; document.body.append(b); b.click(); b.remove(); }, ar);
+          await fp.waitForTimeout(400);
+          await fp.evaluate(() => document.querySelectorAll('.modal-bg, .tour, #splash, .cel-wrap').forEach((m) => m.remove()));
+          fmCheck(ar, await fmGeo(fp));
+          if (ar === 'uebersicht' && !await fp.evaluate(() => !!document.querySelector('#firmNext'))) errors.push(`[${where}] nächste Entscheidung (#firmNext) fehlt`);
+        }
+        if (a.shots) await fp.screenshot({ path: path.join(a.shots, `${dk}-firma.png`) }).catch(() => {});
+        log(`${dk}: Meine Firma – Gründung und ${areas.length} Bereiche ohne Querscrollen${dk === 'phone' ? ', Tippziele ≥ 32 px' : ''}`);
+      }
+      await fctx.close();
+    }
     // ---------------------------------------------------------------- Admin
     where = `${dk}/admin`;
     await page.goto(`${BASE}/admin.html`);

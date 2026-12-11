@@ -27,8 +27,25 @@ export const pct1 = (x) => frac(x, 1);
 export const n = (x, d = 2) => (Number.isFinite(x) ? `${x < 0 ? MINUS : ''}${num(Math.abs(x), d)}` : '–');
 /** Auswahlliste aus Katalog {id, label, short} */
 export const opts = (list, cur) => (list ?? []).map((x) => `<option value="${esc(x.id)}"${x.id === cur ? ' selected' : ''}>${esc(x.label)}${x.short ? ` – ${esc(x.short)}` : ''}</option>`).join('');
+/** Erklärungen („So funktioniert es“, details.firm-help) ans Ende der Karte: zuerst Zahlen und Aktionen, dann das Warum */
+const HELP_RE = /<details class="firm-help">[\s\S]*?<\/details>/g;
+export function tidy(body) {
+  const helps = [];
+  const rest = String(body ?? '').replace(HELP_RE, (m) => { helps.push(m); return ''; });
+  if (helps.length < 2) return helps.length ? `${rest}${helps[0]}` : rest;
+  // mehrere Erklärungen mit derselben Überschrift: eine Klappe, die Absätze untereinander
+  const by = new Map();
+  for (const h of helps) {
+    const sum = /^<details class="firm-help">(<summary>[\s\S]*?<\/summary>)/.exec(h)?.[1] ?? '';
+    const inner = h.slice(`<details class="firm-help">${sum}`.length, -'</details>'.length);
+    by.set(sum, `${by.get(sum) ?? ''}${inner}`);
+  }
+  return `${rest}${[...by].map(([sum, inner]) => `<details class="firm-help">${sum}${inner}</details>`).join('')}`;
+}
 /** Karte mit stabiler id (für den Abgleich beim Neuzeichnen) */
-export const card = (id, title, body, { cls = '', extra = '' } = {}) => `<section class="card${cls ? ` ${cls}` : ''}" id="${esc(id)}"${extra}><h2 class="card-h">${title}</h2><div class="body">${body}</div></section>`;
+export const card = (id, title, body, { cls = '', extra = '' } = {}) => `<section class="card${cls ? ` ${cls}` : ''}" id="${esc(id)}"${extra}><h2 class="card-h">${title}</h2><div class="body">${tidy(body)}</div></section>`;
+/** aufklappbarer Abschnitt wie in „Termine & Briefing“ (details.tm-fold); leer, wenn kein Inhalt */
+export const fold = (summary, body, { open = false, cls = '', id = '' } = {}) => (body ? `<details class="tm-fold${cls ? ` ${cls}` : ''}"${id ? ` id="${esc(id)}"` : ''}${open ? ' open' : ''}><summary>${summary}</summary><div class="tm-fold-b">${body}</div></details>` : '');
 /** Leerzustand: Bild, kurzer Satz, optional Knopf */
 export const empty = (text, btn = '') => `<div class="firm-empty"><p class="muted">${esc(text)}</p>${btn}</div>`;
 /** Hilfe hinter „?“ (aufklappbar, ohne Textwände) */
