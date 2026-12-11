@@ -406,6 +406,36 @@ Text); rivalmind.js: Lagebild der Rivalen und Begründung der Abstimmung (`decid
 Fallstrick der Regel-Syntax: In `[?…:…]` verneint ein führendes `!` die ganze Bedingung (`[?!a & b:…]` heißt
 `!(a & b)`); für „nicht a und nicht b“ `[?!a | b:…]` schreiben, für „b und nicht a“ `[?b & !a:…]`.
 
+### Börsencoach ohne Sprachmodell: freie Fragen und „Erklären“
+
+Ohne Sprachmodell (oder bei Ausfall/Kontingent) beantwortet `coach.js` freie Fragen und die Erklärungen der Hinweise
+aus Offline-Zwecken; die alten festen Texte bleiben letzter Rückfall.
+
+**Freie Fragen** – `coachFrage.<thema>` (22 Themen) und `coachFrage.allgemein`: stopp, gebuehren, hebel, short, margin,
+klumpen, leistung, bargeld, dividende, steuer, fonds, firma, krypto, abendhandel, battle, rangliste, order, kurs,
+watchlist, anleihe, hv, stufe. Fragen zum Handelsjournal gehen wie bisher an die Journal-Auswertung.
+
+- Erkennung in `corpus/c-spieler/coachthemen.js`: Umlaute werden gefaltet (ä→ae, ß→ss, auch „gebuhren“), je Thema
+  starke Muster (Synonyme, Umgangssprache) und schwache (zählen nur ohne starkes Thema), Tippfehler über
+  Editierabstand ≤ 1–2 je Schlüsselwort; höchstens zwei Themen je Frage, beide werden beantwortet.
+  `regelFrage()` erkennt reine Regelfragen („Was ist ein ETF?“) – die Antwort verweist dann zusätzlich auf den
+  Hilfe-Chat. Prüfliste: `coach-fragen.js` (68 umgangssprachliche Fragen mit Tippfehlern, Trefferquote 68/68).
+- Daten liefert `Coach.#frageDaten()` ausschließlich aus dem Spielstand (Depotübersicht, Kursursachen, Battle,
+  Turniere, Spielerfirma, Steuer, Krypto-Grenze, HV, Stufe …); fehlt etwas (kein ETF, kein Wert erkennbar), fällt
+  das Thema weg. Passt ein aktueller Hinweis zum Thema, hängt dessen Erklärung an.
+
+**Erklären** – `coachTipp.<art>` für 14 Hinweisarten: start, stopp, klumpen, branche, wenige, hebel, short, gebuehren,
+absicherung, verlust, trefferquote, gut, bargeld, ok. Liefert Titel, `kurz` (Kartentext) und die Erklärung mit
+mehreren Blickwinkeln (Mechanik, Rechenbeispiel mit den Zahlen des Spielers, nächster Prüfschritt). Die Fakten
+kommen unverändert aus `tips()` (Feld `off`); Startwert `Spieler|Spieltag|Hinweis`, `memo:false`, Zwischenspeicher
+im Coach – dieselbe Karte flackert also nicht und ändert sich erst am nächsten Spieltag.
+
+Prüfwerkzeug: Für `coachFrage.*`/`coachTipp.*` zählt zusätzlich **Anfang** (Anteil der Texte, deren erste drei
+Wörter schon in einem der zehn vorigen Texte am Anfang standen; Ziel ≤ 30 %). Stand bei 500 Beispielen:
+verschieden 90,6–98,3 % (Fragen) und 90,4–96,0 % (Hinweise), in Folge 0, Ausfall 0, Prüfung 0, Anfang 9–15 %
+(Fragen) bzw. 0 % (Hinweise, eigene Eröffnungen). Tests: `src/offtext/coachfrage.test.js` (Erkennung, Varianz,
+Anfang, keine Empfehlung/Prognose) und `src/coachoffline.test.js` (Zahlen des Spielers in Antworten, stabile Hinweise).
+
 ---
 
 ## 9. Stand Gebiet D (Spielerfirma & Admin)
