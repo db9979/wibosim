@@ -25,12 +25,14 @@ import { TAGEBUCH } from './tagebuch.js';
 import { PRESSE } from './presse.js';
 import { PORTRAET } from './portraet.js';
 import { WACHE } from './wache.js';
+import { COACH_FRAGE } from './coachfrage.js';
+import { COACH_TIPP } from './coachtipp.js';
 
 export default {
   gebiet: 'C',
   name: 'Spieler, Coach, Erlebnis, Märkte, Rivalen',
   /** Zweck-Id → Definition {label, llm?, len, vars, rules, felder?, check?, beispiel} */
-  zwecke: { ...MAERKTE, ...COACH, ...ERLEBNIS, ...WETTKAMPF, ...RIVALEN_ZWECKE, ...TAGEBUCH, ...PRESSE, ...PORTRAET, ...WACHE },
+  zwecke: { ...MAERKTE, ...COACH, ...ERLEBNIS, ...WETTKAMPF, ...RIVALEN_ZWECKE, ...TAGEBUCH, ...PRESSE, ...PORTRAET, ...WACHE, ...COACH_FRAGE, ...COACH_TIPP },
   /** Regeln, die alle Zwecke dieses Gebiets nutzen dürfen */
   regeln: REGELN,
 };

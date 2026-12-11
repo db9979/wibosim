@@ -16,7 +16,8 @@ import { KiSaver } from './kisave.js';
 import { kiIssue } from './kicheck.js';
 import { offRender, timeVars } from './offtext/index.js';
 import { hilfeSuche, hilfeTrifft, auszug, naechsteThemen, zustandThema } from './offtext/corpus/c-spieler/hilfe.js';
-import { levelOf } from './progress.js';
+import { levelOf, xpForLevel, TIERS } from './progress.js';
+import { coachThemen, regelFrage } from './offtext/corpus/c-spieler/coachthemen.js';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -52,6 +53,21 @@ const de = (x, d = 2) => Number(x ?? 0).toLocaleString('de-DE', { minimumFractio
 const eur = (x) => `${de(Math.round(x ?? 0), 0)} €`;
 const pc = (x, d = 1) => `${de(x, d)} %`;
 const sgn = (x, d = 1) => `${x >= 0 ? '+' : '−'}${de(Math.abs(x), d)} %`;
+const seur = (x) => `${x >= 0 ? '+' : '−'}${eur(Math.abs(x))}`;
+const liste = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} und ${a.at(-1)}`);
+const mehrzahl = (n, eins, viele) => `${de(n, 0)} ${n === 1 ? eins : viele}`;
+/** Hinweisart → Kurzform für die allgemeine Antwort („Am wichtigsten ist mir gerade: … – <kurz>“) */
+const TIP_KURZ = {
+  stopp: 'der Stopp wurde zur Market-Order', start: 'ein ruhiger Start mit wenigen Werten lohnt sich', klumpen: 'eine einzelne Meldung wiegt so schwer',
+  branche: 'eine Branche bewegt sich oft gemeinsam', wenige: 'einzelne Meldungen entscheiden viel', hebel: 'kleine Bewegungen wirken vervielfacht',
+  short: 'steigende Kurse treiben die Auslastung', gebuehren: 'kleine Orders kosten viel', absicherung: 'ein Kurssturz trifft dich voll',
+  verlust: 'der Einstand hält dich vielleicht fest', trefferquote: 'Verluste wiegen schwerer als Gewinne', bargeld: 'Bargeld bringt keine Rendite',
+};
+/** Hinweisart aus der Kennung (stopp-123 → stopp, klumpen-NVLT → klumpen) */
+const tipArt = (id) => String(id ?? '').split('-')[0];
+/** Thema der Frage → Themen der Hinweise, deren Erklärung zur Antwort passt */
+const TIP_TOPIC = { stopp: ['stopp'], gebuehren: ['gebuehren'], hebel: ['hebel'], short: ['short'], margin: ['short'], klumpen: ['klumpen'], leistung: ['leistung'], bargeld: ['bargeld', 'start'] };
+const TIP_CACHE_MAX = 400;
 
 /** Spielereingabe säubern: keine Steuerzeichen, keine spitzen Klammern, Länge begrenzt */
 export function cleanQuestion(s) {
@@ -311,6 +327,12 @@ export class Coach {
           tight ? `Dein Auslöser lag nur etwa ${pc(dist)} vom Vortagesschluss entfernt. Diese Aktie schwankt an einem normalen Tag um rund ${pc(dailyMove)} – ein so enger Stopp wird schon von gewöhnlichem Rauschen ausgelöst. Im Spiel bewährt sich oft ein Abstand von mindestens dem Ein- bis Zweifachen der üblichen Tagesschwankung.` : '',
           back > 2 ? `Der Kurs steht inzwischen bei ${de(now)} € und hat sich vom Auslöser wieder ${t.side === 'sell' ? 'erholt' : 'entfernt'} (${sgn(back)}). Das ist der Preis eines Stopps: Er schützt vor großen Verlusten, nimmt dich aber manchmal kurz vor einer Erholung aus dem Markt.` : '',
         ].filter(Boolean).join('\n\n'),
+        off: {
+          label: t.label, symbol: t.symbol, nameT: this.#stockName(t.symbol), seite: t.side, qtyT: de(t.qty, 0), triggerT: `${de(t.trigger)} €`,
+          trailT: t.trailPct ? `Trailing-Abstand ${pc(t.trailPct * 100)} zum Höchststand ${de(t.ref)} €` : null, fromPrevT: sgn(fromPrev), prevCloseT: `${de(t.prevClose)} €`,
+          tiefT: t.low ? `${de(Math.min(t.low, t.last ?? t.low))} €` : null, cause: cause ? { label: cause.label, pctT: sgn(cause.pct) } : null,
+          slipT: Math.abs(slip) >= 0.1 ? sgn(slip) : null, tight, distT: dist !== null ? pc(dist) : null, dailyT: pc(dailyMove), back: back > 2, nowT: `${de(now)} €`, backT: sgn(back), fill: fillText(t),
+        },
       });
     }
 
@@ -319,6 +341,7 @@ export class Coach {
         id: 'start', level: 'hint', topic: 'start', title: 'Noch keine Positionen',
         text: 'Ein guter Anfang im Spiel: drei bis fünf Werte aus verschiedenen Branchen, jeweils mit überschaubarem Anteil, und ein Stop-Loss für den Fall, dass es schiefgeht.',
         detail: `Dein Depot besteht gerade nur aus Bargeld (${eur(pf.cash)}). Streue über mehrere Branchen, damit eine schlechte Meldung nicht dein ganzes Depot trifft. Kaufe mit Limit knapp über dem Briefkurs, um nicht zu viel zu zahlen. Bedenke die Gebühren: ${de(cfg.fixedFee)} € Fixentgelt je Order plus ${pc(cfg.feeRate * 100, 2)} – sehr kleine Orders lohnen sich deshalb kaum. Für die Rangliste brauchst du mindestens ${de(cfg.minTradesRanked, 0)} Trades.`,
+        off: { cashT: eur(pf.cash), fixT: `${de(cfg.fixedFee)} €`, rateT: pc(cfg.feeRate * 100, 2), minT: de(cfg.minTradesRanked, 0) },
       });
     }
 
@@ -330,6 +353,7 @@ export class Coach {
         title: `Klumpenrisiko: ${top.symbol} ist ${pc(top.share * 100, 0)} deines Depots`,
         text: `Fällt ${top.name} um 10 %, verliert dein ganzes Depot rund ${pc(top.share * 10)}. Eine einzelne schlechte Meldung wiegt so sehr schwer.`,
         detail: `${this.#stockName(top.symbol)} macht mit ${eur(top.value)} etwa ${pc(top.share * 100, 0)} deines Depotwerts (${eur(eq)}) aus. Ein Kursrutsch von 10 % kostet dich dann rund ${eur(top.value * 0.1)}, also ${pc(top.share * 10)} deines gesamten Depots. Viele Spieler begrenzen eine einzelne Position auf etwa 10 bis 20 %. Du kannst auch einen Stop-Loss setzen, um den möglichen Verlust zu deckeln.`,
+        off: { name: top.name, symbol: top.symbol, nameT: this.#stockName(top.symbol), anteilT: pc(top.share * 100, 0), wertT: eur(top.value), equityT: eur(eq), zehnT: eur(top.value * 0.1), depotT: pc(top.share * 10), grenzeT: '10 bis 20 %' },
       });
     }
     // Branchenkonzentration
@@ -341,10 +365,12 @@ export class Coach {
         title: `${pc(secShare * 100, 0)} deines Depots in einer Branche: ${n}`,
         text: `Gesetze, Zinsen oder Rohstoffpreise treffen eine Branche oft gemeinsam – mehrere Werte derselben Branche streuen das Risiko kaum.`,
         detail: `Deine Werte aus der Branche ${n} (${pos.filter((x) => x.sector === topSec).map((x) => x.symbol).join(', ')}) machen zusammen etwa ${pc(secShare * 100, 0)} deines Depots aus. Im Spiel bewegen Parlamentsbeschlüsse, Zentralbank, Energie- und Ölpreise ganze Branchen auf einmal. Werte aus Branchen, die anders reagieren (zum Beispiel Versorger oder Pharma neben Technologie), gleichen solche Schwankungen eher aus.`,
+        off: { branche: n, anteilT: pc(secShare * 100, 0), symboleT: liste(pos.filter((x) => x.sector === topSec).map((x) => x.symbol)) },
       });
     }
     if (pos.length >= 1 && pos.length <= 2 && !out.some((t) => t.topic === 'klumpen')) {
-      add({ id: 'wenige', level: 'hint', topic: 'klumpen', title: `Nur ${pos.length} ${pos.length === 1 ? 'Position' : 'Positionen'}`, text: 'Mit wenigen Werten hängt dein Ergebnis stark von einzelnen Meldungen ab. Mehr Werte aus verschiedenen Branchen glätten den Verlauf.', detail: 'Ein Depot mit drei bis acht Werten aus unterschiedlichen Branchen schwankt im Spiel deutlich weniger als eines mit ein oder zwei Werten – ohne dass du auf Rendite verzichten musst. Jede zusätzliche Order kostet aber Gebühren; sehr viele kleine Positionen lohnen sich deshalb auch nicht.' });
+      add({ id: 'wenige', level: 'hint', topic: 'klumpen', title: `Nur ${pos.length} ${pos.length === 1 ? 'Position' : 'Positionen'}`, text: 'Mit wenigen Werten hängt dein Ergebnis stark von einzelnen Meldungen ab. Mehr Werte aus verschiedenen Branchen glätten den Verlauf.', detail: 'Ein Depot mit drei bis acht Werten aus unterschiedlichen Branchen schwankt im Spiel deutlich weniger als eines mit ein oder zwei Werten – ohne dass du auf Rendite verzichten musst. Jede zusätzliche Order kostet aber Gebühren; sehr viele kleine Positionen lohnen sich deshalb auch nicht.',
+        off: { n: pos.length, nT: mehrzahl(pos.length, 'Position', 'Positionen'), n1: liste(pos.map((x) => x.symbol)) } });
     }
 
     // Hebelprodukte
@@ -367,6 +393,11 @@ export class Coach {
           exp.length ? `Optionsscheine verlieren zum Laufzeitende hin immer schneller an Zeitwert; ${exp.map((d) => d.name).join(', ')} ${exp.length === 1 ? 'läuft' : 'laufen'} in höchstens drei Handelstagen aus.` : '',
           'Viele Spieler setzen nur einen kleinen Teil des Depots in Hebelprodukte, etwa 5 bis 10 %.',
         ].filter(Boolean).join('\n\n'),
+        off: {
+          nT: mehrzahl(derivs.length, 'Hebelprodukt', 'Hebelprodukte'), wertT: eur(derivVal), anteilT: pc(share * 100, 0), levT: de(lev, 1), lev1T: pc(lev, 0), bspT: pc(lev * 3, 0), quoteT: '5 bis 10 %',
+          koT: ko.length ? ko.map((d) => `${d.name} (Abstand ${pc(Math.abs(d.dist) * 100)})`).join(', ') : null, koNamesT: ko.map((d) => d.name).slice(0, 2).join(', '),
+          expT: exp.length ? exp.map((d) => d.name).join(', ') : null, expN: exp.length,
+        },
       });
     }
 
@@ -385,6 +416,10 @@ export class Coach {
           `Deine Margin-Auslastung liegt bei ${pc(u * 100, 0)}. Steigen die leerverkauften Aktien, wächst die Position und mit ihr die Auslastung. Ab 80 % wird es kritisch, ab 100 % wird zwangsweise eingedeckt.`,
           'Der Leihzins läuft jeden Tag. Ein Stop-Buy (Kauf-Stopp) über dem aktuellen Kurs begrenzt den Verlust einer Short-Position.',
         ].filter(Boolean).join('\n\n'),
+        off: {
+          shortsT: shorts.length ? liste(shorts.map((x) => `${x.symbol} (${eur(Math.abs(x.value))}, Leihzins ${pc((x.borrowRate ?? 0) * 100)} pro Jahr)`)) : null,
+          auslastungT: pc(u * 100, 0), kritT: '80 %', zwangT: '100 %', recallsT: recalls.length ? recalls.map((r) => r.symbol).join(', ') : null,
+        },
       });
     }
 
@@ -401,6 +436,10 @@ export class Coach {
           text: smallOrders ? `Deine Orders sind im Schnitt nur etwa ${eur(avgOrder)} groß – das Fixentgelt von ${de(cfg.fixedFee)} € frisst da schon ${pc(cfg.fixedFee / avgOrder * 100, 2)}.`
             : `Die Gebühren entsprechen ${pc(feeShare, 2)} deines Startkapitals${vsRealized !== null ? ` und ${pc(vsRealized * 100, 0)} deiner realisierten Gewinne` : ''}.`,
           detail: `Jede Order kostet ${de(cfg.fixedFee)} € Fixentgelt plus ${pc(cfg.feeRate * 100, 2)} vom Wert, wenn sie sofort handelt (Taker), oder ${pc(cfg.makerFeeRate * 100, 2)}, wenn sie im Orderbuch ruht (Maker, Limit-Order). Bisher hast du ${eur(fees)} Gebühren bei ${de(pf.trades, 0)} Trades bezahlt${avgOrder ? `, eine Order war im Schnitt ${eur(avgOrder)} groß` : ''}. Weniger, dafür größere Orders und Limit-Orders statt Market-Orders senken die Kosten. Häufiges Hin und Her kostet außerdem jedes Mal den Spread.`,
+          off: {
+            feesT: eur(fees), tradesT: de(pf.trades, 0), avgT: avgOrder ? eur(avgOrder) : null, klein: smallOrders, fixT: `${de(cfg.fixedFee)} €`, takerT: pc(cfg.feeRate * 100, 2), makerT: pc(cfg.makerFeeRate * 100, 2),
+            fixAnteilT: avgOrder ? pc(cfg.fixedFee / avgOrder * 100, 2) : null, feeShareT: pc(feeShare, 2), gewinnT: vsRealized !== null ? pc(vsRealized * 100, 0) : null,
+          },
         });
       }
     }
@@ -414,6 +453,7 @@ export class Coach {
         title: `Ohne Stopp: ${naked.slice(0, 3).map((x) => x.symbol).join(', ')}`,
         text: `Große Positionen ohne Stop-Loss: Ein Kurssturz über Nacht oder nach einer Meldung trifft dich voll.`,
         detail: `${naked.map((x) => `${this.#stockName(x.symbol)} (${pc(x.share * 100, 0)} des Depots)`).join(', ')} ${naked.length === 1 ? 'hat' : 'haben'} keinen Stop-Loss und keinen Trailing-Stop. Ein Stopp verkauft automatisch, wenn der Kurs unter deinen Auslöser fällt. Setze ihn nicht zu eng: Liegt er innerhalb der normalen Tagesschwankung, löst er ständig aus. Ein Trailing-Stop zieht bei steigenden Kursen automatisch nach.`,
+        off: { n: naked.length, ohneT: liste(naked.map((x) => (x.name && x.name !== x.symbol ? `${x.name} (${x.symbol}, ${pc(x.share * 100, 0)} des Depots)` : `${x.symbol} (${pc(x.share * 100, 0)} des Depots)`))), symboleT: naked.slice(0, 3).map((x) => x.symbol).join(', '), erstT: naked[0].symbol },
       });
     }
 
@@ -425,6 +465,7 @@ export class Coach {
         title: `${loser.symbol} liegt ${sgn(loser.pnlPct, 0)} im Minus`,
         text: 'Frage dich ehrlich: Würdest du den Wert heute zu diesem Kurs neu kaufen? Wenn nein, hält dich vielleicht nur der Einstandspreis fest.',
         detail: `${this.#stockName(loser.symbol)}: ${de(Math.abs(loser.qty), 0)} Stück, Einstand ${de(loser.avgCost)} €, jetzt ${de(loser.last)} € – ${eur(loser.pnl)} Buchverlust. Der Einstandspreis spielt für die weitere Entwicklung keine Rolle. Hilfreich ist ein Blick auf die Firmenseite: Haben sich Gewinn, Rating oder Branchenlage verschlechtert, oder ist es eine vorübergehende Schwäche? Im Spiel ist beides möglich – entscheide nach der Lage, nicht nach dem Einstand.`,
+        off: { symbol: loser.symbol, nameT: this.#stockName(loser.symbol), pnlPctT: sgn(loser.pnlPct, 0), qtyT: de(Math.abs(loser.qty), 0), avgT: `${de(loser.avgCost)} €`, lastT: `${de(loser.last)} €`, pnlT: seur(loser.pnl) },
       });
     }
 
@@ -437,21 +478,45 @@ export class Coach {
           title: 'Verluste größer als Gewinne',
           text: `Ein Verlust kostet dich im Schnitt ${eur(Math.abs(stats.avgLoss))}, ein Gewinn bringt ${eur(stats.avgWin)}. Mit Trefferquote ${pc(stats.winRate * 100, 0)} reicht das auf Dauer nicht.`,
           detail: `Von ${de(stats.closedTrades, 0)} geschlossenen Trades waren ${pc(stats.winRate * 100, 0)} im Plus. Durchschnittlicher Gewinn ${eur(stats.avgWin)}, durchschnittlicher Verlust ${eur(Math.abs(stats.avgLoss))}. Wer Gewinne früh mitnimmt und Verluste laufen lässt, braucht eine sehr hohe Trefferquote. Ein Stop-Loss beim Kauf begrenzt Verluste von Anfang an; ein Trailing-Stop lässt Gewinne laufen.`,
+          off: { closedT: de(stats.closedTrades, 0), winT: pc(stats.winRate * 100, 0), avgWinT: eur(stats.avgWin), avgLossT: eur(Math.abs(stats.avgLoss)) },
         });
       } else if (stats.profitFactor !== null && stats.profitFactor >= 1.5) {
-        add({ id: 'gut', level: 'good', topic: 'leistung', title: 'Gute Bilanz deiner Trades', text: `Profit-Faktor ${de(stats.profitFactor, 2)}: Deine Gewinne sind deutlich größer als deine Verluste. Bleib bei deinem Vorgehen.`, detail: `Von ${de(stats.closedTrades, 0)} geschlossenen Trades waren ${pc(stats.winRate * 100, 0)} im Plus; die Summe der Gewinne ist ${de(stats.profitFactor, 2)}-mal so groß wie die Summe der Verluste. Achte weiter auf Streuung und Gebühren, damit einzelne Fehlschläge das nicht kippen.` });
+        add({ id: 'gut', level: 'good', topic: 'leistung', title: 'Gute Bilanz deiner Trades', text: `Profit-Faktor ${de(stats.profitFactor, 2)}: Deine Gewinne sind deutlich größer als deine Verluste. Bleib bei deinem Vorgehen.`, detail: `Von ${de(stats.closedTrades, 0)} geschlossenen Trades waren ${pc(stats.winRate * 100, 0)} im Plus; die Summe der Gewinne ist ${de(stats.profitFactor, 2)}-mal so groß wie die Summe der Verluste. Achte weiter auf Streuung und Gebühren, damit einzelne Fehlschläge das nicht kippen.`,
+          off: { pfT: de(stats.profitFactor, 2), closedT: de(stats.closedTrades, 0), winT: pc(stats.winRate * 100, 0) } });
       }
     }
 
     // Bargeld
     if (pos.length && pf.cash / eq >= 0.7 && this.g.day > 2) {
-      add({ id: 'bargeld', level: 'hint', topic: 'bargeld', title: `${pc(pf.cash / eq * 100, 0)} deines Depots sind Bargeld`, text: 'Bargeld schwankt nicht, bringt im Spiel aber auch keine Rendite. Wer den WIBO-10 schlagen will, muss einen Teil investieren.', detail: `Du hältst ${eur(pf.cash)} Bargeld bei ${eur(eq)} Depotwert. Das ist vorsichtig – in fallenden Märkten ein Vorteil, in steigenden ein Nachteil gegenüber dem Index. Anleihen oder breit gestreute Werte sind ein Mittelweg.` });
+      add({ id: 'bargeld', level: 'hint', topic: 'bargeld', title: `${pc(pf.cash / eq * 100, 0)} deines Depots sind Bargeld`, text: 'Bargeld schwankt nicht, bringt im Spiel aber auch keine Rendite. Wer den WIBO-10 schlagen will, muss einen Teil investieren.', detail: `Du hältst ${eur(pf.cash)} Bargeld bei ${eur(eq)} Depotwert. Das ist vorsichtig – in fallenden Märkten ein Vorteil, in steigenden ein Nachteil gegenüber dem Index. Anleihen oder breit gestreute Werte sind ein Mittelweg.`,
+        off: { anteilT: pc(pf.cash / eq * 100, 0), cashT: eur(pf.cash), equityT: eur(eq) } });
     }
 
     const order = { warn: 0, hint: 1, good: 2 };
     out.sort((a, b) => order[a.level] - order[b.level]);
-    if (!out.length) out.push({ id: 'ok', level: 'good', topic: 'leistung', title: 'Nichts Auffälliges', text: 'Dein Depot ist gestreut, Gebühren und Risiken halten sich im Rahmen. Weiter so.', detail: 'Ich habe Klumpenrisiko, Branchen, Gebühren, Hebelprodukte, Leerverkäufe, Stopps und deine Trefferquote geprüft und nichts Auffälliges gefunden. Schau nach großen Meldungen, Quartalszahlen und Parlamentsbeschlüssen, die deine Branchen betreffen.' });
-    return out.slice(0, 7);
+    if (!out.length) out.push({ id: 'ok', level: 'good', topic: 'leistung', title: 'Nichts Auffälliges', text: 'Dein Depot ist gestreut, Gebühren und Risiken halten sich im Rahmen. Weiter so.', detail: 'Ich habe Klumpenrisiko, Branchen, Gebühren, Hebelprodukte, Leerverkäufe, Stopps und deine Trefferquote geprüft und nichts Auffälliges gefunden. Schau nach großen Meldungen, Quartalszahlen und Parlamentsbeschlüssen, die deine Branchen betreffen.',
+      off: { nPosT: pos.length ? mehrzahl(pos.length, 'Position', 'Positionen') : null, equityT: eur(eq) } });
+    return out.slice(0, 7).map((t) => this.#tipOffline(p, t));
+  }
+
+  /**
+   * Titel, Kurztext und Erklärung eines Hinweises aus dem Offline-Korpus (coachTipp.<art>): mehrere Fassungen je Art,
+   * fest je Spieler, Tag und Hinweis (kein Flackern beim Neuladen). Gelingt das nicht, bleiben die festen Texte.
+   */
+  #tipOffline(p, t) {
+    const { off, ...tip } = t;
+    if (!off) return tip;
+    const seed = `${p.id}|${this.g.day}|${t.id}`;
+    const key = `${seed}|${JSON.stringify(off)}`;
+    this.tipCache ??= new Map();
+    let r = this.tipCache.get(key);
+    if (r === undefined) {
+      try { r = offRender(this.g, `coachTipp.${tipArt(t.id)}`, off, { seed, memo: false }) ?? null; } catch { r = null; }
+      if (this.tipCache.size >= TIP_CACHE_MAX) this.tipCache.clear();
+      this.tipCache.set(key, r);
+    }
+    if (!r?.text) return tip;
+    return { ...tip, title: r.title || tip.title, text: r.kurz || tip.text, detail: r.text };
   }
 
   /** Daten für das Sprachmodell: knapp, nur Spielwerte und Namen aus dem Spiel */
@@ -699,7 +764,13 @@ Regeln: Schreibe auf Deutsch in der Du-Form, freundlich und sachlich, ohne Aufz�
     if (focus) { question = focus.title; parts = [focus.detail]; }
     else {
       if (question.length < 3) throw new Error('Bitte stelle eine Frage');
-      const topic = topicOf(question);
+      const themen = coachThemen(question);
+      const off = themen[0] === 'journal' ? null : this.#frageOffline(p, f, tips, question, themen);
+      if (off) ({ parts, focus } = off);
+    }
+    if (!parts) {
+      // feste Texte, falls der Offline-Korpus nichts liefert (und für die Trade-Auswertung)
+      const topic = coachThemen(question).find((x) => TOPICS.some(([k]) => k === x)) ?? topicOf(question);
       const hit = topic ? tips.filter((t) => t.topic === topic) : [];
       if (hit.length) { parts = hit.slice(0, 2).map((t) => t.detail); focus = hit[0]; }
       else if (topic === 'journal' && (focus = this.g.tradeJournal?.coachTip(p) ?? null)) parts = [focus.detail];
@@ -720,6 +791,279 @@ Regeln: Schreibe auf Deutsch in der Du-Form, freundlich und sachlich, ohne Aufz�
         .then((t) => this.#finish(p, a, t), () => this.#finish(p, a, null));
     } else if (!quota.ok && this.cfg.coachLlm && this.g.llm.available) a.limited = true;
     return { answer: a, quota: this.#quota(p) };
+  }
+
+  /**
+   * Antwort auf eine freie Frage aus dem Offline-Korpus (coachFrage.<thema>): bis zu zwei erkannte Themen, jeweils mit
+   * den eigenen Zahlen; dazu die Erklärung des passenden Hinweises. Ohne erkanntes Thema: Überblick (coachFrage.allgemein).
+   * null → feste Texte.
+   */
+  #frageOffline(p, f, tips, question, themen) {
+    const regel = regelFrage(question);
+    const parts = [];
+    let focus = null;
+    const render = (thema) => {
+      let d = null;
+      try { d = this.#frageDaten(p, f, tips, thema, question); } catch (e) { console.warn('[coach] Frage-Daten', thema, e.message); d = null; }
+      if (!d) return false;
+      const t = offRender(this.g, `coachFrage.${thema}`, { ...d, regelfrage: regel }, { key: `${p.id}|${thema}|${question}` })?.text;
+      if (t) parts.push(t);
+      return !!t;
+    };
+    let any = false;
+    for (const thema of themen.filter((x) => x !== 'journal')) {
+      if (!render(thema)) continue;
+      if (!any) {
+        // nur zum ersten Thema: die ausführliche Erklärung des passenden Hinweises
+        const hit = tips.find((t) => (TIP_TOPIC[thema] ?? []).includes(t.topic) && t.detail);
+        if (hit) { parts.push(hit.detail); focus = hit; }
+      }
+      any = true;
+    }
+    if (!any && !render('allgemein')) return null;
+    return { parts, focus };
+  }
+
+  /** Daten für coachFrage.<thema> – nur Werte aus dem Spiel, fertig formatiert; null = Thema hier nicht beantwortbar */
+  #frageDaten(p, f, tips, thema, question) {
+    const g = this.g, cfg = this.cfg;
+    const { pf, eq, pos, cond, derivs, stats } = f;
+    const stock = (sym) => g.stocks.get(sym);
+    const name = (sym) => stock(sym)?.name ?? sym;
+    const longs = pos.filter((x) => !x.short);
+    const kurse = { fixT: `${de(cfg.fixedFee)} €`, takerT: pc(cfg.feeRate * 100, 2), makerT: pc(cfg.makerFeeRate * 100, 2) };
+    switch (thema) {
+      case 'stopp': {
+        const guarded = new Set(cond.filter((c) => c.side === 'sell' && ['stop', 'trailing', 'stoplimit'].includes(c.type)).map((c) => c.symbol));
+        const ohne = longs.filter((x) => x.share >= 0.15 && !guarded.has(x.symbol)).map((x) => x.symbol);
+        const listed = cond.filter((c) => Number.isFinite(c.trigger)).slice(0, 3);
+        const t = f.triggers[0];
+        return {
+          leer: !pos.length, condN: cond.length, condT: mehrzahl(cond.length, 'bedingte Order', 'bedingte Orders'),
+          stopsT: listed.length ? liste(listed.map((c) => `${c.label ?? COND_LABEL[c.type] ?? c.type} ${c.symbol} bei ${de(c.trigger)} €`)) : null,
+          ohneT: ohne.length ? liste(ohne.slice(0, 3)) : null, ohneN: Math.min(3, ohne.length), schwelleT: '15 %',
+          letzter: t ? { label: t.label, symbol: t.symbol, triggerT: `${de(t.trigger)} €` } : null,
+          top: pos[0] ? { name: pos[0].name, symbol: pos[0].symbol } : null,
+        };
+      }
+      case 'gebuehren': {
+        const fees = pf.fees ?? 0, avg = f.avgOrder;
+        return {
+          trades: pf.trades ?? 0, tradesT: de(pf.trades ?? 0, 0), feesT: eur(fees), anteilT: pc(fees / Math.max(1, pf.startCash) * 100, 2), ...kurse,
+          avgT: avg ? eur(avg) : null, klein: avg > 0 && avg < Math.max(500, cfg.fixedFee * 1500), fixAnteilT: avg ? pc(cfg.fixedFee / avg * 100, 2) : null,
+          gewinnT: pf.realized > 0 && fees > 0 ? pc(fees / pf.realized * 100, 0) : null,
+        };
+      }
+      case 'hebel': {
+        const val = derivs.reduce((a, d) => a + (d.value ?? 0), 0);
+        const lev = derivs.length ? Math.max(...derivs.map((d) => d.lev ?? 0)) : 0;
+        const ko = derivs.filter((d) => d.dist != null && Math.abs(d.dist) < 0.05);
+        const exp = derivs.filter((d) => d.daysLeft != null && d.daysLeft <= 3);
+        return {
+          n: derivs.length, nT: mehrzahl(derivs.length, 'Hebelprodukt', 'Hebelprodukte'), wertT: eur(val), anteilT: pc(val / eq * 100, 0), levT: de(lev, 1), bspT: pc(lev * 3, 0), quoteT: '5 bis 10 %',
+          koT: ko.length ? ko.map((d) => `${d.name} (Abstand ${pc(Math.abs(d.dist) * 100)})`).join(', ') : null, laufT: exp.length ? exp.map((d) => d.name).join(', ') : null,
+        };
+      }
+      case 'short': {
+        const shorts = pos.filter((x) => x.short);
+        const u = Math.round((pf.marginUsage ?? 0) * 100);
+        return {
+          shortsT: shorts.length ? liste(shorts.slice(0, 3).map((x) => `${x.symbol} (${eur(Math.abs(x.value))}, Leihzins ${pc((x.borrowRate ?? 0) * 100)} pro Jahr)`)) : null,
+          erstT: shorts[0]?.symbol ?? null, usage: u, auslastungT: pc(u, 0), kritT: '80 %', zwangT: '100 %',
+          recallsT: (pf.recalls ?? []).length ? pf.recalls.map((r) => r.symbol).join(', ') : null, leihT: pf.borrowAccrued > 0.5 ? eur(pf.borrowAccrued) : null,
+        };
+      }
+      case 'margin': {
+        const u = Math.round((pf.marginUsage ?? 0) * 100);
+        return { usage: u, auslastungT: pc(u, 0), kaufkraftT: eur(Math.max(0, pf.available ?? 0)), kritT: '80 %', zwangT: '100 %', shortT: Number.isFinite(pf.shortCapacity) && pf.shortCapacity > 0 ? eur(pf.shortCapacity) : null };
+      }
+      case 'klumpen': {
+        const top = longs[0];
+        const [sec, share] = Object.entries(f.sectors).sort((a, b) => b[1] - a[1])[0] ?? [];
+        const inSec = sec ? longs.filter((x) => x.sector === sec).map((x) => x.symbol) : [];
+        return {
+          nPos: pos.length, nPosT: mehrzahl(pos.length, 'Position', 'Positionen'), equityT: eur(eq), topPct: top ? Math.round(top.share * 100) : 0, grenzeT: '10 bis 20 %',
+          top: top ? { name: top.name, symbol: top.symbol, anteilT: pc(top.share * 100, 0), zehnT: eur(Math.abs(top.value) * 0.1), depotT: pc(top.share * 10) } : null,
+          branche: sec && share >= 0.45 && inSec.length >= 2 ? { name: SECTORS[sec]?.name ?? sec, anteilT: pc(share * 100, 0), symboleT: liste(inSec.slice(0, 3)) } : null,
+        };
+      }
+      case 'leistung': {
+        const best = [...pos].sort((a, b) => b.pnl - a.pnl)[0];
+        const worst = [...pos].sort((a, b) => a.pnl - b.pnl)[0];
+        return {
+          ret: pf.returnPct, retT: sgn(pf.returnPct), equityT: eur(pf.equity), heuteT: sgn(pf.dayPnLPct), realT: seur(pf.realized ?? 0), feesT: eur(pf.fees ?? 0),
+          best: best && best.pnl > 0 ? { name: best.name, pnlT: seur(best.pnl), pctT: sgn(best.pnlPct) } : null,
+          worst: worst && worst.pnl < 0 ? { name: worst.name, pnlT: seur(worst.pnl), pctT: sgn(worst.pnlPct) } : null,
+          closedT: de(stats?.closedTrades ?? 0, 0), quoteT: stats?.closedTrades ? pc(stats.winRate * 100, 0) : null,
+        };
+      }
+      case 'bargeld': {
+        const pct = Math.round(pf.cash / eq * 100);
+        const res = (pf.orders ?? []).filter((o) => o.side === 'buy' && Number.isFinite(o.price)).reduce((a, o) => a + (o.qty - (o.filled ?? 0)) * o.price, 0);
+        return { pct, anteilT: pc(pct, 0), cashT: eur(pf.cash), equityT: eur(eq), kaufkraftT: eur(Math.max(0, pf.available ?? 0)), nPos: pos.length, reserviertT: res > 1 ? eur(res) : null };
+      }
+      case 'dividende': {
+        const zahler = longs.filter((x) => stock(x.symbol)?.kind === 'stock' && (stock(x.symbol)?.fund?.lastDividend ?? 0) > 0);
+        let rows = [];
+        try { rows = g.store.journal(p.id, g.season.n, 400).filter((r) => r.kind === 'dividend' && !String(r.account ?? '').match(/^[bf]:/)); } catch { rows = []; }
+        const erhalten = rows.reduce((a, r) => a + (Number(r.realized) || 0), 0);
+        const naechst = zahler.map((x) => ({ x, d: (stock(x.symbol).fund.exDivDay ?? 0) - g.day })).filter((y) => y.d > 0).sort((a, b) => a.d - b.d)[0];
+        return {
+          divN: zahler.length, nPos: pos.length, ersterT: zahler[0]?.name ?? longs[0]?.name ?? null,
+          divT: zahler.length ? liste(zahler.slice(0, 3).map((x) => { const s = stock(x.symbol); return `${x.symbol} (${de(s.fund.lastDividend)} € je Aktie, Rendite ${pc(s.fund.lastDividend * 4 / s.last * 100)})`; })) : null,
+          erhaltenT: erhalten > 0 ? eur(erhalten) : null, erhaltenN: erhalten > 0 ? rows.length : null,
+          naechst: naechst ? { name: naechst.x.name, tageT: naechst.d === 1 ? 'morgen' : `in ${naechst.d} Handelstagen` } : null,
+        };
+      }
+      case 'steuer': {
+        const t = pf.tax ?? {};
+        const topf = (t.stockLossPot ?? 0) + (t.generalLossPot ?? 0);
+        return {
+          on: !!t.on, naechste: !!t.nextSeason, satzT: pc((t.rate ?? 0.25) * 100, 0), freiT: eur(t.allowance ?? 0), freiRestT: eur(t.allowanceLeft ?? 0),
+          gezahltT: eur(t.paid ?? 0), erstattetT: (t.refunded ?? 0) > 0 ? eur(t.refunded) : null, verlTopfT: topf > 0 ? eur(topf) : null, latentT: (t.latent ?? 0) > 0 ? eur(t.latent) : null,
+        };
+      }
+      case 'fonds': {
+        const etfs = longs.filter((x) => stock(x.symbol)?.kind === 'etf');
+        const any = etfs[0] ? stock(etfs[0].symbol) : [...g.stocks.values()].find((s) => s.kind === 'etf' && !s.delisted);
+        if (!any) return null;
+        let ter = null;
+        try { ter = g.etfs?.info(any)?.ter ?? any.etf?.ter ?? null; } catch { ter = any.etf?.ter ?? null; }
+        const club = g.clubs?.clubOf(p.id);
+        const units = club ? g.clubs.unitsValue(p.id) : 0;
+        const val = etfs.reduce((a, x) => a + x.value, 0);
+        return {
+          etfT: etfs.length ? liste(etfs.slice(0, 2).map((x) => `${x.name} (${x.symbol}), ${eur(x.value)}`)) : null, etf1: any.name,
+          etfAnteilT: pc(val / eq * 100, 0), terT: ter != null ? pc(ter * 100, 2) : null, clan: club && units > 0 ? { name: club.name, wertT: eur(units) } : null,
+        };
+      }
+      case 'firma': {
+        const fm = g.firm?.firmOf(p.id);
+        if (!fm) return { firma: null };
+        const h = fm.holders[p.id];
+        const total = Object.values(fm.holders).reduce((a, x) => a + (x.shares ?? 0), 0);
+        const wert = g.firm.stakeValue(fm, p.id);
+        const delta = wert - (h.baseSeason === g.season.n ? h.base ?? 0 : 0);
+        return { firma: { name: fm.name, symbol: fm.symbol, status: fm.status, anteilT: pc(total ? h.shares / total * 100 : 0, 0), wertT: eur(wert), delta, deltaT: seur(delta) } };
+      }
+      case 'krypto': {
+        const c = longs.find((x) => stock(x.symbol)?.kind === 'crypto');
+        const cv = pf.crypto ?? { on: false };
+        const coin = stock('WIBC');
+        return {
+          pos: c ? { name: c.name, wertT: eur(c.value), anteilT: pc(c.share * 100, 0) } : null, on: !!cv.on, pctT: pc(cv.pct ?? 0, 0), capT: eur(cv.cap ?? 0), heldT: eur(cv.held ?? 0), roomT: eur(cv.room ?? 0),
+          coinT: coin?.prevClose > 0 ? sgn((coin.last / coin.prevClose - 1) * 100) : null,
+        };
+      }
+      case 'abendhandel': {
+        const n = (pf.orders ?? []).length;
+        const allDay = longs.find((x) => stock(x.symbol)?.allDay);
+        let jetzt = null;
+        try { jetzt = g.afterHours?.() ?? null; } catch { jetzt = null; }
+        return {
+          jetzt, abendT: cfg.eveningTrading ? 'eingeschaltet' : 'ausgeschaltet', wochenendeT: cfg.weekendTrading ? 'eingeschaltet' : 'ausgeschaltet',
+          offenT: n ? mehrzahl(n, 'offene Order', 'offene Orders') : null, allDayT: allDay ? allDay.name : null,
+        };
+      }
+      case 'battle': {
+        const bt = g.bat?.active(p.id);
+        let aktiv = null;
+        if (bt) {
+          const v = g.bat.view(bt, p.id);
+          const ich = bt.a === p.id ? v.aReturn : v.bReturn, er = bt.a === p.id ? v.bReturn : v.aReturn;
+          const gegner = bt.a === p.id ? bt.bName : bt.aName;
+          if (gegner && Number.isFinite(ich) && Number.isFinite(er)) aktiv = { gegner, ichT: sgn(ich), erT: sgn(er), vorn: ich >= er };
+        }
+        const st = p.battleStats ?? { w: 0, l: 0, d: 0 };
+        const tour = (g.tour?.list ?? []).find((t) => t.status !== 'done' && t.players?.some((x) => x.id === p.id));
+        return {
+          aktiv, spiele: (st.w ?? 0) + (st.l ?? 0) + (st.d ?? 0), siegeT: de(st.w ?? 0, 0), niederlagenT: de(st.l ?? 0, 0), remisT: de(st.d ?? 0, 0), eloT: de(Math.round(p.elo ?? 1000), 0),
+          turnier: tour ? { name: tour.name, statusT: tour.status === 'signup' ? 'Anmeldung offen' : 'läuft' } : null,
+        };
+      }
+      case 'rangliste': {
+        const r = pf.rank;
+        const min = pf.minTradesRanked ?? cfg.minTradesRanked ?? 0;
+        const sc = pf.score;
+        return {
+          rang: r?.rank ? { platzT: de(r.rank, 0), vonT: de(r.of ?? r.rank, 0) } : null, minT: de(min, 0), tradesT: de(pf.trades ?? 0, 0), fehltT: (pf.trades ?? 0) < min ? de(min - (pf.trades ?? 0), 0) : null,
+          scoreT: Number.isFinite(sc?.scorePct) ? sgn(sc.scorePct) : null, abzugT: (sc?.penaltyPct ?? 0) > 0.05 ? pc(sc.penaltyPct, 1) : null, liga: TIERS[p.league?.tier ?? 0] ?? null,
+        };
+      }
+      case 'order': {
+        const o = (pf.orders ?? [])[0];
+        return {
+          offenN: (pf.orders ?? []).length, offenT: (pf.orders ?? []).length ? mehrzahl(pf.orders.length, 'offene Order', 'offene Orders') : null,
+          erstT: o ? `deine ${o.type === 'limit' ? 'Limit-Order' : 'Order'} auf ${o.symbol}${Number.isFinite(o.price) ? ` (${de(o.price)} €)` : ''}` : null,
+          condN: cond.length, condT: mehrzahl(cond.length, 'bedingte Order', 'bedingte Orders'), ...kurse,
+        };
+      }
+      case 'kurs': {
+        const fq = fold(question);
+        const nennt = (s) => (s.symbol.length >= 3 && new RegExp(`\\b${fold(s.symbol).replace(/[^a-z0-9]/g, '')}\\b`).test(fq)) || (() => { const w = fold(s.name ?? '').split(/\s+/)[0].replace(/[^a-z0-9]/g, ''); return w.length >= 5 && new RegExp(`\\b${w}`).test(fq); })();
+        // zuerst eigene Positionen, dann alle Werte (Kürzel oder erstes Wort des Namens in der Frage)
+        const named = pos.map((x) => stock(x.symbol)).find((s) => s && nennt(s)) ?? [...g.stocks.values()].find((s) => !s.delisted && nennt(s));
+        const held = named ? pos.find((x) => x.symbol === named.symbol) : [...pos].sort((a, b) => Math.abs(b.dayChange) - Math.abs(a.dayChange))[0];
+        const s = named ?? (held ? stock(held.symbol) : null);
+        if (!s || !(s.prevClose > 0)) return null;
+        const chg = held ? held.dayChange : (s.last / s.prevClose - 1) * 100;
+        const day = (g.causes?.view(s.symbol) ?? []).find((d) => d.day === g.day);
+        let idx = null;
+        try { idx = g.index?.() ?? null; } catch { idx = null; }
+        return {
+          name: s.name, symbol: s.symbol, chg, chgT: sgn(chg), chgAbsT: pc(Math.abs(chg)), frage: !!named,
+          ursachen: (day?.items ?? []).slice(0, 2).map((x) => ({ label: x.label, pctT: sgn(x.pct) })),
+          indexT: idx && Number.isFinite(idx.change) ? sgn(idx.change) : null, pos: held ? { pnlT: seur(held.pnl) } : null,
+        };
+      }
+      case 'watchlist': {
+        const w = pf.watch ?? [], al = pf.alerts ?? [];
+        const near = al.filter((a) => Number.isFinite(a.price) && stock(a.symbol)?.last > 0).map((a) => ({ a, d: Math.abs(a.price / stock(a.symbol).last - 1) * 100 })).sort((x, y) => x.d - y.d)[0];
+        return {
+          watchN: w.length, watchNT: mehrzahl(w.length, 'Wert', 'Werte'), watchT: w.length ? liste(w.slice(0, 3)) : null, watch1: w.length ? name(w[0]) : null,
+          alarmN: al.length, alarmNT: mehrzahl(al.length, 'Kursalarm', 'Kursalarme'), alarm: near ? { symbol: near.a.symbol, kursT: `${de(near.a.price)} €`, abstandT: pc(near.d) } : null,
+        };
+      }
+      case 'anleihe': {
+        const bonds = longs.filter((x) => stock(x.symbol)?.kind === 'bond');
+        const any = bonds[0] ? stock(bonds[0].symbol) : [...g.stocks.values()].find((s) => s.kind === 'bond' && !s.delisted);
+        const top = longs.find((x) => stock(x.symbol)?.kind === 'stock');
+        let note = null;
+        try { note = top ? g.credit?.ratingOf(top.symbol) ?? null : null; } catch { note = null; }
+        return {
+          bondT: bonds.length ? liste(bonds.slice(0, 2).map((x) => { const b = stock(x.symbol); return `${x.name} (${x.symbol})${Number.isFinite(b.coupon) ? `, Kupon ${pc(b.coupon, 2)}` : ''}, ${eur(x.value)}`; })) : null,
+          bond1: any?.name ?? 'Staatsanleihe', rating: note ? { name: top.name, symbol: top.symbol, note: `„${note}“` } : null,
+        };
+      }
+      case 'hv': {
+        const open = (g.agm?.open ?? []).filter((m) => (p.positions?.[m.symbol]?.qty ?? 0) > 0);
+        const m = open[0];
+        let bis = null;
+        if (m?.endsAt) try { bis = new Date(m.endsAt).toLocaleString('de-DE', { timeZone: cfg.timezone, weekday: 'short', hour: '2-digit', minute: '2-digit' }); } catch { bis = null; }
+        return {
+          hv: m ? { name: m.name ?? name(m.symbol), symbol: m.symbol, punkteT: liste((m.items ?? []).slice(0, 3).map((x) => x.title).filter(Boolean)) || 'Tagesordnung im Kalender', stueckT: `${de(p.positions[m.symbol].qty, 0)} Stück`, abgestimmt: !!m.votes?.[p.id], bisT: bis ?? 'Ende der Abstimmung' } : null,
+          mehrT: open.length > 1 ? mehrzahl(open.length - 1, 'weitere Versammlung', 'weitere Versammlungen') : null,
+        };
+      }
+      case 'stufe': {
+        const xp = Math.max(0, p.xp ?? 0), l = levelOf(xp);
+        const daily = p.quests?.daily ?? [];
+        return {
+          stufe: l, stufe2: l + 1, xpT: `${Math.round(xp).toLocaleString('de-DE')} XP`, nextT: `${Math.max(1, Math.round(xpForLevel(l + 1) - xp)).toLocaleString('de-DE')} XP`,
+          aufgaben: daily.length ? { done: daily.filter((q) => q.done).length, n: daily.length } : null,
+        };
+      }
+      case 'allgemein': {
+        const wichtig = tips.filter((t) => t.level !== 'good');
+        const t1 = wichtig[0];
+        const themenT = liste(['„Stopps“', '„Gebühren“', '„Dividenden“', '„Steuer“', '„Streuung“', '„Rangliste“', '„Battles“', '„Margin“'].filter((_, i) => (i + g.day) % 3 !== 0).slice(0, 3));
+        return {
+          ret: pf.returnPct, retT: sgn(pf.returnPct), equityT: eur(pf.equity), nPos: pos.length, nPosT: mehrzahl(pos.length, 'Position', 'Positionen'),
+          tipp: t1 ? { titel: t1.title, kurz: TIP_KURZ[tipArt(t1.id)] ?? 'die Erklärung steht beim Hinweis' } : null, tipp2: wichtig[1]?.title ?? null, themenT,
+        };
+      }
+      default: return null;
+    }
   }
 
   #performance(f) {
