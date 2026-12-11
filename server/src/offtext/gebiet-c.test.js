@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { REGISTRY, OffText } from './index.js';
 import { checkPurpose, ZIEL } from '../../scripts/offtext-check.mjs';
 import { hilfeSuche, hilfeTrifft, auszug, naechsteThemen } from './corpus/c-spieler/hilfe.js';
-import { HILFE_FRAGEN } from './corpus/c-spieler/hilfe-fragen.js';
+import { HILFE_FRAGEN, HILFE_FREMD } from './corpus/c-spieler/hilfe-fragen.js';
 import { anlassVon } from './corpus/c-spieler/presse.js';
 import { FORBID } from './corpus/c-spieler/forbid.js';
 
@@ -45,18 +45,32 @@ test('Gebiet C: Varianz aller Zwecke (300 Beispiele je Zweck)', () => {
   }
 });
 
-test('Hilfe-Chat offline: Trefferquote über typische Spielerfragen ≥ 85 %', () => {
-  assert.ok(HILFE_FRAGEN.length >= 60);
-  let top3 = 0, top1 = 0;
-  const miss = [];
+test('Hilfe-Chat offline: Trefferquote über typische Spielerfragen (≥ 97 % unter den ersten drei, ≥ 85 % als bester Treffer)', () => {
+  assert.ok(HILFE_FRAGEN.length >= 150, `nur ${HILFE_FRAGEN.length} Fragen`);
+  let top3 = 0, top1 = 0, treffer = 0, geprueft = 0;
+  const miss = [], ohne = [];
+  const ot = new OffText();
   for (const [q, re] of HILFE_FRAGEN) {
     const r = hilfeSuche(q, 3);
     const ok = hilfeTrifft(r) && r.some((x) => re.test(x.title));
     if (ok) top3++; else miss.push(`${q} → ${r.map((x) => x.title).join(' / ')}`);
     if (r[0] && re.test(r[0].title)) top1++;
+    if (!hilfeTrifft(r)) continue;
+    // Offline-Antwort wie in coach.js (#helpText): besteht sie die Prüfung, oder fällt das Spiel auf die schlichte Form zurück?
+    treffer++;
+    const h = r[0];
+    const d = { titel: h.title, link: h.link, kern: auszug(q, h), weitere: r.slice(1, 3).map((x) => x.title), zustand: null };
+    if (ot.render('coachHilfe.antwort', d, { key: q, day: 1, now: T0 })) geprueft++; else ohne.push(`${q} → ${h.title}`);
   }
-  assert.ok(top3 / HILFE_FRAGEN.length >= 0.85, `Trefferquote ${top3}/${HILFE_FRAGEN.length}: ${miss.join('; ')}`);
-  assert.ok(top1 / HILFE_FRAGEN.length >= 0.75, `bester Treffer ${top1}/${HILFE_FRAGEN.length}`);
+  const N = HILFE_FRAGEN.length;
+  assert.ok(top3 / N >= 0.97, `Trefferquote ${top3}/${N}: ${miss.join('; ')}`);
+  assert.ok(top1 / N >= 0.85, `bester Treffer ${top1}/${N}`);
+  assert.ok(geprueft / treffer >= 0.95, `Offline-Antwort besteht die Prüfung nur bei ${geprueft}/${treffer}: ${ohne.join('; ')}`);
+});
+
+test('Hilfe-Chat offline: Fragen ohne Spielbezug werden abgelehnt', () => {
+  assert.ok(HILFE_FREMD.length >= 15);
+  for (const q of HILFE_FREMD) assert.equal(hilfeTrifft(hilfeSuche(q, 5)), false, q);
 });
 
 test('Hilfe-Chat offline: Normalisierung, Synonyme, Auszug statt ganzer Blöcke, ehrliche Absage', () => {

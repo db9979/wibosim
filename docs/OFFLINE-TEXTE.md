@@ -334,15 +334,27 @@ Rückfall (Zweck aus, Korpus liefert nichts, Prüfung scheitert). Wo ein Modul d
 | `prtFazit` | prtFazit | portrait.js | Porträt-Fazit aus Kennzahlen (KGV gegen Branche, Wachstum, Marge, Rating, Ausblick, Hebel, Quartal, Dividende, Risiko); endet mit „keine Anlageberatung“, wird zusätzlich gegen `ADVICE_RE` geprüft |
 | `watch.produkt`, `watch.aktivist` | – (ohne Modell) | watchalerts.js | Wachhinweis zu Produktereignissen und zu einem aktivistischen Investor |
 
-**Hilfe-Chat ohne Modell** (`hilfe.js`): BM25 über Glossar (TERMS), Bereichshilfen (CARD_HELP) und Handbuch
-(MANUAL-Abschnitte); Normalisierung Kleinbuchstaben, Umlaute (ä→a, ß→ss), Füllwörter, einfache Stämme, Bindestrich-
-Begriffe auch zusammengeschrieben; Synonyme (Short/Leerverkauf, KO/Knock-out/Turbo, Stopp/Stop-Loss, Kosten/Gebühr,
-HV, IPO/Börsengang, Level/Stufe, Duell/Battle, Bitcoin/Krypto, Tagebuch/Journal …). Antwort: 2–4 passende Sätze der
-besten Stelle (lange Sätze am Komma gekürzt), Verweis auf die Hilfeseite und verwandte Stellen, bei passendem Thema
-ein Satz zum Spielstand (Margin-Auslastung und Kaufkraft, offene/bedingte Orders, Stufe und XP, Depot). Schwellen in
-`hilfeTrifft`: passt nichts, ehrliche Absage („nichts Passendes“) mit den nächstliegenden Themen. Trefferquote mit 68
-typischen Fragen (`corpus/c-spieler/hilfe-fragen.js`): 68/68 unter den ersten drei Quellen, 60/68 als bester Treffer;
-Fragen ohne Spielbezug („Wie koche ich Nudeln?“, „Wie wird das Wetter morgen?“) werden abgelehnt.
+**Hilfe-Chat ohne Modell** (`hilfe.js`): BM25 über Glossar (TERMS, mit Kurztext), Bereichshilfen (CARD_HELP) und
+Handbuch (MANUAL-Abschnitte); Normalisierung Kleinbuchstaben, Umlaute (ä→a, ß→ss), Füllwörter, einfache Stämme
+(zweimal gekürzt, damit Einzahl und Mehrzahl zusammenfallen: „Turnier“/„Turniere“), Bindestrich-Begriffe auch
+zusammengeschrieben; zusammengesetzte Wörter, die in der Hilfe nicht vorkommen, werden in zwei bekannte Teile zerlegt
+(„Bevölkerungsstimmung“, „Weizenpreis“, „Saisonthemen“), zusammengesetzte Glossartitel zählen auch für ihre Teile
+(„Firma verkaufen“ → Firmenverkauf); Synonyme (Short/Leerverkauf, KO/Knock-out/Turbo, Stopp/Stop-Loss, Kosten/Gebühr,
+HV, IPO/Börsengang, Spin-off/Abspaltung, Reverse Split/Zusammenlegung, Herabstufung/Rating, Level/Stufe,
+Duell/Battle, Bitcoin/Krypto, Tagebuch/Journal …). Ein Titelwort in der Frage hebt die Stelle leicht an. Antwort: 2–4
+passende Sätze der besten Stelle (lange Sätze am Komma gekürzt; Sätze, die schon allein die Prüfung reißen – echte
+Produktnamen in Anleitungen, Formeln –, bleiben weg, solange genug andere übrig sind), Verweis auf die Hilfeseite und
+verwandte Stellen, bei passendem Thema ein Satz zum Spielstand (Margin-Auslastung und Kaufkraft, offene/bedingte
+Orders, Stufe und XP, Depot). Schwellen in `hilfeTrifft`: passt nichts, ehrliche Absage („nichts Passendes“) mit den
+nächstliegenden Themen. Trefferquote mit 233 typischen Fragen aus allen Bereichen (Handeln, Instrumente,
+Kapitalmaßnahmen, Wirtschaft und Politik, Spielerfirma, Wettbewerb, Soziales, Werkzeuge und Infomonitor, dazu
+umgangssprachliche Fragen; `corpus/c-spieler/hilfe-fragen.js`): 231/233 (99,1 %) unter den ersten drei Quellen,
+216/233 (92,7 %) als bester Treffer (vorher mit derselben Liste 200/233 und 178/233); die Offline-Antwort
+(`coachHilfe.antwort`) besteht bei allen 233 Treffern die Prüfung (vorher 210/214). Neue Glossarbegriffe dafür:
+Aktiensplit, Zusammenlegung, Fusion, Erfolge, Posteingang, Direktnachricht, Fehler melden. 19 Fragen ohne Spielbezug
+(`HILFE_FREMD`: „Wie koche ich Nudeln?“, „Wie viele Beine hat eine Spinne?“ …) werden abgelehnt. Offen: „Welche Seiten
+zeigt der Infomonitor?“ (der Handbuchabschnitt „Seiten“ ist sehr lang und verliert gegen kürzere Abschnitte) und „Was
+kostet mich ein Turbo über Nacht?“ (Finanzierungskosten nicht unter den ersten drei).
 
 Varianz (500 Texte, Beispieldaten aus `beispiel()`; die alten Vorlagen hatten je Fall genau eine Fassung). Alle Zwecke
 erreichen die Zielwerte: ≥ 90 % verschiedene Sätze, 0 Wiederholungen in Folge, 0 Ausfälle, 0 Prüfungsfehler.

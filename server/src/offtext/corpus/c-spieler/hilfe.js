@@ -5,9 +5,14 @@
 // nichts, sagt die Antwort das ehrlich und nennt die nächstliegenden Themen.
 //
 // Normalisierung: Kleinbuchstaben, Umlaute aufgelöst (ä→a, ß→ss), Füllwörter entfernt, einfache Stämme (Endungen
-// -ungen, -ung, -en, -er, -es, -e, -n, -s), zusammengesetzte Begriffe mit Bindestrich zusätzlich als Ganzes
-// („stoploss“), Fachbegriffe und Umgangssprache über eine Synonymliste („Short“ → Leerverkauf, „KO“ → Knock-out).
+// -ungen, -ung, -en, -er, -es, -e, -n, -s, -a; zweimal gekürzt, damit „Turnier“ und „Turniere“ zusammenfallen),
+// zusammengesetzte Begriffe mit Bindestrich zusätzlich als Ganzes („stoploss“), Fachbegriffe und Umgangssprache über
+// eine Synonymliste („Short“ → Leerverkauf, „KO“ → Knock-out). Zusammengesetzte Wörter, die in der Hilfe nicht
+// vorkommen, werden in zwei bekannte Teile zerlegt („Bevölkerungsstimmung“, „Weizenpreis“); umgekehrt zählen
+// zusammengesetzte Glossartitel auch für ihre Teile („Firma verkaufen“ → Firmenverkauf). Die Antwort lässt Sätze aus,
+// die schon allein die Prüfung der Offline-Texte reißen (echte Produktnamen, Formeln), solange genug andere bleiben.
 import { CARD_HELP, TERMS, MANUAL, chapterParts } from '../../../../public/js/helptext.js';
+import { textIssue } from '../../check.js';
 
 const STOP = new Set(('der die das den dem des ein eine einer eines einem einen und oder aber ist sind war wird werden wurde '
   + 'wie was wann wo warum wieso weshalb wer welche welcher welches ich mir mich mein meine meinen meiner meines du dir dich dein deine '
@@ -15,12 +20,19 @@ const STOP = new Set(('der die das den dem des ein eine einer eines einem einen 
   + 'muss musst gibt geht man hat habe haben hast noch nur auch so da dann wenn als ob sie er wir ihr bitte mal denn doch eigentlich '
   + 'genau gerade heute schon sehr viel viele mehr erklar erklare erklaren funktioniert funktionieren bedeutet bedeuten heisst '
   + 'wibosim etwas machen mache tun dabei dazu damit davon durch beim ohne gegen hier dort bringt bringen nutzt nutze ich lohnt '
-  + 'sollte soll sollen will wollen darf durfen mochte wofur wozu woher wohin weiss gut richtig eigene eigenen jemand jetzt immer').split(/\s+/));
+  + 'sollte soll sollen will wollen darf durfen mochte wofur wozu woher wohin weiss gut richtig eigene eigenen jemand jetzt immer '
+  + 'ab macht passiert passieren zeigt zeigen steht stehen bleibt bleiben bekomme bekommen kriege kriegen andere anderen anderer beeinflusst beeinflussen hoch unterschied unterschiede gibts nichts '
+  + 'genau welchen welchem dafur daran darum warum wieviel lange').split(/\s+/));
 export const fold = (s) => String(s).toLowerCase().replace(/ä/g, 'a').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ß/g, 'ss');
-const ENDINGS = ['ungen', 'ung', 'en', 'er', 'es', 'e', 'n', 's'];
+const ENDINGS = ['ungen', 'ung', 'en', 'er', 'es', 'e', 'n', 's', 'a'];
+const stem1 = (w) => { for (const e of ENDINGS) if (w.length - e.length >= 4 && w.endsWith(e)) return w.slice(0, -e.length); return w; };
+/** einfacher Stamm; zweimal gekürzt, damit Einzahl und Mehrzahl zusammenfallen („Turnier“, „Turniere“ → turni) */
+/** Wörter, die der einfache Stamm mit anderen zusammenwirft („Seiten“ und „seit“) oder nicht trifft („Ligen“) */
+const IRREG = { seite: 'seite', seiten: 'seite', ligen: 'liga' };
 export function stem(w) {
-  for (const e of ENDINGS) if (w.length - e.length >= 4 && w.endsWith(e)) return w.slice(0, -e.length);
-  return w;
+  if (IRREG[w]) return IRREG[w];
+  const a = stem1(w);
+  return a === w ? a : stem1(a);
 }
 /** Umgangssprache und Fachbegriffe → Stämme der Hilfetexte (Schlüssel und Ziele sind bereits Stämme) */
 const SYN = {
@@ -36,7 +48,7 @@ const SYN = {
   duell: ['battle'], battl: ['battle'], wettkampf: ['battle', 'turnier'],
   hebel: ['hebelprodukt', 'optionsschein', 'turbo'], derivat: ['optionsschein', 'turbo'], zertifikat: ['turbo'],
   bitcoin: ['kryptowahr', 'wibocoin'], krypto: ['kryptowahr', 'wibocoin'], coin: ['wibocoin'],
-  nachts: ['abendhandel', 'ausserborslich'], abend: ['abendhandel'], wochenend: ['wochenend-portfolio', 'feierabend'],
+  nachts: ['abendhandel'], abend: ['abendhandel'], wochenend: ['wochenend-portfolio', 'feierabend'],
   zins: ['leitzins'], notenbank: ['zentralbank'], inflationsrat: ['inflation'],
   app: ['home-bildschirm-app', 'push-benachrichtig'], handy: ['app', 'push-benachrichtig'], push: ['push-benachrichtig'], benachrichtig: ['push-benachrichtig', 'alarm'],
   alarm: ['kursalarm', 'watchlist-alarm'], merkliste: ['watchlist'], beobacht: ['watchlist'],
@@ -53,10 +65,17 @@ const SYN = {
   saisonend: ['saison'], season: ['saison'],
   anleih: ['unternehmensanleih', 'firmenanleih', 'kupon'], bond: ['anleih'],
   handelstagebuch: ['journal', 'trade-journal'], tagebuch: ['journal'], journal: ['tagebuch'],
-  strom: ['energieindex', 'strom'], gas: ['erdgas'], ol: ['rohol'],
+  strom: ['energieindex', 'strom'], gas: ['erdgas'], ol: ['rohol'], olpreis: ['rohol'], gaspreis: ['erdgas'], strompreis: ['strompreis', 'energieindex'],
+  gultig: ['gultigkeit'], lauft: ['ablauf'], zugeteilt: ['zuteilung'], zeichn: ['zeichnung', 'borsengang'],
+  spinoff: ['abspaltung'], abspalt: ['abspaltung'],
+  herabstuf: ['rating', 'abstufung'], abstuf: ['rating'], hochstuf: ['rating'], bonitat: ['rating'],
+  gestreikt: ['streik'], streik: ['streik', 'proteste'], versteu: ['steuer', 'abgeltungsteuer'],
+  tret: ['beitreten'], sicher: ['absichern'], tast: ['tastenbelegung'],
+  wibocoin: ['kryptowahrung', 'krypto'], reverse: ['zusammenlegung'], gesprung: ['springt', 'eroffnungslucke'], sprung: ['eroffnungslucke'], schick: ['schicken', 'schreiben'], aufgab: ['tagesaufgab', 'wochenaufgab'], abzeich: ['saisonziel', 'meilenstein'],
 };
 
-const plain = (h) => String(h ?? '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', nbsp: ' ', shy: '' };
+const plain = (h) => String(h ?? '').replace(/<[^>]*>/g, '').replace(/&(amp|lt|gt|quot|nbsp|shy);/g, (_, e) => ENT[e]).replace(/\s+/g, ' ').trim();
 /** Text → Stämme (mit zusammengesetzten Begriffen „stop-loss“ zusätzlich als „stoploss“ und „stop-loss“) */
 export function hTokens(s) {
   const f = fold(plain(s));
@@ -69,32 +88,40 @@ export function hTokens(s) {
   }
   return out;
 }
+/** Synonymliste mit Schlüsseln als Stämme (Schlüssel dürfen als Wort oder Stamm geschrieben sein) */
+let SYNS = null;
+const syns = () => (SYNS ??= Object.entries(SYN).map(([k, v]) => [stem(k), [...new Set(v.flatMap((x) => hTokens(x)))]]));
+const synOf = (t) => {
+  const out = [];
+  for (const [k, v] of syns()) if (t === k || (k.length >= 4 && t.startsWith(k))) out.push(...v);
+  return out;
+};
 const expand = (toks) => {
   const out = new Map();
   for (const t of toks) {
     if (!out.has(t)) out.set(t, 1);
-    for (const [k, v] of Object.entries(SYN)) if (t === k || (k.length >= 4 && t.startsWith(k))) for (const x of v) for (const y of hTokens(x)) if (!out.has(y)) out.set(y, 0.9);
+    for (const y of synOf(t)) if (!out.has(y)) out.set(y, 0.9);
   }
   return out;
 };
-
 // ---------------------------------------------------------------- Index (einmal je Prozess)
 let IDX = null;
-const K1 = 1.3, B = 0.72, TITLE_W = 3;
+const K1 = 1.3, B = 0.72, TITLE_W = 3, TITEL_BONUS = 1.25;
 /** Dokumente der Hilfe: {title, kind, text, ref, link, tf: Map, len} */
 export function hilfeIndex() {
   if (IDX) return IDX;
   const docs = [];
-  const add = (title, text, ref, kind, link) => {
+  const add = (title, text, ref, kind, link, extra = '') => {
     const tf = new Map();
     for (const t of hTokens(title)) tf.set(t, (tf.get(t) ?? 0) + TITLE_W);
     for (const t of hTokens(text)) tf.set(t, (tf.get(t) ?? 0) + 1);
+    for (const t of hTokens(extra)) if (!tf.has(t)) tf.set(t, 1);   // Kurztext: nur Wörter, die sonst fehlen („Reverse Split“)
     const len = [...tf.values()].reduce((a, b) => a + b, 0);
-    if (len) docs.push({ title, kind, text, ref, link, tf, len, ft: fold(title) });
+    if (len) docs.push({ title, kind, text, ref, link, tf, len, ft: fold(title), tt: new Set(hTokens(title)), lead: kind === 'Handbuch' && title.includes(': ') && fold(title.split(': ').pop()).length >= 4 ? fold(title.split(': ').pop()) : null });
   };
   for (const [term, t] of Object.entries(TERMS)) {
     const text = [t.long ?? t.short, t.example && t.example !== '–' ? `Beispiel: ${t.example}` : '', t.effect ? `Wirkung im Spiel: ${t.effect}` : ''].filter(Boolean).join(' ');
-    if (text) add(term, plain(text), { term }, 'Begriff', `Glossar: ${term}`);
+    if (text) add(term, plain(text), { term }, 'Begriff', `Glossar: ${term}`, t.long ? plain(t.short ?? '') : '');
   }
   for (const [key, h] of Object.entries(CARD_HELP)) add(h.title, plain([h.what, ...(h.how ?? []), h.effect, h.tip ? `Tipp: ${h.tip}` : ''].filter(Boolean).join(' ')), { help: key }, 'Bereich', `Hilfe zum Bereich „${h.title}“`);
   for (const c of MANUAL) {
@@ -104,8 +131,14 @@ export function hilfeIndex() {
       add(lead ? `${c.title}: ${lead}` : c.title, text, { book: c.id, para: i }, 'Handbuch', `Handbuch, Kapitel „${c.title}“`);
     });
   }
-  const df = new Map();
-  for (const d of docs) for (const t of d.tf.keys()) df.set(t, (df.get(t) ?? 0) + 1);
+  const zaehle = () => { const df = new Map(); for (const d of docs) for (const t of d.tf.keys()) df.set(t, (df.get(t) ?? 0) + 1); return df; };
+  // zusammengesetzte Begriffe im Titel zusätzlich in ihren Teilen („Firmenverkauf“ → firm + verkauf)
+  const df0 = zaehle();
+  for (const d of docs) {
+    if (d.kind !== 'Begriff') continue;
+    for (const t of [...d.tt]) for (const x of zerlege({ df: df0 }, t, true)) { d.tf.set(x, (d.tf.get(x) ?? 0) + TITLE_W); d.len += TITLE_W; (d.tp ??= new Set()).add(x); }
+  }
+  const df = zaehle();
   const avg = docs.reduce((a, d) => a + d.len, 0) / docs.length;
   IDX = { docs, df, avg, N: docs.length };
   return IDX;
@@ -113,33 +146,84 @@ export function hilfeIndex() {
 
 const idf = (I, t) => { const n = I.df.get(t) ?? 0; return n ? Math.log(1 + (I.N - n + 0.5) / (n + 0.5)) : 0; };
 
+/**
+ * Zusammengesetztes Wort, das in der Hilfe nicht vorkommt, in zwei bekannte Teile zerlegen („Bevölkerungsstimmung“ →
+ * bevolker + stimm, „Weizenpreis“ → weiz + prei); Fugen-s wird abgetrennt. Liefert [] ohne passende Zerlegung.
+ */
+function zerlege(I, w, auchBekannt = false) {
+  if (w.length < 7 || (!auchBekannt && I.df.has(w))) return [];
+  let best = null;
+  for (let i = 3; i <= w.length - 3; i++) {
+    const l = w.slice(0, i), r = w.slice(i);
+    const ls = [l, l.endsWith('s') && l.length > 4 ? l.slice(0, -1) : null].filter(Boolean).map(stem).find((x) => I.df.has(x) || syns().some(([k]) => k === x));
+    const rs = stem(r);
+    if (!ls || !(I.df.has(rs) || syns().some(([k]) => k === rs))) continue;
+    const q = Math.min(ls.length, rs.length);
+    if (!best || q > best.q) best = { q, parts: [ls, rs] };
+  }
+  return best?.parts ?? [];
+}
+
+/** Frage → Wörter (Stämme) mit ihren Suchbegriffen: {w, toks: Map(Stamm → Gewicht)} */
+function frageWoerter(I, q) {
+  const out = new Map();
+  const put = (w, t, g) => {
+    const e = out.get(w) ?? out.set(w, new Map()).get(w);
+    if ((e.get(t) ?? 0) < g) e.set(t, g);
+  };
+  for (const raw of fold(plain(q)).split(/[^a-z0-9-]+/)) {
+    if (!raw) continue;
+    const parts = raw.split('-').filter((p) => p.length >= 2 && !STOP.has(p));
+    if (!parts.length) continue;
+    const ws = parts.map(stem);
+    if (parts.length > 1) for (const t of [raw.split('-').filter(Boolean).join('-'), stem(raw.replace(/-/g, ''))]) for (const w of ws) { put(w, t, 1); for (const y of synOf(t)) put(w, y, 0.9); }
+    for (const w of ws) {
+      put(w, w, 1);
+      for (const y of synOf(w)) put(w, y, 0.9);
+      for (const x of zerlege(I, w)) { put(w, x, 0.75); for (const y of synOf(x)) put(w, y, 0.65); }
+    }
+  }
+  return out;
+}
+
 /** BM25-Suche: Liste {title, kind, text, ref, link, score, cover} absteigend; cover = Anteil der Fragewörter im Treffer */
 export function hilfeSuche(q, k = 5) {
   const I = hilfeIndex();
-  const base = [...new Set(hTokens(q))];
-  if (!base.length) return [];
+  const W = frageWoerter(I, q);
+  if (!W.size) return [];
+  const words = [...W.keys()];
+  // jeder Suchbegriff einmal, mit dem höchsten Gewicht und den Fragewörtern, aus denen er stammt
+  const qt = new Map();
+  for (const [w, toks] of W) for (const [t, g] of toks) {
+    const e = qt.get(t) ?? qt.set(t, { g: 0, von: new Set() }).get(t);
+    e.g = Math.max(e.g, g); e.von.add(w);
+  }
   const raw = [...new Set(fold(plain(q)).split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !STOP.has(w)))];
-  const words = [...new Set(fold(plain(q)).split(/[^a-z0-9]+/).filter((w) => w.length >= 2 && !STOP.has(w)).map(stem))];
-  const qt = expand(base);
   const fq = fold(q);
   const res = [];
   for (const d of I.docs) {
     let s = 0, hit = 0;
     const hitBase = new Set();
-    for (const [t, w] of qt) {
+    for (const [t, { g, von }] of qt) {
       const f = d.tf.get(t);
       if (!f) continue;
       hit++;
-      words.forEach((b) => { if (b === t || t.split('-').includes(b) || Object.entries(SYN).some(([k, v]) => (b === k || (k.length >= 4 && b.startsWith(k))) && v.some((x) => hTokens(x).includes(t)))) hitBase.add(b); });
+      for (const w of von) hitBase.add(w);
       const i = idf(I, t);
-      s += w * i * (f * (K1 + 1)) / (f + K1 * (1 - B + B * d.len / I.avg));
+      s += g * i * (f * (K1 + 1)) / (f + K1 * (1 - B + B * d.len / I.avg));
     }
     if (!hit) continue;
     const cover = words.length ? hitBase.size / words.length : 0;
     if (d.ft.length >= 3 && fq.includes(d.ft)) s *= 1.8;          // ganzer Titel steht in der Frage
+    else if (d.lead && fq.includes(d.lead)) s *= 1.5;            // Abschnittstitel des Handbuchs steht in der Frage
     if (d.kind === 'Begriff') s *= 1.12;
     const tw = d.ft.split(/[^a-z0-9]+/);
-    const titel = raw.some((w) => tw.some((x) => x === w || (x.startsWith(w) && w.length >= 4)));
+    const titel = raw.some((w) => tw.some((x) => x === w || (x.startsWith(w) && w.length >= 4)))
+      // Teil eines zerlegten Worts steht im Titel, ein Synonym ist genau der Titel („shorten“ → Leerverkauf) oder die
+      // Frage nennt beide Teile eines zusammengesetzten Titels („Firma verkaufen“ → Firmenverkauf)
+      || words.some((w) => [...W.get(w)].some(([t, g]) => d.tt.has(t) && (g === 0.75 || (g === 0.9 && d.tt.size <= 2))))
+      || (d.tp && words.filter((w) => d.tp.has(w)).length >= 2);
+    if (titel) s *= TITEL_BONUS;
     res.push({ d, s: s * (0.4 + cover), cover, titel });
   }
   res.sort((a, b) => b.s - a.s);
@@ -171,7 +255,11 @@ function kurz(s, max = 230) {
 export function auszug(q, hit, { min = 2, max = 4, chars = 520 } = {}) {
   const I = hilfeIndex();
   const qt = expand([...new Set(hTokens(q))]);
-  const ss = String(hit.text).replace(/^Tipp:\s*/, '').split(SENT).map((x) => x.trim()).filter((x) => x.length >= 12);
+  const alle = String(hit.text).replace(/^Tipp:\s*/, '').split(SENT).map((x) => x.trim()).filter((x) => x.length >= 12);
+  // Sätze, die schon allein die Prüfung der Offline-Texte reißen (echte Produktnamen in Anleitungen, Formeln), auslassen,
+  // solange genug andere übrig bleiben
+  const sauber = alle.filter((x) => !textIssue(x));
+  const ss = sauber.length >= Math.min(min, alle.length) ? sauber : alle;
   if (!ss.length) return '';
   const sc = ss.map((s, i) => {
     const toks = new Set(hTokens(s));
