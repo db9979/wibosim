@@ -262,9 +262,10 @@ function render() {
 }
 
 // ================================================================ Sprung an die richtige Stelle
-function flash(id, tries = 25) {
+/** Zu einer Karte springen und sie kurz hervorheben (wartet, bis die Ansicht sie zeigt) */
+export function flashAnchor(id, tries = 25) {
   const el = document.getElementById(id);
-  if (!el || el.offsetParent === null) { if (tries > 0) setTimeout(() => flash(id, tries - 1), 150); return; }
+  if (!el || el.offsetParent === null) { if (tries > 0) setTimeout(() => flashAnchor(id, tries - 1), 150); return; }
   const field = el.matches('input, select, textarea');
   const card = (field ? el.closest('.tender, fieldset, form') : null) ?? el.closest('.card') ?? el;
   (field ? el : card).scrollIntoView({ block: field ? 'center' : 'start', behavior: 'smooth' });
@@ -293,7 +294,7 @@ function openTarget(it) {
     if (t.first) askPick();
     if (t.first) toast('Such dir einen Wert aus: eine Firma, die du kennst, oder einen Wert, dessen Kursziel über dem Kurs liegt. Ein Klick öffnet das Orderticket.', 'info', { title: 'Deine erste Order', ms: 7000 });
   }
-  if (t.anchor) setTimeout(() => flash(t.anchor), 120);
+  if (t.anchor) setTimeout(() => flashAnchor(t.anchor), 120);
 }
 
 async function act(type, id) {

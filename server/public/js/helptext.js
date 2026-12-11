@@ -91,7 +91,7 @@ export const CARD_HELP = {
   },
   plan: {
     match: ['Dein Plan'], title: 'Dein Plan für den nächsten Handelstag', chapter: 'feierabend', terms: ['Kursalarm', 'Watchlist', 'Auktion'],
-    what: 'Deine Vorbereitung für die nächste Eröffnung: offene Orders, Kursalarme, Watchlist mit Abendkursen und Indikationen, Termine deiner Werte und dein Wochenrückblick.',
+    what: 'Deine Vorbereitung für die nächste Eröffnung: offene Orders, Kursalarme, Watchlist mit Abendkursen und Indikationen, der nächste Termin deiner Werte und dein Wochenrückblick. „In der Agenda zeigen“ filtert den Ereigniskalender auf deine Werte.',
     how: ['Werte merken: auf der Seite eines Werts „☆ Merken“.', 'Kursalarm: auf der Seite eines Werts „Kursalarm“; hier kannst du Alarme wieder löschen.', 'Orders, die du jetzt erfasst, gehen in die Eröffnungsauktion.'],
     effect: 'Die Spalte „Abend“ zeigt, wie sich ein Wert seit Schluss außerbörslich bewegt hat, die Indikation, wo er nach heutigem Stand eröffnen würde. Der Wochenrückblick vergleicht dich mit dem Index WIBO-10 und den Rivalen.',
     tip: 'Plane am Abend in Ruhe: Termine prüfen, Limits setzen, Alarme für wichtige Marken – und morgens nur noch reagieren.',
@@ -156,14 +156,14 @@ export const CARD_HELP = {
   briefing: {
     match: ['Morgenbriefing'], title: 'Morgenbriefing', chapter: 'wirtschaft', terms: ['Szenario', 'Leitzins', 'Rating'],
     what: 'Die Lage auf einen Blick: Szenario der Saison, Regierung, Konjunktur, Markt und deine Positionen.',
-    how: ['Am besten vor der Eröffnung lesen.', '„Aktualisieren“ lädt die neuesten Daten.'],
+    how: ['Am besten vor der Eröffnung lesen.', 'Oben die Kennzahlen, darunter „Das Wichtigste“ in Stichpunkten und die Schlagzeilen seit Handelsschluss; Positionen, Saison und Politik, Märkte und alle Meldungen klappst du bei Bedarf auf.', '„Aktualisieren“ lädt die neuesten Daten.'],
     effect: 'Das Briefing fasst zusammen, was die Bots schon wissen: Erwartungen sind eingepreist. Kurse bewegen sich vor allem, wenn es anders kommt als erwartet.',
     tip: 'Merke dir die Erwartung für Zinsentscheid und Konjunkturdaten – die Abweichung davon ist, was zählt.',
   },
   kalender: {
     match: ['Ereigniskalender'], title: 'Ereigniskalender', chapter: 'wirtschaft', terms: ['Quartalszahlen', 'Leitzins', 'Einkaufsmanagerindex', 'Ex-Tag', 'Kalender-Abo'],
     what: 'Alle anstehenden Termine: Auktionen, Quartalszahlen, Konjunkturdaten, Zinsentscheide, Abstimmungen, Hauptversammlungen, Wahlen.',
-    how: ['Klick auf einen Wert öffnet ihn.', 'In der Berichtssaison häufen sich die Quartalszahlen.', '„Im Kalender abonnieren“ holt die Termine in deine Kalender-App (iPhone, Mac, Google, Outlook) – siehe Kalender-Abo.'],
+    how: ['Die Agenda ist nach Heute, Morgen, Diese Woche, Nächste Woche und Später gegliedert; lange Abschnitte klappst du mit „Weitere … anzeigen“ auf.', 'Filter: alle Termine, nur deine Werte (Depot, Watchlist, dazu Zinsentscheid, Konjunktur und Wahl), Firmen oder Markt & Politik.', 'Klick auf einen Wert öffnet ihn.', 'In der Berichtssaison häufen sich die Quartalszahlen; eine Rating-Überprüfung zu den Zahlen steht in derselben Zeile.', '„Im Kalender abonnieren“ holt die Termine in deine Kalender-App (iPhone, Mac, Google, Outlook) – siehe Kalender-Abo.'],
     effect: 'Zu jedem Termin gibt es eine Markterwartung. Weicht das Ergebnis ab, reagieren die Kurse – bei Zinsentscheiden der ganze Markt, bei Quartalszahlen vor allem die Aktie selbst und ihre Branche.',
     tip: 'Vor großen Terminen Positionen verkleinern oder absichern, wenn du nicht auf das Ergebnis wetten willst.',
   },
