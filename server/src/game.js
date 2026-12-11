@@ -10,7 +10,7 @@ import { settings } from './settings.js';
 import { Clock } from './calendar.js';
 import { OrderBook } from './orderbook.js';
 import { COMPANIES, SECTORS, INDEX_SYMBOLS } from './world.js';
-import { TOPICS, REGIONS, fingerprint, similarity } from './newsanalysis.js';
+import { TOPICS, REGIONS, fingerprint, similarity, einordnung } from './newsanalysis.js';
 import { echoFactor } from './newsbudget.js';
 import { styleFor } from './kistyle.js';
 import { ARCHETYPES } from './bots.js';
@@ -49,6 +49,7 @@ function cleanAnalysis(a) {
   if (Number.isFinite(Number(a.strength))) out.strength = Math.max(0, Math.min(1, Number(a.strength)));
   out.reasons = [].concat(a.reasons ?? []).slice(0, 6).map((r) => cleanText(r, 160));
   if (a.relevant === false) out.relevant = false;
+  if (a.lead === true && out.reasons.length) out.lead = true;   // reasons[0] ist der Einordnungssatz (newsanalysis.js analyze)
   // Region und Übertragungsfaktor auf Wiborien (newsanalysis.js toHome) – nur echte Meldungen
   if (REGIONS[a.region]) {
     out.region = a.region;
@@ -472,21 +473,43 @@ export class Game {
     n.sectors = (n.sectors ?? []).filter((x) => SECTORS[x]);
     n.analysis = cleanAnalysis(n.analysis);
     // Dieselbe Geschichte aus mehreren Quellen: Folgemeldungen wirken deutlich schwächer
+    let storyId = null;
     if (n.real) {
       n.weight = Math.max(0.3, Math.min(1, Number(n.weight) || 1));
       if (this.cfg.newsBudget) {
         const st = this.newsBudget.story(n, Date.now());
+        storyId = st.first;
         if (st.echo > 0) { n.analysis.followUp = true; n.analysis.echo = st.echo; n.analysis.sources = st.sources; }
       } else {
         const fp = fingerprint(n.title);
         const since = Date.now() - 12 * 3_600_000;
-        if (this.news.some((x) => x.real && x.ts >= since && similarity(fp, fingerprint(x.title)) >= 0.45)) n.analysis.followUp = true;
+        const first = this.news.findLast((x) => x.real && x.ts >= since && similarity(fp, fingerprint(x.title)) >= 0.45);
+        if (first) n.analysis.followUp = true;
+        storyId = first ? first.id : n.id;
       }
     } else delete n.weight;
+    // Folgemeldung: nie mehr Werte und nie stärker als die erste Meldung, Richtung der Geschichte bleibt (#alignFollowUp)
+    const fx = this.storyFx ??= new Map();
+    const orig = n.real && n.analysis.followUp ? fx.get(storyId) ?? null : null;
+    if (n.real && n.analysis.followUp) this.#alignFollowUp(n, orig);
     const topical = Object.keys(n.analysis.topics ?? {}).length > 0;
     // Wirkungsbudget: je Thema, Branche und Börsenstimmung sättigt die Wirkung über 6 h (mehr Quellen ≠ mehr Ausschläge)
     if (applyImpact && n.real && this.cfg.newsBudget && (n.sentiment || topical)) n.analysis.damp = this.#newsDamp(n);
-    if (applyImpact && (n.sentiment || topical)) n.affected = this.causes.with(`Nachricht: ${n.title}`, () => this.econ.newsImpact(n));
+    const record = n.real && !n.analysis.followUp ? {} : null;
+    if (applyImpact && (n.sentiment || topical)) {
+      const opts = { record, cap: n.real && n.analysis.followUp ? orig?.impacts ?? {} : null, reframed: !!n.analysis.reframed };
+      n.affected = this.causes.with(`Nachricht: ${n.title}`, () => this.econ.newsImpact(n, opts));
+      if (opts.cap) n.affected = n.affected.filter((sym) => orig?.affected?.includes(sym));
+    }
+    if (record && storyId) {
+      const now = Date.now();
+      for (const [k, v] of fx) if (v.ts < now - 12 * 3_600_000) fx.delete(k);
+      if (fx.size > 500) fx.delete(fx.keys().next().value);
+      fx.set(storyId, { ts: now, sentiment: n.sentiment ?? 0, topics: { ...n.analysis.topics }, sectors: [...n.sectors], sectorImpact: { ...n.analysis.sectorImpact },
+        impacts: record, affected: [...(n.affected ?? [])] });
+    }
+    // Einordnungssatz: nur eine Branche nennen, deren Werte die Meldung tatsächlich bewegt hat
+    if (n.analysis.lead && n.analysis.by === 'regeln') this.#leadSentence(n);
     if (n.real) this.pol.noteNews(n.title);
     try { this.firmPress?.onNews?.(n); } catch (e) { console.warn('[firmenpresse]', e.message); }   // Verweis auf die Mitteilung der Firma (firmpress.js)
     this.news.unshift(n);
@@ -499,6 +522,60 @@ export class Game {
     try { this.press?.onNews(n); } catch (e) { console.warn('[presse]', e.message); }
     try { this.diag?.onNews(n); } catch (e) { console.warn('[diagnose]', e.message); }   // Nachrichtenwirkung (diaglog.js)
     try { noteNews(this, n); } catch (e) { console.warn('[infomonitor]', e.message); }   // Ad-hoc eigener Werte → Infomonitor (eink/notes.js)
+  }
+
+  /**
+   * Folgemeldung an die Geschichte anpassen (orig: Wirkung der ersten Meldung oder null, wenn sie nicht mehr bekannt ist):
+   * Branchen und Themen nur, soweit die erste Meldung sie hatte, und in deren Richtung. Widerspricht die Folgemeldung
+   * deutlich und eindeutig (starke Stimmung, keine widersprüchlichen Themen), bleibt ihre Richtung – schwach und
+   * gekennzeichnet („Folgemeldung mit anderer Einordnung“, a.reframed). Die Kursbewegung deckelt economy.newsImpact (cap).
+   */
+  #alignFollowUp(n, orig) {
+    const a = n.analysis;
+    const r2 = (x) => Math.round(x * 100) / 100;
+    if (!orig) return;   // erste Meldung nicht mehr bekannt: die Auswertung bleibt, bewegt wird nichts (cap leer)
+    const s0 = Math.sign(orig.sentiment), s1 = Math.sign(n.sentiment ?? 0);
+    const topicsAgainst = Object.entries(a.topics ?? {}).filter(([k, v]) => orig.topics[k] && Math.sign(orig.topics[k]) !== Math.sign(v));
+    const topicsWith = Object.entries(a.topics ?? {}).filter(([k, v]) => orig.topics[k] && Math.sign(orig.topics[k]) === Math.sign(v));
+    const clear = Math.abs(n.sentiment ?? 0) >= 0.35 && (a.strength ?? 0) >= 0.6 && !topicsWith.length;
+    const against = (s0 && s1 && s0 !== s1) || topicsAgainst.length > 0;
+    if (against && clear) {
+      a.reframed = true;
+      n.sentiment = r2((n.sentiment ?? 0) * 0.5);
+    } else if (against) {
+      a.aligned = true;
+      n.sentiment = r2(s0 * Math.min(Math.abs(n.sentiment ?? 0), Math.abs(orig.sentiment)));
+    } else if (Math.abs(n.sentiment ?? 0) > Math.abs(orig.sentiment)) n.sentiment = r2(orig.sentiment);
+    const topics = {};
+    for (const [k, v] of Object.entries(a.topics ?? {})) {
+      const o = orig.topics[k];
+      if (!o) continue;   // kein neues Thema durch eine Folgemeldung
+      if (Math.sign(o) === Math.sign(v)) topics[k] = Math.sign(v) * Math.min(Math.abs(v), Math.abs(o));
+      else if (a.reframed) topics[k] = r2(v * 0.5);
+      else topics[k] = Math.sign(o) * Math.min(Math.abs(v), Math.abs(o));
+    }
+    const dropped = Object.keys(a.topics ?? {}).filter((k) => !topics[k] || Math.sign(topics[k]) !== Math.sign(a.topics[k]));
+    a.topics = topics;
+    // Fundstellen zu weggefallenen oder umgedrehten Themen passen nicht mehr
+    if (dropped.length) a.reasons = a.reasons.filter((r, i) => (i === 0 && a.lead) || !dropped.some((k) => r.startsWith(`${TOPICS[k]} `)));
+    n.sectors = (n.sectors ?? []).filter((sec) => orig.sectors.includes(sec));
+    const si = {};
+    for (const sec of n.sectors) {
+      const v = a.sectorImpact?.[sec], o = orig.sectorImpact?.[sec];
+      if (v === undefined) continue;
+      if (o === undefined) si[sec] = Math.sign(n.sentiment || 0) * Math.min(Math.abs(v), Math.abs(n.sentiment ?? 0));
+      else si[sec] = a.reframed || Math.sign(o) === Math.sign(v) ? Math.sign(v) * Math.min(Math.abs(v), Math.abs(o)) : Math.sign(o) * Math.min(Math.abs(v), Math.abs(o));
+    }
+    a.sectorImpact = si;
+  }
+
+  /** Einordnungssatz neu bilden: Branche nur, wenn Werte dieser Branche bewegt wurden (sonst keine) */
+  #leadSentence(n) {
+    const a = n.analysis;
+    const moved = new Set((n.affected ?? []).map((sym) => this.stocks.get(sym)).filter((s) => s && s.kind === 'stock').map((s) => s.sector));
+    const sectors = (n.sectors ?? []).filter((sec) => moved.has(sec));
+    const satz = einordnung({ sentiment: n.sentiment ?? 0, topics: a.topics, sectors, moved: true, home: a.home, region: a.region }, n.title);
+    if (satz) a.reasons[0] = cleanText(satz, 160);
   }
 
   /** Last einer echten Meldung je Kanal buchen und Dämpfung bestimmen (newsbudget.js) */

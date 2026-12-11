@@ -1,12 +1,19 @@
 // Gebiet A – Einordnung einer Meldung ohne Sprachmodell (newsanalysis.js analyze): ein Satz, der die Wirkung auf die
 // Börse von Wiborien in Worte fasst – so wie das Modell sein Feld „reason“ füllt. Keine Zahlen, keine Firmennamen.
 // Daten: { stimmung: 'gut'|'schlecht'|'neutral', thema: Schlüssel aus TOPICS oder '', richtung: 'auf'|'ab',
-//          branche: Name der Branche oder '', fern: true, wenn die Wirkung in Wiborien abgeschwächt ankommt, region }
+//          branche: Name der Branche oder '', sektor: Schlüssel der Branche oder '', fern: true, wenn die Wirkung in Wiborien abgeschwächt ankommt, region }
 import { wuerfel } from './beispiele.js';
 import { SECTORS } from '../../../world.js';
 
 const THEMEN = ['oil', 'gas', 'rates', 'inflation', 'usd', 'gold', 'risk', 'tariffs', 'labor', 'growth', 'crypto', 'supply'];
 const REGION_NAME = { usa: 'den USA', asien: 'Asien', welt: 'dem Ausland', europa: 'dem Ausland', inland: 'dem Inland' };
+
+// Branchen als Werte im Plural („die Rüstungswerte spüren das zuerst“) statt „die Branche Verteidigung“
+export const WERTE = { tech: 'die Technologiewerte', energy: 'die Energiewerte', auto: 'die Autowerte', banks: 'die Bankwerte', pharma: 'die Pharmawerte',
+  consumer: 'die Konsumwerte', industry: 'die Industriewerte', defense: 'die Rüstungswerte', realestate: 'die Immobilienwerte', utilities: 'die Versorger',
+  telecom: 'die Telekommunikationswerte', logistics: 'die Logistik- und Transportwerte', media: 'die Medienwerte', materials: 'die Chemie- und Rohstoffwerte',
+  health: 'die Gesundheitswerte' };
+const werteVon = (d) => WERTE[d.sektor] ?? WERTE[Object.keys(SECTORS).find((k) => SECTORS[k].name === d.branche)] ?? (d.branche ? `die Werte aus dem Bereich ${d.branche}` : '');
 
 const T = (thema, richtung, t) => ({ if: `thema=="${thema}" & richtung=="${richtung}"`, t });
 
@@ -14,7 +21,7 @@ export const ANALYSE = {
   'newsAnalyse.einordnung': {
     label: 'Nachrichten-Einordnung (Begründung der Bewertung)', len: [25, 120],
     check: { facts: (d) => JSON.stringify(d) },
-    vars: (d) => ({ wo: REGION_NAME[d.region] ?? 'dem Ausland' }),
+    vars: (d) => ({ wo: REGION_NAME[d.region] ?? 'dem Ausland', werte: werteVon(d) }),
     rules: {
       text: [
         { if: 'fern', t: ['<kern> – <fern>.', '<kern>, <fern2>.'] },
@@ -52,14 +59,14 @@ export const ANALYSE = {
       ],
       fern: ['[in Wiborien kommt davon nur wenig an|für Wiborien wirkt das nur abgeschwächt|hierzulande ist die Wirkung gering|für Wiborien eher eine Randnotiz]'],
       fern2: ['[doch die Wirkung auf Wiborien bleibt begrenzt|aber als Thema aus {wo} wirkt es hierzulande nur abgeschwächt|wobei in Wiborien nur ein Teil davon ankommt]'],
-      br: ['[besonders betroffen ist|im Blick steht vor allem|am stärksten spürt das] die Branche {branche}', 'die Branche {branche} [spürt das zuerst|ist am stärksten betroffen|steht dabei im Mittelpunkt]'],
+      br: ['[besonders betroffen sind|im Blick stehen vor allem|am stärksten spüren das] {werte}', '{werte} [spüren das zuerst|sind am stärksten betroffen|stehen dabei im Mittelpunkt]'],
       mehr: ['[für alle Branchen|quer durch den Markt|auf breiter Front] [spürbar|zu merken|von Bedeutung]', '[ein Thema für den ganzen Markt|kein Thema einer einzelnen Branche]'],
     },
     beispiel(i) {
       const d = wuerfel(i, 'ana');
       const thema = d.chance(0.8) ? d.one(THEMEN) : '';
       const sec = d.chance(0.5) ? d.one(Object.keys(SECTORS)) : null;
-      return { stimmung: d.one(['gut', 'schlecht', 'neutral']), thema, richtung: d.chance(0.5) ? 'auf' : 'ab', branche: sec ? SECTORS[sec].name : '', fern: d.chance(0.3), region: d.one(['inland', 'europa', 'usa', 'asien', 'welt']) };
+      return { stimmung: d.one(['gut', 'schlecht', 'neutral']), thema, richtung: d.chance(0.5) ? 'auf' : 'ab', branche: sec ? SECTORS[sec].name : '', sektor: sec ?? '', fern: d.chance(0.3), region: d.one(['inland', 'europa', 'usa', 'asien', 'welt']) };
     },
   },
 };

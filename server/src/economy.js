@@ -589,8 +589,11 @@ export class Economy {
    *  – Themen: wirken direkt auf Öl, Gas, Gold, Dollar und Anleihen sowie auf die Branchen, die daran hängen
    *  – Stärke und Neuheit (Folgemeldungen derselben Geschichte wirken schwächer) skalieren alles
    *  – echte Meldungen: Gewicht der Quelle und Wirkungsbudget (game.addNews → newsbudget.js: a.damp je Kanal)
+   * opts.record: Objekt, das die Wirkung je Wertpapier aufnimmt (erste Meldung einer Geschichte)
+   * opts.cap: Wirkung der ersten Meldung je Wertpapier – eine Folgemeldung bewegt nur diese Werte, höchstens so stark und in
+   *   derselben Richtung (opts.reframed: Gegenrichtung erlaubt, höchstens halb so stark)
    */
-  newsImpact(n) {
+  newsImpact(n, { record = null, cap = null, reframed = false } = {}) {
     const g = this.g, k = this.cfg.newsImpact;
     const a = n.analysis ?? {};
     const echo = a.followUp ? (a.echo ? echoFactor(a.echo) : 0.3) : 1;
@@ -603,6 +606,14 @@ export class Economy {
     const sent = (n.sentiment ?? 0) * (damp?.mood ?? 1);
     const secV = (sec) => (a.sectorImpact?.[sec] ?? n.sentiment ?? 0) * (damp?.sectors?.[sec] ?? damp?.mood ?? 1);
     const affected = new Set();
+    // Deckel einer Folgemeldung (siehe opts.cap)
+    const capped = (sym, imp) => {
+      if (!cap || !imp) return imp;
+      const o = cap[sym] ?? 0;
+      if (!o) return 0;
+      if (Math.sign(o) === Math.sign(imp)) return Math.sign(imp) * Math.min(Math.abs(imp), Math.abs(o));
+      return reframed ? Math.sign(imp) * Math.min(Math.abs(imp), Math.abs(o) * 0.5) : 0;
+    };
     const sectorEff = {};    // zusätzliche Branchenwirkung aus Themen (log. Größe)
     const addSec = (sec, v) => { sectorEff[sec] = (sectorEff[sec] ?? 0) + v; };
     // Krypto direkt nur bei echtem Krypto-Bezug in der Überschrift (auch wenn ein Sprachmodell einem Marktbericht „crypto“ zuschreibt)
@@ -634,7 +645,8 @@ export class Economy {
       if (s.kind !== 'stock' || s.delisted) continue;
       let impact = sent * 0.004;
       if (n.sectors.includes(s.sector)) impact += secV(s.sector) * rnd(0.004, 0.012);
-      impact = this.#closedNews(s, (impact + (sectorEff[s.sector] ?? 0)) * scale);
+      impact = capped(s.symbol, this.#closedNews(s, (impact + (sectorEff[s.sector] ?? 0)) * scale));
+      if (record && impact) record[s.symbol] = impact;
       if (!impact) continue;
       this.shiftFair(s, 1 + impact);
       bumpVol(s, 1 + Math.min(1, impact * impact * 1500));
@@ -645,8 +657,9 @@ export class Economy {
     // Themen → weitere Anlageklassen (vorübergehend über den Marktpreis; Öl bei großen Meldungen auch dauerhaft über das Angebot)
     const inst = (sym, v, show = true) => {
       const s = g.stocks.get(sym);
-      const imp = s ? this.#closedNews(s, v * scale) : 0;
+      const imp = s ? capped(sym, this.#closedNews(s, v * scale)) : 0;
       if (!s || Math.abs(imp) < 0.0005) return;
+      if (record) record[sym] = (record[sym] ?? 0) + imp;
       this.shiftFair(s, 1 + imp);
       bumpVol(s, 1 + Math.min(1.5, imp * imp * 2000));
       if (show) affected.add(sym);
@@ -670,7 +683,10 @@ export class Economy {
     // Krypto: eigenes Thema treibt den Hype (eine echte Bitcoin-Meldung bewegt den fiktiven WiboCoin um wenige Prozent,
     // höchstens ±6 %; die großen Sprünge bleiben den Krypto-Ereignissen vorbehalten), dazu schwach Börsenstimmung und Zinsen
     const wibc = g.stocks.get('WIBC');
-    if (wibc && t('crypto')) { g.assets.hype(wibc, clamp(0.05 * t('crypto') * scale / Math.max(0.001, k), -0.06, 0.06)); affected.add('WIBC'); }
+    if (wibc && t('crypto')) {
+      const h = capped('WIBC', clamp(0.05 * t('crypto') * scale / Math.max(0.001, k), -0.06, 0.06));
+      if (h) { g.assets.hype(wibc, h); affected.add('WIBC'); if (record) record.WIBC = (record.WIBC ?? 0) + h; }
+    }
     // reine Rohstoffmeldungen (Öl, Gas) sagen nichts über den Krypto-Risikoappetit
     const commodityOnly = Object.keys(topics).length > 0 && Object.keys(topics).every((x) => x === 'oil' || x === 'gas');
     // sonst nur der allgemeine Risikoappetit (wenige Promille): an der Meldung erscheint WIBC nur bei Krypto-Bezug oder

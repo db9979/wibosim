@@ -1217,17 +1217,25 @@ function newsAnalysisHtml(n) {
     return `<span class="ntopic ${good === null ? '' : good ? 'up' : 'down'}" title="${esc(topicName(k))} ${v > 0 ? 'steigt' : 'sinkt'} (Stärke ${Math.round(Math.abs(v) * 100)} %)"><span aria-hidden="true">${v > 0 ? '▲' : '▼'}</span> ${esc(topicName(k))}</span>`;
   }).join('');
   const weak = region && region !== 'inland' && Number.isFinite(a.home) && a.home < 1;
+  // Auslandsmeldung (auch als Folgemeldung): der Hinweis zur Übertragung auf Wiborien steht immer dabei
+  const foreign = !!region && region !== 'inland';
+  const foreignNote = !foreign ? '' : weak
+    ? `Wirkung auf Wiborien abgeschwächt (Auslandsmeldung, ${esc(REGION_NAMES[region])}): wirkt etwa zu ${Math.round(a.home * 100)} %; Weltmarktpreise wie Öl und Dollar wirken voll.`
+    : `Wirkung auf Wiborien abgeschwächt (Auslandsmeldung, ${esc(REGION_NAMES[region])}): Binnenthemen des Auslands wirken nur zum Teil; Weltmarktpreise wie Öl, Gas und Dollar wirken hier voll.`;
+  const followNote = !a.followUp ? '' : a.reframed
+    ? `Folgemeldung mit anderer Einordnung: dieselbe Geschichte wurde schon anders bewertet${a.sources > 1 ? ` (bisher ${a.sources} Quellen)` : ''} – diese Meldung wirkt nur schwach und bewegt höchstens die schon bewegten Werte.`
+    : `Folgemeldung: dieselbe Geschichte wurde schon gemeldet${a.sources > 1 ? ` (bisher ${a.sources} Quellen)` : ''}, deshalb wirkt sie schwächer${a.aligned ? ' und in der Richtung der ersten Meldung' : ''}; sie bewegt höchstens die schon bewegten Werte.`;
   const reg = region ? `<span class="chip" title="Region der Meldung${weak ? ` – Wirkung auf Wiborien abgeschwächt (etwa ${Math.round(a.home * 100)} %)` : ''}">${esc(REGION_NAMES[region])}</span>` : '';
   const by = a.by === 'llm' ? '<span class="chip" title="Bewertet von einem Sprachmodell">KI-Analyse</span>' : '';
-  const follow = a.followUp ? '<span class="chip" title="Dieselbe Geschichte wurde schon gemeldet – wirkt deutlich schwächer">Folgemeldung</span>' : '';
+  const follow = a.followUp ? `<span class="chip" title="Dieselbe Geschichte wurde schon gemeldet – wirkt deutlich schwächer">${a.reframed ? 'Folgemeldung mit anderer Einordnung' : 'Folgemeldung'}</span>` : '';
   const why = (a.reasons ?? []).map(reasonText);
   const s = n.sentiment ?? 0;
   const secs = (n.sectors ?? []).map((k) => S.info?.sectors?.[k]?.name ?? k);
   if (!why.length && (Math.abs(s) >= 0.2 || n.affected?.length)) {
     why.push(`${n.real === false ? 'Meldung aus der Spielwelt' : 'Meldung'} mit ${Math.abs(s) >= 0.2 ? `${s > 0 ? 'positiver' : 'negativer'} Stimmung` : 'neutraler Stimmung'}${secs.length ? ` für ${secs.join(', ')}` : ''}.`);
   }
-  const reasons = why.length
-    ? `<details class="nwhy"><summary>Warum?</summary><ul>${why.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>${weak ? `<p class="muted small">Wirkung auf Wiborien abgeschwächt (Auslandsmeldung, ${esc(REGION_NAMES[region])}): wirkt etwa zu ${Math.round(a.home * 100)} %; Weltmarktpreise wie Öl und Dollar wirken voll.</p>` : ''}${n.affected?.length ? `<p class="muted small">Bewegt: ${n.affected.slice(0, 12).map((x) => `<button type="button" class="linkish" data-act="sym" data-sym="${esc(x)}">${esc(x)}</button>`).join(', ')}${n.affected.length > 12 ? ' …' : ''}</p>` : ''}${a.followUp ? `<p class="muted small">Folgemeldung: dieselbe Geschichte wurde schon gemeldet${a.sources > 1 ? ` (bisher ${a.sources} Quellen)` : ''}, deshalb wirkt sie schwächer.</p>` : ''}${a.damp && a.damp.min < 0.8 ? `<p class="muted small">Das Thema ist in den letzten Stunden schon stark eingepreist – diese Meldung wirkt nur zu ${Math.round(a.damp.min * 100)} %.</p>` : ''}</details>` : '';
+  const reasons = why.length || foreignNote || followNote
+    ? `<details class="nwhy"><summary>Warum?</summary>${why.length ? `<ul>${why.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}${foreignNote ? `<p class="muted small">${foreignNote}</p>` : ''}${n.affected?.length ? `<p class="muted small">Bewegt: ${n.affected.slice(0, 12).map((x) => `<button type="button" class="linkish" data-act="sym" data-sym="${esc(x)}">${esc(x)}</button>`).join(', ')}${n.affected.length > 12 ? ' …' : ''}</p>` : ''}${followNote ? `<p class="muted small">${followNote}</p>` : ''}${a.damp && a.damp.min < 0.8 ? `<p class="muted small">Das Thema ist in den letzten Stunden schon stark eingepreist – diese Meldung wirkt nur zu ${Math.round(a.damp.min * 100)} %.</p>` : ''}</details>` : '';
   if (!chips && !by && !follow && !reasons) return '';
   return `<div class="nana">${reg}${chips}${by}${follow}${reasons}</div>`;
 }

@@ -240,6 +240,8 @@ const TOPIC_WORDS = lex({
   'bitcoin*': { t: 'crypto' }, 'krypto*': { t: 'crypto' }, '*kryptowährung*': { t: 'crypto' }, 'blockchain*': { t: 'crypto', weak: true },
   'ethereum': { t: 'crypto' }, 'stablecoin*': { t: 'crypto', weak: true }, 'wibocoin*': { t: 'crypto' }, 'kryptobörse*': { t: 'crypto' },
   'kryptoverbot*': { t: 'crypto', dir: -1 }, 'bitcoinetf*': { t: 'crypto', dir: 1, w: 0.8 },
+  // Krisenaufschlag am Öl- oder Anleihenmarkt: Richtung aus der Umgebung („Krisenaufschlag beim Öl sinkt“)
+  'krisenaufschlag*': { t: 'risk', w: 0.8 }, 'risikoaufschlag*': { t: 'risk', w: 0.5 }, 'risikoprämie*': { t: 'risk', w: 0.5 },
   'krieg*': { t: 'risk', dir: 1 }, '*krieg': { t: 'risk', dir: 1 }, 'angriff*': { t: 'risk', dir: 1, w: 0.7 }, '*angriff': { t: 'risk', dir: 1, w: 0.7 },
   'eskalation*': { t: 'risk', dir: 1 }, 'eskaliert': { t: 'risk', dir: 1 }, 'konflikt*': { t: 'risk', dir: 1, w: 0.6 }, '*konflikt': { t: 'risk', dir: 1, w: 0.6 },
   'invasion': { t: 'risk', dir: 1 }, 'terror*': { t: 'risk', dir: 1, w: 0.8 }, 'anschlag': { t: 'risk', dir: 1, w: 0.8 }, 'raketen*': { t: 'risk', dir: 1, w: 0.7 },
@@ -335,6 +337,100 @@ const SUPPLY_STOP = ['gestoppt', 'stoppt', 'eingestellt', 'unterbrochen', 'ausge
 const CANCEL = /^(aufgehoben|aufheben|hebt auf|heben auf|setzt aus|setzen aus|ausgesetzt|gelockert|lockert|lockern|wieder frei|wieder offen)$/;
 // Beilegung eines Konflikts kehrt Krisen- und Zollthemen um: „Einigung im Zollstreit“, „Handelskrieg beigelegt“
 const RESOLVE = lex({ 'einigung*': 1, 'einigen sich': 1, 'einigt sich': 1, 'geeinigt': 1, 'beigelegt': 1, 'beilegung': 1, 'beendet': 1 });
+// Entspannung einer Krise: wirkt nur als Richtung für Krisen-, Zoll- und Lieferkettenthemen („Lage beruhigt sich“,
+// „Entwarnung an der Grenze“); dazu die Wendung „verliert (für X) ihren Schrecken“ (riskIdioms)
+const RISK_EASE = lex({ 'entwarnung*': 1, 'beruhigung*': 0.8, 'beruhigt sich': 0.9, 'beruhigen sich': 0.9, 'beruhigt': 0.6, 'entschärft': 0.8,
+  'entschärfen': 0.8, 'entschärfung': 0.8, 'deeskaliert': 1, 'ebbt ab': 0.8, 'ebben ab': 0.8, 'verliert an schrecken': 1.2, 'verlieren an schrecken': 1.2 });
+// Einräumende Wendungen: „Trotz Irankrieg sinkt der Krisenaufschlag“ – das Krisenwort ist Hintergrund, keine neue Nachricht
+const CONCESSIVE = new Set(['trotz', 'ungeachtet', 'obwohl', 'obgleich', 'wenngleich', 'wiewohl']);
+// Preis- und Kurswörter: ein Richtungswort direkt dahinter gehört zum Preis („Preis fällt“), nicht zu einem Krisenwort
+const isPriceNoun = (t) => /^(preis|preise|kurs|kurse|notierung|notierungen)$/.test(t ?? '') || /(preis|preise|kurs)$/.test(t ?? '');
+
+/**
+ * „Tanker-Angriffe verlieren für den Ölmarkt ihren Schrecken“, „… hat seinen Schrecken verloren“: Entspannung einer
+ * Krise. Liefert Richtungstreffer (wie scan) über die ganze Wendung, nur für Krisenthemen (riskOnly).
+ */
+function riskIdioms(toks) {
+  const out = [];
+  const verb = (t) => /^verl(ier|or)/.test(t ?? '');
+  for (let i = 0; i < toks.length; i++) {
+    if (toks[i] !== 'schrecken') continue;
+    for (let k = i - 1; k >= Math.max(0, i - 5) && !toks.ends?.has(k); k--) {
+      if (verb(toks[k])) { out.push({ i: k, len: i - k + 1, e: { v: 1.2 }, riskOnly: true, label: `${toks[k]} … schrecken` }); break; }
+    }
+    if (out.at(-1)?.i + out.at(-1)?.len - 1 === i) continue;
+    for (let k = i + 1; k <= i + 3 && k < toks.length; k++) {
+      if (verb(toks[k])) { out.push({ i, len: k - i + 1, e: { v: 1.2 }, riskOnly: true, label: `schrecken … ${toks[k]}` }); break; }
+      if (toks.ends?.has(k)) break;
+    }
+  }
+  return out;
+}
+
+// ------------------------------------------------------------ Tippfehler
+// Ein falsch geschriebenes Signalwort („verliehren“ statt „verlieren“) darf die Richtung nicht umdrehen. Unbekannte Wörter
+// ab sechs Buchstaben werden gegen den Wortschatz der Signal- und Verneinungswörter geprüft: gleiche Schreibung nach
+// „ieh“ → „ie“ und ohne doppelte Buchstaben, oder Abstand 1 bei gleichen ersten beiden Buchstaben – eingefügtes „h“/„e“
+// oder doppelter Buchstabe, fehlender Vokal, vertauschte Nachbarn, ab acht Buchstaben ein ersetzter Vokal. Echte Wörter, die nur einen Buchstaben neben einem Signalwort liegen,
+// bleiben unberührt (NOT_TYPO) – ebenso alles, was ein Muster schon erkennt.
+const TYPO_VOCAB = (() => {
+  const v = new Set();
+  for (const list of [UP, DOWN, MOOD, STALL, RESOLVE, RISK_EASE]) for (const e of list) for (const w of e.pattern.split(' ')) if (w !== '?' && !w.includes('*') && w.length >= 5) v.add(w);
+  for (const w of [...NEGATION, ...REVERSAL, ...DENY_BEFORE, ...Object.keys(INTENSIFY), ...Object.keys(SOFTEN)]) if (!w.includes(' ') && w.length >= 5) v.add(w);
+  return v;
+})();
+const NOT_TYPO = new Set(['gesungen', 'verliehen', 'verlieben', 'verliebt', 'abgewartet', 'offenbart', 'billigen', 'günstigen', 'gefühlt', 'wachen',
+  'gelehrt', 'gekürt', 'locken', 'erfolgt', 'stärke', 'straft', 'strafen', 'gerochen', 'gescheiter',
+  'aufgesetzt', 'aufgesetzte', 'aufsetzen', 'gewonnen', 'gewonnene', 'belegung', 'vermeiden', 'vermeide', 'sprengen', 'gerichte', 'einzigen']);
+const typoNorm = (w) => w.replace(/ieh/g, 'ie').replace(/(.)\1+/g, '$1');
+const TYPO_NORM = (() => {
+  const m = new Map();
+  for (const w of TYPO_VOCAB) { const k = typoNorm(w); m.set(k, m.has(k) && m.get(k) !== w ? null : w); }
+  return m;
+})();
+const KNOWN_LISTS = [MOOD, UP, DOWN, TOPIC_WORDS, KPI, STALL, RESOLVE, RISK_EASE, SECTOR_LEX].map((l) => l.filter((e) => e.len === 1));
+/** Abstand 1 mit Einschränkungen (gleiche ersten beiden Buchstaben; Ersetzen erst ab acht Buchstaben) */
+function oneEdit(a, b) {
+  if (a[0] !== b[0] || Math.abs(a.length - b.length) > 1 || b.length < 6) return false;
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  if (i < 2) return false;   // die ersten beiden Buchstaben stimmen (nicht „kleiner“ → „keiner“)
+  const vowel = (c) => /[aeiouäöü]/.test(c ?? '');
+  if (a.length === b.length) {
+    if (i === a.length) return false;
+    // ersetzt: nur Vokal gegen Vokal und ab acht Buchstaben („verloeren“) – Konsonanten machen zu oft ein anderes Wort
+    if (a.slice(i + 1) === b.slice(i + 1)) return a.length >= 8 && vowel(a[i]) && vowel(b[i]);
+    return a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2);               // vertauscht
+  }
+  // eingefügt: ein „h“, ein „e“ oder ein verdoppelter Buchstabe („verliehren“, „steiggen“); weggelassen: ein Vokal („verliren“)
+  if (a.length > b.length) return a.slice(i + 1) === b.slice(i) && (a[i] === 'h' || a[i] === 'e' || a[i] === a[i - 1] || a[i] === a[i + 1]);
+  return a.slice(i) === b.slice(i + 1) && vowel(b[i]);
+}
+const typoCache = new Map();
+/** Signalwort zu einem vermutlich falsch geschriebenen Wort, sonst null */
+export function typoFix(t) {
+  if (typeof t !== 'string' || t.length < 6 || TYPO_VOCAB.has(t) || NOT_TYPO.has(t) || /\d/.test(t)) return null;
+  if (typoCache.has(t)) return typoCache.get(t);
+  let fix = null;
+  if (!KNOWN_LISTS.some((l) => l.some((e) => e.test([t], 0)))) {
+    fix = TYPO_NORM.get(typoNorm(t)) ?? null;
+    if (!fix) {
+      const c = [];
+      for (const w of TYPO_VOCAB) if (oneEdit(t, w)) { c.push(w); if (c.length > 1) break; }
+      if (c.length === 1) fix = c[0];
+    }
+  }
+  if (typoCache.size > 5000) typoCache.clear();
+  typoCache.set(t, fix);
+  return fix;
+}
+/** Wörter mit korrigierten Signalwörtern (die Satzteilenden bleiben) */
+function fixTypos(toks) {
+  if (!toks.some((t) => typoFix(t))) return toks;
+  const out = toks.map((t) => typoFix(t) ?? t);
+  Object.defineProperty(out, 'ends', { value: toks.ends });
+  return out;
+}
 
 // ------------------------------------------------------------ Regelwerk
 function scan(toks, list) {
@@ -384,10 +480,15 @@ function deniedAt(toks, i, len) {
 }
 
 /** Richtung zu einem Thema: nächstes Richtungswort im Umkreis von 4 Wörtern (Verneinung beachtet) */
-function directionNear(toks, i, len, ups, downs) {
+function directionNear(toks, i, len, ups, downs, { conflict = true, own = false, subj = null } = {}) {
   let best = null;
   for (const [hits, sgn] of [[ups, 1], [downs, -1]]) {
     for (const h of hits) {
+      if (h.riskOnly && !conflict) continue;   // „verliert ihren Schrecken“, „Entwarnung“ nur für Krisenthemen
+      // Themen mit eigener Richtung (Krisenwörter): ein Richtungswort, das zu einem anderen Gegenstand gehört, zählt nicht –
+      // ein anderes Thema oder ein Preiswort steht dazwischen, oder ein Preiswort steht direkt davor („Preis fällt: Angriffe …“)
+      if (own && subj?.some((p) => (p < i || p >= i + len) && ((h.i >= i + len && p >= i + len && p < h.i) || (h.i < i && p >= h.i + h.len && p < i)
+        || (p === h.i - 1 && !toks.ends?.has(p) && h.i < i)))) continue;
       // nach dem Thema, davor – oder ein Verb mit abgetrenntem „aus“/„auf“ umschließt das Thema („setzen neue Zölle aus“,
       // „hebt das Exportverbot auf“; nicht „Dax bricht nach Zollankündigung ein“)
       const wraps = h.i < i && h.i + h.len >= i + len && ['aus', 'auf'].includes(toks[h.i + h.len - 1]);
@@ -400,18 +501,18 @@ function directionNear(toks, i, len, ups, downs) {
       let crosses = false;
       for (let k = from; k < to; k++) if (toks.ends?.has(k)) crosses = true;
       const better = !best || d < best.d || (d === best.d && (best.crosses && !crosses || (crosses === best.crosses && h.len > best.len)));
-      if (better) best = { d, sgn, w: h.e.v, word: toks.slice(h.i, h.i + h.len).join(' '), at: h.i, len: h.len, crosses };
+      if (better) best = { d, sgn, w: h.e.v, word: h.label ?? toks.slice(h.i, h.i + h.len).join(' '), at: h.i, len: h.len, crosses, idiom: !!h.riskOnly };   // idiom: Entspannung, kehrt Entspannungswörter nicht um
     }
   }
   if (!best) return null;
   const m = modifier(toks, best.at);
-  const n = best.word.split(' ').length;
+  const n = best.len;
   const after = toks[best.at + n];   // „steigt drastisch“, „sinkt leicht“, „steigt nicht“
   if (INTENSIFY[after]) m.f *= INTENSIFY[after];
   if (SOFTEN[after]) m.f *= SOFTEN[after];
   if (NEGATION.has(after) && !toks.ends?.has(best.at + n - 1)) m.neg = !m.neg;
-  for (const t of best.word.split(' ').slice(1, -1)) { if (INTENSIFY[t]) m.f *= INTENSIFY[t]; if (SOFTEN[t]) m.f *= SOFTEN[t]; }   // „legt kräftig zu“
-  return { dir: best.sgn * best.w * m.f * (m.neg ? -1 : 1), word: best.word, neg: m.neg, at: best.at, d: best.d, crosses: best.crosses };
+  for (const t of toks.slice(best.at + 1, best.at + n - 1)) { if (INTENSIFY[t]) m.f *= INTENSIFY[t]; if (SOFTEN[t]) m.f *= SOFTEN[t]; }   // „legt kräftig zu“
+  return { dir: best.sgn * best.w * m.f * (m.neg ? -1 : 1), word: best.word, len: n, neg: m.neg, at: best.at, d: best.d, crosses: best.crosses, idiom: best.idiom };
 }
 
 /** Wird der Treffer bei i durch eine Wendung wie „gerät ins Stocken“ abgewürgt (danach im selben Satzteil, oder direkt davor: „stockende Erholung“)? */
@@ -428,12 +529,14 @@ function stalled(toks, i, len, stalls) {
 }
 
 const clamp1 = (x) => Math.max(-1, Math.min(1, x));
+// Themen, deren Richtungswort eine Krise, einen Streit oder eine Störung verschärft oder entschärft
+const CONFLICT_TOPICS = new Set(['risk', 'tariffs', 'supply']);
 const DIR_LABEL = (v) => (v > 0 ? '↑' : '↓');
 
 function analyzePart(text, weight, acc) {
-  const toks = tokenize(text);
+  const toks = fixTypos(tokenize(text));
   if (!toks.length) return;
-  const ups = scan(toks, UP), downs = scan(toks, DOWN);
+  const ups = scan(toks, UP), downs = [...scan(toks, DOWN), ...scan(toks, RISK_EASE).map((h) => ({ ...h, riskOnly: true })), ...riskIdioms(toks)];
   const resolves = scan(toks, RESOLVE).filter((h) => !modifier(toks, h.i).neg);   // „keine Einigung“ zählt nicht
   const stalls = scan(toks, STALL);
   const used = new Set();
@@ -442,11 +545,31 @@ function analyzePart(text, weight, acc) {
 
   // Themen
   // Treffer mit dem nächstgelegenen Richtungswort zuerst – so bekommt „Ölpreis gibt nach“ das „gibt nach“, nicht ein entfernteres Wort
-  const topicHits = scan(toks, TOPIC_WORDS).map((h) => ({ h, near: directionNear(toks, h.i, h.len, ups, downs) }))
-    .sort((a, b) => (a.near?.d ?? 9) - (b.near?.d ?? 9));
+  // Gegenstände im Satz (Themen und Preiswörter): ein Richtungswort gehört zum nächsten passenden (directionNear, own)
+  const rawTopics = scan(toks, TOPIC_WORDS);
+  const subj = [...new Set([...rawTopics.map((h) => h.i), ...toks.flatMap((t, k) => (isPriceNoun(t) ? [k] : []))])];
+  const topicHits = rawTopics.map((h) => {
+    const conflict = CONFLICT_TOPICS.has(h.e.v.t), own = h.e.v.dir !== undefined;
+    const near = directionNear(toks, h.i, h.len, ups, downs, { conflict, own, subj });
+    // Reihenfolge nach dem nächsten Richtungswort überhaupt: das genauere Muster („Konjunkturpaket“ vor „Konjunktur*“) bleibt vorn
+    const d = own ? directionNear(toks, h.i, h.len, ups, downs, { conflict })?.d : near?.d;
+    return { h, near, d: d ?? 9 };
+  }).sort((a, b) => a.d - b.d);
   for (const { h, near } of topicHits) {
     const meta = h.e.v;
     if ([...Array(h.len).keys()].some((k) => used.has(h.i + k))) continue;
+    // Krisenwort als Hintergrund: in einer einräumenden Wendung („Trotz Irankrieg sinkt …“) oder im Anrisstext ohne eigenes
+    // Richtungswort („… im Irankrieg“) ist es keine neue Nachricht und treibt das Krisenrisiko nicht
+    if (meta.dir !== undefined) {
+      let concessive = false;
+      for (let k = h.i - 1; k >= Math.max(0, h.i - 3) && !toks.ends?.has(k); k--) if (CONCESSIVE.has(toks[k])) concessive = true;
+      const background = weight < 1 && meta.t === 'risk' && meta.dir > 0 && (!near || near.crosses);
+      if (concessive || background) {
+        for (let k = 0; k < h.len; k++) used.add(h.i + k);
+        acc.background.push(toks.slice(h.i, h.i + h.len).join(' '));
+        continue;
+      }
+    }
     // „Euro“ nur mit Richtung und nicht als Betrag („5 Milliarden Euro“)
     if (meta.needDir && (/^\d/.test(toks[h.i - 1] ?? '') || ['milliarden', 'millionen', 'mrd', 'mio', 'tausend'].includes(toks[h.i - 1]))) continue;
     // „Dollar“ als Einheit („90 Dollar je Barrel“) oder Bezugswährung („Euro steigt zum Dollar“) ist keine Aussage über den Dollar
@@ -458,8 +581,8 @@ function analyzePart(text, weight, acc) {
     if (meta.dir !== undefined) {
       dir = meta.dir * (m.neg ? -1 : 1);
       // „Krieg flaut ab“, „USA senken Zölle“, „Einigung im Zollstreit“, „Lieferengpässe lösen sich auf“
-      const conflict = meta.t === 'risk' || meta.t === 'tariffs' || meta.t === 'supply';
-      if (conflict && near && near.dir < 0 && !meta.supply && !near.crosses) dir *= -1;   // nicht „Zollpause: USA setzen Zölle aus“
+      const conflict = CONFLICT_TOPICS.has(meta.t);
+      if (conflict && near && near.dir < 0 && !meta.supply && (!near.crosses || near.idiom) && !(near.idiom && meta.dir < 0)) dir *= -1;   // „Grenzkonflikt: Lage beruhigt sich“   // nicht „Zollpause: USA setzen Zölle aus“
       if (conflict && dir > 0 && resolves.some((r) => Math.abs(r.i - h.i) <= 6)) dir = -dir;
       // „Ölembargo aufgehoben“, „Förderstopp beendet“: auch bei Öl und Gas hebt das Richtungswort die Störung auf
       else if (!conflict && meta.dir > 0 && near && !near.crosses && CANCEL.test(near.word)) dir = -dir;
@@ -490,17 +613,17 @@ function analyzePart(text, weight, acc) {
     }
     if (meta.foreign && meta.t === 'rates') acc.topics.usd = (acc.topics.usd ?? 0) + dir * 0.6 * w;   // US-Zinsen stärken den Dollar
     acc.topics[meta.t] = (acc.topics[meta.t] ?? 0) + dir * w;
-    if (near) dirSpans.push({ at: near.at, len: near.word.split(' ').length, sgn: Math.sign(near.dir) });
+    if (near && !near.idiom) dirSpans.push({ at: near.at, len: near.len, sgn: Math.sign(near.dir) });
     for (let k = 0; k < h.len; k++) used.add(h.i + k);
     // Das Richtungswort einer Krypto-Meldung („Bitcoin bricht ein“) ist keine Aussage über die Börse insgesamt
-    if (meta.t === 'crypto' && near) for (let k = 0; k < near.word.split(' ').length; k++) used.add(near.at + k);
-    acc.reasons.push(`${TOPICS[meta.t]} ${DIR_LABEL(dir)}${near ? ` („${toks.slice(h.i, h.i + h.len).join(' ')} … ${near.word}“)` : ` („${toks.slice(h.i, h.i + h.len).join(' ')}“)`}${m.neg || near?.neg || rev >= 0 ? ' · verneint' : ''}${stall ? ' · stockt' : ''}`);
+    if (meta.t === 'crypto' && near) for (let k = 0; k < near.len; k++) used.add(near.at + k);
+    acc.reasons.push({ topic: meta.t, v: dir * w, text: `${TOPICS[meta.t]} ${DIR_LABEL(dir)}${near ? ` („${toks.slice(h.i, h.i + h.len).join(' ')} … ${near.word}“)` : ` („${toks.slice(h.i, h.i + h.len).join(' ')}“)`}${m.neg || near?.neg || rev >= 0 ? ' · verneint' : ''}${stall ? ' · stockt' : ''}` });
   }
 
   // Unternehmenskennzahlen mit Richtung („senkt Prognose“, „Aktie steigt“)
   for (const h of scan(toks, KPI)) {
     if ([...Array(h.len).keys()].some((k) => used.has(h.i + k))) continue;
-    const near = directionNear(toks, h.i, h.len, ups, downs);
+    const near = directionNear(toks, h.i, h.len, ups, downs, { conflict: false });
     if (!near || near.crosses) continue;   // „Chip-Engpass entspannt sich – Autobauer melden Rekordabsatz“
     const v = clamp1(near.dir) * h.e.v * weight;
     acc.mood += v;
@@ -553,7 +676,7 @@ export function mentionsGas(text) {
 
 /** Regelbasierte Auswertung einer Meldung; opts.source = Standardregion der Quelle (feeds.js, nur echte Meldungen) */
 export function analyze(title, desc = '', { source = null } = {}) {
-  const acc = { mood: 0, hits: 0, topics: {}, sectorScore: {}, reasons: [], anchor: false, surprise: false };
+  const acc = { mood: 0, hits: 0, topics: {}, sectorScore: {}, reasons: [], background: [], anchor: false, surprise: false };
   analyzePart(title, 1, acc);
   if (desc) {
     const titleCrypto = acc.topics.crypto !== undefined || mentionsCrypto(title);
@@ -561,12 +684,13 @@ export function analyze(title, desc = '', { source = null } = {}) {
     // Krypto nur, wenn die Überschrift davon handelt – nicht, weil ein Marktbericht im Anrisstext nebenbei den Bitcoin erwähnt
     if (!titleCrypto && acc.topics.crypto !== undefined) {
       delete acc.topics.crypto;
-      acc.reasons = acc.reasons.filter((r) => !r.startsWith(`${TOPICS.crypto} `));
+      acc.reasons = acc.reasons.filter((r) => r.topic !== 'crypto');
     }
   }
 
   const topics = {};
   for (const [k, v] of Object.entries(acc.topics)) if (Math.abs(v) >= 0.15) topics[k] = Math.round(clamp1(v * 0.7) * 100) / 100;
+  const reasons = netReasons(acc.reasons, topics);
   // Stimmung = Stimmungswörter + Themen gewichtet mit ihrer Wirkung auf die Börse
   let raw = acc.mood * 0.45;
   for (const [k, v] of Object.entries(topics)) raw += v * TOPIC_POLARITY[k] * 0.6;
@@ -588,12 +712,38 @@ export function analyze(title, desc = '', { source = null } = {}) {
   const strength = relevant ? Math.min(1, 0.35 + 0.15 * (acc.hits + Object.keys(topics).length) + (acc.surprise ? 0.2 : 0)) : 0;
   const res = {
     sentiment: Math.round(sentiment * 100) / 100, sectors: sectors.filter((s) => SECTORS[s]), sectorImpact, topics, strength: Math.round(strength * 100) / 100,
-    relevant, surprise: acc.surprise, reasons: acc.reasons.slice(0, 6), by: 'regeln',
+    relevant, surprise: acc.surprise, reasons: reasons.slice(0, 6), by: 'regeln',
   };
   const out = toHome(res, { title, desc, source });
   // Einordnung in einem Satz vor den Fundstellen (wie das Feld „reason“ des Sprachmodells), aus dem Offline-Korpus
   const satz = out.relevant ? einordnung(out, title) : null;
-  if (satz) out.reasons = [satz, ...out.reasons].slice(0, 6);
+  if (satz) { out.reasons = [satz, ...out.reasons].slice(0, 6); out.lead = true; }
+  return out;
+}
+
+/**
+ * Fundstellen der Themen zusammenfassen: Widersprechen sich Fundstellen desselben Themas („Krisenrisiko ↑ … / Krisenrisiko ↓ …“),
+ * bleibt eine – die stärkste in der Richtung, die am Ende gilt; fällt das Thema unter die Schwelle, keine. Gleichgerichtete
+ * Fundstellen bleiben. Ergebnis: Texte in der ursprünglichen Reihenfolge.
+ */
+function netReasons(list, topics) {
+  const byTopic = {};
+  for (const r of list) if (typeof r === 'object') (byTopic[r.topic] ??= []).push(r);
+  const keep = new Set();
+  for (const [k, rs] of Object.entries(byTopic)) {
+    const mixed = rs.some((r) => r.v > 0) && rs.some((r) => r.v < 0);
+    if (!mixed) { for (const r of rs) keep.add(r); continue; }
+    const net = topics[k] ?? 0;
+    if (!net) continue;
+    const best = rs.filter((r) => Math.sign(r.v) === Math.sign(net)).sort((a, b) => Math.abs(b.v) - Math.abs(a.v))[0];
+    if (best) keep.add({ ...best, text: `${best.text} · überwiegt`, at: rs[0] });
+  }
+  const out = [];
+  for (const r of list) {
+    if (typeof r !== 'object') { out.push(r); continue; }
+    if (keep.has(r)) { out.push(r.text); continue; }
+    for (const x of keep) if (x.at === r) out.push(x.text);   // zusammengefasste Fundstelle an der Stelle der ersten
+  }
   return out;
 }
 
@@ -603,9 +753,18 @@ export function einordnung(res, seed = '') {
   const s = res.sentiment ?? 0;
   const data = {
     stimmung: s > 0.1 ? 'gut' : s < -0.1 ? 'schlecht' : 'neutral', thema: top ? top[0] : '', richtung: top && top[1] < 0 ? 'ab' : 'auf',
-    branche: SECTORS[(res.sectors ?? [])[0]]?.name ?? '', fern: (res.home ?? 1) < 0.5, region: res.region ?? 'inland',
+    // nur eine Branche nennen, die die Meldung auch bewegt (eigene Branchenwirkung oder deutliche Stimmung)
+    ...namedSector(res), fern: (res.home ?? 1) < 0.5, region: res.region ?? 'inland',
   };
   return offRender(null, 'newsAnalyse.einordnung', data, { seed: String(seed), key: String(seed), memo: false, day: 0, now: 0 })?.text ?? null;
+}
+
+/** Branche für den Einordnungssatz: die erste, auf die die Meldung spürbar wirkt → { branche, sektor } (leer, wenn keine) */
+function namedSector(res) {
+  const s = res.sentiment ?? 0;
+  // res.moved: die Branchen sind schon die tatsächlich bewegten (game.addNews)
+  const sec = (res.sectors ?? []).find((k) => SECTORS[k] && (res.moved || Math.abs(res.sectorImpact?.[k] ?? s) >= 0.1));
+  return { branche: sec ? SECTORS[sec].name : '', sektor: sec ?? '' };
 }
 
 // ------------------------------------------------------------ Region: Wirkung auf Wiborien
