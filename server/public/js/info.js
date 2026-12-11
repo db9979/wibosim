@@ -580,10 +580,53 @@ function casesHtml() {
     : '<p class="muted">Keine Verfahren – alle halten sich an die Regeln.</p>';
 }
 
+// ---------------------------------------------------------------- Nachrichten-Reiter: Filter, gebündelte Kursunterbrechungen, gekürzte Liste
+const NEWS_CAP = 20;   // Zeilen (ein Block Kursunterbrechungen zählt als eine)
+let newsF = 'all', newsAll = false;
+const newsMine = () => new Set([...(S.portfolio?.positions ?? []).filter((x) => x.qty).map((x) => x.symbol), ...(S.portfolio?.watch ?? [])]);
+const newsHits = (n, mine) => (n.symbol && mine.has(n.symbol)) || (n.affected ?? []).some((x) => mine.has(x));
+const isHalt = (n) => /^halt-/.test(String(n.id ?? ''));
+/** Meldungen nach Filter, höchstens NEWS_CAP (außer „Alle anzeigen“); drei und mehr Kursunterbrechungen in Folge als ein aufklappbarer Block */
+function newsFeedHtml() {
+  const all = S.news ?? [];
+  if (!all.length) return '<p class="muted pg-none">Noch keine Nachrichten.</p>';
+  const mine = loggedIn() ? newsMine() : new Set();
+  const counts = new Map();
+  for (const n of all) { const k = newsCat(n); counts.set(k, (counts.get(k) ?? 0) + 1); }
+  const cats = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k]) => k);
+  if (newsF !== 'all' && newsF !== 'mine' && !counts.has(newsF)) newsF = 'all';
+  const nMine = all.filter((n) => newsHits(n, mine)).length;
+  const opts = [['all', 'Alle', all.length], ...(mine.size ? [['mine', 'Meine Werte', nMine]] : []), ...cats.map((k) => [k, NEWS_CATS[k]?.label ?? k, counts.get(k)])];
+  const filt = `<div class="nw-filter" role="group" aria-label="Nachrichten filtern">${opts.map(([k, l, c]) => `<button type="button" class="nw-f" data-act="newsF" data-f="${esc(k)}" aria-pressed="${k === newsF}">${esc(l)} <small>${int(c)}</small></button>`).join('')}</div>`;
+  const list = all.filter((n) => newsF === 'all' || (newsF === 'mine' ? newsHits(n, mine) : newsCat(n) === newsF));
+  // Einheiten: einzelne Meldung oder Block aus drei und mehr Kursunterbrechungen in Folge (zählt als eine Zeile)
+  const units = [];
+  for (let i = 0; i < list.length;) {
+    let j = i;
+    while (j < list.length && isHalt(list[j])) j++;
+    if (j - i >= 3) { units.push(list.slice(i, j)); i = j; } else if (j > i) { for (const n of list.slice(i, j)) units.push(n); i = j; } else units.push(list[i++]);
+  }
+  const cap = matchMedia('(max-width: 760px)').matches ? 12 : NEWS_CAP;   // Handy: kürzer, die Meldungen sind dort mehrzeilig
+  const shownU = newsAll ? units : units.slice(0, cap);
+  const hidden = units.slice(shownU.length).reduce((a, u) => a + (Array.isArray(u) ? u.length : 1), 0);
+  const parts = [];
+  let buf = [];
+  const flush = () => { if (buf.length) parts.push(newsList(buf)); buf = []; };
+  for (const u of shownU) {
+    if (!Array.isArray(u)) { buf.push(u); continue; }
+    flush();
+    const syms = [...new Set(u.map((n) => n.symbol).filter(Boolean))];
+    parts.push(`<details class="tm-fold nw-halts"><summary>${icon('market', { size: 14 })} ${int(u.length)} Volatilitätsunterbrechungen <small class="muted">${esc(syms.slice(0, 6).join(', '))}${syms.length > 6 ? ` +${int(syms.length - 6)}` : ''}</small></summary><div class="tm-fold-b">${newsList(u)}</div></details>`);
+  }
+  flush();
+  const more = units.length > cap ? `<button type="button" class="td-more nw-more" data-act="newsAll" aria-expanded="${newsAll}">${newsAll ? 'Weniger anzeigen' : `Alle ${int(list.length)} Meldungen anzeigen <span class="muted">(${int(hidden)} weitere)</span>`}</button>` : '';
+  return `${filt}${list.length ? parts.join('') : `<p class="muted pg-none">${newsF === 'mine' ? 'Keine aktuellen Meldungen zu deinen Werten.' : 'Keine Meldungen in dieser Rubrik.'}</p>`}${more}`;
+}
+
 function renderNews() {
   const tabs = { news: 'Nachrichten', paper: 'Zeitung', events: 'Ereignisse', indices: 'Aktienindizes', macro: 'Konjunktur & Zinsen', energy: 'Energie', former: 'Ehemalige Firmen', cases: 'Börsenaufsicht (WiBaFin)' };
   let body = '';
-  if (newsTab === 'news') body = newsList(S.news, 'Noch keine Nachrichten.');
+  if (newsTab === 'news') body = newsFeedHtml();
   else if (newsTab === 'paper') body = paperHtml();
   else if (newsTab === 'events') body = eventsHtml();
   else if (newsTab === 'macro') body = macroHtml(S.market?.macro) + `<div class="mk-tab" id="mkMacro">${mktDocsBlock(['cb', 'minutes'], { title: 'Zentralbank: Pressekonferenz und Protokoll', empty: 'Nach dem nächsten Zinsentscheid erscheint hier die Pressekonferenz, einige Wochen später das Protokoll.' })}</div>`;
@@ -631,6 +674,8 @@ export function initInfo() {
       loadPredict();
     }
     else if (a.dataset.act === 'idxSel') loadIndex(a.dataset.id);
+    else if (a.dataset.act === 'newsF') { newsF = a.dataset.f; newsAll = false; renderNews(); }
+    else if (a.dataset.act === 'newsAll') { newsAll = !newsAll; renderNews(); }
     else if (a.dataset.act === 'formerOpen') showDelisted(a.dataset.sym);
     else if (a.dataset.act === 'newsTab') {
       newsTab = a.dataset.tab;

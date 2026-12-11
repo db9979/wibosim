@@ -7110,3 +7110,102 @@ ul.bt-livel { list-style: none; margin: 0; padding: 0; }
   #v-battles .linkish { min-height: 32px; display: inline-flex; align-items: center; }
   #v-battles .battle-card .plink { min-height: 32px; line-height: 32px; }
 }
+
+/* ================================================================ Aufgaben & Ligen (#v-fortschritt) aufgeräumt
+   Kopf mit Kennzahlen wie in „Mein Tag“ (.td-kpi als Knöpfe in die Reiter) und „Als Nächstes“ (.td-next);
+   Erfolge: freigeschaltete als Karten, offene je Abschnitt als aufklappbare Zeilenliste (.tm-fold) */
+#v-fortschritt .pg { display: flex; flex-direction: column; gap: 10px; }
+.pg-head { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
+.pg-k { font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.pg-k:hover, .pg-k:focus-visible { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.pg-k.cur { box-shadow: inset 0 -2px 0 var(--accent); }
+.pg-k > b small { color: var(--muted); }
+.pg-next .td-next-t b { overflow-wrap: anywhere; }
+.pg-rules { margin-top: 6px; }
+#v-fortschritt .pg-head ~ .card .level-box { display: none; }   /* Stufe und XP stehen schon im Kopf (Knopf „Stufe“ führt zu den Stufen) */
+.pg-none { margin: 4px 0; }
+.pg-ach-sec + .pg-ach-sec { margin-top: 14px; }
+.pg-ach-sec > .ach-group-h { margin: 0 0 8px; }
+ul.pg-ach-list { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 2px 16px; }
+.pg-ach-r { display: flex; align-items: center; gap: 10px; padding: 5px 0; border-bottom: 1px dashed var(--row-line); min-width: 0; }
+.pg-ach-i { flex: none; width: 30px; height: 30px; line-height: 0; filter: grayscale(1); opacity: .5; }
+.pg-ach-i svg { width: 30px; height: 30px; }
+.pg-ach-t { display: flex; flex-direction: column; min-width: 0; }
+.pg-ach-t b { font-size: 13.5px; color: var(--muted); }
+.pg-ach-t small { font-size: 12px; color: var(--muted); line-height: 1.35; }
+@media (max-width: 760px) {
+  .pg-head { grid-template-columns: 1fr 1fr; gap: 6px; }
+  .pg-head .td-kpi { padding: 7px 10px; }
+  .pg-head .td-kpi > b { font-size: var(--fs-md); }
+  .pg-head .td-kpi:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .pg-next .btn { margin-left: 0; min-height: 34px; }
+  /* Reiter als Raster statt Querscrollen, Saisonrückblick darunter */
+  #v-fortschritt .card > .tabs { flex-wrap: wrap; overflow: visible; padding: 4px; gap: 4px; }
+  #v-fortschritt .card > .tabs .ui-tabgroup { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; width: 100%; }
+  #v-fortschritt .card > .tabs .ui-tabgroup button { min-height: 40px; padding: 4px 2px; font-size: 12.5px; white-space: normal; line-height: 1.2; text-align: center; }
+  #v-fortschritt .card > .tabs > .push { margin: 2px 0 4px auto; min-height: 34px; }
+  #v-fortschritt .tabs.sub { flex-wrap: wrap; overflow: visible; }
+  #v-fortschritt .tabs.sub button { min-height: 36px; }
+  #v-fortschritt .quest .linkish, #v-fortschritt .lvl-txt .linkish, #v-fortschritt td .plink, #v-fortschritt button.linkish[data-help], #v-fortschritt button.linkish[data-term] { min-height: 32px; display: inline-flex; align-items: center; }
+  #v-fortschritt .pd .plink, #v-fortschritt td .plink { min-height: 32px; }
+  #v-fortschritt .q-foot { flex-wrap: wrap; }
+  #v-fortschritt summary, #v-fortschritt .tm-fold > summary { min-height: 36px; box-sizing: border-box; }
+  #v-fortschritt .btn.small, #v-fortschritt .btn { min-height: 34px; }
+  #v-fortschritt .help-q { width: 32px; height: 32px; }
+  #v-fortschritt .ach-grid { grid-template-columns: 1fr 1fr; }
+  ul.pg-ach-list { grid-template-columns: 1fr; }
+}
+
+/* ================================================================ Nachrichten (#v-post): Liste gekürzt, Handy mit größeren Tippzielen */
+#v-post .ib-more { border-radius: 0; }
+@media (max-width: 760px) {
+  #v-post .ib-row { grid-template-columns: 32px 32px 26px minmax(0, 1fr) auto; min-height: 56px; }
+  #v-post .ib-chk { min-width: 32px; min-height: 32px; align-items: center; }
+  #v-post .ib-chk input { width: 18px; height: 18px; }
+  #v-post .ib-star { width: 32px; height: 32px; }
+  #v-post .ib-f { min-height: 36px; }
+  #v-post .btn.small, #v-post .btn { min-height: 34px; }
+  #v-post .td-more { min-height: 40px; }
+}
+
+/* ================================================================ Nachrichten & Konjunktur (#v-news): Rubrikfilter, gebündelte Kursunterbrechungen */
+.nw-filter { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }
+.nw-f { display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel2); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.nw-f small { color: var(--muted); font-weight: 600; }
+.nw-f[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.nw-halts { border-top: 1px solid var(--row-line); border-bottom: 1px solid var(--row-line); margin: 2px 0; }
+.nw-halts > summary { font-weight: 600; color: var(--muted); }
+.nw-halts > summary .ico { color: var(--link); }
+#v-news .nw-more { border-radius: 0; margin-top: 4px; }
+@media (max-width: 760px) {
+  .nw-filter { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -2px; padding: 0 2px 2px; }
+  .nw-filter::-webkit-scrollbar { display: none; }
+  .nw-f { flex: none; min-height: 34px; white-space: nowrap; }
+  #v-news .card > .tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 4px; overflow: visible; }
+  #v-news .card > .tabs button { min-height: 40px; padding: 4px 2px; font-size: 12.5px; white-space: normal; line-height: 1.2; text-align: center; }
+  #v-news summary, #v-news .tm-fold > summary { min-height: 36px; box-sizing: border-box; }
+  #v-news .td-more { min-height: 40px; }
+  #v-news .n-affb { min-height: 32px; }
+}
+
+/* ================================================================ Hilfe (#v-hilfe): am Handy Kapitelliste zum Aufklappen statt einer Bildschirmlänge Knöpfe */
+.hl-tocbtn { display: none; }
+@media (max-width: 760px) {
+  .hl-tocbtn { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; margin: 6px 0 2px; padding: 6px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel2); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+  .hl-tocbtn > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hl-tocbtn::after { content: ''; flex: none; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); margin: -4px 4px 0; transition: transform .15s; }
+  .hl-tocbtn[aria-expanded="true"]::after { transform: rotate(-135deg); margin-top: 4px; }
+  #v-hilfe .hl-toc { display: none; }
+  #v-hilfe .hl-toc.open { display: block; margin-top: 6px; }
+  #v-hilfe .toc-item, #v-hilfe .btn, #v-hilfe .btn.small { min-height: 34px; }
+  #v-hilfe .hb-toc .linkish, #v-hilfe .book-toc .linkish { min-height: 32px; display: inline-flex; align-items: center; }
+  #v-hilfe .chip { min-height: 32px; }
+}
+
+/* ================================================================ Heute kompakt (#v-kompakt) */
+.kp-none p { margin: 0 0 8px; }
+.kp-none p:last-child { margin: 0; }
+@media (max-width: 760px) {
+  #v-kompakt .btn.small, #v-kompakt .btn { min-height: 34px; }
+  #v-kompakt .kp-ev { min-height: 36px; }
+}
