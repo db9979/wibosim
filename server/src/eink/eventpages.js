@@ -22,7 +22,8 @@ import { warOdds } from '../corporate.js';
 import { DEMANDS } from '../playeractivist.js';
 import { TONE_LABEL } from '../npccall.js';
 import { badge } from './livepages.js';
-import { K, D, L, WH, PX, RX, CW, num, pct, eur, hm, wd, sameDay, when, countdown, T, R, Ln, bar } from './pages.js';
+import { K, D, L, WH, PX, RX, CW, num, pct, eur, hm, wd, sameDay, when, countdown, T, R, Ln, bar, headPair, lh } from './pages.js';
+import { minFont, effSize } from './textstyle.js';
 
 /** wählbare Seiten dieses Moduls (alle zuschaltbar, ab Werk aus) */
 export const EVENT_PAGE_IDS = ['berichtssaison', 'orders', 'kampagne'];
@@ -72,17 +73,14 @@ function todayStart(g, now) {
   return zonedTs(q.y, q.m, q.d, 0, 0, g.cfg.timezone);
 }
 /** kleine Überschrift über einem Abschnitt */
-function secHead(o, y, text, right = '') {
-  o.push(T(PX, y, text.toUpperCase(), { size: 14, w: 700, c: D, ls: 1.2 }));
-  if (right) o.push(T(RX, y, right, { size: 14, w: 600, c: D, a: 'end' }));
-}
+const secHead = (o, y, text, right = '') => headPair(o, y, text, right);
 /** Rahmen-Hinweis ohne Daten (Überschrift, Erklärtext) */
 function emptyBox(o, y, B, title, text) {
   const ls = wrap(text, 18, CW - 40, 6);
-  const h = Math.min(B - y, 76 + ls.length * 24);
+  const h = Math.min(B - y, 76 + ls.length * lh(18, 24));
   o.push(R(PX + 1, y + 1, CW - 2, h, { stroke: D, sw: 2, r: 14 }));
   o.push(T(PX + 20, y + 46, fit(title, 26, CW - 40, { family: 'Inter Display', weight: 700 }), { size: 26, w: 700, fam: 'Inter Display' }));
-  ls.forEach((l, i) => { if (y + 80 + i * 24 < y + h - 6) o.push(T(PX + 20, y + 80 + i * 24, l, { size: 18, c: D })); });
+  ls.forEach((l, i) => { if (y + 80 + i * 24 < y + h - 6) o.push(T(PX + 20, y + 80 + i * lh(18, 24), l, { size: 18, c: D })); });
   return y + h;
 }
 /** Hinweiszeile „+N weitere“ */
@@ -219,23 +217,25 @@ function svgSeason(d, B) {
   secHead(o, y, `Berichte${d.quarter ? ` ${d.quarter}` : ''}`, 'Überraschung');
   y += 8;
   if (!d.rows.length) { o.push(T(PX, y + 26, 'Noch keine Zahlen in dieser Saison.', { size: 17, c: D })); return o.join(''); }
-  const rh = 58;
+  const mf = minFont();
+  const rh = Math.max(60, 2 * mf + 24), b1 = mf + 9, b2 = rh - 10;
   let shown = 0;
   for (const r of d.rows) {
     if (y + rh > B - (d.rows.length - shown + d.more > 1 ? 22 : 0)) break;
     o.push(Ln(PX, y, RX, y, L, 1));
     const sur = pct(r.sur, 1);
     const sw = textWidth(sur, 21, { weight: 700 });
-    o.push(T(RX, y + 26, sur, { size: 21, w: 700, a: 'end' }));
+    o.push(T(RX, y + b1, sur, { size: 21, w: 700, a: 'end' }));
     let x = PX;
-    o.push(T(x, y + 25, r.sym, { size: 19, w: 700 }));
+    o.push(T(x, y + b1, r.sym, { size: 19, w: 700 }));
     x += textWidth(r.sym, 19, { weight: 700 }) + 10;
-    if (r.own) { const b = badge(x, y + 9, r.own, 11); o.push(b.svg); x += b.w + 8; }
-    o.push(T(x, y + 25, fit(r.name, 16, Math.max(20, RX - sw - 14 - x), {}), { size: 16, c: D }));
-    const parts = [r.react ? `Kurs ${pct(r.react.ch, 1)}${r.react.pre ? ' (Ind.)' : ''}` : '', r.guide ? `Prognose ${r.guide}` : '', r.tone ? `Ton ${r.tone}` : ''].filter(Boolean);
+    if (r.own) { const b = badge(x, y + b1 - effSize(11) - 1, r.own, 11); o.push(b.svg); x += b.w + 8; }
+    if (mf < 20 && RX - sw - 14 - x > 40) o.push(T(x, y + b1, fit(r.name, 16, RX - sw - 14 - x, {}), { size: 16, c: D }));
+    // „Kurs ±0,0 %“ (etwa außerhalb der Handelszeit am Berichtstag) sagt nichts – weglassen
+    const parts = [r.react && r.react.ch !== 0 ? `Kurs ${pct(r.react.ch, 1)}${r.react.pre ? ' (Ind.)' : ''}` : '', r.guide ? `Prognose ${r.guide}` : '', r.tone ? `Ton ${r.tone}` : ''].filter(Boolean);
     const ww = textWidth(r.when, 15) + 12;
-    o.push(T(PX, y + 49, fit(parts.join(' · ') || 'keine weiteren Angaben', 16, CW - ww), { size: 16, c: K }));
-    o.push(T(RX, y + 49, r.when, { size: 15, c: D, a: 'end' }));
+    o.push(T(PX, y + b2, fit(parts.join(' · ') || 'keine Angaben', 16, CW - ww), { size: 16, c: K }));
+    o.push(T(RX, y + b2, r.when, { size: 15, c: D, a: 'end' }));
     y += rh;
     shown++;
   }
@@ -575,6 +575,10 @@ export function eventModel(g, p, id, now) {
   if (id === 'berichtssaison') return seasonModel(g, p, now);
   if (id === 'orders') return ordersModel(g, p, now);
   return campaignModel(g, p, now);
+}
+/** Orders & Risiko ohne Inhalt: keine offenen Orders, keine Ausführung heute, keine Hebelprodukte, keine Margin (leere Seite überspringen) */
+export function ordersEmpty(g, p, now) {
+  try { return !openOrders(g, p).length && !fillsToday(g, p, now).length && !leversOf(g, p).length && !marginOf(g, p); } catch { return false; }
 }
 /** bedingte Seiten dieses Moduls (livepages.js pageVisible) */
 export function eventVisible(g, p, id) {

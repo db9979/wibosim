@@ -16,7 +16,7 @@
 import { createHash } from 'node:crypto';
 import { cmpVersion } from './firmware.js';
 import { fit, wrap, textWidth } from './fontmetrics.js';
-import { K, D, L, WH, PX, RX, CW, hm, wd, sameDay, T, R, Ln } from './pages.js';
+import { K, D, L, WH, PX, RX, CW, hm, wd, sameDay, T, R, Ln, lh } from './pages.js';
 
 export const ACT_FW = '1.5.0';
 export const ACT_PAGE = 'abstimmung';
@@ -216,7 +216,7 @@ export function votesBody(d, B) {
     o.push(R(PX + 1, y + 1, CW - 2, 170, { stroke: D, sw: 2, r: 14 }));
     o.push(T(PX + 20, y + 48, 'Keine offenen Abstimmungen', { size: 26, w: 700, fam: 'Inter Display' }));
     wrap('Hier erscheinen Hauptversammlungen deiner Aktien und Aktionärskampagnen, bei denen du abstimmen kannst.', 18, CW - 40, 4)
-      .forEach((l, i) => o.push(T(PX + 20, y + 84 + i * 24, l, { size: 18, c: D })));
+      .forEach((l, i) => o.push(T(PX + 20, y + 84 + i * lh(18, 24), l, { size: 18, c: D })));
     return o.join('');
   }
   const c = d.cur;
@@ -232,8 +232,8 @@ export function votesBody(d, B) {
     y += 8;
     if (c.desc) {
       const ls = wrap(c.desc, 18, CW, 3);
-      ls.forEach((l, i) => o.push(T(PX, y + 22 + i * 24, l, { size: 18 })));
-      y += 22 + ls.length * 24;
+      ls.forEach((l, i) => o.push(T(PX, y + 22 + i * lh(18, 24), l, { size: 18 })));
+      y += 22 + ls.length * lh(18, 24);
     }
     if (c.advice || c.counter) {
       const t = [c.counter ? 'Gegenantrag von Aktionären' : '', c.advice ? `Empfehlung des Stimmrechtsberaters: ${c.advice}` : ''].filter(Boolean).join(' · ');

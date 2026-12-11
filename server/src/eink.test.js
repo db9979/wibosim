@@ -144,22 +144,26 @@ test('Merkliste: Kürzel, Kurs, Veränderung mit Pfeil, Tagesverlauf, Depot-Mark
   const p = { id: 'p1', name: 'Erna', watch: [...g.stocks.keys()].reverse(), positions: { W006: { qty: 10 }, W001: { qty: -5 } } };
   const m = buildModel(g, p, 'merkliste', { index: 5, count: 5 });
   assert.equal(m.head, 'Merkliste');
-  assert.equal(m.data.items.length, 7);
+  assert.equal(m.data.items.length, WATCH_ROWS, 'erste Seite');
+  assert.deepEqual(m.data.part, { k: 1, n: 2 }, 'der siebte Wert steht auf der Folgeseite');
   assert.equal(m.data.items[0].sym, 'W006', 'Reihenfolge des Spielers');
   assert.equal(m.data.items[0].held, 'Depot');
   assert.equal(m.data.items.find((x) => x.sym === 'W001').held, 'Short');
   assert.ok(m.data.items[0].line.length >= 2 && m.data.items[0].line.length <= 29, 'Tagesverlauf aus Minutenkerzen');
   assert.ok(m.data.items.every((x) => x.ch > 0 && x.tag === ''), 'im Handel: Tagesveränderung ohne Kennzeichnung');
   assert.equal(m.data.more, 0);
+  const p2 = buildModel(g, p, 'merkliste', { index: 5, count: 5, part: 2 });
+  assert.deepEqual(p2.data.items.map((x) => x.sym), ['W000'], 'Folgeseite 2/2');
+  assert.equal(p2.data.items.find((x) => x.sym === 'W001'), undefined);
   const svg = pageSvg(m, '10:00');
   assert.ok(svg.includes('WiBoSim · Merkliste') && svg.includes('W006') && svg.includes('DEPOT') && svg.includes('SHORT'));
-  assert.ok(svg.includes('+2,04 %'), 'Vorzeichen, nicht nur Farbe');
+  assert.match(svg, /\+2,00 %/, 'Vorzeichen, nicht nur Farbe');
   const r = renderAll(svg);
   assert.equal(r.gray2.length, FRAME_BYTES);
   assert.ok(r.levels.slice(W * 100, W * 600).some((v) => v === 0), 'Inhalt gezeichnet');
 });
 
-test('Merkliste: leer mit Hinweis, viele Werte mit „+N weitere“, außerhalb der Handelszeit gekennzeichnet', () => {
+test('Merkliste: leer mit Hinweis, viele Werte auf Folgeseiten, außerhalb der Handelszeit gekennzeichnet', () => {
   const g = watchGame(15, 'closed');
   const empty = buildModel(g, { id: 'p1', watch: [], positions: {} }, 'merkliste');
   assert.equal(empty.data.items.length, 0);
@@ -169,11 +173,14 @@ test('Merkliste: leer mit Hinweis, viele Werte mit „+N weitere“, außerhalb 
   const p = { id: 'p1', watch: [...g.stocks.keys(), 'GIBTSNICHT'], positions: {} };
   const m = buildModel(g, p, 'merkliste');
   assert.equal(m.data.total, 15, 'unbekannte Werte zählen nicht');
-  assert.equal(m.data.items.length, WATCH_ROWS - 1);
-  assert.equal(m.data.more, 15 - (WATCH_ROWS - 1));
-  assert.ok(pageSvg(m, '').includes(`+${m.data.more} weitere`));
+  assert.equal(m.data.items.length, WATCH_ROWS);
+  assert.deepEqual(m.data.part, { k: 1, n: 3 });
+  assert.equal(m.data.more, 0, 'alles auf Folgeseiten erreichbar');
+  assert.ok(pageSvg(m, '').includes('Seite 2 von 3'));
   const nine = buildModel(g, { id: 'p1', watch: [...g.stocks.keys()].slice(0, WATCH_ROWS), positions: {} }, 'merkliste');
   assert.equal(nine.data.items.length, WATCH_ROWS, 'bis WATCH_ROWS alle Werte ohne Hinweis');
+  assert.deepEqual(nine.data.part, { k: 1, n: 1 });
+  assert.ok(!pageSvg(nine, '').includes('Seite 2'));
   // geschlossen: vorbörsliche Indikation (fairer Wert) bzw. Schlusskurs, Anleihe ohne € (Kurs in % des Nennwerts)
   const st = m.data.items[0];
   assert.equal(st.tag, 'Ind.');
@@ -271,6 +278,13 @@ test('Server: Kopplung, Bilder in allen Formaten, ETag/304, Taktung, Seiten im K
   assert.equal(dev.player, 'Leserin', 'nur der Spielername geht ans Gerät');
   // Nachtruhe aus, damit der Test zu jeder Uhrzeit dieselben Seiten und Takte sieht (Nachtruhe: eigener Test)
   assert.equal((await req('/api/eink/prefs', { method: 'PUT', body: { night: 'aus' }, headers: bearer(token) })).status, 200);
+  // leere Seiten (Firma, Merkliste eines neuen Spielers) nicht überspringen – die Seitenzahl soll fest sein
+  const vw = await req('/api/eink/view', { method: 'PUT', body: { skip: false }, headers: bearer(token) });
+  assert.equal(vw.status, 200);
+  assert.equal(vw.json.view.skip, false);
+  assert.deepEqual(Object.keys(vw.json.fonts), ['normal', 'gross', 'sehrgross'], 'Auswahl Schriftgröße in der Antwort');
+  assert.ok(vw.json.lands.links, 'Auswahl Querformat in der Antwort');
+  assert.equal((await req('/api/eink/view', { method: 'PUT', body: { font: 'riesig' }, headers: bearer(token) })).status, 400);
   const h = { ...bearer(dev.key), 'x-battery': '77', 'x-rssi': '-61', 'x-firmware': '1.0.0' };
   const f1 = await req('/api/device/frame?page=1&fmt=planes', { headers: h });
   assert.equal(f1.status, 200);

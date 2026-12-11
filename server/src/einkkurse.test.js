@@ -82,7 +82,7 @@ test('Tageschart: Zeitachse aus den echten Sitzungszeiten, „Verlauf ab“, Kry
   assert.equal(coin.since, null, 'WiboCoin: volle 24 Stunden');
   assert.ok(coin.ticks.length === 4 && coin.ticks.every((t) => /^(0|6|12|18):00$/.test(t.t)), 'alle 6 Stunden');
   const svg = pageSvg(withNotes(g, p, 'kurse', { now: EVE }), '21:03');
-  assert.match(txt(svg), /Verlauf ab 12:30/);
+  assert.match(txt(svg), /(Verlauf )?ab 12:30/, 'Hinweis „Verlauf ab“ (bei 17 px Mindestschrift oft kurz „ab“)');
   assert.match(txt(svg), /Mi 9:00–17:30 · gestrichelt = Vortag/);
   for (const t of ['9:00', '12:00', '17:30', '22:00']) assert.ok(texts(svg).some((x) => x.s === t), `Achse ${t}`);
   // ganze Sitzung vorhanden: kein Hinweis

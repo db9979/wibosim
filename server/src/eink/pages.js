@@ -8,11 +8,12 @@ import { newsCat, NEWS_CATS } from '../../public/js/newscat.js';
 import { qrMatrix } from '../../public/js/qr.js';
 import { W, H, LEVELS } from './render.js';
 import { textWidth, fit, wrap } from './fontmetrics.js';
+import { effSize, effWeight, crispText, SMALL, withFont, fontKey, minFont } from './textstyle.js';
 import { indication, indexIndication, preMarket, dayBase, afterView } from '../offex.js';
 import { INDEX_SYMBOLS } from '../world.js';
 import { noteState } from './notes.js';
 import { catOf } from '../../public/js/notifycore.js';
-import { liveModel, LIVE_PAGE_IDS, LIVE_RIGHT, LIVE_BODY, qrLink, qrBlock, viewPrefs } from './livepages.js';
+import { liveModel, LIVE_PAGE_IDS, LIVE_RIGHT, LIVE_BODY, qrLink, qrBlock, viewPrefs, badge } from './livepages.js';
 import { bizModel, BIZ_PAGE_IDS, BIZ_RIGHT, BIZ_BODY } from './bizpages.js';
 import { widgetModel, widgetRight, widgetBody, WIDGET_PAGE, WIDGET_HEAD } from './widgetpage.js';
 import { moreModel, MORE_PAGE_IDS, MORE_HEAD, MORE_RIGHT, MORE_BODY, FAZIT_PAGE, AWARD_PAGE, nightPageOf } from './morepages.js';
@@ -23,6 +24,7 @@ const readPage = (id) => (Object.hasOwn(LESE_PAGES, id) ? LESE_PAGES[id] : Objec
 import { eventModel, EVENT_PAGE_IDS, EVENT_HEAD, EVENT_RIGHT, EVENT_BODY } from './eventpages.js';
 import { actState, actHints, tipSvg, votesBody, votesRight, ACT_PAGE, ACT_HEAD } from './actions.js';
 import { shadeDefs, areaPath, halo, shadeOf } from './shade.js';
+import { LAND_PAGES, landSvg } from './landpages.js';
 
 export const PAGES = [
   { id: 'markt', title: 'Markt & Depot' },
@@ -72,6 +74,8 @@ const NF = [0, 1, 2].map((d) => new Intl.NumberFormat('de-DE', { minimumFraction
 const num = (x, d = 2) => (Number.isFinite(x) ? NF[d].format(x).replace('-', '−') : '–');
 const sgn = (x, d = 2) => (Number.isFinite(x) ? `${Math.round(x * 10 ** d) > 0 ? '+' : Math.round(x * 10 ** d) < 0 ? '−' : '±'}${NF[d].format(Math.abs(x))}` : '–');
 const pct = (x, d = 2) => (Number.isFinite(x) ? `${sgn(x, d)} %` : '–');
+/** Veränderung, die gerundet null ist („±0,00 %“): außerhalb der Handelszeit ohne Aussage, wird dort weggelassen */
+const flat = (x, d = 2) => Number.isFinite(x) && Math.round(x * 10 ** d) === 0;
 const eur = (x, d = 0) => (Number.isFinite(x) ? `${num(x, d)} €` : '–');
 const mio = (x) => (Number.isFinite(x) ? (Math.abs(x) >= 1e9 ? `${num(x / 1e9, 1)} Mrd.` : Math.abs(x) >= 1e6 ? `${num(x / 1e6, 1)} Mio.` : `${num(x / 1e3, 0)} Tsd.`) : '–');
 const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
@@ -245,8 +249,19 @@ function tasksModel(g, p, now, memo) {
   };
 }
 
-// Merkliste: höchstens WATCH_ROWS Zeilen; bei mehr Werten die ersten (Reihenfolge des Spielers) und „+N weitere“
-export const WATCH_ROWS = 9;
+// Merkliste: WATCH_ROWS Zeilen je Seite (Groß und Sehr groß weniger, rowsFor); mehr Werte stehen auf Folgeseiten (Unterseiten
+// „2/3“, subpages.js), statt „+N weitere“ – nur hinter der letzten Folgeseite (PART_MAX) bleibt der Hinweis
+export const WATCH_ROWS = 6;
+/** höchstens so viele Seiten einer Liste (Übersicht und Folgeseiten; Platz im Flash des Geräts, subpages.js SUB_MAX + 1) */
+export const PART_MAX = 6;
+/** Zeilen je Seite nach Schriftgröße: Normal base, Groß eine weniger, Sehr groß zwei weniger (mindestens 3) */
+export const rowsFor = (base, font) => Math.max(3, base - (font === 'sehrgross' ? 2 : font === 'gross' ? 1 : 0));
+/** Ausschnitt einer Liste für Seite part (0 = Übersicht): {list, part: {k, n}} – n = Anzahl der Seiten (höchstens PART_MAX) */
+export function partOf(all, per, part = 0) {
+  const n = Math.max(1, Math.min(PART_MAX, Math.ceil(all.length / per)));
+  const k = Math.max(0, Math.min(n - 1, part | 0));
+  return { list: all.slice(k * per, (k + 1) * per), part: { k: k + 1, n }, rest: k === n - 1 ? Math.max(0, all.length - n * per) : 0 };
+}
 const LIVE_PHASES = ['opening', 'continuous', 'closing', 'vola'];
 const r2 = (x) => (Number.isFinite(x) ? Math.round(x * 100) / 100 : null);
 /** Tagesverlauf aus den Minutenkerzen der letzten Sitzung (Eröffnung bis Schluss), höchstens 28 Punkte */
@@ -266,13 +281,13 @@ function dayLine(g, s) {
   const step = Math.max(1, Math.ceil(cs.length / 28));
   return cs.filter((_, i) => i % step === 0 || i === cs.length - 1).map((c) => r2(c.c));
 }
-function watchModel(g, p) {
+function watchModel(g, p, ctx = {}) {
   const syms = (p.watch ?? []).filter((x) => { const s = g.stocks.get(x); return s && !s.delisted; });
   const live = LIVE_PHASES.includes(g.market?.phase);
   const pre = !live && preMarket(g);
-  const rows = syms.length > WATCH_ROWS ? WATCH_ROWS - 1 : syms.length;
+  const pt = partOf(syms, rowsFor(WATCH_ROWS, ctx.font), ctx.part);
   let anyInd = false, anyClose = false, anyAh = '';
-  const items = syms.slice(0, rows).map((sym) => {
+  const items = pt.list.map((sym) => {
     const s = g.stocks.get(sym);
     const qty = p.positions?.[sym]?.qty ?? 0;
     let px = s.last, ch = s.prevClose > 0 ? (s.last / s.prevClose - 1) * 100 : null, tag = '';
@@ -292,7 +307,7 @@ function watchModel(g, p) {
   });
   const note = !syms.length ? '' : live ? 'Kurse und Veränderung heute'
     : anyInd ? (anyAh ? `Ind. = vorauss. Eröffnung · außerb. = ${anyAh}` : 'Ind. = voraussichtliche Eröffnung (Indikation)') : anyAh ? 'Außerbörsliche Kurse zum Schlusskurs' : anyClose ? 'Schlusskurse · Veränderung zum Vortag' : 'Letzte Kurse';
-  return { status: marketStatus(g), total: syms.length, more: syms.length - items.length, note, items };
+  return { status: marketStatus(g), total: syms.length, more: pt.rest, part: pt.part, from: (pt.part.k - 1) * rowsFor(WATCH_ROWS, ctx.font) + 1, note, items };
 }
 
 // ---------------------------------------------------------------- Morgen-Briefing (auch Nachtbild) und Abendbilanz
@@ -420,9 +435,17 @@ function actModel(g, p, id, ctx) {
  * @returns {{id: string, head: string, data: any, foot: {index: number, count: number, battery: number|null}}}
  */
 export function buildModel(g, p, id, ctx = {}) {
+  const vp = viewPrefs(p);
+  const m = withFont(vp.font, () => buildModelIn(g, p, id, { ...ctx, font: vp.font, part: ctx.part ?? 0 }));
+  // Schriftgröße und Querformat gehören zum Bild (Hash = ETag): eine Änderung lädt alle Seiten neu
+  if (vp.font !== 'normal') m.font = vp.font;
+  if (vp.land !== 'aus' && LAND_PAGES.includes(id)) m.land = vp.land;
+  return m;
+}
+function buildModelIn(g, p, id, ctx) {
   const now = ctx.now ?? Date.now();
   const data = id === 'markt' ? marketModel(g, p) : id === 'meldungen' ? newsModel(g, p, now) : id === 'firma' ? firmModel(g, p)
-    : id === 'merkliste' ? watchModel(g, p) : id === 'briefing' ? briefingModel(g, p, now, ctx.rest) : id === 'abend' ? eveningModel(g, p, now, ctx.memo)
+    : id === 'merkliste' ? watchModel(g, p, ctx) : id === 'briefing' ? briefingModel(g, p, now, ctx.rest) : id === 'abend' ? eveningModel(g, p, now, ctx.memo)
       : LIVE_PAGE_IDS.includes(id) ? liveModel(g, p, id, now) : BIZ_PAGE_IDS.includes(id) ? bizModel(g, p, id, now)
         : EVENT_PAGE_IDS.includes(id) ? eventModel(g, p, id, now) : MORE_PAGE_IDS.includes(id) || id === FAZIT_PAGE || id === AWARD_PAGE ? moreModel(g, p, id, now, ctx) : id === WIDGET_PAGE ? widgetModel(g, p, now) : readPage(id) ? readPage(id).model(g, p, now, ctx) : id === ACT_PAGE ? actModel(g, p, id, ctx) : id === 'bedienung' || id === 'gesten' ? { v: 1 } : tasksModel(g, p, now, ctx.memo);
   // Morgen-Briefing (auch als Nachtbild): Tagestipp des Prognose-Tippspiels; Tastenhinweise nur für fähige Geräte (actions.js)
@@ -432,9 +455,41 @@ export function buildModel(g, p, id, ctx = {}) {
 
 // ---------------------------------------------------------------- SVG-Bausteine
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-function T(x, y, s, { size = 16, w = 400, c = K, a = 'start', fam = 'Inter', ls = 0 } = {}) {
-  return `<text x="${x}" y="${y}" font-family="${fam}" font-size="${size}" font-weight="${w}" fill="${c}"${a !== 'start' ? ` text-anchor="${a}"` : ''}${ls ? ` letter-spacing="${ls}"` : ''}>${esc(s)}</text>`;
+/**
+ * Text. Regeln für kleine Schrift (textstyle.js): nie unter der Mindestgröße der Einstellung „Schriftgröße“, klein angelegte
+ * Texte halbfett und schwarz (Hellgrau gibt es für Text nicht: auf dunklem Grund wird es Weiß), bis 20 px ohne
+ * Kantenglättung und auf ganzen Pixeln.
+ */
+let edge = { l: 0, r: 0 };   // Ränder für T (0 = Seitenränder PX/RX; Querformat setzt eigene, withEdges)
+/** fn mit anderen Rändern für T ausführen (Querformat, landpages.js) */
+export function withEdges(l, r, fn) {
+  const prev = edge;
+  edge = { l, r };
+  try { return fn(); } finally { edge = prev; }
 }
+function T(x, y, s0, { size = 16, w = 400, c = K, a = 'start', fam = 'Inter', ls = 0 } = {}) {
+  const fs = effSize(size), small = size < SMALL;
+  // Sicherheitsnetz für größere Schrift: Text, der über den Seitenrand liefe, wird gekürzt (nur links-/rechtsbündig)
+  let s = s0;
+  const el = edge.l || PX - 4, er = edge.r || RX + 4;
+  const opt = { family: fam, weight: w, spacing: ls };
+  if (a === 'start' && Number(x) < er && textWidth(s, size, opt) > er - Number(x)) s = fit(s, size, er - Number(x), opt);
+  else if (a === 'end' && Number(x) > el && textWidth(s, size, opt) > Number(x) - el) s = fit(s, size, Number(x) - el, opt);
+  const fw = fam === 'Inter' ? effWeight(size, w) : w;
+  const fc = c === L ? WH : small && c === D ? K : c;
+  const crisp = crispText(fs);
+  const px = crisp ? Math.round(Number(x)) : x, py = crisp ? Math.round(Number(y)) : y;
+  return `<text x="${px}" y="${py}" font-family="${fam}" font-size="${fs}" font-weight="${fw}" fill="${fc}"${a !== 'start' ? ` text-anchor="${a}"` : ''}${ls ? ` letter-spacing="${ls}"` : ''}${crisp ? ' text-rendering="optimizeSpeed"' : ''}>${esc(s)}</text>`;
+}
+/** Abschnittsüberschrift links (Versalien) und Zusatz rechts; der Zusatz wird gekürzt bzw. entfällt, wenn der Platz fehlt */
+function headPair(o, y, text, right = '', { x0 = PX, x1 = RX } = {}) {
+  const left = text.toUpperCase();
+  o.push(T(x0, y, fit(left, 14, x1 - x0, { weight: 700, spacing: 0.6 }), { size: 14, w: 700, ls: 0.6 }));
+  const room = x1 - x0 - textWidth(left, 14, { weight: 700, spacing: 0.6 }) - 16;
+  if (right && room >= 50) o.push(T(x1, y, fit(right, 14, room, { weight: 600 }), { size: 14, w: 600, a: 'end' }));
+}
+/** Zeilenabstand für umbrochenen Text der Größe size (angelegt n), mit größerer Mindestschrift entsprechend weiter */
+const lh = (size, n) => Math.max(n, effSize(size) + 5);
 const R = (x, y, w, h, { fill = 'none', stroke = 'none', sw = 0, r = 0 } = {}) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}"${sw ? ` stroke="${stroke}" stroke-width="${sw}"` : ''}/>`;
 const Ln = (x1, y1, x2, y2, c = K, sw = 1, dash = '') => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="${sw}"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`;
 /** Dreieck ▲/▼ (Grundlinie y, Größe s) */
@@ -463,12 +518,15 @@ function bar(x, y, w, h, frac, fill = K) {
 
 /** Untere Kante des QR-Codes (unten rechts; darunter Ruhezone bis zum Rand) */
 const QR_BOTTOM = 780;
-/** Seiteninhalt (gezeichnet für 56…design) gleichmäßig verkleinert in den Bereich y0…bottom */
-function fitBody(body, y0, design, bottom) {
-  if (y0 === 56 && design === bottom) return body;
-  const s = (bottom - y0) / (design - 56);
-  const tf = `translate(${((W * (1 - s)) / 2).toFixed(2)} ${(y0 - 56 * s).toFixed(2)}) scale(${s.toFixed(4)})`;
-  return `<g transform="${tf}">${body}</g>`;
+/**
+ * Seiteninhalt (gezeichnet ab y = 56) in den Bereich y0…bottom: verschoben, nie verkleinert (verkleinerte Schrift wäre
+ * kleiner als die Mindestgröße, textstyle.js), und auf den Bereich beschnitten – die Seiten bekommen die verfügbare
+ * Unterkante (bottom − Versatz) und lassen weg, was nicht mehr passt.
+ */
+function placeBody(body, y0, bottom) {
+  const dy = Math.round(y0 - 56);
+  const clip = `<clipPath id="ek-body"><rect x="0" y="${y0}" width="${W}" height="${Math.max(0, bottom - y0)}"/></clipPath>`;
+  return `<defs>${clip}</defs><g clip-path="url(#ek-body)">${dy ? `<g transform="translate(0 ${dy})">${body}</g>` : body}</g>`;
 }
 /**
  * Felder, die die Firmware ab 1.6.0 ohne WLAN selbst weiterzählt (X-Field, nur für Geräte mit X-Cap „clk“ und eingeschalteter
@@ -483,6 +541,8 @@ function fitBody(body, y0, design, bottom) {
 export function fieldsOf(m, now, tzOffsetS) {
   if (!m) return [];
   // Tastenschild unten links (keylabels.js): dort kein Zustandsfeld – die Firmware zeichnet „Tasten bereit“ dann nicht
+  // Querformat (landpages.js): kein Zustandsfeld und keine Uhr-Felder – ihre Lage gilt nur im Hochformat
+  if (m.land && LAND_PAGES.includes(m.id)) return [{ k: 'ns', x: 0, y: 0, w: 0, h: 0, s: 0, f: 0, t: 0 }];
   const out = bottomLeft(m.foot?.keys) ? [{ k: 'ns', x: 0, y: 0, w: 0, h: 0, s: 0, f: 0, t: 0 }] : [];
   if (m.band || m.foot?.qr) return out;
   if (m.id === 'meldungen' && m.data?.clock) out.push({ k: 'wh', x: RX - 110, y: 26, w: 110, h: 22, s: 2, f: 2, t: tzOffsetS });
@@ -504,42 +564,63 @@ export const fieldHeader = (list) => list.map((x) => [x.k, x.x, x.y, x.w, x.h, x
 export const SLEEP_FIELD = Object.freeze({ x: 20, y: 775, w: 210, h: 17 });
 function sleepSvg() {
   const { x, y, h } = SLEEP_FIELD, cy = y + h / 2;
-  return `<circle cx="${x + 8}" cy="${cy}" r="6.5" fill="${D}"/><circle cx="${x + 11.5}" cy="${cy - 2.5}" r="5.5" fill="${WH}"/>${T(x + 20, y + 13, 'Schläft · Einschaltknopf', { size: 13, c: D })}`;
-}
+  return `<circle cx="${x + 7}" cy="${cy}" r="6.5" fill="${K}"/><circle cx="${x + 10.5}" cy="${cy - 2.5}" r="5.5" fill="${WH}"/>${T(x + 18, y + 13, 'Schläft · Einschaltknopf', { size: 17, w: 600, ls: -0.3 })}`;
+}/** Unterkante des Seiteninhalts über der Fußzeile; mit Hinweiszeile (Update, schwaches WLAN) darüber etwas höher */
+const FOOT_TOP = 744, NOTE_TOP = 726;
+/** Hinweise über der Fußzeile: Firmware-Update immer, WLAN nur, wenn es schwach ist */
+const footNotes = (f) => ({ update: f?.update ?? '', wifi: /schwach/i.test(String(f?.wifi ?? '')) ? f.wifi : '' });
+/** Akku in der Fußzeile nur, wenn er knapp wird */
+export const AKKU_SHOW_BELOW = 30;
 /**
- * Rahmen: Kopfzeile, Inhalt, Fußzeile (Stand, Seitenpunkte, Akku). lay.qr = QR-Code unten rechts (livepages.js qrBlock):
- * Fußzeile rückt links daneben, der Inhalt endet über dem Code (lay.bottom). Seiten, die für 56…744 gezeichnet sind
- * (lay.design = 744), werden dafür gleichmäßig verkleinert; die neuen Seiten zeichnen gleich bis lay.bottom.
+ * Rahmen: Kopfzeile, Inhalt, Fußzeile (Stand groß links, Seitenpunkte bzw. „3 / 12“, Akku nur unter 30 %). lay.qr = QR-Code
+ * unten rechts (livepages.js qrBlock): Fußzeile rückt links daneben, der Inhalt endet über dem Code (lay.bottom).
+ * body: SVG (ab y = 56 gezeichnet) oder Funktion (Unterkante) → SVG; mit Meldungsband rückt der Inhalt darunter und
+ * bekommt entsprechend weniger Höhe (placeBody).
  */
-function frame(m, body, stand, lay = { qr: null, design: 744, bottom: 744 }) {
-  const head = `WiBoSim · ${m.head}`;
+function frame(m, body, stand, lay = { qr: null, bottom: FOOT_TOP }) {
+  const head = minFont() >= 20 ? m.head : `WiBoSim · ${m.head}`;   // große Schrift: ohne Spielnamen (Platz)
   const right = m.right ?? '';
   const rw = right ? textWidth(right, 17, { weight: 600 }) : 0;
   const f = m.foot;
   const qr = lay.qr;
   const fr = qr ? qr.x - 16 : RX;   // rechte Kante der Fußzeile
-  const standTxt = stand ? `Stand ${stand}` : '';
-  const akku = f.battery === null ? '' : `Akku ${f.battery} %`;
-  let dx = 22, x0 = W / 2 - ((f.count - 1) * dx) / 2, rOn = 6.5, rOff = 5.5;
-  // mit QR-Code immer, ohne erst bei vielen Seiten (mehr als etwa 13): Punkte zwischen „Stand“ und „Akku“ einpassen
-  const l = PX + (standTxt ? textWidth(standTxt, 16) + 14 : 0), r = fr - (akku ? textWidth(akku, 16) + 14 : 0);
-  if (qr || f.count * dx > r - l) {
-    dx = Math.min(22, (r - l) / Math.max(1, f.count));
-    x0 = (l + r) / 2 - ((f.count - 1) * dx) / 2;
-    if (dx < 18) { rOn = Math.max(3, dx * 0.34); rOff = Math.max(2.5, dx * 0.28); }
-  }
-  const dots = [];
-  for (let i = 0; i < f.count; i++) {
-    const cx = +(x0 + i * dx).toFixed(1);
-    dots.push(i + 1 === f.index ? `<circle cx="${cx}" cy="764" r="${rOn}" fill="${K}"/>` : `<circle cx="${cx}" cy="764" r="${rOff}" fill="none" stroke="${D}" stroke-width="2"/>`);
-  }
+  const notes = footNotes(f);
+  const bottom = Math.min(lay.bottom ?? FOOT_TOP, notes.update || notes.wifi ? NOTE_TOP : FOOT_TOP);
+  const band = m.band ? bandSvg(m.band) : null;
+  const y0 = band ? band.bottom : 56;
+  const inner = typeof body === 'function' ? body(bottom - (y0 - 56)) : body;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${R(0, 0, W, H, { fill: WH })}
     ${T(PX, 42, fit(head, 17, CW - rw - 16, { weight: 600 }), { size: 17, w: 600 })}${right ? T(RX, 42, right, { size: 17, w: 600, c: D, a: 'end' }) : ''}
     ${Ln(PX, 53, RX, 53, K, 2)}
-    ${m.band ? bandSvg(m.band, body, lay.design, lay.bottom) : fitBody(body, 56, lay.design, lay.bottom)}
-    ${f.update ? T(PX, 744, f.update, { size: 14, w: 600, c: K }) : ''}${f.wifi ? T(fr, 744, f.wifi, { size: 14, c: D, a: 'end' }) : ''}${T(PX, 770, standTxt, { size: 16, c: D })}${dots.join('')}${T(fr, 770, akku, { size: 16, c: D, a: 'end' })}
+    ${band ? band.svg : ''}${placeBody(inner, y0, bottom)}
+    ${notes.update ? T(PX, 744, fit(notes.update, 17, fr - PX - (notes.wifi ? 130 : 0), { weight: 600 }), { size: 17, w: 600 }) : ''}${notes.wifi ? T(fr, 744, notes.wifi, { size: 17, a: 'end' }) : ''}
+    ${footSvg(f, stand, PX, fr)}
     ${qr ? qr.svg : ''}${f.sleep ? sleepSvg() : ''}${f.keys ? labelsSvg(f.keys, { K, WH }) : ''}
   </svg>`;
+}
+/**
+ * Fußzeile von x0 bis x1 (Grundlinie 767): „Stand 10:12“ groß und halbfett, Akku nur unter AKKU_SHOW_BELOW, dazwischen die
+ * Seitenpunkte (gefüllt = diese Seite); passen sie nicht lesbar hinein, steht dort „3 / 17“.
+ */
+function footSvg(f, stand, x0, x1, base = 767) {
+  const standTxt = stand ? `Stand ${stand}` : '';
+  const akku = Number.isFinite(f.battery) && f.battery < AKKU_SHOW_BELOW ? `Akku ${f.battery} %` : '';
+  const o = [];
+  if (standTxt) o.push(T(x0, base, standTxt, { size: 20, w: 700 }));
+  if (akku) o.push(T(x1, base, akku, { size: 20, w: 700, a: 'end' }));
+  const l = x0 + (standTxt ? textWidth(standTxt, 20, { weight: 700 }) + 16 : 0), r = x1 - (akku ? textWidth(akku, 20, { weight: 700 }) + 16 : 0);
+  const n = f.count ?? 0;
+  if (n > 1) {
+    const dx = Math.min(26, (r - l) / n);
+    if (dx >= 17) {
+      const cx0 = (l + r) / 2 - ((n - 1) * dx) / 2, cy = base - 7;
+      for (let i = 0; i < n; i++) {
+        const cx = Math.round(cx0 + i * dx);
+        o.push(i + 1 === f.index ? `<circle cx="${cx}" cy="${cy}" r="7.5" fill="${K}"/>` : `<circle cx="${cx}" cy="${cy}" r="5.5" fill="none" stroke="${K}" stroke-width="2.5"/>`);
+      }
+    } else o.push(T(Math.round((l + r) / 2), base, `${f.index} / ${n}`, { size: 20, w: 700, a: 'middle' }));
+  }
+  return o.join('');
 }
 
 // ---------------------------------------------------------------- Seiten
@@ -571,56 +652,63 @@ const GUIDE_TIPS = [
   ['Im Spiel einstellen', 'Seiten, Takt, Lieblingsseite, WLANs und Updates: Infomonitor im Spiel (QR-Code unten rechts).'],
 ];
 /** Tastenliste: links die Tasten (schwarze Schilder, untereinander), rechts die Wirkung; gibt die neue y-Position zurück */
-function keyRows(o, guide, y) {
-  const KW = 168, TX = PX + KW + 12, TW = RX - TX;
+function keyRows(o, guide, y, B = 744) {
+  const longest = Math.max(...guide.flatMap((sec) => sec.rows.flatMap(([keys]) => keys.map((k) => textWidth(k.replace(/^\+ /, ''), 15, { weight: 700 }) + (k.startsWith('+ ') ? 28 : 14)))));
+  const KW = Math.min(260, Math.max(168, Math.ceil(longest))), TX = PX + KW + 12, TW = RX - TX;
+  const kh = effSize(15) + 9;
   for (const sec of guide) {
     o.push(T(PX, y + 20, sec.h.toUpperCase(), { size: 14, w: 700, c: D, ls: 1.2 }));
     y += 30;
     for (const [keys, text] of sec.rows) {
+      const lines = wrap(text, 16, TW, 3);
+      const lh = effSize(16) + 4;
+      const rh = Math.max(14 + keys.length * (kh + 4), 12 + lines.length * lh) + 6;
+      if (y + rh > B) return B + 1;
       o.push(Ln(PX, y, RX, y, L, 1));
       keys.forEach((k, i) => {
         const plus = k.startsWith('+ ');
         const t = plus ? k.slice(2) : k;
-        const yy = y + 7 + i * 28;
-        if (plus) o.push(T(PX, yy + 18, '+', { size: 15, w: 700, c: D }));
+        const yy = y + 7 + i * (kh + 4);
+        if (plus) o.push(T(PX, yy + kh - 6, '+', { size: 15, w: 700, c: D }));
         const x = PX + (plus ? 14 : 0);
         const w = Math.min(KW - (plus ? 14 : 0), textWidth(t, 15, { weight: 700 }) + 14);
-        o.push(R(x, yy, w, 24, { fill: K, r: 6 }));
-        o.push(T(x + 7, yy + 17, fit(t, 15, w - 12, { weight: 700 }), { size: 15, w: 700, c: WH }));
+        o.push(R(x, yy, w, kh, { fill: K, r: 6 }));
+        o.push(T(x + 7, yy + kh - 7, fit(t, 15, w - 12, { weight: 700 }), { size: 15, w: 700, c: WH }));
       });
-      const lines = wrap(text, 16, TW, 3);
-      lines.forEach((l, i) => o.push(T(TX, y + 25 + i * 21, l, { size: 16 })));
-      y += Math.max(14 + keys.length * 28, 12 + lines.length * 21) + 6;
+      lines.forEach((l, i) => o.push(T(TX, y + 25 + i * lh, l, { size: 16 })));
+      y += rh;
     }
     y += 8;
   }
   return y;
 }
-function svgBedienung() {
+function svgBedienung(d, B = 744) {
   const o = [];
-  const y = keyRows(o, KEY_GUIDE, 64);
-  if (y + 40 <= 690) {
+  const y = keyRows(o, KEY_GUIDE, 64, B);
+  if (y + 40 <= B) {
     o.push(R(PX, y, CW, 36, { fill: L, r: 10 }));
     o.push(T(PX + 14, y + 24, fit('Gesten beim Einschalten: nächste Seite', 15, CW - 28, { weight: 600 }), { size: 15, w: 600 }));
   }
   return o.join('');
 }
-function svgGesten() {
+function svgGesten(d, B = 744) {
   const o = [];
-  let y = keyRows(o, GESTURE_GUIDE, 64);
+  let y = keyRows(o, GESTURE_GUIDE, 64, B);
   o.push(T(PX, y + 20, 'GUT ZU WISSEN', { size: 14, w: 700, c: D, ls: 1.2 }));
   y += 30;
   for (const [h, text] of GUIDE_TIPS) {
+    const lines = wrap(text, 16, CW, 3);
+    const lh = effSize(16) + 4;
+    if (y + 40 + lines.length * lh > B) break;
     o.push(Ln(PX, y, RX, y, L, 1));
     o.push(T(PX, y + 26, fit(h, 17, CW, { weight: 700 }), { size: 17, w: 700 }));
-    const lines = wrap(text, 16, CW, 3);
-    lines.forEach((l, i) => o.push(T(PX, y + 50 + i * 21, l, { size: 16 })));
-    y += 40 + lines.length * 21 + 8;
+    lines.forEach((l, i) => o.push(T(PX, y + 50 + i * lh, l, { size: 16 })));
+    y += 40 + lines.length * lh + 8;
   }
   return o.join('');
 }
 
-function svgMarkt(d) {
+function svgMarkt(d, B = 744) {
   const o = [];
   o.push(T(PX, 92, 'WIBO-10', { size: 20, w: 600, c: D, ls: 1.6 }));
   const vs = num(d.value, 0);
@@ -641,7 +729,7 @@ function svgMarkt(d) {
     o.push(`<polyline points="${d.line.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')}" fill="none" stroke="${K}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`);
     o.push(Ln(PX, top + h, RX, top + h, L, 2));
     if (d.lineLabel) o.push(T(RX, top + h + 18, d.lineLabel, { size: 14, c: D, a: 'end' }));
-  } else o.push(T(PX, top + 50, 'Noch kein Verlauf', { size: 18, c: D }));
+  } else o.push(T(PX, top + 50, fit(`Verlauf ab Handelsbeginn · ${d.status}`, 18, CW, { weight: 600 }), { size: 18, w: 600 }));
   // Depot
   const by = 316;
   o.push(R(PX, by, CW, 86, { fill: L, r: 12 }));
@@ -654,6 +742,7 @@ function svgMarkt(d) {
   o.push(T(PX, y, d.moversOwn ? 'Deine Werte heute' : 'Größte Bewegungen heute', { size: 17, w: 600, c: D }));
   y += 12;
   for (const m of d.movers) {
+    if (y + 50 > B) break;
     o.push(Ln(PX, y, RX, y, D, 1));
     const dl = delta(RX, y + 33, m.ch, pct(m.ch, 1), 23, { a: 'end' });
     const sw = textWidth(m.sym, 23, { weight: 700 });
@@ -666,7 +755,7 @@ function svgMarkt(d) {
   return o.join('');
 }
 
-function svgMeldungen(d) {
+function svgMeldungen(d, B = 744) {
   const o = [];
   let y = 72;
   if (d.next) {
@@ -684,11 +773,11 @@ function svgMeldungen(d) {
   if (!d.news.length) { o.push(Ln(PX, y, RX, y, D, 1)); o.push(T(PX, y + 32, 'Keine neuen Meldungen.', { size: 19, c: D })); y += 50; }
   for (const n of d.news) {
     const lines = wrap(n.title, 21, CW, 2, { weight: 600 });
-    if (y + 34 + lines.length * 26 > 600) break;
+    if (y + 34 + lines.length * lh(21, 26) > 600) break;
     o.push(Ln(PX, y, RX, y, D, 1));
     o.push(T(PX, y + 24, fit(n.meta, 15, CW), { size: 15, c: D }));
-    lines.forEach((l, i) => o.push(T(PX, y + 50 + i * 26, l, { size: 21, w: 600 })));
-    y += 34 + lines.length * 26 + 12;
+    lines.forEach((l, i) => o.push(T(PX, y + 50 + i * lh(21, 26), l, { size: 21, w: 600 })));
+    y += 34 + lines.length * lh(21, 26) + 12;
   }
   o.push(Ln(PX, y, RX, y, D, 1));
   y += 34;
@@ -696,7 +785,7 @@ function svgMeldungen(d) {
     o.push(T(PX, y, 'Diese Woche', { size: 17, w: 600, c: D }));
     y += 30;
     for (const w of d.week) {
-      if (y > 736) break;
+      if (y + 6 > B) break;
       const tw = w.tag ? textWidth(w.tag, 17) + 12 : 0;
       o.push(T(PX, y, fit(`${w.when} · ${w.title}`, 19, CW - tw), { size: 19 }));
       if (w.tag) o.push(T(RX, y, w.tag, { size: 17, c: D, a: 'end' }));
@@ -782,7 +871,7 @@ function svgFirma(d) {
   return o.join('');
 }
 
-function svgAufgaben(d) {
+function svgAufgaben(d, B = 744) {
   const o = [];
   o.push(T(PX, 90, `Liga ${d.tier} · Platz`, { size: 18, w: 600, c: D }));
   o.push(T(PX - 3, 172, d.pos ? String(d.pos) : '–', { size: 86, w: 700, fam: 'Inter Display' }));
@@ -803,19 +892,19 @@ function svgAufgaben(d) {
     const multi = q.n > 1 && !q.done;
     const text = multi ? `${q.text} (${q.progress} von ${q.n})` : q.text;
     const lines = wrap(text, 21, CW - 40 - xw - 14, 2);
-    const rowH = 22 + lines.length * 26 + (multi ? 20 : 0);
+    const rowH = 22 + lines.length * lh(21, 26) + (multi ? 20 : 0);
     o.push(Ln(PX, y, RX, y, D, 1));
     o.push(checkbox(PX, y + 14, 26, q.done));
-    lines.forEach((l, i) => o.push(T(PX + 40, y + 34 + i * 26, l, { size: 21, c: q.done ? D : K })));
+    lines.forEach((l, i) => o.push(T(PX + 40, y + 34 + i * lh(21, 26), l, { size: 21, c: q.done ? D : K })));
     o.push(T(RX, y + 34, xp, { size: 18, w: 700, a: 'end' }));
-    if (multi) o.push(bar(PX + 40, y + 22 + lines.length * 26, CW - 40, 12, q.progress / q.n, D));
+    if (multi) o.push(bar(PX + 40, y + 22 + lines.length * lh(21, 26), CW - 40, 12, q.progress / q.n, D));
     y += rowH + 4;
   }
   if (!d.quests.length) { o.push(Ln(PX, y, RX, y, D, 1)); o.push(T(PX, y + 32, 'Heute keine Aufgaben.', { size: 19, c: D })); y += 46; }
   o.push(Ln(PX, y, RX, y, D, 1));
   y += 26;
   const b = d.battle;
-  if (y < 640) {
+  if (y + (b ? 104 : 70) <= B) {
     if (b) {
       o.push(R(PX, y, CW, 104, { fill: L, r: 12 }));
       o.push(T(PX + 16, y + 28, fit(`LAUFENDES BATTLE${b.ends ? ` · ENDET ${b.ends.toUpperCase()}` : ''}`, 16, CW - 32, { weight: 600 }), { size: 16, w: 600, ls: 0.8 }));
@@ -844,7 +933,15 @@ function star(cx, cy, r, { fill = 'none', stroke = K, sw = 3 } = {}) {
   return `<polygon points="${pts.join(' ')}" fill="${fill}"${sw ? ` stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"` : ''}/>`;
 }
 
-function svgMerkliste(d) {
+/** Hinweis auf die Folgeseiten einer Liste („Weiter: Seite 2 von 3“) bzw. auf Werte hinter der letzten Folgeseite */
+function partHint(part, rest, what) {
+  if (part && part.k < part.n) return `Weiter-Taste: Seite ${part.k + 1} von ${part.n}`;
+  return rest > 0 ? `+${rest} ${what} – im Spiel` : '';
+}
+/** Rechts in der Kopfzeile: Seite k/n einer Liste mit Folgeseiten */
+const partTag = (part) => (part && part.n > 1 ? ` · ${part.k}/${part.n}` : '');
+
+function svgMerkliste(d, B = 744) {
   const o = [];
   if (!d.items.length) {
     const y = 96;
@@ -852,81 +949,78 @@ function svgMerkliste(d) {
     o.push(star(PX + 52, y + 54, 28));
     o.push(T(PX + 98, y + 64, 'Merkliste ist leer', { size: 26, w: 700, fam: 'Inter Display' }));
     wrap('Im Spiel unter Handel den Stern bei einem Wert antippen – gemerkte Werte erscheinen dann hier mit Kurs, Veränderung und Tagesverlauf.', 19, CW - 40, 4)
-      .forEach((l, i) => o.push(T(PX + 20, y + 118 + i * 26, l, { size: 19, c: D })));
+      .forEach((l, i) => o.push(T(PX + 20, y + 118 + i * lh(19, 26), l, { size: 19, c: D })));
     return o.join('');
   }
-  const cnt = `${d.total} ${d.total === 1 ? 'Wert' : 'Werte'}`;
-  o.push(T(PX, 86, fit(d.note, 17, CW - textWidth(cnt, 17, { weight: 600 }) - 16, { weight: 600 }), { size: 17, w: 600, c: D }));
-  o.push(T(RX, 86, cnt, { size: 17, w: 600, c: D, a: 'end' }));
-  const rh = d.items.length <= 6 ? 84 : 71;
-  const sx = 246, sw = 90;   // Tagesverlauf
+  const big = minFont() >= 20;   // Groß/Sehr groß: ohne Firmennamen, größere Zahlen
+  const last = (d.from ?? 1) + d.items.length - 1;
+  const cnt = d.part?.n > 1 ? `${d.from}–${last} von ${d.total}` : `${d.total} ${d.total === 1 ? 'Wert' : 'Werte'}`;
+  o.push(T(PX, 86, fit(d.note, 17, CW - textWidth(cnt, 17, { weight: 600 }) - 16, { weight: 600 }), { size: 17, w: 600 }));
+  o.push(T(RX, 86, cnt, { size: 17, w: 600, a: 'end' }));
+  const rh = 84;
+  const sx = big ? 200 : 236, sw = 90;   // Tagesverlauf
   const shade = shadeOf(d, null);
   o.push(shadeDefs(shade));
   let y = 98;
+  const ss = big ? 30 : 25, ps = big ? 27 : 23, cs = big ? 22 : 19;
   for (const it of d.items) {
+    if (y + rh > B) break;
     o.push(Ln(PX, y, RX, y, D, 1));
-    const top = y + Math.round((rh - 71) / 2);
-    // links: Kürzel, Markierung, Name
-    const symW = textWidth(it.sym, 23, { weight: 700 });
-    o.push(T(PX, top + 31, fit(it.sym, 23, sx - PX - 12, { weight: 700 }), { size: 23, w: 700 }));
-    if (it.held) {
-      const tw = textWidth(it.held.toUpperCase(), 12, { weight: 700 }) + 1.2 * it.held.length + 12;
-      if (PX + symW + 8 + tw < sx - 8) {
-        o.push(R(PX + symW + 8, top + 13, tw, 21, { fill: K, r: 4 }));
-        o.push(T(PX + symW + 14, top + 28, it.held.toUpperCase(), { size: 12, w: 700, c: WH, ls: 1.2 }));
-      }
-    }
-    o.push(T(PX, top + 56, fit(it.name, 17, sx - PX - 12), { size: 17, c: D }));
+    const top = y;
+    // links: Kürzel, Markierung, Name (Normal)
+    const symW = textWidth(it.sym, ss, { weight: 700 });
+    o.push(T(PX, top + (big ? 46 : 33), fit(it.sym, ss, sx - PX - 12, { weight: 700 }), { size: ss, w: 700 }));
+    if (!big) {
+      const bd = it.held ? badge(PX + symW + 8, top + 13, it.held) : null;
+      if (bd && PX + symW + 8 + bd.w < sx - 8) o.push(bd.svg);
+      o.push(T(PX, top + 62, fit(it.name, 17, sx - PX - 12), { size: 17 }));
+    } else if (it.held) o.push(T(PX, top + 72, it.held, { size: 17, w: 700 }));
     // Mitte: Tagesverlauf
     if (it.line.length >= 2) {
       const vals = it.ref !== null ? [...it.line, it.ref] : it.line;
       let lo = Math.min(...vals), hi = Math.max(...vals);
       if (hi - lo < hi * 0.002) { lo -= hi * 0.001 || 0.01; hi += hi * 0.001 || 0.01; }
-      const ly = (v) => top + 14 + (1 - (v - lo) / (hi - lo)) * 42;
+      const ly = (v) => top + 16 + (1 - (v - lo) / (hi - lo)) * 50;
       const lx = (i) => sx + (i / (it.line.length - 1)) * sw;
       const pts = it.line.map((v, i) => `${lx(i).toFixed(1)},${ly(v).toFixed(1)}`);
-      o.push(areaPath(pts, top + 58, shade));   // Fläche unter dem Tagesverlauf (eink/shade.js)
+      o.push(areaPath(pts, top + 68, shade));   // Fläche unter dem Tagesverlauf (eink/shade.js)
       if (it.ref !== null) o.push(Ln(sx, ly(it.ref).toFixed(1), sx + sw, ly(it.ref).toFixed(1), D, 1.2, '3 4'));
       o.push(`${halo(pts, 2.4, shade)}<polyline points="${pts.join(' ')}" fill="none" stroke="${K}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`);
     }
     // rechts: Kurs (mit Kennzeichnung Indikation/Schluss) und Veränderung
     const price = Number.isFinite(it.px) ? `${num(it.px, 2)}${it.unit ? ` ${it.unit}` : ''}` : '–';
-    o.push(T(RX, top + 31, fit(price, 22, RX - sx - sw - 14, { weight: 700 }), { size: 22, w: 700, a: 'end' }));
-    const dl = it.ch === null ? { svg: T(RX, top + 57, '–', { size: 19, a: 'end' }), w: textWidth('–', 19) } : delta(RX, top + 57, it.ch, pct(it.ch), 19, { a: 'end' });
+    o.push(T(RX, top + 34, fit(price, ps, RX - sx - sw - 14, { weight: 700 }), { size: ps, w: 700, a: 'end' }));
+    const dl = it.ch === null ? { svg: T(RX, top + 66, '–', { size: cs, a: 'end' }), w: textWidth('–', cs) } : it.tag && flat(it.ch) ? { svg: '', w: 0 } : delta(RX, top + 66, it.ch, pct(it.ch), cs, { a: 'end' });
     o.push(dl.svg);
-    if (it.tag) {   // Kennzeichnung neben der Veränderung, kleiner, wenn sie sonst in den Tagesverlauf ragt
-      const ts = RX - dl.w - 8 - textWidth(it.tag, 15, { weight: 600 }) >= sx + sw + 6 ? 15 : 13;
-      o.push(T(RX - dl.w - 8, top + 57, it.tag, { size: ts, w: 600, c: D, a: 'end' }));
-    }
+    if (it.tag && RX - dl.w - 8 - textWidth(it.tag, 17, { weight: 600 }) >= sx + sw + 6) o.push(T(RX - dl.w - 8, top + 66, it.tag, { size: 17, w: 600, a: 'end' }));
     y += rh;
   }
   o.push(Ln(PX, y, RX, y, D, 1));
-  if (d.more > 0) o.push(T(PX, y + 32, `+${d.more} weitere auf der Merkliste – im Spiel unter Handel`, { size: 17, w: 600, c: D }));
+  const hint = partHint(d.part, d.more, 'weitere auf der Merkliste');
+  if (hint && y + 34 <= B) o.push(T(PX, y + 30, hint, { size: 18, w: 600 }));
   return o.join('');
 }
 
 /** Zeile mit Kürzel, Markierung und Kurs (oben), Name und Veränderung (unten) – Morgen-Briefing */
 function quoteLine(it, y) {
   const o = [Ln(PX, y, RX, y, D, 1)];
+  const big = minFont() >= 20;
   const symW = textWidth(it.sym, 21, { weight: 700 });
   const price = Number.isFinite(it.px) ? `${num(it.px, 2)}${it.unit ? ` ${it.unit}` : ''}` : '–';
-  const pw = textWidth(price, 19, { weight: 700 });
   o.push(T(PX, y + 25, it.sym, { size: 21, w: 700 }));
-  if (it.held) {
-    const lbl = it.held.toUpperCase();
-    const tw = textWidth(lbl, 11, { weight: 700 }) + 1.1 * lbl.length + 10;
-    o.push(R(PX + symW + 8, y + 9, tw, 19, { fill: K, r: 4 }));
-    o.push(T(PX + symW + 13, y + 23, lbl, { size: 11, w: 700, c: WH, ls: 1.1 }));
-  }
-  o.push(T(RX, y + 25, price, { size: 19, w: 700, a: 'end' }));
-  if (it.tag) o.push(T(RX - pw - 8, y + 25, it.tag, { size: 14, w: 600, c: D, a: 'end' }));
-  const dl = it.ch === null ? { svg: T(RX, y + 48, '–', { size: 18, a: 'end' }), w: textWidth('–', 18) } : delta(RX, y + 48, it.ch, pct(it.ch), 18, { a: 'end' });
-  o.push(T(PX, y + 48, fit(it.name, 16, CW - dl.w - 16), { size: 16, c: D }));
+  if (it.held) o.push(badge(PX + symW + 8, y + 6, it.held).svg);
+  o.push(T(RX, y + 25, price, { size: 20, w: 700, a: 'end' }));
+  const dl = it.ch === null ? { svg: T(RX, y + 50, '–', { size: 18, a: 'end' }), w: textWidth('–', 18) } : it.tag && flat(it.ch) ? { svg: '', w: 0 } : delta(RX, y + 50, it.ch, pct(it.ch), 18, { a: 'end' });
+  // Kennzeichnung (Ind./Schluss) links neben der Veränderung; Firmenname nur in normaler Schrift
+  const tag = it.tag ? `${it.tag} ` : '';
+  const tw = tag ? textWidth(tag, 17, { weight: 600 }) + 4 : 0;
+  if (tag) o.push(T(RX - dl.w - 6, y + 50, tag.trim(), { size: 17, w: 600, a: 'end' }));
+  if (!big) o.push(T(PX, y + 50, fit(it.name, 17, CW - dl.w - tw - 22), { size: 17 }));
   o.push(dl.svg);
   return o.join('');
 }
 
-function svgBriefing(d) {
+function svgBriefing(d, B = 724) {
   const o = [];
   let y = 70;
   // Eröffnung mit Countdown (schwarzer Kasten)
@@ -967,8 +1061,8 @@ function svgBriefing(d) {
   if (d.news) {
     const lines = wrap(d.news.title, 20, CW, 2, { weight: 600 });
     o.push(T(PX, y + 20, fit(d.news.meta, 15, CW), { size: 15, c: D }));
-    lines.forEach((l, i) => o.push(T(PX, y + 46 + i * 25, l, { size: 20, w: 600 })));
-    y += 46 + lines.length * 25 + 2;
+    lines.forEach((l, i) => o.push(T(PX, y + 46 + i * lh(20, 25), l, { size: 20, w: 600 })));
+    y += 46 + lines.length * lh(20, 25) + 2;
   } else { o.push(T(PX, y + 26, 'Keine neuen Meldungen.', { size: 18, c: D })); y += 40; }
   // Termine
   if (y < 660) {
@@ -978,7 +1072,7 @@ function svgBriefing(d) {
     y += 26;
     if (!d.dates.length) o.push(T(PX, y, 'Keine wichtigen Termine.', { size: 18, c: D }));
     for (const t of d.dates) {
-      if (y > 722) break;   // Platz für die Fußzeile (WLAN, Update-Hinweis ab 732)
+      if (y + 6 > B) break;   // nur ganze Zeilen über der Unterkante
       const tw = t.tag ? textWidth(t.tag, 16) + 12 : 0;
       o.push(T(PX, y, fit(`${t.when} · ${t.title}`, 18, CW - tw, { weight: t.mine ? 700 : 400 }), { size: 18, w: t.mine ? 700 : 400 }));
       if (t.tag) o.push(T(RX, y, t.tag, { size: 16, c: D, a: 'end' }));
@@ -988,7 +1082,7 @@ function svgBriefing(d) {
   return o.join('');
 }
 
-function svgAbend(d) {
+function svgAbend(d, B = 744) {
   const o = [];
   o.push(T(PX, 90, d.live ? 'Dein Tag bisher' : 'Dein Tag', { size: 18, w: 600, c: D }));
   const big = `${sgn(d.dayEur, 0)} €`;
@@ -1029,6 +1123,7 @@ function svgAbend(d) {
   o.push(Ln(PX, y, RX, y, K, 2));
   y += 36;
   const lg = d.league;
+  if (y + 70 > B) return o.join('');
   if (lg && lg.pos) {
     o.push(T(PX, y, `Liga ${lg.tier}`, { size: 18, w: 600, c: D }));
     o.push(T(PX - 2, y + 58, `Platz ${lg.pos}`, { size: 46, w: 700, fam: 'Inter Display' }));
@@ -1053,7 +1148,7 @@ const RIGHT = {
   meldungen: (d) => d.clock,
   firma: (d) => `Handelstag ${d.day}`,
   aufgaben: (d) => `Stufe ${d.level}`,
-  merkliste: (d) => d.status,
+  merkliste: (d) => `${d.status}${partTag(d.part)}`,
   briefing: (d) => d.rest ?? d.day,
   abend: (d) => d.label,
   bedienung: () => 'Tasten',
@@ -1061,21 +1156,26 @@ const RIGHT = {
 };
 const BODY = { markt: svgMarkt, meldungen: svgMeldungen, firma: svgFirma, aufgaben: svgAufgaben, merkliste: svgMerkliste, briefing: svgBriefing, abend: svgAbend, bedienung: svgBedienung, gesten: svgGesten };
 
-/** SVG einer Seite; stand = Uhrzeit der letzten inhaltlichen Änderung („08:24“) */
+/** SVG einer Seite; stand = Uhrzeit der letzten inhaltlichen Änderung („08:24“). Mindestschrift nach m.font (textstyle.js) */
 export function pageSvg(m, stand) {
+  return withFont(m.font, () => pageSvgIn(m, stand));
+}
+function pageSvgIn(m, stand) {
   const qr = qrBlock(m.foot?.qr, RX, QR_BOTTOM);
-  const bottom = qr ? Math.min(744, qr.y - 10) : 744;
-  const lay = { qr, design: 744, bottom };
-  if (m.id === NOTE_PAGE) return frame({ ...m, right: fit(m.data.fresh ? `${m.data.fresh} neu` : 'nichts Neues', 17, 250, { weight: 600 }) }, svgNotes(m.data), stand, lay);
-  if (LIVE_PAGE_IDS.includes(m.id)) return frame({ ...m, right: fit(LIVE_RIGHT[m.id](m.data), 17, 250, { weight: 600 }) }, LIVE_BODY[m.id](m.data, bottom), stand, { ...lay, design: bottom });
-  if (BIZ_PAGE_IDS.includes(m.id)) return frame({ ...m, right: fit(BIZ_RIGHT[m.id](m.data), 17, 250, { weight: 600 }) }, BIZ_BODY[m.id](m.data, bottom), stand, { ...lay, design: bottom });
-  if (m.id === WIDGET_PAGE) return frame({ ...m, right: fit(widgetRight(m.data), 17, 250, { weight: 600 }) }, widgetBody(m.data, bottom), stand, { ...lay, design: bottom });
+  const lay = { qr, bottom: qr ? Math.min(FOOT_TOP, qr.y - 10) : FOOT_TOP };
+  if (m.land && LAND_PAGES.includes(m.id)) return landSvg(m, stand);
+  const rt = (txt) => fit(txt, 17, 250, { weight: 600 });
+  const page = (right, body) => frame({ ...m, right: rt(right) }, body, stand, lay);
+  if (m.id === NOTE_PAGE) return page(m.data.fresh ? `${m.data.fresh} neu` : 'nichts Neues', (b) => svgNotes(m.data, b));
+  if (LIVE_PAGE_IDS.includes(m.id)) return page(LIVE_RIGHT[m.id](m.data), (b) => LIVE_BODY[m.id](m.data, b));
+  if (BIZ_PAGE_IDS.includes(m.id)) return page(BIZ_RIGHT[m.id](m.data), (b) => BIZ_BODY[m.id](m.data, b));
+  if (m.id === WIDGET_PAGE) return page(widgetRight(m.data), (b) => widgetBody(m.data, b));
   const rp = readPage(m.id);
-  if (rp) return frame({ ...m, right: fit(rp.right(m.data), 17, 250, { weight: 600 }) }, rp.body(m.data, Math.min(bottom, 724)), stand, { ...lay, design: bottom });
-  if (EVENT_BODY[m.id]) return frame({ ...m, right: fit(EVENT_RIGHT[m.id](m.data), 17, 250, { weight: 600 }) }, EVENT_BODY[m.id](m.data, bottom), stand, { ...lay, design: bottom });
-  if (m.id === ACT_PAGE) return frame({ ...m, right: fit(votesRight(m.data), 17, 250, { weight: 600 }) }, votesBody(m.data, bottom), stand, { ...lay, design: bottom });
-  if (MORE_BODY[m.id]) return frame({ ...m, right: fit(MORE_RIGHT[m.id](m.data), 17, 250, { weight: 600 }) }, MORE_BODY[m.id](m.data, bottom), stand, { ...lay, design: bottom });
-  return frame({ ...m, right: fit(RIGHT[m.id](m.data), 17, 250, { weight: 600 }) }, BODY[m.id](m.data), stand, lay);
+  if (rp) return page(rp.right(m.data), (b) => rp.body(m.data, Math.min(b, 724)));
+  if (EVENT_BODY[m.id]) return page(EVENT_RIGHT[m.id](m.data), (b) => EVENT_BODY[m.id](m.data, b));
+  if (m.id === ACT_PAGE) return page(votesRight(m.data), (b) => votesBody(m.data, b));
+  if (MORE_BODY[m.id]) return page(MORE_RIGHT[m.id](m.data), (b) => MORE_BODY[m.id](m.data, b));
+  return page(RIGHT[m.id](m.data), (b) => BODY[m.id](m.data, b));
 }
 
 // ---------------------------------------------------------------- Benachrichtigungen (Weg „Infomonitor“, eink/notes.js)
@@ -1100,8 +1200,9 @@ export function withNotes(g, p, id, ctx = {}) {
   if (id === NOTE_PAGE) {
     const open = new Set(st.open.map((x) => x.id));
     const items = st.live.slice(0, 8).map((x) => ({ id: x.id, when: when(x.ts, now, tz), tag: noteTag(x.cat), title: x.title, text: x.text, fresh: open.has(x.id), urgent: !!x.urgent }));
+    const nf = viewPrefs(p).font;
     const nm = {
-      id, head: 'Benachrichtigungen', data: { fresh: st.open.length, items, older: Math.max(0, st.live.length - items.length) },
+      id, head: 'Benachrichtigungen', ...(nf !== 'normal' ? { font: nf } : {}), data: { fresh: st.open.length, items, older: Math.max(0, st.live.length - items.length) },
       foot: { index: ctx.index ?? 1, count: ctx.count ?? 4, battery: Number.isFinite(ctx.battery) ? Math.round(ctx.battery / 5) * 5 : null, wifi: ctx.wifi ?? null, update: ctx.update ?? null, ...(ctx.sleep && !bottomLeft(ctx.keys) ? { sleep: true } : {}), ...(ctx.keys ? { keys: ctx.keys } : {}) },
     };
     const q = qrLink(p, id, nm.data);
@@ -1130,22 +1231,21 @@ export function noteIdsOf(m) {
   return [];
 }
 
-/** Meldungsband unter der Kopfzeile (invertiert: weiße Schrift auf Schwarz); der Seiteninhalt rückt verkleinert darunter */
-function bandSvg(b, body, design = 744, bottom = 744) {
+/** Meldungsband unter der Kopfzeile (invertiert: weiße Schrift auf Schwarz); der Seiteninhalt rückt darunter (bottom) */
+function bandSvg(b) {
   const top = 62, pad = 14, iw = CW - 2 * pad;
   const more = b.more > 0 ? `+${b.more} weitere` : '';
-  const mw = more ? textWidth(more, 15, { weight: 700 }) + 12 : 0;
+  const mw = more ? textWidth(more, 17, { weight: 700 }) + 12 : 0;
   const lines = wrap(b.title, 22, iw, 2, { weight: 700 });
-  const sub = lines.length < 2 && b.text ? fit(b.text, 18, iw) : '';
+  const sub = lines.length < 2 && b.text ? fit(b.text, 20, iw) : '';
   const n = lines.length + (sub ? 1 : 0);
-  const h = pad + 18 + 8 + n * 27 + 6;
+  const h = pad + 20 + 8 + n * 27 + 6;
   const o = [R(PX, top, CW, h, { fill: K, r: 10 })];
-  o.push(T(PX + pad, top + pad + 14, fit(`${b.when} · ${b.tag}`.toUpperCase(), 15, iw - mw, { weight: 600 }), { size: 15, w: 600, c: WH, ls: 0.8 }));
-  if (more) o.push(T(RX - pad, top + pad + 14, more, { size: 15, w: 700, c: WH, a: 'end' }));
-  lines.forEach((l, i) => o.push(T(PX + pad, top + pad + 18 + 8 + 20 + i * 27, l, { size: 22, w: 700, c: WH })));
-  if (sub) o.push(T(PX + pad, top + pad + 18 + 8 + 20 + lines.length * 27, sub, { size: 18, c: WH }));
-  // Inhalt der Seite (gezeichnet für 56…design) gleichmäßig verkleinert in den Platz unter dem Band
-  return `${o.join('')}${fitBody(body, top + h + 4, design, bottom)}`;
+  o.push(T(PX + pad, top + pad + 15, fit(`${b.when} · ${b.tag}`.toUpperCase(), 17, iw - mw, { weight: 700 }), { size: 17, w: 700, c: WH, ls: 0.6 }));
+  if (more) o.push(T(RX - pad, top + pad + 15, more, { size: 17, w: 700, c: WH, a: 'end' }));
+  lines.forEach((l, i) => o.push(T(PX + pad, top + pad + 20 + 8 + 20 + i * lh(22, 27), l, { size: 22, w: 700, c: WH })));
+  if (sub) o.push(T(PX + pad, top + pad + 20 + 8 + 20 + lines.length * 27, sub, { size: 20, c: WH }));
+  return { svg: o.join(''), bottom: top + h + 6 };
 }
 
 function svgNotes(d) {
@@ -1155,25 +1255,24 @@ function svgNotes(d) {
     o.push(R(PX + 1, y + 1, CW - 2, 170, { stroke: D, sw: 2, r: 14 }));
     o.push(T(PX + 20, y + 48, 'Keine Benachrichtigungen', { size: 26, w: 700, fam: 'Inter Display' }));
     wrap('Was hier erscheint, wählst du im Spiel unter Profil & Einstellungen › Benachrichtigungen in der Spalte „Infomonitor“.', 18, CW - 40, 4)
-      .forEach((l, i) => o.push(T(PX + 20, y + 84 + i * 24, l, { size: 18, c: D })));
+      .forEach((l, i) => o.push(T(PX + 20, y + 84 + i * lh(18, 24), l, { size: 18, c: D })));
     return o.join('');
   }
   for (const x of d.items) {
     const lines = wrap(x.title, 21, CW, 2, { weight: 700 });
     const text = x.text ? fit(x.text, 17, CW) : '';
-    const rowH = 30 + lines.length * 26 + (text ? 24 : 0) + 10;
+    const rowH = 30 + lines.length * lh(21, 26) + (text ? 24 : 0) + 10;
     if (y + rowH > 738) break;
     o.push(Ln(PX, y, RX, y, x.fresh ? K : D, x.fresh ? 2 : 1));
     let mx = PX;
     if (x.fresh) {
-      const nw = textWidth('NEU', 13, { weight: 700 }) + 14;
-      o.push(R(PX, y + 9, nw, 20, { fill: K, r: 4 }));
-      o.push(T(PX + nw / 2, y + 24, 'NEU', { size: 13, w: 700, c: WH, a: 'middle', ls: 0.6 }));
-      mx += nw + 8;
+      const b = badge(PX, y + 8, 'Neu');
+      o.push(b.svg);
+      mx += b.w + 8;
     }
     o.push(T(mx, y + 24, fit(`${x.when} · ${x.tag}`, 15, RX - mx, { weight: 600 }), { size: 15, w: 600, c: x.fresh ? K : D }));
-    lines.forEach((l, i) => o.push(T(PX, y + 52 + i * 26, l, { size: 21, w: x.fresh ? 700 : 600, c: x.fresh ? K : D })));
-    if (text) o.push(T(PX, y + 52 + lines.length * 26 - 2, text, { size: 17, c: D }));
+    lines.forEach((l, i) => o.push(T(PX, y + 52 + i * lh(21, 26), l, { size: 21, w: x.fresh ? 700 : 600, c: x.fresh ? K : D })));
+    if (text) o.push(T(PX, y + 52 + lines.length * lh(21, 26) - 2, text, { size: 17, c: D }));
     y += rowH;
   }
   o.push(Ln(PX, y, RX, y, D, 1));
@@ -1214,7 +1313,7 @@ export function setupSvg({ code, url, fw = '', battery = null }) {
       for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (m[r][c]) d += `M${qx + c * mod} ${qy + r * mod}h${mod}v${mod}h-${mod}z`;
       o.push(`<path d="${d}" fill="${K}" shape-rendering="crispEdges"/>`);
       const tx = qx + qs + 18, tw2 = W - tx - 30;
-      wrap('Oder mit dem Handy scannen: öffnet das Spiel mit eingetragenem Code.', 17, tw2, 5).forEach((l, i) => o.push(T(tx, qy + 24 + i * 24, l, { size: 17, c: D })));
+      wrap('Oder mit dem Handy scannen: öffnet das Spiel mit eingetragenem Code.', 17, tw2, 5).forEach((l, i) => o.push(T(tx, qy + 24 + i * lh(17, 24), l, { size: 17, c: D })));
     }
   }
   o.push(Ln(x, 742, W - 30, 742, D, 1));
@@ -1224,4 +1323,4 @@ export function setupSvg({ code, url, fw = '', battery = null }) {
 }
 
 // Bausteine für die weiteren Seiten (eink/livepages.js: Kurse, Großanzeige, Battle live, Abend- & Wochenendhandel)
-export { frame as pageFrame, K, D, L, WH, PX, RX, CW, num, sgn, pct, eur, hm, wd, sameDay, when, dir, heldSet, LIVE_PHASES, r2, countdown, esc, T, R, Ln, tri, delta, bar };
+export { frame as pageFrame, footSvg, headPair, partHint, lh, K, D, L, WH, PX, RX, CW, num, sgn, pct, flat, eur, hm, wd, sameDay, when, dir, heldSet, LIVE_PHASES, r2, countdown, esc, T, R, Ln, tri, delta, bar };

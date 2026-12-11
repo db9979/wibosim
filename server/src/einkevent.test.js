@@ -315,15 +315,24 @@ test('Kampagne & HV live: nur solange etwas läuft, sonst Hinweis; eigene Kampag
   assert.equal(campaignVisible(g, p), false);
 });
 
-test('Fußzeile: viele Seiten ohne QR-Code – Seitenpunkte bleiben zwischen „Stand“ und „Akku“', async () => {
+test('Fußzeile: viele Seiten ohne QR-Code – Seitenpunkte bzw. „k / n“ zwischen „Stand“ und dem Rand, Akku nur unter 30 %', async () => {
   const { g, p } = await setup();
   const { textWidth } = await import('./eink/fontmetrics.js');
   const { PX, RX } = await import('./eink/pages.js');
-  const dots = (svg) => [...svg.matchAll(/<circle cx="([\d.]+)" cy="764"/g)].map((x) => Number(x[1]));
-  const xs = dots(pageSvg(buildModel(g, p, 'orders', { now: NOW, index: 3, count: 24, battery: 80 }), '10:00'));
-  assert.equal(xs.length, 24);
-  const l = PX + textWidth('Stand 10:00', 16) + 14, r = RX - textWidth('Akku 80 %', 16) - 14;
-  assert.ok(Math.min(...xs) > l && Math.max(...xs) < r, `Punkte ${Math.min(...xs)}…${Math.max(...xs)} zwischen ${l} und ${r}`);
-  // wenige Seiten: unverändert mittig mit 22 Pixel Abstand
-  assert.deepEqual(dots(pageSvg(buildModel(g, p, 'orders', { now: NOW, index: 1, count: 5, battery: 80 }), '10:00')), [220, 242, 264, 286, 308]);
+  const dots = (svg) => [...svg.matchAll(/<circle cx="([\d.]+)" cy="760"/g)].map((x) => Number(x[1]));
+  const many = pageSvg(buildModel(g, p, 'orders', { now: NOW, index: 3, count: 24, battery: 80 }), '10:00');
+  assert.equal(dots(many).length, 0, 'zu eng für lesbare Punkte');
+  assert.match(many, />3 \/ 24</, 'stattdessen die Seitenzahl');
+  assert.doesNotMatch(many, /Akku/, 'Akku über 30 % nicht angezeigt');
+  const mid = pageSvg(buildModel(g, p, 'orders', { now: NOW, index: 2, count: 12, battery: 25 }), '10:00');
+  const xs = dots(mid);
+  assert.equal(xs.length, 12);
+  assert.match(mid, /Akku 25 %/);
+  const l = PX + textWidth('Stand 10:00', 20, { weight: 700 }), r = RX - textWidth('Akku 25 %', 20, { weight: 700 });
+  assert.ok(Math.min(...xs) - 8 > l && Math.max(...xs) + 8 < r, `Punkte ${Math.min(...xs)}…${Math.max(...xs)} zwischen ${l} und ${r}`);
+  for (let i = 1; i < xs.length; i++) assert.ok(xs[i] - xs[i - 1] >= 17, 'mindestens 17 Pixel Abstand');
+  // wenige Seiten: mittig mit 26 Pixel Abstand
+  const few = dots(pageSvg(buildModel(g, p, 'orders', { now: NOW, index: 1, count: 5, battery: 80 }), '10:00'));
+  assert.equal(few.length, 5);
+  assert.deepEqual(few.slice(1).map((x, i) => x - few[i]), [26, 26, 26, 26]);
 });

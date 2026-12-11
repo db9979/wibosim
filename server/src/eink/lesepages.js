@@ -13,9 +13,10 @@ import { tzParts } from '../calendar.js';
 import { fit, wrap, textWidth } from './fontmetrics.js';
 import { factCard, dayClock } from '../steckbrief.js';
 import { dayChangePct } from '../offex.js';
-import { K, D, L, PX, RX, CW, num, pct, wd, T, R, Ln, delta } from './pages.js';
+import { K, D, L, PX, RX, CW, num, pct, wd, T, R, Ln, delta, lh } from './pages.js';
 import { viewPrefs } from './livepages.js';
 import { subsOn } from './subpages.js';
+import { effSize, minFont } from './textstyle.js';
 
 /** höchstens so viele Zeitungsseiten (Unterseiten, wie subpages.js SUB_MAX) */
 const PAPER_PAGES = 5;
@@ -189,7 +190,7 @@ function svgZeitung(d, B) {
     o.push(T(PX, 110, 'Die Schlussglocke', { size: 34, w: 700, fam: 'Inter Display' }));
     o.push(Ln(PX, 126, RX, 126, K, 2));
     const msg = d.off ? 'Die Börsenzeitung ist auf diesem Server abgeschaltet.' : 'Noch keine Ausgabe erschienen. Die Schlussglocke erscheint nach Handelsschluss, „Firmen der Woche“ am Sonntag.';
-    wrap(msg, 20, CW, 4).forEach((l, i) => o.push(T(PX, 170 + i * 28, l, { size: 20, c: D })));
+    wrap(msg, 20, CW, 4).forEach((l, i) => o.push(T(PX, 170 + i * lh(20, 28), l, { size: 20, c: D })));
     return o.join('');
   }
   // Zeitungskopf
@@ -212,7 +213,7 @@ function svgZeitung(d, B) {
   tl.forEach((l, i) => o.push(T(PX, y + 28 + i * 34, l, { size: 28, w: 700, fam: 'Inter Display' })));
   y += 28 + tl.length * 34 - 4;
   const ll = wrap(d.lead.text, 19, CW, 4);
-  ll.forEach((l, i) => o.push(T(PX, y + 22 + i * 26, l, { size: 19, c: D })));
+  ll.forEach((l, i) => o.push(T(PX, y + 22 + i * lh(19, 26), l, { size: 19, c: D })));
   y += 22 + ll.length * 26;
   // Inhaltsverzeichnis
   y += 8;
@@ -239,7 +240,10 @@ function svgZeitung(d, B) {
     y += rowH;
   }
   if (shown.length < rows.length) { o.push(T(PX, y + 21, `+${rows.length - shown.length} weitere Artikel`, { size: 16, c: D })); y += rowH; }
-  if (!d.subsOn && d.subs.length && y + 30 <= B) o.push(T(PX, y + 24, fit('Artikel lesen: Unterseiten für „Zeitung“ im Spiel einschalten', 15, CW), { size: 15, c: D }));
+  if (!d.subsOn && d.subs.length) {
+    const ls = wrap('Artikel lesen: Unterseiten für „Zeitung“ im Spiel einschalten', 15, CW, 2), step = lh(15, 20);
+    if (y + 10 + ls.length * step <= B) ls.forEach((l, i) => o.push(T(PX, y + 24 + i * step, l, { size: 15, c: D })));
+  }
   return o.join('');
 }
 
@@ -360,7 +364,7 @@ function svgSteckbrief(d, B) {
   if (d.off || d.empty) {
     o.push(R(PX + 1, 80, CW - 2, 120, { stroke: D, sw: 2, r: 12 }));
     const msg = d.off ? 'Firmen-Steckbriefe sind auf diesem Server abgeschaltet.' : 'Keine Computerfirma im Depot oder auf der Merkliste. Werte merken oder im Spiel unter Infomonitor › Anzeige ein Kürzel für den Steckbrief wählen.';
-    wrap(msg, 19, CW - 36, 4).forEach((l, i) => o.push(T(PX + 18, 112 + i * 26, l, { size: 19, c: D })));
+    wrap(msg, 19, CW - 36, 4).forEach((l, i) => o.push(T(PX + 18, 112 + i * lh(19, 26), l, { size: 19, c: D })));
     return o.join('');
   }
   const c = d.card;
@@ -377,7 +381,7 @@ function svgSteckbrief(d, B) {
   let y = 166;
   if (c.missing) {
     o.push(Ln(PX, y, RX, y, K, 2));
-    wrap(MISSING[c.missing](c), 19, CW, 4).forEach((l, i) => o.push(T(PX, y + 40 + i * 26, l, { size: 19, c: D })));
+    wrap(MISSING[c.missing](c), 19, CW, 4).forEach((l, i) => o.push(T(PX, y + 40 + i * lh(19, 26), l, { size: 19, c: D })));
     return o.join('');
   }
   // Wochenlinie
@@ -390,16 +394,19 @@ function svgSteckbrief(d, B) {
   }
   o.push(Ln(PX, y, RX, y, K, 2));
   // Zeilen: Merkmal links, Wert rechts daneben (bis zwei Zeilen), Zusatz grau
-  const LW = 118, VX = PX + LW, VW = RX - VX;
+  // Spalte der Merkmale so breit wie das längste (größere Schrift: breiter)
+  const LW = Math.max(118, Math.ceil(Math.max(...['Phase', 'Strategie', 'Vorstand', 'Umbau', 'Aktivist', 'Prognose', 'Termine'].map((t) => textWidth(t.toUpperCase(), 13, { weight: 700, spacing: 0.6 })))) + 12);
+  const VX = PX + LW, VW = RX - VX;
   const row = (label, main, sub = null, extra = null) => {
     const ml = wrap(main, 19, VW, 2, { weight: 600 });
     const sl = sub ? wrap(sub, 16, VW, 2) : [];
-    const h = 14 + ml.length * 24 + sl.length * 21 + (extra ? 18 : 0) + 6;
+    const l1 = Math.max(24, effSize(19) + 5), l2 = Math.max(21, effSize(16) + 4);
+    const h = 14 + ml.length * l1 + sl.length * l2 + (extra ? 18 : 0) + 6;
     if (y + h > B) return false;
-    o.push(T(PX, y + 30, label.toUpperCase(), { size: 13, w: 700, c: D, ls: 1 }));
-    ml.forEach((l, i) => o.push(T(VX, y + 31 + i * 24, l, { size: 19, w: 600 })));
-    sl.forEach((l, i) => o.push(T(VX, y + 31 + ml.length * 24 + i * 21 - 2, l, { size: 16, c: D })));
-    if (extra) o.push(extra(y + 14 + ml.length * 24 + sl.length * 21 + 4));
+    o.push(T(PX, y + 30, label.toUpperCase(), { size: 13, w: 700, c: D, ls: 0.6 }));
+    ml.forEach((l, i) => o.push(T(VX, y + 31 + i * l1, l, { size: 19, w: 600 })));
+    sl.forEach((l, i) => o.push(T(VX, y + 31 + ml.length * l1 + i * l2 - 2, l, { size: 16, c: D })));
+    if (extra) o.push(extra(y + 14 + ml.length * l1 + sl.length * l2 + 4));
     y += h;
     o.push(Ln(PX, y, RX, y, L, 1));
     return true;

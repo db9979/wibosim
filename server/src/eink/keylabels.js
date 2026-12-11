@@ -94,26 +94,27 @@ export function labelsSvg(list, { K = '#000', WH = '#fff' } = {}) {
   if (!list?.length) return '';
   const o = [];
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const txt = (x, y, s, size, extra = '') => `<text x="${x}" y="${y}" font-family="Inter" font-size="${size}" font-weight="700" fill="${WH}" text-anchor="middle"${extra}>${esc(s)}</text>`;
+  // 17 px ohne Kantenglättung wie alle kleinen Texte (textstyle.js)
+  const txt = (x, y, s, size, extra = '') => `<text x="${x}" y="${y}" font-family="Inter" font-size="${size}" font-weight="700" fill="${WH}" text-anchor="middle" text-rendering="optimizeSpeed"${extra}>${esc(s)}</text>`;
   for (const l of list) {
     const mid = (l.a + l.b) / 2;
     if (l.side === 'left' || l.side === 'right') {
       // senkrechtes Kästchen nah am Rand (Breite 18), Länge nach Text, mittig zum Knopf; Kerbe zeigt zum Rand (Knopf)
       const full = l.s ? `${l.t} · ${l.s}` : l.t;
-      const fits = textWidth(full, 16, { weight: 700 }) + 20 <= Math.max(l.b - l.a, 150);
+      const fits = textWidth(full, 17, { weight: 700 }) + 20 <= Math.max(l.b - l.a, 150);
       const show = fits ? full : l.t;
-      const len = Math.max(l.b - l.a, Math.ceil(textWidth(show, 16, { weight: 700 })) + 20);
+      const len = Math.max(l.b - l.a, Math.ceil(textWidth(show, 17, { weight: 700 })) + 20);
       const y0 = Math.round(mid - len / 2), x0 = l.side === 'left' ? 2 : W - 24;
       o.push(`<rect x="${x0}" y="${y0}" width="22" height="${len}" rx="5" fill="${K}"/>`);
-      o.push(`<g transform="translate(${x0 + 11} ${mid}) rotate(${l.side === 'left' ? -90 : 90})">${txt(0, 5.5, show, 16)}</g>`);
+      o.push(`<g transform="translate(${x0 + 11} ${mid}) rotate(${l.side === 'left' ? -90 : 90})">${txt(0, 6, show, 17)}</g>`);
     } else {
-      // waagerechtes Kästchen oben bzw. unten (Höhe 12), Breite nach Text
+      // waagerechtes Kästchen oben bzw. unten (Höhe 20), Breite nach Text
       const s = l.s && l.side === 'top' ? `${l.t} ${l.s}` : l.t;
-      const w = Math.ceil(textWidth(s, 14, { weight: 700 })) + 14;
+      const w = Math.ceil(textWidth(s, 17, { weight: 700 })) + 14;
       const x0 = Math.max(2, Math.min(W - w - 2, Math.round(mid - w / 2)));
-      const y0 = l.side === 'top' ? 2 : H - 21;
-      o.push(`<rect x="${x0}" y="${y0}" width="${w}" height="19" rx="4" fill="${K}"/>`);
-      o.push(txt(x0 + w / 2, y0 + 14.5, s, 14));
+      const y0 = l.side === 'top' ? 1 : H - 21;
+      o.push(`<rect x="${x0}" y="${y0}" width="${w}" height="20" rx="4" fill="${K}"/>`);
+      o.push(txt(Math.round(x0 + w / 2), y0 + 15, s, 17));
     }
   }
   return o.join('');

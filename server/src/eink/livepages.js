@@ -16,15 +16,20 @@ import { tzParts, zonedTs, isTradingDate } from '../calendar.js';
 import { textWidth, fit, wrap } from './fontmetrics.js';
 import { indication, afterView, dayChangePct, sessionChangePct } from '../offex.js';
 import { weekVisible } from './morepages.js';
-import { eventVisible, EVENT_CONDITIONAL } from './eventpages.js';
+import { eventVisible, EVENT_CONDITIONAL, ordersEmpty } from './eventpages.js';
+import { actState } from './actions.js';
+import { LESE_PAGES } from './lesepages.js';
+import { noteState } from './notes.js';
 import { shadeDefs, areaPath, zoneFill, halo, shadeOf } from './shade.js';
+import { FONT_SIZES, fontKey, effSize, minFont } from './textstyle.js';
 import {
-  K, D, L, WH, PX, RX, CW, num, sgn, pct, eur, hm, wd, sameDay, when, LIVE_PHASES, r2, countdown, T, R, Ln, delta, bar, marketStatus,
+  K, D, L, WH, PX, RX, CW, num, sgn, pct, flat, eur, hm, wd, sameDay, when, LIVE_PHASES, r2, countdown, T, R, Ln, delta, bar, marketStatus, lh,
 } from './pages.js';
 
 /** Seiten dieses Moduls (alle ab Werk aus) und die, die nur zeitweise erscheinen */
 export const LIVE_PAGE_IDS = ['kurse', 'gross', 'battle', 'abendhandel'];
 export const CONDITIONAL_PAGES = ['battle', 'abendhandel', 'chef', 'woche', 'berichtssaison', 'kampagne'];
+const NOTE_PAGE_ID = 'benachrichtigungen';
 
 const p2 = (x) => (Number.isFinite(x) ? Math.round(x * 100) / 100 : null);
 
@@ -32,6 +37,10 @@ const p2 = (x) => (Number.isFinite(x) ? Math.round(x * 100) / 100 : null);
 export const CHART_RANGES = { tag: 'Tag (Minutenkerzen)', woche: '1 Woche (Tagesschluss)', monat: '1 Monat (Tagesschluss)' };
 /** Nachtbild in der Nachtruhe (eink/morepages.js): Tagesfazit (Vorgabe) oder Morgen-Briefing */
 export const NIGHT_IMAGES = { fazit: 'Tagesfazit', briefing: 'Morgen-Briefing' };
+/** Schriftgröße auf dem Gerät (textstyle.js): Normal (ab 17 px), Groß (ab 20 px, weniger Spalten und Zeilen), Sehr groß (ab 24 px) */
+export const FONT_CHOICES = Object.freeze(Object.fromEntries(Object.entries(FONT_SIZES).map(([k, v]) => [k, v.label])));
+/** Querformat für Tabellenseiten (landpages.js): aus, oder das Gerät liegt quer mit den Tasten links bzw. rechts */
+export const LAND_CHOICES = Object.freeze({ aus: 'aus (Hochformat)', links: 'quer, Tasten links', rechts: 'quer, Tasten rechts' });
 /** Vorgaben: QR-Codes an, Kursbilder vom Tag mit gerasterter Fläche, Großanzeige = Depotwert, Nachtbild Tagesfazit, Urkunden an,
  *  Firmen-Steckbrief reihum Depot und Merkliste (card 'auto', sonst ein Kürzel; lesepages.js) */
 export function viewPrefs(p) {
@@ -41,11 +50,19 @@ export function viewPrefs(p) {
     big: typeof v.big === 'string' && /^[A-Z0-9.-]{1,16}$/.test(v.big) ? v.big : 'depot',
     night: Object.hasOwn(NIGHT_IMAGES, v.night) ? v.night : 'fazit', award: v.award !== false,
     card: typeof v.card === 'string' && /^[A-Z0-9.-]{1,16}$/.test(v.card) ? v.card : 'auto',
+    font: fontKey(v.font), land: Object.hasOwn(LAND_CHOICES, v.land) ? v.land : 'aus', skip: v.skip !== false,
   };
 }
-/** Einstellungen ändern ({qr, fill, range, big, night, award, card}; fehlende bleiben) – big: 'depot' oder ein gelistetes Kürzel, card: 'auto' oder ein Kürzel */
-export function setViewPrefs(g, p, { qr, fill, range, big, night, award, card } = {}) {
+/**
+ * Einstellungen ändern ({qr, fill, range, big, night, award, card, font, land, skip}; fehlende bleiben) – big: 'depot' oder ein
+ * gelistetes Kürzel, card: 'auto' oder ein Kürzel, font: Schlüssel aus FONT_CHOICES, land: aus LAND_CHOICES, skip: leere
+ * Seiten überspringen (an/aus)
+ */
+export function setViewPrefs(g, p, { qr, fill, range, big, night, award, card, font, land, skip } = {}) {
   const next = { ...viewPrefs(p) };
+  if (font !== undefined) { if (!Object.hasOwn(FONT_CHOICES, font)) throw new Error('Unbekannte Schriftgröße'); next.font = font; }
+  if (land !== undefined) { if (!Object.hasOwn(LAND_CHOICES, land)) throw new Error('Unbekanntes Querformat'); next.land = land; }
+  if (skip !== undefined) { if (typeof skip !== 'boolean') throw new Error('Leere Seiten überspringen: an oder aus'); next.skip = skip; }
   if (qr !== undefined) { if (typeof qr !== 'boolean') throw new Error('QR-Codes: an oder aus'); next.qr = qr; }
   if (fill !== undefined) { if (typeof fill !== 'boolean') throw new Error('Füllung: an oder aus'); next.fill = fill; }
   if (night !== undefined) { if (!Object.hasOwn(NIGHT_IMAGES, night)) throw new Error('Unbekanntes Nachtbild'); next.night = night; }
@@ -89,7 +106,7 @@ export function viewChoices(g, p) {
 }
 /** Zählung für den Diagnose-Export (diagsections.js, Abschnitt infomonitorAnsicht) – ohne Spieler und ohne Kürzel */
 export function viewDiag(g) {
-  const out = { spielerMitAuswahl: 0, qrAus: 0, flaecheAus: 0, zeitraum: { tag: 0, woche: 0, monat: 0 }, gross: { depot: 0, wert: 0 }, seiten: {} };
+  const out = { spielerMitAuswahl: 0, qrAus: 0, flaecheAus: 0, zeitraum: { tag: 0, woche: 0, monat: 0 }, gross: { depot: 0, wert: 0 }, schrift: { normal: 0, gross: 0, sehrgross: 0 }, quer: 0, leereZeigen: 0, seiten: {} };
   for (const p of g.players?.values?.() ?? []) {
     if (!p?.eink) continue;
     if (p.eink.view) {
@@ -99,6 +116,9 @@ export function viewDiag(g) {
       if (!v.fill) out.flaecheAus++;
       out.zeitraum[v.range]++;
       out.gross[v.big === 'depot' ? 'depot' : 'wert']++;
+      out.schrift[v.font]++;
+      if (v.land !== 'aus') out.quer++;
+      if (!v.skip) out.leereZeigen++;
     }
     for (const id of Array.isArray(p.eink.pages) ? p.eink.pages : []) if (LIVE_PAGE_IDS.includes(id)) out.seiten[id] = (out.seiten[id] ?? 0) + 1;
   }
@@ -111,13 +131,37 @@ export function viewDiag(g) {
  * Chefbüro nur mit eigener Firma (Gründer oder Mitgründer), Wochenrückblick nur nach dem letzten Handelsschluss der Woche bis
  * zur nächsten Vorbörse (morepages.js weekVisible); Berichtssaison und Kampagne & HV nach eventpages.js eventVisible
  */
-export function pageVisible(g, p, id) {
+export function pageVisible(g, p, id, now = g?.clock?.now?.() ?? Date.now()) {
+  if (EMPTY_SKIP.includes(id) && viewPrefs(p).skip && pageEmpty(g, p, id, now)) return false;
   if (EVENT_CONDITIONAL.includes(id)) return eventVisible(g, p, id);
   if (id === 'woche') return weekVisible(g);
   if (id === 'battle') { try { return !!g.bat?.active?.(p.id); } catch { return false; } }
   if (id === 'chef') { try { return !!g.firm?.firmOf?.(p.id); } catch { return false; } }
   if (id === 'abendhandel') return !LIVE_PHASES.includes(g.market?.phase);
   return true;
+}
+/**
+ * Seiten, die ohne Inhalt nur einen Platzhalter zeigen würden; mit „Leere Seiten überspringen“ (Vorgabe an, viewPrefs skip)
+ * fallen sie weg, solange sie leer sind – wer sie trotzdem sehen will, schaltet die Einstellung aus
+ */
+export const EMPTY_SKIP = ['merkliste', 'depotdetail', 'kurse', 'steckbrief', 'zeitung', 'orders', 'abstimmung', 'firma', NOTE_PAGE_ID];
+const okWatch = (g, p) => (p.watch ?? []).some((x) => okSym(g, x));
+const hasPos = (p) => Object.values(p.positions ?? {}).some((x) => x && x.qty !== 0);
+/** Seite gerade ohne Inhalt? (günstige Prüfungen, ohne das Modell zu bauen; Zeitung über ihr Modell) */
+export function pageEmpty(g, p, id, now = Date.now()) {
+  try {
+    switch (id) {
+      case 'merkliste': return !okWatch(g, p);
+      case 'depotdetail': return !hasPos(p);
+      case 'kurse': case 'steckbrief': return !hasPos(p) && !okWatch(g, p);
+      case 'zeitung': { const d = LESE_PAGES.zeitung.model(g, p, now, {}); return !!(d?.empty || d?.off); }
+      case 'orders': return ordersEmpty(g, p, now);
+      case 'abstimmung': return !(actState(g, p, 'abstimmung', now)?.view?.n > 0);
+      case 'firma': { let f = null; try { f = g.firm?.firmOf?.(p.id); } catch { f = null; } return !f && !g.clubs?.clubOf?.(p.id); }
+      case NOTE_PAGE_ID: return !noteState(p, now).live.length;
+      default: return false;
+    }
+  } catch { return false; }
 }
 /** Eingeschaltete Seiten, die gerade erscheinen (Reihenfolge bleibt); nie leer */
 export function visiblePages(g, p, pages) {
@@ -434,6 +478,31 @@ function statusFor(g, now, stocks) {
   return open ? `Börse zu · Eröffnung ${sameDay(open, now, tz) ? '' : `${wd(open, tz)} `}${hmS(open, tz)}` : 'Börse geschlossen';
 }
 
+/**
+ * Statt „Noch kein Verlauf“ (Tageschart ohne Minutenkerzen, etwa vor der Eröffnung): letzter Kurs, Spanne des letzten Monats
+ * (Tagesschlusskurse) und der Handelsbeginn – höchstens drei kurze Zeilen
+ */
+function noLineInfo(g, s, live, now) {
+  const tz = g.cfg.timezone;
+  const unit = s.kind === 'bond' ? '' : ' €';
+  const out = [];
+  const last = s.close > 0 && !live ? s.close : s.last;
+  if (Number.isFinite(last)) out.push(`${live ? 'Letzter Kurs' : 'Schluss'} ${num(last, 2)}${unit}`);
+  try {
+    const bars = (g.chartRange?.(s.symbol, '1M')?.bars ?? []).map((b) => b.c).filter(Number.isFinite);
+    if (bars.length >= 2) out.push(`1 Monat ${num(Math.min(...bars), 2)} – ${num(Math.max(...bars), 2)}${unit}`);
+  } catch { /* kein Verlauf verfügbar */ }
+  const open = !live && !s.allDay ? nextOpen(g) : null;
+  if (open && open > now) out.push(`Handel beginnt ${sameDay(open, now, tz) ? 'um' : wd(open, tz)} ${hmS(open, tz)}`);
+  return out;
+}
+/** Kursbild mit Ersatzzeilen, wenn es keinen Verlauf gibt */
+function chartWithInfo(g, s, range, live, now) {
+  const c = chartOf(g, s, range, live, now);
+  if (c.line.length < 2) c.info = noLineInfo(g, s, live, now);
+  return c;
+}
+
 export const KURSE_ROWS = 4;
 /** Kurse: bis zu 4 Kursbilder – die größten Depotwerte (höchstens 2, wenn auch die Merkliste Werte hat) und die Merkliste */
 function kurseModel(g, p, now) {
@@ -450,7 +519,7 @@ function kurseModel(g, p, now) {
     return {
       sym, name: String(s.name ?? '').slice(0, 60), held: held(p, sym), unit: s.kind === 'bond' ? '' : '€',
       px: q.px, ch: q.ch, tag: q.tag, subs: q.subs, gap: vp.range === 'tag' ? q.gap : null,
-      chart: chartOf(g, s, vp.range, live, now),
+      chart: chartWithInfo(g, s, vp.range, live, now),
     };
   });
   const tz = g.cfg.timezone;
@@ -485,7 +554,7 @@ function bigModel(g, p, now) {
       mode: 'wert', sym: s.symbol, name: String(s.name ?? '').slice(0, 60), held: held(p, s.symbol), unit: s.kind === 'bond' ? '' : '€',
       px: q.px, ch: q.ch, kind, clock, status: s.allDay ? status : statusFor(g, now, [s]), close: ah ? r2(s.close) : null,
       day: !live && !s.allDay && Number.isFinite(lc) && lc > 0 ? wd(lc, tz) : '',
-      subs: q.subs, gap: q.gap, chart: chartOf(g, s, 'tag', live, now),
+      subs: q.subs, gap: q.gap, chart: chartWithInfo(g, s, 'tag', live, now),
     };
   }
   const pf = g.portfolio(p);
@@ -584,13 +653,23 @@ export function liveModel(g, p, id, now) {
 export function badge(x, yTop, text, size = 12) {
   if (!text) return { svg: '', w: 0 };
   const lbl = text.toUpperCase();
-  const w = textWidth(lbl, size, { weight: 700 }) + 1.2 * lbl.length + 12;
-  return { svg: `${R(x, yTop, w, size + 9, { fill: K, r: 4 })}${T(x + 6, yTop + size + 3, lbl, { size, w: 700, c: WH, ls: 1.2 })}`, w };
+  const fs = effSize(size);   // gezeichnete Größe (Mindestschrift, textstyle.js)
+  const w = Math.ceil(textWidth(lbl, size, { weight: 700 }) + 0.6 * lbl.length + 12);
+  return { svg: `${R(Math.round(x), Math.round(yTop), w, fs + 5, { fill: K, r: 4 })}${T(x + 6, yTop + fs, lbl, { size, w: 700, c: WH, ls: 0.6 })}`, w, h: fs + 5 };
+}
+/** Markierung mit Rahmen (Depot/Merkliste neben Terminen und Meldungen), rechtsbündig an xr; liefert {svg, w} */
+export function outlineBadge(xr, yTop, text, size = 12) {
+  if (!text) return { svg: '', w: 0 };
+  const lbl = text.toUpperCase();
+  const fs = effSize(size);
+  const w = Math.ceil(textWidth(lbl, size, { weight: 700 }) + 0.6 * lbl.length + 12);
+  const x = Math.round(xr - w);
+  return { svg: `${R(x + 1, Math.round(yTop) + 1, w - 2, fs + 4, { stroke: K, sw: 2, r: 4 })}${T(x + 6, yTop + fs, lbl, { size, w: 700, ls: 0.6 })}`, w };
 }
 const money = (x, unit) => (Number.isFinite(x) ? `${num(x, 2)}${unit ? ` ${unit}` : ''}` : '–');
 
 /** Höhe der Zeitachse unter dem Kursbild (Striche und Uhrzeiten) */
-export const AXIS_H = 15;
+export const AXIS_H = 21;
 /**
  * Kursbild als scharfe 1-Bit-Linie (crispEdges) mit Achsenmarken rechts: Hoch oben, Tief unten, letzter Kurs (bzw. Schluss)
  * schwarz hinterlegt auf seiner Höhe; gestrichelt die Bezugslinie (Vortag bzw. Schluss vor dem Zeitraum); optional die
@@ -598,7 +677,7 @@ export const AXIS_H = 15;
  * rechts davon dünn gepunktet, „Verlauf ab“ im leeren Bereich, wenn Kerzen ab der Eröffnung fehlen. gap: erwartete
  * Eröffnung als Pfeil am rechten Rand. Alle Beschriftungen bleiben im Kasten x…x+w, y…y+h.
  */
-function chartSvg(c, x, y, w, h, { fill = 'raster', unit = '', lw = 3, labels = true, size = 16, gap = null } = {}) {
+export function chartSvg(c, x, y, w, h, { fill = 'raster', unit = '', lw = 3, labels = true, size = 16, gap = null } = {}) {
   const mode = fill === true ? 'raster' : fill || null;   // Flächen: 'raster' | 'gray' | null (eink/shade.js)
   const o = [];
   const lab = labels ? Math.max(84, Math.ceil(Math.max(textWidth(num(c.hi ?? 0, 2), size, { weight: 700 }), textWidth(num(c.lo ?? 0, 2), size, { weight: 700 })) + 22)) : 0;
@@ -606,8 +685,10 @@ function chartSvg(c, x, y, w, h, { fill = 'raster', unit = '', lw = 3, labels = 
   const axis = (c.ticks?.length ?? 0) > 0 && h >= 50;
   const ph = axis ? h - AXIS_H : h;   // Höhe der Kursfläche
   if (c.line.length < 2) {
-    o.push(Ln(x, y + ph, x + cw, y + ph, D, 1));
-    o.push(T(x, y + ph / 2 + 7, 'Noch kein Verlauf', { size: 17, c: D }));
+    // kein Verlauf (vor der ersten Minute, nach einem Neustart): stattdessen letzter Kurs, Monatsspanne, Handelsbeginn
+    const info = (c.info?.length ? c.info : ['Noch kein Verlauf']).slice(0, Math.max(1, Math.floor((h - 4) / 24)));
+    const y0 = y + Math.max(20, Math.round((h - info.length * 24) / 2) + 16);
+    info.forEach((t, i) => o.push(T(x, y0 + i * 24, fit(t, 18, w, { weight: 600 }), { size: 18, w: 600 })));
     return o.join('');
   }
   const gp = gap && Number.isFinite(gap.px) ? gap.px : null;
@@ -636,7 +717,7 @@ function chartSvg(c, x, y, w, h, { fill = 'raster', unit = '', lw = 3, labels = 
     o.push(`<line x1="${mx}" y1="${y + 14}" x2="${mx}" y2="${y + ph}" stroke="${K}" stroke-width="1.5" stroke-dasharray="3 3" shape-rendering="crispEdges"/>`);
     const tw = textWidth(m.t, 12, { weight: 600 });
     const tx = Math.max(x, Math.min(x + cw - tw, mx - tw / 2));
-    o.push(R(tx - 2, y, tw + 4, 13, { fill: WH }), T(tx, y + 11, m.t, { size: 12, w: 600 }));
+    o.push(R(tx - 2, y, tw + 4, effSize(12) + 2, { fill: WH }), T(tx, y + effSize(12) - 3, m.t, { size: 12, w: 600 }));
   }
   if (main.length > 1) o.push(`${halo(pts, lw, mode)}<polyline points="${pts.join(' ')}" fill="none" stroke="${K}" stroke-width="${lw}" stroke-linejoin="round" stroke-linecap="round" shape-rendering="crispEdges"/>`);
   // außerbörslich (Abend-/Wochenendhandel): dünn gepunktet, ab dem letzten Punkt der Sitzung
@@ -659,11 +740,12 @@ function chartSvg(c, x, y, w, h, { fill = 'raster', unit = '', lw = 3, labels = 
   if (c.since) {
     const txt = `Verlauf ab ${c.since}`;
     const room = X(0) - x - 4;
-    const fits = [[txt, 13], [txt, 12], [`ab ${c.since}`, 13]].map(([t, z]) => ({ t, z, w: textWidth(t, z, { weight: 600 }) })).find((f) => f.w <= room);
+    const fz = effSize(13);
+    const fits = [[txt, 13], [`ab ${c.since}`, 13]].map(([t, z]) => ({ t, z, w: textWidth(t, z, { weight: 600 }) })).find((f) => f.w <= room);
     if (fits) {
       const tx = x + Math.max(0, (room - fits.w) / 2);
-      o.push(R(tx - 2, y + ph / 2 - 8, fits.w + 4, 17, { fill: WH }), T(tx, y + ph / 2 + 5, fits.t, { size: fits.z, w: 600, c: D }));
-    } else o.push(R(x, y + 1, textWidth(txt, 12, { weight: 600 }) + 4, 15, { fill: WH }), T(x + 2, y + 12, txt, { size: 12, w: 600, c: D }));
+      o.push(R(tx - 2, y + ph / 2 - fz / 2 - 2, fits.w + 4, fz + 4, { fill: WH }), T(tx, y + ph / 2 + fz * 0.36, fits.t, { size: fits.z, w: 600 }));
+    } else o.push(R(x, y + 1, textWidth(txt, 13, { weight: 600 }) + 4, fz + 3, { fill: WH }), T(x + 2, y + fz - 1, txt, { size: 13, w: 600 }));
   }
   // Zeitachse: Striche und Uhrzeiten, Überlappungen fallen weg (Ränder und Schluss zuerst)
   if (axis) {
@@ -702,10 +784,10 @@ function chartSvg(c, x, y, w, h, { fill = 'raster', unit = '', lw = 3, labels = 
 function emptyBox(y, title, lines, B) {
   const o = [];
   const ls = wrap(lines, 19, CW - 40, 5);
-  const h = Math.min(B - y, 84 + ls.length * 26);
+  const h = Math.min(B - y, 84 + ls.length * lh(19, 26));
   o.push(R(PX + 1, y + 1, CW - 2, h, { stroke: D, sw: 2, r: 14 }));
   o.push(T(PX + 20, y + 48, fit(title, 26, CW - 40, { family: 'Inter Display', weight: 700 }), { size: 26, w: 700, fam: 'Inter Display' }));
-  ls.forEach((l, i) => o.push(T(PX + 20, y + 84 + i * 26, l, { size: 19, c: D })));
+  ls.forEach((l, i) => o.push(T(PX + 20, y + 84 + i * lh(19, 26), l, { size: 19, c: D })));
   return o.join('');
 }
 
@@ -743,14 +825,14 @@ function svgKurse(d, B0) {
     o.push(T(PX, y + 28, it.sym, { size: 25, w: 700 }));
     const price = money(it.px, it.unit);
     const pw = textWidth(price, 25, { weight: 700 });
-    const bd = PX + sw + 10 + 70 < RX - pw - 16 ? badge(PX + sw + 10, y + 9, it.held) : { svg: '', w: 0 };
+    const bd = PX + sw + 10 + 70 < RX - pw - 16 ? badge(PX + sw + 10, y + 7, it.held) : { svg: '', w: 0 };
     o.push(bd.svg);
     o.push(T(RX, y + 28, price, { size: 25, w: 700, a: 'end' }));
-    const dl = it.ch === null ? { svg: '', w: 0 } : delta(RX, y + 51, it.ch, pct(it.ch), 19, { a: 'end' });
+    const dl = it.ch === null || (it.tag && flat(it.ch)) ? { svg: '', w: 0 } : delta(RX, y + 51, it.ch, pct(it.ch), 19, { a: 'end' });
     o.push(dl.svg);
     const tw = it.tag ? textWidth(it.tag, 15, { weight: 600 }) + 8 : 0;
     if (it.tag) o.push(T(RX - dl.w - (dl.w ? 8 : 0), y + 51, it.tag, { size: 15, w: 600, c: D, a: 'end' }));
-    o.push(T(PX, y + 51, fit(it.name, 17, CW - dl.w - tw - 24), { size: 17, c: D }));
+    if (minFont() < 20) o.push(T(PX, y + 51, fit(it.name, 17, CW - dl.w - tw - 24), { size: 17, c: D }));
     // darunter eine ausgeschriebene Zeile: voraussichtliche Eröffnung bzw. Schluss neben dem außerbörslichen Kurs
     const sub = firstFit(it.subs, 16, CW);
     const subH = sub ? 21 : 0;
@@ -898,7 +980,7 @@ function svgAbendhandel(d, B) {
   y += 10;
   if (!d.rows.length) {
     o.push(Ln(PX, y, RX, y, D, 1));
-    wrap('Noch nichts im Depot oder auf der Merkliste (Krypto handelt ohnehin rund um die Uhr).', 18, CW, 3).forEach((l, i) => o.push(T(PX, y + 32 + i * 25, l, { size: 18, c: D })));
+    wrap('Noch nichts im Depot oder auf der Merkliste (Krypto handelt ohnehin rund um die Uhr).', 18, CW, 3).forEach((l, i) => o.push(T(PX, y + 32 + i * lh(18, 25), l, { size: 18, c: D })));
     return o.join('');
   }
   const rh = 78;
@@ -915,7 +997,7 @@ function svgAbendhandel(d, B) {
     o.push(T(RX, y + 27, main, { size: 21, w: 700, a: 'end' }));
     // Zeile 2: Veränderung (außerbörslich zum Schluss, sonst Handelstag); links Schluss mit Uhrzeit bzw. Name
     const chv = it.ah ? it.ah.ch : it.ch;
-    const dl = chv !== null ? delta(RX, y + 51, chv, pct(chv), 18, { a: 'end' }) : { svg: '', w: 0 };
+    const dl = chv !== null && !flat(chv) ? delta(RX, y + 51, chv, pct(chv), 18, { a: 'end' }) : { svg: '', w: 0 };
     o.push(dl.svg);
     const l2 = it.ah ? `Schluss ${money(it.close, it.unit)} (${pct(it.ch)})${it.ah.at ? ` · zuletzt ${it.ah.at}` : ''}` : it.name;
     o.push(T(PX, y + 51, fit(l2, 16, CW - dl.w - 16, { weight: it.ah ? 600 : 400 }), { size: 16, w: it.ah ? 600 : 400, c: it.ah ? K : D }));
@@ -932,7 +1014,7 @@ function svgAbendhandel(d, B) {
   o.push(Ln(PX, y, RX, y, D, 1));
   if (y + 30 <= B) {
     wrap('Eröffnung vorauss. = Indikation zur Eröffnung (Mitte des Market Makers). Außerbörsliche Kurse zählen nicht für Index und Stopps.', 15, CW, 2)
-      .forEach((l, i) => { if (y + 26 + i * 20 <= B) o.push(T(PX, y + 26 + i * 20, l, { size: 15, c: D })); });
+      .forEach((l, i) => { if (y + 26 + i * 20 <= B) o.push(T(PX, y + 26 + i * lh(15, 20), l, { size: 15, c: D })); });
   }
   return o.join('');
 }

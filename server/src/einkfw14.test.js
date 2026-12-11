@@ -22,6 +22,7 @@ const dev = await import('./eink/devices.js');
 const { Devices, configHeader, parseHave, parseNets, profWindow, profPage, favPage, wifiWireKey, PROF_DEFAULT, WIFI_TTL_MS } = dev;
 const { addNote } = await import('./eink/notes.js');
 const { subsOn, subCount, SUB_MAX } = await import('./eink/subpages.js');
+const { setViewPrefs } = await import('./eink/livepages.js');
 await import('./diagsections.js');
 const { buildDiagnose } = await import('./diagnose.js');
 
@@ -47,6 +48,7 @@ async function setup({ fw = '1.4.0', server = null } = {}) {
   const d = dv.verify(key).device;
   dv.report(d, { battery: '80', fw });
   dv.setPrefs(p, { night: 'aus' });   // unabhängig von der Uhrzeit des Testlaufs (sonst käme abends das Nachtbild)
+  setViewPrefs(g, p, { skip: false });   // feste Seitenzahl: leere Seiten (Merkliste) nicht überspringen
   const sent = [];
   const orig = g.social.notify.bind(g.social);
   g.social.notify = (pid, n) => { sent.push({ pid, ...n }); return orig(pid, n); };
@@ -56,7 +58,7 @@ const syms = (g, n) => [...g.stocks.values()].filter((s) => !s.delisted && s.kin
 
 test('Unterseiten: Vorgaben, Kopfzeilen nur ab 1.4.0, eigene Bilder je Eintrag, Sammelabruf mit subs=1', async () => {
   const { g, dv, d, p } = await setup();
-  assert.deepEqual(subsOn(p), { kurse: true, merkliste: false, boersennews: true, benachrichtigungen: true, zeitung: true, steckbrief: true }, 'Merkliste ab Werk aus');
+  assert.deepEqual(subsOn(p), { kurse: true, merkliste: false, boersennews: true, benachrichtigungen: true, zeitung: true, steckbrief: true, depotdetail: true }, 'Merkliste ab Werk aus');
   p.watch = syms(g, 6);
   dv.setPrefs(p, { pages: ['markt', 'kurse', 'merkliste', 'benachrichtigungen'] });
   const o = dv.frame(d, p, { page: 2, fmt: 'bw' });

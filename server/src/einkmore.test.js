@@ -89,14 +89,19 @@ test('Alle neuen Seiten: voll, leer, mit Band und QR – passt über die Fußzei
   }
 });
 
-test('Depot im Detail: größte Positionen zuerst, Rest als „+N weitere“, Bargeld und Gesamt', async () => {
+test('Depot im Detail: größte Positionen zuerst, weitere auf Folgeseiten, Bargeld und Gesamt', async () => {
   const { g, p, e } = await setup();
   const d = buildModel(g, p, 'depotdetail', {}).data;
   assert.equal(d.total, 16);
-  assert.ok(d.rows.length <= DEPOT_ROWS && d.rows.length >= 6);
+  assert.equal(d.rows.length, DEPOT_ROWS);
+  assert.deepEqual(d.part, { k: 1, n: 3 }, '16 Positionen: drei Seiten zu je 6');
   const val = (r) => Math.abs(r.qty * r.px);
   for (let i = 1; i < d.rows.length; i++) assert.ok(val(d.rows[i - 1]) >= val(d.rows[i]) - 0.01, 'absteigend nach Wert');
-  assert.ok(d.tail && d.tail.n === d.total - d.rows.length, 'Rest gezählt');
+  assert.equal(d.tail, null, 'kein Rest: alles auf Folgeseiten erreichbar');
+  const p3 = buildModel(g, p, 'depotdetail', { part: 3 }).data;
+  assert.equal(p3.rows.length, 16 - 2 * DEPOT_ROWS);
+  assert.equal(p3.from, 2 * DEPOT_ROWS + 1);
+  assert.ok(val(d.rows.at(-1)) >= val(p3.rows[0]) - 0.01, 'Folgeseiten setzen die Reihenfolge fort');
   assert.equal(d.cash, Math.round(g.portfolio(p).cash));
   assert.equal(d.equity, Math.round(g.portfolio(p).equity));
   for (const r of d.rows) assert.ok(r.w > 0 && r.w <= 1, 'Anteil am Depot');

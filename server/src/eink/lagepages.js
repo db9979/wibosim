@@ -14,7 +14,8 @@ import { tzParts } from '../calendar.js';
 import { fit, wrap, textWidth } from './fontmetrics.js';
 import { moodWord, trendWord } from '../popvoice.js';
 import { dayChangePct } from '../offex.js';
-import { K, D, L, WH, PX, RX, CW, num, pct, wd, hm, sgn, T, R, Ln, delta } from './pages.js';
+import { K, D, L, WH, PX, RX, CW, num, pct, flat, wd, hm, sgn, T, R, Ln, delta, lh } from './pages.js';
+import { minFont } from './textstyle.js';
 
 const r1 = (x) => (Number.isFinite(x) ? Math.round(x * 10) / 10 : null);
 const r2 = (x) => (Number.isFinite(x) ? Math.round(x * 100) / 100 : null);
@@ -78,7 +79,7 @@ function svgPolitik(d, B) {
   // Regierung
   o.push(R(PX, y, CW, 64, { fill: K, r: 10 }));
   if (d.gov) {
-    o.push(T(PX + 16, y + 26, 'REGIERUNG', { size: 13, w: 700, c: L, ls: 1.2 }));
+    o.push(T(PX + 16, y + 25, 'REGIERUNG', { size: 13, w: 700, c: L, ls: 0.6 }));
     o.push(T(RX - 16, y + 26, `${d.gov.seats} von ${d.gov.total} Sitzen`, { size: 15, w: 600, c: L, a: 'end' }));
     o.push(T(PX + 16, y + 52, fit(`${d.gov.parties.join(' + ')}${d.gov.head ? ` · ${d.gov.head}` : ''}`, 21, CW - 32, { weight: 700 }), { size: 21, w: 700, c: WH }));
   } else o.push(T(PX + 16, y + 40, 'Keine Regierung im Amt', { size: 21, w: 700, c: WH }));
@@ -89,7 +90,7 @@ function svgPolitik(d, B) {
   y += 8;
   const SW = 64, VW = 78, BX = PX + SW, BW = CW - SW - VW;
   const max = Math.max(30, ...d.polls.rows.map((r) => r.pct));
-  const rowH = 25;
+  const rowH = 26;
   if (!d.polls.rows.length) { o.push(T(PX, y + 22, 'Noch keine Umfrage veröffentlicht.', { size: 18, c: D })); y += 32; }
   for (const r of d.polls.rows) {
     const w = Math.max(3, (r.pct / max) * BW);
@@ -101,8 +102,8 @@ function svgPolitik(d, B) {
   if (d.polls.rows.length) {
     const tx = BX + (d.polls.threshold / max) * BW;
     o.push(Ln(tx, y - rowH * d.polls.rows.length, tx, y - 2, D, 1.5, '3 3'));
-    o.push(T(tx + 4, y + 12, `${num(d.polls.threshold, 0)}-%-Hürde`, { size: 12, c: D }));
-    y += 16;
+    o.push(T(Math.min(tx + 4, RX - textWidth(`${num(d.polls.threshold, 0)}-%-Hürde`, 17, { weight: 600 })), y + 16, `${num(d.polls.threshold, 0)}-%-Hürde`, { size: 17, w: 600 }));
+    y += 20;
   }
   // Termine
   y += 14;
@@ -126,13 +127,14 @@ function svgPolitik(d, B) {
     o.push(T(PX, y, 'STIMMUNG IM VOLK', { size: 13, w: 700, c: D, ls: 1 }));
     if (d.mood.climate !== null) o.push(T(RX, y, `Konsumklima ${d.mood.climate}`, { size: 13, w: 600, c: D, a: 'end' }));
     y += 4;
+    // je Gruppe: Name, Wert, Stimmungswort; die Richtung nur, wenn sie sich bewegt („kaum verändert“ entfällt)
     for (const gr of d.mood.groups) {
-      if (y + 24 > B) break;
-      o.push(T(PX, y + 19, fit(gr.name, 16, 200, { weight: 600 }), { size: 16, w: 600 }));
-      o.push(T(PX + 236, y + 19, String(gr.mood), { size: 16, w: 700, a: 'end' }));
-      const word = `${gr.word} · ${gr.trend}`;
-      o.push(T(PX + 248, y + 19, fit(word, 15, CW - 248), { size: 15, c: gr.dir ? K : D, w: gr.dir ? 600 : 400 }));
-      y += 23;
+      if (y + 26 > B) break;
+      o.push(T(PX, y + 21, fit(gr.name, 17, 210, { weight: 600 }), { size: 17, w: 600 }));
+      o.push(T(PX + 250, y + 21, String(gr.mood), { size: 17, w: 700, a: 'end' }));
+      const word = gr.dir ? `${gr.word} · ${gr.trend}` : gr.word;
+      o.push(T(PX + 262, y + 21, fit(word, 17, CW - 262, { weight: gr.dir ? 700 : 600 }), { size: 17, w: gr.dir ? 700 : 600 }));
+      y += 25;
     }
   }
   // Reportage (Auszug)
@@ -143,8 +145,8 @@ function svgPolitik(d, B) {
     o.push(T(PX, y, fit(d.rep.title.toUpperCase(), 13, CW, { weight: 700 }), { size: 13, w: 700, c: D, ls: 1 }));
     const n = Math.max(1, Math.min(3, Math.floor((B - y - (d.rep.who ? 22 : 4)) / 22)));
     const ls = wrap(d.rep.text, 17, CW, n);
-    ls.forEach((l, i) => o.push(T(PX, y + 22 + i * 22, l, { size: 17 })));
-    y += 22 + ls.length * 22;
+    ls.forEach((l, i) => o.push(T(PX, y + 22 + i * lh(17, 22), l, { size: 17 })));
+    y += 22 + ls.length * lh(17, 22);
     if (d.rep.who && y + 18 <= B) o.push(T(PX, y + 4, fit(`– ${d.rep.who}`, 14, CW), { size: 14, c: D }));
   }
   return o.join('');
@@ -222,49 +224,54 @@ function svgKonjunktur(d, B) {
   const tiles = [
     { k: 'Inflation', v: Number.isFinite(d.macro.infl) ? `${num(d.macro.infl, 1)} %` : '–', s: Number.isFinite(d.macro.target) ? `Ziel ${num(d.macro.target, 1)} %` : '' },
     { k: 'Wachstum', v: Number.isFinite(d.macro.gdp) ? `${sgn(d.macro.gdp, 1)} %` : '–', s: d.macro.lage ? `Lage: ${d.macro.lage}` : '' },
-    { k: 'Arbeitslos', v: Number.isFinite(d.macro.unemp) ? `${num(d.macro.unemp, 1)} %` : '–', s: Number.isFinite(d.macro.pmi) ? `Einkaufsmanager ${num(d.macro.pmi, 1)}` : '' },
+    { k: 'Arbeitslos', v: Number.isFinite(d.macro.unemp) ? `${num(d.macro.unemp, 1)} %` : '–', s: Number.isFinite(d.macro.pmi) ? `Einkaufsm. ${num(d.macro.pmi, 1)}` : '' },
   ];
   const tw = (CW - 2 * 10) / 3;
   tiles.forEach((t, i) => {
     const x = PX + i * (tw + 10);
-    o.push(R(x + 1, y + 1, tw - 2, 78, { stroke: K, sw: 2, r: 8 }));
-    o.push(T(x + 12, y + 22, t.k.toUpperCase(), { size: 12, w: 700, c: D, ls: 1 }));
-    o.push(T(x + 12, y + 52, t.v, { size: 26, w: 700, fam: 'Inter Display' }));
-    if (t.s) o.push(T(x + 12, y + 70, fit(t.s, 13, tw - 20), { size: 13, c: D }));
+    o.push(R(x + 1, y + 1, tw - 2, 92, { stroke: K, sw: 2, r: 8 }));
+    o.push(T(x + 12, y + 22, fit(t.k.toUpperCase(), 17, tw - 20, { weight: 700 }), { size: 17, w: 700 }));
+    o.push(T(x + 12, y + 55, fit(t.v, 26, tw - 20, { family: 'Inter Display', weight: 700 }), { size: 26, w: 700, fam: 'Inter Display' }));
+    if (t.s) o.push(T(x + 12, y + 80, fit(t.s, 17, tw - 20), { size: 17 }));
   });
-  y += 78 + 22;
+  y += 92 + 26;
   // Energie: Strom und Gas als Wochenlinie
-  o.push(T(PX, y, 'ENERGIE · WOCHE', { size: 13, w: 700, c: D, ls: 1 }));
-  if (d.energyIdx !== null) o.push(T(RX, y, `Energieindex ${num(d.energyIdx, 1)} (100 = normal)`, { size: 13, c: D, a: 'end' }));
+  o.push(T(PX, y, 'ENERGIE · WOCHE', { size: 13, w: 700, c: D, ls: 0.6 }));
+  if (d.energyIdx !== null) o.push(T(RX, y, `Energieindex ${num(d.energyIdx, 1)}`, { size: 13, c: D, a: 'end' }));
   y += 8;
   const bw = (CW - 12) / 2, bh = 118;
   const box = (x, title, val, sub, line, none) => {
     o.push(R(x + 1, y + 1, bw - 2, bh - 2, { stroke: D, sw: 1.5, r: 8 }));
-    o.push(T(x + 12, y + 22, title, { size: 14, w: 700 }));
-    o.push(T(x + 12, y + 50, val, { size: 22, w: 700, fam: 'Inter Display' }));
-    if (sub) o.push(T(x + bw - 12, y + 50, fit(sub, 14, bw - 24 - textWidth(val, 22, { weight: 700, family: 'Inter Display' }) - 8, { weight: 600 }), { size: 14, w: 600, a: 'end' }));
-    if (!spark(o, line, x + 14, y + 62, bw - 28, 42)) o.push(T(x + 12, y + 88, none, { size: 14, c: D }));
+    o.push(T(x + 12, y + 23, fit(title, 17, bw - 24, { weight: 700 }), { size: 17, w: 700 }));
+    o.push(T(x + 12, y + 52, val, { size: 22, w: 700, fam: 'Inter Display' }));
+    // Zusatz rechts vom Wert: die längste Fassung, die passt (sub: Text oder Liste von lang nach kurz)
+    const room = bw - 22 - textWidth(val, 22, { weight: 700, family: 'Inter Display' }) - 6;
+    const subs = [].concat(sub || []);
+    const st = subs.find((t) => textWidth(t, 17, { weight: 600 }) <= room) ?? (subs.length ? fit(subs.at(-1), 17, room, { weight: 600 }) : '');
+    if (st) o.push(T(x + bw - 10, y + 52, st, { size: 17, w: 600, a: 'end' }));
+    if (!spark(o, line, x + 14, y + 66, bw - 28, 38)) wrap(none, 17, bw - 24, 2).forEach((l, i) => o.push(T(x + 12, y + 80 + i * lh(17, 21), l, { size: 17 })));
   };
   const pw = d.power;
-  box(PX, 'Strom (€/MWh)', pw ? num(pw.now, 1) : '–', pw && Number.isFinite(pw.dev) ? `${sgn(pw.dev, 0)} % zum Normal` : '', pw?.line ?? [], pw ? 'Noch kein Wochenverlauf' : 'Keine aktuellen Stromdaten');
+  box(PX, 'Strom (€/MWh)', pw ? num(pw.now, 1) : '–', pw && Number.isFinite(pw.dev) ? [`${sgn(pw.dev, 0)} % zum Normal`, `${sgn(pw.dev, 0)} % zu normal`, `${sgn(pw.dev, 0)} %`] : '', pw?.line ?? [], pw ? 'Noch kein Wochenverlauf' : 'Keine aktuellen Stromdaten');
   const gs = d.gas;
-  box(PX + bw + 12, 'Gas (€/MWh)', gs ? num(gs.now, 2) : '–', gs && Number.isFinite(gs.week) ? `${sgn(gs.week, 1)} % Woche` : '', gs?.line ?? [], gs ? 'Noch kein Wochenverlauf' : 'Kein Gaskurs');
+  box(PX + bw + 12, 'Gas (€/MWh)', gs ? num(gs.now, 2) : '–', gs && Number.isFinite(gs.week) ? [`${sgn(gs.week, 1)} % Woche`, `${sgn(gs.week, 1)} %`] : '', gs?.line ?? [], gs ? 'Noch kein Wochenverlauf' : 'Kein Gaskurs');
   y += bh + 6;
-  if (d.storage) { o.push(T(PX, y + 16, fit(`Gasspeicher ${num(d.storage.now, 1)} % · ${(d.storage.label || 'üblich').replace(/\s*\(.*\)$/, '')} ${num(d.storage.ref, 1)} %`, 15, CW), { size: 15, c: D })); y += 22; }
+  if (d.storage) { o.push(T(PX, y + 16, fit(`Gasspeicher ${num(d.storage.now, 1)} % · ${(d.storage.label || 'üblich').replace(/\s*\(.*\)$/, '')} ${num(d.storage.ref, 1)} %`, 17, CW), { size: 17 })); y += 24; }
   // Rohstoffe
   y += 14;
   o.push(Ln(PX, y, RX, y, K, 2));
   y += 22;
-  o.push(T(PX, y, 'ROHSTOFFE · HEUTE', { size: 13, w: 700, c: D, ls: 1 }));
+  o.push(T(PX, y, 'ROHSTOFFE · HEUTE', { size: 13, w: 700, c: D, ls: 0.6 }));
   y += 4;
   if (!d.assets.length) { o.push(T(PX, y + 24, 'Keine Rohstoffe gelistet.', { size: 17, c: D })); return o.join(''); }
   for (const a of d.assets) {
     if (y + 34 > B) break;
-    const dl = delta(RX, y + 26, a.ch, pct(a.ch), 18, { a: 'end' });
+    // unverändert („±0,00 %“, etwa vor dem ersten Handel des Tages): nur der Preis
+    const dl = flat(a.ch) || !Number.isFinite(a.ch) ? { svg: '', w: 0 } : delta(RX, y + 26, a.ch, pct(a.ch), 18, { a: 'end' });
     const price = `${num(a.last, 2)} €`;
     const prw = textWidth(price, 19, { weight: 700 });
     o.push(T(PX, y + 26, a.sym, { size: 19, w: 700 }));
-    o.push(T(PX + 70, y + 26, fit(a.name, 16, CW - 70 - dl.w - prw - 36), { size: 16, c: D }));
+    if (minFont() < 20) o.push(T(PX + 70, y + 26, fit(a.name, 16, CW - 70 - dl.w - prw - 36), { size: 16, c: D }));
     o.push(T(RX - dl.w - 16, y + 26, price, { size: 19, w: 700, a: 'end' }));
     o.push(dl.svg);
     o.push(Ln(PX, y + 36, RX, y + 36, L, 1));
