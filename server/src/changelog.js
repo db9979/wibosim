@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.133.0', date: '2026-12-11', title: 'Politik aufgeräumt', items: [
+    { type: 'besser', text: 'Politik: oben eine Übersicht mit Regierung und Sitzen, laufender Abstimmung (Countdown, Markterwartung, deine Stimme), Wahl oder Misstrauensvotum, Stimmung im Volk und Haushalt – ein Klick springt zur passenden Karte.' },
+    { type: 'besser', text: 'Abstimmung: Titel, „Betrifft dein Depot“, Markterwartung und Spielerstimmen nebeneinander, darunter gleich Ja/Nein. Wirkung, Reden, Ausschussbericht und Interessenregister klappst du bei Bedarf auf; die laufende Abstimmung steht nicht mehr doppelt in der Vorgangsliste.' },
+    { type: 'besser', text: 'Bevölkerung, Parteien & Wahl und Haushalt kompakter: eine Zeile je Gruppe, lange Listen gekürzt mit „Alle anzeigen“, Regierungserklärung, Kabinett, Wahlergebnis, Parteigründung und Haushaltstabellen zum Aufklappen.' },
+    { type: 'besser', text: 'Auf dem Handy: Reiter in einem Raster statt zwei Zeilen, Tabellen als Karten, kein seitliches Scrollen und alle Knöpfe groß genug.' },
+  ] },
   { version: '0.132.0', date: '2026-12-11', title: 'Infomonitor: größere Schrift, aufgeräumte Seiten, Firmware 1.7.0', items: [
     { type: 'besser', text: 'Infomonitor: Kein Text ist mehr kleiner als 17 Pixel; kleine Schrift ist halbfett, schwarz und ohne graue Kanten gezeichnet und dadurch deutlich schärfer.' },
     { type: 'neu', text: 'Infomonitor: Einstellung „Schriftgröße“ (Normal, Groß, Sehr groß). Bei großer Schrift fallen Nebenspalten wie Einstand, Anteil und Firmennamen weg.' },
