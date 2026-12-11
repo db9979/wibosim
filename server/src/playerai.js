@@ -202,7 +202,7 @@ export class PlayerAi {
     if (!p || p.rival || p.banned) return null;
     const f = this.weekFacts(p, recap, since);
     const r = Number(recap.pct ?? 0);
-    const off = offRender(g, P.week, { ...f, plus: r >= 0, vorn: recap.index != null && r > recap.index }, { key: `wl|${p.id}|${recap.week ?? g.day}` })?.text;
+    const off = offRender(g, P.week, { ...f, plus: r >= 0, vorn: recap.index != null && r > recap.index }, { key: `wl|${p.id}|${recap.week ?? g.day}`, player: p.id })?.text;
     const text = off ?? this.weekTemplate(f);
     const t0 = Date.now();
     if (!g.social?.notify?.(p.id, { kind: 'weekletter', title: 'Dein Depot diese Woche', text, action: { view: 'termine' } })) return null;
@@ -559,7 +559,7 @@ export class PlayerAi {
     const ts = Date.now();
     const f = { name: p.name, erfolg: a.title, beschreibung: a.desc, datum: dateDe(ts, this.cfg.timezone), saison: g.season?.n ?? null, inhaber: r.holders, spieler: r.humans, erster: r.holders === 1 };
     const text = `Urkunde für ${p.name}: Am ${f.datum} (Saison ${f.saison}) hast du den Erfolg „${a.title}“ errungen – ${String(a.desc).replace(/\.$/, '')}. ${r.holders === 1 ? 'Du bist die oder der Erste in Wiborien, der das geschafft hat.' : `Erst ${r.holders} von ${r.humans} Spielerinnen und Spielern ist das gelungen.`}`;
-    const off = offRender(g, P.cert, f, { key: `cert|${p.id}|${achId}` })?.text;
+    const off = offRender(g, P.cert, f, { key: `cert|${p.id}|${achId}`, player: p.id })?.text;
     const cert = { id: `c-${uid(5)}`, ach: achId, title: a.title, icon: a.icon ?? null, ts, day: g.day, season: g.season?.n ?? null, holders: r.holders, humans: r.humans, text: off ?? text, by: 'vorlage' };
     p.certs = [cert, ...(p.certs ?? [])].slice(0, 30);
     g.markDirty?.(p);

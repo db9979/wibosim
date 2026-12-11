@@ -367,7 +367,7 @@ export class TradeJournal {
     this.explained ??= new Map();
     const hit = this.explained.get(p.id);
     if (hit?.key === key) return hit.text;
-    const off = offRender(this.g, 'journal.erklaerung', explainData(a, o), { key })?.text;
+    const off = offRender(this.g, 'journal.erklaerung', explainData(a, o), { key, player: p.id })?.text;
     if (!off) return explainTemplate(a, o);
     const pat = (a.patterns ?? []).filter((x) => x.id !== 'wenig');
     const text = [off, ...(pat.length ? [pat.map((x) => `${x.title}: ${x.text}`).join('\n\n')] : []), 'Diese Auswertung gilt nur für das Spiel und ist keine Anlageberatung.'].join('\n\n');

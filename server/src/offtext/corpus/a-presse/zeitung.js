@@ -4,6 +4,23 @@
 import { firmaVars, sp, ap, pk, e2 } from './bausteine.js';
 import { wuerfel, firmaBsp } from './beispiele.js';
 import { COMPANIES, SECTORS } from '../../../world.js';
+import { reiheBeispiel } from '../gemeinsam/index.js';
+import { reihenFakten } from '../../de.js';
+
+/** Gibt die Zeitreihe des WIBO-10 etwas Erzählbares her (Hoch/Tief, Serie, bester Tag seit …)? */
+const wiboFakt = (d) => {
+  if (!d.reihen?.wibo) return false;
+  const f = reihenFakten(d.reihen.wibo);
+  return !!(f.allzeitHoch || f.hochTage >= 5 || f.tiefTage >= 5 || Math.abs(f.serie) >= 3 || f.bestSeit >= 10 || f.schlechtSeit >= 10 || (f.abstandRekord <= -4 && f.hochTage < 5 && f.n >= 20));
+};
+
+/** Zeitreihe des WIBO-10 aus dem Spielstand (indices.js, Schlusskurse der Vortage) plus heutiger Stand – für v.fakten.wibo */
+const wiboReihe = (g, d) => {
+  const h = g.indices?.st?.hist?.WIBO10 ?? [];
+  const cur = Number(d.wibo?.value);
+  if (!Number.isFinite(cur) || h.length < 3) return null;
+  return { wibo: [...h.filter(([day]) => day < g.day).slice(-60).map((x) => x[1]), cur] };
+};
 
 const facts = (d, v) => `${JSON.stringify(d)} ${JSON.stringify(v.fx ?? {})} WIBO-10`;
 const SEK = Object.keys(SECTORS);
@@ -19,13 +36,14 @@ const ARTEN = ['zahlen', 'warnung', 'rating', 'ausfall', 'rueckzug', 'fusion', '
 const marktVars = (d) => {
   const c = Number(d.wibo?.change) || 0;
   const up = d.breite?.up ?? 0, down = d.breite?.down ?? 0;
-  return { l: laune(c), auf: c > 0, breiteDa: !!d.breite, mehrUp: up > down * 1.5, mehrDown: down > up * 1.5,
+  return { l: laune(c), auf: c > 0, breiteDa: !!d.breite, wiboFakt: wiboFakt(d), mehrUp: up > down * 1.5, mehrDown: down > up * 1.5, anteilUp: up + down ? up / (up + down) : 0,
+    breiteWort: up + down >= 8 && up && down,
     fx: { w: pk(d.wibo?.value), c: sp(c), a: ap(c), bc: d.best ? sp(d.best.change) : '', wc: d.worst ? sp(d.worst.change) : '' } };
 };
 const aenderung = (d) => d.one([d.num(-3.5, -1.5), d.num(-1.4, -0.3), d.num(-0.29, 0.29), d.num(0.3, 1.4), d.num(1.5, 3.5)]);
 // Index und Marktbreite als Satzbausteine; werden in mehrere Zwecke eingemischt
 const MARKT = {
-  idx_breite: ['<idx>; <breite>.', '<idx> – <breite>.', '<idx>, <breite_und>.'],
+  idx_breite: ['<idx>; <breite>.', '<idx> – <breite>.', '<idx>, <breite_und>.', { if: 'breiteWort', t: '<idx>; <breite_anteil>.' }],
   idx: [
     'Der [Leitindex WIBO-10|WIBO-10|Leitindex] [schloss|beendete den Handel|ging aus dem Handel|verabschiedete sich] [bei|mit] {fx.w} Punkten ({fx.c})',
     '[Zum Handelsschluss|Am Abend|Nach dem Schlussgong|Zum Feierabend|Bei Handelsende] [stand|notierte|lag] der WIBO-10 bei {fx.w} Punkten, <wort>',
@@ -46,6 +64,24 @@ const MARKT = {
     { if: 'mehrUp', t: ['[die Käufer waren klar in der Überzahl|die Gewinner dominierten|das Bild war freundlich|die Stimmung war gut] mit {breite.up} [Werten im Plus|Gewinnern|steigenden Titeln] gegen {breite.down} [im Minus|Verlierer|fallende]', 'auf {breite.down} [Verlierer|fallende Werte|Titel im Minus] kamen {breite.up} [Gewinner|steigende Werte|Titel im Plus]'] },
     { if: 'mehrDown', t: ['[die Verkäufer waren klar in der Überzahl|die Verlierer dominierten|das Bild war trüb|die Stimmung war gedrückt] mit {breite.down} [Werten im Minus|Verlierern|fallenden Titeln] gegen {breite.up} [im Plus|Gewinner|steigende]', 'auf {breite.up} [Gewinner|steigende Werte|Titel im Plus] kamen {breite.down} [Verlierer|fallende Werte|Titel im Minus]'] },
     { if: '!mehrUp & !mehrDown', t: ['[Gewinner und Verlierer hielten sich ungefähr die Waage|das Feld war geteilt|das Bild war gemischt|kein Lager setzte sich durch] mit {breite.up} [Werten im Plus|Gewinnern] und {breite.down} [im Minus|Verlierern]'] },
+  ],
+  // Zahlen erzählen: Anteil der Gewinner in Worten (de.js anteilWort), im Wechsel mit den genauen Zahlen
+  breite_anteil: [
+    '[{anteilUp|anteil} der Werte|{anteilUp|anteil} aller Titel] [schloss im Plus|legte zu|ging mit Gewinn aus dem Handel] ({breite.up} Gewinner, {breite.down} Verlierer)',
+    '[unter den Aktien|auf dem Kurszettel] [stand|lag] {anteilUp|anteil} im Plus – {breite.up} [Gewinner|steigende Werte] gegen {breite.down} [Verlierer|fallende]',
+  ],
+  // Einordnung aus der Zeitreihe (v.fakten.wibo): Hoch/Tief seit …, Serie, bester Tag seit …, Abstand zum Höchststand
+  fakt_vor: [{ w: 3, t: '' }, 'Zur Einordnung:', 'Ein Blick auf die Reihe zeigt:', 'Im Rückblick:', 'Bemerkenswert:', 'Für die Statistik:', 'Nebenbei:', 'Auffällig:', 'Wer zurückblättert, sieht:'],
+  wibo_fakt: [{ if: 'wiboFakt', t: '<fakt_vor> <wibo_fakt1>' }],
+  wibo_fakt1: [
+    { if: 'fakten.wibo.allzeitHoch', t: ['[Damit steht der WIBO-10 so hoch wie nie in den vorliegenden Daten|Es ist der höchste Stand der ganzen Reihe|Ein neuer Höchststand für den Leitindex].'] },
+    { if: 'fakten.wibo.hochTage>=5 & !fakten.wibo.allzeitHoch', t: ['[Höher stand der Leitindex zuletzt vor {fakten.wibo.hochTage|tage}|Es ist der höchste Stand seit {fakten.wibo.hochTage|tage}|So hoch war der WIBO-10 seit {fakten.wibo.hochTage|tage} nicht mehr].'] },
+    { if: 'fakten.wibo.tiefTage>=5', t: ['[Tiefer stand der Leitindex zuletzt vor {fakten.wibo.tiefTage|tage}|Es ist der tiefste Stand seit {fakten.wibo.tiefTage|tage}|So niedrig war der WIBO-10 seit {fakten.wibo.tiefTage|tage} nicht mehr].'] },
+    { if: 'fakten.wibo.serie>=3', t: ['[Damit legt der Index zum {fakten.wibo.serie|ordnung} Mal in Folge zu|Es ist der {fakten.wibo.serie|ordnung} Gewinntag in Folge|Die Serie hält: der {fakten.wibo.serie|ordnung} Anstieg hintereinander].'] },
+    { if: 'fakten.wibo.serie<=-3', t: ['[Damit gibt der Index zum {fakten.wibo.serie|abs|ordnung} Mal in Folge nach|Es ist der {fakten.wibo.serie|abs|ordnung} Verlusttag in Folge|Die Durststrecke dauert an: der {fakten.wibo.serie|abs|ordnung} Rückgang hintereinander].'] },
+    { if: 'fakten.wibo.bestSeit>=10', t: ['[Einen stärkeren Tag gab es zuletzt vor {fakten.wibo.bestSeit|tage}|Der beste Handelstag seit {fakten.wibo.bestSeit|tage}].'] },
+    { if: 'fakten.wibo.schlechtSeit>=10', t: ['[Einen schwächeren Tag gab es zuletzt vor {fakten.wibo.schlechtSeit|tage}|Der schwächste Handelstag seit {fakten.wibo.schlechtSeit|tage}].'] },
+    { if: 'fakten.wibo.abstandRekord<=-4 & fakten.wibo.hochTage<5 & fakten.wibo.n>=20', t: ['[Bis zum Höchststand der letzten Wochen fehlen {fakten.wibo.abstandRekord|abs|rund:%}|Vom Hoch der letzten Wochen ist der Index {fakten.wibo.abstandRekord|abs|rund:%} entfernt].'] },
   ],
   breite_und: [
     '[wobei|während] {breite.up} [Werte|Titel|Aktien] [stiegen|zulegten|im Plus schlossen] und {breite.down} [fielen|nachgaben|im Minus schlossen]',
@@ -198,9 +234,9 @@ export const ZEITUNG = {
         { if: 'l=="leicht"', t: ['WIBO-10 gibt nach', 'Leichte Verluste in Wiborien', 'Die Börse tritt etwas kürzer', 'Gewinnmitnahmen drücken den WIBO-10', 'Ein Tag mit leichten Abgaben', 'Kleine Schritte nach unten'] },
       ],
       text: [
-        '<idx_breite> [?sek:<branchen>] [?thema:<thema>]',
-        '[?thema:<thema_vorn>] <idx_breite> [?sek:<branchen>]',
-        { if: 'sek', t: '<idx_sek> <breite_satz> [?thema:<thema>]' },
+        '<idx_breite> [?60:<wibo_fakt>] [?sek:<branchen>] [?thema:<thema>]',
+        '[?thema:<thema_vorn>] <idx_breite> [?50:<wibo_fakt>] [?sek:<branchen>]',
+        { if: 'sek', t: '<idx_sek> <breite_satz> [?50:<wibo_fakt>] [?thema:<thema>]' },
       ],
       idx_sek: ['<idx>; [am besten lief es für|vorn lag|die Nase vorn hatte] {best.name} ({fx.bc}), [am schwächsten zeigte sich|hinten lag|das Nachsehen hatte] {worst.name} ({fx.wc}).'],
       breite_satz: ['<breite>.'],
@@ -215,10 +251,12 @@ export const ZEITUNG = {
       ],
       thema_vorn: ['„{thema|ohnepunkt}“ – [diese Meldung prägte den Tag|darüber sprach das Parkett|das war das Thema des Tages|damit begann das Gespräch auf dem Parkett].'],
     },
+    reihen: wiboReihe,
     beispiel(i) {
       const d = wuerfel(i, 'auf');
       const [a, b] = d.some(SEK, 2);
-      return { wibo: { value: d.num(800, 2400), change: aenderung(d) }, breite: { up: d.int(3, 50), down: d.int(3, 50) }, best: { name: sekName(a), change: d.num(0, 3) }, worst: { name: sekName(b), change: d.num(-3, 0) },
+      const w = { value: d.num(800, 2400), change: aenderung(d) };
+      return { wibo: w, reihen: { wibo: reiheBeispiel(d.r, w.value, w.change, 40) }, breite: { up: d.int(3, 50), down: d.int(3, 50) }, best: { name: sekName(a), change: d.num(0, 3) }, worst: { name: sekName(b), change: d.num(-3, 0) },
         thema: d.chance(0.6) ? `${d.one(COMPANIES).name}: ${d.one(['Vorstand bestätigt die Jahresziele', 'Gewinn je Aktie über den Erwartungen', 'Prognose gesenkt', 'neuer Großauftrag', 'Wechsel an der Spitze', 'Rückruf angekündigt'])}` : null };
     },
   },
@@ -273,13 +311,13 @@ export const ZEITUNG = {
     rules: {
       ...MARKT,
       text: [
-        { if: 'up & down', t: ['<idx_breite> <namen>[?zinsDa:<zins_anh>].', '<namen>[?zinsDa:<zins_anh>]. <idx_breite>'] },
-        { if: 'up & !down', t: '<idx_breite> <spitze>[?zinsDa:<zins_anh>].' },
-        { if: '!up & down', t: '<idx_breite> <ende>[?zinsDa:<zins_anh>].' },
-        { if: '!up & !down', t: '<idx_breite> [?zinsDa:<zins_satz>]' },
+        { if: 'up & down', t: ['<idx_breite> [?50:<wibo_fakt>] <namen>[?zinsDa:<zins_anh>].', '<namen>[?zinsDa:<zins_anh>]. <idx_breite> [?50:<wibo_fakt>]'] },
+        { if: 'up & !down', t: '<idx_breite> [?50:<wibo_fakt>] <spitze>[?zinsDa:<zins_anh>].' },
+        { if: '!up & down', t: '<idx_breite> [?50:<wibo_fakt>] <ende>[?zinsDa:<zins_anh>].' },
+        { if: '!up & !down', t: '<idx_breite> [?50:<wibo_fakt>] [?zinsDa:<zins_satz>]' },
       ],
       namen: [
-        '<spitze>, <ende>',
+        '<spitze>. <ende>',
         '[Die Spanne reichte|Das Feld reichte|Die Tagesliste reichte] von {up.name} ({fx.uc}) bis {down.name} ({fx.dc})',
         'Vorn {up.name} ({fx.uc}), hinten {down.name} ({fx.dc}) – [die Extreme des Tages|so weit lagen die Pole auseinander|das waren die Ausreißer]',
         '{down.name} ({fx.dc}) [bildete das Schlusslicht|stand am Ende der Liste|verlor am meisten], {up.name} ({fx.uc}) [führte die Gewinner an|lag vorn|war der gefragteste Titel]',
@@ -289,10 +327,12 @@ export const ZEITUNG = {
       zins_anh: ['; der Leitzins der Zentralbank liegt bei {fx.z}', '; [im Hintergrund|als Rahmen|unverändert] [gilt|steht] der Leitzins bei {fx.z}', ' – der Leitzins [liegt|steht] [weiterhin|derzeit|unverändert] bei {fx.z}'],
       zins_satz: ['Der Leitzins der Zentralbank liegt bei {fx.z}.', 'Die Zentralbank hält den Leitzins [derzeit|weiterhin|aktuell] bei {fx.z}.'],
     },
+    reihen: wiboReihe,
     beispiel(i) {
       const d = wuerfel(i, 'mkt');
       const [a, b] = d.some(COMPANIES, 2);
-      return { wibo: { value: d.num(800, 2400), change: aenderung(d) }, breite: { up: d.int(2, 50), down: d.int(2, 50) }, up: { name: a.name, change: d.num(0.2, 12) },
+      const w = { value: d.num(800, 2400), change: aenderung(d) };
+      return { wibo: w, reihen: d.chance(0.8) ? { wibo: reiheBeispiel(d.r, w.value, w.change, 40) } : undefined, breite: { up: d.int(2, 50), down: d.int(2, 50) }, up: { name: a.name, change: d.num(0.2, 12) },
         down: d.chance(0.9) ? { name: b.name, change: -d.num(0.2, 12) } : null, zins: d.chance(0.7) ? d.num(0.5, 6) : null };
     },
   },
@@ -402,6 +442,13 @@ export const ZEITUNG = {
         '[Der Leitindex WIBO-10|Der WIBO-10|Das Börsenbarometer WIBO-10] [steht nach dieser Woche|geht|verabschiedet sich] [bei {fx.w} Punkten|mit {fx.w} Punkten] [ins Wochenende|in die Pause|aus der Woche] ({fx.c} {span})',
         '[Bilanz der Woche|Wochenbilanz|Unterm Strich|Nach fünf Handelstagen]: [der WIBO-10|der Leitindex] [kommt auf {fx.w} Punkte|steht bei {fx.w} Punkten|notiert bei {fx.w} Punkten], {fx.c} {span}',
         'Mit {fx.c} {span} [geht der WIBO-10 ins Wochenende|verabschiedet sich der Leitindex ins Wochenende|endet die Börsenwoche] – [Stand|Schluss|Endstand]: {fx.w} Punkte',
+        'Zum Wochenschluss {fx.w} Punkte: So [endet|beendet] der WIBO-10 die Woche, {fx.c} {span}',
+        'Fünf Handelstage, [ein Ergebnis|eine Bilanz]: [Der WIBO-10|Der Leitindex] [schließt bei|steht bei] {fx.w} Punkten ({fx.c} {span})',
+        '[Ins Wochenende|In die Pause] [geht|startet] der WIBO-10 mit {fx.w} Punkten, {fx.c} {span}',
+        '[Zum Wochenschluss|Am Ende der Woche|Nach Börsenschluss am Freitag] [notiert|steht] der WIBO-10 bei {fx.w} Punkten ({fx.c} {span})',
+        'Die Börsenwoche ist vorbei[, und|:] der WIBO-10 [steht bei|kommt auf] {fx.w} Punkten, {fx.c} {span}',
+        '[Wer auf die Woche zurückblickt|Ein Blick zurück auf die Woche|Der Rückblick auf die Woche] [sieht|zeigt] den WIBO-10 bei {fx.w} Punkten ({fx.c} {span})',
+        'Für den WIBO-10 [stehen|bleiben] {span} {fx.c} zu Buche – [Stand|Schluss]: {fx.w} Punkte',
       ],
       gew: ['[Gewinner der Woche war|ganz vorn lag|die Woche gehörte|an der Spitze stand] {up.name} [mit {fx.uc}|({fx.uc})]', '{up.name} [war der Wert der Woche|setzte sich an die Spitze|lief allen davon] ({fx.uc})'],
       verl: ['[am meisten verlor|Schlusslicht war|das Nachsehen hatte] {down.name} ({fx.dc})', '{down.name} [erwischte eine schwache Woche|blieb weit zurück|landete am Ende der Liste] ({fx.dc})'],
@@ -522,13 +569,13 @@ export const ZEITUNG = {
         { if: '!up & !down', t: ['<ind>[?eroeffnung: – <eroeff>]. <leer>.'] },
       ],
       ind: [
-        { if: 'indDa', t: ['Die vorbörsliche Indikation sieht den WIBO-10 bei {fx.iv} Punkten ({fx.ic} zum Schluss)', '[Vor der Eröffnung|Vorbörslich|In der Vorbörse] [wird der WIBO-10 bei {fx.iv} Punkten gesehen|taxieren Händler den WIBO-10 auf {fx.iv} Punkte] ({fx.ic})', 'Die Indikation [zeigt|lautet auf|signalisiert] {fx.ic} für den WIBO-10, der damit bei {fx.iv} Punkten [stünde|läge]'] },
-        { if: '!indDa', t: ['Der WIBO-10 schloss zuletzt bei {fx.w} Punkten', '[Ausgangspunkt|Startpunkt] des Tages ist der WIBO-10 bei {fx.w} Punkten', '[Noch gibt es keine Indikation|Eine Indikation liegt noch nicht vor], zuletzt stand der WIBO-10 bei {fx.w} Punkten'] },
+        { if: 'indDa', t: ['Die vorbörsliche Indikation sieht den WIBO-10 bei {fx.iv} Punkten ({fx.ic} zum Schluss)', '[Vor der Eröffnung|Vorbörslich|In der Vorbörse] [wird der WIBO-10 bei {fx.iv} Punkten gesehen|taxieren Händler den WIBO-10 auf {fx.iv} Punkte] ({fx.ic})', 'Die Indikation [zeigt|lautet auf|signalisiert] {fx.ic} für den WIBO-10, der damit bei {fx.iv} Punkten [stünde|läge]', 'Vor dem Start [sehen Händler|taxiert die Vorbörse] den WIBO-10 bei {fx.iv} Punkten, also {fx.ic} zum Schluss', '[Für den WIBO-10|Beim WIBO-10] [deutet die Vorbörse|zeigt die Indikation] auf {fx.iv} Punkte ({fx.ic} zum Schluss)', 'Händler [rechnen|erwarten] für den WIBO-10 [mit einem Start bei|einen Start bei|eine Eröffnung bei] {fx.iv} Punkten ({fx.ic})', '[Der Blick in die Vorbörse zeigt|Ein früher Blick auf die Kurse zeigt|Die ersten Taxen zeigen] den WIBO-10 bei {fx.iv} Punkten ({fx.ic})', 'Noch vor der Glocke steht die Indikation für den WIBO-10 bei {fx.iv} Punkten ({fx.ic})', '[Frühe Kurse|Erste Kurse] sehen den WIBO-10 bei {fx.iv} Punkten, {fx.ic} zum Schluss'] },
+        { if: '!indDa', t: ['Der WIBO-10 schloss zuletzt bei {fx.w} Punkten', '[Ausgangspunkt|Startpunkt] des Tages ist der WIBO-10 bei {fx.w} Punkten', '[Noch gibt es keine Indikation|Eine Indikation liegt noch nicht vor], zuletzt stand der WIBO-10 bei {fx.w} Punkten', 'Zum letzten Schluss zeigte der WIBO-10 {fx.w} Punkte', 'Zuletzt [notierte|schloss] der WIBO-10 bei {fx.w} Punkten', 'Ohne Indikation [beginnt der Morgen|startet der Tag]; der WIBO-10 stand zuletzt bei {fx.w} Punkten'] },
       ],
       upk: ['vorbörslich gefragt ist {up.name} ({fx.uc})', '[früh gesucht|vor dem Start beliebt|mit Rückenwind unterwegs] ist {up.name} ({fx.uc})', '{up.name} [startet wohl mit Aufschlag|ist vorbörslich gesucht|zieht die ersten Käufer an] ({fx.uc})'],
       downk: ['unter Druck steht {down.name} ({fx.dc})', '[schwächer erwartet wird|mit Gegenwind unterwegs ist|vorbörslich abgegeben wird] {down.name} ({fx.dc})', '{down.name} [dürfte schwächer starten|wird vorbörslich niedriger getaxt|findet kaum Käufer] ({fx.dc})'],
       eroeff: ['die Eröffnungsauktion beginnt um {eroeffnung} Uhr', '[die Glocke läutet|der Handel beginnt|los geht es] um {eroeffnung} Uhr', '[um {eroeffnung} Uhr|ab {eroeffnung} Uhr] [beginnt die Eröffnungsauktion|wird es ernst|zählt es]'],
-      leer: ['[Auffällige Einzelwerte|Große Ausreißer|Besondere Bewegungen] [gibt es|zeigt die Vorbörse|melden die Händler] [noch nicht|bislang keine|vorerst nicht]', '[Die Händler|Das Parkett|Die Frühaufsteher] [warten|setzen|hoffen] [auf die ersten Meldungen des Tages|auf neue Impulse|auf die Eröffnung]'],
+      leer: ['[Auffällige Einzelwerte|Große Ausreißer|Besondere Bewegungen] [gibt es|zeigt die Vorbörse|melden die Händler] [noch nicht|bislang keine|vorerst nicht]', '[Die Händler warten|Das Parkett wartet|Die Frühaufsteher hoffen|Die Händler setzen] [auf die ersten Meldungen des Tages|auf neue Impulse|auf die Eröffnung]'],
     },
     beispiel(i) {
       const d = wuerfel(i, 'mor');

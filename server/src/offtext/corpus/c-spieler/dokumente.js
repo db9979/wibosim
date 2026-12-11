@@ -2,7 +2,11 @@
 // Analystenkommentar, Hauptversammlung, Konzernereignis, Rohstoffbericht, Bescheid der Börsenaufsicht.
 // Daten: die Fakten der Vorlage (fertig formatierte Zahlen wie „2,50 %“, damit die Zahlenprüfung greift) plus wenige
 // Merkmale ohne Zahl (Richtung, Lage). Ausgabe: ein Absatz („\n\n“) je offenem Abschnitt der Vorlage, gleiche Reihenfolge.
-import { person } from '../gemeinsam/index.js';
+import { person, reiheBeispiel } from '../gemeinsam/index.js';
+import { reihenFakten } from '../../de.js';
+
+/** Zahl aus einem formatierten Wert („3,2 %“, „1.234,50 €“) */
+const wert = (x) => Number(String(x ?? '').replace(/[^\d,−-]/g, '').replace('−', '-').replace(',', '.'));
 import { dice, FIRMEN, BRANCHEN, HAEUSER } from './beispiele.js';
 import { FORBID } from './forbid.js';
 
@@ -41,8 +45,9 @@ const DOKREGELN = {
   geschaefte: ['Geschäfte', 'Aufträge', 'Orders', 'Transaktionen', 'Handelsaktivitäten'],
   handelsdaten: ['der Handelsdaten', 'der Orderbücher', 'der Börsenaufzeichnungen', 'der Auftragsdaten', 'der Kursprotokolle', 'der Handelsprotokolle'],
   bestaetigt: ['bestätigte', 'erhärtete', 'stützte', 'belegte', 'untermauerte'],
-  massstab: ['Maßgeblich war', 'Als Maßstab diente', 'Verglichen wurde mit', 'Entscheidend war', 'Den Vergleich lieferte', 'Bezugspunkt war'],
-  massstabK: ['maßgeblich war', 'als Maßstab diente', 'verglichen wurde mit', 'entscheidend war', 'den Vergleich lieferte', 'Bezugspunkt war'],
+  // Maßstab samt Marktpreis: nach „mit“ steht der Marktpreis im Dativ (<marktpreis:dat>)
+  massstab: ['Maßgeblich war <marktpreis>', 'Als Maßstab diente <marktpreis>', 'Verglichen wurde mit <marktpreis:dat>', 'Entscheidend war <marktpreis>', 'Den Vergleich lieferte <marktpreis>', 'Bezugspunkt war <marktpreis>'],
+  massstabK: ['maßgeblich war <marktpreis>', 'als Maßstab diente <marktpreis>', 'verglichen wurde mit <marktpreis:dat>', 'entscheidend war <marktpreis>', 'den Vergleich lieferte <marktpreis>', 'Bezugspunkt war <marktpreis>'],
   marktpreis: ['der öffentliche Marktpreis', 'der allgemein sichtbare Marktpreis', 'der Börsenkurs', 'der öffentlich gestellte Kurs', 'der Kurs am offenen Markt'],
   zeitpunkt: ['zum Zeitpunkt der Geschäfte', 'im Moment der Geschäfte', 'zur fraglichen Zeit', 'zum Zeitpunkt der Aufträge', 'in jenem Augenblick'],
   strenger: ['wiederholte Verstöße werden strenger geahndet', 'im Wiederholungsfall drohen härtere Strafen', 'bei weiteren Verstößen wird es teurer', 'ein zweiter Fall würde deutlich schärfer bestraft', 'die Aufsicht behält das Konto im Blick', 'weitere Auffälligkeiten würden strenger verfolgt'],
@@ -56,6 +61,7 @@ const DOKREGELN = {
   verweisen: ['verweisen auf', 'nennen als Grund', 'stützen sich auf', 'begründen das mit', 'führen an'],
   studie: ['In der Studie heißt es', 'Wörtlich heißt es', 'Die Begründung', 'Zur Begründung', 'Im Kommentar steht'],
   quartalwort: ['im Quartal', 'im Berichtsquartal', 'in den drei Monaten', 'im abgelaufenen Quartal'],
+  quartalwortG: ['Im Quartal', 'Im Berichtsquartal', 'In den drei Monaten', 'Im abgelaufenen Quartal'],
   verdient: ['verdient', 'erwirtschaftet', 'erzielt', 'als Gewinn ausgewiesen'],
   gruss: ['Guten Tag und willkommen', 'Herzlich willkommen', 'Guten Tag', 'Willkommen, meine Damen und Herren', 'Danke, dass Sie sich zugeschaltet haben', 'Schön, dass Sie dabei sind'],
   telefon: ['zur Telefonkonferenz', 'zu unserem Gespräch über die Quartalszahlen', 'zur Konferenz über das Quartal', 'zur Analystenkonferenz', 'zum Quartalsgespräch'],
@@ -80,8 +86,15 @@ export const MAERKTE_DOKS = {
         einMehr: d.wolltenMehr === 1, einWeniger: d.wolltenWeniger === 1,
         iu: d.inflLage === 'ueber', iun: d.inflLage === 'unter', in: d.inflLage === 'nahe',
         gu: d.gdpLage === 'ueber', gun: d.gdpLage === 'unter', gn: d.gdpLage === 'nahe', alHoch: !!d.alHoch,
+        // Zahlen erzählen: Teuerung im Verhältnis zum Ziel, Rekord/Serie aus der Reihe der Veröffentlichungen
+        inflF: d.reihen?.inflation ? reihenFakten(d.reihen.inflation) : null,
+        zielFaktor: wert(d.inflationsziel) > 0 ? wert(d.inflation) / wert(d.inflationsziel) : null,
+        inflFakt: (() => { const f = d.reihen?.inflation ? reihenFakten(d.reihen.inflation) : null; return !!f && (f.hochTage >= 4 || f.tiefTage >= 4 || Math.abs(f.serie) >= 3); })(),
+        zielWeit: (() => { const z = wert(d.inflationsziel) > 0 ? wert(d.inflation) / wert(d.inflationsziel) : 0; return z >= 1.6 || (z > 0 && z <= 0.6); })(),
       };
     },
+    /** Veröffentlichte Teuerung der letzten Monate (world.js releaseMacro → macro.history) */
+    reihen: (g) => { const h = g.macro?.history ?? []; return h.length >= 4 ? { inflation: h.slice(-24).map((x) => x.inflation) } : null; },
     rules: {
       ...DOKREGELN,
       text: ['<erklaerung>\n\n<frage1>\n\n<antwort1>\n\n<frage2>\n\n<antwort2>\n\n<frage3>\n\n<antwort3>'],
@@ -96,15 +109,31 @@ export const MAERKTE_DOKS = {
         { if: 'in', t: ['Die Inflation liegt mit {inflation} [nahe|in der Nähe von|dicht bei|nicht weit von] unserem Ziel von {inflationsziel}', 'Mit {inflation} [ist die Teuerung|liegt der Preisauftrieb|bleibt die Inflation] [nah am|in Reichweite des|dicht am|nicht weit vom] Ziel von {inflationsziel}'] },
       ],
       gdpsatz: [
-        { if: 'gu', t: ['die Wirtschaft wächst mit {wachstum} [schneller als ihr Trend|über ihrem Trend|kräftiger als im langjährigen Mittel|zügiger als im Trend] von {trendwachstum}', 'das Wachstum von {wachstum} [übertrifft|liegt über|überholt] den Trend von {trendwachstum}[ <deutlich>|]'] },
+        { if: 'gu', t: ['die Wirtschaft wächst mit {wachstum} [schneller als ihr Trend|über ihrem Trend|kräftiger als im langjährigen Mittel|zügiger als im Trend] von {trendwachstum}', 'das Wachstum von {wachstum} [übertrifft den|liegt über dem|überholt den] Trend von {trendwachstum}[ <deutlich>|]'] },
         { if: 'gun', t: ['die Wirtschaft wächst mit {wachstum} [langsamer als ihr Trend|unter ihrem Trend|schwächer als im langjährigen Mittel|gemächlicher als im Trend] von {trendwachstum}', 'das Wachstum von {wachstum} [liegt|bleibt][ <deutlich>|] unter dem Trend von {trendwachstum}'] },
         { if: 'gn', t: ['die Wirtschaft wächst mit {wachstum} [etwa im Trend|ungefähr im Trend|in der Nähe ihres Trends|im Rahmen ihres Trends] von {trendwachstum}', 'das Wachstum von {wachstum} [entspricht etwa dem|liegt nahe am|bewegt sich um den] Trend von {trendwachstum}'] },
       ],
       eroeffnung: ['Guten Tag', 'Meine Damen und Herren', 'Willkommen zur Pressekonferenz', 'Herzlich willkommen', 'Guten Tag zusammen', 'Danke für Ihr Kommen'],
       vorweg: ['ich fasse zusammen', 'zunächst die Entscheidung', 'das Wichtigste vorweg', 'kurz zum Beschluss', 'die Nachricht des Tages', 'zum Ergebnis der Sitzung'],
+      inflfakt: [
+        { if: 'inflF.hochTage>=4', t: ['[So hoch wie jetzt war die Teuerung zuletzt vor {inflF.hochTage} Veröffentlichungen|Höher lag die Inflation seit {inflF.hochTage} Veröffentlichungen nicht].'] },
+        { if: 'inflF.tiefTage>=4', t: ['[So niedrig wie jetzt war die Teuerung zuletzt vor {inflF.tiefTage} Veröffentlichungen|Tiefer lag die Inflation seit {inflF.tiefTage} Veröffentlichungen nicht].'] },
+        { if: 'inflF.serie>=3 & inflF.hochTage<4', t: ['Die Teuerung ist zum {inflF.serie|ordnung} Mal in Folge gestiegen.'] },
+        { if: 'inflF.serie<=-3 & inflF.tiefTage<4', t: ['Die Teuerung ist zum {inflF.serie|abs|ordnung} Mal in Folge gesunken.'] },
+      ],
+      zielsatz: [
+        { if: 'zielFaktor>=1.6', t: ['Die Teuerung ist {zielFaktor|faktor:so hoch} wie unser Inflationsziel.', 'Gemessen an der Zielmarke ist die Inflation {zielFaktor|faktor:so hoch}.'] },
+        { if: 'zielFaktor<=0.6', t: ['Die Teuerung erreicht {zielFaktor|faktor:so viel} wie unser Inflationsziel.', 'Gemessen an der Zielmarke ist die Inflation {zielFaktor|faktor:so hoch}.'] },
+      ],
       erklaerung: [
-        '<eroeffnung>, <vorweg>: Der Zentralbankrat <schritt>. <inflsatz>, <gdpsatz>; [wir|der Rat|das Gremium|der Zentralbankrat] [entscheiden|bleiben dabei und entscheiden|urteilen] [weiter|auch künftig|wie bisher] von Sitzung zu Sitzung <daten>.',
-        '<eroeffnung>, <vorweg>: Der Zentralbankrat <schritt>. [Den Ausschlag gaben die Daten|Grundlage sind die jüngsten Zahlen|Maßgeblich war die Lage|Die Begründung liegt in den Zahlen]: <inflsatz>, <gdpsatz> – [wir schauen|der Blick geht|der Rat schaut] [weiter|auch künftig|wie bisher] <daten> auf jede einzelne Sitzung.',
+        '<eroeffnung>, <vorweg>: Der Zentralbankrat <schritt>.[?inflFakt: <inflfakt>] <inflsatz>, <gdpsatz>; [wir|der Rat|das Gremium|der Zentralbankrat] [entscheiden|bleiben dabei und entscheiden|urteilen] [weiter|auch künftig|wie bisher] von Sitzung zu Sitzung <daten>.',
+        '<eroeffnung>, <vorweg>: Der Zentralbankrat <schritt>.[?zielWeit: <zielsatz>] [Den Ausschlag gaben die Daten|Grundlage sind die jüngsten Zahlen|Maßgeblich war die Lage|Die Begründung liegt in den Zahlen]: <inflsatz>, <gdpsatz> – [wir schauen|der Blick geht|der Rat schaut] [weiter|auch künftig|wie bisher] <daten> auf jede einzelne Sitzung.',
+        'Der Zentralbankrat <schritt> – [das ist die Nachricht des Tages|so lautet der Beschluss|das ist das Ergebnis der Sitzung].[?inflFakt: <inflfakt>] <inflsatz>, <gdpsatz>; [wir entscheiden|der Rat entscheidet] [weiter|auch künftig] von Sitzung zu Sitzung <daten>.',
+        '[Zum Beschluss|Zur Entscheidung|Zum Ergebnis unserer Sitzung]: Der Zentralbankrat <schritt>.[?zielWeit: <zielsatz>] [Die Gründe|Zur Begründung|Der Hintergrund]: <inflsatz>, <gdpsatz>.',
+        '[Ich komme gleich zur Sache|Ohne lange Vorrede|Gleich zum Kern]: Der Zentralbankrat <schritt>.[?inflFakt: <inflfakt>] <inflsatz>, <gdpsatz> – [der Rat entscheidet|wir entscheiden] [weiter|wie bisher] von Sitzung zu Sitzung <daten>.',
+        '[Wir haben beraten|Der Rat hat getagt|Die Sitzung ist beendet], [und das Ergebnis ist klar|das Ergebnis vorweg]: Der Zentralbankrat <schritt>.[?zielWeit: <zielsatz>] [Maßgeblich waren die Daten|Den Ausschlag gaben die Zahlen]: <inflsatz>, <gdpsatz>.',
+        '[Die Zahlen zuerst|Erst die Lage, dann der Beschluss]: <inflsatz>, <gdpsatz>. [Deshalb|Vor diesem Hintergrund|Darum] der Beschluss: Der Zentralbankrat <schritt>.[?inflFakt: <inflfakt>] [Wir entscheiden|Der Rat entscheidet] [weiter|auch künftig] von Sitzung zu Sitzung <daten>.',
+        '[Der Rat hat entschieden|Die Entscheidung ist gefallen|Der Beschluss steht]: Der Zentralbankrat <schritt>.[?inflFakt: <inflfakt>] <inflsatz>, <gdpsatz> – [wir schauen|der Rat schaut] [weiter|auch künftig] <daten> auf jede Sitzung.',
       ],
       warum: ['warum hat der Rat anders entschieden', 'was hat den Rat bewogen, anders zu entscheiden', 'warum diese Überraschung', 'wie erklären Sie die Abweichung', 'weshalb sind Sie davon abgewichen', 'was sprach gegen die Erwartung'],
       umstritten: ['war sie im Rat trotzdem umstritten', 'gab es im Rat Gegenstimmen', 'wie einig war sich der Rat', 'gab es dennoch Streit am Tisch', 'wie knapp war die Abstimmung', 'gab es abweichende Stimmen'],
@@ -146,6 +175,7 @@ export const MAERKTE_DOKS = {
         inflation: pct(infl), inflationsziel: pct(2), wachstum: pct(gdp), trendwachstum: pct(1.5), arbeitslosigkeit: pct(d.num(3, 10)),
         ratsmitglieder: n, stimmenFuerEntscheidung: n - mehr - weniger, wolltenMehr: mehr, wolltenWeniger: weniger,
         dec, inflLage: lage(infl, 2), gdpLage: lage(gdp, 1.5), alHoch: d.r() < 0.4,
+        ...(d.r() < 0.7 ? { reihen: { inflation: reiheBeispiel(d.r, Number(infl.toFixed(1)), d.num(-15, 15), 12, 8).map((x) => Math.round(x * 10) / 10) } } : {}),
       };
     },
   },
@@ -213,8 +243,14 @@ export const MAERKTE_DOKS = {
       vorstand1: [
         '<gruss> <telefon> von {firma}. [Im Quartal|Im Berichtsquartal|Im abgelaufenen Quartal|In den drei Monaten] {quartal} haben wir je Aktie {gewinnJeAktie} <verdient>[?vj:, nach {gewinnVorjahr} im Vorjahresquartal][?um:, <umsatzk>]; den Ausblick für [das kommende Quartal|die nächsten drei Monate|das nächste Quartal] haben wir <ausblickwort>.',
         '<gruss>, [ich beginne mit den Zahlen|zu den Zahlen|zunächst das Wichtigste|vorweg die Eckdaten]: {firma} hat <quartalwort> {quartal} {gewinnJeAktie} je Aktie <verdient>[?vj: – im Vorjahresquartal waren es {gewinnVorjahr}][?um:; <umsatzk>]; [unseren Ausblick|die Prognose für das nächste Quartal|den Ausblick] haben wir <ausblickwort>.',
+        'Gewinn je Aktie <quartalwort> {quartal}: {gewinnJeAktie} – [mit dieser Zahl|damit] [beginnt|eröffnet] {firma} die Konferenz[?vj: – im Vorjahresquartal waren es {gewinnVorjahr}][?um:; <umsatzk>]. Den Ausblick für das nächste Quartal haben wir <ausblickwort>.',
+        '[Wir fangen|Fangen wir] [gleich|direkt] mit den Zahlen an: <quartalwortG> {quartal} hat {firma} {gewinnJeAktie} je Aktie <verdient>[?vj:, nach {gewinnVorjahr} im Vorjahresquartal][?um:; <umsatzk>]. Der Ausblick für das kommende Quartal ist <ausblickwort>.',
+        '[Das Wichtigste vorweg|Vorweg die Eckdaten|Zuerst die Eckdaten]: {firma} hat <quartalwort> {quartal} je Aktie {gewinnJeAktie} <verdient>[?vj: (Vorjahresquartal: {gewinnVorjahr})][?um:; <umsatzk>], und den Ausblick haben wir <ausblickwort>.',
+        '[Bevor wir zu Ihren Fragen kommen|Vor der Fragerunde], [die Zahlen|ein kurzer Überblick] von {firma}: <quartalwortG> {quartal} [standen|stehen] {gewinnJeAktie} je Aktie zu Buche[?vj:, nach {gewinnVorjahr} ein Jahr zuvor][?um:; <umsatzk>]. Den Ausblick haben wir <ausblickwort>.',
+        '[Danke fürs Einwählen|Danke für Ihre Zeit] – {firma} legt die Zahlen für {quartal} vor: {gewinnJeAktie} je Aktie[?vj:, nach {gewinnVorjahr} im Vorjahresquartal][?um:; <umsatzk>]. [Den Ausblick|Unsere Prognose für das nächste Quartal] haben wir <ausblickwort>.',
+        'Der Ausblick [ist|wurde] <ausblickwort> – [dazu gleich mehr|das vorweg]. <quartalwortG> {quartal} hat {firma} {gewinnJeAktie} je Aktie <verdient>[?vj:, im Vorjahresquartal waren es {gewinnVorjahr}][?um:; <umsatzk>].',
       ],
-      hausfrage: ['{h0}, eine Frage', 'Hier {h0}', '{h0} am Apparat', 'Eine Frage von {h0}', '{h0}, danke für das Wort'],
+      hausfrage: ['{h0}, eine Frage', 'Hier {h0}', '{h0} am Apparat', 'Eine Frage von {h0}', '{h0}, danke für das Wort', 'Danke, hier spricht {h0}', 'Zuerst {h0}', 'Die erste Frage kommt von {h0}', 'Am Apparat ist {h0}', 'Wir hören {h0}'],
       frage1: [
         { if: 'beat', t: ['<hausfrage>: Sie lagen {abweichung} über der Erwartung von {erwartung} – <ueberraschtK>?', '<hausfrage> – [Glückwunsch zu|Respekt für|stark:] {abweichung} über [der Erwartung|dem Konsens|den Schätzungen] von {erwartung} – <ueberraschtK>?'] },
         { if: 'miss', t: ['<hausfrage>: Sie haben die Erwartung von {erwartung} um {abweichung} verfehlt – <verfehltK>?', '<hausfrage>: {abweichung} [gegenüber der Erwartung|gegenüber dem Konsens|gegenüber den Schätzungen] von {erwartung} – <verfehltK>?'] },
@@ -226,7 +262,7 @@ export const MAERKTE_DOKS = {
         { if: 'beat', t: ['[Ganz offen|Offen gesagt|Ehrlich gesagt|Nüchtern betrachtet|Klar gesagt]: <kern> in der Branche {branche} [lief|entwickelte sich] besser als [geplant|erwartet|gedacht] – <einmalig>[, <sagt> [der Finanzvorstand|die Finanzvorständin]|].', '<kern> in der Branche {branche} [lief|trug|zog] [besser als geplant|mehr bei als geplant|stärker als gedacht], <sagt> [der Finanzvorstand|die Finanzvorständin]; <einmalig>[ bei {firma}|, auch bei {firma}|].'] },
         { if: 'miss', t: ['[Ganz offen|Offen gesagt|Ehrlich gesagt|Nüchtern betrachtet|Klar gesagt]: Das Umfeld in der Branche {branche} war [schwieriger|zäher|rauer] als [geplant|erwartet|gedacht]; <kostenK> und [berichten|informieren] [im nächsten Quartal|beim nächsten Termin|in drei Monaten] über die Fortschritte[ bei {firma}| von {firma}|].', 'Die Branche {branche} [hat uns gebremst|war zäher als geplant|hat uns Gegenwind beschert], <sagt> [der Finanzvorstand|die Finanzvorständin] von {firma}; <kostenK>[ – Rechenschaft gibt es im nächsten Quartal| – im nächsten Quartal berichten wir| – {quartal} soll die Ausnahme bleiben|].'] },
       ],
-      haus2: ['{h1}', 'Noch eine Frage von {h1}', 'Eine Frage von {h1}', 'Hier {h1}', '{h1} zum Schluss'],
+      haus2: ['{h1}', 'Noch eine Frage von {h1}', 'Eine Frage von {h1}', 'Hier {h1}', '{h1} zum Schluss', 'Zum Schluss {h1}', 'Die letzte Frage stellt {h1}', 'Weiter geht es mit {h1}', 'Jetzt {h1}', 'Als Nächstes {h1}'],
       frage2: [
         { if: 'div', t: ['<haus2>: [Wie geht es mit der Ausschüttung weiter|Bleibt es bei der Dividende|Wie sicher ist die Ausschüttung|Was planen Sie bei der Dividende|Wie verlässlich ist die Dividende][ nach {quartal}| bei {firma}| von {firma}|, gerade nach diesem Quartal]?'] },
         { if: '!div', t: ['<haus2>: [Wie belastbar ist Ihr Ausblick|Wie verlässlich ist die Prognose|Worauf stützt sich der Ausblick|Wie sicher sind Sie beim Ausblick|Was steckt hinter dem Ausblick][ nach {quartal}| für {firma}| in der Branche {branche}|, gerade nach diesem Quartal]?'] },
@@ -297,6 +333,8 @@ export const MAERKTE_DOKS = {
       text: ['<rede>\n\n<frageA>\n\n<antwortA>\n\n<frageB>\n\n<antwortB>'],
       anrede: ['Sehr geehrte Aktionärinnen und Aktionäre', 'Liebe Aktionärinnen und Aktionäre', 'Meine sehr geehrten Damen und Herren', 'Verehrte Anteilseignerinnen und Anteilseigner', 'Liebe Mitinhaberinnen und Mitinhaber'],
       rede: [
+        '<anrede>, [heute geht es um|auf der Tagesordnung steht|zur Abstimmung kommt] [?eins:{top1}][?!eins:{tops|liste}] – [wir haben gute Gründe dafür|die Gründe erläutern wir gern|dahinter steht ein klarer Plan für {firma}|das bringt {firma} voran], [und wir bitten Sie um Zustimmung|und der Vorstand wirbt um Ihre Stimme|deshalb bitten wir um Ihr Ja|und wir hoffen auf eine breite Mehrheit].',
+        '<anrede>, [?eins:ein Punkt liegt][?!eins:mehrere Punkte liegen] Ihnen heute vor, [?eins:{top1}][?!eins:{tops|liste}] – [aus Sicht des Vorstands|nach unserer Überzeugung|nach Auffassung von Vorstand und Aufsicht] [stärkt das {firma}|hilft das {firma} auf Dauer|ist das der richtige Schritt für {firma}|dient das allen Aktionären von {firma}].',
         '<anrede>, wir legen Ihnen heute [?eins:einen Punkt zur Abstimmung vor, {top1}][?!eins:{tops|liste} zur Abstimmung vor] – [wir sind überzeugt|der Vorstand ist überzeugt|wir halten es für richtig|wir sind sicher], dass dies [dem Unternehmen|der Firma|unserem Haus] {firma} [langfristig dient|auf Dauer nützt|guttut|hilft].',
         '<anrede>, [schön, dass Sie da sind|danke für Ihr Kommen|willkommen in der Stadthalle|willkommen zur Hauptversammlung von {firma}|willkommen bei {firma}] – [auf der Tagesordnung steht|zur Abstimmung steht|heute entscheiden Sie über] [?eins:{top1}][?!eins:{tops|liste}]. [Der Vorstand wirbt um Ihre Zustimmung|Wir bitten um Ihre Zustimmung|Wir hoffen auf Ihre Zustimmung], weil [es|das] {firma} [langfristig hilft|auf Dauer stärkt|voranbringt].',
       ],
@@ -323,11 +361,11 @@ export const MAERKTE_DOKS = {
         { if: 'k2_rat', t: ['<saal> <fragtnach>: <prax> [will wissen, was der Vorstand zur Stellungnahme der {berater} sagt|fragt nach der Haltung zur {berater}|verweist auf die Einschätzung der {berater}].'] },
       ],
       antwortB: [
-        { if: 'k2_pay', t: ['[Die Vergütung folgt langfristigen Zielen|Bezahlt wird für dauerhafte Ergebnisse|Die Bezüge hängen an langfristigen Zielen], <chef> – [ohne gute Leute keine guten Zahlen|gute Führung habe ihren Preis|wer liefere, werde bezahlt][ bei {firma}|, auch bei {firma}|].'] },
-        { if: 'k2_capital', t: ['[Wir investieren in neue Anlagen|Wir wollen wachsen|Wir bauen das Geschäft aus] und [brauchen dafür Spielraum|finanzieren das solide|wollen dafür nicht zu viele Schulden], <chef>; [Ihr Bezugsrecht schütze Ihren Anteil|wer mitziehe, werde nicht verwässert|mit den Bezugsrechten bleibe Ihr Anteil an {firma} erhalten][, <auch>|].'] },
-        { if: 'k2_buyback', t: ['[Der Rückkauf ist eine Option|Die Ermächtigung ist ein Werkzeug|Der Rückkauf ist eine Möglichkeit], [keine Pflicht|kein Muss|kein Automatismus], <chef> – [Investitionen gingen vor|zuerst komme das Geschäft|das Geschäft von {firma} habe Vorrang][ und bleibe es|, wie immer|].'] },
-        { if: 'k2_dividend', t: ['[Eine Sonderdividende ist|Sonderzahlungen sind|Eine Sonderausschüttung ist] [die Ausnahme|kein Dauerzustand|etwas Besonderes], <chef> – [sie komme nur, wenn Mittel übrig seien|die normale Dividende bleibe der Maßstab|verlässlich sei die reguläre Dividende von {firma}][, <auch>|].'] },
-        { if: 'k2_rat', t: ['Wir nehmen [die Stellungnahme|die Einschätzung|die Hinweise] ernst und haben unsere Vorschläge [ausführlich|sorgfältig|genau] begründet, <chef> – [entscheiden müssten am Ende Sie|die Entscheidung liege bei Ihnen|das letzte Wort hätten die Aktionäre von {firma}][, wie immer|, und das sei gut so|].'] },
+        { if: 'k2_pay', t: ['Gute Arbeit [soll|muss] sich lohnen, schlechte nicht, <chef> – [genau das regle das neue System|daran messe sich die Vergütung|so sei das System gebaut][ bei {firma}|, auch künftig|].', 'Langfristige Ziele [bestimmen|entscheiden über] den größten Teil der Bezüge, <chef>; [kurzfristige Erfolge zählten weniger|wer verfehle, bekomme weniger|Glück allein werde nicht bezahlt][ bei {firma}|].', '[Die Vergütung folgt langfristigen Zielen|Bezahlt wird für dauerhafte Ergebnisse|Die Bezüge hängen an langfristigen Zielen], <chef> – [ohne gute Leute keine guten Zahlen|gute Führung habe ihren Preis|wer liefere, werde bezahlt][ bei {firma}|, auch bei {firma}|].'] },
+        { if: 'k2_capital', t: ['Ohne frisches Geld [ginge|liefe] das Wachstum von {firma} [langsamer|nur halb so schnell|mühsamer], <chef>; [mit dem Bezugsrecht bleibe Ihr Anteil erhalten|wer mitziehe, behalte seinen Anteil|Bezugsrechte schützten vor Verwässerung].', '[Neue Projekte|Neue Anlagen|Größere Vorhaben] [brauchen|kosten] Kapital, <chef> – [Bezugsrechte schützten Ihren Anteil|Ihr Anteil bleibe mit dem Bezugsrecht gesichert|wer mitziehe, verliere nichts][, <auch>|].', '[Wir investieren in neue Anlagen|Wir wollen wachsen|Wir bauen das Geschäft aus] und [brauchen dafür Spielraum|finanzieren das solide|wollen dafür nicht zu viele Schulden], <chef>; [Ihr Bezugsrecht schütze Ihren Anteil|wer mitziehe, werde nicht verwässert|mit den Bezugsrechten bleibe Ihr Anteil an {firma} erhalten][, <auch>|].'] },
+        { if: 'k2_buyback', t: ['Erst das Geschäft, dann der Rückkauf, <chef> – [so sei die Reihenfolge|daran ändere die Ermächtigung nichts|so halte es {firma} seit Jahren][, und so bleibe es|].', 'Zurückgekauft werde nur, wenn [Geld übrig sei|nach den Investitionen etwas bleibe|die Kasse es hergebe], <chef>; [Investitionen gingen vor|das Geschäft habe Vorrang|kein Projekt müsse warten].', '[Der Rückkauf ist eine Option|Die Ermächtigung ist ein Werkzeug|Der Rückkauf ist eine Möglichkeit], [keine Pflicht|kein Muss|kein Automatismus], <chef> – [Investitionen gingen vor|zuerst komme das Geschäft|das Geschäft von {firma} habe Vorrang][ und bleibe es|, wie immer|].'] },
+        { if: 'k2_dividend', t: ['Verlässlich bleibe die reguläre Dividende, <chef> – [die Sonderzahlung sei eine Ausnahme|eine Sonderzahlung gebe es nur bei Überschüssen|mehr könne man nicht versprechen][, <auch>|].', 'Nur wenn Mittel übrig seien, gebe es eine Sonderzahlung, <chef>; [Maßstab bleibe die normale Dividende|darauf könne man nicht jedes Jahr bauen|planbar sei die reguläre Ausschüttung von {firma}].', '[Eine Sonderdividende ist|Sonderzahlungen sind|Eine Sonderausschüttung ist] [die Ausnahme|kein Dauerzustand|etwas Besonderes], <chef> – [sie komme nur, wenn Mittel übrig seien|die normale Dividende bleibe der Maßstab|verlässlich sei die reguläre Dividende von {firma}][, <auch>|].'] },
+        { if: 'k2_rat', t: ['Die Stellungnahme der {berater} [kennen wir|haben wir gelesen|haben wir genau studiert], <chef>; [unsere Gründe stehen in der Einladung|wir haben jeden Punkt begründet|die Begründung liegt Ihnen vor] – [entscheiden müssten am Ende Sie|das letzte Wort hätten die Aktionäre von {firma}|abstimmen werde die Versammlung][, wie immer|, und das sei gut so|].', '[Unterschiedliche Sichtweisen|Abweichende Meinungen|Andere Einschätzungen] gehören dazu, <chef> – [wir haben unsere Vorschläge begründet|die Begründung liegt Ihnen vor|unsere Argumente kennen Sie]; [abstimmen müssten Sie|entscheiden werde die Versammlung|das Votum liege bei Ihnen][ als Eigentümer von {firma}|].', 'Wir nehmen [die Stellungnahme|die Einschätzung|die Hinweise] ernst und haben unsere Vorschläge [ausführlich|sorgfältig|genau] begründet, <chef> – [entscheiden müssten am Ende Sie|die Entscheidung liege bei Ihnen|das letzte Wort hätten die Aktionäre von {firma}][, wie immer|, und das sei gut so|].'] },
       ],
     },
     beispiel(i) {
@@ -347,11 +385,11 @@ export const MAERKTE_DOKS = {
     rules: {
       ...DOKREGELN,
       text: ['<mitteilung>\n\n<einordnung>'],
-      schrittwort: ['einen wichtigen Schritt', 'einen entscheidenden Schritt', 'einen großen Schritt', 'einen Meilenstein', 'einen logischen Schritt', 'eine klare Weichenstellung'],
+      schrittwort: ['ein wichtiger Schritt', 'ein entscheidender Schritt', 'ein großer Schritt', 'ein Meilenstein', 'ein logischer Schritt', 'eine klare Weichenstellung'],
       entwicklung: ['für die weitere Entwicklung des Unternehmens', 'für die Zukunft der Firma', 'für das Wachstum der nächsten Jahre', 'für die Aktionäre und die Belegschaft', 'für die Strategie des Hauses'],
       mitteilung: [
-        '{wer} teilt mit: {meld}; <vorstandK> sieht darin <schrittwort> <entwicklung>.',
-        '[In einer Mitteilung|Per Pflichtmitteilung|Am Morgen|Nach Börsenschluss|Am Vormittag] [gab|gibt] {wer} bekannt: {meld} – <vorstandK> spricht von <schrittwort> <entwicklung>.',
+        '{wer} teilt mit: {meld}; <vorstandK> sieht darin <schrittwort:akk> <entwicklung>.',
+        '[In einer Mitteilung|Per Pflichtmitteilung|Am Morgen|Nach Börsenschluss|Am Vormittag] [gab|gibt] {wer} bekannt: {meld} – <vorstandK> spricht von <schrittwort:dat> <entwicklung>.',
         '{wer} [meldet|verkündet|bestätigt]: {meld}; [es sei|das sei] <schrittwort> <entwicklung>, [heißt es|so die Mitteilung|teilt die Pressestelle mit|sagt <vorstandK>].',
       ],
       meint: ['ordnet ein', 'meint', 'kommentiert', 'schreibt', 'hält fest', 'erklärt'],
@@ -378,15 +416,21 @@ export const MAERKTE_DOKS = {
   mktRohstoffe: {
     label: 'Rohstoff- und Energiebericht der Woche', llm: 'mktRohstoffe', len: [100, 1600],
     check: { facts: (d) => J(d), forbid: FORBID },
+    /** Schlusskurse der Rohstoffe aus dem Spielstand (Tageskerzen) */
+    reihen: (g) => Object.fromEntries(['OEL', 'GAS', 'WEIZ', 'WIBC'].map((s) => [s, (g.stocks?.get(s)?.candles ?? []).slice(-60).map((c) => c.c)]).filter(([, r]) => r.length >= 5)),
     vars(d) {
-      const it = (s) => (d[s] && Number.isFinite(d.chg?.[s]) ? { ...d[s], up: d.chg[s] > 2, down: d.chg[s] < -2, flat: Math.abs(d.chg[s]) <= 2 } : null);
+      const fk = (s) => {
+        const f = d.reihen?.[s]?.length >= 5 ? reihenFakten(d.reihen[s]) : null;
+        return f && (f.hochTage >= 8 || f.tiefTage >= 8 || Math.abs(f.serie) >= 4) ? f : null;
+      };
+      const it = (s) => (d[s] && Number.isFinite(d.chg?.[s]) ? { ...d[s], up: d.chg[s] > 2, down: d.chg[s] < -2, flat: Math.abs(d.chg[s]) <= 2, f: fk(s) } : null);
       const syms = ['OEL', 'GAS', 'WEIZ', 'WIBC'].filter((s) => d[s] && Number.isFinite(d.chg?.[s]));
       const topSym = syms.sort((a, b) => Math.abs(d.chg[b]) - Math.abs(d.chg[a]))[0];
       return { oel: it('OEL'), gas: it('GAS'), weiz: it('WEIZ'), coin: it('WIBC'), top: topSym ? { ...d[topSym], up: d.chg[topSym] >= 0 } : null, ow: !!(d.OEL || d.WEIZ), news: d.meldungen?.[0] ?? null, ow2: !!(d.OEL && d.WEIZ) };
     },
     rules: {
       ...DOKREGELN,
-      text: ['<ueberblick>\n\n<energie>[?ow:\n\n<oelweizen>][?coin:\n\n<coinsatz>]'],
+      text: ['<ueberblick>\n\n<energie>[?ow:\n\n<oelweizen>][?coin:\n\n<coinsatz>][?coin.f:[?50: <rohfakt@coin>]]'],
       ueberblick: [
         { if: 'top', t: ['Die [stärkste|größte|auffälligste] Bewegung <woche> zeigte {top.name}: {top.woche} auf {top.preis}[?news:; [für Gesprächsstoff sorgte|Gesprächsthema war|viel diskutiert wurde|auf dem Parkett sprach man über|Händler beschäftigte] [<woche>|vor allem|außerdem] die Meldung {news|zitat}].', '[Am meisten bewegte sich|Herausragend war|Im Mittelpunkt stand|Vorn im Bericht steht] <woche> {top.name} mit {top.woche}, <zuletzt> [bei|zu] {top.preis}[?news: – [Gesprächsthema war|viel diskutiert wurde|für Gesprächsstoff sorgte|Händler beschäftigte] [<woche>|vor allem|außerdem] die Meldung {news|zitat}].', '[Wer auf die Rohstoffe schaut, sieht vor allem {top.name}|Beim Blick auf die Rohstoffe fällt sofort {top.name} auf|Auf dem Rohstoffzettel sticht {top.name} heraus|Wer den Rohstoffzettel liest, bemerkt zuerst {top.name}]: {top.woche} <woche>, Schluss bei {top.preis}[?news:; [daneben beschäftigte die Händler|hinzu kam|für Gesprächsstoff sorgte] [<woche>|vor allem|außerdem] die Meldung {news|zitat}].'] },
         { if: '!top', t: ['[Eine [ruhige|unaufgeregte|ereignisarme|stille] Woche an den Rohstoffmärkten|An den Rohstoffmärkten war es <woche> [ruhig|still|unaufgeregt]][; große Ausschläge blieben aus|; nennenswerte Bewegungen fehlten|, <rohZus>|].'] },
@@ -402,7 +446,17 @@ export const MAERKTE_DOKS = {
         { if: 'gas.down', t: ['Erdgas [gab um {gas.woche} nach|verbilligte sich um {gas.woche}|verlor {gas.woche}] und <notierte> <zuletzt> bei {gas.preis}[, <rohZus>|][ – Versorger und Industrie atmen auf|].', '[Beim Erdgas|Am Gasmarkt|Für Erdgas] ging es <woche> [nach unten|abwärts|bergab] ({gas.woche}, [Schluss|zuletzt|Wochenschluss] {gas.preis})[, <rohZus>|].'] },
         { if: 'gas.flat', t: ['Erdgas [bewegte sich kaum|trat auf der Stelle|blieb fast unverändert] <woche> ({gas.woche}) und <notierte> <zuletzt> bei {gas.preis}[, <rohZus>|].', '[Beim Erdgas|Am Gasmarkt|Für Erdgas] [blieb es <ruhig>|tat sich wenig|war es <ruhig>] <woche> ({gas.woche}, [Schluss|zuletzt|Wochenschluss] {gas.preis})[, <rohZus>|].'] },
       ],
-      oelweizen: ['[?oel:<oelsatz>][?ow2: ][?weiz:<weizsatz>]'],
+      oelweizen: ['[?oel:<oelsatz>][?oel.f:[?60: <rohfakt@oel>]][?ow2: ][?weiz:<weizsatz>][?weiz.f:[?60: <rohfakt@weiz>]]'],
+      rf_vor: [{ w: 2, t: '' }, 'Damit gilt:', 'Unterm Strich:', 'Zum Wochenschluss heißt das:', 'Ein Blick in die Kursreihe zeigt:', 'Für die Statistik:', 'Bemerkenswert:', 'Auffällig:'],
+      rf_nach: [{ w: 2, t: '' }, ', <rohZus>', ' – ein Wert, den der Handel genau beobachtet', ' – das fällt in der Statistik auf', ' – eine Marke, über die am Terminmarkt gesprochen wird', ' – so steht es in den Kurslisten'],
+      // Zahlen erzählen aus der Kursreihe (Schlusskurse der Handelstage): Hoch/Tief seit …, Serie
+      rohfakt: ['<rf_vor> <rohfakt1><rf_nach>.'],
+      rohfakt1: [
+        { if: 'x.f.hochTage>=8', t: ['[so teuer war {x.name} zuletzt vor {x.f.hochTage|tage}|{x.name} kostet so viel wie seit {x.f.hochTage|tage} nicht mehr|für {x.name} ist das der höchste Preis seit {x.f.hochTage|tage}|einen höheren Preis für {x.name} gab es zuletzt vor {x.f.hochTage|tage}|{x.name} steht so hoch wie seit {x.f.hochTage|tage} nicht]'] },
+        { if: 'x.f.tiefTage>=8', t: ['[so günstig war {x.name} zuletzt vor {x.f.tiefTage|tage}|{x.name} kostet so wenig wie seit {x.f.tiefTage|tage} nicht mehr|für {x.name} ist das der niedrigste Preis seit {x.f.tiefTage|tage}|einen tieferen Preis für {x.name} gab es zuletzt vor {x.f.tiefTage|tage}|{x.name} steht so tief wie seit {x.f.tiefTage|tage} nicht]'] },
+        { if: 'x.f.serie>=4 & x.f.hochTage<8', t: ['{x.name} [legte zum {x.f.serie|ordnung} Mal in Folge zu|stieg den {x.f.serie|ordnung} Handelstag in Folge|schloss zum {x.f.serie|ordnung} Mal hintereinander höher]'] },
+        { if: 'x.f.serie<=-4 & x.f.tiefTage<8', t: ['{x.name} [gab zum {x.f.serie|abs|ordnung} Mal in Folge nach|fiel den {x.f.serie|abs|ordnung} Handelstag in Folge|schloss zum {x.f.serie|abs|ordnung} Mal hintereinander tiefer]'] },
+      ],
       rohZus: ['wie Händler berichten', 'so die Händler', 'meldet der Handel', 'heißt es am Terminmarkt', 'nach Angaben aus dem Handel', 'wie es auf dem Parkett heißt'],
       oelsatz: [
         { if: 'oel.up', t: ['Rohöl [zog um {oel.woche} an|stieg um {oel.woche}|legte um {oel.woche} zu] und <notierte> <zuletzt> bei {oel.preis}[, <rohZus>|].', '[Rohöl verteuerte sich|Rohöl wurde teurer|Beim Rohöl ging es aufwärts|Am Ölmarkt zogen die Preise an] <woche> ({oel.woche}, [zuletzt|Schluss|Wochenschluss] {oel.preis})[, <rohZus>|][ – ein Thema für Raffinerien und Fluglinien| – Logistiker rechnen nach| – Chemiefirmen spüren das|].'] },
@@ -424,7 +478,8 @@ export const MAERKTE_DOKS = {
       const d = dice(i, 'com'); const out = { chg: {} };
       for (const [s, name] of [['OEL', 'Rohöl'], ['GAS', 'Erdgas'], ['WEIZ', 'Weizen'], ['WIBC', 'WiboCoin']]) {
         if (d.r() < 0.25) continue;
-        const c = d.num(-9, 9); out.chg[s] = c; out[s] = { name, preis: eu(d.num(5, 900, 2)), woche: sgn(c) };
+        const c = d.num(-9, 9); const p = d.num(5, 900, 2); out.chg[s] = c; out[s] = { name, preis: eu(p), woche: sgn(c) };
+        if (d.r() < 0.7) (out.reihen ??= {})[s] = reiheBeispiel(d.r, p, c / 5, 30, 2);
       }
       if (d.r() < 0.7) out.strom = { energieindex: pct(d.num(60, 140)).replace(' %', ''), lage: d.one(['entspannt', 'angespannt', 'normal']), ...(d.r() < 0.6 ? { strompreis: `${pct(d.num(40, 300)).replace(' %', '')} €/MWh` } : {}) };
       if (d.r() < 0.4) out.meldungen = [d.one(['Wartungsarbeiten an der Pipeline Nordhafen', 'gute Ernteaussichten im Süden', 'ein Kälteeinbruch zum Wochenende'])];
@@ -444,21 +499,27 @@ export const MAERKTE_DOKS = {
       anlass: ['Anlass war der Verdacht', 'Im Raum stand der Verdacht', 'Geprüft wurde der Verdacht', 'Ausgangspunkt war der Verdacht', 'Der Vorwurf lautete', 'Den Anstoß gab der Verdacht'],
       hinweis: ['nach Hinweisen aus der Handelsüberwachung', 'nach einer Meldung der Börse', 'auf Grundlage eigener Auswertungen', 'nach auffälligen Kursausschlägen', 'nach einer Routinekontrolle', 'nach Hinweisen anderer Marktteilnehmer'],
       sachverhalt: [
-        'Die {behoerde} <pruefte> im Verfahren {aktenzeichen} [<hinweis> |]die <geschaefte> von {betroffen} – <anlassK>: {verstoss}.',
-        '[Im Verfahren|Unter dem Aktenzeichen|In der Sache] {aktenzeichen} <pruefte> die {behoerde} <hinweis> die <geschaefte> von {betroffen} – <anlassK>: {verstoss}.',
-        '<anlass> des Verfahrens {aktenzeichen}: {verstoss} – die {behoerde} <pruefte> [daraufhin|deshalb|in der Folge] <hinweis> die <geschaefte> von {betroffen}.',
+        'Die {behoerde} <pruefte> im Verfahren {aktenzeichen} [<hinweis> |]die <geschaefte> von {betroffen|dat} – <anlassK>: {verstoss}.',
+        '[Im Verfahren|Unter dem Aktenzeichen|In der Sache] {aktenzeichen} <pruefte> die {behoerde} <hinweis> die <geschaefte> von {betroffen|dat} – <anlassK>: {verstoss}.',
+        '<anlass> des Verfahrens {aktenzeichen}: {verstoss} – die {behoerde} <pruefte> [daraufhin|deshalb|in der Folge] <hinweis> die <geschaefte> von {betroffen|dat}.',
+        '<hinweisG> <pruefte> die {behoerde} im Verfahren {aktenzeichen} die <geschaefte> von {betroffen|dat} – <anlassK>: {verstoss}.',
+        'Gegenstand des Verfahrens {aktenzeichen} [sind|waren] die <geschaefte> von {betroffen|dat}; <anlassK>: {verstoss}. [Geführt|Bearbeitet] wird es von der {behoerde}.',
+        '{verstoss} – [diesem Verdacht|diesem Vorwurf] ging die {behoerde} im Verfahren {aktenzeichen} nach und <pruefte> <hinweis> die <geschaefte> von {betroffen|dat}.',
+        '[Ins Visier der Aufsicht geriet|Auf dem Prüftisch der Aufsicht lag|Geprüft wurde] {betroffen|nom}: Die {behoerde} <pruefte> im Verfahren {aktenzeichen} die <geschaefte> – <anlassK>: {verstoss}.',
+        '[Aktenzeichen|Verfahren] {aktenzeichen}, [betroffen|im Fokus]: {betroffen|nom}. Die {behoerde} <pruefte> <hinweis> die <geschaefte> – <anlassK>: {verstoss}.',
       ],
+      hinweisG: ['Nach Hinweisen aus der Handelsüberwachung', 'Nach einer Meldung der Börse', 'Auf Grundlage eigener Auswertungen', 'Nach auffälligen Kursausschlägen', 'Nach einer Routinekontrolle', 'Nach Hinweisen anderer Marktteilnehmer'],
       hinweisEnde: ['heißt es im Bescheid', 'so die Behörde', 'teilt die Pressestelle mit', 'steht im Bescheid', 'so der Wortlaut'],
       nach: ['Nach Auswertung', 'Nach Prüfung', 'Nach Abgleich', 'Nach Durchsicht', 'Nach Analyse'],
       ergebnis: [
-        'Die [Auswertung|Analyse|Prüfung|Durchsicht] <handelsdaten> <bestaetigt> den Verdacht[ gegen {betroffen}| im Verfahren {aktenzeichen}| auf {verstoss}|]; <massstabK> <marktpreis> <zeitpunkt>.',
-        '<nach> <handelsdaten> [hat sich der Verdacht bestätigt|steht der Verstoß fest|gibt es keinen Zweifel mehr|ist der Fall klar][ – gegen {betroffen}| im Verfahren {aktenzeichen}|]; <massstabK> <marktpreis> <zeitpunkt>.',
-        '<massstab> <marktpreis> <zeitpunkt>: [Gemessen daran|Im Vergleich dazu|Davon ausgehend] [bestätigte sich der Verdacht|stand der Verstoß fest|war der Befund eindeutig] [nach Auswertung|nach Prüfung|nach Abgleich|nach Durchsicht] <handelsdaten>[ im Fall {betroffen}| im Verfahren {aktenzeichen}|].',
+        'Die [Auswertung|Analyse|Prüfung|Durchsicht] <handelsdaten> <bestaetigt> den Verdacht[ gegen {betroffen|akk}| im Verfahren {aktenzeichen}| auf {verstoss}|]; <massstabK> <zeitpunkt>.',
+        '<nach> <handelsdaten> [hat sich der Verdacht bestätigt|steht der Verstoß fest|gibt es keinen Zweifel mehr|ist der Fall klar][ – gegen {betroffen|akk}| im Verfahren {aktenzeichen}|]; <massstabK> <zeitpunkt>.',
+        '<massstab> <zeitpunkt>: [Gemessen daran|Im Vergleich dazu|Davon ausgehend] [bestätigte sich der Verdacht|stand der Verstoß fest|war der Befund eindeutig] [nach Auswertung|nach Prüfung|nach Abgleich|nach Durchsicht] <handelsdaten>[ im Fall {betroffen|gen}| im Verfahren {aktenzeichen}|].',
       ],
       entscheidung: [
-        '<behoerdeSagt>[ gegen {betroffen}| im Verfahren {aktenzeichen}|]: {massnahme}; <strenger>[, <hinweisEnde>|].',
-        '[Entscheidung der {behoerde}|Ergebnis im Verfahren {aktenzeichen}|Folge für {betroffen}|Am Ende des Verfahrens {aktenzeichen} steht]: {massnahme} – [die Behörde weist darauf hin|die Aufsicht betont|ausdrücklich gilt|die Aufsicht stellt klar]: <strenger>[, <hinweisEnde>|].',
-        '[?bussgeld:[Als Sanktion|Zur Ahndung|Als Strafe] [verhängt|setzt|erlässt] die {behoerde} [gegen {betroffen}|im Verfahren {aktenzeichen}|wegen {verstoss}]: {massnahme}][?!bussgeld:[Die {behoerde} belässt es diesmal bei einer Maßnahme|Es bleibt diesmal bei einer Maßnahme|Die Aufsicht wählt die mildere Form]: {massnahme}] – <strenger>[, <hinweisEnde>|].',
+        '<behoerdeSagt>[ gegen {betroffen|akk}| im Verfahren {aktenzeichen}|]: {massnahme}; <strenger>[, <hinweisEnde>|].',
+        '[Entscheidung der {behoerde}|Ergebnis im Verfahren {aktenzeichen}|Folge für {betroffen|akk}|Am Ende des Verfahrens {aktenzeichen} steht]: {massnahme} – [die Behörde weist darauf hin|die Aufsicht betont|ausdrücklich gilt|die Aufsicht stellt klar]: <strenger>[, <hinweisEnde>|].',
+        '[?bussgeld:[Als Sanktion|Zur Ahndung|Als Strafe] [verhängt|setzt|erlässt] die {behoerde} [gegen {betroffen|akk}|im Verfahren {aktenzeichen}|wegen {verstoss}]: {massnahme}][?!bussgeld:[Die {behoerde} belässt es diesmal bei einer Maßnahme|Es bleibt diesmal bei einer Maßnahme|Die Aufsicht wählt die mildere Form]: {massnahme}] – <strenger>[, <hinweisEnde>|].',
       ],
     },
     beispiel(i) {

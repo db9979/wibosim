@@ -22,6 +22,8 @@ liefert. Der Client sieht weiter `by: 'vorlage'` bzw. `by: 'ki'`.
 8. [Stand Gebiet C (Spieler, Coach, Märkte)](#8-stand-gebiet-c-spieler-coach-märkte)
 9. [Stand Gebiet D (Spielerfirma & Admin)](#9-stand-gebiet-d-spielerfirma--admin)
 10. [Stand Gebiet A (Presse & Firmen-Nachrichten)](#10-stand-gebiet-a-presse--firmen-nachrichten)
+11. [Grammatik und Zahlen](#11-grammatik-und-zahlen)
+12. [Satzbau und Gedächtnis je Spieler](#12-satzbau-und-gedächtnis-je-spieler)
 
 ---
 
@@ -85,9 +87,10 @@ Zählung: A 4 Modulgruppen (≈ 10 Zwecke), B 15 Modell-Zwecke (29 Offline-Zweck
 ```
 server/src/offtext/
   index.js       Register, OffText (render, stats, diag, snapshot), offRender(g, zweck, daten, ctx)
-  engine.js      Parser, Session (Auswahl, Bedingungen), Gedächtnis (Memory), Ähnlichkeit, Satztrennung
-  de.js          deutsche Hilfen: Zahlen, Prozent, Euro, Vorzeichen, Nomen mit Kasus, Listen, Feinschliff
-  check.js       Qualitätsprüfung (offene Platzhalter, doppelte Wörter, Zeichensetzung, kicheck, textcheck)
+  engine.js      Parser, Session (Auswahl, Bedingungen, Eröffnungs-Malus), Gedächtnis (Memory, PlayerMemory), Ähnlichkeit
+  de.js          deutsche Hilfen: Zahlen, erzählte Zahlen, Zeitreihen-Fakten, Nomen mit Kasus, Beugung (beuge), Listen, Feinschliff
+  check.js       Qualitätsprüfung (offene Platzhalter, doppelte Wörter, Zeichensetzung, Grammatik, kicheck, textcheck)
+  struktur.js    Satzbau-Maße (Eröffnung, Satzanfänge, Rhythmus, Nähe) und ihre Zielwerte
   corpus/
     index.js     sammelt die Gebiete (jedes registriert sich in seiner eigenen Datei)
     gemeinsam/   Namen, Orte, gemeinsame Regeln (person(), zudem, tageszeitwort …)
@@ -109,10 +112,14 @@ des Zwecks; daraus ein Mulberry32-Generator. Gleicher Spielstand + gleiche Daten
 
 **Wiederholungsschutz.** Das Gedächtnis (`Memory`) merkt sich
 - je Auswahlstelle die zuletzt gewählten Alternativen (Stelle = Zweck/Regel/Position im Quelltext, stabil über Neustarts) – sie werden gemieden, bis alles durch ist;
-- je Zweck die letzten 48 Sätze (12 Spieltage) und die Prüfsummen der letzten 400 Sätze.
+- je Zweck die letzten 48 Sätze (12 Spieltage) und die Prüfsummen der letzten 400 Sätze;
+- je Zweck die Eröffnungen (erste drei Wörter, Platzhalter aufgelöst) der letzten 10 Texte (Abschnitt 12);
+- bei persönlichen Texten (`ctx.player`) je Spieler die gelesenen Sätze und Eröffnungen (Abschnitt 12).
 
-Jeder Text bekommt bis zu 8 Versuche; gewertet wird `exakte Wiederholung × 10 + ältere Wiederholung × 2 +
-Ähnlichkeit über 0,82 (Trigramm-Jaccard) × 5`; der beste Versuch gewinnt, ein Versuch ohne Treffer sofort.
+Jeder Text bekommt bis zu 8 Versuche; gewertet wird `exakte Wiederholung × 10 + vom Spieler schon gelesen × 4 + ältere
+Wiederholung × 2 + Ähnlichkeit über 0,82 (Trigramm-Jaccard) × 5 + wiederholte Eröffnung × 0,5`; der beste Versuch
+gewinnt, ein Versuch ohne Treffer sofort, ab dem zweiten Versuch einer mit Wertung unter 1 (eine wiederholte Eröffnung
+kostet also höchstens einen zusätzlichen Versuch).
 Speichergrenzen: höchstens 8000 Auswahlstellen, Satzlisten je Zweck begrenzt. Das Gedächtnis liegt im Spielstand
 (`meta.offtext`, game/persist.js) und übersteht Neustarts.
 
@@ -149,6 +156,7 @@ popWeek: {
 | `<regel>` | Regel einsetzen (eigene Regeln, dann `regeln` des Gebiets, dann gemeinsame) |
 | `<regel_{x.id}>` | Regelname mit Platzhalter (z. B. je Gruppe) |
 | `<regel@pfad>` | Regel mit `x` = Wert unter `pfad` (z. B. ein Listeneintrag) |
+| `<regel:akk>` · `:dat` · `:gen` · `:nom` | Regel einsetzen und die führende Nominalgruppe beugen (Abschnitt 11): Regel im Nominativ schreiben, Fall am Einsatzort verlangen |
 | `{pfad}` · `{pfad\|filter:arg}` | Platzhalter mit Filtern (verkettbar) |
 | `[a\|b\|c]` | Auswahl im Satz (mit Gedächtnis je Stelle) |
 | `[?text]` · `[?30:text]` | optional (50 % bzw. 30 %) |
@@ -160,10 +168,19 @@ popWeek: {
 Bedingungen: `flag`, `!flag`, `a & b`, `a \| b`, Vergleiche `x>=3`, `x<0`, Gleichheit `art=="einigung"`. Immer gesetzt:
 `stunde`, `tageszeit` und das Flag `morgens`/`mittags`/`nachmittags`/`abends`/`nachts` (aus `ctx.now`, Zeitzone des Spiels).
 
-**Filter** (de.js): `nom gen dat akk` (Nomen mit Artikel), `kern`, `ein` (unbestimmt), `ohne` (ohne Artikel),
+**Filter** (de.js): `nom gen dat akk` (Nomen mit Kasusformen; bei Text mit Artikel am Anfang wird gebeugt: `{gruppe|dat}`
+mit „die jungen Anleger“ → „den jungen Anlegern“, Abschnitt 11), `kern`, `ein` (unbestimmt), `ohne` (ohne Artikel),
 `num:einzahl:mehrzahl` (Verb nach Nomen/Liste/Zahl), `pron`, `cap`, `lc1`, `lower`, `upper`, `zahl[:d]`, `ganz`, `pct[:d]`,
 `eur`, `signed[:d]` (mit echtem Minus „−“), `abs`, `pkt`, `pkte`, `tage` (Handelstage), `menge:ein:mehr`, `stufe`,
-`liste`, `oder`, `vorname`, `nachname`, `sgen` (Genitiv-s), `ohnepunkt`, `zitat`.
+`liste`, `oder`, `vorname`, `nachname`, `sgen` (Genitiv-s), `ohnepunkt`, `zitat`; erzählte Zahlen `anteil` (0,19 → „knapp
+ein Fünftel“), `faktor[:so hoch]` (2,1 → „gut doppelt so hoch“), `rund[:%]` (2,87 → „knapp 3 %“), `ordnung` (3 → „dritten“).
+
+**Zeitreihen** (Abschnitt 11): `daten.reihen = { name: [Werte, älteste zuerst] }` (oder `def.reihen(g, daten)` im Zweck,
+von `offRender` aufgerufen) ergibt `{fakten.name.hochTage}`, `{fakten.name.serie}` usw. – nutzbar in Bedingungen
+(`[?fakten.wibo.hochTage>=10:…]`, `{ if: 'fakten.wibo.serie<=-3', … }`). Die Fakten gelten bei der Zahlenprüfung als bekannt.
+
+**Persönliche Texte**: `render(id, daten, { player: spielerId })` bzw. `offRender(g, id, daten, { player })` schaltet das
+Gedächtnis je Spieler zu (Abschnitt 12).
 
 **Nomen mit Kasus** statt Artikel im Text: `nomen('m', 'Gewerkschaftsbund Wiborien')` → `{nom: 'der …', dat: 'dem …', …}`;
 `grundNomen()`/`GRUPPE_NAMEN` in figuren.js zeigen das Muster. Damit gibt es kein „bei die Beschäftigten“.
@@ -215,8 +232,13 @@ Ausgabe je Zweck: Anteil verschiedener Sätze (normalisiert: klein, Zahlen → `
 Sätze, Wiederholungen in Folge (derselbe Satz in zwei aufeinanderfolgenden Texten), Ausfälle (kein gültiger Text),
 Prüfungsfehler, Länge min/mittel/max, verworfene Versuche mit Grund, die häufigsten Sätze.
 
-**Zielwerte**: ≥ 90 % verschiedene Sätze bei 500 Beispielen, 0 Wiederholungen in Folge, 0 Ausfälle, 0 Prüfungsfehler.
-`--streng` beendet mit Fehlercode, wenn ein Ziel verfehlt ist.
+Dazu je Zweck eine Zeile **Satzbau** (struktur.js) und die Zahl der **Grammatik**-Treffer (check.js, mit Beispielen);
+am Ende Mittelwerte je Gebiet, die Liste der Zwecke, die ein Satzbau-Ziel verfehlen, und die Rechenzeit
+(`Zeit: … s für … Texte (… ms je Text)`).
+
+**Zielwerte**: ≥ 90 % verschiedene Sätze bei 500 Beispielen, 0 Wiederholungen in Folge, 0 Ausfälle, 0 Prüfungsfehler,
+**Eröffnung wiederholt ≤ 30 %**, **neue Satzanfänge ≥ 40 %** (Abschnitt 12). `--streng` beendet mit Fehlercode, wenn ein
+Ziel verfehlt ist. Die Tests der Gebiete (`gebiet-<x>.test.js`) prüfen dieselben Ziele mit 300 bzw. 500 Beispielen.
 
 ---
 
@@ -561,3 +583,106 @@ weitere Länder Asiens und „…afrika“. Firmenmeldungen: Verneinung direkt v
 eigener Abzug, stärkerer Abzug beim Rückbezug („Nach der Gewinnwarnung …“), allgemeiner „Chefwechsel“ bei Notenbank,
 Politik oder Sport kein Firmenchef, Studienergebnisse kein Produktstart. Der Test in `gebiet-a.test.js` verlangt im
 Prüfsatz mindestens 97 % (Meldungen) bzw. 95 % (Firmen) und im Kontrollsatz mindestens 75 %.
+
+---
+
+## 11. Grammatik und Zahlen
+
+### Beugung nach Fall
+
+Regeln und Daten werden im **Nominativ** geschrieben; den Fall verlangt die Stelle, an der sie eingesetzt werden:
+
+```js
+battlewort: ['das Duell', 'der Vergleich im Modus {modus}', 'die Partie'],
+satz: ['{sieger} gewinnt <battlewort:akk>.', 'Nach <battlewort:dat> …', 'Wegen <battlewort:gen> …', '<battlewort> endet.'],
+'Reden Sie mit {gn|dat}'          // gn = 'die Grünen Wiboriens' → „mit den Grünen Wiboriens“
+```
+
+`beuge(text, kasus)` (de.js) beugt die **führende Nominalgruppe**: Begleiter (der/die/das, ein/kein, mein/unser/ihr …,
+dieser/jener/jeder …), Adjektive (stark/schwach/gemischt) und das Nomen (Genitiv-s/-es, Dativ-Plural-n, schwache
+Maskulina „den Kunden“, „des Namens“). Der Rest („im Modus Scalping“, „von Wiborien“) bleibt. Das Genus kommt aus dem
+Begleiter, sonst aus einem kleinen Lexikon und den Grundwörtern/Endungen (`genus()`, dieselben Regeln wie `parteiArtikel`
+in b-politik/parteien.js); Firmennamen mit Rechtsform (AG, SE, GmbH, Holding, Gruppe …) gelten als feminin und bleiben
+ungebeugt („der Nordlicht Werke AG“). Text ohne Begleiter am Anfang (Namen, „Hafenkapital“) und Zweifelsfälle bleiben
+unverändert – das ist der abwärtskompatible Fall: alle bestehenden `{x|dat}` mit Objekten (`{nom, dat, …}`) wirken wie
+bisher, Text-Werte ohne Artikel ebenso.
+
+Doppelte Hilfsregeln je Fall (früher `battlewort`/`battlewortNom`, `ereg_dat`) sind damit überflüssig und entfernt.
+
+### Grammatik-Prüfung
+
+`grammarIssue(text)` (check.js) erkennt die typischen Fehler der Bausteine und verwirft den Versuch (`Grammatik (…)`):
+Artikel im falschen Fall nach Präpositionen mit Dativ („mit die“, „von das“, „bei einen“) oder Akkusativ („für der“,
+„gegen dem“, „ohne einer“), ein Satz, der mit „Den …“ beginnt und dessen Verb ein Subjekt verlangt („Den Vergleich …
+endet“), und doppelte Artikel ohne Komma (nach Komma ist „die die“ ein Relativsatz und erlaubt). Das Prüfwerkzeug zählt
+die Treffer je Zweck und zeigt Beispiele.
+
+### Zahlen erzählen
+
+| Hilfe (de.js) | Beispiel |
+|---|---|
+| `anteilWort(x)` / `{x\|anteil}` | 0,19 → „knapp ein Fünftel“, 0,34 → „etwa ein Drittel“, 0,55 → „gut die Hälfte“ |
+| `faktorWort(r, 'so hoch')` / `{r\|faktor:so hoch}` | 2,1 → „gut doppelt so hoch“, 0,5 → „etwa halb so hoch“, 1,33 → „etwa ein Drittel mehr“, 0,33 → „nur etwa ein Drittel so hoch“ |
+| `ungefaehr(x, '%')` / `{x\|rund:%}` | 2,87 → „knapp 3 %“, 3,02 → „rund 3 %“, 1.234 → „gut 1.200“ |
+| `ordnung(n)` / `{n\|ordnung}` | 3 → „dritten“ („zum dritten Mal in Folge“), 15 → „15.“ |
+| `reihenFakten(reihe, aktuell?, {periode})` | `{n, hochTage, tiefTage, rekordTage, allzeitHoch, allzeitTief, serie, abstandRekord, vergleichVorperiode, bestSeit, schlechtSeit}` |
+| `rang(wert, werte)` | `{rang, von}` (1 = größter) |
+
+Zahlen bleiben Ziffern (kicheck.js verbietet Zahlwörter wie „drei Prozent“); erzählt wird die Größenordnung. Die
+abgeleiteten Zahlen einer Session (aus `anteil`, `faktor`, `rund`, `ordnung`) und die Fakten der Reihen gelten bei der
+Zahlenprüfung als bekannt. Die Texte mischen: genaue Zahl im einen Satz, erzählte Einordnung im nächsten.
+
+**Eingesetzt** in: `pressPaper.aufmacher`/`pressPaper.markt` (WIBO-10-Reihe: höchster/tiefster Stand seit N Tagen,
+Serie, bester Tag seit, Abstand zum Rekord; Marktbreite als „gut die Hälfte der Werte“), `mktRohstoffe` (Reihen je
+Rohstoff aus den Kerzen: „so teuer wie seit 12 Handelstagen nicht“, Serien), `mktZentralbank` (Inflationsreihe:
+„höher lag die Inflation seit N Veröffentlichungen nicht“, „zum dritten Mal in Folge“, Inflation im Verhältnis zum
+Ziel „gut doppelt so hoch“), `popWeek` (Stimmungsreihe je Gruppe: „so gut gelaunt wie seit N Wochen nicht“).
+Die Reihen liefert der Zweck selbst über `reihen(g, daten)` aus dem Spielstand; ohne Spielstand (`offRender(null, …)`)
+fehlen sie, und die Sätze entfallen.
+
+---
+
+## 12. Satzbau und Gedächtnis je Spieler
+
+### Satzbau-Maße (struktur.js)
+
+| Maß | Bedeutung | Ziel |
+|---|---|---|
+| Eröffnung wiederholt | Anteil der Texte, deren erste drei Wörter (normalisiert, Zahlen → `#`) in einem der 10 vorigen Texte vorkamen | ≤ 30 % |
+| Satzanfänge neu | Anteil der Sätze, deren erste drei Wörter weder vorher im selben Text noch in den 10 vorigen Texten vorkamen | ≥ 40 % |
+| Satzanfänge gesamt | verschiedene Satzanfänge / alle Sätze über alle Beispiele (nur Anzeige) | – |
+| Streuung | mittlerer Variationskoeffizient der Satzlängen (Texte ab drei Sätzen) | Anzeige |
+| Gleichtakt | Anteil der Dreiergruppen aufeinanderfolgender Sätze mit fast gleicher Länge (± 15 %) | Anzeige |
+| Wortnähe | Anteil der Texte mit demselben Inhaltswort (ab 5 Buchstaben, kein Füllwort) innerhalb von 8 Wörtern | Anzeige |
+| Anfang doppelt | Anteil der Texte mit zwei Sätzen, die mit denselben zwei Wörtern beginnen | Anzeige |
+
+**Warum „neu im Fenster“ statt „verschieden insgesamt“ (Begründung der Änderung):** der Anteil verschiedener
+Satzanfänge über alle Beispiele sinkt mit der Zahl der Beispiele zwangsläufig (bei 500 Texten zu je 5 Sätzen wiederholt
+sich jeder feste Satzbau dutzendfach, auch wenn ihn niemand je hintereinander liest) und bestraft datenreiche Sätze, die
+stets mit „Die Inflation liegt …“ beginnen müssen. Leser sehen etwa die letzten zehn Texte eines Zwecks; gemessen wird
+deshalb, wie oft ein Satzanfang innerhalb dieses Fensters neu ist. Der Gesamtwert wird weiter angezeigt.
+
+**Ausnahmen vom Eröffnungs-Ziel** (`EROEFFNUNG_FREI`, alle übrigen Ziele gelten): förmliche Briefe und Reden mit Anrede
+(`spFondsbrief`, `firminvestor.brief`, `mktHauptversammlung`), die Bürgerbüro-Antwort `polBuergerfrage.buero` (beginnt laut
+Spielregel mit „Das Büro von …“) und `coachHilfe.keinTreffer` (Korpus corpus/c-spieler/coach.js wird getrennt gepflegt).
+
+### Eröffnungs-Malus in der Maschine
+
+Die Session verfolgt beim Rendern des Haupttextes den bisher erzeugten Anfang. Solange die ersten drei Wörter noch nicht
+feststehen, schaut sie bei jeder Auswahl in die Alternativen hinein (wörtlicher Text und Platzhalter aufgelöst, ohne
+Nebenwirkungen) und multipliziert das Gewicht einer Alternative mit 0,05, wenn deren Eröffnung zu den letzten 10
+Eröffnungen des Zwecks (bei persönlichen Texten auch des Spielers) gehört. Das wirkt allgemein, ohne Änderung am Bestand;
+der Bestand braucht nur genug verschiedene Einstiege (Faustregel: mindestens 12 Eröffnungen je Zweck, auch Sätze, die
+mit dem Objekt, einer Zahl, einer Zeitangabe oder einem Zitat beginnen).
+
+### Gedächtnis je Spieler
+
+Texte, die ein Spieler selbst liest (Handelstagebuch, Wochenbrief und Urkunden der Spieler-KI, Abwesenheitsbericht,
+Saisonrückblick, Firmenchronik und Saisonrückblick der Firma, Liga-Laudatio), rufen `render` mit `ctx.player` auf.
+`PlayerMemory` (engine.js) hält je Spieler einen Ringpuffer aus Prüfsummen (FNV) der gelesenen Sätze (höchstens 200) und
+der Eröffnungen (höchstens 40), zweckübergreifend; höchstens 600 Spieler, wer am längsten nichts gelesen hat, fällt
+zuerst heraus. Gespeichert wird kompakt (base36, kommagetrennt) unter `pl` im Stand von `OffText.snapshot()` und damit in
+`meta.offtext` des Spielstands; beim Löschen eines Kontos entfernt `privacy.js` (`scrubAfterDelete`) den Eintrag über
+`g.offtext.forgetPlayer(id)`. Bei der Auswahl zählt ein schon gelesener Satz 4 Strafpunkte, eine schon gelesene
+Eröffnung geht in den Eröffnungs-Malus ein.
+

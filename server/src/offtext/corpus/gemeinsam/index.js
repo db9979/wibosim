@@ -16,6 +16,19 @@ export function person(h, key = 'p', o = {}) {
   return { name: `${vorname} ${nachname}`, vorname, nachname, weiblich: w, ort };
 }
 
+/**
+ * Beispiel-Zeitreihe für beispiel(i): n Werte, älteste zuerst, endet bei wert; der vorletzte Wert ergibt die Veränderung
+ * aenderung (in %). r: Zufallsfunktion des Beispiels (0…1). Mal Trend, mal Seitwärts – damit Rekorde, Serien und Tiefs vorkommen.
+ */
+export function reiheBeispiel(r, wert, aenderung = 0, n = 30, vol = 1.2) {
+  const out = [Number(wert)];
+  let v = Number(wert) / (1 + (Number(aenderung) || 0) / 100);
+  out.push(v);
+  const trend = (r() - 0.5) * vol;
+  for (let i = 2; i < n; i++) { v = v / (1 + (trend + (r() - 0.5) * 2 * vol) / 100); out.push(Math.round(v * 100) / 100); }
+  return out.reverse();
+}
+
 export default {
   regeln: {
     /** Anschluss an den vorigen Satz */

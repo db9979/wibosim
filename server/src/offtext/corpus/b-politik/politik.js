@@ -372,7 +372,7 @@ export const POLITIK = {
     rules: {
       text: ['<streit> [?hart:<hart>]', '<streit> [?hart:<hart>][?!hart:<ausgang>]'],
       streit: [
-        '[Gestritten wurde vor allem über|Am meisten Zeit kostete|Der größte Brocken war|Zur Belastungsprobe wurde] {achse}: {h|nom|cap} [drängt auf|verlangt|pocht auf|will] {wantHi}, {l|nom} [hält mit {wantLo} dagegen|setzt auf {wantLo}|besteht auf {wantLo}|fordert {wantLo}].',
+        '[Gestritten wurde vor allem über|Am meisten Zeit kostete|Der größte Brocken war|Zur Belastungsprobe wurde] {achse}: {h|nom|cap} [drängt auf|verlangt|pocht auf|will] {wantHi}, {l|nom} [hält {wantLo} dagegen|setzt auf {wantLo}|besteht auf {wantLo}|fordert {wantLo}].',
         '[Knackpunkt|Größter Streitpunkt|Der dickste Brocken|Der härteste Punkt] [bleibt|ist|war] {achse}: [Während {h|nom} {wantHi} will, pocht {l|nom} auf {wantLo}|{h|nom|cap} will {wantHi}, {l|nom} {wantLo}|{wantHi|cap} fordert {h|nom}, {wantLo} {l|nom}][ – <streit_zus>|].',
         'Bei {achse} [liegen|lagen] die Partner [weit auseinander|über Kreuz|lange im Clinch|meilenweit auseinander]: {wantHi|cap} [fordert|verlangt|will] {h|nom}, {wantLo} [{l|nom}|setzt {l|nom} dagegen|hält {l|nom} für wichtiger][ – <streit_zus>|].',
         '[Bis tief in die Nacht|Stundenlang|Über mehrere Runden|Mit Unterbrechungen] [rangen|stritten|verhandelten] {h|nom} und {l|nom} über {achse} – [die einen wollen {wantHi}, die anderen {wantLo}|{wantHi} gegen {wantLo}, so lautete die Frontlinie].',
@@ -554,7 +554,8 @@ export const POLITIK = {
     check: { noDigits: true },
     vars(d) { return { nn: nachname(d.name) }; },
     rules: {
-      text: ['Das Büro von {name} <teilt> <ernst> <noch>'],
+      text: ['Das Büro von {name} <teilt> <ernst> <noch>', 'Das Büro von {name} <teilt> <ernst> <zusatz> <noch>'],
+      zusatz: ['[Gerade bei diesem Thema|Bei einer solchen Frage|Hier] [gebe es|brauche es] keine [schnellen|einfachen|billigen] Antworten[, räumt das Büro ein|, heißt es|].', '[Viele|Zahlreiche|Etliche] Zuschriften [zum selben Thema|in dieser Sache|mit ähnlichen Fragen] [hätten das Büro|hätten das Team von {nn}] [erreicht|in den letzten Wochen erreicht|zuletzt erreicht][; man sammle sie|, jede werde gelesen|].', 'Im [zuständigen|federführenden] Ausschuss [stehe das Thema|sei die Frage] [bereits auf der Liste|ohnehin auf der Tagesordnung|schon länger auf dem Plan][, versichert das Büro|].', 'Wichtig sei, [dass Betroffene sich melden|dass solche Fragen gestellt werden|dass das Parlament davon erfährt][ – nur so komme Bewegung in die Sache| – das helfe bei den Beratungen|, betont das Team von {nn}].', '[Auch andere Abgeordnete|Auch Kolleginnen und Kollegen aus anderen Fraktionen|Selbst die Fachpolitiker] [kennten die Sorge bereits|hätten das Anliegen längst auf dem Schirm|beschäftigten sich mit der Frage][; man spreche miteinander|, heißt es|].', 'Jede Zuschrift werde [gelesen|beantwortet|ernst genommen], [versichert das Büro|heißt es weiter|so das Team][ – auch wenn es manchmal dauere|, notfalls in mehreren Schritten|].', 'Zuständig seien [mehrere Stellen|verschiedene Ausschüsse|Bund und Länder gemeinsam]; [das mache es nicht einfacher|das brauche Abstimmung|das koste Zeit][, räumt das Büro ein|].'],
       teilt: ['teilt mit:', 'erklärt:', 'antwortet:', 'lässt wissen:', 'schreibt:', 'teilt schriftlich mit:'],
       ernst: [
         'Man nehme die [Sorgen|Fragen|Hinweise|Anliegen] [um|rund um] {thema} [ernst|sehr ernst|aufmerksam zur Kenntnis] und arbeite [an Lösungen im laufenden Verfahren|an Verbesserungen|mit den zuständigen Stellen an Antworten|an einer tragfähigen Lösung].',
@@ -563,6 +564,11 @@ export const POLITIK = {
         '[Für die Frage|Für den Hinweis|Für die offenen Worte] rund um {thema} [danke man ausdrücklich|bedanke man sich|sei man dankbar]; [solche Rückmeldungen flössen in die Beratungen ein|das Anliegen werde weitergegeben|man nehme es in die nächste Sitzung mit|gerade solche Fragen seien wichtig].',
       ],
       noch: [
+        'Sobald es Neues [gebe|zu berichten gebe|aus den Beratungen gebe], [melde sich|antworte|äußere sich] {nn} [persönlich|selbst|ausführlich][, so das Büro| – versprochen|].',
+        'In der nächsten [Bürgersprechstunde|Sprechstunde im Wahlkreis|Sitzungspause] [stehe|sei] {nn} [für Fragen bereit|ansprechbar|persönlich da][; Termine vergebe das Büro|, heißt es weiter|].',
+        'Persönlich wolle {nn} [nach der Sitzungswoche|in Kürze|nach den Beratungen|so bald wie möglich] [antworten|Stellung nehmen|darauf eingehen][, sobald die Fakten auf dem Tisch lägen|, ohne etwas zu versprechen, was nicht zu halten sei|].',
+        'Mehr dazu [folge|komme|werde nachgereicht] [nach den Beratungen|in Kürze|zur nächsten Sitzungswoche|nach der Ausschusssitzung], [so das Büro|heißt es|schreibt das Team von {nn}|so die Mitarbeiter].',
+        'Um [etwas|ein wenig] Geduld [bitte|ersuche] [das Team von {nn}|das Büro][, die Sache sei {nn} wichtig|, man bleibe dran|, Antworten folgten|].',
         '{nn} [werde sich|wolle sich] [nach der Sitzungswoche|in Kürze|so bald wie möglich|zu einem späteren Zeitpunkt] [persönlich|selbst|ausführlich] [dazu äußern|zurückmelden|melden].',
         '[Eine ausführliche|Eine persönliche|Eine genauere|Eine schriftliche] [Stellungnahme|Antwort|Rückmeldung] von {nn} [folge|werde nachgereicht|komme|stehe noch aus][, sobald die Beratungen abgeschlossen seien|, sobald es Neues gebe|]. ',
         '[Weitere Informationen|Eine persönliche Antwort|Einzelheiten] [gebe es|komme|liefere {nn}] [in Kürze|zu einem späteren Zeitpunkt|nach den Beratungen|in der nächsten Bürgersprechstunde][, so das Büro|, heißt es|].',
@@ -583,7 +589,10 @@ export const POLITIK = {
     },
     rules: {
       text: ['<auftakt> <item@i1>[?i2: <item@i2>][?i3: <item@i3>][?i4: <item@i4>] <offen>', '<auftakt> <item@i1>[?i2: <item@i2>][?i3: <item@i3>][?i4: <item@i4>] <offen>'],
-      auftakt: ['Diese Woche im Parlament:', 'Was im Parlament ansteht:', 'Die politische Woche im Überblick:', 'Auf der Tagesordnung des Parlaments:', 'Der Wochenplan des Parlaments:', 'Was die Abgeordneten diese Woche beschäftigt:', 'Im Plenum und in den Ausschüssen:'],
+      auftakt: ['Diese Woche im Parlament:', 'Was im Parlament ansteht:', 'Die politische Woche im Überblick:', 'Auf der Tagesordnung des Parlaments:', 'Der Wochenplan des Parlaments:', 'Was die Abgeordneten diese Woche beschäftigt:', 'Im Plenum und in den Ausschüssen:',
+        'Der Blick ins Parlament für diese Woche:', 'Neues aus dem Plenarsaal:', 'Was die Fraktionen gerade umtreibt:', 'Für die Sitzungswoche notiert:', 'Aus den Ausschüssen und dem Plenum:',
+        'Wichtig für die kommenden Tage:', 'Die Gesetzgebung dieser Tage:', 'Unser politischer Wochenzettel:', 'Wer die Politik verfolgt, sollte wissen:', 'Was in Wiborg verhandelt wird:',
+        'Auf dem Tisch der Abgeordneten:', 'Kompakt aus dem Parlament:', 'Vor den Sitzungstagen ein Überblick:', 'Politik zum Mitnehmen:'],
       item: [
         '[?x.abstimmung:[Abstimmung über|Entscheidung über|Schlussabstimmung zu] „{x.titel}“][?!x.abstimmung:{x.stufe}: „{x.titel}“][?x.bl: – [betroffen sein könnten|im Blick sind|es geht um] die Branchen {x.bl}].',
         '[?x.abstimmung:[Zur Abstimmung steht|Abgestimmt wird über|Zur Entscheidung kommt] „{x.titel}“][?!x.abstimmung:[Stand|Verfahrensstand|Stufe] bei „{x.titel}“: {x.stufe}][?x.bl: – [im Blick|betroffen] [sind|wären] die Branchen {x.bl}].',
@@ -678,6 +687,12 @@ export const POLITIK = {
         '[Die Börsenzeitung hat das Lobbyregister ausgewertet|Ein Blick ins Lobbyregister lohnt sich|Die Börsenzeitung hat die Spendenliste durchgesehen|Das Lobbyregister verrät Interessantes]: {name} [spendete|überwies|gab] {betrag} an {pn|akk} – mit erklärtem Interesse an der Branche {branche} ({richtung}).',
         '[Ein Blick ins Lobbyregister|Eine Auswertung des Lobbyregisters|Die jüngste Spendenliste|Das öffentliche Spendenregister] [zeigt|bringt ans Licht|offenbart]: {name} hat {betrag} an {pn|akk} [gespendet|überwiesen]; das erklärte Interesse gilt der Branche {branche} ({richtung}).',
         '{betrag} [für|an] {pn|akk}: [So viel|Diese Summe|Diesen Betrag] [hat|überwies] {name} [laut Lobbyregister|nach den Einträgen im Lobbyregister|ausweislich des Registers] [gespendet|überwiesen|beigesteuert] – [erklärtes Interesse|Ziel laut Eintrag|als Anliegen angegeben]: die Branche {branche} ({richtung}).',
+        '{name} [hat|hat jüngst] {betrag} an {pn|akk} [gespendet|überwiesen] – [so steht es im Lobbyregister|das weist das Spendenregister aus|nachzulesen im Lobbyregister]; als Interesse ist die Branche {branche} angegeben ({richtung}).',
+        'Wer im Lobbyregister blättert, stößt auf einen Eintrag von {name}: {betrag} an {pn|akk}, erklärtes Interesse an der Branche {branche} ({richtung}).',
+        '[Eine Großspende|Eine auffällige Spende|Viel Geld] für {pn|akk}: {name} [überwies|gab] {betrag} – [mit erklärtem Interesse|mit Blick] auf die Branche {branche} ({richtung}).',
+        'Im Spendenregister [taucht|steht] ein [neuer|auffälliger] Eintrag [auf|]: {name} [unterstützt|bedenkt] {pn|akk} mit {betrag}; das Interesse gilt der Branche {branche} ({richtung}).',
+        '[Recherchen der Börsenzeitung|Unterlagen aus dem Lobbyregister|Neue Registereinträge] zeigen: {pn|nom|cap} [erhielt|bekam] von {name} {betrag} – erklärtes Interesse: die Branche {branche} ({richtung}).',
+        '[Nachzulesen|Öffentlich einsehbar] ist es im Lobbyregister: {betrag} von {name} an {pn|akk}, [verbunden mit|mit] dem erklärten Interesse an der Branche {branche} ({richtung}).',
       ],
       amt_oder_nicht: [
         { if: 'amt', t: [
@@ -686,6 +701,8 @@ export const POLITIK = {
         ] },
         { if: '!amt', t: [
           '[Spenden dieser Größe|Beträge in dieser Höhe|Zuwendungen dieser Art|Solche Summen] sind [zulässig|erlaubt|rechtlich in Ordnung], [aber selten|aber auffällig|kommen aber nicht alle Tage vor|fallen aber auf][ – zumal {nn} [die Branche {branche} ausdrücklich nennt|aus der Branche {branche} kommt|Interessen der Branche {branche} vertritt]|].',
+          'Gegen Regeln verstößt {nn} damit nicht – [die Spende ist gemeldet|alles ist eingetragen], [doch die Höhe fällt auf|aber solche Beträge sind selten][, zumal das Interesse an der Branche {branche} offen genannt wird|].',
+          'Erlaubt ist das[, solange es gemeldet wird|], [doch|aber] [ein schiefes Bild|ein Beigeschmack] bleibt[ – {nn} nennt die Branche {branche} ausdrücklich als Anliegen|].',
           '[Verboten|Unzulässig|Rechtswidrig] ist das nicht – [aber ungewöhnlich hoch|doch selten in dieser Höhe|aber ein deutliches Signal|aber für {pn|akk} eine der größten Einzelspenden][, und das Interesse an der Branche {branche} ist dokumentiert|; {nn} macht aus dem Interesse an der Branche {branche} keinen Hehl|].',
         ] },
       ],

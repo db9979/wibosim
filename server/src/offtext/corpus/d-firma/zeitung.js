@@ -85,7 +85,7 @@ export const ZEITUNG = {
       ],
       a_tochter: [
         { if: 'tochF', t: [
-          '{f|nom} [verkauft|trennt sich von] die Tochter {tochter}[ an {kaeufer}|]: [der Preis von {preis} fließt in die Firmenkasse|{kaeufer} zahlt {preis}|für {preis} wechselt die Firma den Besitzer]. [Die Firma konzentriert sich damit auf ihr Kerngeschäft|Damit wird {f|nom} schlanker|Der Verkauf war schon länger erwartet worden|Für die Belegschaft von {tochter} beginnt ein neues Kapitel].',
+          '{f|nom} [verkauft die Tochter|trennt sich von der Tochter] {tochter}[ an {kaeufer}|]: [der Preis von {preis} fließt in die Firmenkasse|{kaeufer} zahlt {preis}|für {preis} wechselt die Firma den Besitzer]. [Die Firma konzentriert sich damit auf ihr Kerngeschäft|Damit wird {f|nom} schlanker|Der Verkauf war schon länger erwartet worden|Für die Belegschaft von {tochter} beginnt ein neues Kapitel].',
           '[Verkauf einer Tochter|Abschied von einer Tochterfirma|Neuordnung bei {f|dat}]: {tochter} geht für {preis} an {kaeufer}. [In der Branche {sektor} wird der Schritt als Konzentration aufs Wesentliche gelesen|Das Geld stärkt die Kasse {f|gen}|Das Segment fällt damit aus den Konzernzahlen]; <neutral>',
         ] },
         { if: '!tochF', t: ['{meldung} [Die Firma konzentriert sich damit auf ihr Kerngeschäft|Damit wird {f|nom} schlanker]. <neutral>'] },

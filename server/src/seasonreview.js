@@ -281,7 +281,7 @@ export class SeasonReview {
         const data = this.build(p, { recap: recaps.get(p.id) ?? null, live: false });
         // Erzähltext: Offline-Text (erlebnis.js stageReview), sonst feste Vorlage; gespeichert, damit er nach einem
         // Neustart gleich bleibt (stage.js tauscht ihn ggf. gegen den Modelltext aus)
-        const off = offRender(g, 'stageReview', reviewStoryData(data), { key: `story|${p.id}|${g.season.n}|end` })?.text;
+        const off = offRender(g, 'stageReview', reviewStoryData(data), { key: `story|${p.id}|${g.season.n}|end`, player: p.id })?.text;
         data.story = off ? { text: off, by: 'vorlage', off: true } : { text: reviewStoryTemplate(data), by: 'vorlage' };
         rows.push({ player: p.id, season: g.season.n, data });
       }

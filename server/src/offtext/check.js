@@ -9,6 +9,32 @@ import { textSlip } from '../textcheck.js';
 export const OPEN_RE = /[{}<>[\]]|\$\{|undefined|null(?![\p{L}])|NaN|\[object/u;
 /** doppelte Wörter („die die“, „und und“) – Zahlen und Gedankenstriche ausgenommen */
 const DOUBLE_RE = /(?<![\p{L}])(\p{L}{2,})\s+\1(?![\p{L}])/iu;
+/** Grammatik-Faustregeln (Vorlagenfehler): falscher Artikel nach häufigen Präpositionen, Akkusativ als Subjekt.
+ * Bewusst eng gefasst – jeder Treffer ist fast sicher ein Fehler. [Muster, Beschreibung] */
+const PRAEP = (...w) => `(?:${w.map((x) => `[${x[0]}${x[0].toUpperCase()}]${x.slice(1)}`).join('|')})`;
+const DAT = PRAEP('mit', 'bei', 'seit', 'aus', 'nach', 'von', 'zu', 'zum', 'gegenüber', 'samt', 'nebst');
+const AKK = PRAEP('für', 'durch', 'ohne', 'gegen', 'wider');
+export const GRAMMAR_RE = [
+  // Dativ-Präpositionen: nie „mit die/das/des“, „bei das“ … (groß geschriebene Artikel gehören zu Namen: „von Die Ostwinde“)
+  [new RegExp(`(?<![\\p{L}])${DAT}\\s+(?:die|das|des)\\s+\\p{L}`, 'u'), 'Dativ nach Präposition'],
+  [new RegExp(`(?<![\\p{L}])${PRAEP('mit', 'bei', 'seit', 'aus', 'von', 'nach')}\\s+(?:einen|eines)\\s+\\p{L}`, 'u'), 'Dativ nach Präposition'],
+  // Akkusativ-Präpositionen: nie „für dem/der“, „ohne dem“ … („um der Sache willen“ ausgenommen)
+  [new RegExp(`(?<![\\p{L}])${AKK}\\s+(?:dem|der|des|einem|einer|eines)\\s+\\p{L}`, 'u'), 'Akkusativ nach Präposition'],
+  // „den Vergleich … endet“: Akkusativ-Einzahl am Satzanfang (oder nach Doppelpunkt) vor einem Verb, das ein Subjekt braucht
+  [/(?:^|[.:!?]\s+)[Dd]en\s+\p{Lu}\p{L}*(?<![ns])(?![\p{L}])(?:\s+[^\s.:;!?]+){0,5}\s+(?:endet|ist|steht|bleibt|beginnt|läuft|geht|war|wird)(?![\p{L}])/u, 'Akkusativ als Subjekt'],
+];
+/** doppelte Artikel („die die“, „das das“) sind nur als Relativsatz nach Komma richtig */
+const DOUBLE_ART_RE = /(?<![\p{L}])(der|die|das|den|dem)\s+\1(?![\p{L}])/iu;
+
+/** Grammatik-Treffer eines Textes (Beschreibung mit Fundstelle) oder null */
+export function grammarIssue(t) {
+  const s = String(t ?? '');
+  for (const [re, why] of GRAMMAR_RE) { const m = s.match(re); if (m) return `${why}: „${m[0].trim()}“`; }
+  const d = s.match(DOUBLE_ART_RE);
+  if (d && !/,\s*$/.test(s.slice(0, d.index))) return `doppeltes Wort: „${d[0]}“`;
+  return null;
+}
+
 /** gleiche Satzzeichen doppelt, leere Klammern, Satzzeichen am Anfang */
 const PUNCT_RE = /(?:[,;:]\s*[,;:.!?])|\(\s*\)|„\s*“|^[\s,.;:!?]/u;
 
@@ -24,7 +50,9 @@ export function textIssue(t, o = {}) {
   if (o.min && s.length < o.min) return `zu kurz: ${s.length} Zeichen, mindestens ${o.min}`;
   if (o.max && s.length > o.max) return `zu lang: ${s.length} Zeichen, höchstens ${o.max}`;
   const d = s.match(DOUBLE_RE);
-  if (d && !/^(?:sehr|ganz|nein|ja|so|immer|mehr)$/i.test(d[1])) return `doppeltes Wort: „${d[0]}“`;
+  if (d && !/^(?:sehr|ganz|nein|ja|so|immer|mehr)$/i.test(d[1]) && !(/^(?:der|die|das|den|dem)$/i.test(d[1]) && /,\s*$/.test(s.slice(0, d.index)))) return `doppeltes Wort: „${d[0]}“`;
+  const gi = grammarIssue(s);
+  if (gi) return `Grammatik (${gi})`;
   const p = s.match(PUNCT_RE);
   if (p) return `Zeichensetzung: „${p[0]}“`;
   const bad = kiIssue(s, { lang: true, real: o.real ?? [...REAL, REAL_PARTIES], forbid: o.forbid ?? [], facts: o.facts ?? null, noDigits: !!o.noDigits, allow: o.allow, minDigits: o.minDigits ?? 2 });

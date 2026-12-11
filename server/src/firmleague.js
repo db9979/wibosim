@@ -170,7 +170,7 @@ export class FirmLeague {
     for (const r of rows) {
       const why = `${r.rank ? `Platz ${r.rank} der Unternehmer-Rangliste` : 'nicht in der Rangliste'}${r.miles ? `, ${r.miles} Meilenstein${r.miles === 1 ? '' : 'e'}` : ''}`;
       const bis = yearSpan(yearOf(n)).to;
-      const off = offRender(this.g, 'firmliga.saison', { firma: r.firm, pts: r.pts, saison: n, rang: r.rank ?? null, miles: r.miles, bis }, { key: `liga|${r.pid}|${n}` })?.text;
+      const off = offRender(this.g, 'firmliga.saison', { firma: r.firm, pts: r.pts, saison: n, rang: r.rank ?? null, miles: r.miles, bis }, { key: `liga|${r.pid}|${n}`, player: r.pid })?.text;
       this.#notify(r.pid, `Unternehmer-Liga: +${r.pts} Punkte für Saison ${n}`, off ?? `${r.firm}: ${why}. Nach Saison ${bis} wird der Unternehmer des Jahres gekürt – nur Ehre, Rahmen und Titel.`);
     }
     let crowned = null;

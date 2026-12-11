@@ -275,7 +275,7 @@ function reviewData(pf, e) {
 /** Rückblick beim Sprachmodell bestellen (ohne zu warten); die Vorlage (Offline-Textmaschine) steht sofort */
 function orderReview(F, pf, e) {
   const g = F.g, R = rules(F.cfg);
-  const off = offRender(g, 'firmrueckblick', reviewData(pf, e), { key: `rueck|${pf.id}|${e.n}` })?.text;
+  const off = offRender(g, 'firmrueckblick', reviewData(pf, e), { key: `rueck|${pf.id}|${e.n}`, player: pf.owner })?.text;
   e.review = { text: cleanText(off ?? reviewTpl(pf, e), 900), by: 'vorlage' };
   if (!R.ai || !g.llm?.askText) return false;
   if (!g.llm.canAsk?.(P_REVIEW)) { g.llm.noteFallback?.(P_REVIEW); return false; }

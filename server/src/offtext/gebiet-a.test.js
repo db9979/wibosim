@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { REGISTRY, OffText } from './index.js';
 import { checkPurpose, ZIEL } from '../../scripts/offtext-check.mjs';
+import { strukturOk, strukturZiel, strukturText } from './struktur.js';
 import { analyze, einordnung } from '../newsanalysis.js';
 import { scoreHeadline } from '../npcrss.js';
 import { pruefe, MELDUNGEN, FIRMEN, KONTROLLE, KONTROLLE_FIRMEN } from './corpus/a-presse/schlagzeilen.js';
@@ -35,11 +36,12 @@ test('Gebiet A: jeder Zweck liefert gültige Texte (feste Startwerte, keine offe
   }
 });
 
-test('Gebiet A: Varianz-Zielwerte (300 Beispiele je Zweck)', () => {
+test('Gebiet A: Varianz- und Satzbau-Zielwerte (300 Beispiele je Zweck)', () => {
   for (const id of A) {
     const r = checkPurpose(id, 300, { ot: new OffText(), t0: T0 });
     assert.ok(r.distinct >= ZIEL.distinct, `${id}: nur ${(r.distinct * 100).toFixed(1)} % verschiedene Sätze`);
     assert.equal(r.inFolge, 0, id);
+    assert.ok(strukturOk(r.struktur, strukturZiel(id)), `${id}: Satzbau – ${strukturText(r.struktur)}`);
   }
 });
 

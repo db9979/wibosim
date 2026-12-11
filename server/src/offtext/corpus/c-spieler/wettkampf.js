@@ -52,20 +52,17 @@ const BERICHT = {
     { if: 'unentschieden', t: ['<remis>[?verlauf: <verlaufsatz>]'] },
     { if: '!unentschieden', t: ['<sieg>[?verlauf: <verlaufsatz>][?vorsprung: <vorsprungsatz>]', '<sieg>[?verlauf: <verlaufsatz2>]'] },
   ],
+  // im Nominativ; die Sätze fordern den Fall an (<battlewort:akk>) – früher zwei Regeln je Fall
   battlewort: [
-    { if: 'turnier', t: ['die Partie im Turnier „{turnier}“', 'das Duell beim Turnier „{turnier}“', '[?runde:die Begegnung der {runde} von „{turnier}“][?!runde:die Begegnung beim Turnier „{turnier}“]'] },
-    { if: '!turnier', t: ['das Battle ({modus})', 'das Duell im Modus {modus}', 'das {modus}-Battle', 'den Vergleich im Modus {modus}'] },
-  ],
-  battlewortNom: [
     { if: 'turnier', t: ['die Partie im Turnier „{turnier}“', 'das Duell beim Turnier „{turnier}“', '[?runde:die Begegnung der {runde} von „{turnier}“][?!runde:die Begegnung beim Turnier „{turnier}“]'] },
     { if: '!turnier', t: ['das Battle ({modus})', 'das Duell im Modus {modus}', 'das {modus}-Battle', 'der Vergleich im Modus {modus}'] },
   ],
   gewinnt: ['gewinnt', 'entscheidet', 'holt sich', 'sichert sich', 'für sich entscheidet'],
   sieg: [
-    '{sieger} gewinnt <battlewort> gegen {verlierer}: {rSieger} zu {rVerlierer}.',
-    '{sieger} [entscheidet|holt sich|sichert sich] <battlewort> mit {rSieger} zu {rVerlierer}[ gegen {verlierer}|; {verlierer} hat das Nachsehen].',
-    '[Sieg für {sieger}|{sieger} jubelt|Der Punkt geht an {sieger}]: <battlewortNom> endet {rSieger} zu {rVerlierer}[, {verlierer} unterliegt|, {verlierer} muss gratulieren| gegen {verlierer}].',
-    '[Am Ende|Nach dem Schlusspfiff|Unterm Strich] [hat|behält] {sieger} die Nase vorn und gewinnt <battlewort> gegen {verlierer} – {rSieger} zu {rVerlierer}.',
+    '{sieger} gewinnt <battlewort:akk> gegen {verlierer}: {rSieger} zu {rVerlierer}.',
+    '{sieger} [entscheidet|holt sich|sichert sich] <battlewort:akk> mit {rSieger} zu {rVerlierer}[ gegen {verlierer}|; {verlierer} hat das Nachsehen].',
+    '[Sieg für {sieger}|{sieger} jubelt|Der Punkt geht an {sieger}]: <battlewort> endet {rSieger} zu {rVerlierer}[, {verlierer} unterliegt|, {verlierer} muss gratulieren| gegen {verlierer}].',
+    '[Am Ende|Nach dem Schlusspfiff|Unterm Strich] [hat|behält] {sieger} die Nase vorn und gewinnt <battlewort:akk> gegen {verlierer} – {rSieger} zu {rVerlierer}.',
   ],
   remis: [
     'Unentschieden [im Battle ({modus})|im Duell ({modus})|<battlewortRemis>]: {a} {rA}, {b} {rB}[ – keiner kann sich absetzen| – ein Punkt für beide|].',
@@ -115,6 +112,8 @@ const FONDS = {
     { if: '!abschluss', t: ['<anrede>, [hier ist mein|anbei mein|wie versprochen mein|pünktlich kommt mein] {anlass} [für den {fonds}|aus dem Clan {clan}|zum {fonds}|an alle bei {clan}].', '<anrede>, [es ist wieder so weit|ein Quartal ist um|Zeit für den Rückblick|wieder liegt ein Quartal hinter uns|die Bücher sind aufgeschlagen]: Hier kommt der {anlass} [des {fonds}|für {clan}|aus dem Fondsdepot von {clan}].'] },
   ],
   f2: [
+    '{seitAuflage} seit Auflage[?seitLetztemBrief:, {seitLetztemBrief} seit dem letzten Brief]: [So steht der {fonds} da|Das ist der Stand im {fonds}|So sieht die Bilanz von {clan} aus], [ein Anteil ist {anteilswert} wert|bei einem Anteilswert von {anteilswert}][?plus: – <plusZus>][?!plus: – <minusZus>].',
+    '[Zum Stand|Zu den Zahlen|Kurz zur Lage]: [Mit {anteilswert} je Anteil|Bei {anteilswert} je Anteil] [liegt|steht] der {fonds} {seitAuflage} seit Auflage[?seitLetztemBrief: ({seitLetztemBrief} seit dem letzten Brief)][?plus: – <plusZus>][?!plus: – <minusZus>].',
     '[Der Anteilswert[ des {fonds}|] steht bei {anteilswert}|Ein Anteil[ am {fonds}| von {clan}|] ist {anteilswert} wert|Der Wert je Anteil liegt[ für {clan}|] bei {anteilswert}], {seitAuflage} seit Auflage[?seitLetztemBrief: und {seitLetztemBrief} seit dem letzten Brief][?plus: – <plusZus>][?!plus: – <minusZus>].',
     '[Seit Auflage|Seit dem Start|Seit der ersten Einlage] [steht|liegt|notiert] der [Fonds|{fonds}|Clan-Fonds von {clan}] bei {seitAuflage}[?seitLetztemBrief:, seit dem letzten Brief bei {seitLetztemBrief}]; [ein Anteil kostet|der Anteilswert beträgt] {anteilswert}[?plus:, <plusZus>][?!plus:, <minusZus>].',
   ],
@@ -122,6 +121,8 @@ const FONDS = {
   minusZus: ['das gefällt mir nicht, und ich sage es offen', 'kein Ergebnis zum Feiern', 'ich stehe dafür gerade', 'auch das gehört zur ehrlichen Bilanz', 'das ärgert mich selbst am meisten', 'schönreden werde ich das nicht', 'die Verantwortung dafür trage ich', 'ein Rückschlag, den ich offen benenne', 'hier gibt es nichts zu beschönigen', 'das tut weh, gehört aber dazu'],
   f3: [
     { if: 'pos', t: [
+      '[Gewichtet nach Anteil führen|Vorn im Depot stehen|Das meiste Geld steckt in] {posT}; [{barreserve} liegen als Reserve bereit|{barreserve} halten wir in bar|die Barreserve: {barreserve}].',
+      '[Unsere Schwergewichte sind|Die wichtigsten Werte im Depot sind|Zum Fundament des {fonds} gehören] {posT}[, dazu kommen {barreserve} in bar| – plus {barreserve} Barreserve].',
       '[Größte Positionen|Die größten Positionen|Am stärksten gewichtet] sind {posT}; [als Barreserve liegen {barreserve} bereit|in bar halten wir {barreserve}|die Barreserve beträgt {barreserve}].',
       '[Im Fonds liegen vor allem|Den Kern des Fonds bilden|Schwerpunkte sind] {posT}, [dazu {barreserve} Barreserve|ergänzt um {barreserve} in bar|und {barreserve} sind Bargeld].',
     ] },
@@ -134,10 +135,10 @@ const FONDS = {
   f4: [
     '[Bisher|Seit Auflage|Bis heute] [gab es im {fonds}|liefen im {fonds}|zählt der {fonds}|verbuchte der {fonds}] {geschaefte} Geschäfte, [die Verwaltungsgebühren summieren sich auf {gebuehrenBisher}|an Verwaltungsgebühren fielen {gebuehrenBisher} an|die Kosten betragen zusammen {gebuehrenBisher}|{gebuehrenBisher} gingen an Verwaltungsgebühren ab][?anleger:[ bei {anleger} Beteiligten|, verteilt auf {anleger} Anlegerinnen und Anleger|]]<schluss>',
     '[Zur Transparenz|Offen gesagt|Der Vollständigkeit halber|Für die Bücher|Damit nichts im Dunkeln bleibt] [beim {fonds}|aus dem Clan {clan}|für den {fonds}]: {geschaefte} Geschäfte [und|bei] {gebuehrenBisher} Verwaltungsgebühren[?anleger:[, {anleger} Anlegerinnen und Anleger| für {anleger} Beteiligte]]<schluss>',
-    '[Ein Blick auf die Kosten|Und die Kosten?|Zu den Gebühren]: [{gebuehrenBisher} Verwaltungsgebühren bei {geschaefte} Geschäften|{geschaefte} Geschäfte haben {gebuehrenBisher} Verwaltungsgebühren gekostet|bei {geschaefte} Geschäften kamen {gebuehrenBisher} an Gebühren zusammen] [im {fonds}|für {clan}|seit Auflage]<schluss>',
+    '[Ein Blick auf die Kosten|Und die Kosten|Zu den Gebühren]: [{gebuehrenBisher} Verwaltungsgebühren bei {geschaefte} Geschäften|{geschaefte} Geschäfte haben {gebuehrenBisher} Verwaltungsgebühren gekostet|bei {geschaefte} Geschäften kamen {gebuehrenBisher} an Gebühren zusammen] [im {fonds}|für {clan}|seit Auflage]<schluss>',
   ],
   schluss: [{ if: 'manager', t: ['. <gruss>, {manager}.', '. <gruss>, {manager} ({clan}).', '. <gruss> – {manager}.'] }, { if: '!manager', t: ['.', '. <gruss>, euer Fondsmanagement.'] }],
-  gruss: ['Herzliche Grüße', 'Mit Gruß aus dem Clan', 'Bis zum nächsten Brief', 'Auf ein Wiedersehen im Clan', 'Danke fürs Mitmachen', 'Mit sportlichem Gruß', 'Danke für euer Vertrauen'],
+  gruss: ['Herzliche Grüße', 'Mit Gruß aus dem Clan', 'Viele Grüße aus dem Fondsdepot', 'Bleibt dabei', 'Wir lesen uns', 'Mit Dank und Gruß', 'Euer Vertrauen ist mir wichtig – bis bald', 'Gute Geschäfte euch allen', 'Auf eine starke nächste Runde', 'Bis zum nächsten Brief', 'Auf ein Wiedersehen im Clan', 'Danke fürs Mitmachen', 'Mit sportlichem Gruß', 'Danke für euer Vertrauen'],
 };
 
 // ==================================================================== Clan-Chronik
@@ -147,9 +148,15 @@ const CHRONIK = {
     { if: 'platz', t: [
       '[Saison {saison}|Chronik der Saison {saison}|Saison {saison}, Kapitel {clan}]: {clan} [beendet die Saison auf|landet auf|schließt die Saison auf|beschließt die Saison auf|kommt ins Ziel auf] Platz {platz} der Clan-Rangliste [(Ø {schnittRendite})|mit Ø {schnittRendite}|bei einem Schnitt von {schnittRendite}][ mit {mitglieder} Mitgliedern|, {mitglieder} Mitglieder stark|].',
       'Saison {saison} [im Rückblick|in der Chronik|zu Protokoll|in Zahlen]: {clan} ({kuerzel}) [kommt|landet|steht am Ende] mit [Ø {schnittRendite}|einem Schnitt von {schnittRendite}] auf Platz {platz}[ der Clan-Rangliste|][, getragen von {mitglieder} Mitgliedern|, mit {mitglieder} Köpfen|].',
+      'Platz {platz} der Clan-Rangliste: [So endet|Das ist die Bilanz] [Saison {saison}|die Saison {saison}] für {clan} ({kuerzel})[, Ø {schnittRendite}| mit einem Schnitt von {schnittRendite}][, {mitglieder} Mitglieder stark|].',
+      '{clan} ({kuerzel}) [schließt|beendet|beschließt] Saison {saison} auf Platz {platz} der Clan-Rangliste[ – Ø {schnittRendite}| bei einem Schnitt von {schnittRendite}| mit {schnittRendite} im Schnitt][, mit {mitglieder} Mitgliedern|, {mitglieder} Köpfe stark|; <platzZus>|].',
+      'Mit {mitglieder} Mitgliedern und [Ø {schnittRendite}|einem Schnitt von {schnittRendite}] [landet|kommt] {clan} in Saison {saison} auf Platz {platz} der Clan-Rangliste.',
+      '[Für|Bei] {clan} ({kuerzel}) steht nach Saison {saison} Platz {platz} der Clan-Rangliste zu Buche[ (Ø {schnittRendite})|, im Schnitt {schnittRendite}| bei Ø {schnittRendite}][, getragen von {mitglieder} Mitgliedern|; <platzZus>|].',
+      'Ein Schnitt von {schnittRendite}, Platz {platz} der Clan-Rangliste: [Das ist|So lautet] die Bilanz von {clan} in Saison {saison}[, {mitglieder} Mitglieder stark|].',
     ] },
-    { if: '!platz', t: ['[Saison {saison}|Chronik der Saison {saison}|Saison {saison} bei {kuerzel}]: {clan} [spielt|bestreitet|absolviert] die Saison mit {mitglieder} Mitgliedern [ohne Wertung in der Clan-Rangliste|außerhalb der Clan-Wertung|ohne Platz in der Rangliste][ – <ohneZus>|; <ohneZus>].', 'Saison {saison} [im Rückblick|in der Chronik]: {clan} ({kuerzel}) [bleibt|steht] mit {mitglieder} Mitgliedern außerhalb der Clan-Wertung[; <ohneZus>|].'] },
+    { if: '!platz', t: ['[Saison {saison}|Chronik der Saison {saison}|Saison {saison} bei {kuerzel}]: {clan} [spielt|bestreitet|absolviert] die Saison mit {mitglieder} Mitgliedern [ohne Wertung in der Clan-Rangliste|außerhalb der Clan-Wertung|ohne Platz in der Rangliste][ – <ohneZus>|; <ohneZus>].', 'Saison {saison} [im Rückblick|in der Chronik]: {clan} ({kuerzel}) [bleibt|steht] mit {mitglieder} Mitgliedern außerhalb der Clan-Wertung[; <ohneZus>|].', '{clan} ({kuerzel}) [bleibt|steht] in Saison {saison} ohne Platz in der Clan-Rangliste[ – <ohneZus>|]; {mitglieder} Mitglieder spielen mit.', 'Ohne Wertung in der Clan-Rangliste [beendet|absolviert] {clan} Saison {saison}[, {mitglieder} Mitglieder stark|][; <ohneZus>|].'] },
   ],
+  platzZus: ['ein Ergebnis für die Clan-Chronik', 'die Konkurrenz hat es bemerkt', 'nächste Saison wird neu gemischt', 'das Clanheim feiert trotzdem', 'jedes Mitglied hat beigetragen', 'die Mitglieder wollen mehr'],
   ohneZus: ['dabei sein zählt auch', 'die Wertung kommt mit mehr Aktivität', 'ein Aufbaujahr', 'der Clan sammelt Erfahrung'],
   c2: ['[Bestes Mitglied|Stärkstes Mitglied|Vorn im Clan|Die Clan-Spitze]: {bester.name} mit {bester.rendite}[ – <besterZus>|].', '{bester.name} [führt die interne Wertung an|ist das beste Mitglied|liegt clanintern vorn] ({bester.rendite})[, <besterZus>|].'],
   besterZus: ['ein Vorbild für alle', 'der Clan zieht den Hut', 'Applaus aus den eigenen Reihen', 'ein starker Auftritt'],
@@ -176,14 +183,21 @@ const LAUD_S = {
     '<ehrt>: Mit {rendite} gewinnt {sieger} die Saison {saison}[?zweiter: vor {zweiter.name} ({zweiter.rendite})[?dritter: und {dritter.name} ({dritter.rendite})]].',
     '<ehrt> – [Saisonsieg|Platz 1|den Titel] in Saison {saison} mit {rendite}[?zweiter:, vor {zweiter.name} ({zweiter.rendite})[?dritter: und {dritter.name} ({dritter.rendite})]].',
     '[Saison {saison} ist entschieden|Die Krone von Saison {saison} ist vergeben|Saison {saison} hat ihre Spitze]: {sieger} [gewinnt|holt den Titel|steht ganz oben] mit {rendite}[?zweiter:[, {zweiter.name} folgt mit {zweiter.rendite}|, dahinter {zweiter.name} ({zweiter.rendite})]].',
+    '{sieger} [gewinnt|holt|entscheidet] Saison {saison} [mit {rendite}|für sich – {rendite} stehen zu Buche][?zweiter:[; {zweiter.name} folgt mit {zweiter.rendite}|, vor {zweiter.name} ({zweiter.rendite})]].',
+    '{rendite} [reichen|genügen] {sieger} für den Sieg in Saison {saison}[?zweiter:[, {zweiter.name} kommt auf {zweiter.rendite}|; dahinter {zweiter.name} mit {zweiter.rendite}]].',
+    'Mit {rendite} [an der Spitze|ganz vorn]: {sieger} [gewinnt|holt] Saison {saison}[?zweiter:, vor {zweiter.name} ({zweiter.rendite})[?dritter: und {dritter.name} ({dritter.rendite})]].',
+    'Am Ende von Saison {saison} steht {sieger} ganz oben[ – mit {rendite}| ({rendite})][?zweiter:; {zweiter.name} folgt mit {zweiter.rendite}].',
+    'Wer gewinnt Saison {saison}? {sieger}, mit {rendite}[?zweiter:[ – vor {zweiter.name} ({zweiter.rendite})|; {zweiter.name} wird Zweiter mit {zweiter.rendite}]].',
+    'Der Saisonsieg in Saison {saison} gehört {sieger}[: {rendite}| mit {rendite}][?zweiter:, vor {zweiter.name} ({zweiter.rendite})].',
   ],
   l2: [
-    { if: 'depots', t: ['[Unter {gewerteteDepots} gewerteten Depots lag am Ende keines vor dem von {sieger}|Von {gewerteteDepots} gewerteten Depots war keines besser als das von {sieger}|{gewerteteDepots} Depots in der Wertung, und keines kam an {sieger} heran|{sieger} ließ {gewerteteDepots} gewertete Depots hinter sich][ – <lZus>|; <lZus>].'] },
-    { if: '!depots', t: ['[Am Ende lag kein Depot vor dem von {sieger}|Kein Depot kam am Ende an {sieger} heran|Niemand war am Ende besser als {sieger}|{sieger} ließ am Ende das ganze Feld hinter sich][ – <lZus>|; <lZus>].'] },
+    { if: 'depots', t: ['Keines der {gewerteteDepots} gewerteten Depots [kam an das von {sieger} heran|lag vor dem von {sieger}][ – <lZus>|; <lZus>].', '[Am Ende|Zum Schluss] [stand|lag] {sieger} vor allen {gewerteteDepots} gewerteten Depots[ – <lZus>|; <lZus>].', '[Unter {gewerteteDepots} gewerteten Depots lag am Ende keines vor dem von {sieger}|Von {gewerteteDepots} gewerteten Depots war keines besser als das von {sieger}|{gewerteteDepots} Depots in der Wertung, und keines kam an {sieger} heran|{sieger} ließ {gewerteteDepots} gewertete Depots hinter sich][ – <lZus>|; <lZus>].'] },
+    { if: '!depots', t: ['Das ganze Feld blieb hinter {sieger}[ – <lZus>|; <lZus>].', 'Kein anderes Depot [schnitt besser ab|hielt mit][ – <lZus>|; <lZus>].', '[Am Ende lag kein Depot vor dem von {sieger}|Kein Depot kam am Ende an {sieger} heran|Niemand war am Ende besser als {sieger}|{sieger} ließ am Ende das ganze Feld hinter sich][ – <lZus>|; <lZus>].'] },
   ],
   lZus: ['eine Leistung über die ganze Saison', 'Beständigkeit zahlt sich aus', 'ein verdienter Eintrag', 'Respekt vom ganzen Parkett', 'so sieht ein Saisonsieg aus', 'das Parkett applaudiert', 'ein Name für die Ehrentafel'],
-  l3: ['[Ein Gruß geht an|Glückwunsch auch an|Anerkennung für] <verfolger> – [die nächste Saison wartet|zur nächsten Saison wird neu gemischt|die Jagd auf {sieger} beginnt von vorn|bald startet die nächste Runde].'],
+  l3: ['<verfolger_cap> [verdient|verdienen] ebenfalls Applaus – [die nächste Saison wartet|zur nächsten Saison wird neu gemischt|bald startet die nächste Runde].', '[Ein Gruß geht an|Glückwunsch auch an|Anerkennung für] <verfolger> – [die nächste Saison wartet|zur nächsten Saison wird neu gemischt|die Jagd auf {sieger} beginnt von vorn|bald startet die nächste Runde].'],
   verfolger: [{ if: 'zweiter & dritter', t: ['{zweiter.name} und {dritter.name}', 'die Verfolger {zweiter.name} und {dritter.name}'] }, { if: 'zweiter & !dritter', t: ['{zweiter.name}', 'den ärgsten Verfolger {zweiter.name}'] }, { if: '!zweiter', t: ['alle, die mitgespielt haben', 'das ganze Feld'] }],
+  verfolger_cap: [{ if: 'zweiter & dritter', t: ['Auch {zweiter.name} und {dritter.name}'] }, { if: 'zweiter & !dritter', t: ['Auch {zweiter.name}'] }, { if: '!zweiter', t: ['Auch alle anderen im Feld'] }],
 };
 const LAUD_J = {
   text: ['<j1> <j2>', '<j1> <j2>[ <j3>|]'],
@@ -191,6 +205,11 @@ const LAUD_J = {
     'Jahresmeister im Spieljahr {jahr}: {meister} sammelt {punkte} Karrierepunkte in den Saisons {von} bis {bis}[?zweiter: und verweist {zweiter.name} ({zweiter.punkte})[?dritter: sowie {dritter.name} ({dritter.punkte})] auf die Plätze].',
     '[Die Jahreskrone im Spieljahr {jahr}|Der Meistertitel des Spieljahres {jahr}|Der Titel für Spieljahr {jahr}] geht an {meister}: {punkte} Karrierepunkte aus den Saisons {von} bis {bis}[?zweiter:, vor {zweiter.name} ({zweiter.punkte})[?dritter: und {dritter.name} ({dritter.punkte})]].',
     '{meister} ist Jahresmeister im Spieljahr {jahr} – [mit|dank] {punkte} Karrierepunkten aus den Saisons {von} bis {bis}[?zweiter:; {zweiter.name} folgt mit {zweiter.punkte}[?dritter:, {dritter.name} mit {dritter.punkte}]].',
+    '{punkte} Karrierepunkte aus den Saisons {von} bis {bis}: Damit [wird|ist] {meister} Jahresmeister im Spieljahr {jahr}[?zweiter:[, vor {zweiter.name} ({zweiter.punkte})|; {zweiter.name} folgt mit {zweiter.punkte}]].',
+    'Im Spieljahr {jahr} [führt kein Weg an {meister} vorbei|ist {meister} nicht zu schlagen]: {punkte} Karrierepunkte aus den Saisons {von} bis {bis}[?zweiter:, {zweiter.name} folgt mit {zweiter.punkte}].',
+    'Nach den Saisons {von} bis {bis} steht fest: {meister} ist Jahresmeister im Spieljahr {jahr}[ mit {punkte} Karrierepunkten| – {punkte} Karrierepunkte][?zweiter:; dahinter {zweiter.name} ({zweiter.punkte})].',
+    'Ganz oben im Spieljahr {jahr} steht {meister} mit {punkte} Karrierepunkten aus den Saisons {von} bis {bis}[?zweiter:[ – vor {zweiter.name} ({zweiter.punkte})[?dritter: und {dritter.name} ({dritter.punkte})]|]].',
+    'Glückwunsch an {meister}: [Der Titel|Die Jahreskrone] im Spieljahr {jahr} [ist verdient|geht an die richtige Adresse] – {punkte} Karrierepunkte aus den Saisons {von} bis {bis}.',
   ],
   j2: [
     '[Vier Saisons Beständigkeit|Beständigkeit über vier Saisons|Ein ganzes Spieljahr Konstanz|Vier Saisons ohne Durchhänger|Ausdauer über ein ganzes Spieljahr] – [dafür gibt es für {meister} den Meisterrahmen und einen Platz in der Ruhmeshalle|das belohnt die Ruhmeshalle bei {meister} mit dem Meisterrahmen|der Meisterrahmen für {meister} ist verdient|{meister} bekommt dafür den Meisterrahmen][; <jZus>|].',
