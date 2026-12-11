@@ -38,6 +38,8 @@ let composeTo = '';
 const picked = new Set();      // Mehrfachauswahl
 const openGroups = new Set();  // aufgeklappte Bündel
 let detail = false;            // schmale Bildschirme: Lesespalte statt Liste
+const PAGE = 30;               // Liste gekürzt: so viele Zeilen, dann „Weitere anzeigen“
+let limit = PAGE;
 
 const items = () => S.inbox?.items ?? [];
 const byId = (id) => items().find((i) => i.id === id);
@@ -154,11 +156,25 @@ function rowHtml(r) {
     <span class="ib-time">${esc(shortTime(i.ts))}</span></li>`;
 }
 
+/** Zeilen bis zur Grenze `limit` (Tagesüberschriften zählen nicht); liefert auch, wie viele Zeilen fehlen */
+function cut(all) {
+  const out = [];
+  let n = 0;
+  for (const r of all) {
+    if (r.day) { out.push(r); continue; }
+    if (n >= limit) break;
+    out.push(r); n++;
+  }
+  if (out.at(-1)?.day) out.pop();
+  return { rs: out, rest: all.filter((r) => !r.day).length - n };
+}
+
 function listHtml() {
-  const rs = rows();
+  const all = rows();
+  const { rs, rest } = cut(all);
   const q = query.trim();
   const fl = FOLDERS.find((f) => f.k === folder);
-  const ids = rs.filter((r) => r.item).map((r) => r.item.id);
+  const ids = all.filter((r) => r.item).map((r) => r.item.id);
   const allPicked = ids.length && ids.every((id) => picked.has(id));
   const nConv = extraConvs().length;
   const inArch = folder === 'archive' && !q;
@@ -180,7 +196,7 @@ function listHtml() {
   const cv = extraConvs();
   const convPart = cv.length ? `<ul class="ib-list" role="list"><li class="ib-day" role="presentation">Nachrichten</li>${cv.map((c) => convRowHtml(c, { sel: c.with === selConv() })).join('')}</ul>` : '';
   return `${head}${bulk}${q ? '<p class="muted small ib-note">Suche in allen Ordnern, auch im Archiv und in Nachrichten.</p>' : ''}${convPart}
-    ${rs.length ? `<ul class="ib-list" role="list">${rs.map(rowHtml).join('')}</ul>` : cv.length ? '' : empty}`;
+    ${rs.length ? `<ul class="ib-list" role="list">${rs.map(rowHtml).join('')}</ul>${rest > 0 ? `<button type="button" class="td-more ib-more" data-ib="more">Weitere ${int(Math.min(rest, PAGE))} anzeigen <span class="muted">(noch ${int(rest)})</span></button>` : ''}` : cv.length ? '' : empty}`;
 }
 
 function actionButtons(i) {
@@ -290,7 +306,9 @@ function step(d) {
   const o = order();
   if (!o.length) return;
   const i = o.indexOf(selId);
-  const n = o[Math.max(0, Math.min(o.length - 1, i < 0 ? 0 : i + d))];
+  const ni = Math.max(0, Math.min(o.length - 1, i < 0 ? 0 : i + d));
+  const n = o[ni];
+  if (ni >= limit) limit = ni + PAGE;   // j/k blättert über die gekürzte Liste hinaus
   if (n.startsWith('c:')) openConv(n.slice(2)); else openItem(n);
   document.querySelector(`.ib-row[data-id="${CSS.escape(n)}"]`)?.scrollIntoView({ block: 'nearest' });
 }
@@ -324,7 +342,7 @@ export function initInbox() {
     const b = e.target.closest('[data-ib]');
     if (!b || !b.closest('#v-post')) return;
     const k = b.dataset.ib;
-    if (k === 'folder') { folder = b.dataset.f; store.set('inboxFolder', folder); query = ''; const q = $('#ibQ'); if (q) q.value = ''; picked.clear(); detail = false; selId = null; threadState.with = null; rerender(); }
+    if (k === 'folder') { limit = PAGE; folder = b.dataset.f; store.set('inboxFolder', folder); query = ''; const q = $('#ibQ'); if (q) q.value = ''; picked.clear(); detail = false; selId = null; threadState.with = null; rerender(); }
     else if (k === 'open') openItem(b.dataset.id);
     else if (k === 'group') { const g = b.dataset.gid; if (openGroups.has(g)) openGroups.delete(g); else openGroups.add(g); rerender(); }
     else if (k === 'star') { const i = byId(b.dataset.id); if (i) act([i.id], i.star ? 'unstar' : 'star', { quiet: true }); }
@@ -333,6 +351,7 @@ export function initInbox() {
     else if (k === 'unpick') { picked.clear(); rerender(); }
     else if (k === 'readFolder') act(visible().filter((i) => !i.read).map((i) => i.id), 'read');
     else if (k === 'back') { detail = false; rerender(); }
+    else if (k === 'more') { limit += PAGE; rerender(); }
     else if (k === 'alerts') openAlerts({ symbol: b.dataset.sym });
   });
   document.addEventListener('change', (e) => {
@@ -344,6 +363,7 @@ export function initInbox() {
   document.addEventListener('input', (e) => {
     if (e.target.id !== 'ibQ') return;
     query = e.target.value;
+    limit = PAGE;
     detail = false;              // Treffer zeigen (schmale Bildschirme: Liste statt Lesespalte)
     picked.clear();
     rerender();

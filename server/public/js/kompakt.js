@@ -33,8 +33,8 @@ function html() {
   return `<div class="kp">
     <header class="kp-head"><div><p class="kp-k">Heute kompakt</p><h1 class="kp-h">${esc(Number.isFinite(data.day) ? dayLbl(data.day, { wd: true }) : data.when)}</h1></div>
       ${ix && Number.isFinite(ix.value) ? `<p class="kp-ix">WIBO-10 <b class="num">${num(ix.value)}</b> ${Number.isFinite(ix.change) ? chg(ix.change) : ''}</p>` : ''}</header>
-    <section class="kp-sec" aria-labelledby="kpD"><h2 id="kpD" class="kp-sh">${icon('calendar', { size: 16 })} Nächste Termine <small class="muted">${int(data.held)} im Depot · ${int(data.watch)} auf der Watchlist</small></h2>${dates}</section>
-    <section class="kp-sec" aria-labelledby="kpE"><h2 id="kpE" class="kp-sh">${icon('eye', { size: 16 })} Watchlist &amp; Depot</h2>${evs}</section>
+    ${!(data.held + data.watch) && !data.dates.length && !data.events.length ? `<section class="kp-sec kp-none"><p class="kp-empty">Noch keine Werte im Depot oder auf der Watchlist. Merke dir Aktien mit dem Stern in der Marktliste – dann stehen hier ihre Termine und Meldungen.</p><p><button type="button" class="btn small" data-act="view" data-view="markt">${icon('market', { size: 14 })} Zum Markt</button></p></section>` : `<section class="kp-sec" aria-labelledby="kpD"><h2 id="kpD" class="kp-sh">${icon('calendar', { size: 16 })} Nächste Termine <small class="muted">${int(data.held)} im Depot · ${int(data.watch)} auf der Watchlist</small></h2>${dates}</section>
+    <section class="kp-sec" aria-labelledby="kpE"><h2 id="kpE" class="kp-sh">${icon('eye', { size: 16 })} Watchlist &amp; Depot</h2>${evs}</section>`}
     <p class="kp-foot"><button type="button" class="btn ghost small" data-act="view" data-view="termine">${icon('calendar', { size: 14 })} Alle Termine</button>
       <button type="button" class="btn ghost small" data-act="kpRefresh">${icon('refresh', { size: 14 })} Aktualisieren</button>
       <small class="muted">Stand ${esc(time(at))}</small></p>

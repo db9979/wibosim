@@ -4,7 +4,8 @@
 // bewertet je Gerät einen Offline-Text der Zeitung mit dem Daumen (am Handy angetippt, Größe und Lage geprüft), gibt eine Order über das Orderticket auf,
 // prüft die Handelsseite je Detail-Reiter (kein Querscrollen, am Handy Tippziele ≥ 32 px),
 // nach der Order das Depot (Kopf, Positionen, Orders, kein Querscrollen, am Handy Karten statt Tabelle und Tippziele ≥ 32 px),
-// die Politik-Seite je Reiter (Kennzahlen-Kopf, kein Querscrollen, am Handy Tippziele ≥ 32 px) und öffnet die
+// die Politik-Seite je Reiter (Kennzahlen-Kopf, kein Querscrollen, am Handy Tippziele ≥ 32 px), Aufgaben & Ligen, Posteingang,
+// Nachrichten, Hilfe und „Heute kompakt“ (kein Querscrollen, am Handy Tippziele ≥ 32 px) und öffnet die
 // Admin-Hauptseiten. Jeder Seitenfehler (pageerror) und jede
 // Konsolen-Fehlermeldung lässt den Test scheitern (Exit-Code 1).
 //
@@ -380,6 +381,48 @@ try {
       await page.evaluate(() => document.querySelector('#v-parlament .pol-tabs [data-tab="gesetz"]')?.click());
       log(`${dk}: Politik – ${plGeo.length} Reiter ohne Querscrollen${dk === 'phone' ? ', Tippziele ≥ 32 px' : ''}`);
       await shot('politik');
+    }
+
+    // ---------------------------------------------------------------- Aufgaben & Ligen, Posteingang, Nachrichten, Hilfe, Heute kompakt: Querscrollen, Tippziele
+    {
+      const PAGES = [['fortschritt', 'quests', '#v-fortschritt .pg-head'], ['fortschritt', 'achievements', '#v-fortschritt .pg-ach-sec'], ['post', null, '#v-post .ib-cols'],
+        ['news', null, '#v-news [role="tabpanel"]'], ['hilfe', null, '#v-hilfe .book-main'], ['kompakt', null, '#v-kompakt .kp']];
+      let okN = 0;
+      for (const [v, tab, sel] of PAGES) {
+        where = `${dk}/${v}${tab ? `/${tab}` : ''}`;
+        await page.evaluate((v) => {
+          let b = [...document.querySelectorAll(`[data-act="view"][data-view="${v}"]`)].find((x) => x.offsetParent !== null) ?? document.querySelector(`[data-act="view"][data-view="${v}"]`);
+          if (!b) { b = document.createElement('button'); b.type = 'button'; b.dataset.act = 'view'; b.dataset.view = v; b.hidden = true; document.body.append(b); }
+          b.click();
+        }, v);
+        if (tab) { await page.waitForTimeout(300); await page.evaluate((t) => document.querySelector(`#v-fortschritt [data-act="progTab"][data-tab="${t}"]`)?.click(), tab); }
+        const ok = await page.waitForSelector(sel, { timeout: 10_000 }).then(() => true).catch(() => false);
+        if (!ok) { errors.push(`[${where}] Seite wird nicht gezeichnet (${sel})`); continue; }
+        await page.waitForTimeout(600);
+        await clean();
+        const g = await page.evaluate(([v, phone]) => {
+          const W = document.documentElement.clientWidth;
+          const wide = [];
+          for (const el of document.querySelectorAll(`#v-${v} *`)) {
+            if (el.closest('.scroll-x, .nw-filter, .ib-folders, .tabs') || el.offsetParent === null) continue;
+            const r = el.getBoundingClientRect();
+            if (r.width && r.right > W + 1) wide.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}`);
+          }
+          const small = [];
+          if (phone) {
+            for (const el of document.querySelectorAll(`#v-${v} :is(summary, .btn, [role=tab], .td-more, .pg-k, .nw-f, .ib-f, .ib-star, .ib-chk, .hl-tocbtn, .toc-item, .help-q, .kp-row)`)) {
+              const r = el.getBoundingClientRect();
+              if (r.width && r.height && r.height < 31.5) small.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]} ${Math.round(r.height)} px „${el.textContent.trim().slice(0, 20)}“`);
+            }
+          }
+          return { sw: document.documentElement.scrollWidth, W, wide: [...new Set(wide)].slice(0, 5), small: [...new Set(small)].slice(0, 5) };
+        }, [v, dk === 'phone']);
+        if (g.sw > g.W + 1 || g.wide.length) errors.push(`[${where}] Seite breiter als der Bildschirm (${g.sw} > ${g.W} px): ${g.wide.join(', ')}`);
+        if (g.small.length) errors.push(`[${where}] Tippziele unter 32 px: ${g.small.join(' · ')}`);
+        okN++;
+        await shot(`rest-${v}${tab ? `-${tab}` : ''}`);
+      }
+      log(`${dk}: Aufgaben, Posteingang, Nachrichten, Hilfe, Heute kompakt – ${okN} Seiten ohne Querscrollen${dk === 'phone' ? ', Tippziele ≥ 32 px' : ''}`);
     }
 
     // ---------------------------------------------------------------- Admin

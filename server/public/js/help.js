@@ -95,9 +95,11 @@ const schedule = () => { if (!queued) { queued = true; requestAnimationFrame(() 
 // ---------------------------------------------------------------- Handbuch
 let bookChapter = 'start';
 let bookQuery = '';
+let tocOpen = false;   // Handy: Kapitelliste aufgeklappt
 export function openBook(chapter = 'start') { bookChapter = chapter; goView('hilfe'); }
 
 const strip = (h) => h.replace(/<[^>]*>/g, '');
+const int0 = (n) => String(Math.round(n));
 function chainHtml(chain) {
   return `<figure class="chain" aria-label="Wirkungskette"><ol>${chain.map((c, i) => `<li><b>${esc(c.t)}</b><span>${esc(c.d)}</span></li>${i < chain.length - 1 ? '<li class="arrow" aria-hidden="true">→</li>' : ''}`).join('')}</ol><figcaption class="muted small">Wirkungskette</figcaption></figure>`;
 }
@@ -145,7 +147,8 @@ export function renderHandbook() {
       <label class="sr" for="bookSearch">Im Handbuch suchen</label>
       <input id="bookSearch" type="search" placeholder="Suchen, z. B. Leerverkauf" value="${esc(bookQuery)}" autocomplete="off">
       <button type="button" class="btn small coach-ask-btn" data-act="helpChat">${icon('chat')} Frage stellen</button>
-      <nav aria-label="Kapitel"><ul class="plain">${toc.map(([id, ic, t]) => `<li><button type="button" class="toc-item" data-book="${id}" ${!q && id === bookChapter ? 'aria-current="page"' : ''}>${icon(ic)} ${esc(t)}</button></li>`).join('')}</ul></nav>
+      ${(() => { const cur = toc.find(([id]) => id === bookChapter) ?? toc[0]; return `<button type="button" class="hl-tocbtn" data-hl-toc aria-expanded="${tocOpen}" aria-controls="hlToc">${icon('book', { size: 16 })}<span>${q ? 'Kapitel' : `Kapitel: <b>${esc(cur[2])}</b>`}</span><small class="muted">${int0(toc.length)} Kapitel</small></button>`; })()}
+      <nav aria-label="Kapitel" id="hlToc" class="hl-toc${tocOpen ? ' open' : ''}"><ul class="plain">${toc.map(([id, ic, t]) => `<li><button type="button" class="toc-item" data-book="${id}" ${!q && id === bookChapter ? 'aria-current="page"' : ''}>${icon(ic)} ${esc(t)}</button></li>`).join('')}</ul></nav>
       <p class="muted small">Etwas unklar oder kaputt? <button type="button" class="linkish" data-act="bug">${icon('bug')} Melden</button></p>
     </div></aside>
     <article class="card book-main"><div class="body">${main}</div></article></div>`;
@@ -193,7 +196,9 @@ export function initHelp(go) {
     const j = e.target.closest('[data-hb-jump]');
     if (j) { e.preventDefault(); document.getElementById(j.dataset.hbJump)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     const b = e.target.closest('[data-book]');
-    if (b) { bookChapter = b.dataset.book; bookQuery = ''; renderHandbook(); window.scrollTo({ top: 0 }); return; }
+    if (b) { bookChapter = b.dataset.book; bookQuery = ''; tocOpen = false; renderHandbook(); window.scrollTo({ top: 0 }); return; }
+    const tb = e.target.closest('[data-hl-toc]');
+    if (tb) { tocOpen = !tocOpen; renderHandbook(); return; }
     // unterstrichene Begriffe: Klick/Tippen öffnet die ausführliche Erklärung (nicht innerhalb von Knöpfen/Links)
     const g = e.target.closest('[data-gl]');
     if (g && !g.closest('button, a, .modal, tr[data-sym], label')) { openTerm(g.dataset.gl); }

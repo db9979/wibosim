@@ -99,7 +99,7 @@ function questsHtml() {
     ${closed}
     ${fresh.length ? `<section class="q-sec q-fresh"><header class="q-sec-h">${art('key', { cls: 'q-sec-art' })}<div><h3 class="h4">Neu freigeschaltet</h3><small class="muted">Probier deine neuen Funktionen aus – ohne Frist</small></div><span class="q-count${fresh.every((x) => x.done) ? ' all' : ''}">${count(fresh)}</span></header>${list(fresh)}</section>` : ''}
     <div class="grid2 q-grid">${sec('day', 'Heute', 'Neue Tagesaufgaben jeden Tag um 0 Uhr', q.daily, 'calendar')}${sec('week', 'Diese Woche', 'Neue Wochenaufgaben montags um 0 Uhr', q.weekly, 'flag')}</div>
-    <p class="muted small">Aufgaben bringen Erfahrung und Stufen – nie Spielgeld. Erledigte Aufgaben sind sofort gutgeschrieben, nichts verfällt. Es werden nur Aufgaben vergeben, die am jeweiligen Tag machbar sind. Trades zählen je ausgeführter Order; eine für die Eröffnung vorgemerkte Order zählt erst, wenn sie ausgeführt ist.</p>`;
+    <details class="tm-fold pg-rules"><summary>So funktionieren Aufgaben</summary><div class="tm-fold-b"><p class="muted small">Aufgaben bringen Erfahrung und Stufen – nie Spielgeld. Erledigte Aufgaben sind sofort gutgeschrieben, nichts verfällt. Es werden nur Aufgaben vergeben, die am jeweiligen Tag machbar sind. Trades zählen je ausgeführter Order; eine für die Eröffnung vorgemerkte Order zählt erst, wenn sie ausgeführt ist.</p></div></details>`;
 }
 
 /** nach dem Zeichnen: frisch erledigte Aufgaben abhaken (nur beim Wechsel, nicht bei jedem Rendern) */
@@ -208,18 +208,44 @@ function achHtml() {
   const list = S.profile?.allAchievements;
   if (!list) return '<p>Bitte <button type="button" class="linkish" data-act="login">anmelden</button>.</p>';
   const card = (a) => `<div class="ach ${a.unlocked ? 'on' : ''}"><span class="i">${achMedal(a, 'ach-art')}</span><b>${esc(a.title)}</b><small>${esc(a.desc)}</small><span class="sr">${a.unlocked ? 'freigeschaltet' : 'gesperrt'}</span></div>`;
-  // Abschnitte: allgemeine Erfolge, danach „Firmenleben“ (Börsengang, Split, Abspaltung, Fusion, Rückzug)
+  // gesperrte Erfolge als kurze Zeilen (Titel und Bedingung), je Abschnitt aufklappbar
+  const row = (a) => `<li class="pg-ach-r"><span class="pg-ach-i">${achMedal(a, 'ach-art')}</span><span class="pg-ach-t"><b>${esc(a.title)}</b><small>${esc(a.desc)}</small></span><span class="sr">gesperrt</span></li>`;
+  // Abschnitte: allgemeine Erfolge, danach „Firmenleben“ (Börsengang, Split, Abspaltung, Fusion, Rückzug) und „Unternehmer“
   const groups = [['Handel & Spiel', list.filter((a) => a.group !== 'corp' && a.group !== 'firm')], ['Firmenleben', list.filter((a) => a.group === 'corp')], ['Unternehmer', list.filter((a) => a.group === 'firm')]].filter((x) => x[1].length);
-  const head = (lbl, l) => (groups.length > 1 ? `<h3 class="h4 ach-group-h">${esc(lbl)} <span class="muted small">${int(l.filter((a) => a.unlocked).length)} / ${int(l.length)}</span></h3>` : '');
-  return `${certsHtml()}<p class="muted">${int(list.filter((a) => a.unlocked).length)} von ${int(list.length)} freigeschaltet – Erfolge bleiben über alle Saisons erhalten.</p>
-    ${groups.map(([lbl, l]) => `${head(lbl, l)}<div class="ach-grid">${l.map(card).join('')}</div>`).join('')}`;
+  const got = list.filter((a) => a.unlocked);
+  const open = (l) => l.filter((a) => !a.unlocked);
+  return `${certsHtml()}
+    <section class="pg-ach-sec"><h3 class="h4 ach-group-h">Freigeschaltet <span class="muted small">${int(got.length)} von ${int(list.length)} · bleiben über alle Saisons erhalten</span></h3>
+      ${got.length ? `<div class="ach-grid">${got.map(card).join('')}</div>` : '<p class="muted small pg-none">Noch kein Erfolg – der erste kommt mit deinem ersten Trade.</p>'}</section>
+    <section class="pg-ach-sec"><h3 class="h4 ach-group-h">Noch offen <span class="muted small">${int(list.length - got.length)}</span></h3>
+      ${groups.map(([lbl, l], i) => { const o = open(l); return o.length ? `<details class="tm-fold pg-ach-fold"${!got.length && i === 0 ? ' open' : ''}><summary>${esc(lbl)} <small class="muted">${int(l.length - o.length)} / ${int(l.length)} geschafft</small></summary><div class="tm-fold-b"><ul class="pg-ach-list">${o.map(row).join('')}</ul></div></details>` : ''; }).join('')}</section>`;
+}
+
+/** Kopf über allen Reitern: Kennzahlen (als Knöpfe in die Reiter) und der eine nächste Schritt */
+function headHtml() {
+  if (!loggedIn()) return '';
+  const q = S.quests, all = S.profile?.allAchievements, p = S.portfolio;
+  const kpi = (t, k, v, sub, { urgent = false } = {}) => `<button type="button" class="td-kpi pg-k${tab === t ? ' cur' : ''}${urgent ? ' urgent' : ''}" data-act="progTab" data-tab="${t}"><small>${k}</small><b>${v}</b><span>${sub}</span></button>`;
+  const dn = (arr) => (arr ?? []).filter((x) => x.done).length;
+  const ks = [];
+  if (q) {
+    ks.push(kpi('unlocks', 'Stufe', `${int(q.level)} <small>· ${int(q.xp)} XP</small>`, `noch ${int(Math.max(0, q.levelTo - q.xp))} XP bis Stufe ${int(q.level + 1)}`));
+    ks.push(kpi('quests', 'Heute', `${int(dn(q.daily))} <small>/ ${int(q.daily.length)}</small>`, `Woche ${int(dn(q.weekly))} / ${int(q.weekly.length)} erledigt`));
+  }
+  if (all) ks.push(kpi('achievements', 'Erfolge', `${int(all.filter((a) => a.unlocked).length)} <small>/ ${int(all.length)}</small>`, 'freigeschaltet'));
+  if (p) ks.push(kpi('leaderboard', 'Rang', p.rank ? `${int(p.rank.rank)} <small>/ ${int(p.rank.of)}</small>` : '–', p.rank ? 'in der Saisonwertung' : `ab ${int(p.minTradesRanked)} Trades (du: ${int(p.trades)})`));
+  // nächster Schritt: erste offene Tages- oder Wochenaufgabe mit Ziel, sonst neu Freigeschaltetes ausprobieren
+  const openQ = q ? [...(q.fresh ?? []), ...q.daily, ...q.weekly].find((x) => !x.done && QUEST_GO[x.kind]) : null;
+  const next = openQ ? `<div class="td-next pg-next"><span class="td-next-k">${icon('flag', { size: 14 })} Als Nächstes</span><span class="td-next-t"><b>${esc(openQ.text)}</b><small class="muted">${int(openQ.progress)} / ${int(openQ.n)} · +${int(openQ.xp)} XP</small></span><button type="button" class="btn small" data-act="view" data-view="${QUEST_GO[openQ.kind][0]}"${QUEST_GO[openQ.kind][2] ? ` data-anchor="${QUEST_GO[openQ.kind][2]}"` : ''}>${esc(QUEST_GO[openQ.kind][1])}</button></div>`
+    : q && q.daily.length && q.daily.every((x) => x.done) ? `<div class="td-next pg-next"><span class="td-next-k">${icon('check', { size: 14 })} Erledigt</span><span class="td-next-t"><b>Alle Tagesaufgaben geschafft</b><small class="muted">Neue Aufgaben gibt es um 0 Uhr.</small></span></div>` : '';
+  return ks.length ? `<div class="pg-head">${ks.join('')}</div>${next}` : '';
 }
 
 function render() {
   const tabs = { quests: 'Aufgaben', league: 'Liga', leaderboard: 'Ranglisten', firmen: 'Unternehmer', career: 'Karriere', achievements: 'Erfolge', unlocks: 'Stufen' };
   const body = tab === 'quests' ? questsHtml() : tab === 'league' ? leagueHtml() : tab === 'leaderboard' ? lbHtml() : tab === 'firmen' ? firmLeagueHtml() : tab === 'career' ? careerTabHtml() : tab === 'unlocks' ? unlocksHtml() : achHtml();
   const root = $('#v-fortschritt');
-  const html = `<div class="page"><div class="card"><h2 class="sr">${esc(tabs[tab] ?? 'Fortschritt')}</h2>
+  const html = `<div class="page pg">${headHtml()}<div class="card"><h2 class="sr">${esc(tabs[tab] ?? 'Fortschritt')}</h2>
     <div class="tabs"><div class="ui-tabgroup" role="tablist" aria-label="Fortschritt">${Object.entries(tabs).map(([k, v]) => `<button type="button" role="tab" data-act="progTab" data-tab="${k}" data-k="pt-${k}" aria-selected="${k === tab}">${esc(v)}</button>`).join('')}</div>
       ${loggedIn() ? `<button type="button" class="btn ghost small push" data-act="recap">${icon('season', { size: 16 })} Saisonrückblick</button>` : ''}</div>
     <div class="body" role="tabpanel">${body}</div></div></div>`;
@@ -235,8 +261,8 @@ function render() {
 async function load() {
   if (!loggedIn()) return;
   try {
-    if (tab === 'quests') S.quests = (await request('quests')).quests;
-    else if (tab === 'league') S.league = (await request('league')).league;
+    if (tab === 'quests' || !S.quests) S.quests = (await request('quests')).quests;   // auch für den Kopf über allen Reitern
+    if (tab === 'league') S.league = (await request('league')).league;
     else if (tab === 'leaderboard') { S.leaderboard = (await request('leaderboard')).leaderboard; if (lbTab === 'career' || lbTab === 'year') loadCareerBoard(); }
     else if (tab === 'career') await loadCareer();
     else if (tab === 'firmen') await loadFirmLeague();
