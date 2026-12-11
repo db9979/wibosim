@@ -3,7 +3,8 @@
 // prüft die Seite „Termine & Briefing“ (alle Karten da, Filter der Agenda bedienbar, kein Querscrollen, am Handy Tippziele ≥ 32 px),
 // bewertet je Gerät einen Offline-Text der Zeitung mit dem Daumen (am Handy angetippt, Größe und Lage geprüft), gibt eine Order über das Orderticket auf,
 // prüft die Handelsseite je Detail-Reiter (kein Querscrollen, am Handy Tippziele ≥ 32 px),
-// nach der Order das Depot (Kopf, Positionen, Orders, kein Querscrollen, am Handy Karten statt Tabelle und Tippziele ≥ 32 px) und öffnet die
+// nach der Order das Depot (Kopf, Positionen, Orders, kein Querscrollen, am Handy Karten statt Tabelle und Tippziele ≥ 32 px),
+// die Politik-Seite je Reiter (Kennzahlen-Kopf, kein Querscrollen, am Handy Tippziele ≥ 32 px) und öffnet die
 // Admin-Hauptseiten. Jeder Seitenfehler (pageerror) und jede
 // Konsolen-Fehlermeldung lässt den Test scheitern (Exit-Code 1).
 //
@@ -338,6 +339,47 @@ try {
       if (geo.small.length) errors.push(`[${where}] Tippziele unter 32 px: ${geo.small.join(' · ')}`);
       log(`${dk}: Depot – ${geo.pos} Positionen, ${geo.ord} Orders, ohne Querscrollen${dk === 'phone' ? ', Tippziele ≥ 32 px' : ''}`);
       await shot('depot-check');
+    }
+
+    // ---------------------------------------------------------------- Politik: Kopf, Reiter, Querscrollen, Tippziele
+    where = `${dk}/politik`;
+    await page.evaluate(() => {
+      ([...document.querySelectorAll('[data-act="view"][data-view="parlament"]')].find((x) => x.offsetParent !== null) ?? document.querySelector('[data-act="view"][data-view="parlament"]'))?.click();
+    });
+    const plOk = await page.waitForSelector('#plHead .pl-k', { timeout: 10_000 }).then(() => true).catch(() => false);
+    if (!plOk) errors.push(`[${where}] Kopf der Politik-Seite wird nicht gezeichnet`);
+    else {
+      const plGeo = [];
+      for (const tab of ['gesetz', 'volk', 'vorlagen', 'parteien', 'haushalt']) {
+        await page.evaluate((t) => document.querySelector(`#v-parlament .pol-tabs [data-tab="${t}"]`)?.click(), tab);
+        await page.waitForTimeout(700);
+        await clean();
+        plGeo.push([tab, await page.evaluate((phone) => {
+          const W = document.documentElement.clientWidth;
+          const wide = [];
+          for (const el of document.querySelectorAll('#v-parlament *')) {
+            if (el.closest('.scroll-x') || el.offsetParent === null) continue;
+            const r = el.getBoundingClientRect();
+            if (r.width && r.right > W + 1) wide.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}`);
+          }
+          const small = [];
+          if (phone) {
+            for (const el of document.querySelectorAll('#v-parlament :is(.pl-k, [role=tab], summary, .btn, .td-more, .help-q, .ballot-btn, select)')) {
+              const r = el.getBoundingClientRect();
+              if (r.width && r.height && r.height < 31.5) small.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]} ${Math.round(r.height)} px „${el.textContent.trim().slice(0, 20)}“`);
+            }
+          }
+          return { sw: document.documentElement.scrollWidth, W, wide: [...new Set(wide)].slice(0, 5), small: [...new Set(small)].slice(0, 5), cards: document.querySelectorAll('#v-parlament .pol-body .card').length };
+        }, dk === 'phone')]);
+      }
+      for (const [tab, g] of plGeo) {
+        if (!g.cards) errors.push(`[${where}/${tab}] Reiter zeigt keine Karten`);
+        if (g.sw > g.W + 1 || g.wide.length) errors.push(`[${where}/${tab}] Seite breiter als der Bildschirm (${g.sw} > ${g.W} px): ${g.wide.join(', ')}`);
+        if (g.small.length) errors.push(`[${where}/${tab}] Tippziele unter 32 px: ${g.small.join(' · ')}`);
+      }
+      await page.evaluate(() => document.querySelector('#v-parlament .pol-tabs [data-tab="gesetz"]')?.click());
+      log(`${dk}: Politik – ${plGeo.length} Reiter ohne Querscrollen${dk === 'phone' ? ', Tippziele ≥ 32 px' : ''}`);
+      await shot('politik');
     }
 
     // ---------------------------------------------------------------- Admin
