@@ -202,3 +202,50 @@ test('Zeitung: Zahlen wie Indexseite und Marktliste (im Abend-/Wochenendhandel d
   assert.equal(issue.index.change, Math.round(g.index().change * 100) / 100);
   assert.equal(issue.close, true);
 });
+
+test('Zeitung ohne Sprachmodell: Marktbericht mit Zeitreihe des WIBO-10, Aufmacher mit Rang des Tages (echte Daten)', async () => {
+  const { reihenFakten, ordnung } = await import('./offtext/de.js');
+  const clock = { t: Date.now() };
+  const g = new Game({ store: new Store(fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-prr-'))), now: () => clock.t });
+  // einige Handelstage spielen: die Indexseite führt Schlussstände (indices.js hist.WIBO10)
+  for (let i = 0; i < 300 && (g.indices.st.hist.WIBO10?.length ?? 0) < 4; i++) { clock.t += 1000; g.tick(); }
+  assert.ok(g.indices.st.hist.WIBO10.length >= 3, 'Schlussstände der Vortage');
+  const day0 = g.day, hist0 = g.indices.st.hist.WIBO10;
+  const SERIE = /in Folge|hintereinander|seit \d+ Handelstagen|Höchststand|höchste Stand|so hoch wie nie|tiefste Stand|stärkeren Tag|schwächeren Tag|Handelstag seit/;
+  let mitFakt = 0, mitRang = 0;
+  try {
+    for (let k = 0; k < 24; k++) {
+      // je Ausgabe ein anderer Tag (anderer Würfel) und eine steigende Reihe unter dem heutigen Stand: Serie und Hoch sind belegt
+      g.day = day0 + k;
+      const cur = Math.round(g.index().value * 100) / 100;
+      g.indices.st.hist.WIBO10 = Array.from({ length: 8 }, (_, j) => [g.day - 8 + j, Math.round(cur * (0.9 + j * 0.01) * 100) / 100]);
+      const f = reihenFakten([...g.indices.st.hist.WIBO10.map((x) => x[1]), cur]);
+      const s = firstStock(g);
+      corpNews(g, s, `earn-r${k}-${s.symbol}`);
+      const { issue } = g.press.build({ kind: 'abend', since: 0 });
+      const m = issue.market.text;
+      if (SERIE.test(m)) {
+        mitFakt++;
+        if (/in Folge|hintereinander/.test(m)) assert.ok(m.includes(ordnung(f.serie)), `Serie ${f.serie}: ${m}`);
+        const t = m.match(/seit (\d+) Handelstagen/);
+        if (t) assert.equal(Number(t[1]), f.hochTage, m);
+      }
+      const lead = issue.lead.text;
+      if (issue.lead.symbol) {
+        const st = g.stocks.get(issue.lead.symbol);
+        const all = [...g.stocks.values()].filter((x) => x.kind === 'stock' && !x.delisted && x.prevClose > 0);
+        const p = lead.match(/Platz (\d+) von (\d+)|Rang (\d+) unter (\d+) Werten/);
+        if (p) {
+          mitRang++;
+          const von = Number(p[2] ?? p[4]);
+          const sek = all.filter((x) => x.sector === st.sector);
+          assert.ok(von === sek.length || von === all.length, `${von} Werte: ${lead}`);
+        }
+        if (/Unter allen (\d+) Aktien|mit (\d+) (Aktien|Werten)/.test(lead)) { mitRang++; assert.ok(lead.includes(String(all.length)), lead); }
+        if (/Branche/.test(lead) && /stärkste Wert|Tagesbestwert|Schlusslicht|schwächste Wert/.test(lead)) mitRang++;
+      }
+    }
+  } finally { g.day = day0; g.indices.st.hist.WIBO10 = hist0; }
+  assert.ok(mitFakt >= 1, 'Zeitreihen-Fakt im Marktbericht');
+  assert.ok(mitRang >= 1, 'Rang des Tages im Aufmacher');
+});

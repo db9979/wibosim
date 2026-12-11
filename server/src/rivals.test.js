@@ -248,3 +248,28 @@ test('Rivalen fordern nur Spieler heraus, für die Battles schon frei sind', asy
   assert.ok(to.includes(alt.id) || g.bat.active(alt.id), 'Altspieler wird herausgefordert');
   assert.ok(!to.includes(neu.id) && !g.bat.active(neu.id), 'Neuling nicht');
 });
+
+test('Rivalen ohne Sprachmodell: Offline-Lagebild aus echten Daten, Abstimmungsbegründung im Ton der Figur', async () => {
+  const ctx = setup();
+  const { g } = ctx;
+  await player(g, 'Anna');
+  await step(ctx, 3);
+  assert.equal(g.rivals.mind.on, false);
+  const notes = new Set();
+  for (const p of g.rivals.active()) {
+    const v = g.rivals.info(p).view;
+    assert.ok(v && typeof v.note === 'string' && v.note.length >= 20, `${p.name}: kein Lagebild`);
+    assert.equal(g.rivals.mind.lagebild(p).by, 'vorlage');
+    notes.add(v.note);
+    const d = g.rivals.mind.lageDaten(p);
+    assert.ok(Number.isFinite(d.idx.wert) && d.char === p.rival.char);
+  }
+  assert.ok(notes.size >= Math.min(4, g.rivals.active().length), 'jede Figur mit eigenem Text');
+  const p = g.rivals.active()[0];
+  const bill = { title: 'Gesetz zur Probe', axis: 'markt', effects: { energy: 0.03, tech: -0.02 }, cost: 0.3, legal: 0.4 };
+  for (const yes of [true, false]) {
+    const r = g.rivals.mind.voteReason(p, { id: `t${yes}`, bill, p: 0.6 }, yes, { energy: 5000 });
+    assert.ok(r.includes('„Gesetz zur Probe“'), r);
+    assert.ok(yes ? !/Nein zu|gegen „/i.test(r) : !/Ja zu|für „/i.test(r), r);
+  }
+});

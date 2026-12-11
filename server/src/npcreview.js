@@ -224,7 +224,10 @@ export class NpcReview {
       if (!r || r.by === 'ki') continue;
       const q = this.request(r);
       this.pending.add(key);
-      this.ready = this.llm.askText(P_REV, q.system, q.user, q.o)
+      // Werkstatt (Lernen, Schattenmodus): die Daten des Offline-Zeugnisses ausdrücklich mitgeben – die Anfrage läuft aus
+      // der Warteschlange, oft lange nach dem Offline-Text
+      const { paras: _p, by: _b, ...offData } = r;
+      this.ready = this.llm.askText(P_REV, q.system, q.user, { ...q.o, off: { id: 'npcReview', data: offData } })
         .then((t) => {
           this.pending.delete(key);
           const cur = this.#find(key);

@@ -35,6 +35,15 @@ export function grammarIssue(t) {
   return null;
 }
 
+/** Stilmarke als wörtlicher Text („@ironisch“): Stilmarken wirken nur am Anfang einer Alternative (kontext.js stilAlts),
+ * innerhalb einer Auswahl im Satz (`[@ironisch …|…]`) blieben sie als Text stehen */
+export const STIL_MARKE_RE = /@(?:skeptisch|begeistert|trocken|ironisch|kurz|lang)(?![\p{L}])/u;
+/** wörtliche Stilmarke im Text („@ironisch“) oder null */
+export function stilMarke(t) {
+  const m = String(t ?? '').match(STIL_MARKE_RE);
+  return m ? m[0] : null;
+}
+
 /** gleiche Satzzeichen doppelt, leere Klammern, Satzzeichen am Anfang */
 const PUNCT_RE = /(?:[,;:]\s*[,;:.!?])|\(\s*\)|„\s*“|^[\s,.;:!?]/u;
 
@@ -49,6 +58,8 @@ export function textIssue(t, o = {}) {
   if (m) return `offener Platzhalter: „${m[0]}“`;
   if (o.min && s.length < o.min) return `zu kurz: ${s.length} Zeichen, mindestens ${o.min}`;
   if (o.max && s.length > o.max) return `zu lang: ${s.length} Zeichen, höchstens ${o.max}`;
+  const sm = stilMarke(s);
+  if (sm) return `Stilmarke im Text: „${sm}“`;
   const d = s.match(DOUBLE_RE);
   if (d && !/^(?:sehr|ganz|nein|ja|so|immer|mehr)$/i.test(d[1]) && !(/^(?:der|die|das|den|dem)$/i.test(d[1]) && /,\s*$/.test(s.slice(0, d.index)))) return `doppeltes Wort: „${d[0]}“`;
   const gi = grammarIssue(s);

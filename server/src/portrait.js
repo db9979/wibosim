@@ -434,7 +434,8 @@ export class Portrait {
     if (!llm.canAsk(P_FAZIT)) { if (llm.configured) llm.noteFallback(P_FAZIT); return false; }
     const r = this.request(pkg, template);
     this.pending.add(key);
-    Promise.resolve(llm.askText(P_FAZIT, r.system, r.user, r.o))
+    // Werkstatt: Daten des Offline-Fazits mitgeben (aus dem Zwischenspeicher entsteht kein neuer Offline-Text)
+    Promise.resolve(llm.askText(P_FAZIT, r.system, r.user, { ...r.o, off: { id: P_FAZIT, data: this.fazitData(pkg) } }))
       .then((t) => {
         if (!t) {
           this.failed.set(key, Date.now());

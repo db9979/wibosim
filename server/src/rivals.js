@@ -142,7 +142,9 @@ export class Rivals {
   info(p) {
     const c = CHARACTERS[p?.rival?.char];
     if (!c) return null;
-    const v = this.mind.view(p);
+    // Lagebild: das des Sprachmodells, sonst das Offline-Lagebild (rivalmind.js lagebild, corpus/c-spieler/rivalen.js)
+    let v = null;
+    try { v = this.mind.lagebild(p); } catch { v = this.mind.view(p); }
     return { char: p.rival.char, title: c.title, desc: c.desc, style: c.style, active: !!p.rival.active, view: v ? { note: v.note, mood: v.mood, at: v.at } : null, interviews: this.g.stage?.interviewList(p.name, 3) ?? [] };
   }
 
@@ -554,14 +556,22 @@ export class Rivals {
         expo += (cur.bill.effects?.[s?.sector] ?? 0) * pos.qty * (s?.last ?? 0);
       }
       const yes = Math.abs(expo) > 100 ? expo > 0 : (c.pos[cur.bill.axis] ?? 0) + rnd(-0.4, 0.4) > 0;
-      if (!this.mind.on) { pol.vote(p, cur.id, yes); return; }
-      if (p.rival.mem.voting === cur.id) return;      // Entscheidung läuft schon
-      p.rival.mem.voting = cur.id;
       const bySec = {};
       for (const [sym, pos] of Object.entries(p.positions)) {
         const s = g.stocks.get(sym);
         if (s?.kind === 'stock' && cur.bill.effects?.[s.sector] && pos.qty) bySec[s.sector] = (bySec[s.sector] ?? 0) + pos.qty * s.last;
       }
+      if (!this.mind.on) {
+        try { pol.vote(p, cur.id, yes); } catch { return; }
+        // Debattenbeitrag ohne Sprachmodell (Offline-Bestand rivalen.abstimmung, feste Vorlage als Rückfall), gedrosselt wie mit Modell
+        if (this.cfg.rivalsChat && Math.random() < c.chat && this.mind.speechAllowed()) {
+          const reason = this.mind.voteReason(p, cur, yes, bySec);
+          if (reason && this.#post(p, `bill:${cur.id}`, reason)) this.mind.spoke();
+        }
+        return;
+      }
+      if (p.rival.mem.voting === cur.id) return;      // Entscheidung läuft schon
+      p.rival.mem.voting = cur.id;
       this.mind.decideVote(p, cur, yes, bySec, (y, reason) => {
         const e = pol.cur;
         if (!e || e.id !== cur.id || e.votes?.[p.id] || !this.g.players.has(p.id)) return;
@@ -744,7 +754,7 @@ export class Rivals {
         name: p.name, char: p.rival.char, title: CHARACTERS[p.rival.char]?.title, active: !!p.rival.active,
         equity: this.g.equity(p), returnPct: (this.g.equity(p) / this.g.cfg.startCash - 1) * 100, trades: p.trades ?? 0,
         party: p.party ? (this.g.gov.party(p.party)?.short ?? p.party) : null, inBattle: !!this.g.bat.active(p.id),
-        view: (() => { const v = this.mind.view(p); return v ? { note: v.note, mood: v.mood, risk: v.risk, sectors: v.sectors, assets: v.assets, at: v.at } : null; })(),
+        view: (() => { let v = null; try { v = this.mind.lagebild(p); } catch { v = this.mind.view(p); } return v ? { note: v.note, mood: v.mood, risk: v.risk, sectors: v.sectors, assets: v.assets, at: v.at, by: v.by ?? 'ki' } : null; })(),
       })),
       removed: this.state.removed, mind: this.mind.status(),
     };

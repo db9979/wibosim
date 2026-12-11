@@ -6,7 +6,7 @@ import { wuerfel, firmaBsp } from './beispiele.js';
 import { COMPANIES, SECTORS } from '../../../world.js';
 import { mitKontext } from '../../kontext.js';   // Kontext kx: Figur, Stimmung, Serien, Rückbezüge (gemeinsam/kontext-regeln.js)
 import { reiheBeispiel } from '../gemeinsam/index.js';
-import { reihenFakten } from '../../de.js';
+import { reihenFakten, rang } from '../../de.js';
 
 /** Gibt die Zeitreihe des WIBO-10 etwas Erzählbares her (Hoch/Tief, Serie, bester Tag seit …)? */
 const wiboFakt = (d) => {
@@ -271,13 +271,56 @@ export const ZEITUNG = {
     check: { facts },
     vars(d) {
       const c = Number(d.change) || 0;
-      return { ...firmaVars(d.firma), plus: c >= 0, ...marktVars({ wibo: d.wibo }), fx: { ...marktVars({ wibo: d.wibo }).fx, kurs: e2(d.kurs), fc: sp(c) } };
+      // Rang der Aktie am Tag (de.js rang): in der eigenen Branche und unter allen Aktien – aus den Tagesveränderungen in d.sektor/d.markt
+      const rs = Array.isArray(d.sektor) && d.sektor.length >= 3 ? rang(c, d.sektor) : null;
+      const rsU = rs ? rang(c, d.sektor, false) : null;
+      const rm = Array.isArray(d.markt) && d.markt.length >= 8 ? rang(c, d.markt) : null;
+      const rmU = rm ? rang(c, d.markt, false) : null;
+      const sTop = !!rs && rs.rang === 1 && c > 0, sEnde = !!rsU && rsU.rang === 1 && c < 0;
+      const mTop = !!rm && rm.rang <= 3 && c > 0, mEnde = !!rmU && rmU.rang <= 3 && c < 0;
+      const sMitte = !!rs && !sTop && !sEnde;
+      return { ...firmaVars(d.firma), plus: c >= 0, ...marktVars({ wibo: d.wibo }), sTop, sEnde, sMitte, mTop, mEnde, rangDa: sTop || sEnde || mTop || mEnde || sMitte,
+        mPlatz: mTop ? rm.rang : mEnde ? rmU.rang : 0,
+        fx: { ...marktVars({ wibo: d.wibo }).fx, kurs: e2(d.kurs), fc: sp(c), rs: rs?.rang ?? '', vs: rs?.von ?? '', rm: rm?.rang ?? '', davor: rm ? rm.rang - 1 : '', vm: rm?.von ?? '', rmu: rmU?.rang ?? '' } };
     },
     rules: {
       ...MARKT,
-      text: ['<mitte> <reakt> – <gesamt>.', '<mitte> <reakt>, <gesamt_nach>.'],
+      text: ['<mitte> <reakt> – <gesamt>.', '<mitte> <reakt>, <gesamt_nach>.',
+        { if: 'rangDa', w: 3, t: ['<mitte> <rang_satz> <reakt> – <gesamt>.', '<mitte> <reakt>, <gesamt_nach>. <rang_satz>', '<mitte> <reakt>. <rang_satz> Zum Vergleich: <idx_kurz>.'] }],
+      // Einordnung über den Rang des Tages (Branche oder Gesamtmarkt)
+      rang_satz: [
+        { if: 'sTop', t: [
+          '[Kein anderer Wert der Branche {branche}|Keine andere Aktie aus der Branche {branche}|Niemand sonst in der Branche {branche}] [schnitt an diesem Tag besser ab|lief heute besser|hatte heute mehr zu bieten|kam heute an diese Entwicklung heran].',
+          '[In der Branche {branche}|Branchenintern|Im Vergleich mit den {fx.vs} Werten der Branche {branche}] war das [der stärkste Wert des Tages|der Tagesbestwert|Platz 1|die Spitze].',
+          '[Damit|So] [führte|lag] {k} [die Branche {branche}|das Feld der Branche {branche}|die {fx.vs} Werte der Branche {branche}] [an diesem Tag|am Abend|zum Handelsschluss] [an|vorn].',
+        ] },
+        { if: 'sEnde', t: [
+          '[Kein anderer Wert der Branche {branche}|Keine andere Aktie aus der Branche {branche}|Niemand sonst in der Branche {branche}] [schnitt an diesem Tag schlechter ab|verlor heute mehr|erwischte einen schwächeren Tag].',
+          '[In der Branche {branche}|Branchenintern|Im Vergleich mit den {fx.vs} Werten der Branche {branche}] war das [der schwächste Wert des Tages|das Tagesschlusslicht|der letzte Platz|das Ende der Liste].',
+          '[Damit|So] [bildete|war] {k} [an diesem Tag|am Abend|zum Handelsschluss] das Schlusslicht [der Branche {branche}|unter den {fx.vs} Werten der Branche {branche}].',
+        ] },
+        { if: 'sMitte', t: [
+          'In der Branche {branche} [reichte das für Platz {fx.rs} von {fx.vs}|bedeutete das Rang {fx.rs} unter {fx.vs} Werten|landete die Aktie damit auf Platz {fx.rs} von {fx.vs}|war das Platz {fx.rs} im Feld von {fx.vs} Werten].',
+          '[Im Branchenvergleich|Unter den {fx.vs} Werten der Branche {branche}|Gemessen an der Branche {branche}] [bedeutete das Platz {fx.rs}|stand {k} damit auf Rang {fx.rs}|reichte es für Rang {fx.rs}][ von {fx.vs}|].',
+        ] },
+        { if: 'mTop & mPlatz==1', t: [
+          '[Unter allen {fx.vm} Aktien|Auf dem ganzen Kurszettel mit {fx.vm} Aktien|Im gesamten Markt mit {fx.vm} Aktien] [legte keine stärker zu|gab es keinen besseren Wert|lief keine besser|war kein Wert stärker].',
+          '[Damit war {k} der Tagessieger|Damit stand {k} an der Spitze|So wurde {k} zum besten Wert des Tages] [unter allen {fx.vm} Aktien|auf dem ganzen Kurszettel|im Gesamtmarkt mit {fx.vm} Werten].',
+        ] },
+        { if: 'mTop & mPlatz>1', t: [
+          '[Unter allen {fx.vm} Aktien|Auf dem ganzen Kurszettel|Im Gesamtmarkt mit {fx.vm} Werten] [reichte das für Platz {fx.rm}|bedeutete das Rang {fx.rm}|landete {k} damit auf Platz {fx.rm}|gehörte {k} damit zur Spitzengruppe].',
+        ] },
+        { if: 'mTop & mPlatz>2', t: '[Nur|Bloß] {fx.davor} [Werte liefen|Aktien liefen|Titel schnitten] [an diesem Tag|heute] [besser|stärker] – [Platz {fx.rm} von {fx.vm}|Rang {fx.rm} unter {fx.vm} Aktien].' },
+        { if: 'mEnde & mPlatz==1', t: [
+          '[Unter allen {fx.vm} Aktien|Auf dem ganzen Kurszettel mit {fx.vm} Aktien|Im gesamten Markt mit {fx.vm} Aktien] [verlor keine stärker|gab es keinen schwächeren Wert|lief keine schlechter|war kein Wert schwächer].',
+          '[Damit war {k} das Schlusslicht|Damit stand {k} ganz am Ende|So wurde {k} zum schwächsten Wert des Tages] [unter allen {fx.vm} Aktien|auf dem ganzen Kurszettel|im Gesamtmarkt mit {fx.vm} Werten].',
+        ] },
+        { if: 'mEnde & mPlatz>1', t: [
+          '[Unter allen {fx.vm} Aktien|Auf dem ganzen Kurszettel|Im Gesamtmarkt mit {fx.vm} Werten] [gehörte {k} damit zu den drei schwächsten Werten|reichte es nur für Platz {fx.rm}|landete {k} ganz hinten, auf Platz {fx.rm}|blieb für {k} nur Rang {fx.rm}].',
+        ] },
+      ],
       mitte: [
-        '{k} ({branche}) stand im Mittelpunkt des Handelstags: Die Aktie schloss bei {fx.kurs} ({fx.fc}).',
+        '{k} ({branche}) [stand im Mittelpunkt des Handelstags|war das Gesprächsthema des Tages|beherrschte die Gespräche auf dem Parkett|hielt das Parkett in Atem]: [Die Aktie|Das Papier|Der Titel] [schloss|ging|beendete den Tag] [bei|mit] {fx.kurs} ({fx.fc}).',
         '[Kein Wert|Keine Aktie] [wurde heute so viel besprochen|stand so im Rampenlicht|zog so viel Aufmerksamkeit auf sich] wie {k} aus der Branche {branche}; [Schlusskurs|Schluss] {fx.kurs}, {fx.fc}.',
         '[Den Tag prägte|Im Fokus stand|Alle Augen richteten sich auf] {k}: [Die Aktie aus der Branche {branche}|Das Papier aus der Branche {branche}] [beendete den Handel|ging aus dem Handel] bei {fx.kurs} ({fx.fc}).',
         'Mit {fx.fc} auf {fx.kurs} [endete der Tag für|ging aus dem Handel|schloss] {k} aus der Branche {branche}.',
@@ -298,7 +341,15 @@ export const ZEITUNG = {
     beispiel(i) {
       const d = wuerfel(i, 'aff');
       const f = firmaBsp(d);
-      return { firma: f.name, branche: f.branche, kurs: d.num(5, 300), change: d.num(-9, 9), gut: d.chance(0.5), wibo: { value: d.num(800, 2400), change: d.num(-2, 2) } };
+      const change = d.num(-9, 9);
+      // Tagesveränderungen der Branche und aller Aktien (für den Rang), mal mit der Aktie vorn oder hinten, mal ohne Daten
+      const lage = d.one(['top', 'ende', 'mitte', 'mitte', 'ohne']);
+      const um = (n, lo, hi) => Array.from({ length: n }, () => d.num(lo, hi));
+      const a = Math.abs(change);
+      const rest = lage === 'top' ? um(d.int(3, 8), -a - 3, a - 0.1) : lage === 'ende' ? um(d.int(3, 8), -a + 0.1, a + 3) : um(d.int(3, 8), -9, 9);
+      const sektor = lage === 'ohne' ? undefined : [change, ...rest];
+      const markt = lage === 'ohne' ? undefined : [...sektor, ...(lage === 'top' ? um(d.int(12, 30), -9.5, Math.max(-9.4, change - 0.1)) : lage === 'ende' ? um(d.int(12, 30), Math.min(9.4, change + 0.1), 9.5) : um(d.int(12, 30), -9, 9))];
+      return { firma: f.name, branche: f.branche, kurs: d.num(5, 300), change, gut: d.chance(0.5), wibo: { value: d.num(800, 2400), change: d.num(-2, 2) }, sektor, markt };
     },
   },
 

@@ -192,7 +192,11 @@ export class LlmHub {
   async askText(purpose, system, user, o = {}) {
     this.#remember(purpose, { system, user, o });
     const r = this.#textReq(purpose, system, user, o);
+    // Daten des passenden Offline-Texts für die Werkstatt (Lernen, Schattenmodus): ausdrücklich übergeben (o.off), sonst über
+    // die Vorlage (o.template ist oft genau der Offline-Text – passt auch nach Warteschlange oder Zwischenspeicher), sonst
+    // der Offline-Text, der eben erst zu diesem Zweck entstand
     let off = o.off ?? null;
+    if (!off && typeof o.template === 'string' && this.offByText) { try { off = this.offByText(o.template) ?? null; } catch { off = null; } }
     if (!off && this.offCtx) { try { off = this.offCtx(purpose) ?? null; } catch { off = null; } }
     return this.#enqueue(purpose, r.messages, { ...r.o, werkText: { off, template: typeof o.template === 'string' ? o.template : null } });
   }
@@ -419,7 +423,12 @@ export class LlmHub {
     if (val != null) {
       job.p.ok++; job.p.lastMs = ms; job.p.lastAt = this.now(); this.totals.ok++;
       if (job.key) { this.cache.set(job.key, { at: this.now(), ttl: job.o.ttlMs ?? HOUR, val }); if (this.cache.size > 300) this.cache.delete(this.cache.keys().next().value); }
-      if (job.o.werkText && typeof val === 'string' && this.onText) { try { this.onText(job.purpose, val, job.o.werkText); } catch (e) { console.warn('[werkstatt]', e.message); } }
+      // Werkstatt: Textantworten direkt; JSON-Antworten (ask/chat) nur, wenn der Aufrufer werkText.text(wert) mitgibt
+      if (job.o.werkText && this.onText) {
+        let wt = null;
+        try { wt = typeof val === 'string' ? val : typeof job.o.werkText.text === 'function' ? job.o.werkText.text(val) : null; } catch { wt = null; }
+        if (typeof wt === 'string' && wt) { try { this.onText(job.purpose, wt, job.o.werkText); } catch (e) { console.warn('[werkstatt]', e.message); } }
+      }
     }
     job.resolve(val);
   }

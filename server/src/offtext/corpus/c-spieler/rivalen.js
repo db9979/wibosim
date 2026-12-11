@@ -3,11 +3,25 @@
 //   rivalen.kommentar               Kommentar zum eigenen Handel (rivals.js #say)
 //   rivalen.spruch                  Spruch nach dem Battle an den Gegner (rivals.js onBattleEnd)
 //   rivalen.vorlage                 Satz beim Mitzeichnen einer Gesetzesvorlage (rivals.js, Politik)
+//   rivalen.lagebild                Lagebild der Figur ohne Sprachmodell (rivalmind.js lagebild)
+//   rivalen.abstimmung              Begründung der Abstimmung als Debattenbeitrag (rivalmind.js decideVote)
 // Die Figuren sprechen nur über ihr eigenes Depot und ihre eigene Haltung, nie als Rat an andere: keine Kauf- oder
 // Verkaufsaufforderung, kein Kursziel, keine Vorhersage (forbid.js). Alle Personen und Medien sind erfunden.
-import { dice, FIRMEN, spieler, MODI, nf, sp } from './beispiele.js';
+import { dice, FIRMEN, BRANCHEN, spieler, MODI, nf, sp, eur } from './beispiele.js';
 import { RIVALEN } from './figuren.js';
 import { FORBID } from './forbid.js';
+
+/**
+ * Verbotsmuster, die wörtliche Zitate („…“) auslassen: Titel von Vorlagen und Meldungen stehen unverändert im Text
+ * („Strategische Ölreserve aufstocken“) und sind keine Empfehlung der Figur – alles außerhalb der Anführungszeichen
+ * wird weiter geprüft.
+ */
+class OhneZitat extends RegExp {
+  static strip(s) { return String(s ?? '').replace(/„[^“]*“/g, '„“'); }
+  [Symbol.match](s) { return super[Symbol.match](OhneZitat.strip(s)); }
+  test(s) { return super.test(OhneZitat.strip(s)); }
+}
+const FORBID_Z = FORBID.map((re) => new OhneZitat(re.source, re.flags));
 
 const J = (x) => JSON.stringify(x);
 const OUTLETS = ['Parkettfunk Wiborien', 'Börsenmagazin Kurswechsel', 'Wiborischer Wirtschaftskanal', 'Tagesblatt Handelsplatz'];
@@ -198,6 +212,148 @@ const VORLAGE = {
   ],
 };
 
+// ==================================================================== Lagebild (rivalmind.js, ohne Sprachmodell)
+// Ein bis zwei Sätze aus Sicht der Figur über den Markt des Tages: Leitindex, Branchen, Konjunktur, Anlagen, Meldung,
+// Gesetzgebung, eigenes Depot. Jede Figur schaut auf ihr Thema (Max: Trend, Doris: Zins und Reserve, Nina: Meldung,
+// Kurt: Stimmung der Menge, Rita: Makro, Stefan: Parlament, Viktor: Bewertung, Ingrid: ganzer Markt).
+const LAGE_TAIL = [
+  { if: 'c_max', t: ['Tempo zählt', 'wer zögert, verliert', 'ich schaue, wo es läuft', 'Stillstand ist nichts für mich', 'ich bleibe beweglich', 'da will ich Bewegung sehen'] },
+  { if: 'c_doris', t: ['kein Grund zur Eile', 'ich bleibe gelassen', 'Qualität vor Tempo', 'langsam, aber sicher', 'meine Reserve bleibt, wo sie ist', 'ich rechne in Jahren'] },
+  { if: 'c_nina', t: ['ich lese weiter', 'der nächste Ticker kommt bestimmt', 'Augen auf den Schirm', 'Information ist alles', 'schnell bleiben ist alles', 'die nächste Meldung wartet schon'] },
+  { if: 'c_kurt', t: ['mir ist die Menge zu einig', 'die Herde irrt öfter, als sie denkt', 'ich höre auf mich, nicht auf die anderen', 'Widerspruch ist mein Handwerk', 'ich schaue andersherum', 'wo alle hinschauen, schaue ich weg'] },
+  { if: 'c_rita', t: ['das große Bild zählt', 'Daten statt Stimmung', 'das Modell entscheidet', 'Zinsen zuerst', 'ich prüfe meine Annahmen', 'Konjunktur denkt in Quartalen'] },
+  { if: 'c_stefan', t: ['das Parlament hat das letzte Wort', 'Politik bewegt Märkte', 'ich bin vorbereitet', 'mehr verrate ich nicht', 'die nächste Lesung kommt', 'Mehrheiten sind beweglich'] },
+  { if: 'c_viktor', t: ['ich rechne nach', 'der Wert zählt, nicht der Tag', 'Geduld ist billiger als Hektik', 'erst die Bilanz, dann der Rest', 'rechnen statt raten', 'Kurse schwanken, Bilanzen weniger'] },
+  { if: 'c_ingrid', t: ['mir doch egal', 'ich tue weiter nichts', 'Streuung erledigt den Rest', 'Ruhe im Depot', 'der Markt arbeitet für mich', 'ich schaue nächste Woche wieder hin'] },
+];
+const LAGE = {
+  text: ['<kern>.', { w: 2, t: '<kern>. <zweit>' }, '<zweit> <kern>.'],
+  kern: [
+    // ---- Max Momentum: Trend und Tempo
+    { if: 'c_max & auf', t: [
+      '[Tempo|Rückenwind|Zug|Schwung] auf dem Parkett: [der WIBO-10|der Leitindex] [steht bei|notiert bei|liegt bei] {fx.iw} Punkten, {fx.ic} – [genau mein Wetter|da ist Musik drin|so mag ich den Markt|da bleibe ich am Gas]',
+      '[?best:{best.name} [zieht|rennt|prescht] mit {fx.bc} [davon|nach vorn|vorneweg], ][der Leitindex|der WIBO-10] [macht|schafft|holt] {fx.ic} – [wer jetzt bremst, verpasst die Fahrt|das ist mein Revier|Trend ist Trend|ich fahre mit]',
+    ] },
+    { if: 'c_max & ab', t: [
+      '[Bremsspuren beim WIBO-10|Rückwärtsgang auf dem Parkett|Der Leitindex rutscht|Gegenwind am Parkett]: {fx.ic} auf {fx.iw} Punkte – [Zeit für schnelle Reflexe|ich drehe mich mit dem Wind|wer stur bleibt, zahlt drauf|jetzt zählt Tempo in die andere Richtung]',
+      '[?worst:{worst.name} [sackt|rauscht|fällt] um {fx.wa} ab, ][der WIBO-10|der Leitindex] [liegt bei|steht bei] {fx.ic} – [der Trend hat gedreht, ich auch|Sentimentalität kann ich mir nicht leisten|kein Grund, stehen zu bleiben|ich spiele das Tempo andersherum]',
+    ] },
+    { if: 'c_max & ruhig', t: [
+      '[Zu zahm|Viel zu ruhig|Schnarchtag|Stillstand]: [der WIBO-10|der Leitindex] [steht bei|liegt bei] {fx.iw} Punkten ({fx.ic}) – [ich warte auf den nächsten Ausbruch|da schlafen mir die Finger ein|so kommt keiner voran|wo bleibt der Trend]',
+      '[Nur|Gerade mal|Magere] {fx.ic} beim [Leitindex|WIBO-10][?best:, immerhin {best.name} mit {fx.bc}] – [da regt sich wenigstens etwas|mehr Bewegung, bitte|ich suche, wo es läuft|das reicht mir nicht]',
+    ] },
+    // ---- Doris Dividende: Zins, Inflation, Reserve
+    { if: 'c_doris & makro', t: [
+      '[Leitzins {fx.zins}, Inflation {fx.infl}|Bei einem Leitzins von {fx.zins} und {fx.infl} Inflation|Mit {fx.zins} Leitzins im Rücken und {fx.infl} Teuerung] – [ich halte meine Reserve beisammen|meine Dividendenwerte bleiben, wo sie sind|kein Grund für Hektik|ich sortiere in Ruhe|die Anleihen in meinem Depot tun ihren Dienst]',
+    ] },
+    { if: 'c_doris & auf', t: ['[Der WIBO-10 legt {fx.ia} zu|Ein Plus von {fx.ia} beim Leitindex|{fx.ic} beim WIBO-10, {fx.iw} Punkte] – [schön, aber ich bleibe ruhig|erfreulich, doch ich messe in Jahren|das freut mich, ändert aber meinen Plan nicht|ich nehme es dankend und bleibe bei meiner Linie]'] },
+    { if: 'c_doris & ab', t: ['[Der WIBO-10 gibt {fx.ia} nach|{fx.ia} weniger beim Leitindex|Ein Minus von {fx.ia} beim WIBO-10] – [Schwankungen gehören dazu|meine Reserve ist da, die Nerven auch|Panik ist kein Plan|gute Werte bleiben gute Werte]'] },
+    { if: 'c_doris & ruhig', t: ['[Ruhiger Tag|Gemächlicher Handel|Ein stiller Tag]: [der WIBO-10|der Leitindex] [steht bei|liegt bei] {fx.iw} Punkten ({fx.ic}) – [genau mein Tempo|so mag ich die Börse|da kann man in Ruhe nachrechnen|die Porzellankiste bleibt heil]'] },
+    { if: 'c_doris & inflHoch & makro', w: 2, t: ['[Die Inflation liegt mit {fx.infl} über dem Ziel von {fx.ziel}|{fx.infl} Inflation bei einem Ziel von {fx.ziel}|Mit {fx.infl} ist die Teuerung über dem Ziel von {fx.ziel}] – [da achte ich besonders auf Qualität|verlässliche Ausschüttungen sind mir jetzt doppelt lieb|meine Porzellankiste bleibt gut gepolstert|ich halte die Reserve beisammen]'] },
+    // ---- Nina Newsflash: die Meldung des Tages
+    { if: 'c_nina & meldung', w: 3, t: [
+      '„{meldung}“ – [das ist heute die Meldung|darum dreht sich mein Tag|das lese ich zuerst|daran hängt heute alles|das steht ganz oben auf meinem Schirm][, der WIBO-10 steht bei {fx.ic}|, Leitindex {fx.ic}|, und der Markt macht {fx.ic}|]',
+      '[Meine Eilmeldung des Tages|Ganz oben auf meinem Schirm|Erste Zeile im Ticker|Schlagzeile Nummer eins]: „{meldung}“[ – der Markt reagiert mit {fx.ic}| – und der WIBO-10 macht {fx.ic}| – {fx.iw} Punkte beim Leitindex|]',
+    ] },
+    { if: 'c_nina & !meldung', t: ['[Dünne Nachrichtenlage|Wenig Neues im Ticker|Funkstille in den Eilmeldungen|Kaum Schlagzeilen] – [der WIBO-10 steht bei {fx.iw} Punkten ({fx.ic})|der Leitindex liegt bei {fx.ic}|der WIBO-10 macht {fx.ic}], [ich warte auf die nächste Schlagzeile|ich halte die Augen offen|der nächste Knall kommt bestimmt|ich lese trotzdem alles]'] },
+    { if: 'c_nina & best & worst', t: ['[Gewinner des Tages|Liebling der Schlagzeilen|Vorn im Ticker]: {best.name} mit {fx.bc}, [Verlierer|hinten] {worst.name} mit {fx.wc} – [ich lese weiter|Tempo bleibt alles|jetzt zählt, wer zuerst reagiert|die Meldungen dazu kommen noch]'] },
+    // ---- Kurt Kontra: die Stimmung der Menge
+    { if: 'c_kurt & auf', t: ['[Alle jubeln|Überall Feierlaune|Die Herde ist euphorisch|Die Menge feiert]: [der WIBO-10 macht|der Leitindex macht|Leitindex] {fx.ic}[?best:, {best.name} sogar {fx.bc}] – [mir ist das zu laut|genau dann werde ich vorsichtig|ich schaue auf die andere Seite|so viel Einigkeit macht mich misstrauisch]'] },
+    { if: 'c_kurt & ab', t: ['[Die Herde flieht|Überall Angst|Panik in der Menge|Alle rennen zum Ausgang]: [der WIBO-10 macht|der Leitindex macht|Leitindex] {fx.ic}[?worst:, {worst.name} sogar {fx.wc}] – [genau meine Lieblingszeit|da werde ich neugierig|da wird es für mich interessant|wenn alle rennen, bleibe ich stehen]'] },
+    { if: 'c_kurt & ruhig', t: ['[Keiner traut sich|Alle warten ab|Langeweile in der Herde|Die Menge döst]: [der WIBO-10 steht bei|der Leitindex steht bei] {fx.iw} Punkten ({fx.ic}) – [ich schaue, wo die Menge zu sicher ist|irgendwo übertreibt immer jemand|mein Moment kommt, wenn alle rennen|ruhige Herden werden schnell nervös]'] },
+    { if: 'c_kurt & best & worst', t: ['[Gefeiert wird|Die Menge liebt|Alle reden über] {best.name} ({fx.bc}), [gemieden wird|niemand will|links liegen bleibt] {worst.name} ({fx.wc}) – [ich höre auf mich, nicht auf die anderen|genau deshalb schaue ich andersherum|Widerspruch ist mein Handwerk|die Herde hat ihre Lieblinge, ich nicht]'] },
+    // ---- Rita Rohstoff: Makro und Anlagen
+    { if: 'c_rita & !makro', t: ['[Ohne frische Konjunkturdaten|Bis neue Daten kommen] [schaue ich auf den WIBO-10: {fx.ic} bei {fx.iw} Punkten|bleibt mir der Leitindex mit {fx.ic}] – [ich warte auf das große Bild|Rauschen ist kein Signal|das Modell braucht Futter]'] },
+    { if: 'c_rita & makro', w: 2, t: [
+      '[Das große Bild|Mein Makrobild|Die Lage in Zahlen|Makro kompakt]: Leitzins {fx.zins}, Inflation {fx.infl} bei {fx.ziel} Ziel, Wachstum {fx.bip}[ – <ritaUrteil>|]',
+      '[Arbeitslosigkeit {fx.alo}, Wachstum {fx.bip}|Mit {fx.bip} Wachstum und {fx.alo} Arbeitslosigkeit|Wachstum {fx.bip}, Arbeitslosigkeit {fx.alo}] – [die Konjunktur denkt in Quartalen, nicht in Tagen|Daten statt Stimmung|der WIBO-10 mit {fx.ic} ist da nur Rauschen|<ritaUrteil>]',
+    ] },
+    { if: 'c_rita & anl', w: 2, t: ['[{anl.name} bewegt sich um {fx.ac}|Abseits der Aktien fällt {anl.name} mit {fx.ac} auf|{anl.name} {fx.ac}, WIBO-10 {fx.ic}|Bei den Anlagen sticht {anl.name} mit {fx.ac} heraus] – [das passt in mein Modell|das notiere ich im Modell|Rauschen oder Signal, das prüfe ich|<ritaUrteil>]'] },
+    // ---- Stefan Strippe: das Parlament
+    { if: 'c_stefan & vorlage', w: 3, t: [
+      '„{vl.titel}“ [liegt im Parlament|steht auf der Tagesordnung|ist in Arbeit|geht durchs Verfahren][, Chance auf Annahme {fx.chance}|, ich zähle {fx.chance} Chance|] – [ich bin vorbereitet|Politik bewegt Märkte|ich verfolge jede Lesung|mehr verrate ich nicht]',
+      '[Mein Blick geht ins Parlament|Im Parlament spielt die Musik|Das Plenum ist mein Ticker|Ich schaue ins Plenum]: „{vl.titel}“ mit {fx.chance} Chance[ – die Börse wird es merken| – der WIBO-10 mit {fx.ic} ahnt noch nichts| – ich bin vorbereitet|]',
+    ] },
+    { if: 'c_stefan & !vorlage', t: ['[Im Parlament ist es still|Keine Vorlage auf dem Tisch|Die Abgeordneten machen Pause|Funkstille im Plenum] – [der WIBO-10 steht bei {fx.iw} Punkten ({fx.ic})|der Leitindex liegt bei {fx.ic}|der Markt macht {fx.ic}], [ich nutze die Zeit für Gespräche|die nächste Vorlage kommt bestimmt|ich arbeite schon an der nächsten|Ruhe vor der nächsten Debatte]'] },
+    // ---- Viktor Value: Bewertung
+    { if: 'c_viktor & worst', t: ['{worst.name} [gibt {fx.wa} nach|verliert {fx.wa}|rutscht um {fx.wa} ab][, der WIBO-10 {fx.ic}|] – [ich rechne nach, ob das schon billig ist|günstiger heißt noch nicht billig|jetzt wird es für meine Rechnung interessant|ich vergleiche Kurs und Bilanz]'] },
+    { if: 'c_viktor & best', t: ['{best.name} [legt {fx.ba} zu|steigt um {fx.ba}|zieht um {fx.ba} an][, der WIBO-10 {fx.ic}|] – [teurer heißt nicht wertvoller|ich rechne lieber zweimal|die Bewertung läuft dem Wert manchmal davon|Begeisterung ist keine Bilanz]'] },
+    { if: 'c_viktor', t: [
+      '[WIBO-10 {fx.ic} bei {fx.iw} Punkten|Leitindex {fx.ic}|Der WIBO-10 steht bei {fx.iw} Punkten] – [ein Tag ändert keinen inneren Wert|Kurse schwanken, Bilanzen weniger|ich halte mich an die Rechnung, nicht an den Tag|Geduld ist mein Vorteil]',
+      { if: 'makro', t: 'Bei {fx.zins} Leitzins [muss jede Bewertung ihre Rendite erst verdienen|rechne ich mit spitzem Stift|zählt jeder Euro Gewinn doppelt|schaue ich genau auf das Kurs-Gewinn-Verhältnis]' },
+    ] },
+    // ---- Ingrid Index: der ganze Markt
+    { if: 'c_ingrid', w: 2, t: ['[Der WIBO-10 steht bei {fx.iw} Punkten ({fx.ic})|Der ganze Markt macht heute {fx.ic}|Leitindex {fx.ic}|{fx.ic} beim WIBO-10] – [mein Depot schwimmt mit|ich habe nichts zu tun|na und|ich trinke meinen Tee|das gleicht sich über die Jahre aus]'] },
+    { if: 'c_ingrid & best & worst', w: 2, t: [
+      '[Ob {best.name} mit {fx.bc} vorn liegt oder {worst.name} mit {fx.wc} hinten|{best.name} {fx.bc}, {worst.name} {fx.wc}|Vorn {best.name}, hinten {worst.name}] – [mir ist das ziemlich egal|ich habe von allem ein bisschen|das gleicht sich aus|Hauptsache breit gestreut]',
+    ] },
+    { if: 'c_ingrid & pos', t: ['[Ich halte {depot.n} {depot.n|num:Position:Positionen}|{depot.n} {depot.n|num:Position:Positionen}, breit gestreut|Mein Depot: {depot.n} {depot.n|num:Wert:Werte}] – [heute wieder nichts zu tun|der Markt arbeitet für mich|Streuung erledigt den Rest|ich schaue in einem Monat wieder hin]'] },
+  ],
+  ritaUrteil: [
+    { if: 'inflHoch', t: ['die Notenbank hat noch Arbeit', 'die Teuerung bleibt das Thema', 'die Zinsen bleiben mein Kompass'] },
+    { if: '!inflHoch', t: ['die Teuerung ist im Griff', 'das Bild ist stimmig', 'die Zinsen bleiben mein Kompass'] },
+    { if: 'bipSchwach', t: ['die Konjunktur lahmt', 'das Wachstum ist dünn'] },
+  ],
+  zweit: [
+    { if: 'best & worst', t: '[Vorn|An der Spitze|Ganz oben] {best.name} mit {fx.bc}, [hinten|am Ende|ganz unten] {worst.name} mit {fx.wc} – <tail>.' },
+    { if: 'anl & !c_rita', t: '[Abseits der Aktien|Bei den Anlagen|Nebenbei] [steht|liegt] {anl.name} bei {fx.ac} – <tail>.' },
+    { if: '!c_doris & !c_rita & makro', t: '[Leitzins {fx.zins}, Inflation {fx.infl}|Der Leitzins liegt bei {fx.zins}, die Inflation bei {fx.infl}|Zins {fx.zins}, Teuerung {fx.infl}] – <tail>.' },
+    { if: 'meldung & !c_nina', w: 2, t: '[In den Nachrichten|Im Ticker|Auf allen Kanälen|Gesprächsthema]: „{meldung}“ – <tail>.' },
+    { if: 'vorlage & !c_stefan', w: 2, t: '[Im Parlament|Im Plenum|In der Gesetzgebung] [liegt|steht] „{vl.titel}“ mit {fx.chance} Chance – <tail>.' },
+    { if: 'pos & !c_ingrid', w: 2, t: '[Größte Position bei mir|Mein dickster Brocken|Am schwersten wiegt bei mir|Ganz vorn in meinem Depot]: {pos.name} mit {fx.panteil}[?pos.short: (short)] – <tail>.' },
+    { if: 'bar', t: '[Bei mir liegt gerade alles in bar|Mein Depot ist gerade reines Bargeld|Ich sitze komplett auf Bargeld] – <tail>.' },
+  ],
+  tail: LAGE_TAIL,
+};
+
+// ==================================================================== Begründung der Abstimmung (rivalmind.js decideVote)
+// Ein bis zwei Sätze als Debattenbeitrag: Ja oder Nein, Grund (eigenes Depot in betroffenen Branchen oder Haltung zur
+// politischen Achse der Vorlage), dazu ein Fakt der Vorlage (Gewinnwirkung, Haushalt, Rechtsrisiko, Chance) im Ton der Figur.
+const ABST_TAIL = [
+  { if: 'c_max', t: ['wer zögert, verliert auch im Parlament', 'Tempo, bitte', 'so einfach ist das', 'ich mag klare Ansagen'] },
+  { if: 'c_doris', t: ['ganz ohne Hektik entschieden', 'Vorsicht ist die Mutter der Porzellankiste', 'mit ruhiger Hand', 'solide geht vor'] },
+  { if: 'c_nina', t: ['das wird Schlagzeilen geben', 'ich habe alle Meldungen dazu gelesen', 'schnell entschieden, gut informiert', 'die Nachrichtenlage ist eindeutig'] },
+  { if: 'c_kurt', t: ['auch wenn die Mehrheit anders denkt', 'die Herde darf gern anders stimmen', 'gegen den Strom, wie immer', 'Widerspruch gehört dazu'] },
+  { if: 'c_rita', t: ['das große Bild entscheidet', 'die Daten sprechen dafür', 'makroökonomisch gedacht', 'Zinsen und Konjunktur im Blick'] },
+  { if: 'c_stefan', t: ['ich habe die Lesungen genau verfolgt', 'Politik ist ein langes Spiel', 'die Mehrheit steht noch nicht', 'gut vorbereitet, wie immer'] },
+  { if: 'c_viktor', t: ['nüchtern gerechnet', 'Kosten und Nutzen sind abgewogen', 'erst rechnen, dann abstimmen', 'die Rechnung ist eindeutig'] },
+  { if: 'c_ingrid', t: ['ganz unaufgeregt', 'ohne großes Theater', 'mehr gibt es dazu nicht zu sagen', 'und dann zurück zum Nichtstun'] },
+];
+const ABST = {
+  text: ['<a1>', { w: 2, t: '<a1> <a2>' }, '<a2> <a1>'],
+  a1: [
+    { if: 'ja', t: ['<jaAuf> – <grund>[, <tail>|].', '<grund>: <jaAuf>[ – <tail>|].'] },
+    { if: '!ja', t: ['<neinAuf> – <grund>[, <tail>|].', '<grund>: <neinAuf>[ – <tail>|].'] },
+  ],
+  jaAuf: ['Ja zu „{titel}“', 'Meine Stimme für „{titel}“', 'Ich stimme für „{titel}“', '„{titel}“ bekommt mein Ja', 'Für „{titel}“ hebe ich die Hand', 'Mein Ja für „{titel}“ steht'],
+  neinAuf: ['Nein zu „{titel}“', 'Meine Stimme gegen „{titel}“', 'Ich stimme gegen „{titel}“', '„{titel}“ bekommt mein Nein', 'Gegen „{titel}“ stimme ich', 'Mein Nein zu „{titel}“ steht'],
+  grund: [
+    { if: 'depot & ja', t: ['[für meine Position|für mein Engagement|für meine {dep.betrag}] in {dep.name} [ist das gut|bringt das Rückenwind|zahlt sich das aus]', 'meine Position in {dep.name} ({dep.betrag}) [hat davon etwas|bekommt Rückenwind|profitiert davon]', 'ich habe {dep.betrag} in {dep.name}[, und das hilft dort|, und dazu passt die Vorlage]'] },
+    { if: 'depot & !ja', t: ['[für meine Position|für mein Engagement|für meine {dep.betrag}] in {dep.name} [wäre das schlecht|wäre das Gegenwind|ginge das nach hinten los]', 'meine Position in {dep.name} ({dep.betrag}) [hätte das Nachsehen|bekäme Gegenwind|würde darunter leiden]', 'ich habe {dep.betrag} in {dep.name}[, und dort würde das schaden|, und dazu passt die Vorlage nicht]'] },
+    { if: 'haltung & ja', t: ['[das passt zu meiner Haltung bei|das entspricht meiner Linie bei|so sehe ich das auch beim Thema] {achseWort}', '[bei|beim Thema] {achseWort} [geht das in die richtige Richtung|stimmt die Richtung|ziehen wir am selben Strang]'] },
+    { if: 'haltung & !ja', t: ['[das passt nicht zu meiner Haltung bei|das widerspricht meiner Linie bei|so sehe ich das nicht beim Thema] {achseWort}', '[bei|beim Thema] {achseWort} [geht das in die falsche Richtung|stimmt die Richtung nicht|ziehe ich am anderen Ende]'] },
+  ],
+  a2: [
+    { if: 'wirk', t: ['[Die Gewinnwirkung für {w1.name} liegt bei {fx.w1}|Für {w1.name} steht eine Gewinnwirkung von {fx.w1} im Raum|{w1.name}: {fx.w1} Gewinnwirkung][?w2:, für {w2.name} {fx.w2}] – <tail2>.'] },
+    { if: 'teuer', t: ['[Billig ist die Vorlage nicht|Die Vorlage kostet den Haushalt einiges|Für die Staatskasse wird die Vorlage teuer] – <tail2>.'] },
+    { if: 'einnahme', t: ['[Dem Haushalt bringt die Vorlage Geld|Die Staatskasse nimmt mit der Vorlage ein|Für den Haushalt ist die Vorlage ein Plus] – <tail2>.'] },
+    { if: 'rechtlich', t: ['[Rechtlich steht die Vorlage auf wackligen Beinen|Das Verfassungsgericht könnte noch mitreden|Rechtlich ist sie nicht ohne Risiko] – <tail2>.'] },
+    { t: ['[Die Chance auf Annahme liegt bei {fx.chance}|Ich zähle {fx.chance} Chance auf eine Mehrheit|Mit {fx.chance} Chance ist noch alles offen][?partei:, die {partei} entscheidet mit|] – <tail2>.'] },
+  ],
+  tail: ABST_TAIL,
+  tail2: [
+    { if: 'c_max', t: ['mich interessiert vor allem das Tempo', 'Hauptsache, es geht voran', 'Zaudern bringt nichts'] },
+    { if: 'c_doris', t: ['solide muss es sein', 'ich wäge in Ruhe ab', 'Maß halten ist mir wichtig'] },
+    { if: 'c_nina', t: ['die Meldungen dazu habe ich alle gelesen', 'das steht morgen in jeder Zeitung', 'ich bleibe an der Nachrichtenlage dran'] },
+    { if: 'c_kurt', t: ['die Mehrheit sieht das vielleicht anders', 'mir ist die Stimmung im Saal egal', 'ich bleibe bei meiner Sicht'] },
+    { if: 'c_rita', t: ['das gehört ins große Bild', 'die Konjunktur wird es zeigen', 'das Modell sagt dasselbe'] },
+    { if: 'c_stefan', t: ['ich kenne die Mehrheiten', 'die Fraktionen wissen, wo ich stehe', 'die nächste Lesung entscheidet'] },
+    { if: 'c_viktor', t: ['am Ende zählt die Rechnung', 'Kosten und Nutzen müssen stimmen', 'ich rechne es gern vor'] },
+    { if: 'c_ingrid', t: ['mehr muss man dazu nicht wissen', 'ich bleibe gelassen', 'das gleicht sich über die Jahre aus'] },
+  ],
+};
+
+const VORLAGEN = ['Gesetz zur Stärkung des Mittelstands', 'Börsenumsatzsteuer', 'Hafenausbaugesetz', 'Gesetz über saubere Energie', 'Steuerentlastung für Familien', 'Digitalgesetz', 'Gesetz zur Bahnreform', 'Bürokratieabbaugesetz', 'Förderprogramm Industrie', 'Sonderabgabe Banken', 'Klimaschutzauflagen Energie', 'Grüne Investitionsoffensive'];
 const bsp = (salt, f) => (i) => { const d = dice(i, salt); return f(d); };
 
 export const RIVALEN_ZWECKE = {
@@ -236,9 +392,81 @@ export const RIVALEN_ZWECKE = {
   /** Satz beim Mitzeichnen einer Gesetzesvorlage. Daten: {char, titel} */
   'rivalen.vorlage': {
     label: 'Rivalen: Vorlage mitzeichnen', llm: 'rivalSay', len: [15, 220],
-    check: { facts: (d) => J(d), forbid: FORBID },
+    check: { facts: (d) => J(d), forbid: FORBID_Z },
     vars: (d) => charVars(d.char),
     rules: VORLAGE,
     beispiel: bsp('rv', (d) => ({ char: d.one(RIVALEN), titel: d.one(['Gesetz zur Stärkung des Mittelstands', 'Börsenumsatzsteuer', 'Hafenausbaugesetz', 'Gesetz über saubere Energie', 'Steuerentlastung für Familien', 'Digitalgesetz', 'Gesetz zur Bahnreform', 'Bürokratieabbaugesetz']) })),
+  },
+
+  /**
+   * Lagebild der Figur (ein bis zwei Sätze) aus öffentlichen Daten. Daten: {char, idx: {wert, chg}, best/worst: {name
+   * (Branche), chg}|null, zins, infl, ziel, bip, alo (alle in %), anlage: {name, chg}|null, meldung|null,
+   * vorlage: {titel, chance (0–100)}|null, depot: {n, top: {name, long, anteil (0–100)}|null}}
+   */
+  'rivalen.lagebild': {
+    label: 'Rivalen: Lagebild', len: [40, 280],
+    check: { facts: (d, v) => `${J(d)} ${J(v.fx)} WIBO-10`, forbid: FORBID_Z },
+    vars: (d) => {
+      const c = Number(d.idx?.chg) || 0;
+      const pc = (x, k = 1) => (Number.isFinite(Number(x)) ? `${nf(Number(x), k)} %` : '');
+      const top = d.depot?.top ?? null;
+      return {
+        ...charVars(d.char), auf: c >= 0.3, ab: c <= -0.3, ruhig: Math.abs(c) < 0.3,
+        best: d.best ?? null, worst: d.worst && d.worst.name !== d.best?.name ? d.worst : null, anl: d.anlage ?? null, meldung: d.meldung ?? null, vl: d.vorlage ?? null, vorlage: !!d.vorlage,
+        pos: top ? { name: top.name, short: !top.long } : null, bar: !!d.depot && !d.depot.n, depot: { n: d.depot?.n ?? 0 },
+        makro: [d.zins, d.infl, d.ziel, d.bip, d.alo].every((x) => x != null && Number.isFinite(Number(x))),
+        inflHoch: Number(d.infl) > Number(d.ziel) + 0.8, bipSchwach: Number(d.bip) < 0.5,
+        fx: {
+          iw: Math.round(Number(d.idx?.wert) || 0).toLocaleString('de-DE'), ic: sp(c, 1), ia: pc(Math.abs(c)),
+          bc: d.best ? sp(d.best.chg, 1) : '', ba: d.best ? pc(Math.abs(d.best.chg)) : '', wc: d.worst ? sp(d.worst.chg, 1) : '', wa: d.worst ? pc(Math.abs(d.worst.chg)) : '',
+          ac: d.anlage ? sp(d.anlage.chg, 1) : '', zins: pc(d.zins, 2), infl: pc(d.infl), ziel: pc(d.ziel, 0), bip: pc(d.bip), alo: pc(d.alo),
+          chance: d.vorlage ? `${Math.round(d.vorlage.chance)} %` : '', panteil: top ? `${Math.round(top.anteil)} % des Depots` : '',
+        },
+      };
+    },
+    rules: LAGE,
+    beispiel: bsp('rl', (d) => {
+      const [a, b] = d.some(BRANCHEN, 2);
+      const chg = d.one([d.num(-2.5, -0.3, 2), d.num(-0.29, 0.29, 2), d.num(0.3, 2.5, 2)]);
+      const n = d.r() < 0.15 ? 0 : d.int(1, 9);
+      return {
+        char: d.one(RIVALEN), idx: { wert: d.num(8000, 14000, 0), chg },
+        best: d.r() < 0.9 ? { name: a.name, chg: d.num(0.1, 3.5, 2) } : null, worst: d.r() < 0.9 ? { name: b.name, chg: -d.num(0.1, 3.5, 2) } : null,
+        zins: d.num(0.5, 6, 2), infl: d.num(0.5, 7, 1), ziel: 2, bip: d.num(-1.5, 3.5, 1), alo: d.num(3, 9, 1),
+        anlage: d.r() < 0.7 ? { name: d.one(['Rohöl', 'Erdgas', 'Gold', 'der WiboCoin', 'der Dollar', 'die zehnjährige Staatsanleihe']), chg: d.one([-1, 1]) * d.num(0.2, 6, 2) } : null,
+        meldung: d.r() < 0.6 ? `${d.one(FIRMEN).name}: ${d.one(['Auftragsbücher gut gefüllt', 'Werk steht still', 'neue Großkundin gewonnen', 'Prüfung durch die Aufsicht', 'Rekordquartal gemeldet', 'Vorstand tritt zurück', 'Streik im Hauptwerk'])}` : null,
+        vorlage: d.r() < 0.5 ? { titel: d.one(VORLAGEN), chance: d.int(15, 90) } : null,
+        depot: { n, top: n ? { name: d.one(FIRMEN).name, long: d.r() < 0.8, anteil: d.int(5, 40) } : null },
+      };
+    }),
+  },
+  /**
+   * Begründung der Abstimmung als Debattenbeitrag. Daten: {char, ja, titel, achse (markt|staat|oeko), grund (depot|haltung),
+   * wirkung: [{name (Branche), chg (Gewinnwirkung in %)}], depot: {name (Branche), long, betrag („12.000 €“)}|null,
+   * kosten (Haushalt: > 0 kostet, < 0 bringt ein), rechtlich (bool), chance (0–100), partei (Kürzel)|null}
+   */
+  'rivalen.abstimmung': {
+    label: 'Rivalen: Begründung der Abstimmung', len: [30, 280],
+    check: { facts: (d, v) => `${J(d)} ${J(v.fx)}`, forbid: FORBID_Z },
+    vars: (d) => {
+      const w = (d.wirkung ?? []).filter((x) => x && Number.isFinite(Number(x.chg)));
+      return {
+        ...charVars(d.char), ja: !!d.ja, depot: d.grund === 'depot' && !!d.depot, haltung: !(d.grund === 'depot' && d.depot),
+        dep: d.depot ?? null, achseWort: { markt: 'Markt und Wettbewerb', staat: 'Staat und Haushalt', oeko: 'Umwelt und Klima' }[d.achse] ?? 'Wirtschaft',
+        wirk: !!w.length, w1: w[0] ?? null, w2: w[1] ?? null, teuer: Number(d.kosten) >= 0.2, einnahme: Number(d.kosten) < 0, rechtlich: !!d.rechtlich, partei: d.partei ?? null,
+        fx: { w1: w[0] ? sp(w[0].chg, 1) : '', w2: w[1] ? sp(w[1].chg, 1) : '', chance: `${Math.round(Number(d.chance) || 0)} %` },
+      };
+    },
+    rules: ABST,
+    beispiel: bsp('ra', (d) => {
+      const secs = d.some(BRANCHEN, d.int(0, 2));
+      const grund = d.r() < 0.5 ? 'depot' : 'haltung';
+      return {
+        char: d.one(RIVALEN), ja: d.r() < 0.55, titel: d.one(VORLAGEN), achse: d.one(['markt', 'staat', 'oeko']), grund,
+        wirkung: secs.map((x) => ({ name: x.name, chg: d.one([-1, 1]) * d.num(1.5, 5, 1) })),
+        depot: grund === 'depot' ? { name: (secs[0] ?? d.one(BRANCHEN)).name, long: d.r() < 0.8, betrag: eur(d.int(20, 400) * 100) } : null,
+        kosten: d.one([-0.3, -0.05, 0, 0.25, 0.35]), rechtlich: d.r() < 0.25, chance: d.int(10, 90), partei: d.r() < 0.6 ? d.one(['WVP', 'SUW', 'GA', 'BB', 'LMP', 'BFW']) : null,
+      };
+    }),
   },
 };
