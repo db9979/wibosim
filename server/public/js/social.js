@@ -1,5 +1,4 @@
 // Soziales: Kommentare (Aktien & Vorlagen), Posteingang, Freunde, öffentliche Profile, Community-Ansicht.
-import { emptyArt } from './art.js';
 import { avatar } from './avatar.js';
 import { S, sub, changed, loggedIn } from './state.js';
 import { request } from './net.js';
@@ -86,7 +85,7 @@ function inboxHtml() {
   const items = (S.inbox.items ?? []).filter((i) => !i.arch);
   const n = (S.inbox.unread ?? 0) + (S.dms?.unread ?? 0);
   if (!items.length) return '<p class="muted">Keine Benachrichtigungen.</p>';
-  return `<p class="small">${n ? `<b>${int(n)} ungelesen</b>` : 'Alles gelesen.'}</p><ul class="inbox inbox-mini">${items.slice(0, 5).map((i) => `<li class="${i.read ? '' : 'unread'}"><span class="ic">${itemBadge(i, 26)}</span>
+  return `<p class="small">${n ? `<b>${int(n)} ungelesen</b>` : 'Alles gelesen.'}</p><ul class="inbox inbox-mini">${items.slice(0, 3).map((i) => `<li class="${i.read ? '' : 'unread'}"><span class="ic">${itemBadge(i, 26)}</span>
     <div><div class="meta"><b>${esc(i.title)}</b><span>${ago(i.ts)}</span></div>${i.text ? `<p class="small">${esc(i.text)}</p>` : ''}</div></li>`).join('')}</ul>
     <div class="btn-row"><button type="button" class="btn small" data-act="view" data-view="post">${icon('inbox', { size: 16 })} Zum Posteingang</button></div>`;
 }
@@ -174,31 +173,83 @@ export async function loadFriends() {
   try { S.friends = (await request('friends')).friends; changed('friends'); } catch { /* egal */ }
 }
 
+// Aufbau wie „Mein Tag“: Kennzahlen-Kopf mit dem einen nächsten Schritt, Freunde (online zuerst, gekürzt), rechts
+// Posteingang-Vorschau, Einladen und Interviews; am Handy einspaltig, Freundesliste als Zeilen statt Tabelle
+const FR_CAP = 8;
+let frAll = false;
+const cmKpi = (label, value, sub, to, urgent = false) => `<button type="button" class="td-kpi cm-k${urgent ? ' urgent' : ''}" data-act="cmJump" data-to="${to}"><small>${label}</small><b>${value}</b>${sub ? `<span>${sub}</span>` : ''}</button>`;
+
+function communityHeadHtml(fr) {
+  const online = fr.filter((f) => f.online);
+  const unread = (S.inbox?.unread ?? 0) + (S.dms?.unread ?? 0);
+  const inv = S.info?.invites?.enabled ? S.invites : null;
+  const iv = S.interviews ?? [];
+  const k = [
+    cmKpi('Freunde', int(fr.length), fr.length ? `${int(online.length)} online${fr.some((f) => f.inBattle) ? ` · ${int(fr.filter((f) => f.inBattle).length)} im Battle` : ''}` : 'du folgst noch niemandem', 'cmFriends'),
+    cmKpi('Posteingang', unread ? `${int(unread)} <small>ungelesen</small>` : 'alles gelesen', `${int((S.inbox?.items ?? []).filter((i) => !i.arch).length)} Meldungen`, 'cmInbox', unread > 0),
+  ];
+  if (inv) k.push(cmKpi('Eingeladen', `${int(inv.counts?.registered ?? 0)} <small>dabei</small>`, `${int(inv.counts?.sent ?? 0)} verschickt · ${int(inv.counts?.active ?? 0)} aktiv`, 'cmInvite'));
+  k.push(cmKpi('Interviews', int(iv.length), iv.length ? 'vom Parkett' : 'noch keine', 'cmInterviews'));
+  let title, sub = '', btn;
+  const free = online.find((f) => !f.inBattle);
+  if (!fr.length) { title = 'Folge deinem ersten Spieler'; sub = 'Freunde siehst du hier mit Rendite, Elo und Online-Status.'; btn = '<button type="button" class="btn small" data-act="cmJump" data-to="followName">Spieler suchen</button>'; }
+  else if (unread) { title = `${int(unread)} ungelesene ${unread === 1 ? 'Meldung' : 'Meldungen'}`; sub = 'Nachrichten, Erfolge und Hinweise im Posteingang.'; btn = `<button type="button" class="btn small" data-act="view" data-view="post">Zum Posteingang</button>`; }
+  else if (free) { title = `${esc(free.name)} ist online`; sub = 'Fordere deinen Freund zu einem Battle heraus.'; btn = `<button type="button" class="btn small" data-act="challengeName" data-name="${esc(free.name)}">Zum Battle herausfordern</button>`; }
+  else if (inv && !(inv.counts?.registered > 0)) { title = 'Lade Freunde ein'; sub = 'Beim ersten Handel bekommt ihr beide XP.'; btn = '<button type="button" class="btn small" data-act="inviteShare">Einladen</button>'; }
+  else { title = 'Finde weitere Spieler'; sub = 'Profil ansehen, folgen oder herausfordern.'; btn = '<button type="button" class="btn small" data-act="cmJump" data-to="ppFind">Spieler finden</button>'; }
+  return `<div class="cm-kpis">${k.join('')}</div><div class="td-next cm-next"><span class="td-next-k">Als Nächstes</span><span class="td-next-t"><b>${title}</b>${sub ? `<span class="muted small">${sub}</span>` : ''}</span>${btn}</div>`;
+}
+
+function friendsHtml(fr) {
+  if (!fr.length) return `<p class="muted cm-none">Du folgst noch niemandem. Suche oben nach einem Namen oder klicke auf einen Spieler, z. B. in der Rangliste.</p>`;
+  const list = [...fr].sort((a, b) => (b.online - a.online) || (b.inBattle - a.inBattle) || (b.returnPct - a.returnPct));
+  const shown = frAll || list.length <= FR_CAP + 1 ? list : list.slice(0, FR_CAP);
+  const btn = list.length > FR_CAP + 1 ? `<button type="button" class="td-more" data-act="cmMore" aria-expanded="${frAll}">${frAll ? 'Weniger anzeigen' : `Alle ${int(list.length)} anzeigen <span class="muted">(${int(list.length - shown.length)} weitere)</span>`}</button>` : '';
+  return `<table class="friends cm-fr"><thead><tr><th>Spieler</th><th class="num">Rendite</th><th class="num">Elo</th><th class="num">Stufe</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>
+    ${shown.map((f) => `<tr><td class="cm-name"><span class="${f.online ? 'online' : 'offline'}" aria-label="${f.online ? 'online' : 'offline'}">●</span> ${player(f.name, { av: 28 })}${f.inBattle ? ' <span class="badge-s battle">im Battle</span>' : ''}<small class="muted block">${f.online ? 'online' : `zuletzt ${ago(f.lastSeen)}`}</small></td>
+      <td class="num" data-l="Rendite">${chg(f.returnPct)}</td><td class="num" data-l="Elo">${int(f.elo)}</td><td class="num" data-l="Stufe">${int(f.level)}</td>
+      <td class="row-actions"><button type="button" class="btn ghost small" data-act="challengeName" data-name="${esc(f.name)}">Battle</button><button type="button" class="btn ghost small" data-act="unfollow" data-name="${esc(f.name)}" data-k="unf-${esc(f.name)}">Entfolgen</button></td></tr>`).join('')}</tbody></table>${btn}`;
+}
+
 function renderCommunity() {
   const el = $('#v-community');
   if (!loggedIn()) { patch(el, '<div class="card"><div class="body"><p>Bitte <button type="button" class="linkish" data-act="login">anmelden</button>, um Freunde und Benachrichtigungen zu sehen.</p></div></div>'); return; }
   const fr = S.friends ?? [];
-  patch(el, `<div class="grid2 page">
-    <div class="col-stack"><div class="card"><h2 class="card-h">Freunde <span class="muted small">${int(fr.length)}</span></h2><div class="body">
-      <form class="inline-form" id="followForm"><label class="sr" for="followName">Spieler zum Folgen</label><input id="followName" data-k="followName" ${ppAttrs('friend')} placeholder="Name suchen oder Vorschlag wählen" minlength="3" maxlength="20"><button type="submit" class="btn">Folgen</button></form>
-      ${fr.length ? `<div class="scroll-x"><table class="friends"><thead><tr><th>Spieler</th><th class="num">Rendite</th><th class="num">Elo</th><th class="num">Stufe</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>
-        ${fr.map((f) => `<tr><td><span class="${f.online ? 'online' : 'offline'}" aria-label="${f.online ? 'online' : 'offline'}">●</span> ${player(f.name, { av: 28 })}${f.inBattle ? ' <span class="badge-s battle">im Battle</span>' : ''}<small class="muted block">${f.online ? 'online' : `zuletzt ${ago(f.lastSeen)}`}</small></td>
-          <td class="num" data-l="Rendite">${chg(f.returnPct)}</td><td class="num" data-l="Elo">${int(f.elo)}</td><td class="num" data-l="Stufe">${int(f.level)}</td>
-          <td class="row-actions"><button type="button" class="btn ghost small" data-act="challengeName" data-name="${esc(f.name)}">Battle</button><button type="button" class="btn ghost small" data-act="unfollow" data-name="${esc(f.name)}" data-k="unf-${esc(f.name)}">Entfolgen</button></td></tr>`).join('')}</tbody></table></div>`
-        : emptyArt('users', 'Du folgst noch niemandem. Suche oben nach einem Namen oder klicke auf einen Spieler, z. B. in der Rangliste.', { size: 'sm' })}
-    </div></div>
-    ${findCardHtml()}
-    ${inviteCardHtml()}</div>
-    <div class="col-stack"><div class="card"><h2 class="card-h">Posteingang</h2><div class="body scroll-y">${inboxHtml()}</div></div>
-    ${interviewsCardHtml()}</div>
-  </div>`);
+  const iv = (S.interviews ?? []).length ? interviewsCardHtml()
+    : `<div class="card stage-iv-card"><h2 class="card-h"><span>${icon('chat', { size: 18 })} Interviews vom Parkett</span></h2><div class="body"><p class="muted cm-none">Noch keine Interviews – nach großen Gewinnen oder Verlusten sprechen die Rivalen mit den Wirtschaftsmedien.</p></div></div>`;
+  patch(el, `<div class="page cm">
+    <div class="cm-head" aria-label="Community auf einen Blick">${communityHeadHtml(fr)}</div>
+    <div class="cm-grid">
+    <div class="col-stack"><div class="card" id="cmFriends"><h2 class="card-h"><span class="ch-t">Freunde</span> <span class="muted small">${int(fr.length)}</span></h2><div class="body cm-follow">
+      <form class="inline-form" id="followForm"><label class="sr" for="followName">Spieler zum Folgen</label><input id="followName" data-k="followName" ${ppAttrs('friend')} placeholder="Name suchen oder Vorschlag wählen" minlength="3" maxlength="20"><button type="submit" class="btn">Folgen</button></form></div>
+      <div class="body flush">${friendsHtml(fr)}</div>
+    </div>
+    ${findCardHtml()}</div>
+    <div class="col-stack"><div class="card" id="cmInbox"><h2 class="card-h"><span class="ch-t">Posteingang</span></h2><div class="body">${inboxHtml()}</div></div>
+    <div id="cmInvite">${inviteCardHtml()}</div>
+    <div id="cmInterviews">${iv}</div></div>
+  </div></div>`);
 }
 
 /** Spieler finden: Name suchen, Profil öffnen */
 function findCardHtml() {
-  return `<div class="card pp-find"><h2 class="card-h">Spieler finden</h2><div class="body">
+  return `<div class="card pp-find"><h2 class="card-h"><span class="ch-t">Spieler finden</span></h2><div class="body">
     <form class="inline-form" id="ppFindForm" role="search"><label class="sr" for="ppFind">Spieler suchen</label><input id="ppFind" data-k="ppFind" ${ppAttrs('profile')} placeholder="Name eingeben – Profil öffnen" maxlength="20"><button type="submit" class="btn ghost">Profil</button></form>
     <p class="muted small">Vorschläge beim Antippen: deine Freunde und wer gerade online ist.</p></div></div>`;
+}
+
+/** Zu einer Karte oder einem Feld springen und kurz hervorheben */
+function cmJump(id) {
+  const el = document.getElementById(id);
+  if (!el || el.offsetParent === null) return;
+  const field = el.matches('input, select, textarea');
+  const card = el.querySelector?.('.card') ?? el.closest('.card') ?? el;
+  (field ? el : card).scrollIntoView({ block: field ? 'center' : 'start', behavior: 'smooth' });
+  card.classList.remove('td-flash');
+  void card.offsetWidth;
+  card.classList.add('td-flash');
+  setTimeout(() => card.classList.remove('td-flash'), 2200);
+  if (field) el.focus({ preventScroll: true });
 }
 
 // ================================================================ Init
@@ -210,6 +261,8 @@ export function initSocial(nav) {
     const act = a.dataset.act;
     if (act === 'profile') openProfile(a.dataset.name);
     else if (act === 'inbox') { if (loggedIn()) openInbox(); }
+    else if (act === 'cmJump') cmJump(a.dataset.to);
+    else if (act === 'cmMore') { frAll = !frAll; renderCommunity(); }
     else if (act === 'readAll') markRead(null, { confirm: true });
     else if (act === 'readOne') markRead([a.dataset.id], { confirm: true });
     else if (act === 'unfollow') {
