@@ -9,6 +9,7 @@ import { esc, int } from './util.js';
 import { icon } from './icons.js';
 import { dayLbl } from './days.js';
 import { openBook, openHelp, openTerm } from './help.js';
+import { rateHtml } from './textrate.js';
 
 const STALE_MS = 90_000;
 const LEVEL = { warn: ['warn', 'Achtung'], hint: ['bulb', 'Hinweis'], good: ['check', 'Gut'] };
@@ -67,7 +68,7 @@ export function coachCardHtml() {
     <div class="coach-note${note?.pending ? ' is-pending' : ''}">
       ${robot()}
       <div class="coach-note-b"><small class="coach-kicker">Tagesnotiz · ${noteWhen(note, c)} ${kiBadge(note?.by)}</small>
-        <p>${esc(note?.text ?? '')}</p>${note?.markt ? `<p class="coach-markt small">${esc(note.markt)}</p>` : ''}</div>
+        <p>${esc(note?.text ?? '')}${note?.pending ? '' : rateHtml(note?.text, note?.by)}</p>${note?.markt ? `<p class="coach-markt small">${esc(note.markt)}</p>` : ''}</div>
     </div>
     <ul class="coach-tips" aria-label="Hinweise des Coaches">${tips.map((t) => {
       const [ic, lbl] = LEVEL[t.level] ?? LEVEL.hint;

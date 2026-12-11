@@ -29,6 +29,8 @@ import { Stage } from '../stage.js';
 import { Coach } from '../coach.js';
 import { Onboarding } from '../onboarding.js';
 import { OffText } from '../offtext/index.js';
+import { Werkstatt } from '../offtext/werkstatt.js';
+import { settings } from '../settings.js';
 import { Unlocks } from '../unlocks.js';
 import { TradeJournal } from '../tradejournal.js';
 import { Portrait } from '../portrait.js';
@@ -94,6 +96,8 @@ export function load(g) {
   g.day = core.day ?? 1;
   // Offline-Texte (offtext/): Gedächtnis gegen Wiederholungen und Zähler je Zweck; vor allen Modulen, die Texte bauen
   g.offtext = new OffText(meta.offtext);
+  // Text-Werkstatt (offtext/werkstatt.js): eigene und gelernte Bausteine, Bewertungen, Schattenmodus, Auswertung
+  g.offwerk = new Werkstatt(meta.offwerk, { cfg: () => settings.news, day: () => g.day }).attach(g);
   g.season = core.season ?? { n: 1, startedAt: Date.now(), endsAt: Date.now() + seasonMs(g.cfg) };
   g.events = core.events ?? [];
   g.news = core.news ?? [];
@@ -363,6 +367,7 @@ export function metaSnapshot(g, { split = false } = {}) {
     career: g.career?.snapshot() ?? null,   // Jahresmeister, Saisonende-Hinweis (career.js)
     exp: g.exp.snapshot(),   // Leserbriefe (letters.js)
     offtext: g.offtext?.snapshot() ?? null,   // Gedächtnis und Zähler der Offline-Texte (offtext/index.js)
+    offwerk: g.offwerk?.snapshot() ?? null,   // Text-Werkstatt: Bausteine, Vorschläge, Bewertungen, Schattenpaare (offtext/werkstatt.js)
     mktBonds: g.mktBonds.snapshot(),
     npcStrat: g.npcStrat?.snapshot() ?? null,   // Salz, Ereignisliste (npcstrat.js)
     npcGuide: g.npcGuide?.snapshot() ?? null,   // Salz, Ereignisliste, Zähler (npcguide.js)

@@ -7,6 +7,7 @@ import { toast, ask } from './ui.js';
 import { esc, $, eur, int, patch } from './util.js';
 import { icon } from './icons.js';
 import { dayLbl } from './days.js';
+import { rateHtml } from './textrate.js';
 
 const GROUP_ICON = { arbeit: 'helmet', rente: 'glasses', unter: 'briefcase', jung: 'cap', land: 'tractor' };
 const GROUP_SHORT = { arbeit: 'Beschäftigte', rente: 'Rentner', unter: 'Unternehmen', jung: 'Junge Leute', land: 'Land' };
@@ -23,7 +24,7 @@ function weekHtml(w) {
     <b class="num ${x.mood >= 57 ? 'up' : x.mood <= 43 ? 'down' : ''}">${int(x.mood)}</b>${x.change ? `<span class="small ${x.change > 0 ? 'up' : 'down'}"><span aria-hidden="true">${x.change > 0 ? '▲' : '▼'}</span>${int(Math.abs(x.change))}<span class="sr"> Punkte ${x.change > 0 ? 'mehr' : 'weniger'} als in der Vorwoche</span></span>` : ''}</li>`).join('');
   return `<p class="pv-meta muted small">${icon('calendar', { size: 14 })} ${esc(dayLbl(w.day, { wd: true }))} · Stimmung 0–100, Pfeil = Veränderung zur Vorwoche</p>
     <ul class="plain pv-chips">${chips}</ul>
-    <p class="pv-text">${esc(w.text)}${kiTag(w.by)}</p>${reportageHtml(w.reportage)}`;
+    <p class="pv-text">${esc(w.text)}${kiTag(w.by)}${rateHtml(w.text, w.by)}</p>${reportageHtml(w.reportage)}`;
 }
 /** Reportage „Stimmung in Wiborien“: eine Person je Bevölkerungsgruppe (erfunden, Stimmung aus dem Spiel) */
 function reportageHtml(r) {

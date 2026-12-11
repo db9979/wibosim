@@ -54,7 +54,9 @@ export function createApp({ metrics, PUBLIC, bugLimit = null, authed = () => fal
   const jsonBugAnon = express.json({ limit: '256kb' }); // ohne Anmeldung: kein Screenshot, nur Text und Protokolle
   // Fehlerberichte (Sicherheitsprüfung L3): Ratenbegrenzung je Adresse VOR dem Einlesen des Bodys, großer Body nur mit
   // gültiger Anmeldung
+  const jsonWerk = express.json({ limit: '1mb' });      // Import der Text-Werkstatt (nur angemeldet, Admin prüft die Route)
   app.use((req, res, next) => {
+    if (req.path === '/api/admin/werkstatt/import' && req.method === 'POST' && authed(req)) return jsonWerk(req, res, next);
     if (req.path !== '/api/bugreport' || req.method !== 'POST') return jsonSmall(req, res, next);
     const parse = () => (authed(req) ? jsonBug : jsonBugAnon)(req, res, next);
     return bugLimit ? bugLimit(req, res, parse) : parse();

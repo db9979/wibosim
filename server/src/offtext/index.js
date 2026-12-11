@@ -10,7 +10,7 @@
 // Ablauf je Text: Variablen (vars des Zwecks) → Regel „text“ (und „titel“, Felder) → Feinschliff (de.js) →
 // Prüfung (check.js) → Wiederholungsschutz (gleiche bzw. sehr ähnliche Sätze wie zuletzt → neuer Versuch).
 // Nach der Annahme wandern die gewählten Alternativen und Sätze ins Gedächtnis (Memory, persistiert in meta.offtext).
-import { Memory, Session, fnv, rng, stable, repeatScore, feinschliff, SIMILAR } from './engine.js';
+import { Memory, Session, fnv, rng, stable, repeatScore, feinschliff, compile, SIMILAR } from './engine.js';
 import { textIssue } from './check.js';
 import * as de from './de.js';
 import { AREAS, SHARED } from './corpus/index.js';
@@ -39,6 +39,15 @@ export function timeVars(now, tz = 'Europe/Berlin') {
   return { stunde: h, tageszeit, [tageszeit]: true };
 }
 
+// Werkstatt (werkstatt.js, optional): zusätzliche Alternativen aus der Werkstatt (eigene und gelernte Bausteine),
+// Gewichtsfaktoren aus Bewertungen, abgeschaltete Varianten, Spur der gewählten Alternativen und Beobachtung der Texte.
+// Schnittstelle: rules(id, name, base) → Alternativen · tune(stelle, i) → Faktor · anhang(id, def) → Prozent für '<lernbar>' am Ende ·
+// observe({id, data, ctx, out, v, picks} | {id, fail, ctx}). OffText.werk gilt vor der gemeinsamen (setWerk).
+let WERK = null;
+export function setWerk(w) { WERK = w ?? null; }
+/** Leere Regel für die Stelle <lernbar> (freigegebene Bausteine kommen aus der Werkstatt) */
+const LERNBAR = [''];
+
 export class OffText {
   /** @param {object} sv gespeicherter Stand (snapshot) */
   constructor(sv = null) {
@@ -61,20 +70,27 @@ export class OffText {
     const memo = ctx.memo === false ? null : this.memo;
     const n = this.count[id] ?? 0;
     const base = fnv(`${id}|${ctx.seed ?? ctx.key ?? stable(data)}|${ctx.day ?? ''}|${ctx.seed != null || !memo ? '' : n}`);
-    const rules = (name) => def.rules?.[name] ?? area.regeln?.[name] ?? SHARED[name];
+    const wk = ctx.werk === false ? null : this.werk ?? WERK;
+    const baseRule = (name) => def.rules?.[name] ?? area.regeln?.[name] ?? SHARED[name] ?? (name === 'lernbar' ? LERNBAR : undefined);
+    const rules = wk ? (name) => wk.rules(id, name, baseRule(name)) : baseRule;
+    const tune = wk ? (site, i) => wk.tune(site, i) : null;
     const st = memo ? (this.st[id] ??= { n: 0, rep: 0, sim: 0, extra: 0, fail: 0, issues: {}, at: 0 }) : null;
     const [min, max] = def.len ?? [0, 0];
     const tries = Math.max(1, ctx.tries ?? def.tries ?? TRIES);
     let best = null;
     for (let a = 0; a < tries; a++) {
       const rand = rng(base + a * 7919);
-      const s = new Session({ rules, v: {}, rand, memo, where: id });
+      const s = new Session({ rules, v: {}, rand, memo, where: id, tune });
       let out;
       try {
         const h = helpers(s, id);
         s.v = { ...timeVars(ctx.now, ctx.tz), ...data, ...(def.vars ? def.vars(data, h, ctx) : {}) };
         for (const f of def.vorab ?? []) s.v[f] = feinschliff(s.rule(f));   // vorab gerenderte Teile ({zitat} im Text)
-        out = { text: feinschliff(s.rule('text')) };
+        let raw = s.rule('text');
+        // freigegebene Lern-Bausteine: Zwecke ohne eigene Stelle <lernbar> bekommen sie manchmal als Schlusssatz
+        const lp = wk?.anhang?.(id, def) ?? 0;   // Wahrscheinlichkeit in Prozent (0 = kein Anhang)
+        if (lp > 0) raw = `${raw} ${s.seq(compile(`[?${Math.min(100, Math.round(lp))}:<lernbar>]`, `${id}/+lernbar`))}`;
+        out = { text: feinschliff(raw) };
         if (def.rules?.titel) out.title = feinschliff(s.rule('titel'));
         for (const f of def.felder ?? []) out[f] = feinschliff(s.rule(f));
       } catch (e) {
@@ -94,7 +110,11 @@ export class OffText {
       if (!best || score < best.score) best = { out, s, rep, score, a };
       if (score === 0) break;
     }
-    if (!best) { if (st) { st.fail++; st.at = ctx.now ?? st.at; } return null; }
+    if (!best) {
+      if (st) { st.fail++; st.at = ctx.now ?? st.at; }
+      try { wk?.observe?.({ id, fail: true, ctx }); } catch { /* Werkstatt darf nie stören */ }
+      return null;
+    }
     if (memo) {
       for (const p of best.s.picks) memo.pick(p.site, p.i, p.keep);
       memo.addSentences(id, best.rep.sents, ctx.day);
@@ -104,7 +124,11 @@ export class OffText {
       if (best.rep.maxSim >= SIMILAR) st.sim++;
       st.at = Number.isFinite(ctx.now) ? ctx.now : st.at;
     }
-    return { ...best.out, ...(def.ausgabe ? def.ausgabe(best.s.v) : {}), by: 'offline' };
+    const res = { ...best.out, ...(def.ausgabe ? def.ausgabe(best.s.v) : {}), by: 'offline' };
+    // Spur: gewählte Alternativen (Stelle#Index) – nicht aufzählbar, landet also nie im Spielstand oder beim Client
+    Object.defineProperty(res, 'spur', { value: best.s.picks.filter((p) => !p.o).map((p) => `${p.site}#${p.i}`), enumerable: false });
+    try { wk?.observe?.({ id, data, ctx, out: res, v: best.s.v, memo: !!memo }); } catch { /* Werkstatt darf nie stören */ }
+    return res;
   }
 
   /** Zählung je Zweck des Sprachmodells (Leitstand/Diagnose): {n, wiederholt, aehnlich, quote, fehlschlag, zwecke} */

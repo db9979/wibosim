@@ -42,6 +42,7 @@ import { installAdmin } from './routes/admin.js';
 import { installBackups } from './routes/backups.js';
 import { installBugs } from './routes/bugs.js';
 import { installOpsDesk } from './routes/opsdesk.js';
+import { installWerkstatt } from './routes/werkstatt.js';
 import { installPush } from './routes/push.js';   // Team App: Web Push (/api/push/*, /api/admin/push)
 import { installImages } from './routes/images.js';   // eigene Bilder: Avatare und Firmenlogos (/img/*, /api/img/*)
 import { installPlayers } from './routes/players.js';   // Spielersuche und Vorschläge (/api/players/search)
@@ -160,6 +161,7 @@ mountUpd({ app, admin, wrap, gate: upd });
 mountWhatsNew({ app, auth, wrap, game });
 const bugs = installBugs(app, ctx);   // Fehlerberichte
 installOpsDesk(app, ctx);             // KI-Leitstand
+installWerkstatt(app, ctx);           // Text-Werkstatt der Offline-Texte, Bewertungen durch Spieler
 // Team Daten (dataroutes.js): Nutzungsstatistik, Umfrage am Saisonende, Datenexport, Konto löschen, Datenschutzhinweis
 const { ACTIONS, READ_ONLY, MAINT_OK } = actions;
 ctx.dat = installData({ app, game, store, auth, admin, wrap, ACTIONS, READ_ONLY, MAINT_OK, every, bugDir: bugs.dir,

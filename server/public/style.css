@@ -988,7 +988,7 @@ span.tip-opt { cursor: default; }
 
 /* ===== Hilfe: „?“, Begriffe, Handbuch ===== */
 .help-q { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin: 0 6px; padding: 0;
-  border-radius: 50%; border: 1px solid var(--line); background: transparent; color: var(--muted, inherit); font: 600 12px/1 inherit;
+  border-radius: 50%; border: 1px solid var(--line); background: transparent; color: var(--muted); font: 600 12px/1 inherit;
   cursor: pointer; vertical-align: middle; text-transform: none; letter-spacing: 0; flex: none; }
 /* „?“ bleibt direkt hinter dem Kartentitel; weitere Angaben der Kopfzeile (Zähler, Knöpfe) rücken nach rechts */
 .card-h > .help-q { margin: 0 auto 0 6px; }
@@ -6494,3 +6494,28 @@ tr.fpl-sum td { border-top: 2px solid var(--line); }
 .sr-list > li { border-bottom: 1px solid var(--row-line); padding: 6px 0; }
 .sr-list p { margin: 0 0 4px; }
 @media (pointer: coarse) { .nc-nbtn { min-height: 32px; } }
+
+/* ---------------------------------------------------------------- Text-Werkstatt (Admin, adminwerk.js) */
+.werk-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 14px; align-items: start; }
+@media (max-width: 900px) { .werk-cols { grid-template-columns: minmax(0, 1fr); } }
+.werk-list { max-height: 640px; overflow-y: auto; margin-top: 8px; }
+.werk-t { width: 100%; border-collapse: collapse; }
+.werk-t th, .werk-t td { padding: 4px 6px; border-bottom: 1px solid var(--line); text-align: left; }
+.werk-t .num { text-align: right; }
+.werk-t tr.is-sel td { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.werk-h { font-size: 1rem; margin: 18px 0 6px; }
+.werk-texts li, .werk-kand li { margin-bottom: 8px; }
+.werk-kand code, .werk-regel code, .werk-det-card code { white-space: pre-wrap; word-break: break-word; }
+.werk-regel { margin: 4px 0; }
+.werk-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.werk-pair h5 { margin: 0 0 4px; }
+.werk-proben li { margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.werk-vote { display: inline-flex; gap: 2px; vertical-align: middle; }
+.werk-down svg, .trate-down svg { transform: rotate(180deg); }
+.werk-file { cursor: pointer; }
+/* Daumen an Texten ohne Sprachmodell (Spieler, textrate.js): klein und zurückhaltend */
+.trate { display: inline-flex; gap: 2px; vertical-align: middle; margin-left: 4px; opacity: .55; }
+.trate:hover, .trate:focus-within { opacity: 1; }
+.trate-b { background: none; border: 0; padding: 2px 3px; color: var(--muted); cursor: pointer; line-height: 0; border-radius: 4px; }
+.trate-b:hover, .trate-b:focus-visible { color: inherit; background: color-mix(in srgb, currentColor 10%, transparent); }
+.fp-rate { margin: 0; text-align: right; }
