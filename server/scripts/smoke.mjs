@@ -1,7 +1,8 @@
 // Browser-Smoketest (Team Wache): startet einen eigenen Server mit frischen Testdaten im Turbo-Modus, registriert einen
 // Spieler, öffnet alle Hauptansichten auf Desktop (1440 px) und iPhone-Größe samt einer Wochenendausgabe der Zeitung,
 // prüft die Seite „Termine & Briefing“ (alle Karten da, Filter der Agenda bedienbar, kein Querscrollen, am Handy Tippziele ≥ 32 px),
-// bewertet je Gerät einen Offline-Text der Zeitung mit dem Daumen (am Handy angetippt, Größe und Lage geprüft), gibt eine Order über das Orderticket auf und öffnet die
+// bewertet je Gerät einen Offline-Text der Zeitung mit dem Daumen (am Handy angetippt, Größe und Lage geprüft), gibt eine Order über das Orderticket auf,
+// prüft die Handelsseite je Detail-Reiter (kein Querscrollen, am Handy Tippziele ≥ 32 px) und öffnet die
 // Admin-Hauptseiten. Jeder Seitenfehler (pageerror) und jede
 // Konsolen-Fehlermeldung lässt den Test scheitern (Exit-Code 1).
 //
@@ -265,6 +266,40 @@ try {
     else if (res.err) errors.push(`[${where}] Order abgelehnt: ${res.text}`);
     else log(`${dk}: Order aufgegeben – ${res.text.replace(/\s+/g, ' ').slice(0, 90)}`);
     await shot('order');
+
+    // ---------------------------------------------------------------- Handel: Querscrollen und Tippziele je Detail-Reiter
+    where = `${dk}/handel`;
+    await clean();
+    const trGeo = [];
+    for (const tab of ['company', 'lending', 'holders', 'news', 'comments', 'derivs']) {
+      await page.evaluate((t) => document.querySelector(`#sTabs [data-stab="${t}"]`)?.click(), tab);
+      await page.waitForTimeout(600);
+      if (tab === 'derivs') { await page.evaluate(() => document.querySelector('#sTabBody [data-act="dReveal"]')?.click()); await page.waitForTimeout(800); }
+      trGeo.push([tab, await page.evaluate((phone) => {
+        const W = document.documentElement.clientWidth;
+        const wide = [];
+        for (const el of document.querySelectorAll('#v-trade *')) {
+          if (el.closest('.kv-row, .scroll-x, .cc-ind-pop') || el.offsetParent === null) continue;
+          const r = el.getBoundingClientRect();
+          if (r.width && r.right > W + 1) wide.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}`);
+        }
+        const small = [];
+        if (phone) {
+          // Bedienelemente außerhalb von Fließtext (Links in Sätzen zählen nicht)
+          for (const el of document.querySelectorAll('#v-trade :is(summary, .btn, .seg button, [role=tab], select, .px-btn, .td-more, .grp-btn, .wl-btn, .help-q, .d-open, .th-sort, label.switch, .idx-chip, .idx-more)')) {
+            const r = el.getBoundingClientRect();
+            if (r.width && r.height && r.height < 31.5) small.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]} ${Math.round(r.height)} px „${el.textContent.trim().slice(0, 20)}“`);
+          }
+        }
+        return { sw: document.documentElement.scrollWidth, W, wide: [...new Set(wide)].slice(0, 5), small: [...new Set(small)].slice(0, 5) };
+      }, dk === 'phone')]);
+    }
+    for (const [tab, g] of trGeo) {
+      if (g.sw > g.W + 1 || g.wide.length) errors.push(`[${where}/${tab}] Seite breiter als der Bildschirm (${g.sw} > ${g.W} px): ${g.wide.join(', ')}`);
+      if (g.small.length) errors.push(`[${where}/${tab}] Tippziele unter 32 px: ${g.small.join(' · ')}`);
+    }
+    await page.evaluate(() => document.querySelector('#sTabs [data-stab="company"]')?.click());
+    log(`${dk}: Handel – ${trGeo.length} Reiter ohne Querscrollen${dk === 'phone' ? ', Tippziele ≥ 32 px' : ''}`);
 
     // ---------------------------------------------------------------- Admin
     where = `${dk}/admin`;
