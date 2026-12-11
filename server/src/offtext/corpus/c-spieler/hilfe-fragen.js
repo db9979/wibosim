@@ -3,7 +3,7 @@
 // Handbuchabschnitt („Kapitel: Abschnitt“, etwa „Handeln: Gültigkeit“). Mehrere Quellen im Muster, wo jede die Frage
 // beantwortet. Grundlage für den Test der Trefferquote (gebiet-c.test.js) und für das Prüfwerkzeug.
 // Bereiche: Handeln, Instrumente, Kapitalmaßnahmen, Wirtschaft & Politik, Spielerfirma, Wettbewerb & Fortschritt,
-// Soziales, Werkzeuge & Geräte; dazu umgangssprachliche Fragen.
+// Soziales, Werkzeuge & Geräte; dazu umgangssprachliche Fragen und ein Block zu Infomonitor und Hebelprodukten.
 export const HILFE_FRAGEN = [
   ['Was ist ein Leerverkauf?', /Leerverkauf/],
   ['Wie kann ich shorten?', /Leerverkauf|Short/],
@@ -247,6 +247,26 @@ export const HILFE_FRAGEN = [
   ['Wie viele Aktien bekomme ich beim Split?', /Aktiensplit/],
   ['Wer darf mir Nachrichten schicken?', /Direktnachricht/],
   ['Wo sehe ich meine Erfolge?', /Erfolge/],
+  // Infomonitor (Seiten, Bedienung) und Hebelprodukte
+  ['Kann der Infomonitor die Zeitung anzeigen?', /Zeitung lesen/],
+  ['Wie bekomme ich die Rangliste auf den Infomonitor?', /Rangliste & Liga/],
+  ['Zeigt der Infomonitor meine offenen Orders?', /Orders & Risiko/],
+  ['Was zeigt die Großanzeige auf dem Infomonitor?', /Großanzeige/],
+  ['Wann schläft der Infomonitor nachts?', /Nachtruhe/],
+  ['Was bedeutet der QR-Code auf dem Infomonitor?', /QR-Codes/],
+  ['Wie oft aktualisiert sich der Infomonitor?', /Aktualisierung/],
+  ['Wie spiele ich eine neue Firmware auf den Infomonitor?', /Firmware installieren|Updates/],
+  ['Was mache ich, wenn ich den Infomonitor verloren habe?', /Probleme/],
+  ['Wie blättere ich durch Unterseiten am Infomonitor?', /Unterseiten/],
+  ['Was ist der Zeitwert eines Optionsscheins?', /Zeitwert/],
+  ['Was ist der innere Wert eines Optionsscheins?', /Innerer Wert \(Optionsschein\)/],
+  ['Was bedeutet Delta beim Optionsschein?', /Delta/],
+  ['Ab welchem Kurs mache ich mit dem Call Gewinn?', /Break-even|Call/],
+  ['Warum werden Optionsscheine vor Quartalszahlen teurer?', /Ereignisaufschlag|Implizite Volatilität/],
+  ['Was passiert mit meinem Optionsschein am Fälligkeitstag?', /Optionsschein|Im Depot/],
+  ['Warum rückt die Schwelle meines Turbos jeden Tag näher?', /Finanzierungskosten/],
+  ['Darf ich Hebelprodukte im Clan-Fonds kaufen?', /Battles und Clan-Fonds/],
+  ['Was ist ein Vola-Crush?', /Vola-Crush/],
 ];
 
 /** Fragen ohne Bezug zum Spiel: Der Hilfe-Chat muss sie ehrlich ablehnen */

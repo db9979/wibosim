@@ -8,6 +8,7 @@ import { toast, ask } from './ui.js';
 import { esc, $, int, patch } from './util.js';
 import { icon } from './icons.js';
 import { kiTag, paras, speechHtml } from './stage.js';
+import { rateHtml } from './textrate.js';   // Daumen an der politischen Lage (nur Offline-Text)
 import { emptyArt } from './art.js';
 import { dayLbl } from './days.js';
 import { partyMark } from './partymark.js';
@@ -117,7 +118,7 @@ export function renderQuestions(el, pa, gv) {
 // ================================================================ Morgenbriefing
 export function polBriefHtml(b) {
   if (!b?.text) return '';
-  return `<h3 class="h4">Politische Lage</h3><p class="small">${esc(b.text)}${kiTag(b.by)}</p>
+  return `<h3 class="h4">Politische Lage</h3><p class="small">${esc(b.text)}${kiTag(b.by)}${rateHtml(b)}</p>
     <p class="muted small">Was ansteht und wen es betreffen könnte – keine Prognose für Kurse. <button type="button" class="linkish" data-act="view" data-view="parlament">Zur Gesetzgebung</button></p>`;
 }
 

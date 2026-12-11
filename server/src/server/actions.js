@@ -219,5 +219,16 @@ export function createActions({ game, guard }) {
     ...firmActions(game, need),  // Spielerfirmen: Gründung, Vorstand, Börsengang, Eigengeschäfte (firm.js)
     ...factActions(game, need),  // Firmen-Steckbrief und Heute kompakt (steckbrief.js)
   };
+  // Daumen für Texte ohne Sprachmodell (public/js/textrate.js): In diesen Antworten bekommen Offline-Texte, zu denen die
+  // Text-Werkstatt eine Spur kennt, eine Kennung (offId, werkstatt.js markiere) – nur angemeldet, nur wenn eingeschaltet.
+  // Wert: Filter (nur diese Objekte markieren) oder null.
+  const OFF_MARK = {
+    coach: null, coachAsk: null, coachHelp: null, coachResult: null, tradeJournal: null, paper: null, npcPress: null,
+    briefing: null, parliament: null, government: null, population: null, inbox: (x) => x.kind === 'weekletter',
+  };
+  for (const [name, filter] of Object.entries(OFF_MARK)) {
+    const fn = ACTIONS[name];
+    if (fn) ACTIONS[name] = (p, m) => { const r = fn(p, m); return p && game.offwerk ? game.offwerk.markiereFuer(r, { filter }) : r; };
+  }
   return { ACTIONS, READ_ONLY, MAINT_OK, maintBlocked, runAction };
 }

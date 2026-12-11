@@ -6,15 +6,21 @@
 //
 // Haken in die Textmaschine (index.js, OffText.werk bzw. setWerk):
 //   rules(id, name, base)  freigegebene Bausteine als weitere Alternativen der Regel (am Ende angehängt, Index stabil)
-//   tune(stelle, i)        Gewichtsfaktor: abgeschaltet → 0, schlecht bewertet → bis 0,3, gut bewertet → bis 1,6
+//   tune(stelle, i, kennung) Gewichtsfaktor: abgeschaltet → 0, schlecht bewertet → bis 0,3, gut bewertet → bis 1,6
+//
+// Varianten heißen stabil „Zweck/Regel~Prüfsumme“ (engine.js variantKey: Prüfsumme aus dem Text der Alternative und dem
+// Weg dorthin). Eingefügte oder entfernte Alternativen verschieben Bewertungen und Abschaltungen nicht mehr. Alte
+// Schlüssel „Stelle#Index“ werden beim Laden einmal auf die Prüfsumme der aktuellen Alternative umgestellt; was sich
+// nicht zuordnen lässt, bleibt als Index-Schlüssel stehen und gilt weiter als Rückfall.
 //   anhang(id, def)        Zwecke ohne eigene Stelle <lernbar> bekommen freigegebene Lern-Bausteine als Schlusssatz
 //   observe(…)             Spur der gewählten Alternativen (für Bewertungen) und Auswertung der Texte
 // Haken ins Sprachmodell (llmhub.js): offCtx(purpose) liefert die Daten des passenden Offline-Texts, onText(…) bekommt
 // jeden geprüften Modelltext (Lernen, Schattenmodus, Auswertung).
 import { Worker } from 'node:worker_threads';
-import { REGISTRY, llmPurposeOf, OffText } from './index.js';
+import { REGISTRY, llmPurposeOf, OffText, shared } from './index.js';
 import { AREAS, SHARED } from './corpus/index.js';
-import { Session, compile, rng, fnv, norm } from './engine.js';
+import { Session, compile, rng, fnv, norm, variantKey, altHash, inlineHash } from './engine.js';
+import { stilAlts } from './kontext.js';
 import { feinschliff, saetze } from './de.js';
 import { textIssue } from './check.js';
 import { extract, bausteinKey } from './lernen.js';
@@ -24,7 +30,12 @@ import { eroeffnung } from './messung.js';
 export const LIMITS = {
   kand: 800, kandProZweck: 40, eigen: 400, eigenProZweck: 60, aus: 2000, votes: 6000, voters: 3000, spuren: 6000,
   proben: 8, probenZwecke: 80, evalTage: 7, evalHash: 80, evalOpen: 20, textLen: 600, rateMax: 20, rateMs: 3_600_000,
+  // Spuren im Spielstand (damit Texte von vor einem Neustart bewertbar bleiben): die letzten N Texte, Varianten-Tabelle begrenzt
+  spurenSave: 300, spurenKeys: 4000, markBesuche: 3000, markText: 4000,
 };
+/** Schlüssel einer Variante: stabil „Zweck/Regel~Prüfsumme“ oder (alt, Rückfall) „Stelle#Index“ */
+export const VARIANT_RE = /^[^/]{1,80}\/.{1,160}(?:~[0-9a-z]{1,8}|#\d{1,4})$/u;
+const ALT_RE = /^([\p{L}\d_]{1,40})((?:\.\d{1,4})*)(?:@(\d{1,5}a?))?#(\d{1,4})$/u;
 /** Gewicht einer Admin-Stimme gegenüber einer Spielerstimme */
 export const ADMIN_VOTE = 3;
 const REGEL_RE = /^[\p{L}\d_]{1,40}$/u;
@@ -80,8 +91,8 @@ export class Werkstatt {
     this.eval = sv?.eval && typeof sv.eval === 'object' ? sv.eval : {};                  // Auswertung je Zweck und Tag
     this.lern = sv?.lern && typeof sv.lern === 'object' ? sv.lern : {};                  // Zweck → [übernommen, verworfen]
     this.vr = sv?.vr ?? null;                                                            // letzte Varianz-Messung
-    // nur im Speicher
-    this.spuren = new Map();      // Texthash bzw. Satzhash → {h, z, k}
+    // Spuren: im Speicher alle (bis LIMITS.spuren), im Spielstand die letzten LIMITS.spurenSave Texte (kompakt)
+    this.spuren = new Map();      // Texthash bzw. Satzhash → {h, z, k, s}
     this.last = new Map();        // Modell-Zweck → {id, data, v, at} (letzter Offline-Text, für offCtx)
     this.lastData = new Map();    // Offline-Zweck → {data, v, at}
     this.rate = new Map();        // Spieler → Zeitpunkte der Bewertungen
@@ -90,13 +101,96 @@ export class Werkstatt {
     this.g = null;
     this.dirty = false;
     this.#index();
+    this.#ladeSpuren(sv?.sp);
+    // alte Index-Schlüssel einmal auf stabile Kennungen umstellen (Spielstand vor Version 2)
+    if (sv && !(sv.v >= 2)) this.migriert = this.#migriere();
   }
 
   snapshot() {
     return {
-      v: 1, kand: this.kand, eigen: this.eigen, aus: Object.fromEntries(this.aus), votes: Object.fromEntries(this.votes),
-      voters: [...this.voters], proben: this.proben, eval: this.eval, lern: this.lern, vr: this.vr,
+      v: 2, kand: this.kand, eigen: this.eigen, aus: Object.fromEntries(this.aus), votes: Object.fromEntries(this.votes),
+      voters: [...this.voters], proben: this.proben, eval: this.eval, lern: this.lern, vr: this.vr, sp: this.#spurenSnapshot(),
     };
+  }
+
+  // ---------------------------------------------------------------- Stabile Kennungen, Umstellung alter Schlüssel
+  /** Alternativen einer Regel so, wie die Maschine sie sieht (Stilmarken entfernt, Werkstatt-Bausteine angehängt) */
+  #alts(id, name) {
+    const reg = REGISTRY.get(id);
+    if (!reg) return null;
+    const base = reg.def.rules?.[name] ?? reg.area.regeln?.[name] ?? SHARED[name] ?? (name === 'lernbar' ? [''] : undefined);
+    if (base === undefined) return null;
+    const r = this.rules(id, name, stilAlts(base, ''));
+    return r == null ? null : Array.isArray(r) ? r : [r];
+  }
+  /**
+   * Alter Schlüssel „Zweck/Regel(.i)*[@Stelle]#i“ → stabile Kennung der Alternative, die heute an diesem Index steht
+   * (null, wenn es sie nicht gibt oder der Schlüssel schon stabil ist)
+   */
+  migrateKey(key) {
+    const k = String(key ?? '');
+    const at = k.indexOf('/');
+    const id = k.slice(0, at);
+    const m = ALT_RE.exec(k.slice(at + 1));
+    if (at < 1 || !m || !REGISTRY.has(id)) return null;
+    const [, name, nest, pos, last] = m;
+    const idx = [...(nest ? nest.slice(1).split('.').map(Number) : []), Number(last)];
+    let list = this.#alts(id, name);
+    let pfad = name;
+    // Regel-Alternativen von außen nach innen; bei einer Stelle im Satz ist die letzte Zahl der Index im Satz
+    const regelIdx = pos ? idx.slice(0, -1) : idx;
+    if (pos && !regelIdx.length) return null;
+    let alt = null;
+    for (let j = 0; j < regelIdx.length; j++) {
+      alt = list?.[regelIdx[j]];
+      if (alt == null) return null;
+      if (j === regelIdx.length - 1 && !pos) return variantKey(id, name, altHash(pfad, alt));
+      pfad = altHash(pfad, alt);
+      const t = Array.isArray(alt) ? alt : alt && typeof alt === 'object' ? alt.t : alt;
+      list = Array.isArray(t) ? t : null;
+      if (j < regelIdx.length - 1 && !list) return null;
+    }
+    // Alternative im Satz: Quelltext der umgebenden Regel-Alternative übersetzen, Knoten an der Stelle suchen
+    const src = Array.isArray(alt) ? null : alt && typeof alt === 'object' ? alt.t : alt;
+    if (typeof src !== 'string') return null;
+    const where = `${id}/${name}${regelIdx.map((x) => `.${x}`).join('')}`;
+    let nodes;
+    try { nodes = compile(src, where); } catch { return null; }
+    const site = `${where}@${pos}`;
+    const find = (ns) => {
+      for (const nd of ns ?? []) {
+        if (nd.k === 'a' && nd.site === site) return nd;
+        const sub = nd.k === 'a' ? nd.alts.flat() : nd.k === 'o' ? nd.seq : nd.k === 'm' ? nd.parts.flat() : null;
+        const hit = sub && find(sub);
+        if (hit) return hit;
+      }
+      return null;
+    };
+    const nd = find(nodes);
+    const a = nd?.alts[Number(last)];
+    return a ? variantKey(id, name, inlineHash(pfad, pos, a)) : null;
+  }
+  /** Umstellung beim Laden: Abschaltungen und Bewertungen auf stabile Kennungen (Stimmen gleicher Varianten addiert) */
+  #migriere() {
+    let neu = 0, alt = 0;
+    const aus = new Map();
+    for (const [k, v] of this.aus) {
+      const n = /#\d+$/.test(k) ? this.migrateKey(k) : null;
+      if (n) neu++; else if (/#\d+$/.test(k)) alt++;
+      aus.set(n ?? k, v);
+    }
+    const votes = new Map();
+    for (const [k, v] of this.votes) {
+      const n = /#\d+$/.test(k) ? this.migrateKey(k) : null;
+      if (n) neu++; else if (/#\d+$/.test(k)) alt++;
+      const key = n ?? k;
+      const o = votes.get(key);
+      votes.set(key, o ? [o[0] + (v[0] ?? 0), o[1] + (v[1] ?? 0)] : [v[0] ?? 0, v[1] ?? 0]);
+    }
+    this.aus = aus;
+    this.votes = votes;
+    if (neu || alt) this.dirty = true;
+    return { umgestellt: neu, rueckfall: alt };
   }
   /** Was der Varianz-Worker braucht, um mit denselben Bausteinen zu messen */
   layerState() { return { eigen: this.eigen, aus: Object.fromEntries(this.aus), votes: Object.fromEntries(this.votes) }; }
@@ -105,6 +199,9 @@ export class Werkstatt {
   attach(g) {
     this.g = g;
     if (g.offtext) g.offtext.werk = this;
+    // Texte ohne Spielstand (offRender(null, …), etwa der Marktbericht der Zeitung) laufen über die gemeinsame Instanz:
+    // auch sie bekommen Bausteine, Bewertungen, Abschaltungen und eine Spur
+    shared.werk = this;
     if (g.llm) {
       g.llm.offCtx = (purpose) => this.offCtx(purpose);
       g.llm.onText = (purpose, text, info) => this.onText(purpose, text, info);
@@ -132,10 +229,10 @@ export class Werkstatt {
     if (name === 'lernbar' && b.length === 1 && b[0] === '') return ex;
     return [...b, ...ex];
   }
-  tune(site, i) {
-    const k = `${site}#${i}`;
-    if (this.aus.has(k)) return 0;
-    const v = this.votes.get(k);
+  tune(site, i, key = null) {
+    const k = `${site}#${i}`;   // alter Index-Schlüssel: nur noch Rückfall
+    if ((key && this.aus.has(key)) || this.aus.has(k)) return 0;
+    const v = (key && this.votes.get(key)) || this.votes.get(k);
     return v ? voteFactor(v[0], v[1]) : 1;
   }
   anhang(id, def) {
@@ -292,11 +389,12 @@ export class Werkstatt {
     this.#touch();
     return { kand: k, eigen: e };
   }
-  /** Variante (Stelle#Index) ab- oder wieder einschalten */
+  /** Variante (Zweck/Regel~Prüfsumme, alt Stelle#Index) ab- oder wieder einschalten */
   setAus(key, aus) {
-    const k = String(key ?? '');
+    let k = String(key ?? '');
     const id = k.split('/')[0];
-    if (!REGISTRY.has(id) || k.length > 200 || !/#\d{1,4}$/.test(k)) throw new Error('Ungültige Variante');
+    if (!REGISTRY.has(id) || k.length > 200 || !VARIANT_RE.test(k)) throw new Error('Ungültige Variante');
+    if (/#\d+$/.test(k)) k = this.migrateKey(k) ?? k;
     if (aus) {
       if (!this.aus.has(k) && this.aus.size >= LIMITS.aus) throw new Error('Zu viele abgeschaltete Varianten');
       this.aus.set(k, Date.now());
@@ -310,10 +408,80 @@ export class Werkstatt {
     const n = norm(text);
     if (n.length < 12) return;
     const h = h36(n);
-    const e = { h, z: id, k: [...new Set(keys.filter((k) => !k.includes('/$')))].slice(0, 80) };
-    this.spuren.set(h, e);
-    for (const s of saetze(text).slice(0, 6)) { const sn = norm(s); if (sn.length >= 24) this.spuren.set(h36(sn), e); }
+    const s = [];
+    for (const x of saetze(text).slice(0, 6)) { const sn = norm(x); if (sn.length >= 24) s.push(h36(sn)); }
+    this.#spurAdd({ h, z: id, k: [...new Set(keys.filter((k) => !k.includes('/$')))].slice(0, 80), s });
+  }
+  #spurAdd(e) {
+    // neu einsortieren (zuletzt gesehen = zuletzt in der Reihenfolge)
+    for (const k of [e.h, ...e.s]) { this.spuren.delete(k); this.spuren.set(k, e); }
     while (this.spuren.size > LIMITS.spuren) this.spuren.delete(this.spuren.keys().next().value);
+  }
+  /** Die letzten Spuren kompakt für den Spielstand: Varianten als Tabelle, je Text [Hash, Zweck, Indizes, Satzhashes] */
+  #spurenSnapshot() {
+    const all = [...new Set(this.spuren.values())].slice(-LIMITS.spurenSave);
+    const keys = new Map();
+    const out = [];
+    for (let i = all.length - 1; i >= 0; i--) {   // neueste zuerst, bis die Tabelle voll ist
+      const e = all[i];
+      const fresh = e.k.filter((k) => !keys.has(k)).length;
+      if (keys.size + fresh > LIMITS.spurenKeys) break;
+      for (const k of e.k) if (!keys.has(k)) keys.set(k, keys.size);
+      out.push([e.h, e.z, e.k.map((k) => keys.get(k)), e.s]);
+    }
+    return out.length ? { k: [...keys.keys()], e: out.reverse() } : null;
+  }
+  #ladeSpuren(sp) {
+    if (!sp || !Array.isArray(sp.k) || !Array.isArray(sp.e)) return;
+    for (const r of sp.e.slice(-LIMITS.spurenSave)) {
+      if (!Array.isArray(r) || typeof r[0] !== 'string' || !REGISTRY.has(r[1])) continue;
+      const k = (Array.isArray(r[2]) ? r[2] : []).map((i) => sp.k[i]).filter((x) => typeof x === 'string').slice(0, 80);
+      this.#spurAdd({ h: r[0], z: r[1], k, s: (Array.isArray(r[3]) ? r[3] : []).filter((x) => typeof x === 'string').slice(0, 6) });
+    }
+  }
+  /**
+   * Bewertbare Offline-Texte in einer Antwort an den Client markieren: Objekte mit Text (Felder text, paras, markt), zu
+   * denen die Werkstatt eine Spur kennt, bekommen offId = {feld: Kennung} (dazu markt, explain). Die Kennung schickt der Daumen zurück. Modelltexte
+   * (by 'ki', ki: true) bleiben unmarkiert. Kopiert nur, was sich ändert (gespeicherte Objekte bleiben unberührt).
+   * filter(obj) kann Objekte ausschließen (z. B. nur Wochenbriefe im Posteingang).
+   */
+  markiere(x, { filter = null } = {}) {
+    let besuche = 0;
+    const spur = (t) => (typeof t === 'string' && t.length >= 12 ? this.findSpur(t.slice(0, LIMITS.markText))?.h ?? null : null);
+    const walk = (v, d) => {
+      if (!v || typeof v !== 'object' || d > 8 || ++besuche > LIMITS.markBesuche) return v;
+      if (Array.isArray(v)) {
+        let out = null;
+        v.forEach((y, i) => { const m = walk(y, d + 1); if (m !== y) { out ??= v.slice(); out[i] = m; } });
+        return out ?? v;
+      }
+      let out = null;
+      if (!filter || filter(v)) {
+        const ids = {};
+        const ki = v.by === 'ki' || v.ki === true;
+        if (!ki) {
+          const t = spur(v.text);
+          if (t) ids.text = t;
+          if (Array.isArray(v.paras) && v.paras.length) { const p = spur(v.paras.join(' ')); if (p) ids.paras = p; }
+        }
+        // eigene Textfelder neben dem Haupttext: Marktbericht der Coach-Notiz (auch wenn die Notiz vom Modell kommt),
+        // Erklärung des Handelsjournals
+        for (const f of ['markt', 'explain']) { const h = spur(v[f]); if (h) ids[f] = h; }
+        if (Object.keys(ids).length) out = { ...v, offId: ids };
+      }
+      for (const [k, y] of Object.entries(v)) {
+        if (!y || typeof y !== 'object' || k === 'offId') continue;
+        const m = walk(y, d + 1);
+        if (m !== y) { out ??= { ...v }; out[k] = m; }
+      }
+      return out ?? v;
+    };
+    return walk(x, 0);
+  }
+  /** markiere() für Antworten an Spieler: nur, wenn Spielerbewertungen eingeschaltet sind; Fehler stören nie */
+  markiereFuer(x, opts = {}) {
+    if ((this.cfg() ?? {}).offRatePlayers === false) return x;
+    try { return this.markiere(x, opts); } catch (e) { console.warn('[werkstatt] markieren', e.message); return x; }
   }
   /** Spur zu einem angezeigten Text (ganzer Text oder einer seiner Sätze) */
   findSpur(text) {
@@ -328,7 +496,7 @@ export class Werkstatt {
    * Daumen hoch/runter für einen Offline-Text. Eine Stimme je Text und Person, Spieler mit Ratenbegrenzung.
    * Wirkt auf alle Varianten der Spur des Textes. Wirft mit deutscher Meldung.
    */
-  vote({ pid, text, gut, admin = false }) {
+  vote({ pid, text, id = null, gut, admin = false }) {
     if (!pid) throw new Error('Nicht angemeldet');
     if (typeof gut !== 'boolean') throw new Error('Bewertung fehlt');
     if (!admin) {
@@ -339,7 +507,7 @@ export class Werkstatt {
       this.rate.set(pid, r);
       if (this.rate.size > 5000) this.rate.delete(this.rate.keys().next().value);
     }
-    const sp = this.findSpur(text);
+    const sp = (id != null && /^[0-9a-z]{1,10}$/.test(String(id)) ? this.spuren.get(String(id)) : null) ?? this.findSpur(text);
     if (!sp) throw new Error('Dieser Text lässt sich nicht (mehr) bewerten');
     const vk = `${pid}|${sp.h}`;
     if (this.voters.has(vk)) throw new Error('Diesen Text hast du schon bewertet');
@@ -470,11 +638,12 @@ export class Werkstatt {
       const b = Array.isArray(base) ? base : [base];
       const ex = this.eigen.filter((e) => e.z === id && e.r === name && e.st !== 'aus');
       const lern = name === 'lernbar' && b.length === 0;
+      const alle = this.#alts(id, name) ?? [];
       const vars = [...b.map((a) => ({ text: altText(a), eigen: null })), ...ex.map((e) => ({ text: e.t, eigen: { id: e.id, quelle: e.quelle } }))].slice(0, 80)
         .map((x, i) => {
-          const key = `${id}/${name}#${i}`;
+          const key = alle[i] !== undefined ? variantKey(id, name, altHash(name, alle[i])) : `${id}/${name}#${i}`;
           listed.add(key);
-          const [up, down] = vote(key);
+          const [up, down] = this.votes.get(key) ?? this.votes.get(`${id}/${name}#${i}`) ?? [0, 0];
           return { key, i, text: clip(x.text, 400), eigen: x.eigen, aus: this.aus.has(key), hoch: up, runter: down, faktor: this.aus.has(key) ? 0 : Math.round(voteFactor(up, down) * 100) / 100 };
         });
       regeln.push({ name, varianten: vars, lernbar: lern });
@@ -557,7 +726,7 @@ export class Werkstatt {
   // ---------------------------------------------------------------- Export und Import
   exportData() {
     return {
-      format: 'wibosim-offtext-werkstatt', formatVersion: 1, erstellt: new Date().toISOString(),
+      format: 'wibosim-offtext-werkstatt', formatVersion: 2, erstellt: new Date().toISOString(),
       bausteine: this.eigen.map(({ z, r, t, w, quelle, at }) => ({ zweck: z, regel: r, t, w, quelle, at })),
       aus: [...this.aus.keys()], bewertungen: Object.fromEntries(this.votes),
     };
@@ -578,8 +747,9 @@ export class Werkstatt {
         catch (e) { res.uebersprungen++; if (res.fehler.length < 10) res.fehler.push(`${String(b?.zweck ?? '?').slice(0, 40)}: ${e.message}`); }
       }
       for (const k of aus) { try { this.setAus(k, true); } catch { res.uebersprungen++; } }
-      for (const [k, v] of Object.entries(x.bewertungen ?? {}).slice(0, LIMITS.votes)) {
-        if (!REGISTRY.has(String(k).split('/')[0]) || !/#\d{1,4}$/.test(k) || !Array.isArray(v)) continue;
+      for (const [k0, v] of Object.entries(x.bewertungen ?? {}).slice(0, LIMITS.votes)) {
+        if (!REGISTRY.has(String(k0).split('/')[0]) || !VARIANT_RE.test(k0) || !Array.isArray(v)) continue;
+        const k = /#\d+$/.test(k0) ? this.migrateKey(k0) ?? k0 : k0;   // alte Index-Schlüssel (Export vor Version 2)
         const up = Math.max(0, Math.min(1e5, Number(v[0]) || 0)), down = Math.max(0, Math.min(1e5, Number(v[1]) || 0));
         this.votes.set(k, [up, down]);
       }

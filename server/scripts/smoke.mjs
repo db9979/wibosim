@@ -1,6 +1,7 @@
 // Browser-Smoketest (Team Wache): startet einen eigenen Server mit frischen Testdaten im Turbo-Modus, registriert einen
 // Spieler, öffnet alle Hauptansichten auf Desktop (1440 px) und iPhone-Größe samt einer Wochenendausgabe der Zeitung,
-// gibt eine Order über das Orderticket auf und öffnet die Admin-Hauptseiten. Jeder Seitenfehler (pageerror) und jede
+// bewertet einen Offline-Text der Zeitung mit dem Daumen, gibt eine Order über das Orderticket auf und öffnet die
+// Admin-Hauptseiten. Jeder Seitenfehler (pageerror) und jede
 // Konsolen-Fehlermeldung lässt den Test scheitern (Exit-Code 1).
 //
 //   node scripts/smoke.mjs [--shots ordner] [--only desk|phone] [--keep]
@@ -143,6 +144,16 @@ try {
         const shown = await page.waitForSelector('.pr-paper.pr-ed-wochenende .pr-ed', { timeout: 10_000 }).then((h) => h.textContent()).catch(() => '');
         if (shown.trim() !== 'Wochenendausgabe') errors.push(`[${where}] Wochenendausgabe wird nicht angezeigt`);
         else log(`${dk}: Zeitung – Wochenendausgabe geöffnet`);
+        // Daumen an den Offline-Texten der Ausgabe: Die Ausgabe entstand vor dem Serverstart, ihre Spuren kommen aus dem
+        // Spielstand (werkstatt.js). Auf dem Desktop einmal bewerten.
+        const thumbs = await page.evaluate(() => document.querySelectorAll('.pr-paper .trate [data-act="offRate"]').length);
+        if (!thumbs) errors.push(`[${where}] keine Daumen an den Offline-Texten der Zeitung`);
+        else if (dk === 'desk') {
+          await page.evaluate(() => document.querySelector('.pr-paper .trate [data-act="offRate"]').click());
+          const thanks = await page.waitForFunction(() => [...document.querySelectorAll('.pr-paper .trate')].some((x) => x.textContent.includes('Danke')), null, { timeout: 8000 }).then(() => true).catch(() => false);
+          if (!thanks) errors.push(`[${where}] Bewertung eines Zeitungstextes ging nicht durch`);
+          else log(`${dk}: Zeitung – ${thumbs / 2} Texte mit Daumen, einer bewertet`);
+        }
         await clean();
         await shot('zeitung');
       }

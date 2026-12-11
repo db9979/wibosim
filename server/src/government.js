@@ -56,7 +56,7 @@ export class Government {
     };
   }
 
-  #push() { this.g.broadcast({ type: 'government', government: this.view() }); }
+  #push() { const v = this.view(); this.g.broadcast({ type: 'government', government: this.g.offwerk?.markiereFuer(v) ?? v }); }   // Daumen: werkstatt.js
 
   // ================================================================ Parteien
   allParties() {

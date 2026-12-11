@@ -8,6 +8,7 @@ import { toast, ask } from './ui.js';
 import { esc, $, int, when, time, patch, store } from './util.js';
 import { icon } from './icons.js';
 import { itemBadge } from './badges.js';
+import { rateHtml } from './textrate.js';   // Daumen am Wochenbrief (nur Offline-Text)
 import { openAlerts } from './alerts.js';
 import { initDm, dmListHtml, convRowHtml, convs, convBy, dmUnread, renderThreadPane, renderComposePane, loadThread, dmAct, threadState } from './dm.js';
 
@@ -219,7 +220,7 @@ function paneHtml() {
     <article class="ib-read">
       <div class="ib-rhead"><span class="ib-ic">${itemIcon(i, 40)}</span><div><h2>${esc(i.title)}</h2>
         <p class="muted small">${esc(when(i.ts))} · ${esc(fl?.label ?? 'System')}${i.arch ? ' · im Archiv' : ''}</p></div></div>
-      ${i.text ? `<p class="ib-text">${esc(i.text)}</p>` : ''}
+      ${i.text ? `<p class="ib-text">${esc(i.text)}${rateHtml(i)}</p>` : ''}
       <div class="btn-row">${actionButtons(i)}</div>
     </article>`;
 }

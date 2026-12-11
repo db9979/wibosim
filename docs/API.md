@@ -624,20 +624,25 @@ Alle Routen verlangen einen Admin (sonst 401/403); Fehler kommen als 400 mit deu
 | Methode | Pfad | Antwort |
 |---|---|---|
 | GET | `/api/admin/werkstatt` | `{zwecke[{id, gebiet, label, ki, eigene, kandidaten, aus, bewertet, proben, varianz}], varianz {laeuft, fortschritt, at, beispiele}, einstellungen {schatten, lernen, spieler, nurOffline}, summen}` |
-| GET | `/api/admin/werkstatt/zweck/:id` | Einzelansicht: `{regeln[{name, varianten[{key, i, text, eigen, aus, hoch, runter, faktor}]}], weitere, eigene, kandidaten, lernen, proben, varianz, daten, lernbarStelle}` |
+| GET | `/api/admin/werkstatt/zweck/:id` | Einzelansicht: `{regeln[{name, varianten[{key ('Zweck/Regel~Prüfsumme'), i, text, eigen, aus, hoch, runter, faktor}]}], weitere, eigene, kandidaten, lernen, proben, varianz, daten, lernbarStelle}` |
 | POST | `/api/admin/werkstatt/zweck/:id/vorschau` | Body `{n? (1–10), t?, regel?}` → `{texte[{text, titel}], baustein {regel, proben[{text, pruefung}]} \| null, quelle ('aktuell'\|'beispiel')}`; speichert nichts |
 | POST | `/api/admin/werkstatt/variante` | Body `{zweck, regel, t, w? (0,1–5)}` → `{eigen, detail}`; Syntax-, Längen-, Regel- und Prüffehler → 400 (Audit `werkVariante`) |
 | DELETE | `/api/admin/werkstatt/variante/:vid` | eigenen Baustein entfernen → `{detail}` |
 | POST | `/api/admin/werkstatt/kandidat/:kid` | Body `{aktion: 'frei'\|'weg', regel?, t?}` → `{kand, eigen?, detail}` (Audit `werkFreigabe`/`werkVerworfen`) |
-| POST | `/api/admin/werkstatt/aus` | Body `{key: 'Zweck/Stelle#i', aus}` → `{key, aus}` |
+| POST | `/api/admin/werkstatt/aus` | Body `{key: 'Zweck/Regel~Prüfsumme', aus}` → `{key, aus}`; ein alter Schlüssel `Zweck/Stelle#i` wird auf die stabile Kennung umgestellt |
 | POST | `/api/admin/werkstatt/bewertung` | Body `{text, gut}` → Admin-Stimme (zählt dreifach), eine je Text |
 | POST | `/api/admin/werkstatt/varianz` | Body `{zwecke?, beispiele? (20–500)}` → `{laeuft, gesamt}`; Messung im Worker, eine gleichzeitig |
 | GET | `/api/admin/werkstatt/auswertung?tage=7` | Auswertung der echten Texte: `{tage, bisTag, modus, schatten, summen, zwecke[{art, zweck, ki, texte, saetze, neueSaetze, eroeffnungWdh, pruefFehler, ausfall, vorlageNotfall}], abgelehnt, ohneOffline}` |
-| GET | `/api/admin/werkstatt/export` | `{format: 'wibosim-offtext-werkstatt', formatVersion, erstellt, bausteine, aus, bewertungen}` |
+| GET | `/api/admin/werkstatt/export` | `{format: 'wibosim-offtext-werkstatt', formatVersion (2), erstellt, bausteine, aus, bewertungen}`; Import liest auch Version 1 (alte Index-Schlüssel werden umgestellt) |
 | POST | `/api/admin/werkstatt/import` | Body `{daten, ersetzen?}` (bis 1 MB) → `{neu, uebersprungen, fehler[], uebersicht}` |
-| POST | `/api/texte/bewertung` | Spieler (angemeldet): Body `{text, gut}` → `{ok, varianten}`; eine Stimme je Text, 20 je Stunde; abgeschaltet über `offRatePlayers` |
+| POST | `/api/texte/bewertung` | Spieler (angemeldet): Body `{id?, text, gut}` → `{ok, varianten}`; `id` = Kennung aus `offId` (sonst wird der Text gesucht); eine Stimme je Text, 20 je Stunde; abgeschaltet über `offRatePlayers` |
 
 - `GET /api/info` enthält `offRate` (Bewertung durch Spieler an/aus).
+- Bewertbare Texte: In den Antworten der Aktionen `coach`, `coachAsk`, `coachHelp`, `coachResult`, `tradeJournal`, `paper`,
+  `npcPress`, `briefing`, `parliament`, `government`, `population` und `inbox` (nur Wochenbriefe) sowie in den Pushes
+  `parliament`/`government` tragen Objekte mit einem Offline-Text das Feld `offId: {text?, paras?, markt?, explain?}` –
+  je Textfeld die Kennung für `/api/texte/bewertung`. Nur angemeldet, nur bei eingeschalteter `offRatePlayers`, nie an
+  Modelltexten (`by: 'ki'`).
 - Einstellungen (Gruppe „KI-Auswertung“): `offShadow` (Offline-Schattenmodus, Standard aus), `offLearn` (Lernen aus
   Modelltexten, Standard an), `offRatePlayers` (Standard an).
 

@@ -267,8 +267,10 @@ export class PolAi {
   /** Versuchssperre zurücksetzen (Tests) */
   resetTries() { this.tried.clear(); }
 
-  pushPol() { this.g.metaDirty = true; try { this.g.broadcast?.({ type: 'parliament', parliament: this.pol.view() }); } catch { /* egal */ } }
-  pushGov() { this.g.metaDirty = true; try { this.g.broadcast?.({ type: 'government', government: this.g.gov.view() }); } catch { /* egal */ } }
+  // Reden und Erklärungen ohne Sprachmodell tragen ihre Kennung für den Daumen mit (werkstatt.js markiereFuer)
+  #mark(v) { return this.g.offwerk?.markiereFuer(v) ?? v; }
+  pushPol() { this.g.metaDirty = true; try { this.g.broadcast?.({ type: 'parliament', parliament: this.#mark(this.pol.view()) }); } catch { /* egal */ } }
+  pushGov() { this.g.metaDirty = true; try { this.g.broadcast?.({ type: 'government', government: this.#mark(this.g.gov.view()) }); } catch { /* egal */ } }
   #news(n, text) {
     const x = { id: n.id ?? `pol-${uid(6)}`, source: 'Parlament von Wiborien', url: null, real: false, sentiment: 0, sectors: [], ts: Date.now(), ...n, ...(text ? { press: { text, by: 'vorlage' } } : {}) };
     this.g.addNews(x, false);

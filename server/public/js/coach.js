@@ -68,7 +68,7 @@ export function coachCardHtml() {
     <div class="coach-note${note?.pending ? ' is-pending' : ''}">
       ${robot()}
       <div class="coach-note-b"><small class="coach-kicker">Tagesnotiz · ${noteWhen(note, c)} ${kiBadge(note?.by)}</small>
-        <p>${esc(note?.text ?? '')}${note?.pending ? '' : rateHtml(note?.text, note?.by)}</p>${note?.markt ? `<p class="coach-markt small">${esc(note.markt)}</p>` : ''}</div>
+        <p>${esc(note?.text ?? '')}${note?.pending ? '' : rateHtml(note)}</p>${note?.markt ? `<p class="coach-markt small">${esc(note.markt)}${rateHtml(note, 'markt')}</p>` : ''}</div>
     </div>
     <ul class="coach-tips" aria-label="Hinweise des Coaches">${tips.map((t) => {
       const [ic, lbl] = LEVEL[t.level] ?? LEVEL.hint;
@@ -103,8 +103,10 @@ function answerHtml(a) {
   const lim = a.limited ? `<p class="muted small">Dein Kontingent an KI-Antworten für diese Stunde ist aufgebraucht – hier die Antwort aus ${a.kind === 'help' ? 'der Hilfe' : 'der Depot-Analyse'}.</p>` : '';
   return `<div class="coach-msg bot${a.pending ? ' is-pending' : ''}" data-aid="${esc(a.id)}">
     <div class="coach-msg-h">${a.kind === 'help' ? icon('book', { size: 14 }) : icon('chip', { size: 14 })} ${a.kind === 'help' ? 'Hilfe' : 'Coach'} ${kiBadge(a.by)}</div>
-    <div class="coach-msg-t">${paras(a.text)}</div>${a.kind === 'help' ? sourcesHtml(a.items, a.by === 'ki') : ''}${pend}${lim}</div>`;
+    <div class="coach-msg-t">${paras(a.text)}</div>${a.pending ? '' : rateLine(a)}${a.kind === 'help' ? sourcesHtml(a.items, a.by === 'ki') : ''}${pend}${lim}</div>`;
 }
+/** Daumen unter einer Antwort (nur Offline-Texte mit Kennung) */
+const rateLine = (a) => { const r = rateHtml(a); return r ? `<p class="coach-rate small">${r}</p>` : ''; };
 const questionHtml = (q) => `<div class="coach-msg me"><div class="coach-msg-t"><p>${esc(q)}</p></div></div>`;
 
 function logHtml(mode) {

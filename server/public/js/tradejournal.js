@@ -9,6 +9,7 @@ import { icon } from './icons.js';
 import { logo } from './logos.js';
 import { sectorIcon, sectorHue } from './sectoricons.js';
 import { openCoachChat } from './coach.js';
+import { rateHtml } from './textrate.js';   // Daumen an der Erklärung (nur Offline-Text)
 
 const STALE_MS = 60_000;
 const LEVEL = { warn: ['warn', 'Achtung'], hint: ['bulb', 'Hinweis'], good: ['check', 'Gut'] };
@@ -74,7 +75,7 @@ export function tradeJournalCardHtml() {
   }).join('');
   const explain = v.coach
     ? `<button type="button" class="btn small" data-act="tjExplain">${icon('chat')} Coach erklärt das</button>`
-    : `<details class="tj-explain" data-k="tj-explain"><summary>Ausführliche Erklärung</summary><div class="tj-explain-b">${paras(v.explain)}</div></details>`;
+    : `<details class="tj-explain" data-k="tj-explain"><summary>Ausführliche Erklärung</summary><div class="tj-explain-b">${paras(v.explain)}${rateHtml(v, 'explain') ? `<p class="small">${rateHtml(v, 'explain')}</p>` : ''}</div></details>`;
   return `<div class="card tj-card">${head}<div class="body">
     <div class="dp-tiles tj-tiles">
       ${tile('target', v.hitRate >= 0.5 ? 'up' : 'down', 'Trefferquote', frac(v.hitRate, 0), `${int(v.wins)} von ${int(v.closed)} im Plus`)}

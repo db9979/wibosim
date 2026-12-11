@@ -9,6 +9,7 @@ import { icon } from './icons.js';
 import { avatar } from './avatar.js';
 import { partyMark } from './partymark.js';
 import { emptyArt } from './art.js';
+import { rateHtml } from './textrate.js';   // Daumen an Reden und Erklärungen (nur Offline-Texte)
 
 /** kleines Kürzel für Texte vom Sprachmodell */
 export const kiTag = (by) => (by === 'ki' ? '<span class="stage-ki" title="Vom Sprachmodell formuliert – die Fakten stammen aus dem Spiel">KI</span>' : '');
@@ -25,7 +26,7 @@ export function speechHtml(sp, { side = '', cls = '' } = {}) {
   const lbl = side === 'pro' ? 'Dafür' : side === 'contra' ? 'Dagegen' : '';
   return `<figure class="stage-speech ${side ? `st-${side}` : ''} ${cls}">
     <figcaption>${pmark(sp.party, 24)}<span class="stage-who"><b>${esc(sp.name)}</b><small>${esc(sp.role ?? '')}</small></span>${lbl ? `<span class="stage-side">${lbl}</span>` : ''}</figcaption>
-    <blockquote>${paras(sp.text)}</blockquote>${kiTag(sp.by)}</figure>`;
+    <blockquote>${paras(sp.text)}</blockquote>${kiTag(sp.by)}${rateHtml(sp)}</figure>`;
 }
 
 /** Debatte zu einer Vorlage: Rede und Gegenrede nebeneinander (mobil untereinander) */
@@ -53,7 +54,7 @@ export function pledgesHtml(pledges) {
   const list = Object.values(pledges ?? {}).filter((x) => x?.text);
   if (!list.length) return '';
   return `<h3 class="h4">${icon('megaphone', { size: 16 })} Wahlkampf: Das sagen die Spitzenkandidaten</h3>
-    <ul class="stage-pledges">${list.map((x) => `<li>${pmark(x.party, 26)}<div><p class="stage-pl-who"><b>${esc(x.short ?? '')}</b> · ${esc(x.name)}</p><p class="stage-pl-t">„${esc(x.text)}“${kiTag(x.by)}</p></div></li>`).join('')}</ul>`;
+    <ul class="stage-pledges">${list.map((x) => `<li>${pmark(x.party, 26)}<div><p class="stage-pl-who"><b>${esc(x.short ?? '')}</b> · ${esc(x.name)}</p><p class="stage-pl-t">„${esc(x.text)}“${kiTag(x.by)}${rateHtml(x)}</p></div></li>`).join('')}</ul>`;
 }
 
 // ================================================================ Rivalen-Interviews

@@ -22,13 +22,13 @@ const STOP = new Set(('der die das den dem des ein eine einer eines einem einen 
   + 'wibosim etwas machen mache tun dabei dazu damit davon durch beim ohne gegen hier dort bringt bringen nutzt nutze ich lohnt '
   + 'sollte soll sollen will wollen darf durfen mochte wofur wozu woher wohin weiss gut richtig eigene eigenen jemand jetzt immer '
   + 'ab macht passiert passieren zeigt zeigen steht stehen bleibt bleiben bekomme bekommen kriege kriegen andere anderen anderer beeinflusst beeinflussen hoch unterschied unterschiede gibts nichts '
-  + 'genau welchen welchem dafur daran darum warum wieviel lange').split(/\s+/));
+  + 'genau welchen welchem dafur daran darum warum wieviel lange zwischen durchs anzeigen angezeigt').split(/\s+/));
 export const fold = (s) => String(s).toLowerCase().replace(/ä/g, 'a').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ß/g, 'ss');
 const ENDINGS = ['ungen', 'ung', 'en', 'er', 'es', 'e', 'n', 's', 'a'];
 const stem1 = (w) => { for (const e of ENDINGS) if (w.length - e.length >= 4 && w.endsWith(e)) return w.slice(0, -e.length); return w; };
 /** einfacher Stamm; zweimal gekürzt, damit Einzahl und Mehrzahl zusammenfallen („Turnier“, „Turniere“ → turni) */
-/** Wörter, die der einfache Stamm mit anderen zusammenwirft („Seiten“ und „seit“) oder nicht trifft („Ligen“) */
-const IRREG = { seite: 'seite', seiten: 'seite', ligen: 'liga' };
+/** Wörter, die der einfache Stamm mit anderen zusammenwirft („Seiten“ und „seit“, „Zeitung“ und „Zeit“) oder nicht trifft („Ligen“) */
+const IRREG = { seite: 'seite', seiten: 'seite', ligen: 'liga', zeitung: 'zeitung', zeitungen: 'zeitung' };
 export function stem(w) {
   if (IRREG[w]) return IRREG[w];
   const a = stem1(w);
@@ -67,12 +67,31 @@ const SYN = {
   handelstagebuch: ['journal', 'trade-journal'], tagebuch: ['journal'], journal: ['tagebuch'],
   strom: ['energieindex', 'strom'], gas: ['erdgas'], ol: ['rohol'], olpreis: ['rohol'], gaspreis: ['erdgas'], strompreis: ['strompreis', 'energieindex'],
   gultig: ['gultigkeit'], lauft: ['ablauf'], zugeteilt: ['zuteilung'], zeichn: ['zeichnung', 'borsengang'],
+  find: ['such'], haltekost: ['finanzierungskosten'], zinskost: ['finanzierungskosten'],
   spinoff: ['abspaltung'], abspalt: ['abspaltung'],
   herabstuf: ['rating', 'abstufung'], abstuf: ['rating'], hochstuf: ['rating'], bonitat: ['rating'],
   gestreikt: ['streik'], streik: ['streik', 'proteste'], versteu: ['steuer', 'abgeltungsteuer'],
   tret: ['beitreten'], sicher: ['absichern'], tast: ['tastenbelegung'],
   wibocoin: ['kryptowahrung', 'krypto'], reverse: ['zusammenlegung'], gesprung: ['springt', 'eroffnungslucke'], sprung: ['eroffnungslucke'], schick: ['schicken', 'schreiben'], aufgab: ['tagesaufgab', 'wochenaufgab'], abzeich: ['saisonziel', 'meilenstein'],
 };
+
+/** Wendungen aus mehreren Wörtern (auf der gefalteten Frage): [Muster, Anfänge möglicher Ankerwörter der Frage, Begriffe der Hilfe] */
+const WENDUNG = [
+  [/\b(turbo|knock|ko|hebel|schein|zertifikat)\w*\b.*\b(uber nacht|ubers wochenende|uber das wochenende|lange[rn]? halt|halte(n|dauer)|jeden tag|taglich)\b|\b(uber nacht|lange[rn]? halt|halte(n|dauer)|jeden tag|taglich)\b.*\b(turbo|knock|ko|hebel|schein|zertifikat)/,
+    ['nacht', 'wochen', 'halt', 'tag', 'lang', 'turbo', 'knock'], ['Finanzierungskosten']],
+  [/\b(wibocoin|krypto|bitcoin|coin)\w*\b.*\b(halten|besitzen|hochstens|maximal|grenze|obergrenze|limit)\b/, ['wibocoin', 'krypto', 'bitcoin', 'coin'], ['Krypto-Grenze']],
+  [/\b(auf )?fallende[n]? (kurse|preise)|\bkurse fallen\b|\bauf sinkende/, ['fall', 'sink'], ['Leerverkauf', 'Put']],
+  [/\bzwangsweise|\bzwangs\w*|\bautomatisch (verkauft|geschlossen|glattgestellt)|\bglattgestellt/, ['zwang', 'automat', 'glatt'], ['Nachschuss', 'Margin']],
+  [/\berste[nrs]? (aktie|order|kauf|trade)|\bzum ersten mal (kauf|handel)/, ['erst', 'mal'], ['erste Order']],
+  [/\b(gultig|wie lange gilt|verfallt|lauft\w* ab)\b.*\border|\border\w*\b.*\b(gultig|gilt|verfallt|lauft\w* ab)\b/, ['gultig', 'gilt', 'verfall', 'order'], ['Gültigkeit']],
+  [/\bgesetz\w*\b.*\b(durchs parlament|durch das parlament|entsteht|beschlossen|verabschiedet)|\bwie (entsteht|lauft) ein gesetz/, ['gesetz'], ['Weg eines Gesetzes']],
+  [/\bfirmware\b.*\b(aufspiel|spiele|installier|aktualisier|update|neue)|\b(update|aktualisier|neue)\w*\b.*\bfirmware\b/, ['firmwar', 'updat', 'aktualisier', 'spiel'], ['Firmware installieren']],
+  [/\b(infomonitor|gerat|display)\w*\b.*\bnachts?\b|\bnachts?\b.*\b(infomonitor|gerat|display)/, ['nacht', 'infomonitor', 'gerat'], ['Nachtruhe']],
+  [/\bwie oft\b.*\b(aktualisier|erneuer|abruf|neu)|\b(aktualisier|abruf)\w*\b.*\bwie oft\b/, ['aktualisier', 'abruf', 'oft'], ['Aktualisierung']],
+  [/\binnere[nrs]? wert\w*\b.*\b(optionsschein|schein|call|put)|\b(optionsschein|schein|call|put)\w*\b.*\binnere[nrs]? wert/, ['inner', 'wert'], ['Innerer Wert (Optionsschein)']],
+  [/\b(optionsschein|schein|call|put)\w*\b.*\bvor\b.*\b(quartalszahl|zahlen|hauptversamml|zinsentscheid|ereignis|abstimmung)/, ['vor', 'teu', 'optionsschein'], ['Ereignisaufschlag']],
+  [/\bschwelle\b.*\b(wandert|verschieb|ruckt|steigt|andert)|\b(wandert|verschieb|ruckt|steigt|andert)\w*\b.*\bschwelle\b/, ['schwell'], ['Finanzierungskosten']],
+];
 
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', nbsp: ' ', shy: '' };
 const plain = (h) => String(h ?? '').replace(/<[^>]*>/g, '').replace(/&(amp|lt|gt|quot|nbsp|shy);/g, (_, e) => ENT[e]).replace(/\s+/g, ' ').trim();
@@ -107,6 +126,8 @@ const expand = (toks) => {
 // ---------------------------------------------------------------- Index (einmal je Prozess)
 let IDX = null;
 const K1 = 1.3, B = 0.72, TITLE_W = 3, TITEL_BONUS = 1.25;
+/** ab so vielen Zeichen wird ein Handbuchabschnitt mit Begriffsliste in Unterabschnitte geteilt */
+const LANG = 2000;
 /** Dokumente der Hilfe: {title, kind, text, ref, link, tf: Map, len} */
 export function hilfeIndex() {
   if (IDX) return IDX;
@@ -117,7 +138,7 @@ export function hilfeIndex() {
     for (const t of hTokens(text)) tf.set(t, (tf.get(t) ?? 0) + 1);
     for (const t of hTokens(extra)) if (!tf.has(t)) tf.set(t, 1);   // Kurztext: nur Wörter, die sonst fehlen („Reverse Split“)
     const len = [...tf.values()].reduce((a, b) => a + b, 0);
-    if (len) docs.push({ title, kind, text, ref, link, tf, len, ft: fold(title), tt: new Set(hTokens(title)), lead: kind === 'Handbuch' && title.includes(': ') && fold(title.split(': ').pop()).length >= 4 ? fold(title.split(': ').pop()) : null });
+    if (len) docs.push({ title, kind, text, ref, link, tf, len, ft: fold(title), tt: new Set(hTokens(title)), kt: new Set(hTokens(kind === 'Begriff' ? title : title.includes(': ') ? title.split(': ').pop() : '')), lead: kind === 'Handbuch' && title.includes(': ') && fold(title.split(': ').pop()).length >= 4 ? fold(title.split(': ').pop()) : null });
   };
   for (const [term, t] of Object.entries(TERMS)) {
     const text = [t.long ?? t.short, t.example && t.example !== '–' ? `Beispiel: ${t.example}` : '', t.effect ? `Wirkung im Spiel: ${t.effect}` : ''].filter(Boolean).join(' ');
@@ -125,10 +146,24 @@ export function hilfeIndex() {
   }
   for (const [key, h] of Object.entries(CARD_HELP)) add(h.title, plain([h.what, ...(h.how ?? []), h.effect, h.tip ? `Tipp: ${h.tip}` : ''].filter(Boolean).join(' ')), { help: key }, 'Bereich', `Hilfe zum Bereich „${h.title}“`);
   for (const c of MANUAL) {
+    const off = c.lead ? 1 : 0;
     chapterParts(c).forEach((p, i) => {
+      const link = `Handbuch, Kapitel „${c.title}“`;
+      const b = i >= off ? c.body[i - off] : null;
+      // sehr lange Abschnitte mit Begriffsliste (Infomonitor: Seiten) in Unterabschnitte teilen: Der Abschnitt selbst
+      // behält Einleitung und Hinweise (die Namen der Einträge nur als Kurztext), jeder Eintrag wird eine eigene Stelle mit eigenem Titel.
+      // Sonst verliert der lange Abschnitt in BM25 gegen jeden kürzeren, der dasselbe Wort enthält.
+      if (p.h && b && typeof b === 'object' && Array.isArray(b.defs) && b.defs.length >= 6 && p.text.length > LANG) {
+        const { h: _h, num: _n, badge: _b, defs, ...rest } = b;
+        const namen = defs.map(([k]) => plain(k).replace(/\s*(zuschaltbar|ab Firmware [\d.]+)$/, ''));
+        const kopf = plain(Object.values(rest).flat().filter((x) => typeof x === 'string').join(' '));
+        add(`${c.title}: ${plain(p.h)}`, `${plain(p.h)}: ${kopf}`, { book: c.id, para: i }, 'Handbuch', link, namen.join(', '));
+        defs.forEach(([k, v], j) => add(`${c.title}: ${plain(p.h)}: ${namen[j]}`, `${namen[j]}: ${plain(v)}`, { book: c.id, para: i, def: j }, 'Handbuch', link));
+        return;
+      }
       const text = plain(p.h ? `${p.h}: ${p.text}` : p.text);
       const lead = p.h ? plain(p.h) : text.match(/^([^:]{3,40}):\s/)?.[1];
-      add(lead ? `${c.title}: ${lead}` : c.title, text, { book: c.id, para: i }, 'Handbuch', `Handbuch, Kapitel „${c.title}“`);
+      add(lead ? `${c.title}: ${lead}` : c.title, text, { book: c.id, para: i }, 'Handbuch', link);
     });
   }
   const zaehle = () => { const df = new Map(); for (const d of docs) for (const t of d.tf.keys()) df.set(t, (df.get(t) ?? 0) + 1); return df; };
@@ -183,6 +218,16 @@ function frageWoerter(I, q) {
       for (const x of zerlege(I, w)) { put(w, x, 0.75); for (const y of synOf(x)) put(w, y, 0.65); }
     }
   }
+  // Wendungen aus mehreren Wörtern („über Nacht halten“ → Finanzierungskosten); hängen am Ankerwort der Wendung
+  const fq = fold(plain(q));
+  const wend = new Set();
+  out.wend = wend;
+  for (const [re, anker, ziele] of WENDUNG) {
+    if (!re.test(fq)) continue;
+    const w = [...out.keys()].find((k) => anker.some((a) => k.startsWith(a))) ?? [...out.keys()][0];
+    if (!w) continue;
+    for (const t of ziele.flatMap((x) => hTokens(x))) { put(w, t, 0.95); wend.add(t); }
+  }
   return out;
 }
 
@@ -200,6 +245,16 @@ export function hilfeSuche(q, k = 5) {
   }
   const raw = [...new Set(fold(plain(q)).split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !STOP.has(w)))];
   const fq = fold(q);
+  // erster ganzer Titel (Begriff oder Abschnittstitel) in der Frage, bei gleicher Stelle der längste
+  let erster = null, ersterAt = Infinity;
+  for (const d of I.docs) for (const t of [d.kind === 'Begriff' ? d.ft : null, d.lead]) {
+    if (!t || t.length < 4) continue;
+    const m = new RegExp(`(^|[^a-z0-9])${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9]|$)`).exec(fq);
+    if (!m) continue;
+    const at = m.index + m[1].length;
+    if (at < ersterAt || (at === ersterAt && t.length > erster.length)) { erster = t; ersterAt = at; }
+  }
+  const ganz = I.docs.some((d) => d.kind !== 'Handbuch' && d.ft.length >= 4 && fq.includes(d.ft));
   const res = [];
   for (const d of I.docs) {
     let s = 0, hit = 0;
@@ -215,13 +270,20 @@ export function hilfeSuche(q, k = 5) {
     if (!hit) continue;
     const cover = words.length ? hitBase.size / words.length : 0;
     if (d.ft.length >= 3 && fq.includes(d.ft)) s *= 1.8;          // ganzer Titel steht in der Frage
-    else if (d.lead && fq.includes(d.lead)) s *= 1.5;            // Abschnittstitel des Handbuchs steht in der Frage
+    else if (d.lead && fq.includes(d.lead)) s *= d.lead.includes(' ') ? 1.8 : 1.5;   // Abschnittstitel des Handbuchs steht in der Frage
+    // eine Wendung der Frage nennt genau den Titel („Turbo über Nacht“ → Finanzierungskosten)
+    else if (d.kt.size && [...d.kt].every((t) => W.wend.has(t))) s *= 1.8;
+    // ein Synonym der Frage ist genau der Titel („shorten“ → Leerverkauf), solange die Frage keinen Titel wörtlich nennt
+    else if (!ganz && d.kt.size && words.some((w) => [...d.kt].every((t) => (W.get(w).get(t) ?? 0) >= 0.9))) s *= 1.5;
+    // nennt die Frage mehrere ganze Titel, geht der erste vor („Preisspanne bei einem Börsengang“ → Preisspanne)
+    if (erster && (d.ft === erster || d.lead === erster)) s *= 1.45;
     if (d.kind === 'Begriff') s *= 1.12;
+    if (d.ref.def != null) s *= 0.8;                             // Eintrag eines geteilten Abschnitts: Abschnitt und Begriffe gehen vor
     const tw = d.ft.split(/[^a-z0-9]+/);
     const titel = raw.some((w) => tw.some((x) => x === w || (x.startsWith(w) && w.length >= 4)))
       // Teil eines zerlegten Worts steht im Titel, ein Synonym ist genau der Titel („shorten“ → Leerverkauf) oder die
       // Frage nennt beide Teile eines zusammengesetzten Titels („Firma verkaufen“ → Firmenverkauf)
-      || words.some((w) => [...W.get(w)].some(([t, g]) => d.tt.has(t) && (g === 0.75 || (g === 0.9 && d.tt.size <= 2))))
+      || words.some((w) => [...W.get(w)].some(([t, g]) => d.tt.has(t) && (g === 0.75 || g === 0.95 || (g === 0.9 && d.tt.size <= 2))))
       || (d.tp && words.filter((w) => d.tp.has(w)).length >= 2);
     if (titel) s *= TITEL_BONUS;
     res.push({ d, s: s * (0.4 + cover), cover, titel });

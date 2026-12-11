@@ -139,9 +139,12 @@ test('Eigene Variante: Syntax, Längen, Regelnamen; Vorschau ohne Speichern; Abs
   assert.ok(pv.baustein.proben.every((p) => p.pruefung === null), JSON.stringify(pv.baustein));
   assert.ok(pv.texte.some((x) => x.text?.includes('bleibt das Bild der Gruppen gemischt')));
   assert.equal(w.eigen.length, 0);
-  // Abschalten: popWeek/text#0 wird nie mehr gewählt, wieder einschalten geht
-  const key = `${ID}/text#0`;
-  w.setAus(key, true);
+  // Abschalten: erste Alternative von popWeek/text wird nie mehr gewählt, wieder einschalten geht; der alte
+  // Index-Schlüssel wird dabei auf die stabile Kennung umgestellt
+  const key = w.migrateKey(`${ID}/text#0`);
+  assert.match(key, /^popWeek\/text~[0-9a-z]+$/);
+  w.setAus(`${ID}/text#0`, true);
+  assert.ok(w.aus.has(key));
   for (let i = 0; i < 40; i++) {
     const r = ot.render(ID, data, { day: i, key: `a${i}` });
     assert.ok(!r.spur.includes(key), 'abgeschaltete Variante gewählt');
@@ -149,7 +152,7 @@ test('Eigene Variante: Syntax, Längen, Regelnamen; Vorschau ohne Speichern; Abs
   assert.throws(() => w.setAus('fremd/text#0', true), /Ungültige Variante/);
   assert.throws(() => w.setAus(`${ID}/text`, true), /Ungültige Variante/);
   w.setAus(key, false);
-  assert.equal(w.tune(`${ID}/text`, 0), 1);
+  assert.equal(w.tune(`${ID}/text`, 0, key), 1);
 });
 
 test('Persistenz: Bausteine, Vorschläge, Abschaltungen und Bewertungen überstehen einen Neustart; Export und Import', async () => {
@@ -161,6 +164,7 @@ test('Persistenz: Bausteine, Vorschläge, Abschaltungen und Bewertungen überste
   w.learn(ID, 'Die Stimmung im Land bleibt gemischt, heißt es aus den Verbänden.', v);
   const e = w.addVariant({ zweck: ID, regel: 'lernbar', t: '[Insgesamt|Alles in allem] bleibt das Bild der Gruppen gemischt.' }, 'Adele');
   w.setAus(`${ID}/text#1`, true);
+  const k1 = w.migrateKey(`${ID}/text#1`);
   const t = g.offtext.render(ID, REGISTRY.get(ID).def.beispiel(1), { day: 1, key: 'persist' }).text;
   w.vote({ pid: 'p1', text: t, gut: false });
   g.flush(true);
@@ -171,7 +175,7 @@ test('Persistenz: Bausteine, Vorschläge, Abschaltungen und Bewertungen überste
   assert.equal(w2.eigen.length, 1);
   assert.equal(w2.eigen[0].t, e.t);
   assert.equal(w2.kand.length, 1);
-  assert.ok(w2.aus.has(`${ID}/text#1`));
+  assert.ok(w2.aus.has(k1));
   assert.ok(w2.votes.size > 0);
   assert.ok(w2.voters.has(`p1|${w.findSpur(t).h}`), 'Stimme je Text bleibt gemerkt');
   assert.equal(g2.offtext.werk, w2);
@@ -185,7 +189,7 @@ test('Persistenz: Bausteine, Vorschläge, Abschaltungen und Bewertungen überste
   assert.equal(res.neu, 1);
   assert.equal(res.uebersprungen, 2);
   assert.equal(res.fehler.length, 2);
-  assert.ok(w3.aus.has(`${ID}/text#1`));
+  assert.ok(w3.aus.has(k1));
   assert.deepEqual([...w3.votes.keys()].sort(), [...w2.votes.keys()].sort());
   assert.throws(() => w3.importData({ format: 'anders' }), /Keine Werkstatt-Datei/);
   // ersetzen: vorher leeren
@@ -213,7 +217,8 @@ test('Bewertungen: Gewichte (nie null), eine Stimme je Text, Ratenbegrenzung, Ad
   assert.ok(res.varianten > 0);
   const k = w.findSpur(r.text).k[0];
   assert.deepEqual(w.votes.get(k), [0, 1]);
-  assert.ok(w.tune(k.replace(/#\d+$/, ''), Number(k.split('#').at(-1))) < 1);
+  assert.match(k, /~[0-9a-z]+$/, 'stabile Kennung in der Spur');
+  assert.ok(w.tune('anders', 99, k) < 1);
   assert.throws(() => w.vote({ pid: 'p1', text: r.text, gut: true }), /schon bewertet/);
   // ein Satz des Textes reicht (Module kürzen oder setzen Texte zusammen)
   const first = r.text.split(/(?<=[.!?])\s+/).find((s) => s.length > 30);
@@ -253,6 +258,108 @@ test('Bewertungen: schlecht bewertete Varianten werden seltener gewählt, gut be
   w.aus.set('x/r#0', 1); w.aus.set('x/r#2', 1);
   const all = count((s, i) => w.tune(s, i));
   assert.ok(all.alpha + all.beta + all.gamma === 3000 && all.alpha > 0);
+});
+
+// ================================================================ Stabile Kennungen, Umstellung, Spuren über Neustarts
+test('Stabile Kennungen: eingefügte Alternativen verschieben Bewertungen und Abschaltungen nicht', () => {
+  const v1 = { r: ['alpha', 'beta [eins|zwei] ende', 'gamma'] };
+  const v2 = { r: ['neu davor', 'alpha', 'noch neuer', 'beta [eins|zwei] ende', 'gamma'] };
+  /** Kennung je gewähltem Text (Regel-Alternative und Alternative im Satz) */
+  const ids = (rules) => {
+    const out = new Map();
+    for (let i = 0; i < 400; i++) {
+      const s = new Session({ rules: (n) => rules[n], v: {}, rand: rng(i * 13 + 5), where: 'x' });
+      const t = s.rule('r');
+      for (const p of s.picks) out.set(p.site.includes('@') ? `${t}|inline` : t.replace(/ \S+ ende$/, ''), p.id);
+    }
+    return out;
+  };
+  const a = ids(v1), b = ids(v2);
+  for (const t of ['alpha', 'beta', 'gamma', 'beta eins ende|inline', 'beta zwei ende|inline']) {
+    assert.ok(a.get(t) && a.get(t) === b.get(t), `${t}: ${a.get(t)} / ${b.get(t)}`);
+  }
+  assert.notEqual(a.get('beta eins ende|inline'), a.get('beta zwei ende|inline'));
+  // Bewertung und Abschaltung hängen an der Kennung: auch nach dem Einfügen trifft es dieselbe Alternative
+  const w = new Werkstatt();
+  w.votes.set(a.get('alpha'), [0, 30]);
+  w.aus.set(a.get('gamma'), 1);
+  const count = (rules) => {
+    const n = {};
+    for (let i = 0; i < 2000; i++) { const t = new Session({ rules: (x) => rules[x], v: {}, rand: rng(i * 7 + 1), where: 'x', tune: (s2, j, k) => w.tune(s2, j, k) }).rule('r'); n[t.split(' ')[0]] = (n[t.split(' ')[0]] ?? 0) + 1; }
+    return n;
+  };
+  for (const rules of [v1, v2]) {
+    const n = count(rules);
+    assert.equal(n.gamma ?? 0, 0, 'abgeschaltete Variante kommt nie');
+    assert.ok((n.alpha ?? 0) < (n.beta ?? 0) * 0.6, JSON.stringify(n));
+  }
+});
+
+test('Umstellung: alte Index-Schlüssel (Regel, verschachtelt, im Satz) werden beim Laden einmal zur stabilen Kennung', () => {
+  // jede Auswahl der Maschine meldet Stelle, Index und Kennung: der alte Schlüssel muss genau auf die Kennung führen
+  const w = new Werkstatt();
+  const seen = [];
+  const ot = new OffText();
+  ot.werk = { rules: (id, n, b) => b, tune: (site, i, key) => { seen.push([site, i, key]); return 1; }, anhang: () => 0, observe: () => {} };
+  for (const id of ['popWeek', 'coach.notiz', 'mktBericht', 'pressPaper.kommentar', 'coachHilfe.antwort', 'firmWeek.aufmacher']) {
+    if (!REGISTRY.has(id)) continue;
+    for (let i = 0; i < 6; i++) ot.render(id, REGISTRY.get(id).def.beispiel(i), { day: i, key: `mig${i}`, memo: false });
+  }
+  const arten = { regel: 0, verschachtelt: 0, satz: 0 };
+  let n = 0;
+  for (const [site, i, key] of seen) {
+    if (!key || site.includes('/$') || site.includes('/+')) continue;
+    const rest = site.slice(site.indexOf('/') + 1);
+    arten[rest.includes('@') ? 'satz' : rest.includes('.') ? 'verschachtelt' : 'regel']++;
+    assert.equal(w.migrateKey(`${site}#${i}`), key, `${site}#${i}`);
+    n++;
+  }
+  assert.ok(n > 200 && arten.regel > 0 && arten.satz > 0, JSON.stringify(arten));
+  // Laden eines alten Spielstands: Schlüssel umgestellt, Stimmen gleicher Varianten zusammengezählt, einmalig
+  const [site, i, key] = seen.find(([s2]) => s2.includes('@'));
+  const alt = new Werkstatt({ v: 1, votes: { [`${site}#${i}`]: [1, 4], [key]: [2, 0], 'popWeek/gibtsnicht#3': [0, 1] }, aus: { 'popWeek/text#0': 5 } });
+  assert.deepEqual(alt.votes.get(key), [3, 4]);
+  assert.ok(alt.aus.has(alt.migrateKey('popWeek/text#0')));
+  assert.deepEqual(alt.votes.get('popWeek/gibtsnicht#3'), [0, 1], 'nicht zuzuordnen: bleibt als Rückfall');
+  assert.deepEqual(alt.migriert, { umgestellt: 2, rueckfall: 1 });
+  const snap = JSON.parse(JSON.stringify(alt.snapshot()));
+  assert.equal(snap.v, 2);
+  const wieder = new Werkstatt(snap);
+  assert.equal(wieder.migriert, undefined, 'nur einmal umgestellt');
+  assert.deepEqual(wieder.votes.get(key), [3, 4]);
+  // Rückfall: ein alter Index-Schlüssel wirkt weiter, wenn es keine Kennung gibt
+  assert.ok(alt.tune('popWeek/gibtsnicht', 3, null) < 1);
+});
+
+test('Spuren überstehen einen Neustart (die letzten Texte, kompakt); Kennung für den Daumen; markieren', () => {
+  const { ot, w } = fresh();
+  const texte = [];
+  for (let i = 0; i < 12; i++) texte.push(ot.render(ID, REGISTRY.get(ID).def.beispiel(i), { day: i, key: `neu${i}` }).text);
+  const snap = JSON.parse(JSON.stringify(w.snapshot()));
+  assert.ok(snap.sp?.k.length > 0 && snap.sp.e.length === 12);
+  assert.ok(JSON.stringify(snap.sp).length < 12 * 1500, `Spuren zu groß: ${JSON.stringify(snap.sp).length}`);
+  const w2 = new Werkstatt(snap, { cfg: () => settings.news, day: () => 3 });
+  const res = w2.vote({ pid: 'p1', text: texte[0], gut: false });
+  assert.ok(res.varianten > 0, 'Text von vor dem Neustart bewertbar');
+  const sp = w2.findSpur(texte[3]);
+  assert.deepEqual(sp.k, w.findSpur(texte[3]).k);
+  // Kennung statt Text (der Client schickt sie mit)
+  assert.equal(w2.vote({ pid: 'p2', id: sp.h, text: 'anders angezeigt', gut: true }).zweck, ID);
+  // Grenze: nur die letzten LIMITS.spurenSave Texte
+  const viele = new Werkstatt(null);
+  for (let i = 0; i < LIMITS.spurenSave + 40; i++) viele.observe({ id: ID, data: {}, ctx: { still: true }, out: { text: `Das ist der erfundene Probetext ${[...String(i)].map((c) => 'abcdefghij'[c]).join('')} für die Spuren.`, spur: [`${ID}/text~a${i}`] } });
+  assert.equal(viele.snapshot().sp.e.length, LIMITS.spurenSave);
+  // Markieren: nur Offline-Texte mit Spur, nie Modelltexte; gespeicherte Objekte bleiben unverändert
+  const box = { a: { text: texte[1], by: 'vorlage' }, b: { text: 'Ein Text ohne jede Spur in der Werkstatt, frei erfunden.', by: 'vorlage' },
+    c: { text: texte[2], by: 'ki' }, liste: [{ paras: texte[4].split(/(?<=\.)\s+/), by: 'vorlage' }], d: { text: 'Notiz vom Modell, ganz anders.', by: 'ki', markt: texte[5] } };
+  const m = w.markiere(box);
+  assert.equal(m.a.offId.text, w.findSpur(texte[1]).h);
+  assert.equal(m.b.offId, undefined);
+  assert.equal(m.c.offId, undefined);
+  assert.ok(m.liste[0].offId.paras);
+  assert.ok(m.d.offId.markt && !m.d.offId.text, 'Marktbericht der Notiz bleibt bewertbar');
+  assert.equal(box.a.offId, undefined, 'Original unverändert');
+  assert.equal(w.markiere(box, { filter: () => false }).a.offId, undefined);
 });
 
 // ================================================================ Schattenmodus und Auswertung

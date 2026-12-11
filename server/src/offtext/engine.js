@@ -146,6 +146,43 @@ export function compile(src, where = '') {
   return c;
 }
 
+// ---------------------------------------------------------------- Stabile Kennungen der Varianten (Werkstatt)
+/**
+ * Quelltext einer Alternative in fester Form (ohne Gewichte): Text, Bedingung, verschachtelte Alternativen. Grundlage der
+ * stabilen Kennung – Gewichte (auch die der Stilmarken) dürfen sich ändern, ohne dass Bewertungen verloren gehen.
+ */
+export function altSrc(a) {
+  if (typeof a === 'string') return a;
+  if (Array.isArray(a)) return `[${a.map(altSrc).join('|')}]`;
+  if (a && typeof a === 'object') return `{${typeof a.if === 'string' ? a.if : typeof a.if === 'function' ? 'fn' : ''}:${altSrc(a.t ?? '')}}`;
+  return '';
+}
+const h36 = (x) => fnv(x).toString(36);
+/**
+ * Stabile Kennung einer Variante: „Zweck/Regel~Prüfsumme“. Die Prüfsumme hängt am Text der Alternative und am Weg
+ * dorthin (Regel, umgebende Alternativen, Stelle im Satz), nicht an ihrem Index – eingefügte oder entfernte Alternativen
+ * verschieben Bewertungen und Abschaltungen also nicht. Der Weg ist selbst eine Prüfsumme (kurz, auch bei tiefer
+ * Verschachtelung); oben steht der Regelname.
+ */
+export const variantKey = (zweck, regel, h) => `${zweck}/${regel}~${h}`;
+/** Prüfsumme einer Regel-Alternative unter dem Weg pfad (Regelname bzw. Prüfsumme der umgebenden Alternative) */
+export const altHash = (pfad, a) => h36(`${pfad}\u0002${altSrc(a)}`);
+/** Prüfsumme einer Alternative im Satz ([a|b]): Weg der umgebenden Regel-Alternative, Stelle im Quelltext, Knoten */
+export const inlineHash = (pfad, pos, nodes) => h36(`${pfad}\u0003${pos}\u0003${nodeSrc(nodes)}`);
+/** Knoten in fester Form, ohne Positions-Stellen (die tragen den Index der umgebenden Alternative) */
+const nodeSrc = (nodes) => JSON.stringify(nodes, (k, v) => (k === 'site' ? undefined : v));
+// Zwischenspeicher: Liste bzw. Knoten (aus dem Korpus, stabil) → Weg → Prüfsummen der Alternativen
+const hashCache = new WeakMap();
+function hashesOf(obj, pfad, make) {
+  let m = hashCache.get(obj);
+  if (!m) { m = new Map(); hashCache.set(obj, m); }
+  let r = m.get(pfad);
+  if (!r) { r = make(); if (m.size < 64) m.set(pfad, r); }
+  return r;
+}
+/** Stelle im Quelltext aus der Positions-Stelle eines Knotens („…@45“ bzw. „…@45a“) */
+export const posOf = (site) => String(site).slice(String(site).lastIndexOf('@') + 1);
+
 // ---------------------------------------------------------------- Bedingungen
 /** Bedingung prüfen: Funktion(v) oder Text 'a & !b | c' (UND bindet stärker als ODER); Vergleiche 'x>=3' und 'art=="einigung"' erlaubt */
 export function cond(c, v) {
@@ -317,6 +354,7 @@ export class Session {
     // Werkstatt-Haken (werkstatt.js): tune(stelle, i) → Gewichtsfaktor einer Alternative (0 = abgeschaltet, sonst > 0)
     this.tune = tune;
     this.picks = [];
+    this.cur = null;   // umgebende Regel-Alternative {regel, pfad} (stabile Kennungen der Alternativen im Satz)
     this.depth = 0;
     this.missing = [];
     this.derived = [];
@@ -350,22 +388,28 @@ export class Session {
     const alts = this.rules(name);
     if (!alts) { this.missing.push(name); return `<${name}>`; }
     if (++this.depth > 40) throw new Error(`offtext: Regel zu tief verschachtelt (${name})`);
-    try { return this.choose(alts, `${this.where}/${name}`); } finally { this.depth--; }
+    try { return this.choose(alts, `${this.where}/${name}`, { regel: name, pfad: name }); } finally { this.depth--; }
   }
   /** Alternative aus einer Regel wählen (Bedingungen, Gewichte, Gedächtnis) und rendern */
-  choose(alts, siteKey) {
+  choose(alts, siteKey, ort = null) {
     const list = Array.isArray(alts) ? alts : [alts];
     const ok = [];
+    // ort: {regel, pfad} – Weg zur Liste; je Alternative eine stabile Kennung (variantKey) aus ihrem Text
+    const hs = ort ? hashesOf(list, ort.pfad, () => list.map((a) => altHash(ort.pfad, a))) : null;
+    const key = (i) => (hs ? { pfad: hs[i], id: variantKey(this.where, ort.regel, hs[i]) } : {});
     list.forEach((a, i) => {
-      if (a && typeof a === 'object' && !Array.isArray(a)) { if (cond(a.if, this.v)) ok.push({ i, w: a.w ?? 1, t: a.t }); }
-      else ok.push({ i, w: 1, t: a });
+      if (a && typeof a === 'object' && !Array.isArray(a)) { if (cond(a.if, this.v)) ok.push({ i, w: a.w ?? 1, t: a.t, ...key(i) }); }
+      else ok.push({ i, w: 1, t: a, ...key(i) });
     });
     if (!ok.length) return '';
     const idx = this.#weighted(ok, siteKey, (x) => (typeof x.t === 'string' ? compile(x.t, `${siteKey}.${x.i}`) : null));
     const pick = ok[idx];
-    this.#note(siteKey, pick.i, list.length);
-    if (Array.isArray(pick.t)) return this.choose(pick.t, `${siteKey}.${pick.i}`);
-    return this.seq(compile(pick.t, `${siteKey}.${pick.i}`));
+    this.#note(siteKey, pick.i, list.length, pick.id);
+    const next = ort ? { regel: ort.regel, pfad: pick.pfad } : null;
+    if (Array.isArray(pick.t)) return this.choose(pick.t, `${siteKey}.${pick.i}`, next);
+    const prev = this.cur;
+    this.cur = next;
+    try { return this.seq(compile(pick.t, `${siteKey}.${pick.i}`)); } finally { this.cur = prev; }
   }
   #weighted(ok, site, nodesOf = null) {
     if (ok.length === 1) return 0;
@@ -373,7 +417,7 @@ export class Session {
     const pending = this.picks.filter((p) => p.site === site).map((p) => p.i);
     const used = new Set([...recent, ...pending]);
     // Werkstatt: Faktor je Alternative (Bewertungen, abgeschaltet = 0); sind alle abgeschaltet, gilt keiner
-    const fac = this.tune ? ok.map((x) => { const f = Number(this.tune(site, x.i)); return Number.isFinite(f) && f >= 0 ? f : 1; }) : null;
+    const fac = this.tune ? ok.map((x) => { const f = Number(this.tune(site, x.i, x.id)); return Number.isFinite(f) && f >= 0 ? f : 1; }) : null;
     const live = !fac || fac.some((f) => f > 0);
     const f = (j) => (fac && live ? fac[j] : 1);
     let pool = ok.map((x, j) => ({ j, w: used.has(x.i) ? 0 : Math.max(0, x.w) * f(j) }));
@@ -398,9 +442,9 @@ export class Session {
     for (const x of pool) { r -= x.w; if (r < 0) return x.j; }
     return pool.filter((x) => x.w > 0).at(-1).j;
   }
-  #note(site, i, n) {
+  #note(site, i, n, id = null) {
     if (n < 2) return;
-    this.picks.push({ site, i, keep: Math.max(1, Math.min(12, Math.floor((n - 1) * this.avoid) || 1)) });
+    this.picks.push({ site, i, keep: Math.max(1, Math.min(12, Math.floor((n - 1) * this.avoid) || 1)), ...(id ? { id } : {}) });
   }
   seq(nodes) {
     let out = '';
@@ -432,9 +476,11 @@ export class Session {
       case 's': return this.slot(nd);
       case 'a': {
         const site = nd.site;
-        const ok = nd.alts.map((a, i) => ({ i, w: 1, t: a }));
+        const c = this.cur;
+        const hs = c ? hashesOf(nd, c.pfad, () => nd.alts.map((a) => inlineHash(c.pfad, posOf(site), a))) : null;
+        const ok = nd.alts.map((a, i) => ({ i, w: 1, t: a, ...(hs ? { id: variantKey(this.where, c.regel, hs[i]) } : {}) }));
         const j = this.#weighted(ok, site, (x) => x.t);
-        this.#note(site, j, ok.length);
+        this.#note(site, j, ok.length, ok[j].id);
         return this.seq(nd.alts[j]);
       }
       case 'o': {

@@ -66,13 +66,16 @@ export function installWerkstatt(app, ctx) {
     return { ...r, uebersicht: W().overview() };
   }));
 
-  // Spieler: Daumen hoch/runter für Texte ohne Sprachmodell (Presse, Berichte, Coach-Notiz); abschaltbar
+  // Spieler: Daumen hoch/runter für Texte ohne Sprachmodell (Zeitung, Firmenmitteilungen, Coach, Hilfe-Chat, Berichte,
+  // Politik …); abschaltbar
   app.post('/api/texte/bewertung', auth, wrap((req) => {
     if (settings.news.offRatePlayers === false) throw new Error('Bewertungen sind abgeschaltet');
     const b = req.body ?? {};
     const text = str(b.text, 4000);
-    if (text.trim().length < 12) throw new Error('Text fehlt');
-    const r = W().vote({ pid: req.player.id, text, gut: b.gut });
+    // id: Kennung des Textes (offId aus der Antwort des Servers); ohne sie wird der Text selbst gesucht
+    const id = b.id == null ? null : str(b.id, 12);
+    if (text.trim().length < 12 && !id) throw new Error('Text fehlt');
+    const r = W().vote({ pid: req.player.id, text, id, gut: b.gut });
     return { ok: true, varianten: r.varianten };
   }));
 }

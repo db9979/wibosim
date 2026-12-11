@@ -52,7 +52,7 @@ export function timeVars(now, tz = 'Europe/Berlin') {
 
 // Werkstatt (werkstatt.js, optional): zusätzliche Alternativen aus der Werkstatt (eigene und gelernte Bausteine),
 // Gewichtsfaktoren aus Bewertungen, abgeschaltete Varianten, Spur der gewählten Alternativen und Beobachtung der Texte.
-// Schnittstelle: rules(id, name, base) → Alternativen · tune(stelle, i) → Faktor · anhang(id, def) → Prozent für '<lernbar>' am Ende ·
+// Schnittstelle: rules(id, name, base) → Alternativen · tune(stelle, i, kennung) → Faktor · anhang(id, def) → Prozent für '<lernbar>' am Ende ·
 // observe({id, data, ctx, out, v, picks} | {id, fail, ctx}). OffText.werk gilt vor der gemeinsamen (setWerk).
 let WERK = null;
 export function setWerk(w) { WERK = w ?? null; }
@@ -94,7 +94,7 @@ export class OffText {
     // Stilmarken nach der Figur gewichten (kontext.js); die Länge der Liste bleibt, Werkstatt-Bausteine hängen dahinter
     const baseRule = (name) => stilAlts(def.rules?.[name] ?? area.regeln?.[name] ?? SHARED[name] ?? (name === 'lernbar' ? LERNBAR : undefined), stil);
     const rules = wk ? (name) => wk.rules(id, name, baseRule(name)) : baseRule;
-    const tune = wk ? (site, i) => wk.tune(site, i) : null;
+    const tune = wk ? (site, i, key) => wk.tune(site, i, key) : null;
     const st = memo ? (this.st[id] ??= { n: 0, rep: 0, sim: 0, extra: 0, fail: 0, issues: {}, at: 0 }) : null;
     const [min, max] = def.len ?? [0, 0];
     const tries = Math.max(1, ctx.tries ?? def.tries ?? TRIES);
@@ -161,7 +161,8 @@ export class OffText {
     }
     const res = { ...best.out, ...(def.ausgabe ? def.ausgabe(best.s.v) : {}), ...(data?.kx?.autor ? { autor: data.kx.autor.byline } : {}), by: 'offline' };
     // Spur: gewählte Alternativen (Stelle#Index) – nicht aufzählbar, landet also nie im Spielstand oder beim Client
-    Object.defineProperty(res, 'spur', { value: best.s.picks.filter((p) => !p.o).map((p) => `${p.site}#${p.i}`), enumerable: false });
+    // (stabile Kennung „Zweck/Regel~Prüfsumme“, sonst Stelle#Index)
+    Object.defineProperty(res, 'spur', { value: best.s.picks.filter((p) => !p.o).map((p) => p.id ?? `${p.site}#${p.i}`), enumerable: false });
     try { wk?.observe?.({ id, data, ctx, out: res, v: best.s.v, memo: !!memo }); } catch { /* Werkstatt darf nie stören */ }
     return res;
   }

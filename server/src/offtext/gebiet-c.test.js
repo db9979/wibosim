@@ -8,6 +8,7 @@ import { checkPurpose, ZIEL } from '../../scripts/offtext-check.mjs';
 import { strukturOk, strukturZiel, strukturText } from './struktur.js';
 import { hilfeSuche, hilfeTrifft, auszug, naechsteThemen } from './corpus/c-spieler/hilfe.js';
 import { HILFE_FRAGEN, HILFE_FREMD } from './corpus/c-spieler/hilfe-fragen.js';
+import { TERMS } from '../../public/js/helptext.js';
 import { anlassVon } from './corpus/c-spieler/presse.js';
 import { FORBID } from './corpus/c-spieler/forbid.js';
 
@@ -70,6 +71,16 @@ test('Hilfe-Chat offline: Trefferquote über typische Spielerfragen (≥ 97 % un
   assert.ok(geprueft / treffer >= 0.95, `Offline-Antwort besteht die Prüfung nur bei ${geprueft}/${treffer}: ${ohne.join('; ')}`);
 });
 
+test('Hilfe-Chat offline: Glossar der Hebelprodukte ohne Formeln (die Offline-Antwort zitiert ganze Sätze)', () => {
+  for (const term of ['Turbo', 'Innerer Wert (Optionsschein)', 'Finanzierungskosten']) {
+    const t = TERMS[term];
+    for (const f of ['short', 'long', 'example', 'effect']) assert.ok(!/[×÷=≈]|\(\s*(Kurs|Basispreis|Leitzins|\d)[^)]*[−+-]/.test(t[f] ?? ''), `${term}.${f}: ${t[f]}`);
+  }
+  const h = hilfeSuche('Was sind Finanzierungskosten bei Turbos?', 1)[0];
+  assert.equal(h.title, 'Finanzierungskosten');
+  assert.ok(/Leitzins/.test(auszug('Was sind Finanzierungskosten bei Turbos?', h)), 'Auszug nennt die Regel in Worten');
+});
+
 test('Hilfe-Chat offline: Fragen ohne Spielbezug werden abgelehnt', () => {
   assert.ok(HILFE_FREMD.length >= 15);
   for (const q of HILFE_FREMD) assert.equal(hilfeTrifft(hilfeSuche(q, 5)), false, q);
@@ -88,6 +99,10 @@ test('Hilfe-Chat offline: Normalisierung, Synonyme, Auszug statt ganzer Blöcke,
     assert.equal(hilfeTrifft(hilfeSuche(q, 5)), false, q);
   }
   assert.equal(naechsteThemen('Quxolumbrien').length, 3);
+  // lange Handbuchabschnitte mit Begriffsliste sind in Unterabschnitte geteilt; Wendungen („über Nacht“) führen zum Begriff
+  assert.ok(hilfeSuche('Welche Seiten zeigt der Infomonitor?', 3).some((x) => /^Infomonitor \(E-Ink\): Seiten$/.test(x.title)), 'Infomonitor: Seiten');
+  assert.equal(hilfeSuche('Was kostet mich ein Turbo über Nacht?', 1)[0]?.title, 'Finanzierungskosten');
+  assert.equal(hilfeSuche('Kann der Infomonitor die Zeitung anzeigen?', 1)[0]?.title, 'Infomonitor (E-Ink): Seiten: Zeitung lesen');
   const ot = new OffText();
   const none = ot.render('coachHilfe.keinTreffer', { themen: ['Stop-Loss', 'Margin', 'Battle'] }, { day: 1, now: T0 });
   assert.match(none.text, /nichts Passendes/);

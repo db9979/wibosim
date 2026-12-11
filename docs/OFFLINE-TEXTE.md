@@ -365,20 +365,51 @@ zusammengeschrieben; zusammengesetzte Wörter, die in der Hilfe nicht vorkommen,
 („Bevölkerungsstimmung“, „Weizenpreis“, „Saisonthemen“), zusammengesetzte Glossartitel zählen auch für ihre Teile
 („Firma verkaufen“ → Firmenverkauf); Synonyme (Short/Leerverkauf, KO/Knock-out/Turbo, Stopp/Stop-Loss, Kosten/Gebühr,
 HV, IPO/Börsengang, Spin-off/Abspaltung, Reverse Split/Zusammenlegung, Herabstufung/Rating, Level/Stufe,
-Duell/Battle, Bitcoin/Krypto, Tagebuch/Journal …). Ein Titelwort in der Frage hebt die Stelle leicht an. Antwort: 2–4
+Duell/Battle, Bitcoin/Krypto, Tagebuch/Journal, Halte-/Zinskosten → Finanzierungskosten …). Ein Titelwort in der
+Frage hebt die Stelle leicht an.
+
+Seit der Überarbeitung zusätzlich:
+- **Lange Handbuchabschnitte werden geteilt**: Hat ein Abschnitt mindestens sechs Begriffserklärungen und mehr als 2000
+  Zeichen (Infomonitor „Seiten“, Hebelprodukte …), bekommt jede Erklärung eine eigene Stelle mit dem Titel
+  `Abschnitt: Überschrift: Begriff` („Infomonitor (E-Ink): Seiten: Zeitung lesen“); der Abschnitt selbst behält Überschrift,
+  Fließtext und die Namen der Begriffe. Die Teilstellen zählen etwas weniger (× 0,8), damit eine passende ganze Stelle
+  vorgeht. So verliert ein langer Abschnitt nicht mehr wegen seiner Länge gegen kurze.
+- **Wendungen** (`WENDUNG` in hilfe.js): feste Redewendungen, die mehrere Wörter brauchen, zeigen auf einen Titel –
+  „Turbo über Nacht/halten/täglich“ → Finanzierungskosten, „Schwelle wandert“ → Finanzierungskosten, „bei fallenden
+  Kursen“ → Leerverkauf/Put, „zwangsweise verkauft“ → Nachschuss/Margin, „erste Aktie“ → erste Order, „Gesetz durchs
+  Parlament“ → Weg eines Gesetzes, „Firmware aufspielen“, „Infomonitor nachts“ → Nachtruhe, „wie oft aktualisiert“,
+  „innerer Wert eines Optionsscheins“, „Optionsschein vor Quartalszahlen“ → Ereignisaufschlag. Sie wirken wie ein
+  starkes Titelwort (Gewicht 0,95), nicht als Zwang.
+- Gewichtung: die Titelwörter eines Glossarbegriffs (bzw. der letzte Titelteil einer Teilstelle) heben die Stelle, wenn
+  die Frage sie ganz enthält (× 1,8 über eine Wendung, × 1,5 über Synonyme, solange kein anderer voller Titel in der
+  Frage steht); der zuerst genannte volle Titel in der Frage zählt × 1,45. Neue Füllwörter („zwischen“, „angezeigt“ …),
+  „Zeitung/Zeitungen“ als fester Stamm.
+- Das Glossar (`public/js/helptext.js`) erklärt Turbo, Innerer Wert (Optionsschein) und Finanzierungskosten in Sätzen
+  statt Formeln (abgeglichen mit `derivatives.js`: Long-Schwelle steigt täglich um Leitzins plus 3 Prozentpunkte, auf
+  die Handelstage des Jahres verteilt; Short-Schwelle sinkt um 3 Prozentpunkte minus Leitzins, ab 3 % Leitzins bleibt sie
+  stehen; Briefkurs eines Optionsscheins nie unter dem inneren Wert). `gebiet-c.test.js` prüft, dass in diesen Texten
+  keine Formel mehr steht.
+
+Antwort: 2–4
 passende Sätze der besten Stelle (lange Sätze am Komma gekürzt; Sätze, die schon allein die Prüfung reißen – echte
 Produktnamen in Anleitungen, Formeln –, bleiben weg, solange genug andere übrig sind), Verweis auf die Hilfeseite und
 verwandte Stellen, bei passendem Thema ein Satz zum Spielstand (Margin-Auslastung und Kaufkraft, offene/bedingte
 Orders, Stufe und XP, Depot). Schwellen in `hilfeTrifft`: passt nichts, ehrliche Absage („nichts Passendes“) mit den
-nächstliegenden Themen. Trefferquote mit 233 typischen Fragen aus allen Bereichen (Handeln, Instrumente,
+nächstliegenden Themen. Trefferquote mit 252 typischen Fragen aus allen Bereichen (Handeln, Instrumente,
 Kapitalmaßnahmen, Wirtschaft und Politik, Spielerfirma, Wettbewerb, Soziales, Werkzeuge und Infomonitor, dazu
-umgangssprachliche Fragen; `corpus/c-spieler/hilfe-fragen.js`): 231/233 (99,1 %) unter den ersten drei Quellen,
-216/233 (92,7 %) als bester Treffer (vorher mit derselben Liste 200/233 und 178/233); die Offline-Antwort
-(`coachHilfe.antwort`) besteht bei allen 233 Treffern die Prüfung (vorher 210/214). Neue Glossarbegriffe dafür:
-Aktiensplit, Zusammenlegung, Fusion, Erfolge, Posteingang, Direktnachricht, Fehler melden. 19 Fragen ohne Spielbezug
-(`HILFE_FREMD`: „Wie koche ich Nudeln?“, „Wie viele Beine hat eine Spinne?“ …) werden abgelehnt. Offen: „Welche Seiten
-zeigt der Infomonitor?“ (der Handbuchabschnitt „Seiten“ ist sehr lang und verliert gegen kürzere Abschnitte) und „Was
-kostet mich ein Turbo über Nacht?“ (Finanzierungskosten nicht unter den ersten drei).
+umgangssprachliche Fragen und 19 Fragen zu den Seiten des Infomonitors und zu Hebelprodukten;
+`corpus/c-spieler/hilfe-fragen.js`): **252/252 (100 %) unter den ersten drei Quellen, 247/252 (98,0 %) als bester
+Treffer**. Zum Vergleich: der Stand davor schaffte mit der alten Liste (233 Fragen) 231/233 (99,1 %) und 216/233
+(92,7 %), mit der neuen Liste 245/252 (97,2 %) und 226/252 (89,7 %). Die beiden früheren Ausreißer „Welche Seiten zeigt
+der Infomonitor?“ (jetzt Abschnitt „Seiten“ unter den ersten drei) und „Was kostet mich ein Turbo über Nacht?“ (jetzt
+Finanzierungskosten als bester Treffer) sind gelöst und in `gebiet-c.test.js` festgehalten. Nur unter den ersten drei,
+nicht vorn: „Wird meine Dividende versteuert?“, „Wie finanziere ich meine Firma vor dem Börsengang?“, „Wie installiere
+ich die App auf dem iPhone?“, „Wie bekomme ich die Rangliste auf den Infomonitor?“, „Darf ich Hebelprodukte im
+Clan-Fonds kaufen?“. Die Offline-Antwort (`coachHilfe.antwort`) besteht bei allen Treffern die Prüfung außer zwei
+Handbuchstellen, deren Text schon allein reißt (Datenquellen Energielage, Kursalarme); dort antwortet coach.js mit der
+schlichten Form. Neue Glossarbegriffe der ersten Runde: Aktiensplit, Zusammenlegung, Fusion, Erfolge, Posteingang,
+Direktnachricht, Fehler melden. 19 Fragen ohne Spielbezug (`HILFE_FREMD`: „Wie koche ich Nudeln?“, „Wie viele Beine hat
+eine Spinne?“ …) werden weiter abgelehnt.
 
 Varianz (500 Texte, Beispieldaten aus `beispiel()`; die alten Vorlagen hatten je Fall genau eine Fassung). Alle Zwecke
 erreichen die Zielwerte: ≥ 90 % verschiedene Sätze, 0 Wiederholungen in Folge, 0 Ausfälle, 0 Prüfungsfehler.
@@ -638,11 +669,25 @@ Die **Text-Werkstatt** (Admin → „Text-Werkstatt“, `server/src/offtext/werk
 Oberfläche `public/js/adminwerk.js`) ist die Qualitätsschleife des Offline-Bestands: Bausteine ergänzen, aus
 Modelltexten lernen, Varianten bewerten oder abschalten und offline gegen Sprachmodell vergleichen.
 
+**Stabile Kennungen der Varianten.** Bewertungen und Abschaltungen hängen nicht mehr an der Position einer
+Alternative, sondern an einer Prüfsumme ihres Quelltexts: `Zweck/Regel~Prüfsumme` (FNV-Prüfsumme, Basis 36, gebildet
+aus dem Regelnamen, dem Pfad der umschließenden Alternativen und dem Text der Alternative; bei Alternativen im Satz
+`[a|b]` zusätzlich deren Position in der Alternative). Wird im Korpus eine Alternative eingefügt, gelöscht oder
+umgestellt, behalten alle anderen ihre Kennung und ihre Bewertung; nur die geänderte Alternative bekommt eine neue.
+Die Maschine (`engine.js`: `variantKey`, `altHash`, `inlineHash`) übergibt die Kennung an `tune()` und in die Spur. Der
+alte Schlüssel `Zweck/Stelle#i` bleibt als Rückfall: `tune()` fragt zuerst die Kennung, dann den Index-Schlüssel.
+
+**Umstellung.** Ein Spielstand ohne `v: 2` im Meta-Eintrag `offwerk` wird beim Laden einmal umgestellt: jeder alte
+Schlüssel in Bewertungen und Abschaltungen wird über den aktuellen Korpus (`migrateKey`: Regel-Alternativen, verschachtelte
+Alternativen, Alternativen im Satz) auf die stabile Kennung abgebildet; Stimmen für dieselbe Kennung werden addiert.
+Schlüssel, die sich nicht mehr finden lassen (Regel gelöscht), bleiben als Index-Schlüssel stehen und wirken weiter.
+Das Ergebnis steht in `werkstatt.migriert` (`{umgestellt, rueckfall}`); danach wird mit `v: 2` gespeichert.
+
 **Wo die Änderungen liegen.** Nichts davon ändert den Repo-Korpus. Eigene und freigegebene Bausteine, Abschaltungen,
 Bewertungen, Lern-Vorschläge, Schattenpaare und die Auswertung liegen im Spielstand (Meta-Eintrag `offwerk`) und
-überstehen Neustarts. „Export (JSON)“ liefert `{format: 'wibosim-offtext-werkstatt', formatVersion: 1, bausteine
-[{zweck, regel, t, w, quelle}], aus [Stelle#i], bewertungen {Stelle#i: [hoch, runter]}}`; „Import …“ liest so eine Datei
-wieder ein (ergänzen oder ersetzen; jeder Baustein wird wie beim Anlegen geprüft, ungültige werden mit Grund
+überstehen Neustarts. „Export (JSON)“ liefert `{format: 'wibosim-offtext-werkstatt', formatVersion: 2, bausteine
+[{zweck, regel, t, w, quelle}], aus [Kennung], bewertungen {Kennung: [hoch, runter]}}`; „Import …“ liest so eine Datei
+(auch Version 1 mit alten Index-Schlüsseln, die beim Einlesen umgestellt werden) wieder ein (ergänzen oder ersetzen; jeder Baustein wird wie beim Anlegen geprüft, ungültige werden mit Grund
 übersprungen). Gute Bausteine wandern so später von Hand in den Korpus.
 
 ### Haken in der Maschine
@@ -652,9 +697,12 @@ wieder ein (ergänzen oder ersetzen; jeder Baustein wird wie beim Anlegen geprü
   bleiben gleich); `tune(stelle, i)` – Gewichtsfaktor je Alternative (Session-Option `tune`, engine.js); `anhang(id,
   def)` – Wahrscheinlichkeit, mit der `<lernbar>` an den Text gehängt wird; `observe(…)` nach jedem Text.
 - **Spur**: Jedes Ergebnis von `render()` trägt die gewählten Alternativen als nicht aufzählbares Feld `spur`
-  (`['popWeek/text#3', 'popWeek/einstieg.5@24#1', …]`, ohne optionale Teile). Es landet nie im Spielstand oder beim
-  Client; die Werkstatt merkt sich die Spur je Text (und je Satz) im Speicher (höchstens 6000 Einträge) – darüber
-  finden Bewertungen ihre Varianten. Nach einem Neustart sind ältere Texte nicht mehr bewertbar.
+  (stabile Kennungen wie `popWeek/text~1x9k2a`, ohne optionale Teile). Es landet nie beim Client; die Werkstatt merkt
+  sich die Spur je Text (und je Satz) im Speicher (höchstens 6000 Einträge) – darüber finden Bewertungen ihre Varianten.
+  Die **letzten 300 Spuren** speichert sie kompakt im Meta-Eintrag (`sp: {k: [Kennungen], e: [[Texthash, Zeit,
+  [Index in k], [Satzhashes]]]}`, höchstens 4000 verschiedene Kennungen), damit Texte, die vor einem Neustart
+  ausgeliefert wurden (Zeitung, Wochenbrief), danach noch bewertbar sind. Ältere fallen nach dem Prinzip „zuletzt
+  benutzt“ heraus.
 - **Stelle `<lernbar>`**: Leere Regel, die jeder Zweck nutzen darf. Hat ein Zweck freigegebene Lern-Bausteine und keine
   eigene Stelle `<lernbar>` im Korpus, hängt die Maschine sie mit 35 % als Schlusssatz an (`[?35:<lernbar>]`). Die
   Prüfung des ganzen Textes gilt wie immer (Länge, Zahlen, Namen) – sonst nimmt die Maschine einen anderen Versuch.
@@ -692,14 +740,26 @@ Bedarf mit `[?krise:…]` absichern.
   sonst Beispieldaten), jeweils mit Prüfergebnis, und ganze Texte, in denen die Regel nur diesen Baustein hat.
 - Speichern und Freigeben verlangen, dass der Baustein allein die Prüfung des Zwecks besteht (dazu immer das
   Beratungsverbot). Grenzen: 400 Bausteine, 60 je Zweck.
-- **Abschalten** einzelner Varianten (Regel-Alternativen und Alternativen im Satz) über ihre Stelle `Zweck/Regel#i`:
+- **Abschalten** einzelner Varianten (Regel-Alternativen und Alternativen im Satz) über ihre Kennung
+  `Zweck/Regel~Prüfsumme` (ein alter Schlüssel `Zweck/Regel#i` wird umgestellt):
   Gewicht 0. Sind alle Alternativen einer Stelle abgeschaltet, gilt keine Abschaltung (der Text bleibt möglich).
 
 ### Bewertungen
 
 - Admin (Vorschau) und – abschaltbar über `offRatePlayers` (Standard an) – Spieler bewerten Texte ohne Sprachmodell mit
-  Daumen hoch/runter: Coach-Tagesnotiz, Stimmungsbericht der Woche, Firmenmitteilungen (`public/js/textrate.js`, klein
-  neben dem Text, nur angemeldet und nicht bei Modelltexten).
+  Daumen hoch/runter (`public/js/textrate.js`, klein rechts unter dem Text, nur angemeldet, nur bei eingeschalteter
+  Bewertung und nie bei Modelltexten). Orte: Zeitung (Aufmacher, Artikel, Marktseite, Kommentare, Firmen der Woche,
+  Feuilleton, Pressemeldungen der Nachrichten), Pressemitteilungen und Ad-hoc-Meldungen der Firmen, Coach (Tagesnotiz,
+  Marktbericht, Antworten des Hilfe-Chats, Antworten auf Fragen und „Erklären“), Wochenbrief im Posteingang,
+  Erklärung im Trade-Tagebuch, Stimmungsbericht der Woche, Lagebild und Reden im Parlament bzw. auf der Bühne.
+- **Markierung bei der Auslieferung**: `werkstatt.markiereFuer(obj, {filter})` hängt in `server/actions.js` (Aktionen
+  `coach`, `coachAsk`, `coachHelp`, `coachResult`, `tradeJournal`, `paper`, `npcPress`, `briefing`, `parliament`,
+  `government`, `population`, `inbox` nur für Wochenbriefe) und in den Pushes von polai.js/government.js an jedes Objekt
+  mit Offline-Text ein Feld `offId: {text|paras|markt|explain: Kennung}` – den Hash des Textes, unter dem die Spur liegt.
+  Das geschieht als Kopie (der Spielstand bleibt unverändert), nur für angemeldete Spieler und nicht bei
+  `offRatePlayers: false`; Modelltexte (`by: 'ki'`, `ki: true`) bekommen keine Kennung. Der Client zeigt die Daumen nur,
+  wo `offId` gesetzt ist, und schickt `{id, text, gut}`; die Stimme sucht zuerst die Spur zur Kennung, dann wie bisher
+  zum Text.
 - Eine Stimme je Text und Person; Spieler höchstens 20 Bewertungen je Stunde; Admin-Stimmen zählen dreifach.
 - Jede Stimme gilt für alle Varianten der Spur. Faktor `(hoch + 3) / (runter + 3)`, begrenzt auf 0,3 … 1,6: schlecht
   bewertete Varianten kommen seltener, gut bewertete etwas öfter, ganz weg nur durch Abschalten.
@@ -726,7 +786,8 @@ davor), Wiederholungen in Folge, Ausfälle, Prüffehler, Länge. Der Server bloc
   Varianzziel).
 
 Tests: `src/offtext/werkstatt.test.js` (Lernen, Freigabe/Abschalten, Persistenz, Export/Import, Bewertungen,
-Schattenmodus, Auswertung, Worker) und `src/werkroutes.test.js` (Routen nur für Admins, Eingabeprüfung,
+Schattenmodus, Auswertung, Worker; stabile Kennungen beim Einfügen einer Alternative, einmalige Umstellung alter
+Schlüssel, Spuren über einen Neustart, Markierung) und `src/werkroutes.test.js` (Routen nur für Admins, Eingabeprüfung,
 Spielerbewertung).
 
 ## 12. Kontext: Gedächtnis, Figuren, Stimmung, Lokales
