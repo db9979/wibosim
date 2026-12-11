@@ -44,9 +44,9 @@ function moreHtml(more) {
 }
 
 /** Regierungserklärung (Karte „Regierung“) */
-export function declarationHtml(decl) {
+export function declarationHtml(decl, { open = true } = {}) {
   if (!decl?.text) return '';
-  return `<details class="stage-decl" open><summary>${icon('parliament', { size: 16 })} <b>Regierungserklärung</b></summary>${speechHtml(decl, { cls: 'flat' })}</details>`;
+  return `<details class="stage-decl"${open ? ' open' : ''}><summary>${icon('parliament', { size: 16 })} <b>Regierungserklärung</b></summary>${speechHtml(decl, { cls: 'flat' })}</details>`;
 }
 
 /** Wahlkampfaussagen der Spitzenkandidaten */

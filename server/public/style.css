@@ -6879,3 +6879,114 @@ ul.dp-olist { list-style: none; margin: 0; padding: 0; }
   .dp-or > .btn { grid-column: 3; grid-row: 1; }
 }
 #v-depot .dp-pos > .body > .empty-art { padding: 12px 14px; }
+
+/* ================================================================ Politik (#v-parlament) aufgeräumt
+   Kopf mit Kennzahlen wie in „Mein Tag“ (.td-kpi, hier als Knöpfe in die Reiter), einheitliche Kartenköpfe (.ch-t),
+   gekürzte Listen (.td-more), Nebensächliches als .tm-fold; am Handy einspaltig, ohne Querscrollen, Tippziele ≥ 32 px */
+body[data-view="parlament"] #unlViewBar .unl-watch { display: none; }   /* doppelt zum Hinweistext darüber */
+#v-parlament .pl { display: flex; flex-direction: column; gap: 10px; }
+#v-parlament .pl .card { scroll-margin-top: 72px; }
+#v-parlament .pl .card-h { flex-wrap: wrap; row-gap: 6px; justify-content: flex-start; }
+#v-parlament .pl .card-h .ch-t { flex: 0 1 auto; overflow-wrap: normal; }
+#v-parlament .pl .card-h > .muted.small, #v-parlament .pl .card-h > .badge-s { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 600; }
+.pl-head { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
+.pl-head:empty { display: none; }
+.pl-k { font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.pl-k:hover, .pl-k:focus-visible { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.pl-k.cur { box-shadow: inset 0 -2px 0 var(--accent); }
+.pl-k > b small { color: var(--muted); }
+.pl-k > span b { color: var(--text); font-weight: 600; }
+.pl-k.urgent > span b { color: var(--gold); }
+.pl-none { margin: 2px 0; }
+/* Abstimmung */
+.pl-vote .bill-title { margin: 2px 0 6px; }
+.pl-vote-meta { margin: 0; }
+.pl-vote-cd { font-variant-numeric: tabular-nums; }
+.pl-vgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 8px; margin-top: 8px; }
+.pl-vk { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 12px; border-radius: var(--r-md); background: var(--panel2); border: 1px solid var(--line); }
+.pl-vk > .h4 { margin: 0; }
+.pl-vk p { margin: 0; }
+.pl-vk .votebar { margin: 6px 0 4px; }
+.pl-big { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.pl-vote .vote-btns { margin-top: 10px; }
+.pl-vote .vote-btns .btn { min-height: 40px; }
+.pl-depot { margin: 4px 0 2px; padding: 6px 10px; border-radius: var(--r-md); border: 1px solid color-mix(in srgb, var(--gold) 40%, var(--line)); background: color-mix(in srgb, var(--gold) 7%, transparent); }
+.pl-folds { margin-top: 8px; }
+.pl-folds > .pai-report { border-top: 1px solid var(--row-line); padding: 0; margin: 0; }
+.pl-folds > .pai-report > summary { min-height: 32px; padding: 7px 0; font-size: 13px; font-weight: 600; color: inherit; display: flex; align-items: center; gap: 6px; }
+.pl-folds > .pai-report[open] > .pai-report-t { margin-bottom: 10px; }
+.pl-debate .stage-debate { margin-top: 0; }
+#v-parlament .pipe .tm-fold { margin-top: 6px; }
+#v-parlament .pipe-list + .tm-fold { margin-top: 8px; }
+#v-parlament .pl-laws li { display: flex; gap: 6px; align-items: baseline; padding: 3px 0; }
+/* Letzte Entscheidungen */
+.pl-hist .pl-ht { font-weight: 600; }
+.pl-hist td { vertical-align: top; }
+.pl-hist .pl-when { white-space: nowrap; color: var(--muted); font-size: 13px; }
+/* Bevölkerung */
+.pl-groups li { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(60px, 1fr) minmax(0, 1fr); gap: 4px 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--row-line); }
+.pl-groups li:last-child { border-bottom: 0; }
+.pl-gn { min-width: 0; }
+.pl-gm { text-align: right; font-size: 13px; white-space: nowrap; }
+.pl-gm b { font-size: var(--fs-md); }
+.pl-why li { padding: 4px 0; }
+.pl-why p { margin: 2px 0 0; }
+#v-parlament :is(ul.pl-evs, ul.pl-groups, ul.pl-why, ul.pl-laws) { list-style: none; padding-left: 0; margin: 0; }
+.pl-evs > li + li { border-top: 1px dashed var(--row-line); }
+.pl-evs .tm-fold { border-top: 0; }
+.pl-evs .tm-fold > summary { font-weight: 500; font-size: 13.5px; }
+.pl-ev0 { margin: 0; padding: 7px 0; font-size: 13.5px; }
+.pl-evt { font-weight: 600; }
+#plEvents .td-more, #plHist .td-more, #plLobby .td-more { border-radius: 0; }
+#plEvents .td-more { margin-bottom: 6px; }
+/* Parteien & Wahl */
+#v-parlament .pai-progs { list-style: none; padding-left: 0; }
+#v-parlament .pai-progs > li { list-style: none; }
+#v-parlament .pai-progs > li + li { border-top: 1px solid var(--row-line); }
+#v-parlament .pai-progs summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; list-style: none; padding: 7px 0; min-height: 34px; }
+#v-parlament .pai-progs summary::-webkit-details-marker { display: none; }
+#v-parlament .pai-progs summary::before { content: ''; flex: none; width: 6px; height: 6px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); margin: 0 4px 0 2px; transition: transform .15s; }
+#v-parlament .pai-progs details[open] > summary::before { transform: rotate(45deg); }
+#v-parlament .stage-decl > summary { min-height: 32px; display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.pl-found { margin-top: 4px; }
+/* Haushalt */
+.pl-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-bottom: 8px; }
+.pl-kpis .td-kpi > b { font-size: var(--fs-md); }
+#plBudgetSplit .tm-fold { margin-top: 8px; }
+
+@media (max-width: 760px) {
+  .pl-head { grid-template-columns: 1fr 1fr; gap: 6px; }
+  .pl-head .td-kpi { padding: 7px 10px; }
+  .pl-head .td-kpi > b { font-size: var(--fs-md); }
+  .pl-head .td-kpi:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  #v-parlament .pol-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 4px; overflow: visible; }
+  #v-parlament .pol-tabs button { min-height: 40px; padding: 6px 4px; font-size: 13px; line-height: 1.2; white-space: normal; text-align: center; }
+  .pl-vgrid { grid-template-columns: 1fr; }
+  #v-parlament .sec-n .badge-s { display: none; }   /* steht schon in „Betrifft dein Depot“ */
+  .pl-big { font-size: 26px; }
+  .pl-kpis { grid-template-columns: 1fr 1fr; gap: 6px; }
+  .pl-kpis .td-kpi { padding: 7px 10px; }
+  .pl-groups li { grid-template-columns: minmax(0, 1fr) auto; }
+  .pl-groups li .meter { grid-column: 1 / -1; grid-row: 2; }
+  /* Tabellen als Zeilenkarten statt Querscrollen */
+  #v-parlament :is(.pl-hist, .pl-parties, .pl-lobby) thead { display: none; }
+  #v-parlament :is(.pl-hist, .pl-parties, .pl-lobby), #v-parlament :is(.pl-hist, .pl-parties, .pl-lobby) tbody { display: block; width: 100%; }
+  #v-parlament :is(.pl-hist, .pl-parties, .pl-lobby) tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 8px 12px; border-bottom: 1px solid var(--row-line); }
+  #v-parlament :is(.pl-hist, .pl-parties, .pl-lobby) td { padding: 0; border: 0; text-align: left; }
+  #v-parlament .pl-hist td:first-child { flex: 1 1 100%; }
+  #v-parlament .pl-hist td:nth-child(2) { flex: 1 1 100%; }
+  #v-parlament .pl-hist td[data-l]::before, #v-parlament .pl-parties td[data-l]::before { content: attr(data-l) ' '; color: var(--muted); font-size: 12px; }
+  #v-parlament .pl-hist td[data-l], #v-parlament .pl-hist .pl-when { font-size: 13px; }
+  #v-parlament .pl-parties td:first-child { flex: 1 1 100%; }
+  #v-parlament .pl-parties td.pl-pos { flex: 1 1 100%; }
+  #v-parlament .pl-parties td.pty-act { margin-left: auto; }
+  #v-parlament .pl-parties td.pty-act:empty { display: none; }
+  #v-parlament .pl-lobby td:nth-child(2) { font-weight: 600; }
+  /* Tippziele */
+  #v-parlament .help-q { width: 32px; height: 32px; }
+  #v-parlament summary, #v-parlament .tm-fold > summary { min-height: 36px; box-sizing: border-box; }
+  #v-parlament .btn.small, #v-parlament .btn { min-height: 34px; }
+  #v-parlament .td-more { min-height: 40px; }
+  #v-parlament input[type="range"] { min-height: 32px; }
+  #v-parlament .pipe .linkish, #v-parlament #plWin .linkish { min-height: 32px; display: inline-flex; align-items: center; }
+}

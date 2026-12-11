@@ -62,7 +62,7 @@ function sideTable(side, rows, total, hasPrev) {
 }
 
 /** Hauptkarte „Einnahmen & Ausgaben“ */
-export function budgetBreakdownHtml(b) {
+export function budgetBreakdownHtml(b, { fold = null } = {}) {
   const bd = b?.breakdown;
   if (!bd) return '<p class="muted">Die Aufschlüsselung erscheint mit dem nächsten Handelstag.</p>';
   const hasPrev = !!bd.prev;
@@ -77,11 +77,15 @@ export function budgetBreakdownHtml(b) {
       <p class="small">= ${gl('Strukturelles Defizit', 'strukturell')} <b>${sgnPp(sp.structural)}</b> + ${gl('Konjunkturkomponente', 'konjunkturell')} <b>${sgnPp(sp.cyclical)}</b> + ${gl('Zinslast', 'Zinsen')} <b>${sgnPp(sp.interest)}</b> Prozentpunkte.
         ${gl('Primärsaldo')} (ohne Zinsen): <b>${sp.primary > 0 ? `${num(sp.primary, 2)} % Defizit` : `${num(-sp.primary, 2)} % Überschuss`}</b>.</p>
     </div>
-    <div class="grid2 hh-sides">
+    ${(() => {
+      // Tabellen je Seite; mit fold (Politik-Seite) eingeklappt unter dem Saldo
+      const sides = `<div class="grid2 hh-sides">
       <div><h3 class="h4">Einnahmen nach Art</h3>${sideTable('rev', bd.rev, tRev, hasPrev)}</div>
       <div><h3 class="h4">Ausgaben nach Bereich</h3>${sideTable('exp', bd.exp, tExp, hasPrev)}</div>
     </div>
     <p class="muted small">Im Abschwung sinken die Steuereinnahmen und die Sozialausgaben steigen – das ist der konjunkturelle Teil des Defizits; er verschwindet im Aufschwung von selbst. Beschlossene Gesetze landen in ihrem Bereich und werden über die Zeit gegenfinanziert. Die Zinsen folgen aus Schuldenstand und ${gl('Rendite')} der Staatsanleihen.</p>`;
+      return fold ? fold('Einnahmen nach Art und Ausgaben nach Bereich', sides) : sides;
+    })()}`;
 }
 
 /** Karte „Deine Steuern im Haushalt“: echte Abgeltungsteuer aller Spieler, ehrlich im Verhältnis */
