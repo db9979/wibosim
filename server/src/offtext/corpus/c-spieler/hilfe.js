@@ -30,7 +30,7 @@ const ENDINGS = ['ungen', 'ung', 'en', 'er', 'es', 'e', 'n', 's', 'a'];
 const stem1 = (w) => { for (const e of ENDINGS) if (w.length - e.length >= 4 && w.endsWith(e)) return w.slice(0, -e.length); return w; };
 /** einfacher Stamm; zweimal gekürzt, damit Einzahl und Mehrzahl zusammenfallen („Turnier“, „Turniere“ → turni) */
 /** Wörter, die der einfache Stamm mit anderen zusammenwirft („Seiten“ und „seit“, „Zeitung“ und „Zeit“) oder nicht trifft („Ligen“) */
-const IRREG = { seite: 'seite', seiten: 'seite', ligen: 'liga', zeitung: 'zeitung', zeitungen: 'zeitung' };
+const IRREG = { seite: 'seite', seiten: 'seite', ligen: 'liga', zeitung: 'zeitung', zeitungen: 'zeitung', wetter: 'wetter' };
 export function stem(w) {
   if (IRREG[w]) return IRREG[w];
   const a = stem1(w);

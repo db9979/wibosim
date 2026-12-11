@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.130.0', date: '2026-12-11', title: 'Mein Tag und Termine & Briefing aufgeräumt', items: [
+    { type: 'besser', text: 'Mein Tag: oben vier Kennzahlen (Depotwert mit Tagesänderung, Rang, offene Aufgaben, Börse) und „Als Nächstes“ mit dem dringendsten Schritt. Lange Listen sind gekürzt und lassen sich mit „Alle anzeigen“ aufklappen, lange Texte zeigen erst zwei Zeilen, und „Für heute ausblenden“ ist ein kleines × am Eintrag. Die Seite ist nur noch halb so lang.' },
+    { type: 'besser', text: 'Termine & Briefing: Sprungleiste oben, das Morgenbriefing als kurze Zusammenfassung mit „Das Wichtigste“ und den Schlagzeilen seit Handelsschluss – Positionen, Politik, Märkte und alle Meldungen zum Aufklappen.' },
+    { type: 'besser', text: 'Ereigniskalender als Agenda nach Heute, Morgen, Diese Woche, Nächste Woche und Später, mit einheitlichen Zeilen und Filter (Alle, Meine Werte, Firmen, Markt & Politik). Eine Rating-Überprüfung zu Quartalszahlen steht in derselben Zeile statt doppelt.' },
+    { type: 'besser', text: 'Hauptversammlungen und Börsengänge zum Aufklappen, Dein Plan als schmale Seitenspalte. Aufgaben-Links springen direkt zur richtigen Karte (Tippspiel, Hauptversammlung, Dividenden).' },
+    { type: 'besser', text: 'Auf dem Handy: eine Spalte, kein seitliches Scrollen und größere Knöpfe auf beiden Seiten.' },
+  ] },
   { version: '0.129.0', date: '2026-12-11', title: 'Hilfe trifft genauer, Daumen auf dem Handy, Vorprüfung gemeldeter Nachrichten', items: [
     { type: 'besser', text: 'Hilfe-Chat: Bei allen 252 Testfragen steht die richtige Stelle jetzt ganz oben – auch bei Fragen zu versteuerten Dividenden, zur Finanzierung vor dem Börsengang, zur App auf dem iPhone, zur Rangliste auf dem Infomonitor und zu Hebelprodukten im Clan-Fonds.' },
     { type: 'besser', text: 'Coach und Hilfe zitieren jetzt auch die Handbuch-Abschnitte zu Energiedaten und Kursalarmen sauber.' },
