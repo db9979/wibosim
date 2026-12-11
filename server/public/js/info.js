@@ -2,14 +2,14 @@
 import { initNpcPress } from './npcpress.js';   // Mitteilungen der Firmen im Ticker aufklappen
 import { initNpcDesk } from './npcdesk.js';   // Telefonkonferenz unter der Zahlenmeldung, Frage einreichen
 import { mktDocsBlock, initMktAi } from './mktai.js';   // Zentralbank, Rohstoffbericht, Bescheide (Märkte: KI-Texte)
-import { emptyArt } from './art.js';
 import { S, sub, loggedIn } from './state.js';
 import { request, on } from './net.js';
 import { toast, gl } from './ui.js';
 import { newsList, gasHtml, paintGas } from './trade.js';
 import { outlookHtml, ratingBadge } from './credit.js';
 import { paint, lineChart, curveChart } from './charts.js';
-import { esc, $, int, num, eur, chg, pct, frac, dirCls, arrow, countdown, now, when, wdDate, time, patch, player, plural } from './util.js';
+import { esc, $, int, num, eur, chg, pct, frac, dirCls, arrow, countdown, now, when, wdDate, time, patch, player, plural, safeUrl } from './util.js';
+import { newsCat, NEWS_CATS } from './newscat.js';
 import { icon } from './icons.js';
 import { tickerToggleHtml } from './newsticker.js';
 import { logo } from './logos.js';
@@ -82,14 +82,12 @@ function paintIndex() {
   }));
 }
 
-const MON = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
-const WDS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 const kindOf = (i) => (i.kind === 'exdiv' && /Kupon/.test(i.title) ? 'coupon' : i.kind);
 const kindLbl = (i) => (kindOf(i) === 'coupon' ? 'Kupon' : KIND[i.kind]?.[1] ?? i.kind);
 
 /**
  * Termine nach Tagen gruppieren. Im Turbo-Modus liegen viele Handelstage an einem Kalendertag → nach Handelstagen.
- * Liefert [{key, items, rel: 'today'|'next'|'', sheet: {top, num, sub}, label, date}]
+ * Liefert [{key, items, rel: 'today'|'next'|'', n (Handelstage ab heute, nur Turbo), label, ts}]
  */
 function calGroups(items) {
   const byDay = !!S.market?.turbo;
@@ -103,52 +101,120 @@ function calGroups(items) {
     groups.get(k).push(it);
   }
   return [...groups.entries()].map(([k, list]) => {
-    const d = new Date(list[0].ts);
     const rel = k === today || k === 'd0' ? 'today' : k === tomorrow || k === 'd1' ? 'next' : '';
     const turbo = k.startsWith('d');
-    const n = turbo ? Number(k.slice(1)) : 0;
-    const label = rel === 'today' ? 'Heute' : turbo ? (n === 1 ? 'Nächster Handelstag' : `In ${int(n)}\u00a0Handelstagen`) : rel === 'next' ? 'Morgen' : wdDate(list[0].ts);
-    const date = turbo ? `Handelstag ${int((S.market?.day ?? 0) + n)}` : rel ? wdDate(list[0].ts) : '';
-    const sheet = turbo ? { top: 'Tag', num: (S.market?.day ?? 0) + n, sub: rel === 'today' ? 'heute' : `+${n}` }
-      : { top: WDS[d.getDay()], num: d.getDate(), sub: MON[d.getMonth()] };
-    return { key: k, items: list, rel, sheet, label, date };
+    const n = turbo ? Number(k.slice(1)) : null;
+    const label = turbo ? (n === 0 ? `Handelstag ${int(S.market?.day ?? 0)}` : `Handelstag ${int((S.market?.day ?? 0) + n)}`) : wdDate(list[0].ts);
+    return { key: k, items: list, rel, n, label, ts: list[0].ts };
   });
-}
-
-/** Kalenderblatt: Wochentag oben farbig, große Tageszahl, Monat darunter */
-function calSheet(g, { small = false } = {}) {
-  const sh = g.sheet;
-  const wide = String(sh.num).length > 2 ? ' wide' : '';
-  return `<span class="calsheet${small ? ' small' : ''}${g.rel ? ` is-${g.rel}` : ''}${wide}" aria-hidden="true"><span class="cs-wd">${esc(sh.top)}</span><b class="cs-d">${esc(String(sh.num))}</b><span class="cs-m">${esc(sh.sub)}</span></span>`;
 }
 
 /** Abzeichen eines Termins: Firmenlogo (mit kleinem Art-Abzeichen) oder farbiges Abzeichen */
 function calBadge(i, size = 30) { return i.symbol ? logoBadge(i.symbol, kindOf(i), { size }) : badge(kindOf(i), { size }); }
 
-/** Eine Terminzeile */
-function calItem(i, { compact = false } = {}) {
-  const title = i.symbol ? `<button type="button" class="linkish" data-act="sym" data-sym="${esc(i.symbol)}">${esc(i.title)}</button>` : esc(i.title);
-  const meta = [
-    `<time class="cal-t" datetime="${new Date(i.ts).toISOString()}">${time(i.ts)}</time>`,
-    kindChip(kindOf(i), kindLbl(i)),
-    !compact && i.detail ? `<span class="cal-det">${esc(i.detail)}</span>` : '',
-    !compact && i.ts > now() ? `<span class="muted cal-cd">in ${countdown(i.ts - now())}</span>` : '',
-  ].filter(Boolean).join('');
-  return `<li class="cal-i k-${esc(i.kind)}${i.ts < now() ? ' past' : ''}"><span class="cal-bd">${calBadge(i, compact ? 26 : 30)}</span>
-    <div class="cal-main"><b class="cal-title">${title}</b><span class="cal-meta">${meta}</span>${compact && i.detail ? `<small class="muted block">${esc(i.detail)}</small>` : ''}</div></li>`;
+// ---------------------------------------------------------------- Agenda (Ereigniskalender)
+/** Filter der Agenda; „Meine Werte“ = wie „Deine Termine“ im Plan: Depot und Watchlist, dazu Zentralbank, Konjunktur, Wahl */
+let calF = 'all';
+const CAL_F = [['all', 'Alle'], ['mine', 'Meine Werte'], ['firm', 'Firmen'], ['market', 'Markt & Politik']];
+const FIRM_KINDS = new Set(['earnings', 'exdiv', 'agm', 'ipo', 'rating', 'split', 'corporate', 'expiry']);
+const MINE_KINDS = new Set(['cb', 'macro', 'election']);
+/** Zeilen je Zeitabschnitt, bevor „weitere anzeigen“ den Rest aufklappt */
+const CAL_CAP = { today: 8, next: 6, week: 6, nextweek: 5, later: 4 };
+
+function mineSyms() {
+  const v = S.plan;
+  return new Set([...(v?.watch ?? []).map((w) => w.symbol), ...(v?.events ?? []).map((e) => e.symbol), ...(S.briefing?.holdings ?? []).map((h) => h.symbol)].filter(Boolean));
+}
+function calPass(i, f, mine) {
+  if (f === 'mine') return (i.symbol && mine.has(i.symbol)) || MINE_KINDS.has(i.kind);
+  if (f === 'firm') return FIRM_KINDS.has(i.kind);
+  if (f === 'market') return !FIRM_KINDS.has(i.kind);
+  return true;
 }
 
-/** Termine als Kalenderblätter, nach Tagen gruppiert (compact: schmale Spalte im Plan) */
-function calList(items, { compact = false } = {}) {
-  return `<ol class="calgs${compact ? ' compact' : ''}">${calGroups(items).map((g) => `<li class="calg${g.rel ? ` is-${g.rel}` : ''}">
-    ${calSheet(g, { small: compact })}
-    <div class="calg-body">${compact && !g.rel ? '' : `<h3 class="calg-h">${esc(g.label)}${g.date ? ` <small>${esc(g.date)}</small>` : ''}</h3>`}
-      <ul class="cal2">${g.items.map((i) => calItem(i, { compact })).join('')}</ul></div></li>`).join('')}</ol>`;
+/**
+ * Rating-Überprüfungen, die mit den Quartalszahlen derselben Firma am selben Tag kommen, hängen an der Zahlenzeile
+ * (sonst steht jede Firma zweimal da). Sie bleiben sichtbar: Art-Abzeichen „Rating“ und Text in der Detailzeile.
+ */
+function foldRatings(items) {
+  const dayKey = (i) => (S.market?.turbo && Number.isFinite(i.dayIn) ? `d${i.dayIn}` : new Date(i.ts).toDateString());
+  const earn = new Map();
+  for (const i of items) if (i.kind === 'earnings' && i.symbol) earn.set(`${i.symbol}|${dayKey(i)}`, i);
+  const also = new Map();
+  const out = [];
+  for (const i of items) {
+    const e = i.kind === 'rating' && i.symbol && /Quartalszahlen/.test(i.detail ?? '') ? earn.get(`${i.symbol}|${dayKey(i)}`) : null;
+    if (e) { if (!also.has(e)) also.set(e, []); also.get(e).push(i); } else out.push(i);
+  }
+  return out.map((i) => (also.has(i) ? { ...i, also: also.get(i) } : i));
+}
+
+/** Zeitabschnitt eines Tages: heute, morgen (nächster Handelstag), diese Woche, nächste Woche, später */
+function bucketOf(g) {
+  if (g.rel === 'today') return 'today';
+  if (g.rel === 'next') return 'next';
+  if (g.n !== null) return g.n <= 5 ? 'week' : 'later';
+  const d0 = new Date(now()); d0.setHours(0, 0, 0, 0);
+  const sun = d0.getTime() + ((7 - d0.getDay()) % 7) * 86_400_000 + 86_399_999;   // Ende dieser Woche (Sonntag)
+  return g.ts <= sun ? 'week' : g.ts <= sun + 7 * 86_400_000 ? 'nextweek' : 'later';
+}
+function bucketLbl(k) {
+  const turbo = !!S.market?.turbo;
+  return { today: 'Heute', next: turbo ? 'Nächster Handelstag' : 'Morgen', week: turbo ? 'In 2 bis 5 Handelstagen' : 'Diese Woche', nextweek: 'Nächste Woche', later: 'Später' }[k];
+}
+
+/** Eine Terminzeile: Uhrzeit · Abzeichen · Titel mit Art · eine Detailzeile · Countdown */
+function calRow(i, mine) {
+  const lbl = kindLbl(i);
+  // „Quartalszahlen Novalith Systems AG“ + Art „Quartalszahlen“ → nur der Firmenname als Titel
+  const t = i.symbol && i.title.startsWith(`${lbl} `) ? i.title.slice(lbl.length + 1) : i.title;
+  const title = i.symbol ? `<button type="button" class="linkish" data-act="sym" data-sym="${esc(i.symbol)}">${esc(t)}</button>` : esc(t);
+  const also = i.also ?? [];
+  const det = [i.detail, ...also.map((r) => `Rating-Überprüfung: ${String(r.detail ?? '').replace(/^Ratingagentur [^:]+:\s*/, '').replace(/\s*[–-]\s*mit den Quartalszahlen$/, '')}`)].filter(Boolean);
+  const own = i.symbol && mine.has(i.symbol);
+  const future = i.ts > now();
+  return `<li class="tm-row k-${esc(i.kind)}${i.ts < now() ? ' past' : ''}${own ? ' mine' : ''}">
+    <time class="tm-t" datetime="${new Date(i.ts).toISOString()}">${time(i.ts)}</time>
+    <span class="tm-bd">${calBadge(i, 28)}</span>
+    <div class="tm-main"><div class="tm-l1"><b class="tm-title">${title}</b>${kindChip(kindOf(i), lbl)}${also.length ? kindChip('rating', 'Rating') : ''}${own ? '<span class="badge-s tm-own" title="Wert in deinem Depot oder auf deiner Watchlist">deine</span>' : ''}</div>
+      ${det.length ? `<div class="tm-det">${esc(det.join(' · '))}</div>` : ''}</div>
+    ${future ? `<span class="tm-cd">in ${countdown(i.ts - now())}</span>` : ''}</li>`;
 }
 
 function calendarHtml(cal) {
   if (!cal) return '<p class="muted">Lade Kalender …</p>';
-  return cal.items.length ? calList(cal.items) : '<p class="muted">Keine Termine.</p>';
+  const mine = mineSyms();
+  const all = foldRatings(cal.items);
+  const counts = Object.fromEntries(CAL_F.map(([k]) => [k, all.filter((i) => calPass(i, k, mine)).length]));
+  const f = loggedIn() || calF !== 'mine' ? calF : 'all';
+  const items = all.filter((i) => calPass(i, f, mine));
+  const filt = `<div class="seg w-auto mini tm-filter" role="group" aria-label="Termine filtern">${CAL_F.filter(([k]) => k !== 'mine' || loggedIn()).map(([k, l]) => `<button type="button" data-act="calF" data-f="${k}" aria-pressed="${k === f}">${esc(l)} <small>${int(counts[k])}</small></button>`).join('')}</div>`;
+  if (!items.length) return `${filt}<p class="muted small tm-none">${f === 'mine' ? 'Keine Termine zu deinen Werten.' : 'Keine Termine.'}</p>`;
+  const buckets = new Map();
+  for (const g of calGroups(items)) {
+    const b = bucketOf(g);
+    if (!buckets.has(b)) buckets.set(b, []);
+    buckets.get(b).push(g);
+  }
+  const sec = [...buckets.entries()].map(([b, groups]) => {
+    const n = groups.reduce((s, g) => s + g.items.length, 0);
+    const cap = CAL_CAP[b] ?? 5;
+    // Tagesüberschriften nur in Abschnitten über mehrere Tage (heute und morgen tragen das Datum im Kopf)
+    const dayH = (g) => `<li class="tm-dh" role="presentation">${esc(g.label)}</li>`;
+    const multi = b !== 'today' && b !== 'next';
+    let shown = '', rest = '', k = 0, lastS = null, lastR = null;
+    for (const g of groups) {
+      for (const i of g.items) {
+        if (k++ < cap) { if (multi && lastS !== g.key) { shown += dayH(g); lastS = g.key; } shown += calRow(i, mine); }
+        else { if (multi && lastR !== g.key) { rest += dayH(g); lastR = g.key; } rest += calRow(i, mine); }
+      }
+    }
+    const g0 = groups[0];
+    const sub = b === 'today' || b === 'next' ? (g0.n !== null ? g0.label : wdDate(g0.ts)) : '';
+    return `<section class="tm-b is-${b}" aria-label="${esc(bucketLbl(b))}"><h3 class="tm-bh">${esc(bucketLbl(b))}${sub ? ` <small>${esc(sub)}</small>` : ''}<span class="tm-n">${int(n)}</span></h3>
+      <ul class="tm-rows">${shown}</ul>${rest ? `<details class="tm-more" data-k="tm-more-${b}"><summary>Weitere ${int(n - cap)} ${plural(n - cap, 'Termin', 'Termine')} anzeigen</summary><ul class="tm-rows">${rest}</ul></details>` : ''}</section>`;
+  }).join('');
+  return `${filt}${sec}`;
 }
 
 /** Szenario der Saison als Karte */
@@ -237,27 +303,64 @@ function briefOutlook(list) {
   return `<span class="small">· vorn ${f(o[0])} · hinten ${f(o.at(-1))}</span>`;
 }
 
+/** Kurzzeile einer Meldung im Briefing: Stimmungsstreifen, Logo bzw. Rubrik, Titel, Zeit */
+function briefHead(n) {
+  const url = safeUrl(n.url);
+  const s = n.sentiment ?? 0;
+  const ck = newsCat(n), cat = NEWS_CATS[ck];
+  const ic = n.symbol ? logo(n.symbol, { size: 20 }) : `<span class="n-cat nc-${ck}" aria-hidden="true">${icon(cat.icon, { size: 14 })}</span>`;
+  const title = url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(n.title)}</a>` : n.symbol ? `<button type="button" class="linkish" data-act="sym" data-sym="${esc(n.symbol)}">${esc(n.title)}</button>` : esc(n.title);
+  return `<li class="tm-h ${s > 0 ? 'ns-up' : s < 0 ? 'ns-down' : 'ns-flat'}">${ic}<span class="tm-ht">${title}</span>${n.ts ? `<small class="muted">${esc(when(n.ts))}</small>` : ''}</li>`;
+}
+
+/** Morgenbriefing als Zusammenfassung: Kennzahlen, das Wichtigste in Stichpunkten, Schlagzeilen – Details aufklappbar */
 function briefingHtml(b) {
   if (!b) return '<p class="muted">Lade Briefing …</p>';
   const pa = b.parliament;
   const gvb = b.government;
-  return `${scenarioHtml(b.scenario)}${themeHtml(S.market?.season?.theme)}
-    ${gvb ? `<p class="gov-line">${icon('parliament')} Regierung <b>${esc(gvb.coalition?.parties?.map((id) => S.government?.parties?.find((p) => p.id === id)?.short ?? id.toUpperCase()).join('/') ?? 'ohne Mehrheit')}</b>${gvb.coalition?.head ? ` (Regierungschef/in ${esc(gvb.coalition.head)})` : ''} · ${gl('Rating')} <b>${esc(gvb.rating ?? '–')}</b>${gvb.election ? ` · Wahl ${when(gvb.election)}` : ''}</p>` : ''}
-    <p class="lead">${esc(b.phaseText)} · WIBO-10 <b class="num">${num(b.index?.value, 0)}</b> ${chg(b.index?.change ?? 0)}${b.index?.ind ? ` · ${gl('Indikation', 'vorbörslich')} <b class="num">${num(b.index.ind.value, 0)}</b> ${chg(b.index.ind.change)}` : ''}${(S.market?.indices ?? []).filter((x) => x.id !== 'WIBO10').map((x) => ` · ${esc(x.name)} <b class="num">${num(x.value, 0)}</b> ${chg(x.change ?? 0)}`).join('')}${b.reportingSeason ? ' · <span class="badge-s earn">Berichtssaison</span>' : ''}</p>
-    ${b.indMoves?.length ? `<h3 class="h4">Vorbörsliche ${gl('Indikation', 'Indikationen')}</h3><p class="muted small">Ohne Handel steht der Kurs; so würden diese Werte nach heutigem Stand eröffnen.</p><ul class="plain brief-ind">${b.indMoves.map((x) => `<li><button type="button" class="linkish sym-tag" data-act="sym" data-sym="${esc(x.symbol)}">${logo(x.symbol, { size: 18 })}${esc(x.symbol)}</button> <span class="muted">${esc(x.name)}</span> <span class="num">${num(x.last)} → <b>${num(x.ind)}</b></span> ${chg(x.change)}</li>`).join('')}</ul>` : ''}
-    ${b.holdings?.length ? `<h3 class="h4">Deine Positionen</h3><div class="scroll-x"><table class="brief-pos"><thead><tr><th>Wert</th><th class="num">Stück</th><th class="num">Kurs</th><th class="num">Vortag</th><th class="num">${gl('Indikation', 'Indikativ')}</th><th class="num">Änd.</th></tr></thead><tbody>
-      ${b.holdings.map((h) => `<tr><td><button type="button" class="linkish sym-tag" data-act="sym" data-sym="${esc(h.symbol)}">${logo(h.symbol, { size: 18 })}${esc(h.symbol)}</button></td><td class="num">${int(h.qty)}</td><td class="num">${num(h.last)}</td><td class="num">${num(h.prevClose)}</td><td class="num">${h.indicative ? num(h.indicative) : '–'}</td><td class="num">${chg(h.indicative ? (h.indicative / h.last - 1) * 100 : h.change)}</td></tr>`).join('')}</tbody></table></div>`
-      : (loggedIn() ? '<p class="muted">Keine offenen Positionen.</p>' : '')}
-    <h3 class="h4">Heute wichtig</h3>
-    ${b.today?.length ? `<ul class="cal2 brief-today">${b.today.map((i) => calItem(i)).join('')}</ul>` : '<p class="muted">Keine Termine heute.</p>'}
-    ${pa?.bill ? `<h3 class="h4">Parlament</h3><p>${esc(pa.bill.title)} – Markt erwartet <b>${frac(pa.probability, 0)}</b> für das Inkrafttreten, Abstimmung endet ${when(pa.endsAt)}. <button type="button" class="linkish" data-act="view" data-view="parlament">Zur Abstimmung</button></p>`
-      : pa?.pipeline?.length ? `<h3 class="h4">Parlament</h3><p>${int(pa.pipeline.length)} ${plural(pa.pipeline.length, 'Vorlage', 'Vorlagen')} im Verfahren, z. B. „${esc(pa.pipeline[0].bill.title)}“ (${esc(pa.pipeline[0].stageLabel)}). <button type="button" class="linkish" data-act="view" data-view="parlament">Zur Gesetzgebung</button></p>` : ''}
-    ${polBriefHtml(b.polBrief)}
-    ${b.curve ? `<h3 class="h4">Zinsen &amp; Märkte</h3><p class="small">Rendite 2 J. <b>${num(b.curve.y2, 2)}\u00a0%</b> · 10 J. <b>${num(b.curve.y10, 2)}\u00a0%</b>${b.curve.inverted ? ' <span class="badge-s halt">Kurve invertiert</span>' : ''}</p>
-      ${b.assets?.length ? `<div class="chips">${b.assets.map((x) => `<button type="button" class="chip linkchip" data-act="sym" data-sym="${esc(x.symbol)}">${esc(x.symbol)} ${num(x.last)} ${chg(x.change)}</button>`).join('')}</div>` : ''}` : ''}
-    ${b.ratingChanges?.length ? `<h3 class="h4">${gl('Rating')}-Änderungen</h3><ul class="plain">${b.ratingChanges.map((r) => `<li><button type="button" class="linkish" data-act="sym" data-sym="${esc(r.symbol)}">${esc(r.name)}</button>: ${esc(r.from)} → ${ratingBadge(r.to)} <span class="${r.kind === 'up' ? 'up' : 'down'}">${r.kind === 'up' ? 'Hochstufung' : r.kind === 'default' ? 'Zahlungsausfall' : 'Herabstufung'}</span></li>`).join('')}</ul>` : ''}
-    ${b.macro?.outlook?.length ? `<details class="ol-brief"><summary><b>${gl('Branchenausblick')}</b> ${briefOutlook(b.macro.outlook)}</summary>${outlookHtml(b.macro.outlook, { title: false })}</details>` : ''}
-    <h3 class="h4">Was seit Handelsschluss passiert ist</h3>${newsList(b.news, 'Keine neuen Meldungen seit dem letzten Handelsschluss.')}`;
+  const th = S.market?.season?.theme;
+  // Kennzahlen: Indizes, vorbörsliche Indikation, Renditen
+  const kpi = (lbl, val, ch, cls = '') => `<div class="tm-k${cls}"><small>${lbl}</small><b class="num">${val}</b>${ch ?? ''}</div>`;
+  const kpis = [
+    kpi('WIBO-10', num(b.index?.value, 0), chg(b.index?.change ?? 0)),
+    ...(b.index?.ind ? [kpi(gl('Indikation', 'vorbörslich'), num(b.index.ind.value, 0), chg(b.index.ind.change))] : []),
+    ...(S.market?.indices ?? []).filter((x) => x.id !== 'WIBO10').map((x) => kpi(esc(x.name), num(x.value, 0), chg(x.change ?? 0))),
+    ...(b.curve ? [kpi('Rendite 2 / 10 J.', `${num(b.curve.y2, 2)} / ${num(b.curve.y10, 2)} %`, b.curve.inverted ? ' <span class="badge-s halt">invertiert</span>' : '')] : []),
+  ].join('');
+  // das Wichtigste in Stichpunkten (je eine Zeile)
+  const key = (ic, html) => `<li><span class="tm-ki" aria-hidden="true">${icon(ic, { size: 15 })}</span><span>${html}</span></li>`;
+  const coal = gvb ? esc(gvb.coalition?.parties?.map((id) => S.government?.parties?.find((p) => p.id === id)?.short ?? id.toUpperCase()).join('/') ?? 'ohne Mehrheit') : '';
+  const todayN = b.today?.length ?? 0;
+  const nextT = (b.today ?? []).find((i) => i.ts > now());
+  const keys = [
+    key('calendar', todayN ? `${int(todayN)} ${plural(todayN, 'Termin', 'Termine')} in den nächsten 24 Stunden${nextT ? ` – als Nächstes <b>${esc(nextT.title)}</b> ${esc(when(nextT.ts))}` : ''}. <button type="button" class="linkish" data-act="tmJump" data-to="calCard">Zur Agenda</button>` : 'Heute keine Termine mehr.'),
+    b.scenario || th?.now ? key('flag', `${b.scenario ? `Saison: <b>${esc(b.scenario.title)}</b>` : ''}${b.scenario && th?.now ? ' · ' : ''}${th?.now ? `Thema <b>${esc(th.now.title)}</b> – Rückenwind für ${esc(th.now.sectors.join(' und '))}` : ''}`) : '',
+    gvb ? key('parliament', `Regierung <b>${coal}</b>${gvb.coalition?.head ? ` (${esc(gvb.coalition.head)})` : ''} · ${gl('Rating')} <b>${esc(gvb.rating ?? '–')}</b>${gvb.election ? ` · Wahl ${esc(when(gvb.election))}` : ''}`) : '',
+    pa?.bill ? key('ballot', `${esc(pa.bill.title)}: Markt erwartet <b>${frac(pa.probability, 0)}</b> für das Inkrafttreten, Abstimmung endet ${esc(when(pa.endsAt))}. <button type="button" class="linkish" data-act="view" data-view="parlament">Zur Abstimmung</button>`)
+      : pa?.pipeline?.length ? key('ballot', `${int(pa.pipeline.length)} ${plural(pa.pipeline.length, 'Vorlage', 'Vorlagen')} im Verfahren, z. B. „${esc(pa.pipeline[0].bill.title)}“ (${esc(pa.pipeline[0].stageLabel)}). <button type="button" class="linkish" data-act="view" data-view="parlament">Zur Gesetzgebung</button>`) : '',
+    b.ratingChanges?.length ? key('scales', `${gl('Rating')}-Änderungen: ${b.ratingChanges.map((r) => `<button type="button" class="linkish" data-act="sym" data-sym="${esc(r.symbol)}">${esc(r.name)}</button> ${esc(r.from)} → ${ratingBadge(r.to)} <span class="${r.kind === 'up' ? 'up' : 'down'}">${r.kind === 'up' ? 'Hochstufung' : r.kind === 'default' ? 'Zahlungsausfall' : 'Herabstufung'}</span>`).join(' · ')}`) : '',
+  ].filter(Boolean).join('');
+  // Aufklappbares: Indikationen, Positionen, Saison und Politik, Märkte, Branchen
+  const fold = (k, sum, body, open = false) => `<details class="tm-fold" data-k="tmb-${k}"${open ? ' open' : ''}><summary>${sum}</summary><div class="tm-fold-b">${body}</div></details>`;
+  const ind = b.indMoves?.length ? fold('ind', `Vorbörsliche ${gl('Indikation', 'Indikationen')} <small class="muted">${int(b.indMoves.length)}</small>`,
+    `<p class="muted small">Ohne Handel steht der Kurs; so würden diese Werte nach heutigem Stand eröffnen.</p><ul class="plain brief-ind">${b.indMoves.map((x) => `<li><button type="button" class="linkish sym-tag" data-act="sym" data-sym="${esc(x.symbol)}">${logo(x.symbol, { size: 18 })}${esc(x.symbol)}</button> <span class="muted">${esc(x.name)}</span> <span class="num">${num(x.last)} → <b>${num(x.ind)}</b></span> ${chg(x.change)}</li>`).join('')}</ul>`, true) : '';
+  const pos = b.holdings?.length ? fold('pos', `Deine Positionen <small class="muted">${int(b.holdings.length)}</small>`, `<div class="scroll-x"><table class="brief-pos"><thead><tr><th>Wert</th><th class="num">Stück</th><th class="num">Kurs</th><th class="num">Vortag</th><th class="num">${gl('Indikation', 'Indikativ')}</th><th class="num">Änd.</th></tr></thead><tbody>
+      ${b.holdings.map((h) => `<tr><td><button type="button" class="linkish sym-tag" data-act="sym" data-sym="${esc(h.symbol)}">${logo(h.symbol, { size: 18 })}${esc(h.symbol)}</button></td><td class="num">${int(h.qty)}</td><td class="num">${num(h.last)}</td><td class="num">${num(h.prevClose)}</td><td class="num">${h.indicative ? num(h.indicative) : '–'}</td><td class="num">${chg(h.indicative ? (h.indicative / h.last - 1) * 100 : h.change)}</td></tr>`).join('')}</tbody></table></div>`)
+    : loggedIn() ? '<p class="muted small tm-none">Keine offenen Positionen.</p>' : '';
+  const gov = gvb ? `<p class="gov-line">${icon('parliament')} Regierung <b>${coal}</b>${gvb.coalition?.head ? ` (Regierungschef/in ${esc(gvb.coalition.head)})` : ''} · ${gl('Rating')} <b>${esc(gvb.rating ?? '–')}</b>${gvb.election ? ` · Wahl ${when(gvb.election)}` : ''}</p>` : '';
+  const pol = fold('pol', 'Saison, Regierung und politische Lage', `${scenarioHtml(b.scenario)}${themeHtml(th)}${gov}${polBriefHtml(b.polBrief)}`);
+  const mk = b.assets?.length ? fold('mk', `Zinsen, Rohstoffe und Devisen <small class="muted">${int(b.assets.length)}</small>`, `<div class="chips">${b.assets.map((x) => `<button type="button" class="chip linkchip" data-act="sym" data-sym="${esc(x.symbol)}">${esc(x.symbol)} ${num(x.last)} ${chg(x.change)}</button>`).join('')}</div>`) : '';
+  const ol = b.macro?.outlook?.length ? `<details class="tm-fold ol-brief" data-k="tmb-ol"><summary>${gl('Branchenausblick')} ${briefOutlook(b.macro.outlook)}</summary><div class="tm-fold-b">${outlookHtml(b.macro.outlook, { title: false })}</div></details>` : '';
+  // Schlagzeilen seit Handelsschluss: vier kurz, alle ausführlich aufklappbar
+  const news = b.news ?? [];
+  const heads = news.length ? `<ul class="plain tm-heads">${news.slice(0, 4).map(briefHead).join('')}</ul>
+    ${fold('news', `Alle ${int(news.length)} ${plural(news.length, 'Meldung', 'Meldungen')} ausführlich`, newsList(news))}` : '<p class="muted small tm-none">Keine neuen Meldungen seit dem letzten Handelsschluss.</p>';
+  return `<p class="tm-phase">${esc(b.phaseText)}${b.reportingSeason ? ' <span class="badge-s earn">Berichtssaison</span>' : ''}</p>
+    <div class="tm-kpis">${kpis}</div>
+    <div class="tm-brief">
+      <div class="tm-bcol"><h3 class="h4">Das Wichtigste</h3><ul class="plain tm-keys">${keys}</ul>${ind}${pos}${pol}${mk}${ol}</div>
+      <div class="tm-bcol"><h3 class="h4">Seit Handelsschluss</h3>${heads}</div>
+    </div>`;
 }
 
 // ================================================================ Börsengänge
@@ -265,7 +368,7 @@ const IPO_STATUS = { listed: ['badge-s div', 'notiert'], cancelled: ['badge-s ha
 function ipoHtml(v) {
   if (!v) return '<p class="muted">Lade …</p>';
   const open = v.pending.map((x) => `<article class="ipo">
-      <h3 class="h4 with-logo">${logo(x.symbol, { size: 32, name: x.name })}${esc(x.name)} <span class="muted">(${esc(x.symbol)}) · ${esc(x.sectorName ?? x.sector)}</span> <span class="badge-s auction">Zeichnung bis ${dayLbl(x.closeDay)}</span></h3>
+      <h3 class="h4 with-logo">${logo(x.symbol, { size: 32, name: x.name })}${esc(x.name)} <span class="muted">(${esc(x.symbol)}) · ${esc(x.sectorName ?? x.sector)}</span> <span class="badge-s auction">Zeichnung bis ${dayLbl(x.closeDay, { year: false, wd: true })}</span></h3>
       <p class="small">${storyShortHtml(x.story, x.desc)} Sitz: ${esc(x.hq)}, gegründet ${esc(x.founded)}, ${int(x.employees)} Beschäftigte.</p>
       ${x.news ? `<p class="small muted">Anlass: eine echte Meldung – „${esc(x.news)}“. Das Unternehmen in Wiborien ist frei erfunden.</p>` : ''}
       <dl class="kv-row">
@@ -275,7 +378,7 @@ function ipoHtml(v) {
         <div><dt>Dividende</dt><dd>${x.payout > 0 ? 'geplant' : 'keine'}</dd></div>
         <div><dt>Zeichner</dt><dd class="num">${int(x.subscribers)}</dd></div>
       </dl>
-      ${prospectusHtml(x.prospectus)}${storyDetailsHtml(x.story)}
+      <details class="tm-fold" data-k="ipo-more-${esc(x.id)}"><summary>Kurzprospekt und Firmengeschichte</summary><div class="tm-fold-b">${prospectusHtml(x.prospectus)}${storyDetailsHtml(x.story)}</div></details>
       ${loggedIn() ? `<form class="ipo-form row-form" data-id="${esc(x.id)}">
         <div class="field"><label for="ipoQ-${esc(x.id)}">Stückzahl zeichnen</label><input id="ipoQ-${esc(x.id)}" data-k="ipoQ-${esc(x.id)}" type="number" inputmode="numeric" min="0" step="1" value="${x.mine || ''}" placeholder="z. B. 100"></div>
         <button type="submit" class="btn small">${x.mine ? 'Zeichnung ändern' : 'Zeichnen'}</button>
@@ -287,7 +390,7 @@ function ipoHtml(v) {
     const [cls, lbl] = IPO_STATUS[h.status] ?? ['badge-s', h.status];
     return `<li><span class="${cls}">${lbl}</span> ${h.status === 'listed' ? `<button type="button" class="linkish" data-act="sym" data-sym="${esc(h.symbol)}">${esc(h.name)} (${esc(h.symbol)})</button> – Ausgabepreis ${num(h.price)}\u00a0€` : esc(h.name)}${h.ratio !== null ? ` · ${num(h.ratio, 1)}-fach gezeichnet` : ''}</li>`;
   }).join('')}</ul>` : '';
-  return (open || emptyArt('rocket', 'Gerade läuft keine Zeichnung. Neue Börsengänge werden in den Nachrichten angekündigt – manchmal ausgelöst durch echte Meldungen.', { size: 'sm' })) + hist;
+  return (open || '<p class="muted small tm-none">Gerade läuft keine Zeichnung. Neue Börsengänge werden in den Nachrichten angekündigt – manchmal ausgelöst durch echte Meldungen.</p>') + hist;
 }
 
 // ================================================================ Plan für den nächsten Handelstag
@@ -308,7 +411,12 @@ function planHtml(v) {
   const dist = (a) => { const t = S.tickerMap?.get(a.symbol); return t?.last && a.price > 0 ? (a.price / t.last - 1) * 100 : null; };
   const alerts = v.alerts.length ? `<ul class="plain small al-plan">${v.alerts.map((a) => { const d = dist(a); return `<li>${symBtn(a.symbol)} ${isPctAlert(a) ? esc(alertLabel(a)) : `${a.dir === 'above' ? '≥' : '≤'} ${num(a.price)}\u00a0€`}${d !== null ? ` <span class="muted">(${d > 0 ? '+' : '−'}${num(Math.abs(d), 1)}\u00a0%)</span>` : ''}${a.note ? `<br><span class="muted al-plan-note">${esc(a.note)}</span>` : ''}</li>`; }).join('')}</ul>
     <button type="button" class="btn ghost small" data-act="alertsEdit">Alarme bearbeiten</button>` : '<p class="muted small">Keine Kursalarme – „Kursalarm“ auf der Seite einer Aktie.</p>';
-  const events = v.events.length ? calList(v.events, { compact: true }) : '<p class="muted small">Keine Termine zu deinen Werten.</p>';
+  // Deine Termine stehen in der Agenda (Filter „Meine Werte“); hier nur der nächste als Hinweis
+  const nextEv = v.events.find((e) => e.ts > now()) ?? v.events[0];
+  // gezählt wie der Filter „Meine Werte“ der Agenda (der Plan selbst liefert höchstens zwölf Termine)
+  const evN = S.calendar ? foldRatings(S.calendar.items).filter((i) => calPass(i, 'mine', mineSyms())).length : foldRatings(v.events).length;
+  const events = v.events.length ? `<p class="small">${int(evN)} ${plural(evN, 'Termin', 'Termine')} zu deinen Werten${nextEv ? ` – als Nächstes <b>${esc(nextEv.title)}</b> ${esc(when(nextEv.ts))}` : ''}.</p>
+    <button type="button" class="btn ghost small" data-act="calF" data-f="mine">In der Agenda zeigen</button>` : '<p class="muted small">Keine Termine zu deinen Werten.</p>';
   const c = v.clan;
   const clan = c ? `<p class="small">Clan-Wochenziel <b>${esc(c.name)}</b>: ${int(c.pts)} / ${int(c.goal)}\u00a0Punkte${c.done ? ' <span class="up">✓ erreicht</span>' : ''} · dein Beitrag ${int(c.mine)} <span class="muted">(${esc(c.rules)})</span></p>` : '';
   return `${recap}<div class="plan-grid">
@@ -342,7 +450,7 @@ function predictHtml(v) {
   const conf = (q) => (q.status === 'open' && loggedIn() ? `<div class="seg w-auto mini tip-conf" role="group" aria-label="Sicherheit des Tipps">${(v.conf ?? []).map((c) => `<button type="button" data-act="tipLvl" data-id="${esc(q.id)}" data-lvl="${int(c.lvl)}" aria-pressed="${c.lvl === lvlOf(q)}">${esc(c.label)}</button>`).join('')}</div>` : '');
   const res = (q) => (q.void ? '<span class="muted">Ohne Wertung.</span>' : q.mine ? `${(q.hit ?? q.mine === q.correct) ? '<span class="up">Richtig getippt!</span>' : '<span class="down">Daneben.</span>'}${Number.isFinite(q.got) ? ` <b class="${q.got >= 0 ? 'up' : 'down'}">${sgnPts(q.got)}\u00a0Punkte</b>` : ''}` : '<span class="muted">Nicht getippt.</span>');
   const qHtml = (q) => `<li class="tip-q"><div>${q.round === 'day' ? '<span class="badge-s">Tagesrunde</span> ' : ''}${esc(q.text)} <span class="muted small">${q.status === 'open' ? `· Tipps bis ${when(q.lockAt)}` : ''}${q.tips ? ` · ${int(q.tips)} Tipps` : ''}${q.mine && q.status !== 'done' ? ` · dein Tipp: ${esc(['vorsichtig', 'normal', 'sicher'][(q.mineLvl ?? 2) - 1] ?? 'normal')}` : ''}</span></div>
-    ${conf(q)}<div class="chips">${q.options.map((o) => opt(q, o)).join('')}</div>
+    <div class="tip-act">${conf(q)}<div class="chips">${q.options.map((o) => opt(q, o)).join('')}</div></div>
     ${q.status === 'done' ? `<div class="small">${res(q)}${q.detail ? ` <span class="muted">${esc(q.detail)}</span>` : ''}</div>` : ''}</li>`;
   const me = v.me ? `<p class="small">Deine Saison: <b>${int(v.me.pts)}\u00a0Punkte</b> · ${int(v.me.hits)} von ${int(v.me.n)} richtig (${frac(v.me.rate, 0)}) · Serie ${int(v.me.streak)} (beste ${int(v.me.best)})</p>` : '';
   const board = v.board.length ? `<details class="tip-board"><summary>Rangliste „Prognose-Profis“ (Saison ${int(v.season)})</summary><table><thead><tr><th>#</th><th>Spieler</th><th class="num">Punkte</th><th class="num">Treffer</th><th class="num">Serie</th></tr></thead><tbody>
@@ -350,7 +458,7 @@ function predictHtml(v) {
   return `${me}
     ${v.open.length ? `<h3 class="h4">Jetzt tippen</h3><p class="muted small">Erst die Sicherheit wählen, dann die Antwort. Treffer bringen Punkte, Fehltipps kosten Punkte – je sicherer, desto mehr. Wer rät, verliert im Mittel.</p><ul class="plain tip-list">${v.open.map(qHtml).join('')}</ul>` : `<p class="muted">Neue Fragen gibt es ${v.dayRound ? 'ab der Eröffnung (Tagesrunde) und ' : ''}nach Handelsschluss – getippt wird für den nächsten Handelstag.</p>`}
     ${v.waiting.length ? `<h3 class="h4">Wird aufgelöst</h3><ul class="plain tip-list">${v.waiting.map(qHtml).join('')}</ul>` : ''}
-    ${v.done.length ? `<details><summary>Aufgelöst (${v.done.length})</summary><ul class="plain tip-list">${v.done.map(qHtml).join('')}</ul></details>` : ''}
+    ${v.done.length ? `<details class="tm-fold" data-k="tip-done"><summary>Aufgelöst <small class="muted">${int(v.done.length)}</small></summary><ul class="plain tip-list">${v.done.map(qHtml).join('')}</ul></details>` : ''}
     ${board}`;
 }
 async function loadPredict() {
@@ -372,17 +480,20 @@ function agmHtml(v) {
         ${can ? `<div class="seg agm-vote" role="radiogroup" aria-label="Stimme zu ${esc(it.title)}">${['yes', 'no', 'abstain'].map((c) => `<label class="seg-radio"><input type="radio" name="agm-${esc(m.id)}-${esc(it.key)}" value="${c}" data-item="${esc(it.key)}" ${mine === c ? 'checked' : ''}> ${VOTE_LBL[c]}</label>`).join('')}</div>` : ''}
       </fieldset>`;
     }).join('');
-    return `<article class="agm">
-      <h3 class="h4 with-logo">${logo(m.symbol, { size: 32 })}<button type="button" class="linkish" data-act="sym" data-sym="${esc(m.symbol)}">${esc(m.name)}</button> <span class="muted">(${esc(m.symbol)})</span> ${m.live ? '<span class="badge-s allday">läuft jetzt</span>' : ''} <span class="muted small">Abstimmung bis ${when(m.endsAt)}</span></h3>
+    const need = can && m.myQty > 0 && !m.mine;
+    const state = m.mine ? '<span class="badge-s div">abgestimmt</span>' : need ? '<span class="badge-s earn">deine Stimme fehlt</span>' : '';
+    return `<details class="agm" data-k="agm-${esc(m.id)}"${need ? ' open' : ''}>
+      <summary class="agm-sum">${logo(m.symbol, { size: 28 })}<span class="agm-st"><b>${esc(m.name)}</b> <span class="muted">(${esc(m.symbol)})</span><small class="muted">${int(m.items.length)} ${plural(m.items.length, 'Tagesordnungspunkt', 'Tagesordnungspunkte')} · Abstimmung bis ${when(m.endsAt)}</small></span>${m.live ? '<span class="badge-s allday">läuft jetzt</span>' : ''}${state}</summary>
+      <p class="small agm-co"><button type="button" class="linkish" data-act="sym" data-sym="${esc(m.symbol)}">${esc(m.name)} öffnen</button></p>
       <form class="agm-form" data-id="${esc(m.id)}">${rows}
         ${can ? `<div class="btn-row"><button type="submit" class="btn small">${m.mine ? 'Stimmen ändern' : m.myQty > 0 ? `Mit ${int(m.myQty)} Stimmen abstimmen` : 'Als Vertreter abstimmen'}</button></div>` : ''}
       </form>
       <p class="muted small">${int(m.voters)} ${plural(m.voters, 'Aktionär hat', 'Aktionäre haben')} abgestimmt. ${can ? 'Gezählt wird dein Bestand bei Versammlungsende (höchstens so viel wie bei der Stimmabgabe).' : loggedIn() ? `Abstimmen können nur Aktionäre – kaufe ${esc(m.symbol)}-Aktien, auch abends über den Market Maker.` : 'Zum Abstimmen bitte anmelden.'}</p>
       ${loggedIn() ? agmSocialHtml(m, v) : ''}
-    </article>`;
+    </details>`;
   }).join('');
-  const hist = v.history.length ? `<h3 class="h4">Ergebnisse</h3><ul class="plain">${v.history.map((h) => `<li><b>${esc(h.name)}</b>: ${h.results.map((r) => `${esc(r.title)} <span class="${r.ok ? 'up' : 'down'}">${r.ok ? 'angenommen' : 'abgelehnt'}</span> (${num(r.share, 1)}\u00a0%)${(r.ok ? 'yes' : 'no') !== r.advice ? ' <span class="badge-s halt" title="gegen die Empfehlung">Überraschung</span>' : ''}`).join(' · ')} <span class="muted small">· ${int(h.voters)} Spieler, ${int(h.playerVotes)} Spielerstimmen${h.proxyVotes ? `, davon ${int(h.proxyVotes)} per Vollmacht` : ''}</span></li>`).join('')}</ul>` : '';
-  return (open || emptyArt('ballot', 'Gerade keine Hauptversammlung. Jede Aktie lädt einmal pro Saison ein – abgestimmt wird abends und am Wochenende.', { size: 'sm' })) + (loggedIn() ? agmMineHtml(v) : '') + hist;
+  const hist = v.history.length ? `<details class="tm-fold" data-k="agm-hist"><summary>Ergebnisse der letzten Versammlungen <small class="muted">${int(v.history.length)}</small></summary><ul class="plain agm-hist">${v.history.map((h) => `<li><b>${esc(h.name)}</b>: ${h.results.map((r) => `${esc(r.title)} <span class="${r.ok ? 'up' : 'down'}">${r.ok ? 'angenommen' : 'abgelehnt'}</span> (${num(r.share, 1)}\u00a0%)${(r.ok ? 'yes' : 'no') !== r.advice ? ' <span class="badge-s halt" title="gegen die Empfehlung">Überraschung</span>' : ''}`).join(' · ')} <span class="muted small">· ${int(h.voters)} Spieler, ${int(h.playerVotes)} Spielerstimmen${h.proxyVotes ? `, davon ${int(h.proxyVotes)} per Vollmacht` : ''}</span></li>`).join('')}</ul></details>` : '';
+  return (open ? `<div class="agm-list">${open}</div>` : '<p class="muted small tm-none">Gerade keine Hauptversammlung. Jede Aktie lädt einmal pro Saison ein – abgestimmt wird abends und am Wochenende.</p>') + (loggedIn() ? agmMineHtml(v) : '') + hist;
 }
 async function loadAgm() {
   try { S.agm = (await request('agmList')).agm; } catch { /* egal */ }
@@ -409,14 +520,36 @@ async function ipoSubscribe(id, qty) {
   loadIpo();
 }
 
+/** Kartenkopf der Termine-Seite: Abzeichen, Titel, Hinweis-Abzeichen links, Knöpfe rechts */
+// Leerzeichen zwischen den Teilen: help.js erkennt die Karte am Titelanfang („Morgenbriefing“ + Wortgrenze)
+const tmHead = (kind, title, { note = '', acts = '' } = {}) => `<h2 class="card-h"><span class="ch-t">${badge(kind, { size: 22 })}${title}</span>${note ? ` ${note}` : ''}${acts ? ` <span class="ch-acts">${acts}</span>` : ''}</h2>`;
+
+/**
+ * Termine & Briefing: oben Sprungmarken, dann Briefing (Zusammenfassung), Agenda nach Heute/Morgen/Woche mit dem
+ * persönlichen Plan daneben, danach Tippspiel, Hauptversammlungen und Börsengänge. Die Karten-IDs (calCard, planCard,
+ * tipCard, agmCard, ipoCard) sind Sprungziele von „Mein Tag“, Einstieg und Aufgaben – nicht umbenennen.
+ */
 function renderTermine() {
-  patch($('#v-termine'), `<div class="grid2 page">
-    <div class="card span2" id="planCard"><h2 class="card-h"><span class="ch-t">${badge('plan', { size: 22 })}Dein Plan für den nächsten Handelstag</span></h2><div class="body">${planHtml(S.plan)}</div></div>
-    <div class="card span2" id="tipCard"><h2 class="card-h"><span class="ch-t">${badge('predict', { size: 22 })}Prognose-Tippspiel</span> ${S.predict?.open?.some((q) => !q.mine) ? `<span class="badge-s earn">${S.predict.open.filter((q) => !q.mine).length} offen</span>` : ''}</h2><div class="body">${predictHtml(S.predict)}</div></div>
-    <div class="card span2" id="agmCard"><h2 class="card-h"><span class="ch-t">${badge('agm', { size: 22 })}Hauptversammlungen</span> ${S.agm?.open?.some((m) => m.myQty > 0 && !m.mine) ? '<span class="badge-s earn">deine Stimme fehlt</span>' : ''}</h2><div class="body">${agmHtml(S.agm)}</div></div>
-    <div class="card span2" id="ipoCard"><h2 class="card-h"><span class="ch-t">${badge('ipo', { size: 22 })}Börsengänge</span></h2><div class="body">${ipoHtml(S.ipo)}</div></div>
-    <div class="card"><h2 class="card-h"><span class="ch-t">${badge('briefing', { size: 22 })}Morgenbriefing</span> <button type="button" class="btn ghost small" data-act="reloadTermine">Aktualisieren</button></h2><div class="body">${briefingHtml(S.briefing)}</div></div>
-    <div class="card"><h2 class="card-h"><span class="ch-t">${badge('calendar', { size: 22 })}Ereigniskalender</span> ${S.calendar?.reportingSeason ? '<span class="badge-s earn">Berichtssaison</span>' : ''} <button type="button" class="btn ghost small" data-act="calSub" title="Termine in der eigenen Kalender-App (iPhone, Mac, Google, Outlook)">Im Kalender abonnieren</button></h2><div class="body">${calendarHtml(S.calendar)}</div></div>
+  const tipsOpen = S.predict?.open?.filter((q) => !q.mine).length ?? 0;
+  const agmNeed = S.agm?.open?.some((m) => m.myQty > 0 && !m.mine);
+  const agmN = S.agm?.open?.length ?? 0;
+  const ipoN = S.ipo?.pending?.length ?? 0;
+  const todayN = S.calendar ? calGroups(S.calendar.items).find((g) => g.rel === 'today')?.items.length ?? 0 : 0;
+  const jump = (to, lbl, n = '', hot = false) => `<button type="button" class="chip tm-j${hot ? ' hot' : ''}" data-act="tmJump" data-to="${to}">${lbl}${n !== '' ? ` <b>${n}</b>` : ''}</button>`;
+  const nav = `<nav class="tm-jump" aria-label="Abschnitte">${[
+    jump('briefCard', 'Briefing'), jump('calCard', 'Agenda', todayN ? `${int(todayN)} heute` : ''), loggedIn() ? jump('planCard', 'Dein Plan') : '',
+    jump('tipCard', 'Tippspiel', tipsOpen ? `${int(tipsOpen)} offen` : '', tipsOpen > 0), jump('agmCard', 'Hauptversammlungen', agmNeed ? 'Stimme fehlt' : agmN ? int(agmN) : '', !!agmNeed),
+    jump('ipoCard', 'Börsengänge', ipoN ? `${int(ipoN)} in Zeichnung` : '', ipoN > 0),
+  ].join('')}</nav>`;
+  patch($('#v-termine'), `<div class="page tm">${nav}
+    <div class="card" id="briefCard">${tmHead('briefing', 'Morgenbriefing', { acts: '<button type="button" class="btn ghost small" data-act="reloadTermine">Aktualisieren</button>' })}<div class="body">${briefingHtml(S.briefing)}</div></div>
+    <div class="tm-grid">
+      <div class="card" id="calCard">${tmHead('calendar', 'Ereigniskalender', { note: S.calendar?.reportingSeason ? '<span class="badge-s earn">Berichtssaison</span>' : '', acts: '<button type="button" class="btn ghost small" data-act="calSub" title="Termine in der eigenen Kalender-App (iPhone, Mac, Google, Outlook)">Im Kalender abonnieren</button>' })}<div class="body">${calendarHtml(S.calendar)}</div></div>
+      <div class="card tm-side" id="planCard">${tmHead('plan', 'Dein Plan')}<div class="body">${planHtml(S.plan)}</div></div>
+    </div>
+    <div class="card" id="tipCard">${tmHead('predict', 'Prognose-Tippspiel', { note: tipsOpen ? `<span class="badge-s earn">${int(tipsOpen)} offen</span>` : '' })}<div class="body">${predictHtml(S.predict)}</div></div>
+    <div class="card" id="agmCard">${tmHead('agm', 'Hauptversammlungen', { note: agmNeed ? '<span class="badge-s earn">deine Stimme fehlt</span>' : '' })}<div class="body">${agmHtml(S.agm)}</div></div>
+    <div class="card" id="ipoCard">${tmHead('ipo', 'Börsengänge', { note: ipoN ? `<span class="badge-s auction">${int(ipoN)} in Zeichnung</span>` : '' })}<div class="body">${ipoHtml(S.ipo)}</div></div>
   </div>`);
 }
 
@@ -471,6 +604,12 @@ export function initInfo() {
     const a = e.target.closest('[data-act]');
     if (!a) return;
     if (a.dataset.act === 'reloadTermine') loadTermine();
+    else if (a.dataset.act === 'tmJump') jumpTo(a.dataset.to);
+    else if (a.dataset.act === 'calF') {
+      calF = CAL_F.some(([k]) => k === a.dataset.f) ? a.dataset.f : 'all';
+      renderTermine();
+      if (a.closest('#planCard')) jumpTo('calCard');
+    }
     else if (a.dataset.act === 'calSub') openSettings({ section: 'kalender' });
     else if (a.dataset.act === 'ipoCancel') ipoSubscribe(a.dataset.id, 0);
     else if (a.dataset.act === 'alertsEdit') openAlerts();
@@ -547,6 +686,12 @@ export function initInfo() {
 async function loadFormer() {
   try { S.former = (await request('formerList')).former; } catch (err) { toast(err.message, 'err'); S.former = S.former ?? { list: [] }; }
   if (S.view === 'news' && newsTab === 'former') renderNews();
+}
+/** Zu einer Karte der Termine-Seite springen (Sprungmarken, „In der Agenda zeigen“) */
+function jumpTo(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
 export const showTermine = () => { renderTermine(); loadTermine(); };
 export const showNews = renderNews;

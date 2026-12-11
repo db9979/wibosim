@@ -1,5 +1,6 @@
 // Browser-Smoketest (Team Wache): startet einen eigenen Server mit frischen Testdaten im Turbo-Modus, registriert einen
 // Spieler, öffnet alle Hauptansichten auf Desktop (1440 px) und iPhone-Größe samt einer Wochenendausgabe der Zeitung,
+// prüft die Seite „Termine & Briefing“ (alle Karten da, Filter der Agenda bedienbar, kein Querscrollen, am Handy Tippziele ≥ 32 px),
 // bewertet je Gerät einen Offline-Text der Zeitung mit dem Daumen (am Handy angetippt, Größe und Lage geprüft), gibt eine Order über das Orderticket auf und öffnet die
 // Admin-Hauptseiten. Jeder Seitenfehler (pageerror) und jede
 // Konsolen-Fehlermeldung lässt den Test scheitern (Exit-Code 1).
@@ -188,6 +189,47 @@ try {
         await clean();
         await shot('zeitung');
       }
+    }
+
+    // ---------------------------------------------------------------- Termine & Briefing: Aufbau, Querscrollen, Tippziele
+    where = `${dk}/termine`;
+    await page.evaluate(() => {
+      ([...document.querySelectorAll('[data-act="view"][data-view="termine"]')].find((x) => x.offsetParent !== null) ?? document.querySelector('[data-act="view"][data-view="termine"]'))?.click();
+    });
+    const tmOk = await page.waitForSelector('#calCard .tm-filter', { timeout: 10_000 }).then(() => true).catch(() => false);
+    if (!tmOk) errors.push(`[${where}] Agenda der Termine-Seite wird nicht gezeichnet`);
+    else {
+      await clean();
+      // Filter „Firmen“ und Sprungmarke „Agenda“ bedienen (Klick, am Handy Tippen)
+      const tapOrClick = (loc) => (dk === 'phone' ? loc.tap({ timeout: 5000 }) : loc.click({ timeout: 5000 }));
+      await tapOrClick(page.locator('#calCard [data-act="calF"][data-f="firm"]')).catch((e) => errors.push(`[${where}] Filter nicht bedienbar: ${e.message.split('\n')[0]}`));
+      const pressed = await page.waitForFunction(() => document.querySelector('#calCard [data-act="calF"][data-f="firm"]')?.getAttribute('aria-pressed') === 'true', null, { timeout: 5000 }).then(() => true).catch(() => false);
+      if (!pressed) errors.push(`[${where}] Filter „Firmen“ greift nicht`);
+      await page.evaluate(() => document.querySelector('#calCard [data-act="calF"][data-f="all"]')?.click());
+      const geo = await page.evaluate((phone) => {
+        const W = document.documentElement.clientWidth;
+        const cards = ['briefCard', 'calCard', 'tipCard', 'agmCard', 'ipoCard'].filter((id) => !document.getElementById(id));
+        const wide = [];
+        for (const el of document.querySelectorAll('#v-termine *')) {
+          if (el.closest('.scroll-x, .tm-jump, .tm-filter')) continue;
+          const r = el.getBoundingClientRect();
+          if (r.width && r.right > W + 1) wide.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}`);
+        }
+        const small = [];
+        if (phone) {
+          for (const el of document.querySelectorAll('#v-termine :is(.tm-jump .chip, .tm-filter button, summary, .btn, .tip-opt, .seg button)')) {
+            const r = el.getBoundingClientRect();
+            if (r.width && r.height && r.height < 32) small.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]} ${Math.round(r.height)} px „${el.textContent.trim().slice(0, 20)}“`);
+          }
+        }
+        return { cards, wide: [...new Set(wide)].slice(0, 5), small: [...new Set(small)].slice(0, 5), sw: document.documentElement.scrollWidth, W, rows: document.querySelectorAll('#calCard .tm-row').length };
+      }, dk === 'phone');
+      if (geo.cards.length) errors.push(`[${where}] Karten fehlen: ${geo.cards.join(', ')}`);
+      if (geo.sw > geo.W + 1 || geo.wide.length) errors.push(`[${where}] Seite breiter als der Bildschirm (${geo.sw} > ${geo.W} px): ${geo.wide.join(', ')}`);
+      if (geo.small.length) errors.push(`[${where}] Tippziele unter 32 px: ${geo.small.join(' · ')}`);
+      await tapOrClick(page.locator('.tm-jump [data-act="tmJump"][data-to="ipoCard"]')).catch((e) => errors.push(`[${where}] Sprungmarke nicht bedienbar: ${e.message.split('\n')[0]}`));
+      log(`${dk}: Termine – ${geo.rows} Terminzeilen, ohne Querscrollen${dk === 'phone' ? ', Tippziele ≥ 32 px' : ''}`);
+      await shot('termine-agenda');
     }
 
     // ---------------------------------------------------------------- Order über das Orderticket

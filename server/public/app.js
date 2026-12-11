@@ -24,7 +24,7 @@ import { startTour } from './js/tutorial.js';
 import { initTheme, setTheme } from './js/theme.js';
 import { initVersion, mountVersion } from './js/version.js';
 import { supportTile } from './js/support.js';
-import { initToday, showToday, paintCounts } from './js/today.js';
+import { initToday, showToday, paintCounts, flashAnchor } from './js/today.js';
 import { initExp } from './js/exp.js';
 import { initBug } from './js/bug.js';
 import { initHuman, announceClient } from './js/human.js';
@@ -361,7 +361,11 @@ document.addEventListener('click', (e) => {
   const a = e.target.closest('[data-act]');
   if (!a) return;
   const act = a.dataset.act;
-  if (act === 'view') { closeAllModals(); go(a.dataset.view, { ...(a.dataset.tab ? { tab: a.dataset.tab } : {}), ...(a.dataset.area ? { area: a.dataset.area } : {}) }); }
+  if (act === 'view') {
+    closeAllModals();
+    go(a.dataset.view, { ...(a.dataset.tab ? { tab: a.dataset.tab } : {}), ...(a.dataset.area ? { area: a.dataset.area } : {}) });
+    if (a.dataset.anchor) setTimeout(() => flashAnchor(a.dataset.anchor), 120);   // Karte auf der Seite (z. B. Aufgaben → Tippspiel)
+  }
   else if (act === 'indexView') { closeAllModals(); go('news'); showIndex(a.dataset.id || 'WIBOALL'); }
   else if (act === 'paperView') { closeAllModals(); a.closest('.toast')?.remove(); go('news'); showPaper(); }
   else if (act === 'sym') { closeAllModals(); selectSymbol(a.dataset.sym, { go: true }); }

@@ -20,12 +20,12 @@ const AGENT_TIP = 'Agent: handelt in dieser Saison (auch) über einen KI-Agenten
 const agentBadge = (r) => (r.agent ? ` <span class="agent-badge" title="${AGENT_TIP}">${icon('chip')}<span>Agent</span></span>` : '');
 const LB = { equity: 'Gesamt', day: 'Tag', week: 'Woche', sharpe: 'Sharpe', elo: 'Elo', clans: 'Clans', career: 'Ewig', year: 'Jahr', hall: 'Ruhmeshalle' };
 
-// Wohin führt eine offene Aufgabe? (Art → Ansicht, Beschriftung)
+// Wohin führt eine offene Aufgabe? (Art → Ansicht, Beschriftung, optional Karte auf der Seite als Sprungziel)
 const QUEST_GO = {
   trade: ['handeln', 'Zum Handel'], stop: ['depot', 'Zum Depot'], vote: ['parlament', 'Zur Abstimmung'], makerfill: ['handeln', 'Limit-Order aufgeben'],
-  company: ['handeln', 'Aktien ansehen'], profit: ['depot', 'Zum Depot'], auction: ['termine', 'Auktionszeiten'], comment: ['handeln', 'Zu den Kommentaren'],
-  hold_sectors: ['handeln', 'Zum Handel'], battle_play: ['battles', 'Zu den Battles'], battle_win: ['battles', 'Zu den Battles'], dividend: ['termine', 'Dividendentermine'],
-  week_return: ['depot', 'Zum Depot'], agm: ['termine', 'Zur Hauptversammlung'], tip: ['termine', 'Zum Tippspiel'], tip_hit: ['termine', 'Zum Tippspiel'],
+  company: ['handeln', 'Aktien ansehen'], profit: ['depot', 'Zum Depot'], auction: ['termine', 'Auktionszeiten', 'calCard'], comment: ['handeln', 'Zu den Kommentaren'],
+  hold_sectors: ['handeln', 'Zum Handel'], battle_play: ['battles', 'Zu den Battles'], battle_win: ['battles', 'Zu den Battles'], dividend: ['termine', 'Dividendentermine', 'calCard'],
+  week_return: ['depot', 'Zum Depot'], agm: ['termine', 'Zur Hauptversammlung', 'agmCard'], tip: ['termine', 'Zum Tippspiel', 'tipCard'], tip_hit: ['termine', 'Zum Tippspiel', 'tipCard'],
   evening: ['handeln', 'Zum Abend- und Wochenendhandel'], paper: ['news', 'Zur Zeitung'], alert: ['handeln', 'Kursalarm setzen'],
   use_etf: ['markt', 'ETFs im Markt'], use_bond: ['markt', 'Anleihen im Markt'], use_commodity: ['markt', 'Zum Markt'], use_advorders: ['handeln', 'Zum Orderticket'],
   use_battles: ['battles', 'Zu den Battles'], use_clans: ['clans', 'Zu den Clans'], use_politics: ['parlament', 'Zum Parlament'], use_short: ['handeln', 'Zum Orderticket'],
@@ -73,7 +73,7 @@ function questNote(x) {
 
 function questItem(x) {
   const pr = Math.max(0, Math.min(1, x.progress / Math.max(1, x.n)));
-  const go = !x.done && QUEST_GO[x.kind] ? `<button type="button" class="linkish" data-act="view" data-view="${QUEST_GO[x.kind][0]}">${esc(QUEST_GO[x.kind][1])} →</button>` : '';
+  const go = !x.done && QUEST_GO[x.kind] ? `<button type="button" class="linkish" data-act="view" data-view="${QUEST_GO[x.kind][0]}"${QUEST_GO[x.kind][2] ? ` data-anchor="${QUEST_GO[x.kind][2]}"` : ''}>${esc(QUEST_GO[x.kind][1])} →</button>` : '';
   return `<li class="quest${x.done ? ' done' : ''}" data-q="${esc(x.id)}">
     <span class="q-pic">${art(QUEST_ART[x.kind] ?? 'sparkles', { cls: 'q-art' })}<span class="q-check" aria-hidden="true">${icon('check', { size: 14 })}</span></span>
     <div class="q-body"><div class="q-top"><span class="q-t">${esc(x.text)}</span><span class="xp-chip${x.done ? ' got' : ''}" title="Erfahrungspunkte">${coinIco}+${int(x.xp)} XP</span></div>
