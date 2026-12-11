@@ -93,7 +93,11 @@ export function deltaApply(oldPlane, delta, rowBytes = ROW_BYTES) {
 /** Fähigkeiten aus X-Cap („act,rle,delta,clk“); delta nur zusammen mit rle */
 export function capsOf(cap) {
   const s = new Set(String(cap ?? '').toLowerCase().split(/[\s,;]+/).filter(Boolean));
-  return { rle: s.has('rle'), delta: s.has('delta') && s.has('rle'), clk: s.has('clk') };
+  // ab 1.7.0: fast (schnelles Blättern), bundle (Abruf mit Bild), spi (X-Spi) – nur Kennungen, ändern das Bild nicht;
+  // nur vorhanden, wenn angekündigt
+  const o = { rle: s.has('rle'), delta: s.has('delta') && s.has('rle'), clk: s.has('clk') };
+  for (const k of ['fast', 'bundle', 'spi']) if (s.has(k)) o[k] = true;
+  return o;
 }
 
 /**

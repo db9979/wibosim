@@ -14,11 +14,13 @@ const SLIDE = [1, 2, 5, 10, 15, 30];
 const LOWBATT = [0, 10, 15, 20, 25, 30];
 const FULL = [2, 5, 10, 20, 50];
 const FULL_MIN = [10, 30, 60, 120];
+const FAST_EVERY = [3, 6, 10, 15];   // wie FAST_STEPS in eink/devices.js
+const SPI = { auto: 'automatisch (20 MHz, Rückfall auf 10 MHz)', sicher: 'sicher (immer 10 MHz)' };
 const WIFI_STATE = { wartet: 'wartet auf das Gerät', abgeholt: 'beim Gerät – wird beim nächsten Aufwachen geprüft', 'übernommen': 'übernommen', fehler: 'nicht übernommen', abgelaufen: 'abgelaufen', 'zurückgenommen': 'zurückgenommen', ersetzt: 'ersetzt', verworfen: 'verworfen' };
 const WIFI_OP = { add: 'Hinzufügen', del: 'Entfernen', prio: 'Priorität' };
 const KEY = { N: 'Weiter', P: 'Zurück', R: 'Neu laden', E: 'Einschaltknopf', '-': 'keine' };
 const EVENT = { testmuster: 'Testmuster gezeichnet', 'update-erzwungen': 'Update von der Spielleitung erzwungen', 'update-normal': 'Update-Fenster gilt wieder', 'wlan-fehler': 'Neues WLAN nicht übernommen', akku: 'Akku-Warnung', update: 'Update installiert', 'update-fehlgeschlagen': 'Update fehlgeschlagen', rueckfall: 'Rückfall auf die vorige Firmware', 'update-erneut': 'Update erneut freigegeben', tasten: 'Tasten eingemessen', 'tasten-abbruch': 'Einmessen ohne Ergebnis', 'tasten-angefordert': 'Einmessen angefordert', 'tasten-zurueck': 'Einmessung zurückgesetzt', 'tasten-fern': 'Tastengrenzen von Hand gesetzt',
-  'update-fehler': 'Update fehlgeschlagen', 'update-verschoben': 'Update verschoben', 'weckt-nicht': 'Wacht am Akku nicht von selbst auf' };
+  spi: 'SPI-Takt auf 10 MHz zurückgefallen', 'update-fehler': 'Update fehlgeschlagen', 'update-verschoben': 'Update verschoben', 'weckt-nicht': 'Wacht am Akku nicht von selbst auf' };
 
 const opts = (list, cur, fmt) => list.map((v) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${esc(fmt(v))}</option>`).join('');
 const n0 = (x) => (Number.isFinite(x) ? int(x) : '–');
@@ -36,6 +38,21 @@ const keyTag = (k) => {
   return `<span class="badge-s ek-key ek-key-${k.k === '-' ? 'none' : esc(k.k)}">${nr}${esc(KEY[k.k] ?? k.k)}</span>`;
 };
 
+/** ab Firmware 1.7.0: schnelles Blättern und SPI-Takt (Reiter „Gerät“) */
+function fastHtml(d) {
+  const o = d.opt;
+  if (!d.fw17 || o.fast === undefined) return '';
+  const id = esc(d.id);
+  const spi = d.spi ? `${int(d.spi.mhz)} MHz${d.spi.text ? ` (${esc(d.spi.text)})` : ''}` : 'noch nicht gemeldet';
+  return `<div class="ek-opt"><label class="check"><input type="checkbox" data-ek-opt="fast" data-id="${id}" ${o.fast ? 'checked' : ''}> Schnelles Blättern</label>
+      <label class="ek-field">volles Bild nach <select data-ek-opt="fastEvery" data-id="${id}" aria-label="Volles Bild nach so vielen schnellen Seitenwechseln">${opts(FAST_EVERY, o.fastEvery, (v) => `${v} Seitenwechseln`)}</select></label>
+      <label class="check"><input type="checkbox" data-ek-opt="fastSwap" data-id="${id}" ${o.fastSwap ? 'checked' : ''}> Schnelle Wellenform umgekehrt</label>
+      ${why('Beim Blättern per Taste zeichnet das Gerät die neue Seite mit einer kurzen Wellenform ohne Schwarz-Weiß-Flackern (etwa ein Drittel der Zeit). Dabei bleibt ein leichter Schatten der vorigen Seite; nach der gewählten Zahl schneller Seitenwechsel, wenn sich zu viel geändert hat und vor Graustufen kommt deshalb ein volles Bild. Sind die Farben beim schnellen Blättern vertauscht (weiße Schrift auf Schwarz), „umgekehrt“ einschalten. Ab Firmware 1.7.0.')}</div>
+    <div class="ek-opt"><label class="ek-field">SPI-Takt <select data-ek-opt="spi" data-str="1" data-id="${id}" aria-label="SPI-Takt des Displays">${Object.entries(SPI).map(([k, l]) => `<option value="${k}" ${o.spi === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+      <span class="muted small">Gerät meldet: ${spi}</span>
+      ${why('Mit 20 MHz gehen die Bilddaten etwa doppelt so schnell zum Display. Meldet sich das Display nicht oder braucht es zu lange, fällt das Gerät von selbst auf 10 MHz zurück und bleibt dabei. „Sicher“ und danach wieder „automatisch“ wählen, um 20 MHz erneut zu versuchen. Ab Firmware 1.7.0.')}</div>`;
+}
+
 /** Geräte-Einstellungen (Reiter „Gerät“) */
 function devOptsHtml(d) {
   const o = d.opt;
@@ -48,6 +65,7 @@ function devOptsHtml(d) {
       ${d.fw16 ? why('Ab Firmware 1.6.0 ab Werk an: Das Gerät zeichnet nur die geänderten Bereiche neu (weniger Flackern, weniger Strom) und hält Uhrzeit und Countdown ohne WLAN aktuell. Ein volles Bild kommt weiter nach der gewählten Zahl von Bildern bzw. Minuten, nach der Nachtruhe und bei Kälte (unter 10 °C nur volle Bilder). Sieht das Bild fleckig aus, hier ausschalten – das bleibt dann so.') : ''}
       ${d.fw16 ? '' : why('Zeichnet nur die geänderten Bereiche neu (weniger Flackern). Am X3 noch nicht erprobt – sieht das Bild danach fleckig oder unvollständig aus, wieder ausschalten. Nach der Nachtruhe und nach einem Hinweisbild zeichnet das Gerät immer voll; ab Firmware 1.4.0 auch nach der gewählten Zeit, damit sich kein Schatten festsetzt. Ab Firmware 1.3.0.')}
       ${ptestHtml(d)}</div>
+    ${fastHtml(d)}
     ${d.fw16 ? `<div class="ek-opt"><label class="ek-field">Tastenschilder <select data-ek-opt="labels" data-str="1" data-id="${id}" aria-label="Tastenschilder">${Object.entries(LABELS).map(([k, l]) => `<option value="${k}" ${o.labels === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
       ${why('Kleine schwarze Schilder am Bildrand direkt neben den Knöpfen: auf Seiten mit Aktionen (Tagestipp, Abstimmungen) was die Taste dort tut, auf Wunsch nach einem Druck auf den Einschaltknopf auch die normale Belegung (Weiter, Zurück, Neu laden). Dafür muss die Lage jeder Taste bekannt sein – ab Firmware 1.6.0 fragt die Einmessung danach, sonst unter „Tasten“ je Taste wählen. Ab Firmware 1.6.0.')}</div>` : ''}
     <div class="ek-opt"><label class="check"><input type="checkbox" data-ek-opt="slide" data-id="${id}" ${o.slide ? 'checked' : ''}> Diashow am Netzteil</label>
@@ -222,6 +240,13 @@ function kvHtml(kv) {
     Number.isFinite(kv.pq) && ['Teilbilder', `<span class="num">${n0(kv.pq)}</span>${kv.pq ? ` <span class="muted">zuletzt ${n0(kv.pd)} ms</span>` : ''}`],
     Number.isFinite(kv.fd) && ['Volles Bild', `<span class="num">${kv.fd ? `${n0(kv.fd)} ms` : '–'}</span>`],
     Number.isFinite(kv.cs) && ['Unterseiten im Speicher', `<span class="num">${n0(kv.cs)}</span>`],
+    // ab 1.7.0: SPI-Takt, schnelle Bilder, Vorladen der nächsten Seite, WLAN-Zeit, kleinster freier Speicher, Übertragung/BUSY
+    Number.isFinite(kv.sp) && ['SPI-Takt', `<span class="num">${n0(kv.sp)} MHz</span>`],
+    Number.isFinite(kv.sq) && ['Schnelle Bilder', `<span class="num">${n0(kv.sq)}</span>${kv.sq ? ` <span class="muted">zuletzt ${n0(kv.sd)} ms</span>` : ''}`],
+    Number.isFinite(kv.vh) && ['Vorab geladen', `<span class="num">${n0(kv.vh)}</span>${kv.vs ? ` <span class="muted">${n0(kv.vs)}× ausgelassen (Speicher)</span>` : ''}`],
+    Number.isFinite(kv.wo) && ['WLAN an', `<span class="num">${n0(kv.wo)} ms</span>${kv.bu ? ' <span class="muted">ein Abruf</span>' : ''}`],
+    Number.isFinite(kv.tx) && ['Letztes Bild', `<span class="num">${n0(kv.tx)} + ${n0(kv.bz)} ms</span> <span class="muted">Übertragung + Display${kv.wk ? `, ${n0(kv.wk)} Fenster` : ''}</span>`],
+    Number.isFinite(kv.hm) && ['Speicher min.', `<span class="num">${n0(kv.hm)} KB</span>`],
     Number.isFinite(kv.ui) && ['Ohne Taste vor dem Abruf', `<span class="num">${kv.ui >= 3600 ? `${int(kv.ui / 3600)} h` : kv.ui >= 60 ? `${int(kv.ui / 60)} min` : `${int(kv.ui)} s`}</span>`],
   ])}${flags.length ? `<p class="small">${flags.map((f) => `<span class="badge-s">${esc(f)}</span>`).join(' ')}</p>` : ''}`;
 }
@@ -267,7 +292,7 @@ export function devDiagHtml(d) {
   return `${akku}${wakeCardHtml(d)}<section class="eink-card soft ek-wide"><h3>Kennwerte <small class="muted">bei jedem Abruf</small></h3>${otaHtml(d, g.ota)}${kvHtml(g.kv)}</section>
     <section class="eink-card soft ek-wide"><h3>Tastendrücke (roh) <small class="muted">neueste zuerst</small></h3>${rawKeysHtml(g.keys ?? [])}</section>
     <section class="eink-card soft ek-span2"><h3>Wirkung der Tastendrücke <small class="muted">neueste zuerst</small></h3>${actsHtml(g.acts ?? [])}</section>
-    <section class="eink-card soft"><h3>Ereignisse</h3>${g.events?.length ? `<ul class="ek-log">${g.events.map((e) => `<li><span class="ek-when">${esc(ago(e.t))}</span><span>${esc(EVENT[e.kind] ?? e.kind)}${e.v ? ` ${esc(e.v)}` : ''}${e.why ? `: ${esc(e.why)}` : ''}${Number.isFinite(e.miss) ? ` (${int(e.n)}× per Knopf, ${int(e.miss)}× Abruf ausgefallen)` : ''}${Number.isFinite(e.pct) ? ` (${int(e.pct)} %)` : ''}${Number.isFinite(e.pd) || Number.isFinite(e.fd) ? ` (Teilbild ${n0(e.pd)} ms, volles Bild ${n0(e.fd)} ms)` : ''}</span></li>`).join('')}</ul>` : '<p class="muted small">Keine Ereignisse.</p>'}</section>
+    <section class="eink-card soft"><h3>Ereignisse</h3>${g.events?.length ? `<ul class="ek-log">${g.events.map((e) => `<li><span class="ek-when">${esc(ago(e.t))}</span><span>${esc(EVENT[e.kind] ?? e.kind)}${e.v ? ` ${esc(e.v)}` : ''}${e.why ? `: ${esc(e.kind === 'spi' ? (e.why === 'k' ? 'Display meldete sich nicht' : 'Display brauchte zu lange') : e.why)}` : ''}${Number.isFinite(e.miss) ? ` (${int(e.n)}× per Knopf, ${int(e.miss)}× Abruf ausgefallen)` : ''}${Number.isFinite(e.pct) ? ` (${int(e.pct)} %)` : ''}${Number.isFinite(e.pd) || Number.isFinite(e.fd) ? ` (Teilbild ${n0(e.pd)} ms, volles Bild ${n0(e.fd)} ms)` : ''}</span></li>`).join('')}</ul>` : '<p class="muted small">Keine Ereignisse.</p>'}</section>
     <section class="eink-card soft ek-wide"><h3>Selbsttest</h3>
       <p class="small">Am Gerät erst den Einschaltknopf drücken, dann „Zurück“ 5 Sekunden halten.</p>
       ${why('Das Gerät zeigt Tasten-Spannungen, Akku, WLAN und Speicher und schickt einen Bericht hierher. Jeder Tastendruck im Selbsttest wird mit seinen Spannungen gemessen – so lassen sich die Tasten aus der Ferne einmessen.')}

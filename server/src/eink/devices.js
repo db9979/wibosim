@@ -112,14 +112,35 @@ export const OTA_MAX_FAILS = 2;
 export const FW_16 = '1.6.0';
 export const fw16 = (d) => !!d?.fw && cmpVersion(d.fw, FW_16) >= 0;
 /**
+ * ab 1.7.0: schnelles Blättern (eigene Wellenform ohne Löschen, volles Bild nach fastEvery schnellen Seitenwechseln),
+ * Wellenform umgekehrt (fastSwap, falls das Panel die Farben der schnellen Wellenform vertauscht), SPI-Takt („auto“: 20 MHz
+ * mit Rückfall auf 10 MHz, „sicher“: immer 10 MHz). Abruf mit Bild (GET /api/device/bundle), X-Spi, X-Acts mit Zeichenart.
+ * Die Einstellungen erscheinen nur bei Geräten ab 1.7.0 (optOf), ältere Geräte und ihre Ansicht bleiben unverändert.
+ */
+export const FW_17 = '1.7.0';
+export const fw17 = (d) => !!d?.fw && cmpVersion(d.fw, FW_17) >= 0;
+export const FAST_DEFAULT = Object.freeze({ fast: true, fastEvery: 6, fastSwap: false, spi: 'auto' });
+export const FAST_STEPS = [3, 6, 10, 15];
+export const SPI_MODES = Object.freeze({ auto: 'automatisch (20 MHz, Rückfall auf 10 MHz)', sicher: 'sicher (immer 10 MHz)' });
+/** X-Spi „20“ bzw. „10/k“: Takt in MHz, beim langsamen Takt der Grund (c beim Bauen festgelegt, s im Spiel auf sicher,
+ *  k kein BUSY nach dem Zeichenbefehl, b BUSY-Zeitüberschreitung) */
+export const SPI_WHY = Object.freeze({ c: 'beim Bauen festgelegt', s: 'im Spiel auf „sicher“ gestellt', k: 'Rückfall: Display meldete sich nicht (kein BUSY)', b: 'Rückfall: Display brauchte zu lange (BUSY)' });
+export function parseSpi(h) {
+  const m = /^(\d{1,2})(?:\/([cskb]))?$/.exec(String(h ?? '').trim());
+  if (!m) return null;
+  const mhz = Number(m[1]);
+  return mhz >= 1 && mhz <= 80 ? { mhz, why: m[2] ?? '' } : null;
+}
+/**
  * Geräte-Einstellungen samt Vorgaben. Ab Firmware 1.6.0 ist die Teilaktualisierung ab Werk an – außer der Spieler hat sie
  * selbst geschaltet (opt.partialSet, gesetzt von setOpt ab Server 1.6.0). Vorher gespeicherte Einstellungen tragen immer
  * partial (setOpt speicherte alle Felder) – ob ein „aus“ darin gewählt oder nur die Vorgabe war, lässt sich nicht trennen;
  * es gilt daher als Vorgabe.
  */
 export const optOf = (d) => {
-  const { partialSet, ...o } = { ...OPT_DEFAULT, ...(d?.opt ?? {}) };
+  const { partialSet, ...o } = { ...OPT_DEFAULT, ...(fw17(d) ? FAST_DEFAULT : {}), ...(d?.opt ?? {}) };
   if (!partialSet && fw16(d)) o.partial = true;
+  if (!fw17(d)) for (const k of Object.keys(FAST_DEFAULT)) delete o[k];
   return o;
 };
 /** ab 1.6.0: Takt bei schwachem Akku strecken (nicht am Netzteil): unter 20 % doppelt, unter 10 % vierfach so lang */
@@ -142,13 +163,17 @@ export function tzOffsetS(now, tz) {
 }
 /** X-Config für die Firmware ab 1.3.0: pu (Teilaktualisierung), pf (voll alle N), ss (Diashow, Minuten, 0 = aus), bc, g */
 /** ab 1.3.1 dazu: kt (Tastentabelle, sobald der Server eine kennt) und kc=1 (bitte Tasten einmessen) – ältere Firmware ignoriert sie */
-export function configHeader(d, now = Date.now()) {
+/** ab 1.7.0 (Geräte ab 1.7.0 oder X-Cap mit fast) dazu: ft (schnelles Blättern), fn (volles Bild nach N schnellen Wechseln),
+ *  fx (schnelle Wellenform umgekehrt), sp (SPI-Takt in MHz: 10 = sicher, 20 = automatisch) */
+export function configHeader(d, now = Date.now(), cap = '') {
   const o = optOf(d);
   const kt = keyTabHeader(d?.keyTab);
   const kc = keyCalPending(d, now);
   // ab 1.4.0: pm (volles Bild spätestens alle N Minuten), pt=1 (bitte Testmuster der Teilaktualisierung) – ältere Firmware ignoriert sie
   const v14 = fw14(d), pt = v14 && Number.isFinite(d?.ptReq) && now - d.ptReq < PTEST_REQ_MS;
-  return `pu=${o.partial ? 1 : 0};pf=${o.fullEvery};ss=${o.slide ? o.slideMin : 0};bc=${BATT_CRIT};g=${o.gray ? 1 : 0}${kt ? `;${kt}` : ''}${kc ? ';kc=1' : ''}${v14 ? `;pm=${o.fullMin}` : ''}${pt ? ';pt=1' : ''}`;
+  const f = fw17(d) || capsOf(cap).fast ? { ...FAST_DEFAULT, ...o } : null;
+  const v17 = f ? `;ft=${f.fast ? 1 : 0};fn=${f.fastEvery};fx=${f.fastSwap ? 1 : 0};sp=${f.spi === 'sicher' ? 10 : 20}` : '';
+  return `pu=${o.partial ? 1 : 0};pf=${o.fullEvery};ss=${o.slide ? o.slideMin : 0};bc=${BATT_CRIT};g=${o.gray ? 1 : 0}${kt ? `;${kt}` : ''}${kc ? ';kc=1' : ''}${v14 ? `;pm=${o.fullMin}` : ''}${pt ? ';pt=1' : ''}${v17}`;
 }
 /** wartet eine Bitte ums Einmessen der Tasten auf das Gerät? (verfällt nach KEYCAL_REQ_MS) */
 export const keyCalPending = (d, now = Date.now()) => Number.isFinite(d?.keyCalReq) && now - d.keyCalReq < KEYCAL_REQ_MS;
@@ -168,6 +193,10 @@ const DIAG_KEYS = {
   // 10 °C: keine Teilbilder, 2 unter 0 °C), Byte über die Leitung im letzten Durchgang, Art des letzten Bilds (0 roh,
   // 1 gepackt, 2 Differenz, 3 Differenz verworfen → voll), Uhr-Felder nachgezeichnet seit dem Start
   wi: [0, 2], cl: [0, 2], zb: [0, 2_000_000], ze: [0, 3], tk: [0, 65_535],
+  // ab 1.7.0: SPI-Takt (MHz), schnelle Bilder seit dem Start und Dauer des letzten (ms), Treffer und Auslassungen des Vorladens
+  // der nächsten Seite in den Arbeitsspeicher, WLAN-Zeit des letzten Durchgangs (ms), Abruf mit Bild genutzt, kleinster freier
+  // Arbeitsspeicher (KiB), Übertragung und BUSY des letzten Bilds (ms), Fenster im letzten Teilbild
+  sp: [0, 80], sq: [0, 65_535], sd: [0, 60_000], vh: [0, 65_535], vs: [0, 65_535], wo: [0, 600_000], bu: [0, 1], hm: [0, 400], tx: [0, 60_000], bz: [0, 60_000], wk: [0, 8],
 };
 
 // ---------------------------------------------------------------- Weckgrund (X-Wake, X-Diag rr/ch/wn; Zählung ab 1.3.1)
@@ -252,18 +281,21 @@ export function parseKeys(h) {
  *   Q Bildquelle: F Flash (frische Kopie), A ältere Kopie aus dem Flash sofort, danach Netz, N Netz, U schon angezeigt bzw.
  *     unverändert, Z übersprungen (weitergeblättert, nur die Endseite gezeichnet), X kein Bild (Fehler), - nichts zu zeichnen
  *   ms vom Druck (bei Q: von der Übernahme) bis zum fertigen Bild; l1/l2 Spannungen des Drucks (-1 = unbekannt)
+ * Ab 1.7.0 optional ein 7. Feld „K“ Zeichenart: v voll, s schnell (eigene Wellenform), t Teilbild (Fenster), - keine; dazu
+ *   Q = V (aus dem Vorab-Puffer im Arbeitsspeicher, während des vorigen Bilds geladen).
  */
 export const ACT_TEXT = Object.freeze({
   a: { N: 'Weiter', P: 'Zurück', R: 'Neu laden', W: 'Wecken', O: 'Anderes', F: 'Schnellwahl', T: 'Aktion per Taste' },
   how: { S: 'kurz', L: 'lang', Q: 'gemerkt (während Laden/Zeichnen)', W: 'weckt', D: 'verworfen: Warteschlange voll', B: 'verworfen: Entprellen' },
-  src: { F: 'aus dem Flash', A: 'alte Kopie aus dem Flash, dann Netz', N: 'aus dem Netz', U: 'unverändert', Z: 'übersprungen', X: 'kein Bild (Fehler)', '-': 'ohne Bild' },
+  src: { F: 'aus dem Flash', A: 'alte Kopie aus dem Flash, dann Netz', N: 'aus dem Netz', U: 'unverändert', Z: 'übersprungen', X: 'kein Bild (Fehler)', '-': 'ohne Bild', V: 'aus dem Vorab-Puffer' },
+  kind: { v: 'voll', s: 'schnell', t: 'Teilbild' },
 });
 export function parseActs(h) {
   const out = [];
   for (const part of String(h ?? '').slice(0, 800).split(',')) {
-    const m = /^([NPRWOFT])\/([SLQWDB])\/([FANUZX-])\/(\d{1,6})\/(-?\d{1,4})\/(-?\d{1,4})$/.exec(part.trim());
+    const m = /^([NPRWOFT])\/([SLQWDB])\/([FANUZXV-])\/(\d{1,6})\/(-?\d{1,4})\/(-?\d{1,4})(?:\/([vst-]))?$/.exec(part.trim());
     if (!m || out.length >= 16) continue;
-    out.push({ a: m[1], how: m[2], src: m[3], ms: Number(m[4]), l1: Number(m[5]), l2: Number(m[6]) });
+    out.push({ a: m[1], how: m[2], src: m[3], ms: Number(m[4]), l1: Number(m[5]), l2: Number(m[6]), ...(m[7] && m[7] !== '-' ? { kind: m[7] } : {}) });
   }
   return out;
 }
@@ -271,7 +303,8 @@ export function parseActs(h) {
 export function actText(x) {
   if (x.how === 'D' || x.how === 'B') return `${ACT_TEXT.how[x.how]} (${x.ms}×)`;
   const sec = x.ms > 0 ? ` in ${(x.ms / 1000).toFixed(1).replace('.', ',')} s` : '';
-  return `${ACT_TEXT.a[x.a] ?? x.a}, ${ACT_TEXT.how[x.how] ?? x.how} – ${ACT_TEXT.src[x.src] ?? x.src}${x.src === 'Z' || x.src === '-' ? '' : sec}`;
+  const kind = x.kind && ACT_TEXT.kind[x.kind] ? ` (${ACT_TEXT.kind[x.kind]})` : '';
+  return `${ACT_TEXT.a[x.a] ?? x.a}, ${ACT_TEXT.how[x.how] ?? x.how} – ${ACT_TEXT.src[x.src] ?? x.src}${x.src === 'Z' || x.src === '-' ? '' : sec}${kind}`;
 }
 const num = (v, lo, hi) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, Math.round(n))) : null; };
 /** WLAN-Kennung nie im Klartext: Hash (je Gerät gesalzen) und Hinweis „Z… (7 Zeichen)“ für den Spieler */
@@ -670,7 +703,9 @@ export class Devices {
       // ab 1.4.0: Unterseiten, Sprünge (Ereignis, Tageszeit-Profil), zurückgehaltene Updates, WLAN-Aufträge
       subFrames: 0, eventJumps: 0, profileJumps: 0, otaHeld: 0, wifiOps: 0, wifiFetched: 0, wifiOk: 0, wifiFailed: 0, wifiExpired: 0,
       // ab 1.5.0: Aktionen per Taste (gespeichert, abgelehnt)
-      acts: 0, actsRejected: 0 };
+      acts: 0, actsRejected: 0,
+      // ab 1.7.0: Abrufe mit Bild (angezeigte und übrige Seiten in einer Antwort)
+      bundles: 0 };
     /** Renderzeit je Seite seit dem Start: id → {n, ms, max} (Admin-Kennzahlen) */
     this.pageRender = new Map();
     /** Spieler, deren Seiten gerade im Hintergrund vorausgerendert werden */
@@ -829,7 +864,7 @@ export class Devices {
    * Meldung des Geräts (Akku in %, WLAN-Stärke in dBm, Firmwareversion) – bei jedem Abruf. Ab Firmware 1.3.0 dazu Kennwerte
    * (X-Diag), Tastendrücke mit Spannungen (X-Keys) und ein Rückfall nach misslungenem Update (X-Rollback).
    */
-  report(d, { battery, rssi, fw, diag, keys, rollback, acts, wake, nets } = {}) {
+  report(d, { battery, rssi, fw, diag, keys, rollback, acts, wake, nets, spi } = {}) {
     const b = Number(battery), r = Number(rssi);
     if (battery !== undefined && battery !== '' && Number.isFinite(b)) {
       d.battery = Math.max(0, Math.min(100, Math.round(b)));
@@ -851,6 +886,12 @@ export class Devices {
     if (battery !== undefined && battery !== '' && Number.isFinite(b)) recordBattery(d, d.battery, this.now(), this.charging(d));
     // ab 1.4.0: gespeicherte WLANs des Geräts (nur die SSIDs, nur für den Besitzer sichtbar, nie in Diagnose/Export)
     if (nets !== undefined && nets !== null) d.nets = parseNets(nets);
+    // ab 1.7.0: SPI-Takt des Displays (X-Spi) – Rückfall auf 10 MHz einmal als Ereignis
+    const sp = spi ? parseSpi(spi) : null;
+    if (sp) {
+      if ((sp.why === 'k' || sp.why === 'b') && d.spi?.why !== sp.why) this.#event(d, 'spi', { mhz: sp.mhz, why: sp.why });
+      d.spi = { ...sp, at: d.lastSeen };
+    }
     this.#wifiExpire(d);
     const fresh = keys ? this.#keys(d, parseKeys(keys)) : [];
     if (acts) this.#acts(d, parseActs(acts), fresh);
@@ -1242,6 +1283,17 @@ export class Devices {
     if (o.labels !== undefined) {
       if (!Object.hasOwn(LABEL_MODES, o.labels)) throw new Error('Unbekannte Einstellung für die Tastenschilder');
       cur.labels = o.labels;
+    }
+    // ab 1.7.0: schnelles Blättern und SPI-Takt (auch vor dem Update speicherbar; wirkt, sobald das Gerät 1.7.0 hat)
+    for (const k of ['fast', 'fastSwap']) if (o[k] !== undefined) cur[k] = !!o[k];
+    if (o.fastEvery !== undefined) {
+      const n = Number(o.fastEvery);
+      if (!FAST_STEPS.includes(n)) throw new Error('Unbekannter Abstand für das volle Bild beim schnellen Blättern');
+      cur.fastEvery = n;
+    }
+    if (o.spi !== undefined) {
+      if (!Object.hasOwn(SPI_MODES, o.spi)) throw new Error('Unbekannter SPI-Takt');
+      cur.spi = o.spi;
     }
     d.opt = cur;
     this.#save(d);
@@ -1735,7 +1787,7 @@ export class Devices {
     return {
       body, etag: out, ...z16, refresh, page: i + 1, pages: n, pageId: nightImg ? 'nacht' : id, pageSet: pageSetKey(pages),
       firmware: target, updNow: !!target && optOf(d).upd === 'sofort', orient: orientFlags(orientOf(d)), home: HOME_MODES[pr.home].secs, rest: nw.on ? refresh : null,
-      config: configHeader(d, this.now()), note: img.model?.band?.id ?? '',
+      config: configHeader(d, this.now(), cap), note: img.model?.band?.id ?? '',
       ...(v14 ? { sub: k, subs, fav: pages.indexOf(favPage(pr.fav, pages)) + 1, homePage: homeId ? pages.indexOf(homeId) + 1 : 1, jump, wifi: this.wifiPending(d) } : {}),
       ...(look.act ? { act } : {}),
     };
@@ -1914,6 +1966,23 @@ export class Devices {
   }
 
   /**
+   * Abruf mit Bild (ab Firmware 1.7.0, GET /api/device/bundle): angezeigte Seite (wie frame, mit allen Kopfzeilen) und die
+   * übrigen Seiten (wie frames) in EINER Antwort – das Gerät spart einen Abruf und schaltet das WLAN früher ab. Die angezeigte
+   * Seite steht als erster Teil in der Liste (Status 200 oder 304). Nachtbild und Nachtruhe: nur die angezeigte Seite.
+   * @returns {Promise<{frame: object, parts: object[], pages: number, pageSet: string}>}
+   */
+  async bundle(d, p, { page = 1, sub = 0, fmt = 'bw', rot = 'cw', etag = '', wake = '', have = new Map(), subs = false, cap = '' } = {}) {
+    const f = this.frame(d, p, { page, sub, fmt, rot, etag, wake, cap });
+    const main = { page: f.page, sub: f.sub ?? 0, subs: f.subs ?? 0, status: f.body ? 200 : 304, etag: f.etag, pageId: f.pageId, body: f.body, act: f.act ?? '', enc: f.enc ?? '', crc: f.crc ?? '', field: f.field ?? '' };
+    this.stats.bundles++;
+    if (f.pageId === 'nacht' || f.rest) return { frame: f, parts: [main], pages: f.pages, pageSet: f.pageSet };
+    const r = await this.frames(d, p, { fmt, rot, have, skip: f.page, subs, cap });
+    // Unterseiten der angezeigten Seite: die gerade gezeigte steckt schon im ersten Teil
+    const rest = r.parts.filter((x) => !(x.page === main.page && x.sub === main.sub));
+    return { frame: f, parts: [main, ...rest], pages: r.pages, pageSet: r.pageSet };
+  }
+
+  /**
    * Ist das Gerät an? Ein E-Ink-Bild bleibt auch ohne Strom stehen – deshalb zählt, ob sich das Gerät planmäßig meldet:
    * {state: 'an'|'nachtruhe'|'still'|null, text}. Spielraum POWER_GRACE_MS nach dem angekündigten nächsten Abruf.
    */
@@ -1997,6 +2066,8 @@ export class Devices {
       ptest: { requested: Number.isFinite(d.ptReq) && this.now() - d.ptReq < PTEST_REQ_MS ? d.ptReq : null, last: d.ptRes ?? null },
       // ab 1.6.0: Takt bei schwachem Akku gestreckt (Faktor, 1 = nein), Kälte (Temperatur des Akkus in °C, Stufe)
       fw16: fw16(d), stretch: fw16(d) ? batteryStretch(d.battery, this.charging(d)) : 1, cold: this.coldView(d),
+      // ab 1.7.0: schnelles Blättern und SPI-Takt (Takt in MHz, Grund eines Rückfalls)
+      fw17: fw17(d), spi: d.spi ? { mhz: d.spi.mhz, why: d.spi.why, text: SPI_WHY[d.spi.why] ?? '', at: d.spi.at } : null,
     };
   }
   /** Ansicht für den Besitzer: dazu die WLAN-Verwaltung (SSIDs am Gerät, Aufträge – nie Passwörter) */

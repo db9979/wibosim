@@ -4,7 +4,7 @@
 #pragma once
 
 #ifndef WIBO_FW_VERSION
-#define WIBO_FW_VERSION "1.6.0"
+#define WIBO_FW_VERSION "1.7.0"
 #endif
 // Adresse des Spiels (z. B. https://boerse.example.org); leer = im Einrichtungs-WLAN eintragen
 #ifndef WIBO_SERVER_URL
@@ -35,8 +35,18 @@
 #ifndef WIBO_PIN_SD_CS
 #define WIBO_PIN_SD_CS -1
 #endif
+// ab 1.7.0: Schreibtakt 20 MHz (bis 1.6.0: 10 MHz). Das Display wird nur beschrieben (keine Lesezugriffe über SPI, BUSY ist ein
+// eigener Pin). Meldet sich das Display bei 20 MHz nicht (kein BUSY nach dem Zeichenbefehl oder BUSY-Zeitüberschreitung),
+// zeichnet die Firmware sofort mit WIBO_SPI_SAFE_HZ neu und bleibt dabei (NVS „spf“, X-Spi „10/k“ bzw. „10/b“). Im Spiel lässt
+// sich der sichere Takt fest einstellen (X-Config sp=10). WIBO_SPI_AUTO 0 = immer WIBO_SPI_SAFE_HZ. Am Gerät zu prüfen (README).
 #ifndef WIBO_SPI_HZ
-#define WIBO_SPI_HZ 10000000
+#define WIBO_SPI_HZ 20000000
+#endif
+#ifndef WIBO_SPI_SAFE_HZ
+#define WIBO_SPI_SAFE_HZ 10000000
+#endif
+#ifndef WIBO_SPI_AUTO
+#define WIBO_SPI_AUTO 1
 #endif
 // BUSY ist beim X3 aktiv-low (LOW = Display arbeitet)
 #ifndef WIBO_EPD_BUSY_LOW
@@ -223,6 +233,11 @@
 #ifndef WIBO_CPU_WIFI_MHZ
 #define WIBO_CPU_WIFI_MHZ 160     // Takt mit WLAN (Verbinden, TLS, Laden)
 #endif
+// ab 1.7.0: ohne WLAN nur kurz auf vollen Takt – Lesen aus dem Flash, Vergleichen, Drehen und Senden ans Display; beim Warten
+// auf BUSY und auf Tasten WIBO_CPU_IDLE_MHZ (nicht tiefer: unter 80 MHz sinkt auch der Bustakt, aus dem der SPI-Takt kommt)
+#ifndef WIBO_CPU_FAST_MHZ
+#define WIBO_CPU_FAST_MHZ 160
+#endif
 // Seiten-Zwischenspeicher im Flash (LittleFS auf der Datenpartition „spiffs“ der Standard-Partitionstabelle): beim
 // planmäßigen Aufwachen alle Seiten holen, Tastendruck zeichnet die Nachbarseite ohne WLAN. Nur Schwarzweiß.
 #ifndef WIBO_PAGE_CACHE
@@ -319,6 +334,55 @@
 // ab 1.4.0: spätestens nach so vielen Minuten wieder ein volles Bild (gegen Geisterbilder; der Server schickt den Wert, pm)
 #ifndef WIBO_PARTIAL_FULL_MIN
 #define WIBO_PARTIAL_FULL_MIN 30
+#endif
+
+// ---------------------------------------------------------------- ab 1.7.0
+// Schnelles Blättern: Seitenwechsel per Taste mit der schnellen Wellenform (nur geänderte Pixel, kein Flackern, src/epd.cpp).
+// Volles Bild nach WIBO_FAST_EVERY schnellen Wechseln (der Server schickt den eingestellten Wert, fn), wenn mehr als
+// WIBO_FAST_MAX_PCT Prozent der Pixel wechseln oder die Summe seit dem letzten vollen Bild WIBO_FAST_GHOST_PCT übersteigt
+// (Geisterbilder), außerdem wie bisher nach der Nachtruhe, bei Kälte, nach Hinweisbildern und nach pm Minuten. Graustufen nur
+// mit vollem Bild. 0 = nicht einbauen; im Spiel abschaltbar (X-Config ft=0).
+#ifndef WIBO_FAST
+#define WIBO_FAST 1
+#endif
+#ifndef WIBO_FAST_EVERY
+#define WIBO_FAST_EVERY 6
+#endif
+#ifndef WIBO_FAST_FRAMES
+#define WIBO_FAST_FRAMES 12       // Bilder der treibenden Phase der schnellen Wellenform (mehr = satter, langsamer)
+#endif
+#ifndef WIBO_FAST_MAX_PCT
+#define WIBO_FAST_MAX_PCT 40
+#endif
+#ifndef WIBO_FAST_GHOST_PCT
+#define WIBO_FAST_GHOST_PCT 150
+#endif
+// Fenster: geänderte Zeilen mit Lücken bis zu so vielen Zeilen bilden ein Band; höchstens so viele Fenster je Bild (src/diff.h)
+#ifndef WIBO_WIN_GAP_ROWS
+#define WIBO_WIN_GAP_ROWS 24
+#endif
+#ifndef WIBO_WIN_MAX
+#define WIBO_WIN_MAX 3
+#endif
+// Vorladen: während das Display zeichnet (BUSY), die nächste Seite aus dem Flash in einen zweiten Puffer lesen – „Weiter“
+// zeichnet dann ohne Lesen. Nur wenn danach noch WIBO_PREFETCH_RESERVE Byte am Stück frei bleiben. 0 = aus
+#ifndef WIBO_PREFETCH
+#define WIBO_PREFETCH 1
+#endif
+#ifndef WIBO_PREFETCH_RESERVE
+#define WIBO_PREFETCH_RESERVE (40 * 1024)
+#endif
+// planmäßig: angezeigte Seite und alle übrigen in EINER Anfrage (GET /api/device/bundle; ältere Server: 404 → wie bisher)
+#ifndef WIBO_BUNDLE
+#define WIBO_BUNDLE 1
+#endif
+// nach einem Tastendruck mit Bild aus dem Netz: Nachbarseiten holen, während das Display zeichnet (statt danach) – das WLAN
+// ist so um die Zeichendauer kürzer an. 0 = erst nach dem Zeichnen; nie unter WIBO_BUSY_NET_MIN_BATT Prozent Akku
+#ifndef WIBO_BUSY_NET
+#define WIBO_BUSY_NET 1
+#endif
+#ifndef WIBO_BUSY_NET_MIN_BATT
+#define WIBO_BUSY_NET_MIN_BATT 15
 #endif
 
 // ---------------------------------------------------------------- ab 1.4.0

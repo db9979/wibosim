@@ -16,6 +16,7 @@
 #include <Arduino.h>
 #include <WiFiClient.h>
 
+#include "diff.h"
 #include "epd.h"
 
 namespace cache {
@@ -61,8 +62,8 @@ int countSubs(int pages);
 size_t freeBytes();
 // Teilaktualisierung (ab 1.3.0): Kopie des gerade angezeigten Bilds (/shown.bin) und Vergleich Zeile für Zeile
 bool storeShown(const uint8_t *plane, uint8_t orient);
-// geänderter Bereich zwischen plane und der angezeigten Kopie; false = keine gültige Kopie (dann voll zeichnen)
-bool diffShown(const uint8_t *plane, uint8_t orient, epd::Rect &r);
+// geänderte Bänder zwischen plane und der angezeigten Kopie (ab 1.7.0 Bänder, diff.h); false = keine gültige Kopie (dann voll)
+bool diffShown(const uint8_t *plane, uint8_t orient, diff::Result &r, int gap, int maxBands);
 // ab 1.3.2: das angezeigte Bild (/shown.bin) in den Speicher (malloc; nullptr = keine gültige Kopie in dieser Ausrichtung)
 uint8_t *loadShown(uint8_t orient);
 void dropShown();

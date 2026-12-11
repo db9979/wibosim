@@ -29,6 +29,10 @@
 // Testmuster auf Bitte aus dem Spiel (pt=1), Anzahl und Dauer der Teilbilder in X-Diag. WLANs aus dem Spiel (X-Wifi →
 // GET /api/device/wifi, nur HTTPS, Passwort AES-GCM): neues WLAN wird beim nächsten Aufwachen geprüft, scheitert es, bleibt
 // alles beim Alten (Rückmeldung an den Server); X-Nets meldet die gespeicherten SSIDs.
+// Ab 1.7.0: SPI mit 20 MHz (Rückfall auf 10 MHz bei Störung, X-Spi), schnelles Blättern mit eigener Wellenform (nur geänderte
+// Pixel, volles Bild nach fn Wechseln oder vielen geänderten Pixeln), mehrere Fenster je Teilbild (diff.h), nächste Seite
+// während des Zeichnens vorladen, Arbeit während BUSY (angezeigtes Bild merken, Nachbarseiten holen), planmäßig angezeigte und
+// übrige Seiten in einer Anfrage (GET /api/device/bundle), WLAN-Zeit je Durchgang (X-Diag wo) und Zeichenart je Tastendruck.
 #include <Arduino.h>
 #include <WiFi.h>
 #include <esp_ota_ops.h>
@@ -37,6 +41,7 @@
 #include "api.h"
 #include "cache.h"
 #include "config.h"
+#include "diff.h"
 #include "epd.h"
 #include "hw.h"
 #include "lut_gray.h"
@@ -46,7 +51,7 @@
 #include "settings.h"
 
 namespace {
-constexpr uint32_t kMagic = 0x57423036;  // „WB06“ (ab 1.6.0: Uhr-Felder, gespeicherte Adresse; „WB05“ ab 1.5.0, „WB04“ ab 1.4.0, „WB03“ ab 1.3.2, „WB02“ ab 1.2.0)
+constexpr uint32_t kMagic = 0x57423037;  // „WB07“ (ab 1.7.0: schnelles Blättern, Vorladen; „WB06“ ab 1.6.0: Uhr-Felder, gespeicherte Adresse; „WB05“ ab 1.5.0, „WB04“ ab 1.4.0, „WB03“ ab 1.3.2, „WB02“ ab 1.2.0)
 
 // bleibt im Tiefschlaf erhalten (RTC-Speicher)
 RTC_DATA_ATTR uint32_t rtcMagic = 0;
@@ -94,6 +99,7 @@ RTC_DATA_ATTR bool rtcBatchUsed = false;
 // ab 1.3.2: Wirkung der letzten Tastendrücke (X-Acts), übersteht den Tiefschlaf bis zum nächsten erfolgreichen Abruf
 struct Act {
   char a, how, src;  // Aktion, Übernahme, Bildquelle (Bedeutung: server/src/eink/devices.js parseActs)
+  char kind;         // ab 1.7.0: Zeichenart v voll, s schnell, t Teilbild/Fenster, - keine
   uint8_t sent;      // im letzten Abruf mitgeschickt
   uint32_t ms;       // vom Druck bis zum Bild (bei D/B: Anzahl)
   int16_t l1, l2;    // Spannungen des Drucks (-1 = unbekannt)
@@ -140,6 +146,18 @@ RTC_DATA_ATTR uint16_t rtcTicks = 0;
 // ab 1.6.0: Lage je eingemessener Taste (Reihenfolge der Tastentabelle; „rl“, „rr“, „b1“…„b4“, leer = unbekannt) bis der
 // Server die Einmessung hat
 RTC_DATA_ATTR char rtcCalPos[hw::kMaxCal][3];
+// ab 1.7.0: schnelle Seitenwechsel seit dem letzten vollen Bild und Summe ihrer geänderten Prozent (Geisterbilder), schnelle
+// Bilder seit dem Start und Dauer des letzten (X-Diag sq/sd), Treffer und Auslassungen des Vorladens (vh/vs), WLAN-Zeit des
+// letzten Durchgangs (wo), Abruf mit Bild genutzt (bu) bzw. vom Server nicht gekannt (so viele Durchgänge ohne), Übertragung
+// und BUSY des letzten Bilds (tx/bz), Fenster im letzten Teilbild (wk)
+RTC_DATA_ATTR uint8_t rtcFastN = 0;
+RTC_DATA_ATTR uint16_t rtcGhost = 0;
+RTC_DATA_ATTR uint16_t rtcSq = 0, rtcSd = 0, rtcVh = 0, rtcVs = 0;
+RTC_DATA_ATTR uint32_t rtcWo = 0;
+RTC_DATA_ATTR bool rtcBu = false;
+RTC_DATA_ATTR uint8_t rtcNoBundle = 0;
+RTC_DATA_ATTR uint16_t rtcTx = 0, rtcBz = 0;
+RTC_DATA_ATTR uint8_t rtcWk = 0;
 
 Settings cfg;
 int batteryPct = -1;
@@ -158,10 +176,14 @@ void actAdd(char a, char how, char src, uint32_t ms, int l1, int l2) {
     rtcActN = kActs - 1;
     if (curAct >= 0) curAct--;
   }
-  rtcActs[rtcActN++] = Act{a, how, src, 0, ms, (int16_t)l1, (int16_t)l2};
+  rtcActs[rtcActN++] = Act{a, how, src, '-', 0, ms, (int16_t)l1, (int16_t)l2};
 }
 // neuer Druck: Aktion (N/P/R/W/O), Übernahme (S/L/Q/W)
+char lastKind = '-';     // ab 1.7.0: Zeichenart des letzten Bilds (drawPlane)
+bool lastFromNext = false;  // ab 1.7.0: letztes Bild kam aus dem Vorab-Puffer
 void actBegin(char a, char how, uint32_t t0) {
+  lastKind = '-';
+  lastFromNext = false;
   const hw::KeySample k = hw::lastSample();
   const bool known = how != 'W';
   actAdd(a, how, '-', 0, known ? k.l1 : -1, known ? k.l2 : -1);
@@ -172,10 +194,11 @@ void actBegin(char a, char how, uint32_t t0) {
 void actDone(char src) {
   if (curAct < 0 || curAct >= rtcActN) return;
   Act &x = rtcActs[curAct];
-  x.src = src;
+  x.src = src == 'F' && lastFromNext ? 'V' : src;  // ab 1.7.0: V = aus dem Vorab-Puffer (ohne Lesen aus dem Flash)
+  x.kind = src == 'Z' || src == '-' || src == 'U' || src == 'X' ? '-' : lastKind;
   x.ms = src == 'Z' || src == '-' ? 0 : millis() - actT0;
   if (x.ms) rtcT.first = x.ms;
-  Serial.printf("[tasten] Wirkung: %c/%c/%c nach %lu ms\n", x.a, x.how, x.src, (unsigned long)x.ms);
+  Serial.printf("[tasten] Wirkung: %c/%c/%c/%c nach %lu ms\n", x.a, x.how, x.src, x.kind, (unsigned long)x.ms);
   curAct = -1;
 }
 // X-Acts: nur abgeschlossene Einträge (der laufende kommt beim nächsten Abruf), dazu verworfene Drücke
@@ -189,7 +212,7 @@ String actsHeader() {
     Act &x = rtcActs[i];
     if (i == curAct) continue;
     if (out.length()) out += ',';
-    out += String(x.a) + "/" + x.how + "/" + x.src + "/" + x.ms + "/" + x.l1 + "/" + x.l2;
+    out += String(x.a) + "/" + x.how + "/" + x.src + "/" + x.ms + "/" + x.l1 + "/" + x.l2 + "/" + x.kind;  // 7. Feld ab 1.7.0
     x.sent = 1;
   }
   return out;
@@ -274,13 +297,151 @@ void updateCold() {
   }
 }
 
-// Teilaktualisierung möglich? (im Spiel eingeschaltet, Zwischenspeicher, nicht gestört)
+// ab 1.7.0: schnelles Blättern eingeschaltet (eingebaut und im Spiel an)
+bool fastOn() { return WIBO_FAST && cfg.fast; }
+
+// Teilaktualisierung möglich? (im Spiel eingeschaltet, Zwischenspeicher, nicht gestört). Ab 1.7.0 auch mit schnellem Blättern
+// allein – beide brauchen das angezeigte Bild zum Vergleich
 bool partialOk() {
 #if WIBO_PARTIAL
-  return cfg.partial && useCache && !rtcPartialBad && rtcCold == 0;  // ab 1.6.0: bei Kälte nur volle Bilder
+  return (cfg.partial || fastOn()) && useCache && !rtcPartialBad && rtcCold == 0;  // ab 1.6.0: bei Kälte nur volle Bilder
 #else
   return false;
 #endif
+}
+
+// ---------------------------------------------------------------- SPI-Takt (ab 1.7.0)
+// X-Spi: Takt in MHz, bei 10 MHz mit Grund (c beim Bauen festgelegt, s im Spiel auf sicher, k kein BUSY, b BUSY-Zeit)
+String spiText() {
+  String t = String(epd::spiHz() / 1000000);
+  if (epd::spiHz() < WIBO_SPI_HZ) t += !WIBO_SPI_AUTO ? "/c" : cfg.spiSafe ? "/s" : cfg.spiFall ? (cfg.spiWhy == 2 ? "/k" : "/b") : "";
+  return t;
+}
+void applySpi() {
+  const bool safe = !WIBO_SPI_AUTO || cfg.spiSafe || cfg.spiFall;
+  epd::setSafeHz(WIBO_SPI_SAFE_HZ);
+  epd::setSpiHz(safe ? WIBO_SPI_SAFE_HZ : WIBO_SPI_HZ);
+  epd::setFastSwap(cfg.fastSwap);
+  api::setSpi(spiText());
+}
+// Rückfall des Displaytreibers merken (NVS) – bleibt, bis im Spiel einmal „sicher“ und wieder „automatisch“ gewählt wird
+void noteSpi() {
+  const uint8_t why = epd::takeFallback();
+  if (!why) return;
+  cfg.setSpiFall(true, why);
+  api::setSpi(spiText());
+  Serial.printf("[epd] SPI-Rückfall gespeichert (%s) – ab jetzt %lu MHz\n", why == 2 ? "kein BUSY" : "BUSY-Zeitüberschreitung", (unsigned long)(epd::spiHz() / 1000000));
+}
+
+// ---------------------------------------------------------------- RAM-Puffer und Arbeit während BUSY (ab 1.7.0)
+// angezeigtes Bild im RAM (spart das Lesen von /shown.bin vor jedem Vergleich und ist das „alte“ Bild der schnellen
+// Wellenform) und die vorgeladene nächste Seite. Beides nur ohne WLAN und nur, wenn genug am Stück frei bleibt.
+uint8_t *shownRam = nullptr;
+uint8_t shownOrient = 0xFF;
+uint8_t *nextBuf = nullptr;
+int nextKey = 0;
+char nextTag[48];
+int drawKey = 0;  // Seite, die gerade gezeichnet wird (Ausgang für das Vorladen)
+// Aufträge für die BUSY-Phase des nächsten Bilds
+const uint8_t *hookPlane = nullptr;  // gerade gesendetes Bild: als angezeigt merken
+bool hookStore = false;              // dazu /shown.bin schreiben (übersteht den Tiefschlaf)
+bool hookArmed = false;
+bool hookNext = false;               // nächste Seite vorladen
+struct NetJob {
+  bool on = false;
+  int cur = 0, pages = 0;
+  bool subs = false;
+} netJob;                            // Nachbarseiten über das Netz holen (nach einem Tastendruck mit Bild aus dem Netz)
+
+bool heapFor(size_t n) { return ESP.getMaxAllocHeap() >= n + WIBO_PREFETCH_RESERVE; }
+void dropNext() {
+  free(nextBuf);
+  nextBuf = nullptr;
+  nextKey = 0;
+}
+// RAM-Puffer freigeben (vor dem WLAN: TLS braucht den Platz)
+void releaseRam() {
+  dropNext();
+  free(shownRam);
+  shownRam = nullptr;
+  shownOrient = 0xFF;
+}
+void stepShort(int &page, int &sub, int dir, int n);
+void prefetch(int cur, int pages, bool all, const char *wake, bool subs);
+
+// nächste Seite (wie „Weiter“ kurz) aus dem Flash in nextBuf
+void prefetchNext() {
+  if (!WIBO_PREFETCH || !useCache || drawKey == 0 || WiFi.getMode() != WIFI_OFF) return;
+  int p = cache::pageOf(drawKey), sb = cache::subOf(drawKey);
+  stepShort(p, sb, 1, max(1, rtcPages));
+  const int k = cache::key(p, sb);
+  if (k == drawKey || (nextBuf && nextKey == k)) return;
+  dropNext();
+  if (!heapFor(EPD_PLANE)) {
+    if (rtcVs < 65535) rtcVs++;
+    Serial.printf("[speicher] Vorladen ausgelassen: %u Byte am Stück frei\n", (unsigned)ESP.getMaxAllocHeap());
+    return;
+  }
+  cache::Meta m;
+  uint8_t *b = cache::load(k, &m);
+  if (!b) return;
+  if (m.orient != epd::orient()) {
+    free(b);
+    return;
+  }
+  nextBuf = b;
+  nextKey = k;
+  strlcpy(nextTag, m.etag, sizeof(nextTag));
+  Serial.printf("[speicher] Seite %d.%d vorgeladen\n", p, sb);
+}
+
+void runNetJob(bool inHook) {
+  if (!netJob.on) return;
+  if (WiFi.status() != WL_CONNECTED) {
+    netJob.on = false;
+    return;
+  }
+  // Puffer für ein gepacktes Bild (52 KB) muss neben TLS und dem gerade gezeichneten Bild Platz haben
+  if (ESP.getMaxAllocHeap() < EPD_PLANE + 20 * 1024) releaseRam();
+  if (inHook && ESP.getMaxAllocHeap() < EPD_PLANE + 20 * 1024) return;  // nach dem Zeichnen (Bild dann frei)
+  netJob.on = false;
+  const uint32_t t0 = millis();
+  prefetch(netJob.cur, netJob.pages, false, "button", netJob.subs);
+  Serial.printf("[zeit] Nachbarseiten %s: %lu ms\n", inHook ? "während des Zeichnens" : "nach dem Zeichnen", (unsigned long)(millis() - t0));
+}
+
+// Arbeit während BUSY (epd::setBusyHook): die Ebenen sind gesendet, das Display zeichnet noch
+void busyWork() {
+  if (!hookArmed) return;
+  hookArmed = false;
+  hw::cpuBoost(true);
+  if (hookPlane) {
+    if (!shownRam && heapFor(EPD_PLANE) && (WiFi.getMode() == WIFI_OFF || ESP.getFreeHeap() >= 3 * EPD_PLANE + 64 * 1024))
+      shownRam = (uint8_t *)malloc(EPD_PLANE);
+    if (shownRam) {
+      memcpy(shownRam, hookPlane, EPD_PLANE);
+      shownOrient = epd::orient();
+    }
+    if (hookStore) cache::storeShown(hookPlane, epd::orient());
+    hookPlane = nullptr;
+  }
+  if (hookNext) {
+    hookNext = false;
+    prefetchNext();
+  }
+  runNetJob(true);
+}
+void armHook(const uint8_t *plane, bool store, bool next) {
+  hookPlane = plane;
+  hookStore = store;
+  hookNext = next;
+  hookArmed = true;
+  epd::setBusyHook(busyWork);
+}
+// nach dem Zeichnen: lief der Hook nicht (kein BUSY), die Arbeit jetzt erledigen
+void hookDone() {
+  epd::setBusyHook(nullptr);
+  busyWork();
 }
 
 // Das Display zeigt etwas anderes (Hinweis, Fehler, Anleitung): nächste Seite sicher neu zeichnen
@@ -290,54 +451,137 @@ void forgetShown() {
   rtcNeedFull = true;  // das Display zeigt nicht mehr das gemerkte Bild: nächstes Bild voll zeichnen
   fieldShown = false;
   rtcClockTxt[0] = 0;
+  shownOrient = 0xFF;  // ab 1.7.0: die Kopie im RAM gilt nicht mehr
 }
 
 // Bild zeichnen: voll – oder (Versuch, im Spiel eingeschaltet) nur den geänderten Bereich gegenüber dem angezeigten Bild.
 // fieldOnly (ab 1.3.2, Zustandsfeld/Ladehinweis): nur per Teilaktualisierung, sonst gar nicht (nie ein zusätzliches Vollbild).
-// false = nicht gezeichnet
+// Ab 1.7.0: Bänder statt eines Rechtecks (mehrere Fenster), schnelle Wellenform für Seitenwechsel (diff::plan), Vergleich mit
+// dem angezeigten Bild im RAM, Arbeit während BUSY. false = nicht gezeichnet
 bool drawPlane(const uint8_t *plane, bool fieldOnly = false) {
   const uint32_t t0 = millis();
+  hw::cpuBoost(true);
   bool done = false;
+  diff::Mode mode = diff::FULL;
+  lastKind = '-';
+  const bool keep = useCache && !rtcPartialBad && (cfg.partial || fastOn());  // angezeigtes Bild merken (für den nächsten Vergleich)
+  const bool next = awakeUser && !fieldOnly;                                   // nächste Seite vorladen
+  uint32_t pct = 0;
 #if WIBO_PARTIAL
   // ab 1.4.0: volles Bild auch spätestens alle cfg.fullMin Minuten (gegen Geisterbilder)
   const bool fullDue = !rtcLastFull || (cfg.fullMin > 0 && nowSecs() - rtcLastFull >= (uint32_t)cfg.fullMin * 60);
-  const bool partial = partialOk() && !fullDue;
-  if (fieldOnly && !(partial && !rtcNeedFull && rtcPartialN < cfg.fullEvery)) return false;
-  if (partial && !rtcNeedFull && rtcPartialN < cfg.fullEvery) {
-    epd::Rect r;
-    if (cache::diffShown(plane, epd::orient(), r)) {
-      if (r.empty()) {
-        Serial.println("[epd] Bild unverändert – nichts zu zeichnen");
-        done = true;
-      } else if ((uint32_t)r.area() * 100 <= (uint32_t)WIBO_PARTIAL_MAX_PCT * EPD_W * EPD_H) {
-        if (epd::showBwWindow(plane, r)) {
-          rtcPartialN++;
-          if (rtcPq < 65535) rtcPq++;
-          rtcPd = (uint16_t)min<uint32_t>(millis() - t0, 60000);
-          done = true;
-        } else {
-          Serial.println("[epd] Teilaktualisierung misslungen – bis zum nächsten Neustart nur volle Bilder");
-          rtcPartialBad = true;
-        }
+  diff::Result r;
+  bool have = false;
+  const uint8_t *old = nullptr;
+  if (partialOk() && !fullDue && !rtcNeedFull) {
+    // angezeigtes Bild: aus dem RAM, sonst aus dem Flash in den RAM (bleibt dort), sonst Zeile für Zeile aus dem Flash
+    if (!(shownRam && shownOrient == epd::orient()) && heapFor(EPD_PLANE) && (WiFi.getMode() == WIFI_OFF || ESP.getFreeHeap() >= 3 * EPD_PLANE + 64 * 1024)) {
+      free(shownRam);
+      shownRam = cache::loadShown(epd::orient());
+      shownOrient = shownRam ? epd::orient() : 0xFF;
+    }
+    if (shownRam && shownOrient == epd::orient()) {
+      old = shownRam;
+      diff::compare(old, plane, EPD_ROW, EPD_H, WIBO_WIN_GAP_ROWS, WIBO_WIN_MAX, r);
+      have = true;
+    } else have = cache::diffShown(plane, epd::orient(), r, WIBO_WIN_GAP_ROWS, WIBO_WIN_MAX);
+  }
+  if (have && r.empty()) {
+    Serial.println("[epd] Bild unverändert – nichts zu zeichnen");
+    rtcNeedFull = false;
+    rtcT.draw = millis() - t0;
+    hw::cpuBoost(false);
+    return true;
+  }
+  if (have) {
+    diff::Policy pol;
+    pol.total = (uint32_t)EPD_W * EPD_H;
+    pol.partial = cfg.partial;
+    // schnelle Wellenform nur, wenn jemand blättert (Tastendruck), und nur mit dem ganzen alten Bild im RAM
+    pol.fast = fastOn() && awakeUser && old != nullptr;
+    pol.fieldOnly = fieldOnly;
+    pol.partialN = rtcPartialN;
+    pol.partialMax = cfg.fullEvery;
+    pol.fastN = rtcFastN;
+    pol.fastMax = cfg.fastEvery;
+    pol.winMaxPct = WIBO_PARTIAL_MAX_PCT;
+    pol.fastMaxPct = WIBO_FAST_MAX_PCT;
+    pol.ghost = rtcGhost;
+    pol.ghostMax = WIBO_FAST_GHOST_PCT;
+    mode = diff::plan(r, pol);
+    pct = diff::changedPct(r, pol.total);
+  }
+  if (fieldOnly && mode != diff::WINDOWS && mode != diff::FAST_WINDOWS) {
+    hw::cpuBoost(false);
+    return false;  // Feld nicht als Teilbild möglich: lieber nichts als ein Vollbild
+  }
+  if (mode != diff::FULL) {
+    epd::Rect wins[diff::kMaxBands];
+    for (int i = 0; i < r.n; i++) {
+      wins[i].x0 = r.b[i].x0;
+      wins[i].y0 = r.b[i].y0;
+      wins[i].x1 = r.b[i].x1;
+      wins[i].y1 = r.b[i].y1;
+    }
+    armHook(plane, keep, next);
+    const bool fast = mode == diff::FAST || mode == diff::FAST_WINDOWS;
+    const bool ok = mode == diff::FAST ? epd::showFast(old, plane, nullptr, 0) : fast ? epd::showFast(old, plane, wins, r.n) : epd::showBwWindows(plane, wins, r.n);
+    hookDone();
+    const uint32_t ms = millis() - t0 - epd::lastHookMs();
+    if (ok) {
+      done = true;
+      if (fast) rtcGhost = (uint16_t)min<uint32_t>(65535, rtcGhost + pct);
+      if (mode == diff::FAST) {
+        rtcFastN++;
+        if (rtcSq < 65535) rtcSq++;
+        rtcSd = (uint16_t)min<uint32_t>(ms, 60000);
+        lastKind = 's';
+      } else {
+        rtcPartialN++;
+        if (rtcPq < 65535) rtcPq++;
+        rtcPd = (uint16_t)min<uint32_t>(ms, 60000);
+        rtcWk = (uint8_t)r.n;
+        lastKind = 't';
       }
+      Serial.printf("[epd] %s: %d Fenster, %lu %% der Pixel geändert, %lu ms\n", diff::modeName(mode), mode == diff::FAST ? 0 : r.n, (unsigned long)pct,
+                    (unsigned long)ms);
+    } else if (const uint8_t fb = epd::takeFallback()) {
+      // Störung mit 20 MHz: der Treiber ist schon auf 10 MHz – merken und voll zeichnen, Teilbilder bleiben erlaubt
+      cfg.setSpiFall(true, fb);
+      api::setSpi(spiText());
+      Serial.println("[epd] Teilbild bei 20 MHz gestört – voll mit 10 MHz");
+    } else {
+      Serial.println("[epd] Teilaktualisierung misslungen – bis zum nächsten Neustart nur volle Bilder");
+      rtcPartialBad = true;
     }
   }
 #else
   if (fieldOnly) return false;
 #endif
-  if (!done && fieldOnly) return false;  // Feld nicht als Teilbild möglich: lieber nichts als ein Vollbild
+  if (!done && fieldOnly) {
+    hw::cpuBoost(false);
+    return false;  // Feld nicht als Teilbild möglich: lieber nichts als ein Vollbild
+  }
   if (!done) {
+    armHook(plane, keep && !rtcPartialBad, next);
     epd::showBw(plane);
+    hookDone();
+    noteSpi();
     rtcPartialN = 0;
+    rtcFastN = 0;
+    rtcGhost = 0;
     rtcLastFull = nowSecs();
     if (!rtcLastFull) rtcLastFull = 1;
-    rtcFd = (uint16_t)min<uint32_t>(millis() - t0, 60000);
+    rtcFd = (uint16_t)min<uint32_t>(millis() - t0 - epd::lastHookMs(), 60000);
+    lastKind = 'v';
   }
   rtcNeedFull = false;
-#if WIBO_PARTIAL
-  if (cfg.partial && useCache && !rtcPartialBad) cache::storeShown(plane, epd::orient());
-#endif
-  rtcT.draw = millis() - t0;
+  rtcTx = (uint16_t)min<uint32_t>(epd::lastTxMs(), 60000);
+  rtcBz = (uint16_t)min<uint32_t>(epd::lastBusyMs(), 60000);
+  rtcT.draw = millis() - t0 - epd::lastHookMs();
+  Serial.printf("[zeit] Bild %s: Übertragung %lu ms (SPI %lu MHz), BUSY %lu ms, nebenher %lu ms\n", lastKind == 'v' ? "voll" : lastKind == 's' ? "schnell" : "Teilbild",
+                (unsigned long)epd::lastTxMs(), (unsigned long)(epd::spiHz() / 1000000), (unsigned long)epd::lastBusyMs(), (unsigned long)epd::lastHookMs());
+  hw::cpuBoost(false);
   return true;
 }
 
@@ -427,17 +671,30 @@ void markShown(int page, const String &tag) {
 bool drawCached(int page) {
   const uint32_t t0 = millis();
   cache::Meta m;
-  uint8_t *plane = cache::load(page, &m);
+  uint8_t *plane = nullptr;
+  // ab 1.7.0: schon vorgeladen (während des letzten Zeichnens)? Dann nur den Kopf prüfen (gleicher Stand im Flash)
+  lastFromNext = false;
+  if (nextBuf && nextKey == page && cache::meta(page, m) && !strcmp(m.etag, nextTag) && m.orient == epd::orient()) {
+    plane = nextBuf;
+    nextBuf = nullptr;
+    nextKey = 0;
+    lastFromNext = true;
+    if (rtcVh < 65535) rtcVh++;
+  } else {
+    hw::cpuBoost(true);  // ab 1.7.0: Lesen und Prüfsumme mit vollem Takt
+    plane = cache::load(page, &m);
+  }
   if (!plane) return false;
   const uint32_t t1 = millis();
+  drawKey = page;
   const bool field = awakeUser && partialOk() && !noStatusField(page);
   if (field) screens::stampField(plane, "Tasten bereit");
   stampClock(plane, page);  // ab 1.6.0
   drawPlane(plane);
   fieldShown = field;
   free(plane);
-  Serial.printf("[zeit] Seite %d.%d aus dem Flash: lesen %lu ms, zeichnen %lu ms\n", cache::pageOf(page), cache::subOf(page), (unsigned long)(t1 - t0),
-                (unsigned long)(millis() - t1));
+  Serial.printf("[zeit] Seite %d.%d aus dem %s: lesen %lu ms, zeichnen %lu ms\n", cache::pageOf(page), cache::subOf(page), lastFromNext ? "Vorab-Puffer" : "Flash",
+                (unsigned long)(t1 - t0), (unsigned long)(millis() - t1));
   markShown(page, String(m.etag));
   return true;
 }
@@ -449,15 +706,34 @@ int homePage() { return cfg.homePage >= 1 && cfg.homePage <= max(1, rtcPages) ? 
 
 uint32_t kickT0 = 0;  // ab 1.3.2: Schnellstart im Hintergrund angestoßen (millis, 0 = nein)
 int kickNet = -1;
+uint32_t radioAt = 0;  // ab 1.7.0: WLAN seit (millis, 0 = aus) – X-Diag wo
+
+// ab 1.7.0: WLAN geht an – Zeit messen; tls = gleich folgt eine Verbindung zum Server: RAM-Puffer frei machen (die vorgeladene
+// Seite immer, das angezeigte Bild nur, wenn neben WLAN, TLS und einem Bild nicht reichlich Platz bleibt). Der Schnellstart im
+// Hintergrund (wifiKick) lässt die Puffer stehen – die Seite aus dem Flash wird ja gerade daraus gezeichnet.
+void radioOn(bool tls = true) {
+  if (tls) {
+    dropNext();
+    if (ESP.getFreeHeap() < 3 * EPD_PLANE + 64 * 1024) releaseRam();
+  }
+  if (!radioAt) radioAt = max<uint32_t>(1, millis());
+  hw::setLowPower(false);
+}
 
 // WLAN ganz aus (Funk spart am meisten), CPU herunter
 void radioOff() {
   kickT0 = 0;
+  netJob.on = false;
   api::disconnect();
   if (WiFi.getMode() != WIFI_OFF) {
     WiFi.disconnect(true);
     WiFi.mode(WIFI_OFF);
     Serial.println("[wlan] aus");
+  }
+  if (radioAt) {
+    rtcWo = millis() - radioAt;
+    radioAt = 0;
+    Serial.printf("[zeit] WLAN an insgesamt %lu ms\n", (unsigned long)rtcWo);
   }
   hw::setLowPower(true);
 }
@@ -493,7 +769,10 @@ void fieldAwake() {
 // nur per Teilaktualisierung (sonst nichts)
 void loadingHint(int page) {
   if (rtcShown < 1 || !partialOk() || noStatusField(rtcShown)) return;
-  uint8_t *plane = cache::loadShown(epd::orient());
+  // ab 1.7.0: Kopie des angezeigten Bilds aus dem RAM, sonst aus dem Flash
+  uint8_t *plane = nullptr;
+  if (shownRam && shownOrient == epd::orient() && (plane = (uint8_t *)malloc(EPD_PLANE))) memcpy(plane, shownRam, EPD_PLANE);
+  else plane = cache::loadShown(epd::orient());
   if (!plane) return;
   const int sub = cache::subOf(page);
   screens::stampField(plane, (sub ? String("lädt Eintrag ") + sub + " ..." : String("lädt Seite ") + cache::pageOf(page) + " ...").c_str());
@@ -538,6 +817,7 @@ uint32_t clockSleep(uint32_t s) {
 [[noreturn]] void sleepFor(uint32_t seconds) {
   fieldSleep();
   radioOff();
+  noteSpi();  // ab 1.7.0: Rückfall bei einem lokalen Bildschirm (Hinweis, Fehler) merken
   rtcT.awake = millis();
   hw::deepSleep(seconds);
 }
@@ -569,6 +849,7 @@ bool drawStamped(int page, const char *why) {
   const uint32_t at = cacheAt(page), now = (uint32_t)time(nullptr);
   if (at && now >= at) t += String(" - Stand vor ") + ageText(now - at);
   screens::stampNote(plane, t.c_str());
+  drawKey = page;
   drawPlane(plane);
   free(plane);
   fieldShown = false;
@@ -611,10 +892,8 @@ bool waitJoin(const WifiNet &n, uint32_t t0, uint32_t timeoutMs) {
     if (st == WL_CONNECTED) break;
     // eindeutige Absage erst nach einer Weile werten (direkt nach begin() kann noch der alte Zustand stehen)
     if (millis() - t0 > 1500 && (st == WL_CONNECT_FAILED || st == WL_NO_SSID_AVAIL)) break;
-    for (int i = 0; i < 5; i++) {
-      hw::poll();
-      delay(10);
-    }
+    hw::poll();
+    delay(10);  // ab 1.7.0: alle 10 ms nachsehen (vorher 50 ms) – die Verbindung wird früher bemerkt
   }
   if (st == WL_CONNECTED) {
     Serial.printf("[wlan] verbunden mit \"%s\" nach %lu ms, Signal %d dBm, Kanal %d, IP %s\n", n.ssid.c_str(),
@@ -679,7 +958,7 @@ void wifiKick() {
   if (kickT0 || WiFi.status() == WL_CONNECTED || !rtcChannel || !cfg.hasWifi()) return;
   const int last = cfg.find(String(rtcSsid));
   if (last < 0) return;
-  hw::setLowPower(false);
+  radioOn(false);
   wifiPrep();
   netConfig(rtcNetMode != 2);
   const WifiNet &n = cfg.nets[last];
@@ -976,8 +1255,8 @@ bool tryCandidate() {
 
 // WLAN verbinden, falls aus (beim Start und nach Tastendruck); ohne Verbindung schläft das Gerät (noWifi)
 void ensureWifi() {
+  radioOn();  // ab 1.7.0: auch bei schon verbundenem WLAN (Schnellstart): Puffer vor der TLS-Verbindung frei machen
   if (WiFi.status() == WL_CONNECTED) return;
-  hw::setLowPower(false);
   const uint32_t t0 = millis();
   const Net n = tryCandidate() ? Net::OK : connectWifi();
   if (n != Net::OK) noWifi(n);
@@ -990,6 +1269,7 @@ void ensureWifi() {
 // all = alle (planmäßig, unveränderte kosten nur ein 304), sonst nur die nicht frischen – und Abbruch, sobald jemand blättert.
 // ab 1.3.2: alle übrigen Seiten in einem Sammelabruf; false = Server kennt ihn nicht (dann einzeln)
 // ab 1.4.0 (subs: Server kennt Unterseiten) samt den Unterseiten aller Seiten, zuerst die der angezeigten
+void applyBatch(const api::Batch &b, int n);
 bool prefetchBatch(int cur, int n, bool subs) {
   if (!WIBO_BATCH) return false;
   if (rtcNoBatch) {
@@ -1009,6 +1289,13 @@ bool prefetchBatch(int cur, int n, bool subs) {
     rtcBatchUsed = false;
     return false;
   }
+  applyBatch(b, n);
+  // bei einem abgebrochenen Sammelabruf die übrigen Seiten nicht noch einzeln holen (das WLAN kostet Strom); nächster Durchgang
+  return true;
+}
+
+// Ergebnis eines Sammelabrufs übernehmen (ab 1.7.0 auch aus dem Abruf mit Bild): bestätigte Kopien, Aktionen, Uhr-Felder, Unterseiten
+void applyBatch(const api::Batch &b, int n) {
   rtcBatchUsed = b.http == 200;
   rtcWire += b.wire;  // ab 1.6.0
   if (b.deltaBad) rtcEnc = 3;
@@ -1027,14 +1314,19 @@ bool prefetchBatch(int cur, int n, bool subs) {
       if (b.subState[p - 1][k - 1] == 1 || b.subState[p - 1][k - 1] == 2) rtcSubAt[p - 1][k - 1] = now;
   }
   if (b.pageSet.length() && b.pageSet != rtcPageSet) Serial.println("[speicher] Seitenauswahl hat sich während des Abrufs geändert");
-  // bei einem abgebrochenen Sammelabruf die übrigen Seiten nicht noch einzeln holen (das WLAN kostet Strom); nächster Durchgang
-  return true;
 }
 
-void prefetch(int cur, int pages, bool all, const char *wake, bool subs = false) {
+void prefetch(int cur, int pages, bool all, const char *wake, bool subs) {
   if (!useCache || (pages < 2 && !subsOf(cur))) return;
   const int n = min(pages, WIBO_CACHE_MAX_PAGES);
   if (all && prefetchBatch(cur, n, subs)) return;
+  // ab 1.7.0: nach einem Tastendruck mehrere nicht frische Seiten in EINER Anfrage (unveränderte kosten nur eine Zeile)
+  if (!all) {
+    int stale = 0;
+    for (int p = 1; p <= n; p++) stale += p != cur && !fresh(p) ? 1 : 0;
+    for (int k = 1; k <= subsOf(cur); k++) stale += fresh(cache::key(cur, k)) ? 0 : 1;
+    if (stale >= 2 && hw::peekLatched() == hw::NONE && prefetchBatch(cur, n, subs)) return;
+  }
   const uint32_t t0 = millis();
   int done = 0;
   // ab 1.4.0: zuerst die Unterseiten der angezeigten Seite (Blättern durch die Einträge), sofern Platz im Flash
@@ -1128,7 +1420,12 @@ String diagHeader() {
              ";wn=" + rtcWakeN +
              // ab 1.6.0: Netz (0 DHCP, 1 gespeicherte Adresse, 2 Rückfall auf DHCP), Kälte-Stufe, Byte und Art der letzten
              // Übertragung, nachgezeichnete Uhr-Felder
-             ";wi=" + rtcNetMode + ";cl=" + rtcCold + ";zb=" + rtcWire + ";ze=" + rtcEnc + ";tk=" + rtcTicks;
+             ";wi=" + rtcNetMode + ";cl=" + rtcCold + ";zb=" + rtcWire + ";ze=" + rtcEnc + ";tk=" + rtcTicks +
+             // ab 1.7.0: SPI-Takt (MHz), schnelle Bilder (Anzahl, ms des letzten), Vorladen (Treffer, ausgelassen), WLAN-Zeit des
+             // letzten Durchgangs, Abruf mit Bild genutzt, kleinster freier Speicher (KB), Übertragung und BUSY des letzten Bilds,
+             // Fenster im letzten Teilbild
+             ";sp=" + (epd::spiHz() / 1000000) + ";sq=" + rtcSq + ";sd=" + rtcSd + ";vh=" + rtcVh + ";vs=" + rtcVs + ";wo=" + rtcWo +
+             ";bu=" + (rtcBu ? 1 : 0) + ";hm=" + (ESP.getMinFreeHeap() / 1024) + ";tx=" + rtcTx + ";bz=" + rtcBz + ";wk=" + rtcWk;
   if (rtcOtaErr.code) d += String(";of=") + rtcOtaErr.code + ";oh=" + rtcOtaErr.http + ";oe=" + rtcOtaErr.err + ";ov=" + rtcOtaErrVer;
   if (rollback::pending()) d += String(";ob=") + rollback::boots();
   return d;
@@ -1210,14 +1507,17 @@ String reportJson(const char *reason) {
        ",\"rb\":" + jsonEsc(rollback::reported()) + "}";
   j += String(",\"cfg\":{\"pu\":") + (cfg.partial ? 1 : 0) + ",\"pf\":" + cfg.fullEvery + ",\"ss\":" + cfg.slideMin + ",\"bc\":" + cfg.battCrit +
        ",\"g\":" + (cfg.grayAllowed ? 1 : 0) + ",\"gl\":" + cfg.grayLut + ",\"gn\":" + kGrayLutCount + "}";
-  j += String(",\"partial\":{\"n\":") + rtcPartialN + ",\"bad\":" + (rtcPartialBad ? 1 : 0) + "}}";
+  j += String(",\"partial\":{\"n\":") + rtcPartialN + ",\"bad\":" + (rtcPartialBad ? 1 : 0) + "}";
+  // ab 1.7.0: SPI-Takt und schnelles Blättern
+  j += String(",\"spi\":") + jsonEsc(spiText()) + ",\"fast\":{\"on\":" + (fastOn() ? 1 : 0) + ",\"n\":" + rtcFastN + ",\"every\":" + cfg.fastEvery +
+       ",\"ms\":" + rtcSd + ",\"frames\":" + WIBO_FAST_FRAMES + ",\"swap\":" + (cfg.fastSwap ? 1 : 0) + "}}";
   return j;
 }
 
 // WLAN nur für den Bericht verbinden (ohne die Einrichtungs-Logik von noWifi); danach wieder aus
 bool sendReport(const char *reason) {
   if (WiFi.status() != WL_CONNECTED) {
-    hw::setLowPower(false);
+    radioOn();
     if (connectWifi() != Net::OK) {
       Serial.println("[selbsttest] kein WLAN – Bericht nicht gesendet");
       radioOff();
@@ -1241,7 +1541,7 @@ bool sendReport(const char *reason) {
 // Bericht an den Server (WLAN nur dafür); ok = Tabelle mitschicken. true = angenommen
 bool uploadKeyCal(const char *status, bool withTable) {
   if (WiFi.status() != WL_CONNECTED) {
-    hw::setLowPower(false);
+    radioOn();
     if (connectWifi() != Net::OK) {
       Serial.println("[tasten] kein WLAN – Einmessung beim nächsten Abruf melden");
       radioOff();
@@ -1430,6 +1730,7 @@ void selfTest() {
                 "/" + (uint32_t)(cache::totalBytes() / 1024) + " KB";
     String l8 = String("Zeiten: WLAN ") + rtcT.wifi + ", Abruf " + rtcT.fetch + ", Zeichnen " + rtcT.draw + ", wach " + rtcT.awake + " ms";
     String l9 = String("Teilbild ") + (cfg.partial ? "an" : "aus") + " (voll alle " + cfg.fullEvery + ")" + (rtcPartialBad ? " gestört" : "") +
+                ", schnell " + (fastOn() ? String("an (voll nach ") + cfg.fastEvery + ")" : String("aus")) + ", SPI " + spiText() + " MHz" +
                 ", Diashow " + (cfg.slideMin ? String(cfg.slideMin) + " min" : String("aus")) + ", kritisch " + cfg.battCrit + " %";
     const String rb = rollback::reported();
     String l10 = String("Graustufen: ") + (cfg.grayLut ? String("Kandidat ") + cfg.grayLut : String("schwarzweiß")) +
@@ -1648,6 +1949,36 @@ void partialTestRun() {
   forgetShown();
 }
 
+// Kopfzeilen einer Seitenantwort auswerten, die den Zwischenspeicher betreffen: „zurück nach …“, Ausrichtung, Seitenauswahl.
+// Ab 1.7.0 eigene Funktion: beim Abruf mit Bild läuft sie nach den Kopfzeilen und vor dem Speichern der übrigen Seiten (sonst
+// verwürfe eine geänderte Seitenauswahl die gerade geholten Kopien)
+void headApply(api::Frame &f) {
+  f.headDone = true;
+  if (f.homeSecs >= 0 && (uint32_t)f.homeSecs != cfg.homeSecs) {
+    Serial.printf("[seite] zurück zu Seite 1 nach %d s (0 = nie)\n", f.homeSecs);
+    cfg.homeSecs = (uint32_t)f.homeSecs;
+    if (!f.orientChanged) cfg.save();
+  }
+  if (f.orientChanged) {
+    cfg.orient = epd::orient();
+    cfg.save();
+    forgetShown();  // alle Seiten in der neuen Ausrichtung neu holen
+    dropCache(f.stored ? cache::key(f.page, f.sub) : 0);
+  }
+  // andere Seitenauswahl oder Reihenfolge: Zwischenspeicher verwerfen (ältere Server ohne X-Page-Set: Seitenzahl)
+  // nach einem Neustart ist der RTC-Speicher leer: dann zählt die im Flash gemerkte Kennung
+  if (!rtcPageSet[0] && useCache) strlcpy(rtcPageSet, cache::setKey().c_str(), sizeof(rtcPageSet));
+  const bool setChanged = f.pageSet.length() ? f.pageSet != rtcPageSet : f.pages != rtcPages;
+  if (setChanged && useCache) {
+    Serial.println("[speicher] Seitenauswahl geändert");
+    dropCache(f.stored ? cache::key(f.page, f.sub) : 0);
+    memset(rtcSubs, 0, sizeof(rtcSubs));
+    memset(rtcAct, 0, sizeof(rtcAct));
+  }
+  strlcpy(rtcPageSet, f.pageSet.c_str(), sizeof(rtcPageSet));
+  if (useCache) cache::setKey(f.pageSet);
+}
+
 // steht „pt=1“ (Testmuster) in X-Config?
 bool configFlag(const String &c, const char *flag) {
   const String f = String(flag);
@@ -1718,11 +2049,20 @@ void setup() {
     rtcWire = 0;
     rtcTicks = 0;
     memset(rtcCalPos, 0, sizeof(rtcCalPos));
+    rtcFastN = 0;
+    rtcGhost = 0;
+    rtcSq = rtcSd = rtcVh = rtcVs = 0;
+    rtcWo = 0;
+    rtcBu = false;
+    rtcNoBundle = 0;
+    rtcTx = rtcBz = 0;
+    rtcWk = 0;
   }
   if (rtcNetMode == 2) rtcNetMode = 0;  // ab 1.6.0: nach dem Rückfall auf DHCP gilt wieder die neu gespeicherte Adresse
   rtcWakeN++;  // ab 1.4.4: jede Wachphase einmal (X-Diag wn)
   checkFactoryReset();
   cfg.load();
+  applySpi();  // ab 1.7.0: 20 MHz, außer im Spiel auf sicher gestellt oder nach einem Rückfall
   epd::setOrient(cfg.orient);
   api::setGray(cfg.grayAllowed ? cfg.grayLut : 0);
   checkPowerOff();
@@ -1852,7 +2192,28 @@ void setup() {
         api::setActs(actsHeader());  // ab 1.3.2: Wirkung der Tastendrücke
         const bool ptSent = rtcPtDone;
         const bool ofSent = rtcOtaErr.code != 0;  // ab 1.4.4: Grund eines misslungenen Updates geht mit diesem Abruf mit
-        api::Frame f = api::frame(cfg, page, sub, tag, batteryPct, WiFi.RSSI(), user ? "button" : "timer", useCache);
+        // ab 1.7.0: planmäßig angezeigte und alle übrigen Seiten in EINER Anfrage (ältere Server: 404 → frame, dann Sammelabruf)
+        api::Frame f;
+        api::Batch bb;
+        bool bundled = false, tried = false;
+        if (pass && WIBO_BUNDLE && useCache && !rtcRest && rtcNoBundle == 0) {
+          tried = true;
+          const int n = min(max(1, rtcPages), WIBO_CACHE_MAX_PAGES);
+          static String have[WIBO_CACHE_MAX_PAGES];
+          static String haveSub[WIBO_CACHE_MAX_PAGES][WIBO_SUB_MAX];
+          for (int p = 1; p <= WIBO_CACHE_MAX_PAGES; p++) {
+            have[p - 1] = p != page && p <= n ? tagFor(p) : String();
+            for (int k = 1; k <= WIBO_SUB_MAX; k++) haveSub[p - 1][k - 1] = p <= n && k <= subsOf(p) ? tagFor(cache::key(p, k)) : String();
+          }
+          f = api::bundle(cfg, page, sub, tag, batteryPct, WiFi.RSSI(), user ? "button" : "timer", have, n, true, haveSub, bb, headApply);
+          if (bb.http == 404) {
+            Serial.println("[speicher] Server ohne Abruf mit Bild – angezeigte Seite und Sammelabruf getrennt");
+            rtcNoBundle = 48;  // etwa einen Tag lang nicht erneut fragen
+            tried = false;
+          } else bundled = f.http == 200;
+        } else if (rtcNoBundle && pass) rtcNoBundle--;
+        if (!tried) f = api::frame(cfg, page, sub, tag, batteryPct, WiFi.RSSI(), user ? "button" : "timer", useCache);
+        rtcBu = bundled;
         switch (f.result) {
           case api::OK:
           case api::NOT_MODIFIED:
@@ -1881,33 +2242,11 @@ void setup() {
             failed([] { screens::serverError("Bitte später erneut versuchen."); }, want, user && !staleShown);
             sleepBackoff();
         }
-        if (f.homeSecs >= 0 && (uint32_t)f.homeSecs != cfg.homeSecs) {
-          Serial.printf("[seite] zurück zu Seite 1 nach %d s (0 = nie)\n", f.homeSecs);
-          cfg.homeSecs = (uint32_t)f.homeSecs;
-          if (!f.orientChanged) cfg.save();
+        if (!f.headDone) headApply(f);
+        if (f.orientChanged && f.result == api::NOT_MODIFIED) {
+          force = true;  // diese Seite gleich neu holen und zeichnen
+          continue;
         }
-        if (f.orientChanged) {
-          cfg.orient = epd::orient();
-          cfg.save();
-          forgetShown();  // alle Seiten in der neuen Ausrichtung neu holen
-          dropCache(f.stored ? cache::key(f.page, f.sub) : 0);
-          if (f.result == api::NOT_MODIFIED) {
-            force = true;  // diese Seite gleich neu holen und zeichnen
-            continue;
-          }
-        }
-        // andere Seitenauswahl oder Reihenfolge: Zwischenspeicher verwerfen (ältere Server ohne X-Page-Set: Seitenzahl)
-        // nach einem Neustart ist der RTC-Speicher leer: dann zählt die im Flash gemerkte Kennung
-        if (!rtcPageSet[0] && useCache) strlcpy(rtcPageSet, cache::setKey().c_str(), sizeof(rtcPageSet));
-        const bool setChanged = f.pageSet.length() ? f.pageSet != rtcPageSet : f.pages != rtcPages;
-        if (setChanged && useCache) {
-          Serial.println("[speicher] Seitenauswahl geändert");
-          dropCache(f.stored ? cache::key(f.page, f.sub) : 0);
-          memset(rtcSubs, 0, sizeof(rtcSubs));
-          memset(rtcAct, 0, sizeof(rtcAct));
-        }
-        strlcpy(rtcPageSet, f.pageSet.c_str(), sizeof(rtcPageSet));
-        if (useCache) cache::setKey(f.pageSet);
         // ab 1.4.0: Unterseiten dieser Seite (ältere Server: keine), Sprung des Servers (Profil, Ereignis)
         if (f.subs >= 0 && f.page <= WIBO_CACHE_MAX_PAGES && f.subs != rtcSubs[f.page - 1]) {
           rtcSubs[f.page - 1] = (uint8_t)min(f.subs, WIBO_SUB_MAX);
@@ -1944,7 +2283,7 @@ void setup() {
         if (ptSent) rtcPtDone = false;  // Ergebnis des Testmusters ist beim Server
         if (ofSent) rtcOtaErr.code = 0;  // Grund des misslungenen Updates ist beim Server
         const bool wasPartial = cfg.partial;
-        cfg.applyConfig(f.config);  // Teilaktualisierung, Diashow, Akku kritisch (Graustufen ab dem nächsten Start)
+        if (cfg.applyConfig(f.config)) applySpi();  // Teilaktualisierung, Diashow, Akku kritisch (Graustufen ab dem nächsten Start); ab 1.7.0 SPI, schnelles Blättern
         hw::applyKeyConfig(f.config);  // ab 1.3.1: eingemessene Tasten bzw. Zuordnung aus dem Spiel (kt)
         if (hw::keyTable().pending) uploadKeyCal("ok", true);  // Einmessung, die der Server noch nicht hat
         calNow = !keyCalDone && hw::calRequested(f.config);
@@ -1961,6 +2300,7 @@ void setup() {
         rtcNextAt = nowSecs() + (uint32_t)f.refresh;
         if (useCache && f.pageId != "nacht" && f.page <= WIBO_CACHE_MAX_PAGES && (f.stored || f.result == api::NOT_MODIFIED))
           cacheAt(got) = nowSecs();
+        if (bundled) applyBatch(bb, min(f.pages, WIBO_CACHE_MAX_PAGES));  // ab 1.7.0: übrige Seiten kamen mit
         wifiSync(f.wifi);  // ab 1.4.0: WLAN-Aufträge aus dem Spiel und Ergebnisse (WLAN ist noch an)
         maybeUpdate(f, user);
         // angezeigte Seite neu zeichnen? (geändert, andere Seite oder lang gedrückt)
@@ -1980,6 +2320,7 @@ void setup() {
               if (cache::storePlane(got, m, f.plane)) cacheAt(got) = nowSecs();
             }
             stampClock(f.plane, got);  // ab 1.6.0
+            drawKey = got;
             drawPlane(f.plane);
             api::release(f);
             markShown(got, f.etag);
@@ -1994,8 +2335,9 @@ void setup() {
         bool ok = true;
         const bool subsOk = f.subs >= 0;  // Server kennt Unterseiten
         if (pass) {
-          // planmäßig: erst alle übrigen Seiten (WLAN ist ohnehin an), dann WLAN aus und zeichnen – spart Strom
-          if (!rtcRest && f.pageId != "nacht") prefetch(f.page, f.pages, true, user ? "button" : "timer", subsOk);
+          // planmäßig: erst alle übrigen Seiten (WLAN ist ohnehin an; ab 1.7.0 meist schon mit dem Bild gekommen), dann WLAN aus
+          // und zeichnen – spart Strom
+          if (!bundled && !rtcRest && f.pageId != "nacht") prefetch(f.page, f.pages, true, user ? "button" : "timer", subsOk);
           radioOff();
           if (redraw) ok = draw();
           if (ok) {
@@ -2004,14 +2346,25 @@ void setup() {
             actDone(redraw ? 'N' : 'U');
           }
         } else {
-          // jemand wartet auf das Bild: erst zeichnen, dann die Nachbarseiten nachladen, falls nicht frisch
+          // jemand wartet auf das Bild: erst zeichnen, dann die Nachbarseiten nachladen, falls nicht frisch. Ab 1.7.0 laufen sie
+          // schon während das Display zeichnet (BUSY, WIBO_BUSY_NET) – das WLAN geht so um die Zeichendauer früher aus
+          netJob.on = f.pageId != "nacht";
+          netJob.cur = f.page;
+          netJob.pages = f.pages;
+          netJob.subs = subsOk;
+          const bool overlap = WIBO_BUSY_NET && (batteryPct < 0 || batteryPct >= WIBO_BUSY_NET_MIN_BATT);
+          if (!overlap) netJob.on = false;
           if (redraw) ok = draw();
           if (ok) {
             if (!redraw) fieldAwake();
             tickClock();
             actDone(staleShown ? 'A' : redraw ? 'N' : 'U');
           }
-          if (ok && f.pageId != "nacht") prefetch(f.page, f.pages, false, user ? "button" : "timer", subsOk);
+          if (ok && f.pageId != "nacht" && (netJob.on || !overlap)) {
+            netJob.on = true;  // noch nicht gelaufen (kein Bild, kein BUSY oder zu wenig Speicher): jetzt
+            runNetJob(false);
+          }
+          netJob.on = false;
           radioOff();
         }
         api::release(f);

@@ -71,6 +71,9 @@ Press waitPress(uint32_t timeoutMs, Button &which);
 // Stromsparmodus für das Warten auf Tasten: an = CPU auf WIBO_CPU_IDLE_MHZ und Light-Sleep zwischen den Abfragen
 // (nur mit ausgeschaltetem WLAN!), aus = CPU auf WIBO_CPU_WIFI_MHZ (vor dem Verbinden)
 void setLowPower(bool on);
+// ab 1.7.0: im Stromsparmodus kurz auf vollen Takt (WIBO_CPU_FAST_MHZ) für Rechnen, Lesen aus dem Flash und Senden ans
+// Display; aus = zurück auf WIBO_CPU_IDLE_MHZ. Mit WLAN (kein Stromsparmodus) ohne Wirkung.
+void cpuBoost(bool on);
 // hängt das Gerät am USB eines Rechners? (dann kein Light-Sleep, damit die serielle Ausgabe bleibt)
 bool usbPlugged();
 // wie lange wird „Weiter“ (Seitentaste, nicht der Einschaltknopf) beim Start gehalten (bricht nach limitMs ab)

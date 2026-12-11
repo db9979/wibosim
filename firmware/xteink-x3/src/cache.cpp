@@ -290,32 +290,25 @@ bool storeShown(const uint8_t *plane, uint8_t orient) {
   return ok;
 }
 
-bool diffShown(const uint8_t *plane, uint8_t orient, epd::Rect &r) {
-  r = epd::Rect();
+bool diffShown(const uint8_t *plane, uint8_t orient, diff::Result &r, int gap, int maxBands) {
+  r = diff::Result();
   if (!mounted || !plane || !has(kShown)) return false;
   File f = LittleFS.open(kShown, "r");
   if (!f) return false;
   uint32_t head[2];
   bool ok = f.size() == sizeof(head) + EPD_PLANE && f.read((uint8_t *)head, sizeof(head)) == sizeof(head) && head[0] == kShownMagic && head[1] == orient;
-  // Zeile für Zeile vergleichen (8 Zeilen je Lesezugriff, kein zweiter Bildpuffer nötig)
+  // Zeile für Zeile vergleichen (8 Zeilen je Lesezugriff, kein zweiter Bildpuffer nötig); ab 1.7.0 Bänder statt eines Rechtecks
   static uint8_t buf[EPD_ROW * 8];
-  int minX = EPD_ROW, maxX = -1, minY = EPD_H, maxY = -1;
+  diff::Differ d;
+  d.begin(EPD_ROW, EPD_H, gap, maxBands);
   for (int y = 0; ok && y < EPD_H; y += 8) {
     const int rows = min(8, EPD_H - y);
     if (f.read(buf, (size_t)rows * EPD_ROW) != (size_t)rows * EPD_ROW) { ok = false; break; }
-    for (int k = 0; k < rows; k++) {
-      const uint8_t *a = buf + k * EPD_ROW, *b = plane + (size_t)(y + k) * EPD_ROW;
-      if (!memcmp(a, b, EPD_ROW)) continue;
-      int x0 = 0, x1 = EPD_ROW - 1;
-      while (a[x0] == b[x0]) x0++;
-      while (a[x1] == b[x1]) x1--;
-      minX = min(minX, x0); maxX = max(maxX, x1);
-      minY = min(minY, y + k); maxY = max(maxY, y + k);
-    }
+    for (int k = 0; k < rows; k++) d.row(y + k, buf + k * EPD_ROW, plane + (size_t)(y + k) * EPD_ROW);
   }
   f.close();
   if (!ok) return false;
-  if (maxY >= 0) { r.x0 = minX; r.x1 = maxX; r.y0 = minY; r.y1 = maxY; }
+  d.finish(r);
   return true;
 }
 
