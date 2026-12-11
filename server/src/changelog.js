@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.129.0', date: '2026-12-11', title: 'Hilfe trifft genauer, Daumen auf dem Handy, Vorprüfung gemeldeter Nachrichten', items: [
+    { type: 'besser', text: 'Hilfe-Chat: Bei allen 252 Testfragen steht die richtige Stelle jetzt ganz oben – auch bei Fragen zu versteuerten Dividenden, zur Finanzierung vor dem Börsengang, zur App auf dem iPhone, zur Rangliste auf dem Infomonitor und zu Hebelprodukten im Clan-Fonds.' },
+    { type: 'besser', text: 'Coach und Hilfe zitieren jetzt auch die Handbuch-Abschnitte zu Energiedaten und Kursalarmen sauber.' },
+    { type: 'besser', text: 'Daumen auf dem Handy: größer und leichter zu treffen. Ein schon bewerteter Text zeigt „Schon bewertet“ statt einer Fehlermeldung.' },
+    { type: 'neu', text: 'Gemeldete Direktnachrichten bekommen auch ohne Sprachmodell sofort eine Vorprüfung für die Moderation (Belästigung, Beleidigung, Werbung oder ohne festen Befund).' },
+  ] },
   { version: '0.128.0', date: '2026-12-11', title: 'Rivalen, Zeitung und Daumen ohne Sprachmodell', items: [
     { type: 'neu', text: 'Rivalen ohne Sprachmodell: Lagebild und Begründung ihrer Abstimmungen kommen jetzt in eigener Stimme jeder Figur, mit echten Zahlen aus dem Spiel – Leitindex, beste und schwächste Branche, Zins, Inflation, offene Gesetze und das eigene Depot.' },
     { type: 'besser', text: 'Zeitung: Der Marktbericht kennt jetzt den Verlauf des WIBO-10 („so hoch wie seit sechs Handelstagen nicht mehr“), und der Aufmacher nennt den Platz der Aktie in ihrer Branche und unter allen Aktien.' },
