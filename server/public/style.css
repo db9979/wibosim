@@ -6990,3 +6990,123 @@ body[data-view="parlament"] #unlViewBar .unl-watch { display: none; }   /* doppe
   #v-parlament input[type="range"] { min-height: 32px; }
   #v-parlament .pipe .linkish, #v-parlament #plWin .linkish { min-height: 32px; display: inline-flex; align-items: center; }
 }
+
+/* ================================================================ Battles (#v-battles) aufgeräumt
+   Kopf mit Kennzahlen wie in „Mein Tag“ (.td-kpi als Sprungknöpfe) und dem wichtigsten nächsten Schritt (.td-next),
+   einheitliche Kartenköpfe (.ch-t), gekürzte Listen (.td-more), Nebensächliches als .tm-fold; am Desktop Zuschauen und
+   Sonderereignisse in der Seitenspalte, am Handy einspaltig, ohne Querscrollen, Tabellen als Zeilenkarten, Tippziele ≥ 32 px */
+#v-battles .bt .card { scroll-margin-top: 72px; }
+#v-battles .bt .card-h { flex-wrap: wrap; row-gap: 6px; justify-content: flex-start; }
+#v-battles .bt .card-h .ch-t { flex: 0 1 auto; overflow-wrap: normal; white-space: nowrap; }
+#v-battles .bt .card-h > .muted.small { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 600; }
+#v-battles .bt .card-h > .btn { text-transform: none; letter-spacing: 0; }
+.bt-head { display: flex; flex-direction: column; gap: 8px; }
+.bt-head:empty { display: none; }
+.bt-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+.bt-k { font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.bt-k:hover, .bt-k:focus-visible { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.bt-k > b small { color: var(--muted); }
+.bt-grid { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 10px; align-items: start; }
+.bt-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.bt-col > div:empty { display: none; }
+.bt-col .grid2 { gap: 10px; }
+.bt-none { margin: 2px 0; }
+#btHistBody > .bt-none, #btLive > .bt-none { padding: 10px 12px; margin: 0; }
+.bt-sub { margin: 12px 0 4px; }
+/* Einladungen */
+ul.bt-invl { list-style: none; margin: 0; padding: 0; }
+.bt-invl > li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 9px 12px; }
+.bt-invl > li + li { border-top: 1px solid var(--row-line); }
+.bt-invl .invite-txt { margin: 0; flex: 1 1 300px; min-width: 0; }
+.bt-invl .invite-btns { margin: 0; flex: none; display: flex; gap: 8px; }
+.bt-inv-out .invite-txt { color: var(--muted); }
+.bt-inv-out .invite-txt .plink { color: var(--text); }
+/* laufendes Battle */
+#btActive .battle-card { padding: 10px; }
+#btActive .battle-card + p { margin: 8px 0 0; }
+#btActDepot > .acc-band { margin-top: 12px; }
+.bt-dkpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 8px 0; }
+.bt-dkpis .td-kpi > b { font-size: var(--fs-md); }
+table.bt-pos { width: 100%; }
+#btActDepot .td-more { border-radius: 0; }
+.bt-trade { margin: 8px 0 0; }
+#btActDepot .bt-empty { margin-top: 8px; }
+/* Formulare: „Herausfordern“ am Desktop offen, am Handy zugeklappt (außer mit vorgewähltem Gegner) */
+.bt-chfold { border-top: 0; }
+@media (min-width: 761px) { .bt-chfold > summary { display: none; } }
+#btForms .card .body form > .muted.small:last-child { margin-bottom: 0; }
+/* Verlauf und Live */
+table.bt-hist { width: 100%; }
+.bt-hist .bt-act { text-align: right; width: 1%; }
+.bt-hist .bt-when { white-space: nowrap; }
+ul.bt-livel { list-style: none; margin: 0; padding: 0; }
+.bt-livel > li { display: flex; align-items: center; gap: 6px 10px; padding: 8px 12px; }
+.bt-livel > li + li { border-top: 1px solid var(--row-line); }
+.bt-livel > li.on { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.bt-lv-t { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+.bt-lv-t > b { flex: 1 1 100%; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.bt-lv-s { font-variant-numeric: tabular-nums; white-space: nowrap; font-size: var(--fs-sm); font-weight: 600; }
+.bt-lv-t > small { flex: 1 1 auto; min-width: 0; }
+.bt-lv-t .icon { vertical-align: -2px; }
+.bt-livel > li > .btn { flex: none; }
+#btHistBody .td-more, #btLive .td-more { border-radius: 0 0 var(--r-md) var(--r-md); }
+#specBox { border-top: 1px solid var(--line); }
+#specHead > .btn { margin: 8px 0; }
+/* Turniere */
+#btTour .tours > li.tn:first-child { padding-top: 2px; }
+#btTour .tours > li.tn:last-child { border-bottom: 0; }
+#btTour .tn-head .row-actions { margin: 0; flex-wrap: nowrap; }
+#btTour .tn > p.small { margin: 6px 0; line-height: 1.5; }
+.bt-fold { margin-top: 6px; }
+.bt-fold .tm-fold-b > p:last-child { margin-bottom: 0; }
+.bt-fold .tours > li.tn { padding: 8px 0; }
+/* Sonderereignisse in der Seitenspalte */
+#btEvt .evt-finale .tm-fold { margin-top: 8px; }
+#btEvt .evt-finale .td-more { border-radius: 0; }
+#btEvt > .bt-fold + .bt-fold { margin-top: 0; }
+#btEvt .evt-next { display: block; }
+#btEvt .evt-next .icon { vertical-align: -2px; margin-right: 4px; }
+@media (max-width: 1100px) {
+  .bt-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .bt-kpis { grid-template-columns: 1fr 1fr; gap: 6px; }
+  .bt-head .td-kpi { padding: 7px 10px; }
+  .bt-head .td-kpi > b { font-size: var(--fs-md); }
+  .bt-head .td-next .btn { margin-left: 0; }
+  .bt-dkpis { gap: 6px; }
+  .bt-dkpis .td-kpi { padding: 7px 8px; }
+  .bt-dkpis .td-kpi > b { font-size: var(--fs-base); }
+  #btActive .battle-card { padding: 8px 4px; gap: 4px; }
+  #v-battles .bt .card-h .ch-t { white-space: normal; }
+  .bt-invl .invite-btns { width: 100%; }
+  .bt-invl .invite-btns .btn { flex: 1 1 0; }
+  .bt-livel > li { padding: 8px 10px; }
+  /* Verlauf und Live als Zeilenkarten statt Tabelle */
+  #v-battles .bt-hist thead { display: none; }
+  #v-battles .bt-hist, #v-battles .bt-hist tbody { display: block; width: 100%; }
+  #v-battles .bt-hist tr { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; padding: 8px 12px; border-bottom: 1px solid var(--row-line); }
+  #v-battles .bt-hist td { padding: 0; border: 0; text-align: left; }
+  #v-battles .bt-hist td.bt-opp { flex: 1 1 auto; min-width: 0; font-weight: 600; }
+  #v-battles .bt-hist td.bt-mode { order: 3; }
+  #v-battles .bt-hist td.bt-when { order: 4; }
+  #v-battles .bt-hist :is(td.bt-mode, td.bt-when) { font-size: 13px; color: var(--muted); }
+  #v-battles .bt-hist td.bt-res { order: 2; flex: 1 1 100%; }
+  #v-battles .bt-hist td.bt-res small { display: inline; margin-left: 6px; color: var(--muted); }
+  #v-battles .bt-hist td.bt-act { order: 1; margin-left: auto; width: auto; }
+  #v-battles .bt-hist td.bt-act:empty { display: none; }
+  #v-battles .bt-hist tr.spk-hist-row { padding: 0 12px 4px; margin-top: -4px; }
+  #btEvtCard .card-h > .muted.small { display: none; }
+  #v-battles .bt-hist tr.spk-hist-row td { flex: 1 1 100%; }
+  #v-battles .bt-hist tr:has(+ .spk-hist-row) { border-bottom: 0; }
+  #v-battles .bracket { grid-auto-columns: minmax(160px, 72vw); }
+  #v-battles .tn-head { flex-direction: column; }
+  #v-battles .tn-head .row-actions { width: 100%; }
+  #v-battles .tn-head .row-actions .btn { flex: 1 1 0; }
+  #v-battles .help-q { width: 32px; height: 32px; }
+  #v-battles .btn, #v-battles .btn.small, #v-battles select, #v-battles input:not([type="checkbox"]):not([type="radio"]) { min-height: 34px; }
+  #v-battles summary, #v-battles .tm-fold > summary { min-height: 36px; box-sizing: border-box; }
+  #v-battles .td-more { min-height: 40px; }
+  #v-battles .linkish { min-height: 32px; display: inline-flex; align-items: center; }
+  #v-battles .battle-card .plink { min-height: 32px; line-height: 32px; }
+}

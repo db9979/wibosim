@@ -1,6 +1,5 @@
 // Battles: Herausforderung, Einladungen, Schnell-Battle (Elo-Warteschlange / Index-Bot), laufendes Battle mit
 // Live-Kurve und Battle-Depot, Revanche, laufende Battles zum Zuschauen.
-import { emptyArt } from './art.js';
 import { avatar } from './avatar.js';
 import { S, sub, changed, loggedIn } from './state.js';
 import { request } from './net.js';
@@ -90,16 +89,16 @@ function formHtml(b) {
   const cut = durs.filter((d) => (b?.projEnds?.[d] ?? now() + d * 60_000) - now() > left);   // mit Pausen der Battle-Uhr
   const seasonNote = cut.length ? `<p class="muted small" role="note">${icon('warn')} Die Saison endet ${when(b.seasonEndsAt)}. Battles ab ${esc(durLabel(cut[0]).replace(/\.$/, ''))} laufen darüber hinaus und werden beim Saisonwechsel ohne Wertung abgebrochen.</p>` : '';
   return `${seasonNote}<div class="grid2">
-    <div class="card"><h2 class="card-h">Herausfordern</h2><div class="body">
-      <form id="challengeForm">
+    <div class="card" id="btChallenge">${cardH('Herausfordern')}<div class="body">
+      <details class="tm-fold bt-chfold"${prefillName || !matchMedia('(max-width: 760px)').matches ? ' open' : ''}><summary>Einen bestimmten Spieler einladen</summary><div class="tm-fold-b"><form id="challengeForm">
         <div class="field"><label for="chName">Gegner (Spielername)</label><input id="chName" ${ppAttrs('battle')} required minlength="3" maxlength="20" value="${esc(prefillName)}" placeholder="Name suchen oder Vorschlag wählen"></div>
         <div class="field"><label for="chMode">Modus</label><select id="chMode">${modeOpts('classic')}</select></div>
         <div class="field"><label for="chDur">Dauer (Battle-Zeit)</label><select id="chDur">${durOpts}</select></div>
         ${durHint('chHint', 'classic')}
         <button type="submit" class="btn">Einladung senden</button>
         <p class="muted small">Einladungen sind 24 Stunden gültig. Namen findest du unter <button type="button" class="linkish" data-act="view" data-view="fortschritt">Ranglisten</button> – oder starte ein Schnell-Battle.</p>
-      </form></div></div>
-    <div class="card"><h2 class="card-h">Schnell-Battle</h2><div class="body">
+      </form></div></details></div></div>
+    <div class="card" id="btQuick">${cardH('Schnell-Battle')}<div class="body">
       ${b?.queue ? `<p>Suche Gegner (${esc(S.info?.battleModes?.[b.queue.mode]?.name ?? b.queue.mode)}, ${esc(durLabel(b.queue.durationMin))}) … seit ${int(b.queue.waitingSec)} s.</p>
         <p class="muted small">Findet sich kein Gegner mit ähnlicher Elo, übernimmt nach kurzer Zeit der Index-Bot.</p>
         <button type="button" class="btn ghost" data-act="queueLeave">Suche abbrechen</button>`
@@ -113,41 +112,152 @@ function formHtml(b) {
     </div></div></div>`;
 }
 
+// Aufbau wie „Mein Tag“, „Depot“ und „Politik“: Kennzahlen-Kopf (.td-kpi) mit dem einen wichtigsten nächsten Schritt,
+// darunter das, was zu tun ist (Einladungen, laufendes Battle, neues Battle, Turniere), dann Verlauf; Zuschauen und
+// Sonderereignisse in der Seitenspalte. Lange Listen gekürzt („Alle anzeigen“), Nebensächliches aufklappbar (.tm-fold).
+const cardH = (title, meta = '') => `<h2 class="card-h"><span class="ch-t">${title}</span>${meta}</h2>`;
+/** gekürzte Listen: welche ganz offen sind (Schlüssel) */
+const moreOpen = new Set();
+export function capList(k, list, n = 5) {
+  const open = moreOpen.has(k);
+  const shown = open || list.length <= n + 1 ? list : list.slice(0, n);
+  const btn = list.length > n + 1 ? `<button type="button" class="td-more" data-act="btMore" data-k="${esc(k)}" aria-expanded="${open}">${open ? 'Weniger anzeigen' : `Alle ${int(list.length)} anzeigen <span class="muted">(${int(list.length - shown.length)} weitere)</span>`}</button>` : '';
+  return { shown, btn };
+}
+export const isMoreOpen = (k) => moreOpen.has(k);
+
+function skeleton(el) {
+  if (el.querySelector('#btMain')) return;
+  el._html = null;
+  el.innerHTML = `<div class="page bt">
+    <div class="bt-head" id="btHead" aria-label="Battles auf einen Blick"></div>
+    <div class="bt-grid"><div class="bt-col">
+      <div id="btMain"></div>
+      <div class="card" id="btActive" hidden>${cardH('Laufendes Battle', '<span class="muted small" id="btActMeta"></span>')}<div class="body">
+        <div id="btActTop"></div>
+        <div id="btChartBox" hidden><h3 class="h4 bt-sub">Live-Verlauf</h3><div class="chart-wrap small"><canvas id="btChart" role="img" aria-label="Renditeverlauf beider Spieler"></canvas></div></div>
+        <div id="btActDepot"></div></div></div>
+      <div id="btWk"></div>
+      <div id="btForms"></div>
+      <div class="card" id="btTourCard">${cardH('Turniere', '<span class="muted small">K.-o.-System, gesetzt nach Elo</span>')}<div class="body" id="btTour"></div></div>
+      <div class="card" id="btHist" hidden>${cardH('Verlauf', '<span class="muted small" id="btHistMeta"></span>')}<div class="body flush" id="btHistBody"></div></div>
+    </div><div class="bt-col bt-side">
+      <div class="card" id="btLiveCard">${cardH('Live zuschauen', '<button type="button" class="btn ghost small" data-act="liveReload">Aktualisieren</button>')}<div class="body flush" id="btLive"></div>
+        <div class="body" id="specBox" hidden><div id="specHead"></div><div class="chart-wrap small"><canvas id="specChart" role="img" aria-label="Verlauf des beobachteten Battles"></canvas></div></div></div>
+      <div class="card evt-card" id="btEvtCard">${cardH('Sonderereignisse', '<span class="muted small">Wochenend-Turniere und Saisonfinale</span>')}<div class="body" id="btEvt"></div></div>
+    </div></div></div>`;
+  chart = new LineChart($('#btChart'));
+  specChart = new LineChart($('#specChart'));
+}
+
+/** Kennzahl als Knopf: springt zur passenden Karte */
+const kpi = (label, value, sub, { anchor, urgent = false } = {}) => `<button type="button" class="td-kpi bt-k${urgent ? ' urgent' : ''}" data-act="btJump" data-anchor="${anchor}">
+  <small>${label}</small><b>${value}</b>${sub ? `<span>${sub}</span>` : ''}</button>`;
+const cdHtml = (ts) => `<span class="cd" data-until="${ts}">${countdown(ts - now())}</span>`;
+
+/** Kopf: Elo, laufendes Battle, Einladungen, Turniere – und darunter der wichtigste nächste Schritt */
+function headHtml(b, bt, incoming, outgoing, bp) {
+  const p = S.profile ?? {};
+  const st = p.battleStats ?? { w: 0, l: 0, d: 0 };
+  const out = [];
+  out.push(kpi('Battle-Elo', int(p.elo ?? 1000), `Bilanz <span title="Siege · Niederlagen · Unentschieden">${int(st.w)} S · ${int(st.l)} N · ${int(st.d)} U</span>`, { anchor: 'btHist' }));
+  if (bt) {
+    const meA = bt.aName === p.name;
+    const mine = meA ? bt.aReturn : bt.bReturn, opp = meA ? bt.bReturn : bt.aReturn;
+    const val = bt.wkKind && !bt.wk?.locked ? (bt.wk?.done ? 'abgegeben' : 'Abgabe offen') : `<span class="${mine > opp ? 'up' : mine < opp ? 'down' : ''}">${scoreTxt(bt, mine)}</span> <small>vs. ${scoreTxt(bt, opp)}</small>`;
+    out.push(kpi('Laufendes Battle', val, `gegen ${esc(meA ? bt.bName : bt.aName)} · ${bt.paused ? 'Uhr pausiert' : `noch ${cdHtml(bt.endsAt)}`}`, { anchor: 'btActive', urgent: !!bt.wk && !bt.wk.locked && !bt.wk.done }));
+  } else if (b?.queue) out.push(kpi('Laufendes Battle', 'Suche läuft', `${esc(S.info?.battleModes?.[b.queue.mode]?.name ?? b.queue.mode)} · seit ${int(b.queue.waitingSec)} s`, { anchor: 'btForms' }));
+  else out.push(kpi('Laufendes Battle', 'keins', 'Schnell-Battle oder Herausforderung', { anchor: 'btForms' }));
+  out.push(kpi('Einladungen', incoming.length ? `${int(incoming.length)} offen` : 'keine offen', outgoing.length ? `${int(outgoing.length)} gesendet, wartet auf Antwort` : 'keine gesendet', { anchor: incoming.length || outgoing.length ? 'btLists' : bt ? 'btActive' : 'btForms', urgent: incoming.length > 0 }));
+  const tl = S.tournaments?.list ?? [];
+  const mineT = tl.find((t) => (t.status === 'running' || t.status === 'signup') && (t.joined || t.players?.some((x) => x.name === p.name)));
+  const openT = tl.filter((t) => t.status === 'signup' && !t.joined && t.count < t.size);
+  if (mineT) out.push(kpi('Turniere', esc(mineT.name), mineT.status === 'running' ? 'du spielst mit · läuft' : `angemeldet · Start in ${cdHtml(mineT.signupEndsAt)}`, { anchor: 'btTourCard' }));
+  else if (openT.length) out.push(kpi('Turniere', `${int(openT.length)} offen`, `Anmeldeschluss in ${cdHtml(Math.min(...openT.map((t) => t.signupEndsAt)))}`, { anchor: 'btTourCard' }));
+  else out.push(kpi('Turniere', tl.some((t) => t.status === 'running') ? 'laufen' : 'keins offen', S.tournaments ? 'neue erscheinen hier' : 'lädt …', { anchor: 'btTourCard' }));
+  return `<div class="bt-kpis">${out.join('')}</div>${nextHtml(b, bt, incoming, bp, openT, mineT)}`;
+}
+
+/** der eine wichtigste nächste Schritt (oder nichts, wenn das laufende Battle schon alles zeigt) */
+function nextHtml(b, bt, incoming, bp, openT, mineT) {
+  const row = (title, sub, btn, urgent = false) => `<div class="td-next bt-next${urgent ? ' urgent' : ''}"><span class="td-next-k">${icon(urgent ? 'urgent' : 'go', { size: 16 })} Als Nächstes</span>
+    <span class="td-next-t"><b>${title}</b>${sub ? `<span class="muted small">${sub}</span>` : ''}</span>${btn}</div>`;
+  const i = incoming[0];
+  if (i) return row(`${esc(i.fromName)} fordert dich heraus`, `${esc(i.modeName)}, ${esc(durLabel(i.durationMin).replace(/\.$/, ''))} · gültig bis ${when(i.expiresAt)}${incoming.length > 1 ? ` · ${int(incoming.length - 1)} weitere Einladung${incoming.length > 2 ? 'en' : ''}` : ''}`,
+    `<button type="button" class="btn buy small" data-act="respond" data-id="${esc(i.id)}" data-accept="1">Annehmen</button>`, true);
+  if (bt?.wk && !bt.wk.locked && !bt.wk.done) return row('Deine Abgabe fehlt noch', `Abgabeschluss ${when(bt.wk.lockAt)}`, '<button type="button" class="btn small" data-act="btJump" data-anchor="btWk">Zur Abgabe</button>', true);
+  if (bt && bp && emptyDepotHint(bp, bt)) return row('Noch nichts gekauft – im Battle zählt nur das Battle-Depot', `Mit nur Bargeld bleibt es bei ±0,00 %.${bp.rules?.symbols ? ` Erlaubt: ${esc(bp.rules.label ?? bp.rules.symbols.join(', '))}.` : ''}`,
+    `<button type="button" class="btn small" data-act="battleTicket">${icon('cart', { size: 16 })} Im Battle-Depot kaufen</button>`, true);
+  if (bt || b?.queue) return '';
+  const t = !mineT && openT[0];
+  if (t) return row(`Turnier-Anmeldung: ${esc(t.name)}`, `${esc(t.modeName)} · ${int(t.count)} von ${int(t.size)} Plätzen · Anmeldeschluss ${when(t.signupEndsAt)}`, `<button type="button" class="btn small" data-act="tourJoin" data-id="${esc(t.id)}">Anmelden</button>`);
+  return row('Zeit für ein Duell?', 'Ein Schnell-Battle gegen den Index-Bot startet sofort – oder fordere unten jemanden heraus.', '<button type="button" class="btn small" data-act="queueBot">Sofort gegen Index-Bot</button>');
+}
+
+function invitesHtml(incoming, outgoing) {
+  if (!incoming.length && !outgoing.length) return '';
+  const inc = incoming.map((i) => `<li class="bt-inv-in"><p class="invite-txt"><b>${player(i.fromName, { av: 24 })}</b> fordert dich heraus: ${esc(i.modeName)}, ${esc(durLabel(i.durationMin).replace(/\.$/, ''))}. <span class="muted small">gültig bis ${when(i.expiresAt)}</span></p>
+      <div class="row-actions invite-btns"><button type="button" class="btn buy small" data-act="respond" data-id="${esc(i.id)}" data-accept="1">Annehmen</button><button type="button" class="btn ghost small" data-act="respond" data-id="${esc(i.id)}" data-accept="0">Ablehnen</button></div></li>`).join('');
+  const outg = outgoing.map((i) => `<li class="bt-inv-out"><p class="invite-txt">an ${player(i.toName)} – ${esc(i.modeName)}, ${esc(durLabel(i.durationMin))} <span class="muted small">wartet auf Antwort · bis ${when(i.expiresAt)}</span></p></li>`).join('');
+  const meta = [incoming.length ? `${int(incoming.length)} für dich` : '', outgoing.length ? `${int(outgoing.length)} gesendet` : ''].filter(Boolean).join(' · ');
+  return `<div class="card bt-inv${incoming.length ? ' invite' : ''}"${incoming.length ? ' role="alert"' : ''}>${cardH('Einladungen', `<span class="muted small">${meta}</span>`)}<div class="body flush"><ul class="bt-invl">${inc}${outg}</ul></div></div>`;
+}
+
+/** Laufendes Battle: Duell-Karte oben, Battle-Depot darunter */
+function activeDepotHtml(bt, bp) {
+  if (!bp) return bt.wkKind ? `<p class="muted small">${bt.wkKind === 'tip' ? 'Montags-Tipp' : 'Wochenend-Portfolio'}: kein Handel, kein Battle-Depot – deine Abgabe steht unten.</p>`
+    : '<p class="muted small">Klassischer Modus: Es zählt die Entwicklung deines Hauptdepots.</p>';
+  const k = (l, v) => `<div class="td-kpi"><small>${l}</small><b>${v}</b></div>`;
+  const pos = bp.positions ?? [];
+  const { shown, btn } = capList('pos', pos, 5);
+  return `${accBandHtml('battle', { lead: 'Dein' })}<div class="bt-dkpis">${k('Battle-Depot', eur(bp.equity))}${k('Rendite', chg(bp.returnPct))}${k('Positionen', int(pos.length))}</div>
+    ${pos.length ? `<table class="bt-pos"><thead><tr><th>Wert</th><th class="num">Stück</th><th class="num">Kurs</th><th class="num">G/V</th></tr></thead><tbody>${shown.map((x) => `<tr><td><span class="sym-tag">${logo(x.symbol, { size: 20 })}${esc(x.symbol)}</span></td><td class="num">${int(x.qty)}</td><td class="num">${num(x.last)}</td><td class="num">${chg(x.pnlPct)}</td></tr>`).join('')}</tbody></table>${btn}` : ''}
+    ${emptyDepotHint(bp, bt) ? '' : '<div class="row-actions bt-trade"><button type="button" class="btn" data-act="battleTicket">Mit Battle-Depot handeln</button></div>'}`;
+}
+
+function historyHtml(b, bt) {
+  const h = b?.history ?? [];
+  if (!h.length) return '';
+  const { shown, btn } = capList('hist', h, 5);
+  return `<table class="bt-hist"><thead><tr><th>Gegner</th><th>Modus</th><th class="num">Ergebnis</th><th>Ende</th><th><span class="sr">Aktion</span></th></tr></thead><tbody>
+    ${shown.map((x) => {
+      const meA = x.aName === S.profile.name;
+      const opp = meA ? x.bName : x.aName;
+      const res = x.status === 'done' ? (x.winner ? (x.winner === S.profile.name ? '<span class="up">Sieg</span>' : '<span class="down">Niederlage</span>') : 'Unentschieden') : esc(x.status === 'annulled' ? 'annulliert' : 'abgebrochen');
+      return `<tr><td class="bt-opp">${x.bot ? `<span class="pl-static">${avatar(opp, { size: 22, badge: 'bot' })}<span>${esc(opp)}</span></span>` : player(opp, { av: 22 })}</td><td class="bt-mode">${esc(x.modeName)}</td><td class="num bt-res">${res}<small class="block">${scoreTxt(x, meA ? x.aReturn : x.bReturn)} vs. ${scoreTxt(x, meA ? x.bReturn : x.aReturn)}</small></td><td class="bt-when">${when(x.endedAt ?? x.endsAt)}</td><td class="bt-act">${bt ? '' : `<button type="button" class="btn ghost small" data-act="rematch" data-id="${esc(x.id)}">Revanche</button>`}</td></tr>${x.report?.text ? `<tr class="spk-hist-row"><td colspan="5"><details class="spk-hist"><summary>${icon('news', { size: 14 })} Spielbericht</summary>${reportHtml(x.report, { title: `${x.aName} gegen ${x.bName}` })}</details></td></tr>` : ''}`;
+    }).join('')}</tbody></table>${btn}`;
+}
+
 function render() {
   const el = $('#v-battles');
-  if (!loggedIn()) { patch(el, '<div class="card page"><div class="body"><p>Bitte <button type="button" class="linkish" data-act="login">anmelden</button>, um Battles zu spielen. Zuschauen und Turniere siehst du unten.</p></div></div>'); renderLive(); renderTournaments(); renderEvt(); return; }
+  skeleton(el);
+  if (!loggedIn()) {
+    patch($('#btHead'), '');
+    patch($('#btMain'), '<div class="card"><div class="body"><p class="bt-none">Bitte <button type="button" class="linkish" data-act="login">anmelden</button>, um Battles zu spielen. Zuschauen und Turniere siehst du trotzdem.</p></div></div>');
+    $('#btActive').hidden = true; $('#btHist').hidden = true; $('#btForms').innerHTML = ''; $('#btForms')._key = null;
+    renderLive(); renderTournaments(); renderEvt(); return;
+  }
   const b = S.battles;
   const bt = S.battle ?? b?.active;
-  if (!el.querySelector('#btMain')) {
-    el._html = null;
-    el.innerHTML = `<div class="page"><div id="btMain"></div><div id="btWk"></div>
-      <div class="card" id="btChartCard" hidden><h2 class="card-h">Live-Verlauf</h2><div class="body"><div class="chart-wrap small"><canvas id="btChart" role="img" aria-label="Renditeverlauf beider Spieler"></canvas></div></div></div>
-      <div id="btForms"></div><div id="btLists"></div>
-      <div class="card"><h2 class="card-h">Live zuschauen <button type="button" class="btn ghost small" data-act="liveReload">Aktualisieren</button></h2><div class="body" id="btLive"></div>
-        <div class="body" id="specBox" hidden><div id="specHead"></div><div class="chart-wrap small"><canvas id="specChart" role="img" aria-label="Verlauf des beobachteten Battles"></canvas></div></div></div></div>`;
-    chart = new LineChart($('#btChart'));
-    specChart = new LineChart($('#specChart'));
-  }
   const inv = b?.invites ?? [];
   const incoming = inv.filter((i) => i.toName === S.profile.name);
   const outgoing = inv.filter((i) => i.fromName === S.profile.name);
   const bp = S.battlePortfolio ?? b?.account;
-  patch($('#btMain'), `
-    ${incoming.map((i) => `<div class="card invite" role="alert"><div class="body invite-row"><p class="invite-txt"><b>${player(i.fromName, { av: 24 })}</b> fordert dich heraus: ${esc(i.modeName)}, ${esc(durLabel(i.durationMin).replace(/\.$/, ''))}. <span class="muted small">gültig bis ${when(i.expiresAt)}</span></p>
-      <div class="row-actions invite-btns"><button type="button" class="btn buy" data-act="respond" data-id="${esc(i.id)}" data-accept="1">Annehmen</button><button type="button" class="btn ghost" data-act="respond" data-id="${esc(i.id)}" data-accept="0">Ablehnen</button></div></div></div>`).join('')}
-    ${bt ? `<div class="card"><h2 class="card-h">Laufendes Battle</h2><div class="body">${battleCard(bt, { mine: true })}
-      ${bp ? `${accBandHtml('battle', { lead: 'Dein' })}<div class="kpis"><div><small>Battle-Depot</small><b>${eur(bp.equity)}</b></div><div><small>Rendite</small><b>${chg(bp.returnPct)}</b></div><div><small>Kaufkraft</small><b>${eur(bp.available)}</b></div><div><small>Positionen</small><b>${int(bp.positions?.length ?? 0)}</b></div></div>
-        ${bp.positions?.length ? `<table><tbody>${bp.positions.map((x) => `<tr><td><span class="sym-tag">${logo(x.symbol, { size: 20 })}${esc(x.symbol)}</span></td><td class="num">${int(x.qty)}</td><td class="num">${num(x.last)}</td><td class="num">${chg(x.pnlPct)}</td></tr>`).join('')}</tbody></table>` : ''}
-        ${emptyDepotHint(bp, bt) || '<button type="button" class="btn" data-act="battleTicket">Mit Battle-Depot handeln</button>'}`
-      : bt.wkKind ? `<p class="muted small">${bt.wkKind === 'tip' ? 'Montags-Tipp' : 'Wochenend-Portfolio'}: kein Handel, kein Battle-Depot – deine Abgabe steht unten.</p>`
-        : '<p class="muted small">Klassischer Modus: Es zählt die Entwicklung deines Hauptdepots.</p>'}
-    </div></div>` : ''}`);
+  patch($('#btHead'), headHtml(b, bt, incoming, outgoing, bp));
+  patch($('#btMain'), `<div id="btLists">${invitesHtml(incoming, outgoing)}</div>`);
+  // laufendes Battle
+  const ac = $('#btActive');
+  ac.hidden = !bt;
+  if (bt) {
+    patch($('#btActMeta'), bt.wkKind ? '' : bt.paused ? 'Uhr pausiert' : `noch ${cdHtml(bt.endsAt)}`);
+    patch($('#btActTop'), battleCard(bt, { mine: true }));
+    patch($('#btActDepot'), activeDepotHtml(bt, bp));
+    $('#btChartBox').hidden = !!bt.wkKind && !bt.wk?.locked;
+    chart.set(seriesOf(bt), { tEnd: bt.endsAt });
+  }
   // Abgabe der Wochenend-Modi: nur neu zeichnen, wenn sich etwas Wesentliches ändert (Eingaben bleiben)
   const wkKey = JSON.stringify(bt?.wk ? [bt.id, bt.wk.locked, bt.wk.done, bt.wk.mine, bt.wk.oppDone, bt.wk.a, bt.wk.b] : null);
   if ($('#btWk')._key !== wkKey) { $('#btWk')._key = wkKey; $('#btWk').innerHTML = bt?.wk ? wkFormHtml(bt) : ''; }
-  const cc = $('#btChartCard');
-  cc.hidden = !bt || !!bt.wkKind && !bt.wk?.locked;
-  if (bt) chart.set(seriesOf(bt), { tEnd: bt.endsAt });
   // Formulare nur neu zeichnen, wenn sich die Struktur ändert (Eingaben nicht überschreiben)
   const formKey = JSON.stringify([!!bt, !!b?.queue, b?.queue?.waitingSec ? Math.floor(b.queue.waitingSec / 5) : 0, b?.durations, (S.friends ?? []).length, prefillName, b?.wkWindow?.key ?? null]);
   if ($('#btForms')._key !== formKey) {
@@ -155,15 +265,14 @@ function render() {
     $('#btForms').innerHTML = bt ? '' : formHtml(b);
     prefillName = '';
   }
-  patch($('#btLists'), `<div class="grid2">
-    <div class="card"><h2 class="card-h">Gesendete Einladungen</h2><div class="body">${outgoing.length ? `<ul class="plain">${outgoing.map((i) => `<li>an ${player(i.toName)} – ${esc(i.modeName)}, ${esc(durLabel(i.durationMin))} <span class="muted small">bis ${when(i.expiresAt)}</span></li>`).join('')}</ul>` : '<p class="muted">Keine.</p>'}</div></div>
-    <div class="card"><h2 class="card-h">Verlauf</h2><div class="body flush scroll-x">${b?.history?.length ? `<table><thead><tr><th>Gegner</th><th>Modus</th><th class="num">Ergebnis</th><th>Ende</th><th><span class="sr">Aktion</span></th></tr></thead><tbody>
-      ${b.history.map((h) => {
-        const meA = h.aName === S.profile.name;
-        const opp = meA ? h.bName : h.aName;
-        const res = h.status === 'done' ? (h.winner ? (h.winner === S.profile.name ? '<span class="up">Sieg</span>' : '<span class="down">Niederlage</span>') : 'Unentschieden') : esc(h.status === 'annulled' ? 'annulliert' : 'abgebrochen');
-        return `<tr><td>${h.bot ? `<span class="pl-static">${avatar(opp, { size: 22, badge: 'bot' })}<span>${esc(opp)}</span></span>` : player(opp, { av: 22 })}</td><td>${esc(h.modeName)}</td><td class="num">${res}<small class="block">${scoreTxt(h, meA ? h.aReturn : h.bReturn)} vs. ${scoreTxt(h, meA ? h.bReturn : h.aReturn)}</small></td><td>${when(h.endedAt ?? h.endsAt)}</td><td>${bt ? '' : `<button type="button" class="btn ghost small" data-act="rematch" data-id="${esc(h.id)}">Revanche</button>`}</td></tr>${h.report?.text ? `<tr class="spk-hist-row"><td colspan="5"><details class="spk-hist"><summary>${icon('news', { size: 14 })} Spielbericht</summary>${reportHtml(h.report, { title: `${h.aName} gegen ${h.bName}` })}</details></td></tr>` : ''}`;
-      }).join('')}</tbody></table>` : emptyArt('swords', 'Fordere oben einen Mitspieler heraus oder starte ein Schnell-Battle – auch gegen den Index-Bot.', { title: 'Noch keine Battles', size: 'sm' })}</div></div></div>`);
+  // Verlauf (gekürzt)
+  const hist = b?.history ?? [];
+  const hc = $('#btHist');
+  hc.hidden = !b;
+  const wins = hist.filter((x) => x.status === 'done' && x.winner === S.profile.name).length;
+  const losses = hist.filter((x) => x.status === 'done' && x.winner && x.winner !== S.profile.name).length;
+  patch($('#btHistMeta'), hist.length ? `letzte ${int(hist.length)}: ${int(wins)} S · ${int(losses)} N · ${int(hist.length - wins - losses)} U` : '');
+  patch($('#btHistBody'), hist.length ? historyHtml(b, bt) : `<p class="muted small bt-none">Noch keine Battles – ${bt ? 'dein erstes läuft gerade.' : 'starte oben ein Schnell-Battle, auch gegen den Index-Bot.'}</p>`);
   renderLive();
   renderTournaments();
   renderEvt();
@@ -171,13 +280,14 @@ function render() {
 
 function renderLive() {
   const box = $('#btLive');
-  if (!box) {
-    if (!loggedIn()) { const el = $('#v-battles'); el._html = null; el.insertAdjacentHTML('beforeend', '<div class="card page"><h2 class="card-h">Live zuschauen</h2><div class="body" id="btLive"></div><div class="body" id="specBox" hidden><div id="specHead"></div><div class="chart-wrap small"><canvas id="specChart"></canvas></div></div></div>'); specChart = new LineChart($('#specChart')); return renderLive(); }
-    return;
-  }
-  patch(box, S.live?.length ? `<div class="scroll-x"><table><thead><tr><th>Battle</th><th>Modus</th><th class="num">Stand</th><th>Ende</th><th class="num">Zuschauer</th><th><span class="sr">Aktion</span></th></tr></thead><tbody>
-    ${S.live.map((l) => `<tr><td>${esc(l.aName)} vs. ${esc(l.bName)}${l.tournament ? `<small class="block muted">${icon('trophy')} ${esc(l.tournament)}</small>` : ''}</td><td>${esc(l.modeName)}</td><td class="num">${scoreTxt(l, l.aReturn)} / ${scoreTxt(l, l.bReturn)}</td><td>${l.paused ? `<span class="bt-paused">${icon('hourglass', { size: 14 })} pausiert</span>${l.resumeAt ? `<small class="block muted">bis ${when(l.resumeAt)}</small>` : ''}` : when(l.endsAt)}</td><td class="num">${int(l.spectators)}</td><td><button type="button" class="btn ghost small" data-act="spectate" data-id="${esc(l.id)}">${S.spectate?.id === l.id ? 'Beobachtet' : 'Zuschauen'}</button></td></tr>`).join('')}</tbody></table></div>`
-    : emptyArt('swords', 'Gerade läuft kein Battle. Sobald Spieler gegeneinander antreten, kannst du hier live zuschauen.', { size: 'sm' }));
+  if (!box) return;
+  const live = S.live ?? [];
+  const { shown, btn } = capList('live', live, 5);
+  patch(box, live.length ? `<ul class="bt-livel">${shown.map((l) => `<li class="${S.spectate?.id === l.id ? 'on' : ''}"><div class="bt-lv-t"><b>${esc(l.aName)} vs. ${esc(l.bName)}</b>
+      <span class="bt-lv-s">${scoreTxt(l, l.aReturn)} / ${scoreTxt(l, l.bReturn)}</span>
+      <small class="muted">${esc(l.modeName)}${l.tournament ? ` · ${icon('trophy', { size: 13 })} ${esc(l.tournament)}` : ''} · ${l.paused ? `<span class="bt-paused">${icon('hourglass', { size: 13 })} pausiert</span>${l.resumeAt ? ` bis ${when(l.resumeAt)}` : ''}` : `Ende ${when(l.endsAt)}`} · <span title="Zuschauer">${icon('eye', { size: 13 })} ${int(l.spectators)}</span></small></div>
+      <button type="button" class="btn ghost small" data-act="spectate" data-id="${esc(l.id)}">${S.spectate?.id === l.id ? 'Beobachtet' : 'Zuschauen'}</button></li>`).join('')}</ul>${btn}`
+    : '<p class="muted small bt-none">Gerade läuft kein Battle zum Zuschauen.</p>');
   const sb = $('#specBox');
   sb.hidden = !S.spectate;
   if (S.spectate) {
@@ -212,6 +322,8 @@ export function initBattles(nav) {
     else if (act === 'queueBot') await run('queue', { mode: $('#qMode').value, durationMin: Number($('#qDur').value), bot: true }, 'Battle gegen den Index-Bot gestartet.');
     else if (act === 'rematch') await run('rematch', { battleId: a.dataset.id }, 'Revanche angefragt.');
     else if (act === 'liveReload') loadLive();
+    else if (act === 'btMore') { const k = a.dataset.k; if (moreOpen.has(k)) moreOpen.delete(k); else moreOpen.add(k); if (S.view === 'battles') render(); }
+    else if (act === 'btJump') { const t = document.getElementById(a.dataset.anchor); if (t && t.offsetParent !== null) { t.scrollIntoView({ behavior: 'smooth', block: 'start' }); t.classList.remove('td-flash'); void t.offsetWidth; t.classList.add('td-flash'); setTimeout(() => t.classList.remove('td-flash'), 2200); } }
     else if (act === 'spectate') {
       try { const r = await request('spectate', { battleId: a.dataset.id }); S.spectate = r.battle; renderLive(); renderTournaments(); $('#specBox')?.scrollIntoView({ block: 'nearest' }); } catch (err) { toast(err.message, 'err'); }
     } else if (act === 'spectateStop') { S.spectate = null; request('spectate', { battleId: null }).catch(() => {}); renderLive(); renderTournaments(); }
@@ -260,7 +372,7 @@ export function initBattles(nav) {
     }
   });
   // offene Einladungen zählt „Mein Tag“ (Zahl am Menüpunkt Battles)
-  sub('battles portfolio', () => { if (S.view === 'battles') render(); });
+  sub('battles portfolio tournaments', () => { if (S.view === 'battles') render(); });   // Turniere: auch der Kopf
 }
 
 export function showBattles(opt = {}) {
