@@ -6990,3 +6990,95 @@ body[data-view="parlament"] #unlViewBar .unl-watch { display: none; }   /* doppe
   #v-parlament input[type="range"] { min-height: 32px; }
   #v-parlament .pipe .linkish, #v-parlament #plWin .linkish { min-height: 32px; display: inline-flex; align-items: center; }
 }
+
+/* ================================================================ Meine Firma (#v-gruender) aufgeräumt
+   Kopf der Übersicht wie „Mein Tag“ (.td-kpi) mit der einen nächsten Entscheidung (.fm-next), Abstände zwischen allen
+   Karten, Kartenspalten ohne Lücken (Spalten statt Zeilenraster), Listen als Zeilen statt Kästen, Erklärungen am
+   Kartenende (details.firm-help), Nebensächliches aufklappbar (.tm-fold), am Handy eine Spalte. */
+#v-gruender .firm-area { display: flex; flex-direction: column; gap: 10px; }
+#v-gruender .firm-area > *, #v-gruender .firm-area .fm-col > * { margin-top: 0; margin-bottom: 0; }
+#v-gruender .firm-top { margin-bottom: 0; }
+#v-gruender .firm-crisis { margin: 0; }
+#v-gruender .firm-tiles { margin: 0; }
+/* Bereiche mit vielen Karten: zwei Spalten, die Karten rutschen ohne Lücken nach oben */
+@media (min-width: 1000px) {
+  #v-gruender .firm-area > .grid2 { display: block; columns: 2; column-gap: 10px; }
+  #v-gruender .firm-area > .grid2 > * { break-inside: avoid; margin: 0 0 10px; width: 100%; }
+  #v-gruender .firm-area > .grid2:has(> :only-child) { columns: 1; }
+  #v-gruender .firm-area > .grid2 { margin-bottom: -10px; }
+}
+/* Übersicht: zwei feste Spalten (links Handlungsbedarf und Rückblick, rechts Termine und Bewertung) */
+.fm-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: start; }
+.fm-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.fm-col:empty { display: none; }
+.fm-cols:has(> .fm-col:empty) { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 860px) { .fm-cols { grid-template-columns: minmax(0, 1fr); } }
+/* Kopf: nächste Entscheidung und Kennzahlen */
+.fm-head { display: flex; flex-direction: column; gap: 8px; }
+.fm-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
+.fm-kpis .td-kpi > span small { font-size: inherit; }
+.fm-next { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: var(--r-md, 10px); background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent); }
+.fm-next.fi-warn { border-left-color: var(--down); background: color-mix(in srgb, var(--down) 7%, var(--panel)); }
+.fm-next.fi-hint { border-left-color: var(--gold); }
+.fm-next.fi-ok { border-left-color: var(--up); }
+.fm-next-ic { flex: none; display: inline-flex; color: var(--accent); }
+.fm-next.fi-warn .fm-next-ic { color: var(--down); }
+.fm-next.fi-hint .fm-next-ic { color: var(--gold); }
+.fm-next.fi-ok .fm-next-ic { color: var(--up); }
+.fm-next-t { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.fm-next-t > small { font-size: var(--fs-xs, 11px); font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.fm-next-t > small .badge-s { text-transform: none; letter-spacing: 0; margin-left: 4px; }
+.fm-next-t > b { font-size: var(--fs-md, 15px); }
+.fm-next-t > span { font-size: var(--fs-sm, 13px); color: var(--muted); }
+.fm-next-t > span b { color: var(--text); }
+.fm-next > .btn { flex: none; }
+/* Listen der Übersicht als Zeilen (statt Kästen in Kästen) */
+#v-gruender .fm-list > .body { padding-bottom: 0; }
+#v-gruender .fm-list .firm-todo, #v-gruender .fm-list .firm-recent { gap: 0; }
+#v-gruender .fm-list .firm-todo li, #v-gruender .fm-list .firm-recent li { padding: 8px 0; border: 0; border-radius: 0; background: none; border-bottom: 1px solid var(--row-line, var(--line)); }
+#v-gruender .fm-list .firm-todo li:last-child, #v-gruender .fm-list .firm-recent li:last-child { border-bottom: 0; }
+#v-gruender .fm-list .td-more { margin: 0 -12px; width: calc(100% + 24px); }
+#v-gruender .fm-list .firm-recent small.muted { font-size: 12px; }
+#v-gruender ul.fi-coach { gap: 0; }
+#v-gruender .fi-coach-i { padding: 8px 0; background: none; border-radius: 0; border-bottom: 1px solid var(--row-line, var(--line)); }
+#v-gruender .fi-coach-i:last-child { border-bottom: 0; }
+#v-gruender .fi-coach-more { margin-bottom: 6px; }
+#v-gruender ol.fi-cal { gap: 4px; }
+/* Erklärungen am Kartenende: dezent, ohne eigenen Abstand nach oben */
+#v-gruender .card > .body > .firm-help:last-child { margin-bottom: 0; }
+#v-gruender .card > .body > .firm-help { margin-top: 6px; }
+/* Kacheln „Alle Bereiche“ etwas knapper */
+#v-gruender .firm-tiles { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; }
+#v-gruender .firm-tile { padding: 8px 10px; }
+#v-gruender .firm-tile b { font-size: 15px; }
+/* ohne Firma: Bild im Kartenkopf klein, Hinweis und Formular aufgeräumt, Spielerfirmen als Zeile */
+#v-gruender .firm-found .card-h { justify-content: flex-start; gap: 8px; }
+#v-gruender .firm-found-art { width: 28px; height: 28px; flex: none; }
+#v-gruender .fm-why { margin: 8px 0; }
+#v-gruender .fm-found-fold { margin-top: 4px; }
+#v-gruender .firm-teaser .body { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+#v-gruender .firm-teaser .body > p { flex: 1 1 220px; margin: 0; }
+#v-gruender .firm-teaser .body > .btn { flex: none; }
+#v-gruender .fd-pay-fold { margin-top: 6px; }
+@media (max-width: 760px) {
+  #v-gruender .fm-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  #v-gruender .fm-kpis .td-kpi { padding: 7px 10px; }
+  #v-gruender .fm-kpis .td-kpi > b { font-size: var(--fs-md, 15px); }
+  .fm-next { flex-wrap: wrap; padding: 10px 12px; }
+  .fm-next > .btn { flex: 1 1 100%; min-height: 40px; }
+  #v-gruender .tm-fold > summary, #v-gruender .td-more { min-height: 40px; }
+  #v-gruender .firm-teaser .body > .btn { flex: 1 1 100%; min-height: 40px; }
+  #v-gruender summary { min-height: 32px; box-sizing: border-box; padding-block: 6px; }
+  #v-gruender .fi-more summary, #v-gruender .fi-explain summary, #v-gruender .fi-pub-bridge summary { min-height: 32px; }
+  #v-gruender .help-q { width: 32px; height: 32px; }
+  #v-gruender .linkish, #v-gruender .plink { min-height: 32px; display: inline-flex; align-items: center; }
+  #v-gruender .fl-mark { width: 32px; height: 32px; }
+}
+/* Termine der Übersicht als Zeilen; der Sprung-Knopf rechts statt über dem Titel */
+#v-gruender .fm-list ul.plain, #v-gruender #firmCalCard ol.fi-cal { padding-left: 0; }
+#v-gruender #firmCalCard .fi-cal-i { background: none; border-radius: 0; border-left: 0; padding: 7px 0; border-bottom: 1px solid var(--row-line, var(--line)); }
+#v-gruender #firmCalCard .fi-cal-i:last-child { border-bottom: 0; }
+#v-gruender #firmCalCard .fi-cal-i.fi-warn .fi-cal-d b { color: var(--down); }
+#v-gruender #firmCalCard .fi-cal-i.fi-hint .fi-cal-d b { color: var(--gold); }
+#v-gruender .fi-cal-t { position: relative; padding-right: 40px; min-height: 32px; }
+#v-gruender .fi-cal-t > .fi-cal-go { position: absolute; right: 0; top: 0; margin: 0; }

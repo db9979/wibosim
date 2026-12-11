@@ -10,10 +10,10 @@ import { burstFrom } from './celebrate.js';
 import { art } from './art.js';
 
 /** Beträge: gemeinsame Skala (firmfmt.js) – ab 50 Tsd. € in Mio. €, darunter Tsd. € bzw. € */
-import { mio } from './firmfmt.js';   // eine Skala für alle Firmenbeträge
+import { mio, help, tidy, fold } from './firmfmt.js';   // eine Skala für alle Firmenbeträge; Erklärungen aufklappbar am Kartenende
 const sgnMio = (x) => (Number.isFinite(x) && x > 0 ? `+${mio(x)}` : mio(x));
 const pc = (x, d = 1) => frac(x, d);
-const card = (title, body, extra = '') => `<div class="card"${extra}><h2 class="card-h">${title}</h2><div class="body">${body}</div></div>`;
+const card = (title, body, extra = '') => `<div class="card"${extra}><h2 class="card-h">${title}</h2><div class="body">${tidy(body)}</div></div>`;
 const onlyFounder = (f) => (f.isFounder ? '' : '<p class="note small">Entscheidungen trifft der Gründer (Vorstand); Mitgründer sehen alles mit.</p>');
 const PHASE_CLS = { anlauf: 'ph-a', wachstum: 'ph-w', reife: 'ph-r', rueckgang: 'ph-d' };
 const PHASE_ORDER = ['anlauf', 'wachstum', 'reife', 'rueckgang'];
@@ -121,7 +121,7 @@ function candCard(f, c, tags) {
   </article>`;
 }
 /** Bewerbungen des Firmenmonats: je Rolle eine Reihe Karten (mobil zum Wischen) */
-function candsCardHtml(f) {
+export function candsCardHtml(f) {
   const d = f.depth;
   if (!f.isFounder || !d.cands?.length) return '';
   const rows = [...new Set(d.cands.map((c) => c.role))].map((role) => {
@@ -142,10 +142,10 @@ function candsCardHtml(f) {
     </section>`;
   }).join('');
   return card(`Bewerbungen <span class="muted small">je Stelle ${int(d.candsN ?? 3)} in diesem Firmenmonat</span>`, `
-    <p class="small fd-cands-intro">Vergleicht Stärke, Schwerpunkt, Gehalt und Wirkung – jeder Schwerpunkt hat einen Vorteil und einen Nachteil. Ein <b>Gespräch</b> kostet wenig und zeigt, wie wechselbereit jemand ist (wer eher geht, lässt sich leichter abwerben). Ist eine Stelle besetzt, bleiben die übrigen Bewerbungen bis zum nächsten Firmenmonat sichtbar. Das Antrittsgeld zieht aus dem Quartalsbudget.</p>
+    ${help(`Vergleicht Stärke, Schwerpunkt, Gehalt und Wirkung – jeder Schwerpunkt hat einen Vorteil und einen Nachteil. Ein <b>Gespräch</b> kostet wenig und zeigt, wie wechselbereit jemand ist (wer eher geht, lässt sich leichter abwerben). Ist eine Stelle besetzt, bleiben die übrigen Bewerbungen bis zum nächsten Firmenmonat sichtbar. Das Antrittsgeld zieht aus dem Quartalsbudget.`)}
     ${rows}`, ' id="firmCandsCard"');
 }
-export function keysCardHtml(f) {
+export function keysCardHtml(f, { cands = true } = {}) {
   const d = f.depth;
   if (!d) return '';
   if (!d.keysOn) return card('Schlüsselpersonen', '<p class="muted">Schlüsselpersonen sind derzeit abgeschaltet.</p>');
@@ -159,12 +159,12 @@ export function keysCardHtml(f) {
   const out = d.poachOut ? `<p class="note small">Euer Angebot an <b>${esc(d.poachOut.name)}</b> (${esc(d.poachOut.toName)}) läuft bis Handelstag ${int(d.poachOut.due)}; Ablöse ${mio(d.poachOut.abl)}.</p>` : '';
   return `${card(`Schlüsselpersonen <span class="muted small">${int(d.keys.length)} von 3</span>`, `
     ${d.keys.length ? `<ul class="fd-keys">${keys}</ul>` : '<p class="muted small">Noch keine Führungskraft eingestellt.</p>'}
-    <p class="small">Höchstens drei: <b>Technik</b> (bessere Projektchancen), <b>Finanzen</b> (günstigere Anleihen und Absicherung) und <b>Vertrieb</b> (Marke und Absatz). Das Gehalt mindert laufend das Gewinnniveau. Die Loyalität folgt der Stimmung der Belegschaft, dem Gewinn und Gehaltserhöhungen; andere Firmen können abwerben – die Ablöse geht an die Firma, höchstens das gezahlte Antrittsgeld.</p>
+    ${help(`Höchstens drei: <b>Technik</b> (bessere Projektchancen), <b>Finanzen</b> (günstigere Anleihen und Absicherung) und <b>Vertrieb</b> (Marke und Absatz). Das Gehalt mindert laufend das Gewinnniveau. Die Loyalität folgt der Stimmung der Belegschaft, dem Gewinn und Gehaltserhöhungen; andere Firmen können abwerben – die Ablöse geht an die Firma, höchstens das gezahlte Antrittsgeld.`)}
     ${out}
     ${f.isFounder && d.poachOn ? `<form id="firmPoachForm" class="firm-form"><div class="field"><label for="fkPoach">Abwerben (einmal je Firmenmonat)</label><select id="fkPoach"${targets.length && !d.poachUsed ? '' : ' disabled'}>${targets.length ? targets.map((x) => `<option value="${esc(x.v)}">${esc(x.l)}</option>`).join('') : '<option value="">niemand für eine freie Stelle</option>'}</select></div>
       <div class="row-actions"><button type="submit" class="btn ghost"${targets.length && !d.poachUsed ? '' : ' disabled'}>Angebot machen</button></div>${d.poachUsed ? '<p class="small muted">In diesem Quartal schon versucht.</p>' : ''}</form>` : ''}
     ${d.keyLog.length ? `<details><summary class="small">Verlauf</summary><ul class="small firm-dec">${d.keyLog.map((x) => `<li>Tag ${int(x.day)}: ${esc(x.text)}</li>`).join('')}</ul></details>` : ''}
-    ${onlyFounder(f)}`, ' id="firmKeysCard"')}${candsCardHtml(f)}`;
+    ${onlyFounder(f)}`, ' id="firmKeysCard"')}${cands ? candsCardHtml(f) : ''}`;
 }
 /** Gehälter und Personalkosten (Reiter „Personal & Standorte“): Führungskräfte, Belegschaft, Bewerber im Vergleich */
 export function payCardHtml(f) {
@@ -199,11 +199,11 @@ export function payCardHtml(f) {
         <td class="num ${c.net > 0 ? 'up' : c.net < 0 ? 'down' : ''}" data-l="netto je Quartal"><b>${sFine(c.net)}</b></td>
         <td data-l="Wechselbereitschaft">${c.talked ? esc(c.wbLabel ?? '–') : '<span class="muted">nach Gespräch</span>'}</td>
         <td data-l="Antrittsgeld herein">${c.payback != null ? `nach etwa ${num(c.payback, c.payback < 10 ? 1 : 0)} Quartalen` : 'nicht über den Gewinn – nur über die Zusatzwirkung'}</td></tr>`;
-  const cands = f.isFounder && d.cands.length ? `<h3 class="h4">Bewerber im Vergleich</h3>
+  const cands = f.isFounder && d.cands.length ? fold(`Bewerber im Vergleich <small class="muted">${int(d.cands.length)} Bewerbungen, Kosten gegen Wirkung</small>`, `
     <div class="scroll-x"><table class="mini-t fd-pay" id="fdPayCands"><caption class="sr">Bewerber je Stelle: Kosten gegen Wirkung je Quartal</caption>
       <thead><tr><th scope="col">Bewerbung</th><th scope="col">Schwerpunkt</th><th scope="col" class="num">Gehalt je Quartal</th><th scope="col" class="num">Antrittsgeld</th><th scope="col" class="num">Wirkung je Quartal</th><th scope="col" class="num">netto je Quartal</th><th scope="col">Wechsel&shy;bereitschaft</th><th scope="col">Antrittsgeld herein</th></tr></thead>
       ${[...new Set(d.cands.map((c) => c.role))].map((role) => { const l = d.cands.filter((c) => c.role === role); return `<tbody><tr class="fd-pay-grp"><th scope="rowgroup" colspan="8">${esc(l[0].title)}${d.keys.some((k) => k.role === role) ? ' <small class="muted">(besetzt)</small>' : ''}</th></tr>${l.map(candRow).join('')}</tbody>`; }).join('')}</table></div>
-    <p class="muted small">Wirkung und Netto in € beim heutigen Gewinnniveau: Gewinnzuwachs minus Gehalt, so wie es beim Einstellen verbucht wird. Der Schwerpunkt verändert Wirkung, Gehalt, Antrittsgeld oder Treue. Projektchancen, Anleihekupon und Marke haben keinen festen €-Wert und stehen als Text dabei.</p>` : '';
+    <p class="muted small">Wirkung und Netto in € beim heutigen Gewinnniveau: Gewinnzuwachs minus Gehalt, so wie es beim Einstellen verbucht wird. Der Schwerpunkt verändert Wirkung, Gehalt, Antrittsgeld oder Treue. Projektchancen, Anleihekupon und Marke haben keinen festen €-Wert und stehen als Text dabei.</p>`, { id: 'fdPayCandsFold', cls: 'fd-pay-fold' }) : '';
   return card('Gehälter und Personalkosten', `${kpi}${keys}${wage}${cands}`, ' id="firmPayCard"');
 }
 /** kompakte Marktanteils-Karte (Reiter „Marke“) */
@@ -237,9 +237,9 @@ export function buyTabHtml(f) {
   const done = b.done.length ? `<h3 class="h4">Bisherige Zukäufe</h3><ul class="small firm-dec">${b.done.map((x) => `<li>Tag ${int(x.day)}: ${esc(x.name)} für ${mio(x.total)} (${pc(x.prem ?? 0, 0)} Aufschlag, fairer Wert ${mio(x.fair)})</li>`).join('')}</ul>` : '';
   const integ = b.integ ? `<p class="small">Integration von ${esc(b.integ.name)}: noch ${int(b.integ.left)} ${plural(b.integ.left, 'Quartal', 'Quartale')} Synergien.</p>` : '';
   return `<div class="grid2">${card(`Zukäufe <span class="muted small">${int(b.used)} von ${int(b.perSeason)} je Saison</span>`, `
-    ${status}
-    <p class="small">Eine notierte Firma kann ein <b>Startup</b> (Mitspieler oder Rivale) oder eine <b>kleine Computerfirma</b> (Börsenwert bis ${mio(b.maxMcap)}) derselben oder einer benachbarten Branche kaufen. Der Preis ist ein Aufschlag auf den fairen Wert bzw. den Kurs. Das Startup muss zustimmen, danach prüft die Börsenaufsicht ${int(b.review)} ${plural(b.review, 'Handelstag', 'Handelstage')}; bei einer Computerfirma entscheiden die Aktionäre, die dann Bargeld zum Angebotspreis erhalten.</p>
-    <p class="small">Bezahlt wird aus der Kasse und mit Krediten: Bonität mindestens BB− (jetzt ${esc(b.rating ?? '–')}), Kaufpreis höchstens ${pc(b.maxPct, 0)} des eigenen Werts (${mio(b.value * b.maxPct)}), Verschuldung danach höchstens ${num(b.maxLev, 1)}-faches EBITDA. Der Aufschlag über dem fairen Wert ist bezahlter Firmenwert – er senkt den Wert eurer Firma; Synergien zeigen sich erst über zwei Quartale. Zwischen Freunden und Clan höchstens ${pc(b.friendMax, 0)} Aufschlag.</p>
+    ${status || (form ? '' : `<p class="muted small">Kein Kaufangebot offen – Kaufziele und Gründe stehen ${b.listed ? 'daneben' : 'nach dem Börsengang hier'}.</p>`)}
+    ${help(`Eine notierte Firma kann ein <b>Startup</b> (Mitspieler oder Rivale) oder eine <b>kleine Computerfirma</b> (Börsenwert bis ${mio(b.maxMcap)}) derselben oder einer benachbarten Branche kaufen. Der Preis ist ein Aufschlag auf den fairen Wert bzw. den Kurs. Das Startup muss zustimmen, danach prüft die Börsenaufsicht ${int(b.review)} ${plural(b.review, 'Handelstag', 'Handelstage')}; bei einer Computerfirma entscheiden die Aktionäre, die dann Bargeld zum Angebotspreis erhalten.`)}
+    ${help(`Bezahlt wird aus der Kasse und mit Krediten: Bonität mindestens BB− (jetzt ${esc(b.rating ?? '–')}), Kaufpreis höchstens ${pc(b.maxPct, 0)} des eigenen Werts (${mio(b.value * b.maxPct)}), Verschuldung danach höchstens ${num(b.maxLev, 1)}-faches EBITDA. Der Aufschlag über dem fairen Wert ist bezahlter Firmenwert – er senkt den Wert eurer Firma; Synergien zeigen sich erst über zwei Quartale. Zwischen Freunden und Clan höchstens ${pc(b.friendMax, 0)} Aufschlag.`)}
     ${form}${integ}${done}${onlyFounder(f)}`, ' id="firmBuyCard"')}
     ${card('Kaufziele', list, ' id="firmBuyTargets"')}</div>`;
 }

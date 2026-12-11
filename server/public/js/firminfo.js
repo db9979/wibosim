@@ -39,17 +39,18 @@ export function calendarHtml(x, max = 6) {
     ${rest.length ? `<details class="fi-more"><summary>${int(rest.length)} weitere Termine</summary><ol class="fi-cal plain">${rest.map(row).join('')}</ol></details>` : ''}`, ' id="firmCalCard"');
 }
 
-export function coachHtml(x) {
+export function coachHtml(x, max = COACH_MAX) {
   const list = x.coach ?? [];
   if (!list.length) return '';
-  const shown = list.slice(0, COACH_MAX), more = list.length - shown.length;
-  return card(`Gründer-Coach <span class="muted small">aus euren Zahlen</span>`, `
-    <ul class="fi-coach plain">${shown.map((c) => `<li class="fi-coach-i fi-${esc(c.level)}">
+  const item = (c) => `<li class="fi-coach-i fi-${esc(c.level)}">
       <span class="fi-coach-ic">${icon(LV_ICON[c.level] ?? 'info', { size: 18, label: LV_TEXT[c.level] ?? '' })}</span>
       <div><b>${esc(c.title)}</b><p class="small">${esc(c.ai ?? c.text)}</p>
-      ${c.explain?.filter(Boolean).length || c.ai ? `<details class="fi-explain"><summary>Erklären</summary><ul class="small">${c.ai ? `<li>${esc(c.text)}</li>` : ''}${(c.explain ?? []).filter(Boolean).map((l) => `<li>${esc(l)}</li>`).join('')}</ul></details>` : ''}</div></li>`).join('')}</ul>
-    ${more > 0 ? `<p class="muted small">Dazu ${int(more)} weitere${more === 1 ? 'r Hinweis' : ' Hinweise'} niedrigerer Stufe.</p>` : ''}
-    <p class="muted small">Der Coach rechnet nur mit euren eigenen Zahlen – er sagt nichts über den Kurs voraus.${shown.some((c) => c.ai && c.aiBy !== 'offline') ? ' Einzelne Sätze formuliert das Sprachmodell; die Zahlen stehen unter „Erklären“.' : ''}</p>`, ' id="firmCoachCard"');
+      ${c.explain?.filter(Boolean).length || c.ai ? `<details class="fi-explain"><summary>Erklären</summary><ul class="small">${c.ai ? `<li>${esc(c.text)}</li>` : ''}${(c.explain ?? []).filter(Boolean).map((l) => `<li>${esc(l)}</li>`).join('')}</ul></details>` : ''}</div></li>`;
+  const shown = list.slice(0, max), rest = list.slice(max);
+  return card(`Gründer-Coach <span class="muted small">aus euren Zahlen</span>`, `
+    <ul class="fi-coach plain">${shown.map(item).join('')}</ul>
+    ${rest.length ? `<details class="tm-fold fi-coach-more"><summary>${int(rest.length)} weitere${rest.length === 1 ? 'r Hinweis' : ' Hinweise'}</summary><div class="tm-fold-b"><ul class="fi-coach plain">${rest.map(item).join('')}</ul></div></details>` : ''}
+    <p class="muted small">Der Coach rechnet nur mit euren eigenen Zahlen – er sagt nichts über den Kurs voraus.${list.some((c) => c.ai && c.aiBy !== 'offline') ? ' Einzelne Sätze formuliert das Sprachmodell; die Zahlen stehen unter „Erklären“.' : ''}</p>`, ' id="firmCoachCard"');
 }
 
 /** kleine Verlaufslinie (SVG) */
