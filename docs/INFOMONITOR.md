@@ -1168,8 +1168,14 @@ nächsten Handelstag eine berichtet bzw. am Vortag eine berichtet hat – vom Vo
 eine Kampagne mit eigener Beteiligung (Initiator, Clan, Zusage dafür oder dagegen) läuft oder ein Bieterkampf um einen Wert im
 Hauptdepot (`campaignVisible`; sonst Hinweis „Keine laufende Kampagne“). Beide in `eink/eventpages.js` (`eventVisible`).
 
-**Seitenpunkte bei vielen Seiten:** Die Seitenpunkte in der Fußzeile rücken ohne QR-Code ab etwa 14 Seiten wie mit QR-Code
-enger zwischen „Stand“ und „Akku“ (bei 20 Seiten etwa 14 Pixel Abstand), statt über die Fußzeile hinaus zu laufen.
+**Leere Seiten überspringen** (`view.skip`, Vorgabe an): Zusätzlich blendet `pageVisible` Seiten aus, auf denen gerade nichts
+steht (`EMPTY_SKIP`/`pageEmpty` in `livepages.js`, billige Prüfungen ohne Modellaufbau): Merkliste ohne Werte, Depot im Detail und
+Kurse ohne Positionen und Merkliste, Steckbrief ohne Wert, Zeitung ohne Artikel, Orders & Risiko ohne offene Orders, Turbos und
+Margin, keine laufende Abstimmung, keine eigene Firma, keine Benachrichtigungen. Steht wieder etwas darauf, ist die Seite von selbst
+wieder da (neues `X-Page-Set`). Ausgeschaltet zeigen leere Seiten wie bisher einen Hinweis.
+
+**Seitenpunkte bei vielen Seiten:** Die Seitenpunkte in der Fußzeile rücken zwischen „Stand“ und dem rechten Rand (bzw. QR-Code)
+enger zusammen, höchstens 26 Pixel Abstand. Wären es weniger als 17 Pixel, steht statt der Punkte „k / n“ (etwa „4 / 18“).
 
 **Anzeige** (`p.eink.view`, Einstellungen › Infomonitor › Anzeige, `PUT /api/eink/view`):
 
@@ -1180,9 +1186,55 @@ enger zwischen „Stand“ und „Akku“ (bei 20 Seiten etwa 14 Pixel Abstand),
 | `fill` | `true` | Flächen in Kursbildern und Depotlinien hinterlegen: unter der Kurslinie hell, die Abendhandels-Zone rechts der Schluss-Marke (Raster im Schwarzweißbild, Hellgrau bei Graustufen; siehe „Flächen in Kursbildern“). Gilt für Kurse, Großanzeige, Merkliste, Wochenrückblick und Tagesfazit/Nachtbild |
 | `big` | `depot` | Großanzeige: Depotwert oder ein gelistetes Kürzel (Auswahl im Spiel: Depot und Merkliste) |
 | `card` | `auto` | Firmen-Steckbrief: `auto` = reihum Depot (nach Wert) und Merkliste, sonst ein gelistetes Kürzel (Auswahl im Spiel: Depot und Merkliste) |
+| `font` | `normal` | Schriftgröße: `normal` (kleinste Schrift 17 px), `gross` (20 px), `sehrgross` (24 px); siehe „Lesbarkeit“ |
+| `land` | `aus` | Querformat für Depot im Detail, Kurse, Termine und Merkliste: `aus`, `links` (Tasten links), `rechts` (Tasten rechts) |
+| `skip` | `true` | leere Seiten überspringen (siehe oben) |
 
 Nach dem Speichern verwirft der Server die Bilder des Spielers (`devices.invalidate`). Im Diagnose-Export zählt der Abschnitt
-`infomonitorAnsicht` die Einstellungen und die zugeschalteten neuen Seiten (ohne Spieler, ohne Kürzel).
+`infomonitorAnsicht` die Einstellungen und die zugeschalteten neuen Seiten (ohne Spieler, ohne Kürzel), dazu `schrift`
+(je Schriftgröße), `quer` und `leereZeigen`.
+
+### Lesbarkeit: Mindestschrift, Schriftgröße, Folgeseiten
+
+- **Mindestschrift 17 px** auf allen Seiten (`eink/textstyle.js`). Die gemeinsame Textfunktion `T()` in `pages.js` hebt jede
+  kleinere Angabe auf das Minimum der gewählten Schriftgröße an (`effSize`), setzt Text unter 20 px halbfett (`effWeight`) und
+  zeichnet kleinen Text schwarz statt dunkelgrau; Hellgrau gibt es für Text nur noch auf schwarzem Grund (wird dort weiß).
+  `fontmetrics.js` misst mit derselben Größe und Stärke, Kürzen und Umbrechen passen also zum Bild. Läuft ein Text dennoch über den
+  Rand, wird er mit „…“ gekürzt. Der Test `src/einkfont.test.js` rendert jede Seite (leerer und voller Spieler, mit Meldungsband,
+  jede Schriftgröße, Querformat) und schlägt fehl, wenn ein Text kleiner als das Minimum oder klein und grau ist.
+- **Scharfe kleine Schrift:** Text bis 20 px wird ohne Kantenglättung gezeichnet (`text-rendering="optimizeSpeed"`, resvg) und auf
+  ganze Pixel gesetzt – rein schwarz-weiß, ohne graue Ränder, die das Panel verwischt. Bildformate und Quantisierung bleiben gleich.
+- **Schriftgröße** (`view.font`): `gross` (mindestens 20 px) und `sehrgross` (24 px) zeigen größere Zahlen und weniger Zeilen
+  (`rowsFor`: eine bzw. zwei Zeilen weniger, mindestens 3) und lassen Nebenspalten weg: Einstand und Anteil im Depot, Firmennamen
+  in Merkliste, Kursen, Briefing, Berichtssaison und Rohstoffen. Die Schriftgröße steht im Seitenmodell (`m.font`), gehört also zum
+  Hash: Ein Wechsel ändert jeden ETag, und `PUT /api/eink/view` verwirft zusätzlich die Bilder des Spielers.
+- **Folgeseiten statt „+3 weitere“:** Depot im Detail und Merkliste zeigen je Seite höchstens 6 Zeilen (`DEPOT_ROWS`,
+  `WATCH_ROWS`, bei großer Schrift weniger). Der Rest steht auf Folgeseiten („2/3“ im Kopf, Hinweis „Weiter-Taste: Seite 2 von 3“),
+  die als Unterseiten (`subpages.js`, Art `part`) mit der Weiter-Taste erreichbar sind – höchstens 6 Seiten (`PART_MAX`), danach
+  „+N … im Spiel“. Die Merkliste zeigt zuerst die Großanzeigen je Wert (falls eingeschaltet), dann die Folgeseiten.
+- **Aufgeräumt:** Ohne Tagesverlauf zeigen Markt, Kurse und Großanzeige statt „Noch kein Verlauf“ den letzten Kurs, die
+  Monatsspanne und den Handelsbeginn. Die Stimmung auf „Politik & Volk“ lässt „kaum verändert“ weg.
+
+### Fußzeile
+
+Linie bei y = 744, darunter (Grundlinie 767): links **„Stand hh:mm“** in 20 px fett, in der Mitte die Seitenpunkte (aktiv
+gefüllter Kreis mit Radius 7,5, sonst Ring 5,5 mit 2,5 px Strich), rechts der Akku – **nur unter 30 %** (`AKKU_SHOW_BELOW`), dann
+20 px fett. Hinweise „Update verfügbar“ und „WLAN schwach“ stehen in einer eigenen Zeile über der Linie (y = 726); „WLAN gut“ und
+„WLAN mittel“ entfallen. Die Felder für die Firmware bleiben unverändert: Uhr-/Countdown-Felder wie bisher, das Zustandsfeld
+`SLEEP_FIELD` {x 20, y 775, w 210, h 17} unter der Fußzeile („Schläft · Einschaltknopf“, 17 px halbfett, Grundlinie 788).
+
+### Querformat (`view.land`)
+
+Für ein quer aufgestelltes Gerät zeichnet der Server Depot im Detail, Kurse, Termine und Merkliste als **792 × 528** und dreht das
+Ergebnis selbst in das Hochformat-Bild 528 × 792 (`eink/landpages.js`): `links` (Tasten links, Gerät im Uhrzeigersinn gedreht)
+mit `translate(0 792) rotate(-90)`, `rechts` mit `translate(528 0) rotate(90)`. Die Bildformate, Drehung `rot` und die
+Ausrichtung des Geräts bleiben unverändert – **keine Firmware-Änderung nötig**. Querformat-Seiten melden in `X-Field` nur `ns`
+(kein Zustandsfeld, also kein „Tasten bereit“) und keine Uhr-/Countdown-Felder – die Firmware würde sie hochkant hineinzeichnen.
+Eine ältere Firmware, die das Zustandsfeld fest setzt, trifft im Querformat nur den leeren Randstreifen (links: x 1–17,
+y 20–229 im gedrehten Bild; rechts: x 775–791, y 299–508).
+Alle anderen Seiten bleiben im Hochformat. Inhalt: Depot als Spaltentabelle (Stück, Einstand, Kurs, Anteil, G/V € und %; groß
+ohne Einstand und Anteil, Folgeseiten wie oben), Kurse 2 × 2 Kursbilder, Termine mit Datum, Text und Kennzeichen, Merkliste mit
+Name, Verlaufslinie, Kurs und Veränderung.
 
 ### Flächen in Kursbildern: Raster oder Hellgrau
 
@@ -1227,8 +1279,8 @@ ganzzahlig und `crispEdges`, Ruhezone links und oben mindestens 10 Pixel). Er en
 
 Adresse: so, wie das Gerät den Server erreicht (Host seiner Anfrage, nur im Speicher je Spieler); bis zum ersten Abruf eines Geräts
 die Adresse der Vorschau im Browser. Ohne bekannte Adresse kein QR-Code. Die Fußzeile rückt links neben den Code (Seitenpunkte
-enger); die bisherigen Seiten werden dafür gleichmäßig verkleinert (etwa 91 %), die neuen Seiten zeichnen gleich bis über den
-Code. Ohne QR-Code nutzen alle Seiten die volle Höhe.
+enger); die Seiten enden über dem Code (Unterkante je Seite, nichts wird verkleinert – die Mindestschrift bleibt). Ohne QR-Code
+nutzen alle Seiten die volle Höhe.
 
 ## Firmware bauen und flashen
 

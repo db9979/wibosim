@@ -84,7 +84,7 @@ test('Bild: Abschnitte, Termine und Ereignisse stehen drin, nichts über der Fu�
   assert.match(svg, />Morgen</);
   assertNoOverflow(svg, 'voll');
   const empty = pageSvg(buildModel(g, e, 'heute', { now, index: 1, count: 3 }), '10:00');
-  assert.match(empty, /Noch keine Werte im Depot oder auf der Watchlist/);
+  assert.match(empty.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '), /Noch keine Werte im Depot oder auf der Watchlist/, 'Hinweis (darf umbrechen)');
   assert.match(empty, /Keine neuen Ereignisse/);
   assertNoOverflow(empty, 'leer');
   // viele Ereignisse: es wird gekürzt, „+N weitere“

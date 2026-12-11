@@ -252,7 +252,14 @@ function viewHtml() {
     ...(st.viewChoices ?? []).map((c) => `<option value="${esc(c.sym)}" ${v.big === c.sym ? 'selected' : ''}>${esc(c.sym)} – ${esc(c.name)}${c.held ? ' (Depot)' : ''}</option>`)];
   const card = [`<option value="auto" ${(v.card ?? 'auto') === 'auto' ? 'selected' : ''}>Reihum Depot und Merkliste</option>`,
     ...(st.viewChoices ?? []).map((c) => `<option value="${esc(c.sym)}" ${v.card === c.sym ? 'selected' : ''}>${esc(c.sym)} – ${esc(c.name)}${c.held ? ' (Depot)' : ''}</option>`)];
+  const opts = (o, cur) => Object.entries(o ?? {}).map(([k, l]) => `<option value="${esc(k)}" ${cur === k ? 'selected' : ''}>${esc(l)}</option>`).join('');
   return `<section class="eink-card soft"><h3>Anzeige</h3>
+    ${st.fonts ? `<div class="ek-opt"><label class="ek-field">Schriftgröße <select id="ekFont">${opts(st.fonts, v.font ?? 'normal')}</select></label>
+      ${why('Normal: kleinste Schrift 17 Pixel. Groß und Sehr groß zeigen größere Zahlen und weniger Zeilen je Seite und lassen Nebenspalten weg (Einstand, Anteil, Firmennamen). Was nicht mehr passt, steht auf Folgeseiten (Weiter-Taste).')}</div>` : ''}
+    ${st.lands ? `<div class="ek-opt"><label class="ek-field">Querformat <select id="ekLand">${opts(st.lands, v.land ?? 'aus')}</select></label>
+      ${why('Für ein quer aufgestelltes Gerät: Depot im Detail, Kurse, Termine und Merkliste werden quer gezeichnet, mit mehr Spalten nebeneinander. „Tasten links“ heißt: Die Tasten des Geräts liegen links. Alle anderen Seiten bleiben im Hochformat.')}</div>` : ''}
+    <div class="ek-opt"><label class="check"><input type="checkbox" id="ekSkip" ${v.skip !== false ? 'checked' : ''}> Leere Seiten überspringen</label>
+      ${why('Seiten ohne Inhalt (etwa Merkliste ohne Werte, Orders ohne offene Aufträge, keine laufende Abstimmung) werden ausgelassen, bis wieder etwas darauf steht.')}</div>
     <div class="ek-opt"><label class="check"><input type="checkbox" id="ekQr" ${v.qr ? 'checked' : ''}> QR-Codes anzeigen</label>
       ${why('Kleiner QR-Code unten rechts auf jeder Seite: Mit dem Handy scannen öffnet den passenden Bereich im Spiel (etwa Depot, Handel, Meine Firma oder Battles).')}</div>
     <div class="ek-opt"><label class="ek-field">Großanzeige zeigt <select id="ekBig">${big.join('')}</select></label>
@@ -570,6 +577,9 @@ export function openInfomonitor(code = '') {
     if (e.target.id === 'ekRange') { saveView({ range: e.target.value }); return; }
     if (e.target.id === 'ekNightImg') { saveView({ night: e.target.value }); return; }
     if (e.target.id === 'ekAward') { saveView({ award: e.target.checked }); return; }
+    if (e.target.id === 'ekFont') { saveView({ font: e.target.value }); return; }
+    if (e.target.id === 'ekLand') { saveView({ land: e.target.value }); return; }
+    if (e.target.id === 'ekSkip') { saveView({ skip: e.target.checked }); return; }
     const or = e.target.closest('[data-ek-orient]');
     if (or) {
       api(`/api/eink/devices/${encodeURIComponent(or.dataset.id)}`, { method: 'PATCH', body: { orient: { [or.dataset.ekOrient]: or.checked } } })

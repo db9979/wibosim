@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { effSize, effWeight } from './textstyle.js';
 
 export const FONT_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fonts');
 /** Schriftschnitte: Familie + Gewicht → Datei */
@@ -72,8 +73,9 @@ function face(family, weight) {
   return m;
 }
 
-/** Breite eines Texts in Pixeln */
-export function textWidth(str, size, { family = 'Inter', weight = 400, spacing = 0 } = {}) {
+/** Breite eines Texts in Pixeln – so, wie T() ihn zeichnet (Mindestgröße und halbfette kleine Schrift, textstyle.js) */
+export function textWidth(str, size0, { family = 'Inter', weight: w0 = 400, spacing = 0 } = {}) {
+  const size = effSize(size0), weight = family === 'Inter' ? effWeight(size0, w0) : w0;
   const f = face(family, weight);
   let w = 0, n = 0;
   for (const ch of String(str)) {

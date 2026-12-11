@@ -158,5 +158,13 @@ Lesen und Prüfsumme aus dem Flash (≈ 50–150 ms). Ein Abruf statt zwei spart
 5. **Ein Abruf**: `[zeit] Abruf mit Bild (Seite … und … weitere)` beim planmäßigen Aufwachen, `X-Diag bu=1`, und die
    WLAN-Zeit `wo` gegenüber 1.6.0 (`wm` + Sammelabruf) vergleichen.
 
+## Serverseitig: Schriftgröße, Querformat, Fußzeile (keine Firmware-Änderung)
+
+- Mindestschrift 17 px und die Einstellung „Schriftgröße“ (Normal/Groß/Sehr groß) sind reine Serversache; das Bildformat bleibt.
+- Querformat (Depot im Detail, Kurse, Termine, Merkliste): Der Server dreht das Bild selbst in 528 × 792. Solche Seiten melden
+  in `X-Field` nur `ns` (kein Zustandsfeld, keine Uhr-/Countdown-Felder). Eine Firmware muss dafür nichts tun; ältere, die das
+  Zustandsfeld fest setzen, treffen dort nur den leeren Randstreifen.
+- Fußzeile: `SLEEP_FIELD` {x 20, y 775, w 210, h 17} und die Uhr-Felder sind unverändert.
+
 Alles Weitere – Protokoll, Bitformat, Einstellungen, Fehlersuche, Quellen und was an der Hardware ungewiss ist:
 [`docs/INFOMONITOR.md`](../../docs/INFOMONITOR.md).

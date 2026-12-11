@@ -8,7 +8,9 @@
 import { fit, wrap, textWidth } from './fontmetrics.js';
 import { todayWidget } from '../steckbrief.js';
 import { tzParts } from '../calendar.js';
-import { K, D, L, WH, PX, RX, CW, wd, T, R, Ln } from './pages.js';
+import { K, D, L, WH, PX, RX, CW, wd, T, R, Ln, headPair, lh } from './pages.js';
+import { minFont } from './textstyle.js';
+import { outlineBadge } from './livepages.js';
 
 export const WIDGET_PAGE = 'heute';
 export const WIDGET_HEAD = 'Heute';
@@ -37,14 +39,13 @@ export const widgetRight = (d) => d.day;
 /** Inhalt; B = untere Kante des freien Bereichs */
 export function widgetBody(d, B) {
   const o = [];
-  let y = 70;
-  o.push(T(PX, y, 'NÄCHSTE TERMINE', { size: 14, w: 700, c: D, ls: 1.2 }));
-  o.push(T(RX, y, `${d.held} Depot · ${d.watch} Watchlist`, { size: 14, w: 600, c: D, a: 'end' }));
+  let y = 80;
+  headPair(o, y, 'Nächste Termine', `${d.held} Depot · ${d.watch} Watchlist`);
   y += 10;
   if (!d.dates.length) {
     o.push(R(PX + 1, y + 1, CW - 2, 74, { stroke: D, sw: 2, r: 12 }));
     const ls = wrap(d.held + d.watch ? 'Keine Termine zu deinen Werten in Sicht.' : 'Noch keine Werte im Depot oder auf der Watchlist.', 18, CW - 36, 2);
-    ls.forEach((l, i) => o.push(T(PX + 18, y + 32 + i * 24, l, { size: 18, c: D })));
+    ls.forEach((l, i) => o.push(T(PX + 18, y + 32 + i * lh(18, 24), l, { size: 18, c: D })));
     y += 86;
   }
   const rowH = 72;
@@ -54,12 +55,11 @@ export function widgetBody(d, B) {
     o.push(T(PX + 52, y + (it.small ? 36 : 44), fit(it.big, 24, 94, { weight: 700 }), { size: 24, w: 700, c: WH, a: 'middle' }));
     if (it.small) o.push(T(PX + 52, y + 56, it.small, { size: 15, w: 600, c: L, a: 'middle' }));
     const x = PX + 120;
-    const mk = it.mark.toUpperCase();
-    const mw = textWidth(mk, 12, { weight: 700 }) + 1.2 * mk.length + 12;
-    o.push(R(RX - mw, y + 14, mw, 19, { stroke: K, sw: 2, r: 4 }));
-    o.push(T(RX - mw + 6, y + 28, mk, { size: 12, w: 700, ls: 1.2 }));
+    const ob = outlineBadge(RX, y + 8, it.mark);
+    const mw = ob.w;
+    o.push(ob.svg);
     o.push(T(x, y + 32, fit(it.label, 22, RX - x - mw - 10, { weight: 700 }), { size: 22, w: 700 }));
-    o.push(T(x, y + 56, fit(`${it.name} · ${it.sym}`, 17, RX - x), { size: 17, c: D }));
+    o.push(T(x, y + 60, fit(minFont() >= 20 ? it.sym : `${it.name} · ${it.sym}`, 17, RX - x), { size: 17, c: D }));
     y += rowH;
   }
   y += 18;
@@ -72,11 +72,11 @@ export function widgetBody(d, B) {
   for (const e of d.events) {
     const head = `${e.tag.toUpperCase()} · ${e.sym}`;
     const lines = wrap(e.title, 18, CW, 2, { weight: 600 });
-    const h = 26 + lines.length * 23 + 8;
+    const h = 26 + lines.length * lh(18, 23) + 8;
     if (y + h > B - (d.events.length - shown > 1 ? 24 : 0)) break;
     o.push(Ln(PX, y, RX, y, shown ? L : D, 1));
     o.push(T(PX, y + 22, head, { size: 13, w: 700, c: D, ls: 1 }));
-    lines.forEach((l, i) => o.push(T(PX, y + 46 + i * 23, l, { size: 18, w: 600 })));
+    lines.forEach((l, i) => o.push(T(PX, y + 46 + i * lh(18, 23), l, { size: 18, w: 600 })));
     y += h;
     shown++;
   }

@@ -89,8 +89,8 @@ test('Seitenliste: Kurse, Großanzeige, Battle live, Abend- & Wochenendhandel �
 
 test('Anzeige-Einstellungen: Vorgaben, Ändern, Fehlwerte; Setzen der Seitenliste behält sie', async () => {
   const { g, dv, p, syms } = await setup();
-  assert.deepEqual(viewPrefs(p), { qr: true, fill: true, range: 'tag', big: 'depot', night: 'fazit', award: true, card: 'auto' }, 'Vorgabe: QR an');
-  assert.deepEqual(setViewPrefs(g, p, { qr: false, range: 'woche', big: syms[4].symbol.toLowerCase() }), { qr: false, fill: true, range: 'woche', big: syms[4].symbol, night: 'fazit', award: true, card: 'auto' });
+  assert.deepEqual(viewPrefs(p), { qr: true, fill: true, range: 'tag', big: 'depot', night: 'fazit', award: true, card: 'auto', font: 'normal', land: 'aus', skip: true }, 'Vorgabe: QR an');
+  assert.deepEqual(setViewPrefs(g, p, { qr: false, range: 'woche', big: syms[4].symbol.toLowerCase() }), { qr: false, fill: true, range: 'woche', big: syms[4].symbol, night: 'fazit', award: true, card: 'auto', font: 'normal', land: 'aus', skip: true });
   assert.throws(() => setViewPrefs(g, p, { range: 'jahr' }), /Zeitraum/);
   assert.throws(() => setViewPrefs(g, p, { big: 'GIBTSNICHT' }), /Unbekanntes Kürzel/);
   assert.throws(() => setViewPrefs(g, p, { big: '<b>' }), /Unbekanntes Kürzel/);
@@ -330,11 +330,12 @@ test('QR-Code je Seite: Deep-Link mit Hash-Route, abschaltbar, wesentlich bei Um
   assert.equal(JSON.stringify(withNotes(g, p, 'markt', { now: NOW, index: 1, count: 2 })), JSON.stringify(m), 'stabil');
   const svg = pageSvg(m, '14:20');
   assert.match(svg, /<path d="M\d+ \d+h3v3h-3z/, 'Module 3 Pixel, scharf');
-  assert.match(svg, /scale\(0\.9/, 'bisherige Seite verkleinert über dem Code');
+  assert.doesNotMatch(svg, /scale\(/, 'nichts verkleinert (Mindestschrift) – die Seite endet über dem Code');
+  assert.match(svg, /clipPath id="ek-body"/, 'Inhalt am Code abgeschnitten statt verkleinert');
   const r = renderAll(svg);
   const dark = (x0, y0, x1, y1) => { let n = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (r.levels[y * W + x] === 0) n++; return n; };
   assert.ok(dark(420, 700, 502, 778) > 1000, 'QR-Code unten rechts');
-  // neue Seiten zeichnen gleich über dem Code (ohne Verkleinerung)
+  // alle Seiten zeichnen über dem Code (ohne Verkleinerung)
   assert.doesNotMatch(pageSvg(withNotes(g, p, 'kurse', { now: NOW }), '14:20'), /scale\(/);
   setViewPrefs(g, p, { qr: false });
   const off = withNotes(g, p, 'markt', { now: NOW, index: 1, count: 2 });

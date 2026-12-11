@@ -60,7 +60,8 @@
 //            (PATCH: {name} | {orient} | {opt: Geräte-Einstellungen} | {otaRetry: true}
 //             | {keys: {cal} | {act} | {table, free} | {reset}} – Tasten einmessen, Zuordnung, Fern-Schwellen, ab Firmware 1.3.1)
 //            GET /api/eink/preview/:page (PNG) · GET /api/eink/preview-setup (PNG)
-//            /api/eink/view {qr, fill, range, big}: Anzeige (QR-Codes, Kursbilder, Großanzeige; eink/livepages.js)
+//            /api/eink/view {qr, fill, range, big, font, land, skip}: Anzeige (QR-Codes, Kursbilder, Großanzeige,
+//            Schriftgröße, Querformat, leere Seiten überspringen; eink/livepages.js)
 //            PUT /api/eink/risk {ko, margin}: Schwellen der Seite „Orders & Risiko“ für den Ereignis-Sprung (eink/eventpages.js)
 // Admin:     GET /api/admin/eink · POST /api/admin/eink/:id {op: block|unblock|revoke|force|unforce} (force: Update erzwingen, ab 1.4.0)
 // Öffentlich: GET /firmware/xteink-x3/manifest.json und die darin genannten .bin (Web-Flasher), /vendor/esptool.js
@@ -70,7 +71,7 @@ import { Devices, FORMATS, parseHave } from '../eink/devices.js';
 import { ROTATIONS } from '../eink/render.js';
 import { Firmware } from '../eink/firmware.js';
 import { markDone } from '../eink/notes.js';
-import { rememberBase, viewPrefs, setViewPrefs, viewChoices, CHART_RANGES, NIGHT_IMAGES } from '../eink/livepages.js';
+import { rememberBase, viewPrefs, setViewPrefs, viewChoices, CHART_RANGES, NIGHT_IMAGES, FONT_CHOICES, LAND_CHOICES } from '../eink/livepages.js';
 import { riskPrefs, setRiskPrefs, RISK_KO_CHOICES, RISK_MARGIN_CHOICES } from '../eink/eventpages.js';
 import { DATA_DIR } from '../settings.js';
 import { wrap, publicError } from '../server/security.js';
@@ -243,12 +244,12 @@ export function installEink(app, ctx) {
   app.use('/api/device', (req, res) => fail(res, 404, 'Nicht gefunden', 'unknown'));
 
   // ---------------------------------------------------------------- Spieler
-  const viewState = (p) => ({ view: viewPrefs(p), viewChoices: viewChoices(game, p), ranges: CHART_RANGES, nightImages: NIGHT_IMAGES });
+  const viewState = (p) => ({ view: viewPrefs(p), viewChoices: viewChoices(game, p), ranges: CHART_RANGES, nightImages: NIGHT_IMAGES, fonts: FONT_CHOICES, lands: LAND_CHOICES });
   // Schwellen der Seite „Orders & Risiko“ für den Ereignis-Sprung (eink/eventpages.js)
   const riskState = (p) => ({ risk: riskPrefs(p), riskChoices: { ko: RISK_KO_CHOICES, margin: RISK_MARGIN_CHOICES } });
   app.get('/api/eink', auth, wrap((req) => ({ ...devices.state(req.player), ...viewState(req.player), ...riskState(req.player) })));
   app.put('/api/eink/view', ctx.limits.apiLimit, auth, wrap((req) => {
-    setViewPrefs(game, req.player, { qr: req.body?.qr, fill: req.body?.fill, range: req.body?.range, big: req.body?.big, night: req.body?.night, award: req.body?.award, card: req.body?.card });
+    setViewPrefs(game, req.player, { qr: req.body?.qr, fill: req.body?.fill, range: req.body?.range, big: req.body?.big, night: req.body?.night, award: req.body?.award, card: req.body?.card, font: req.body?.font, land: req.body?.land, skip: req.body?.skip });
     devices.invalidate(req.player.id);   // Bilder neu zeichnen (Zwischenspeicher je Spieler)
     return viewState(req.player);
   }));

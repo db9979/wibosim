@@ -240,6 +240,7 @@ test('Seitenzahl: höchstens MAX_ON_PAGES gleichzeitig; längere ältere Auswahl
   const d = dv.verify(key).device;
   dv.report(d, { battery: '80', fw: '1.4.0' });
   dv.setPrefs(p, { night: 'aus' });
+  setViewPrefs(g, p, { skip: false });   // feste Plätze: leere Seiten nicht überspringen
   const rest = PAGE_IDS.filter((x) => x !== 'zeitung' && x !== 'battle' && x !== 'woche' && x !== 'chef' && x !== 'abendhandel').slice(0, BATCH_MAX);
   dv.setPrefs(p, { pages: [...rest, 'zeitung'] });
   const far = dv.frame(d, p, { page: BATCH_MAX + 1, fmt: 'bw' });

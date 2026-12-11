@@ -198,8 +198,8 @@ test('Bedienung auf zwei Seiten: Tasten und Gesten & Tipps enden über Fußzeile
     const m = { id, head: 'Bedienung', data: { v: 1 }, foot: { battery: 80, count: 7, index: 2, qr: 'https://example.invalid/#hilfe' } };
     const svg = pageSvg(m, '10:00');
     assertNoOverflow(svg, id);
-    // frei bis zum QR-Code (dessen Oberkante liegt bei etwa y 690): links davon kein Inhalt ab y 640
+    // frei bis zum QR-Code (dessen Oberkante liegt bei etwa y 695): links davon kein Inhalt ab y 680
     const px = rasterize(svg);
-    for (let y = 640; y < 749; y++) for (let x = 0; x < 400; x++) if (px[y * W + x] !== 3) assert.fail(`${id}: Inhalt bei x=${x}, y=${y}`);
+    for (let y = 680; y < 744; y++) for (let x = 0; x < 400; x++) if (px[y * W + x] !== 3) assert.fail(`${id}: Inhalt bei x=${x}, y=${y}`);
   }
 });
