@@ -2,6 +2,15 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.132.0', date: '2026-12-11', title: 'Infomonitor: größere Schrift, aufgeräumte Seiten, Firmware 1.7.0', items: [
+    { type: 'besser', text: 'Infomonitor: Kein Text ist mehr kleiner als 17 Pixel; kleine Schrift ist halbfett, schwarz und ohne graue Kanten gezeichnet und dadurch deutlich schärfer.' },
+    { type: 'neu', text: 'Infomonitor: Einstellung „Schriftgröße“ (Normal, Groß, Sehr groß). Bei großer Schrift fallen Nebenspalten wie Einstand, Anteil und Firmennamen weg.' },
+    { type: 'besser', text: 'Depot im Detail und Merkliste zeigen je 6 Zeilen; der Rest steht auf Folgeseiten („Seite 2 von 3“, mit der Weiter-Taste) statt „+3 weitere“.' },
+    { type: 'besser', text: 'Leere Seiten (keine Firma, keine Zeitung, keine Orders) werden übersprungen, „±0,00 %“ außerhalb der Handelszeit weggelassen, und statt „Noch kein Verlauf“ stehen letzter Kurs, Monatsspanne und Handelsbeginn da.' },
+    { type: 'besser', text: 'Neue Fußzeile: „Stand“ groß und fett, Akku nur noch unter 30 %, größere Seitenpunkte.' },
+    { type: 'neu', text: 'Querformat für Depot im Detail, Kurse, Termine und Merkliste – breitere Tabellen mit größerer Schrift.' },
+    { type: 'neu', text: 'Firmware 1.7.0: schnellere Übertragung zum Display (20 statt 10 MHz, mit automatischem Rückfall), Vorladen der nächsten Seite, nur geänderte Bereiche neu zeichnen, alle Seiten in einem Abruf und kürzere WLAN-Zeit. Schnelles Blättern ist neu und ab Werk aus – einschalten unter Einstellungen › Infomonitor › Gerät, wenn das Bild am eigenen Gerät sauber aussieht.' },
+  ] },
   { version: '0.131.0', date: '2026-12-11', title: 'Depot und Handel aufgeräumt, Weltgeschehen genauer eingeordnet', items: [
     { type: 'besser', text: 'Depot: oben Depotwert mit Tagesänderung und Gesamtrendite, darunter Kaufkraft, Realisiert, Margin-Auslastung (nur mit Shorts) und Rang. Die Positionen kommen direkt danach, gruppiert nach Aktien, ETFs & Fonds, Anleihen, Rohstoffe/Devisen/Krypto und Short, sortierbar nach Wert, G/V, Heute oder A–Z. Offene und bedingte Orders stehen in einer Liste; Coach, Auswertung, Steuer und Journal sind kompakt oder zum Aufklappen.' },
     { type: 'besser', text: 'Handel: Eigene Werte sind in der Marktliste markiert, dazu der neue Filter „Im Depot“. Lange Gruppen, Meldungen, Analysen, Kommentare und Hebelprodukte sind gekürzt und lassen sich aufklappen. Beim Unternehmen bleiben Profil, Kennzahlen und Bilanz offen, Strategie, Prognose, Telefonkonferenzen und Geschichte klappst du bei Bedarf auf.' },
