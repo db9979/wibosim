@@ -1142,7 +1142,7 @@ export const MANUAL = [
         'Strom (Last, Erzeugung nach Energieträgern, Großhandelspreis Deutschland/Luxemburg): Bundesnetzagentur | SMARD.de, Lizenz CC BY 4.0',
         'Gasverbrauch und Füllstand der Gasspeicher in Deutschland: Bundesnetzagentur und Trading Hub Europe, Datenlizenz Deutschland – Namensnennung – 2.0',
         'optional Gasspeicher aus AGSI+ (Gas Infrastructure Europe), wenn die Spielleitung einen Zugang hinterlegt',
-      ], note: 'Die Daten werden für das Spiel zusammengefasst und mit Vorjahren verglichen. Die Institutionen und Unternehmen im Spiel sind frei erfunden.' },
+      ], note: 'Grundlage sind öffentlich zugängliche Strom- und Gasdaten: Last, Erzeugung und Großhandelspreis beim Strom, Verbrauch und Füllstand der Speicher beim Gas. Die Daten werden für das Spiel zusammengefasst und mit Vorjahren verglichen. Die Institutionen und Unternehmen im Spiel sind frei erfunden.' },
     ],
     chain: [
       { t: 'Kältewelle / knapper Speicher', d: 'Füllstand vor dem Winter unter dem Üblichen' },
@@ -1515,7 +1515,7 @@ export const MANUAL = [
         'Bei Stop-Loss, Stop-Limit und Take-Profit setzt ein Klick auf 2, 5, 10, 15 oder 20 % den Auslösekurs in diesem Abstand zum aktuellen Kurs.',
         'Das Prozentfeld daneben nimmt auch eigene Werte.',
       ] },
-      { h: 'Kursalarme in Prozent', text: 'Neben dem Euro-Alarm gibt es zwei Prozent-Alarme:', table: { head: ['Alarm', 'meldet sich, wenn …'], rows: [
+      { h: 'Kursalarme in Prozent', text: 'Neben dem Euro-Alarm gibt es zwei Alarme in Prozent:', table: { head: ['Alarm', 'meldet sich, wenn …'], rows: [
         ['seit Kauf', 'der Kurs ±X % gegenüber deinem Einstand liegt'],
         ['Tagesbewegung', 'der Kurs heute mehr als X % gegenüber dem Vortagesschluss liegt'],
       ] }, note: 'Ein Alarm meldet sich nur, gehandelt wird nicht. Mit Taby verbunden, nennt die Erinnerung die Prozentmarke.' },

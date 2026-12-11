@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import { REGISTRY, OffText } from './index.js';
 import { checkPurpose, ZIEL } from '../../scripts/offtext-check.mjs';
 import { strukturOk, strukturZiel, strukturText } from './struktur.js';
-import { hilfeSuche, hilfeTrifft, auszug, naechsteThemen } from './corpus/c-spieler/hilfe.js';
+import { hilfeSuche, hilfeTrifft, hilfeIndex, auszug, naechsteThemen } from './corpus/c-spieler/hilfe.js';
+import { textIssue } from './check.js';
 import { HILFE_FRAGEN, HILFE_FREMD } from './corpus/c-spieler/hilfe-fragen.js';
 import { TERMS } from '../../public/js/helptext.js';
 import { anlassVon } from './corpus/c-spieler/presse.js';
@@ -49,7 +50,7 @@ test('Gebiet C: Varianz und Satzbau aller Zwecke (300 Beispiele je Zweck)', () =
   }
 });
 
-test('Hilfe-Chat offline: Trefferquote über typische Spielerfragen (≥ 97 % unter den ersten drei, ≥ 85 % als bester Treffer)', () => {
+test('Hilfe-Chat offline: Trefferquote über typische Spielerfragen (≥ 99 % unter den ersten drei, ≥ 97 % als bester Treffer)', () => {
   assert.ok(HILFE_FRAGEN.length >= 150, `nur ${HILFE_FRAGEN.length} Fragen`);
   let top3 = 0, top1 = 0, treffer = 0, geprueft = 0;
   const miss = [], ohne = [];
@@ -67,8 +68,8 @@ test('Hilfe-Chat offline: Trefferquote über typische Spielerfragen (≥ 97 % un
     if (ot.render('coachHilfe.antwort', d, { key: q, day: 1, now: T0 })) geprueft++; else ohne.push(`${q} → ${h.title}`);
   }
   const N = HILFE_FRAGEN.length;
-  assert.ok(top3 / N >= 0.97, `Trefferquote ${top3}/${N}: ${miss.join('; ')}`);
-  assert.ok(top1 / N >= 0.85, `bester Treffer ${top1}/${N}`);
+  assert.ok(top3 / N >= 0.99, `Trefferquote ${top3}/${N}: ${miss.join('; ')}`);
+  assert.ok(top1 / N >= 0.97, `bester Treffer ${top1}/${N}`);
   assert.ok(geprueft / treffer >= 0.95, `Offline-Antwort besteht die Prüfung nur bei ${geprueft}/${treffer}: ${ohne.join('; ')}`);
 });
 
@@ -80,6 +81,13 @@ test('Hilfe-Chat offline: Glossar der Hebelprodukte ohne Formeln (die Offline-An
   const h = hilfeSuche('Was sind Finanzierungskosten bei Turbos?', 1)[0];
   assert.equal(h.title, 'Finanzierungskosten');
   assert.ok(/Leitzins/.test(auszug('Was sind Finanzierungskosten bei Turbos?', h)), 'Auszug nennt die Regel in Worten');
+});
+
+test('Hilfe-Chat offline: der Auszug jeder Hilfestelle besteht allein die Prüfung (Listen und Tabellen als eigene Sätze)', () => {
+  const schlecht = hilfeIndex().docs.filter((d) => textIssue(auszug(d.title, d), { max: 900 })).map((d) => d.title);
+  assert.deepEqual(schlecht, []);
+  const k = hilfeIndex().docs.find((d) => /: Kursalarme in Prozent$/.test(d.title));
+  assert.match(k.text, /seit Kauf: meldet sich, wenn der Kurs/);
 });
 
 test('Hilfe-Chat offline: Fragen ohne Spielbezug werden abgelehnt', () => {
@@ -104,6 +112,12 @@ test('Hilfe-Chat offline: Normalisierung, Synonyme, Auszug statt ganzer Blöcke,
   assert.ok(hilfeSuche('Welche Seiten zeigt der Infomonitor?', 3).some((x) => /^Infomonitor \(E-Ink\): Seiten$/.test(x.title)), 'Infomonitor: Seiten');
   assert.equal(hilfeSuche('Was kostet mich ein Turbo über Nacht?', 1)[0]?.title, 'Finanzierungskosten');
   assert.equal(hilfeSuche('Kann der Infomonitor die Zeitung anzeigen?', 1)[0]?.title, 'Infomonitor (E-Ink): Seiten: Zeitung lesen');
+  // Steuer-Wendung geht vor dem wörtlich genannten Begriff; ein Titel, der mehrere Fragewörter deckt, vor dem einzelnen Begriff;
+  // ein Synonym mit Bindestrich zählt einmal, ein eigener Synonym-Eintrag verdrängt Präfix-Treffer („ranglist“ nicht über „rang“)
+  assert.match(hilfeSuche('Muss ich Kursgewinne versteuern?', 1)[0]?.title ?? '', /steuer/i);
+  assert.match(hilfeSuche('Darf ich Hebelprodukte im Battle kaufen?', 1)[0]?.title ?? '', /Battles und Clan-Fonds$/);
+  assert.match(hilfeSuche('Kann ich die App auf Android installieren?', 1)[0]?.title ?? '', /Android/);
+  assert.match(hilfeSuche('Zeigt der Infomonitor die Rangliste?', 1)[0]?.title ?? '', /Rangliste & Liga$/);
   const ot = new OffText();
   const none = ot.render('coachHilfe.keinTreffer', { themen: ['Stop-Loss', 'Margin', 'Battle'] }, { day: 1, now: T0 });
   assert.match(none.text, /nichts Passendes/);
