@@ -14,6 +14,7 @@
 //   rivalen.js    Rivalen: Interviews, Kommentare, Sprüche, Abstimmungen, Lagebild
 //   portraet.js   Analystenfazit im Firmenporträt
 //   wache.js      Watchlist-Alarme (Produkttermin, Aktivist)
+//   meldung.js    Vorprüfung gemeldeter Spielernachrichten (Hinweis für die Moderation, Befund aus playerai.js msgScan)
 // Aufbau, Regel-Syntax, Tests und Zielwerte: docs/OFFLINE-TEXTE.md (Vorbild: ../b-politik/).
 import { REGELN } from './figuren.js';
 import { MAERKTE } from './maerkte.js';
@@ -27,12 +28,13 @@ import { PORTRAET } from './portraet.js';
 import { WACHE } from './wache.js';
 import { COACH_FRAGE } from './coachfrage.js';
 import { COACH_TIPP } from './coachtipp.js';
+import { MELDUNGSCHECK } from './meldung.js';
 
 export default {
   gebiet: 'C',
   name: 'Spieler, Coach, Erlebnis, Märkte, Rivalen',
   /** Zweck-Id → Definition {label, llm?, len, vars, rules, felder?, check?, beispiel} */
-  zwecke: { ...MAERKTE, ...COACH, ...ERLEBNIS, ...WETTKAMPF, ...RIVALEN_ZWECKE, ...TAGEBUCH, ...PRESSE, ...PORTRAET, ...WACHE, ...COACH_FRAGE, ...COACH_TIPP },
+  zwecke: { ...MAERKTE, ...COACH, ...ERLEBNIS, ...WETTKAMPF, ...RIVALEN_ZWECKE, ...TAGEBUCH, ...PRESSE, ...PORTRAET, ...WACHE, ...COACH_FRAGE, ...COACH_TIPP, ...MELDUNGSCHECK },
   /** Regeln, die alle Zwecke dieses Gebiets nutzen dürfen */
   regeln: REGELN,
 };

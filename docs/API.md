@@ -1695,8 +1695,10 @@ Glossar-Beispiel) bekommen nur Daten der betroffenen Person und gehen nur an sie
 - Ruhmeshalle: `leaderboard.hallOfFame[].laud{text, by}` (Saisonsieger), `leaderboard.yearHall[].laud{text, by}` (Jahresmeister).
 - Urkunde: `{id, ach, title, icon, ts, day, season, holders, humans, text, by}` – bei einem seltenen Erfolg (mindestens fünf
   Spieler und Anteil höchstens `paiCertRarePct` % oder als Erste/r), dazu eine Benachrichtigung „Urkunde: …“.
-- Admin: `GET /api/admin/dmreports` liefert je Meldung `ai{flag ('ok'|'anstoessig'|'spam'|'belaestigung'), label, why, at}`
-  oder `null` – nur ein Hinweis, es wird nie automatisch gesperrt oder gelöscht; ohne Modell kein Hinweis.
+- Admin: `GET /api/admin/dmreports` liefert je Meldung `ai{flag ('ok'|'anstoessig'|'spam'|'belaestigung'|'offen'), label, why, at, by}`
+  oder `null` – nur ein Hinweis, es wird nie automatisch gesperrt oder gelöscht. Ohne Modell (oder bis es antwortet)
+  kommt der Hinweis aus der festen Musterprüfung (`by: 'offline'`, `offen` = ohne festen Befund); `by: 'ki'` vom
+  Sprachmodell; mit `paiMsgCheck` aus kein Hinweis.
 
 ### Einstellungen (Gruppe „Spieler: KI-Texte“)
 

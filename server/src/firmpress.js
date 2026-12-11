@@ -410,6 +410,14 @@ export function template(ctx) {
  * kommen wie bei template() aus core(); der Bestand formuliert Einordnung, Zitat, Hintergrund und Ausblick.
  */
 export function offRelease(g, ctx) {
+  const d = releaseData(ctx);
+  const r = offRender(g, ctx.level === 'adhoc' ? 'firmPress.adhoc' : 'firmPress.pm', d, { key: `${ctx.seed ?? ''}|${d.art}|${ctx.level}` });
+  const paras = String(r?.text ?? '').split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+  if (!paras.length || (ctx.level === 'pm' && paras.length !== 4)) return null;
+  return paras;
+}
+/** Daten der Mitteilung für die Offline-Textmaschine (firmPress.pm/.adhoc) – auch für die Werkstatt bei der Modellanfrage */
+export function releaseData(ctx) {
   const { F } = factsView(ctx.facts);
   const f = ctx.facts ?? {};
   const kind = KINDS[ctx.kind] ? ctx.kind : 'other';
@@ -417,16 +425,12 @@ export function offRelease(g, ctx) {
   const sec = SECTORS[ctx.sector]?.name ?? 'Wirtschaft';
   const k = core(kind, { N: ctx.name, sym: ctx.symbol, sec, F, f, role: f.role, ceoName: ctx.ceo?.name ?? null, tone });
   const gender = ctx.ceo?.gender ?? ctx.ceo?.g ?? null;
-  const d = {
+  return {
     name: ctx.name, symbol: ctx.symbol, branche: sec, sektor: ctx.sector, art: kind, pol: polarityOf(kind, f), ton: tone, stil: normStyle(ctx.ceo?.style),
     chef: ctx.ceo?.name ? { name: ctx.ceo.name, weiblich: gender === 'f' ? true : gender === 'm' ? false : null } : null,
     topic: k.topic, lead: k.lead, back: k.back ?? '', adhoc: k.adhoc ?? k.lead, exp: F.expChangePct ? { chg: F.expChangePct, eps: F.eps ?? null } : null,
     qIn: F.daysToEarnings && !String(k.back ?? '').includes(F.daysToEarnings) ? F.daysToEarnings : null, rolle: f.role ?? null,
   };
-  const r = offRender(g, ctx.level === 'adhoc' ? 'firmPress.adhoc' : 'firmPress.pm', d, { key: `${ctx.seed ?? ''}|${kind}|${ctx.level}` });
-  const paras = String(r?.text ?? '').split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
-  if (!paras.length || (ctx.level === 'pm' && paras.length !== 4)) return null;
-  return paras;
 }
 
 // ---------------------------------------------------------------- Prüfung der Modelltexte
@@ -581,7 +585,7 @@ export class FirmPress {
     for (const x of this.g.stocks.values()) if (x.kind === 'stock' && x.name && x.name.length >= 4 && x.symbol !== s.symbol) forbid.push(x.name);
     const r = arRequest(this.g, s, a, rec.ar.text, forbid);
     this.arPending.add(rec.id);
-    this.arReady = this.llm.askText(P_AR, r.system, r.user, r.o)
+    this.arReady = this.llm.askText(P_AR, r.system, r.user, { ...r.o, off: { id: 'analystReact', data: { ...a, name: s.name } } })
       .then((t) => {
         this.arPending.delete(rec.id);
         const cur = this.items.find((x) => x.id === rec.id);
@@ -685,7 +689,7 @@ export class FirmPress {
     if (!this.llm.canAsk(P_FP) || this.pending.size >= PENDING_MAX) { this.llm.noteFallback(P_FP); return; }
     const r = this.request(rec, ctx, extra);
     this.pending.add(rec.id);
-    this.ready = this.llm.askText(P_FP, r.system, r.user, r.o)
+    this.ready = this.llm.askText(P_FP, r.system, r.user, { ...r.o, template: r.template, off: { id: rec.lvl === 'adhoc' ? 'firmPress.adhoc' : 'firmPress.pm', data: releaseData(ctx) } })
       .then((t) => {
         this.pending.delete(rec.id);
         const cur = this.items.find((x) => x.id === rec.id);

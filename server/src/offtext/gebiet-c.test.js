@@ -208,3 +208,17 @@ test('Rivalen ohne Sprachmodell: Lagebild nennt echte Zahlen, Abstimmung nennt V
   }
   assert.ok(gleich <= 2, `zu oft gleiche Texte für verschiedene Figuren: ${gleich}`);
 });
+
+test('Vorprüfung gemeldeter Nachrichten (spMeldungscheck): Wortlaut nennt genau die Einordnung der Musterprüfung, nie „unbedenklich“', async () => {
+  const { EINORDNUNG_RE } = await import('./corpus/c-spieler/meldung.js');
+  const ot = new OffText();
+  const def = REGISTRY.get('spMeldungscheck').def;
+  for (let i = 0; i < 300; i++) {
+    const d = def.beispiel(i);
+    const r = ot.render('spMeldungscheck', d, { key: `mc${i}`, now: T0 });
+    assert.ok(r?.text, `Beispiel ${i}: kein Text`);
+    assert.match(r.text, EINORDNUNG_RE[d.flag], `${d.flag}: ${r.text}`);
+    for (const [f, re] of Object.entries(EINORDNUNG_RE)) if (f !== d.flag && f !== 'offen') assert.doesNotMatch(r.text, re, `${d.flag}: ${r.text}`);
+    assert.doesNotMatch(r.text, /unbedenklich/i);
+  }
+});

@@ -70,9 +70,9 @@ export function topics(F, pf, s, q) {
 }
 /**
  * Daten der Offline-Frage (firmcallfragen) aus Thema und Lage – dieselben Fakten wie die Vorlage in topics().
- * Liefert den Fragetext oder null (dann bleibt die Vorlage).
+ * Liefert den Fragetext oder null (dann bleibt die Vorlage); out.off bekommt {id, data} für die Werkstatt (Modellanfrage).
  */
-export function offQuestion(F, pf, s, q, t, haus, key) {
+export function offQuestion(F, pf, s, q, t, haus, key, out = null) {
   const g = F.g, qd = Math.max(3, F.cfg.quarterDays ?? 21);
   const sur = q?.surprise ?? 0;
   const d = { thema: t.topic, firma: pf.name, branche: pf.sector, haus, eps: fmt(q?.eps ?? 0), konsens: fmt(q?.est ?? 0), lage: sur < -0.005 ? 'unter' : sur > 0.005 ? 'ueber' : 'auf' };
@@ -93,6 +93,7 @@ export function offQuestion(F, pf, s, q, t, haus, key) {
   if (t.topic === 'verschuldung') d.faktor = Number(t.facts?.faktor ?? 0).toLocaleString('de-DE');
   if (t.topic === 'markt') d.preiskampf = !!t.bad;
   if (t.topic === 'prognose') d.optimistisch = pf.levers?.guidance === 'optimistisch';
+  if (out) out.off = { id: 'firmcallfragen', data: d };
   const o = offRender(g, 'firmcallfragen', d, { key })?.text?.trim();
   return o && /\?$/.test(o) ? cleanText(o, 320) : null;
 }
@@ -128,17 +129,21 @@ export function quarter(F, pf, s, q) {
   const qs = pick(topics(F, pf, s, q));
   const houses = (s.fund?.analysts?.ratings ?? []).map((r) => r.firm);
   const days = Math.max(1, Math.round(Number(F.cfg.firmCallDays ?? 1)));
+  const offs = [];   // Daten der Offline-Fragen je Frage (Werkstatt: Paarung mit dem Modelltext)
   x.cur = { id: uid(3), report: pf.reports, label: q?.label ?? `Q${pf.reports}`, day: F.g.day, due: F.g.day + days, done: false, answers: {},
     qs: qs.map((t, i) => {
       const who = houses.length ? houses[(pf.reports * 3 + i) % houses.length] : HOUSES[i];
-      return { id: `q${i + 1}`, topic: t.topic, bad: t.bad, by: 'vorlage', who, text: offQuestion(F, pf, s, q, t, houses.length ? who : '', `call|${pf.id}|${pf.reports}|${i}`) ?? t.text, facts: t.facts };
+      const od = {};
+      const text = offQuestion(F, pf, s, q, t, houses.length ? who : '', `call|${pf.id}|${pf.reports}|${i}`, od) ?? t.text;
+      offs.push(od.off ?? null);
+      return { id: `q${i + 1}`, topic: t.topic, bad: t.bad, by: 'vorlage', who, text, facts: t.facts };
     }) };
-  for (const qq of x.cur.qs) askText(F, pf, x.cur, qq);
+  x.cur.qs.forEach((qq, i) => askText(F, pf, x.cur, qq, offs[i]));
   F.tell(pf, `Telefonkonferenz zu ${x.cur.label}: drei Analystenfragen`, `Antworte bis Handelstag ${x.cur.due} je Frage offen, vorsichtig oder ausweichend (sonst „vorsichtig“). Offenheit bei Problemen kostet kurz Erwartung, stärkt aber das Vertrauen; Ausweichen kostet Glaubwürdigkeit. Unter „Kapitalmarkt → Telefonkonferenz“.`);
 }
-function askText(F, pf, cur, qq) {
+function askText(F, pf, cur, qq, off = null) {
   A.ask(F, {
-    key: 'call', id: `call|${pf.id}|${cur.report}|${qq.id}`, facts: qq.facts, minLen: 40, maxLen: 260, maxTokens: 160, template: qq.text,
+    key: 'call', id: `call|${pf.id}|${cur.report}|${qq.id}`, facts: qq.facts, minLen: 40, maxLen: 260, maxTokens: 160, template: qq.text, off,
     system: 'Du formulierst die Frage einer Analystin bzw. eines Analysten in der Telefonkonferenz einer fiktiven Firma zu den Quartalszahlen: höflich, knapp, ein bis zwei Sätze, als Frage. Nur Zahlen aus den Daten, keine Aussagen zum Aktienkurs, keine Empfehlung.',
     user: `Firma: ${pf.name}\nThema: ${qq.topic}\nVorlage: ${qq.text}\nDaten: ${JSON.stringify(qq.facts)}`,
     validate: (t, why) => (/\?\s*$/.test(t.trim()) ? t : why('keine Frage')),

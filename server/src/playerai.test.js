@@ -158,9 +158,16 @@ test('Ohne Sprachmodell: jeder Punkt hat eine Vorlage, das Spiel läuft gleich',
   assert.match(kg.text, /Kaufkraft/);
   assert.match(g.pai.example(a, { term: 'Abgeltungsteuer' }).ex.text, /26,375 %/, 'festes Beispiel aus dem Glossar');
   assert.throws(() => g.pai.example(a, { term: '<script>' }), /Unbekannter Begriff/);
-  // 14. Vorprüfung: ohne Modell kein Hinweis
-  assert.equal(g.pai.reportCheck(1, { text: 'Hallo' }), false);
-  assert.equal(g.pai.hint(1), null);
+  // 14. Vorprüfung ohne Modell: Hinweis der festen Musterprüfung (Wortlaut offline), nie „unbedenklich“
+  assert.equal(g.pai.reportCheck(1, { text: 'Hallo' }), true);
+  const h1 = g.pai.hint(1);
+  assert.equal(h1.flag, 'offen');
+  assert.equal(h1.by, 'offline');
+  assert.equal(h1.label, 'ohne festen Befund');
+  assert.ok(h1.why && !/unbedenklich/i.test(h1.why), h1.why);
+  assert.equal(g.pai.reportCheck(2, { text: 'Du Vollidiot, verpiss dich', reason: 'Beleidigung' }), true);
+  assert.equal(g.pai.hint(2).flag, 'anstoessig');
+  assert.match(g.pai.hint(2).why, /anstößig/);
 });
 
 test('Hinweis-Einstellung: abgeschalteter Wochenbrief entsteht nicht und fragt das Modell nicht', async () => {
@@ -300,4 +307,53 @@ test('Saisonende: Laudatio am Eintrag der Ruhmeshalle, Clan-Chronik und Abschlus
   assert.ok(h.laud?.text, 'Laudatio im Eintrag');
   assert.equal(club.chronicle[0].season, 1);
   assert.ok(club.fundLetters.some((l) => l.kind === 'abschluss'), 'Abschlussbrief vor der Auflösung');
+});
+
+test('Vorprüfung ohne Sprachmodell: feste Musterprüfung, Wortlaut passt immer zur Einordnung; abgeschaltet kein Hinweis', async () => {
+  const { msgScan, reasonKind } = A;
+  const { EINORDNUNG_RE } = await import('./offtext/corpus/c-spieler/meldung.js');
+  // Einordnung: Belästigung vor anstößig vor Spam; sonst „offen“
+  assert.equal(msgScan('Ich weiß wo du wohnst, du Idiot.').flag, 'belaestigung');
+  assert.equal(msgScan('Warum antwortest du nicht? Antworte endlich!').flag, 'belaestigung');
+  assert.equal(msgScan('Du Trottel, schau mal auf www.beispielseite.xyz').flag, 'anstoessig');
+  assert.equal(msgScan('Gratis Aktien unter www.beispielseite.xyz').flag, 'spam');
+  assert.equal(msgScan('kauf jetzt', '', ['kauf jetzt', 'hallo']).wiederholt, 1);
+  assert.equal(msgScan('kauf jetzt', '', ['kauf jetzt']).flag, 'spam');
+  assert.equal(msgScan('aaaaaaaaaaaaaaaa').flag, 'spam');
+  assert.equal(msgScan('Gutes Battle gestern, Glückwunsch!').flag, 'offen');
+  assert.equal(msgScan('DAS IST JA UNGLAUBLICH GUT GELAUFEN').laut, true);
+  assert.equal(reasonKind(''), null);
+  assert.equal(reasonKind('Er bedroht mich'), 'belaestigung');
+  assert.equal(reasonKind('Beschimpfung'), 'anstoessig');
+  assert.equal(reasonKind('Werbung mit Link'), 'spam');
+  assert.equal(reasonKind('nervt'), 'sonstig');
+  // Wortlaut je Befund: nennt genau die eigene Einordnung, keine andere, nie „unbedenklich“
+  const { g } = await world(['Lea', 'Max']);
+  const faelle = [
+    ['Ich mach dich fertig, warte nur ab.', 'Bedrohung'], ['Antworte sofort, ich höre nicht auf!', ''], ['Du Hohlkopf und Blödmann', 'Spam'],
+    ['Geheimtipp: www.schnellgeld.xyz kostenlos', 'Beleidigung'], ['Guten Morgen, wie läuft es?', 'Belästigung'], ['Hallo', ''], ['GEWONNEN!!! KLICK HIER www.a-b.xyz', 'Werbung'],
+  ];
+  let id = 100;
+  for (const [text, reason] of faelle) {
+    for (let k = 0; k < 6; k++) {
+      id++;
+      const before = k % 2 ? ['Hallo', text] : [];
+      g.pai.reportCheck(id, { text, reason, before });
+      const h = g.pai.hint(id);
+      const scan = msgScan(text, reason, before);
+      assert.equal(h.flag, scan.flag, text);
+      assert.equal(h.by, 'offline');
+      assert.ok(h.why, `${text}: Wortlaut`);
+      assert.match(h.why, EINORDNUNG_RE[scan.flag], `${text}: ${h.why}`);
+      for (const [f, re] of Object.entries(EINORDNUNG_RE)) if (f !== scan.flag && f !== 'offen') assert.doesNotMatch(h.why, re, `${text}: fremde Einordnung in „${h.why}“`);
+      assert.doesNotMatch(h.why, /unbedenklich/i);
+      assert.ok(!h.why.includes(text.slice(0, 12)), 'kein Zitat aus der Nachricht');
+    }
+  }
+  // abgeschaltet: kein Hinweis
+  settings.game.paiMsgCheck = false;
+  try {
+    assert.equal(g.pai.reportCheck(999, { text: 'Du Idiot' }), false);
+    assert.equal(g.pai.hint(999), null);
+  } finally { settings.game.paiMsgCheck = true; }
 });

@@ -426,7 +426,10 @@ export class NpcCall {
     if (!this.llm.canAsk(P_CALL) || this.pending.size >= PENDING_MAX) { this.llm.noteFallback?.(P_CALL); return; }
     const r = this.request(rec);
     this.pending.add(rec.id);
-    this.ready = this.llm.askText(P_CALL, r.system, r.user, r.o)
+    // Werkstatt: Daten der ersten Antwort (der Modelltext enthält alle Antworten, getrennt durch Leerzeilen)
+    const a0 = rec.parts.find((x) => x.role === 'a');
+    const off = a0 ? { id: 'npcCall.antwort', data: { topic: a0.topic, ton: a0.tone, F: rec.facts } } : null;
+    this.ready = this.llm.askText(P_CALL, r.system, r.user, { ...r.o, template: r.template, ...(off ? { off } : {}) })
       .then((t) => {
         this.pending.delete(rec.id);
         const cur = this.calls.find((x) => x.id === rec.id);

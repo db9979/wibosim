@@ -173,6 +173,7 @@ function askName(F, pf, pat) {
   const sec = SECTORS[pf.sector]?.name ?? pf.sector;
   A.ask(F, {
     key: 'patent', id: `pat|${pf.id}|${pat.id}`, noDigits: true, minLen: 12, maxLen: 90, maxTokens: 80, template: pat.name,
+    off: { id: 'firmpatentname', data: { branche: pf.sector, produkt: pat.prodName } },   // Werkstatt: Titel ohne Schlusspunkt findet die Vorlage nicht
     system: 'Du formulierst den Titel eines Patents einer fiktiven Firma: sachlich, wie ein Patentamt, fünf bis zwölf Wörter, beginnend mit „Verfahren“, „Vorrichtung“, „System“ oder „Anordnung“. Keine Marken, keine Orte, keine Personen, keine Zahlen.',
     user: `Branche: ${sec}\nProdukt: ${pat.prodName}\nVorlage: ${pat.name}`,
     validate: (t, why) => (/^(Verfahren|Vorrichtung|System|Anordnung)\b/.test(t.trim()) ? t : why('Titel beginnt nicht wie ein Patent')),

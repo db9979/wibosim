@@ -484,3 +484,76 @@ test('Schattenmodus aus echten Modulen: Meldungstext, Zeitung und Rivalen-Lagebi
   assert.ok(riv.ki.includes('ruhig') && riv.off.length > 20);
   g.store.close();
 });
+
+test('Paarung: zusammengesetzte Vorlage findet den Offline-Text, feste Vorlage rät nicht über offCtx, off: false', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-werk-p-'));
+  const g = new Game({ store: new Store(dir), sendTo: () => {}, broadcast: () => {} });
+  const w = g.offwerk;
+  g.llm.setBackend({ stats: { lastError: null }, chat: async () => ({ text: 'Die Stimmung der Gruppen geht weit auseinander, die Lage bleibt insgesamt gemischt und unübersichtlich.' }) });
+  g.llm.purpose('popWeek', { label: 'Stimmungsbericht', perHour: 1000 });
+  const data = REGISTRY.get(ID).def.beispiel(6);
+  settings.news.offShadow = true;
+  try {
+    // (1) Vorlage = Offline-Text mit Zusatz („Name: Text“, mehrere Absätze): Daten über den enthaltenen Text
+    const r = g.offtext.render(ID, data, { day: g.day, key: 'teil' });
+    w.last.clear();
+    await g.llm.askText('popWeek', 'System', 'Daten', { minLen: 20, template: `Vorspann: ${r.text}\n\nNachsatz der Redaktion.` });
+    assert.equal(w.proben.popWeek[0].zweck, ID, JSON.stringify(w.proben.popWeek[0]));
+    // (2) feste Vorlage (kein Offline-Text): kein Raten über den eben erzeugten Text desselben Zwecks
+    g.offtext.render(ID, data, { day: g.day, key: 'frisch' });
+    await g.llm.askText('popWeek', 'System', 'Daten', { minLen: 20, template: 'Eine feste Vorlage, die nie aus der Textmaschine kam, mit genug Zeichen.' });
+    assert.equal(w.proben.popWeek[0].zweck, null);
+    assert.match(w.proben.popWeek[0].grund, /feste Vorlage/);
+    // (3) ausdrücklich ohne Offline-Text
+    await g.llm.askText('popWeek', 'System', 'Daten', { minLen: 20, off: false });
+    assert.match(w.proben.popWeek[0].grund, /feste Vorlage/);
+    // (4) ohne Vorlage gilt weiter der eben erzeugte Text (offCtx)
+    g.offtext.render(ID, data, { day: g.day, key: 'ctx' });
+    await g.llm.askText('popWeek', 'System', 'Daten', { minLen: 20 });
+    assert.equal(w.proben.popWeek[0].zweck, ID);
+  } finally { settings.news.offShadow = false; }
+  g.store.close();
+});
+
+test('Schattenmodus aus echten Modulen: Tagesnotiz, Urkunde, Turnierbericht, Vorprüfung und Firmen-Coach bringen ihre Daten ausdrücklich mit', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-werk-x-'));
+  const g = new Game({ store: new Store(dir), sendTo: () => {}, broadcast: () => {} });
+  const w = g.offwerk;
+  const seen = [];
+  g.llm.setBackend({
+    stats: { lastError: null },
+    chat: async (msgs) => {
+      const sys = String(msgs[0]?.content ?? '');
+      seen.push(sys.slice(0, 60));
+      if (sys.includes('gemeldete private Nachricht')) return { text: 'belaestigung: Die Nachricht droht dem Empfänger.' };
+      return { text: 'Ein ruhiger Text mit vielen Facetten, der das Bild sachlich und freundlich zusammenfasst, ohne etwas zu erfinden.' };
+    },
+  });
+  for (const p of ['coach', 'spUrkunde', 'spSpielbericht', 'spMeldungscheck', 'spBeispiel']) g.llm.purpose(p, { label: p, perHour: 1000 });
+  const ps = [];
+  for (const n of ['Hanna', 'Ivo', 'Jule', 'Kai', 'Lotte']) ps.push((await g.register({ name: n, password: 'geheim123' })).player);
+  settings.news.offShadow = true;
+  try {
+    // Tagesnotiz: früher paarte offCtx den gleich danach erzeugten Marktbericht (gleicher Modell-Zweck „coach“)
+    g.coach.note(ps[0], { fresh: true });
+    // Vorprüfung: Befund der Musterprüfung als Daten
+    g.pai.reportCheck(7, { text: 'Ich weiß wo du wohnst.', reason: 'Drohung', before: [] });
+    // Turnierbericht: Vorlage ist der feste Satz, die Daten kommen ausdrücklich mit
+    g.pai.tourReport({ id: 't1', name: 'Herbstpokal', modeName: 'Klassisch', winnerName: 'Hanna', totalRounds: 1, rounds: [[{ aName: 'Hanna', bName: 'Ivo', winnerName: 'Hanna', aReturn: 2.5, bReturn: 1.2 }]] });
+    await g.pai.settle();
+    await new Promise((r) => setTimeout(r, 50));
+  } finally { settings.news.offShadow = false; }
+  const coach = w.proben.coach ?? [];
+  assert.ok(coach.length, `Tagesnotiz: ${JSON.stringify(seen)}`);
+  assert.equal(coach[0].zweck, 'coach.notiz', JSON.stringify(coach[0]));
+  assert.ok(coach[0].off, 'Offline-Tagesnotiz zum Vergleich');
+  const chk = w.proben.spMeldungscheck ?? [];
+  assert.equal(chk[0]?.zweck, 'spMeldungscheck', JSON.stringify(chk));
+  assert.match(chk[0].off, /Belästigung/);
+  assert.equal(g.pai.hint(7).by, 'ki', 'Modell ersetzt den Hinweis der Musterprüfung');
+  const tour = w.proben.spSpielbericht ?? [];
+  assert.equal(tour[0]?.zweck, 'spSpielbericht.turnier', JSON.stringify(tour));
+  const alle = Object.values(w.proben).flat();
+  assert.ok(!alle.some((x) => /keine Daten/.test(x.grund ?? '')), JSON.stringify(alle.filter((x) => x.grund).map((x) => [x.zweck, x.grund])));
+  g.store.close();
+});

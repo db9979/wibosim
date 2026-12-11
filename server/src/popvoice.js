@@ -387,24 +387,28 @@ export class PopVoice {
     const text = offRender(g, 'popWeek', f, { key: id0 })?.text ?? weekTemplate(f);
     if (this.week) { this.weeks.unshift({ id: this.week.id, day: this.week.day, text: this.week.text, by: this.week.by }); if (this.weeks.length > 4) this.weeks.length = 4; }
     const id = `${g.season?.n ?? 1}-${g.day}`;
+    let repOff = null;   // Werkstatt: Daten des ersten Absatzes (der Modelltext enthält alle fünf)
     const lines = reportageTemplate(f, id).map((x) => {
       const grp = f.gruppen.find((y) => y.id === x.group);
       const rest = x.who.slice(x.name.length + 2), at = rest.lastIndexOf(' aus ');
       const person = { name: x.name, vorname: x.name.split(' ')[0], rolle: at > 0 ? rest.slice(0, at) : rest, ort: at > 0 ? rest.slice(at + 5) : '' };
-      const off = grp && person.ort ? offRender(g, 'popReport.absatz', { gruppe: grp, person }, { key: `${id}|${x.group}` }) : null;
+      const od = grp && person.ort ? { gruppe: grp, person } : null;
+      const off = od ? offRender(g, 'popReport.absatz', od, { key: `${id}|${x.group}` }) : null;
+      if (od && !repOff) repOff = { id: 'popReport.absatz', data: od };
       return off ? { ...x, text: off.text } : x;
     });
     this.week = { id, day: g.day, ts: Date.now(), title: 'Stimmungsbericht der Woche', text, by: 'vorlage', groups: f.gruppen.map((x) => ({ id: x.id, mood: x.stimmung, change: x.veraenderung })),
       reportage: this.cfg.popReportage === false ? null : { title: 'Stimmung in Wiborien', lines: lines.map(({ name, ...x }) => x), by: 'vorlage' } };
     g.metaDirty = true;
-    this.#ask('popWeek', `week:${id}`, this.#weekReq(f, text), (t) => {
+    const withOff = (req, off) => (off && req.o ? { ...req, o: { ...req.o, off } } : req);
+    this.#ask('popWeek', `week:${id}`, withOff(this.#weekReq(f, text), { id: 'popWeek', data: f }), (t) => {
       if (this.week?.id !== id) return;
       this.week.text = t; this.week.by = 'ki';
       this.g.metaDirty = true;
       this.pop.push();
     });
     if (this.cfg.popReportage !== false) {
-      this.#ask('popReport', `rep:${id}`, this.#reportReq(f, lines), (t) => {
+      this.#ask('popReport', `rep:${id}`, withOff(this.#reportReq(f, lines), repOff), (t) => {
         if (this.week?.id !== id) return;
         const paras = t.split(/\n{2,}/).map((x) => x.trim()).filter(Boolean);
         this.week.reportage = { title: 'Stimmung in Wiborien', lines: lines.map((x, i) => ({ group: x.group, who: x.who, text: paras[i] })), by: 'ki' };

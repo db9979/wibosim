@@ -42,7 +42,10 @@ const REGEL_RE = /^[\p{L}\d_]{1,40}$/u;
 const clip = (s, n) => (s == null ? null : String(s).slice(0, n));
 const h36 = (s) => fnv(s).toString(36);
 /** Schlüssel eines Texts für die Paarung Vorlage und Offline-Daten: Leerraum vereinheitlicht, Hash statt Volltext */
-const textKey = (t) => { const s = String(t ?? '').replace(/\s+/g, ' ').trim(); return s.length >= 12 ? `${s.length}:${h36(s)}` : null; };
+const flat = (t) => String(t ?? '').replace(/\s+/g, ' ').trim();
+const textKey = (t) => { const s = flat(t); return s.length >= 12 ? `${s.length}:${h36(s)}` : null; };
+/** kürzester Offline-Text, der als Teil einer zusammengesetzten Vorlage gilt (Absätze, „Name: Text“, mehrere Antworten) */
+const TEIL_MIN = 40;
 
 /** Faktor aus Stimmen: nie 0 (abschalten nur von Hand), schlecht bis 0,3, gut bis 1,6 */
 export function voteFactor(up = 0, down = 0) {
@@ -256,7 +259,7 @@ export class Werkstatt {
     const tk = textKey(e.out.text);
     if (tk) {
       this.byText.delete(tk);
-      this.byText.set(tk, { id: e.id, data: e.data, v: e.v, at: now });
+      this.byText.set(tk, { id: e.id, data: e.data, v: e.v, at: now, t: flat(e.out.text) });
       while (this.byText.size > LIMITS.byText) this.byText.delete(this.byText.keys().next().value);
     }
     this.#evalText(`off:${e.id}`, e.out.text, day);
@@ -273,7 +276,12 @@ export class Werkstatt {
    * später aus einer Warteschlange läuft oder der Text aus einem Zwischenspeicher kommt
    */
   offFor(text) {
-    const x = this.byText.get(textKey(text));
+    let x = this.byText.get(textKey(text));
+    if (!x) {
+      // zusammengesetzte Vorlage (mehrere Antworten, „Name: Beschreibung“, Absätze mit Zusatz): der jüngste enthaltene Offline-Text
+      const s = flat(text);
+      if (s.length >= TEIL_MIN) for (const y of [...this.byText.values()].reverse()) if (y.t && y.t.length >= TEIL_MIN && s.includes(y.t)) { x = y; break; }
+    }
     return x ? { id: x.id, data: x.data, v: x.v } : null;
   }
   /** Geprüfter Modelltext: Auswertung, Schattenmodus, Lernen */
@@ -547,7 +555,11 @@ export class Werkstatt {
   #shadow(purpose, text, off, day) {
     const ids = [...REGISTRY.keys()].filter((id) => llmPurposeOf(id) === purpose);
     let offText = null, grund = null;
-    if (!off?.id) grund = ids.length ? 'keine Daten: zu dieser Anfrage entstand vorab kein Offline-Text' : 'kein Offline-Zweck für diese Funktion';
+    if (!off?.id) {
+      grund = !ids.length ? 'kein Offline-Zweck für diese Funktion'
+        : off?.ohne === 'vorlage' ? 'feste Vorlage: dieser Teil hat keinen Offline-Text'
+          : 'keine Daten: zu dieser Anfrage entstand vorab kein Offline-Text';
+    }
     else {
       try {
         // Daten wie im Spiel anreichern (Zeitreihen, Kontext), falls der Aufrufer sie roh übergibt (askText o.off)

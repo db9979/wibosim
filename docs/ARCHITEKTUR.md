@@ -521,7 +521,7 @@ Person; Spielertexte (gemeldete Nachrichten) stehen nur als Daten im Prompt.
 | 11 Laudatio | `spLaudatio` | `progress.seasonEnd`, `career.#yearEnd` | `hallOfFame[].laud`, `career.hall[].laud` |
 | 12 Urkunde | `spUrkunde` | `Game.unlock` → `certificate` (selten: ≥ 5 Spieler und Anteil ≤ `paiCertRarePct` % oder Erste/r) | `p.certs` (≤ 30), Aktion `myCerts` |
 | 13 Glossar-Beispiel | `spBeispiel` | Aktion `termExample` | Antwort sofort (Spieldaten oder `TERMS[].example`), Modelltext als Nachricht `termExample`; `paiExamplePerDay` je Spieler, Zwischenspeicher je Spieler 1 h |
-| 14 Meldungs-Hinweis | `spMeldungscheck` | `messages.report` → `reportCheck` | `hints[reportId]` → `adminReports[].ai`; nie Sperre, ohne Modell kein Hinweis |
+| 14 Meldungs-Hinweis | `spMeldungscheck` | `messages.report` → `reportCheck` | `hints[reportId]` → `adminReports[].ai`; nie Sperre; ohne Modell Hinweis der festen Musterprüfung (`msgScan`, `by: 'offline'`) |
 
 Der Client zeigt die Texte über `public/js/playerai.js` (Battles, Turniere, Clans, Ruhmeshalle, Karriere, Erfolge, Glossar,
 Admin-Moderation); CSS-Block „Spieler: KI-Texte (Team S)“. Prüfen: `src/playerai.test.js`.

@@ -76,6 +76,9 @@ export function weakness(s, cred = null) {
   return { w: r2(w), parts, kind, n, lev, pe, spe, over };
 }
 
+/** Daten der Studie für die Offline-Textmaschine (npcShort.studie) – auch für die Werkstatt bei der Modellanfrage */
+const studyData = (r) => ({ house: r.house, name: r.name, kind: r.kind, these: THESES[r.kind].label, punkte: r.points.map((p) => ({ k: p.k, text: p.text })), abschlag: r.dropPct });
+
 export class NpcShort {
   constructor(g, saved) {
     this.g = g;
@@ -181,7 +184,7 @@ export class NpcShort {
     r.title = `${house} veröffentlicht Leerverkäufer-Studie zu ${s.name}: ${THESES[kind].label}`;
     r.summary = this.template(r, s);
     // Offline-Bestand (Gebiet A) statt der festen Vorlage – mit derselben Prüfung wie ein Modelltext
-    const off = offRender(g, 'npcShort.studie', { house, name: s.name, kind, these: THESES[kind].label, punkte: points.map((p) => ({ k: p.k, text: p.text })), abschlag: r.dropPct }, { key: id })?.text;
+    const off = offRender(g, 'npcShort.studie', studyData(r), { key: id })?.text;
     if (off && this.request(r, s).o.validate(off, () => null) === off) r.summary = cleanText(off, 900);
     this.list.unshift(r);
     if (this.list.length > LIST_MAX) this.list.length = LIST_MAX;
@@ -329,7 +332,7 @@ export class NpcShort {
     if (!this.llm.canAsk(P_SHORT) || this.pending.size >= PENDING_MAX) { this.llm.noteFallback?.(P_SHORT); return; }
     const q = this.request(r, s);
     this.pending.add(r.id);
-    this.ready = this.llm.askText(P_SHORT, q.system, q.user, q.o)
+    this.ready = this.llm.askText(P_SHORT, q.system, q.user, { ...q.o, off: { id: 'npcShort.studie', data: studyData(r) } })
       .then((t) => {
         this.pending.delete(r.id);
         const cur = this.list.find((x) => x.id === r.id);

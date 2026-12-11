@@ -630,7 +630,7 @@ export function pressDraft(F, p, o = {}) {
   draftLog.set(pf.id, log);
   const id = uid(3);
   const send = (m) => { try { g.sendTo?.(p.id, { type: 'firmPressDraft', id, ...m }); } catch { /* offline */ } };
-  A.pressDraft(F, pf, { mode, notes, title, text, check: checkPress, limits: { title: PRESS_TITLE, text: PRESS_TEXT } })
+  A.pressDraft(F, pf, { mode, notes, title, text, check: checkPress, limits: { title: PRESS_TITLE, text: PRESS_TEXT }, off: { id: 'firmpresseentwurf.bausteine', data: draftData(F, pf, { mode, notes, title, text }) } })
     .then((r) => {
       if (r) return send({ title: r.title, text: r.text });
       const o2 = offlineDraft(F, pf, { mode, notes, title, text });
@@ -640,16 +640,20 @@ export function pressDraft(F, p, o = {}) {
   return { pending: true, id };
 }
 
+/** Daten des Entwurfs aus Bausteinen (firmpresseentwurf.bausteine) – auch für die Werkstatt bei der Modellanfrage */
+export function draftData(F, pf, { mode, notes, title, text }) {
+  const s = F.g.stocks?.get?.(pf.symbol);
+  const sector = pf.sector ?? s?.sector ?? null;
+  const branche = (sector && SECTORS[sector]?.name) || 'Wirtschaft';
+  const stichworte = notes.replace(/[.!?\s]+$/, '').slice(0, 160);
+  return { firma: pf.name, branche, ort: pf.hq ?? null, anlass: anlassVon(notes || text), stichworte, modus: mode, eigen: mode === 'umformulieren' ? text : '', eigenTitel: mode === 'umformulieren' ? title : '' };
+}
 /**
  * Entwurf ohne Sprachmodell (Gebiet C, firmpresseentwurf.bausteine): Bausteine passend zum Anlass aus den Stichworten
  * und zu den Firmendaten; geprüft wie eine echte Pressemitteilung. null, wenn kein gültiger Entwurf entsteht.
  */
 export function offlineDraft(F, pf, { mode, notes, title, text }) {
-  const s = F.g.stocks?.get?.(pf.symbol);
-  const sector = pf.sector ?? s?.sector ?? null;
-  const branche = (sector && SECTORS[sector]?.name) || 'Wirtschaft';
-  const stichworte = notes.replace(/[.!?\s]+$/, '').slice(0, 160);
-  const d = { firma: pf.name, branche, ort: pf.hq ?? null, anlass: anlassVon(notes || text), stichworte, modus: mode, eigen: mode === 'umformulieren' ? text : '', eigenTitel: mode === 'umformulieren' ? title : '' };
+  const d = draftData(F, pf, { mode, notes, title, text });
   for (let i = 0; i < 4; i++) {
     const r = offRender(F.g, 'firmpresseentwurf.bausteine', i < 2 ? d : { ...d, ort: null }, { key: `${pf.id}|${mode}|${notes}|${text}|${i}` });
     if (!r?.text || !r.title) continue;

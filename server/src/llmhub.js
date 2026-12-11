@@ -195,9 +195,13 @@ export class LlmHub {
     // Daten des passenden Offline-Texts für die Werkstatt (Lernen, Schattenmodus): ausdrücklich übergeben (o.off), sonst über
     // die Vorlage (o.template ist oft genau der Offline-Text – passt auch nach Warteschlange oder Zwischenspeicher), sonst
     // der Offline-Text, der eben erst zu diesem Zweck entstand
-    let off = o.off ?? null;
-    if (!off && typeof o.template === 'string' && this.offByText) { try { off = this.offByText(o.template) ?? null; } catch { off = null; } }
-    if (!off && this.offCtx) { try { off = this.offCtx(purpose) ?? null; } catch { off = null; } }
+    // o.off === false: dieser Text hat ausdrücklich keinen Offline-Text (feste Vorlage). Eine Vorlage, die kein Offline-Text
+    // ist, bekommt keine geratenen Daten über offCtx – das wäre ein anderer Text desselben Zwecks.
+    let off = o.off && typeof o.off === 'object' ? o.off : null;
+    const tpl = typeof o.template === 'string' && o.template.trim() ? o.template : null;
+    if (!off && o.off !== false && tpl && this.offByText) { try { off = this.offByText(tpl) ?? null; } catch { off = null; } }
+    if (!off && o.off !== false && !tpl && this.offCtx) { try { off = this.offCtx(purpose) ?? null; } catch { off = null; } }
+    if (!off && (o.off === false || tpl)) off = { ohne: 'vorlage' };
     return this.#enqueue(purpose, r.messages, { ...r.o, werkText: { off, template: typeof o.template === 'string' ? o.template : null } });
   }
 

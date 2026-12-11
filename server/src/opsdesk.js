@@ -179,14 +179,29 @@ const PRIO = ['takt', 'last', 'speicher', 'ki', 'bots', 'bugs', 'aufsicht', 'feh
 export function summaryTemplate(f, { g = null, preview = false } = {}) {
   const points = summaryPoints(f);
   const bad = points.filter((p) => p.tone === 'alert' || p.tone === 'warn');
-  const order = [...bad].sort((a, b) => TONE_RANK[a.tone] - TONE_RANK[b.tone] || PRIO.indexOf(a.key) - PRIO.indexOf(b.key));
   const title = bad.length ? `${bad.length} ${bad.length === 1 ? 'Punkt braucht' : 'Punkte brauchen'} Aufmerksamkeit: ${[...new Set(bad.map((p) => p.area))].join(', ')}` : 'Ruhiger Tag – nichts Auffälliges';
   const sorted = [...points].sort((a, b) => TONE_RANK[a.tone] - TONE_RANK[b.tone]);
   let text = sorted.slice(0, 4).map((p) => p.text).join(' ');
-  const data = { ...f, warn: [...new Set(order.map((p) => p.key).filter(Boolean))], alarm: order.filter((p) => p.tone === 'alert').map((p) => p.key) };
+  const data = summaryData(f, points);
   const off = offRender(g, 'opsSummary', data, preview ? { memo: false, seed: `vorschau|${f.day}|${data.warn.join(',')}` } : { key: `ops|${f.day}|${f.at}` });
   if (off?.text) text = off.text;
   return { by: 'vorlage', at: f.at, day: f.day, title, text, points, pending: false, ...(off?.text ? { offline: true } : {}) };
+}
+
+/** Daten der Lagezusammenfassung für die Offline-Textmaschine (opsSummary): Fakten, Warnungen und Alarme nach Rang */
+export function summaryData(f, points = summaryPoints(f)) {
+  const bad = points.filter((p) => p.tone === 'alert' || p.tone === 'warn');
+  const order = [...bad].sort((a, b) => TONE_RANK[a.tone] - TONE_RANK[b.tone] || PRIO.indexOf(a.key) - PRIO.indexOf(b.key));
+  return { ...f, warn: [...new Set(order.map((p) => p.key).filter(Boolean))], alarm: order.filter((p) => p.tone === 'alert').map((p) => p.key) };
+}
+/** Daten des Ankündigungsentwurfs für die Offline-Textmaschine (opsDraft) */
+export function draftData(kind, note, f) {
+  const n = cleanText(note, 200).replace(/[.!?\s]+$/, '');
+  const i = f.market?.index, top = f.market?.gainers?.[0], low = f.market?.losers?.[0];
+  return {
+    kind, note: n, season: f.season, ende: f.seasonEndsAt ? dateDe(f.seasonEndsAt) : '',
+    idx: i ? de(i.value, 0) : '', idxCh: i ? pct(i.change) : '', top: top?.name ?? '', topCh: top ? pct(top.change) : '', low: low?.name ?? '', lowCh: low ? pct(low.change) : '',
+  };
 }
 
 /**
@@ -195,11 +210,7 @@ export function summaryTemplate(f, { g = null, preview = false } = {}) {
  */
 export function draftTemplate(kind, note, f, { g = null } = {}) {
   const n = cleanText(note, 200).replace(/[.!?\s]+$/, '');
-  const i = f.market?.index, top = f.market?.gainers?.[0], low = f.market?.losers?.[0];
-  const off = offRender(g, 'opsDraft', {
-    kind, note: n, season: f.season, ende: f.seasonEndsAt ? dateDe(f.seasonEndsAt) : '',
-    idx: i ? de(i.value, 0) : '', idxCh: i ? pct(i.change) : '', top: top?.name ?? '', topCh: top ? pct(top.change) : '', low: low?.name ?? '', lowCh: low ? pct(low.change) : '',
-  }, { key: `draft|${kind}|${n}|${f.at ?? ''}` });
+  const off = offRender(g, 'opsDraft', draftData(kind, note, f), { key: `draft|${kind}|${n}|${f.at ?? ''}` });
   if (off?.text && off.text.length <= 300 && (!n || off.text.includes(n))) return off.text;
   let t;
   if (kind === 'wartung') t = `Kurze Wartungspause: ${n || 'Der Server wird gleich für wenige Minuten neu gestartet'}. Bitte in dieser Zeit keine Orders aufgeben. Danke für eure Geduld!`;
@@ -310,7 +321,7 @@ export class OpsDesk {
     if (this.hub.canAsk('opsSummary')) {
       s.pending = true;
       const r = this.#summaryReq(f, s.points);
-      this.hub.askText('opsSummary', r.system, r.user, { ...r.o, priority, template: s.text })
+      this.hub.askText('opsSummary', r.system, r.user, { ...r.o, priority, template: s.text, off: { id: 'opsSummary', data: summaryData(f, s.points) } })
         .then((t) => { if (this.summary?.id !== s.id) return; if (t) { s.text = t; s.by = 'ki'; } s.pending = false; s.doneAt = this.now(); this.#dirty(); })
         .catch(() => { s.pending = false; });
     } else this.hub.noteFallback('opsSummary');
@@ -347,7 +358,7 @@ export class OpsDesk {
     if (this.hub.canAsk('opsDraft')) {
       d.pending = true;
       const r = this.#draftReq(kind, n, f, d.text);
-      this.hub.askText('opsDraft', r.system, r.user, { ...r.o, template: d.text })
+      this.hub.askText('opsDraft', r.system, r.user, { ...r.o, template: d.text, off: { id: 'opsDraft', data: draftData(kind, n, f) } })
         .then((t) => { if (t) { d.text = t; d.by = 'ki'; } d.pending = false; this.#dirty(); })
         .catch(() => { d.pending = false; });
     } else this.hub.noteFallback('opsDraft');

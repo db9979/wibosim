@@ -206,7 +206,7 @@ Schreib eine knappe, einprägsame Wahlkampfaussage: zwei bis drei Sätze, höchs
         `${interviewFacts(g, p, it, top)}
 
 Beantworte die Frage im Ton deines Charakters: zwei bis drei Sätze, höchstens 300 Zeichen, in der Ich-Form. Keine Kauf- oder Verkaufsempfehlung an das Publikum.`,
-        { priority: 'niedrig', maxLen: 340, minLen: 25, temperature: 0.9, maxTokens: 220, template: it.a },
+        { priority: 'niedrig', maxLen: 340, minLen: 25, temperature: 0.9, maxTokens: 220, template: it.a, off: { id: 'stageInterview.antwort', data: od } },
         (text) => { it.a = text; it.by = 'ki'; g.metaDirty = true; g.broadcast({ type: 'rivalInterview', interview: it, update: true }); });
     }
     return it;
@@ -260,7 +260,8 @@ Beantworte die Frage im Ton deines Charakters: zwei bis drei Sätze, höchstens 
       `${reviewFacts(review)}
 
 Schreib den Rückblick als zusammenhängenden Text: vier bis sechs Sätze, höchstens 700 Zeichen. Würdige Stärken, benenne Fehlgriffe freundlich, ${review.live ? 'die Saison läuft noch' : 'die Saison ist vorbei'}.`,
-      { priority, maxLen: 760, minLen: 80, temperature: 0.8, maxTokens: 500, template: review.story?.text, cacheKey: key, ttlMs: review.live ? 6 * HOUR : 48 * HOUR },
+      { priority, maxLen: 760, minLen: 80, temperature: 0.8, maxTokens: 500, template: review.story?.text, cacheKey: key, ttlMs: review.live ? 6 * HOUR : 48 * HOUR,
+        off: { id: 'stageReview', data: reviewStoryData(review) } },   // Werkstatt: auch nach einem Neustart (Saisonende) mit Daten
       (text) => {
         const story = { text, by: 'ki' };
         this.stories.set(key, story);

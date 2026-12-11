@@ -361,6 +361,7 @@ Rückfall (Zweck aus, Korpus liefert nichts, Prüfung scheitert). Wo ein Modul d
 | `spFondsbrief` | spFondsbrief | playerai.js | Brief an die Anteilseigner eines Clanfonds |
 | `spClanchronik` | spClanchronik | playerai.js | Saisonchronik eines Clans |
 | `spLaudatio.saison` / `.jahr` | spLaudatio | playerai.js | Laudatio auf Saison- bzw. Jahresmeister |
+| `spMeldungscheck` | spMeldungscheck | playerai.js | Hinweis der Vorprüfung gemeldeter Nachrichten in der Moderation (Befund aus `msgScan`, siehe unten) |
 | `stageReview` | stageReview | stage.js (`reviewStoryData` aus stagereview.js) | Rückblick der Bühne |
 | `stageInterview.frage` / `.antwort` | stageInterview | stage.js | Interviewfrage der Zeitung, Antwort der Figur je Charakter (ohne Empfehlung) |
 | `rivalen.kommentar`, `rivalen.spruch`, `rivalen.vorlage` | rivalen | rivals.js | Handelsnotiz einer Rivalin (ein Satz, ohne Empfehlung), Spruch nach dem Battle, Begründung der Mitzeichnung einer Vorlage |
@@ -476,8 +477,20 @@ aufstocken“ sind keine Empfehlung der Figur (`OhneZitat` in rivalen.js); Meldu
 („62.0 %“) zitiert das Lagebild nicht. Varianz (500 Beispiele):
 `rivalen.lagebild` 94,5 %, `rivalen.abstimmung` 95,9 %, 0 in Folge, 0 Ausfälle.
 
-**Noch nicht umgestellt** (Rückfall wie bisher die festen Vorlagen der Module): `spMeldungscheck` (prüft nur, kein
-Text). Der Stimmrechtsberater heißt jetzt durchgehend „Brennecke & Oltrup“
+**Vorprüfung gemeldeter Nachrichten** (`spMeldungscheck`, `corpus/c-spieler/meldung.js`): Die Einschätzung kommt aus
+der festen Musterprüfung `msgScan(text, grund, verlauf)` in playerai.js (Drohung/Druck → Belästigung, sonst
+Schimpfwort → anstößig, sonst Link, Lockwort, Wiederholung früherer Nachrichten oder Zeichenkette → Spam, sonst
+„ohne festen Befund“ – nie „unbedenklich“). Der Offline-Text formuliert nur diesen Befund: Hauptbefund mit Zählungen,
+Nebenbefunde (Großschreibung, Links neben Schimpfwörtern …), Grund des Meldenden (eigene Wörter: „Bedrohung oder
+Nachstellen“, „Beleidigung“, „Werbung oder Betrug“) passend, abweichend, sonstig oder fehlend, Verlauf. Er nennt
+genau die Einordnung der Prüfung und keine andere (Test in gebiet-c.test.js und playerai.test.js), zitiert nichts
+aus der Nachricht. `reportCheck` legt den Hinweis sofort an (`by: 'offline'`, Abzeichen „Regel“ in der Moderation);
+das Sprachmodell ersetzt ihn (`by: 'ki'`). Abgeschaltet (`paiMsgCheck`): kein Hinweis. Varianz (500 Beispiele):
+96 %, 0 in Folge, 0 Ausfälle, Eröffnung 0 %, Satzanfänge 96 %. Ohne Offline-Text bleiben nur `firmpressecheck`
+(Vorprüfung der Pressemitteilungen von Spielerfirmen – Prognosen und Empfehlungen weist `checkPress` schon beim
+Schreiben ab), `npcRssCheck` (JSON-Gegenprobe) und `polVorlage`.
+
+Der Stimmrechtsberater heißt jetzt durchgehend „Brennecke & Oltrup“
 (frei erfunden).
 
 Fallstrick der Regel-Syntax: In `[?…:…]` verneint ein führendes `!` die ganze Bedingung (`[?!a & b:…]` heißt
@@ -733,15 +746,29 @@ Bewertungen, Lern-Vorschläge, Schattenpaare und die Auswertung liegen im Spiels
 - Sprachmodell (`llmhub.js`): Beim Stellen einer Textanfrage sucht `askText` die Daten des passenden Offline-Texts in
   dieser Reihenfolge: (1) ausdrücklich mitgegeben (`askText(…, {off: {id, data, v}})`), (2) über die Vorlage
   `o.template` – ist sie ein Offline-Text, findet die Werkstatt dessen Daten (`offFor(text)`, die letzten 600 Texte, Leerraum
-  vereinheitlicht); das passt auch, wenn die Anfrage erst später aus einer Warteschlange läuft oder der Text aus einem
-  Zwischenspeicher kommt, (3) `offCtx(purpose)`: der Offline-Text, der gerade eben (≤ 3 s) für denselben Modell-Zweck
-  entstand. `onText(purpose, text, info)` bekommt jeden geprüften Modelltext. JSON-Anfragen (`ask`/`chat`) nehmen teil,
+  vereinheitlicht; ist die Vorlage zusammengesetzt – mehrere Antworten, „Name: Beschreibung“, Absätze mit Zusatz –, gilt
+  der jüngste Offline-Text ab 40 Zeichen, der in ihr steht); das passt auch, wenn die Anfrage erst später aus einer
+  Warteschlange läuft oder der Text aus einem Zwischenspeicher kommt, (3) nur ohne Vorlage: `offCtx(purpose)`, der
+  Offline-Text, der gerade eben (≤ 3 s) für denselben Modell-Zweck entstand. Eine Vorlage, die kein Offline-Text ist,
+  bekommt keine geratenen Daten (offCtx paarte sonst einen anderen Text desselben Zwecks, etwa den Marktbericht mit
+  der Tagesnotiz); `off: false` sagt ausdrücklich „kein Offline-Text“. Beides steht im Schattenmodus als „feste
+  Vorlage: dieser Teil hat keinen Offline-Text“, nicht als „keine Daten“. `onText(purpose, text, info)` bekommt jeden geprüften Modelltext. JSON-Anfragen (`ask`/`chat`) nehmen teil,
   wenn der Aufrufer `werkText: {off, text: (antwort) => Text}` mitgibt (Rivalen: Notiz des Lagebilds, Begründung der
   Abstimmung, nur wenn das Modell gleich entscheidet wie die Regel).
 - **Ausdrücklich mitgegeben** wird `off` dort, wo der Offline-Text nur beim Ausfall des Modells entsteht oder lange vor
   der Anfrage: `pressNews` (press.js `onNews`, Daten aus `#newsData`), Zeitungsteile (`#improve`: Vorlage je Teil, der
   Marktbericht trägt seine Daten nicht aufzählbar als `market.off`), `npcReview` (Warteschlange, npcreview.js),
   `prtFazit` (Fazit aus dem Zwischenspeicher, portrait.js), `rivalen.lagebild`/`rivalen.abstimmung` (rivalmind.js).
+  Dazu überall dort, wo die Vorlage kein reiner Offline-Text ist (feste Vorlage als Rückfall, gekürzt, zusammengesetzt)
+  oder die Anfrage später läuft: alle Texte aus playerai.js (`order({off})`, auch `spMeldungscheck` mit dem Befund
+  von `msgScan`), Tagesnotiz und Antworten des Coaches (`coach.notiz`, `coachFrage.*`, „Erklären“ über die nicht
+  aufzählbare Kennung `off` des Hinweises), alle Texte aus firmai.js (`order({off})`: Vorstandsbrief, Gründer-Coach,
+  Börsenzeitung, Gewerkschaft, Antworten am Investorentag, Werdegänge, Krise, Produkt, Entwurf der Pressemitteilung),
+  firmops.js (Projekt, Investorentag), firmcall.js, firmip.js, firmlegacy.js, firmleague.js, firmnet.js, opsdesk.js,
+  away.js, npcshort.js, npccall.js (Daten der ersten Antwort), firmpress.js (Mitteilung, Analystenreaktion), stage.js
+  (Interview, Saisonrückblick – auch nach einem Neustart), popvoice.js (Stimmungsbericht, Reportage). Messung im
+  Zeitraffer (Prüf-Simulation, 25 Tage, Schattenmodus): keine Anfrage mehr ohne Daten; ohne Offline-Text bleiben die
+  festen Teile der Zeitung (Politik, Vom Parkett, Turniere) und der Koalitionsvertrag.
   Kein Modul rendert dafür einen zusätzlichen Offline-Text; der Schattenmodus rendert wie immer einmal zum Vergleich und
   reichert rohe Daten dabei an wie `offRender` (`offDaten`: Zeitreihen, Kontext).
 
@@ -811,7 +838,7 @@ davor), Wiederholungen in Folge, Ausfälle, Prüffehler, Länge. Der Server bloc
 - **Offline-Schattenmodus** (`offShadow`, Standard aus): Liefert das Sprachmodell einen Text, erzeugt die Werkstatt mit
   denselben Daten den passenden Offline-Text (ohne Gedächtnis, ohne Wirkung aufs Spiel) und legt beide als Paar ab:
   Ringpuffer mit 8 Paaren je Modell-Zweck, höchstens 80 Zwecke. Gibt es kein Gegenstück, steht der Grund dabei („kein
-  Offline-Zweck für diese Funktion“, „keine Daten“, „Offline-Text abgelehnt“). Die Werkstatt zeigt die Paare je Zweck.
+  Offline-Zweck für diese Funktion“, „feste Vorlage“, „keine Daten“, „Offline-Text abgelehnt“). Die Werkstatt zeigt die Paare je Zweck.
 - **Auswertung der echten Texte** (letzte 7 Tage, je Tag gezählt): je Zweck getrennt nach Sprachmodell und offline –
   Texte, Anteil neuer Sätze, wiederholte Satzanfänge, Prüffehler (Modelltexte gegen `textIssue`), Ausfälle (Offline-Text
   abgelehnt → das Modul nahm die feste Vorlage als letzten Notfall), dazu die Funktionen des Sprachmodells ohne
