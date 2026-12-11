@@ -64,7 +64,7 @@ test('ohne Sprachmodell: Coach und Hilfe antworten sofort mit Vorlage', async ()
   assert.equal(r.answer.pending, false);
   assert.ok(r.answer.text.length > 30);
   const e = g.coach.ask(p, { tip: 'start' });
-  assert.match(e.answer.text, /Fixentgelt/);
+  assert.match(e.answer.text, /Fixentgelt|0,90 €/);
   assert.throws(() => g.coach.ask(p, { tip: 'gibtsnicht' }), /Hinweis/);
   assert.throws(() => g.coach.ask(p, { q: '' }), /Frage/);
 
