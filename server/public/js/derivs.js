@@ -21,10 +21,16 @@ let data = null;          // Antwort von „derivs“
 let loadingKey = '';
 let lastLoad = 0;
 let tabEl = null;
+/** Reiter „Hebelprodukte“ gerade gewählt? Der Bereich #sTabBody gehört allen Reitern – sonst überschreibt das Auffrischen einen anderen Reiter */
+const tabOn = () => !!tabEl && document.contains(tabEl) && (tabEl.id !== 'sTabBody' || document.querySelector('#sTabs [data-stab="derivs"]')?.getAttribute('aria-selected') === 'true');
 let useIndex = false;     // Basiswert-Umschalter: Indexprodukte statt des gewählten Werts
 let ack = false;          // Risikohinweis bestätigt (Server merkt es sich)
 const F = { kind: store.get('dKind', 'all'), tenor: 'all', lev: 'all', sort: store.get('dSort', ''), dir: 1 };
 let reveal = !!store.get('dReveal', false);   // Einsteiger-Modus: Produkte erst nach Hinweis zeigen
+const CAP = 12;           // Zeilen in der Produktliste, Rest über „Alle … anzeigen“
+let showAll = '';         // Basiswert und Filter, für die gerade die ganze Liste offen ist
+const SORTS = [['', 'Standard'], ['name', 'Produkt'], ['exp', 'Fälligkeit / KO'], ['lev', 'Hebel'], ['bid', 'Geld'], ['ask', 'Brief'], ['delta', 'Delta'], ['theta', 'Theta/Tag']];
+const allKey = () => `${curU()}|${F.kind}|${F.tenor}|${F.lev}`;
 
 const curU = () => (useIndex ? IDX : S.symbol);
 
@@ -38,7 +44,7 @@ async function load(force = false) {
     if (curU() !== u) return;
     data = r.derivs;
     if (data.ack) ack = true;
-    if (tabEl && document.contains(tabEl)) renderDerivTab(tabEl, { fetch: false });
+    if (tabOn()) renderDerivTab(tabEl, { fetch: false });
   } catch (e) { if (!/Verbindung/.test(e.message)) toast(e.message, 'err'); }
 }
 
@@ -53,6 +59,7 @@ function rowsOf(items) {
     lev: (x) => x.lev ?? 0, bid: (x) => x.bid, ask: (x) => x.ask, delta: (x) => x.delta, theta: (x) => x.theta ?? 0,
   }[F.sort];
   if (key) list = [...list].sort((a, b) => (key(a) > key(b) ? 1 : key(a) < key(b) ? -1 : 0) * F.dir);
+  else list = [...list].sort((a, b) => (b.held ? 1 : 0) - (a.held ? 1 : 0));   // ohne Sortierung: eigene Scheine zuerst
   return list;
 }
 
@@ -80,18 +87,20 @@ export function renderDerivTab(el, { fetch = true } = {}) {
   }
   const kinds = [['all', 'Alle'], ...(d.warrants ? [['call', 'Call'], ['put', 'Put']] : []), ...(d.turbos ? [['long', 'Turbo Long'], ['short', 'Turbo Short']] : [])];
   if (!kinds.some(([k]) => k === F.kind)) F.kind = 'all';
-  const list = rowsOf(d.items);
+  const all = rowsOf(d.items);
+  const capped = all.length > CAP + 3 && showAll !== allKey();
+  const list = capped ? all.slice(0, CAP) : all;
   const rows = list.map((x) => {
     const w = isW(x.kind);
     const term = w ? `${fmtExp(x)} <small class="muted block">${esc(x.tenor ?? '')} · ${num(x.daysLeft, 1)} T</small>`
       : `KO ${num(x.ko)} <small class="block ${x.dist < 0.03 ? 'down' : 'muted'}">${num((x.dist ?? 0) * 100, 1)} % entfernt</small>`;
     return `<tr class="${x.held ? 'd-held' : ''}">
-      <td><button type="button" class="linkish d-open" data-act="derivOpen" data-id="${esc(x.id)}"><span class="d-k d-${x.kind}">${esc(KIND[x.kind])}</span> <b class="num">${num(x.strike)}</b></button>${x.held ? ` <span class="badge-s div" title="im Depot">${int(x.held)}</span>` : ''}<small class="muted block">${esc(x.id)} · BV ${num(x.ratio, x.ratio < 0.01 ? 3 : 2)}</small></td>
-      <td>${term}</td>
-      <td class="num">${x.lev ? num(x.lev, 1) : '–'}</td>
-      <td class="num">${n3(x.bid)}</td><td class="num">${n3(x.ask)}</td>
-      <td class="num">${w ? num(x.delta, 2) : (x.delta > 0 ? '1' : '−1')}</td>
-      <td class="num d-theta">${Number.isFinite(x.theta) ? n3(x.theta) : '–'}</td></tr>`;
+      <td class="d-prod"><button type="button" class="linkish d-open" data-act="derivOpen" data-id="${esc(x.id)}"><span class="d-k d-${x.kind}">${esc(KIND[x.kind])}</span> <b class="num">${num(x.strike)}</b></button>${x.held ? ` <span class="badge-s div" title="im Depot">${int(x.held)}</span>` : ''}<small class="muted block">${esc(x.id)} · BV ${num(x.ratio, x.ratio < 0.01 ? 3 : 2)}</small></td>
+      <td class="d-term" data-l="${w ? 'Fällig' : 'Schwelle'}">${term}</td>
+      <td class="num" data-l="Hebel">${x.lev ? num(x.lev, 1) : '–'}</td>
+      <td class="num d-px" data-l="Geld">${n3(x.bid)}</td><td class="num d-px" data-l="Brief">${n3(x.ask)}</td>
+      <td class="num" data-l="Delta">${w ? num(x.delta, 2) : (x.delta > 0 ? '1' : '−1')}</td>
+      <td class="num d-theta" data-l="Theta/Tag">${Number.isFinite(x.theta) ? n3(x.theta) : '–'}</td></tr>`;
   }).join('');
   const tenorSel = d.warrants ? `<label class="d-f"><span>Laufzeit</span><select id="dTenor" data-k="dTenor"><option value="all">alle</option>${d.tenors.map((tn) => `<option value="${tn.key}" ${F.tenor === tn.key ? 'selected' : ''}>${tn.key} (${int(tn.d)} T)</option>`).join('')}</select></label>` : '';
   patch(el, `<div class="d-head">${idxSwitch}<span class="small">${esc(d.uLabel)} <b class="num">${num(d.spot)}</b>${d.u === IDX ? ' Punkte' : ' €'} · ${gl('Implizite Volatilität', 'Vola')} ${num(d.sigma * 100, 0)} % · Leitzins ${num(d.rate * 100, 2)} %</span></div>
@@ -101,12 +110,15 @@ export function renderDerivTab(el, { fetch = true } = {}) {
       <div class="seg mini" role="group" aria-label="Produktart">${kinds.map(([k, l]) => `<button type="button" data-act="dKind" data-kind="${k}" aria-pressed="${F.kind === k}">${esc(l)}</button>`).join('')}</div>
       ${tenorSel}
       <label class="d-f"><span>Hebel</span><select id="dLev" data-k="dLev"><option value="all">alle</option><option value="lo" ${F.lev === 'lo' ? 'selected' : ''}>bis 5</option><option value="mid" ${F.lev === 'mid' ? 'selected' : ''}>5–10</option><option value="hi" ${F.lev === 'hi' ? 'selected' : ''}>über 10</option></select></label>
-      <span class="muted small">${int(list.length)} von ${int(d.items.length)}</span>
+      <label class="d-f d-sort-m"><span>Sortierung</span><select id="dSortSel" data-k="dSortSel">${SORTS.map(([k, l]) => `<option value="${k}" ${F.sort === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+      <span class="muted small">${int(all.length)} von ${int(d.items.length)}</span>
     </div>
     <div class="scroll-x"><table class="d-table" aria-label="Hebelprodukte auf ${esc(d.uLabel)}"><thead><tr>
       ${th('name', 'Produkt')}${th('exp', 'Fälligkeit / KO')}${th('lev', 'Hebel', 'num')}${th('bid', 'Geld', 'num')}${th('ask', 'Brief', 'num')}${th('delta', 'Delta', 'num')}${th('theta', 'Theta/Tag', 'num')}
     </tr></thead><tbody>${rows || '<tr><td colspan="7" class="muted">Keine Produkte für diesen Filter.</td></tr>'}</tbody></table></div>
-    ${explain}<p class="muted small">Emittent: ${esc(d.issuer)} · höchstens ${eur(d.limits.maxOrder, 0)} je Order und ${eur(d.limits.maxPerUnderlying, 0)} Einsatz je Basiswert · Gebühren wie bei Aktien · Bewertung im Depot zum Geldkurs.</p>`);
+    ${all.length > CAP + 3 ? `<button type="button" class="td-more d-more" data-act="dAll" aria-expanded="${!capped}">${capped ? `Alle ${int(all.length)} anzeigen <span class="muted">(${int(all.length - list.length)} weitere)</span>` : 'Weniger anzeigen'}</button>` : ''}
+    <details class="tm-fold d-about" data-k="d-about"><summary>So funktionieren Hebelprodukte <small class="muted">Emittent, Grenzen, Gebühren</small></summary><div class="tm-fold-b">
+    ${explain}<p class="muted small">Emittent: ${esc(d.issuer)} · höchstens ${eur(d.limits.maxOrder, 0)} je Order und ${eur(d.limits.maxPerUnderlying, 0)} Einsatz je Basiswert · Gebühren wie bei Aktien · Bewertung im Depot zum Geldkurs.</p></div></details>`);
 }
 
 // ---------------------------------------------------------------- Orderticket
@@ -292,9 +304,10 @@ export function initDerivs() {
     const act = a.dataset.act;
     if (act === 'derivOpen') openDerivTicket(a.dataset.id);
     else if (act === 'derivSell') openDerivTicket(a.dataset.id, { side: 'sell', qty: Number(a.dataset.qty) });
-    else if (act === 'dKind') { F.kind = a.dataset.kind; store.set('dKind', F.kind); if (tabEl) renderDerivTab(tabEl, { fetch: false }); }
-    else if (act === 'dUse') { useIndex = a.dataset.u === 'idx'; data = null; if (tabEl) renderDerivTab(tabEl); }
-    else if (act === 'dReveal') { reveal = true; store.set('dReveal', true); if (tabEl) renderDerivTab(tabEl); }
+    else if (act === 'dKind') { F.kind = a.dataset.kind; store.set('dKind', F.kind); if (tabOn()) renderDerivTab(tabEl, { fetch: false }); }
+    else if (act === 'dUse') { useIndex = a.dataset.u === 'idx'; data = null; if (tabOn()) renderDerivTab(tabEl); }
+    else if (act === 'dAll') { showAll = showAll === allKey() ? '' : allKey(); if (tabOn()) renderDerivTab(tabEl, { fetch: false }); }
+    else if (act === 'dReveal') { reveal = true; store.set('dReveal', true); if (tabOn()) renderDerivTab(tabEl); }
   });
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-dsort]');
@@ -302,15 +315,16 @@ export function initDerivs() {
     const k = b.dataset.dsort;
     if (F.sort === k) F.dir = -F.dir; else { F.sort = k; F.dir = 1; }
     store.set('dSort', F.sort);
-    if (tabEl) renderDerivTab(tabEl, { fetch: false });
+    if (tabOn()) renderDerivTab(tabEl, { fetch: false });
   });
   document.addEventListener('change', (e) => {
-    if (e.target.id === 'dTenor') { F.tenor = e.target.value; if (tabEl) renderDerivTab(tabEl, { fetch: false }); }
-    else if (e.target.id === 'dLev') { F.lev = e.target.value; if (tabEl) renderDerivTab(tabEl, { fetch: false }); }
+    if (e.target.id === 'dTenor') { F.tenor = e.target.value; if (tabOn()) renderDerivTab(tabEl, { fetch: false }); }
+    else if (e.target.id === 'dLev') { F.lev = e.target.value; if (tabOn()) renderDerivTab(tabEl, { fetch: false }); }
+    else if (e.target.id === 'dSortSel') { F.sort = e.target.value; F.dir = 1; store.set('dSort', F.sort); if (tabOn()) renderDerivTab(tabEl, { fetch: false }); }
   });
   // Kurse im offenen Reiter laufend auffrischen
   setInterval(() => {
-    if (!tabEl || !document.contains(tabEl) || tabEl.offsetParent === null || document.hidden) return;
+    if (!tabOn() || tabEl.offsetParent === null || document.hidden) return;
     if (S.simple && !reveal) return;
     load();
   }, 3000);

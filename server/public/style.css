@@ -6670,3 +6670,101 @@ details.agm .agm-form { margin-bottom: 4px; }
   .tm summary { min-height: 34px; }
   .agm-sum { min-height: 44px; }
 }
+
+/* ---------------------------------------------------------------- Handel aufgeräumt (trade.js) */
+/* Marktliste: Bestand im Depot als Kennzeichen, lange Gruppen gekürzt („Alle … anzeigen“, .td-more aus „Mein Tag“) */
+.mlist .badge-s.held { background: color-mix(in srgb, var(--accent) 16%, var(--panel3)); color: var(--text); }
+.mlist tr.grp-more td { padding: 0; }
+.mlist tr.grp-more .td-more { border-radius: 0; border-top: 0; min-height: 34px; }
+.mlist .trd-none { margin: 6px 0; }
+@media (min-width: 761px) {
+  /* schmale Spalte: Firmenname einzeilig, Indexkacheln ohne Mini-Verlauf – mehr Werte auf einen Blick */
+  #v-trade .mlist .sym-btn > small.m-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #v-trade .idx-chip .idx-spark { display: none; }
+  #v-trade .idx-chip { padding-top: 3px; padding-bottom: 3px; }
+  #v-trade .idx-more { padding: 2px 0; }
+}
+/* Reiter „Unternehmen“: Kernzahlen offen, Weiteres als aufklappbare Abschnitte (.tm-fold aus „Termine & Briefing“) */
+#sTabBody .trd-facts { margin-top: 4px; }
+#sTabBody .trd-facts .tm-fold { margin-top: 6px; }
+#sTabBody .trd-folds { margin: 14px 0 10px; border-bottom: 1px solid var(--row-line); }
+#sTabBody .trd-fold > summary { font-size: var(--fs-base, 14px); display: grid; grid-template-columns: 12px minmax(0, 1fr); align-items: center; column-gap: 4px; }
+#sTabBody .trd-fold > summary::before { grid-row: 1; }
+#sTabBody .trd-fold > summary > small { grid-column: 2; }
+@media (min-width: 761px) { #sTabBody .trd-fold > summary { grid-template-columns: 12px auto minmax(0, 1fr); column-gap: 8px; } #sTabBody .trd-fold > summary > small { grid-column: 3; } }
+#sTabBody .trd-fold > summary small { font-weight: 500; overflow-wrap: anywhere; }
+#sTabBody .trd-fold .mk-list > h3:first-child { display: none; }
+#sTabBody .trd-fold .npc-strat, #sTabBody .trd-fold .npc-guide { margin-top: 0; }
+#sTabBody .prt-hint { margin: 10px 0 0; }
+#sTabBody .causes .tm-fold { margin-top: 6px; }
+@media (max-width: 760px) {
+  /* Handy: Chart, Orderticket, Details – Orderbuch und Umsätze danach */
+  body[data-view="handeln"] #v-trade .ticket-col { display: contents; }
+  body[data-view="handeln"] #v-trade #ticketCard { order: 2; }
+  body[data-view="handeln"] #v-trade .book-card { order: 4; }
+  body[data-view="handeln"] #v-trade .tape-card { order: 5; }
+  body[data-view="handeln"] #v-trade .sticky-trade { order: 6; }
+  /* Filter: Segment und Branche nebeneinander, Sortierung darunter */
+  #v-trade .mf-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #v-trade .mf-row select:first-child { grid-column: auto; }
+  #v-trade .mf-row select:last-child { grid-column: 1 / -1; }
+  /* Directors' Dealings als Zeilenkarten statt breiter Tabelle */
+  #v-trade .dd-t thead { display: none; }
+  #v-trade .dd-t, #v-trade .dd-t tbody { display: block; width: 100%; }
+  #v-trade .dd-t tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 7px 0; border-bottom: 1px solid var(--row-line); }
+  #v-trade .dd-t td { padding: 0; border: 0; text-align: left; flex: none; }
+  #v-trade .dd-t td:first-child { color: var(--muted); font-size: 13px; }
+  #v-trade .dd-t td:nth-child(2) { flex: 1 1 60%; min-width: 0; }
+  #v-trade .dd-t td:nth-child(3) { flex-basis: 100%; }
+  #v-trade .dd-t td:nth-child(4)::after { content: ' St.'; }
+  #v-trade .dd-t td:nth-child(n+4) { color: var(--muted); font-size: 13px; }
+}
+/* Touch: Tippziele im Handel mindestens 32 px */
+@media (pointer: coarse) {
+  #v-trade summary { padding-block: 6px; min-height: 34px; box-sizing: border-box; }
+  #v-trade .tm-fold > summary { padding-block: 6px; min-height: 36px; }
+  #v-trade .help-q { width: 32px; height: 32px; }
+  #v-trade .book .px-btn { min-height: 32px; }
+  #v-trade .switch { min-height: 32px; }
+  #v-trade .idx-more, #v-trade .my-orders .linkish, #v-trade .tape-card .linkish { min-height: 32px; display: inline-flex; align-items: center; }
+  #v-trade .mlist .grp-btn { min-height: 34px; }
+}
+/* Hebelprodukte (derivs.js): gekürzte Liste, Erklärung aufklappbar, am Handy Zeilenkarten statt breiter Tabelle */
+#sTabBody .d-more { border: 1px solid var(--row-line); border-top: 0; border-radius: 0 0 var(--r-md) var(--r-md); }
+#sTabBody .d-about { margin-top: 10px; }
+#sTabBody .d-about .d-explain { margin-top: 0; }
+@media (min-width: 761px) { #sTabBody .d-sort-m { display: none; } }
+@media (max-width: 760px) {
+  #sTabBody .d-table thead { display: none; }
+  #sTabBody .d-table, #sTabBody .d-table tbody { display: block; width: 100%; }
+  #sTabBody .d-table tr { display: grid; grid-template-columns: 1.3fr 0.8fr 1fr 1fr; gap: 4px 10px; padding: 8px 4px; border-bottom: 1px solid var(--row-line); }
+  #sTabBody .d-table tr.d-held { background: color-mix(in srgb, var(--up) 7%, transparent); }
+  #sTabBody .d-table tr.d-held td { background: none; }
+  /* Delta und Theta stehen im Ticket des Scheins (Antippen) */
+  #sTabBody .d-table td[data-l="Delta"], #sTabBody .d-table td.d-theta { display: none; }
+  #sTabBody .d-table td { padding: 0; border: 0; text-align: left; min-width: 0; }
+  #sTabBody .d-table td.d-prod { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
+  #sTabBody .d-table td.d-prod > small { flex-basis: auto; }
+  #sTabBody .d-table td[data-l]::before { content: attr(data-l); display: block; font-size: 11px; font-weight: 600; color: var(--muted); }
+  #sTabBody .d-table td[colspan] { grid-column: 1 / -1; }
+  #sTabBody .d-filters { gap: 8px; }
+  #sTabBody .d-f { flex: 1 1 40%; }
+  #sTabBody .d-f select { flex: 1; min-width: 0; }
+}
+@media (pointer: coarse) {
+  #sTabBody .d-open { min-height: 32px; display: inline-flex; align-items: center; }
+  #sTabBody .d-f select { min-height: 32px; height: auto; }
+}
+@media (pointer: coarse) { #sTabBody td .plink, #sTabBody .meta .plink { min-height: 32px; display: inline-flex; align-items: center; } }
+/* Handy: Detail-Reiter in zwei Reihen statt waagrecht scrollend */
+@media (max-width: 760px) {
+  #v-trade #sTabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: visible; }
+  #v-trade #sTabs button { min-height: 40px; padding: 6px 4px; font-size: 13px; line-height: 1.2; white-space: normal; text-align: center; }
+}
+#sTabBody .trd-news-more { border-top: 1px solid var(--row-line); border-radius: 0; }
+/* Analysen und Kommentare: gekürzt, „Alle … anzeigen“ nur bei längeren Listen (trade.js capBtn) */
+#sTabBody .trd-cap-btn { display: none; border-top: 1px solid var(--row-line); border-radius: 0; }
+#sTabBody .trd-cap-btn .cap-less, #sTabBody.cap-ana .trd-cap-btn[data-cap="ana"] .cap-more, #sTabBody.cap-com .trd-cap-btn[data-cap="com"] .cap-more { display: none; }
+#sTabBody.cap-ana .trd-cap-btn[data-cap="ana"] .cap-less, #sTabBody.cap-com .trd-cap-btn[data-cap="com"] .cap-less { display: inline; }
+#sTabBody .ana-list:has(> li:nth-child(6)) + .trd-cap-btn, #sTabBody #anaComments:has(.c-list > li:nth-child(9)) + .trd-cap-btn { display: block; }
+#sTabBody:not(.cap-ana) .ana-list > li:nth-child(n+6), #sTabBody:not(.cap-com) #anaComments .c-list > li:nth-child(n+9) { display: none; }
