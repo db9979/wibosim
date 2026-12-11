@@ -462,6 +462,53 @@ try {
       log(`${dk}: Aufgaben, Posteingang, Nachrichten, Hilfe, Heute kompakt – ${okN} Seiten ohne Querscrollen${dk === 'phone' ? ', Tippziele ≥ 32 px' : ''}`);
     }
 
+    // ---------------------------------------------------------------- Clans & Fonds und Community: Kopf, Karten, Querscrollen, Tippziele
+    // Zuerst ohne Clan (Gründen, Rangliste, Suche; am Handy hat der Spieler schon den Clan vom Desktop), dann mit eigenem
+    // Clan samt Fonds (über die API angelegt)
+    for (const step of ['ohne', 'mit', 'community']) {
+      where = `${dk}/${step === 'community' ? 'community' : `clans-${step}`}`;
+      if (step === 'mit') {
+        await post('/api/action/unlOptOut', { confirm: true }, token).catch(() => {});
+        await post('/api/action/clanCreate', { name: 'Smoke Kapital', tag: 'SMK', open: true }, token).catch(() => {});
+        await post('/api/action/fundOpen', {}, token).catch(() => {});
+        await post('/api/action/fundInvest', { amount: 1000 }, token).catch(() => {});
+      }
+      const v = step === 'community' ? 'community' : 'clans';
+      await page.evaluate((v) => {
+        ([...document.querySelectorAll(`[data-act="view"][data-view="${v}"]`)].find((x) => x.offsetParent !== null) ?? document.querySelector(`[data-act="view"][data-view="${v}"]`))?.click();
+      }, v);
+      const sel = step === 'community' ? '#v-community .cm-head .cm-k' : step === 'mit' ? '#clFundCard .cl-fk' : '#clHead .cl-k';
+      if (step === 'mit') await page.evaluate(() => document.querySelector('[data-act="view"][data-view="clans"]')?.click());
+      const ok = await page.waitForSelector(sel, { timeout: 12_000 }).then(() => true).catch(() => false);
+      if (!ok) { errors.push(`[${where}] Seite wird nicht gezeichnet (${sel})`); continue; }
+      await page.waitForTimeout(600);
+      await clean();
+      const geo = await page.evaluate(({ v, phone, step }) => {
+        const W = document.documentElement.clientWidth;
+        const need = { ohne: ['clHead', 'clFindCard', 'clRanking', document.getElementById('clClubCard') ? 'clClubCard' : 'clanCreateForm'], mit: ['clHead', 'clClubCard', 'clFundCard', 'clWallCard'], community: ['cmFriends', 'cmInbox', 'ppFindForm'] }[step];
+        const cards = need.filter((id) => !document.getElementById(id) || document.getElementById(id).offsetParent === null);
+        const wide = [];
+        for (const el of document.querySelectorAll(`#v-${v} *`)) {
+          if (el.offsetParent === null) continue;
+          const r = el.getBoundingClientRect();
+          if (r.width && r.right > W + 1) wide.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}`);
+        }
+        const small = [];
+        if (phone) {
+          for (const el of document.querySelectorAll(`#v-${v} :is(.btn, summary, .td-kpi, .td-more, .help-q, .sym-btn, .plink, label.check, select, input:not([type=checkbox]))`)) {
+            const r = el.getBoundingClientRect();
+            if (r.width && r.height && r.height < 31.5) small.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]} ${Math.round(r.height)} px „${el.textContent.trim().slice(0, 20)}“`);
+          }
+        }
+        return { cards, wide: [...new Set(wide)].slice(0, 5), small: [...new Set(small)].slice(0, 5), sw: document.documentElement.scrollWidth, W, h: document.documentElement.scrollHeight };
+      }, { v, phone: dk === 'phone', step });
+      if (geo.cards.length) errors.push(`[${where}] Bereiche fehlen: ${geo.cards.join(', ')}`);
+      if (geo.sw > geo.W + 1 || geo.wide.length) errors.push(`[${where}] Seite breiter als der Bildschirm (${geo.sw} > ${geo.W} px): ${geo.wide.join(', ')}`);
+      if (geo.small.length) errors.push(`[${where}] Tippziele unter 32 px: ${geo.small.join(' · ')}`);
+      log(`${dk}: ${step === 'community' ? 'Community' : `Clans ${step} Clan`} – ${geo.h} px hoch, ohne Querscrollen${dk === 'phone' ? ', Tippziele ≥ 32 px' : ''}`);
+      await shot(where.split('/')[1]);
+    }
+
     // ---------------------------------------------------------------- Admin
     where = `${dk}/admin`;
     await page.goto(`${BASE}/admin.html`);
