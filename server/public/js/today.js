@@ -6,7 +6,7 @@ import { art } from './art.js';
 import { S, sub, changed, loggedIn } from './state.js';
 import { request, on } from './net.js';
 import { toast } from './ui.js';
-import { esc, $, $$, int, chg, countdown, now, when, patch, setText } from './util.js';
+import { esc, $, $$, int, eur, chg, countdown, now, when, patch, setText } from './util.js';
 import { selectSymbol, prefill, askPick } from './trade.js';
 import { openDerivTicket } from './derivs.js';
 import { setPolTab } from './politics.js';
@@ -28,6 +28,12 @@ const BTN = {
   predict: 'Tippen', battles: 'Antworten', tournaments: 'Anmelden', clans: 'Ansehen', quests: 'Ansehen', achievements: 'Ansehen',
   recap: 'Ansehen', holdings: 'Zum Wert', plan: 'Ansehen', alerts: 'Zum Wert', orders: 'Orders prüfen', strikes: 'Ansehen',
 };
+// Wie viele Einträge je Bereich sofort sichtbar sind; der Rest hinter „Alle N anzeigen“ (Dringendes immer ganz)
+const LIMIT = { urgent: Infinity, today: 5, claim: 3, watch: 4, start: 3 };
+/** Bereiche, die der Spieler aufgeklappt hat (bis zum Neuladen) */
+const expanded = new Set();
+/** Ab dieser Länge wird ein Detailtext auf zwei Zeilen gekürzt und lässt sich per Klick ganz zeigen */
+const LONG_DETAIL = 130;
 // Menüpunkte, die am Handy unter „Mehr“ liegen
 const MORE_VIEWS = ['termine', 'parlament', 'battles', 'clans', 'fortschritt', 'community', 'news', 'hilfe'];
 
@@ -105,26 +111,51 @@ export function paintCounts() {
 }
 
 // ================================================================ Ansicht
+/** Marktlage für die Kennzahl „Börse“: [Zustand, Zusatz] (Börsenuhr) */
+function marketKpi() {
+  const m = S.market;
+  if (!m) return null;
+  const t = now();
+  const cd = (at) => `<span class="cd" data-until="${at}">${countdown(at - t)}</span>`;
+  if (m.phase === 'continuous' && m.closeAt > t) return ['offen', `schließt in ${cd(m.closeAt)}`];
+  if (m.phase === 'closing') return ['Schlussauktion', 'läuft gerade'];
+  if (m.phase === 'preopen' || m.phase === 'opening') return ['vor Eröffnung', `öffnet in ${cd(m.openAt)}`];
+  if (m.after && m.afterEndsAt > t) return [m.after === 'weekend' ? 'Wochenendhandel' : 'Abendhandel', `bis ${when(m.afterEndsAt)}`];
+  if (m.openAt > t) return ['geschlossen', `öffnet ${when(m.openAt)}`];
+  return ['geschlossen', ''];
+}
+
+/** Kopf von „Mein Tag“: Depot, Rang, offene Aufgaben und Börse als kleine Kennzahlen */
 function headHtml() {
-  const p = S.portfolio, m = S.market;
-  const parts = [];
-  if (p) parts.push(`Depot ${chg(p.dayPnLPct ?? 0)} ${p.daySince === 'close' ? 'seit Schluss' : 'heute'}`);
+  const p = S.portfolio;
   const onb = onbOn();   // Einstieg: Rang und Tagesaufgaben stehen eingeklappt unten
-  if (p?.rank) parts.push(`Rang <b>${int(p.rank.rank)}</b> von ${int(p.rank.of)}`);
-  else if (p && !onb) parts.push(`<span class="muted">ohne Rang (${int(p.trades)}/${int(p.minTradesRanked)} Trades)</span>`);
-  const n = counted().length;
+  const kpi = (k, v, sub = '', cls = '') => `<div class="td-kpi${cls ? ` ${cls}` : ''}"><small>${k}</small><b>${v}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
+  const out = [];
+  if (p) out.push(kpi('Depot', eur(p.equity, 0), `${chg(p.dayPnLPct ?? 0)} ${p.daySince === 'close' ? 'seit Schluss' : 'heute'}`));
+  if (p?.rank) out.push(kpi('Rang', `${int(p.rank.rank)} <small class="muted">von ${int(p.rank.of)}</small>`));
+  else if (p && !onb) out.push(kpi('Rang', '<span class="muted">–</span>', `ohne Rang (${int(p.trades)}/${int(p.minTradesRanked)} Trades)`));
+  const all = counted();
+  const n = all.length;
+  const urg = all.filter((i) => i.group === 'urgent').length;
   const q = questsOpen();
-  parts.push(n ? `<b>${int(n)}</b> ${n === 1 ? 'Aufgabe' : 'Aufgaben'} offen` : q ? 'nichts fällig' : 'nichts offen');
-  if (S.todo?.quests?.n && !onb) parts.push(`<button type="button" class="linkish" data-act="view" data-view="fortschritt" data-tab="quests">Tagesaufgaben <b>${int(S.todo.quests.done)}/${int(S.todo.quests.n)}</b></button>`);
-  if (m) {
-    const t = now();
-    if (m.phase === 'continuous' && m.closeAt > t) parts.push(`Börse schließt in <span class="cd" data-until="${m.closeAt}">${countdown(m.closeAt - t)}</span>`);
-    else if (m.phase === 'closing') parts.push('Schlussauktion läuft');
-    else if (m.phase === 'preopen' || m.phase === 'opening') parts.push(`Börse öffnet in <span class="cd" data-until="${m.openAt}">${countdown(m.openAt - t)}</span>`);
-    else if (m.after && m.afterEndsAt > t) parts.push(`${m.after === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'} bis ${when(m.afterEndsAt)}`);
-    else if (m.openAt > t) parts.push(`Börse öffnet ${when(m.openAt)}`);
-  }
-  return parts.map((x) => `<span>${x}</span>`).join('<span class="sep" aria-hidden="true">·</span>');
+  const tq = S.todo?.quests?.n && !onb ? `<button type="button" class="linkish" data-act="view" data-view="fortschritt" data-tab="quests">Tagesaufgaben <b>${int(S.todo.quests.done)}/${int(S.todo.quests.n)}</b></button>` : '';
+  out.push(kpi('Zu tun', n ? `${int(n)} <small class="muted">${n === 1 ? 'Aufgabe' : 'Aufgaben'} offen</small>` : q ? 'nichts fällig' : 'nichts offen',
+    [urg ? `<span class="down">${int(urg)} dringend</span>` : '', tq].filter(Boolean).join(' · '), urg ? 'urgent' : ''));
+  const mk = marketKpi();
+  if (mk) out.push(kpi('Börse', mk[0], mk[1]));
+  return out.join('');
+}
+
+/** „Als Nächstes“: der wichtigste offene Eintrag mit seinem Knopf (im Einstieg übernimmt das die Einstiegskarte) */
+function nextHtml() {
+  if (!loggedIn() || !S.todo || onbOn()) return '';
+  const it = counted().find((i) => i.group === 'urgent') ?? counted().find((i) => i.group === 'today');
+  if (!it) return '';
+  const t = it.target ?? {};
+  const label = it.decide ? 'Ansehen' : it.btn ?? BTN[it.area] ?? 'Öffnen';
+  const btn = t.view || t.act || t.symbol ? `<button type="button" class="btn small" data-act="todoGo" data-id="${esc(it.id)}" data-nofeedback>${esc(label)}</button>` : '';
+  return `<div class="td-next${it.group === 'urgent' ? ' urgent' : ''}"><span class="td-next-k">${icon(it.group === 'urgent' ? 'urgent' : 'go', { size: 16 })} Als Nächstes</span>
+    <span class="td-next-t"><b>${esc(it.title)}</b>${dueHtml(it)}</span>${btn}</div>`;
 }
 
 function dueHtml(it) {
@@ -138,23 +169,29 @@ function itemHtml(it) {
   const t = it.target ?? {};
   const label = it.btn ?? BTN[it.area] ?? 'Öffnen';
   const sym = it.symbol ?? t.symbol;
-  const jump = `<button type="button" class="btn small ${it.claim ? 'ghost' : ''}" data-act="todoGo" data-id="${esc(it.id)}" data-nofeedback>${esc(label)}</button>`;
+  // gefüllte Knöpfe nur für Dringendes und heute Fälliges; „Im Blick“, „Erste Schritte“ und Erledigtes als Umriss
+  const quiet = it.claim || it.group === 'watch' || it.group === 'start';
+  const jump = `<button type="button" class="btn small${quiet ? ' ghost' : ''}" data-act="todoGo" data-id="${esc(it.id)}" data-nofeedback>${esc(label)}</button>`;
   const claim = it.claim ? `<button type="button" class="btn small claim" data-act="todoClaim" data-id="${esc(it.id)}" title="Schon gutgeschrieben – nur noch als gesehen markieren">${icon('check', { size: 14 })} Gesehen</button>` : '';
-  const hide = `<button type="button" class="linkish td-hide" data-act="todoHide" data-id="${esc(it.id)}" title="Bis 0 Uhr ausblenden – morgen wieder sichtbar">Für heute ausblenden</button>`;
+  const hide = `<button type="button" class="td-hide" data-act="todoHide" data-id="${esc(it.id)}" aria-label="Für heute ausblenden: ${esc(it.title)}" title="Für heute ausblenden – ab 0 Uhr wieder sichtbar">${icon('close', { size: 16 })}</button>`;
   const ic = `<span class="td-ic">${sym ? `${logo(sym, { size: 28 })}<span class="td-badge">${icon(it.icon, { size: 13 })}</span>` : icon(it.icon, { size: 22 })}</span>`;
-  const head = `<b class="td-title">${esc(it.title)}</b>${it.detail ? `<span class="td-detail">${esc(it.detail)}</span>` : ''}${dueHtml(it)}`;
+  const long = (it.detail?.length ?? 0) > (it.group === 'watch' || it.group === 'claim' ? LONG_DETAIL / 2 : LONG_DETAIL);
+  const detail = !it.detail ? '' : long
+    ? `<span class="td-detail td-clamp" data-act="todoText" role="button" tabindex="0" aria-expanded="false" title="Ganzen Text zeigen">${esc(it.detail)}</span>`
+    : `<span class="td-detail">${esc(it.detail)}</span>`;
+  const head = `<b class="td-title">${esc(it.title)}</b>${detail}${dueHtml(it)}`;
   // Entscheidungskarte (decide.js): drei Knöpfe statt Sprung
   if (it.decide) {
     const btns = it.decide.map((d) => `<button type="button" class="btn small${d.k === 'hold' ? ' ghost' : ''}" data-act="todoDecide" data-id="${esc(it.id)}" data-k="${esc(d.k)}">${esc(d.label)}</button>`).join('');
     return `<li class="td-item td-decide" data-id="${esc(it.id)}">${ic}<div class="td-main">${head}
       <div class="td-choice" role="group" aria-label="Deine Entscheidung">${btns}<button type="button" class="linkish" data-act="todoGo" data-id="${esc(it.id)}" data-nofeedback>Erst ansehen</button></div></div>
-      <div class="td-acts">${hide}</div></li>`;
+      ${hide}</li>`;
   }
   // „Plan für Montag“: Notizen zu Watchlist und Depot
   const plan = it.plan?.rows?.length ? planHtml(it) : '';
   return `<li class="td-item" data-id="${esc(it.id)}">${ic}
     <div class="td-main">${head}${plan}</div>
-    <div class="td-acts">${claim}${t.view || t.act ? jump : ''}${hide}</div></li>`;
+    <div class="td-acts">${claim}${t.view || t.act ? jump : ''}</div>${hide}</li>`;
 }
 
 const PLAN_ACTS = [['', '–'], ['buy', 'kaufen'], ['sell', 'verkaufen'], ['hold', 'halten'], ['watch', 'beobachten']];
@@ -193,8 +230,13 @@ function listHtml() {
   for (const [k, label, ic] of GROUPS) {
     const list = by[k];
     if (!list.length) continue;
+    const cap = LIMIT[k] ?? Infinity;
+    const open = expanded.has(k);
+    const shown = open || list.length <= cap + 1 ? list : list.slice(0, cap);   // nie nur einen einzelnen Eintrag verstecken
+    const more = list.length > shown.length || open && list.length > cap + 1
+      ? `<button type="button" class="td-more" data-act="todoMore" data-k="${k}" aria-expanded="${open}">${open ? 'Weniger anzeigen' : `Alle ${int(list.length)} anzeigen <span class="muted">(${int(list.length - shown.length)} weitere)</span>`}</button>` : '';
     html += `<section class="card td-group td-${k}" aria-label="${esc(label)}"><h3 class="td-gh">${icon(ic, { size: 18 })} ${esc(label)} <span class="td-gn">${int(list.length)}</span></h3>
-      <ul class="td-list">${list.map(itemHtml).join('')}</ul></section>`;
+      <ul class="td-list">${shown.map(itemHtml).join('')}</ul>${more}</section>`;
   }
   if (fold.length) {
     const q = S.todo?.quests;
@@ -211,9 +253,10 @@ function render() {
   if (!el) return;
   if (!el.querySelector('#tdHead')) {
     el.innerHTML = `<div class="page today"><div class="card today-card"><h2 class="card-h">Mein Tag</h2>
-      <div class="body"><p class="td-head" id="tdHead"></p></div></div><div id="tdList" class="td-groups"></div></div>`;
+      <div class="body"><div class="td-head" id="tdHead"></div><div id="tdNext"></div></div></div><div id="tdList" class="td-groups"></div></div>`;
   }
-  patch($('#tdHead'), loggedIn() ? headHtml() : 'Dein Überblick über alles, was heute ansteht.');
+  patch($('#tdHead'), loggedIn() ? headHtml() : '<p class="muted">Dein Überblick über alles, was heute ansteht.</p>');
+  patch($('#tdNext'), nextHtml());
   if (document.activeElement?.closest?.('.td-plan')) return;   // Plan wird gerade ausgefüllt: Eingaben nicht überschreiben
   patch($('#tdList'), listHtml());
 }
@@ -267,12 +310,29 @@ export async function loadToday() {
   try { S.todo = (await request('todo')).todo; changed('todo'); } catch { /* egal */ }
 }
 
+function toggleText(el) {
+  const open = el.classList.toggle('open');
+  el.setAttribute('aria-expanded', String(open));
+  el.title = open ? 'Text kürzen' : 'Ganzen Text zeigen';
+}
+
 export function initToday(nav) {
   go = nav;
+  document.addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[data-act="todoText"]')) { e.preventDefault(); toggleText(e.target); }
+  });
   initOnboarding(openTarget);
   document.addEventListener('click', async (e) => {
     const a = e.target.closest('[data-act^="todo"]');
     if (!a) return;
+    if (a.dataset.act === 'todoMore') {
+      const k = a.dataset.k;
+      if (expanded.has(k)) expanded.delete(k); else expanded.add(k);
+      render();
+      if (!expanded.has(k)) $(`#tdList .td-${CSS.escape(k)}`)?.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    if (a.dataset.act === 'todoText') { toggleText(a); return; }
     const id = a.dataset.id;
     const it = items().find((x) => x.id === id);
     if (a.dataset.act === 'todoGo') { if (it) openTarget(it); }
@@ -313,7 +373,7 @@ export function initToday(nav) {
   });
   on('todo', (m) => { S.todo = m.todo; changed('todo'); });
   sub('todo profile inbox dms', () => { paintCounts(); if (S.view === 'heute') render(); });
-  sub('portfolio', () => { if (S.view === 'heute') patch($('#tdHead'), headHtml()); });
+  sub('portfolio', () => { if (S.view === 'heute' && loggedIn()) patch($('#tdHead'), headHtml()); });
   let lastPhase = null;
   sub('market', () => {
     if (S.view !== 'heute' || !loggedIn()) return;
