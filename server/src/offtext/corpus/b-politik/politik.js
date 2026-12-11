@@ -12,6 +12,7 @@ import { NPC_PARTIES, SECTORS, BILLS } from '../../../world.js';
 import { GRUPPE_KURZ, GRUPPEN_IDS } from './figuren.js';
 import { gruppeVar } from './volk.js';
 import { parteiNomen, stilVon } from './parteien.js';
+import { mitKontext } from '../../kontext.js';   // Kontext kx: Wahlwoche, Kalender, Rückbezüge, Parlamentskorrespondent
 
 const SEK = Object.values(SECTORS).map((s) => s.name);
 const VORLAGEN = BILLS.map((b) => b.title);
@@ -582,7 +583,22 @@ export const POLITIK = {
       return { i1: it[0] ?? null, i2: it[1] ?? null, i3: it[2] ?? null, i4: it[3] ?? null, n: it.length, viele: it.length >= 3 };
     },
     rules: {
-      text: ['<auftakt> <item@i1>[?i2: <item@i2>][?i3: <item@i3>][?i4: <item@i4>] <offen>', '<auftakt> <item@i1>[?i2: <item@i2>][?i3: <item@i3>][?i4: <item@i4>] <offen>'],
+      text: [
+        '<auftakt> <item@i1>[?i2: <item@i2>][?i3: <item@i3>][?i4: <item@i4>] <offen>', '<auftakt> <item@i1>[?i2: <item@i2>][?i3: <item@i3>][?i4: <item@i4>] <offen>',
+        // Kontext: Einstieg (Wahlwoche, Kalender, Wetter), Rückbezug auf Wahl/Gesetz/Krise, laufender Faden, Haltung des Korrespondenten
+        { if: 'kx.auftakt | kx.bezug | kx.faden', w: 2, t: [
+          '[?kx.auftakt:<kx_auftakt> ]<auftakt> <item@i1>[?i2: <item@i2>][?i3: <item@i3>] [?kx.bezug:<kx_bezug> ]<offen>',
+          '<auftakt> <item@i1>[?i2: <item@i2>][?i3: <item@i3>][?i4: <item@i4>] [?kx.faden:<kx_faden> ][?kx.bezug & !kx.faden:<kx_bezug> ]<offen>',
+        ] },
+        { if: 'kx.autor & !viele', t: '<auftakt> <item@i1>[?i2: <item@i2>] <offen> <kx_pol_haltung>' },
+      ],
+      // Haltung des Korrespondenten (Stilmarken, ohne Marktbezug)
+      kx_pol_haltung: [
+        '@ironisch [Man darf gespannt sein, wer am Ende wieder alles schon vorher gewusst hat|Im Plenarsaal wird man wieder sehr grundsätzlich werden|Die Fraktionen haben ihre Reden sicher schon geprobt][?kx.marotte: – {kx.marotte}].',
+        '@trocken [Termine stehen, Ergebnisse nicht|Mehr ist zur Woche nicht zu sagen|Der Kalender ist voll, die Mehrheiten sind es nicht][?kx.marotte: – {kx.marotte}].',
+        '@skeptisch [Ob die Fraktionen so geschlossen sind, wie sie tun, wird sich zeigen|Große Ankündigungen gab es schon viele][?kx.marotte: – {kx.marotte}].',
+        '@begeistert [Es wird eine lebhafte Woche im Parlament|Für Freunde der Debatte ist das eine gute Woche][?kx.marotte: – {kx.marotte}].',
+      ],
       auftakt: ['Diese Woche im Parlament:', 'Was im Parlament ansteht:', 'Die politische Woche im Überblick:', 'Auf der Tagesordnung des Parlaments:', 'Der Wochenplan des Parlaments:', 'Was die Abgeordneten diese Woche beschäftigt:', 'Im Plenum und in den Ausschüssen:'],
       item: [
         '[?x.abstimmung:[Abstimmung über|Entscheidung über|Schlussabstimmung zu] „{x.titel}“][?!x.abstimmung:{x.stufe}: „{x.titel}“][?x.bl: – [betroffen sein könnten|im Blick sind|es geht um] die Branchen {x.bl}].',
@@ -599,7 +615,7 @@ export const POLITIK = {
       ],
       offen_a_klein: ['ob die Vorlagen am Ende in Kraft treten', 'was davon Gesetz wird', 'wie die Abstimmungen ausgehen', 'welche Vorlage durchkommt', 'wie die Länderkammer entscheidet', 'wie die Mehrheiten am Ende aussehen', 'ob alle Termine halten', 'was nach den Ausschussberatungen übrig bleibt'],
     },
-    beispiel: (i) => { const d = dice(i, 'br'); return { items: d.some(VORLAGEN, d.int(1, 4)).map((t) => { const st = d.one(['Erste Lesung', 'Ausschuss', 'Abstimmung', 'Länderkammer', 'Verfassungsgericht']); return { titel: t, stufe: st, abstimmung: st === 'Abstimmung', branchen: d.some(SEK, d.int(0, 2)) }; }) }; },
+    beispiel: mitKontext('polBriefing', (i) => { const d = dice(i, 'br'); return { items: d.some(VORLAGEN, d.int(1, 4)).map((t) => { const st = d.one(['Erste Lesung', 'Ausschuss', 'Abstimmung', 'Länderkammer', 'Verfassungsgericht']); return { titel: t, stufe: st, abstimmung: st === 'Abstimmung', branchen: d.some(SEK, d.int(0, 2)) }; }) }; }),
   },
 
   // ==================================================================== Enthüllungen

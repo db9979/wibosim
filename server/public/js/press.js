@@ -143,7 +143,7 @@ export function paperHtml() {
       </div>
     </div>
     ${lettersSectionHtml(x)}
-    <aside class="pr-comment" aria-label="Kommentar"><p class="pr-kicker">Kommentar der Redaktion</p><h3 class="pr-h">${esc(x.comment.title)}</h3><p class="pr-txt">${txt(x.comment.text)} ${kiTag(x.comment.by)}</p></aside>
+    <aside class="pr-comment" aria-label="Kommentar"><p class="pr-kicker">Kommentar der Redaktion</p><h3 class="pr-h">${esc(x.comment.title)}</h3><p class="pr-txt">${txt(x.comment.text)} ${kiTag(x.comment.by)}</p>${x.comment.autor ? `<p class="pr-by small muted">${esc(x.comment.autor)}</p>` : ''}</aside>
     ${foot}
   </div>`;
 }
@@ -189,7 +189,7 @@ function firmenBody(x) {
   const follow = x.follow?.length ? `<section class="pr-art pr-fw-follow"><h3 class="pr-h">Was wurde aus …?</h3><ul class="plain small">${x.follow.map((f) => `<li><button type="button" class="linkish" data-act="sym" data-sym="${esc(f.symbol)}">${esc(f.name)}</button> <span class="muted">(letzte Woche: ${esc(f.prevTitle)})</span> – ${esc(f.text)}</li>`).join('')}</ul></section>` : '';
   return `${stories.length ? `<div class="pr-fw-grid">${stories.map(story).join('')}</div>` : '<p class="muted pr-off">Keine Firmengeschichten in dieser Woche.</p>'}
     ${grades && follow ? `<div class="pr-grid"><div class="pr-col">${grades}</div><div class="pr-col">${follow}</div></div>` : grades || follow}
-    ${x.comment ? `<aside class="pr-comment" aria-label="Kommentar"><p class="pr-kicker">Kommentar der Redaktion</p><h3 class="pr-h">${esc(x.comment.title)}</h3><p class="pr-txt">${txt(x.comment.text)} ${kiTag(x.comment.by)}</p></aside>` : ''}`;
+    ${x.comment ? `<aside class="pr-comment" aria-label="Kommentar"><p class="pr-kicker">Kommentar der Redaktion</p><h3 class="pr-h">${esc(x.comment.title)}</h3><p class="pr-txt">${txt(x.comment.text)} ${kiTag(x.comment.by)}</p>${x.comment.autor ? `<p class="pr-by small muted">${esc(x.comment.autor)}</p>` : ''}</aside>` : ''}`;
 }
 
 /** Inhalt der Ausgaben nach Kalender: eigene Rubriken je Art */
@@ -228,7 +228,7 @@ function specialBody(x) {
         ${agendaRight ? agendaHtml(x.agenda, x.kind === 'morgen' ? 'Heute stehen keine besonderen Termine an – der Blick richtet sich auf die Eröffnung.' : undefined) : ''}
       </div>
     </div>
-    ${x.comment ? `<aside class="pr-comment" aria-label="Kommentar"><p class="pr-kicker">Kommentar der Redaktion</p><h3 class="pr-h">${esc(x.comment.title)}</h3><p class="pr-txt">${txt(x.comment.text)} ${kiTag(x.comment.by)}</p></aside>` : ''}`;
+    ${x.comment ? `<aside class="pr-comment" aria-label="Kommentar"><p class="pr-kicker">Kommentar der Redaktion</p><h3 class="pr-h">${esc(x.comment.title)}</h3><p class="pr-txt">${txt(x.comment.text)} ${kiTag(x.comment.by)}</p>${x.comment.autor ? `<p class="pr-by small muted">${esc(x.comment.autor)}</p>` : ''}</aside>` : ''}`;
 }
 
 /**

@@ -3,6 +3,7 @@
 import { dice, FIRMEN, BRANCHEN } from './beispiele.js';
 import { richtung } from './figuren.js';
 import { MAERKTE_DOKS } from './dokumente.js';
+import { mitKontext } from '../../kontext.js';   // Kontext kx: Einstieg, Serie, Rückbezug
 
 const J = (x) => JSON.stringify(x);
 import { FORBID, ADVICE_C, FORECAST_C } from './forbid.js';
@@ -40,6 +41,11 @@ export const MAERKTE = {
         '<auftakt> [?breite:<breite>] [?best | worst:<werte>] [?bt:<branchen>] [?roh:<rohstoff>] [?kr:<krypto>] [?zins:<zins>]',
         '<auftakt> [?bt:<branchen>] [?best | worst:<werte>] [?breite:<breite>] [?kr:<krypto>] [?roh:<rohstoff>]',
         '<auftakt> [?best | worst:<werte>] [?roh:<rohstoff>] [?bt:<branchen>] [?zins:<zins>] [?kr:<krypto>]',
+        // Kontext: Einstieg aus Kalender/Wetter/Stimmung, Serie („dritter Tag in Folge“), Rückbezug auf ein Ereignis
+        { if: 'kx.serie | kx.bezug | kx.auftakt', w: 2, t: [
+          '[?kx.auftakt:<kx_auftakt> ]<auftakt> [?kx.serie:<kx_serie> ][?kx.bezug & !kx.serie:<kx_bezug> ][?best | worst:<werte>] [?breite:<breite>] [?zins:<zins>]',
+          '<auftakt> [?best | worst:<werte>] [?kx.serie:<kx_serie> ][?kx.bezug & !kx.serie:<kx_bezug> ][?bt:<branchen>] [?roh:<rohstoff>]',
+        ] },
       ],
       phasewort: [
         { if: 'ph_eroeffnung', t: ['Zum Handelsstart', 'Kurz nach der Eröffnung', 'Mit der Eröffnungsauktion', 'In den ersten Handelsminuten', 'Gleich zu Beginn des Handels', 'Nach dem Startschuss'] },
@@ -126,7 +132,7 @@ export const MAERKTE = {
       ],
       zinszus: ['das prägt Banken, Immobilien und Anleihen', 'wichtig für hoch verschuldete Firmen', 'Anleihen reagieren darauf zuerst', 'Versorger und Immobilienwerte hängen daran', 'er bestimmt, was Bargeld und Anleihen bringen'],
     },
-    beispiel(i) {
+    beispiel: mitKontext('mktBericht', (i) => {
       const d = dice(i, 'mkb');
       const fs = d.some(FIRMEN, 2);
       const bs = d.some(BRANCHEN, 2);
@@ -137,7 +143,7 @@ export const MAERKTE = {
         rohstoffe: d.some([{ name: 'Rohöl' }, { name: 'Erdgas' }, { name: 'Gold' }, { name: 'Weizen' }], d.int(0, 3)).map((x) => ({ ...x, chg: d.num(-4, 4) })),
         krypto: d.r() < 0.6 ? { name: 'WiboCoin', chg: d.num(-8, 8) } : null, leitzins: d.r() < 0.5 ? d.num(0.5, 6, 2) : null,
       };
-    },
+    }),
   },
   ...MAERKTE_DOKS,
 };

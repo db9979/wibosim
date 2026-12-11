@@ -612,7 +612,7 @@ export class Press {
 
     // ---- Kommentar (Meinung, regelbasiert nach Lage)
     const ko = this.#off('pressPaper.kommentar', { change: r2(idxChg) }, `${seed}|kom`);
-    const comment = ko ? { title: ko.title, text: ko.text, by: 'vorlage' } : paperComment(idxChg);
+    const comment = ko ? { title: ko.title, text: ko.text, by: 'vorlage', ...(ko.autor ? { autor: ko.autor } : {}) } : paperComment(idxChg);
 
     const issue = {
       id: `${g.season?.n ?? 1}-${day}`, day, season: g.season?.n ?? 1, ts: now, kind,
@@ -809,7 +809,7 @@ export class Press {
     // Ausblick auf die kommende Woche
     const items = this.#agenda(now, now + 8 * DAY_MS, 10);
     const wko = this.#off('pressPaper.wochenkommentar', { change: ch }, `${seed}|kom`);
-    const comment = wko ? { title: wko.title, text: wko.text, by: 'vorlage' } : weekComment(ch);
+    const comment = wko ? { title: wko.title, text: wko.text, by: 'vorlage', ...(wko.autor ? { autor: wko.autor } : {}) } : weekComment(ch);
     const issue = {
       ...base, index: { value: w10.value, change: w10.change }, indexLabel: 'WIBO-10 Woche',
       lead, week, indices, indicesTitle: 'Indizes im Wochenvergleich',

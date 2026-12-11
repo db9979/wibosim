@@ -14,6 +14,7 @@ import { Memory, Session, fnv, rng, stable, repeatScore, feinschliff, compile, S
 import { textIssue } from './check.js';
 import * as de from './de.js';
 import { AREAS, SHARED } from './corpus/index.js';
+import { Gedaechtnis, kontextFuer, KONTEXT_ZWECKE, stilAlts, figurById } from './kontext.js';   // Kontext (kx): Gedächtnis, Figuren, Stimmung, Lokales
 
 const TRIES = 8;
 
@@ -54,8 +55,9 @@ export class OffText {
     this.memo = new Memory(sv?.memo);
     this.count = { ...(sv?.count ?? {}) };    // Zweck → Zahl der Texte (Teil des Startwerts)
     this.st = { ...(sv?.st ?? {}) };          // Zweck → {n, rep, sim, extra, fail, issues{}, at}
+    this.kontext = new Gedaechtnis(sv?.kontext);   // Geschichte, Serien, Marotten der Figuren (kontext.js)
   }
-  snapshot() { return { v: 1, memo: this.memo.snapshot(), count: this.count, st: this.st }; }
+  snapshot() { return { v: 1, memo: this.memo.snapshot(), count: this.count, st: this.st, kontext: this.kontext.snapshot() }; }
 
   has(id) { return REGISTRY.has(id); }
 
@@ -69,9 +71,14 @@ export class OffText {
     const { def, area } = reg;
     const memo = ctx.memo === false ? null : this.memo;
     const n = this.count[id] ?? 0;
+    // Kontext (kontext.js): Marotte der Figur mit Sperrzeit wählen; Stilmarken der Alternativen nach der Figur gewichten
+    const mar = marotte(this.kontext, data?.kx, `${id}|${ctx.key ?? ''}|${ctx.day ?? ''}|${n}`);
+    if (mar) data = { ...data, kx: { ...data.kx, marotte: mar.t } };
+    const stil = data?.kx?.autor ? `${data.kx.autor.haltung}|${data.kx.autor.satz}` : '';
     const base = fnv(`${id}|${ctx.seed ?? ctx.key ?? stable(data)}|${ctx.day ?? ''}|${ctx.seed != null || !memo ? '' : n}`);
     const wk = ctx.werk === false ? null : this.werk ?? WERK;
-    const baseRule = (name) => def.rules?.[name] ?? area.regeln?.[name] ?? SHARED[name] ?? (name === 'lernbar' ? LERNBAR : undefined);
+    // Stilmarken nach der Figur gewichten (kontext.js); die Länge der Liste bleibt, Werkstatt-Bausteine hängen dahinter
+    const baseRule = (name) => stilAlts(def.rules?.[name] ?? area.regeln?.[name] ?? SHARED[name] ?? (name === 'lernbar' ? LERNBAR : undefined), stil);
     const rules = wk ? (name) => wk.rules(id, name, baseRule(name)) : baseRule;
     const tune = wk ? (site, i) => wk.tune(site, i) : null;
     const st = memo ? (this.st[id] ??= { n: 0, rep: 0, sim: 0, extra: 0, fail: 0, issues: {}, at: 0 }) : null;
@@ -115,6 +122,7 @@ export class OffText {
       try { wk?.observe?.({ id, fail: true, ctx }); } catch { /* Werkstatt darf nie stören */ }
       return null;
     }
+    if (memo && data?.kx?.autor?.id) this.kontext.figurText(data.kx.autor.id, mar && best.out.text.includes(mar.t) ? mar.i : -1);
     if (memo) {
       for (const p of best.s.picks) memo.pick(p.site, p.i, p.keep);
       memo.addSentences(id, best.rep.sents, ctx.day);
@@ -124,7 +132,7 @@ export class OffText {
       if (best.rep.maxSim >= SIMILAR) st.sim++;
       st.at = Number.isFinite(ctx.now) ? ctx.now : st.at;
     }
-    const res = { ...best.out, ...(def.ausgabe ? def.ausgabe(best.s.v) : {}), by: 'offline' };
+    const res = { ...best.out, ...(def.ausgabe ? def.ausgabe(best.s.v) : {}), ...(data?.kx?.autor ? { autor: data.kx.autor.byline } : {}), by: 'offline' };
     // Spur: gewählte Alternativen (Stelle#Index) – nicht aufzählbar, landet also nie im Spielstand oder beim Client
     Object.defineProperty(res, 'spur', { value: best.s.picks.filter((p) => !p.o).map((p) => `${p.site}#${p.i}`), enumerable: false });
     try { wk?.observe?.({ id, data, ctx, out: res, v: best.s.v, memo: !!memo }); } catch { /* Werkstatt darf nie stören */ }
@@ -145,6 +153,16 @@ export class OffText {
       neuversuche: x.extra, fehlschlag: x.fail, pruefgruende: Object.entries(x.issues ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([grund, n]) => ({ grund, n })),
     })).sort((a, b) => a.zweck.localeCompare(b.zweck));
   }
+}
+
+/** Marotte der Figur für diesen Text: etwa jeder dritte Text, nur Wendungen außerhalb der Sperrzeit ({t, i} oder null) */
+function marotte(mem, kx, seed) {
+  const f = kx?.autor ? figurById(kx.autor.id) : null;
+  if (!f?.marotten?.length || kx.marotte !== undefined) return null;
+  const h = fnv(`marotte|${seed}`);
+  if (h % 100 >= 35) return null;
+  const i = mem.marotteFrei(f, h >>> 8);
+  return i < 0 ? null : { t: f.marotten[i], i };
 }
 
 function note(st, issue) {
@@ -178,7 +196,14 @@ export const shared = new OffText();
 export function offRender(g, id, data, ctx = {}) {
   try {
     const ot = g?.offtext ?? shared;
-    return ot.render(id, data, { day: g?.day, now: g?.clock?.now?.() ?? undefined, tz: g?.cfg?.timezone, ...ctx });
+    const c = { day: g?.day, now: g?.clock?.now?.() ?? undefined, tz: g?.cfg?.timezone, ...ctx };
+    // Kontext (kontext.js) in die Daten mischen – nur für Zwecke mit Kontext und nur, wenn die Daten keinen mitbringen
+    if (KONTEXT_ZWECKE[id] && data?.kx === undefined) {
+      let kx = null;
+      try { kx = kontextFuer(g, g?.offtext?.kontext ?? null, id, data, c); } catch (e) { console.warn('[offtext/kontext]', id, e.message); }
+      if (kx) data = { ...data, kx };
+    }
+    return ot.render(id, data, c);
   } catch (e) {
     console.warn('[offtext]', id, e.message);
     return null;

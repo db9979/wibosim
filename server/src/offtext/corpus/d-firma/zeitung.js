@@ -4,6 +4,7 @@
 import { firmaN, branche, sektorName } from './branchen.js';
 import { dice, firmName, personName, mio, SEKTOREN } from './beispiele.js';
 import { ADVICE } from './gemeinsam.js';
+import { mitKontext } from '../../kontext.js';   // Kontext kx: laufende Fäden, Rückbezüge, Regionalzeitungen
 
 const facts = (d) => JSON.stringify(d);
 /** Meilensteine (firmrules MILESTONES, nach Bezeichnung) → eigener Satz statt des Standardtexts */
@@ -27,7 +28,12 @@ export const ZEITUNG = {
         quelle: h.pick(['aus Firmenkreisen', 'nach Angaben der Firma', 'laut Mitteilung', 'wie die Firma bestätigte'], 'quelle') };
     },
     rules: {
-      text: ['<a_{k}>'],
+      text: [
+        '<a_{k}>',
+        // Kontext: laufender Faden bzw. Rückbezug zur eigenen Firma, sonst gelegentlich die Stimme einer Regionalzeitung
+        { if: 'kx.faden | kx.bezug | kx.lokal.zeitung', t: '<a_{k}> [?kx.faden:<kx_faden>][?kx.bezug & !kx.faden:<kx_bezug>][?kx.lokal.zeitung & !kx.faden & !kx.bezug:<kx_zeitung_firma>]' },
+      ],
+      kx_zeitung_firma: ['{kx.lokal.zeitung.nom|cap} [kommentiert|schreibt|meint] [zur Nachricht von|mit Blick auf|über] {f|akk}: „<kx_schlagzeile>“.', '{kx.lokal.zeitung.im|cap} [steht zu|liest man über] {f|akk}: „<kx_schlagzeile>“.'],
       neutral: ['[Die Redaktion|Die Börsenzeitung] gibt die Angaben {f|gen} ohne eigene Bewertung wieder.', 'Eine Bewertung der Aktie {f|gen} ist damit nicht verbunden[ – die Redaktion berichtet nur|].', 'Was das für das Geschäft {f|gen} bedeutet, [lässt sich noch nicht beziffern|wird sich erst zeigen|bleibt abzuwarten].', '[In der Branche {sektor}|Bei {kunden}] wird die Nachricht [aufmerksam|genau|mit Interesse] verfolgt[ – eine Bewertung der Aktie ist damit nicht verbunden|].'],
       a_meilenstein: [
         '{f|nom} (Branche {sektor}) hat einen Meilenstein erreicht: {label}. <ms_{ms}> [Für das Firmenporträt gibt es dafür ein Abzeichen|Im Firmenporträt steht dafür jetzt ein Abzeichen][ – ein Erfolg, auf den man {ort} stolz ist|].',
@@ -92,7 +98,7 @@ export const ZEITUNG = {
       ],
       a_sonst: ['[?hatTitle:{f|nom}: {title}. ]{meldung} <neutral>', '[Aus der Branche {sektor}|Neues von {f|dat}]: {meldung} <neutral>'],
     },
-    beispiel(i) {
+    beispiel: mitKontext('firmzeitung', (i) => {
       const d = dice(i, 'zeit');
       const kind = d.one(ARTEN);
       const firma = firmName(d);
@@ -108,6 +114,6 @@ export const ZEITUNG = {
       if (kind === 'ausland') { const c = d.one([['Nordmark', 'Nordmark-Krone', 'reifer Markt im Norden, stabile Krone, wenig Zollstreit'], ['Valdoria', 'Valdorischer Gulden', 'großer Binnenmarkt im Westen, Gulden schwankt wenig'], ['Ostravien', 'Ostravischer Taler', 'schnell wachsend im Osten, Taler schwankt kräftig, Zollrisiko'], ['Südmeer-Inseln', 'Südmeer-Dollar', 'kleiner, sehr dynamischer Inselmarkt']]); return { ...base, text: `${firma} tritt in den Markt ${c[0]} ein (${c[2]}). Bis das Geschäft dort voll läuft, vergehen zwei Quartale; der Kurs der Währung ${c[1]} verschiebt den Auslandsgewinn.`, land: c[0], waehrung: c[1], beschreibung: c[2] }; }
       const preis = mio(d.int(2, 40) * 1e6), tochter = d.one(['Kesselbach Service', 'Talheim Wartung', 'Nordhafen Logistik', 'Oberwald Energiedienste', 'Mittelland Prüftechnik']), kaeufer = d.one(['Beteiligungshaus Overbeck', 'Kontorgruppe Haberland', 'Industrieholding Fernstedt', 'Mittelstandsfonds Talheim']);
       return { ...base, text: `${firma} trennt sich von der Tochter ${tochter}. Käufer ist ${kaeufer}; der Preis von ${preis} fließt in die Firmenkasse.`, preis, tochter, kaeufer };
-    },
+    }),
   },
 };

@@ -5,6 +5,7 @@
 import { person } from '../gemeinsam/index.js';
 import { dice, FIRMEN, BRANCHEN, HAEUSER } from './beispiele.js';
 import { FORBID } from './forbid.js';
+import { mitKontext } from '../../kontext.js';   // Kontext kx: Notenbank-Beobachter, Rohstoffreporter, Rückbezüge
 
 const J = (x) => JSON.stringify(x);
 const pct = (x, d = 1) => `${Number(x).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d })} %`;
@@ -122,7 +123,12 @@ export const MAERKTE_DOKS = {
         '<danke> <stimmen>; [den Ausschlag gaben|entscheidend waren|maßgeblich waren|am Ende zählten|den Kurs bestimmten] <grundlage>[?ueberrascht:, nicht die Erwartungen an den Märkten].',
         '<stimmen>, <sagtsie>; [den Ausschlag gaben|entscheidend waren|maßgeblich waren|am Ende zählten|gewogen haben vor allem] [für uns|im Rat|am Ende|bei {leitzins}] <grundlage>[?ueberrascht: – nicht die Wetten am Markt].',
       ],
-      frage2: ['{j2.name} ({j2.medium}) – <frageEin>: [Was bedeutet|Was heißt|Was ändert] [die Entscheidung|der heutige Beschluss|das|der Schritt] [konkret|ganz praktisch|im Alltag] für [Sparer und Kreditnehmer|Haushalte mit Ersparnissen oder Krediten|Menschen mit Sparbuch oder Kredit]?', '[Hier vorn|Ja, bitte|Hier in der Mitte|Am Fenster]: {j2.name}, {j2.medium} – [viele Zuschauer|unsere Hörer|unsere Leser|viele Menschen] [fragen sich|wollen wissen|möchten wissen], was [der Beschluss|die Entscheidung|der Schritt] für [Sparer und Kreditnehmer|Ersparnisse und Kredite|ihr Erspartes und ihre Kredite] bedeutet.'],
+      frage2: [
+        // Kontext: die Notenbank-Beobachterin bzw. der -Reporter der Schlussglocke fragt, gern mit Rückbezug auf die letzte Entscheidung
+        { if: 'kx.autor & kx.bezug', w: 3, t: ['{kx.autor.name}, Die Schlussglocke: [Noch einmal zurück zu|Mit Blick auf das Echo nach] {kx.bezug.dat} {kx.bezug.wann} – [was bedeutet|was heißt] [der heutige Beschluss|die heutige Entscheidung] [konkret|ganz praktisch] für [Sparer und Kreditnehmer|Haushalte mit Ersparnissen oder Krediten]?'] },
+        { if: 'kx.autor & !kx.bezug', w: 1, t: ['[Hier vorn|Am Fenster|In der zweiten Reihe]: {kx.autor.name}, Die Schlussglocke – [@ironisch Sie werden die Frage ahnen|@trocken eine kurze Frage|eine Frage aus Sicht der Leser]: [Was bedeutet|Was ändert] [der Beschluss|die Entscheidung] für [Sparer und Kreditnehmer|Ersparnisse und Kredite]?'] },
+        '{j2.name} ({j2.medium}) – <frageEin>: [Was bedeutet|Was heißt|Was ändert] [die Entscheidung|der heutige Beschluss|das|der Schritt] [konkret|ganz praktisch|im Alltag] für [Sparer und Kreditnehmer|Haushalte mit Ersparnissen oder Krediten|Menschen mit Sparbuch oder Kredit]?', '[Hier vorn|Ja, bitte|Hier in der Mitte|Am Fenster]: {j2.name}, {j2.medium} – [viele Zuschauer|unsere Hörer|unsere Leser|viele Menschen] [fragen sich|wollen wissen|möchten wissen], was [der Beschluss|die Entscheidung|der Schritt] für [Sparer und Kreditnehmer|Ersparnisse und Kredite|ihr Erspartes und ihre Kredite] bedeutet.',
+      ],
       kredit: ['Neue Kredite werden', 'Darlehen werden', 'Neue Darlehen werden', 'Frisches Geld von der Bank wird', 'Baukredite werden'],
       spar: ['Ersparnisse bringen', 'das Ersparte bringt', 'Spareinlagen bringen', 'Guthaben bringen', 'Tagesgeld und Sparbuch bringen'],
       antwort2: [
@@ -136,7 +142,7 @@ export const MAERKTE_DOKS = {
         { if: '!alHoch', t: ['Die Arbeitslosigkeit liegt bei {arbeitslosigkeit}, der Arbeitsmarkt ist [robust|stabil|in guter Verfassung|aufnahmefähig] – [und|doch] <auftrag>, und <festlegen>.', '[Mit|Bei] {arbeitslosigkeit} Arbeitslosigkeit [steht der Arbeitsmarkt solide da|ist der Arbeitsmarkt stabil|gibt es wenig Grund zur Sorge], <sagtsie>; <auftrag>, und <festlegen>.'] },
       ],
     },
-    beispiel(i) {
+    beispiel: mitKontext('mktZentralbank', (i) => {
       const d = dice(i, 'cb');
       const dec = d.one([-0.5, -0.25, 0, 0, 0.25, 0.5]); const rate = d.num(0.5, 6, 2); const exp = d.one([dec, dec, 0, 0.25, -0.25]);
       const n = 7; const mehr = d.int(0, 2); const weniger = d.int(0, 2 - mehr); const infl = d.num(0, 7); const gdp = d.num(-2, 4);
@@ -147,7 +153,7 @@ export const MAERKTE_DOKS = {
         ratsmitglieder: n, stimmenFuerEntscheidung: n - mehr - weniger, wolltenMehr: mehr, wolltenWeniger: weniger,
         dec, inflLage: lage(infl, 2), gdpLage: lage(gdp, 1.5), alHoch: d.r() < 0.4,
       };
-    },
+    }),
   },
 
   // ==================================================================== Protokoll der Zinssitzung (3 Abschnitte)
@@ -191,7 +197,7 @@ export const MAERKTE_DOKS = {
       ],
     },
     beispiel(i) {
-      const b = MAERKTE_DOKS.mktZentralbank.beispiel(i + 7000);
+      const { kx, ...b } = MAERKTE_DOKS.mktZentralbank.beispiel(i + 7000);   // ohne Kontext der Pressekonferenz
       const d = dice(i, 'min');
       const n = d.one([-1, 0, 1]);
       return { ...b, erwartungNaechsteSitzung: `${n > 0 ? '+' : n < 0 ? '−' : '±'}${Math.abs(n * 25)} Basispunkte`, lean: n };
@@ -386,7 +392,11 @@ export const MAERKTE_DOKS = {
     },
     rules: {
       ...DOKREGELN,
-      text: ['<ueberblick>\n\n<energie>[?ow:\n\n<oelweizen>][?coin:\n\n<coinsatz>]'],
+      text: [
+        '<ueberblick>\n\n<energie>[?ow:\n\n<oelweizen>][?coin:\n\n<coinsatz>]',
+        // Kontext: Rückbezug auf Energiemeldungen, Haltung und Bildwelt des Rohstoffreporters
+        { if: 'kx.autor | kx.bezug', w: 2, t: '<ueberblick>[?kx.bezug: <kx_bezug>]\n\n<energie>[?ow:\n\n<oelweizen>][?coin:\n\n<coinsatz>][?kx.autor:\n\n<kx_haltung>]' },
+      ],
       ueberblick: [
         { if: 'top', t: ['Die [stärkste|größte|auffälligste] Bewegung <woche> zeigte {top.name}: {top.woche} auf {top.preis}[?news:; [für Gesprächsstoff sorgte|Gesprächsthema war|viel diskutiert wurde|auf dem Parkett sprach man über|Händler beschäftigte] [<woche>|vor allem|außerdem] die Meldung {news|zitat}].', '[Am meisten bewegte sich|Herausragend war|Im Mittelpunkt stand|Vorn im Bericht steht] <woche> {top.name} mit {top.woche}, <zuletzt> [bei|zu] {top.preis}[?news: – [Gesprächsthema war|viel diskutiert wurde|für Gesprächsstoff sorgte|Händler beschäftigte] [<woche>|vor allem|außerdem] die Meldung {news|zitat}].', '[Wer auf die Rohstoffe schaut, sieht vor allem {top.name}|Beim Blick auf die Rohstoffe fällt sofort {top.name} auf|Auf dem Rohstoffzettel sticht {top.name} heraus|Wer den Rohstoffzettel liest, bemerkt zuerst {top.name}]: {top.woche} <woche>, Schluss bei {top.preis}[?news:; [daneben beschäftigte die Händler|hinzu kam|für Gesprächsstoff sorgte] [<woche>|vor allem|außerdem] die Meldung {news|zitat}].'] },
         { if: '!top', t: ['[Eine [ruhige|unaufgeregte|ereignisarme|stille] Woche an den Rohstoffmärkten|An den Rohstoffmärkten war es <woche> [ruhig|still|unaufgeregt]][; große Ausschläge blieben aus|; nennenswerte Bewegungen fehlten|, <rohZus>|].'] },
@@ -420,7 +430,7 @@ export const MAERKTE_DOKS = {
         '[Beim WiboCoin|Im Kryptohandel|Bei der Kryptowährung WiboCoin] [ging es|lief es] [?coin.up:[nach oben|aufwärts|bergauf]][?coin.down:[nach unten|abwärts|bergab]][?coin.flat:[seitwärts|kaum voran|ruhig]]: {coin.woche} <woche>, <zuletzt> {coin.preis}[ – <rohZus>|][, auch nachts und am Wochenende|].',
       ],
     },
-    beispiel(i) {
+    beispiel: mitKontext('mktRohstoffe', (i) => {
       const d = dice(i, 'com'); const out = { chg: {} };
       for (const [s, name] of [['OEL', 'Rohöl'], ['GAS', 'Erdgas'], ['WEIZ', 'Weizen'], ['WIBC', 'WiboCoin']]) {
         if (d.r() < 0.25) continue;
@@ -429,7 +439,7 @@ export const MAERKTE_DOKS = {
       if (d.r() < 0.7) out.strom = { energieindex: pct(d.num(60, 140)).replace(' %', ''), lage: d.one(['entspannt', 'angespannt', 'normal']), ...(d.r() < 0.6 ? { strompreis: `${pct(d.num(40, 300)).replace(' %', '')} €/MWh` } : {}) };
       if (d.r() < 0.4) out.meldungen = [d.one(['Wartungsarbeiten an der Pipeline Nordhafen', 'gute Ernteaussichten im Süden', 'ein Kälteeinbruch zum Wochenende'])];
       return out;
-    },
+    }),
   },
 
   // ==================================================================== Bescheid der Börsenaufsicht (3 Abschnitte)

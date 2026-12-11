@@ -1,6 +1,7 @@
 // Gemeinsame Bausteine aller Gebiete: Namen und Orte (namen.js), dazu Regeln, die überall passen.
 // Regeln hier nur ergänzen, nie umbenennen (andere Gebiete verweisen darauf).
 import { VORNAMEN_W, VORNAMEN_M, NACHNAMEN, STAEDTE, DOERFER, VIERTEL, ORTE } from './namen.js';
+import { KONTEXT_REGELN } from './kontext-regeln.js';   // Kontext (kx): Einstiege, Serien, Rückbezüge, Figuren, Lokales, Persönliches
 
 export { VORNAMEN_W, VORNAMEN_M, NACHNAMEN, STAEDTE, DOERFER, VIERTEL, ORTE };
 
@@ -18,6 +19,7 @@ export function person(h, key = 'p', o = {}) {
 
 export default {
   regeln: {
+    ...KONTEXT_REGELN,
     /** Anschluss an den vorigen Satz */
     zudem: ['Zudem', 'Außerdem', 'Hinzu kommt:', 'Dazu kommt:', 'Daneben', 'Gleichzeitig', 'Zugleich', 'Überdies'],
     /** Gegensatz */

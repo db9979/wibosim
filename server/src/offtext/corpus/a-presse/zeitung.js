@@ -4,6 +4,7 @@
 import { firmaVars, sp, ap, pk, e2 } from './bausteine.js';
 import { wuerfel, firmaBsp } from './beispiele.js';
 import { COMPANIES, SECTORS } from '../../../world.js';
+import { mitKontext } from '../../kontext.js';   // Kontext kx: Figur, Stimmung, Serien, Rückbezüge (gemeinsam/kontext-regeln.js)
 
 const facts = (d, v) => `${JSON.stringify(d)} ${JSON.stringify(v.fx ?? {})} WIBO-10`;
 const SEK = Object.keys(SECTORS);
@@ -72,6 +73,8 @@ export const ZEITUNG = {
         '<was> <kurs>',
         '<kurs_vorn> <was>',
         '<was> [?55:<dazu>] <kurs>',
+        // laufender Faden bzw. Rückbezug auf eine frühere Meldung zur Firma (kx)
+        { if: 'kx.faden | kx.bezug', w: 2, t: ['<was> <kurs> [?kx.faden:<kx_faden>][?!kx.faden:<kx_bezug>]', '<was> [?kx.faden:<kx_faden>][?!kx.faden:<kx_bezug>] <kurs>'] },
       ],
       // ---- was ist passiert (nach Art und Tendenz)
       was: [
@@ -173,13 +176,13 @@ export const ZEITUNG = {
         { if: 'stark', t: ['[So viel Bewegung|Ein solcher Ausschlag|Eine Bewegung dieser Größe] [ist bei {k} selten|sieht man bei {k} nicht jeden Tag|zeigt, wie überrascht der Markt ist].'] },
       ],
     },
-    beispiel(i) {
+    beispiel: mitKontext('pressNews', (i) => {
       const d = wuerfel(i, 'news');
       const f = firmaBsp(d);
       const art = d.one(ARTEN);
       return { meldung: `${f.name}: Meldung ${i}`, quelle: 'Unternehmensmeldung', firma: f.name, kuerzel: f.symbol, sektor: f.sector, branche: f.branche,
         kurs: d.num(4, 380), heute: d.num(-8, 8), tendenz: d.one([-0.6, -0.3, 0, 0.1, 0.3, 0.7]), art, beteiligt: art === 'fusion' && d.chance(0.7) ? [d.one(COMPANIES).name] : [] };
-    },
+    }),
   },
 
   // ==================================================================== Aufmacher: Markt
@@ -277,6 +280,11 @@ export const ZEITUNG = {
         { if: 'up & !down', t: '<idx_breite> <spitze>[?zinsDa:<zins_anh>].' },
         { if: '!up & down', t: '<idx_breite> <ende>[?zinsDa:<zins_anh>].' },
         { if: '!up & !down', t: '<idx_breite> [?zinsDa:<zins_satz>]' },
+        // Kontext: Einstieg (Kalender, Wetter, Stimmung), Serie, Rückbezug – optional, je höchstens einer
+        { if: 'kx.auftakt & up & down', w: 1.5, t: '<kx_auftakt> <idx_breite> <namen>.' },
+        { if: 'kx.serie & up & down', w: 2, t: ['<idx_breite> <kx_serie> <namen>.', '<namen>. <idx_breite> <kx_serie>'] },
+        { if: 'kx.bezug & !kx.serie', w: 1.5, t: '<idx_breite> <kx_bezug>[?zinsDa: <zins_satz>]' },
+        { if: 'kx.autor & up & down', w: 1, t: '<idx_breite> <namen>. <kx_haltung>' },
       ],
       namen: [
         '<spitze>, <ende>',
@@ -289,12 +297,12 @@ export const ZEITUNG = {
       zins_anh: ['; der Leitzins der Zentralbank liegt bei {fx.z}', '; [im Hintergrund|als Rahmen|unverändert] [gilt|steht] der Leitzins bei {fx.z}', ' – der Leitzins [liegt|steht] [weiterhin|derzeit|unverändert] bei {fx.z}'],
       zins_satz: ['Der Leitzins der Zentralbank liegt bei {fx.z}.', 'Die Zentralbank hält den Leitzins [derzeit|weiterhin|aktuell] bei {fx.z}.'],
     },
-    beispiel(i) {
+    beispiel: mitKontext('pressPaper.markt', (i) => {
       const d = wuerfel(i, 'mkt');
       const [a, b] = d.some(COMPANIES, 2);
       return { wibo: { value: d.num(800, 2400), change: aenderung(d) }, breite: { up: d.int(2, 50), down: d.int(2, 50) }, up: { name: a.name, change: d.num(0.2, 12) },
         down: d.chance(0.9) ? { name: b.name, change: -d.num(0.2, 12) } : null, zins: d.chance(0.7) ? d.num(0.5, 6) : null };
-    },
+    }),
   },
 
   // ==================================================================== Kommentar der Redaktion (Tag)
@@ -309,7 +317,12 @@ export const ZEITUNG = {
         { if: 'mood=="tief"', t: ['Kühlen Kopf bewahren', 'Kein Grund zur Panik', 'Ein schlechter Tag ist kein Urteil', 'Durchatmen statt verkaufen', 'Die Nerven behalten', 'Rote Tage gehören dazu', 'Ruhe ist ein guter Ratgeber', 'Nach dem Schreck'] },
         { if: 'mood=="ruhig"', t: ['Die Stunde der Geduldigen', 'Ruhe als Chance', 'Zeit für einen Blick ins Depot', 'Wenn nichts passiert, passiert viel', 'Lob der Langeweile', 'Stille Tage, kluge Fragen', 'Die Kunst des Abwartens', 'Ein Tag zum Nachrechnen'] },
       ],
-      text: ['<k1> <k2>', '<k2> <k1>'],
+      text: [
+        '<k1> <k2>', '<k2> <k1>',
+        // Kontext: Kolumnist mit eigener Haltung und Bildwelt, Einstieg aus Kalender/Wetter, Rückbezug, Serie
+        { if: 'kx.autor', w: 2, t: ['<k1> <kx_haltung>', '[?kx.auftakt:<kx_auftakt> ]<k1> <kx_haltung>', '<k1> [?kx.bezug:<kx_bezug> ][?kx.serie & !kx.bezug:<kx_serie> ]<kx_haltung>'] },
+        { if: 'kx.faden & !kx.autor', t: '<k1> <kx_faden> <k2>' },
+      ],
       k1: ['[?50:[Zum Tag|Der Blick aufs Parkett|Kurz gesagt|Die Lage|Zur Börse|Am Abend|Der Tag in einem Satz]: ]<tag> – <mahnung>.', '<tag>; <mahnung>.'],
       k2: [
         { if: 'mood!="ruhig"', t: ['[Konkret|Deshalb|Darum|Ganz praktisch|Nüchtern betrachtet|Unser Rat|Die Lehre des Tages]: <rat>, <rat2>.', '<rat> – <rat2>, [so viel ist sicher|das gilt immer|auch wenn es banal klingt|wie die Erfahrung zeigt].'] },
@@ -336,7 +349,7 @@ export const ZEITUNG = {
         { if: 'mood=="ruhig"', t: ['[wer das beantwortet, ist für den nächsten unruhigen Tag gerüstet|an ruhigen Tagen findet man die Antwort leichter|die Antwort kostet nur ein paar Minuten]', '[denn|und] [die nächste große Bewegung|der nächste unruhige Tag] kommt [bestimmt|früher oder später|ohne Vorwarnung]', '[besser jetzt nachdenken als später hektisch handeln|lieber heute prüfen als im nächsten Sturm|klüger jetzt als in der nächsten Hektik]'] },
       ],
     },
-    beispiel(i) { const d = wuerfel(i, 'kom'); return { change: d.one([d.num(-3, -1), d.num(-0.99, 0.99), d.num(1, 3)]) }; },
+    beispiel: mitKontext('pressPaper.kommentar', (i) => { const d = wuerfel(i, 'kom'); return { change: d.one([d.num(-3, -1), d.num(-0.99, 0.99), d.num(1, 3)]) }; }),
   },
 
   // ==================================================================== Wochenkommentar
@@ -351,7 +364,10 @@ export const ZEITUNG = {
         { if: 'mood=="tief"', t: ['Eine schlechte Woche ist kein Urteil', 'Durchatmen am Wochenende', 'Die Woche, die man abhaken darf', 'Nach dem Sturm kommt der Montag', 'Rückschlag mit Lehrwert', 'Fünf schwere Tage'] },
         { if: 'mood=="ruhig"', t: ['Wochen ohne Richtung haben ihren Wert', 'Seitwärts ist auch eine Richtung', 'Die Woche der Geduldigen', 'Ruhige Woche, klare Gedanken', 'Wenig Bewegung, viel Zeit', 'Fünf Tage Atempause'] },
       ],
-      text: ['<w1> <w2>', '<w2> <w1>'],
+      text: [
+        '<w1> <w2>', '<w2> <w1>',
+        { if: 'kx.autor', w: 2, t: ['<w1> <kx_haltung>', '[?kx.auftakt:<kx_auftakt> ]<w1> <kx_haltung>', '<w1> [?kx.faden:<kx_faden> ]<kx_haltung>'] },
+      ],
       w1: ['[?60:[Fünf Tage, eine Bilanz|Zur Woche|Der Blick zurück|Rückblick am Freitag|Zum Wochenschluss|Die Woche in einem Satz|Freitagabend in Wiborien]: ]<woche> – <wende>.', '<woche>; <wende>.'],
       w2: ['[Für das Wochenende heißt das|Was jetzt hilft|Unser Rat zum Wochenende|Ganz praktisch|Die Lehre der Woche|Was bleibt|Fürs Wochenende]: <tun>, <tun2>.', '<tun> – <tun2>, [so viel ist sicher|das gilt jede Woche|auch wenn es banal klingt|wie die Erfahrung zeigt|daran ändert auch diese Woche nichts].'],
       woche: [
@@ -375,7 +391,7 @@ export const ZEITUNG = {
         { if: 'mood=="ruhig"', t: ['[denn|und] [die nächste Woche|der Montag] [kann ganz anders aussehen|bringt vielleicht mehr Bewegung]', '[bevor|ehe] [die Kurse wieder Tempo aufnehmen|es wieder lebhafter wird|der nächste Ausschlag kommt]', '[doch|aber] [Langeweile|Ruhe] [ist kein Grund zur Untätigkeit|lässt sich gut nutzen]'] },
       ],
     },
-    beispiel(i) { const d = wuerfel(i, 'wkom'); return { change: d.one([d.num(-5, -2), d.num(-1.99, 1.99), d.num(2, 5)]) }; },
+    beispiel: mitKontext('pressPaper.wochenkommentar', (i) => { const d = wuerfel(i, 'wkom'); return { change: d.one([d.num(-5, -2), d.num(-1.99, 1.99), d.num(2, 5)]) }; }),
   },
 
   // ==================================================================== Wochenendausgabe: Aufmacher

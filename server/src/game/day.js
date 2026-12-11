@@ -164,6 +164,7 @@ function closeDayRest(g, now) {
     if (p.banned) continue;
     try { for (const id of checkAchievements(p, g.equity(p), g.cfg.startCash, { atClose: true })) g.unlock(p, id); } catch (e) { console.warn('[erfolge]', e.message); }
   }
+  try { g.offtext?.kontext?.tagesschluss(g); } catch (e) { console.warn('[offtext/kontext]', e.message); }   // nur beobachten: Index, Serien, Ereignisse (offtext/kontext.js)
   g.prog.dayClose();
   try { g.review.dayClose(); } catch (e) { console.warn('[saisonrückblick]', e.message); }
   try { g.career?.dayClose(); } catch (e) { console.warn('[karriere]', e.message); }   // Hinweis vor Saisonende (career.js)
