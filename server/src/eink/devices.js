@@ -1914,7 +1914,6 @@ export class Devices {
     mark(`n:${x.id}`);
     let id = null;
     if (x.cat === 'alert') id = pick('kurse', 'gross');
-    else if (x.cat === 'orders') id = pages.find((y) => /^depot/.test(y)) ?? pick('markt');
     id ??= pick(NOTE_PAGE);
     return id ? { id, sym: typeof x.sym === 'string' ? x.sym : null } : null;
   }

@@ -1796,7 +1796,7 @@ export const MANUAL = [
       ] },
       { h: 'Urkunde', text: 'Nach einem Stufenaufstieg oder am Saisonende zeigt das Gerät beim nächsten Abruf einmal eine <b>Urkunde</b> statt der Seite: Rahmen, dein Name, die neue Stufe oder dein Saisonplatz und das Datum. Danach geht es normal weiter.', tip: 'Abschalten unter Einstellungen → Infomonitor → Anzeige &amp; Takt → Anzeige.' },
       { h: 'Benachrichtigungen', text: 'Ist ein Gerät gekoppelt, gibt es unter Einstellungen → Benachrichtigungen die Spalte <b>Infomonitor</b>. Ohne Gerät ist sie ausgegraut.', defs: [
-        ['Ab Werk an', 'ausgeführte Orders, Margin, Kursalarme, Ad-hoc-Meldungen deiner Werte, Hebelprodukte, Fristen deiner Firma, Börsenaufsicht und Nachrichten der Spielleitung'],
+        ['Ab Werk an', 'Margin, Kursalarme, Ad-hoc-Meldungen deiner Werte, Hebelprodukte, Fristen deiner Firma, Börsenaufsicht und Nachrichten der Spielleitung'],
         ['Ab Werk aus', 'Kleinkram wie Zeitung, Erfolge oder Clan'],
       ], list: [
         'Die Meldungen der letzten 24 Stunden stehen auf der zuschaltbaren Seite <b>Benachrichtigungen</b>. Ein Band über den anderen Seiten gibt es nicht.',

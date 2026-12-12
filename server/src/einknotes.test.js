@@ -44,13 +44,14 @@ test('Weg Infomonitor: Vorgaben, Pflichtmeldungen einzeln wählbar, alte Einstel
   assert.ok(NOTIF_CHANNELS.some((c) => c.k === 'eink' && c.label === 'Infomonitor'));
   const d = defaultPrefs();
   assert.equal(d.v, PREFS_V);
-  for (const k of ['alert', 'firmdue', 'orders', 'margin', 'adhoc', 'regulator', 'admin', 'deriv']) assert.equal(d.c[k].eink, true, `${k} an`);
+  for (const k of ['alert', 'firmdue', 'margin', 'adhoc', 'regulator', 'admin', 'deriv']) assert.equal(d.c[k].eink, true, `${k} an`);
   for (const k of ['corporate', 'interview', 'paper', 'battle', 'clan', 'politics', 'weekletter', 'coach', 'achievement', 'social', 'season']) assert.equal(d.c[k].eink, false, `${k} aus`);
   assert.equal(d.c.dm.eink, undefined, 'private Nachrichten nie auf dem Display');
   // Pflichtmeldungen bleiben Pflicht: alle anderen Wege wie bisher, nur eink nach Wahl
   assert.equal(kindCat('margin'), null);
   assert.equal(einkCat('margin'), 'margin');
-  assert.equal(einkCat('order'), 'orders');
+  assert.equal(einkCat('order'), null, 'Orders nie auf dem Infomonitor (seit 0.150.2)');
+  assert.equal(d.c.orders, undefined);
   const off = normPrefs({ v: PREFS_V, c: { margin: { eink: false } } });
   assert.deepEqual([route(off, 'margin').inbox, route(off, 'margin').push, route(off, 'margin').eink], [true, true, false]);
   assert.equal(route(d, 'margin').eink, true);
@@ -92,20 +93,15 @@ test('Sammeln: nur mit Gerät, begrenzt auf 20 Meldungen und 24 h, Teilausführu
   assert.equal(mit.einkNotes[0].title, 'Aktiensplit 1:4');
   assert.equal(mit.einkNotes[0].ref, undefined);
 
-  // ausgeführte Orders: Teilausführungen kurz hintereinander werden eine Meldung
+  // ausgeführte Orders kommen nicht aufs Gerät (seit 0.150.2), alte Order-Meldungen werden nicht mehr gezeigt
   const sym = [...g.stocks.keys()][0];
-  g.sendTo(mit.id, { type: 'fill', side: 'buy', symbol: sym, qty: 30, price: 10, account: 'main', before: 0 });
-  g.sendTo(mit.id, { type: 'fill', side: 'buy', symbol: sym, qty: 70, price: 11, account: 'main', before: 30 });
-  assert.equal(mit.einkNotes[0].cat, 'orders');
-  assert.equal(mit.einkNotes[0].title, `Kauf ausgeführt: 100 × ${sym}`);
-  assert.match(mit.einkNotes[0].text, /im Schnitt zu 10,70 €/);
-  g.sendTo(ohne.id, { type: 'fill', side: 'buy', symbol: sym, qty: 1, price: 1 });
-  assert.equal(ohne.einkNotes, undefined);
-  await g.updateProfile(mit, { notifyPrefs: { v: PREFS_V, c: { orders: { eink: false } } } });
   const n0 = mit.einkNotes.length;
-  g.sendTo(mit.id, { type: 'fill', side: 'sell', symbol: sym, qty: 5, price: 12, account: 'main', before: 100 });
-  assert.equal(mit.einkNotes.length, n0, 'abgewählt: nichts');
-  await g.updateProfile(mit, { notifyPrefs: { v: PREFS_V } });
+  g.sendTo(mit.id, { type: 'fill', side: 'buy', symbol: sym, qty: 30, price: 10, account: 'main', before: 0 });
+  g.notify(mit.id, { kind: 'order', title: `Kauf ausgeführt: 30 × ${sym}`, text: 'x' });
+  assert.equal(mit.einkNotes.length, n0, 'keine Order-Meldung');
+  mit.einkNotes.unshift({ id: 'alt1', ts: Date.now(), cat: 'orders', title: 'Kauf ausgeführt: 1 × X', text: '', shown: null, urgent: true });
+  assert.ok(!noteState(mit).live.some((x) => x.cat === 'orders'), 'alte Order-Meldung ausgeblendet');
+  mit.einkNotes.shift();
 
   // Ad-hoc-Meldung zu einem Wert im Depot
   mit.positions[sym] = { qty: 10, avg: 10 };

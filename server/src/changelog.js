@@ -2,6 +2,10 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.150.2', date: '2026-12-12', title: 'Infomonitor ohne Order-Meldungen', items: [
+    { type: 'besser', text: 'Ausgeführte, gelöschte oder angepasste Orders erscheinen nicht mehr als eigene Seite auf dem Infomonitor. Bereits gesammelte Order-Meldungen werden dort ausgeblendet.' },
+    { type: 'besser', text: 'In den Benachrichtigungs-Einstellungen fällt die Zeile „Orders“ für den Infomonitor weg. Offene Orders, Margin und Knock-out-Abstand zeigt weiterhin die zuschaltbare Seite „Orders & Risiko“.' },
+  ] },
   { version: '0.150.1', date: '2026-12-12', title: 'Geschwungene Straßen auf der Karte', items: [
     { type: 'besser', text: 'Straßen und Feldwege auf der Karte von Wiborien verlaufen jetzt in natürlichen Bögen und Kurven statt als gerade Linien.' },
   ] },

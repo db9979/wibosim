@@ -546,8 +546,9 @@ dem Infomonitor aus; sonst gilt die Vorgabe.
 
 Sammeln (`server/src/eink/notes.js`): nur solange ein Gerät gekoppelt ist, am Spieler (`einkNotes`, im Diagnose-Export als
 personenbezogen ausgenommen), höchstens 20 Meldungen, keine älter als 24 Stunden. Quellen: `social.notify` (alle Meldungen mit
-Weg `eink`), die Live-Nachricht `fill` (ausgeführte Orders; Teilausführungen derselben Order innerhalb von 3 Minuten werden eine
-Meldung mit Durchschnittskurs) und Ad-hoc-Meldungen der Spielwelt zu Werten im Depot bzw. der eigenen Firma (`addNews`).
+Weg `eink`) und Ad-hoc-Meldungen der Spielwelt zu Werten im Depot bzw. der eigenen Firma (`addNews`). Orders (ausgeführt,
+gelöscht, angepasst) kommen seit 0.150.2 nicht mehr als Meldung aufs Gerät (`FILL_NOTES = false`, keine Kategorie `orders` mehr
+in `EINK_SYS_CATS`); ältere Order-Meldungen blendet `noteState` aus. Ausgeführte Orders des Tages stehen auf „Orders & Risiko“.
 
 Anzeige: Ein Band über den Seiten gibt es seit 0.133.1 nicht mehr (nur noch die kurze Bestätigung einer Aktion per Taste).
 Eilige Meldungen schiebt der Server einmal als Seite „Benachrichtigungen“ ein (siehe oben, `noteAuto`). Offen ist eine Meldung, bis das Gerät sie 15 Minuten lang gezeigt hat

@@ -3,8 +3,7 @@
 // solange ein Gerät gekoppelt ist. Das Gerät lässt sich nicht anstoßen: Meldungen erscheinen beim nächsten Abruf –
 // auf der Seite „Benachrichtigungen“ (seit 0.133.1 kein Meldungsband mehr über den anderen Seiten).
 //
-// Quellen: social.notify (Posteingang/Hinweise, Weg eink), Live-Nachricht „fill“ (ausgeführte Orders, zusammengefasst je
-// Wert und Richtung) und Ad-hoc-Meldungen zu Werten im Depot bzw. der eigenen Firma (game.addNews).
+// Quellen: social.notify (Posteingang/Hinweise, Weg eink) und Ad-hoc-Meldungen zu Werten im Depot bzw. der eigenen Firma (game.addNews).
 // Erledigt-Logik: Was das Gerät angezeigt hat, gilt SHOWN_MS später als gezeigt und verschwindet aus dem Band. Eine
 // Meldung, die im Spiel im Posteingang gelesen (oder gelöscht) wurde, erscheint ebenfalls nicht mehr im Band. Ab Firmware
 // 1.3.0 lässt sich die Meldung im Band auch am Gerät erledigen („Weiter“ 3 s halten → POST /api/device/note/done, markDone):
@@ -16,6 +15,8 @@ import { prefsOf } from '../notifyprefs.js';
 export const NOTE_MAX = 20;
 export const NOTE_AGE = 24 * 3_600_000;
 export const SHOWN_MS = 15 * 60_000;      // so lange bleibt eine angezeigte Meldung im Band
+/** Ausgeführte Orders als Meldung aufs Gerät? Seit 0.150.2 aus: auf dem Infomonitor ohne Nutzen. */
+export const FILL_NOTES = false;
 export const FILL_MERGE_MS = 3 * 60_000;  // Teilausführungen derselben Order kurz hintereinander: eine Meldung
 
 /** Hat der Spieler ein gekoppeltes Gerät? (Sammeln nur dann) */
@@ -50,6 +51,7 @@ const wants = (p, cat) => route(prefsOf(p), cat).eink === true;
 
 /** Live-Nachricht „fill“ (exchange.js) → Meldung „Kauf ausgeführt“; Teilausführungen kurz nacheinander zusammengefasst */
 export function noteFill(g, pid, m, now = Date.now()) {
+  if (!FILL_NOTES) return null;
   const p = g.players?.get(pid);
   if (!p || p.rival || !Number.isFinite(m?.qty) || !m.symbol || !notePaired(g, pid) || !wants(p, 'orders')) return null;
   const key = `fill:${m.account ?? 'main'}:${m.symbol}:${m.side}`;
@@ -95,7 +97,8 @@ export function noteNews(g, n, now = Date.now()) {
  * im Spiel gelesen (für das Band). Posteingangs-Meldungen, die es nicht mehr gibt, gelten als erledigt.
  */
 export function noteState(p, now = Date.now()) {
-  const live = (p?.einkNotes ?? []).filter((x) => x && now - x.ts < NOTE_AGE && x.ts <= now + 60_000);
+  // alte Order-Meldungen (vor 0.150.2 gesammelt) nicht mehr zeigen
+  const live = (p?.einkNotes ?? []).filter((x) => x && x.cat !== 'orders' && now - x.ts < NOTE_AGE && x.ts <= now + 60_000);
   let inbox = null;
   const done = (x) => {
     if (!x.ref) return false;

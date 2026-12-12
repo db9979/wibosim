@@ -154,15 +154,17 @@ test('Schnellwahl und Tageszeit-Profile: Lieblingsseite, Fenster, Sprung nur ohn
   assert.equal(old.jump, undefined);
 });
 
-test('Ereignis-Sprung: Order → Markt, Kursalarm → Kurse mit Eintrag, Battle → Battle live; je Ereignis einmal, abschaltbar', async () => {
+test('Ereignis-Sprung: Order nie (seit 0.150.2), Margin → Benachrichtigungen, Kursalarm → Kurse mit Eintrag, Battle → Battle live; je Ereignis einmal, abschaltbar', async () => {
   const { dv, d, p, g } = await setup();
   const s = syms(g, 3);
   p.watch = s;
   dv.setPrefs(p, { pages: ['meldungen', 'markt', 'kurse', 'benachrichtigungen'] });
   dv.report(d, { fw: '1.4.0', diag: 'ui=600' });
-  addNote(g, p, { cat: 'orders', title: 'Kauf ausgeführt: 10 × X' });
+  assert.equal(addNote(g, p, { cat: 'orders', title: 'Kauf ausgeführt: 10 × X' }), null, 'Orders nie auf dem Gerät');
+  assert.equal(dv.frame(d, p, { page: 1, wake: 'timer' }).jump, '', 'keine Order-Meldung, kein Sprung');
+  addNote(g, p, { cat: 'margin', title: 'Margin Call' });
   const a = dv.frame(d, p, { page: 1, wake: 'timer' });
-  assert.equal(a.pageId, 'markt');
+  assert.equal(a.pageId, 'benachrichtigungen');
   assert.equal(a.jump, 'e');
   assert.equal(dv.frame(d, p, { page: 1, wake: 'timer' }).jump, '', 'nur einmal');
   // Kursalarm mit Kürzel: Kurse, Unterseite des Werts
@@ -172,7 +174,7 @@ test('Ereignis-Sprung: Order → Markt, Kursalarm → Kurse mit Eintrag, Battle 
   assert.ok(b.sub >= 1, 'Eintrag des Werts');
   // Ziel aus: Benachrichtigungen
   dv.setPrefs(p, { pages: ['meldungen', 'benachrichtigungen'] });
-  addNote(g, p, { cat: 'orders', title: 'Verkauf ausgeführt' });
+  addNote(g, p, { cat: 'margin', title: 'Depot gesperrt' });
   assert.equal(dv.frame(d, p, { page: 1, wake: 'timer' }).pageId, 'benachrichtigungen');
   // Battle-Start
   dv.setPrefs(p, { pages: ['meldungen', 'battle', 'benachrichtigungen'] });
@@ -181,7 +183,7 @@ test('Ereignis-Sprung: Order → Markt, Kursalarm → Kurse mit Eintrag, Battle 
   assert.equal(dv.frame(d, p, { page: 1, wake: 'timer' }).jump, '');
   // abgeschaltet, und kurz nach einem Tastendruck nie
   dv.setPrefs(p, { ev: false });
-  addNote(g, p, { cat: 'orders', title: 'Noch eine Order' });
+  addNote(g, p, { cat: 'margin', title: 'Noch eine Warnung' });
   assert.equal(dv.frame(d, p, { page: 1, wake: 'timer' }).jump, '');
   dv.setPrefs(p, { ev: true });
   dv.report(d, { fw: '1.4.0', diag: 'ui=20' });
