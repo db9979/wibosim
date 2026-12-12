@@ -418,7 +418,7 @@ export class WiboNews {
     this.stats = { regel: 0, llm: 0, still: 0, lage: 0, wirtschaft: 0, verworfen: 0, ...(saved?.stats ?? {}) };
     this.reject = saved?.reject ?? null;   // letzte verworfene Modellantwort (Admin)
     try {
-      g?.llm?.purpose?.(PURPOSE, { label: 'Echte Meldungen auf Wiborien übertragen', perHour: () => (this.cfg.wiboNewsLlm === false ? 0 : this.cfg.wiboNewsPerHour ?? 30) });
+      g?.llm?.purpose?.(PURPOSE, { label: 'Echte Meldungen auf Wiborien übertragen', ownFallback: true, perHour: () => (this.cfg.wiboNewsLlm === false ? 0 : this.cfg.wiboNewsPerHour ?? 30) });
     } catch { /* ohne Modell */ }
   }
   get cfg() { return this.g?.cfg ?? {}; }

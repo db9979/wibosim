@@ -631,7 +631,7 @@ export class Werkstatt {
     rows.sort((a, b) => a.art.localeCompare(b.art) || a.zweck.localeCompare(b.zweck));
     const mapped = new Set([...REGISTRY.keys()].map(llmPurposeOf));
     const hub = this.g?.llm;
-    const ohneOffline = hub ? [...hub.purposes].filter(([name]) => !mapped.has(name)).map(([name, p]) => ({ zweck: name, label: p.label, rueckfall: p.fallback, ok: p.ok })) : [];
+    const ohneOffline = hub ? [...hub.purposes].filter(([name, p]) => !mapped.has(name) && !p.ownFallback).map(([name, p]) => ({ zweck: name, label: p.label, rueckfall: p.fallback, ok: p.ok })) : [];
     const sum = (k, art) => rows.filter((r) => r.art === art).reduce((a, r) => a + (r[k] ?? 0), 0);
     return {
       tage: days, bisTag: today, modus: hub?.offline ? 'nur-offline' : 'mit-sprachmodell', schatten: !!this.cfg()?.offShadow,

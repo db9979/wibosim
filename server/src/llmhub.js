@@ -79,11 +79,12 @@ export class LlmHub {
     if (!this.backend) this.#flush();
   }
 
-  /** Zweck anmelden (für Budget und Statusanzeige). perHour: Zahl oder Funktion, 0 = aus */
-  purpose(name, { label = name, perHour = 30 } = {}) {
+  /** Zweck anmelden (für Budget und Statusanzeige). perHour: Zahl oder Funktion, 0 = aus;
+   *  ownFallback: der Zweck hat einen eigenen, deterministischen Rückfall ohne Modell außerhalb von offtext/ (z. B. wibonews.js) */
+  purpose(name, { label = name, perHour = 30, ownFallback = false } = {}) {
     const p = this.purposes.get(name);
-    if (p) { p.label = label; p.perHour = perHour; return p; }
-    const np = { label, perHour, used: 0, hourStart: this.now(), ok: 0, failed: 0, fallback: 0, lastMs: 0, lastAt: 0, rejects: new Map() };
+    if (p) { p.label = label; p.perHour = perHour; p.ownFallback = ownFallback; return p; }
+    const np = { label, perHour, ownFallback, used: 0, hourStart: this.now(), ok: 0, failed: 0, fallback: 0, lastMs: 0, lastAt: 0, rejects: new Map() };
     this.purposes.set(name, np);
     return np;
   }

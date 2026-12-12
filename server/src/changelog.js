@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.148.1', date: '2026-12-12', title: 'Käfer-Knopf ohne Fehlalarm', items: [
+    { type: 'fix', text: 'Der Käfer-Knopf zeigt keinen roten Punkt mehr für harmlose Browser-Meldungen beim Neuzeichnen der Seite.' },
+  ] },
   { version: '0.148.0', date: '2026-12-12', title: 'Weltnachrichten aus Sicht von Wiborien', items: [
     { type: 'neu', text: 'Echte Meldungen erscheinen jetzt nur noch als Fassung aus Wiborien: Wirtschaftsthemen werden auf Wiborien übertragen, Unglücke und Konflikte im Ausland nur allgemein gemeldet – ohne echte Personen, Parteien oder Firmen.' },
     { type: 'besser', text: 'Sport, Kultur, Parteipolitik ohne Wirtschaftsbezug und Folgemeldungen bleiben unsichtbar, wirken aber weiter auf die Kurse; in den Kursursachen heißen sie „Weltgeschehen (ohne eigene Meldung)“.' },
