@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.152.0', date: '2026-12-12', title: 'Städte und Energie in den Nachrichtenbildern', items: [
+    { type: 'besser', text: 'Die Städte in den Nachrichtenbildern haben jetzt Tiefe: Glastürme, Altbauten, Kirchtürme, Kräne und der Fernsehturm von Wiborg stehen in mehreren Staffeln im Dunst, mit Licht und Schatten nach dem Sonnenstand und nachts mit unregelmäßig erleuchteten Fenstern und roten Warnlichtern.' },
+    { type: 'neu', text: 'Neue Energiebilder: Solarparks mit Modulreihen, Wartungsweg und Schafen, Häuser mit Solardächern, Hochspannungstrassen mit Gittermasten und ein Umspannwerk mit Transformatoren. Bei einem Stromausfall bleibt die Stadt dahinter dunkel, beim Netzausbau arbeiten Monteure mit Autokran.' },
+    { type: 'besser', text: 'Außerdem neu gezeichnet: das Gerichtsgebäude mit Justitia und der Gasspeicher mit Kugelbehältern.' },
+    { type: 'fix', text: 'Das große Bild im Lesemodus und das Banner auf der Infoseite zeigen jetzt genau dieselbe Zeichnung wie das Vorschaubild, nur größer. Bisher waren Personen, Dächer und Beiwerk im Großformat anders angeordnet.' },
+  ] },
   { version: '0.151.0', date: '2026-12-12', title: 'Wiborien-Meldungen mit Text und Gedächtnis', items: [
     { type: 'neu', text: 'Echte Meldungen aus aller Welt erscheinen jetzt viel häufiger als Wiborien-Fassung und bringen einen kurzen Meldungstext mit 2 bis 3 Sätzen mit, sichtbar in der Nachrichtenliste und im Lesemodus.' },
     { type: 'besser', text: 'Über 2000 Satzbausteine in 49 Unterthemen: von Branchen und Wetter über Zinsen, Gas und Zölle bis zu Lieferketten. Gelegentlich werden Firmen aus dem Spiel genannt.' },

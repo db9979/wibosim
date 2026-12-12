@@ -106,8 +106,13 @@ export function newsPlan(n, { w = 320, h = 180 } = {}) {
   const v = loadMemo().get(String(n?.id ?? n?.title ?? ''));
   return planScene({ ...specFor(sec)(n), variant: Number.isInteger(v) ? v : 0, w, h });
 }
-/** derselbe Plan in anderem Format (z. B. groß im Lesemodus) */
-export const resized = (p, w, h) => ({ ...p, w, h });
+/**
+ * Derselbe Plan in anderem Format (z. B. groß im Lesemodus oder als Banner). Seit 0.152.0 wird NICHT neu im anderen
+ * Format gezeichnet: Eine Szene ordnet Personen, Gebäude und Beiwerk je nach Breite und Höhe anders an, so dass das
+ * große Bild anders aussah als die Vorschau. Gezeichnet wird immer im Format der Vorschau; das SVG skaliert verlustfrei
+ * und wird bei anderem Seitenverhältnis mittig zugeschnitten (preserveAspectRatio slice). w und h bleiben als Hinweis.
+ */
+export const resized = (p, _w, _h) => p;
 
 /**
  * Plan für einen Zeitungsartikel: Bildbezug aus Kicker, Überschrift und Text (newsmatch.js); passt nichts, die
