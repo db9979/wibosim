@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.151.0', date: '2026-12-12', title: 'Wiborien-Meldungen mit Text und Gedächtnis', items: [
+    { type: 'neu', text: 'Echte Meldungen aus aller Welt erscheinen jetzt viel häufiger als Wiborien-Fassung und bringen einen kurzen Meldungstext mit 2 bis 3 Sätzen mit, sichtbar in der Nachrichtenliste und im Lesemodus.' },
+    { type: 'besser', text: 'Über 2000 Satzbausteine in 49 Unterthemen: von Branchen und Wetter über Zinsen, Gas und Zölle bis zu Lieferketten. Gelegentlich werden Firmen aus dem Spiel genannt.' },
+    { type: 'besser', text: 'Ein Gedächtnis verhindert Wiederholungen: Ähnliche Meldungen werden zusammengefasst oder als Fortsetzung formuliert.' },
+    { type: 'besser', text: 'Die Erkennung versteht Abschwächungen, Firmen- und Streikmeldungen sowie geplatzte Übernahmen besser. Sport, Kultur und Parteipolitik ohne Wirtschaftsbezug bleiben ausgeblendet.' },
+  ] },
   { version: '0.150.2', date: '2026-12-12', title: 'Infomonitor ohne Order-Meldungen', items: [
     { type: 'besser', text: 'Ausgeführte, gelöschte oder angepasste Orders erscheinen nicht mehr als eigene Seite auf dem Infomonitor. Bereits gesammelte Order-Meldungen werden dort ausgeblendet.' },
     { type: 'besser', text: 'In den Benachrichtigungs-Einstellungen fällt die Zeile „Orders“ für den Infomonitor weg. Offene Orders, Margin und Knock-out-Abstand zeigt weiterhin die zuschaltbare Seite „Orders & Risiko“.' },
