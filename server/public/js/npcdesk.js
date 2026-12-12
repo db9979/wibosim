@@ -9,6 +9,7 @@ import { toast, gl } from './ui.js';
 import { esc, num, int, eur } from './util.js';
 import { icon } from './icons.js';
 import { dayLbl } from './days.js';
+import { pplPic } from './art/pplui.js';   // Porträts in der Abschrift (nur erfundene Figuren, keine Spieler)
 
 const KI_TITLE = 'Von einem Sprachmodell formuliert – alle Fakten und Zahlen stammen aus dem Spiel';
 const kiMark = (by) => (by === 'ki' ? ` <abbr class="pr-ki" title="${KI_TITLE}">KI</abbr>` : '');
@@ -25,7 +26,7 @@ export function callDocHtml(c, { h = 'h4' } = {}) {
     <${h} class="nc-title">${esc(c.title)}${kiMark(c.by)}</${h}>
     <p class="nc-line small muted">${esc(dayLbl(c.day))} · Vorstand: ${esc(c.ceo ?? '–')}${c.askedBy ? ` · mit einer Frage von ${esc(c.askedBy)}` : ''}</p>
     <dl class="nc-parts">${(c.parts ?? []).map((p) => `<div class="nc-${p.role === 'q' ? 'q' : p.role === 'a' ? 'a' : 'x'}${p.player ? ' nc-pl' : ''}">
-      <dt>${esc(p.who ?? '')}${p.role === 'q' && p.topicLabel ? ` <small class="muted">· ${esc(p.topicLabel)}</small>` : ''}${p.player ? ' <span class="badge-s">Frage eines Aktionärs</span>' : ''}${p.role === 'a' && p.tone ? ` <small class="muted nc-tone">Ton: ${esc(p.tone)}</small>` : ''}</dt>
+      <dt>${!p.player && p.who ? pplPic(String(p.who).split(' (')[0], { size: 28, role: p.role === 'q' ? 'finanzen' : 'ceo', mood: p.role === 'q' ? 'serious' : 'neutral', cls: 'ppl-inl' }) : ''}${esc(p.who ?? '')}${p.role === 'q' && p.topicLabel ? ` <small class="muted">· ${esc(p.topicLabel)}</small>` : ''}${p.player ? ' <span class="badge-s">Frage eines Aktionärs</span>' : ''}${p.role === 'a' && p.tone ? ` <small class="muted nc-tone">Ton: ${esc(p.tone)}</small>` : ''}</dt>
       <dd>${esc(p.text ?? '')}</dd></div>`).join('')}</dl>
     <p class="small muted nc-foot">Abschrift der Telefonkonferenz. Die Antworten stützen sich nur auf veröffentlichte Zahlen; der Ton ist eine Einschätzung der Redaktion. Die Konferenz bewegt keine Kurse.</p>
   </article>`;

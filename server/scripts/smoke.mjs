@@ -27,7 +27,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const { values: a } = parseArgs({ options: {
   shots: { type: 'string', default: '' }, only: { type: 'string', default: '' }, keep: { type: 'boolean', default: false },
-  timeout: { type: 'string', default: '170' },
+  timeout: { type: 'string', default: '420' },
 } });
 
 let pw;
@@ -570,6 +570,42 @@ try {
         log(`${dk}: Meine Firma – Gründung und ${areas.length} Bereiche ohne Querscrollen${dk === 'phone' ? ', Tippziele ≥ 32 px' : ''}`);
       }
       await fctx.close();
+    }
+    // ---------------------------------------------------------------- Menschen: Porträts, Stimmungsbarometer, Gesichter, Szene (art/people.js, art/crowd.js)
+    where = `${dk}/menschen`;
+    {
+      await page.evaluate(() => ([...document.querySelectorAll('[data-act="view"][data-view="parlament"]')].find((x) => x.offsetParent !== null) ?? document.querySelector('[data-act="view"][data-view="parlament"]'))?.click());
+      await page.waitForTimeout(400);
+      await page.evaluate(() => document.querySelector('#v-parlament .pol-tabs [data-tab="volk"]')?.click());
+      await page.waitForSelector('#plMood .mood-gauge', { timeout: 10_000 }).catch(() => {});
+      await clean();
+      const pg = await page.evaluate(async () => {
+        const W = document.documentElement.clientWidth;
+        const out = { gauge: !!document.querySelector('#plMood .mood-gauge[role="img"][aria-label^="Stimmungsbarometer"]'), faces: document.querySelectorAll('#plMood .mood-faces svg').length,
+          scene: !!document.querySelector('#plEvents .mood-scene svg[role="img"]'), wide: [] };
+        for (const el of document.querySelectorAll('#v-parlament :is(.mood-panel, .mood-faces, .mood-scene, .ppl-av)')) { const r = el.getBoundingClientRect(); if (r.width && r.right > W + 1) out.wide.push(String(el.className).split(' ')[0]); }
+        const m = await import('/js/art/people.js');
+        for (let i = 0; i < 20; i++) m.portrait({ seed: `warm${i}`, size: 120 });   // Aufwärmen (JIT)
+        const t0 = performance.now();
+        const svgs = Array.from({ length: 100 }, (_, i) => m.portrait({ seed: `smoke${i}`, mood: m.MOODS[i % 5], size: i % 2 ? 160 : 36, name: `Figur ${i}` }));
+        out.ms = (performance.now() - t0) / 100;
+        out.big = Math.max(...svgs.map((x) => x.length));
+        const box = document.createElement('div'); box.style.cssText = 'position:absolute;left:0;top:0;width:200px'; box.innerHTML = svgs[1]; document.body.append(box);
+        const r = box.firstElementChild.getBoundingClientRect(); out.px = [Math.round(r.width), Math.round(r.height)]; box.remove();
+        return out;
+      });
+      if (!pg.gauge) errors.push(`[${where}] Stimmungsbarometer fehlt oder ohne Beschriftung`);
+      if (pg.faces < 10) errors.push(`[${where}] Gesichter je Gruppe fehlen (${pg.faces})`);
+      if (!pg.scene) errors.push(`[${where}] Szene (Protest oder Alltag) fehlt`);
+      if (pg.wide.length) errors.push(`[${where}] Menschen-Grafik breiter als der Bildschirm: ${[...new Set(pg.wide)].join(', ')}`);
+      if (pg.big >= 8192 || pg.ms > 3 || pg.px[0] !== 160 || pg.px[1] !== 160) errors.push(`[${where}] Porträt-Budget verletzt: ${pg.big} B, ${pg.ms.toFixed(2)} ms, ${pg.px.join('×')} px`);
+      await page.evaluate(() => document.querySelector('#v-parlament .pol-tabs [data-tab="parteien"]')?.click());
+      await page.waitForTimeout(700);
+      const gov = await page.evaluate(() => document.querySelectorAll('#plGov .ppl-av svg[role="img"][aria-label^="Porträt von"]').length);
+      if (!gov) errors.push(`[${where}] Porträts in der Regierung fehlen`);
+      await page.evaluate(() => document.querySelector('#v-parlament .pol-tabs [data-tab="gesetz"]')?.click());
+      log(`${dk}: Menschen – Barometer, ${pg.faces} Gesichter, Szene, ${gov} Porträts in der Regierung, Porträt ${pg.big} B / ${pg.ms.toFixed(2)} ms`);
+      await shot('menschen');
     }
     // ---------------------------------------------------------------- Admin
     where = `${dk}/admin`;

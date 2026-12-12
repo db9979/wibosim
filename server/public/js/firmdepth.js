@@ -8,6 +8,7 @@ import { esc, $, int, num, frac, plural } from './util.js';
 import { paint, lineChart } from './charts.js';
 import { burstFrom } from './celebrate.js';
 import { art } from './art.js';
+import { pplPic, orgChartHtml } from './art/pplui.js';   // Porträts der Bewerber und Organigramm
 
 /** Beträge: gemeinsame Skala (firmfmt.js) – ab 50 Tsd. € in Mio. €, darunter Tsd. € bzw. € */
 import { mio, help, tidy, fold } from './firmfmt.js';   // eine Skala für alle Firmenbeträge; Erklärungen aufklappbar am Kartenende
@@ -91,7 +92,6 @@ const loyCls = (l) => (l >= 55 ? 'up' : l >= 35 ? '' : 'down');
 const meter = (n) => `<span class="fd-meter" role="img" aria-label="Stärke ${int(n)} von 3">${[1, 2, 3].map((i) => `<i${i <= n ? ' class="on"' : ''}></i>`).join('')}</span>`;
 /** Schwerpunkt als Abzeichen (Farbe je Schwerpunkt, Vor- und Nachteil als Titel) */
 const traitBadge = (t) => (t ? `<span class="fd-trait t-${esc(t.id)}" title="${esc(`+ ${t.pro} · − ${t.con}`)}">${esc(t.label)}</span>` : '');
-const initials = (n) => String(n ?? '').split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join('').toUpperCase();
 /** Kosten über zwei Jahre (Antrittsgeld + acht Quartalsgehälter): Maßstab für „am günstigsten“ */
 const cost2y = (c) => c.fee + 8 * c.salary;
 /** Kartenbetrag: unter 1 Mio. € in Tsd. € (Bewerber unterscheiden sich oft nur um wenige Tausend) */
@@ -105,7 +105,7 @@ function candCard(f, c, tags) {
   const talk = f.isFounder && !c.talked && c.free && !c.hired ? `<button type="button" class="btn small ghost" data-act="firmKeyTalk" data-id="${esc(c.id)}" data-name="${esc(c.name)}" data-cost="${esc(mio(d.talkCost ?? 0))}" aria-label="Gespräch mit ${esc(c.name)} führen, ${esc(mio(d.talkCost ?? 0))}">Gespräch · ${mio(d.talkCost ?? 0)}</button>` : '';
   const hire = c.hired ? '<span class="fd-cc-done">Eingestellt</span>' : !c.free ? '<span class="fd-cc-taken small muted">Stelle besetzt</span>' : `<button type="button" class="btn small${canHire ? ' buy' : ''}" data-act="firmKeyHire" data-id="${esc(c.id)}" data-name="${esc(c.name)}" data-fee="${esc(fine(c.fee))}" data-sal="${esc(fine(c.salary))}" data-trait="${esc(c.trait?.label ?? '')}"${canHire ? '' : ' disabled'} aria-label="${esc(c.name)} einstellen">Einstellen</button>`;
   return `<article class="fd-cc${c.hired ? ' hired' : !c.free ? ' taken' : ''}${c.trait ? ` t-${esc(c.trait.id)}` : ''}" id="fdCand-${esc(c.id)}" aria-label="${esc(`${c.name}, ${c.title}`)}">
-    <header class="fd-cc-h"><span class="fd-av" aria-hidden="true">${esc(initials(c.name))}</span><div class="fd-cc-who"><b>${esc(c.name)}</b><small class="muted">${esc(c.past)}</small></div></header>
+    <header class="fd-cc-h">${pplPic(c.name, { size: 44, role: c.role, mood: c.hired ? 'cheer' : c.talked ? 'smile' : 'neutral', cls: 'fd-pav' })}<div class="fd-cc-who"><b>${esc(c.name)}</b><small class="muted">${esc(c.past)}</small></div></header>
     <div class="fd-cc-trait">${traitBadge(c.trait)}${meter(c.str)}</div>
     ${c.trait ? `<p class="fd-cc-pc small"><span class="up">+ ${esc(c.trait.pro)}</span><span class="down">− ${esc(c.trait.con)}</span></p>` : ''}
     ${tags.length ? `<div class="fd-cc-tags">${tags.map((t) => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
@@ -158,6 +158,7 @@ export function keysCardHtml(f, { cands = true } = {}) {
   const targets = d.poachTargets.flatMap((q) => q.keys.filter((k) => !k.busy && k.free).map((k) => ({ v: `${q.symbol}|${k.role}`, l: `${k.name} – ${k.title} bei ${q.name} (Stärke ${k.str})` })));
   const out = d.poachOut ? `<p class="note small">Euer Angebot an <b>${esc(d.poachOut.name)}</b> (${esc(d.poachOut.toName)}) läuft bis Handelstag ${int(d.poachOut.due)}; Ablöse ${mio(d.poachOut.abl)}.</p>` : '';
   return `${card(`Schlüsselpersonen <span class="muted small">${int(d.keys.length)} von 3</span>`, `
+    ${orgChartHtml(f)}
     ${d.keys.length ? `<ul class="fd-keys">${keys}</ul>` : '<p class="muted small">Noch keine Führungskraft eingestellt.</p>'}
     ${help(`Höchstens drei: <b>Technik</b> (bessere Projektchancen), <b>Finanzen</b> (günstigere Anleihen und Absicherung) und <b>Vertrieb</b> (Marke und Absatz). Das Gehalt mindert laufend das Gewinnniveau. Die Loyalität folgt der Stimmung der Belegschaft, dem Gewinn und Gehaltserhöhungen; andere Firmen können abwerben – die Ablöse geht an die Firma, höchstens das gezahlte Antrittsgeld.`)}
     ${out}

@@ -8,7 +8,7 @@ import { renderComments } from './social.js';
 import { paint, lineChart, hemicycle } from './charts.js';
 import { esc, $, int, num, eur, pct, frac, arrow, countdown, now, when, patch, player, meter, store } from './util.js';
 import { icon } from './icons.js';
-import { dayLbl, dayAxis, dayHover } from './days.js';
+import { dayLbl, dayAxis, dayHover, dayTs } from './days.js';
 import { partyMark } from './partymark.js';
 import { sectorIcon, sectorHue } from './sectoricons.js';
 import { debateHtml, declarationHtml, pledgesHtml } from './stage.js';
@@ -16,6 +16,7 @@ import { reasonHtml, reportHtml, scenesHtml, talksHtml, noConfSpeechesHtml, prog
 import { noticeOk } from './notifyprefs.js';
 import { renderPopVoice, renderAsk, initPopVoice, kiTag as popKi } from './popvoice.js';
 import { unlTabLockHtml } from './unlockui.js';
+import { pplPic, moodPanelHtml, groupFacesHtml, volkSceneHtml } from './art/pplui.js';   // Porträts, Stimmungsbarometer, Gesichter, Protest- und Alltagsszenen
 import { billBudgetHtml, budgetBreakdownHtml, playerTaxHtml, lawsBudgetHtml, yearsHtml, gdpNom } from './budget.js';
 import { TEMPLATE_AREA, toMrd, fmtMrd } from './budgetcore.js';
 import { pollTable, factorDigits } from './sumround.js';   // Umfragen: Parteien + Sonstige = 100 %; Faktoren passend zum Produkt
@@ -392,8 +393,8 @@ function renderVolk() {
   if (!pop) { patch($('#plMood'), none('Lade …')); return; }
   if (!pop.on) { patch($('#plMood'), none('Die Stimmung der Bevölkerung ist in diesem Spiel ausgeschaltet.')); return; }
   const why = pop.groups.filter((g) => g.reasons?.length).map((g) => `<li><b>${icon(g.icon)} ${esc(g.name)}</b><p class="small muted">${g.reasons.map((r) => `${esc(r.label)} <span class="${r.amt >= 0 ? 'up' : 'down'}">${r.amt >= 0 ? '+' : '−'}${int(Math.round(Math.abs(r.amt) * 50))}</span>`).join(' · ')}</p></li>`).join('');
-  patch($('#plMood'), `<p class="small muted">Zufriedenheit 0–100 je Gruppe, Anteil an den Wählern. Folgt Jobs, Preisen und Wachstum und reagiert verzögert auf Gesetze.</p>
-    <ul class="plain pl-groups">${pop.groups.map((g) => `<li><span class="pl-gn">${icon(g.icon)} <b>${esc(g.name)}</b> <small class="muted">${int(Math.round(g.share * 100))} %</small></span>
+  patch($('#plMood'), `${moodPanelHtml(pop)}<p class="small muted">Zufriedenheit 0–100 je Gruppe, Anteil an den Wählern. Folgt Jobs, Preisen und Wachstum und reagiert verzögert auf Gesetze.</p>
+    <ul class="plain pl-groups">${pop.groups.map((g) => `<li><span class="pl-gn">${icon(g.icon)} <b>${esc(g.name)}</b> <small class="muted">${int(Math.round(g.share * 100))} %</small>${groupFacesHtml(g)}</span>
       ${meter(g.mood / 100, { label: `Stimmung ${g.name}`, cls: g.mood >= 57 ? 'ok' : g.mood <= 35 ? 'hi' : 'mid' })}
       <span class="pl-gm ${g.mood >= 57 ? 'up' : g.mood <= 43 ? 'down' : ''}"><b class="num">${int(g.mood)}</b> ${moodWord(g.mood)}${g.trend ? ` <small>${g.trend > 0 ? '▲' : '▼'}${int(Math.abs(g.trend))}</small>` : ''}</span></li>`).join('')}</ul>
     ${fold('Warum? Gründe je Gruppe', why ? `<ul class="plain pl-why">${why}</ul>` : '')}`);
@@ -404,7 +405,7 @@ function renderVolk() {
   const L = pop.lastLaw;
   patch($('#plLastLaw'), L ? `<p><b>${esc(L.title)}</b> <span class="muted small">${dayLbl(L.day)} · Einschätzung ${L.by === 'llm' ? 'mit Sprachmodell' : 'nach Regeln'}</span></p>
     ${impactBars(L.groups)}${L.reason ? `<p class="small">${esc(L.reason)}</p>` : ''}
-    ${fold(`Stimmen aus dem Volk <small class="muted">${int((L.voices ?? []).length)}</small>`, (L.voices ?? []).map((v) => `<blockquote class="pop-voice">„${esc(v.text)}“<small class="block muted">– ${esc(v.who)}</small></blockquote>`).join(''))}` : none('Noch kein Gesetz beschlossen.'));
+    ${fold(`Stimmen aus dem Volk <small class="muted">${int((L.voices ?? []).length)}</small>`, (L.voices ?? []).map((v) => `<blockquote class="pop-voice ppl-q">${pplPic(v.who, { size: 36, seed: `${v.who}|${v.text}`, role: v.group, mood: (L.groups?.[v.group] ?? 0) >= 0 ? 'smile' : 'worried', label: `Porträt: ${v.who}` })}<span>„${esc(v.text)}“<small class="block muted">– ${esc(v.who)}</small></span></blockquote>`).join(''))}` : none('Noch kein Gesetz beschlossen.'));
   const ev = pop.events ?? [];
   const OUTCOME = { einigung: 'Einigung', zugestaendnis: 'Zugeständnis', abgeebbt: 'Abgeebbt' };
   const ICON = { strike: 'sign', protest: 'megaphone', concession: 'handshake', strikeEnd: 'check-circle', boom: 'party', scandal: 'warn' };
@@ -414,7 +415,7 @@ function renderVolk() {
     const head = `${icon(ICON[e.kind] ?? 'info')} <span class="pl-evt">${esc(e.title)}</span> <span class="muted small">${dayLbl(e.day)}${e.outcome?.kind ? ` · ${esc(OUTCOME[e.outcome.kind] ?? '')}` : ''}</span>`;
     return `<li>${body ? `<details class="tm-fold pl-ev"><summary>${head}</summary><div class="tm-fold-b">${body}</div></details>` : `<p class="pl-ev0">${head}</p>`}</li>`;
   };
-  patch($('#plEvents'), `${pop.strikes?.length ? `<p class="small pl-strikes"><b>Laufende Streiks:</b> ${pop.strikes.map((s) => `${esc(s.name)} (bis ${dayLbl(s.until, { wd: true })})`).join(', ')}</p>` : ''}
+  patch($('#plEvents'), `${volkSceneHtml(pop, { day: S.market?.day, ts: dayTs(S.market?.day) ?? undefined })}${pop.strikes?.length ? `<p class="small pl-strikes"><b>Laufende Streiks:</b> ${pop.strikes.map((s) => `${esc(s.name)} (bis ${dayLbl(s.until, { wd: true })})`).join(', ')}</p>` : ''}
     ${ev.length ? `<ul class="plain pl-evs">${shown.map(evHtml).join('')}</ul>${btn}` : none('Ruhig im Land – keine Proteste.')}
     <p class="small muted">Sinkt die Stimmung einer Gruppe stark, kommt es zu Protesten; Beschäftigte streiken (Kursdruck in der Branche bis zur Einigung). Wiederholte Proteste erzwingen Zugeständnisse, die den Haushalt belasten.</p>`);
   renderPopVoice(pop);
@@ -505,12 +506,12 @@ function renderParteien() {
   const c = gv.coalition;
   const mins = gv.ministers ?? [];
   patch($('#plGov'), c ? `<p>${c.parties.map((id) => partyLabel(id, 26)).join('<span class="coal-plus" aria-hidden="true">+</span><span class="sr">und</span>')} · <b>${int(c.seats)}</b> von ${int(gv.seatsTotal)}\u00a0Sitzen</p>
-    <p>Regierungschef/in: <b>${esc(c.head)}</b> <span class="muted small">seit ${when(c.formedAt)}</span></p>
+    <p class="ppl-head">${mins.some((m) => m.player && m.name === c.head) ? '' : pplPic(c.head, { size: 48, role: 'minister', mood: 'smile', cls: 'ppl-inl' })}<span>Regierungschef/in: <b>${esc(c.head)}</b> <span class="muted small">seit ${when(c.formedAt)}</span></span></p>
     ${declarationHtml(c.declaration, { open: false })}
     <h3 class="h4">Koalitionsvertrag</h3>
     <ul class="agenda">${c.agenda.map((a) => `<li class="${a.done ? 'done' : ''}"><span aria-hidden="true">${a.done ? '✓' : '○'}</span> ${esc(a.title)}${a.done ? ' <span class="sr">(umgesetzt)</span>' : ''}</li>`).join('')}</ul>
     ${fold(`Kabinett <small class="muted">${int(mins.length)} Ressorts</small>`, `<div class="scroll-x"><table class="mini-t cab-t"><thead><tr><th>Ressort <span class="cab-hint">· Sektoren: nur Abbau</span></th><th>Leitung · Partei</th></tr></thead><tbody>
-    ${mins.map((m) => `<tr class="${m.player ? 'me' : ''}"><td>${esc(ministryName(m.id))}${m.sectors?.length ? `<small class="block muted">${m.sectors.map((s) => esc(sectorName(s))).join(', ')}</small>` : ''}</td><td>${m.player ? `${player(m.name)} <span class="badge-s battle">Spieler</span>` : esc(m.name)}<small class="block muted">${(() => { const mp = S.government?.parties?.find((p) => p.short === m.party || p.id === m.party); return mp ? `<span class="pty-l">${pmark(mp, 14)}${esc(m.party)}</span>` : esc(m.party ?? '–'); })()}</small></td></tr>`).join('')}</tbody></table></div>`)}`
+    ${mins.map((m) => `<tr class="${m.player ? 'me' : ''}"><td>${esc(ministryName(m.id))}${m.sectors?.length ? `<small class="block muted">${m.sectors.map((s) => esc(sectorName(s))).join(', ')}</small>` : ''}</td><td>${m.player ? `${player(m.name)} <span class="badge-s battle">Spieler</span>` : `${pplPic(m.name, { size: 32, role: 'minister', cls: 'ppl-inl' })}${esc(m.name)}`}<small class="block muted">${(() => { const mp = S.government?.parties?.find((p) => p.short === m.party || p.id === m.party); return mp ? `<span class="pty-l">${pmark(mp, 14)}${esc(m.party)}</span>` : esc(m.party ?? '–'); })()}</small></td></tr>`).join('')}</tbody></table></div>`)}`
     : '<p class="warn">Keine Mehrheit – geschäftsführende Regierung.</p>');
   // Wahl
   const e = gv.election ?? {};
