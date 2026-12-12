@@ -1,0 +1,108 @@
+// Illustrationen im Spiel: Platzhalter mit deutscher Bildbeschreibung, gezeichnet erst, wenn sie ins Bild kommen
+// (IntersectionObserver), Zwischenspeicher der fertigen SVG-Zeichenketten (LRU). Für Meldungen: Bildpläne mit
+// Abstand zu den Nachbarn und einem kleinen Gedächtnis je Gerät (localStorage), damit ein Bild stabil bleibt.
+import { renderScene, sceneLabel, planScene } from './scene.js';
+import { planFeed, newsSpec, comboOf, newsCategory } from './newsart.js';
+import { newsCat } from '../newscat.js';
+import { S } from '../state.js';
+import { uid, esc, store } from '../util.js';
+
+const LRU_MAX = 180;
+const cache = new Map();   // Schlüssel → SVG mit Platzhalter „§“ für die Kennungen
+const plans = new Map();   // Schlüssel → Plan (für das spätere Zeichnen)
+const keyOf = (p) => `${p.key}|${p.w}x${p.h}`;
+function cacheGet(k) { const v = cache.get(k); if (v !== undefined) { cache.delete(k); cache.set(k, v); } return v; }
+function cachePut(k, v) { cache.set(k, v); if (cache.size > LRU_MAX) cache.delete(cache.keys().next().value); }
+const fresh = (t) => t.replaceAll('§', uid('il'));   // eindeutige Kennungen je Einbau (patch() blendet sie beim Vergleich aus)
+
+/** fertiges SVG zu einem Plan (aus dem Zwischenspeicher oder neu gezeichnet) */
+export function svgFor(p) {
+  const k = keyOf(p);
+  let t = cacheGet(k);
+  if (!t) { t = renderScene(p, { idp: '§', label: false }); cachePut(k, t); }
+  return fresh(t);
+}
+
+/**
+ * Bild-Platzhalter (HTML). Ist das Bild schon gezeichnet, steht es sofort drin; sonst zeichnet es der Beobachter,
+ * sobald es sichtbar wird. o: { cls, tag, label, eager }
+ */
+export function illHtml(p, o = {}) {
+  const k = keyOf(p);
+  plans.set(k, p);
+  if (plans.size > 800) plans.delete(plans.keys().next().value);
+  let t = cacheGet(k);
+  if (!t && o.eager) { t = renderScene(p, { idp: '§', label: false }); cachePut(k, t); }
+  queueScan();
+  const tag = o.tag ?? 'span';
+  return `<${tag} class="ill${o.cls ? ` ${o.cls}` : ''}${t ? ' ill-on' : ''}" role="img" aria-label="${esc(o.label ?? sceneLabel(p))}" data-ill="${esc(k)}">${t ? fresh(t) : ''}</${tag}>`;
+}
+
+// ---------------------------------------------------------------- Zeichnen, wenn sichtbar
+let io, scanQ = false, fillQ = [], fillOn = false;
+const hasDom = typeof document !== 'undefined' && typeof requestAnimationFrame === 'function';
+function fillNow(el) {
+  const p = plans.get(el.dataset.ill);
+  if (!p || !el.isConnected) return;
+  el.innerHTML = svgFor(p);
+  el.classList.add('ill-on');
+}
+/** höchstens ~8 ms je Bild-Takt zeichnen, den Rest im nächsten */
+function pump() {
+  const t0 = performance.now();
+  while (fillQ.length && performance.now() - t0 < 8) fillNow(fillQ.shift());
+  if (fillQ.length) requestAnimationFrame(pump); else fillOn = false;
+}
+function enqueue(el) { fillQ.push(el); if (!fillOn) { fillOn = true; requestAnimationFrame(pump); } }
+function scan() {
+  scanQ = false;
+  if (!io && typeof IntersectionObserver === 'function') io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { io.unobserve(e.target); enqueue(e.target); } }, { rootMargin: '240px 0px' });
+  for (const el of document.querySelectorAll('.ill[data-ill]:not(.ill-on):not([data-ill-w])')) {
+    el.setAttribute('data-ill-w', '');
+    if (io) io.observe(el); else enqueue(el);
+  }
+}
+function queueScan() { if (!hasDom || scanQ) return; scanQ = true; requestAnimationFrame(scan); }
+
+// ---------------------------------------------------------------- Meldungen: Pläne mit Abstand und Gedächtnis
+const MEMO = 'artMemo', RECENT = 'artRecent', MEMO_MAX = 400;
+let memo = null, memoT = 0;
+function loadMemo() { if (!memo) { const m = store.get(MEMO, {}); memo = new Map(Array.isArray(m) ? m : Object.entries(m ?? {})); } return memo; }
+function saveMemo() {
+  clearTimeout(memoT);
+  memoT = setTimeout(() => { const m = loadMemo(); while (m.size > MEMO_MAX) m.delete(m.keys().next().value); store.set(MEMO, [...m]); }, 400);
+}
+const sectorMap = () => { const m = new Map(); for (const t of S.tickers ?? []) m.set(t.symbol, t.sector); return m; };
+const specFor = (sec) => (n) => newsSpec(n, { sector: n?.symbol ? sec.get(n.symbol) : undefined, cat: newsCat(n) });
+
+/**
+ * Bildpläne zu einer Liste von Meldungen (in Feed-Reihenfolge): Map id → Plan.
+ * Die ersten drei Kombinationen merkt sich das Gerät als „zuletzt gezeigt“ für die nächste Liste.
+ */
+export function newsPlans(list, { w = 320, h = 180 } = {}) {
+  const items = (list ?? []).filter((n) => n?.title);
+  const m = loadMemo();
+  const before = m.size;
+  const seedRecent = store.get(RECENT, []) ?? [];
+  const ps = planFeed(items, { memo: m, seedRecent: Array.isArray(seedRecent) ? seedRecent.slice(-2) : [], spec: specFor(sectorMap()), w, h });
+  if (m.size !== before || ps.some((p, i) => m.get(String(items[i].id ?? items[i].title)) !== p.variant)) saveMemo();
+  if (ps.length) store.set(RECENT, ps.slice(0, 3).map(comboOf));
+  const out = new Map();
+  items.forEach((n, i) => out.set(String(n.id ?? n.title), ps[i]));
+  return out;
+}
+/** Plan zu einer einzelnen Meldung (mit gemerkter Variante, falls vorhanden) */
+export function newsPlan(n, { w = 320, h = 180 } = {}) {
+  const sec = sectorMap();
+  const v = loadMemo().get(String(n?.id ?? n?.title ?? ''));
+  return planScene({ ...specFor(sec)(n), variant: Number.isInteger(v) ? v : 0, w, h });
+}
+/** derselbe Plan in anderem Format (z. B. groß im Lesemodus) */
+export const resized = (p, w, h) => ({ ...p, w, h });
+
+/** Plan für einen Zeitungsartikel: Kategorie aus Überschrift und Kicker, sonst die vorgegebene */
+export function articlePlan(a, { seed, category, mood = 0, w = 320, h = 180 } = {}) {
+  const guess = newsCategory({ title: `${a?.kicker ?? ''} ${a?.title ?? ''}`, id: '' });
+  const cat = guess !== 'generic' ? guess : category ?? 'generic';
+  return planScene({ seed: seed ?? a?.title ?? '', category: cat, mood, w, h });
+}

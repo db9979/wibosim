@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.140.0', date: '2026-12-12', title: 'Bilder zu den Nachrichten', items: [
+    { type: 'neu', text: 'Nachrichten zeigen jetzt zu jeder Meldung ein eigenes, stimmungsabhängiges Bild aus Wiborien – aufeinanderfolgende Meldungen bekommen nie zu ähnliche Bilder.' },
+    { type: 'neu', text: 'Ein Tipp auf das Bild öffnet die Meldung im Lesemodus mit großem Titelbild.' },
+    { type: 'neu', text: 'Das Morgenbriefing beginnt mit einem Aufmacher-Bild zur wichtigsten Schlagzeile, „Mein Tag“ zeigt die drei neuesten Schlagzeilen mit kleinen Vorschaubildern.' },
+    { type: 'neu', text: 'Die Titelseite der „Schlussglocke“ hat ein großes Aufmacher-Bild und bebilderte Nebengeschichten.' },
+  ] },
   { version: '0.139.0', date: '2026-12-12', title: 'Infomonitor zeigt eilige Meldungen, Depot-Journal am Handy', items: [
     { type: 'neu', text: 'Infomonitor: Eilige Meldungen wie Margin Call, Kursalarm oder ausgeführte Order zeigt das Gerät jetzt beim nächsten Abruf einmal als eigene Seite „Benachrichtigungen“ – auch wenn du die Seite nicht eingeschaltet hast; danach geht es normal weiter (abschaltbar unter Einstellungen › Infomonitor › Übersicht).' },
     { type: 'besser', text: 'Depot am Handy: Das Journal erscheint als Liste mit einer Karte je Eintrag statt als breite Tabelle – nichts scrollt mehr seitlich.' },
