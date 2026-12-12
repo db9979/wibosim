@@ -396,7 +396,8 @@ try {
           const W = document.documentElement.clientWidth;
           const wide = [];
           for (const el of document.querySelectorAll('#v-parlament *')) {
-            if (el.closest('.scroll-x') || el.offsetParent === null) continue;
+            // .map-frame schneidet die Karte ab (overflow: hidden): Hintergrund über den Kartenrand hinaus zählt nicht
+            if (el.closest('.scroll-x, .map-frame') || el.offsetParent === null) continue;
             const r = el.getBoundingClientRect();
             if (r.width && r.right > W + 1) wide.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}`);
           }
@@ -848,7 +849,8 @@ try {
       await shot('grafiken');
     }
     // ---------------------------------------------------------------- Karte von Wiborien und Firmensitz: Dialog aus „Mein Tag“ (alle Ebenen, Region
-    // antippen), Bild im Firmenporträt; kein Querscrollen, am Handy Tippziele ≥ 32 px
+    // antippen), Zoom (Knöpfe, viewBox, Taste Plus, Zurücksetzen) im Dialog und auf der Politik-Seite (Karte breit und am
+    // Desktop ganz sichtbar, Übersicht der Regionen), Bild im Firmenporträt; kein Querscrollen, am Handy Tippziele ≥ 32 px
     {
       where = `${dk}/karte`;
       await clean();
@@ -865,7 +867,7 @@ try {
             if (r.width && r.right > W + 1) wide.push(`${el.tagName.toLowerCase()}.${String(el.className?.baseVal ?? el.className).split(' ')[0]}`);
           }
           if (phone) {
-            for (const el of document.querySelectorAll('.map-modal :is(.map-chip, .map-fb, .btn, .map-reg)')) {
+            for (const el of document.querySelectorAll('.map-modal :is(.map-chip, .map-fb, .btn, .map-reg, .map-zb, .map-rk)')) {
               const r = el.getBoundingClientRect();
               if (r.width && r.height && Math.min(r.height, el.classList.contains('map-reg') ? r.width : 99) < 31.5) small.push(`${el.tagName.toLowerCase()}.${String(el.className?.baseVal ?? el.className).split(' ')[0]} ${Math.round(r.height)} px`);
             }
@@ -888,8 +890,47 @@ try {
         if (!await page.evaluate(() => !!document.querySelector('.map-modal .map-panel.open .map-fb, .map-modal .map-panel.open p'))) errors.push(`[${where}] Detailtafel der Region fehlt`);
         const g2 = await mapGeo();
         if (g2.small.length) errors.push(`[${where}/region] Tippziele unter 32 px: ${g2.small.join(' · ')}`);
+        // Zoom: Knöpfe mit Beschriftung, Vergrößern ändert die viewBox (Städte bleiben gleich groß), Tastatur, Zurücksetzen
+        const zoomCheck = async (root, tag) => {
+          const vb = () => page.evaluate((r) => document.querySelector(`${r} .map-frame svg.map-svg`)?.getAttribute('viewBox') ?? '', root);
+          const z = await page.evaluate((r) => ({ btns: [...document.querySelectorAll(`${r} .map-frame [data-zoom]`)].filter((b) => b.getAttribute('aria-label')).length, custom: !!customElements.get('wibo-karte') }), root);
+          if (z.btns !== 3 || !z.custom) { errors.push(`[${where}/${tag}] Zoom-Knöpfe fehlen (${z.btns} von 3, Element ${z.custom})`); return; }
+          const v0 = await vb();
+          const city0 = await page.evaluate((r) => document.querySelector(`${r} .map-city.mk:not(.vil) text`)?.getBoundingClientRect().height ?? 0, root);
+          await page.evaluate((r) => document.querySelector(`${r} [data-zoom="in"]`)?.click(), root);
+          await page.waitForTimeout(450);
+          const v1 = await vb();
+          const city1 = await page.evaluate((r) => document.querySelector(`${r} .map-city.mk:not(.vil) text`)?.getBoundingClientRect().height ?? 0, root);
+          if (v1 === v0) errors.push(`[${where}/${tag}] Vergrößern ändert die viewBox nicht (${v0})`);
+          if (city0 && city1 > Math.max(city0 * 1.35, 18)) errors.push(`[${where}/${tag}] Ortsnamen wachsen beim Zoomen mit (${city0.toFixed(1)} → ${city1.toFixed(1)} px)`);
+          await page.focus(`${root} .map-frame`);
+          await page.keyboard.press('+');
+          await page.waitForTimeout(450);
+          const v2 = await vb();
+          if (v2 === v1) errors.push(`[${where}/${tag}] Taste Plus zoomt nicht`);
+          const g = await mapGeo();
+          if (g.sw > g.W + 1) errors.push(`[${where}/${tag}] gezoomt breiter als der Bildschirm (${g.sw} > ${g.W} px)`);
+          await page.evaluate((r) => document.querySelector(`${r} [data-zoom="reset"]`)?.click(), root);
+          await page.waitForTimeout(450);
+          const v3 = await vb();
+          if (v3 !== '0 0 1000 760') errors.push(`[${where}/${tag}] Zurücksetzen stellt die ganze Karte nicht her (${v3})`);
+        };
+        await zoomCheck('.map-modal', 'zoom');
         await shot('karte');
         await clean();
+        // Politik, Reiter Bevölkerung: Karte über die Breite, ganz sichtbar ohne Scrollen (Desktop), zoombar
+        await page.evaluate(() => ([...document.querySelectorAll('[data-act="view"][data-view="parlament"]')].find((x) => x.offsetParent !== null) ?? document.querySelector('[data-act="view"][data-view="parlament"]'))?.click());
+        await page.waitForTimeout(400);
+        await page.evaluate(() => document.querySelector('[data-act="polSub"][data-tab="volk"]')?.click());
+        if (!await page.waitForSelector('#plMap .map-frame svg.map-svg', { timeout: 12_000 }).then(() => true).catch(() => false)) errors.push(`[${where}] Karte auf der Politik-Seite fehlt`);
+        else {
+          const pm = await page.evaluate(() => { const f = document.querySelector('#plMap .map-frame').getBoundingClientRect(), b = document.querySelector('#plMap').getBoundingClientRect(); return { fh: f.height, fw: f.width, bw: b.width, vh: innerHeight, rank: document.querySelectorAll('#plMap .map-rk').length }; });
+          if (dk === 'desk' && pm.fh > pm.vh - 100) errors.push(`[${where}/politik] Karte höher als der Bildschirm (${Math.round(pm.fh)} von ${pm.vh} px)`);
+          if (pm.fw < pm.bw * (dk === 'desk' ? 0.6 : 0.9)) errors.push(`[${where}/politik] Karte zu schmal (${Math.round(pm.fw)} von ${Math.round(pm.bw)} px)`);
+          if (pm.rank !== 6) errors.push(`[${where}/politik] Übersicht der Regionen unvollständig (${pm.rank} von 6)`);
+          await page.evaluate(() => document.querySelector('#plMap')?.scrollIntoView({ block: 'start' }));
+          await zoomCheck('#plMap', 'politik-zoom');
+        }
         // Firmensitz im Firmenporträt
         await page.evaluate(() => { const b = document.createElement('button'); b.dataset.prt = 'NVLT'; document.body.append(b); b.click(); b.remove(); });
         const okHq = await page.waitForSelector('#prtPage .hq-fig .hq-svg', { timeout: 12_000 }).then(() => true).catch(() => false);
@@ -901,7 +942,7 @@ try {
           if (!h.loc) errors.push(`[${where}] Lageplan im Firmenporträt fehlt`);
         }
         await page.evaluate(() => document.querySelector('[data-prt-act="close"]')?.click());
-        log(`${dk}: Karte von Wiborien – ${layers} Ebenen, Detailtafel und Firmensitz im Porträt ohne Querscrollen${dk === 'phone' ? ', Tippziele ≥ 32 px' : ''}`);
+        log(`${dk}: Karte von Wiborien – ${layers} Ebenen, Detailtafel, Zoom (Knöpfe, Tastatur, Zurücksetzen) im Dialog und in Politik, Firmensitz im Porträt ohne Querscrollen${dk === 'phone' ? ', Tippziele ≥ 32 px' : ''}`);
       }
     }
     // ---------------------------------------------------------------- Duell, Turnierbaum, Clan-Wappen (Team Grafik)

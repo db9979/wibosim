@@ -28,6 +28,38 @@ export const ORTE = {
   oberwald: ['Oberwald', 'Bergwiesen', 'Tannwiesen', 'Falkenroda', 'Sankt Algis'],
   rotenmoor: ['Rotenmoor', 'Altmoor', 'Torfstedt', 'Borkenfeld', 'Sandhorst'],
 };
+/**
+ * Kleinere Orte für die gezoomte Karte (Lage in Kartenkoordinaten wie geopaths.js, jeweils in ihrer Region): lod 2 =
+ * sichtbar ab etwa doppelter Vergrößerung (übrige Orte der Offline-Texte), lod 3 = erst ab etwa dreifacher (Dörfer, frei
+ * erfunden und nur auf der Karte).
+ */
+export const DOERFER = [
+  { name: 'Uferstedt', region: 'wiborg', x: 618, y: 353, lod: 2 },
+  { name: 'Westerkamp', region: 'wiborg', x: 423, y: 458, lod: 2 },
+  { name: 'Kanzlerhain', region: 'wiborg', x: 543, y: 354, lod: 3 },
+  { name: 'Parkweiler', region: 'wiborg', x: 578, y: 393, lod: 3 },
+  { name: 'Salzkoog', region: 'nordhafen', x: 598, y: 189, lod: 2 },
+  { name: 'Neustrand', region: 'nordhafen', x: 394, y: 273, lod: 2 },
+  { name: 'Dünenbüll', region: 'nordhafen', x: 657, y: 172, lod: 3 },
+  { name: 'Krabbensiel', region: 'nordhafen', x: 622, y: 245, lod: 3 },
+  { name: 'Eschenried', region: 'talheim', x: 384, y: 543, lod: 2 },
+  { name: 'Silberau', region: 'talheim', x: 479, y: 722, lod: 2 },
+  { name: 'Weidenau am Fluss', region: 'talheim', x: 597, y: 704, lod: 2 },
+  { name: 'Kirschenwang', region: 'talheim', x: 490, y: 577, lod: 3 },
+  { name: 'Obstwiesen', region: 'talheim', x: 329, y: 580, lod: 3 },
+  { name: 'Kieselbach', region: 'kesselbach', x: 341, y: 352, lod: 2 },
+  { name: 'Mühlhagen', region: 'kesselbach', x: 254, y: 293, lod: 2 },
+  { name: 'Schlackenrode', region: 'kesselbach', x: 206, y: 581, lod: 3 },
+  { name: 'Hüttenwalde', region: 'kesselbach', x: 300, y: 219, lod: 3 },
+  { name: 'Bergwiesen', region: 'oberwald', x: 669, y: 520, lod: 2 },
+  { name: 'Tannwiesen', region: 'oberwald', x: 590, y: 581, lod: 2 },
+  { name: 'Gamskar', region: 'oberwald', x: 744, y: 487, lod: 3 },
+  { name: 'Hochtannen', region: 'oberwald', x: 928, y: 543, lod: 3 },
+  { name: 'Altmoor', region: 'rotenmoor', x: 772, y: 163, lod: 2 },
+  { name: 'Borkenfeld', region: 'rotenmoor', x: 704, y: 399, lod: 2 },
+  { name: 'Wollgrasweiler', region: 'rotenmoor', x: 905, y: 324, lod: 3 },
+  { name: 'Moorlichten', region: 'rotenmoor', x: 788, y: 419, lod: 3 },
+];
 /** Branchen, die eine Region anzieht (nur Rückfall, wenn ein Sitz keinen Ort in Wiborien nennt) */
 const PULL = {
   wiborg: ['banks', 'tech', 'media', 'telecom', 'realestate'], nordhafen: ['logistics', 'energy', 'defense'],

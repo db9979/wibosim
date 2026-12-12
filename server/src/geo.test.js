@@ -13,8 +13,8 @@ process.env.NODE_ENV = 'test';
 process.env.TIME_MODE = 'turbo';
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-test-'));
 const G = await import('../public/js/art/geopaths.js');
-const { REGIONS, REGION_IDS, ORTE, regionOfHq, regionOfLabel, regionMood, regionVotes, hashStr } = await import('../public/js/art/geodata.js');
-const { wiboMapSvg, wiboMapHtml, placeFirms, LAYERS } = await import('../public/js/art/map.js');
+const { REGIONS, REGION_IDS, ORTE, DOERFER, regionOfHq, regionOfLabel, regionMood, regionVotes, hashStr } = await import('../public/js/art/geodata.js');
+const { wiboMapSvg, wiboMapHtml, placeFirms, LAYERS, clampView, viewBoxOf, lodOf, regionView, ZOOM_MAX } = await import('../public/js/art/map.js');
 const { settings } = await import('./settings.js');
 const { REGIONS: SITE_REGIONS } = await import('./firmrules.js');
 const { REGIONEN } = await import('./offtext/corpus/gemeinsam/lokal.js');
@@ -68,6 +68,43 @@ test('Geometrie: Städte, Beschriftungen und Firmenplätze liegen in ihrer Regio
     assert.match(G.REGION_D[k], /^M[\d. L]+Z$/);
   }
   assert.ok(G.CITIES.some((c) => c.size === 3 && c.name === 'Wiborg'), 'Hauptstadt');
+});
+
+test('Dörfer der gezoomten Karte: in ihrer Region, eindeutig, nicht auf Städten', () => {
+  const names = new Set([...G.CITIES.map((c) => c.name)]);
+  for (const d of DOERFER) {
+    assert.ok(inside([d.x, d.y], G.REGION_POLY[d.region]), `${d.name} in ${d.region}`);
+    assert.ok(!names.has(d.name), `${d.name} doppelt`);
+    names.add(d.name);
+    assert.ok(d.lod === 2 || d.lod === 3);
+    for (const c of G.CITIES) assert.ok(Math.hypot(c.x - d.x, c.y - d.y) > 30, `${d.name} zu nah an ${c.name}`);
+  }
+  // alle Orte der Offline-Texte stehen auf der Karte (als Stadt oder als Ort ab Zoomstufe 2)
+  for (const k of REGION_IDS) for (const o of ORTE[k]) assert.ok(names.has(o), `${o} fehlt auf der Karte`);
+});
+
+test('Zoom: Ausschnitt begrenzt, viewBox, Detailstufen, Gegenskalierung im SVG', () => {
+  assert.equal(viewBoxOf(null), '0 0 1000 760');
+  assert.deepEqual(clampView({ z: 0.3, cx: -50, cy: 9999 }), { z: 1, cx: 500, cy: 380 });
+  const v = clampView({ z: 9, cx: 0, cy: 0 });
+  assert.equal(v.z, ZOOM_MAX);
+  assert.equal(viewBoxOf(v), '0 0 250 190', 'am Rand bleibt der Ausschnitt in der Karte');
+  assert.equal(viewBoxOf({ z: 2, cx: 500, cy: 380 }), '250 190 500 380');
+  assert.deepEqual([lodOf(1), lodOf(2), lodOf(3.5)], [1, 2, 3]);
+  const r = regionView('oberwald', 2);
+  assert.equal(r.z, 2);
+  const svg = wiboMapSvg({ firms: [] }, { id: 'z', layer: 'firmen', view: { z: 3, cx: 500, cy: 380 } });
+  assert.match(svg, /viewBox="333\.33 253\.33 333\.33 253\.33"/);
+  assert.match(svg, /class="map-svg zoomable l2 l3"/);
+  assert.match(svg, /--iz:0\.333/);
+  assert.match(svg, /class="map-city vil mk lod3"/);
+  assert.match(svg, /class="map-road lod2"/);
+  const html = wiboMapHtml({ firms: [], mood: Object.fromEntries(REGION_IDS.map((k, i) => [k, 40 + i])) }, { id: 'h', layers: ['stimmung'] }, {});
+  assert.match(html, /<wibo-karte class="map-frame" data-map="h" tabindex="0"/);
+  for (const z of ['in', 'out', 'reset']) assert.match(html, new RegExp(`data-zoom="${z}" aria-label="[^"]+"`));
+  assert.equal((html.match(/class="map-rk/g) ?? []).length, 6, 'Übersicht mit allen Regionen');
+  assert.match(html, /data-reg="rotenmoor" aria-label="Rotenmoor-Ebene: 45/);
+  assert.doesNotMatch(html, /map-panel/);
 });
 
 test('Firmensitz → Region: fest, Orte aus Wiborien direkt, alle Regionen belegt', () => {
