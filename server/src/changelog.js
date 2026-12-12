@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.150.1', date: '2026-12-12', title: 'Geschwungene Straßen auf der Karte', items: [
+    { type: 'besser', text: 'Straßen und Feldwege auf der Karte von Wiborien verlaufen jetzt in natürlichen Bögen und Kurven statt als gerade Linien.' },
+  ] },
   { version: '0.150.0', date: '2026-12-12', title: 'Zoombare Karte von Wiborien', items: [
     { type: 'besser', text: 'Die Karte von Wiborien ist größer und lässt sich zoomen: mit Strg und Mausrad, Pinch, Ziehen, Doppelklick oder den Knöpfen +, − und Zurücksetzen; beim Hineinzoomen erscheinen Straßen, weitere Orte und Dörfer.' },
     { type: 'besser', text: 'Neben der Karte steht eine sortierte Übersicht der Regionen, nach einem Klick die Detailtafel; die Legende sitzt platzsparend in der Karte.' },

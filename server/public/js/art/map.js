@@ -101,6 +101,26 @@ export const lodCls = (z) => { const l = lodOf(z); return `${l >= 2 ? ' l2' : ''
 export const regionView = (k, z = 2) => (LABEL_AT[k] ? clampView({ z, cx: LABEL_AT[k][0], cy: LABEL_AT[k][1] }) : clampView(null));
 /** Gruppe, die beim Zoomen gegen die Vergrößerung gehalten wird (Punkt x,y bleibt fest): CSS skaliert mit --iz */
 const mk = (x, y) => `style="transform-origin:${x}px ${y}px"`;
+/** Kleine feste Zahl in [-1, 1] aus zwei Punkten (gleiche Strecke, gleicher Schwung, unabhängig von der Richtung) */
+function wobble(a, b, salt) {
+  const [p, q] = a.x < b.x || (a.x === b.x && a.y <= b.y) ? [a, b] : [b, a];
+  let h = 2166136261;
+  for (const ch of `${p.x},${p.y},${q.x},${q.y},${salt}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return ((h >>> 0) % 2001) / 1000 - 1;
+}
+/** Geschwungene Verbindung als kubische Kurve: zwei Stützpunkte seitlich versetzt, mal als Bogen, mal als S-Kurve */
+function curve(a, b, amt) {
+  const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len, ny = dx / len;
+  const off = len * amt;
+  const w1 = wobble(a, b, 1), w2 = wobble(a, b, 2);
+  const s1 = (0.55 + 0.45 * Math.abs(w1)) * Math.sign(w1 || 1);
+  const s2 = Math.abs(w2) > 0.4 ? -s1 * 0.8 : s1 * (0.6 + 0.3 * Math.abs(w2));   // S-Kurve oder Bogen
+  const r = (v) => Math.round(v * 10) / 10;
+  const c1x = a.x + dx * 0.3 + nx * off * s1, c1y = a.y + dy * 0.3 + ny * off * s1;
+  const c2x = a.x + dx * 0.7 + nx * off * s2, c2y = a.y + dy * 0.7 + ny * off * s2;
+  return `M${a.x} ${a.y}C${r(c1x)} ${r(c1y)} ${r(c2x)} ${r(c2y)} ${b.x} ${b.y}`;
+}
 /** Straßen: kleine Städte zur größten Stadt ihrer Region, große Städte zur Hauptstadt */
 function roadsD() {
   const cap = CITIES.find((c) => c.size === 3);
@@ -108,7 +128,7 @@ function roadsD() {
   for (const c of CITIES) {
     if (c.size === 3) continue;
     const hub = c.size === 2 ? cap : (CITIES.find((x) => x.region === c.region && x.size >= 2) ?? cap);
-    if (hub && hub !== c) seg.push(`M${c.x} ${c.y}L${hub.x} ${hub.y}`);
+    if (hub && hub !== c) seg.push(curve(c, hub, 0.16));
   }
   return seg.join('');
 }
@@ -116,7 +136,7 @@ function roadsD() {
 function tracksD() {
   return DOERFER.map((d) => {
     const near = CITIES.filter((c) => c.region === d.region).sort((a, b) => Math.hypot(a.x - d.x, a.y - d.y) - Math.hypot(b.x - d.x, b.y - d.y))[0];
-    return near ? `M${d.x} ${d.y}L${near.x} ${near.y}` : '';
+    return near ? curve(d, near, 0.24) : '';
   }).join('');
 }
 
