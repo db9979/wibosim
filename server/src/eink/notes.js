@@ -110,6 +110,13 @@ export function noteState(p, now = Date.now()) {
 /** Wartet eine eilige Meldung (Order, Margin, Kursalarm) auf das Gerät? */
 export const urgentWaiting = (p, now = Date.now()) => noteState(p, now).open.some((x) => x.urgent);
 
+/**
+ * Eilige Meldungen, die das Gerät noch nie gezeigt hat (offen, nicht erledigt, nicht im Spiel gelesen) – IDs, neueste zuerst.
+ * Für „Eilige Meldungen einmal als eigene Seite zeigen“ (devices.js frame): Seite „Benachrichtigungen“ einmal statt der
+ * nächsten Seite, auch wenn sie nicht eingeschaltet ist. Nicht eilige Meldungen erzwingen keine Seite.
+ */
+export const urgentUnshown = (p, now = Date.now()) => noteState(p, now).open.filter((x) => x.urgent && !x.shown).map((x) => x.id);
+
 /** Das Gerät hat diese Meldungen angezeigt: ab jetzt läuft die Zeit bis „gezeigt“ */
 export function markShown(g, p, ids, now = Date.now()) {
   if (!ids?.length || !p?.einkNotes) return 0;

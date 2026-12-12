@@ -50,8 +50,18 @@ und Pausen über 36 Stunden zählen nicht –, daraus die Prognose mit Datum. Da
 und Wachzeiten (`eink_devices.use`) mit Datenblatt-Strömen (WLAN 90 mA, Zeichnen 25 mA, Warten 15 mA, Tiefschlaf 0,05 mA;
 `eink/akku.js`).
 
-Ein **Meldungsband** über den Seiten gibt es seit 0.133.1 nicht mehr (es störte beim Lesen); Benachrichtigungen stehen nur auf
-der Seite „Benachrichtigungen“. Dazu – abschaltbar –
+Ein **Meldungsband** über den Seiten gibt es seit 0.133.1 nicht mehr (es störte beim Lesen, und es kommt auch nicht wieder);
+Benachrichtigungen stehen nur auf der Seite „Benachrichtigungen“. Damit eilige Meldungen auch ohne diese Seite ankommen, gilt
+**„Eilige Meldungen einmal als eigene Seite zeigen“** (Übersicht › Benachrichtigungen, ab Werk an, `p.eink.noteAuto`,
+`PUT /api/eink/prefs {noteAuto}`): Wartet eine eilige Meldung (Margin, Kursalarm, ausgeführte Order – `EINK_URGENT`), die das
+Gerät noch nie gezeigt hat, zeigt es beim nächsten angezeigten Abruf einmal die Seite „Benachrichtigungen“ statt der
+angefragten Seite – wie die Urkunde: Seitennummer, `X-Page`/`X-Pages` und Seitenliste (`X-Page-Set`) bleiben unverändert,
+`X-Page-Id` ist `benachrichtigungen`. Danach gelten die eiligen Meldungen als gezeigt, und die Reihe läuft normal weiter.
+Kein schnellerer Takt (der Takt richtet sich nach der eigentlichen Seite), nicht in der Nachtruhe, nicht bei Vorabrufen und
+im Sammelabruf (dort ohne die Unterseiten der verdrängten Seite), nicht zugleich mit Urkunde oder Ereignis-Sprung (dann beim
+nächsten Abruf). Ist die Seite „Benachrichtigungen“ eingeschaltet, wird nichts eingeschoben. Nicht eilige Meldungen erzwingen
+nie eine Seite. Ohne Tastendruck kann der Zwischenspeicher des Geräts an diesem Platz bis zum nächsten Abruf die
+Benachrichtigungen zeigen. Dazu – abschaltbar –
 ein **QR-Code** unten rechts, der den passenden Bereich im Spiel öffnet (siehe „QR-Codes“).
 
 **Grundsatz: Der Server rendert, das Gerät zeigt nur an.** Das Gerät kennt kein Spiel, keine Kurse und keine Logik; es lädt ein
@@ -539,11 +549,11 @@ personenbezogen ausgenommen), höchstens 20 Meldungen, keine älter als 24 Stund
 Weg `eink`), die Live-Nachricht `fill` (ausgeführte Orders; Teilausführungen derselben Order innerhalb von 3 Minuten werden eine
 Meldung mit Durchschnittskurs) und Ad-hoc-Meldungen der Spielwelt zu Werten im Depot bzw. der eigenen Firma (`addNews`).
 
-Anzeige: Das **Band** (schwarz mit weißer Schrift, fett, höchstens zwei Zeilen, „+N weitere“) zeigt die neueste offene Meldung;
-der Seiteninhalt rückt gleichmäßig verkleinert darunter. Offen ist eine Meldung, bis das Gerät sie 15 Minuten lang gezeigt hat
+Anzeige: Ein Band über den Seiten gibt es seit 0.133.1 nicht mehr (nur noch die kurze Bestätigung einer Aktion per Taste).
+Eilige Meldungen schiebt der Server einmal als Seite „Benachrichtigungen“ ein (siehe oben, `noteAuto`). Offen ist eine Meldung, bis das Gerät sie 15 Minuten lang gezeigt hat
 (ab dem ersten Abruf, der sie enthält) oder bis sie im Spiel im Posteingang gelesen, archiviert oder gelöscht wurde. Die Seite
 **Benachrichtigungen** (`id: benachrichtigungen`, ab Werk aus, in der Seitenliste zuschaltbar) listet die letzten Meldungen mit
-Uhrzeit, offene mit „NEU“. Band und Liste sind Teil des Seitenmodells – neue oder erledigte Meldungen ändern Bildhash und ETag;
+Uhrzeit, offene mit „NEU“. Die Liste ist Teil des Seitenmodells – neue oder erledigte Meldungen ändern Bildhash und ETag;
 eine neue Meldung verwirft zudem den Bildzwischenspeicher des Spielers. Das Gerät lässt sich nicht anstoßen: Meldungen
 erscheinen beim nächsten Abruf. Tests: `server/src/einknotes.test.js`.
 
@@ -593,7 +603,7 @@ GET  /api/device/frame?page=P&sub=k …  X-Nets  → X-Sub, X-Subs, X-Fav, X-Hom
 GET  /api/device/frames?…&subs=1  X-Have: 2="…",2.1="…" → Zeilen „<P[.k]> <200|304> <länge> <etag> <seiten-id> <unterseiten>“
 GET  /api/device/wifi  (nur HTTPS)      → {ops:[{id, op, ssid, prio, iv, ct, tag}]}
 POST /api/device/wifi/ack {got:[id], res:[{id,ok,why}]} → {ok, n}
-                                                                                PUT   /api/eink/prefs {subs, fav, prof, ev}
+                                                                                PUT   /api/eink/prefs {subs, fav, prof, ev, noteAuto}
                                                                                 PATCH /api/eink/devices/:id {opt:{upd, fullMin}} | {ptest:true} | {wifi:{op,…}}
                                                                                 POST  /api/admin/eink/:id {op:"force"|"unforce"}
 ab Firmware 1.5.0 zusätzlich (X-Firmware ≥ 1.5.0 oder X-Cap: act):

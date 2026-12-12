@@ -1,6 +1,7 @@
 // Benachrichtigungen auf dem E-Ink-Infomonitor: Weg „Infomonitor“ (Vorgaben, Übernahme alter Einstellungen, nur mit
 // gekoppeltem Gerät), Sammeln und Begrenzen (20 Meldungen, 24 h, Teilausführungen zusammengefasst), Erledigt-Logik
-// (gezeigt nach einer Weile, im Posteingang gelesen), eigene Seite (kein Meldungsband mehr), ETag, Taktung.
+// (gezeigt nach einer Weile, im Posteingang gelesen), eigene Seite (kein Meldungsband mehr), ETag, Taktung, eilige Meldungen
+// einmal als eingeschobene Seite (noteAuto).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
@@ -18,7 +19,7 @@ const { normPrefs, defaultPrefs, route, kindCat, einkCat, EINK_SYS_CATS, NOTIF_C
 const { routeFor } = await import('./notifyprefs.js');
 const { Devices, urgentSecs, DEFAULT_PAGES } = await import('./eink/devices.js');
 const { withNotes, pageSvg, noteIdsOf, NOTE_PAGE, PAGE_IDS } = await import('./eink/pages.js');
-const { NOTE_MAX, NOTE_AGE, SHOWN_MS, noteState, noteNews, urgentWaiting } = await import('./eink/notes.js');
+const { NOTE_MAX, NOTE_AGE, SHOWN_MS, noteState, noteNews, urgentWaiting, urgentUnshown, addNote } = await import('./eink/notes.js');
 const { renderAll } = await import('./eink/render.js');
 
 Object.assign(settings.game, { dayMs: 60_000, tickMs: 1000, rivalsEnabled: false, ipoEveryDays: 0, agmEnabled: false });
@@ -181,4 +182,87 @@ test('Spalte „Infomonitor“ im Dialog: ohne gekoppeltes Gerät ausgegraut, Ei
   assert.match(np, /EINK_SYS_CATS\.map/);
   assert.match(im, /data-act="notifPrefs"/);
   assert.match(im, /einkDevices: st\.devices\.length/);
+});
+
+test('Eilige Meldung: Seite „Benachrichtigungen“ einmal eingeschoben, auch wenn ausgeschaltet; Seitenzahl, Takt, Nachtruhe, Sammelabruf', async () => {
+  const { g, dv, d, mit, clk } = await setup();
+  d.fw = '1.7.0';
+  const live = { phase: 'continuous', nextPreOpen: clk.t + 20 * 3_600_000 };
+  g.clock.state = () => live;
+  const pr = dv.setPrefs(mit, { pages: ['markt', 'meldungen', 'abend'], night: 'aus' });
+  assert.equal(pr.noteAuto, true, 'ab Werk an');
+  assert.ok(!pr.pages.includes(NOTE_PAGE));
+  const base = dv.frame(d, mit, { page: 2, fmt: 'bw', wake: 'timer' });
+  assert.equal(base.pageId, 'meldungen');
+  assert.equal(base.alt, false);
+
+  // nicht eilige Meldung: keine Seite erzwungen
+  addNote(g, mit, { cat: 'adhoc', title: 'Ad-hoc: Prognose angehoben' }, clk.t);
+  assert.deepEqual(urgentUnshown(mit, clk.t), []);
+  assert.equal(dv.frame(d, mit, { page: 2, fmt: 'bw', wake: 'timer' }).pageId, 'meldungen');
+
+  // eilige Meldung: Vorabrufe und Nachtruhe lösen nichts aus
+  g.notify(mit.id, { kind: 'margin', title: 'Margin Call: Eigenkapital unter der Schwelle', text: 'Bitte nachschießen.' });
+  const margin = mit.einkNotes.find((x) => x.cat === 'margin');
+  assert.deepEqual(urgentUnshown(mit, clk.t), [margin.id]);
+  assert.equal(dv.frame(d, mit, { page: 2, fmt: 'bw', wake: 'button', prefetch: true }).pageId, 'meldungen', 'Vorabruf: nein');
+  const h = new Date(clk.t).toLocaleString('en-US', { timeZone: g.cfg.timezone, hour: 'numeric', hourCycle: 'h23' });
+  dv.setPrefs(mit, { night: { from: Number(h), to: (Number(h) + 2) % 24 } });
+  assert.equal(dv.frame(d, mit, { page: 2, fmt: 'bw', wake: 'button' }).pageId, 'meldungen', 'Nachtruhe: nein');
+  assert.equal(margin.shown, null);
+  dv.setPrefs(mit, { night: 'aus' });
+
+  // nächster angezeigter Abruf: statt Seite 2 die Benachrichtigungen – gleiche Nummer, gleiche Seitenliste, gleicher Takt
+  const f = dv.frame(d, mit, { page: 2, fmt: 'bw', wake: 'timer', etag: base.etag });
+  assert.deepEqual([f.pageId, f.page, f.pages, f.pageSet, f.alt], [NOTE_PAGE, 2, base.pages, base.pageSet, true]);
+  assert.ok(f.body && f.etag !== base.etag, 'neues Bild');
+  assert.equal(f.refresh, base.refresh, 'kein schnellerer (und kein langsamerer) Takt');
+  assert.equal(f.subs, 0, 'keine Unterseiten auf der eingeschobenen Seite');
+  assert.equal(f.note, '', 'kein Band');
+  assert.ok(margin.shown, 'gilt als gezeigt');
+  assert.equal(dv.stats.noteFrames, 1);
+  // danach wieder normal (die Meldung bleibt 15 Minuten „neu“ auf der Seite, wird aber nicht noch einmal eingeschoben)
+  clk.t += 60_000;
+  const back = dv.frame(d, mit, { page: 2, fmt: 'bw', wake: 'timer', etag: f.etag });
+  assert.equal(back.pageId, 'meldungen');
+  assert.ok(back.body, 'Gerät hatte die Benachrichtigungen: wieder die richtige Seite');
+  assert.equal(noteState(mit, clk.t).open.some((x) => x.id === margin.id), true);
+  assert.equal(dv.frame(d, mit, { page: 1, fmt: 'bw', wake: 'button' }).pageId, 'markt');
+
+  // eilige Meldung hinter acht neueren: gilt trotzdem als gezeigt (Seite kommt nur einmal)
+  g.notify(mit.id, { kind: 'alert', title: 'Kursalarm ABC: 12,00 €', text: 'ABC ist über 12,00 € gestiegen.' });
+  for (let i = 0; i < 9; i++) addNote(g, mit, { cat: 'adhoc', title: `Ad-hoc ${i}` }, clk.t + 1 + i);
+  clk.t += 60_000;
+  assert.equal(dv.frame(d, mit, { page: 1, fmt: 'bw', wake: 'timer' }).pageId, NOTE_PAGE);
+  assert.deepEqual(urgentUnshown(mit, clk.t), []);
+  assert.equal(dv.frame(d, mit, { page: 1, fmt: 'bw', wake: 'timer' }).pageId, 'markt');
+
+  // Sammelabruf (ab 1.7.0): erster Teil die Benachrichtigungen, die übrigen Seiten normal, keine Unterseiten der verdrängten Seite
+  g.notify(mit.id, { kind: 'margin', title: 'Margin Call 2', text: 'noch einmal' });
+  clk.t += 60_000;
+  const b = await dv.bundle(d, mit, { page: 1, fmt: 'bw', wake: 'timer', subs: true });
+  assert.equal(b.frame.pageId, NOTE_PAGE);
+  assert.equal(b.parts[0].pageId, NOTE_PAGE);
+  assert.deepEqual(b.parts.filter((x) => x.page === 1).length, 1);
+  assert.deepEqual(b.parts.filter((x) => x.sub === 0).map((x) => x.pageId), [NOTE_PAGE, 'meldungen', 'abend']);
+  assert.equal(b.pages, 3);
+  const b2 = await dv.bundle(d, mit, { page: 1, fmt: 'bw', wake: 'timer', subs: true });
+  assert.equal(b2.frame.pageId, 'markt');
+
+  // abschaltbar; Fehlwerte
+  assert.equal(dv.setPrefs(mit, { noteAuto: false }).noteAuto, false);
+  assert.equal(dv.state(mit).prefs.noteAuto, false);
+  assert.throws(() => dv.setPrefs(mit, { noteAuto: 'ja' }), /an oder aus/);
+  g.notify(mit.id, { kind: 'margin', title: 'Margin Call 3', text: 'aus' });
+  assert.equal(dv.frame(d, mit, { page: 1, fmt: 'bw', wake: 'timer' }).pageId, 'markt', 'aus: nichts eingeschoben');
+  // Seite eingeschaltet: steht in der Reihe, nichts eingeschoben
+  dv.setPrefs(mit, { noteAuto: true, pages: ['markt', NOTE_PAGE] });
+  assert.equal(dv.frame(d, mit, { page: 1, fmt: 'bw', wake: 'timer' }).pageId, 'markt', 'eingeschaltet: normal');
+  assert.equal(dv.frame(d, mit, { page: 2, fmt: 'bw', wake: 'timer' }).pageId, NOTE_PAGE);
+
+  // Einstellung im Infomonitor (Übersicht) mit kurzer Beschriftung
+  const im = fs.readFileSync(new URL('../public/js/infomonitor.js', import.meta.url), 'utf8');
+  assert.match(im, /id="ekNoteAuto"/);
+  assert.match(im, /Eilige Meldungen einmal als eigene Seite zeigen/);
+  assert.match(im, /\{ noteAuto: e\.target\.checked \}/);
 });

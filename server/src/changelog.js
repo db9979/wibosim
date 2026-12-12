@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.139.0', date: '2026-12-12', title: 'Infomonitor zeigt eilige Meldungen, Depot-Journal am Handy', items: [
+    { type: 'neu', text: 'Infomonitor: Eilige Meldungen wie Margin Call, Kursalarm oder ausgeführte Order zeigt das Gerät jetzt beim nächsten Abruf einmal als eigene Seite „Benachrichtigungen“ – auch wenn du die Seite nicht eingeschaltet hast; danach geht es normal weiter (abschaltbar unter Einstellungen › Infomonitor › Übersicht).' },
+    { type: 'besser', text: 'Depot am Handy: Das Journal erscheint als Liste mit einer Karte je Eintrag statt als breite Tabelle – nichts scrollt mehr seitlich.' },
+    { type: 'besser', text: 'Depot: Der wichtigste Coach-Hinweis steht nur noch oben im Depotkopf und nicht zusätzlich in der Coach-Karte.' },
+  ] },
   { version: '0.138.0', date: '2026-12-12', title: 'Mehr Texte ohne Sprachmodell', items: [
     { type: 'neu', text: 'Ohne Sprachmodell schreibt das Spiel jetzt auch die Vorprüfung der Pressemitteilungen, die Gegenprobe echter Firmenschlagzeilen, den Koalitionsvertrag sowie die Zeitungsrubriken Politik, Vom Parkett und Turniere – abwechslungsreich und nur aus den Spieldaten.' },
     { type: 'neu', text: 'Gesetzesvorschläge aus den Nachrichten entstehen jetzt auch ohne Sprachmodell: feste Regeln wählen anhand der Schlagzeile einen kleinen, gedeckelten Baustein und eine Branche.' },

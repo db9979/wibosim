@@ -55,7 +55,7 @@
 //   POST /api/device/keycal        Ergebnis „Tasten einmessen“ (ab 1.3.1): {status: ok|abbruch|zeit, keys: [{l, mv, raw}], free, idle}
 //                                  → {ok, rev}; X-Config trägt danach kt=… (Tastentabelle) bzw. kc=1 (bitte einmessen)
 //   GET  /api/device/firmware      OTA-Abbild (nur App) mit X-Firmware-Version und X-Firmware-Sha256
-// Spieler:   (ab 1.4.0: PUT /api/eink/prefs auch {subs, fav, prof, ev}; PATCH devices/:id auch {wifi: {op, …}} | {ptest: true})
+// Spieler:   (ab 1.4.0: PUT /api/eink/prefs auch {subs, fav, prof, ev}; immer auch {noteAuto}; PATCH devices/:id auch {wifi: {op, …}} | {ptest: true})
 //            GET /api/eink · PUT /api/eink/prefs · PUT /api/eink/view · POST /api/eink/pair · PATCH|DELETE /api/eink/devices/:id
 //            (PATCH: {name} | {orient} | {opt: Geräte-Einstellungen} | {otaRetry: true}
 //             | {keys: {cal} | {act} | {table, free} | {reset}} – Tasten einmessen, Zuordnung, Fern-Schwellen, ab Firmware 1.3.1)
@@ -258,7 +258,7 @@ export function installEink(app, ctx) {
     devices.invalidate(req.player.id);
     return riskState(req.player);
   }));
-  app.put('/api/eink/prefs', ctx.limits.apiLimit, auth, wrap((req) => devices.setPrefs(req.player, { pages: req.body?.pages, mode: req.body?.mode, home: req.body?.home, night: req.body?.night, subs: req.body?.subs, fav: req.body?.fav, prof: req.body?.prof, ev: req.body?.ev })));
+  app.put('/api/eink/prefs', ctx.limits.apiLimit, auth, wrap((req) => devices.setPrefs(req.player, { pages: req.body?.pages, mode: req.body?.mode, home: req.body?.home, night: req.body?.night, subs: req.body?.subs, fav: req.body?.fav, prof: req.body?.prof, ev: req.body?.ev, noteAuto: req.body?.noteAuto })));
   app.post('/api/eink/pair', pairLimit, auth, wrap((req) => devices.pair(req.player, req.body?.code)));
   app.patch('/api/eink/devices/:id', ctx.limits.apiLimit, auth, wrap((req) => {
     const b = req.body ?? {};
