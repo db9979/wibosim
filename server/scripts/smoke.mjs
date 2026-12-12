@@ -9,7 +9,8 @@
 // Nachrichten, Hilfe und „Heute kompakt“ (kein Querscrollen, am Handy Tippziele ≥ 32 px), „Meine Firma“ ohne und mit
 // Firma (Gründung, Kopf, Bereiche; kein Querscrollen, am Handy Tippziele ≥ 32 px), die Feier-Einblendung samt „Animationen reduzieren“, die Datengrafiken (Marktkarte in Handel
 // und Mein Tag, Halbrund in Politik, Ring und Verlauf im Depot: gezeichnet, nicht breiter als der Bildschirm, am Handy
-// antippbare Teile ≥ 32 px) und öffnet die
+// antippbare Teile ≥ 32 px), Marktliste, Wertpapierseite und Orderbuch mit Positionen im Battle-Depot (Seite bleibt bedienbar,
+// sonst Stapel des hängenden Skripts in der Meldung) und öffnet die
 // Admin-Bereiche (je Bereich und Unter-Reiter Statuskopf, kein Querscrollen, am Handy Tippziele ≥ 32 px). Jeder Seitenfehler (pageerror) und jede
 // Konsolen-Fehlermeldung lässt den Test scheitern (Exit-Code 1).
 //
@@ -964,6 +965,52 @@ try {
         await shot('grafik-wappen');
       }
       log(`${dk}: Duell, Turnierbaum und Wappen gezeichnet, ohne Querscrollen${dk === 'phone' ? ', Tippziele ≥ 32 px' : ''}`);
+    } catch (e) { errors.push(`[${where}] ${e.message}`); }
+    // ---------------------------------------------------------------- Marktansichten mit Battle-Positionen
+    // Das Turnier oben läuft (Arena, eigenes Battle-Depot). Mit Positionen im Battle-Depot Marktliste, Wertpapierseite und
+    // Orderbuch öffnen und dabei prüfen, dass die Seite bedienbar bleibt (keine Endlosschleife im Hauptthread).
+    where = `${dk}/battlemarkt`;
+    try {
+      const syms = await page.evaluate(() => [...new Set([...document.querySelectorAll('#mlist [data-act="sym"][data-sym]')].map((b) => b.dataset.sym))].slice(0, 3));
+      for (const sym of syms.length ? syms : ['NVLT']) await post('/api/action/order', { symbol: sym, side: 'buy', qty: 3, orderType: 'market', account: 'battle' }, token).catch(() => {});
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send('Debugger.enable');
+      const alive = async (label) => {
+        const t = Date.now();
+        const ok = await Promise.race([page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(true)))), sleep(5000).then(() => false)]);
+        if (ok) return Date.now() - t;
+        // Stapel des hängenden Skripts für die Fehlermeldung
+        const paused = new Promise((r) => cdp.once('Debugger.paused', r));
+        await cdp.send('Debugger.pause').catch(() => {});
+        const ev = await Promise.race([paused, sleep(3000).then(() => null)]);
+        const stack = ev ? ev.callFrames.slice(0, 8).map((f) => `${f.functionName || '?'}@${f.url.split('/').pop()}:${f.location.lineNumber + 1}`).join(' < ') : 'kein Stapel';
+        await cdp.send('Debugger.resume').catch(() => {});
+        throw new Error(`Seite reagiert nicht mehr (${label}): ${stack}`);
+      };
+      const go = (v) => page.evaluate((v) => ([...document.querySelectorAll(`[data-act="view"][data-view="${v}"]`)].find((x) => x.offsetParent !== null) ?? document.querySelector(`[data-act="view"][data-view="${v}"]`))?.click(), v);
+      await go('handeln');
+      await page.waitForTimeout(800);
+      await clean();
+      await alive('Handel');
+      await page.evaluate(() => document.querySelector('#accSeg [data-acc="battle"]:not([hidden])')?.click());
+      await page.waitForTimeout(800);
+      await alive('Battle-Depot im Ticket');
+      const held = await page.evaluate(() => document.querySelectorAll('#mlist .badge-s.held').length);
+      const bpos = (await post('/api/action/portfolio', {}, token).catch(() => ({}))).battlePortfolio?.positions?.length ?? 0;
+      for (const sym of syms) {
+        await page.evaluate((s) => document.querySelector(`#mlist [data-act="sym"][data-sym="${s}"]`)?.click(), sym);
+        await page.waitForTimeout(700);
+        await alive(`Wertpapier ${sym}`);
+      }
+      for (const tab of ['lending', 'company']) { await page.evaluate((t) => document.querySelector(`#sTabs [data-stab="${t}"]`)?.click(), tab); await page.waitForTimeout(400); await alive(`Reiter ${tab}`); }
+      await page.evaluate(() => document.getElementById('book')?.scrollIntoView());
+      await page.waitForTimeout(1500);
+      const ms = await alive('Orderbuch');
+      if (!await page.evaluate(() => !!document.querySelector('#book')?.children.length)) errors.push(`[${where}] Orderbuch leer`);
+      for (const v of ['depot', 'markt', 'handeln']) { await go(v); await page.waitForTimeout(600); await alive(v); }
+      await page.evaluate(() => document.querySelector('#accSeg [data-acc="main"]:not([hidden])')?.click());
+      await cdp.detach().catch(() => {});
+      log(`${dk}: Marktansichten mit Battle-Positionen (${bpos} im Battle-Depot, ${held} markiert) bleiben bedienbar (${ms} ms)`);
     } catch (e) { errors.push(`[${where}] ${e.message}`); }
     // ---------------------------------------------------------------- Admin
     where = `${dk}/admin`;
