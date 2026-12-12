@@ -8,6 +8,8 @@ import { freighter, tug, truck } from '../parts/vehicles.js';
 import { water } from '../parts/land.js';
 import { shadeV } from '../parts/light.js';
 import { spot, lectern } from '../parts/stage.js';
+import { gasStorage } from '../parts/civic.js';
+import { solarPark, solarRoofs, powerLine, substation } from '../parts/energy.js';
 
 /** Schattenellipse unter einem Motiv */
 export const shadow = (c, x, y, w) => ell(x, y + 1, w / 2, Math.max(1.5, w * 0.05), c.P.dk, op(0.18));
@@ -55,38 +57,10 @@ export const energie = [
     s += path(mk, '#e8c34a') + hall(c, o.x - side * o.s * 0.9, o.y - o.s * 0.2, o.s * 0.9, o.s * 0.35, { k: 'box' });
     return s;
   } },
-  { k: 'solar', label: 'Solarfeld', base: 0.55, f(c, o) {
-    const P = c.P, rows = c.r.int(4, 6), panel = lin(c, [[0, mix('#2c4f8c', c.P.skyA, 0.35)], [1, '#1d2f5a']]); let s = '';
-    for (let j = 0; j < rows; j++) {
-      const t = j / rows, y = o.y + (c.H - o.y) * t * 0.9, w = c.W * (0.5 + t * 0.9), h = 4 + t * 10, x0 = o.x - w / 2;
-      s += poly([x0, y, x0 + w, y, x0 + w + h * 0.3, y + h, x0 - h * 0.3, y + h], panel) + path(Array.from({ length: Math.round(w / 12) }, (_, i) => `M${n(x0 + i * 12)} ${n(y)}l${n(-h * 0.03)} ${n(h)}`).join(''), 'none', ` stroke="${lighten(P.skyA, 0.3)}" stroke-width="0.4"${op(0.6)}`);
-      s += rect(x0, y + h, w, 1.2, P.dk, op(0.6));
-    }
-    return s;
-  } },
-  { k: 'netz', label: 'Hochspannungsleitung', f(c, o) {
-    const k = c.r.int(3, 5); let s = '';
-    const pts = Array.from({ length: k }, (_, i) => { const d = (i + 1) / k; return [o.x + (i - (k - 1) / 2) * o.s * 0.8 + c.r.range(-5, 5), o.s * (0.5 + d * 0.7), o.y - (1 - d) * o.s * 0.3]; });
-    for (let i = 0; i < k; i++) s += pylon(c, pts[i][0], pts[i][2], pts[i][1], pts[i + 1]);
-    return s;
-  } },
-  { k: 'gastanks', label: 'Gasspeicher', f(c, o) {
-    let s = shadow(c, o.x, o.y, o.s * 2);
-    const k = c.r.int(2, 3);
-    for (let i = 0; i < k; i++) s += sphere(c, o.x + (i - (k - 1) / 2) * o.s * 0.55, o.y, o.s * 0.22);
-    s += tank(c, o.x + o.s * 0.85, o.y, o.s * 0.3, o.s * 0.45) + rect(o.x - o.s, o.y - o.s * 0.3, o.s * 2, 1.2, c.P.dk, op(0.7));
-    return s;
-  } },
-  { k: 'umspannwerk', label: 'Umspannwerk', f(c, o) {
-    const P = c.P; let s = fence(c, o.x - o.s * 1.1, o.x + o.s * 1.1, o.y, o.s * 0.12);
-    for (let i = 0; i < 4; i++) {
-      const x = o.x + (i - 1.5) * o.s * 0.5, h = o.s * 0.35;
-      s += rect(x - o.s * 0.12, o.y - h, o.s * 0.24, h * 0.7, mix(P.mid, P.dk, 0.3)) + path(Array.from({ length: 4 }, (_, j) => box(x - o.s * 0.14, o.y - h + j * h * 0.15, o.s * 0.28, 1.2)).join(''), darken(P.mid, 0.3));
-      s += rect(x - 0.6, o.y - h * 1.6, 1.2, h * 0.9, P.dk) + circ(x, o.y - h * 1.6, 1.6, P.a2);
-    }
-    s += pline([o.x - o.s, o.y - o.s * 0.55, o.x + o.s, o.y - o.s * 0.55], P.dk, 0.5);
-    return s;
-  } },
+  { k: 'solar', label: 'Solarpark mit Modulreihen', base: 0.55, frame: false, people: 0, reflect: false, f(c, o) { return solarPark(c, o); } },
+  { k: 'netz', label: 'Hochspannungsleitung', frame: false, people: 0, dark: (p) => p.mood < -0.35, f(c, o) { return powerLine(c, o); } },
+  { k: 'gastanks', label: 'Gasspeicher mit Kugelbehältern', people: 0, f(c, o) { return gasStorage(c, o); } },
+  { k: 'umspannwerk', label: 'Umspannwerk', frame: false, people: 0, reflect: false, dark: (p) => p.mood < -0.35, f(c, o) { return substation(c, o, (cc, x, yb, w, h) => tower(cc, x, yb, w, h, { win: 'band', roof: 'flat', base: false, col: mix(cc.P.lt, '#d0d2d4', 0.4) })); } },
   { k: 'staudamm', label: 'Wasserkraftwerk am Staudamm', base: 0.7, f(c, o) {
     const P = c.P, top = o.y - o.s * 0.7, w = o.s * 2.4;
     let s = water(c, c.hz, top + 4, { lines: 4 }).replace(`width="${n(c.W)}"`, `width="${n(c.W)}"`);
