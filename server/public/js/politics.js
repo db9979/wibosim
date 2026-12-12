@@ -5,7 +5,8 @@ import { S, sub, changed, loggedIn } from './state.js';
 import { request, on } from './net.js';
 import { toast, gl, ask } from './ui.js';
 import { renderComments } from './social.js';
-import { paint, lineChart, hemicycle } from './charts.js';
+import { paint, lineChart } from './charts.js';
+import { seatsHtml, voteHemiHtml } from './viz/parliament.js';   // Halbrund (SVG): Sitze und laufende Abstimmung
 import { esc, $, int, num, eur, pct, frac, arrow, countdown, now, when, patch, player, meter, store } from './util.js';
 import { icon } from './icons.js';
 import { dayLbl, dayAxis, dayHover } from './days.js';
@@ -130,7 +131,7 @@ function skeleton() {
         <div class="grid2 pol-gov">
           <div class="col-stack">
             <div class="card"><h2 class="card-h"><span class="ch-t">Sitzverteilung</span> <span class="muted small" id="plSeatsMeta"></span></h2><div class="body">
-              <div class="chart-wrap hemi"><canvas id="plHemi" role="img" aria-label="Sitzverteilung im Parlament"></canvas></div><div id="plSeats"></div></div></div>
+              <div id="plHemi" class="vz-hemi-slot"></div><div id="plSeats"></div></div></div>
             <div class="card"><h2 class="card-h"><span class="ch-t">Umfragen</span></h2><div class="body"><div id="plPolls"></div>
               <div class="chart-wrap mini"><canvas id="plPollChart" role="img" aria-label="Umfrageverlauf der Parteien"></canvas></div></div></div>
           </div>
@@ -280,6 +281,7 @@ function voteHtml(pa) {
         <span class="muted small">${int(pa.voters)} Stimmen · Quorum ${int(pa.quorum)} ${quorumOk ? '<span class="up">✓ erreicht</span>' : '(noch nicht erreicht)'} · Gewicht ${frac(pa.weight, 0)}</span>
       </div>
     </div>
+    ${voteHemiHtml(pa, S.government)}
     ${loggedIn() ? `<div class="vote-btns" role="group" aria-label="Abstimmen">
         <button type="button" class="btn buy" data-act="vote" data-yes="1" aria-pressed="${pa.myVote === true}">${pa.myVote === true ? '✓ ' : ''}Ja</button>
         <button type="button" class="btn sell" data-act="vote" data-yes="0" aria-pressed="${pa.myVote === false}">${pa.myVote === false ? '✓ ' : ''}Nein</button></div>
@@ -496,11 +498,11 @@ function renderParteien() {
   const coal = new Set(gv.coalition?.parties ?? []);
   patch($('#plNoConf'), noConfHtml(gv));
   // Sitze
-  const seated = gv.parties.filter((p) => p.seats > 0).sort((a, b) => (a.pos?.markt ?? 0) - (b.pos?.markt ?? 0));
-  paint($('#plHemi'), hemicycle(seated.map((p) => ({ short: p.short, color: color(p.color), seats: p.seats, coalition: coal.has(p.id) })), gv.seatsTotal));
+  const seated = gv.parties.filter((p) => p.seats > 0).sort((a, b) => (coal.has(b.id) - coal.has(a.id)) || (a.pos?.markt ?? 0) - (b.pos?.markt ?? 0));   // wie im Halbrund
+  patch($('#plHemi'), seatsHtml(gv));
   $('#plSeatsMeta').textContent = `${int(gv.seatsTotal)}\u00a0Sitze`;
   patch($('#plSeats'), `<ul class="seat-legend">${seated.map((p) => `<li>${pmark(p, 18)}<b>${esc(p.short)}</b> <span class="muted" title="${esc(p.name)}">${esc(p.name)}</span><span class="num">${int(p.seats)}</span>${coal.has(p.id) ? '<span class="badge-s earn" title="Regierungspartei">Reg.</span>' : '<span></span>'}</li>`).join('')}</ul>
-    <p class="muted small">Links staatsnah, rechts marktliberal. Umrandete Punkte: Regierungsparteien. ${gl('Sperrklausel')}: ${frac(gv.threshold, 0)}.</p>`);
+    <p class="muted small">Links die Regierung, rechts die Opposition, jeweils von staatsnah bis marktliberal; umrandete Punkte: Regierungsparteien. ${gl('Sperrklausel')}: ${frac(gv.threshold, 0)}.</p>`);
   // Regierung
   const c = gv.coalition;
   const mins = gv.ministers ?? [];

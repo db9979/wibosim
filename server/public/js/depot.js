@@ -18,6 +18,7 @@ import { protectBtnHtml, stopChipHtml, initProtect } from './protect.js';
 import { emptyDepotHint } from './battlewk.js';
 import { posTag, markHint } from './offex.js';
 import { accBandHtml, accTagHtml, accCls, ACC_KINDS } from './acct.js';   // Kontoband/-schild in der Kontofarbe
+import { allocHtml, perfHtml, initDepotViz } from './viz/depotviz.js';   // Ring nach Branche/Klasse, Verlauf gegen den WIBO-10
 
 const ACCS = ['main', 'battle', 'fund'];
 // Gewähltes Depot (auch nach dem Neuladen). Ist es gerade nicht da (Battle/Fonds noch nicht geladen
@@ -64,7 +65,6 @@ function taxHtml(p) {
 // ---------------------------------------------------------------- Grafik: Kopfbereich, Aufteilung, Kacheln
 const KIND_LABEL = { stock: 'Aktien', etf: 'ETFs', bond: 'Anleihen', commodity: 'Rohstoffe', fx: 'Devisen', crypto: 'Krypto' };
 const SEG_ORDER = ['cash', 'stock', 'etf', 'bond', 'commodity', 'fx', 'crypto', 'deriv', 'fund', 'firm', 'short'];
-const SEG_LABEL = { cash: 'Bargeld', ...KIND_LABEL, deriv: 'Hebelprodukte', fund: 'Fondsanteile', firm: 'Firmenbeteiligung', short: 'Short' };
 
 /**
  * Aufteilung des Depots nach Anlageklassen (Beträge als Absolutwerte, nur vorhandene Teile). Alles, was im Depotwert
@@ -87,30 +87,6 @@ function allocation(p) {
   const total = SEG_ORDER.reduce((a, k) => a + sum[k], 0);
   const minus = 2 * sum.short + Math.max(0, -(p.firmValue ?? 0));
   return { total, minus, segs: SEG_ORDER.filter((k) => sum[k] > 0.005).map((k) => ({ k, v: sum[k], f: total ? sum[k] / total : 0 })) };
-}
-
-/** Ring (Donut) mit Legende */
-function donutHtml(p) {
-  const { total, minus, segs } = allocation(p);
-  if (!total || !segs.some((s) => s.k !== 'cash')) return '';   // nur Bargeld: kein Ring
-  const R = 15.9155;   // Umfang 100
-  let off = 25;        // Start oben
-  const gap = segs.length > 1 ? 0.6 : 0;
-  const arcs = segs.map((s) => {
-    const len = Math.max(0.0001, s.f * 100 - gap);
-    const a = `<circle class="dpc-${s.k}" cx="21" cy="21" r="${R}" stroke-dasharray="${len.toFixed(3)} ${(100 - len).toFixed(3)}" stroke-dashoffset="${off.toFixed(3)}"/>`;
-    off -= s.f * 100;
-    return a;
-  }).join('');
-  const invested = 1 - (segs.find((s) => s.k === 'cash')?.f ?? 0);
-  const desc = segs.map((s) => `${SEG_LABEL[s.k]} ${frac(s.f, 0)}`).join(', ');
-  return `<div class="dp-alloc">
-    <svg class="dp-donut" viewBox="0 0 42 42" role="img" aria-label="Aufteilung: ${esc(desc)}" focusable="false">
-      <circle class="dp-donut-bg" cx="21" cy="21" r="${R}"/>${arcs}
-      <text x="21" y="21.4" class="dp-donut-v">${frac(invested, 0)}</text><text x="21" y="26.4" class="dp-donut-l">investiert</text>
-    </svg>
-    <ul class="dp-legend" aria-hidden="true">${segs.map((s) => `<li class="dpc-${s.k}"><i></i><span>${SEG_LABEL[s.k]}</span><b class="num">${frac(s.f, 0)}</b><small class="num">${eur(s.v, 0)}</small></li>`).join('')}${minus > 0.5 ? `<li class="dp-legend-sum"><small class="muted">abzüglich ${(p.firmValue ?? 0) < 0 ? 'Short und Firmen-Saisonverlust' : 'Short'}: Depotwert ${eur(total - minus, 0)}</small></li>` : ''}</ul>
-  </div>`;
 }
 
 /** Wertverlauf als Fläche (Punkte: Depotwert je Handelsschluss, dazu der aktuelle Wert) */
@@ -295,9 +271,9 @@ function render() {
         <small class="dp-eq-l">Depotwert ${accTagHtml(depotAcc)}</small>
         <div class="dp-eq num">${eur(p.equity)}</div>
         <div class="dp-chips"><span class="dp-chip ${dirCls(p.dayPnL)}" title="${p.daySince === 'close' ? 'Veränderung seit dem letzten Handelsschluss (heute ist kein Handelstag)' : 'Veränderung seit Beginn des Handelstags'}"><small>${p.daySince === 'close' ? 'Seit Schluss' : 'Heute'}</small>${chgEur(p.dayPnL)} <small class="num">(${pct(p.dayPnLPct)})</small></span><span class="dp-chip ${dirCls(p.returnPct)}"><small>Rendite</small> ${chg(p.returnPct)}</span></div>
-        ${sparkHtml(p)}
+        ${perfHtml(p, render) || sparkHtml(p)}
       </div>
-      ${donutHtml(p)}
+      ${allocHtml(p, allocation(p))}
       <div class="dp-kpis">
         ${kpi(gl('Kaufkraft'), eur(p.available), `Bargeld ${eur(p.cash)}`)}
         ${kpi('Realisiert', chgEur(p.realized), `Gebühren ${eur(p.fees)}`)}
@@ -377,6 +353,7 @@ export function initDepot() {
     } else if (act === 'journal') { journalOpen = true; S.journal = S.journal ?? null; render(); loadJournal(); }
   });
   initTradeJournal();
+  initDepotViz(render);
   initProtect();   // „Absichern“ / „Stop ändern“ je Position (protect.js)
   sub('portfolio profile pending coach tradeJournal todo', () => { if (S.view === 'depot') render(); });
 }

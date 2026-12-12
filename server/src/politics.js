@@ -613,7 +613,15 @@ export class Politics {
       voters: votes.length, weight: this.#weight(votes.length),
       register: this.#register(e, secret),
       myVote: mine ? mine.yes : undefined, myConflict: mine?.conflict ?? 0,
+      stance: this.#stance(e),   // erwarteter Ja-Anteil je Fraktion (Halbrund)
     };
+  }
+
+  #stance(e) {
+    try {
+      const st = this.gov?.partyStance?.(e.bill);
+      return st ? Object.fromEntries(Object.entries(st).map(([id, x]) => [id, Math.round(x.yes * 100) / 100])) : null;
+    } catch { return null; }
   }
 
   /** Kalender: Stufenwechsel aller Vorlagen */
