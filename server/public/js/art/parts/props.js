@@ -2,17 +2,28 @@
 // Poller, Hecken, Felsen, Strohballen, Wegweiser, Kioske, Bojen, Gras, Blumen, Pfützen, Zweige.
 import { n, rect, rrect, circ, ell, poly, path, line, g, op, box } from '../svg.js';
 import { mix, darken, lighten } from '../color.js';
+import { glow, cone } from './light.js';
 
 /** Baum: round | pine | poplar | birch | bush | autumn */
 export function tree(c, x, yb, h, k) {
   k = k ?? c.r.pick(['round', 'pine', 'poplar', 'birch', 'bush']);
   const P = c.P, leaf = c.leaf ?? P.leaf, trunk = darken(P.dk, -0.1);
-  if (k === 'pine') return rect(x - h * 0.03, yb - h * 0.2, h * 0.06, h * 0.2, trunk) + poly([x - h * 0.24, yb - h * 0.18, x, yb - h * 0.62, x + h * 0.24, yb - h * 0.18], darken(leaf, 0.2)) + poly([x - h * 0.18, yb - h * 0.45, x, yb - h, x + h * 0.18, yb - h * 0.45], darken(leaf, 0.12));
+  if (k === 'pine') {
+    const L = -(c.lx ?? 1), d1 = darken(leaf, 0.22), d2 = darken(leaf, 0.08);
+    let s = rect(x - h * 0.03, yb - h * 0.2, h * 0.06, h * 0.2, trunk);
+    for (const [y0, y1, wd] of [[0.18, 0.6, 0.26], [0.38, 0.8, 0.2], [0.56, 1, 0.14]]) s += poly([x - h * wd, yb - h * y0, x, yb - h * y1, x + h * wd, yb - h * y0], d1) + poly([x, yb - h * y0 - h * 0.02, x, yb - h * y1, x + L * h * wd, yb - h * y0], d2);
+    return s;
+  }
   if (k === 'poplar') return rect(x - h * 0.025, yb - h * 0.2, h * 0.05, h * 0.2, trunk) + ell(x, yb - h * 0.58, h * 0.12, h * 0.42, leaf) + ell(x + h * 0.03, yb - h * 0.6, h * 0.06, h * 0.34, lighten(leaf, 0.12));
   if (k === 'birch') return rect(x - h * 0.025, yb - h * 0.55, h * 0.05, h * 0.55, '#eeeeea') + path(`${box(x - h * 0.025, yb - h * 0.4, h * 0.05, h * 0.02)}${box(x - h * 0.025, yb - h * 0.25, h * 0.05, h * 0.02)}`, P.dk) + circ(x - h * 0.1, yb - h * 0.62, h * 0.17, lighten(leaf, 0.1)) + circ(x + h * 0.1, yb - h * 0.7, h * 0.2, leaf) + circ(x, yb - h * 0.85, h * 0.15, lighten(leaf, 0.2));
   if (k === 'bush') return ell(x, yb - h * 0.2, h * 0.32, h * 0.22, darken(leaf, 0.1)) + ell(x - h * 0.08, yb - h * 0.28, h * 0.18, h * 0.16, leaf);
-  const lc = k === 'autumn' ? c.r.pick([P.a1, P.a2, mix(P.a1, P.a2, 0.5)]) : leaf;
-  return rect(x - h * 0.035, yb - h * 0.45, h * 0.07, h * 0.45, trunk) + circ(x, yb - h * 0.62, h * 0.3, darken(lc, 0.12)) + circ(x - h * 0.1, yb - h * 0.72, h * 0.2, lc) + circ(x + h * 0.06, yb - h * 0.8, h * 0.17, lighten(lc, 0.12));
+  const lc = k === 'autumn' ? c.r.pick([P.a1, P.a2, mix(P.a1, P.a2, 0.5)]) : leaf, L = -(c.lx ?? 1);
+  // Krone aus Blattbüscheln: dunkler Grund, beleuchtete Büschel zur Sonne, helle Tupfer
+  let s = rect(x - h * 0.035, yb - h * 0.45, h * 0.07, h * 0.45, trunk) + path(`M${n(x)} ${n(yb - h * 0.4)}l${n(-h * 0.1)} ${n(-h * 0.14)}M${n(x)} ${n(yb - h * 0.36)}l${n(h * 0.09)} ${n(-h * 0.12)}`, 'none', ` stroke="${trunk}" stroke-width="${n(h * 0.025)}"`);
+  s += circ(x, yb - h * 0.62, h * 0.3, darken(lc, 0.2)) + circ(x - h * 0.17, yb - h * 0.55, h * 0.16, darken(lc, 0.14)) + circ(x + h * 0.17, yb - h * 0.57, h * 0.15, darken(lc, 0.16));
+  s += circ(x + L * h * 0.07, yb - h * 0.72, h * 0.21, lc) + circ(x + L * h * 0.17, yb - h * 0.6, h * 0.12, lc) + circ(x + L * h * 0.1, yb - h * 0.8, h * 0.13, lighten(lc, 0.14));
+  if (h > 14) s += path(`M${n(x + L * h * 0.12 - h * 0.05)} ${n(yb - h * 0.82)}a${n(h * 0.06)} ${n(h * 0.06)} 0 0 1 ${n(h * 0.1)} 0M${n(x + L * h * 0.2 - h * 0.04)} ${n(yb - h * 0.63)}a${n(h * 0.05)} ${n(h * 0.05)} 0 0 1 ${n(h * 0.08)} 0`, 'none', ` stroke="${lighten(lc, 0.3)}" stroke-width="${n(h * 0.025)}" stroke-linecap="round"${op(0.8)}`);
+  return s;
 }
 
 /** Baumreihe/Wald als Silhouette */
@@ -30,7 +41,7 @@ export function lamp(c, x, yb, h) {
   if (k === 0) s += path(`M${n(x)} ${n(yb - h)}q${n(h * 0.15)} 0 ${n(h * 0.2)} ${n(h * 0.08)}`, 'none', ` stroke="${P.dk}" stroke-width="1"`) + ell(x + h * 0.2, yb - h * 0.9, h * 0.06, h * 0.025, P.dk);
   else if (k === 1) s += rect(x - h * 0.05, yb - h * 1.08, h * 0.1, h * 0.1, P.dk) + rect(x - h * 0.035, yb - h * 1.06, h * 0.07, h * 0.06, c.T.night ? P.lamp : lighten(P.lt, 0.2));
   else s += circ(x, yb - h, h * 0.06, c.T.night ? P.lamp : P.lt);
-  if (c.T.night) s += circ(x + (k === 0 ? h * 0.2 : 0), yb - h * (k === 1 ? 1.02 : 0.88), h * 0.25, P.lamp, op(0.18));
+  if (c.T.night || c.T.wx === 'fog' || c.T.k === 'dusk') { const lx = x + (k === 0 ? h * 0.2 : 0), ly = yb - h * (k === 1 ? 1.02 : 0.88); s += glow(c, lx, ly, h * 0.4) + (c.T.night ? cone(c, lx, ly, yb, h * 0.28) : ''); }
   return s;
 }
 

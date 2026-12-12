@@ -2,33 +2,42 @@
 // Fahnen in erfundenen Farben, Schilder. Alle Teile nehmen Maße, Farben und Muster als Parameter.
 import { n, rect, rrect, circ, ell, poly, path, line, g, op, box, lin } from '../svg.js';
 import { mix, darken, lighten } from '../color.js';
+import { shadeV, shadeH, glassSheen, rim, glow } from './light.js';
 
 /** Fensterfläche; style: grid | band | strip | glass | arch | none */
 export function windows(c, x, y, w, h, o = {}) {
   const style = o.style ?? 'grid';
   if (style === 'none' || w < 4 || h < 4) return '';
-  const win = o.col ?? c.P.win, dark = o.dark ?? c.P.winOff, litP = c.T.night ? (o.lit ?? 0.55) : 0;
+  const win = o.col ?? c.P.win, dark = o.dark ?? c.P.winOff, night = c.T.night, dusk = c.T.k === 'dusk';
+  const litP = night ? (o.lit ?? 0.55) : dusk ? 0.22 : 0;
   const fw = o.fw ?? Math.max(2.2, Math.min(5, w / 6)), fh = o.fh ?? fw * 1.3;
   const cols = o.cols ?? Math.max(1, Math.floor(w / (fw * 1.9))), rows = o.rows ?? Math.max(1, Math.floor(h / (fh * 1.7)));
   if (style === 'glass') {
-    const f = lin(c, [[0, lighten(win, 0.25)], [1, darken(win, 0.2)]], { x2: 1, y2: 1 });
-    let d = '';
+    const f = lin(c, [[0, lighten(win, 0.3)], [0.5, win], [1, darken(win, 0.25)]], { x2: 1, y2: 1 });
+    let d = '', lit = '';
     for (let i = 1; i < cols; i++) d += `M${n(x + (w * i) / cols)} ${n(y)}v${n(h)}`;
     for (let j = 1; j < rows; j++) d += `M${n(x)} ${n(y + (h * j) / rows)}h${n(w)}`;
-    return rect(x, y, w, h, f) + path(d, 'none', ` stroke="${o.frame ?? darken(win, 0.35)}" stroke-width="0.5"`) + (c.T.night ? rect(x, y + h * 0.3, w, h * 0.4, c.P.glow, op(0.25)) : '');
+    if (litP) for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) if (c.r() < litP * 0.7) lit += box(x + (w * i) / cols, y + (h * j) / rows, w / cols, h / rows);
+    return rect(x, y, w, h, f) + (lit ? path(lit, c.P.lamp, op(0.75)) : '') + rect(x, y, w, h, glassSheen(c)) + path(d, 'none', ` stroke="${o.frame ?? darken(win, 0.35)}" stroke-width="0.4"`);
   }
-  let on = '', off = '';
+  let on = '', off = '', ref = '', sill = '';
   const gx = (w - cols * fw) / (cols + 1), gy = (h - rows * fh) / (rows + 1);
-  const add = (s) => { if (c.r() < litP) on += s; else off += s; };
-  if (style === 'band') for (let j = 0; j < rows; j++) add(box(x + gx, y + gy + j * (fh + gy), w - 2 * gx, fh));
-  else if (style === 'strip') for (let i = 0; i < cols; i++) add(box(x + gx + i * (fw + gx), y + gy, fw, h - 2 * gy));
+  const add = (s, wx, wy, ww, hh) => {
+    const v = c.r();
+    if (v < litP) on += s; else { off += s; if (!night && v > 0.7 && fw >= 3) ref += box(wx, wy, ww * 0.45, hh); }
+    if (fw >= 4.5) sill += box(wx - 0.3, wy + hh, ww + 0.6, 0.5);
+  };
+  if (style === 'band') for (let j = 0; j < rows; j++) add(box(x + gx, y + gy + j * (fh + gy), w - 2 * gx, fh), x + gx, y + gy + j * (fh + gy), w - 2 * gx, fh);
+  else if (style === 'strip') for (let i = 0; i < cols; i++) add(box(x + gx + i * (fw + gx), y + gy, fw, h - 2 * gy), x + gx + i * (fw + gx), y + gy, fw, h - 2 * gy);
   else {
     for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
       const wx = x + gx + i * (fw + gx), wy = y + gy + j * (fh + gy);
-      add(style === 'arch' ? `M${n(wx)} ${n(wy + fh)}v${n(-fh * 0.6)}a${n(fw / 2)} ${n(fw / 2)} 0 0 1 ${n(fw)} 0v${n(fh * 0.6)}z` : box(wx, wy, fw, fh));
+      add(style === 'arch' ? `M${n(wx)} ${n(wy + fh)}v${n(-fh * 0.6)}a${n(fw / 2)} ${n(fw / 2)} 0 0 1 ${n(fw)} 0v${n(fh * 0.6)}z` : box(wx, wy, fw, fh), wx, wy, fw, fh);
     }
   }
-  return (off ? path(off, c.T.night ? dark : win) : '') + (on ? path(on, c.P.lamp) : '');
+  const offC = night ? dark : win;
+  return (off ? path(off, offC) : '') + (ref ? path(ref, lighten(offC, 0.28), op(0.7)) : '') + (on ? path(on, c.P.lamp) + (night && fw >= 3 ? path(on, 'none', ` stroke="${c.P.lamp}" stroke-width="${n(fw * 0.6)}"${op(0.18)}`) : '') : '')
+    + (sill ? path(sill, lighten(c.P.lt, 0.2), op(night ? 0.2 : 0.55)) : '');
 }
 
 /** Fassadenfarbe aus der Palette (deterministisch nach i) */
@@ -46,7 +55,14 @@ export function tower(c, x, yb, w, h, o = {}) {
   let s = c.lx < 0 ? poly([x + w, y, x + w + side, y + side * 0.4, x + w + side, yb, x + w, yb], darken(col, 0.28))
     : poly([x - side, y + side * 0.4, x, y, x, yb, x - side, yb], darken(col, 0.28));
   s += rect(x, y, w, h, col);
-  s += windows(c, x + w * 0.08, y + h * 0.06, w * 0.84, h * 0.86, { style: o.win ?? c.r.pick(['grid', 'band', 'strip', 'glass']), ...(o.wo ?? {}) });
+  const ws = o.win ?? c.r.pick(['grid', 'band', 'strip', 'glass']);
+  s += windows(c, x + w * 0.08, y + h * 0.06, w * 0.84, h * 0.86, { style: ws, ...(o.wo ?? {}) });
+  // Fassade: Licht von oben, Schatten unten, Kantenlicht, Gesims und (bei großen Bauten) Sockelgeschoss mit Eingang
+  s += rect(x, y, w, h, shadeV(c)) + rim(c, x, y, w, h);
+  if (w > 10 && h > 14) {
+    s += rect(x - 0.6, y, w + 1.2, Math.max(1, h * 0.018), lighten(col, 0.2)) + rect(x - 0.6, y + Math.max(1, h * 0.018), w + 1.2, 0.6, darken(col, 0.35), op(0.6));
+    if (h > 30 && ws !== 'glass') { const by = yb - h * 0.08; s += rect(x, by, w, h * 0.08, darken(col, 0.2)) + rect(x + w * 0.4, by + h * 0.02, w * 0.2, h * 0.06, c.T.night ? c.P.lamp : mix(c.P.win, c.P.dk, 0.4)) + rect(x, by, w, 0.6, lighten(col, 0.25), op(0.7)); }
+  }
   const roof = o.roof ?? 'flat', rc = darken(col, 0.15);
   if (roof === 'step') s += rect(x + w * 0.15, y - h * 0.08, w * 0.7, h * 0.08, col) + rect(x + w * 0.3, y - h * 0.14, w * 0.4, h * 0.06, rc);
   else if (roof === 'spire') s += poly([x + w * 0.3, y, x + w * 0.5, y - h * 0.25, x + w * 0.7, y], rc);
@@ -54,7 +70,11 @@ export function tower(c, x, yb, w, h, o = {}) {
   else if (roof === 'crown') s += path(`M${n(x)} ${n(y)}l${n(w * 0.15)} ${n(-h * 0.06)}l${n(w * 0.2)} ${n(h * 0.03)}l${n(w * 0.3)} ${n(-h * 0.05)}l${n(w * 0.35)} ${n(h * 0.08)}z`, rc);
   else if (roof === 'slant') s += poly([x, y, x + w, y - h * 0.12, x + w, y], rc);
   else if (roof === 'dome') s += path(`M${n(x + w * 0.1)} ${n(y)}a${n(w * 0.4)} ${n(w * 0.32)} 0 0 1 ${n(w * 0.8)} 0z`, mix(c.P.a3, col, 0.3));
-  else s += rect(x - 0.5, y - 1.2, w + 1, 1.2, rc);
+  else {
+    s += rect(x - 0.5, y - 1.2, w + 1, 1.2, rc);
+    // Dachaufbauten: Technikkasten, Antenne, Wassertank
+    if (w > 12) { const k = c.r.int(0, 2), bx = x + w * c.r.range(0.1, 0.5); if (k >= 1) s += rect(bx, y - w * 0.12, w * 0.22, w * 0.12, darken(col, 0.25)) + rect(bx, y - w * 0.12, w * 0.22, 0.6, lighten(col, 0.2)); if (k === 2) s += rect(x + w * 0.78, y - w * 0.35, 0.6, w * 0.35, c.P.dk) + (c.T.night ? circ(x + w * 0.78 + 0.3, y - w * 0.35, 0.9, '#ff5a4a') : ''); }
+  }
   return s;
 }
 
@@ -64,8 +84,9 @@ export function house(c, x, yb, w, h, o = {}) {
   const rh = o.rh ?? h * c.r.range(0.35, 0.6), y = yb - h;
   let s = rect(x, y, w, h, col);
   if (o.flat) s += rect(x - 1, y - 2, w + 2, 2, roofC);
-  else s += poly([x - w * 0.06, y, x + w / 2, y - rh, x + w * 1.06, y], roofC);
+  else s += poly([x - w * 0.06, y, x + w / 2, y - rh, x + w * 1.06, y], roofC) + poly(c.lx < 0 ? [x + w / 2, y - rh, x + w * 1.06, y, x + w / 2, y] : [x - w * 0.06, y, x + w / 2, y - rh, x + w / 2, y], darken(roofC, 0.18)) + rect(x - w * 0.06, y, w * 1.12, Math.max(0.8, h * 0.04), darken(roofC, 0.35), op(0.7));
   if (!o.flat && c.r.chance(0.5)) s += rect(x + w * 0.7, y - rh * 0.8, w * 0.1, rh * 0.5, darken(col, 0.3));
+  s += rect(x, y, w, h, shadeV(c)) + rim(c, x, y, w, h, 0.35);
   s += windows(c, x + w * 0.08, y + h * 0.1, w * 0.84, h * 0.5, { style: c.r.pick(['grid', 'arch']), cols: Math.max(1, Math.round(w / 9)), rows: Math.max(1, Math.round(h / 14)) });
   s += rect(x + w * 0.42, yb - h * 0.32, w * 0.16, h * 0.32, darken(roofC, 0.25));
   return s;
@@ -83,7 +104,7 @@ export function hall(c, x, yb, w, h, o = {}) {
     s += path(Array.from({ length: teeth }, (_, i) => box(x + i * tw + 0.5, y - h * 0.2, 1.5, h * 0.18)).join(''), c.P.win, op(0.8));
   } else if (k === 'barrel') s += path(`M${n(x)} ${n(y)}q${n(w / 2)} ${n(-h * 0.45)} ${n(w)} 0z`, rc);
   else s += rect(x, y - 2, w, 2, rc);
-  s += windows(c, x + w * 0.05, y + h * 0.15, w * 0.9, h * 0.3, { style: 'band', rows: 1 });
+  s += windows(c, x + w * 0.05, y + h * 0.15, w * 0.9, h * 0.3, { style: 'band', rows: 1 }) + rect(x, y, w, h, shadeV(c)) + rim(c, x, y, w, h, 0.3);
   const doors = Math.max(1, Math.round(w / 30));
   for (let i = 0; i < doors; i++) s += rect(x + w * (i + 0.5) / doors - w * 0.06, yb - h * 0.45, w * 0.12, h * 0.45, darken(col, 0.4));
   return s;
@@ -104,18 +125,31 @@ export function puff(c, x, y, r, col) {
   return s;
 }
 
-/** Säulenfassade mit Giebel und Treppe (Bank, Parlament, Museum) */
+/** Säulenfassade mit Giebel und Treppe (Bank, Parlament, Museum): runde Säulen mit Kapitell, Fries mit Zahnschnitt,
+ * dunkle Halle mit Türen, Stufen mit Lichtkanten */
 export function columns(c, x, yb, w, h, o = {}) {
-  const col = o.col ?? mix(c.P.lt, c.P.far, 0.25), num = o.cols ?? Math.max(4, Math.round(w / 14)), y = yb - h, sh = darken(col, 0.18);
-  let s = rect(x - w * 0.04, yb - h * 0.08, w * 1.08, h * 0.08, sh) + rect(x - w * 0.02, yb - h * 0.14, w * 1.04, h * 0.06, col);
-  s += rect(x, y + h * 0.18, w, h * 0.68, darken(col, 0.35));
+  const col = o.col ?? mix(c.P.lt, c.P.far, 0.25), num = o.cols ?? Math.max(4, Math.round(w / 14)), y = yb - h, sh = darken(col, 0.18), lt = lighten(col, 0.3);
+  // Stufen
+  let s = '';
+  for (let i = 0; i < 3; i++) { const sy = yb - h * 0.045 * (i + 1), sx = x - w * (0.05 - i * 0.012); s += rect(sx, sy, w + 2 * (x - sx), h * 0.045, i % 2 ? col : sh) + rect(sx, sy, w + 2 * (x - sx), 0.6, lt, op(0.8)); }
+  const top = y + h * 0.2, ch = yb - h * 0.135 - top;
+  // Halle hinter den Säulen mit Türen und Licht
+  s += rect(x, y + h * 0.18, w, h * 0.68, lin(c, [[0, darken(col, 0.55)], [1, darken(col, 0.35)]]));
+  const doors = Math.max(1, Math.round(num / 3));
+  for (let i = 0; i < doors; i++) { const dx = x + (w * (i + 0.5)) / doors - w * 0.04; s += rect(dx, yb - h * 0.135 - ch * 0.5, w * 0.08, ch * 0.5, c.T.night ? c.P.lamp : darken(col, 0.7), c.T.night ? op(0.85) : '') + rect(dx, yb - h * 0.135 - ch * 0.5, w * 0.08, 0.8, lt, op(0.5)); }
   const cw = (w / num) * 0.45;
+  let shafts = '', caps = '', flutes = '';
   for (let i = 0; i < num; i++) {
     const cx = x + (w / num) * (i + 0.5) - cw / 2;
-    s += rect(cx, y + h * 0.2, cw, h * 0.66, col) + rect(cx + cw * 0.65, y + h * 0.2, cw * 0.35, h * 0.66, sh) + rect(cx - cw * 0.15, y + h * 0.17, cw * 1.3, h * 0.04, col);
+    shafts += box(cx, top, cw, ch);
+    caps += box(cx - cw * 0.18, top - h * 0.03, cw * 1.36, h * 0.03) + box(cx - cw * 0.1, yb - h * 0.135 - h * 0.025, cw * 1.2, h * 0.025);
+    if (cw > 4) flutes += `M${n(cx + cw * 0.33)} ${n(top + 1)}v${n(ch - 2)}M${n(cx + cw * 0.66)} ${n(top + 1)}v${n(ch - 2)}`;
   }
-  s += rect(x - w * 0.03, y + h * 0.1, w * 1.06, h * 0.08, col);
-  if (o.pediment !== false) s += poly([x - w * 0.04, y + h * 0.1, x + w / 2, y - h * 0.12, x + w * 1.04, y + h * 0.1], col) + poly([x + w * 0.12, y + h * 0.07, x + w / 2, y - h * 0.06, x + w * 0.88, y + h * 0.07], sh);
+  s += path(shafts, col) + path(shafts, shadeH(c)) + (flutes ? path(flutes, 'none', ` stroke="${sh}" stroke-width="0.4"${op(0.7)}`) : '') + path(caps, lt);
+  // Gebälk mit Zahnschnitt
+  s += rect(x - w * 0.03, y + h * 0.1, w * 1.06, h * 0.08, col) + rect(x - w * 0.03, y + h * 0.1, w * 1.06, 0.7, lt) + rect(x - w * 0.03, y + h * 0.17, w * 1.06, 0.8, darken(col, 0.3), op(0.6));
+  if (w > 50) { let d = ''; for (let xx = x - w * 0.02; xx < x + w * 1.02; xx += 3) d += box(xx, y + h * 0.13, 1.4, h * 0.025); s += path(d, sh, op(0.8)); }
+  if (o.pediment !== false) s += poly([x - w * 0.04, y + h * 0.1, x + w / 2, y - h * 0.12, x + w * 1.04, y + h * 0.1], col) + poly([x + w * 0.12, y + h * 0.07, x + w / 2, y - h * 0.06, x + w * 0.88, y + h * 0.07], sh) + path(`M${n(x - w * 0.04)} ${n(y + h * 0.1)}L${n(x + w / 2)} ${n(y - h * 0.12)}L${n(x + w * 1.04)} ${n(y + h * 0.1)}`, 'none', ` stroke="${lt}" stroke-width="0.7"`);
   return s;
 }
 

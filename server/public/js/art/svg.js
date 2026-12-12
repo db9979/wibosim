@@ -35,3 +35,8 @@ export function pattern(c, w, h, inner, { x = 0, y = 0 } = {}) {
   c.defs.push(`<pattern id="${id}" patternUnits="userSpaceOnUse" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}">${inner}</pattern>`);
   return `url(#${id})`;
 }
+/** gemeinsam genutzte Definition (Verlauf, Muster) je Bild nur einmal anlegen: once(c, 'name', () => lin(c, …)) */
+export function once(c, key, f) {
+  const m = c.once ?? (c.once = {});
+  return m[key] ?? (m[key] = f());
+}

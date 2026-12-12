@@ -8,6 +8,8 @@ import { freighter, truck, train, plane, forklift, container, car, tug } from '.
 import { water } from '../parts/land.js';
 import { lightning } from '../parts/weather.js';
 import { shadow } from './a.js';
+import { screenBack, sheen, glow, shadeV } from '../parts/light.js';
+import { chartGrid, candles, coinStack, sparkle, monitor, audience } from '../parts/stage.js';
 
 /** Kursverlauf als Linie (steigend bei guter Stimmung, fallend bei schlechter) */
 function trendPts(c, x, y, w, h, k = 10) {
@@ -37,55 +39,80 @@ export const boerse = [
     let s = rect(o.x - o.s * 1.8, o.y - o.s * 1.4, o.s * 3.6, o.s * 0.9, mix(P.dk, P.a3, 0.2));
     for (let i = 0; i < 3; i++) {
       const x = o.x - o.s * 1.7 + i * o.s * 1.15;
-      s += rect(x, o.y - o.s * 1.32, o.s * 1.05, o.s * 0.72, '#0d1424') + pline(trendPts(c, x + 3, o.y - o.s * 1.25, o.s * 1.05 - 6, o.s * 0.55), i === 1 ? upCol(c) : c.r.pick([P.a2, '#7fd4ff']), 1.2);
+      s += screenBack(c, x, o.y - o.s * 1.32, o.s * 1.05, o.s * 0.72) + pline(trendPts(c, x + 3, o.y - o.s * 1.25, o.s * 1.05 - 6, o.s * 0.55), i === 1 ? upCol(c) : c.r.pick([P.a2, '#7fd4ff']), 1.2) + sheen(c, x, o.y - o.s * 1.32, o.s * 1.05, o.s * 0.72);
     }
     s += rect(o.x - o.s * 1.8, o.y - o.s * 0.5, o.s * 3.6, o.s * 0.06, P.a2, op(0.8));
-    s += crowd(c, o.x - o.s * 1.7, o.x + o.s * 1.7, o.y, o.s * 0.42, c.r.int(8, 14), { pose: () => c.r.pick(['arm', 'phone', 'stand', 'case']) });
+    s += crowd(c, o.x - o.s * 1.7, o.x + o.s * 1.7, o.y, o.s * 0.42, c.r.int(6, 10), { pose: () => c.r.pick(['arm', 'phone', 'stand', 'case']) });
     return s;
   } },
   { k: 'stier', label: 'Stier-Skulptur vor der Börse', tods: ['dawn', 'day', 'dusk', 'night', 'snow', 'fog', 'overcast'], f(c, o) { return columns(c, o.x - o.s * 1.4, o.y - o.s * 0.3, o.s * 2.8, o.s * 0.9, {}) + beast(c, o.x, o.y, o.s * 0.5, true); } },
   { k: 'baer', label: 'Bären-Skulptur vor der Börse', tods: ['dusk', 'night', 'overcast', 'storm', 'rain', 'fog', 'snow'], f(c, o) { return columns(c, o.x - o.s * 1.4, o.y - o.s * 0.3, o.s * 2.8, o.s * 0.9, {}) + beast(c, o.x, o.y, o.s * 0.5, false); } },
   { k: 'laufschrift', label: 'Kurstafel mit Laufschrift', center: true, f(c, o) {
     const P = c.P, w = o.s * 2.6, h = o.s * 0.8, x = o.x - w / 2, y = o.y - o.s * 1.2;
-    let s = rect(x - 3, y - 3, w + 6, h + 6, P.dk) + rect(x, y, w, h, '#0b111d') + rect(o.x - 2, y + h, 4, o.y - y - h, P.dk) + rect(o.x - o.s * 0.3, o.y - 3, o.s * 0.6, 3, P.dk);
+    let s = rect(o.x - 2, y + h, 4, o.y - y - h, P.dk) + rect(o.x - o.s * 0.3, o.y - 3, o.s * 0.6, 3, P.dk) + screenBack(c, x, y, w, h);
+    s += chartGrid(c, x + 4, y + h * 0.08, w - 8, h * 0.62, 3);
     const bars = 14;
     for (let i = 0; i < bars; i++) { const bh = h * 0.6 * c.r.range(0.15, 1), up = c.r() < (c.mood > 0 ? 0.75 : c.mood < 0 ? 0.25 : 0.5); s += rect(x + 4 + i * ((w - 8) / bars), y + h * 0.7 - bh, (w - 8) / bars - 2, bh, up ? '#3fbf7f' : '#e0524a', op(0.9)); }
     s += path(Array.from({ length: 10 }, (_, i) => box(x + 4 + i * (w - 8) / 10, y + h * 0.8, (w - 8) / 10 - 4, h * 0.08)).join(''), P.a2, op(0.85));
-    return s;
+    return s + sheen(c, x, y, w, h);
   } },
   { k: 'muenzen', label: 'Münzstapel', center: true, people: 0, f(c, o) {
-    const P = c.P, gold = mix(P.a2, '#e3b341', 0.6), k = c.r.int(3, 6); let s = shadow(c, o.x, o.y, o.s * 2.6);
+    const P = c.P, gold = mix(P.a2, '#e3b341', 0.65), k = c.r.int(3, 6), r = o.s * 0.19;
+    let s = '';
+    // Kurve als leuchtendes Band hinter den Stapeln
+    const tp = trendPts(c, o.x - o.s * 1.3, o.y - o.s * 1.25, o.s * 2.6, o.s * 0.5, 7);
+    s += pline(tp, upCol(c), 5, ` stroke-linejoin="round"${op(0.18)}`) + pline(tp, upCol(c), 1.8, ' stroke-linejoin="round"') + circ(tp[tp.length - 2], tp[tp.length - 1], 2.4, upCol(c)) + glow(c, tp[tp.length - 2], tp[tp.length - 1], o.s * 0.2, 0.7);
     for (let i = 0; i < k; i++) {
-      const x = o.x + (i - (k - 1) / 2) * o.s * 0.42, hh = c.mood < -0.15 ? k - i : i + 1 + c.r.int(0, 2);
-      for (let j = 0; j < hh * 2; j++) s += ell(x, o.y - j * o.s * 0.07, o.s * 0.18, o.s * 0.06, j % 2 ? gold : darken(gold, 0.15));
-      s += ell(x, o.y - hh * 2 * o.s * 0.07, o.s * 0.18, o.s * 0.06, lighten(gold, 0.3));
+      const x = o.x + (i - (k - 1) / 2) * o.s * 0.45, hh = c.mood < -0.15 ? k - i : i + 1 + c.r.int(0, 2);
+      s += coinStack(c, x, o.y + (i % 2) * o.s * 0.05, r, hh * 2 + 1, mix(gold, P.a2, (i % 3) * 0.1));
     }
-    s += pline(trendPts(c, o.x - o.s * 1.2, o.y - o.s * 1.5, o.s * 2.4, o.s * 0.4, 6), upCol(c), 1.6);
+    // einzelne Münze liegend vorn, Funkeln
+    s += coinStack(c, o.x + o.s * (c.r.chance(0.5) ? -1 : 1) * ((k + 1) / 2) * 0.45, o.y + o.s * 0.12, r * 0.9, 1, gold);
+    for (let i = 0; i < 3; i++) s += sparkle(o.x + c.r.range(-1.2, 1.2) * o.s, o.y - c.r.range(0.3, 1.1) * o.s, c.r.range(1.5, 3.2));
     return s;
   } },
   { k: 'bankfassade', label: 'Fassade der Zentralbank', f(c, o) {
     const P = c.P;
     return shadow(c, o.x, o.y, o.s * 2.8) + tower(c, o.x - o.s * 1.1, o.y - o.s * 0.6, o.s * 2.2, o.s * 0.7, { col: mix(P.lt, P.far, 0.2), win: 'grid', roof: 'flat' }) + columns(c, o.x - o.s * 1.3, o.y, o.s * 2.6, o.s * 0.8, { cols: c.r.int(5, 8) }) + emblem(c, o.x, o.y - o.s * 0.8, o.s * 0.08, P.a3, c.r.int(0, 2));
   } },
-  { k: 'kerzen', room: true, label: 'Kerzenchart an der Wand', center: true, people: 2, f(c, o) {
-    const P = c.P, w = o.s * 2.8, h = o.s * 1.1, x = o.x - w / 2, y = o.y - h - o.s * 0.15;
-    let s = rect(x, y, w, h, mix(P.dk, '#0b111d', 0.5));
-    let v = 0.5;
-    const k = 16, bias = c.mood > 0.15 ? -0.04 : c.mood < -0.15 ? 0.04 : 0;
-    for (let i = 0; i < k; i++) {
-      const o2 = v; v = Math.max(0.1, Math.min(0.9, v + bias + c.r.range(-0.1, 0.1)));
-      const up = v < o2, cx = x + 6 + i * (w - 12) / k, col = up ? '#3fbf7f' : '#e0524a';
-      s += line(cx + 2, y + h * (Math.min(o2, v) - 0.05), cx + 2, y + h * (Math.max(o2, v) + 0.05), col, 0.6) + rect(cx, y + h * Math.min(o2, v), 4, Math.max(1, h * Math.abs(v - o2)), col);
+  { k: 'kerzen', room: true, label: 'Kerzenchart an der Wand', center: true, people: 0, f(c, o) {
+    const P = c.P, w = o.s * 2.8, h = o.s * 1.1, x = o.x - w / 2, y = o.y - h - o.s * 0.25;
+    const bias = c.mood > 0.15 ? -0.05 : c.mood < -0.15 ? 0.05 : 0;
+    let s = screenBack(c, x, y, w, h) + chartGrid(c, x + w * 0.06, y + h * 0.08, w * 0.84, h * 0.84) + candles(c, x + w * 0.07, y + h * 0.1, w * 0.82, h * 0.8, c.r.int(16, 24), bias) + sheen(c, x, y, w, h);
+    // Händlertische im Vordergrund: Monitore mit kleinen Kurven, Köpfe von hinten
+    const dy = c.H - c.H * 0.1;
+    s += rect(0, dy, c.W, c.H - dy, lin(c, [[0, mix(P.dk, P.a3, 0.3)], [1, darken(P.dk, 0.3)]])) + rect(0, dy, c.W, 0.8, lighten(P.a3, 0.3), op(0.5));
+    for (let i = 0, k = c.r.int(3, 5); i < k; i++) {
+      const mx = ((i + 0.5) / k) * c.W + c.r.range(-8, 8), mw = c.H * 0.16, my = dy - mw * 0.62 - mw * 0.18;
+      s += monitor(c, mx, dy, mw, pline(trendPts(c, mx - mw * 0.42, my + mw * 0.1, mw * 0.84, mw * 0.42, 6), c.r.chance(0.5) ? '#3fd18a' : '#ff5a52', 0.7));
     }
-    return s;
+    return s + audience(c, c.H + 2, c.H * 0.16, c.r.int(3, 5));
   } },
   { k: 'tresor', room: true, label: 'Tresortür', center: true, people: 0, f(c, o) {
-    const P = c.P, r = o.s * 0.62, col = mix('#8d98a5', P.lt, 0.2);
-    let s = rect(o.x - o.s * 1.6, o.y - o.s * 1.5, o.s * 3.2, o.s * 1.5, mix(P.mid, P.dk, 0.4));
-    s += circ(o.x, o.y - r - o.s * 0.15, r * 1.08, darken(col, 0.35)) + circ(o.x, o.y - r - o.s * 0.15, r, lin(c, [[0, lighten(col, 0.3)], [1, darken(col, 0.2)]], { x2: 1, y2: 1 }));
-    for (let i = 0; i < 6; i++) { const t = (i / 6) * Math.PI * 2; s += line(o.x, o.y - r - o.s * 0.15, o.x + Math.cos(t) * r * 0.45, o.y - r - o.s * 0.15 + Math.sin(t) * r * 0.45, darken(col, 0.4), 2); }
-    s += circ(o.x, o.y - r - o.s * 0.15, r * 0.12, P.a2) + circ(o.x, o.y - r - o.s * 0.15, r * 0.8, 'none', ` stroke="${darken(col, 0.25)}" stroke-width="1"`);
-    return s;
+    const P = c.P, r = o.s * 0.62, col = mix('#8d98a5', P.lt, 0.2), cy = o.y - r - o.s * 0.15, steel = mix(P.mid, P.dk, 0.4);
+    // Stahlwand mit Platten und Nieten
+    const wx = o.x - o.s * 1.6, wy = o.y - o.s * 1.5, ww = o.s * 3.2, wh = o.s * 1.5;
+    let s = rect(wx, wy, ww, wh, lin(c, [[0, lighten(steel, 0.12)], [1, darken(steel, 0.2)]])), d = '', rv = '';
+    for (let i = 1; i < 4; i++) d += `M${n(wx + (ww * i) / 4)} ${n(wy)}v${n(wh)}`;
+    d += `M${n(wx)} ${n(wy + wh / 2)}h${n(ww)}`;
+    for (let i = 0; i <= 4; i++) for (const yy of [wy + 3, wy + wh / 2 + 3, wy + wh - 3]) rv += `M${n(wx + (ww * i) / 4 + (i ? -3 : 3) - 0.7)} ${n(yy)}a.7 .7 0 1 0 1.4 0a.7 .7 0 1 0-1.4 0z`;
+    s += path(d, 'none', ` stroke="${darken(steel, 0.35)}" stroke-width="0.8"`) + path(rv, lighten(steel, 0.35), op(0.8)) + rect(wx, wy, ww, wh, shadeV(c));
+    // Tür: Rahmen, Scharniere, gebürsteter Stahl, Bolzenkranz, Speichenrad mit Glanz
+    s += circ(o.x, cy, r * 1.16, darken(col, 0.45)) + circ(o.x, cy, r * 1.08, lin(c, [[0, darken(col, 0.1)], [1, darken(col, 0.4)]], { x2: 1, y2: 1 }));
+    s += rect(o.x + r * 1.02, cy - r * 0.6, r * 0.14, r * 0.3, darken(col, 0.3)) + rect(o.x + r * 1.02, cy + r * 0.3, r * 0.14, r * 0.3, darken(col, 0.3));
+    s += circ(o.x, cy, r, rad(c, [[0, lighten(col, 0.35)], [0.7, col], [1, darken(col, 0.25)]], { cx: 0.4, cy: 0.35, r: 0.7 }));
+    let bolts = '';
+    for (let i = 0; i < 16; i++) { const t = (i / 16) * Math.PI * 2, bx = o.x + Math.cos(t) * r * 0.88, by = cy + Math.sin(t) * r * 0.88, br = r * 0.035; bolts += `M${n(bx - br)} ${n(by)}a${n(br)} ${n(br)} 0 1 0 ${n(2 * br)} 0a${n(br)} ${n(br)} 0 1 0 ${n(-2 * br)} 0z`; }
+    s += path(bolts, darken(col, 0.35)) + circ(o.x, cy, r * 0.7, 'none', ` stroke="${darken(col, 0.25)}" stroke-width="${n(Math.max(0.6, r * 0.02))}"`);
+    let spokes = '';
+    for (let i = 0; i < 6; i++) { const t = (i / 6) * Math.PI * 2 + 0.3; spokes += `M${n(o.x)} ${n(cy)}L${n(o.x + Math.cos(t) * r * 0.48)} ${n(cy + Math.sin(t) * r * 0.48)}`; }
+    s += path(spokes, 'none', ` stroke="${darken(col, 0.45)}" stroke-width="${n(r * 0.06)}" stroke-linecap="round"`) + path(spokes, 'none', ` stroke="${lighten(col, 0.4)}" stroke-width="${n(r * 0.02)}" stroke-linecap="round"${op(0.6)}`);
+    s += circ(o.x, cy, r * 0.5, 'none', ` stroke="${darken(col, 0.4)}" stroke-width="${n(r * 0.05)}"`) + circ(o.x, cy, r * 0.13, mix(P.a2, '#e3b341', 0.6)) + circ(o.x - r * 0.04, cy - r * 0.04, r * 0.05, '#ffffff', op(0.6));
+    s += path(`M${n(o.x - r * 0.75)} ${n(cy - r * 0.35)}a${n(r * 0.85)} ${n(r * 0.85)} 0 0 1 ${n(r * 0.7)} ${n(-r * 0.5)}`, 'none', ` stroke="#ffffff" stroke-width="${n(r * 0.05)}" stroke-linecap="round"${op(0.35)}`);
+    // Goldbarren davor
+    const gold = mix(P.a2, '#e3b341', 0.65), gx = o.x + (c.r.chance(0.5) ? -1 : 1) * o.s * 1.15, gb = o.y - o.s * 0.02;
+    for (const [dx, dy] of [[-1, 0], [0, 0], [1, 0], [-0.5, -1], [0.5, -1], [0, -2]]) { const bx = gx + dx * o.s * 0.2, by = gb + dy * o.s * 0.09; s += path(`M${n(bx - o.s * 0.1)} ${n(by)}l${n(o.s * 0.03)} ${n(-o.s * 0.09)}h${n(o.s * 0.14)}l${n(o.s * 0.03)} ${n(o.s * 0.09)}z`, lin(c, [[0, lighten(gold, 0.3)], [1, darken(gold, 0.25)]])) + rect(bx - o.s * 0.07, by - o.s * 0.09, o.s * 0.14, 0.6, '#fff6c8', op(0.8)); }
+    return s + sparkle(gx + o.s * 0.1, gb - o.s * 0.25, 2.5);
   } },
 ];
 

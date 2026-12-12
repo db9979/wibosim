@@ -8,6 +8,7 @@ import { crowd, person } from '../parts/people.js';
 import { truck, car } from '../parts/vehicles.js';
 import { water } from '../parts/land.js';
 import { shadow } from './a.js';
+import { screenBack, sheen } from '../parts/light.js';
 import { brand } from '../cue.js';
 
 /** Firmenlogo auf der Fassade: Logo und Kürzel der Firma aus der Meldung (cue.js), sonst eine erfundene geometrische Marke */
@@ -109,11 +110,11 @@ export const sport = [
   } },
   { k: 'anzeigetafel', label: 'Anzeigetafel im Duell', center: true, f(c, o) {
     const P = c.P, w = o.s * 2.4, h = o.s * 0.9, x = o.x - w / 2, y = o.y - h - o.s * 0.3;
-    let s = rect(o.x - 2, y + h, 4, o.s * 0.3, P.dk) + rect(x - 3, y - 3, w + 6, h + 6, P.dk) + rect(x, y, w, h, '#0b111d');
+    let s = rect(o.x - 2, y + h, 4, o.s * 0.3, P.dk) + screenBack(c, x, y, w, h);
     const a = c.r.range(0.3, 0.9), b = c.r.range(0.3, 0.9);
     s += rect(x + w * 0.1, y + h * 0.25, w * 0.35 * a, h * 0.18, P.a1) + rect(x + w * 0.55, y + h * 0.25, w * 0.35 * b, h * 0.18, P.a3);
     s += pline(trendPts(c, x + w * 0.05, y + h * 0.5, w * 0.9, h * 0.4), P.a1, 1.2) + pline(trendPts(c, x + w * 0.05, y + h * 0.5, w * 0.9, h * 0.4), P.a3, 1.2) + rect(o.x - 1, y + h * 0.15, 2, h * 0.35, P.lt);
-    return s;
+    return s + sheen(c, x, y, w, h);
   } },
   { k: 'festhalle', room: true, label: 'Siegerehrung in der Festhalle', people: 0, center: true, f(c, o) {
     const P = c.P;

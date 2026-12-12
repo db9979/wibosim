@@ -14,6 +14,8 @@ Wiborien: erfundene Orte, Institutionen und Fahnen, keine echten Firmen, Persone
 | `svg.js` | kleine SVG-Bausteine (`rect`, `path`, `poly`, `g`, `lin`/`rad` für Verläufe, `pattern`) |
 | `palette.js` | 48 Paletten, `palette(seed)` |
 | `parts/` | Teile-Bibliotheken: `sky` (Himmel, Sonne, Mond, Sterne, 4 Wolkenformen, Vögel, Regenbogen, Polarlicht), `land` (Hügelketten, Wasser, Böden, Silhouetten, 20 Hintergründe), `build` (Türme mit 7 Dachformen, Häuser, Hallen, Fenstermuster, Kuppeln, Tanks, Silos, Fahnen), `props` (Bäume in 6 Arten, Laternen, Bänke, Zäune, Strommasten, Windräder, Kioske, Bojen …), `vehicles` (Auto, Lkw, Bus, Tram, 3 Zugarten, Frachter, Fähre, Segelboot, Schlepper, Flugzeug, Traktor, Stapler, Bagger, Container), `people` (Silhouetten in 10 Haltungen, Menschenmengen), `weather` (Regen, Schnee, Nebelbänke, Blitz, Wind) |
+| `parts/light.js` | Licht und Schatten: gemeinsam genutzte Verläufe (Fassadenlicht, Rundung, Glasspiegelung, weicher Schatten, Lichthof), Kantenlicht, Schlagschatten, Lichtkegel, Bildschirmfläche mit Lichtschein und Glanz |
+| `parts/stage.js` | Bühne und Büro für die häufigsten Börsenmotive: Publikum von hinten, Rednerpult, Bühnenlicht, Diagrammraster, Kerzenchart mit Durchschnitt und Volumen, Münzstapel mit Rändelung, Monitore |
 | `motifs/` | 16 Kategorien mit 142 parametrischen Hauptmotiven (je 8 in `a.js`–`d.js`, dazu 14 für häufige Nachrichtenthemen in `e.js`) |
 | `scene.js` | Szenen-Komponist: `planScene` (billige Auswahl), `renderScene` (Zeichnen), `scene` (beides), `sceneLabel` |
 | `newsmatch.js` | Bildbezug: Meldung → Thema → passende Motive, Hintergründe, Tageszeiten und Bildzeichen (siehe unten) |
@@ -22,10 +24,14 @@ Wiborien: erfundene Orte, Institutionen und Fahnen, keine echten Firmen, Persone
 | `ill.js` | Einbindung in die Oberfläche: Platzhalter, Lazy-Rendering, LRU-Cache, Gedächtnis gegen Wiederholung |
 | `index.js` | öffentliche Schnittstelle zum Wiederverwenden |
 
-Ebenen einer Szene, von hinten nach vorn: Himmel nach Tageszeit, Hintergrund (Küste, Hügel, Skyline, Hafen,
+Ebenen einer Szene, von hinten nach vorn: Himmel nach Tageszeit (Verlauf mit Horizontleuchten, Sonne mit Hof und
+Strahlenfächer, zweifarbige Wolken mit beleuchteten Kuppen), Hintergrund (Küste, Hügel, Skyline, Hafen,
 Industrie, Felder, Gebirge, Fluss, Seewald, Altstadt, Vorstadt, Dünen, Weinberge, Bucht, Bankenviertel, Werft,
-Steinbruch, Kanal, Promenade, Moor), Requisiten im Mittelgrund, Hauptmotiv, Menschen, Vordergrund, Wetter, Farbstimmung
-mit Vignette. Innenraum-Motive (Rednerpult, Labor, Parkett, Tresor …) bekommen eine Raumwand mit Fenstern statt einer
+Steinbruch, Kanal, Promenade, Moor), Dunst über dem Horizont (Luftperspektive), Requisiten im Mittelgrund, Hauptmotiv mit weichem Schlagschatten
+(auf nassem Boden stattdessen eine Spiegelung), Menschen, Vordergrund, Wetter, Licht und Farbstimmung (Lichthof der
+Sonne, Schatten auf der sonnenabgewandten Seite, dunklerer Vordergrund, Vignette, feine Körnung).
+Lichtrichtung ist `c.lx`: Fassaden, Säulen, Bäume, Wolken und Menschen bekommen auf dieser Seite Kantenlicht.
+Gemeinsame Verläufe legt `once(c, name, …)` je Bild nur einmal an (Objektkoordinaten, beliebig oft verwendbar). Innenraum-Motive (Rednerpult, Labor, Parkett, Tresor …) bekommen eine Raumwand mit Fenstern statt einer
 Landschaft. Tageszeiten: Morgenrot, Tag, Abenddämmerung, Nacht, grauer Himmel, Gewitter, Schnee, Nebel, Regen.
 Bildausschnitte: weit, nah, Untersicht, Aufsicht.
 
@@ -83,8 +89,8 @@ je Branche). Ins Bild kommen nur Kürzel fiktiver Firmen, feste Losungen und Zei
 passenden Motiven und wechselt Hintergrund, Tageszeit, Ausschnitt und Palette. Nur wenn gar nichts passt, kommt ein
 allgemeines Motiv (Rückfall). Die Bildbeschreibung nennt Thema, Motiv, Ort, Tageszeit und Bildzeichen, z. B.
 „Illustration: Zinsentscheid – Fassade der Zentralbank im Bankenviertel von Wiborg, im Regen, Prozentzeichen mit
-Pfeil nach unten“. Große Formate (Lesemodus, Titelseite) zeichnet `renderScene` in einem kleineren Koordinatensystem,
-damit auch sie unter 25 KB bleiben.
+Pfeil nach unten“. Große Formate (Lesemodus, Titelseite) zeichnet `renderScene` in ihrer echten Größe: mehr Fenster, Menschen
+mit Kragen, Händen und Schuhen, feinere Linien – gestochen scharf auch bei hoher Pixeldichte.
 
 Auswertung: `node scripts/newsmatch-report.mjs [spielmeldungen.json] [--list]` (Prüfsatz `test/newsmatch-corpus.js`,
 simulierte Meldungen, Feed-Schlagzeilen aus `scripts/newsstories.mjs`, optional Meldungen eines Spiellaufs).
@@ -100,7 +106,8 @@ Abstandsregel ein. CSS-Klassen: `ill-*` (Bilder, Lesemodus, Briefing, Mein Tag) 
 ## Budgets und Prüfungen
 
 `server/src/newsmatch.test.js` prüft den Bildbezug (Prüfsatz ≥ 95 % passend, Rückfall < 5 %, Bildzeichen ohne fremden
-Text, Abstandsregel innerhalb eines Themas). `server/src/grafik.test.js` prüft Determinismus, gültiges SVG, Größe (< 25 KB je Bild), Zeit, Vielfalt
+Text, Abstandsregel innerhalb eines Themas, Größe: Liste < 36 KB, groß < 64 KB). `server/src/grafik.test.js` prüft
+Determinismus, gültiges SVG, Größe (Listenbild < 36 KB, im Mittel < 24 KB; typisch 17 KB), Zeit, Vielfalt
 (2000 Seeds je Kategorie, ≥ 97 % verschiedene Kombinationen aus Motiv, Hintergrund, Palette und Tageszeit),
 Wahrnehmungs-Hash (16 × 16 Luminanz, < 2 % Beinahe-Dubletten) und die Abstandsregel über 200 Meldungen.
 `scripts/smoke.mjs` prüft im Browser Nachrichtenbilder, Lesemodus und Titelseite auf Desktop und Handy.
