@@ -1,11 +1,13 @@
 // Hauptmotive: Energie, Politik, Krise/Konflikt (abstrakt, ohne Waffen), Technik. Je acht parametrische Motive.
-import { n, rect, rrect, circ, ell, poly, path, line, pline, g, op, box, lin, rad } from '../svg.js';
+import { n, rect, rrect, circ, ell, poly, path, line, pline, g, op, box, lin, rad, pattern, once } from '../svg.js';
 import { mix, darken, lighten } from '../color.js';
 import { tower, house, hall, chimney, puff, tank, sphere, columns, dome, flag, sign, emblem, windows, wall } from '../parts/build.js';
 import { turbine, pylon, fence, tree, lamp, bollard } from '../parts/props.js';
 import { crowd, person } from '../parts/people.js';
 import { freighter, tug, truck } from '../parts/vehicles.js';
 import { water } from '../parts/land.js';
+import { shadeV } from '../parts/light.js';
+import { spot, lectern } from '../parts/stage.js';
 
 /** Schattenellipse unter einem Motiv */
 export const shadow = (c, x, y, w) => ell(x, y + 1, w / 2, Math.max(1.5, w * 0.05), c.P.dk, op(0.18));
@@ -93,7 +95,10 @@ export const politik = [
   { k: 'parlament', label: 'Parlament Wiboriens', f(c, o) { fc(c); return parliament(c, o); } },
   { k: 'rednerpult', room: true, label: 'Rednerpult mit Mikrofonen', center: true, people: 0, f(c, o) {
     const P = c.P, w = o.s * 0.6; fc(c);
-    let s = rect(o.x - o.s * 1.4, o.y - o.s * 1.1, o.s * 2.8, o.s * 0.9, mix(P.a3, P.dk, 0.35), op(0.9)) + emblem(c, o.x, o.y - o.s * 0.75, o.s * 0.22, mix(P.a3, P.dk, 0.15), c.r.int(0, 2));
+    // Stoffwand mit Falten, Emblem über der Rednerin, Bühnenlicht
+    const bc = mix(P.a3, P.dk, 0.35), bx = o.x - o.s * 1.4, bw = o.s * 2.8, by = o.y - o.s * 1.25, bh = o.s * 1.05;
+    let s = rect(bx, by, bw, bh, bc) + rect(bx, by, bw, bh, once(c, 'drape', () => pattern(c, 9, 10, '<path d="M0 0h9v10H0z" fill="#000" fill-opacity=".12"/><path d="M1 0h4v10H1z" fill="#fff" fill-opacity=".1"/><path d="M5 0h1.5v10H5z" fill="#000" fill-opacity=".12"/>', { x: bx })))
+      + rect(bx, by, bw, bh, shadeV(c)) + rect(bx, by, bw, o.s * 0.06, darken(bc, 0.3)) + emblem(c, bx + bw * 0.84, by + o.s * 0.28, o.s * 0.13, mix(P.a2, '#e0a83a', 0.4), c.r.int(0, 2)) + spot(c, o.x, by, o.y, o.s * 0.45);
     s += flag(c, o.x - o.s * 1.1, o.y, o.s * 1.1, { wibo: true, fw: o.s * 0.4 });
     s += person(c, o.x, o.y - o.s * 0.08, o.s * 0.95, { pose: 'stand' });
     s += poly([o.x - w / 2, o.y - o.s * 0.45, o.x + w / 2, o.y - o.s * 0.45, o.x + w * 0.38, o.y, o.x - w * 0.38, o.y], mix(P.a2, P.dk, 0.45)) + emblem(c, o.x, o.y - o.s * 0.25, o.s * 0.1, P.a2, 0);
@@ -140,7 +145,8 @@ export const politik = [
     const P = c.P; fc(c);
     let s = rect(o.x - o.s * 1.3, o.y - o.s * 1.15, o.s * 2.6, o.s * 0.8, mix(P.a3, P.dk, 0.25));
     for (let i = 0; i < 12; i++) s += emblem(c, o.x - o.s * 1.15 + (i % 6) * o.s * 0.46, o.y - o.s * (i < 6 ? 1.0 : 0.7), o.s * 0.06, lighten(P.a3, 0.2), 0);
-    s += person(c, o.x, o.y - o.s * 0.3, o.s * 0.8) + rect(o.x - o.s * 0.25, o.y - o.s * 0.62, o.s * 0.5, o.s * 0.32, mix(P.a2, P.dk, 0.4));
+    s += rect(o.x - o.s * 1.3, o.y - o.s * 1.15, o.s * 2.6, o.s * 0.8, shadeV(c)) + rect(o.x - o.s * 1.3, o.y - o.s * 0.35, o.s * 2.6, o.s * 0.05, darken(P.a3, 0.4));
+    s += spot(c, o.x, o.y - o.s * 1.15, o.y - o.s * 0.3, o.s * 0.4) + person(c, o.x, o.y - o.s * 0.3, o.s * 0.8, { pose: 'stand' }) + lectern(c, o.x, o.y - o.s * 0.3, o.s * 0.6, emblem(c, o.x, o.y - o.s * 0.45, o.s * 0.05, P.a2, 0));
     s += crowd(c, o.x - o.s * 1.5, o.x + o.s * 1.5, o.y + o.s * 0.25, o.s * 0.45, c.r.int(6, 10), { pose: () => c.r.pick(['camera', 'camera', 'phone', 'arm']), rows: 1 });
     return s;
   } },

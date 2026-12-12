@@ -1,5 +1,5 @@
 // Bildbezug der Nachrichtenbilder (public/js/art/newsmatch.js): Schlagzeile → erwartete Motivfamilie, Rückfallquote auf
-// realistischen Meldungen, Determinismus, Größe (< 25 KB), Tempo, Bildzeichen (Logo, Pfeil, Losung) ohne fremden Text
+// realistischen Meldungen, Determinismus, Größe (Liste < 36 KB, groß < 64 KB), Tempo, Bildzeichen (Logo, Pfeil, Losung) ohne fremden Text
 // und Abstandsregel innerhalb eines Themas.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -50,7 +50,7 @@ test('Bildbezug: Rückfall auf ein allgemeines Motiv bei weniger als 5 % realist
   }
 });
 
-test('Bildbezug: deterministisch, gültiges SVG < 25 KB, deutsche Bildbeschreibung, Motiv aus dem Thema', () => {
+test('Bildbezug: deterministisch, gültiges SVG (Liste < 36 KB, groß < 64 KB), deutsche Bildbeschreibung, Motiv aus dem Thema', () => {
   let max = 0;
   for (const [n] of LABELED) {
     const sp = newsSpec(n, optsOf(n));
@@ -61,7 +61,8 @@ test('Bildbezug: deterministisch, gültiges SVG < 25 KB, deutsche Bildbeschreibu
       const svg = renderScene({ ...p, w, h }, { idp: 't' });
       assert.equal(svg, renderScene({ ...p, w, h }, { idp: 't' }));
       assert.equal(XMLValidator.validate(svg), true, n.title);
-      assert.ok(svg.length < 25_000, `${n.title}: ${svg.length} B`);
+      // große Formate werden in echter Auflösung gezeichnet (mehr Fenster, Menschen, feinere Linien), daher größer
+      assert.ok(svg.length < (w > 320 ? 64_000 : 36_000), `${n.title} (${w}×${h}): ${svg.length} B`);
       max = Math.max(max, svg.length);
     }
     const lbl = sceneLabel(p);

@@ -4,7 +4,8 @@
 import { rng } from './rng.js';
 import { mix, darken, lighten, desat } from './color.js';
 import { PALETTES } from './palette.js';
-import { n, rect, g, op, rad, lin, path, ell, circ } from './svg.js';
+import { n, rect, g, op, rad, lin, path, ell, circ, pattern, once } from './svg.js';
+import { castShadow, glow } from './parts/light.js';
 import { skyLayer } from './parts/sky.js';
 import { background, BACKGROUNDS, BG_LABEL } from './parts/land.js';
 import { tree, lamp, bench, fence, pylon, bollard, hedge, rock, haybale, signpost, kiosk, buoy, grass, flowers, puddles, branch, turbine } from './parts/props.js';
@@ -138,7 +139,14 @@ function grade(pal, T, mood) {
   P.winOff = mix('#283152', P.dk, 0.4);
   P.winCar = mix(skyA, P.dk, 0.35);
   P.cloud = T.night ? mix('#3a4570', skyA, 0.3) : T.wx === 'storm' ? '#59636f' : T.wx === 'rain' ? '#8b97a5' : mix('#ffffff', skyB, 0.25);
-  P.cloudSh = darken(P.cloud, 0.1);
+  if (T.sky === TODS.dusk.sky || T.sky === TODS.dawn.sky) P.cloud = mix(P.cloud, P.sun, 0.35);
+  P.cloudSh = mix(darken(P.cloud, T.night ? 0.15 : 0.1), skyA, 0.35);
+  // Licht: Farbe der Glanzkanten, der Schatten und des Horizontleuchtens nach Tageszeit
+  const HL = { dawn: '#ffd8b0', day: '#fff4d6', dusk: '#ffb58a', night: '#a9bcff' };
+  const tk = T.k;
+  P.hl = HL[tk] ?? '#f3f6fa';
+  P.shc = mix(P.dk, T.night ? '#0a1030' : '#1f2448', 0.55);
+  P.horizon = tk === 'dusk' ? mix(skyB, '#ffb070', 0.55) : tk === 'dawn' ? mix(skyB, '#ffd2a0', 0.5) : tk === 'night' ? mix(skyB, '#5a6aa8', 0.4) : lighten(skyB, 0.3);
   P.smoke = mix(P.lt, skyB, 0.55);
   P.sil = mix(P.dk, skyB, 0.12);
   return P;
@@ -177,25 +185,42 @@ function props(c, yb, avoid) {
   return s;
 }
 
-/** Innenraum: Wand mit Fenstern (Landschaft scheint durch), Sockelleiste, Boden; nachts warm beleuchtet */
+/** Innenraum: Wand mit Fenstern (Landschaft scheint durch), Lichtbahnen auf dem Boden, Sockelleiste, glänzender
+ * Boden mit Spiegelung der Fenster; nachts warm beleuchtet */
 function room(c, floorY) {
   const P = c.P, W = c.W, H = c.H;
   let wallC = mix(mix(P.lt, P.mid, 0.35), P.a3, c.r.range(0, 0.3));
   if (c.T.night) wallC = mix(wallC, P.lamp, 0.12);
   const k = c.r.int(1, 3), ww = W * c.r.range(0.12, 0.2), wy = H * c.r.range(0.08, 0.16), wh = Math.max(H * 0.15, floorY - wy - H * c.r.range(0.18, 0.3));
-  let holes = '', frames = '';
+  let holes = '', frames = '', beams = '', refl = '', sills = '';
+  const lit = !c.T.night && !c.T.wx, dx = -c.lx * W * 0.08;
   for (let i = 0; i < k; i++) {
     const x = (W * (i + 0.5)) / k - ww / 2 + c.r.range(-W * 0.05, W * 0.05);
     holes += `M${n(x)} ${n(wy)}v${n(wh)}h${n(ww)}v${n(-wh)}z`;
     frames += `M${n(x)} ${n(wy)}h${n(ww)}v${n(wh)}h${n(-ww)}zM${n(x + ww / 2)} ${n(wy)}v${n(wh)}M${n(x)} ${n(wy + wh * 0.45)}h${n(ww)}`;
+    sills += `M${n(x - 2)} ${n(wy + wh)}h${n(ww + 4)}v1.6h${n(-ww - 4)}z`;
+    // Lichtbahn vom Fenster schräg auf den Boden, Spiegelung des Fensters im Boden
+    beams += `M${n(x)} ${n(floorY)}h${n(ww)}l${n(dx * 2.2 + ww * 0.3)} ${n(H - floorY)}h${n(-ww * 1.6)}z`;
+    refl += `M${n(x)} ${n(floorY + 1)}h${n(ww)}v${n((H - floorY) * 0.55)}h${n(-ww)}z`;
   }
   const floorC = c.r.pick([mix('#a8794f', P.a2, 0.25), mix(P.mid, P.dk, 0.35), mix(P.lt, P.dk, 0.25)]);
   let d = '';
   for (let i = -8; i <= 8; i++) d += `M${n(W / 2 + i * W * 0.07)} ${n(floorY)}L${n(W / 2 + i * W * 0.3)} ${n(H)}`;
-  return `<path d="M0 0H${W}V${n(floorY)}H0z${holes}" fill="${wallC}" fill-rule="evenodd"/>${path(frames, 'none', ` stroke="${darken(wallC, 0.35)}" stroke-width="2"`)}`
-    + rect(0, floorY - H * 0.05, W, H * 0.05, darken(wallC, 0.12)) + rect(0, floorY, W, H - floorY, lin(c, [[0, darken(floorC, 0.1)], [1, floorC]]))
-    + path(d, 'none', ` stroke="${darken(floorC, 0.2)}" stroke-width="0.6"${op(0.5)}`)
-    + (c.T.night ? rect(0, 0, W, floorY, rad(c, [[0, P.lamp, 0.25], [1, P.lamp, 0]], { cy: 0, r: 0.8 })) : '') + decor(c, floorY);
+  const wallF = lin(c, [[0, darken(wallC, 0.12)], [0.35, wallC], [1, lighten(wallC, 0.08)]]);
+  return `<path d="M0 0H${W}V${n(floorY)}H0z${holes}" fill="${wallF}" fill-rule="evenodd"/>`
+    + rect(0, 0, W, floorY, lin(c, [[0, P.shc, 0.3], [0.5, P.shc, 0], [1, P.shc, 0.25]], c.lx < 0 ? { x2: 1, y2: 0 } : { x1: 1, x2: 0, y2: 0 }))
+    + path(frames, 'none', ` stroke="${darken(wallC, 0.35)}" stroke-width="2"`) + path(sills, lighten(wallC, 0.25))
+    + rect(0, 0, W, H * 0.035, darken(wallC, 0.25), op(0.6)) + rect(0, H * 0.035, W, 0.8, lighten(wallC, 0.3), op(0.5))
+    // Wandvertäfelung im unteren Drittel mit Profilleiste, Lisenen in gleichmäßigen Abständen
+    + rect(0, floorY - H * 0.2, W, H * 0.15, darken(wallC, 0.07)) + rect(0, floorY - H * 0.2, W, 1, lighten(wallC, 0.25), op(0.8)) + rect(0, floorY - H * 0.2 + 1, W, 0.6, darken(wallC, 0.3), op(0.5))
+    + path(Array.from({ length: 9 }, (_, i) => `M${n((W * (i + 0.5)) / 9)} ${n(floorY - H * 0.18)}v${n(H * 0.12)}`).join(''), 'none', ` stroke="${darken(wallC, 0.2)}" stroke-width="0.6"${op(0.6)}`)
+    + rect(0, floorY - H * 0.05, W, H * 0.05, darken(wallC, 0.15)) + rect(0, floorY - H * 0.05, W, 0.8, lighten(wallC, 0.35), op(0.7))
+    + rect(0, floorY, W, H - floorY, lin(c, [[0, darken(floorC, 0.18)], [1, lighten(floorC, 0.06)]]))
+    + path(d, 'none', ` stroke="${darken(floorC, 0.25)}" stroke-width="0.6"${op(0.5)}`)
+    + path(refl, lin(c, [[0, P.skyB, c.T.night ? 0.12 : 0.3], [1, P.skyB, 0]]))
+    + (lit ? path(beams, lin(c, [[0, P.hl, 0.35], [1, P.hl, 0.05]])) : '')
+    + rect(0, floorY, W, 3, P.shc, op(0.25))
+    + (c.T.night ? rect(0, 0, W, floorY, rad(c, [[0, P.lamp, 0.3], [1, P.lamp, 0]], { cy: 0, r: 0.8 })) : '') + decor(c, floorY);
 }
 /** Raumschmuck: Pflanze, Hängeleuchten, Bilderrahmen */
 function decor(c, floorY) {
@@ -206,7 +231,7 @@ function decor(c, floorY) {
     s += path(`M${n(x - h * 0.18)} ${n(floorY)}l${n(h * 0.05)} ${n(-h * 0.3)}h${n(h * 0.26)}l${n(h * 0.05)} ${n(h * 0.3)}z`, c.r.pick([P.a1, P.a3, P.lt]));
     for (let i = 0; i < 6; i++) { const a = -150 + i * 24, lx = x + Math.cos((a * Math.PI) / 180) * h * 0.4, ly = floorY - h * 0.3 + Math.sin((a * Math.PI) / 180) * h * 0.55; s += ell((x + lx) / 2, (floorY - h * 0.3 + ly) / 2, h * 0.07, h * 0.3, darken(P.leaf, 0.1 * (i % 2)), ` transform="rotate(${n(a + 90)} ${n((x + lx) / 2)} ${n((floorY - h * 0.3 + ly) / 2)})"`); }
   }
-  if (c.r.chance(0.4)) for (let i = 0; i < 3; i++) { const x = (W * (i + 0.5)) / 3, y = H * c.r.range(0.06, 0.12); s += path(`M${n(x)} 0V${n(y)}`, 'none', ` stroke="${P.dk}" stroke-width="0.6"`) + path(`M${n(x - 6)} ${n(y + 4)}a6 5 0 0 1 12 0z`, P.dk) + (c.T.night ? circ(x, y + 6, 10, P.lamp, op(0.25)) : ''); }
+  if (c.r.chance(0.4)) for (let i = 0; i < 3; i++) { const x = (W * (i + 0.5)) / 3, y = H * c.r.range(0.06, 0.12); s += path(`M${n(x)} 0V${n(y)}`, 'none', ` stroke="${P.dk}" stroke-width="0.6"`) + path(`M${n(x - 6)} ${n(y + 4)}a6 5 0 0 1 12 0z`, P.dk) + glow(c, x, y + 6, c.T.night ? 22 : 12, c.T.night ? 1 : 0.6) + ell(x, y + 4.3, 4, 1, P.lamp); }
   return s;
 }
 
@@ -222,11 +247,14 @@ function foreground(c) {
   return s;
 }
 
+/** feine Körnung (zwei versetzte Punktmuster, wirkt wie Druck auf Papier) */
+const grain = (c) => once(c, 'gr', () => pattern(c, 7, 7, '<path d="M1 1h.7v.7H1zM4.5 3h.6v.6h-.6zM2.5 5.5h.6v.6h-.6z" fill="#fff" fill-opacity=".22"/><path d="M5.5 .5h.6v.6h-.6zM3 2.5h.6v.6H3zM.5 4h.6v.6H.5zM6 5h.6v.6H6z" fill="#000" fill-opacity=".14"/>'));
+
 /** Szene zeichnen (SVG-Zeichenkette); Plan aus planScene oder Optionen wie dort */
 export function renderScene(p, o = {}) {
-  // große Formate (Lesemodus, Titelseite) in einem kleineren Koordinatensystem zeichnen: gleiche Detailtiefe wie die
-  // Vorschau, das SVG skaliert verlustfrei – so bleibt jedes Bild unter 25 KB
-  const k = p.w * p.h > 320 * 200 * 1.5 ? Math.sqrt((p.w * p.h) / (360 * 200)) : 1;
+  // jedes Format in seiner echten Größe zeichnen: große Bilder (Lesemodus, Titelseite) bekommen so mehr Fenster,
+  // Menschen und feinere Linien statt eines hochskalierten Vorschaubilds
+  const k = 1;
   const W = Math.round(p.w / k), H = Math.round(p.h / k), T = { ...TODS[p.tod], k: p.tod }, F = FRAMES[p.framing];
   const r = rng(`${p.key}|draw`);
   const pal = PALETTES[p.pal];
@@ -245,9 +273,24 @@ export function renderScene(p, o = {}) {
   const ms = H * 0.5 * F.s * r.range(0.9, 1.1);
   const sky = skyLayer(c);
   const bg = background(c, p.bg);
+  // Luftperspektive: Dunst über dem Horizont lässt die fernen Schichten zurücktreten
+  if (!m.room) {
+    const y0 = c.hz - H * 0.38, y1 = c.hz + H * 0.08;
+    bg.svg += rect(0, y0, W, y1 - y0, lin(c, [[0, c.P.horizon, 0], [0.82, c.P.horizon, T.night ? 0.22 : T.wx === 'fog' ? 0.2 : 0.32], [1, c.P.horizon, 0]]));
+  }
   const mid = m.room ? '' : props(c, c.hz + (my - c.hz) * r.range(0.25, 0.6), [mx, ms * 0.9]);
   const inner = m.room ? weatherLayer(c) + room(c, my - ms * r.range(0.05, 0.25)) : '';
-  const motif = m.f(c, { x: mx, y: my, s: ms, w: W });
+  let motif = m.f(c, { x: mx, y: my, s: ms, w: W });
+  // weicher Schlagschatten unter dem Hauptmotiv; auf nassem Boden (Regen, nachts in der Stadt) eine Spiegelung
+  if (!m.room) {
+    const wet = c.T.wx === 'rain' || c.T.wx === 'storm' || (c.T.night && URBAN.has(c.bg) && r.chance(0.5));
+    if (wet && my < H - 4) {
+      const id = `§${(c.k++).toString(36)}`, cl = `§${(c.k++).toString(36)}`;
+      c.defs.push(`<clipPath id="${cl}"><rect x="0" y="${n(my)}" width="${W}" height="${n(H - my)}"/></clipPath>`);
+      motif = `<g id="${id}">${motif}</g><g clip-path="url(#${cl})" opacity="0.22"><use href="#${id}" transform="matrix(1 0 0 -1 0 ${n(2 * my)})"/></g>`
+        + rect(0, my, W, H - my, lin(c, [[0, c.P.ground, 0.15], [0.5, c.P.ground, 0.75], [1, c.P.ground, 0.9]]));
+    } else motif = castShadow(c, mx, my, ms * 1.1) + motif;
+  }
   // Menschen: einige Passanten, je nach Motiv mehr oder keine
   let ppl = '';
   const pn = m.people ?? r.int(0, 3);
@@ -267,14 +310,24 @@ export function renderScene(p, o = {}) {
     }
     if (q.slogan) mark += banner(cc, W * cr.range(0.1, 0.2), W * cr.range(0.8, 0.9), Math.min(H * 0.8, my - ms * 0.2), q.slogan);
     if (q.arrow) top += badge(cc);
+    c.k = cc.k;
+    if (cc.once) c.once = cc.once;
   }
   const fg = m.room ? '' : foreground(c);
   const wx = m.room ? '' : weatherLayer(c);
-  // Farbstimmung: warmes Licht bei guten Nachrichten, kühle Abdunklung bei schlechten, dazu Vignette
+  // Licht und Farbstimmung: Sonnenschein mit Lichthof, Schatten auf der sonnenabgewandten Seite, dunklerer
+  // Vordergrund (Tiefe), warmes Licht bei guten, kühle Abdunklung bei schlechten Nachrichten, Vignette, Körnung
   let grad = '';
-  if (p.mood > 0.15 && !T.night) grad += rect(0, 0, W, H, rad(c, [[0, '#ffd59a', 0.35], [1, '#ffd59a', 0]], { cx: c.sunX / W, cy: c.sunY / H, r: 0.9 }));
+  const sunny = T.sun === 'sun' && !T.wx && T.k !== 'overcast', low = T.k === 'dusk' || T.k === 'dawn';
+  const bloom = (sunny ? (low ? 0.34 : 0.16) : 0) + (p.mood > 0.15 && !T.night ? 0.18 : 0);
+  if (bloom) grad += rect(0, 0, W, H, rad(c, [[0, c.P.sun, bloom], [0.45, c.P.sun, bloom * 0.3], [1, c.P.sun, 0]], { cx: c.sunX / W, cy: c.sunY / H, r: 0.95 }));
+  const side = [[0, c.P.shc, 0], [0.45, c.P.shc, 0], [1, c.P.shc, T.night ? 0.12 : sunny ? 0.2 : 0.1]];
+  // im Nebel nur wenig Lenkung durch Licht: die Szene selbst soll das Bild prägen
+  if (T.wx !== 'fog') grad += rect(0, 0, W, H, c.lx < 0 ? lin(c, side, { x2: 1, y2: 0 }) : lin(c, side, { x1: 1, x2: 0, y2: 0 }));
+  grad += rect(0, c.hz, W, H - c.hz, lin(c, [[0, c.P.shc, 0], [1, c.P.shc, T.night ? 0.3 : T.wx === 'fog' ? 0.1 : 0.22]]));
   if (p.mood < -0.15) grad += rect(0, 0, W, H, lin(c, [[0, '#1c2440', 0.28], [0.6, '#1c2440', 0.05], [1, '#1c2440', 0.18]]));
-  grad += rect(0, 0, W, H, rad(c, [[0.55, c.P.dk, 0], [1, c.P.dk, T.night ? 0.45 : 0.28]], { r: 0.75 }));
+  grad += rect(0, 0, W, H, rad(c, [[0.5, c.P.shc, 0], [1, c.P.shc, T.night ? 0.5 : 0.34]], { r: 0.72 }));
+  grad += rect(0, 0, W, H, grain(c), op(T.night ? 0.5 : 0.7));
   const label = o.label === false ? ' aria-hidden="true" focusable="false"' : ` role="img" aria-label="${(o.label ?? sceneLabel(p)).replace(/"/g, '&quot;')}"`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice"${label}><defs>${c.defs.join('')}</defs>${sky}${bg.svg}${mid}${inner}${motif}${ppl}${mark}${fg}${wx}${grad}${top}</svg>`;
   return o.idp === '§' ? svg : svg.replaceAll('§', o.idp ?? `w${p.pal.toString(36)}${(r() * 1e8 | 0).toString(36)}`);

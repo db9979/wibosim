@@ -1,6 +1,7 @@
 // Fahrzeuge: Auto, Lieferwagen, Lkw, Bus, Straßenbahn, Zug, Frachtschiff, Fähre, Segelboot, Schlepper, Flugzeug,
 // Traktor, Gabelstapler, Bagger, Container. Seitenansicht, Richtung dir = 1 (nach rechts) oder −1.
-import { n, rect, rrect, circ, ell, poly, path, line, g, op, box } from '../svg.js';
+import { n, rect, rrect, circ, ell, poly, path, line, g, op, box, lin, pattern, once } from '../svg.js';
+import { shadeV } from './light.js';
 import { mix, darken, lighten } from '../color.js';
 
 const wheel = (c, x, y, r) => circ(x, y, r, c.P.dk) + circ(x, y, r * 0.45, mix(c.P.lt, c.P.mid, 0.4));
@@ -66,14 +67,17 @@ export function train(c, x, yb, w, cars, kind) {
 /** Frachtschiff mit Containerladung, Brücke achtern */
 export function freighter(c, x, yb, w, dir = 1, load = 0.8) {
   const P = c.P, h = w * 0.12, hull = c.r.pick([P.a1, P.dk, P.a3, darken(P.a1, 0.3)]);
-  let s = poly([x - w / 2, yb - h, x + w / 2, yb - h, x + w * 0.44, yb, x - w * 0.46, yb], hull) + rect(x - w / 2, yb - h * 0.35, w * 0.96, h * 0.12, P.lt, op(0.6));
+  let s = poly([x - w / 2, yb - h, x + w / 2, yb - h, x + w * 0.44, yb, x - w * 0.46, yb], lin(c, [[0, lighten(hull, 0.15)], [1, darken(hull, 0.3)]])) + rect(x - w / 2, yb - h * 0.35, w * 0.96, h * 0.12, P.lt, op(0.6)) + rect(x - w / 2, yb - h, w, 0.7, lighten(hull, 0.4), op(0.8)) + rect(x - w * 0.46, yb - h * 0.12, w * 0.9, h * 0.12, '#7a2a24', op(0.7));
   s += rect(x - w * 0.44, yb - h * 2.4, w * 0.12, h * 1.4, P.lt) + rect(x - w * 0.42, yb - h * 2.2, w * 0.08, h * 0.3, P.winCar) + rect(x - w * 0.4, yb - h * 3, w * 0.03, h * 0.6, P.dk);
   const cols = [P.a1, P.a2, P.a3, P.mid, mix(P.a1, P.a2, 0.5)];
-  const stacks = Math.round(w / 14 * load);
+  const stacks = Math.round(w / 14 * load), byCol = {};
+  let all = '', hi = '';
   for (let i = 0; i < stacks; i++) {
     const hh = c.r.int(1, 3);
-    for (let j = 0; j < hh; j++) s += rect(x - w * 0.3 + i * (w * 0.72 / Math.max(1, stacks)), yb - h * (1.6 + j * 0.6), w * 0.72 / Math.max(1, stacks) - 0.6, h * 0.58, cols[(i * 3 + j) % 5]);
+    for (let j = 0; j < hh; j++) { const bx = x - w * 0.3 + i * (w * 0.72 / Math.max(1, stacks)), by = yb - h * (1.6 + j * 0.6), bw = w * 0.72 / Math.max(1, stacks) - 0.6, ci = (i * 3 + j) % 5; byCol[ci] = (byCol[ci] ?? '') + box(bx, by, bw, h * 0.58); all += box(bx, by, bw, h * 0.58); hi += box(bx, by, bw, 0.5); }
   }
+  for (const ci in byCol) s += path(byCol[ci], cols[ci]);
+  if (all) s += path(all, ribs(c)) + path(hi, '#ffffff', op(0.3));
   return flip(x, dir, s);
 }
 export function ferry(c, x, yb, w, dir = 1) {
@@ -125,9 +129,10 @@ export function excavator(c, x, yb, w, dir = 1) {
   s += poly([x + w * 0.62, yb - h * 0.48, x + w * 0.82, yb - h * 0.4, x + w * 0.72, yb - h * 0.22], P.dk);
   return flip(x, dir, s);
 }
+const ribs = (c) => once(c, 'rib', () => pattern(c, 2.2, 4, '<path d="M0 0h.8v4H0z" fill="#000" fill-opacity=".16"/><path d="M.9 0h.4v4H.9z" fill="#fff" fill-opacity=".14"/>'));
+/** Container mit Wellblech (gemeinsames Rippenmuster), Eckbeschlägen, Licht oben und Schatten unten */
 export function container(c, x, yb, w, col) {
-  const h = w * 0.42;
-  let d = '';
-  for (let i = 1; i < 8; i++) d += `M${n(x + (w * i) / 8)} ${n(yb - h + 1)}v${n(h - 2)}`;
-  return rect(x, yb - h, w, h, col) + path(d, 'none', ` stroke="${darken(col, 0.25)}" stroke-width="0.6"`);
+  const h = w * 0.42, rib = ribs(c);
+  return rect(x, yb - h, w, h, col) + rect(x + 1, yb - h + 0.8, w - 2, h - 1.6, rib) + rect(x, yb - h, w, h, shadeV(c))
+    + path(`${box(x, yb - h, 1, h)}${box(x + w - 1, yb - h, 1, h)}`, darken(col, 0.3)) + rect(x, yb - h, w, 0.6, lighten(col, 0.35), op(0.8)) + rect(x, yb - 0.6, w, 0.6, darken(col, 0.5));
 }

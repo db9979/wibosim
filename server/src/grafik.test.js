@@ -29,7 +29,11 @@ test('Grafik: deterministisch – gleiche Eingabe, gleiches Bild; anderer Seed, 
   }
 });
 
-test('Grafik: jedes Motiv in jeder Tageszeit ist gültiges SVG mit Bildbeschreibung, < 25 KB', () => {
+// Größenbudget: Seit die Bilder Licht, Schatten, Fensterreihen, Kleidung und Gesichtsrahmen tragen und große Formate in
+// echter Auflösung gezeichnet werden (kein verkleinertes Koordinatensystem mehr), liegt ein Listenbild (320 × 180) im
+// Mittel bei etwa 17 KB; nur Motive mit großen Menschenmengen erreichen gut 30 KB. Gzip drückt SVG auf etwa ein Viertel.
+const MAX_LIST = 36_000, AVG_LIST = 24_000;
+test('Grafik: jedes Motiv in jeder Tageszeit ist gültiges SVG mit Bildbeschreibung, < 36 KB', () => {
   let n = 0, max = 0;
   for (const category of CATEGORIES) {
     for (const m of MOTIFS[category]) {
@@ -43,7 +47,7 @@ test('Grafik: jedes Motiv in jeder Tageszeit ist gültiges SVG mit Bildbeschreib
         assert.ok(!svg.includes('§'), 'Platzhalter für IDs ersetzt');
         assert.ok(!/(https?:)?\/\/(?!www\.w3\.org)/.test(svg.replace(/xmlns="[^"]*"/g, '')), 'keine externen Verweise');
         max = Math.max(max, svg.length);
-        assert.ok(svg.length < 25_000, `${category}/${m.k}/${tod}: ${svg.length} Bytes`);
+        assert.ok(svg.length < MAX_LIST, `${category}/${m.k}/${tod}: ${svg.length} Bytes`);
         n++;
       }
     }
@@ -53,7 +57,7 @@ test('Grafik: jedes Motiv in jeder Tageszeit ist gültiges SVG mit Bildbeschreib
   for (const category of CATEGORIES) new Resvg(scene({ seed: `r-${category}`, category, w: 160, h: 90 })).render();
 });
 
-test('Grafik: Größen- und Zeitbudget (Median < 3 ms, 95 % < 15 ms, Mittel < 18 KB)', () => {
+test('Grafik: Größen- und Zeitbudget (Median < 3 ms, 95 % < 15 ms, Mittel < 24 KB)', () => {
   // Aufwärmen, damit der JIT-Compiler nicht mitgemessen wird
   for (let i = 0; i < 200; i++) scene({ seed: `warm-${i}`, category: CATEGORIES[i % 16] });
   const t = [], sz = [];
@@ -70,8 +74,8 @@ test('Grafik: Größen- und Zeitbudget (Median < 3 ms, 95 % < 15 ms, Mittel < 18
   const avg = sz.reduce((a, b) => a + b, 0) / sz.length;
   assert.ok(q(0.5) < 3, `Median ${q(0.5).toFixed(2)} ms`);
   assert.ok(q(0.95) < 15, `95 % ${q(0.95).toFixed(2)} ms`);
-  assert.ok(Math.max(...sz) < 25_000, `größtes Bild ${Math.max(...sz)} Bytes`);
-  assert.ok(avg < 18_000, `Mittel ${avg.toFixed(0)} Bytes`);
+  assert.ok(Math.max(...sz) < MAX_LIST, `größtes Bild ${Math.max(...sz)} Bytes`);
+  assert.ok(avg < AVG_LIST, `Mittel ${avg.toFixed(0)} Bytes`);
 });
 
 test('Grafik: Vielfalt – 2000 Seeds je Kategorie ergeben ≥ 97 % verschiedene Kombinationen', () => {

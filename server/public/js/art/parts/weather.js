@@ -4,7 +4,7 @@ import { n, rect, path, g, op, lin, pattern, line } from '../svg.js';
 export function rain(c, dense = 1) {
   const sl = c.wind * 3 + 2;
   const p = pattern(c, 14, 18, `<path d="M3 0l${n(-sl * 0.5)} 7M10 9l${n(-sl * 0.5)} 7" stroke="${c.P.rain}" stroke-width="0.7" stroke-linecap="round"/>`);
-  return rect(0, 0, c.W, c.H, p, op(0.55 * dense)) + (dense > 1 ? rect(0, 0, c.W, c.H, pattern(c, 9, 13, `<path d="M4 1l${n(-sl * 0.35)} 5" stroke="${c.P.rain}" stroke-width="0.5"/>`, { x: 3, y: 5 }), op(0.4)) : '');
+  return rect(0, 0, c.W, c.H, p, op(dense > 1 ? 0.45 : 0.38)) + (dense > 1 ? rect(0, 0, c.W, c.H, pattern(c, 9, 13, `<path d="M4 1l${n(-sl * 0.35)} 5" stroke="${c.P.rain}" stroke-width="0.4"/>`, { x: 3, y: 5 }), op(0.25)) : '');
 }
 export function snow(c) {
   const p1 = pattern(c, 22, 20, '<circle cx="4" cy="5" r="1.1" fill="#fff"/><circle cx="15" cy="14" r="0.8" fill="#fff"/><circle cx="11" cy="2" r="0.6" fill="#fff"/>');
@@ -15,12 +15,12 @@ export function fog(c) {
   // Nebelbänke liegen am Horizont und lassen den Vordergrund klar: dichteste Schicht knapp über dem Horizont,
   // darunter rasch ausdünnend; dazu unregelmäßige Schwaden mit zufälliger Lage, damit Nebelbilder sich unterscheiden.
   const y0 = c.hz * 0.45, y1 = Math.min(c.H, c.hz + c.H * 0.28);
-  const f = lin(c, [[0, c.P.fog, 0], [0.55, c.P.fog, 0.55], [0.72, c.P.fog, 0.3], [1, c.P.fog, 0]]);
+  const f = lin(c, [[0, c.P.fog, 0], [0.55, c.P.fog, 0.42], [0.72, c.P.fog, 0.22], [1, c.P.fog, 0]]);
   let s = rect(0, y0, c.W, y1 - y0, f);
   const k = c.r.int(3, 6);
   for (let i = 0; i < k; i++) {
     const w = c.W * c.r.range(0.25, 0.6), x = c.r.range(-0.2, 0.9) * c.W, y = c.hz + c.r.range(-0.1, 0.12) * c.H;
-    s += `<ellipse cx="${n(x + w / 2)}" cy="${n(y)}" rx="${n(w / 2)}" ry="${n(c.H * c.r.range(0.02, 0.05))}" fill="${c.P.fog}"${op(c.r.range(0.25, 0.5))}/>`;
+    s += `<ellipse cx="${n(x + w / 2)}" cy="${n(y)}" rx="${n(w / 2)}" ry="${n(c.H * c.r.range(0.02, 0.05))}" fill="${c.P.fog}"${op(c.r.range(0.2, 0.4))}/>`;
   }
   return s;
 }

@@ -1,6 +1,7 @@
 // Hintergründe: 20 Landschaften Wiboriens (erfundene Orte), je mit Fern- und Mittelschicht und Boden.
 // Jeder Hintergrund ist parametrisch (Höhen, Anzahl, Lage, Fensterbilder) und gibt { svg, label } zurück.
-import { n, rect, circ, ell, poly, path, line, g, op, box, lin, pattern } from '../svg.js';
+import { n, rect, circ, ell, poly, path, line, g, op, box, lin, pattern, once } from '../svg.js';
+import { shadeV } from './light.js';
 import { mix, darken, lighten } from '../color.js';
 import { tower, house, hall, chimney, tank, dome, columns, wall } from './build.js';
 import { forest, tree, pylon, turbine, fence } from './props.js';
@@ -14,6 +15,8 @@ export function ridge(c, y, amp, col, { step = 24, sharp = false, base } = {}) {
     a.push(x, yy);
   }
   a.push(c.W, base ?? c.H);
+  // Hügel mit Verlauf: Kamm im Licht, Fuß im Dunst
+  col = lin(c, [[0, lighten(col, 0.1)], [0.5, col], [1, mix(darken(col, 0.06), c.P.horizon ?? col, 0.25)]]);
   if (sharp) return poly(a, col);
   // weich: als Kurve
   let d = `M${n(a[0])} ${n(a[1])}L${n(a[2])} ${n(a[3])}`;
@@ -26,8 +29,14 @@ export function water(c, y0, y1, o = {}) {
   const P = c.P, f = lin(c, [[0, mix(P.water, P.skyB, 0.35)], [1, darken(P.water, 0.15)]]);
   let s = rect(0, y0, c.W, y1 - y0, f), d = '';
   for (let i = 0; i < (o.lines ?? 9); i++) { const y = y0 + (y1 - y0) * Math.pow(c.r(), 0.7), x = c.r() * c.W, w = 6 + (y - y0) * 0.4; d += `M${n(x)} ${n(y)}h${n(w)}`; }
-  s += path(d, 'none', ` stroke="${lighten(P.water, 0.4)}" stroke-width="0.8"${op(0.6)}`);
-  if (c.T.sun && !c.T.wx && Math.abs(c.sunX - c.W / 2) < c.W) s += rect(c.sunX - 6, y0, 12, (y1 - y0) * 0.7, c.T.sun === 'moon' ? '#e8eefc' : c.P.sun, op(0.22));
+  s += path(d, 'none', ` stroke="${lighten(P.water, 0.4)}" stroke-width="0.6"${op(0.6)}`);
+  // Himmelsspiegel am Horizont, Glitzerbahn der Sonne oder des Mondes aus kurzen Strichen
+  s += rect(0, y0, c.W, Math.min(y1 - y0, 3), P.horizon ?? P.skyB, op(0.5)) + rect(0, y0, c.W, 0.6, '#ffffff', op(0.35));
+  if (c.T.sun && !c.T.wx && c.T.k !== 'overcast') {
+    let g2 = '';
+    for (let i = 0; i < 16; i++) { const t = i / 16, yy = y0 + 1 + (y1 - y0 - 2) * t * t, ww = 3 + t * 16 * c.r.range(0.5, 1.2); g2 += `M${n(c.sunX - ww / 2 + c.r.range(-2, 2) * (1 + t * 3))} ${n(yy)}h${n(ww)}`; }
+    s += path(g2, 'none', ` stroke="${c.T.sun === 'moon' ? '#eef2fb' : c.P.sunCore}" stroke-width="0.9" stroke-linecap="round"${op(0.7)}`);
+  }
   return s;
 }
 
@@ -51,6 +60,7 @@ function ground(c, col, tex, y0 = c.hz) {
     for (let i = -10; i <= 10; i++) d += `M${n(c.W / 2 + i * c.W * 0.02)} ${n(y0)}L${n(c.W / 2 + i * c.W * 0.22)} ${n(c.H)}`;
     s += path(d, 'none', ` stroke="${darken(col, 0.2)}" stroke-width="0.8"${op(0.55)}`);
   }
+  if (tex === 'dots' || tex === undefined || tex === 'rows') s += rect(0, y0, c.W, c.H - y0, once(c, 'gt', () => pattern(c, 9, 6, `<path d="M1 5l.6-2.2M5.5 2.5l.5-2M7.6 5.6l.5-1.8" stroke="${darken(col, 0.25)}" stroke-width=".5" stroke-linecap="round"/><path d="M3.2 4.4l.4-1.6" stroke="${lighten(col, 0.2)}" stroke-width=".5"/>`)), op(0.6));
   if (c.T.k === 'snow') s += rect(0, y0, c.W, c.H - y0, '#f3f6fa', op(0.55));
   return s;
 }
@@ -58,16 +68,17 @@ function ground(c, col, tex, y0 = c.hz) {
 /** Skyline aus Hochhäusern über die ganze Breite (Fernschicht mit Musterfenstern) */
 export function skyline(c, yb, hmin, hmax, col, o = {}) {
   const win = pattern(c, 5, 6, `<rect x="1" y="1" width="2" height="2.4" fill="${c.T.night ? c.P.lamp : lighten(col, 0.25)}"/>`);
-  let s = '', x = -c.r() * 10;
+  let s = '', x = -c.r() * 10, sd = '', rd = '', wd = '';
   while (x < c.W) {
     const w = c.r.range(10, 26) * (o.wide ?? 1), h = c.r.range(hmin, hmax);
-    s += rect(x, yb - h, w, h, col) + rect(x + 2, yb - h + 3, w - 4, h - 5, win, op(c.T.night ? 0.8 : 0.35));
+    s += rect(x, yb - h, w, h, col);
+    wd += box(x + 2, yb - h + 3, w - 4, h - 5); sd += box(c.lx < 0 ? x + w * 0.72 : x, yb - h, w * 0.28, h); rd += box(c.lx < 0 ? x : x + w - 0.7, yb - h, 0.7, h);
     const rk = c.r();
     if (rk < 0.15) s += rect(x + w / 2 - 0.5, yb - h - h * 0.25, 1, h * 0.25, col);
     else if (rk < 0.25) s += poly([x, yb - h, x + w / 2, yb - h - w * 0.5, x + w, yb - h], col);
     x += w + c.r.range(0, 4);
   }
-  return s;
+  return s + path(wd, win, op(c.T.night ? 0.8 : 0.35)) + path(sd, '#000000', op(0.1)) + path(rd, c.P.hl, op(0.3));
 }
 
 const L = {
@@ -163,7 +174,17 @@ const L = {
     const sx = c.r.range(0.15, 0.85) * c.W;
     s += rect(sx - 5, c.hz - c.H * 0.3, 10, c.H * 0.3, P.far) + poly([sx - 6, c.hz - c.H * 0.3, sx, c.hz - c.H * 0.45, sx + 6, c.hz - c.H * 0.3], darken(P.far, 0.1));
     let x = -5;
-    while (x < c.W) { const w = c.r.range(10, 18), h = c.r.range(9, 16); s += rect(x, c.hz - h, w, h, P.mid) + poly([x - 1, c.hz - h, x + w / 2, c.hz - h - w * 0.55, x + w + 1, c.hz - h], darken(P.mid, 0.12)); x += w + 1; }
+    // Giebelhäuser in leicht verschiedenen Farben, mit Fensterpunkten (nachts teils erleuchtet) und Schattenseite
+    const wp = once(c, 'aw', () => pattern(c, 4, 5, `<path d="M1 1.2h1.2v1.8H1z" fill="${c.T.night ? P.lamp : darken(P.mid, 0.3)}" fill-opacity="${c.T.night ? 0.8 : 0.55}"/>`, { y: c.hz }));
+    let wd = '', sd = '';
+    while (x < c.W) {
+      const w = c.r.range(10, 18), h = c.r.range(9, 16), col = mix(P.mid, wall(c, c.r.int(0, 7)), 0.3);
+      s += rect(x, c.hz - h, w, h, col) + poly([x - 1, c.hz - h, x + w / 2, c.hz - h - w * 0.55, x + w + 1, c.hz - h], darken(mix(P.mid, P.a1, 0.25), 0.12));
+      if (c.r.chance(0.4)) s += rect(x + w * 0.65, c.hz - h - w * 0.45, 1.6, w * 0.3, darken(col, 0.3));
+      wd += box(x + 1, c.hz - h + 2, w - 2, h - 3); sd += box(c.lx < 0 ? x + w * 0.75 : x, c.hz - h, w * 0.25, h);
+      x += w + 1;
+    }
+    s += path(wd, wp) + path(sd, '#000000', op(0.1));
     return { svg: s + ground(c, mix(P.ground, P.lt, 0.4), 'tiles'), label: 'in der Altstadt von Fichtau' };
   },
   vorstadt(c) {
@@ -202,14 +223,16 @@ const L = {
   },
   bankenviertel(c) {
     const P = c.P;
-    let s = '';
+    let s = '', sd = '', rd = '', bd = '';
     let x = -c.r() * 10;
     while (x < c.W) {
       const w = c.r.range(16, 30), h = c.H * c.r.range(0.18, 0.45);
       s += rect(x, c.hz - h, w, h, P.far) + windowsFar(c, x, c.hz - h, w, h);
+      sd += box(c.lx < 0 ? x + w * 0.7 : x, c.hz - h, w * 0.3, h); rd += box(c.lx < 0 ? x : x + w - 0.7, c.hz - h, 0.7, h); bd += box(x, c.hz - h, w, h);
       if (c.r.chance(0.3)) s += poly([x, c.hz - h, x + w, c.hz - h - w * 0.4, x + w, c.hz - h], P.far);
       x += w + c.r.range(2, 8);
     }
+    s += path(sd, '#000000', op(0.08)) + path(rd, c.P.hl, op(0.35)) + path(bd, shadeV(c));
     return { svg: s + ground(c, mix(P.mid, P.lt, 0.45), 'tiles'), label: 'im Bankenviertel von Wiborg' };
   },
   werft(c) {
