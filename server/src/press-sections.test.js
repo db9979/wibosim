@@ -38,7 +38,7 @@ test('Zeitung: Teil „Vom Parkett“ mit Tagessieger, Spitze und Wechsel an der
   const issue = g.press.publish({ kind: 'vorab' });
   assert.ok(issue.players, 'Spielerteil vorhanden');
   assert.match(issue.players.text, /Aurelia/);
-  assert.match(issue.players.text, /An der Spitze/);
+  assert.match(issue.players.text, /Spitze|Platz eins|Führung|vorn/);
   assert.equal(issue.leaderId, a.id);
   await g.press.ready;
   // anderer Tag, neue Spitze
@@ -48,7 +48,9 @@ test('Zeitung: Teil „Vom Parkett“ mit Tagessieger, Spitze und Wechsel an der
   // gleichmäßig gestiegen: ohne Schwankungsabzug der Wertungsrendite (riskscore.js)
   b.eqHist = Array.from({ length: 8 }, (_, i) => g.cfg.startCash * (1 + 0.2 * (i + 1) / 8));
   const next = g.press.publish({ kind: 'vorab' });
-  assert.match(next.players.text, /Neu an der Spitze der Gesamtwertung steht Bruno/);
+  // Wortlaut aus dem Offline-Bestand (pressPaper.parkett): Bruno und der Wechsel an der Spitze stehen immer drin
+  assert.match(next.players.text, /Bruno/);
+  assert.match(next.players.text, /neu|Wechsel|übernimmt|erobert|holt sich|Nummer eins/i);
   await g.press.ready;
   const mail = paperMailContent(next, b);
   assert.ok(JSON.stringify(mail).includes('Vom Parkett'), 'auch in der E-Mail');
@@ -74,7 +76,9 @@ test('Zeitung: Politik nennt Beschlüsse, laufende Vorlagen und Spieler im Kabin
   assert.equal(f.laufend.at(-1).stufe, 'Ausschussberatung');
   assert.equal(f.minister.at(-1).name, 'Ministerin Mara');
   const issue = g.press.publish({ kind: 'vorab' });
-  assert.match(issue.politics.text, /Beschlossen: „Gesetz zur Stärkung der Häfen“ \(eingebracht von Mara\)/);
+  // Wortlaut aus dem Offline-Bestand (pressPaper.politik): Titel, Antragsteller, Vorlage in Arbeit und Kabinett stehen immer drin
+  assert.match(issue.politics.text, /„Gesetz zur Stärkung der Häfen“/);
+  assert.match(issue.politics.text, /Mara[^n]/);
   assert.match(issue.politics.text, /Reform der Netzentgelte/);
   assert.match(issue.politics.text, /Ministerin Mara/);
   await g.press.ready;

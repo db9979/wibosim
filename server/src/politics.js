@@ -212,7 +212,7 @@ export class Politics {
     const bill = { id: tpl.id, title: tpl.title, axis: tpl.axis, effects: { ...tpl.effects }, macro: { ...(tpl.macro ?? {}) }, cost: tpl.cost ?? 0, legal: tpl.legal ?? 0, byOpposition: !!tpl.byOpposition };
     if (tpl.key) bill.key = tpl.key;
     if (tpl.repeals) { bill.repeals = tpl.repeals; bill.axisSign = -1; }
-    if (tpl.ki) { bill.ki = true; bill.reason = tpl.reason; }   // Vorschlag aus den Nachrichten (polai.js)
+    if (tpl.news && tpl.reason) { bill.reason = tpl.reason; if (tpl.ki) bill.ki = true; }   // Vorschlag aus den Nachrichten (polai.js; ki: Text vom Sprachmodell)
     const e = {
       id: uid(4), bill, stage: 'lesung', startedAt: now, stageEndsAt: now + V * STAGES.lesung.f, votes: {},
       baseline: this.gov ? this.gov.baseline(bill) : rnd(0.4, 0.6), chamberP: this.gov ? this.gov.chamberApproval(bill) : 0.85,

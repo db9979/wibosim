@@ -169,7 +169,10 @@ test('Ohne Sprachmodell: überall Vorlagen, Spiel läuft identisch', async () =>
   assert.equal(art.press.by, 'vorlage');
   assert.equal(art.sentiment, 0);
   await wait();
-  assert.equal(pf.press[0].ai, undefined, 'ohne Modell kein Hinweis');
+  assert.equal(pf.press[0].ai.by, 'offline', 'ohne Modell: Hinweis der Musterprüfung');
+  assert.equal(pf.press[0].ai.flag, 'ok');
+  assert.match(pf.press[0].ai.why, /unbedenklich|Bedenken|beanstanden|In Ordnung/i);
+  assert.ok(pf.press[0].ai.why.includes(pf.name), pf.press[0].ai.why);
   // Statistik: Rückfälle gezählt, Zwecke sichtbar
   const st = g.llm.status().purposes;
   for (const k of Object.values(A.P)) assert.ok(st.some((x) => x.name === k), `Zweck ${k} angemeldet`);
@@ -250,6 +253,7 @@ test('Mit Sprachmodell: Texte werden nachgereicht, geprüft, gespeichert und nic
   press(g.firm, p, { title: 'Neue Werkstatt eröffnet', text: 'Unsere Teams arbeiten ab sofort in einer hellen, neuen Werkstatt am Hafen.' });
   await wait();
   assert.equal(pf.press[0].ai.flag, 'kursaussage');
+  assert.equal(pf.press[0].ai.by, 'ki', 'Einschätzung des Modells ersetzt die Musterprüfung');
   assert.ok(g.news.some((n) => n.id === pf.press[0].nid), 'keine Sperre');
   const adm = g.firm.adminView().press.list.find((x) => x.id === pf.press[0].id);
   assert.equal(adm.ai.label, 'versteckte Kursaussage');

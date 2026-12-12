@@ -179,7 +179,9 @@ test('Saisonfinale-Woche: Start im Fenster mit Ankündigung, Wertung mit Mindest
   assert.ok(!('id' in v.finale.rows[0]), 'keine internen Kennungen');
   // Zeitung berichtet
   const sec = g.evt.pressSection();
-  assert.match(sec.text, /Saisonfinale-Woche: Vorne liegt Greta/);
+  assert.match(sec.text, /Greta/);   // Wortlaut aus dem Offline-Bestand (pressPaper.turniere), Fakten fest
+  assert.match(sec.text, /Saisonfinale|Finalwoche/);
+  assert.match(sec.text, /Saisonende|bis zum Schluss/);
   // Neustart: Ausgangswerte bleiben
   g.flush(true);
   const g2 = new Game({ store: new Store(dir), now: () => ctx.clock.t });
@@ -196,7 +198,10 @@ test('Saisonfinale-Woche: Start im Fenster mit Ankündigung, Wertung mit Mindest
   assert.ok((a.xp ?? 0) > xp0);
   assert.equal(g.evt.finaleHall[0].podium[0].name, 'Greta');
   assert.ok(!g.evt.finaleActive());
-  assert.match(g.evt.pressSection()?.text ?? '', /Finalwoche der Saison \d+ gewann Greta/);
+  const fin = g.evt.pressSection()?.text ?? '';
+  assert.match(fin, /Greta/);
+  assert.match(fin, /Saison \d+/);
+  assert.match(fin, /Finalwoche/);
   // Spielleitung: starten und ohne Wertung beenden
   g.adminAction(adm, 'evt', { value: { op: 'finaleStart' } });
   assert.ok(g.evt.finaleActive());

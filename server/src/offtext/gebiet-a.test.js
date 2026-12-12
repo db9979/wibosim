@@ -6,7 +6,8 @@ import { REGISTRY, OffText } from './index.js';
 import { checkPurpose, ZIEL } from '../../scripts/offtext-check.mjs';
 import { strukturOk, strukturZiel, strukturText } from './struktur.js';
 import { analyze, einordnung } from '../newsanalysis.js';
-import { scoreHeadline } from '../npcrss.js';
+import { scoreHeadline, offlineVerdict, checkLlmVerdict } from '../npcrss.js';
+import { SECTORS } from '../world.js';
 import { pruefe, MELDUNGEN, FIRMEN, KONTROLLE, KONTROLLE_FIRMEN } from './corpus/a-presse/schlagzeilen.js';
 
 const T0 = Date.UTC(2026, 2, 2, 7);
@@ -15,7 +16,7 @@ const A = [...REGISTRY].filter(([, r]) => r.area.gebiet === 'A').map(([id]) => i
 const PFLICHT = ['pressNews', 'pressPaper.aufmacher', 'pressPaper.aufmacherFirma', 'pressPaper.markt', 'pressPaper.kommentar', 'pressPaper.wochenkommentar',
   'pressPaper.woche', 'pressPaper.sonntag', 'pressPaper.feiertag', 'pressPaper.morgen', 'pressPaper.ruhig', 'firmPress.pm', 'firmPress.adhoc', 'analystReact',
   'npcShort.studie', 'npcRss.warnung', 'npcCall.eroeffnung', 'npcCall.frage', 'npcCall.antwort', 'npcReview', 'firmWeek.geschichte', 'firmWeek.aufmacher',
-  'firmWeek.kommentar', 'story.gruendung', 'newsAnalyse.einordnung'];
+  'firmWeek.kommentar', 'story.gruendung', 'newsAnalyse.einordnung', 'pressPaper.politik', 'pressPaper.parkett', 'pressPaper.turniere', 'npcRssCheck.gegenprobe'];
 
 test('Gebiet A: alle Zwecke registriert und mit Beispiel-Daten', () => {
   for (const id of PFLICHT) assert.ok(A.includes(id), `${id} fehlt`);
@@ -68,6 +69,55 @@ test('Gebiet A: besondere Pflichten einzelner Zwecke', () => {
     const e = ot.render('newsAnalyse.einordnung', bsp('newsAnalyse.einordnung', i), { day: i, now: T0 });
     assert.ok(e.text.length <= 120 && !/\d/.test(e.text) && /\.$/.test(e.text), e.text);
   }
+});
+
+test('Zeitungsrubriken offline: Politik, Vom Parkett, Turniere – Fakten aus den Daten, Abwechslung', () => {
+  const ot = new OffText();
+  const pol = { woche: false, meldungen: [], gesamt: 200,
+    beschluesse: [{ titel: 'Gesetz zur Stärkung der Häfen', angenommen: true, ja: 61, inKraft: 14 }, { titel: 'Reform der Netzentgelte', angenommen: false, ja: 44, grund: 'abgelehnt im Parlament' }],
+    laufend: [{ titel: 'Pflegereform', stufe: 'Ausschussberatung' }], regierungschef: 'Mara Lindqvist', minister: [{ name: 'Jonas', amt: 'Finanzministerium' }],
+    koalition: [{ name: 'Wiborische Volkspartei', short: 'WVP', sitze: 72 }, { name: 'Sozialunion Wiborien', short: 'SUW', sitze: 41 }], opposition: { name: 'Grüne Allianz', short: 'GA', sitze: 38 } };
+  const park = { woche: false, sieger: [{ name: 'Aurelia', rivale: false, pct: 4.21 }, { name: 'Rita', rivale: true, pct: 2.79 }], spitze: { name: 'Bruno', rivale: false, pct: 18.4, neu: true }, clan: { name: 'Die Eulen', pct: 3.1 } };
+  const tur = { sieger: [{ turnier: 'Herbstpokal', modus: 'Ohne Hebel', name: 'Greta', zweiter: 'Ole' }], angekuendigt: { turnier: 'Nebenwerte-Pokal', modus: 'Nur Nebenwerte', belegt: 3, plaetze: 8 } };
+  const seen = { politik: new Set(), parkett: new Set(), turniere: new Set() };
+  for (let i = 0; i < 12; i++) {
+    const c = { key: `r${i}`, day: i, now: T0 + i * 3_600_000 };
+    const p = ot.render('pressPaper.politik', pol, c).text;
+    assert.match(p, /„Gesetz zur Stärkung der Häfen“/); assert.match(p, /Netzentgelte/);
+    assert.ok((p.match(/\d+(?:,\d+)?/g) ?? []).every((n) => ['61', '44', '14', '72', '41', '113', '38', '200'].includes(n)), `fremde Zahl: ${p}`);
+    const k = ot.render('pressPaper.parkett', park, c).text;
+    assert.match(k, /Aurelia/); assert.match(k, /Bruno/); assert.match(k, /4,21/);
+    const t = ot.render('pressPaper.turniere', tur, c).text;
+    assert.match(t, /Greta/); assert.match(t, /Herbstpokal/); assert.match(t, /3 von 8/);
+    for (const x of [p, k, t]) assert.ok(!/[{}<>[\]]|undefined|NaN|null/.test(x), x);
+    seen.politik.add(p.split('.')[0]); seen.parkett.add(k.split('.')[0]); seen.turniere.add(t.split('.')[0]);
+  }
+  for (const [r, set] of Object.entries(seen)) assert.ok(set.size >= 8, `${r}: nur ${set.size} verschiedene erste Sätze`);
+});
+
+test('Firmenmeldungen: Gegenprobe ohne Sprachmodell – Antwortform wie das Modell, Begründung nennt Art und Folge', () => {
+  const sicher = 'Autobauer ruft 200.000 Fahrzeuge wegen Bremsproblemen zurück';
+  const c = scoreHeadline(sicher);
+  assert.equal(c.band, 'sicher');
+  const v = offlineVerdict(sicher, c);
+  assert.deepEqual(checkLlmVerdict({ firmEvent: v.firmEvent, kind: v.kind, sign: v.sign, confidence: v.confidence, sector: v.sector }, Object.keys(SECTORS)),
+    { firmEvent: true, kind: 'recall', sign: -1, confidence: c.score, sector: v.sector });
+  assert.equal(v.by, 'offline');
+  assert.match(v.why, /Rückruf/);
+  assert.match(v.why, /reicht|genügt|zählt|darf|Regelwert/);
+  assert.ok(v.why.includes(`${Math.round(c.score * 100)} %`), v.why);
+  const unsicher = ['Insider: Konzern erwägt Übernahme eines Konkurrenten', 'Könnte der Chipkonzern bald einen Großauftrag bekommen?'].map((t) => [t, scoreHeadline(t)]).find(([, x]) => x.band === 'unsicher');
+  assert.ok(unsicher, 'unsicherer Testfall');
+  const u = offlineVerdict(unsicher[0], unsicher[1]);
+  assert.equal(u.firmEvent, false);
+  assert.equal(u.kind, null);
+  assert.match(u.why, /Modell|zweite[nr]? Stufe|Regeln/);
+  assert.match(u.why, /keine Meldung|nicht|Verdacht|unsicher/);
+  assert.equal(offlineVerdict('Wetter am Wochenende: Sonne im Süden'), null, 'ohne Regeltreffer keine Gegenprobe');
+  const ot = new OffText();
+  const ws = new Set();
+  for (let i = 0; i < 10; i++) ws.add(ot.render('npcRssCheck.gegenprobe', { kind: 'recall', art: 'Rückruf', band: 'sicher', pct: 80, plus: true, minus: [], richtung: 'schlecht', branche: 'Automobil', folge: 'zaehlt' }, { key: `g${i}` }).text);
+  assert.ok(ws.size >= 8, `nur ${ws.size} verschiedene Begründungen`);
 });
 
 test('Nachrichtenbewertung: Einordnung als erster Grund, nur bei relevanten Meldungen, fest je Schlagzeile', () => {

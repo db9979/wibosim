@@ -36,7 +36,7 @@ Gebiete: **A** Presse & Firmen-Nachrichten · **B** Politik & Volk · **C** Spie
 Zwecke mit Punkt (`popReport.absatz`) sind Offline-Zwecke unterhalb eines Modell-Zwecks (Budget/Statistik laufen über
 den Teil vor dem Punkt).
 
-### Gebiet B – Politik & Volk (umgestellt, 29 Offline-Zwecke für 15 Modell-Zwecke)
+### Gebiet B – Politik & Volk (umgestellt, 31 Offline-Zwecke für 16 Modell-Zwecke)
 
 | Modul | Modell-Zweck | Zweck | Textart / Länge | Daten | Rückfall heute (vor Umstellung) | Offline-Zweck(e) |
 |---|---|---|---|---|---|---|
@@ -47,19 +47,27 @@ den Teil vor dem Punkt).
 | popvoice.js | popProtest | Protest-/Streikmeldung, Ausgang | Meldung 4–5 Sätze; Ausgang 1–2 Sätze | Gruppe, Ort, Verband, Forderungen, Branche, Anlass | `protestDetails` (1 Satzbau), `protestOutcomeTpl` (1 Satz je Art) | `popProtest.meldung`, `popProtest.ausgang` |
 | popvoice.js | popPolls | Umfrage-Kommentar im Wahlkampf | 3–6 Sätze | Umfrage, Regierungslager, Wählerwanderung | `pollTemplate`: 1 Satzbau | `popPolls` |
 | popvoice.js | popAsk | „Frag das Volk“ | Einschätzung 3–5 Sätze + 2 Stimmen | Entwurf, Wirkung je Gruppe | `askTemplate`: 1 Satzbau | `popAsk`, `bevoelkerung.stimme` |
-| polai.js | polVorlage | KI-Gesetzesvorlagen | JSON-Entwurf | Nachrichtenlage | kein Text – der feste Katalog (world.js) gilt | – (bewusst nicht offline, s. u.) |
+| polai.js | polVorlage | Gesetzesvorschlag aus einer echten Meldung | JSON-Entwurf (Baustein, Branche, Stärke) + Titel + Begründung 1–2 Sätze | Schlagzeile | kein Vorschlag ohne Modell | `polVorlage.entwurf` (Entscheidung: feste Regeln in polai.js `offlineDraftPlan`, s. u.) |
 | polai.js | polAusschuss | Ausschussbericht „Was ändert sich für wen?“ | 4–7 Sätze | Branchenwirkung, Gruppen, Haushalt, Recht | `committeeTpl`: 1 Satzbau | `polAusschuss` |
 | polai.js | polProgramm | Kurzprogramm der Parteien, Vorschlag für Spielerparteien | 3–5 Sätze, Wir-Form | Haltung auf 3 Achsen, Kernvorhaben | `programTpl`: 1–2 Sätze je Achse | `polProgramm` |
 | polai.js | polWahlkampf | TV-Duell (Fazit), Kundgebung, Patzer | 1–3 Sätze | Kandidat, Ort, Thema, Haltung | je 1 Satzbau | `polWahlkampf.fazit`, `.kundgebung`, `.patzer` |
-| polai.js | polKoalition | Chronik der Koalitionsverhandlungen | je Schritt 1–2 Sätze | Parteien, Sitze, Streitachse, Ressorts, Vorhaben | je Schritt 1 Satzbau | `polKoalition.sondierung`, `.streit`, `.ressorts`, `.allein`, `.einigung` |
+| polai.js | polKoalition | Chronik der Koalitionsverhandlungen | je Schritt 1–2 Sätze | Parteien, Sitze, Streitachse, Ressorts, Vorhaben | je Schritt 1 Satzbau; Vertrag: 1 Satzbau | `polKoalition.sondierung`, `.streit`, `.ressorts`, `.allein`, `.einigung`, `.vertrag` (Koalitionsvertrag) |
 | polai.js | polBuergerfrage | Bürgerfrage, Antwort des Büros | Frage 1–2 Sätze; Antwort 2 Sätze ohne Ziffern | Thema, Amt, Name | 1 Frage je Thema, 1 Antwort | `polBuergerfrage.frage`, `.buero` |
 | polai.js | polBriefing | Morgenbriefing Parlament | 2–5 Sätze | Vorlagen, Stufe, Branchen | 1 Satzbau | `polBriefing` |
 | polai.js | polEnthuellung | Lobby-Skandal, auffällige Spende | 3–4 Sätze | Firma, Vorlage, Spender, Betrag, Amt | je 1 Satzbau | `polEnthuellung.lobby`, `.spende` |
 | stage.js / stagepolitics.js | stagePolitics | Reden, Regierungserklärung, Wahlaufrufe, Misstrauensvotum/Erwiderung | 2–6 Sätze | Vorlage, Haltung, Partei der Sprecherin, Wirtschaft, Haushalt, Regierung/Opposition | je 3 Sätze zur Auswahl | `stagePolitics.rede`, `.erklaerung`, `.wahlaufruf`, `.misstrauen`, `.erwiderung` |
 | letters.js | expLetters | Vorauswahl Leserbriefe: Begründung | Stichwort | Bewertung nach Regeln, Art der Zuschrift, Themen | 2 feste Stichworte | `expLetters.grund` |
 
-`polVorlage` bleibt ohne Offline-Gegenstück: ein Gesetzentwurf hat Spielwirkung (Branchen, Makro, Kosten). Ohne Modell
-kommen Vorlagen aus dem geprüften Katalog in world.js; eine zufällig zusammengesetzte Vorlage wäre nicht balanciert.
+`polVorlage` hat Spielwirkung (Branchen, Makro, Kosten) – darum entscheidet ohne Modell kein Zufall, sondern feste Regeln
+(polai.js `offlineDraftPlan`, `DRAFT_RULES`): Stichwortgruppe der Schlagzeile → Baustein (Vorrang: Skandal/Aufsicht →
+`regul`, Stellenabbau/Insolvenz → `foerder`, Rekordgewinn → `abgabe`, Klima/Unwetter → `klima`, Solar/Wind/Wasserstoff →
+`gruen`, Bürokratie/Genehmigung → `dereg`, Energie- und Lohnkosten → `steuer`), Branche aus der Nachrichtenbewertung
+(`analyze`), Stärke immer „klein“. Ohne Stichwort oder ohne Branche: kein Vorschlag. Die Wirkung kommt wie beim Modell
+nur aus dem geprüften Baustein (world.js `BILL_TEMPLATES`, gedeckelt in `draftBill`); dieselbe Ratenbegrenzung
+(`polAiBillHours`), dieselbe Obergrenze offener Entwürfe und `validateDraft`. `polVorlage.entwurf` schreibt Titel
+(Stichwort des Bausteins + Branche, z. B. „Schärfere Aufsicht für Banken“) und Begründung in eigenen Worten (Anlass als
+Thema, nie die echte Schlagzeile, keine Ziffern). Der Entwurf trägt `by: 'offline'`, die Vorlage `ki: false` (kein
+KI-Abzeichen, die Begründung erscheint trotzdem unter „Warum jetzt?“). Mit Modell bleibt alles wie bisher (`by: 'ki'`).
 
 ### Gebiete A, C, D (A und D noch nicht umgestellt; Stand C in Abschnitt 8)
 
@@ -267,7 +275,7 @@ Zusätzlich gilt als verfehlt:
 
 ## 7. Stand Gebiet B (Politik & Volk) – abgeschlossen
 
-Alle 29 Offline-Zwecke erreichen die Zielwerte (≥ 90 % verschiedene Sätze bei 500 Beispielen, 0 Wiederholungen in Folge,
+Alle 31 Offline-Zwecke erreichen die Zielwerte (≥ 90 % verschiedene Sätze bei 500 Beispielen, 0 Wiederholungen in Folge,
 0 Ausfälle, 0 Prüfungsfehler). `gebiet-b.test.js` prüft das Varianzziel für **alle** B-Zwecke (300 Beispiele je Zweck,
 fester Startwert).
 
@@ -297,6 +305,8 @@ Varianz (Anteil verschiedener Sätze, Beispieldaten aus `beispiel()`):
 | polKoalition.ressorts | 1 Satzbau | 20,0 % | 100 % | 0 |
 | polKoalition.allein | 1 Satzbau | 3,0 % | 99,0 % | 0 |
 | polKoalition.einigung | 1 Satzbau | 78,1 % | 98,9 % | 0 |
+| polKoalition.vertrag | 1 Satzbau (Auftakt, je Vorhaben „Wir stärken …“, Haushalt) | – | 92,0 % | 0 |
+| polVorlage.entwurf | kein Vorschlag ohne Modell | – | 91,3 % | 0 |
 | polBuergerfrage.frage | 1 Frage je Thema | 14,0 % | 96,3 % | 0 |
 | polBuergerfrage.buero | 1 Antwort | 50,5 % | 97,8 % | 0 |
 | polBriefing | 1 Satzbau | 72,3 % | 97,0 % | 0 |
@@ -504,9 +514,9 @@ Nachstellen“, „Beleidigung“, „Werbung oder Betrug“) passend, abweichen
 genau die Einordnung der Prüfung und keine andere (Test in gebiet-c.test.js und playerai.test.js), zitiert nichts
 aus der Nachricht. `reportCheck` legt den Hinweis sofort an (`by: 'offline'`, Abzeichen „Regel“ in der Moderation);
 das Sprachmodell ersetzt ihn (`by: 'ki'`). Abgeschaltet (`paiMsgCheck`): kein Hinweis. Varianz (500 Beispiele):
-96 %, 0 in Folge, 0 Ausfälle, Eröffnung 0 %, Satzanfänge 96 %. Ohne Offline-Text bleiben nur `firmpressecheck`
-(Vorprüfung der Pressemitteilungen von Spielerfirmen – Prognosen und Empfehlungen weist `checkPress` schon beim
-Schreiben ab), `npcRssCheck` (JSON-Gegenprobe) und `polVorlage`.
+96 %, 0 in Folge, 0 Ausfälle, Eröffnung 0 %, Satzanfänge 96 %. Inzwischen hat jeder Modell-Zweck des Spiels einen
+Offline-Text (auch `firmpressecheck`, `npcRssCheck` und `polVorlage`, s. Abschnitte 7, 9, 10); die Werkstatt-Auswertung
+listet unter `ohneOffline` nur noch Zwecke, die ein künftiges Modul neu anmeldet (Test in werkstatt.test.js).
 
 Der Stimmrechtsberater heißt jetzt durchgehend „Brennecke & Oltrup“
 (frei erfunden).
@@ -550,7 +560,7 @@ Anfang, keine Empfehlung/Prognose) und `src/coachoffline.test.js` (Zahlen des Sp
 
 ## 9. Stand Gebiet D (Spielerfirma & Admin)
 
-Umgestellt: 23 Offline-Zwecke für 19 Modell-Zwecke, Bestand in `server/src/offtext/corpus/d-firma/` (angemeldet in
+Umgestellt: 24 Offline-Zwecke für 20 Modell-Zwecke, Bestand in `server/src/offtext/corpus/d-firma/` (angemeldet in
 `index.js`). Den Entwurf der Pressemitteilung (`firmpresseentwurf`) übernimmt Gebiet C.
 
 | Datei | Offline-Zweck(e) | eingesetzt in (Modul → Stelle) |
@@ -565,6 +575,7 @@ Umgestellt: 23 Offline-Zwecke für 19 Modell-Zwecke, Bestand in `server/src/offt
 | zeitung.js | `firmzeitung` | firmai.js `paper` (alle Arten; auch für Meldungen, die das Modul schon angelegt hat) |
 | netz.js | `wirtschaftsrat`, `firmmentor.tipp`, `firmrueckblick`, `firmliga`, `firmliga.saison` | firmnet.js `onSeason` (alle Mitglieder genannt), `tips`; firmlegacy.js `orderReview`; firmleague.js `#yearEnd`, `seasonEnd` |
 | leitstand.js | `opsSummary`, `opsDraft` | opsdesk.js `summaryTemplate`, `draftTemplate` |
+| pruefung.js | `firmpressecheck.befund` | firmai.js `pressCheck` (Begründung der Musterprüfung `pressScan`, sofort, `by: 'offline'`) |
 | branchen.js | – | Branchen-Eigenheiten: je Branche Produkte (94), Nutzen (64), Kundschaft (74), Orte (60), Sorgen (45), Stolz (45), dazu Berufe, Großkunden, Lieferanten, Märkte; Banken, Beratungen, Analysehäuser, Regionen |
 
 **Bestand:** 274 Regeln, rund 920 Alternativen mit gut 4000 Auswahlteilen, etwa 25 700 Wörter in 1950 Zeilen; alle
@@ -629,18 +640,26 @@ zeigt die Absätze (`.ops-sum-text` mit `white-space: pre-line`). Beispiel:
 Spielleitung; die Stichpunkte stehen wörtlich im Text (sonst Notvorlage), Saisonende nennt „Saison N endet“, die
 Marktlage den stärksten und schwächsten Wert und „nur im Spiel“, höchstens 300 Zeichen.
 
-**Bewusst nicht offline:** `firmpressecheck` (Vorprüfung der Pressemitteilungen) – das ist eine Einschätzung des
-Modells für die Spielleitung, kein Text für Spieler; ohne Modell gibt es dort keinen Hinweis (eine regelbasierte
-„Prüfung“ würde Sicherheit vortäuschen). Die harten Regeln (Links, echte Namen, Länge) prüft das Spiel ohnehin.
+**Vorprüfung der Pressemitteilungen** (`firmpressecheck`): Die harten Regeln (Kennzahlen, „Prognose“, „Kursziel“, echte
+Namen, Links, Länge) prüft `checkPress` schon beim Schreiben. Danach legt `pressCheck` sofort einen Hinweis der
+Musterprüfung an (firmai.js `pressScan`, `PRESS_SCAN`): dieselben Kennwörter wie beim Modell, Vorrang kursaussage
+(Aktie/Kurs, Ansprache von Anlegern, Empfehlungsformeln, Wertsteigerung/Rendite) vor prognose (Gewinn/Umsatz „wird/soll“,
+„im nächsten Jahr“, Wachstumsversprechen) vor unpassend (Werbesprache, durchgehende Großschreibung, gehäufte Zeichen,
+Wortwiederholungen, kaum Wörter), sonst ok. `firmpressecheck.befund` schreibt die Begründung in einem Satz: nennt die
+Firma, genau diese Einschätzung und die gefundenen Merkmale als feste Beschreibung – nie Wörter aus der Mitteilung.
+`x.ai = {flag, label, why, by: 'offline'}`, in der Moderation mit Abzeichen „Regel“ (nur ein Hinweis, keine Sperre);
+Hinweis an die Spielleitung bei allem außer ok. Mit Modell ersetzt dessen Einschätzung den Hinweis (`by: 'ki'`), eine
+zweite Admin-Notiz nur, wenn sich die Einschätzung ändert. Varianz (500 Beispiele): 100 %, Eröffnung 1 %.
 
-**Tests:** `server/src/offtext/gebiet-d.test.js` – alle D-Zwecke gültig (40 Texte), Varianzziel für alle 23 Zwecke
+**Tests:** `server/src/offtext/gebiet-d.test.js` – alle D-Zwecke gültig (40 Texte), Varianzziel für alle 24 Zwecke
 (500 Texte), Pflichten (Rückruf nennt den Fehler, Werdegang mit Namen ohne Ziffern, Produktname, Frage mit „?“,
-Patenttitel, Quartal im Brief, alle Ratsmitglieder, Durchsagen) und die Tageszusammenfassung mit Kennzahlen,
+Patenttitel, Quartal im Brief, alle Ratsmitglieder, Durchsagen, Vorprüfung: Muster → Kennwort, Begründung nennt
+genau die Einschätzung) und die Tageszusammenfassung mit Kennzahlen,
 Reihenfolge und Absätzen. Prüfwerkzeug: `node scripts/offtext-check.mjs --gebiet d`.
 
 ## 10. Stand Gebiet A (Presse & Firmen-Nachrichten)
 
-Bestand: 25 Offline-Zwecke, 180 Regeln (dazu 30 gemeinsame Regeln des Gebiets in `bausteine.js`), gut 1000 Alternativen
+Bestand: 29 Offline-Zwecke, 180 Regeln (dazu 30 gemeinsame Regeln des Gebiets in `bausteine.js`), gut 1000 Alternativen
 mit rund 3800 Auswahlstellen, rund 17 000 Wörter. Firmen kommen aus `world.js`, Analysehäuser, Leerverkäufer, Vorstände
 und Produkte sind erfunden. Jedes Modul nimmt zuerst den Offline-Text und prüft ihn mit seiner bisherigen Prüfung
 (`validate`/`check` des Modell-Zwecks); nur wenn das scheitert, erscheint die alte Vorlage.
@@ -658,6 +677,10 @@ und Produkte sind erfunden. Jedes Modul nimmt zuerst den Offline-Text und prüft
 | firmweek.js | firmWeek.geschichte, .aufmacher, .kommentar | Wochenzeitung „Firmen der Woche“ |
 | story.js | story.gruendung | Gründungsgeschichte |
 | newsanalysis.js | newsAnalyse.einordnung | ein Satz zur Wirkung auf Wiborien als erster Grund der Regel-Auswertung (wie das Feld `reason` des Modells) |
+| press.js `politicsSection` | pressPaper.politik | „Aus dem Parlament“ / „Politik der Woche“: Beschlüsse mit Ja-Anteil, Ort des Scheiterns, Stimmen der Spieler, Inkrafttreten; laufende Vorlagen mit Stufe; Koalition mit Sitzen, Regierungschef/in, stärkste Opposition; Spieler im Kabinett; politische Meldungen |
+| press.js `playersFacts`, `#playersWeek` | pressPaper.parkett | „Vom Parkett“ / „Spieler der Woche“: Tages-/Wochensieger mit Rivalen-Kennzeichen, Spitze der Gesamtwertung (mit Wechsel), stärkster Clan, entschiedene Battles |
+| specialevents.js `pressSection` | pressPaper.turniere | „Turniere und Sonderereignisse“: Sieger der Sonderturniere, laufende Runde, Anmeldung mit belegten Plätzen, Saisonfinale-Woche, Podest der Finalwoche |
+| npcrss.js `offlineVerdict` | npcRssCheck.gegenprobe | Gegenprobe einer echten Schlagzeile ohne Modell (s. u.) |
 
 Varianz (Anteil verschiedener Sätze, Beispieldaten aus `beispiel()`; „vorher“ = erste Messung mit dem alten Satzbau):
 
@@ -685,11 +708,30 @@ Varianz (Anteil verschiedener Sätze, Beispieldaten aus `beispiel()`; „vorher�
 | npcCall.eroeffnung / .frage / .antwort | feste Vorlagen | 95,4 % / 99,0 % / 91,2 % |
 | npcReview | feste Vorlage | 93,4 % |
 | newsAnalyse.einordnung | (nur Fundstellen) | 99,8 % |
+| pressPaper.politik | feste Vorlage (ein Satzbau) | 93,9 % |
+| pressPaper.parkett | feste Vorlage (ein Satzbau) | 97,2 % |
+| pressPaper.turniere | feste Vorlage (ein Satzbau je Teil) | 97,0 % |
+| npcRssCheck.gegenprobe | (keine Begründung ohne Modell) | 91,2 % |
 
 Alle Zwecke: 0 Ausfälle, 0 Prüfungsfehler, 0 Sätze in zwei Texten hintereinander. Test: `gebiet-a.test.js` (alle Zwecke
 gültig bei 40 Texten, Varianzziel bei 300 Texten für alle A-Zwecke, Pflichten: vier Absätze der Pressemitteilung,
 Haus/Einstufung/Kursziel in der Analystenreaktion, keine Kursaussagen des Vorstands in der Telefonkonferenz, Note und
 Notenwort im Zeugnis, Einordnung ohne Ziffern und höchstens 120 Zeichen).
+
+Die drei Rubriken nehmen den Offline-Text, wenn er die Prüfung besteht, sonst die alte Vorlage; der Politikteil versucht
+es zuerst mit, dann ohne politische Meldungen. Die Daten hängen nicht aufzählbar am Abschnitt (`off`), damit die
+Werkstatt Modell- und Offline-Fassung vergleichen kann. Zahlen nur aus den Daten (Prüfung `facts`), keine Empfehlung.
+
+### Gegenprobe der Firmenmeldungen ohne Sprachmodell (`npcRssCheck`)
+
+Die zweite Stufe von npcrss.js fragt das Modell, ob eine echte Schlagzeile ein konkretes Ereignis bei einem einzelnen
+Unternehmen meldet. Ohne Modell antwortet `offlineVerdict` in derselben Form `{firmEvent, kind, sign, confidence,
+sector}` aus den Regeln der ersten Stufe (Firmenereignis nur bei sicherem Treffer, Sicherheit = Regelwert, Branche aus
+der Meldung, sonst Gattungswort) und `npcRssCheck.gegenprobe` begründet das auf Deutsch: Art, Trefferwert in %,
+Firmenhinweis, Abzüge (Vermutung, Dementi, Zitat …), Richtung, Branche und Folge („reicht auch ohne Modell“ bzw.
+„ohne Modell zählen nur sichere Treffer“). Jeder Protokolleintrag trägt sie als `gegenprobe` (`by: 'offline'`), dem
+Modell dient sie als Vorlage zum Vergleich. Die Entscheidung ändert sie bewusst nicht: Sie hat dasselbe Wissen wie die
+erste Stufe – unsichere Treffer werden ohne Modell weiter verworfen.
 
 ### Nachrichtenbewertung ohne Sprachmodell
 

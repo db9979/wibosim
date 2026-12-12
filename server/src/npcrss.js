@@ -37,7 +37,8 @@ const H = 3_600_000;
 // typische Fehlgriffe, gemessen an echten Schlagzeilen (docs/BALANCING.md §43): Lage und Politik ohne Firmenhinweis,
 // Sport und Kultur, Fragen und Erklärstücke, Vermutungen („könnte“, „erwägt“, Insider), Verneinungen („keine
 // Gewinnwarnung“, „Übernahme geplatzt“), Analystenmeinungen, Zitate, Statistik und Börsenticker. Unsichere Treffer
-// prüft – falls eingeschaltet und im Budget – das Sprachmodell (NpcRss.onNews); ohne Modell zählen nur sichere.
+// prüft – falls eingeschaltet und im Budget – das Sprachmodell (NpcRss.onNews); ohne Modell zählen nur sichere
+// (Gegenprobe mit Begründung im Protokoll: offlineVerdict).
 
 /** Muster mit Wortgrenze am Anfang (auch für Umlaute) */
 const W = (src) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${src})`, 'iu');
@@ -297,6 +298,25 @@ export function checkLlmVerdict(obj, sectors = null, why = () => null) {
 }
 
 /**
+ * Gegenprobe ohne Sprachmodell: dieselbe Antwortform wie das Modell ({firmEvent, kind, sign, confidence, sector}), nur aus
+ * den Regeln (Stufe eins) und der Branchenerkennung, dazu eine Begründung auf Deutsch (offtext npcRssCheck.gegenprobe).
+ * Ein Firmenereignis ist es nur bei einem sicheren Treffer – genau die Treffer, die ohne Modell zählen. Die Entscheidung
+ * ändert die Gegenprobe nicht (gleiches Wissen wie Stufe eins); sie steht im Protokoll und dient dem Modell als Vorlage.
+ * c: scoreHeadline(title); sectors: Branchen der Meldung (n.sectors), sonst analyze/sectorHint.
+ */
+export function offlineVerdict(title, c = scoreHeadline(title), { sectors = null, g = null } = {}) {
+  if (!c?.kind) return null;
+  const sector = sectors?.[0] ?? analyze(String(title ?? '')).sectors?.[0] ?? sectorHint(title) ?? null;
+  const firmEvent = c.band === 'sicher';
+  const v = { firmEvent, kind: firmEvent ? c.kind : null, sign: firmEvent ? c.sign : 0, confidence: Math.round(clamp(c.score, 0, 1) * 100) / 100, sector: SECTORS[sector] ? sector : null };
+  const data = { kind: c.kind, art: c.label, band: c.band === 'sicher' ? 'sicher' : 'unsicher', pct: Math.round(c.score * 100), plus: (c.flags ?? []).includes('firma'),
+    minus: (c.flags ?? []).filter((f) => f !== 'firma').map((f) => FLAG_LABELS[f]).filter(Boolean),
+    richtung: c.sign > 0 ? 'gut' : c.sign < 0 ? 'schlecht' : 'offen', branche: v.sector ? SECTORS[v.sector].name : null, folge: firmEvent ? 'zaehlt' : 'verworfen' };
+  const why = offRender(g, 'npcRssCheck.gegenprobe', data, { key: `rss|${String(title ?? '').trim().toLowerCase()}` })?.text ?? null;
+  return { ...v, why, by: 'offline' };
+}
+
+/**
  * Regeln und Modell zusammenführen → {place: true, kind, label, sign} oder {place: false, why}.
  * Platziert wird nur, wenn beide übereinstimmen oder das Modell sehr sicher ist; ein sicherer Regeltreffer übersteht
  * ein unsicheres „nein“ des Modells. v null = Modell ohne (gültige) Antwort → nur sichere Regeltreffer.
@@ -390,7 +410,9 @@ export class NpcRss {
     if (c.band === 'unsicher') this.state.stats.unsure++;
     this.#count(c.kind, 'seen');
     if (c.band === 'unsicher') this.#count(c.kind, 'unsure');
-    const head = { headline: String(n.title).slice(0, 200), source: String(n.source ?? '').slice(0, 80), kind: c.kind, label: c.label, sign: c.sign, rule: { kind: c.kind, sign: c.sign, score: c.score, band: c.band, flags: c.flags } };
+    let gegenprobe = null;
+    try { gegenprobe = offlineVerdict(n.title, c, { sectors: n.sectors, g }); } catch { gegenprobe = null; }
+    const head = { headline: String(n.title).slice(0, 200), source: String(n.source ?? '').slice(0, 80), kind: c.kind, label: c.label, sign: c.sign, rule: { kind: c.kind, sign: c.sign, score: c.score, band: c.band, flags: c.flags }, gegenprobe };
     const skip = (why, extra = {}) => this.#log({ ...head, llm: null, ...extra, placed: null, decision: 'verworfen', why });
     if (n.analysis?.followUp) return skip('Folgemeldung derselben Geschichte');
     if (!(g.day >= 1)) return skip('Spiel läuft noch nicht');
@@ -421,7 +443,7 @@ export class NpcRss {
     ];
     const p = Promise.resolve(g.llm.ask(LLM_PURPOSE, messages, {
       priority: 'niedrig', maxTokens: 90, temperature: 0, lang: false, cacheKey: `h${hash32(key)}`, ttlMs: 6 * H, maxWaitMs: 15 * 60_000,
-      template: JSON.stringify({ firmEvent: true, kind: c.kind, sign: c.sign, confidence: c.score, sector: null }),
+      template: JSON.stringify(head.gegenprobe ? { firmEvent: head.gegenprobe.firmEvent, kind: head.gegenprobe.kind, sign: head.gegenprobe.sign, confidence: head.gegenprobe.confidence, sector: head.gegenprobe.sector } : { firmEvent: true, kind: c.kind, sign: c.sign, confidence: c.score, sector: null }),
       validate: (obj, why = () => null) => checkLlmVerdict(obj, sectors, why),
     })).catch(() => null).then((v) => {
       entry.llm = v ? { status: 'ok', ...v, ms: Date.now() - t0 } : { status: 'ohne Antwort' };

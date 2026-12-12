@@ -527,10 +527,68 @@ export function checkFlagCoerce(obj, depth = 0) {
   return null;
 }
 /**
- * Pressemitteilung vorprüfen (firminfo.press): x.ai = {flag, why} nur als Hinweis für die Spielleitung. Ohne Modell
- * kein Hinweis; die Mitteilung ist schon veröffentlicht und wird nie automatisch gesperrt.
+ * Vorprüfung ohne Sprachmodell: feste Muster → dieselben Kennwörter wie beim Modell. Reihenfolge = Vorrang
+ * (kursaussage vor prognose vor unpassend). Die harte Prüfung beim Veröffentlichen (firminfo.checkPress: Kennzahlen,
+ * „Prognose“, „Kursziel“, echte Namen, Beleidigungen, Links) ist schon bestanden; hier geht es um weichere Muster.
+ * Liefert {flag, merkmale: [Schlüssel aus offtext d-firma/pruefung.js PRESSE_MERKMALE]}.
+ */
+const W = (src) => new RegExp(`(?<![\\p{L}])(?:${src})`, 'iu');
+export const PRESS_SCAN = {
+  kursaussage: [
+    ['aktie', W('aktie|aktionär|kurs(?:e|es|anstieg|sprung|plus|chance)?(?![\\p{L}])|börsenwert|börsenkurs|notierung')],
+    ['anleger', W('anleger|investor(?:en|innen)?(?![\\p{L}])|ihr depot|ins depot|zeichnen sie|steigen sie ein|einsteigen|zugreifen|nicht verpassen')],
+    ['rat', W('empfehl|kaufen|verkaufen|halten sie|lohnt sich der einstieg|günstig bewertet|unterbewertet|überbewertet')],
+    ['wert', W('wertsteigerung|rendite|dividende|verdoppel|vervielfach|kursrakete|nach oben gehen|steigen wird|steigen werden|explodier')],
+  ],
+  prognose: [
+    ['zukunft', W('(?:gewinn|ergebnis|ertrag|marge)\\p{L}*\\s+(?:wird|werden|soll|sollen|dürfte|dürften)|(?:wird|werden|soll|sollen|dürfte|dürften)\\s+(?:\\p{L}+\\s+){0,3}(?:gewinn|ergebnis|ertrag|marge)|rechnen mit (?:einem |deutlich )?(?:höheren?|steigenden?|mehr) (?:gewinn|ergebnis|ertrag)|gewinnsprung|rekordgewinn|rekordjahr')],
+    ['umsatz', W('(?:umsatz|absatz|erlös|verkaufszahl)\\p{L}*\\s+(?:wird|werden|soll|sollen|dürfte|dürften|steigt|steigen)|(?:mehr|höhere?n?|steigende?n?|doppelte?n?) (?:umsatz|absatz|erlöse|verkäufe)|umsatzziel|absatzziel')],
+    ['wachstum', W('(?:wir|das unternehmen|die firma) (?:werden|wird) (?:\\p{L}+\\s+){0,2}(?:stark |kräftig |deutlich )?wachsen|wachstum von|wachstumsziel|im nächsten (?:quartal|jahr)|im kommenden (?:quartal|jahr)|bis ende des jahres')],
+  ],
+  unpassend: [
+    ['werbung', W('rabatt|gutschein|gratis|kostenlos|gewinnspiel|sonderangebot|jetzt bestellen|nur heute|nur noch heute|schnäppchen|aktionscode|klicken sie|folgen sie uns|abonnier')],
+  ],
+};
+export function pressScan(title, text) {
+  const t = `${String(title ?? '')} \n ${String(text ?? '')}`;
+  for (const [flag, list] of Object.entries(PRESS_SCAN)) {
+    const hit = list.filter(([, re]) => re.test(t)).map(([k]) => k);
+    if (hit.length) {
+      if (flag !== 'unpassend') return { flag, merkmale: hit.slice(0, 2) };
+      return { flag, merkmale: [...hit, ...styleIssues(t)].slice(0, 2) };
+    }
+  }
+  const st = styleIssues(t);
+  return st.length ? { flag: 'unpassend', merkmale: st.slice(0, 2) } : { flag: 'ok', merkmale: [] };
+}
+/** Form: durchgehende Großschreibung, gehäufte Zeichen, Wortwiederholungen, kaum Wörter */
+function styleIssues(t) {
+  const out = [];
+  const letters = t.replace(/[^\p{L}]/gu, '');
+  const upper = letters.replace(/[^\p{Lu}]/gu, '').length;
+  if (letters.length >= 20 && upper / letters.length > 0.6) out.push('laut');
+  if (/([!?€$*#])\1{2,}|(\p{L})\2{3,}/u.test(t) || (t.match(/!/g) ?? []).length >= 4) out.push('zeichen');
+  const words = (t.toLowerCase().match(/\p{L}{4,}/gu) ?? []);
+  const cnt = new Map();
+  for (const w of words) cnt.set(w, (cnt.get(w) ?? 0) + 1);
+  if ([...cnt.values()].some((n) => n >= 4) || (words.length >= 8 && cnt.size / words.length < 0.45)) out.push('wdh');
+  if (words.length < 4 || (letters.length >= 20 && (letters.match(/[aeiouäöüy]/giu) ?? []).length / letters.length < 0.2)) out.push('leer');
+  return out;
+}
+
+/**
+ * Pressemitteilung vorprüfen (firminfo.press): x.ai = {flag, label, why, by} nur als Hinweis für die Spielleitung.
+ * Sofort die Musterprüfung ohne Modell (pressScan, Begründung aus offtext firmpressecheck.befund, by 'offline'); mit
+ * Modell ersetzt dessen Einschätzung den Hinweis (by 'ki'). Die Mitteilung ist schon veröffentlicht und wird nie
+ * automatisch gesperrt.
  */
 export function pressCheck(F, pf, x) {
+  try {
+    const sc = pressScan(x.title, x.text);
+    const why = offRender(F.g, 'firmpressecheck.befund', { flag: sc.flag, firma: pf.name, merkmale: sc.merkmale }, { key: `chk|${pf.id}|${x.id}` })?.text ?? null;
+    x.ai = { flag: sc.flag, label: CHECK_FLAGS[sc.flag], why: why ? cleanText(why, 200) : null, day: F.g.day, by: 'offline' };
+    if (sc.flag !== 'ok') F.adminNote?.(`Regel-Hinweis zur Pressemitteilung von ${pf.name}: ${CHECK_FLAGS[sc.flag]} („${x.title}“)`, pf.id);
+  } catch (e) { console.warn('[firma/vorprüfung]', e.message); }
   return order(F, {
     key: 'check', id: `chk|${pf.id}|${x.id}`, minLen: 2, maxLen: 240, maxTokens: 160, temperature: 0.2, priority: 'niedrig',
     // früher „Einschätzung: Begründung“ – Modelle schrieben dann wörtlich „Einschätzung: ok …“ und wurden verworfen
@@ -546,8 +604,9 @@ export function pressCheck(F, pf, x) {
     const m = /^\s*(ok|kursaussage|prognose|unpassend)\b[\s:–-]*(.*)$/is.exec(t);
     if (!m) return;
     const flag = m[1].toLowerCase();
-    x.ai = { flag, label: CHECK_FLAGS[flag], why: cleanText(m[2], 200) || null, day: F.g.day };
-    if (flag !== 'ok') F.adminNote?.(`KI-Hinweis zur Pressemitteilung von ${pf.name}: ${CHECK_FLAGS[flag]} („${x.title}“)`, pf.id);
+    const before = x.ai?.flag ?? null;
+    x.ai = { flag, label: CHECK_FLAGS[flag], why: cleanText(m[2], 200) || null, day: F.g.day, by: 'ki' };
+    if (flag !== 'ok' && flag !== before) F.adminNote?.(`KI-Hinweis zur Pressemitteilung von ${pf.name}: ${CHECK_FLAGS[flag]} („${x.title}“)`, pf.id);
   });
 }
 

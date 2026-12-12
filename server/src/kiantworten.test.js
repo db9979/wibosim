@@ -243,10 +243,12 @@ test('Vorprüfung Pressemitteilungen: Kennwort robust gelesen, ohne Einschätzun
     const st = hub.status().purposes.find((p) => p.name === A.P.check);
     if (flag) {
       assert.equal(x.ai?.flag, flag, `${k}: ${JSON.stringify(st.rejects)}`);
+      assert.equal(x.ai.by, 'ki', `${k}: Einschätzung des Modells ersetzt die Musterprüfung`);
       assert.ok(x.ai.why && !/^[*:]/.test(x.ai.why), `${k}: Begründung sauber`);
       assert.equal(notes.length, flag === 'ok' ? 0 : 1);
     } else {
-      assert.equal(x.ai, undefined);
+      assert.equal(x.ai?.by, 'offline', 'ohne gültige Antwort bleibt der Hinweis der Musterprüfung');
+      assert.equal(x.ai.flag, 'ok');
       assert.equal(st.rejects[0].reason, 'Einschätzung fehlt');
     }
   }
