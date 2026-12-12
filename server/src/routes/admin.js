@@ -65,7 +65,7 @@ export function installAdmin(app, ctx) {
     // Wiborien-Fassung nach Regeln (wibonews.js): übertragen, Lagemeldung oder unsichtbar
     const w = wiboFor(title, rules);
     return { rules, llm: model, llmMs: a ? Date.now() - t0 : null, llmError: a && !model ? a.stats.lastError : null, status: news.status(),
-      wibo: { kind: w.kind, why: w.why, title: w.title ?? null, source: w.source ?? null } };
+      wibo: { kind: w.kind, why: w.why, title: w.title ?? null, text: w.text ?? null, source: w.source ?? null } };
   }));
   // Echte Meldungen: Original und Wiborien-Fassung nebeneinander (nur Admin; Spieler sehen nur die Fassung)
   app.get('/api/admin/wibonews', admin, wrap(() => game.wibo?.adminView(150) ?? { stats: {}, items: [] }));

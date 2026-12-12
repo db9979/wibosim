@@ -55,7 +55,9 @@ const FALSE_FRIENDS = ['autor', 'automat', 'autorit', 'autobahn', 'messerangriff
   // Regionen: der Maschinenbauer Trumpf ist kein Trump
   'trumpf',
   // Weltgeschehen: Zollstock ist kein Zoll, Kupferstich kein Rohstoff, Weizenbier keine Ernte, Kartoffelchips keine Halbleiter
-  'zollstock', 'kupferstich', 'weizenbier', 'kartoffelchip', 'hafenrundfahrt', 'hafenfest', 'hafengeburtstag'];
+  'zollstock', 'kupferstich', 'weizenbier', 'kartoffelchip', 'hafenrundfahrt', 'hafenfest', 'hafengeburtstag',
+  // Speiseöle sind kein Rohöl („Olivenölpreise steigen“: Lebensmittel, nicht Ölpreis)
+  'olivenöl', 'speiseöl', 'sonnenblumenöl', 'rapsöl', 'palmöl'];
 const falseFriend = (t) => FALSE_FRIENDS.some((f) => t.startsWith(f));
 // Verbzusätze, die im Satz getrennt am Ende stehen: „Verbraucherpreise ziehen wieder an“, „Dax bricht nach Zollankündigung ein“
 const PARTICLES = new Set(['an', 'zu', 'ein', 'ab', 'nach', 'zurück', 'auf', 'aus']);
@@ -150,6 +152,10 @@ const DOWN = lex({
   'aufgehoben': 1, 'aufheben': 1, 'hebt auf': 1, 'heben auf': 1, 'schwacher': 0.6, 'schwache': 0.6,
   'steigen kaum': 0.6, 'steigt kaum': 0.6, 'steigen langsamer': 1, 'steigt langsamer': 1, 'tiefstand': 1, 'tiefpunkt': 1, 'rekordtief': 1.2,
   'kühlt ab': 0.8, 'kühlen ab': 0.8, 'abgekühlt': 0.8, 'abkühlung': 0.8, 'wieder frei': 1, 'wieder offen': 1, 'wieder passierbar': 1, 'nach unten': 0.8, 'billig': 0.8, 'langsamer': 0.8, 'wächst so langsam': 1, 'wachsen so langsam': 1, 'wächst langsamer': 1, 'wachsen langsamer': 1,
+  // Wachstum, das schwächer ausfällt als gedacht: „Chinas Wirtschaft wächst schwächer“, „… wächst weniger als erwartet“
+  'wächst schwächer': 1, 'wachsen schwächer': 1, 'wuchs schwächer': 1, 'wächst weniger': 1, 'wachsen weniger': 1, 'wuchs weniger': 1, 'wächst kaum': 0.8, 'wachsen kaum': 0.8,
+  'steigt weniger': 1, 'steigen weniger': 1, 'legt weniger zu': 1, 'legen weniger zu': 1,
+  'schwächer als erwartet': 1, 'weniger als erwartet': 1, 'langsamer als erwartet': 1, 'geringer als erwartet': 1, 'niedriger als erwartet': 1,
 });
 
 // Weltgeschehen – stehen vor den allgemeinen Mustern, damit das genauere zuerst greift („Exportkontrolle“ ist kein Export,
@@ -232,7 +238,7 @@ const TOPIC_WORDS = lex({
   'zinssenkung*': { t: 'rates', dir: -1 }, 'zinswende': { t: 'rates', dir: 1, w: 0.6 }, 'zinspause': { t: 'rates', dir: -1, w: 0.4 },
   'ezb': { t: 'rates', w: 0.5 }, 'fed': { t: 'rates', w: 0.5, foreign: true }, 'notenbank*': { t: 'rates', w: 0.5 }, 'zentralbank*': { t: 'rates', w: 0.5 },
   '*rendite': { t: 'rates' }, '*renditen': { t: 'rates' }, 'bauzins*': { t: 'rates' },
-  'inflation*': { t: 'inflation' }, 'teuerung*': { t: 'inflation' }, '*teuerung': { t: 'inflation' }, 'verbraucherpreis*': { t: 'inflation' },
+  'inflation*': { t: 'inflation' }, '*inflation': { t: 'inflation' }, 'teuerung*': { t: 'inflation' }, '*teuerung': { t: 'inflation' }, 'verbraucherpreis*': { t: 'inflation' },
   'preissteigerung*': { t: 'inflation', dir: 1 }, 'deflation*': { t: 'inflation', dir: -1 }, 'preisauftrieb': { t: 'inflation', dir: 1 },
   'dollar*': { t: 'usd' }, 'usdollar': { t: 'usd' }, 'greenback': { t: 'usd' }, 'uswährung*': { t: 'usd' }, 'amerikanische währung': { t: 'usd' }, 'euro': { t: 'usd', invert: true, needDir: true },
   'eurokurs': { t: 'usd', invert: true },
