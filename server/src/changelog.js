@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.146.0', date: '2026-12-12', title: 'Nachrichtenbilder passend zum Text', items: [
+    { type: 'besser', text: 'Nachrichtenbilder passen jetzt zum Inhalt: Zinsentscheide zeigen die Zentralbank mit Prozentanzeige, Firmenmeldungen den Sitz der Firma mit Logo und Kürzel, Streiks ein Transparent mit Losung, und im Text genannte Orte in Wiborien tauchen im Hintergrund auf.' },
+    { type: 'neu', text: 'Neue Motive: Bilanzvorlage, Übernahme, Chefwechsel mit Porträt, Insolvenz, Produktvorstellung, Rückruf, Börsenglocke, Zinsentscheid, Ölpumpen, digitale Münze, Plenarsaal, Gericht, Jobbörse und Tankstelle.' },
+    { type: 'besser', text: 'Pfeil-Abzeichen zeigen die Richtung der Meldung, Bildbeschreibungen nennen Thema, Ort und Bildzeichen – auch im Lesemodus und auf der Titelseite folgt das Bild dem Text.' },
+  ] },
   { version: '0.145.1', date: '2026-12-12', title: 'Wappen-Baukasten am Handy', items: [
     { type: 'fix', text: 'Der Wappen-Baukasten passt am Handy wieder auf den Bildschirm, seine Reiter brechen bei Bedarf um.' },
   ] },
