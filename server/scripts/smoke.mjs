@@ -705,6 +705,12 @@ try {
     {
       const goView = (v) => page.evaluate((v) => ([...document.querySelectorAll(`[data-act="view"][data-view="${v}"]`)].find((x) => x.offsetParent !== null) ?? document.querySelector(`[data-act="view"][data-view="${v}"]`))?.click(), v);
       const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      // Bild steht: altes Inline-SVG oder Rasterbild der Stufe 3 (img.ill-img, fertig dekodiert, nicht leer)
+      const illDrawn = (sel, timeout = 5_000) => page.waitForFunction((q) => [...document.querySelectorAll(q)].some((el) => {
+        if (el.querySelector(':scope > svg')) return true;
+        const im = el.querySelector(':scope > img.ill-img');
+        return !!(im && im.complete && im.naturalWidth >= 160 && im.naturalHeight > 0 && Math.abs(im.naturalWidth / im.naturalHeight - 16 / 9) < 0.05);
+      }), sel, { timeout }).then(() => true).catch(() => false);
       await goView('news');
       await page.waitForSelector('[data-act="newsTab"][data-tab="news"]', { state: 'attached', timeout: 5_000 }).catch(() => {});
       await page.evaluate(() => document.querySelector('[data-act="newsTab"][data-tab="news"]')?.click());
@@ -712,16 +718,17 @@ try {
       const thumbs = await page.waitForSelector('.ill-thumb .ill', { state: 'attached', timeout: 10_000 }).then(() => true).catch(() => false);
       if (!thumbs) errors.push(`[${where}] keine Vorschaubilder an den Nachrichten`);
       else {
-        // Bilder entstehen erst beim Sichtbarwerden (IntersectionObserver): einmal hinscrollen, dann muss ein SVG darin stecken
+        // Bilder entstehen erst beim Sichtbarwerden (IntersectionObserver): einmal hinscrollen, dann muss ein SVG oder ein
+        // fertiges Rasterbild (Stufe 3) darin stecken
         await page.evaluate(() => document.querySelector('.ill-thumb')?.scrollIntoView({ block: 'center' }));
-        const drawn = await page.waitForSelector('.ill-thumb .ill.ill-on > svg[role="img"], .ill-thumb .ill.ill-on > svg', { timeout: 5_000 }).then(() => true).catch(() => false);
+        const drawn = await illDrawn('.ill-thumb .ill.ill-on');
         if (!drawn) errors.push(`[${where}] Vorschaubild der Nachricht wird nicht gezeichnet`);
         const lbl = await page.evaluate(() => document.querySelector('.ill-thumb .ill')?.getAttribute('aria-label') ?? '');
         if (!/^Illustration: /.test(lbl)) errors.push(`[${where}] Vorschaubild ohne deutsche Bildbeschreibung (${lbl.slice(0, 60)})`);
         const ow = await overflow();
         if (ow > 1) errors.push(`[${where}] Nachrichten mit Bildern scrollen quer (${ow} px)`);
         await page.evaluate(() => document.querySelector('.ill-thumb')?.click());
-        const hero = await page.waitForSelector('.ill-read .ill-hero .ill > svg', { timeout: 5_000 }).then(() => true).catch(() => false);
+        const hero = await illDrawn('.ill-read .ill-hero .ill');
         if (!hero) errors.push(`[${where}] Lesemodus zeigt kein Titelbild`);
         await clean();
       }
@@ -731,7 +738,7 @@ try {
       if (!front) errors.push(`[${where}] Titelseite der Zeitung ohne Aufmacher-Bild`);
       else {
         await page.evaluate(() => document.querySelector('.zt-front')?.scrollIntoView({ block: 'start' }));
-        const drawn = await page.waitForSelector('.zt-front .zt-hero.ill-on > svg', { timeout: 5_000 }).then(() => true).catch(() => false);
+        const drawn = await illDrawn('.zt-front .zt-hero.ill-on');
         if (!drawn) errors.push(`[${where}] Aufmacher-Bild der Zeitung wird nicht gezeichnet`);
         const geo = await page.evaluate(() => { const f = document.querySelector('.zt-front'), r = f.getBoundingClientRect(); return { w: r.width, sw: f.scrollWidth, cw: f.clientWidth, secs: f.querySelectorAll('.zt-sec').length, hero: f.querySelector('.zt-hero').getBoundingClientRect().width }; });
         if (geo.sw > geo.cw + 1) errors.push(`[${where}] Titelseite läuft seitlich über (${geo.sw} > ${geo.cw} px)`);
@@ -1510,9 +1517,10 @@ try {
       if (li.full) errors.push(`[${where}] Listenbild in voller Stufe statt dezent`);
       if (li.ow > 1) errors.push(`[${where}] Wetterebene lässt die Liste quer scrollen (${li.ow} px)`);
       await page.evaluate(() => document.querySelector('.ill-thumb')?.click());
-      await page.waitForSelector('.ill-read .ill-hero .ill > svg', { timeout: 5_000 });
+      // Titelbild: altes Inline-SVG oder fertig dekodiertes Rasterbild der Stufe 3
+      await page.waitForFunction(() => { const el = document.querySelector('.ill-read .ill-hero .ill'); const im = el?.querySelector(':scope > img.ill-img'); return !!(el?.querySelector(':scope > svg') || (im && im.complete && im.naturalWidth >= 160)); }, null, { timeout: 5_000 });
       await page.waitForTimeout(700);
-      const rd = await page.evaluate(() => { const ill = document.querySelector('.ill-hero .ill'), x = ill?.querySelector(':scope > .wfx'); return { has: !!x, l: x?.dataset.l, hidden: x?.getAttribute('aria-hidden'), svg: !!ill?.querySelector(':scope > svg'), lbl: ill?.getAttribute('aria-label') ?? '', bad: x ? [...x.querySelectorAll('*')].filter((e) => /blur|turbulence/i.test(getComputedStyle(e).filter)).length : 0 }; });
+      const rd = await page.evaluate(() => { const ill = document.querySelector('.ill-hero .ill'), x = ill?.querySelector(':scope > .wfx'); return { has: !!x, l: x?.dataset.l, hidden: x?.getAttribute('aria-hidden'), svg: !!ill?.querySelector(':scope > svg') || !!(ill?.querySelector(':scope > img.ill-img')?.naturalWidth), lbl: ill?.getAttribute('aria-label') ?? '', bad: x ? [...x.querySelectorAll('*')].filter((e) => /blur|turbulence/i.test(getComputedStyle(e).filter)).length : 0 }; });
       // Szenen ohne bewegtes Wetter (Innenraum, klarer Tag ohne Sonne) haben keine Ebene: dann nur prüfen, dass das Bild steht
       if (rd.has && (rd.l !== '2' || rd.hidden !== 'true')) errors.push(`[${where}] Animationsebene im Lesemodus falsch (Stufe ${rd.l}, aria-hidden ${rd.hidden})`);
       if (!rd.svg || !/^Illustration: /.test(rd.lbl)) errors.push(`[${where}] Titelbild im Lesemodus fehlt neben der Animationsebene`);

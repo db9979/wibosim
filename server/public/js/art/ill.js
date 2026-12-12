@@ -8,6 +8,8 @@ import { newsCat } from '../newscat.js';
 import { S } from '../state.js';
 import { uid, esc, store } from '../util.js';
 import { wfxWatch } from '../fx/wxanim.js';   // bewegtes Wetter über sichtbaren Bildern
+import { renderV3, v3Supports } from './v3/index.js';   // Stufe 3 („Illustration“) für umgebaute Kulissen
+import { order as v3Order, cached as v3Cached, now as v3Now, rasterOk } from './v3/raster.js';
 
 const LRU_MAX = 180;
 const cache = new Map();   // Schlüssel → SVG mit Platzhalter „§“ für die Kennungen
@@ -30,8 +32,47 @@ function metaOf(k) {
   if (metas.has(k)) return metas.get(k);
   const p = plans.get(k);
   if (!p) return null;
-  draw(k, p);
+  if (useV3(p)) drawV3(k, p, 'list'); else draw(k, p);
   return metas.get(k) ?? null;
+}
+
+// ---------------------------------------------------------------- Weiche: Stufe 3 oder alter Renderer
+// Umgebaute Kulissen zeichnet die Stufe 3 (art/v3/). Ihre Bilder kommen als fertig gerastertes Bild (<img>, Blob-URL)
+// aus dem Zwischenspeicher in raster.js: einmal zeichnen und rastern, danach nur noch anzeigen. Kennungen im SVG
+// können so auch mit mehreren Bildern auf einer Seite nicht kollidieren (jedes Bild ist ein eigenes Dokument).
+const useV3 = (p) => rasterOk && v3Supports(p);
+/** Stufe-3-SVG zeichnen und die Merkdaten der Animationsebene mitnehmen */
+function drawV3(k, p, detail) {
+  const fx = {}, t = renderV3(p, { detail, idp: 'v', label: false, fx });
+  metas.set(k, fx);
+  if (metas.size > 400) metas.delete(metas.keys().next().value);
+  return t;
+}
+const imgTag = (url) => `<img class="ill-img" src="${url}" alt="" decoding="async" draggable="false">`;
+/** Rastergröße nach der angezeigten Breite (Pixeldichte höchstens 2); ab 480 CSS-Pixeln die große Detailstufe */
+function v3Size(el) {
+  const cw = el.getBoundingClientRect().width || 320, dpr = Math.min(2, globalThis.devicePixelRatio || 1);
+  const detail = cw >= 480 ? 'big' : 'list';
+  const w = Math.max(320, Math.min(detail === 'big' ? 1920 : 960, Math.ceil((cw * dpr) / 160) * 160));
+  return { detail, w, h: Math.round((w * 9) / 16) };
+}
+/** Platzhalter füllen: Bild bestellen (Warteschlange in raster.js), dann einsetzen */
+function fillV3(el, p, prio = false) {
+  const k = el.dataset.ill, { detail, w, h } = v3Size(el);
+  v3Order(`${k}|${detail}`, () => drawV3(k, p, detail), w, h, (url) => {
+    if (!el.isConnected) return;
+    const cur = el.querySelector(':scope > img.ill-img');
+    if (cur) {
+      // schon ein Bild da (SVG sofort gezeigt): erst dekodieren, dann tauschen – kein Aufblitzen
+      const im = new Image();
+      im.src = url;
+      im.decode().then(() => { if (cur.isConnected) cur.src = url; }, () => {});
+      return;
+    }
+    el.insertAdjacentHTML('beforeend', imgTag(url));
+    el.classList.add('ill-on');
+    watch(el);
+  }, prio || detail === 'big');
 }
 
 /** fertiges SVG zu einem Plan (aus dem Zwischenspeicher oder neu gezeichnet) */
@@ -50,6 +91,14 @@ export function illHtml(p, o = {}) {
   const k = keyOf(p);
   plans.set(k, p);
   if (plans.size > 800) plans.delete(plans.keys().next().value);
+  if (useV3(p)) {
+    // Stufe 3: fertiges Bild aus dem Zwischenspeicher, sonst Platzhalter (bzw. sofort als SVG-Bild, wenn eager)
+    let url = o.eager ? null : v3Cached(`${k}|list`);
+    if (o.eager) url = v3Cached(`${k}|big`) ?? v3Now(`${k}|svg`, drawV3(k, p, 'big'), 1920);
+    queueScan();
+    const tag = o.tag ?? 'span';
+    return `<${tag} class="ill${o.cls ? ` ${o.cls}` : ''}${url ? ' ill-on' : ''}" role="img" aria-label="${esc(o.label ?? sceneLabel(p))}" data-ill="${esc(k)}" data-v3="">${url ? imgTag(url) : ''}</${tag}>`;
+  }
   let t = cacheGet(k);
   if (!t && o.eager) t = draw(k, p);
   queueScan();
@@ -63,6 +112,7 @@ const hasDom = typeof document !== 'undefined' && typeof requestAnimationFrame =
 function fillNow(el) {
   const p = plans.get(el.dataset.ill);
   if (!p || !el.isConnected) return;
+  if (el.hasAttribute('data-v3')) { fillV3(el, p); return; }
   el.innerHTML = svgFor(p);
   el.classList.add('ill-on');
   watch(el);
@@ -84,6 +134,12 @@ function scan() {
     if (io) io.observe(el); else enqueue(el);
   }
   for (const el of document.querySelectorAll('.ill.ill-on[data-ill]:not([data-wfx-w])')) watch(el);
+  // sofort gezeigte Stufe-3-Bilder (SVG) im Hintergrund rastern und tauschen; Listenbilder aus kleinerem Vorrat nachschärfen
+  for (const el of document.querySelectorAll('.ill.ill-on[data-v3]:not([data-v3-r])')) {
+    el.setAttribute('data-v3-r', '');
+    const p = plans.get(el.dataset.ill);
+    if (p) fillV3(el, p, true);
+  }
 }
 function queueScan() { if (!hasDom || scanQ) return; scanQ = true; requestAnimationFrame(scan); }
 
