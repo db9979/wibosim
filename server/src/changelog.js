@@ -2,6 +2,10 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.138.0', date: '2026-12-12', title: 'Mehr Texte ohne Sprachmodell', items: [
+    { type: 'neu', text: 'Ohne Sprachmodell schreibt das Spiel jetzt auch die Vorprüfung der Pressemitteilungen, die Gegenprobe echter Firmenschlagzeilen, den Koalitionsvertrag sowie die Zeitungsrubriken Politik, Vom Parkett und Turniere – abwechslungsreich und nur aus den Spieldaten.' },
+    { type: 'neu', text: 'Gesetzesvorschläge aus den Nachrichten entstehen jetzt auch ohne Sprachmodell: feste Regeln wählen anhand der Schlagzeile einen kleinen, gedeckelten Baustein und eine Branche.' },
+  ] },
   { version: '0.137.1', date: '2026-12-12', title: 'Stopp- und Ziel-Orders zuverlässiger', items: [
     { type: 'fix', text: 'Löste ein Stopp aus, während eine eigene Order mit angehängtem Stopp/Ziel aus dem Buch genommen wurde, blieben deren wartende Stopp- und Ziel-Orders in seltenen Fällen ohne Mutter-Order zurück. Sie werden jetzt zuverlässig mit entfernt, auch nach einem Neustart.' },
   ] },
