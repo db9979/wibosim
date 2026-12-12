@@ -2,6 +2,10 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.146.2', date: '2026-12-12', title: 'Mein Tag und Laufband aufgeräumt', items: [
+    { type: 'besser', text: 'Das Laufband zeigt nur noch Meldungen aus Wiborien – echte Weltnachrichten wirken weiter im Hintergrund, laufen aber nicht mehr als Text durch.' },
+    { type: 'fix', text: 'Mein Tag: Eine schon gelesene Zeitungsausgabe verschwindet aus „Im Blick behalten“, und die Rang-Kachel ist mit „Zur Rangliste“ so hoch wie die übrigen Kacheln.' },
+  ] },
   { version: '0.146.1', date: '2026-12-12', title: 'Battle-Verlauf passt in die Karte', items: [
     { type: 'fix', text: 'Der Verlauf in Battles ragt am breiten Bildschirm nicht mehr über den Kartenrand: Das Ergebnis steht zweizeilig, Bericht und Revanche bleiben in der Karte.' },
   ] },

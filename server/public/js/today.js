@@ -127,6 +127,9 @@ function marketKpi() {
   return ['geschlossen', ''];
 }
 
+/** zweite Zeile der Rang-Kachel, damit alle Kacheln gleich hoch sind */
+const RANK_LINK = '<button type="button" class="linkish" data-act="view" data-view="fortschritt" data-tab="leaderboard">Zur Rangliste</button>';
+
 /** Kopf von „Mein Tag“: Depot, Rang, offene Aufgaben und Börse als kleine Kennzahlen */
 function headHtml() {
   const p = S.portfolio;
@@ -134,7 +137,7 @@ function headHtml() {
   const kpi = (k, v, sub = '', cls = '') => `<div class="td-kpi${cls ? ` ${cls}` : ''}"><small>${k}</small><b>${v}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
   const out = [];
   if (p) out.push(kpi('Depot', eur(p.equity, 0), `${chg(p.dayPnLPct ?? 0)} ${p.daySince === 'close' ? 'seit Schluss' : 'heute'}`));
-  if (p?.rank) out.push(kpi('Rang', `${int(p.rank.rank)} <small class="muted">von ${int(p.rank.of)}</small>`));
+  if (p?.rank) out.push(kpi('Rang', `${int(p.rank.rank)} <small class="muted">von ${int(p.rank.of)}</small>`, RANK_LINK));
   else if (p && !onb) out.push(kpi('Rang', '<span class="muted">–</span>', `ohne Rang (${int(p.trades)}/${int(p.minTradesRanked)} Trades)`));
   const all = counted();
   const n = all.length;

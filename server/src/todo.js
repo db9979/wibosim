@@ -213,13 +213,12 @@ registerTodo('recap', (g, p) => {
 });
 
 // ------------------------------------------------------------------ Im Blick behalten
-// Börsenzeitung: neueste Ausgabe direkt aus „Mein Tag“ öffnen; ungelesen unter „Heute“, gelesen unter „Im Blick“
+// Börsenzeitung: neue Ausgabe direkt aus „Mein Tag“ öffnen; einmal gelesen, verschwindet sie aus der Liste
 registerTodo('paper', (g, p) => {
   const x = g.press?.issues?.[0];
-  if (!x || g.press.cfg?.pressPaper === false) return [];
-  const seen = p.paperSeen === x.id;
-  return [{ id: `paper-${x.id}`, group: seen ? 'watch' : 'today', icon: 'news', title: `Die Schlussglocke Nr. ${x.nr}: ${x.lead?.title ?? 'Neue Ausgabe'}`,
-    detail: seen ? 'Aktuelle Ausgabe der Börsenzeitung – schon gelesen.' : 'Die neue Ausgabe der Börsenzeitung ist da.', target: { act: 'paper' }, btn: 'Lesen' }];
+  if (!x || g.press.cfg?.pressPaper === false || p.paperSeen === x.id) return [];
+  return [{ id: `paper-${x.id}`, group: 'today', icon: 'news', title: `Die Schlussglocke Nr. ${x.nr}: ${x.lead?.title ?? 'Neue Ausgabe'}`,
+    detail: 'Die neue Ausgabe der Börsenzeitung ist da.', target: { act: 'paper' }, btn: 'Lesen' }];
 });
 
 // Eigene Werte: Ad-hoc-Meldung, Zahlen, Ex-Tag → Entscheidungskarte „Halten, nachkaufen oder absichern?“ (decide.js);
