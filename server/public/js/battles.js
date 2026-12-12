@@ -18,6 +18,8 @@ import { commentsHtml, reportHtml } from './playerai.js';
 import { renderDuel } from './art/duel.js';
 import { trophySvg } from './art/trophy.js';
 import { loadClanMarks } from './clanmark.js';
+import { skelHtml } from './skel.js';   // Platzhalter beim Laden
+import { emptyArt } from './art.js';
 
 let chart = null, specChart = null;
 let prefillName = '';
@@ -321,11 +323,11 @@ function render() {
   const incoming = inv.filter((i) => i.toName === S.profile.name);
   const outgoing = inv.filter((i) => i.fromName === S.profile.name);
   const bp = S.battlePortfolio ?? b?.account;
-  patch($('#btHead'), headHtml(b, bt, incoming, outgoing, bp));
-  patch($('#btMain'), `<div id="btLists">${invitesHtml(incoming, outgoing)}</div>`);
+  patch($('#btHead'), b ? headHtml(b, bt, incoming, outgoing, bp) : skelHtml('kpis', { label: 'Battles werden geladen …' }));
+  patch($('#btMain'), b ? `<div id="btLists">${invitesHtml(incoming, outgoing)}</div>` : skelHtml('cards', { n: 2, label: 'Battles werden geladen …' }));
   // ohne Einladungen bleibt #btMain leer (nur der leere Listen-Rahmen): ausblenden, sonst rückt die linke Spalte um den
-  // Spaltenabstand nach unten und steht nicht mehr auf einer Höhe mit der Seitenspalte
-  $('#btMain').hidden = !$('#btMain').textContent.trim();
+  // Spaltenabstand nach unten und steht nicht mehr auf einer Höhe mit der Seitenspalte (Platzhalter beim Laden bleiben sichtbar)
+  $('#btMain').hidden = !!b && !$('#btMain').textContent.trim();
   // laufendes Battle
   const ac = $('#btActive');
   ac.hidden = !bt;
@@ -364,7 +366,7 @@ function render() {
   const wins = hist.filter((x) => x.status === 'done' && x.winner === S.profile.name).length;
   const losses = hist.filter((x) => x.status === 'done' && x.winner && x.winner !== S.profile.name).length;
   patch($('#btHistMeta'), hist.length ? `letzte ${int(hist.length)}: ${int(wins)} S · ${int(losses)} N · ${int(hist.length - wins - losses)} U` : '');
-  patch($('#btHistBody'), hist.length ? historyHtml(b, bt) : `<p class="muted small bt-none">Noch keine Battles – ${bt ? 'dein erstes läuft gerade.' : 'starte oben ein Schnell-Battle, auch gegen den Index-Bot.'}</p>`);
+  patch($('#btHistBody'), hist.length ? historyHtml(b, bt) : emptyArt('swords', `Noch keine Battles – ${bt ? 'dein erstes läuft gerade.' : 'starte oben ein Schnell-Battle, auch gegen den Index-Bot.'}`, { size: 'sm', cls: 'bt-none' }));
   renderLive();
   renderTournaments();
   renderEvt();

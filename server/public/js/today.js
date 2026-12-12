@@ -18,6 +18,10 @@ import { showPaper } from './info.js';
 import { openCoachChat } from './coach.js';
 import { illHtml, newsPlans } from './art/ill.js';   // Vorschaubilder der Schlagzeilen
 import { mountTodayMap } from './viz/marketmap.js';   // Karte „Markt heute“
+import { planScene, MOTIFS } from './art/index.js';   // Kopfbild: Szene von Wiborg (öffentliche Schnittstelle der Illustrationen)
+import { loadGeo, geoCached } from './karte.js';   // Wetter in Wiborg (Kartendaten)
+import { skelHtml } from './skel.js';   // Platzhalter beim Laden
+import { reducedMotion } from './fx/motion.js';
 
 const GROUPS = [
   ['urgent', 'Sofort handeln', 'urgent'], ['today', 'Heute fällig', 'alarm'], ['claim', 'Erledigt – XP gutgeschrieben', 'gift'],
@@ -127,6 +131,78 @@ function marketKpi() {
   return ['geschlossen', ''];
 }
 
+// ================================================================ Kopfbild: kleine Szene von Wiborg
+// Tageszeit aus der Börsenuhr, Wetter aus den Kartendaten (Hauptstadtregion), Stimmung und Motiv aus dem Leitindex.
+const TOD_OF = { preopen: 'dawn', opening: 'dawn', continuous: 'day', closing: 'dusk' };
+const WX_OF = { regnerisch: 'rain', gewittrig: 'storm', stuermisch: 'storm', verschneit: 'snow', neblig: 'fog', grau: 'overcast', wolkig: 'overcast' };
+const GREET = { dawn: 'Guten Morgen', day: 'Guten Tag', dusk: 'Guten Abend', night: 'Guten Abend' };
+const SCENE_BG = ['bankenviertel', 'skyline', 'kanal', 'promenade', 'altstadt'];
+const motifOk = (k, tod) => { const m = MOTIFS.boerse.find((x) => x.k === k); return !!m && (!m.tods || m.tods.includes(tod)); };
+let geoTry = 0;
+let picKey = '', picSvg = '';   // zuletzt gezeichnetes Kopfbild (render() läuft oft)
+/** Stimmung im Kopfbild: {tod, base, w (Wetter), chg (WIBO-10 in %), mood, motif} */
+function sceneState() {
+  const m = S.market;
+  const base = m?.after ? 'dusk' : TOD_OF[m?.phase] ?? 'night';
+  const geo = geoCached();
+  if (!geo && Date.now() - geoTry > 60_000) { geoTry = Date.now(); loadGeo().then((g) => { if (g && S.view === 'heute') paintScene(); }); }
+  const w = geo?.weather?.wiborg ?? null;
+  const wx = WX_OF[w?.art];
+  const tod = wx && !(wx === 'overcast' && base === 'night') ? wx : base;
+  const chg = Number(m?.index?.change ?? 0);
+  const mood = Math.max(-1, Math.min(1, chg / 1.5));
+  const want = chg >= 0.4 ? 'stier' : chg <= -0.4 ? 'baer' : (m?.phase === 'closing' || m?.phase === 'opening') ? 'glocke' : 'laufschrift';
+  const motif = motifOk(want, tod) ? want : 'laufschrift';
+  return { tod, base, w, chg, mood, motif };
+}
+/** Kopfbild zeichnen: Bild nur bei neuer Stimmung, Text (Gruß, Wetter, Index) getrennt davon */
+function paintScene() {
+  const box = $('#tdScene');
+  if (!box) return;
+  const st = sceneState();
+  const day = S.market?.day ?? 0;
+  const bg = SCENE_BG[Math.abs(Number(day) || 0) % SCENE_BG.length];
+  const mood = Math.round(st.mood * 4) / 4;   // grob gestuft: das Bild entsteht nur neu, wenn sich die Lage spürbar ändert
+  const key = `${day}|${st.motif}|${bg}|${st.tod}|${mood}`;
+  if (picKey !== key) { picKey = key; picSvg = illHtml(planScene({ seed: `heute|${day}|${st.motif}`, category: 'boerse', motif: st.motif, bg, tod: st.tod, mood, framing: 'wide', w: 960, h: 300 }), { cls: 'td-scene-pic', eager: true }); }
+  const name = loggedIn() ? S.profile?.name : '';
+  const wtxt = st.w ? `${int(st.w.temp)} °C, ${esc(st.w.adj)}` : '';
+  const mk = S.market?.index ? `${esc(S.market.indexLabel ?? 'WIBO-10')} ${chg(st.chg)}` : '';
+  const cls = `td-scene td-tod-${st.base}`;
+  if (box.className !== cls) box.className = cls;
+  if (box._pic !== picKey) { box._pic = picKey; patch($('#tdScenePic'), picSvg); }
+  patch($('#tdSceneT'), `<p class="td-scene-g">${esc(GREET[st.base])}${name ? `, <b>${esc(name)}</b>` : ''}</p>
+      <p class="td-scene-s">${icon(st.base === 'night' ? 'moon' : 'sun', { size: 14 })} Wiborg${wtxt ? ` · ${wtxt}` : ''}${mk ? `<span class="td-scene-ix">${mk}</span>` : ''}</p>`);
+}
+
+// ================================================================ Erledigt: kurze Animation
+// Verschwindet ein fälliger Eintrag (nicht ausgeblendet), springt die Kachel „Zu tun“ kurz mit einem Haken auf.
+let openIds = null;
+const hiddenNow = new Set();
+function noteDone() {
+  const now = new Set(counted().map((i) => i.id));
+  const gone = openIds ? [...openIds].filter((id) => !now.has(id) && !hiddenNow.has(id)) : [];
+  openIds = now;
+  hiddenNow.clear();
+  return gone.length;
+}
+function celebrateDone(n) {
+  if (!n || reducedMotion() || S.view !== 'heute') return;
+  const tile = $('#tdHead .td-k-todo');
+  if (!tile) return;
+  tile.classList.remove('td-pop');
+  void tile.offsetWidth;
+  tile.classList.add('td-pop');
+  const b = document.createElement('span');
+  b.className = 'td-burst';
+  b.setAttribute('aria-hidden', 'true');
+  b.innerHTML = `${icon('check', { size: 18 })}<i></i><i></i><i></i><i></i><i></i><i></i>`;
+  tile.append(b);
+  setTimeout(() => { b.remove(); tile.classList.remove('td-pop'); }, 1100);
+}
+/** Eintrag weich ausblenden, bevor die Liste neu gezeichnet wird (ohne Animation sofort) */
+const leave = (li) => new Promise((res) => { if (!li || reducedMotion()) { res(); return; } li.classList.add('td-leave'); setTimeout(res, 380); });
+
 /** zweite Zeile der Rang-Kachel, damit alle Kacheln gleich hoch sind */
 const RANK_LINK = '<button type="button" class="linkish" data-act="view" data-view="fortschritt" data-tab="leaderboard">Zur Rangliste</button>';
 
@@ -134,20 +210,22 @@ const RANK_LINK = '<button type="button" class="linkish" data-act="view" data-vi
 function headHtml() {
   const p = S.portfolio;
   const onb = onbOn();   // Einstieg: Rang und Tagesaufgaben stehen eingeklappt unten
-  const kpi = (k, v, sub = '', cls = '') => `<div class="td-kpi${cls ? ` ${cls}` : ''}"><small>${k}</small><b>${v}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
+  // Kachel mit Symbol (Kopfzeile: Symbol und Bezeichnung), Wert und Zusatz
+  const kpi = (k, v, sub = '', cls = '', ic = 'info') => `<div class="td-kpi td-k${cls ? ` ${cls}` : ''}"><small><span class="td-k-ic">${icon(ic, { size: 15 })}</span>${k}</small><b>${v}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
   const out = [];
-  if (p) out.push(kpi('Depot', eur(p.equity, 0), `${chg(p.dayPnLPct ?? 0)} ${p.daySince === 'close' ? 'seit Schluss' : 'heute'}`));
-  if (p?.rank) out.push(kpi('Rang', `${int(p.rank.rank)} <small class="muted">von ${int(p.rank.of)}</small>`, RANK_LINK));
-  else if (p && !onb) out.push(kpi('Rang', '<span class="muted">–</span>', `ohne Rang (${int(p.trades)}/${int(p.minTradesRanked)} Trades)`));
+  const dp = p?.dayPnLPct ?? 0;
+  if (p) out.push(kpi('Depot', eur(p.equity, 0), `${chg(dp)} ${p.daySince === 'close' ? 'seit Schluss' : 'heute'}`, `td-k-depot ${dp > 0.005 ? 'is-up' : dp < -0.005 ? 'is-down' : ''}`, 'briefcase'));
+  if (p?.rank) out.push(kpi('Rang', `${int(p.rank.rank)} <small class="muted">von ${int(p.rank.of)}</small>`, RANK_LINK, 'td-k-rank', 'trophy'));
+  else if (p && !onb) out.push(kpi('Rang', '<span class="muted">–</span>', `ohne Rang (${int(p.trades)}/${int(p.minTradesRanked)} Trades)`, 'td-k-rank', 'trophy'));
   const all = counted();
   const n = all.length;
   const urg = all.filter((i) => i.group === 'urgent').length;
   const q = questsOpen();
   const tq = S.todo?.quests?.n && !onb ? `<button type="button" class="linkish" data-act="view" data-view="fortschritt" data-tab="quests">Tagesaufgaben <b>${int(S.todo.quests.done)}/${int(S.todo.quests.n)}</b></button>` : '';
   out.push(kpi('Zu tun', n ? `${int(n)} <small class="muted">${n === 1 ? 'Aufgabe' : 'Aufgaben'} offen</small>` : q ? 'nichts fällig' : 'nichts offen',
-    [urg ? `<span class="down">${int(urg)} dringend</span>` : '', tq].filter(Boolean).join(' · '), urg ? 'urgent' : ''));
+    [urg ? `<span class="down">${int(urg)} dringend</span>` : '', tq].filter(Boolean).join(' · '), `td-k-todo${urg ? ' urgent' : n ? '' : ' is-done'}`, n ? 'check-circle' : 'check'));
   const mk = marketKpi();
-  if (mk) out.push(kpi('Börse', mk[0], mk[1]));
+  if (mk) out.push(kpi('Börse', `<span class="td-k-dot" aria-hidden="true"></span>${mk[0]}`, mk[1], `td-k-mkt td-ph-${S.market?.after ? 'after' : esc(S.market?.phase ?? 'closed')}`, 'bell'));
   return out.join('');
 }
 
@@ -218,7 +296,7 @@ function suggestion() {
 
 function listHtml() {
   if (!loggedIn()) return '<div class="card"><div class="body"><p>Bitte <button type="button" class="linkish" data-act="login">anmelden</button> – dann siehst du hier alles, was heute für dich ansteht: Abstimmungen, Hauptversammlungen, Tipps, Einladungen und Belohnungen.</p></div></div>';
-  if (!S.todo) return '<p class="muted pad">Lade …</p>';
+  if (!S.todo) return skelHtml('cards', { n: 2, label: 'Deine Aufgaben werden geladen …' });
   const onb = onbOn();
   const rest = items().filter((i) => i.area !== 'onboarding');   // geführter Einstieg: eigene Karte (onboarding.js)
   // Während des Einstiegs nur ein Fortschrittssystem: Aufgaben, Erfolge, Stufen, Saisonziele und Rang eingeklappt
@@ -269,8 +347,9 @@ function render() {
   if (!el) return;
   if (!el.querySelector('#tdHead')) {
     el.innerHTML = `<div class="page today"><div class="card today-card"><h2 class="card-h"><span class="ch-t">Mein Tag</span><button type="button" class="btn ghost small map-open" data-act="wiboMapOpen" aria-label="Karte von Wiborien öffnen">Karte</button></h2>
-      <div class="body"><div class="td-head" id="tdHead"></div><div id="tdNext"></div></div></div><div id="tdList" class="td-groups"></div><div id="tdNews"></div><div id="tdMkt"></div></div>`;
+      <div id="tdScene" class="td-scene"><div id="tdScenePic"></div><div id="tdSceneT" class="td-scene-t"></div></div><div class="body"><div class="td-head" id="tdHead"></div><div id="tdNext"></div></div></div><div id="tdList" class="td-groups"></div><div id="tdNews"></div><div id="tdMkt"></div></div>`;
   }
+  paintScene();
   patch($('#tdNews'), newsSnipHtml());
   mountTodayMap($('#tdMkt'));
   patch($('#tdHead'), loggedIn() ? headHtml() : '<p class="muted">Dein Überblick über alles, was heute ansteht.</p>');
@@ -380,9 +459,11 @@ export function initToday(nav) {
         toast(`Plan gespeichert: ${int(n)} ${n === 1 ? 'Notiz' : 'Notizen'}. Nach der Eröffnung siehst du hier, wie es lief.`, 'ok', { ms: 4000 });
       } catch (err) { toast(err.message, 'err'); }
     } else if (a.dataset.act === 'todoHide') {
+      hiddenNow.add(id);
       if (await act('todoHide', id)) toast('Für heute ausgeblendet – ab 0 Uhr wieder sichtbar.', 'info', { ms: 3500 });
     } else if (a.dataset.act === 'todoUnhide') await act('todoUnhide');
     else if (a.dataset.act === 'todoClaim') {
+      await leave(a.closest('.td-item'));
       const r = await act('todoClaim', id);
       if (!r) return;
       const c = r.claimed ?? {};
@@ -391,7 +472,7 @@ export function initToday(nav) {
     }
   });
   on('todo', (m) => { S.todo = m.todo; changed('todo'); });
-  sub('todo profile inbox dms', () => { paintCounts(); if (S.view === 'heute') render(); });
+  sub('todo profile inbox dms', () => { paintCounts(); const done = noteDone(); if (S.view === 'heute') { render(); celebrateDone(done); } });
   sub('portfolio', () => { if (S.view === 'heute' && loggedIn()) patch($('#tdHead'), headHtml()); });
   sub('news', () => { if (S.view === 'heute') patch($('#tdNews'), newsSnipHtml()); });
   let lastPhase = null;

@@ -1372,6 +1372,126 @@ try {
       await page.evaluate(() => document.querySelectorAll('.modal-bg').forEach((m) => m.remove()));
       await page.evaluate(() => document.documentElement.classList.remove('modal-open'));
     } catch (e) { errors.push(`[${where}] ${e.message.split('\n')[0]}`); }
+    // ---------------------------------------------------------------- Zeitungslayout, Kopfbild „Mein Tag“, Skeletons und leere Zustände
+    // Zeitung (press.js): Zeitungskopf, Rubriken, Bildunterschriften, Kurstabellen, Infokasten, Kommentar mit Karikatur
+    // (art/cartoon.js), Initialen; am Handy einspaltig, Tippziele ≥ 32 px, kein Querscrollen. Mein Tag (today.js): Kopfbild
+    // gezeichnet, Kacheln mit Symbolen, Animation beim Erledigen (nicht bei „Animationen reduzieren“). skel.js: alle Formen
+    // mit Live-Region; ohne Bewegung kein Schimmer.
+    where = `${dk}/zeitungslayout`;
+    try {
+      const vis = (v) => page.evaluate((v) => ([...document.querySelectorAll(`[data-act="view"][data-view="${v}"]`)].find((x) => x.offsetParent !== null) ?? document.querySelector(`[data-act="view"][data-view="${v}"]`))?.click(), v);
+      await vis('news');
+      await page.waitForTimeout(300);
+      await page.evaluate(() => document.querySelector('[data-act="newsTab"][data-tab="paper"]')?.click());
+      await page.waitForSelector('.pr-paper .pr-mast.zk', { timeout: 10_000 });
+      // die Abendausgabe (nicht die Wochenendausgabe aus dem Archiv): neueste tägliche Ausgabe
+      await page.evaluate(() => { const b = [...document.querySelectorAll('.pr-archive [data-act="paperIssue"]')].find((x) => /Abend|Vorab/.test(x.textContent)); b?.click(); });
+      await page.waitForTimeout(900);
+      await clean();
+      for (let y = 0; y < 9000; y += 600) { await page.evaluate((y) => window.scrollTo(0, y), y); await page.waitForTimeout(60); }
+      const z = await page.evaluate((phone) => {
+        const p = document.querySelector('.pr-paper');
+        const q = (s) => p.querySelectorAll(s).length;
+        const toon = p.querySelector('.pr-cmt .pr-toon svg.cartoon');
+        const g3 = p.querySelector('.pr-g3');
+        const cols = g3 ? getComputedStyle(g3).gridTemplateColumns.split(' ').filter(Boolean).length : 0;
+        const small = [];
+        if (phone) for (const el of p.querySelectorAll('.pr-kt-t .pr-mv, .pr-arch, .pr-brief, .pr-lead-logo')) { const r = el.getBoundingClientRect(); if (r.width && r.height < 31.5) small.push(`${el.className.split(' ')[0]} ${Math.round(r.height)} px`); }
+        return { mast: q('.zk-ear') === 2 && q('.zk-bell') === 1, rub: q('.pr-rubrik'), cap: q('.zt-fig .zt-cap'), kt: q('.pr-kt-t'), box: q('.pr-box'), drop: q('.pr-drop'),
+          toon: !!toon && /^Karikatur: /.test(toon.getAttribute('aria-label') ?? '') && !!p.querySelector('.pr-toon figcaption')?.textContent.trim(), cols, small: small.slice(0, 4),
+          ow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+      }, dk === 'phone');
+      if (!z.mast) errors.push(`[${where}] Zeitungskopf ohne Ohren oder Glocke`);
+      if (z.rub < 2 || z.cap < 1 || z.kt < 1 || z.box < 1 || z.drop < 1) errors.push(`[${where}] Zeitungslayout unvollständig (Rubriken ${z.rub}, Bildunterschriften ${z.cap}, Kurstabellen ${z.kt}, Infokästen ${z.box}, Initialen ${z.drop})`);
+      if (!z.toon) errors.push(`[${where}] Kommentar ohne Karikatur mit Bildbeschreibung und Unterschrift`);
+      if (dk === 'phone' && z.cols !== 1) errors.push(`[${where}] Zeitung am Handy nicht einspaltig (${z.cols} Spalten)`);
+      if (dk !== 'phone' && z.cols < 2) errors.push(`[${where}] Zeitung am Desktop nicht mehrspaltig (${z.cols} Spalten)`);
+      if (z.small.length) errors.push(`[${where}] Tippziele der Zeitung unter 32 px: ${z.small.join(' · ')}`);
+      if (z.ow > 1) errors.push(`[${where}] Zeitung scrollt quer (${z.ow} px)`);
+      // jede Karikatur: gültiges SVG, Bildbeschreibung, Größe
+      const toons = await page.evaluate(async () => {
+        const { cartoon, cartoonMotif } = await import('/js/art/cartoon.js');
+        const out = [];
+        for (const m of ['zins', 'parlament', 'bulle', 'baer', 'flaute', 'vorstand']) {
+          const c = cartoon({ seed: `smoke-${m}`, motif: m, rate: 2.5 });
+          const doc = new DOMParser().parseFromString(c.svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '), 'image/svg+xml');
+          if (doc.querySelector('parsererror') || c.motif !== m || !c.caption || c.svg.length > 40_000) out.push(`${m} (${c.svg.length} Zeichen)`);
+        }
+        if (cartoonMotif({ comment: { title: 'Zinsentscheid', text: '' } }) !== 'zins' || cartoonMotif({ index: { change: 1.4 }, comment: { title: '', text: '' } }) !== 'bulle') out.push('Motivwahl');
+        return out;
+      });
+      if (toons.length) errors.push(`[${where}] Karikaturen fehlerhaft: ${toons.join(', ')}`);
+      // Mein Tag: Kopfbild und Kacheln
+      where = `${dk}/meintag-kopf`;
+      await vis('heute');
+      await page.waitForSelector('#tdScene .td-scene-pic', { timeout: 8000 });
+      await page.waitForTimeout(500);
+      const t = await page.evaluate(() => {
+        const s = document.querySelector('#tdScene .td-scene-pic');
+        return { drawn: !!s?.querySelector('svg'), lbl: s?.getAttribute('aria-label') ?? '', g: document.querySelector('#tdScene .td-scene-g')?.textContent ?? '',
+          tiles: document.querySelectorAll('#tdHead .td-k .td-k-ic').length, ow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+      });
+      if (!t.drawn || !/^Illustration: /.test(t.lbl)) errors.push(`[${where}] Kopfbild nicht gezeichnet oder ohne Bildbeschreibung`);
+      if (!/^Guten (Morgen|Tag|Abend)/.test(t.g)) errors.push(`[${where}] Kopfbild ohne Gruß (${t.g.slice(0, 30)})`);
+      if (t.tiles < 3) errors.push(`[${where}] Kacheln ohne Symbole (${t.tiles})`);
+      if (t.ow > 1) errors.push(`[${where}] Mein Tag scrollt quer (${t.ow} px)`);
+      // erledigte Aufgabe: Eintrag verschwindet aus der Liste → Haken an „Zu tun“; mit „Animationen reduzieren“ nicht
+      const anim = await page.evaluate(async () => {
+        const { S, changed } = await import('/js/state.js');
+        const { setReducedMotion } = await import('/js/fx/motion.js');
+        const one = async (reduce) => {
+          setReducedMotion(reduce);
+          const it = (S.todo?.items ?? []).find((i) => ['urgent', 'today', 'claim'].includes(i.group) && i.area !== 'onboarding');
+          if (!it) return null;
+          const keep = S.todo;
+          S.todo = { ...keep, items: keep.items.filter((i) => i !== it) };
+          changed('todo');
+          await new Promise((r) => setTimeout(r, 120));
+          const shown = !!document.querySelector('#tdHead .td-burst');
+          S.todo = keep; changed('todo');
+          await new Promise((r) => setTimeout(r, 1200));
+          return shown;
+        };
+        const on = await one(false), off = await one(true);
+        setReducedMotion(null);
+        return { on, off };
+      });
+      if (anim.on === null) log(`${dk}: Mein Tag – keine fällige Aufgabe für die Erledigt-Animation`);
+      else {
+        if (!anim.on) errors.push(`[${where}] keine Animation beim Erledigen einer Aufgabe`);
+        if (anim.off) errors.push(`[${where}] Animation trotz „Animationen reduzieren“`);
+      }
+      // Skeletons und leere Zustände (gemeinsame Hilfsfunktionen)
+      where = `${dk}/skeleton`;
+      const sk = await page.evaluate(async () => {
+        const { skelHtml, SKEL_KINDS } = await import('/js/skel.js');
+        const { emptyArt } = await import('/js/art.js');
+        const { setReducedMotion } = await import('/js/fx/motion.js');
+        const host = document.createElement('div');
+        host.style.cssText = 'position:absolute;left:0;top:0;width:100%;visibility:hidden';
+        document.body.append(host);
+        const bad = [];
+        for (const k of SKEL_KINDS) {
+          host.innerHTML = skelHtml(k);
+          const el = host.firstElementChild;
+          if (el.getAttribute('role') !== 'status' || el.getAttribute('aria-busy') !== 'true' || !el.querySelector('.sr')?.textContent.trim()) bad.push(`${k}: ohne Live-Region`);
+          if (el.getBoundingClientRect().height < 20) bad.push(`${k}: leer`);
+          if (el.scrollWidth > host.clientWidth + 1) bad.push(`${k}: zu breit`);
+        }
+        host.innerHTML = skelHtml('list');
+        setReducedMotion(true);
+        const still = getComputedStyle(host.querySelector('.skel > [aria-hidden]')).animationName;
+        setReducedMotion(null);
+        if (still !== 'none') bad.push(`Schimmer trotz „Animationen reduzieren“ (${still})`);
+        host.innerHTML = emptyArt('news', 'Leer.', { size: 'sm', cls: 'x-test' });
+        if (!host.querySelector('.empty-art.ea-sm.x-test .ea-pic')) bad.push('emptyArt ohne Bild oder Klasse');
+        host.remove();
+        return { bad, n: SKEL_KINDS.length };
+      });
+      if (sk.bad.length) errors.push(`[${where}] ${sk.bad.join(' · ')}`);
+      log(`${dk}: Zeitungslayout (${z.rub} Rubriken, ${z.kt} Kurstabellen, Karikatur, ${z.cols} Spalten), Mein-Tag-Kopfbild mit ${t.tiles} Kacheln, ${sk.n} Skeleton-Formen geprüft`);
+      await clean();
+    } catch (e) { errors.push(`[${where}] ${e.message}`); }
     // ---------------------------------------------------------------- Admin
     where = `${dk}/admin`;
     await page.goto(`${BASE}/admin.html`);

@@ -31,7 +31,7 @@ import { guideHtml } from './npcguide.js';   // Jahresprognose, Glaubwürdigkeit
 import { deskHtml } from './npcdesk.js';   // Telefonkonferenz, Directors' Dealings, Leerverkäufer-Studien
 import { mktListHtml } from './mktai.js';   // Telefonkonferenz, Analysten, HV, Konzernereignisse (Märkte: KI-Texte)
 import { portraitBtn } from './portrait.js';
-import { art } from './art.js';
+import { art, emptyArt } from './art.js';
 import { newsTextHtml } from './press.js';
 import { illHtml, newsPlans } from './art/ill.js';   // Bilder zu Meldungen (Illustrationen)
 import { storyShortHtml } from './story.js';   // Firmengeschichte: Kurzbeschreibung mit KI-Kürzel
@@ -45,6 +45,7 @@ import { indSmall, ahMark, pxSubHtml, closedBannerHtml, hasInd } from './offex.j
 import { klartextRows, klartextHtml, cryptoRoom, flowEmptyText, tapeEmptyText } from './klartext.js';   // Klartext im Orderticket (reine Rechnung)
 import { initMarketMap } from './viz/marketmap.js';   // Marktkarte (Umschalter „Liste | Karte“)
 import { eveFill } from './evefill.js';   // Abend-/Wochenendhandel: sofort ausgeführt oder nicht   // Indikation, außerbörslich
+import { skelHtml } from './skel.js';   // Platzhalter beim Laden
 
 const ORDER_TYPES = {
   limit: { label: 'Limit', simple: true },
@@ -741,7 +742,7 @@ function analysesHtml(v) {
   const board = v?.board?.length ? `<details><summary>Beste Analysten</summary><table><thead><tr><th>#</th><th>Spieler</th><th class="num">Punkte</th><th class="num">Treffer</th></tr></thead><tbody>
     ${v.board.map((r, i) => `<tr><td>${i + 1}</td><td>${player(r.name)}</td><td class="num">${int(r.pts)}</td><td class="num">${frac(r.rate, 0)} (${int(r.n)})</td></tr>`).join('')}</tbody></table></details>` : '';
   return `<h3 class="h4">Analysen</h3>${form}
-    ${v?.failed ? '<p class="muted">Analysen konnten gerade nicht geladen werden – sie erscheinen, sobald die Verbindung steht.</p>' : v ? (v.list.length ? `<ul class="plain ana-list">${v.list.map(item).join('')}</ul>${capBtn('ana', 'Analysen')}` : '<p class="muted">Noch keine Analyse zu diesem Wert – schreib die erste, gern am Abend in Ruhe.</p>') : '<p class="muted">Lade …</p>'}
+    ${v?.failed ? '<p class="muted">Analysen konnten gerade nicht geladen werden – sie erscheinen, sobald die Verbindung steht.</p>' : v ? (v.list.length ? `<ul class="plain ana-list">${v.list.map(item).join('')}</ul>${capBtn('ana', 'Analysen')}` : emptyArt('scroll', 'Noch keine Analyse zu diesem Wert – schreib die erste, gern am Abend in Ruhe.', { size: 'sm' })) : skelHtml('list', { n: 2, label: 'Analysen werden geladen …' })}
     ${board}<h3 class="h4">Kommentare</h3><div id="anaComments"></div>${capBtn('com', 'Kommentare')}`;
 }
 /** Analysen und Kommentare gekürzt (style.css: die ersten fünf bzw. acht); der Knopf erscheint nur bei längeren Listen */
@@ -772,7 +773,7 @@ function renderStabs() {
   if (stab === 'comments') { renderAnalyses(el); return; }
   el._commentsTarget = null; el._anaSym = null;
   if (stab === 'derivs') { renderDerivTab(el); return; }
-  if (!c || c.symbol !== S.symbol) { patch(el, '<p class="muted">Lade Daten …</p>'); return; }
+  if (!c || c.symbol !== S.symbol) { patch(el, skelHtml('text', { n: 4, label: 'Daten werden geladen …' })); return; }
   if (stab === 'company') {
     if (c.kind === 'etf') patch(el, etfHtml(c));
     else if (c.kind && c.kind !== 'stock') { patch(el, causesHtml(c) + instrumentHtml(c)); paint($('#instCurve'), curveChart(c.curve)); paintGas(c.gas); }
@@ -888,7 +889,7 @@ function companyHtml(c) {
     </div>
     <div>
       <h3 class="h4">Analysten <span class="muted small">(kein „fairer Wert“ – nur Kursziele)</span></h3>
-      ${range || '<p class="muted">Keine Einschätzungen.</p>'}
+      ${range || emptyArt('chart', 'Keine Einschätzungen der Analysten.', { size: 'sm' })}
     </div>
   </div>
   <h3 class="h4">Quartale: Gewinn je Aktie <span class="muted small">(Balken grün = Erwartung übertroffen, rot = verfehlt)</span></h3>
@@ -1207,7 +1208,7 @@ function lendingHtml(c) {
 
 function holdersHtml(c) {
   const head = c.structure ? structureHtml(c) + '<h3 class="h4">Spieler mit Aktien</h3>' : '';
-  if (!c.holders?.length) return `${head}<p class="muted">Kein Spieler hält ${c.kind && c.kind !== 'stock' ? 'dieses Wertpapier' : 'diese Aktie'}.</p>`;
+  if (!c.holders?.length) return `${head}${emptyArt('users', `Kein Spieler hält ${c.kind && c.kind !== 'stock' ? 'dieses Wertpapier' : 'diese Aktie'}.`, { size: 'sm' })}`;
   return `${head}<table><thead><tr><th>Spieler</th><th class="num">Stück</th><th class="num">Anteil</th></tr></thead><tbody>
     ${c.holders.map((h) => `<tr><td>${player(h.name)}</td><td class="num">${int(h.qty)}</td><td class="num">${Number.isFinite(h.pct) ? tinyPct(h.pct) : '–'}</td></tr>`).join('')}</tbody></table>`;
 }
@@ -1325,7 +1326,7 @@ export function newsList(list, empty = 'Keine Meldungen.', o = {}) {
 function renderBook() {
   const t = ticker();
   const d = S.book?.depth;
-  if (!d) { patch($('#book'), '<p class="muted pad">Lade Orderbuch …</p>'); patch($('#tape'), ''); return; }
+  if (!d) { patch($('#book'), skelHtml('table', { n: 8, label: 'Orderbuch wird geladen …' })); patch($('#tape'), ''); return; }
   const lv = narrow() ? 5 : 8;   // Handy: fünf Stufen je Seite, damit Ticket und Details nicht weit nach unten rutschen
   const asks = (d.asks ?? []).slice(0, lv).reverse();
   const bids = (d.bids ?? []).slice(0, lv);

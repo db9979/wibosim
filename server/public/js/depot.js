@@ -20,6 +20,7 @@ import { posTag, markHint } from './offex.js';
 import { accBandHtml, accTagHtml, accCls, ACC_KINDS } from './acct.js';   // Kontoband/-schild in der Kontofarbe
 import { allocHtml, perfHtml, initDepotViz } from './viz/depotviz.js';   // Ring nach Branche/Klasse, Verlauf gegen den WIBO-10
 import { wantSparks, sparkSvg, moversHtml, countEquity, resetCount } from './viz/depothead.js';   // Sparklines, Gewinner/Verlierer, zählender Depotwert
+import { skelHtml } from './skel.js';   // Platzhalter beim Laden
 
 const ACCS = ['main', 'battle', 'fund'];
 // Gewähltes Depot (auch nach dem Neuladen). Ist es gerade nicht da (Battle/Fonds noch nicht geladen
@@ -218,7 +219,7 @@ const condLi = (c) => `<li class="dp-or">
 function ordersHtml(p) {
   const open = [...pendingFor(depotAcc, p).map(pendingRowDepot), ...(p.orders ?? []).map(ordLi)];
   const cond = (p.cond ?? []).map(condLi);
-  if (!open.length && !cond.length) return '<p class="muted small dp-none">Keine offenen Orders. Limit-, Stop- und Trailing-Orders erscheinen hier, bis sie ausgeführt oder gelöscht sind.</p>';
+  if (!open.length && !cond.length) return emptyArt('scroll', 'Limit-, Stop- und Trailing-Orders erscheinen hier, bis sie ausgeführt oder gelöscht sind.', { title: 'Keine offenen Orders', size: 'sm', cls: 'dp-none' });
   const part = (k, label, list) => {
     if (!list.length) return '';
     const { shown, more } = capped(list, `ord-${k}`, 6);
@@ -243,7 +244,7 @@ function render() {
   if (!loggedIn()) { patch(el, '<div class="card page"><div class="body"><p>Bitte <button type="button" class="linkish" data-act="login">anmelden</button>, um dein Depot zu sehen. Jeder startet mit Spielgeld.</p></div></div>'); return; }
   depotAcc = (wantAcc === 'battle' && !S.battlePortfolio) || (wantAcc === 'fund' && !S.fundPortfolio) ? 'main' : wantAcc;
   const p = depotAcc === 'battle' ? S.battlePortfolio : depotAcc === 'fund' ? S.fundPortfolio : S.portfolio;
-  if (!p) { patch(el, '<p class="muted pad">Lade Depot …</p>'); return; }
+  if (!p) { patch(el, `<div class="page dp">${skelHtml('page', { n: 5, label: 'Dein Depot wird geladen …' })}</div>`); return; }
   const usage = p.marginUsage ?? 0;
   const warn = [];
   if (p.locked) warn.push('<div class="banner-in down-b" role="alert"><b>Depot gesperrt:</b> Das Eigenkapital ist negativ. Nur das Abbauen von Positionen ist erlaubt – ggf. hilft ein Nachschuss durch die Spielleitung.</div>');
@@ -309,7 +310,7 @@ let lastAcc = '';
 
 function journalHtml() {
   const j = S.journal;
-  if (!j) return '<p class="muted">Lade Journal …</p>';
+  if (!j) return skelHtml('list', { n: 4, label: 'Journal wird geladen …' });
   const s = j.stats ?? {};
   const KIND = { deriv: 'Hebelprodukt', derivExpiry: 'Fälligkeit', derivKO: 'Knock-out', derivSeason: 'Saisonende', trade: 'Trade', auction: 'Auktion', evening: 'Abendhandel', ipo: 'Börsengang (Zuteilung)', dividend: 'Dividende', fine: 'Bußgeld', borrow: 'Leihgebühr', admin: 'Spielleitung', liquidation: 'Zwangsglattstellung', fund: 'Clan-Fonds', fundfee: 'Fondsgebühr', fundclose: 'Fondsauflösung', tax: 'Steuer', tender: 'Andienung', delist: 'Börsenrückzug (Abfindung)', default: 'Anleihe ausgefallen (Restwert)', maturity: 'Anleihe fällig (Rückzahlung)', derivDelist: 'Abrechnung (Basiswert eingestellt)', split: 'Aktiensplit', spinoff: 'Abspaltung (Einbuchung, steuerfrei)', spinoffCash: 'Abspaltung (Bruchteil bar)', merger: 'Fusion (Umtausch, steuerfrei)', mergerCash: 'Fusion (Bruchteil bar)', firm: 'Spielerfirma', pact: 'Stimmpakt (Kaution)', firmbond: 'Firmenanleihe', coupon: 'Kupon', lobby: 'Lobbyarbeit', party: 'Partei', campaign: 'Aktionärskampagne (Kosten)' };
   const SIDE = { buy: '▲ Kauf', sell: '▼ Verkauf', fee: 'Gebühr', deposit: 'Einzahlung', withdraw: 'Belastung', invest: 'Fonds-Einzahlung', redeem: 'Fonds-Rückgabe', tax: 'Steuer einbehalten', taxrefund: 'Steuer erstattet',
@@ -326,7 +327,7 @@ function journalHtml() {
     </div>
     ${j.rows?.length ? `<ul class="dp-jlist" aria-label="Journal">${shown.map((r) => journalCardHtml(r, kindOf(r), SIDE)).join('')}</ul><div class="scroll-x dp-jtable"><table><thead><tr><th>Zeit</th><th>Art</th><th>Wert</th><th>Seite</th><th class="num">Stück</th><th class="num">Preis</th><th class="num">Gebühr</th><th class="num">Realisiert</th><th>Depot</th></tr></thead><tbody>
       ${shown.map((r) => `<tr><td>${when(r.ts)}</td><td>${esc(kindOf(r))}</td><td>${journalSym(r)}</td><td>${esc(SIDE[r.side] ?? r.side)}</td><td class="num">${r.qty ? int(r.qty) : ''}</td><td class="num">${r.price ? num(r.price) : ''}</td><td class="num">${num(r.fee)}</td><td class="num">${r.realized ? chgEur(r.realized) : ''}</td><td>${journalAcc(r)}</td></tr>`).join('')}</tbody></table></div>${more}`
-      : '<p class="muted small dp-none">Noch keine Einträge in dieser Saison.</p>'}`;
+      : emptyArt('book', 'Noch keine Einträge in dieser Saison.', { size: 'sm', cls: 'dp-none' })}`;
 }
 
 const journalSym = (r) => (r.kind === 'delist' || (r.kind === 'merger' && S.tickerMap && !S.tickerMap.has(r.symbol)) ? `<button type="button" class="linkish" data-act="sym" data-sym="${esc(r.symbol)}" title="Von der Börse genommen – Details">${esc(r.symbol)}</button> <span class="dl-tag">eingestellt</span>` : esc(r.symbol));

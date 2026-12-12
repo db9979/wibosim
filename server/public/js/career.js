@@ -37,7 +37,7 @@ function partsHtml(parts, { total, raw, cap, capped, live = false, foldZero = fa
   // Reiter „Karriere“: Bausteine ohne Punkte zugeklappt unter der Liste
   const zero = foldZero ? parts.filter((p) => !p.pts) : [];
   const main = foldZero ? parts.filter((p) => p.pts) : parts;
-  return `${main.length ? `<ul class="car-parts">${main.map(li).join('')}</ul>` : '<p class="muted small car-none">Noch keine Punkte in dieser Saison.</p>'}
+  return `${main.length ? `<ul class="car-parts">${main.map(li).join('')}</ul>` : emptyArt('star', 'Noch keine Punkte in dieser Saison.', { size: 'sm', cls: 'car-none' })}
     ${zero.length ? `<details class="tm-fold car-zero"><summary>Noch ohne Punkte <small class="muted">${esc(zero.map((p) => p.label).join(', '))}</small></summary><div class="tm-fold-b"><ul class="car-parts">${zero.map(li).join('')}</ul></div></details>` : ''}
     <p class="car-sum">${live ? 'Voraussichtlich' : 'Summe'} <b>${int(total)} Karrierepunkte</b>${capped ? ` <small class="muted">(${int(raw)} erreicht, je Saison höchstens ${int(cap)})</small>` : raw < 0 ? ` <small class="muted">(${int(raw)} erreicht, eine Saison zählt mindestens 0)</small>` : ''}</p>`;
 }
@@ -67,7 +67,7 @@ function capList(k, list, n) {
 /** Archiv als kompakte Zeilen (eine Zeile je Saison, Einzelheiten und Punkte aufklappbar) – ohne Querscrollen */
 function archiveRowsHtml(c, { details = null, limit = 40, more = '' } = {}) {
   const all = c.archive.slice(0, limit);
-  if (!all.length) return '<p class="muted small car-none">Noch keine abgeschlossene Saison im Archiv.</p>';
+  if (!all.length) return emptyArt('laurel', 'Noch keine abgeschlossene Saison im Archiv.', { size: 'sm', cls: 'car-none' });
   const { shown, btn } = more ? capList(more, all, 5) : { shown: all, btn: '' };
   const kv = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
   const row = (e) => {

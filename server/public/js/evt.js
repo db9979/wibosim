@@ -1,7 +1,7 @@
 // Sonderereignisse in der Battles-Ansicht: Saisonfinale-Woche mit eigener Wertung, das nächste Sonderturnier am
 // Wochenende (Nur Nebenwerte, Ohne Hebel, Branchen-Duell), geplante Sonderturniere und die letzten Sieger.
 // Daten: Aktion „evtView“ (specialevents.js), Hinweis per Broadcast „evt“.
-import { art } from './art.js';
+import { art, emptyArt } from './art.js';
 import { S, sub, changed } from './state.js';
 import { request, on } from './net.js';
 import { toast } from './ui.js';
@@ -37,7 +37,7 @@ function finaleHtml(f) {
   const more = rows.length > CAP + 1 ? `<button type="button" class="td-more" data-act="evtMore" aria-expanded="${allRows}">${allRows ? 'Weniger anzeigen' : `Alle ${int(rows.length)} anzeigen <span class="muted">(${int(rows.length - shown.length)} weitere)</span>`}</button>` : '';
   const table = rows.length ? `<table class="evt-rank"><caption class="sr">Wertung der Saisonfinale-Woche</caption><thead><tr><th class="num">Platz</th><th>Spieler</th><th class="num">Rendite</th><th class="num">Trades</th></tr></thead><tbody>
     ${shown.map((r) => `<tr class="${r.me ? 'me' : ''}${r.ok ? '' : ' muted'}"><td class="num">${r.rank ? (r.rank <= 3 ? `<span class="evt-pl evt-pl${r.rank}">${int(r.rank)}</span>` : int(r.rank)) : '–'}</td><td>${esc(r.name)}</td><td class="num">${pct(r.ret)}</td><td class="num">${int(r.trades)}</td></tr>`).join('')}</tbody></table>`
-    : '<p class="muted small">Noch keine Teilnehmer.</p>';
+    : emptyArt('users', 'Noch keine Teilnehmer.', { size: 'sm' });
   // solange niemand gewertet ist: eine Zeile statt einer langen Tabelle mit ±0,00 % und 0 Trades
   const rated = rows.some((r) => r.ok);
   const need = f.minTrades ? `zählt ab ${int(f.minTrades)} ${f.minTrades === 1 ? 'Trade' : 'Trades'}` : 'zählt ab dem ersten Trade';

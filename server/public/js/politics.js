@@ -23,6 +23,8 @@ import { billBudgetHtml, budgetBreakdownHtml, playerTaxHtml, lawsBudgetHtml, yea
 import { TEMPLATE_AREA, toMrd, fmtMrd } from './budgetcore.js';
 import { pollTable, factorDigits } from './sumround.js';
 import { mapHtml } from './karte.js';   // Karte von Wiborien: Stimmung und Wahl je Region   // Umfragen: Parteien + Sonstige = 100 %; Faktoren passend zum Produkt
+import { skelHtml } from './skel.js';   // Platzhalter beim Laden
+import { emptyArt } from './art.js';
 /** Nachkommastellen der Faktoren Parlament × Länderkammer × Gericht, damit das Produkt zum Ergebnis passt */
 const fdOf = (e) => factorDigits(e.probability, [e.pParl, e.pChamber, e.pCourt]);
 
@@ -269,7 +271,7 @@ function voteHtml(pa) {
   const regHtml = `<h2 class="h4">Interessenregister</h2>${reg.length ? `<div class="scroll-x"><table class="mini-t"><thead><tr><th>Spieler</th><th>Rolle</th><th class="num">Depotanteil betroffen</th><th>Stimme</th></tr></thead><tbody>${reg.map((r) => `<tr><td>${player(r.name)}</td>
         <td>${[r.proposer ? '<span class="badge-s earn">Antragsteller/in</span>' : '', r.mp ? '<span class="badge-s battle">Abgeordnete/r</span>' : '', r.pct ? '<span class="badge-s halt">Interessen</span>' : ''].join(' ') || '–'}</td>
         <td class="num">${r.pct ? `${int(r.pct)} %` : '–'}</td><td>${r.yes === null || r.yes === undefined ? '<span class="muted">verdeckt</span>' : r.yes ? '<span class="up">Ja</span>' : '<span class="down">Nein</span>'}</td></tr>`).join('')}</tbody></table></div>`
-      : '<p class="muted small">Keine Einträge. Geführt werden Abgeordnete aus Spielerparteien, Antragsteller und wer mit mind. 20 % des Depots in betroffenen Sektoren abstimmt.</p>'}`;
+      : emptyArt('scroll', 'Geführt werden Abgeordnete aus Spielerparteien, Antragsteller und wer mit mind. 20 % des Depots in betroffenen Sektoren abstimmt.', { title: 'Keine Einträge', size: 'sm' })}`;
   const nSpeech = (pa.debate?.pro ? 1 : 0) + (pa.debate?.contra ? 1 : 0) + (pa.debate?.more?.filter((x) => x?.text).length ?? 0);
   return `<div class="card pl-vote"><h2 class="card-h"><span class="ch-t">Aktuelle Abstimmung</span> <span class="badge-s ${pa.secret ? 'halt' : 'earn'} pl-vote-cd">${pa.secret ? 'verdeckt · ' : ''}noch ${cd(pa.endsAt)}</span></h2><div class="body">
     <p class="muted small pl-vote-meta">${esc(AXIS[pa.bill.axis] ?? pa.bill.axis ?? '')} · <span class="badge-s src-${esc(pa.source)}">${esc(SOURCE[pa.source] ?? pa.source)}</span>${pa.compromise ? ' <span class="badge-s halt">Kompromissfassung</span>' : ''}${pa.proposer ? ` · eingebracht von ${player(pa.proposer)}` : ''}</p>
@@ -369,7 +371,7 @@ function lobbyRegHtml(pa) {
 
 function renderGesetz() {
   const pa = S.parliament;
-  if (!pa) { patch($('#plVote'), `<div class="card"><div class="body">${none('Lade …')}</div></div>`); return; }
+  if (!pa) { patch($('#plVote'), `<div class="card"><div class="body">${skelHtml('cards', { n: 2, label: 'Abstimmungen werden geladen …' })}</div></div>`); return; }
   patch($('#plVote'), voteHtml(pa));
   patch($('#plPipe'), pipelineHtml(pa));
   const pm = $('#plPipeMeta');
@@ -399,7 +401,7 @@ function impactBars(groups) {
 }
 function renderVolk() {
   const pop = S.population;
-  if (!pop) { patch($('#plMood'), none('Lade …')); return; }
+  if (!pop) { patch($('#plMood'), skelHtml('list', { n: 5, label: 'Stimmung im Volk wird geladen …' })); return; }
   if (!pop.on) { patch($('#plMood'), none('Die Stimmung der Bevölkerung ist in diesem Spiel ausgeschaltet.')); return; }
   const why = pop.groups.filter((g) => g.reasons?.length).map((g) => `<li><b>${icon(g.icon)} ${esc(g.name)}</b><p class="small muted">${g.reasons.map((r) => `${esc(r.label)} <span class="${r.amt >= 0 ? 'up' : 'down'}">${r.amt >= 0 ? '+' : '−'}${int(Math.round(Math.abs(r.amt) * 50))}</span>`).join(' · ')}</p></li>`).join('');
   patch($('#plMood'), `${moodPanelHtml(pop)}<p class="small muted">Zufriedenheit 0–100 je Gruppe, Anteil an den Wählern. Folgt Jobs, Preisen und Wachstum und reagiert verzögert auf Gesetze.</p>
@@ -503,7 +505,7 @@ function noConfHtml(gv) {
 
 function renderParteien() {
   const gv = S.government;
-  if (!gv) { patch($('#plSeats'), '<p class="muted">Lade …</p>'); return; }
+  if (!gv) { patch($('#plSeats'), skelHtml('chart', { label: 'Sitzverteilung wird geladen …' })); return; }
   const coal = new Set(gv.coalition?.parties ?? []);
   patch($('#plNoConf'), noConfHtml(gv));
   patch($('#plElMap'), mapHtml('mapWahl', { layers: ['wahl', 'stimmung'] }));
@@ -609,7 +611,7 @@ function renderParteien() {
 // ================================================================ Haushalt & Lobby
 function renderHaushalt() {
   const gv = S.government;
-  if (!gv) { patch($('#plBudget'), '<p class="muted">Lade …</p>'); return; }
+  if (!gv) { patch($('#plBudget'), skelHtml('table', { label: 'Haushalt wird geladen …' })); return; }
   const b = gv.budget ?? {};
   const k = (l, v, sub = '') => `<div class="td-kpi"><small>${l}</small><b>${v}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
   patch($('#plBudget'), `<div class="pl-kpis">
@@ -622,8 +624,8 @@ function renderHaushalt() {
     </div>
     <p class="muted small">Beschlossene Gesetze verändern das strukturelle Defizit (Kosten in % BIP p. a.). Schulden über 80 % und Defizite über 3 % erhöhen den Risikoaufschlag auf Wiborien-Anleihen; über 1,2 Pp. gilt das Land als in der Haushaltskrise – das kostet die Regierung Zustimmung. <button type="button" class="linkish" data-act="sym" data-sym="WIB10">Zur 10-jährigen Anleihe</button></p>`);
   patch($('#plBudgetSplit'), budgetBreakdownHtml(b, { fold }));
-  patch($('#plBudgetTax'), playerTaxHtml(b) || '<p class="muted">Lade …</p>');
-  patch($('#plBudgetLaws'), lawsBudgetHtml(b, S.parliament?.laws ?? []) || '<p class="muted">Lade …</p>');
+  patch($('#plBudgetTax'), playerTaxHtml(b) || skelHtml('text', { n: 3 }));
+  patch($('#plBudgetLaws'), lawsBudgetHtml(b, S.parliament?.laws ?? []) || skelHtml('list', { n: 3 }));
   patch($('#plBudgetYears'), yearsHtml(b));
   const hist = b.history ?? [];
   paint($('#plDebt'), lineChart([{ name: 'Schulden', color: 'var(--gold)', points: hist.map((x) => ({ x: x.day, y: x.debt })) }], { yFmt: (v) => `${num(v, 0)}\u00a0%`, xFmt: dayAxis, hlines: [{ y: 80, label: '80 %' }], endLabel: lastY(hist, 'debt', 1, '\u00a0%'), empty: 'Verlauf ab dem nächsten Handelstag', hoverFmt: (p) => `${dayHover(p.x)}: ${num(p.y, 1)}\u00a0%` }));

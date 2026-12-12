@@ -29,6 +29,7 @@ import { initFirmGrowth } from './firmgrowth.js';   // Wachstum über Saisons
 import { legacyAreaHtml, legacyBadge, playerLegacyHtml, initFirmLegacy } from './firmlegacy.js';   // [Vermächtnis] Chronik, Tradition, Nachfolge
 import { initFirmNet } from './firmnet.js';   // Mentoring, Wirtschaftsrat
 import { riskBanners } from './firmrisk.js';   // Vorstandsanlass und Bankgespräch oben in der Übersicht
+import { skelHtml } from './skel.js';   // Platzhalter beim Laden
 
 const STATUS = { startup: 'Startup', ipo: 'Zeichnung läuft', listed: 'an der Börse', closed: 'beendet' };
 const ENDED = {
@@ -604,7 +605,7 @@ function render(force = false) {
   document.body.classList.toggle('firm-own', !!S.firmView?.firm);
   if (!loggedIn()) { patch(el, '<div class="page"><div class="card"><div class="body"><p>Bitte anmelden, um eine Firma zu gründen.</p></div></div></div>'); return; }
   const v = withCat(S.firmView);
-  if (!v || !v.catalog) { patch(el, '<div class="page"><div class="card"><div class="body"><p class="muted">Lade …</p></div></div></div>'); return; }
+  if (!v || !v.catalog) { patch(el, `<div class="page">${skelHtml('page', { label: 'Deine Firma wird geladen …' })}</div>`); return; }
   if (!v.enabled && !v.firm) { patch(el, `<div class="page"><div class="card"><div class="body"><p>Gründungen sind derzeit abgeschaltet.</p></div></div>${teaserHtml(v)}</div>`); return; }
   const f = v.firm;
   const html = f
