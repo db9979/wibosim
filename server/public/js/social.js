@@ -15,6 +15,8 @@ import { profileImgHtml } from './imgupload.js';
 import { careerProfileHtml } from './career.js';
 import { netBadgeHtml } from './firmnet.js';   // Abzeichen Wirtschaftsrat und Mentor
 import { clanBadge } from './clanmark.js';
+import { emptyArt } from './art.js';
+import { skelHtml } from './skel.js';   // Platzhalter beim Laden
 
 let navigate = () => {};
 const threads = new Map(); // target -> comments[]
@@ -31,7 +33,7 @@ export async function renderComments(el, target) {
         <textarea id="cText-${esc(target)}" maxlength="280" rows="2" placeholder="Deine Einschätzung (max. 280 Zeichen) – keine Anlageberatung, sei fair."></textarea>
         <div class="c-foot"><span class="muted small" data-count>0 / 280</span><button type="submit" class="btn small">Senden</button></div></form>`
       : '<p class="muted">Zum Kommentieren bitte <button type="button" class="linkish" data-act="login">anmelden</button>.</p>'}
-      <ul class="c-list" aria-live="polite"><li class="muted">Lade Kommentare …</li></ul></div>`;
+      <ul class="c-list" aria-live="polite"><li>${skelHtml('list', { n: 2, label: 'Kommentare werden geladen …' })}</li></ul></div>`;
     try {
       const r = await request('comments', { target });
       threads.set(target, r.comments ?? []);
@@ -41,7 +43,7 @@ export async function renderComments(el, target) {
   if (!list) return;
   const items = threads.get(target);
   if (!items) return;
-  patch(list, items.length ? items.map((c) => `<li><div class="meta">${player(c.name, { av: 20 })}${clanBadge(c.name, { size: 14 })}<span>${ago(c.ts)}</span></div><p>${esc(c.text)}</p></li>`).join('') : '<li class="muted">Noch keine Kommentare – schreib den ersten.</li>');
+  patch(list, items.length ? items.map((c) => `<li><div class="meta">${player(c.name, { av: 20 })}${clanBadge(c.name, { size: 14 })}<span>${ago(c.ts)}</span></div><p>${esc(c.text)}</p></li>`).join('') : `<li>${emptyArt('chat', 'Noch keine Kommentare – schreib den ersten.', { size: 'sm' })}</li>`);
 }
 
 function rerenderThreads(target) {
@@ -85,7 +87,7 @@ export function onCommentDeleted(id) {
 function inboxHtml() {
   const items = (S.inbox.items ?? []).filter((i) => !i.arch);
   const n = (S.inbox.unread ?? 0) + (S.dms?.unread ?? 0);
-  if (!items.length) return '<p class="muted">Keine Benachrichtigungen.</p>';
+  if (!items.length) return emptyArt('inbox', 'Keine Benachrichtigungen – neue Meldungen zu Orders, Battles und Erfolgen erscheinen hier.', { size: 'sm' });
   return `<p class="small">${n ? `<b>${int(n)} ungelesen</b>` : 'Alles gelesen.'}</p><ul class="inbox inbox-mini">${items.slice(0, 3).map((i) => `<li class="${i.read ? '' : 'unread'}"><span class="ic">${itemBadge(i, 26)}</span>
     <div><div class="meta"><b>${esc(i.title)}</b><span>${ago(i.ts)}</span></div>${i.text ? `<p class="small">${esc(i.text)}</p>` : ''}</div></li>`).join('')}</ul>
     <div class="btn-row"><button type="button" class="btn small" data-act="view" data-view="post">${icon('inbox', { size: 16 })} Zum Posteingang</button></div>`;
@@ -202,7 +204,7 @@ function communityHeadHtml(fr) {
 }
 
 function friendsHtml(fr) {
-  if (!fr.length) return `<p class="muted cm-none">Du folgst noch niemandem. Suche oben nach einem Namen oder klicke auf einen Spieler, z. B. in der Rangliste.</p>`;
+  if (!fr.length) return `<div class="cm-none">${emptyArt('users', 'Suche oben nach einem Namen oder klicke auf einen Spieler, z. B. in der Rangliste.', { title: 'Du folgst noch niemandem', size: 'sm' })}</div>`;
   const list = [...fr].sort((a, b) => (b.online - a.online) || (b.inBattle - a.inBattle) || (b.returnPct - a.returnPct));
   const shown = frAll || list.length <= FR_CAP + 1 ? list : list.slice(0, FR_CAP);
   const btn = list.length > FR_CAP + 1 ? `<button type="button" class="td-more" data-act="cmMore" aria-expanded="${frAll}">${frAll ? 'Weniger anzeigen' : `Alle ${int(list.length)} anzeigen <span class="muted">(${int(list.length - shown.length)} weitere)</span>`}</button>` : '';
@@ -217,13 +219,13 @@ function renderCommunity() {
   if (!loggedIn()) { patch(el, '<div class="card"><div class="body"><p>Bitte <button type="button" class="linkish" data-act="login">anmelden</button>, um Freunde und Benachrichtigungen zu sehen.</p></div></div>'); return; }
   const fr = S.friends ?? [];
   const iv = (S.interviews ?? []).length ? interviewsCardHtml()
-    : `<div class="card stage-iv-card"><h2 class="card-h"><span>${icon('chat', { size: 18 })} Interviews vom Parkett</span></h2><div class="body"><p class="muted cm-none">Noch keine Interviews – nach großen Gewinnen oder Verlusten sprechen die Rivalen mit den Wirtschaftsmedien.</p></div></div>`;
+    : `<div class="card stage-iv-card"><h2 class="card-h"><span>${icon('chat', { size: 18 })} Interviews vom Parkett</span></h2><div class="body">${emptyArt('mic', 'Nach großen Gewinnen oder Verlusten sprechen die Rivalen mit den Wirtschaftsmedien.', { title: 'Noch keine Interviews', size: 'sm' })}</div></div>`;
   patch(el, `<div class="page cm">
     <div class="cm-head" aria-label="Community auf einen Blick">${communityHeadHtml(fr)}</div>
     <div class="cm-grid">
     <div class="col-stack"><div class="card" id="cmFriends"><h2 class="card-h"><span class="ch-t">Freunde</span> <span class="muted small">${int(fr.length)}</span></h2><div class="body cm-follow">
       <form class="inline-form" id="followForm"><label class="sr" for="followName">Spieler zum Folgen</label><input id="followName" data-k="followName" ${ppAttrs('friend')} placeholder="Name suchen oder Vorschlag wählen" minlength="3" maxlength="20"><button type="submit" class="btn">Folgen</button></form></div>
-      <div class="body flush">${friendsHtml(fr)}</div>
+      <div class="body flush">${S.friends ? friendsHtml(fr) : skelHtml('list', { n: 3, label: 'Freunde werden geladen …' })}</div>
     </div>
     ${findCardHtml()}</div>
     <div class="col-stack"><div class="card" id="cmInbox"><h2 class="card-h"><span class="ch-t">Posteingang</span></h2><div class="body">${inboxHtml()}</div></div>

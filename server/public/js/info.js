@@ -29,6 +29,8 @@ import { polBriefHtml } from './polai.js';   // politische Lage (Team P)
 import { agmSocialHtml, agmMineHtml, agmVoteAck, initAgmSocial } from './agmsocial.js';   // Vollmachten, Gegenanträge, Stimmpakte
 import { openSettings } from './account.js';   // Kalender abonnieren (calsub.js)
 import { fcToggleHtml, fcRowHtml, prefetchFacts } from './steckbrief.js';   // Firmen-Steckbrief in der Watchlist
+import { skelHtml } from './skel.js';   // Platzhalter beim Laden
+import { emptyArt } from './art.js';
 
 const KIND = {
   earnings: ['bars', 'Quartalszahlen'], exdiv: ['euro', 'Ex-Dividende'], macro: ['chart-up', 'Konjunktur'], cb: ['bank', 'Zentralbank'],
@@ -54,7 +56,7 @@ function indicesHtml() {
       ${(() => { const ch = (d.changes ?? []).filter((c) => d.id !== 'WIBO10' || c.w10); return ch.length ? `<p class="small muted">Letzte Wechsel: ${ch.map((c) => `${idxDate(d, c.day) ? shortY(idxDate(d, c.day)) : `Tag ${int(c.day)}`}: ${[...(c.out ? [`${esc(c.out)} von der Börse genommen`] : []), ...(c.w10 ? [`${esc(c.w10)} rückt in den WIBO-10 nach`] : []), ...(d.id === 'WIBO10' ? [] : [...c.up.map((s) => `${esc(s)} in den WIBO-Mid`), ...c.down.map((s) => `${esc(s)} in den WIBO-Small`)])].join(', ')}`).join(' · ')}</p>` : ''; })()}
       <h3 class="h4">Bestandteile (${int(d.members.length)})</h3>
       <ul class="idx-members">${d.members.map((m) => `<li><button type="button" class="linkish sym-tag" data-act="sym" data-sym="${esc(m.symbol)}">${logo(m.symbol, { size: 18 })}${esc(m.symbol)}</button><span class="muted small ellip">${esc(m.name)}</span><b class="num">${num(m.weight * 100, 1)}\u00a0%</b></li>`).join('')}</ul>`
-    : '<p class="muted">Lade Index …</p>'}`;
+    : skelHtml('chart', { label: 'Index wird geladen …' })}`;
 }
 async function loadIndex(id) {
   idxSel = id;
@@ -184,7 +186,7 @@ function calRow(i, mine) {
 }
 
 function calendarHtml(cal) {
-  if (!cal) return '<p class="muted">Lade Kalender …</p>';
+  if (!cal) return skelHtml('list', { n: 6, label: 'Kalender wird geladen …' });
   const mine = mineSyms();
   const all = foldRatings(cal.items);
   const counts = Object.fromEntries(CAL_F.map(([k]) => [k, all.filter((i) => calPass(i, k, mine)).length]));
@@ -322,7 +324,7 @@ function briefHero(n) {
 
 /** Morgenbriefing als Zusammenfassung: Kennzahlen, das Wichtigste in Stichpunkten, Schlagzeilen – Details aufklappbar */
 function briefingHtml(b) {
-  if (!b) return '<p class="muted">Lade Briefing …</p>';
+  if (!b) return skelHtml('text', { n: 5, label: 'Morgenbriefing wird geladen …' });
   const pa = b.parliament;
   const gvb = b.government;
   const th = S.market?.season?.theme;
@@ -353,7 +355,7 @@ function briefingHtml(b) {
     `<p class="muted small">Ohne Handel steht der Kurs; so würden diese Werte nach heutigem Stand eröffnen.</p><ul class="plain brief-ind">${b.indMoves.map((x) => `<li><button type="button" class="linkish sym-tag" data-act="sym" data-sym="${esc(x.symbol)}">${logo(x.symbol, { size: 18 })}${esc(x.symbol)}</button> <span class="muted">${esc(x.name)}</span> <span class="num">${num(x.last)} → <b>${num(x.ind)}</b></span> ${chg(x.change)}</li>`).join('')}</ul>`, true) : '';
   const pos = b.holdings?.length ? fold('pos', `Deine Positionen <small class="muted">${int(b.holdings.length)}</small>`, `<div class="scroll-x"><table class="brief-pos"><thead><tr><th>Wert</th><th class="num">Stück</th><th class="num">Kurs</th><th class="num">Vortag</th><th class="num">${gl('Indikation', 'Indikativ')}</th><th class="num">Änd.</th></tr></thead><tbody>
       ${b.holdings.map((h) => `<tr><td><button type="button" class="linkish sym-tag" data-act="sym" data-sym="${esc(h.symbol)}">${logo(h.symbol, { size: 18 })}${esc(h.symbol)}</button></td><td class="num">${int(h.qty)}</td><td class="num">${num(h.last)}</td><td class="num">${num(h.prevClose)}</td><td class="num">${h.indicative ? num(h.indicative) : '–'}</td><td class="num">${chg(h.indicative ? (h.indicative / h.last - 1) * 100 : h.change)}</td></tr>`).join('')}</tbody></table></div>`)
-    : loggedIn() ? '<p class="muted small tm-none">Keine offenen Positionen.</p>' : '';
+    : loggedIn() ? emptyArt('briefcase', 'Keine offenen Positionen.', { size: 'sm', cls: 'tm-none' }) : '';
   const gov = gvb ? `<p class="gov-line">${icon('parliament')} Regierung <b>${coal}</b>${gvb.coalition?.head ? ` (Regierungschef/in ${esc(gvb.coalition.head)})` : ''} · ${gl('Rating')} <b>${esc(gvb.rating ?? '–')}</b>${gvb.election ? ` · Wahl ${when(gvb.election)}` : ''}</p>` : '';
   const pol = fold('pol', 'Saison, Regierung und politische Lage', `${scenarioHtml(b.scenario)}${themeHtml(th)}${gov}${polBriefHtml(b.polBrief)}`);
   const mk = b.assets?.length ? fold('mk', `Zinsen, Rohstoffe und Devisen <small class="muted">${int(b.assets.length)}</small>`, `<div class="chips">${b.assets.map((x) => `<button type="button" class="chip linkchip" data-act="sym" data-sym="${esc(x.symbol)}">${esc(x.symbol)} ${num(x.last)} ${chg(x.change)}</button>`).join('')}</div>`) : '';
@@ -361,7 +363,7 @@ function briefingHtml(b) {
   // Schlagzeilen seit Handelsschluss: vier kurz, alle ausführlich aufklappbar
   const news = b.news ?? [];
   const heads = news.length ? `${briefHero(news[0])}<ul class="plain tm-heads">${news.slice(0, 4).map(briefHead).join('')}</ul>
-    ${fold('news', `Alle ${int(news.length)} ${plural(news.length, 'Meldung', 'Meldungen')} ausführlich`, newsList(news))}` : '<p class="muted small tm-none">Keine neuen Meldungen seit dem letzten Handelsschluss.</p>';
+    ${fold('news', `Alle ${int(news.length)} ${plural(news.length, 'Meldung', 'Meldungen')} ausführlich`, newsList(news))}` : emptyArt('news', 'Keine neuen Meldungen seit dem letzten Handelsschluss.', { size: 'sm', cls: 'tm-none' });
   return `<p class="tm-phase">${esc(b.phaseText)}${b.reportingSeason ? ' <span class="badge-s earn">Berichtssaison</span>' : ''}</p>
     <div class="tm-kpis">${kpis}</div>
     <div class="tm-brief">
@@ -373,7 +375,7 @@ function briefingHtml(b) {
 // ================================================================ Börsengänge
 const IPO_STATUS = { listed: ['badge-s div', 'notiert'], cancelled: ['badge-s halt', 'abgesagt'], signup: ['badge-s auction', 'Zeichnung'] };
 function ipoHtml(v) {
-  if (!v) return '<p class="muted">Lade …</p>';
+  if (!v) return skelHtml('list', { n: 2, label: 'Börsengänge werden geladen …' });
   const open = v.pending.map((x) => `<article class="ipo">
       <h3 class="h4 with-logo">${logo(x.symbol, { size: 32, name: x.name })}${esc(x.name)} <span class="muted">(${esc(x.symbol)}) · ${esc(x.sectorName ?? x.sector)}</span> <span class="badge-s auction">Zeichnung bis ${dayLbl(x.closeDay, { year: false, wd: true })}</span></h3>
       <p class="small">${storyShortHtml(x.story, x.desc)} Sitz: ${esc(x.hq)}, gegründet ${esc(x.founded)}, ${int(x.employees)} Beschäftigte.</p>
@@ -404,7 +406,7 @@ function ipoHtml(v) {
 const SIDE = { buy: 'Kauf', sell: 'Verkauf' };
 function planHtml(v) {
   if (!loggedIn()) return '<p class="muted">Melde dich an, um Watchlist, Kursalarme und deinen Wochenrückblick zu sehen.</p>';
-  if (!v) return '<p class="muted">Lade …</p>';
+  if (!v) return skelHtml('list', { n: 3, label: 'Dein Plan wird geladen …' });
   const symBtn = (s) => `<button type="button" class="linkish sym-tag" data-act="sym" data-sym="${esc(s)}">${logo(s, { size: 18 })}${esc(s)}</button>`;
   const r = v.recap;
   // Stand: der Rückblick entsteht zum letzten Handelsschluss der Woche und bleibt bis zum nächsten so stehen – die
@@ -417,13 +419,13 @@ function planHtml(v) {
   const watch = v.watch.length ? `<div class="scroll-x"><table class="small"><thead><tr><th>Wert</th><th class="num">Kurs</th><th class="num" title="Handelstag: offizieller Schluss ggü. Vortag (ohne außerbörslichen Kurs wie die Marktliste)">Tag</th><th class="num" title="außerbörslich ggü. Schlusskurs">Abend</th><th class="num" title="Vorbörsliche Indikation">Ind.</th></tr></thead><tbody>${v.watch.map((w) => `<tr class="sb-has"><td>${fcToggleHtml(w.symbol)}${symBtn(w.symbol)}${w.held ? ' <span class="badge-s" title="im Depot">Depot</span>' : ''}</td><td class="num">${num(w.last)}</td><td class="num ${dirCls(w.change)}">${pct(w.change)}</td><td class="num ${w.eveChange === null ? '' : dirCls(w.eveChange)}">${w.eveChange === null ? '–' : pct(w.eveChange)}</td><td class="num ${w.ind ? dirCls(w.ind.change) : ''}">${w.ind ? `${num(w.ind.price)} <small>${pct(w.ind.change)}</small>` : '\u2013'}</td></tr>${fcRowHtml(w.symbol, 5)}`).join('')}</tbody></table></div><p class="muted small sb-hint">${icon('info', { size: 13 })} Steckbrief je Firma: Knopf vor dem Kürzel – oder mit der Maus auf ein Kürzel zeigen bzw. am Handy lange drücken.</p>` : '<p class="muted small">Noch nichts gemerkt – „☆ Merken“ auf der Seite einer Aktie.</p>';
   const dist = (a) => { const t = S.tickerMap?.get(a.symbol); return t?.last && a.price > 0 ? (a.price / t.last - 1) * 100 : null; };
   const alerts = v.alerts.length ? `<ul class="plain small al-plan">${v.alerts.map((a) => { const d = dist(a); return `<li>${symBtn(a.symbol)} ${isPctAlert(a) ? esc(alertLabel(a)) : `${a.dir === 'above' ? '≥' : '≤'} ${num(a.price)}\u00a0€`}${d !== null ? ` <span class="muted">(${d > 0 ? '+' : '−'}${num(Math.abs(d), 1)}\u00a0%)</span>` : ''}${a.note ? `<br><span class="muted al-plan-note">${esc(a.note)}</span>` : ''}</li>`; }).join('')}</ul>
-    <button type="button" class="btn ghost small" data-act="alertsEdit">Alarme bearbeiten</button>` : '<p class="muted small">Keine Kursalarme – „Kursalarm“ auf der Seite einer Aktie.</p>';
+    <button type="button" class="btn ghost small" data-act="alertsEdit">Alarme bearbeiten</button>` : emptyArt('bell', 'Keine Kursalarme – „Kursalarm“ auf der Seite einer Aktie.', { size: 'sm' });
   // Deine Termine stehen in der Agenda (Filter „Meine Werte“); hier nur der nächste als Hinweis
   const nextEv = v.events.find((e) => e.ts > now()) ?? v.events[0];
   // gezählt wie der Filter „Meine Werte“ der Agenda (der Plan selbst liefert höchstens zwölf Termine)
   const evN = S.calendar ? foldRatings(S.calendar.items).filter((i) => calPass(i, 'mine', mineSyms())).length : foldRatings(v.events).length;
   const events = v.events.length ? `<p class="small">${int(evN)} ${plural(evN, 'Termin', 'Termine')} zu deinen Werten${nextEv ? ` – als Nächstes <b>${esc(nextEv.title)}</b> ${esc(when(nextEv.ts))}` : ''}.</p>
-    <button type="button" class="btn ghost small" data-act="calF" data-f="mine">In der Agenda zeigen</button>` : '<p class="muted small">Keine Termine zu deinen Werten.</p>';
+    <button type="button" class="btn ghost small" data-act="calF" data-f="mine">In der Agenda zeigen</button>` : emptyArt('calendar', 'Keine Termine zu deinen Werten.', { size: 'sm' });
   const c = v.clan;
   const clan = c ? `<p class="small">Clan-Wochenziel <b>${esc(c.name)}</b>: ${int(c.pts)} / ${int(c.goal)}\u00a0Punkte${c.done ? ' <span class="up">✓ erreicht</span>' : ''} · dein Beitrag ${int(c.mine)} <span class="muted">(${esc(c.rules)})</span></p>` : '';
   return `${recap}<div class="plan-grid">
@@ -444,7 +446,7 @@ const tipLvl = new Map();
 const lvlOf = (q) => tipLvl.get(q.id) ?? q.mineLvl ?? 2;
 const sgnPts = (x) => `${x > 0 ? '+' : x < 0 ? '−' : '±'}${int(Math.abs(x))}`;
 function predictHtml(v) {
-  if (!v) return '<p class="muted">Lade …</p>';
+  if (!v) return skelHtml('cards', { n: 3, label: 'Tippspiel wird geladen …' });
   const opt = (q, o) => {
     const on = q.mine === o.key;
     if (q.status === 'open') {
@@ -476,7 +478,7 @@ async function loadPredict() {
 // ================================================================ Hauptversammlungen
 const VOTE_LBL = { yes: 'Ja', no: 'Nein', abstain: 'Enthaltung' };
 function agmHtml(v) {
-  if (!v) return '<p class="muted">Lade …</p>';
+  if (!v) return skelHtml('list', { n: 2, label: 'Hauptversammlungen werden geladen …' });
   const open = v.open.map((m) => {
     const can = loggedIn() && (m.canVote ?? m.myQty > 0);
     const rows = m.items.map((it) => {
@@ -570,7 +572,7 @@ function eventsHtml() {
     lastDay = d;
     return `${sep}<li class="ev-${ICON[e.kind] ? esc(e.kind) : 'info'}"><span class="ic n-cat" aria-hidden="true">${icon(ICON[e.kind] ?? 'info', { size: 16 })}</span><span class="ev-t muted">${time(e.ts)}</span><span class="ev-x">${esc(e.text)}</span></li>`;
   }).join('');
-  return S.events.length ? `<ul class="events">${rows}</ul>` : '<p class="muted">Noch keine Ereignisse.</p>';
+  return S.events.length ? `<ul class="events">${rows}</ul>` : emptyArt('flag', 'Noch keine Ereignisse – Krisen, Streiks und Sondertage erscheinen hier.', { size: 'sm' });
 }
 
 /** Überschrift eines Tages in der Ereignisliste: „Heute, Fr 04.12.“, „Gestern, Do 03.12.“, sonst „Mi 02.12.“ */
@@ -581,10 +583,10 @@ export function evDay(ts, ref = Date.now()) {
 }
 
 function casesHtml() {
-  if (!S.cases) return '<p class="muted">Lade …</p>';
+  if (!S.cases) return skelHtml('list', { n: 3, label: 'Verfahren werden geladen …' });
   return S.cases.length ? `<table><thead><tr><th>Zeit</th><th>Spieler</th><th>Verstoß</th><th>Details</th><th class="num">Bußgeld</th></tr></thead><tbody>
     ${S.cases.map((c) => `<tr><td>${when(c.ts)}</td><td>${player(c.name)}</td><td>${esc(c.text)}</td><td>${esc(c.detail)}</td><td class="num">${c.fine ? eur(c.fine) : 'Verwarnung'}</td></tr>`).join('')}</tbody></table>`
-    : '<p class="muted">Keine Verfahren – alle halten sich an die Regeln.</p>';
+    : emptyArt('shield', 'Keine Verfahren – alle halten sich an die Regeln.', { size: 'sm' });
 }
 
 // ---------------------------------------------------------------- Nachrichten-Reiter: Filter, gebündelte Kursunterbrechungen, gekürzte Liste
@@ -596,7 +598,7 @@ const isHalt = (n) => /^halt-/.test(String(n.id ?? ''));
 /** Meldungen nach Filter, höchstens NEWS_CAP (außer „Alle anzeigen“); drei und mehr Kursunterbrechungen in Folge als ein aufklappbarer Block */
 function newsFeedHtml() {
   const all = S.news ?? [];
-  if (!all.length) return '<p class="muted pg-none">Noch keine Nachrichten.</p>';
+  if (!all.length) return emptyArt('news', 'Noch keine Nachrichten – die ersten Meldungen kommen mit dem Handel.', { size: 'sm', cls: 'pg-none' });
   const mine = loggedIn() ? newsMine() : new Set();
   const counts = new Map();
   for (const n of all) { const k = newsCat(n); counts.set(k, (counts.get(k) ?? 0) + 1); }

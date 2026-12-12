@@ -13,6 +13,7 @@ import { openSeasonReview } from './seasonreview.js';
 import { unlocksHtml } from './unlockui.js';
 import { certsHtml, openCert, loadCerts, laudHtml } from './playerai.js';
 import { careerTabHtml, careerLbHtml, yearHallHtml, loadCareer, loadCareerBoard } from './career.js';
+import { skelHtml } from './skel.js';   // Platzhalter beim Laden
 
 let tab = 'quests';
 let lbTab = 'equity';
@@ -85,7 +86,7 @@ function questItem(x) {
 function questsHtml() {
   const q = S.quests;
   if (!loggedIn()) return '<p>Bitte <button type="button" class="linkish" data-act="login">anmelden</button>, um Aufgaben zu erhalten.</p>';
-  if (!q) return '<p class="muted">Lade …</p>';
+  if (!q) return skelHtml('list', { n: 4, label: 'Aufgaben werden geladen …' });
   const list = (arr) => `<ul class="quests">${arr.map(questItem).join('')}</ul>`;
   const count = (arr) => `${int(arr.filter((x) => x.done).length)} / ${int(arr.length)}`;
   const sec = (k, title, sub, arr, pic) => `<section class="q-sec q-${k}"><header class="q-sec-h">${art(pic, { cls: 'q-sec-art' })}<div><h3 class="h4">${title}</h3><small class="muted">${sub}</small></div><span class="q-count${arr.length && arr.every((x) => x.done) ? ' all' : ''}" aria-label="${count(arr)} erledigt">${count(arr)}</span></header>${list(arr)}</section>`;
@@ -127,7 +128,7 @@ function afterQuests() {
 function leagueHtml() {
   const l = S.league;
   if (!loggedIn()) return '<p>Bitte <button type="button" class="linkish" data-act="login">anmelden</button>.</p>';
-  if (!l) return '<p class="muted">Lade …</p>';
+  if (!l) return skelHtml('table', { n: 8, label: 'Liga wird geladen …' });
   const n = l.table.length;
   return `<div class="tiers" aria-label="Ligastufen">${l.tiers.map((t, i) => `<span class="tier ${i === l.tierIndex ? 'on' : ''} t${i}">${esc(t)}</span>`).join('<span aria-hidden="true">›</span>')}</div>
     <p>Du spielst in <b>${esc(l.tier)}</b>, Gruppe ${int(l.group)}. ${l.promote || l.relegate ? `Am Saisonende ${[l.promote ? `steigen die besten ${int(l.promote)} auf` : '', l.relegate ? `${l.promote ? '' : 'steigen '}die letzten ${int(l.relegate)} ab` : ''].filter(Boolean).join(', ')}.` : 'Auf- und Abstieg gibt es ab sechs Spielern in der Gruppe.'}</p>
@@ -157,7 +158,7 @@ function podium(top, me) {
 
 function lbHtml() {
   const b = S.leaderboard;
-  if (!b) return '<p class="muted">Lade …</p>';
+  if (!b) return skelHtml('cards', { n: 3, label: 'Wird geladen …' });
   const me = S.profile?.name;
   const p = S.portfolio;
   const own = p ? (p.rank ? `Dein Rang: <b>${int(p.rank.rank)}</b> von ${int(p.rank.of)}` : `Noch nicht in der Wertung: mind. ${int(p.minTradesRanked)} Trades (du: ${int(p.trades)}).`) : '';
@@ -217,7 +218,7 @@ function achHtml() {
   const open = (l) => l.filter((a) => !a.unlocked);
   return `${certsHtml()}
     <section class="pg-ach-sec"><h3 class="h4 ach-group-h">Freigeschaltet <span class="muted small">${int(got.length)} von ${int(list.length)} · bleiben über alle Saisons erhalten</span></h3>
-      ${got.length ? `<div class="ach-grid">${got.map(card).join('')}</div>` : '<p class="muted small pg-none">Noch kein Erfolg – der erste kommt mit deinem ersten Trade.</p>'}</section>
+      ${got.length ? `<div class="ach-grid">${got.map(card).join('')}</div>` : emptyArt('medal', 'Noch kein Erfolg – der erste kommt mit deinem ersten Trade.', { size: 'sm', cls: 'pg-none' })}</section>
     <section class="pg-ach-sec"><h3 class="h4 ach-group-h">Noch offen <span class="muted small">${int(list.length - got.length)}</span></h3>
       ${groups.map(([lbl, l], i) => { const o = open(l); return o.length ? `<details class="tm-fold pg-ach-fold"${!got.length && i === 0 ? ' open' : ''}><summary>${esc(lbl)} <small class="muted">${int(l.length - o.length)} / ${int(l.length)} geschafft</small></summary><div class="tm-fold-b"><ul class="pg-ach-list">${o.map(row).join('')}</ul></div></details>` : ''; }).join('')}</section>`;
 }

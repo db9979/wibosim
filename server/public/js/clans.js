@@ -10,6 +10,8 @@ import { chronicleHtml, fundLettersHtml } from './playerai.js';
 import { ppAttrs, ppRowHtml, fetchPlayers, forgetPlayers, fieldError } from './playerpick.js';
 import { emblem, symbolIcon, loadClanMarks } from './clanmark.js';
 import { EMB_SHAPES, EMB_PATTERNS, EMB_COLORS, EMB_SYMBOLS, EMB_BORDERS, fieldOk, symbolOk, fixEmblem, emblemKey, defaultEmblem, colorHex } from './art/emblem.js';
+import { skelHtml } from './skel.js';   // Platzhalter beim Laden
+import { emptyArt } from './art.js';
 
 let navigate = () => {};
 let query = '';
@@ -274,7 +276,7 @@ function rankingHtml() {
   const { shown, btn } = capped(r, 'rank');
   return `<div class="card"><h2 class="card-h"><span class="ch-t">Clan-Rangliste</span>${r.length ? ` <span class="muted small">${int(r.length)} gewertet</span>` : ''}</h2><div class="body flush">${r.length ? `<table class="cl-rank"><thead><tr><th class="num">#</th><th>Clan</th><th class="num">Ø Rendite</th><th class="num">Gewertet</th><th class="num">NAV</th></tr></thead><tbody>
     ${shown.map((c) => `<tr class="${S.clan?.club?.id === c.id ? 'me' : ''}"><td class="num">${int(c.rank)}</td><td><button type="button" class="plink emb-link" data-act="clanShow" data-id="${esc(c.id)}">${emblem(c.emblem, { size: 24, seed: c.id })}<span>[${esc(c.tag)}] ${esc(c.name)}</span></button></td><td class="num" data-l="Ø">${chg(c.returnPct)}</td><td class="num" data-l="Gewertet">${int(c.ranked)} / ${int(c.members)}</td><td class="num" data-l="NAV">${c.nav ? num(c.nav) : '–'}</td></tr>`).join('')}</tbody></table>${btn}`
-    : `<p class="muted pad cl-none">Noch kein Clan in der Wertung – Mitglieder brauchen mind. ${int(S.clans?.minTrades ?? 5)} Trades.</p>`}</div></div>`;
+    : emptyArt('clan', `Noch kein Clan in der Wertung – Mitglieder brauchen mind. ${int(S.clans?.minTrades ?? 5)} Trades.`, { size: 'sm', cls: 'pad cl-none' })}</div></div>`;
 }
 
 function resultsHtml() {
@@ -363,7 +365,7 @@ function render() {
   const d = S.clan;
   let main;
   if (!loggedIn()) main = '<div class="card"><div class="body"><p>Bitte <button type="button" class="linkish" data-act="login">anmelden</button>, um einen Clan zu gründen oder beizutreten. Rangliste und Suche siehst du unten.</p></div></div>';
-  else if (!d) main = '<p class="muted pad">Lade …</p>';
+  else if (!d) main = skelHtml('cards', { n: 2, label: 'Dein Clan wird geladen …' });
   else if (!d.club) main = `${invitesHtml(d.invites)}${createHtml()}${holdingsHtml(d.holdings)}`;
   else main = invitesHtml(d.invites);
   patch($('#clHead'), headHtml(d));

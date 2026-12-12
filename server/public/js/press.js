@@ -1,7 +1,7 @@
 // Presse: Meldungstexte zu Firmenmeldungen (nachgereicht) und die Börsenzeitung „Die Schlussglocke“ mit Archiv –
 // Abendausgabe nach Handelsschluss sowie Wochenend-, Sonntags-, Feiertags- und Morgenausgabe mit eigenen Rubriken.
 // Texte vom Sprachmodell tragen ein kleines „KI“-Kürzel; ohne Modell erscheinen die aus Spieldaten gesetzten Vorlagen.
-import { art } from './art.js';
+import { emptyArt } from './art.js';
 import { S, changed, loggedIn } from './state.js';
 import { request, on } from './net.js';
 import { toast } from './ui.js';
@@ -15,6 +15,9 @@ import { npcPressNewsHtml } from './npcpress.js';   // Ad-hoc- und Pressemitteil
 import { callNewsBtn } from './npcdesk.js';   // Telefonkonferenz zu den Quartalszahlen
 import { rateHtml } from './textrate.js';   // Daumen an Offline-Texten (Aufmacher, Markt, Kommentar, Firmen der Woche)
 import { illHtml, articlePlan } from './art/ill.js';   // Illustrationen der Titelseite
+import { sceneLabel } from './art/index.js';   // Bildunterschriften
+import { cartoon, cartoonMotif } from './art/cartoon.js';   // Karikatur zum Kommentar
+import { skelHtml } from './skel.js';   // Platzhalter beim Laden
 
 const KI_TITLE = 'Von einem Sprachmodell formuliert – alle Fakten und Zahlen stammen aus dem Spiel';
 /** Fließtext: escapen, „WIBO-10“ nicht am Bindestrich umbrechen */
@@ -46,18 +49,54 @@ export async function loadPaper(id = wantId) {
   rerender();
 }
 
-const mv = (x) => `<span class="${dirCls(x)}"><span aria-hidden="true">${arrow(x)}</span> ${pct(x)}</span>`;
+const mv = (x) => `<span class="${dirCls(x)}"><span aria-hidden="true">${arrow(x)}</span> ${pct(x)}</span>`;
 
-function moverRows(list, empty) {
-  if (!list?.length) return `<li class="muted small">${esc(empty)}</li>`;
-  return list.map((m) => `<li><button type="button" class="pr-mv" data-act="sym" data-sym="${esc(m.symbol)}" title="${esc(m.name)}" aria-label="${esc(m.name)} öffnen">${logo(m.symbol, { size: 22 })}<span class="pr-mv-n">${esc(m.name)}</span><span class="pr-mv-p num">${num(m.last)} €</span><span class="pr-mv-c num">${mv(m.change)}</span></button></li>`).join('');
+// ---------------------------------------------------------------- Bausteine des Zeitungslayouts
+/** Rubrik-Überschrift über die ganze Breite (Linie links und rechts) */
+const rubrik = (t) => `<h3 class="pr-rubrik"><span>${esc(t)}</span></h3>`;
+/** Bildunterschrift aus der Bildbeschreibung (ohne „Illustration:“), dazu die Quelle */
+function caption(plan) {
+  const d = sceneLabel(plan).replace(/^Illustration:\s*/, '');
+  return `<figcaption class="zt-cap"><span>${esc(d.charAt(0).toUpperCase() + d.slice(1))}</span> <span class="zt-cap-src">Illustration: Redaktion</span></figcaption>`;
+}
+const fig = (plan, cls) => `<figure class="zt-fig">${illHtml(plan, { cls })}${caption(plan)}</figure>`;
+
+/** Kurstabelle (Gewinner, Verlierer): Logo und Name als Knopf zur Aktie, Kurs, Veränderung */
+function kursTable(title, ic, list, empty) {
+  const rows = list?.length ? list.map((m) => `<tr><th scope="row"><button type="button" class="pr-mv" data-act="sym" data-sym="${esc(m.symbol)}" title="${esc(m.name)}" aria-label="${esc(m.name)} öffnen">${logo(m.symbol, { size: 20 })}<span class="pr-mv-n">${esc(m.name)}</span></button></th><td class="num">${num(m.last)}</td><td class="num">${mv(m.change)}</td></tr>`).join('')
+    : `<tr><td colspan="3" class="muted small pr-kt-none">${esc(empty)}</td></tr>`;
+  return `<section class="pr-kt"><h4 class="pr-sub">${icon(ic, { size: 15 })} ${esc(title)}</h4><table class="pr-tbl pr-kt-t"><thead><tr><th scope="col">Wert</th><th scope="col" class="num">Kurs €</th><th scope="col" class="num">Veränd.</th></tr></thead><tbody>${rows}</tbody></table></section>`;
+}
+const moverTables = (mv2, ml = {}, empty = ['Keine Gewinner.', 'Keine Verlierer.']) => `<div class="pr-movers">${kursTable(ml.up ?? 'Gewinner', 'chart-up', mv2?.up, empty[0])}${kursTable(ml.down ?? 'Verlierer', 'chart-down', mv2?.down, empty[1])}</div>`;
+
+/** Marktbreite als Balken mit Zahlen */
+function breadthHtml(br) {
+  if (!br) return '';
+  const tot = Math.max(1, br.up + br.down + br.flat);
+  return `<div class="pr-breadth" role="img" aria-label="${int(br.up)} Werte gestiegen, ${int(br.down)} gefallen, ${int(br.flat)} unverändert">
+      <i class="up" style="flex:${br.up / tot}"></i><i class="flat" style="flex:${br.flat / tot}"></i><i class="down" style="flex:${br.down / tot}"></i></div>
+    <p class="pr-breadth-l small"><span class="up">${int(br.up)} im Plus</span><span class="muted">${int(br.flat)} unverändert</span><span class="down">${int(br.down)} im Minus</span></p>`;
+}
+
+/** Infokasten mit Überschrift (Zahlen, Termine, Hintergrund) */
+const infoBox = (title, body, { cls = '', ic = 'info' } = {}) => (body ? `<aside class="pr-box ${cls}" aria-label="${esc(title)}"><p class="pr-box-h">${icon(ic, { size: 14 })} ${esc(title)}</p>${body}</aside>` : '');
+
+/** Kommentar mit Karikatur (art/cartoon.js): Motiv aus Kommentar, Zinsen, Politik und Indexlage */
+function commentHtml(x) {
+  const c = x.comment;
+  if (!c) return '';
+  const toon = cartoon({ seed: x.id, motif: cartoonMotif(x), rate: x.macro?.rate ?? S.market?.macro?.rate });
+  return `<aside class="pr-comment pr-cmt" aria-label="Kommentar">
+    <figure class="pr-toon">${toon.svg}<figcaption>${esc(toon.caption)}</figcaption></figure>
+    <div class="pr-cmt-t"><p class="pr-kicker">Kommentar der Redaktion</p><h3 class="pr-h">${esc(c.title)}</h3><p class="pr-txt pr-drop">${txt(c.text)} ${kiTag(c.by)}${rateHtml(c)}</p>${c.autor ? `<p class="pr-by small muted">${esc(c.autor)}</p>` : ''}</div>
+  </aside>`;
 }
 
 // Artikel, die schon auf der Titelseite stehen (je Zeichnen neu), erscheinen nicht noch einmal in den Spalten
 let onFront = new Set();
-function article(a, { cls = '', h = 'h3' } = {}) {
+function article(a, { cls = '', h = 'h4', drop = false } = {}) {
   if (!a || onFront.has(a)) return '';
-  return `<article class="pr-art ${cls}"><${h} class="pr-h">${esc(a.title)}</${h}><p class="pr-txt">${txt(a.text)} ${kiTag(a.by)}${rateHtml(a)}</p></article>`;
+  return `<article class="pr-art ${cls}">${a.kicker ? `<p class="pr-kicker">${esc(a.kicker)}</p>` : ''}<${h} class="pr-h">${esc(a.title)}</${h}><p class="pr-txt${drop ? ' pr-drop' : ''}">${txt(a.text)} ${kiTag(a.by)}${rateHtml(a)}</p></article>`;
 }
 
 const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
@@ -87,6 +126,21 @@ export function standLbl(x) {
   return t ? `Stand: ${d}, ${t} Uhr` : `Stand: ${d}`;
 }
 
+// ---------------------------------------------------------------- Zeitungskopf
+/** Glocke als Signet im Kopf (eigene Zeichnung, Federstrich) */
+const BELL = `<svg class="zk-bell" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path d="M24 5v4" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M24 9c-8 0-12 6-12 14v7l-4 5h32l-4-5v-7c0-8-4-14-12-14z" fill="var(--zk-bell, #d4a23a)" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M17 22c0-4 2-7 5-8" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="2" stroke-linecap="round"/><path d="M19 39a5 5 0 0 0 10 0" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M5 18c-1 3-1 6 0 9M43 18c1 3 1 6 0 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".55"/></svg>`;
+function mastHtml(x, edition) {
+  const ix = x.index ?? {};
+  const ixl = x.indexLabel ?? 'WIBO-10';
+  const ed = `<span class="pr-ed pr-k-${esc(x.kind ?? 'abend')}">${esc(edition)}</span>`;
+  return `<header class="pr-mast zk">
+      <div class="zk-ear zk-ear-l"><span class="zk-ear-k">Nr. ${int(x.nr)}</span>${ed}<span class="zk-ear-s">${x.season ? `Saison ${int(x.season)}` : ''}</span></div>
+      <div class="zk-title">${BELL}<div class="pr-mast-t"><h2 class="pr-name" tabindex="-1">${esc(x.name)}</h2><p class="pr-claim">${esc(x.claim ?? paper.claim)}</p></div></div>
+      <div class="zk-ear zk-ear-r"><span class="zk-ear-k">${esc(ixl)}</span><b class="num">${num(ix.value)}</b><span class="zk-ear-c">${mv(ix.change ?? 0)}</span></div>
+      <p class="pr-line"><span>${esc(standLbl(x))}</span><span>Wiborg</span><span>Unabhängig und überparteilich</span><span class="pr-line-ix">${esc(ixl)} <b class="num">${num(ix.value)}</b> ${mv(ix.change ?? 0)}</span></p>
+    </header>`;
+}
+
 // ---------------------------------------------------------------- Titelseite: Aufmacher mit großem Bild, Nebengeschichten mit kleinen
 const FRONT_CAT = { politics: 'politik', events: 'krise', players: 'sport', pop: 'proteste', budget: 'politik', feature: 'firmen', weekend: 'boerse', week: 'boerse', next: 'boerse' };
 const FRONT_KEYS = ['politics', 'events', 'players', 'pop', 'budget', 'feature', 'weekend'];
@@ -97,106 +151,96 @@ function frontHtml(x) {
   const lead = x.lead;
   const mood = clampMood((x.index?.change ?? 0) / 1.5);
   const leadPic = articlePlan(lead, { seed: `${x.id}|lead`, category: lead.symbol ? 'firmen' : 'boerse', mood, w: 640, h: 300 });
-  const secs = FRONT_KEYS.filter((k) => x[k]?.title && x[k]?.text).slice(0, 3);
+  const secs = FRONT_KEYS.filter((k) => x[k]?.title && x[k]?.text).slice(0, 2);
   for (const k of secs) onFront.add(x[k]);
   const sec = (k) => {
     const a = x[k];
     const pic = articlePlan(a, { seed: `${x.id}|${k}`, category: FRONT_CAT[k] ?? 'generic', mood: k === 'events' || k === 'pop' ? Math.min(0, mood) : mood * 0.5 });
-    return `<article class="pr-art zt-sec">${illHtml(pic, { cls: 'zt-pic' })}<div class="zt-sec-t">${a.kicker ? `<p class="pr-kicker">${esc(a.kicker)}</p>` : ''}<h3 class="pr-h">${esc(a.title)}</h3><p class="pr-txt">${txt(a.text)} ${kiTag(a.by)}${rateHtml(a)}</p></div></article>`;
+    return `<article class="pr-art zt-sec">${fig(pic, 'zt-pic')}<div class="zt-sec-t">${a.kicker ? `<p class="pr-kicker">${esc(a.kicker)}</p>` : ''}<h3 class="pr-h">${esc(a.title)}</h3><p class="pr-txt">${txt(a.text)} ${kiTag(a.by)}${rateHtml(a)}</p></div></article>`;
   };
   return `<div class="zt-front${secs.length ? '' : ' zt-solo'}">
     <section class="pr-lead zt-lead" aria-label="Aufmacher">
-      ${illHtml(leadPic, { cls: 'zt-hero' })}
-      <div class="zt-lead-b">${lead.symbol ? `<button type="button" class="pr-lead-logo" data-act="sym" data-sym="${esc(lead.symbol)}" aria-label="${esc(lead.kicker)} öffnen">${logo(lead.symbol, { size: 56 })}</button>` : ''}
-      <div><p class="pr-kicker">${esc(lead.kicker)}</p><h3 class="pr-lead-h">${esc(lead.title)}</h3><p class="pr-lead-t">${txt(lead.text)} ${kiTag(lead.by)}${rateHtml(lead)}</p></div></div>
+      <div class="zt-lead-h">${lead.symbol ? `<button type="button" class="pr-lead-logo" data-act="sym" data-sym="${esc(lead.symbol)}" aria-label="${esc(lead.kicker)} öffnen">${logo(lead.symbol, { size: 48 })}</button>` : ''}
+        <div><p class="pr-kicker">${esc(lead.kicker)}</p><h3 class="pr-lead-h">${esc(lead.title)}</h3></div></div>
+      ${fig(leadPic, 'zt-hero')}
+      <p class="pr-lead-t pr-drop">${txt(lead.text)} ${kiTag(lead.by)}${rateHtml(lead)}</p>
     </section>
     ${secs.length ? `<div class="zt-secs" aria-label="Weitere Geschichten">${secs.map(sec).join('')}</div>` : ''}
   </div>`;
+}
+
+/** Archiv: kleine Titelblätter der letzten Ausgaben */
+function archiveHtml(x) {
+  const list = paper.archive ?? [];
+  if (!list.length) return '';
+  return `<nav class="pr-archive" aria-label="Archiv der Börsenzeitung">${rubrik('Archiv')}<ul>${list.map((a) => `<li><button type="button" class="pr-arch${a.id === x.id ? ' on' : ''}" data-act="paperIssue" data-id="${esc(a.id)}"${a.id === x.id ? ' aria-current="true"' : ''}>
+      <span class="pr-arch-m" aria-hidden="true">Die Schlussglocke</span>
+      <span class="pr-arch-nr">Nr. ${int(a.nr)} <span class="pr-arch-k pr-k-${esc(a.kind ?? 'abend')}">${esc(KIND_SHORT[a.kind] ?? a.edition ?? 'Abend')}</span></span><span class="pr-arch-d">${esc(isDaily(a) ? dayLbl(a.day, { wd: true }) : dateLbl(a.date, a.day))}</span><span class="pr-arch-h">${esc(a.headline)}</span></button></li>`).join('')}</ul></nav>`;
 }
 
 /** Die Zeitungsseite (HTML) – für den Reiter „Zeitung“ unter Nachrichten */
 export function paperHtml() {
   if (!paper) {
     if (!loading) loadPaper();
-    return `<div class="pr-paper pr-loading" aria-busy="true"><div class="pr-mast">${art('paper', { cls: 'pr-mast-art' })}<div><p class="pr-name">Die Schlussglocke</p><p class="pr-claim">Die Ausgabe wird geholt …</p></div></div></div>`;
+    return `<div class="pr-paper pr-loading">${skelHtml('paper', { label: 'Die Ausgabe der Schlussglocke wird geholt …' })}</div>`;
   }
   const x = paper.issue;
   if (!x) {
-    return `<div class="pr-paper"><div class="pr-mast">${art('paper', { cls: 'pr-mast-art' })}<div><p class="pr-name">${esc(paper.name)}</p><p class="pr-claim">${esc(paper.claim)}</p></div></div>
-      <p class="muted pr-off">${paper.enabled ? 'Die erste Ausgabe erscheint nach dem nächsten Handelsschluss.' : 'Die Börsenzeitung ist zurzeit abgeschaltet.'}</p></div>`;
+    return `<div class="pr-paper"><header class="pr-mast zk zk-solo"><div class="zk-title">${BELL}<div class="pr-mast-t"><h2 class="pr-name" tabindex="-1">${esc(paper.name)}</h2><p class="pr-claim">${esc(paper.claim)}</p></div></div></header>
+      ${emptyArt('paper', paper.enabled ? 'Die erste Ausgabe erscheint nach dem nächsten Handelsschluss – mit Aufmacher, Marktbericht, Kurstabellen und Kommentar.' : 'Die Börsenzeitung ist zurzeit abgeschaltet.', { title: paper.enabled ? 'Noch keine Ausgabe' : 'Keine Ausgabe' })}</div>`;
   }
   const latest = paper.archive?.[0]?.id === x.id;
   const edition = editionLbl(x);
-  const lead = x.lead;
-  const ix = x.index ?? {};
-  const br = x.breadth ?? { up: 0, down: 0, flat: 0 };
-  const tot = Math.max(1, br.up + br.down + br.flat);
-  const archive = (paper.archive ?? []).map((a) => `<li><button type="button" class="pr-arch${a.id === x.id ? ' on' : ''}" data-act="paperIssue" data-id="${esc(a.id)}"${a.id === x.id ? ' aria-current="true"' : ''}>
-      <span class="pr-arch-nr">Nr. ${int(a.nr)} <span class="pr-arch-k pr-k-${esc(a.kind ?? 'abend')}">${esc(KIND_SHORT[a.kind] ?? a.edition ?? 'Abend')}</span></span><span class="pr-arch-d">${esc(isDaily(a) ? dayLbl(a.day, { wd: true }) : dateLbl(a.date, a.day))}</span><span class="pr-arch-h">${esc(a.headline)}</span></button></li>`).join('');
-  const head = `<header class="pr-mast">
-      ${art('paper', { cls: 'pr-mast-art' })}
-      <div class="pr-mast-t"><h2 class="pr-name" tabindex="-1">${esc(x.name)}</h2><p class="pr-claim">${esc(x.claim ?? paper.claim)}</p></div>
-      <p class="pr-line"><span>Nr. ${int(x.nr)}</span><span class="pr-ed pr-k-${esc(x.kind ?? 'abend')}">${esc(edition)}</span><span>${esc(standLbl(x))}</span><span class="pr-line-ix">${esc(x.indexLabel ?? 'WIBO-10')} <b class="num">${num(ix.value)}</b> ${mv(ix.change ?? 0)}</span></p>
-    </header>
+  const head = `${mastHtml(x, edition)}
     ${latest ? '' : `<p class="pr-old">${icon('archive', { size: 14 })} Ältere Ausgabe aus dem Archiv · <button type="button" class="linkish" data-act="paperIssue" data-id="">Zur neuesten Ausgabe</button></p>`}
     ${frontHtml(x)}`;
   const foot = `<footer class="pr-foot small muted">Alle Zahlen stammen aus dem Spiel und gelten nur in Wiborien – keine Anlageberatung.${x.by === 'ki' ? ' Mit „KI“ markierte Texte hat ein Sprachmodell aus diesen Daten formuliert.' : ''} Erschienen ${esc(when(x.ts))}.</footer>
-    ${archive ? `<nav class="pr-archive" aria-label="Archiv der Börsenzeitung"><h3 class="pr-sub">Archiv</h3><ul>${archive}</ul></nav>` : ''}`;
+    ${archiveHtml(x)}`;
   if (!isDaily(x)) return `<div class="pr-paper pr-ed-${esc(x.kind)}${x.by === 'ki' ? ' pr-has-ki' : ''}">${head}${specialBody(x)}${foot}</div>`;
+  const m = x.macro;
+  const numbers = [
+    x.index ? `<div><dt>${esc(x.indexLabel ?? 'WIBO-10')}</dt><dd class="num">${num(x.index.value)} <small>${mv(x.index.change ?? 0)}</small></dd></div>` : '',
+    x.sectors?.length === 2 ? `<div><dt>Stärkste Branche</dt><dd>${esc(x.sectors[0].name)} <small>${mv(x.sectors[0].change)}</small></dd></div><div><dt>Schwächste Branche</dt><dd>${esc(x.sectors[1].name)} <small>${mv(x.sectors[1].change)}</small></dd></div>` : '',
+    m ? `<div><dt>Leitzins</dt><dd class="num">${num(m.rate)} %</dd></div><div><dt>Inflation</dt><dd class="num">${num(m.inflation, 1)} %</dd></div><div><dt>Wachstum</dt><dd class="num">${num(m.gdp, 1)} %</dd></div><div><dt>Arbeitslose</dt><dd class="num">${num(m.unemployment, 1)} %</dd></div>` : '',
+  ].join('');
+  const briefs = `<section class="pr-art pr-briefs"><h4 class="pr-h">Aus den Unternehmen</h4>${briefList(x.briefs, 'Keine Unternehmensmeldungen seit der letzten Ausgabe.')}</section>`;
+  const flow = [briefs, article(x.politics, { cls: 'pr-pol' }), article(x.players, { cls: 'pr-players' }), article(x.events, { cls: 'pr-evt' }), article(x.pop, { cls: 'pr-pop' }), article(x.budget, { cls: 'pr-budget' })].join('');
   return `<div class="pr-paper${x.by === 'ki' ? ' pr-has-ki' : ''}">
     ${head}
-    <div class="pr-grid">
-      <div class="pr-col">
-        ${article(x.market, { cls: 'pr-market' })}
-        <div class="pr-breadth" role="img" aria-label="${int(br.up)} Werte gestiegen, ${int(br.down)} gefallen, ${int(br.flat)} unverändert">
-          <i class="up" style="flex:${br.up / tot}"></i><i class="flat" style="flex:${br.flat / tot}"></i><i class="down" style="flex:${br.down / tot}"></i></div>
-        <p class="pr-breadth-l small"><span class="up">${int(br.up)} im Plus</span><span class="muted">${int(br.flat)} unverändert</span><span class="down">${int(br.down)} im Minus</span></p>
-        <div class="pr-movers">
-          <section><h4 class="pr-sub">${icon('chart-up', { size: 15 })} Gewinner</h4><ul>${moverRows(x.movers?.up, 'Keine Gewinner an diesem Tag.')}</ul></section>
-          <section><h4 class="pr-sub">${icon('chart-down', { size: 15 })} Verlierer</h4><ul>${moverRows(x.movers?.down, 'Keine Verlierer an diesem Tag.')}</ul></section>
-        </div>
-        ${x.sectors?.length === 2 ? `<p class="pr-sec small">Stärkste Branche: <b>${esc(x.sectors[0].name)}</b> ${mv(x.sectors[0].change)} · Schwächste: <b>${esc(x.sectors[1].name)}</b> ${mv(x.sectors[1].change)}</p>` : ''}
-      </div>
-      <div class="pr-col">
-        <section class="pr-art pr-briefs"><h3 class="pr-h">Aus den Unternehmen</h3>
-          ${x.briefs?.length ? `<ul>${x.briefs.map((b) => `<li class="${b.s > 0 ? 'pos' : b.s < 0 ? 'neg' : ''}"><button type="button" class="pr-brief" data-act="sym" data-sym="${esc(b.symbol)}">${logo(b.symbol, { size: 20 })}<span>${esc(b.title)}</span></button></li>`).join('')}</ul>`
-            : '<p class="muted small">Keine Unternehmensmeldungen seit der letzten Ausgabe.</p>'}
-        </section>
-        ${article(x.politics, { cls: 'pr-pol' })}
-        ${x.players ? article(x.players, { cls: 'pr-players' }) : ''}
-        ${x.events ? article(x.events, { cls: 'pr-evt' }) : ''}
-        ${x.pop ? article(x.pop, { cls: 'pr-pop' }) : ''}
-        ${x.budget ? article(x.budget, { cls: 'pr-budget' }) : ''}
-        ${x.macro ? `<dl class="pr-macro"><div><dt>Leitzins</dt><dd class="num">${num(x.macro.rate)} %</dd></div><div><dt>Inflation</dt><dd class="num">${num(x.macro.inflation, 1)} %</dd></div><div><dt>Wachstum</dt><dd class="num">${num(x.macro.gdp, 1)} %</dd></div><div><dt>Arbeitslose</dt><dd class="num">${num(x.macro.unemployment, 1)} %</dd></div></dl>` : ''}
-      </div>
+    ${rubrik('Börse und Märkte')}
+    <div class="pr-grid pr-g3">
+      <div class="pr-col">${article(x.market, { cls: 'pr-market', drop: true })}${breadthHtml(x.breadth ?? { up: 0, down: 0, flat: 0 })}</div>
+      <div class="pr-col">${moverTables(x.movers, {}, ['Keine Gewinner an diesem Tag.', 'Keine Verlierer an diesem Tag.'])}</div>
+      <div class="pr-col">${infoBox('Markt in Zahlen', numbers ? `<dl class="pr-macro">${numbers}</dl>` : '', { ic: 'bars' })}</div>
     </div>
+    ${rubrik('Wirtschaft und Politik')}
+    <div class="pr-flow">${flow}</div>
+    ${commentHtml(x)}
     ${lettersSectionHtml(x)}
-    <aside class="pr-comment" aria-label="Kommentar"><p class="pr-kicker">Kommentar der Redaktion</p><h3 class="pr-h">${esc(x.comment.title)}</h3><p class="pr-txt">${txt(x.comment.text)} ${kiTag(x.comment.by)}${rateHtml(x.comment)}</p>${x.comment.autor ? `<p class="pr-by small muted">${esc(x.comment.autor)}</p>` : ''}</aside>
     ${foot}
   </div>`;
 }
 
-/** Kurzmeldungen (Firmen mit Logo, übrige Meldungen als Text) */
+/** Kurzmeldungen (Firmen mit Logo, übrige Meldungen als Text); leer: kleiner illustrierter Hinweis */
 function briefList(list, empty) {
-  if (!list?.length) return `<p class="muted small">${esc(empty)}</p>`;
+  if (!list?.length) return emptyArt('news', esc(empty), { size: 'sm' });
   return `<ul>${list.map((b) => `<li class="${b.s > 0 ? 'pos' : b.s < 0 ? 'neg' : ''}">${b.symbol
     ? `<button type="button" class="pr-brief" data-act="sym" data-sym="${esc(b.symbol)}">${logo(b.symbol, { size: 20 })}<span>${esc(b.title)}</span></button>`
     : `<span class="pr-brief pr-brief-t">${icon('news', { size: 16 })}<span>${esc(b.title)}</span></span>`}</li>`).join('')}</ul>`;
 }
 
-/** Termine (Ausblick der Wochenend-, Sonntags-, Feiertags- und Morgenausgabe) */
+/** Termine (Ausblick der Wochenend-, Sonntags-, Feiertags- und Morgenausgabe) als Infokasten */
 function agendaHtml(a, empty = 'Keine besonderen Termine im Kalender.') {
   if (!a) return '';
-  return `<section class="pr-art pr-agenda"><h3 class="pr-h">${esc(a.title ?? 'Termine')}</h3>
-    ${a.items?.length ? `<ul>${a.items.map((i) => `<li><span class="pr-ag-w">${esc(i.when ?? '')}</span><span class="pr-ag-t">${esc(i.title)}${i.detail ? ` <small class="muted">${esc(i.detail)}</small>` : ''}</span></li>`).join('')}</ul>`
-      : `<p class="muted small">${esc(empty)}</p>`}</section>`;
+  return infoBox(a.title ?? 'Termine', a.items?.length ? `<ul class="pr-agenda">${a.items.map((i) => `<li><span class="pr-ag-w">${esc(i.when ?? '')}</span><span class="pr-ag-t">${esc(i.title)}${i.detail ? ` <small class="muted">${esc(i.detail)}</small>` : ''}</span></li>`).join('')}</ul>`
+    : `<p class="muted small">${esc(empty)}</p>`, { cls: 'pr-box-agenda', ic: 'calendar' });
 }
 
-/** Tabelle mit Stand und Veränderung (Indizes im Wochenvergleich, Rohstoffe und WiboCoin) */
+/** Kurstabelle mit Stand und Veränderung (Indizes im Wochenvergleich, Rohstoffe und WiboCoin) */
 function valueTable(title, rows, col, { link = false } = {}) {
   if (!rows?.length) return '';
-  return `<section class="pr-art pr-vals"><h3 class="pr-h">${esc(title)}</h3><table class="pr-tbl"><thead><tr><th scope="col">Wert</th><th scope="col" class="num">Stand</th><th scope="col" class="num">${esc(col)}</th></tr></thead><tbody>
-    ${rows.map((r) => `<tr><th scope="row">${link && r.symbol ? `<button type="button" class="linkish" data-act="sym" data-sym="${esc(r.symbol)}">${esc(r.name)}</button>` : esc(r.name)}</th><td class="num">${num(r.value ?? r.last)}</td><td class="num">${mv(r.change ?? 0)}</td></tr>`).join('')}
+  return `<section class="pr-kt pr-vals"><h4 class="pr-sub">${icon('bars', { size: 15 })} ${esc(title)}</h4><table class="pr-tbl pr-kt-t"><thead><tr><th scope="col">Wert</th><th scope="col" class="num">Stand</th><th scope="col" class="num">${esc(col)}</th></tr></thead><tbody>
+    ${rows.map((r) => `<tr><th scope="row">${link && r.symbol ? `<button type="button" class="pr-mv" data-act="sym" data-sym="${esc(r.symbol)}">${logo(r.symbol, { size: 20 })}<span class="pr-mv-n">${esc(r.name)}</span></button>` : `<span class="pr-kt-n">${esc(r.name)}</span>`}</th><td class="num">${num(r.value ?? r.last)}</td><td class="num">${mv(r.change ?? 0)}</td></tr>`).join('')}
   </tbody></table></section>`;
 }
 
@@ -204,59 +248,51 @@ function valueTable(title, rows, col, { link = false } = {}) {
 const TOPIC_CLS = { wende: 'pos', abstieg: 'neg' };
 function firmenBody(x) {
   const stories = (x.storyKeys ?? []).map((k) => x[k]).filter(Boolean);
-  const story = (st) => `<article class="pr-art pr-fw-story ${st.pol > 0 ? 'pos' : st.pol < 0 ? 'neg' : TOPIC_CLS[st.topic] ?? ''}">
+  const story = (st, i) => `<article class="pr-art pr-fw-story ${st.pol > 0 ? 'pos' : st.pol < 0 ? 'neg' : TOPIC_CLS[st.topic] ?? ''}">
       ${st.cont ? `<span class="pr-fw-cont">${icon('repeat', { size: 12 })} Fortsetzung von letzter Woche${st.cont.weeks > 2 ? ` · Woche ${int(st.cont.weeks)}` : ''}</span>` : ''}
       <div class="pr-fw-head"><button type="button" class="pr-fw-logo" data-act="sym" data-sym="${esc(st.symbol)}" aria-label="${esc(st.name)} öffnen">${logo(st.symbol, { size: 32 })}</button>
-        <div><p class="pr-fw-topic">${esc(st.topicLabel)} · ${esc(st.name)}</p><h3 class="pr-h">${esc(st.title)}</h3></div></div>
-      <p class="pr-txt">${txt(st.text)} ${kiTag(st.by)}${rateHtml(st)}</p>
+        <div><p class="pr-fw-topic">${esc(st.topicLabel)} · ${esc(st.name)}</p><h4 class="pr-h">${esc(st.title)}</h4></div></div>
+      <p class="pr-txt${i === 0 ? ' pr-drop' : ''}">${txt(st.text)} ${kiTag(st.by)}${rateHtml(st)}</p>
       ${Number.isFinite(st.weekChange) ? `<p class="small muted">Aktie in der Woche ${mv(st.weekChange)}</p>` : ''}
     </article>`;
   const gr = x.grades;
-  const gRow = (r) => `<li><button type="button" class="linkish" data-act="sym" data-sym="${esc(r.symbol)}">${esc(r.name)}</button><span><b>Note ${int(r.grade)}</b> <small class="muted">${esc(r.label)}</small></span></li>`;
-  const grades = gr ? `<section class="pr-art"><h3 class="pr-h">Vorstandszeugnisse der Woche</h3><div class="pr-fw-grades"><div><h4 class="pr-sub">Beste Noten</h4><ul>${gr.best.map(gRow).join('')}</ul></div>${gr.worst.length ? `<div><h4 class="pr-sub">Schwächste Noten</h4><ul>${gr.worst.map(gRow).join('')}</ul></div>` : ''}</div></section>` : '';
-  const follow = x.follow?.length ? `<section class="pr-art pr-fw-follow"><h3 class="pr-h">Was wurde aus …?</h3><ul class="plain small">${x.follow.map((f) => `<li><button type="button" class="linkish" data-act="sym" data-sym="${esc(f.symbol)}">${esc(f.name)}</button> <span class="muted">(letzte Woche: ${esc(f.prevTitle)})</span> – ${esc(f.text)}</li>`).join('')}</ul></section>` : '';
-  return `${stories.length ? `<div class="pr-fw-grid">${stories.map(story).join('')}</div>` : '<p class="muted pr-off">Keine Firmengeschichten in dieser Woche.</p>'}
-    ${grades && follow ? `<div class="pr-grid"><div class="pr-col">${grades}</div><div class="pr-col">${follow}</div></div>` : grades || follow}
-    ${x.comment ? `<aside class="pr-comment" aria-label="Kommentar"><p class="pr-kicker">Kommentar der Redaktion</p><h3 class="pr-h">${esc(x.comment.title)}</h3><p class="pr-txt">${txt(x.comment.text)} ${kiTag(x.comment.by)}${rateHtml(x.comment)}</p>${x.comment.autor ? `<p class="pr-by small muted">${esc(x.comment.autor)}</p>` : ''}</aside>` : ''}`;
+  const gRow = (r) => `<tr><th scope="row"><button type="button" class="pr-mv" data-act="sym" data-sym="${esc(r.symbol)}">${logo(r.symbol, { size: 20 })}<span class="pr-mv-n">${esc(r.name)}</span></button></th><td class="num"><b>${int(r.grade)}</b></td><td class="small muted">${esc(r.label)}</td></tr>`;
+  const gTable = (t, ic, list) => `<section class="pr-kt"><h4 class="pr-sub">${icon(ic, { size: 15 })} ${esc(t)}</h4><table class="pr-tbl pr-kt-t"><thead><tr><th scope="col">Firma</th><th scope="col" class="num">Note</th><th scope="col">Urteil</th></tr></thead><tbody>${list.map(gRow).join('')}</tbody></table></section>`;
+  const grades = gr ? infoBox('Vorstandszeugnisse der Woche', `${gTable('Beste Noten', 'chart-up', gr.best)}${gr.worst.length ? gTable('Schwächste Noten', 'chart-down', gr.worst) : ''}`, { ic: 'medal' }) : '';
+  const follow = x.follow?.length ? infoBox('Was wurde aus …?', `<ul class="plain small pr-fw-follow">${x.follow.map((f) => `<li><button type="button" class="linkish" data-act="sym" data-sym="${esc(f.symbol)}">${esc(f.name)}</button> <span class="muted">(letzte Woche: ${esc(f.prevTitle)})</span> – ${esc(f.text)}</li>`).join('')}</ul>`, { ic: 'repeat' }) : '';
+  return `${rubrik('Geschichten aus den Unternehmen')}
+    ${stories.length ? `<div class="pr-fw-grid">${stories.map(story).join('')}</div>` : emptyArt('briefcase', 'In dieser Woche gab es keine größeren Firmengeschichten – Vorstände, Prognosen und Übernahmen blieben ruhig.', { title: 'Ruhige Woche', size: 'sm' })}
+    ${grades || follow ? `<div class="pr-grid">${grades ? `<div class="pr-col">${grades}</div>` : ''}${follow ? `<div class="pr-col">${follow}</div>` : ''}</div>` : ''}
+    ${commentHtml(x)}`;
 }
 
 /** Inhalt der Ausgaben nach Kalender: eigene Rubriken je Art */
 function specialBody(x) {
   if (x.kind === 'firmen') return firmenBody(x);
   const ml = x.moversLabel ?? {};
-  const movers = (x.movers?.up?.length || x.movers?.down?.length) ? `<div class="pr-movers">
-      <section><h4 class="pr-sub">${icon('chart-up', { size: 15 })} ${esc(ml.up ?? 'Gewinner')}</h4><ul>${moverRows(x.movers?.up, 'Keine Gewinner.')}</ul></section>
-      <section><h4 class="pr-sub">${icon('chart-down', { size: 15 })} ${esc(ml.down ?? 'Verlierer')}</h4><ul>${moverRows(x.movers?.down, 'Keine Verlierer.')}</ul></section>
-    </div>` : '';
-  // Branchen: bei vielen nur die drei stärksten und die drei schwächsten (sonst eine lange Zeile voller ±0,00 %)
+  const movers = (x.movers?.up?.length || x.movers?.down?.length) ? moverTables(x.movers, ml) : '';
+  // Branchen: bei vielen nur die drei stärksten und die drei schwächsten (sonst eine lange Liste voller ±0,00 %)
   const secs = [...(x.sectorList ?? [])].sort((a, b) => b.change - a.change);
-  const secItem = (s) => `<span class="pr-sec-i"><b>${esc(s.name)}</b> ${mv(s.change)}</span>`;
-  const sectors = secs.length > 6
-    ? `<p class="pr-sec small">Branchen im Wochenvergleich – vorn: ${secs.slice(0, 3).map(secItem).join(' · ')}; hinten: ${secs.slice(-3).reverse().map(secItem).join(' · ')}</p>`
-    : secs.length > 1 ? `<p class="pr-sec small">Branchen im Wochenvergleich: ${secs.map(secItem).join(' · ')}</p>` : '';
-  // Termine: in der Sonntags- und Morgenausgabe in die rechte Spalte (sonst ist die linke doppelt so lang)
-  const agendaRight = x.kind === 'sonntag' || x.kind === 'morgen';
-  const feature = x.feature && !onFront.has(x.feature) ? `<article class="pr-art pr-feature">${x.feature.symbol ? `<button type="button" class="pr-feat-logo" data-act="sym" data-sym="${esc(x.feature.symbol)}" aria-label="Aktie öffnen">${logo(x.feature.symbol, { size: 36 })}</button>` : ''}
-      <p class="pr-kicker">${esc(x.feature.kicker ?? 'Hintergrund')}</p><h3 class="pr-h">${esc(x.feature.title)}</h3><p class="pr-txt">${txt(x.feature.text)} ${kiTag(x.feature.by)}${rateHtml(x.feature)}</p></article>` : '';
+  const secRows = secs.length > 6 ? [...secs.slice(0, 3), ...secs.slice(-3)] : secs;
+  const sectors = secRows.length > 1 ? infoBox('Branchen im Wochenvergleich', `<dl class="pr-macro pr-secs">${secRows.map((s) => `<div><dt>${esc(s.name)}</dt><dd>${mv(s.change)}</dd></div>`).join('')}</dl>`, { ic: 'bars' }) : '';
+  const feature = x.feature && !onFront.has(x.feature) ? infoBox(x.feature.kicker ?? 'Hintergrund', `${x.feature.symbol ? `<button type="button" class="pr-feat-logo" data-act="sym" data-sym="${esc(x.feature.symbol)}" aria-label="Aktie öffnen">${logo(x.feature.symbol, { size: 36 })}</button>` : ''}
+      <h4 class="pr-h">${esc(x.feature.title)}</h4><p class="pr-txt">${txt(x.feature.text)} ${kiTag(x.feature.by)}${rateHtml(x.feature)}</p>`, { cls: 'pr-feature', ic: 'book' }) : '';
   // leer: in der Morgenausgabe entfällt die Rubrik (die „Meldungen der Nacht“ sagen es schon), sonst ein ganzer Satz
-  const briefs = x.briefs && (x.briefs.length || x.kind !== 'morgen') ? `<section class="pr-art pr-briefs"><h3 class="pr-h">${x.kind === 'morgen' ? 'Über Nacht' : 'Meldungen seit dem letzten Schluss'}</h3>${briefList(x.briefs, 'Seit dem letzten Börsenschluss gab es keine neuen Meldungen.')}</section>` : '';
-  return `<div class="pr-grid">
-      <div class="pr-col">
-        ${article(x.week, { cls: 'pr-market' })}${article(x.review, { cls: 'pr-market' })}${article(x.night, { cls: 'pr-market' })}${article(x.monday, { cls: 'pr-market' })}
-        ${valueTable(x.indicesTitle ?? 'Indizes', x.indices, ml.col ?? 'Woche')}
-        ${movers}${sectors}
-        ${valueTable('Rohstoffe und WiboCoin', x.assets, 'seit Schluss', { link: true })}
-        ${agendaRight ? '' : agendaHtml(x.agenda)}
-      </div>
-      <div class="pr-col">
-        ${briefs}
-        ${article(x.weekend, { cls: 'pr-weekend' })}
-        ${article(x.players, { cls: 'pr-players' })}${article(x.events, { cls: 'pr-evt' })}${article(x.politics, { cls: 'pr-pol' })}
-        ${feature}${article(x.next, { cls: 'pr-next' })}
-        ${agendaRight ? agendaHtml(x.agenda, x.kind === 'morgen' ? 'Heute stehen keine besonderen Termine an – der Blick richtet sich auf die Eröffnung.' : undefined) : ''}
-      </div>
+  const briefs = x.briefs && (x.briefs.length || x.kind !== 'morgen') ? `<section class="pr-art pr-briefs"><h4 class="pr-h">${x.kind === 'morgen' ? 'Über Nacht' : 'Meldungen seit dem letzten Schluss'}</h4>${briefList(x.briefs, 'Seit dem letzten Börsenschluss gab es keine neuen Meldungen.')}</section>` : '';
+  const main = [article(x.week, { cls: 'pr-market', drop: true }), article(x.review, { cls: 'pr-market', drop: true }), article(x.night, { cls: 'pr-market', drop: true }), article(x.monday, { cls: 'pr-market', drop: true })].join('');
+  const tables = `${valueTable(x.indicesTitle ?? 'Indizes', x.indices, ml.col ?? 'Woche')}${movers}${valueTable('Rohstoffe und WiboCoin', x.assets, 'seit Schluss', { link: true })}`;
+  const agenda = agendaHtml(x.agenda, x.kind === 'morgen' ? 'Heute stehen keine besonderen Termine an – der Blick richtet sich auf die Eröffnung.' : undefined);
+  const side = `${sectors}${breadthHtml(x.kind === 'feiertag' ? x.breadth : null)}${feature}`;
+  const flow = [briefs, article(x.weekend, { cls: 'pr-weekend' }), article(x.players, { cls: 'pr-players' }), article(x.events, { cls: 'pr-evt' }), article(x.politics, { cls: 'pr-pol' }), article(x.next, { cls: 'pr-next' })].join('');
+  const RUB = { wochenende: 'Die Woche an der Börse', sonntag: 'Vor der neuen Woche', feiertag: 'Börse und Märkte', morgen: 'Vor der Eröffnung' };
+  return `${rubrik(RUB[x.kind] ?? 'Börse und Märkte')}
+    <div class="pr-grid pr-g3 pr-geq${tables.trim() && side.trim() ? '' : ' pr-g2'}">
+      <div class="pr-col">${main}${agenda}</div>
+      ${tables.trim() ? `<div class="pr-col">${tables}</div>` : ''}
+      ${side.trim() ? `<div class="pr-col">${side}</div>` : ''}
     </div>
-    ${x.comment ? `<aside class="pr-comment" aria-label="Kommentar"><p class="pr-kicker">Kommentar der Redaktion</p><h3 class="pr-h">${esc(x.comment.title)}</h3><p class="pr-txt">${txt(x.comment.text)} ${kiTag(x.comment.by)}${rateHtml(x.comment)}</p>${x.comment.autor ? `<p class="pr-by small muted">${esc(x.comment.autor)}</p>` : ''}</aside>` : ''}`;
+    ${flow.trim() ? `${rubrik(x.kind === 'morgen' ? 'Meldungen' : 'Wirtschaft und Politik')}<div class="pr-flow">${flow}</div>` : ''}
+    ${commentHtml(x)}`;
 }
 
 /**
