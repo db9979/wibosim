@@ -24,17 +24,21 @@ export function cupArt(t, n, { cls = '', label = true } = {}) {
 }
 
 const pts = (x) => `${int(x)} P.`;
-const vsIdx = (e) => (Number.isFinite(e.indexPct) ? `<small class="muted block">Index ${pct(e.indexPct, 1)}</small>` : '');
 const paper = (x) => (x ? `<span title="${esc(x.name)}">${esc(x.symbol ?? x.name)}</span> <small class="${x.pnl >= 0 ? 'up' : 'down'}">${Number.isFinite(x.pct) ? pct(x.pct, 1) : ''}</small>` : '<span class="muted">–</span>');
 const firmCell = (f) => (f ? `${esc(f.name)}${f.rank ? ` <small class="muted">Platz ${int(f.rank)}/${int(f.of)}</small>` : ''}${f.miles ? ` <small class="muted">· ${int(f.miles)} Meilenst.</small>` : ''}` : '<span class="muted">–</span>');
 const leagueCell = (e) => (e.tier ? `${esc(e.tier)}${e.leagueChange && e.leagueChange !== 'Klassenerhalt' ? ` <small class="${e.leagueChange === 'Aufstieg' ? 'up' : 'down'}">${e.leagueChange === 'Aufstieg' ? '▲' : '▼'} ${esc(e.newTier ?? '')}</small>` : ''}` : '–');
 
 /** Bausteine „So kamen deine Punkte zustande“ */
-function partsHtml(parts, { total, raw, cap, capped, live = false } = {}) {
+function partsHtml(parts, { total, raw, cap, capped, live = false, foldZero = false } = {}) {
   const max = Math.max(10, ...parts.map((p) => p.pts));
-  return `<ul class="car-parts">${parts.map((p) => `<li class="${p.pts ? '' : 'zero'}"><span class="cp-ic">${icon(PART_ICON[p.id] ?? 'star', { size: 16 })}</span>
+  const li = (p) => `<li class="${p.pts ? '' : 'zero'}"><span class="cp-ic">${icon(PART_ICON[p.id] ?? 'star', { size: 16 })}</span>
       <span class="cp-l"><b>${esc(p.label)}</b><small class="muted">${esc(p.why)}</small></span>
-      <span class="cp-bar">${meter(Math.max(0, p.pts) / max, { label: `${p.label}: ${p.pts} Punkte`, cls: 'car-meter' })}</span><b class="cp-v${p.pts < 0 ? ' down' : ''}">${p.pts > 0 ? `+${int(p.pts)}` : p.pts < 0 ? `−${int(-p.pts)}` : '0'}</b></li>`).join('')}</ul>
+      <span class="cp-bar">${meter(Math.max(0, p.pts) / max, { label: `${p.label}: ${p.pts} Punkte`, cls: 'car-meter' })}</span><b class="cp-v${p.pts < 0 ? ' down' : ''}">${p.pts > 0 ? `+${int(p.pts)}` : p.pts < 0 ? `−${int(-p.pts)}` : '0'}</b></li>`;
+  // Reiter „Karriere“: Bausteine ohne Punkte zugeklappt unter der Liste
+  const zero = foldZero ? parts.filter((p) => !p.pts) : [];
+  const main = foldZero ? parts.filter((p) => p.pts) : parts;
+  return `${main.length ? `<ul class="car-parts">${main.map(li).join('')}</ul>` : '<p class="muted small car-none">Noch keine Punkte in dieser Saison.</p>'}
+    ${zero.length ? `<details class="tm-fold car-zero"><summary>Noch ohne Punkte <small class="muted">${esc(zero.map((p) => p.label).join(', '))}</small></summary><div class="tm-fold-b"><ul class="car-parts">${zero.map(li).join('')}</ul></div></details>` : ''}
     <p class="car-sum">${live ? 'Voraussichtlich' : 'Summe'} <b>${int(total)} Karrierepunkte</b>${capped ? ` <small class="muted">(${int(raw)} erreicht, je Saison höchstens ${int(cap)})</small>` : raw < 0 ? ` <small class="muted">(${int(raw)} erreicht, eine Saison zählt mindestens 0)</small>` : ''}</p>`;
 }
 
@@ -44,29 +48,37 @@ function ladderHtml(c) {
 }
 
 /** Regal mit Saison-Trophäen (neueste zuerst) */
-function shelfHtml(archive, max = 24) {
-  const list = archive.filter((e) => e.trophy).slice(0, max);
-  if (!list.length) return emptyArt('trophy', 'Noch keine Trophäe – nach dem ersten gewerteten Saisonende steht hier dein erster Pokal.', { size: 'sm' });
-  return `<ul class="car-shelf">${list.map((e) => `<li title="Saison ${int(e.n)}: ${esc(e.trophy.label)}">${cupArt(e.trophy, e.n)}<small>${esc(e.trophy.label)}</small></li>`).join('')}</ul>`;
+function shelfHtml(archive, max = 24, { more = '', line = false } = {}) {
+  const all = archive.filter((e) => e.trophy);
+  if (!all.length) return line ? '<p class="muted small car-none">Noch keine Trophäe – nach dem ersten gewerteten Saisonende steht hier dein erster Pokal.</p>' : emptyArt('trophy', 'Noch keine Trophäe – nach dem ersten gewerteten Saisonende steht hier dein erster Pokal.', { size: 'sm' });
+  const { shown, btn } = more ? capList(more, all, max) : { shown: all.slice(0, max), btn: '' };
+  return `<ul class="car-shelf">${shown.map((e) => `<li title="Saison ${int(e.n)}: ${esc(e.trophy.label)}">${cupArt(e.trophy, e.n)}<small>${esc(e.trophy.label)}</small></li>`).join('')}</ul>${btn}`;
 }
 
-/** Archiv aller eigenen Saisons (Tabelle, am Handy Karten); details: Bausteine je Saison aufklappbar */
-function archiveHtml(c, { details = null, limit = 40 } = {}) {
-  const rows = c.archive.slice(0, limit);
-  if (!rows.length) return '<p class="muted">Noch keine abgeschlossene Saison im Archiv.</p>';
-  const body = rows.map((e) => {
+// gekürzte Listen im Reiter „Karriere“ („Alle anzeigen“, .td-more): welche ganz offen sind
+const carOpen = new Set();
+function capList(k, list, n) {
+  const open = carOpen.has(k);
+  const shown = open || list.length <= n + 1 ? list : list.slice(0, n);
+  const btn = list.length > n + 1 ? `<button type="button" class="td-more" data-act="carMore" data-k="${esc(k)}" aria-expanded="${open}">${open ? 'Weniger anzeigen' : `Alle ${int(list.length)} anzeigen <span class="muted">(${int(list.length - shown.length)} weitere)</span>`}</button>` : '';
+  return { shown, btn };
+}
+
+/** Archiv als kompakte Zeilen (eine Zeile je Saison, Einzelheiten und Punkte aufklappbar) – ohne Querscrollen */
+function archiveRowsHtml(c, { details = null, limit = 40, more = '' } = {}) {
+  const all = c.archive.slice(0, limit);
+  if (!all.length) return '<p class="muted small car-none">Noch keine abgeschlossene Saison im Archiv.</p>';
+  const { shown, btn } = more ? capList(more, all, 5) : { shown: all, btn: '' };
+  const kv = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
+  const row = (e) => {
     const d = details?.[e.n];
-    return `<tr><td data-l="Saison"><b>${int(e.n)}</b>${e.est ? ' <small class="muted" title="Aus Altdaten nachgezogen">geschätzt</small>' : ''}</td>
-      <td class="num" data-l="Punkte"><b>${int(e.pts)}</b></td>
-      <td class="num" data-l="Platz">${e.rank ? `${int(e.rank)} / ${int(e.of)}` : '<span class="muted">–</span>'}</td>
-      <td data-l="Liga">${leagueCell(e)}</td>
-      <td class="num" data-l="Rendite">${chg(e.returnPct)}${vsIdx(e)}</td>
-      <td data-l="Bestes Papier">${paper(e.best)}</td><td data-l="Schlechtestes">${paper(e.worst)}</td>
-      <td data-l="Firma">${firmCell(e.firm)}</td>
-      <td data-l="Trophäe">${e.trophy ? `<span class="car-tr">${cupArt(e.trophy, e.n, { cls: 'car-cup-s', label: false })}<small>${esc(e.trophy.label)}</small></span>` : '<span class="muted">–</span>'}</td></tr>
-      ${d ? `<tr class="car-det"><td colspan="9"><details><summary>So kamen die ${int(e.pts)} Punkte zustande</summary>${partsHtml(d.parts, { total: e.pts, raw: d.raw, cap: S.career?.cap, capped: d.capped })}</details></td></tr>` : ''}`;
-  }).join('');
-  return `<div class="scroll-x"><table class="car-arch"><thead><tr><th>Saison</th><th class="num">Punkte</th><th class="num">Platz</th><th>Liga</th><th class="num">Rendite</th><th>Bestes Papier</th><th>Schlechtestes</th><th>Firma</th><th>Trophäe</th></tr></thead><tbody>${body}</tbody></table></div>
+    return `<li><details class="tm-fold car-ar"><summary><span class="car-ar-n">Saison ${int(e.n)}${e.est ? ' <small class="muted" title="Aus Altdaten nachgezogen">geschätzt</small>' : ''}</span>
+        <b class="car-ar-p">${int(e.pts)} P.</b><span class="car-ar-r">${e.rank ? `Platz ${int(e.rank)}/${int(e.of)}` : '–'}</span><span class="car-ar-l">${leagueCell(e)}</span>
+        <span class="car-ar-c">${chg(e.returnPct)}</span><span class="car-ar-t">${e.trophy ? cupArt(e.trophy, e.n, { cls: 'car-cup-s', label: false }) : ''}</span></summary>
+      <div class="tm-fold-b"><dl class="car-ar-d">${kv('Rendite', `${chg(e.returnPct)}${Number.isFinite(e.indexPct) ? ` <small class="muted">Index ${pct(e.indexPct, 1)}</small>` : ''}`)}${kv('Bestes Papier', paper(e.best))}${kv('Schlechtestes', paper(e.worst))}${kv('Firma', firmCell(e.firm))}${kv('Trophäe', e.trophy ? esc(e.trophy.label) : '<span class="muted">–</span>')}</dl>
+        ${d ? `<p class="car-ar-h">So kamen die ${int(e.pts)} Punkte zustande</p>${partsHtml(d.parts, { total: e.pts, raw: d.raw, cap: S.career?.cap, capped: d.capped })}` : ''}</div></details></li>`;
+  };
+  return `<ul class="car-arl">${shown.map(row).join('')}</ul>${btn}
     ${c.legacy ? `<p class="muted small">Dazu ${int(c.legacy.seasons)} ${plural(c.legacy.seasons, 'frühere Saison', 'frühere Saisons')} ohne gespeicherten Rückblick: ${int(c.legacy.pts)} Punkte (aus Altdaten geschätzt).</p>` : ''}`;
 }
 
@@ -76,9 +88,10 @@ function changeHtml(c) {
   const left = se?.endsAt ? se.endsAt - now() : null;
   const keep = ['Stufe und Erfahrung', 'Liga (mit Auf- oder Abstieg)', 'Erfolge und Abzeichen', 'Karrierepunkte, Trophäen und Archiv', c.firm ? `Deine Firma ${c.firm.name} und deine Gründerbeteiligung` : 'Eine eigene Firma samt Gründerbeteiligung'];
   const reset = ['Depot: alle starten mit dem Startkapital', 'Positionen, Orders und Hebelprodukte werden ausgebucht', 'Clan-Fonds werden ausgezahlt', 'Saisonziele und Saisonrangliste beginnen neu'];
-  return `<section class="car-change" aria-label="Saisonwechsel"><header>${art('calendar', { cls: 'car-ch-art' })}<div><h3 class="h4">Saisonwechsel${left > 0 ? ` in ${esc(countdown(left))}` : ''}</h3><small class="muted">Saison ${int(se?.n)} · fair für alle: Das Depot startet neu, Ansehen bleibt.</small></div></header>
+  return `<details class="tm-fold car-change2" aria-label="Saisonwechsel"><summary>Saisonwechsel${left > 0 ? ` in ${esc(countdown(left))}` : ''} <small class="muted">was bleibt, was neu startet</small></summary><div class="tm-fold-b">
+    <p class="muted small">Saison ${int(se?.n)} · fair für alle: Das Depot startet neu, Ansehen bleibt.</p>
     <div class="car-ch-cols"><div><p class="car-ch-h up">${icon('check-circle', { size: 16 })} Bleibt</p><ul>${keep.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>
-      <div><p class="car-ch-h">${icon('refresh', { size: 16 })} Startet neu</p><ul>${reset.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div></div></section>`;
+      <div><p class="car-ch-h">${icon('refresh', { size: 16 })} Startet neu</p><ul>${reset.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div></div></div></details>`;
 }
 
 /** Rahmen und Titel wählen (nur Kosmetik) */
@@ -121,10 +134,12 @@ function thesisHtml(t) {
   } else {
     body = `<p class="muted small">${t.window?.on === false ? 'Die Saisonthese ist zurzeit ausgeschaltet.' : `Diese Saison hast du keine These abgegeben – das geht nur in den ersten ${int(t.window?.days ?? 5)} Handelstagen einer Saison.`}</p>`;
   }
-  return `<section class="car-sec car-th">${head}${body}${thHist(t.hist)}</section>`;
+  return `<section class="car-sec car-th">${head}${body}${t.hist?.length ? `<details class="tm-fold car-th-fold"><summary>Frühere Thesen <small class="muted">(${int(t.hist.length)})</small></summary><div class="tm-fold-b">${thHist(t.hist)}</div></details>` : ''}</section>`;
 }
 
-/** Reiter „Karriere“ (Fortschritt) */
+/** Reiter „Karriere“ (Fortschritt): Kopf mit Rang und nächstem Rang, Kennzahlen (.td-kpi), „Als Nächstes“ (Saisonthese),
+ *  links Zwischenstand der laufenden Saison, rechts Karriereleiter und These, darunter Archiv (Zeilen) und Trophäen –
+ *  gekürzt mit „Alle anzeigen“; Saisonwechsel, Rahmen &amp; Titel und Regeln aufklappbar. */
 export function careerTabHtml() {
   if (!loggedIn()) return '<p>Bitte <button type="button" class="linkish" data-act="login">anmelden</button>, um deine Karriere zu sehen.</p>';
   const c = S.career;
@@ -132,32 +147,38 @@ export function careerTabHtml() {
   const me = S.profile?.name ?? '';
   const b = S.careerBoard?.me;
   const nx = c.rank.next;
+  const kpi = (k, v, sub) => `<div class="td-kpi"><small>${k}</small><b>${v}</b><span>${sub}</span></div>`;
   const kpis = [
-    ['Karrierepunkte', int(c.points), b?.eternal ? `Ewig: Platz ${int(b.eternal.rank)} von ${int(b.eternal.of)}` : 'noch nicht platziert'],
-    [`Jahr ${int(c.year.n)}`, `${int(c.year.pts)} P.`, `Saisons ${int(c.year.from)}–${int(c.year.to)}${b?.year ? ` · Platz ${int(b.year.rank)}` : ''}`],
-    ['Ø-Perzentil', c.avgPct === null ? '–' : int(c.avgPct), 'letzte 4 gewerteten Saisons'],
-    ['Beste Saison', `${int(c.best)} P.`, `${int(c.seasons)} ${plural(c.seasons, 'Saison', 'Saisons')} gespielt`],
+    kpi('Karrierepunkte', int(c.points), b?.eternal ? `Ewig: Platz ${int(b.eternal.rank)} von ${int(b.eternal.of)}` : 'noch nicht platziert'),
+    kpi(`Jahr ${int(c.year.n)}`, `${int(c.year.pts)} <small>P.</small>`, `Saisons ${int(c.year.from)}–${int(c.year.to)}${b?.year ? ` · Platz ${int(b.year.rank)}` : ''}`),
+    kpi('Ø-Perzentil', c.avgPct === null ? '–' : int(c.avgPct), 'letzte 4 gewerteten Saisons'),
+    kpi('Beste Saison', `${int(c.best)} <small>P.</small>`, `${int(c.seasons)} ${plural(c.seasons, 'Saison', 'Saisons')} gespielt`),
   ];
   const pv = c.preview;
-  return `<div class="car-hero">
-      <div class="car-id">${avatar(me, { size: 76, cls: 'car-av' })}<div><small class="muted">Karriererang ${int(c.rank.i + 1)} von ${int(c.ranks.length)}</small><h3 class="car-title">${esc(c.title)}</h3>
+  const t = c.thesis;
+  const next = t?.window?.open && !t.cur ? `<div class="td-next car-nx"><span class="td-next-k">${icon('bulb', { size: 14 })} Als Nächstes</span><span class="td-next-t"><b>Saisonthese abgeben</b><small class="muted">Noch ${int(t.window.left + 1)} ${plural(t.window.left + 1, 'Handelstag', 'Handelstage')} – danach bis zum Saisonende gesperrt.</small></span><button type="button" class="btn small" data-act="carThesis">Zur These</button></div>` : '';
+  const sec = (ic, title, body, cls = '') => `<section class="car-sec${cls ? ` ${cls}` : ''}"><h3 class="h4">${icon(ic, { size: 16 })} ${title}</h3>${body}</section>`;
+  const adj = c.adj?.length ? (() => { const { shown, btn } = capList('adj', c.adj, 3); return sec('wrench', 'Korrekturen der Spielleitung', `<ul class="car-adj">${shown.map((a) => `<li><b class="${a.delta >= 0 ? 'up' : 'down'}">${a.delta > 0 ? '+' : '−'}${int(Math.abs(a.delta))}</b> ${esc(a.why)} <small class="muted">${dateY(a.ts)} · Saison ${int(a.season)}</small></li>`).join('')}</ul>${btn}`); })() : '';
+  return `<div class="car-pg">
+    <div class="car-hero car-top">
+      <div class="car-id">${avatar(me, { size: 56, cls: 'car-av' })}<div><small class="muted">Karriererang ${int(c.rank.i + 1)} von ${int(c.ranks.length)}</small><h3 class="car-title">${esc(c.title)}</h3>
         ${c.title !== c.rank.title ? `<small class="muted">Rang: ${esc(c.rank.title)}</small>` : ''}${c.yearWins.length ? ` <span class="chip car-chip">${icon('crown', { size: 14 })} Jahresmeister ${c.yearWins.map((y) => int(y)).join(', ')}</span>` : ''}</div></div>
-      <div class="car-next">${nx ? `<small class="muted">noch <b>${int(nx.min - c.points)} Punkte</b> bis „${esc(nx.title)}“</small>${meter(c.rank.progress, { label: `Fortschritt bis ${nx.title}`, cls: 'car-meter big' })}` : `<small class="muted">Höchster Karriererang erreicht.</small>${meter(1, { label: 'Höchster Rang', cls: 'car-meter big' })}`}</div>
-      <div class="car-kpis">${kpis.map(([a, v, s]) => `<div><small>${a}</small><b>${v}</b><small class="muted">${s}</small></div>`).join('')}</div></div>
+      <div class="car-next">${nx ? `<small class="muted">noch <b>${int(nx.min - c.points)} Punkte</b> bis „${esc(nx.title)}“</small>${meter(c.rank.progress, { label: `Fortschritt bis ${nx.title}`, cls: 'car-meter big' })}` : `<small class="muted">Höchster Karriererang erreicht.</small>${meter(1, { label: 'Höchster Rang', cls: 'car-meter big' })}`}</div></div>
+    <div class="car-k4">${kpis.join('')}</div>
     ${c.on === false ? '<p class="warn small">Die Spielleitung hat die Vergabe von Karrierepunkten zurzeit ausgeschaltet.</p>' : ''}
-    <div class="grid2 car-grid">
-      <section class="car-sec"><h3 class="h4">${icon('timer', { size: 16 })} Laufende Saison ${pv ? int(pv.season) : ''} <small class="muted">Zwischenstand</small></h3>
-        ${pv ? `<p class="muted small">So viele Punkte gäbe es, wenn die Saison jetzt endete.</p>${partsHtml(pv.parts, { total: pv.pts, raw: pv.raw, cap: pv.cap, capped: pv.capped, live: true })}` : '<p class="muted">Kein Zwischenstand verfügbar.</p>'}</section>
-      <div class="col-stack">${changeHtml(c)}
-        <section class="car-sec"><h3 class="h4">${icon('star', { size: 16 })} Karriereleiter</h3>${ladderHtml(c)}
-          <p class="muted small">Der Karriererang misst deine Leistung über Saisons. Die Stufe misst deine Erfahrung (Aufgaben, Erfolge) und schaltet Funktionen frei – zwei getrennte Leitern.</p></section></div>
+    ${next}
+    <div class="car-cols">
+      <div class="car-col">${sec('timer', `Laufende Saison ${pv ? int(pv.season) : ''} <small class="muted">Zwischenstand</small>`, pv ? `<p class="muted small car-lead">So viele Punkte gäbe es, wenn die Saison jetzt endete.</p>${partsHtml(pv.parts, { total: pv.pts, raw: pv.raw, cap: pv.cap, capped: pv.capped, live: true, foldZero: true })}` : '<p class="muted small car-none">Kein Zwischenstand verfügbar.</p>')}
+        ${sec('archive', `Archiv deiner Saisons <small class="muted">${int(c.archive.length)}</small>`, archiveRowsHtml(c, { details: c.details, more: 'arch' }), 'car-arch-sec')}</div>
+      <div class="car-col">${sec('star', 'Karriereleiter', `${ladderHtml(c)}<details class="tm-fold car-fold"><summary>Rang und Stufe – der Unterschied</summary><div class="tm-fold-b"><p class="muted small">Der Karriererang misst deine Leistung über Saisons. Die Stufe misst deine Erfahrung (Aufgaben, Erfolge) und schaltet Funktionen frei – zwei getrennte Leitern.</p></div></details>`)}
+        ${thesisHtml(t)}
+        ${sec('trophy', `Trophäenregal <small class="muted">${int(c.archive.filter((e) => e.trophy).length)}</small>`, shelfHtml(c.archive, 8, { more: 'shelf', line: true }))}
+        ${adj}</div>
     </div>
-    ${thesisHtml(c.thesis)}
-    <section class="car-sec"><h3 class="h4">${icon('trophy', { size: 16 })} Trophäenregal</h3>${shelfHtml(c.archive)}</section>
-    <section class="car-sec"><h3 class="h4">${icon('archive', { size: 16 })} Archiv deiner Saisons</h3>${archiveHtml(c, { details: c.details })}</section>
-    ${c.adj?.length ? `<section class="car-sec"><h3 class="h4">${icon('wrench', { size: 16 })} Korrekturen der Spielleitung</h3><ul class="car-adj">${c.adj.map((a) => `<li><b class="${a.delta >= 0 ? 'up' : 'down'}">${a.delta > 0 ? '+' : '−'}${int(Math.abs(a.delta))}</b> ${esc(a.why)} <small class="muted">${dateY(a.ts)} · Saison ${int(a.season)}</small></li>`).join('')}</ul></section>` : ''}
-    <section class="car-sec"><h3 class="h4">${icon('sparkles', { size: 16 })} Rahmen &amp; Titel</h3>${styleHtml(c)}</section>
-    <p class="muted small">Karrierepunkte gibt es am Saisonende für Platzierung, Liga, Rendite gegen den WIBO-10, Saisonziele, Battles und Turniere, deine Saisonthese sowie deine Firma – höchstens ${int(c.cap)} je Saison. Sie bringen nur Ansehen: kein Startgeld, keine Spielvorteile.</p>`;
+    <div class="car-folds">${changeHtml(c)}
+      <details class="tm-fold car-style-fold"><summary>Rahmen &amp; Titel <small class="muted">${esc(c.style?.frame ? (c.style.frames.find((f) => f.id === c.style.frame)?.label ?? '') : 'ohne Rahmen')} · ${esc(c.title)}</small></summary><div class="tm-fold-b">${styleHtml(c)}</div></details>
+      <details class="tm-fold"><summary>So entstehen Karrierepunkte</summary><div class="tm-fold-b"><p class="muted small">Karrierepunkte gibt es am Saisonende für Platzierung, Liga, Rendite gegen den WIBO-10, Saisonziele, Battles und Turniere, deine Saisonthese sowie deine Firma – höchstens ${int(c.cap)} je Saison. Sie bringen nur Ansehen: kein Startgeld, keine Spielvorteile.</p></div></details></div>
+  </div>`;
 }
 
 /** Ranglisten „Ewig“ (Karrierepunkte gesamt) und „Jahr“ (vier Saisons) */
@@ -202,7 +223,7 @@ export function careerProfileHtml(c) {
         <small>${int(c.points)} Karrierepunkte · Ø-Perzentil ${c.avgPct ?? '–'} · Jahr ${int(c.year.n)}: ${int(c.year.pts)} P.${c.yearWins.length ? ` · Jahresmeister ${c.yearWins.map((y) => int(y)).join(', ')}` : ''}</small></div></div>
     ${profThesis(c.thesis)}
     ${c.archive.some((e) => e.trophy) ? `<div class="car-shelf-s">${shelfHtml(c.archive, 8)}</div>` : ''}
-    ${recent.length ? `<details class="car-prof-arch"><summary>Archiv: ${int(c.seasons)} ${plural(c.seasons, 'Saison', 'Saisons')}</summary>${archiveHtml({ ...c, archive: recent }, { limit: 6 })}</details>` : '<p class="muted small">Noch keine abgeschlossene Saison.</p>'}
+    ${recent.length ? `<details class="car-prof-arch"><summary>Archiv: ${int(c.seasons)} ${plural(c.seasons, 'Saison', 'Saisons')}</summary>${archiveRowsHtml({ ...c, archive: recent }, { limit: 6 })}</details>` : '<p class="muted small">Noch keine abgeschlossene Saison.</p>'}
   </section>`;
 }
 
@@ -237,6 +258,9 @@ async function setStyle(body, okMsg) {
 
 export function initCareer() {
   document.addEventListener('click', (e) => {
+    const m = e.target.closest('[data-act="carMore"], [data-act="carThesis"]');
+    if (m?.dataset.act === 'carMore') { const k = m.dataset.k; if (carOpen.has(k)) carOpen.delete(k); else carOpen.add(k); changed('carUi'); return; }
+    if (m) { const f = $('#thesisForm'); f?.scrollIntoView({ behavior: 'smooth', block: 'center' }); f?.querySelector('input, select')?.focus({ preventScroll: true }); return; }
     const a = e.target.closest('[data-act="carFrame"]');
     if (!a) return;
     if (a.classList.contains('locked')) { toast(a.title, 'info', { ms: 3500 }); return; }

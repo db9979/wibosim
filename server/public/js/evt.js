@@ -38,11 +38,16 @@ function finaleHtml(f) {
   const table = rows.length ? `<table class="evt-rank"><caption class="sr">Wertung der Saisonfinale-Woche</caption><thead><tr><th class="num">Platz</th><th>Spieler</th><th class="num">Rendite</th><th class="num">Trades</th></tr></thead><tbody>
     ${shown.map((r) => `<tr class="${r.me ? 'me' : ''}${r.ok ? '' : ' muted'}"><td class="num">${r.rank ? (r.rank <= 3 ? `<span class="evt-pl evt-pl${r.rank}">${int(r.rank)}</span>` : int(r.rank)) : '–'}</td><td>${esc(r.name)}</td><td class="num">${pct(r.ret)}</td><td class="num">${int(r.trades)}</td></tr>`).join('')}</tbody></table>`
     : '<p class="muted small">Noch keine Teilnehmer.</p>';
-  const tableBox = `<div class="scroll-x">${table}</div>${more}`;
+  // solange niemand gewertet ist: eine Zeile statt einer langen Tabelle mit ±0,00 % und 0 Trades
+  const rated = rows.some((r) => r.ok);
+  const need = f.minTrades ? `zählt ab ${int(f.minTrades)} ${f.minTrades === 1 ? 'Trade' : 'Trades'}` : 'zählt ab dem ersten Trade';
+  const busyN = rows.filter((r) => r.trades > 0).length;
+  const tableBox = rated ? `<div class="scroll-x">${table}</div>${more}`
+    : `<p class="evt-none small">${icon('info', { size: 14 })} ${f.active ? `<b>Noch keine Wertung</b> – ${need}.` : `<b>Keine Wertung zustande gekommen</b> – ${need}.`}${busyN ? ` <span class="muted">${int(busyN)} ${busyN === 1 ? 'Spieler handelt' : 'Spieler handeln'} schon.</span>` : ''}${rows.length ? ` <span class="muted">${int(f.count ?? rows.length)} im Feld.</span>` : ''}</p>`;
   return `<section class="evt-finale${f.active ? ' on' : ''}" aria-label="Saisonfinale-Woche">
     <div class="evt-top">${pic('podium', 'evt-art')}<div>${head}${me}</div></div>
     ${!f.active && podium.length ? `<p class="small">${podium.map((r) => `<span class="evt-pl evt-pl${r.rank}">${int(r.rank)}</span> ${esc(r.name)} ${pct(r.ret)}`).join(' · ')}</p>` : ''}
-    ${f.active ? tableBox : fold(`Ganze Wertung <small class="muted">(${int(rows.length)})</small>`, tableBox)}</section>`;
+    ${f.active || !rated ? tableBox : fold(`Ganze Wertung <small class="muted">(${int(rows.length)})</small>`, tableBox)}</section>`;
 }
 
 function weekendHtml(w) {

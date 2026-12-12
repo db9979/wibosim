@@ -284,6 +284,6 @@ export function initProgress() {
     else if (a.dataset.act === 'certOpen') openCert(a.dataset.id);
     else if (['flBid', 'flDefend', 'flPreempt', 'flStakeSell'].includes(a.dataset.act)) firmLeagueClick(a).then((r) => { if (r) render(); });   // Vorkaufsvorsprung (firmleague.js)
   });
-  sub('quests leaderboard profile career careerBoard certs', () => { if (S.view === 'fortschritt') render(); });
+  sub('quests leaderboard profile career careerBoard certs unlStages carUi', () => { if (S.view === 'fortschritt') render(); });
 }
 export const showProgress = (t) => { if (t) tab = t; ringShown = null; render(); load(); };

@@ -5,7 +5,7 @@
 // prüft die Handelsseite je Detail-Reiter (kein Querscrollen, am Handy Tippziele ≥ 32 px),
 // nach der Order das Depot (Kopf, Positionen, Orders, kein Querscrollen, am Handy Karten statt Tabelle und Tippziele ≥ 32 px),
 // die Politik-Seite je Reiter (Kennzahlen-Kopf, kein Querscrollen, am Handy Tippziele ≥ 32 px), die Battles-Seite
-// (Kennzahlen-Kopf, Karten, kein Querscrollen, am Handy Tippziele ≥ 32 px), Aufgaben & Ligen, Posteingang,
+// (Kennzahlen-Kopf, Karten, kein Querscrollen, am Handy Tippziele ≥ 32 px), Aufgaben & Ligen (auch die Reiter Stufen und Karriere, alles aufgeklappt), Posteingang,
 // Nachrichten, Hilfe und „Heute kompakt“ (kein Querscrollen, am Handy Tippziele ≥ 32 px), „Meine Firma“ ohne und mit
 // Firma (Gründung, Kopf, Bereiche; kein Querscrollen, am Handy Tippziele ≥ 32 px) und öffnet die
 // Admin-Hauptseiten. Jeder Seitenfehler (pageerror) und jede
@@ -570,6 +570,50 @@ try {
         log(`${dk}: Meine Firma – Gründung und ${areas.length} Bereiche ohne Querscrollen${dk === 'phone' ? ', Tippziele ≥ 32 px' : ''}`);
       }
       await fctx.close();
+    }
+    // ---------------------------------------------------------------- Aufgaben & Ligen: Reiter „Stufen“ und „Karriere“ (gezeichnet, alles aufgeklappt ohne Querscrollen, am Handy Tippziele ≥ 32 px)
+    {
+      let okN = 0;
+      for (const [tab, sel] of [['unlocks', '#v-fortschritt .unl-pg'], ['career', '#v-fortschritt .car-pg']]) {
+        where = `${dk}/fortschritt/${tab}`;
+        await page.evaluate(() => {
+          const b = [...document.querySelectorAll('[data-act="view"][data-view="fortschritt"]')].find((x) => x.offsetParent !== null) ?? document.querySelector('[data-act="view"][data-view="fortschritt"]');
+          b?.click();
+        });
+        await page.waitForTimeout(300);
+        await page.evaluate((t) => document.querySelector(`#v-fortschritt [data-act="progTab"][data-tab="${t}"]`)?.click(), tab);
+        if (!await page.waitForSelector(sel, { timeout: 10_000 }).then(() => true).catch(() => false)) { errors.push(`[${where}] Reiter wird nicht gezeichnet (${sel})`); continue; }
+        await page.waitForTimeout(500);
+        await clean();
+        const geo = await page.evaluate(([sel, phone]) => {
+          const root = document.querySelector(sel);
+          const W = document.documentElement.clientWidth;
+          const small = [];
+          if (phone) {
+            for (const el of root.querySelectorAll(':is(summary, .btn, .td-more, .help-q, .linkish, .car-fr, select)')) {
+              const r = el.getBoundingClientRect();
+              if (el.offsetParent !== null && r.width && r.height && r.height < 31.5) small.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]} ${Math.round(r.height)} px „${el.textContent.trim().slice(0, 20)}“`);
+            }
+          }
+          // alles aufklappen (Stufen, Archiv, Erklärungen), dann auf Querscrollen prüfen
+          root.querySelectorAll('details').forEach((d) => { d.open = true; });
+          const wide = [];
+          for (const el of root.querySelectorAll('*')) {
+            if (el.offsetParent === null) continue;
+            const r = el.getBoundingClientRect();
+            if (r.width && r.right > W + 1) wide.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}`);
+          }
+          const out = { sw: document.documentElement.scrollWidth, W, wide: [...new Set(wide)].slice(0, 5), small: [...new Set(small)].slice(0, 5), h: root.getBoundingClientRect().height };
+          root.querySelectorAll('details').forEach((d) => { d.open = false; });
+          return out;
+        }, [sel, dk === 'phone']);
+        if (geo.sw > geo.W + 1 || geo.wide.length) errors.push(`[${where}] Seite breiter als der Bildschirm (${geo.sw} > ${geo.W} px): ${geo.wide.join(', ')}`);
+        if (geo.small.length) errors.push(`[${where}] Tippziele unter 32 px: ${geo.small.join(' · ')}`);
+        if (!geo.h) errors.push(`[${where}] Reiter ist leer`);
+        okN++;
+        await shot(`fortschritt-${tab}`);
+      }
+      log(`${dk}: Stufen und Karriere – ${okN} Reiter ohne Querscrollen${dk === 'phone' ? ', Tippziele ≥ 32 px' : ''}`);
     }
     // ---------------------------------------------------------------- Admin
     where = `${dk}/admin`;

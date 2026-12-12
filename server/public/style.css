@@ -7459,3 +7459,162 @@ ul.pg-ach-list { list-style: none; padding: 0; margin: 0; display: grid; grid-te
 #v-gruender #firmCalCard .fi-cal-i.fi-hint .fi-cal-d b { color: var(--gold); }
 #v-gruender .fi-cal-t { position: relative; padding-right: 40px; min-height: 32px; }
 #v-gruender .fi-cal-t > .fi-cal-go { position: absolute; right: 0; top: 0; margin: 0; }
+
+/* ================================================================ Stufen (#v-fortschritt, Reiter „Stufen“) aufgeräumt
+   eine Zeile Stand (Stufe und XP stehen im Kopf .pg-head), „Als Nächstes“ (.td-next), Leiter als kompakte aufklappbare
+   Zeilen je Stufe (gekürzt, „Alle anzeigen“), Erklärungen als .tm-fold; am Handy einspaltig, Tippziele ≥ 32 px */
+#v-fortschritt .unl-pg { display: flex; flex-direction: column; gap: 10px; }
+#v-fortschritt .unl-h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding: 0; grid-template-columns: none; }
+#v-fortschritt .unl-h2 h3 { display: flex; align-items: center; gap: 8px; margin: 0; }
+#v-fortschritt .unl-line { margin: 0; color: var(--muted); }
+#v-fortschritt .unl-line b { color: var(--text); }
+#v-fortschritt .unl-next .td-next-t b { overflow-wrap: anywhere; }
+#v-fortschritt .unl-next .unl-req { margin-left: 6px; white-space: normal; }
+#v-fortschritt .unl-next .btn { margin-left: auto; }
+#v-fortschritt .unl-lbox { border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
+#v-fortschritt ol.unl-ladder { margin: 0; }
+#v-fortschritt .unl-lbox .td-more { border-radius: 0; }
+#v-fortschritt .unl-ladder .unl-stage { padding: 0; }
+#v-fortschritt .unl-ladder .unl-stage::before { display: none; }
+#v-fortschritt .unl-ladder .unl-stage + .unl-stage { border-top: 1px solid var(--row-line); }
+#v-fortschritt .unl-ladder .unl-stage.is-cur { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.unl-sd > summary { display: flex; align-items: center; gap: 4px 12px; min-height: 40px; padding: 6px 12px; cursor: pointer; list-style: none; color: var(--text); font-weight: 400; }
+.unl-sd > summary::-webkit-details-marker { display: none; }
+.unl-sd > summary::after { content: ''; flex: none; width: 6px; height: 6px; margin-left: 4px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); transition: transform .15s; }
+.unl-sd[open] > summary::after { transform: rotate(-135deg); }
+#v-fortschritt .unl-ladder .unl-stage-n { position: static; flex: none; width: 28px; height: 28px; font-size: 13px; }
+.unl-sh { flex: 0 0 290px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; }
+.unl-sh b { font-size: 14.5px; }
+.unl-sh small { font-size: 12.5px; }
+.unl-tag { font-size: 12px; font-weight: 600; color: var(--accent); }
+.unl-sw { flex: 1 1 auto; min-width: 0; font-size: 13.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.unl-stage.is-cur .unl-sw, .unl-stage.is-next .unl-sw { color: var(--text); }
+.unl-cnt { flex: none; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; color: var(--muted); background: color-mix(in srgb, var(--muted) 12%, transparent); white-space: nowrap; }
+.unl-cnt.all { color: var(--up); background: color-mix(in srgb, var(--up) 12%, transparent); }
+.unl-sb { padding: 0 12px 10px 52px; }
+#v-fortschritt .unl-sb .unl-list { gap: 0; margin: 0; }
+#v-fortschritt .unl-sb .unl-r { grid-template-columns: 28px minmax(0, 1fr) auto; gap: 2px 10px; padding: 7px 0; border: 0; border-radius: 0; background: none; border-top: 1px dashed var(--row-line); }
+#v-fortschritt .unl-sb .unl-r:first-child { border-top: 0; }
+#v-fortschritt .unl-sb .unl-fi { width: 28px; height: 28px; border-radius: 8px; }
+#v-fortschritt .unl-sb .unl-fb { gap: 1px; }
+#v-fortschritt .unl-sb .unl-fb b { font-size: 14px; }
+#v-fortschritt .unl-sb .unl-text { margin: 1px 0 0; font-size: 12.5px; line-height: 1.4; }
+#v-fortschritt .unl-sb .unl-fs { gap: 2px; }
+#v-fortschritt .unl-sb .unl-free { margin: 0; }
+#v-fortschritt .unl-sb .unl-final { margin: 0 0 6px; padding: 8px 10px; }
+#v-fortschritt .unl-sb .unl-final-art { width: 40px; height: 40px; }
+#v-fortschritt .unl-folds > .tm-fold:last-child { border-bottom: 1px solid var(--row-line); }
+#v-fortschritt .unl-foot2 .btn { margin-top: 2px; }
+@media (max-width: 760px) {
+  .unl-sd > summary { flex-wrap: wrap; padding: 6px 10px; gap: 2px 10px; }
+  .unl-sh { flex: 1 1 0; }
+  .unl-sw { order: 3; flex: 1 1 100%; padding-left: 38px; white-space: normal; font-size: 13px; }
+  .unl-sb { padding: 0 10px 8px; }
+  #v-fortschritt .unl-sb .unl-r { grid-template-columns: 28px minmax(0, 1fr); }
+  #v-fortschritt .unl-sb .unl-fs { grid-column: 2; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 4px 12px; text-align: left; }
+  #v-fortschritt .unl-sb .unl-st { white-space: normal; }
+  #v-fortschritt .unl-next .btn { margin-left: 0; }
+  #v-fortschritt .unl-lbox .td-more { min-height: 40px; }
+}
+
+/* ================================================================ Karriere (#v-fortschritt, Reiter „Karriere“) aufgeräumt
+   Kopf mit Rang und nächstem Rang, Kennzahlen (.td-kpi), „Als Nächstes“ (.td-next), zwei Spalten, Archiv als Zeilen statt
+   Tabelle mit Querscrollen, gekürzte Listen (.td-more), Saisonwechsel, Rahmen und Regeln als .tm-fold */
+#v-fortschritt .car-pg { display: flex; flex-direction: column; gap: 10px; }
+#v-fortschritt .car-pg .car-top { margin: 0; padding: 10px 14px; gap: 8px 22px; border-radius: var(--r-md); }
+#v-fortschritt .car-top .car-id { gap: 12px; }
+#v-fortschritt .car-top .car-title { font-size: 1.25rem; }
+.car-k4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.car-k4 .td-kpi > b { font-size: var(--fs-md); }
+.car-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: start; }
+.car-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+#v-fortschritt .car-pg .car-sec { margin: 0; padding: 10px 14px; border-radius: var(--r-md); }
+#v-fortschritt .car-pg .car-sec > .h4 { margin: 0 0 6px; }
+#v-fortschritt .car-pg .car-sec > .h4 small { text-transform: none; letter-spacing: 0; font-weight: 600; }
+#v-fortschritt .car-pg .car-lead { margin: 0 0 6px; }
+#v-fortschritt .car-pg .car-parts { gap: 4px; }
+#v-fortschritt .car-pg .car-parts li { grid-template-columns: 24px minmax(0, 1fr) minmax(50px, 22%) 36px; gap: 6px; }
+#v-fortschritt .car-pg .cp-l { display: flex; flex-direction: column; min-width: 0; }
+#v-fortschritt .car-pg .cp-l small { font-size: 12px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#v-fortschritt .car-pg .car-sum { margin: 6px 0 0; padding-top: 6px; }
+.car-zero { margin-top: 6px; }
+.car-zero > summary small { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1 1 0; }
+.car-none { margin: 2px 0; }
+#v-fortschritt .car-pg .car-ladder { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 4px; }
+#v-fortschritt .car-pg .car-ladder li { padding: 3px 8px 3px 4px; font-size: 12.5px; }
+#v-fortschritt .car-pg .car-ladder li .cl-t { white-space: nowrap; }
+#v-fortschritt .car-pg .car-shelf { padding-top: 4px; border-bottom-width: 4px; }
+#v-fortschritt .car-pg .car-shelf li { width: 92px; }
+#v-fortschritt .car-pg .car-shelf small { overflow-wrap: anywhere; hyphens: auto; }
+#v-fortschritt .car-pg .car-shelf .car-cup { width: 44px; height: 44px; }
+#v-fortschritt .car-pg .car-sec .td-more { margin: 6px -14px -10px; width: calc(100% + 28px); }
+#v-fortschritt .car-pg .car-th > .h4 { margin-bottom: 4px; }
+#v-fortschritt .car-pg .car-th p { margin: 4px 0; }
+.car-th-fold { margin-top: 6px; }
+.car-folds > .tm-fold:last-child { border-bottom: 1px solid var(--row-line); }
+.car-folds .car-ch-cols ul { margin-top: 2px; }
+.car-style-fold > summary small { font-weight: 500; }
+/* Archiv als Zeilen (auch im Spielerprofil) */
+ul.car-arl { list-style: none; margin: 0; padding: 0; }
+.car-arl > li + li { border-top: 1px solid var(--row-line); }
+.car-arl .car-ar { border-top: 0; }
+.car-ar > summary { flex-wrap: nowrap; gap: 4px 10px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--text); }
+.car-ar-n { flex: 0 0 72px; font-weight: 600; white-space: nowrap; }
+.car-ar-p { flex: 0 0 52px; text-align: right; }
+.car-ar-r { flex: 0 0 82px; color: var(--muted); white-space: nowrap; }
+.car-ar-l { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.car-ar-c { flex: none; text-align: right; white-space: nowrap; }
+.car-ar-t { flex: 0 0 26px; line-height: 0; }
+.car-ar-t .car-cup-s { width: 24px; height: 24px; }
+dl.car-ar-d { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 14px; margin: 0 0 6px; font-size: 13px; }
+.car-ar-d dt { font-size: 11.5px; color: var(--muted); }
+.car-ar-d dd { margin: 0; overflow-wrap: anywhere; }
+.car-ar-h { margin: 6px 0 4px; font-size: 13px; font-weight: 600; }
+@media (max-width: 1000px) { .car-cols { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) {
+  #v-fortschritt .car-pg .car-top { grid-template-columns: minmax(0, 1fr); padding: 10px 12px; }
+  .car-k4 { grid-template-columns: 1fr 1fr; gap: 6px; }
+  .car-k4 .td-kpi { padding: 7px 10px; }
+  #v-fortschritt .car-pg .car-sec { padding: 10px 12px; }
+  #v-fortschritt .car-pg .car-sec .td-more { margin: 6px -12px -10px; width: calc(100% + 24px); min-height: 40px; }
+  #v-fortschritt .car-pg .car-parts li { grid-template-columns: 24px minmax(0, 1fr) 54px 32px; }
+  .car-ar > summary { flex-wrap: wrap; row-gap: 0; }
+  .car-ar-n { flex: 1 1 auto; }
+  .car-ar-r { flex: 0 0 auto; }
+  .car-ar-l { order: 5; flex: 1 1 100%; padding-left: 16px; font-size: 12.5px; color: var(--muted); }
+  #v-fortschritt .car-pg .car-shelf li { width: 80px; }
+  #v-fortschritt .car-pg .car-fr { min-height: 32px; }
+  #v-fortschritt .car-pg select { min-height: 36px; }
+  .car-folds .car-ch-cols { grid-template-columns: 1fr; }
+  #v-fortschritt .car-nx .btn { margin-left: 0; }
+}
+
+/* ================================================================ Battles: Verlauf einzeilig (Spielbericht als kleiner Knopf
+   in der Zeile, Text darunter erst beim Aufklappen); Saisonfinale ohne Wertung als eine Zeile */
+#v-battles .bt-hist td { vertical-align: middle; }
+#v-battles .bt-hist .bt-res small { margin-left: 6px; color: var(--muted); white-space: nowrap; }
+#v-battles .bt-hist .bt-act { white-space: nowrap; }
+#v-battles .bt-hist .bt-act .btn { vertical-align: middle; }
+#v-battles .bt-hist .bt-act .btn + .btn { margin-left: 6px; }
+#v-battles .bt-rep { display: inline-flex; align-items: center; gap: 4px; }
+#v-battles .bt-rep.on { border-color: var(--accent); color: var(--accent); }
+#v-battles .bt-hist tr.spk-hist-row td { padding-top: 0; border-top: 0; }
+#v-battles .bt-rep-b .spk-rep { margin: 0 0 4px; }
+#v-battles .bt-hist tr:has(+ .spk-hist-row) td { border-bottom: 0; }
+#btEvt .evt-none { margin: 8px 0 0; }
+#btEvt .evt-none .icon { vertical-align: -2px; margin-right: 2px; color: var(--muted); }
+@media (max-width: 760px) {
+  #v-battles .bt-hist td.bt-res { order: 2; flex: 1 1 100%; }
+  #v-battles .bt-hist .bt-act { display: flex; gap: 6px; }
+  #v-battles .bt-hist .bt-act .btn + .btn { margin-left: 0; }
+}
+
+/* ================================================================ Meine Firma: Kacheln der Übersicht in einer Reihe (höchstens
+   sechs, Handlungsbedarf zuerst), der Rest unter „Weitere Bereiche“ */
+#v-gruender .fm-tiles-main { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+#v-gruender .fm-tiles-more { margin: -4px 0 0; border-bottom: 1px solid var(--row-line); }
+#v-gruender .fm-tiles-more > summary small { font-weight: 500; }
+#v-gruender .fm-tiles-more .firm-tiles { margin: 0; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+@media (max-width: 760px) {
+  #v-gruender .fm-tiles-main, #v-gruender .fm-tiles-more .firm-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

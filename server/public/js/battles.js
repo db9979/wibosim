@@ -118,6 +118,8 @@ function formHtml(b) {
 const cardH = (title, meta = '') => `<h2 class="card-h"><span class="ch-t">${title}</span>${meta}</h2>`;
 /** gekürzte Listen: welche ganz offen sind (Schlüssel) */
 const moreOpen = new Set();
+/** Verlauf: aufgeklappte Spielberichte (Battle-ids) */
+const repOpen = new Set();
 export function capList(k, list, n = 5) {
   const open = moreOpen.has(k);
   const shown = open || list.length <= n + 1 ? list : list.slice(0, n);
@@ -223,8 +225,9 @@ function historyHtml(b, bt) {
     ${shown.map((x) => {
       const meA = x.aName === S.profile.name;
       const opp = meA ? x.bName : x.aName;
+      const rep = !!x.report?.text, repOn = rep && repOpen.has(x.id);   // Spielbericht: kleiner Knopf in der Zeile, Text darunter
       const res = x.status === 'done' ? (x.winner ? (x.winner === S.profile.name ? '<span class="up">Sieg</span>' : '<span class="down">Niederlage</span>') : 'Unentschieden') : esc(x.status === 'annulled' ? 'annulliert' : 'abgebrochen');
-      return `<tr><td class="bt-opp">${x.bot ? `<span class="pl-static">${avatar(opp, { size: 22, badge: 'bot' })}<span>${esc(opp)}</span></span>` : player(opp, { av: 22 })}</td><td class="bt-mode">${esc(x.modeName)}</td><td class="num bt-res">${res}<small class="block">${scoreTxt(x, meA ? x.aReturn : x.bReturn)} vs. ${scoreTxt(x, meA ? x.bReturn : x.aReturn)}</small></td><td class="bt-when">${when(x.endedAt ?? x.endsAt)}</td><td class="bt-act">${bt ? '' : `<button type="button" class="btn ghost small" data-act="rematch" data-id="${esc(x.id)}">Revanche</button>`}</td></tr>${x.report?.text ? `<tr class="spk-hist-row"><td colspan="5"><details class="spk-hist"><summary>${icon('news', { size: 14 })} Spielbericht</summary>${reportHtml(x.report, { title: `${x.aName} gegen ${x.bName}` })}</details></td></tr>` : ''}`;
+      return `<tr><td class="bt-opp">${x.bot ? `<span class="pl-static">${avatar(opp, { size: 22, badge: 'bot' })}<span>${esc(opp)}</span></span>` : player(opp, { av: 22 })}</td><td class="bt-mode">${esc(x.modeName)}</td><td class="num bt-res">${res} <small>${scoreTxt(x, meA ? x.aReturn : x.bReturn)} vs. ${scoreTxt(x, meA ? x.bReturn : x.aReturn)}</small></td><td class="bt-when">${when(x.endedAt ?? x.endsAt)}</td><td class="bt-act">${rep ? `<button type="button" class="btn ghost small bt-rep${repOn ? ' on' : ''}" data-act="btReport" data-id="${esc(x.id)}" aria-expanded="${repOn}" title="Spielbericht ${repOn ? 'zuklappen' : 'lesen'}">${icon('news', { size: 15 })}<span class="bt-rep-l">Bericht</span></button>` : ''}${bt ? '' : `<button type="button" class="btn ghost small" data-act="rematch" data-id="${esc(x.id)}">Revanche</button>`}</td></tr>${repOn ? `<tr class="spk-hist-row"><td colspan="5"><div class="spk-hist bt-rep-b">${reportHtml(x.report, { title: `Spielbericht: ${x.aName} gegen ${x.bName}` })}</div></td></tr>` : ''}`;
     }).join('')}</tbody></table>${btn}`;
 }
 
@@ -322,6 +325,7 @@ export function initBattles(nav) {
     else if (act === 'queueBot') await run('queue', { mode: $('#qMode').value, durationMin: Number($('#qDur').value), bot: true }, 'Battle gegen den Index-Bot gestartet.');
     else if (act === 'rematch') await run('rematch', { battleId: a.dataset.id }, 'Revanche angefragt.');
     else if (act === 'liveReload') loadLive();
+    else if (act === 'btReport') { const id = a.dataset.id; if (repOpen.has(id)) repOpen.delete(id); else repOpen.add(id); if (S.view === 'battles') render(); }
     else if (act === 'btMore') { const k = a.dataset.k; if (moreOpen.has(k)) moreOpen.delete(k); else moreOpen.add(k); if (S.view === 'battles') render(); }
     else if (act === 'btJump') { const t = document.getElementById(a.dataset.anchor); if (t && t.offsetParent !== null) { t.scrollIntoView({ behavior: 'smooth', block: 'start' }); t.classList.remove('td-flash'); void t.offsetWidth; t.classList.add('td-flash'); setTimeout(() => t.classList.remove('td-flash'), 2200); } }
     else if (act === 'spectate') {

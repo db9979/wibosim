@@ -73,8 +73,7 @@ export function tilesHtml(f) {
   const c = f.ctl, m = f.mkt;
   if (!c) return f.fin ? `<div class="firm-tiles" id="firmTiles"><button type="button" class="firm-tile" data-act="firmTab" data-tab="geld"><small>Geld</small><b>${pc(f.fin.rate)}</b><span>Ausschüttungsquote</span></button></div>` : '';
   const t = (k, label, big, small, cls = '') => `<button type="button" class="firm-tile${cls ? ` ${cls}` : ''}" data-act="firmTab" data-tab="${k}"><small>${esc(label)}</small><b>${big}</b><span>${small}</span></button>`;
-  return `<div class="firm-tiles" id="firmTiles">
-    ${t('geschaeft/projekte', 'Projekte', `${int(c.projects.length)} / ${int(c.projMax)}`, c.launches ? `${int(c.launches)} Produkt${c.launches === 1 ? '' : 'e'} eingeführt` : c.projects.length ? 'laufend' : 'keins in Arbeit')}
+  const all = `${t('geschaeft/projekte', 'Projekte', `${int(c.projects.length)} / ${int(c.projMax)}`, c.launches ? `${int(c.launches)} Produkt${c.launches === 1 ? '' : 'e'} eingeführt` : c.projects.length ? 'laufend' : 'keins in Arbeit')}
     ${t('geschaeft/lage', 'Lage & Krisen', c.crisis ? esc(c.crisis.title) : 'ruhig', c.crisis ? `Frist: noch ${int(Math.max(0, c.crisis.left))} T.` : `${int(m?.tenders?.open?.length ?? 0)} ${plural(m?.tenders?.open?.length ?? 0, 'Ausschreibung', 'Ausschreibungen')}`, c.crisis ? 'alert' : '')}
     ${t('team', 'Team', esc(c.staff.moodText), `Stimmung ${int(c.staff.mood)} · ${int(c.sites.length)} Standort${c.sites.length === 1 ? '' : 'e'}`)}
     ${t('geld', 'Geld', f.fin ? pc(f.fin.rate) : `${int(c.hedges.length)} Absich.`, f.fin ? 'Ausschüttungsquote' : `${m?.bonds?.filter((b) => b.status === 'live').length ?? 0} ${plural(m?.bonds?.filter((b) => b.status === 'live').length ?? 0, 'Anleihe', 'Anleihen')}${m?.subsidy ? ' · Förderung' : ''}`)}
@@ -83,8 +82,26 @@ export function tilesHtml(f) {
     ${depthTilesHtml(f)}
     ${p1TilesHtml(f)}
     ${plusTilesHtml(f)}
-    ${growthTileHtml(f)}
-  </div>`;
+    ${growthTileHtml(f)}`;
+  return tilesSplitHtml(all);
+}
+
+// Reihenfolge für die eine Kachelreihe: erst alles mit Handlungsbedarf, dann die wichtigsten Bereiche
+const TILE_TOP = ['geschaeft/projekte', 'geschaeft/lage', 'produkte', 'team', 'geld', 'geschaeft/kunden'];
+const TILE_MAX = 6;
+/** Kacheln aufteilen: eine Reihe mit höchstens sechs (Handlungsbedarf zuerst), der Rest unter „Weitere Bereiche“ (rein, testbar) */
+export function tilesSplitHtml(html) {
+  const tiles = html.split('</button>').map((x) => x.trim()).filter((x) => x.startsWith('<button')).map((x, i) => {
+    const tab = /data-tab="([^"]*)"/.exec(x)?.[1] ?? '';
+    const alert = /class="firm-tile[^"]*\balert\b/.test(x);
+    const top = TILE_TOP.indexOf(tab);
+    return { html: `${x}</button>`, i, rank: (alert ? 0 : 100) + (top < 0 ? 50 + i : top) };
+  });
+  const main = [...tiles].sort((a, b) => a.rank - b.rank).slice(0, TILE_MAX);
+  const keep = new Set(main);
+  const rest = tiles.filter((x) => !keep.has(x));
+  const alerts = rest.filter((x) => x.rank < 100).length;
+  return `<div class="firm-tiles fm-tiles-main" id="firmTiles">${main.map((x) => x.html).join('')}</div>${rest.length ? `<details class="tm-fold fm-tiles-more" id="firmTilesMore"><summary>Weitere Bereiche <small class="muted">(${int(rest.length)}${alerts ? ` · ${int(alerts)} mit Handlungsbedarf` : ''})</small></summary><div class="tm-fold-b"><div class="firm-tiles">${rest.map((x) => x.html).join('')}</div></div></details>` : ''}`;
 }
 
 /** Inhalt der Bereiche Geschäft, Team und Geld (Teil Steuerung); Vorstand, Übersicht und Berichte baut firm.js */
