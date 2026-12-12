@@ -4,6 +4,7 @@
 import { n, rect, rrect, circ, ell, poly, path, line, pline, op, lin } from './svg.js';
 import { mix, darken, lighten } from './color.js';
 import { portrait } from './people.js';
+import { folds } from './parts/light.js';
 
 export const FONT = 'font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif"';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -79,12 +80,14 @@ export function badge(c) {
 }
 /** Transparent mit Losung auf zwei Stangen (über der Menge) */
 export function banner(c, x1, x2, y, text) {
-  const P = c.P, w = x2 - x1, h = Math.max(12, c.H * 0.11);
+  const P = c.P, w = x2 - x1, h = Math.max(10, c.H * 0.085);
   const col = c.r.pick(['#c0392b', '#1f6f8b', '#2e7d4f', '#3a4f8f', '#7b3f8c', '#b5651d']);
   let s = rect(x1 - 1, y - h * 0.2, 2, h * 2.4, darken(P.dk, 0.1)) + rect(x2 - 1, y - h * 0.2, 2, h * 2.4, darken(P.dk, 0.1));
-  s += path(`M${n(x1)} ${n(y)}q${n(w / 2)} ${n(h * 0.12)} ${n(w)} 0v${n(h)}q${n(-w / 2)} ${n(h * 0.12)} ${n(-w)} 0z`, col);
+  // Tuch hängt leicht durch, Saum oben und unten, Faltenwurf
+  const d = `M${n(x1)} ${n(y)}q${n(w / 2)} ${n(h * 0.12)} ${n(w)} 0v${n(h)}q${n(-w / 4)} ${n(h * 0.1)} ${n(-w / 2)} ${n(h * 0.06)}t${n(-w / 2)} ${n(-h * 0.06)}z`;
+  s += path(d, col) + path(`M${n(x1)} ${n(y + h * 0.06)}q${n(w / 2)} ${n(h * 0.12)} ${n(w)} 0M${n(x1)} ${n(y + h * 0.94)}q${n(w / 2)} ${n(h * 0.12)} ${n(w)} 0`, 'none', ` stroke="${darken(col, 0.3)}" stroke-width="${n(h * 0.05)}"${op(0.6)}`);
   const t = String(text ?? '').toUpperCase(), fs = Math.min(h * 0.6, (w * 1.55) / Math.max(6, t.length));
-  return s + label(x1 + w / 2, y + h * 0.5 + fs * 0.38, fs, t, '#ffffff', { ls: '.03em' });
+  return s + label(x1 + w / 2, y + h * 0.5 + fs * 0.38, fs, t, '#ffffff', { ls: '.03em' }) + path(d, folds(c));
 }
 
 /** Porträt (Kopf und Schultern) als eingebettetes SVG in einem Rahmen; Kennungen eindeutig je Bild (§) */

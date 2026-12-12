@@ -7,6 +7,8 @@ import { crowd, person } from '../parts/people.js';
 import { car, truck, bus, tram, train, plane, tractor, excavator } from '../parts/vehicles.js';
 import { water } from '../parts/land.js';
 import { shadow } from './a.js';
+import { shopFront } from '../parts/scenery.js';
+import { label } from '../cue.js';
 
 /** Markise mit Streifen */
 const awning = (c, x, y, w, h, c1, c2) => {
@@ -18,13 +20,9 @@ const awning = (c, x, y, w, h, c1, c2) => {
 
 export const konsum = [
   { k: 'ladenzeile', label: 'Ladenzeile mit Markisen', people: 3, f(c, o) {
-    const P = c.P; let s = '';
-    const k = c.r.int(3, 4), w = (o.s * 3) / k;
-    for (let i = 0; i < k; i++) {
-      const x = o.x - o.s * 1.5 + i * w, h = o.s * c.r.range(0.9, 1.2);
-      s += rect(x, o.y - h, w - 1, h, wall(c, i + c.r.int(0, 5))) + windows(c, x + 2, o.y - h + 3, w - 5, h * 0.4, { style: 'grid', cols: 2, rows: 2 });
-      s += rect(x + w * 0.1, o.y - h * 0.38, w * 0.8 - 1, h * 0.38, c.T.night ? P.lamp : P.win) + awning(c, x, o.y - h * 0.48, w - 1, h * 0.1, c.r.pick([P.a1, P.a3, P.a2]), P.lt);
-    }
+    const k = c.r.int(3, 4), w = (o.s * 3.2) / k;
+    let s = shadow(c, o.x, o.y, o.s * 3.4);
+    for (let i = 0; i < k; i++) { const x = o.x - o.s * 1.6 + i * w, h = o.s * c.r.range(1.05, 1.4), door = c.r.pick([0.2, 0.8]); if (x < c.W && x + w > 0) s += shopFront(c, x, o.y, w - 0.5, h, { door }); }
     return s;
   } },
   { k: 'markt', label: 'Wochenmarkt mit Ständen', people: 4, f(c, o) {
@@ -79,13 +77,14 @@ export const konsum = [
     return s;
   } },
   { k: 'schaufenster', label: 'Schaufenster mit Preisschildern', center: true, people: 1, f(c, o) {
-    const P = c.P, w = o.s * 2.6, h = o.s * 1.2;
-    let s = rect(o.x - w / 2 - 4, o.y - h - 8, w + 8, h + 8, wall(c, c.r.int(0, 7))) + rect(o.x - w / 2, o.y - h, w, h, c.T.night ? mix(P.lamp, P.lt, 0.5) : mix(P.win, P.lt, 0.4));
-    for (let i = 0; i < 4; i++) {
-      const x = o.x - w * 0.38 + i * w * 0.25, hh = h * c.r.range(0.3, 0.6);
-      s += rect(x - w * 0.06, o.y - hh, w * 0.12, hh, c.r.pick([P.a1, P.a2, P.a3, P.dk])) + rect(x - w * 0.04, o.y - hh - h * 0.12, w * 0.08, h * 0.08, P.lt) + rect(x - w * 0.03, o.y - hh - h * 0.1, w * 0.06, 1, P.a1);
-    }
-    return s + rect(o.x - w / 2, o.y - h, w, h * 0.12, P.a1);
+    const P = c.P, w = o.s * 2.3, h = o.s * 1.45;
+    // Nachbarhäuser links und rechts, in der Mitte der Laden mit großer Auslage
+    let s = tower(c, o.x - w / 2 - o.s * 1.1, o.y, o.s * 1.1, h * c.r.range(1.05, 1.25), { side: 0, base: false, win: 'grid' }) + tower(c, o.x + w / 2, o.y, o.s * 1.1, h * c.r.range(0.9, 1.15), { side: 0, base: false, win: 'grid' });
+    s += shadow(c, o.x, o.y, w * 1.2) + shopFront(c, o.x - w / 2, o.y, w, h, { door: c.r.pick([0.18, 0.82]) });
+    // Sonderangebot: Aufkleber mit Prozentzeichen
+    const sx = o.x + c.r.range(-0.3, 0.3) * w, sy = o.y - h * 0.3;
+    s += circ(sx, sy, o.s * 0.1, '#d2483f') + label(sx, sy + o.s * 0.045, o.s * 0.12, '%', '#ffffff');
+    return s;
   } },
 ];
 

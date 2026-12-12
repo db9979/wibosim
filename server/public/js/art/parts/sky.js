@@ -119,7 +119,7 @@ export function skyLayer(c) {
   const cn = T.clouds ?? c.r.int(0, 3);
   if (T.k === 'overcast' || T.wx === 'storm' || T.wx === 'rain') {
     s += rect(0, 0, c.W, c.hz * 0.7, lin(c, [[0, c.P.cloudSh, 0.7], [0.6, c.P.cloud, 0.35], [1, c.P.cloud, 0]]));
-    s += clouds(c, cn + 2, T.wx === 'storm' ? 'tower' : 'layer');
+    s += clouds(c, cn + 1, T.wx === 'storm' ? 'tower' : 'layer');
   } else s += clouds(c, cn);
   if (!T.night && !T.wx && c.r.chance(0.25)) s += birds(c, c.r.range(0.2, 0.8) * c.W, c.hz * 0.35, c.r.int(3, 7));
   if (c.mood > 0 && (T.k === 'day' || T.k === 'rain') && c.r.chance(0.3)) s += rainbow(c, c.r.range(0.3, 0.7) * c.W, c.hz, c.W * 0.28);

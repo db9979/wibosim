@@ -43,6 +43,9 @@ export function water(c, y0, y1, o = {}) {
 /** Boden ab Horizont: Farbe, dazu Struktur */
 function ground(c, col, tex, y0 = c.hz) {
   const P = c.P, f = lin(c, [[0, mix(col, P.haze, 0.25)], [1, darken(col, 0.12)]]);
+  c.gy = y0;
+  // Straße, Kai oder Werkshof zeichnet street.js darüber: hier nur die Grundfläche
+  if (c.street) return rect(0, y0, c.W, c.H - y0, f);
   let s = rect(0, y0, c.W, c.H - y0, f);
   if (tex === 'tiles') {
     let d = '';
@@ -71,14 +74,14 @@ export function skyline(c, yb, hmin, hmax, col, o = {}) {
   let s = '', x = -c.r() * 10, sd = '', rd = '', wd = '';
   while (x < c.W) {
     const w = c.r.range(10, 26) * (o.wide ?? 1), h = c.r.range(hmin, hmax);
-    s += rect(x, yb - h, w, h, col);
+    s += box(x, yb - h, w, h);
     wd += box(x + 2, yb - h + 3, w - 4, h - 5); sd += box(c.lx < 0 ? x + w * 0.72 : x, yb - h, w * 0.28, h); rd += box(c.lx < 0 ? x : x + w - 0.7, yb - h, 0.7, h);
     const rk = c.r();
-    if (rk < 0.15) s += rect(x + w / 2 - 0.5, yb - h - h * 0.25, 1, h * 0.25, col);
-    else if (rk < 0.25) s += poly([x, yb - h, x + w / 2, yb - h - w * 0.5, x + w, yb - h], col);
+    if (rk < 0.15) s += box(x + w / 2 - 0.5, yb - h - h * 0.25, 1, h * 0.25);
+    else if (rk < 0.25) s += `M${n(x)} ${n(yb - h)}l${n(w / 2)} ${n(-w * 0.5)}l${n(w / 2)} ${n(w * 0.5)}z`;
     x += w + c.r.range(0, 4);
   }
-  return s + path(wd, win, op(c.T.night ? 0.8 : 0.35)) + path(sd, '#000000', op(0.1)) + path(rd, c.P.hl, op(0.3));
+  return path(s, col) + path(wd, win, op(c.T.night ? 0.8 : 0.35)) + path(sd, '#000000', op(0.1)) + path(rd, c.P.hl, op(0.3));
 }
 
 const L = {
@@ -99,7 +102,8 @@ const L = {
   },
   skyline(c) {
     const P = c.P;
-    let s = skyline(c, c.hz, c.H * 0.08, c.H * 0.2, P.far);
+    // ferne Reihe in Luftperspektive (Dunst nach oben), dann die nähere, dunklere Reihe
+    let s = skyline(c, c.hz, c.H * 0.08, c.H * 0.2, mix(P.far, P.mid, 0.22)) + rect(0, c.hz - c.H * 0.2, c.W, c.H * 0.2, lin(c, [[0, P.skyB, 0.35], [1, P.horizon, 0.05]]));
     const tx = c.r.range(0.1, 0.9) * c.W, th = c.H * c.r.range(0.3, 0.42);
     s += rect(tx - 1.5, c.hz - th, 3, th, P.far) + ell(tx, c.hz - th * 0.75, 6, 4, P.far) + rect(tx - 0.5, c.hz - th * 1.15, 1, th * 0.15, P.far);
     s += skyline(c, c.hz + 2, c.H * 0.04, c.H * 0.12, P.mid, { wide: 1.3 });
@@ -188,10 +192,21 @@ const L = {
     return { svg: s + ground(c, mix(P.ground, P.lt, 0.4), 'tiles'), label: 'in der Altstadt von Fichtau' };
   },
   vorstadt(c) {
-    const P = c.P;
-    let s = ridge(c, c.hz - 6, 6, P.far, { base: c.hz + 1 });
-    let x = c.r() * 10;
-    while (x < c.W) { const w = c.r.range(12, 18); s += house(c, x, c.hz + 1, w, w * 0.6, { col: mix(wall(c, c.r.int(0, 7)), P.haze, 0.3) }); x += w + c.r.range(5, 14); if (c.r.chance(0.5)) { s += tree(c, x - 3, c.hz + 1, 14); } }
+    // Reihen kleiner Häuser als wenige Pfade (Wände in drei Farben, Dächer, Fenstermuster, Schattenseiten, Bäume)
+    const P = c.P, yb = c.hz + 1;
+    let s = ridge(c, c.hz - 6, 6, P.far, { base: c.hz + 1 }), x = c.r() * 10, sd = '', td = '', tk = '';
+    const wc = [0, 1, 2].map(() => mix(wall(c, c.r.int(0, 7)), P.haze, 0.3)), walls = ['', '', ''], rc = [mix(P.a1, P.haze, 0.3), mix(darken(P.mid, 0.3), P.haze, 0.3)], roofs = ['', ''];
+    const wp = once(c, 'aw', () => pattern(c, 4, 5, `<path d="M1 1.2h1.2v1.8H1z" fill="${c.T.night ? P.lamp : darken(P.mid, 0.3)}" fill-opacity="${c.T.night ? 0.8 : 0.55}"/>`, { y: c.hz }));
+    let wd = '';
+    while (x < c.W) {
+      const w = c.r.range(12, 18), h = w * 0.6, y = yb - h, rh = h * c.r.range(0.4, 0.6);
+      walls[c.r.int(0, 2)] += box(x, y, w, h); roofs[c.r.int(0, 1)] += `M${n(x - w * 0.06)} ${n(y)}L${n(x + w / 2)} ${n(y - rh)}L${n(x + w * 1.06)} ${n(y)}z`;
+      wd += box(x + w * 0.12, y + h * 0.15, w * 0.76, h * 0.5); sd += box(c.lx < 0 ? x + w * 0.72 : x, y, w * 0.28, h);
+      x += w + c.r.range(5, 14);
+      if (c.r.chance(0.5)) { const r = c.r.range(4, 6); td += `M${n(x - 3 - r)} ${n(yb - r * 1.4)}a${n(r)} ${n(r)} 0 1 0 ${n(2 * r)} 0a${n(r)} ${n(r)} 0 1 0 ${n(-2 * r)} 0z`; tk += box(x - 3.4, yb - r * 0.8, 0.8, r * 0.8); }
+    }
+    s += walls.map((d, i) => (d ? path(d, wc[i]) : '')).join('') + roofs.map((d, i) => (d ? path(d, rc[i]) : '')).join('') + path(wd, wp) + path(sd, '#000000', op(0.1));
+    s += path(tk, P.dk) + path(td, mix(P.leaf, P.haze, 0.25));
     return { svg: s + ground(c, P.ground, 'road'), label: 'in der Vorstadt von Weidenau' };
   },
   duenen(c) {

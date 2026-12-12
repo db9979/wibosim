@@ -2,13 +2,14 @@
 // allgemeines Ersatzmotiv. Je acht parametrische Motive.
 import { n, rect, rrect, circ, ell, poly, path, line, pline, g, op, box, lin } from '../svg.js';
 import { mix, darken, lighten } from '../color.js';
-import { tower, house, hall, chimney, tank, columns, dome, flag, sign, emblem, windows, wall } from '../parts/build.js';
+import { tower, house, hall, chimney, tank, silo, columns, dome, flag, sign, emblem, windows, wall } from '../parts/build.js';
 import { tree, fence, lamp, bench, hedge, turbine, bollard } from '../parts/props.js';
-import { crowd, person } from '../parts/people.js';
+import { crowd, person, throng, figures } from '../parts/people.js';
 import { truck, car } from '../parts/vehicles.js';
 import { water } from '../parts/land.js';
 import { shadow } from './a.js';
-import { screenBack, sheen } from '../parts/light.js';
+import { screenBack, sheen, folds, glow } from '../parts/light.js';
+import { puff } from '../parts/build.js';
 import { brand } from '../cue.js';
 
 /** Firmenlogo auf der Fassade: Logo und Kürzel der Firma aus der Meldung (cue.js), sonst eine erfundene geometrische Marke */
@@ -27,9 +28,19 @@ export const firmen = [
     return shadow(c, o.x, o.y, w * 2) + tower(c, o.x - w / 2, o.y, w, h, { win: 'glass', roof: c.r.pick(['slant', 'antenna', 'crown', 'step']) }) + tower(c, o.x + w * 0.55, o.y, w * 0.8, h * 0.5, { win: 'band' }) + mark(c, o.x, o.y - h * 0.92, o.s * 0.08);
   } },
   { k: 'werk', label: 'Werk mit Verwaltungsbau', f(c, o) {
-    let s = shadow(c, o.x, o.y, o.s * 3) + hall(c, o.x - o.s * 1.5, o.y, o.s * 1.8, o.s * 0.5, { k: 'shed' }) + chimney(c, o.x - o.s * 1.2, o.y - o.s * 0.5, o.s * 0.1, o.s * 0.6, c.r.chance(0.6));
-    s += tower(c, o.x + o.s * 0.4, o.y, o.s * 0.9, o.s * 0.8, { win: 'band' }) + mark(c, o.x + o.s * 0.85, o.y - o.s * 0.7, o.s * 0.08) + truck(c, o.x - o.s * 0.2, o.y + o.s * 0.15, o.s * 0.7);
-    return s;
+    const P = c.P;
+    // Silos, Sheddachhalle mit Schornsteinen, Förderbrücke zum Verwaltungsbau, Pforte mit Schranke, Parkplatz
+    let s = shadow(c, o.x, o.y, o.s * 3.6) + silo(c, o.x - o.s * 1.95, o.y, o.s * 0.26, o.s * 0.7) + silo(c, o.x - o.s * 1.68, o.y, o.s * 0.26, o.s * 0.62);
+    s += chimney(c, o.x - o.s * 1.15, o.y - o.s * 0.5, o.s * 0.12, o.s * 0.8, c.r.chance(0.75)) + (c.r.chance(0.5) ? chimney(c, o.x - o.s * 0.75, o.y - o.s * 0.5, o.s * 0.08, o.s * 0.5, c.r.chance(0.5)) : '');
+    s += hall(c, o.x - o.s * 1.4, o.y, o.s * 1.85, o.s * 0.52, { k: 'shed' });
+    s += rect(o.x + o.s * 0.42, o.y - o.s * 0.46, o.s * 0.12, o.s * 0.07, mix(P.lt, P.dk, 0.3)) + path(`M${n(o.x - o.s * 0.2)} ${n(o.y - o.s * 0.56)}H${n(o.x + o.s * 0.5)}`, 'none', ` stroke="${mix(P.lt, P.a2, 0.3)}" stroke-width="${n(Math.max(1, o.s * 0.04))}"`);
+    s += tower(c, o.x + o.s * 0.5, o.y, o.s * 0.95, o.s * 0.85, { win: 'band' }) + mark(c, o.x + o.s * 0.97, o.y - o.s * 0.74, o.s * 0.08);
+    // Pforte mit rot-weißer Schranke
+    const gx = o.x + o.s * 1.6;
+    s += rect(gx - o.s * 0.12, o.y - o.s * 0.22, o.s * 0.24, o.s * 0.22, mix(P.lt, '#ffffff', 0.3)) + rect(gx - o.s * 0.09, o.y - o.s * 0.18, o.s * 0.18, o.s * 0.07, c.T.night ? P.lamp : P.winCar) + rect(gx - o.s * 0.14, o.y - o.s * 0.24, o.s * 0.28, o.s * 0.03, P.dk);
+    s += path(Array.from({ length: 6 }, (_, i) => box(gx - o.s * 0.16 - (i + 1) * o.s * 0.08, o.y - o.s * 0.12, o.s * 0.04, o.s * 0.025)).join(''), '#d2483f') + rect(gx - o.s * 0.66, o.y - o.s * 0.12, o.s * 0.5, o.s * 0.025, '#f2efe6', op(0.85));
+    for (let i = 0; i < 3; i++) s += car(c, o.x + o.s * (0.62 + i * 0.32), o.y + o.s * 0.14, o.s * 0.28, undefined, 1);
+    return s + truck(c, o.x - o.s * 0.5, o.y + o.s * 0.16, o.s * 0.75);
   } },
   { k: 'bankturm', label: 'Bankhaus mit Turm', f(c, o) {
     const P = c.P;
@@ -146,30 +157,53 @@ function trendPts(c, x, y, w, h) { const a = []; let v = 0.5; for (let i = 0; i 
 
 const placard = (i, row) => (row === 0 && i % 3 === 1 ? 'arm' : 'placard');
 
+/** Transparent mit Faltenwurf zwischen zwei Stangen (ohne Schrift; mit Losung zeichnet scene.js ein beschriftetes) */
+function cloth(c, x1, x2, y, h, col) {
+  const P = c.P, w = x2 - x1, d = `M${n(x1)} ${n(y)}q${n(w / 2)} ${n(h * 0.14)} ${n(w)} 0v${n(h)}q${n(-w / 4)} ${n(h * 0.1)} ${n(-w / 2)} ${n(h * 0.06)}t${n(-w / 2)} ${n(-h * 0.06)}z`;
+  return rect(x1 - 0.8, y - h * 0.3, 1.6, h * 2.6, P.dk) + rect(x2 - 0.8, y - h * 0.3, 1.6, h * 2.6, P.dk) + path(d, col)
+    + path(`M${n(x1 + w * 0.12)} ${n(y + h * 0.42)}h${n(w * 0.5)}M${n(x1 + w * 0.12)} ${n(y + h * 0.66)}h${n(w * 0.32)}`, 'none', ` stroke="${lighten(col, 0.55)}" stroke-width="${n(h * 0.12)}" stroke-linecap="round"${op(0.55)}`) + path(d, folds(c));
+}
+const bannerCol = (c) => c.r.pick(['#c0392b', '#1f6f8b', '#2e7d4f', '#3a4f8f', '#7b3f8c', '#b5651d']);
+/** Fahnen über der Menge (wehend, verschiedene Höhen) */
+function overFlags(c, x1, x2, y, h, k) {
+  let s = '';
+  for (let i = 0; i < k; i++) s += flag(c, x1 + ((i + 0.5) / k) * (x2 - x1) + c.r.range(-4, 4), y + c.r.range(-0.1, 0.1) * h, h * c.r.range(0.85, 1.15), { fw: h * 0.5 });
+  return s;
+}
+
 export const proteste = [
-  { k: 'demo', label: 'Demonstration mit leeren Schildern', people: 0, f(c, o) {
-    return crowd(c, o.x - o.s * 1.7, o.x + o.s * 1.7, o.y + o.s * 0.1, o.s * 0.5, c.r.int(12, 20), { pose: placard });
+  { k: 'demo', label: 'Demonstration mit leeren Schildern', people: 0, frame: false, f(c, o) {
+    return overFlags(c, o.x - o.s * 1.5, o.x + o.s * 1.5, o.y - o.s * 0.15, o.s * 0.9, c.r.int(1, 3)) + throng(c, o.x - o.s * 1.8, o.x + o.s * 1.8, o.y + o.s * 0.1, o.s * 0.5, { pose: placard, rows: 4, per: 8, front: c.r.int(5, 7) });
   } },
-  { k: 'zug', label: 'Protestzug mit Transparent', people: 0, f(c, o) {
-    const P = c.P, w = o.s * 2.2, col = c.r.pick([P.lt, lighten(P.a2, 0.4), lighten(P.a1, 0.5)]);
-    let s = crowd(c, o.x - o.s * 1.8, o.x + o.s * 1.8, o.y - o.s * 0.05, o.s * 0.42, c.r.int(10, 16), { pose: placard, rows: 2 });
-    s += rect(o.x - w / 2, o.y - o.s * 0.62, 1.4, o.s * 0.65, P.dk) + rect(o.x + w / 2, o.y - o.s * 0.62, 1.4, o.s * 0.65, P.dk) + path(`M${n(o.x - w / 2)} ${n(o.y - o.s * 0.6)}h${n(w)}v${n(o.s * 0.25)}q${n(-w / 2)} ${n(o.s * 0.06)} ${n(-w)} 0z`, col);
-    s += crowd(c, o.x - w * 0.45, o.x + w * 0.45, o.y + o.s * 0.15, o.s * 0.5, c.r.int(4, 6), { rows: 1, pose: 'walk' });
+  { k: 'zug', label: 'Protestzug mit Transparent', people: 0, frame: false, f(c, o) {
+    const w = o.s * 2.1;
+    let s = overFlags(c, o.x - o.s * 1.6, o.x + o.s * 1.6, o.y - o.s * 0.2, o.s * 0.85, 2);
+    s += throng(c, o.x - o.s * 1.9, o.x + o.s * 1.9, o.y - o.s * 0.08, o.s * 0.42, { pose: placard, rows: 3, per: 8, front: 0 });
+    if (!c.cue?.slogan) s += cloth(c, o.x - w / 2, o.x + w / 2, o.y - o.s * 0.58, o.s * 0.24, bannerCol(c));
+    s += crowd(c, o.x - w * 0.48, o.x + w * 0.48, o.y + o.s * 0.15, o.s * 0.5, c.r.int(4, 6), { rows: 1, pose: 'walk' });
     return s;
   } },
-  { k: 'megafon', label: 'Rednerin mit Megafon', people: 0, center: true, f(c, o) {
+  { k: 'megafon', label: 'Rednerin mit Megafon', people: 0, center: true, frame: false, f(c, o) {
     const P = c.P;
-    let s = crowd(c, o.x - o.s * 1.7, o.x + o.s * 1.7, o.y - o.s * 0.1, o.s * 0.4, c.r.int(8, 12), { pose: placard, rows: 2 });
-    s += rect(o.x - o.s * 0.35, o.y - o.s * 0.2, o.s * 0.7, o.s * 0.25, mix(P.mid, P.dk, 0.3)) + person(c, o.x, o.y - o.s * 0.2, o.s * 0.75, { pose: 'megaphone' });
+    let s = throng(c, o.x - o.s * 1.8, o.x + o.s * 1.8, o.y - o.s * 0.1, o.s * 0.4, { pose: placard, rows: 3, per: 8, front: c.r.int(5, 8) });
+    s += rect(o.x - o.s * 0.35, o.y - o.s * 0.2, o.s * 0.7, o.s * 0.25, mix(P.mid, P.dk, 0.3)) + rect(o.x - o.s * 0.35, o.y - o.s * 0.2, o.s * 0.7, 0.8, lighten(P.mid, 0.3)) + person(c, o.x, o.y - o.s * 0.2, o.s * 0.75, { pose: 'megaphone' });
     for (let i = 1; i <= 3; i++) s += path(`M${n(o.x + o.s * 0.35 + i * 4)} ${n(o.y - o.s * 0.85)}a${n(i * 4)} ${n(i * 5)} 0 0 1 0 ${n(i * 10)}`, 'none', ` stroke="${P.lt}" stroke-width="1"${op(0.8 - i * 0.2)}`);
     return s;
   } },
-  { k: 'streik', label: 'Streikposten vor dem Werkstor', people: 0, f(c, o) {
-    const P = c.P;
-    let s = hall(c, o.x - o.s * 1.6, o.y - o.s * 0.3, o.s * 3.2, o.s * 0.6, { k: 'shed' }) + fence(c, o.x - o.s * 1.8, o.x - o.s * 0.4, o.y - o.s * 0.05, o.s * 0.3) + fence(c, o.x + o.s * 0.4, o.x + o.s * 1.8, o.y - o.s * 0.05, o.s * 0.3);
-    s += rect(o.x - o.s * 0.42, o.y - o.s * 0.45, 3, o.s * 0.45, P.dk) + rect(o.x + o.s * 0.4, o.y - o.s * 0.45, 3, o.s * 0.45, P.dk) + rect(o.x - o.s * 0.42, o.y - o.s * 0.5, o.s * 0.85, o.s * 0.06, P.dk);
-    s += crowd(c, o.x - o.s * 1.4, o.x + o.s * 1.4, o.y + o.s * 0.2, o.s * 0.48, c.r.int(6, 9), { pose: () => c.r.pick(['placard', 'placard', 'stand', 'arm']), rows: 1 });
-    s += rect(o.x - o.s * 1.5, o.y + o.s * 0.05, o.s * 0.25, o.s * 0.18, '#7a5a3a') + circ(o.x - o.s * 1.38, o.y + o.s * 0.02, o.s * 0.08, '#ffb020', op(0.8));
+  { k: 'streik', label: 'Streikposten vor dem Werkstor', people: 0, frame: false, f(c, o) {
+    const P = c.P, gy = o.y - o.s * 0.05;
+    let s = hall(c, o.x - o.s * 1.7, o.y - o.s * 0.3, o.s * 3.4, o.s * 0.62, { k: 'shed' }) + chimney(c, o.x + o.s * 1.25, o.y - o.s * 0.92, o.s * 0.12, o.s * 0.75, false);
+    // Werkstor mit Pfeilern, Schranke und Pförtnerhaus
+    s += fence(c, o.x - o.s * 1.9, o.x - o.s * 0.45, gy, o.s * 0.3) + fence(c, o.x + o.s * 0.45, o.x + o.s * 1.9, gy, o.s * 0.3);
+    s += rect(o.x - o.s * 0.5, gy - o.s * 0.5, o.s * 0.08, o.s * 0.5, mix(P.lt, P.dk, 0.35)) + rect(o.x + o.s * 0.42, gy - o.s * 0.5, o.s * 0.08, o.s * 0.5, mix(P.lt, P.dk, 0.35));
+    s += path(Array.from({ length: 8 }, (_, i) => box(o.x - o.s * 0.42 + i * o.s * 0.105, gy - o.s * 0.06, o.s * 0.05, o.s * 0.04)).join(''), '#d2483f') + rect(o.x - o.s * 0.42, gy - o.s * 0.06, o.s * 0.84, o.s * 0.04, '#f2efe6', op(0.9));
+    s += cloth(c, o.x - o.s * 1.3, o.x - o.s * 0.55, gy - o.s * 0.42, o.s * 0.16, bannerCol(c));
+    // Streikende in Warnwesten, Feuertonne mit Rauch, Gewerkschaftsfahnen
+    s += overFlags(c, o.x - o.s * 1.2, o.x + o.s * 1.2, o.y - o.s * 0.05, o.s * 0.75, 2);
+    s += figures(c, o.x - o.s * 1.5, o.x + o.s * 1.5, o.y + o.s * 0.06, o.s * 0.38, 9, 0.25, { pose: placard });
+    s += crowd(c, o.x - o.s * 1.3, o.x + o.s * 1.3, o.y + o.s * 0.22, o.s * 0.48, c.r.int(5, 7), { pose: () => c.r.pick(['placard', 'placard', 'stand', 'arm']), rows: 1 });
+    const vx = o.x - o.s * 1.55, vy = o.y + o.s * 0.26;
+    s += rect(vx - o.s * 0.1, vy - o.s * 0.22, o.s * 0.2, o.s * 0.22, '#6a5038') + rect(vx - o.s * 0.1, vy - o.s * 0.16, o.s * 0.2, o.s * 0.02, '#4a3828') + path(`M${n(vx - o.s * 0.08)} ${n(vy - o.s * 0.22)}q${n(o.s * 0.04)} ${n(-o.s * 0.16)} ${n(o.s * 0.06)} ${n(-o.s * 0.06)}q${n(o.s * 0.03)} ${n(-o.s * 0.12)} ${n(o.s * 0.08)} ${n(-o.s * 0.02)}q${n(o.s * 0.02)} ${n(-o.s * 0.06)} ${n(o.s * 0.02)} ${n(o.s * 0.08)}z`, '#ffb020') + glow(c, vx, vy - o.s * 0.28, o.s * 0.35, c.T.night ? 1 : 0.6) + puff(c, vx, vy - o.s * 0.42, o.s * 0.07, mix(P.smoke, P.dk, 0.3));
     return s;
   } },
   { k: 'sitzblockade', label: 'Sitzblockade auf dem Platz', people: 0, base: 0.75, f(c, o) {
@@ -179,24 +213,24 @@ export const proteste = [
       s += ell(x, o.y, h * 0.5, h * 0.12, darken(col, 0.3)) + path(`M${n(x - h * 0.3)} ${n(o.y)}v${n(-h * 0.6)}q0 ${n(-h * 0.2)} ${n(h * 0.3)} ${n(-h * 0.2)}q${n(h * 0.3)} 0 ${n(h * 0.3)} ${n(h * 0.2)}v${n(h * 0.6)}z`, col) + circ(x, o.y - h * 0.95, h * 0.18, mix(col, P.lt, 0.35));
       if (i % 3 === 1) s += line(x + h * 0.3, o.y - h * 0.5, x + h * 0.4, o.y - h * 1.5, P.dk, 0.8) + rect(x + h * 0.1, o.y - h * 2, h * 0.7, h * 0.5, P.lt);
     }
-    return s;
+    return figures(c, o.x - o.s * 1.9, o.x + o.s * 1.9, o.y - o.s * 0.25, o.s * 0.32, 12, 0.35, { pose: placard }) + s;
   } },
   { k: 'mahnwache', label: 'Mahnwache mit Kerzen', tods: ['night', 'dusk', 'fog', 'snow', 'rain', 'dawn'], people: 0, f(c, o) {
     const P = c.P;
-    let s = crowd(c, o.x - o.s * 1.5, o.x + o.s * 1.5, o.y, o.s * 0.48, c.r.int(7, 11), { rows: 1, pose: 'stand' });
+    let s = figures(c, o.x - o.s * 1.7, o.x + o.s * 1.7, o.y - o.s * 0.12, o.s * 0.38, 11, 0.35) + crowd(c, o.x - o.s * 1.5, o.x + o.s * 1.5, o.y, o.s * 0.48, c.r.int(7, 10), { rows: 1, pose: 'stand' });
     for (let i = 0; i < 14; i++) { const x = o.x - o.s * 1.4 + i * o.s * 0.21, y = o.y + o.s * 0.15 + (i % 2) * 3; s += rect(x - 1, y - 4, 2, 4, P.lt) + ell(x, y - 5.5, 1, 1.8, '#ffb84a') + circ(x, y - 5, 5, '#ffb84a', op(0.18)); }
     return s;
   } },
-  { k: 'fahnenmeer', label: 'Menge mit Fahnen in Vereinsfarben', people: 0, f(c, o) {
+  { k: 'fahnenmeer', label: 'Menge mit Fahnen in Vereinsfarben', people: 0, frame: false, f(c, o) {
     let s = '';
     const cols = [c.P.a1, c.P.lt, c.P.a3];
-    for (let i = 0; i < 6; i++) s += flag(c, o.x - o.s * 1.5 + i * o.s * 0.6 + c.r.range(-6, 6), o.y - o.s * 0.3, o.s * c.r.range(0.7, 1), { cols: i % 2 ? cols : undefined });
-    return s + crowd(c, o.x - o.s * 1.8, o.x + o.s * 1.8, o.y + o.s * 0.15, o.s * 0.45, c.r.int(12, 18), { pose: () => c.r.pick(['arm', 'stand', 'placard']) });
+    for (let i = 0; i < 7; i++) s += flag(c, o.x - o.s * 1.7 + i * o.s * 0.55 + c.r.range(-6, 6), o.y - o.s * 0.3 - (i % 2) * o.s * 0.1, o.s * c.r.range(0.7, 1.05), { cols: i % 2 ? cols : undefined });
+    return s + throng(c, o.x - o.s * 1.8, o.x + o.s * 1.8, o.y + o.s * 0.15, o.s * 0.45, { pose: () => c.r.pick(['arm', 'stand', 'arm']), rows: 4, per: 9, front: c.r.int(5, 7) });
   } },
-  { k: 'parlamentsdemo', label: 'Protest vor dem Parlament', people: 0, f(c, o) {
+  { k: 'parlamentsdemo', label: 'Protest vor dem Parlament', people: 0, frame: false, f(c, o) {
     const P = c.P;
-    let s = columns(c, o.x - o.s * 1.1, o.y - o.s * 0.35, o.s * 2.2, o.s * 0.75, { cols: 7 }) + dome(c, o.x, o.y - o.s * 1.15, o.s * 0.3, P.a3);
-    return s + crowd(c, o.x - o.s * 1.8, o.x + o.s * 1.8, o.y + o.s * 0.2, o.s * 0.45, c.r.int(12, 18), { pose: placard });
+    let s = columns(c, o.x - o.s * 1.1, o.y - o.s * 0.35, o.s * 2.2, o.s * 0.75, { cols: 7 }) + dome(c, o.x, o.y - o.s * 1.15, o.s * 0.3, P.a3) + flag(c, o.x - o.s * 1.25, o.y - o.s * 0.35, o.s * 0.9, { wibo: true }) + flag(c, o.x + o.s * 1.25, o.y - o.s * 0.35, o.s * 0.9, { wibo: true });
+    return s + throng(c, o.x - o.s * 1.8, o.x + o.s * 1.8, o.y + o.s * 0.2, o.s * 0.45, { pose: placard, rows: 3, per: 9, front: c.r.int(5, 7) });
   } },
 ];
 
@@ -218,7 +252,7 @@ export const generic = [
     const P = c.P, h = o.s * 1.9, col = mix(P.lt, P.far, 0.2);
     let s = poly([o.x - o.s * 0.12, o.y, o.x - o.s * 0.04, o.y - h * 0.7, o.x + o.s * 0.04, o.y - h * 0.7, o.x + o.s * 0.12, o.y], col) + ell(o.x, o.y - h * 0.72, o.s * 0.2, o.s * 0.12, col) + rect(o.x - o.s * 0.2, o.y - h * 0.73, o.s * 0.4, o.s * 0.04, c.T.night ? P.lamp : P.win) + rect(o.x - 0.8, o.y - h, 1.6, h * 0.25, P.dk) + circ(o.x, o.y - h, 1.4, '#ff5040');
     let x = o.x - o.s * 1.6;
-    while (x < o.x + o.s * 1.6) { const w = o.s * c.r.range(0.2, 0.32); if (Math.abs(x - o.x) > o.s * 0.25) s += tower(c, x, o.y + o.s * 0.05, w, o.s * c.r.range(0.25, 0.55), { side: 0 }); x += w + 2; }
+    while (x < o.x + o.s * 1.6) { const w = o.s * c.r.range(0.2, 0.32); if (Math.abs(x - o.x) > o.s * 0.25) s += tower(c, x, o.y + o.s * 0.05, w, o.s * c.r.range(0.25, 0.55), { side: 0, base: false }); x += w + 2; }
     return s;
   } },
   { k: 'uhrturm', label: 'Rathaus mit Uhrturm', f(c, o) {
