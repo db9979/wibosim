@@ -69,12 +69,13 @@ export function weatherFxHtml(m, o = {}) {
   }
   // ------------------------------------------------ Regen und Schnee: Schleier aus Kacheln, die endlos fallen
   if (wx === 'rain' || wx === 'storm') {
-    const sl = (m.wind ?? 0) * 3 + 2, deg = (Math.atan2(sl * 0.5, 7) * 180) / Math.PI * (wx === 'storm' ? 1.5 : 1);
+    // Stufe 3 liefert die Neigung ihres stehenden Regens mit (rainDeg), damit beide Ebenen in dieselbe Richtung fallen
+    const sl = (m.wind ?? 0) * 3 + 2, deg = m.rainDeg ?? (Math.atan2(sl * 0.5, 7) * 180) / Math.PI * (wx === 'storm' ? 1.5 : 1);
     add(`<i class="wfx-tl" style="--a:${deg.toFixed(1)}deg"><i class="wfx-rn wfx-rf" style="animation-duration:${(wx === 'storm' ? 0.42 : 0.55).toFixed(2)}s"></i></i>`, true);
     add(`<i class="wfx-tl" style="--a:${deg.toFixed(1)}deg"><i class="wfx-rn" style="animation-duration:${(wx === 'storm' ? 0.26 : 0.34) * (L === 1 ? 1.25 : 1)}s"></i></i>`);
   }
   if (wx === 'snow') {
-    const deg = (m.wind ?? 0) * 12;
+    const deg = m.snowDeg ?? (m.wind ?? 0) * 12;
     add(`<i class="wfx-tl" style="--a:${deg.toFixed(1)}deg"><i class="wfx-sw" style="${del(4)}"><i class="wfx-sf wfx-sff" style="${del(9)}"></i></i></i>`, true);
     add(`<i class="wfx-tl" style="--a:${deg.toFixed(1)}deg"><i class="wfx-sw" style="animation-duration:4.6s;${del(4)}"><i class="wfx-sf" style="${del(6)}"></i></i></i>`);
   }

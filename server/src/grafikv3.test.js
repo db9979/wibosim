@@ -1,0 +1,271 @@
+// Renderer der Stufe 3 (public/js/art/v3/): Bodenkontakt aller Dinge über viele Pläne (umgebaute Kulissen ×
+// Tageszeiten × Wetter × Seeds × Detailstufe), Selbsttest der Prüfung (ein schwebendes Ding wird erkannt), Weiche zum
+// alten Renderer, Determinismus, gültiges SVG mit eindeutigen Kennungen, Größen- und Zeitbudget, Merkdaten für die
+// Wetter-Animation (Regenwinkel passend zum Wind, Blitz-Merkpunkt gegen doppelte Blitze).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import zlib from 'node:zlib';
+import { XMLValidator } from 'fast-xml-parser';
+import { planScene, TOD_KEYS, CATEGORIES, MOTIFS } from '../public/js/art/index.js';
+import { renderV3, v3Supports, V3_BGS, V3_SKIP, V3M } from '../public/js/art/v3/index.js';
+import { scene as kitScene, REAL } from '../public/js/art/v3/kit.js';
+
+const MOODS = [-0.6, 0, 0.6];
+const ROOMS = Object.entries(MOTIFS).flatMap(([cat, l]) => l.filter((m) => m.room).map((m) => [cat, m.k]));
+
+/** ein von Stufe 3 gezeichneter Plan für Kulisse bg, Tageszeit tod, Seed s (Motiv aus wechselnden Kategorien) */
+function planFor(bg, tod, s) {
+  for (let v = 0; v < 40; v++) {
+    const o = bg === 'innen'
+      ? { seed: `v3r${s}-${v}`, category: ROOMS[(s + v) % ROOMS.length][0], motif: ROOMS[(s + v) % ROOMS.length][1], tod, bg: V3_BGS[(s * 3 + v) % V3_BGS.length] }
+      : { seed: `v3-${s}-${v}`, category: CATEGORIES[(s * 5 + v + tod.length) % CATEGORIES.length], tod, bg };
+    const p = planScene({ ...o, w: 320, h: 180, mood: MOODS[s % 3] });
+    if (v3Supports(p) && p.tod === tod) return p;
+  }
+  return null;
+}
+
+// Bodenkontakt: jede Kulisse (auch der Innenraum) in jeder Tageszeit (Wetter steckt in der Tageszeit: Regen, Gewitter,
+// Schnee, Nebel), mehrere Seeds und beide Detailstufen; kein Fußpunkt darf mehr als 1 px über oder unter dem Boden sein
+let SWEEP = null;
+function sweep() {
+  if (SWEEP) return SWEEP;
+  const out = { plans: 0, feet: 0, bad: [], list: [], big: [], ms: [] };
+  for (const bg of [...V3_BGS, 'innen']) for (const tod of TOD_KEYS) for (let s = 0; s < 3; s++) {
+    const p = planFor(bg, tod, s);
+    assert.ok(p, `kein Plan für ${bg}/${tod}/${s}`);
+    out.plans++;
+    for (const detail of ['list', 'big']) {
+      const feet = [];
+      const t0 = performance.now();
+      const svg = renderV3(p, { detail, feet, label: false });
+      out.ms.push(performance.now() - t0);
+      assert.ok(svg, `${bg}/${tod}: kein Bild`);
+      out[detail].push({ raw: svg.length, gz: zlib.gzipSync(svg).length, what: `${p.bg}/${p.cat}:${p.motif}/${tod}/${p.framing}` });
+      out.feet += feet[0].n;
+      for (const b of feet[0].bad) out.bad.push(`${p.bg}/${p.motif}/${tod}/${detail}: ${b.name} dy=${b.dy}`);
+    }
+  }
+  SWEEP = out;
+  return out;
+}
+
+test('Stufe 3: Bodenkontakt – 0 Verstöße über alle umgebauten Kulissen × Tageszeiten × Seeds × Detailstufen', () => {
+  const s = sweep();
+  assert.equal(s.plans, (V3_BGS.length + 1) * TOD_KEYS.length * 3);
+  assert.ok(s.feet > s.plans * 20, `zu wenige geprüfte Fußpunkte: ${s.feet}`);
+  assert.deepEqual(s.bad.slice(0, 10), [], `${s.bad.length} Verstöße`);
+});
+
+test('Stufe 3: Selbsttest – die Bodenprüfung erkennt ein schwebendes Ding', () => {
+  const c = kitScene({ W: 1280, H: 720, L: 3, seed: 'schwebt', hz: 400, f: 860, camY: 3, sun: [0.5, 0.7, -0.4], haze: '#ccd', hazeZ: 500 });
+  c.ground = (X) => (X > 10 ? 1.3 : 0); // Kai ab X = 10 m
+  c.foot('steht', 0, 0, 20);
+  c.foot('auf dem Kai', 12, 1.3, 20);
+  c.foot('schwebt', 0, 0.5, 20);
+  c.foot('im Kai versunken', 12, 0, 20);
+  const rep = c.checkFeet(1);
+  assert.equal(rep.n, 4);
+  assert.deepEqual(rep.bad.map((b) => b.name), ['schwebt', 'im Kai versunken']);
+  // im Spiegelmodus (Wasserspiegelung) gemeldete Fußpunkte zählen nicht
+  c.mirror = 0; c.foot('Spiegelbild', 0, 3, 20); c.mirror = null;
+  assert.equal(c.checkFeet(1).n, 4);
+});
+
+test('Stufe 3: Weiche – nicht umgebaute Kulissen und Motive mit eigener Umgebung ohne 3D-Anlage bleiben beim alten Renderer', () => {
+  let ok = 0, no = 0;
+  for (const cat of CATEGORIES) for (const m of MOTIFS[cat]) {
+    const p = planScene({ seed: 'weiche', category: cat, motif: m.k, bg: 'skyline', tod: 'day', w: 320, h: 180 });
+    // Motive mit eigener Umgebung (Kai, Vorfeld, Fahrbahn …) nur, wenn Stufe 3 sie als 3D-Anlage kennt (anlagen.js)
+    const want = (m.ground !== false || !!V3M[`${cat}:${m.k}`]?.own) && !V3_SKIP.has(`${cat}:${m.k}`);
+    assert.equal(v3Supports(p), want, `${cat}:${m.k}`);
+    if (!want) assert.equal(renderV3(p), null);
+    want ? ok++ : no++;
+  }
+  assert.ok(ok > no * 3, `${ok} Stufe 3, ${no} alt`);
+  // anderes Seitenverhältnis (Kacheln 1 : 1) und nicht umgebaute Kulisse: alter Renderer
+  assert.equal(v3Supports(planScene({ seed: 'q', category: 'bau', motif: 'kran', bg: 'skyline', w: 200, h: 200 })), false);
+  const bgs = new Set(V3_BGS);
+  const fremd = planScene({ seed: 'q', category: 'bau', tod: 'day', bg: 'wueste', w: 320, h: 180 });
+  if (!bgs.has(fremd.bg) && !MOTIFS[fremd.cat].find((x) => x.k === fremd.motif).room) assert.equal(v3Supports(fremd), false);
+});
+
+// 3D-Hauptmotive (motive.js, moebel.js, anlagen.js, wetter.js): jedes Motiv in mehreren Tageszeiten, Ausschnitten
+// und beiden Detailstufen; Bodenkontakt (0 Verstöße) und Größenprüfung (nichts übergroß relativ zu den Menschen)
+const TODS3 = ['day', 'night', 'rain', 'dusk', 'snow', 'fog', 'overcast', 'storm', 'dawn'];
+const FRAMES = ['wide', 'close', 'low', 'high'];
+let SWEEP3 = null;
+function sweep3() {
+  if (SWEEP3) return SWEEP3;
+  const out = { motifs: 0, plans: 0, feet: 0, bad: [], big: [], sizes: 0, oversize: [], missing: [], invalid: [] };
+  Object.keys(V3M).forEach((ref, i) => {
+    const [cat, k] = ref.split(':'), m = MOTIFS[cat]?.find((x) => x.k === k);
+    if (!m) { out.missing.push(ref); return; }
+    out.motifs++;
+    for (let j = 0; j < 3; j++) {
+      const tod = TODS3[(i + j * 3) % TODS3.length], framing = FRAMES[(i + j) % FRAMES.length];
+      const bgs = m.only ?? V3_BGS;
+      let p = null;
+      for (let v = 0; v < bgs.length * 2 && !p; v++) {
+        const q = planScene({ seed: `m3-${ref}-${j}-${v}`, category: cat, motif: k, tod, framing, bg: bgs[(i + j + v) % bgs.length], w: 320, h: 180 });
+        if (q.cat === cat && q.motif === k && v3Supports(q)) p = q;
+      }
+      if (!p) { out.missing.push(`${ref}/${tod}`); continue; }
+      out.plans++;
+      for (const detail of ['list', 'big']) {
+        const feet = [], sizes = [];
+        const svg = renderV3(p, { detail, feet, sizes, label: false });
+        if (detail === 'big') out.big.push({ raw: svg.length, what: `${ref}/${p.bg}/${p.tod}/${p.framing}` });
+        // gültiges SVG, Kennungen eindeutig, keine Platzhalter
+        const ids = [...svg.matchAll(/\sid="([^"]+)"/g)].map((x) => x[1]);
+        if (XMLValidator.validate(svg) !== true || new Set(ids).size !== ids.length || svg.includes('§')) out.invalid.push(`${ref}/${p.bg}/${p.tod}/${detail}`);
+        out.feet += feet[0].n;
+        for (const b of feet[0].bad) out.bad.push(`${ref}/${p.bg}/${p.tod}/${detail}: ${b.name} dy=${b.dy}`);
+        out.sizes += sizes[0].n;
+        for (const b of sizes[0].bad) out.oversize.push(`${ref}/${p.bg}/${p.tod}: ${b.name} ${b.m} m (${b.lim.join('–')})`);
+      }
+    }
+  });
+  SWEEP3 = out;
+  return out;
+}
+
+test('Stufe 3: 3D-Hauptmotive – Bodenkontakt aller neuen Motive (Bauten, Anlagen, Möbel, Wetterszenen), 0 Verstöße', () => {
+  const s = sweep3();
+  assert.deepEqual(s.missing, [], 'Motive ohne Stufe-3-Plan');
+  assert.ok(s.motifs >= 50, `nur ${s.motifs} 3D-Motive`);
+  assert.ok(s.feet > s.plans * 10, `zu wenige Fußpunkte: ${s.feet}`);
+  assert.deepEqual(s.bad.slice(0, 10), [], `${s.bad.length} Verstöße`);
+  assert.deepEqual(s.invalid.slice(0, 10), [], 'ungültiges SVG oder doppelte Kennung');
+});
+
+// Schiffe nur über Wasser: alle Kulissen × alle Ausschnitte (mit wechselnden Tageszeiten und Seeds) und alle 3D-Motive
+// auf allen ihren Kulissen × allen Ausschnitten; jeder gemeldete Schiffsgrundriss muss ganz auf Wasser liegen
+test('Stufe 3: Schiffe und Boote liegen nur auf Wasser (Kulissen und 3D-Motive × alle Ausschnitte)', () => {
+  const FR = ['wide', 'close', 'low', 'high'], TD = ['day', 'snow', 'night', 'rain', 'dusk', 'fog'];
+  let plans = 0, ships = 0;
+  const bad = [];
+  const check = (p, what) => {
+    plans++;
+    const out = [];
+    renderV3(p, { detail: 'big', ships: out, label: false });
+    ships += out[0].n;
+    for (const b of out[0].bad) bad.push(`${what}: ${b.name} x ${b.x0}…${b.x1} z ${b.z0}…${b.z1} (${b.dry} Punkte auf Land)`);
+  };
+  V3_BGS.forEach((bg, i) => FR.forEach((framing, j) => { for (let s = 0; s < 2; s++) {
+    const tod = TD[(i + j + s) % TD.length];
+    for (let v = 0; v < 30; v++) {
+      const p = planScene({ seed: `sh-${bg}-${framing}-${s}-${v}`, category: CATEGORIES[(i * 3 + j + s + v) % CATEGORIES.length], tod, framing, bg, w: 320, h: 180 });
+      if (v3Supports(p) && p.bg === bg) { check(p, `${bg}/${p.cat}:${p.motif}/${tod}/${framing}`); break; }
+    }
+  } }));
+  Object.keys(V3M).forEach((ref, i) => {
+    const [cat, k] = ref.split(':'), m = MOTIFS[cat]?.find((x) => x.k === k);
+    if (!m || V3M[ref].room) return;
+    const bgs = m.only ?? V3_BGS;
+    FR.forEach((framing, j) => { for (let v = 0; v < bgs.length; v++) {
+      const q = planScene({ seed: `shm-${ref}-${framing}-${v}`, category: cat, motif: k, tod: TD[(i + j + v) % TD.length], framing, bg: bgs[(i + j + v) % bgs.length], w: 320, h: 180 });
+      if (q.cat === cat && q.motif === k && v3Supports(q)) check(q, `${ref}/${q.bg}/${q.tod}/${framing}`);
+    } });
+  });
+  assert.ok(plans > 400, `zu wenige Pläne: ${plans}`);
+  assert.ok(ships > 150, `zu wenige Schiffe geprüft: ${ships}`);
+  assert.deepEqual(bad.slice(0, 10), [], `${bad.length} Schiffe auf Land`);
+});
+
+test('Stufe 3: Selbsttest – die Schiffsprüfung erkennt ein Schiff auf Land', () => {
+  const c = kitScene({ W: 1280, H: 720, L: 3, seed: 'schiff', hz: 300, f: 860, camY: 4, sun: [0.5, 0.7, -0.4], haze: '#ccd', hazeZ: 500 });
+  c.water = (X, Z) => Z >= 40;
+  c.ship('Frachter', -20, 20, 50, 70);
+  c.ship('Boot', 5, 9, 30, 31.5);
+  const r = c.checkShips();
+  assert.equal(r.n, 2);
+  assert.deepEqual(r.bad.map((b) => b.name), ['Boot']);
+});
+
+test('Stufe 3: Größenprüfung – nichts ist relativ zu den Menschen im Bild übergroß (Mensch 1,75 m, Einkaufswagen 1 m, Tür 2,1 m, Auto 1,5 m)', () => {
+  const s = sweep3();
+  assert.ok(s.sizes > s.plans * 3, `zu wenige Größenmeldungen: ${s.sizes}`);
+  assert.deepEqual(s.oversize.slice(0, 10), [], `${s.oversize.length} Größenfehler`);
+  // Selbsttest: ein Einkaufswagen so hoch wie ein Mensch, eine Tür mit 4 m und ein zu kleines Auto werden erkannt
+  const c = kitScene({ W: 1280, H: 720, L: 3, seed: 'gross', hz: 400, f: 860, camY: 1.6, sun: [0.5, 0.7, -0.4], haze: '#ccd', hazeZ: 500 });
+  c.dim('Mensch', 0, 0, 10, 1.75); c.dim('Mensch', 2, 0, 14, 1.7);
+  c.dim('Einkaufswagen', 1, 0, 10, 1.0);
+  c.dim('Einkaufswagen', -1, 0, 12, 1.7);
+  c.dim('Tür', 3, 0, 20, 4.0);
+  c.dim('Auto', -3, 0, 18, 0.9);
+  const rep = c.checkSizes();
+  assert.equal(rep.n, 6);
+  assert.deepEqual(rep.bad.map((b) => b.name), ['Einkaufswagen', 'Tür', 'Auto']);
+  // relativ: sind alle Menschen doppelt so groß gezeichnet, fällt ein normaler Einkaufswagen als zu klein auf
+  const d = kitScene({ W: 1280, H: 720, L: 3, seed: 'rel', hz: 400, f: 860, camY: 1.6, sun: [0.5, 0.7, -0.4], haze: '#ccd', hazeZ: 500 });
+  d.dim('Mensch', 0, 0, 10, 3.5); d.dim('Einkaufswagen', 1, 0, 10, 1.0);
+  assert.deepEqual(d.checkSizes().bad.map((b) => b.name), ['Einkaufswagen']);
+  for (const k of ['Mensch', 'Einkaufswagen', 'Tür', 'Auto']) assert.ok(REAL[k][0] < REAL[k][1]);
+});
+
+test('Stufe 3: deterministisch, gültiges SVG, eindeutige Kennungen mit Präfix, Listen- und Großbild aus demselben Plan', () => {
+  for (const bg of [...V3_BGS, 'innen']) {
+    const p = planFor(bg, 'dusk', 1);
+    const a = renderV3(p, { detail: 'list', idp: 'aa' }), b = renderV3(p, { detail: 'list', idp: 'aa' });
+    assert.equal(a, b, `${bg}: nicht deterministisch`);
+    assert.equal(XMLValidator.validate(a), true, `${bg}: ungültiges SVG`);
+    assert.ok(!a.includes('§'), `${bg}: Platzhalter übrig`);
+    assert.match(a, /role="img" aria-label="[^"]{12,}"/);
+    // alle Kennungen tragen das Präfix, jede kommt einmal vor, jeder Verweis zeigt auf eine vorhandene Kennung
+    const ids = [...a.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+    assert.equal(new Set(ids).size, ids.length, `${bg}: doppelte Kennung`);
+    for (const id of ids) assert.ok(id.startsWith('aa'), `${bg}: Kennung ohne Präfix: ${id}`);
+    for (const [, ref] of a.matchAll(/(?:url\(#|href="#)([^)"]+)/g)) assert.ok(ids.includes(ref), `${bg}: Verweis ins Leere: ${ref}`);
+    // zwei Bilder auf einer Seite mit verschiedenen Präfixen teilen keine Kennung
+    const c2 = renderV3(p, { detail: 'list', idp: 'bb' });
+    const ids2 = new Set([...c2.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]));
+    for (const id of ids) assert.ok(!ids2.has(id));
+    // Großbild: derselbe Plan, dieselbe Bildbeschreibung, mehr Feinheit
+    const big = renderV3(p, { detail: 'big', idp: 'aa' });
+    assert.equal(big.match(/aria-label="([^"]*)"/)[1], a.match(/aria-label="([^"]*)"/)[1]);
+    assert.equal(XMLValidator.validate(big), true);
+  }
+});
+
+// Budgets (Begründung in docs/GRAFIK.md): das SVG der Stufe 3 geht nicht über das Netz und steht nicht im DOM, es
+// wird im Browser einmal gezeichnet und als Rasterbild zwischengespeichert. Entscheidend sind Zeichenzeit und
+// Speicher; die Textgröße begrenzt beides grob.
+const BUDGET = { list: { max: 170_000, avg: 80_000, gz: 52_000 }, big: { max: 250_000, avg: 110_000, gz: 68_000 } };
+test('Stufe 3: Größen- und Zeitbudget (Liste < 170 KB, Mittel < 80 KB; Großbild < 250 KB, Mittel < 110 KB)', () => {
+  const s = sweep();
+  for (const d of ['list', 'big']) {
+    const worst = s[d].reduce((a, b) => (b.raw > a.raw ? b : a));
+    assert.ok(worst.raw < BUDGET[d].max, `${d}: ${worst.raw} B bei ${worst.what}`);
+    const wg = s[d].reduce((a, b) => (b.gz > a.gz ? b : a));
+    assert.ok(wg.gz < BUDGET[d].gz, `${d}: ${wg.gz} B gzip bei ${wg.what}`);
+    const avg = s[d].reduce((a, b) => a + b.raw, 0) / s[d].length;
+    assert.ok(avg < BUDGET[d].avg, `${d}: Mittel ${Math.round(avg)} B`);
+  }
+  const ms = [...s.ms].sort((a, b) => a - b);
+  assert.ok(ms[Math.floor(ms.length / 2)] < 25, `Median ${ms[Math.floor(ms.length / 2)].toFixed(1)} ms`);
+});
+
+test('Stufe 3: Merkdaten für die Wetter-Animation – Regen schräg mit dem Wind, Blitz-Merkpunkt bei Gewitter, Innenraum ohne Wetter', () => {
+  let storms = 0;
+  for (const bg of V3_BGS) for (const tod of ['rain', 'storm', 'snow']) {
+    const p = planFor(bg, tod, 2);
+    const fx = {};
+    renderV3(p, { detail: 'list', fx });
+    assert.equal(fx.v3, true);
+    assert.equal(fx.room, false);
+    if (tod !== 'snow') {
+      assert.ok(Number.isFinite(fx.rainDeg));
+      // Wind nach rechts (wind > 0) → Regen fällt nach rechts: CSS-Drehwinkel negativ
+      if (Math.abs(fx.wind) > 0.05) assert.equal(Math.sign(fx.rainDeg), -Math.sign(fx.wind), `${bg}/${tod}`);
+    } else assert.ok(Number.isFinite(fx.snowDeg));
+    if (tod === 'storm') { storms++; assert.equal(fx.hooks.filter((h) => h.t === 'bolt').length, 1, `${bg}: Blitz-Merkpunkt`); }
+    else assert.equal(fx.hooks.filter((h) => h.t === 'bolt').length, 0);
+  }
+  assert.equal(storms, V3_BGS.length);
+  const p = planFor('innen', 'storm', 0), fx = {};
+  const svg = renderV3(p, { detail: 'list', fx });
+  assert.equal(fx.room, true);
+  assert.equal(fx.hooks.filter((h) => h.t === 'bolt' || h.t === 'sun').length, 0);
+  assert.ok(svg);
+});

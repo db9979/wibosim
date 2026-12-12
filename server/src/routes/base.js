@@ -11,11 +11,12 @@ import { pwaStatic } from '../webpush.js';   // Team App
  * beliebige) und zur lokalen Taby-Brücke (http://127.0.0.1, localhost); Formulare nur an den eigenen Server.
  * Host aus der Anfrage – nur übernommen, wenn er wie ein Hostname/IP mit Port aussieht.
  */
+// img-src blob:: Nachrichtenbilder der Stufe 3 werden im Browser gezeichnet und als Blob-URL angezeigt (art/v3/raster.js)
 export function cspFor(host) {
   const h = String(host ?? '');
   const ok = /^[A-Za-z0-9.-]{1,253}(:\d{1,5})?$/.test(h) || /^\[[0-9A-Fa-f:.]{2,45}\](:\d{1,5})?$/.test(h);
   const ws = ok ? ` ws://${h} wss://${h}` : '';
-  return `default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'${ws} http://127.0.0.1:* http://localhost:*; form-action 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'`;
+  return `default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'${ws} http://127.0.0.1:* http://localhost:*; form-action 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'`;
 }
 /** Gerätefunktionen, die das Spiel nicht braucht, für die Seite und alle Einbettungen abschalten (Web Serial nur für die eigene Seite: Firmware-Installation des Infomonitors) */
 export const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(self), midi=(), browsing-topics=()';
