@@ -7,7 +7,7 @@ import { openModal, toast } from './ui.js';
 import { esc, ago, patch } from './util.js';
 import { icon } from './icons.js';
 import { avatar } from './avatar.js';
-import { partyMark } from './partymark.js';
+import { partyLogo } from './art/partylogo.js';
 import { emptyArt } from './art.js';
 import { pplPic } from './art/pplui.js';   // Porträts der Rednerinnen und Redner
 import { rateHtml } from './textrate.js';   // Daumen an Reden und Erklärungen (nur Offline-Texte)
@@ -19,7 +19,7 @@ export const kiTag = (by) => (by === 'ki' ? '<span class="stage-ki" title="Vom S
 export const paras = (t) => String(t ?? '').split(/\n{2,}/).map((x) => `<p>${esc(x.trim())}</p>`).join('');
 
 const partyOf = (id) => S.government?.parties?.find((p) => p.id === id || p.short === id);
-const pmark = (id, size = 22) => { const p = partyOf(id); return p ? partyMark({ short: p.short, color: /^#[0-9a-f]{3,8}$/i.test(p.color ?? '') ? p.color : '#888888' }, { size }) : ''; };
+const pmark = (id, size = 22) => { const p = partyOf(id); return p ? partyLogo({ id: p.id, short: p.short, color: /^#[0-9a-f]{3,8}$/i.test(p.color ?? '') ? p.color : '#888888' }, { size }) : ''; };
 
 /** Redebeitrag mit Sprecher (Fraktion/Ministerium) */
 export function speechHtml(sp, { side = '', cls = '' } = {}) {

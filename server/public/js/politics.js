@@ -7,10 +7,11 @@ import { toast, gl, ask } from './ui.js';
 import { renderComments } from './social.js';
 import { paint, lineChart } from './charts.js';
 import { seatsHtml, voteHemiHtml } from './viz/parliament.js';   // Halbrund (SVG): Sitze und laufende Abstimmung
+import { nightHtml, armNight, initElection } from './viz/election.js';   // Wahlabend: Hochrechnung, Gewinne/Verluste, Koalitionsrechner
 import { esc, $, int, num, eur, pct, frac, arrow, countdown, now, when, patch, player, meter, store } from './util.js';
 import { icon } from './icons.js';
 import { dayLbl, dayAxis, dayHover, dayTs } from './days.js';
-import { partyMark } from './partymark.js';
+import { partyLogo } from './art/partylogo.js';   // Parteilogos (eigene Bildmarken)
 import { sectorIcon, sectorHue } from './sectoricons.js';
 import { debateHtml, declarationHtml, pledgesHtml } from './stage.js';
 import { reasonHtml, reportHtml, scenesHtml, talksHtml, noConfSpeechesHtml, programsHtml, programFormHtml, renderQuestions, initPolAi } from './polai.js';   // KI-Texte (Team P)
@@ -54,7 +55,7 @@ const sectorName = (k) => S.info?.sectors?.[k]?.name ?? k;
 const ministryName = (id) => S.info?.ministries?.find((m) => m.id === id)?.name ?? id;
 const partyOf = (id) => S.government?.parties?.find((p) => p.id === id);
 /** Parteiwappen (Farbe geprüft); unter 22 px nur mit Anfangsbuchstaben */
-const pmark = (p, size = 18) => partyMark(p ? { short: p.short, color: color(p.color) } : null, { size });
+const pmark = (p, size = 18) => partyLogo(p ? { id: p.id, short: p.short, color: color(p.color) } : null, { size });
 const partyLabel = (id, size = 18) => { const p = partyOf(id); return p ? `<span class="pty-l">${pmark(p, size)}${esc(p.short)}</span>` : esc(id ?? '–'); };
 
 /** Broadcasts enthalten keine persönlichen Angaben → aus der letzten persönlichen Ansicht übernehmen */
@@ -133,6 +134,7 @@ function skeleton() {
     vorlagen: `<div class="grid2">${card('Vorlage einbringen', 'plPropForm')}${card('Eingebrachte Vorlagen', 'plProps')}</div>`,
     parteien: `<div id="plNoConf"></div>
         ${card('Parlamentswahl', 'plElection', '', ' <span class="muted small" id="plElMeta"></span>')}
+        <div class="card el-card" id="plNightCard"><h2 class="card-h"><span class="ch-t">Wahlabend</span> <span class="muted small">Hochrechnung · Gewinne und Verluste · Koalitionsrechner</span></h2><div class="body" id="plNight"></div></div>
         <div class="grid2 pol-gov">
           <div class="col-stack">
             <div class="card"><h2 class="card-h"><span class="ch-t">Sitzverteilung</span> <span class="muted small" id="plSeatsMeta"></span></h2><div class="body">
@@ -508,9 +510,13 @@ function renderParteien() {
   // Sitze
   const seated = gv.parties.filter((p) => p.seats > 0).sort((a, b) => (coal.has(b.id) - coal.has(a.id)) || (a.pos?.markt ?? 0) - (b.pos?.markt ?? 0));   // wie im Halbrund
   patch($('#plHemi'), seatsHtml(gv));
+  const nh = nightHtml(gv, now());
+  $('#plNightCard').hidden = !nh;
+  patch($('#plNight'), nh);
+  armNight($('#plNight'));
   $('#plSeatsMeta').textContent = `${int(gv.seatsTotal)}\u00a0Sitze`;
   patch($('#plSeats'), `<ul class="seat-legend">${seated.map((p) => `<li>${pmark(p, 18)}<b>${esc(p.short)}</b> <span class="muted" title="${esc(p.name)}">${esc(p.name)}</span><span class="num">${int(p.seats)}</span>${coal.has(p.id) ? '<span class="badge-s earn" title="Regierungspartei">Reg.</span>' : '<span></span>'}</li>`).join('')}</ul>
-    <p class="muted small">Links die Regierung, rechts die Opposition, jeweils von staatsnah bis marktliberal; umrandete Punkte: Regierungsparteien. ${gl('Sperrklausel')}: ${frac(gv.threshold, 0)}.</p>`);
+    <p class="muted small">Links die Regierung, rechts die Opposition, jeweils von staatsnah bis marktliberal; umrandete Figuren: Regierungsparteien; außen der Bogen je Fraktion. ${gl('Sperrklausel')}: ${frac(gv.threshold, 0)}.</p>`);
   // Regierung
   const c = gv.coalition;
   const mins = gv.ministers ?? [];
@@ -739,6 +745,7 @@ export function initPolitics() {
   document.addEventListener('input', onInput);
   document.addEventListener('change', onInput);
   initPopVoice();
+  initElection();
   initPolAi({ applyPa, applyGov });
   sub('parliament government profile population portfolio', () => { if (S.view === 'parlament') render(); });
   on('population', (m) => { S.population = m.population; changed('population'); });

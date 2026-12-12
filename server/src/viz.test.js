@@ -103,7 +103,9 @@ test('Halbrund: Sitzzahl, Halbkreis, Reihenfolge links → rechts, Sitze überla
   const ord = hemiOrder([{ id: 'a', seats: 50, pos: { markt: 0.5 } }, { id: 'b', seats: 60, pos: { markt: -0.4 } }, { id: 'c', seats: 70, pos: { markt: 0.1 } }, { id: 'd', seats: 0 }], ['c', 'a']);
   assert.deepEqual(ord.map((p) => p.id), ['c', 'a', 'b'], 'Regierung zuerst, dann nach Marktposition');
   const svg = hemiSvg(ord.map((p) => ({ ...p, short: p.id.toUpperCase(), color: '#336699', gov: p.id !== 'b' })), { total: 180 });
-  assert.equal((svg.match(/<circle class="vz-seat/g) ?? []).length, 180);
+  assert.equal((svg.match(/<use class="vz-seat/g) ?? []).length, 180, 'eine Figur je Sitz');
+  assert.match(svg, /<symbol id="vzf-s"/, 'Figur als Symbol');
+  assert.match(svg, /--sk:#[0-9a-f]{6}/, 'Hautton je Figur');
   assert.match(svg, /Mehrheit ab 91/);
 });
 

@@ -9,9 +9,14 @@ import { reportHtml } from './playerai.js';
 import { avatar } from './avatar.js';
 import { clanBadge } from './clanmark.js';
 import { trophySvg } from './art/trophy.js';
+import { podiumPlaces, podiumSvg } from './art/podium.js';   // Siegerehrung auf dem Podest
+import { cheer } from './fx/cheer.js';
+import { burstFrom } from './celebrate.js';
+import { reducedMotion } from './fx/motion.js';
 
 const STATUS = { signup: 'Anmeldung offen', running: 'läuft', done: 'beendet', cancelled: 'abgesagt' };
 const durLabel = (m) => (m >= 1440 ? `${num(m / 1440, m % 1440 ? 1 : 0)} Tag${m >= 2880 ? 'e' : ''}` : m >= 60 ? `${num(m / 60, m % 60 ? 1 : 0)} Std.` : `${m} Min.`);
+let topCeremony = null;   // Turnier, dessen Siegerehrung oben steht
 const openSet = new Map();   // Turnier-ID → vom Spieler auf- (true) oder zugeklappt (false); sonst Vorgabe je Status
 
 // Turnierbaum als Grafik: Spalten je Runde (Paarungen mittig zwischen ihren Vorgängern), Verbindungslinien als SVG
@@ -90,7 +95,52 @@ function tourHtml(t) {
       <button type="button" class="btn ghost small" data-act="tourToggle" data-id="${esc(t.id)}" aria-expanded="${open}">${open ? 'Zuklappen' : 'Details'}</button></div></div>`;
   if (!open) return `<li class="tn">${head}</li>`;
   const players = t.players.length ? `<p class="small">${t.players.map((p) => `${p.seed ? `<small class="muted">${int(p.seed)}.</small> ` : ''}${esc(p.name)} <small class="muted">(${int(p.elo)})</small>`).join(' · ')}</p>` : '<p class="muted small">Noch keine Anmeldungen.</p>';
-  return `<li class="tn">${head}${players}${bracketHtml(t)}${t.status === 'done' ? reportHtml(t.report, { title: 'Turnierbericht', cls: 'tn-rep' }) : ''}</li>`;
+  return `<li class="tn">${head}${players}${bracketHtml(t)}${t.status === 'done' && t.id !== topCeremony ? ceremonyHtml(t) : ''}${t.status === 'done' ? reportHtml(t.report, { title: 'Turnierbericht', cls: 'tn-rep' }) : ''}</li>`;
+}
+
+// ---------------------------------------------------------------- Siegerehrung
+const CEREMONY_MS = 3 * 86_400_000;   // so lange steht die Siegerehrung oben in der Karte
+const podSeen = new Set();            // Turniere, deren Übergabe schon lief (nur einmal je Sitzung)
+const MEDAL_T = { 1: 'Gold', 2: 'Silber', 3: 'Bronze' };
+
+/** Podest mit Pokalübergabe und Platzliste; top: oben in der Karte (mit Bewegung beim ersten Zeigen) */
+function ceremonyHtml(t, { top = false } = {}) {
+  const pl = podiumPlaces(t);
+  if (!pl) return '';
+  const me = S.profile?.name;
+  const anim = top && !podSeen.has(t.id) && !reducedMotion();
+  const row = (n, name) => (name ? `<li class="pod-p pod-p${n}${name === me ? ' me' : ''}"><span class="pod-n" aria-hidden="true">${n}</span>${avatar(name, { size: 24 })}<b>${esc(name)}</b><small class="muted">${MEDAL_T[n]}${n === 1 ? ' und Pokal' : ''}</small></li>` : '');
+  return `<div class="pod${top ? ' pod-top' : ''}${anim ? ' pod-arm' : ''}" data-tid="${esc(t.id)}">
+    ${top ? `<div class="pod-head"><span>${icon('trophy', { size: 16 })} <b>Siegerehrung</b> · ${esc(t.name)}</span><small class="muted">${t.endedAt ? `beendet ${when(t.endedAt)}` : ''} · ${int(t.players?.length ?? t.count ?? 0)} Spieler</small></div>` : ''}
+    <div class="pod-scene">${podiumSvg(pl, { seed: t.id })}</div>
+    <ol class="pod-list" aria-label="Platzierungen">${row(1, pl.first)}${row(2, pl.second)}${row(3, pl.third)}</ol>
+    ${pl.thirdNote ? `<p class="muted small pod-note">${esc(pl.thirdNote)}</p>` : ''}
+  </div>`;
+}
+
+/** Beim ersten Sichtbarwerden: Konfetti; wer selbst auf dem Podest steht, bekommt eine kurze Feier (fx/cheer.js) */
+function armCeremony(root) {
+  const el = root?.querySelector('.pod-top');
+  if (!el || el._io || typeof IntersectionObserver !== 'function') return;
+  const tid = el.dataset.tid;
+  el._io = new IntersectionObserver((es) => {
+    if (!es.some((x) => x.isIntersecting)) return;
+    el._io.disconnect();
+    if (podSeen.has(tid)) return;
+    podSeen.add(tid);
+    if (el.classList.contains('pod-arm')) el.classList.add('pod-play');   // Pokalübergabe läuft jetzt
+    const t = S.tournaments?.list?.find((x) => x.id === tid);
+    const pl = podiumPlaces(t);
+    const me = S.profile?.name;
+    const place = !pl || !me ? 0 : pl.first === me ? 1 : pl.second === me ? 2 : pl.third === me ? 3 : 0;
+    let mine = false;
+    try { mine = place > 0 && localStorage.getItem('wibo.podSeen') !== tid; if (mine) localStorage.setItem('wibo.podSeen', tid); } catch { /* privat */ }
+    if (mine && now() - (t.endedAt ?? 0) < 86_400_000) {
+      cheer({ kicker: 'Siegerehrung', title: `Platz ${place} · ${t.name}`, text: place === 1 ? 'Der Pokal gehört dir.' : `${MEDAL_T[place]} für dich – stark gespielt.`, tone: 'gold',
+        art: trophySvg(t.id, { size: 76, place, cls: 'fx-cheer-art' }) });
+    } else setTimeout(() => burstFrom(el.querySelector('.pod-scene'), 'confetti', { n: 26, spread: 0.55 }), 900);
+  }, { threshold: 0.5 });
+  el._io.observe(el);
 }
 
 const fold = (summary, body) => (body ? `<details class="tm-fold bt-fold"><summary>${summary}</summary><div class="tm-fold-b">${body}</div></details>` : '');
@@ -106,6 +156,15 @@ export function renderTournaments() {
   }
   const d = S.tournaments;
   if (!d) { patch(box, '<p class="muted small bt-none">Lade Turniere …</p>'); return; }
+  // Siegerehrung des zuletzt beendeten Turniers (eigener Bereich: Neuzeichnen der Liste startet die Übergabe nicht neu)
+  let pod = host.querySelector('#btPodium');
+  if (!pod) { box.insertAdjacentHTML('beforebegin', '<div class="body pod-body" id="btPodium"></div>'); pod = host.querySelector('#btPodium'); }
+  const last = d.list.find((t) => t.status === 'done' && t.winnerName && now() - (t.endedAt ?? 0) < CEREMONY_MS);
+  topCeremony = last?.id ?? null;
+  const ph = last ? ceremonyHtml(last, { top: true }) : '';
+  pod.hidden = !ph;
+  patch(pod, ph);
+  armCeremony(pod);
   const active = d.list.filter((t) => t.status === 'signup' || t.status === 'running');
   const past = d.list.filter((t) => t.status === 'done' || t.status === 'cancelled').slice(0, 5);
   patch(box, `${active.length ? `<ul class="plain tours">${active.map(tourHtml).join('')}</ul>` : '<p class="muted small bt-none">Gerade läuft kein Turnier – Wochenturniere und Ankündigungen der Spielleitung erscheinen hier.</p>'}

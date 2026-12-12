@@ -14,12 +14,15 @@ const ordered = (gv) => {
   return hemiOrder(gv.parties ?? [], coal).map((p) => ({ id: p.id, short: p.short, color: color(p.color), seats: p.seats, gov: coal.has(p.id) }));
 };
 
-/** Sitzverteilung: Regierung links, Opposition rechts, Linie bei der Mehrheit */
+let seatAnim = null;
+/** Sitzverteilung: Regierung links, Opposition rechts, Linie bei der Mehrheit. Die Figuren nehmen beim Öffnen des Reiters
+ * der Reihe nach Platz (einmal entschieden, damit spätere Aktualisierungen denselben Text liefern und nichts neu startet). */
 export function seatsHtml(gv) {
   if (!gv?.parties?.length || !gv.seatsTotal) return '';
   const ps = ordered(gv);
   const gov = ps.filter((p) => p.gov).reduce((a, p) => a + p.seats, 0);
-  return `<div class="vz-hemi-box">${hemiSvg(ps, { total: gv.seatsTotal })}
+  seatAnim ??= !reduceMotion();
+  return `<div class="vz-hemi-box">${hemiSvg(ps, { total: gv.seatsTotal, anim: seatAnim })}
     <p class="vz-hemi-cap muted small">${gov ? `<span class="vz-cap-gov">Regierung ${gov}</span> · ` : ''}Opposition ${gv.seatsTotal - gov} · Mehrheit ab ${majority(gv.seatsTotal)}</p></div>`;
 }
 

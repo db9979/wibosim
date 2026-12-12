@@ -16,6 +16,7 @@ import { selectSymbol, setAccount } from './trade.js';
 import { accBandHtml } from './acct.js';
 import { commentsHtml, reportHtml } from './playerai.js';
 import { renderDuel } from './art/duel.js';
+import { trophySvg } from './art/trophy.js';
 import { loadClanMarks } from './clanmark.js';
 
 let chart = null, specChart = null;
@@ -42,6 +43,55 @@ function recentDone(b) {
   if (!x || x.status !== 'done' || !(Date.now() - (x.endedAt ?? 0) < 12 * 3_600_000)) return null;
   try { if (localStorage.getItem(DUEL_SEEN) === x.id) return null; } catch { /* privat */ }
   return x;
+}
+
+// ---------------------------------------------------------------- Ergebnis-Bildschirm
+/** kleine Kurve beider Spieler (eigene Linie kräftig), Nulllinie, Endpunkte */
+function sparkSvg(pts, meA) {
+  if (!Array.isArray(pts) || pts.length < 2) return '';
+  const W = 300, H = 74, P = 6;
+  const vals = pts.flatMap((p) => [p.a, p.b]).filter(Number.isFinite);
+  let lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
+  if (hi - lo < 0.2) { hi += 0.1; lo -= 0.1; }
+  const t0 = pts[0].t, t1 = pts.at(-1).t || t0 + 1;
+  const X = (t) => P + ((t - t0) / Math.max(1, t1 - t0)) * (W - 2 * P - 34);
+  const Y = (v) => P + (1 - (v - lo) / (hi - lo)) * (H - 2 * P);
+  const line = (k) => pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.t).toFixed(1)} ${Y(p[k]).toFixed(1)}`).join('');
+  const mk = meA ? 'a' : 'b', ok = meA ? 'b' : 'a';
+  const end = (k, cls) => { const p = pts.at(-1); return `<circle class="${cls}" cx="${X(p.t).toFixed(1)}" cy="${Y(p[k]).toFixed(1)}" r="3"/><text class="br-sp-t ${cls}" x="${(X(p.t) + 6).toFixed(1)}" y="${(Y(p[k]) + 3.5).toFixed(1)}">${esc(pct(p[k]).replace(/\s/g, ' '))}</text>`; };
+  return `<svg class="br-spark" viewBox="0 0 ${W} ${H}" role="img" aria-label="Verlauf beider Renditen während des Battles" focusable="false">
+    <line class="br-sp-0" x1="${P}" x2="${W - P - 34}" y1="${Y(0).toFixed(1)}" y2="${Y(0).toFixed(1)}"/>
+    <path class="br-sp-o" d="${line(ok)}"/><path class="br-sp-m" d="${line(mk)}"/>${end(ok, 'br-sp-o')}${end(mk, 'br-sp-m')}</svg>`;
+}
+
+/** Ergebnis nach einem Battle: Urteil mit Pokal, Rendite-Vergleich, Kennzahlen, Verlauf */
+function resultHtml(x, me) {
+  const meA = x.aName === me, opp = meA ? x.bName : x.aName;
+  const mine = meA ? x.aReturn : x.bReturn, theirs = meA ? x.bReturn : x.aReturn;
+  const won = !!x.winner && x.winner === me, lost = !!x.winner && !won;
+  const tip = x.wkKind === 'tip';
+  const elo = meA ? x.aElo : x.bElo;
+  const xp = won ? (x.bot ? 15 : 30) : 0;
+  const cls = won ? 'br-win' : lost ? 'br-loss' : 'br-draw';
+  const head = won ? 'Sieg!' : lost ? 'Niederlage' : 'Unentschieden';
+  const line = won ? `Du schlägst ${esc(opp)} mit ${num(Math.abs(mine - theirs))} Prozentpunkten Vorsprung.` : lost ? `${esc(opp)} lag ${num(Math.abs(mine - theirs))} Prozentpunkte vorn – Kopf hoch, die Revanche wartet.` : 'Gleichauf bis zum Schluss – beide geben sich die Hand.';
+  const max = Math.max(0.5, Math.abs(mine), Math.abs(theirs));
+  const bar = (name, v, self, bot) => {
+    const w = Math.min(50, (Math.abs(v) / max) * 50);
+    return `<li class="br-row${self ? ' me' : ''}">${avatar(name, { size: 28, badge: bot ? 'bot' : undefined })}<span class="br-n">${esc(name)}${self ? ' <span class="duel-you">du</span>' : ''}</span>
+      <span class="br-track" aria-hidden="true"><i class="${v >= 0 ? 'pos' : 'neg'}" style="${v >= 0 ? 'left:50%' : `right:50%`};width:${w.toFixed(1)}%"></i></span><b class="br-v num ${v > 0 ? 'up' : v < 0 ? 'down' : ''}">${scoreTxt(x, v)}</b></li>`;
+  };
+  const stat = (k, v, c = '') => `<div class="br-stat"><dt>${k}</dt><dd class="num ${c}">${v}</dd></div>`;
+  return `<div class="br ${cls}">
+    <div class="br-banner">${won || !x.winner ? trophySvg(x.id, { size: 54, place: won ? 1 : 2, label: won ? 'Siegerpokal' : 'Pokal für den zweiten Platz' }) : trophySvg(x.id, { size: 54, place: 2, dim: true, label: 'Pokal – diesmal knapp verpasst' })}
+      <div><b class="br-h">${head}</b><p class="br-l small">${line}</p></div></div>
+    ${tip ? '' : `<ul class="br-cmp" aria-label="Rendite im Vergleich">${bar(me, mine, true, false)}${bar(opp, theirs, false, !!x.bot)}</ul>`}
+    <dl class="br-stats">${stat('Vorsprung', `${mine - theirs > 0 ? '+' : mine - theirs < 0 ? '−' : '±'}${num(Math.abs(mine - theirs))} Pp.`, mine > theirs ? 'up' : mine < theirs ? 'down' : '')}
+      ${Number.isFinite(elo) ? stat('Battle-Elo', `${elo > 0 ? '+' : elo < 0 ? '−' : '±'}${num(Math.abs(elo), 1)}`, elo > 0 ? 'up' : elo < 0 ? 'down' : '') : ''}
+      ${stat('Erfahrung', xp ? `+${int(xp)} XP` : '–', xp ? 'up' : '')}
+      ${stat('Modus', esc(x.modeName ?? '–'))}${x.durationMin ? stat('Dauer', esc(durLabel(x.durationMin))) : ''}</dl>
+    ${tip || !x.spark?.length ? '' : `${sparkSvg(x.spark, meA)}<p class="br-sp-k small muted"><span><i></i>du</span><span><i class="o"></i>${esc(opp)}</span></p>`}
+  </div>`;
 }
 
 function battleCard(bt, { mine = false, duel = false } = {}) {
@@ -160,6 +210,7 @@ function skeleton(el) {
         <div id="btChartBox" hidden><h3 class="h4 bt-sub">Live-Verlauf</h3><div class="chart-wrap small"><canvas id="btChart" role="img" aria-label="Renditeverlauf beider Spieler"></canvas></div></div>
         <div id="btActDepot"></div></div></div>
       <div class="card" id="btDuelEnd" hidden>${cardH('Battle-Ergebnis', '<span class="muted small" id="btDuelEndMeta"></span>')}<div class="body"><div id="btDuelEndScene" class="duel-host"></div>
+        <div id="btDuelEndRes"></div>
         <div class="row-actions duel-acts" id="btDuelEndActs"></div></div></div>
       <div id="btWk"></div>
       <div id="btForms"></div>
@@ -288,7 +339,8 @@ function render() {
     const meWon = fin.winner === S.profile.name;
     patch($('#btDuelEndMeta'), `${esc(fin.modeName)} · ${when(fin.endedAt)}`);
     renderDuel($('#btDuelEndScene'), duelState(fin, true));
-    patch($('#btDuelEndActs'), `<span class="duel-res ${fin.winner ? (meWon ? 'up' : 'down') : ''}">${fin.winner ? (meWon ? 'Sieg!' : 'Niederlage – Kopf hoch.') : 'Unentschieden'}</span><button type="button" class="btn small" data-act="rematch" data-id="${esc(fin.id)}">Revanche</button><button type="button" class="btn ghost small" data-act="duelSeen" data-id="${esc(fin.id)}">Schließen</button>`);
+    patch($('#btDuelEndRes'), resultHtml(fin, S.profile.name));
+    patch($('#btDuelEndActs'), `<button type="button" class="btn" data-act="rematch" data-id="${esc(fin.id)}">${icon('refresh', { size: 16 })} Revanche</button><button type="button" class="btn ghost" data-act="duelSeen" data-id="${esc(fin.id)}">Schließen</button>`);
   }
   // Abgabe der Wochenend-Modi: nur neu zeichnen, wenn sich etwas Wesentliches ändert (Eingaben bleiben)
   const wkKey = JSON.stringify(bt?.wk ? [bt.id, bt.wk.locked, bt.wk.done, bt.wk.mine, bt.wk.oppDone, bt.wk.a, bt.wk.b] : null);

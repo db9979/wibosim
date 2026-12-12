@@ -11,12 +11,12 @@ import { kiTag, paras, speechHtml } from './stage.js';
 import { rateHtml } from './textrate.js';   // Daumen an der politischen Lage (nur Offline-Text)
 import { emptyArt } from './art.js';
 import { dayLbl } from './days.js';
-import { partyMark } from './partymark.js';
+import { partyLogo } from './art/partylogo.js';
 
 const ANSWER_LEN = [30, 600];
 const PROGRAM_LEN = [40, 700];
 const color = (c) => (/^#[0-9a-f]{3,8}$/i.test(String(c ?? '')) ? c : '#888888');
-const pmark = (p, size = 20) => partyMark(p ? { short: p.short, color: color(p.color) } : null, { size });
+const pmark = (p, size = 20) => partyLogo(p ? { id: p.id, short: p.short, color: color(p.color) } : null, { size });
 
 // ================================================================ Gesetzgebung
 /** Begründung einer Vorlage aus den Nachrichten (Wirkung aus festen Bausteinen) */

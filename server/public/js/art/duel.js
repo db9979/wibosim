@@ -12,69 +12,90 @@ const W = 320, FLOOR = 152;
 const SKIN = ['#f3d2b5', '#e5b48f', '#c98e64', '#a26a43', '#7a4b2d', '#f0c9a0'];
 const r1 = (x) => Math.round(x * 10) / 10;
 
-// ---------------------------------------------------------------- Kulissen
-function backdrop(seed) {
-  const r = rng(hashStr(`kulisse:${seed}`));
-  const v = Math.floor(r() * 6), pal = Math.floor(r() * 3);
-  const g = (id, stops) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">${stops.map((c, i) => `<stop offset="${(i / (stops.length - 1)).toFixed(2)}" stop-color="${c}"/>`).join('')}</linearGradient>`;
-  const sky = `duel-sky-${v}-${pal}`;
-  let s = '';
-  if (v === 0) {   // Börsensaal mit Kurstafel
-    const wall = [['#1d2a4a', '#0f1628'], ['#3a2433', '#1a1018'], ['#21363a', '#0e1a1c']][pal];
-    s += `<defs>${g(sky, wall)}</defs><rect width="${W}" height="170" fill="url(#${sky})"/>`;
-    s += '<rect x="58" y="14" width="204" height="52" rx="4" fill="#0a0f1a" stroke="#3b4a6b" stroke-width="2"/>';
-    let x = 66;
-    for (let i = 0; i < 16; i++, x += 12) {
-      const up = r() > 0.45, h = 6 + r() * 16, y = 22 + r() * (36 - h);
-      s += `<rect x="${x}" y="${r1(y)}" width="6" height="${r1(h)}" fill="${up ? '#2bd36b' : '#ff5c5c'}" opacity=".85"/><path d="M${x + 3} ${r1(y - 3)}v${r1(h + 6)}" stroke="${up ? '#2bd36b' : '#ff5c5c'}" stroke-width="1" opacity=".7"/>`;
+// ---------------------------------------------------------------- Arena mit Publikum
+// Halle mit Rängen: links die Anhänger von A in seiner Farbe, rechts die von B. Wer führt, dessen Seite jubelt (Arme
+// hoch, Schals); Scheinwerfer auf beide, der des Führenden heller. Vorn eine Bühne mit Lichtkante, davor Köpfe von hinten.
+// Oben eine Anzeigetafel mit dem Stand (wird bei jeder Aktualisierung nur im Text geändert).
+const HYPE = { winner: 0.6, cheer: 0.45, confident: 0.2, neutral: 0.06, goodsport: 0.12, nervous: 0 };
+const NEUTRAL = ['#4a5468', '#5d6a80', '#6b5a4e', '#3f5a52', '#58506e', '#7a6a58', '#46566e', '#6a6f78'];
+
+function arena(s, mA, mB) {
+  const r = rng(hashStr(`arena:${s.id}`));
+  const hueA = avatarHue(s.aName), hueB = s.bBot ? 215 : avatarHue(s.bName);
+  const fan = (h, l = 46) => `hsl(${h} 58% ${l}%)`;
+  let o = '<defs><linearGradient id="duel-hall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b1022"/><stop offset=".55" stop-color="#18203e"/><stop offset="1" stop-color="#0d1226"/></linearGradient>'
+    + '<linearGradient id="duel-spot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff6d6" stop-opacity=".9"/><stop offset="1" stop-color="#fff6d6" stop-opacity="0"/></linearGradient>'
+    + '<radialGradient id="duel-floor" cx=".5" cy=".35" r=".7"><stop offset="0" stop-color="#3a3f6a"/><stop offset="1" stop-color="#1a1d36"/></radialGradient>'
+    + '<linearGradient id="duel-led" x1="0" y1="0" x2="1" y2="0">'
+    + `<stop offset="0" stop-color="${fan(hueA, 50)}"/><stop offset=".48" stop-color="${fan(hueA, 30)}"/><stop offset=".52" stop-color="${fan(hueB, 30)}"/><stop offset="1" stop-color="${fan(hueB, 50)}"/></linearGradient>`
+    + '<path id="duel-sp" d="M-4.6 5.4Q-4.6 1.6 0 1.4Q4.6 1.6 4.6 5.4V8H-4.6Z"/></defs>';
+  o += `<rect width="${W}" height="170" fill="url(#duel-hall)"/>`;
+  // Dachträger mit Lampen
+  o += '<path d="M0 6h320M0 6l20 8 20-8 20 8 20-8 20 8 20-8 20 8 20-8 20 8 20-8 20 8 20-8 20 8 20-8 20 8 20-8" fill="none" stroke="#2a3358" stroke-width="1.2"/>';
+  for (const lx of [40, 120, 200, 280]) o += `<circle cx="${lx}" cy="9" r="2.2" fill="#fff4c4" opacity=".9"/><circle cx="${lx}" cy="9" r="6" fill="#fff4c4" opacity=".12"/>`;
+  // Ränge: fünf Reihen, oben klein und im Dunst
+  const up = [[], []];
+  const rows = 5;
+  for (let k = 0; k < rows; k++) {
+    const t = k / (rows - 1);                 // 0 = hinten oben
+    const y = 24 + k * 15, sc = 0.72 + t * 0.42, haze = (1 - t) * 0.5;
+    o += `<rect x="0" y="${r1(y + 6.5 * sc)}" width="${W}" height="${r1(15 - 6.5 * sc + 2)}" fill="#232b4e"/>`;
+    const step = 9.4 * sc;
+    for (let x = -3 + (k % 2) * step / 2; x < W + 4; x += step * (0.92 + r() * 0.16)) {
+      if (r() < 0.06) continue;                 // freier Platz
+      const side = x < W / 2 ? 0 : 1;
+      const hype = HYPE[side ? mB : mA] ?? 0;
+      const own = r() < 0.58;
+      const shirt = own ? fan(side ? hueB : hueA, 40 + Math.floor(r() * 16)) : NEUTRAL[Math.floor(r() * NEUTRAL.length)];
+      const skin = SKIN[Math.floor(r() * SKIN.length)];
+      const yy = y + r() * 1.4;
+      const raised = own && r() < hype;
+      const g = `<g transform="translate(${r1(x)} ${r1(yy)}) scale(${r1(sc * 0.95)})">`
+        + (raised ? `<path d="M-3.4 3.5L-5.4 -3.6M3.4 3.5L5.4 -3.6" stroke="${shirt}" stroke-width="2" stroke-linecap="round"/><circle cx="-5.5" cy="-4" r="1.1" fill="${skin}"/><circle cx="5.5" cy="-4" r="1.1" fill="${skin}"/>` : '')
+        + `<use href="#duel-sp" fill="${shirt}"/><circle cy="-1.2" r="2.7" fill="${skin}"/>`
+        + (raised && r() < 0.35 ? `<rect x="-6" y="-8.2" width="12" height="3" rx=".8" fill="${fan(side ? hueB : hueA, 56)}"/>` : '')
+        + '</g>';
+      if (raised) up[side].push(g); else o += g;
     }
-    s += '<path d="M14 16h20v136H14zM286 16h20v136h-20z" fill="#ffffff" opacity=".07"/><path d="M10 16h28M282 16h28" stroke="#fff" stroke-width="3" opacity=".12"/>';
-    s += `<rect y="${FLOOR}" width="${W}" height="18" fill="#5a3b22"/>${Array.from({ length: 11 }, (_, i) => `<path d="M${i * 32} ${FLOOR}l-8 18" stroke="#3a2412" stroke-width="1.4"/>`).join('')}`;
-  } else if (v === 1) {   // Hafen in der Abenddämmerung
-    const st = [['#ff9a5a', '#c8507a', '#3a2a66'], ['#ffd27a', '#e88a5a', '#4a3a7a'], ['#9ad0ff', '#5a8ac8', '#203a6a']][pal];
-    s += `<defs>${g(sky, st)}</defs><rect width="${W}" height="170" fill="url(#${sky})"/><circle cx="160" cy="96" r="22" fill="#fff3c4" opacity=".75"/>`;
-    s += '<rect y="104" width="320" height="48" fill="#1c3a5c"/>';
-    for (let i = 0; i < 5; i++) s += `<path d="M${r1(r() * 280)} ${112 + i * 8}h${r1(18 + r() * 30)}" stroke="#9cc7ff" stroke-width="1.4" opacity=".45"/>`;
-    s += '<path d="M276 104V64l4-6 4 6v40z" fill="#e9edf3"/><path d="M276 76h8v6h-8zM276 90h8v6h-8z" fill="#c4363b"/><path d="M272 58h16l-8-8z" fill="#c4363b"/><path d="M284 61l30-8v14z" fill="#fff6b0" opacity=".55"/>';
-    s += '<path d="M30 100h44l-6 8H36z" fill="#2a1f2e"/><path d="M51 70v30M52 72c10 6 14 14 14 26H52z" stroke="#2a1f2e" stroke-width="2" fill="#f3e6c8" opacity=".9"/>';
-    s += `<rect y="${FLOOR}" width="${W}" height="18" fill="#7a5532"/>${Array.from({ length: 16 }, (_, i) => `<path d="M${i * 20} ${FLOOR}v18" stroke="#4e321a" stroke-width="1.2"/>`).join('')}`;
-  } else if (v === 2) {   // Bergland
-    const st = [['#bfe3ff', '#eaf6ff'], ['#ffe2b8', '#fff4e0'], ['#d6d0ff', '#f2efff']][pal];
-    s += `<defs>${g(sky, st)}</defs><rect width="${W}" height="170" fill="url(#${sky})"/><circle cx="${r1(60 + r() * 200)}" cy="34" r="14" fill="#ffd34d" opacity=".9"/>`;
-    s += '<path d="M0 120l50-60 30 30 40-56 50 66 40-40 50 50 60-60v110H0z" fill="#8aa3c4"/><path d="M110 34l10 14-6-2-4 6-4-6-6 2zM270 54l8 10-5-1-3 4-3-4-5 1z" fill="#fff"/>';
-    s += '<path d="M0 132q60-24 120-6t110-4 90 2v28H0z" fill="#5f9a5a"/>';
-    s += `<rect y="${FLOOR}" width="${W}" height="18" fill="#4c8a48"/>${Array.from({ length: 22 }, () => `<path d="M${r1(r() * 320)} ${FLOOR + 4 + r1(r() * 10)}l2-4 2 4" stroke="#2f6a2c" stroke-width="1" fill="none"/>`).join('')}`;
-  } else if (v === 3) {   // Stadt bei Nacht
-    const st = [['#0b1230', '#1c2c5a'], ['#1a0f2e', '#3a2356'], ['#0a1a24', '#183a48']][pal];
-    s += `<defs>${g(sky, st)}</defs><rect width="${W}" height="170" fill="url(#${sky})"/>`;
-    for (let i = 0; i < 26; i++) s += `<circle cx="${r1(r() * 320)}" cy="${r1(r() * 60)}" r="${r1(0.5 + r())}" fill="#fff" opacity="${r1(0.4 + r() * 0.5)}"/>`;
-    s += '<path d="M262 16a14 14 0 1 0 10 24 11 11 0 1 1-10-24z" fill="#fff4c8"/>';
-    let x = 0;
-    while (x < W) {
-      const w = 18 + r() * 26, h = 30 + r() * 60;
-      s += `<rect x="${r1(x)}" y="${r1(FLOOR - h)}" width="${r1(w)}" height="${r1(h)}" fill="#141c34"/>`;
-      for (let yy = FLOOR - h + 6; yy < FLOOR - 8; yy += 9) for (let xx = x + 4; xx < x + w - 5; xx += 7) if (r() > 0.55) s += `<rect x="${r1(xx)}" y="${r1(yy)}" width="3" height="4" fill="#ffd77a" opacity=".8"/>`;
-      x += w + 2;
-    }
-    s += `<rect y="${FLOOR}" width="${W}" height="18" fill="#2a2f3c"/><path d="M0 ${FLOOR + 9}h320" stroke="#e3b341" stroke-width="1.5" stroke-dasharray="14 10" opacity=".6"/>`;
-  } else if (v === 4) {   // Arena mit Scheinwerfern
-    const st = [['#1a1030', '#2c1a4a'], ['#101a2c', '#1c2e4c'], ['#2a1414', '#4a2020']][pal];
-    s += `<defs>${g(sky, st)}</defs><rect width="${W}" height="170" fill="url(#${sky})"/>`;
-    for (let row = 0; row < 4; row++) for (let i = 0; i < 34; i++) s += `<circle cx="${r1(i * 9.6 + (row % 2) * 4.8)}" cy="${30 + row * 12}" r="3.4" fill="hsl(${Math.floor(r() * 360)} 30% ${30 + row * 6}%)"/>`;
-    s += '<path d="M60 0l-30 152h90zM260 0l-60 152h90z" fill="#fff8d0" opacity=".14"/><rect y="84" width="320" height="6" fill="#000" opacity=".3"/>';
-    s += `<rect y="${FLOOR}" width="${W}" height="18" fill="#3c2a5a"/><ellipse cx="92" cy="${FLOOR + 3}" rx="34" ry="5" fill="#fff8d0" opacity=".18"/><ellipse cx="228" cy="${FLOOR + 3}" rx="34" ry="5" fill="#fff8d0" opacity=".18"/>`;
-  } else {   // Marktplatz mit Ständen
-    const st = [['#a8d8ff', '#e8f4ff'], ['#ffd0a8', '#fff0e0'], ['#c8f0d8', '#f0fff6']][pal];
-    const aw = [['#c4363b', '#f3e6c8'], ['#2756a8', '#f3e6c8'], ['#2f8a4e', '#f3e6c8']][(pal + Math.floor(r() * 3)) % 3];
-    s += `<defs>${g(sky, st)}</defs><rect width="${W}" height="170" fill="url(#${sky})"/>`;
-    s += '<path d="M0 60h70l10-14h40l10 14h60V40l20-18 20 18v20h90v92H0z" fill="#d9c8a8" opacity=".55"/>';
-    for (const sx of [8, 242]) {
-      s += `<rect x="${sx}" y="96" width="70" height="56" fill="#8a6038"/><rect x="${sx + 4}" y="112" width="62" height="10" fill="#e3b341"/>`;
-      for (let i = 0; i < 7; i++) s += `<path d="M${sx + i * 10} 82h10v14q-5 5-10 0z" fill="${aw[i % 2]}"/>`;
-    }
-    s += `<rect y="${FLOOR}" width="${W}" height="18" fill="#9a9184"/>${Array.from({ length: 40 }, (_, i) => `<ellipse cx="${(i % 20) * 16 + (i >= 20 ? 8 : 0)}" cy="${FLOOR + (i >= 20 ? 13 : 5)}" rx="7" ry="3" fill="#7d756a"/>`).join('')}`;
+    // jubelnde Anhänger je Seite als Gruppe (wippt gemeinsam), danach Dunst über die Reihe
+    o += `<g class="duel-fans duel-fans-a">${up[0].join('')}</g><g class="duel-fans duel-fans-b">${up[1].join('')}</g>`;
+    up[0] = []; up[1] = [];
+    if (haze > 0.01) o += `<rect y="${r1(y - 12)}" width="${W}" height="${r1(12 + 9 * sc)}" fill="#151b33" opacity="${r1(haze)}"/>`;
   }
-  return s;
+  // Bande mit Lichtband
+  o += `<rect y="96" width="${W}" height="9" fill="url(#duel-led)"/><rect y="96" width="${W}" height="1" fill="#fff" opacity=".35"/>`;
+  for (let x = 6; x < W; x += 16) o += `<rect x="${x}" y="99" width="9" height="3" rx="1" fill="#fff" opacity=".18"/>`;
+  // Hallenboden und Bühne
+  o += `<rect y="105" width="${W}" height="65" fill="#121630"/>`;
+  o += `<path d="M24 120Q160 110 296 120L310 ${FLOOR + 6}Q160 ${FLOOR + 14} 10 ${FLOOR + 6}Z" fill="url(#duel-floor)"/>`;
+  o += `<path d="M10 ${FLOOR + 6}Q160 ${FLOOR + 14} 310 ${FLOOR + 6}" fill="none" stroke="#9fb4ff" stroke-width="1.2" opacity=".55"/>`;
+  o += `<path d="M10 ${FLOOR + 6}Q160 ${FLOOR + 14} 310 ${FLOOR + 6}L312 170H8Z" fill="#0c0f22"/>`;
+  for (let i = 0; i < 13; i++) { const x = 22 + i * 23; o += `<circle cx="${x}" cy="${r1(FLOOR + 11 + Math.sin((x / 320) * Math.PI) * 3.2)}" r="1.1" fill="#ffd77a" opacity=".85"/>`; }
+  // Scheinwerfer: der Führende im helleren Licht
+  const lead = (m) => (m === 'winner' || m === 'cheer' || m === 'confident' ? 0.3 : m === 'nervous' || m === 'goodsport' ? 0.12 : 0.2);
+  o += `<path d="M38 0L62 0L120 ${FLOOR + 4}L64 ${FLOOR + 4}Z" fill="url(#duel-spot)" opacity="${lead(mA)}"/><path d="M258 0L282 0L256 ${FLOOR + 4}L200 ${FLOOR + 4}Z" fill="url(#duel-spot)" opacity="${lead(mB)}"/>`;
+  o += `<ellipse cx="92" cy="${FLOOR + 2}" rx="30" ry="5.5" fill="#fff6d6" opacity="${r1(lead(mA) * 0.8)}"/><ellipse cx="228" cy="${FLOOR + 2}" rx="30" ry="5.5" fill="#fff6d6" opacity="${r1(lead(mB) * 0.8)}"/>`;
+  // Anzeigetafel
+  const live = s.live && !s.done;
+  o += '<g class="duel-sb"><path d="M160 0v5" stroke="#3a4570" stroke-width="1.5"/><rect x="100" y="5" width="120" height="27" rx="4" fill="#070a16" stroke="#3a4570" stroke-width="1.2"/>'
+    + `<text x="160" y="12.6" text-anchor="middle" font-size="5.4" font-weight="800" fill="${live ? '#ff6b6b' : '#c9d3f0'}" letter-spacing=".12em" style="font-family:inherit">${s.done ? 'ENDSTAND' : live ? '● LIVE' : 'ABGABE'}</text>`
+    + `<text class="duel-sb-a" x="156" y="26" text-anchor="end" font-size="8.6" font-weight="800" fill="${fan(hueA, 66)}" style="font-family:inherit;font-variant-numeric:tabular-nums">${esc(s.aTxt ?? '')}</text>`
+    + '<text x="160" y="25.6" text-anchor="middle" font-size="8" font-weight="800" fill="#6f7aa0">:</text>'
+    + `<text class="duel-sb-b" x="164" y="26" font-size="8.6" font-weight="800" fill="${fan(hueB, 66)}" style="font-family:inherit;font-variant-numeric:tabular-nums">${esc(s.bTxt ?? '')}</text></g>`;
+  return o;
+}
+
+/** Köpfe von hinten vor der Bühne (Vordergrund) */
+function frontRow(s, mA, mB) {
+  const r = rng(hashStr(`vorn:${s.id}`));
+  let o = '<g class="duel-front">';
+  for (let x = -6; x < W + 8; x += 15 + r() * 6) {
+    const side = x < W / 2 ? 0 : 1, hype = HYPE[side ? mB : mA] ?? 0;
+    const y = 166 + r() * 3, rr = 7 + r() * 2.2;
+    if (r() < hype * 0.7) o += `<path d="M${r1(x - 4)} ${r1(y - 4)}l-3 -14M${r1(x + 4)} ${r1(y - 4)}l3 -14" stroke="#05070f" stroke-width="3.4" stroke-linecap="round"/>`;
+    o += `<ellipse cx="${r1(x)}" cy="${r1(y + rr * 0.9)}" rx="${r1(rr * 1.7)}" ry="${r1(rr)}" fill="#05070f"/><circle cx="${r1(x)}" cy="${r1(y)}" r="${r1(rr * 0.78)}" fill="#0a0d1a"/>`;
+  }
+  return `${o}</g>`;
 }
 
 // ---------------------------------------------------------------- Figuren
@@ -209,13 +230,14 @@ export function duelSceneSvg(s, mA, mB) {
   const label = s.done
     ? (s.winner ? `${s.winner} gewinnt das Duell` : 'Unentschieden')
     : `${s.aName} gegen ${s.bName}`;
-  return `<svg class="duel-stage" viewBox="0 0 ${W} 170" role="img" aria-label="${esc(label)}" focusable="false" preserveAspectRatio="xMidYMid slice">`
+  return `<svg class="duel-stage" viewBox="0 0 ${W} 170" role="img" aria-label="${esc(`${label} – in der Arena vor Publikum`)}" focusable="false" preserveAspectRatio="xMidYMid slice">`
     + '<defs><clipPath id="duel-hclip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath></defs>'
-    + backdrop(s.id)
-    + `<ellipse cx="92" cy="${FLOOR + 2}" rx="22" ry="4" fill="#000" opacity=".25"/><ellipse cx="228" cy="${FLOOR + 2}" rx="22" ry="4" fill="#000" opacity=".25"/>`
+    + arena(s, mA, mB)
+    + `<ellipse cx="92" cy="${FLOOR + 2}" rx="22" ry="4" fill="#000" opacity=".35"/><ellipse cx="228" cy="${FLOOR + 2}" rx="22" ry="4" fill="#000" opacity=".35"/>`
     + (s.done && s.winner ? confetti(s.id) : '')
     + `<g class="duel-a duel-m-${mA}">${fa.body}${fa.head}${emote(fa, mA, s.id)}</g>`
     + `<g class="duel-b duel-m-${mB}">${fb.body}${fb.head}${emote(fb, mB, s.id)}</g>`
+    + frontRow(s, mA, mB)
     + (s.done ? '' : `<text x="160" y="96" text-anchor="middle" font-size="22" font-weight="900" fill="#fff" stroke="#000" stroke-opacity=".45" stroke-width="3" paint-order="stroke" style="font-family:inherit;letter-spacing:.04em">VS</text>`)
     + '</svg>';
 }
@@ -256,6 +278,8 @@ export function renderDuel(el, s) {
   set('.duel-ra', s.aTxt ?? '');
   set('.duel-rb', s.bTxt ?? '');
   set('.duel-cap', caption(s, d));
+  set('.duel-sb-a', esc(s.aTxt ?? ''));
+  set('.duel-sb-b', esc(s.bTxt ?? ''));
   const tug = el.querySelector('.duel-tug');
   if (tug) tug.setAttribute('aria-valuenow', String(Math.round(100 - pos)));
   if (el._duelPos !== pos) {
