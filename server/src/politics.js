@@ -10,6 +10,7 @@ import { addPolicyEffect } from './fundamentals.js';
 import { rnd, gauss, clamp, normCdf, uid, fmt, pctDe } from './util.js';
 import { areaOf } from '../public/js/budgetcore.js';
 import { PolAi } from './polai.js';
+import { deNum, deInt, fitText } from './inboxtext.js';
 
 const NPC_SD = 0.04;
 const SOURCE = 'Parlament von Wiborien';
@@ -25,6 +26,17 @@ const STAGES = {
 };
 export const STAGE_LABELS = Object.fromEntries(Object.entries(STAGES).map(([k, v]) => [k, v.label]));
 const DAY = 86_400_000;
+
+// ---------------------------------------------------------------- Texte für den Posteingang
+const pc0 = (x) => `${deInt(Number(x ?? 0) * 100)} %`;
+/** Gewinnwirkung je Branche: „+6 %“, „−2,5 %“ */
+const effPct = (x) => `${x > 0 ? '+' : '−'}${deNum(Math.abs(x * 100), 0, 1)} %`;
+/** „Medien +6 %, Werbung +3 %“ – die stärksten Wirkungen zuerst */
+export function effectsTxt(effects, max = 4) {
+  const list = Object.entries(effects ?? {}).filter(([, v]) => Math.abs(v) >= 0.001).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+  const txt = list.slice(0, max).map(([k, v]) => `${SECTORS[k]?.name ?? k} ${effPct(v)}`).join(', ');
+  return list.length > max ? `${txt} und ${list.length - max} weitere` : txt;
+}
 
 /**
  * Gewinnwirkung beschlossener Gesetze (und Studienergebnisse) je Aktie: Name statt interner ID (politics.js billTitle),
@@ -391,12 +403,57 @@ export class Politics {
     }
   }
 
-  #drop(e, passed, reason, share = null) {
+  #drop(e, passed, reason, share = null, opts = {}) {
     this.g.econ.revalue(() => { this.pipeline = this.pipeline.filter((x) => x !== e); });
-    this.#record(e, passed, reason, share);
+    this.#record(e, passed, reason, share, opts);
   }
 
-  #record(e, passed, reason, share) {
+  /** Werte im Depot eines Spielers, deren Branche die Vorlage betrifft (größte Position zuerst) */
+  #affected(p, bill) {
+    const out = [];
+    for (const [sym, pos] of Object.entries(p?.positions ?? {})) {
+      const s = this.g.stocks.get(sym);
+      const eff = s ? bill.effects?.[s.sector] ?? 0 : 0;
+      if (!pos?.qty || Math.abs(eff) < 0.001) continue;
+      out.push({ sym, eff, val: Math.abs(pos.qty * s.last), short: pos.qty < 0 });
+    }
+    return out.sort((a, b) => b.val - a.val);
+  }
+  /** „NVLT, SOLR und 2 weitere“ (Leerverkauf markiert) */
+  static #symList(list, max = 3) {
+    const t = list.slice(0, max).map((x) => `${x.sym}${x.short ? ' (short)' : ''}`).join(', ');
+    return list.length > max ? `${t} und ${list.length - max} weitere` : t;
+  }
+
+  /**
+   * Endgültiger Ausgang einer Vorlage (beschlossen, gescheitert, gegenstandslos) für den Antragsteller und alle, die im
+   * Parlament abgestimmt haben – mit eigener Stimme, Wirkung und betroffenen Werten im eigenen Depot.
+   */
+  #outcomeMsg(e, pid, passed, reason, proposer) {
+    const p = this.g.players.get(pid);
+    const v = e.votes?.[pid];
+    const effects = effectsTxt(e.bill.effects);
+    const aff = this.#affected(p, e.bill);
+    const inForce = passed && /Handelstag (\d+)/.exec(reason)?.[1];
+    const title = proposer ? (passed ? 'Deine Vorlage ist beschlossen' : 'Deine Vorlage ist gescheitert')
+      : passed ? (inForce ? `Gesetz beschlossen: gilt ab Tag ${inForce}` : 'Gesetz beschlossen') : 'Gesetz gescheitert';
+    const right = v && v.yes === passed;
+    const mine = v ? `Du hattest im Parlament mit ${v.yes ? 'Ja' : 'Nein'} gestimmt – ${right ? 'das Ergebnis gibt dir recht' : 'es kam anders'}.` : '';
+    const what = passed
+      ? (effects ? `Ab Inkrafttreten wirkt es auf die Gewinne: ${effects}.` : '')
+      : (effects ? `Die vom Markt eingepreiste Wirkung (${effects}) fällt weg.` : '');
+    const text = fitText(`„${e.bill.title}“ ist ${passed ? 'beschlossen' : 'gescheitert'}: ${reason}.`, mine, what, aff.length ? `Betrifft in deinem Depot: ${Politics.#symList(aff)}.` : '');
+    const facts = [
+      ['Ergebnis', passed ? `beschlossen, ${reason}` : reason, passed ? 'pos' : 'neg'],
+      e.share != null && ['Parlament', `${pc0(e.share)} Ja`],
+      v && ['Deine Stimme', `${v.yes ? 'Ja' : 'Nein'} – ${right ? 'richtig' : 'überstimmt'}`, right ? 'pos' : 'neg'],
+      effects && [passed ? 'Wirkung auf Gewinne' : 'Entfallene Wirkung', effects],
+      aff.length && ['Dein Depot', Politics.#symList(aff, 5)],
+    ];
+    return { kind: 'politics', title, text, facts, action: { polTab: 'gesetz', label: 'Zur Gesetzgebung', ...(aff[0] ? { symbol: aff[0].sym } : {}) } };
+  }
+
+  #record(e, passed, reason, share, { voters = true } = {}) {
     const votes = Object.values(e.votes ?? {});
     this.history.unshift({
       id: e.id, billId: e.bill.id, axis: e.bill.axis, title: e.bill.title, passed, share, ts: this.g.clock.now(), reason,
@@ -404,7 +461,40 @@ export class Politics {
       source: e.source, proposer: e.proposer,
     });
     if (this.history.length > 100) this.history.pop();
-    if (e.proposerId) this.g.notify(e.proposerId, { kind: 'politics', title: passed ? 'Deine Vorlage ist beschlossen' : 'Deine Vorlage ist gescheitert', text: `${e.bill.title}: ${reason}` });
+    if (e.proposerId) this.g.notify(e.proposerId, this.#outcomeMsg(e, e.proposerId, passed, reason, true));
+    // Wer im Parlament abgestimmt hat, erfährt den endgültigen Ausgang (Länderkammer, Gericht); die Ablehnung im Parlament
+    // selbst meldet close()
+    if (voters && e.share != null) for (const pid of Object.keys(e.votes ?? {})) if (pid !== e.proposerId && this.g.players.get(pid)) this.g.notify(pid, this.#outcomeMsg(e, pid, passed, reason, false));
+  }
+
+  /** Meldung „Abstimmung im Parlament beendet“ an einen Abstimmenden: Ergebnis, eigene Stimme, Erwartung, Wirkung, nächster Schritt */
+  #voteMsg(e, pid, { passed, share, pParl, n, yes, w }) {
+    const v = e.votes[pid];
+    const right = v.yes === passed;
+    const pct = Math.round(share * 100);
+    const effects = effectsTxt(e.bill.effects);
+    const aff = this.#affected(this.g.players.get(pid), e.bill);
+    const exp = e.pAtVote ?? 0;
+    const surprise = Math.abs((passed ? 1 : 0) - exp) > 0.5;
+    const players = w > 0 ? `zählten zu ${pc0(w)}` : `Quorum von ${deInt(this.cfg.quorum)} nicht erreicht`;
+    const mean = passed
+      ? (effects ? `Kommt das Gesetz durch, wirkt es auf die Gewinne: ${effects}.` : '')
+      : (effects ? `Die eingepreiste Wirkung (${effects}) fällt weg.` : '');
+    const text = fitText(`„${e.bill.title}“: ${pct} % Ja im Parlament – ${passed ? `angenommen, weiter in die ${CHAMBER}` : 'abgelehnt, die Vorlage ist gescheitert'}. Du hast mit ${v.yes ? 'Ja' : 'Nein'} gestimmt und ${right ? 'richtig gelegen' : 'wurdest überstimmt'}.`,
+      mean, aff.length ? `Betrifft in deinem Depot: ${Politics.#symList(aff)}.` : '', surprise ? 'Der Markt hatte anders gerechnet.' : '');
+    const facts = [
+      ['Ergebnis', `Ja ${pct} % · Nein ${100 - pct} %`, passed ? 'pos' : 'neg'],
+      ['Spielerstimmen', `${deInt(yes)} Ja · ${deInt(n - yes)} Nein (${players})`],
+      ['Deine Stimme', `${v.yes ? 'Ja' : 'Nein'} – ${right ? 'richtig' : 'überstimmt'}`, right ? 'pos' : 'neg'],
+      ['Markterwartung', `Parlament ${pc0(pParl)}, ganzes Verfahren ${pc0(exp)}${surprise ? ' – Überraschung' : ''}`],
+      effects && [passed ? 'Wirkung, falls in Kraft' : 'Entfallene Wirkung', effects],
+      aff.length && ['Dein Depot', Politics.#symList(aff, 5)],
+      ['Wie es weitergeht', passed
+        ? `${CHAMBER} (Markt erwartet ${pc0(e.chamberP ?? 1)} Zustimmung)${(e.bill.legal ?? 0) > 0 ? ', ggf. Verfassungsgericht' : ''}; in Kraft ${deInt(this.cfg.inForceDays)} Handelstage nach Verkündung`
+        : 'Vorlage erledigt'],
+    ];
+    const title = `Abstimmung: ${passed ? 'angenommen' : 'abgelehnt'} mit ${pct} % Ja`;
+    return { kind: 'politics', title, text, facts, action: { polTab: 'gesetz', label: 'Zur Gesetzgebung', ...(aff[0] ? { symbol: aff[0].sym } : {}) } };
   }
 
   /** Abstimmung beenden (auch per Admin) */
@@ -419,9 +509,10 @@ export class Politics {
     const share = (1 - w) * npc + w * yesShare;
     const passed = share > 0.5;
     e.pAtVote = e.p;
+    const pParl = e.pParl ?? 0.5;
     const pct = Math.round(share * 100);
     if (!passed) {
-      this.#drop(e, false, `im Parlament abgelehnt (${pct} % Ja)`, share);
+      this.#drop(e, false, `im Parlament abgelehnt (${pct} % Ja)`, share, { voters: false });
     } else {
       e.share = share;
       this.#reprice(e, () => this.#advance(e, 'laenderkammer'));
@@ -430,7 +521,12 @@ export class Politics {
     const txt = `${SOURCE} ${passed ? 'beschließt' : 'lehnt ab'}: ${e.bill.title} (${pct} % Ja, Markt erwartete ${Math.round((e.pAtVote ?? 0) * 100)} % für das gesamte Verfahren)${passed ? ` – weiter in die ${CHAMBER}` : ''}${surprise}`;
     g.addNews({ id: `bill-${this.g.clock.now()}`, title: txt, source: SOURCE, real: false, sentiment: 0, sectors: Object.keys(e.bill.effects), ts: this.g.clock.now() }, false);
     g.log('policy', txt, { billId: e.bill.id, passed });
-    for (const pid of Object.keys(e.votes)) if (g.players.get(pid)) g.notify(pid, { kind: 'politics', title: `Abstimmung beendet: ${passed ? 'angenommen' : 'abgelehnt'}`, text: e.bill.title });
+    // Abgelehnt: der Antragsteller bekommt die Meldung „Deine Vorlage ist gescheitert“ (#record), nicht zweimal
+    const yes = votes.filter((v) => v.yes).length;
+    for (const pid of Object.keys(e.votes)) {
+      if (!g.players.get(pid) || (!passed && pid === e.proposerId)) continue;
+      g.notify(pid, this.#voteMsg(e, pid, { passed, share, pParl, n, yes, w }));
+    }
     this.frontrun.clear();
     if (!this.pipeline.some((x) => ['lesung', 'ausschuss', 'abstimmung'].includes(x.stage))) this.newBill();
     this.#broadcast();

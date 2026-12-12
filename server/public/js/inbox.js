@@ -65,7 +65,7 @@ function extraConvs() {
 
 function visible() {
   const q = query.trim().toLowerCase();
-  if (q) return items().filter((i) => `${i.title} ${i.text ?? ''}`.toLowerCase().includes(q)); // Suche in allen Ordnern
+  if (q) return items().filter((i) => `${i.title} ${i.text ?? ''} ${(i.facts ?? []).map((f) => `${f.k} ${f.v}`).join(' ')}`.toLowerCase().includes(q)); // Suche in allen Ordnern
   return items().filter((i) => inFolder(i, folder));
 }
 
@@ -203,8 +203,9 @@ function actionButtons(i) {
   const a = i.action ?? {}, out = [];
   if (a.rematch) out.push(`<button type="button" class="btn small" data-act="rematch" data-id="${esc(a.rematch)}">Revanche</button>`);   // Handler in battles.js
   if (a.tab) out.push(`<button type="button" class="btn small" data-act="view" data-view="${esc({ battles: 'battles', quests: 'fortschritt', clans: 'clans' }[a.tab] ?? 'markt')}">Öffnen</button>`);
-  if (a.polTab) out.push(`<button type="button" class="btn small" data-act="polTab" data-tab="${esc(a.polTab)}">Ansehen</button>`);   // Team Haushalt: Unterseite der Politik
-  if (a.view) out.push(`<button type="button" class="btn small" data-act="view" data-view="${esc(a.view)}"${a.area ? ` data-area="${esc(a.area)}"` : ""}>Öffnen</button>`);
+  // label: eigene Beschriftung des Knopfs („Zur Abstimmung“), sonst „Ansehen“ bzw. „Öffnen“
+  if (a.polTab) out.push(`<button type="button" class="btn small" data-act="polTab" data-tab="${esc(a.polTab)}">${esc(a.label || 'Ansehen')}</button>`);   // Team Haushalt: Unterseite der Politik
+  if (a.view) out.push(`<button type="button" class="btn small" data-act="view" data-view="${esc(a.view)}"${a.area ? ` data-area="${esc(a.area)}"` : ""}>${esc(a.label || 'Öffnen')}</button>`);
   if (a.challenge) out.push(`<button type="button" class="btn small" data-act="challengeName" data-name="${esc(a.challenge)}">Zum Battle herausfordern</button>`);
   if (a.profile) out.push(`<button type="button" class="btn ghost small" data-act="profile" data-name="${esc(a.profile)}">Profil ansehen</button>`);
   if (a.tutorial) out.push('<button type="button" class="btn small" data-act="tutorial">Einführung starten</button>');
@@ -216,6 +217,13 @@ function actionButtons(i) {
     if (i.kind === 'alert') out.push(`<button type="button" class="btn ghost small" data-ib="alerts" data-sym="${esc(a.symbol)}">Kursalarme ${esc(a.symbol)}</button>`);
   }
   return out.join('');
+}
+
+/** Faktenzeilen einer Meldung (Ergebnis, eigene Stimme, Stückzahl …); ältere Meldungen haben keine */
+function factsHtml(i) {
+  const f = Array.isArray(i.facts) ? i.facts.filter((x) => x?.k && x?.v) : [];
+  if (!f.length) return '';
+  return `<dl class="ib-facts">${f.map((x) => `<div><dt>${esc(x.k)}</dt><dd${x.tone === 'pos' ? ' class="up"' : x.tone === 'neg' ? ' class="down"' : ''}>${esc(x.v)}</dd></div>`).join('')}</dl>`;
 }
 
 function paneHtml() {
@@ -237,6 +245,7 @@ function paneHtml() {
       <div class="ib-rhead"><span class="ib-ic">${itemIcon(i, 40)}</span><div><h2>${esc(i.title)}</h2>
         <p class="muted small">${esc(when(i.ts))} · ${esc(fl?.label ?? 'System')}${i.arch ? ' · im Archiv' : ''}</p></div></div>
       ${i.text ? `<p class="ib-text">${esc(i.text)}${rateHtml(i)}</p>` : ''}
+      ${factsHtml(i)}
       <div class="btn-row">${actionButtons(i)}</div>
     </article>`;
 }

@@ -17,6 +17,7 @@ import { kiIssue } from './kicheck.js';
 import { offRender, timeVars } from './offtext/index.js';
 import { hilfeSuche, hilfeTrifft, auszug, naechsteThemen, zustandThema } from './offtext/corpus/c-spieler/hilfe.js';
 import { levelOf, xpForLevel, TIERS } from './progress.js';
+import { fmt, pctDe } from './util.js';
 import { coachThemen, regelFrage } from './offtext/corpus/c-spieler/coachthemen.js';
 
 const HOUR = 3_600_000;
@@ -272,7 +273,16 @@ export class Coach {
     const act = [...this.g.players.values()].filter((p) => !p.rival && !p.banned && ((p.lastSeen ?? 0) >= since || this.g.isOnline(p.id)))
       .sort((a, b) => (b.lastSeen ?? 0) - (a.lastSeen ?? 0)).slice(0, NOTE_BATCH);
     for (const p of act) this.note(p, { fresh: true, priority: 'niedrig', push: false });
-    for (const p of act) this.g.notify(p.id, { kind: 'coach', title: `Coach-Notiz zum Handelstag ${this.g.day}`, text: 'Dein Coach hat den Handelstag für dich zusammengefasst.', action: { view: 'depot' } });   // nur wer es eingeschaltet hat
+    for (const p of act) {   // nur wer es eingeschaltet hat (notifyprefs)
+      const eq = this.g.equity(p), base = p.dayStartEquity ?? eq;
+      const d = eq - base, pct = base > 0 ? (d / base) * 100 : 0;
+      this.g.notify(p.id, {
+        kind: 'coach', title: `Coach-Notiz zum Handelstag ${this.g.day}`,
+        text: `Dein Depot schließt den Tag bei ${fmt(eq)} € (${pctDe(pct)}, ${d >= 0 ? '+' : '−'}${fmt(Math.abs(d))} €). Dein Coach hat zusammengefasst, was heute gelaufen ist und worauf du morgen achten kannst – die Notiz steht im Depot.`,
+        facts: [['Depotwert', `${fmt(eq)} €`], ['Heute', `${pctDe(pct)} (${d >= 0 ? '+' : '−'}${fmt(Math.abs(d))} €)`, d > 0 ? 'pos' : d < 0 ? 'neg' : null]],
+        action: { view: 'depot', label: 'Zur Coach-Notiz' },
+      });
+    }
   }
 
   // ---------------------------------------------------------------- Analyse (Vorlage)

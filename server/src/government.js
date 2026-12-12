@@ -294,7 +294,7 @@ export class Government {
     this.g.macro.sentiment = nudgeMood(this.g.macro.sentiment, surprise * 0.5);
     for (const s of this.g.stocks.values()) this.g.econ.bumpVol(s, 1.5);
     this.history.unshift({ ts: this.g.clock.now(), kind: 'election', text: txt, seats: this.seats, before: before?.parties ?? [] });
-    for (const pid of Object.keys(e.votes)) this.g.notify(pid, { kind: 'politics', title: 'Wahlergebnis', text: `${top} Sitze. ${txt}` });
+    for (const [pid, partyId] of Object.entries(e.votes)) this.g.notify(pid, this.#electionMsg(partyId, { top, surprise, shares }));
     this.g.metaDirty = true;
     this.#push();
   }
@@ -498,6 +498,27 @@ export class Government {
     try { afterStep(this, { s: s0, cyc, un, i: interest, dt: dtYears, nominal }); } catch (e) { console.warn('[haushalt]', e.message); }
   }
 
+  /** Meldung „Wahlergebnis“ an einen Wähler: Sitze, Abschneiden der eigenen Partei, neue Regierung, Marktreaktion */
+  #electionMsg(partyId, { top, surprise, shares }) {
+    const c = this.coalition;
+    const my = this.party(partyId);
+    const seats = this.seats?.[partyId] ?? 0;
+    const share = `${(Number(shares?.[partyId] ?? 0) * 100).toLocaleString('de-DE', { maximumFractionDigits: 1 })} %`;
+    const role = !my ? null : !seats ? `nicht im Parlament (${share}, unter der Hürde)` : c?.parties.includes(partyId) ? `${seats} Sitze (${share}) – in der Regierung` : `${seats} Sitze (${share}) – in der Opposition`;
+    const names = c ? c.parties.map((id) => this.party(id)?.short ?? id).join('/') : null;
+    const mood = Math.abs(surprise) < 0.05 ? 'wie erwartet' : surprise > 0 ? 'wirtschaftsfreundlicher als erwartet – Rückenwind für die Kurse' : 'weniger wirtschaftsfreundlich als erwartet – Gegenwind für die Kurse';
+    const head = c ? `Neue Regierung: ${names}, Regierungschef/in ${c.head}.` : 'Keine Mehrheit – die Regierung bleibt geschäftsführend im Amt.';
+    const text = `${head}${my ? ` Deine Wahl ${my.short}: ${role}.` : ''} Für den Markt fällt das Ergebnis ${mood} aus. Sitze: ${top}.`;
+    const facts = [
+      ['Sitze', top],
+      my && ['Deine Partei', `${my.short}: ${role}`, seats && c?.parties.includes(partyId) ? 'pos' : null],
+      ['Regierung', c ? `${names}, Regierungschef/in ${c.head}` : 'keine Mehrheit, geschäftsführend'],
+      c?.agenda?.length && ['Koalitionsvertrag', c.agenda.map((id) => BILLS.find((b) => b.id === id)?.title ?? id).join('; ')],
+      ['Marktreaktion', mood.replace(/ –.*$/, '')],
+    ];
+    return { kind: 'politics', title: c ? `Wahlergebnis: Regierung ${names}`.slice(0, 45) : 'Wahlergebnis: keine Mehrheit', text, facts, action: { polTab: 'parteien', label: 'Parteien & Wahl' } };
+  }
+
   // ================================================================ Misstrauensvotum
   #maybeNoConfidence() {
     if (this.noConf || !this.coalition) return;
@@ -538,7 +559,23 @@ export class Government {
       this.history.unshift({ ts: this.g.clock.now(), kind: 'noConfidence', text: txt, seats: this.seats });
     } else txt = `Misstrauensvotum gescheitert (${Math.round(share * 100)} % Ja) – die Regierung bleibt im Amt`;
     this.g.addNews({ id: `mv-end-${this.g.clock.now()}`, title: txt, source: 'Parlament von Wiborien', real: false, sentiment: 0, sectors: [], ts: this.g.clock.now() }, false);
-    for (const pid of Object.keys(nc.votes)) this.g.notify(pid, { kind: 'politics', title: 'Misstrauensvotum beendet', text: txt });
+    const ok = share > 0.5, pct = Math.round(share * 100);
+    const alt = nc.alt.parties.map((id) => this.party(id)?.short ?? id).join('/');
+    const n = votes.length, yes = votes.filter(Boolean).length;
+    for (const [pid, mine] of Object.entries(nc.votes)) {
+      const right = mine === ok;
+      this.g.notify(pid, {
+        kind: 'politics', title: `Misstrauensvotum ${ok ? 'erfolgreich' : 'gescheitert'}: ${pct} % Ja`,
+        text: `${ok ? `${alt} lösen die Regierung ab. ${txt}.` : `${txt}.`} Du hast mit ${mine ? 'Ja' : 'Nein'} gestimmt und ${right ? 'richtig gelegen' : 'wurdest überstimmt'}.${ok ? ' Ein Regierungswechsel macht die Kurse vorübergehend schwankungsfreudiger.' : ''}`,
+        facts: [
+          ['Ergebnis', `Ja ${pct} % · Nein ${100 - pct} %`, ok ? 'pos' : 'neg'],
+          ['Spielerstimmen', `${yes} Ja · ${n - yes} Nein`],
+          ['Deine Stimme', `${mine ? 'Ja' : 'Nein'} – ${right ? 'richtig' : 'überstimmt'}`, right ? 'pos' : 'neg'],
+          ['Regierung', ok && this.coalition ? `${this.coalition.parties.map((id) => this.party(id)?.short ?? id).join('/')}, Regierungschef/in ${this.coalition.head}` : 'bleibt im Amt'],
+        ],
+        action: { polTab: 'parteien', label: 'Parteien & Wahl' },
+      });
+    }
     this.g.metaDirty = true;
     this.#push();
   }

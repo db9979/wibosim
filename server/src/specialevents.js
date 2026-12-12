@@ -300,7 +300,23 @@ export class SpecialEvents {
       g.markDirty(p);
     });
     for (const r of rows) {
-      g.notify(r.id, { kind: 'season', title: `Saisonfinale-Woche: ${r.rank ? `Platz ${r.rank}` : 'nicht gewertet'}`, text: r.rank ? `Deine Rendite in der Finalwoche: ${pctTxt(r.ret)}.${r.rank <= 3 ? ' Du stehst auf dem Podest!' : ''}` : `Für die Wertung fehlten Trades (${r.trades} von ${this.cfg.evtFinaleMinTrades}).`, action: { tab: 'battles' } });
+      const pi = podium.findIndex((x) => x.id === r.id);
+      const gotXp = pi >= 0 ? Math.round(xp * [1, 0.6, 0.3][pi]) : 0;
+      const ranked = rows.filter((x) => x.ok).length;
+      const win = podium[0];
+      g.notify(r.id, {
+        kind: 'season', title: `Saisonfinale-Woche: ${r.rank ? `Platz ${r.rank}` : 'nicht gewertet'}`,
+        text: r.rank ? `Deine Rendite in der Finalwoche: ${pctTxt(r.ret)} – Platz ${r.rank} von ${ranked}.${r.rank <= 3 ? ` Du stehst auf dem Podest!${gotXp ? ` +${gotXp} XP.` : ''}` : ''}${win && win.id !== r.id ? ` Gewonnen hat ${win.name} mit ${pctTxt(win.ret)}.` : ''}`
+          : `Für die Wertung fehlten Trades (${r.trades} von ${this.cfg.evtFinaleMinTrades}).${win ? ` Gewonnen hat ${win.name} mit ${pctTxt(win.ret)}.` : ''}`,
+        facts: [
+          r.rank && ['Dein Platz', `${r.rank} von ${ranked}`, r.rank <= 3 ? 'pos' : null],
+          ['Deine Rendite', pctTxt(r.ret), r.ret > 0 ? 'pos' : r.ret < 0 ? 'neg' : null],
+          ['Deine Trades', `${r.trades}${r.ok ? '' : ` (mindestens ${this.cfg.evtFinaleMinTrades} für die Wertung)`}`],
+          gotXp && ['Belohnung', `+${gotXp} XP`, 'pos'],
+          win && ['Sieger', `${win.name} (${pctTxt(win.ret)})`],
+        ],
+        action: { tab: 'battles' },
+      });
     }
     if (podium.length) {
       this.finaleHall.unshift({ season: f.season, endedAt: f.endedAt, podium: podium.map((r) => ({ name: r.name, ret: r.ret })) });

@@ -240,8 +240,15 @@ function closeSeasonAccounts(g, ranked, reason = null) {
       try { hasFirm = !!g.firm?.firmOf(p.id); } catch { hasFirm = false; }
       const car = rc.career ? ` · +${rc.career.pts} Karrierepunkte (gesamt ${rc.career.total}, ${rc.career.title})` : '';
       g.social.notify(p.id, {
-        kind: 'season', title: `Saison ${rc.season} beendet: ${rc.returnPct >= 0 ? '+' : ''}${rc.returnPct.toFixed(2)} %`,
+        kind: 'season', title: `Saison ${rc.season} beendet: ${pctDe(rc.returnPct)}`,
         text: `${rc.rank ? `Rang ${rc.rank} von ${rc.of} (${rankWords(rc.rank, rc.of)})` : 'Nicht in der Wertung'} · Liga: ${rc.leagueChange ?? '–'} (${rc.newTier ?? rc.tier})${car}. Neue Saison: alle starten mit ${fmt(g.cfg.startCash)} €.${hasFirm ? ' Deine Firma und deine Gründerbeteiligung bleiben.' : ''}`,
+        facts: [
+          ['Rendite der Saison', pctDe(rc.returnPct), rc.returnPct > 0 ? 'pos' : rc.returnPct < 0 ? 'neg' : null],
+          ['Rang', rc.rank ? `${rc.rank} von ${rc.of} (${rankWords(rc.rank, rc.of)})` : 'nicht in der Wertung'],
+          ['Liga', `${rc.leagueChange ?? '–'} (${rc.newTier ?? rc.tier})`],
+          rc.career && ['Karriere', `+${rc.career.pts} Punkte, gesamt ${rc.career.total} (${rc.career.title})`, 'pos'],
+          ['Neue Saison', `Start mit ${fmt(g.cfg.startCash)} €${hasFirm ? ', Firma bleibt' : ''}`],
+        ],
         email: 'season', action: { recap: true },
       });
     }

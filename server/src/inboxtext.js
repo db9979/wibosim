@@ -23,6 +23,20 @@ export const deInt = (x) => Math.round(Number(x ?? 0)).toLocaleString('de-DE');
 /** Ganzzahl mit Vorzeichen (Elo): „+12“, „−14“, „±0“ */
 export const signInt = (x) => { const v = Math.round(Number(x ?? 0)); return `${v > 0 ? '+' : v < 0 ? '−' : '±'}${deInt(Math.abs(v))}`; };
 
+export const TEXT_MAX = 500;         // social.notify kürzt längere Texte hart
+/**
+ * Text einer Meldung aus Teilen: Pflichtteil zuerst, dann optionale Sätze in absteigender Wichtigkeit. Optionale Teile,
+ * die nicht mehr in TEXT_MAX passen, fallen weg (statt mitten im Wort abgeschnitten zu werden). Leere Teile werden übersprungen.
+ */
+export function fitText(must, ...opt) {
+  let t = String(must ?? '').trim();
+  for (const o of opt) {
+    const x = String(o ?? '').trim();
+    if (x && t.length + 1 + x.length <= TEXT_MAX) t = t ? `${t} ${x}` : x;
+  }
+  return t;
+}
+
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 /** „im Halbfinale“ / „in Runde 2“ */
 export const inRound = (rn) => (/^Runde/.test(rn) ? `in ${rn}` : `im ${rn}`);
