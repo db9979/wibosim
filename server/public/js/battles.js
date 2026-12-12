@@ -15,6 +15,8 @@ import { retHtml, clockHtml, emptyDepotHint, wkFormHtml, initBattleWk } from './
 import { selectSymbol, setAccount } from './trade.js';
 import { accBandHtml } from './acct.js';
 import { commentsHtml, reportHtml } from './playerai.js';
+import { renderDuel } from './art/duel.js';
+import { loadClanMarks } from './clanmark.js';
 
 let chart = null, specChart = null;
 let prefillName = '';
@@ -27,8 +29,25 @@ function seriesOf(bt) {
   ];
 }
 
-function battleCard(bt, { mine = false } = {}) {
+/** Zustand für die Duell-Szene (art/duel.js); done = beendetes Battle aus dem Verlauf */
+function duelState(bt, done = false) {
+  const live = done || !bt.wkKind || !!bt.wk?.locked;
+  return { id: bt.id, aName: bt.aName, bName: bt.bName, bBot: !!bt.bot, aRet: bt.aReturn, bRet: bt.bReturn, live, done, winner: bt.winner ?? null, me: S.profile?.name ?? null,
+    aTxt: live ? scoreTxt(bt, bt.aReturn) : '–', bTxt: live ? scoreTxt(bt, bt.bReturn) : '–' };
+}
+const DUEL_SEEN = 'wibo.duelSeen';
+/** zuletzt beendetes Battle (höchstens 12 Stunden her, noch nicht weggeklickt) für den Ergebnis-Bildschirm */
+function recentDone(b) {
+  const x = (b?.history ?? [])[0];
+  if (!x || x.status !== 'done' || !(Date.now() - (x.endedAt ?? 0) < 12 * 3_600_000)) return null;
+  try { if (localStorage.getItem(DUEL_SEEN) === x.id) return null; } catch { /* privat */ }
+  return x;
+}
+
+function battleCard(bt, { mine = false, duel = false } = {}) {
   const meA = mine && bt.aName === S.profile?.name;
+  if (duel) return `${bt.seasonCut ? `<p class="center small down" role="note">${icon('warn')} Endet nach dem Saisonende (${when(bt.seasonCut)}): Beim Saisonwechsel wird das Battle ohne Wertung abgebrochen – keine Elo, keine XP.</p>` : ''}
+  <p class="center small">${esc(bt.modeName)} · ${clockHtml(bt)}${rulesHtml(bt)}${bt.tournament ? ` · ${icon('trophy')} ${esc(bt.tournament.name)}${bt.tournament.roundName ? ` – ${esc(bt.tournament.roundName)}` : ''}` : ''}</p>${swapsHtml(bt)}${commentsHtml(bt)}`;
   return `<div class="battle-card">
     <div class="${meA ? 'me' : ''}">${avatar(bt.aName, { size: 44, cls: 'bt-av' })}${player(bt.aName)}<div class="ret">${retHtml(bt, 'a')}</div></div>
     <div class="vs">VS<small class="block muted">${esc(bt.modeName)}</small></div>
@@ -134,16 +153,19 @@ function skeleton(el) {
     <div class="bt-grid"><div class="bt-col">
       <div id="btMain"></div>
       <div class="card" id="btActive" hidden>${cardH('Laufendes Battle', '<span class="muted small" id="btActMeta"></span>')}<div class="body">
+        <div id="btDuel" class="duel-host"></div>
         <div id="btActTop"></div>
         <div id="btChartBox" hidden><h3 class="h4 bt-sub">Live-Verlauf</h3><div class="chart-wrap small"><canvas id="btChart" role="img" aria-label="Renditeverlauf beider Spieler"></canvas></div></div>
         <div id="btActDepot"></div></div></div>
+      <div class="card" id="btDuelEnd" hidden>${cardH('Battle-Ergebnis', '<span class="muted small" id="btDuelEndMeta"></span>')}<div class="body"><div id="btDuelEndScene" class="duel-host"></div>
+        <div class="row-actions duel-acts" id="btDuelEndActs"></div></div></div>
       <div id="btWk"></div>
       <div id="btForms"></div>
       <div class="card" id="btTourCard">${cardH('Turniere', '<span class="muted small">K.-o.-System, gesetzt nach Elo</span>')}<div class="body" id="btTour"></div></div>
       <div class="card" id="btHist" hidden>${cardH('Verlauf', '<span class="muted small" id="btHistMeta"></span>')}<div class="body flush" id="btHistBody"></div></div>
     </div><div class="bt-col bt-side">
       <div class="card" id="btLiveCard">${cardH('Live zuschauen', '<button type="button" class="btn ghost small" data-act="liveReload">Aktualisieren</button>')}<div class="body flush" id="btLive"></div>
-        <div class="body" id="specBox" hidden><div id="specHead"></div><div class="chart-wrap small"><canvas id="specChart" role="img" aria-label="Verlauf des beobachteten Battles"></canvas></div></div></div>
+        <div class="body" id="specBox" hidden><div id="specDuel" class="duel-host"></div><div id="specHead"></div><div class="chart-wrap small"><canvas id="specChart" role="img" aria-label="Verlauf des beobachteten Battles"></canvas></div></div></div>
       <div class="card evt-card" id="btEvtCard">${cardH('Sonderereignisse', '<span class="muted small">Wochenend-Turniere und Saisonfinale</span>')}<div class="body" id="btEvt"></div></div>
     </div></div></div>`;
   chart = new LineChart($('#btChart'));
@@ -250,10 +272,20 @@ function render() {
   ac.hidden = !bt;
   if (bt) {
     patch($('#btActMeta'), bt.wkKind ? '' : bt.paused ? 'Uhr pausiert' : `noch ${cdHtml(bt.endsAt)}`);
-    patch($('#btActTop'), battleCard(bt, { mine: true }));
+    renderDuel($('#btDuel'), duelState(bt));
+    patch($('#btActTop'), battleCard(bt, { mine: true, duel: true }));
     patch($('#btActDepot'), activeDepotHtml(bt, bp));
     $('#btChartBox').hidden = !!bt.wkKind && !bt.wk?.locked;
     chart.set(seriesOf(bt), { tEnd: bt.endsAt });
+  }
+  // Ergebnis-Bildschirm des zuletzt beendeten Battles (Siegerpose, Pokal; Gegenseite gratuliert)
+  const fin = !bt ? recentDone(b) : null;
+  $('#btDuelEnd').hidden = !fin;
+  if (fin) {
+    const meWon = fin.winner === S.profile.name;
+    patch($('#btDuelEndMeta'), `${esc(fin.modeName)} · ${when(fin.endedAt)}`);
+    renderDuel($('#btDuelEndScene'), duelState(fin, true));
+    patch($('#btDuelEndActs'), `<span class="duel-res ${fin.winner ? (meWon ? 'up' : 'down') : ''}">${fin.winner ? (meWon ? 'Sieg!' : 'Niederlage – Kopf hoch.') : 'Unentschieden'}</span><button type="button" class="btn small" data-act="rematch" data-id="${esc(fin.id)}">Revanche</button><button type="button" class="btn ghost small" data-act="duelSeen" data-id="${esc(fin.id)}">Schließen</button>`);
   }
   // Abgabe der Wochenend-Modi: nur neu zeichnen, wenn sich etwas Wesentliches ändert (Eingaben bleiben)
   const wkKey = JSON.stringify(bt?.wk ? [bt.id, bt.wk.locked, bt.wk.done, bt.wk.mine, bt.wk.oppDone, bt.wk.a, bt.wk.b] : null);
@@ -291,7 +323,8 @@ function renderLive() {
   const sb = $('#specBox');
   sb.hidden = !S.spectate;
   if (S.spectate) {
-    patch($('#specHead'), `${battleCard(S.spectate)}<button type="button" class="btn ghost small" data-act="spectateStop">Zuschauen beenden</button>`);
+    renderDuel($('#specDuel'), duelState(S.spectate));
+    patch($('#specHead'), `${battleCard(S.spectate, { duel: true })}<button type="button" class="btn ghost small" data-act="spectateStop">Zuschauen beenden</button>`);
     specChart?.set(seriesOf(S.spectate), { tEnd: S.spectate.endsAt });
   }
 }
@@ -322,6 +355,7 @@ export function initBattles(nav) {
     else if (act === 'queueBot') await run('queue', { mode: $('#qMode').value, durationMin: Number($('#qDur').value), bot: true }, 'Battle gegen den Index-Bot gestartet.');
     else if (act === 'rematch') await run('rematch', { battleId: a.dataset.id }, 'Revanche angefragt.');
     else if (act === 'liveReload') loadLive();
+    else if (act === 'duelSeen') { try { localStorage.setItem(DUEL_SEEN, a.dataset.id); } catch { /* privat */ } if (S.view === 'battles') render(); }
     else if (act === 'btMore') { const k = a.dataset.k; if (moreOpen.has(k)) moreOpen.delete(k); else moreOpen.add(k); if (S.view === 'battles') render(); }
     else if (act === 'btJump') { const t = document.getElementById(a.dataset.anchor); if (t && t.offsetParent !== null) { t.scrollIntoView({ behavior: 'smooth', block: 'start' }); t.classList.remove('td-flash'); void t.offsetWidth; t.classList.add('td-flash'); setTimeout(() => t.classList.remove('td-flash'), 2200); } }
     else if (act === 'spectate') {
@@ -372,13 +406,14 @@ export function initBattles(nav) {
     }
   });
   // offene Einladungen zählt „Mein Tag“ (Zahl am Menüpunkt Battles)
-  sub('battles portfolio tournaments', () => { if (S.view === 'battles') render(); });   // Turniere: auch der Kopf
+  sub('battles portfolio tournaments clanmarks', () => { if (S.view === 'battles') render(); });   // Turniere: auch der Kopf
 }
 
 export function showBattles(opt = {}) {
   if (opt.challenge) prefillName = opt.challenge;
   render();
   loadBattles();
+  loadClanMarks();
   loadLive();
   loadTournaments();
   loadEvt();

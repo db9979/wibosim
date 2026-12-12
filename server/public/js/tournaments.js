@@ -6,27 +6,78 @@ import { toast } from './ui.js';
 import { esc, $, int, num, pct, countdown, now, when, patch } from './util.js';
 import { icon } from './icons.js';
 import { reportHtml } from './playerai.js';
+import { avatar } from './avatar.js';
+import { clanBadge } from './clanmark.js';
+import { trophySvg } from './art/trophy.js';
 
 const STATUS = { signup: 'Anmeldung offen', running: 'läuft', done: 'beendet', cancelled: 'abgesagt' };
 const durLabel = (m) => (m >= 1440 ? `${num(m / 1440, m % 1440 ? 1 : 0)} Tag${m >= 2880 ? 'e' : ''}` : m >= 60 ? `${num(m / 60, m % 60 ? 1 : 0)} Std.` : `${m} Min.`);
 const openSet = new Map();   // Turnier-ID → vom Spieler auf- (true) oder zugeklappt (false); sonst Vorgabe je Status
 
-function side(m, k) {
+// Turnierbaum als Grafik: Spalten je Runde (Paarungen mittig zwischen ihren Vorgängern), Verbindungslinien als SVG
+// darüber (nach dem Zeichnen gemessen), der eigene Weg hervorgehoben, rechts der erzeugte Pokal mit dem Sieger.
+function side(m, k, me) {
   const name = m[`${k}Name`];
   const seed = m[`${k}Seed`];
   const ret = m[`${k}Return`];
   const won = m.status === 'done' && m.winnerName && m.winnerName === name;
   const out = m.status === 'done' && name && !won;
-  return `<div class="pl ${won ? 'win' : ''} ${out ? 'out' : ''}"><span>${seed ? `<small class="muted">${int(seed)}</small> ` : ''}${name ? esc(name) : '<span class="muted">Freilos</span>'}</span>${Number.isFinite(ret) ? `<span class="num"${m.wkKind === 'tip' ? ' title="Montags-Tipp: mittlere Abweichung der Tipps vom Schlusskurs – weniger ist besser"' : ''}>${m.wkKind === 'tip' ? (ret ? `Ø ${num(-ret)} % Abw.` : '–') : pct(ret)}</span>` : ''}</div>`;
+  const val = Number.isFinite(ret) ? `<span class="tb-ret num"${m.wkKind === 'tip' ? ' title="Montags-Tipp: mittlere Abweichung der Tipps vom Schlusskurs – weniger ist besser"' : ''}>${m.wkKind === 'tip' ? (ret ? `Ø ${num(-ret)} %` : '–') : pct(ret, 1)}</span>` : '';
+  return `<div class="tb-p${won ? ' win' : ''}${out ? ' out' : ''}${name && name === me ? ' me' : ''}"${name ? ` title="${esc(name)}${seed ? ` (gesetzt ${int(seed)})` : ''}"` : ''}>${name ? `${avatar(name, { size: 20 })}<span class="tb-n">${esc(name)}</span>${clanBadge(name, { size: 12, cls: 'tb-emb' })}` : '<span class="tb-n muted">Freilos</span>'}${val}</div>`;
 }
 
 function bracketHtml(t) {
   if (!t.rounds.length) return '';
-  return `<div class="bracket" role="list" aria-label="Turnierbaum">${t.rounds.map((r) => `<div class="round" role="listitem"><h4>${esc(r.name)}</h4>
-    ${r.matches.map((m) => `<div class="match ${m.me ? 'me' : ''} ${m.status}">${side(m, 'a')}${side(m, 'b')}
-      ${m.status === 'running' ? `<div class="m-foot"><span class="small">${m.paused ? `${icon('hourglass', { size: 14 })} pausiert${m.resumeAt ? ` bis ${when(m.resumeAt)}` : ''}` : `noch <span class="cd" data-until="${m.endsAt ?? 0}">${countdown((m.endsAt ?? 0) - now())}</span>`}</span><button type="button" class="btn ghost small" data-act="spectate" data-id="${esc(m.battleId)}">${S.spectate?.id === m.battleId ? 'Beobachtet' : 'Zuschauen'}</button></div>` : ''}
-      ${m.note && !(m.note === 'Freilos' && (!m.aName || !m.bName)) ? `<div class="note">${esc(m.note)}</div>` : ''}</div>`).join('')}</div>`).join('')}
-    ${t.totalRounds > t.rounds.length ? Array.from({ length: t.totalRounds - t.rounds.length }, (_, i) => `<div class="round" role="listitem"><h4>${esc(roundTitle(t.rounds.length + i, t.totalRounds))}</h4><div class="match pending"><div class="pl"><span class="muted">offen</span></div></div></div>`).join('') : ''}</div>`;
+  const me = S.profile?.name;
+  const R = Math.max(t.totalRounds, t.rounds.length);
+  const cols = [];
+  for (let r = 0; r < R; r++) {
+    const real = t.rounds[r];
+    const n = real ? real.matches.length : Math.max(1, (t.rounds[0].matches.length) >> r);
+    const ms = real ? real.matches : Array.from({ length: n }, () => null);
+    cols.push(`<div class="tb-col"><h4>${esc(real?.name ?? roundTitle(r, R))}</h4><div class="tb-ms">${ms.map((m, i) => m
+      ? `<div class="tb-m ${m.status}${m.me ? ' me' : ''}" data-r="${r}" data-i="${i}" data-w="${esc(m.winnerName ?? '')}"${m.note && !(m.note === 'Freilos' && (!m.aName || !m.bName)) ? ` title="${esc(m.note)}"` : ''}>${side(m, 'a', me)}${side(m, 'b', me)}${m.status === 'running' ? '<span class="tb-live" aria-label="läuft"></span>' : ''}</div>`
+      : `<div class="tb-m pending" data-r="${r}" data-i="${i}"><div class="tb-p"><span class="tb-n muted">offen</span></div><div class="tb-p"><span class="tb-n muted">offen</span></div></div>`).join('')}</div></div>`);
+  }
+  const champ = t.status === 'done' && t.winnerName;
+  cols.push(`<div class="tb-col tb-champ"><h4>Pokal</h4><div class="tb-ms"><div class="tb-m tb-cup${champ ? ' won' : ''}${champ && champ === me ? ' me' : ''}" data-r="${R}" data-i="0">${trophySvg(t.id, { size: 46, dim: !champ, label: champ ? `Pokal von ${champ}` : 'Pokal wartet auf den Sieger' })}
+    ${champ ? `<span class="tb-champ-n">${avatar(champ, { size: 22 })}<b>${esc(champ)}</b></span>` : '<span class="muted small">wartet</span>'}</div></div></div>`);
+  const running = t.rounds.flatMap((r) => r.matches).filter((m) => m.status === 'running');
+  const live = running.length ? `<ul class="plain tb-livel">${running.map((m) => `<li${m.me ? ' class="me"' : ''}><span>${esc(m.aName ?? '–')} <span class="muted">vs.</span> ${esc(m.bName ?? '–')}
+      <small class="muted block">${m.paused ? `${icon('hourglass', { size: 14 })} pausiert${m.resumeAt ? ` bis ${when(m.resumeAt)}` : ''}` : `noch <span class="cd" data-until="${m.endsAt ?? 0}">${countdown((m.endsAt ?? 0) - now())}</span>`}</small></span>
+      <button type="button" class="btn ghost small" data-act="spectate" data-id="${esc(m.battleId)}">${S.spectate?.id === m.battleId ? 'Beobachtet' : 'Zuschauen'}</button></li>`).join('')}</ul>` : '';
+  return `<div class="tb" role="img" aria-label="Turnierbaum ${esc(t.name)}" style="--tb-r:${R}"><div class="tb-cols">${cols.join('')}</div><svg class="tb-lines" aria-hidden="true"></svg></div>${live}`;
+}
+
+/** Verbindungslinien nach dem Zeichnen messen: von jeder Paarung zur nächsten Runde, der eigene Weg farbig */
+function drawLines(root) {
+  const me = S.profile?.name;
+  for (const tb of root.querySelectorAll('.tb')) {
+    const svg = tb.querySelector('.tb-lines');
+    const box = tb.getBoundingClientRect();
+    if (!svg || !box.width) continue;
+    const at = new Map();
+    for (const m of tb.querySelectorAll('.tb-m')) at.set(`${m.dataset.r}:${m.dataset.i}`, m);
+    let d = '', dm = '';
+    for (const [k, m] of at) {
+      const [r, i] = k.split(':').map(Number);
+      const nx = at.get(`${r + 1}:${Math.floor(i / 2)}`);
+      if (!nx) continue;
+      const a = m.getBoundingClientRect(), b = nx.getBoundingClientRect();
+      if (b.left < a.right) continue;   // Pokal steht am Handy unter dem Baum: keine Linie
+      const x1 = a.right - box.left, y1 = a.top + a.height / 2 - box.top, x2 = b.left - box.left, y2 = b.top + b.height / 2 - box.top, xm = (x1 + x2) / 2;
+      const seg = `M${x1.toFixed(1)} ${y1.toFixed(1)}H${xm.toFixed(1)}V${y2.toFixed(1)}H${x2.toFixed(1)}`;
+      if (me && m.dataset.w === me) dm += seg; else d += seg;
+    }
+    svg.setAttribute('viewBox', `0 0 ${box.width.toFixed(0)} ${box.height.toFixed(0)}`);
+    svg.innerHTML = `<path d="${d}" class="tb-l"/>${dm ? `<path d="${dm}" class="tb-l tb-l-me"/>` : ''}`;
+  }
+}
+let linesQueued = false;
+function queueLines() {
+  if (linesQueued) return;
+  linesQueued = true;
+  requestAnimationFrame(() => { linesQueued = false; const box = document.querySelector('#v-battles #btTour'); if (box) drawLines(box); });
 }
 const roundTitle = (r, total) => ({ 1: 'Finale', 2: 'Halbfinale', 3: 'Viertelfinale', 4: 'Achtelfinale' }[total - r] ?? `Runde ${r + 1}`);
 
@@ -60,6 +111,7 @@ export function renderTournaments() {
   patch(box, `${active.length ? `<ul class="plain tours">${active.map(tourHtml).join('')}</ul>` : '<p class="muted small bt-none">Gerade läuft kein Turnier – Wochenturniere und Ankündigungen der Spielleitung erscheinen hier.</p>'}
     ${fold(`Zuletzt beendet <small class="muted">(${int(past.length)})</small>`, past.length ? `<ul class="plain tours">${past.map(tourHtml).join('')}</ul>` : '')}
     ${fold('So laufen Turniere', '<p class="muted small">Jede Paarung ist ein normales Battle (zählt für Elo). Bei Gleichstand entscheidet die höhere Rendite auf 4 Nachkommastellen, sonst der besser Gesetzte. Wer beim Rundenstart schon in einem anderen Battle steckt, verliert kampflos. Sieger: XP, Erfolg „Turniersieger“ und ein Platz in der Ruhmeshalle.</p>')}`);
+  queueLines();
 }
 
 export async function loadTournaments() {
@@ -67,6 +119,8 @@ export async function loadTournaments() {
 }
 
 export function initTournaments() {
+  window.addEventListener('resize', () => { if (S.view === 'battles') queueLines(); }, { passive: true });
+  document.addEventListener('toggle', (e) => { if (e.target.closest?.('#btTour')) queueLines(); }, true);
   document.addEventListener('click', async (e) => {
     const a = e.target.closest('[data-act]');
     if (!a) return;

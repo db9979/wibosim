@@ -8,6 +8,8 @@ import { esc, $, int, num, eur, chg, frac, when, dateY, patch, player, debounce 
 import { logo } from './logos.js';
 import { chronicleHtml, fundLettersHtml } from './playerai.js';
 import { ppAttrs, ppRowHtml, fetchPlayers, forgetPlayers, fieldError } from './playerpick.js';
+import { emblem, symbolIcon, loadClanMarks } from './clanmark.js';
+import { EMB_SHAPES, EMB_PATTERNS, EMB_COLORS, EMB_SYMBOLS, EMB_BORDERS, fieldOk, symbolOk, fixEmblem, emblemKey, defaultEmblem, colorHex } from './art/emblem.js';
 
 let navigate = () => {};
 let query = '';
@@ -55,7 +57,7 @@ function headHtml(d) {
     if (!inv.length) next = nextBox('Tritt einem Clan bei oder gründe einen', 'Gemeinsam anlegen: Clan-Fonds, Pinnwand und Clan-Rangliste.', jumpBtn('Clans finden', 'clSearch'));
   } else {
     const f = c.fund;
-    k.push(kpi('Mein Clan', `[${esc(c.tag)}] <small>Rang ${c.rank ? int(c.rank) : '–'}</small>`, `${int(c.members.length)} / ${int(c.maxMembers)} Mitglieder · ${c.open ? 'offen' : 'auf Einladung'}`, 'clClubCard'));
+    k.push(kpi('Mein Clan', `${emblem(c.emblem, { size: 22, seed: c.id, cls: 'emb-kpi' })}[${esc(c.tag)}] <small>Rang ${c.rank ? int(c.rank) : '–'}</small>`, `${int(c.members.length)} / ${int(c.maxMembers)} Mitglieder · ${c.open ? 'offen' : 'auf Einladung'}`, 'clClubCard'));
     k.push(kpi('Saisonrendite Ø', c.returnPct === null ? '–' : chg(c.returnPct), `${int(c.ranked)} von ${int(c.members.length)} gewertet (ab ${int(c.minTrades)} Trades)`, 'clClubCard'));
     k.push(f ? kpi('Clan-Fonds', `${num(f.nav)} €`, `${chg(f.returnPct)} seit Auflage · ${eur(f.equity, 0)}`, 'clFundCard') : kpi('Clan-Fonds', 'keiner', c.isFounder ? 'du kannst ihn auflegen' : 'Gründer legt ihn auf', 'clFundCard', c.isFounder));
     if (f && f.myUnits !== undefined) k.push(kpi('Meine Anteile', eur(f.myValue, 0), `${num(f.myUnits, 2)} Anteile${f.totalUnits ? ` · ${frac(f.myUnits / f.totalUnits, 1)} des Fonds` : ''}`, 'clFundCard'));
@@ -72,7 +74,7 @@ function headHtml(d) {
 
 function invitesHtml(list) {
   if (!list?.length) return '';
-  return list.map((i) => `<div class="card invite cl-inv" role="alert"><div class="body"><span>Einladung in den Clan <b>[${esc(i.tag)}] ${esc(i.name)}</b> <span class="muted small">(${int(i.members)} Mitglieder, ${when(i.ts)})</span></span>
+  return list.map((i) => `<div class="card invite cl-inv" role="alert"><div class="body"><span class="emb-row">${emblem(i.emblem, { size: 34, seed: i.clubId })}<span>Einladung in den Clan <b>[${esc(i.tag)}] ${esc(i.name)}</b> <span class="muted small">(${int(i.members)} Mitglieder, ${when(i.ts)})</span></span></span>
     <div class="row-actions"><button type="button" class="btn buy" data-act="clanJoin" data-id="${esc(i.clubId)}">Annehmen</button><button type="button" class="btn ghost" data-act="clanDecline" data-id="${esc(i.clubId)}">Ablehnen</button></div></div></div>`).join('');
 }
 
@@ -100,7 +102,7 @@ function clubHtml(c) {
       ${founder ? `<label class="check"><input type="checkbox" data-act="clanOpen" ${c.open ? 'checked' : ''}> Offener Beitritt</label>` : `<p class="small">Beitritt: ${c.open ? 'offen' : 'auf Einladung'}</p>`}
       <p class="muted small">In die Clan-Wertung zählt, wer mindestens ${int(c.minTrades)} Trades in der Saison hat.</p>
       <button type="button" class="btn ghost small" data-act="clanLeave">Clan verlassen</button></div></details>`;
-  return `<div class="card" id="clClubCard"><h2 class="card-h"><span class="ch-t">[${esc(c.tag)}] ${esc(c.name)}</span> <span class="muted small">${int(c.members.length)} / ${int(c.maxMembers)} Mitglieder</span></h2>
+  return `<div class="card" id="clClubCard"><h2 class="card-h emb-head">${emblem(c.emblem, { size: 40, seed: c.id, label: `Wappen von [${c.tag}]` })}<span class="ch-t">[${esc(c.tag)}] ${esc(c.name)}</span> <span class="muted small">${int(c.members.length)} / ${int(c.maxMembers)} Mitglieder</span></h2>
     ${invite ? `<div class="body cl-invite">${invite}</div>` : ''}
     <div class="body flush"><table class="cl-mem"><thead><tr><th>Mitglied</th><th class="num">Rendite</th><th class="num">Trades</th><th><span class="sr">Aktion</span></th></tr></thead><tbody>${members}</tbody></table>${btn}</div>
     <div class="body cl-folds">${chron}${settings}</div></div>`;
@@ -200,7 +202,7 @@ function rankingHtml() {
   const r = S.clans?.ranking ?? [];
   const { shown, btn } = capped(r, 'rank');
   return `<div class="card"><h2 class="card-h"><span class="ch-t">Clan-Rangliste</span>${r.length ? ` <span class="muted small">${int(r.length)} gewertet</span>` : ''}</h2><div class="body flush">${r.length ? `<table class="cl-rank"><thead><tr><th class="num">#</th><th>Clan</th><th class="num">Ø Rendite</th><th class="num">Gewertet</th><th class="num">NAV</th></tr></thead><tbody>
-    ${shown.map((c) => `<tr class="${S.clan?.club?.id === c.id ? 'me' : ''}"><td class="num">${int(c.rank)}</td><td><button type="button" class="plink" data-act="clanShow" data-id="${esc(c.id)}">[${esc(c.tag)}] ${esc(c.name)}</button></td><td class="num" data-l="Ø">${chg(c.returnPct)}</td><td class="num" data-l="Gewertet">${int(c.ranked)} / ${int(c.members)}</td><td class="num" data-l="NAV">${c.nav ? num(c.nav) : '–'}</td></tr>`).join('')}</tbody></table>${btn}`
+    ${shown.map((c) => `<tr class="${S.clan?.club?.id === c.id ? 'me' : ''}"><td class="num">${int(c.rank)}</td><td><button type="button" class="plink emb-link" data-act="clanShow" data-id="${esc(c.id)}">${emblem(c.emblem, { size: 24, seed: c.id })}<span>[${esc(c.tag)}] ${esc(c.name)}</span></button></td><td class="num" data-l="Ø">${chg(c.returnPct)}</td><td class="num" data-l="Gewertet">${int(c.ranked)} / ${int(c.members)}</td><td class="num" data-l="NAV">${c.nav ? num(c.nav) : '–'}</td></tr>`).join('')}</tbody></table>${btn}`
     : `<p class="muted pad cl-none">Noch kein Clan in der Wertung – Mitglieder brauchen mind. ${int(S.clans?.minTrades ?? 5)} Trades.</p>`}</div></div>`;
 }
 
@@ -209,9 +211,63 @@ function resultsHtml() {
   const mine = S.clan?.club?.id;
   if (!list.length) return `<p class="muted cl-none">${query ? 'Kein Clan gefunden.' : 'Noch gibt es keine Clans – gründe den ersten!'}</p>`;
   const { shown, btn } = capped(list, 'res');
-  return `<ul class="plain clan-list">${shown.map((c) => `<li><button type="button" class="plink" data-act="clanShow" data-id="${esc(c.id)}"><b>[${esc(c.tag)}]</b> ${esc(c.name)}</button>
+  return `<ul class="plain clan-list">${shown.map((c) => `<li><button type="button" class="plink emb-link" data-act="clanShow" data-id="${esc(c.id)}">${emblem(c.emblem, { size: 28, seed: c.id })}<span><b>[${esc(c.tag)}]</b> ${esc(c.name)}</span></button>
     <span class="muted small">${int(c.members)} / ${int(S.clans.maxMembers)} · ${c.returnPct === null ? 'ohne Wertung' : `Ø ${chg(c.returnPct)}`}${c.nav ? ` · Fonds ${num(c.nav)}` : ''}</span>
     ${loggedIn() && !mine && c.open && c.members < S.clans.maxMembers ? `<button type="button" class="btn ghost small" data-act="clanJoin" data-id="${esc(c.id)}">Beitreten</button>` : `<span class="chip">${c.id === mine ? 'dein Clan' : c.open ? (c.members >= S.clans.maxMembers ? 'voll' : 'offen') : 'nur Einladung'}</span>`}</li>`).join('')}</ul>${btn}`;
+}
+
+// ================================================================ Clan-Wappen (Baukasten für die Clanleitung)
+// Entwurf im Speicher; jede Wahl hält die Kontrastregel ein (fixEmblem), unpassende Farben sind gesperrt. Gespeichert
+// werden nur Kennungen (Aktion clanEmblem, Prüfung am Server in clanemblem.js).
+let draft = null, draftFor = null, embOpen = false;
+const embTab = { k: 's' };
+function embCardHtml(c) {
+  if (draftFor !== c.id) { draft = null; draftFor = c.id; }
+  const cur = draft ?? c.emblem;
+  const dirty = draft && emblemKey(draft) !== emblemKey(c.emblem);
+  const head = `<div class="emb-top">${emblem(cur, { size: 96, tag: c.tag, seed: c.id, label: `Wappen von [${c.tag}]` })}
+    <div class="emb-top-t"><p class="small">${c.emblemCustom && !dirty ? 'Euer eigenes Wappen.' : dirty ? '<b>Entwurf</b> – noch nicht gespeichert.' : 'Noch das Standardwappen – jeder Clan bekommt zum Start ein eigenes.'} Es erscheint in der Rangliste, bei Einladungen, auf der Pinnwand und im Battle.</p>
+    ${c.isFounder ? `<div class="row-actions"><button type="button" class="btn small" data-act="embToggle" aria-expanded="${embOpen}">${embOpen ? 'Baukasten schließen' : 'Wappen gestalten'}</button>${dirty ? '<button type="button" class="btn buy small" data-act="embSave">Speichern</button><button type="button" class="btn ghost small" data-act="embDrop">Verwerfen</button>' : ''}</div>` : '<p class="muted small">Gestalten kann die Clanleitung.</p>'}</div></div>`;
+  return `<div class="card" id="clEmbCard"><h2 class="card-h"><span class="ch-t">Clan-Wappen</span> <span class="muted small">${c.emblemCustom ? 'eigenes' : 'Standard'}</span></h2><div class="body">${head}${c.isFounder && embOpen ? builderHtml(c, cur) : ''}</div></div>`;
+}
+function builderHtml(c, e) {
+  const tabs = [['s', 'Form'], ['p', 'Teilung'], ['c', 'Farben'], ['m', 'Zeichen'], ['b', 'Rand']];
+  const opt = (k, v, inner, label, { on = e[k] === v, dis = false, cls = '' } = {}) => `<button type="button" class="emb-opt ${cls}" data-act="embSet" data-k="${k}" data-v="${esc(v)}" aria-pressed="${on}" ${dis ? 'disabled title="zu wenig Kontrast"' : `title="${esc(label)}"`} aria-label="${esc(label)}">${inner}</button>`;
+  let body = '';
+  if (embTab.k === 's') body = `<div class="emb-grid emb-g-s">${EMB_SHAPES.map((x) => opt('s', x.id, emblem({ ...e, s: x.id, b: 'ohne' }, { size: 34, loose: true }), x.label)).join('')}</div>`;
+  else if (embTab.k === 'p') body = `<div class="emb-grid emb-g-s">${EMB_PATTERNS.map((x) => opt('p', x.id, emblem(fixEmblem({ ...e, p: x.id, b: 'ohne' }), { size: 34, loose: true }), x.label)).join('')}</div>`;
+  else if (embTab.k === 'c') {
+    const sw = (k, ok) => `<div class="emb-sws" role="group" aria-label="${k === 'c1' ? 'Feldfarbe' : k === 'c2' ? 'Zweite Farbe' : 'Farbe des Zeichens'}">${EMB_COLORS.map((x) => opt(k, x.id, `<span class="emb-sw" style="background:${x.value}"></span>`, x.label, { dis: !ok(x.id), cls: 'emb-swb' })).join('')}</div>`;
+    body = `<p class="small emb-lbl">Feld</p>${sw('c1', () => true)}
+      ${e.p === 'voll' ? '' : `<p class="small emb-lbl">Zweite Farbe <span class="muted">(Teilung)</span></p>${sw('c2', (id) => fieldOk(e.p, e.c1, id))}`}
+      <p class="small emb-lbl">Zeichen</p>${sw('mc', (id) => symbolOk(e.p, e.c1, e.c2, id))}
+      <p class="muted small">Gesperrte Farben heben sich zu wenig ab – so bleibt das Wappen auch klein gut erkennbar.</p>`;
+  } else if (embTab.k === 'm') {
+    const groups = [...new Set(EMB_SYMBOLS.map((x) => x.group))];
+    body = groups.map((g) => `<p class="small emb-lbl">${esc(g)}</p><div class="emb-grid emb-g-m">${EMB_SYMBOLS.filter((x) => x.group === g).map((x) => opt('m', x.id, `<span class="emb-symbg" style="background:${colorHex(e.c1)}">${symbolIcon(x.id, e.mc, { size: 28 })}</span>`, x.label)).join('')}</div>`).join('');
+  } else body = `<div class="emb-grid emb-g-b">${EMB_BORDERS.map((x) => opt('b', x.id, `${emblem({ ...e, b: x.id }, { size: 30, tag: c.tag, loose: true })}<span class="small">${esc(x.label)}</span>`, x.label, { cls: 'emb-optw' })).join('')}</div>`;
+  return `<div class="emb-build"><div class="seg emb-tabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" class="emb-tab" data-act="embTab" data-k="${k}" aria-selected="${embTab.k === k}">${l}</button>`).join('')}</div>
+    <div class="emb-panel" role="tabpanel">${body}</div>
+    <div class="row-actions emb-acts"><button type="button" class="btn ghost small" data-act="embRandom">Zufällig</button><button type="button" class="btn ghost small" data-act="embReset">Standardwappen</button><button type="button" class="btn buy small" data-act="embSave" ${draft && emblemKey(draft) !== emblemKey(c.emblem) ? '' : 'disabled'}>Speichern</button></div></div>`;
+}
+function embAct(act, a) {
+  const c = S.clan?.club;
+  if (!c) return;
+  const cur = draft ?? c.emblem;
+  if (act === 'embToggle') embOpen = !embOpen;
+  else if (act === 'embTab') embTab.k = a.dataset.k;
+  else if (act === 'embSet') draft = fixEmblem({ ...cur, [a.dataset.k]: a.dataset.v });
+  else if (act === 'embRandom') draft = defaultEmblem(`${c.id}:${Date.now()}:${Math.random()}`);
+  else if (act === 'embDrop') draft = null;
+  else if (act === 'embReset') {
+    run('clanEmblem', { emblem: null }, 'Standardwappen wiederhergestellt.').then((r) => { if (r) { draft = null; loadClanMarks({ force: true }); render(); } });
+    return;
+  } else if (act === 'embSave') {
+    const e = draft;
+    run('clanEmblem', { emblem: e }, 'Wappen gespeichert.').then((r) => { if (r) { draft = null; loadClanMarks({ force: true }); render(); } });
+    return;
+  }
+  patch($('#clEmb'), embCardHtml(c));
 }
 
 // ================================================================ Ansicht
@@ -222,8 +278,8 @@ function render() {
     el._html = null;
     el.innerHTML = `<div class="page cl"><div class="cl-head" id="clHead" aria-label="Clan auf einen Blick"></div><div id="clMain"></div>
       <div class="cl-grid" id="clGrid" hidden>
-        <div class="col-stack"><div id="clClub"></div>
-          <div class="card" id="clWallCard" hidden><h2 class="card-h"><span class="ch-t">Pinnwand</span> <span class="muted small">nur für Mitglieder</span></h2><div class="body" id="clWall"></div>
+        <div class="col-stack"><div id="clClub"></div><div id="clEmb"></div>
+          <div class="card" id="clWallCard" hidden><h2 class="card-h emb-head"><span id="clWallEmb"></span><span class="ch-t">Pinnwand</span> <span class="muted small">nur für Mitglieder</span></h2><div class="body" id="clWall"></div>
             <button type="button" class="td-more cl-wall-more" data-act="clWallMore" aria-expanded="false">Alle Beiträge anzeigen</button></div>
           <div id="clSugg"></div></div>
         <div class="col-stack"><div id="clFund"></div><div id="clHoldings"></div></div>
@@ -245,6 +301,8 @@ function render() {
   $('#clGrid').hidden = !club;
   if (club) {
     keepPatch($('#clClub'), clubHtml(club));
+    patch($('#clEmb'), embCardHtml(club));
+    patch($('#clWallEmb'), emblem(club.emblem, { size: 22, seed: club.id }));
     keepPatch($('#clFund'), fundHtml(club));
     patch($('#clSugg'), suggestHtml(club));
     patch($('#clHoldings'), holdingsHtml(d.holdings));
@@ -283,7 +341,7 @@ async function showClanModal(id) {
   try {
     const c = (await request('clan', { clanId: id })).clan.club;
     const mine = S.clan?.club;
-    openModal(`<h2>[${esc(c.tag)}] ${esc(c.name)}</h2>
+    openModal(`<h2 class="emb-head">${emblem(c.emblem, { size: 56, seed: c.id, tag: c.tag })}<span>[${esc(c.tag)}] ${esc(c.name)}</span></h2>
       <div class="kpis"><div><small>Rang</small><b>${c.rank ? int(c.rank) : '–'}</b></div><div><small>Ø Rendite</small><b>${c.returnPct === null ? '–' : chg(c.returnPct)}</b></div>
         <div><small>Mitglieder</small><b>${int(c.members.length)} / ${int(c.maxMembers)}</b></div><div><small>Beitritt</small><b class="small">${c.open ? 'offen' : 'auf Einladung'}</b></div>
         ${c.fund ? `<div><small>Fonds-NAV</small><b>${num(c.fund.nav)}</b><small>${chg(c.fund.returnPct)}</small></div>` : ''}</div>
@@ -312,6 +370,7 @@ export function initClans(nav) {
     if (!a) return;
     const act = a.dataset.act;
     if (act === 'clanShow') showClanModal(a.dataset.id);
+    else if (act.startsWith('emb') && a.closest('#clEmb')) embAct(act, a);
     else if (act === 'clMore') { const k = a.dataset.k; if (more.has(k)) more.delete(k); else more.add(k); render(); }
     else if (act === 'clJump') jump(a.dataset.to);
     else if (act === 'clWallMore') { const card = $('#clWallCard'); const open = card.classList.toggle('cl-wall-all'); a.setAttribute('aria-expanded', String(open)); a.textContent = open ? 'Weniger anzeigen' : 'Alle Beiträge anzeigen'; }

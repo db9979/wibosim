@@ -571,6 +571,68 @@ try {
       }
       await fctx.close();
     }
+    // ---------------------------------------------------------------- Duell, Turnierbaum, Clan-Wappen (Team Grafik)
+    // Einmal: zweiter Spieler, gemeinsamer Clan, Turnier mit 4 Plätzen (beide spielen gegeneinander). Je Gerät: Duellszene
+    // mit Tauziehen, grafischer Baum mit Linien und Pokal, Wappen in Kopf/Rangliste/Suche, Baukasten offen; kein
+    // Querscrollen, am Handy Tippziele ≥ 32 px.
+    where = `${dk}/grafik`;
+    try {
+      if (!globalThis.__grafik) {
+        const me = await post('/api/action/me', {}, token).then((r) => r.profile ?? {}).catch(() => ({}));
+        const du = await post('/api/register', { name: 'Duelltest', password: 'smoketest123', email: '' });
+        for (const id of [me.id, du.profile.id].filter(Boolean)) await post('/api/admin/action', { action: 'unlGrant', id, value: ['clans', 'battles', 'battlebot'] }, token).catch(() => {});
+        const mine = (await post('/api/action/clan', {}, token)).clan?.club;
+        const cid = mine?.id ?? (await post('/api/action/clanCreate', { name: 'Smoke Wappen', tag: 'SMW', open: true }, token)).clan.club.id;
+        await post('/api/action/clanJoin', { clanId: cid }, du.token);
+        const durs = (await post('/api/action/battles', {}, token)).battles.durations;
+        const tr = await post('/api/admin/action', { action: 'tournament', value: { op: 'create', name: 'Smoke-Pokal', size: 4, mode: 'arena', durationMin: durs[durs.length - 1], signupMin: 30 } }, token);
+        const tid = tr.id ?? tr.detail?.id ?? tr.result?.id;
+        for (const t of [token, du.token]) await post('/api/action/tourJoin', { tournamentId: tid }, t);
+        await post('/api/admin/action', { action: 'tournament', value: { op: 'start', id: tid } }, token);
+        globalThis.__grafik = true;
+      }
+      await page.evaluate(() => ([...document.querySelectorAll('[data-act="view"][data-view="battles"]')].find((x) => x.offsetParent !== null) ?? document.querySelector('[data-act="view"][data-view="battles"]'))?.click());
+      if (!await page.waitForSelector('#btDuel .duel .duel-stage', { timeout: 10_000 }).then(() => true).catch(() => false)) errors.push(`[${where}] Duellszene des laufenden Battles fehlt`);
+      await page.evaluate(() => { for (const b of document.querySelectorAll('#btTour [data-act="tourToggle"][aria-expanded="false"]')) b.click(); });
+      await page.waitForTimeout(900);
+      await clean();
+      const geo = async (root, sel) => page.evaluate(([root, sel, phone]) => {
+        const W = document.documentElement.clientWidth, wide = [], small = [];
+        for (const el of document.querySelectorAll(`${root} *`)) {
+          if (el.offsetParent === null && !(el instanceof SVGElement)) continue;
+          if (el.closest('svg') && el.tagName.toLowerCase() !== 'svg') continue;
+          const r = el.getBoundingClientRect();
+          if (r.width && r.right > W + 1) wide.push(`${el.tagName.toLowerCase()}.${String(el.className?.baseVal ?? el.className).split(' ')[0]}`);
+        }
+        if (phone) for (const el of document.querySelectorAll(`${root} :is(${sel})`)) { const r = el.getBoundingClientRect(); if (r.width && r.height && Math.min(r.width, r.height) < 31.5) small.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]} ${Math.round(r.width)}x${Math.round(r.height)}`); }
+        return { sw: document.documentElement.scrollWidth, W, wide: [...new Set(wide)].slice(0, 5), small: [...new Set(small)].slice(0, 5),
+          tug: !!document.querySelector(`${root} .duel-knot`), tb: document.querySelectorAll(`${root} .tb .tb-m`).length, lines: !!document.querySelector(`${root} .tb-lines path[d^="M"]`), rounds: document.querySelectorAll(`${root} .tb .tb-col:not(.tb-champ)`).length,
+          cup: !!document.querySelector(`${root} .tb-cup .trophy`), emb: document.querySelectorAll(`${root} svg.emb`).length };
+      }, [root, sel, dk === 'phone']);
+      const gb = await geo('#v-battles', '.btn, .tb-livel .btn, .duel-n .plink');
+      if (!gb.tug) errors.push(`[${where}] Tauziehen fehlt`);
+      if (gb.tb < 2 || (gb.rounds > 1 && !gb.lines) || !gb.cup) errors.push(`[${where}] Turnierbaum unvollständig (Paarungen ${gb.tb}, Linien ${gb.lines}, Pokal ${gb.cup})`);
+      if (gb.sw > gb.W + 1 || gb.wide.length) errors.push(`[${where}] Battles breiter als der Bildschirm (${gb.sw} > ${gb.W} px): ${gb.wide.join(', ')}`);
+      if (gb.small.length) errors.push(`[${where}] Battles: Tippziele unter 32 px: ${gb.small.join(' · ')}`);
+      await shot('grafik-duell');
+      await page.evaluate(() => ([...document.querySelectorAll('[data-act="view"][data-view="clans"]')].find((x) => x.offsetParent !== null) ?? document.querySelector('[data-act="view"][data-view="clans"]'))?.click());
+      if (!await page.waitForSelector('#clEmbCard svg.emb', { timeout: 10_000 }).then(() => true).catch(() => false)) errors.push(`[${where}] Wappen-Karte fehlt`);
+      else {
+        await page.evaluate(() => document.querySelector('#clEmbCard [data-act="embToggle"][aria-expanded="false"]')?.click());
+        await page.waitForSelector('#clEmbCard [data-act="embTab"][data-k="m"]', { timeout: 3000 }).catch(() => {});
+        await page.evaluate(() => document.querySelector('#clEmbCard [data-act="embTab"][data-k="m"]')?.click());
+        await page.waitForSelector('#clEmbCard .emb-opt[data-k="m"]', { timeout: 3000 }).catch(() => {});
+        await clean();
+        const gc = await geo('#v-clans', '.emb-opt, .emb-tab, #clEmbCard .btn');
+        if (await page.$$eval('#clEmbCard .emb-opt', (l) => l.length) < 50) errors.push(`[${where}] Baukasten zeigt keine 50 Zeichen`);
+        if (gc.emb < 4) errors.push(`[${where}] zu wenige Wappen auf der Clan-Seite (${gc.emb})`);
+        if (gc.sw > gc.W + 1 || gc.wide.length) errors.push(`[${where}] Clans breiter als der Bildschirm (${gc.sw} > ${gc.W} px): ${gc.wide.join(', ')}`);
+        if (gc.small.length) errors.push(`[${where}] Clans: Tippziele unter 32 px: ${gc.small.join(' · ')}`);
+        await page.evaluate(() => document.querySelector('#clEmbCard [data-act="embToggle"][aria-expanded="true"]')?.click());
+        await shot('grafik-wappen');
+      }
+      log(`${dk}: Duell, Turnierbaum und Wappen gezeichnet, ohne Querscrollen${dk === 'phone' ? ', Tippziele ≥ 32 px' : ''}`);
+    } catch (e) { errors.push(`[${where}] ${e.message}`); }
     // ---------------------------------------------------------------- Admin
     where = `${dk}/admin`;
     await page.goto(`${BASE}/admin.html`);

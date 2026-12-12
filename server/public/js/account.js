@@ -103,7 +103,7 @@ const ACT_LABEL = {
   watch: 'Watchlist geändert', analysisPost: 'Analyse veröffentlicht', analysisLike: 'Analyse bewertet', comment: 'Kommentar geschrieben', follow: 'Spieler gefolgt',
   unfollow: 'Spieler entfolgt', read: 'Meldungen gelesen', claimAdmin: 'Admin eingerichtet', clanCreate: 'Clan gegründet', clanJoin: 'Clan beigetreten',
   clanDecline: 'Clan-Einladung abgelehnt', clanLeave: 'Clan verlassen', clanKick: 'Clan-Mitglied entfernt', clanInvite: 'Clan-Einladung gesendet',
-  clanSettings: 'Clan-Einstellungen geändert', fundOpen: 'Clan-Fonds aufgelegt', fundInvest: 'In den Clan-Fonds eingezahlt', fundRedeem: 'Fondsanteile zurückgegeben',
+  clanSettings: 'Clan-Einstellungen geändert', clanEmblem: 'Clan-Wappen geändert', fundOpen: 'Clan-Fonds aufgelegt', fundInvest: 'In den Clan-Fonds eingezahlt', fundRedeem: 'Fondsanteile zurückgegeben',
   tourJoin: 'Zum Turnier angemeldet', tourLeave: 'Vom Turnier abgemeldet',
   'POST /api/login': 'Anmeldung', 'POST /api/register': 'Registrierung', 'PUT /api/me': 'Einstellungen gespeichert', 'POST /api/bugreport': 'Fehlerbericht gesendet',
   _conn: 'Verbindung zum Server unterbrochen',

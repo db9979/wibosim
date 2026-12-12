@@ -14,6 +14,7 @@ import { showNotice } from './notifyprefs.js';
 import { profileImgHtml } from './imgupload.js';
 import { careerProfileHtml } from './career.js';
 import { netBadgeHtml } from './firmnet.js';   // Abzeichen Wirtschaftsrat und Mentor
+import { clanBadge } from './clanmark.js';
 
 let navigate = () => {};
 const threads = new Map(); // target -> comments[]
@@ -40,7 +41,7 @@ export async function renderComments(el, target) {
   if (!list) return;
   const items = threads.get(target);
   if (!items) return;
-  patch(list, items.length ? items.map((c) => `<li><div class="meta">${player(c.name, { av: 20 })}<span>${ago(c.ts)}</span></div><p>${esc(c.text)}</p></li>`).join('') : '<li class="muted">Noch keine Kommentare – schreib den ersten.</li>');
+  patch(list, items.length ? items.map((c) => `<li><div class="meta">${player(c.name, { av: 20 })}${clanBadge(c.name, { size: 14 })}<span>${ago(c.ts)}</span></div><p>${esc(c.text)}</p></li>`).join('') : '<li class="muted">Noch keine Kommentare – schreib den ersten.</li>');
 }
 
 function rerenderThreads(target) {
@@ -206,7 +207,7 @@ function friendsHtml(fr) {
   const shown = frAll || list.length <= FR_CAP + 1 ? list : list.slice(0, FR_CAP);
   const btn = list.length > FR_CAP + 1 ? `<button type="button" class="td-more" data-act="cmMore" aria-expanded="${frAll}">${frAll ? 'Weniger anzeigen' : `Alle ${int(list.length)} anzeigen <span class="muted">(${int(list.length - shown.length)} weitere)</span>`}</button>` : '';
   return `<table class="friends cm-fr"><thead><tr><th>Spieler</th><th class="num">Rendite</th><th class="num">Elo</th><th class="num">Stufe</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>
-    ${shown.map((f) => `<tr><td class="cm-name"><span class="${f.online ? 'online' : 'offline'}" aria-label="${f.online ? 'online' : 'offline'}">●</span> ${player(f.name, { av: 28 })}${f.inBattle ? ' <span class="badge-s battle">im Battle</span>' : ''}<small class="muted block">${f.online ? 'online' : `zuletzt ${ago(f.lastSeen)}`}</small></td>
+    ${shown.map((f) => `<tr><td class="cm-name"><span class="${f.online ? 'online' : 'offline'}" aria-label="${f.online ? 'online' : 'offline'}">●</span> ${player(f.name, { av: 28 })}${clanBadge(f.name, { size: 16 })}${f.inBattle ? ' <span class="badge-s battle">im Battle</span>' : ''}<small class="muted block">${f.online ? 'online' : `zuletzt ${ago(f.lastSeen)}`}</small></td>
       <td class="num" data-l="Rendite">${chg(f.returnPct)}</td><td class="num" data-l="Elo">${int(f.elo)}</td><td class="num" data-l="Stufe">${int(f.level)}</td>
       <td class="row-actions"><button type="button" class="btn ghost small" data-act="challengeName" data-name="${esc(f.name)}">Battle</button><button type="button" class="btn ghost small" data-act="unfollow" data-name="${esc(f.name)}" data-k="unf-${esc(f.name)}">Entfolgen</button></td></tr>`).join('')}</tbody></table>${btn}`;
 }
@@ -289,7 +290,7 @@ export function initSocial(nav) {
   // Spieler finden: Wahl eines Eintrags öffnet gleich das Profil
   document.addEventListener('pp-pick', (e) => { if (e.target.id === 'ppFind') { openProfile(e.detail.name); e.target.value = ''; } });
   sub('inbox profile dms', renderBell);
-  sub('friends invites interviews', () => { if (S.view === 'community') renderCommunity(); });
+  sub('friends invites interviews clanmarks', () => { if (S.view === 'community') renderCommunity(); });
 }
 
 export const showCommunity = () => { renderCommunity(); loadFriends(); loadInvites(); loadInterviews(); };
