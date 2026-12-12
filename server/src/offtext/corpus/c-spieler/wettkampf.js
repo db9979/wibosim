@@ -14,7 +14,7 @@ const RUNDEN = ['Runde 1', 'Runde 2', 'Viertelfinale', 'Halbfinale'];
 const KOMMENTAR = {
   rahmen: [
     { if: 'turnier', t: ['im Turnier „{turnier}“', 'beim Turnier „{turnier}“', 'im Turnier „{turnier}“[?runde: ({runde})]', '[?runde:in der Begegnung der {runde} von „{turnier}“][?!runde:beim Turnier „{turnier}“]'] },
-    { if: '!turnier', t: ['im Duell', 'im Battle', 'in diesem Battle', 'im Modus {modus}', 'im {modus}-Battle'] },
+    { if: '!turnier', t: ['im Duell', 'im Battle', 'in diesem Battle', 'im Modus {modus}', 'im Battle „{modus}“'] },
   ],
   wende: ['Führungswechsel', 'Die Wende', 'Neue Spitze', 'Das Blatt wendet sich', 'Platztausch an der Spitze', 'Umschwung', 'Rollentausch'],
   zieht: ['zieht an {dahinter} vorbei', 'überholt {dahinter}', 'schiebt sich vor {dahinter}', 'verdrängt {dahinter} von der Spitze', 'übernimmt die Führung von {dahinter}', 'lässt {dahinter} hinter sich', 'setzt sich vor {dahinter}'],
@@ -63,7 +63,7 @@ const BERICHT = {
   // im Nominativ; die Sätze fordern den Fall an (<battlewort:akk>) – früher zwei Regeln je Fall
   battlewort: [
     { if: 'turnier', t: ['die Partie im Turnier „{turnier}“', 'das Duell beim Turnier „{turnier}“', '[?runde:die Begegnung der {runde} von „{turnier}“][?!runde:die Begegnung beim Turnier „{turnier}“]'] },
-    { if: '!turnier', t: ['das Battle ({modus})', 'das Duell im Modus {modus}', 'das {modus}-Battle', 'der Vergleich im Modus {modus}'] },
+    { if: '!turnier', t: ['das Battle ({modus})', 'das Duell im Modus {modus}', 'das Battle „{modus}“', 'der Vergleich im Modus {modus}'] },
   ],
   gewinnt: ['gewinnt', 'entscheidet', 'holt sich', 'sichert sich', 'für sich entscheidet'],
   sieg: [
@@ -76,7 +76,7 @@ const BERICHT = {
     'Unentschieden [im Battle ({modus})|im Duell ({modus})|<battlewortRemis>]: {a} {rA}, {b} {rB}[ – keiner kann sich absetzen| – ein Punkt für beide|].',
     '[Keine Entscheidung|Kein Sieger|Remis] [zwischen {a} und {b}|bei {a} gegen {b}]: {rA} gegen {rB}[ im Modus {modus}|][, die Waage bleibt im Gleichgewicht|].',
   ],
-  battlewortRemis: [{ if: 'turnier', t: ['beim Turnier „{turnier}“'] }, { if: '!turnier', t: ['im Modus {modus}', 'im {modus}-Battle'] }],
+  battlewortRemis: [{ if: 'turnier', t: ['beim Turnier „{turnier}“'] }, { if: '!turnier', t: ['im Modus {modus}', 'im Battle „{modus}“'] }],
   verlaufsatz: [
     { if: 'wechsel1 & !unentschieden', t: ['[Die Führung wechselte einmal|Einmal ging die Führung hin und her|Ein Führungswechsel prägte das Duell][, bis {sieger} [sie endgültig übernahm|vorn blieb|sich durchsetzte]|; danach blieb {sieger} vorn|; {verlierer} [kam nicht mehr zurück|lief danach hinterher]].'] },
     { if: 'wechsel1 & unentschieden', t: ['[Einmal wechselte die Führung zwischen {a} und {b}|Ein einziger Führungswechsel], [am Ende stand es trotzdem gleich|doch keiner setzte sich ab].'] },
@@ -129,10 +129,10 @@ const FONDS = {
   minusZus: ['das gefällt mir nicht, und ich sage es offen', 'kein Ergebnis zum Feiern', 'ich stehe dafür gerade', 'auch das gehört zur ehrlichen Bilanz', 'das ärgert mich selbst am meisten', 'schönreden werde ich das nicht', 'die Verantwortung dafür trage ich', 'ein Rückschlag, den ich offen benenne', 'hier gibt es nichts zu beschönigen', 'das tut weh, gehört aber dazu'],
   f3: [
     { if: 'pos', t: [
-      '[Gewichtet nach Anteil führen|Vorn im Depot stehen|Das meiste Geld steckt in] {posT}; [{barreserve} liegen als Reserve bereit|{barreserve} halten wir in bar|die Barreserve: {barreserve}].',
-      '[Unsere Schwergewichte sind|Die wichtigsten Werte im Depot sind|Zum Fundament des {fonds} gehören] {posT}[, dazu kommen {barreserve} in bar| – plus {barreserve} Barreserve].',
-      '[Größte Positionen|Die größten Positionen|Am stärksten gewichtet] sind {posT}; [als Barreserve liegen {barreserve} bereit|in bar halten wir {barreserve}|die Barreserve beträgt {barreserve}].',
-      '[Im Fonds liegen vor allem|Den Kern des Fonds bilden|Schwerpunkte sind] {posT}, [dazu {barreserve} Barreserve|ergänzt um {barreserve} in bar|und {barreserve} sind Bargeld].',
+      '[Gewichtet nach Anteil [?pos1:führt][?!pos1:führen]|Vorn im Depot [?pos1:steht][?!pos1:stehen]|Das meiste Geld steckt in] {posT}; [{barreserve} liegen als Reserve bereit|{barreserve} halten wir in bar|die Barreserve: {barreserve}].',
+      '[?pos1:[Unser Schwergewicht ist|Der wichtigste Wert im Depot ist|Zum Fundament des {fonds} gehört]][?!pos1:[Unsere Schwergewichte sind|Die wichtigsten Werte im Depot sind|Zum Fundament des {fonds} gehören]] {posT}[, dazu kommen {barreserve} in bar| – plus {barreserve} Barreserve].',
+      '[?pos1:[Größte Position|Die größte Position|Am stärksten gewichtet] ist][?!pos1:[Größte Positionen|Die größten Positionen|Am stärksten gewichtet] sind] {posT}; [als Barreserve liegen {barreserve} bereit|in bar halten wir {barreserve}|die Barreserve beträgt {barreserve}].',
+      '[?pos1:[Im Fonds liegt vor allem|Den Kern des Fonds bildet|Schwerpunkt ist]][?!pos1:[Im Fonds liegen vor allem|Den Kern des Fonds bilden|Schwerpunkte sind]] {posT}, [dazu {barreserve} Barreserve|ergänzt um {barreserve} in bar|und {barreserve} sind Bargeld].',
     ] },
     { if: '!pos', t: [
       '[Der {fonds} hält derzeit nur Bargeld|Im Moment ist der {fonds} komplett in bar|Wir halten im {fonds} gerade ausschließlich Bargeld|Aktien hat der {fonds} gerade keine] ({barreserve} Barreserve)[ – <barZus>|; <barZus>].',
@@ -265,7 +265,7 @@ export const WETTKAMPF = {
     rules: BERICHT,
     beispiel(i) {
       const d = dice(i, 'sb');
-      const [a, b] = [spieler(d), spieler(d)]; const ra = d.num(-6, 9, 2), rb = d.num(-6, 9, 2); const remis = d.r() < 0.06;
+      const [a, b] = [spieler(d), spieler(d)]; const ra = d.num(-6, 9, 2), rb0 = d.num(-6, 9, 2); const remis = d.r() < 0.06; const rb = remis ? ra : rb0;   // Remis nur bei gleichem Ergebnis
       const aW = ra >= rb; const tour = d.r() < 0.3;
       return { modus: d.one(MODI), a, b, rA: sp(ra, 2), rB: sp(rb, 2), sieger: remis ? null : aW ? a : b, verlierer: remis ? null : aW ? b : a, rSieger: sp(Math.max(ra, rb), 2), rVerlierer: sp(Math.min(ra, rb), 2),
         unentschieden: remis, wechsel: d.int(0, 5), verlauf: d.r() < 0.9, vorsprung: d.r() < 0.7 ? { pp: nf(d.num(0.1, 6, 2), 2), wer: d.r() < 0.5 ? a : b } : null,
@@ -294,7 +294,7 @@ export const WETTKAMPF = {
   spFondsbrief: {
     label: 'Brief des Fondsmanagers', llm: 'spFondsbrief', len: [100, 700],
     check: { facts: (d) => J(d), forbid: FORBID },
-    vars: (d) => ({ abschluss: !!d.abschluss, pos: (d.groesstePositionen ?? []).length > 0, plus: d.plus !== false, seitLetztemBrief: d.seitLetztemBrief ?? null, manager: d.manager ?? null, anleger: d.anleger ?? null }),
+    vars: (d) => ({ abschluss: !!d.abschluss, pos: (d.groesstePositionen ?? []).length > 0, pos1: (d.groesstePositionen ?? []).length === 1, plus: d.plus !== false, seitLetztemBrief: d.seitLetztemBrief ?? null, manager: d.manager ?? null, anleger: d.anleger ?? null }),
     rules: FONDS,
     beispiel(i) {
       const d = dice(i, 'fb');

@@ -42,7 +42,7 @@ export const TAGEBUCH = {
       saisonlc: ['in dieser Saison', 'seit Saisonbeginn', 'bisher', 'in der laufenden Saison'],
       haelt: ['hältst du eine Position', 'bleibt eine Position bei dir', 'dauert ein Trade bei dir', 'liegt eine Position in deinem Depot'],
       haltewert: ['{hold.schnitt}[?hold.gew: (Gewinner {hold.gew}, Verlierer {hold.verl})]', '{hold.schnitt}[?hold.gew:, Gewinner {hold.gew} und Verlierer {hold.verl}]'],
-      haltein: ['Im Schnitt <haelt> <haltewert>', '[Deine Haltedauer|Die Haltedauer] [liegt im Schnitt bei|beträgt im Mittel|kommt im Schnitt auf] <haltewert>'],
+      haltein: ['Im Schnitt <haelt> <haltewert>', '[Deine Haltedauer|Die Haltedauer] [beträgt im Schnitt|beträgt im Mittel|kommt im Schnitt auf] <haltewert>'],
       verlLang: ['Verlierer bleiben bei dir länger im Depot als Gewinner', 'deine Verlierer hältst du länger als deine Gewinner', 'Verluste lässt du länger laufen als Gewinne', 'die Verlierer sitzen bei dir länger im Depot'],
       muster: ['viele Spieler hoffen bei Verlusten auf die Erholung und sichern Gewinne schnell', 'ein verbreitetes Muster: Gewinne schnell sichern, bei Verlusten auf Erholung hoffen', 'das kennen viele: beim Plus schnell raus, beim Minus abwarten', 'ein Klassiker unter Anlegern'],
       folge: ['auf Dauer kippt so das Verhältnis von Gewinn zu Verlust', 'langfristig frisst das die Gewinne auf', 'so werden die Verluste größer als die Gewinne', 'ein Stopp hilft gegen das Hoffen', 'feste Ausstiegsregeln helfen dagegen'],
@@ -50,7 +50,9 @@ export const TAGEBUCH = {
       gutFolge: ['das ist ein gutes Zeichen', 'genau so soll es sein', 'eine gesunde Disziplin', 'weiter so', 'das schützt vor großen Verlusten'],
       p2: [
         { if: 'verlLaenger', t: ['<haltein>; <verlLang> – <muster>, und <folge>.', '<haltein>, und [auffällig|bemerkenswert|ein Warnzeichen] ist: <verlLang>; <folge>.'] },
-        { if: '!verlLaenger', t: ['<haltein>; <gutLang> – <gutFolge>.', '<haltein>, und [erfreulich|gut|positiv] ist: <gutLang>[, <gutFolge>|].'] },
+        { if: '!verlLaenger & hold.gew', t: ['<haltein>; <gutLang> – <gutFolge>.', '<haltein>, und [erfreulich|gut|positiv] ist: <gutLang>[, <gutFolge>|].'] },
+        // ohne getrennte Haltedauer für Gewinner und Verlierer kein Lob: die Daten sagen dazu nichts
+        { if: '!verlLaenger & !hold.gew', t: ['<haltein>.'] },
       ],
       p3: [
         '[Nach Branchen|Bei den Branchen|Im Branchenvergleich|Über die Branchen hinweg|Schaut man auf die Branchen,] lief es in {top.label} am besten ({top.pnlT} bei {top.n} Trades)[?low:, in {low.label} am schlechtesten ({low.pnlT})][ – <branchzus>|][?kinds2:; <p3bK>][?!kinds2:.]',
@@ -90,7 +92,12 @@ export const TAGEBUCH = {
       const gross = d.int(-5000, 15000), fees = d.int(5, 900);
       return {
         closed, wins, hitPct, hitT: `${hitPct} %`, realizedT: sE(gross - fees), pfT: d.r() < 0.7 ? d.num(0.2, 3.5, 2).toLocaleString('de-DE') : null,
-        hold: d.r() < 0.85 ? { schnitt: `${d.int(1, 30)} Handelstage`, gew: `${d.int(1, 20)} Handelstage`, verl: `${d.int(1, 40)} Handelstage` } : null, verlLaenger: d.r() < 0.5,
+        ...(() => {
+          // Beispiel stimmig zu den Zahlen: verlLaenger genau dann, wenn Verlierer länger gehalten werden
+          if (d.r() >= 0.85) return { hold: null, verlLaenger: false };
+          const gew = d.int(1, 20), verl = d.int(1, 40), beide = d.r() < 0.8;
+          return { hold: { schnitt: `${d.int(1, 30)} Handelstage`, gew: beide ? `${gew} Handelstage` : null, verl: beide ? `${verl} Handelstage` : null }, verlLaenger: beide && gew < verl };
+        })(),
         top: d.r() < 0.8 ? { label: b1.name, pnlT: sE(d.int(-500, 8000)), n: d.int(1, 30) } : null, low: d.r() < 0.6 ? { label: b2.name, pnlT: sE(-d.int(10, 3000)) } : null,
         kinds: d.r() < 0.5 ? [`Aktien ${sE(d.int(-3000, 9000))}`, `Turbos ${sE(d.int(-3000, 3000))}`] : [],
         best: d.r() < 0.9 ? { name: f1.name, pnlT: sE(d.int(10, 6000)), pctT: d.r() < 0.8 ? `+${d.num(1, 80)} %`.replace('.', ',') : null } : null,

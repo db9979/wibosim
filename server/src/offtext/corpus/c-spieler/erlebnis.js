@@ -23,7 +23,7 @@ const AWAY = {
     { if: 'kx.ich & !zweiter', w: 2, t: ['<s1> <kx_ich_eins>'] },
   ],
   gruss: ['Willkommen zurück', 'Schön, dass du wieder da bist', 'Da bist du ja wieder', 'Hallo und willkommen zurück', 'Willkommen zurück an der Börse von Wiborien', 'Gut, dich wiederzusehen', 'Zurück auf dem Parkett', 'Willkommen zurück im Spiel'],
-  trenn: [' – ', ': ', ', '],
+  trenn: [' – ', ': ', '! '],   // kein Komma: dahinter folgt ein ganzer Satz
   zeitraum: [
     'in den {dauerD} deiner Abwesenheit', 'in den {dauerD}, die du weg warst,', 'seit deinem letzten Besuch vor {dauerD}', 'während der {dauerD} ohne dich',
     'in den vergangenen {dauerD}', 'binnen {dauerD}', 'in den {dauerD} deiner Pause', 'in den {dauerD} seit deinem Abschied',
@@ -56,11 +56,11 @@ const AWAY = {
     { if: 'schlechter', t: ['in der Rangliste ging es von Platz {rang.vorher} auf Platz {rang.jetzt} <runter>', 'in der Rangliste bist du von Platz {rang.vorher} auf Platz {rang.jetzt} [zurückgefallen|abgerutscht|zurückgerutscht]', 'der Rang hat gelitten: Platz {rang.jetzt}[ von {rang.von}|] statt Platz {rang.vorher}', 'statt auf Platz {rang.vorher} [stehst du jetzt|findest du dich jetzt] auf Platz {rang.jetzt}[ von {rang.von}|]'] },
   ],
   verbinder: ['; außerdem gab es ', '; dazu kamen ', '. Außerdem gab es ', ', und es gab ', '; daneben gab es ', '. Ebenfalls neu: '],
-  hlAuftakt: ['In der Zwischenzeit gab es ', 'Neu für dich: ', 'Inzwischen gab es ', 'Unterdessen gab es ', 'Im Überblick: ', 'Verpasst hast du ', 'Im Journal und im Posteingang findest du ', 'Zusammengefasst gab es '],
+  hlAuftakt: ['In der Zwischenzeit gab es ', 'Neu für dich: ', 'Inzwischen gab es ', 'Unterdessen gab es ', 'Im Überblick: ', 'Seit deinem letzten Besuch gab es ', 'Seit dem letzten Besuch findest du ', 'Zusammengefasst gab es '],
   liste: ['[~&[?h_stopps:<i_stopps>]|[?h_orders:<i_orders>]|[?h_div:<i_div>]|[?h_meld:<i_meld>]|[?h_verf:<i_verf>]|[?h_gesetz:<i_gesetz>]|[?h_zeitung:<i_zeitung>]|[?h_post:<i_post>]|[?h_einl:<i_einl>]]'],
   i_orders: ['[?o1:eine ausgeführte Order][?!o1:{orders} ausgeführte Orders]', '[?o1:eine [erledigte|abgewickelte] Order][?!o1:{orders} [erledigte|abgewickelte] Orders]', '[?o1:eine Ausführung im Journal][?!o1:{orders} Ausführungen im Journal]'],
   i_stopps: ['[?s1:eine ausgelöste Stopp-Order][?!s1:{stopps} ausgelöste Stopp-Orders]', '[?s1:eine gezogene Verlustbremse][?!s1:{stopps} gezogene Verlustbremsen]', '[?s1:eine Stopp-Auslösung][?!s1:{stopps} Stopp-Auslösungen]'],
-  i_verf: ['[?v1:eine verfallene Order][?!v1:{verfallen} verfallene Orders]', '[?v1:eine abgelaufene Order][?!v1:{verfallen} abgelaufene Orders]', '[?v1:eine Order, die ohne Ausführung verfiel][?!v1:{verfallen} Orders, die ohne Ausführung verfielen]'],
+  i_verf: ['[?v1:eine verfallene Order][?!v1:{verfallen} verfallene Orders]', '[?v1:eine abgelaufene Order][?!v1:{verfallen} abgelaufene Orders]', '[?v1:eine ohne Ausführung verfallene Order][?!v1:{verfallen} ohne Ausführung verfallene Orders]'],
   i_div: ['[?d1:eine Dividendenzahlung][?!d1:{dividenden.n} Dividendenzahlungen] über {dividenden.sumT}', '{dividenden.sumT} an [?d1:Ausschüttung][?!d1:Ausschüttungen]', '[?d1:eine Gutschrift][?!d1:{dividenden.n} Gutschriften] aus Dividenden ({dividenden.sumT})'],
   i_meld: ['[?m1:eine wichtige Meldung][?!m1:{meldungen} wichtige Meldungen] zu deinen Werten', '[?m1:eine Firmenmeldung][?!m1:{meldungen} Firmenmeldungen] zu Werten in deinem Depot', '[?m1:eine Nachricht][?!m1:{meldungen} Nachrichten] aus deinen Firmen'],
   i_gesetz: ['[?g1:ein beschlossenes Gesetz][?!g1:{gesetze} beschlossene Gesetze]', '[?g1:ein neues Gesetz][?!g1:{gesetze} neue Gesetze] aus dem Parlament', '[?g1:eine verabschiedete Vorlage][?!g1:{gesetze} verabschiedete Vorlagen]'],

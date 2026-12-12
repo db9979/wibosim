@@ -55,8 +55,9 @@ export const MAERKTE = {
         { if: 'ph_wochenende', t: ['Am Wochenende', 'Zum Wochenausklang', 'Über das Wochenende', 'Im Wochenendhandel', 'An diesem Wochenende'] },
       ],
       punkte: ['{idx.wert|zahl:0} Punkte', '{idx.wert|zahl:0} Zähler'],
+      punkteD: ['{idx.wert|zahl:0} Punkten', '{idx.wert|zahl:0} Zählern'],
       idxsatz: [
-        { if: 'idx.up & idx.stark', t: ['[zieht|klettert|springt] der {idx.name} <deutlich> an: {idx.chg|signed:2} % auf <punkte>', '[steht|liegt|notiert] der {idx.name} <deutlich> im Plus ({idx.chg|signed:2} %, <punkte>)'] },
+        { if: 'idx.up & idx.stark', t: ['[zieht der {idx.name} <deutlich> an|klettert der {idx.name} <deutlich>|springt der {idx.name} <deutlich> nach oben]: {idx.chg|signed:2} % auf <punkte>', '[steht|liegt|notiert] der {idx.name} <deutlich> im Plus ({idx.chg|signed:2} %, <punkte>)'] },
         { if: 'idx.up & !idx.stark', t: ['[legt|zieht] der {idx.name} <leicht> [zu|an], {idx.chg|signed:2} % auf <punkte>', '[notiert|steht|liegt] der {idx.name} [freundlich|etwas fester|leicht im Plus] bei {idx.wert|zahl:0} Punkten ({idx.chg|signed:2} %)'] },
         { if: 'idx.down & idx.stark', t: ['[rutscht|fällt|sackt] der {idx.name} <deutlich> ab: {idx.chg|signed:2} % auf <punkte>', '[steht|notiert|liegt] der {idx.name} <deutlich> im Minus ({idx.chg|signed:2} %, <punkte>)'] },
         { if: 'idx.down & !idx.stark', t: ['[gibt|bröckelt] der {idx.name} <leicht> [nach|ab], {idx.chg|signed:2} % auf <punkte>', '[notiert|steht|liegt] der {idx.name} [etwas schwächer|leicht im Minus|etwas leichter] bei {idx.wert|zahl:0} Punkten ({idx.chg|signed:2} %)'] },
@@ -73,7 +74,7 @@ export const MAERKTE = {
         { if: 'zu', t: [
           '<phasewort> ruht der Leitindex: Der {idx.name} [blieb|schloss] bei {idx.wert|zahl:0} Punkten ({idx.chg|signed:2} % <gestern>), gehandelt wird [nur noch|jetzt] beim Market Maker[, <stimmung>|].',
           '<phasewort> zählt der Schlussstand: {idx.name} <punkte>, {idx.chg|signed:2} % <gestern>[; außerbörsliche Kurse ändern daran nichts|; der Abendhandel bewegt den Index nicht|; der Leitindex wird erst wieder zur Eröffnung berechnet].',
-          '[Die Börse hat geschlossen|Das Parkett ist zu|Der reguläre Handel ruht], [der Leitindex|der {idx.name}] steht bei <punkte> ({idx.chg|signed:2} % <gestern>)[, <stimmung>|].',
+          '[Die Börse hat geschlossen|Das Parkett ist zu|Der reguläre Handel ruht], [der Leitindex|der {idx.name}] steht bei <punkteD> ({idx.chg|signed:2} % <gestern>)[, <stimmung>|].',
         ] },
       ],
       breite: [
@@ -87,7 +88,7 @@ export const MAERKTE = {
       werte: [
         { if: 'best & worst', t: [
           '[Vorn im Kurszettel|An der Spitze|Ganz oben] [steht|liegt|findet sich] {best.name} ({best.chg|signed:1} %), [am Ende|ganz hinten|auf dem letzten Platz] {worst.name} ({worst.chg|signed:1} %).',
-          '[Gefragt|Gesucht|Beliebt] ist <vorallem> {best.name} mit {best.chg|signed:1} %, [abgegeben|gemieden|unter Druck] [wird|steht] {worst.name} ({worst.chg|signed:1} %).',
+          '[Gefragt|Gesucht|Beliebt] ist <vorallem> {best.name} mit {best.chg|signed:1} %, [[abgegeben|gemieden] wird|unter Druck steht] {worst.name} ({worst.chg|signed:1} %).',
           'Die [größten|stärksten|auffälligsten] Ausschläge: {best.name} [mit|bei] {best.chg|signed:1} % [oben|nach oben], {worst.name} [mit|bei] {worst.chg|signed:1} % [unten|nach unten].',
           '{best.name} [führt die Gewinnerliste an|setzt sich an die Spitze|ist der Tagessieger] ({best.chg|signed:1} %), {worst.name} [trägt die rote Laterne|bildet das Schlusslicht|landet am Ende] ({worst.chg|signed:1} %).',
         ] },
@@ -97,14 +98,14 @@ export const MAERKTE = {
       branchen: [
         '[Unter den Branchen|Bei den Branchen|Im Branchenvergleich|Nach Branchen] [liegt|steht] {bt.top.name} vorn ({bt.top.chg|signed:1} %), {bt.flop.name} [hinten|am Ende|zurück] ({bt.flop.chg|signed:1} %)[ – <branchenzus>|].',
         '[Stärkste|Beste|Führende] Branche ist {bt.top.name} mit {bt.top.chg|signed:1} %, [schwächste ist|am schwächsten zeigt sich|zurück bleibt] {bt.flop.name} mit {bt.flop.chg|signed:1} %[; <branchenzus>|].',
-        'Im Branchenbild [ist|steht] {bt.top.name} [gefragt|vorn|obenauf] ({bt.top.chg|signed:1} %), {bt.flop.name} [gemieden|schwach|unter Druck] ({bt.flop.chg|signed:1} %)[ – <branchenzus>|].',
+        'Im Branchenbild [ist {bt.top.name} gefragt|steht {bt.top.name} vorn|liegt {bt.top.name} obenauf] ({bt.top.chg|signed:1} %), {bt.flop.name} [gemieden|schwach|unter Druck] ({bt.flop.chg|signed:1} %)[ – <branchenzus>|].',
       ],
       branchenzus: ['ein Muster, das oft an Zinsen und Rohstoffen hängt', 'solche Unterschiede gleichen sich in einem gestreuten Depot aus', 'wer beide Branchen hält, merkt davon wenig', 'ein Blick auf die Gewichte im eigenen Depot lohnt', 'Branchen bewegen sich oft gemeinsam', 'das zeigt, wie wichtig Streuung ist'],
       rohwo: ['Bei den Rohstoffen', 'An den Rohstoffmärkten', 'Unter den Rohstoffen', 'Am Rohstoffmarkt', 'Im Rohstoffhandel'],
       roh2: ['{r1.name} [kommt auf|steht bei|liegt bei|bewegt sich um] {r1.chg|signed:1} %', 'daneben {r1.name} mit {r1.chg|signed:1} %', 'während {r1.name} [auf|bei] {r1.chg|signed:1} % [steht|kommt]'],
       rohstoff: [
         { if: 'r0.up', t: [
-          '<rohwo> [zieht|klettert] {r0.name} <deutlich> an ({r0.chg|signed:1} %)[?zwei:, <roh2>].',
+          '<rohwo> [zieht {r0.name} <deutlich> an|klettert {r0.name} <deutlich>] ({r0.chg|signed:1} %)[?zwei:, <roh2>].',
           '{r0.name} [verteuert sich|wird teurer|zieht an] um {r0.chg|abs|zahl:1} %[?zwei:, <roh2>][; <rohzus_up>|].',
           '<rohwo> fällt {r0.name} auf: [ein Plus von|ein Aufschlag von] {r0.chg|abs|zahl:1} %[?zwei:, <roh2>][ – <rohzus_up>|].',
         ] },

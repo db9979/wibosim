@@ -6,6 +6,7 @@
 import { dice, FIRMEN } from './beispiele.js';
 import { hilfeIndex, auszug } from './hilfe.js';
 import { textIssue } from '../../check.js';
+import { amtForm } from '../../de.js';
 
 const J = (x) => JSON.stringify(x);
 const eurT = (x) => `${Math.round(x).toLocaleString('de-DE')} €`;
@@ -58,9 +59,9 @@ const NOTIZ = {
   leer: [
     '<hallo>: <tagwort> – dein Depot besteht aus {cashT} Bargeld[, noch ohne Positionen|, investiert ist noch nichts|, alles liegt noch auf dem Konto]; <leerTipp>[, <leerZus>|].',
     '<tagwort>: {cashT} Bargeld, [noch keine Aktien|keine offenen Positionen|nichts investiert|noch kein einziger Wert im Depot] – <hallo2>; <leerTipp>[, <leerZus>|].',
-    '<hallo>: [mit|bei] {cashT} Bargeld und [noch keiner Position|leerem Depot|noch leerer Positionsliste] [an|zum Stand von] <tagwort2> gilt: <leerTipp>[, <leerZus>|].',
+    '<hallo>: [mit|bei] {cashT} Bargeld und [noch keiner Position|leerem Depot|noch leerer Positionsliste] [an|zum Stand von] <tagwort2> [lohnt ein ruhiger Start|bleibt Zeit für einen ruhigen Anfang] – <leerTipp>[, <leerZus>|].',
   ],
-  leerTipp: ['ein guter Anfang ist eine kleine erste Order', 'ein sinnvoller erster Schritt wäre eine kleine Position, um das Orderticket kennenzulernen', 'mein Vorschlag ist ein Blick auf Gebühren und Orderticket', 'ein Einstieg ohne Druck ist eine Watchlist mit ein paar Firmen', 'fang klein an, damit Gebühren nicht zu sehr ins Gewicht fallen', 'lies vorher das Kapitel zum Handeln im Handbuch', 'leg dir eine Watchlist mit drei, vier Firmen an', 'probier eine Limit-Order, dann bestimmst du den Preis', 'schau dir zuerst die Branchenübersicht an', 'ein Blick in den Ereigniskalender zeigt, was ansteht'],
+  leerTipp: ['ein guter Anfang ist eine kleine erste Order', 'ein sinnvoller erster Schritt wäre eine kleine Position, um das Orderticket kennenzulernen', 'mein Vorschlag ist ein Blick auf Gebühren und Orderticket', 'für einen Einstieg ohne Druck reicht erst einmal eine Watchlist mit ein paar Firmen', 'fang klein an, damit Gebühren nicht zu sehr ins Gewicht fallen', 'lies vorher das Kapitel zum Handeln im Handbuch', 'leg dir eine Watchlist mit drei, vier Firmen an', 'probier eine Limit-Order, dann bestimmst du den Preis', 'schau dir zuerst die Branchenübersicht an', 'ein Blick in den Ereigniskalender zeigt, was ansteht'],
   leerZus: ['gern mit Limit', 'ganz ohne Eile', 'bevor größere Beträge fließen', 'Zeit hast du genug', 'die Saison ist lang', 'so lernst du die Abläufe kennen', 'Fehler sind am Anfang billig'],
   text: [
     { if: 'leer', t: '<leer>[?hinweis: <hinweis>]' },
@@ -99,25 +100,26 @@ export const COACH = {
   'coachHilfe.antwort': {
     label: 'Hilfe-Chat: Antwort aus der Hilfe', llm: 'coachHilfe', len: [60, 1100],
     check: { facts: (d) => J(d) },
-    vars: (d) => ({ z: d.zustand ?? null, [`z_${d.zustand?.art ?? 'nix'}`]: true, mehr: (d.weitere ?? []).length > 0, w1: d.weitere?.[0] ?? '', w2: d.weitere?.[1] ?? null }),
+    vars: (d) => ({ kern: amtForm(d.kern), z: d.zustand ?? null, [`z_${d.zustand?.art ?? 'nix'}`]: true, mehr: (d.weitere ?? []).length > 0, w1: d.weitere?.[0] ?? '', w2: d.weitere?.[1] ?? null }),
     rules: {
       text: ['<einstieg>\n\n{kern}[?z:\n\n<zustand>]\n\n<verweis>'],
       einstieg: [
-        '[Dazu steht in der Hilfe des Spiels|Die Spielhilfe sagt dazu|Kurz erklärt aus der Hilfe|Aus dem Handbuch und dem Glossar|Das Wichtigste dazu aus der Hilfe] ({titel}):',
+        '[Dazu steht in der Hilfe des Spiels|Die Spielhilfe sagt dazu|Kurz erklärt aus der Hilfe|Aus dem Handbuch und dem Glossar|Das Wichtigste dazu aus der Hilfe] unter „{titel}“:',
         '[Zu deiner Frage passt am besten|Am besten passt|Die passende Stelle in der Hilfe ist] „{titel}“, [das Wichtigste daraus|kurz zusammengefasst|in wenigen Sätzen|hier der Kern]:',
         '[Gute Frage|Das kommt oft|Das lässt sich klären|Das fragen viele|Dafür gibt es eine klare Antwort] – [die Hilfe erklärt es unter|nachzulesen unter|die Antwort steht unter|ausführlich steht es unter] „{titel}“:',
         '[Unter|Im Abschnitt|Beim Stichwort] „{titel}“ [erklärt die Spielhilfe|steht in der Hilfe|beschreibt das Spiel] [Folgendes|das Wesentliche|genau das]:',
       ],
-      zbezug: ['Passend zu „{titel}“', 'Mit Blick auf „{titel}“', 'Zum Thema „{titel}“', 'Für „{titel}“ wichtig', 'Bezogen auf „{titel}“', 'Damit du „{titel}“ einordnen kannst', 'Was „{titel}“ für dich bedeutet', 'Zu „{titel}“ dein eigener Stand'],
+      // Der Spielstand richtet sich nach der Frage, nicht nach dem gefundenen Hilfe-Abschnitt: kein Bezug auf {titel}
+      zbezug: ['Passend zu deiner Frage', 'Zu deiner Frage dein eigener Stand', 'Mit Blick auf dein Konto', 'Dein eigener Stand dazu', 'Für dich konkret', 'Bei dir sieht das so aus', 'Zur Einordnung dein Stand', 'Was das bei dir betrifft'],
       zustand: [
         { if: 'z_margin', t: ['<zbezug>: [in deinem Depot|bei dir|für dein Depot] [liegt|steht] die Margin-Auslastung [gerade|aktuell|derzeit] bei {zustand.auslastungT}[?zustand.kaufkraftT:, die Kaufkraft bei {zustand.kaufkraftT}].', '<zbezug>: Margin-Auslastung {zustand.auslastungT}[?zustand.kaufkraftT:, Kaufkraft {zustand.kaufkraftT}][ – je höher die Auslastung, desto näher rückt ein Nachschuss|].'] },
-        { if: 'z_orders', t: ['<zbezug>: [bei dir|in deinem Depot|aktuell] [sind|liegen] {zustand.offen} offene Orders und {zustand.bedingt} bedingte Orders (Stopps und ähnliche) [im Buch|aktiv|hinterlegt].', '<zbezug>: {zustand.offen} offene und {zustand.bedingt} bedingte Orders[ – sie findest du unter „Offene Orders“| – die Liste steht unter „Offene Orders“|].'] },
+        { if: 'z_orders', t: ['<zbezug>: [bei dir|in deinem Depot|aktuell] [sind|liegen] {zustand.offen} {zustand.offen|num:offene Order:offene Orders} und {zustand.bedingt} {zustand.bedingt|num:bedingte Order:bedingte Orders} (Stopps und ähnliche) [im Buch|aktiv|hinterlegt].', '<zbezug>: {zustand.offen} offene und {zustand.bedingt} bedingte Orders[ – sie findest du unter „Offene Orders“| – die Liste steht unter „Offene Orders“|].'] },
         { if: 'z_stufe', t: ['<zbezug>: [du bist|du stehst] [gerade|derzeit|aktuell] auf Stufe {zustand.stufe}[?zustand.xpT: mit {zustand.xpT}].', '<zbezug>: Stufe {zustand.stufe}[?zustand.xpT:, {zustand.xpT} gesammelt].'] },
-        { if: 'z_depot', t: ['<zbezug>: [dein Depot|dein Hauptdepot] [steht|liegt] [gerade|derzeit|aktuell] bei {zustand.equityT}, davon {zustand.cashT} Bargeld[?zustand.posN:, verteilt auf {zustand.posN} Positionen].', '<zbezug>: {zustand.equityT} Depotwert, {zustand.cashT} Bargeld[?zustand.posN:, {zustand.posN} Positionen].'] },
+        { if: 'z_depot', t: ['<zbezug>: [dein Depot|dein Hauptdepot] [steht|liegt] [gerade|derzeit|aktuell] bei {zustand.equityT}, davon {zustand.cashT} Bargeld[?zustand.posN:, verteilt auf {zustand.posN} {zustand.posN|num:Position:Positionen}].', '<zbezug>: {zustand.equityT} Depotwert, {zustand.cashT} Bargeld[?zustand.posN:, {zustand.posN} {zustand.posN|num:Position:Positionen}].'] },
       ],
       verweis: [
         '[Mehr zu „{titel}“|Ausführlich zu „{titel}“|Die ganze Erklärung zu „{titel}“|Weiterlesen zu „{titel}“]: {link}[?mehr:; [verwandt ist auch|siehe auch|passend dazu] „{w1}“[?w2: und „{w2}“]].',
-        '[Den vollständigen Text zu „{titel}“ findest du unter|Nachzulesen ist „{titel}“ unter|Die Quelle für „{titel}“ ist] {link}[?mehr:; [ebenfalls hilfreich|auch interessant|verwandt] [ist|sind] „{w1}“[?w2: und „{w2}“]].',
+        '[Den vollständigen Text zu „{titel}“ findest du unter|Nachzulesen ist „{titel}“ unter|Die Quelle für „{titel}“ ist] {link}[?mehr:; [ebenfalls hilfreich|auch interessant|verwandt] [?w2:sind „{w1}“ und „{w2}“][?!w2:ist „{w1}“]].',
         '[Wer tiefer einsteigen will|Für alles Weitere|Wenn du mehr wissen willst]: {link}, dort steht „{titel}“ [vollständig|ausführlich|mit allen Einzelheiten][?mehr:; [siehe auch|verwandt ist] „{w1}“[?w2: und „{w2}“]].',
       ],
     },

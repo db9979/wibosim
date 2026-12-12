@@ -18,6 +18,8 @@ import { REGIERUNG } from './regierung.js';
 export default {
   gebiet: 'B',
   name: 'Politik & Volk',
+  /** Lektorat: Lesefehler verwerfen (check.js leseIssue), Gedankenstriche glätten (de.js strichSchliff) */
+  lesen: true,
   zwecke: { ...VOLK, ...POLITIK, ...BUEHNE, ...REGIERUNG, ...BRIEFE },
   regeln: { ...REGELN, ...PARTEI_REGELN },
 };

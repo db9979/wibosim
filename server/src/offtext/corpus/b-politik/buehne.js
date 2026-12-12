@@ -77,7 +77,7 @@ export const BUEHNE = {
     vars(d, h) {
       const k = Number(d.kosten) || 0;
       // Branchen immer als Mehrzahl („die Betriebe aus …“), damit Verb und Subjekt stimmen
-      const br = (xs) => (xs?.length ? `${h.pick(['die Betriebe aus', 'die Unternehmen aus', 'die Firmen aus'])} ${liste(xs)}` : null);
+      const br = (xs) => (xs?.length ? `${h.pick(['die Betriebe', 'die Unternehmen', 'die Firmen'])} der ${xs.length > 1 ? 'Branchen' : 'Branche'} ${liste(xs)}` : null);
       return { pro: d.seite === 'pro', ach: ACHSEN.includes(d.achse) ? d.achse : 'staat', win: br(d.gewinner), lose: br(d.verlierer),
         kpct: pct(Math.abs(k), 2), kostet: k > 0, bringt: k < 0, weitere: Number.isFinite(d.support), stark: Number(d.support) >= 0.75, halb: Number(d.support) >= 0.25,
         stil: stilVon(d.partei), pn: d.partei ? parteiNomen(d.partei) : null };
@@ -97,7 +97,7 @@ export const BUEHNE = {
       ],
       ...ANREDE,
       achs_zus: ['„{titel}“ zeigt das', 'das gilt für „{titel}“ ganz besonders', 'und darum geht es bei „{titel}“', 'das ist der Kern von „{titel}“', 'auch bei „{titel}“'],
-      rede_zus: ['das sage ich in aller Klarheit', 'und das wissen Sie auch', 'davon bin ich überzeugt', 'das gehört zur Wahrheit dazu', 'da sollten wir ehrlich sein', 'das zeigt die Erfahrung'],
+      rede_zus: ['das sage ich in aller Klarheit', 'und das wissen Sie auch', 'das gehört zur Wahrheit dazu', 'da sollten wir ehrlich sein', 'das sage ich ganz offen'],
       // These: Anrede im selben Satz, Kleinbuchstabe am Anfang (der Feinschliff setzt den Satzanfang groß)
       einstieg_pro: [
         { if: 'weitere & stark', t: [
@@ -228,18 +228,18 @@ export const BUEHNE = {
       linie_staat: [
         'Wir [stärken den sozialen Zusammenhalt|investieren in das ganze Land|halten zusammen, was zusammengehört|sichern, was Menschen brauchen] – [in Schulen, Kliniken und Kommunen|von der Kita bis zur Rente|in Stadt und Dorf|vom ersten Tag an][, <lin_zus>|].',
         'Niemand soll den Wandel allein schultern müssen – [nicht in der Stadt und nicht auf dem Land|nicht die Pflegekraft und nicht der Handwerker|weder Jung noch Alt|nicht in Wiborg und nicht im Dorf], [<wir_{stil}>|<lin_zus>|dafür steht <wreg>].',
-        'Wir sorgen für [gute Schulen, sichere Renten und starke Kommunen|Sicherheit im Alltag|bezahlbares Wohnen und gute Pflege|verlässliche Busse und Bahnen] – [das ist unser Versprechen|daran lassen wir uns messen|dafür setzen wir die Mittel ein|<lin_zus>|dafür steht <wreg>|<wir_{stil}>][ – <wir_{stil}>|].',
+        'Wir sorgen für [gute Schulen, sichere Renten und starke Kommunen|Sicherheit im Alltag|bezahlbares Wohnen und gute Pflege|verlässliche Busse und Bahnen] – [das ist unser Versprechen|daran lassen wir uns messen|dafür setzen wir die Mittel ein|<lin_zus>|dafür steht <wreg>|<wir_{stil}>].',
       ],
       linie_oeko: [
         'Wir machen Wiborien zum [Vorreiter beim Klimaschutz|Land der sauberen Energie|Musterland für moderne Netze|Ort, an dem Zukunftstechnik entsteht][ – <wir_{stil}>|, <lin_zus>| – dafür steht <wreg>].',
-        'Saubere Energie wird zum [Standortvorteil|Jobmotor|Markenzeichen Wiboriens|Schutz vor teuren Importen] – [darauf richten wir unsere Politik aus|das ist unser Plan|davon profitieren alle|<lin_zus>|dafür steht <wreg>|<wir_{stil}>].',
+        'Saubere Energie wird zum [Standortvorteil|Jobmotor|Markenzeichen Wiboriens|Schutzschild gegen teure Importe] – [darauf richten wir unsere Politik aus|das ist unser Plan|davon profitieren alle|<lin_zus>|dafür steht <wreg>|<wir_{stil}>].',
         'Wir [bauen die Netze aus|setzen auf saubere Energie|sanieren Schulen und Rathäuser|bringen die Wärmepumpe in die Breite] – [für Klima und Arbeitsplätze|für die nächste Generation|für niedrigere Rechnungen|für ein unabhängiges Land][ – <wir_{stil}>|, <lin_zus>| – dafür steht <wreg>].',
       ],
       wreg: [{ if: 'koal', t: ['diese Koalition', 'das Bündnis aus {pn|dat}', 'die Koalition aus {pn|dat}'] }, { if: '!koal', t: ['{p0|nom}', 'diese Regierung', 'die Regierung {p0|gen}'] }],
       lin_zus: ['das ist der Kern unseres Programms', 'und das ist erst der Anfang', 'in allen Landesteilen', 'und zwar zügig', 'ohne jemanden zu überfordern', 'mit klarem Zeitplan', 'Schritt für Schritt', 'gemeinsam mit Ländern und Kommunen'],
       vorhaben: [
         '[Unsere Vorhaben für diese Legislatur|Ganz oben auf unserer Liste|Was wir zuerst anpacken|Unser Arbeitsprogramm]: {vl}[ – <vh_zus>|].',
-        '[Wir packen zuerst an|Als Erstes bringen wir auf den Weg|Zuerst setzen wir um|In den ersten Monaten kommen]: {vl}[, <vh_zus>|].',
+        '[Wir packen zuerst an|Als Erstes bringen wir auf den Weg|Zuerst setzen wir um|In den ersten Monaten {vorhaben|num:kommt:kommen}]: {vl}[, <vh_zus>|].',
       ],
       vh_zus: ['dafür steht diese Regierung', 'an diesen Vorhaben messen Sie uns', 'mit klarer Finanzierung', 'zügig und gründlich', 'das haben wir vereinbart'],
       regsub: [{ if: 'koal', t: ['die Koalition aus {pn|dat}', 'diese Koalition aus {pn|dat}', 'das Bündnis aus {pn|dat}'] }, { if: '!koal', t: ['{p0|nom}', 'die Regierung {p0|gen}', 'diese Regierung {p0|gen}'] }],
@@ -248,7 +248,7 @@ export const BUEHNE = {
         'Die Schulden [liegen|stehen] bei {spct} des BIP[?rating:, die Bonität bei {rating}], und <regsub> [wird daran nichts ändern, ohne gegenzufinanzieren|wird jede Ausgabe prüfen|macht keine Schulden ohne Plan|hält das Geld der Steuerzahler zusammen|setzt Prioritäten statt Gießkanne][ – <hh_zus>|].',
         '[Dabei behalten wir den Haushalt im Blick|Solide Finanzen bleiben unser Maßstab|Wir wirtschaften mit Augenmaß|Jeder Euro wird zweimal umgedreht|Wir verteilen nur, was da ist]: Die Schulden [liegen|stehen] bei {spct} des BIP[?rating:, die Bonität bei {rating}] – <wir_{stil}>.',
       ],
-      hh_zus: ['und das soll so bleiben', 'neue Schulden nur mit klarem Plan', 'Prioritäten statt Gießkanne', 'wir prüfen jede Ausgabe', 'auch wenn es unbequem wird', 'mehr ist nicht drin', 'das ist unser Rahmen', 'daran halten wir uns'],
+      hh_zus: ['und das soll so bleiben', 'neue Schulden nur mit klarem Plan', 'Prioritäten statt Gießkanne', 'kein Euro wird verschwendet', 'auch wenn es unbequem wird', 'mehr ist nicht drin', 'das ist unser Rahmen', 'daran halten wir uns'],
       angebot_opp: [
         '[An die Opposition|An alle Fraktionen|An die Kritiker im Haus] [gerichtet sage ich|gewandt sage ich|sage ich]: [Unsere Tür steht offen|Gute Ideen nehmen wir auf, egal von wem|Streiten Sie mit uns um die beste Lösung|Wir suchen die Zusammenarbeit] – [im Interesse des Landes|denn <hieb_mitte>|für die Menschen da draußen|<wir_{stil}>|<wir_mitte>].',
       ],
@@ -298,16 +298,16 @@ export const BUEHNE = {
         '[Schluss mit der Bevormundung|Mehr Freiheit, weniger Vorschriften|Schluss mit dem Formularwahn|Vertrauen statt Kontrolle] – [das ist unser Versprechen|dafür stehen wir|darum geht es am Wahltag][, <mz>| – <wir_{stil}>|].',
       ],
       motto_oeko_pos: [
-        '[Klimaschutz mit Verstand – und mit Mut|Klimaschutz, der sich rechnet|Klimaschutz, der Arbeit schafft|Klimaschutz für alle, nicht nur für wenige][ – <wir_{stil}>|, <mz>|].',
+        '[Klimaschutz mit Verstand und mit Mut|Klimaschutz, der sich rechnet|Klimaschutz, der Arbeit schafft|Klimaschutz für alle, nicht nur für wenige][ – <wir_{stil}>|, <mz>|].',
         '[Saubere Energie aus Wiborien|Strom vom eigenen Dach|Wärme ohne Öl und Gas|Busse und Bahnen bis ins Dorf] – [das ist unser Plan|dafür treten wir an|damit fangen wir an|das ist machbar][, <mz>| – <wir_{stil}>|].',
         '[Jedes Windrad zählt|Die Zukunft ist sauber|Morgen beginnt heute|Unsere Kinder zählen auf uns] – [und sie beginnt jetzt|wir bauen sie|wir packen es an|das ist unser Versprechen][, <mz>| – <wir_{stil}>|].',
       ],
       motto_oeko_neg: [
         '[Bezahlbare Energie statt teurer Verbote|Vernunft statt Verbote|Augenmaß statt Ideologie|Lösungen statt Strafabgaben][ – <wir_{stil}>|, <mz>|].',
-        '[Arbeitsplätze zuerst – Klimaschutz mit Augenmaß|Erst die Menschen, dann die Paragrafen|Industrie halten, Klima schützen – in dieser Reihenfolge] – [das ist unsere Linie|dafür stehen wir|das versprechen wir][, <mz>| – <wir_{stil}>|].',
+        '[Arbeitsplätze zuerst, Klimaschutz mit Augenmaß|Erst die Menschen, dann die Paragrafen|Industrie halten, Klima schützen, in dieser Reihenfolge] – [das ist unsere Linie|dafür stehen wir|das versprechen wir][, <mz>| – <wir_{stil}>|].',
         '[Heizen muss bezahlbar bleiben|Pendler sind keine Klimasünder|Das Auto auf dem Land ist kein Luxus|Diesel und Heizöl dürfen nicht unbezahlbar werden] – [darauf geben wir unser Wort|dafür stehen wir|dafür kämpfen wir][, <mz>| – <wir_{stil}>|].',
       ],
-      mz: ['versprochen', 'ab dem ersten Tag', 'in Stadt und Land', 'ohne Wenn und Aber', 'Hand drauf', 'jetzt erst recht'],
+      mz: ['versprochen', 'ohne Wenn und Aber', 'Hand drauf', 'jetzt erst recht', 'darauf können Sie sich verlassen'],
       infl: [
         '[Bei|Mit] {ipct} Inflation [brauchen die Menschen jetzt Entlastung|zählt jeder Euro im Portemonnaie|darf niemand die Hände in den Schoß legen|ist Abwarten keine Option] – <lage_pz>.',
         '{ipct} Inflation – [das spürt jede Familie an der Kasse|das muss runter, und zwar bald|das frisst Löhne und Renten auf|das ist die Rechnung für zu viel Zögern], <lage_pz>.',
@@ -322,8 +322,8 @@ export const BUEHNE = {
       ],
       wahltag: [
         '[Darum|Deshalb|Also|Am Ende zählt:] [am Wahltag|am Sonntag|bei der Wahl|in der Wahlkabine] [Ihre Stimme|jede Stimme|Ihr Kreuz|beide Kreuze] für {pn|akk} – für <wert_{stil}>.',
-        '[Ihre Stimme|Jede Stimme|Ihr Kreuz] für {pn|akk} – [damit sich etwas bewegt|damit Wiborien vorankommt|<mz>|für <wert_{stil}>], <wir_{stil}>.',
-        'Am Wahltag zählt: [Ihre Stimme für|Ihr Kreuz für|jede Stimme für] {pn|akk}[ – <mz>|], [denn <wir_{stil}>|für <wert_{stil}>].',
+        '[Ihre Stimme|Jede Stimme|Ihr Kreuz] für {pn|akk} – [damit sich etwas bewegt|damit Wiborien vorankommt|für <wert_{stil}>]; <wir_{stil}>.',
+        'Am Wahltag zählt: [Ihre Stimme für|Ihr Kreuz für|jede Stimme für] {pn|akk}[ – für <wert_{stil}>|, denn <wir_{stil}>].',
       ],
     },
     beispiel: (i) => {
@@ -343,7 +343,8 @@ export const BUEHNE = {
     llm: 'stagePolitics', label: 'Begründung eines Misstrauensvotums', len: [60, 560],
     check: { facts: factsAll },
     vars(d, h) {
-      return { nurKrise: !!d.krise && !d.arbeitslosigkeit && !d.inflation, al: pListe(d.alternative), rl: d.regierung?.length ? pListe(d.regierung) : null, gn: d.gruppe ? gruppeNomen(h, d.gruppe, 'mv') : null, stil: stilVon(d.partei ?? d.alternative?.[0]) };
+      return { nurKrise: !!d.krise && !d.arbeitslosigkeit && !d.inflation, al: pListe(d.alternative), rl: d.regierung?.length ? pListe(d.regierung) : null, rkoal: (d.regierung?.length ?? 0) > 1, r0: d.regierung?.length ? parteiNomen(d.regierung[0]) : null,
+        akoal: (d.alternative?.length ?? 0) > 1, a0: d.alternative?.length ? parteiNomen(d.alternative[0]) : null, gn: d.gruppe ? gruppeNomen(h, d.gruppe, 'mv') : null, stil: stilVon(d.partei ?? d.alternative?.[0]) };
     },
     rules: {
       text: [
@@ -352,9 +353,10 @@ export const BUEHNE = {
         '<vertrauen> [?gn:<gruppe>][?!gn:<angriff>] <vorschlag>',
       ],
       ...ANREDE,
-      regierung: [{ if: 'rl', t: ['die Regierung aus {rl|dat}', 'diese Koalition aus {rl|dat}', 'das Bündnis aus {rl|dat}'] }, { if: '!rl', t: ['diese Regierung', 'diese Koalition', 'die amtierende Regierung'] }],
+      // „Koalition aus …“ nur bei mehreren Parteien; eine Partei allein ist „die Regierung der …“
+      regierung: [{ if: 'rkoal', t: ['die Regierung aus {rl|dat}', 'diese Koalition aus {rl|dat}', 'das Bündnis aus {rl|dat}'] }, { if: 'rl & !rkoal', t: ['die Regierung {r0|gen}', 'diese Regierung {r0|gen}', 'die Alleinregierung {r0|gen}'] }, { if: '!rl', t: ['diese Regierung', 'die amtierende Regierung', 'die Regierung'] }],
       vertrauen: [
-        '[<anrede>, |]<regierung> hat das Vertrauen des Landes verloren: [Nur noch|Gerade einmal|Kaum noch] {zustimmung} % würden [die Koalition|sie|diese Regierung] [wählen|noch einmal wählen|unterstützen][ – <mv_zus>|].',
+        '[<anrede>, |]<regierung> hat das Vertrauen des Landes verloren: [Nur noch|Gerade einmal|Kaum noch] {zustimmung} % würden [sie|diese Regierung] [wählen|noch einmal wählen|unterstützen][ – <mv_zus>|].',
         '[<anrede>, |][nur noch|gerade einmal|kaum noch] {zustimmung} % [unterstützen|befürworten|stützen] <regierung> – [das ist ein Misstrauensvotum des ganzen Landes|das sagt alles|deutlicher geht es nicht|das kann niemand mehr schönreden|<mv_zus>].',
         '[<anrede>, |]wenn [nur noch|gerade einmal|kaum noch] {zustimmung} % <regierung> [unterstützen|wählen würden|noch stützen], [dann ist es Zeit für einen Wechsel|dann muss dieses Haus handeln|dann hat sie ihren Auftrag verloren|dann reden wir nicht mehr über eine Krise, sondern über das Ende].',
       ],
@@ -381,10 +383,12 @@ export const BUEHNE = {
       ],
       angriff: ['[Ich sage es offen|Seien wir ehrlich|Die Wahrheit ist|Machen wir uns nichts vor]: <hieb_{stil}> – [und diese Regierung ist der Beweis|das sehen wir jeden Tag|das hat das Land jetzt lange genug ertragen|damit muss Schluss sein].'],
       vorschlag: [
-        '[Wir schlagen eine neue Regierung aus {al|dat} vor|Wir beantragen eine neue Regierung aus {al|dat}|Wir bieten eine neue Regierung aus {al|dat} an|Unser Vorschlag ist eine Regierung aus {al|dat}][ – <vs_zus>|, für <wert_{stil}>|].',
-        '[Es ist Zeit für einen Neuanfang|Das Land braucht einen Neustart|Wiborien verdient Besseres|Jetzt muss gehandelt werden]: eine Regierung aus {al|dat}[ – <vs_zus>|].',
-        '[Die Alternative steht bereit|Es gibt eine Mehrheit für den Wechsel|Wir sind bereit zu übernehmen]: {al|nom} [wollen|werden|können] [gemeinsam regieren|eine neue Regierung bilden|das Land wieder nach vorn bringen][ – für <wert_{stil}>|, <vs_zus>|].',
+        '[Wir schlagen <neu_reg> vor|Wir beantragen <neu_reg>|Wir bieten <neu_reg> an|Unser Vorschlag ist <neu_reg>][ – <vs_zus>|, für <wert_{stil}>|].',
+        '[Es ist Zeit für einen Neuanfang|Das Land braucht einen Neustart|Wiborien verdient Besseres|Jetzt muss gehandelt werden]: <neu_reg>[ – <vs_zus>|].',
+        '[Die Alternative steht bereit|Es gibt eine Mehrheit für den Wechsel|Wir sind bereit zu übernehmen]: {al|nom} [{al|num:will:wollen}|{al|num:wird:werden}|{al|num:kann:können}] [<gem_reg>|eine neue Regierung bilden|das Land wieder nach vorn bringen][ – für <wert_{stil}>|, <vs_zus>|].',
       ],
+      neu_reg: [{ if: 'akoal', t: ['eine neue Regierung aus {al|dat}', 'eine Regierung aus {al|dat}'] }, { if: '!akoal', t: ['eine neue Regierung {a0|gen}', 'eine Regierung unter Führung {a0|gen}'] }],
+      gem_reg: [{ if: 'akoal', t: 'gemeinsam regieren' }, { if: '!akoal', t: 'allein regieren' }],
       vs_zus: ['stimmen Sie heute für den Wechsel', 'mit einem klaren Programm', 'ab morgen', 'das Land wartet darauf', 'wir sind bereit'],
     },
     beispiel: (i) => {
@@ -401,7 +405,7 @@ export const BUEHNE = {
   'stagePolitics.erwiderung': {
     llm: 'stagePolitics', label: 'Erwiderung der Regierung', len: [60, 560],
     check: { facts: factsAll },
-    vars(d) { return { rl: d.regierung?.length ? pListe(d.regierung) : null, ol: d.opposition?.length ? pListe(d.opposition) : null, stil: stilVon(d.partei ?? d.regierung?.[0]), keins: !Number(d.umgesetzt) }; },
+    vars(d) { return { rl: d.regierung?.length ? pListe(d.regierung) : null, rkoal: (d.regierung?.length ?? 0) > 1, r0: d.regierung?.length ? parteiNomen(d.regierung[0]) : null, ol: d.opposition?.length ? pListe(d.opposition) : null, stil: stilVon(d.partei ?? d.regierung?.[0]), keins: !Number(d.umgesetzt) }; },
     rules: {
       text: [
         '<bilanz> [?wachstum:<wachstum>] <laehmt> <bitte>',
@@ -411,9 +415,9 @@ export const BUEHNE = {
       ...ANREDE,
       bilanz: [
         { if: '!keins', t: [
-          '[<anrede>, |]<ereg> hat {umgesetzt} von {gesamt} Vorhaben [des Koalitionsvertrags|des Regierungsprogramms|aus dem Regierungsprogramm] umgesetzt, [und wir sind noch nicht fertig|und die übrigen sind auf dem Weg|und jedes davon wirkt|und das in schwierigen Zeiten|<bil_zus>].',
+          '[<anrede>, |]<ereg> hat {umgesetzt} von {gesamt} Vorhaben [?rkoal:[des Koalitionsvertrags|des Regierungsprogramms|aus dem Regierungsprogramm]][?!rkoal:[des Regierungsprogramms|aus dem Regierungsprogramm]] umgesetzt, [und wir sind noch nicht fertig|und die übrigen sind auf dem Weg|und jedes davon wirkt|und das in schwierigen Zeiten|<bil_zus>].',
           '[<anrede>, |]von {gesamt} Vorhaben [hat <ereg> {umgesetzt} umgesetzt|hat <ereg> {umgesetzt} erledigt|hat <ereg> {umgesetzt} geschafft] – [und die Arbeit geht weiter|und wir haben noch viel vor|und der Rest folgt|das ist eine Bilanz, die sich sehen lassen kann][, <bil_zus>|].',
-          '[<anrede>, |][schauen Sie auf die Bilanz|reden wir über Fakten|lassen Sie uns nüchtern bleiben]: {umgesetzt} von {gesamt} Vorhaben [sind umgesetzt|sind Gesetz geworden|sind erledigt] – [<bil_zus>|und <ereg> arbeitet weiter|<wir_{stil}>|das verschweigt <oppo>].',
+          '[<anrede>, |][schauen Sie auf die Bilanz|reden wir über Fakten|lassen Sie uns nüchtern bleiben]: {umgesetzt} von {gesamt} Vorhaben [{umgesetzt|num:ist:sind} umgesetzt|{umgesetzt|num:ist:sind} Gesetz geworden|{umgesetzt|num:ist:sind} erledigt] – [<bil_zus>|und <ereg> arbeitet weiter|<wir_{stil}>|das verschweigt <oppo>].',
         ] },
         { if: 'keins', t: [
           '[<anrede>, |]von {gesamt} Vorhaben [ist noch keines abgeschlossen|steht noch keines im Gesetzblatt|ist noch keines fertig] – [aber alle sind auf dem Weg|aber die Arbeit läuft|aber gute Gesetze brauchen Zeit|doch das ist kein Grund für Chaos], [<bil_zus>|und <ereg> bleibt dran|<wir_{stil}>].',
@@ -431,7 +435,7 @@ export const BUEHNE = {
         'Was <antragsteller>, [ist kein Programm, sondern Taktik|bringt keine einzige Lösung|lähmt das Land für Monate|ist ein Sprung ins Ungewisse][ – <lae_zus>|].',
       ],
       antragsteller: [{ if: 'ol', t: ['{ol|nom} hier {ol|num:vorschlägt:vorschlagen}', '{ol|nom} hier {ol|num:beantragt:beantragen}', '{ol|nom} hier {ol|num:anbietet:anbieten}'] }, { if: '!ol', t: ['die Antragsteller hier vorschlagen', 'die Opposition hier beantragt'] }],
-      ereg: [{ if: 'rl', t: ['die Regierung aus {rl|dat}', 'die Koalition aus {rl|dat}', 'das Bündnis aus {rl|dat}'] }, { if: '!rl', t: ['diese Regierung', 'die Koalition', 'die Regierung'] }],
+      ereg: [{ if: 'rkoal', t: ['die Regierung aus {rl|dat}', 'die Koalition aus {rl|dat}', 'das Bündnis aus {rl|dat}'] }, { if: 'rl & !rkoal', t: ['die Regierung {r0|gen}', 'diese Regierung {r0|gen}', 'die Alleinregierung {r0|gen}'] }, { if: '!rl', t: ['diese Regierung', 'die Regierung', 'die amtierende Regierung'] }],
       // Dativ über die Beugung: <ereg:dat> („der Regierung aus …“, „dem Bündnis aus …“, „dieser Regierung“)
       oppo: [{ if: 'ol', t: ['die Opposition aus {ol|dat}', 'die Opposition aus {ol|dat}', 'die Opposition'] }, { if: '!ol', t: ['die Opposition', 'die Opposition in diesem Haus'] }],
       oppo2: [{ if: 'ol', t: ['{ol|gen}', 'der Opposition', 'von {ol|dat}'] }, { if: '!ol', t: ['der Opposition', 'der Antragsteller'] }],

@@ -49,7 +49,7 @@ const PUNCT_RE = /(?:[,;:]\s*[,;:.!?])|\(\s*\)|„\s*“|^[\s,.;:!?]/u;
 
 /**
  * Warum ist ein erzeugter Text unbrauchbar? Grund oder null.
- * o: {min, max (Zeichen), real (Muster der echten Welt, Standard REAL + Parteien), forbid, facts, noDigits, allow}
+ * o: {lesen (Lektorat, leseIssue), min, max (Zeichen), real (Muster der echten Welt, Standard REAL + Parteien), forbid, facts, noDigits, allow}
  */
 export function textIssue(t, o = {}) {
   const s = String(t ?? '');
@@ -66,11 +66,73 @@ export function textIssue(t, o = {}) {
   if (gi) return `Grammatik (${gi})`;
   const p = s.match(PUNCT_RE);
   if (p) return `Zeichensetzung: „${p[0]}“`;
+  if (o.lesen) { const li = leseIssue(s, typeof o.lesen === 'object' ? o.lesen : {}); if (li) return `Lesefehler (${li})`; }
   const bad = kiIssue(s, { lang: true, real: o.real ?? [...REAL, REAL_PARTIES], forbid: o.forbid ?? [], facts: o.facts ?? null, noDigits: !!o.noDigits, allow: o.allow, minDigits: o.minDigits ?? 2 });
   if (bad) return bad;
   const lang = languageIssueDeep(s);
   if (lang) return lang;
   const slip = textSlip(s);
   if (slip) return `Sprachfehler (${slip.why}): „${slip.hit}“`;
+  return null;
+}
+
+// ---------------------------------------------------------------- Lesequalität (Lektorat)
+// Fehler, die die Grammatik-Faustregeln oben nicht sehen, aber jede Lektorin anstreicht: Schrägstrich-Formen statt des
+// Geschlechts der Figur, Mehrzahl-Wörter bei nur einem Element („Koalition aus der GA“, „die Branchen Automobil“,
+// „die Parteien der Regierung (BB)“), „beide“ bei mehr als zwei Parteien, mehrere Gedankenstriche in einem Satzteil,
+// zerrissene Verbklammern („verlief … ab“), doppelte Angaben („Stufe Ausschuss. Ausschuss: …“), Akkusativ als Subjekt
+// im Konjunktiv der indirekten Rede („Den Haushalt stehe …“). Gebiete schalten die Prüfung mit `lesen: true` ein
+// (Gebiet bzw. Zweck), dann verwirft offRender Versuche mit Treffer; die Tests der Gebiete prüfen damit ihre Beispiele.
+
+/** Parteikürzel im Text (mit Artikel davor): „der SUW“, „dem BB“, „die PdA“ – BIP, WIBO, KI usw. ausgenommen */
+const PARTEI_KURZ_RE = /(?<![\p{L}])(?:[Dd]er|[Dd]ie|[Dd]em|[Dd]en|[Dd]es)\s+([A-ZÄÖÜ][A-Za-zäöüÄÖÜ]{0,2}[A-ZÄÖÜ])(?![\p{L}-])/gu;
+const KEINE_PARTEI = new Set(['BIP', 'WIBO', 'KI', 'EU', 'CO', 'IT', 'HV', 'AG', 'SE', 'PDF', 'USB', 'XP']);
+/** verschiedene Parteikürzel eines Textes */
+export function parteienImText(t) {
+  const out = new Set();
+  for (const m of String(t ?? '').matchAll(PARTEI_KURZ_RE)) if (!KEINE_PARTEI.has(m[1])) out.add(m[1]);
+  return out;
+}
+
+/** Satzteile ohne wörtliche Rede (zwischen Satzzeichen . ! ? : ; und Zitaten) und die Zitate selbst */
+function satzteile(s) {
+  const zitate = [];
+  const rest = s.replace(/„([^“]*)“/g, (m, z) => { zitate.push(z); return '„…“'; });
+  return [...rest.split(/[.!?:;](?:\s|$)/), ...zitate.flatMap((z) => z.split(/[.!?:;](?:\s|$)/))];
+}
+
+/** Gedankenstriche eines Satzteils: ein schließender Strich vor Komma („– 72 Punkte –, während“) zählt nicht mit */
+export const striche = (teil) => (String(teil).match(/\s–(?!,)\s/g) ?? []).length;
+
+/** [Muster, Beschreibung] – jeder Treffer ist ein Fehler, den man beim Lesen sofort bemerkt */
+export const LESE_RE = [
+  [/\p{Ll}\/-?(?:in|innen)(?![\p{L}])/u, 'Schrägstrich-Form statt Geschlecht'],
+  [/(?<![\p{L}])(?:[Kk]oalition|[Bb]ündnis|[Rr]egierung|[Rr]egierungskoalition)\s+aus\s+(?:der|dem|den)\s+[A-ZÄÖÜ][A-Za-zäöüÄÖÜ]{0,2}[A-ZÄÖÜ](?![\p{L}-])(?!,|\s+(?:und|sowie|oder)\s)/u, 'Koalition aus nur einer Partei'],
+  [/(?<![\p{L}])(?:[Pp]arteien|[Rr]egierungsfraktionen|[Rr]egierungsparteien|[Kk]oalitionspartner|[Pp]artner)[^().;:!?]{0,30}\(\s*[A-ZÄÖÜ][A-Za-zäöüÄÖÜ]{0,2}[A-ZÄÖÜ]\s*\)/u, 'Mehrzahl bei nur einer Partei'],
+  [/(?<![\p{L}])Branchen\s+\p{Lu}[\p{L}-]*(?:\s+&\s+\p{Lu}[\p{L}-]*)?(?![\p{L}-]|,|\s+(?:und|sowie|oder|&)\s)/u, 'Mehrzahl „Branchen“ bei einer Branche'],
+  [/(?<![\p{L}])verl(?:ief|äuft|aufen)(?![\p{L}])[^.;:!?„“]{0,80}\sab(?=[.,;:!?]|\s–)/u, 'Verbklammer „verlief … ab“'],
+  [/(?<![\p{L}])([\p{Lu}][\p{L}-]{3,})[.;]\s+\1:/u, 'doppelte Angabe'],
+  [/(?:^|[.:!?]\s+)[Dd]en\s+\p{Lu}\p{L}*(?<![ns])(?![\p{L}])(?:\s+[^\s.:;!?]+){0,4}\s+(?:stehe|sei|bleibe|gehe|komme|liege|habe)(?![\p{L}])/u, 'Akkusativ als Subjekt'],
+  // nur vor typischen Satzanfängen: Spielernamen wie „Katrin.Witt“ tragen selbst einen Punkt
+  [/\p{Ll}{2}[.!?](?=(?:Im|In|Die|Der|Das|Den|Dem|Er|Sie|Es|Wir|Ich|Du|Mit|Bei|Auch|Am|Zum|Zur|Dann|So|Ein|Eine|Dein|Deine|Für|Von|Nach|Aus)\s)/u, 'Leerzeichen nach Satzende fehlt'],
+  [/\([^()]*\([^()]*\)[^()]*\)/u, 'Klammer in der Klammer'],
+  [/(?<![\p{L}])(?:bei|mit|von|nach|aus|seit)\s+(?:bisher\s+|genau\s+|rund\s+|etwa\s+)?[−+-]?\d[\d.,]*\s+(?:Zähler|Basispunkte|Handelstage|Siege|Prozentpunkte)(?![\p{L}])/u, 'Dativ fehlt nach Präposition'],
+  [/(?<![\p{L}])(?:verlor|fiel|sank)(?:\s+um)?\s+[−-]\d/u, 'doppelte Verneinung (Verlust mit Minuszeichen)'],
+];
+
+/**
+ * Lesefehler eines Textes (Beschreibung mit Fundstelle) oder null. o: {parteien: Zahl der Parteien aus den Daten}
+ * – ohne Angabe zählt die Prüfung die Parteikürzel im Text („beide Seiten“ bei drei genannten Parteien).
+ */
+export function leseIssue(t, o = {}) {
+  const s = String(t ?? '');
+  for (const [re, why] of LESE_RE) { const m = s.match(re); if (m) return `${why}: „${m[0].trim()}“`; }
+  for (const satz of s.split(/(?<=[.!?]“?)\s+|\n+/)) {
+    for (const teil of satzteile(satz)) if (striche(teil) >= 2) return `mehrere Gedankenstriche in einem Satzteil: „${teil.trim().slice(0, 90)}“`;
+    if ((satz.replace(/„[^“]*“/g, '„…“').match(/:\s/g) ?? []).length >= 2) return `mehrere Doppelpunkte in einem Satz: „${satz.trim().slice(0, 90)}“`;
+  }
+  const n = o.parteien ?? parteienImText(s).size;
+  const beide = s.match(/(?<![\p{L}])[Bb]eide[nrs]?\s+(?:Seiten|Parteien|Partner|Lager|Fraktionen)(?![\p{L}])/u);
+  if (beide && n > 2) return `„beide“ bei ${n} Parteien: „${beide[0]}“`;
   return null;
 }

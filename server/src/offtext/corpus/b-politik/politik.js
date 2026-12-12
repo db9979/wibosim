@@ -5,9 +5,9 @@
 // Bauweise (wie volk.js): jeder Satz hat mehrere Auswahlstellen; datenarme Teile (Haushalt, Inkrafttreten, Echo)
 // hängen an datenreichen (Titel, Parteien, Orte, Namen). Parteien tragen ihren Artikel selbst (parteien.js) und
 // sprechen mit eigener Rhetorik je Ausrichtung (Regeln wert_/wir_/hieb_/schlusswort_<stil>).
-import { liste, pct, nachname, nomen, firma as firmaNomen } from '../../de.js';
+import { liste, pct, nachname, nomen, firma as firmaNomen, amtForm } from '../../de.js';
 import { dice, TITEL, ministeriumBsp } from './beispiele.js';
-import { STAEDTE, person } from '../gemeinsam/index.js';
+import { STAEDTE, person, weiblichVon } from '../gemeinsam/index.js';
 import { NPC_PARTIES, SECTORS, BILLS } from '../../../world.js';
 import { GRUPPE_KURZ, GRUPPEN_IDS } from './figuren.js';
 import { gruppeVar } from './volk.js';
@@ -15,6 +15,8 @@ import { parteiNomen, stilVon } from './parteien.js';
 import { mitKontext } from '../../kontext.js';   // Kontext kx: Wahlwoche, Kalender, Rückbezüge, Parlamentskorrespondent
 
 const SEK = Object.values(SECTORS).map((s) => s.name);
+/** Stufe einer Vorlage als Ortsangabe (Briefing) */
+const STUFE_WO = { 'Erste Lesung': 'in erster Lesung', Ausschuss: 'im Ausschuss', Abstimmung: 'vor der Abstimmung', 'Länderkammer': 'in der Länderkammer', Verfassungsgericht: 'vor dem Verfassungsgericht', 'Zweite Lesung': 'in zweiter Lesung' };
 const VORLAGEN = BILLS.map((b) => b.title);
 
 /** wie MARKET_RE in polai.js: keine Aussagen über Kurse und Börse in politischen Texten */
@@ -109,18 +111,18 @@ export const POLITIK = {
         '<aus_zeit> legt <aus_wer> [seinen Bericht|seine Folgenabschätzung|seine Bewertung|seinen Prüfbericht] zu „{titel}“ vor[?kompromiss:<komp>].',
         '[Folgenbericht zu|Auf dem Prüfstand:|Was ändert sich durch|Wer gewinnt, wer verliert bei] „{titel}“ – [der Fachausschuss|der zuständige Ausschuss|der federführende Ausschuss] hat [nachgerechnet|die Vorlage durchleuchtet|die Folgen abgeschätzt|Verbände und Fachleute angehört] und [legt seinen Bericht vor|kommt zu einem klaren Ergebnis|liefert eine nüchterne Bilanz|zeichnet ein gemischtes Bild][?kompromiss:<komp>].',
         '[Der Bericht|Die Folgenabschätzung|Das Papier|Die Bewertung] [des Fachausschusses|des zuständigen Ausschusses|aus dem Ausschuss] zu „{titel}“ [liegt vor|ist fertig|wurde an die Fraktionen verteilt|ist seit heute öffentlich][, <aus_zus>|][?kompromiss:<komp>].',
-        '[Bevor das Plenum über „{titel}“ abstimmt|Ehe das Parlament über „{titel}“ entscheidet|Bevor die Fraktionen über „{titel}“ abstimmen|Noch vor der Abstimmung über „{titel}“], hat <aus_wer> [die Folgen auf den Tisch gelegt|nachgerechnet, wen es trifft|die Vorlage Punkt für Punkt geprüft|seine Bewertung vorgelegt][?kompromiss:<komp>].',
+        '[Bevor das Plenum über „{titel}“ abstimmt,|Ehe das Parlament über „{titel}“ entscheidet,|Bevor die Fraktionen über „{titel}“ abstimmen,|Noch vor der Abstimmung über „{titel}“] hat <aus_wer> [die Folgen auf den Tisch gelegt|nachgerechnet, wen es trifft|die Vorlage Punkt für Punkt geprüft|seine Bewertung vorgelegt][?kompromiss:<komp>].',
       ],
       aus_zus: ['pünktlich vor der Abstimmung', 'nach zähen Beratungen', 'nach mehreren Anhörungen', 'nach langer Prüfung', 'gerade noch rechtzeitig', 'mit einigen Tagen Verspätung'],
       win_was: ['vor allem über neue Aufträge', 'dank höherer Nachfrage', 'wenn die Regeln wie geplant kommen', 'zumindest in den ersten Jahren', 'so die Einschätzung der Fachleute', 'wenn auch mit Unterschieden im Einzelnen', 'auch durch bessere Planbarkeit'],
       win: [
-        '[Mehr verdienen dürften|Profitieren dürften|Zu den Gewinnern zählen voraussichtlich|Auf mehr Geschäft hoffen dürfen|Am meisten Rückenwind bekommen] [laut Bericht|nach Einschätzung des Ausschusses|den Fachleuten zufolge|unterm Strich] {win}.',
+        '[Mehr verdienen {gewinner|num:dürfte:dürften}|Profitieren {gewinner|num:dürfte:dürften}|Zu den Gewinnern {gewinner|num:zählt:zählen} voraussichtlich|Auf mehr Geschäft hoffen {gewinner|num:darf:dürfen}|Am meisten Rückenwind {gewinner|num:bekommt:bekommen}] [laut Bericht|nach Einschätzung des Ausschusses|den Fachleuten zufolge|unterm Strich] {win}.',
         '[Bessere Geschäfte|Rückenwind|Mehr Umsatz|Zusätzliche Aufträge] [erwartet der Ausschuss|sieht der Bericht|erwarten die Fachleute|stellt der Bericht in Aussicht] für {win}[ – <win_was>|].',
         '[Auf der Gewinnerseite|Ganz vorn|Unter den Profiteuren] [sieht|nennt|verortet] [der Bericht|der Ausschuss|das Papier] {win}[ – <win_was>|].',
       ],
       lose_was: ['vor allem über höhere Kosten', 'durch neue Pflichten', 'wenn die Regeln wie geplant kommen', 'zumindest am Anfang', 'so die Warnung der Verbände', 'wenn auch nicht dramatisch', 'weil Margen schrumpfen'],
       lose: [
-        '[Belastet werden|Draufzahlen müssen|Weniger verdienen dürften|Mit Einbußen rechnen müssen|Unter Druck geraten] [laut Bericht|nach Einschätzung des Ausschusses|den Fachleuten zufolge|unterm Strich] {lose}.',
+        '[Belastet {verlierer|num:wird:werden}|Draufzahlen {verlierer|num:muss:müssen}|Weniger verdienen {verlierer|num:dürfte:dürften}|Mit Einbußen rechnen {verlierer|num:muss:müssen}|Unter Druck {verlierer|num:gerät:geraten}] [laut Bericht|nach Einschätzung des Ausschusses|den Fachleuten zufolge|unterm Strich] {lose}.',
         '[Einbußen|Belastungen|Gegenwind|Mehrkosten] [erwartet der Ausschuss|sieht der Bericht|erwarten die Fachleute|kündigt der Bericht an] für {lose}[ – <lose_was>|].',
         '[Auf der Verliererseite|Unter den Leidtragenden|Bei den Belasteten] [sieht|nennt|führt] [der Bericht|der Ausschuss|das Papier] {lose}[ – <lose_was>|].',
       ],
@@ -148,11 +150,11 @@ export const POLITIK = {
       // Haushalt und Inkrafttreten in einem Satz (beides datenarm)
       geld: ['<haushalt>; <kraft>.', '<haushalt> – <kraft>.', '<haushalt>. <kraft_satz>'],
       haushalt: [
-        { if: 'kostet', t: ['[Den Staat kostet das|Die Staatskasse belastet das mit|Für den Haushalt bedeutet das Mehrausgaben von|Der Etat trägt dafür] [jährlich|pro Jahr|Jahr für Jahr] {kpct} des BIP[, <hh_was2>|]', '[Die Kosten|Den Aufwand|Die Mehrausgaben] [beziffert der Ausschuss|schätzt der Bericht|veranschlagen die Fachleute|setzt das Finanzressort] auf {kpct} des BIP [im Jahr|pro Jahr|jährlich][, <hh_was2>|]'] },
+        { if: 'kostet', t: ['[Den Staat kostet das|Die Staatskasse belastet das mit|Der Etat trägt dafür] [jährlich|pro Jahr|Jahr für Jahr] {kpct} des BIP[, <hh_was2>|]', 'Für den Haushalt bedeutet das Mehrausgaben von {kpct} des BIP [im Jahr|pro Jahr][, <hh_was2>|]', '[Die Kosten|Den Aufwand|Die Mehrausgaben] [beziffert der Ausschuss|schätzt der Bericht|veranschlagen die Fachleute|taxieren die Haushälter] auf {kpct} des BIP [im Jahr|pro Jahr|jährlich][, <hh_was2>|]'] },
         { if: 'bringt', t: ['[Der Staat nimmt dadurch|Die Staatskasse gewinnt dadurch|Für den Haushalt springen dabei|Dem Etat bringt das] [jährlich|pro Jahr|Jahr für Jahr] {kpct} des BIP [zusätzlich ein|hinzu|heraus|an Einnahmen][, <hh_was2>|]', '[Die Mehreinnahmen|Den Ertrag für den Staat|Das Plus im Etat] [beziffert der Ausschuss|schätzt der Bericht|veranschlagen die Fachleute] auf {kpct} des BIP [im Jahr|pro Jahr|jährlich][, <hh_was2>|]'] },
         { if: '!kostet & !bringt', t: ['[Für den Haushalt|Für die Staatskasse|Für den Finanzminister|Für den Etat] ist die Vorlage [neutral|ohne Folgen|ein Nullsummenspiel|kostenneutral][, <hh_was2>|]', '[Mehrkosten|Zusätzliche Ausgaben|Neue Löcher im Etat|Mindereinnahmen] [entstehen dem Staat nicht|sieht der Bericht nicht|erwartet der Ausschuss nicht|weist die Rechnung nicht aus][, <hh_was2>|]'] },
       ],
-      hh_was2: ['wie der Bericht festhält', 'so die Rechnung des Ausschusses', 'gerechnet über die ersten Jahre', 'nach vorsichtiger Schätzung', 'ohne Gegenfinanzierung', 'laut Finanzressort', 'nach Abzug aller Nebeneffekte'],
+      hh_was2: ['wie der Bericht festhält', 'so die Rechnung des Ausschusses', 'gerechnet über die ersten Jahre', 'nach vorsichtiger Schätzung', 'ohne Gegenfinanzierung', 'nach den Zahlen der Verwaltung', 'nach Abzug aller Nebeneffekte'],
       recht: ['[rechtlich|juristisch|verfassungsrechtlich] [ist die Vorlage umstritten|gibt es Bedenken|steht sie auf wackligen Beinen|bleiben Fragen offen], [eine Klage vor dem Verfassungsgericht ist möglich|das Verfassungsgericht könnte angerufen werden|eine Klage ist nicht ausgeschlossen|Fachleute rechnen mit einer Klage]'],
       kraft: ['<kr_a> <kr_b>[, <kr_c>|][?rechtlich: – <recht>]', '<kr_b2> <kr_a2>[?rechtlich:, doch <recht>]'],
       kraft_satz: ['<kr_a_gross> <kr_b>[?rechtlich:; <recht>][, <kr_c>|].', '<kr_b2_gross> <kr_a2>[?rechtlich: – <recht>].'],
@@ -245,7 +247,7 @@ export const POLITIK = {
   'polWahlkampf.kundgebung': {
     llm: 'polWahlkampf', label: 'Wahlkampf: Kundgebung', len: [100, 480],
     check: { facts: factsAll, forbid: [MARKET_RE] },
-    vars(d) { return { nn: nachname(d.name), satz: String(d.haltung ?? '').replace(/[.!?]$/, ''), pn: parteiNomen(d.short), stil: stilVon(d.short) }; },
+    vars(d) { return { nn: nachname(d.name), rolle: amtForm(d.rolle, weiblichVon(d.name)), satz: String(d.haltung ?? '').replace(/[.!?]$/, ''), pn: parteiNomen(d.short), stil: stilVon(d.short) }; },
     rules: {
       text: ['<szene> <rede> <echo>', '<szene> <echo> <rede>', '<szene> <rede> <stimmung> <echo>'],
       ort_wo: ['Auf dem Marktplatz von {ort}', 'Vor dem Rathaus von {ort}', 'In einer vollen Halle in {ort}', 'Unter freiem Himmel in {ort}', 'Im Festzelt von {ort}', 'Am Hafen von {ort}', 'Auf dem Kirchplatz von {ort}', 'In der Stadthalle von {ort}'],
@@ -280,7 +282,7 @@ export const POLITIK = {
   'polWahlkampf.patzer': {
     llm: 'polWahlkampf', label: 'Wahlkampf: Patzer', len: [100, 480],
     check: { facts: factsAll, forbid: [MARKET_RE] },
-    vars(d) { return { nn: nachname(d.name), pn: parteiNomen(d.short) }; },
+    vars(d) { return { nn: nachname(d.name), rolle: amtForm(d.rolle, weiblichVon(d.name)), pn: parteiNomen(d.short) }; },
     rules: {
       text: ['<patzer> <folge>', '<patzer> <nachspiel> <folge>', '<patzer> <folge> <nachspiel>'],
       medium: ['im Sonntagsinterview', 'vor laufender Kamera', 'in der Fragerunde des Lokalradios', 'im Sommerinterview', 'beim Bürgergespräch in {ort}', 'im Podcast-Interview', 'bei einer Pressekonferenz in {ort}'],
@@ -288,7 +290,7 @@ export const POLITIK = {
         '[Im Sonntagsinterview|Vor laufender Kamera|Im Sommerinterview|Beim Bürgergespräch in {ort}] geriet {name}, {rolle}, ins Schlingern, als es um {thema} ging, und [musste eine Aussage später korrigieren|verwechselte Zahlen und Zuständigkeiten|widersprach dem eigenen Programm|blieb eine klare Antwort schuldig].',
         '[Schwacher Auftritt|Ein Patzer zur Unzeit|Ungemütliche Minuten|Ein Abend zum Vergessen] für {name}, {rolle}: Als es <medium> um {thema} ging, [verhedderte sich {nn} in den Zahlen|kam {nn} bei den Details ins Stocken|verhaspelte sich {nn}|wich {nn} jeder Nachfrage aus].',
         'Ausgerechnet [als es um {thema} ging|in der Debatte um {thema}|beim Streit um {thema}] fehlten {name}, {rolle}, <medium> die Antworten[ – <patzer_zus>|].',
-        '<medium_gross> ließ sich {name}, {rolle}, in der Debatte um {thema} [auf eine Zahl festnageln|zu einem Versprechen hinreißen|zu einer flapsigen Bemerkung verleiten|zu einer gewagten Prognose verleiten] – [die sich als falsch herausstellte|die prompt nach hinten losging|die nicht zum eigenen Programm passt|die noch am Abend die Runde machte].',
+        '<medium_gross> ließ sich {name}, {rolle}, in der Debatte um {thema} [auf eine Zahl festnageln, die sich als falsch herausstellte|zu einem Versprechen hinreißen, das nicht zum eigenen Programm passt|zu einer flapsigen Bemerkung verleiten, die prompt nach hinten losging|zu einer gewagten Prognose verleiten, die noch am Abend die Runde machte|zu einem schiefen Vergleich hinreißen, der prompt nach hinten losging|auf ein Datum festlegen, das niemand halten kann].',
       ],
       medium_gross: ['Im Sonntagsinterview', 'Vor laufender Kamera', 'In der Fragerunde des Lokalradios', 'Im Sommerinterview', 'Beim Bürgergespräch in {ort}', 'Im Podcast-Interview', 'Bei einer Pressekonferenz in {ort}'],
       patzer_zus: ['das Publikum lachte', 'die Moderatorin hakte nach', 'der Ausschnitt machte schnell die Runde', 'die Pressestelle wirkte überrascht', 'die Gegner rieben sich die Hände', 'ein Mitschnitt kursierte noch am Abend'],
@@ -298,7 +300,7 @@ export const POLITIK = {
       ],
       nach_zus: ['viel zu spät, sagen Kritiker', 'doch der Schaden war da', 'ohne dass es viel half', 'kleinlaut und knapp', 'mit einem gequälten Lächeln'],
       folge: [
-        '[Die Konkurrenz|Der politische Gegner|Die anderen Parteien|Die Opposition] [nutzte den Patzer sofort|griff das dankbar auf|spottete noch am Abend|stürzte sich auf den Fehler] – {pn|nom} [ist in der Defensive|muss Schadensbegrenzung betreiben|muss nun aufholen|steht unter Druck][, <folge_zus>|].',
+        '[Die Konkurrenz|Der politische Gegner|Die Opposition|Die Gegenseite] [nutzte den Patzer sofort|griff das dankbar auf|spottete noch am Abend|stürzte sich auf den Fehler] – {pn|nom} [ist in der Defensive|muss Schadensbegrenzung betreiben|muss nun aufholen|steht unter Druck][, <folge_zus>|].',
         'Für {pn|akk} [kommt das zur Unzeit|ist das ein Rückschlag|ist das ärgerlich|ist das mehr als ein Ausrutscher] – [ausgerechnet in der Debatte um {thema}|gerade im Streit um {thema}|so kurz vor der Wahl|mitten in der heißen Phase]; [die Umfragen geben nach|die Konkurrenz legt zu|die eigenen Leute sind verunsichert|das Thema dürfte bleiben].',
         '[In den sozialen Netzwerken|Auf den Marktplätzen|In den Fraktionen|In der Wahlkampfzentrale] [macht der Ausschnitt die Runde|wird über den Auftritt gespottet|ist der Ärger groß|herrscht Katerstimmung] – {pn|nom} [muss nun in die Offensive kommen|braucht dringend gute Nachrichten|hofft auf einen schnellen Themenwechsel|kämpft um Glaubwürdigkeit].',
       ],
@@ -314,7 +316,7 @@ export const POLITIK = {
     rules: {
       text: [
         '[Die Blitzumfrage nach der Sendung|Die erste Blitzumfrage|Die Umfrage direkt nach dem Duell|Die schnelle Zuschauerbefragung] sieht {s|akk} [vorn|klar vorn|knapp vorn|als Gewinner] – {l|nom} <defensiv>.',
-        '[Nach der Sendung|In der Blitzumfrage|Bei den Zuschauern|Im ersten Stimmungsbild] [liegt|hat] {s|nom} [knapp|klar|deutlich|überraschend] [vorn|die Nase vorn]; {l|nom} <defensiv2>.',
+        '[Nach der Sendung|In der Blitzumfrage|Bei den Zuschauern|Im ersten Stimmungsbild] [liegt {s|nom} [knapp|klar|deutlich|überraschend] vorn|hat {s|nom} [knapp|klar|deutlich|überraschend] die Nase vorn]; {l|nom} <defensiv2>.',
         '[Das Publikum sieht|Die Mehrheit der Zuschauer sieht|Das Studiopublikum sah|Die befragten Zuschauer sehen] {s|akk} als [Sieger|Gewinner|klaren Punktsieger|knappen Punktsieger] des Abends – {l|nom} <defensiv>.',
         '[Punktsieg|Ein klarer Abend|Ein guter Abend|Ein Achtungserfolg] für {s|akk}: [Laut Blitzumfrage|Nach dem ersten Stimmungsbild|Nach Ansicht der Zuschauer] [überzeugte|punktete] {s|nom} [mit klaren Antworten|bei den Kernthemen|vor allem in der Schlussrunde|mit ruhigem Auftreten]; {l|nom} <defensiv>.',
       ],
@@ -345,7 +347,7 @@ export const POLITIK = {
           '[Ohne Partner|Allein|Aus eigener Kraft] [will|kann] {p0|nom} regieren und [bereitet <ort> die Regierungsbildung vor|stellt <ort> das Kabinett zusammen|berät <ort> über die Ministerposten].',
         ] },
       ],
-      start_zus: ['die Stimmung gilt als konstruktiv', 'erste Ergebnisse soll es bald geben', 'beide Seiten geben sich zuversichtlich', 'Details dringen kaum nach außen', 'die Basis schaut genau hin', 'Termine sind für die ganze Woche angesetzt'],
+      start_zus: ['die Stimmung gilt als konstruktiv', 'erste Ergebnisse soll es bald geben', { if: '!drei', t: 'beide Seiten geben sich zuversichtlich' }, { if: 'drei', t: 'alle drei Seiten geben sich zuversichtlich' }, 'Details dringen kaum nach außen', 'die Basis schaut genau hin', 'Termine sind für die ganze Woche angesetzt'],
       mehrheit: [
         { if: '!allein', t: [
           '[Zusammen|Gemeinsam|Rechnerisch] kommen sie auf {sitze} von {gesamt} Sitzen – [genug für eine Mehrheit|eine solide Mehrheit|ein ausreichendes Polster|mehr als die Hälfte][, <mh_zus>|].',
@@ -360,7 +362,7 @@ export const POLITIK = {
       ],
       mh_zus: ['wenn alle Abgeordneten mitziehen', 'knapp, aber ausreichend', 'mit etwas Spielraum', 'sofern die Fraktionsdisziplin hält', 'auch für schwierige Abstimmungen', 'ein komfortables Polster'],
       klima: [
-        '[Beobachter|Kenner der Fraktionen|Die Hauptstadtpresse] [rechnen mit|erwarten|sprechen von] [zähen Verhandlungen|einer schnellen Einigung|langen Nächten|schwierigen Gesprächen über Geld] – [der Zeitplan ist ehrgeizig|Fristen gibt es keine|bis zur Regierungserklärung dürfte es dauern|die Basis will mitreden].',
+        '[Beobachter|Kenner der Fraktionen|Hauptstadtjournalisten] [rechnen mit|sprechen von] [zähen Verhandlungen|einer schnellen Einigung|langen Nächten|schwierigen Gesprächen über Geld] – [der Zeitplan ist ehrgeizig|Fristen gibt es keine|bis zur Regierungserklärung dürfte es dauern|die Basis will mitreden].',
       ],
     },
     beispiel: (i) => { const d = dice(i, 'sond'); const ps = d.some(NPC_PARTIES, d.int(1, 3)).map((p) => p.short); return { parteien: ps, sitze: d.int(101, 140), gesamt: 200, grund: d.r() < 0.3 ? d.one(['Nach der Wahl', 'Nach dem Misstrauensvotum', 'Nach dem Bruch der Koalition']) : null }; },
@@ -376,12 +378,12 @@ export const POLITIK = {
         '[Gestritten wurde vor allem über|Am meisten Zeit kostete|Der größte Brocken war|Zur Belastungsprobe wurde] {achse}: {h|nom|cap} [drängt auf|verlangt|pocht auf|will] {wantHi}, {l|nom} [hält {wantLo} dagegen|setzt auf {wantLo}|besteht auf {wantLo}|fordert {wantLo}].',
         '[Knackpunkt|Größter Streitpunkt|Der dickste Brocken|Der härteste Punkt] [bleibt|ist|war] {achse}: [Während {h|nom} {wantHi} will, pocht {l|nom} auf {wantLo}|{h|nom|cap} will {wantHi}, {l|nom} {wantLo}|{wantHi|cap} fordert {h|nom}, {wantLo} {l|nom}][ – <streit_zus>|].',
         'Bei {achse} [liegen|lagen] die Partner [weit auseinander|über Kreuz|lange im Clinch|meilenweit auseinander]: {wantHi|cap} [fordert|verlangt|will] {h|nom}, {wantLo} [{l|nom}|setzt {l|nom} dagegen|hält {l|nom} für wichtiger][ – <streit_zus>|].',
-        '[Bis tief in die Nacht|Stundenlang|Über mehrere Runden|Mit Unterbrechungen] [rangen|stritten|verhandelten] {h|nom} und {l|nom} über {achse} – [die einen wollen {wantHi}, die anderen {wantLo}|{wantHi} gegen {wantLo}, so lautete die Frontlinie].',
+        '[Bis tief in die Nacht|Stundenlang|Über mehrere Runden|Mit Unterbrechungen] [rangen {h|nom} und {l|nom} um|stritten {h|nom} und {l|nom} über|verhandelten {h|nom} und {l|nom} über] {achse} – [die einen wollen {wantHi}, die anderen {wantLo}|{wantHi} gegen {wantLo}, so lautete die Frontlinie].',
       ],
       streit_zus: ['ein Kompromiss zeichnete sich erst spät ab', 'Vermittler aus beiden Fraktionen waren gefragt', 'zwischendurch stand alles auf der Kippe', 'am Ende half nur ein Formelkompromiss', 'die Basis beider Parteien schaute genau hin', 'beide Seiten mussten Federn lassen'],
       hart: [
         '[Am schwierigsten|Am zähesten|Am heikelsten|Am umstrittensten] war „{hart}“[ – <hart_zus>|].',
-        '[Besonders umstritten|Am längsten verhandelt|Bis zuletzt strittig|Am meisten Nerven gekostet] [war|hat] „{hart}“[ – <hart_zus>|].',
+        '[Besonders umstritten war|Am längsten verhandelt wurde über|Bis zuletzt strittig blieb|Am meisten Nerven gekostet hat] „{hart}“[ – <hart_zus>|].',
         '„{hart}“ [kostete die meisten Nerven|blieb bis zuletzt offen|stand mehrmals auf der Kippe|wurde zur Machtprobe][ – <hart_zus>|].',
         'Ein [Dauerbrenner|Zankapfel|Stolperstein] war „{hart}“: {h|nom|cap} und {l|nom} [fanden erst spät zueinander|einigten sich auf eine abgeschwächte Fassung|vertagten Details in eine Arbeitsgruppe|rangen um jedes Wort].',
       ],
@@ -397,17 +399,17 @@ export const POLITIK = {
     vars(d) {
       const v = d.verteilung ?? [];
       const top = [...v].sort((a, b) => b.n - a.n)[0];
-      return { vl: liste(v.map((x) => `${x.n} für ${parteiNomen(x.short).akk}`)), gross: top ? parteiNomen(top.short) : null, mehr: v.length > 1 && v.filter((x) => x.n === top.n).length === 1 };
+      return { vl: liste(v.map((x) => `${x.n} für ${parteiNomen(x.short).akk}`)), gross: top ? parteiNomen(top.short) : null, mehr: v.length > 1 && v.filter((x) => x.n === top.n).length === 1, drei: v.length > 2 };
     },
     rules: {
       text: [
         '[Bei den Ministerien|Bei der Verteilung der Ressorts|Beim Ringen um die Ministerposten|Bei den Kabinettsposten] [einigten sich die Partner|verständigten sich die Partner|fanden die Verhandler eine Lösung] [nach Sitzen|nach Fraktionsstärke|im Verhältnis der Sitze|nach dem üblichen Schlüssel]: {vl}[ – <res_zus>|].',
         '[Die Ressorts sind verteilt|Die Ministerien sind vergeben|Das Kabinett steht|Die Posten sind vergeben] – [nach Sitzen|nach Stärke der Fraktionen|gemäß dem Wahlergebnis|nach zähem Feilschen]: {vl}[, <res_zus2>|].',
-        '[Nach Fraktionsstärke|Gemäß den Sitzen|Wie bei Koalitionen üblich|Ohne großen Streit] [verteilen|teilen] die Partner die Ministerien [auf|unter sich auf]: {vl}[ – <res_zus>|].',
+        '[Nach Fraktionsstärke|Gemäß den Sitzen|Wie bei Koalitionen üblich|Ohne großen Streit] [verteilen die Partner die Ministerien|teilen die Partner die Ministerien unter sich auf|vergeben die Partner die Ministerien]: {vl}[ – <res_zus>|].',
         '[?mehr:{gross|nom|cap} [besetzt|bekommt|erhält] als [stärkere|größere] Kraft die meisten Ressorts; ][?!mehr:[Die Ressorts sind verteilt|Die Posten sind vergeben|Das Kabinett steht]; ]<schluessel>',
       ],
       schluessel: ['[der Schlüssel lautet|die Aufteilung lautet|gerechnet nach Sitzen heißt das|die Rechnung geht so]: {vl}[ – <res_zus>|].'],
-      res_zus: ['das Finanzressort war bis zuletzt umkämpft', 'Überraschungen blieben aus', 'die Namen sollen bald folgen', 'beide Seiten zeigen sich zufrieden', 'über einzelne Zuschnitte wurde lange gerungen', 'die Basis muss noch zustimmen'],
+      res_zus: ['das Finanzressort war bis zuletzt umkämpft', 'Überraschungen blieben aus', 'die Namen sollen bald folgen', { if: '!drei', t: 'beide Seiten zeigen sich zufrieden' }, { if: 'drei', t: 'alle Partner zeigen sich zufrieden' }, 'über einzelne Zuschnitte wurde lange gerungen', 'die Basis muss noch zustimmen'],
       res_zus2: ['wie es der Stärke im Parlament entspricht', 'ohne große Überraschung', 'nach langem Feilschen', 'mit einem Ressort mehr als erwartet für die Kleineren', 'wie vorab durchgesickert war', 'so das Ergebnis der letzten Runde'],
     },
     beispiel: (i) => { const d = dice(i, 'res'); return { verteilung: d.some(NPC_PARTIES, d.int(2, 3)).map((p) => ({ n: d.int(1, 5), short: p.short })) }; },
@@ -430,7 +432,11 @@ export const POLITIK = {
   'polKoalition.einigung': {
     llm: 'polKoalition', label: 'Koalition: Einigung', len: [40, 480],
     check: { facts: factsAll },
-    vars(d) { return { vl: d.vorhaben?.length ? quote(d.vorhaben) : null, nv: (d.vorhaben ?? []).length }; },
+    vars(d) {
+      const w = weiblichVon(d.chef);
+      // Amt nach dem Geschlecht der Figur; unbekannt (Spielername): Sätze ohne Amtsbezeichnung
+      return { vl: d.vorhaben?.length ? quote(d.vorhaben) : null, nv: (d.vorhaben ?? []).length, amt: w == null ? null : w ? 'Regierungschefin' : 'Regierungschef' };
+    },
     rules: {
       text: ['<inhalt> <chef>', '<chef> <inhalt>'],
       inhalt: [
@@ -444,12 +450,14 @@ export const POLITIK = {
           '[Große Vorhaben|Neue Projekte|Neue Gesetze|Große Reformen] [enthält der Vertrag nicht|sind nicht geplant|sucht man im Vertrag vergeblich] – [Verwalten steht im Vordergrund|Stabilität geht vor|erst einmal soll Ruhe einkehren|der Haushalt hat Vorrang][, <ein_zus2>|].',
         ] },
       ],
-      ein_zus: ['die Finanzierung soll ein eigener Anhang regeln', 'Zeitpläne nennt der Vertrag nicht', 'die Reihenfolge ist noch offen', 'beide Seiten können Erfolge vorweisen', 'die Basis muss noch zustimmen', 'Kritiker vermissen große Würfe'],
+      ein_zus: ['die Finanzierung soll ein eigener Anhang regeln', 'Zeitpläne nennt der Vertrag nicht', 'die Reihenfolge ist noch offen', 'alle Partner können Erfolge vorweisen', 'die Basis muss noch zustimmen', 'Kritiker vermissen große Würfe'],
       ein_zus2: ['so die Unterhändler', 'Kritiker sprechen von Stillstand', 'die Opposition spottet bereits', 'die Wirtschaft begrüßt die Ruhe', 'zumindest für das erste Jahr', 'die Verbände reagieren gemischt', 'große Pläne sollen später folgen'],
       chef: [
-        '[Regierungschef/in wird|Die Regierung führt künftig|An der Spitze der Regierung steht|Ins Amt des Regierungschefs rückt] {chef}[ – <chef_zus>|].',
-        '{chef} [soll die Regierung führen|wird Regierungschef/in|übernimmt die Regierungsführung|steht künftig an der Spitze des Kabinetts][, <chef_zus2>|].',
-        '[Die Wahl im Parlament gilt als Formsache|Die Abstimmung im Parlament steht noch aus|Die Vereidigung folgt in Kürze]: {chef} [soll|wird] [die Regierung führen|Regierungschef/in|an der Spitze des Kabinetts stehen].',
+        '[Die Regierung führt künftig|An der Spitze der Regierung steht|Das Kabinett leitet künftig|Die Regierungsführung übernimmt] {chef}[ – <chef_zus>|].',
+        { if: 'amt', t: '[{amt} wird|Ins Amt der Regierungsspitze rückt|Neue Nummer eins im Kabinett wird] {chef}[ – <chef_zus>|].' },
+        '{chef} [soll die Regierung führen|übernimmt die Regierungsführung|steht künftig an der Spitze des Kabinetts][, <chef_zus2>|].',
+        { if: 'amt', t: '{chef} [wird {amt}|soll {amt} werden|wird zur neuen Regierungsspitze gewählt][, <chef_zus2>|].' },
+        '[Die Wahl im Parlament gilt als Formsache|Die Abstimmung im Parlament steht noch aus|Die Vereidigung folgt in Kürze]: {chef} [soll die Regierung führen|wird an der Spitze des Kabinetts stehen|soll das Kabinett leiten].',
       ],
       chef_zus: ['die Wahl im Parlament gilt als Formsache', 'die Vereidigung folgt in Kürze', 'unumstritten ist die Personalie nicht', 'die Fraktionen haben bereits zugestimmt', 'eine Überraschung ist das nicht'],
       chef_zus2: ['so die Einigung der Parteispitzen', 'wie seit Tagen erwartet', 'ein Zeichen der Kontinuität', 'nach langem Ringen um die Spitze', 'mit breiter Rückendeckung'],
@@ -512,7 +520,7 @@ export const POLITIK = {
         '[Ich arbeite von zu Hause|Ich betreue meine Kinder beim Onlineunterricht|Ich verkaufe meine Waren im Internet|Ich bin Landärztin mit Videosprechstunde] und [warte <seit_klein> auf Glasfaser|lebe mit einer Leitung wie vor Jahrzehnten|stehe zum Telefonieren im Garten|fahre zum Hochladen in die Kreisstadt].',
       ],
       frage_netz: [
-        '<kopf> [Wann kommt|Wann genau kommt|Wer bezahlt|Wer kümmert sich um] [der Ausbau|endlich Glasfaser|schnelles Internet|ein stabiles Mobilfunknetz] [auch in unser Dorf|bis zu uns aufs Land|in Orte wie unseren|auch in die letzten Ecken]?',
+        '<kopf> [Wann kommt [der Ausbau|endlich Glasfaser|schnelles Internet|ein stabiles Mobilfunknetz]|Wann genau kommt [der Ausbau|Glasfaser|schnelles Internet]|Wer kümmert sich um [den Ausbau|Glasfaser|schnelles Internet|ein stabiles Mobilfunknetz]|Wer bezahlt [den Ausbau|die Glasfaser|die Funkmasten]] [auch in unserem Dorf|bei uns auf dem Land|in Orten wie unserem|auch in den letzten Ecken]?',
         'Was tun Sie, damit [der Mobilfunk|das schnelle Internet|Glasfaser|ein stabiles Netz] [auch in den Dörfern ankommt|nicht an der Stadtgrenze aufhört|nicht noch Jahre auf sich warten lässt] – [und wann merken wir das|und wer ist dafür zuständig|und warum dauert das so lange]?',
         '<kopf> [Wie viele Jahre|Wie lange] sollen [wir|Orte wie unserer|Familien auf dem Land|kleine Betriebe] noch [auf schnelles Internet warten|mit Funklöchern leben|im digitalen Abseits stehen]?',
       ],
@@ -540,7 +548,7 @@ export const POLITIK = {
       ],
       frage_vorlage: [
         { if: 'mitTitel', t: [
-          '<kopf> Wie [stimmen Sie|werden Sie|wollen Sie] bei „{titel}“ [ab|stimmen|abstimmen] – und [warum|mit welcher Begründung|was spricht aus Ihrer Sicht dafür oder dagegen]?',
+          '<kopf> Wie [stimmen Sie bei „{titel}“ ab|werden Sie bei „{titel}“ abstimmen|wollen Sie bei „{titel}“ abstimmen|entscheiden Sie sich bei „{titel}“] – und [warum|mit welcher Begründung|was spricht aus Ihrer Sicht dafür oder dagegen]?',
           'Was bedeutet „{titel}“ [für Leute wie mich|für meine Familie|für meinen Betrieb|für unsere Region], und [wie stimmen Sie ab|wofür stimmen Sie|wie entscheiden Sie sich]?',
           '<kopf> [Wem nützt|Wen trifft|Was ändert] „{titel}“ [im Alltag|konkret|am Ende] – und [stimmen Sie dafür oder dagegen|wie werden Sie abstimmen|warum sollte ich das gut finden]?',
         ] },
@@ -561,7 +569,7 @@ export const POLITIK = {
       ernst: [
         'Man nehme die [Sorgen|Fragen|Hinweise|Anliegen] [um|rund um] {thema} [ernst|sehr ernst|aufmerksam zur Kenntnis] und arbeite [an Lösungen im laufenden Verfahren|an Verbesserungen|mit den zuständigen Stellen an Antworten|an einer tragfähigen Lösung].',
         'Die Fragen rund um {thema} [seien berechtigt|würden sorgfältig geprüft|kämen bei vielen Menschen auf|würden im Büro gesammelt]; [man arbeite an Lösungen|das Thema stehe auf der Tagesordnung|der zuständige Ausschuss sei eingebunden|man stehe dazu mit den Fachleuten in Kontakt].',
-        '{thema|cap} [beschäftige|stehe] [das Büro|die Arbeit im Parlament|auch die Fraktion] [intensiv|ganz oben auf der Liste|schon seit Längerem|derzeit besonders]; [man bitte um Geduld|Ergebnisse folgten im laufenden Verfahren|einfache Antworten gebe es leider nicht|man prüfe alle Vorschläge].',
+        '[Um {thema} kümmere sich das Büro [intensiv|schon seit Längerem|derzeit besonders]|Das Thema stehe [ganz oben auf der Liste des Büros|weit oben auf der Tagesordnung der Fraktion|schon länger auf dem Plan]|Mit {thema|dat} befasse sich [das Büro|auch die Fraktion] [intensiv|schon seit Längerem|derzeit besonders]]; [man bitte um Geduld|Ergebnisse folgten im laufenden Verfahren|einfache Antworten gebe es leider nicht|man prüfe alle Vorschläge].',
         '[Für die Frage|Für den Hinweis|Für die offenen Worte] rund um {thema} [danke man ausdrücklich|bedanke man sich|sei man dankbar]; [solche Rückmeldungen flössen in die Beratungen ein|das Anliegen werde weitergegeben|man nehme es in die nächste Sitzung mit|gerade solche Fragen seien wichtig].',
       ],
       noch: [
@@ -585,8 +593,11 @@ export const POLITIK = {
     label: 'Politisches Briefing', len: [60, 720],
     check: { facts: factsAll, forbid: [MARKET_RE] },
     vars(d) {
-      const it = (d.items ?? []).map((x) => ({ ...x, bl: x.branchen?.length ? liste(x.branchen) : null }));
-      return { i1: it[0] ?? null, i2: it[1] ?? null, i3: it[2] ?? null, i4: it[3] ?? null, n: it.length, viele: it.length >= 3 };
+      // Stufe als Ortsangabe („im Ausschuss“); gleiche Stufe wie die Vorlage davor → „ebenfalls …“ statt doppelter Angabe
+      const it = (d.items ?? []).map((x, k, all) => ({ ...x, bl: x.branchen?.length ? liste(x.branchen) : null, wo: STUFE_WO[x.stufe] ?? `in der Stufe ${x.stufe}`,
+        gleich: k > 0 && all[k - 1].stufe === x.stufe && !x.abstimmung }))
+        .map((x) => ({ ...x, neu: !x.abstimmung && !x.gleich }));
+      return { i1: it[0] ?? null, i2: it[1] ?? null, i3: it[2] ?? null, i4: it[3] ?? null, n: it.length, eins: it.length === 1, viele: it.length >= 3 };
     },
     rules: {
       text: [
@@ -609,20 +620,28 @@ export const POLITIK = {
         'Der Blick ins Parlament für diese Woche:', 'Neues aus dem Plenarsaal:', 'Was die Fraktionen gerade umtreibt:', 'Für die Sitzungswoche notiert:', 'Aus den Ausschüssen und dem Plenum:',
         'Wichtig für die kommenden Tage:', 'Die Gesetzgebung dieser Tage:', 'Unser politischer Wochenzettel:', 'Wer die Politik verfolgt, sollte wissen:', 'Was in Wiborg verhandelt wird:',
         'Auf dem Tisch der Abgeordneten:', 'Kompakt aus dem Parlament:', 'Vor den Sitzungstagen ein Überblick:', 'Politik zum Mitnehmen:'],
+      // Branchen mit Numerus: „die Branche Energie“ bzw. „die Branchen Energie und Konsum“, Verb passend dazu
       item: [
-        '[?x.abstimmung:[Abstimmung über|Entscheidung über|Schlussabstimmung zu] „{x.titel}“][?!x.abstimmung:{x.stufe}: „{x.titel}“][?x.bl: – [betroffen sein könnten|im Blick sind|es geht um] die Branchen {x.bl}].',
-        '[?x.abstimmung:[Zur Abstimmung steht|Abgestimmt wird über|Zur Entscheidung kommt] „{x.titel}“][?!x.abstimmung:[Stand|Verfahrensstand|Stufe] bei „{x.titel}“: {x.stufe}][?x.bl: – [im Blick|betroffen] [sind|wären] die Branchen {x.bl}].',
-        '[?x.abstimmung:„{x.titel}“ [kommt zur Abstimmung|steht zur Entscheidung an|geht in die Schlussabstimmung]][?!x.abstimmung:„{x.titel}“ [ist in der Stufe|steckt in der Stufe|befindet sich in der Stufe] {x.stufe}][?x.bl:; [im Blick sind|betroffen wären|aufhorchen dürften] die Branchen {x.bl}].',
+        '[?x.abstimmung:[Die Abstimmung über|Die Entscheidung über|Die Schlussabstimmung zu] „{x.titel}“ steht an][?x.gleich:Ebenfalls {x.wo}: „{x.titel}“][?x.neu:„{x.titel}“ [liegt|steckt] [derzeit|gerade|noch] {x.wo}][?x.bl: – [betroffen sein {x.branchen|num:könnte:könnten}|im Blick {x.branchen|num:ist:sind}] <brw@x>].',
+        '[?x.abstimmung:[Zur Abstimmung steht|Abgestimmt wird über|Zur Entscheidung kommt] „{x.titel}“][?x.gleich:„{x.titel}“ liegt ebenfalls {x.wo}][?x.neu:{x.wo|cap} [liegt|befindet sich] [derzeit|gerade|inzwischen] „{x.titel}“][?x.bl: – [im Blick|betroffen] [{x.branchen|num:ist:sind}|{x.branchen|num:wäre:wären}] <brw@x>].',
+        '[?x.abstimmung:„{x.titel}“ [kommt zur Abstimmung|steht zur Entscheidung an|geht in die Schlussabstimmung]][?x.gleich:Auch „{x.titel}“ ist {x.wo} angekommen][?x.neu:„{x.titel}“ [ist in der Stufe|steckt in der Stufe|befindet sich in der Stufe] {x.stufe}][?x.bl:; [im Blick {x.branchen|num:ist:sind}|betroffen {x.branchen|num:wäre:wären}|aufhorchen {x.branchen|num:dürfte:dürften}] <brw@x>].',
       ],
-      offen_a: ['Ob die Vorlagen am Ende in Kraft treten', 'Was davon Gesetz wird', 'Wie die Abstimmungen ausgehen', 'Welche Vorlage durchkommt', 'Wie die Länderkammer entscheidet', 'Wie die Mehrheiten am Ende aussehen', 'Ob alle Termine halten', 'Was nach den Ausschussberatungen übrig bleibt'],
+      brw: [{ if: 'x.branchen.length>1', t: 'die Branchen {x.bl}' }, { if: 'x.branchen.length<2', t: ['die Branche {x.bl}', 'vor allem die Branche {x.bl}'] }],
+      offen_a: [
+        { if: '!eins', t: ['Ob die Vorlagen am Ende in Kraft treten', 'Wie die Abstimmungen ausgehen', 'Welche Vorlage durchkommt', 'Was davon Gesetz wird'] },
+        { if: 'eins', t: ['Ob die Vorlage am Ende in Kraft tritt', 'Wie die Abstimmung ausgeht', 'Ob die Vorlage durchkommt', 'Was davon Gesetz wird'] },
+        'Wie die Länderkammer entscheidet', 'Wie die Mehrheiten am Ende aussehen', 'Ob alle Termine halten', 'Was nach den Ausschussberatungen übrig bleibt'],
       offen_b: ['ist offen', 'entscheidet sich erst im Verfahren', 'bleibt abzuwarten', 'steht noch nicht fest', 'ist längst nicht ausgemacht', 'lässt sich noch nicht sagen', 'wird sich zeigen'],
       offen_c: ['Mehrheiten können sich verschieben', 'die Fraktionen beraten noch', 'Änderungen sind noch möglich', 'in den Ausschüssen wird weiter verhandelt', 'auch Kompromissfassungen sind denkbar', 'die Lobbyverbände machen mobil', 'einzelne Abgeordnete zögern noch', 'die Regierung wirbt um Stimmen', 'die Opposition kündigt Widerstand an'],
       offen: [
         '<offen_a>, <offen_b> – <offen_c>.',
         '<offen_a>, <offen_b>; [zudem gilt:|außerdem:|dazu kommt:|und] <offen_c>.',
-        '[Für die Woche gilt|Unterm Strich gilt|Wie immer gilt|Vorsicht ist geboten]: <offen_a_klein>, <offen_b>, [denn|schließlich gilt:|und] <offen_c>.',
+        '[Für die Woche gilt|Unterm Strich gilt|Wie immer gilt|Vorsicht ist geboten]: <offen_a_klein>, <offen_b>, [denn|und] <offen_c>.',
       ],
-      offen_a_klein: ['ob die Vorlagen am Ende in Kraft treten', 'was davon Gesetz wird', 'wie die Abstimmungen ausgehen', 'welche Vorlage durchkommt', 'wie die Länderkammer entscheidet', 'wie die Mehrheiten am Ende aussehen', 'ob alle Termine halten', 'was nach den Ausschussberatungen übrig bleibt'],
+      offen_a_klein: [
+        { if: '!eins', t: ['ob die Vorlagen am Ende in Kraft treten', 'wie die Abstimmungen ausgehen', 'welche Vorlage durchkommt', 'was davon Gesetz wird'] },
+        { if: 'eins', t: ['ob die Vorlage am Ende in Kraft tritt', 'wie die Abstimmung ausgeht', 'ob die Vorlage durchkommt', 'was davon Gesetz wird'] },
+        'wie die Länderkammer entscheidet', 'wie die Mehrheiten am Ende aussehen', 'ob alle Termine halten', 'was nach den Ausschussberatungen übrig bleibt'],
     },
     beispiel: mitKontext('polBriefing', (i) => { const d = dice(i, 'br'); return { items: d.some(VORLAGEN, d.int(1, 4)).map((t) => { const st = d.one(['Erste Lesung', 'Ausschuss', 'Abstimmung', 'Länderkammer', 'Verfassungsgericht']); return { titel: t, stufe: st, abstimmung: st === 'Abstimmung', branchen: d.some(SEK, d.int(0, 2)) }; }) }; }),
   },
@@ -672,7 +691,7 @@ export const POLITIK = {
       ],
       vw_zus: ['so die Unterlagen', 'wie Beteiligte bestätigen', 'das Lobbyregister schweigt dazu', 'gemeldet wurde davon nichts', 'die Firma bestreitet das', 'Belege liegen der Redaktion vor', 'mehrere Quellen bestätigen das unabhängig voneinander'],
       beleg: [
-        '[Die Unterlagen|Die Dokumente|Die Belege|Die Recherchen] [stammen nach Angaben der Redaktion aus|beruhen auf|stammen aus|gehen zurück auf] [internen E-Mails|Gesprächen mit Beteiligten|Kalenderauszügen und Notizen|Hinweisen aus mehreren Fraktionen]; [die Redaktion hat sie geprüft|eine Bestätigung von offizieller Seite steht aus|mehrere Quellen bestätigen das Bild|vollständig sind sie nicht].',
+        '[Die Unterlagen|Die Dokumente|Die Belege|Die Recherchen] [stammen nach Angaben der Redaktion aus|beruhen auf|stammen aus] [internen E-Mails|Gesprächen mit Beteiligten|Kalenderauszügen und Notizen|Hinweisen aus mehreren Fraktionen]; [die Redaktion hat sie geprüft|eine Bestätigung von offizieller Seite steht aus|mehrere Quellen bestätigen das Bild|vollständig sind sie nicht].',
         '[Im Parlament|In den Fraktionen|Im Fachausschuss|In der Länderkammer] [sorgt der Fall {fn|gen} für Unruhe|ist der Ärger über {fn|akk} groß|werden erste Fragen an {fn|akk} gestellt|wird über Konsequenzen für {fn|akk} beraten] – [die Opposition will den Fall prüfen lassen|einzelne Abgeordnete fordern Aufklärung|von einem Untersuchungsausschuss ist die Rede|das Lobbyregister soll nachgeschärft werden|die Regierung kündigt eine Prüfung an].',
       ],
       gruender: [
@@ -706,14 +725,14 @@ export const POLITIK = {
         '{name} [hat|hat jüngst] {betrag} an {pn|akk} [gespendet|überwiesen] – [so steht es im Lobbyregister|das weist das Spendenregister aus|nachzulesen im Lobbyregister]; als Interesse ist die Branche {branche} angegeben ({richtung}).',
         'Wer im Lobbyregister blättert, stößt auf einen Eintrag von {name}: {betrag} an {pn|akk}, erklärtes Interesse an der Branche {branche} ({richtung}).',
         '[Eine Großspende|Eine auffällige Spende|Viel Geld] für {pn|akk}: {name} [überwies|gab] {betrag} – [mit erklärtem Interesse|mit Blick] auf die Branche {branche} ({richtung}).',
-        'Im Spendenregister [taucht|steht] ein [neuer|auffälliger] Eintrag [auf|]: {name} [unterstützt|bedenkt] {pn|akk} mit {betrag}; das Interesse gilt der Branche {branche} ({richtung}).',
+        'Im Spendenregister [taucht ein neuer Eintrag auf|taucht ein auffälliger Eintrag auf|steht ein neuer Eintrag|steht ein auffälliger Eintrag]: {name} [unterstützt|bedenkt] {pn|akk} mit {betrag}; das Interesse gilt der Branche {branche} ({richtung}).',
         '[Recherchen der Börsenzeitung|Unterlagen aus dem Lobbyregister|Neue Registereinträge] zeigen: {pn|nom|cap} [erhielt|bekam] von {name} {betrag} – erklärtes Interesse: die Branche {branche} ({richtung}).',
         '[Nachzulesen|Öffentlich einsehbar] ist es im Lobbyregister: {betrag} von {name} an {pn|akk}, [verbunden mit|mit] dem erklärten Interesse an der Branche {branche} ({richtung}).',
       ],
       amt_oder_nicht: [
         { if: 'amt', t: [
           '[Pikant|Brisant|Heikel|Bemerkenswert]: {name} leitet selbst das {amt}, das für [diese Branche|die Branche {branche}|genau diesen Bereich] zuständig ist[ – <amt_zus>|].',
-          '[Brisant|Heikel|Delikat|Pikant] ist das, weil {nn} das {amt} führt – [zuständig für genau diese Branche|also das Haus, das über die Branche {branche} wacht|ausgerechnet das Ressort für diesen Bereich][, <amt_zus>|].',
+          '[Brisant|Heikel|Delikat|Pikant] ist das, weil {nn} das {amt} führt – [zuständig für genau diese Branche|also das Haus, das über die Branche {branche} wacht|ausgerechnet das Ressort für diesen Bereich][; <amt_zus>|].',
         ] },
         { if: '!amt', t: [
           '[Spenden dieser Größe|Beträge in dieser Höhe|Zuwendungen dieser Art|Solche Summen] sind [zulässig|erlaubt|rechtlich in Ordnung], [aber selten|aber auffällig|kommen aber nicht alle Tage vor|fallen aber auf][ – zumal {nn} [die Branche {branche} ausdrücklich nennt|aus der Branche {branche} kommt|Interessen der Branche {branche} vertritt]|].',
@@ -724,8 +743,8 @@ export const POLITIK = {
       ],
       amt_zus: ['Fragen nach einem Interessenkonflikt liegen auf der Hand', 'die Opposition verlangt Aufklärung', 'das Ministerium verweist auf die Regeln', 'Transparenzinitiativen sind alarmiert'],
       reaktion: [
-        '[Bei {pn|dat}|In der Zentrale {pn|gen}|In der Fraktion {pn|gen}|Im Vorstand {pn|gen}] [verweist man|heißt es|betont man], [alles sei ordnungsgemäß gemeldet|Spenden hätten keinen Einfluss auf Entscheidungen|man nehme Spenden nur offen an|die Regeln seien eingehalten][; {nn} selbst äußerte sich nicht|; {nn} war für eine Stellungnahme nicht zu erreichen|].',
-        '[Transparenzinitiativen|Die Opposition|Kritiker im Parlament|Verbände für saubere Politik] [sehen das kritisch|wollen genauer hinschauen|fordern strengere Regeln|sprechen von einem schiefen Bild] – [gerade wenn es um die Branche {branche} geht|weil {pn|nom} in dieser Frage mitentscheidet|auch wenn alles gemeldet ist].',
+        '[Bei {pn|dat}|In der Zentrale {pn|gen}|In der Fraktion {pn|gen}|Im Vorstand {pn|gen}] [verweist man darauf|heißt es|betont man], [alles sei ordnungsgemäß gemeldet|Spenden hätten keinen Einfluss auf Entscheidungen|man nehme Spenden nur offen an|die Regeln seien eingehalten][; {nn} selbst äußerte sich nicht|; {nn} war für eine Stellungnahme nicht zu erreichen|].',
+        '[Transparenzinitiativen|Die Opposition|Abgeordnete anderer Fraktionen|Verbände für saubere Politik] [sehen das kritisch|wollen genauer hinschauen|fordern strengere Regeln|sprechen von einem schiefen Bild] – [gerade wenn es um die Branche {branche} geht|weil {pn|nom} in dieser Frage mitentscheidet|auch wenn alles gemeldet ist].',
       ],
       schluss: [
         '[Weitere Folgen|Rechtliche Folgen|Konsequenzen|Sanktionen] hat die Spende [an {pn|akk}|von {nn}|für {pn|akk}] [nicht|keine|vorerst nicht]; [Fragen bleiben trotzdem|die Debatte dürfte trotzdem weitergehen|das Register erfüllt hier seinen Zweck|öffentlich ist sie nun allemal|ein Beigeschmack bleibt].',

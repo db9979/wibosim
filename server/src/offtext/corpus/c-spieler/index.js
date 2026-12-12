@@ -33,6 +33,8 @@ import { MELDUNGSCHECK } from './meldung.js';
 export default {
   gebiet: 'C',
   name: 'Spieler, Coach, Erlebnis, Märkte, Rivalen',
+  /** Lektorat: Lesefehler verwerfen (check.js leseIssue), Gedankenstriche glätten (de.js strichSchliff) */
+  lesen: true,
   /** Zweck-Id → Definition {label, llm?, len, vars, rules, felder?, check?, beispiel} */
   zwecke: { ...MAERKTE, ...COACH, ...ERLEBNIS, ...WETTKAMPF, ...RIVALEN_ZWECKE, ...TAGEBUCH, ...PRESSE, ...PORTRAET, ...WACHE, ...COACH_FRAGE, ...COACH_TIPP, ...MELDUNGSCHECK },
   /** Regeln, die alle Zwecke dieses Gebiets nutzen dürfen */

@@ -20,7 +20,7 @@ const TB = {
     'Zuerst die Fakten:', 'Aus deinem Depot:', 'So kommt der Hinweis zustande:', 'Warum ich darauf hinweise:', 'Mein Blick auf die Zahlen:',
     'Einmal ausführlich:', 'Die Lage in Zahlen:', 'Was ich sehe:',
   ],
-  schrittE: [{ t: '<pruefe> <pT><wann>.', w: 2 }, '<pT> – [das wäre|das ist|so lautet] [mein Vorschlag zum Nachsehen|ein guter nächster Prüfpunkt|ein lohnender Blick|eine Frage für deine Liste|der nächste Schritt][ für die nächsten Tage| für heute| vor der nächsten Order|].'],
+  schrittE: [{ t: '<pruefe> <pT><wann>.', w: 2 }, '<pT> – [[das wäre|das ist] [ein guter nächster Prüfpunkt|ein lohnender Blick|der nächste Schritt|eine offene Frage]|[das wäre|das ist|so lautet] mein Vorschlag zum Nachsehen|[das wäre|das ist] ein Punkt zum Nachsehen][ für die nächsten Tage| für heute| vor der nächsten Order| bei nächster Gelegenheit| für die kommende Woche|].'],
 };
 
 /** Erklärungen sind länger als Antworten: Einleitungen und Nachsätze etwas häufiger als bei coachFrage */
@@ -53,8 +53,8 @@ const ARTEN = [
       kurz: ['[Der Kurs hat deinen Auslöser erreicht|Dein Auslöser wurde erreicht|Der Auslöser hat gegriffen]: {triggerT} ({fromPrevT} zum Vortagesschluss). {fill}', '[Bei|Mit] {triggerT} [hat dein Auslöser gegriffen|war die Schwelle erreicht|hat der Stopp ausgelöst] – {fromPrevT} zum Vortagesschluss. {fill}'],
       text: ['<anfE> <sEin>\n\n[~<sTag>|<sGrund>]\n\n<sMechMarket> [~<sMechPreis>|<sMechLimit>]\n\n[?tight:<sEng> <sEngRegel>\n\n][?back:<sZurueck> <sMechPreisStopp>\n\n]<schrittE>'],
       sEin: [
-        'Dein {label} auf {nameT} war so eingestellt: [?ab:Abgabe][?!ab:Erwerb] von {qtyT} Stück, [sobald|wenn|sowie] der Kurs [?ab:auf oder unter][?!ab:auf oder über] {triggerT} [geht|kommt|steht][?trailT: ({trailT})|].',
-        '[Eingestellt war|Hinterlegt war|Die Vorgabe lautete]: [?ab:Abgabe][?!ab:Erwerb] von {qtyT} Stück {symbol}, [sobald|wenn|sowie] der Kurs [?ab:auf oder unter][?!ab:auf oder über] {triggerT} [geht|kommt|steht][?trailT: ({trailT})|] – so [lautete dein {label}|sah dein {label} aus|war dein {label} eingestellt].',
+        'Dein {label} auf {nameT} war so eingestellt: [?ab:Abgabe][?!ab:Erwerb] von {qtyT} Stück, [sobald|wenn] der Kurs [?ab:auf oder unter][?!ab:auf oder über] {triggerT} [geht|kommt|steht][?trailT: ({trailT})|].',
+        '[Eingestellt war|Hinterlegt war|Die Vorgabe lautete]: [?ab:Abgabe][?!ab:Erwerb] von {qtyT} Stück {symbol}, [sobald|wenn] der Kurs [?ab:auf oder unter][?!ab:auf oder über] {triggerT} [geht|kommt|steht][?trailT: ({trailT})|] – so [lautete dein {label}|sah dein {label} aus|war dein {label} eingestellt].',
         '[Für|Bei] {nameT} [lag|wartete|stand] ein {label} über {qtyT} Stück mit Auslöser {triggerT}[?trailT: ({trailT})|][ – und genau dieser Preis wurde erreicht|; dieser Preis ist erreicht worden|].',
       ],
       sTag: [
@@ -66,7 +66,7 @@ const ARTEN = [
       sGrund: [
         { if: 'cause', t: [
           '[Größter erkennbarer Treiber an diesem Tag|Den stärksten Anstoß gab an diesem Tag|Erkennbar bewegt hat den Kurs vor allem|Am meisten bewegt hat]: [das Thema |der Punkt |]{cause.label} ({cause.pctT}).',
-          '[Laut Chronik|Die Kurschronik nennt als Ursache|In der Ursachenliste steht ganz oben|Als wichtigster Grund taucht] {cause.label} [auf|mit {cause.pctT}|– Anteil {cause.pctT}][ an diesem Tag| für den Tag|].',
+          '[Die Kurschronik nennt als wichtigste Ursache|Ganz oben in der Ursachenliste steht|Als wichtigsten Grund führt die Chronik] [das Thema |]{cause.label}[ mit einem Anteil von {cause.pctT}| ({cause.pctT})|][ für diesen Tag| an diesem Tag|].',
         ] },
         { if: '!cause', t: [
           '[Einen einzelnen Auslöser wie eine Meldung gab es nicht|Eine besondere Meldung gab es nicht|Ein einzelnes Ereignis steckte nicht dahinter] – [es war der normale Handel und Orderfluss|Angebot und Nachfrage haben den Kurs bewegt|das war gewöhnlicher Handel][ an diesem Tag| im Orderbuch|].',
@@ -228,11 +228,11 @@ const ARTEN = [
       ],
       sWarum: [
         '[Im Spiel bewegen|Hier bewegen|In Wiborien bewegen] [Parlamentsbeschlüsse, Zentralbank und Rohstoffpreise|Gesetze, Leitzins und Energiepreise|Parlament, Zentralbank und Ölpreis] [ganze Branchen auf einmal|oft eine ganze Branche gemeinsam|meist alle Werte einer Branche zugleich].',
-        '[Was eine Firma der Branche {branche} trifft|Eine Nachricht für die Branche {branche}|Ein Beschluss gegen {branche}], [trifft oft auch die anderen|bewegt meist alle Werte der Branche|zieht die übrigen Werte mit][ – bei dir also {symboleT} zugleich|; das betrifft bei dir {symboleT}|].',
+        '[[Was eine Firma der Branche {branche} trifft|Was eine Firma aus {branche} trifft], [trifft oft auch die anderen|bewegt meist alle Werte der Branche|zieht die übrigen Werte mit]|[Eine Nachricht für die Branche {branche}|Ein Beschluss gegen die Branche {branche}] [trifft oft alle Werte zugleich|bewegt meist alle Werte der Branche|zieht die übrigen Werte mit]][ – bei dir also {symboleT} zugleich|; das betrifft bei dir {symboleT}|].',
         '[Mehrere Werte derselben Branche|{symboleT} als Werte einer Branche|Branchengleiche Werte wie {symboleT}] [streuen das Risiko kaum|laufen oft im Gleichschritt|schwanken häufig gemeinsam][ – sie hängen an denselben Nachrichten|, weil dieselben Themen sie bewegen|].',
       ],
       sAusgleich: [
-        '[Werte aus Branchen, die anders reagieren|Branchen mit anderem Verhalten|Werte mit anderen Treibern] [gleichen solche Schwankungen eher aus|dämpfen solche Ausschläge|fangen das eher ab][ – etwa Versorger oder Pharma neben Technologie|, zum Beispiel Versorger neben Industrie|].',
+        '[Werte aus Branchen, die anders reagieren,|Branchen mit anderem Verhalten|Werte mit anderen Treibern] [gleichen solche Schwankungen eher aus|dämpfen solche Ausschläge|fangen das eher ab][ – etwa Versorger oder Pharma neben Technologie|, zum Beispiel Versorger neben Industrie|].',
         '[Ausgleich schaffen|Gegengewicht bieten|Ruhe bringen] [eher|oft|meist] Branchen, die anders reagieren[ – etwa Versorger oder Pharma neben Technologie|, zum Beispiel Versorger neben Industrie|].',
         '[Ein Zinsschritt|Ein höherer Ölpreis|Ein neues Gesetz] [trifft|bewegt|belastet] [nicht jede Branche gleich|die Branchen sehr verschieden|längst nicht alle Branchen gleich][ – genau das macht eine Mischung wertvoll| – darin liegt der Nutzen einer Mischung|].',
       ],
@@ -259,13 +259,13 @@ const ARTEN = [
       text: ['<anfE> <sEin>\n\n[~<sVergleich>|<sKosten>]\n\n<schrittE>'],
       sEin: [
         '[In deinem Depot liegt|Dein Depot besteht aus|Investiert bist du in] {nT}[?n1: ({n1})|][ – jede Meldung zu [?eine:diesem Wert][?!eine:diesen Werten] schlägt voll durch|].',
-        '[Mit|Bei] {nT}[?n1: ({n1})|] [hängt dein Ergebnis|steht und fällt dein Depot|entscheidet sich dein Depotverlauf] [an sehr wenigen Firmen|an einzelnen Meldungen|mit wenigen Nachrichten].',
+        '[Mit|Bei] {nT}[?n1: ({n1})|] [hängt dein Ergebnis|steht und fällt dein Depot|entscheidet sich dein Depotverlauf] [[?eine:an einer einzigen Firma][?!eine:an sehr wenigen Firmen]|an einzelnen Meldungen|an wenigen Nachrichten].',
         '[Dein ganzes Depot ruht|Dein Ergebnis ruht|Alles ruht] [auf|bei] {nT}[?n1: ({n1})|][ – viel Gewicht auf wenig Schultern|; eine Meldung reicht für große Ausschläge|].',
       ],
       sVergleich: [
         '[Drei bis acht Werte|Eine Handvoll Werte|Fünf oder sechs Werte] aus [unterschiedlichen|verschiedenen] Branchen [schwanken|bewegen sich] [im Spiel |]deutlich ruhiger als [ein oder zwei|einzelne] Werte[ – das zeigt jede Saison| – Ausreißer gleichen sich aus|; die Ausschläge heben sich teils auf|].',
         '[Jeder weitere Wert aus einer anderen Branche|Jede zusätzliche Branche|Ein Wert mit anderem Treiber] [nimmt dem Einzelrisiko etwas Gewicht|verteilt das Risiko auf mehr Schultern|macht dein Ergebnis unabhängiger von einer Meldung][ – das ist der Kern der Streuung| – so funktioniert Streuung|].',
-        '[Das muss nicht zulasten der Rendite gehen|Auf Rendite verzichtest du dabei nicht zwingend|Streuung kostet nicht automatisch Rendite|Mehr Werte heißen nicht weniger Chancen]: [sie glättet vor allem den Verlauf|sie nimmt vor allem Ausreißer heraus|der Weg wird nur ruhiger|einzelne Rückschläge wiegen weniger][ – gerade in hektischen Wochen| – das merkt man an schwachen Tagen|, und das ist im Spiel viel wert|].',
+        '[Das muss nicht zulasten der Rendite gehen|Auf Rendite verzichtest du dabei nicht zwingend|Streuung kostet nicht automatisch Rendite|Mehr Werte bedeuten nicht weniger Chancen]: [Streuung glättet vor allem den Verlauf|Streuung nimmt vor allem Ausreißer heraus|der Weg wird nur ruhiger|einzelne Rückschläge wiegen weniger][ – gerade in hektischen Wochen| – das merkt man an schwachen Tagen|, und das ist im Spiel viel wert|].',
         '[Bricht ein einzelner Wert ein|Stürzt eine Firma ab|Fällt ein Wert kräftig|Trifft eine schlechte Meldung einen Wert], [trifft das ein Depot mit fünf Werten nur noch zu einem Bruchteil|spürt ein Depot mit fünf gleich großen Werten davon nur etwa ein Fünftel|ist das bei fünf Werten nur ein kleiner Teil des Depots|bleibt der Schaden bei fünf Werten überschaubar][ – bei {nT} dagegen voll| – bei dir dagegen fast vollständig|; bei {nT} schlägt er durch|].',
       ],
       sKosten: [
@@ -306,7 +306,7 @@ const ARTEN = [
         '[Andersherum gerechnet|Umgekehrt|Zur anderen Seite]: [steigt der Basiswert um 3 %|bei 3 % Plus im Basiswert|legt der Basiswert 3 % zu], [gewinnt der Schein bei Hebel {levT} rund {bspT}|bringt das bei Hebel {levT} rund {bspT} am Schein|sind es bei Hebel {levT} rund {bspT} mehr][ – der Hebel kennt keine Lieblingsrichtung| – symmetrisch in beide Richtungen|].',
         '[Ein kleiner Rücksetzer|Ein ganz normaler Tag mit 3 % Minus|Schon 3 % Rückgang] [im Basiswert|beim Basiswert|unten beim Basiswert] [reicht bei Hebel {levT} für|bedeutet bei Hebel {levT}|wird bei Hebel {levT} zu] [rund {bspT} Verlust am Schein|ein Minus von rund {bspT} beim Schein|etwa {bspT} weniger Scheinwert][ – an einem einzigen Tag| – ganz ohne besondere Meldung|].',
         '[Ein Rechenbeispiel|Mal durchgerechnet|Zur Größenordnung] mit Hebel {levT}: [3 % Minus im Basiswert werden zu rund {bspT} am Schein|fällt der Basiswert um 3 %, kostet das rund {bspT} des Scheinwerts|3 % Rückgang im Basiswert bedeuten rund {bspT} weniger am Schein].',
-        '[Bei Hebel {levT}|Mit Hebel {levT}|Rechnet man mit Hebel {levT}] [kosten 3 % Minus im Basiswert rund {bspT}|macht ein Rücksetzer von 3 % rund {bspT} aus|bedeuten 3 % Rückgang schon rund {bspT}][ am Schein| beim Scheinwert|].',
+        '[Bei Hebel {levT}|Mit Hebel {levT}|Bei einem Hebel von {levT}] [kosten 3 % Minus im Basiswert rund {bspT}|macht ein Rücksetzer von 3 % rund {bspT} aus|bedeuten 3 % Rückgang schon rund {bspT}][ am Schein| beim Scheinwert|].',
       ],
       sKo: [
         '[Die Knock-out-Schwelle|Die Schwelle eines Turbos|Die KO-Grenze] [ist eine harte Linie|wirkt wie ein Schalter|kennt kein Zurück]: [einmal berührt, ist der Turbo beendet|wird sie berührt, endet der Schein|ein Berühren genügt][ – auch wenn der Kurs danach zurückkommt| – selbst bei einer schnellen Erholung|].',
@@ -378,6 +378,8 @@ const ARTEN = [
       ],
       pT: [
         'wie weit ein Kauf-Stopp über deinen Shorts liegen könnte',
+        'wie viel Kursanstieg deine Margin bis zur Warnstufe [noch verkraftet|aushält|noch abfedert]',
+        'welche deiner Shorts [den größten Anteil an der Auslastung hat|am meisten Margin bindet|das Polster am stärksten belastet]',
         'wie viel Puffer bis {kritT} Auslastung bleibt',
         'wie hoch der Leihzins deiner Shorts im Jahr ist',
         'ob für deine Shorts Rückrufe angekündigt sind',
@@ -402,7 +404,7 @@ const ARTEN = [
         '[Deine Gebührenrechnung|Die Gebührenbilanz|Dein Kostenkonto] [steht bei|zeigt|weist aus:] {feesT}[ für {tradesT} Trades| aus {tradesT} Trades| nach {tradesT} Trades][?avgT:[ – im Schnitt {avgT} je Order|, Ordergröße im Mittel {avgT}]|].',
         'Bisher hast du {feesT} Gebühren bei {tradesT} Trades bezahlt[?avgT:[, eine Order war im Schnitt {avgT} groß|; im Mittel {avgT} je Order]|].',
         '[In dieser Saison|Seit Saisonstart|Bis heute] [kamen|summierten sich|liefen] {feesT} Gebühren [bei|aus] {tradesT} Trades [zusammen|auf][?avgT:; [im Schnitt|durchschnittlich] war eine Order {avgT} groß|].',
-        '[{tradesT} Trades|Deine {tradesT} Trades|Die bisher {tradesT} Trades] [haben dich|kosteten dich|schlugen mit] {feesT} [an Gebühren gekostet|Gebühren|an Ordergebühren zu Buche][?avgT:[ bei rund {avgT} je Order|, im Schnitt {avgT} pro Order]|].',
+        '[{tradesT} Trades|Deine {tradesT} Trades|Die bisher {tradesT} Trades] [haben dich {feesT} an Gebühren gekostet|kosteten dich {feesT} an Gebühren|schlugen mit {feesT} an Ordergebühren zu Buche][?avgT:[ bei rund {avgT} je Order|, im Schnitt {avgT} pro Order]|].',
       ],
       sKlein: [
         '[Bei rund {avgT} je Order|Mit {avgT} pro Order|Bei Orders um {avgT}] [frisst das Fixentgelt allein schon {fixAnteilT}|macht das Fixentgelt schon {fixAnteilT} aus|kostet allein der Sockel {fixAnteilT}][ – bevor sich der Kurs überhaupt bewegt hat| – das muss der Kurs erst einmal wieder hereinholen|].',
@@ -517,9 +519,18 @@ const ARTEN = [
   // ---------------------------------------------------------------- Verluste größer als Gewinne
   tipp('trefferquote', {
     label: 'Verluste größer als Gewinne',
+    // traegt: Die Trefferquote gleicht die größeren Verluste (noch) aus – dann kein „reicht auf Dauer nicht“
+    vars: (d) => {
+      const z = (t) => Number(String(t ?? '').replace(/[^\d,]/g, '').replace(',', '.'));
+      const w = z(d.winT) / 100, ratio = z(d.avgLossT) / Math.max(1e-9, z(d.avgWinT));
+      return { traegt: w > 0 && ratio > 0 && w * 1 - (1 - w) * ratio >= 0 };
+    },
     rules: {
       titel: ['Verluste größer als Gewinne', 'Verluste wiegen schwerer als Gewinne', 'Verlierer größer als Gewinner', 'Schieflage zwischen Gewinn und Verlust'],
-      kurz: ['Ein Verlust kostet dich im Schnitt {avgLossT}, ein Gewinn bringt {avgWinT}. Mit Trefferquote {winT} reicht das auf Dauer nicht.', '[Im Schnitt|Durchschnittlich] {avgLossT} Verlust gegen {avgWinT} Gewinn – [bei einer Trefferquote von {winT} reicht das auf Dauer nicht|mit {winT} Treffern geht diese Rechnung auf Dauer nicht auf].'],
+      kurz: [
+        { if: '!traegt', t: ['Ein Verlust kostet dich im Schnitt {avgLossT}, ein Gewinn bringt {avgWinT}. Mit Trefferquote {winT} reicht das auf Dauer nicht.', '[Im Schnitt|Durchschnittlich] {avgLossT} Verlust gegen {avgWinT} Gewinn – [bei einer Trefferquote von {winT} reicht das auf Dauer nicht|mit {winT} Treffern geht diese Rechnung auf Dauer nicht auf].'] },
+        { if: 'traegt', t: ['Ein Verlust kostet dich im Schnitt {avgLossT}, ein Gewinn bringt {avgWinT}. Noch gleicht deine Trefferquote von {winT} das aus – sinkt sie, kippt die Rechnung.', '[Im Schnitt|Durchschnittlich] {avgLossT} Verlust gegen {avgWinT} Gewinn: [Deine Trefferquote von {winT} fängt das noch auf|Mit {winT} Treffern geht die Rechnung gerade noch auf], [viel Spielraum bleibt aber nicht|doch ein Puffer ist das nicht].'] },
+      ],
       text: ['<anfE> <sEin>\n\n<sSchnitt> [~<sMuster>|<sStopp>] <schrittE>'],
       sEin: [
         'Von {closedT} geschlossenen Trades waren {winT} im Plus[ – die Trefferquote| – das ist deine Trefferquote|; so weit die Quote|].',
@@ -533,7 +544,8 @@ const ARTEN = [
         '[Ein typischer Verlust|Ein Verlierer] [kostet dich|schlägt bei dir mit] {avgLossT}[ zu Buche|], [ein typischer Gewinn|ein Gewinner] [bringt nur|bringt|liefert] {avgWinT}.',
       ],
       sMuster: [
-        '[Damit sich das trägt|Damit die Rechnung aufgeht|Für eine ausgeglichene Bilanz], [bräuchte es deutlich mehr Treffer als {winT}|wäre eine weit höhere Quote als {winT} nötig|müsste die Quote klar über {winT} liegen][ – oder kleinere Verluste| – oder eben kleinere Verlierer|, alternativ kleinere Verluste|].',
+        { if: 'traegt', t: '[Noch trägt das|Noch geht die Rechnung auf], weil {winT} deiner Trades im Plus enden[ – lässt die Quote nach, kippt das Verhältnis|; schon ein paar Fehlschläge mehr drehen das Bild|].' },
+        { if: '!traegt', t: '[Damit sich das trägt,|Damit die Rechnung aufgeht,|Für eine ausgeglichene Bilanz] [bräuchte es deutlich mehr Treffer als {winT}|wäre eine weit höhere Quote als {winT} nötig|müsste die Quote klar über {winT} liegen][ – oder kleinere Verluste| – oder eben kleinere Verlierer|, alternativ kleinere Verluste|].' },
         '[Ein verbreitetes Muster|Viele kennen das|Ein typisches Bild]: [Gewinne früh mitnehmen, Verluste laufen lassen|beim Plus schnell raus, beim Minus abwarten|Gewinner kurz, Verlierer lang halten] – [dann braucht es eine sehr hohe Trefferquote|so muss die Trefferquote sehr hoch sein|das trägt nur mit sehr vielen Treffern].',
         '[Rechnerisch|Mathematisch|Unterm Strich] [muss|müsste] [die Trefferquote|der Anteil der Gewinner|die Quote] [umso höher sein|deutlich steigen], je [größer die Verluste im Vergleich zu den Gewinnen sind|schwerer die Verlierer wiegen|kleiner die Gewinner ausfallen].',
       ],
@@ -641,9 +653,11 @@ const ARTEN = [
       ],
       sGeprueft: [
         '[Kein Wert wiegt zu schwer|Keine Position dominiert|Kein Einzelwert sticht heraus], [die Gebühren sind maßvoll|die Kosten bleiben im Rahmen|die Gebühren fallen nicht aus dem Rahmen], [Hebel und Margin sind unauffällig|Hebel und Leerverkauf machen keinen Druck|Margin und Hebel bleiben ruhig].',
+        '[Die Gewichte sind ausgewogen verteilt|Das Depot ruht auf mehreren Beinen|Die Last verteilt sich auf mehrere Werte][, und|;] [an den Kosten gibt es nichts auszusetzen|die Gebühren halten sich in Grenzen|bei den Gebühren sehe ich kein Problem][ – auch Hebel und Kredit spielen keine große Rolle|; auch Hebel und Kredit bleiben im grünen Bereich|].',
       ],
       sBeobachten: [
         '[Im Blick behalten solltest du|Aufmerksam verfolgen kannst du|Beobachten solltest du vor allem] [große Meldungen, Quartalszahlen und Parlamentsbeschlüsse|Quartalszahlen, Gesetze und große Meldungen|Zinsentscheide, Quartalszahlen und Gesetze] [zu deinen Branchen|für deine Branchen|rund um deine Werte].',
+        '[Ruhige Phasen sind eine gute Gelegenheit|Gerade wenn alles passt, lohnt es sich|Ohne Warnsignal bleibt Zeit], [die Termine deiner Firmen vorzumerken|den Kalender deiner Werte durchzusehen|die nächsten Quartalszahlen vorzumerken][ – Überraschungen kommen selten angekündigt|, bevor die nächste Meldung kommt|].',
       ],
       pT: [
         'welche Quartalszahlen bei deinen Werten als Nächstes [anstehen|kommen|fällig sind]',

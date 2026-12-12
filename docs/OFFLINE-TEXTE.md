@@ -521,8 +521,12 @@ listet unter `ohneOffline` nur noch Zwecke, die ein künftiges Modul neu anmelde
 Der Stimmrechtsberater heißt jetzt durchgehend „Brennecke & Oltrup“
 (frei erfunden).
 
-Fallstrick der Regel-Syntax: In `[?…:…]` verneint ein führendes `!` die ganze Bedingung (`[?!a & b:…]` heißt
-`!(a & b)`); für „nicht a und nicht b“ `[?!a | b:…]` schreiben, für „b und nicht a“ `[?b & !a:…]`.
+Regel-Syntax: In `[?…:…]` gilt ein führendes `!` wie in `{ if: … }` nur dem ersten Glied (`[?!a & !b:…]` heißt „nicht a
+und nicht b“, `[?!a & b:…]` „b und nicht a“). Bis zum Lektorat (Abschnitt 13) verneinte es die ganze Bedingung; die
+Stelle „im Mittelfeld“ im Handelstagebuch erschien deshalb auch bei schwacher Quote.
+
+Fallstrick: `[?flag:a|b]` ist kein Wenn-Sonst, sondern eine optionale Auswahl zwischen a und b (nur wenn flag gilt).
+Für Wenn-Sonst `[?flag:a][?!flag:b]` schreiben.
 
 ### Börsencoach ohne Sprachmodell: freie Fragen und „Erklären“
 
@@ -1072,6 +1076,25 @@ Artikel im falschen Fall nach Präpositionen mit Dativ („mit die“, „von da
 „gegen dem“, „ohne einer“), ein Satz, der mit „Den …“ beginnt und dessen Verb ein Subjekt verlangt („Den Vergleich …
 endet“), und doppelte Artikel ohne Komma (nach Komma ist „die die“ ein Relativsatz und erlaubt). Das Prüfwerkzeug zählt
 die Treffer je Zweck und zeigt Beispiele.
+
+### Lektorat (Gebiete B und C)
+
+Gebiete oder Zwecke mit `lesen: true` (B und C) durchlaufen nach dem Feinschliff drei Schliffe aus de.js und eine
+zusätzliche Prüfung aus check.js:
+
+- `minusSchliff`: Bindestrich vor Zahlen wird zum Minuszeichen („Wachstum von -1,4 %“ → „−1,4 %“), Aktenzeichen bleiben.
+- `doppelpunktSchliff`: höchstens ein Doppelpunkt je Satz (Zitate ausgenommen); weitere werden zum Gedankenstrich, ein
+  folgendes Funktionswort beginnt klein.
+- `strichSchliff`: höchstens ein Gedankenstrich je Satzteil; weitere werden zu Komma, Semikolon oder „–,“.
+- `leseIssue(text)` (check.js, über `textIssue(…, { lesen })`): verwirft Schrägstrich-Formen („Spitzenkandidat/in“),
+  „Koalition aus der XY“ mit einer Partei, Mehrzahl bei einer Partei („Parteien der Regierung (BB)“), „Branchen X“ ohne
+  zweite Branche, „verlief … ab“, doppelte Angaben („Stufe X. X:“), „Den … stehe“, mehrere Gedankenstriche je Satzteil,
+  mehrere Doppelpunkte je Satz, fehlendes Leerzeichen nach Satzende, Klammer in der Klammer, fehlenden Dativ nach
+  Präposition („bei 11.666 Zähler“), „verlor −8 %“ und „beide Seiten“ bei mehr als zwei Parteien.
+
+Ämter mit Schrägstrich löst `amtForm(text, w)` (de.js) nach dem Geschlecht auf; `weiblichVon(name)`
+(corpus/gemeinsam) bestimmt es aus dem Vornamen, unbekannt ergibt eine neutrale Fassung („Regierungsspitze“). Der
+Filter `num` zählt Listen jetzt richtig (ein Eintrag Einzahl, mehrere Mehrzahl). Tests: src/offtext/lektorat.test.js.
 
 ### Zahlen erzählen
 

@@ -17,6 +17,13 @@ export function person(h, key = 'p', o = {}) {
   return { name: `${vorname} ${nachname}`, vorname, nachname, weiblich: w, ort };
 }
 
+const W_SET = new Set(VORNAMEN_W), M_SET = new Set(VORNAMEN_M);
+/** Geschlecht einer Figur aus dem Vornamen (Namenslisten oben): true weiblich, false männlich, null unbekannt (Spielernamen) */
+export function weiblichVon(name) {
+  const v = String(name ?? '').trim().split(/\s+/)[0];
+  return W_SET.has(v) ? true : M_SET.has(v) ? false : null;
+}
+
 /**
  * Beispiel-Zeitreihe für beispiel(i): n Werte, älteste zuerst, endet bei wert; der vorletzte Wert ergibt die Veränderung
  * aenderung (in %). r: Zufallsfunktion des Beispiels (0…1). Mal Trend, mal Seitwärts – damit Rekorde, Serien und Tiefs vorkommen.

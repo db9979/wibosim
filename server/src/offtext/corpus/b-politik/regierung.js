@@ -70,24 +70,24 @@ const VERTRAG = {
       '„{x.titel}“: Wir [stärken|unterstützen|entlasten|fördern] {x.gwN}[?x.vl:, auch wenn {x.vlN} das [spüren werden|merken werden|nicht begrüßen]|; {x.vlN} [tragen einen Teil der Last|müssen sich umstellen]|][ – <vh_zeit>|].',
       '[Noch in diesem Jahr|Gleich zu Beginn|Als eines der ersten Vorhaben|Zügig] [geben wir|verschaffen wir|sichern wir] mit „{x.titel}“ {x.gwD} [Rückenwind|neue Luft|Planungssicherheit|bessere Bedingungen][?x.vl: – {x.vlN} [müssen sich umstellen|tragen einen Teil der Last|werden das spüren]|].',
       'Mit „{x.titel}“ [geben wir|verschaffen wir|sichern wir] {x.gwD} [Rückenwind|neue Luft|Planungssicherheit|bessere Bedingungen][?x.vl: – {x.vlN} [müssen sich umstellen|tragen einen Teil der Last|werden das spüren]|][, <vh_zus>|].',
-      'Wir [setzen|bringen] „{x.titel}“ [<vh_zeit2> um|<vh_zeit2> auf den Weg|<vh_zeit2> durch das Parlament]; [davon profitieren|gewinnen werden|Rückenwind bekommen|aufatmen können] {x.gwN}[?x.vl:, [mehr leisten müssen|Zugeständnisse machen müssen|belastet werden] {x.vlN}|].',
+      '[Wir setzen „{x.titel}“ <vh_zeit2> um|Wir bringen „{x.titel}“ <vh_zeit2> auf den Weg|Wir bringen „{x.titel}“ <vh_zeit2> durch das Parlament]; [davon profitieren|gewinnen werden|Rückenwind bekommen|aufatmen können] {x.gwN}[?x.vl:, [mehr leisten müssen|Zugeständnisse machen müssen|belastet werden] {x.vlN}|].',
       '[Ganz oben steht|Fest vereinbart ist|Wir beschließen|Zum Programm gehört] „{x.titel}“ – [gut für|ein Gewinn für|eine Stütze für|ein Signal an] {x.gwK}[?x.vl:, [eine Belastung für|eine Zumutung für|eine Umstellung für] {x.vlK}|][; <vh_zus>|].',
     ] },
     { if: '!x.gw & x.vl', t: [
       '„{x.titel}“: Wir setzen klare Regeln, auch wenn {x.vlN} das [spüren werden|merken werden|nicht begrüßen][ – <vh_zeit>|].',
       'Mit „{x.titel}“ [ziehen wir klare Grenzen|schaffen wir Ordnung|setzen wir Regeln durch] – {x.vlN} [müssen sich darauf einstellen|tragen die Last|werden das merken][, <vh_zus>|].',
-      'Wir [setzen|bringen] „{x.titel}“ <vh_zeit2> [um|auf den Weg]; [verzichten müssen|umstellen müssen sich|mehr beitragen müssen] {x.vlN}.',
+      '[Wir setzen „{x.titel}“ <vh_zeit2> um|Wir bringen „{x.titel}“ <vh_zeit2> auf den Weg]; [verzichten müssen|umstellen müssen sich|mehr beitragen müssen] {x.vlN}.',
       '[Fest vereinbart ist|Zum Programm gehört|Wir beschließen] „{x.titel}“ – [eine Belastung für|eine Umstellung für|eine klare Ansage an] {x.vlK}[, <vh_zus>|].',
     ] },
     { if: '!x.gw & !x.vl', t: [
       '„{x.titel}“: Wir setzen klare Regeln[ – <regel_zus>|].',
-      'Wir [setzen|bringen] „{x.titel}“ <vh_zeit2> [um|auf den Weg|durch das Parlament][, <regel_zus>|].',
+      '[Wir setzen „{x.titel}“ <vh_zeit2> um|Wir bringen „{x.titel}“ <vh_zeit2> auf den Weg|Wir bringen „{x.titel}“ <vh_zeit2> durch das Parlament][, <regel_zus>|].',
       '[Fest vereinbart ist|Ebenfalls im Vertrag:|Dazu kommt] „{x.titel}“[ – <regel_zus>|].',
     ] },
   ],
   vh_zeit: ['noch in diesem Jahr', 'gleich zu Beginn', 'als eines der ersten Vorhaben', 'zügig', 'ohne Aufschub', 'in der ersten Hälfte der Amtszeit'],
   vh_zeit2: ['noch in diesem Jahr', 'gleich zu Beginn', 'zügig', 'ohne Aufschub', 'Schritt für Schritt', 'in der ersten Hälfte der Amtszeit'],
-  vh_zus: ['darauf haben sich alle Partner verständigt', 'das war uns besonders wichtig', 'darüber wurde lange verhandelt', 'das ist ein Kernanliegen', 'der Entwurf folgt rasch', 'die Ministerien legen bald Eckpunkte vor'],
+  vh_zus: [{ if: 'koal', t: 'darauf haben sich alle Partner verständigt' }, { if: '!koal', t: 'darauf hat sich die Fraktion festgelegt' }, 'das war uns besonders wichtig', 'darüber wurde lange verhandelt', 'das ist ein Kernanliegen', 'der Entwurf folgt rasch', 'die Ministerien legen bald Eckpunkte vor'],
   regel_zus: ['für ganz Wiborien', 'ohne neue Lasten für einzelne Branchen', 'das schafft Klarheit', 'das sind wir dem Land schuldig'],
   haushalt: [
     { if: 'kosten=="mehr"', t: [
@@ -109,13 +109,13 @@ const VERTRAG = {
       '[Viel Geld|Neues Geld|Zusätzliches Geld] [braucht dieses Programm nicht|kosten diese Vorhaben kaum|ist dafür kaum nötig] – [Ordnung und Regeln sind günstiger als Subventionen|wir setzen auf Regeln statt auf Geld|das schont den Haushalt].',
     ] },
   ],
-  hh_zus: ['das sind wir den kommenden Generationen schuldig', 'der Finanzminister hat das letzte Wort', 'die Schuldenregeln gelten weiter', 'so bleibt Wiborien kreditwürdig', 'jede Ausgabe muss sich rechnen', 'darauf achten beide Seiten', 'das haben wir fest vereinbart', 'der Haushalt wird jedes Jahr überprüft', 'Solidität ist kein Selbstzweck, sondern Vorsorge'],
+  hh_zus: ['das sind wir den kommenden Generationen schuldig', 'der Finanzminister hat das letzte Wort', 'die Schuldenregeln gelten weiter', 'so bleibt Wiborien kreditwürdig', 'jede Ausgabe muss sich rechnen', { if: 'zwei', t: 'darauf achten beide Seiten' }, { if: '!zwei', t: 'darauf achtet das ganze Kabinett' }, 'das haben wir fest vereinbart', 'der Haushalt wird jedes Jahr überprüft', 'Solidität ist kein Selbstzweck, sondern Vorsorge'],
   chef_satz: [
     '{chef} [führt|leitet] [unsere Regierung|das Kabinett|die neue Regierung][ – <chef_zus>|].',
     '[An der Spitze des Kabinetts steht|Die Führung der Regierung übernimmt|Das Kabinett leitet] {chef}[, <chef_zus>|].',
     '[Die Regierungsführung liegt bei|Unsere Regierung wird geführt von] {chef}[ – <chef_zus>|].',
   ],
-  chef_zus: ['mit voller Rückendeckung der Fraktionen', 'so haben es die Partner vereinbart', 'die Wahl im Parlament gilt als Formsache', 'gestützt auf eine klare Mehrheit'],
+  chef_zus: [{ if: 'koal', t: ['mit voller Rückendeckung der Fraktionen', 'so haben es die Partner vereinbart'] }, { if: '!koal', t: ['mit voller Rückendeckung der Fraktion', 'so hat es die Partei beschlossen'] }, 'die Wahl im Parlament gilt als Formsache', 'gestützt auf eine klare Mehrheit'],
   schluss: [
     '[Unser Kompass|Unser Maßstab|Was uns leitet|Unsere Richtschnur][ für die kommenden Jahre| in dieser Regierung|]: <wert_{stil}>.',
     '[Daran wollen wir uns messen lassen|Darauf können sich die Menschen verlassen|Dafür stehen wir ein|Dafür arbeiten wir jeden Tag] – für <wert_{stil}>.',
@@ -142,12 +142,12 @@ const ENTWURF = {
     '[Die Nachrichten über|Die Meldungen über|Die jüngsten Berichte über|Die Schlagzeilen über] {thema} [zeigen|machen deutlich|lassen erkennen], dass <wiborien> [handeln muss|nicht abwarten sollte|vorbereitet sein muss|jetzt eine Antwort braucht].',
     '[Die aktuelle Debatte über|Die Diskussion über|Der Streit über] {thema} [zeigt|macht deutlich|lässt erkennen], dass <wiborien> [handeln muss|nicht abwarten sollte|vorbereitet sein muss|jetzt eine Antwort braucht].',
     'Was die Nachrichten über {thema} [zeigen|berichten], [darf <wiborien> nicht kaltlassen|verlangt eine Antwort aus dem Parlament|ist ein Warnsignal auch für <wiborien>].',
-    '[Die Lage rund um|Der Blick auf|Die Entwicklung rund um] {thema} [verlangt eine Antwort aus dem Parlament|ist ein Warnsignal auch für <wiborien>|lässt <wiborien> keine Zeit zum Abwarten].',
+    '[Die Lage rund um|Der Blick auf|Die Entwicklung rund um] {thema} [verlangt eine Antwort aus dem Parlament|ist ein Warnsignal auch für <wiborien>|duldet kein langes Abwarten].',
     '[Über {thema} wird gerade viel berichtet|Über {thema} berichten die Nachrichten ausführlich|Die Schlagzeilen drehen sich um {thema}] – <wiborien> [sollte vorbereitet sein|braucht eine eigene Antwort|darf nicht zuschauen].',
   ],
   massnahme: [
     { if: 'baustein=="foerder"', t: ['[Ein befristetes Programm|Ein gezieltes Programm|Eine Förderung|Ein Hilfspaket] soll die Betriebe {phrase} [stützen|über die schwierige Zeit bringen|stabilisieren] und [Arbeitsplätze sichern|Entlassungen verhindern|Investitionen halten].', '[Staatliche Hilfen|Fördermittel|Zuschüsse] {phrase} sollen [Investitionen sichern|Jobs halten|den Betrieben Luft verschaffen][ und <wirkung>|, <dauer>|].'] },
-    { if: 'baustein=="steuer"', t: ['[Niedrigere Steuern|Steuerliche Entlastungen|Geringere Abgaben] {phrase} sollen [die Kosten dämpfen|Investitionen anregen|die Betriebe wettbewerbsfähig halten][ und <wirkung>|, <dauer>|].', '[Eine Steuerentlastung|Ein Steuerbonus] {phrase} soll [Luft für Investitionen schaffen|den Kostendruck mildern].'] },
+    { if: 'baustein=="steuer"', t: ['[Niedrigere Steuern|Steuerliche Entlastungen|Geringere Abgaben] {phrase} sollen [die Kosten dämpfen|Investitionen anregen|die Betriebe entlasten][ und <wirkung>|, <dauer>|].', '[Eine Steuerentlastung|Ein Steuerbonus] {phrase} soll [Luft für Investitionen schaffen|den Kostendruck mildern].'] },
     { if: 'baustein=="dereg"', t: ['[Schnellere Verfahren|Weniger Formulare|Kürzere Genehmigungszeiten] {phrase} sollen [Investitionen beschleunigen|Kosten sparen|Projekte schneller möglich machen][ und <wirkung>|, <dauer>|].', '[Ein Abbau unnötiger Auflagen|Eine Entlastung von Bürokratie] {phrase} soll [Zeit und Geld sparen|neue Projekte beschleunigen].'] },
     { if: 'baustein=="abgabe"', t: ['[Eine befristete Sonderabgabe|Eine Solidarabgabe] {phrase} soll [außergewöhnliche Gewinne abschöpfen|einen Beitrag zum Gemeinwohl sichern|die Staatskasse entlasten].', '[Wer gerade glänzend verdient|Wer ungewöhnlich gut verdient], soll [einen Teil abgeben|mehr beitragen] – mit einer Sonderabgabe {phrase}.'] },
     { if: 'baustein=="regul"', t: ['[Strengere Regeln|Klare Auflagen|Verbindliche Standards] {phrase} sollen [Missstände verhindern|Verbraucher schützen|Vertrauen zurückbringen][, <dauer>|].', '[Mehr Kontrolle|Neue Prüfpflichten|Regelmäßige Prüfungen] {phrase} sollen [Lücken schließen|Missbrauch verhindern|schwarze Schafe aufspüren][, <dauer>| – <regel_ziel>].'] },
@@ -159,10 +159,10 @@ const ENTWURF = {
     '[Unser Vorschlag|Der Entwurf sieht vor|Der Kern des Vorschlags]: <massnahme_kurz> {phrase} – [die Antwort auf|eine Reaktion auf|unsere Antwort auf|das Gegenmittel gegen] {thema}[, <dauer>|].',
   ],
   massnahme_kurz: [
-    { if: 'baustein=="foerder"', t: ['[ein befristetes Förderprogramm|gezielte Hilfen|staatliche Zuschüsse]'] },
+    { if: 'baustein=="foerder"', t: ['[ein Förderprogramm|gezielte Hilfen|staatliche Zuschüsse]'] },
     { if: 'baustein=="steuer"', t: ['[spürbare Steuerentlastungen|niedrigere Abgaben|ein Steuerbonus]'] },
     { if: 'baustein=="dereg"', t: ['[schnellere Genehmigungen|weniger Bürokratie|einfachere Verfahren]'] },
-    { if: 'baustein=="abgabe"', t: ['[eine befristete Sonderabgabe|eine Solidarabgabe]'] },
+    { if: 'baustein=="abgabe"', t: ['[eine Sonderabgabe|eine Solidarabgabe|eine Abgabe auf Sondergewinne]'] },
     { if: 'baustein=="regul"', t: ['[strengere Regeln|eine schärfere Aufsicht|neue Prüfpflichten]'] },
     { if: 'baustein=="klima"', t: ['[verbindliche Klimaauflagen|strengere Umweltregeln|feste Grenzwerte]'] },
     { if: 'baustein=="gruen"', t: ['[eine grüne Investitionsoffensive|gezielte Klimainvestitionen|ein Zukunftsprogramm]'] },
@@ -170,8 +170,8 @@ const ENTWURF = {
   folge: [
     { if: 'kosten=="kostet"', t: [
       '[Das kostet den Staat Geld|Das belastet den Haushalt|Das Programm hat seinen Preis|Das bindet Mittel im Haushalt], [ist aber gut angelegt|zahlt sich aber aus|lohnt sich aber auf Dauer|ist aber billiger als Abwarten][ – <ziel2>|].',
-      '[Billig ist das nicht|Umsonst gibt es das nicht|Ganz ohne Kosten geht es nicht|Natürlich kostet das Geld], [doch Abwarten wäre teurer|aber Nichtstun käme teurer|aber jeder Euro bleibt im Land|doch die Mittel sind befristet|aber das Geld ist gut investiert].',
-      '[Die Mittel|Das Geld|Die Zuschüsse] [sollen befristet fließen|werden jährlich überprüft|kommen aus dem laufenden Haushalt|gehen nur an Betriebe mit klarem Plan][, damit <ziel>| – <ziel2>].',
+      '[Billig ist das nicht|Umsonst gibt es das nicht|Ganz ohne Kosten geht es nicht|Natürlich kostet das Geld|Die Rechnung zahlt der Haushalt], [doch Abwarten wäre teurer|aber Nichtstun käme teurer|aber jeder Euro bleibt im Land|doch die Mittel sind befristet|aber das Geld ist gut investiert|doch die Ausgaben sind vorab beziffert|aber jede Ausgabe wird offengelegt].',
+      '[Die Mittel|Die Gelder|Die Zuschüsse] [sollen befristet fließen|werden jährlich überprüft|kommen aus dem laufenden Haushalt|gehen nur an Betriebe mit klarem Plan][, damit <ziel>| – <ziel2>].',
     ] },
     { if: 'kosten=="bringt"', t: [
       '[Dem Staat bringt das|Für die Staatskasse bedeutet das|Unterm Strich bringt das] [zusätzliche Einnahmen|mehr Geld in der Kasse|ein Plus][, <einnahmen_zus>| – <einnahmen_zus>].',
@@ -179,8 +179,8 @@ const ENTWURF = {
       '[Die Abgabe|Die Regel|Die Sonderlast] [ist befristet|wird jährlich überprüft|trifft nur Ausnahmegewinne][ – <einnahmen_zus>|, <einnahmen_zus>].',
     ] },
     { if: 'kosten=="neutral"', t: [
-      '[Das belastet den Haushalt kaum|Die Staatskasse wird dafür kaum belastet|Für den Haushalt ist das nahezu neutral] – [es geht um Regeln, nicht um Subventionen|entscheidend sind klare Vorgaben|wichtig ist der Wille, es umzusetzen|<ziel2>].',
-      '[Geld kostet das kaum|Neue Schulden braucht es dafür nicht|Große Summen sind dafür nicht nötig], [es geht um Regeln, nicht um Subventionen|entscheidend sind klare Vorgaben|wichtig ist der Wille, es umzusetzen|gefragt ist vor allem die Verwaltung].',
+      '[Das belastet den Haushalt kaum|Die Staatskasse wird dafür kaum belastet|Für den Haushalt ist das nahezu neutral|Im Haushalt fällt das kaum ins Gewicht] – [es geht um Regeln, nicht um Subventionen|entscheidend sind klare Vorgaben|wichtig ist der Wille, es umzusetzen|gebraucht werden vor allem klare Zuständigkeiten|<ziel2>].',
+      '[Geld kostet das kaum|Neue Schulden braucht es dafür nicht|Große Summen sind dafür nicht nötig|Teuer wird das nicht], [es geht um Regeln, nicht um Subventionen|entscheidend sind klare Vorgaben|wichtig ist der Wille, es umzusetzen|gefragt ist vor allem die Verwaltung].',
       '[Der Aufwand|Der Verwaltungsaufwand|Die Umsetzung] [bleibt überschaubar|ist gering|hält sich in Grenzen][ – <ziel2>|, die Wirkung dagegen ist spürbar|, der Nutzen dagegen ist groß].',
     ] },
   ],
@@ -204,7 +204,7 @@ export const REGIERUNG = {
     vars(d) {
       const vs = (d.vorhaben ?? []).slice(0, 4).map(vorhaben).filter(Boolean);
       const ps = d.parteien ?? [];
-      return { pn: pListe(ps), koal: ps.length > 1, stil: stilVon(ps[0]), v0: vs[0] ?? null, v1: vs[1] ?? null, v2: vs[2] ?? null, v3: vs[3] ?? null,
+      return { pn: pListe(ps), koal: ps.length > 1, zwei: ps.length === 2, stil: stilVon(ps[0]), v0: vs[0] ?? null, v1: vs[1] ?? null, v2: vs[2] ?? null, v3: vs[3] ?? null,
         kosten: ['mehr', 'weniger'].includes(d.kosten) ? d.kosten : 'neutral', sitze: Number(d.sitze) > 0 ? d.sitze : null, gesamt: d.gesamt ?? 200, chef: d.chef || null };
     },
     rules: VERTRAG,

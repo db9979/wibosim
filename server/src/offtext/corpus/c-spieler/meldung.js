@@ -46,7 +46,7 @@ const MELDUNG = {
     '<imText> [steht|steckt|findet sich] <droh>[ <ziel>|]; <belE>.',
     '[auffällig|bedenklich|ausschlaggebend|entscheidend|maßgeblich] ist <droh>[ <ziel>|][ <imText>|] – <belE>.',
     '<prueferin> [findet|erkennt|meldet|markiert] <droh>[ <ziel>|][ <imText>|]; <belE>.',
-    '<belGross> [nach festen Mustern|laut Regelprüfung|nach der Wortliste|aus der Musterprüfung]: <nachricht> [enthält|zeigt|bringt] <droh>[ <ziel>|].',
+    '<belGross> [nach festen Mustern|laut Regelprüfung|nach der Wortliste|aus der Musterprüfung]: <nachricht> [enthält|äußert|formuliert] <droh>[ <ziel>|].',
     '[gefunden|erkannt|markiert] [wurde|hat die Prüfung] <droh>[ <ziel>|][ <imText>|][ – <belE>|; <belE>].',
   ],
 
@@ -57,7 +57,7 @@ const MELDUNG = {
     'eingeordnet als anstößig', 'das macht die Nachricht anstößig', 'so etwas gilt als anstößig'],
   ansGross: ['Anstößig', 'Einordnung anstößig', 'Befund anstößig', 'Klar anstößig'],
   befundAns: [
-    '<pruef> [enthält|zeigt|bringt] <nachricht> <schimpfAkk>[ – <ansE>|; <ansE>|, <ansE>].',
+    '<pruef> [enthält|verwendet|benutzt] <nachricht> <schimpfAkk>[ – <ansE>|; <ansE>|, <ansE>].',
     '<imText> [?s1:[steht|steckt|findet sich]][?sN:[stehen|stecken|finden sich]] <schimpf>; <ansE>.',
     '<schimpf> [?s1:[steht|steckt|findet sich]][?sN:[stehen|stecken|finden sich]] <imText> – <ansE>.',
     '<prueferin> [zählt|findet|erkennt|markiert] <schimpfAkk>[ <imText>|]; <ansE>.',
@@ -77,10 +77,10 @@ const MELDUNG = {
     'eingeordnet als Spam', 'das zählt als Spam'],
   spamGross: ['Spam', 'Einordnung Spam', 'Befund Spam', 'Spam-Verdacht'],
   befundSpam: [
-    '<pruef> [enthält|zeigt|bringt] <nachricht> <spamGrund>[ – <spamE>|; <spamE>|, <spamE>].',
+    '<pruef> [enthält|zeigt] <nachricht> <spamGrund>[ – <spamE>|; <spamE>|, <spamE>].',
     '<prueferin> [findet|erkennt|zählt|markiert] <spamGrund>[ <imText>|]; <spamE>.',
-    '<spamGross> [nach festen Mustern|laut Regelprüfung|nach der Prüfliste|aus der Musterprüfung]: <nachricht> [enthält|zeigt|bringt] <spamGrund>.',
-    '<nachricht> [bringt|enthält|zeigt] <spamGrund> – [das typische Spam-Muster|ein klares Spam-Muster|Einordnung: Spam].',
+    '<spamGross> [nach festen Mustern|laut Regelprüfung|nach der Prüfliste|aus der Musterprüfung]: <nachricht> [enthält|zeigt] <spamGrund>.',
+    '<nachricht> [enthält|zeigt] <spamGrund> – [das typische Spam-Muster|ein klares Spam-Muster|Einordnung: Spam].',
     '[gefunden|erkannt|gezählt] hat die Prüfung <spamGrund>[ <imText>|][ – <spamE>|; <spamE>].',
     '[was auffällt|was anschlägt|was die Prüfung meldet]: <spamGrund> – <spamE>.',
   ],

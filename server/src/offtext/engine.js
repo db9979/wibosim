@@ -117,6 +117,8 @@ function parse(src, where) {
           if (m && (/^\d+$/.test(m[2].trim()) || /^[\p{L}\d_.]+(?:\s*[&|]\s*!?[\p{L}\d_.]+)*$/u.test(m[2].trim()))) {
             const body = m[2].trim();
             if (/^\d+$/.test(body)) p = Number(body) / 100;
+            // „!a & b“: das Ausrufezeichen gilt nur dem ersten Glied (wie in cond), nicht der ganzen Bedingung
+            else if (m[1] === '!' && /[&|]/.test(body)) cond = `!${body}`;
             else { cond = body; neg = m[1] === '!'; }
             i += m[0].length;
           }

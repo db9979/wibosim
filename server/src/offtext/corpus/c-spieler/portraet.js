@@ -66,11 +66,11 @@ const FAZIT = {
   ],
   // ---- Quartal
   quart: [
-    '[Über ein Quartal|Im letzten Quartal|Auf Quartalssicht|In den letzten drei Spielmonaten] [?qPlus:[gewann|legte] die Aktie von {firma} {quartal.aktie}[ zu|]][?!qPlus:[verlor|gab] die Aktie von {firma} {quartal.aktie}[ nach|]]<qVergleich>.',
+    '[Über ein Quartal|Im letzten Quartal|Auf Quartalssicht|In den letzten drei Spielmonaten] [?qPlus:[gewann die Aktie von {firma} {quartal.aktie}|legte die Aktie von {firma} {quartal.aktie} zu]][?!qPlus:[verlor die Aktie von {firma} {quartal.aktie}|gab die Aktie von {firma} {quartal.aktie} nach]]<qVergleich>.',
     '[Auf Quartalssicht|Über drei Monate Spielzeit|Im Quartalsvergleich] [steht|liegt] {firma} [?qPlus:{quartal.aktie} im Plus][?!qPlus:{quartal.aktie} im Minus]<qVergleich>.',
   ],
   qVergleich: [
-    { if: 'qIdx & qBr', t: [' – der {quartal.indexName} [kommt auf|steht bei] {quartal.index}, die Branche im Schnitt auf {quartal.branche}', ', verglichen mit {quartal.index} beim {quartal.indexName} und {quartal.branche} in der Branche', ' (Index {quartal.indexName}: {quartal.index}, Branche: {quartal.branche})'] },
+    { if: 'qIdx & qBr', t: [' – der {quartal.indexName} [kommt auf {quartal.index}, die Branche im Schnitt auf {quartal.branche}|steht bei {quartal.index}, die Branche im Schnitt bei {quartal.branche}]', ', verglichen mit {quartal.index} beim {quartal.indexName} und {quartal.branche} in der Branche', ' (Index {quartal.indexName}: {quartal.index}, Branche: {quartal.branche})'] },
     { if: 'qIdx & !qBr', t: [' – der {quartal.indexName} [kommt auf|steht bei] {quartal.index}', ', verglichen mit {quartal.index} beim {quartal.indexName}', ' (Index {quartal.indexName}: {quartal.index})'] },
     { if: '!qIdx & qBr', t: [' – die Branche im Schnitt [kommt auf|steht bei] {quartal.branche}', ', verglichen mit {quartal.branche} in der Branche'] },
     { if: '!qIdx & !qBr', t: [''] },

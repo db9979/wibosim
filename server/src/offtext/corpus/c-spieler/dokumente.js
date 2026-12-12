@@ -22,7 +22,7 @@ const lage = (x, ref, tol = 0.3) => (x > ref + tol ? 'ueber' : x < ref - tol ? '
 const DOKREGELN = {
   presse: ['Frau Präsidentin', 'Frau Präsidentin, eine Frage', 'Guten Tag, Frau Präsidentin', 'Danke, Frau Präsidentin', 'Frau Präsidentin, kurz nachgefragt', 'Präsidentin'],
   wir: ['Wir', 'Der Rat', 'Der Zentralbankrat', 'Das Gremium', 'Die Zentralbank'],
-  daten: ['anhand der Daten', 'Schritt für Schritt nach Datenlage', 'nach den neuesten Zahlen', 'auf Grundlage der veröffentlichten Daten', 'je nach Datenlage', 'mit Blick auf die jeweils neuesten Daten'],
+  daten: ['anhand der Daten', 'streng nach Datenlage', 'nach den neuesten Zahlen', 'auf Grundlage der veröffentlichten Daten', 'je nach Datenlage', 'mit Blick auf die jeweils neuesten Daten'],
   festlegen: ['auf künftige Schritte legen wir uns heute nicht fest', 'eine Vorfestlegung für die nächste Sitzung gibt es nicht', 'wie es weitergeht, entscheiden wir in der nächsten Sitzung', 'Versprechen für die Zukunft geben wir heute nicht ab', 'einen festen Pfad gibt es nicht', 'über weitere Schritte reden wir, wenn neue Daten vorliegen', 'was als Nächstes kommt, lassen wir bewusst offen'],
   auftrag: ['unser Auftrag bleibt die Preisstabilität', 'an erster Stelle steht für uns die Stabilität der Preise', 'Maßstab bleibt für uns die Preisstabilität', 'die Stabilität des Geldwerts hat für uns Vorrang', 'unser Mandat ist und bleibt die Preisstabilität', 'wir messen uns zuerst an stabilen Preisen'],
   frageEin: ['Eine Frage', 'Kurz nachgefragt', 'Dazu eine Frage', 'Meine Frage', 'Eine Nachfrage', 'Eine kurze Frage'],
@@ -31,7 +31,8 @@ const DOKREGELN = {
   vorstandK: ['der Vorstand', 'das Management', 'die Unternehmensführung', 'die Konzernspitze', 'die Firmenleitung', 'die Geschäftsführung'],
   kostenK: ['wir arbeiten an den Kosten', 'an den Kosten arbeiten wir', 'wir senken die Kosten', 'die Kosten nehmen wir uns vor', 'wir sparen, wo es geht', 'wir gehen an die Kostenbasis'],
   redaktion: ['Die Redaktion', 'Die Börsenzeitung', 'Unsere Wirtschaftsredaktion', 'Die Zeitung', 'Die Marktredaktion'],
-  sagt: ['sagt', 'betont', 'erklärt', 'unterstreicht', 'fügt hinzu', 'stellt klar'],
+  // nach Komma mit Umstellung („…, sagt der Finanzvorstand“): keine trennbaren Verben wie „stellt … klar“
+  sagt: ['sagt', 'betont', 'erklärt', 'unterstreicht', 'ergänzt', 'versichert'],
   sagtsie: ['sagte sie', 'betonte sie', 'erklärte die Präsidentin', 'so die Präsidentin', 'fügte sie hinzu', 'unterstrich sie', 'so die Antwort'],
   offen: ['ganz offen', 'offen gesagt', 'ehrlich gesagt', 'ohne Umschweife', 'klar gesagt', 'nüchtern betrachtet'],
   zahlen: ['die Zahlen', 'die Daten', 'die Fakten', 'die Statistik', 'die neuesten Werte'],
@@ -39,7 +40,8 @@ const DOKREGELN = {
   zunaechst: ['zunächst', 'vorerst', 'fürs Erste', 'bis auf Weiteres', 'erst einmal'],
   etwas: ['etwas', 'ein wenig', 'spürbar', 'leicht', 'moderat'],
   saal: ['Aus dem Saal', 'Am Saalmikrofon', 'Von der Tribüne', 'Aus den hinteren Reihen', 'Am zweiten Mikrofon', 'Aus dem Publikum'],
-  fragtnach: ['fragt nach', 'will wissen', 'hakt nach', 'möchte wissen', 'erkundigt sich'],
+  // nach <saal> („Von der Tribüne“) steht kein Subjekt: Wendungen ohne Subjekt, das folgt nach dem Doppelpunkt
+  fragtnach: ['kommt die nächste Frage', 'folgt eine Nachfrage', 'meldet sich jemand zu Wort', 'kommt eine weitere Wortmeldung', 'geht es weiter'],
   prax: ['Ein Privataktionär', 'Eine Privataktionärin', 'Ein Kleinaktionär', 'Eine Kleinaktionärin', 'Ein langjähriger Aktionär', 'Eine langjährige Aktionärin'],
   wirklich: ['wirklich', 'tatsächlich', 'ernsthaft', 'allen Ernstes', 'im Ernst'],
   pruefte: ['prüfte', 'untersuchte', 'durchleuchtete', 'analysierte', 'kontrollierte'],
@@ -55,7 +57,7 @@ const DOKREGELN = {
   behoerdeSagt: ['Die Behörde verhängt', 'Die Aufsicht verhängt', 'Verhängt wird', 'Die Entscheidung lautet', 'Die Aufsicht entscheidet auf', 'Festgesetzt wird'],
   woche: ['in dieser Woche', 'in der abgelaufenen Woche', 'binnen einer Woche', 'auf Wochensicht', 'seit dem letzten Bericht', 'innerhalb von fünf Handelstagen'],
   zuletzt: ['zuletzt', 'am Ende', 'zum Wochenschluss', 'am Freitag', 'zum Schluss'],
-  notierte: ['notierte', 'stand', 'lag', 'schloss', 'kam'],
+  notierte: ['notierte', 'stand', 'lag', 'schloss', 'endete'],
   bericht: ['Der Bericht', 'Der Wochenbericht', 'Die Übersicht', 'Unsere Auswertung', 'Der Rohstoffbericht'],
   ruhig: ['ruhig', 'unaufgeregt', 'gemächlich', 'träge', 'still'],
   analysten: ['Die Analysten', 'Das Haus', 'Die Studie', 'Die Experten des Hauses', 'Das Research-Team', 'Die Autoren der Studie'],
@@ -82,6 +84,8 @@ export const MAERKTE_DOKS = {
       const m = h.pick(MEDIEN, 'm1'); const m2 = h.pick(MEDIEN.filter((x) => x !== m), 'm2'); const m3 = h.pick(MEDIEN.filter((x) => x !== m && x !== m2), 'm3');
       return {
         j1: { ...j1, medium: m }, j2: { ...j2, medium: m2 }, j3: { ...j3, medium: m3 },
+        // nach „mit“ steht der Dativ: „mit −25 Basispunkten“
+        markterwartungD: String(d.markterwartung ?? '').replace(/Basispunkte$/, 'Basispunkten'),
         hoch: d.dec > 0, runter: d.dec < 0, gleich: !d.dec, ueberrascht: d.ueberraschung !== 'wie erwartet',
         mehr: (d.wolltenMehr ?? 0) > 0, weniger: (d.wolltenWeniger ?? 0) > 0, einig: !d.wolltenMehr && !d.wolltenWeniger,
         einMehr: d.wolltenMehr === 1, einWeniger: d.wolltenWeniger === 1,
@@ -128,18 +132,18 @@ export const MAERKTE_DOKS = {
       ],
       erklaerung: [
         '<eroeffnung>, <vorweg>: Der Zentralbankrat <schritt>.[?inflFakt: <inflfakt>] <inflsatz>, <gdpsatz>; [wir|der Rat|das Gremium|der Zentralbankrat] [entscheiden|bleiben dabei und entscheiden|urteilen] [weiter|auch künftig|wie bisher] von Sitzung zu Sitzung <daten>.',
-        '<eroeffnung>, <vorweg>: Der Zentralbankrat <schritt>.[?zielWeit: <zielsatz>] [Den Ausschlag gaben die Daten|Grundlage sind die jüngsten Zahlen|Maßgeblich war die Lage|Die Begründung liegt in den Zahlen]: <inflsatz>, <gdpsatz> – [wir schauen|der Blick geht|der Rat schaut] [weiter|auch künftig|wie bisher] <daten> auf jede einzelne Sitzung.',
+        '<eroeffnung>, <vorweg>: Der Zentralbankrat <schritt>.[?zielWeit: <zielsatz>] [Den Ausschlag gaben die Daten|Grundlage sind die jüngsten Zahlen|Maßgeblich war die Lage|Die Begründung liegt in den Zahlen]: <inflsatz>, <gdpsatz> – [wir prüfen|der Rat prüft|das Gremium prüft] [weiter|auch künftig|wie bisher] jede Sitzung neu, <daten>.',
         'Der Zentralbankrat <schritt> – [das ist die Nachricht des Tages|so lautet der Beschluss|das ist das Ergebnis der Sitzung].[?inflFakt: <inflfakt>] <inflsatz>, <gdpsatz>; [wir entscheiden|der Rat entscheidet] [weiter|auch künftig] von Sitzung zu Sitzung <daten>.',
         '[Zum Beschluss|Zur Entscheidung|Zum Ergebnis unserer Sitzung]: Der Zentralbankrat <schritt>.[?zielWeit: <zielsatz>] [Die Gründe|Zur Begründung|Der Hintergrund]: <inflsatz>, <gdpsatz>.',
         '[Ich komme gleich zur Sache|Ohne lange Vorrede|Gleich zum Kern]: Der Zentralbankrat <schritt>.[?inflFakt: <inflfakt>] <inflsatz>, <gdpsatz> – [der Rat entscheidet|wir entscheiden] [weiter|wie bisher] von Sitzung zu Sitzung <daten>.',
         '[Wir haben beraten|Der Rat hat getagt|Die Sitzung ist beendet], [und das Ergebnis ist klar|das Ergebnis vorweg]: Der Zentralbankrat <schritt>.[?zielWeit: <zielsatz>] [Maßgeblich waren die Daten|Den Ausschlag gaben die Zahlen]: <inflsatz>, <gdpsatz>.',
         '[Die Zahlen zuerst|Erst die Lage, dann der Beschluss]: <inflsatz>, <gdpsatz>. [Deshalb|Vor diesem Hintergrund|Darum] der Beschluss: Der Zentralbankrat <schritt>.[?inflFakt: <inflfakt>] [Wir entscheiden|Der Rat entscheidet] [weiter|auch künftig] von Sitzung zu Sitzung <daten>.',
-        '[Der Rat hat entschieden|Die Entscheidung ist gefallen|Der Beschluss steht]: Der Zentralbankrat <schritt>.[?inflFakt: <inflfakt>] <inflsatz>, <gdpsatz> – [wir schauen|der Rat schaut] [weiter|auch künftig] <daten> auf jede Sitzung.',
+        '[Der Rat hat entschieden|Die Entscheidung ist gefallen|Der Beschluss steht]: Der Zentralbankrat <schritt>.[?inflFakt: <inflfakt>] <inflsatz>, <gdpsatz> – [wir prüfen|der Rat prüft] [weiter|auch künftig] jede Sitzung neu, <daten>.',
       ],
       warum: ['warum hat der Rat anders entschieden', 'was hat den Rat bewogen, anders zu entscheiden', 'warum diese Überraschung', 'wie erklären Sie die Abweichung', 'weshalb sind Sie davon abgewichen', 'was sprach gegen die Erwartung'],
       umstritten: ['war sie im Rat trotzdem umstritten', 'gab es im Rat Gegenstimmen', 'wie einig war sich der Rat', 'gab es dennoch Streit am Tisch', 'wie knapp war die Abstimmung', 'gab es abweichende Stimmen'],
       frage1: [
-        { if: 'ueberrascht', t: ['{j1.name}, {j1.medium}: <presse>, die Märkte [hatten mit {markterwartung} gerechnet|rechneten mit {markterwartung}|erwarteten {markterwartung}|setzten auf {markterwartung}] – <warum>?', '<frageEin> von {j1.name} ({j1.medium}): [Die Markterwartung lag bei|Erwartet waren|An den Märkten rechnete man mit|Eingepreist waren] {markterwartung} – <warum>?'] },
+        { if: 'ueberrascht', t: ['{j1.name}, {j1.medium}: <presse>, die Märkte [hatten mit {markterwartungD} gerechnet|rechneten mit {markterwartungD}|erwarteten {markterwartung}|setzten auf {markterwartung}] – <warum>?', '<frageEin> von {j1.name} ({j1.medium}): [[Die Markterwartung lag bei|An den Märkten rechnete man mit] {markterwartungD}|[Erwartet waren|Eingepreist waren] {markterwartung}] – <warum>?'] },
         { if: '!ueberrascht', t: ['{j1.name}, {j1.medium}: <presse>, die Entscheidung kam [wie erwartet|so wie vorhergesagt|ohne Überraschung|exakt wie eingepreist] – <umstritten>?', '<frageEin> von {j1.name} ({j1.medium}): [Die Märkte lagen richtig|Das war erwartet worden|Niemand war überrascht|Die Erwartung hat sich erfüllt] – <umstritten>?'] },
       ],
       stimmen: [
@@ -216,8 +220,8 @@ export const MAERKTE_DOKS = {
       lockererPl: ['hätten eine lockerere Haltung bevorzugt', 'warben für Zurückhaltung', 'hätten weniger getan', 'mahnten zur Vorsicht', 'hielten weniger für angemessen'],
       einig: ['Gegenstimmen gab es keine', 'eine Gegenstimme gab es nicht', 'der Rat war sich einig', 'abweichende Meinungen wurden nicht zu Protokoll gegeben', 'Einwände gab es nicht', 'das Votum war einstimmig'],
       diskussion: [
-        '[In der Aussprache|In der Diskussion|Bei der Abstimmung|Am Ende der Beratung|Im Ergebnis] <trugen> {stimmenFuerEntscheidung} von {ratsmitglieder} Mitgliedern die Entscheidung ({schritt})[ mit|][?!mehr | weniger:; <einig>][?einMehr:; ein Mitglied <straffer>][?mehr & !einMehr:; {wolltenMehr} Mitglieder <strafferPl>][?einWeniger:, ein Mitglied <lockerer>][?weniger & !einWeniger:, {wolltenWeniger} Mitglieder <lockererPl>].',
-        '[Für den Beschluss|Für die Entscheidung|Für den Schritt] ({schritt}) [stimmten|votierten|waren] {stimmenFuerEntscheidung} von {ratsmitglieder} Mitgliedern[, <laut>|][?!mehr | weniger: – <einig>][?einMehr: – ein Mitglied <straffer>][?mehr & !einMehr: – {wolltenMehr} Mitglieder <strafferPl>][?einWeniger:, ein Mitglied <lockerer>][?weniger & !einWeniger:, {wolltenWeniger} Mitglieder <lockererPl>].',
+        '[In der Aussprache|In der Diskussion|Bei der Abstimmung|Am Ende der Beratung|Im Ergebnis] <trugen> {stimmenFuerEntscheidung} von {ratsmitglieder} Mitgliedern die Entscheidung ({schritt})[ mit|][?!mehr & !weniger:; <einig>][?einMehr:; ein Mitglied <straffer>][?mehr & !einMehr:; {wolltenMehr} Mitglieder <strafferPl>][?einWeniger:, ein Mitglied <lockerer>][?weniger & !einWeniger:, {wolltenWeniger} Mitglieder <lockererPl>].',
+        '[Für den Beschluss|Für die Entscheidung|Für den Schritt] ({schritt}) [stimmten|votierten|waren] {stimmenFuerEntscheidung} von {ratsmitglieder} Mitgliedern[, <laut>|][?!mehr & !weniger: – <einig>][?einMehr: – ein Mitglied <straffer>][?mehr & !einMehr: – {wolltenMehr} Mitglieder <strafferPl>][?einWeniger:, ein Mitglied <lockerer>][?weniger & !einWeniger:, {wolltenWeniger} Mitglieder <lockererPl>].',
       ],
       einige: ['Einige', 'Mehrere', 'Manche', 'Etliche', 'Verschiedene'],
       blickK: [' mit Blick auf die kommenden Wochen', ' für die nächsten Monate', ' beim Ausblick', ' nach dieser Sitzung'],
@@ -276,7 +280,7 @@ export const MAERKTE_DOKS = {
         { if: '!div', t: ['<haus2>: [Wie belastbar ist Ihr Ausblick|Wie verlässlich ist die Prognose|Worauf stützt sich der Ausblick|Wie sicher sind Sie beim Ausblick|Was steckt hinter dem Ausblick][ nach {quartal}| für {firma}| in der Branche {branche}|, gerade nach diesem Quartal]?'] },
       ],
       antwort2: [
-        { if: 'div', t: ['[{firma} schüttet {dividende} je Aktie aus und hält|Bei {firma} gibt es {dividende} je Aktie, und wir halten|Für {quartal} zahlt {firma} {dividende} je Aktie und hält] an [unserer|der] [Ausschüttungspolitik|Dividendenlinie|bisherigen Linie] fest[, <sagt> [der Finanzvorstand|die Finanzvorständin]|; daran ändert das Quartal nichts|].', '[Die Dividende von {firma} beträgt|Ausgeschüttet werden bei {firma}|Für die Aktionäre von {firma} gibt es|Nach {quartal} zahlt {firma}] {dividende} je Aktie; [an der Ausschüttungspolitik ändert sich nichts|unsere Linie bei der Ausschüttung bleibt|die Ausschüttungspolitik gilt weiter|die Dividende bleibt ein fester Teil unserer Linie][, <sagt> [der Finanzvorstand|die Finanzvorständin]|].'] },
+        { if: 'div', t: ['[{firma} schüttet {dividende} je Aktie aus und hält|Bei {firma} gibt es {dividende} je Aktie, und wir halten|Für {quartal} zahlt {firma} {dividende} je Aktie und hält] an der [Ausschüttungspolitik|Dividendenlinie|bisherigen Linie] fest[, <sagt> [der Finanzvorstand|die Finanzvorständin]|; daran ändert das Quartal nichts|].', '[Die Dividende von {firma} beträgt|Ausgeschüttet werden bei {firma}|Für die Aktionäre von {firma} gibt es|Nach {quartal} zahlt {firma}] {dividende} je Aktie; [an der Ausschüttungspolitik ändert sich nichts|unsere Linie bei der Ausschüttung bleibt|die Ausschüttungspolitik gilt weiter|die Dividende bleibt ein fester Teil unserer Linie][, <sagt> [der Finanzvorstand|die Finanzvorständin]|].'] },
         { if: '!div', t: ['Wir haben den Ausblick <ausblickwort> und [orientieren uns an der Lage|richten uns nach der Lage|schauen auf die Lage] in der Branche {branche} – [zum Aktienkurs von {firma} äußern wir uns nicht|den Kurs kommentieren wir nicht|zum Kurs sagen wir nichts|den Kurs überlassen wir dem Markt][, <sagt> [der Finanzvorstand|die Finanzvorständin]|, wie immer|].', '[Der Ausblick ist|Unsere Prognose ist|Die Planung ist] <ausblickwort>, [Grundlage ist|maßgeblich ist|Basis ist] die Lage in der Branche {branche}; [zum Kurs von {firma} sagen wir nichts|den Aktienkurs kommentieren wir nicht|den Kurs überlassen wir dem Markt|über den Kurs entscheiden andere][, <sagt> [der Finanzvorstand|die Finanzvorständin]|, wie üblich|].'] },
       ],
     },
@@ -315,7 +319,7 @@ export const MAERKTE_DOKS = {
       ],
       risiko: [
         { if: 'up', t: ['Als [Risiko|größtes Risiko|Unsicherheit] für {firma} [nennt|sieht|benennt] {haus} [die Stimmung|das Umfeld|die Laune der Anleger] in der Branche {branche}, die <derzeit> {stimmungBranche} [ist|wirkt|ausfällt].', '[Vorsicht mahnt die Studie|Zurückhaltung empfiehlt sich laut Studie nur] mit Blick auf die Branche {branche}: Die Stimmung dort [gilt als|ist] {stimmungBranche}.', '[Ein Risiko bleibt|Unsicher bleibt] die Branche {branche}, [deren Stimmung|wo die Stimmung] <derzeit> {stimmungBranche} [ist|wirkt].'] },
-        { if: 'down', t: ['[Wieder positiver|Freundlicher|Zuversichtlicher] würde [das Haus|{haus}|die Analysten], wenn {firma} [im nächsten Quartal|bei den nächsten Zahlen|beim nächsten Bericht] die Erwartungen [klar|deutlich|spürbar] übertrifft; die Stimmung in der Branche {branche} [gilt als|ist|wirkt] <derzeit> {stimmungBranche}.', '[Umdenken würde|Neu bewerten würde|Die Einstufung überprüfen würde] {haus} [bei klar besseren Zahlen von {firma}|erst nach überzeugenden Zahlen von {firma}|wenn {firma} positiv überrascht]; in der Branche {branche} ist die Stimmung <derzeit> {stimmungBranche}[, [so die Studie|heißt es dort|schreibt das Haus]|].', '[Was die Sicht auf {firma} ändern könnte|Ein Gegenargument zur Einstufung von {firma} wären|Für eine bessere Note bräuchte {firma}] [deutlich bessere Zahlen im nächsten Quartal|überraschend starke Quartalszahlen|einen klaren Gewinnsprung] – [zumal|gerade weil|während] die Branche {branche} <derzeit> als {stimmungBranche} [gilt|eingeschätzt wird].'] },
+        { if: 'down', t: ['[[Wieder positiver|Freundlicher|Zuversichtlicher] würde [das Haus|{haus}]|[Wieder positiver|Zuversichtlicher] würden die Analysten], wenn {firma} [im nächsten Quartal|bei den nächsten Zahlen|beim nächsten Bericht] die Erwartungen [klar|deutlich|spürbar] übertrifft; die Stimmung in der Branche {branche} [gilt als|ist|wirkt] <derzeit> {stimmungBranche}.', '[Umdenken würde|Neu bewerten würde|Die Einstufung überprüfen würde] {haus} [bei klar besseren Zahlen von {firma}|erst nach überzeugenden Zahlen von {firma}|wenn {firma} positiv überrascht]; in der Branche {branche} ist die Stimmung <derzeit> {stimmungBranche}[, [so die Studie|heißt es dort|schreibt das Haus]|].', '[Die Sicht auf {firma} ändern könnten [deutlich bessere Zahlen im nächsten Quartal|überraschend starke Quartalszahlen]|Ein Gegenargument zur Einstufung von {firma} wäre [ein klarer Gewinnsprung|ein deutlich besseres Quartal]|Für eine bessere Note bräuchte {firma} [deutlich bessere Zahlen im nächsten Quartal|überraschend starke Quartalszahlen|einen klaren Gewinnsprung]] – [zumal|gerade weil|während] die Branche {branche} <derzeit> als {stimmungBranche} [gilt|eingeschätzt wird].'] },
       ],
     },
     beispiel(i) {
@@ -389,16 +393,24 @@ export const MAERKTE_DOKS = {
   mktKonzern: {
     label: 'Konzernereignis: Mitteilung und Einordnung', llm: 'mktKonzern', len: [120, 1100],
     check: { facts: (d) => J(d), forbid: FORBID },
-    vars: (d) => ({ meld: String(d.meldung ?? '').replace(/[.\s]+$/, ''), wer: d.issuer ?? d.firma, [`k_${d.kind}`]: true, auf: !!d.aufschlag, zus: d.art === 'Zusammenlegung' }),
+    vars: (d) => ({ meld: String(d.meldung ?? '').replace(/[.\s]+$/, ''), wer: d.issuer ?? d.firma, doppelt: !!(d.issuer ?? d.firma) && String(d.meldung ?? '').startsWith(d.issuer ?? d.firma), [`k_${d.kind}`]: true, auf: !!d.aufschlag, zus: d.art === 'Zusammenlegung' }),
     rules: {
       ...DOKREGELN,
       text: ['<mitteilung>\n\n<einordnung>'],
       schrittwort: ['ein wichtiger Schritt', 'ein entscheidender Schritt', 'ein großer Schritt', 'ein Meilenstein', 'ein logischer Schritt', 'eine klare Weichenstellung'],
       entwicklung: ['für die weitere Entwicklung des Unternehmens', 'für die Zukunft der Firma', 'für das Wachstum der nächsten Jahre', 'für die Aktionäre und die Belegschaft', 'für die Strategie des Hauses'],
       mitteilung: [
-        '{wer} teilt mit: {meld}; <vorstandK> sieht darin <schrittwort:akk> <entwicklung>.',
-        '[In einer Mitteilung|Per Pflichtmitteilung|Am Morgen|Nach Börsenschluss|Am Vormittag] [gab|gibt] {wer} bekannt: {meld} – <vorstandK> spricht von <schrittwort:dat> <entwicklung>.',
-        '{wer} [meldet|verkündet|bestätigt]: {meld}; [es sei|das sei] <schrittwort> <entwicklung>, [heißt es|so die Mitteilung|teilt die Pressestelle mit|sagt <vorstandK>].',
+        { if: '!doppelt', t: [
+          '{wer} teilt mit: {meld}; <vorstandK> sieht darin <schrittwort:akk> <entwicklung>.',
+          '[In einer Mitteilung|Per Pflichtmitteilung|Am Morgen|Nach Börsenschluss|Am Vormittag] [gab|gibt] {wer} bekannt: {meld} – <vorstandK> spricht von <schrittwort:dat> <entwicklung>.',
+          '{wer} [meldet|verkündet|bestätigt]: {meld}; [es sei|das sei] <schrittwort> <entwicklung>, [heißt es|so die Mitteilung|teilt die Pressestelle mit|sagt <vorstandK>].',
+        ] },
+        // Meldung beginnt schon mit dem Firmennamen: kein „X meldet: X …“
+        { if: 'doppelt', t: [
+          '[Pflichtmitteilung|Neu aus dem Unternehmen|Frisch gemeldet|Offiziell mitgeteilt]: {meld}; <vorstandK> sieht darin <schrittwort:akk> <entwicklung>.',
+          '[In einer Mitteilung|Per Pflichtmitteilung|Am Morgen|Nach Börsenschluss|Am Vormittag] [kam die Nachricht|wurde es offiziell]: {meld} – <vorstandK> spricht von <schrittwort:dat> <entwicklung>.',
+          '[Offiziell bestätigt|Jetzt amtlich|Neu gemeldet]: {meld}; [es sei|das sei] <schrittwort> <entwicklung>, [heißt es|so die Mitteilung|teilt die Pressestelle mit|sagt <vorstandK>].',
+        ] },
       ],
       meint: ['ordnet ein', 'meint', 'kommentiert', 'schreibt', 'hält fest', 'erklärt'],
       ein: ['<redaktion> <meint>:', '[Zur Einordnung|Einordnung|Was das heißt|Unser Blick darauf|Kurz erklärt]:'],
@@ -431,7 +443,7 @@ export const MAERKTE_DOKS = {
         const f = d.reihen?.[s]?.length >= 5 ? reihenFakten(d.reihen[s]) : null;
         return f && (f.hochTage >= 8 || f.tiefTage >= 8 || Math.abs(f.serie) >= 4) ? f : null;
       };
-      const it = (s) => (d[s] && Number.isFinite(d.chg?.[s]) ? { ...d[s], up: d.chg[s] > 2, down: d.chg[s] < -2, flat: Math.abs(d.chg[s]) <= 2, f: fk(s) } : null);
+      const it = (s) => (d[s] && Number.isFinite(d.chg?.[s]) ? { ...d[s], betrag: String(d[s].woche ?? '').replace(/^[+−-]\s*/, ''), up: d.chg[s] > 2, down: d.chg[s] < -2, flat: Math.abs(d.chg[s]) <= 2, f: fk(s) } : null);
       const syms = ['OEL', 'GAS', 'WEIZ', 'WIBC'].filter((s) => d[s] && Number.isFinite(d.chg?.[s]));
       const topSym = syms.sort((a, b) => Math.abs(d.chg[b]) - Math.abs(d.chg[a]))[0];
       return { oel: it('OEL'), gas: it('GAS'), weiz: it('WEIZ'), coin: it('WIBC'), top: topSym ? { ...d[topSym], up: d.chg[topSym] >= 0 } : null, ow: !!(d.OEL || d.WEIZ), news: d.meldungen?.[0] ?? null, ow2: !!(d.OEL && d.WEIZ) };
@@ -454,9 +466,9 @@ export const MAERKTE_DOKS = {
         '[?strom:<indexwort> – <lagewort>[, <rohZus>|]][?strom.strompreis:; <stromwort>][?strom:.][?!strom:[Aktuelle|Neue|Frische|Verlässliche] Stromdaten [liegen <woche> nicht vor|fehlen <woche>|gibt es <woche> nicht][ – der Energieindex folgt im nächsten Bericht|; der Netzbetreiber liefert später nach|, der Bericht bleibt beim Strom deshalb kurz|, die Übersicht wird ergänzt|].][?gas: <gassatz>]',
       ],
       gassatz: [
-        { if: 'gas.up', t: ['Erdgas [zog um {gas.woche} an|verteuerte sich um {gas.woche}|legte um {gas.woche} zu] und <notierte> <zuletzt> bei {gas.preis}[, <rohZus>|][ – Versorger und Industrie spüren das|].', '[Beim Erdgas|Am Gasmarkt|Für Erdgas] ging es <woche> [nach oben|aufwärts|bergauf] ({gas.woche}, [Schluss|zuletzt|Wochenschluss] {gas.preis})[, <rohZus>|].'] },
-        { if: 'gas.down', t: ['Erdgas [gab um {gas.woche} nach|verbilligte sich um {gas.woche}|verlor {gas.woche}] und <notierte> <zuletzt> bei {gas.preis}[, <rohZus>|][ – Versorger und Industrie atmen auf|].', '[Beim Erdgas|Am Gasmarkt|Für Erdgas] ging es <woche> [nach unten|abwärts|bergab] ({gas.woche}, [Schluss|zuletzt|Wochenschluss] {gas.preis})[, <rohZus>|].'] },
-        { if: 'gas.flat', t: ['Erdgas [bewegte sich kaum|trat auf der Stelle|blieb fast unverändert] <woche> ({gas.woche}) und <notierte> <zuletzt> bei {gas.preis}[, <rohZus>|].', '[Beim Erdgas|Am Gasmarkt|Für Erdgas] [blieb es <ruhig>|tat sich wenig|war es <ruhig>] <woche> ({gas.woche}, [Schluss|zuletzt|Wochenschluss] {gas.preis})[, <rohZus>|].'] },
+        { if: 'gas.up', t: ['Erdgas [zog um {gas.betrag} an|verteuerte sich um {gas.betrag}|legte um {gas.betrag} zu] und <notierte> <zuletzt> bei {gas.preis}[, <rohZus>|][ – Versorger und Industrie spüren das|].', '[Beim Erdgas|Am Gasmarkt|Für Erdgas] ging es <woche> [nach oben|aufwärts|bergauf] ({gas.woche}, [Schluss|zuletzt|Wochenschluss] {gas.preis})[, <rohZus>|].'] },
+        { if: 'gas.down', t: ['Erdgas [gab um {gas.betrag} nach|verbilligte sich um {gas.betrag}|verlor {gas.betrag}] und <notierte> <zuletzt> bei {gas.preis}[, <rohZus>|][ – Versorger und Industrie atmen auf|].', '[Beim Erdgas|Am Gasmarkt|Für Erdgas] ging es <woche> [nach unten|abwärts|bergab] ({gas.woche}, [Schluss|zuletzt|Wochenschluss] {gas.preis})[, <rohZus>|].'] },
+        { if: 'gas.flat', t: ['Erdgas [bewegte sich nur wenig|schwankte nur leicht|veränderte sich nur leicht] <woche> ({gas.woche}) und <notierte> <zuletzt> bei {gas.preis}[, <rohZus>|].', '[Beim Erdgas|Am Gasmarkt|Für Erdgas] [blieb es <ruhig>|tat sich wenig|war es <ruhig>] <woche> ({gas.woche}, [Schluss|zuletzt|Wochenschluss] {gas.preis})[, <rohZus>|].'] },
       ],
       oelweizen: ['[?oel:<oelsatz>][?oel.f:[?60: <rohfakt@oel>]][?ow2: ][?weiz:<weizsatz>][?weiz.f:[?60: <rohfakt@weiz>]]'],
       rf_vor: [{ w: 2, t: '' }, 'Damit gilt:', 'Unterm Strich:', 'Zum Wochenschluss heißt das:', 'Ein Blick in die Kursreihe zeigt:', 'Für die Statistik:', 'Bemerkenswert:', 'Auffällig:'],
@@ -471,18 +483,18 @@ export const MAERKTE_DOKS = {
       ],
       rohZus: ['wie Händler berichten', 'so die Händler', 'meldet der Handel', 'heißt es am Terminmarkt', 'nach Angaben aus dem Handel', 'wie es auf dem Parkett heißt'],
       oelsatz: [
-        { if: 'oel.up', t: ['Rohöl [zog um {oel.woche} an|stieg um {oel.woche}|legte um {oel.woche} zu] und <notierte> <zuletzt> bei {oel.preis}[, <rohZus>|].', '[Rohöl verteuerte sich|Rohöl wurde teurer|Beim Rohöl ging es aufwärts|Am Ölmarkt zogen die Preise an] <woche> ({oel.woche}, [zuletzt|Schluss|Wochenschluss] {oel.preis})[, <rohZus>|][ – ein Thema für Raffinerien und Fluglinien| – Logistiker rechnen nach| – Chemiefirmen spüren das|].'] },
-        { if: 'oel.down', t: ['Rohöl [gab um {oel.woche} nach|fiel um {oel.woche}|verlor {oel.woche}] und <notierte> <zuletzt> bei {oel.preis}[, <rohZus>|].', '[Rohöl verbilligte sich|Rohöl wurde günstiger|Beim Rohöl ging es abwärts|Am Ölmarkt gaben die Preise nach] <woche> ({oel.woche}, [zuletzt|Schluss|Wochenschluss] {oel.preis})[, <rohZus>|][ – Fluglinien und Logistiker atmen auf| – ein Thema für Raffinerien| – Chemiefirmen spüren das|].'] },
-        { if: 'oel.flat', t: ['Rohöl [bewegte sich kaum|trat auf der Stelle|blieb fast unverändert] <woche> ({oel.woche}) und <notierte> <zuletzt> bei {oel.preis}[, <rohZus>|].', '[Beim Rohöl|Am Ölmarkt|Für Rohöl] [blieb es <ruhig>|tat sich wenig|war es <ruhig>] <woche> ({oel.woche}, [zuletzt|Schluss|Wochenschluss] {oel.preis})[, <rohZus>|].'] },
+        { if: 'oel.up', t: ['Rohöl [zog um {oel.betrag} an|stieg um {oel.betrag}|legte um {oel.betrag} zu] und <notierte> <zuletzt> bei {oel.preis}[, <rohZus>|].', '[Rohöl verteuerte sich|Rohöl wurde teurer|Beim Rohöl ging es aufwärts|Am Ölmarkt zogen die Preise an] <woche> ({oel.woche}, [zuletzt|Schluss|Wochenschluss] {oel.preis})[, <rohZus>|][ – ein Thema für Raffinerien und Fluglinien| – Logistiker rechnen nach| – Chemiefirmen spüren das|].'] },
+        { if: 'oel.down', t: ['Rohöl [gab um {oel.betrag} nach|fiel um {oel.betrag}|verlor {oel.betrag}] und <notierte> <zuletzt> bei {oel.preis}[, <rohZus>|].', '[Rohöl verbilligte sich|Rohöl wurde günstiger|Beim Rohöl ging es abwärts|Am Ölmarkt gaben die Preise nach] <woche> ({oel.woche}, [zuletzt|Schluss|Wochenschluss] {oel.preis})[, <rohZus>|][ – Fluglinien und Logistiker atmen auf| – ein Thema für Raffinerien| – Chemiefirmen spüren das|].'] },
+        { if: 'oel.flat', t: ['Rohöl [bewegte sich nur wenig|schwankte nur leicht|veränderte sich nur leicht] <woche> ({oel.woche}) und <notierte> <zuletzt> bei {oel.preis}[, <rohZus>|].', '[Beim Rohöl|Am Ölmarkt|Für Rohöl] [blieb es <ruhig>|tat sich wenig|war es <ruhig>] <woche> ({oel.woche}, [zuletzt|Schluss|Wochenschluss] {oel.preis})[, <rohZus>|].'] },
       ],
       weizsatz: [
-        { if: 'weiz.up', t: ['Weizen [zog um {weiz.woche} an|stieg um {weiz.woche}|legte um {weiz.woche} zu] [auf|und kostet nun|und steht bei] {weiz.preis} je Tonne[ <woche>|][, wie Händler berichten|; die Ernte bestimmt den Takt|, ein Thema für Mühlen und Bäcker|].', '[Weizen verteuerte sich|Weizen wurde teurer|Beim Weizen ging es aufwärts|Am Getreidemarkt zogen die Preise an] <woche>: {weiz.preis} je Tonne ({weiz.woche})[ – Mühlen und Bäcker spüren das|; die Ernte bestimmt den Takt|, wie Händler berichten|, ein Thema für Lebensmittelfirmen|].'] },
-        { if: 'weiz.down', t: ['Weizen [gab um {weiz.woche} nach|fiel um {weiz.woche}|verlor {weiz.woche}] [auf|und kostet nun|und steht bei] {weiz.preis} je Tonne[ <woche>|][, wie Händler berichten|; die Ernte bestimmt den Takt|, ein Thema für Mühlen und Bäcker|].', '[Weizen verbilligte sich|Weizen wurde günstiger|Beim Weizen ging es abwärts|Am Getreidemarkt gaben die Preise nach] <woche>: {weiz.preis} je Tonne ({weiz.woche})[ – Mühlen und Bäcker atmen auf|; die Ernte bestimmt den Takt|, wie Händler berichten|, ein Thema für Lebensmittelfirmen|].'] },
-        { if: 'weiz.flat', t: ['Weizen [bewegte sich kaum|trat auf der Stelle|blieb fast unverändert] <woche> ({weiz.woche}) und [kostet|steht bei|notiert bei] {weiz.preis} je Tonne[, wie Händler berichten|; die Ernte bestimmt den Takt|, ein ruhiger Markt|].', '[Beim Weizen|Am Getreidemarkt|Für Weizen] [blieb es <ruhig>|tat sich wenig|war es <ruhig>] <woche>: {weiz.preis} je Tonne ({weiz.woche})[, wie Händler berichten|; die Ernte bestimmt den Takt|].'] },
+        { if: 'weiz.up', t: ['Weizen [zog um {weiz.betrag} an|stieg um {weiz.betrag}|legte um {weiz.betrag} zu] [auf|und kostet nun|und steht bei] {weiz.preis} je Tonne[ <woche>|][, wie Händler berichten|; die Ernte bestimmt den Takt|, ein Thema für Mühlen und Bäcker|].', '[Weizen verteuerte sich|Weizen wurde teurer|Beim Weizen ging es aufwärts|Am Getreidemarkt zogen die Preise an] <woche>: {weiz.preis} je Tonne ({weiz.woche})[ – Mühlen und Bäcker spüren das|; die Ernte bestimmt den Takt|, wie Händler berichten|, ein Thema für Lebensmittelfirmen|].'] },
+        { if: 'weiz.down', t: ['Weizen [gab um {weiz.betrag} nach|fiel um {weiz.betrag}|verlor {weiz.betrag}] [auf|und kostet nun|und steht bei] {weiz.preis} je Tonne[ <woche>|][, wie Händler berichten|; die Ernte bestimmt den Takt|, ein Thema für Mühlen und Bäcker|].', '[Weizen verbilligte sich|Weizen wurde günstiger|Beim Weizen ging es abwärts|Am Getreidemarkt gaben die Preise nach] <woche>: {weiz.preis} je Tonne ({weiz.woche})[ – Mühlen und Bäcker atmen auf|; die Ernte bestimmt den Takt|, wie Händler berichten|, ein Thema für Lebensmittelfirmen|].'] },
+        { if: 'weiz.flat', t: ['Weizen [bewegte sich nur wenig|schwankte nur leicht|veränderte sich nur leicht] <woche> ({weiz.woche}) und [kostet|steht bei|notiert bei] {weiz.preis} je Tonne[, wie Händler berichten|; die Ernte bestimmt den Takt|, ein ruhiger Markt|].', '[Beim Weizen|Am Getreidemarkt|Für Weizen] [blieb es <ruhig>|tat sich wenig|war es <ruhig>] <woche>: {weiz.preis} je Tonne ({weiz.woche})[, wie Händler berichten|; die Ernte bestimmt den Takt|].'] },
       ],
       coinwer: ['Der WiboCoin, der als einziger Wert rund um die Uhr gehandelt wird,', 'Der WiboCoin, der auch nachts und am Wochenende handelt,', 'Der WiboCoin, für den es keinen Handelsschluss gibt,', 'Der WiboCoin als Wert ohne Börsenschluss', 'Der rund um die Uhr gehandelte WiboCoin'],
       coinsatz: [
-        '<coinwer> [?coin.up:[legte um {coin.woche} zu|stieg um {coin.woche}|zog um {coin.woche} an]][?coin.down:[gab um {coin.woche} nach|fiel um {coin.woche}|verlor {coin.woche}]][?coin.flat:[bewegte sich kaum|trat auf der Stelle|blieb fast unverändert] ({coin.woche})] und <notierte> <zuletzt> bei {coin.preis}[, <rohZus>|][ – Nacht- und Wochenendhandel inklusive|].',
+        '<coinwer> [?coin.up:[legte um {coin.betrag} zu|stieg um {coin.betrag}|zog um {coin.betrag} an]][?coin.down:[gab um {coin.betrag} nach|fiel um {coin.betrag}|verlor {coin.betrag}]][?coin.flat:[bewegte sich nur wenig|schwankte nur leicht|veränderte sich nur leicht] ({coin.woche})] und <notierte> <zuletzt> bei {coin.preis}[, <rohZus>|].',
         '[Beim WiboCoin|Im Kryptohandel|Bei der Kryptowährung WiboCoin] [ging es|lief es] [?coin.up:[nach oben|aufwärts|bergauf]][?coin.down:[nach unten|abwärts|bergab]][?coin.flat:[seitwärts|kaum voran|ruhig]]: {coin.woche} <woche>, <zuletzt> {coin.preis}[ – <rohZus>|][, auch nachts und am Wochenende|].',
       ],
     },
@@ -525,13 +537,13 @@ export const MAERKTE_DOKS = {
       nach: ['Nach Auswertung', 'Nach Prüfung', 'Nach Abgleich', 'Nach Durchsicht', 'Nach Analyse'],
       ergebnis: [
         'Die [Auswertung|Analyse|Prüfung|Durchsicht] <handelsdaten> <bestaetigt> den Verdacht[ gegen {betroffen|akk}| im Verfahren {aktenzeichen}| auf {verstoss}|]; <massstabK> <zeitpunkt>.',
-        '<nach> <handelsdaten> [hat sich der Verdacht bestätigt|steht der Verstoß fest|gibt es keinen Zweifel mehr|ist der Fall klar][ – gegen {betroffen|akk}| im Verfahren {aktenzeichen}|]; <massstabK> <zeitpunkt>.',
+        '<nach> <handelsdaten> [[hat sich der Verdacht gegen {betroffen|akk} bestätigt|steht der Verstoß fest]|[gibt es keinen Zweifel mehr|ist der Fall klar][ im Verfahren {aktenzeichen}|]]; <massstabK> <zeitpunkt>.',
         '<massstab> <zeitpunkt>: [Gemessen daran|Im Vergleich dazu|Davon ausgehend] [bestätigte sich der Verdacht|stand der Verstoß fest|war der Befund eindeutig] [nach Auswertung|nach Prüfung|nach Abgleich|nach Durchsicht] <handelsdaten>[ im Fall {betroffen|gen}| im Verfahren {aktenzeichen}|].',
       ],
       entscheidung: [
         '<behoerdeSagt>[ gegen {betroffen|akk}| im Verfahren {aktenzeichen}|]: {massnahme}; <strenger>[, <hinweisEnde>|].',
         '[Entscheidung der {behoerde}|Ergebnis im Verfahren {aktenzeichen}|Folge für {betroffen|akk}|Am Ende des Verfahrens {aktenzeichen} steht]: {massnahme} – [die Behörde weist darauf hin|die Aufsicht betont|ausdrücklich gilt|die Aufsicht stellt klar]: <strenger>[, <hinweisEnde>|].',
-        '[?bussgeld:[Als Sanktion|Zur Ahndung|Als Strafe] [verhängt|setzt|erlässt] die {behoerde} [gegen {betroffen|akk}|im Verfahren {aktenzeichen}|wegen {verstoss}]: {massnahme}][?!bussgeld:[Die {behoerde} belässt es diesmal bei einer Maßnahme|Es bleibt diesmal bei einer Maßnahme|Die Aufsicht wählt die mildere Form]: {massnahme}] – <strenger>[, <hinweisEnde>|].',
+        '[?bussgeld:[Als Sanktion|Zur Ahndung|Als Strafe] [verhängt|erlässt|beschließt] die {behoerde} [gegen {betroffen|akk}|im Verfahren {aktenzeichen}|in diesem Fall]: {massnahme}][?!bussgeld:[Die {behoerde} belässt es diesmal bei einer Maßnahme|Es bleibt diesmal bei einer Maßnahme|Die Aufsicht wählt die mildere Form]: {massnahme}] – <strenger>[, <hinweisEnde>|].',
       ],
     },
     beispiel(i) {

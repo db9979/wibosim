@@ -18,6 +18,7 @@
 import { Memory, PlayerMemory, Session, fnv, rng, stable, repeatScore, feinschliff, compile, openHash, SIMILAR } from './engine.js';
 import { textIssue } from './check.js';
 import * as de from './de.js';
+import { strichSchliff, minusSchliff, doppelpunktSchliff } from './de.js';
 import { AREAS, SHARED } from './corpus/index.js';
 import { Gedaechtnis, kontextFuer, KONTEXT_ZWECKE, stilAlts, figurById } from './kontext.js';   // Kontext (kx): Gedächtnis, Figuren, Stimmung, Lokales
 
@@ -97,6 +98,8 @@ export class OffText {
     const tune = wk ? (site, i, key) => wk.tune(site, i, key) : null;
     const st = memo ? (this.st[id] ??= { n: 0, rep: 0, sim: 0, extra: 0, fail: 0, issues: {}, at: 0 }) : null;
     const [min, max] = def.len ?? [0, 0];
+    // Lektorat (check.js leseIssue, de.js strichSchliff): Gebiet oder Zweck schaltet es mit `lesen: true` ein
+    const lesen = !!(def.lesen ?? area.lesen);
     const tries = Math.max(1, ctx.tries ?? def.tries ?? TRIES);
     const pid0 = ctx.player ?? ctx.spieler;   // Spieler-Id (beide Namen sind gleichwertig)
     const pid = memo && pid0 != null && pid0 !== '' ? String(pid0) : null;
@@ -120,13 +123,14 @@ export class OffText {
         const lp = wk?.anhang?.(id, def) ?? 0;   // Wahrscheinlichkeit in Prozent (0 = kein Anhang)
         if (lp > 0) raw = `${raw} ${s.seq(compile(`[?${Math.min(100, Math.round(lp))}:<lernbar>]`, `${id}/+lernbar`))}`;
         out = { text: feinschliff(raw) };
+        if (lesen) out.text = strichSchliff(doppelpunktSchliff(minusSchliff(out.text)));   // Lektorat (de.js): Minus, ein Doppelpunkt je Satz, ein Gedankenstrich je Satzteil
         if (def.rules?.titel) out.title = feinschliff(s.rule('titel'));
         for (const f of def.felder ?? []) out[f] = feinschliff(s.rule(f));
       } catch (e) {
         if (st) note(st, `Regelfehler: ${String(e.message).slice(0, 80)}`);
         continue;
       }
-      const chk = { min, max, forbid: def.check?.forbid, noDigits: def.check?.noDigits, real: def.check?.real, allow: def.check?.allow,
+      const chk = { lesen, min, max, forbid: def.check?.forbid, noDigits: def.check?.noDigits, real: def.check?.real, allow: def.check?.allow,
         facts: def.check?.facts === false ? null : def.check?.facts ? `${def.check.facts(data, s.v)} ${zahlenAus(s.v.fakten)} ${s.derived.join(' ')}` : null };
       let issue = textIssue(out.text, chk);
       if (!issue && out.title != null) issue = textIssue(out.title, { forbid: chk.forbid, real: chk.real, allow: chk.allow, max: def.titleMax ?? 160 });

@@ -29,7 +29,7 @@ export const FR = {
     'Interessant wäre als Nächstes,', 'Lohnend ist ein kurzer Check,', 'Frag dich beim nächsten Blick ins Depot,', 'Behalte im Auge,',
   ],
   wann: ['', '', '', ' – am besten noch heute', ' – in Ruhe und ohne Druck', ', sobald du wieder ins Depot schaust', ' – ein Blick genügt meist', ' – gern vor dem nächsten Handelstag', ', bevor du die nächste Order aufgibst', ' – das dauert nur eine Minute', ', ganz ohne Eile', ' – bei der nächsten Gelegenheit'],
-  schritt: [{ t: '<pruefe> <pT><wann>.', w: 2 }, '<pT> – [das wäre|das ist|so lautet] [mein Vorschlag zum Nachsehen|ein guter nächster Prüfpunkt|ein lohnender Blick|eine Frage für deine Liste|der nächste Schritt][ für die nächsten Tage| für heute| vor der nächsten Order|].'],
+  schritt: [{ t: '<pruefe> <pT><wann>.', w: 2 }, '<pT> – [[das wäre|das ist] [ein guter nächster Prüfpunkt|ein lohnender Blick|der nächste Schritt|eine offene Frage]|[das wäre|das ist|so lautet] mein Vorschlag zum Nachsehen|[das wäre|das ist] ein Punkt zum Nachsehen][ für die nächsten Tage| für heute| vor der nächsten Order| bei nächster Gelegenheit| für die kommende Woche|].'],
   hilfe: [
     '[Die Regeln dahinter|Wie das grundsätzlich funktioniert|Die allgemeine Erklärung|Begriffe und Regeln dazu|Das Grundsätzliche zu „{stichwort}“] [erklärt dir|beschreibt dir|zeigt dir] der Hilfe-Chat [ausführlicher|genauer|Schritt für Schritt|mit Beispielen|im Detail][ – frag dort einfach nach „{stichwort}“|; dort hilft das Stichwort „{stichwort}“|].',
     '[Für die reine Regelfrage|Für die allgemeine Regel|Für Begriffe und Regeln|Für die Theorie dahinter] ist der Hilfe-Chat [die bessere Adresse|der richtige Ort|zuständig|die erste Wahl][ – er erklärt „{stichwort}“ [mit Handbuch und Glossar|samt Beispiel|ausführlich|in wenigen Sätzen]|: [dort steht|dort findest du|dort gibt es] „{stichwort}“ [mit allen Regeln|ausführlich|samt Beispiel|aus Handbuch und Glossar]].',
@@ -38,10 +38,15 @@ export const FR = {
   tail: ['<schritt>[?regelfrage: <hilfe>]'],
   vor: ['Übrigens: ', 'Zur Einordnung: ', 'Wichtig dabei: ', 'Nebenbei bemerkt: ', 'Gut zu wissen: ', 'Ergänzend: ', 'Hintergrund: ', 'Kurz erklärt: ', 'Für den Überblick: ', 'Zum Verständnis: ', 'Am Rande: ', 'Noch ein Punkt: ', 'Dazu passend: ', 'Außerdem gilt: ',
     'Nicht vergessen: ', 'Ein Detail dazu: ', 'Fürs Gesamtbild: ', 'Ein zweiter Punkt: ', 'Auch das zählt: ', 'Wissenswert: '],
-  nachF: [', Stand jetzt', ' – Stand heute', ', nach aktuellem Stand', ', laut Depotübersicht', ', so der Stand im Spiel', ' – so zeigt es dein Depot', ', wie die Depotansicht zeigt', ' – frisch aus deinem Depot', ', gerechnet mit aktuellen Kursen', ' – so weit die Zahlen',
-    ' – nachgerechnet mit deinen Daten', ', wie dein Konto es ausweist', ' – so steht es in deiner Übersicht', ', Zahlen von eben'],
-  nachM: [' – so regelt es das Spiel', ' – das gilt für alle Spieler gleich', ' – eine feste Spielregel', ', und zwar in jedem Depot', ' – ganz unabhängig von deinem Depot', ', so steht es auch im Handbuch', ' – das Handbuch erklärt es genauer', ' – ohne Ausnahme im Spiel', ', so ist es im Spiel eingebaut', ' – egal, wie groß das Depot ist',
-    ' – für Anfänger wie Profis', ', so funktioniert der Markt hier', ' – daran ändert sich nichts', ', das ist die Mechanik dahinter'],
+  // Nachsätze: Komma-Fassungen (nachFk/nachMk) für Sätze, die schon einen Gedankenstrich tragen; Daten-Nachsätze
+  // (nachF) nur an Sätzen mit eigenen Zahlen, Regel-Nachsätze (nachM) nur solche, die etwas über die Regel aussagen
+  nachF: ['<nachFk>', '<nachFk>', ' – Stand heute', ' – so zeigt es dein Depot', ' – frisch aus deinem Depot', ' – nachgerechnet mit deinen Daten', ' – so steht es in deiner Übersicht', ' – Zahlen aus deinem Konto', ' – so sieht es gerade aus', ' – gerechnet für dein Depot'],
+  nachFk: [', Stand jetzt', ', nach aktuellem Stand', ', laut Depotübersicht', ', so der Stand im Spiel', ', wie die Depotansicht zeigt', ', wie dein Konto es ausweist', ', gemessen an deinen eigenen Zahlen', ', so wie es gerade aussieht', ', ausgerechnet für dein Depot', ', mit den Zahlen von heute'],
+  nachM: ['<nachMk>', '<nachMk>', ' – so regelt es das Spiel', ' – das gilt für alle Spieler gleich', ' – das Handbuch erklärt es genauer', ' – so steht es in den Regeln', ' – eine feste Spielregel', ' – ohne Ausnahme'],
+  // allgemeine Ratschläge ohne eigene Zahlen und ohne Spielregel: Nachsätze, die für jeden solchen Rat stimmen
+  nachA: ['<nachAk>', '<nachAk>', ' – für Anfänger wie Profis', ' – egal, wie groß das Depot ist', ' – auch das gehört zum Handwerk', ' – das lohnt sich zu wissen', ' – ein Punkt, den viele übersehen', ' – gerade am Anfang'],
+  nachAk: [', ganz gleich, wie groß das Depot ist', ', für Anfänger wie für Profis', ', und das in jedem Depot', ', gerade im Spiel', ', das lohnt sich zu merken', ', auch wenn es schlicht klingt', ', das gilt für jedes Depot', ', so einfach das klingt', ', das zeigt jede Saison aufs Neue'],
+  nachMk: [', so steht es auch im Handbuch', ', so ist es im Spiel eingebaut', ', das gilt für alle Spieler gleich', ', so legen es die Spielregeln fest', ', so steht es in den Spielregeln', ', das ist fest eingebaut', ', und zwar für jedes Depot'],
 };
 
 /** Satzregeln (Namen sX…) mit Auftakt-Wörtern und Nachsätzen anreichern: mehr Fassungen je Satz, gleiche Aussage */
@@ -51,7 +56,12 @@ export function schmuck(rules, erste) {
   const wrap = (t, name) => {
     if (typeof t !== 'string') return t?.t ? { ...t, t: Array.isArray(t.t) ? t.t.map((x) => wrap(x, name)) : wrap(t.t, name) } : t;
     let x = t;
-    if (!x.includes('<stand>') && /\.$/.test(x)) x = `${x.slice(0, -1)}[?45:<${MECH.test(name) ? 'nachM' : 'nachF'}>].`;
+    const mech = MECH.test(name);
+    // Daten-Nachsatz nur, wenn der Satz eigene Zahlen nennt, sonst ein allgemeiner; Komma-Fassung, wenn schon ein Gedankenstrich drinsteht
+    if (!x.includes('<stand>') && /\.$/.test(x)) {
+      const art = mech ? 'nachM' : /\{/.test(x) ? 'nachF' : 'nachA';
+      x = `${x.slice(0, -1)}[?45:<${art}${/ – /.test(x) ? 'k' : ''}>].`;
+    }
     if (!erste.includes(name) && !/[\]}]:|: /.test(x.slice(0, 70))) x = `[?40:<vor>]${x}`;
     return x;
   };
@@ -91,7 +101,7 @@ const THEMA = [
     vars: (d) => ({ hat: d.condN > 0, ohne: !!d.ohneT, gedeckt: !d.leer && !d.ohneT }),
     rules: {
       anfT: ['Zu deinen Stopps:', 'Stopps in deinem Depot:', 'Zum Thema Absicherung:', 'Deine Schutzorders im Überblick:', 'Was deine Stopps angeht:', 'Beim Thema Stop-Loss:', 'Zur Absicherung deiner Positionen:', 'Stop-Loss und Trailing-Stop bei dir:'],
-      text: ['<auftakt> [?hat:<sHat>][?!hat:<sKein>] [~[?ohne:<sOhne>][?gedeckt:<sGedeckt>]|[?letzter:<sLetzter>]|<mech>] <tail>'],
+      text: ['<auftakt> [?hat:<sHat>][?!hat:<sKein>] [~[?ohne:<sOhne>][?gedeckt: <sGedeckt>]|[?letzter:<sLetzter>]|<mech>] <tail>'],
       sHat: [
         '[Du hast|Bei dir liegen|Hinterlegt sind bei dir|Im System stehen für dich] {condT}<stand>: {stopsT}.',
         '[Im Hintergrund {condN|num:wacht:wachen}|Aktiv {condN|num:ist:sind}|Bereit {condN|num:liegt:liegen}] [bei dir|in deinem Depot|für dich] {condT}: {stopsT}[ – mehr nicht|, mehr sind es nicht|].',
@@ -183,7 +193,7 @@ const THEMA = [
       sKo: ['[Achtung|Wichtig|Kritisch]: Bei {koT} ist die Knock-out-Schwelle [nah|nicht mehr weit|in Reichweite][ – wird sie berührt, verfällt der Turbo fast wertlos|; ein Berühren beendet den Turbo sofort|].'],
       sLauf: ['[Bald laufen aus|Kurz vor dem Laufzeitende stehen|In wenigen Handelstagen enden]: {laufT}[ – Optionsscheine verlieren zum Ende hin immer schneller an Zeitwert|; der Zeitwert schmilzt zum Schluss besonders schnell|].'],
       sAllg: [
-        '[Hebel heißt|Hebel bedeutet|Das Prinzip ist|Der Kern des Hebels ist] [im Spiel|bei diesen Papieren|ganz einfach|im Grunde]: [Kleine Bewegungen des Basiswerts|Schon kleine Kursschritte|Wenige Prozent im Basiswert|Jede Bewegung der Aktie dahinter] wirken [vervielfacht|um den Hebel verstärkt|um ein Vielfaches stärker] – [in beide Richtungen|nach oben wie nach unten|bei Gewinn wie Verlust|ob es gut oder schlecht läuft].',
+        '[Hebel heißt|Hebel bedeutet|Das Prinzip ist|Der Kern des Hebels ist] [im Spiel|bei diesen Papieren|ganz einfach|im Grunde]: [[Kleine Bewegungen des Basiswerts|Schon kleine Kursschritte|Wenige Prozent im Basiswert] wirken|Jede Bewegung der Aktie dahinter wirkt] [vervielfacht|um den Hebel verstärkt|um ein Vielfaches stärker] – [in beide Richtungen|nach oben wie nach unten|bei Gewinn wie Verlust|ob es gut oder schlecht läuft].',
         '[Viele Spieler|Manche Spieler|Erfahrene Spieler] [begrenzen|halten] Hebelprodukte [auf einen kleinen Teil des Depots|klein im Verhältnis zum Depot|bei einem kleinen Anteil][ – oft {quoteT}|, etwa {quoteT}|].',
       ],
       pT: [
@@ -455,7 +465,7 @@ const THEMA = [
     vars: (d) => ({ hatEtf: !!d.etfT, hatClan: !!d.clan, nichts: !d.etfT && !d.clan }),
     rules: {
       anfT: ['Zu deinen Fonds:', 'ETF und Fonds bei dir:', 'Beim Thema Indexfonds:', 'Was deine Fondsanteile angeht:', 'Fonds in deinem Depot:', 'Zu ETF und Clanfonds:', 'Mit Blick auf deine Fonds:', 'Deine Fonds auf einen Blick:'],
-      text: ['<auftakt> [?hatEtf:<sEtf>][?hatClan:<sClan>][?nichts:<sNichts>] [~<sMech>|[?hatEtf:<sKosten>]] <tail>'],
+      text: ['<auftakt> [?hatEtf:<sEtf>][?hatClan: <sClan>][?nichts: <sNichts>] [~<sMech>|[?hatEtf:<sKosten>]] <tail>'],
       sEtf: [
         '[An Indexfonds hältst du|Als ETF liegen bei dir|In ETF steckst du mit] {etfT}<stand>.',
         '{etfT}: [Das sind|So heißen|Hier stehen] deine [ETF-Positionen|Indexfonds|Fondsanteile an der Börse][ – zusammen {etfAnteilT} deines Depots|, gemeinsam {etfAnteilT} vom Depotwert|].',
@@ -467,7 +477,7 @@ const THEMA = [
         '[Der Börsenkurs eines ETF|Der Preis eines Fondsanteils|Der Kurs am Markt] [kann leicht vom inneren Wert (NAV) abweichen|weicht manchmal etwas vom Anteilswert ab|liegt mal über, mal unter dem inneren Wert][ – Aufschlag oder Abschlag zeigt die Produktseite|; die Produktseite nennt den Unterschied|].',
         '[Dividenden der enthaltenen Aktien|Die Ausschüttungen der Fondswerte|Erträge der Aktien im ETF] [sammelt der Fonds|landen erst im Fonds] und [schüttet sie|zahlt sie] [gebündelt|zu festen Terminen|später] aus[ – auch dafür gibt es einen Ex-Tag|; der Termin steht auf der Produktseite|].',
       ],
-      sKosten: ['[Die Kostenquote|Die TER|Die jährliche Kostenquote] [deines größten ETF|von {etf1}] [liegt bei|beträgt|steht bei] {terT} im Jahr[ – sie stecken im Kurs, nicht in einer eigenen Buchung|; sie werden laufend im Anteilswert verrechnet|].'],
+      sKosten: ['[Die Kostenquote|Die TER|Die jährliche Kostenquote] [deines größten ETF|von {etf1}] [liegt bei|beträgt|steht bei] {terT} im Jahr[ – sie steckt im Kurs, nicht in einer eigenen Buchung|; sie wird laufend im Anteilswert verrechnet|].'],
       pT: [
         { if: 'hatEtf', t: ['wie stark {etf1} gerade vom inneren Wert abweicht', 'welche Firmen in {etf1} am schwersten wiegen', 'ob deine Einzelwerte sich mit dem Inhalt von {etf1} überschneiden'] },
         { if: 'hatClan', t: ['wie sich der Anteilswert des Clanfonds von {clan.name} zuletzt entwickelt hat', 'wie der Clanfonds von {clan.name} gerade verteilt ist'] },
@@ -546,7 +556,7 @@ const THEMA = [
     },
     beispiel(d) {
       const h = d.r() < 0.6; const on = d.r() < 0.8;
-      return { pos: h ? { name: 'WiboCoin', wertT: eur(d.int(200, 20000)), anteilT: `${d.int(1, 20)} %` } : null, on, pctT: `${d.int(10, 25)} %`, capT: eur(d.int(5000, 60000)), heldT: eur(d.int(0, 20000)), roomT: eur(d.int(0, 40000)), coinT: d.r() < 0.6 ? sp(d.num(-9, 9)) : null };
+      return { pos: h ? { name: 'WiboCoin', wertT: eur(d.int(200, 20000)), anteilT: `${d.int(1, 20)} %` } : null, on, pctT: `${d.int(10, 25)} %`, ...(() => { const cap = d.int(5000, 60000), held = h ? d.int(0, cap) : 0; return { capT: eur(cap), heldT: eur(held), roomT: eur(cap - held) }; })(), coinT: d.r() < 0.6 ? sp(d.num(-9, 9)) : null };
     },
   }),
 
@@ -566,7 +576,7 @@ const THEMA = [
         '[Der Abendhandel ist|Auf diesem Server ist der Abendhandel|In den Einstellungen des Spiels ist der Abendhandel|Für dich ist der Abendhandel] [derzeit |gerade |]{abendT}[, der Wochenendhandel {wochenendeT}|; am Wochenende ist der Handel {wochenendeT}| und der Wochenendhandel {wochenendeT}][ – so hat es die Spielleitung eingestellt|; das legt die Spielleitung fest|].',
       ],
       sOffen: [
-        '[Offen sind bei dir|Im Buch liegen von dir|Auf Ausführung warten bei dir|Noch nicht erledigt sind bei dir] [gerade |derzeit |]{offenT}[ – sie handeln erst, wenn wieder ein Markt läuft| – ohne laufende Sitzung warten sie auf die nächste|; ausgeführt wird erst bei passendem Gegenüber|].',
+        '[Bei dir stehen|Im Buch liegen von dir|Auf Ausführung warten bei dir|Noch nicht erledigt sind bei dir] [gerade |derzeit |]{offenT}[ – sie handeln erst, wenn wieder ein Markt läuft| – ohne laufende Sitzung warten sie auf die nächste|; ausgeführt wird erst bei passendem Gegenüber|].',
         '{offenT} [liegen von dir im Buch|warten bei dir auf Ausführung|stehen bei dir noch aus][ – [abends|am Wochenende|außerhalb der Hauptsitzung] [handelt dafür der Market Maker|kann es anders laufen als tagsüber|gelten breitere Spannen]|].',
       ],
       sAllDay: [
@@ -602,7 +612,7 @@ const THEMA = [
         'Battle gegen {aktiv.gegner}: [{aktiv.ichT} für dich, {aktiv.erT} für die Gegenseite|du stehst bei {aktiv.ichT}, {aktiv.gegner} bei {aktiv.erT}][?vorn:[, also vorn|; das reicht im Moment|]][?!vorn:[, also hinten|; da fehlt noch etwas|]].',
       ],
       sKein: ['[Ein Battle läuft bei dir gerade nicht|Im Moment hast du kein laufendes Duell|Derzeit trittst du gegen niemanden an]<stand>[ – Herausforderungen startest du im Bereich „Battles“| – eine Partie lässt sich jederzeit starten|].'],
-      sBilanz: ['[Deine Bilanz|Deine Battle-Bilanz|Dein Duell-Konto|Deine Bilanz in Duellen] [steht bei|lautet|kommt auf|zeigt] [bisher |insgesamt |]{siegeT} Siege, {niederlagenT} Niederlagen und {remisT} Unentschieden[ – Rendite entscheidet, nicht die Depotgröße|; es zählt die Rendite, nicht der Betrag|].'],
+      sBilanz: ['[Deine Bilanz|Deine Battle-Bilanz|Dein Duell-Konto|Deine Bilanz in Duellen] [umfasst|lautet|kommt auf|zeigt] [bisher |insgesamt |]{siegeT} {siegeT|num:Sieg:Siege}, {niederlagenT} {niederlagenT|num:Niederlage:Niederlagen} und {remisT} Unentschieden[ – Rendite entscheidet, nicht die Depotgröße|; es zählt die Rendite, nicht der Betrag|].'],
       sElo: [
         '[Deine Elo-Zahl|Dein Elo-Wert|Deine Spielstärke nach Elo|Deine Wertungszahl für Duelle] [liegt bei|beträgt|steht bei] {eloT}[ – Siege gegen Stärkere bringen mehr|; ein Sieg gegen höhere Elo zählt mehr| – Niederlagen gegen Schwächere kosten mehr|; gegen Gleichstarke geht es um wenige Punkte|]<stand>.',
         '[Mit|Bei] {eloT} Elo [triffst du in der Arena meist auf|bekommst du Gegner|landest du bei Gegnern] [ähnlicher Stärke|deiner Klasse|auf Augenhöhe][ – die Warteschlange sucht passende Gegner| – so bleiben Duelle spannend|].',
@@ -642,7 +652,7 @@ const THEMA = [
       sOhne: ['[Einen Rang hast du noch nicht|In der Rangliste tauchst du noch nicht auf|Gewertet wirst du noch nicht]<stand>[ – dafür fehlen noch Trades|; erst ab einer Mindestzahl Trades zählst du|].'],
       sFehlt: ['[Für die Wertung brauchst du|Gewertet wirst du ab|Die Rangliste verlangt] {minT} Trades; [du hast|bei dir stehen|bisher sind es] {tradesT}[, es fehlen also {fehltT}| – noch {fehltT}|].'],
       sScore: [
-        '[Deine Wertungsrendite|Für die Rangliste zählt bei dir|Gewertet wird bei dir|In die Wertung geht bei dir] [eine Rendite von |][genau |]{scoreT}[ ein|][?abzugT: – [darin steckt ein Abzug von|abzüglich|nach einem Risikoabzug von] {abzugT} für [starke Schwankungen|große Ausschläge|ein unruhiges Depot]][?!abzugT:[, ohne Abzug für Schwankungen| – Schwankungen kosten dich nichts|; ein Risikoabzug fällt nicht an|]].',
+        '[Deine Wertungsrendite [liegt bei|beträgt] [genau |]{scoreT}|Für die Rangliste zählt bei dir [eine Rendite von |][genau |]{scoreT}|Gewertet wird bei dir eine Rendite von [genau |]{scoreT}|In die Wertung geht bei dir [eine Rendite von |][genau |]{scoreT} ein][?abzugT: – [darin steckt ein Abzug von|abzüglich|nach einem Risikoabzug von] {abzugT} für [starke Schwankungen|große Ausschläge|ein unruhiges Depot]][?!abzugT:[, ohne Abzug für Schwankungen| – Schwankungen kosten dich nichts|; ein Risikoabzug fällt nicht an|]].',
         '[Mit|Bei] {scoreT} Wertungsrendite [rechnet die Rangliste|wirst du geführt|stehst du in der Tabelle][?abzugT:[, nach {abzugT} Abzug für Schwankungen| – {abzugT} gingen für Schwankungen ab]][?!abzugT:[, ohne Risikoabzug|, ganz ohne Abzug|]].',
       ],
       sLiga: ['[In deiner Liga|In der Liga|Ligatechnisch] [spielst du in|stehst du in|gehörst du zu] {liga}[ – oben winkt der Aufstieg, unten droht der Abstieg|; am Saisonende entscheidet die Tabelle über Auf- und Abstieg|].'],
@@ -674,7 +684,7 @@ const THEMA = [
       anfT: ['Zu deinen Orders:', 'Offene Orders bei dir:', 'Beim Thema Ordertypen:', 'Was deine Aufträge angeht:', 'Limit und Market bei dir:', 'Zum Orderbuch und deinen Aufträgen:', 'Mit Blick auf deine Orders:', 'Deine Aufträge auf einen Blick:'],
       text: ['<auftakt> [?hat:<sHat>][?!hat:<sKein>] [~<sTypen>|[?condN:<sCond>]|<sKosten>] <tail>'],
       sHat: [
-        '[Offen sind bei dir|Im Orderbuch liegen von dir|Auf Ausführung warten bei dir] {offenT}<stand>.',
+        '[Bei dir stehen|Im Orderbuch liegen von dir|Auf Ausführung warten bei dir] {offenT}<stand>.',
         '{offenT}: [So viel|Das|Dies] [liegt gerade von dir im Buch|wartet bei dir auf Ausführung|ist bei dir noch offen][ – Limit-Orders ruhen, bis ein Gegenüber den Preis annimmt|; eine Limit-Order wartet auf ihren Preis|].',
       ],
       sKein: ['[Offene Orders hast du gerade keine|Im Orderbuch liegt von dir nichts|Es wartet bei dir kein Auftrag auf Ausführung]<stand>[ – alles, was du aufgegeben hast, ist erledigt|; deine Aufträge sind ausgeführt oder gelöscht|].'],

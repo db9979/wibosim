@@ -424,7 +424,7 @@ export function firma(name) {
 // ---------------------------------------------------------------- Satzbau
 /** erster Buchstabe groß */
 /** großer Anfangsbuchstabe nur, wenn der Text mit einem Wort beginnt (nicht „3,2 % mehr Lohn“ → „3,2 % Mehr“) */
-const capAnfang = (t) => { const i = t.search(/[\p{L}\p{N}]/u); return i < 0 || /\p{N}/u.test(t.charAt(i)) ? t : t.slice(0, i) + t.charAt(i).toUpperCase() + t.slice(i + 1); };
+const capAnfang = (t) => { const i = t.search(/[\p{L}\p{N}]/u); return i < 0 || /\p{N}/u.test(t.charAt(i)) || /\p{Lu}/u.test(t.charAt(i + 1)) ? t : t.slice(0, i) + t.charAt(i).toUpperCase() + t.slice(i + 1); };
 export const cap = (s) => { const t = String(s ?? ''); const i = t.search(/\p{L}/u); return i < 0 ? t : t.slice(0, i) + t.charAt(i).toUpperCase() + t.slice(i + 1); };
 /** erster Buchstabe klein (zum Einbetten eines Satzanfangs) – Eigennamen bleiben, wenn sie im Bestand als Name markiert sind */
 export const lc1 = (s) => { const t = String(s ?? ''); return t.charAt(0).toLowerCase() + t.slice(1); };
@@ -451,6 +451,7 @@ export function feinschliff(s) {
     t = t.replace(/([.!?]“?\s+)(„?)(\p{Ll})/gu, (m, a, q, ch, off, all) => {
       const before = all.slice(0, off + 1);
       if (ABBR.test(before.trimEnd().replace(/“$/, ''))) return m;
+      if (/\p{Lu}/u.test(all.charAt(off + m.length))) return m;   // Markennamen mit Binnenmajuskel („iPhone“) bleiben
       return `${a}${q}${ch.toUpperCase()}`;
     });
     // nach einem Doppelpunkt mit wörtlicher Rede beginnt das Zitat groß
@@ -485,7 +486,7 @@ export const FILTERS = {
   ohne: (v, c = 'nom') => (v && typeof v === 'object' ? v.ohne?.[c] ?? v.kern : String(v ?? '')),
   /** Numerus: {gruppe|num:ist:sind} – nach v.pl oder (Zahl) nach v === 1 */
   num: (v, ein, mehr) => {
-    const pl = v && typeof v === 'object' ? !!v.pl : Array.isArray(v) ? v.length !== 1 : Math.abs(Number(v)) !== 1;
+    const pl = Array.isArray(v) ? v.length !== 1 : v && typeof v === 'object' ? !!v.pl : Math.abs(Number(v)) !== 1;   // Liste vor Objekt prüfen (Listen sind auch Objekte)
     return pl ? mehr : ein;
   },
   /** Pronomen zum Nomen: er / sie / es / sie */
@@ -504,3 +505,86 @@ export const FILTERS = {
    * {n|ordnung} „dritten“ */
   anteil: (v) => anteilWort(v), faktor: (v, was) => faktorWort(v, was), rund: (v, e) => ungefaehr(v, e), ordnung,
 };
+
+// ---------------------------------------------------------------- Lektorat: ein Gedankenstrich je Satzteil
+const BINDE = /^(?:und|aber|doch|oder|denn|sondern|jedoch)(?![\p{L}])/u;
+const WFRAGE = /^(?:Wann|Wie|Was|Welche[nrs]?|Wo|Ob|Warum|Weshalb|Wer|Wieso|Inwieweit)(?![\p{L}])/u;
+const AUFNAHME = /^(?:das|so|da|dann)(?![\p{L}])/u;
+/**
+ * Mehrere Gedankenstriche in einem Satzteil („Klimaschutz ja – aber mit Augenmaß – das ist unsere Linie“) entstehen,
+ * wenn Bausteine einen Nachsatz mit Strich anhängen. Der erste Strich bleibt, jeder weitere wird ersetzt:
+ * kurzer Nachsatz (bis 3 Wörter) oder Anschluss mit „und/aber …“ → Komma; nach einem w-Satz als Satzanfang mit
+ * Wiederaufnahme („Wann du verkaufst – früh oder spät –, das …“) → schließender Strich mit Komma; sonst → Semikolon.
+ * Wörtliche Rede („…“) ist ein eigener Satzteil; ein schließender Strich vor Komma („– 72 Punkte –, während“) zählt nicht.
+ */
+export function strichSchliff(text) {
+  const teil = (seg) => {
+    let n = 0;
+    const kopf = seg.trimStart();
+    return seg.replace(/\s–(?!,)\s(?=(\S[^–]*))/g, (m, rest) => {
+      if (++n === 1) return m;
+      const r = rest.replace(/[.!?:;].*$/s, '').trim();
+      const woerter = r.split(/\s+/).filter(Boolean).length;
+      if (AUFNAHME.test(r) && WFRAGE.test(kopf)) return ' –, ';
+      if (woerter <= 3 || BINDE.test(r)) return ', ';
+      return '; ';
+    });
+  };
+  return String(text ?? '').split(/\n/).map((p) => {
+    // Zitate herauslösen und einzeln behandeln, den Rest an Satzzeichen in Satzteile trennen
+    const zit = [];
+    const ohne = p.replace(/„[^“]*“/g, (z) => { zit.push(z); return `\u0000${zit.length - 1}\u0000`; });
+    const glatt = ohne.split(/(?<=[.!?:;])(?=\s)/).map(teil).join('');
+    return glatt.replace(/\u0000(\d+)\u0000/g, (m, i) => `„${zit[+i].slice(1, -1).split(/(?<=[.!?:;])(?=\s)/).map(teil).join('')}“`);
+  }).join('\n');
+}
+
+/** neutrale Fassungen für Ämter mit Schrägstrich, wenn das Geschlecht der Figur unbekannt ist */
+const AMT_NEUTRAL = { Spitzenkandidat: 'Spitzenkraft', Regierungschef: 'Regierungsspitze', Minister: 'Kabinettsmitglied', Regierungssprecher: 'Stimme der Regierung', Sprecher: 'Stimme' };
+/**
+ * Schrägstrich-Formen („Spitzenkandidat/in der GA“) nach dem Geschlecht der Figur auflösen: w true → „Spitzenkandidatin“,
+ * false → „Spitzenkandidat“, null → neutrale Fassung („Spitzenkraft“), sonst die männliche Grundform ohne Schrägstrich.
+ */
+export function amtForm(text, w = null) {
+  return String(text ?? '').replace(/(\p{L}+)\/-?in(?:nen)?(?![\p{L}])/gu, (m, grund) => {
+    if (w === true) return `${grund}in`;
+    if (w === false) return grund;
+    return AMT_NEUTRAL[grund] ?? grund;
+  });
+}
+
+/**
+ * Minuszeichen vor Zahlen: Bindestrich („Wachstum von -1,4 %“) wird zum typografischen Minus („−1,4 %“). Nur am
+ * Wortanfang, damit Aktenzeichen und Spannen („WBF-2025-843“, „3-4“) bleiben.
+ */
+export function minusSchliff(text) {
+  return String(text ?? '').replace(/(^|[\s(„:;,/])-(?=\d)/g, '$1−');
+}
+
+/** Wörter, die nach einem Gedankenstrich klein beginnen (Artikel, Pronomen, Präpositionen, Adverbien, Bindewörter) */
+const KLEIN_NACH_STRICH = new Set(('so der die das den dem des ein eine einen einem einer jede jeder jedes jeden in im ins mit bei beim für auf an am '
+  + 'von vom zu zum zur du dein deine deinen deinem deiner er sie es wir ihr man wer was wie wo dann damit dort da hier nur auch noch schon '
+  + 'dabei dazu also aber und oder doch denn mehr weniger ganz genau gerade jetzt heute sonst danach davon darin daran dies diese dieser '
+  + 'dieses ab aus nach über unter vor ohne gegen bis seit um ob wenn weil als bisher derzeit aktuell erst zuerst kein keine keinen').split(' '));
+
+/**
+ * Höchstens ein Doppelpunkt je Satz (Zitate ausgenommen): Jeder weitere wird zum Gedankenstrich, ein folgendes
+ * Funktionswort beginnt klein („Zu deinen Hebelprodukten: 2 Scheine: So viel …“ → „… 2 Scheine – so viel …“).
+ * Läuft vor strichSchliff, das dann überzählige Gedankenstriche auflöst.
+ */
+export function doppelpunktSchliff(text) {
+  const satz = (s) => {
+    let n = 0;
+    return s.replace(/:\s+([^\s:]+)/g, (m, w) => {
+      if (++n === 1) return m;
+      const klein = KLEIN_NACH_STRICH.has(w.toLowerCase()) ? w.charAt(0).toLowerCase() + w.slice(1) : w;
+      return ` – ${klein}`;
+    });
+  };
+  return String(text ?? '').split(/\n/).map((p) => {
+    const zit = [];
+    const ohne = p.replace(/„[^“]*“/g, (z) => { zit.push(z); return `\u0000${zit.length - 1}\u0000`; });
+    const glatt = ohne.split(/(?<=[.!?])(?=\s)/).map(satz).join('');
+    return glatt.replace(/\u0000(\d+)\u0000/g, (m, i) => zit[+i]);
+  }).join('\n');
+}

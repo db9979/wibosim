@@ -7,6 +7,7 @@ import { dice, wochenFakten, TITEL } from './beispiele.js';
 import { reiheBeispiel } from '../gemeinsam/index.js';
 import { NPC_PARTIES, SECTORS } from '../../../world.js';
 import { mitKontext } from '../../kontext.js';   // Kontext kx: Wetter, Kalender, Lokales (Stimmen, Sprüche, Regionalzeitungen)
+import { parteiNomen } from './parteien.js';
 
 /** Gruppe mit wechselnder Wendung (erste Wendung = Grundform, gewichtet) */
 export function gruppeVar(h, id, key) {
@@ -89,13 +90,16 @@ export const VOLK = {
       wv: ['zur Vorwoche', 'gegenüber der Vorwoche', 'im Wochenvergleich', 'binnen einer Woche', 'seit der letzten Auswertung'],
       chg_best: [{ if: 'best.veraendert', t: ' ({best.chg|signed:0} <wv>)' }, { if: '!best.veraendert', t: [' (wie in der Vorwoche)', ' (unverändert zur Vorwoche)', ' (ohne Veränderung)'] }],
       chg_worst: [{ if: 'worst.veraendert', t: ' ({worst.chg|signed:0} <wv>)' }, { if: '!worst.veraendert', t: [' (wie in der Vorwoche)', ' (keine Veränderung zur Vorwoche)', ' (stabil)'] }],
+      // dieselbe Angabe ohne Klammer – für Stellen, die schon in Klammern stehen (keine Klammer in der Klammer)
+      chg_best_k: [{ if: 'best.veraendert', t: ', {best.chg|signed:0} <wv>' }, { if: '!best.veraendert', t: [', wie in der Vorwoche', ', unverändert'] }],
+      chg_worst_k: [{ if: 'worst.veraendert', t: ', {worst.chg|signed:0} <wv>' }, { if: '!worst.veraendert', t: [', wie in der Vorwoche', ', stabil'] }],
       derzeit: ['derzeit', 'aktuell', 'in dieser Woche', 'im Moment', 'zurzeit'],
       einstieg: [
         'Am zufriedensten [sind|zeigen sich] <derzeit> {best.g|nom} mit {best.stimmung} von 100 Punkten<chg_best>, am unzufriedensten {worst.g|nom} mit {worst.stimmung} Punkten<chg_worst>.',
         '[Die Auswertung dieser Woche|Der neue Stimmungsbericht|Die Wochenbilanz der Stimmung|Die jüngste Erhebung] zeigt [ein klares Gefälle|deutliche Unterschiede|ein gemischtes Bild|eine breite Spanne]: [Vorn|Ganz oben|An der Spitze] {best.g|num:liegt:liegen} {best.g|nom} mit {best.stimmung} von 100 Punkten<chg_best>, [Schlusslicht|ganz unten|am Ende der Tabelle] {worst.g|num:ist:sind} {worst.g|nom} mit {worst.stimmung} Punkten<chg_worst>.',
-        { if: 'worstNeg', t: '{best.g|nom|cap} {best.g|num:blickt:blicken} <derzeit> [am gelassensten|am zuversichtlichsten|am entspanntesten] auf die Lage – {best.stimmung} von 100 Punkten<chg_best> –, während {worst.g|nom} mit {worst.stimmung} Punkten<chg_worst> [am meisten hadern|die schlechteste Laune haben|am skeptischsten sind|am deutlichsten murren].' },
+        { if: 'worstNeg', t: '{best.g|nom|cap} {best.g|num:blickt:blicken} <derzeit> [am gelassensten|am zuversichtlichsten|am entspanntesten] auf die Lage – {best.stimmung} von 100 Punkten<chg_best> –, während {worst.g|nom} mit {worst.stimmung} Punkten<chg_worst> [am meisten {worst.g|num:hadert:hadern}|die schlechteste Laune {worst.g|num:hat:haben}|am skeptischsten {worst.g|num:ist:sind}|am deutlichsten {worst.g|num:murrt:murren}].' },
         { if: '!worstNeg', t: 'Die Stimmung im Land ist [recht ausgeglichen|ohne große Ausreißer|bemerkenswert ruhig]: {best.g|nom|cap} {best.g|num:kommt:kommen} auf {best.stimmung} von 100 Punkten<chg_best>, {worst.g|nom} auf {worst.stimmung} Punkte<chg_worst>.' },
-        'Wer ist in Wiborien [gerade|derzeit|diese Woche] zufrieden und wer nicht – [die Antwort fällt deutlich aus|die Auswertung gibt Auskunft|die Zahlen sind eindeutig]: [Vorn|An der Spitze|Obenauf] {best.g|num:steht:stehen} {best.g|nom} ({best.stimmung} von 100 Punkten<chg_best>), [am Ende|ganz hinten|am unteren Ende] {worst.g|nom} ({worst.stimmung} Punkte<chg_worst>).',
+        'Wer ist in Wiborien [gerade|derzeit|diese Woche] zufrieden und wer nicht – [die Antwort fällt deutlich aus|die Auswertung gibt Auskunft|die Zahlen sind eindeutig]: [Vorn|An der Spitze|Obenauf] {best.g|num:steht:stehen} {best.g|nom} ({best.stimmung} von 100 Punkten<chg_best_k>), [am Ende|ganz hinten|am unteren Ende] {worst.g|nom} ({worst.stimmung} Punkte<chg_worst_k>).',
         { if: 'spanne>=2', t: '{spanne} Punkte trennen [in dieser Woche|derzeit|aktuell] die zufriedenste von der unzufriedensten Gruppe: {best.g|nom|cap} {best.g|num:kommt:kommen} auf {best.stimmung} von 100<chg_best>, {worst.g|nom} nur auf {worst.stimmung}<chg_worst>.' },
         '[Mit {best.stimmung} von 100 Punkten<chg_best>|Bei {best.stimmung} von 100 Punkten<chg_best>] {best.g|num:führt:führen} {best.g|nom} [die Stimmungstabelle|das Feld] an; {worst.g|nom} {worst.g|num:bildet:bilden} mit {worst.stimmung} Punkten<chg_worst> [das Schlusslicht|den Abschluss].',
       ],
@@ -189,7 +193,7 @@ export const VOLK = {
         '<szene_{x.id}> <zitat> <grund> <lage>',
         '<zitat_vorn> <szene_{x.id}> <lage> <grund>',
       ],
-      sagt: ['sagt', 'meint', 'erzählt', 'sagt sie', 'findet'],
+      sagt: ['sagt', 'meint', 'erzählt', 'findet'],
       zitat: [
         '„<zitat_{x.id}_{klasse}>“, [sagt|meint|erzählt|findet] {p.vorname}.',
         '{p.vorname} [sagt|bringt es auf den Punkt|formuliert es so|sagt es ohne Umschweife]: „<zitat_{x.id}_{klasse}>.“',
@@ -279,7 +283,7 @@ export const VOLK = {
       aktion: [
         '<wo> <aktion_{k}>.',
         '<wo> <aktion_{k}> – <wie>.',
-        '<wo> <aktion_{k}>; [das Ganze lief|die Aktion verlief|es ging] <wie> ab.',
+        '<wo> <aktion_{k}>; [die Teilnehmenden kamen|viele kamen|Hunderte kamen] <wie>.',
       ],
       aktion_arbeit: ['legten Beschäftigte die Arbeit nieder', 'traten die Belegschaften in den Warnstreik', 'standen die Bänder still', 'zogen Streikposten vor die Werkstore', 'ruhte in mehreren Betrieben die Arbeit', 'versammelten sich Streikende vor den Fabrikhallen', 'blieben ganze Schichten der Arbeit fern'],
       aktion_rente: ['versammelten sich Rentnerinnen und Rentner zu einer Großkundgebung', 'zogen Tausende Ältere mit Plakaten durch die Straßen', 'protestierten Seniorinnen und Senioren vor dem Parlament', 'trafen sich Ruheständler zu einer lautstarken Mahnwache', 'bildeten Ältere eine lange Menschenkette'],
@@ -296,7 +300,7 @@ export const VOLK = {
       verb_fordern: ['fordert', 'verlangt', 'pocht auf', 'will'],
       forderung: [
         '{verband|nom|cap} [fordert|verlangt] {f1} und {f2}.',
-        'Gefordert werden {f1} und {f2}, [so|heißt es beim|erklärt] {verband|nom}.',
+        '[Man fordere {f1} und {f2}, [erklärt {verband|nom}|so {verband|nom}]|Man verlange {f1} und {f2}, heißt es [bei {verband|dat}|aus den Reihen {verband|gen}]].',
         '{verband|nom|cap} pocht auf {f1} – und [auf|zusätzlich auf] {f2}.',
         'Ganz oben auf der Liste {verband|gen}: Man will {f1} und {f2} durchsetzen.',
         '[Die Forderungen sind klar|Was die Protestierenden wollen, ist klar]: {verband|nom} verlangt {f1} sowie {f2}.',
@@ -375,9 +379,20 @@ export const VOLK = {
     check: { facts: factsAll },
     vars(f, h) {
       const [a, b] = f.umfrage ?? [];
-      const w = (f.wanderung ?? []).slice(0, 3).map((m, i) => ({ ...m, g: gruppeVar(h, m.group, `w${i}`), art: m.kind === 'weg' ? (m.from ? 'weg' : 'wegohne') : 'bleibt' }));
-      return { start: f.phase === 'start', a, b, inst: institutNomen(f.institut), w1: w[0] ?? null, w2: w[1] ?? null, w3: w[2] ?? null, weg: w.some((x) => x.kind === 'weg'),
-        reg: f.regierung ?? null, regChg: !!f.regierung?.veraenderung };
+      // Parteien mit Artikel im richtigen Fall („der BB“, „die SUW“, „zum BB“, „zur SUW“)
+      const zu = (n) => (n.dat.startsWith('der ') ? `zur ${n.dat.slice(4)}` : n.dat.startsWith('dem ') ? `zum ${n.dat.slice(4)}` : `zu ${n.dat}`);
+      const pf = (m) => {
+        const o = {};
+        if (m.from) { const n = parteiNomen(m.from); Object.assign(o, { fromD: n.dat, fromG: n.gen, fromA: n.akk }); }
+        if (m.to) { const n = parteiNomen(m.to); Object.assign(o, { toN: n.nom, toD: n.dat, zuTo: zu(n) }); }
+        if (m.from && m.to) o.vonzu = `${o.fromD.startsWith('dem ') ? `vom ${o.fromD.slice(4)}` : `von ${o.fromD}`} ${o.zuTo}`;
+        if (m.party) { const n = parteiNomen(m.party); Object.assign(o, { partyN: n.nom, partyD: n.dat, zuParty: zu(n) }); }
+        return o;
+      };
+      const w = (f.wanderung ?? []).slice(0, 3).map((m, i) => ({ ...m, ...pf(m), g: gruppeVar(h, m.group, `w${i}`), art: m.kind === 'weg' ? (m.from ? 'weg' : 'wegohne') : 'bleibt' }));
+      const regs = String(f.regierung?.parteien ?? '').split(/,\s*/).filter(Boolean);
+      return { start: f.phase === 'start', a, b, pa: a ? parteiNomen(a.partei) : null, pb: b ? parteiNomen(b.partei) : null, inst: institutNomen(f.institut), w1: w[0] ?? null, w2: w[1] ?? null, w3: w[2] ?? null, weg: w.some((x) => x.kind === 'weg'),
+        reg: f.regierung ?? null, regChg: !!f.regierung?.veraenderung, regMehr: regs.length > 1, rp: regs.length === 1 ? parteiNomen(regs[0]) : null };
     },
     rules: {
       text: [
@@ -388,48 +403,58 @@ export const VOLK = {
       phase_kl: [{ if: 'start', t: ['zum Auftakt des Wahlkampfs', 'pünktlich zum Auftakt des Wahlkampfs', 'gleich zum Auftakt des Wahlkampfs'] }, { if: '!start', t: ['kurz vor der Wahl', 'wenige Tage vor der Wahl', 'auf der Zielgeraden', 'unmittelbar vor der Wahl'] }],
       einstieg: [
         { if: 'b', t: [
-          '<phase> sieht {inst|nom} die {a.partei} bei {a.anteil} und die {b.partei} bei {b.anteil}.',
-          '<phase> liegt laut {inst|dat} die {a.partei} mit {a.anteil} vorn, dahinter folgt die {b.partei} mit {b.anteil}.',
+          '<phase> sieht {inst|nom} {pa|akk} bei {a.anteil} und {pb|akk} bei {b.anteil}.',
+          '<phase> liegt laut {inst|dat} {pa|nom} mit {a.anteil} vorn, dahinter folgt {pb|nom} mit {b.anteil}.',
           '<phase> [veröffentlicht|meldet|präsentiert] {inst|nom} neue Zahlen: {a.partei} {a.anteil}, {b.partei} {b.anteil}.',
-          '<phase> ist das Rennen [eröffnet|in vollem Gang|offen]: {inst|nom|cap} misst die {a.partei} bei {a.anteil}, die {b.partei} bei {b.anteil}.',
-          '<phase> [führt|steht vorn] die {a.partei} – {inst|nom} sieht sie bei {a.anteil}, die {b.partei} [kommt auf|liegt bei] {b.anteil}.',
-          'Die {a.partei} bei {a.anteil}, die {b.partei} bei {b.anteil}: So [sieht|misst] {inst|nom} die Lage <phase_kl>.',
-          'Die {a.partei} [liegt|steht] <phase_kl> vorn – {a.anteil} laut {inst|dat}, die {b.partei} [folgt mit|kommt auf] {b.anteil}.',
-          'Neue Zahlen <phase_kl>: {inst|nom|cap} [sieht|misst] die {a.partei} bei {a.anteil} und die {b.partei} bei {b.anteil}.',
-          '[Vorn liegt|An der Spitze steht|Die Nase vorn hat] <phase_kl> die {a.partei} mit {a.anteil}; die {b.partei} [folgt mit|kommt auf] {b.anteil}[ – so {inst|nom}|].',
-          'Laut {inst|dat} [kommt|liegt] die {a.partei} <phase_kl> auf {a.anteil}, die {b.partei} auf {b.anteil}.',
-          'Wer <phase_kl> [auf die Zahlen|auf die Umfragen] schaut, sieht die {a.partei} mit {a.anteil} vor der {b.partei} mit {b.anteil}[ – so {inst|nom}|].',
+          '<phase> ist das Rennen [eröffnet|in vollem Gang|offen]: {inst|nom|cap} misst {pa|akk} bei {a.anteil}, {pb|akk} bei {b.anteil}.',
+          '<phase> [führt|steht vorn] {pa|nom} – {inst|nom} misst {a.anteil}, {pb|nom} [kommt auf|liegt bei] {b.anteil}.',
+          '{pa|nom|cap} bei {a.anteil}, {pb|nom} bei {b.anteil}: So [sieht|misst] {inst|nom} die Lage <phase_kl>.',
+          '{pa|nom|cap} [liegt|steht] <phase_kl> vorn – {a.anteil} laut {inst|dat}, {pb|nom} [folgt mit|kommt auf] {b.anteil}.',
+          'Neue Zahlen <phase_kl>: {inst|nom|cap} [sieht|misst] {pa|akk} bei {a.anteil} und {pb|akk} bei {b.anteil}.',
+          '[Vorn liegt|An der Spitze steht|Die Nase vorn hat] <phase_kl> {pa|nom} mit {a.anteil}; {pb|nom} [folgt mit|kommt auf] {b.anteil}[ – so {inst|nom}|].',
+          'Laut {inst|dat} kommt {pa|nom} <phase_kl> auf {a.anteil}, {pb|nom} auf {b.anteil}.',
+          'Wer <phase_kl> [auf die Zahlen|auf die Umfragen] schaut, sieht {pa|akk} mit {a.anteil} vor {pb|dat} mit {b.anteil}[ – so {inst|nom}|].',
           '[Das Rennen|Der Wettstreit|Das Kräftemessen] <phase_kl>: {a.partei} {a.anteil}, {b.partei} {b.anteil}[, gemessen von {inst|dat}|].',
         ] },
-        { if: '!b & a', t: ['<phase> sieht {inst|nom} die {a.partei} vorn mit {a.anteil}.', '<phase> führt laut {inst|dat} die {a.partei} mit {a.anteil}.', 'Die {a.partei} führt <phase_kl> mit {a.anteil}[ – so {inst|nom}|].', 'Laut {inst|dat} liegt die {a.partei} <phase_kl> vorn: {a.anteil}.', 'Die {a.partei} bei {a.anteil}: [So sieht|So misst] {inst|nom} die Lage <phase_kl>.'] },
+        { if: '!b & a', t: ['<phase> sieht {inst|nom} {pa|akk} vorn mit {a.anteil}.', '<phase> führt laut {inst|dat} {pa|nom} mit {a.anteil}.', '{pa|nom|cap} führt <phase_kl> mit {a.anteil}[ – so {inst|nom}|].', 'Laut {inst|dat} liegt {pa|nom} <phase_kl> vorn: {a.anteil}.', '{pa|nom|cap} bei {a.anteil}: [So sieht|So misst] {inst|nom} die Lage <phase_kl>.'] },
         { if: '!a', t: ['<phase> gibt es noch keine belastbaren Zahlen der Institute.', 'Noch fehlen <phase_kl> belastbare Zahlen der Institute.', 'Belastbare Umfragen gibt es <phase_kl> noch nicht.'] },
       ],
-      reg_wer: ['Die Regierungsparteien ({reg.parteien})', 'Die Regierungsfraktionen ({reg.parteien})', 'Die Parteien der Regierung ({reg.parteien})', 'Die Parteien im Regierungslager ({reg.parteien})'],
-      reg_wert: ['bringen es zusammen auf {reg.anteil}', 'liegen gemeinsam bei {reg.anteil}', 'kommen zusammen auf {reg.anteil}', 'stehen gemeinsam bei {reg.anteil}', 'erreichen zusammen {reg.anteil}', 'landen bei {reg.anteil}', 'halten {reg.anteil}'],
+      // Regierungslager: Mehrzahl nur bei mehreren Parteien („die Regierungsparteien (SUW, GA)“), sonst „die regierende WVP“
+      reg_wer: [{ if: 'regMehr', t: ['Die Regierungsparteien ({reg.parteien})', 'Die Regierungsfraktionen ({reg.parteien})', 'Die Parteien der Regierung ({reg.parteien})', 'Die Parteien im Regierungslager ({reg.parteien})'] },
+        { if: '!regMehr', t: ['{rp|nom|cap} als Regierungspartei', '{rp|nom|cap}, die allein regiert,', 'Die Regierungspartei {reg.parteien}'] }],
+      reg_wert: [{ if: 'regMehr', t: ['bringen es zusammen auf {reg.anteil}', 'liegen gemeinsam bei {reg.anteil}', 'kommen zusammen auf {reg.anteil}', 'stehen gemeinsam bei {reg.anteil}', 'erreichen zusammen {reg.anteil}', 'landen bei {reg.anteil}', 'halten {reg.anteil}'] },
+        { if: '!regMehr', t: ['kommt auf {reg.anteil}', 'liegt bei {reg.anteil}', 'steht bei {reg.anteil}', 'erreicht {reg.anteil}', 'landet bei {reg.anteil}', 'hält {reg.anteil}'] }],
       reg_chg: [', {reg.veraenderung} gegenüber {vergleich}', ' – {reg.veraenderung} im Vergleich mit {vergleich}', '; gemessen an {vergleich} sind das {reg.veraenderung}', ' ({reg.veraenderung} gegenüber {vergleich})'],
       reg_dazu: ['', ' – <reg_deut>'],
       reg_deut: ['Jubel löst das nicht aus', 'in den Fraktionen wird gerechnet', 'die Spitzen geben sich trotzdem gelassen', 'eine Mehrheit ist das nicht', 'für eine eigene Mehrheit reicht das nicht', 'das sorgt für Nervosität in den Fraktionen', 'die Opposition wittert ihre Chance', 'die Regierung wird das genau lesen', 'ein klares Signal ist das nicht'],
-      reg_wer2: ['die Regierungsparteien ({reg.parteien})', 'die Regierungsfraktionen ({reg.parteien})', 'die Parteien der Regierung ({reg.parteien})', 'die Parteien im Regierungslager ({reg.parteien})'],
-      regierung: ['<reg_wer> <reg_wert>[?regChg:<reg_chg>]<reg_dazu>.', '[Zusammen|Gemeinsam] [kommen|landen] <reg_wer2> auf {reg.anteil}[?regChg:<reg_chg>]<reg_dazu>.', 'Und die Regierung? <reg_wer> <reg_wert>[?regChg:<reg_chg>]<reg_dazu>.', 'Für <reg_wer2> [stehen|stehen zusammen] {reg.anteil} zu Buche[?regChg:<reg_chg>]<reg_dazu>.'],
+      reg_wer2: [{ if: 'regMehr', t: ['die Regierungsparteien ({reg.parteien})', 'die Regierungsfraktionen ({reg.parteien})', 'die Parteien der Regierung ({reg.parteien})', 'die Parteien im Regierungslager ({reg.parteien})'] },
+        { if: '!regMehr', t: ['{rp|akk} als Regierungspartei', 'die Regierungspartei {reg.parteien}'] }],
+      regierung: [
+        '<reg_wer> <reg_wert>[?regChg:<reg_chg>]<reg_dazu>.',
+        { if: 'regMehr', t: '[Zusammen|Gemeinsam] [kommen|landen] <reg_wer2> auf {reg.anteil}[?regChg:<reg_chg>]<reg_dazu>.' },
+        'Und die Regierung? <reg_wer> <reg_wert>[?regChg:<reg_chg>]<reg_dazu>.',
+        'Für <reg_wer2> [stehen|stehen damit] {reg.anteil} zu Buche[?regChg:<reg_chg>]<reg_dazu>.',
+      ],
+      // Parteien mit Artikel und Fall (x.vonzu „von der SUW zum BB“, x.toN/toD, x.fromD/fromG/fromA, x.partyN/partyD, x.zuParty)
       wander_weg: [
-        'Unzufrieden sind vor allem {x.g|nom} (Stimmung {x.mood} von 100) – ein Teil von ihnen wandert von der {x.from} zur {x.to}.',
-        'Von der {x.from} zur {x.to} [wandern|wechseln] [Teile|manche] {x.g|gen} – ihre Stimmung liegt bei {x.mood} von 100.',
-        'Die {x.to} [gewinnt|holt] bei {x.g|dat} [Boden|Stimmen] – auf Kosten der {x.from}; die Stimmung dort: {x.mood} von 100.',
-        'Bei {x.g|dat} (Stimmung {x.mood} von 100) [bröckelt|wackelt|schwindet] die Unterstützung: Ein Teil wandert von der {x.from} zur {x.to}.',
-        '{x.g|nom|cap} {x.g|num:kehrt:kehren} der {x.from} [teilweise|zum Teil|in Teilen] den Rücken und {x.g|num:wendet:wenden} sich der {x.to} zu – die Stimmung liegt dort bei {x.mood} von 100.',
-        'Der Unmut {x.g|gen} (Stimmung {x.mood} von 100) [kostet die {x.from}|schadet der {x.from}] – davon [profitiert|zehrt] die {x.to}.',
-        '[Bewegung gibt es|Es bewegt sich etwas] bei {x.g|dat}: Mit einer Stimmung von {x.mood} von 100 [wandern|wechseln] [viele|manche|nicht wenige] von der {x.from} zur {x.to}.',
+        'Unzufrieden {x.g|num:ist:sind} vor allem {x.g|nom} (Stimmung {x.mood} von 100) – ein Teil davon wandert {x.vonzu}.',
+        '{x.vonzu|cap} [wandern|wechseln] [Teile|größere Teile] {x.g|gen} – ihre Stimmung liegt bei {x.mood} von 100.',
+        '{x.toN|cap} [gewinnt|holt] bei {x.g|dat} [Boden|Stimmen] – auf Kosten {x.fromG}; die Stimmung dort: {x.mood} von 100.',
+        'Bei {x.g|dat} (Stimmung {x.mood} von 100) [bröckelt|wackelt|schwindet] die Unterstützung: Ein Teil wandert {x.vonzu}.',
+        '{x.g|nom|cap} {x.g|num:kehrt:kehren} {x.fromD} [teilweise|zum Teil|in Teilen] den Rücken und {x.g|num:wendet:wenden} sich {x.toD} zu – die Stimmung liegt dort bei {x.mood} von 100.',
+        'Der Unmut {x.g|gen} (Stimmung {x.mood} von 100) [kostet {x.fromA} Stimmen|schadet {x.fromD}] – davon [profitiert|zehrt] {x.toN}.',
+        '[Bewegung gibt es|Es bewegt sich etwas] bei {x.g|dat}: Mit einer Stimmung von {x.mood} von 100 [wandern|wechseln] [viele|manche|nicht wenige] {x.vonzu}.',
       ],
       wander_wegohne: [
-        '{x.g|nom|cap} (Stimmung {x.mood} von 100) {x.g|num:neigt:neigen} derzeit am ehesten der {x.to} zu.',
-        'Am ehesten bei der {x.to} [landen|sammeln sich] derzeit {x.g|nom} – ihre Stimmung liegt bei {x.mood} von 100.',
-        '[Unzufrieden|Verärgert] {x.g|num:ist:sind} {x.g|nom} (Stimmung {x.mood} von 100) – und [das hilft vor allem|davon profitiert in erster Linie] der {x.to}.',
+        '{x.g|nom|cap} (Stimmung {x.mood} von 100) {x.g|num:neigt:neigen} derzeit am ehesten {x.toD} zu.',
+        'Am ehesten bei {x.toD} [landen|sammeln sich] derzeit {x.g|nom} – ihre Stimmung liegt bei {x.mood} von 100.',
+        '[Unzufrieden|Verärgert] {x.g|num:ist:sind} {x.g|nom} (Stimmung {x.mood} von 100) – und [das hilft vor allem {x.toD}|davon profitiert in erster Linie {x.toN}].',
       ],
       wander_bleibt: [
-        '{x.g|nom|cap} (Stimmung {x.mood} von 100) {x.g|num:hält:halten}[?weg: dagegen] eher zur {x.party}.',
-        'Bei einer Stimmung von {x.mood} von 100 {x.g|num:bleibt:bleiben} {x.g|nom}[?weg: dagegen] eher bei der {x.party}.',
-        'Die {x.party} kann sich[?weg: dagegen] auf {x.g|akk} verlassen – [deren|die] Stimmung liegt bei {x.mood} von 100.',
-        '[Treu|Verlässlich] [zur {x.party} stehen|bleiben bei der {x.party}] {x.g|nom} ({x.mood} von 100 Punkten Stimmung).',
+        '{x.g|nom|cap} (Stimmung {x.mood} von 100) {x.g|num:hält:halten}[?weg: dagegen] eher {x.zuParty}.',
+        'Bei einer Stimmung von {x.mood} von 100 {x.g|num:bleibt:bleiben} {x.g|nom}[?weg: dagegen] eher bei {x.partyD}.',
+        '{x.partyN|cap} kann sich[?weg: dagegen] auf {x.g|akk} verlassen – [deren|die] Stimmung liegt bei {x.mood} von 100.',
+        '[Treu|Verlässlich] [{x.zuParty} stehen|bleiben bei {x.partyD}] {x.g|nom} ({x.mood} von 100 Punkten Stimmung).',
       ],
       ruhig_a: ['Nennenswerte Wanderungen gibt es kaum', 'Die Lager bleiben weitgehend unter sich', 'Große Verschiebungen sind nicht in Sicht', 'Größere Wählerwanderungen zeichnen sich nicht ab', 'Große Bewegungen zwischen den Lagern gibt es nicht', 'Zwischen den Parteien wandert kaum jemand', 'Zwischen den Lagern bewegt sich wenig', 'Von Wechselstimmung ist wenig zu spüren', 'Die Wählerschaft wirkt festgelegt'],
       ruhig_b: ['die Gruppen bleiben ihren Parteien treu', 'selbst die Unzufriedenen halten still', 'für einen Wechsel fehlt der Anlass', 'die Stimmung in den Gruppen ist ausgeglichen', 'keine Gruppe ist so unzufrieden, dass sie wechseln würde', 'die Gruppen wirken gelassen', 'die Stimmung im Land ist dafür zu ausgeglichen', 'die Laune in den Gruppen ist zu stabil für große Sprünge', 'Ärger, der Stimmen kostet, ist kaum zu erkennen'],
@@ -438,8 +463,8 @@ export const VOLK = {
       ruhig: ['<ruhig_a> – <ruhig_b><ruhig_c>.', '<ruhig_a>; <ruhig_b><ruhig_c>.'],
       schluss_kern: ['entschieden ist damit noch nichts', 'das letzte Wort haben die Wählerinnen und Wähler', 'Umfragen sind keine Wahlergebnisse', 'bis zur Wahl kann viel passieren', 'die Unentschlossenen geben den Ausschlag', 'ein Selbstläufer ist das für niemanden'],
       schluss: [
-        '[Entschieden ist damit noch nichts|Das letzte Wort haben die Wählerinnen und Wähler|Umfragen sind keine Wahlergebnisse|Bis zur Wahl kann viel passieren] – [{a.partei}|die {a.partei}] [kann sich nicht zurücklehnen|muss den Vorsprung erst ins Ziel bringen|darf sich nicht zu sicher fühlen|weiß das selbst am besten][, und die {b.partei} hofft auf die Unentschlossenen|, zumal die {b.partei} aufholen will|].',
-        '[Wie viel davon am Wahltag ankommt|Ob die Bewegung anhält|Ob der Abstand hält], [bleibt abzuwarten|ist offen|wird sich zeigen] – [für die {b.partei}|für die {a.partei}] [geht es um jede Stimme|zählt nun jeder Auftritt|bleibt noch etwas Zeit].',
+        '[Entschieden ist damit noch nichts|Das letzte Wort haben die Wählerinnen und Wähler|Umfragen sind keine Wahlergebnisse|Bis zur Wahl kann viel passieren] – {pa|nom} [kann sich nicht zurücklehnen|muss den Vorsprung erst ins Ziel bringen|darf sich nicht zu sicher fühlen|weiß das selbst am besten][?b:[, und {pb|nom} hofft auf die Unentschlossenen|, zumal {pb|nom} aufholen will|]].',
+        '[Wie viel davon am Wahltag ankommt|Ob die Bewegung anhält|Ob der Abstand hält], [bleibt abzuwarten|ist offen|wird sich zeigen] – [für {pa|akk}|für {pb|akk}] [geht es um jede Stimme|zählt nun jeder Auftritt|bleibt noch etwas Zeit].',
       ],
     },
     beispiel: (i) => {
@@ -454,7 +479,7 @@ export const VOLK = {
       const ch = d.int(-30, 30) / 10;
       return { phase: d.one(['start', 'end']), institut: d.one(['Meinungsinstitut Nordlicht', 'Demoskop Wiborien', 'Institut Wahlpuls', 'die Hochrechnung']),
         umfrage: [{ partei: ps[0].short, anteil: `${nf(d.int(220, 340) / 10)} %` }, { partei: ps[1].short, anteil: `${nf(d.int(120, 230) / 10)} %` }],
-        wanderung: w, regierung: d.r() < 0.8 ? { parteien: ps[0].short, anteil: `${nf(d.int(380, 560) / 10)} %`, veraenderung: ch ? `${ch > 0 ? '+' : '−'}${nf(Math.abs(ch))} Punkte` : null } : undefined, vergleich: 'der Umfrage vor einer Woche' };
+        wanderung: w, regierung: d.r() < 0.8 ? { parteien: d.r() < 0.5 ? ps[0].short : `${ps[0].short}, ${ps[2].short}`, anteil: `${nf(d.int(380, 560) / 10)} %`, veraenderung: ch ? `${ch > 0 ? '+' : '−'}${nf(Math.abs(ch))} Punkte` : null } : undefined, vergleich: 'der Umfrage vor einer Woche' };
     },
   },
 
