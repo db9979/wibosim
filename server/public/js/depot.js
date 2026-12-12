@@ -19,6 +19,7 @@ import { emptyDepotHint } from './battlewk.js';
 import { posTag, markHint } from './offex.js';
 import { accBandHtml, accTagHtml, accCls, ACC_KINDS } from './acct.js';   // Kontoband/-schild in der Kontofarbe
 import { allocHtml, perfHtml, initDepotViz } from './viz/depotviz.js';   // Ring nach Branche/Klasse, Verlauf gegen den WIBO-10
+import { wantSparks, sparkSvg, moversHtml, countEquity, resetCount } from './viz/depothead.js';   // Sparklines, Gewinner/Verlierer, zählender Depotwert
 
 const ACCS = ['main', 'battle', 'fund'];
 // Gewähltes Depot (auch nach dem Neuladen). Ist es gerade nicht da (Battle/Fonds noch nicht geladen
@@ -177,6 +178,7 @@ function positionsHtml(p, pos) {
   const row = (x) => `<tr${x.short ? ' class="is-short"' : ''}>
     <td><button type="button" class="sym-btn has-logo" data-act="sym" data-sym="${esc(x.symbol)}">${logo(x.symbol, { size: 26 })}<b>${esc(x.symbol)}</b></button>${x.short ? ' <span class="badge-s short">Short</span>' : ''}${splitChip(x)}${stopChipHtml(x, p)}</td>
     <td class="num">${int(x.qty)}</td><td class="num">${num(x.avgCost)}</td><td class="num">${kurs(x.last)}${posTag(tkOf(x.symbol))}${markHint(x)}${x.short ? `<small class="block muted">Leihzins ${frac(x.borrowRate, 1)}</small>` : ''}</td>
+    <td class="dp-slc">${sparkSvg(x.symbol, x.last, { short: x.short })}</td>
     <td class="num">${eur(x.value)}<small class="block muted">${share(x)}</small></td><td class="num dp-pnl">${chgEur(x.pnl)}<small class="block">${chg(x.pnlPct)}</small>${pnlBar(x)}</td>
     <td class="num">${chg(x.dayChange)}</td>
     <td><div class="row-actions">${acts(x, '')}${protectBtnHtml(x, p, depotAcc)}</div></td></tr>`;
@@ -184,7 +186,7 @@ function positionsHtml(p, pos) {
   const card = (x) => `<li class="dp-pc${x.short ? ' is-short' : ''}">
     <div class="dp-pc-top"><button type="button" class="sym-btn has-logo" data-act="sym" data-sym="${esc(x.symbol)}">${logo(x.symbol, { size: 30 })}<b>${esc(x.symbol)}</b></button>${x.short ? '<span class="badge-s short">Short</span>' : ''}${splitChip(x)}${stopChipHtml(x, p)}
       <span class="dp-pc-val"><b class="num">${eur(x.value)}</b><span class="num dp-pc-pnl">${chgEur(x.pnl)} <small>${chg(x.pnlPct)}</small></span></span></div>
-    <div class="dp-pc-mid"><span class="muted small num">${int(x.qty)} St. · Ø ${num(x.avgCost)} → ${kurs(x.last)}${posTag(tkOf(x.symbol))}${markHint(x)}</span><span class="small num">heute ${chg(x.dayChange)}</span></div>
+    <div class="dp-pc-mid"><span class="muted small num">${int(x.qty)} St. · Ø ${num(x.avgCost)} → ${kurs(x.last)}${posTag(tkOf(x.symbol))}${markHint(x)}</span><span class="dp-pc-sl">${sparkSvg(x.symbol, x.last, { w: 64, h: 22, short: x.short })}<span class="small num">heute ${chg(x.dayChange)}</span></span></div>
     ${pnlBar(x)}
     <div class="dp-pc-bot"><span class="muted small" title="${share(x)}">${frac(Math.abs(x.value) / eqBase, 1)} Anteil${x.short ? ` · Leihzins ${frac(x.borrowRate, 1)}` : ''}</span><span class="row-actions">${acts(x, 'm')}${protectBtnHtml(x, p, depotAcc)}</span></div></li>`;
   const cmp = SORTS[sortKey][1];
@@ -194,12 +196,12 @@ function positionsHtml(p, pos) {
   let rows = '', cards = '';
   for (const g of groups) {
     const { shown, more } = capped(g.list, `pos-${g.k}`);
-    if (!one) { rows += `<tr class="dp-gh"><th colspan="8" scope="colgroup">${gHead(g)}</th></tr>`; cards += `<li class="dp-gh">${gHead(g)}</li>`; }
+    if (!one) { rows += `<tr class="dp-gh"><th colspan="9" scope="colgroup">${gHead(g)}</th></tr>`; cards += `<li class="dp-gh">${gHead(g)}</li>`; }
     rows += shown.map(row).join('');
     cards += shown.map(card).join('');
-    if (more) { rows += `<tr class="dp-more-r"><td colspan="8">${more}</td></tr>`; cards += `<li class="dp-more-r">${more}</li>`; }
+    if (more) { rows += `<tr class="dp-more-r"><td colspan="9">${more}</td></tr>`; cards += `<li class="dp-more-r">${more}</li>`; }
   }
-  return `<ul class="dp-cards" aria-label="Positionen">${cards}</ul><table class="dp-ptable"><thead><tr><th>Wert</th><th class="num">Stück</th><th class="num">Ø Einstand</th><th class="num">Kurs</th><th class="num">Wert</th><th class="num">G/V</th><th class="num">Heute</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>${rows}</tbody></table>`;
+  return `<ul class="dp-cards" aria-label="Positionen">${cards}</ul><table class="dp-ptable"><thead><tr><th>Wert</th><th class="num">Stück</th><th class="num">Ø Einstand</th><th class="num">Kurs</th><th class="dp-slc">Verlauf</th><th class="num">Wert</th><th class="num">G/V</th><th class="num">Heute</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 // ---------------------------------------------------------------- Orders: offene und bedingte als eine Liste
@@ -275,6 +277,7 @@ function render() {
         ${perfHtml(p, render) || sparkHtml(p)}
       </div>
       ${allocHtml(p, allocation(p))}
+      ${moversHtml(p)}
       <div class="dp-kpis">
         ${kpi(gl('Kaufkraft'), eur(p.available), `Bargeld ${eur(p.cash)}`)}
         ${kpi('Realisiert', chgEur(p.realized), `Gebühren ${eur(p.fees)}`)}
@@ -298,7 +301,11 @@ function render() {
     ${taxHtml(p)}
     ${p.kind === 'main' ? `<div class="card dp-journal"><h2 class="card-h"><span class="ch-t">Journal</span> <span class="ch-acts"><button type="button" class="btn ghost small" data-act="journal" aria-expanded="${journalOpen}">${journalOpen ? 'Aktualisieren' : 'Anzeigen'}</button></span></h2><div class="body" id="journalBody">${journalOpen ? journalHtml() : '<p class="muted small dp-none">Alle Ausführungen, Gebühren und Kennzahlen dieser Saison.</p>'}</div></div>` : ''}
   </div>`, { morph: true }); // laufende Kurse: nur geänderte Zahlen nachziehen, nicht die ganze Seite
+  if (lastAcc !== depotAcc) { lastAcc = depotAcc; resetCount(); }
+  countEquity(el.querySelector('.dp-eq'), p.equity);
+  if (pos.length) wantSparks(pos.map((x) => x.symbol), render);
 }
+let lastAcc = '';
 
 function journalHtml() {
   const j = S.journal;

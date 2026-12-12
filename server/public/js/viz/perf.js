@@ -76,6 +76,11 @@ export function perfSvg(pts, marks, { w = 600, h = 190, idxName = 'WIBO-10', tip
   const grid = ticks.map((v) => `<line class="vz-grid${v === 0 ? ' vz-zero' : ''}" x1="${L}" x2="${w - Rr}" y1="${f(Y(v))}" y2="${f(Y(v))}"/><text class="vz-ax" x="${L - 5}" y="${f(Y(v) + 3.5)}">${escA(pc(v))}</text>`).join('');
   const line = (k) => pts.map((p, i) => (Number.isFinite(p[k]) ? `${f(X(i))},${f(Y(p[k]))}` : null)).filter(Boolean).join(' ');
   const ip = line('idx');
+  // Verlaufsfläche unter der Depotlinie bis zur Nulllinie (Farbe nach Vorzeichen des Endstands)
+  const dp = pts.map((p, i) => `${f(X(i))},${f(Y(p.dep))}`);
+  const gid = `vzg${w}x${h}`;
+  const z = f(Y(0));
+  const area = `<defs><linearGradient id="${gid}" gradientUnits="userSpaceOnUse" x1="0" y1="${f(T)}" x2="0" y2="${f(h - B)}"><stop offset="0" class="vz-ga0"/><stop offset="${Math.max(0, Math.min(1, (Y(0) - T) / (h - T - B))).toFixed(3)}" class="vz-ga1"/><stop offset="1" class="vz-ga2"/></linearGradient></defs><path class="vz-area" style="fill:url(#${gid})" d="M${f(X(0))},${z} L${dp.join(' L')} L${f(X(pts.length - 1))},${z}Z"/>`;
   const mk = marks.map((m) => {
     const p = pts[m.i];
     const x = X(m.i), y = Y(p.dep), s = 6.5;
@@ -88,6 +93,7 @@ export function perfSvg(pts, marks, { w = 600, h = 190, idxName = 'WIBO-10', tip
   const last = pts.at(-1);
   const svg = `<svg class="vz-perf-svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="${escA(`Depot ${pc(last.dep)} gegen ${idxName} ${Number.isFinite(last.idx) ? pc(last.idx) : '–'} seit Saisonstart, ${marks.filter((m) => m.side === 'buy').reduce((a, m) => a + m.n, 0)} Käufe und ${marks.filter((m) => m.side === 'sell').reduce((a, m) => a + m.n, 0)} Verkäufe markiert`)}" focusable="false">
     ${grid}
+    ${area}
     ${ip ? `<polyline class="vz-l-idx" points="${ip}"/>` : ''}
     <polyline class="vz-l-dep" points="${line('dep')}"/>
     <circle class="vz-end" cx="${f(X(pts.length - 1))}" cy="${f(Y(last.dep))}" r="3.5"/>

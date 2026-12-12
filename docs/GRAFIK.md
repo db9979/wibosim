@@ -123,3 +123,22 @@ Determinismus, gültiges SVG, Größe (Listenbild < 36 KB, im Mittel < 24 KB; ty
 (2000 Seeds je Kategorie, ≥ 97 % verschiedene Kombinationen aus Motiv, Hintergrund, Palette und Tageszeit),
 Wahrnehmungs-Hash (16 × 16 Luminanz, < 2 % Beinahe-Dubletten) und die Abstandsregel über 200 Meldungen.
 `scripts/smoke.mjs` prüft im Browser Nachrichtenbilder, Lesemodus und Titelseite auf Desktop und Handy.
+
+## Kurscharts und Depot
+
+Kurschart im Handel (`candlechart.js`, Canvas): Linie, Fläche (Verlauf unter der Kurve bis in die Volumenzone) oder
+Kerzen mit Volumenbalken, Zoom/Verschieben (`chartzoom.js`), Raster auf runden Werten mit Teilstrichen an Preis- und
+Zeitachse. Das Fadenkreuz zeigt einen Tooltip mit Zeit, Kurs, Veränderung zum Vorbalken und seit Beginn des
+Zeitraums (`opt.baseLabel`), am Handy per Tippen bzw. langem Drücken und Ziehen. Beim Wechsel des Zeitraums blendet das
+alte Bild aus, die neue Kurve zeichnet sich von links ein (`FADE_MS`; bei „weniger Bewegung“ ohne Übergang).
+
+Ereignismarker (`chartevents.js`, reine Funktionen): Quartalszahlen und Ex-Tag aus den Quartalen der Firma, Splits,
+Dividendenänderungen und Firmenereignisse aus der Chronik, direkte Meldungen zur Firma und eigene Käufe/Verkäufe werden
+den Balken zugeordnet (`chartEvents`) und in einer Leiste über der Zeitachse als Knöpfe (32 px, `aria-label`)
+gezeichnet; nahe Marken bündelt `clusterMarks`. Antippen öffnet einen kurzen Hinweis (`.cc-evpop`, Escape schließt).
+Das Firmenporträt nutzt dieselben Ereignisse im SVG-Kursverlauf (`portraitcore.js lineSvg` mit `events`, `cross`),
+die Battle-Live-Kurve (`charts.js LineChart`) hat Verlaufsfläche und Fadenkreuz mit Abstand der Reihen.
+
+Depot (`viz/depothead.js`, `viz/depotviz.js`, `viz/perf.js`): Verlauf gegen den WIBO-10 mit Zeiträumen (1W, 1M,
+Saison) und Fläche, Ring nach Branche (Standard) oder Anlageklasse, Kacheln „Gewinner und Verlierer heute“, zählender
+Depotwert und je Position eine Mini-Kurve der letzten zehn Tagesschlüsse (Aktion `sparks`, `src/sparks.js`).
