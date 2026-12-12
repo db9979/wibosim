@@ -2,6 +2,10 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.144.0', date: '2026-12-12', title: 'Karte von Wiborien und Firmensitze', items: [
+    { type: 'neu', text: 'Neue Karte von Wiborien: Firmensitze, Stimmung und Proteste, Wahlergebnis sowie Energie und Wetter je Region – in Politik, auf „Mein Tag“, im Firmenporträt und in Meine Firma; am Handy mit Detailtafel zum Antippen.' },
+    { type: 'neu', text: 'Firmensitze als Illustration: Das Gebäude wächst mit der Firmenstufe von der Garage bis zum Campus und zeigt Branche, Tageszeit, Wetter, Krisen und Baustellen.' },
+  ] },
   { version: '0.143.0', date: '2026-12-12', title: 'Spielleitung aufgeräumt', items: [
     { type: 'besser', text: 'Spielleitung aufgeräumt: Jeder Admin-Bereich zeigt oben Kennzahlen mit Warnungen und „Als Nächstes“, lange Listen sind gekürzt, Erklärungen und seltene Einstellungen aufklappbar, gefährliche Aktionen liegen in einer eigenen Gefahrenzone, und am Handy gibt es Karten statt breiter Tabellen ohne Querscrollen.' },
     { type: 'besser', text: 'Die Navigation der Spielleitung passt am Desktop in eine Zeile und zeigt die Zahl offener Meldungen; gemeldete Nachrichten stehen in der Moderation ganz oben.' },

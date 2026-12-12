@@ -846,6 +846,63 @@ try {
       log(`${dk}: Grafiken – Marktkarte ${gHeat.n ?? 0} Kacheln, Halbrund ${gHemi.n ?? 0} Sitze${hasRing ? ', Depot-Ring' : ''}${hasPerf ? ', Depotverlauf' : ''}`);
       await shot('grafiken');
     }
+    // ---------------------------------------------------------------- Karte von Wiborien und Firmensitz: Dialog aus „Mein Tag“ (alle Ebenen, Region
+    // antippen), Bild im Firmenporträt; kein Querscrollen, am Handy Tippziele ≥ 32 px
+    {
+      where = `${dk}/karte`;
+      await clean();
+      await page.evaluate(() => ([...document.querySelectorAll('[data-act="view"][data-view="heute"]')].find((x) => x.offsetParent !== null) ?? document.querySelector('[data-act="view"][data-view="heute"]'))?.click());
+      await page.waitForTimeout(400);
+      await page.evaluate(() => document.querySelector('#v-heute [data-act="wiboMapOpen"]')?.click());
+      if (!await page.waitForSelector('.map-modal .map-svg', { timeout: 12_000 }).then(() => true).catch(() => false)) errors.push(`[${where}] Karte von Wiborien öffnet nicht`);
+      else {
+        const mapGeo = () => page.evaluate((phone) => {
+          const W = document.documentElement.clientWidth, wide = [], small = [];
+          for (const el of document.querySelectorAll('.map-modal *')) {
+            if (el.closest('svg') && el.tagName.toLowerCase() !== 'svg') continue;
+            const r = el.getBoundingClientRect();
+            if (r.width && r.right > W + 1) wide.push(`${el.tagName.toLowerCase()}.${String(el.className?.baseVal ?? el.className).split(' ')[0]}`);
+          }
+          if (phone) {
+            for (const el of document.querySelectorAll('.map-modal :is(.map-chip, .map-fb, .btn, .map-reg)')) {
+              const r = el.getBoundingClientRect();
+              if (r.width && r.height && Math.min(r.height, el.classList.contains('map-reg') ? r.width : 99) < 31.5) small.push(`${el.tagName.toLowerCase()}.${String(el.className?.baseVal ?? el.className).split(' ')[0]} ${Math.round(r.height)} px`);
+            }
+          }
+          return { sw: document.documentElement.scrollWidth, W, wide: [...new Set(wide)].slice(0, 5), small: [...new Set(small)].slice(0, 5), regs: document.querySelectorAll('.map-modal .map-reg[tabindex="0"]').length, firms: document.querySelectorAll('.map-modal .map-firm').length };
+        }, dk === 'phone');
+        let layers = 0;
+        for (const l of ['firmen', 'stimmung', 'wahl', 'energie']) {
+          await page.evaluate((l) => document.querySelector(`.map-modal [data-act="mapLayer"][data-layer="${l}"]`)?.click(), l);
+          await page.waitForTimeout(120);
+          const g = await mapGeo();
+          if (g.regs !== 6) errors.push(`[${where}/${l}] ${g.regs} statt 6 bedienbare Regionen`);
+          if (l === 'firmen' && g.firms < 20) errors.push(`[${where}] nur ${g.firms} Firmensitze auf der Karte`);
+          if (g.sw > g.W + 1 || g.wide.length) errors.push(`[${where}/${l}] breiter als der Bildschirm (${g.sw} > ${g.W} px): ${g.wide.join(', ')}`);
+          if (g.small.length) errors.push(`[${where}/${l}] Tippziele unter 32 px: ${g.small.join(' · ')}`);
+          layers++;
+        }
+        await page.evaluate(() => document.querySelector('.map-modal .map-reg[data-reg="kesselbach"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+        await page.waitForTimeout(300);
+        if (!await page.evaluate(() => !!document.querySelector('.map-modal .map-panel.open .map-fb, .map-modal .map-panel.open p'))) errors.push(`[${where}] Detailtafel der Region fehlt`);
+        const g2 = await mapGeo();
+        if (g2.small.length) errors.push(`[${where}/region] Tippziele unter 32 px: ${g2.small.join(' · ')}`);
+        await shot('karte');
+        await clean();
+        // Firmensitz im Firmenporträt
+        await page.evaluate(() => { const b = document.createElement('button'); b.dataset.prt = 'NVLT'; document.body.append(b); b.click(); b.remove(); });
+        const okHq = await page.waitForSelector('#prtPage .hq-fig .hq-svg', { timeout: 12_000 }).then(() => true).catch(() => false);
+        if (!okHq) errors.push(`[${where}] Firmensitz im Firmenporträt fehlt`);
+        else {
+          const h = await page.evaluate(() => { const s = document.querySelector('#prtPage .hq-fig .hq-svg'); const r = s.getBoundingClientRect(); return { w: r.width, right: r.right, W: document.documentElement.clientWidth, len: s.outerHTML.length, loc: !!document.querySelector('#prtPage .hq-loc .map-svg') }; });
+          if (h.right > h.W + 1 || h.w < 120) errors.push(`[${where}] Firmensitz-Bild falsch bemessen (${Math.round(h.w)} px)`);
+          if (h.len > 30_000) errors.push(`[${where}] Firmensitz-Bild zu groß (${h.len} Bytes)`);
+          if (!h.loc) errors.push(`[${where}] Lageplan im Firmenporträt fehlt`);
+        }
+        await page.evaluate(() => document.querySelector('[data-prt-act="close"]')?.click());
+        log(`${dk}: Karte von Wiborien – ${layers} Ebenen, Detailtafel und Firmensitz im Porträt ohne Querscrollen${dk === 'phone' ? ', Tippziele ≥ 32 px' : ''}`);
+      }
+    }
     // ---------------------------------------------------------------- Admin
     where = `${dk}/admin`;
     await page.goto(`${BASE}/admin.html`);

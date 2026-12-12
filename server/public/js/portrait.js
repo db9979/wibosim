@@ -21,6 +21,7 @@ import { firmDepthSecHtml } from './firmdepth.js';   // Spielerfirma: Produkte, 
 import { npcPressListHtml } from './npcpress.js';   // Ad-hoc- und Pressemitteilungen der Firma
 import { factsTopHtml } from './steckbrief.js';   // Firmen-Steckbrief oben im Porträt
 import { deskSecHtml } from './npcdesk.js';   // Telefonkonferenz, Directors' Dealings, Leerverkäufer-Studien
+import { hqFigHtml } from './karte.js';   // Firmensitz als Bild mit Lageplan
 
 export { portraitSym, portraitUrl, portraitBtn } from './portraitcore.js';
 
@@ -213,6 +214,7 @@ function barHtml(sym) {
 function docHtml(d) {
   return `<article class="prt-doc" data-sym="${esc(d.symbol)}">
     ${headHtml(d)}
+    ${d.head?.listed ? hqFigHtml({ sym: d.symbol, name: d.head.name, sector: d.head.sector, hq: d.head.hq, mark: d.head.mark ?? undefined, employees: d.head.employees, mcap: d.head.mcap, w10: (d.head.indices ?? []).some((w) => /WIBO.?10/i.test(w.name ?? '')), player: !!d.head.founder, cls: 'hq-prt' }) : ''}
     ${factsTopHtml(d.facts)}
     ${storySectionHtml(d.story)}
     ${kpiHtml(d)}

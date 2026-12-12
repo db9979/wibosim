@@ -20,7 +20,8 @@ import { unlTabLockHtml } from './unlockui.js';
 import { pplPic, moodPanelHtml, groupFacesHtml, volkSceneHtml } from './art/pplui.js';   // Porträts, Stimmungsbarometer, Gesichter, Protest- und Alltagsszenen
 import { billBudgetHtml, budgetBreakdownHtml, playerTaxHtml, lawsBudgetHtml, yearsHtml, gdpNom } from './budget.js';
 import { TEMPLATE_AREA, toMrd, fmtMrd } from './budgetcore.js';
-import { pollTable, factorDigits } from './sumround.js';   // Umfragen: Parteien + Sonstige = 100 %; Faktoren passend zum Produkt
+import { pollTable, factorDigits } from './sumround.js';
+import { mapHtml } from './karte.js';   // Karte von Wiborien: Stimmung und Wahl je Region   // Umfragen: Parteien + Sonstige = 100 %; Faktoren passend zum Produkt
 /** Nachkommastellen der Faktoren Parlament × Länderkammer × Gericht, damit das Produkt zum Ergebnis passt */
 const fdOf = (e) => factorDigits(e.probability, [e.pParl, e.pChamber, e.pCourt]);
 
@@ -124,6 +125,7 @@ function skeleton() {
     volk: `<div class="grid2">${card('Stimmung im Land', 'plMood')}
           <div class="card"><h2 class="card-h"><span class="ch-t">${gl('Konsumklima')}</span> <span class="muted small" id="plClimMeta"></span></h2><div class="body">
             <div class="chart-wrap mini"><canvas id="plClim" role="img" aria-label="Verlauf des Konsumklimas"></canvas></div><div id="plClimText"></div></div></div></div>
+        ${card('Karte: Stimmung in den Regionen', 'plMap')}
         <div class="grid2">${card('Proteste, Streiks & Zugeständnisse', 'plEvents')}${card('Letztes Gesetz: Reaktionen', 'plLastLaw')}</div>
         <div class="grid2">${card('Stimmungsbericht der Woche', 'plWeek')}${card('Umfrage-Kommentar: Wählerwanderung', 'plPollNote')}</div>`,
     vorlagen: `<div class="grid2">${card('Vorlage einbringen', 'plPropForm')}${card('Eingebrachte Vorlagen', 'plProps')}</div>`,
@@ -138,6 +140,7 @@ function skeleton() {
           </div>
           ${card(`Regierung (${gl('Koalition')})`, 'plGov')}
         </div>
+        ${card('Wahlkarte', 'plElMap')}
         ${card('Parteien', 'plParties', 'flush')}
         <div class="grid2">${card('Wahlkampf & Koalition', 'plScenes')}${card('Bürgerfragen', 'plQuestions')}</div>
         <div class="card"><h2 class="card-h"><span class="ch-t">Wahlprogramme</span></h2><div class="body"><div id="plPrograms"></div><div id="plProgForm"></div></div></div>
@@ -421,6 +424,7 @@ function renderVolk() {
     ${ev.length ? `<ul class="plain pl-evs">${shown.map(evHtml).join('')}</ul>${btn}` : none('Ruhig im Land – keine Proteste.')}
     <p class="small muted">Sinkt die Stimmung einer Gruppe stark, kommt es zu Protesten; Beschäftigte streiken (Kursdruck in der Branche bis zur Einigung). Wiederholte Proteste erzwingen Zugeständnisse, die den Haushalt belasten.</p>`);
   renderPopVoice(pop);
+  patch($('#plMap'), mapHtml('mapVolk', { layers: ['stimmung', 'firmen', 'energie'] }));
 }
 
 // ================================================================ Vorlagen
@@ -498,6 +502,7 @@ function renderParteien() {
   if (!gv) { patch($('#plSeats'), '<p class="muted">Lade …</p>'); return; }
   const coal = new Set(gv.coalition?.parties ?? []);
   patch($('#plNoConf'), noConfHtml(gv));
+  patch($('#plElMap'), mapHtml('mapWahl', { layers: ['wahl', 'stimmung'] }));
   // Sitze
   const seated = gv.parties.filter((p) => p.seats > 0).sort((a, b) => (coal.has(b.id) - coal.has(a.id)) || (a.pos?.markt ?? 0) - (b.pos?.markt ?? 0));   // wie im Halbrund
   patch($('#plHemi'), seatsHtml(gv));

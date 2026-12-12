@@ -42,6 +42,7 @@ import { initTaby } from './js/taby.js';
 import { initUsage, mountPrivacyLink } from './js/privacy.js';
 import { initUnlocks } from './js/unlockui.js';
 import { initPortrait, portraitStart, afterPortrait } from './js/portrait.js';
+import { initKarte } from './js/karte.js';   // Karte von Wiborien, Firmensitz-Bilder
 import { wireMessages } from './js/appmessages.js';
 import { initFirm, showFirm, firmLogoSource } from './js/firm.js';
 import { initImgUpload } from './js/imgupload.js';   // eigene Bilder: Avatar, Firmenlogo
@@ -432,6 +433,7 @@ async function main() {
   initInvite();
   initTaby();
   initUnlocks(go);   // Stufen: Funktionen schrittweise freischalten (unlockui.js)
+  initKarte();       // Karte von Wiborien (karte.js): Ebenen, Regionen, Dialog
   initPortrait();    // Firmenporträt (portrait.js): Knöpfe data-prt, Adresse #firma/SYM
   initFacts();       // Firmen-Steckbrief (steckbrief.js)
   sub('tutorial', () => runTour());

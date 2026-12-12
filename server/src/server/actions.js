@@ -15,6 +15,7 @@ import { factActions, FACT_READ } from '../steckbrief.js';
 import { myTrades } from '../tradeoverlay.js';
 import { portfolioMsg } from './tick.js';
 import { clientCandles } from '../candlecap.js';
+import { geoView } from '../geo.js';
 
 /**
  * Aktionen anlegen. guard = Bot-Erkennung (botguard.js).
@@ -34,6 +35,7 @@ export function createActions({ game, guard }) {
   READ_ONLY.add('unlView');        // Freischaltungen (unlocks.js)
   READ_ONLY.add('net');            // Delta-Takt/Sichtbarkeit (Team Netz)
   READ_ONLY.add('portrait');       // Firmenporträt (portrait.js)
+  READ_ONLY.add('geo');            // Karte von Wiborien (geo.js)
   READ_ONLY.add('career'); READ_ONLY.add('careerBoard');   // Karriere (career.js)
   READ_ONLY.add('myCerts');        // Urkunden (playerai.js)
   READ_ONLY.add('ipShare');        // Hinweis „gemeinsamer Anschluss“ (multiacct.js)
@@ -129,6 +131,7 @@ export function createActions({ game, guard }) {
     myTrades: (p, m) => ({ trades: myTrades(game, need(p), m.symbol) }),   // eigene Käufe/Verkäufe eines Werts für den Kurschart (tradeoverlay.js)
     alertDel: (p, m) => game.after.delAlert(need(p), m.id),
     population: () => ({ population: game.pop.view() }),
+    geo: () => ({ geo: geoView(game) }),   // Karte von Wiborien (geo.js), nur lesen
     analyses: (p, m) => ({ analyses: game.analyses.view(m.symbol ? String(m.symbol) : null, p) }),
     portrait: (p, m) => ({ portrait: game.portrait.view(String(m.symbol ?? '')) }),   // Firmenporträt (portrait.js), nur lesen
     analysisPost: (p, m) => ({ analysis: game.analyses.post(need(p), { symbol: String(m.symbol ?? ''), dir: m.dir, target: m.target, text: m.text }) }),
