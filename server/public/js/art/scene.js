@@ -377,7 +377,8 @@ export function legacyMotif(p, o) {
   c.crowdCols = [c.P.a1, c.P.a3, c.P.dk, mix(c.P.a2, c.P.dk, 0.4), mix(c.P.mid, c.P.dk, 0.45), mix(c.P.a1, c.P.dk, 0.5), mix(c.P.lt, c.P.dk, 0.55)];
   const m = MOTIFS[p.cat].find((x) => x.k === p.motif);
   c.blackout = !!m.dark?.(p);
-  const out = { svg: m.f(c, { x: o.x, y: o.y, s: o.s, w: W }), sign: '', slogan: '', badge: '' };
+  // o.motif === false: nur die Bildzeichen (Stufe 3 zeichnet das Motiv selbst als 3D-Objekt)
+  const out = { svg: o.motif === false ? '' : m.f(c, { x: o.x, y: o.y, s: o.s, w: W }), sign: '', slogan: '', badge: '' };
   const q = p.cue;
   if (q) {
     const cc = { ...c, r: r.fork('cue') };

@@ -1,7 +1,7 @@
 // Stufe 3, Kulisse „Stadt“ (Skyline, Bankenviertel, Altstadt, Vorstadt): ein Platz mit Pflaster in Fluchtperspektive,
 // dahinter eine Querstraße mit Autos und eine Häuserzeile, seitlich Straßenwände, Bäume, Laternen, Bänke und Fahnen.
 // Das Hauptmotiv steht frei auf dem Platz; vor ihm bleibt die Sicht frei.
-import { streetTree, lamp, bench, flag, mix, lighten, darken, n, dq, P, R, Ln, O } from './core.js';
+import { streetTree, lamp, bench, flag, contact, mix, lighten, darken, n, dq, P, R, Ln, O } from './core.js';
 import { building, car, farCity, tvTower, facadeCol } from './bauten.js';
 
 export const BGS = ['skyline', 'bankenviertel', 'altstadt', 'vorstadt'];
@@ -20,7 +20,8 @@ export const strip = (c, z0, z1, fill, Y = 0, ex = '') => {
 
 export function build(c, p, r, pl) {
   const bg = p.bg, T = c.T;
-  const Zb = pl.Z + r.range(14, 26);
+  // hinter einem tiefen 3D-Motiv (Gebäude) beginnt die Querstraße erst hinter seiner Rückseite
+  const Zb = pl.Z + Math.max(r.range(14, 26), pl.v3m ? (pl.d ?? 0) + 13 : 0);
   const items = [];
   const add = (z, f) => items.push({ z, f });
   // ------------------------------------------------ Ferne
@@ -64,6 +65,13 @@ export function build(c, p, r, pl) {
       c.hooks.push({ t: 'pud', x, y, rx, ry });
     }
   }
+  // hinter einem hohen 3D-Motiv ganz verdeckte Dinge weglassen (Bildausschnitt x0…x1 und Oberkante im Bild unter der
+  // Oberkante des Motivs); spart Text und Zeichenzeit, das Bild bleibt gleich
+  const hidden = (x0, x1, top, Z) => {
+    if (!pl.v3m || !pl.dims || Z <= pl.Z + (pl.d ?? 0)) return false;
+    const a = c.p(pl.X - pl.hw, 0, pl.Z), b = c.p(pl.X + pl.hw, pl.dims.h * 0.92, pl.Z), q0 = c.p(x0, top, Z), q1 = c.p(x1, 0, Z);
+    return q0[0] > a[0] + 2 && q1[0] < b[0] - 2 && q0[1] > b[1] + 2;
+  };
   // ------------------------------------------------ Häuserzeile hinter der Straße
   const br = r.fork('zeile');
   const span = ((c.W / 2 + 120) * Zb) / c.f;
@@ -77,7 +85,7 @@ export function build(c, p, r, pl) {
     else if (bg === 'altstadt') { kind = 'alt'; h = br.range(11, 16); gable = br.range(4, 7); }
     else { kind = 'haus'; h = br.range(5.5, 7); gable = br.range(2.6, 3.6); }
     const b = { x0: x, x1: x + w, z0: Zb + (vor ? br.range(2, 6) : 0), z1: Zb + br.range(12, 18), h, kind, col, gable, warn, shop: !vor && kind !== 'glas' && br.chance(0.7) ? br.pick([c.pal.a1, c.pal.a3, '#b8413c', '#2f6e5e', '#3b5a8c']) : null };
-    add(b.z0, () => building(c, b, br.fork(`b${n(x)}`)));
+    if (!hidden(b.x0, b.x1, b.h + gable, b.z0)) add(b.z0, ((b, rr) => () => building(c, b, rr))(b, br.fork(`b${n(x)}`)));
     x += w + (vor ? br.range(4, 8) : br.range(0, 1.5));
   }
   // ------------------------------------------------ Seitliche Häuserwände (lassen das Motiv frei)
@@ -98,12 +106,12 @@ export function build(c, p, r, pl) {
   }
   // ------------------------------------------------ Bäume, Laternen, Autos, Bänke, Fahnen
   const or = r.fork('dinge');
-  const frei = (X, Z, m = 1.5) => Z > pl.Z + 1 || Math.abs(X - pl.X) > pl.hw + m;
+  const frei = (X, Z, m = 1.5) => Z > pl.Z + (pl.v3m ? pl.d ?? 0 : 0) + 1 || Math.abs(X - pl.X) > pl.hw + m;
   for (let X = -span; X < span; X += or.range(9, 14)) {
     const Z = zr0 - 1.2;
-    if (bg !== 'bankenviertel' || or.chance(0.5)) add(Z, ((X) => () => streetTree(c, X, Z, or.fork(`t${n(X)}`), bg === 'vorstadt' ? 8 : 7))(X));
+    if ((bg !== 'bankenviertel' || or.chance(0.5)) && !hidden(X - 3, X + 3, 9, Z)) add(Z, ((X) => () => streetTree(c, X, Z, or.fork(`t${n(X)}`), bg === 'vorstadt' ? 8 : 7))(X));
   }
-  for (let X = -span + or.range(0, 8); X < span; X += 16) { const Z = zr0 - 0.6; add(Z, ((X) => () => lamp(c, X, Z, 1))(X)); }
+  for (let X = -span + or.range(0, 8); X < span; X += 16) { const Z = zr0 - 0.6; if (!hidden(X - 1, X + 2, 5.5, Z)) add(Z, ((X) => () => lamp(c, X, Z, 1))(X)); }
   const nc = or.int(1, 3);
   for (let i = 0; i < nc; i++) {
     const lane = or.chance(0.5), Z = lane ? zr0 + 1.2 : zr0 + 5, dir = lane ? -1 : 1, X = or.range(-span * 0.8, span * 0.8), col = or.pick([...CARS, c.pal.a1]);
@@ -117,9 +125,51 @@ export function build(c, p, r, pl) {
     const Zb2 = or.range(5, 9), Xb = sd * or.range(4, 6);
     if (frei(Xb, Zb2, 2.5) && or.chance(0.6)) add(Zb2, () => bench(c, Xb, Zb2));
   }
-  if (bg === 'bankenviertel' || or.chance(0.3)) {
+  // Vorplatz: steht das Motiv weit hinten, möblieren Laternen, Pflanzkübel, Bänke und Poller die Tiefe davor (am Rand,
+  // die Sichtachse zum Motiv bleibt frei); nachts liegen dort die Lichtflecken der Laternen
+  {
+    const pr = r.fork('vorplatz');
+    const zNear = Math.max(6, (c.f * c.camY) / (c.H - c.hz - 20));
+    let k = 0;
+    // pl.noPlaza: das Motiv füllt den Platz davor selbst (z. B. die Schlange vor der Jobbörse)
+    for (let Z = zNear + pr.range(0.5, 2); !pl.noPlaza && Z < Math.min(pl.Z - 3, zr0 - 3); Z *= pr.range(1.45, 1.75), k++) {
+      for (const sd of [-1, 1]) {
+        const sx = sd < 0 ? pr.range(0.05, 0.2) : pr.range(0.8, 0.95), X = ((sx * c.W - c.cx) * Z) / c.f;
+        // vor dem Motiv nur am Bildrand (Sichtachse frei), neben ihm nicht im Grundriss
+        if (Z > pl.Z - 3 && !frei(X, Z, 2)) continue;
+        const kind = (k + (sd > 0 ? 1 : 0)) % 3;
+        if (kind === 0) add(Z, ((X, Z, sd) => () => lamp(c, X, Z, -sd))(X, Z, sd));
+        else if (kind === 1) add(Z, ((X, Z, rr) => () => planter(c, X, Z, rr))(X, Z, pr.fork(`k${k}${sd}`)));
+        else if (pr.chance(0.6)) add(Z, ((X, Z) => () => bench(c, X, Z))(X, Z));
+        else add(Z, ((X, Z) => () => bollards(c, X, Z))(X, Z));
+      }
+    }
+  }
+  if (!pl.noFlags && (bg === 'bankenviertel' || or.chance(0.3))) {
     const cols = ['#2f5d8a', '#b8413c', '#c98a2b', c.pal.a1];
     for (let i = 0; i < 3; i++) { const X = pl.X + (i - 1) * 4 + (or.chance(0.5) ? pl.hw + 4 : -pl.hw - 4), Z = Math.min(zr0 - 2, pl.Z + 3); add(Z, () => flag(c, X, Z, 8, cols[i], or)); }
   }
   return { far, ground, items, walk: (X, Z) => Z > 2 && Z < zr0 - 1.5, zFront: zr0, people: 4 };
+}
+
+/** Pflanzkübel aus Beton mit kleinem Baum (Stamm im Kübel) */
+function planter(c, X, Z, r) {
+  const Y = c.ground(X, Z);
+  c.foot('Pflanzkübel', X, Y, Z);
+  const col = c.air(c.shade('#a8a49c', [0, 0, -1]), Z), top = c.air(c.shade('#8a867e', [0, 1, 0]), Z);
+  const a = c.p(X - 0.7, Y + 0.6, Z), b = c.p(X + 0.7, Y, Z);
+  let s = c.shadowOn(contact(c, X, Y, Z, 1.6, 1.2, 0.3)) + streetTree(c, X, Z + 0.3, r, 3.6, 2);
+  s += R(a[0], a[1], b[0] - a[0], b[1] - a[1], col) + R(a[0], a[1], b[0] - a[0], Math.max(1, (b[1] - a[1]) * 0.15), top);
+  return s;
+}
+/** drei Poller in einer Reihe */
+function bollards(c, X, Z) {
+  let s = '';
+  for (let i = -1; i <= 1; i++) {
+    const x = X + i * 1.4, Y = c.ground(x, Z);
+    c.foot('Poller', x, Y, Z);
+    const a = c.p(x - 0.1, Y + 0.9, Z), b = c.p(x + 0.1, Y, Z);
+    s += c.shadowOn(contact(c, x, Y, Z, 0.4, 0.4, 0.3)) + R(a[0], a[1], b[0] - a[0], b[1] - a[1], c.air('#3a3e46', Z, 0.7)) + R(a[0], a[1] + (b[1] - a[1]) * 0.12, b[0] - a[0], (b[1] - a[1]) * 0.08, '#e8e4dc', O(0.8));
+  }
+  return s;
 }

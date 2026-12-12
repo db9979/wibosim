@@ -23,10 +23,11 @@ export function prep(c, p, r) {
 
 export function build(c, p, r, pl) {
   const bg = p.bg, T = c.T, st = c.wst;
-  st.zq = pl.Z + r.range(4, 9);
+  st.zq = pl.Z + Math.max(r.range(4, 9), pl.v3m ? (pl.d ?? 0) + 3 : 0);
   const zq = st.zq;
   const items = [], refl = [];
   const add = (z, f, mirror = false) => { items.push({ z, f }); if (mirror) refl.push({ z, f }); };
+  st.refl = refl;   // 3D-Motive am Wasser (Kran, Schiff) tragen ihre Spiegelung hier ein
   // ------------------------------------------------ anderes Ufer
   const fr = r.fork('ufer');
   const zf = bg === 'kanal' ? 260 : bg === 'fluss' ? 320 : bg === 'kueste' ? 0 : fr.range(700, 1300);
@@ -92,8 +93,8 @@ export function build(c, p, r, pl) {
       st.piers.push({ x0: sd > 0 ? x - 4 : -1e4, x1: sd > 0 ? 1e4 : x + 4, z0: zq, z1: 900, y: QY });
       far += P(dq([c.p(x - sd * 4, QY, zq), c.p(sd * 3000, QY, zq), c.p(sd * 3000, QY, 400), c.p(x - sd * 4, QY, 400)]), c.air(c.shade(T.snow ? '#e6ebf0' : '#7a746a', [0, 1, 0]), 120));
       let z = zq + 2, i = 0;
-      while (z < 170) {
-        const len = sr.range(14, 22), b = { x0: sd < 0 ? x - 16 : x, x1: sd < 0 ? x : x + 16, z0: z, z1: z + len, h: sr.range(16, 22), kind: 'speicher', gable: sr.range(3, 5), Y: QY };
+      while (z < 130) {
+        const len = sr.range(16, 26), b = { x0: sd < 0 ? x - 16 : x, x1: sd < 0 ? x : x + 16, z0: z, z1: z + len, h: sr.range(16, 22), kind: 'speicher', gable: sr.range(3, 5), Y: QY };
         add(z + len, ((b, i) => () => building(c, b, sr.fork(`sp${sd}${i}`)))(b, i), true);
         z += len + sr.range(0, 1);
         i++;
@@ -114,11 +115,11 @@ export function build(c, p, r, pl) {
       return s;
     };
     add(zL, head, true);
-    const bx = -side * sr.range(30, 80), bz = sr.range(180, 320);
+    const bx = -side * sr.range(30, 80), bz = Math.max(sr.range(180, 320), zq + 40);
     add(bz, () => sailboat(c, bx, bz, sr.fork('boot')), true);
   } else {
     // Promenade/Fluss: ein Boot auf dem Wasser
-    const bx = side * sr.range(20, 60), bz = sr.range(90, 200);
+    const bx = side * sr.range(20, 60), bz = Math.max(sr.range(90, 200), zq + 30);
     add(bz, () => (bg === 'fluss' ? barge(c, bx, bz, sr.fork('kahn')) : sailboat(c, bx, bz, sr.fork('boot'))), true);
   }
   // ------------------------------------------------ Wasser
@@ -140,13 +141,21 @@ export function build(c, p, r, pl) {
   // Kaikante: Poller (Hafen) oder Geländer (Promenade), Laternen
   const or = r.fork('kai');
   const span = ((c.W / 2 + 60) * zq) / c.f;
-  const frei = (X, Z) => Z > pl.Z + 1 || Math.abs(X - pl.X) > pl.hw + 1.5;
+  const frei = (X, Z) => Z > pl.Z + (pl.v3m ? pl.d ?? 0 : 0) + 1 || Math.abs(X - pl.X) > pl.hw + 1.5;
   if (bg === 'promenade' || bg === 'fluss' || bg === 'bucht' || bg === 'kueste') {
     add(zq - 0.4, () => railing(c, -span, span, zq - 0.4));
   } else {
     for (let X = -span + or.range(0, 6); X < span; X += or.range(8, 14)) add(zq - 0.8, ((X) => () => bollard(c, X, zq - 0.8))(X));
   }
   for (let X = -span + or.range(2, 10); X < span; X += 18) add(zq - 1.6, ((X) => () => lamp(c, X, zq - 1.6, 1))(X));
+  // nachts und in der Dämmerung: Laternen nah an der Kamera am Bildrand (Lichtflecken auf dem Kai statt leerer Fläche)
+  if (T.lamps) {
+    const zN = Math.max(5, (c.f * (c.camY - QY)) / (c.H - c.hz - 30));
+    for (const sd of [-1, 1]) {
+      const Z = zN + or.range(0.5, 3), X = ((sd < 0 ? or.range(0.04, 0.14) : or.range(0.86, 0.96)) * c.W - c.cx) * Z / c.f;
+      if (Z < zq - 2 && (Z < pl.Z - 2 || frei(X, Z))) add(Z, () => lamp(c, X, Z, -sd));
+    }
+  }
   for (const sd of [-1, 1]) {
     const Z = or.range(6, Math.max(7, zq - 3)), X = sd * or.range(5, 8);
     if (or.chance(0.5) && frei(X, Z)) add(Z, () => bench(c, X, Z));

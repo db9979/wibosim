@@ -30,13 +30,21 @@ function ridge(c, r, Z, hMax, col, fq, snowCap = false) {
   d += `L${c.W + 10} ${n(y0 + 2)}z`;
   let s = P(d, col);
   if (snowCap) {
-    const lim = c.p(0, hMax * 0.62, Z)[1];
-    for (let i = 1; i < pts.length - 1; i++) {
-      const [x, y] = pts[i];
-      if (y < lim && pts[i - 1][1] > y - 1 === false) continue;
-      if (y < lim) cap += `M${x - 16} ${n(Math.min(lim, y + (lim - y) * 0.8))}L${x} ${n(y)}L${x + 16} ${n(Math.min(lim, y + (lim - y) * 0.8))}z`;
+    // Schneekappe als Form: alles oberhalb der Schneegrenze, unten mit Zungen in die Rinnen, an die Kette geschnitten;
+    // Lichtseite hell, Schattenseite bläulich (Flanken je nach Steigung der Kammlinie)
+    const lim = c.p(0, hMax * 0.6, Z)[1], sr = r.fork('schnee');
+    let edge = `M-10 -10H${c.W + 10}`;
+    for (let x = c.W + 10; x >= -10; x -= 12) edge += `L${x} ${n(lim + sr.range(-6, 6) + (sr() < 0.3 ? sr.range(8, 22) : 0))}`;
+    const cl = c.clip(d);
+    let sh = '';
+    for (let i = 1; i < pts.length; i++) {
+      const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
+      if (Math.min(y0, y1) > lim) continue;
+      // Flanke von der Kammlinie schräg nach unten (abgewandte Seite eines Gipfels liegt im Schatten)
+      const away = (y1 - y0) * c.side > 0;
+      if (away) sh += `M${x0} ${n(y0)}L${x1} ${n(y1)}L${n(x1 + (x1 - x0) * 0.4)} ${n(lim + 30)}L${n(x0 + (x1 - x0) * 0.4)} ${n(lim + 30)}z`;
     }
-    if (cap) s += P(cap, mix('#ffffff', col, 0.25));
+    s += G(P(edge + 'z', mix('#ffffff', col, 0.12)) + (sh ? P(sh, '#9aaac8', O(0.35)) : ''), `clip-path="${cl}"`);
   }
   return s;
 }
@@ -49,9 +57,12 @@ export function build(c, p, r, pl) {
   const fr = r.fork('fern');
   const grass = snow ? '#e8edf2' : bg === 'duenen' ? '#d8c08a' : bg === 'moor' ? '#7a7a4e' : bg === 'steinbruch' ? '#9a9478' : '#6f9a4e';
   let far = '';
-  const hcol = (Z, base) => c.air(c.shade(snow ? '#dfe6ee' : base, [0, 0.4, -1]), Z, 1);
+  const hcol = (Z, base, k = 1) => c.air(c.shade(snow ? '#dfe6ee' : base, [0, 0.4, -1]), Z, k);
   if (bg === 'berge') {
-    far += ridge(c, fr, 9000, 1500, hcol(9000, '#6a7a90'), 7, true) + ridge(c, fr, 4000, 600, hcol(4000, '#5a6e7a'), 9, true);
+    // Gebirge: weniger Dunst, damit die Ketten (und ihre Schneekappen) auch im Schnee und Nebel sichtbar bleiben;
+    // im Schnee dunkler Fels unter weißen Kappen
+    const rock = (Z, base, k) => c.air(c.shade(snow ? '#7a8898' : base, [0, 0.4, -1]), Z, k);
+    far += ridge(c, fr, 9000, 1500, rock(9000, '#6a7a90', 0.62), 7, true) + ridge(c, fr, 4000, 600, rock(4000, '#5a6e7a', 0.55), 9, true);
   } else far += ridge(c, fr, 5000, bg === 'huegel' ? 260 : 160, hcol(5000, '#6a8090'), 5);
   far += ridge(c, fr.fork('m'), 1800, bg === 'huegel' || bg === 'weinberge' ? 120 : bg === 'duenen' ? 18 : 55, hcol(1800, bg === 'duenen' ? '#c8b080' : '#5a7a50'), 8);
   if (bg === 'seewald' || bg === 'berge' || bg === 'huegel') {
@@ -100,8 +111,8 @@ export function build(c, p, r, pl) {
   if (c.lakeS) { ground += c.lakeS; c.lakeS = ''; }
   // Moor: Wasserlöcher spiegeln den Himmel
   if (bg === 'moor') for (let i = 0; i < 6; i++) { const X = gr.range(-40, 40), Z = gr.range(12, 120), [x, y] = c.p(X, 0, Z), rx = c.sx(gr.range(3, 8), Z); ground += E(x, y, rx, Math.max(1.5, rx * 0.12), mix(T.sky[2], '#3a4a50', 0.3), O(0.85)); }
-  // Weg (Feldweg mit Spurrillen) vom Vordergrund zum Motiv
-  {
+  // Weg (Feldweg mit Spurrillen) vom Vordergrund zum Motiv (nicht bei Motiven mit eigenem Boden: Vorfeld, Autobahn, Fluss)
+  if (!pl.noPath) {
     const Xa = pl.X * 0.3 + (pl.x < c.W / 2 ? 3 : -3), zw = pl.Z - 1;
     const pc = snow ? '#dfe5ec' : bg === 'industrie' ? '#6a6c70' : '#a89070';
     const half = (z) => 1.8 + z * 0.002;
@@ -117,26 +128,29 @@ export function build(c, p, r, pl) {
   // ------------------------------------------------ Dinge
   const or = r.fork('dinge');
   const side = pl.x < c.W / 2 ? 1 : -1;
-  const frei = (X, Z, m = 2) => Z > pl.Z + 2 || Math.abs(X - pl.X) > pl.hw + m;
-  const zBack = pl.Z + or.range(40, 90);
-  if (bg === 'industrie' || bg === 'steinbruch') plant(c, or.fork('werk'), zBack, pl, add);
+  // pl.band: Tiefenband über die ganze Breite, das ein Motiv mit eigenem Boden belegt (Vorfeld, Fahrbahnen)
+  const frei = (X, Z, m = 2) => !(pl.band && Z > pl.band[0] - m && Z < pl.band[1] + m) && (Z > pl.Z + (pl.v3m ? pl.d ?? 0 : 0) + 2 || Math.abs(X - pl.X) > pl.hw + m);
+  const zBack = pl.Z + (pl.v3m ? (pl.d ?? 0) + 15 : 0) + or.range(40, 90);
+  if ((bg === 'industrie' || bg === 'steinbruch') && !pl.band) plant(c, or.fork('werk'), zBack, pl, add);
   if (bg === 'felder' || bg === 'huegel' || bg === 'moor' || bg === 'duenen' || (bg === 'industrie' && or.chance(0.4))) {
     const k = or.int(3, 6);
     for (let i = 0; i < k; i++) { const Z = or.range(220, 900), X = ((or.range(0.05, 0.95) * c.W - c.cx) * Z) / c.f; add(Z, ((X, Z, i) => () => turbine(c, X, Z, or.fork(`w${i}`)))(X, Z, i)); }
   }
   if (bg === 'felder' || bg === 'huegel' || bg === 'moor' || bg === 'industrie' || bg === 'weinberge') {
-    if (or.chance(0.6)) powerLine(c, or.fork('trasse'), pl, add);
+    if (!pl.band && or.chance(0.6)) powerLine(c, or.fork('trasse'), pl, add);
   }
-  if ((bg === 'felder' || bg === 'moor' || bg === 'duenen') && or.chance(0.4)) solarField(c, or.fork('solar'), pl, add);
+  if (!pl.band && (bg === 'felder' || bg === 'moor' || bg === 'duenen') && or.chance(0.4)) solarField(c, or.fork('solar'), pl, add);
   if (bg === 'weinberge') vines(c, or.fork('reben'), pl, add);
   // Bäume und Hecken
   const tk = bg === 'duenen' || bg === 'steinbruch' ? 2 : 8;
   for (let i = 0; i < tk; i++) {
     const Z = or.range(10, 160), X = ((or.range(0.02, 0.98) * c.W - c.cx) * Z) / c.f;
+    // pl.dry (Dürre): keine grünen Bäume
+    if (pl.dry) continue;
     if (frei(X, Z, 3)) add(Z, ((X, Z, i) => () => streetTree(c, X, Z, or.fork(`t${i}`), or.range(7, 12)))(X, Z, i));
   }
   // Weidezaun entlang des Wegs
-  if (bg !== 'industrie' && bg !== 'duenen' && or.chance(0.6)) {
+  if (!pl.noPath && bg !== 'industrie' && bg !== 'duenen' && or.chance(0.6)) {
     const X0 = pl.X * 0.3 + side * 6;
     add(4, () => fence(c, X0, 3, Math.min(pl.Z - 2, 30)));
   }
@@ -307,14 +321,33 @@ function solarField(c, r, pl, add) {
     });
   }
 }
-/** Rebzeilen am Weinberg: Pfähle stehen im Boden, Laub als Band */
+/** Rebzeilen am Weinberg: Zeilen im Abstand von 2,2 m in die Tiefe, Rebstöcke an Pfählen, Laubwand mit Trauben */
 function vines(c, r, pl, add) {
-  for (let k = 0; k < 7; k++) {
-    const X = pl.X + (pl.x < c.W / 2 ? 1 : -1) * (pl.hw + 4 + k * 3);
-    add(10, () => {
-      c.foot('Rebpfahl', X, 0, 6);
-      const pts = [6, 12, 24, 48, 90].map((z) => c.p(X, 1.4, z)), base = [6, 12, 24, 48, 90].map((z) => c.p(X, 0.4, z));
-      return P(dq([...pts, ...base.reverse()]), c.air(c.T.snow ? '#e6ecf0' : '#4e6e34', 40));
+  const sd = pl.x < c.W / 2 ? 1 : -1;
+  const T = c.T;
+  const leaf = T.snow ? '#c8d0d6' : c.tod === 'dusk' || c.tod === 'dawn' ? '#5e6e34' : '#4e7a34';
+  for (let k = 0; k < 9; k++) {
+    const X = pl.X + sd * (pl.hw + 4 + k * 2.2);
+    const z0 = Math.max(3.5, Math.abs(X) * c.f / (c.W * 0.62));
+    const zs = [];
+    for (let z = z0; z < 140; z *= 1.09) zs.push(z);
+    const rr = r.fork(`z${k}`);
+    add(z0, () => {
+      let posts = '', top = [], bot = [], grapes = '';
+      for (const z of zs) {
+        c.foot('Rebstock', X, 0, z);
+        const a = c.p(X, 0, z), b = c.p(X, 1.7, z);
+        posts += `M${n(a[0])} ${n(a[1])}L${n(b[0])} ${n(b[1])}`;
+        top.push(c.p(X, 1.45 + rr.range(-0.12, 0.12), z));
+        bot.push(c.p(X, 0.55 + rr.range(-0.05, 0.05), z));
+        if (!T.snow && c.sx(1, z) > 30 && rr() < 0.6) { const q = c.p(X + rr.range(-0.1, 0.1), 0.75, z); grapes += `M${n(q[0])} ${n(q[1])}m-2 0a2 3 0 1 0 4 0a2 3 0 1 0 -4 0`; }
+      }
+      const zm = zs[Math.floor(zs.length / 3)];
+      c.shadowOn(castBox(c, X - 0.3, X + 0.3, z0, 140, 1.4, 0));
+      let s = Ln(posts, c.air('#5a4636', zm, 0.8), 1);
+      s += P(dq([...top, ...bot.reverse()]), c.lgu([[0, c.air(lighten(leaf, 0.1), zm)], [1, c.air(darken(leaf, 0.25), zm)]], 0, top[0][1], 0, bot[bot.length - 1][1]));
+      if (grapes) s += P(grapes, '#4a2a4a', O(0.85));
+      return s;
     });
   }
 }

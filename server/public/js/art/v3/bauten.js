@@ -101,6 +101,7 @@ export function car(c, X, Z, dir, col, r) {
   const Y = c.ground(X, Z);
   const L = 4.3, Wd = 1.8, x0 = X - L / 2, x1 = X + L / 2;
   c.foot('Auto', X, Y, Z);
+  c.dim('Auto', X, Y, Z, Y + 1.42);
   c.shadowOn(contact(c, X, Y, Z + Wd / 2, 4.6, 2.2, 0.5) + castBox(c, x0, x1, Z, Z + Wd, 1.4, Y));
   const body = (y0, y1, a0, a1) => c.box(a0, a1, Y + y0, Y + y1, Z, Z + Wd, (nm, F, w, h, nv) => P(F.q(0, 0, w, h), c.air(c.shade(nm === 'top' ? lighten(col, 0.1) : col, nv), Z, 0.9)));
   let s = body(0.32, 0.92, x0, x1);

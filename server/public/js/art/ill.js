@@ -49,10 +49,13 @@ function drawV3(k, p, detail) {
   return t;
 }
 const imgTag = (url) => `<img class="ill-img" src="${url}" alt="" decoding="async" draggable="false">`;
-/** Rastergröße nach der angezeigten Breite (Pixeldichte höchstens 2); ab 480 CSS-Pixeln die große Detailstufe */
+/**
+ * Rastergröße nach der angezeigten Breite (Pixeldichte höchstens 2); ab 480 CSS-Pixeln die große Detailstufe, ebenso
+ * im Lesemodus (data-v3-big, Aufmacherbild einer Meldung) auch auf dem Telefon
+ */
 function v3Size(el) {
   const cw = el.getBoundingClientRect().width || 320, dpr = Math.min(2, globalThis.devicePixelRatio || 1);
-  const detail = cw >= 480 ? 'big' : 'list';
+  const detail = cw >= 480 || el.hasAttribute('data-v3-big') ? 'big' : 'list';
   const w = Math.max(320, Math.min(detail === 'big' ? 1920 : 960, Math.ceil((cw * dpr) / 160) * 160));
   return { detail, w, h: Math.round((w * 9) / 16) };
 }
@@ -97,7 +100,7 @@ export function illHtml(p, o = {}) {
     if (o.eager) url = v3Cached(`${k}|big`) ?? v3Now(`${k}|svg`, drawV3(k, p, 'big'), 1920);
     queueScan();
     const tag = o.tag ?? 'span';
-    return `<${tag} class="ill${o.cls ? ` ${o.cls}` : ''}${url ? ' ill-on' : ''}" role="img" aria-label="${esc(o.label ?? sceneLabel(p))}" data-ill="${esc(k)}" data-v3="">${url ? imgTag(url) : ''}</${tag}>`;
+    return `<${tag} class="ill${o.cls ? ` ${o.cls}` : ''}${url ? ' ill-on' : ''}" role="img" aria-label="${esc(o.label ?? sceneLabel(p))}" data-ill="${esc(k)}" data-v3=""${o.eager ? ' data-v3-big=""' : ''}>${url ? imgTag(url) : ''}</${tag}>`;
   }
   let t = cacheGet(k);
   if (!t && o.eager) t = draw(k, p);

@@ -7,8 +7,8 @@ import assert from 'node:assert/strict';
 import zlib from 'node:zlib';
 import { XMLValidator } from 'fast-xml-parser';
 import { planScene, TOD_KEYS, CATEGORIES, MOTIFS } from '../public/js/art/index.js';
-import { renderV3, v3Supports, V3_BGS, V3_SKIP } from '../public/js/art/v3/index.js';
-import { scene as kitScene } from '../public/js/art/v3/kit.js';
+import { renderV3, v3Supports, V3_BGS, V3_SKIP, V3M } from '../public/js/art/v3/index.js';
+import { scene as kitScene, REAL } from '../public/js/art/v3/kit.js';
 
 const MOODS = [-0.6, 0, 0.6];
 const ROOMS = Object.entries(MOTIFS).flatMap(([cat, l]) => l.filter((m) => m.room).map((m) => [cat, m.k]));
@@ -72,11 +72,12 @@ test('Stufe 3: Selbsttest – die Bodenprüfung erkennt ein schwebendes Ding', (
   assert.equal(c.checkFeet(1).n, 4);
 });
 
-test('Stufe 3: Weiche – nicht umgebaute Kulissen, Motive mit eigener Umgebung und Himmelsbilder bleiben beim alten Renderer', () => {
+test('Stufe 3: Weiche – nicht umgebaute Kulissen und Motive mit eigener Umgebung ohne 3D-Anlage bleiben beim alten Renderer', () => {
   let ok = 0, no = 0;
   for (const cat of CATEGORIES) for (const m of MOTIFS[cat]) {
     const p = planScene({ seed: 'weiche', category: cat, motif: m.k, bg: 'skyline', tod: 'day', w: 320, h: 180 });
-    const want = m.ground !== false && !V3_SKIP.has(`${cat}:${m.k}`);
+    // Motive mit eigener Umgebung (Kai, Vorfeld, Fahrbahn …) nur, wenn Stufe 3 sie als 3D-Anlage kennt (anlagen.js)
+    const want = (m.ground !== false || !!V3M[`${cat}:${m.k}`]?.own) && !V3_SKIP.has(`${cat}:${m.k}`);
     assert.equal(v3Supports(p), want, `${cat}:${m.k}`);
     if (!want) assert.equal(renderV3(p), null);
     want ? ok++ : no++;
@@ -87,6 +88,76 @@ test('Stufe 3: Weiche – nicht umgebaute Kulissen, Motive mit eigener Umgebung 
   const bgs = new Set(V3_BGS);
   const fremd = planScene({ seed: 'q', category: 'bau', tod: 'day', bg: 'wueste', w: 320, h: 180 });
   if (!bgs.has(fremd.bg) && !MOTIFS[fremd.cat].find((x) => x.k === fremd.motif).room) assert.equal(v3Supports(fremd), false);
+});
+
+// 3D-Hauptmotive (motive.js, moebel.js, anlagen.js, wetter.js): jedes Motiv in mehreren Tageszeiten, Ausschnitten
+// und beiden Detailstufen; Bodenkontakt (0 Verstöße) und Größenprüfung (nichts übergroß relativ zu den Menschen)
+const TODS3 = ['day', 'night', 'rain', 'dusk', 'snow', 'fog', 'overcast', 'storm', 'dawn'];
+const FRAMES = ['wide', 'close', 'low', 'high'];
+let SWEEP3 = null;
+function sweep3() {
+  if (SWEEP3) return SWEEP3;
+  const out = { motifs: 0, plans: 0, feet: 0, bad: [], big: [], sizes: 0, oversize: [], missing: [], invalid: [] };
+  Object.keys(V3M).forEach((ref, i) => {
+    const [cat, k] = ref.split(':'), m = MOTIFS[cat]?.find((x) => x.k === k);
+    if (!m) { out.missing.push(ref); return; }
+    out.motifs++;
+    for (let j = 0; j < 3; j++) {
+      const tod = TODS3[(i + j * 3) % TODS3.length], framing = FRAMES[(i + j) % FRAMES.length];
+      const bgs = m.only ?? V3_BGS;
+      let p = null;
+      for (let v = 0; v < bgs.length * 2 && !p; v++) {
+        const q = planScene({ seed: `m3-${ref}-${j}-${v}`, category: cat, motif: k, tod, framing, bg: bgs[(i + j + v) % bgs.length], w: 320, h: 180 });
+        if (q.cat === cat && q.motif === k && v3Supports(q)) p = q;
+      }
+      if (!p) { out.missing.push(`${ref}/${tod}`); continue; }
+      out.plans++;
+      for (const detail of ['list', 'big']) {
+        const feet = [], sizes = [];
+        const svg = renderV3(p, { detail, feet, sizes, label: false });
+        if (detail === 'big') out.big.push({ raw: svg.length, what: `${ref}/${p.bg}/${p.tod}/${p.framing}` });
+        // gültiges SVG, Kennungen eindeutig, keine Platzhalter
+        const ids = [...svg.matchAll(/\sid="([^"]+)"/g)].map((x) => x[1]);
+        if (XMLValidator.validate(svg) !== true || new Set(ids).size !== ids.length || svg.includes('§')) out.invalid.push(`${ref}/${p.bg}/${p.tod}/${detail}`);
+        out.feet += feet[0].n;
+        for (const b of feet[0].bad) out.bad.push(`${ref}/${p.bg}/${p.tod}/${detail}: ${b.name} dy=${b.dy}`);
+        out.sizes += sizes[0].n;
+        for (const b of sizes[0].bad) out.oversize.push(`${ref}/${p.bg}/${p.tod}: ${b.name} ${b.m} m (${b.lim.join('–')})`);
+      }
+    }
+  });
+  SWEEP3 = out;
+  return out;
+}
+
+test('Stufe 3: 3D-Hauptmotive – Bodenkontakt aller neuen Motive (Bauten, Anlagen, Möbel, Wetterszenen), 0 Verstöße', () => {
+  const s = sweep3();
+  assert.deepEqual(s.missing, [], 'Motive ohne Stufe-3-Plan');
+  assert.ok(s.motifs >= 50, `nur ${s.motifs} 3D-Motive`);
+  assert.ok(s.feet > s.plans * 10, `zu wenige Fußpunkte: ${s.feet}`);
+  assert.deepEqual(s.bad.slice(0, 10), [], `${s.bad.length} Verstöße`);
+  assert.deepEqual(s.invalid.slice(0, 10), [], 'ungültiges SVG oder doppelte Kennung');
+});
+
+test('Stufe 3: Größenprüfung – nichts ist relativ zu den Menschen im Bild übergroß (Mensch 1,75 m, Einkaufswagen 1 m, Tür 2,1 m, Auto 1,5 m)', () => {
+  const s = sweep3();
+  assert.ok(s.sizes > s.plans * 3, `zu wenige Größenmeldungen: ${s.sizes}`);
+  assert.deepEqual(s.oversize.slice(0, 10), [], `${s.oversize.length} Größenfehler`);
+  // Selbsttest: ein Einkaufswagen so hoch wie ein Mensch, eine Tür mit 4 m und ein zu kleines Auto werden erkannt
+  const c = kitScene({ W: 1280, H: 720, L: 3, seed: 'gross', hz: 400, f: 860, camY: 1.6, sun: [0.5, 0.7, -0.4], haze: '#ccd', hazeZ: 500 });
+  c.dim('Mensch', 0, 0, 10, 1.75); c.dim('Mensch', 2, 0, 14, 1.7);
+  c.dim('Einkaufswagen', 1, 0, 10, 1.0);
+  c.dim('Einkaufswagen', -1, 0, 12, 1.7);
+  c.dim('Tür', 3, 0, 20, 4.0);
+  c.dim('Auto', -3, 0, 18, 0.9);
+  const rep = c.checkSizes();
+  assert.equal(rep.n, 6);
+  assert.deepEqual(rep.bad.map((b) => b.name), ['Einkaufswagen', 'Tür', 'Auto']);
+  // relativ: sind alle Menschen doppelt so groß gezeichnet, fällt ein normaler Einkaufswagen als zu klein auf
+  const d = kitScene({ W: 1280, H: 720, L: 3, seed: 'rel', hz: 400, f: 860, camY: 1.6, sun: [0.5, 0.7, -0.4], haze: '#ccd', hazeZ: 500 });
+  d.dim('Mensch', 0, 0, 10, 3.5); d.dim('Einkaufswagen', 1, 0, 10, 1.0);
+  assert.deepEqual(d.checkSizes().bad.map((b) => b.name), ['Einkaufswagen']);
+  for (const k of ['Mensch', 'Einkaufswagen', 'Tür', 'Auto']) assert.ok(REAL[k][0] < REAL[k][1]);
 });
 
 test('Stufe 3: deterministisch, gültiges SVG, eindeutige Kennungen mit Präfix, Listen- und Großbild aus demselben Plan', () => {

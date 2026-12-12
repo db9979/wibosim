@@ -11,6 +11,12 @@ export { mix, lighten, darken };
 let PREC = 10;
 export const n = (v) => Math.round(v * PREC) / PREC;
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+/** wirkliche Höhen (m) der Dinge, die ihre Größe melden (c.dim): Spanne für die Größenprüfung */
+export const REAL = {
+  'Mensch': [1.55, 1.95], 'Mensch sitzend': [1.0, 1.55], 'Tür': [1.95, 3.0], 'Portaltür': [2.8, 4.6], 'Einkaufswagen': [0.9, 1.15],
+  'Auto': [1.3, 1.7], 'Lkw': [3.5, 4.2], 'Pult': [1.0, 1.3], 'Feuertonne': [0.75, 1.0], 'Transparent': [1.3, 1.9], 'Megafon': [0.2, 0.45],
+  'Kurstafel': [3, 12], 'Flugzeug': [10, 14], 'Anzeigemast': [3, 4.5],
+};
 
 /** Punktliste → Pfadstück */
 export const dq = (a) => {
@@ -56,6 +62,28 @@ export function scene(o) {
   // die Höhe der Oberfläche dort (Straße, Insel, Kai, Wasser …). checkFeet vergleicht beides in Bildpixeln.
   c.feet = [];
   c.foot = (name, X, Y, Z) => { if (c.mirror == null) c.feet.push([name, X, Y, Z]); };
+  // Größenprüfung: Dinge mit bekannter wirklicher Größe (Mensch, Tür, Einkaufswagen, Auto …) melden Fuß und Oberkante;
+  // die Prüfung rechnet die gezeichnete Höhe über die Projektion in Meter zurück und vergleicht sie mit Menschen
+  c.dims = [];
+  c.dim = (name, X, Y, Z, top) => { if (c.mirror == null) c.dims.push([name, X, Y, Z, top]); };
+  c.checkDims = () => c.dims.map(([name, X, Y, Z, top]) => {
+    const px = c.p(X, Y, Z)[1] - c.p(X, top, Z)[1];
+    return { name, m: Math.round(((px * Z) / c.f) * 100) / 100, px: n(px), Z: n(Z) };
+  });
+  // Größenprüfung: Höhe jedes gemeldeten Dings relativ zu den Menschen im selben Bild (Median, auf 1,75 m bezogen);
+  // was außerhalb seiner wirklichen Spanne liegt (REAL), wird gemeldet – z. B. ein Einkaufswagen, so hoch wie ein Mensch
+  c.checkSizes = () => {
+    const all = c.checkDims(), hum = all.filter((d) => d.name === 'Mensch').map((d) => d.m).sort((a, b) => a - b);
+    const k = hum.length ? hum[Math.floor(hum.length / 2)] / 1.75 : 1;
+    const bad = [];
+    for (const d of all) {
+      const lim = REAL[d.name];
+      if (!lim) continue;
+      const m = Math.round((d.m / k) * 100) / 100;
+      if (m < lim[0] || m > lim[1]) bad.push({ name: d.name, m, lim });
+    }
+    return { n: all.length, k: Math.round(k * 100) / 100, bad };
+  };
   c.checkFeet = (tol = 1) => {
     const bad = [];
     for (const [name, X, Y, Z] of c.feet) {

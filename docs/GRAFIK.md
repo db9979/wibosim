@@ -131,7 +131,8 @@ oben gelten für den alten Renderer; für Stufe 3 siehe den nächsten Abschnitt.
 
 ## Stufe 3: Renderer „Illustration“ (art/v3/)
 
-Seit Phase 1 der Stufe 3 zeichnet ein zweiter Renderer die meisten Nachrichtenbilder als Szene in echter Perspektive.
+Seit Phase 1 der Stufe 3 zeichnet ein zweiter Renderer die meisten Nachrichtenbilder als Szene in echter Perspektive;
+seit Phase 2 sind auch die häufigsten Hauptmotive echte 3D-Objekte.
 Er nimmt **denselben Plan** wie der alte Renderer (`planScene`: Motiv, Hintergrund, Tageszeit mit Wetter, Stimmung,
 Palette, Ausschnitt, Bildzeichen) und ist je Plan deterministisch; Listen- und Großbild entstehen aus demselben Plan.
 
@@ -144,31 +145,51 @@ Palette, Ausschnitt, Bildzeichen) und ist je Plan deterministisch; Listen- und G
 | `v3/wasser.js` | hafen, werft, kanal, bucht, promenade, fluss, kueste (Kai, Wasser mit senkrechter Spiegelung, Kräne, Schiffe) |
 | `v3/land.js` | industrie, felder, huegel, moor, weinberge, duenen, steinbruch, berge, seewald |
 | `v3/innen.js` | Innenraum für alle Motive mit `room` (Saal in Fluchtperspektive, Fenster mit Aussicht auf den Ort der Meldung, Wetter nur draußen) |
-| `v3/index.js` | Weiche `v3Supports(plan)`, `renderV3(plan, { detail, idp, label, fx, feet })` |
+| `v3/bau3.js` | Bausteine der 3D-Motive: Quader mit Schatten, Fassadenraster, Glasfassade, Türen, Säulen, Treppen, Markisen, Zäune, Schranken, Einkaufswagen, Kisten, Feuertonne, Warndreieck, Absperrband, Lkw, Schrift auf Flächen |
+| `v3/figur.js` | Menschen in 3D-Lage (stehend, von hinten, sitzend), Kleidung, Transparent mit zwei Trägern, Protestzug |
+| `v3/motive.js` | 3D-Hauptmotive (Verzeichnis `V3M`): Bankfassade, Ministerium, Parlament, Firmenzentralen, Fusion mit Brücke, Werk/Werkstor (offen, Streik, Insolvenz, Rückruf), Kurstafel und Laufschrift, Supermarkt mit Einkaufswagen, Schaufenster, Redner mit Megafon, Protestzug, Jobbörse |
+| `v3/moebel.js` | Innenräume mit Möbeln (`ROOM_M`): Bühne, Pult, Leinwand, Podiumstisch, Sitzreihen mit Mittelgang, Ratstisch, Plenarsaal, Handelssaal mit Arbeitsplätzen, Labor, Tresor |
+| `v3/anlagen.js` | Motive mit eigenem Boden (`OWN_M`): Containerkran mit Frachter, Containerlager, Flughafen-Vorfeld, Autobahn, Umspannwerk, Staudamm, Hochwasser |
+| `v3/wetter.js` | Himmels- und Wetterbilder als Szene (`WX_M`): Gewitter, Dürre, Hitze, Regenbogen, Windhose (Sturmböen), Unwetterfront, Drohne |
+| `v3/index.js` | Weiche `v3Supports(plan)`, `renderV3(plan, { detail, idp, label, fx, feet, dims, sizes })` |
 | `v3/raster.js` | Rasterzwischenspeicher (siehe unten) |
 
 **Weiche.** `ill.js` nutzt Stufe 3, wenn `v3Supports(plan)` gilt und der Browser Canvas-Rasterung kann: Seitenverhältnis
-16 : 9, Kulisse umgebaut (alle 20 Außenkulissen oben und Innenräume), Motiv ohne eigene Umgebung (`ground: false`, z. B.
-Autobahn, Flughafen, Containerkran am Kai, Umspannwerk) und kein Himmels- oder Flugbild (`V3_SKIP`: Gewitter, Dürre,
-Hitze, Regenbogen, Windhose, Unwetterfront, Drohne). Sonst zeichnet der alte Renderer wie bisher. Anteil an echten
-Meldungen: 85,8 % der Prüfkorpora (337 Bilder), 91,3 % der simulierten Meldungen.
+16 : 9, Kulisse umgebaut (alle 20 Außenkulissen oben und Innenräume) und, bei Motiven mit eigener Umgebung
+(`ground: false`), ein 3D-Motiv mit eigenem Boden in `V3M` (`own: true`). `V3_SKIP` ist seit Phase 2 leer; Himmels- und
+Flugbilder sind Wetterszenen. Sonst zeichnet der alte Renderer wie bisher (Rückfall bleibt vollständig erhalten).
+Anteil: 96,4 % der Prüfkorpora (325 von 337 Bildern, Phase 1: 85,8 %), 100 % der simulierten Meldungen
+(Phase 1: 91,3 %), 96,9 % der Feed-Varianten.
 
-**Hauptmotiv.** Die Motive selbst sind in Phase 1 noch die alten 2D-Motive (`legacyMotif()` in `scene.js`, ×4
-skaliert). Ihre Tiefe folgt aus einer Tabelle wirklicher Größen (`HM`, Standard 13 m, Innenraum 4,2 m), die Augenhöhe
-wird so gewählt, dass der Fuß an der vom Ausschnitt verlangten Stelle steht. Sie stehen auf der Bodenlinie mit Kontakt-
-und Schlagschatten, bekommen Luftperspektive und auf nassem Boden eine senkrechte Spiegelung.
+**Hauptmotiv.** Steht das Motiv in `V3M`, baut es sich selbst in Metern auf (`place3`: Tiefe aus der Breite, damit es
+einen festen Teil des Bildes füllt, Augenhöhe so, dass der Fuß an der vom Ausschnitt verlangten Stelle steht). Ein
+Eintrag nennt `dims` (Breite, Höhe, Tiefe), `frac` (Bildanteil), `tf` (Fußlage je Ausschnitt), optional `fit`, `zMin`,
+`zMax`, `eye` (Mindest-Augenhöhe, Innenräume), `center`, `own` (bringt eigenen Boden mit), `fam` (erzwingt eine
+Kulissenfamilie: `stadt`, `wasser`, `land`), `room`, `pre` (vor der Kulisse: Flächen freihalten) und `build` (liefert
+Zeichenaufträge in der Tiefe, Boden-, Himmels- und Vordergrundebenen, Personenzahl und eine `keep`-Zone, in der die
+Kulisse keine Menschen aufstellt). Über `pre` setzt ein Motiv `pl.band` (Tiefenband ohne Kulissenobjekte, z. B.
+Vorfeld, Fahrbahnen), `pl.noPath` (kein Feldweg, kein Weidezaun), `pl.noFlags`, `pl.noPlaza` (keine Platzmöblierung) oder
+`pl.dry` (keine grünen Bäume). Alle übrigen Motive bleiben die alten 2D-Motive (`legacyMotif()` in `scene.js`, ×4
+skaliert, Tiefe aus der Größentabelle `HM`). Anteil der Bilder mit 3D-Hauptmotiv: 57,6 % der Prüfkorpora (Bauten
+25,8 %, Innenräume 21,1 %, Anlagen 8,0 %, Wetter 2,7 %), 41,3 % der simulierten Meldungen, 65,3 % der Feed-Varianten.
 
 **Physikregeln** (in Code und Prüfung): Bodenkontakt aller Dinge mit Kontaktschatten (jedes Objekt meldet seinen
-Fußpunkt, `checkFeet` vergleicht mit der Oberfläche: Boden, Kai, Wasser, Innenraumboden); ein Horizont, ein
-Fluchtpunkt; Größen in Metern; eine Lichtquelle, alle Schlagschatten aus derselben Richtung (bei bedecktem Himmel nur
-Kontaktschatten); Spiegelungen senkrecht unter dem Objekt; eine Windrichtung für Regen, Rauch, Fahnen und Windräder
-(Rotorebene quer zum Wind); Nebel liegt unten; Wolken nie unter den Dächern; Kräne mit Gegengewicht und senkrecht
-hängender Last, Rohrbrücken auf Stützen, Leitungen mit Durchhang; Lampen im Innenraum hängen an Seilen.
+Fußpunkt, `checkFeet` vergleicht mit der Oberfläche: Boden, Kai, Wasser, Innenraumboden); echte Größen (Mensch rund
+1,75 m, Einkaufswagen rund 1 m, Tür rund 2,1 m, Auto rund 1,5 m; jedes Motiv meldet seine Maße mit `c.dim`, die
+Größenprüfung `c.checkSizes` misst sie am Median der Menschen im Bild gegen die Tabelle `REAL` in `kit.js`); ein
+Horizont, ein Fluchtpunkt; eine Lichtquelle, alle Schlagschatten aus derselben Richtung (bei bedecktem Himmel nur
+Kontaktschatten); Spiegelungen nur auf Wasser und nassem Boden, senkrecht unter dem Objekt; eine Windrichtung für Regen,
+Rauch, Fahnen und Windräder; Nebel liegt unten und staffelt die Tiefe in Schleiern; Wolken nie unter den Dächern; Kräne
+mit Gegengewicht und senkrecht hängender Last, Rohrbrücken auf Stützen, Leitungen mit Durchhang; Lampen hängen an
+Seilen, Transparente werden von zwei Menschen getragen, Fusionsringe gibt es nicht mehr (die Firmen sind mit einer
+Brücke verbunden); Leinwände und Tafeln verdecken keine Fenster.
 
-**Bekannte 2D-Sonderfälle** (alte Motive, die selbst etwas in die Luft zeichnen): die Firmenringe bei Fusion schweben
-über den Türmen, Transparentstangen der Proteste und Kurstafeln stehen in der Motivebene, das Kursabzeichen (Pfeil-
-Kärtchen) ist eine Bildschirm-Einblendung, der Funkmast trägt eine Funkwolke. Sie werden in Phase 2 als 3D-Motive neu
-gebaut.
+**Innenräume.** Die Kamera steht im Raum (Bildanteil `frac` 1,68, damit die Rückwand in 6 bis 9 m liegt, unabhängig von
+der Brennweite) auf Augenhöhe einer stehenden Person (bei Aufsicht von der Galerie, 2,7 m). Leinwände haben echte Größen
+(4 bis 7 m Breite) und bleiben unter der niedrigsten Decke; die vorderste Sitzreihe darf unten angeschnitten sein.
+
+**Kein Bezug auf Echtes:** Firmenzeichen sind erfundene Formen (`brandOn`, `mark`), Schriften im Bild nur Gattungswörter
+(MARKT, JOBBÖRSE, ZENTRALBANK, GESCHLOSSEN, WIBO-10) und Sprüche aus der eigenen Liste, nie Text aus Überschriften.
 
 **Rasterzwischenspeicher.** Das SVG wird im Browser einmal gezeichnet, per Canvas gerastert (WebP, sonst JPEG, Qualität
 0,86) und als Blob-URL in `<img class="ill-img">` gezeigt. Damit stehen keine Kennungen mehr im DOM (keine
@@ -187,23 +208,30 @@ die Animation flackert dann nur den Lichtschein und zeichnet keinen zweiten Blit
 **Budgets.** Das SVG der Stufe 3 geht nicht über das Netz und steht nicht im DOM; es lebt nur, bis es gerastert ist.
 Deshalb gelten größere Grenzen als für das Inline-SVG des alten Renderers (Liste < 36 KB, Mittel < 24 KB, groß < 64 KB,
 die für den alten Renderer unverändert bleiben): Listenbild < 170 KB (Mittel < 80 KB, gzip < 52 KB), Großbild < 250 KB
-(Mittel < 110 KB, gzip < 68 KB), Zeichenzeit im Median < 25 ms (gemessen: Liste Mittel 62 KB, Großbild 86 KB, Median
-2–4 ms in Node). Teurer im Browser ist das Kodieren des Rasterbilds (Median rund 50 ms auf dem Handy), das deshalb im
-Leerlauf läuft. Im Rasterspeicher kostet ein Listenbild rund 15–40 KB.
+(Mittel < 110 KB, gzip < 68 KB), Zeichenzeit im Median < 25 ms. Phase 2 hält die Budgets ohne Anpassung; gemessen über
+die 325 Stufe-3-Bilder der Prüfkorpora: Liste Mittel 52 KB (höchstens 155 KB, gzip 13 KB), Großbild Mittel 83 KB
+(höchstens 234 KB, gzip 23 KB), Median 1,9 bzw. 2,7 ms in Node. Dafür zeichnet das Listenbild Bäume immer in der
+einfacheren Stufe, und Häuserzeilen, Bäume und Laternen ganz hinter einem hohen 3D-Motiv entfallen. Teurer im Browser ist das Kodieren des Rasterbilds (Median rund 50 ms auf dem Handy), das deshalb im
+Leerlauf läuft. Im Rasterspeicher kostet ein Listenbild rund 15–40 KB. Handy-Messung (iPhone-13-Profil, CPU auf ein
+Viertel gedrosselt, Meldungsliste in 40-px-Schritten gescrollt): Bildrate im Median 16,7 ms je Frame, 95 % unter
+33 ms, kein Frame über 50 ms; Zeichnen 6–32 ms, Kodieren 25–50 ms je Bild, beides in Leerlaufzeit. Im Lesemodus bleibt
+das Titelbild auch auf dem Handy in der großen Detailstufe (`data-v3-big`).
 
 **Prüfungen.** `server/src/grafikv3.test.js`: Bodenkontakt über alle 21 Kulissen × 9 Tageszeiten (mit Regen, Gewitter,
 Schnee, Nebel) × 3 Seeds × beide Detailstufen (0 Verstöße bei rund 30 000 Fußpunkten), Selbsttest (ein schwebendes und
-ein versunkenes Ding werden erkannt, Spiegelbilder zählen nicht), Weiche, Determinismus, gültiges SVG, eindeutige
-Kennungen mit Präfix ohne Verweise ins Leere, Budgets, Merkdaten (Regenwinkel zum Wind, genau ein Blitz-Merkpunkt).
+ein versunkenes Ding werden erkannt, Spiegelbilder zählen nicht), Weiche, Bodenkontakt aller 3D-Motive (jedes Motiv
+in `V3M` × 3 Tageszeiten × wechselnde Ausschnitte × beide Detailstufen, 0 Verstöße, gültiges SVG ohne doppelte
+Kennungen und ohne Platzhalter „§“), Größenprüfung (nichts ist relativ zu den Menschen übergroß, mit Selbsttest: ein
+1,7 m hoher Einkaufswagen, eine 4 m hohe Tür, ein 0,9 m hohes Auto und ein 1 m hoher Wagen neben 3,5 m großen Menschen
+werden gemeldet), Determinismus, gültiges SVG, eindeutige Kennungen mit Präfix ohne Verweise ins Leere, Budgets,
+Merkdaten (Regenwinkel zum Wind, genau ein Blitz-Merkpunkt).
 `scripts/smoke.mjs` akzeptiert neben Inline-SVG das fertig dekodierte Rasterbild (16 : 9, mindestens 160 px breit).
-`scripts/artsheet.mjs <Ordner>` legt Vergleichsbögen vorher/nachher echter Meldungen an (Großbild 1280 × 720,
-Listenbild 400 × 225).
+`scripts/artsheet.mjs <Ordner> [Anzahl] [--zwischen <public/js eines früheren Stands>]` legt Vergleichsbögen echter
+Meldungen an (Großbild 1280 × 720, Listenbild 400 × 225), mit `--zwischen` dreispaltig: alter Renderer, früherer
+Stand, jetzt. Pflichtmotive (Einkaufswagen, Protest, Fusion, Containerkran, Gewitter, Innenräume) kommen immer vor.
 
-**Phase 2** (offen): Hauptmotive als echte 3D-Objekte statt 2D-Motive (zuerst die häufigsten: Bankfassade,
-Firmenzentrale, Werkstor, Kurstafel, Protestzug, Einkaufswagen, Fusion ohne schwebende Ringe); Motive mit eigener
-Umgebung (Containerkran, Flughafen, Autobahn, Umspannwerk, Staudamm, Hochwasser) und Himmelsbilder in die Kulissen
-holen; restliche Hintergründe; Innenräume mit eigenen Möbeln (Pult, Tisch, Sitzreihen) statt der alten Raumobjekte;
-Feinschliff Nachtvordergründe, Weinreben, Schneeberge im Dunst.
+**Offen nach Phase 2:** übrige 2D-Motive (u. a. Industrieroboter, Ölpumpen, Münzstapel, Tankstelle, Fahnenreihe,
+Warnlicht) als 3D-Objekte; Gesichter der Porträts auf Leinwänden sind noch die alten flachen Porträts.
 
 ## Kurscharts und Depot
 

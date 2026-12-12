@@ -146,7 +146,8 @@ export function human(c, X, Z, r, o = {}) {
   const Y = c.ground(X, Z);
   c.foot('Mensch', X, Y, Z);
   const [x, y] = c.p(X, Y, Z);
-  const h = c.sx(r.range(1.62, 1.86), Z);
+  const hm = r.range(1.62, 1.86), h = c.sx(hm, Z);
+  c.dim('Mensch', X, Y, Z, Y + hm);
   if (h < 3) return '';
   const coat = c.air(c.shade(r.pick([...COATS, c.pal.a1, c.pal.a3]), [0, 0, -1], 0.9), Z, 0.8);
   let s = c.shadowOn(contact(c, X, Y, Z, 0.7, 0.5, 0.36) + castBox(c, X - 0.25, X + 0.25, Z - 0.15, Z + 0.15, 1.75, Y));
@@ -161,7 +162,7 @@ export function human(c, X, Z, r, o = {}) {
 }
 
 /** Laubbaum (bzw. im Schnee kahle Krone mit Schnee) mit Stamm auf dem Boden */
-export function streetTree(c, X, Z, r, hm = 7) {
+export function streetTree(c, X, Z, r, hm = 7, lod = 0) {
   const Y = c.ground(X, Z);
   c.foot('Baum', X, Y, Z);
   const [x, y] = c.p(X, Y, Z);
@@ -172,7 +173,8 @@ export function streetTree(c, X, Z, r, hm = 7) {
   let s = c.shadowOn(contact(c, X, Y, Z, 1.6, 1.2, 0.3) + (c.shA ? E(...c.p(X + c.shadowV[0] * hm * 0.62, Y, Z + c.shadowV[1] * hm * 0.62), c.sx(hm * 0.32, Z), Math.max(2, c.sx(hm * 0.32, Z) * 0.25), c.shCol) : ''));
   const o = { leaf, lit: c.side, r, rim: c.T.sunCol ? lighten(c.T.sunCol, 0.3) : null, shadow: false, trunk: c.air('#5a4636', Z, 0.8) };
   if (T.snow) { o.light = '#f4f7fb'; o.dark = c.air('#5a6a60', Z, 0.9); }
-  s += tree({ ...c, L: c.lite && h < 60 ? 2 : 3 }, x, y, h, o);
+  // Detailstufe nach Bildgröße: kleine (ferne) Bäume und Kübelpflanzen mit glatten Ballen (spart viel Text)
+  s += tree({ ...c, L: lod || (c.lite || h < 70 ? 2 : 3) }, x, y, h, o);
   return s;
 }
 
