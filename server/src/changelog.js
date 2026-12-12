@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.155.0', date: '2026-12-12', title: 'Spielerfigur, Firmenlogos und Abzeichen', items: [
+    { type: 'neu', text: 'Eigene Spielerfigur mit Frisuren, Kleidung, Zubehör und Profilbanner, freigeschaltet über Stufen und Erfolge; im Profil mit Rahmen je Liga und einer Vitrine für bis zu sechs Erfolge und Pokale.' },
+    { type: 'besser', text: 'Firmenlogos mit Stil je Branche, Glanz und Kontur, in kleinen Größen besser lesbar; das Firmenporträt zeigt oben den Firmensitz mit großem Logo.' },
+    { type: 'besser', text: 'Abzeichen in Bronze, Silber, Gold und Platin mit Metallglanz und Gravur, dazu eine kurze Freischalt-Animation je Seltenheit (aus bei „weniger Bewegung“).' },
+  ] },
   { version: '0.154.0', date: '2026-12-12', title: 'Wahlabend, Arena und Siegerehrung', items: [
     { type: 'neu', text: 'Wahlabend in der Politik mit Hochrechnungssäulen, Gewinnen und Verlusten gegenüber der letzten Wahl und einem Koalitionsrechner zum Antippen.' },
     { type: 'besser', text: 'Die Parteien von Wiborien haben eigene Logos, und im Parlamentshalbrund sitzen jetzt kleine Figuren in Fraktionsfarben.' },
