@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.145.0', date: '2026-12-12', title: 'Battle-Duell, Turnierbaum und Clan-Wappen', items: [
+    { type: 'neu', text: 'Battles laufen jetzt als Duell: Beide Avatare stehen sich gegenüber, ein Tauziehen-Balken zeigt live, wer vorne liegt, die Figuren jubeln, zittern oder strotzen vor Selbstvertrauen – und am Ende gibt es Siegerpose, faire Gratulation und eine Revanche-Taste.' },
+    { type: 'neu', text: 'Turniere zeigen einen grafischen K.-o.-Baum mit Avataren, Verbindungslinien und deinem hervorgehobenen Weg, und jeder Sieger bekommt einen eigens geschmiedeten Pokal.' },
+    { type: 'neu', text: 'Clans haben jetzt Wappen: Gründer und Leitung bauen es aus 15 Formen, 25 Teilungen, 18 Farben und 62 Zeichen samt Krone und Band mit Kürzel, alle anderen Clans tragen ein eigenes Standardwappen – zu sehen in Rangliste, Suche, Einladungen, Pinnwand, Battles und Community.' },
+  ] },
   { version: '0.144.0', date: '2026-12-12', title: 'Karte von Wiborien und Firmensitze', items: [
     { type: 'neu', text: 'Neue Karte von Wiborien: Firmensitze, Stimmung und Proteste, Wahlergebnis sowie Energie und Wetter je Region – in Politik, auf „Mein Tag“, im Firmenporträt und in Meine Firma; am Handy mit Detailtafel zum Antippen.' },
     { type: 'neu', text: 'Firmensitze als Illustration: Das Gebäude wächst mit der Firmenstufe von der Garage bis zum Campus und zeigt Branche, Tageszeit, Wetter, Krisen und Baustellen.' },

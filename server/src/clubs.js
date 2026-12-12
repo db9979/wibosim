@@ -26,6 +26,7 @@
 // Fondsorders über fundVoteTradePct % des Fondsvermögens lehnt die Börse ohne angenommene Abstimmung ab, sobald andere
 // Anleger Anteile halten; mit weiteren Anlegern ändert sich auch das Mandat nur per Abstimmung.
 import { cleanText, fmt, r2, uid } from './util.js';
+import { clanEmblem, parseEmblemInput } from './clanemblem.js';
 
 export const NAV0 = 100;                       // Anteilswert beim Auflegen
 /** Mandate des Clan-Fonds: Bezeichnung und erlaubte Werte (Prüfung beim Kauf) */
@@ -205,6 +206,25 @@ export class Clubs {
     c.open = !!open;
     this.#dirty();
     return c;
+  }
+
+  /** Clan-Wappen setzen (nur Clanleitung); null = Standardwappen aus der Clan-ID (clanemblem.js) */
+  setEmblem(p, raw) {
+    const c = this.#founderOnly(p);
+    const { emblem } = parseEmblemInput(raw);
+    if (emblem) c.emblem = emblem; else delete c.emblem;
+    this.#dirty();
+    return c;
+  }
+
+  /** Wappen aller Clans und wer wo Mitglied ist (Battles, Turnierbaum, Community) */
+  marks() {
+    const c = {}, p = {};
+    for (const x of this.clubs.values()) {
+      c[x.id] = { t: x.tag, n: x.name, e: clanEmblem(x) };
+      for (const m of x.members) { const n = this.g.players.get(m.id)?.name; if (n) p[n] = x.id; }
+    }
+    return { c, p };
   }
 
   invite(p, name) {
@@ -940,7 +960,7 @@ export class Clubs {
       const ranked = c.members.map((m) => byId.get(m.id)).filter((r) => r?.ranked);
       const acc = this.fundAcc(c);
       out.push({
-        id: c.id, name: c.name, tag: c.tag, members: c.members.length, ranked: ranked.length, open: c.open,
+        id: c.id, name: c.name, tag: c.tag, emblem: clanEmblem(c), members: c.members.length, ranked: ranked.length, open: c.open,
         returnPct: ranked.length ? ranked.reduce((a, r) => a + r.returnPct, 0) / ranked.length : null,
         nav: acc ? this.nav(acc) : null,
       });
@@ -997,7 +1017,7 @@ export class Clubs {
     const rank = this.ranking().find((x) => x.id === c.id);
     const acc = this.fundAcc(c);
     return {
-      id: c.id, name: c.name, tag: c.tag, open: c.open, founder: this.#name(c.founder), isFounder: !!p && c.founder === p.id,
+      id: c.id, name: c.name, tag: c.tag, emblem: clanEmblem(c), emblemCustom: !!c.emblem, open: c.open, founder: this.#name(c.founder), isFounder: !!p && c.founder === p.id,
       createdAt: c.createdAt, member, rank: rank?.rank ?? null, returnPct: rank?.returnPct ?? null, ranked: rank?.ranked ?? 0,
       maxMembers: this.cfg.clanMaxMembers, minTrades: this.cfg.minTradesRanked,
       members: c.members.map((m) => {
@@ -1023,7 +1043,7 @@ export class Clubs {
     if (!p) throw new Error('Bitte anmelden');
     const mine = this.clubOf(p.id);
     const invites = [];
-    for (const c of this.clubs.values()) for (const i of c.invites) if (i.pid === p.id && Date.now() - i.ts < INVITE_MS) invites.push({ clubId: c.id, name: c.name, tag: c.tag, members: c.members.length, ts: i.ts });
+    for (const c of this.clubs.values()) for (const i of c.invites) if (i.pid === p.id && Date.now() - i.ts < INVITE_MS) invites.push({ clubId: c.id, name: c.name, tag: c.tag, emblem: clanEmblem(c), members: c.members.length, ts: i.ts });
     const holdings = [];
     for (const c of this.clubs.values()) {
       const acc = this.fundAcc(c);
@@ -1052,6 +1072,8 @@ export function clubActions(g, need) {
     clanKick: (p, m) => { g.clubs.kick(need(p), m.name); return me(p); },
     clanInvite: (p, m) => { g.clubs.invite(need(p), m.name); return me(p); },
     clanSettings: (p, m) => { g.clubs.setOpen(need(p), !!m.open); return me(p); },
+    clanEmblem: (p, m) => { g.clubs.setEmblem(need(p), m.emblem ?? null); return me(p); },
+    clanMarks: () => ({ marks: g.clubs.marks() }),
     fundOpen: (p) => { g.clubs.openFund(need(p)); return me(p); },
     fundMandate: (p, m) => { g.clubs.setMandate(need(p), String(m.mandate ?? '')); return me(p); },
     fundAccess: (p, m) => { g.clubs.setAccess(need(p), String(m.access ?? ''), m.managers); return me(p); },
