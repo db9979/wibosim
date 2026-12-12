@@ -103,9 +103,17 @@ export function hqFigHtml(o) {
     const sites = (f?.sites ?? []).length > 1 ? f.sites.filter((x) => !x.main).map((x) => REGIONS[x.region]?.short).filter(Boolean) : (o.sites ?? []).slice(1);
     return `<figure class="hq-fig ${o.cls ?? ''}" data-geo-frag="${key}"><div class="hq-pic">${svg}</div>
       <div class="hq-side"><div class="hq-loc" data-act="wiboMapOpen" data-reg="${esc(region ?? '')}" data-sym="${esc(o.sym ?? '')}" title="Karte groß öffnen">${locatorHtml({ sym: o.sym, region, sites: o.sites ?? [] })}</div>
-      <figcaption class="small"><b>${esc(['Garage', 'Kleines Büro', 'Bürohaus', 'Hochhaus', 'Campus'][stage])}</b>${R ? ` ${esc(R.dat)}` : ''}${sites.length ? `<span class="muted"> · weitere Standorte: ${esc(sites.join(', '))}</span>` : ''}${(o.crisis ?? f?.crisis) ? '<span class="down"> · in der Krise</span>' : ''}${(o.build ?? f?.build) ? '<span class="muted"> · Baustelle</span>' : ''}</figcaption>
-      <button type="button" class="btn ghost small hq-mapbtn" data-act="wiboMapOpen" data-reg="${esc(region ?? '')}" data-sym="${esc(o.sym ?? '')}" aria-label="Karte von Wiborien groß öffnen">Karte groß</button></div></figure>`;
+      <div class="hq-info"><figcaption class="small"><b>${esc(['Garage', 'Kleines Büro', 'Bürohaus', 'Hochhaus', 'Campus'][stage])}</b>${R ? ` ${esc(R.dat)}` : ''}${sites.length ? `<span class="muted"> · weitere Standorte: ${esc(sites.join(', '))}</span>` : ''}${(o.crisis ?? f?.crisis) ? '<span class="down"> · in der Krise</span>' : ''}${(o.build ?? f?.build) ? '<span class="muted"> · Baustelle</span>' : ''}</figcaption>${factsHtml(o, f, sites)}
+      <button type="button" class="btn ghost small hq-mapbtn" data-act="wiboMapOpen" data-reg="${esc(region ?? '')}" data-sym="${esc(o.sym ?? '')}" aria-label="Karte von Wiborien groß öffnen">Karte groß</button></div></div></figure>`;
   });
+}
+/** kurze Eckdaten neben dem Bild (nur breit sichtbar) */
+function factsHtml(o, f, sites) {
+  const rows = [];
+  if (o.employees > 0) rows.push(['Mitarbeitende', Number(o.employees).toLocaleString('de-DE')]);
+  const n = Math.max((f?.sites ?? []).length, (o.sites ?? []).length, 1);
+  rows.push(['Standorte', n === 1 ? '1 (nur Firmensitz)' : String(n)]);
+  return `<dl class="hq-facts small">${rows.map(([k, v]) => `<dt class="muted">${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
 }
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 

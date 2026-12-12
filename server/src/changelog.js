@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.159.1', date: '2026-12-12', title: 'Firmenbild und Lagekarte aufgeräumt', items: [
+    { type: 'besser', text: 'Meine Firma: Firmensitz, Lagekarte und Beschreibung stehen jetzt in einer Reihe, beide Bilder gleich hoch. Daneben eine Infokarte mit Mitarbeitenden und Standorten statt leerer Fläche.' },
+  ] },
   { version: '0.159.0', date: '2026-12-12', title: 'Posteingang mit Inhalt', items: [
     { type: 'besser', text: 'Abstimmungen im Posteingang zeigen das Ja/Nein-Ergebnis, deine Stimme (richtig oder überstimmt), die Erwartung des Markts, die Wirkung je Branche, betroffene Werte in deinem Depot und wie es weitergeht.' },
     { type: 'neu', text: 'Faktenzeilen in der Lesespalte: Ergebnis, Stückzahl, Gutschrift und Gewinn oder Verlust auf einen Blick, dazu Knöpfe direkt zur Gesetzgebung, zur Wahl oder zum Wert.' },
