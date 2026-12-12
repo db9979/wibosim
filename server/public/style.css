@@ -7459,3 +7459,105 @@ ul.pg-ach-list { list-style: none; padding: 0; margin: 0; display: grid; grid-te
 #v-gruender #firmCalCard .fi-cal-i.fi-hint .fi-cal-d b { color: var(--gold); }
 #v-gruender .fi-cal-t { position: relative; padding-right: 40px; min-height: 32px; }
 #v-gruender .fi-cal-t > .fi-cal-go { position: absolute; right: 0; top: 0; margin: 0; }
+
+/* ---------------------------------------------------------------- Spielleitung aufgeräumt (Admin-Bereiche) */
+/* Statuskopf je Bereich: Kennzahlen (Warnungen rot umrandet), darunter „Als Nächstes“ (adminhead.js) */
+.ad-head { display: flex; flex-direction: column; gap: 8px; }
+.ad-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.ad-kpi > b { font-size: var(--fs-md, 16px); }
+.ad-kpi > span { overflow-wrap: anywhere; }
+.ad-kpi.urgent > b { color: var(--down); }
+.ad-kpi .linkish { text-align: left; }
+.ad-next .td-next-t b { overflow-wrap: anywhere; }
+/* Lage der Übersicht: eine Zeile je Hinweis, Knopf rechts */
+.ad-att { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.ad-att li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; padding: 7px 0; border-bottom: 1px solid var(--row-line, var(--line)); }
+.ad-att li:last-child { border-bottom: 0; }
+.ad-att .ops-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.ad-att li.t-alert .ops-dot { background: var(--down); }
+.ad-att li.t-warn .ops-dot { background: var(--gold); }
+.ad-att li.t-ok .ops-dot { background: var(--up); }
+.ad-att-t { font-size: var(--fs-sm, 13px); overflow-wrap: anywhere; }
+.ad-att-t b { margin-right: 4px; }
+.admin-wrap .td-more.ad-more { border-radius: 0 0 var(--r-md) var(--r-md); }
+/* Faltbereiche und Gefahrenzone */
+.admin-wrap .ad-fold { margin-top: 8px; }
+.admin-wrap .ad-fold > summary small { font-weight: 500; }
+.ad-fold-b { padding: 2px 0 8px; min-width: 0; }
+.admin-wrap .ad-danger { border: 1px dashed color-mix(in srgb, var(--down) 50%, var(--line)); border-radius: var(--r-md, 8px); padding: 0 10px; margin-top: 10px; }
+.admin-wrap .ad-danger > summary { color: var(--down); }
+.admin-wrap .ad-danger > summary small { color: var(--muted); }
+.admin-wrap .ad-danger[open] { background: color-mix(in srgb, var(--down) 5%, transparent); }
+.admin-wrap .ad-danger .adm-tile { background: transparent; border: 0; padding: 0; }
+/* Karte als Faltbereich (z. B. „Ton und Länge“) */
+.admin-wrap details.ad-card-fold > summary.card-h { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; }
+.admin-wrap details.ad-card-fold > summary.card-h::-webkit-details-marker { display: none; }
+.admin-wrap details.ad-card-fold > summary.card-h::after { content: ''; width: 7px; height: 7px; margin-left: 4px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); transition: transform .15s; flex: none; }
+.admin-wrap details.ad-card-fold[open] > summary.card-h::after { transform: rotate(-135deg); }
+.admin-wrap details.ad-card-fold > summary.card-h small { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 500; }
+.admin-wrap details.ad-card-fold:not([open]) > summary.card-h { border-bottom: 0; }
+/* Spielerliste: Filter-Chips, „Verwalten“ je Zeile */
+.ad-pl-tools { display: flex; flex-direction: column; gap: 8px; padding-bottom: 6px; }
+.ad-pl-tools .admin-actions { margin: 0; }
+.ad-pl-tools #pFilter { flex: 1 1 16rem; max-width: 28rem; }
+.ad-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ad-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel2); color: var(--muted); font: inherit; font-size: var(--fs-sm, 13px); font-weight: 600; cursor: pointer; }
+.ad-chip small { font-weight: 500; opacity: .8; }
+.ad-chip[aria-pressed="true"] { color: var(--text); border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); background: color-mix(in srgb, var(--accent) 16%, var(--panel)); }
+.admin-wrap .pl-table td.pl-acts { min-width: 11rem; max-width: 26rem; }
+.admin-wrap .pl-table .ad-rowacts { margin: 0; border-top: 0; }
+.admin-wrap .pl-table .ad-rowacts > summary { padding: 4px 0; color: var(--link); }
+.admin-wrap .pl-table .ad-rowacts .row-actions { flex-wrap: wrap; }
+.admin-wrap .pl-table tr.is-banned .pl-name b { text-decoration: line-through; text-decoration-color: var(--down); }
+/* gemeldete Nachricht: lesbar statt Weiß auf Rosa */
+.admin-wrap .dmr-ctx li.hit { background: color-mix(in srgb, var(--down) 14%, var(--panel)); border-left: 3px solid var(--down); }
+.admin-wrap .dmr-ctx li.hit .muted { color: var(--muted); }
+.admin-wrap .bk-name { overflow-wrap: anywhere; min-width: 0; }
+.admin-wrap .ad-break { overflow-wrap: anywhere; }
+/* Navigation: auf großen Bildschirmen eine Zeile, aktiver Bereich deutlich */
+@media (min-width: 1200px) {
+  body.admin .mainnav { flex-wrap: nowrap; }
+  body.admin .mainnav button { padding: 10px 10px; }
+}
+body.admin .mainnav button[aria-current="page"] { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+body.admin .mainnav .badge-s { min-width: 1.4em; text-align: center; }
+body.admin .mainnav #modCount, body.admin .mainnav #bugCount, body.admin .mainnav #botCount { background: color-mix(in srgb, var(--down) 22%, var(--panel2)); color: var(--text); }
+/* Tabellen als Karten am Handy (.ad-cards): je Zeile eine Karte, Beschriftung aus data-l */
+@media (max-width: 760px) {
+  .admin-wrap .ad-cards, .admin-wrap .ad-cards tbody { display: block; width: 100%; }
+  .admin-wrap .ad-cards thead { display: none; }
+  .admin-wrap .ad-cards tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 10px; padding: 10px 12px; border-bottom: 1px solid var(--row-line, var(--line)); }
+  .admin-wrap .ad-cards td { display: block; padding: 0; border: 0; text-align: left; min-width: 0; overflow-wrap: anywhere; }
+  .admin-wrap .ad-cards td[data-l]::before { content: attr(data-l); display: block; font-size: var(--fs-xs, 11px); color: var(--muted); }
+  .admin-wrap .ad-cards td.ad-wide, .admin-wrap .ad-cards td:first-child, .admin-wrap .ad-cards td:last-child { grid-column: 1 / -1; }
+  .admin-wrap .ad-cards td:empty { display: none; }
+  .admin-wrap .ad-cards .row-actions { flex-wrap: wrap; }
+  .admin-wrap .pl-table td.pl-acts { max-width: none; }
+  .ad-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ad-kpi { padding: 7px 10px; }
+  /* Tippziele am Handy ≥ 32 px */
+  .admin-wrap .btn, .admin-wrap .btn.small, .admin-wrap .card-h .btn.small, .admin-wrap select, .admin-wrap summary, .admin-wrap [role="tab"] { min-height: 32px; }
+  .admin-wrap .card-h .btn.small { margin-block: -6px; }
+  .admin-wrap .link-btn, .admin-wrap .linkish { display: inline-flex; align-items: center; min-height: 32px; vertical-align: middle; text-align: left; }
+  .admin-wrap summary { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  body.admin .mainnav button { min-height: 40px; }
+  .admin-wrap .bk-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+}
+.admin-wrap .card-h { flex-wrap: wrap; row-gap: 4px; }
+.admin-wrap .card-h > span { min-width: 0; overflow-wrap: anywhere; }
+.admin-wrap .ad-danger .row-actions, .admin-wrap .ad-rowacts .row-actions { flex-wrap: wrap; }
+@media (max-width: 760px) {
+  .admin-wrap .aimg-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .admin-wrap .aimg-tabs button { min-width: 0; }
+}
+.admin-wrap .bk-list .bk-name { white-space: normal; word-break: break-all; }
+@media (max-width: 760px) {
+  /* Spielerkarte dichter: Depot, Trades, Stufe, Elo in einer Zeile, Aufsicht und Status nebeneinander */
+  .admin-wrap .pl-table tr { grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr)); gap: 2px 8px; padding: 8px 12px; }
+  .admin-wrap .pl-table td[data-l="Depot"] { grid-column: auto; }
+  .admin-wrap .pl-table td[data-l="Aufsicht"], .admin-wrap .pl-table td[data-l="Status"] { grid-column: span 2; }
+  .admin-wrap .pl-table td[data-l="Status"] { grid-column: 3 / -1; }
+  .admin-wrap .pl-table td.pl-acts { margin-top: 0; }
+  .admin-wrap .pl-table .ad-rowacts > summary { padding: 0; }
+}
+#sec-players .ad-rowacts .row-actions, #sec-bots .ad-cards .row-actions { min-width: 0; }

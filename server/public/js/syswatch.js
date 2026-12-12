@@ -4,6 +4,7 @@ import { api } from './net.js';
 import { toast, ask, openModal } from './ui.js';
 import { esc, $$, int, when, ago } from './util.js';
 import { icon } from './icons.js';
+import { capList, fold } from './adminhead.js';
 
 // ---------------------------------------------------------------- Ausfall-Meldungen
 let al = null, alErr = '', alBusy = false;
@@ -53,6 +54,8 @@ export async function sysAlertsAction(act) {
 // Je Paar: Punktwert mit Begründung, Markierung (gesehen/okay) und Anschluss-Freigabe (Freigeben mit Frist, Ablehnen,
 // Aufheben). Anträge der Spieler stehen oben; Anschlüsse mit vielen Konten erscheinen als Gruppe.
 let mu = null, muErr = '', showOk = false;
+/** offene Kontenpaare für den Statuskopf (adminhead.js) */
+export const multiOpen = () => mu?.open ?? 0;
 const MARK = { gesehen: ['gesehen', 'halt'], okay: ['okay', 'earn'] };
 const scoreCls = (s) => (s >= 70 ? 'hi' : s >= 45 ? 'mid' : 'lo');
 const untilTxt = (a) => (a.until ? `bis ${when(a.until)}` : 'unbefristet');
@@ -111,8 +114,10 @@ function muBody() {
   const hidN = mu.pairs.filter(hidden).length;
   const list = mu.pairs.filter((p) => showOk || !hidden(p));
   const groups = mu.groups ?? [];
-  return `${head}
-    ${list.length ? `<ul class="plain mu-list">${list.map(pairHtml).join('')}</ul>` : '<p class="muted">Keine auffälligen Kontenpaare.</p>'}
+  // Anträge und höchste Punktzahl zuerst; lange Listen gekürzt, Erklärung eingeklappt
+  const cap = capList('multi', [...list].sort((a, b) => (!!b.request - !!a.request) || b.score - a.score), 6);
+  return `${mu.enabled ? fold('muHelp', 'Wie die Erkennung arbeitet', head) : head}
+    ${list.length ? `<ul class="plain mu-list">${cap.shown.map(pairHtml).join('')}</ul>${cap.btn}` : '<p class="muted">Keine auffälligen Kontenpaare.</p>'}
     ${hidN ? `<button type="button" class="link-btn small" data-a="guardShowOk">${showOk ? 'Freigegebene und als okay markierte ausblenden' : `${int(hidN)} freigegebene oder als okay markierte zeigen`}</button>` : ''}
     ${groups.length ? `<h3 class="mu-h">Anschlüsse mit vielen Konten <small class="muted">ab ${int(mu.groupMin)} Konten</small></h3><ul class="plain mu-list">${groups.map(groupHtml).join('')}</ul>` : ''}
     <details class="small mu-how"><summary>Woran Mehrfachkonten erkannt werden – und was eine Freigabe bewirkt</summary><ul>${Object.values(mu.signals ?? {}).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>

@@ -15,6 +15,7 @@ import { pushAdminHtml } from './adminpush.js';
 import { panel, subtabsHtml } from './admincontrol.js';
 import { einkAdminCard } from './admineink.js';   // E-Ink-Infomonitore (Betrieb)
 import { diagHtml } from './admindiag.js';   // Diagnose-Export (Betrieb)
+import { areaHead, capList, dangerZone, fold, refreshHead } from './adminhead.js';
 import { imagesAdminCard } from './adminimg.js';   // eigene Bilder der Spieler   // Team App: Karte „Push-Benachrichtigungen“ (Betrieb)
 
 // ---------------------------------------------------------------- Sicherungen herunterladen / wiederherstellen
@@ -45,6 +46,7 @@ export async function loadDmReports() {
   try { A.dmReports = (await api('/api/admin/dmreports')).list; } catch (e) { A.dmReports = []; toast(e.message, 'err'); }
   const box = $('#dmReports');
   if (box) box.innerHTML = dmReportsHtml();
+  if (A.att) { A.att.dm = A.dmReports.length; if (A.sec === 'moderation' || A.sec === 'overview') refreshHead(); }
 }
 function dmReportsHtml() {
   if (!A.dmReports) return '<p class="muted pad">Lade …</p>';
@@ -61,14 +63,19 @@ function dmReportsHtml() {
 export function moderationHtml() {
   if (!A.dmReports) setTimeout(loadDmReports, 0);
   setTimeout(loadLettersAdmin, 0);
-  return `${imagesAdminCard()}${lettersAdminCard}<div class="card"><h2 class="card-h">Gemeldete Nachrichten <button type="button" class="btn ghost small" data-a="dmrReload">Neu laden</button></h2><div class="body" id="dmReports">${dmReportsHtml()}</div></div>
-  <div class="card"><h2 class="card-h">Neueste Kommentare</h2><div class="body flush scroll-x">
-    ${A.ov.comments.length ? `<table><thead><tr><th>Zeit</th><th>Spieler</th><th>Thema</th><th>Text</th><th><span class="sr">Aktion</span></th></tr></thead><tbody>
-      ${A.ov.comments.map((c) => `<tr><td>${when(c.ts)}</td><td>${esc(c.name)}</td><td>${esc(c.target)}</td><td>${esc(c.text)}</td><td><button type="button" class="btn sell small" data-a="deleteComment" data-id="${esc(c.id)}" data-name="${esc(c.name)}">Löschen</button></td></tr>`).join('')}</tbody></table>` : '<p class="muted pad">Keine Kommentare.</p>'}
+  // Reihenfolge nach Dringlichkeit: gemeldete Nachrichten, Bilder, Leserbriefe; Kommentare und Verfahren gekürzt
+  const cm = capList('comments', A.ov.comments, 8);
+  const cs = capList('cases', A.ov.cases, 8);
+  const tgt = (t) => { const [k, id] = String(t ?? '').split(':'); return k === 'stock' ? `Aktie ${id}` : k === 'bill' ? 'Gesetzesvorlage' : k === 'clan' ? 'Clan-Pinnwand' : t; };
+  return `<div class="card" id="modReports"><h2 class="card-h">Gemeldete Nachrichten <button type="button" class="btn ghost small" data-a="dmrReload">Neu laden</button></h2><div class="body" id="dmReports">${dmReportsHtml()}</div></div>
+  <div id="modImages">${imagesAdminCard()}</div><div id="modLetters">${lettersAdminCard}</div>
+  <div class="card"><h2 class="card-h">Neueste Kommentare <span class="muted small">${int(A.ov.comments.length)}</span></h2><div class="body flush">
+    ${A.ov.comments.length ? `<table class="ad-cards ad-comments"><thead><tr><th>Zeit</th><th>Spieler</th><th>Thema</th><th>Text</th><th><span class="sr">Aktion</span></th></tr></thead><tbody>
+      ${cm.shown.map((c) => `<tr><td class="small muted" data-l="Zeit">${when(c.ts)}</td><td data-l="Spieler"><b>${esc(c.name)}</b></td><td class="small" data-l="Thema">${esc(tgt(c.target))}</td><td class="ad-wide">${esc(c.text)}</td><td><button type="button" class="btn sell small" data-a="deleteComment" data-id="${esc(c.id)}" data-name="${esc(c.name)}">Löschen</button></td></tr>`).join('')}</tbody></table>${cm.btn}` : '<p class="muted pad">Keine Kommentare.</p>'}
   </div></div>
-  <div class="card"><h2 class="card-h">Börsenaufsicht (WiBaFin) – Verfahren</h2><div class="body flush scroll-x">
-    ${A.ov.cases.length ? `<table><thead><tr><th>Zeit</th><th>Spieler</th><th>Verstoß</th><th>Details</th><th class="num">Bußgeld</th></tr></thead><tbody>
-      ${A.ov.cases.map((c) => `<tr><td>${when(c.ts)}</td><td>${esc(c.name)}</td><td>${esc(c.text)}</td><td class="small">${esc(c.detail)}</td><td class="num">${c.fine ? eur(c.fine) : 'Verwarnung'}</td></tr>`).join('')}</tbody></table>` : '<p class="muted pad">Keine Verfahren.</p>'}
+  <div class="card" id="modCases"><h2 class="card-h">Börsenaufsicht (WiBaFin) – Verfahren <span class="muted small">${int(A.ov.cases.length)}</span></h2><div class="body flush">
+    ${A.ov.cases.length ? `<table class="ad-cards"><thead><tr><th>Zeit</th><th>Spieler</th><th>Verstoß</th><th>Details</th><th class="num">Bußgeld</th></tr></thead><tbody>
+      ${cs.shown.map((c) => `<tr><td class="small muted" data-l="Zeit">${when(c.ts)}</td><td data-l="Spieler"><b>${esc(c.name)}</b></td><td class="ad-wide" data-l="Verstoß">${esc(c.text)}</td><td class="small ad-wide" data-l="Details">${esc(c.detail)}</td><td class="num" data-l="Bußgeld">${c.fine ? eur(c.fine) : 'Verwarnung'}</td></tr>`).join('')}</tbody></table>${cs.btn}` : '<p class="muted pad">Keine Verfahren.</p>'}
   </div></div>`;
 }
 
@@ -78,11 +85,17 @@ export async function logHtml() {
   const fmtDetail = (d) => { try { const o = JSON.parse(d); return Object.entries(o).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · '); } catch { return d; } };
   // Drei Unter-Reiter statt einer langen Seite: Sicherungen, Betrieb (Update, Meldungen, Datenpflege, Push, Testmail), Audit-Log
   const LOG_TABS = [['backup', 'Sicherungen', 'archive'], ['ops', 'Betrieb', 'wrench'], ['audit', 'Audit-Log', 'doc']];
+  const bkList = [...(A.ov.backupList ?? [])].sort((a, b) => b.ts - a.ts);
+  const bkCap = capList('backups', bkList, 5);
+  const auCap = capList('audit', audit, 25);
   return `${subtabsHtml('log', LOG_TABS)}${panel('log', 'backup', `
     <div class="card"><h2 class="card-h">Sicherungen <button type="button" class="btn ghost small" data-a="backup">Jetzt sichern</button></h2><div class="body">
-      ${(A.ov.backupList ?? []).length ? `<ul class="plain bk-list">${A.ov.backupList.map((b) => `<li><span class="num">${esc(b.name)}</span> <span class="muted small">${when(b.ts)} · ${num(b.size / 1e6, 1)} MB</span>
-        <span class="row-actions"><button type="button" class="btn ghost small" data-a="bkDownload" data-name="${esc(b.name)}">${icon('doc')} Herunterladen</button><button type="button" class="btn sell small" data-a="bkRestore" data-name="${esc(b.name)}">Wiederherstellen …</button></span></li>`).join('')}</ul>` : '<p class="muted">Noch keine Sicherungen.</p>'}
-      <p class="muted small">Sicherungen liegen im Datenverzeichnis des Servers (Ordner „backups“). Automatisch nach jedem Handelsschluss (die letzten sieben); Sicherungen vor dem Neuaufsetzen der Börse werden getrennt aufbewahrt (die letzten drei), ebenso die Sicherungen unmittelbar vor Updates („vor-update“, siehe Reiter „Betrieb“ → Update).</p></div></div>
+      ${bkList.length ? `<ul class="plain bk-list">${bkCap.shown.map((b) => `<li><span class="bk-name num">${esc(b.name)}</span> <span class="muted small">${when(b.ts)} · ${num(b.size / 1e6, 1)} MB</span>
+        <span class="row-actions"><button type="button" class="btn ghost small" data-a="bkDownload" data-name="${esc(b.name)}">${icon('doc')} Herunterladen</button></span></li>`).join('')}</ul>${bkCap.btn}` : '<p class="muted">Noch keine Sicherungen.</p>'}
+      ${fold('bkHelp', 'Wo und wie lange Sicherungen liegen', '<p class="muted small">Sicherungen liegen im Datenverzeichnis des Servers (Ordner „backups“). Automatisch nach jedem Handelsschluss (die letzten sieben); Sicherungen vor dem Neuaufsetzen der Börse werden getrennt aufbewahrt (die letzten drei), ebenso die Sicherungen unmittelbar vor Updates („vor-update“, siehe Reiter „Betrieb“ → Update).</p>')}
+      ${bkList.length ? dangerZone('bkRestore', `<p class="small">Wiederherstellen ersetzt den laufenden Spielstand (vorher wird automatisch gesichert); alle Spieler laden die Seite neu.</p>
+        <ul class="plain bk-list">${bkList.map((b) => `<li><span class="bk-name num">${esc(b.name)}</span> <span class="muted small">${when(b.ts)}</span>
+        <span class="row-actions"><button type="button" class="btn sell small" data-a="bkRestore" data-name="${esc(b.name)}">Wiederherstellen …</button></span></li>`).join('')}</ul>`, { hint: 'Spielstand durch eine Sicherung ersetzen' }) : ''}</div></div>
     <div class="card"><h2 class="card-h">Sicherung außer Haus ${goSet('upkeep', 'Einstellungen')}</h2><div class="body">${sysBackupHtml()}</div></div>`)}
     ${panel('log', 'ops', `
     <div class="card"><h2 class="card-h">Update ${goSet('upkeep', 'Einstellungen')}</h2><div class="body">${updHtml()}</div></div>
@@ -94,8 +107,8 @@ export async function logHtml() {
       <div class="card"><h2 class="card-h">Push-Benachrichtigungen ${goSet('upkeep', 'Einstellungen')}</h2><div class="body">${pushAdminHtml() /* Team App */}</div></div>
       <div class="card"><h2 class="card-h">Testmail</h2><div class="body"><div class="inline-form"><label class="sr" for="testTo2">Empfänger</label><input id="testTo2" type="email" placeholder="Empfänger (leer = eigene Adresse)"><button type="button" class="btn ghost" data-a="testmail2">Senden</button></div>
         <p class="muted small">E-Mail-Versand ist ${A.ov.mailEnabled ? 'eingerichtet' : 'nicht eingerichtet (SMTP unter Einstellungen)'}.</p></div></div></div>`)}
-    ${panel('log', 'audit', `<div class="card"><h2 class="card-h">Audit-Log</h2><div class="body flush scroll-x">
-      ${audit.length ? `<table><thead><tr><th>Zeit</th><th>Wer</th><th>Aktion</th><th>Details</th></tr></thead><tbody>${audit.map((a) => `<tr><td>${when(a.ts)}</td><td>${esc(a.actor)}</td><td>${esc(a.action)}</td><td class="small">${esc(fmtDetail(a.detail))}</td></tr>`).join('')}</tbody></table>` : '<p class="muted pad">Leer.</p>'}
+    ${panel('log', 'audit', `<div class="card"><h2 class="card-h">Audit-Log <span class="muted small">${int(audit.length)} Einträge</span></h2><div class="body flush">
+      ${audit.length ? `<table class="ad-cards"><thead><tr><th>Zeit</th><th>Wer</th><th>Aktion</th><th>Details</th></tr></thead><tbody>${auCap.shown.map((a) => `<tr><td class="small muted" data-l="Zeit">${when(a.ts)}</td><td data-l="Wer"><b>${esc(a.actor)}</b></td><td data-l="Aktion">${esc(a.action)}</td><td class="small ad-wide ad-break">${esc(fmtDetail(a.detail))}</td></tr>`).join('')}</tbody></table>${auCap.btn}` : '<p class="muted pad">Leer.</p>'}
     </div></div>`)}`;
 }
 
@@ -120,16 +133,27 @@ export async function loadBugs() {
   const open = bugs.list.filter((b) => !b.done).length;
   const c = $('#bugCount'); if (c) { c.hidden = !open; c.textContent = String(open); }
   if (A.sec === 'bugs') $('#sec-bugs').innerHTML = bugsHtml();
+  else if (A.sec === 'overview') refreshHead();
+}
+/** Kennzahlen für die Statusköpfe (adminhead.js); null, solange nichts geladen ist */
+export function bugStats() {
+  if (!bugs) return null;
+  const open = bugs.list.filter((b) => !b.done);
+  return { total: bugs.list.length, open: open.length, new24: open.filter((b) => Date.now() - b.ts < 86_400_000).length, withErrors: open.filter((b) => b.errors > 0).length,
+    mailEnabled: !!bugs.mailEnabled, oldest: open.length ? open.reduce((a, b) => (b.ts < a.ts ? b : a)) : null };
 }
 export function bugsHtml() {
   if (!bugs) return '<p class="muted">Lade …</p>';
   const mail = bugs.mailEnabled ? `<p class="muted small">Neue Berichte werden zusätzlich per E-Mail verschickt (Empfänger: ${goSet('mail', 'Einstellungen → E-Mail')} → „Fehlerberichte an“, sonst alle Admins mit E-Mail-Adresse).</p>`
     : `<p class="small"><b>E-Mail ist nicht eingerichtet</b> – Berichte erscheinen nur hier. SMTP unter ${goSet('mail', 'Einstellungen → E-Mail')} eintragen.</p>`;
-  return `<div class="card"><h2 class="card-h">Fehlerberichte <button type="button" class="btn ghost small" data-a="bugReload">Aktualisieren</button></h2><div class="body">${mail}
-    ${bugs.list.length ? `<div class="scroll-x"><table><thead><tr><th>Zeit</th><th>Art</th><th>Von</th><th>Beschreibung</th><th class="num">Fehler</th><th>Status</th><th><span class="sr">Aktion</span></th></tr></thead><tbody>
-      ${bugs.list.map((b) => `<tr class="${b.done ? 'muted' : ''}"><td>${when(b.ts)}</td><td>${esc(b.kindLabel)}</td><td>${esc(b.player ?? '–')}</td><td>${esc(b.text.slice(0, 120))}${b.text.length > 120 ? ' …' : ''}${b.screenshot ? ` ${icon('image', { label: 'mit Screenshot' })}` : ''}</td>
-        <td class="num">${int(b.errors)}</td><td>${b.done ? 'erledigt' : 'offen'}${b.mailed ? ` · ${icon('mail', { label: 'per E-Mail gemeldet' })}` : ''}</td>
-        <td><button type="button" class="btn small" data-a="bugShow" data-id="${esc(b.id)}">Ansehen</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Keine Fehlerberichte – sehr gut!</p>'}
+  // offene zuerst (neueste oben), erledigte gekürzt dahinter
+  const sorted = [...bugs.list].sort((a, b) => (a.done - b.done) || b.ts - a.ts);
+  const cap = capList('bugs', sorted, 12);
+  return `${areaHead('bugs')}<div class="card"><h2 class="card-h">Fehlerberichte <button type="button" class="btn ghost small" data-a="bugReload">Aktualisieren</button></h2><div class="body">${mail}
+    ${bugs.list.length ? `<table class="ad-cards bug-table"><thead><tr><th>Zeit</th><th>Art</th><th>Von</th><th>Beschreibung</th><th class="num">Fehler</th><th>Status</th><th><span class="sr">Aktion</span></th></tr></thead><tbody>
+      ${cap.shown.map((b) => `<tr class="${b.done ? 'muted' : ''}"><td class="small" data-l="Zeit">${when(b.ts)}</td><td data-l="Art">${esc(b.kindLabel)}</td><td data-l="Von">${esc(b.player ?? '–')}</td><td class="ad-wide">${esc(b.text.slice(0, 120))}${b.text.length > 120 ? ' …' : ''}${b.screenshot ? ` ${icon('image', { label: 'mit Screenshot' })}` : ''}</td>
+        <td class="num" data-l="Fehler">${int(b.errors)}</td><td data-l="Status">${b.done ? 'erledigt' : '<b>offen</b>'}${b.mailed ? ` · ${icon('mail', { label: 'per E-Mail gemeldet' })}` : ''}</td>
+        <td><button type="button" class="btn small${b.done ? ' ghost' : ''}" data-a="bugShow" data-id="${esc(b.id)}">Ansehen</button></td></tr>`).join('')}</tbody></table>${cap.btn}` : '<p class="muted">Keine Fehlerberichte – sehr gut!</p>'}
   </div></div>`;
 }
 export async function showBug(id) {

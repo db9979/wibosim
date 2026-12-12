@@ -8,6 +8,7 @@ import { sysBackupHtml } from './sysbackup.js';
 import { sysAlertsHtml } from './syswatch.js';
 import { updHtml } from './adminupd.js';
 import { A, render } from './adminbase.js';
+import { fold } from './adminhead.js';
 import { TOPIC_NAMES } from './admincontrol.js';
 
 // ================================================================ Einstellungen
@@ -155,10 +156,9 @@ function upkeepBody() {
     </div>
     ${r ? `<p class="small">${removed ? `Ausgedünnt: ${removed}.` : 'Nichts auszudünnen.'} ${r.vacuum ? `${vac[r.vacuum] ?? esc(r.vacuum)}.` : ''} Größe ${mb(r.sizeBefore)} → ${mb(r.sizeAfter)}.</p>` : ''}
     ${u.blocked ? `<p class="muted small">Automatischer Lauf wartet: ${esc(u.blocked)}.</p>` : ''}
-    <h4 class="h4" style="margin-top:12px">Größte Tabellen</h4>
-    <div class="scroll-x"><table class="small uk-tables"><thead><tr><th>Tabelle</th><th class="num">Zeilen</th><th class="num">Größe</th><th class="uk-bar-h"><span class="sr">Anteil</span></th></tr></thead><tbody>
-      ${u.tables.map((t) => `<tr><td>${esc(UK_TABLES[t.name] ?? t.name)} <span class="muted">${esc(t.name)}</span></td><td class="num">${int(t.rows)}</td><td class="num">${t.bytes === null ? '–' : mb(t.bytes)}</td><td class="uk-bar-c"><span class="uk-bar" style="width:${Math.round(((t.bytes ?? 0) / max) * 100)}%"></span></td></tr>`).join('')}</tbody></table></div>
-    <p class="muted small">Journale, Steuer, Ranglisten und Erfolge der Spieler werden nie gelöscht. Die Datenpflege läuft nur bei geschlossener Börse und nie während einer Sicherung.</p>`;
+    ${fold('ukTables', `Größte Tabellen <small class="muted">(${int(u.tables.length)})</small>`, `<div class="scroll-x"><table class="small uk-tables"><thead><tr><th>Tabelle</th><th class="num">Zeilen</th><th class="num">Größe</th><th class="uk-bar-h"><span class="sr">Anteil</span></th></tr></thead><tbody>
+      ${u.tables.map((t) => `<tr><td>${esc(UK_TABLES[t.name] ?? t.name)} <span class="muted">${esc(t.name)}</span></td><td class="num">${int(t.rows)}</td><td class="num">${t.bytes === null ? '–' : mb(t.bytes)}</td><td class="uk-bar-c"><span class="uk-bar" style="width:${Math.round(((t.bytes ?? 0) / max) * 100)}%"></span></td></tr>`).join('')}</tbody></table></div>`)}
+    ${fold('ukHelp', 'Was die Datenpflege löscht', '<p class="muted small">Journale, Steuer, Ranglisten und Erfolge der Spieler werden nie gelöscht. Die Datenpflege läuft nur bei geschlossener Börse und nie während einer Sicherung.</p>')}`;
 }
 export async function loadUpkeep() {
   try { ukStatus = await api('/api/admin/upkeep'); ukErr = ''; } catch (err) { ukErr = err.message; }

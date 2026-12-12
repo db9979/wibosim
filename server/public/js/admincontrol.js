@@ -10,6 +10,7 @@ import { evtAdminCard } from './adminevt.js';
 import { A, action, dl } from './adminbase.js';
 import { loadOverview } from './adminoverview.js';
 import { goSet } from './adminsettings.js';
+import { areaHead, dangerZone, refreshHead } from './adminhead.js';
 
 const T_STATUS = { signup: 'Anmeldung', running: 'läuft', done: 'beendet', cancelled: 'abgesagt' };
 
@@ -56,13 +57,15 @@ export function setSubtab(group, id) {
 const CONTROL_TABS = [['events', 'Ereignisse & Meldungen', 'megaphone'], ['econ', 'Wirtschaft & Politik', 'scales'], ['rivals', 'Rivalen', 'swords'], ['tours', 'Turniere', 'trophy'], ['marks', 'Logos', 'image'], ['firms', 'Spielerfirmen', 'rocket'], ['reset', 'Neu aufsetzen', 'refresh']];
 export function controlHtml() {
   if (!CONTROL_TABS.some((t) => t[0] === subtab.control)) subtab.control = 'events';
-  return `${subtabsHtml('control', CONTROL_TABS)}${panel('control', 'events', eventsHtml())}
+  return `${areaHead('control')}${subtabsHtml('control', CONTROL_TABS)}${panel('control', 'events', eventsHtml())}
     ${panel('control', 'econ', econHtml())}
     ${panel('control', 'rivals', rivalsHtml() || '<p class="muted">Rivalen sind nicht verfügbar.</p>')}
     ${panel('control', 'tours', `<div class="card"><h2 class="card-h">Turniere (K.-o.-System)</h2><div class="body" id="tourAdmin"><p class="muted">Lade …</p></div></div>${evtAdminCard}`)}
     ${panel('control', 'marks', `<div class="card"><h2 class="card-h">${icon('image')} Logo-Pool für Börsenneulinge</h2><div class="body" id="marksAdmin"><p class="muted">Lade …</p></div></div>`)}
     ${panel('control', 'firms', `<div class="card"><h2 class="card-h">${icon('rocket')} Spielerfirmen</h2><div class="body" id="firmsAdmin"><p class="muted">Lade …</p></div></div>`)}
-    ${panel('control', 'reset', `<div class="card"><h2 class="card-h">${icon('refresh')} Börse neu aufsetzen (mit Vorgeschichte)</h2><div class="body" id="phAdmin">${phHtml()}</div></div>`)}`;
+    ${panel('control', 'reset', `<div class="card"><h2 class="card-h">${icon('refresh')} Börse neu aufsetzen (mit Vorgeschichte)</h2><div class="body">
+      <p class="small muted">Rechnet ein ganzes Vorjahr durch und startet danach alle Depots neu. Erst eine Vorschau, übernommen wird nur nach Bestätigung (vorher automatische Sicherung).</p>
+      ${dangerZone('ph', `<div id="phAdmin">${phHtml()}</div>`, { hint: 'setzt alle Depots zurück', open: ['running', 'applying', 'ready'].includes(ph?.state) })}</div></div>`)}`;
 }
 
 // ================================================================ Ereignisse & Meldungen
@@ -101,11 +104,12 @@ function eventsHtml() {
           <div class="adm-go"><button type="button" class="btn ghost" data-a="newsTest">Auswerten</button></div>
           <div id="ntOut" aria-live="polite"></div></div>
       </div></section>
-      <section class="adm-sec"><h3 class="adm-sec-h">Saison</h3><div class="adm-tiles">
-        <div class="adm-tile wide"><h4>Saison vorzeitig beenden</h4>
-          <p class="small">Saison ${int(A.ov.season.n)} endet regulär ${when(A.ov.season.endsAt)}. Vorzeitiges Beenden setzt alle Depots zurück und erstellt Rückblicke.</p>
-          <div class="adm-danger"><button type="button" class="btn sell" data-a="endSeason">Saison jetzt beenden …</button></div></div>
-      </div></section>
+      <section class="adm-sec"><h3 class="adm-sec-h">Saison</h3>
+        <p class="small">Saison ${int(A.ov.season.n)} endet regulär ${when(A.ov.season.endsAt)}.</p>
+        ${dangerZone('endSeason', `<div class="adm-tile wide"><h4>Saison vorzeitig beenden</h4>
+          <p class="small">Vorzeitiges Beenden setzt alle Depots zurück und erstellt Rückblicke.</p>
+          <div class="adm-danger"><button type="button" class="btn sell" data-a="endSeason">Saison jetzt beenden …</button></div></div>`, { hint: 'setzt alle Depots zurück' })}
+      </section>
     </div></div>
     <div class="card"><h2 class="card-h">Lage <span class="muted small">nur lesen</span></h2><div class="body"><dl class="kv">
       <dt>Saison</dt><dd>${int(A.ov.season.n)} · endet ${when(A.ov.season.endsAt)}</dd>
@@ -251,6 +255,7 @@ const localInput = (ts) => { const d = new Date(ts - new Date(ts).getTimezoneOff
 
 export async function loadTours() {
   try { A.tours = (await api('/api/action/tournaments', { method: 'POST', body: {} })).tournaments; } catch (e) { toast(e.message, 'err'); return; }
+  if (A.sec === 'control') refreshHead();
   const el = $('#tourAdmin');
   if (!el) return;
   const modes = Object.entries(A.tours.modes ?? {});
@@ -485,6 +490,9 @@ const pctS = (x, d = 1) => (x === null || x === undefined ? '–' : `${x >= 0 ? 
 export async function loadPrehistory() {
   clearTimeout(phPoll);
   try { ph = await api('/api/admin/prehistory'); } catch (e) { toast(e.message, 'err'); return; }
+  const was = A.ph?.state;
+  A.ph = ph;   // für den Statuskopf der Spielsteuerung
+  if (A.sec === 'control' && was !== ph.state) refreshHead();
   const el = $('#phAdmin');
   if (!el) return;
   // Eingaben beim Neuzeichnen behalten (Polling während der Simulation)
