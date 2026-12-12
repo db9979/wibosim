@@ -2,7 +2,7 @@
 // Publikum von hinten, Rednerpult, Bühnenlicht, Diagrammraster mit Achsen, Kerzen mit Docht, Münzen mit Rändelung.
 import { n, rect, circ, ell, path, op, lin, box, once } from '../svg.js';
 import { mix, darken, lighten } from '../color.js';
-import { glassSheen } from './light.js';
+import { glare } from './light.js';
 
 const HAIR = ['#2b211c', '#4a3324', '#6b4a2e', '#a8774a', '#d9b778', '#1d1d24', '#8b8b8b', '#c9c4bc'];
 const SKIN = ['#e9bf9b', '#c98e64', '#a86f48', '#7d4f33', '#f1d0b5'];
@@ -84,5 +84,5 @@ export const sparkle = (x, y, r, col = '#ffffff') => path(`M${n(x)} ${n(y - r)}Q
 export function monitor(c, x, yb, w, inner = '') {
   const h = w * 0.62, y = yb - h - w * 0.18;
   return rect(x - w * 0.04, yb - w * 0.18, w * 0.08, w * 0.18, c.P.dk) + rect(x - w * 0.2, yb - w * 0.03, w * 0.4, w * 0.03, c.P.dk)
-    + rect(x - w / 2 - 1, y - 1, w + 2, h + 2, '#15181f', ' rx="1"') + rect(x - w / 2, y, w, h, once(c, 'mon', () => lin(c, [[0, '#1e3358'], [1, '#0d1628']]))) + inner + rect(x - w / 2, y, w, h, glassSheen(c));
+    + rect(x - w / 2 - 1, y - 1, w + 2, h + 2, '#15181f', ' rx="1"') + rect(x - w / 2, y, w, h, once(c, 'mon', () => lin(c, [[0, '#1e3358'], [1, '#0d1628']]))) + inner + rect(x - w / 2, y, w, h, glare(c));
 }

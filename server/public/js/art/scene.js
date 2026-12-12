@@ -12,6 +12,7 @@ import { tree, lamp, bench, fence, pylon, bollard, hedge, rock, haybale, signpos
 import { crowd, person } from './parts/people.js';
 import { weatherLayer } from './parts/weather.js';
 import { car } from './parts/vehicles.js';
+import { stage, frame, cityFar, fogDepth, GROUND } from './parts/street.js';
 import { MOTIFS, CATEGORIES, CAT_LABEL } from './motifs/index.js';
 import { badge, banner, firmSign } from './cue.js';
 
@@ -87,7 +88,9 @@ export function planScene(o = {}) {
   const likes = o.tods ? allowed.filter((k) => o.tods.includes(k)) : [];
   const tod = TODS[o.tod] ? o.tod : likes.length && r.chance(0.8) ? r.pick(likes) : r.weighted(allowed.map((k) => [k, tw[k] ?? 1]));
   const bgOk = (o.bgs ?? []).filter((b) => BACKGROUNDS.includes(b));
-  const bg = BACKGROUNDS.includes(o.bg) ? o.bg : bgOk.length && r.chance(0.75) ? r.pick(bgOk) : m.bgs && r.chance(0.45) ? r.pick(m.bgs) : r.pick(BACKGROUNDS);
+  let bg = BACKGROUNDS.includes(o.bg) ? o.bg : bgOk.length && r.chance(0.75) ? r.pick(bgOk) : m.bgs && r.chance(0.45) ? r.pick(m.bgs) : r.pick(BACKGROUNDS);
+  // Motive mit festem Umfeld (z. B. Zentralbank nur in der Stadt, nicht im Hafen)
+  if (m.only && !m.only.includes(bg) && !BACKGROUNDS.includes(o.bg)) bg = m.only[r.int(0, m.only.length - 1)];
   const pal = Number.isInteger(o.pal) ? o.pal % PALETTES.length : r.int(0, PALETTES.length - 1);
   const framing = FRAMES[o.framing] ? o.framing : r.pick(['wide', 'wide', 'close', 'low', 'high']);
   const p = { key, seed: o.seed ?? '', cat, mood: o.mood ?? 0, mk, variant, motif: m.k, tod, bg, pal, framing, w: o.w ?? 320, h: o.h ?? 180, sector: o.sector ?? null };
@@ -272,13 +275,21 @@ export function renderScene(p, o = {}) {
   const my = c.hz + (H - c.hz) * (m.base ?? r.range(0.62, 0.82));
   const ms = H * 0.5 * F.s * r.range(0.9, 1.1);
   const sky = skyLayer(c);
+  // Stadt in der Ferne (Luftperspektive) hinter Straßen, Kais und Werkshöfen
+  const far = !m.room && GROUND[p.bg] && GROUND[p.bg] !== 'path' && GROUND[p.bg] !== 'sand' && p.bg !== 'skyline' && p.bg !== 'bankenviertel' ? cityFar(c) : '';
+  c.street = !m.room && m.ground !== false && ['street', 'yard', 'quay'].includes(GROUND[p.bg]);
   const bg = background(c, p.bg);
+  bg.svg = far + bg.svg;
   // Luftperspektive: Dunst über dem Horizont lässt die fernen Schichten zurücktreten
   if (!m.room) {
     const y0 = c.hz - H * 0.38, y1 = c.hz + H * 0.08;
     bg.svg += rect(0, y0, W, y1 - y0, lin(c, [[0, c.P.horizon, 0], [0.82, c.P.horizon, T.night ? 0.22 : T.wx === 'fog' ? 0.2 : 0.32], [1, c.P.horizon, 0]]));
   }
-  const mid = m.room ? '' : props(c, c.hz + (my - c.hz) * r.range(0.25, 0.6), [mx, ms * 0.9]);
+  // Boden der Außenszene (Straße, Kai, Feldweg …) und gestaffelter Nebel; Requisiten stehen auf den Gehwegen
+  const gk = GROUND[p.bg], paved = gk === 'street' || gk === 'yard';
+  const floor = m.room ? '' : fogDepth(c, my) + stage(c, m, mx, my);
+  const gy = c.gy ?? c.hz;
+  const mid = m.room ? '' : props(c, paved && m.ground !== false && my - gy >= 16 ? gy + (my - gy) * (r.chance(0.5) ? 0.11 : 0.56) : c.hz + (my - c.hz) * r.range(0.25, 0.6), [mx, ms * 0.9]);
   const inner = m.room ? weatherLayer(c) + room(c, my - ms * r.range(0.05, 0.25)) : '';
   let motif = m.f(c, { x: mx, y: my, s: ms, w: W });
   // weicher Schlagschatten unter dem Hauptmotiv; auf nassem Boden (Regen, nachts in der Stadt) eine Spiegelung
@@ -287,7 +298,10 @@ export function renderScene(p, o = {}) {
     if (wet && my < H - 4) {
       const id = `§${(c.k++).toString(36)}`, cl = `§${(c.k++).toString(36)}`;
       c.defs.push(`<clipPath id="${cl}"><rect x="0" y="${n(my)}" width="${W}" height="${n(H - my)}"/></clipPath>`);
-      motif = `<g id="${id}">${motif}</g><g clip-path="url(#${cl})" opacity="0.22"><use href="#${id}" transform="matrix(1 0 0 -1 0 ${n(2 * my)})"/></g>`
+      // Schrift und Logos nicht spiegeln: sie liegen über der gespiegelten Gruppe
+      let over = '';
+      motif = motif.replace(/<text[^>]*>[^<]*<\/text>|<svg [^>]*>[\s\S]*?<\/svg>/g, (t) => { over += t; return ''; });
+      motif = `<g id="${id}">${motif}</g>${over}<g clip-path="url(#${cl})" opacity="0.22"><use href="#${id}" transform="matrix(1 0 0 -1 0 ${n(2 * my)})"/></g>`
         + rect(0, my, W, H - my, lin(c, [[0, c.P.ground, 0.15], [0.5, c.P.ground, 0.75], [1, c.P.ground, 0.9]]));
     } else motif = castShadow(c, mx, my, ms * 1.1) + motif;
   }
@@ -308,12 +322,14 @@ export function renderScene(p, o = {}) {
       const sx = mx < W / 2 ? Math.min(W * 0.9, mx + ms * 1.25) : Math.max(W * 0.1, mx - ms * 1.25);
       mark += firmSign(cc, sx, Math.min(H - 3, my + (H - my) * 0.55), H * 0.2);
     }
-    if (q.slogan) mark += banner(cc, W * cr.range(0.1, 0.2), W * cr.range(0.8, 0.9), Math.min(H * 0.8, my - ms * 0.2), q.slogan);
+    // Transparent über der vorderen Reihe, von zwei Menschen getragen (nicht über die ganze Bildbreite)
+    if (q.slogan) { const bw = Math.min(W * 0.4, ms * cr.range(1, 1.25)); mark += banner(cc, Math.max(W * 0.06, mx - bw), Math.min(W * 0.94, mx + bw), Math.min(H * 0.8, my - ms * 0.38), q.slogan); }
     if (q.arrow) top += badge(cc);
     c.k = cc.k;
     if (cc.once) c.once = cc.once;
+    if (cc.defMap) c.defMap = cc.defMap;
   }
-  const fg = m.room ? '' : foreground(c);
+  const fg = m.room ? '' : foreground(c) + frame(c, m, mx, ms);
   const wx = m.room ? '' : weatherLayer(c);
   // Licht und Farbstimmung: Sonnenschein mit Lichthof, Schatten auf der sonnenabgewandten Seite, dunklerer
   // Vordergrund (Tiefe), warmes Licht bei guten, kühle Abdunklung bei schlechten Nachrichten, Vignette, Körnung
@@ -329,7 +345,7 @@ export function renderScene(p, o = {}) {
   grad += rect(0, 0, W, H, rad(c, [[0.5, c.P.shc, 0], [1, c.P.shc, T.night ? 0.5 : 0.34]], { r: 0.72 }));
   grad += rect(0, 0, W, H, grain(c), op(T.night ? 0.5 : 0.7));
   const label = o.label === false ? ' aria-hidden="true" focusable="false"' : ` role="img" aria-label="${(o.label ?? sceneLabel(p)).replace(/"/g, '&quot;')}"`;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice"${label}><defs>${c.defs.join('')}</defs>${sky}${bg.svg}${mid}${inner}${motif}${ppl}${mark}${fg}${wx}${grad}${top}</svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice"${label}><defs>${c.defs.join('')}</defs>${sky}${bg.svg}${floor}${mid}${inner}${motif}${ppl}${mark}${fg}${wx}${grad}${top}</svg>`;
   return o.idp === '§' ? svg : svg.replaceAll('§', o.idp ?? `w${p.pal.toString(36)}${(r() * 1e8 | 0).toString(36)}`);
 }
 

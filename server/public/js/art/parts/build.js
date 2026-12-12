@@ -2,7 +2,7 @@
 // Fahnen in erfundenen Farben, Schilder. Alle Teile nehmen Maße, Farben und Muster als Parameter.
 import { n, rect, rrect, circ, ell, poly, path, line, g, op, box, lin } from '../svg.js';
 import { mix, darken, lighten } from '../color.js';
-import { shadeV, shadeH, glassSheen, rim, glow } from './light.js';
+import { shadeV, shadeH, glassSheen, rim, glow, warm, material, folds } from './light.js';
 
 /** Fensterfläche; style: grid | band | strip | glass | arch | none */
 export function windows(c, x, y, w, h, o = {}) {
@@ -24,8 +24,9 @@ export function windows(c, x, y, w, h, o = {}) {
   const gx = (w - cols * fw) / (cols + 1), gy = (h - rows * fh) / (rows + 1);
   const add = (s, wx, wy, ww, hh) => {
     const v = c.r();
+    if (wx > c.W || wx + ww < 0) return; // außerhalb des Bildes: nichts schreiben (Zufallszug bleibt für Determinismus)
     if (v < litP) on += s; else { off += s; if (!night && v > 0.7 && fw >= 3) ref += box(wx, wy, ww * 0.45, hh); }
-    if (fw >= 4.5) sill += box(wx - 0.3, wy + hh, ww + 0.6, 0.5);
+    if (fw >= 6 && !night) sill += box(wx - 0.3, wy + hh, ww + 0.6, 0.5);
   };
   if (style === 'band') for (let j = 0; j < rows; j++) add(box(x + gx, y + gy + j * (fh + gy), w - 2 * gx, fh), x + gx, y + gy + j * (fh + gy), w - 2 * gx, fh);
   else if (style === 'strip') for (let i = 0; i < cols; i++) add(box(x + gx + i * (fw + gx), y + gy, fw, h - 2 * gy), x + gx + i * (fw + gx), y + gy, fw, h - 2 * gy);
@@ -36,7 +37,7 @@ export function windows(c, x, y, w, h, o = {}) {
     }
   }
   const offC = night ? dark : win;
-  return (off ? path(off, offC) : '') + (ref ? path(ref, lighten(offC, 0.28), op(0.7)) : '') + (on ? path(on, c.P.lamp) + (night && fw >= 3 ? path(on, 'none', ` stroke="${c.P.lamp}" stroke-width="${n(fw * 0.6)}"${op(0.18)}`) : '') : '')
+  return (off ? path(off, offC) : '') + (ref ? path(ref, lighten(offC, 0.28), op(0.7)) : '') + (on ? path(on, c.P.lamp, night && fw >= 3 ? ` stroke="${c.P.lamp}" stroke-width="${n(fw * 0.6)}" stroke-opacity=".18"` : '') : '')
     + (sill ? path(sill, lighten(c.P.lt, 0.2), op(night ? 0.2 : 0.55)) : '');
 }
 
@@ -51,17 +52,31 @@ export function wall(c, i) {
  * o: { col, roof: flat|step|spire|antenna|crown|slant|dome, win: Fenstermuster, side: Tiefe }
  */
 export function tower(c, x, yb, w, h, o = {}) {
-  const col = o.col ?? wall(c, c.r.int(0, 7)), side = o.side ?? w * 0.18, y = yb - h;
+  const ws = o.win ?? c.r.pick(['grid', 'band', 'strip', 'glass']);
+  // Material: Backstein, Beton oder Putz (Glasfassaden haben ihr eigenes Fensterbild)
+  const mat = o.mat ?? (ws === 'glass' || w < 8 ? 'plain' : c.r.pick(['plain', 'brick', 'concrete', 'brick', 'plain']));
+  let col = o.col ?? wall(c, c.r.int(0, 7));
+  if (mat === 'brick' && !o.col) col = mix(col, '#a5583f', 0.55);
+  const side = o.side ?? w * 0.18, y = yb - h;
   let s = c.lx < 0 ? poly([x + w, y, x + w + side, y + side * 0.4, x + w + side, yb, x + w, yb], darken(col, 0.28))
     : poly([x - side, y + side * 0.4, x, y, x, yb, x - side, yb], darken(col, 0.28));
-  s += rect(x, y, w, h, col);
-  const ws = o.win ?? c.r.pick(['grid', 'band', 'strip', 'glass']);
-  s += windows(c, x + w * 0.08, y + h * 0.06, w * 0.84, h * 0.86, { style: ws, ...(o.wo ?? {}) });
+  s += rect(x, y, w, h, col) + (mat !== 'plain' ? rect(x, y, w, h, material(c, mat), op(0.9)) : '');
+  const big = h > 30 && w > 14 && ws !== 'glass' && o.base !== false, bh = big ? Math.min(h * 0.16, Math.max(5, w * 0.16)) : 0;
+  s += windows(c, x + w * 0.08, y + h * 0.06, w * 0.84, h * 0.86 - bh, { style: ws, ...(o.wo ?? {}) });
   // Fassade: Licht von oben, Schatten unten, Kantenlicht, Gesims und (bei großen Bauten) Sockelgeschoss mit Eingang
-  s += rect(x, y, w, h, shadeV(c)) + rim(c, x, y, w, h);
+  s += rect(x, y, w, h, shadeV(c)) + rim(c, x, y, w, h) + warm(c, x, y, w, h);
   if (w > 10 && h > 14) {
     s += rect(x - 0.6, y, w + 1.2, Math.max(1, h * 0.018), lighten(col, 0.2)) + rect(x - 0.6, y + Math.max(1, h * 0.018), w + 1.2, 0.6, darken(col, 0.35), op(0.6));
-    if (h > 30 && ws !== 'glass') { const by = yb - h * 0.08; s += rect(x, by, w, h * 0.08, darken(col, 0.2)) + rect(x + w * 0.4, by + h * 0.02, w * 0.2, h * 0.06, c.T.night ? c.P.lamp : mix(c.P.win, c.P.dk, 0.4)) + rect(x, by, w, 0.6, lighten(col, 0.25), op(0.7)); }
+    if (big) {
+      // Erdgeschoss: Schaufensterband mit Spiegelung, Eingang mit Vordach (nachts warm erleuchtet)
+      const by = yb - bh, P = c.P, lit = c.T.night || c.T.k === 'dusk';
+      s += rect(x, by - 1, w, 1, lighten(col, 0.25), op(0.8)) + rect(x, by, w, bh, darken(col, 0.25));
+      s += rect(x + w * 0.05, by + bh * 0.15, w * 0.9, bh * 0.85, lit ? P.lamp : lin(c, [[0, mix(P.skyB, P.win, 0.4)], [1, mix(P.win, P.dk, 0.55)]]), lit ? op(c.T.night ? 0.85 : 0.5) : '');
+      const mk = Math.max(2, Math.round(w / 10));
+      s += path(Array.from({ length: mk }, (_, i) => `M${n(x + w * 0.05 + (w * 0.9 * (i + 1)) / (mk + 1))} ${n(by + bh * 0.15)}v${n(bh * 0.85)}`).join(''), 'none', ` stroke="${darken(col, 0.45)}" stroke-width="0.6"`);
+      s += rect(x + w * 0.4, by + bh * 0.3, w * 0.2, bh * 0.7, lit ? lighten(P.lamp, 0.2) : mix(P.dk, '#000000', 0.2)) + rect(x + w * 0.36, by + bh * 0.18, w * 0.28, Math.max(0.8, bh * 0.1), darken(col, 0.5)) + rect(x + w * 0.36, by + bh * 0.28, w * 0.28, Math.max(0.6, bh * 0.08), '#000000', op(0.2));
+      if (c.T.night) s += ell(x + w / 2, yb, w * 0.4, bh * 0.18, P.lamp, op(0.25));
+    }
   }
   const roof = o.roof ?? 'flat', rc = darken(col, 0.15);
   if (roof === 'step') s += rect(x + w * 0.15, y - h * 0.08, w * 0.7, h * 0.08, col) + rect(x + w * 0.3, y - h * 0.14, w * 0.4, h * 0.06, rc);
@@ -86,7 +101,7 @@ export function house(c, x, yb, w, h, o = {}) {
   if (o.flat) s += rect(x - 1, y - 2, w + 2, 2, roofC);
   else s += poly([x - w * 0.06, y, x + w / 2, y - rh, x + w * 1.06, y], roofC) + poly(c.lx < 0 ? [x + w / 2, y - rh, x + w * 1.06, y, x + w / 2, y] : [x - w * 0.06, y, x + w / 2, y - rh, x + w / 2, y], darken(roofC, 0.18)) + rect(x - w * 0.06, y, w * 1.12, Math.max(0.8, h * 0.04), darken(roofC, 0.35), op(0.7));
   if (!o.flat && c.r.chance(0.5)) s += rect(x + w * 0.7, y - rh * 0.8, w * 0.1, rh * 0.5, darken(col, 0.3));
-  s += rect(x, y, w, h, shadeV(c)) + rim(c, x, y, w, h, 0.35);
+  s += rect(x, y, w, h, shadeV(c)) + rim(c, x, y, w, h, 0.35) + warm(c, x, y, w, h);
   s += windows(c, x + w * 0.08, y + h * 0.1, w * 0.84, h * 0.5, { style: c.r.pick(['grid', 'arch']), cols: Math.max(1, Math.round(w / 9)), rows: Math.max(1, Math.round(h / 14)) });
   s += rect(x + w * 0.42, yb - h * 0.32, w * 0.16, h * 0.32, darken(roofC, 0.25));
   return s;
@@ -104,9 +119,14 @@ export function hall(c, x, yb, w, h, o = {}) {
     s += path(Array.from({ length: teeth }, (_, i) => box(x + i * tw + 0.5, y - h * 0.2, 1.5, h * 0.18)).join(''), c.P.win, op(0.8));
   } else if (k === 'barrel') s += path(`M${n(x)} ${n(y)}q${n(w / 2)} ${n(-h * 0.45)} ${n(w)} 0z`, rc);
   else s += rect(x, y - 2, w, 2, rc);
-  s += windows(c, x + w * 0.05, y + h * 0.15, w * 0.9, h * 0.3, { style: 'band', rows: 1 }) + rect(x, y, w, h, shadeV(c)) + rim(c, x, y, w, h, 0.3);
-  const doors = Math.max(1, Math.round(w / 30));
-  for (let i = 0; i < doors; i++) s += rect(x + w * (i + 0.5) / doors - w * 0.06, yb - h * 0.45, w * 0.12, h * 0.45, darken(col, 0.4));
+  if (w > 16) s += rect(x, y, w, h, material(c, 'ribs'));
+  s += windows(c, x + w * 0.05, y + h * 0.15, w * 0.9, h * 0.3, { style: 'band', rows: 1 }) + rect(x, y, w, h, shadeV(c)) + rim(c, x, y, w, h, 0.3) + warm(c, x, y, w, h);
+  // Rolltore mit Lamellen und Rahmen, nachts ein erleuchtetes Tor
+  const doors = Math.max(1, Math.round(w / 30)), lit = c.T.night ? c.r.int(0, doors - 1) : -1;
+  for (let i = 0; i < doors; i++) {
+    const dx = x + w * (i + 0.5) / doors - w * 0.06;
+    s += rect(dx - 0.6, yb - h * 0.47, w * 0.12 + 1.2, h * 0.47, darken(col, 0.45)) + rect(dx, yb - h * 0.45, w * 0.12, h * 0.45, i === lit ? c.P.lamp : darken(col, 0.25)) + (w > 16 && i !== lit ? rect(dx, yb - h * 0.45, w * 0.12, h * 0.45, material(c, 'shutter')) : '');
+  }
   return s;
 }
 
@@ -118,11 +138,18 @@ export function chimney(c, x, yb, w, h, smoke = true) {
   if (smoke) s += puff(c, x + w / 2, yb - h, w * 1.2);
   return s;
 }
-/** Rauch- oder Dampfwolke, nach Wind verschoben */
+/** Rauch- oder Dampffahne: wächst nach oben, treibt mit dem Wind ab, Lichtseite heller, verblasst */
 export function puff(c, x, y, r, col) {
-  let s = '';
-  for (let i = 0; i < 4; i++) s += circ(x + c.wind * i * r * 0.9, y - i * r * 0.7, r * (0.7 + i * 0.35), col ?? c.P.smoke, op(0.75 - i * 0.15));
-  return s;
+  col = col ?? c.P.smoke;
+  const lt = mix(col, c.P.hl, 0.35), L = -(c.lx ?? 1);
+  let d = '', h = '', a = '';
+  for (let i = 0; i < 6; i++) {
+    const t = i / 5, rr = r * (0.55 + t * 1.1), cx = x + c.wind * r * (i * 1.1 + t * t * 3), cy = y - r * i * 0.85;
+    const seg = `M${n(cx - rr)} ${n(cy)}a${n(rr)} ${n(rr * 0.85)} 0 1 0 ${n(2 * rr)} 0a${n(rr)} ${n(rr * 0.85)} 0 1 0 ${n(-2 * rr)} 0z`;
+    if (i < 3) d += seg; else a += seg;
+    if (i < 4) h += `M${n(cx + L * rr * 0.15 - rr * 0.55)} ${n(cy - rr * 0.2)}a${n(rr * 0.55)} ${n(rr * 0.45)} 0 1 0 ${n(rr * 1.1)} 0a${n(rr * 0.55)} ${n(rr * 0.45)} 0 1 0 ${n(-rr * 1.1)} 0z`;
+  }
+  return path(a, col, op(0.35)) + path(d, col, op(0.7)) + path(h, lt, op(c.T.night ? 0.15 : 0.45));
 }
 
 /** Säulenfassade mit Giebel und Treppe (Bank, Parlament, Museum): runde Säulen mit Kapitell, Fries mit Zahnschnitt,
@@ -148,7 +175,7 @@ export function columns(c, x, yb, w, h, o = {}) {
   s += path(shafts, col) + path(shafts, shadeH(c)) + (flutes ? path(flutes, 'none', ` stroke="${sh}" stroke-width="0.4"${op(0.7)}`) : '') + path(caps, lt);
   // Gebälk mit Zahnschnitt
   s += rect(x - w * 0.03, y + h * 0.1, w * 1.06, h * 0.08, col) + rect(x - w * 0.03, y + h * 0.1, w * 1.06, 0.7, lt) + rect(x - w * 0.03, y + h * 0.17, w * 1.06, 0.8, darken(col, 0.3), op(0.6));
-  if (w > 50) { let d = ''; for (let xx = x - w * 0.02; xx < x + w * 1.02; xx += 3) d += box(xx, y + h * 0.13, 1.4, h * 0.025); s += path(d, sh, op(0.8)); }
+  if (w > 50) s += path(`M${n(x - w * 0.02)} ${n(y + h * 0.1425)}H${n(x + w * 1.02)}`, 'none', ` stroke="${sh}" stroke-width="${n(h * 0.025)}" stroke-dasharray="1.4 1.6"${op(0.8)}`);
   if (o.pediment !== false) s += poly([x - w * 0.04, y + h * 0.1, x + w / 2, y - h * 0.12, x + w * 1.04, y + h * 0.1], col) + poly([x + w * 0.12, y + h * 0.07, x + w / 2, y - h * 0.06, x + w * 0.88, y + h * 0.07], sh) + path(`M${n(x - w * 0.04)} ${n(y + h * 0.1)}L${n(x + w / 2)} ${n(y - h * 0.12)}L${n(x + w * 1.04)} ${n(y + h * 0.1)}`, 'none', ` stroke="${lt}" stroke-width="0.7"`);
   return s;
 }
@@ -193,17 +220,19 @@ export const WIBO_FLAG = ['#1f6f8b', '#f3ead3', '#e0a83a'];
 export function flag(c, x, yb, h, o = {}) {
   const fw = o.fw ?? h * 0.45, fh = fw * 0.62, y = yb - h, P = c.P;
   const dir = c.wind >= 0 ? 1 : -1, wv = fh * 0.12, fx = x + 0.6;
-  const d = (y0, hh, x0 = 0, ww = fw) => `M${n(fx + dir * x0)} ${n(y + y0)}q${n(dir * ww * 0.5)} ${n(-wv)} ${n(dir * ww)} 0v${n(hh)}q${n(-dir * ww * 0.5)} ${n(-wv)} ${n(-dir * ww)} 0z`;
+  // Tuch mit zwei Wellen (weht im Wind), dazu Faltenwurf als Licht und Schatten
+  const d = (y0, hh, x0 = 0, ww = fw) => `M${n(fx + dir * x0)} ${n(y + y0)}q${n(dir * ww * 0.25)} ${n(-wv)} ${n(dir * ww * 0.5)} 0t${n(dir * ww * 0.5)} 0v${n(hh)}q${n(-dir * ww * 0.25)} ${n(wv)} ${n(-dir * ww * 0.5)} 0t${n(-dir * ww * 0.5)} 0z`;
+  const fo = fw > 6 ? path(d(0, fh), folds(c)) : '';
   let s = rect(x - 0.6, y, 1.2, h, P.dk) + circ(x, y, 1.1, P.a2);
   if (o.wibo) {
     const [b, m, gd] = WIBO_FLAG;
-    return s + path(d(0, fh), b) + path(d(fh * 0.28, fh * 0.44), m) + path(`M${n(fx + dir * fw * 0.15)} ${n(y + fh * 0.5)}q${n(dir * fw * 0.17)} ${n(-fh * 0.16)} ${n(dir * fw * 0.35)} 0t${n(dir * fw * 0.35)} 0`, 'none', ` stroke="${gd}" stroke-width="${n(Math.max(0.8, fh * 0.09))}" stroke-linecap="round"`);
+    return s + path(d(0, fh), b) + path(d(fh * 0.28, fh * 0.44), m) + path(`M${n(fx + dir * fw * 0.15)} ${n(y + fh * 0.5)}q${n(dir * fw * 0.17)} ${n(-fh * 0.16)} ${n(dir * fw * 0.35)} 0t${n(dir * fw * 0.35)} 0`, 'none', ` stroke="${gd}" stroke-width="${n(Math.max(0.8, fh * 0.09))}" stroke-linecap="round"`) + fo;
   }
   const cols = o.cols ?? c.r.shuffle([P.a1, P.a2, P.a3, P.lt, P.dk]).slice(0, 3);
   const k = o.k ?? c.r.int(0, 4);
   if (k === 0) s += path(d(0, fh / 3), cols[0]) + path(d(fh / 3, fh / 3), cols[1]) + path(d((2 * fh) / 3, fh / 3), cols[2]);
   else if (k === 1) s += path(d(0, fh, 0, fw / 3), cols[0]) + path(d(0, fh, fw / 3, fw / 3), cols[1]) + path(d(0, fh, (2 * fw) / 3, fw / 3), cols[2]);
-  else if (k === 2) s += path(d(0, fh), cols[0]) + path(d(fh * 0.4, fh * 0.2), cols[1]) + path(d(0, fh, fw * 0.3, fw * 0.14), cols[1]);
+  else if (k === 2) s += path(d(0, fh), cols[0]) + poly([fx, y + fh * 0.75, fx, y + fh, fx + dir * fw * 0.25, y + fh, fx + dir * fw, y + fh * 0.25, fx + dir * fw, y, fx + dir * fw * 0.75, y], cols[1]);
   else if (k === 3) s += path(d(0, fh), cols[0]);
   else s += path(d(0, fh / 2), cols[0]) + path(d(fh / 2, fh / 2), cols[1]) + poly([fx, y, fx + dir * fw * 0.4, y + fh / 2, fx, y + fh], cols[2]);
   // eigenes Zeichen
@@ -211,7 +240,7 @@ export function flag(c, x, yb, h, o = {}) {
   if (mk === 0) s += path(`M${n(ex - er)} ${n(ey)}q${n(er * 0.5)} ${n(-er * 0.6)} ${n(er)} 0t${n(er)} 0`, 'none', ` stroke="${ec}" stroke-width="${n(Math.max(0.6, er * 0.35))}" stroke-linecap="round"`);
   else if (mk === 1) s += circ(ex, ey, er, ec) + circ(ex + er * 0.3, ey - er * 0.2, er * 0.35, k === 3 ? cols[0] : cols[1]);
   else { const a = []; for (let i = 0; i < 10; i++) { const rr = i % 2 ? er * 0.45 : er, t = (i / 10) * Math.PI * 2 - Math.PI / 2; a.push(ex + rr * Math.cos(t), ey + rr * Math.sin(t)); } s += poly(a, ec); }
-  return s;
+  return s + fo;
 }
 
 /** Schild auf Pfosten mit Platzhalterzeilen statt Schrift */

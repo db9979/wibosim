@@ -3,7 +3,7 @@ import { n, rect, rrect, circ, ell, poly, path, line, pline, g, op, box, lin, ra
 import { mix, darken, lighten } from '../color.js';
 import { tower, house, hall, chimney, puff, tank, sphere, columns, dome, flag, sign, emblem, windows, wall } from '../parts/build.js';
 import { turbine, pylon, fence, tree, lamp, bollard } from '../parts/props.js';
-import { crowd, person } from '../parts/people.js';
+import { crowd, person, throng } from '../parts/people.js';
 import { freighter, tug, truck } from '../parts/vehicles.js';
 import { water } from '../parts/land.js';
 import { shadeV } from '../parts/light.js';
@@ -13,10 +13,14 @@ import { spot, lectern } from '../parts/stage.js';
 export const shadow = (c, x, y, w) => ell(x, y + 1, w / 2, Math.max(1.5, w * 0.05), c.P.dk, op(0.18));
 
 export const energie = [
-  { k: 'windpark', label: 'Windpark', f(c, o) {
-    const k = c.r.int(3, 7); let s = '';
-    for (let i = 0; i < k; i++) { const t = i / (k - 1 || 1), d = 0.45 + 0.55 * c.r(); s += turbine(c, o.x + (t - 0.5) * o.s * 2.4, o.y - (1 - d) * o.s * 0.3, o.s * (0.6 + d * 0.6), c.r() * 120); }
-    return s;
+  { k: 'windpark', label: 'Windpark', frame: false, f(c, o) {
+    // Windräder in drei Staffeln: hinten klein und im Dunst, vorn groß; Zufahrtsweg und Umspannkasten
+    let s = '';
+    const far = c.r.int(4, 7);
+    for (let i = 0; i < far; i++) s += `<g opacity="0.5">${turbine(c, c.W * ((i + 0.5) / far) + c.r.range(-10, 10), c.hz + 1, c.H * c.r.range(0.1, 0.16))}</g>`;
+    const k = c.r.int(3, 5);
+    for (let i = 0; i < k; i++) { const t = i / (k - 1 || 1), d = 0.45 + 0.55 * c.r(); s += turbine(c, o.x + (t - 0.5) * o.s * 2.6, o.y - (1 - d) * o.s * 0.3, o.s * (0.6 + d * 0.6), c.r() * 120); }
+    return s + rect(o.x + o.s * 0.9, o.y - o.s * 0.14, o.s * 0.22, o.s * 0.14, mix(c.P.lt, c.P.mid, 0.3)) + rect(o.x + o.s * 0.9, o.y - o.s * 0.14, o.s * 0.22, 0.6, '#ffffff', op(0.4));
   } },
   { k: 'kraftwerk', label: 'Kraftwerk mit Kühltürmen', f(c, o) {
     const P = c.P, k = c.r.int(1, 3), tw = o.s * 0.42; let s = shadow(c, o.x, o.y, o.s * 2);
@@ -29,12 +33,26 @@ export const energie = [
     s += hall(c, o.x + tw * k * 0.5, o.y, o.s * 0.7, o.s * 0.22, { k: 'box' }) + chimney(c, o.x - tw * k * 0.7, o.y, o.s * 0.08, o.s * 0.9, c.r.chance(0.6));
     return s;
   } },
-  { k: 'pipeline', label: 'Pipeline auf Stelzen', f(c, o) {
-    const P = c.P, y = o.y - o.s * 0.25, col = mix(P.lt, P.a2, 0.3), r = o.s * 0.07; let s = '';
-    for (let x = -10; x < c.W + 10; x += o.s * 0.5) s += rect(x - 1, y, 2.4, o.y - y, P.dk) + rect(x - 4, o.y - 1, 9, 2, P.dk);
-    s += rect(-5, y - r * 2, c.W + 10, r * 2, lin(c, [[0, lighten(col, 0.3)], [1, darken(col, 0.3)]]));
-    for (let x = c.r() * 40; x < c.W; x += o.s * 0.9) s += rect(x, y - r * 2.3, r * 0.9, r * 2.6, darken(col, 0.2));
-    s += rect(o.x - r * 2, y - r * 5, r * 4, r * 3, P.a1) + circ(o.x, y - r * 6, r * 1.6, 'none', ` stroke="${P.a1}" stroke-width="${n(r * 0.6)}"`);
+  { k: 'pipeline', label: 'Pipeline auf Stelzen', frame: false, f(c, o) {
+    // Leitung läuft aus dem Vordergrund schräg in die Tiefe: Stützen werden kleiner, Farbe verblasst im Dunst
+    const P = c.P, col = mix(P.lt, P.a2, 0.3), side = c.r.sign(), x0 = side > 0 ? -c.W * 0.05 : c.W * 1.05, y0 = c.H + 2, x1 = o.x + side * o.s * 1.6, y1 = c.hz + (o.y - c.hz) * 0.15;
+    const at = (t) => [x0 + (x1 - x0) * (1 - Math.pow(1 - t, 1.8)), y0 + (y1 - y0) * (1 - Math.pow(1 - t, 1.8))];
+    const sz = (t) => o.s * 0.16 * (1 - t * 0.85);
+    let s = '', top = '', bot = '', sup = '';
+    for (let i = 0; i <= 12; i++) {
+      const t = i / 12, [x, y] = at(t), r = sz(t), h = r * 2.6;
+      top += `${i ? 'L' : 'M'}${n(x)} ${n(y - h - r)}`; bot = `L${n(x)} ${n(y - h + r)}` + bot;
+      if (i % 2 === 0) sup += `M${n(x - r * 0.6)} ${n(y)}L${n(x)} ${n(y - h)}L${n(x + r * 0.6)} ${n(y)}`;
+    }
+    s += path(sup, 'none', ` stroke="${P.dk}" stroke-width="${n(Math.max(0.6, o.s * 0.02))}"`);
+    s += path(top + bot + 'z', lin(c, [[0, lighten(col, 0.3)], [0.5, col], [1, darken(col, 0.35)]]));
+    s += path(top, 'none', ` stroke="${lighten(col, 0.5)}" stroke-width="${n(Math.max(0.5, o.s * 0.012))}"${op(0.8)}`);
+    // Schieberstation mit Handrad, gelbe Markierungspfähle
+    const [vx, vy] = at(0.32), vr = sz(0.32);
+    s += rect(vx - vr * 0.6, vy - vr * 4.2, vr * 1.2, vr * 1.4, P.a1) + rect(vx - vr * 0.12, vy - vr * 5.4, vr * 0.24, vr * 1.2, P.dk) + ell(vx, vy - vr * 5.4, vr * 0.9, vr * 0.28, 'none', ` stroke="${P.a1}" stroke-width="${n(vr * 0.25)}"`) + rect(vx - vr * 2.2, vy - vr * 0.6, vr * 4.4, vr * 0.6, mix(P.lt, P.dk, 0.35));
+    let mk = '';
+    for (const t of [0.12, 0.5, 0.75]) { const [x, y] = at(t), r = sz(t); mk += box(x + side * r * 5, y - r * 4, Math.max(0.6, r * 0.4), r * 4); }
+    s += path(mk, '#e8c34a') + hall(c, o.x - side * o.s * 0.9, o.y - o.s * 0.2, o.s * 0.9, o.s * 0.35, { k: 'box' });
     return s;
   } },
   { k: 'solar', label: 'Solarfeld', base: 0.55, f(c, o) {
@@ -123,7 +141,7 @@ export const politik = [
     fc(c); const P = c.P;
     let s = tower(c, o.x - o.s * 0.9, o.y - o.s * 0.25, o.s * 1.8, o.s * 0.7, { col: mix(P.lt, P.far, 0.3), win: 'arch', roof: 'crown' });
     s += flag(c, o.x, o.y - o.s * 0.95, o.s * 0.4, { wibo: true });
-    s += crowd(c, o.x - o.s * 1.4, o.x + o.s * 1.4, o.y + o.s * 0.15, o.s * 0.32, c.r.int(10, 18), { pose: () => c.r.pick(['stand', 'arm', 'phone', 'stand']) });
+    s += throng(c, o.x - o.s * 1.6, o.x + o.s * 1.6, o.y + o.s * 0.15, o.s * 0.36, { pose: () => c.r.pick(['stand', 'arm', 'placard', 'stand']), rows: 3, per: 9, front: c.r.int(5, 7) });
     return s;
   } },
   { k: 'ministerium', label: 'Ministerium mit Säulenportal', f(c, o) {
@@ -158,7 +176,7 @@ export const krise = [
     let s = '';
     for (let i = 0; i < 6; i++) s += circ(c.W * (i / 5) + c.r.range(-15, 15), c.hz * c.r.range(0.15, 0.45), c.H * c.r.range(0.18, 0.3), col, op(0.82));
     let x = o.x - o.s * 1.3;
-    while (x < o.x + o.s * 1.3) { const w = o.s * c.r.range(0.18, 0.32); s += tower(c, x, o.y, w, o.s * c.r.range(0.3, 0.9), { side: 0, win: 'grid', wo: { lit: 0.3 } }); x += w + 2; }
+    while (x < o.x + o.s * 1.3) { const w = o.s * c.r.range(0.18, 0.32); s += tower(c, x, o.y, w, o.s * c.r.range(0.3, 0.9), { side: 0, win: 'grid', wo: { lit: 0.3 }, base: false }); x += w + 2; }
     return s;
   } },
   { k: 'schranke', label: 'Geschlossene Schranke', center: true, people: 0, f(c, o) {

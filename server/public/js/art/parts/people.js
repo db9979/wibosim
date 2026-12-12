@@ -1,6 +1,7 @@
 // Menschen als flache Silhouetten: stehen, gehen, Aktentasche, Schirm, Schild (leer), Arm hoch, Kind, Telefon,
 // Megafon, Kamera. Menge (crowd) mit Größen- und Farbstreuung. Keine Gesichter, keine Abzeichen.
 import { n, rect, rrect, circ, ell, poly, path, line, g, op } from '../svg.js';
+const n1 = n;
 import { mix, darken, lighten } from '../color.js';
 
 export const POSES = ['stand', 'walk', 'case', 'umbrella', 'placard', 'arm', 'child', 'phone', 'megaphone', 'camera'];
@@ -59,17 +60,66 @@ export function person(c, x, yb, h, o = {}) {
   return o.flip && (fine || pose !== 'stand') ? `<g transform="translate(${n(2 * x)} 0) scale(-1 1)">${s}</g>` : s;
 }
 
-/** Menschenmenge zwischen x1 und x2: hinten kleiner und blasser */
+/**
+ * ferne Menschen als vereinfachte Silhouetten: je Kleiderfarbe ein Pfad, Köpfe in einem Pfad, Schilder und Stangen
+ * in je einem Pfad. Dunst (haze 0…1) und kleinere Größe lassen die hinteren Reihen zurücktreten.
+ */
+export function figures(c, x1, x2, yb, h, k, haze, o = {}) {
+  const n = h < 16 ? (v) => Math.round(v * 2) / 2 : n1;
+  const P = c.P, cols = c.crowdCols.slice(0, 5).map((x) => mix(x, P.haze, haze)), body = cols.map(() => '');
+  const skin = mix(mix('#c99a78', P.dk, c.T.night ? 0.35 : 0.1), P.haze, haze);
+  const sc = [P.lt, lighten(P.a2, 0.35), lighten(P.a1, 0.45), lighten(P.a3, 0.4)].map((x) => mix(x, P.haze, haze * 0.8)), sign = sc.map(() => '');
+  let head = '', stick = '';
+  for (let i = 0; i < k; i++) {
+    const x = x1 + ((i + 0.5 + c.r.range(-0.35, 0.35)) / k) * (x2 - x1), hh = h * c.r.range(0.86, 1.1), sw = hh * 0.3, y = yb + c.r.range(-0.04, 0.04) * h, hr = hh * 0.085;
+    if (x < -sw || x > c.W + sw) continue; // außerhalb des Bildes
+    body[c.r.int(0, cols.length - 1)] += `M${n(x - sw * 0.4)} ${n(y)}l${n(sw * 0.05)} ${n(-hh * 0.64)}q${n(sw * 0.02)} ${n(-hh * 0.14)} ${n(sw * 0.35)} ${n(-hh * 0.14)}q${n(sw * 0.33)} 0 ${n(sw * 0.35)} ${n(hh * 0.14)}l${n(sw * 0.05)} ${n(hh * 0.64)}z`;
+    head += `M${n(x)} ${n(y - hh + hr * 1.2)}h0`; // Kopf als runde Linienkappe: ein Punkt statt zweier Bögen
+    const pose = typeof o.pose === 'function' ? o.pose(i, 1) : o.pose;
+    if ((pose === 'placard' && c.r.chance(0.6)) || (pose === 'arm' && c.r.chance(0.25))) {
+      const sx = x + sw * 0.45, st = y - hh * 1.25;
+      stick += `M${n(sx)} ${n(y - hh * 0.55)}V${n(st)}`;
+      sign[i % sc.length] += `M${n(sx - hh * 0.18)} ${n(st - hh * 0.2)}h${n(hh * 0.36)}v${n(hh * 0.22)}h${n(-hh * 0.36)}z`;
+    } else if (pose === 'arm') stick += `M${n(x + sw * 0.4)} ${n(y - hh * 0.72)}l${n(sw * 0.3)} ${n(-hh * 0.32)}`;
+  }
+  let s = body.map((d, j) => (d ? path(d, cols[j]) : '')).join('') + path(head, 'none', ` stroke="${skin}" stroke-width="${n(h * 0.17)}" stroke-linecap="round"`);
+  if (stick) s += path(stick, 'none', ` stroke="${mix(P.dk, P.haze, haze)}" stroke-width="${n(Math.max(0.5, h * 0.03))}" stroke-linecap="round"`);
+  s += sign.map((d, j) => (d ? path(d, sc[j]) : '')).join('');
+  return s;
+}
+
+/** Menschenmenge zwischen x1 und x2: hinten kleiner, blasser und vereinfacht (Tiefenstaffelung) */
 export function crowd(c, x1, x2, yb, h, num, o = {}) {
   let s = '';
   const rows = o.rows ?? (num > 10 ? 3 : num > 4 ? 2 : 1);
   for (let row = rows - 1; row >= 0; row--) {
     const k = Math.ceil(num / rows), hh = h * (1 - row * 0.16), y = yb - row * h * 0.18;
+    if (row > 0) { s += figures(c, x1 - row * h * 0.1, x2 + row * h * 0.1, y, hh, k + row, 0.12 + row * 0.16, o); continue; }
     for (let i = 0; i < k; i++) {
       const x = x1 + ((i + 0.5 + c.r.range(-0.3, 0.3)) / k) * (x2 - x1);
-      const col = mix(c.r.pick(c.crowdCols), c.P.haze, row * 0.22);
-      s += person(c, x, y, hh * c.r.range(0.88, 1.08), { fine: row === 0 && (num <= 6 || h > 30), pose: o.pose ? (typeof o.pose === 'function' ? o.pose(i, row) : o.pose) : undefined, col, flip: c.r.chance(0.5) });
+      const col = c.r.pick(c.crowdCols);
+      if (x < -hh * 0.4 || x > c.W + hh * 0.4) continue;
+      s += person(c, x, y, hh * c.r.range(0.88, 1.08), { fine: o.fine ?? (num <= 6 || h > 30), pose: o.pose ? (typeof o.pose === 'function' ? o.pose(i, row) : o.pose) : undefined, col, flip: c.r.chance(0.5) });
     }
   }
   return s;
+}
+
+/** große Menge in der Tiefe: Reihen von hinten (klein, im Dunst) nach vorn, ganz hinten eine dichte Kopfreihe */
+export function throng(c, x1, x2, yb, h, o = {}) {
+  const P = c.P, rows = o.rows ?? 4;
+  let s = '';
+  // dichte, ferne Masse als gewellte Fläche aus Köpfen und Schultern
+  const my = yb - h * 0.95, mh = h * 0.28, mc = mix(mix(P.dk, P.mid, 0.4), P.haze, 0.5);
+  const xa = Math.max(x1 - h, -mh), xb = Math.min(x2 + h, c.W + mh);
+  let d = `M${n(xa)} ${n(my + mh)}`;
+  // Kopf an Kopf: relative Bögen (q) statt absoluter Kreisbögen, damit der Umriss klein bleibt
+  let py = my + mh;
+  for (let x = xa; x < xb; x += mh * 0.6) { const y = my - c.r.range(0, mh * 0.35); d += `l${n(mh * 0.2)} ${n(y - py)}q${n(mh * 0.2)} ${n(-mh * 0.3)} ${n(mh * 0.4)} 0`; py = y; }
+  s += path(`${d}L${n(xb)} ${n(my + mh)}z`, mc);
+  for (let row = rows - 1; row >= 1; row--) {
+    const t = row / rows, hh = h * (1 - t * 0.55), y = yb - h * t * 0.75;
+    s += figures(c, x1 - h * t * 0.4, x2 + h * t * 0.4, y, hh, Math.round((o.per ?? 9) * (1 + t * 0.6)), 0.08 + t * 0.5, o);
+  }
+  return s + (o.front === 0 ? '' : crowd(c, x1, x2, yb, h, o.front ?? 6, { ...o, rows: 1, fine: h > 30 }));
 }

@@ -18,22 +18,27 @@ export const op = (o) => ` opacity="${n(o * 100) / 100}"`;
 /** kleines Rechteck als Pfadstück (für viele Fenster in einem Pfad) */
 export const box = (x, y, w, h) => `M${n(x)} ${n(y)}h${n(w)}v${n(h)}h${n(-w)}z`;
 
-/** Verlauf anlegen; gibt die Füllung url(#…) zurück. stops: [[offset, farbe, deckkraft?], …] */
-export function lin(c, stops, { x2 = 0, y2 = 1, x1 = 0, y1 = 0 } = {}) {
-  const id = `§${(c.k++).toString(36)}`;
-  c.defs.push(`<linearGradient id="${id}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}">${stops.map(([o, col, a]) => `<stop offset="${o}" stop-color="${col}"${a != null && a < 1 ? ` stop-opacity="${n(a * 100) / 100}"` : ''}/>`).join('')}</linearGradient>`);
+/** kurze Zahl für Attribute: 0.5 → .5 */
+const sn = (v) => String(v).replace(/^(-?)0\./, '$1.');
+const stopsOf = (stops) => stops.map(([o, col, a]) => `<stop offset="${sn(o)}" stop-color="${col}"${a != null && a < 1 ? ` stop-opacity="${sn(n(a * 100) / 100)}"` : ''}/>`).join('');
+/** Verlauf anlegen; gibt die Füllung url(#…) zurück. stops: [[offset, farbe, deckkraft?], …]. Nur Abweichungen von
+ * den Standardwerten (x1 = y1 = y2 = 0, x2 = 1) werden geschrieben. */
+// gleiche Verläufe und Muster werden je Bild nur einmal abgelegt (Schlüssel: der Inhalt ohne id)
+function def(c, tag, body) {
+  const m = c.defMap ?? (c.defMap = new Map()), key = tag + body;
+  let id = m.get(key);
+  if (!id) { id = `§${(c.k++).toString(36)}`; m.set(key, id); c.defs.push(`<${tag} id="${id}"${body}</${tag}>`); }
   return `url(#${id})`;
 }
+export function lin(c, stops, { x2 = 0, y2 = 1, x1 = 0, y1 = 0 } = {}) {
+  return def(c, 'linearGradient', `${x1 ? ` x1="${sn(x1)}"` : ''}${y1 ? ` y1="${sn(y1)}"` : ''}${x2 !== 1 ? ` x2="${sn(x2)}"` : ''}${y2 ? ` y2="${sn(y2)}"` : ''}>${stopsOf(stops)}`);
+}
 export function rad(c, stops, { cx = 0.5, cy = 0.5, r = 0.5 } = {}) {
-  const id = `§${(c.k++).toString(36)}`;
-  c.defs.push(`<radialGradient id="${id}" cx="${cx}" cy="${cy}" r="${r}">${stops.map(([o, col, a]) => `<stop offset="${o}" stop-color="${col}"${a != null && a < 1 ? ` stop-opacity="${n(a * 100) / 100}"` : ''}/>`).join('')}</radialGradient>`);
-  return `url(#${id})`;
+  return def(c, 'radialGradient', `${cx !== 0.5 ? ` cx="${sn(n(cx * 1000) / 1000)}"` : ''}${cy !== 0.5 ? ` cy="${sn(n(cy * 1000) / 1000)}"` : ''}${r !== 0.5 ? ` r="${sn(r)}"` : ''}>${stopsOf(stops)}`);
 }
 /** Kachelmuster (z. B. Fenster); inner in Musterkoordinaten 0…w, 0…h */
 export function pattern(c, w, h, inner, { x = 0, y = 0 } = {}) {
-  const id = `§${(c.k++).toString(36)}`;
-  c.defs.push(`<pattern id="${id}" patternUnits="userSpaceOnUse" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}">${inner}</pattern>`);
-  return `url(#${id})`;
+  return def(c, 'pattern', ` patternUnits="userSpaceOnUse" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}">${inner}`);
 }
 /** gemeinsam genutzte Definition (Verlauf, Muster) je Bild nur einmal anlegen: once(c, 'name', () => lin(c, …)) */
 export function once(c, key, f) {

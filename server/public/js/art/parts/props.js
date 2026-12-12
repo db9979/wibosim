@@ -2,7 +2,7 @@
 // Poller, Hecken, Felsen, Strohballen, Wegweiser, Kioske, Bojen, Gras, Blumen, Pfützen, Zweige.
 import { n, rect, rrect, circ, ell, poly, path, line, g, op, box } from '../svg.js';
 import { mix, darken, lighten } from '../color.js';
-import { glow, cone } from './light.js';
+import { glow, cone, shadeH } from './light.js';
 
 /** Baum: round | pine | poplar | birch | bush | autumn */
 export function tree(c, x, yb, h, k) {
@@ -68,17 +68,23 @@ export function pylon(c, x, yb, h, next) {
   return s;
 }
 
-/** Windrad (drei Flügel, Winkel a) */
+/** Windrad: schlanker Turm mit Rundung, Gondel, drei Flügel mit Licht- und Schattenkante, rote Spitzen */
 export function turbine(c, x, yb, h, a) {
   const P = c.P, col = mix(P.lt, '#ffffff', 0.4), hub = [x, yb - h];
   a = a ?? c.r() * 120;
-  let s = poly([x - h * 0.025, yb, x - h * 0.01, yb - h, x + h * 0.01, yb - h, x + h * 0.025, yb], col);
+  let s = poly([x - h * 0.028, yb, x - h * 0.011, yb - h, x + h * 0.011, yb - h, x + h * 0.028, yb], col) + (h > 20 ? poly([x - h * 0.028, yb, x - h * 0.011, yb - h, x + h * 0.011, yb - h, x + h * 0.028, yb], shadeH(c)) : '');
+  s += rrect(x - h * 0.05, yb - h - h * 0.03, h * 0.1, h * 0.055, h * 0.02, darken(col, 0.08));
+  let bl = '', bd = '', tip = '';
   for (let i = 0; i < 3; i++) {
     const t = ((a + i * 120) * Math.PI) / 180, L = h * 0.48;
-    const ex = hub[0] + Math.cos(t) * L, ey = hub[1] + Math.sin(t) * L, px = -Math.sin(t) * h * 0.03, py = Math.cos(t) * h * 0.03;
-    s += poly([hub[0] + px, hub[1] + py, ex, ey, hub[0] - px * 0.3, hub[1] - py * 0.3], darken(col, 0.06 * i));
+    const ex = hub[0] + Math.cos(t) * L, ey = hub[1] + Math.sin(t) * L, px = -Math.sin(t) * h * 0.032, py = Math.cos(t) * h * 0.032;
+    bl += `M${n(hub[0] + px)} ${n(hub[1] + py)}L${n(ex)} ${n(ey)}L${n(hub[0])} ${n(hub[1])}z`;
+    bd += `M${n(hub[0])} ${n(hub[1])}L${n(ex)} ${n(ey)}L${n(hub[0] - px * 0.35)} ${n(hub[1] - py * 0.35)}z`;
+    if (h > 24) tip += `M${n(hub[0] + Math.cos(t) * L * 0.86)} ${n(hub[1] + Math.sin(t) * L * 0.86)}L${n(ex)} ${n(ey)}`;
   }
-  return s + circ(hub[0], hub[1], h * 0.03, darken(col, 0.2)) + (c.T.night ? circ(hub[0], hub[1] - h * 0.03, 1.2, '#ff5a4a') : '');
+  s += path(bl, col) + path(bd, darken(col, 0.16));
+  if (tip) s += path(tip, 'none', ` stroke="#d2483f" stroke-width="${n(h * 0.018)}"${op(0.8)}`);
+  return s + circ(hub[0], hub[1], h * 0.032, darken(col, 0.2)) + (c.T.night ? circ(hub[0], hub[1] - h * 0.035, 1.2, '#ff5a4a') : '');
 }
 
 export function bollard(c, x, yb, h) { return rrect(x - h * 0.18, yb - h, h * 0.36, h, h * 0.15, c.P.dk) + rect(x - h * 0.18, yb - h * 0.8, h * 0.36, h * 0.12, c.P.a2); }

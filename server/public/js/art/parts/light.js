@@ -18,6 +18,29 @@ export const softShadow = (c) => once(c, 'ss', () => rad(c, [[0, c.P.shc, 0.42],
 /** warmer Lichthof (Laterne, Fenster bei Nacht) */
 export const glowFill = (c) => once(c, 'gw', () => rad(c, [[0, c.P.lamp, 0.55], [0.35, c.P.lamp, 0.2], [1, c.P.lamp, 0]]));
 
+/** Abend- und Morgenlicht: warmer Schein auf der sonnenzugewandten Seite einer Fassade */
+export function warm(c, x, y, w, h) {
+  if (c.T.k !== 'dusk' && c.T.k !== 'dawn') return '';
+  const f = once(c, 'wm', () => { const a = [[0, c.P.sun, 0.34], [0.55, c.P.sun, 0.1], [1, c.P.sun, 0]]; return c.lx < 0 ? lin(c, a, { x2: 1, y2: 0 }) : lin(c, a, { x1: 1, x2: 0, y2: 0 }); });
+  return rect(x, y, w, h, f);
+}
+/** Materialien als feine Kachelmuster (je Bild einmal): Backstein, Betonplatten, Naturstein, Wellblech, Rolltor */
+const MAT = {
+  brick: [4, 2.4, '<path d="M0 .2h4M0 1.4h4M1 .2v1.2M3 1.4v1.2" stroke="#000" stroke-opacity=".2" stroke-width=".3"/><path d="M.2 .5h.6M2.2 1.7h.6" stroke="#fff" stroke-opacity=".12" stroke-width=".3"/>'],
+  concrete: [11, 7, '<path d="M0 .2h11M.2 0v7" stroke="#000" stroke-opacity=".14" stroke-width=".35"/><path d="M0 .6h11" stroke="#fff" stroke-opacity=".1" stroke-width=".3"/><path d="M5 3h.5v.4H5zM8 5h.4v.4H8z" fill="#000" fill-opacity=".12"/>'],
+  stone: [7, 3.2, '<path d="M0 .2h7M0 1.8h7M2 .2v1.6M5.5 1.8v1.4" stroke="#000" stroke-opacity=".1" stroke-width=".3"/>'],
+  ribs: [2.2, 8, '<path d="M.3 0v8" stroke="#000" stroke-opacity=".16" stroke-width=".45"/><path d="M1 0v8" stroke="#fff" stroke-opacity=".12" stroke-width=".3"/>'],
+  shutter: [6, 1.6, '<path d="M0 .3h6" stroke="#000" stroke-opacity=".25" stroke-width=".35"/>'],
+};
+export const material = (c, k) => once(c, `m${k}`, () => pattern(c, MAT[k][0], MAT[k][1], MAT[k][2]));
+
+/** Faltenwurf als Verlauf (helle und dunkle Bahnen), für Fahnen, Transparente und Banner */
+export const folds = (c) => once(c, 'fd', () => {
+  const id = `§${(c.k++).toString(36)}`;
+  c.defs.push(`<linearGradient id="${id}" x2=".34" y2="0" spreadMethod="reflect"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".22"/></linearGradient>`);
+  return `url(#${id})`;
+});
+
 /** Kantenlicht an einer senkrechten Fläche (x, y, w, h): schmaler heller Streifen auf der Sonnenseite */
 export function rim(c, x, y, w, h, a = 0.45) {
   if (w < 3 || h < 3) return '';
@@ -45,8 +68,11 @@ export function screenBack(c, x, y, w, h) {
     + rect(x - 3, y - 3, w + 6, 0.9, lighten(P.dk, 0.35), op(0.8)) + rect(x, y, w, h, face);
 }
 /** Glanz über einer Bildschirmfläche: Streifenraster (Leuchtpunkte) und schräge Spiegelung */
+/** dezenter Glanz auf Bildschirmen: breiter, sehr schwacher Lichtschimmer statt harter Streifen */
+export const glare = (c) => once(c, 'gs', () => lin(c, [[0, '#ffffff', 0.06], [0.35, '#ffffff', 0.02], [0.55, '#ffffff', 0], [1, '#ffffff', 0]], { x2: 1, y2: 1 }));
+/** Glanz über einer Bildschirmfläche: feines Zeilenraster (Leuchtpunkte) und ein zurückhaltender Schimmer */
 export function sheen(c, x, y, w, h, lines = true) {
-  if (!lines) return rect(x, y, w, h, glassSheen(c)) + rect(x, y, w, 0.8, '#ffffff', op(0.22));
-  const sl = once(c, 'sl', () => pattern(c, 3, 2.4, '<path d="M0 0h3v.7H0z" fill="#000" fill-opacity=".22"/>'));
-  return rect(x, y, w, h, sl) + rect(x, y, w, h, glassSheen(c)) + rect(x, y, w, 0.8, '#ffffff', op(0.22));
+  if (!lines) return rect(x, y, w, h, glare(c)) + rect(x, y, w, 0.6, '#ffffff', op(0.1));
+  const sl = once(c, 'sl', () => pattern(c, 3, 2.4, '<path d="M0 0h3v.6H0z" fill="#000" fill-opacity=".14"/>'));
+  return rect(x, y, w, h, sl) + rect(x, y, w, h, glare(c)) + rect(x, y, w, 0.6, '#ffffff', op(0.1));
 }

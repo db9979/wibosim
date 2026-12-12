@@ -6,10 +6,11 @@ import { n, rect, rrect, circ, ell, poly, path, line, pline, op, lin, rad, box }
 import { mix, darken, lighten } from '../color.js';
 import { tower, hall, chimney, tank, columns, flag, emblem, windows, wall } from '../parts/build.js';
 import { tree, fence, lamp, hedge } from '../parts/props.js';
-import { crowd, person } from '../parts/people.js';
+import { crowd, person, figures } from '../parts/people.js';
 import { car } from '../parts/vehicles.js';
 import { shadow } from './a.js';
-import { screenBack, sheen, glow } from '../parts/light.js';
+import { screenBack, sheen, glow, folds, cone } from '../parts/light.js';
+import { jackSil, flare, canopy, confettiRain } from '../parts/scenery.js';
 import { audience, lectern, spot, chartGrid } from '../parts/stage.js';
 import { brand, trend, dirOf, dirCol, arrowDisc, portraitAt, product, warnSign, tape, label } from '../cue.js';
 
@@ -144,17 +145,24 @@ export const firmenX = [
 ];
 
 export const boerseX = [
-  { k: 'glocke', label: 'Börsenglocke und Konfetti zum Börsengang', tods: ['day', 'dawn', 'dusk', 'night', 'overcast', 'snow'], f(c, o) {
-    const P = c.P;
-    let s = shadow(c, o.x, o.y, o.s * 3) + columns(c, o.x - o.s * 1.4, o.y, o.s * 2.8, o.s * 0.85, { cols: 6 });
-    // Fahnenbahn mit Logo zwischen den Säulen
-    s += rect(o.x - o.s * 0.42, o.y - o.s * 0.86, o.s * 0.84, o.s * 0.58, mix(P.a1, P.dk, 0.15)) + markOr(c, o.x, o.y - o.s * 0.62, o.s * 0.12);
-    // Glocke
-    const bx = o.x + o.s * (c.r.chance(0.5) ? -1 : 1) * 1.15, by = o.y - o.s * 1.45, br = o.s * 0.26, gold = mix(P.a2, '#e3b341', 0.6);
-    s += line(bx, by - br * 1.3, bx, by - br * 2.2, P.dk, 1) + path(`M${n(bx - br)} ${n(by + br * 0.5)}q0 ${n(-br * 1.6)} ${n(br)} ${n(-br * 1.6)}q${n(br)} 0 ${n(br)} ${n(br * 1.6)}l${n(br * 0.18)} ${n(br * 0.25)}h${n(-br * 2.36)}z`, lin(c, [[0, lighten(gold, 0.35)], [1, darken(gold, 0.25)]], { x2: 1, y2: 0 })) + circ(bx, by + br * 0.85, br * 0.18, darken(gold, 0.3));
+  { k: 'glocke', label: 'Börsenglocke und Konfetti zum Börsengang', tods: ['day', 'dawn', 'dusk', 'night', 'overcast', 'snow'], people: 0, frame: false, f(c, o) {
+    const P = c.P, col = mix(P.lt, P.far, 0.15);
+    // Börsengebäude mit Attika, zwei Bahnen mit dem Logo zwischen den Säulen, Fotografen davor
+    let s = shadow(c, o.x, o.y, o.s * 3.2) + tower(c, o.x - o.s * 1.5, o.y - o.s * 0.82, o.s * 3.0, o.s * 0.42, { col: darken(col, 0.05), win: 'arch', roof: 'flat', mat: 'stone', base: false, side: o.s * 0.12 });
+    s += columns(c, o.x - o.s * 1.4, o.y, o.s * 2.8, o.s * 0.85, { cols: 6, col });
+    for (const bx of [-0.62, 0.62]) {
+      const x = o.x + o.s * bx, d = `M${n(x - o.s * 0.2)} ${n(o.y - o.s * 0.86)}h${n(o.s * 0.4)}v${n(o.s * 0.56)}l${n(-o.s * 0.2)} ${n(-o.s * 0.06)}l${n(-o.s * 0.2)} ${n(o.s * 0.06)}z`, bc = mix(P.a1, P.dk, 0.15);
+      s += path(d, bc) + path(d, folds(c)) + (bx < 0 ? markOr(c, x, o.y - o.s * 0.66, o.s * 0.1) : circ(x, o.y - o.s * 0.66, o.s * 0.08, lighten(bc, 0.5)));
+    }
+    s += flag(c, o.x - o.s * 1.2, o.y - o.s * 1.24, o.s * 0.42, { wibo: true }) + flag(c, o.x + o.s * 1.2, o.y - o.s * 1.24, o.s * 0.42, { wibo: true });
+    // Glocke am Galgen auf der Treppe
+    const bx = o.x + o.s * (c.r.chance(0.5) ? -1 : 1) * 0.05, by = o.y - o.s * 0.5, br = o.s * 0.16, gold = mix(P.a2, '#e3b341', 0.6);
+    s += path(`M${n(bx - br * 1.6)} ${n(o.y - o.s * 0.06)}V${n(by - br * 1.9)}H${n(bx + br * 1.6)}V${n(o.y - o.s * 0.06)}`, 'none', ` stroke="${mix(P.dk, '#5a3f2a', 0.4)}" stroke-width="${n(Math.max(1, o.s * 0.03))}"`);
+    s += line(bx, by - br * 1.9, bx, by - br * 1.2, P.dk, 0.8) + path(`M${n(bx - br)} ${n(by + br * 0.5)}q0 ${n(-br * 1.6)} ${n(br)} ${n(-br * 1.6)}q${n(br)} 0 ${n(br)} ${n(br * 1.6)}l${n(br * 0.18)} ${n(br * 0.25)}h${n(-br * 2.36)}z`, lin(c, [[0, lighten(gold, 0.35)], [1, darken(gold, 0.25)]], { x2: 1, y2: 0 })) + circ(bx, by + br * 0.85, br * 0.18, darken(gold, 0.3)) + glow(c, bx, by, br * 3, 0.5);
     for (let i = 1; i <= 2; i++) s += path(`M${n(bx + br * (1.3 + i * 0.35))} ${n(by - br * 0.4)}a${n(br * i * 0.4)} ${n(br * i * 0.5)} 0 0 1 0 ${n(br * i)}`, 'none', ` stroke="${gold}" stroke-width="1"${op(0.8 - i * 0.2)}`);
-    for (let i = 0; i < 40; i++) { const x = c.r() * c.W, y = c.r() * c.H * 0.75; s += rect(x, y, 2.6, 1.3, c.r.pick([P.a1, P.a2, P.a3, P.lt, '#e3b341']), ` transform="rotate(${n(c.r() * 180)} ${n(x)} ${n(y)})"`); }
-    return s;
+    s += figures(c, o.x - o.s * 1.7, o.x + o.s * 1.7, o.y + o.s * 0.16, o.s * 0.36, 10, 0.2, { pose: () => (c.r.chance(0.4) ? 'arm' : 'stand') });
+    s += crowd(c, o.x - o.s * 1.5, o.x + o.s * 1.5, o.y + o.s * 0.3, o.s * 0.42, c.r.int(3, 5), { rows: 1, pose: () => c.r.pick(['camera', 'camera', 'arm', 'phone']) });
+    return s + confettiRain(c, 46, 0, c.H * 0.8);
   } },
   { k: 'zinsentscheid', room: true, label: 'Zinsentscheid: Ratssitzung vor großer Prozentanzeige', center: true, people: 0, base: 0.8, f(c, o) {
     const P = c.P, w = o.s * 1.7, h = o.s * 0.95, x = o.x - w / 2, y = o.y - o.s * 1.75, dir = dirOf(c), col = dirCol(c, dir);
@@ -185,12 +193,16 @@ export const boerseX = [
 ];
 
 export const energieX = [
-  { k: 'oelpumpe', label: 'Ölpumpen auf dem Förderfeld', bgs: ['felder', 'duenen', 'moor', 'steinbruch'], f(c, o) {
-    const P = c.P;
-    let s = shadow(c, o.x, o.y, o.s * 3) + tank(c, o.x + o.s * 0.9, o.y - o.s * 0.05, o.s * 0.7, o.s * 0.45, mix(P.lt, '#c9ccd2', 0.4));
-    s += rect(o.x - o.s * 1.9, o.y - o.s * 0.1, o.s * 3.8, o.s * 0.04, mix(P.dk, P.mid, 0.3));
+  { k: 'oelpumpe', label: 'Ölpumpen auf dem Förderfeld', bgs: ['felder', 'duenen', 'moor', 'steinbruch'], frame: false, f(c, o) {
+    const P = c.P, far = mix(mix(P.dk, P.mid, 0.4), P.haze, 0.45);
+    // ferne Pumpen als Silhouetten, Fackel, Tanks mit Treppe, Rohrleitung am Boden, drei Pumpen vorn
+    let s = '';
+    for (let i = 0; i < 5; i++) s += jackSil(c, c.W * (0.08 + i * 0.21) + c.r.range(-8, 8), o.y - o.s * c.r.range(0.32, 0.45), o.s * c.r.range(0.28, 0.4), far, c.r.range(-1, 1));
+    s += flare(c, o.x - o.s * 1.75 * (c.r.chance(0.5) ? 1 : -1), o.y - o.s * 0.2, o.s * 1.1);
+    s += shadow(c, o.x, o.y, o.s * 3) + tank(c, o.x + o.s * 0.75, o.y - o.s * 0.05, o.s * 0.6, o.s * 0.42, mix(P.lt, '#c9ccd2', 0.4)) + tank(c, o.x + o.s * 1.4, o.y - o.s * 0.08, o.s * 0.42, o.s * 0.32, mix(P.lt, '#b9bcc2', 0.4));
+    s += rect(o.x - o.s * 1.9, o.y - o.s * 0.1, o.s * 3.8, o.s * 0.04, mix(P.dk, P.mid, 0.3)) + rect(o.x - o.s * 1.9, o.y - o.s * 0.1, o.s * 3.8, 0.6, lighten(P.mid, 0.3), op(0.7));
     for (let i = 0; i < 3; i++) s += pumpjack(c, o.x - o.s * 1.3 + i * o.s * 0.8, o.y + i * o.s * 0.06 - o.s * 0.05, o.s * (0.65 + i * 0.12), c.r.range(-1, 1));
-    if (c.cue?.arrow) s += arrowDisc(o.x + o.s * 1.25, o.y - o.s * 0.75, o.s * 0.13, c.cue.arrow, dirCol(c, c.cue.arrow));
+    if (c.cue?.arrow) s += arrowDisc(o.x + o.s * 1.25, o.y - o.s * 0.85, o.s * 0.13, c.cue.arrow, dirCol(c, c.cue.arrow));
     return s;
   } },
 ];
@@ -238,30 +250,43 @@ export const politikX = [
   } },
   { k: 'jobboerse', label: 'Jobbörse mit Aushängen und Wartenden', people: 0, f(c, o) {
     const P = c.P;
-    let s = shadow(c, o.x, o.y, o.s * 3) + tower(c, o.x - o.s * 1.4, o.y, o.s * 2.2, o.s * 0.85, { win: 'band', roof: 'flat', col: wall(c, c.r.int(0, 7)) });
+    // Amtsgebäude aus Glas und Beton mit Vordach, Tafel mit Aushängen, Schlange vor dem Eingang
+    let s = shadow(c, o.x, o.y, o.s * 3) + tower(c, o.x - o.s * 1.5, o.y, o.s * 2.3, o.s * 0.95, { win: c.r.pick(['band', 'glass']), roof: 'flat', mat: 'concrete', col: mix(wall(c, c.r.int(0, 7)), '#b9bcc0', 0.4), base: false });
+    const ex = o.x - o.s * 0.7;
+    s += rect(ex - o.s * 0.32, o.y - o.s * 0.42, o.s * 0.64, o.s * 0.42, c.T.night || c.T.k === 'dusk' ? P.lamp : mix(P.win, P.dk, 0.3)) + rect(ex - o.s * 0.42, o.y - o.s * 0.5, o.s * 0.84, o.s * 0.07, mix(P.a3, P.dk, 0.3)) + rect(ex - o.s * 0.42, o.y - o.s * 0.43, o.s * 0.84, o.s * 0.03, '#000000', op(0.2));
+    s += rrect(ex - o.s * 0.25, o.y - o.s * 0.66, o.s * 0.5, o.s * 0.12, 2, P.a1) + path(box(ex - o.s * 0.18, o.y - o.s * 0.61, o.s * 0.36, o.s * 0.02), '#ffffff', op(0.8));
+    if (c.T.night) s += ell(ex, o.y + 1, o.s * 0.5, o.s * 0.06, P.lamp, op(0.3));
     // Tafel mit Aushängen
-    const bx = o.x + o.s * 0.95, bw = o.s * 0.85, bh = o.s * 0.6;
+    const bx = o.x + o.s * 1.15, bw = o.s * 0.85, bh = o.s * 0.6;
     s += rect(bx - bw / 2 - 2, o.y - bh - o.s * 0.3, bw + 4, bh + 4, mix('#7a5a3a', P.dk, 0.2)) + rect(bx - bw / 2, o.y - bh - o.s * 0.28, bw, bh, mix('#c8a06a', P.lt, 0.3));
     for (let i = 0; i < 9; i++) { const x = bx - bw * 0.42 + (i % 3) * bw * 0.3, y = o.y - bh - o.s * 0.24 + Math.floor(i / 3) * bh * 0.31; s += rect(x, y, bw * 0.24, bh * 0.25, c.r.pick(['#ffffff', '#fff3c4', '#e7f1fb']), ` transform="rotate(${n(c.r.range(-6, 6))} ${n(x)} ${n(y)})"`) + rect(x + bw * 0.04, y + bh * 0.06, bw * 0.15, 1, '#5b6478', op(0.6)); }
-    s += rect(bx - 1, o.y - o.s * 0.3, 2, o.s * 0.3, P.dk);
+    s += rect(bx - bw * 0.35, o.y - o.s * 0.3, 2, o.s * 0.3, P.dk) + rect(bx + bw * 0.33, o.y - o.s * 0.3, 2, o.s * 0.3, P.dk);
     const dir = dirOf(c);
     if (dir) s += arrowDisc(bx + bw * 0.5, o.y - bh - o.s * 0.32, o.s * 0.1, dir, dirCol(c, dir));
-    return s + crowd(c, o.x - o.s * 1.6, o.x + o.s * 0.4, o.y + o.s * 0.16, o.s * 0.42, c.r.int(5, 8), { rows: 1, pose: () => c.r.pick(['stand', 'case', 'phone']) });
+    return s + crowd(c, ex + o.s * 0.15, o.x + o.s * 0.7, o.y + o.s * 0.16, o.s * 0.42, c.r.int(5, 7), { rows: 1, pose: () => c.r.pick(['stand', 'case', 'phone']) });
   } },
 ];
 
 export const verkehrX = [
   { k: 'tankstelle', label: 'Tankstelle mit Preistafel', f(c, o) {
-    const P = c.P, roof = mix(P.lt, '#ffffff', 0.3), acc = c.r.pick([P.a1, P.a3, '#c0392b']);
-    let s = shadow(c, o.x, o.y, o.s * 3) + rect(o.x - o.s * 1.4, o.y - o.s * 0.92, o.s * 2.2, o.s * 0.16, roof) + rect(o.x - o.s * 1.4, o.y - o.s * 0.78, o.s * 2.2, o.s * 0.04, acc);
-    for (const dx of [-1.2, 0.6]) s += rect(o.x + o.s * dx, o.y - o.s * 0.76, o.s * 0.06, o.s * 0.76, mix(P.lt, P.dk, 0.3));
-    for (const dx of [-0.75, 0.05]) s += rrect(o.x + o.s * dx, o.y - o.s * 0.38, o.s * 0.16, o.s * 0.38, 1.5, mix(P.lt, P.dk, 0.15)) + rect(o.x + o.s * dx + o.s * 0.03, o.y - o.s * 0.33, o.s * 0.1, o.s * 0.08, '#0b111d') + rect(o.x + o.s * dx + o.s * 0.02, o.y - o.s * 0.06, o.s * 0.12, o.s * 0.06, acc);
-    s += car(c, o.x - o.s * 0.35, o.y + o.s * 0.02, o.s * 0.6, undefined, 1);
+    const P = c.P, acc = c.r.pick([P.a1, P.a3, '#c0392b', '#2e7d4f']), lt = c.T.night || c.T.k === 'dusk';
+    // Shop dahinter, Dach mit beleuchteter Unterseite, Zapfsäulen mit Schlauch, Auto am Zapfhahn, Preismast
+    let s = shadow(c, o.x, o.y, o.s * 3.2) + tower(c, o.x - o.s * 0.9, o.y - o.s * 0.02, o.s * 1.5, o.s * 0.5, { win: 'band', roof: 'flat', col: mix(P.lt, '#ffffff', 0.25), base: false, side: 2, wo: { lit: 0.9 } });
+    if (lt) s += ell(o.x - o.s * 0.3, o.y + o.s * 0.05, o.s * 1.5, o.s * 0.18, P.lamp, op(c.T.night ? 0.4 : 0.2));
+    for (const dx of [-1.25, 0.55]) s += rect(o.x + o.s * dx, o.y - o.s * 0.78, o.s * 0.07, o.s * 0.78, mix(P.lt, P.dk, 0.25)) + rect(o.x + o.s * dx, o.y - o.s * 0.78, o.s * 0.02, o.s * 0.78, P.hl, op(0.3));
+    for (const dx of [-0.75, 0.05]) {
+      const px = o.x + o.s * dx;
+      s += rect(px - o.s * 0.03, o.y - o.s * 0.04, o.s * 0.22, o.s * 0.04, mix(P.lt, P.dk, 0.35)) + rrect(px, o.y - o.s * 0.4, o.s * 0.16, o.s * 0.38, 1.5, mix(P.lt, P.dk, 0.12)) + rect(px + o.s * 0.03, o.y - o.s * 0.35, o.s * 0.1, o.s * 0.08, lt ? '#7fd4ff' : '#0b111d') + rect(px + o.s * 0.02, o.y - o.s * 0.08, o.s * 0.12, o.s * 0.06, acc) + rect(px, o.y - o.s * 0.4, o.s * 0.16, o.s * 0.04, acc);
+      s += path(`M${n(px + o.s * 0.16)} ${n(o.y - o.s * 0.25)}q${n(o.s * 0.12)} ${n(o.s * 0.05)} ${n(o.s * 0.08)} ${n(o.s * 0.2)}`, 'none', ` stroke="${P.dk}" stroke-width="${n(Math.max(0.5, o.s * 0.012))}"`);
+    }
+    s += car(c, o.x - o.s * 0.35, o.y + o.s * 0.02, o.s * 0.6, undefined, 1) + canopy(c, o.x - o.s * 1.45, o.y - o.s * 0.98, o.s * 2.3, o.s * 0.18, acc);
+    if (c.T.night) for (const dx of [-0.8, 0.1]) s += cone(c, o.x + o.s * dx, o.y - o.s * 0.76, o.y + o.s * 0.04, o.s * 0.3);
     // Preistafel mit Pfeil
-    const px = o.x + o.s * 1.35, pw = o.s * 0.62, ph = o.s * 0.82, py = o.y - o.s * 1.25, dir = dirOf(c);
-    s += rect(px - 1.5, py + ph, 3, o.y - py - ph, P.dk) + rrect(px - pw / 2, py, pw, ph, 2, mix(P.dk, '#0b111d', 0.4)) + rect(px - pw / 2, py, pw, ph * 0.18, acc);
+    const pw = o.s * 0.62, px = Math.min(c.W - pw * 0.62, o.x + o.s * 1.35), ph = o.s * 0.82, py = o.y - o.s * 1.25, dir = dirOf(c);
+    s += rect(px - 1.5, py + ph, 3, o.y - py - ph, P.dk) + rrect(px - pw / 2, py, pw, ph, 2, mix(P.dk, '#0b111d', 0.4)) + rect(px - pw / 2, py, pw, ph * 0.18, acc) + rect(px - pw / 2, py, pw, 0.7, lighten(acc, 0.4));
     for (let i = 0; i < 3; i++) s += label(px - pw * 0.08, py + ph * (0.42 + i * 0.22), ph * 0.15, `${c.r.int(1, 2)},${c.r.int(10, 99)}`, i === 0 ? '#ffd27a' : '#ffffff', { weight: 700 });
     if (dir) s += arrowDisc(px + pw * 0.33, py + ph * 0.5, pw * 0.13, dir, dirCol(c, dir));
+    if (lt) s += glow(c, px, py + ph * 0.5, pw * 1.2, 0.6);
     return s;
   } },
 ];

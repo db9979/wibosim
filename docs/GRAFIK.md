@@ -15,6 +15,8 @@ Wiborien: erfundene Orte, Institutionen und Fahnen, keine echten Firmen, Persone
 | `palette.js` | 48 Paletten, `palette(seed)` |
 | `parts/` | Teile-Bibliotheken: `sky` (Himmel, Sonne, Mond, Sterne, 4 Wolkenformen, Vögel, Regenbogen, Polarlicht), `land` (Hügelketten, Wasser, Böden, Silhouetten, 20 Hintergründe), `build` (Türme mit 7 Dachformen, Häuser, Hallen, Fenstermuster, Kuppeln, Tanks, Silos, Fahnen), `props` (Bäume in 6 Arten, Laternen, Bänke, Zäune, Strommasten, Windräder, Kioske, Bojen …), `vehicles` (Auto, Lkw, Bus, Tram, 3 Zugarten, Frachter, Fähre, Segelboot, Schlepper, Flugzeug, Traktor, Stapler, Bagger, Container), `people` (Silhouetten in 10 Haltungen, Menschenmengen), `weather` (Regen, Schnee, Nebelbänke, Blitz, Wind) |
 | `parts/light.js` | Licht und Schatten: gemeinsam genutzte Verläufe (Fassadenlicht, Rundung, Glasspiegelung, weicher Schatten, Lichthof), Kantenlicht, Schlagschatten, Lichtkegel, Bildschirmfläche mit Lichtschein und Glanz |
+| `parts/street.js` | Boden für Außenszenen nach Hintergrund (`GROUND`): Gehweg mit Fugen in Fluchtperspektive, Fahrbahn mit Bordstein, Mittellinie, Zebrastreifen und fahrenden Autos; Werkshof mit Schienen; Kai mit Pollern und Kranschienen; Feldweg mit Spurrillen und Zaunpfählen; Dünen mit Bohlenweg. Dazu `cityFar` (ferne Stadtsilhouette in Luftperspektive, nachts mit Fensterraster), `fogDepth` (Nebel in Staffeln mit Silhouettenreihen), `frame` (angeschnittene Laterne mit Stadtfahne oder Baum am Bildrand) |
+| `parts/scenery.js` | große Außenkulissen: Containerbrücke (Portal, Ausleger mit Fachwerk, Laufkatze, nachts Lichter), Portalkran, Kaikante, Ladenfront (Schaufenster mit Ware, Markise, Schild, Licht am Abend), Tankstellendach, Pumpenbock-Silhouetten, Fackel, Konfetti |
 | `parts/stage.js` | Bühne und Büro für die häufigsten Börsenmotive: Publikum von hinten, Rednerpult, Bühnenlicht, Diagrammraster, Kerzenchart mit Durchschnitt und Volumen, Münzstapel mit Rändelung, Monitore |
 | `motifs/` | 16 Kategorien mit 142 parametrischen Hauptmotiven (je 8 in `a.js`–`d.js`, dazu 14 für häufige Nachrichtenthemen in `e.js`) |
 | `scene.js` | Szenen-Komponist: `planScene` (billige Auswahl), `renderScene` (Zeichnen), `scene` (beides), `sceneLabel` |
@@ -34,6 +36,16 @@ Lichtrichtung ist `c.lx`: Fassaden, Säulen, Bäume, Wolken und Menschen bekomme
 Gemeinsame Verläufe legt `once(c, name, …)` je Bild nur einmal an (Objektkoordinaten, beliebig oft verwendbar). Innenraum-Motive (Rednerpult, Labor, Parkett, Tresor …) bekommen eine Raumwand mit Fenstern statt einer
 Landschaft. Tageszeiten: Morgenrot, Tag, Abenddämmerung, Nacht, grauer Himmel, Gewitter, Schnee, Nebel, Regen.
 Bildausschnitte: weit, nah, Untersicht, Aufsicht.
+
+Außenszenen sind dreistufig gestaffelt: ferne Silhouette im Dunst, Mittelgrund mit Gebäuden (Material als Muster:
+Klinker, Beton, Naturstein, Wellblech, Rolltor; Erdgeschoss mit Läden, abends warmes Licht auf der Sonnenseite,
+nachts erleuchtete Fenster und Lichtkegel), Vordergrund aus `street.js`. Motiv-Felder steuern das Umfeld:
+`only` (erlaubte Hintergründe, z. B. Zentralbank nur in der Stadt, Förderfeld nur draußen; Liste in
+`motifs/index.js`), `ground: false` (Motiv zeichnet Wasser, Gleise oder Fahrbahn selbst), `frame: false` (kein
+Randobjekt). Spiegelungen auf nassem Boden lassen Schrift weg. Menschenmengen (`throng`) stehen in Reihen: ferne
+Kopfmasse, vereinfachte Figuren in Farbgruppen (Köpfe als runde Linienkappen), vorn ausgearbeitete Menschen.
+Gleiche Verläufe und Muster legt `svg.js` je Bild nur einmal ab; Fenster und Figuren außerhalb des Bildes werden
+nicht geschrieben.
 
 ## Schnittstelle
 
@@ -107,7 +119,7 @@ Abstandsregel ein. CSS-Klassen: `ill-*` (Bilder, Lesemodus, Briefing, Mein Tag) 
 
 `server/src/newsmatch.test.js` prüft den Bildbezug (Prüfsatz ≥ 95 % passend, Rückfall < 5 %, Bildzeichen ohne fremden
 Text, Abstandsregel innerhalb eines Themas, Größe: Liste < 36 KB, groß < 64 KB). `server/src/grafik.test.js` prüft
-Determinismus, gültiges SVG, Größe (Listenbild < 36 KB, im Mittel < 24 KB; typisch 17 KB), Zeit, Vielfalt
+Determinismus, gültiges SVG, Größe (Listenbild < 36 KB, im Mittel < 24 KB; typisch 19 KB), Zeit, Vielfalt
 (2000 Seeds je Kategorie, ≥ 97 % verschiedene Kombinationen aus Motiv, Hintergrund, Palette und Tageszeit),
 Wahrnehmungs-Hash (16 × 16 Luminanz, < 2 % Beinahe-Dubletten) und die Abstandsregel über 200 Meldungen.
 `scripts/smoke.mjs` prüft im Browser Nachrichtenbilder, Lesemodus und Titelseite auf Desktop und Handy.
