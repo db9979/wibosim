@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.150.0', date: '2026-12-12', title: 'Zoombare Karte von Wiborien', items: [
+    { type: 'besser', text: 'Die Karte von Wiborien ist größer und lässt sich zoomen: mit Strg und Mausrad, Pinch, Ziehen, Doppelklick oder den Knöpfen +, − und Zurücksetzen; beim Hineinzoomen erscheinen Straßen, weitere Orte und Dörfer.' },
+    { type: 'besser', text: 'Neben der Karte steht eine sortierte Übersicht der Regionen, nach einem Klick die Detailtafel; die Legende sitzt platzsparend in der Karte.' },
+    { type: 'besser', text: 'Politik → Bevölkerung ist neu angeordnet und deutlich kürzer, und im Firmenporträt öffnet „Karte groß“ die Karte gleich auf die Region der Firma gezoomt.' },
+  ] },
   { version: '0.149.0', date: '2026-12-12', title: 'Außenszenen mit Tiefe', items: [
     { type: 'besser', text: 'Außenszenen in den Nachrichtenbildern haben jetzt Tiefe: ferne Stadtsilhouette im Dunst, Gebäude mit Klinker, Beton und Läden im Erdgeschoss, vorn Gehweg, Straße, Kai oder Feldweg mit Laternen und Bäumen.' },
     { type: 'besser', text: 'Hafen, Werk, Zentralbank, Börsengang, Ladenzeile, Tankstelle, Ölfeld, Windpark, Demonstrationen und Wetterszenen sind neu gezeichnet – mit Abendlicht, erleuchteten Fenstern, Menschenmengen in Reihen und Fahnen mit Falten.' },

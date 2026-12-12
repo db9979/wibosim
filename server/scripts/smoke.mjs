@@ -289,7 +289,7 @@ try {
         const W = document.documentElement.clientWidth;
         const wide = [];
         for (const el of document.querySelectorAll('#v-trade *')) {
-          if (el.closest('.kv-row, .scroll-x, .cc-ind-pop') || el.offsetParent === null) continue;
+          if (el.closest('.kv-row, .scroll-x, .cc-ind-pop') || el.offsetParent === null || (el.closest('svg') && el.tagName.toLowerCase() !== 'svg')) continue;
           const r = el.getBoundingClientRect();
           if (r.width && r.right > W + 1) wide.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}`);
         }
@@ -397,7 +397,7 @@ try {
           const wide = [];
           for (const el of document.querySelectorAll('#v-parlament *')) {
             // .map-frame schneidet die Karte ab (overflow: hidden): Hintergrund über den Kartenrand hinaus zählt nicht
-            if (el.closest('.scroll-x, .map-frame') || el.offsetParent === null) continue;
+            if (el.closest('.scroll-x, .map-frame') || el.offsetParent === null || (el.closest('svg') && el.tagName.toLowerCase() !== 'svg')) continue;
             const r = el.getBoundingClientRect();
             if (r.width && r.right > W + 1) wide.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}`);
           }
@@ -435,7 +435,7 @@ try {
         const W = document.documentElement.clientWidth;
         const wide = [];
         for (const el of document.querySelectorAll('#v-battles *')) {
-          if (el.closest('.scroll-x, .bracket') || el.offsetParent === null) continue;
+          if (el.closest('.scroll-x, .bracket') || el.offsetParent === null || (el.closest('svg') && el.tagName.toLowerCase() !== 'svg')) continue;
           const r = el.getBoundingClientRect();
           if (r.width && r.right > W + 1) wide.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}`);
         }
@@ -478,7 +478,7 @@ try {
           const W = document.documentElement.clientWidth;
           const wide = [];
           for (const el of document.querySelectorAll(`#v-${v} *`)) {
-            if (el.closest('.scroll-x, .nw-filter, .ib-folders, .tabs, .ill svg') || el.offsetParent === null) continue; // Bildinhalt schneidet das SVG selbst ab
+            if (el.closest('.scroll-x, .nw-filter, .ib-folders, .tabs, .ill svg') || el.offsetParent === null || (el.closest('svg') && el.tagName.toLowerCase() !== 'svg')) continue; // Bildinhalt schneidet das SVG selbst ab
             const r = el.getBoundingClientRect();
             if (r.width && r.right > W + 1) wide.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}`);
           }
@@ -564,7 +564,7 @@ try {
       const fmGeo = (pg) => pg.evaluate((phone) => {
         const W = document.documentElement.clientWidth, wide = [], small = [];
         for (const el of document.querySelectorAll('#v-gruender *')) {
-          if (el.closest('.scroll-x, .firm-tabs, .firm-subtabs, .fd-cc-row') || el.offsetParent === null) continue;
+          if (el.closest('.scroll-x, .firm-tabs, .firm-subtabs, .fd-cc-row') || el.offsetParent === null || (el.closest('svg') && el.tagName.toLowerCase() !== 'svg')) continue;
           const r = el.getBoundingClientRect();
           if (r.width && r.right > W + 1) wide.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}`);
         }
