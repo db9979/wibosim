@@ -6,9 +6,12 @@
 // Ziehen mit zwei Fingern (ein Finger scrollt die Seite), Knöpfe +, − und Zurücksetzen, Tastatur (Plus, Minus,
 // Pfeiltasten, 0), solange die Karte den Fokus hat. Der Ausschnitt je Karte bleibt beim Neuzeichnen erhalten (Kennung
 // data-map), damit Aktualisierungen der Seite ihn nicht zurücksetzen. Bei „Animationen reduzieren“ ohne Übergang.
+// Wetterebene (art/mapwx.js): eine HTML-Ebene in Kartenkoordinaten, die show() per transform über das SVG legt; sie
+// bewegt sich nur, solange die Karte sichtbar und der Tab aktiv ist (Klassen wx-run, wx-l1, wx-still nach wxLevel).
 import { clampView, viewBoxOf, lodCls, ZOOM_MAX } from './art/map.js';
 import { VIEW } from './art/geopaths.js';
 import { reducedMotion } from './fx/motion.js';
+import { wxLevel } from './fx/wxanim.js';
 
 const views = new Map();   // Karten-Kennung → {z, cx, cy}
 const clicks = new Map();  // Karten-Kennung → letzter Klick {t, x, y} (Doppelklick über Neuzeichnen hinweg)
@@ -24,11 +27,30 @@ export function setMapView(id, v) {
 /** Pixel je Karteneinheit bei Vergrößerung 1 (preserveAspectRatio meet) */
 const unit = (r) => Math.min(r.width / VIEW[0], r.height / VIEW[1]) || 1;
 
+// Wetterebene: nur sichtbare Karten bewegen sich; versteckter Tab oder geänderte Einstellung gleichen alle Karten ab
+let wxIo = null;
+const syncAll = () => { for (const k of document.querySelectorAll('wibo-karte')) k.wxSync?.(); };
+function wxObserve(el) {
+  if (typeof IntersectionObserver !== 'function') return;
+  if (!wxIo) {
+    wxIo = new IntersectionObserver((es) => { for (const e of es) { e.target.wxVis = e.isIntersecting; e.target.wxSync?.(); } });
+    document.addEventListener('visibilitychange', syncAll);
+    document.addEventListener('wibo:motion', syncAll);
+    document.addEventListener('wibo:wxanim', syncAll);
+  }
+  wxIo.observe(el);
+}
+
 class WiboKarte extends HTMLElement {
   connectedCallback() {
     this.id_ = this.dataset.map || 'map';
     this.v = views.get(this.id_) ?? FULL;
     this.show(this.v);
+    if (this.querySelector('.map-wxl')) {
+      this.wxSync();
+      wxObserve(this);
+      if (!this.ro && typeof ResizeObserver === 'function') { this.ro = new ResizeObserver(() => this.placeWx()); this.ro.observe(this); }
+    }
     if (this.bound) return;
     this.bound = true;
     this.addEventListener('wheel', (e) => this.onWheel(e), { passive: false });
@@ -43,8 +65,38 @@ class WiboKarte extends HTMLElement {
     this.addEventListener('click', (e) => this.onClick(e), true);
     this.addEventListener('keydown', (e) => this.onKey(e));
   }
-  disconnectedCallback() { cancelAnimationFrame(this.raf); this.raf = 0; }
+  disconnectedCallback() { cancelAnimationFrame(this.raf); this.raf = 0; clearTimeout(this.wxT); this.wxT = 0; this.wxAt = ''; this.classList.remove('wx-mv'); wxIo?.unobserve(this); this.ro?.disconnect(); this.ro = null; }
   get svg() { return this.querySelector('svg.map-svg'); }
+  /** Bewegung der Wetterebene: still (Einstellung), dezent oder voll; läuft nur sichtbar und bei aktivem Tab */
+  wxSync() {
+    const lv = wxLevel(true);
+    this.classList.toggle('wx-still', lv === 0);
+    this.classList.toggle('wx-l1', lv === 1);
+    this.classList.toggle('wx-run', lv > 0 && this.wxVis !== false && !document.hidden);
+  }
+  /** Wetterebene deckungsgleich zum SVG-Ausschnitt legen (Kartenkoordinaten → Pixel des Rahmens) */
+  placeWx(r = this.svg?.getBoundingClientRect()) {
+    const l = this.querySelector('.map-wxl');
+    if (!l || !r?.width) return;
+    const s = unit(r) * this.v.z, f = (x) => Math.round(x * 100) / 100;
+    l.style.transform = `translate(${f(r.width / 2 - this.v.cx * s)}px,${f(r.height / 2 - this.v.cy * s)}px) scale(${Math.round(s * 10000) / 10000})`;
+  }
+
+  /** Während Zoom und Verschieben blendet die Wetterebene kurz aus und wird erst danach neu gelegt: so muss sie nicht
+   *  in jedem Bild in neuer Größe gerastert werden, und der Übergang bleibt auch auf schwachen Geräten flüssig */
+  moveWx(r) {
+    if (!this.querySelector('.map-wxl')) return;
+    const at = viewBoxOf(this.v);
+    if (!this.wxAt || (this.wxAt === at && !this.wxT)) { this.wxAt = at; this.placeWx(r); return; }
+    this.hideWx();
+  }
+  /** Wetterebene bis kurz nach der letzten Bewegung ausblenden (schon vor dem ersten Bild des Übergangs) */
+  hideWx() {
+    if (!this.wxAt) return;
+    this.classList.add('wx-mv');
+    clearTimeout(this.wxT);
+    this.wxT = setTimeout(() => { this.wxT = 0; this.wxAt = viewBoxOf(this.v); this.placeWx(); this.classList.remove('wx-mv'); }, 180);
+  }
 
   /** Ausschnitt ins SVG schreiben (viewBox, Gegenskalierung, Detailstufe, Zustand der Knöpfe) */
   show(v) {
@@ -59,6 +111,7 @@ class WiboKarte extends HTMLElement {
     s.style.setProperty('--iz', String(Math.round((1000 * Math.max(u1, Math.min(sc, 0.75))) / sc) / 1000));
     s.style.setProperty('--izd', String(Math.round(1000 * this.v.z ** -0.65) / 1000));   // Zierzeichen wachsen gedämpft
     s.setAttribute('class', `map-svg zoomable${lodCls(this.v.z)}`);
+    if (r.width) this.moveWx(r);
     this.classList.toggle('zoomed', this.v.z > 1.001);
     const b = (k) => this.querySelector(`[data-zoom="${k}"]`);
     if (b('in')) b('in').disabled = this.v.z >= ZOOM_MAX - 1e-3;
@@ -69,6 +122,7 @@ class WiboKarte extends HTMLElement {
   set(v, anim = false) {
     const to = clampView(v);
     views.set(this.id_, to);
+    if (viewBoxOf(to) !== viewBoxOf(this.v)) this.hideWx();
     cancelAnimationFrame(this.raf);
     this.raf = 0;
     if (!anim || reducedMotion()) {
@@ -132,7 +186,7 @@ class WiboKarte extends HTMLElement {
   }
   // ------------------------------------------------ Ziehen mit Maus oder Stift
   onDown(e) {
-    if (e.pointerType === 'touch' || e.button !== 0 || e.target.closest?.('.map-ctl, .map-legend')) return;
+    if (e.pointerType === 'touch' || e.button !== 0 || e.target.closest?.('.map-ctl, .map-legend, .map-wxb')) return;
     this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: false };
   }
   onMove(e) {

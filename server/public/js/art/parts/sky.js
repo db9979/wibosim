@@ -1,6 +1,7 @@
 // Himmel: Verlauf, Sonne, Mond, Sterne, Wolken (vier Formen), Vögel, Regenbogen, Polarlicht.
 import { n, rect, circ, ell, path, g, op, lin, rad } from '../svg.js';
 import { mix } from '../color.js';
+import { fxHook } from './weatherfx.js';
 
 export function skyBg(c) {
   const P = c.P, f = lin(c, [[0, P.skyA], [0.5, mix(P.skyA, P.skyB, 0.5)], [0.86, P.skyB], [1, P.horizon]]);
@@ -16,7 +17,9 @@ export function sun(c, x, y, r) {
   const P = c.P, low = c.T.k === 'dusk' || c.T.k === 'dawn';
   const glow = rad(c, [[0, P.sun, 0.8], [0.2, P.sun, 0.35], [0.5, P.sun, 0.1], [1, P.sun, 0]]);
   let s = circ(x, y, r * (low ? 9 : 7), glow);
-  if (c.r.chance(low ? 0.8 : 0.55)) {
+  const rays = c.r.chance(low ? 0.8 : 0.55);
+  fxHook(c, { t: 'sun', x, y, r, rays });
+  if (rays) {
     // Strahlenfächer: schmale Keile, die mit dem Abstand verblassen
     const id = `§${(c.k++).toString(36)}`, R = c.H * 1.1;
     c.defs.push(`<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${n(x)}" cy="${n(y)}" r="${n(R)}"><stop offset="0" stop-color="${P.sun}" stop-opacity="${low ? 0.34 : 0.24}"/><stop offset="1" stop-color="${P.sun}" stop-opacity="0"/></radialGradient>`);

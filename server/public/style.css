@@ -8380,3 +8380,114 @@ html[data-motion="reduce"] .map-pulse, html[data-motion="reduce"] .map-rot { ani
 .emb-acts { margin-top: 10px; }
 @media (max-width: 560px) { .emb-top { align-items: flex-start; } .emb-top .emb { width: 72px; height: 90px; } }
 .duel-n .plink { min-height: 32px; }
+
+/* ==== Bewegtes Wetter: Animationsebene der Nachrichtenbilder (art/parts/weatherfx.js, fx/wxanim.js) und Wetterebene
+   der Karte (art/mapwx.js, mapzoom.js). Nur transform und opacity, keine Filter. ==== */
+/* Ebene steht im DOM vor dem SVG (für den Selektor „.wfx ~ svg“), liegt aber darüber; .ill isoliert die Stapelung */
+.ill { isolation: isolate; }
+.wfx { position: absolute; left: 50%; top: 50%; width: 100%; height: 100%; transform: translate(-50%, -50%); overflow: hidden; pointer-events: none; z-index: 1; contain: layout paint style; }
+.wfx i { position: absolute; display: block; will-change: transform, opacity; }
+.wfx[data-l="1"] { opacity: .62; }
+.wfx .wfx-tl { inset: -35% -22%; transform: rotate(var(--a, 0deg)); will-change: auto; }
+.wfx-rn { left: 0; right: 0; top: -160px; bottom: 0; opacity: .42; animation: wfx-f160 .34s linear infinite;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='160'%3E%3Cpath d='M6 147v14M6 -13v14M25 117v16M40 120v18M65 110v17M98 39v15M85 112v12M82 75v19M97 20v16M111 110v17M69 146v19M69 -14v19M45 54v19M14 30v15' stroke='%23dce5ef' stroke-width='1.1' stroke-linecap='round' stroke-opacity='.9'/%3E%3C/svg%3E") 0 0 / 120px 160px; }
+.wfx-rn.wfx-rf { top: -110px; opacity: .3; animation-name: wfx-f110;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='110'%3E%3Cpath d='M30 17v7M39 32v11M50 80v10M5 30v9M46 46v7M82 6v8M31 73v11M66 18v8M26 40v8M70 58v9M21 100v8M78 90v9' stroke='%23dce5ef' stroke-width='.7' stroke-linecap='round' stroke-opacity='.7'/%3E%3C/svg%3E") 0 0 / 90px 110px; }
+.wfx .wfx-sw { inset: 0; animation: wfx-sway 3.6s ease-in-out infinite alternate; }
+.wfx-sf { left: 0; right: 0; top: -140px; bottom: 0; opacity: .92; animation: wfx-f140 7s linear infinite;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cg fill='%23fff'%3E%3Ccircle cx='18' cy='22' r='2'/%3E%3Ccircle cx='76' cy='10' r='1.6'/%3E%3Ccircle cx='120' cy='40' r='2.2'/%3E%3Ccircle cx='44' cy='68' r='1.8'/%3E%3Ccircle cx='98' cy='86' r='2'/%3E%3Ccircle cx='14' cy='112' r='1.5'/%3E%3Ccircle cx='66' cy='124' r='2.2'/%3E%3Ccircle cx='128' cy='118' r='1.6'/%3E%3Ccircle cx='52' cy='30' r='1.3'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 140px 140px; }
+.wfx-sf.wfx-sff { top: -90px; opacity: .75; animation-name: wfx-f90; animation-duration: 9s;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='90'%3E%3Cg fill='%23fff'%3E%3Ccircle cx='8' cy='10' r='.9'/%3E%3Ccircle cx='40' cy='6' r='.7'/%3E%3Ccircle cx='70' cy='24' r='1'/%3E%3Ccircle cx='22' cy='38' r='.8'/%3E%3Ccircle cx='56' cy='50' r='.7'/%3E%3Ccircle cx='84' cy='62' r='.9'/%3E%3Ccircle cx='12' cy='70' r='.7'/%3E%3Ccircle cx='46' cy='82' r='1'/%3E%3Ccircle cx='30' cy='58' r='.6'/%3E%3Ccircle cx='64' cy='84' r='.7'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 90px 90px; }
+.wfx-cw { animation: wfx-drift 70s linear infinite; }
+.wfx-cw.rev { animation-direction: reverse; }
+.wfx .wfx-cl { left: 0; top: 0; height: 100%; will-change: auto; }
+.wfx-sn { border-radius: 50%; animation: wfx-pulse 6s ease-in-out infinite alternate; }
+.wfx-ry { border-radius: 50%; opacity: .45; -webkit-mask-image: radial-gradient(closest-side, #000 6%, transparent 92%); mask-image: radial-gradient(closest-side, #000 6%, transparent 92%); animation: wfx-rays 16s ease-in-out infinite alternate; }
+.wfx-ht { height: 3.5%; opacity: .7; background: repeating-linear-gradient(90deg, rgba(255, 248, 232, 0) 0 5px, rgba(255, 248, 232, .2) 7px, rgba(255, 248, 232, 0) 9px 14px);
+  -webkit-mask-image: linear-gradient(transparent, #000 50%, transparent); mask-image: linear-gradient(transparent, #000 50%, transparent); animation: wfx-shim 1.3s ease-in-out infinite alternate; }
+.wfx-fg { animation: wfx-waft 13s ease-in-out infinite alternate; }
+.wfx .wfx-fl { inset: 0; background: #e6ecff; opacity: 0; animation: wfx-flash 8s linear infinite; }
+.wfx[data-l="1"] .wfx-fl { animation-name: wfx-flash1; }
+.wfx .wfx-bo { inset: 0; opacity: 0; animation: wfx-bolt 8s linear infinite; }
+.wfx-bo svg { display: block; width: 100%; height: 100%; }
+.wfx .wfx-gu { left: 0; top: 0; height: 1px; will-change: auto; background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, .7), rgba(255, 255, 255, 0)); }
+.wfx-gl { height: 1px; opacity: 0; animation: wfx-glint 3.5s ease-in-out infinite; }
+.wfx-rg { border: 1px solid rgba(226, 234, 244, .85); border-radius: 50%; opacity: 0; animation: wfx-ring 1.25s ease-out infinite; }
+.wfx-pf { border-radius: 50%; opacity: 0; animation: wfx-puff 6.6s linear infinite; }
+.wfx-wn { opacity: 0; animation: wfx-win 12s linear infinite; }
+.wfx-wl { border-radius: 50%; background: radial-gradient(closest-side, #ff5a46, rgba(255, 74, 58, .35) 45%, rgba(255, 74, 58, 0)); opacity: .15; animation: wfx-blink 2.4s ease-in-out infinite; }
+/* Sturm: Bäume, Kronen, Fahnen und Banner im statischen Bild wiegen sich (nur in der vollen Stufe) */
+.wfx[data-l="2"] ~ svg .ws, .wfx[data-l="2"] ~ svg .wsb, .wfx[data-l="2"] ~ svg .wf, .wfx[data-l="2"] ~ svg .wfb { transform-box: fill-box; }
+.wfx[data-l="2"] ~ svg .ws { transform-origin: 50% 100%; animation: wfx-tree 2.4s ease-in-out infinite alternate; }
+.wfx[data-l="2"] ~ svg .ws:nth-child(2n) { animation-duration: 2.9s; animation-delay: -1.2s; }
+.wfx[data-l="2"] ~ svg .wsb { transform-origin: 45% 100%; animation: wfx-crown 3.1s ease-in-out infinite alternate; }
+.wfx[data-l="2"] ~ svg .wf { transform-origin: 0 50%; animation: wfx-flag .8s ease-in-out infinite alternate; }
+.wfx[data-l="2"] ~ svg .wfr { transform-origin: 100% 50%; }
+.wfx[data-l="2"] ~ svg .wfb { transform-origin: 50% 0; animation: wfx-banner 1.9s ease-in-out infinite alternate; }
+@keyframes wfx-f160 { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, 160px, 0); } }
+@keyframes wfx-f110 { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, 110px, 0); } }
+@keyframes wfx-f140 { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, 140px, 0); } }
+@keyframes wfx-f90 { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, 90px, 0); } }
+@keyframes wfx-f36 { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, 36px, 0); } }
+@keyframes wfx-sway { from { transform: translateX(-7px); } to { transform: translateX(7px); } }
+@keyframes wfx-drift { 0% { transform: translateX(0); opacity: 0; } 10% { opacity: 1; } 90% { opacity: 1; } 100% { transform: translateX(100%); opacity: 0; } }
+@keyframes wfx-pulse { from { opacity: .35; transform: scale(.94); } to { opacity: .85; transform: scale(1.06); } }
+@keyframes wfx-rays { from { opacity: .25; transform: rotate(-2deg); } to { opacity: .6; transform: rotate(3deg); } }
+@keyframes wfx-shim { from { transform: translateX(0) scaleY(.7); } to { transform: translateX(4px) scaleY(1.25); } }
+@keyframes wfx-waft { from { opacity: .5; transform: translateX(-7%); } to { opacity: .95; transform: translateX(7%); } }
+@keyframes wfx-flash { 0%, 62% { opacity: 0; } 62.6% { opacity: .38; } 63.4% { opacity: .08; } 64.4% { opacity: .3; } 66.5%, 100% { opacity: 0; } }
+@keyframes wfx-flash1 { 0%, 62% { opacity: 0; } 62.6% { opacity: .22; } 63.4% { opacity: .04; } 64.4% { opacity: .16; } 66.5%, 100% { opacity: 0; } }
+@keyframes wfx-bolt { 0%, 62% { opacity: 0; } 62.6% { opacity: 1; } 63.4% { opacity: .2; } 64.4% { opacity: 1; } 67%, 100% { opacity: 0; } }
+@keyframes wfx-glint { 0%, 100% { opacity: 0; transform: translateX(-12%); } 50% { opacity: 1; transform: translateX(12%); } }
+@keyframes wfx-ring { from { opacity: .95; transform: scale(.15); } to { opacity: 0; transform: scale(1); } }
+@keyframes wfx-puff { 0% { opacity: 0; transform: translate(0, 0) scale(.45); } 12% { opacity: .75; } 100% { opacity: 0; transform: translate(0, -260%) scale(1.9); } }
+@keyframes wfx-puffr { 0% { opacity: 0; transform: translate(0, 0) scale(.45); } 12% { opacity: .75; } 100% { opacity: 0; transform: translate(140%, -230%) scale(1.9); } }
+@keyframes wfx-puffl { 0% { opacity: 0; transform: translate(0, 0) scale(.45); } 12% { opacity: .75; } 100% { opacity: 0; transform: translate(-140%, -230%) scale(1.9); } }
+@keyframes wfx-win { 0%, 46% { opacity: 0; } 47%, 88% { opacity: .95; } 89%, 100% { opacity: 0; } }
+@keyframes wfx-blink { 0%, 100% { opacity: .12; } 10% { opacity: 1; } 35% { opacity: .15; } }
+@keyframes wfx-tree { from { transform: rotate(-1.4deg); } to { transform: rotate(2deg); } }
+@keyframes wfx-crown { from { transform: rotate(-1deg) translateX(-1%); } to { transform: rotate(1.6deg) translateX(1%); } }
+@keyframes wfx-flag { from { transform: scaleX(1) skewY(0); } to { transform: scaleX(.88) skewY(2.5deg); } }
+@keyframes wfx-banner { from { transform: rotate(-3deg); } to { transform: rotate(4deg); } }
+html[data-wfx-pause] .ill *, html[data-wfx-pause] .map-wxl * { animation-play-state: paused !important; }
+html[data-motion="reduce"] .wfx { display: none; }
+.wfx-pref select { min-height: 36px; }
+
+/* Wetterebene der Karte: Kartenkoordinaten, mapzoom.js setzt transform (Ausschnitt) */
+.map-wxl { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; z-index: 0; contain: layout style; }
+.map-wxl i { position: absolute; display: block; }
+.map-frame.wx-off .map-wxl { display: none; }
+.map-wxl { transition: opacity .3s ease-out; }
+.map-frame.wx-mv .map-wxl { visibility: hidden; opacity: 0; transition: none; }
+.mwx-m { inset: 0; will-change: transform, opacity; animation: mwx-drift 50s linear infinite; }
+.mwx-cb, .mwx-pa { position: absolute; inset: 0; }
+.mwx-pa { left: 8%; right: 8%; top: 30%; bottom: -55%; overflow: hidden; -webkit-mask-image: radial-gradient(closest-side, #000 45%, transparent); mask-image: radial-gradient(closest-side, #000 45%, transparent); }
+.mwx-rs, .mwx-ss { left: 0; right: 0; top: -36px; bottom: 0; will-change: transform; }
+.mwx-rs { animation: wfx-f36 .65s linear infinite;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36'%3E%3Cpath d='M8 2l-2 7M24 10l-2 7M15 21l-2 7M31 26l-2 7M4 28l-2 7' stroke='%233f72a6' stroke-width='1.5' stroke-linecap='round' stroke-opacity='.75'/%3E%3C/svg%3E") 0 0 / 36px 36px; }
+.mwx-ss { animation: wfx-f36 5s linear infinite;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36'%3E%3Cg fill='%23fff' stroke='%237d93a8' stroke-width='.6'%3E%3Ccircle cx='7' cy='6' r='2'/%3E%3Ccircle cx='25' cy='14' r='1.7'/%3E%3Ccircle cx='14' cy='26' r='2'/%3E%3Ccircle cx='31' cy='31' r='1.5'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 36px 36px; }
+.mwx-cell .mwx-pa { bottom: -30%; }
+.mwx-fl { inset: -20%; border-radius: 50%; opacity: 0; background: radial-gradient(closest-side, rgba(255, 246, 200, .75), rgba(255, 246, 200, 0)); will-change: opacity; animation: mwx-flash 6s linear infinite; }
+.mwx-bo { inset: 0; opacity: 0; will-change: opacity; animation: wfx-bolt 6s linear infinite; }
+.mwx-bo svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.mwx-fg { will-change: transform, opacity; animation: wfx-waft 12s ease-in-out infinite alternate; }
+.mwx-ht { border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 170, 70, .3), rgba(255, 170, 70, 0)); will-change: opacity, transform; animation: mwx-heat 2.8s ease-in-out infinite alternate; }
+.mwx-wd { height: 3px; transform-origin: 50% 50%; }
+.mwx-ws { inset: 0; border-radius: 2px; opacity: 0; background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, .95) 60%, rgba(255, 255, 255, 0)); will-change: transform, opacity; animation: mwx-flow 5s ease-in-out infinite; }
+.mwx-ws.st { background: linear-gradient(90deg, rgba(240, 246, 252, 0), rgba(240, 246, 252, 1) 60%, rgba(240, 246, 252, 0)); }
+@keyframes mwx-drift { 0% { opacity: 0; transform: translateX(-55%); } 15%, 85% { opacity: 1; } 100% { opacity: 0; transform: translateX(55%); } }
+@keyframes mwx-flash { 0%, 62% { opacity: 0; } 62.6% { opacity: 1; } 63.6% { opacity: .2; } 64.6% { opacity: .9; } 68%, 100% { opacity: 0; } }
+@keyframes mwx-heat { from { opacity: .45; transform: scale(.96); } to { opacity: 1; transform: scale(1.04); } }
+@keyframes mwx-flow { 0% { opacity: 0; transform: translateX(-35%); } 40% { opacity: .85; } 100% { opacity: 0; transform: translateX(45%); } }
+.map-frame.wx-l1 .map-wxl .x2 { display: none; }
+.map-frame:not(.wx-run) .map-wxl * { animation-play-state: paused; }
+.map-frame.wx-still .map-wxl * { animation: none; }
+.map-wxb { position: absolute; right: 10px; top: 10px; z-index: 2; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 10px;
+  background: rgba(255, 255, 255, .94); color: #22303d; box-shadow: 0 2px 8px rgba(30, 40, 55, .25); font: 600 13px/1 system-ui, sans-serif; cursor: pointer; }
+.map-wxb svg { pointer-events: none; }
+.map-wxb[aria-pressed="false"] { color: #6b7682; }
+.map-wxb[aria-pressed="false"] span { text-decoration: line-through; text-decoration-thickness: 1.5px; }
+.map-wxb:hover { background: #eef2f6; }
+.map-wxb:focus-visible { outline: 3px solid var(--focus, #1d4ed8); outline-offset: 2px; }
+@media (max-width: 560px) { .map-wxb { right: 8px; top: 8px; min-height: 34px; padding: 0 10px; } }

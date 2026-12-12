@@ -6,6 +6,7 @@ import { mix, darken, lighten } from '../color.js';
 import { tower, house, hall, chimney, tank, dome, columns, wall } from './build.js';
 import { forest, tree, pylon, turbine, fence } from './props.js';
 import { cityscape } from './city.js';
+import { fxHook } from './weatherfx.js';
 
 /** Hügelkamm als Fläche von links nach rechts, Höhe um y mit Amplitude amp */
 export function ridge(c, y, amp, col, { step = 24, sharp = false, base } = {}) {
@@ -27,6 +28,7 @@ export function ridge(c, y, amp, col, { step = 24, sharp = false, base } = {}) {
 
 /** Wasserfläche mit Glanzlinien und Spiegelung der Sonne */
 export function water(c, y0, y1, o = {}) {
+  fxHook(c, { t: 'water', y0, y1 });
   const P = c.P, f = lin(c, [[0, mix(P.water, P.skyB, 0.35)], [1, darken(P.water, 0.15)]]);
   let s = rect(0, y0, c.W, y1 - y0, f), d = '';
   for (let i = 0; i < (o.lines ?? 9); i++) { const y = y0 + (y1 - y0) * Math.pow(c.r(), 0.7), x = c.r() * c.W, w = 6 + (y - y0) * 0.4; d += `M${n(x)} ${n(y)}h${n(w)}`; }

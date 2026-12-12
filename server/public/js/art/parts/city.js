@@ -6,6 +6,7 @@
 import { n, rect, circ, ell, path, op, box, lin, pattern, once } from '../svg.js';
 import { mix, darken, lighten } from '../color.js';
 import { rng } from '../rng.js';
+import { fxHook } from './weatherfx.js';
 
 /** Gebäudearten je Stil und Ebene: [Art, Gewicht] */
 const MIX = {
@@ -25,6 +26,8 @@ const LAYER = {
   near: { h: [0.12, 0.44], w: [13, 28], gap: [1, 4], haze: 0.1 },
 };
 
+/** Bauten mit Nachtfenstermuster (Ankerpunkte für einzelne Fenster, die an- und ausgehen) */
+const WINT = new Set(['glass', 'office', 'band', 'step', 'old', 'hotel']);
 const lights = (c) => (c.blackout ? 0 : c.T.night ? 1 : c.T.k === 'dusk' ? 0.6 : c.T.wx === 'rain' || c.T.wx === 'storm' || c.T.k === 'overcast' ? 0.3 : c.T.k === 'dawn' ? 0.25 : 0);
 
 /** unregelmäßig erleuchtete Fenster: Kachel aus 5 × 5 Fenstern mit verschiedenen Helligkeiten und Lichtfarben */
@@ -207,6 +210,7 @@ export function cityscape(c, style, o = {}) {
         }
         if (t === 'glass' && h > tallest[0]) tallest = [h, xm, y];
         // nachts: dunkle und durchgehend erleuchtete Etagen brechen die Wiederholung der Fenstermuster
+        if (lit > 0.5 && !far && h > 12 * kH && WINT.has(t)) fxHook(c, { t: 'bld', x: x + 1, y, w: w - 2, h, k: near ? kH : kH * 0.7 });
         if (lit && h > 12 * kH && t !== 'church') { if (R.chance(0.55)) off += box(x + 1, y + h * R.range(0.05, 0.6), w - 2, h * R.range(0.08, 0.3)); if (R.chance(0.35)) on += box(x + 1, y + h * R.range(0.1, 0.8), w - 2, 1.5 * kH); }
         x += sd;
       }
@@ -218,6 +222,7 @@ export function cityscape(c, style, o = {}) {
       x += w + R.range(cfg.gap[0], cfg.gap[1]) * kH;
     }
     // Positionslichter auf dem höchsten Bau (nachts, in der Dämmerung, bei Regen)
+    if ((lit || c.T.wx) && tallest[0] && !far) fxHook(c, { t: 'warn', x: tallest[1], y: tallest[2], r: Math.max(0.5, 0.8 * kH) });
     if ((lit || c.T.wx) && tallest[0] && !far) red = circ(tallest[1], tallest[2], Math.max(0.5, 0.8 * kH), '#ff4a3a') + circ(tallest[1], tallest[2], 2.6 * kH, '#ff4a3a', op(0.2));
     let s = tv && !near ? tv : '';
     if (!near) {

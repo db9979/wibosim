@@ -3,9 +3,11 @@
 import { n, rect, rrect, circ, ell, poly, path, line, g, op, box } from '../svg.js';
 import { mix, darken, lighten } from '../color.js';
 import { glow, cone, shadeH } from './light.js';
+import { fxHook, swayG } from './weatherfx.js';
 
 /** Baum: round | pine | poplar | birch | bush | autumn */
-export function tree(c, x, yb, h, k) {
+export function tree(c, x, yb, h, k) { return swayG(c, 'ws', treeRaw(c, x, yb, h, k)); }
+function treeRaw(c, x, yb, h, k) {
   k = k ?? c.r.pick(['round', 'pine', 'poplar', 'birch', 'bush']);
   const P = c.P, leaf = c.leaf ?? P.leaf, trunk = darken(P.dk, -0.1);
   if (k === 'pine') {
@@ -121,7 +123,11 @@ export function flowers(c, x1, x2, yb, num) {
 }
 export function puddles(c, yb, num) {
   let s = '';
-  for (let i = 0; i < num; i++) s += ell(c.r() * c.W, yb + c.r() * (c.H - yb), c.r.range(10, 26), c.r.range(1.5, 3), c.P.skyB, op(0.45));
+  for (let i = 0; i < num; i++) {
+    const x = c.r() * c.W, y = yb + c.r() * (c.H - yb), rx = c.r.range(10, 26), ry = c.r.range(1.5, 3);
+    fxHook(c, { t: 'pud', x, y, rx, ry });
+    s += ell(x, y, rx, ry, c.P.skyB, op(0.45));
+  }
   return s;
 }
 /** Zweig, der von oben in den Bildrand ragt (Rahmung) */

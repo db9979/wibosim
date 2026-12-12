@@ -127,3 +127,24 @@ Determinismus, gültiges SVG, Größe (Listenbild < 36 KB, im Mittel < 24 KB; ty
 (2000 Seeds je Kategorie, ≥ 97 % verschiedene Kombinationen aus Motiv, Hintergrund, Palette und Tageszeit),
 Wahrnehmungs-Hash (16 × 16 Luminanz, < 2 % Beinahe-Dubletten) und die Abstandsregel über 200 Meldungen.
 `scripts/smoke.mjs` prüft im Browser Nachrichtenbilder, Lesemodus und Titelseite auf Desktop und Handy.
+
+## Bewegtes Wetter
+
+Das statische SVG bleibt unverändert (Bild-Hash und Größen-Budgets gelten weiter). Bewegung kommt aus einer eigenen,
+abschaltbaren HTML-Ebene:
+
+- `parts/weatherfx.js`: `fxHook()` merkt sich Ankerpunkte (Sonne, Wasser, Pfützen, Schornsteinrauch, Blitz, beleuchtete
+  Fenster, Warnlichter), ohne Zufallszahlen zu verbrauchen. `renderScene(p, { fx })` füllt damit ein Metadaten-Objekt,
+  `weatherFxHtml(meta, { level })` baut daraus `span.wfx[data-inj]` (Regen, Schnee, Wolken, Nebel, Blitz, Böen,
+  Sonnenstrahlen, Hitzeflimmern, Wasserglitzern, Pfützenringe, Rauch, Fenster- und Warnlichter). Bäume, Fahnen und
+  Banner werden nur in windigen Szenen in Gruppen mit den Klassen `ws`, `wsb`, `wf` und `wfb` gelegt, die per CSS wiegen.
+- `fx/wxanim.js`: hängt die Ebene per IntersectionObserver nur an sichtbare Bilder. Stufe 2 (voll) gilt für Lesemodus,
+  großes Bild und Zeitungsaufmacher, Stufe 1 (dezent) für Listen (höchstens drei Bilder gleichzeitig). Bei verstecktem Tab
+  wird angehalten. `prefers-reduced-motion`, die Spieleinstellung „Bewegung reduzieren“ und die Profileinstellung
+  „Wetter animieren“ (an, dezent, aus; Schlüssel `wibo.wxAnim`) schalten ab oder herunter.
+- `art/mapwx.js`: Wetterebene der Karte (`.map-wxl`, 1000 × 760 Karteneinheiten) aus `weather[region]` des Servers mit
+  Wolkenfeldern, Regen- und Schneegebieten, Gewitterzellen, Nebel an Küste und Fluss, Hitzeflimmern und Windlinien.
+  `mapzoom.js` setzt Lage und Maßstab per transform und blendet die Ebene während Zoom und Verschieben kurz aus; der
+  Knopf „Wetter“ schaltet sie ein und aus (`wibo.mapWx`).
+
+Es werden nur `transform` und `opacity` animiert, keine Filter, keine `var()` in Keyframes.

@@ -1,5 +1,6 @@
 // Wetter über der Szene: Regen, Schnee, Nebel, Gewitter mit Blitz, Wind, Hitzeflimmern.
 import { n, rect, path, g, op, lin, pattern, line } from '../svg.js';
+import { fxHook } from './weatherfx.js';
 
 export function rain(c, dense = 1) {
   const sl = c.wind * 3 + 2;
@@ -25,6 +26,7 @@ export function fog(c) {
   return s;
 }
 export function lightning(c, x, y0, y1) {
+  fxHook(c, { t: 'bolt', x });
   let d = `M${n(x)} ${n(y0)}`, xx = x;
   const steps = 5;
   for (let i = 1; i <= steps; i++) { xx += c.r.range(-9, 9); d += `L${n(xx)} ${n(y0 + ((y1 - y0) * i) / steps)}`; }

@@ -3,6 +3,7 @@
 import { n, rect, rrect, circ, ell, poly, path, line, g, op, box, lin } from '../svg.js';
 import { mix, darken, lighten } from '../color.js';
 import { shadeV, shadeH, glassSheen, rim, glow, warm, material, folds } from './light.js';
+import { fxHook, swayG } from './weatherfx.js';
 
 /** Fensterfläche; style: grid | band | strip | glass | arch | none */
 export function windows(c, x, y, w, h, o = {}) {
@@ -25,7 +26,7 @@ export function windows(c, x, y, w, h, o = {}) {
   const add = (s, wx, wy, ww, hh) => {
     const v = c.r();
     if (wx > c.W || wx + ww < 0) return; // außerhalb des Bildes: nichts schreiben (Zufallszug bleibt für Determinismus)
-    if (v < litP) on += s; else { off += s; if (!night && v > 0.7 && fw >= 3) ref += box(wx, wy, ww * 0.45, hh); }
+    if (v < litP) { on += s; if (night) fxHook(c, { t: 'win', x: wx, y: wy, w: ww, h: hh }); } else { off += s; if (!night && v > 0.7 && fw >= 3) ref += box(wx, wy, ww * 0.45, hh); }
     if (fw >= 6 && !night) sill += box(wx - 0.3, wy + hh, ww + 0.6, 0.5);
   };
   if (style === 'band') for (let j = 0; j < rows; j++) add(box(x + gx, y + gy + j * (fh + gy), w - 2 * gx, fh), x + gx, y + gy + j * (fh + gy), w - 2 * gx, fh);
@@ -141,6 +142,7 @@ export function chimney(c, x, yb, w, h, smoke = true) {
 /** Rauch- oder Dampffahne: wächst nach oben, treibt mit dem Wind ab, Lichtseite heller, verblasst */
 export function puff(c, x, y, r, col) {
   col = col ?? c.P.smoke;
+  fxHook(c, { t: 'smoke', x, y, r, col });
   const lt = mix(col, c.P.hl, 0.35), L = -(c.lx ?? 1);
   let d = '', h = '', a = '';
   for (let i = 0; i < 6; i++) {
@@ -223,10 +225,11 @@ export function flag(c, x, yb, h, o = {}) {
   // Tuch mit zwei Wellen (weht im Wind), dazu Faltenwurf als Licht und Schatten
   const d = (y0, hh, x0 = 0, ww = fw) => `M${n(fx + dir * x0)} ${n(y + y0)}q${n(dir * ww * 0.25)} ${n(-wv)} ${n(dir * ww * 0.5)} 0t${n(dir * ww * 0.5)} 0v${n(hh)}q${n(-dir * ww * 0.25)} ${n(wv)} ${n(-dir * ww * 0.5)} 0t${n(-dir * ww * 0.5)} 0z`;
   const fo = fw > 6 ? path(d(0, fh), folds(c)) : '';
-  let s = rect(x - 0.6, y, 1.2, h, P.dk) + circ(x, y, 1.1, P.a2);
+  const pole = rect(x - 0.6, y, 1.2, h, P.dk) + circ(x, y, 1.1, P.a2);
+  let s = pole;
   if (o.wibo) {
     const [b, m, gd] = WIBO_FLAG;
-    return s + path(d(0, fh), b) + path(d(fh * 0.28, fh * 0.44), m) + path(`M${n(fx + dir * fw * 0.15)} ${n(y + fh * 0.5)}q${n(dir * fw * 0.17)} ${n(-fh * 0.16)} ${n(dir * fw * 0.35)} 0t${n(dir * fw * 0.35)} 0`, 'none', ` stroke="${gd}" stroke-width="${n(Math.max(0.8, fh * 0.09))}" stroke-linecap="round"`) + fo;
+    return s + swayG(c, dir > 0 ? 'wf' : 'wf wfr', path(d(0, fh), b) + path(d(fh * 0.28, fh * 0.44), m) + path(`M${n(fx + dir * fw * 0.15)} ${n(y + fh * 0.5)}q${n(dir * fw * 0.17)} ${n(-fh * 0.16)} ${n(dir * fw * 0.35)} 0t${n(dir * fw * 0.35)} 0`, 'none', ` stroke="${gd}" stroke-width="${n(Math.max(0.8, fh * 0.09))}" stroke-linecap="round"`) + fo);
   }
   const cols = o.cols ?? c.r.shuffle([P.a1, P.a2, P.a3, P.lt, P.dk]).slice(0, 3);
   const k = o.k ?? c.r.int(0, 4);
@@ -240,7 +243,7 @@ export function flag(c, x, yb, h, o = {}) {
   if (mk === 0) s += path(`M${n(ex - er)} ${n(ey)}q${n(er * 0.5)} ${n(-er * 0.6)} ${n(er)} 0t${n(er)} 0`, 'none', ` stroke="${ec}" stroke-width="${n(Math.max(0.6, er * 0.35))}" stroke-linecap="round"`);
   else if (mk === 1) s += circ(ex, ey, er, ec) + circ(ex + er * 0.3, ey - er * 0.2, er * 0.35, k === 3 ? cols[0] : cols[1]);
   else { const a = []; for (let i = 0; i < 10; i++) { const rr = i % 2 ? er * 0.45 : er, t = (i / 10) * Math.PI * 2 - Math.PI / 2; a.push(ex + rr * Math.cos(t), ey + rr * Math.sin(t)); } s += poly(a, ec); }
-  return s + fo;
+  return s.slice(0, pole.length) + swayG(c, dir > 0 ? 'wf' : 'wf wfr', s.slice(pole.length) + fo);
 }
 
 /** Schild auf Pfosten mit Platzhalterzeilen statt Schrift */
