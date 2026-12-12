@@ -548,7 +548,8 @@ export class Exchange {
     const fired = new Set();
     const keep = [];
     const pending = this.openPending;
-    for (const c of this.condOrders) {
+    const list = this.condOrders;
+    for (const c of list) {
       if (fired.has(c.oco) && c.oco) continue;            // OCO-Partner bereits ausgelöst
       const s = this.g.stocks.get(c.symbol);
       const acc = this.g.account(c.accountId);
@@ -595,7 +596,12 @@ export class Exchange {
       }
       this.g.markDirty(acc);
     }
-    this.condOrders = keep.filter((c) => !(c.oco && fired.has(c.oco)));
+    // Nicht die Momentaufnahme zurückschreiben: Während der Schleife kann die Liste ersetzt worden sein – eine ausgelöste
+    // Order streicht per Selbsthandel/Deckungsprüfung eine ruhende Mutter-Order, #dropOrphans nimmt deren wartende
+    // Bracket-Beine heraus. Mit `keep` kämen diese Beine ohne Mutter-Order zurück. Deshalb nur entfernen, was hier
+    // ausgelöst wurde oder entfallen ist; Änderungen von außen bleiben erhalten.
+    const kept = new Set(keep), seen = new Set(list);
+    this.condOrders = this.condOrders.filter((c) => (kept.has(c) || !seen.has(c)) && !(c.oco && fired.has(c.oco)));
     if (pending) {
       for (const sym of pending) { const s = this.g.stocks.get(sym); if (!s || s.delisted || this.isContinuous(s)) pending.delete(sym); }
       if (!pending.size) this.openPending = null;

@@ -264,6 +264,8 @@ export function load(g) {
       if (n >= g.ex.nextCondId) g.ex.nextCondId = n + 1;
     }
   }
+  // wartende Bracket-Beine ohne wiederhergestellte Mutter-Order (älterer Stand, Order beim Laden verworfen) entfallen
+  g.ex.condOrders = g.ex.condOrders.filter((c) => !(c.status === 'pending' && c.parent && !g.stocks.get(c.symbol)?.book.orders.has(c.parent)));
 
   // Volatilitätsunterbrechung bei einem Absturz verloren (Meta nicht gespeichert): Die in der Auktion gesammelten Orders
   // (Market-Orders, gekreuzte Limits) dürfen nicht im fortlaufenden Handel liegen bleiben – sie blockieren sonst das
