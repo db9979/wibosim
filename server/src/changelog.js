@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.156.0', date: '2026-12-12', title: 'Einheitliche Symbole, Farben und Infomonitor im Vollbild', items: [
+    { type: 'neu', text: 'Einheitliche Symbole in Navigation, unterer Leiste und „Mehr“; ab 1100 px Breite passen alle Bereiche in die Leiste.' },
+    { type: 'neu', text: 'Die Infomonitor-Vorschau lässt sich im Vollbild durchblättern.' },
+    { type: 'besser', text: 'Gewinne und Verluste haben überall dieselben Farben und zusätzlich Pfeil oder Vorzeichen; Seitenwechsel blenden sanft über.' },
+    { type: 'fix', text: 'Texte in Kopf und Navigation erreichen jetzt ausreichenden Kontrast (WCAG AA).' },
+  ] },
   { version: '0.155.0', date: '2026-12-12', title: 'Spielerfigur, Firmenlogos und Abzeichen', items: [
     { type: 'neu', text: 'Eigene Spielerfigur mit Frisuren, Kleidung, Zubehör und Profilbanner, freigeschaltet über Stufen und Erfolge; im Profil mit Rahmen je Liga und einer Vitrine für bis zu sechs Erfolge und Pokale.' },
     { type: 'besser', text: 'Firmenlogos mit Stil je Branche, Glanz und Kontur, in kleinen Größen besser lesbar; das Firmenporträt zeigt oben den Firmensitz mit großem Logo.' },
