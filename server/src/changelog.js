@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.159.0', date: '2026-12-12', title: 'Posteingang mit Inhalt', items: [
+    { type: 'besser', text: 'Abstimmungen im Posteingang zeigen das Ja/Nein-Ergebnis, deine Stimme (richtig oder überstimmt), die Erwartung des Markts, die Wirkung je Branche, betroffene Werte in deinem Depot und wie es weitergeht.' },
+    { type: 'neu', text: 'Faktenzeilen in der Lesespalte: Ergebnis, Stückzahl, Gutschrift und Gewinn oder Verlust auf einen Blick, dazu Knöpfe direkt zur Gesetzgebung, zur Wahl oder zum Wert.' },
+    { type: 'neu', text: 'Wer im Parlament abgestimmt hat, erfährt auch den endgültigen Ausgang: Gesetz beschlossen (ab welchem Handelstag) oder gescheitert.' },
+    { type: 'besser', text: 'Wahlen, Misstrauensvotum, Hauptversammlung, Börsengang, Aktiensplit, Delisting, Rating, Insolvenz und Übernahmen melden konkrete Zahlen und was sie für deinen Bestand bedeuten.' },
+    { type: 'fix', text: 'Die Meldung zum Saisonende zeigt die Rendite im deutschen Zahlenformat.' },
+  ] },
   { version: '0.158.0', date: '2026-12-12', title: 'Bewegtes Wetter auf Bildern und Karte', items: [
     { type: 'neu', text: 'Das Wetter auf den Nachrichtenbildern bewegt sich: Regen, Schnee, ziehende Wolken, Nebel, Gewitterleuchten, glitzerndes Wasser, Rauch und Lichter.' },
     { type: 'neu', text: 'Die Karte hat eine Wetterebene mit Wolken, Regen- und Schneegebieten und Gewittern; der Knopf „Wetter“ blendet sie ein und aus.' },
