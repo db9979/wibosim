@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.137.0', date: '2026-12-12', title: 'Gesichter und Stimmung im Land', items: [
+    { type: 'neu', text: 'Porträts: Bewerber, Schlüsselpersonen, Vorstände, Ministerinnen und Minister, Rednerinnen und Redner sowie Bürgerinnen und Bürger haben jetzt eigene, vielfältige Gesichter, die ihre Stimmung zeigen.' },
+    { type: 'neu', text: 'Meine Firma: Unter „Schlüsselpersonen“ zeigt ein Organigramm Vorstandsvorsitz, Technik-, Finanz- und Vertriebsvorstand sowie den Aufsichtsrat auf einen Blick.' },
+    { type: 'neu', text: 'Politik › Bevölkerung: Ein Stimmungsbarometer mit Tendenz und eine Gesichterreihe je Bevölkerungsgruppe zeigen sofort, wie es dem Land geht.' },
+    { type: 'neu', text: 'Proteste und Streiks erscheinen als Szene mit Schildern, Transparenten und Fahnen; ist es ruhig, zeigt die Seite Alltag auf dem Markt, im Café oder im Park, passend zu Jahres- und Tageszeit.' },
+  ] },
   { version: '0.136.0', date: '2026-12-12', title: 'Abstimmungen im Clan-Fonds', items: [
     { type: 'neu', text: 'Im Clan-Fonds stimmen die Anleger jetzt nach Anteilen über Mandatswechsel, große Orders (über 20 % des Fondsvermögens) und ein Misstrauensvotum gegen den Fondsmanager ab – mit Quorum von 50 %, Laufzeit von 24 Spielstunden und automatischer Umsetzung.' },
     { type: 'neu', text: 'Offene Abstimmungen zeigen Frage, Restzeit, Ja/Nein-Balken mit Quorum-Strich und dein Stimmgewicht. Fehlt deine Stimme, erinnert „Mein Tag“ daran; Start und Ergebnis kommen als Meldung.' },

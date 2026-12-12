@@ -3,6 +3,7 @@
 import { gl } from './ui.js';
 import { esc, escNb, num } from './util.js';
 import { dayLbl } from './days.js';
+import { pplPic } from './art/pplui.js';   // Porträt des Vorstandsvorsitzes
 
 const pc = (x, d = 1) => (Number.isFinite(x) ? `${num(x * 100, d)} %` : '–');
 
@@ -46,7 +47,7 @@ export function reviewHtml(r) {
 /** Kasten „Strategie & Vorstand“ (x = view aus npcstrat.view) */
 export function stratHtml(x, { heading = true } = {}) {
   if (!x?.kind) return '';
-  const ceo = x.ceo ? `${esc(x.ceo.name)}${x.ceo.style ? ` <small class="muted">(${esc(x.ceo.style)})</small>` : ''} · seit ${esc(dayLbl(x.ceo.since))}${Number.isFinite(x.ceo.years) ? ` <small class="muted">(${num(x.ceo.years, 1)} J.)</small>` : ''}` : '–';
+  const ceo = x.ceo ? `${pplPic(x.ceo.name, { size: 40, role: 'ceo', mood: x.uncertain ? 'serious' : x.umbau ? 'worried' : 'neutral', cls: 'ppl-inl' })}${esc(x.ceo.name)}${x.ceo.style ? ` <small class="muted">(${esc(x.ceo.style)})</small>` : ''} · seit ${esc(dayLbl(x.ceo.since))}${Number.isFinite(x.ceo.years) ? ` <small class="muted">(${num(x.ceo.years, 1)} J.)</small>` : ''}` : '–';
   const flags = [
     x.uncertain ? '<span class="badge-s halt" title="Nach dem Vorstandswechsel schwankt die Aktie stärker und die Analysten sind sich uneiniger.">Führung neu</span>' : '',
     x.umbau ? '<span class="badge-s" title="Umbau läuft: Ergebnis ungewiss">Umbau läuft</span>' : '',
