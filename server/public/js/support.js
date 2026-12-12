@@ -1,5 +1,5 @@
 // „Projekt unterstützen“: freiwillige Spende über Buy me a coffee (externer Link, öffnet in neuem Tab)
-import { art } from './art.js';
+import { icon } from './icons.js';
 
 export const SUPPORT_URL = 'https://buymeacoffee.com/zquu1xu570';
 
@@ -19,7 +19,7 @@ export const supportButton = (label = 'Kaffee spendieren') =>
 
 /** Kachel für das Menü „Mehr“ */
 export const supportTile = () =>
-  `<a class="more-item bmc-tile" ${attrs}>${art('coffee', { cls: 'more-art' })}<span class="more-t">Projekt unterstützen</span><small class="more-sub">Kaffee spendieren</small></a>`;
+  `<a class="more-item bmc-tile" ${attrs}><span class="more-icw">${icon('cup', { cls: 'more-ic' })}</span><span class="more-t">Projekt unterstützen</span><small class="more-sub">Kaffee spendieren</small></a>`;
 
 /** Hinweisbox (z. B. in „Was ist neu?“) */
 export const supportNote = () => `<div class="bmc-note">

@@ -10,6 +10,7 @@ import { openBook } from './help.js';
 import { esc, $, int, ago } from './util.js';
 import { icon } from './icons.js';
 import { art } from './art.js';
+import { openEinkFullscreen } from './einkfs.js';   // Vorschau im Vollbild
 import { loggedIn, S, changed } from './state.js';
 import { devSetupHtml, devDiagHtml, devFlags, why, onDevOptChange, onDevDiagClick, onDevSubmit, updWindowHtml, wifiHtml, wakeHtml } from './infomonitordiag.js';   // Reiter „Gerät“ und „Diagnose“ (ab Firmware 1.3.0)
 
@@ -21,8 +22,8 @@ const previews = new Map();   // Seite → data:-URL (CSP erlaubt img-src data:,
 
 const rssiText = (r) => (!Number.isFinite(r) ? '' : r >= -60 ? 'WLAN gut' : r >= -72 ? 'WLAN mittel' : 'WLAN schwach');
 const serialOk = () => typeof navigator !== 'undefined' && 'serial' in navigator;
-/** Pfeil nach oben/unten für die Reihenfolge (eigenes SVG im Stil der Strich-Icons) */
-const chev = (up) => `<svg class="ico" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${up ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+/** Pfeil nach oben/unten für die Reihenfolge (aus dem Symbolsatz) */
+const chev = (up) => icon(up ? 'chev-up' : 'chev-down', { size: 14 });
 const mb = (n) => `${(n / 1048576).toLocaleString('de-DE', { maximumFractionDigits: 1 })} MB`;
 
 function flashHtml() {
@@ -137,11 +138,22 @@ function pagesHtml() {
 
 const SHOTS_EXTRA = [{ id: 'nacht', title: 'Nachtbild (Nachtruhe)' }, { id: 'urkunde', title: 'Urkunde (Beispiel)' }, { id: 'setup', title: 'Einrichtung (Beispiel)' }];
 const extraTitle = (id) => SHOTS_EXTRA.find((x) => x.id === id)?.title;
-function previewHtml() {
-  // eingeschaltete Seiten in Gerätereihenfolge, dann die übrigen, dann Nachtbild und Einrichtung
+/** eingeschaltete Seiten in Gerätereihenfolge, dann die übrigen, dann Nachtbild und Einrichtung */
+function shotList() {
   const on = st.prefs.pages;
   const ids = [...on, ...st.pages.map((p) => p.id).filter((id) => !on.includes(id))];
-  const shots = [...ids.map((id) => ({ id, title: st.pages.find((p) => p.id === id)?.title ?? id })), ...SHOTS_EXTRA];
+  return [...ids.map((id) => ({ id, title: st.pages.find((p) => p.id === id)?.title ?? id })), ...SHOTS_EXTRA];
+}
+/** Vollbild-Knopf (Fullscreen-API mit Rückfall, js/einkfs.js) */
+const fsBtn = (id = '') => `<button type="button" class="btn ghost small ek-fs-btn" data-ek="fs"${id ? ` data-id="${esc(id)}"` : ''} title="Vorschau im Vollbild zeigen, Seite für Seite">${icon('fullscreen', { size: 16 })} Vollbild</button>`;
+function openFs(id) {
+  const shots = shotList().filter((s) => previews.get(s.id)).map((s) => ({ ...s, src: previews.get(s.id) }));
+  if (!shots.length) { toast('Die Vorschau lädt noch – gleich noch einmal versuchen.', 'info'); return; }
+  openEinkFullscreen(shots, Math.max(0, shots.findIndex((s) => s.id === id)));
+}
+function previewHtml() {
+  const on = st.prefs.pages;
+  const shots = shotList();
   return `<div class="eink-prev">${shots.map((s) => {
     const off = !extraTitle(s.id) && !on.includes(s.id);
     return `<figure${off ? ' class="off"' : ''}>
@@ -158,7 +170,7 @@ function pagesTabHtml() {
       ${pagesHtml()}
       ${why('Mit den Tasten blätterst du am Gerät vor und zurück (ab Firmware 1.2.0 sofort aus dem Speicher des Geräts); lang drücken lädt alle Seiten neu (ab Firmware 1.3.0: „Weiter“ 3 s halten = Meldung erledigt, „Zurück“ 5 s = Selbsttest). Ab Firmware 1.4.0 blättert ein kurzer Druck auf Seiten mit Unterseiten Eintrag für Eintrag, ein langer wechselt die Seite. „Battle live“ erscheint nur während eines laufenden Battles, „Abend- &amp; Wochenendhandel“ nur außerhalb der Börsenzeit.', 'Tasten am Gerät')}</section>
     ${subsHtml()}${jumpHtml()}${riskHtml()}</div>
-    <section class="eink-card soft eink-prev-card"><h3>Vorschau <small class="muted">so sieht es auf dem Gerät aus (4 Graustufen)</small></h3>${previewHtml()}</section>
+    <section class="eink-card soft eink-prev-card"><div class="ek-prev-h"><h3>Vorschau <small class="muted">so sieht es auf dem Gerät aus (4 Graustufen)</small></h3>${fsBtn()}</div>${previewHtml()}</section>
   </div>`;
 }
 
@@ -470,8 +482,9 @@ function zoom(id) {
   const src = previews.get(id);
   if (!src) return;
   const t = extraTitle(id) ?? st.pages.find((p) => p.id === id)?.title ?? id;
-  openModal(`<h2>${esc(t)}</h2><div class="eink-zoom"><img src="${src}" width="528" height="792" alt="Vorschau: ${esc(t)}"></div>
-    <p class="muted small">Originalgröße des Displays: 528 × 792 Pixel, 4 Graustufen.</p>`, { label: `Vorschau ${t}`, cls: 'modal-eink-zoom' });
+  const m = openModal(`<h2>${esc(t)}</h2><div class="eink-zoom"><img src="${src}" width="528" height="792" alt="Vorschau: ${esc(t)}"></div>
+    <div class="ek-zoom-f"><p class="muted small">Originalgröße des Displays: 528 × 792 Pixel, 4 Graustufen.</p>${fsBtn(id)}</div>`, { label: `Vorschau ${t}`, cls: 'modal-eink-zoom' });
+  m.el.addEventListener('click', (e) => { const b = e.target.closest('[data-ek="fs"]'); if (b) openFs(b.dataset.id); });
 }
 
 /** Reiter wechseln; focus = Fokus auf den Reiter (Tastatur) bzw. an den Anfang des Inhalts */
@@ -506,6 +519,7 @@ async function onClick(e) {
   if (k === 'log') { await deviceLog(); return; }
   if (k === 'logcopy') { const t = $('.eink-log', root)?.textContent ?? ''; try { await navigator.clipboard.writeText(t); toast('Gerätemeldungen kopiert', 'ok'); } catch { toast('Kopieren nicht möglich – Text markieren und kopieren', 'err'); } return; }
   if (k === 'zoom') { zoom(id); return; }
+  if (k === 'fs') { openFs(id); return; }
   if (k === 'help') { closeAllModals(); openBook('infomonitor'); return; }
   if (await onDevDiagClick(b, load)) return;
   if (k === 'up' || k === 'down') {
