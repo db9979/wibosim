@@ -17,6 +17,7 @@ import { updateAnalysts } from '../fundamentals.js';
 import { upgradeRevenue } from '../margins.js';
 import { Corporate } from '../corporate.js';
 import { NewsBudget } from '../newsbudget.js';
+import { WiboNews, migrateGame as migrateWiboNews } from '../wibonews.js';
 import { Government } from '../government.js';
 import { SCENARIOS } from '../scenarios.js';
 import { Ipo } from '../ipo.js';
@@ -191,6 +192,7 @@ export function load(g) {
   g.after = new AfterHours(g, meta.after);
   g.analyses = new Analyses(g, meta.analyses);
   g.causes = new Causes(g, meta.causes);
+  g.wibo = new WiboNews(g, meta.wibo);   // Wiborien-Fassung echter Meldungen; Originale nur im Server (wibonews.js)
   g.diag = new DiagLog(g);   // Diagnose-Mitschrift (diaglog.js): eigene Meta-Einträge diag, diagNews, diagHist
   g.pop = new Population(g, meta.pop);
   g.press = new Press(g, meta.press);   // Firmenmeldungen und Börsenzeitung (press.js)
@@ -290,6 +292,8 @@ export function load(g) {
   try { repairSeasonIndexStart(g); } catch (e) { console.warn('[rückblick] Reparatur', e.message); }
   try { repairTaxPots(g); } catch (e) { console.warn('[steuer] Reparatur', e.message); }
   try { repairWeekRecaps(g); } catch (e) { console.warn('[wochenrückblick] Reparatur', e.message); }   // nach dem Saisonstart-Index
+  // ältere Stände: echte Meldungen mit Originalschlagzeile auf die Wiborien-Fassung umschreiben oder ausblenden (wibonews.js)
+  try { migrateWiboNews(g); } catch (e) { console.warn('[wibo-meldungen] Umstellung', e.message); }
   g.prog.refresh();
 }
 
@@ -364,7 +368,7 @@ export function metaSnapshot(g, { split = false } = {}) {
     econ: { cbExpect: g.econ.cbExpect, cbAt: g.econ.cbAt, lastDecision: g.econ.lastDecision, cascades: g.econ.cascades },
     assets: { foreignRate: g.assets.foreignRate }, corp: g.corp.snapshot(), credit: g.credit.snapshot(), gov: g.gov.snapshot(),
     pol: g.pol.snapshot(), bat: g.bat.snapshot(), prog: g.prog.snapshot(),
-    clubs: g.clubs.snapshot(), tour: g.tour.snapshot(), evt: g.evt.snapshot(), rivals: g.rivals.snapshot(), ipo: g.ipo.snapshot(), firm: g.firm.snapshot(), delist: g.delist.snapshot(), splits: g.splits.snapshot(), chronicle: g.chronicle.snapshot(), spinoff: g.spinoff.snapshot(), merger: g.merger.snapshot(), npcProd: g.npcProd.snapshot(), npcRss: g.npcRss.snapshot(), marks: g.marks.snapshot(), agm: g.agm.snapshot(), review: g.review.snapshot(), predict: g.predict.snapshot(), after: g.after.snapshot(), analyses: g.analyses.snapshot(), causes: g.causes.snapshot(), pop: g.pop.snapshot(), energy: g.energy.snapshot(), press: g.press.snapshot(), firmPress: g.firmPress.snapshot(), watchAlerts: g.watchAlerts.snapshot(), mktai: g.mktai.snapshot(),
+    clubs: g.clubs.snapshot(), tour: g.tour.snapshot(), evt: g.evt.snapshot(), rivals: g.rivals.snapshot(), ipo: g.ipo.snapshot(), firm: g.firm.snapshot(), delist: g.delist.snapshot(), splits: g.splits.snapshot(), chronicle: g.chronicle.snapshot(), spinoff: g.spinoff.snapshot(), merger: g.merger.snapshot(), npcProd: g.npcProd.snapshot(), npcRss: g.npcRss.snapshot(), marks: g.marks.snapshot(), agm: g.agm.snapshot(), review: g.review.snapshot(), predict: g.predict.snapshot(), after: g.after.snapshot(), analyses: g.analyses.snapshot(), causes: g.causes.snapshot(), wibo: g.wibo?.snapshot(), pop: g.pop.snapshot(), energy: g.energy.snapshot(), press: g.press.snapshot(), firmPress: g.firmPress.snapshot(), watchAlerts: g.watchAlerts.snapshot(), mktai: g.mktai.snapshot(),
     ex: { nextCondId: g.ex.nextCondId, marketHaltLevel: g.ex.marketHaltLevel }, derivs: g.derivs.snapshot(), indices: g.indices.snapshot(),
     career: g.career?.snapshot() ?? null,   // Jahresmeister, Saisonende-Hinweis (career.js)
     exp: g.exp.snapshot(),   // Leserbriefe (letters.js)

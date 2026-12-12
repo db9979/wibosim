@@ -106,7 +106,7 @@ test('Börsennachrichten: nur börsenrelevant, eigene Werte zuerst, dann Wirkung
   assert.ok(!d.items.some((x) => /Redaktion|Uralte|ohne Wirkung/.test(x.title)), 'Redaktion, Altes und echte Meldungen ohne Wirkung fallen weg');
   const real = d.items.find((x) => /Echte Meldung aus/.test(x.title));
   assert.ok(real, 'echte Meldung mit Wirkung erscheint');
-  assert.equal(real.tag, 'USA');
+  assert.equal(real.tag, 'Übersee');   // Regionen ohne echte Länder (wibonews.js)
   assert.match(real.effect, /Weltkonjunktur besser/);
   assert.match(real.effect, /Wirkung auf Wiborien 35 %/);
   assert.ok(d.pos >= 2 && d.neg >= 1);

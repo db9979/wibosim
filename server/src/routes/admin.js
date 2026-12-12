@@ -11,6 +11,7 @@ import { SECTORS } from '../world.js';
 import { scenarioList } from '../scenarios.js';
 import { checkFeeds } from '../news.js';
 import { analyze as analyzeNews, REGIONS } from '../newsanalysis.js';
+import { wiboFor } from '../wibonews.js';
 import { cleanFeedRegions } from '../feeds.js';
 import { listModels } from '../llmmodels.js';
 import { expAdminRoutes } from '../experience.js';
@@ -60,8 +61,14 @@ export function installAdmin(app, ctx) {
     const a = news.llm ?? news.makeLlm();
     const t0 = Date.now();
     const model = a ? await a.analyze(title, desc, { source }) : null;
-    return { rules: analyzeNews(title, desc, { source }), llm: model, llmMs: a ? Date.now() - t0 : null, llmError: a && !model ? a.stats.lastError : null, status: news.status() };
+    const rules = analyzeNews(title, desc, { source });
+    // Wiborien-Fassung nach Regeln (wibonews.js): übertragen, Lagemeldung oder unsichtbar
+    const w = wiboFor(title, rules);
+    return { rules, llm: model, llmMs: a ? Date.now() - t0 : null, llmError: a && !model ? a.stats.lastError : null, status: news.status(),
+      wibo: { kind: w.kind, why: w.why, title: w.title ?? null, source: w.source ?? null } };
   }));
+  // Echte Meldungen: Original und Wiborien-Fassung nebeneinander (nur Admin; Spieler sehen nur die Fassung)
+  app.get('/api/admin/wibonews', admin, wrap(() => game.wibo?.adminView(150) ?? { stats: {}, items: [] }));
   // Modelle des Sprachmodell-Servers zur Auswahl im Admin-Menü; Endpunkt/Schlüssel aus dem Formular (noch ungespeichert) oder gespeichert
   app.get('/api/admin/llm/status', admin, wrap(async () => game.llm.status()));
   app.post('/api/admin/llm/reset', admin, wrap(async (req) => { game.llm.resetBreaker(); store.audit(req.player.name, 'llmReset', {}); return game.llm.status(); }));

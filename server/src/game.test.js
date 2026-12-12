@@ -546,8 +546,9 @@ test('Nachrichten: Themen wirken auf Öl, Gold, Anleihen; Folgemeldungen schwäc
   const fair = (s) => g.stocks.get(s).fair;
   const add = (id, title) => {
     const a = analyze(title);
-    g.addNews({ id, title, source: 'Test', real: true, sentiment: a.sentiment, sectors: a.sectors, ts: Date.now(), analysis: a });
-    return g.news[0];
+    const n = { id, title, source: 'Test', real: true, sentiment: a.sentiment, sectors: a.sectors, ts: Date.now(), analysis: a };
+    g.addNews(n);
+    return n;   // Folgemeldungen und Meldungen ohne Wirkung bleiben unsichtbar (wibonews.js) – Wirkung steht am Objekt
   };
   const o0 = fair('OEL'), b0 = fair('WIB10');
   const n1 = add('t1', 'Ölpreis steigt drastisch nach Förderkürzung');

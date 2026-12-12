@@ -12,6 +12,7 @@ import { OrderBook } from './orderbook.js';
 import { COMPANIES, SECTORS, INDEX_SYMBOLS } from './world.js';
 import { TOPICS, REGIONS, fingerprint, similarity, einordnung } from './newsanalysis.js';
 import { echoFactor } from './newsbudget.js';
+import { wiboId, applyWibo, STILL_LABEL } from './wibonews.js';
 import { styleFor } from './kistyle.js';
 import { ARCHETYPES } from './bots.js';
 import { equityOf, marginInfo } from './accounts.js';
@@ -466,7 +467,9 @@ export class Game {
 
   // ================================================================ Nachrichten & Ereignisse
   addNews(n, applyImpact = true) {
-    if (this.news.some((x) => x.id === n.id)) return;
+    // echte Meldungen: eigene Kennung ohne Link und Schlagzeile (wibonews.js) – das Original bleibt im Server
+    if (n.real) n.id = wiboId(n.id ?? n.title);
+    if (this.news.some((x) => x.id === n.id) || (n.real && this.wibo?.knows(n.id))) return;
     n.title = cleanText(n.title, 300);
     n.source = cleanText(n.source, 80);
     n.url = safeUrl(n.url);
@@ -483,7 +486,8 @@ export class Game {
       } else {
         const fp = fingerprint(n.title);
         const since = Date.now() - 12 * 3_600_000;
-        const first = this.news.findLast((x) => x.real && x.ts >= since && similarity(fp, fingerprint(x.title)) >= 0.45);
+        const origOf = (x) => (x.wibo ? this.wibo?.log.find((l) => l.id === x.id)?.title ?? x.title : x.title);
+        const first = this.news.findLast((x) => x.real && x.ts >= since && similarity(fp, fingerprint(origOf(x))) >= 0.45);
         if (first) n.analysis.followUp = true;
         storyId = first ? first.id : n.id;
       }
@@ -496,9 +500,14 @@ export class Game {
     // Wirkungsbudget: je Thema, Branche und Börsenstimmung sättigt die Wirkung über 6 h (mehr Quellen ≠ mehr Ausschläge)
     if (applyImpact && n.real && this.cfg.newsBudget && (n.sentiment || topical)) n.analysis.damp = this.#newsDamp(n);
     const record = n.real && !n.analysis.followUp ? {} : null;
+    // Wiborien-Fassung (wibonews.js): übertragen, als Lagemeldung verallgemeinert oder unsichtbar („still“)
+    const raw = n.real ? { title: n.title, source: n.source, url: n.url } : null;
+    const wb = raw && this.wibo ? this.wibo.convert(n, { followUp: !!n.analysis.followUp }) : null;
+    delete n.wiboDraft;
     if (applyImpact && (n.sentiment || topical)) {
       const opts = { record, cap: n.real && n.analysis.followUp ? orig?.impacts ?? {} : null, reframed: !!n.analysis.reframed };
-      n.affected = this.causes.with(`Nachricht: ${n.title}`, () => this.econ.newsImpact(n, opts));
+      const cause = wb ? (wb.kind === 'still' ? STILL_LABEL : wb.title) : n.title;
+      n.affected = this.causes.with(`Nachricht: ${cause}`, () => this.econ.newsImpact(n, opts));
       if (opts.cap) n.affected = n.affected.filter((sym) => orig?.affected?.includes(sym));
     }
     if (record && storyId) {
@@ -510,6 +519,20 @@ export class Game {
     }
     // Einordnungssatz: nur eine Branche nennen, deren Werte die Meldung tatsächlich bewegt hat
     if (n.analysis.lead && n.analysis.by === 'regeln') this.#leadSentence(n);
+    if (wb) {
+      // Original nur für die Auswertung im Server (Firmenmeldungen, Börsengänge, Diagnose) und das Admin-Protokoll
+      this.wibo.note(n.id, raw, wb, n.ts ?? Date.now());
+      const rawView = { ...n, title: raw.title, source: raw.source, url: raw.url };
+      try { this.npcRss?.onNews(rawView); } catch (e) { console.warn('[firmenmeldung]', e.message); }   // echte Firmenmeldung → fiktive Firma (npcrss.js)
+      if (wb.kind === 'still') {
+        this.metaDirty = true;
+        this.ipo?.onNews(rawView, null);   // Börsengang nach echtem Vorbild auch ohne eigene Meldung (ohne Schlagzeile)
+        try { this.diag?.onNews({ ...n, title: STILL_LABEL, source: raw.source }); } catch (e) { console.warn('[diagnose]', e.message); }
+        return;
+      }
+      applyWibo(n, wb, raw);
+      this.ipo?.onNews(rawView, n.title);
+    }
     if (n.real) this.pol.noteNews(n.title);
     try { this.firmPress?.onNews?.(n); } catch (e) { console.warn('[firmenpresse]', e.message); }   // Verweis auf die Mitteilung der Firma (firmpress.js)
     this.news.unshift(n);
@@ -517,10 +540,12 @@ export class Game {
     this.metaDirty = true;
     this.broadcast({ type: 'news', news: n });
     this.rivals.onNews(n);
-    this.ipo?.onNews(n);
-    try { this.npcRss?.onNews(n); } catch (e) { console.warn('[firmenmeldung]', e.message); }   // echte Firmenmeldung → fiktive Firma (npcrss.js)
+    if (!wb) {
+      this.ipo?.onNews(n);
+      try { this.npcRss?.onNews(n); } catch (e) { console.warn('[firmenmeldung]', e.message); }   // echte Firmenmeldung → fiktive Firma (npcrss.js)
+    }
     try { this.press?.onNews(n); } catch (e) { console.warn('[presse]', e.message); }
-    try { this.diag?.onNews(n); } catch (e) { console.warn('[diagnose]', e.message); }   // Nachrichtenwirkung (diaglog.js)
+    try { this.diag?.onNews(raw ? { ...n, source: raw.source } : n); } catch (e) { console.warn('[diagnose]', e.message); }   // Nachrichtenwirkung (diaglog.js)
     try { noteNews(this, n); } catch (e) { console.warn('[infomonitor]', e.message); }   // Ad-hoc eigener Werte → Infomonitor (eink/notes.js)
   }
 

@@ -288,7 +288,7 @@ export const TOOLS = [
   },
   {
     name: 'get_news', title: 'Nachrichten',
-    description: 'Neueste Meldungen (echte Nachrichten und Spielereignisse) mit Stimmung und betroffenen Branchen bzw. Wertpapieren, optional nur zu einem Symbol.',
+    description: 'Neueste Meldungen (auf Wiborien übertragenes Weltgeschehen und Spielereignisse) mit Stimmung und betroffenen Branchen bzw. Wertpapieren, optional nur zu einem Symbol.',
     inputSchema: obj({ symbol: { ...S.symbol, description: 'Nur Meldungen zu diesem Wertpapier (optional)' }, limit: S.limitN(10, 30) }),
     annotations: RO,
     run({ game }, a) {

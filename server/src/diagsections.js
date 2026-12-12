@@ -243,6 +243,19 @@ registerDiagnose('produkte', (c) => {
   };
 }, { label: 'Produkte & Forschung der Computerfirmen, Firmenmeldungen aus echten Nachrichten', covers: ['meta:npcProd', 'modul:npcProd', 'meta:npcRss', 'modul:npcRss'] });
 
+// ================================================================ Wiborien-Fassung echter Meldungen (wibonews.js)
+registerDiagnose('wibomeldungen', (c) => {
+  const g = c.g;
+  const v = safe(() => g.wibo.adminView(60), null);
+  return {
+    an: { sprachmodell: g.cfg.wiboNewsLlm !== false, jeStunde: g.cfg.wiboNewsPerHour ?? null },
+    zaehler: v?.stats ?? null, sichtbarProzent: v?.share ?? null,
+    // ohne Originalschlagzeile (fremder Text): Behandlung, Grund, Region, Herkunft der Fassung
+    letzte: (v?.items ?? []).map((x) => ({ zeit: x.ts, art: x.kind, grund: x.why, region: x.region, von: x.by, fassung: x.wibo })),
+    verworfen: v?.reject ? { zeit: v.reject.ts, grund: v.reject.why } : null,
+  };
+}, { label: 'Echte Meldungen: Wiborien-Fassung (übertragen, Lagemeldung, unsichtbar)', covers: ['meta:wibo', 'modul:wibo'] });
+
 // ================================================================ Analystenreaktion, Lesehilfe, Watchlist-Alarme (docs/BALANCING.md §47)
 registerDiagnose('watchAlarme', (c) => {
   const g = c.g;
