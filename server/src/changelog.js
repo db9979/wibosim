@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.135.0', date: '2026-12-12', title: 'Stufen und Karriere aufgeräumt', items: [
+    { type: 'besser', text: 'Stufen: Oben steht die nächste Freischaltung, darunter die Leiter als kompakte, aufklappbare Zeilen um deine aktuelle Stufe – alle zehn Stufen gibt es mit „Alle anzeigen“.' },
+    { type: 'besser', text: 'Karriere: Kennzahlen im Kopf, Hinweis auf die offene Saisonthese, das Archiv als Zeilen mit aufklappbaren Einzelheiten statt breiter Tabelle; Saisonwechsel, Rahmen & Titel und Regeln zum Aufklappen. Auch im Spielerprofil erscheint das Archiv ohne Querscrollen.' },
+    { type: 'besser', text: 'Battles: Der Spielbericht steht als kleiner Knopf direkt in der Zeile, jede Partie passt am Desktop in eine Zeile. Solange im Saisonfinale noch niemand gewertet ist, steht dort „Noch keine Wertung – zählt ab 3 Trades“ statt einer langen Tabelle.' },
+    { type: 'besser', text: 'Meine Firma: Unten zeigt die Übersicht eine Reihe mit den sechs wichtigsten Bereichen (Handlungsbedarf zuerst), die übrigen stehen unter „Weitere Bereiche“.' },
+  ] },
   { version: '0.134.0', date: '2026-12-11', title: 'Battles, Clans, Meine Firma und weitere Seiten aufgeräumt', items: [
     { type: 'besser', text: 'Battles: oben Battle-Elo, laufendes Battle, Einladungen und Turniere mit einem „Als Nächstes“. Das laufende Battle steht mit Live-Verlauf und Depot in einer Karte, Einladungen (erhalten und gesendet) in einer; Verlauf, Live-Liste und Finale-Rangliste sind gekürzt, beendete Turniere und Regeln zum Aufklappen.' },
     { type: 'besser', text: 'Clans & Fonds: Kennzahlen-Kopf mit nächstem Schritt, links Clan und Pinnwand, rechts der Fonds. Anleger, Mandat und Aufsicht, Regeln, Chronik und Mitgliedschaft klappst du bei Bedarf auf; lange Listen sind gekürzt.' },

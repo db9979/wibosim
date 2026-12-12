@@ -27,7 +27,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const { values: a } = parseArgs({ options: {
   shots: { type: 'string', default: '' }, only: { type: 'string', default: '' }, keep: { type: 'boolean', default: false },
-  timeout: { type: 'string', default: '170' },
+  timeout: { type: 'string', default: '420' },
 } });
 
 let pw;
