@@ -74,7 +74,7 @@ test('Clan-Pinnwand: nur Mitglieder lesen und schreiben, Versand nur an Mitglied
   assert.equal(g.social.comments(target, b).length, 1);
 });
 
-test('Fonds: Einzahlen zum NAV, Handel durch den Manager, Rückgabe nur bis zur freien Liquidität, Depotwert ohne Doppelzählung', async () => {
+test('Fonds: Einzahlen zum NAV, Handel durch den Manager, Rückgabe nur bis zur freien Liquidität, Depotwert ohne Doppelzählung', async (t) => {
   const ctx = setup();
   const { g } = ctx;
   const m = await player(g, 'Managerin'), inv = await player(g, 'Anlegerin');
@@ -99,6 +99,9 @@ test('Fonds: Einzahlen zum NAV, Handel durch den Manager, Rückgabe nur bis zur 
   assert.throws(() => g.placeOrder(inv, { symbol: 'NVLT', side: 'buy', type: 'market', qty: 1, account: 'fund' }), /keinen Clan-Fonds/);
   const px = g.stocks.get('NVLT').last;
   const qty = Math.floor((38_500 / px));
+  // große Orders ohne Abstimmung (die Freigabe durch die Anleger prüft clanvotes.test.js)
+  settings.game.fundVoteTradePct = 0;
+  t.after(() => { settings.game.fundVoteTradePct = 20; });
   g.placeOrder(m, { symbol: 'NVLT', side: 'buy', type: 'market', qty, account: 'fund' });
   assert.ok(acc.positions.NVLT?.qty > 0, 'Kauf im Fonds');
   assert.equal(m.positions.NVLT, undefined, 'Hauptdepot des Managers unberührt');

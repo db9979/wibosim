@@ -16,6 +16,15 @@
 //  – Vorlaufhandel: Handelt ein Manager im eigenen Depot denselben Wert in dieselbe Richtung und gibt kurz danach
 //    (fundFrontMin Handelsminuten) eine Fondsorder auf, wird das gemeldet, der Clan erfährt es, und seine Erfolgsgebühr
 //    (als Clanleitung auch die laufende Verwaltungsgebühr) entfällt für diese Saison.
+//
+// Abstimmungen im Clan-Fonds (docs/BALANCING.md Abschnitt 55): Anleger stimmen nach Anteilen ab (Stand beim Start, höchstens
+// die aktuell gehaltenen). Arten: Mandat ändern (Clanleitung schlägt vor), große Order (ein Manager schlägt einen Kauf oder
+// Verkauf bis X % des Fondsvermögens vor; angenommen wird sie zum Marktpreis aufgegeben) und Misstrauensvotum (Anleger
+// mit Mindestanteil schlägt ein Mitglied als neue Clanleitung und Fondsmanager vor). Gebühren sind Spieleinstellungen,
+// keine Fondsregel – darüber wird nicht abgestimmt. Quorum fundVoteQuorum, einfache Mehrheit der abgegebenen Stimmen,
+// Laufzeit fundVoteHours Spielstunden oder bis das Ergebnis feststeht, je Art eine offene Abstimmung, danach Wartezeit.
+// Fondsorders über fundVoteTradePct % des Fondsvermögens lehnt die Börse ohne angenommene Abstimmung ab, sobald andere
+// Anleger Anteile halten; mit weiteren Anlegern ändert sich auch das Mandat nur per Abstimmung.
 import { cleanText, fmt, r2, uid } from './util.js';
 
 export const NAV0 = 100;                       // Anteilswert beim Auflegen
@@ -58,6 +67,15 @@ const INVITE_MS = 7 * 86_400_000;
 const EPS = 1e-9;
 const r4 = (x) => Math.round(x * 1e4) / 1e4;
 const sumUnits = (acc) => r4(Object.values(acc.units ?? {}).reduce((a, u) => a + u, 0));
+/** Arten der Abstimmung im Clan-Fonds */
+export const VOTE_TYPES = {
+  mandate: { label: 'Mandat ändern', who: 'Clanleitung' },
+  trade: { label: 'Große Order', who: 'Fondsmanager' },
+  manager: { label: 'Misstrauensvotum', who: 'Anleger mit Mindestanteil' },
+};
+const VOTES_KEEP = 12;   // beendete Abstimmungen je Clan
+/** Prozent ohne überflüssige Nachkommastellen: 10 statt 10,00 */
+const pc = (x) => fmt(x).replace(/,00$/, '');
 
 export class Clubs {
   constructor(g, saved) {
@@ -276,11 +294,17 @@ export class Clubs {
     const c = this.#founderOnly(p);
     if (!MANDATES[kind]) throw new Error('Mandat wählen: frei, Dividende, Wachstum oder Absicherung');
     if ((c.mandate?.kind ?? 'frei') === kind) return c;
-    c.mandate = { kind, since: Date.now(), by: p.id };
+    const acc = this.fundAcc(c);
+    if (acc && this.#othersHold(acc, p.id)) throw new Error('Andere Anleger halten Anteile: Das Mandat ändert sich nur per Abstimmung. Starte sie im Clan-Fonds unter „Abstimmungen“.');
+    this.#applyMandate(c, kind, p.id, `${p.name} hat das Mandat des Clan-Fonds geändert.`);
+    return c;
+  }
+
+  #applyMandate(c, kind, by, why) {
+    c.mandate = { kind, since: Date.now(), by };
     this.#dirty();
     this.#log(c, `Mandat jetzt „${MANDATES[kind].label}“`);
-    this.#notifyMembers(c, { title: `Fondsmandat: ${MANDATES[kind].label}`, text: `${p.name} hat das Mandat des Clan-Fonds geändert. ${MANDATES[kind].desc} Bestehende Positionen bleiben, neue Käufe werden geprüft.` }, p.id);
-    return c;
+    this.#notifyMembers(c, { title: `Fondsmandat: ${MANDATES[kind].label}`, text: `${why} ${MANDATES[kind].desc} Bestehende Positionen bleiben, neue Käufe werden geprüft.` }, by);
   }
 
   /** Zugriff setzen (nur Clanleitung): 'leitung' oder 'manager' mit Namen der Manager (Mitglieder) */
@@ -344,6 +368,18 @@ export class Clubs {
       if (kind !== 'frei' && eq > 0 && maxPct < 1 && after > maxPct * eq + 1e-6) {
         const n = Math.max(0, Math.floor((maxPct * eq) / Math.max(1e-9, px > 0 ? px : s.last)) - held);
         throw new Error(`Mandat: höchstens ${fmt(maxPct * 100)} % des Fondsvermögens in einem Wert (${fmt(maxPct * eq)} €). ${n > 0 ? `Möglich sind noch ${n} Stück.` : 'Die Position ist schon so groß.'}`);
+      }
+    }
+    // Große Order: über fundVoteTradePct % des Fondsvermögens nur mit angenommener Abstimmung (die führt sie selbst aus)
+    const lim = this.#voteCfg().tradePct / 100;
+    const ap = this.#approved;
+    if (lim > 0 && !(ap && ap.acc === acc.id && ap.symbol === s.symbol && ap.side === side && qty <= ap.qty) && this.#othersHold(acc, p.id)) {
+      const fundEq = Math.max(0, g.equity(acc));
+      const unit = px > 0 ? px : s.last;
+      const value = qty * unit;
+      if (fundEq > 0 && value > lim * fundEq + 1e-6) {
+        const n = Math.floor((lim * fundEq) / Math.max(1e-9, unit));
+        throw new Error(`Große Fondsorder: ${fmt(value)} € sind ${fmt((value / fundEq) * 100)} % des Fondsvermögens. Über ${pc(lim * 100)} % (${fmt(lim * fundEq)} €) entscheiden die Anleger – starte im Clan-Fonds eine Abstimmung „Große Order“${n > 0 ? ` oder ordere höchstens ${n} Stück` : ''}.`);
       }
     }
     return c;
@@ -416,6 +452,255 @@ export class Clubs {
     }
     g.markDirty(acc);
     return pf;
+  }
+
+  // ================================================================ Abstimmungen im Clan-Fonds
+  /** Freigabe für die Order einer angenommenen Abstimmung (nur während #execTrade gesetzt) */
+  #approved = null;
+
+  #voteCfg() {
+    const c = this.cfg;
+    const n = (x, d) => (Number.isFinite(Number(x)) ? Number(x) : d);
+    return {
+      tradePct: Math.max(0, n(c.fundVoteTradePct, 20)),
+      quorum: Math.min(1, Math.max(0.01, n(c.fundVoteQuorum, 50) / 100)),
+      hours: Math.max(1, n(c.fundVoteHours, 24)),
+      coolH: Math.max(0, n(c.fundVoteCooldownH, 12)),
+      minStake: Math.max(0, n(c.fundVoteMinStakePct, 10)),
+    };
+  }
+  /** eine Spielstunde in ms (Zeitraffer: ein Vierundzwanzigstel des Handelstags) */
+  #hourMs() { return (this.g.clock.turbo ? Number(this.cfg.dayMs) || 86_400_000 : 86_400_000) / 24; }
+  /** halten andere als pid Anteile am Fonds? */
+  #othersHold(acc, pid) { return Object.entries(acc?.units ?? {}).some(([k, u]) => k !== pid && u > EPS); }
+  #openVotes(c) { return (c.votes ?? []).filter((v) => v.status === 'open'); }
+
+  /** Warum pid jetzt keine Abstimmung dieser Art starten kann (null = möglich; ohne Prüfung der Antragsdaten) */
+  #voteBlock(c, acc, pid, type) {
+    if (!acc) return 'Dein Clan hat keinen Fonds';
+    if (!VOTE_TYPES[type]) return 'Unbekannte Art der Abstimmung';
+    if (!(acc.totalUnits > EPS)) return 'Noch keine Anteile im Umlauf – ohne Anleger keine Abstimmung';
+    if (type === 'mandate' && c.founder !== pid) return 'Eine Mandatsänderung schlägt die Clanleitung vor';
+    if (type === 'trade' && !this.canManage(c, pid)) return 'Eine große Order schlagen nur die Fondsmanager vor';
+    if (type === 'manager') {
+      const vc = this.#voteCfg();
+      const share = (acc.units?.[pid] ?? 0) / acc.totalUnits;
+      if (!(share > EPS) || share * 100 < vc.minStake - 1e-9) return `Für ein Misstrauensvotum brauchst du mindestens ${pc(vc.minStake)} % der Fondsanteile (du hältst ${pc(share * 100)} %)`;
+      if (!c.members.some((m) => m.id !== c.founder)) return 'Kein anderes Mitglied, das den Fonds übernehmen könnte';
+    }
+    if (this.#openVotes(c).some((v) => v.type === type)) return `Zu „${VOTE_TYPES[type].label}“ läuft schon eine Abstimmung`;
+    const last = c.voteCool?.[type];
+    const wait = last ? last + this.#voteCfg().coolH * this.#hourMs() - this.g.clock.now() : 0;
+    if (wait > 0) return `„${VOTE_TYPES[type].label}“ kann erst in ${Math.ceil(wait / this.#hourMs())} Spielstunden wieder abgestimmt werden`;
+    return null;
+  }
+
+  /**
+   * Abstimmung starten. o: { type, mandate? | symbol?, side?, pct? | candidate? }. Stimmberechtigt sind alle, die jetzt
+   * Anteile halten (auch frühere Mitglieder), gewichtet nach Anteilen.
+   */
+  proposeVote(p, clanId, o = {}) {
+    const g = this.g;
+    const c = (clanId ? this.get(clanId) : null) ?? this.clubOf(p.id);
+    if (!c) throw new Error('Du bist in keinem Clan');
+    const acc = this.fundAcc(c);
+    if (!c.members.some((m) => m.id === p.id) && !(acc?.units?.[p.id] > EPS)) throw new Error('Nur Mitglieder und Anleger des Fonds');
+    const type = String(o.type ?? '');
+    const block = this.#voteBlock(c, acc, p.id, type);
+    if (block) throw new Error(block);
+    const params = {};
+    let question;
+    if (type === 'mandate') {
+      const kind = String(o.mandate ?? '');
+      if (!MANDATES[kind]) throw new Error('Mandat wählen: frei, Dividende, Wachstum oder Absicherung');
+      const cur = c.mandate?.kind ?? 'frei';
+      if (kind === cur) throw new Error(`Das Mandat ist schon „${MANDATES[kind].label}“`);
+      params.mandate = kind;
+      question = `Mandat von „${MANDATES[cur].label}“ auf „${MANDATES[kind].label}“ ändern?`;
+    } else if (type === 'trade') {
+      const s = g.stocks.get(String(o.symbol ?? '').trim().toUpperCase());
+      if (!s) throw new Error('Unbekanntes Wertpapier');
+      if (s.delisted) throw new Error(`${s.symbol} wird nicht mehr gehandelt`);
+      const side = o.side === 'sell' ? 'sell' : o.side === 'buy' ? 'buy' : null;
+      if (!side) throw new Error('Kaufen oder Verkaufen wählen');
+      const pct = Math.round(Number(o.pct) * 10) / 10;
+      if (!(pct >= 1 && pct <= 100)) throw new Error('Anteil am Fondsvermögen: 1 bis 100 %');
+      if (side === 'buy') { const why = mandateReject(c.mandate?.kind ?? 'frei', s); if (why) throw new Error(why); }
+      if (side === 'sell' && !((acc.positions?.[s.symbol]?.qty ?? 0) > 0)) throw new Error(`Der Fonds hält keine ${s.symbol}`);
+      Object.assign(params, { symbol: s.symbol, side, pct });
+      const eq = Math.max(0, g.equity(acc));
+      question = `${side === 'buy' ? 'Kaufen' : 'Verkaufen'}: ${s.symbol} für bis zu ${pc(pct)} % des Fondsvermögens (jetzt etwa ${fmt(eq * pct / 100)} €) zum Marktpreis?`;
+    } else {
+      const cand = this.g.byName(cleanText(o.candidate, 24));
+      if (!cand || !c.members.some((m) => m.id === cand.id)) throw new Error('Kandidat muss Mitglied des Clans sein');
+      if (cand.id === c.founder) throw new Error(`${cand.name} führt den Fonds bereits`);
+      params.candidate = cand.id;
+      params.candidateName = cand.name;
+      question = `${cand.name} statt ${this.#name(c.founder)} als Clanleitung und Fondsmanager?`;
+    }
+    const weights = Object.fromEntries(Object.entries(acc.units).filter(([pid, u]) => u > EPS && g.players.has(pid)));
+    const total = r4(Object.values(weights).reduce((a, u) => a + u, 0));
+    if (!(total > EPS)) throw new Error('Noch keine Anteile im Umlauf – ohne Anleger keine Abstimmung');
+    const vc = this.#voteCfg();
+    const now = g.clock.now();
+    const v = { id: uid(4), type, params, question, by: p.id, byName: p.name, createdAt: now, endsAt: now + vc.hours * this.#hourMs(), quorum: vc.quorum, weights, total, ballots: {}, status: 'open' };
+    c.votes = [v, ...(c.votes ?? [])];
+    this.#dirty();
+    this.#log(c, `Abstimmung gestartet (${p.name}): ${question}`);
+    g.log('clan', `Clan-Fonds „${c.name}“: Abstimmung „${VOTE_TYPES[type].label}“ gestartet – ${question}`);
+    for (const pid of Object.keys(weights)) {
+      if (pid === p.id) continue;
+      this.g.notify(pid, { kind: 'fund', title: `Abstimmung im Clan-Fonds „${c.name}“`, text: `${p.name} fragt: ${question} Du stimmst mit ${pc((weights[pid] / total) * 100)} % der Anteile ab – Quorum ${pc(vc.quorum * 100)} %, Laufzeit ${pc(vc.hours)} Spielstunden.`, action: { tab: 'clans' } });
+    }
+    return v;
+  }
+
+  /** Stimme abgeben oder ändern (bis das Ergebnis feststeht): choice 'yes' | 'no' */
+  castVote(p, clanId, voteId, choice) {
+    const c = (clanId ? this.get(clanId) : null) ?? this.clubOf(p.id);
+    const v = c ? this.#openVotes(c).find((x) => x.id === String(voteId ?? '')) : null;
+    if (!v) throw new Error('Abstimmung nicht gefunden oder schon beendet');
+    if (!(v.weights[p.id] > EPS)) throw new Error('Abstimmen dürfen nur Anleger, die beim Start Anteile hielten');
+    if (choice !== 'yes' && choice !== 'no') throw new Error('Ja oder Nein wählen');
+    if (!(this.#eff(c, v, p.id) > EPS)) throw new Error('Du hältst keine Anteile mehr – deine Stimme zählt nicht');
+    v.ballots[p.id] = choice;
+    this.#dirty();
+    this.#decide(c, v, false);
+    return v;
+  }
+
+  /** zählendes Gewicht: Anteile beim Start, höchstens die jetzt gehaltenen (wer zurückgibt, verliert Gewicht) */
+  #eff(c, v, pid) { return Math.min(v.weights[pid] ?? 0, this.fundAcc(c)?.units?.[pid] ?? 0); }
+
+  #tally(c, v) {
+    let yes = 0, no = 0, pend = 0;
+    for (const pid of Object.keys(v.weights)) {
+      const w = this.#eff(c, v, pid);
+      if (v.ballots[pid] === 'yes') yes += w; else if (v.ballots[pid] === 'no') no += w; else pend += w;
+    }
+    return { yes, no, pend, voted: yes + no };
+  }
+
+  /** Ergebnis feststellen: vorzeitig, sobald es sich nicht mehr ändern kann, sonst zum Ablauf */
+  #decide(c, v, expired) {
+    const t = this.#tally(c, v);
+    const q = v.quorum * v.total - 1e-9;
+    if (expired) {
+      if (t.voted < q) return this.#closeVote(c, v, 'abgelehnt', `Quorum verfehlt (${fmt((t.voted / v.total) * 100)} % der Anteile abgestimmt, nötig ${pc(v.quorum * 100)} %)`, t);
+      return t.yes > t.no + EPS ? this.#closeVote(c, v, 'angenommen', null, t) : this.#closeVote(c, v, 'abgelehnt', 'keine Mehrheit dafür', t);
+    }
+    if (t.voted >= q && t.yes > t.no + t.pend + EPS) return this.#closeVote(c, v, 'angenommen', null, t);
+    if (t.yes + t.pend <= t.no + EPS) return this.#closeVote(c, v, 'abgelehnt', 'Mehrheit dagegen', t);
+    if (t.voted + t.pend < q) return this.#closeVote(c, v, 'abgelehnt', 'Quorum nicht mehr erreichbar', t);
+    return null;
+  }
+
+  #closeVote(c, v, status, why, t = this.#tally(c, v)) {
+    const g = this.g;
+    v.status = status;
+    v.decidedAt = g.clock.now();
+    v.final = { yes: t.yes, no: t.no, voted: t.voted };
+    let result = why ?? '';
+    if (status === 'angenommen') {
+      try { result = this.#applyVote(c, v); } catch (e) { result = `nicht umgesetzt: ${e.message}`; v.failed = true; }
+    }
+    v.result = result;
+    (c.voteCool ??= {})[v.type] = v.decidedAt;
+    // beendete Abstimmungen begrenzen
+    let closed = 0;
+    c.votes = (c.votes ?? []).filter((x) => x.status === 'open' || ++closed <= VOTES_KEEP);
+    this.#dirty();
+    const head = `${status === 'angenommen' ? 'Angenommen' : status === 'abgelehnt' ? 'Abgelehnt' : 'Abgebrochen'}: ${v.question}`;
+    const share = (x) => `${pc((x / v.total) * 100)} %`;
+    const counts = status === 'abgebrochen' ? '' : ` Ja ${share(t.yes)}, Nein ${share(t.no)} der Anteile.`;
+    this.#log(c, `${head}${result ? ` – ${result}` : ''}`);
+    g.log('clan', `Clan-Fonds „${c.name}“: ${head}${result ? ` – ${result}` : ''}`);
+    for (const pid of Object.keys(v.weights)) {
+      if (!g.players.has(pid)) continue;
+      g.notify(pid, { kind: 'fund', title: `Abstimmung im Clan-Fonds „${c.name}“ ${status}`, text: `${v.question}${counts}${result ? ` ${result.charAt(0).toUpperCase()}${result.slice(1)}.` : ''}`, action: { tab: 'clans' } });
+    }
+    return v;
+  }
+
+  /** angenommenes Ergebnis umsetzen; liefert den Ergebnistext */
+  #applyVote(c, v) {
+    const g = this.g;
+    if (v.type === 'mandate') {
+      const kind = v.params.mandate;
+      if (!MANDATES[kind]) throw new Error('unbekanntes Mandat');
+      if ((c.mandate?.kind ?? 'frei') !== kind) this.#applyMandate(c, kind, null, 'Die Anleger haben per Abstimmung ein neues Mandat beschlossen.');
+      return `Mandat jetzt „${MANDATES[kind].label}“`;
+    }
+    if (v.type === 'manager') {
+      const pid = v.params.candidate;
+      const name = this.#name(pid);
+      if (!g.players.has(pid) || !c.members.some((m) => m.id === pid)) throw new Error(`${v.params.candidateName ?? name} ist kein Mitglied mehr`);
+      if (c.founder === pid) return `${name} führt den Fonds bereits`;
+      const old = c.founder;
+      c.founder = pid;
+      c.fundManagers = (c.fundManagers ?? []).filter((x) => x !== pid);
+      const acc = this.fundAcc(c);
+      if (acc) { g.ex.cancelAll(acc.id); acc.owner = pid; g.markDirty(acc); }
+      this.#dirty();
+      this.#notifyMembers(c, { title: `${name} führt jetzt den Clan und den Fonds`, text: `Misstrauensvotum angenommen: ${this.#name(old)} gibt Clanleitung und Fondsverwaltung ab. Offene Fondsorders wurden gestrichen.` });
+      return `${name} ist jetzt Clanleitung und Fondsmanager`;
+    }
+    return this.#execTrade(c, v);
+  }
+
+  /** große Order einer angenommenen Abstimmung zum Marktpreis aufgeben (über den normalen Orderweg, mit allen Prüfungen) */
+  #execTrade(c, v) {
+    const g = this.g;
+    const acc = this.fundAcc(c);
+    const s = g.stocks.get(v.params.symbol);
+    if (!acc || !s) throw new Error('Wertpapier oder Fonds nicht mehr vorhanden');
+    if (s.delisted) throw new Error(`${s.symbol} wird nicht mehr gehandelt`);
+    const pid = this.canManage(c, v.by) ? v.by : c.founder;
+    const p = g.players.get(pid);
+    if (!p) throw new Error('kein Fondsmanager');
+    const side = v.params.side;
+    const px = (side === 'buy' ? s.book.bestAsk() : s.book.bestBid()) ?? s.last;
+    if (!(px > 0)) throw new Error('kein Kurs');
+    const budget = (Math.max(0, g.equity(acc)) * v.params.pct) / 100;
+    let qty = Math.floor((side === 'buy' ? Math.min(budget, this.freeCash(acc) * 0.98) : budget) / px);
+    if (side === 'sell') qty = Math.min(qty, Math.max(0, Math.floor(acc.positions?.[s.symbol]?.qty ?? 0)));
+    if (!(qty >= 1)) throw new Error(side === 'buy' ? 'zu wenig freie Liquidität' : `der Fonds hält keine ${s.symbol} mehr`);
+    this.#approved = { acc: acc.id, symbol: s.symbol, side, qty };
+    try {
+      g.placeOrder(p, { symbol: s.symbol, side, type: 'market', qty, account: 'fund' });
+    } finally { this.#approved = null; }
+    return `Market-Order über ${qty} ${s.symbol} (${side === 'buy' ? 'Kauf' : 'Verkauf'}, etwa ${fmt(qty * px)} €) aufgegeben${g.ex.isContinuous(s) ? '' : ' – sie wartet auf die nächste Auktion'}`;
+  }
+
+  /** Ansicht einer Abstimmung für viewerId (Anteile als Bruchteil der stimmberechtigten Anteile) */
+  #voteView(c, v, viewerId) {
+    const open = v.status === 'open';
+    const t = open ? this.#tally(c, v) : (v.final ?? { yes: 0, no: 0, voted: 0 });
+    const tot = v.total || 1;
+    const myW = open ? this.#eff(c, v, viewerId) : (v.weights[viewerId] ?? 0);
+    return {
+      id: v.id, type: v.type, label: VOTE_TYPES[v.type]?.label ?? v.type, question: v.question, by: v.byName, createdAt: v.createdAt, endsAt: v.endsAt,
+      status: v.status, result: v.result ?? null, failed: !!v.failed, decidedAt: v.decidedAt ?? null, quorum: v.quorum,
+      yes: t.yes / tot, no: t.no / tot, voted: t.voted / tot, eligible: Object.keys(v.weights).length, ballots: Object.keys(v.ballots).length,
+      my: v.ballots[viewerId] ?? null, myWeight: myW / tot, canVote: open && myW > EPS,
+      params: { ...v.params, candidate: undefined, mandateLabel: v.params.mandate ? MANDATES[v.params.mandate]?.label : undefined },
+    };
+  }
+
+  /** Abstimmungsteil der Fondsansicht */
+  #votesView(c, acc, viewerId) {
+    const vc = this.#voteCfg();
+    const can = {};
+    for (const type of Object.keys(VOTE_TYPES)) can[type] = viewerId ? this.#voteBlock(c, acc, viewerId, type) : 'Bitte anmelden';
+    return {
+      open: this.#openVotes(c).map((v) => this.#voteView(c, v, viewerId)),
+      past: (c.votes ?? []).filter((v) => v.status !== 'open').slice(0, 8).map((v) => this.#voteView(c, v, viewerId)),
+      can,   // je Art: null = darf starten, sonst Grund
+      types: Object.entries(VOTE_TYPES).map(([key, x]) => ({ key, label: x.label, who: x.who })),
+      candidates: c.members.filter((m) => m.id !== c.founder).map((m) => this.#name(m.id)),
+      rules: { tradePct: vc.tradePct, quorum: vc.quorum, hours: vc.hours, coolH: vc.coolH, minStake: vc.minStake },
+      directMandate: !this.#othersHold(acc, c.founder),
+    };
   }
 
   // ================================================================ Fonds
@@ -515,6 +800,7 @@ export class Clubs {
     const g = this.g;
     const acc = this.fundAcc(c);
     if (!acc) return;
+    for (const v of this.#openVotes(c)) this.#closeVote(c, v, 'abgebrochen', `Fonds aufgelöst (${reason})`);
     g.ex.cancelAll(acc.id);
     const now = Date.now();
     for (const [sym, pos] of Object.entries(acc.positions)) {
@@ -599,6 +885,13 @@ export class Clubs {
       const n = c.invites.length;
       c.invites = c.invites.filter((i) => Date.now() - i.ts < INVITE_MS);
       if (n !== c.invites.length) this.#dirty();
+      // Abstimmungen: abgelaufene auszählen, ohne Fonds abbrechen
+      for (const v of this.#openVotes(c)) {
+        try {
+          if (!acc) this.#closeVote(c, v, 'abgebrochen', 'Der Fonds besteht nicht mehr');
+          else this.#decide(c, v, g.clock.now() >= v.endsAt);   // auch vorzeitig: Rückgaben können das Ergebnis festlegen
+        } catch (e) { console.warn('[fonds/abstimmung]', e.message); }
+      }
     }
     // Verwaltungsgebühr: einmal je Handelstag, anteilig aus dem Jahressatz, an den Manager
     if (this.feeDay === null) { this.feeDay = g.day; this.#dirty(); return; }
@@ -692,6 +985,7 @@ export class Clubs {
       }),
       holders: Object.entries(acc.units).filter(([, u]) => u > EPS).map(([pid, u]) => ({ name: this.#name(pid), units: u, value: u * nav, share: acc.totalUnits ? u / acc.totalUnits : 0 })).sort((a, b) => b.units - a.units),
       myUnits: acc.units[viewerId] ?? 0, myValue: (acc.units[viewerId] ?? 0) * nav,
+      votes: this.#votesView(c, acc, viewerId),
     };
   }
 
@@ -736,7 +1030,10 @@ export class Clubs {
       const u = acc?.units?.[p.id];
       if (!u) continue;
       const nav = this.nav(acc);
-      holdings.push({ clubId: c.id, name: c.name, tag: c.tag, units: u, nav, value: u * nav, free: this.freeCash(acc), member: c.members.some((m) => m.id === p.id) });
+      const member = c.members.some((m) => m.id === p.id);
+      // Anleger ohne Mitgliedschaft stimmen hier ab (die Fondskarte sehen nur Mitglieder)
+      const votes = member ? [] : this.#openVotes(c).filter((v) => v.weights[p.id] > EPS).map((v) => this.#voteView(c, v, p.id));
+      holdings.push({ clubId: c.id, name: c.name, tag: c.tag, units: u, nav, value: u * nav, free: this.freeCash(acc), member, votes });
     }
     return { club: mine ? this.#detail(mine, p) : null, invites, holdings, fundValue: holdings.reduce((a, h) => a + h.value, 0) };
   }
@@ -760,5 +1057,7 @@ export function clubActions(g, need) {
     fundAccess: (p, m) => { g.clubs.setAccess(need(p), String(m.access ?? ''), m.managers); return me(p); },
     fundInvest: (p, m) => ({ result: g.clubs.invest(need(p), m.amount), ...me(p) }),
     fundRedeem: (p, m) => ({ result: g.clubs.redeem(need(p), m.clanId, m.all ? 'all' : m.units), ...me(p) }),
+    fundVoteStart: (p, m) => ({ vote: { id: g.clubs.proposeVote(need(p), m.clanId, m).id }, ...me(p) }),
+    fundVote: (p, m) => { const v = g.clubs.castVote(need(p), m.clanId, m.voteId, m.choice); return { vote: { id: v.id, status: v.status, result: v.result ?? null }, ...me(p) }; },
   };
 }

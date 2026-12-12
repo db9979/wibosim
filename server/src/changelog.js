@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.136.0', date: '2026-12-12', title: 'Abstimmungen im Clan-Fonds', items: [
+    { type: 'neu', text: 'Im Clan-Fonds stimmen die Anleger jetzt nach Anteilen über Mandatswechsel, große Orders (über 20 % des Fondsvermögens) und ein Misstrauensvotum gegen den Fondsmanager ab – mit Quorum von 50 %, Laufzeit von 24 Spielstunden und automatischer Umsetzung.' },
+    { type: 'neu', text: 'Offene Abstimmungen zeigen Frage, Restzeit, Ja/Nein-Balken mit Quorum-Strich und dein Stimmgewicht. Fehlt deine Stimme, erinnert „Mein Tag“ daran; Start und Ergebnis kommen als Meldung.' },
+    { type: 'besser', text: 'Sobald andere Anleger im Fonds sind, ändert die Clanleitung das Mandat nur noch per Abstimmung.' },
+  ] },
   { version: '0.135.0', date: '2026-12-12', title: 'Stufen und Karriere aufgeräumt', items: [
     { type: 'besser', text: 'Stufen: Oben steht die nächste Freischaltung, darunter die Leiter als kompakte, aufklappbare Zeilen um deine aktuelle Stufe – alle zehn Stufen gibt es mit „Alle anzeigen“.' },
     { type: 'besser', text: 'Karriere: Kennzahlen im Kopf, Hinweis auf die offene Saisonthese, das Archiv als Zeilen mit aufklappbaren Einzelheiten statt breiter Tabelle; Saisonwechsel, Rahmen & Titel und Regeln zum Aufklappen. Auch im Spielerprofil erscheint das Archiv ohne Querscrollen.' },

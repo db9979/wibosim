@@ -4,7 +4,7 @@ import { S, sub, changed, loggedIn } from './state.js';
 import { request } from './net.js';
 import { toast, ask, openModal, gl } from './ui.js';
 import { renderComments } from './social.js';
-import { esc, $, int, num, eur, chg, frac, when, dateY, patch, player, debounce } from './util.js';
+import { esc, $, int, num, eur, chg, frac, when, dateY, patch, player, debounce, countdown, now } from './util.js';
 import { logo } from './logos.js';
 import { chronicleHtml, fundLettersHtml } from './playerai.js';
 import { ppAttrs, ppRowHtml, fetchPlayers, forgetPlayers, fieldError } from './playerpick.js';
@@ -57,10 +57,12 @@ function headHtml(d) {
     const f = c.fund;
     k.push(kpi('Mein Clan', `[${esc(c.tag)}] <small>Rang ${c.rank ? int(c.rank) : '–'}</small>`, `${int(c.members.length)} / ${int(c.maxMembers)} Mitglieder · ${c.open ? 'offen' : 'auf Einladung'}`, 'clClubCard'));
     k.push(kpi('Saisonrendite Ø', c.returnPct === null ? '–' : chg(c.returnPct), `${int(c.ranked)} von ${int(c.members.length)} gewertet (ab ${int(c.minTrades)} Trades)`, 'clClubCard'));
-    k.push(f ? kpi('Clan-Fonds', `${num(f.nav)} €`, `${chg(f.returnPct)} seit Auflage · ${eur(f.equity, 0)}`, 'clFundCard') : kpi('Clan-Fonds', 'keiner', c.isFounder ? 'du kannst ihn auflegen' : 'Gründer legt ihn auf', 'clFundCard', c.isFounder));
+    const nOpen = f?.votes?.open?.length ?? 0, pend = pendingVote(f);
+    k.push(f ? kpi('Clan-Fonds', `${num(f.nav)} €`, nOpen ? `${int(nOpen)} ${nOpen === 1 ? 'Abstimmung' : 'Abstimmungen'} offen${pend ? ' – deine Stimme fehlt' : ''}` : `${chg(f.returnPct)} seit Auflage · ${eur(f.equity, 0)}`, nOpen ? 'clVotes' : 'clFundCard', !!pend) : kpi('Clan-Fonds', 'keiner', c.isFounder ? 'du kannst ihn auflegen' : 'Gründer legt ihn auf', 'clFundCard', c.isFounder));
     if (f && f.myUnits !== undefined) k.push(kpi('Meine Anteile', eur(f.myValue, 0), `${num(f.myUnits, 2)} Anteile${f.totalUnits ? ` · ${frac(f.myUnits / f.totalUnits, 1)} des Fonds` : ''}`, 'clFundCard'));
     const free = c.maxMembers - c.members.length;
     if (inv.length) next = nextBox(`Einladung von [${esc(inv[0].tag)}] ${esc(inv[0].name)}`, 'Du kannst nur in einem Clan sein – erst austreten, dann annehmen.', jumpBtn('Ansehen', 'clMain'));
+    else if (pend) next = nextBox('Abstimmung im Clan-Fonds offen', `${esc(pend.question)} Dein Gewicht: ${pc(pend.myWeight)} % · noch ${countdown(pend.endsAt - now())}.`, jumpBtn('Abstimmen', 'clVotes'));
     else if (!f && c.isFounder) next = nextBox('Clan-Fonds auflegen', 'Mitglieder zahlen ein, du handelst unter einem Mandat.', '<button type="button" class="btn small" data-act="fundOpen">Fonds auflegen</button>');
     else if (f && c.member && !(f.myUnits > 0)) next = nextBox('In den Clan-Fonds einzahlen', `Anteile zum NAV von ${num(f.nav)} € – ab ${eur(f.minInvest, 0)}.`, jumpBtn('Einzahlen', 'fInvest'));
     else if (f?.isManager && f.equity > 0 && f.free / f.equity > 0.3) next = nextBox(`${eur(f.free, 0)} freie Liquidität im Fonds`, `${frac(f.free / f.equity, 0)} des Fondsvermögens liegen als Bargeld.`, '<button type="button" class="btn small" data-act="fundTicket">Mit dem Fonds handeln</button>');
@@ -130,13 +132,80 @@ function suggestHtml(c) {
     <p class="muted small">Aktive Spieler ohne Clan auf ähnlichem Niveau. Eingeladene verschwinden aus der Liste.</p></div></div>`;
 }
 
+// ================================================================ Abstimmungen im Clan-Fonds
+let voteType = '';   // gewählte Art im Formular „Abstimmung starten“ (bleibt beim Neuzeichnen erhalten)
+const pc = (x, d = 1) => num(x * 100, d).replace(/,0+$/, '');
+const STATUS = { angenommen: 'earn', abgelehnt: 'halt', abgebrochen: '' };
+
+/** offene Abstimmung, bei der ich noch nicht abgestimmt habe (für Kopf und „Als Nächstes“) */
+const pendingVote = (f) => (f?.votes?.open ?? []).find((v) => v.canVote && !v.my) ?? null;
+
+/** Balken: Ja und Nein in Prozent der stimmberechtigten Anteile, Strich beim Quorum */
+function voteBar(v) {
+  const y = Math.max(0, Math.min(1, v.yes)), n = Math.max(0, Math.min(1 - y, v.no));
+  const label = `Ja ${pc(y)} %, Nein ${pc(n)} % der Anteile, Quorum ${pc(v.quorum, 0)} %`;
+  return `<div class="cl-vbar" role="img" aria-label="${esc(label)}"><span class="cl-vy" style="width:${(y * 100).toFixed(1)}%"></span><span class="cl-vn" style="width:${(n * 100).toFixed(1)}%"></span><i class="cl-vq" style="left:${(Math.min(1, v.quorum) * 100).toFixed(1)}%" title="Quorum ${pc(v.quorum, 0)} %"></i></div>
+    <p class="small cl-vlg"><span class="cl-vk y">Ja ${pc(y)} %</span><span class="cl-vk n">Nein ${pc(n)} %</span><span class="muted">abgestimmt ${pc(v.voted)} % · Quorum ${pc(v.quorum, 0)} % · ${int(v.ballots)} von ${int(v.eligible)} ${v.eligible === 1 ? 'Anleger' : 'Anlegern'}</span></p>`;
+}
+
+/** eine offene Abstimmung mit Ja/Nein; clanId für Anleger anderer Fonds */
+function openVoteHtml(v, clanId) {
+  const left = v.endsAt - now();
+  const mine = v.canVote
+    ? `<div class="cl-vact"><span class="small">Dein Gewicht: <b>${pc(v.myWeight)} %</b>${v.my ? ` · du hast mit <b>${v.my === 'yes' ? 'Ja' : 'Nein'}</b> gestimmt (änderbar)` : ''}</span>
+        <span class="cl-vbtns"><button type="button" class="btn buy small${v.my === 'yes' ? ' on' : ''}" data-act="fundVote" data-id="${esc(v.id)}" data-clan="${esc(clanId)}" data-choice="yes" aria-pressed="${v.my === 'yes'}">Ja</button><button type="button" class="btn sell small${v.my === 'no' ? ' on' : ''}" data-act="fundVote" data-id="${esc(v.id)}" data-clan="${esc(clanId)}" data-choice="no" aria-pressed="${v.my === 'no'}">Nein</button></span></div>`
+    : '<p class="muted small cl-vact">Du hältst keine stimmberechtigten Anteile (zählt, wer beim Start Anteile hielt).</p>';
+  return `<div class="cl-vote" data-vote="${esc(v.id)}"><p class="cl-vq-t"><span class="badge-s auction">${esc(v.label)}</span> <b>${esc(v.question)}</b></p>
+    <p class="muted small cl-vmeta">von ${esc(v.by)} · ${left > 0 ? `noch ${countdown(left)}` : 'wird ausgezählt'}</p>${voteBar(v)}${mine}</div>`;
+}
+
+/** Formular „Abstimmung starten“: nur die Arten, die ich gerade starten darf */
+function voteFormHtml(c, f, V) {
+  const allowed = V.types.filter((t) => !V.can[t.key]);
+  if (!allowed.length) return '';
+  if (!allowed.some((t) => t.key === voteType)) voteType = allowed[0].key;
+  const opt = (k, label) => `<option value="${k}" ${voteType === k ? 'selected' : ''}>${esc(label)}</option>`;
+  const fields = {
+    mandate: `<label class="cl-vf">Neues Mandat<select data-k="vMandate" name="mandate">${f.mandates.filter((m) => m.key !== f.mandate.kind).map((m) => `<option value="${esc(m.key)}">${esc(m.label)}</option>`).join('')}</select></label>`,
+    trade: `<label class="cl-vf">Wert<input data-k="vSym" name="symbol" required maxlength="8" autocomplete="off" placeholder="z. B. NVLT" class="upper"></label>
+      <label class="cl-vf">Richtung<select data-k="vSide" name="side"><option value="buy">Kaufen</option><option value="sell">Verkaufen</option></select></label>
+      <label class="cl-vf">Bis zu % des Fondsvermögens<input data-k="vPct" name="pct" type="number" inputmode="decimal" min="1" max="100" step="1" required value="${Math.min(100, Math.round(V.rules.tradePct + 5))}"></label>`,
+    manager: `<label class="cl-vf">Neue Clanleitung und Fondsmanager<select data-k="vCand" name="candidate">${V.candidates.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}</select></label>`,
+  };
+  const hint = {
+    mandate: 'Mit weiteren Anlegern ändert sich das Mandat nur per Abstimmung.',
+    trade: `Angenommen wird die Order sofort zum Marktpreis aufgegeben (über den normalen Orderweg mit Mandatsprüfung). Ohne Abstimmung sind Fondsorders über ${pc(V.rules.tradePct / 100, 0)} % des Fondsvermögens gesperrt.`,
+    manager: `Antrag ab ${pc(V.rules.minStake / 100, 0)} % der Fondsanteile. Angenommen übernimmt der Kandidat Clanleitung und Fondsverwaltung; offene Fondsorders werden gestrichen.`,
+  };
+  return `<details class="tm-fold cl-vstart"><summary>Abstimmung starten <small class="muted">${allowed.map((t) => esc(t.label)).join(', ')}</small></summary><div class="tm-fold-b">
+    <form id="fundVoteForm" class="cl-vform" data-clan="${esc(c.id)}">
+      <label class="cl-vf">Art<select id="fVoteType" data-k="vType" name="type">${allowed.map((t) => opt(t.key, t.label)).join('')}</select></label>
+      ${fields[voteType]}
+      <button type="submit" class="btn small">Abstimmung starten</button>
+    </form><p class="muted small">${hint[voteType]}</p></div></details>`;
+}
+
+/** Abschnitt „Abstimmungen im Clan-Fonds“ in der Fondskarte */
+function votesHtml(c, f) {
+  const V = f.votes;
+  if (!V) return '';
+  const r = V.rules;
+  const open = V.open.length ? V.open.map((v) => openVoteHtml(v, c.id)).join('') : '<p class="muted small cl-none">Gerade läuft keine Abstimmung.</p>';
+  const past = V.past.length ? `<details class="tm-fold"><summary>Frühere Abstimmungen <small class="muted">${int(V.past.length)}</small></summary><ul class="plain tm-fold-b cl-vpast">${V.past.map((v) => `<li><span class="badge-s ${STATUS[v.status] ?? ''}">${esc(v.status)}</span> ${esc(v.question)}
+      <small class="muted block">${when(v.decidedAt ?? v.endsAt)} · Ja ${pc(v.yes)} %, Nein ${pc(v.no)} %${v.result ? ` · ${esc(v.result)}` : ''}</small></li>`).join('')}</ul></details>` : '';
+  return `<div class="body cl-votes" id="clVotes"><h2 class="h4 cl-sub">Abstimmungen im Clan-Fonds</h2>
+    <p class="muted small cl-vrule">Abstimmen dürfen alle Anleger, <b>gewichtet nach ihren Fondsanteilen</b> (Stand beim Start, höchstens die noch gehaltenen). Angenommen ist ein Antrag mit mehr Ja als Nein, wenn mindestens ${pc(r.quorum, 0)} % der Anteile abgestimmt haben. Laufzeit ${int(r.hours)} Spielstunden oder bis das Ergebnis feststeht; je Art eine offene Abstimmung, danach ${int(r.coolH)} Spielstunden Pause.</p>
+    ${open}${voteFormHtml(c, f, V)}${past}</div>`;
+}
+
 /** Mandat, Zugriff, Erfolgsgebühr und Meldungen zum Vorlaufhandel (Mitglieder sehen alles, die Leitung kann ändern) */
 function fundRulesHtml(c, f) {
   if (!f.mandate) return '';
   const lead = c.isFounder;
-  const mandate = lead
+  const direct = f.votes?.directMandate !== false;
+  const mandate = lead && direct
     ? `<label class="cl-sel"><span class="sr">Mandat</span><select id="fMandate" data-k="fMandate">${f.mandates.map((m) => `<option value="${esc(m.key)}" ${m.key === f.mandate.kind ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}</select></label>`
-    : `<b>${esc(f.mandate.label)}</b>`;
+    : `<b>${esc(f.mandate.label)}</b>${lead ? ' <span class="small">(ändern per Abstimmung, weil weitere Anleger Anteile halten)</span>' : ''}`;
   const maxPos = f.mandate.kind === 'frei' ? 'ohne Grenze je Wert' : `höchstens ${num(f.mandate.maxPosPct, 1)} % des Fondsvermögens in einem Wert`;
   const others = c.members.filter((m) => !m.founder);
   const mgrNames = new Set(f.managers.filter((m) => !m.lead).map((m) => m.name));
@@ -181,6 +250,7 @@ function fundHtml(c) {
       <form id="fundRedeemForm" class="cl-mf" data-clan="${esc(c.id)}"><label for="fRedeem">Anteile zurückgeben</label><div class="inline-form"><input id="fRedeem" data-k="fRedeem" type="number" inputmode="decimal" min="0.0001" step="any" max="${f.myUnits}" placeholder="Anzahl Anteile" ${dis}><button type="submit" class="btn sell" ${dis}>Zurückgeben</button><button type="button" class="btn ghost" data-act="fundRedeemAll" data-id="${esc(c.id)}" ${dis}>Alle</button></div>
         <p class="muted small">Auszahlung zum NAV, nur bis zur freien Liquidität des Fonds.</p></form>
     </div></div>
+    ${votesHtml(c, f)}
     <div class="body flush"><h3 class="h4 pad cl-sub">Bestände</h3>${pos ? `<table class="cl-pos"><thead><tr><th>Wert</th><th class="num">Stück</th><th class="num">Ø Einstand</th><th class="num">Kurs</th><th class="num">Wert</th><th class="num">G/V</th><th class="num">Gewicht</th></tr></thead><tbody>${pos}</tbody></table>${btn}` : `<p class="muted pad cl-none">Nur Bargeld (${eur(f.cash, 0)}).</p>`}</div>
     <div class="body cl-folds">
       <details class="tm-fold"><summary>Anleger <small class="muted">${int(f.holders.length)} · ${num(f.totalUnits, 2)} Anteile im Umlauf</small></summary><div class="tm-fold-b">${holders ? `<table class="cl-hold"><thead><tr><th>Anleger</th><th class="num">Anteile</th><th class="num">Wert</th><th class="num">Anteil</th></tr></thead><tbody>${holders}</tbody></table>` : '<p class="muted">Noch keine Einzahlungen.</p>'}</div></details>
@@ -193,7 +263,8 @@ function holdingsHtml(list) {
   const other = (list ?? []).filter((h) => !h.member);
   if (!other.length) return '';
   return `<div class="card" id="clHold"><h2 class="card-h"><span class="ch-t">Anteile an anderen Fonds</span></h2><div class="body flush"><table class="cl-oth"><thead><tr><th>Fonds</th><th class="num">Anteile</th><th class="num">NAV</th><th class="num">Wert</th><th><span class="sr">Aktion</span></th></tr></thead><tbody>
-    ${other.map((h) => `<tr><td>[${esc(h.tag)}] ${esc(h.name)}</td><td class="num" data-l="Anteile">${num(h.units, 2)}</td><td class="num" data-l="NAV">${num(h.nav)}</td><td class="num" data-l="Wert">${eur(h.value)}</td><td class="cl-act"><button type="button" class="btn ghost small" data-act="fundRedeemAll" data-id="${esc(h.clubId)}">Alle zurückgeben</button></td></tr>`).join('')}</tbody></table></div></div>`;
+    ${other.map((h) => `<tr><td>[${esc(h.tag)}] ${esc(h.name)}</td><td class="num" data-l="Anteile">${num(h.units, 2)}</td><td class="num" data-l="NAV">${num(h.nav)}</td><td class="num" data-l="Wert">${eur(h.value)}</td><td class="cl-act"><button type="button" class="btn ghost small" data-act="fundRedeemAll" data-id="${esc(h.clubId)}">Alle zurückgeben</button></td></tr>`).join('')}</tbody></table></div>
+    ${other.some((h) => h.votes?.length) ? `<div class="body cl-votes"><h3 class="h4 cl-sub">Abstimmungen als Anleger</h3><p class="muted small cl-vrule">Du hältst noch Anteile und stimmst gewichtet nach ihnen ab.</p>${other.flatMap((h) => (h.votes ?? []).map((v) => openVoteHtml({ ...v, question: `[${h.tag}] ${v.question}` }, h.clubId))).join('')}</div>` : ''}</div>`;
 }
 
 function rankingHtml() {
@@ -331,6 +402,9 @@ export function initClans(nav) {
       if (await ask({ title: 'Clan-Fonds auflegen?', text: 'Mitglieder können dann Geld einzahlen. Du verwaltest den Fonds über das Orderticket (Konto „Clan-Fonds“). Handel zwischen Fonds und deinem eigenen Depot ist verboten.', ok: 'Fonds auflegen' })) run('fundOpen', {}, 'Fonds aufgelegt – Anteile zu 100 €.');
     } else if (act === 'fundRedeemAll') {
       if (await ask({ title: 'Alle Anteile zurückgeben?', text: 'Auszahlung zum aktuellen Anteilswert ins Hauptdepot.', ok: 'Zurückgeben' })) run('fundRedeem', { clanId: a.dataset.id, all: true }, (r) => `${num(r.result.units, 2)} Anteile zurückgegeben: ${eur(r.result.amount)}.`);
+    } else if (act === 'fundVote') {
+      const yes = a.dataset.choice === 'yes';
+      run('fundVote', { clanId: a.dataset.clan, voteId: a.dataset.id, choice: a.dataset.choice }, (r) => (r.vote?.status && r.vote.status !== 'open' ? `Stimme gezählt – Abstimmung ${r.vote.status}${r.vote.result ? `: ${r.vote.result}` : ''}.` : `Stimme gezählt: ${yes ? 'Ja' : 'Nein'}.`));
     } else if (act === 'fundTicket') {
       if (!S.fundPortfolio) { try { const p = await request('portfolio'); S.fundPortfolio = p.fundPortfolio ?? null; } catch { /* egal */ } }
       if (!S.fundPortfolio) { toast('Fondskonto nicht verfügbar', 'err'); return; }
@@ -339,7 +413,7 @@ export function initClans(nav) {
   });
   document.addEventListener('submit', async (e) => {
     const id = e.target.id;
-    if (!['clanCreateForm', 'clanInviteForm', 'clanSearchForm', 'fundInvestForm', 'fundRedeemForm', 'fundAccessForm'].includes(id)) return;
+    if (!['clanCreateForm', 'clanInviteForm', 'clanSearchForm', 'fundInvestForm', 'fundRedeemForm', 'fundAccessForm', 'fundVoteForm'].includes(id)) return;
     e.preventDefault();
     if (id === 'clanCreateForm') {
       if (await run('clanCreate', { name: $('#clName').value.trim(), tag: $('#clTag').value.trim().toUpperCase(), open: $('#clOpen').checked }, (r) => `Clan gegründet${r.clan?.club ? `: [${r.clan.club.tag}] ${r.clan.club.name}` : ''}.`)) { $('#clName') && ($('#clName').value = ''); }
@@ -350,7 +424,7 @@ export function initClans(nav) {
         const r = await request('clanInvite', { name });
         if (r.clan) { S.clan = r.clan; changed('clan'); }
         toast(`Einladung an ${name} gesendet.`, 'ok');
-        const now = $('#clInvite'); if (now) now.value = '';
+        const inpNow = $('#clInvite'); if (inpNow) inpNow.value = '';
         forgetPlayers('clan'); sugg.list = sugg.list.filter((p) => p.name !== name); render();
       } catch (err) { if (!fieldError($('#clInvite'), err.message)) toast(err.message, 'err'); }
     } else if (id === 'clanSearchForm') { query = $('#clSearch').value.trim(); loadClans(); }
@@ -362,6 +436,14 @@ export function initClans(nav) {
       const access = $('#fAccess').value;
       const managers = [...e.target.querySelectorAll('input[name="fMgr"]:checked')].map((x) => x.value);
       run('fundAccess', { access, managers }, access === 'manager' && managers.length ? `Handeln dürfen jetzt: Clanleitung und ${managers.join(', ')}.` : 'Handeln darf nur die Clanleitung.');
+    } else if (id === 'fundVoteForm') {
+      const fd = Object.fromEntries(new FormData(e.target));
+      if (fd.symbol) fd.symbol = String(fd.symbol).trim().toUpperCase();
+      if (fd.pct) fd.pct = Number(fd.pct);
+      const label = e.target.querySelector('#fVoteType')?.selectedOptions?.[0]?.textContent ?? 'Abstimmung';
+      if (await ask({ title: `Abstimmung „${label}“ starten?`, text: 'Alle Anleger werden benachrichtigt und stimmen gewichtet nach ihren Fondsanteilen ab. Je Art läuft nur eine Abstimmung, danach gilt eine Pause.', ok: 'Starten' })) {
+        if (await run('fundVoteStart', { clanId: e.target.dataset.clan, ...fd }, 'Abstimmung gestartet – die Anleger sind benachrichtigt.')) e.target.closest('details')?.removeAttribute('open');
+      }
     } else if (id === 'fundRedeemForm') {
       const units = Number($('#fRedeem').value);
       if (!(units > 0)) { toast('Bitte die Anzahl Anteile eingeben', 'err'); return; }
@@ -369,6 +451,7 @@ export function initClans(nav) {
     }
   });
   document.addEventListener('change', async (e) => {
+    if (e.target?.id === 'fVoteType') { voteType = e.target.value; render(); return; }
     if (e.target?.id !== 'fMandate') return;
     const mandate = e.target.value;
     const label = e.target.selectedOptions?.[0]?.textContent ?? mandate;

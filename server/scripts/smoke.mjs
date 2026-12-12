@@ -473,6 +473,8 @@ try {
         await post('/api/action/clanCreate', { name: 'Smoke Kapital', tag: 'SMK', open: true }, token).catch(() => {});
         await post('/api/action/fundOpen', {}, token).catch(() => {});
         await post('/api/action/fundInvest', { amount: 1000 }, token).catch(() => {});
+        // Abstimmung im Clan-Fonds: Mandatswechsel beantragen (bleibt offen, bis abgestimmt ist; am Handy läuft sie schon)
+        await post('/api/action/fundVoteStart', { type: 'mandate', mandate: 'dividende' }, token).catch(() => {});
       }
       const v = step === 'community' ? 'community' : 'clans';
       await page.evaluate((v) => {
@@ -486,7 +488,7 @@ try {
       await clean();
       const geo = await page.evaluate(({ v, phone, step }) => {
         const W = document.documentElement.clientWidth;
-        const need = { ohne: ['clHead', 'clFindCard', 'clRanking', document.getElementById('clClubCard') ? 'clClubCard' : 'clanCreateForm'], mit: ['clHead', 'clClubCard', 'clFundCard', 'clWallCard'], community: ['cmFriends', 'cmInbox', 'ppFindForm'] }[step];
+        const need = { ohne: ['clHead', 'clFindCard', 'clRanking', document.getElementById('clClubCard') ? 'clClubCard' : 'clanCreateForm'], mit: ['clHead', 'clClubCard', 'clFundCard', 'clWallCard', 'clVotes'], community: ['cmFriends', 'cmInbox', 'ppFindForm'] }[step];
         const cards = need.filter((id) => !document.getElementById(id) || document.getElementById(id).offsetParent === null);
         const wide = [];
         for (const el of document.querySelectorAll(`#v-${v} *`)) {
@@ -506,7 +508,16 @@ try {
       if (geo.cards.length) errors.push(`[${where}] Bereiche fehlen: ${geo.cards.join(', ')}`);
       if (geo.sw > geo.W + 1 || geo.wide.length) errors.push(`[${where}] Seite breiter als der Bildschirm (${geo.sw} > ${geo.W} px): ${geo.wide.join(', ')}`);
       if (geo.small.length) errors.push(`[${where}] Tippziele unter 32 px: ${geo.small.join(' · ')}`);
-      log(`${dk}: ${step === 'community' ? 'Community' : `Clans ${step} Clan`} – ${geo.h} px hoch, ohne Querscrollen${dk === 'phone' ? ', Tippziele ≥ 32 px' : ''}`);
+      if (step === 'mit') {
+        // offene Abstimmung: Frage, Balken, Gewicht und Ja/Nein; im Kopf „Als Nächstes“ mit Sprung zur Abstimmung
+        const vt = await page.evaluate(() => ({
+          vote: !!document.querySelector('#clVotes .cl-vote .cl-vbar'), yes: !!document.querySelector('#clVotes [data-act="fundVote"][data-choice="yes"]'),
+          q: document.querySelector('#clVotes .cl-vq-t')?.textContent ?? '', next: document.querySelector('#clHead .cl-next')?.textContent ?? '',
+        }));
+        if (!vt.vote || !vt.yes || !/Mandat/.test(vt.q)) errors.push(`[${where}] Abstimmung im Clan-Fonds fehlt (${JSON.stringify(vt)})`);
+        else if (!/Abstimmung im Clan-Fonds offen/.test(vt.next)) errors.push(`[${where}] „Als Nächstes“ zeigt die offene Abstimmung nicht: ${vt.next.slice(0, 80)}`);
+      }
+      log(`${dk}: ${step === 'community' ? 'Community' : `Clans ${step} Clan${step === 'mit' ? ' (mit offener Abstimmung im Fonds)' : ''}`} – ${geo.h} px hoch, ohne Querscrollen${dk === 'phone' ? ', Tippziele ≥ 32 px' : ''}`);
       await shot(where.split('/')[1]);
     }
 
