@@ -1053,6 +1053,70 @@ try {
       await cdp.detach().catch(() => {});
       log(`${dk}: Marktansichten mit Battle-Positionen (${bpos} im Battle-Depot, ${held} markiert) bleiben bedienbar (${ms} ms)`);
     } catch (e) { errors.push(`[${where}] ${e.message}`); }
+    // ---------------------------------------------------------------- Grafik 2/3/9: Logos, Spielerfigur, Vitrine, Firmen-Großansicht
+    where = `${dk}/figur`;
+    try {
+      await clean();
+      const go = (v) => page.evaluate((v) => ([...document.querySelectorAll(`[data-act="view"][data-view="${v}"]`)].find((x) => x.offsetParent !== null) ?? document.querySelector(`[data-act="view"][data-view="${v}"]`))?.click(), v);
+      await go('markt');
+      await page.waitForTimeout(700);
+      const lg = await page.evaluate(async () => { const L = await import('/js/logos.js'); const t = document.createElement('div'); t.innerHTML = L.logo('NVLT', { size: 16, name: 'Novalith' }); document.body.append(t); const u = t.querySelector('use')?.getAttribute('href') ?? ''; const ok = u.endsWith('-s') && !!document.getElementById(u.slice(1)); t.remove();
+        return { all: document.querySelectorAll('#mlist svg.tlogo').length, lgx: document.querySelectorAll('#mlist svg.tlogo.lgx').length, small: ok }; });
+      if (!lg.small) errors.push(`[${where}] Logo-Kleinfassung (16 px) fehlt im Sprite`);
+      if (!lg.all || lg.lgx < lg.all) errors.push(`[${where}] Marktliste: Logos ohne neue Fassung (${lg.lgx}/${lg.all})`);
+      const box = async (sel, taps) => page.evaluate(([sel, taps, phone]) => {
+        const root = document.querySelector(sel);
+        if (!root) return null;
+        const W = document.documentElement.clientWidth, wide = [], small = [];
+        for (const el of root.querySelectorAll('*')) {
+          if (el.closest('svg') && el.tagName.toLowerCase() !== 'svg') continue;
+          const r = el.getBoundingClientRect();
+          if (r.width && r.right > W + 1) wide.push(`${el.tagName.toLowerCase()}.${String(el.className?.baseVal ?? el.className).split(' ')[0]}`);
+        }
+        if (phone) for (const el of root.querySelectorAll(taps)) { const r = el.getBoundingClientRect(); if (r.width && r.height && Math.min(r.width, r.height) < 31.5) small.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]} ${Math.round(r.width)}x${Math.round(r.height)}`); }
+        return { sw: root.scrollWidth, cw: root.clientWidth, wide: [...new Set(wide)].slice(0, 5), small: [...new Set(small)].slice(0, 5) };
+      }, [sel, taps, dk === 'phone']);
+      // eigenes Profil: Banner, Liga-Rahmen, Vitrine
+      await page.evaluate(() => { const b = document.createElement('button'); b.dataset.act = 'profile'; b.dataset.name = 'Smoketest'; document.body.append(b); b.click(); b.remove(); });
+      if (!await page.waitForSelector('.profile-modal .lk-head .lk-banner svg', { timeout: 8000 }).then(() => true).catch(() => false)) errors.push(`[${where}] Profil ohne Banner`);
+      const pf = await page.evaluate(() => ({ frame: !!document.querySelector('.profile-modal .lk-fig > svg'), vit: !!document.querySelector('.profile-modal .lk-vit'), btn: !!document.querySelector('.profile-modal [data-act="lookEdit"]') }));
+      if (!pf.frame || !pf.vit || !pf.btn) errors.push(`[${where}] Profil unvollständig (Rahmen ${pf.frame}, Vitrine ${pf.vit}, Knopf ${pf.btn})`);
+      const gp = await box('.profile-modal', '.lk-vit .btn, [data-act="lookEdit"]');
+      if (gp && (gp.wide.length || gp.sw > gp.cw + 1)) errors.push(`[${where}] Profil breiter als der Bildschirm: ${gp.wide.join(', ')}`);
+      if (gp?.small.length) errors.push(`[${where}] Profil: Tippziele unter 32 px: ${gp.small.join(' · ')}`);
+      // Editor öffnen, Reiter durchgehen, freie Frisur wählen und speichern
+      await page.evaluate(() => document.querySelector('.profile-modal [data-act="lookEdit"]')?.click());
+      if (!await page.waitForSelector('.look-modal .lk-opt', { timeout: 8000 }).then(() => true).catch(() => false)) throw new Error('Figur-Editor öffnet nicht');
+      let locked = 0, opts = 0;
+      for (const t of ['gesicht', 'haare', 'kleidung', 'zubehoer', 'kulisse']) {
+        await page.evaluate((t) => document.querySelector(`.look-modal [data-lk-tab="${t}"]`)?.click(), t);
+        await page.waitForTimeout(150);
+        const c = await page.evaluate(() => ({ o: document.querySelectorAll('.look-modal .lk-opt').length, l: document.querySelectorAll('.look-modal .lk-opt.locked').length }));
+        opts += c.o; locked += c.l;
+        const ge = await box('.look-modal', '.lk-opt, .lk-tabs button, .lk-actions .btn');
+        if (ge && (ge.wide.length || ge.sw > ge.cw + 1)) errors.push(`[${where}] Editor (${t}) breiter als der Bildschirm: ${ge.wide.join(', ')}`);
+        if (ge?.small.length) errors.push(`[${where}] Editor (${t}): Tippziele unter 32 px: ${ge.small.join(' · ')}`);
+      }
+      if (opts < 80 || !locked) errors.push(`[${where}] Editor: zu wenig Auswahl (${opts}) oder nichts gesperrt (${locked})`);
+      await page.evaluate(() => document.querySelector('.look-modal [data-lk-tab="haare"]')?.click());
+      await page.waitForTimeout(150);
+      const pick = await page.evaluate(() => { const b = [...document.querySelectorAll('.look-modal .lk-opt[data-lk-slot="hair"]:not(.locked):not(.on)')][0]; b?.click(); return b?.dataset.lkId ?? null; });
+      await page.evaluate(() => document.querySelector('.look-modal [data-lk-act="save"]')?.click());
+      await page.waitForSelector('.look-modal', { state: 'detached', timeout: 5000 }).catch(() => {});
+      const lv = (await post('/api/action/lookView', {}, token).catch(() => ({}))).look;
+      if (!lv?.look || (pick && lv.look.hair !== pick)) errors.push(`[${where}] Figur nicht gespeichert (gewählt ${pick}, Server ${lv?.look?.hair})`);
+      const bad = await post('/api/action/setLook', { look: { acc: 'krone' } }, token).then(() => 'angenommen').catch((e) => e.message);
+      if (bad === 'angenommen') errors.push(`[${where}] Server nimmt gesperrte Krone an`);
+      if (!await page.evaluate(async () => (await import('/js/avatar.js')).avatar('Smoketest', { size: 32 }).includes('av-look'))) errors.push(`[${where}] Figur erscheint nicht als Avatar`);
+      await clean();
+      // Firmenporträt: Großansicht mit Firmensitz und Logo
+      await page.goto(`${BASE}/firma/NVLT`);
+      if (!await page.waitForSelector('.prt-doc .lk-hero .lk-hero-art svg', { timeout: 15_000 }).then(() => true).catch(() => false)) errors.push(`[${where}] Firmenporträt ohne Großansicht`);
+      const ph = await page.evaluate(() => ({ big: !!document.querySelector('.lk-hero svg.lg-big'), sw: document.documentElement.scrollWidth, W: document.documentElement.clientWidth }));
+      if (!ph.big) errors.push(`[${where}] Großansicht ohne Logo`);
+      if (ph.sw > ph.W + 1) errors.push(`[${where}] Firmenporträt breiter als der Bildschirm (${ph.sw} > ${ph.W})`);
+      log(`${dk}: Logos (${lg.lgx} in der Marktliste, Kleinfassung für 16 px), Profil mit Banner und Vitrine, Figur-Editor (${opts} Teile, ${locked} gesperrt) gespeichert, Firmen-Großansicht`);
+    } catch (e) { errors.push(`[${where}] ${e.message}`); }
     // ---------------------------------------------------------------- Admin
     where = `${dk}/admin`;
     await page.goto(`${BASE}/admin.html`);

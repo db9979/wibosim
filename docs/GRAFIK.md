@@ -123,3 +123,28 @@ Determinismus, gültiges SVG, Größe (Listenbild < 36 KB, im Mittel < 24 KB; ty
 (2000 Seeds je Kategorie, ≥ 97 % verschiedene Kombinationen aus Motiv, Hintergrund, Palette und Tageszeit),
 Wahrnehmungs-Hash (16 × 16 Luminanz, < 2 % Beinahe-Dubletten) und die Abstandsregel über 200 Meldungen.
 `scripts/smoke.mjs` prüft im Browser Nachrichtenbilder, Lesemodus und Titelseite auf Desktop und Handy.
+
+## Logos, Spielerfiguren, Abzeichen und Pokale
+
+- **Firmenlogos** (`public/js/logos.js`): Die Zuordnung Firma → Bildmarke und Farbe bleibt unverändert (`markSvg`, Pool in
+  `logopool.js`). Neu ist nur die Platte: je Branche eine Stilfamilie (`logoFamily`: glas, metall, emaille, kraft) mit
+  eigenem Verlauf, Glanz, Kontur und Eckenradius (`FAMILY_RX`). Bis 18 px zeichnet `logo()` eine flache Kleinfassung
+  (Sprite-Symbol mit Endung `-s`, größere Bildmarke, kräftigere Kontur, ohne Filter). `logoBig()` liefert ein
+  eigenständiges großes Logo, das Firmenporträt nutzt es in der Großansicht über dem Kopfbild des Firmensitzes
+  (`art/hq.js`, über `hqFigHtml` aus `karte.js`).
+- **Spielerfigur** (`public/js/art/look.js`, Zeichnung in `art/people.js`): Katalog `LOOK_SLOTS` mit Bausteinen (Haut,
+  Gesicht, Frisur, Kleidung, Zubehör, Hintergrund, Profilbanner). Teile mit `need` sind ab einer Stufe (`{lv}`) oder mit
+  einem Erfolg (`{ach: [...]}`) frei. Gespeichert wird nur ein Objekt aus Kennungen (`p.look`); der Server
+  (`src/look.js`, Aktionen `lookView` und `setLook`) prüft gegen den Katalog und die Freischaltungen und ersetzt beim
+  Lesen Teile, deren Bedingung nicht mehr erfüllt ist. Auf der Leitung reist die Figur als kurzer Code (`lookCode`).
+  Ohne Figur bleibt alles wie bisher (Profilbild oder Initialen). Neue Frisuren stehen nicht in der Zufallswahl, damit
+  erzeugte Porträts von Personen im Spiel gleich bleiben.
+- **Liga-Rahmen und Banner**: `leagueFrameSvg(tier)` (Bronze bis Diamant) und `bannerSvg(id)` für den Kopf des Profils.
+- **Abzeichen** (`art/badge.js`): Seltenheiten `RARITIES` Bronze, Silber, Gold, Platin (`achTier(id)`), Metallverlauf,
+  Gravur, ab Gold Guilloche, bei Platin Sterne und Edelstein. Das SVG trägt `data-tier`.
+- **Pokale** (`art/trophy.js`): `trophySvg(seed, {size, place, metal, plate, label})`, `metal` gold, silber, bronze,
+  rosegold oder platin, `plate` ist eine kurze Gravur. Die bisherigen Aufrufe bleiben gültig.
+- **Freischalt-Animation** (`fx/cheer.js`): liest die Seltenheit aus dem Abzeichen; Aufdrehen, Lichtstreif und bei Gold
+  und Platin ein Strahlenkranz. Bei reduzierter Bewegung steht das Bild still.
+- **Vitrine** (`public/js/lookui.js`): bis zu sechs gewählte Erfolge (`p.showcase`, sonst die seltensten) auf einem
+  Glasboden im Profil, darunter Pokale für Saison- und Turniersiege.

@@ -8,6 +8,8 @@ const METALS = [
   { n: 'bronze', a: '#ffd2a8', b: '#c47a3c', c: '#7a4219' },
   { n: 'rosegold', a: '#ffe0d6', b: '#df9a86', c: '#985446' },
 ];
+/** Platin (für besondere Ehrungen, metal: 'platin') */
+const PLATIN = { n: 'platin', a: '#ffffff', b: '#a9b8cc', c: '#4b5a70' };
 const RIBBONS = ['#c4363b', '#2756a8', '#2f8a4e', '#6d3a8e', '#1f9aa0', '#e3792c'];
 // Kelche im Raster 80 x 100 (Mitte x = 40), Oberkante y = 10
 const CUPS = [
@@ -51,27 +53,36 @@ const ORN = [
 
 /**
  * Pokal-SVG. place: 1 Gold-Rang (Metall nach Startwert, meist Gold), 2 Silber, 3 Bronze; dim: grauer Platzhalter.
- * @param {string} seed @param {{size?: number, place?: number, dim?: boolean, label?: string, cls?: string}} [o]
+ * metal: festes Metall (gold, silber, bronze, rosegold, platin); plate: kurze Gravur auf dem Sockel (z. B. „S12“ oder „1“).
+ * Schnittstelle bleibt stabil (Turnierbaum, Duellszene, Siegerehrung).
+ * @param {string} seed @param {{size?: number, place?: number, dim?: boolean, label?: string, cls?: string, metal?: string, plate?: string}} [o]
  */
-export function trophySvg(seed, { size = 64, place = 1, dim = false, label = '', cls = '' } = {}) {
+export function trophySvg(seed, { size = 64, place = 1, dim = false, label = '', cls = '', metal, plate = '' } = {}) {
   const r = rng(hashStr(`pokal:${seed}`));
   const pick = (a) => a[Math.floor(r() * a.length) % a.length];
   const cup = pick(CUPS), handle = pick(HANDLES), stem = pick(STEMS), base = pick(BASES), orn = pick(ORN);
   let m = place === 2 ? METALS[1] : place === 3 ? METALS[2] : r() < 0.72 ? METALS[0] : pick(METALS);
+  if (metal) m = metal === 'platin' ? PLATIN : METALS.find((x) => x.n === metal) ?? m;
   if (dim) m = { a: '#c9cfda', b: '#8a93a6', c: '#596276' };
   const rib = pick(RIBBONS);
-  const id = `tr${(hashStr(seed) % 1e6).toString(36)}${place}${dim ? 'd' : ''}`;
+  const id = `tr${(hashStr(seed) % 1e6).toString(36)}${place}${dim ? 'd' : ''}${metal ? metal[0] : ''}`;
   const a11y = label ? ` role="img" aria-label="${label.replace(/[<>&"]/g, '')}"` : ' aria-hidden="true"';
   const sparkle = dim ? '' : `<path d="${star(66, 12, 4)}" fill="#fff" opacity=".85"/><path d="${star(14, 40, 2.6)}" fill="#fff" opacity=".7"/>`;
-  return `<svg class="trophy${cls ? ` ${cls}` : ''}" viewBox="0 0 80 100" width="${size}" height="${Math.round(size * 1.25)}"${a11y} focusable="false">`
-    + `<defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${m.c}"/><stop offset=".35" stop-color="${m.a}"/><stop offset=".6" stop-color="${m.b}"/><stop offset="1" stop-color="${m.c}"/></linearGradient></defs>`
+  const txt = String(plate ?? '').replace(/[^\p{L}\p{N} .–-]/gu, '').slice(0, 5);
+  // Gravurplakette auf dem Sockel: vertiefte Fläche mit dunkler Ober- und heller Unterkante, darin die Gravur
+  const plq = dim ? '' : `<rect x="29" y="${txt ? 74.5 : 75.5}" width="22" height="${txt ? 7 : 5}" rx="1.2" fill="${m.c}" opacity=".28"/><path d="M29.6 ${txt ? 75 : 76}h20.8" stroke="${m.c}" stroke-width=".8" opacity=".7"/><path d="M29.6 ${txt ? 81.2 : 80.2}h20.8" stroke="#fff" stroke-width=".7" opacity=".6"/>`
+    + (txt ? `<text x="40" y="80.2" text-anchor="middle" font-size="5.4" font-weight="800" fill="${m.c}" style="font-family:inherit;letter-spacing:.04em">${txt}</text>` : '');
+  return `<svg class="trophy${cls ? ` ${cls}` : ''}" viewBox="0 0 80 100" width="${size}" height="${Math.round(size * 1.25)}"${a11y} focusable="false" data-metal="${m.n ?? 'grau'}">`
+    + `<defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${m.c}"/><stop offset=".22" stop-color="${m.b}"/><stop offset=".36" stop-color="${m.a}"/><stop offset=".44" stop-color="#fff" stop-opacity="${dim ? 0 : 0.9}"/><stop offset=".52" stop-color="${m.a}"/><stop offset=".72" stop-color="${m.b}"/><stop offset="1" stop-color="${m.c}"/></linearGradient>`
+    + `<linearGradient id="${id}v" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".22"/></linearGradient></defs>`
     + `<ellipse cx="40" cy="92" rx="26" ry="4" fill="#000" opacity=".22"/>`
-    + (handle ? `<path d="${handle}" fill="none" stroke="url(#${id})" stroke-width="5" stroke-linecap="round"/><path d="${handle}" fill="none" stroke="${m.c}" stroke-width="1" opacity=".5"/>` : '')
-    + `<path d="${stem}" fill="url(#${id})" stroke="${m.c}" stroke-width="1"/><path d="${base}" fill="url(#${id})" stroke="${m.c}" stroke-width="1.2"/>`
-    + (dim ? '' : `<path d="M30 76h20v4H30z" fill="${rib}" opacity=".9"/>`)
-    + `<path d="${cup}" fill="url(#${id})" stroke="${m.c}" stroke-width="1.4" stroke-linejoin="round"/>`
+    + (handle ? `<path d="${handle}" fill="none" stroke="${m.c}" stroke-width="6.4" stroke-linecap="round" opacity=".55"/><path d="${handle}" fill="none" stroke="url(#${id})" stroke-width="4.6" stroke-linecap="round"/><path d="${handle}" fill="none" stroke="#fff" stroke-width=".9" stroke-linecap="round" opacity=".45" transform="translate(0 -.8)"/>` : '')
+    + `<path d="${stem}" fill="url(#${id})" stroke="${m.c}" stroke-width="1"/><path d="${base}" fill="url(#${id})" stroke="${m.c}" stroke-width="1.2"/><path d="${base}" fill="url(#${id}v)"/>`
+    + (dim ? '' : `<path d="M30 76h20v4H30z" fill="${rib}" opacity="${txt ? 0 : 0.9}"/>`) + plq
+    + `<path d="${cup}" fill="url(#${id})" stroke="${m.c}" stroke-width="1.4" stroke-linejoin="round"/><path d="${cup}" fill="url(#${id}v)"/>`
+    + `<path d="M17 13.6h46" stroke="#fff" stroke-width="1.2" stroke-linecap="round" opacity=".6"/>`
     + `<path d="M24 14c0 14 4 24 10 30" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".45"/>`
-    + orn(m.c)
-    + (dim ? '' : `<path d="M30 46l-6 16 6-3 3 6 4-17zM50 46l6 16-6-3-3 6-4-17z" fill="${rib}"/>`)
+    + `<g transform="translate(0 .7)" opacity=".45">${orn('#fff')}</g><g opacity=".9">${orn(m.c)}</g>`
+    + (dim ? '' : `<path d="M30 46l-6 16 6-3 3 6 4-17zM50 46l6 16-6-3-3 6-4-17z" fill="${rib}"/><path d="M30 46l-6 16 6-3z" fill="#fff" opacity=".18"/>`)
     + sparkle + '</svg>';
 }

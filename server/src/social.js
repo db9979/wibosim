@@ -6,6 +6,7 @@ import { levelOf, TIERS } from './progress.js';
 import { routeFor, anyChannel } from './notifyprefs.js';
 import { addNote } from './eink/notes.js';
 import { cleanText, uid } from './util.js';
+import { lookCodeOf, showcaseOf } from './look.js';
 
 const INBOX_MAX = 200;           // ältere, nicht markierte Meldungen fallen zuerst heraus
 const INBOX_OPS = new Set(['read', 'unread', 'star', 'unstar', 'archive', 'unarchive', 'delete']);
@@ -137,7 +138,8 @@ export class Social {
     const total = Object.values(sectors).reduce((a, b) => a + b, 0) || 1;
     return {
       name: o.name, joined: o.joined, online: g.isOnline(o.id), level: levelOf(o.xp ?? 0), xp: o.xp ?? 0,
-      tier: TIERS[o.league?.tier ?? 0], elo: Math.round(o.elo), battleStats: o.battleStats,
+      tier: TIERS[o.league?.tier ?? 0], tierIndex: o.league?.tier ?? 0, elo: Math.round(o.elo), battleStats: o.battleStats,
+      look: lookCodeOf(o) || null, showcase: showcaseOf(o),   // Spielerfigur mit Banner und Vitrine (look.js)
       returnPct: (eq / g.cfg.startCash - 1) * 100, rank: g.prog.rankOf(o.id), trades: o.trades ?? 0,
       seasonsPlayed: o.seasonsPlayed, bestReturn: o.bestReturn ?? 0,
       // nur grobe Sektorgewichte – keine Positionen (kein Kopieren in Echtzeit)

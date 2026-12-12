@@ -12,6 +12,7 @@ import { BATTLE_MODES } from '../battles.js';
 import { ASSET_CLASSES } from '../assets.js';
 import { badKeys, publicError, untrustedProxy, PROXY_WARNING } from './security.js';
 import { portfolioMsg } from './tick.js';
+import { looksMap } from '../look.js';
 import { clientCandles } from '../candlecap.js';
 
 const REPLAY_KEEP = 100;
@@ -111,6 +112,7 @@ export function installWs(server, app, ctx) {
       version: { ...VERSION, label: versionLabel() }, rivals: game.rivals.names(), maintenance: game.maintenance,
       dayDates: game.dayDates(), updSoon: upd.soon(), imgs: game.images?.publicMap() ?? null,
       frames: game.career?.frames() ?? null,   // Avatar-Rahmen aus der Karriere (career.js)
+      looks: looksMap(game),                   // Spielerfiguren (look.js): Name → Code
     });
     } catch (e) { console.error('[ws] Begrüßung', e); }
 

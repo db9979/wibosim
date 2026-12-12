@@ -47,13 +47,20 @@ export const PALETTES = [
   { id: 'graphit', a: '#434852', b: '#1c1f25', m: '#f6c752', x: '#8fd3ff', d: '#0c0e12' },
 ];
 
-// ---------------------------------------------------------------- Metall der Stufe (Bronze, Silber, Gold)
+// ---------------------------------------------------------------- Metall der Seltenheit (Bronze, Silber, Gold, Platin)
+// a/b: Grundtöne des Verlaufs, hi/lo: Glanzlicht und Tiefe, n: Zahl der Sterne, gem: Edelstein (nur Platin)
 const METAL = {
   bronze: { a: '#f0b27a', b: '#8a4f22', hi: '#ffe0c2', lo: '#5a3013', n: 1 },
   silver: { a: '#f6f8fc', b: '#8f9bb0', hi: '#ffffff', lo: '#5b667a', n: 2 },
   gold: { a: '#ffe68f', b: '#c4860f', hi: '#fff6cf', lo: '#7d5205', n: 3 },
+  platinum: { a: '#eef3fa', b: '#8696ad', hi: '#ffffff', lo: '#3d4b60', n: 4, gem: '#9fdcff' },
 };
-export const TIERS = Object.keys(METAL);
+/** Stufen für die freie Wahl aus dem Startwert (Platin nur gezielt, z. B. für die schwersten Erfolge) */
+export const TIERS = ['bronze', 'silver', 'gold'];
+/** alle Seltenheitsstufen, aufsteigend */
+export const RARITIES = ['bronze', 'silver', 'gold', 'platinum'];
+/** deutsche Namen der Seltenheitsstufen */
+export const RARITY_LABEL = { bronze: 'Bronze', silver: 'Silber', gold: 'Gold', platinum: 'Platin' };
 
 // ---------------------------------------------------------------- Motive (Kasten 0..40; F = Motiv, A = Akzent, D = Schatten)
 const sw = (w) => `stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" fill="none"`;
@@ -199,13 +206,15 @@ const PATTERNS = ['leer', 'strahlen', 'ringe', 'streifen', 'punkte', 'winkel', '
 const DETAILS = ['funken', 'band', 'seitenpunkte', 'bogen', 'ecksterne'];
 
 // ---------------------------------------------------------------- Schwierigkeit der Erfolge (Metall)
-const GOLD = new Set(['return_50', 'millionaire', 'trades_1000', 'elo_1200', 'season_gold', 'tournament_win', 'ipo_rocket', 'squeeze_out', 'firm_top', 'boersenprofi',
-  'evt_special_all', 'evt_final_win', 'goal_five', 'networker_10', 'lever_double', 'activist_win']);
+// Platin: die seltensten Erfolge (Sieg über eine ganze Saison, Turnier, Meisterschaft, Alleineigentum)
+const PLATINUM = new Set(['season_gold', 'tournament_win', 'elo_1200', 'evt_special_all', 'firm_top', 'squeeze_out', 'boersenprofi', 'networker_10']);
+const GOLD = new Set(['return_50', 'millionaire', 'trades_1000', 'season_gold', 'tournament_win', 'ipo_rocket', 'firm_top', 'boersenprofi',
+  'evt_final_win', 'goal_five', 'lever_double', 'activist_win']);
 const SILVER = new Set(['trades_100', 'battle_10', 'season_silver', 'networker_3', 'ipo_5', 'corp_chronicler', 'firm_listed', 'firm_mid', 'evt_special_win',
   'evt_final_podium', 'goal_double', 'comeback', 'turnaround_bet', 'squeeze_profit', 'mentor_ipo', 'mentee_ipo', 'short_default', 'sold_before_default',
   'dividend_5', 'return_10', 'season_bronze', 'firm_dividend', 'risk_manager', 'diversified']);
-/** Stufe eines Erfolgs nach Schwierigkeit: bronze | silver | gold */
-export const achTier = (id) => (GOLD.has(id) ? 'gold' : SILVER.has(id) ? 'silver' : 'bronze');
+/** Seltenheit eines Erfolgs nach Schwierigkeit: bronze | silver | gold | platinum */
+export const achTier = (id) => (PLATINUM.has(id) ? 'platinum' : GOLD.has(id) ? 'gold' : SILVER.has(id) ? 'silver' : 'bronze');
 
 // ---------------------------------------------------------------- Bauplan
 /**
@@ -231,7 +240,7 @@ export function badgeParts(seed, o = {}) {
     shape: (o.shape && SHAPES.find((s) => s.id === o.shape)) || shape,
     motif: want && (want === 'zahl' || MOTIFS[want]) ? want : motif,
     palette: (o.palette && PALETTES.find((p) => p.id === o.palette)) || palette,
-    rim, pattern, tier: TIERS.includes(o.tier) ? o.tier : tier, details: [...det], sheen, rot, rays,
+    rim, pattern, tier: RARITIES.includes(o.tier) ? o.tier : tier, details: [...det], sheen, rot, rays,
   };
 }
 
@@ -309,7 +318,10 @@ export function badgeSvg(seed, o = {}) {
     const behind = S.ribbon ? '<path d="M33 58L22 95l11-6 6 9 9-34zM67 58l11 37-11-6-6 9-9-34z" fill="#7d8594" opacity=".55"/>' : S.laurel ? laurelSvg('#7d8594', '#7d8594') : '';
     return `${head}${behind}<path d="${S.d}" fill="#7d8594" opacity=".6"/><path d="${S.d}" ${at(S.k)} fill="#5d6574" opacity=".75"/><g opacity=".7">${motifG('#a9b0bd', '#a9b0bd', '#5d6574')}</g></svg>`;
   }
-  const defs = `<defs><linearGradient id="${id}m" x1="0" y1="0" x2=".4" y2="1"><stop offset="0" stop-color="${M.a}"/><stop offset=".55" stop-color="${M.b}"/><stop offset="1" stop-color="${M.a}"/></linearGradient>`
+  // Metallverlauf: mehrere Lichtkanten wie bei poliertem Metall; Fase oben hell, unten dunkel
+  const defs = `<defs><linearGradient id="${id}m" x1="0" y1="0" x2=".55" y2="1"><stop offset="0" stop-color="${M.hi}"/><stop offset=".2" stop-color="${M.a}"/><stop offset=".46" stop-color="${M.b}"/><stop offset=".6" stop-color="${M.a}"/><stop offset=".82" stop-color="${M.lo}"/><stop offset="1" stop-color="${M.b}"/></linearGradient>`
+    + `<linearGradient id="${id}v" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${M.hi}"/><stop offset=".5" stop-color="${M.hi}" stop-opacity="0"/><stop offset=".5" stop-color="${M.lo}" stop-opacity="0"/><stop offset="1" stop-color="${M.lo}"/></linearGradient>`
+    + `<mask id="${id}r"><path d="${S.d}" fill="#fff"/><path d="${S.d}" ${at(S.k)} fill="#000"/></mask>`
     + `<linearGradient id="${id}f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${P.a}"/><stop offset="1" stop-color="${P.b}"/></linearGradient>`
     + `<clipPath id="${id}c"><path d="${S.d}" ${at(S.k)}/></clipPath></defs>`;
   const behind = S.ribbon ? ribbonSvg(P, M) : S.laurel ? laurelSvg(`url(#${id}m)`, M.lo) : '';
@@ -318,6 +330,16 @@ export function badgeSvg(seed, o = {}) {
   const sheen = q.sheen ? `<ellipse cx="${cx - 8}" cy="${cy - 26}" rx="34" ry="18" fill="#fff" opacity=".14"/>` : '';
   if (pat || sheen) field += `<g clip-path="url(#${id}c)">${pat}${sheen}</g>`;
   const rim = rimSvg(q.rim, S.d, cx, cy, S.k, M, P);
+  // Gravur: Rille im Metallrand (dunkle Linie mit hellem Grat), ab Gold feine Guilloche-Strahlen im Rand
+  const gm = r1(((1 + S.k) / 2 + 0.012) * 1000) / 1000;
+  let engr = `<path d="${S.d}" ${at(gm)} fill="none" stroke="${M.lo}" stroke-width=".9" opacity=".55"/><path d="${S.d}" ${at(r1((gm - 0.014) * 1000) / 1000)} fill="none" stroke="${M.hi}" stroke-width=".6" opacity=".7"/>`;
+  if (q.tier === 'gold' || q.tier === 'platinum') {
+    let rays = '';
+    const n = q.tier === 'platinum' ? 72 : 48;
+    for (let i = 0; i < n; i++) { const a = (i * 2 * Math.PI) / n; rays += `M${r1(cx + 30 * Math.cos(a))} ${r1(cy + 30 * Math.sin(a))}L${r1(cx + 60 * Math.cos(a))} ${r1(cy + 60 * Math.sin(a))}`; }
+    engr = `<path d="${rays}" stroke="${M.lo}" stroke-width=".45" opacity=".35" mask="url(#${id}r)"/>${engr}`;
+  }
+  const bevel = `<path d="${S.d}" fill="none" stroke="url(#${id}v)" stroke-width="1.6" opacity=".8" ${at(0.985)}/>`;
   const inner = `<path d="${S.d}" ${at(S.k)} fill="none" stroke="${P.d}" stroke-width="1.6" opacity=".5"/>`;
   // Details
   let det = '';
@@ -334,9 +356,16 @@ export function badgeSvg(seed, o = {}) {
   // Stufe: kleine Sterne oben im Rand (1 Bronze, 2 Silber, 3 Gold)
   let tierS = '';
   const ty = S.ty ?? r1(cy - (cy - S.top) * S.k + 6);
-  for (let i = 0; i < M.n; i++) { const x = r1(cx + (i - (M.n - 1) / 2) * 8.5); tierS += star5(x, ty, 3.8, 1.6, M.hi); }
+  const gap = M.n > 3 ? 7.4 : 8.5;
+  for (let i = 0; i < M.n; i++) { const x = r1(cx + (i - (M.n - 1) / 2) * gap); tierS += star5(x, ty, M.n > 3 ? 3.4 : 3.8, 1.5, M.hi); }
   tierS = `<g stroke="${M.lo}" stroke-width=".6">${tierS}</g>`;
-  return `${head}${defs}${behind}<path d="${S.d}" fill="url(#${id}m)" stroke="${M.lo}" stroke-width="1.4"/>${field}${inner}${rim}${det}${motifG(P.m, P.x, P.d)}${band}${tierS}</svg>`;
+  // Platin: geschliffener Edelstein unten im Rand
+  let gem = '';
+  if (M.gem) {
+    const gy = r1(cy + (96 - cy) * S.k * 0.98 - 1);
+    gem = `<path d="M${cx} ${r1(gy - 4.6)}L${cx + 4.6} ${gy}L${cx} ${r1(gy + 4.6)}L${cx - 4.6} ${gy}Z" fill="${M.gem}" stroke="${M.lo}" stroke-width=".7"/><path d="M${cx} ${r1(gy - 4.6)}L${cx + 4.6} ${gy}H${cx - 4.6}Z" fill="#fff" opacity=".55"/>`;
+  }
+  return `${head.replace('focusable="false"', `focusable="false" data-tier="${q.tier}"`)}${defs}${behind}<path d="${S.d}" fill="url(#${id}m)" stroke="${M.lo}" stroke-width="1.4"/>${engr}${bevel}${field}${inner}${rim}${det}${motifG(P.m, P.x, P.d)}${band}${tierS}${gem}</svg>`;
 }
 
 /** Abzeichen eines Erfolgs ({id, icon, unlocked}) – gesperrt als Silhouette */

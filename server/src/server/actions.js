@@ -16,6 +16,7 @@ import { myTrades } from '../tradeoverlay.js';
 import { portfolioMsg } from './tick.js';
 import { clientCandles } from '../candlecap.js';
 import { geoView } from '../geo.js';
+import { setLook, lookView } from '../look.js';
 
 /**
  * Aktionen anlegen. guard = Bot-Erkennung (botguard.js).
@@ -39,6 +40,7 @@ export function createActions({ game, guard }) {
   READ_ONLY.add('career'); READ_ONLY.add('careerBoard');   // Karriere (career.js)
   READ_ONLY.add('myCerts');        // Urkunden (playerai.js)
   READ_ONLY.add('ipShare');        // Hinweis „gemeinsamer Anschluss“ (multiacct.js)
+  READ_ONLY.add('lookView');       // Spielerfigur und Vitrine (look.js)
   for (const a of FIRM_READ) READ_ONLY.add(a);   // Spielerfirmen: Ansicht, öffentliche Angaben (firm.js)
   for (const a of FACT_READ) READ_ONLY.add(a);   // Firmen-Steckbrief, Heute kompakt (steckbrief.js)
   /** Während der Wartung (Neuaufsetzen der Börse) erlaubt: nur lesen, dazu An-/Abmelden und Prüfungen der Bot-Erkennung */
@@ -197,6 +199,9 @@ export function createActions({ game, guard }) {
     career: (p) => ({ career: game.career.view(need(p)) }),
     careerBoard: (p) => ({ board: game.career.board(p ?? null) }),
     careerStyle: (p, m) => ({ career: game.career.setStyle(need(p), { frame: m.frame, title: m.title }) }),
+    // Spielerfigur, Profilbanner und Vitrine (look.js): Teile nur, wenn Stufe oder Erfolg sie freigeschaltet haben
+    lookView: (p) => ({ look: lookView(need(p)) }),
+    setLook: (p, m) => ({ look: setLook(game, need(p), { look: m.look, show: m.show }) }),
     // Saisonthese (thesis.js): in den ersten Handelstagen abgeben, danach gesperrt
     thesisFile: (p, m) => { fileThesis(game, need(p), { symbols: m.symbols, sector: m.sector, dir: m.dir, conv: m.conv }); return { career: game.career.view(p) }; },
     friends: (p) => ({ friends: game.social.friends(need(p)) }),

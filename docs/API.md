@@ -1182,6 +1182,21 @@ vor dem Zurücksetzen der Depots) bekommt jeder Spieler, der gehandelt hat, eine
 
 `hello.frames` und Rundruf `{type: 'frames', frames: {Spielername: Rahmen}}`, sobald sich gewählte Rahmen ändern.
 
+### Spielerfigur, Profilbanner und Vitrine (look.js)
+
+Eigene Figur aus Bausteinen (Katalog in `public/js/art/look.js`): `skin`, `face`, `hair`, `hc`, `eyes`, `brows`, `beard`, `glasses`, `ear`,
+`top`, `tc`, `ac`, `acc`, `mood`, `bg`, `banner`. Manche Teile sind erst ab einer Stufe oder mit einem Erfolg frei (der Server prüft beides).
+Wer keine Figur gewählt hat, behält Initialen bzw. Profilbild.
+
+| Typ | Daten | Antwort |
+|---|---|---|
+| `lookView` | – | `{look}`: `{look (gewählt oder null), suggest, level, showcase[], max, needs{Baustein: [{id, ok, need}]}}` (nur lesen) |
+| `setLook` | `{look?, show?}` – `look`: Objekt mit Kennungen (fehlende Bausteine bleiben), `null` = zurück zu Initialen/Profilbild; `show`: bis zu 6 freigeschaltete Erfolgs-IDs für die Vitrine | `{look}` wie `lookView`; Fehler bei unbekannten oder gesperrten Teilen |
+
+`hello.looks` ({Spielername: Code}) und Rundruf `{type: 'look', name, code}` (leerer Code = keine Figur). Der Code besteht aus den
+Listenplätzen je Baustein (Basis 36, durch Punkte getrennt, `lookDecode`). `profile` enthält zusätzlich `look` (Code oder `null`),
+`showcase[]` (Erfolgs-IDs der Vitrine) und `tierIndex` (Liga für den Liga-Rahmen).
+
 ### Admin
 
 `GET /api/admin/career/:id` – Karriere eines Spielers mit Gewichten und allen Korrekturen. Korrektur: `POST /api/admin/action`
