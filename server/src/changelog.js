@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.141.0', date: '2026-12-12', title: 'Bewegung, Himmel und Feiern', items: [
+    { type: 'neu', text: 'Kurse, Depotwert und Kennzahlen blitzen bei Änderungen kurz grün oder rot auf und zählen weich zum neuen Wert; an der Börsenuhr zeigt ein kleiner Ring, wie viel vom Handelstag bis zur Schlussauktion vorbei ist.' },
+    { type: 'neu', text: 'Die Kopfzeile färbt sich je Marktphase dezent ein: Morgendämmerung zur Vorbörse, Tageslicht im Handel, goldener Spätnachmittag zur Schlussauktion, Abenddämmerung im Abendhandel, Sternenhimmel bei geschlossener Börse und ein eigener Wochenend-Look.' },
+    { type: 'neu', text: 'Stufenaufstieg, neuer Erfolg, Battle-Sieg und Turniersieg werden mit einer kurzen Einblendung samt Abzeichen und dezentem Konfetti gefeiert – sie verschwindet nach höchstens 2,5 Sekunden und unterbricht nichts.' },
+    { type: 'neu', text: 'Jeder Erfolg hat jetzt ein eigenes, einzigartiges Abzeichen mit Motiv aus der Börsenwelt Wiboriens und Bronze, Silber oder Gold je nach Schwierigkeit; noch offene Erfolge zeigen eine graue Silhouette.' },
+    { type: 'neu', text: 'Neue Einstellung „Animationen reduzieren“ unter „Darstellung“: folgt standardmäßig dem Gerät und schaltet aufblitzende Zahlen, Hochzählen und Konfetti ab.' },
+  ] },
   { version: '0.140.0', date: '2026-12-12', title: 'Bilder zu den Nachrichten', items: [
     { type: 'neu', text: 'Nachrichten zeigen jetzt zu jeder Meldung ein eigenes, stimmungsabhängiges Bild aus Wiborien – aufeinanderfolgende Meldungen bekommen nie zu ähnliche Bilder.' },
     { type: 'neu', text: 'Ein Tipp auf das Bild öffnet die Meldung im Lesemodus mit großem Titelbild.' },

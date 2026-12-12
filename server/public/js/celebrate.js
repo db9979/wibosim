@@ -3,8 +3,9 @@
 import { esc } from './util.js';
 import { art } from './art.js';
 import { icon } from './icons.js';
+import { reducedMotion } from './fx/motion.js';
 
-const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reduce = () => reducedMotion();   // Gerät oder eigene Wahl „Animationen reduzieren“
 const COLORS = ['#ff5a6e', '#ffd166', '#3ddc97', '#4cc9f0', '#8b6cff', '#ff8a4c', '#ffffff'];
 
 let cv = null;
