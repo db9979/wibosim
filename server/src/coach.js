@@ -486,7 +486,7 @@ export class Coach {
         add({
           id: 'trefferquote', level: 'hint', topic: 'leistung',
           title: 'Verluste größer als Gewinne',
-          text: `Ein Verlust kostet dich im Schnitt ${eur(Math.abs(stats.avgLoss))}, ein Gewinn bringt ${eur(stats.avgWin)}. Mit Trefferquote ${pc(stats.winRate * 100, 0)} reicht das auf Dauer nicht.`,
+          text: `Ein Verlust kostet dich im Schnitt ${eur(Math.abs(stats.avgLoss))}, ein Gewinn bringt ${eur(stats.avgWin)}. ${stats.winRate >= ratio / (1 + ratio) ? `Noch gleicht deine Trefferquote von ${pc(stats.winRate * 100, 0)} das aus, doch schon wenige Fehlgriffe mehr kippen die Bilanz.` : `Mit Trefferquote ${pc(stats.winRate * 100, 0)} reicht das auf Dauer nicht.`}`,
           detail: `Von ${de(stats.closedTrades, 0)} geschlossenen Trades waren ${pc(stats.winRate * 100, 0)} im Plus. Durchschnittlicher Gewinn ${eur(stats.avgWin)}, durchschnittlicher Verlust ${eur(Math.abs(stats.avgLoss))}. Wer Gewinne früh mitnimmt und Verluste laufen lässt, braucht eine sehr hohe Trefferquote. Ein Stop-Loss beim Kauf begrenzt Verluste von Anfang an; ein Trailing-Stop lässt Gewinne laufen.`,
           off: { closedT: de(stats.closedTrades, 0), winT: pc(stats.winRate * 100, 0), avgWinT: eur(stats.avgWin), avgLossT: eur(Math.abs(stats.avgLoss)) },
         });

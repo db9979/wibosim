@@ -2,6 +2,10 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.159.2', date: '2026-12-12', title: 'Offline-Texte sauberer: Politik, Coach und Märkte', items: [
+    { type: 'besser', text: 'Offline-Texte in Politik, Volk, Coach und Märkten lesen sich sauberer: Ämter passend zur Person statt „Spitzenkandidat/in“, keine „Koalition“ aus einer einzigen Partei, richtige Ein- und Mehrzahl, weniger Füllfloskeln, höchstens ein Gedankenstrich und ein Doppelpunkt je Satz, Wertungen passen zu den Zahlen.' },
+    { type: 'fix', text: 'Coach: Der Hinweis „Verluste größer als Gewinne“ behauptet nicht mehr, die Trefferquote reiche nicht, wenn sie die Verluste noch ausgleicht.' },
+  ] },
   { version: '0.159.1', date: '2026-12-12', title: 'Firmenbild und Lagekarte aufgeräumt', items: [
     { type: 'besser', text: 'Meine Firma: Firmensitz, Lagekarte und Beschreibung stehen jetzt in einer Reihe, beide Bilder gleich hoch. Daneben eine Infokarte mit Mitarbeitenden und Standorten statt leerer Fläche.' },
   ] },
