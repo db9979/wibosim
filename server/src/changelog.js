@@ -2,6 +2,14 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.160.0', date: '2026-12-12', title: 'Neue Nachrichtenbilder', items: [
+    { type: 'neu', text: 'Neue Nachrichtenbilder: Fast alle Meldungen zeigen jetzt eine Szene in echter Perspektive – mit Licht und Schatten, Spiegelungen auf Wasser und nassem Boden, Wetter und Tageszeit passend zur Meldung.' },
+    { type: 'neu', text: 'Bankfassaden, Firmenzentralen, Werkstore, Kurstafeln, Supermärkte, Schaufenster und Proteste sind räumlich gebaut und in echten Größen: Transparente werden getragen, bei Fusionen verbindet eine Brücke die beiden Firmen, nichts schwebt mehr in der Luft.' },
+    { type: 'neu', text: 'Hafen mit Containerkran und Frachter, Flughafen, Autobahn, Umspannwerk, Staudamm und Hochwasser haben eigene Bilder; Unwetter, Dürre, Hitze, Regenbogen, Windhose und Drohnen erscheinen als Wetterszenen.' },
+    { type: 'neu', text: 'Pressekonferenzen, Ratssitzungen und der Handelssaal zeigen echte Räume mit Bühne, Leinwand und Publikum; durchs Fenster sieht man Ort und Wetter der Meldung.' },
+    { type: 'besser', text: 'Im Winter stehen Laubbäume kahl mit Schnee auf den Ästen, Nadelbäume tragen Schnee auf jeder Etage.' },
+    { type: 'besser', text: 'Die Bilder werden einmal gezeichnet und als Bild zwischengespeichert – die Nachrichtenliste scrollt auch am Handy flüssig, im Lesemodus bleibt das Titelbild scharf. Animierter Regen fällt so schräg wie gezeichnet, bei Gewitter gibt es keinen doppelten Blitz mehr.' },
+  ] },
   { version: '0.159.3', date: '2026-12-12', title: 'KI-Rivalen spielen Krypto-Battles', items: [
     { type: 'fix', text: 'Krypto-Battles und Turniere wie die „Krypto-Nacht“: Die KI-Rivalen handeln jetzt auch hier – vorher suchten mehrere Charaktere nur nach Aktien mit Dividende, Kursziel oder Branche und blieben bei ±0,00 %. Jeder Charakter hat dafür einen eigenen Krypto-Stil (Trend folgen, gegen die Bewegung, Grundposition mit Nachkäufen).' },
     { type: 'besser', text: 'Im Krypto-Battle-Depot gilt die Krypto-Grenze (25 % des Depotwerts) nicht mehr – das Depot darf ohnehin nur rund um die Uhr gehandelte Werte halten.' },
