@@ -2,6 +2,10 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.143.0', date: '2026-12-12', title: 'Spielleitung aufgeräumt', items: [
+    { type: 'besser', text: 'Spielleitung aufgeräumt: Jeder Admin-Bereich zeigt oben Kennzahlen mit Warnungen und „Als Nächstes“, lange Listen sind gekürzt, Erklärungen und seltene Einstellungen aufklappbar, gefährliche Aktionen liegen in einer eigenen Gefahrenzone, und am Handy gibt es Karten statt breiter Tabellen ohne Querscrollen.' },
+    { type: 'besser', text: 'Die Navigation der Spielleitung passt am Desktop in eine Zeile und zeigt die Zahl offener Meldungen; gemeldete Nachrichten stehen in der Moderation ganz oben.' },
+  ] },
   { version: '0.142.0', date: '2026-12-12', title: 'Marktkarte, Parlament und Depot als Grafik', items: [
     { type: 'neu', text: 'Marktkarte im Handel (Umschalter „Liste | Karte“) und als Karte „Markt heute“ in „Mein Tag“ – Kacheln nach Branche, Fläche nach Börsenwert, Farbe nach Tagesveränderung.' },
     { type: 'neu', text: 'Parlament als Halbrund mit Regierung links, Opposition rechts und Mehrheitslinie; bei laufender Abstimmung füllen sich die Sitze nach der erwarteten Haltung der Fraktionen.' },

@@ -6,6 +6,7 @@ import { toast, ask } from './ui.js';
 import { esc, int, num } from './util.js';
 import { icon } from './icons.js';
 import { paint, lineChart } from './charts.js';
+import { areaHead } from './adminhead.js';
 
 let tab = localStorage.getItem('wibo.admin.dat') || 'usage';
 let U = null, SV = null, INFO = null, err = '';
@@ -154,7 +155,7 @@ const TABS = [['usage', 'Nutzung', 'chart-up'], ['survey', 'Umfrage', 'chat'], [
 export function dataHtml() {
   if (!TABS.some((t) => t[0] === tab)) tab = 'usage';
   const body = err ? `<p class="err-line">${esc(err)}</p>` : tab === 'usage' ? usageHtml() : tab === 'survey' ? surveyHtml() : privacyHtml();
-  return `<div class="subtabs" role="tablist" aria-label="Daten">${TABS.map(([id, l, ic]) => `<button type="button" role="tab" data-dattab="${id}" aria-selected="${id === tab}">${icon(ic)} ${esc(l)}</button>`).join('')}</div>
+  return `${areaHead('data')}<div class="subtabs" role="tablist" aria-label="Daten">${TABS.map(([id, l, ic]) => `<button type="button" role="tab" data-dattab="${id}" aria-selected="${id === tab}">${icon(ic)} ${esc(l)}</button>`).join('')}</div>
     <div class="dat-admin" role="tabpanel">${body}</div>`;
 }
 function paintSec() {

@@ -10,7 +10,7 @@
 // Firma (Gründung, Kopf, Bereiche; kein Querscrollen, am Handy Tippziele ≥ 32 px), die Feier-Einblendung samt „Animationen reduzieren“, die Datengrafiken (Marktkarte in Handel
 // und Mein Tag, Halbrund in Politik, Ring und Verlauf im Depot: gezeichnet, nicht breiter als der Bildschirm, am Handy
 // antippbare Teile ≥ 32 px) und öffnet die
-// Admin-Hauptseiten. Jeder Seitenfehler (pageerror) und jede
+// Admin-Bereiche (je Bereich und Unter-Reiter Statuskopf, kein Querscrollen, am Handy Tippziele ≥ 32 px). Jeder Seitenfehler (pageerror) und jede
 // Konsolen-Fehlermeldung lässt den Test scheitern (Exit-Code 1).
 //
 //   node scripts/smoke.mjs [--shots ordner] [--only desk|phone] [--keep]
@@ -41,7 +41,9 @@ const { chromium, devices } = pw;
 const T0 = Date.now();
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const GAME_VIEWS = ['heute', 'markt', 'handeln', 'depot', 'termine', 'parlament', 'battles', 'clans', 'gruender', 'fortschritt', 'community', 'post', 'news', 'hilfe', 'mehr'];
-const ADMIN_SECS = ['overview', 'settings', 'players', 'control', 'moderation', 'bots', 'ki', 'werkstatt', 'bugs', 'log'];
+const ADMIN_SECS = ['overview', 'settings', 'players', 'control', 'moderation', 'bots', 'ki', 'werkstatt', 'bugs', 'data', 'log'];
+// Unter-Reiter, die der Admin-Schritt zusätzlich auf Querscrollen und Tippziele prüft
+const ADMIN_SUBS = { control: ['events', 'econ', 'rivals', 'tours', 'marks', 'firms', 'reset'], log: ['backup', 'ops', 'audit'] };
 const DEVS = [['desk', { viewport: { width: 1440, height: 900 } }], ['phone', { ...devices['iPhone 13'] }]].filter(([k]) => !a.only || a.only === k);
 // Meldungen, die nichts mit dem Spiel zu tun haben (Testserver ohne Internet)
 const IGNORE = [/favicon/i];
@@ -863,10 +865,36 @@ try {
         await page.evaluate(() => document.querySelector('#werkDet [data-a="werkPv"]')?.click());
         await page.waitForTimeout(700);
       }
+      // Statuskopf, kein Querscrollen, am Handy Tippziele ≥ 32 px – je Bereich und Unter-Reiter
+      if (!await page.evaluate((s) => !!document.querySelector(`#sec-${s} .ad-head .td-kpi`), s)) errors.push(`[${where}] Statuskopf (.ad-head) fehlt`);
+      for (const sub of ADMIN_SUBS[s] ?? [null]) {
+        if (sub) { await page.evaluate(([g, sub]) => document.querySelector(`[data-group="${g}"][data-subtab="${sub}"]`)?.click(), [s, sub]); await page.waitForTimeout(300); }
+        const g = await page.evaluate((phone) => {
+          document.querySelectorAll('.toasts > *, .modal-bg').forEach((m) => m.remove());   // Meldungen schweben über der Seite
+          const W = document.documentElement.clientWidth, wide = [], small = [];
+          // Inhalt zugeklappter Faltbereiche ist nicht sichtbar (Chrome rechnet ihn trotzdem aus)
+          const folded = (el) => { for (let d = el.parentElement?.closest('details'); d; d = d.parentElement?.closest('details')) if (!d.open && !el.closest('summary')?.parentElement?.isSameNode(d)) return true; return false; };
+          for (const el of document.querySelectorAll('#adminMain *')) {
+            if (el.closest('.scroll-x, .subtabs, .set-nav') || el.offsetParent === null || folded(el)) continue;
+            const r = el.getBoundingClientRect();
+            if (r.width && r.right > W + 1) wide.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}`);
+          }
+          if (phone) {
+            for (const el of document.querySelectorAll('#adminMain :is(.btn, summary, .td-more, [role=tab], select, .linkish, .link-btn, .ad-chip), #aNav button')) {
+              const r = el.getBoundingClientRect();
+              if (r.width && r.height && r.height < 31.5 && el.offsetParent !== null && !folded(el)) small.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]} ${Math.round(r.height)} px „${el.textContent.trim().slice(0, 20)}“`);
+            }
+          }
+          return { sw: document.documentElement.scrollWidth, W, wide: [...new Set(wide)].slice(0, 5), small: [...new Set(small)].slice(0, 5) };
+        }, dk === 'phone');
+        const w = sub ? `${where}/${sub}` : where;
+        if (g.sw > g.W + 1 || g.wide.length) errors.push(`[${w}] Seite breiter als der Bildschirm (${g.sw} > ${g.W} px): ${g.wide.join(', ')}`);
+        if (g.small.length) errors.push(`[${w}] Tippziele unter 32 px: ${g.small.join(' · ')}`);
+      }
       secs++;
       await shot(`admin-${s}`);
     }
-    log(`${dk}: ${secs} Admin-Bereiche geöffnet`);
+    log(`${dk}: ${secs} Admin-Bereiche geöffnet – Statuskopf, ohne Querscrollen${dk === 'phone' ? ', Tippziele ≥ 32 px' : ''}`);
     await ctx.close();
   }
   await browser.close();

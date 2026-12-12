@@ -6,6 +6,8 @@ import { toast, ask } from './ui.js';
 import { esc, $, int, num, when, ago, countdown, patch } from './util.js';
 import { icon } from './icons.js';
 import { art } from './art.js';
+import { A } from './adminbase.js';
+import { refreshHead } from './adminhead.js';
 
 let ops = null;          // Antwort von GET /api/admin/ops
 let testRes = null;      // letzter Verbindungstest
@@ -17,6 +19,7 @@ let styleDirty = false;     // Formular „Ton und Länge“ bearbeitet, noch ni
 let kind = 'wartung';
 let pollT = 0, pollN = 0, tickT = 0;
 let active = () => false;
+let allP = false;           // alle Zwecke zeigen (sonst die auffälligen und meistgenutzten)
 
 const TONE = { alert: 'Alarm', warn: 'Achtung', info: 'Info', ok: 'in Ordnung' };
 const KIND_ICON = { wartung: 'wrench', saison: 'season', markt: 'market', neuerung: 'sparkles', frei: 'megaphone' };
@@ -38,12 +41,13 @@ export function opsHtml() {
     </div>
     <div class="card ops-probe-card"><h2 class="card-h"><span class="ops-h-t">${icon('target')} Probelauf</span></h2>
       <div class="body" id="opsProbe">${ops ? probeBody() : ''}</div></div>
-    <div class="card ops-style-card"><h2 class="card-h"><span class="ops-h-t">${icon('wrench')} Ton und Länge</span></h2>
-      <div class="body" id="opsStyle"></div></div></div>`;
+    <details class="card ops-style-card ad-card-fold" data-fold="opsStyle"${A.folds.opsStyle ? ' open' : ''}><summary class="card-h"><span class="ops-h-t">${icon('wrench')} Ton und Länge</span><small class="muted">selten geändert · aufklappen</small></summary>
+      <div class="body" id="opsStyle"></div></details></div>`;
 }
 
 export async function loadOps() {
   try { ops = await api('/api/admin/ops'); } catch (e) { toast(e.message, 'err'); return; }
+  if (A.att) { A.att.ops = ops; if (active()) refreshHead(); }   // Statuskopf (adminhead.js) mit frischen Zahlen
   draw();
 }
 
@@ -82,7 +86,14 @@ function statusBody() {
   const h = hero(st);
   const t = st.totals;
   const kpi = (label, v, sub = '') => `<div><small>${label}</small><b>${v}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
-  const rows = st.purposes.map((p) => {
+  // auffällige Zwecke zuerst (Fehler, ohne Text, viele Wiederholungen, Ablehnungen, Budget voll), dann die meistgenutzten
+  const flag = (p) => (p.failed ? 4 : 0) + (p.off?.fehlschlag ? 4 : 0) + ((p.off?.quote ?? 0) > 0.1 ? 2 : 0) + ((p.rejects ?? []).length ? 2 : 0) + (p.perHour && p.used >= p.perHour ? 1 : 0);
+  const sorted = [...st.purposes].map((p, i) => ({ p, i, f: flag(p), u: p.ok + p.fallback + (p.off?.n ?? 0) })).sort((a, b) => b.f - a.f || b.u - a.u || a.i - b.i);
+  const nFlag = sorted.filter((x) => x.f).length;
+  const limit = Math.max(10, nFlag);
+  const visible = allP || sorted.length <= limit + 1 ? sorted : sorted.slice(0, limit);
+  const moreBtn = sorted.length > limit + 1 ? `<button type="button" class="td-more ad-more" data-a="opsMoreP" aria-expanded="${allP}">${allP ? 'Weniger anzeigen' : `Alle ${int(sorted.length)} Zwecke anzeigen <span class="muted">(${int(sorted.length - visible.length)} weitere, unauffällig)</span>`}</button>` : '';
+  const rows = visible.map(({ p }) => {
     const share = p.perHour ? Math.min(1, p.used / p.perHour) : 0;
     const total = p.ok + p.fallback;
     return `<li class="ops-p${p.perHour ? '' : ' off'}">
@@ -109,8 +120,8 @@ function statusBody() {
     </div>
     ${st.lastUnusable ? `<p class="small muted">Letzte unbrauchbare Antwort: ${esc(st.lastUnusable)}</p>` : ''}
     ${testHtml()}
-    <h3 class="h4">Zwecke <span class="muted small">(Budget je Stunde, seit Serverstart)</span></h3>
-    ${rows ? `<ul class="ops-plist">${rows}</ul>` : '<p class="muted small">Noch keine Zwecke angemeldet.</p>'}`;
+    <h3 class="h4">Zwecke <span class="muted small">(Budget je Stunde, seit Serverstart${nFlag ? ` · ${int(nFlag)} auffällig, oben` : ' · auffällige stehen oben'})</span></h3>
+    ${rows ? `<ul class="ops-plist">${rows}</ul>${moreBtn}` : '<p class="muted small">Noch keine Zwecke angemeldet.</p>'}`;
 }
 
 /** Ablehnungsstatistik eines Zwecks: Gründe mit Anzahl und letztem Beispiel (aufklappbar) */
@@ -290,6 +301,7 @@ async function runTest() {
 export async function opsClick(act, a) {
   if (act === 'opsReload') { testRes = null; await loadOps(); }
   else if (act === 'opsTest') runTest();
+  else if (act === 'opsMoreP') { allP = !allP; draw(); }
   else if (act === 'opsProbe') {
     if (probing) return;
     await runProbe(a.dataset.purpose);
