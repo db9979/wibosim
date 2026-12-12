@@ -96,7 +96,8 @@ test('Ausgabe: Geschichten aus den Ereignissen, Fortsetzung in der Folgewoche, �
   assert.match(sa2.text, /Letzte Woche|Vor einer Woche|In der Vorwoche|geht weiter|bleibt es spannend|Fortsetzung|Wieder|Erneut|Auch diese Woche/);
   assert.ok(i2.week.from > i1.week.to, 'zweite Ausgabe zeigt nur neue Handelstage');
   assert.equal(g.press.fw.to, i2.week.to);
-  if (sbHad && !st2.some((s) => s.symbol === b.symbol)) assert.ok(i2.follow.some((f) => f.symbol === b.symbol), '„Was wurde aus …?“');
+  // höchstens vier Einträge: ist die Liste voll, kann b von anderen Geschichten der Vorwoche verdrängt sein
+  if (sbHad && !st2.some((s) => s.symbol === b.symbol) && i2.follow.length < 4) assert.ok(i2.follow.some((f) => f.symbol === b.symbol), '„Was wurde aus …?“');
   assert.ok(i2.follow.length <= 4);
   // Speichern und Laden: Fäden überstehen den Neustart
   const snap = JSON.parse(JSON.stringify(g.press.snapshot()));
