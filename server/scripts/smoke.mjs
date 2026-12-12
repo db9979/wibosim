@@ -7,7 +7,7 @@
 // die Politik-Seite je Reiter (Kennzahlen-Kopf, kein Querscrollen, am Handy Tippziele ≥ 32 px), die Battles-Seite
 // (Kennzahlen-Kopf, Karten, kein Querscrollen, am Handy Tippziele ≥ 32 px), Aufgaben & Ligen, Posteingang,
 // Nachrichten, Hilfe und „Heute kompakt“ (kein Querscrollen, am Handy Tippziele ≥ 32 px), „Meine Firma“ ohne und mit
-// Firma (Gründung, Kopf, Bereiche; kein Querscrollen, am Handy Tippziele ≥ 32 px) und öffnet die
+// Firma (Gründung, Kopf, Bereiche; kein Querscrollen, am Handy Tippziele ≥ 32 px), die Feier-Einblendung samt „Animationen reduzieren“ und öffnet die
 // Admin-Hauptseiten. Jeder Seitenfehler (pageerror) und jede
 // Konsolen-Fehlermeldung lässt den Test scheitern (Exit-Code 1).
 //
@@ -570,6 +570,60 @@ try {
         log(`${dk}: Meine Firma – Gründung und ${areas.length} Bereiche ohne Querscrollen${dk === 'phone' ? ', Tippziele ≥ 32 px' : ''}`);
       }
       await fctx.close();
+    }
+    // ---------------------------------------------------------------- Feier-Einblendung und „Animationen reduzieren“ (fx/*)
+    where = `${dk}/feier`;
+    {
+      await page.evaluate(() => document.querySelectorAll('.modal-bg, .tour, #splash, .cel').forEach((m) => m.remove()));
+      const r = await page.evaluate(async () => {
+        const out = [];
+        const { cheerAchievement } = await import('/js/fx/cheer.js');
+        const { setReducedMotion } = await import('/js/fx/motion.js');
+        const wait = (f, ms = 2000) => new Promise((res) => { const t0 = performance.now(); const go = () => (f() ? res(true) : performance.now() - t0 > ms ? res(false) : setTimeout(go, 40)); go(); });
+        setReducedMotion(false);
+        const before = document.activeElement;
+        cheerAchievement({ id: 'return_10', icon: 'chart-up', title: 'Zweistellig', desc: 'Smoketest' });
+        if (!await wait(() => document.querySelector('.fx-cheer.in'))) out.push('Einblendung erscheint nicht');
+        const host = document.querySelector('.fx-cheer-host');
+        if (host?.getAttribute('aria-live') !== 'polite' || host?.getAttribute('role') !== 'status') out.push('Einblendung ohne role/aria-live');
+        if (!document.querySelector('.fx-cheer svg.bdg')) out.push('Abzeichen fehlt');
+        if (document.activeElement !== before) out.push('Einblendung nimmt den Fokus');
+        document.querySelector('.fx-cheer-x')?.click();
+        if (!await wait(() => !document.querySelector('.fx-cheer'), 1000)) out.push('Schließen-Knopf wirkt nicht');
+        cheerAchievement({ id: 'return_50', icon: 'rocket', title: 'Raketenstart', desc: 'Smoketest' });
+        if (!await wait(() => !document.querySelector('.fx-cheer'), 3500)) out.push('Einblendung schließt nicht von selbst (≤ 2,5 s)');
+        // Zahlen: Änderung am Depotwert blitzt auf; mit „Animationen reduzieren“ nicht
+        const eq = document.getElementById('hEquity');
+        const bump = async (v) => { const n = [...eq.childNodes].find((x) => x.nodeType === 3 && /\d/.test(x.data)); if (n) n.data = `${v} € `; await new Promise((res) => setTimeout(res, 60)); };
+        const visible = eq && eq.getBoundingClientRect().width > 0;
+        if (visible) { await bump('100.000'); await bump('100.120'); if (!eq.getAnimations().length) out.push('Depotwert blitzt nicht auf'); }
+        setReducedMotion(true);
+        if (document.documentElement.dataset.motion !== 'reduce') out.push('data-motion fehlt');
+        if (visible) { for (const an of eq.getAnimations()) an.finish(); await bump('100.300'); if (eq.getAnimations().length) out.push('Animation trotz „Animationen reduzieren“'); }
+        cheerAchievement({ id: 'voter', icon: 'ballot', title: 'Wähler', desc: 'Smoketest' });
+        if (!await wait(() => document.querySelector('.fx-cheer.fx-still'))) out.push('ruhige Einblendung fehlt');
+        if (document.querySelector('.fx-cheer-glow')) out.push('Glanz trotz reduzierter Bewegung');
+        document.querySelector('.fx-cheer-x')?.click();
+        await wait(() => !document.querySelector('.fx-cheer'), 1000);
+        setReducedMotion(null);
+        // Schalter in den Einstellungen
+        const { openSettings } = await import('/js/account.js');
+        openSettings();
+        const c = await wait(() => document.getElementById('sMotion')) && document.getElementById('sMotion');
+        if (!c) out.push('Schalter „Animationen reduzieren“ fehlt');
+        else {
+          const was = c.checked;
+          c.click();
+          if ((document.documentElement.dataset.motion === 'reduce') !== !was || JSON.parse(localStorage.getItem('wibo.reduceMotion') ?? 'null') === null && was === matchMedia('(prefers-reduced-motion: reduce)').matches) out.push('Schalter wirkt nicht');
+          c.click();
+        }
+        localStorage.removeItem('wibo.reduceMotion');
+        setReducedMotion(null);
+        return out;
+      }).catch((e) => [`Ausnahme: ${e.message}`]);
+      for (const x of r) errors.push(`[${where}] ${x}`);
+      await page.evaluate(() => document.querySelectorAll('.modal-bg, .fx-cheer').forEach((m) => m.remove()));
+      log(`${dk}: Feier-Einblendung (erscheint, schließt, Fokus bleibt) und „Animationen reduzieren“ geprüft`);
     }
     // ---------------------------------------------------------------- Admin
     where = `${dk}/admin`;

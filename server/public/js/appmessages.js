@@ -1,8 +1,10 @@
 // Server-Nachrichten des Spiel-Clients: Begrüßung (hello), Marktdaten und Orderbuch (Delta-Takt über netsync.js),
 // Phase, Depot, Rangliste, Nachrichten, Ereignisse, Erfolge, Battles, Saison, Durchsagen und Fehler.
 // Neue Nachrichtentypen vom Server: hier in wireMessages() mit on('typ', …) eintragen.
-import { celebrate, burstFrom, achMedal, SOBER_ACH } from './celebrate.js';
+import { celebrate, burstFrom, SOBER_ACH } from './celebrate.js';
 import { levelUpCard } from './unlockui.js';
+import { cheerAchievement, cheerLevel, cheerBattle } from './fx/cheer.js';   // kurze Feier mit erzeugtem Abzeichen
+import { UNL_BY_ID } from './unlocks.js';
 import { S, changed, loggedIn } from './state.js';
 import { on, request, setToken } from './net.js';
 import { initNetSync } from './netsync.js';
@@ -139,11 +141,15 @@ export function wireMessages(h) {
     if (!chOk(m)) { refreshMe(); return; }   // Hinweis abbestellt (Benachrichtigungen)
     if (a.id === 'first_trade' && firstFillShown) { refreshMe(); return; }   // die erste Ausführung hat schon ihre eigene Karte
     const sober = SOBER_ACH.has(a.id);
-    celebrate({ artHtml: achMedal(a), kicker: sober ? 'Erfolg – mit Lehrgeld' : 'Erfolg freigeschaltet', title: a.title, text: a.id === 'first_trade' ? 'Dein erster Trade ist ausgeführt – willkommen an der Börse von Wiborien!' : a.desc, tone: sober ? 'calm' : 'gold', burst: sober ? null : 'confetti', action: { label: 'Alle Erfolge', run: () => go('fortschritt', { tab: 'achievements' }) } });
+    cheerAchievement(a, { sober, text: a.id === 'first_trade' ? 'Dein erster Trade ist ausgeführt – willkommen an der Börse von Wiborien!' : a.desc, action: { label: 'Alle Erfolge', run: () => go('fortschritt', { tab: 'achievements' }) } });
     refreshMe();
   });
   on('levelUp', (m) => {
-    if (chOk(m)) celebrate(levelUpCard(m, go));
+    if (chOk(m)) {
+      const c = levelUpCard(m, go);
+      const fs = (m.unlocked ?? []).map((id) => UNL_BY_ID[id]?.short ?? UNL_BY_ID[id]?.title).filter(Boolean);
+      cheerLevel(m.level, { final: m.final, text: fs.length ? `Neu frei: ${fs.join(', ')}` : c.text, action: c.action });
+    }
     refreshMe();
   });
   on('quest', async (m) => {
@@ -164,7 +170,7 @@ export function wireMessages(h) {
     const score = b.wkKind === 'tip' ? `Ø Abweichung ${b.aName} ${num(-(b.aReturn ?? 0))} % vs. ${b.bName} ${num(-(b.bReturn ?? 0))} %` : `${b.aName} ${pct(b.aReturn ?? 0)} vs. ${b.bName} ${pct(b.bReturn ?? 0)}`;
     const mine = b.aName === me || b.bName === me;
     if (!chOk(m)) { /* Hinweis abbestellt */ } else if (b.status !== 'done' || !mine) toast(`${score} – ${res}`, 'info', { title: 'Battle beendet', ms: 9000 });
-    else if (b.winner === me) celebrate({ art: 'trophy', kicker: 'Battle gewonnen', title: 'Du hast gewonnen!', text: score, burst: 'confetti', action: { label: 'Neues Battle', run: () => go('battles') } });
+    else if (b.winner === me) cheerBattle(score, { id: b.id, action: { label: 'Neues Battle', run: () => go('battles') } });
     else if (b.winner) celebrate({ art: 'cloud', kicker: 'Battle verloren', title: 'Knapp daneben', text: `${score}. Nächstes Mal klappt es – Revanche?`, tone: 'calm', action: { label: 'Revanche planen', run: () => go('battles') } });
     else celebrate({ art: 'swords', kicker: 'Battle beendet', title: 'Unentschieden', text: score, tone: 'calm' });
     loadBattles(); changed('battles', 'account');

@@ -48,6 +48,8 @@ import { initImgUpload } from './js/imgupload.js';   // eigene Bilder: Avatar, F
 import { initInfomonitor } from './js/infomonitor.js';   // E-Ink-Infomonitor (Xteink X3)
 import { initFacts } from './js/steckbrief.js';   // Firmen-Steckbrief: Watchlist, Einblendung an Kürzeln, Porträt
 import { showKompakt } from './js/kompakt.js';   // Heute kompakt (Kurzbefehl auf dem Home-Bildschirm)
+import { initMotion, paintRing } from './js/fx/motion.js';   // Zahlen blitzen und zählen, Ring an der Börsenuhr
+import { paintSky } from './js/fx/sky.js';   // Kopfzeile je Marktphase eingefärbt
 
 const PHASE_SHORT = { closed: 'Börse geschlossen', preopen: 'Vorbörse', opening: 'Eröffnungsauktion', continuous: 'Fortlaufender Handel', closing: 'Schlussauktion' };
 const VIEWS = ['heute', 'kompakt', 'markt', 'handeln', 'depot', 'termine', 'parlament', 'battles', 'clans', 'gruender', 'fortschritt', 'community', 'post', 'news', 'hilfe', 'mehr'];
@@ -157,6 +159,7 @@ function renderHeader() {
   if (!m) return;
   const ph = $('#phase');
   ph.dataset.phase = m.after ? 'evening' : m.phase;
+  paintSky(m, now());
   setText($('#phaseLabel'), m.after ? m.label : PHASE_SHORT[m.phase] ?? m.label);
   const idx = m.index;
   $('#hIndex').innerHTML = `${num(idx.value, 0)} ${chg(idx.change)}`;
@@ -254,6 +257,7 @@ function tickClock() {
     else if (m.phase === 'closing') sub = `endet in ca. ${countdown(left)} (zufällig)`;
     if (conn.state !== 'open') { sub = 'keine Verbindung – Kurse nicht aktuell'; full = ''; }
     $('#phase').classList.toggle('stale', conn.state !== 'open');
+    paintRing(conn.state === 'open' ? m : null, now());
     setText($('#phaseSub'), sub);
     $('#phase').setAttribute('aria-label', `${m.after ? m.label : PHASE_SHORT[m.phase]}, ${full || sub}`);
     if ($('#phase').title !== (full || sub)) $('#phase').title = full || sub;
@@ -386,6 +390,7 @@ document.addEventListener('click', (e) => {
 // ================================================================ Start
 async function main() {
   initTheme();
+  initMotion();
   // Börsenneulinge: Name (Monogramm), Branche und Pool-Marke aus Ticker bzw. laufendem Börsengang
   // Quelle für Logos von Börsenneulingen: Ticker, laufende Zeichnung oder angekündigte Abspaltung (Tochter noch nicht gelistet)
   const spinSrc = (sym) => { const x = S.company?.corporate?.spinoff; return x?.child === sym ? { name: x.childName, sector: x.sector, mark: x.mark } : null; };

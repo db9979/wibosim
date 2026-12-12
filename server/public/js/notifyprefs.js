@@ -8,6 +8,7 @@ import { esc, store } from './util.js';
 import { icon } from './icons.js';
 import { art } from './art.js';
 import { burstFrom } from './celebrate.js';
+import { cheerTournament } from './fx/cheer.js';
 import { openSettings } from './account.js';
 import { pushDeviceHtml } from './pwa.js';   // Team App
 import { NOTIF_CATS, NOTIF_CHANNELS, EINK_SYS_CATS, INTERVIEW_SCOPES, RELATED_HINT, DM_PREVIEWS, PAPER_KINDS, WATCH_KINDS, WATCH_SCOPES, WATCH_MODES, normPrefs, defaultPrefs, route, inQuiet } from './notifycore.js';
@@ -37,6 +38,7 @@ export function showNotice(item, ch) {
   if (c.push) browserNotify(item.title, item.text ?? '');
   if (!c.toast || LIVE.has(item.kind)) return;
   const a = item.action ?? {};
+  if (item.kind === 'tournament' && /^Turniersieg/.test(item.title ?? '')) { cheerTournament((item.title ?? '').split(' · ').slice(1).join(' · '), { text: item.text }); return; }
   if (item.kind === 'alert') toast(item.text ?? '', 'warn', { title: item.title, logo: a.symbol, badge: 'alert', ms: 8000 });
   else if (item.kind === 'ipo' && /^Zuteilung/.test(item.title ?? '')) burstFrom(toast(item.text ?? '', 'gold', { title: item.title, art: 'rocket', ms: 8000 }), 'sparks', { n: 30 });
   else if (item.kind === 'interview' && a.interview) {

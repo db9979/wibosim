@@ -1,5 +1,6 @@
 // Konto: Anmeldung/Registrierung, Profil-Einstellungen (E-Mail, Benachrichtigungen, Passwort), Abmelden, Admin-Einrichtung.
 import { art } from './art.js';
+import { motionPrefHtml, bindMotionPref } from './fx/motion.js';   // Animationen reduzieren
 import { S, changed, sub } from './state.js';
 import { POLICY_LABEL } from './dm.js';
 import { api, request, setToken, getToken, trail } from './net.js';
@@ -167,6 +168,7 @@ export function openSettings(opt = {}) {
       <fieldset><legend>Darstellung</legend>
         <p class="muted small">Farbschema („System“ folgt der Einstellung deines Geräts)</p>
         ${themeChooser()}
+        ${motionPrefHtml()}
       </fieldset>
       </div><div class="set-col">
       <fieldset><legend>Passwort ändern</legend>
@@ -203,6 +205,7 @@ export function openSettings(opt = {}) {
   bindTaby(el);
   bindPrivacy(el, () => close());
   bindIpShare(el);
+  bindMotionPref(el);
   el.querySelector('#sSound').addEventListener('change', (e) => {
     setSound(e.target.checked);
     if (e.target.checked) { unlockSound(); playConfirm({ force: true }); }
