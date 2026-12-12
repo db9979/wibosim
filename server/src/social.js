@@ -15,6 +15,27 @@ const COMMENT_MAX = 280;
 /** Kürzel aus der Aktion einer Meldung (Kursalarm) für den Ereignis-Sprung des Infomonitors (ab Firmware 1.4.0) */
 const einkSym = (a) => (typeof a?.symbol === 'string' && /^[A-Z0-9.-]{1,16}$/.test(a.symbol) ? { sym: a.symbol } : null);
 
+const FACTS_MAX = 8;
+const TONES = new Set(['pos', 'neg']);
+/**
+ * Faktenzeilen einer Meldung („Ergebnis: Ja 58 % · Nein 42 %“, „Deine Stimme: Ja – richtig“). Eingabe: Liste aus
+ * [Bezeichnung, Wert, Ton?] oder { k, v, tone? }; leere Einträge (null, false, ohne Wert) fallen weg, damit Aufrufer
+ * Zeilen bedingt einfügen können. Ton „pos“/„neg“ färbt den Wert. Ergebnis: bereinigte Liste oder null.
+ */
+export function cleanFacts(list) {
+  if (!Array.isArray(list)) return null;
+  const out = [];
+  for (const f of list) {
+    if (!f) continue;
+    const [k, v, tone] = Array.isArray(f) ? f : [f.k, f.v, f.tone];
+    const kk = cleanText(k, 40), vv = cleanText(v, 160);
+    if (!kk || !vv) continue;
+    out.push(TONES.has(tone) ? { k: kk, v: vv, tone } : { k: kk, v: vv });
+    if (out.length >= FACTS_MAX) break;
+  }
+  return out.length ? out : null;
+}
+
 export class Social {
   constructor(g) {
     this.g = g;
@@ -22,14 +43,16 @@ export class Social {
   }
 
   // ================================================================ Posteingang
-  /** @param {string} pid @param {{kind:string, title:string, text?:string, email?:string, action?:any}} n */
+  /** @param {string} pid @param {{kind:string, title:string, text?:string, email?:string, action?:any, facts?:Array}} n – facts: Faktenzeilen der Lesespalte (cleanFacts) */
   notify(pid, n) {
     const p = pid && this.g.players.get(pid);
     if (!p || p.banned) return false;
-    if (n.email) mailNotify(p, n.email, n.title, n.text ?? '');
+    if (n.email) mailNotify(p, n.email, n.title, [n.text ?? '', ...(cleanFacts(n.facts) ?? []).map((f) => `${f.k}: ${f.v}`)].filter(Boolean).join('\n'));
     const ch0 = routeFor(this.g, p, n);   // zentrale Prüfung der Benachrichtigungs-Einstellungen (notifyprefs.js)
     if (!anyChannel(ch0)) return false;
     const item = { id: uid(4), ts: Date.now(), kind: n.kind ?? 'info', title: cleanText(n.title, 120), text: cleanText(n.text, 500), action: n.action ?? null, read: false };
+    const facts = cleanFacts(n.facts);
+    if (facts) item.facts = facts;   // Faktenzeilen der Lesespalte (ältere Meldungen haben keine)
     // Schwall (Eröffnungsauktion, Handelsschluss): Push und Hinweis kommen gesammelt am Ende des Fensters (bundle.js)
     let ch = ch0;
     try { ch = this.g.bundle?.notice(p, n, item, ch0) ?? ch0; } catch (e) { console.warn('[sammelmeldung]', e.message); }

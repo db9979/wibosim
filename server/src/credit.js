@@ -459,7 +459,23 @@ export class Credit {
     this.#trim();
     for (const p of g.players.values()) {
       const held = (p.positions[s.symbol]?.qty ?? 0) !== 0 || this.bonds(s.symbol).some((b) => (p.positions[b.symbol]?.qty ?? 0) !== 0);
-      if (held && !p.rival) g.notify(p.id, { kind: 'corporate', title: `Rating ${s.symbol}: ${RATINGS[from]} → ${RATINGS[n]}`, text: title, action: { symbol: s.symbol } });
+      if (!held || p.rival) continue;
+      const qS = p.positions[s.symbol]?.qty ?? 0;
+      const qB = this.bonds(s.symbol).reduce((a, b) => a + Math.abs(p.positions[b.symbol]?.qty ?? 0), 0);
+      const mine = [qS ? `${Math.abs(qS).toLocaleString('de-DE')} Aktien${qS < 0 ? ' (Leerverkauf)' : ''}` : '', qB ? `${qB.toLocaleString('de-DE')} Anleihen` : ''].filter(Boolean).join(', ');
+      const mean = up ? 'Bessere Bonität senkt die Finanzierungskosten der Firma und stützt Anleihe- und Aktienkurse.' : 'Schlechtere Bonität verteuert die Finanzierung der Firma und drückt meist auf Anleihe- und Aktienkurse.';
+      g.notify(p.id, {
+        kind: 'corporate', title: `Rating ${s.symbol}: ${RATINGS[from]} → ${RATINGS[n]}`,
+        text: `${AGENCY} ${up ? 'hebt' : 'senkt'} die Bonitätsnote von ${s.name} von ${RATINGS[from]} auf ${RATINGS[n]}${extra}. ${mean} Die Kurse schwanken vorübergehend stärker. Du hältst ${mine}.`,
+        facts: [
+          ['Neue Note', `${RATINGS[n]} (vorher ${RATINGS[from]})${extra ? ` ${extra.replace(/^ – /, '– ')}` : ''}`, up ? 'pos' : 'neg'],
+          ['Begründung', why],
+          ['Anlass', reason],
+          ['Ausblick', c.outlook],
+          ['Dein Bestand', mine],
+        ],
+        action: { symbol: s.symbol },
+      });
     }
   }
 
@@ -558,7 +574,21 @@ export class Credit {
     g.firmPress?.release(s, { kind: 'default', level: 'pm', phase: 'krise', newsId: did, facts: { recoveryPct: Math.round(R * 100), creditorsPct: Math.round((1 - keep) * 100), rating: RATINGS[n] } });   // Mitteilung der Firma (firmpress.js)
     g.chronicle?.add?.(s.symbol, { kind: 'default', title: 'Zahlungsausfall – Rating D', text: `Anleihen zu ${nf(R * 100, 0)} % des Nennwerts abgewickelt`, data: { recovery: R } });
     g.chronicle?.add?.(s.symbol, { kind: 'restructure', title: `Sanierung: Schuldenschnitt, neues Rating ${RATINGS[n]}`, text: `Die Gläubiger übernehmen ${nf((1 - keep) * 100, 0)} % der Aktien, die Altaktionäre werden stark verwässert.`, data: { to: RATINGS[n] } });
-    for (const p of g.players.values()) if ((p.positions[s.symbol]?.qty ?? 0) !== 0 && !p.rival) g.notify(p.id, { kind: 'corporate', title: `Insolvenz ${s.symbol}`, text: 'Deine Aktien bleiben im Depot, sind aber stark verwässert: Die Gläubiger übernehmen die Mehrheit.', action: { symbol: s.symbol } });
+    for (const p of g.players.values()) {
+      const q = p.positions[s.symbol]?.qty ?? 0;
+      if (!q || p.rival) continue;
+      g.notify(p.id, {
+        kind: 'corporate', title: `Insolvenz ${s.symbol}`,
+        text: `${s.name} kann die Zinsen nicht mehr bedienen. Schuldenschnitt: Die Gläubiger übernehmen ${nf((1 - keep) * 100, 0)} % der Aktien. Deine ${Math.abs(q).toLocaleString('de-DE')} Aktien${q < 0 ? ' (Leerverkauf)' : ''} bleiben im Depot, stehen aber nur noch für ${nf(keep * 100, 0)} % des bisherigen Anteils an der Firma. Neue Note nach der Sanierung: ${RATINGS[n]}.`,
+        facts: [
+          ['Gläubiger übernehmen', `${nf((1 - keep) * 100, 0)} % der Aktien`, 'neg'],
+          ['Deine Aktien', `${Math.abs(q).toLocaleString('de-DE')} Stück${q < 0 ? ' (Leerverkauf)' : ''}, Anteil auf ${nf(keep * 100, 0)} % verwässert`],
+          ['Anleihen', `abgewickelt zu ${nf(R * 100, 0)} % des Nennwerts`],
+          ['Neue Note', `${RATINGS[n]} (vorher ${RATINGS[prevN]})`],
+        ],
+        action: { symbol: s.symbol },
+      });
+    }
     g.econ.cascade(s.sector, -0.01, `Insolvenz ${s.symbol}`);
     return { recovery: R, settled };
   }
@@ -614,7 +644,15 @@ export class Credit {
       g.recordFill({ ts: g.clock.now(), owner, account: acc.id, symbol: bond.symbol, side: q > 0 ? 'sell' : 'buy', qty: Math.abs(q), price: px, fee: 0, realized, kind: 'default' });
       g.markDirty(acc);
       n++; paid += q * px;
-      g.notify(owner, { kind: 'corporate', title: `Anleihe ${bond.symbol} ausgefallen`, text: `${Math.abs(q)} Stück zum Restwert von ${fmt(px)} € je 100 € Nennwert ${q > 0 ? 'ausgebucht' : 'eingedeckt'} (${fmt(Math.abs(q * px))} €).`, action: { symbol: bond.symbol } });
+      const res = `${realized >= 0 ? '+' : '−'}${fmt(Math.abs(realized))} €`;
+      g.notify(owner, { kind: 'corporate', title: `Anleihe ${bond.symbol} ausgefallen`, text: `Der Emittent ist zahlungsunfähig. ${Math.abs(q)} Stück zum Restwert von ${fmt(px)} € je 100 € Nennwert ${q > 0 ? 'ausgebucht' : 'eingedeckt'} (${fmt(Math.abs(q * px))} €); dein Ergebnis ${res}. Die Position ist damit abgeschlossen.`,
+        facts: [
+          ['Restwert', `${fmt(px)} € je 100 € Nennwert`, 'neg'],
+          ['Stückzahl', `${Math.abs(q).toLocaleString('de-DE')}${q < 0 ? ' (Leerverkauf)' : ''}`],
+          [q > 0 ? 'Gutschrift' : 'Belastung', `${fmt(Math.abs(q * px))} €`],
+          ['Dein Ergebnis', res, realized > 0 ? 'pos' : realized < 0 ? 'neg' : null],
+        ],
+        action: { symbol: bond.symbol } });
     }
     g.log('market', `${bond.symbol}: Ausfall – ${n} Depots zum Restwert ${fmt(px)} € abgewickelt`);
     return { symbol: bond.symbol, price: px, accounts: n, paid };

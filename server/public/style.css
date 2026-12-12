@@ -2250,6 +2250,13 @@ html, body { overflow-anchor: none; }
 .ib-rhead h2 { margin: 0 0 2px; font-size: 20px; line-height: 1.3; }
 .ib-rhead .ib-ic { padding-top: 3px; }
 .ib-text { font-size: 15px; line-height: 1.6; white-space: pre-line; margin: 0 0 16px; }
+.ib-facts { display: grid; gap: 0; margin: -4px 0 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); font-size: 14px; }
+.ib-facts > div { display: grid; grid-template-columns: minmax(110px, 38%) 1fr; gap: 10px; padding: 7px 12px; border-top: 1px solid var(--line); }
+.ib-facts > div:first-child { border-top: 0; }
+.ib-facts dt { color: var(--muted); }
+.ib-facts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ib-facts dd.up { color: var(--up); }
+.ib-facts dd.down { color: var(--down); }
 .ib-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; height: 100%; min-height: 240px; padding: 24px; text-align: center; color: var(--muted); }
 .ib-empty kbd, .ib kbd { display: inline-block; min-width: 18px; padding: 0 5px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; font: 11px/17px var(--mono); color: var(--text); }
 .btn.danger { color: var(--down); }

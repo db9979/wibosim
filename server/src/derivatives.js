@@ -767,7 +767,15 @@ export class Derivs {
       const text = px > 0
         ? `Barausgleich zum Schlusskurs ${fmt(close)}: ${fmt(px)} € je Schein, zusammen ${fmt(r.amount)} € gutgeschrieben (${r.realized >= 0 ? '+' : '−'}${fmt(Math.abs(r.realized))} €).`
         : `Schlusskurs ${fmt(close)} – der Schein ist wertlos verfallen (Verlust ${fmt(-r.realized)} €).`;
-      g.notify(owner, { kind: 'deriv', title: `Fällig: ${this.name(p)}`, text });
+      g.notify(owner, {
+        kind: 'deriv', title: `Fällig: ${this.name(p)}`, text,
+        facts: [
+          ['Schlusskurs Basiswert', `${fmt(close)} (Basispreis ${fmt(p.strike)})`],
+          ['Auszahlung', px > 0 ? `${fmt(px)} € je Schein × ${r.qty} = ${fmt(r.amount)} €` : 'keine – wertlos verfallen', px > 0 ? 'pos' : 'neg'],
+          ['Dein Ergebnis', `${r.realized >= 0 ? '+' : '−'}${fmt(Math.abs(r.realized))} €`, r.realized > 0 ? 'pos' : r.realized < 0 ? 'neg' : null],
+        ],
+        action: { symbol: p.u === IDX ? indexList()[0] : p.u },
+      });
       g.sendTo(owner, { type: 'derivExpiry', id: p.id, name: this.name(p), qty: r.qty, price: px, amount: r.amount, realized: r.realized });
       if (pl) pl.derivHits = [...(pl.derivHits ?? []).filter((x) => x.day === g.day), { id: p.id, name: this.name(p), u: p.u, qty: r.qty, pnl: r.realized, day: g.day, kind: 'expiry' }].slice(-10);
     }

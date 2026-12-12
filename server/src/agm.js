@@ -16,6 +16,7 @@
 import { rnd, clamp, uid, fmt, r2 } from './util.js';
 import * as S from './agmsocial.js';
 import { hashUnit } from './margins.js';
+import { deNum, deInt, TITLE_MAX, fitText } from './inboxtext.js';
 
 const ITEMS = {
   dividend: { title: 'Sonderdividende', icon: 'euro' },
@@ -25,6 +26,31 @@ const ITEMS = {
 };
 const ADVISOR = 'Stimmrechtsberatung Brennecke & Oltrup';   // fiktiv
 const CHOICE = { yes: 'Ja', no: 'Nein', abstain: 'Enthaltung' };
+
+/**
+ * Meldung „Ergebnis der Hauptversammlung“ an einen Aktionär: was beschlossen wurde (mit Zustimmung), wie die eigene
+ * Stimme ausging, gebuchte Sonderdividende für die eigenen Aktien. Reine Funktion (Tests: agm.test.js).
+ * @param {{name:string, symbol:string, results:object[], choices:object, qty:number, divPer?:number}} o
+ */
+export function agmResultMsg({ name, symbol, results, choices, qty, divPer = 0 }) {
+  const voted = results.filter((r) => choices[r.key] === 'yes' || choices[r.key] === 'no');
+  const won = voted.filter((r) => (choices[r.key] === 'yes') === r.ok).length;
+  const okT = results.filter((r) => r.ok).map((r) => r.title), noT = results.filter((r) => !r.ok).map((r) => r.title);
+  const swung = results.filter((r) => r.advice && (r.ok ? 'yes' : 'no') !== r.advice).map((r) => r.title);
+  const pay = qty > 0 && divPer > 0 ? qty * divPer : 0;
+  const head = [okT.length ? `Beschlossen: ${okT.join(', ')}.` : 'Alle Vorschläge wurden abgelehnt.', okT.length && noT.length ? `Abgelehnt: ${noT.join(', ')}.` : ''].filter(Boolean).join(' ');
+  const mine = voted.length ? `${won} von ${voted.length} Punkten, über die du abgestimmt hast, gingen so aus, wie du gestimmt hast.` : 'Du hast dich bei allen Punkten enthalten.';
+  const text = fitText(head, mine, pay ? `Für deine ${deInt(qty)} Aktien wurden ${fmt(pay)} € Sonderdividende gutgeschrieben.` : '', swung.length ? `Gegen die Empfehlung der Stimmrechtsberatung: ${swung.join(', ')}.` : '');
+  const fits = (t) => t.length <= TITLE_MAX;
+  const title = [`Hauptversammlung ${name}: Ergebnis`, `HV ${name}: ${okT.length} von ${results.length} angenommen`, `HV ${name}: Ergebnis`].find(fits) ?? `HV ${symbol}: Ergebnis`;
+  const facts = results.slice(0, 6).map((r) => {
+    const c = choices[r.key];
+    const you = c === 'yes' || c === 'no' ? ` – du: ${CHOICE[c]}, ${(c === 'yes') === r.ok ? 'wie gewünscht' : 'überstimmt'}` : c === 'abstain' ? ' – du: Enthaltung' : '';
+    return [r.title, `${r.ok ? 'angenommen' : 'abgelehnt'} (${deNum(r.share ?? 0, 0, 1)} % Ja)${you}`, r.ok ? 'pos' : 'neg'];
+  });
+  if (pay) facts.push(['Deine Sonderdividende', `${fmt(pay)} € (${deInt(qty)} × ${fmt(divPer)} €)`, 'pos']);
+  return { kind: 'agm', title, text, facts, action: { view: 'termine', label: 'Zu den Terminen', symbol } };
+}
 const stamp = (A, t) => new Date(t).toLocaleString('de-DE', { timeZone: A.cfg.timezone, weekday: 'short', hour: '2-digit', minute: '2-digit' });
 
 export class Agm {
@@ -377,12 +403,13 @@ export class Agm {
     try { g.mktai?.agm(m, s, results, hvNews); } catch (e) { console.warn('[märkte/ki] hv', e.message); }   // Rede, Fragen, Antworten (mktai.js), nur Text
     g.addNews(hvNews, false);
     g.log('corporate', txt, { symbol: m.symbol });
+    // Sonderdividende je Aktie, die jetzt gebucht wurde (Vorschlag des Vorstands bzw. angenommener Gegenantrag); Spielerfirma: firm.agmApply
+    const divIt = m.items.find((x) => x.key === 'dividend'), divRes = results.find((x) => x.key === 'dividend');
+    const divPer = s && !fw ? (divRes?.ok && !divRes.replaced ? divIt?.amount ?? 0 : 0) + fx.div : 0;
     for (const pid of Object.keys(m.votes)) {
       const p = g.players.get(pid);
       if (!p || p.rival) continue;
-      const mine = m.votes[pid].choices;
-      const won = results.filter((r) => mine[r.key] && mine[r.key] !== 'abstain' && (mine[r.key] === 'yes') === r.ok).length;
-      g.notify(pid, { kind: 'agm', title: `Ergebnis der Hauptversammlung ${m.name}`, text: `${won} von ${results.length} Punkten wie von dir gewünscht entschieden.${swung.length ? ' Die Aktionäre haben gegen die Empfehlung der Stimmrechtsberatung gestimmt!' : ''}`, action: { view: 'termine' } });
+      g.notify(pid, agmResultMsg({ name: m.name, symbol: m.symbol, results, choices: m.votes[pid].choices ?? {}, qty: p.positions?.[m.symbol]?.qty ?? 0, divPer }));
     }
     const proxyVotes = uses.reduce((a, u) => a + u.w, 0);
     this.state.history.unshift({ id: m.id, symbol: m.symbol, name: m.name, endsAt: m.endsAt, results, playerVotes, instVotes: inst, voters: Object.keys(m.votes).length, ...(proxyVotes ? { proxyVotes } : {}), ...(m.counter?.length ? { counter: m.counter.filter((c) => ['angenommen', 'abgelehnt'].includes(c.status)).length } : {}) });

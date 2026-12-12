@@ -22,6 +22,7 @@
 // umschichten (NAV bleibt), Battles „3 Aktien“ bekommen einen Nachrücker (battles.js), Marke freigeben, Meldung.
 import { applyFill } from './accounts.js';
 import { fmt, r2, clamp, rnd } from './util.js';
+import { deInt } from './inboxtext.js';
 import { roundTick } from './orderbook.js';
 
 export const REASONS = { insolvency: 'Abwicklung nach Insolvenz', takeover: 'Übernahme (Squeeze-out)', admin: 'Entscheidung der Börse', merger: 'Fusion (Aktientausch)', squeeze: 'Squeeze-out', withdrawal: 'Rückzug auf Antrag des Vorstands (Abfindung mit Aufschlag)', matured: 'Fälligkeit (Rückzahlung zum Nennwert)', called: 'Kündigung nach Übernahme des Emittenten (Rückzahlung zum Nennwert)', default: 'Zahlungsausfall des Emittenten (Rückzahlungsquote)' };
@@ -118,6 +119,7 @@ export class Delist {
       if (acc.recalls?.length) acc.recalls = acc.recalls.filter((r) => r.symbol !== sym);
       const q = acc.positions[sym]?.qty ?? 0;
       if (!q) continue;
+      const avg0 = acc.positions[sym]?.avgCost ?? 0;   // Einstand vor der Abwicklung (für die Meldung)
       const realized = applyFill(acc, sym, -q, px, 0);
       acc.trades -= 1;                                     // Abwicklung zählt nicht als Trade
       const owner = g.ownerOf(acc);
@@ -132,7 +134,16 @@ export class Delist {
         const what = q > 0
           ? `${Math.abs(q)} Stück${where} ${px > 0 ? `zu ${fmt(px)} € abgefunden (${fmt(q * px)} € gutgeschrieben)` : 'ausgebucht – die Aktionäre gehen leer aus'}`
           : `Leerverkauf über ${Math.abs(q)} Stück${where} zu ${fmt(px)} € eingedeckt`;
-        g.notify(owner, { kind: 'corporate', title: `${sym} von der Börse genommen`, text: `${s.name}: ${rText}${why ? ` (${why})` : ''}. ${what}; Ergebnis ${realized >= 0 ? '+' : '−'}${fmt(Math.abs(realized))} €.`, action: { symbol: sym } });
+        const res = `${realized >= 0 ? '+' : '−'}${fmt(Math.abs(realized))} €`;
+        g.notify(owner, { kind: 'corporate', title: `${sym} von der Börse genommen`, text: `${s.name}: ${rText}${why ? ` (${why})` : ''}. ${what}; Ergebnis ${res}. Die Position ist damit abgeschlossen – offene Orders, Merkliste und Kursalarme zu ${sym} entfallen.`,
+          facts: [
+            ['Grund', `${rText}${why ? ` (${why})` : ''}`],
+            [q > 0 ? 'Abfindung je Aktie' : 'Eindeckkurs', px > 0 ? `${fmt(px)} €` : '0,00 € – ausgebucht', px > 0 ? null : 'neg'],
+            [`Stückzahl${where}`, `${deInt(Math.abs(q))}${q < 0 ? ' (Leerverkauf)' : ''}, Einstand ${fmt(avg0)} €`],
+            [q > 0 ? 'Gutschrift' : 'Belastung', `${fmt(Math.abs(q * px))} €`],
+            ['Dein Ergebnis', res, realized > 0 ? 'pos' : realized < 0 ? 'neg' : null],
+          ],
+          action: { symbol: sym } });
       }
     }
     s.shortUsed = 0;

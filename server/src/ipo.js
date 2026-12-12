@@ -12,6 +12,10 @@ import { SECTORS, SECTOR_OF } from './world.js';
 import { updateAnalysts } from './fundamentals.js';
 import { analyze } from './newsanalysis.js';
 import { rnd, clamp, uid, gauss, fmt, cleanText } from './util.js';
+import { deNum, deInt } from './inboxtext.js';
+
+/** Nachfrage beim Börsengang: „2,4-fach gezeichnet“ bzw. „80 % des Angebots gezeichnet“ */
+const demandTxt = (ratio) => (ratio >= 1 ? `${deNum(ratio, 1)}-fach gezeichnet` : `${deInt(ratio * 100)} % des Angebots gezeichnet`);
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const r2 = (x) => Math.round(x * 100) / 100;
@@ -278,6 +282,7 @@ export class Ipo {
     const g = this.g, cfg = this.cfg;
     // Nachfrage: Spieler (nur, was sie noch bezahlen können) + Institutionelle (abhängig von Branchenstimmung und Markt)
     const want = {};
+    const ordered = { ...x.orders };   // gezeichnete Stückzahl (für die Meldung; want ist auf die Kaufkraft begrenzt)
     for (const [pid, q] of Object.entries(x.orders)) {
       const acc = g.players.get(pid);
       if (!acc) continue;
@@ -298,7 +303,8 @@ export class Ipo {
       const txt = `Börsengang von ${x.name} abgesagt – zu wenig Nachfrage (${Math.round(ratio * 100)} % des Angebots gezeichnet)`;
       g.addNews({ id: `ipo-c-${x.id}`, title: txt, source: 'Börse', real: false, sentiment: -0.1, sectors: [x.sector], ts: Date.now() }, false);
       g.log('market', txt);
-      for (const pid of Object.keys(want)) g.notify(pid, { kind: 'ipo', title: `Börsengang ${x.name} abgesagt`, text: 'Deine Zeichnung ist hinfällig, die reservierte Kaufkraft ist wieder frei.' });
+      for (const pid of Object.keys(want)) g.notify(pid, { kind: 'ipo', title: `Börsengang ${x.name} abgesagt`, text: `Zu wenig Nachfrage: Nur ${deInt(ratio * 100)} % der angebotenen Aktien wurden gezeichnet, nötig sind mindestens 60 %. Deine Zeichnung über ${deInt(ordered[pid] ?? want[pid])} Aktien ist hinfällig, die reservierte Kaufkraft ist wieder frei.`,
+        facts: [['Nachfrage', `${deInt(ratio * 100)} % des Angebots (mindestens 60 % nötig)`, 'neg'], ['Deine Zeichnung', `${deInt(ordered[pid] ?? want[pid])} Aktien – entfällt`], ['Preisspanne', `${fmt(x.lo)} bis ${fmt(x.hi)} €`]] });
       this.state.history.unshift({ ...this.#summary(x), ts: Date.now() });
       this.state.history = this.state.history.slice(0, 20);
       g.broadcast({ type: 'ipo', ipo: this.publicView(x) });
@@ -327,9 +333,28 @@ export class Ipo {
       g.markDirty(acc);
       x.allocated[pid] = got;
       g.achievements?.onEvent?.(acc, 'ipoSubscribed', { id: x.id, symbol: x.symbol, qty: got, price: x.price });
-      g.notify(pid, { kind: 'ipo', title: `Zuteilung ${x.name}: ${got} Aktien`, text: `${got} von ${q} gezeichneten Aktien zu ${fmt(x.price)} € (${Math.round(quota * 100)} %). Erster Handel heute in der Eröffnungsauktion.` });
+      const asked = ordered[pid] ?? q;
+      const cut = got < asked ? (got < Math.floor(q * quota) || q < asked ? ' Gekürzt, weil deine Kaufkraft nicht für alle reichte.' : ` Gekürzt, weil die Kleinanleger-Tranche ${deNum(retail / Math.max(1, tranche), 1)}-fach überzeichnet war.`) : '';
+      g.notify(pid, {
+        kind: 'ipo', title: `Zuteilung ${x.name}: ${deInt(got)} Aktien`,
+        text: `Du hast ${deInt(got)} von ${deInt(asked)} gezeichneten Aktien zu ${fmt(x.price)} € bekommen, zusammen ${fmt(cost + fee)} € inklusive Gebühr.${cut} Erster Handel heute in der Eröffnungsauktion – dort zeigt sich, ob der Ausgabepreis hält.`,
+        facts: [
+          ['Zuteilung', `${deInt(got)} von ${deInt(asked)} Aktien (${deInt((got / Math.max(1, asked)) * 100)} %)`, 'pos'],
+          ['Ausgabepreis', `${fmt(x.price)} € (Spanne ${fmt(x.lo)} bis ${fmt(x.hi)} €)`],
+          ['Bezahlt', `${fmt(cost + fee)} € (davon Gebühr ${fmt(fee)} €)`],
+          ['Nachfrage', demandTxt(ratio)],
+        ],
+        action: { symbol: x.symbol },
+      });
     }
-    for (const pid of Object.keys(want)) if (!x.allocated[pid]) g.notify(pid, { kind: 'ipo', title: `Keine Zuteilung bei ${x.name}`, text: 'Der Börsengang war stark überzeichnet oder dein Guthaben reichte nicht.' });
+    for (const pid of Object.keys(want)) {
+      if (x.allocated[pid]) continue;
+      // Ohne Zuteilung bleibt nur, wer zum Ausgabepreis nicht einmal eine Aktie bezahlen konnte (sonst mindestens 1 Stück)
+      g.notify(pid, { kind: 'ipo', title: `Keine Zuteilung bei ${x.name}`,
+        text: `Dein Guthaben reichte zum Ausgabepreis von ${fmt(x.price)} € nicht für eine Aktie. Die reservierte Kaufkraft ist wieder frei; ab heute kannst du ${x.symbol} normal an der Börse kaufen.`,
+        facts: [['Ausgabepreis', `${fmt(x.price)} €`], ['Nachfrage', demandTxt(ratio)], ['Deine Zeichnung', `${deInt(ordered[pid] ?? want[pid])} Aktien – keine zugeteilt`, 'neg']],
+        action: { symbol: x.symbol } });
+    }
     this.#list(x);
   }
 

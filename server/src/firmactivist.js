@@ -286,7 +286,19 @@ export function agmApply(F, m, s, results) {
     const how = `${r?.ok ? 'angenommen' : 'abgelehnt'} (${String(r?.share ?? 0).replace('.', ',')} %)${prop.note ? ` – ${prop.note}` : ''}`;
     for (const pid of [prop.pid, ...prop.allies.map((a) => a.pid)]) {
       const p = g.players.get(pid);
-      if (p && !p.rival) g.notify(pid, { kind: 'firmact', title: `Dein Antrag bei ${pf.name}: ${r?.ok ? 'angenommen' : 'abgelehnt'}`, text: `${KINDS[prop.kind].short}: ${how}.`, action: { symbol: pf.symbol } });
+      if (!p || p.rival) continue;
+      const own = pid === prop.pid;
+      const vote = m.votes?.[pid]?.choices?.[it.key];
+      g.notify(pid, {
+        kind: 'firmact', title: `${own ? 'Dein Antrag' : 'Antrag'} bei ${pf.name}: ${r?.ok ? 'angenommen' : 'abgelehnt'}`,
+        text: `${KINDS[prop.kind].title} (${own ? 'von dir' : `von ${prop.name ?? 'einem Mitstreiter'}, du hast ihn unterstützt`}): ${how}. ${r?.ok ? (prop.note ? 'Der Beschluss konnte nicht vollständig umgesetzt werden.' : `Folge: ${KINDS[prop.kind].short}.`) : 'Der Vorstand macht weiter wie bisher.'}`,
+        facts: [
+          ['Ergebnis', `${r?.ok ? 'angenommen' : 'abgelehnt'} mit ${String(r?.share ?? 0).replace('.', ',')} % Ja`, r?.ok ? 'pos' : 'neg'],
+          vote && ['Deine Stimme', vote === 'yes' ? 'Ja' : vote === 'no' ? 'Nein' : 'Enthaltung'],
+          r?.ok && ['Folge', prop.note ? `nicht umgesetzt: ${prop.note}` : KINDS[prop.kind].short],
+        ],
+        action: { symbol: pf.symbol },
+      });
     }
     closeProp(F, pf, prop, how);
   }

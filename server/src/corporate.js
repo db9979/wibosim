@@ -493,12 +493,17 @@ export class Corporate {
         p.trades -= 1;                                  // Andienung zählt nicht als Trade
         g.recordFill({ ts: Date.now(), owner: p.id, account: p.id, symbol: o.target, side: 'sell', qty: q, price: o.price, fee: 0, realized, kind: 'tender' });
         g.markDirty(p);
-        g.notify(p.id, { kind: 'corporate', title: `Andienung ${o.target} ausgeführt`, text: `${q} Stück zu ${fmt(o.price)} € (${fmt(q * o.price)} €) gutgeschrieben.` });
+        const res = `${realized >= 0 ? '+' : '−'}${fmt(Math.abs(realized))} €`;
+        g.notify(p.id, { kind: 'corporate', title: `Andienung ${o.target} ausgeführt`, text: `Die Übernahme durch ${bidder.name} ist vollzogen: ${q} Stück zu ${fmt(o.price)} € (${fmt(q * o.price)} €) gutgeschrieben, dein Ergebnis ${res}.${q < q0 ? ` ${q0 - q} der angedienten Aktien hattest du nicht mehr im Depot.` : ''}`,
+          facts: [['Verkauft', `${q} Stück zu ${fmt(o.price)} €`], ['Gutschrift', `${fmt(q * o.price)} €`, 'pos'], ['Dein Ergebnis', res, realized > 0 ? 'pos' : realized < 0 ? 'neg' : null], ['Käufer', bidder.name]],
+          action: { symbol: o.target } });
         paid += q * o.price; n++; tendered += q;
       }
     } else {
       g.econ.shiftFair(bidder, 1.02);                  // Bieter-Aktionäre atmen auf
-      for (const pid of Object.keys(o.tenders)) g.notify(pid, { kind: 'corporate', title: `Übernahme ${o.target} gescheitert`, text: `${reason}. Deine Aktien bleiben im Depot.` });
+      for (const [pid, q0] of Object.entries(o.tenders)) g.notify(pid, { kind: 'corporate', title: `Übernahme ${o.target} gescheitert`, text: `${reason}: ${bidder.name} zieht das Angebot über ${fmt(o.price)} € je Aktie zurück. Deine ${q0} angedienten Aktien bleiben im Depot; der Angebotsaufschlag fällt aus der Bewertung, der Kurs schwankt vorerst stärker.`,
+        facts: [['Grund', reason, 'neg'], ['Angebot war', `${fmt(o.price)} € je Aktie`], ['Kurs jetzt', `${fmt(target.last)} €`], ['Deine Aktien', `${q0} Stück bleiben im Depot`]],
+        action: { symbol: o.target } });
     }
     const title = o.firmBuy ? (ok ? `Übernahme vollzogen: Die Spielerfirma ${bidder.name} übernimmt ${target.name} vollständig zu ${fmt(o.price)} € je Aktie – die Aktie wird vom Markt genommen, alle Aktionäre erhalten den Angebotspreis.` : `Übernahme gescheitert: ${reason} – ${bidder.name} zieht das Angebot für ${target.name} zurück.`) : ok
       ? `Übernahme vollzogen: ${bidder.name} kontrolliert ${target.name} (${fmt(o.price)} € je Aktie${n ? `, ${n} Spieler haben angedient (${fmt(paid)} €)` : ''}). Abfindungsangebot für Minderheitsaktionäre ${fmt(target.control.floor)} €.`

@@ -637,7 +637,21 @@ export class Clubs {
     g.log('clan', `Clan-Fonds „${c.name}“: ${head}${result ? ` – ${result}` : ''}`);
     for (const pid of Object.keys(v.weights)) {
       if (!g.players.has(pid)) continue;
-      g.notify(pid, { kind: 'fund', title: `Abstimmung im Clan-Fonds „${c.name}“ ${status}`, text: `${v.question}${counts}${result ? ` ${result.charAt(0).toUpperCase()}${result.slice(1)}.` : ''}`, action: { tab: 'clans' } });
+      const b = v.ballots?.[pid];
+      const ok = status === 'angenommen';
+      const right = b && status !== 'abgebrochen' ? (b === 'yes') === ok : null;
+      const mine = b ? ` Du hast mit ${b === 'yes' ? 'Ja' : 'Nein'} gestimmt${right === null ? '' : right ? ' – so ist es auch gekommen' : ' – du wurdest überstimmt'}.` : ' Du hast nicht abgestimmt.';
+      g.notify(pid, {
+        kind: 'fund', title: `Abstimmung im Clan-Fonds „${c.name}“ ${status}`,
+        text: `${v.question}${counts}${result ? ` ${result.charAt(0).toUpperCase()}${result.slice(1)}.` : ''}${mine}`,
+        facts: [
+          status !== 'abgebrochen' && ['Ergebnis', `${status}: Ja ${share(t.yes)} · Nein ${share(t.no)}`, ok ? 'pos' : 'neg'],
+          ['Beteiligung', `${share(t.voted)} der Anteile (Quorum ${pc(v.quorum * 100)} %)`],
+          ['Deine Stimme', b ? `${b === 'yes' ? 'Ja' : 'Nein'}${right === null ? '' : right ? ' – wie entschieden' : ' – überstimmt'} (${share(v.weights[pid] ?? 0)} der Anteile)` : 'nicht abgestimmt', right === null ? null : right ? 'pos' : 'neg'],
+          result && ['Umsetzung', result.charAt(0).toUpperCase() + result.slice(1)],
+        ],
+        action: { tab: 'clans' },
+      });
     }
     return v;
   }

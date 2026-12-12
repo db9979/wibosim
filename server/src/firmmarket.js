@@ -303,7 +303,14 @@ function pay(F, pid, pf, amount, kind, text, realized = null) {
   p.cash += a;
   g.recordFill({ ts: g.clock.now(), owner: pid, account: pid, symbol: `${pf.symbol}-ANL`, side: kind === 'coupon' ? 'coupon' : 'sell', qty: 0, price: 0, fee: 0, realized: r2(realized ?? a), kind, cash: a });
   g.markDirty(p);
-  if (kind !== 'coupon') g.notify(pid, { kind: 'firm', title: text, text: `${fmt(a)} € gutgeschrieben.` });
+  if (kind === 'coupon') return;
+  const res = realized ?? a, sign = res >= 0 ? '+' : '−';
+  g.notify(pid, {
+    kind: 'firm', title: text,
+    text: `Für deine Anleihe der ${pf.name} wurden ${fmt(a)} € gutgeschrieben – dein Ergebnis gegenüber dem Kaufpreis: ${sign}${fmt(Math.abs(res))} €. Die Anleihe ist damit aus deinem Depot ausgebucht.`,
+    facts: [['Gutschrift', `${fmt(a)} €`, 'pos'], ['Dein Ergebnis', `${sign}${fmt(Math.abs(res))} €`, res > 0 ? 'pos' : res < 0 ? 'neg' : null]],
+    action: { view: 'gruender' },
+  });
 }
 /** Wert der Anleihen eines Spielers (Depotwert, Geldkurs) */
 export function bondValue(F, pid) {
