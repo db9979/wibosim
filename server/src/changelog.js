@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.148.0', date: '2026-12-12', title: 'Weltnachrichten aus Sicht von Wiborien', items: [
+    { type: 'neu', text: 'Echte Meldungen erscheinen jetzt nur noch als Fassung aus Wiborien: Wirtschaftsthemen werden auf Wiborien übertragen, Unglücke und Konflikte im Ausland nur allgemein gemeldet – ohne echte Personen, Parteien oder Firmen.' },
+    { type: 'besser', text: 'Sport, Kultur, Parteipolitik ohne Wirtschaftsbezug und Folgemeldungen bleiben unsichtbar, wirken aber weiter auf die Kurse; in den Kursursachen heißen sie „Weltgeschehen (ohne eigene Meldung)“.' },
+    { type: 'besser', text: 'Das Laufband zeigt die Wiborien-Fassungen wieder an; die Spielleitung sieht Original und Fassung nebeneinander.' },
+  ] },
   { version: '0.147.0', date: '2026-12-12', title: 'Hochwertigere Nachrichtenbilder', items: [
     { type: 'besser', text: 'Nachrichtenbilder deutlich hochwertiger: Licht und Schatten, Dunst am Horizont, Sonnenstrahlen, Wolken mit beleuchteten Kuppen und Spiegelungen auf nassem Boden.' },
     { type: 'besser', text: 'Häufige Themen wie Quartalszahlen, Analystenurteile, Zinsentscheide, Dividenden und Personalwechsel haben neue, detailreiche Motive mit Bühne, Publikum, Kerzencharts und Münzstapeln.' },
