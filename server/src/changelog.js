@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.147.0', date: '2026-12-12', title: 'Hochwertigere Nachrichtenbilder', items: [
+    { type: 'besser', text: 'Nachrichtenbilder deutlich hochwertiger: Licht und Schatten, Dunst am Horizont, Sonnenstrahlen, Wolken mit beleuchteten Kuppen und Spiegelungen auf nassem Boden.' },
+    { type: 'besser', text: 'Häufige Themen wie Quartalszahlen, Analystenurteile, Zinsentscheide, Dividenden und Personalwechsel haben neue, detailreiche Motive mit Bühne, Publikum, Kerzencharts und Münzstapeln.' },
+    { type: 'besser', text: 'Bilder im Lesemodus und auf der Titelseite werden in voller Auflösung gezeichnet und sind auch auf hochauflösenden Bildschirmen gestochen scharf.' },
+  ] },
   { version: '0.146.2', date: '2026-12-12', title: 'Mein Tag und Laufband aufgeräumt', items: [
     { type: 'besser', text: 'Das Laufband zeigt nur noch Meldungen aus Wiborien – echte Weltnachrichten wirken weiter im Hintergrund, laufen aber nicht mehr als Text durch.' },
     { type: 'fix', text: 'Mein Tag: Eine schon gelesene Zeitungsausgabe verschwindet aus „Im Blick behalten“, und die Rang-Kachel ist mit „Zur Rangliste“ so hoch wie die übrigen Kacheln.' },
