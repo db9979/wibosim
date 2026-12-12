@@ -36,6 +36,7 @@ import { newsTextHtml } from './press.js';
 import { illHtml, newsPlans } from './art/ill.js';   // Bilder zu Meldungen (Illustrationen)
 import { storyShortHtml } from './story.js';   // Firmengeschichte: Kurzbeschreibung mit KI-Kürzel
 import { tradeMarks, orderLevels, levelsKey, overlayText } from './chartmarks.js';
+import { chartEvents, eventsText } from './chartevents.js';   // Ereignismarker: Zahlen, Dividende, Meldungen, Splits, eigene Trades
 import { psHtml, psUpdate, psApply, psInput } from './possizeui.js';
 import { unlTicket } from './unlockui.js';
 import { isCorpBond, CORP_GROUP, CORP_GROUP_NAME, maturityHtml, fixedBondHtml, wheatHtml, cryptoHint } from './mkt.js';   // Team Märkte
@@ -322,6 +323,7 @@ export async function loadCompany() {
     if (sym !== S.symbol) return;
     S.company = r.company;
     renderStabs();
+    drawChart();   // Ereignismarker im Kurschart brauchen Quartale, Chronik und Meldungen
   } catch (e) { if (!/Verbindung/.test(e.message)) toast(e.message, 'err'); }
 }
 
@@ -410,6 +412,20 @@ let marksOn = store.get('trdChartMarks', true) !== false;
 const myTr = { sym: null, list: [], ver: 0, loading: '' };
 let ovl = { key: '', marks: [], levels: [], text: '' };
 let ovText = '';
+let evc = { key: '', list: [], text: '' };
+/** Ereignisse für die gezeigten Balken (nur neu berechnet, wenn sich Balken, Firmendaten oder eigene Trades ändern) */
+function eventsFor(bars, minute) {
+  const c = S.company?.symbol === S.symbol ? S.company : null;
+  if (!bars?.length || (!c && myTr.sym !== S.symbol)) return [];
+  const f = bars[0], l = bars[bars.length - 1];
+  const mine = marksOn && myTr.sym === S.symbol ? myTr.list : [];
+  const key = [S.symbol, range, minute, shownRes(), bars.length, f.t ?? f.ts, l.t ?? l.tsTo ?? l.ts, c ? `${c.day}|${c.news?.[0]?.id ?? ''}|${c.chronicle?.total ?? 0}` : '-', mine.length, myTr.ver, marksOn].join('/');
+  if (key !== evc.key) {
+    const list = chartEvents(c, mine, bars, { minute, today: S.market?.day ?? c?.day ?? null });
+    evc = { key, list, text: eventsText(list) };
+  }
+  return evc.list;
+}
 let trTimer = 0;
 async function loadMyTrades(sym = S.symbol) {
   if (!loggedIn() || !sym || myTr.loading === sym) return;
@@ -530,13 +546,15 @@ function drawChart() {
   const ov = overlayFor(bars, range === '1T' || cd?.level === 'minute');
   ovText = ov?.text ?? '';
   const ovOpt = ov ? { marks: ov.marks, levels: ov.levels } : {};
+  ovOpt.events = eventsFor(bars, range === '1T' || cd?.level === 'minute');
+  if (evc.text) ovText = `${ovText ? `${ovText} ` : ''}${evc.text}`;
   if (range === '1T') {
     const since = cd && cd.range === '1T' && cd.symbol === S.symbol ? cd.since : 0;
     const ms = shownRes(), sec = ms < 60_000, bundled = ms > baseMs();
     const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
     const multiDay = bars.length > 1 && new Date(bars[0].t).toDateString() !== new Date(bars[bars.length - 1].t).toDateString();
     const wd = (ts) => (multiDay ? `${WD[new Date(ts).getDay()]} ` : '');
-    chart.set(bars, { ...ovOpt, style, viewKey, ind: chartInd, last: t?.last, indicative: ind, prevClose: t?.prevClose, base: t?.prevClose, fit: style !== 'candle', off: t?.allDay ? null : offZone(), mid: t?.eve?.mid,
+    chart.set(bars, { ...ovOpt, style, viewKey, ind: chartInd, last: t?.last, indicative: ind, prevClose: t?.prevClose, base: t?.prevClose, baseLabel: 'zum Vortag', fit: style !== 'candle', off: t?.allDay ? null : offZone(), mid: t?.eve?.mid,
       minBars: RES_MIN, res: resOpt(since), xLabel: sec ? (b) => `${wd(b.t)}${timeS(b.t)}` : multiDay ? (b) => `${wd(b.t)}${time(b.t)}` : undefined, liveBar: !!bars.length && now() < bars[bars.length - 1].t + ms,
       tipTitle: (b) => `${multiDay ? `${WD[new Date(b.t).getDay()]} ${date(b.t)} ` : ''}${(sec ? timeS : time)(b.t)}${bundled ? `–${(sec ? timeS : time)(b.t + ms)}` : ''} Uhr`, empty: 'Heute noch keine Umsätze – der Verlauf beginnt mit dem ersten Handel.' });
     const what = bundled ? `${ms >= 60_000 ? `${Math.round(ms / 60_000)}-Min` : minuteWord(ms)}-Kerzen` : ms < baseMs() ? `${minuteWord(ms)}-Kerzen` : `${S.market?.turbo ? minuteWord(baseMs()) : 'Minuten'}kerzen`;
@@ -552,7 +570,7 @@ function drawChart() {
   const multi = (b) => b.dayTo && b.dayTo !== b.day;
   const span = (b) => (multi(b) ? `${barLbl(b.day, b.ts)}–${barLbl(b.dayTo, b.tsTo)}` : barLbl(b.day, b.ts));
   chart.set(bars, {
-    ...ovOpt, style, viewKey, ind: chartInd, fit: true, last: cd.live ? t?.last : undefined, daily: !cd.live, indicative: ind, base: cd.base, liveBar: !!bars[bars.length - 1]?.live,
+    ...ovOpt, style, viewKey, ind: chartInd, fit: true, last: cd.live ? t?.last : undefined, daily: !cd.live, indicative: ind, base: cd.base, baseLabel: `in ${range}`, liveBar: !!bars[bars.length - 1]?.live,
     xLabel: minute ? (b) => `${barLbl(b.day, b.t)} ${time(b.t)}` : (b) => barLbl(b.day, b.ts),
     tipTitle: minute
       ? (b) => `${cd.dated ? date(b.t) : `Tag ${b.day}`} ${time(b.t)} Uhr`

@@ -13,7 +13,7 @@ import { dayLbl } from '../days.js';
 // ================================================================ Aufteilung
 const KIND_LABEL = { stock: 'Aktien', etf: 'ETFs', bond: 'Anleihen', commodity: 'Rohstoffe', fx: 'Devisen', crypto: 'Krypto' };
 const SEG_LABEL = { cash: 'Bargeld', ...KIND_LABEL, deriv: 'Hebelprodukte', fund: 'Fondsanteile', firm: 'Firmenbeteiligung', short: 'Short' };
-let allocMode = store.get('vzAlloc', 'class') === 'sector' ? 'sector' : 'class';
+let allocMode = store.get('vzAlloc', 'sector') === 'class' ? 'class' : 'sector';   // Standard: nach Branche
 
 /** Segmente nach Branche: Aktien je Branche, übrige Anlagen je Klasse, Bargeld (Short bleibt außen vor) */
 export function sectorSegments(p) {
@@ -57,6 +57,9 @@ export function allocHtml(p, alloc) {
 
 // ================================================================ Verlauf gegen den WIBO-10
 const perf = { review: null, rows: null, key: '', loading: false, w: 0, rerender: null, xs: [], pts: [], marks: [] };
+// Zeiträume des Verlaufs: Anzahl Handelsschlüsse (null = ganze Saison)
+const RANGES = [['1W', 5, '1 Woche'], ['1M', 21, '1 Monat'], ['S', null, 'Saison']];
+let perfRange = RANGES.some(([k]) => k === store.get('vzPerfRange')) ? store.get('vzPerfRange') : 'S';
 
 async function loadPerf(key) {
   perf.loading = true;
@@ -91,17 +94,23 @@ export function perfHtml(p, rerender) {
   if (key !== perf.key && !perf.loading) loadPerf(key);
   const series = perf.review?.series;
   if (!Array.isArray(series) || series.length < 2) return '';
-  const s = series.map((x) => ({ ...x }));
+  let s = series.map((x) => ({ ...x }));
   // aktueller Stand live: Depotwert aus dem Portfolio, Index aus dem Markt
   const last = s.at(-1);
   if (last.now) { last.e = p.equity; if (S.market?.index?.value > 0) last.i = S.market.index.value; }
+  // Zeitraum: nur angebotene Zeiträume, die kürzer als die Saison sind; Rendite ab dem ersten Punkt des Zeitraums
+  const avail = RANGES.filter(([, n]) => n === null || s.length > n + 2);
+  if (!avail.some(([k]) => k === perfRange)) perfRange = 'S';
+  const rn = RANGES.find(([k]) => k === perfRange)[1];
+  if (rn) s = s.slice(-(rn + 1));
   const pts = perfPoints(s);
-  const marks = perfMarks(perf.rows ?? [], pts);
+  const t0 = pts[0]?.t;
+  const marks = perfMarks((perf.rows ?? []).filter((r) => !rn || !Number.isFinite(t0) || r.ts > t0), pts);
   perf.pts = pts; perf.marks = marks;
   const w = Math.max(260, width());
   perf.w = w;
   const narrow = w < 480;
-  const g = perfSvg(pts, marks, { w, h: narrow ? 150 : 180, idxName: perf.review?.indexName ?? 'WIBO-10', tip: tipFor });
+  const g = perfSvg(pts, marks, { w, h: narrow ? 176 : 230, idxName: perf.review?.indexName ?? 'WIBO-10', tip: tipFor });
   if (!g.svg) return '';
   perf.xs = g.xs;
   const lp = pts.at(-1);
@@ -111,8 +120,9 @@ export function perfHtml(p, rerender) {
   return `<figure class="vz-perf" id="vzPerf">
     <figcaption class="vz-perf-h"><span class="vz-pk vz-pk-dep"><i></i>Dein Depot <b class="num">${pc(lp.dep)}</b></span><span class="vz-pk vz-pk-idx"><i></i>${esc(perf.review?.indexName ?? 'WIBO-10')} <b class="num">${pc(lp.idx)}</b></span>
       <span class="vz-pk">${tri(true)}${int(nb)} ${nb === 1 ? 'Kauf' : 'Käufe'}</span><span class="vz-pk">${tri(false)}${int(ns)} ${ns === 1 ? 'Verkauf' : 'Verkäufe'}</span></figcaption>
+    ${avail.length > 1 ? `<div class="seg mini vz-range" role="group" aria-label="Zeitraum des Verlaufs" data-nofeedback>${avail.map(([k, , l]) => `<button type="button" data-act="vzRange" data-r="${k}" aria-pressed="${k === perfRange}" aria-label="${l}">${k === 'S' ? 'Saison' : k}</button>`).join('')}</div>` : ''}
     <div class="vz-perf-c">${g.svg}</div>
-    <p class="vz-perf-f muted small">Seit Saisonstart · ${int(pts.length - 1)} ${pts.length === 2 ? 'Handelstag' : 'Handelstage'} · Dreiecke antippen für Details</p>
+    <p class="vz-perf-f muted small">${rn ? `Letzte ${int(pts.length - 1)}` : `Seit Saisonstart · ${int(pts.length - 1)}`} ${pts.length === 2 ? 'Handelstag' : 'Handelstage'} · Dreiecke antippen für Details</p>
   </figure>`;
 }
 
@@ -153,6 +163,8 @@ export function initDepotViz(rerender) {
   document.addEventListener('click', (e) => {
     const a = e.target.closest?.('[data-act="vzAlloc"]');
     if (a) { allocMode = a.dataset.mode === 'sector' ? 'sector' : 'class'; store.set('vzAlloc', allocMode); rerender(); return; }
+    const rg = e.target.closest?.('[data-act="vzRange"]');
+    if (rg) { perfRange = rg.dataset.r; store.set('vzPerfRange', perfRange); rerender(); return; }
     const m = e.target.closest?.('.vz-mk');
     if (m) { const r = m.getBoundingClientRect(); tip(m.dataset.tip, r.left + r.width / 2, r.top); return; }
     if (!e.target.closest?.('.vz-perf-svg')) tip('');

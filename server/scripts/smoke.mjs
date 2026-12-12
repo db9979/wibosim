@@ -1053,6 +1053,90 @@ try {
       await cdp.detach().catch(() => {});
       log(`${dk}: Marktansichten mit Battle-Positionen (${bpos} im Battle-Depot, ${held} markiert) bleiben bedienbar (${ms} ms)`);
     } catch (e) { errors.push(`[${where}] ${e.message}`); }
+    // ---------------------------------------------------------------- Grafik 1: Kurschart (Ereignismarker, Tooltip, Übergang) und Depot
+    // (Sparklines, Gewinner/Verlierer, Zeiträume des Verlaufs, zählender Depotwert), Kursverlauf im Firmenporträt
+    where = `${dk}/grafik1`;
+    try {
+      const go1 = (v) => page.evaluate((v) => ([...document.querySelectorAll(`[data-act="view"][data-view="${v}"]`)].find((x) => x.offsetParent !== null) ?? document.querySelector(`[data-act="view"][data-view="${v}"]`))?.click(), v);
+      await go1('handeln');
+      await page.waitForTimeout(700);
+      await clean();
+      await page.evaluate(() => document.querySelector('[data-act="chartRange"][data-range="1T"]')?.click());
+      await page.waitForFunction(() => document.getElementById('chart')?.ccChart?.bars?.length > 2, null, { timeout: 15_000 }).catch(() => {});
+      // Marken künstlich setzen (frischer Server hat kaum Ereignisse): drei Arten, zwei davon dicht beieinander (Bündel)
+      const ev = await page.evaluate(() => {
+        const ch = document.getElementById('chart')?.ccChart;
+        if (!ch || ch.bars.length < 3) return { skip: true };
+        const n = ch.bars.length;
+        ch.set(ch.bars, { ...ch.opt, events: [{ i: 0, kind: 'earnings', items: [{ title: 'Quartalszahlen Q1', text: 'Erwartung übertroffen' }] }, { i: 1, kind: 'dividend', items: [{ title: 'Ex-Tag' }] }, { i: n - 1, kind: 'buy', items: [{ title: 'Kauf: 3 Stück' }] }] });
+        return { n };
+      });
+      let evN = 0;
+      if (!ev.skip) {
+        await page.waitForTimeout(400);
+        await page.evaluate(() => document.getElementById('chart').scrollIntoView({ block: 'center' }));
+        const g = await page.evaluate(() => {
+          const bs = [...document.querySelectorAll('.chart-wrap .cc-evb')];
+          const W = document.documentElement.clientWidth;
+          return { n: bs.length, small: bs.filter((b) => { const r = b.getBoundingClientRect(); return r.width < 31.5 || r.height < 31.5; }).length, label: bs.every((b) => b.getAttribute('aria-label')?.length > 5), over: bs.some((b) => b.getBoundingClientRect().right > W + 1) || document.documentElement.scrollWidth > W + 1 };
+        });
+        evN = g.n;
+        if (!g.n) errors.push(`[${where}] Ereignismarker im Kurschart fehlen`);
+        if (g.small) errors.push(`[${where}] ${g.small} Ereignismarker kleiner als 32 px`);
+        if (!g.label) errors.push(`[${where}] Ereignismarker ohne Beschriftung`);
+        if (g.over) errors.push(`[${where}] Ereignismarker ragen über den Bildschirm`);
+        const b0 = page.locator('.chart-wrap .cc-evb').first();
+        if (dk === 'phone') await b0.tap({ timeout: 5000 }).catch((e) => errors.push(`[${where}] Ereignismarker nicht antippbar: ${e.message.split('\n')[0]}`));
+        else await b0.click({ timeout: 5000 }).catch((e) => errors.push(`[${where}] Ereignismarker nicht anklickbar: ${e.message.split('\n')[0]}`));
+        await page.waitForTimeout(250);
+        const pop = await page.evaluate(() => { const p = document.querySelector('.chart-wrap .cc-evpop'); if (!p || p.hidden) return null; const r = p.getBoundingClientRect(); return { txt: p.textContent, left: r.left, right: r.right, W: document.documentElement.clientWidth }; });
+        if (!pop) errors.push(`[${where}] Ereignis-Hinweis öffnet nicht`);
+        else {
+          if (!/Quartalszahlen|Dividende|Kauf|Verkauf|Meldung|Aktiensplit/.test(pop.txt)) errors.push(`[${where}] Ereignis-Hinweis ohne Erklärung: ${pop.txt.slice(0, 80)}`);
+          if (pop.left < -1 || pop.right > pop.W + 1) errors.push(`[${where}] Ereignis-Hinweis ragt über den Bildschirm`);
+        }
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(150);
+        if (await page.evaluate(() => !document.querySelector('.chart-wrap .cc-evpop')?.hidden)) errors.push(`[${where}] Ereignis-Hinweis schließt nicht mit Escape`);
+        // Fadenkreuz mit Tooltip zeichnet ohne Fehler; Zeitraumwechsel mit Übergang
+        await page.evaluate(() => { const ch = document.getElementById('chart').ccChart; const r = ch.c.getBoundingClientRect(); ch.hoverPt = { x: r.width * 0.5, y: r.height * 0.4 }; ch.redraw(); });
+        await page.waitForTimeout(150);
+        await page.evaluate(() => { const ch = document.getElementById('chart').ccChart; ch.hoverPt = null; ch.redraw(); document.querySelector('[data-act="chartRange"][data-range="1W"]')?.click(); });
+        await page.waitForTimeout(700);
+        await page.evaluate(() => document.querySelector('[data-act="chartRange"][data-range="1T"]')?.click());
+      }
+      // Depot: Kopf mit Gewinner/Verlierer, Zeiträume, Sparklines je Position
+      await go1('depot');
+      await page.waitForSelector('#dpHead', { timeout: 8000 }).catch(() => {});
+      await page.waitForTimeout(1500);
+      await clean();
+      const d = await page.evaluate((phone) => {
+        const W = document.documentElement.clientWidth;
+        const vis = (sel) => [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length);
+        const pos = vis(phone ? '#dpPositions .dp-pc' : '#dpPositions .dp-ptable tbody tr:not(.dp-gh):not(.dp-more-r)').length;
+        const sl = vis(phone ? '#dpPositions .dp-pc .dp-sl' : '#dpPositions .dp-ptable .dp-sl').length;
+        const taps = vis('#dpHead .dp-mv-t, #dpHead .vz-range button').map((b) => b.getBoundingClientRect()).filter((r) => r.width < 31.5 || r.height < 31.5).length;
+        const eq = document.querySelector('#dpHead .dp-eq')?.textContent ?? '';
+        return { pos, sl, movers: !!document.querySelector('#dpHead .dp-movers'), taps, eq, over: document.documentElement.scrollWidth > W + 1 };
+      }, dk === 'phone');
+      if (d.pos && d.sl < d.pos) errors.push(`[${where}] Sparklines fehlen (${d.sl} von ${d.pos} Positionen)`);
+      if (d.pos && !d.movers) errors.push(`[${where}] Kacheln „Gewinner und Verlierer heute“ fehlen`);
+      if (dk === 'phone' && d.taps) errors.push(`[${where}] Depot-Kopf: ${d.taps} Tippziele unter 32 px`);
+      if (!/\d/.test(d.eq)) errors.push(`[${where}] Depotwert im Kopf fehlt`);
+      if (d.over) errors.push(`[${where}] Depot breiter als der Bildschirm`);
+      const sp = await post('/api/action/sparks', { symbols: ['NVLT', 'GIBTSNICHT'], days: 5 }, token).catch((e) => ({ error: e.message }));
+      if (!sp.sparks?.closes || 'GIBTSNICHT' in sp.sparks.closes) errors.push(`[${where}] Aktion „sparks“ antwortet falsch: ${JSON.stringify(sp).slice(0, 120)}`);
+      // Firmenporträt: Kursverlauf mit Fadenkreuz
+      await page.evaluate(() => { const b = document.createElement('button'); b.dataset.prt = 'NVLT'; document.body.append(b); b.click(); b.remove(); });
+      if (await page.waitForSelector('#prtPage [data-chart="price"] svg', { timeout: 12_000 }).then(() => true).catch(() => false)) {
+        const pc = await page.evaluate(() => { const s = document.querySelector('#prtPage [data-chart="price"] svg'); return { cross: !!s.querySelector('.prt-cross') || !s.dataset.geo, right: s.getBoundingClientRect().right, W: document.documentElement.clientWidth }; });
+        if (!pc.cross) errors.push(`[${where}] Fadenkreuz im Kursverlauf des Porträts fehlt`);
+        if (pc.right > pc.W + 1) errors.push(`[${where}] Kursverlauf im Porträt ragt über den Bildschirm`);
+        await page.evaluate(() => document.querySelector('[data-prt-act="close"]')?.click());
+      }
+      log(`${dk}: Grafik 1 – Kurschart mit ${evN} Ereignismarker${evN === 1 ? '' : 'n'} und Hinweis, Depot mit ${d.sl} Sparklines${d.movers ? ', Gewinner/Verlierer' : ''}${dk === 'phone' ? ', Tippziele ≥ 32 px' : ''}`);
+      await shot('grafik1');
+    } catch (e) { errors.push(`[${where}] ${e.message}`); }
     // ---------------------------------------------------------------- Admin
     where = `${dk}/admin`;
     await page.goto(`${BASE}/admin.html`);

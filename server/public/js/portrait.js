@@ -22,6 +22,7 @@ import { npcPressListHtml } from './npcpress.js';   // Ad-hoc- und Pressemitteil
 import { factsTopHtml } from './steckbrief.js';   // Firmen-Steckbrief oben im Porträt
 import { deskSecHtml } from './npcdesk.js';   // Telefonkonferenz, Directors' Dealings, Leerverkäufer-Studien
 import { hqFigHtml } from './karte.js';   // Firmensitz als Bild mit Lageplan
+import { chartEvents, EVENT_KINDS } from './chartevents.js';   // Ereignismarker im Kursverlauf
 
 export { portraitSym, portraitUrl, portraitBtn } from './portraitcore.js';
 
@@ -484,6 +485,50 @@ function fazitHtml(d) {
 }
 
 // ================================================================ Diagramme (SVG, Bausteine in portraitcore.js)
+/** Fadenkreuz im Kursverlauf: Maus folgt, Finger tippt oder zieht; Ereignismarken zeigen ihre Erklärung unter dem Diagramm */
+function wireCross(box) {
+  if (box.dataset.wired) return;
+  box.dataset.wired = '1';
+  const at = (e) => {
+    const svg = box.querySelector('svg[data-geo]');
+    if (!svg) return;
+    const g = JSON.parse(svg.dataset.geo), pts = JSON.parse(box.dataset.pts || '[]');
+    if (!pts.length) return;
+    const r = svg.getBoundingClientRect(), sx = g.w / r.width;
+    const vx = (e.clientX - r.left) * sx;
+    const X = (x) => g.pl + ((x - g.x0) / Math.max(1, g.x1 - g.x0)) * (g.w - g.pl - g.pr);
+    const Y = (y) => g.pt + (1 - (y - g.y0) / (g.y1 - g.y0)) * (g.h - g.pt - g.pb);
+    let best = pts[0];
+    for (const q of pts) if (Math.abs(X(q[0]) - vx) < Math.abs(X(best[0]) - vx)) best = q;
+    const first = pts[0][1];
+    const cx = X(best[0]), cy = Y(best[1]);
+    const cr = svg.querySelector('.prt-cross');
+    cr.setAttribute('visibility', 'visible');
+    const ln = cr.querySelector('.prt-crl'); ln.setAttribute('x1', cx); ln.setAttribute('x2', cx);
+    const c = cr.querySelector('.prt-crc'); c.setAttribute('cx', cx); c.setAttribute('cy', cy);
+    const ch = first ? (best[1] / first - 1) * 100 : 0;
+    const t1 = `${dayLbl(best[0])} · ${num(best[1], 2)} €`, t2 = `${ch > 0 ? '+' : ch < 0 ? '\u2212' : '±'}${num(Math.abs(ch), 1)} % seit Beginn`;
+    const a = cr.querySelector('.prt-crt1'), b = cr.querySelector('.prt-crt2');
+    a.textContent = t1; b.textContent = t2;
+    b.setAttribute('class', `prt-crt prt-crt2 ${ch >= 0 ? 'up' : 'down'}`);
+    const bw = Math.max(a.getComputedTextLength?.() ?? 120, b.getComputedTextLength?.() ?? 120) + 18;
+    let bx = cx + 10; if (bx + bw > g.w - g.pr) bx = cx - 10 - bw; bx = Math.max(g.pl, bx);
+    const by = Math.max(g.pt, Math.min(g.h - g.pb - 40, cy - 48));
+    const rect = cr.querySelector('.prt-crb'); rect.setAttribute('x', bx); rect.setAttribute('y', by); rect.setAttribute('width', bw);
+    a.setAttribute('x', bx + 9); a.setAttribute('y', by + 16); b.setAttribute('x', bx + 9); b.setAttribute('y', by + 31);
+  };
+  const off = () => box.querySelector('.prt-cross')?.setAttribute('visibility', 'hidden');
+  box.style.touchAction = 'pan-y';
+  box.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' || e.buttons) at(e); });
+  box.addEventListener('pointerdown', (e) => {
+    const ev = e.target.closest?.('.prt-ev');
+    const note = box.parentElement?.querySelector('.prt-evnote');
+    if (ev && note) { note.textContent = ev.dataset.tip.replace(/\n/g, ' · '); return; }
+    at(e);
+  });
+  box.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') off(); });
+}
+
 function drawCharts(forceW = null) {
   if (!el || !cur?.data) return;
   const d = cur.data, p = d.price;
@@ -498,7 +543,22 @@ function drawCharts(forceW = null) {
       for (const q of pts) { if (q[1] > hi[1]) hi = q; if (q[1] < lo[1]) lo = q; }
       marks.push({ x: hi[0], y: hi[1], label: `Hoch ${num(hi[1], 2)}`, cls: 'hi' }, { x: lo[0], y: lo[1], label: `Tief ${num(lo[1], 2)}`, cls: 'lo', below: true });
     }
-    box.innerHTML = lineSvg([{ pts, cls: 'a', area: true }], { w, h: w < 500 ? 200 : 240, area: true, xLbl: dayLbl, yFmt: (v) => `${num(v, v >= 100 ? 0 : 2)} €`, marks });
+    // Ereignisse: Quartalszahlen, Ex-Tag, Splits und Firmenereignisse der Chronik an den Tagesschlüssen
+    const bars = pts.map(([day, c]) => ({ day, c }));
+    const co = { symbol: d.symbol ?? cur.sym, quarters: (d.quarters ?? []).map((q) => ({ ...q, dps: q.divEst ? 0 : q.div })), chronicle: d.chronicle };
+    const evs = [];
+    for (const e of chartEvents(co, [], bars)) {
+      const K = EVENT_KINDS[e.kind];
+      if (e.kind === 'news' && !/warn|rating|übernahme|split|fusion|abspaltung|kapital|rückkauf|vorstand|prognose|ausfall|sanierung/i.test(e.items.map((x) => x.title).join(' '))) continue;
+      for (const it of e.items.slice(0, 1)) evs.push({ x: bars[e.i].day, kind: e.kind, glyph: K.glyph, label: `${K.label} ${dayLbl(bars[e.i].day)}`, title: it.title, text: it.text ?? '' });
+    }
+    box.innerHTML = lineSvg([{ pts, cls: 'a', area: true }], { w, h: (w < 500 ? 200 : 240) + (evs.length ? 26 : 0), area: true, xLbl: dayLbl, yFmt: (v) => `${num(v, v >= 100 ? 0 : 2)} €`, marks, events: evs, cross: true });
+    box.dataset.pts = JSON.stringify(pts);
+    const cap = box.parentElement?.querySelector('.prt-evlist');
+    const capHtml = evs.length ? `<p class="prt-evlist small muted"><span class="prt-evhint">Marken antippen:</span> ${['earnings', 'dividend', 'split', 'news'].filter((k) => evs.some((e) => e.kind === k)).map((k) => `<span class="prt-evk prt-ev-${k}"><b>${EVENT_KINDS[k].glyph}</b> ${EVENT_KINDS[k].label} (${evs.filter((e) => e.kind === k).length})</span>`).join(' ')}</p><p class="prt-evnote small" aria-live="polite"></p>` : '';
+    if (cap) { cap.nextElementSibling?.classList.contains('prt-evnote') && cap.nextElementSibling.remove(); cap.remove(); }
+    if (capHtml) box.insertAdjacentHTML('afterend', capHtml);
+    wireCross(box);
   }
   const cb = el.querySelector('[data-chart="cmp"]');
   if (cb) {

@@ -16,6 +16,7 @@ import { myTrades } from '../tradeoverlay.js';
 import { portfolioMsg } from './tick.js';
 import { clientCandles } from '../candlecap.js';
 import { geoView } from '../geo.js';
+import { sparkCloses } from '../sparks.js';
 
 /**
  * Aktionen anlegen. guard = Bot-Erkennung (botguard.js).
@@ -36,6 +37,7 @@ export function createActions({ game, guard }) {
   READ_ONLY.add('net');            // Delta-Takt/Sichtbarkeit (Team Netz)
   READ_ONLY.add('portrait');       // Firmenporträt (portrait.js)
   READ_ONLY.add('geo');            // Karte von Wiborien (geo.js)
+  READ_ONLY.add('sparks');         // Mini-Kurven der Depot-Positionen (sparks.js)
   READ_ONLY.add('career'); READ_ONLY.add('careerBoard');   // Karriere (career.js)
   READ_ONLY.add('myCerts');        // Urkunden (playerai.js)
   READ_ONLY.add('ipShare');        // Hinweis „gemeinsamer Anschluss“ (multiacct.js)
@@ -92,6 +94,7 @@ export function createActions({ game, guard }) {
     company: (p, m) => { const c = game.company(String(m.symbol), p?.id ?? null); if (p) game.prog.event(p, 'company'); return { company: { ...c, causes: game.causes.view(String(m.symbol)) } }; },
     chart: (p, m) => ({ chart: game.chartRange(String(m.symbol ?? ''), String(m.range ?? '1M'), { fine: m.fine === true }) }),
     curve: () => ({ curve: game.assets.curveView() }),
+    sparks: (p, m) => ({ sparks: sparkCloses(game, m?.symbols, m?.days) }),   // letzte Tagesschlüsse je Wert (Depot-Sparklines)
     tender: (p, m) => ({ offer: game.corp.tender(need(p), String(m.symbol), m.qty, m.side === 'b' ? 'b' : 'a') }),   // side 'b': beim Gegenbieter (Bieterkampf)
     // Aktionärskampagnen (playeractivist.js): starten, anschließen/dagegenstellen
     campaignLaunch: (p, m) => ({ campaign: game.pAct.launch(need(p), { symbol: m.symbol, demand: m.demand, clan: m.clan === true, reason: m.reason }) }),
