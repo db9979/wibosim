@@ -80,6 +80,34 @@ export const REGELN = {
   stil_macher_gut: ['Jetzt zählt das Tempo', 'Wir legen sofort los', 'Weniger reden, mehr umsetzen', 'Wir haben keine Zeit zu verlieren'],
   stil_macher_schlecht: ['Jetzt wird angepackt', 'Wir ändern das, und zwar schnell', 'Abwarten ist keine Option', 'Ab morgen wird umgesteuert'],
 
+  // ------------------------------------------------------------ Haltung und Bild der Kolumnisten (statt kx_haltung aus gemeinsam/kontext-regeln.js)
+  // Ein Bild je Satz: keine Marotte aus einem fremden Bildfeld hinter dem Bild („die Zahnräder greifen – die Bilanz flüstert“),
+  // keine Haltung, die dem Bild widerspricht („Seufzer im Saal; das Publikum ist begeistert“), kein „Bild des Tages“ im Wochentext.
+  // bildfremd (vom Zweck gesetzt): Ton des Bildes (kx.ton, Schwelle 0,5 %) passt nicht zur Wertung des Textes (z. B. „ruhig“ bis 1 %)
+  presse_haltung: [
+    { if: '!bildfremd', t: ['<presse_haltung_kern>: <kx_bild>.', '<presse_bild_vor>: <kx_bild>; <presse_haltung_nach>.'] },
+    { if: 'bildfremd', t: '<presse_haltung_kern>; <presse_haltung_nach>.' },
+    { if: 'kx.marotte', t: '<presse_haltung_kern> – {kx.marotte}.' },
+  ],
+  presse_bild_vor: ['Im Bild gesprochen', 'Mein Eindruck', { if: '!wochentext', t: 'Das Bild des Tages' }, { if: 'wochentext', t: 'Das Bild der Woche' }],
+  presse_haltung_kern: [
+    '@skeptisch Ich bleibe skeptisch', '@skeptisch Mir ist das alles zu glatt', '@skeptisch Ich traue dem Bild noch nicht',
+    { if: '!wochentext', t: '@skeptisch Misstrauen schadet an solchen Tagen selten' }, { if: 'wochentext', t: '@skeptisch Misstrauen schadet in solchen Wochen selten' },
+    { if: 'kx.ton_gut | kx.ton_schlecht', t: ['@begeistert Was für ein Schauspiel', '@begeistert Das ist Börse, wie man sie liebt'] },
+    { if: '(kx.ton_gut | kx.ton_schlecht) & !wochentext', t: '@begeistert Spannender kann ein Börsentag kaum sein' },
+    { if: 'kx.ton_gut', t: '@begeistert Man darf sich auf mehr freuen' },
+    { if: 'kx.ton_ruhig | !kx.ton', t: ['@begeistert Auch die leisen Tage haben ihren Reiz', '@begeistert Selbst die Stille hat an der Börse ihren Reiz'] },
+    '@trocken Nüchtern betrachtet', '@trocken Ohne Schnörkel gesagt', '@trocken Sachlich gesehen',
+    '@ironisch Wer hätte das gedacht', '@ironisch Welch eine Überraschung', '@ironisch Die Börse liebt ihre kleinen Dramen',
+  ],
+  presse_haltung_nach: [
+    '@skeptisch ich warte lieber ab, bevor ich mir ein Urteil erlaube', '@skeptisch der zweite Blick lohnt mehr als der erste', '@skeptisch Gewissheiten sind an der Börse Mangelware',
+    '@begeistert genau dafür lohnt sich der Blick auf die Kurstafel', { if: 'kx.ton_gut', t: '@begeistert so macht Zuschauen Freude' },
+    { if: 'kx.ton_gut | kx.ton_schlecht', t: '@begeistert mehr Bewegung kann man sich kaum wünschen' },
+    '@trocken mehr ist dazu nicht zu sagen', '@trocken der Rest steht in den Zahlen', '@trocken das genügt als Befund',
+    { if: 'kx.ton_gut', t: '@ironisch das Publikum ist begeistert, die Kritik weniger' }, '@ironisch das Drehbuch schreibt sich offenbar selbst', '@ironisch die Pointe kommt sicher noch',
+  ],
+
   // ------------------------------------------------------------ Redaktion
   /** Einleitung einer Einordnung */
   einordnung: ['Für Beobachter', 'Für den Markt', 'Aus Sicht vieler Anleger', 'Für die Aktionäre', 'In Branchenkreisen', 'Auf dem Parkett'],

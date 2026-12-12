@@ -72,7 +72,7 @@ const PM = {
     { if: 'ton=="euphemistisch"', t: ['Wir stellen {k} auf eine tragfähige Grundlage', 'dabei [bleiben Effizienz und Kostendisziplin unser Maßstab|steht die Konzentration auf das Kerngeschäft im Mittelpunkt|ist ein schlankeres Unternehmen unser Ziel]', 'Am Ende [entsteht|steht] ein [schlankeres, fokussiertes|robusteres|klarer aufgestelltes] Unternehmen'] },
     { if: 'ton=="nuechtern" & !schlecht', t: ['Entscheidend sind die nächsten Quartalszahlen', 'Wir messen uns an Zahlen, nicht an Ankündigungen', '[Ob es trägt|Was es wert ist], zeigt sich [in den Zahlen|im Geschäft|in den nächsten Quartalen]'] },
     { if: 'ton=="nuechtern" & schlecht', t: ['Wir arbeiten die Probleme Schritt für Schritt ab', '[Jetzt geht es um|Es zählt jetzt] [saubere Arbeit|Ehrlichkeit und Tempo|jeden einzelnen Posten]', 'Wir legen mit den nächsten Zahlen Rechenschaft ab'] },
-    { if: 'ton=="gemessen" & gut', t: ['Wir gehen diesen Weg mit Sorgfalt und mit klarem Blick auf unsere Aktionäre', '[Wir danken|Unser Dank gilt] [allen, die daran mitgewirkt haben|unseren Mitarbeiterinnen und Mitarbeitern|dem ganzen Team]', 'Wir werden [die Chancen|diesen Weg] mit Augenmaß [nutzen|weitergehen]'] },
+    { if: 'ton=="gemessen" & gut', t: ['Wir gehen diesen Weg mit Sorgfalt und mit klarem Blick auf unsere Aktionäre', '[Wir danken|Unser Dank gilt] [allen, die daran mitgewirkt haben|unseren Mitarbeiterinnen und Mitarbeitern|dem ganzen Team]', 'Wir werden [die Chancen mit Augenmaß nutzen|diesen Weg mit Augenmaß weitergehen]'] },
     { if: 'ton=="gemessen" & schlecht', t: ['Wir analysieren die Ursachen genau und ziehen die nötigen Schlüsse', '[Wir nehmen das ernst|Das nehmen wir sehr ernst] und [handeln entsprechend|werden gegensteuern]', 'Unsere Aktionäre [dürfen|können] von uns [Klarheit|Offenheit|eine sorgfältige Aufarbeitung] erwarten'] },
     { if: 'ton=="gemessen" & neutral', t: ['Wir werden das mit Augenmaß umsetzen', '[Die Umsetzung|Der nächste Schritt] [erfolgt|kommt] [mit Sorgfalt|in Ruhe|planvoll]', 'Wir halten [unsere Aktionäre|den Kapitalmarkt] auf dem Laufenden'] },
   ],
@@ -86,7 +86,7 @@ const PM = {
   p3: ['[?qIn:<qin> ][?backFakt:{back} ]<hinter>'],
   hinter: [
     { if: 'gr=="strategie"', t: ['[Die Neuordnung|Der Kurs|Die Ausrichtung] betrifft [das gesamte Geschäft|alle Sparten|den ganzen Konzern] von {k} – <bz_{sek}>.', '<taetig>; [die Pläne|die Ziele] [hat der Vorstand mit dem Aufsichtsrat abgestimmt|sollen in den kommenden Quartalen greifen|werden regelmäßig überprüft].'] },
-    { if: 'gr=="prognose"', t: ['<taetig>; [jede Planung steht unter Vorbehalt|Prognosen bleiben ein Balanceakt|das macht Vorhersagen schwierig].', '[Der Vorstand von {k}|{k}] [wird|will] den Kapitalmarkt [über den weiteren Verlauf|mit den nächsten Quartalszahlen] [informieren|unterrichten].'] },
+    { if: 'gr=="prognose"', t: ['<taetig>; [jede Planung steht unter Vorbehalt|Prognosen bleiben ein Balanceakt|das macht Vorhersagen schwierig].', '[Der Vorstand von {k}|{k}] [prüft die Planung laufend|beobachtet die Märkte genau] – <bz_{sek}>.'] },
     { if: 'gr=="personal"', t: ['Der Aufsichtsrat von {k} hat den Wechsel beschlossen; [die Übergabe soll geordnet verlaufen|die Amtsgeschäfte laufen ohne Unterbrechung weiter|die Einarbeitung beginnt sofort].', '<taetig>; [an der Strategie|am Tagesgeschäft] ändert sich [zunächst nichts|vorerst wenig].'] },
     { if: 'gr=="finanz"', t: ['<taetig>; [Banken und Anleihegläubiger|Geldgeber|Kreditgeber] [schauen entsprechend genau hin|achten besonders auf die Bilanz|prüfen jede Zahl].', '[Das laufende Geschäft|Der Betrieb|Das Tagesgeschäft] von {k} [läuft weiter|ist davon nicht unmittelbar betroffen|geht ohne Unterbrechung weiter].'] },
     { if: 'gr=="umbau" & gut', t: ['[Abläufe wurden gestrafft|Doppelstrukturen wurden abgebaut|Standorte wurden gebündelt], [Entscheidungswege|Wege] sind [kürzer geworden|schneller geworden] ; <taetig>.'] },
@@ -103,7 +103,7 @@ const PM = {
   ausblick: [
     { if: 'ton=="zuversichtlich"', t: ['Der Vorstand von {k} blickt zuversichtlich auf die kommenden Quartale und hält an seinen Wachstumszielen fest.', '{k} sieht sich gut aufgestellt, um [weiter Marktanteile zu gewinnen|weiter zu wachsen|neue Märkte zu erschließen]; [die Wachstumsziele bleiben bestehen|der Kurs steht].', '[Für die kommenden Quartale|Für das weitere Jahr] [rechnet {k} mit weiterem Wachstum|rechnet {k} mit steigender Nachfrage|setzt {k} auf neue Aufträge|setzt {k} auf weiteres Wachstum] und [hält an den Wachstumszielen fest|bleibt bei der eingeschlagenen Linie].'] },
     { if: 'ton=="euphemistisch"', t: ['{k} setzt den eingeschlagenen Weg der Fokussierung konsequent fort und prüft weitere Schritte zur Stärkung der Basis.', 'Im Mittelpunkt stehen bei {k} weiterhin [Effizienz, Kostendisziplin und die Konzentration auf das Kerngeschäft|ein schlankes Portfolio und klare Prioritäten|die Stärkung der Basis].', '[In den kommenden Monaten|Im weiteren Jahresverlauf] [will|wird] {k} [das Profil weiter schärfen|das Portfolio weiter bereinigen|die Fokussierung vorantreiben].'] },
-    { if: 'ton=="nuechtern"', t: ['Über die Fortschritte berichtet der Vorstand von {k} mit den nächsten Quartalszahlen; eine weitergehende Prognose gibt er derzeit nicht ab.', '{k} richtet die Maßnahmen an messbaren Zielen aus und legt mit den nächsten Zahlen Rechenschaft ab.', '[Konkrete Ziele|Neue Zahlen|Weitere Angaben] [nennt|veröffentlicht] {k} [mit dem nächsten Quartalsbericht|erst, wenn sie belastbar sind|zum nächsten Berichtstermin].'] },
+    { if: 'ton=="nuechtern"', t: ['Über die Fortschritte berichtet der Vorstand von {k} mit den nächsten Quartalszahlen; eine weitergehende Prognose gibt er derzeit nicht ab.', '{k} richtet die Maßnahmen an messbaren Zielen aus und misst sich an den nächsten Zahlen.', '[Konkrete Ziele|Neue Zahlen|Weitere Angaben] [nennt|veröffentlicht] {k} [mit dem nächsten Quartalsbericht|erst, wenn sie belastbar sind|zum nächsten Berichtstermin].'] },
     { if: 'ton=="gemessen"', t: ['Der Vorstand von {k} wird den Kapitalmarkt über weitere Schritte informieren.', 'Weitere Einzelheiten [nennt|veröffentlicht] {k} mit den nächsten Quartalszahlen.', '[Über den Fortgang|Über die nächsten Schritte|Über den weiteren Verlauf] [unterrichtet|informiert] {k} [zeitnah|zu gegebener Zeit|mit dem nächsten Bericht].'] },
   ],
 };
@@ -138,7 +138,7 @@ function kernBsp(d, art, f, chef) {
     warning: ['die gesenkte Prognose', `${id} erwartet für das laufende Quartal ein schwächeres Ergebnis als bisher angenommen und rechnet nun mit ${e2(d.num(0.5, 2))} Gewinn je Aktie statt ${e2(d.num(2, 4))}.`],
     ceo: ['der Wechsel an der Spitze', `${id} ordnet die Führung neu: ${chef?.name ?? 'eine neue Spitze'} übernimmt den Vorsitz des Vorstands.`],
     kasse: ['die Bestandsaufnahme', `Nach einer Prüfung aller Geschäftsbereiche verbucht ${id} Sonderbelastungen von ${m} Mio. €.`],
-    default: ['die Neuordnung der Finanzen', `${id} kann die Zinsen auf seine Anleihen nicht mehr bedienen; die Anleihen werden zu ${pc + 30} % des Nennwerts abgewickelt.`],
+    default: ['die Neuordnung der Finanzen', `${id} kann die Zinsen auf die eigenen Anleihen nicht mehr bedienen; die Anleihen werden zu ${pc + 30} % des Nennwerts abgewickelt.`],
     rating: ['die neue Note', `Die Ratingagentur hat die Note von ${id} von BBB auf A angehoben.`],
     umbau_ok: ['der abgeschlossene Umbau', `${id} hat den Umbau abgeschlossen und spart damit ${m} Mio. € je Jahr.`],
     umbau_fail: ['der Stand des Umbaus', `Der Umbau von ${id} bringt nicht die erhofften Ergebnisse; die Kosten liegen bei ${m} Mio. €.`],
@@ -180,7 +180,10 @@ export const FIRMEN = {
       const art = d.one(ARTEN);
       const chef = d.chance(0.75) ? vorstandBsp(d) : null;
       const k = kernBsp(d, art, f, chef);
-      return { name: f.name, symbol: f.symbol, branche: f.branche, sektor: f.sector, art, pol: POL[art] ?? d.one([-1, 0, 1]), ton: d.one(TOENE), stil: chef?.stil ?? null,
+      const pol = POL[art] ?? d.one([-1, 0, 1]);
+      // die Richtung der neuen Note passt zur Tonlage der Mitteilung
+      if (art === 'rating') k.lead = `Die Ratingagentur hat die Note von ${f.name} (${f.symbol}) ${pol > 0 ? 'von BBB auf A angehoben' : pol < 0 ? 'von A auf BBB gesenkt' : 'bei A bestätigt'}.`;
+      return { name: f.name, symbol: f.symbol, branche: f.branche, sektor: f.sector, art, pol, ton: d.one(TOENE), stil: chef?.stil ?? null,
         chef: chef ? { name: chef.name, weiblich: chef.weiblich } : null, topic: k.topic, lead: k.lead, back: k.back, exp: k.exp, qIn: k.qIn, rolle: d.chance(0.3) ? 'target' : 'bidder' };
     },
   },
@@ -199,9 +202,9 @@ export const FIRMEN = {
         { if: 'gr=="personal" | gr=="strategie"', t: ['[Der Aufsichtsrat von {k}|Das Kontrollgremium von {k}] hat [der Entscheidung zugestimmt|die Entscheidung mitgetragen|den Schritt gebilligt].', '[Weitere Einzelheiten|Nähere Angaben] [veröffentlicht|nennt] {k} [zu gegebener Zeit|in einer gesonderten Mitteilung|mit den nächsten Quartalszahlen].'] },
         { if: 'gr=="produkt" | gr=="umbau"', t: ['[Über die Folgen für das Geschäft|Über den weiteren Fortgang|Über die nächsten Schritte] [informiert|unterrichtet] {k} [zeitnah|mit den nächsten Quartalszahlen|in gesonderten Mitteilungen].', '{k} [prüft|bewertet] [die Folgen für das laufende Geschäftsjahr|die Auswirkungen auf die Planung] und [informiert|berichtet], sobald [belastbare Zahlen vorliegen|die Prüfung abgeschlossen ist].'] },
         { if: 'gr=="deal"', t: ['[Weitere Einzelheiten|Die Bedingungen im Einzelnen|Die Unterlagen] [veröffentlicht|stellt] {k} [zu gegebener Zeit|in den kommenden Tagen|fristgerecht][ bereit|].', '[Der Vorstand|Der Aufsichtsrat] von {k} [wird eine begründete Stellungnahme abgeben|prüft die Lage sorgfältig|informiert über jeden weiteren Schritt].'] },
-        { if: 'gr=="short" | gr=="sonst"', t: ['[Weitere Angaben|Mehr] will {k} [derzeit|vorerst|zu diesem Zeitpunkt] nicht [mitteilen|sagen]', '{k} [legt|wird] [mit den nächsten Quartalszahlen Rechenschaft ab|den Kapitalmarkt auf dem Laufenden halten|weitere Einzelheiten nachreichen].'] },
+        { if: 'gr=="short" | gr=="sonst"', t: ['[Weitere Angaben|Mehr] will {k} [derzeit|vorerst|zu diesem Zeitpunkt] nicht [mitteilen|sagen].', '{k} [legt|wird] [mit den nächsten Quartalszahlen Rechenschaft ab|den Kapitalmarkt auf dem Laufenden halten|weitere Einzelheiten nachreichen].'] },
       ],
-      adz2: ['[Die Mitteilung|Diese Mitteilung] von {k} erfolgt [als Pflichtveröffentlichung|nach den Regeln der Börse Wiborien|wegen möglicher Kursrelevanz].', '[Ansprechpartner ist|Rückfragen beantwortet|Fragen beantwortet] [die Abteilung für Investorenbeziehungen|die Pressestelle|das Team für Investorenbeziehungen] von {k}[| unter den bekannten Kontaktdaten| auf Anfrage].', '{k} [wird|will] [weitere Fragen|Nachfragen] [in einer Telefonkonferenz|in den kommenden Tagen|bei der nächsten Gelegenheit] beantworten.'],
+      adz2: ['[Die Mitteilung|Diese Mitteilung] von {k} erfolgt [als Pflichtveröffentlichung|nach den Regeln der Börse Wiborien|wegen möglicher Kursrelevanz].', '[Ansprechpartner ist|Rückfragen beantwortet|Fragen beantwortet] [die Abteilung für Investorenbeziehungen|die Pressestelle|das Team für Investorenbeziehungen] von {k}[| unter den bekannten Kontaktdaten].'],
     },
     beispiel(i) {
       const d = wuerfel(i, 'fad');
@@ -223,45 +226,49 @@ export const FIRMEN = {
       const nb = (x) => String(x).replace(/ /g, ' ');
       return { ...firmaVars(d.name), runter: !d.offer && c <= -0.5, rauf: !d.offer && c >= 0.5, gleich: !d.offer && Math.abs(c) < 0.5, offerRauf: !!d.offer && c > 0, offerGleich: !!d.offer && c <= 0,
         same: d.rating === d.prevRating, besser: RANK[d.rating] > RANK[d.prevRating], ueber: (Number(d.viewPct) || 0) >= 0,
-        misstrauen: d.cred != null && d.cred < 0.5, krise: !(d.cred != null && d.cred < 0.5) && (d.phase === 'krise' || d.phase === 'niedergang') && d.rating !== 'Verkaufen',
+        misstrauen: d.cred != null && d.cred < 0.5, krise: !(d.cred != null && d.cred < 0.5) && (d.phase === 'krise' || d.phase === 'niedergang') && d.rating === 'Halten',
         wachstum: !(d.cred != null && d.cred < 0.5) && d.phase === 'wachstum' && d.rating === 'Kaufen' && c >= 0,
         fx: { t: nb(e2(d.target)), pt: nb(e2(d.prevTarget)), c: nb(sp(c, 1)), v: nb(ap(d.viewPct, 1)), last: nb(e2(d.last)) } };
     },
     rules: {
       text: ['<s1> <s2>.'],
       s1: [
-        { if: 'runter', t: ['{house} senkt das Kursziel für {name} {why} von {fx.pt} auf {fx.t} ({fx.c}).', '{house} [nimmt|schraubt] das Kursziel für {name} {why} [zurück|herunter]: [von {fx.pt} auf {fx.t}|{fx.t} statt bisher {fx.pt}] ({fx.c}).', '[Weniger Zutrauen|Gedämpfte Erwartungen|Ein Dämpfer] {why}: {house} [kappt|senkt] das Kursziel für {name} auf {fx.t} (bisher {fx.pt}, {fx.c}).'] },
-        { if: 'rauf', t: ['{house} hebt das Kursziel für {name} {why} von {fx.pt} auf {fx.t} an ({fx.c}).', '{house} [traut {name} {why} mehr zu|zeigt sich {why} zuversichtlicher für {name}] und [setzt das Kursziel auf {fx.t} herauf|hebt das Kursziel von {fx.pt} auf {fx.t} an] ({fx.c}).', '[Rückenwind|Mehr Zutrauen|Höhere Erwartungen] {why}: {house} [erhöht|hebt] das Kursziel für {name} auf {fx.t} (bisher {fx.pt}, {fx.c}).'] },
-        { if: 'gleich', t: ['{house} bestätigt {why} das Kursziel von {fx.t} für {name}.', '{house} [bleibt {why} beim Kursziel von {fx.t} für {name}|hält {why} für {name} am Kursziel von {fx.t} fest].', '[Keine Änderung|Unverändert|Alles beim Alten] {why}: {house} [sieht|belässt] das Kursziel für {name} [weiter bei|bei] {fx.t}.'] },
+        { if: 'runter', t: ['{house} senkt das Kursziel für {name} {why} von {fx.pt} auf {fx.t} ({fx.c}).', '{house} [nimmt|schraubt] das Kursziel für {name} {why} [zurück|herunter]: [von {fx.pt} auf {fx.t}|{fx.t} statt bisher {fx.pt}] ({fx.c}).', '[Weniger Zutrauen|Gedämpfte Erwartungen] {why}: {house} [kappt|senkt] das Kursziel für {name} auf {fx.t} (bisher {fx.pt}, {fx.c}).'] },
+        { if: 'rauf', t: ['{house} hebt das Kursziel für {name} {why} von {fx.pt} auf {fx.t} an ({fx.c}).', '{house} [traut {name} {why} mehr zu|zeigt sich {why} zuversichtlicher für {name}] und [setzt das Kursziel auf {fx.t} herauf|hebt das Kursziel von {fx.pt} auf {fx.t} an] ({fx.c}).', '[Mehr Zutrauen|Höhere Erwartungen] {why}: {house} [erhöht|hebt] das Kursziel für {name} auf {fx.t} (bisher {fx.pt}, {fx.c}).'] },
+        { if: 'gleich', t: ['{house} bestätigt {why} das Kursziel von {fx.t} für {name}.', '{house} [bleibt {why} beim Kursziel von {fx.t} für {name}|hält {why} für {name} am Kursziel von {fx.t} fest].', { if: 'same', t: '[Keine Änderung|Alles beim Alten] {why}: {house} [sieht|belässt] das Kursziel für {name} [weiter bei|bei] {fx.t}.' }] },
         { if: 'offerRauf', t: ['{house} setzt das Kursziel für {name} auf {fx.t} herauf {why}: Der gebotene Preis bildet nun die Untergrenze.', '{why|cap} [hebt|setzt] {house} das Kursziel für {name} auf {fx.t} – [der gebotene Preis gilt als Untergrenze|unter den Angebotspreis dürfte die Aktie kaum fallen].'] },
         { if: 'offerGleich', t: ['{house} belässt das Kursziel für {name} {why} bei {fx.t}: Der gebotene Preis bildet nun die Untergrenze.', '{why|cap} [belässt|sieht] {house} das Kursziel für {name} bei {fx.t} – [der gebotene Preis gilt als Untergrenze|das Angebot setzt den Rahmen].'] },
       ],
       s2: ['<einst>: <abstand><notiz>'],
       einst: [
-        { if: 'same', t: ['Die Einstufung bleibt bei „{rating}“', 'Das Haus bleibt bei „{rating}“', '[An der Einstufung|An der Empfehlung] „{rating}“ [ändert sich nichts|hält das Haus fest]'] },
+        { if: 'same', t: ['[Die Einstufung|Die Empfehlung|Das Votum] bleibt [bei|unverändert bei] „{rating}“', '[Das Haus|{house}] bleibt bei „{rating}“', '[An der Einstufung|An der Empfehlung|Am Votum] „{rating}“ [ändert sich nichts|hält das Haus fest|rüttelt das Haus nicht]', 'Die Empfehlung lautet weiter „{rating}“'] },
         { if: '!same & besser', t: ['Die Einstufung steigt von „{prevRating}“ auf „{rating}“', '[Das Haus|{house}] [stuft die Aktie von „{prevRating}“ auf „{rating}“ herauf|hebt die Aktie von „{prevRating}“ auf „{rating}“ an]'] },
         { if: '!same & !besser', t: ['Die Einstufung sinkt von „{prevRating}“ auf „{rating}“', '[Das Haus|{house}] stuft die Aktie von „{prevRating}“ auf „{rating}“ [herab|zurück]'] },
       ],
       abstand: [
-        { if: 'ueber', t: ['Das neue Kursziel liegt {fx.v} über dem Kurs von {fx.last}', '[Das Ziel|Das Kursziel] liegt {fx.v} über dem [aktuellen|letzten] Kurs von {fx.last}', 'Bis zum Kursziel [fehlen|sind es] {fx.v} [vom|ab dem] Kurs von {fx.last}'] },
-        { if: '!ueber', t: ['Das neue Kursziel liegt {fx.v} unter dem Kurs von {fx.last}', 'Das Kursziel liegt {fx.v} unter dem [aktuellen|letzten] Kurs von {fx.last}', 'Der Kurs von {fx.last} liegt [damit|somit] {fx.v} über dem Kursziel'] },
+        { if: 'ueber', t: ['Das neue Kursziel liegt {fx.v} über dem Kurs von {fx.last}', '[Das Ziel|Das Kursziel] liegt {fx.v} über dem [aktuellen|letzten] Kurs von {fx.last}', 'Bis zum Kursziel [fehlen|sind es] {fx.v} [vom|ab dem] Kurs von {fx.last}', '[Gegenüber dem|Vom] [letzten|aktuellen] Kurs von {fx.last} [sieht das Haus|bleibt] {fx.v} Luft nach oben'] },
+        { if: '!ueber', t: ['Das neue Kursziel liegt {fx.v} unter dem Kurs von {fx.last}', 'Das Kursziel liegt {fx.v} unter dem [aktuellen|letzten] Kurs von {fx.last}', 'Der Kurs von {fx.last} liegt [damit|somit] {fx.v} über dem Kursziel', '[Vom|Gegenüber dem] [letzten|aktuellen] Kurs von {fx.last} sieht das Haus {fx.v} Rückschlagspotenzial'] },
       ],
       notiz: [
         { if: 'misstrauen', t: ['; den Zusagen des Vorstands traut das Haus nach verfehlten Prognosen nur bedingt', '; [nach verfehlten Prognosen|nach mehreren Enttäuschungen] [bleibt das Haus bei Zusagen des Vorstands skeptisch|traut das Haus dem Vorstand nur bedingt]'] },
         { if: 'krise', t: ['; wegen der schwierigen Lage bleibt das Haus vorsichtig', '; [die schwierige Lage der Firma|die angespannte Lage] [mahnt zur Vorsicht|hält das Haus vorsichtig]'] },
         { if: 'wachstum', t: ['; das Wachstum der Firma spricht aus Sicht des Hauses für die Aktie', '; [das Wachstum|der Wachstumskurs] [spricht aus Sicht des Hauses für die Aktie|überzeugt das Haus]'] },
-        { if: '!misstrauen & !krise & !wachstum', t: ['', '', '; [das Haus verweist auf|als Grund nennt das Haus] [die Lage in der Branche|die jüngste Mitteilung|die Aussichten für die kommenden Quartale]'] },
+        { if: '!misstrauen & !krise & !wachstum', t: ['', '', '; [das Haus verweist auf|als Grund nennt das Haus] [die Lage in der Branche|die jüngste Mitteilung|die Aussichten für die kommenden Quartale|die Bewertung im Branchenvergleich|die jüngsten Quartalszahlen]'] },
       ],
     },
     beispiel(i) {
       const d = wuerfel(i, 'ar');
       const f = firmaBsp(d);
       const R = ['Verkaufen', 'Halten', 'Kaufen'];
-      const last = d.num(5, 300), prev = d.num(5, 320), chg = d.one([d.num(-25, -0.5, 1), d.num(0.5, 25, 1), 0]);
+      // stimmige Werte: Abstand zum Kurs passt zur Einstufung, die alte Einstufung liegt höchstens eine Stufe daneben
+      const prev = d.num(5, 320), chg = d.one([d.num(-25, -0.5, 1), d.num(0.5, 25, 1), 0]);
       const target = Math.round(prev * (1 + chg / 100) * 100) / 100;
-      return { house: d.one(HAEUSER), name: f.name, rating: d.one(R), prevRating: d.one(R), target, prevTarget: prev, chgPct: chg, viewPct: Math.round((target / last - 1) * 1000) / 10, last,
+      const ri = d.int(0, 2), rating = R[ri], prevRating = R[Math.max(0, Math.min(2, ri + d.one([-1, 0, 0, 1])))];
+      const view = [d.num(-30, -3), d.num(-8, 12), d.num(5, 40)][ri];
+      const last = Math.round(target / (1 + view / 100) * 100) / 100;
+      return { house: d.one(HAEUSER), name: f.name, rating, prevRating, target, prevTarget: prev, chgPct: chg, viewPct: Math.round((target / last - 1) * 1000) / 10, last,
         phase: d.one(['wachstum', 'reife', 'krise', 'niedergang', 'start']), cred: d.chance(0.3) ? d.num(0.2, 0.9) : null,
-        why: d.one(['nach der Gewinnwarnung', 'nach dem Kassensturz', 'nach dem Produkterfolg', 'nach dem Wechsel an der Spitze', 'nach dem Übernahmeangebot', 'nach der neuen Bonitätsnote']), offer: d.chance(0.1) };
+        ...(() => { const offer = d.chance(0.1); return { offer, why: offer ? 'nach dem Übernahmeangebot' : chg > 0 ? d.one(['nach dem Produkterfolg', 'nach dem Wechsel an der Spitze', 'nach der neuen Bonitätsnote']) : chg < 0 ? d.one(['nach der Gewinnwarnung', 'nach dem Kassensturz', 'nach der neuen Bonitätsnote']) : d.one(['nach dem Wechsel an der Spitze', 'nach der neuen Bonitätsnote', 'nach dem Kassensturz']) }; })() };
     },
   },
 
@@ -285,12 +292,12 @@ export const FIRMEN = {
       text: ['<these> <beleg> <schluss>', '<these> <beleg> <zweifel> <schluss>'],
       these: [
         { if: 'art=="bilanz"', t: ['{house} bezweifelt, dass die Zahlen von {name} die Lage richtig wiedergeben.', '{house} wirft {name} vor, die Lage in der Bilanz [zu freundlich|zu rosig|geschönt] darzustellen.', '[Schwere Vorwürfe|Harte Kritik|Ein frontaler Angriff] von {house}: [Die Bilanz von {name} zeige ein zu rosiges Bild|Die Zahlen von {name} hielten einer genauen Prüfung nicht stand].'] },
-        { if: 'art=="produkt"', t: ['{house} hält das Produktgeschäft von {name} für schwächer, als der Markt annimmt.', '{house} [zweifelt an|stellt infrage] [den Erfolg der Produkte von {name}|die Zugkraft des Produktgeschäfts von {name}].', '[Schwere Vorwürfe|Harte Kritik|Ein frontaler Angriff] von {house}: [Das Produktgeschäft von {name} sei überschätzt|Die Produkte von {name} verkauften sich schlechter als dargestellt].'] },
+        { if: 'art=="produkt"', t: ['{house} hält das Produktgeschäft von {name} für schwächer, als der Markt annimmt.', '{house} [zweifelt an [dem Erfolg der Produkte|der Zugkraft des Produktgeschäfts] von {name}|stellt [den Erfolg der Produkte|die Zugkraft des Produktgeschäfts] von {name} infrage].', '[Schwere Vorwürfe|Harte Kritik|Ein frontaler Angriff] von {house}: [Das Produktgeschäft von {name} sei überschätzt|Die Produkte von {name} verkauften sich schlechter als dargestellt].'] },
         { if: 'art=="schulden"', t: ['{house} sieht {name} durch die Schulden stärker belastet, als es die Bewertung zeigt.', '{house} [hält|sieht] die Schuldenlast von {name} [für unterschätzt|als das eigentliche Risiko].', '[Schwere Vorwürfe|Harte Kritik|Ein frontaler Angriff] von {house}: [Die Schulden von {name} würden unterschätzt|{name} stehe finanziell schwächer da, als die Bewertung zeigt].'] },
       ],
       beleg: [
         { if: 'hatBelege', t: ['Die Studie [verweist|stützt sich] [bei {name}|im Fall von {name}] auf {belege|liste}.', '[Als Belege nennt {house}|Gestützt wird die These von {house} auf|{house} führt an:] {belege|liste}.', '[Bei {name}|Im Fall von {name}] nennt das Haus [als Warnzeichen|als Belege] {belege|liste}.'] },
-        { if: '!hatBelege', t: ['Belastbare Kennzahlen nennt die Studie von {house} kaum; sie stützt sich vor allem auf Gespräche mit Branchenkennern.', '[Harte Zahlen|Belastbare Belege] [liefert die Studie kaum|bleibt das Haus weitgehend schuldig]; [es beruft sich|sie beruft sich] auf [Gespräche in der Branche|Hinweise aus dem Umfeld der Firma|eigene Recherchen].'] },
+        { if: '!hatBelege', t: ['Belastbare Kennzahlen nennt die Studie von {house} kaum; sie stützt sich vor allem auf Gespräche mit Branchenkennern.', '[Harte Zahlen|Belastbare Belege] [liefert die Studie kaum|bleibt das Haus weitgehend schuldig]; sie beruft sich auf [Gespräche in der Branche|Hinweise aus dem Umfeld der Firma|eigene Recherchen].'] },
       ],
       zweifel: ['[Ob die Vorwürfe gegen {name} zutreffen|Ob {house} mit der Kritik an {name} recht behält|Wie stichhaltig die Studie zu {name} ist], [werden die nächsten Quartalszahlen zeigen|lässt sich von außen kaum prüfen|ist offen|muss sich erst erweisen].'],
       schluss: [

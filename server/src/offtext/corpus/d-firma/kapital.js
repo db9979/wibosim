@@ -1,10 +1,12 @@
 // Gebiet D – Gründer-Coach, Investorentag (Antworten, Aktionärsbrief, Bericht der Börsenzeitung) und Fragen der
 // Analysten in der Telefonkonferenz. Daten aus firmai.js (Coach, Antworten), firmops.js (Investorentag) und firmcall.js.
 import { firmaN, branche, sektorName, sorgeN, ANALYSEHAEUSER } from './branchen.js';
-import { dice, firmName, personName, quartal, SEKTOREN } from './beispiele.js';
+import { dice, firmName, firmaMitBranche, personName, quartal, SEKTOREN } from './beispiele.js';
 import { ADVICE } from './gemeinsam.js';
 
 const facts = (d) => JSON.stringify(d);
+/** Fragen, auf die „große Chancen“ nicht passen */
+const HEIKEL = /Rüge|Streik|Entlassung|abgebrochen|gesunken|wechselt|Schulden|dauert|so wenig|Großkunden/i;
 const PROJ = ['Novachip', 'Glutspeicher', 'Pfeilantrieb', 'Stahlroboter', 'Funktarif', 'Frachtroute', 'Pulsgerät', 'Quartiersiedlung', 'Harzbeschichtung', 'Lumensensor', 'Windspeicher', 'Kettenlager', 'Echoformat', 'Vitaldiagnostik', 'Faserantenne', 'Schildradar'];
 
 export const KAPITAL = {
@@ -133,7 +135,7 @@ export const KAPITAL = {
     vars(d, h) {
       const topic = String(d.frage ?? '').replace(/\s+/g, ' ').trim().replace(/[?.!]+$/, '').slice(0, 80);
       const b = branche(d.branche);
-      return { topic, z: !/\d/.test(topic) && topic.length >= 6, f: firmaN(d.firma), zuver: d.ton === 'zuversichtlich', kritisch: d.ton === 'selbstkritisch', nuechtern: d.ton !== 'zuversichtlich' && d.ton !== 'selbstkritisch', ort: h.pick(b.ort, 'ort'), kunden: h.pick(b.kunden, 'kunden') };
+      return { topic, z: !/\d/.test(topic) && topic.length >= 6, heikel: HEIKEL.test(topic), f: firmaN(d.firma), zuver: d.ton === 'zuversichtlich', kritisch: d.ton === 'selbstkritisch', nuechtern: d.ton !== 'zuversichtlich' && d.ton !== 'selbstkritisch', ort: h.pick(b.ort, 'ort'), kunden: h.pick(b.kunden, 'kunden') };
     },
     rules: {
       text: ['<dank> <antwort>', '<antwort> <dank_nach>', '<dank> <antwort> <zusatz>'],
@@ -143,20 +145,23 @@ export const KAPITAL = {
         '[Gute Frage|Eine wichtige Frage|Eine berechtigte Frage|Eine spannende Frage] <zum> – [der Vorstand antwortet schriftlich|hier die Antwort aus dem Vorstandsbüro|wir antworten gern|die Antwort kommt aus dem Vorstand {f|gen}].',
       ],
       dank_nach: ['[Danke|Vielen Dank|Herzlichen Dank] für die [Frage|Nachfrage] <zum>[ – wir bleiben im Gespräch|; weitere Fragen gern zum nächsten Investorentag| – solche Fragen helfen uns].', '[So viel|Das ist der Stand|Das war die Antwort] aus dem Vorstandsbüro <zum>[; danke für das Interesse an {f|dat}|, mit Dank für die Frage| – gern mehr beim nächsten Mal].'],
-      zusatz: ['[Grüße|Beste Grüße|Herzliche Grüße|Viele Grüße] aus dem Vorstandsbüro {f|gen}[ – und aus dem Team {ort}| – wir sehen uns beim nächsten Investorentag|, das sich über jede Frage freut].', '[Die Kolleginnen und Kollegen {ort}|Das Team {ort}] [arbeiten|arbeitet] [schon daran|mit Hochdruck daran|ebenfalls daran][ – für {kunden} und für euch Aktionäre|].'],
+      zusatz: ['[Grüße|Beste Grüße|Herzliche Grüße|Viele Grüße] aus dem Vorstandsbüro {f|gen}[ – und aus dem Team {ort}| – wir sehen uns beim nächsten Investorentag|, das sich über jede Frage freut].', '[Die Kolleginnen und Kollegen {ort} arbeiten|Das Team {ort} arbeitet] [schon daran|mit Hochdruck daran|ebenfalls daran][ – für {kunden} und für euch Aktionäre|].'],
       antwort: [
         { if: 'zuver', t: [
-          'Wir sehen hier [gute|echte|klare|große] Chancen und arbeiten [mit voller Kraft|mit Nachdruck|zügig|mit Freude] an den nächsten Schritten[ – auch {ort}|, gerade für {kunden}| – {f|nom} ist dafür gut gerüstet|].',
-          '[Hier liegt|Darin steckt|Das ist] [eine der größten Chancen|viel Potenzial|eine echte Stärke] {f|gen}, und [wir gehen das entschlossen an|das Team {ort} ist hoch motiviert|wir haben dafür die richtigen Leute|die Vorbereitungen laufen][ – {kunden} werden es merken|].',
-          '[Wir sind zuversichtlich|Wir blicken optimistisch darauf|Wir haben ein gutes Gefühl dabei|Wir sind gut aufgestellt]: [die Vorbereitungen laufen|die Arbeit daran ist gut vorangekommen|das Team {ort} treibt das mit Freude voran|wir haben einen klaren Plan], und wir berichten [bald|mit den nächsten Zahlen|beim nächsten Bericht|am nächsten Investorentag] mehr.',
+          // „große Chancen“ passen nicht zu einer heiklen Frage (Rüge, Streik, Abbruch): dort zuversichtlich, aber ohne Jubel
+          { if: '!heikel', t: ['Wir sehen hier [gute|echte|klare|große] Chancen und arbeiten [mit voller Kraft|mit Nachdruck|zügig|mit Freude] an den nächsten Schritten[ – auch {ort}|, gerade für {kunden}| – {f|nom} ist dafür gut gerüstet|].',
+            '[Hier liegt|Darin steckt|Das ist] [eine der größten Chancen|viel Potenzial|eine echte Stärke] {f|gen}, und [wir gehen das entschlossen an|das Team {ort} ist hoch motiviert|wir haben dafür die richtigen Leute|die Vorbereitungen laufen][ – {kunden} werden es merken|].',
+            '[Wir sind zuversichtlich|Wir blicken optimistisch darauf|Wir haben ein gutes Gefühl dabei|Wir sind gut aufgestellt]: [die Vorbereitungen laufen|die Arbeit daran ist gut vorangekommen|das Team {ort} treibt das mit Freude voran|wir haben einen klaren Plan], und wir berichten [bald|mit den nächsten Zahlen|beim nächsten Bericht|am nächsten Investorentag] mehr.'] },
+          { if: 'heikel', t: ['Wir haben die Lage im Griff: [die nötigen Schritte sind eingeleitet|der Plan steht|die Verantwortlichen sind benannt], und wir berichten [mit den nächsten Zahlen|beim nächsten Bericht|am nächsten Investorentag] über den Fortschritt.',
+            '[Das Thema nehmen wir ernst|Das ist ein ernstes Thema], [und wir sind zuversichtlich, es zu lösen|doch wir sehen einen klaren Weg heraus]; [das Team {ort} arbeitet daran|die ersten Schritte sind gemacht][ – {f|nom} kommt gestärkt daraus hervor|].'] },
         ] },
         { if: 'kritisch', t: [
           'Hier ist nicht alles gelungen[, das sagen wir offen| – auch bei {f|dat} nicht|]; [wir haben daraus gelernt|die Lehren sind gezogen|wir haben nachgesteuert|wir haben die Abläufe {ort} geändert] und berichten [mit den nächsten Zahlen|im nächsten Bericht|beim nächsten Investorentag|im nächsten Aktionärsbrief], was sich geändert hat.',
-          '[Offen gesagt|Ehrlich gesagt|Ohne Umschweife|Ganz direkt]: [da haben wir Fehler gemacht|das lief nicht so, wie wir wollten|hier sind wir hinter unserem Anspruch geblieben|hier ist nicht alles gelungen] – [wir haben die Abläufe geändert|die Konsequenzen sind gezogen|wir machen es jetzt besser|daraus haben wir gelernt][, gemeinsam mit dem Team {ort}|, auch im Interesse von {kunden}|].',
+          '[Offen gesagt|Ehrlich gesagt|Ohne Umschweife|Ganz direkt]: [da haben wir Fehler gemacht|das lief nicht so, wie wir wollten|hier sind wir hinter unserem Anspruch geblieben|hier ist nicht alles gelungen] – [wir haben die Abläufe geändert|die Konsequenzen sind gezogen|wir machen es jetzt besser|daraus haben wir gelernt][, gemeinsam mit dem Team {ort}|, auch im Interesse von {kunden|datpl}|].',
           '[Wir räumen ein|Wir geben zu|Wir sagen es offen], dass hier [nicht alles gelungen ist|Fehler passiert sind|wir zu spät reagiert haben]; [was wir daraus gelernt haben|wie wir es besser machen|was sich ändert|welche Lehren {f|nom} zieht], zeigen [die nächsten Zahlen|die kommenden Berichte|die nächsten Quartale].',
         ] },
         { if: 'nuechtern', t: [
-          '[Wir bleiben bei unserem Plan|Wir halten an unserem Plan fest|Der Kurs {f|gen} bleibt unverändert] und berichten [mit den nächsten Quartalszahlen|im nächsten Quartalsbericht|beim nächsten Investorentag] über den Stand[ – ohne große Worte vorab| – sachlich wie immer| – auch aus Sicht des Teams {ort}|].',
+          '[Wir bleiben bei unserem Plan und berichten|Wir halten an unserem Plan fest und berichten|Der Kurs {f|gen} bleibt unverändert; wir berichten] [mit den nächsten Quartalszahlen|im nächsten Quartalsbericht|beim nächsten Investorentag] über den Stand[ – ohne große Worte vorab| – sachlich wie immer| – auch aus Sicht des Teams {ort}|].',
           '[Der Plan steht|An unserem Vorgehen ändert sich nichts|Wir arbeiten das nach Plan ab]; [den Stand|Einzelheiten|Fortschritte] [nennen wir|zeigen wir|berichten wir] [mit dem nächsten Quartalsbericht|im nächsten Bericht|zu gegebener Zeit][ – die Arbeit {ort} läuft| – {kunden} merken davon zunächst wenig|].',
           '[Sachlich betrachtet|Nüchtern gesagt|Kurz gesagt]: [das Thema steht auf unserer Liste|wir haben das im Blick|das bearbeiten wir in der gewohnten Reihenfolge|das gehört zum Plan {f|gen}], [ohne Schnellschüsse|ohne große Ankündigungen|Schritt für Schritt][ und mit Blick auf {kunden}| – die Teams {ort} sind dran|].',
         ] },
@@ -166,7 +171,7 @@ export const KAPITAL = {
       const d = dice(i, 'antw');
       const fr = ['Wie geht es mit dem Werk weiter?', 'Was ist mit der Marke?', 'Warum dauert das Projekt so lange?', 'Planen Sie neue Standorte?', 'Wie sicher ist die Lieferkette?', 'Was passiert mit dem Großkunden?', 'Kommt eine Dividende?', 'Wie wollen Sie die Stimmung im Betrieb verbessern?', 'Was bedeutet der Streik für die Firma?', 'Warum wurde das Projekt abgebrochen?', 'Wie gehen Sie mit den Energiepreisen um?', 'Gibt es neue Produkte?', 'Wer folgt auf den Technikvorstand?',
         'Warum so wenig Werbung?', 'Wann kommt der nächste Zukauf?', 'Wie steht es um die Patente?', 'Was ist mit dem Joint Venture?', 'Sind Entlassungen geplant?', 'Wie läuft das Auslandsgeschäft?', 'Was sagt die Bank zu den Schulden?', 'Warum wechselt der Finanzvorstand?', 'Wie wollen Sie die Rüge der Aufsicht aufarbeiten?', 'Wird die Tochterfirma verkauft?', 'Wie nachhaltig ist die Produktion?', 'Warum ist die Marge gesunken?'];
-      return { ton: d.one(['nuechtern', 'zuversichtlich', 'selbstkritisch']), frage: d.one(fr), firma: firmName(d), branche: d.one(SEKTOREN) };
+      return { ton: d.one(['nuechtern', 'zuversichtlich', 'selbstkritisch']), frage: d.one(fr), ...firmaMitBranche(d) };
     },
   },
 
@@ -177,7 +182,8 @@ export const KAPITAL = {
     check: { facts, forbid: ADVICE },
     vars(d, h) {
       const b = branche(d.branche);
-      return { f: firmaN(d.firma), zuver: d.ton === 'zuversichtlich', kritisch: d.ton === 'selbstkritisch', nuechtern: d.ton !== 'zuversichtlich' && d.ton !== 'selbstkritisch', proj: d.projekte > 0, prod: d.produkte > 0, stolz: h.pick(b.stolz, 'stolz'), kunden: h.pick(b.kunden, 'kunden'), ort: h.pick(b.ort, 'ort'), sorge: sorgeN(h.pick(b.sorge, 'sorge')) };
+      const zahl = (x) => Number(String(x ?? '').replace(/[−–]/g, '-').replace(',', '.'));
+      return { f: firmaN(d.firma), verlust: zahl(d.eps) < 0, unter: zahl(d.eps) < zahl(d.est), epsAbs: String(d.eps ?? '').replace(/^[-−]/, ''), zuver: d.ton === 'zuversichtlich', kritisch: d.ton === 'selbstkritisch', nuechtern: d.ton !== 'zuversichtlich' && d.ton !== 'selbstkritisch', proj: d.projekte > 0, prod: d.produkte > 0, stolz: h.pick(b.stolz, 'stolz'), kunden: h.pick(b.kunden, 'kunden'), ort: h.pick(b.ort, 'ort'), sorge: sorgeN(h.pick(b.sorge, 'sorge')) };
     },
     rules: {
       text: ['<anrede> <einstieg> <zahlen> <projekte> <schluss>', '<anrede> <einstieg> <projekte> <zahlen> <schluss>', '<anrede> <einstieg> <zahlen> <projekte>'],
@@ -185,7 +191,7 @@ export const KAPITAL = {
       einstieg: [
         { if: 'zuver', t: [
           '{f|nom} ist [auf Wachstumskurs|gut unterwegs|in Bewegung][ – und wir wollen mehr| – das spürt man {ort}|, und das wollen wir am Investorentag zeigen| – {kunden} merken es zuerst].',
-          'wir blicken [mit Rückenwind|mit Zuversicht|mit Freude] auf die kommenden Wochen {f|gen}[ – {stolz} zahlt sich aus|; die Teams {ort} sind voller Ideen| – nicht ohne Grund|].',
+          'wir blicken [mit Rückenwind|mit Zuversicht|mit Freude] auf die kommenden Wochen {f|gen}[ – unser Einsatz für {stolz} zahlt sich aus|; die Teams {ort} sind voller Ideen| – nicht ohne Grund|].',
           '{f|nom} hat [Fahrt aufgenommen|viel vor|gute Karten][ – {kunden} merken das|, und darüber sprechen wir gern| – die Teams {ort} haben viel geleistet].',
         ] },
         { if: 'kritisch', t: [
@@ -199,35 +205,41 @@ export const KAPITAL = {
           'zum Investorentag die wichtigsten Fakten über {f|akk}[ – das Gespräch folgt|, damit wir die Zeit für Fragen nutzen können| – kurz und vollständig].',
         ] },
       ],
-      zahlen: [
-        '[Erwartet waren|Gerechnet hatte der Markt mit|Die Analysten lagen bei] {est} € je Aktie – [geworden sind es|erreicht hat {f|nom}|tatsächlich verdient haben wir] {eps} € im Quartal {quartal}[ – <zahlzus>|].',
-        '[Unterm Strich|Am Ende|Nach allen Kosten] [stehen|bleiben] im Quartal {quartal} {eps} € Gewinn je Aktie[ {f|gen}|] – [bei einer Erwartung von {est} €|erwartet waren {est} €|die Messlatte lag bei {est} €][; <zahlzus>|].',
-        '[Messlatte|Erwartung|Vorgabe des Marktes]: {est} € je Aktie. [Ergebnis|Erreicht|Geliefert]: {eps} € im Quartal {quartal}[ – <zahlzus>|].',
+      zahlen: [{ if: '!verlust', t: [
+        '[Erwartet waren|Gerechnet hatte der Markt mit|Die Analysten lagen bei] {est} € je Aktie – [geworden sind es|erreicht hat {f|nom}|tatsächlich verdient haben wir|in den Büchern stehen] {eps} € im Quartal {quartal}[; <zahlzus>|].',
+        '[Unterm Strich|Am Ende|Nach allen Kosten|Nach Steuern und Zinsen] [stehen|bleiben] im Quartal {quartal} {eps} € Gewinn je Aktie[ {f|gen}|] – [bei einer Erwartung von {est} €|erwartet waren {est} €|die Messlatte lag bei {est} €|die Analysten hatten {est} € auf dem Zettel|der Konsens lag bei {est} €][; <zahlzus>|].',
+        '[Die Messlatte lag bei|Die Erwartung lag bei|Der Markt erwartete] {est} € je Aktie, [geliefert hat {f|nom}|erreicht haben wir|herausgekommen sind] {eps} € im Quartal {quartal}[; <zahlzus>|].',
         '[Im letzten Quartal|Im zurückliegenden Quartal|Im Berichtsquartal|Im abgelaufenen Quartal] ({quartal}) [lag|stand|landete] der Gewinn je Aktie [{f|gen}|] bei {eps} €[ – erwartet waren {est} €| (Erwartung {est} €)|, die Erwartung lag bei {est} €].',
-        '[Der Gewinn je Aktie|Das Ergebnis je Aktie] [betrug|erreichte|lag] im Quartal {quartal} [bei |]{eps} €[, erwartet waren {est} €|; die Analysten hatten {est} € erwartet| bei einer Erwartung von {est} €|; der Markt hatte mit {est} € gerechnet][ – für {f|akk} eine wichtige Marke| – die Zahl, an der man uns misst|].',
-        '[Zu den Zahlen|Die Kennzahl vorweg|Zuerst die Zahl|Das Wichtigste in einer Zeile|Die nüchterne Zahl]: {eps} € Gewinn je Aktie [{f|gen}|] im Quartal {quartal}, [bei einer Erwartung von {est} €|erwartet waren {est} €|der Markt rechnete mit {est} €][ – erarbeitet {ort}| – auch dank {kunden}|].',
-      ],
-      zahlzus: ['so viel zu den Zahlen', 'die Einzelheiten folgen am Investorentag', 'das ist der Maßstab für dieses Quartal', 'erarbeitet {ort}', 'mit Dank an die Teams {ort}', 'auch dank {kunden}', 'der Rest des Briefs erklärt, warum'],
-      lauf: ['[Derzeit|Aktuell|Im Moment|Zurzeit] {projekte|num:läuft:laufen} {projekte} {projekte|num:Projekt:Projekte}', 'In der Entwicklung {projekte|num:steckt:stecken} [derzeit|gerade|aktuell] {projekte} {projekte|num:Projekt:Projekte}', '{projekte} {projekte|num:Projekt ist:Projekte sind} [in Arbeit|in der Entwicklung|auf dem Weg]', 'An {projekte} {projekte|num:Projekt:Projekten} arbeiten die Teams {ort} [gerade|derzeit|mit Nachdruck]'],
-      markt: ['{produkte} {produkte|num:Produkt ist:Produkte sind} [bereits|schon] am Markt', '{produkte} {produkte|num:Produkt wurde:Produkte wurden} [bereits|bisher|schon] eingeführt', 'am Markt {produkte|num:ist:sind} [bereits|inzwischen|schon] {produkte} {produkte|num:eigenes Produkt:eigene Produkte}'],
+        '[Der Gewinn je Aktie|Das Ergebnis je Aktie] [betrug im Quartal {quartal} {eps} €|erreichte im Quartal {quartal} {eps} €|lag im Quartal {quartal} bei {eps} €][, erwartet waren {est} €|; die Analysten hatten {est} € erwartet| bei einer Erwartung von {est} €|; der Markt hatte mit {est} € gerechnet][ – für {f|akk} eine wichtige Marke| – die Zahl, an der man uns misst|].',
+        '[Zu den Zahlen|Die Kennzahl vorweg|Zuerst die Zahl|Das Wichtigste in einer Zeile|Die nüchterne Zahl]: {eps} € Gewinn je Aktie [{f|gen}|] im Quartal {quartal}, [bei einer Erwartung von {est} €|erwartet waren {est} €|der Markt rechnete mit {est} €][?!unter:[ – erarbeitet {ort}| – auch dank {kunden|datpl}|]].',
+      ] }, { if: 'verlust', t: [
+        '[Im Quartal {quartal}|Für das Quartal {quartal}|In {quartal}] stand ein Verlust von {epsAbs} € je Aktie – [erwartet waren {est} €|die Erwartung lag bei {est} €|der Markt hatte mit {est} € gerechnet][; <zahlzus_v>|].',
+        '[Unterm Strich|Am Ende|Nach allen Kosten] [steht|bleibt] im Quartal {quartal} ein Verlust von {epsAbs} € je Aktie[ {f|gen}|], [bei einer Erwartung von {est} €|erwartet waren {est} €|die Analysten lagen bei {est} €][; <zahlzus_v>|].',
+        '[Je Aktie hat {f|nom}|Je Aktie haben wir] im Quartal {quartal} {epsAbs} € verloren[, erwartet waren {est} €|; die Analysten hatten {est} € erwartet| bei einer Erwartung von {est} €][ – <zahlzus_v>|].',
+        '[Die Kennzahl vorweg|Zuerst die Zahl|Ohne Umschweife|Die nüchterne Zahl]: ein Verlust von {epsAbs} € je Aktie im Quartal {quartal}, [bei einer Erwartung von {est} €|erwartet waren {est} €|der Markt rechnete mit {est} €].',
+      ] }],
+      zahlzus_v: ['so viel zu den Zahlen', 'die Einzelheiten folgen am Investorentag', 'der Rest des Briefs erklärt, warum', 'daran wollen wir uns messen lassen', 'das ist der Ausgangspunkt für das nächste Quartal'],
+      zahlzus: ['so viel zu den Zahlen', 'die Einzelheiten folgen am Investorentag', 'das ist der Maßstab für dieses Quartal', 'der Rest des Briefs erklärt, warum', 'daran messen wir uns', 'die Herleitung steht im Quartalsbericht', { if: '!unter', t: ['erarbeitet {ort}', 'mit Dank an die Teams {ort}', 'auch dank {kunden|datpl}'] }],
+      lauf: ['[Derzeit|Aktuell|Im Moment|Zurzeit] {projekte|num:läuft:laufen} {projekte|stueck:Projekt:Projekte}', 'In der Entwicklung {projekte|num:steckt:stecken} [derzeit|gerade|aktuell] {projekte|stueck:Projekt:Projekte}', '{projekte|stueck:Projekt ist:Projekte sind} [in Arbeit|in der Entwicklung|auf dem Weg]', 'An {projekte|stueck:Projekt:Projekten:einem} arbeiten die Teams {ort} [gerade|derzeit|mit Nachdruck]'],
+      markt: ['{produkte|stueck:Produkt ist:Produkte sind} [bereits|schon] am Markt', '{produkte|stueck:Produkt wurde:Produkte wurden} [bereits|bisher|schon] eingeführt', 'am Markt {produkte|num:ist:sind} [bereits|inzwischen|schon] {produkte|stueck:eigenes Produkt:eigene Produkte}'],
       projekte: [
         { if: 'proj & prod', t: ['<lauf>, und <markt>[ – vor allem für {kunden}| – darauf bauen wir auf|].', '<lauf>; <markt>[ – {kunden} kennen sie gut| – ein solides Fundament {f|gen}|].'] },
-        { if: 'proj & !prod', t: ['<lauf>[; ein eigenes Produkt ist noch nicht am Markt|, das erste Produkt ist in Sicht| – gedacht vor allem für {kunden}|; das erste Produkt soll bald folgen].', 'Noch ist kein eigenes Produkt am Markt, [aber|doch] [{projekte|num:ein Projekt läuft:mehrere Projekte laufen}|die Entwicklung läuft][ – {projekte} {projekte|num:Vorhaben:Vorhaben} {ort}| – mit Blick auf {kunden}|].'] },
+        { if: 'proj & !prod', t: ['<lauf>[; ein eigenes Produkt ist noch nicht am Markt|, das erste Produkt ist in Sicht| – gedacht vor allem für {kunden}|; das erste Produkt soll bald folgen].', '[Noch ist kein eigenes Produkt am Markt|Ein eigenes Produkt hat {f|nom} noch nicht am Markt|Am Markt ist {f|nom} noch ohne eigenes Produkt], [aber|doch] [{projekte|num:ein Projekt läuft:mehrere Projekte laufen}|die Entwicklung läuft][ – {projekte} {projekte|num:Vorhaben:Vorhaben} {ort}| – mit Blick auf {kunden}|].'] },
         { if: '!proj & prod', t: ['<markt>, [ein neues Projekt läuft gerade nicht|derzeit läuft kein neues Projekt|ein neues Vorhaben ist noch nicht gestartet][ – wir prüfen die nächsten Schritte| – die Teams {ort} sammeln Ideen|; {kunden} warten schon auf Neues|].'] },
         { if: '!proj & !prod', t: ['[Derzeit läuft kein Projekt|Ein Projekt läuft gerade nicht|Ein eigenes Vorhaben hat {f|nom} im Moment nicht][ – das nächste ist in Vorbereitung|; wir prüfen die nächsten Schritte| – die Teams {ort} sammeln Ideen| – das wollen wir ändern].', '[Projekte|Eigene Produkte|Neue Vorhaben] [hat {f|nom} noch keine|gibt es bei {f|dat} noch nicht][ – die Teams {ort} arbeiten an Ideen| – das ändert sich, sobald die Mittel da sind|; {kunden} sollen als Erste davon hören|].'] },
       ],
       schluss: [
-        { if: 'zuver', t: ['[Wir sehen gute Chancen|Wir rechnen uns viel aus|Wir sehen Spielraum nach oben] für die kommenden Quartale[ – gerade bei {kunden}| – die Teams {ort} sind bereit|, und {f|nom} ist dafür gut aufgestellt].', '[Wir freuen uns|Wir sind gespannt|Das ganze Team {ort} freut sich|Der Vorstand {f|gen} freut sich] auf [eure Fragen|eure Ideen und Fragen|ein offenes Gespräch] am Investorentag[ – bringt sie mit| – gern auch kritische|, auch zu {stolz}| – {kunden} sind ebenfalls eingeladen].'] },
+        { if: 'zuver', t: ['[Wir sehen gute Chancen|Wir rechnen uns viel aus|Wir sehen Spielraum nach oben] für die kommenden Quartale[ – gerade bei {kunden|datpl}| – [die Mannschaft ist bereit|das Team ist startklar|die Pläne liegen auf dem Tisch]|, und {f|nom} ist dafür gut aufgestellt].', '[Wir freuen uns|Wir sind gespannt|Das ganze Team {ort} freut sich|Der Vorstand {f|gen} freut sich] auf [eure Fragen|eure Ideen und Fragen|ein offenes Gespräch] am Investorentag[ – bringt sie mit| – gern auch kritische|, auch zum Thema {stolz}| – {kunden} sind ebenfalls eingeladen].'] },
         { if: 'kritisch & enttaeuscht', t: ['[Wir haben Erwartungen enttäuscht|Wir sind hinter den Erwartungen geblieben|Wir haben nicht geliefert, was wir angekündigt hatten] und ziehen daraus Konsequenzen[ – im Vorstand und {ort}|; am Investorentag erklären wir, welche| – das sind wir euch schuldig].', '[Schönreden|Beschönigen|Kleinreden] wollen wir nichts: [Die Erwartungen wurden verfehlt|Wir lagen unter den Erwartungen|Das Quartal war schwächer als angekündigt][ – die Konsequenzen erklären wir am Investorentag|; im Vorstand {f|gen} ist das angekommen| – auch mit Blick auf {sorge|akk}].', '[Die verfehlten Erwartungen|Die Enttäuschungen der letzten Zeit|Die Lücke zur Erwartung] [nehmen wir im Vorstand {f|gen} ernst|lassen wir nicht einfach stehen|nehmen wir ernst][ – Konsequenzen sind gezogen| und ziehen daraus Lehren| – die Fragen dazu beantworten wir offen| – auch mit Blick auf {sorge|akk}].'] },
-        { if: 'kritisch & !enttaeuscht', t: ['[Wir prüfen jede Entscheidung kritisch|Jede Entscheidung kommt auf den Prüfstand|Wir schauen uns jede Entscheidung genau an][ – auch die guten| – das gilt auch für den Vorstand {f|gen}| – mit Blick auf {sorge|akk}].', '[Selbstzufrieden|Bequem|Nachlässig] werden wir nicht[: Jede Entscheidung {f|gen} kommt auf den Prüfstand|; auch gute Quartale prüfen wir kritisch|, gerade bei {sorge|dat}][ – am Investorentag mehr dazu|].', '[Kritische Fragen|Unbequeme Fragen|Eure Einwände] [sind willkommen|nehmen wir ernst|gehören dazu][ – auch am Investorentag| – gerade zu {sorge|dat}|; der Vorstand {f|gen} stellt sich ihnen].'] },
-        { if: 'nuechtern', t: ['[Fragen beantworten wir gern am Investorentag|Am Investorentag stehen wir für Fragen bereit|Für Fragen nehmen wir uns am Investorentag Zeit][ – auch zu {sorge|dat}| – auch zu {stolz}| – der Vorstand {f|gen} ist vollzählig da].', '[Weitere Einzelheiten gibt es|Mehr dazu folgt|Alles Weitere besprechen wir|Den Rest erzählen wir lieber persönlich] am Investorentag [{f|gen}|in der Firmenzentrale|][ – mit Zeit für eure Fragen| – wir freuen uns auf euch|].'] },
+        { if: 'kritisch & !enttaeuscht', t: ['[Wir prüfen jede Entscheidung kritisch|Jede Entscheidung kommt auf den Prüfstand|Wir schauen uns jede Entscheidung genau an][ – auch die guten| – das gilt auch für den Vorstand {f|gen}| – mit Blick auf {sorge|akk}].', '[Selbstzufrieden|Bequem|Nachlässig] werden wir nicht[: Jede Entscheidung {f|gen} kommt auf den Prüfstand|; auch gute Quartale prüfen wir kritisch|, gerade bei {sorge|dat}][ – am Investorentag mehr dazu|].', '[Kritische Fragen|Unbequeme Fragen|Eure Einwände] [sind willkommen|nehmen wir ernst|gehören dazu][ – auch am Investorentag| – gerade zum Thema {sorge|nom}|; der Vorstand {f|gen} stellt sich ihnen].'] },
+        { if: 'nuechtern', t: ['[Fragen beantworten wir gern am Investorentag|Am Investorentag stehen wir für Fragen bereit|Für Fragen nehmen wir uns am Investorentag Zeit][ – auch zum Thema {sorge|nom}| – auch zum Thema {stolz}| – der Vorstand {f|gen} ist vollzählig da].', '[Weitere Einzelheiten gibt es|Mehr dazu folgt|Alles Weitere besprechen wir|Den Rest erzählen wir lieber persönlich|Die Hintergründe erläutern wir] am Investorentag [{f|gen}|in der Firmenzentrale|][ – mit Zeit für eure Fragen| – wir freuen uns auf euch|].'] },
       ],
     },
     beispiel(i) {
       const d = dice(i, 'abrief');
       const eps = d.int(-50, 400) / 100;
-      const f2 = (x) => x.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-      return { firma: firmName(d), ton: d.one(['nuechtern', 'zuversichtlich', 'selbstkritisch']), quartal: quartal(d), eps: f2(eps), est: f2(eps + d.int(-40, 40) / 100), projekte: d.int(0, 3), produkte: d.int(0, 3), enttaeuscht: d.r() < 0.5, branche: d.one(SEKTOREN) };
+      const f2 = (x) => x.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/^-/, '−');
+      return { ...firmaMitBranche(d), ton: d.one(['nuechtern', 'zuversichtlich', 'selbstkritisch']), quartal: quartal(d), eps: f2(eps), est: f2(eps + d.int(-40, 40) / 100), projekte: d.int(0, 3), produkte: d.int(0, 3), enttaeuscht: d.r() < 0.5 };
     },
   },
 
@@ -239,7 +251,7 @@ export const KAPITAL = {
     vars(d, h) {
       const b = branche(d.branche);
       return { f: firmaN(d.firma), mitFragen: d.fragen > 0, alle: d.fragen > 0 && d.beantwortet === d.fragen, keine: d.fragen > 0 && d.beantwortet === 0, teils: d.fragen > 0 && d.beantwortet > 0 && d.beantwortet < d.fragen,
-        proj: (d.projekte ?? []).length > 0, projListe: (d.projekte ?? []).slice(0, 3), eins: d.fragen === 1, nb: d.beantwortet === 1, ort: h.pick(['im Saal der Börse Wiborien', 'in der Firmenzentrale', 'im großen Besprechungsraum', 'im Gästehaus der Firma', 'in einer umgebauten Werkshalle', 'im Kongresssaal von Wiborg'], 'ort'), sorge: sorgeN(h.pick(b.sorge, 'sorge')), kunden: h.pick(b.kunden, 'kunden'), sektor: sektorName(d.branche) };
+        proj: (d.projekte ?? []).length > 0, projEins: (d.projekte ?? []).length === 1, projListe: (d.projekte ?? []).slice(0, 3), eins: d.fragen === 1, nb: d.beantwortet === 1, ort: h.pick(['im Saal der Börse Wiborien', 'in der Firmenzentrale', 'im großen Besprechungsraum', 'im Gästehaus der Firma', 'in einer umgebauten Werkshalle', 'im Kongresssaal von Wiborg'], 'ort'), sorge: sorgeN(h.pick(b.sorge, 'sorge')), kunden: h.pick(b.kunden, 'kunden'), sektor: sektorName(d.branche) };
     },
     rules: {
       text: ['<einstieg> <fragen> <projekte> [?skeptisch:<skepsis>] [?50:<abschluss>]', '<einstieg> <projekte> <fragen> [?skeptisch:<skepsis>]', '<fragen_vorn> <einstieg_kurz> <projekte> [?skeptisch:<skepsis>] [?40:<abschluss>]'],
@@ -260,15 +272,17 @@ export const KAPITAL = {
       fragen_vorn: [
         { if: 'eins & nb', t: ['[Nur eine Frage|Eine einzige Frage] der Aktionäre lag beim Investorentag {f|gen} vor[ – der Vorstand beantwortete sie selbst| – beantwortet hat sie {gruender|nachname} persönlich].'] },
         { if: 'eins & !nb', t: ['[Nur eine Frage|Eine einzige Frage] der Aktionäre lag beim Investorentag {f|gen} vor[ – die Antwort kommt schriftlich| – beantwortet wird sie schriftlich aus dem Vorstandsbüro].'] },
-        { if: 'mitFragen & !eins', t: ['{fragen} Fragen, {beantwortet} {beantwortet|num:Antwort:Antworten} vom Vorstand selbst – das ist die Bilanz des Investorentags {f|gen}.', '[Mit {fragen} Fragen der Aktionäre|Bei {fragen} eingereichten Fragen] [ging|startete] der Investorentag {f|gen} [los|über die Bühne]; {beantwortet} [beantwortete der Vorstand selbst|davon übernahm {gruender|nachname}].'] },
+        { if: 'mitFragen & !eins', t: ['{fragen} Fragen, {beantwortet|stueck:Antwort:Antworten:eine} vom Vorstand selbst – das ist die Bilanz des Investorentags {f|gen}.', '[Mit {fragen} Fragen der Aktionäre|Bei {fragen} eingereichten Fragen] [ging der Investorentag {f|gen} über die Bühne|begann der Investorentag {f|gen}]; {beantwortet} [beantwortete der Vorstand selbst|davon übernahm {gruender|nachname}].'] },
         { if: '!mitFragen', t: ['Ohne eine einzige Frage der Aktionäre ging der Investorentag {f|gen} [über die Bühne|zu Ende|vorüber].'] },
       ],
       projekte: [
-        { if: 'proj', t: ['Im Mittelpunkt standen die Projekte {projListe|liste}[ – mit Blick auf {kunden}|].', '[Das meiste Interesse galt|Viel Aufmerksamkeit bekamen|Besonders gefragt waren] {projListe|liste}[; gefragt wurde vor allem nach dem Zeitplan|].', '[Über|Zu] {projListe|liste} [berichtete|sprach] {gruender|nachname} [ausführlich|am längsten|mit sichtbarem Stolz][, gedacht vor allem für {kunden}|].'] },
-        { if: '!proj', t: ['[Neue Projekte wurden nicht vorgestellt|Ein neues Projekt hatte {f|nom} nicht im Gepäck|Neue Vorhaben blieben diesmal aus][; im Gespräch ging es eher um {sorge|akk}| – für {kunden} gab es also nichts Neues| – {gruender|nachname} verwies auf die laufende Arbeit].', '[Ein neues Projekt|Neue Vorhaben] [stellte|präsentierte] {gruender|nachname} nicht vor[; im Gespräch ging es eher um {sorge|akk}| – die Firma konzentriert sich auf das Bestehende].'] },
+        { if: 'proj & !projEins', t: ['Im Mittelpunkt standen die Projekte {projListe|liste}[ – mit Blick auf {kunden}|].', '[Das meiste Interesse galt|Viel Aufmerksamkeit bekamen|Besonders gefragt waren] {projListe|liste}[; gefragt wurde vor allem nach dem Zeitplan|].'] },
+        { if: 'projEins', t: ['Im Mittelpunkt stand das Projekt {projListe|liste}[ – mit Blick auf {kunden}|].', '[Das meiste Interesse galt|Viel Aufmerksamkeit bekam|Besonders gefragt war] {projListe|liste}[; gefragt wurde vor allem nach dem Zeitplan|].'] },
+        { if: 'proj', t: [ '[Über|Zu] {projListe|liste} [berichtete|sprach] {gruender|nachname} [ausführlich|am längsten|mit sichtbarem Stolz][, gedacht vor allem für {kunden}|].'] },
+        { if: '!proj', t: ['[Neue Projekte wurden nicht vorgestellt|Ein neues Projekt hatte {f|nom} nicht im Gepäck|Neue Vorhaben blieben diesmal aus][; im Gespräch ging es eher um {sorge|akk}| – für {kunden} gab es also nichts Neues| – {gruender|nachname} verwies auf die laufende Arbeit].', '[Ein neues Projekt stellte {gruender|nachname} nicht vor|Neue Vorhaben präsentierte {gruender|nachname} nicht][; im Gespräch ging es eher um {sorge|akk}| – die Firma konzentriert sich auf das Bestehende].'] },
       ],
       skepsis: [
-        '[Nach den verfehlten Erwartungen der letzten Zeit|Nach den letzten Enttäuschungen|Weil zuletzt Erwartungen verfehlt wurden] [blieben die Analysten skeptisch|hörten die Analysten genau hin, blieben aber vorsichtig|wollen die Analysten erst die nächsten Zahlen sehen][ – ein freundlicher Ton allein überzeugt sie nicht|, auch bei {f|dat}| – in der Branche {sektor} kein Einzelfall|].',
+        '[Nach den verfehlten Erwartungen der letzten Zeit|Nach den letzten Enttäuschungen|Weil zuletzt Erwartungen verfehlt wurden,] [blieben die Analysten skeptisch|hörten die Analysten genau hin, blieben aber vorsichtig|wollen die Analysten erst die nächsten Zahlen sehen][ – ein freundlicher Ton allein überzeugt sie nicht|, auch bei {f|dat}| – in der Branche {sektor} kein Einzelfall|].',
         '[Die Analysten|Beobachter aus den Analysehäusern|Fachleute aus den Analysehäusern] [hörten aufmerksam zu, blieben aber vorsichtig|blieben nach den verfehlten Erwartungen zurückhaltend|wollen erst die nächsten Zahlen {f|gen} sehen][ – ein zuversichtlicher Ton allein überzeugt sie nicht| – zu oft wurde zuletzt zu viel versprochen|; {sorge|nom} {sorge|num:bleibt ein Unsicherheitsfaktor:bleiben ein Unsicherheitsfaktor}].',
       ],
       abschluss: [
@@ -280,7 +294,7 @@ export const KAPITAL = {
     beispiel(i) {
       const d = dice(i, 'iday');
       const n = d.int(0, 8);
-      return { firma: firmName(d), gruender: personName(d), branche: d.one(SEKTOREN), fragen: n, beantwortet: n ? d.int(0, n) : 0, ton: d.one(['nüchtern', 'zuversichtlich', 'selbstkritisch']), projekte: d.some(PROJ, d.int(0, 3)), skeptisch: d.r() < 0.25 };
+      return { ...firmaMitBranche(d), gruender: personName(d), fragen: n, beantwortet: n ? d.int(0, n) : 0, ton: d.one(['nüchtern', 'zuversichtlich', 'selbstkritisch']), projekte: d.some(PROJ, d.int(0, 3)), skeptisch: d.r() < 0.25 };
     },
   },
 
@@ -293,7 +307,7 @@ export const KAPITAL = {
   firmcallfragen: {
     label: 'Telefonkonferenz: Analystenfrage', len: [40, 320],
     check: { facts, forbid: ADVICE },
-    vars(d, h) { const b = branche(d.branche); return { f: firmaN(d.firma), sektor: sektorName(d.branche), sorge: sorgeN(h.pick(b.sorge, 'sorge')), markt: h.pick(b.markt, 'markt'), kunden: h.pick(b.kunden, 'kunden'), haus: d.haus === undefined ? h.pick(ANALYSEHAEUSER, 'haus') : d.haus, unter: d.lage === 'unter', ueber: d.lage === 'ueber' }; },
+    vars(d, h) { const b = branche(d.branche); return { f: firmaN(d.firma), eps: String(d.eps ?? '').replace(/^-/, '−'), konsens: String(d.konsens ?? '').replace(/^-/, '−'), sektor: sektorName(d.branche), sorge: sorgeN(h.pick(b.sorge, 'sorge')), markt: h.pick(b.markt, 'markt'), kunden: h.pick(b.kunden, 'kunden'), haus: d.haus === undefined ? h.pick(ANALYSEHAEUSER, 'haus') : d.haus, unter: d.lage === 'unter', ueber: d.lage === 'ueber' }; },
     rules: {
       text: ['<vorwort> <frage_{thema}>', '<frage_{thema}>'],
       vorwort: [{ w: 2, t: '' }, '[Danke für die Zahlen|Vielen Dank für den Bericht|Guten Tag in die Runde|Danke für die Einladung][?haus:, hier {haus}]:', { if: 'haus', t: '[Kurze Frage|Eine Frage|Meine Frage] [von {haus}|aus dem Haus {haus}|im Namen von {haus}]:' }, '[Gern noch einmal zu einem Punkt|Ich hätte eine Frage|Wenn ich darf|Ganz direkt gefragt]:'],
@@ -313,8 +327,8 @@ export const KAPITAL = {
         '[Im Quartal gab es die Krise „{krise}“|Zur Krise „{krise}“ bei {f|dat}|Stichwort „{krise}“] – [wie viel davon steckt noch im nächsten Quartal|ist das ausgestanden, oder kommt noch etwas nach|welche Folgekosten erwarten Sie noch|was haben Sie daraus geändert|wie haben Kundschaft und Belegschaft reagiert|wie haben {kunden} reagiert]?',
       ],
       frage_kunden: [
-        { if: 'verloren', t: ['[Mit {kunde} ist ein Großkunde mit etwa {anteil} Prozent des Umsatzes weggefallen|Der Abgang von {kunde} kostet etwa {anteil} Prozent des Umsatzes|Der Verlust von {kunde} trifft etwa {anteil} Prozent des Umsatzes] – [wie wollen Sie das ersetzen|gibt es schon Nachfolger in Sicht|wie schnell lässt sich die Lücke schließen|was tut der Vertrieb jetzt|wie lange wird das nachwirken|suchen Sie neue Abnehmer unter {kunden}]?'] },
-        { if: '!verloren', t: ['[Ihr größter Kunde steht für etwa {anteil} Prozent des Umsatzes|Etwa {anteil} Prozent des Umsatzes hängen an einem einzigen Kunden|Ein Kunde allein steht bei {f|dat} für etwa {anteil} Prozent des Umsatzes] – [wie gehen Sie mit dieser Abhängigkeit um|planen Sie, sich breiter aufzustellen|was passiert, wenn er abspringt|ist das nicht ein Klumpenrisiko|wie sichern Sie sich ab|suchen Sie gezielt neue Abnehmer unter {kunden}]?'] },
+        { if: 'verloren', t: ['[Mit {kunde} ist ein Großkunde mit etwa {anteil} Prozent des Umsatzes weggefallen|Der Abgang von {kunde} kostet etwa {anteil} Prozent des Umsatzes|Der Verlust von {kunde} trifft etwa {anteil} Prozent des Umsatzes] – [wie wollen Sie das ersetzen|gibt es schon Nachfolger in Sicht|wie schnell lässt sich die Lücke schließen|was tut der Vertrieb jetzt|wie lange wird das nachwirken|suchen Sie neue Abnehmer unter {kunden|datpl}]?'] },
+        { if: '!verloren', t: ['[Ihr größter Kunde steht für etwa {anteil} Prozent des Umsatzes|Etwa {anteil} Prozent des Umsatzes hängen an einem einzigen Kunden|Ein Kunde allein steht bei {f|dat} für etwa {anteil} Prozent des Umsatzes] – [wie gehen Sie mit dieser Abhängigkeit um|planen Sie, sich breiter aufzustellen|was passiert, wenn er abspringt|ist das nicht ein Klumpenrisiko|wie sichern Sie sich ab|suchen Sie gezielt neue Abnehmer unter {kunden|datpl}]?'] },
       ],
       frage_patente: [
         { if: 'klage & beklagt', t: ['[Gegen Sie läuft ein Patentstreit wegen „{patent}“|Im Patentstreit um „{patent}“ sind Sie die Beklagte|Der Streit um „{patent}“ ist noch offen] – [welche Risiken sehen Sie|wie schätzen Sie Ihre Chancen ein|haben Sie dafür vorgesorgt|droht ein Vergleich|was würde ein Urteil gegen Sie bedeuten]?'] },
@@ -322,7 +336,7 @@ export const KAPITAL = {
         { if: '!klage', t: ['[Sie haben das Patent „{patent}“ erhalten|Zum neuen Patent „{patent}“|Glückwunsch zum Patent „{patent}“] – [wollen Sie es selbst nutzen oder lizenzieren|was bringt es im Wettbewerb|gibt es schon Interessenten für eine Lizenz|wie wollen Sie es gegen Nachahmer schützen|wie schnell wirkt es sich aus]?'] },
       ],
       frage_projekte: [
-        { if: 'erfolg', t: ['[Das Projekt {projekt} ist am Markt|Mit {projekt} ist ein neues Produkt eingeführt|{projekt} hat den Sprung an den Markt geschafft] – [wann sehen wir das in den Zahlen|wie läuft der Anlauf|wie reagiert die Kundschaft|wann trägt es spürbar zum Ergebnis bei|was kommt als Nächstes|wie kommt es bei {kunden} an]?'] },
+        { if: 'erfolg', t: ['[Das Projekt {projekt} ist am Markt|Mit {projekt} ist ein neues Produkt eingeführt|{projekt} hat den Sprung an den Markt geschafft] – [wann sehen wir das in den Zahlen|wie läuft der Anlauf|wie reagiert die Kundschaft|wann trägt es spürbar zum Ergebnis bei|was kommt als Nächstes|wie kommt es bei {kunden|datpl} an]?'] },
         { if: '!erfolg', t: ['[Das Projekt {projekt} ist {wie}|Nach dem Aus für {projekt}|Mit Blick auf {projekt}, das {wie} ist] – [was bedeutet das für Ihre Forschung|was lernen Sie daraus|wie geht es in der Entwicklung weiter|wird das Budget umgeschichtet|war das absehbar]?'] },
       ],
       frage_verschuldung: ['[Die Nettoverschuldung liegt beim {faktor}-fachen des operativen Ergebnisses|Mit dem {faktor}-fachen des operativen Ergebnisses ist die Verschuldung hoch|Beim {faktor}-fachen des operativen Ergebnisses steht die Nettoverschuldung {f|gen}] – [planen Sie, Schulden abzubauen|ist das auf Dauer tragbar|was sagen die Banken dazu|drohen höhere Zinsen|was ist Ihr Ziel für die Bilanz]?'],
@@ -341,7 +355,7 @@ export const KAPITAL = {
       const thema = d.one(['zahlen', 'zahlen', 'krise', 'kunden', 'patente', 'projekte', 'verschuldung', 'markt', 'investitionen', 'prognose']);
       const eps = d.int(-50, 400) / 100, k = eps + d.int(-30, 30) / 100;
       const fm = (x) => x.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-      return { thema, firma: firmName(d), branche: d.one(SEKTOREN), eps: fm(eps), konsens: fm(k), lage: eps < k - 0.005 ? 'unter' : eps > k + 0.005 ? 'ueber' : 'auf', krise: d.one(['Produktrückruf', 'Datenleck', 'Streikdrohung', 'Lieferengpass', 'Abwerbung', 'Großkunde springt ab']),
+      return { thema, ...firmaMitBranche(d), eps: fm(eps), konsens: fm(k), lage: eps < k - 0.005 ? 'unter' : eps > k + 0.005 ? 'ueber' : 'auf', krise: d.one(['Produktrückruf', 'Datenleck', 'Streikdrohung', 'Lieferengpass', 'Abwerbung', 'Großkunde springt ab']),
         kunde: d.one(['Kornfeld Handelsgruppe', 'Brückner Maschinenbau', 'Stadtwerke Haselbrück', 'Versandhaus Auenthal', 'Klinikum Sankt Algis', 'Werft Marschhaven']), anteil: d.int(12, 45), verloren: d.r() < 0.5,
         patent: d.one(['Verfahren zur Kühlung von Rechenmodulen', 'Vorrichtung zum Laden von Lieferfahrzeugen', 'System zur Prüfung von Legierungen', 'Anordnung zur Dämpfung von Getrieben', 'Verfahren zur Abfüllung steriler Lösungen']),
         klage: d.r() < 0.4, beklagt: d.r() < 0.5, projekt: d.one(PROJ), erfolg: d.r() < 0.5, wie: d.one(['gescheitert', 'abgebrochen']), faktor: (d.int(26, 60) / 10).toLocaleString('de-DE'), preiskampf: d.r() < 0.3, optimistisch: d.r() < 0.4 };

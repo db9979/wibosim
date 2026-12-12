@@ -1,11 +1,12 @@
 // Gebiet D – Netzwerk, Chronik und Liga der Gründerinnen und Gründer: Protokoll des Wirtschaftsrats (firmnet.minutesTpl),
 // Tipps im Mentoring (firmnet.tips), Saisonrückblick „Was aus deiner Firma wurde“ (firmlegacy.reviewTpl), Laudatio
 // „Unternehmer des Jahres“ (firmleague.laudTemplate) und Ligakommentar zum Saisonende (firmleague.seasonEnd).
-import { branche, sektorName } from './branchen.js';
-import { dice, firmName, personName, spielerName, mio, SEKTOREN } from './beispiele.js';
+import { branche, sektorName, firmaN } from './branchen.js';
+import { dice, firmName, firmaMitBranche, personName, spielerName, mio, SEKTOREN } from './beispiele.js';
 import { ADVICE } from './gemeinsam.js';
 import { mitKontext } from '../../kontext.js';   // Kontext kx (firmliga): Ligakommentatorin mit eigener Stimme
 
+const q = (x) => (x ? `„${x}“` : '');
 const facts = (d) => JSON.stringify(d);
 const pctTxt = (x) => `${x >= 0 ? '+' : '−'}${Math.abs(x * 100).toLocaleString('de-DE', { maximumFractionDigits: 1 })} %`;
 const MILES = ['Gründung', 'Erstes Produkt', 'Erste Dividende', 'Erster Staatsauftrag', 'Börsengang', 'Starke Marke', 'Krisenfest', 'Drei Produkte am Markt', 'Volle Führungsmannschaft', 'Erster Firmenkauf'];
@@ -22,22 +23,22 @@ export const NETZ = {
       const kurz = (d.mitglieder ?? []).map((x) => `${x.name} (${x.firma})`);
       const br = [...new Set((d.mitglieder ?? []).map((x) => sektorName(x.branche)).filter(Boolean))];
       const ms = d.mitglieder ?? [];
-      return { liste: m, kurzListe: kurz, n: m.length, eins: m.length === 1, branchen: br, mehrBr: br.length > 1, erster: ms[0]?.name ?? '', letzter: ms[ms.length - 1]?.name ?? '', ersteFirma: ms[0]?.firma ?? '', letzteFirma: ms[ms.length - 1]?.firma ?? '',
+      return { liste: m, kurzListe: kurz, n: m.length, eins: m.length === 1, branchen: br, mehrBr: br.length > 1, namen: ms.map((x) => x.name), ersteF: firmaN(ms[0]?.firma ?? ''), letzteF: firmaN(ms[ms.length - 1]?.firma ?? ''), erster: ms[0]?.name ?? '', letzter: ms[ms.length - 1]?.name ?? '', ersteFirma: ms[0]?.firma ?? '', letzteFirma: ms[ms.length - 1]?.firma ?? '',
         ort: h.pick(['im Sitzungssaal des Wirtschaftsministeriums', 'im alten Börsensaal von Wiborg', 'im Haus der Wirtschaft', 'im Konferenzraum der Handelskammer', 'im Ratssaal an der Hafenstraße'], 'ort'),
         thema: h.pick(['Lieferketten und Energiepreise', 'die Lage der Gründerfirmen und den Fachkräftemangel', 'die Arbeit des Parlaments und die Lieferketten', 'Exportregeln und die Finanzierung junger Firmen', 'Genehmigungen und die Lage der Gründerfirmen', 'die Zinsen und die Lieferketten'], 'thema') };
     },
     rules: {
       text: ['<eroeffnung> <mitglieder> <beratung> <recht> <grenzen>', '<eroeffnung> <mitglieder> <recht> <beratung> <grenzen>', '<eroeffnung_kurz> <mitglieder> <beratung> <recht_grenzen>'],
       eroeffnung: [
-        '[Konstituierende Sitzung|Erste Sitzung|Auftaktsitzung] des Wirtschaftsrats von Wiborien zu Beginn der Saison {saison}[, {ort}|][ – die Aussprache eröffnet {erster}| – als Erste am Tisch: {erster}| – {letzter} ist als Letzte oder Letzter eingetroffen|].',
+        '[Konstituierende Sitzung|Erste Sitzung|Auftaktsitzung] des Wirtschaftsrats von Wiborien zu Beginn der Saison {saison}[, {ort}|][ – die Aussprache eröffnet {erster}| – als Erste am Tisch: {erster}| – zuletzt traf {letzter} ein|].',
         '[Protokoll der|Niederschrift der|Aus dem Protokoll der] konstituierenden Sitzung des Wirtschaftsrats von Wiborien, Saison {saison}[ – zusammengetreten {ort}| – {ort}|][, Sitzungsleitung {erster}|, Protokoll gegengezeichnet von {letzter}|].',
         'Der Wirtschaftsrat von Wiborien ist zu Beginn der Saison {saison} [zusammengetreten|erstmals zusammengekommen|zu seiner ersten Sitzung erschienen][, {ort}|][ – auf Einladung von {erster}| – {erster} hatte eingeladen|].',
-        'Neue Saison, neuer Rat: [Zu Beginn der Saison {saison}|Mit dem Start der Saison {saison}] trifft sich der Wirtschaftsrat von Wiborien {ort}[ – {erster} eröffnet| – {letzter} kommt als Letzte oder Letzter|, eingeladen hat {erster}].',
+        'Neue Saison, neuer Rat: [Zu Beginn der Saison {saison}|Mit dem Start der Saison {saison}] trifft sich der Wirtschaftsrat von Wiborien {ort}[ – {erster} eröffnet| – zuletzt kommt {letzter}|, eingeladen hat {erster}].',
         '[Am Tisch|Versammelt] {ort}: Der Wirtschaftsrat von Wiborien [beginnt|eröffnet] die Saison {saison}[ – {erster} spricht zuerst| – {letzter} führt Protokoll|, Gastgeber ist {erster}].',
         '[Sitzungsbeginn|Punkt eins der Tagesordnung]: Der Wirtschaftsrat von Wiborien [konstituiert sich für die Saison {saison}|nimmt für die Saison {saison} seine Arbeit auf] {ort}[, die Leitung hat {erster}|; {letzter} ist zugeschaltet|, {erster} begrüßt die Runde].',
         '[Zum ersten Mal in der Saison {saison}|Erstmals in der Saison {saison}] [tagt|versammelt sich] der Wirtschaftsrat von Wiborien {ort}[, auf Einladung von {erster}| – {erster} eröffnet die Runde| – {letzter} bringt die Tagesordnung mit].',
         '{ort|cap} [kommt|tritt] der Wirtschaftsrat von Wiborien zur ersten Sitzung der Saison {saison} [zusammen|an][ – den Anfang macht {erster}| – {letzter} schließt die Runde| – {erster} hat eingeladen].',
-        'Mit der Saison {saison} beginnt die Amtszeit des neuen Wirtschaftsrats von Wiborien[; die erste Sitzung findet {ort} statt|, die erste Sitzung leitet {erster}| – {erster} und {letzter} sitzen an den Enden des Tisches].',
+        'Mit der Saison {saison} beginnt die Amtszeit des neuen Wirtschaftsrats von Wiborien[; die erste Sitzung findet {ort} statt|, die erste Sitzung leitet {erster}| – die Sitzordnung folgt der Rangliste].',
       ],
       eroeffnung_kurz: ['[Saison {saison}|Zu Beginn der Saison {saison}|Neue Saison, neuer Rat]: [Der Wirtschaftsrat von Wiborien hat sich {ort} konstituiert|Der neue Wirtschaftsrat von Wiborien tagt {ort} zum ersten Mal|{ort|cap} tritt der Wirtschaftsrat von Wiborien zusammen][ – den Vorsitz der ersten Runde übernimmt {erster}|, eröffnet von {erster}|].'],
       mitglieder: [
@@ -49,20 +50,20 @@ export const NETZ = {
         ] },
       ],
       beratung: [
-        'Über {thema} [spricht|berät] der Rat [zuerst|als Erstes][, {erster} eröffnet die Aussprache|, {letzter} schildert die Lage bei {letzteFirma}|, {erster} berichtet aus {ersteFirma}].',
-        '{thema|cap} – [das sind die ersten Themen|darum geht es zuerst|so lautet die Tagesordnung][, und {letzter} schildert die Lage bei {letzteFirma}|, und {erster} hat Zahlen aus {ersteFirma} dabei|, und alle Mitglieder kommen zu Wort].',
-        'Der Rat berät über {thema}[ und – auf Wunsch von {erster} – über die Arbeit des Parlaments|; {erster} bringt Beispiele aus der eigenen Firma mit|; {letzter} schildert die Lage bei {letzteFirma}].',
+        'Über {thema} [spricht|berät] der Rat [zuerst|als Erstes][, {erster} eröffnet die Aussprache|, {letzter} schildert die Lage bei {letzteF|dat}|, {erster} berichtet aus der eigenen Firma].',
+        '{thema|cap} – [das sind die ersten Themen|darum geht es zuerst|so lautet die Tagesordnung][, und {letzter} schildert die Lage bei {letzteF|dat}|, und {erster} hat Zahlen {ersteF|gen} dabei|, und alle Mitglieder kommen zu Wort].',
+        'Der Rat berät über {thema}[ und – auf Wunsch von {erster} – über die Arbeit des Parlaments|; {erster} bringt Beispiele aus der eigenen Firma mit|; {letzter} schildert die Lage bei {letzteF|dat}].',
         '[Auf der Tagesordnung stehen|Beraten wird über|Erste Themen sind] {thema}[; {erster} eröffnet die Aussprache| – das Protokoll führt die Geschäftsstelle|].',
         '[Die Mitglieder sprechen über|Im Mittelpunkt der Aussprache stehen|Diskutiert werden] {thema}[?mehrBr:, aus Sicht der Branchen {branchen|liste}].',
       ],
-      wer_recht: ['Wie {erster} zu Beginn festhielt', 'Auf Nachfrage von {letzter} bestätigte die Geschäftsstelle', 'Zur Erinnerung für alle, auch für {erster}', 'Wie die Geschäftsstelle {letzter} erläuterte', 'Festgehalten auf Wunsch von {erster}'],
+      wer_recht: ['Wie {erster} zu Beginn festhielt', 'Auf Nachfrage von {letzter} bestätigte die Geschäftsstelle', 'Zur Erinnerung für alle, auch für {erster}', 'Wie die Geschäftsstelle auf Frage von {letzter} erläuterte', 'Festgehalten auf Wunsch von {erster}'],
       recht: [
         '<wer_recht>: [jedes Mitglied kann in dieser Saison einmal eine Vorlage direkt ins Parlament einbringen|einmal in dieser Saison darf jedes Mitglied eine Vorlage direkt ins Parlament einbringen|jedes Mitglied hat in dieser Saison ein Vorlagerecht für das Parlament][; über sie stimmen Parlament und Länderkammer wie über jede andere ab| – Parlament und Länderkammer entscheiden darüber wie über jede andere Vorlage|, abgestimmt wird wie bei jeder anderen Vorlage].',
-        '[Auch für {letzter} gilt|Für {kurzListe|liste} gilt gleichermaßen|Wie für alle gilt auch für {erster}]: [eine Vorlage pro Saison direkt ins Parlament|einmal in der Saison eine Vorlage direkt ins Parlament][, über die Parlament und Länderkammer wie über jede andere abstimmen| – abgestimmt wird wie üblich in Parlament und Länderkammer].',
+        '[Auch für {letzter} gilt|[?!eins:Für {namen|liste} gilt gleichermaßen][?eins:Für {erster} gilt]|Wie für alle gilt auch für {erster}]: [eine Vorlage pro Saison direkt ins Parlament|einmal in der Saison eine Vorlage direkt ins Parlament][, über die Parlament und Länderkammer wie über jede andere abstimmen| – abgestimmt wird wie üblich in Parlament und Länderkammer].',
       ],
       grenzen: [
-        '[{letzter} erinnerte daran|Die Geschäftsstelle wies {erster} ausdrücklich darauf hin|{erster} ließ festhalten|Unstrittig blieb, auch für {letzter}], dass Vorlagen zugunsten der eigenen Branche ausgeschlossen sind[ und der Rat kein eigenes Budget hat|; ein eigenes Budget hat der Rat nicht| – auch ohne eigenes Budget will der Rat Wirkung zeigen].',
-        '[Ein eigenes Budget hat der Rat nicht|Über eigenes Geld verfügt der Rat nicht|Geld verteilt der Rat nicht][, wie {erster} betonte|, was {letzter} bedauerte| – darauf wies die Geschäftsstelle {letzter} hin]; [Vorlagen zugunsten der eigenen Branche sind ausgeschlossen|wer eine Vorlage einbringt, darf damit nicht die eigene Branche begünstigen|die eigene Branche ist für Vorlagen tabu].',
+        '[{letzter} erinnerte daran|Die Geschäftsstelle erinnerte {erster} ausdrücklich daran|{erster} ließ festhalten|Unstrittig blieb, auch für {letzter}], dass Vorlagen zugunsten der eigenen Branche ausgeschlossen sind[ und der Rat kein eigenes Budget hat|; ein eigenes Budget hat der Rat nicht| – auch ohne eigenes Budget will der Rat Wirkung zeigen].',
+        '[Ein eigenes Budget hat der Rat nicht|Über eigenes Geld verfügt der Rat nicht|Geld verteilt der Rat nicht][, wie {erster} betonte|, was {letzter} bedauerte| – darauf wies die Geschäftsstelle auf Nachfrage von {letzter} hin]; [Vorlagen zugunsten der eigenen Branche sind ausgeschlossen|wer eine Vorlage einbringt, darf damit nicht die eigene Branche begünstigen|die eigene Branche ist für Vorlagen tabu].',
       ],
       recht_grenzen: ['<wer_recht>: [jedes Mitglied kann in dieser Saison einmal eine Vorlage direkt ins Parlament einbringen|einmal in der Saison darf jedes Mitglied eine Vorlage direkt ins Parlament einbringen] – [nicht zugunsten der eigenen Branche|ausgenommen Vorlagen zugunsten der eigenen Branche]; [ein eigenes Budget hat der Rat nicht|über eigenes Geld verfügt der Rat nicht|Geld verteilt der Rat nicht].'],
     },
@@ -70,7 +71,7 @@ export const NETZ = {
       const d = dice(i, 'rat');
       const n = d.int(1, 5);
       const s = d.int(2, 9);
-      return { saison: s, vorsaison: s - 1, mitglieder: Array.from({ length: n }, (_, k) => ({ name: spielerName(d), firma: firmName(d), platz: k + 1, branche: d.one(SEKTOREN) })) };
+      return { saison: s, vorsaison: s - 1, mitglieder: Array.from({ length: n }, (_, k) => ({ name: spielerName(d), ...firmaMitBranche(d), platz: k + 1 })) };
     },
   },
 
@@ -129,29 +130,31 @@ export const NETZ = {
       const fn = d.firma ? (/\b(AG|SE)$/.test(d.firma) ? { nom: `die ${d.firma}`, gen: `der ${d.firma}`, dat: `der ${d.firma}` } : { nom: d.firma, gen: d.firma, dat: d.firma }) : { nom: 'die Firma', gen: 'der Firma', dat: 'der Firma' };
       return { fn, wert: d.listed ? 'Börsenwert' : 'Eigenkapital', derWert: d.listed ? 'der Börsenwert' : 'das Eigenkapital', gr: d.gruender ?? '', hatGr: !!d.gruender, ihren: d.listed ? 'ihren Börsenwert' : 'ihr Eigenkapital', hatVonBis: !!(d.von && d.bis && d.veraenderung), nurBis: !!(d.bis && !(d.von && d.veraenderung)), keinWert: !d.bis,
         hoch: d.trend === 'hoch', runter: d.trend === 'runter', gleich: d.trend === 'gleich', hatRang: !!d.rang, hatBest: !!d.best, hatWorst: !!(d.best && d.worst && d.best.label !== d.worst.label),
-        miles3: (d.miles ?? []).slice(0, 3), hatMiles: (d.miles ?? []).length > 0, krisen2: (d.krisen ?? []).slice(0, 2), hatKrisen: (d.krisen ?? []).length > 0, hatEnde: !!d.ende, hatSale: !d.ende && !!d.kaeufer, weiter: !d.ende && !d.kaeufer,
+        // Bezeichnungen aus dem Spiel stehen in Anführungszeichen („Erstes Produkt“, „Etabliert“): sie sind Namen, keine Satzglieder
+        miles3: (d.miles ?? []).slice(0, 3).map(q), milesEins: (d.miles ?? []).length === 1, hatMiles: (d.miles ?? []).length > 0, krisen2: (d.krisen ?? []).slice(0, 2).map(q), krisenEins: (d.krisen ?? []).length === 1, hatKrisen: (d.krisen ?? []).length > 0,
+        verAbs: String(d.veraenderung ?? '').replace(/^[+−-]/, ''), tradQ: q(d.tradition ?? ''), hatEnde: !!d.ende, hatSale: !d.ende && !!d.kaeufer, weiter: !d.ende && !d.kaeufer,
         ort: h.pick(b.ort, 'ort'), kunden: h.pick(b.kunden, 'kunden'), sektor: sektorName(d.branche) };
     },
     rules: {
       text: ['<wert> [?hatRang:<rang>] [?hatBest:<quartale>] [?hatMiles:<miles>] [?hatKrisen:<krisen>] <schluss>', '<wert> [?hatMiles:<miles>] [?hatBest:<quartale>] [?hatRang:<rang>] [?hatKrisen:<krisen>] <schluss>'],
       wert: [
         { if: 'hatVonBis & gleich', t: ['In Saison {saison} hielt {fn.nom} {ihren} bei {bis}[ – Stabilität in bewegten Zeiten| – ein Jahr der Ruhe|].', '[Kaum Bewegung|Stabil] in Saison {saison}: {fn.nom} [hielt|bewahrte] {ihren} bei {bis}[ ({veraenderung})|].', 'Ruhiges Fahrwasser für {fn.nom}: {derWert} [lag am Ende der Saison {saison}|stand zum Schluss von Saison {saison}] bei {bis}[ ({veraenderung})|].', 'Wer auf Saison {saison} {fn.gen} zurückblickt, sieht vor allem Beständigkeit: {derWert} [blieb|hielt sich] bei {bis}.', 'Seitwärts ging es für {fn.nom} in Saison {saison}[ – {derWert} endete bei {bis}|; {derWert} schloss bei {bis}].'] },
-        { if: 'hatVonBis & hoch', t: ['In Saison {saison} steigerte {fn.nom} {ihren} von {von} auf {bis} ({veraenderung})[ – ein gutes Jahr für die Teams {ort}|].', '[Von {von} auf {bis}|Ein Plus von {veraenderung}]: [So wuchs|So entwickelte sich] {derWert} {fn.gen} in Saison {saison}[ – getragen von der Arbeit {ort}|].', 'Saison {saison} war ein Jahr des Wachstums: {fn.nom} [steigerte|hob] {ihren} [um {veraenderung} auf {bis}|von {von} auf {bis} ({veraenderung})].', 'Aufwärts für {fn.nom}: {derWert} [kletterte|wuchs] in Saison {saison} von {von} auf {bis}[ ({veraenderung})|].', 'Wer {fn.nom} zu Beginn von Saison {saison} kannte, sieht heute eine größere Firma: {derWert} [stieg|legte zu] von {von} auf {bis}.', 'Rückblickend ein starkes Jahr: [Um {veraenderung}|Von {von} auf {bis}] [wuchs|stieg] {derWert} {fn.gen} in Saison {saison}.', 'Gute Zahlen zum Abschluss von Saison {saison}: {derWert} {fn.gen} [liegt jetzt bei|erreichte] {bis}, nach {von} zu Beginn.'] },
+        { if: 'hatVonBis & hoch', t: ['In Saison {saison} steigerte {fn.nom} {ihren} von {von} auf {bis} ({veraenderung})[ – ein gutes Jahr für die Teams {ort}|].', '[Von {von} auf {bis}|Ein Plus von {veraenderung}]: [So wuchs|So entwickelte sich] {derWert} {fn.gen} in Saison {saison}[ – getragen von der Arbeit {ort}|].', 'Saison {saison} war ein Jahr des Wachstums: {fn.nom} [steigerte|hob] {ihren} [um {verAbs} auf {bis}|von {von} auf {bis} ({veraenderung})].', 'Aufwärts für {fn.nom}: {derWert} [kletterte|wuchs] in Saison {saison} von {von} auf {bis}[ ({veraenderung})|].', 'Wer {fn.nom} zu Beginn von Saison {saison} kannte, sieht heute eine größere Firma: {derWert} [stieg|legte zu] von {von} auf {bis}.', 'Rückblickend ein starkes Jahr: [Um {veraenderung}|Von {von} auf {bis}] [wuchs|stieg] {derWert} {fn.gen} in Saison {saison}.', 'Gute Zahlen zum Abschluss von Saison {saison}: {derWert} {fn.gen} [liegt jetzt bei|erreichte] {bis}, nach {von} zu Beginn.'] },
         { if: 'hatVonBis & runter', t: ['In Saison {saison} verlor {fn.nom} [beim {wert}|an {wert}] – von {von} auf {bis} ({veraenderung})[; ein Jahr zum Lernen|].', '[Ein schwieriges Jahr|Gegenwind in Saison {saison}]: {derWert|cap} {fn.gen} [sank|ging zurück] von {von} auf {bis} ({veraenderung}).', 'Saison {saison} hat {fn.dat} [zugesetzt|einiges abverlangt]: {derWert} [fiel|sank] von {von} auf {bis}, also {veraenderung}.', 'Abwärts ging es für {fn.nom} in Saison {saison}: {derWert} [rutschte|sank] von {von} auf {bis}[ ({veraenderung})|].', 'Kein leichtes Jahr für {fn.nom}: [Am Ende von Saison {saison}|Zum Schluss der Saison {saison}] stand {derWert} bei {bis}, nach {von} zu Beginn.', 'Rückblickend war Saison {saison} eine Prüfung: {derWert} {fn.gen} [gab nach|schrumpfte] – {veraenderung} auf {bis}.', 'Wer {fn.nom} durch Saison {saison} begleitet hat, kennt die Zahl: {veraenderung}, von {von} auf {bis}.'] },
         { if: 'nurBis', t: ['{fn.nom|cap} beendet Saison {saison} mit einem {wert} von {bis}[ – Zeit für eine Bilanz|].', '[Zum Ende der Saison {saison}|Am Schluss von Saison {saison}] steht {fn.nom} bei einem {wert} von {bis}.', 'Bilanz nach Saison {saison}: {derWert} {fn.gen} [liegt|steht] bei {bis}.', 'Für {fn.nom} [endet|schließt] Saison {saison} mit einem {wert} von {bis}[ – Zeit für einen Blick zurück|].'] },
         { if: 'keinWert', t: ['Saison {saison} {fn.gen} ist abgeschlossen[ – ein Blick zurück|].', '[Ein Jahr|Eine Saison] im Leben {fn.gen} geht zu Ende: Saison {saison} ist abgeschlossen.', 'Rückblick auf Saison {saison}: Was hat {fn.nom} erlebt?', 'Für {fn.nom} geht Saison {saison} zu Ende[ – Zeit für einen Blick zurück|].'] },
       ],
-      rang: ['Am Ende [reichte es für|bedeutete das] Platz {rang} von {of} [in der Unternehmer-Rangliste|unter den Gründerfirmen][ – {gr} kann darauf aufbauen|].', 'Unter {of} Gründerfirmen [landete|stand] {fn.nom} [am Ende|zum Schluss] auf Platz {rang}[ – ein Ergebnis für die Chronik|].', '[In der Unternehmer-Rangliste|In der Rangliste der Gründerfirmen] [stand|landete] {fn.nom} auf Platz {rang} von {of}[ – {gr} kann darauf aufbauen| – ein Ergebnis für die Chronik| – nicht schlecht für die Branche {sektor}|].', '[In der Unternehmer-Rangliste|Unter allen Gründerfirmen|Im Vergleich der Gründerfirmen] [reichte es für|bedeutete das|stand am Ende] Platz {rang} von {of}[ für {fn.nom}| – {gr} wird das Ergebnis genau lesen|].', 'Platz {rang} von {of} in der Unternehmer-Rangliste[ – {gr} kann darauf aufbauen| – ein Ergebnis für die Chronik {fn.gen}| – so steht es in den Büchern der Liga].'],
+      rang: ['Am Ende [reichte es für|bedeutete das] Platz {rang} von {of} [in der Unternehmer-Rangliste|unter den Gründerfirmen][ – {gr} kann darauf aufbauen|].', 'Unter {of} Gründerfirmen [landete|stand] {fn.nom} [am Ende|zuletzt] auf Platz {rang}[ – ein Ergebnis für die Chronik|].', '[In der Unternehmer-Rangliste|In der Rangliste der Gründerfirmen] [stand|landete] {fn.nom} auf Platz {rang} von {of}[ – {gr} kann darauf aufbauen| – ein Ergebnis für die Chronik| – nicht schlecht für die Branche {sektor}|].', '[In der Unternehmer-Rangliste|Unter allen Gründerfirmen|Im Vergleich der Gründerfirmen] [reichte es für|bedeutete das|stand am Ende] Platz {rang} von {of}[ für {fn.nom}| – {gr} wird das Ergebnis genau lesen|].', 'Platz {rang} von {of} in der Unternehmer-Rangliste[ – {gr} kann darauf aufbauen| – ein Ergebnis für die Chronik {fn.gen}| – so steht es in den Büchern der Liga].'],
       quartale: [
-        { if: 'hatWorst', t: ['[Bestes Quartal war|Am besten lief|Spitzenquartal war] {best.label} mit {best.betrag}, [das schwächste|am schwächsten|das Schlusslicht] {worst.label} mit {worst.betrag}[ – die Teams {ort} kennen beide Seiten|].', '[Am stärksten lief|Den Höhepunkt brachte|Glanzlicht der Saison war] {best.label} mit {best.betrag}; [am schwächsten|den Tiefpunkt markierte|zum Vergessen war] {worst.label} mit {worst.betrag}[ – so ist das Geschäft mit {kunden}|].', 'Zwischen {best.betrag} im Quartal {best.label} und {worst.betrag} im Quartal {worst.label} [lag die Spanne der Saison {fn.gen}|schwankte das Ergebnis {fn.gen}|bewegte sich das Jahr {fn.gen}][ – ein Auf und Ab für die Teams {ort}|].'] },
+        { if: 'hatWorst', t: ['[Bestes Quartal war|Am besten lief|Spitzenquartal war] {best.label} mit {best.betrag}, [das schwächste|am schwächsten|das Schlusslicht] {worst.label} mit {worst.betrag}[ – die Teams {ort} kennen beide Seiten|].', '[Am stärksten lief|Den Höhepunkt brachte|Glanzlicht der Saison war] {best.label} mit {best.betrag}; [am schwächsten|den Tiefpunkt markierte|zum Vergessen war] {worst.label} mit {worst.betrag}[ – so ist das Geschäft mit {kunden|datpl}|].', 'Zwischen {best.betrag} im Quartal {best.label} und {worst.betrag} im Quartal {worst.label} [lag die Spanne der Saison {fn.gen}|schwankte das Ergebnis {fn.gen}|bewegte sich das Jahr {fn.gen}][ – ein Auf und Ab für die Teams {ort}|].'] },
         { if: '!hatWorst', t: ['Das Quartal {best.label} brachte {fn.dat} {best.betrag}[ – das Quartal, an das man sich {ort} erinnern wird|].', '[Im Quartal {best.label}|Für das Quartal {best.label}] standen bei {fn.dat} {best.betrag} zu Buche[ – das beste Quartal der Saison| – ein Lichtblick| – {gr} wird sich daran erinnern|].'] },
       ],
-      miles: ['Meilensteine {fn.gen}: {miles3|liste}.', '[In die Chronik gehen|Festgehalten werden|Zu den Meilensteinen der Saison zählen] {miles3|liste}[ – {gr} hat es geschafft| – Abzeichen für das Firmenporträt|].', '[Erreicht hat {fn.nom}|Abgehakt wurden] {miles3|liste}[ – ein Grund zum Feiern {ort}| – für {kunden} sichtbar|].'],
-      krisen: ['Überstanden hat {fn.nom} {krisen2|liste}[ – nicht ohne Narben| – und daraus gelernt|].', '[Schwere Stunden|Harte Wochen|Rückschläge] gab es auch: {krisen2|liste}[ – {fn.nom} hat sie überstanden|].', 'Auch {krisen2|liste} [gehören zur Saison|stehen in der Chronik][ – die Firma hat es durchgestanden|].', '[Durchgestanden hat die Firma|Gemeistert hat die Firma|Nicht ohne Narben überstanden hat sie] {krisen2|liste}[ – {gr} wird sich daran erinnern| – die Teams {ort} haben es gestemmt|].'],
+      miles: ['[?milesEins:Meilenstein][?!milesEins:Meilensteine] {fn.gen}: {miles3|liste}.', '[?milesEins:[In die Chronik geht|Festgehalten wird|Zu den Meilensteinen der Saison zählt]][?!milesEins:[In die Chronik gehen|Festgehalten werden|Zu den Meilensteinen der Saison zählen]] {miles3|liste}[ – {gr} hat es geschafft| – Abzeichen für das Firmenporträt|].', '[Erreicht hat {fn.nom}|Abgehakt wurden] {miles3|liste}[ – ein Grund zum Feiern {ort}| – für {kunden} sichtbar|].'],
+      krisen: ['Überstanden hat {fn.nom} {krisen2|liste}[ – nicht ohne Narben| – und daraus gelernt|].', '[Schwere Stunden|Harte Wochen|Rückschläge] gab es auch: {krisen2|liste}[ – {fn.nom} hat sie überstanden|].', 'Auch {krisen2|liste} [?krisenEins:[gehört zur Saison|steht in der Chronik]][?!krisenEins:[gehören zur Saison|stehen in der Chronik]][ – die Firma hat es durchgestanden|].', '[Durchgestanden hat die Firma|Gemeistert hat die Firma|Nicht ohne Narben überstanden hat sie] {krisen2|liste}[ – {gr} wird sich daran erinnern| – die Teams {ort} haben es gestemmt|].'],
       schluss: [
         { if: 'hatEnde', t: ['[Die Geschichte {fn.gen} endete|Das Ende {fn.gen} kam]: {ende}[ – {gr} schließt das Kapitel| – die Chronik bleibt|].', '[Am Ende stand|Die Chronik {fn.gen} schließt mit|Den Schlusspunkt setzte] {ende}[ – ein Abschied nach Saison {saison}|].'] },
         { if: 'hatSale', t: ['Zum Saisonende übernahm {kaeufer} die Firma von {verkaeufer}; die Chronik geht beim neuen Eigentümer weiter.', '[Ein neues Kapitel|Übergabe]: Zum Saisonende übernahm {kaeufer} die Firma von {verkaeufer}[ – die Chronik läuft weiter|].'] },
-        { if: 'weiter', t: ['{fn.nom|cap} geht als {tradition} in die nächste Saison[ – {gr} hat schon Pläne| – die Chronik wird fortgeschrieben|].', '[In die nächste Saison startet sie als|Weiter geht es mit dem Rang] {tradition}[ – {gr} bleibt am Steuer| – mit Blick auf {kunden}|].', 'Als {tradition} [geht sie|startet sie] in die nächste Saison[ – {gruender} hat schon Pläne|].'] },
+        { if: 'weiter', t: ['{fn.nom|cap} geht als {tradQ} in die nächste Saison[ – {gr} hat schon Pläne| – die Chronik wird fortgeschrieben|].', '[In die nächste Saison startet sie als|Weiter geht es mit dem Rang] {tradQ}[ – {gr} bleibt am Steuer| – mit Blick auf {kunden}|].', 'Als {tradQ} [geht sie|startet sie] in die nächste Saison[ – {gruender} hat schon Pläne|].'] },
       ],
     },
     beispiel(i) {
@@ -159,12 +162,14 @@ export const NETZ = {
       const listed = d.r() < 0.6;
       const from = d.int(5, 300) * 1e6, to = Math.max(1e6, from * (1 + d.int(-50, 80) / 100));
       const ch = to / from - 1;
-      const qs = [`Q${d.int(1, 4)}/${d.int(1, 9)}`, `Q${d.int(1, 4)}/${d.int(1, 9)}`];
+      const saison = d.int(1, 9), q1 = d.int(1, 4), q2 = 1 + ((q1 + d.int(0, 2)) % 4);
+      const qs = [`Q${q1}/${saison}`, `Q${q2}/${saison}`];
+      const bestB = d.int(1, 40) * 1e5, worstB = Math.min(d.int(-30, 10) * 1e5, bestB - 1e5);
       const r = d.r();
       const of = d.int(5, 40);
       return {
-        firma: firmName(d), branche: d.one(SEKTOREN), saison: d.int(1, 9), gruender: personName(d), listed, von: d.r() < 0.85 ? mio(from) : null, bis: mio(to), veraenderung: pctTxt(ch), trend: Math.abs(ch) < 0.005 ? 'gleich' : ch > 0 ? 'hoch' : 'runter',
-        rang: d.r() < 0.8 ? d.int(1, of) : null, of, best: d.r() < 0.85 ? { label: qs[0], betrag: mio(d.int(1, 40) * 1e5) } : null, worst: d.r() < 0.7 ? { label: qs[1], betrag: mio(d.int(-30, 10) * 1e5) } : null,
+        ...firmaMitBranche(d), saison, gruender: personName(d), listed, von: d.r() < 0.85 ? mio(from) : null, bis: mio(to), veraenderung: pctTxt(ch), trend: Math.abs(ch) < 0.005 ? 'gleich' : ch > 0 ? 'hoch' : 'runter',
+        rang: d.r() < 0.8 ? d.int(1, of) : null, of, best: d.r() < 0.85 ? { label: qs[0], betrag: mio(bestB) } : null, worst: d.r() < 0.7 ? { label: qs[1], betrag: mio(worstB) } : null,
         miles: d.some(MILES, d.int(0, 3)), krisen: d.some(KRISEN, d.int(0, 2)), ende: r < 0.1 ? d.one(['Insolvenz nach drei Verlustquartalen', 'Auflösung durch den Gründer', 'Übernahme durch einen Wettbewerber']) : null,
         kaeufer: r >= 0.1 && r < 0.2 ? spielerName(d) : null, verkaeufer: personName(d), tradition: d.one(['Neugründung', 'Etabliert', 'Traditionshaus', 'Institution']),
       };
@@ -199,7 +204,7 @@ export const NETZ = {
         '{w.pts} Ligapunkte aus den Saisons {from} bis {to}: [Das reicht für|Damit holt] {w.name} [den Titel „Unternehmer des Jahres {year}“|die Krone der Unternehmer-Liga {year}].',
         '{w.name} ist Unternehmer des Jahres {year}: [{w.pts} Ligapunkte aus den Saisons {from} bis {to}|Platz eins nach den Saisons {from} bis {to} mit {w.pts} Ligapunkten].',
         'Glückwunsch an {w.name}: [Der Titel|Die Auszeichnung] „Unternehmer des Jahres {year}“ [ist verdient|geht an die richtige Adresse] – {w.pts} Ligapunkte in den Saisons {from} bis {to}.',
-        'Die Krone der Unternehmer-Liga {year} trägt {w.name}[ – {w.pts} Ligapunkte in den Saisons {from} bis {to}| nach {w.pts} Ligapunkten aus vier Saisons].',
+        'Die Krone der Unternehmer-Liga {year} trägt {w.name}[ – {w.pts} Ligapunkte in den Saisons {from} bis {to}| mit {w.pts} Ligapunkten aus vier Saisons].',
         'Nach vier Saisons steht fest: {w.name} ist Unternehmer des Jahres {year}[ ({w.pts} Ligapunkte)| mit {w.pts} Ligapunkten].',
         'Ganz oben in der Unternehmer-Liga {year} steht {w.name} mit {w.pts} Ligapunkten aus den Saisons {from} bis {to}.',
         'Vier Saisons, {w.pts} Ligapunkte, ein Titel: {w.name} wird Unternehmer des Jahres {year}.',
@@ -236,21 +241,27 @@ export const NETZ = {
   'firmliga.saison': {
     llm: 'firmliga', label: 'Unternehmer-Liga: Punkte der Saison', len: [60, 320],
     check: { facts, forbid: ADVICE },
-    vars(d) { return { hatRang: !!d.rang, hatMiles: d.miles > 0, viele: d.pts >= 10 }; },
+    vars(d) { return { f: firmaN(d.firma ?? ''), hatRang: !!d.rang, hatMiles: d.miles > 0, viele: d.pts >= 10 && !(d.rang > 10), noch: Number(d.saison) < Number(d.bis), letzte: Number(d.saison) >= Number(d.bis) }; },
     rules: {
       text: ['<grund>. <ausblick>', '<lob> <grund>. <ausblick>', '<grund>; <ausblick_klein>'],
       grund: [
         '{firma}: [?hatRang:Platz {rang} der Unternehmer-Rangliste][?!hatRang:nicht in der Rangliste][?hatMiles:, {miles} {miles|num:Meilenstein:Meilensteine}] – [das ergibt|macht|bringt] {pts} {pts|num:Ligapunkt:Ligapunkte} für Saison {saison}',
-        '[Für Saison {saison}|In Saison {saison}|Nach Saison {saison}] [gibt es für {firma}|bekommt {firma}|holt {firma}|verbucht {firma}] {pts} {pts|num:Ligapunkt:Ligapunkte}[?hatRang: für Platz {rang} der Rangliste][?hatMiles: und {miles} {miles|num:Meilenstein:Meilensteine}]',
+        '[Für Saison {saison}|In Saison {saison}|Nach Saison {saison}] [bekommt {f|nom}|holt {f|nom}|verbucht {f|nom}] {pts} {pts|num:Ligapunkt:Ligapunkte}[?hatRang: für Platz {rang} der Rangliste][?hatMiles: und {miles} {miles|num:Meilenstein:Meilensteine}]',
       ],
-      lob: [{ if: 'viele', t: ['[Starke Saison|Glückwunsch|Ein Satz nach vorn|Das kann sich sehen lassen] für {firma}!'] }, { if: '!viele', t: ['[Jeder Punkt zählt|Punkte gesammelt|Ein Anfang|Weiter geht es] für {firma}.'] }],
+      lob: [{ if: 'viele', t: ['[Starke Saison|Glückwunsch|Ein Satz nach vorn|Das kann sich sehen lassen] für {f|akk}!'] }, { if: '!viele', t: ['[Jeder Punkt zählt|Punkte gesammelt|Ein Anfang|Weiter geht es] für {f|akk}.'] }],
       ausblick: [
-        '[Nach Saison {bis}|Am Ende von Saison {bis}|Mit dem Abschluss von Saison {bis}] wird der Unternehmer des Jahres gekürt[ – nur Ehre, Rahmen und Titel| – es geht um Ehre, Rahmen und Titel|] – [{firma} ist im Rennen|{firma} sammelt weiter|für {firma} zählt jede Saison|{pts} {pts|num:Punkt:Punkte} hat {firma} schon].',
-        '[Abgerechnet wird nach Saison {bis}|Nach Saison {bis} steht der Unternehmer des Jahres fest|Die Kür folgt nach Saison {bis}]: [es gibt nur Ehre, Rahmen und Titel|um Ehre, Rahmen und Titel geht es|zu gewinnen sind Ehre, Rahmen und Titel][ – die Liga bleibt spannend| – {pts} Punkte sind schon im Sack|].',
-        '[Bis Saison {bis}|Bis zur Kür nach Saison {bis}|Bis zum Ende von Saison {bis}] [ist für {firma} noch alles drin|zählt jede Saison|kann {firma} weiter sammeln][; zu gewinnen gibt es Ehre, Rahmen und Titel| – am Ende wird der Unternehmer des Jahres gekürt|].',
+        '[Nach Saison {bis}|Am Ende von Saison {bis}|Mit dem Abschluss von Saison {bis}] wird der Unternehmer des Jahres gekürt[ (nur Ehre, Rahmen und Titel)| (es geht um Ehre, Rahmen und Titel)|] – [{f|nom} ist im Rennen|{f|nom} sammelt weiter|für {f|akk} zählt jede Saison|{pts} {pts|num:Punkt:Punkte} hat {f|nom} schon].',
+        '[Abgerechnet wird nach Saison {bis}|Nach Saison {bis} steht der Unternehmer des Jahres fest|Die Kür folgt nach Saison {bis}]: [es gibt nur Ehre, Rahmen und Titel|um Ehre, Rahmen und Titel geht es|zu gewinnen sind Ehre, Rahmen und Titel][ – die Liga bleibt spannend| – {pts} {pts|num:Punkt ist:Punkte sind} schon im Sack|].',
+        { if: 'noch', t: '[Bis Saison {bis}|Bis zur Kür nach Saison {bis}|Bis zum Ende von Saison {bis}] [ist für {f|akk} noch alles drin|zählt jede Saison|kann {f|nom} weiter sammeln][; zu gewinnen gibt es Ehre, Rahmen und Titel| – am Ende wird der Unternehmer des Jahres gekürt|].' },
+        { if: 'letzte', t: 'Nach dieser Saison wird der Unternehmer des Jahres gekürt[ – {f|nom} hat {pts} {pts|num:Punkt:Punkte} beigetragen| – die Rechnung ist bald gemacht|].' },
       ],
-      ausblick_klein: ['[nach Saison {bis}|am Ende von Saison {bis}] wird der Unternehmer des Jahres gekürt[ – nur Ehre, Rahmen und Titel| – {firma} sammelt weiter|].', '[bis Saison {bis}|bis zur Kür nach Saison {bis}] [ist noch alles drin|zählt jede Saison][ – auch für {firma}|].'],
+      ausblick_klein: ['[nach Saison {bis}|am Ende von Saison {bis}] wird der Unternehmer des Jahres gekürt[ – nur Ehre, Rahmen und Titel| – {f|nom} sammelt weiter|].', { if: 'noch', t: '[bis Saison {bis}|bis zur Kür nach Saison {bis}] [ist noch alles drin|zählt jede Saison][ – auch für {f|akk}|].' }],
     },
-    beispiel(i) { const d = dice(i, 'liga'); const s = d.int(1, 12); return { firma: firmName(d), pts: d.int(1, 18), saison: s, rang: d.r() < 0.8 ? d.int(1, 30) : null, miles: d.int(0, 4), bis: Math.ceil(s / 4) * 4 }; },
+    beispiel(i) {
+      const d = dice(i, 'liga'); const s = d.int(1, 12);
+      // Punkte aus Platz und Meilensteinen (vorn gibt es mehr), damit Lob und Zahlen zusammenpassen
+      const rang = d.r() < 0.8 ? d.int(1, 30) : null, miles = d.int(0, 4);
+      return { firma: firmName(d), pts: Math.max(1, (rang ? Math.max(0, 16 - rang) : 0) + miles), saison: s, rang, miles, bis: Math.ceil(s / 4) * 4 };
+    },
   },
 };

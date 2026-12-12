@@ -39,6 +39,8 @@ function summaryVars(d) {
   v.w0Art = warn.length ? AREA_ART[warn[0]] : '';
   v.w1Art = warn.length > 1 ? AREA_ART[warn[1]] : '';
   v.w0Cap = v.w0Art.charAt(0).toUpperCase() + v.w0Art.slice(1);
+  // Bereiche im Plural („die Fehlerberichte verlangen …“)
+  v.w0Pl = ['bugs', 'fehler', 'feeds', 'eink'].includes(warn[0]);
   v.w0Akk = v.w0Art.replace(/^der /, 'den ');
   v.w1Akk = v.w1Art.replace(/^der /, 'den ');
   v.mehrWarn = warn.length > 1;
@@ -72,11 +74,11 @@ function summaryVars(d) {
     if (mc.inflation > GRENZE.infl) hot.push(`eine Inflation von ${num(mc.inflation)} %`);
     if (mc.unemployment > GRENZE.alq) hot.push(`eine Arbeitslosigkeit von ${num(mc.unemployment)} %`);
     if (mc.gdp < GRENZE.gdp) hot.push(`ein Wachstum von ${num(mc.gdp)} %`);
-    v.heiss = hot;
+    v.heiss = hot; v.heissGdp = mc.gdp < GRENZE.gdp; v.heissAlq = mc.unemployment > GRENZE.alq;
     v.gdpMinus = mc.gdp < 0;
   }
   // Technik, KI, Feeds, Infomonitore
-  v.tickMs = de(t.tickMs ?? 0); v.mem = t.memoryMb ?? 0; v.tickErr = t.tickErrors ?? 0;
+  v.tickMs = de(t.tickMs ?? 0); v.taktLangsam = (t.tickMs ?? 0) >= 150; v.mem = t.memoryMb ?? 0; v.tickErr = t.tickErrors ?? 0;
   v.techWarn = !!(W.W_takt || W.W_last || W.W_speicher);
   v.llmConf = !!llm?.configured; v.llmOk = llm?.ok ?? 0; v.llmFb = llm?.fallback ?? 0; v.llmBekannt = !!llm;
   v.offN = off?.n ?? 0; v.offFail = off?.fail ?? 0; v.hatOff = !!off && off.n > 0;
@@ -116,19 +118,19 @@ const SUMMARY_RULES = {
     'Ein Blick auf den Leitstand an Handelstag {day} (Saison {season}[?phaseTxt:, {phaseTxt}]): <lage_kern>[?szen:; Szenario „{szen}“ aktiv].',
     'Die Zusammenfassung für Tag {day} der Saison {season}[?phaseTxt: – {phaseTxt}][?szen:, Szenario „{szen}“]: <lage_kern>.',
     'Was der Leitstand an Tag {day} sieht[?phaseTxt: ({phaseTxt}, Saison {season})][?!phaseTxt: (Saison {season})]: <lage_kern>[?szen:; Szenario „{szen}“ läuft mit].',
-    'Heute ist Handelstag {day} der Saison {season}[?phaseTxt:, {phaseTxt}][?szen:, mit dem Szenario „{szen}“] – <lage_kern>.',
+    'Heute ist Handelstag {day} der Saison {season}[?phaseTxt:, {phaseTxt}][?szen:, mit dem Szenario „{szen}“]: <lage_kern>.',
     'Aus dem Leitstand, Saison {season}, Handelstag {day}[?phaseTxt: ({phaseTxt})]: <lage_kern>[?szen:; Szenario „{szen}“ aktiv].',
     'Lage zum Tag {day}[?phaseTxt: ({phaseTxt})] in Saison {season}: <lage_kern>[?szen:; das Szenario „{szen}“ läuft].',
   ],
   lage_kern: [
     { if: 'alarm', t: [
-      '[es gibt einen Alarm|der Leitstand meldet einen Alarm|heute steht ein Alarm an][?mehrWarn:, insgesamt {nWarn} Warnungen][ – zuerst {w0Art}| – {w0Art} hat Vorrang| – vorneweg {w0Art}]',
-      '{w0Cap} [schlägt Alarm|meldet einen Alarm|braucht sofort einen Blick][?mehrWarn:, dazu [kommen|gibt es] {restWarn} {restWarn|num:weiterer Punkt:weitere Punkte}]',
+      '[es gibt einen Alarm|der Leitstand meldet einen Alarm|heute steht ein Alarm an][?mehrWarn:, insgesamt {nWarn} Warnungen[ – zuerst {w0Art}| – {w0Art} hat Vorrang| – vorneweg {w0Art}]][?!mehrWarn: – es geht um {w0Art}]',
+      '{w0Cap} [?w0Pl:[schlagen Alarm|melden einen Alarm|brauchen sofort einen Blick]][?!w0Pl:[schlägt Alarm|meldet einen Alarm|braucht sofort einen Blick]][?mehrWarn:, dazu [kommen|gibt es] {restWarn|stueck:weiterer Punkt:weitere Punkte}]',
     ] },
     { if: '!alarm & hatWarn', t: [
-      '{nWarn} {nWarn|num:Punkt verlangt:Punkte verlangen} [Aufmerksamkeit|einen Blick|eine Prüfung][, allen voran {w0Art}|, vorneweg {w0Art}| – zuerst {w0Art}]',
-      '[der Leitstand zählt|es gibt|offen sind] {nWarn} {nWarn|num:Warnung:Warnungen}[?mehrWarn:, die wichtigsten betreffen {w0Akk} und {w1Akk}][?!mehrWarn: – sie betrifft {w0Akk}]',
-      '{w0Cap} [verlangt Aufmerksamkeit|fällt auf|braucht einen Blick][?mehrWarn:, [außerdem|dazu|daneben] {restWarn} {restWarn|num:weiterer Punkt:weitere Punkte}][?!mehrWarn:, sonst ist es [ruhig|unauffällig]]',
+      '{nWarn} {nWarn|num:Punkt verlangt:Punkte verlangen} [Aufmerksamkeit|einen Blick|eine Prüfung][?mehrWarn:[, allen voran {w0Art}|, vorneweg {w0Art}| – zuerst {w0Art}]][?!mehrWarn: – es geht um {w0Art}]',
+      '[es gibt {nWarn|stueck:Warnung:Warnungen:eine}|offen [?mehrWarn:sind][?!mehrWarn:ist] {nWarn|stueck:Warnung:Warnungen:eine}|auf der Liste [?mehrWarn:stehen][?!mehrWarn:steht] {nWarn|stueck:Warnung:Warnungen:eine}][?mehrWarn:, die wichtigsten betreffen {w0Akk} und {w1Akk}][?!mehrWarn: – sie betrifft {w0Akk}]',
+      '{w0Cap} [?w0Pl:[verlangen Aufmerksamkeit|fallen auf|brauchen einen Blick]][?!w0Pl:[verlangt Aufmerksamkeit|fällt auf|braucht einen Blick]][?mehrWarn:, [außerdem|dazu|daneben] {restWarn|stueck:weiterer Punkt:weitere Punkte}][?!mehrWarn:, sonst ist es [ruhig|unauffällig]]',
     ] },
     { if: '!hatWarn', t: [
       '[nichts Auffälliges|keine Warnungen|alles im grünen Bereich|keine Punkte, die Eingreifen verlangen][, die Kennzahlen sind [unauffällig|im Rahmen|ruhig]|; der Leitstand meldet [nur Hinweise|keine Warnung]|]',
@@ -141,7 +143,7 @@ const SUMMARY_RULES = {
     { if: 'hatWarn', t: ['<w_{w0}>[?w1: <w_{w1}>][?w2: <w_{w2}>][?w3: <w_{w3}>][?w4: <w_{w4}>][?w5: <w_{w5}>][?w6: <w_{w6}>][?w7: <w_{w7}>][?w8: <w_{w8}>]'] },
   ],
   w_takt: [
-    '[Alarm im Spieltakt|Der Spieltakt meldet Fehler|Vorrang hat der Spieltakt|Fehler im Spieltakt|Der Takt stolpert] – {tickErr} [Fehler|Ausfälle|Fehlschläge] [seit dem Start des Servers|seit dem letzten Neustart|seit Serverstart]; <takt_tun>[, <takt_wann>|].',
+    '[Alarm im Spieltakt|Der Spieltakt meldet Fehler|Vorrang hat der Spieltakt|Fehler im Spieltakt|Der Takt stolpert] – {tickErr} [Fehler|{tickErr|num:Ausfall:Ausfälle}|{tickErr|num:Fehlschlag:Fehlschläge}] [seit dem Start des Servers|seit dem letzten Neustart|seit Serverstart]; <takt_tun>[, <takt_wann>|].',
     '[Gezählt wurden|Im Protokoll stehen|Der Server meldet] {tickErr} [Fehler im Spieltakt|Taktfehler|Fehler im Spieltakt des Servers] [seit dem Start|seit dem letzten Neustart] – [das ist ein Alarm|das hat Vorrang|das geht vor allem anderen|das ist der dringendste Punkt]; <takt_tun>[, <takt_wann>|].',
   ],
   takt_tun: ['bitte das Serverprotokoll prüfen', 'die Ursache steht im Protokoll unter Diagnose', 'ein Blick ins Protokoll zeigt, welches Modul hängt', 'das Protokoll klärt, ob ein Modul wiederholt ausfällt', 'zuerst das Serverprotokoll lesen', 'unter Diagnose nachsehen, welcher Schritt im Takt scheitert'],
@@ -153,7 +155,7 @@ const SUMMARY_RULES = {
   last_tun: ['Turbo-Modus und Zahl der Rivalen prüfen', 'ein Blick auf Turbo-Modus und Rivalen lohnt', 'weniger Rivalen oder ein langsamerer Turbo helfen', 'Turbo-Modus und Rivalen sind die üblichen Stellschrauben', 'unter Diagnose zeigt die Taktzeit, wo die Zeit bleibt', 'die Diagnose nennt die langsamsten Schritte im Takt'],
   w_speicher: [
     '[Speicherbedarf|Der Speicher liegt bei|Belegter Arbeitsspeicher:|Arbeitsspeicher belegt:] {mem} MB[ – auf dem Raspberry Pi wird das knapp| – über der Marke von {grenze.mb} MB| – mehr als die {grenze.mb} MB, die der Pi gut verkraftet| – eng für den Pi]; <mem_tun>.',
-    '[Der Server belegt|Belegt sind|Im Speicher stehen] {mem} MB[ Arbeitsspeicher|][, das ist viel für den Raspberry Pi| – die Grenze liegt bei {grenze.mb} MB|, mehr als gut ist] – <mem_tun>.',
+    '[Der Server belegt|Belegt sind|Im Speicher stehen] {mem} MB[ Arbeitsspeicher|][, das ist viel für den Raspberry Pi|, die Grenze liegt bei {grenze.mb} MB|, mehr als gut ist] – <mem_tun>.',
   ],
   mem_tun: ['nach dem nächsten Handelsschluss neu starten', 'einen Neustart nach Handelsschluss einplanen', 'unter Diagnose prüfen, was wächst', 'ein Neustart nach Handelsschluss schafft Luft', 'unter Diagnose steht, welcher Teil wächst', 'bis zum Abend beobachten, notfalls neu starten'],
   bot_tun: ['bitte unter Bot-Erkennung die Order-Muster ansehen', 'im Admin-Bereich unter Bot-Erkennung prüfen und erst dann entscheiden', 'vor einer Sperre die Order-Muster unter Bot-Erkennung vergleichen', 'die Order-Zeiten unter Bot-Erkennung geben den Ausschlag', 'die Bot-Erkennung zeigt Order-Abstände und Muster', 'eine Entscheidung erst nach Blick auf die Order-Zeiten'],
@@ -167,9 +169,9 @@ const SUMMARY_RULES = {
   bug_tun: ['bitte unter Fehlerberichte sichten', 'die neuen zuerst ansehen und beantworten', 'unter Fehlerberichte nach Dubletten schauen', 'die Liste unter Fehlerberichte wartet', 'wer meldet, freut sich über eine Antwort', 'ein kurzer Blick in die Fehlerberichte lohnt'],
   w_bugs: [
     '[{bugsOpen|num:Offen ist:Offen sind} {bugsOpen} {bugsOpen|num:Fehlerbericht:Fehlerberichte}|Im Fehlerbericht {bugsOpen|num:liegt:liegen} {bugsOpen} offene {bugsOpen|num:Meldung:Meldungen}][, davon {bugsNew} neu in den letzten 24 Stunden|, {bugsNew} davon von heute| – {bugsNew} {bugsNew|num:kam:kamen} in den letzten 24 Stunden dazu][?hatBugArten: ({bugArten|liste})]; <bug_tun>.',
-    '[Neue Fehlerberichte|Frische Fehlermeldungen von Spielern|Neue Meldungen im Fehlerbericht|Post im Fehlerbericht]: {bugsNew} in 24 Stunden, offen insgesamt {bugsOpen}[?hatBugArten: – Art: {bugArten|liste}] – <bug_tun>.',
+    '[Neue Fehlerberichte|Frische Fehlermeldungen von Spielern|Neue Meldungen im Fehlerbericht|Post im Fehlerbericht]: {bugsNew} in 24 Stunden, offen insgesamt {bugsOpen}[?hatBugArten: (Art: {bugArten|liste})] – <bug_tun>.',
   ],
-  aufs_tun: ['ab {grenze.faelle} Fällen lohnt ein Blick, ob sich ein Muster zeigt', 'unter Börsenaufsicht prüfen, ob dieselben Konten betroffen sind', 'bitte die Fälle auf Häufungen ansehen', 'die Börsenaufsicht zeigt, wer betroffen ist', 'ein Blick in die Fälle klärt, ob Regeln missverstanden werden', 'wenn immer dieselben Konten auffallen, hilft eine Durchsage'],
+  aufs_tun: ['ab {grenze.faelle} Fällen lohnt ein Blick, ob sich ein Muster zeigt', 'unter Börsenaufsicht prüfen, ob dieselben Konten betroffen sind', 'bitte die Fälle auf Häufungen ansehen', 'die Liste der Fälle zeigt, wer betroffen ist', 'ein Blick in die Fälle klärt, ob Regeln missverstanden werden', 'wenn immer dieselben Konten auffallen, hilft eine Durchsage'],
   w_aufsicht: [
     '[Die Börsenaufsicht meldet|Viel Arbeit für die Börsenaufsicht:|Aufsichtsfälle gehäuft:|Die Aufsicht hat zu tun:] {faelle} Fälle in 24 Stunden[?hatBuss:, Bußgelder zusammen {bussgeld}]; <aufs_tun>.',
     '[Gezählt wurden|Die Börsenaufsicht zählt|Gemeldet sind] {faelle} Aufsichtsfälle [an einem Tag|in den letzten 24 Stunden|seit gestern][?hatBuss: mit {bussgeld} Bußgeld] – <aufs_tun>.',
@@ -182,7 +184,7 @@ const SUMMARY_RULES = {
   wirt_tun: ['prüfen, ob das zum laufenden Szenario passt', 'ein Blick in die Konjunkturdaten lohnt', 'vielleicht eine Durchsage zur Lage vorbereiten', 'eine Durchsage zur Lage könnte helfen', 'die Konjunkturdaten zeigen, wohin es geht'],
   w_wirtschaft: [
     '[Die Konjunktur ist angespannt|Die Wirtschaftslage ist angespannt|Angespannte Lage in Wiborien]: {heiss|liste}[ bei einem Leitzins von {zins} %|, Leitzins {zins} %|][?szen: – Szenario „{szen}“]; <wirt_tun>.',
-    '[Konjunktur unter Druck|Wirtschaft mit Warnzeichen|Schwierige Lage]: [die Kennzahlen zeigen|es gibt|der Leitstand sieht|der Leitstand meldet] {heiss|liste}[; Leitzins {zins} %, Wachstum {gdp} %|; dazu Leitzins {zins} % und Arbeitslosigkeit {alq} %] – <wirt_tun>.',
+    '[Konjunktur unter Druck|Wirtschaft mit Warnzeichen|Schwierige Lage]: [die Kennzahlen zeigen|es gibt|der Leitstand sieht|der Leitstand meldet] {heiss|liste}[?!heissGdp:; Leitzins {zins} %, Wachstum {gdp} %][?heissGdp & !heissAlq:; dazu Leitzins {zins} % und Arbeitslosigkeit {alq} %][?heissGdp & heissAlq:; Leitzins {zins} %] – <wirt_tun>.',
   ],
   fehler_tun: ['unter Diagnose die häufigsten Meldungen ansehen', 'die Diagnose zeigt, welche Seite betroffen ist', 'ein Blick in die Diagnose lohnt vor dem Abend', 'bitte unter Diagnose nachsehen', 'vermutlich hängt es an einer Seite, die Diagnose verrät welche', 'die Diagnose nennt die betroffenen Seiten'],
   w_fehler: [
@@ -215,8 +217,8 @@ const SUMMARY_RULES = {
     { if: 'keineSpieler', t: ['noch keine menschlichen Spieler angemeldet[?rivalen:, nur {rivalen} {rivalen|num:Rivale:Rivalen} im Spiel]', '[bisher|noch] hat sich niemand angemeldet[?rivalen: – {rivalen} {rivalen|num:Rivale handelt:Rivalen handeln} allein]'] },
     { if: 'keinerAktiv', t: ['[keiner der {menschen} Spieler war|von {menschen} Spielern war niemand] in den letzten 24 Stunden [da|aktiv|im Spiel][?neu:, aber {neu} {neu|num:Neuanmeldung:Neuanmeldungen}]'] },
     { if: '!keineSpieler & !keinerAktiv', t: [
-      '[{aktiv} von {menschen} Spielern waren in den letzten 24 Stunden aktiv|in den letzten 24 Stunden aktiv: {aktiv} von {menschen} Spielern|{aktiv} der {menschen} Spieler haben in den letzten 24 Stunden vorbeigeschaut|aktiv seit gestern: {aktiv} von {menschen}][, {online} gerade online|, online sind gerade {online}|, {online} im Moment eingeloggt|][?neu:, {neu} {neu|num:Neuanmeldung:Neuanmeldungen}][?gesperrt:, {gesperrt} gesperrt]',
-      '[gerade online: {online}|im Moment sind {online} Spieler eingeloggt|{online} Spieler sind gerade im Spiel], [in 24 Stunden aktiv waren {aktiv} von {menschen}|aktiv in den letzten 24 Stunden {aktiv} von {menschen}|seit gestern {aktiv} von {menschen} aktiv][?neu:; [neu dabei|frisch angemeldet]: {neu}][?rivalen:, dazu {rivalen} {rivalen|num:Rivale:Rivalen}]',
+      '[{aktiv} von {menschen} Spielern {aktiv|num:war:waren} in den letzten 24 Stunden aktiv|in den letzten 24 Stunden aktiv: {aktiv} von {menschen} Spielern|{aktiv} der {menschen} Spieler {aktiv|num:hat:haben} in den letzten 24 Stunden vorbeigeschaut|aktiv seit gestern: {aktiv} von {menschen}][, {online} gerade online|, online sind gerade {online}|, {online} im Moment eingeloggt|][?neu:, {neu} {neu|num:Neuanmeldung:Neuanmeldungen}][?gesperrt:, {gesperrt} gesperrt]',
+      '[gerade online: {online}|im Moment {online|num:ist:sind} {online|stueck:Spieler:Spieler} eingeloggt|{online|stueck:Spieler:Spieler} {online|num:ist:sind} gerade im Spiel], [in 24 Stunden aktiv waren {aktiv} von {menschen}|aktiv in den letzten 24 Stunden {aktiv} von {menschen}|seit gestern {aktiv} von {menschen} aktiv][?neu:; [neu dabei|frisch angemeldet]: {neu}][?rivalen:, dazu {rivalen} {rivalen|num:Rivale:Rivalen}]',
     ] },
   ],
   s_handel: [
@@ -231,7 +233,7 @@ const SUMMARY_RULES = {
     { if: '!auffaellig', t: ['[kein Bot-Verdacht|die Bot-Erkennung ist ruhig|keine Auffälligkeiten bei der Bot-Erkennung|keine Hinweise auf Skripthandel]'] },
   ],
   s_bugs: [
-    { if: 'bugsOpen', t: ['{bugsOpen} {bugsOpen|num:Fehlerbericht ist:Fehlerberichte sind} [noch offen|unbearbeitet][?hatBugArten: ({bugArten|liste})][?!bugsNew:, neu ist [keiner|nichts] dazugekommen]', '[offen|unbearbeitet] [sind noch|bleiben] {bugsOpen} {bugsOpen|num:Fehlerbericht:Fehlerberichte}[?!bugsNew:, aber nichts Neues seit gestern]'] },
+    { if: 'bugsOpen', t: ['{bugsOpen} {bugsOpen|num:Fehlerbericht ist:Fehlerberichte sind} [noch offen|unbearbeitet][?hatBugArten: ({bugArten|liste})][?!bugsNew:, neu ist [keiner|nichts] dazugekommen]', '[offen|unbearbeitet] [{bugsOpen|num:ist noch:sind noch}|{bugsOpen|num:bleibt:bleiben}] {bugsOpen|stueck:Fehlerbericht:Fehlerberichte}[?!bugsNew:, aber nichts Neues seit gestern]'] },
     { if: '!bugsOpen', t: ['[keine offenen Fehlerberichte|der Fehlerbericht ist leer|alle Fehlerberichte sind erledigt]'] },
   ],
   s_aufsicht: [
@@ -244,17 +246,21 @@ const SUMMARY_RULES = {
   ],
   s_wirtschaft: [
     '[Leitzins {zins} %, Inflation {infl} %, Wachstum {gdp} %, Arbeitslosigkeit {alq} %|die Zentralbank hält den Leitzins bei {zins} %, die Inflation liegt bei {infl} %, das Wachstum bei {gdp} %|Inflation {infl} %, Arbeitslosigkeit {alq} %, Leitzins {zins} %][?szen:, Szenario „{szen}“]',
-    '[die Konjunktur ist im Rahmen|keine Warnzeichen in der Konjunktur|die Wirtschaft ist unauffällig][: |, ][Inflation {infl} %, Wachstum {gdp} %|Wachstum {gdp} %, Arbeitslosigkeit {alq} %|Leitzins {zins} %, Inflation {infl} %]',
+    // „unauffällig“ nur ohne schrumpfende Wirtschaft
+    { if: '!gdpMinus', t: '[die Konjunktur ist im Rahmen|keine Warnzeichen in der Konjunktur|die Wirtschaft ist unauffällig][: |, ][Inflation {infl} %, Wachstum {gdp} %|Wachstum {gdp} %, Arbeitslosigkeit {alq} %|Leitzins {zins} %, Inflation {infl} %]' },
+    { if: 'gdpMinus', t: '[die Wirtschaft schrumpft leicht|das Wachstum ist knapp im Minus] ({gdp} %), die Warnschwelle ist aber nicht erreicht; Inflation {infl} %, Leitzins {zins} %' },
   ],
   s_server: [
-    '[der Server läuft ruhig|der Server ist entspannt|kein technisches Problem|die Technik ist unauffällig] ([Takt {tickMs} ms, {mem} MB|{tickMs} ms je Takt, {mem} MB Speicher|Spieltakt {tickMs} ms, Speicher {mem} MB])',
-    '[Spieltakt im Mittel {tickMs} ms|{tickMs} ms je Spieltakt], [Speicher {mem} MB|{mem} MB belegt][ – alles im Rahmen| – kein Grund zur Sorge|, ohne Fehler im Takt]',
+    // „läuft ruhig“ nur bei schnellem Takt; ab 150 ms nüchtern mit Blick auf die Grenze
+    { if: '!taktLangsam', t: ['[der Server läuft ruhig|der Server ist entspannt|kein technisches Problem|die Technik ist unauffällig] ([Takt {tickMs} ms, {mem} MB|{tickMs} ms je Takt, {mem} MB Speicher|Spieltakt {tickMs} ms, Speicher {mem} MB])',
+      '[Spieltakt im Mittel {tickMs} ms|{tickMs} ms je Spieltakt], [Speicher {mem} MB|{mem} MB belegt][ – alles im Rahmen| – kein Grund zur Sorge|, ohne Fehler im Takt]'] },
+    { if: 'taktLangsam', t: ['[Spieltakt im Mittel {tickMs} ms|{tickMs} ms je Spieltakt] – noch unter der Grenze von {grenze.ms} ms, aber im Auge behalten; [Speicher {mem} MB|{mem} MB belegt]'] },
   ],
   s_server_kurz: ['[die übrigen Dienste sind unauffällig|sonst keine Auffälligkeiten im Betrieb|der Rest des Betriebs läuft]'],
   s_ki: [
     { if: '!llmConf', t: [
-      '[kein Sprachmodell eingerichtet|ohne Sprachmodell|ein Sprachmodell ist nicht eingerichtet] – [alle Texte kommen aus der Offline-Textmaschine|Texte entstehen offline aus Bausteinen|die Offline-Textmaschine schreibt alle Texte][?hatOff: ({offN} Texte bisher[?offFail:, {offFail} Fehlschläge mit Notvorlage])]',
-      '[die Offline-Textmaschine|die Textmaschine ohne Modell] [schreibt alle Texte|übernimmt alle Texte|liefert die Texte][?hatOff:, bisher {offN}][?offFail: bei {offFail} Fehlschlägen], [ein Sprachmodell ist nicht eingerichtet|ein Modell ist nicht angebunden]',
+      '[kein Sprachmodell eingerichtet|ohne Sprachmodell|ein Sprachmodell ist nicht eingerichtet] – [alle Texte kommen aus der Offline-Textmaschine|Texte entstehen offline aus Bausteinen|die Offline-Textmaschine schreibt alle Texte][?hatOff: ({offN} Texte bisher[?offFail:, {offFail|stueck:Fehlschlag:Fehlschläge:ein} mit Notvorlage])]',
+      '[die Offline-Textmaschine|die Textmaschine ohne Modell] [schreibt alle Texte|übernimmt alle Texte|liefert die Texte][?hatOff:, bisher {offN}][?offFail: bei {offFail|stueck:Fehlschlag:Fehlschlägen:einem}], [ein Sprachmodell ist nicht eingerichtet|ein Modell ist nicht angebunden]',
     ] },
     { if: 'llmConf', t: [
       '[das Sprachmodell antwortet|das Sprachmodell ist erreichbar|die KI läuft] ({llmOk} Modelltexte, {llmFb} Vorlagen)[?hatOff:, die Offline-Textmaschine hat {offN} Texte beigesteuert]',
@@ -270,8 +276,8 @@ const SUMMARY_RULES = {
     '[Infomonitore:|bei den Infomonitoren:] {einkAktiv} von {einkN} [haben in 24 Stunden abgerufen|waren in 24 Stunden aktiv][?akku: – Akkuprognose im Mittel {akku} Tage]',
   ],
   s_fehler: [
-    '[im Browser|in den Browsern der Spieler] [traten in 24 Stunden {clientErr} {clientErr|num:Fehlerart:Fehlerarten} auf|wurden in 24 Stunden {clientErr} {clientErr|num:Fehlerart:Fehlerarten} gemeldet][?http5:, dazu {http5} Serverfehler in der Saison]',
-    '{clientErr} {clientErr|num:Browserfehler:Browserfehler} [seit gestern|in 24 Stunden][?http5: und {http5} Serverantworten mit Fehlercode in der Saison][, nichts Dramatisches|, im üblichen Rahmen|]',
+    '[im Browser|in den Browsern der Spieler] [?clientErr:[traten in 24 Stunden {clientErr|stueck:Fehlerart:Fehlerarten:eine} auf|{clientErr|num:wurde:wurden} in 24 Stunden {clientErr|stueck:Fehlerart:Fehlerarten:eine} gemeldet]][?!clientErr:[traten in 24 Stunden keine Fehler auf|wurden in 24 Stunden keine Fehler gemeldet]][?http5:, dazu {http5} Serverfehler in der Saison]',
+    '[?clientErr:{clientErr|stueck:Browserfehler:Browserfehler}][?!clientErr:keine Browserfehler] [seit gestern|in 24 Stunden][?http5: und {http5} Serverantworten mit Fehlercode in der Saison][, nichts Dramatisches|, im üblichen Rahmen|]',
   ],
 };
 
@@ -280,34 +286,34 @@ const SUMMARY_RULES = {
 const DRAFT_RULES = {
   text: ['<d_{k}>'],
   danke: ['danke für eure Geduld', 'danke fürs Verständnis', 'wir beeilen uns', 'bis gleich', 'gleich geht es weiter', 'danke, dass ihr mitspielt'],
-  ordern: ['bitte in dieser Zeit keine Orders aufgeben', 'neue Orders bitte erst danach', 'plant eure Orders bitte davor oder danach', 'offene Orders bleiben erhalten, neue bitte erst danach', 'gebt in der Pause bitte keine Orders auf'],
+  ordern: ['bitte in dieser Zeit keine Orders aufgeben', 'neue Orders bitte erst danach', 'plant eure Orders bitte davor oder danach', 'offene Orders gelten weiter, neue bitte erst danach', 'gebt in der Pause bitte keine Orders auf'],
   d_wartung: [
     { if: 'note', t: [
-      '[Kurze Wartungspause|Wartung angekündigt|Gleich kurze Pause|Hinweis zur Wartung|Achtung, Wartung|Wartungsfenster|Technik-Hinweis]: {note} – <ordern>[, <danke>| – <danke>][!|.]',
+      '[Kurze Wartungspause|Wartung angekündigt|Gleich kurze Pause|Hinweis zur Wartung|Achtung, Wartung|Wartungsfenster|Technik-Hinweis]: {note} – <ordern>[, <danke>|][!|.]',
       '{note}: [Das Spiel ist dann kurz nicht erreichbar|Der Server macht kurz Pause|Für ein paar Minuten ist Wiborien offline|Wiborien ist dann kurz nicht erreichbar|Die Börse ist dann kurz offline] – <ordern>[, <danke>|][!|.]',
       '[Wartungshinweis der Spielleitung|Kurz zur Technik|Bitte vormerken|Kleine Pause angekündigt]: {note}. [Danach geht es wie gewohnt weiter|Eure Depots bleiben unverändert|Alles bleibt, wie es ist|Kurse und Depots bleiben erhalten], <ordern>[ – <danke>|][!|.]',
     ] },
     { if: '!note', t: [
-      '[Kurze Wartungspause|Gleich kurze Pause|Wartung angekündigt|Hinweis zur Wartung|Achtung, Wartung|Wartungsfenster]: [Der Server wird gleich für wenige Minuten neu gestartet|Der Server startet in Kürze neu|Für ein paar Minuten ist das Spiel nicht erreichbar|Wiborien macht gleich kurz Pause|Die Börse ist gleich für einige Minuten offline] – <ordern>[, <danke>| – <danke>][!|.]',
+      '[Kurze Wartungspause|Gleich kurze Pause|Wartung angekündigt|Hinweis zur Wartung|Achtung, Wartung|Wartungsfenster]: [Der Server wird gleich für wenige Minuten neu gestartet|Der Server startet in Kürze neu|Für ein paar Minuten ist das Spiel nicht erreichbar|Wiborien macht gleich kurz Pause|Die Börse ist gleich für einige Minuten offline] – <ordern>[, <danke>|][!|.]',
     ] },
   ],
   saison_vorn: ['Endspurt in Wiborien', 'Die letzten Handelstage laufen', 'Countdown zum Saisonende', 'Achtung, Saisonende', 'Letzte Chance auf der Rangliste', 'Noch einmal alles geben', 'Bald ist Kassensturz', 'Die Zielgerade ist erreicht'],
   saison_nach: ['danach gibt es für alle einen persönlichen Rückblick und frisches Startkapital', 'danach bekommt jeder einen Rückblick und frisches Startkapital', 'anschließend gibt es Rückblick, Ehrungen und frisches Startkapital', 'danach starten alle neu mit frischem Kapital und einem Rückblick auf die Saison', 'jeder bekommt danach einen Rückblick auf seine Saison, dann geht es mit frischem Kapital weiter'],
   saison_gruss: ['viel Erfolg auf den letzten Metern', 'holt noch raus, was geht', 'viel Glück im Endspurt', 'nutzt die letzten Handelstage', 'wir sehen uns in der Rangliste', 'macht das Beste draus'],
   d_saison: [
-    '<saison_vorn>[?note: – {note}][:|;] Saison {season} endet [?ende:am {ende}][?!ende:bald] – <saison_nach>[, <saison_gruss>!|!|.]',
-    '<saison_vorn>[?note: – {note}]: Saison {season} endet [?ende:am {ende}][?!ende:bald], <saison_nach> – <saison_gruss>!',
+    '<saison_vorn>[?note: ({note})][:|;] Saison {season} endet [?ende:am {ende}][?!ende:bald] – <saison_nach>[, <saison_gruss>!|!|.]',
+    '<saison_vorn>[?note: ({note})]: Saison {season} endet [?ende:am {ende}][?!ende:bald], <saison_nach> – <saison_gruss>!',
   ],
   markt_kopf: ['Marktlage', 'Kurz zur Marktlage', 'Blick auf den Markt', 'Der Markt heute', 'Was den Markt bewegt', 'Marktbericht der Spielleitung'],
   markt_idx: ['der {ix} steht bei {idx} Punkten ({idxCh})', 'der {ix} notiert bei {idx} Punkten, {idxCh}', 'Leitindex {ix} bei {idx} Punkten, {idxCh}', 'der {ix} kommt auf {idx} Punkte ({idxCh})'],
-  markt_spiel: ['alles nur im Spiel, keine echte Anlageberatung', 'wie immer nur im Spiel und keine echte Anlageberatung', 'gilt nur im Spiel, keine echte Anlageberatung', 'nur im Spiel – keine echte Anlageberatung', 'alles nur im Spiel und ausdrücklich keine Anlageberatung'],
+  markt_spiel: ['alles nur im Spiel, keine echte Anlageberatung', 'wie immer nur im Spiel und keine echte Anlageberatung', 'gilt nur im Spiel, keine echte Anlageberatung', 'nur im Spiel, keine echte Anlageberatung', 'alles nur im Spiel und ausdrücklich keine Anlageberatung'],
   d_markt: [
     { if: 'beide', t: [
-      '<markt_kopf>: <markt_idx>[, gefragt ist|; vorne liegt|, am stärksten zeigt sich|; gesucht ist] {top} ({topCh})[, unter Druck steht|, hinten liegt|, schwächer ist|, Federn lässt] {low} ({lowCh})[?note: – {note}] – <markt_spiel>.',
+      '<markt_kopf>: <markt_idx>[, gefragt ist|; vorne liegt|, am stärksten zeigt sich|; gesucht ist] {top} ({topCh})[, unter Druck steht|, hinten liegt|, schwächer ist|, Federn lässt] {low} ({lowCh})[?note:; {note}] – <markt_spiel>.',
       '<markt_kopf>: [{top} führt mit {topCh}|vorne {top} mit {topCh}|{top} legt {topCh} zu], [{low} verliert {lowCh}|hinten {low} mit {lowCh}|{low} gibt {lowCh} nach] – <markt_idx>[?note:; {note}]; <markt_spiel>.',
     ] },
     { if: '!beide', t: [
-      '<markt_kopf>: [?idx:<markt_idx>][?!idx:der {ix} steht heute im Blick][?top:, gefragt ist {top} ({topCh})][?low:, unter Druck steht {low} ({lowCh})][?note: – {note}] – <markt_spiel>.',
+      '<markt_kopf>: [?idx:<markt_idx>][?!idx:der {ix} steht heute im Blick][?top:, gefragt ist {top} ({topCh})][?low:, unter Druck steht {low} ({lowCh})][?note:; {note}] – <markt_spiel>.',
     ] },
   ],
   neu_kopf: ['Neu im Spiel', 'Frisch eingebaut', 'Neu in Wiborien', 'Gerade erschienen', 'Es gibt etwas Neues', 'Kleine Neuerung', 'Neuigkeit von der Spielleitung'],
@@ -336,6 +342,7 @@ function capAlt(t) {
     let depth = 0, out = '', up = true;
     for (let i = 0; i < t.length; i++) {
       const c = t[i];
+      if (c === '{') { const j = t.indexOf('}', i); out += t.slice(i, j + 1); i = j; up = false; continue; }
       if (c === '[') depth++;
       else if (c === ']') { depth--; if (depth === 0) return out + t.slice(i); }
       else if (c === '|' && depth === 1) up = true;
@@ -369,8 +376,8 @@ export const LEITSTAND = {
       const d = dice(i, 'ops');
       const humans = d.int(0, 60), active = humans ? d.int(0, humans) : 0;
       const ch = d.int(-60, 60) / 10;
-      const st = Array.from({ length: 6 }, () => ({ name: firmName(d).replace(/ (AG|SE)$/, ''), change: d.int(-90, 90) / 10 })).sort((a, b) => b.change - a.change);
-      const sus = d.r() < 0.3 ? Array.from({ length: d.int(1, 3) }, () => ({ name: spielerName(d), score: d.int(60, 99) })) : [];
+      const st = [...new Map(Array.from({ length: 6 }, () => ({ name: firmName(d).replace(/ (AG|SE)$/, ''), change: d.int(-90, 90) / 10 })).map((s) => [s.name, s])).values()].sort((a, b) => b.change - a.change);
+      const sus = d.r() < 0.3 ? Array.from({ length: d.int(1, 3) }, () => ({ name: spielerName(d), score: d.int(60, 99) })).sort((a, b) => b.score - a.score) : [];
       const f = {
         at: Date.UTC(2026, 2, 1 + (i % 28), 18), day: d.int(1, 60), season: d.int(1, 9), phase: d.one(['closed', 'continuous', 'preopen']), scenario: d.one(['Normal', 'Normal', 'Ölkrise', 'Bauboom', 'Zinswende']),
         players: { humans, rivals: d.int(0, 12), online: Math.min(active, d.int(0, 15)), active24: active, new24: d.int(0, 4), banned: d.int(0, 2) },
@@ -417,8 +424,11 @@ export const LEITSTAND = {
       const kind = d.one(['wartung', 'saison', 'markt', 'neuerung', 'frei']);
       const sg = (x) => `${x > 0 ? '+' : x < 0 ? MINUS : '±'}${de(Math.abs(x))} %`;
       const has = d.r() < 0.9;
+      const top = firmName(d).replace(/ (AG|SE)$/, '');
+      let low = firmName(d).replace(/ (AG|SE)$/, '');
+      while (low === top) low = firmName(d).replace(/ (AG|SE)$/, '');
       return { kind, note: d.r() < 0.75 ? d.one(NOTES) : '', season: d.int(1, 9), ende: d.r() < 0.8 ? `${d.int(1, 28)}. ${d.one(['März', 'April', 'Mai', 'Juni', 'Oktober'])}` : '',
-        idx: has ? de(d.int(6000, 14000), 0) : '', idxCh: sg(d.int(-40, 40) / 10), top: has ? firmName(d).replace(/ (AG|SE)$/, '') : '', topCh: sg(d.int(1, 90) / 10), low: has ? firmName(d).replace(/ (AG|SE)$/, '') : '', lowCh: sg(-d.int(1, 90) / 10) };
+        idx: has ? de(d.int(6000, 14000), 0) : '', idxCh: sg(d.int(-40, 40) / 10), top: has ? top : '', topCh: sg(d.int(1, 90) / 10), low: has ? low : '', lowCh: sg(-d.int(1, 90) / 10) };
     },
   },
 };

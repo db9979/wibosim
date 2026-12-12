@@ -183,7 +183,9 @@ mit „die jungen Anleger“ → „den jungen Anlegern“, Abschnitt 13), `kern
 `num:einzahl:mehrzahl` (Verb nach Nomen/Liste/Zahl), `pron`, `cap`, `lc1`, `lower`, `upper`, `zahl[:d]`, `ganz`, `pct[:d]`,
 `eur`, `signed[:d]` (mit echtem Minus „−“), `abs`, `pkt`, `pkte`, `tage` (Handelstage), `menge:ein:mehr`, `stufe`,
 `liste`, `oder`, `vorname`, `nachname`, `sgen` (Genitiv-s), `ohnepunkt`, `zitat`; erzählte Zahlen `anteil` (0,19 → „knapp
-ein Fünftel“), `faktor[:so hoch]` (2,1 → „gut doppelt so hoch“), `rund[:%]` (2,87 → „knapp 3 %“), `ordnung` (3 → „dritten“).
+ein Fünftel“), `faktor[:so hoch]` (2,1 → „gut doppelt so hoch“), `rund[:%]` (2,87 → „knapp 3 %“), `ordnung` (3 → „dritten“), `ordnom` (3 → „dritte“, nach „der“);
+Mengen mit ausgeschriebener Eins `stueck:ein:mehr[:eins]` (1 → „eine Warnung“, „einem Wechsel“; 3 → „3 Warnungen“),
+Dativ Mehrzahl `datpl` („mit {kunden\|datpl}“ → „mit Vereinen“, „bei jungen Familien“).
 
 **Zeitreihen** (Abschnitt 13): `daten.reihen = { name: [Werte, älteste zuerst] }` (oder `def.reihen(g, daten)` im Zweck,
 von `offRender` aufgerufen) ergibt `{fakten.name.hochTage}`, `{fakten.name.serie}` usw. – nutzbar in Bedingungen
@@ -1073,6 +1075,14 @@ Artikel im falschen Fall nach Präpositionen mit Dativ („mit die“, „von da
 endet“), und doppelte Artikel ohne Komma (nach Komma ist „die die“ ein Relativsatz und erlaubt). Das Prüfwerkzeug zählt
 die Treffer je Zweck und zeigt Beispiele.
 
+**Lesefehler** (`lesefehler(text)` in check.js, Lektorat der Gebiete A und D): Texte, die formal gültig sind, aber
+beim Lesen stolpern lassen. Geprüft werden Schrägstrich-Formen („Chef/in“), Bindestrich als Minus („-0,20 €“), „±0 Mio.“,
+Eins mit Mehrzahl („1 Warnungen“, „sind 1 Spieler“, „1 Spieler sind“), „0 Fehlerarten“ statt „keine“, Dativ Mehrzahl ohne
+-n („mit 3 Vereine“), „zu der/zu dem“ statt „zur/zum“, schiefe Fügungen („betrug bei“, „kostet … zu Buche“, „lag … aus“),
+eine Wortfolge ab sechs Wörtern doppelt im selben Text (`wortfolgeDoppelt`) und zwei Gedankenstriche im selben Satzteil
+(`strichDoppelt`; ein Einschub „und – … –“ ist erlaubt). Die Gebiets-Tests A und D verlangen null Treffer in je 40
+Beispielen pro Zweck; Textprüfung und andere Gebiete bleiben unberührt.
+
 ### Zahlen erzählen
 
 | Hilfe (de.js) | Beispiel |
@@ -1081,6 +1091,7 @@ die Treffer je Zweck und zeigt Beispiele.
 | `faktorWort(r, 'so hoch')` / `{r\|faktor:so hoch}` | 2,1 → „gut doppelt so hoch“, 0,5 → „etwa halb so hoch“, 1,33 → „etwa ein Drittel mehr“, 0,33 → „nur etwa ein Drittel so hoch“ |
 | `ungefaehr(x, '%')` / `{x\|rund:%}` | 2,87 → „knapp 3 %“, 3,02 → „rund 3 %“, 1.234 → „gut 1.200“ |
 | `ordnung(n)` / `{n\|ordnung}` | 3 → „dritten“ („zum dritten Mal in Folge“), 15 → „15.“ |
+| `{n\|ordnom}` | 3 → „dritte“ („Es ist der dritte Verlusttag in Folge“) |
 | `reihenFakten(reihe, aktuell?, {periode})` | `{n, hochTage, tiefTage, rekordTage, allzeitHoch, allzeitTief, serie, abstandRekord, vergleichVorperiode, bestSeit, schlechtSeit}` |
 | `rang(wert, werte)` | `{rang, von}` (1 = größter) |
 

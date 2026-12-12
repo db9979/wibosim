@@ -2,10 +2,12 @@
 // Arten: meilenstein, abwerbung, boersengang, verantwortung, presse, zukauf, tarif, ausland, tochter. Kein Kursausblick,
 // keine Bewertung der Aktie; Zahlen nur aus den Daten.
 import { firmaN, branche, sektorName } from './branchen.js';
-import { dice, firmName, personName, mio, SEKTOREN } from './beispiele.js';
+import { dice, firmName, firmaMitBranche, personName, mio, SEKTOREN } from './beispiele.js';
 import { ADVICE } from './gemeinsam.js';
 import { mitKontext } from '../../kontext.js';   // Kontext kx: laufende Fäden, Rückbezüge, Regionalzeitungen
 
+/** „zu“ mit Dativ der Firma, zusammengezogen: „zur Kiesel AG“, „zum Kontor Nord“ */
+const zuDat = (n) => { const t = String(n?.dat ?? n ?? ''); return /^der /.test(t) ? `zur ${t.slice(4)}` : /^dem /.test(t) ? `zum ${t.slice(4)}` : `zu ${t}`; };
 const facts = (d) => JSON.stringify(d);
 /** Meilensteine (firmrules MILESTONES, nach Bezeichnung) → eigener Satz statt des Standardtexts */
 const MS = { 'Erstes Produkt': 'produkt', 'Erste Dividende': 'dividende', 'Erster Staatsauftrag': 'staat', 'Börsengang': 'boerse', 'Börsenwert über 100 Mio. €': 'wert', 'Vier Quartale Gewinnsteigerung': 'serie', 'Starke Marke': 'marke', 'Krisenfest': 'krise', 'Drei Produkte am Markt': 'portfolio', 'Volle Führungsmannschaft': 'team', 'Erster Firmenkauf': 'zukauf' };
@@ -24,7 +26,9 @@ export const ZEITUNG = {
       const txt = (x) => String(x ?? '').trim().replace(/\s+/g, ' ');
       const t = txt(d.text);
       return { k: ARTEN.includes(d.kind) ? d.kind : 'sonst', f: firmaN(d.firma), sektor: sektorName(d.branche), kunden: h.pick(b.kunden, 'kunden'), ort: h.pick(b.ort, 'ort'), stolz: h.pick(b.stolz, 'stolz'),
-        meldung: t ? (/[.!?]$/.test(t) ? t : `${t}.`) : '', hatText: !!t, hatGruender: !!d.gruender, hatPreis: !!d.ausgabepreis, hatRating: !!d.rating, hatLuecke: !!d.luecke, hatHead: !!d.headline, hatKpreis: !!d.preis, hatFair: !!d.fairerWert, hatInteg: !!d.integration, hatTitle: !!d.title, fromN: firmaN(d.from ?? ''), toN: firmaN(d.to ?? ''), ms: MS[d.label] ?? 'sonst', tarifF: !!(d.abschluss && d.forderung), auslF: !!(d.land && d.waehrung), tochF: !!(d.tochter && d.kaeufer && d.preis), hatBeschr: !!d.beschreibung,
+        meldung: t ? (/[.!?]$/.test(t) ? t : `${t}.`) : '', hatText: !!t, hatGruender: !!d.gruender, hatPreis: !!d.ausgabepreis, hatRating: !!d.rating, hatLuecke: !!d.luecke, hatHead: !!d.headline, hatKpreis: !!d.preis, hatFair: !!d.fairerWert, hatInteg: !!d.integration, hatTitle: !!d.title, fromN: firmaN(d.from ?? ''), toN: firmaN(d.to ?? ''), toZu: zuDat(firmaN(d.to ?? '')),
+        // „nach Valdoria“, aber „auf die Südmeer-Inseln“
+        landNach: /Inseln$/.test(d.land ?? '') ? `auf die ${d.land}` : `nach ${d.land ?? ''}`, landIn: /Inseln$/.test(d.land ?? '') ? `auf den ${d.land}` : `in ${d.land ?? ''}`, ms: MS[d.label] ?? 'sonst', tarifF: !!(d.abschluss && d.forderung), auslF: !!(d.land && d.waehrung), tochF: !!(d.tochter && d.kaeufer && d.preis), hatBeschr: !!d.beschreibung,
         quelle: h.pick(['aus Firmenkreisen', 'nach Angaben der Firma', 'laut Mitteilung', 'wie die Firma bestätigte'], 'quelle') };
     },
     rules: {
@@ -34,8 +38,8 @@ export const ZEITUNG = {
         { if: 'kx.faden | kx.bezug | kx.lokal.zeitung', t: '<a_{k}> [?kx.faden:<kx_faden>][?kx.bezug & !kx.faden:<kx_bezug>][?kx.lokal.zeitung & !kx.faden & !kx.bezug:<kx_zeitung_firma>]' },
       ],
       // Fall nach der Präposition: „von/zu“ verlangen den Dativ, „auf/über“ den Akkusativ
-      kx_zeitung_firma: ['{kx.lokal.zeitung.nom|cap} [kommentiert|schreibt|meint] [zur Nachricht von {f|dat}|mit Blick auf {f|akk}|über {f|akk}]: „<kx_schlagzeile>“.', '{kx.lokal.zeitung.im|cap} [steht zu {f|dat}|liest man über {f|akk}]: „<kx_schlagzeile>“.'],
-      neutral: ['[Die Redaktion|Die Börsenzeitung] gibt die Angaben {f|gen} ohne eigene Bewertung wieder.', 'Eine Bewertung der Aktie {f|gen} ist damit nicht verbunden[ – die Redaktion berichtet nur|].', 'Was das für das Geschäft {f|gen} bedeutet, [lässt sich noch nicht beziffern|wird sich erst zeigen|bleibt abzuwarten].', '[In der Branche {sektor}|Bei {kunden}] wird die Nachricht [aufmerksam|genau|mit Interesse] verfolgt[ – eine Bewertung der Aktie ist damit nicht verbunden|].'],
+      kx_zeitung_firma: ['{kx.lokal.zeitung.nom|cap} [kommentiert|schreibt|meint] [zur Nachricht von {f|dat}|mit Blick auf {f|akk}|über {f|akk}]: „<kx_schlagzeile>“.', '{kx.lokal.zeitung.im|cap} [steht über {f|akk}|liest man über {f|akk}]: „<kx_schlagzeile>“.'],
+      neutral: ['[Die Redaktion|Die Börsenzeitung] gibt die Angaben {f|gen} ohne eigene Bewertung wieder.', 'Eine Bewertung der Aktie {f|gen} ist damit nicht verbunden[ – die Redaktion berichtet nur|].', 'Was das für das Geschäft {f|gen} bedeutet, [lässt sich noch nicht beziffern|wird sich erst zeigen|bleibt abzuwarten].', '[In der Branche {sektor}|Bei {kunden|datpl}] wird die Nachricht [aufmerksam|genau|mit Interesse] verfolgt[ – eine Bewertung der Aktie ist damit nicht verbunden|].'],
       a_meilenstein: [
         '{f|nom} (Branche {sektor}) hat einen Meilenstein erreicht: {label}. <ms_{ms}> [Für das Firmenporträt gibt es dafür ein Abzeichen|Im Firmenporträt steht dafür jetzt ein Abzeichen][ – ein Erfolg, auf den man {ort} stolz ist|].',
         '[Meilenstein|Erfolg|Abzeichen] für {f|akk}: [„{label}“ ist erreicht|die Firma hakt „{label}“ ab]. <ms_{ms}> [In der Branche {sektor} wird so etwas aufmerksam registriert|Für die Belegschaft {ort} ein Grund zum Feiern|Das Abzeichen steht ab sofort im Firmenporträt].',
@@ -54,8 +58,8 @@ export const ZEITUNG = {
       ms_zukauf: ['[Die Firma hat ein anderes Unternehmen übernommen|Der erste Firmenkauf ist abgeschlossen|Erstmals hat {f|nom} eine andere Firma gekauft][ – Wachstum durch Zukauf|].'],
       ms_sonst: ['{meldung}'],
       a_abwerbung: [
-        '{person} wechselt als {role} von {fromN|dat} zu {toN|dat}. [Die abgebende Firma erhält eine Ablöse|Für den Wechsel fließt eine Ablöse], die Stelle dort ist wieder frei. [Solche Wechsel zeigen, wie hart die Firmen in Wiborien um Führungskräfte ringen|Der Markt für Führungskräfte in Wiborien bleibt umkämpft|Wechsel dieser Art sind in der Branche {sektor} keine Seltenheit mehr].',
-        '[Personalwechsel|Wechsel im Vorstand|Neue Aufgabe]: {person}, bisher {role} bei {fromN|dat}, [geht zu|wechselt zu] {toN|dat}. [{fromN|nom} erhält eine Ablöse und sucht nun Ersatz|Bei {fromN|dat} ist die Stelle wieder frei; eine Ablöse fließt]. <neutral>',
+        '{person} wechselt als {role} von {fromN|dat} {toZu}. [Die abgebende Firma erhält eine Ablöse|Für den Wechsel fließt eine Ablöse], die Stelle dort ist wieder frei. [Solche Wechsel zeigen, wie hart die Firmen in Wiborien um Führungskräfte ringen|Der Markt für Führungskräfte in Wiborien bleibt umkämpft|Wechsel dieser Art sind in der Branche {sektor} keine Seltenheit mehr].',
+        '[Personalwechsel|Wechsel im Vorstand|Neue Aufgabe]: {person}, bisher {role} bei {fromN|dat}, [geht|wechselt] {toZu}. [{fromN|nom} erhält eine Ablöse und sucht nun Ersatz|Bei {fromN|dat} ist die Stelle wieder frei; eine Ablöse fließt]. <neutral>',
         '{toN|nom} [holt|gewinnt|wirbt] {person} von {fromN|dat} ab: [die Führungskraft|der Neuzugang|die neue Kraft] übernimmt dort die Aufgabe als {role}. [Für {fromN|akk} bedeutet das eine Lücke im Vorstand, aber auch eine Ablöse|{fromN|nom} muss die Stelle neu besetzen und bekommt eine Ablöse][ – das Ringen um gute Leute in Wiborien geht weiter|].',
       ],
       a_boersengang: [
@@ -69,12 +73,12 @@ export const ZEITUNG = {
       ],
       a_presse: [
         '{f|nom} hat eine Pressemitteilung veröffentlicht: „{title}“. {meldung} [Die Redaktion gibt die Mitteilung {f|gen} ohne eigene Bewertung wieder|Die Angaben stammen von {f|dat} selbst|Eine eigene Bewertung der Redaktion ist damit nicht verbunden][ – Branche {sektor}|].',
-        '[In einer Mitteilung|In einer Pressemitteilung|Per Mitteilung] [meldet|verkündet|teilt] {f|nom} [mit|]: „{title}“. {meldung} <neutral>',
+        '[In einer Mitteilung|In einer Pressemitteilung|Per Mitteilung] [meldet {f|nom}|verkündet {f|nom}|teilt {f|nom} mit]: „{title}“. {meldung} <neutral>',
         '„{title}“ – [so überschreibt|unter diesem Titel veröffentlicht|mit dieser Zeile meldet sich] {f|nom} [ihre neueste Mitteilung|eine Pressemitteilung|zu Wort]. {meldung} <neutral>',
       ],
       a_zukauf: [
         '{f|nom} übernimmt {ziel}[?hatKpreis: für {preis}].[?hatFair: [Den fairen Wert von {ziel} beziffert {f|nom} auf {fairerWert}|Als fairen Wert nennt {f|nom} {fairerWert}|Der faire Wert von {ziel} lag laut Firma bei {fairerWert}][ – {kunden} dürften den Schritt genau verfolgen| – die Teams {ort} sind gespannt|].][?hatInteg: [Für die Eingliederung sind {integration} eingeplant|Die Eingliederung soll {integration} kosten|Für die Integration veranschlagt {f|nom} {integration}][ – {ziel} bleibt zunächst eigenständig| – die Teams {ort} bereiten sich vor|].] <neutral>',
-        '[Zukauf|Übernahme|Einkaufstour] in der Branche {sektor}: {f|nom} [kauft|übernimmt|schluckt] {ziel}[?hatKpreis: – Kaufpreis {preis}].[?hatInteg: [Die Eingliederung von {ziel} soll {integration} kosten|Für die Integration von {ziel} rechnet {f|nom} mit {integration}][ – ein überschaubarer Betrag|].] [Bei {kunden} dürfte man das genau beobachten|Die Belegschaft {ort} erwartet neue Kolleginnen und Kollegen|].',
+        '[Zukauf|Übernahme|Einkaufstour] in der Branche {sektor}: {f|nom} [kauft|übernimmt|schluckt] {ziel}[?hatKpreis: – Kaufpreis {preis}].[?hatInteg: [Die Eingliederung von {ziel} soll {integration} kosten|Für die Integration von {ziel} rechnet {f|nom} mit {integration}][ – ein überschaubarer Betrag|].] [Bei {kunden|datpl} dürfte man das genau beobachten|Die Belegschaft {ort} erwartet neue Kolleginnen und Kollegen|].',
       ],
       a_tarif: [
         { if: 'tarifF', t: [
@@ -85,15 +89,15 @@ export const ZEITUNG = {
       ],
       a_ausland: [
         { if: 'auslF', t: [
-          '[Auslandsgeschäft|Neuer Markt|Schritt über die Grenze|Expansion]: {f|nom} [tritt in den Markt {land} ein|geht nach {land}|wagt den Sprung nach {land}][?hatBeschr: – {beschreibung}]. [Bis das Geschäft dort voll läuft, vergehen zwei Quartale|Der Anlauf dauert zwei Quartale|Volle Wirkung erwartet die Firma nach zwei Quartalen][; der Kurs der Währung {waehrung} verschiebt den Auslandsgewinn|, und der {waehrung} entscheidet mit über den Gewinn dort| – Wechselkursschwankungen des {waehrung} inklusive].',
-          '{f|nom} aus der Branche {sektor} [expandiert nach|setzt auf|baut ein Geschäft in] {land} auf[?hatBeschr: ({beschreibung})]. [Gerechnet wird in {waehrung}|Abgerechnet wird dort in {waehrung}|Die Erlöse fallen in {waehrung} an] – [Schwankungen schlagen also auf das Ergebnis durch|der Wechselkurs spielt mit|ein Risiko, das die Firma kennt]. [Das Team {ort} bereitet den Start vor|Zwei Quartale Anlauf sind eingeplant|In der Branche {sektor} ist das ein mutiger Schritt].',
+          '[Auslandsgeschäft|Neuer Markt|Schritt über die Grenze|Expansion]: {f|nom} [tritt in den Markt {land} ein|geht {landNach}|wagt den Sprung {landNach}][?hatBeschr: – {beschreibung}]. [Bis das Geschäft dort voll läuft, vergehen zwei Quartale|Der Anlauf dauert zwei Quartale|Volle Wirkung erwartet die Firma nach zwei Quartalen][; der Kurs der Währung {waehrung} verschiebt den Auslandsgewinn|, und die Währung {waehrung} entscheidet mit über den Gewinn dort|; Schwankungen der Währung {waehrung} inklusive].',
+          '{f|nom} aus der Branche {sektor} [expandiert {landNach}|setzt auf den Markt {land}|baut ein Geschäft {landIn} auf][?hatBeschr: ({beschreibung})]. [Gerechnet wird in {waehrung}|Abgerechnet wird dort in {waehrung}|Die Erlöse fallen in {waehrung} an] – [Schwankungen schlagen also auf das Ergebnis durch|der Wechselkurs spielt mit|ein Risiko, das die Firma kennt]. [Das Team {ort} bereitet den Start vor|Zwei Quartale Anlauf sind eingeplant|In der Branche {sektor} ist das ein mutiger Schritt].',
         ] },
         { if: '!auslF', t: ['{meldung} [Damit wagt sich {f|nom} ins Ausland|Die Firma aus der Branche {sektor} wird damit international]. <neutral>'] },
       ],
       a_tochter: [
         { if: 'tochF', t: [
           '{f|nom} [verkauft die Tochter|trennt sich von der Tochter] {tochter}[ an {kaeufer}|]: [der Preis von {preis} fließt in die Firmenkasse|{kaeufer} zahlt {preis}|für {preis} wechselt die Firma den Besitzer]. [Die Firma konzentriert sich damit auf ihr Kerngeschäft|Damit wird {f|nom} schlanker|Der Verkauf war schon länger erwartet worden|Für die Belegschaft von {tochter} beginnt ein neues Kapitel].',
-          '[Verkauf einer Tochter|Abschied von einer Tochterfirma|Neuordnung bei {f|dat}]: {tochter} geht für {preis} an {kaeufer}. [In der Branche {sektor} wird der Schritt als Konzentration aufs Wesentliche gelesen|Das Geld stärkt die Kasse {f|gen}|Das Segment fällt damit aus den Konzernzahlen]; <neutral>',
+          '[Verkauf einer Tochter|Abschied von einer Tochterfirma|Neuordnung bei {f|dat}]: {tochter} geht für {preis} an {kaeufer}. [In der Branche {sektor} wird der Schritt als Konzentration aufs Wesentliche gelesen|Das Geld stärkt die Kasse {f|gen}|Das Segment fällt damit aus den Konzernzahlen]. <neutral>',
         ] },
         { if: '!tochF', t: ['{meldung} [Die Firma konzentriert sich damit auf ihr Kerngeschäft|Damit wird {f|nom} schlanker]. <neutral>'] },
       ],
@@ -102,8 +106,8 @@ export const ZEITUNG = {
     beispiel: mitKontext('firmzeitung', (i) => {
       const d = dice(i, 'zeit');
       const kind = d.one(ARTEN);
-      const firma = firmName(d);
-      const base = { kind, firma, branche: d.one(SEKTOREN), gruender: personName(d) };
+      const { firma, branche } = firmaMitBranche(d);
+      const base = { kind, firma, branche, gruender: personName(d) };
       const ms = d.one([['Erstes Produkt', 'Das erste eigene Produkt ist am Markt.'], ['Erste Dividende', 'Die Firma hat zum ersten Mal Gewinn ausgeschüttet.'], ['Erster Staatsauftrag', 'Das Beschaffungsamt Wiborien hat der Firma einen Auftrag erteilt.'], ['Starke Marke', 'Der Markenwert liegt über 70.'], ['Krisenfest', 'Drei Krisen gemeistert, keine Frist verpasst.'], ['Volle Führungsmannschaft', 'Technik, Finanzen und Vertrieb sind besetzt.']]);
       if (kind === 'meilenstein') return { ...base, label: ms[0], text: ms[1] };
       if (kind === 'abwerbung') return { ...base, person: personName(d), role: d.one(['Technikvorstand', 'Finanzvorstand', 'Vertriebsvorstand']), from: firma, to: firmName(d) };

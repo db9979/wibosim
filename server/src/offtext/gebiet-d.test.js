@@ -7,6 +7,8 @@ import { checkPurpose, ZIEL } from '../../scripts/offtext-check.mjs';
 import { strukturOk, strukturZiel, strukturText } from './struktur.js';
 import { collectFacts, summaryTemplate, draftTemplate } from '../opsdesk.js';
 import { pressScan, CHECK_FLAGS, checkFlagText } from '../firmai.js';
+import { lesefehler } from './check.js';
+import { FB_SEKTOR, firmaMitBranche, dice } from './corpus/d-firma/beispiele.js';
 
 const T0 = Date.UTC(2026, 2, 2, 7);
 const D = [...REGISTRY].filter(([, r]) => r.area.gebiet === 'D').map(([id]) => id);
@@ -154,4 +156,45 @@ test('Leitstand: Tageszusammenfassung ohne Modell – Kennzahlen, Gewichtung, Ab
   const d = draftTemplate('markt', 'Morgen ist Feiertag', calm);
   assert.match(d, /Alpha Werke.*Beta Bau.*Morgen ist Feiertag.*nur im Spiel|Alpha Werke.*Beta Bau.*nur im Spiel/s);
   assert.ok(d.includes('Morgen ist Feiertag'));
+});
+
+// ---------------------------------------------------------------- Lektorat: Lesefehler und passende Beispielfirmen
+test('Gebiet D: keine Lesefehler (Schrägstrich-Formen, Bindestrich-Minus, Eins mit Mehrzahl, doppelte Wortfolgen, zwei Gedankenstriche)', () => {
+  const ot = new OffText();
+  for (const id of D) {
+    const r = checkPurpose(id, 40, { ot, t0: T0, show: 40 });
+    for (const s of r.samples) {
+      assert.equal(lesefehler(s.text), null, `${id}: ${s.text}`);
+      if (s.title) assert.equal(lesefehler(s.title), null, `${id} (Titel): ${s.title}`);
+    }
+  }
+});
+
+test('Gebiet D: Beispielfirmen tragen einen Namen, der zur Branche passt (keine „Pharma“ als Bank)', () => {
+  const fremd = (branche) => Object.entries(FB_SEKTOR).filter(([k]) => k !== branche).flatMap(([, v]) => v).filter((w) => !(FB_SEKTOR[branche] ?? []).includes(w));
+  for (let i = 0; i < 300; i++) {
+    const { firma, branche } = firmaMitBranche(dice(i, 'name'));
+    const wort = firma.split(' ')[1];
+    assert.ok(!fremd(branche).includes(wort), `${firma} als ${branche}`);
+  }
+  // Beispiele aller Zwecke: Firma mit Branche → Namenswort aus dieser Branche oder neutral
+  for (const id of D) {
+    for (let i = 0; i < 20; i++) {
+      const b = def(id).beispiel(i);
+      if (!b?.firma || !b?.branche || !FB_SEKTOR[b.branche]) continue;
+      assert.ok(!fremd(b.branche).includes(String(b.firma).split(' ')[1]), `${id}: ${b.firma} als ${b.branche}`);
+    }
+  }
+});
+
+test('Gebiet D: Leitstand zählt mit ausgeschriebener Eins und ohne „0 Fehlerarten“', () => {
+  const ot = new OffText();
+  const b = { ...def('opsSummary').beispiel(3), warn: ['bots'], alarm: [] };
+  b.bots = { suspects: [{ name: 'HändlerOst', score: 80 }], suspectCount: 1, notable: 0 };
+  b.errors = { client24: 0, http5xx: 4 };
+  b.players = { ...b.players, online: 1 };
+  for (let i = 0; i < 20; i++) {
+    const t = ot.render('opsSummary', b, { day: i, now: T0 }).text;
+    assert.doesNotMatch(t, /\b1 Warnungen|\b0 Fehlerarten|\b1 Spieler (?:sind|waren)|\b1 weitere/, t);
+  }
 });
