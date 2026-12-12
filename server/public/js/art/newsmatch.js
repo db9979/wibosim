@@ -118,7 +118,7 @@ const TOPICS = [
   { k: 'strom', fam: 'strom', desc: 'Strom', terms: 'strom:3 strompreis:3 stromnetz:3 netzentgelt:3 energiewende:2 stadtwerk:3 versorger:2 blackout:3 stromausfall:3 netzbetreiber:3 hochspannung:3 umspannwerk:3 netzausbau:2 energiepreise:2 energieversorger:3 =energie:2 netzagentur:3 kohle:2 kohlekraft:3 =atom:2 atomkraft:3 kernkraft:3 =akw:3 kraftwerk:3 kühltürm:3',
     ids: /^energie-/, src: /Netzagentur|Energie/i, sec: ['utilities'], motifs: ['energie:netz', 'energie:umspannwerk', 'energie:kraftwerk'], bgs: ['huegel', 'felder', 'industrie'], cue: ['arrow'] },
   { k: 'erneuerbar', fam: 'erneuerbar', desc: 'Erneuerbare Energie', terms: '^wind:3 windkraft:3 windpark:3 windrad:3 windräder:3 solar:3 photovoltaik:3 erneuerbar:3 ökostrom:3 wasserkraft:3 wasserstoff:3 offshore:2 grüner_strom:3 grünstrom:3 elektrolyse:3 batteriespeicher:2',
-    motifs: ['energie:windpark', 'energie:solar', 'energie:staudamm', 'firmen:energiesitz'], bgs: ['kueste', 'huegel', 'felder', 'duenen'], cue: [] },
+    motifs: ['energie:windpark', 'energie:solar', 'energie:dachsolar', 'energie:staudamm', 'firmen:energiesitz'], bgs: ['kueste', 'huegel', 'felder', 'duenen'], cue: [] },
   // ---- Wetter und Klima
   { k: 'sturm', fam: 'sturm', desc: 'Unwetter', terms: 'sturm:3 orkan:3 böen:3 unwetter:3 gewitter:3 tornado:3 hagel:3 sturmtief:3 blitz:2 wirbelsturm:3 hurrikan:3 taifun:3 zyklon:3',
     motifs: ['wetter:windhose', 'krise:unwetterfront', 'wetter:gewitter'], tods: ['storm', 'rain', 'overcast'], cue: [] },

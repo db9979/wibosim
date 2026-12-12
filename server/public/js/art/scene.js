@@ -261,7 +261,7 @@ export function renderScene(p, o = {}) {
   const W = Math.round(p.w / k), H = Math.round(p.h / k), T = { ...TODS[p.tod], k: p.tod }, F = FRAMES[p.framing];
   const r = rng(`${p.key}|draw`);
   const pal = PALETTES[p.pal];
-  const c = { r, W, H, T, defs: [], k: 0, mood: p.mood, bg: p.bg, cat: p.cat, sector: p.sector, cue: p.cue ?? null };
+  const c = { r, W, H, T, defs: [], k: 0, mood: p.mood, bg: p.bg, cat: p.cat, sector: p.sector, cue: p.cue ?? null, lite: o.lite ?? 0 };
   c.hz = Math.round(H * (F.hz + r.range(-0.04, 0.04)));
   c.lx = r.sign();
   c.wind = r.range(-1, 1);
@@ -274,9 +274,11 @@ export function renderScene(p, o = {}) {
   const mx = W * (m.center ? r.range(0.42, 0.58) : r.pick([0.32, 0.5, 0.66]) + r.range(-0.05, 0.05));
   const my = c.hz + (H - c.hz) * (m.base ?? r.range(0.62, 0.82));
   const ms = H * 0.5 * F.s * r.range(0.9, 1.1);
+  // Stromausfall (Motive mit dark): Stadt ohne Licht
+  c.blackout = !!m.dark?.(p);
   const sky = skyLayer(c);
   // Stadt in der Ferne (Luftperspektive) hinter Straßen, Kais und Werkshöfen
-  const far = !m.room && GROUND[p.bg] && GROUND[p.bg] !== 'path' && GROUND[p.bg] !== 'sand' && p.bg !== 'skyline' && p.bg !== 'bankenviertel' ? cityFar(c) : '';
+  const far = !m.room && GROUND[p.bg] && GROUND[p.bg] !== 'path' && GROUND[p.bg] !== 'sand' && !['skyline', 'bankenviertel', 'altstadt', 'kanal'].includes(p.bg) ? cityFar(c) : '';
   c.street = !m.room && m.ground !== false && ['street', 'yard', 'quay'].includes(GROUND[p.bg]);
   const bg = background(c, p.bg);
   bg.svg = far + bg.svg;
@@ -295,7 +297,7 @@ export function renderScene(p, o = {}) {
   // weicher Schlagschatten unter dem Hauptmotiv; auf nassem Boden (Regen, nachts in der Stadt) eine Spiegelung
   if (!m.room) {
     const wet = c.T.wx === 'rain' || c.T.wx === 'storm' || (c.T.night && URBAN.has(c.bg) && r.chance(0.5));
-    if (wet && my < H - 4) {
+    if (wet && my < H - 4 && m.reflect !== false) {
       const id = `§${(c.k++).toString(36)}`, cl = `§${(c.k++).toString(36)}`;
       c.defs.push(`<clipPath id="${cl}"><rect x="0" y="${n(my)}" width="${W}" height="${n(H - my)}"/></clipPath>`);
       // Schrift und Logos nicht spiegeln: sie liegen über der gespiegelten Gruppe
@@ -346,6 +348,9 @@ export function renderScene(p, o = {}) {
   grad += rect(0, 0, W, H, grain(c), op(T.night ? 0.5 : 0.7));
   const label = o.label === false ? ' aria-hidden="true" focusable="false"' : ` role="img" aria-label="${(o.label ?? sceneLabel(p)).replace(/"/g, '&quot;')}"`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice"${label}><defs>${c.defs.join('')}</defs>${sky}${bg.svg}${floor}${mid}${inner}${motif}${ppl}${mark}${fg}${wx}${grad}${top}</svg>`;
+  // Größenbudget: wird ein Bild mit Stadt im Hintergrund zu groß, zeichnet die Stadt sparsamer (eigener Zufallszweig,
+  // der Rest des Bildes bleibt gleich)
+  if (svg.length > (W > 320 ? 61_000 : 34_000) && c.cityN && c.lite < 2) return renderScene(p, { ...o, lite: c.lite + 1 });
   return o.idp === '§' ? svg : svg.replaceAll('§', o.idp ?? `w${p.pal.toString(36)}${(r() * 1e8 | 0).toString(36)}`);
 }
 

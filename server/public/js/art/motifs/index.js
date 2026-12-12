@@ -35,8 +35,10 @@ const ONLY = {
   'wetter:gewitter': ['felder', 'huegel', 'fluss', 'moor', 'seewald', 'berge', 'weinberge', 'kueste', 'duenen', 'vorstadt', 'steinbruch'], 'wetter:duerre': ['felder', 'huegel', 'steinbruch', 'duenen', 'moor', 'weinberge', 'berge', 'fluss', 'kueste', 'vorstadt'],
   'wetter:schneesturm': ['vorstadt', 'felder', 'huegel', 'berge', 'seewald', 'altstadt', 'fluss', 'industrie', 'moor', 'weinberge'],
   'wetter:wetterstation': ['felder', 'huegel', 'berge', 'kueste', 'moor', 'seewald', 'duenen', 'fluss', 'weinberge', 'steinbruch'],
+  'energie:dachsolar': ['vorstadt', 'huegel', 'felder', 'fluss', 'altstadt'], 'energie:solar': ['felder', 'huegel', 'moor', 'duenen', 'fluss', 'weinberge', 'steinbruch', 'kueste', 'vorstadt', 'industrie'],
+  'energie:umspannwerk': ['felder', 'huegel', 'industrie', 'vorstadt', 'fluss', 'moor'], 'energie:netz': ['felder', 'huegel', 'industrie', 'vorstadt', 'fluss', 'moor', 'berge', 'weinberge', 'seewald', 'steinbruch'],
   'energie:oelpumpe': ['felder', 'duenen', 'moor', 'steinbruch', 'kueste', 'huegel'],
 };
-const NO_GROUND = ['handel:kran', 'handel:hafen', 'handel:lkw', 'handel:gueterzug', 'handel:frachtflug', 'generic:leuchtturm', 'generic:stadtbruecke', 'energie:staudamm', 'energie:solar', 'krise:reede', 'krise:leerhafen', 'wetter:hochwasser', 'wetter:schneesturm', 'verkehr:autobahn', 'verkehr:viadukt', 'verkehr:bruecke', 'verkehr:flughafen', 'verkehr:tram', 'verkehr:bahnhof', 'agrar:weizen', 'agrar:weinlese', 'agrar:bewaesserung'];
+const NO_GROUND = ['handel:kran', 'handel:hafen', 'handel:lkw', 'handel:gueterzug', 'handel:frachtflug', 'generic:leuchtturm', 'generic:stadtbruecke', 'energie:staudamm', 'energie:solar', 'energie:umspannwerk', 'krise:reede', 'krise:leerhafen', 'wetter:hochwasser', 'wetter:schneesturm', 'verkehr:autobahn', 'verkehr:viadukt', 'verkehr:bruecke', 'verkehr:flughafen', 'verkehr:tram', 'verkehr:bahnhof', 'agrar:weizen', 'agrar:weinlese', 'agrar:bewaesserung'];
 for (const [ref, bgs] of Object.entries(ONLY)) { const [c, k] = ref.split(':'), m = MOTIFS[c]?.find((x) => x.k === k); if (m) m.only = bgs; }
 for (const ref of NO_GROUND) { const [c, k] = ref.split(':'), m = MOTIFS[c]?.find((x) => x.k === k); if (m) m.ground = false; }
