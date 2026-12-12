@@ -5,7 +5,7 @@ export const n = (v) => Math.round(v * 10) / 10;
 /** Punktliste [x, y, x, y, …] als Pfad-Koordinaten */
 export const pts = (a) => { let s = ''; for (let i = 0; i < a.length; i++) s += (i ? ' ' : '') + n(a[i]); return s; };
 export const poly = (a, fill, x = '') => `<path d="M${pts(a)}z" fill="${fill}"${x}/>`;
-export const path = (d, fill, x = '') => `<path d="${d}" fill="${fill}"${x}/>`;
+export const path = (d, fill, x = '') => (d ? `<path d="${d}" fill="${fill}"${x}/>` : '');
 export const rect = (x, y, w, h, fill, ex = '') => `<rect x="${n(x)}" y="${n(y)}" width="${n(Math.max(0, w))}" height="${n(Math.max(0, h))}" fill="${fill}"${ex}/>`;
 export const rrect = (x, y, w, h, r, fill, ex = '') => `<rect x="${n(x)}" y="${n(y)}" width="${n(Math.max(0, w))}" height="${n(Math.max(0, h))}" rx="${n(r)}" fill="${fill}"${ex}/>`;
 export const circ = (x, y, r, fill, ex = '') => `<circle cx="${n(x)}" cy="${n(y)}" r="${n(Math.max(0, r))}" fill="${fill}"${ex}/>`;

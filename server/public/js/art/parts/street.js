@@ -5,6 +5,7 @@ import { n, rect, circ, ell, poly, path, op, box, lin, pattern, once } from '../
 import { mix, darken, lighten, desat } from '../color.js';
 import { glow, cone, softShadow, folds } from './light.js';
 import { car } from './vehicles.js';
+import { cityscape } from './city.js';
 
 /** Art des Bodens je Hintergrund */
 export const GROUND = {
@@ -204,25 +205,12 @@ export function frame(c, m, mx, ms) {
   return path(d, col);
 }
 
-/** ferne Stadtsilhouette in Luftperspektive (hinter dem Hintergrund), nachts mit verstreuten Lichtern */
+/** Stadt in der Ferne hinter Straßen, Kais und Werkshöfen: Stil nach Stadtteil (Altstadt mit Kirchtürmen, Hafen
+ * mit Lagerhäusern und Kränen, Seepromenade mit Hotels und Fernsehturm), hinten im Dunst, nachts mit Lichtern */
+const FAR = { altstadt: ['alt', 2], hafen: ['hafen', 2], werft: ['hafen', 1], kanal: ['hafen', 1], industrie: ['hafen', 1], promenade: ['see', 3], bucht: ['see', 3], vorstadt: ['skyline', 1] };
 export function cityFar(c) {
-  const P = c.P, W = c.W, yb = c.hz + 0.5, col = mix(mix(P.far, P.horizon, 0.5), P.skyB, 0.45);
-  let d = '', x = -c.r() * 8;
-  const hmax = c.H * c.r.range(0.07, 0.14);
-  while (x < W) {
-    const w = c.r.range(5, 14), h = hmax * c.r.range(0.25, 1) * (0.7 + 0.3 * Math.sin(x / W * 5 + c.r() * 0.5));
-    d += box(x, yb - h, w, h);
-    if (c.r.chance(0.12)) d += box(x + w * 0.45, yb - h - h * 0.3, 0.8, h * 0.3);
-    x += w + c.r.range(-1, 2);
-  }
-  let s;
-  if (c.T.night) {
-    // Umriss nur einmal ablegen, Fläche und Fensterraster greifen per <use> darauf zu
-    const id = `§${(c.k++).toString(36)}`;
-    c.defs.push(`<path id="${id}" d="${d}"/>`);
-    s = `<use href="#${id}" fill="${col}"/><use href="#${id}" fill="${once(c, 'cf', () => pattern(c, 5, 4, `<path d="M1 1h1v1H1z" fill="${P.lamp}" fill-opacity=".5"/>`))}" opacity=".7"/>`;
-  } else s = path(d, col);
-  return s + rect(0, yb - hmax, W, hmax, lin(c, [[0, P.horizon, 0], [1, P.horizon, 0.35]]));
+  const [style, k] = FAR[c.bg] ?? ['skyline', 1];
+  return cityscape(c, style, { layers: k > 1 ? ['far', 'mid'] : ['far'], hs: k > 2 ? 0.8 : k > 1 ? 0.62 : 0.9, wk: 0.8, tv: style === 'see' ? 'mid' : style === 'skyline' && c.r.chance(0.4) ? 'far' : false });
 }
 
 /** Nebel in Staffeln: Schleier, Silhouettenreihe (Bäume oder Häuser), Schleier, nähere Reihe – Tiefe trotz Nebel */

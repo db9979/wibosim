@@ -5,6 +5,7 @@ import { shadeV } from './light.js';
 import { mix, darken, lighten } from '../color.js';
 import { tower, house, hall, chimney, tank, dome, columns, wall } from './build.js';
 import { forest, tree, pylon, turbine, fence } from './props.js';
+import { cityscape } from './city.js';
 
 /** Hügelkamm als Fläche von links nach rechts, Höhe um y mit Amplitude amp */
 export function ridge(c, y, amp, col, { step = 24, sharp = false, base } = {}) {
@@ -101,17 +102,13 @@ const L = {
     return { svg: ridge(c, c.hz - 10, 14, P.far) + ridge(c, c.hz - 2, 10, mix(P.mid, P.ground, 0.4)) + forest(c, c.r() * c.W * 0.5, c.W * c.r.range(0.6, 1), c.hz + 1, 10, darken(P.mid, 0.15)) + ground(c, P.ground, 'dots'), label: 'im Hügelland bei Fichtau' };
   },
   skyline(c) {
-    const P = c.P;
-    // ferne Reihe in Luftperspektive (Dunst nach oben), dann die nähere, dunklere Reihe
-    let s = skyline(c, c.hz, c.H * 0.08, c.H * 0.2, mix(P.far, P.mid, 0.22)) + rect(0, c.hz - c.H * 0.2, c.W, c.H * 0.2, lin(c, [[0, P.skyB, 0.35], [1, P.horizon, 0.05]]));
-    const tx = c.r.range(0.1, 0.9) * c.W, th = c.H * c.r.range(0.3, 0.42);
-    s += rect(tx - 1.5, c.hz - th, 3, th, P.far) + ell(tx, c.hz - th * 0.75, 6, 4, P.far) + rect(tx - 0.5, c.hz - th * 1.15, 1, th * 0.15, P.far);
-    s += skyline(c, c.hz + 2, c.H * 0.04, c.H * 0.12, P.mid, { wide: 1.3 });
+    // Innenstadt von Wiborg in drei Tiefenebenen, Fernsehturm als Wahrzeichen
+    const P = c.P, s = cityscape(c, 'skyline', { hs: 0.85, tv: c.r.chance(0.55) ? 'mid' : 'near' });
     return { svg: s + ground(c, mix(P.ground, P.lt, 0.35), 'tiles'), label: 'vor der Skyline von Wiborg' };
   },
   hafen(c) {
     const P = c.P, q = c.hz + (c.H - c.hz) * c.r.range(0.3, 0.45);
-    let s = ridge(c, c.hz - 3, 4, P.far, { base: c.hz + 1 }) + skyline(c, c.hz, 4, 12, P.far, { wide: 2 });
+    let s = '';
     for (let i = 0, k = c.r.int(2, 4); i < k; i++) {
       const x = c.W * (0.1 + (i / k) * 0.8 + c.r.range(-0.04, 0.04)), h = c.H * c.r.range(0.18, 0.28);
       s += path(`M${n(x - h * 0.2)} ${n(c.hz)}l${n(h * 0.1)} ${n(-h * 0.7)}l${n(h * 0.1)} ${n(h * 0.7)}M${n(x - h * 0.25)} ${n(c.hz - h * 0.7)}h${n(h * 0.9)}M${n(x - h * 0.1)} ${n(c.hz - h * 0.7)}l${n(-h * 0.05)} ${n(-h * 0.2)}l${n(h * 0.6)} ${n(h * 0.2)}`, 'none', ` stroke="${c.r.pick([P.a1, P.mid, P.a2])}" stroke-width="1.6"`);
@@ -173,22 +170,8 @@ const L = {
     return { svg: s + ground(c, P.ground, undefined, ly), label: 'am Fichtensee' };
   },
   altstadt(c) {
-    const P = c.P;
-    let s = ridge(c, c.hz - 6, 4, P.far, { base: c.hz + 1 });
-    const sx = c.r.range(0.15, 0.85) * c.W;
-    s += rect(sx - 5, c.hz - c.H * 0.3, 10, c.H * 0.3, P.far) + poly([sx - 6, c.hz - c.H * 0.3, sx, c.hz - c.H * 0.45, sx + 6, c.hz - c.H * 0.3], darken(P.far, 0.1));
-    let x = -5;
-    // Giebelhäuser in leicht verschiedenen Farben, mit Fensterpunkten (nachts teils erleuchtet) und Schattenseite
-    const wp = once(c, 'aw', () => pattern(c, 4, 5, `<path d="M1 1.2h1.2v1.8H1z" fill="${c.T.night ? P.lamp : darken(P.mid, 0.3)}" fill-opacity="${c.T.night ? 0.8 : 0.55}"/>`, { y: c.hz }));
-    let wd = '', sd = '';
-    while (x < c.W) {
-      const w = c.r.range(10, 18), h = c.r.range(9, 16), col = mix(P.mid, wall(c, c.r.int(0, 7)), 0.3);
-      s += rect(x, c.hz - h, w, h, col) + poly([x - 1, c.hz - h, x + w / 2, c.hz - h - w * 0.55, x + w + 1, c.hz - h], darken(mix(P.mid, P.a1, 0.25), 0.12));
-      if (c.r.chance(0.4)) s += rect(x + w * 0.65, c.hz - h - w * 0.45, 1.6, w * 0.3, darken(col, 0.3));
-      wd += box(x + 1, c.hz - h + 2, w - 2, h - 3); sd += box(c.lx < 0 ? x + w * 0.75 : x, c.hz - h, w * 0.25, h);
-      x += w + 1;
-    }
-    s += path(wd, wp) + path(sd, '#000000', op(0.1));
+    // Altstadt von Fichtau: Kirchtürme und Kuppeln im Dunst, vorn Giebelhäuser und Bürgerhäuser mit Mansarddach
+    const P = c.P, s = cityscape(c, 'alt', { hs: 1.15, tv: false });
     return { svg: s + ground(c, mix(P.ground, P.lt, 0.4), 'tiles'), label: 'in der Altstadt von Fichtau' };
   },
   vorstadt(c) {
@@ -237,17 +220,8 @@ const L = {
     return { svg: s + ground(c, mix(P.ground, P.lt, 0.2), 'tiles', sea), label: 'an der Bucht mit der Wiborbrücke' };
   },
   bankenviertel(c) {
-    const P = c.P;
-    let s = '', sd = '', rd = '', bd = '';
-    let x = -c.r() * 10;
-    while (x < c.W) {
-      const w = c.r.range(16, 30), h = c.H * c.r.range(0.18, 0.45);
-      s += rect(x, c.hz - h, w, h, P.far) + windowsFar(c, x, c.hz - h, w, h);
-      sd += box(c.lx < 0 ? x + w * 0.7 : x, c.hz - h, w * 0.3, h); rd += box(c.lx < 0 ? x : x + w - 0.7, c.hz - h, 0.7, h); bd += box(x, c.hz - h, w, h);
-      if (c.r.chance(0.3)) s += poly([x, c.hz - h, x + w, c.hz - h - w * 0.4, x + w, c.hz - h], P.far);
-      x += w + c.r.range(2, 8);
-    }
-    s += path(sd, '#000000', op(0.08)) + path(rd, c.P.hl, op(0.35)) + path(bd, shadeV(c));
+    // Glastürme mit Stufen und Spiegelungen vorn, Bürotürme dahinter, ferne Türme im Dunst
+    const P = c.P, s = cityscape(c, 'banken', { hs: 1, tv: c.r.chance(0.45) ? 'far' : false });
     return { svg: s + ground(c, mix(P.mid, P.lt, 0.45), 'tiles'), label: 'im Bankenviertel von Wiborg' };
   },
   werft(c) {
@@ -268,10 +242,9 @@ const L = {
     return { svg: s + ground(c, mix(P.ground, '#bfb39b', 0.5), 'dots'), label: 'am Steinbruch bei Silberau' };
   },
   kanal(c) {
-    const P = c.P, brick = mix('#a65a45', P.far, 0.45);
-    let s = '', x = -c.r() * 10;
-    while (x < c.W) { const w = c.r.range(18, 30), h = c.H * c.r.range(0.12, 0.2); s += rect(x, c.hz - h, w, h, brick) + poly([x, c.hz - h, x + w / 2, c.hz - h - w * 0.4, x + w, c.hz - h], darken(brick, 0.15)) + windowsFar(c, x, c.hz - h, w, h); x += w + 1; }
-    const q = c.hz + (c.H - c.hz) * c.r.range(0.25, 0.4);
+    // Speicherstadt: Lagerhäuser aus Klinker mit Giebeln und Sägezahndächern, dahinter Kräne und die Stadt
+    const P = c.P, q = c.hz + (c.H - c.hz) * c.r.range(0.25, 0.4);
+    let s = cityscape(c, 'hafen', { hs: 1.15, tv: false });
     s += water(c, c.hz, q, { lines: 6 }) + rect(0, q - 2, c.W, 2.5, darken(P.mid, 0.25));
     return { svg: s + ground(c, mix(P.lt, P.mid, 0.4), 'tiles', q), label: 'am Speicherkanal von Stahlhafen' };
   },

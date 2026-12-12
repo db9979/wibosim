@@ -15,10 +15,13 @@ Wiborien: erfundene Orte, Institutionen und Fahnen, keine echten Firmen, Persone
 | `palette.js` | 48 Paletten, `palette(seed)` |
 | `parts/` | Teile-Bibliotheken: `sky` (Himmel, Sonne, Mond, Sterne, 4 Wolkenformen, Vögel, Regenbogen, Polarlicht), `land` (Hügelketten, Wasser, Böden, Silhouetten, 20 Hintergründe), `build` (Türme mit 7 Dachformen, Häuser, Hallen, Fenstermuster, Kuppeln, Tanks, Silos, Fahnen), `props` (Bäume in 6 Arten, Laternen, Bänke, Zäune, Strommasten, Windräder, Kioske, Bojen …), `vehicles` (Auto, Lkw, Bus, Tram, 3 Zugarten, Frachter, Fähre, Segelboot, Schlepper, Flugzeug, Traktor, Stapler, Bagger, Container), `people` (Silhouetten in 10 Haltungen, Menschenmengen), `weather` (Regen, Schnee, Nebelbänke, Blitz, Wind) |
 | `parts/light.js` | Licht und Schatten: gemeinsam genutzte Verläufe (Fassadenlicht, Rundung, Glasspiegelung, weicher Schatten, Lichthof), Kantenlicht, Schlagschatten, Lichtkegel, Bildschirmfläche mit Lichtschein und Glanz |
-| `parts/street.js` | Boden für Außenszenen nach Hintergrund (`GROUND`): Gehweg mit Fugen in Fluchtperspektive, Fahrbahn mit Bordstein, Mittellinie, Zebrastreifen und fahrenden Autos; Werkshof mit Schienen; Kai mit Pollern und Kranschienen; Feldweg mit Spurrillen und Zaunpfählen; Dünen mit Bohlenweg. Dazu `cityFar` (ferne Stadtsilhouette in Luftperspektive, nachts mit Fensterraster), `fogDepth` (Nebel in Staffeln mit Silhouettenreihen), `frame` (angeschnittene Laterne mit Stadtfahne oder Baum am Bildrand) |
+| `parts/street.js` | Boden für Außenszenen nach Hintergrund (`GROUND`): Gehweg mit Fugen in Fluchtperspektive, Fahrbahn mit Bordstein, Mittellinie, Zebrastreifen und fahrenden Autos; Werkshof mit Schienen; Kai mit Pollern und Kranschienen; Feldweg mit Spurrillen und Zaunpfählen; Dünen mit Bohlenweg. Dazu `cityFar` (ferne Stadt je Hintergrund über `cityscape` aus `city.js`), `fogDepth` (Nebel in Staffeln mit Silhouettenreihen), `frame` (angeschnittene Laterne mit Stadtfahne oder Baum am Bildrand) |
+| `parts/city.js` | Stadtsilhouetten `cityscape(c, stil, o)` in bis zu drei Staffeln (fern, Mitte, nah) mit Luftperspektive; Stile `banken`, `skyline`, `alt`, `hafen`, `see` mischen Glastürme mit Rücksprüngen, Bürobauten, Bandfassaden, Altbau, Giebelhäuser, Kirchtürme, Kuppeln, Hallen, Silos, Hotels und Kräne. Ferne und mittlere Staffel sind je ein Umrisspfad, der über `<use>` mit Tages- und Nachtfenstermuster gefüllt wird; die nahe Staffel hat Seitenflächen nach `c.lx`, Glasspiegelung, Dachaufbauten, unregelmäßig erleuchtete Fenster und rote Flugwarnlichter. Dazu `tvTower` (Fernsehturm von Wiborg als Wahrzeichen) und `crane`. Eigener Zufallszweig je Stadt, bei Stromausfall (`c.blackout`) dunkel |
+| `parts/energy.js` | Energie-Kulissen: `solarPark` (Modulreihen in Fluchtperspektive mit Rahmen, Zellraster, Himmelsspiegelung und Glanzstreifen, Wartungsweg, Wechselrichterhaus, Zaun, Wiese, Schafe), `solarRoofs` (Häuser mit PV-Dächern und Speicher), `lattice` (Gittermast mit Traversen und Isolatoren), `powerLine` (Trasse mit durchhängenden Leiterseilen, bei Störung dunkle Stadt und Funken, beim Ausbau Autokran und Monteure), `substation` (Umspannwerk mit Transformatoren, Schaltfeldern, Sammelschienen, Brandwand und Zaun) |
+| `parts/civic.js` | `justitia`, `courthouse` (Gerichtsgebäude mit Seitenflügeln und Waage im Giebel), `gasStorage` (Gasbehälter mit Füllstandsanzeige, Kugelbehälter, Rohrbrücke) |
 | `parts/scenery.js` | große Außenkulissen: Containerbrücke (Portal, Ausleger mit Fachwerk, Laufkatze, nachts Lichter), Portalkran, Kaikante, Ladenfront (Schaufenster mit Ware, Markise, Schild, Licht am Abend), Tankstellendach, Pumpenbock-Silhouetten, Fackel, Konfetti |
 | `parts/stage.js` | Bühne und Büro für die häufigsten Börsenmotive: Publikum von hinten, Rednerpult, Bühnenlicht, Diagrammraster, Kerzenchart mit Durchschnitt und Volumen, Münzstapel mit Rändelung, Monitore |
-| `motifs/` | 16 Kategorien mit 142 parametrischen Hauptmotiven (je 8 in `a.js`–`d.js`, dazu 14 für häufige Nachrichtenthemen in `e.js`) |
+| `motifs/` | 16 Kategorien mit 143 parametrischen Hauptmotiven (je 8 in `a.js`–`d.js`, dazu 15 für häufige Nachrichtenthemen in `e.js`) |
 | `scene.js` | Szenen-Komponist: `planScene` (billige Auswahl), `renderScene` (Zeichnen), `scene` (beides), `sceneLabel` |
 | `newsmatch.js` | Bildbezug: Meldung → Thema → passende Motive, Hintergründe, Tageszeiten und Bildzeichen (siehe unten) |
 | `cue.js` | Bildzeichen: Logo und Kürzel der Firma, Kursabzeichen mit Pfeil, Transparent mit Losung, Porträt, Produkte |
@@ -42,10 +45,11 @@ Klinker, Beton, Naturstein, Wellblech, Rolltor; Erdgeschoss mit Läden, abends w
 nachts erleuchtete Fenster und Lichtkegel), Vordergrund aus `street.js`. Motiv-Felder steuern das Umfeld:
 `only` (erlaubte Hintergründe, z. B. Zentralbank nur in der Stadt, Förderfeld nur draußen; Liste in
 `motifs/index.js`), `ground: false` (Motiv zeichnet Wasser, Gleise oder Fahrbahn selbst), `frame: false` (kein
-Randobjekt). Spiegelungen auf nassem Boden lassen Schrift weg. Menschenmengen (`throng`) stehen in Reihen: ferne
+Randobjekt), `reflect: false` (keine Spiegelung auf nassem Boden), `dark(plan)` (Stromausfall: Stadt im Hintergrund ohne Licht). Spiegelungen auf nassem Boden lassen Schrift weg. Menschenmengen (`throng`) stehen in Reihen: ferne
 Kopfmasse, vereinfachte Figuren in Farbgruppen (Köpfe als runde Linienkappen), vorn ausgearbeitete Menschen.
 Gleiche Verläufe und Muster legt `svg.js` je Bild nur einmal ab; Fenster und Figuren außerhalb des Bildes werden
-nicht geschrieben.
+nicht geschrieben. Wird ein Bild mit Stadt zu groß (über 34 KB bei Listenformat, über 61 KB im Großformat), zeichnet
+`renderScene` es mit vereinfachter Stadt (`lite` 1: ohne nahe Staffel, `lite` 2: nur ferne Staffel) neu.
 
 ## Schnittstelle
 

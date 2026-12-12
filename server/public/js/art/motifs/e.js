@@ -4,13 +4,15 @@
 // Sie nutzen die Bildzeichen aus cue.js (Logo und Kürzel, Richtung, Porträt, Produkt), zeichnen aber auch ohne sie.
 import { n, rect, rrect, circ, ell, poly, path, line, pline, op, lin, rad, box } from '../svg.js';
 import { mix, darken, lighten } from '../color.js';
-import { tower, hall, chimney, tank, columns, flag, emblem, windows, wall } from '../parts/build.js';
+import { tower, house, hall, chimney, tank, columns, flag, emblem, windows, wall } from '../parts/build.js';
 import { tree, fence, lamp, hedge } from '../parts/props.js';
 import { crowd, person, figures } from '../parts/people.js';
 import { car } from '../parts/vehicles.js';
 import { shadow } from './a.js';
 import { screenBack, sheen, glow, folds, cone } from '../parts/light.js';
 import { jackSil, flare, canopy, confettiRain } from '../parts/scenery.js';
+import { solarRoofs } from '../parts/energy.js';
+import { courthouse, justitia } from '../parts/civic.js';
 import { audience, lectern, spot, chartGrid } from '../parts/stage.js';
 import { brand, trend, dirOf, dirCol, arrowDisc, portraitAt, product, warnSign, tape, label } from '../cue.js';
 
@@ -193,6 +195,7 @@ export const boerseX = [
 ];
 
 export const energieX = [
+  { k: 'dachsolar', label: 'Häuser mit Solaranlagen auf den Dächern', people: 1, f(c, o) { return solarRoofs(c, o, house); } },
   { k: 'oelpumpe', label: 'Ölpumpen auf dem Förderfeld', bgs: ['felder', 'duenen', 'moor', 'steinbruch'], frame: false, f(c, o) {
     const P = c.P, far = mix(mix(P.dk, P.mid, 0.4), P.haze, 0.45);
     // ferne Pumpen als Silhouetten, Fackel, Tanks mit Treppe, Rohrleitung am Boden, drei Pumpen vorn
@@ -237,15 +240,11 @@ export const politikX = [
     s += rect(o.x - o.s * 0.3, o.y - o.s * 0.65, o.s * 0.6, o.s * 0.26, mix(P.a2, P.dk, 0.4)) + person(c, o.x, o.y - o.s * 0.62, o.s * 0.42, { pose: 'stand' });
     return s;
   } },
-  { k: 'gericht', label: 'Gerichtsgebäude mit Waage im Giebel', f(c, o) {
-    const P = c.P, col = mix(P.lt, P.far, 0.25);
-    let s = shadow(c, o.x, o.y, o.s * 3) + rect(o.x - o.s * 1.4, o.y - o.s * 0.08, o.s * 2.8, o.s * 0.08, darken(col, 0.15)) + rect(o.x - o.s * 1.3, o.y - o.s * 0.16, o.s * 2.6, o.s * 0.08, darken(col, 0.08));
-    s += columns(c, o.x - o.s * 1.2, o.y - o.s * 0.16, o.s * 2.4, o.s * 0.85, { cols: 6, col });
-    // Waage im Giebel
-    const wy = o.y - o.s * 0.99, ww = o.s * 0.26, gold = mix(P.a2, '#e3b341', 0.5);
-    s += line(o.x, wy - o.s * 0.08, o.x, wy + o.s * 0.04, gold, 1.1) + line(o.x - ww / 2, wy - o.s * 0.05, o.x + ww / 2, wy - o.s * 0.05, gold, 1.1);
-    for (const sx of [-1, 1]) s += path(`M${n(o.x + sx * ww / 2 - o.s * 0.05)} ${n(wy)}a${n(o.s * 0.05)} ${n(o.s * 0.03)} 0 0 0 ${n(o.s * 0.1)} 0z`, gold) + line(o.x + sx * ww / 2, wy - o.s * 0.05, o.x + sx * ww / 2, wy, gold, 0.5);
-    s += crowd(c, o.x - o.s * 1.2, o.x + o.s * 1.2, o.y + o.s * 0.22, o.s * 0.32, c.r.int(3, 6), { rows: 1, pose: () => c.r.pick(['case', 'case', 'walk', 'camera']) });
+  { k: 'gericht', label: 'Gerichtsgebäude mit Justitia', f(c, o) {
+    // Gericht mit Säulenhalle und Waage im Giebel, Justitia auf dem Sockel davor, Menschen mit Akten auf der Treppe
+    const side = o.x < c.W / 2 ? 1 : -1;
+    let s = courthouse(c, o) + justitia(c, o.x + side * o.s * 1.75, o.y + (c.H - o.y) * 0.35, o.s * 0.62);
+    s += crowd(c, o.x - o.s * 1.1, o.x + o.s * 1.1, o.y + o.s * 0.22, o.s * 0.32, c.r.int(3, 6), { rows: 1, pose: () => c.r.pick(['case', 'case', 'walk', 'camera']) });
     return s;
   } },
   { k: 'jobboerse', label: 'Jobbörse mit Aushängen und Wartenden', people: 0, f(c, o) {
