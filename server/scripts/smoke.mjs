@@ -756,6 +756,7 @@ try {
         cheerAchievement({ id: 'return_50', icon: 'rocket', title: 'Raketenstart', desc: 'Smoketest' });
         if (!await wait(() => !document.querySelector('.fx-cheer'), 3500)) out.push('Einblendung schließt nicht von selbst (≤ 2,5 s)');
         // Zahlen: Änderung am Depotwert blitzt auf; mit „Animationen reduzieren“ nicht
+        scrollTo(0, 0);   // der Block davor scrollt zur Zeitung: Zahlen blitzen nur, wenn sie sichtbar sind
         const eq = document.getElementById('hEquity');
         const bump = async (v) => { const n = [...eq.childNodes].find((x) => x.nodeType === 3 && /\d/.test(x.data)); if (n) n.data = `${v} € `; await new Promise((res) => setTimeout(res, 60)); };
         const visible = eq && eq.getBoundingClientRect().width > 0;
