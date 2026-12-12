@@ -1,4 +1,5 @@
-// Wiborien-Fassung echter Meldungen (wibonews.js): Übertragungstabelle, Prüfung, Spiel, Persistenz, Client
+// Wiborien-Fassung echter Meldungen (wibonews.js, wibonews/*.js): Übertragungstabelle, Satzbau, Prüfung, Wiederholungen,
+// Sammelmeldungen, Spiel, Persistenz, Client
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
@@ -15,171 +16,264 @@ const { Game } = await import('./game.js');
 const W = await import('./wibonews.js');
 const { analyze } = await import('./newsanalysis.js');
 const { kiIssue, REAL, REAL_PARTIES } = await import('./kicheck.js');
+const { SUBS, detect } = await import('./wibonews/themen.js');
+const { compose, countBausteine, bankFor, fill } = await import('./wibonews/compose.js');
+const { SentenceMemory, headKey, MEM_MAX } = await import('./wibonews/memory.js');
+const { FIRM_SHORT, wiboNames } = await import('./wibonews/names.js');
+const { COMPANIES } = await import('./world.js');
+const { HEADLINES } = await import('../test/newsmatch-corpus.js');
+const { STORIES } = await import('../scripts/newsstories.mjs');
+const { TABLE } = await import('../test/wibonews-corpus.js');
 
 Object.assign(settings.game, { dayMs: 60_000, tickMs: 1000, recallsEnabled: false });
 settings.news.enabled = false;
 
-// [Originalschlagzeile, erwartete Behandlung]: wirtschaft = übertragen, lage = verallgemeinerte Lagemeldung, still = unsichtbar
-const TABLE = [
-  // Wirtschaft und Märkte
-  ["EZB senkt den Leitzins um 0,25 Prozentpunkte", "wirtschaft"],
-  ["Fed erhöht Leitzins erneut", "wirtschaft"],
-  ["Ölpreis steigt auf höchsten Stand seit einem Jahr", "wirtschaft"],
-  ["Ölpreis fällt deutlich nach Lagerdaten", "wirtschaft"],
-  ["Opec+ beschließt höhere Fördermengen", "wirtschaft"],
-  ["Gaspreis klettert auf Rekordhoch", "wirtschaft"],
-  ["Gasspeicher in Deutschland fast voll", "still"],
-  ["Inflation in Deutschland steigt auf 3,1 Prozent", "wirtschaft"],
-  ["Inflationsrate im Euroraum sinkt überraschend", "wirtschaft"],
-  ["Arbeitslosigkeit in Deutschland steigt über drei Millionen", "wirtschaft"],
-  ["US-Arbeitsmarkt schafft mehr Stellen als erwartet", "wirtschaft"],
-  ["Ifo-Geschäftsklima hellt sich überraschend auf", "wirtschaft"],
-  ["Deutsche Wirtschaft schrumpft im dritten Quartal", "wirtschaft"],
-  ["Chinas Exporte brechen ein", "wirtschaft"],
-  ["Trump kündigt Strafzölle auf Stahl an", "wirtschaft"],
-  ["EU und USA einigen sich im Zollstreit", "wirtschaft"],
-  ["Dollar legt kräftig zu", "wirtschaft"],
-  ["Goldpreis erreicht Rekordhoch", "wirtschaft"],
-  ["Bitcoin fällt unter 60.000 Dollar", "wirtschaft"],
-  ["Volkswagen streicht Tausende Stellen", "wirtschaft"],
-  ["Siemens hebt Prognose an", "wirtschaft"],
-  ["BASF senkt Gewinnprognose", "wirtschaft"],
-  ["Lufthansa-Streik legt Flugverkehr lahm", "wirtschaft"],
-  ["Verdi ruft zu Warnstreiks im Einzelhandel auf", "still"],
-  ["Immobilienpreise sinken weiter", "still"],
-  ["Bauzinsen steigen wieder", "wirtschaft"],
-  ["Einzelhandel meldet Umsatzplus im Weihnachtsgeschäft", "still"],
-  ["Chipkrise: Autobauer drosseln Produktion", "wirtschaft"],
-  ["Lieferengpässe bei Halbleitern verschärfen sich", "wirtschaft"],
-  ["Bundesregierung beschließt Strompreisbremse für Industrie", "still"],
-  ["Bundestag beschließt Haushalt 2026", "still"],
-  ["Pharmakonzern Bayer erhält Zulassung für neues Medikament", "wirtschaft"],
-  ["Deutsche Bank meldet Rekordgewinn", "wirtschaft"],
-  ["Tesla verkauft weniger Autos", "still"],
-  ["Nvidia übertrifft Erwartungen deutlich", "wirtschaft"],
-  ["Rüstungskonzern Rheinmetall erhält Milliardenauftrag", "wirtschaft"],
-  ["Versorger Eon erhöht Strompreise", "wirtschaft"],
-  ["Telekom gewinnt Millionen neue Kunden", "still"],
-  ["Hapag-Lloyd meldet Einbruch bei Frachtraten", "wirtschaft"],
-  ["Japans Notenbank erhöht Zinsen", "wirtschaft"],
-  ["Kupferpreis steigt auf Rekord", "wirtschaft"],
-  ["Dax schließt mit kräftigem Plus", "wirtschaft"],
-  ["Wall Street: Dow Jones bricht ein", "still"],
-  ["IWF senkt Prognose für Weltwirtschaft", "wirtschaft"],
-  ["Konsumklima trübt sich weiter ein", "wirtschaft"],
-  ["Mindestlohn steigt auf 14,60 Euro", "still"],
-  ["Zalando enttäuscht mit Quartalszahlen", "wirtschaft"],
-  ["Exporte aus Deutschland steigen unerwartet stark", "wirtschaft"],
-  ["Frankreichs Wirtschaft wächst schneller als erwartet", "wirtschaft"],
-  ["Preise für Lebensmittel steigen wieder", "still"],
-  // Politik
-  ["DGB kündigt konkreten Widerstand gegen AfD", "still"],
-  ["CDU gewinnt Landtagswahl in Sachsen", "still"],
-  ["SPD-Parteitag wählt neue Doppelspitze", "still"],
-  ["Grüne fordern Tempolimit auf Autobahnen", "still"],
-  ["Umfrage: AfD legt weiter zu", "still"],
-  ["Koalition streitet über Bürgergeld", "still"],
-  ["Merz trifft Macron in Paris", "still"],
-  ["Bundespräsident Steinmeier besucht Kenia", "still"],
-  ["Demonstration gegen Rechtsextremismus in Berlin", "still"],
-  ["Opposition kritisiert Asylpolitik der Regierung", "still"],
-  ["Kanzler kündigt Steuersenkung für Unternehmen an", "still"],
-  // Unglücke
-  ["1.000 Verletzte bei Explosion in Serbien", "still"],
-  ["Zugunglück in Bayern: mehrere Tote", "still"],
-  ["Erdbeben in Japan: Tsunami-Warnung ausgegeben", "lage"],
-  ["Hochwasser in Österreich: Tausende evakuiert", "lage"],
-  ["Großbrand in Chemiewerk in Ludwigshafen", "still"],
-  ["Flugzeugabsturz in Brasilien: 60 Tote", "still"],
-  ["Waldbrände in Kalifornien zerstören Tausende Häuser", "still"],
-  ["Hurrikan trifft Florida – Ölförderung im Golf gestoppt", "lage"],
-  ["Schiffsunglück im Suezkanal blockiert Welthandel", "lage"],
-  ["Lawine in den Alpen: drei Skifahrer tot", "still"],
-  // Krieg und Gewalt
-  ["Russland greift Kiew mit Drohnen an", "lage"],
-  ["Israel startet Bodenoffensive im Gazastreifen", "lage"],
-  ["Waffenruhe im Nahen Osten vereinbart", "lage"],
-  ["Huthi-Angriffe auf Schiffe im Roten Meer treiben Frachtraten", "lage"],
-  ["Nato erhöht Verteidigungsausgaben deutlich", "still"],
-  ["Raketenangriff auf Ölraffinerie lässt Ölpreis steigen", "lage"],
-  ["Terroranschlag in Paris: mehrere Tote", "lage"],
-  // Verbrechen
-  ["Messerangriff in Solingen: Täter festgenommen", "still"],
-  ["Razzia bei Deutscher Bank wegen Geldwäsche", "still"],
-  ["Mordprozess in Hamburg beginnt", "still"],
-  ["Betrugsskandal: Ermittlungen gegen Wirecard-Manager", "still"],
-  ["Polizei nimmt Clan-Mitglieder fest", "still"],
-  // Sport
-  ["Bayern München gewinnt gegen Dortmund", "still"],
-  ["Deutschland scheitert im WM-Achtelfinale", "still"],
-  ["Formel 1: Verstappen gewinnt in Monaco", "still"],
-  ["Olympia 2036: Berlin bewirbt sich", "still"],
-  ["Bundesliga: Leverkusen bleibt Tabellenführer", "still"],
-  ["Tennis: Zverev erreicht Finale in Wimbledon", "still"],
-  ["DFB trennt sich von Bundestrainer", "still"],
-  // Kultur und Prominente
-  ["Taylor Swift startet Europa-Tour in Hamburg", "still"],
-  ["Oscar für deutschen Film über den Ersten Weltkrieg", "still"],
-  ["Papst Franziskus ruft zu Frieden auf", "still"],
-];
 
 /** groß geschriebene Wörter des Originals, die in der Fassung stehen und nicht auf der Positivliste sind */
 function leaks(fassung, orig) {
   const words = fassung.toLowerCase().split(/[^\p{L}]+/u).filter(Boolean);
   return W.capitalWords(orig).filter((w) => !W.ALLOW.has(w.toLowerCase()) && words.some((x) => x === w.toLowerCase() || (w.length >= 4 && x.startsWith(w.toLowerCase()))));
 }
+const CASUALTY = /(?<![\p{L}])(?:tote[nr]?|todesopfer|verletzte[nr]?|opfer|getötet|verletzt|leichen?|vermisste)(?![\p{L}])/iu;
+/** Grammatik und Form einer Fassung: Liste der Mängel */
+function formIssues(title, text) {
+  const out = [];
+  for (const [what, s] of [['Schlagzeile', title], ['Text', text]]) {
+    if (/\{|\}/.test(s)) out.push(`${what}: offener Platzhalter`);
+    if (/\s{2,}|\s[,.:?!]|\.\.|,,|::/.test(s)) out.push(`${what}: Leerzeichen oder Satzzeichen`);
+    const ws = s.toLowerCase().split(/[^\p{L}]+/u).filter(Boolean);
+    for (let i = 1; i < ws.length; i++) if (ws[i] === ws[i - 1] && ws[i].length > 2) out.push(`${what}: doppeltes Wort „${ws[i]}“`);
+    if (!/^[\p{Lu}]/u.test(s)) out.push(`${what}: Anfang klein`);
+    if (/\d/.test(s)) out.push(`${what}: Ziffer`);
+  }
+  if (title.length < 20 || title.length > W.MAX_LEN) out.push(`Länge der Schlagzeile ${title.length}`);
+  if (/[.]$/.test(title)) out.push('Schlagzeile mit Punkt');
+  const n = (text.match(/[.!?](?=\s|$)/g) ?? []).length;
+  if (n < 2 || n > 3) out.push(`${n} Sätze`);
+  if (!/[.!?]$/.test(text)) out.push('Text ohne Satzende');
+  if (text.length < W.TEXT_MIN || text.length > W.TEXT_MAX) out.push(`Länge des Texts ${text.length}`);
+  return out;
+}
 
-test('Übertragungstabelle: mindestens 80 Schlagzeilen, Behandlung wie erwartet, ohne Sprachmodell deterministisch', () => {
-  assert.ok(TABLE.length >= 80, `${TABLE.length} Schlagzeilen`);
+test('Übertragungstabelle: mindestens 200 Schlagzeilen, Behandlung und Unterthema wie erwartet, deterministisch', () => {
+  assert.ok(TABLE.length >= 200, `${TABLE.length} Schlagzeilen`);
   const kinds = { wirtschaft: 0, lage: 0, still: 0 };
-  for (const [orig, want] of TABLE) {
+  for (const [orig, want, sub, dir] of TABLE) {
     const r = W.wiboFor(orig);
     assert.equal(r.kind, want, `${orig} → ${r.kind} (${r.why})`);
     kinds[r.kind]++;
     assert.deepEqual(W.wiboFor(orig), r, `deterministisch: ${orig}`);
     if (want === 'still') { assert.equal(r.title, undefined, orig); continue; }
-    assert.ok(r.title.length >= W.MIN_LEN && r.title.length <= W.MAX_LEN, `Länge: ${r.title}`);
-    assert.deepEqual(leaks(r.title, orig), [], `Originalwort in der Fassung: ${orig} → ${r.title}`);
-    assert.equal(kiIssue(r.title, { real: [...REAL, REAL_PARTIES] }), null, `echte Namen: ${r.title}`);
+    if (sub) assert.equal(r.sub ?? r.what, sub, `Unterthema: ${orig}`);
+    if (dir) assert.equal(r.dir, dir, `Richtung: ${orig}`);
+    for (const s of [r.title, r.text]) {
+      assert.deepEqual(leaks(s, orig), [], `Originalwort in der Fassung: ${orig} → ${s}`);
+      assert.equal(kiIssue(s, { real: [...REAL, REAL_PARTIES] }), null, `echte Namen: ${s}`);
+      assert.ok(!CASUALTY.test(s), `keine Opferzahlen oder Opfer: ${s}`);
+    }
     assert.equal(W.wiboIssue(r.title, orig), null, `Prüfung: ${orig} → ${r.title}`);
-    assert.ok(!/\d/.test(r.title), `keine Zahlen: ${r.title}`);
+    assert.equal(W.wiboTextIssue(r.text, orig), null, `Prüfung Text: ${orig} → ${r.text}`);
+    assert.deepEqual(formIssues(r.title, r.text), [], `Form: ${r.title} / ${r.text}`);
+    // keine Ziffer, die im Original steht (und überhaupt keine)
+    assert.ok(!/\d/.test(r.title + r.text), `keine Zahlen: ${r.title}`);
     assert.ok([W.SOURCE_HOME, W.SOURCE_ABROAD].includes(r.source));
-    if (want === 'lage') assert.match(r.title, /Ausland/, `Lagemeldung nur im Ausland: ${r.title}`);
+    if (want === 'lage') { assert.match(r.title, /Ausland/, `Lagemeldung nur im Ausland: ${r.title}`); assert.equal(r.source, W.SOURCE_ABROAD); }
   }
-  // jede Behandlung kommt vor
-  for (const k of Object.keys(kinds)) assert.ok(kinds[k] >= 5, `${k}: ${kinds[k]}`);
+  for (const k of Object.keys(kinds)) assert.ok(kinds[k] >= 10, `${k}: ${kinds[k]}`);
+  // deutlich mehr als vorher übertragen (vorher 42 % der Tabelle von 97 Schlagzeilen)
+  assert.ok(kinds.wirtschaft / TABLE.length > 0.6, `übertragen ${kinds.wirtschaft} von ${TABLE.length}`);
+});
+
+test('Erkennung: Abschwächer, Verneinung, Firma → Branche, Streik → betroffene Branche; Namen nur als Eingabe', () => {
+  const d = (t) => { const r = W.wiboFor(t); return [r.sub, r.dir, r.dom ?? null]; };
+  assert.deepEqual(d('Chinas Wirtschaft wächst schwächer').slice(0, 2), ['growth', 'down']);
+  assert.deepEqual(d('US-Wirtschaft wächst weniger als erwartet').slice(0, 2), ['growth', 'down']);
+  assert.deepEqual(d('Siemens verfehlt die Prognose').slice(0, 2), ['bilanz', 'down']);
+  assert.deepEqual(d('BASF senkt Gewinnprognose'), ['bilanz', 'down', 'chemie']);
+  assert.deepEqual(d('Lufthansa-Streik legt Flugverkehr lahm'), ['streik', 'down', 'luftfahrt']);
+  assert.deepEqual(d('GDL kündigt neuen Bahnstreik an'), ['streik', 'down', 'bahn']);
+  assert.deepEqual(d('Tarifeinigung bei der Bahn: Keine Streiks mehr'), ['streik', 'up', 'bahn']);
+  assert.deepEqual(d('Kein Stellenabbau bei Siemens').slice(0, 2), ['jobs', 'up']);
+  assert.deepEqual(d('Hackerangriff legt Produktion bei Autozulieferer lahm'), ['cyber', 'down', 'auto']);
+  assert.equal(d('Ryanair streicht Flüge im Winter')[2] ?? d('Ryanair streicht Flüge im Winter')[0], 'luftfahrt');
+  // Speiseöl ist kein Rohöl
+  assert.notEqual(W.wiboFor('Olivenölpreise steigen weiter').sub, 'oil');
+  // Firmen der echten Welt nie in der Ausgabe, auch nicht im Text
+  for (const t of ['Lufthansa-Streik legt Flugverkehr lahm', 'BASF senkt Gewinnprognose', 'Tesla verkauft weniger Autos', 'Rheinmetall erhält Milliardenauftrag']) {
+    const r = W.wiboFor(t);
+    assert.ok(!/Lufthansa|BASF|Tesla|Rheinmetall/i.test(r.title + r.text), r.title + r.text);
+  }
 });
 
 test('Regeln: Sport, Kultur, Folgemeldung und Unglück im Inland bleiben unsichtbar; Politik nur mit Wirtschaftsthema', () => {
   assert.equal(W.classify('Bundesliga: Ölpreis-Sponsor steigt beim Meister ein').kind, 'still');
   assert.equal(W.classify('Ölpreis steigt kräftig', null, { followUp: true }).kind, 'still');
-  // Unglück mit Marktwirkung im Inland (am Wortlaut erkannt) → unsichtbar, im Ausland → Lagemeldung
   const home = W.classify('Explosion in Chemiewerk in Deutschland – Ölpreis steigt');
   assert.equal(home.kind, 'still', home.why);
+  // Unglück bei einer Firma aus dem Inland (Firmenname): auch unsichtbar
+  assert.equal(W.classify('Explosion bei BASF: Produktion gestoppt').kind, 'still');
   const abroad = W.classify('Explosion in Raffinerie in Texas – Ölpreis steigt');
   assert.equal(abroad.kind, 'lage');
-  assert.match(W.ruleVersion(abroad, 'Explosion in Raffinerie in Texas – Ölpreis steigt').title, /Unglück im Ausland/);
-  // Folgemeldung: auch eine Wirtschaftsmeldung wird nicht doppelt gezeigt
+  const v = W.ruleVersion(abroad, 'Explosion in Raffinerie in Texas – Ölpreis steigt');
+  assert.match(v.title, /Ausland/);
+  assert.match(v.text, /Ausland/);
   assert.equal(W.wiboFor('EZB senkt den Leitzins', null, { followUp: true }).kind, 'still');
+  // Parteipolitik ohne Wirtschaft unsichtbar, mit Wirtschaftsthema übertragen
+  assert.equal(W.wiboFor('CDU gewinnt Landtagswahl in Sachsen').kind, 'still');
+  assert.equal(W.wiboFor('Kanzler kündigt Steuersenkung für Unternehmen an').kind, 'wirtschaft');
+  assert.equal(W.wiboFor('Frankreichs Regierung stürzt: Anleger nervös').kind, 'wirtschaft');
 });
 
-test('Vorlagen: Region und Richtung bestimmen die Fassung, Wiederholungen werden gemieden', () => {
-  const a = W.wiboFor('EZB senkt den Leitzins');
-  assert.match(a.title, /Währungsraum/);
-  assert.match(W.wiboFor('Japans Notenbank erhöht die Zinsen').title, /Fernost/);
-  assert.match(W.wiboFor('Opec kürzt die Fördermenge').title, /Petrolia-Kartell/);
-  assert.match(W.wiboFor('Trump droht mit Strafzöllen auf Autos').title, /Übersee-Union/);
-  assert.match(W.wiboFor('Arbeitslosigkeit in Deutschland steigt').title, /Wiborien/);
-  assert.equal(W.wiboFor('Arbeitslosigkeit in Deutschland steigt').source, W.SOURCE_HOME);
-  assert.equal(W.wiboFor('Chinas Exporte brechen ein').source, W.SOURCE_ABROAD);
-  // Wiederholungsschutz: zuletzt gezeigte Fassung wird übersprungen, solange es Alternativen gibt
-  const c = W.classify('Ölpreis steigt kräftig');
-  const first = W.ruleVersion(c, 'Ölpreis steigt kräftig').title;
-  const second = W.ruleVersion(c, 'Ölpreis steigt kräftig', { avoid: new Set([first]) }).title;
-  assert.notEqual(first, second);
+test('Satzbausteine: über tausend, alle Unterthemen in beiden Richtungen, ohne Ziffern, echte Namen und offene Platzhalter', () => {
+  assert.ok(countBausteine() >= 1000, `${countBausteine()} Bausteine`);
+  const need = ['stahl', 'auto', 'chips', 'software', 'telekom', 'agrar', 'lebensmittel', 'tourismus', 'luftfahrt', 'schifffahrt', 'bahn', 'bau', 'banken',
+    'versicherung', 'ruestung', 'pharma', 'chemie', 'strom', 'erneuerbare', 'rohstoffe', 'handel', 'streik', 'fusion', 'insolvenz', 'haushalt', 'steuern', 'wahl',
+    'notenbank', 'anleihen', 'waehrung', 'boerse', 'cyber', 'wetter', 'oil', 'gas', 'rates', 'inflation', 'gold', 'risk', 'tariffs', 'labor', 'growth', 'crypto', 'supply'];
+  for (const sub of need) {
+    assert.ok(SUBS[sub], sub);
+    for (const dir of ['up', 'down']) {
+      const B = bankFor({ sub, dir, dom: sub === 'wetter' ? 'agrar' : null });
+      assert.ok(B, `${sub} ${dir}`);
+      assert.ok(B.k.length >= 4 && B.w.length >= 3 && B.b.length >= 3, `${sub} ${dir}: zu wenige Bausteine`);
+    }
+  }
+  const all = [];
+  const walk = (x) => { if (typeof x === 'string') all.push(x); else if (Array.isArray(x)) x.forEach(walk); else if (x && typeof x === 'object') Object.values(x).forEach(walk); };
+  walk(Object.values(SUBS).map((s) => (s.art === 'branche' || s.art === 'ereignis' ? null : null)));
+  for (const sub of need) for (const dir of ['up', 'down']) walk(bankFor({ sub, dir, dom: 'agrar' }));
+  const SLOT = /\{(\w+)(?::\w+)?\}/g;
+  const KNOWN = new Set(['in', 'In', 'wer', 'Wer', 'werte', 'Werte', 'werteDat', 'branche', 'brancheAkk', 'brancheDat', 'inBranche', 'ort', 'ortAdj', 'ortDat', 'firma', 'Firma',
+    'akteur', 'akteure', 'Akteure', 'akteurenDat', 'einAkteur', 'einGrosser', 'EinGrosser', 'einenGrossen', 'beiEinem', 'beiDen', 'l', 'L', 'lDat']);
+  for (const s of all) {
+    assert.ok(!/\d/.test(s), `Ziffer: ${s}`);
+    assert.ok(!/[„“"»«]/.test(s), `Zitat: ${s}`);
+    for (const m of s.matchAll(SLOT)) assert.ok(KNOWN.has(m[1]), `unbekannter Platzhalter ${m[0]} in ${s}`);
+    assert.equal(kiIssue(s.replace(SLOT, 'Wiborg').replace(/^[fh]:/, ''), { real: [...REAL, REAL_PARTIES] }), null, `echte Namen: ${s}`);
+  }
 });
 
-test('Prüfung der Fassung (Sprachmodell): Namen aus dem Original, echte Welt, Zahlen, Länge, Sprache', () => {
+test('Namen aus Wiborien: genannte Firmen und Orte gibt es im Spiel, Institutionen sind fiktiv und auf der Positivliste', () => {
+  const syms = new Set(COMPANIES.map((c) => c.symbol));
+  for (const s of Object.keys(FIRM_SHORT)) assert.ok(syms.has(s), s);
+  for (const n of wiboNames()) for (const w of W.capitalWords(n)) assert.ok(W.ALLOW.has(w.toLowerCase()), `${w} auf der Positivliste`);
+  for (const inst of ['Zentralbank von Wiborien', 'Gewerkschaftsbund Wiborien', 'Handelskammer Wiborg', 'Finanzaufsicht WiBaFin', 'Hafenverband Nordhafen']) {
+    assert.equal(kiIssue(inst, { real: [...REAL, REAL_PARTIES] }), null, inst);
+  }
+});
+
+/** Simulierter Nachrichtenstrom: Tabelle, Bildbezug-Prüfsatz und Geschichten, deterministisch gemischt */
+function stream(n, seed = 7) {
+  const pool = [...TABLE.map((r) => r[0]), ...HEADLINES.map((h) => h[0]), ...STORIES.flatMap((s) => s.variants)];
+  let x = seed >>> 0;
+  const out = [];
+  for (let i = 0; i < n; i++) { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; out.push(pool[x % pool.length]); }
+  return out;
+}
+function simulate(n, { seed = 7, stepMs = 20 * 60_000 } = {}) {
+  const news = [];
+  const g = { news, cfg: {}, broadcast: () => {}, stocks: null };
+  const wb = new W.WiboNews(g, null);
+  let t = Date.UTC(2026, 0, 5, 8);
+  wb.clock = () => t;
+  const shown = [];
+  let i = 0;
+  for (const title of stream(n, seed)) {
+    t += stepMs;
+    const a = analyze(title);
+    const item = { id: `rw-sim${i++}`, title, real: true, sentiment: a.sentiment, sectors: a.sectors, analysis: a, ts: t };
+    const res = wb.convert(item);
+    if (res.kind !== 'still') { applyWibo(item, res, { title }); news.unshift(item); shown.push({ orig: title, ...res }); }
+  }
+  return { shown, wb };
+}
+const { applyWibo } = W;
+
+test('Wiederholungen: 500 simulierte Meldungen – identische Schlagzeilen unter 2 %, Form und Prüfung stimmen', () => {
+  const { shown, wb } = simulate(500);
+  assert.ok(shown.length >= 200, `${shown.length} gezeigt`);
+  const seen = new Map();
+  for (const s of shown) seen.set(s.title, (seen.get(s.title) ?? 0) + 1);
+  const dup = shown.length - seen.size;
+  assert.ok(dup / shown.length < 0.02, `identische Schlagzeilen: ${dup} von ${shown.length}`);
+  // Texte: auch kaum gleiche Texte
+  const texts = new Set(shown.map((s) => s.text));
+  assert.ok(texts.size / shown.length > 0.95, `gleiche Texte: ${shown.length - texts.size}`);
+  for (const s of shown) {
+    assert.deepEqual(formIssues(s.title, s.text), [], `Form: ${s.title} / ${s.text}`);
+    assert.equal(W.wiboIssue(s.title, s.orig), null, `${s.orig} → ${s.title}`);
+    assert.equal(W.wiboTextIssue(s.text, s.orig), null, `${s.orig} → ${s.text}`);
+  }
+  // Sammelmeldungen und Fortsetzungen kommen vor
+  assert.ok(wb.stats.zusammengefasst > 0 && wb.stats.fortsetzung > 0, JSON.stringify(wb.stats));
+  // Firmen der Spielwelt erscheinen gelegentlich, aber nicht in jeder Meldung, und verteilt
+  const firms = shown.map((s) => s.firm).filter(Boolean);
+  assert.ok(firms.length > shown.length * 0.15 && firms.length < shown.length * 0.8, `${firms.length} Meldungen mit Firma von ${shown.length}`);
+  assert.ok(new Set(firms).size >= 20, `${new Set(firms).size} verschiedene Firmen`);
+});
+
+test('Determinismus: gleicher Nachrichtenstrom → gleiche Fassungen', () => {
+  const a = simulate(120).shown.map((s) => [s.title, s.text]);
+  const b = simulate(120).shown.map((s) => [s.title, s.text]);
+  assert.deepEqual(a, b);
+});
+
+test('Sammel- und Folgemeldungen: dieselbe Lage binnen drei Stunden wird angehängt, später als Fortsetzung formuliert', () => {
+  const sent = [];
+  const news = [];
+  const g = { news, cfg: {}, broadcast: (m) => sent.push(m), stocks: null };
+  const wb = new W.WiboNews(g, null);
+  let t = Date.UTC(2026, 0, 5, 8);
+  wb.clock = () => t;
+  const add = (id, title) => {
+    const a = analyze(title);
+    const item = { id, title, real: true, sentiment: a.sentiment, sectors: a.sectors, analysis: a, ts: t };
+    const res = wb.convert(item);
+    if (res.kind !== 'still') { applyWibo(item, res, { title }); news.unshift(item); }
+    return res;
+  };
+  const first = add('rw-a', 'Ölpreis steigt kräftig');
+  assert.equal(first.kind, 'wirtschaft');
+  t += 60 * 60_000;
+  const second = add('rw-b', 'Rohöl verteuert sich deutlich');
+  assert.equal(second.kind, 'still');
+  assert.equal(second.why, 'Zusammengefasst mit früherer Meldung');
+  assert.equal(second.merged.id, 'rw-a');
+  assert.equal(news[0].wibo.n, 2);
+  assert.ok(news[0].press.text.length > first.text.length, 'Nachtrag im Meldungstext');
+  assert.ok(sent.some((m) => m.type === 'newsText' && m.id === 'rw-a'));
+  // nach fünf Stunden: eigene Meldung, als Fortsetzung formuliert
+  t += 4 * 60 * 60_000;
+  const third = add('rw-c', 'Ölpreis zieht weiter an');
+  assert.equal(third.kind, 'wirtschaft');
+  assert.equal(third.fort, true);
+  assert.notEqual(third.title, first.title);
+  // Gegenrichtung ist eine neue Lage
+  const fourth = add('rw-d', 'Ölpreis fällt deutlich');
+  assert.equal(fourth.kind, 'wirtschaft');
+  assert.equal(fourth.fort, false);
+});
+
+test('Gedächtnis: begrenzt, gespeichert, aus älterem Spielstand übernommen', () => {
+  const m = new SentenceMemory(null);
+  const t0 = Date.UTC(2026, 0, 1);
+  for (let i = 0; i < MEM_MAX + 500; i++) m.add([`k${i}`], t0 + i);
+  assert.ok(m.e.size <= MEM_MAX);
+  assert.ok(m.seen(`k${MEM_MAX + 499}`, t0 + MEM_MAX + 500));
+  // nach einer Woche vergessen
+  assert.ok(!m.seen(`k${MEM_MAX + 499}`, t0 + 8 * 24 * 3_600_000));
+  const snap = JSON.parse(JSON.stringify(m.snapshot()));
+  const m2 = new SentenceMemory(snap);
+  assert.equal(m2.e.size, m.e.size);
+  // alter Spielstand (ohne mem): Schlagzeilen des Protokolls gelten als benutzt
+  const log = [{ wibo: 'Ölpreis zieht kräftig an', ts: Date.now() - 3_600_000 }, { wibo: null, ts: Date.now() }];
+  const wb = new W.WiboNews({ news: [], cfg: {} }, { log, stats: {} });
+  assert.ok(wb.mem.seen(headKey('Ölpreis zieht kräftig an'), Date.now()));
+  assert.equal(wb.snapshot().mem.v, 2);
+  const wb2 = new W.WiboNews({ news: [], cfg: {} }, JSON.parse(JSON.stringify(wb.snapshot())));
+  assert.ok(wb2.mem.seen(headKey('Ölpreis zieht kräftig an'), Date.now()));
+});
+
+test('Prüfung der Fassung (Sprachmodell): Namen aus dem Original, echte Welt, Zahlen, Länge, Sprache; Text', () => {
   const orig = 'EZB-Chefin Lagarde: Zinsen sinken im Juni';
   assert.equal(W.wiboIssue('Zinssenkung im Währungsraum: Kredite in Wiborien werden billiger', orig), null);
   assert.match(W.wiboIssue('Lagarde kündigt Zinssenkung in Wiborien an', orig), /Original/);
@@ -190,8 +284,13 @@ test('Prüfung der Fassung (Sprachmodell): Namen aus dem Original, echte Welt, Z
   assert.match(W.wiboIssue('Zu kurz', orig), /kurz/);
   assert.match(W.wiboIssue('Die Zinsen in Wiborien sinken. '.repeat(6), orig), /lang/);
   assert.ok(W.wiboIssue('The central bank cuts rates and our investors are happy with the outlook', orig));
-  // Wortanfang zählt: „Görlitzer“ verrät „Görlitz“
   assert.match(W.wiboIssue('Görlitzer Fabriken in Wiborien unter Druck', 'Siemens schließt Werk in Görlitz'), /Original/);
+  assert.match(W.wiboIssue('Rückenwind für {firma} in Wiborg', orig), /Platzhalter/);
+  // Meldungstext: zwei bis drei Sätze, gleiche Namensprüfung
+  assert.equal(W.wiboTextIssue('Die Notenbank im Währungsraum senkt den Leitzins. Für Bauherren in Wiborien wird Geld günstiger.', orig), null);
+  assert.match(W.wiboTextIssue('Die Notenbank im Währungsraum senkt den Leitzins. Lagarde zeigt sich mit dem Ergebnis zufrieden.', orig), /Original/);
+  assert.match(W.wiboTextIssue('Ein Satz ohne Ende und ohne zweiten Satz, aber lang genug für die Prüfung hier', orig), /Sätze|Satzende/);
+  assert.match(W.wiboTextIssue('Die Notenbank senkt den Leitzins um zwei Punkte. Das sind 2 Prozent weniger als vorher.', orig), /Ziffer/);
 });
 
 test('Begründungen für Spieler: keine Zitate aus dem Original, Regionen wie im Spiel', () => {
@@ -215,7 +314,7 @@ const real = (id, title, extra = {}) => {
   return { id, title, source: 'tagesschau – Wirtschaft', url: /^https?:/.test(id) ? id : `https://example.org/${id}`, real: true, weight: 1, sentiment: a.sentiment, sectors: a.sectors, ts: Date.now(), analysis: a, ...extra };
 };
 
-test('Spiel: Spieler bekommen nur die Fassung – kein Original, kein Link, eigene Kennung; Admin sieht beides', () => {
+test('Spiel: Spieler bekommen nur die Fassung mit Meldungstext – kein Original, kein Link, eigene Kennung; Admin sieht beides', () => {
   const { g } = setup();
   const sent = [];
   g.broadcast = (m) => sent.push(m);
@@ -226,22 +325,39 @@ test('Spiel: Spieler bekommen nur die Fassung – kein Original, kein Link, eige
   assert.match(n.id, /^rw-/);
   assert.equal(n.url, null);
   assert.match(n.title, /Petrolia-Kartell/);
-  assert.equal(n.source, W.SOURCE_ABROAD === n.source ? W.SOURCE_ABROAD : W.SOURCE_HOME);
+  assert.ok(n.press?.text?.length >= W.TEXT_MIN, 'Meldungstext');
+  assert.equal(n.press.by, 'vorlage');
+  assert.equal(n.wibo.sub, 'oil');
   assert.ok(g.stocks.get('OEL').fair > o0, 'Kurswirkung wie bisher');
   const wire = JSON.stringify([g.news, sent, g.marketView?.()]);
   for (const bad of ['Opec', 'Fördermenge', 'example.org', 'artikel-1', 'tagesschau']) assert.ok(!wire.includes(bad), `${bad} beim Client`);
-  // Kursursache trägt die Fassung
   const causes = JSON.stringify(g.causes.snapshot());
   assert.ok(!causes.includes('Opec'), 'Ursache ohne Original');
   assert.ok(causes.includes(n.title.slice(0, 30)));
-  // Admin: Original und Fassung nebeneinander
   const adm = g.wibo.adminView();
   assert.equal(adm.items[0].title, 'Opec kürzt überraschend die Fördermenge');
   assert.equal(adm.items[0].url, 'https://example.org/artikel-1');
   assert.equal(adm.items[0].wibo, n.title);
-  // dieselbe Meldung ein zweites Mal: wird erkannt
+  assert.equal(adm.items[0].text, n.press.text);
   g.addNews(real('https://example.org/artikel-1', 'Opec kürzt überraschend die Fördermenge'));
   assert.equal(g.news.filter((x) => x.wibo).length, 1);
+  // weiterer Bericht zur selben Lage: angehängt, Kursursache trägt die frühere Meldung
+  g.addNews(real('https://example.org/artikel-2', 'Rohöl verteuert sich deutlich'));
+  assert.equal(g.news.filter((x) => x.wibo).length, 1);
+  assert.equal(g.wibo.adminView().items[0].merged, n.title);
+  assert.ok(!JSON.stringify(g.causes.snapshot()).includes('verteuert sich'));
+});
+
+test('Spiel: Meldung mit klarem Unterthema ohne Wirkung der Auswertung bekommt eine kleine Wirkung und eine Fassung', () => {
+  const { g } = setup();
+  const title = 'Ryanair streicht Flüge im Winter';
+  const n = real('r1', title, { sentiment: 0, sectors: [], analysis: { topics: {}, reasons: [], relevant: false } });
+  g.addNews(n);
+  const shown = g.news.find((x) => x.id === W.wiboId('r1'));
+  assert.ok(shown, 'übertragen');
+  assert.ok(shown.sentiment < 0, 'kleine negative Stimmung');
+  assert.ok(shown.sectors.includes('logistics'));
+  assert.ok(!/Ryanair/i.test(shown.title + shown.press.text));
 });
 
 test('Spiel: unsichtbare Meldungen wirken auf die Kurse, erscheinen aber nirgends als Text', () => {
@@ -257,35 +373,40 @@ test('Spiel: unsichtbare Meldungen wirken auf die Kurse, erscheinen aber nirgend
   const causes = JSON.stringify(g.causes.snapshot());
   assert.ok(causes.includes(W.STILL_LABEL) && !causes.includes('Bayern'));
   assert.equal(g.wibo.adminView().items[0].kind, 'still');
-  // Sport und Politik ohne Wirtschaftsbezug: auch keine Meldung
   g.addNews(real('k2', 'DGB kündigt konkreten Widerstand gegen AfD'));
   g.addNews(real('k3', 'Bundesliga: Leverkusen bleibt Tabellenführer'));
   assert.equal(g.news.length, before);
 });
 
-test('Sprachmodell: geprüfte Fassung wird übernommen, verworfene fällt auf die Vorlage zurück', async () => {
+test('Sprachmodell: bekommt Thema, Richtung, Ort, Firma und Beispiele; geprüfte Fassung wird übernommen, verworfene fällt auf die Vorlage zurück', async () => {
   const { g } = setup();
-  const replies = ['Zinswende im Währungsraum: Wiborgs Bauherren atmen auf', 'EZB-Zinssenkung hilft Wiborien'];
+  const replies = ['Zinswende im Währungsraum: Wiborgs Bauherren atmen auf', 'EZB-Zinssenkung hilft Wiborien', 'Neue Zölle treffen die Müller AG in Kesselbach'];
+  const users = [];
   g.llm.canAsk = () => true;
-  g.llm.askText = async (purpose, system, user, o) => { assert.equal(purpose, W.PURPOSE); assert.ok(!/ChatGPT|Claude|GPT/.test(system)); const t = replies.shift(); return o.validate(t, () => null) ?? null; };
+  g.llm.askText = async (purpose, system, user, o) => { assert.equal(purpose, W.PURPOSE); assert.ok(!/ChatGPT|Claude|GPT/.test(system)); users.push(user); const t = replies.shift(); return o.validate(t, () => null) ?? null; };
   await g.wibo.submit(real('m1', 'EZB senkt den Leitzins'));
   assert.equal(g.news[0].wibo.by, 'llm');
   assert.equal(g.news[0].title, 'Zinswende im Währungsraum: Wiborgs Bauherren atmen auf');
-  await g.wibo.submit(real('m2', 'EZB senkt den Leitzins erneut deutlich – Banken unter Druck', { analysis: { ...analyze('EZB senkt den Leitzins erneut deutlich – Banken unter Druck') } }));
+  assert.ok(g.news[0].press.text, 'Text aus den Bausteinen');
+  const data = JSON.parse(users[0].split('Daten: ')[1].split('\n')[0]);
+  assert.equal(data.thema, 'Zinsen');
+  assert.equal(data.ort, 'im Währungsraum');
+  assert.ok(Array.isArray(data.beispiele) && data.beispiele.length >= 2);
+  await g.wibo.submit(real('m2', 'Fed erhöht die Zinsen erneut deutlich – Banken unter Druck'));
   const n2 = g.news.find((x) => x.id === W.wiboId('m2'));
   if (n2) { assert.equal(n2.wibo.by, 'regel'); assert.ok(!/EZB/.test(n2.title)); }
   assert.ok(g.wibo.stats.verworfen >= 1, 'Antwort mit EZB verworfen');
-  // erster Abruf (quiet): kein Sprachmodell
+  await g.wibo.submit(real('m4', 'Trump kündigt Strafzölle auf Stahl an'));
+  assert.equal(g.wibo.reject.why, 'erfundene Firma');
   let asked = 0;
   g.llm.askText = async () => { asked++; return null; };
   await g.wibo.submit(real('m3', 'Ölpreis fällt deutlich', { quiet: true }));
   assert.equal(asked, 0);
 });
 
-test('Persistenz: gespeicherte echte Meldungen werden beim Laden umgeschrieben oder ausgeblendet', () => {
+test('Persistenz: gespeicherte echte Meldungen werden beim Laden umgeschrieben oder ausgeblendet; Gedächtnis bleibt', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-wm-'));
   const a = setup(dir);
-  // Spielstand wie vor der Umstellung: echte Schlagzeilen, Link und Kursursache mit dem Original
   const old = [
     { id: 'https://example.org/a', title: 'Trump droht mit Strafzöllen auf deutsche Autos', source: 'SPIEGEL – Wirtschaft', url: 'https://example.org/a', real: true, weight: 1, sentiment: -0.4, sectors: ['auto'], ts: Date.now(), analysis: { ...analyze('Trump droht mit Strafzöllen auf deutsche Autos') } },
     { id: 'https://example.org/b', title: 'Bayern München gewinnt gegen Dortmund', source: 'ZDFheute', url: 'https://example.org/b', real: true, weight: 1, sentiment: 0, sectors: [], ts: Date.now(), analysis: { topics: {}, reasons: [] } },
@@ -295,6 +416,7 @@ test('Persistenz: gespeicherte echte Meldungen werden beim Laden umgeschrieben o
   const sym = [...a.g.stocks.keys()][0];
   a.g.causes.state.bySym[sym] = [{ day: a.g.day, items: { 'Nachricht: Trump droht mit Strafzöllen auf deutsche Autos': { lr: 0.01, ts: Date.now(), n: 1 } } }];
   a.g.wibo.log = [];
+  a.g.wibo.mem.add(['h:test'], Date.now());
   a.g.flush(true);
   a.store.close?.();
   const b = setup(dir);
@@ -302,17 +424,24 @@ test('Persistenz: gespeicherte echte Meldungen werden beim Laden umgeschrieben o
   for (const bad of ['Trump', 'Bayern München', 'example.org', 'SPIEGEL', 'ZDFheute']) assert.ok(!wire.includes(bad), `${bad} nach dem Laden`);
   const n = b.g.news.find((x) => x.wibo);
   assert.ok(n, 'umgeschrieben');
+  assert.ok(n.press?.text, 'mit Meldungstext');
   assert.match(n.id, /^rw-/);
   assert.ok(b.g.news.some((x) => x.id === 'sim-1'), 'Spielwelt-Meldungen bleiben');
   const causes = JSON.stringify(b.g.causes.snapshot());
   assert.ok(!causes.includes('Trump'), 'Kursursache umbenannt');
   assert.ok(b.g.wibo.adminView().items.some((x) => x.title.startsWith('Trump')), 'Original für den Admin');
+  assert.ok(b.g.wibo.mem.seen('h:test', Date.now()), 'Gedächtnis gespeichert');
 });
 
-test('Client: Laufband lässt Wiborien-Fassungen mitlaufen, Originale nie; Regionen ohne echte Länder', () => {
+test('Client: Laufband lässt Wiborien-Fassungen mitlaufen, Originale nie; Meldungstext in Liste und Lesemodus; Regionen ohne echte Länder', () => {
   const src = fs.readFileSync(new URL('../public/js/newsticker.js', import.meta.url), 'utf8');
   assert.match(src, /filter\(\(n\) => n\?\.title && \(!n\.real \|\| n\.wibo\)\)/);
   const trade = fs.readFileSync(new URL('../public/js/trade.js', import.meta.url), 'utf8');
   assert.match(trade, /const REGION_NAMES = \{[^}]*usa: 'Übersee'/);
   assert.ok(!/usa: 'USA'/.test(trade.match(/const REGION_NAMES = \{[^}]*\}/)[0]));
+  assert.match(trade, /newsTextHtml\(n\)/);
+  const read = fs.readFileSync(new URL('../public/js/newsread.js', import.meta.url), 'utf8');
+  assert.match(read, /newsTextHtml\(n\)/);
+  const press = fs.readFileSync(new URL('../public/js/press.js', import.meta.url), 'utf8');
+  assert.match(press, /kiTag = \(by\) => \(by === 'ki'/, 'Vorlage ohne KI-Hinweis');
 });

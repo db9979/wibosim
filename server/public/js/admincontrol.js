@@ -29,7 +29,7 @@ const WIBO_KIND = { wirtschaft: 'übertragen', lage: 'Lagemeldung', still: 'unsi
 /** Wiborien-Fassung der Testschlagzeile (wibonews.js) */
 function wiboLine(w) {
   if (!w) return '';
-  return `<p class="small"><b>Im Spiel:</b> ${w.title ? `„${esc(w.title)}“ <span class="muted">(${esc(w.source ?? '')})</span>` : '<span class="muted">unsichtbar – wirkt auf die Kurse, erscheint aber nicht als Meldung</span>'} <span class="muted">· ${esc(WIBO_KIND[w.kind] ?? w.kind)}: ${esc(w.why ?? '')}</span></p>`;
+  return `<p class="small"><b>Im Spiel:</b> ${w.title ? `„${esc(w.title)}“ <span class="muted">(${esc(w.source ?? '')})</span>` : '<span class="muted">unsichtbar – wirkt auf die Kurse, erscheint aber nicht als Meldung</span>'} <span class="muted">· ${esc(WIBO_KIND[w.kind] ?? w.kind)}: ${esc(w.why ?? '')}</span></p>${w.text ? `<p class="small muted">${esc(w.text)}</p>` : ''}`;
 }
 function analysisBox(label, r) {
   const topics = Object.entries(r.topics ?? {}).map(([k, v]) => `${esc(TOPIC_NAMES[k] ?? k)} ${v > 0 ? '▲' : '▼'} ${num(Math.abs(v) * 100, 0)} %`).join(', ') || '–';
@@ -712,8 +712,8 @@ export async function controlAction(a) {
     try {
       const r = await api('/api/admin/wibonews');
       const st = r.stats ?? {};
-      const rows = (r.items ?? []).map((x) => `<tr><td class="small">${esc(when(x.ts))}</td><td class="small">${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a>` : esc(x.title)}<br><span class="muted">${esc(x.source)}</span></td><td class="small">${x.wibo ? esc(x.wibo) : '<span class="muted">unsichtbar</span>'}<br><span class="muted">${esc(WIBO_KIND[x.kind] ?? x.kind)} · ${esc(x.why ?? '')}${x.by ? ` · ${x.by === 'llm' ? 'Sprachmodell' : 'Vorlage'}` : ''}</span></td></tr>`).join('');
-      $('#wnOut').innerHTML = `<p class="small">Bisher ${int(st.wirtschaft ?? 0)} übertragen, ${int(st.lage ?? 0)} als Lagemeldung, ${int(st.still ?? 0)} unsichtbar · ${int(st.llm ?? 0)} Fassungen vom Sprachmodell, ${int(st.regel ?? 0)} aus Vorlagen, ${int(st.verworfen ?? 0)} Modellantworten verworfen${r.reject ? ` (zuletzt: „${esc(r.reject.text)}“ – ${esc(r.reject.why)})` : ''}.</p>
+      const rows = (r.items ?? []).map((x) => `<tr><td class="small">${esc(when(x.ts))}</td><td class="small">${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a>` : esc(x.title)}<br><span class="muted">${esc(x.source)}</span></td><td class="small">${x.wibo ? `${esc(x.wibo)}${x.text ? `<br><span class="muted">${esc(x.text)}</span>` : ''}` : x.merged ? `<span class="muted">zusammengefasst mit „${esc(x.merged)}“</span>` : '<span class="muted">unsichtbar</span>'}<br><span class="muted">${esc(WIBO_KIND[x.kind] ?? x.kind)} · ${esc(x.why ?? '')}${x.by ? ` · ${x.by === 'llm' ? 'Sprachmodell' : 'Vorlage'}` : ''}</span></td></tr>`).join('');
+      $('#wnOut').innerHTML = `<p class="small">Bisher ${int(st.wirtschaft ?? 0)} übertragen, ${int(st.lage ?? 0)} als Lagemeldung, ${int(st.still ?? 0)} unsichtbar (davon ${int(st.zusammengefasst ?? 0)} mit einer früheren Meldung zusammengefasst), ${int(st.fortsetzung ?? 0)} als Fortsetzung · ${int(st.llm ?? 0)} Fassungen vom Sprachmodell, ${int(st.regel ?? 0)} aus Vorlagen, ${int(st.verworfen ?? 0)} Modellantworten verworfen${r.reject ? ` (zuletzt: „${esc(r.reject.text)}“ – ${esc(r.reject.why)})` : ''}.</p>
         ${rows ? `<div style="overflow-x:auto"><table class="small"><thead><tr><th>Zeit</th><th>Original</th><th>Wiborien-Fassung</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted small">Noch keine echten Meldungen.</p>'}`;
     } catch (e) { $('#wnOut').innerHTML = ''; toast(e.message, 'err'); }
   } else if (a === 'broadcast') {

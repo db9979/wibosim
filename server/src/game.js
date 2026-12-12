@@ -12,7 +12,7 @@ import { OrderBook } from './orderbook.js';
 import { COMPANIES, SECTORS, INDEX_SYMBOLS } from './world.js';
 import { TOPICS, REGIONS, fingerprint, similarity, einordnung } from './newsanalysis.js';
 import { echoFactor } from './newsbudget.js';
-import { wiboId, applyWibo, STILL_LABEL } from './wibonews.js';
+import { wiboId, applyWibo, enrichNews, STILL_LABEL } from './wibonews.js';
 import { styleFor } from './kistyle.js';
 import { ARCHETYPES } from './bots.js';
 import { equityOf, marginInfo } from './accounts.js';
@@ -496,6 +496,8 @@ export class Game {
     const fx = this.storyFx ??= new Map();
     const orig = n.real && n.analysis.followUp ? fx.get(storyId) ?? null : null;
     if (n.real && n.analysis.followUp) this.#alignFollowUp(n, orig);
+    // klares Unterthema ohne Wirkung der Auswertung („Lufthansa streicht Flüge“): kleine Wirkung auf Stimmung und Branche (wibonews.js)
+    if (n.real && !n.analysis.followUp && this.wibo) enrichNews(n);
     const topical = Object.keys(n.analysis.topics ?? {}).length > 0;
     // Wirkungsbudget: je Thema, Branche und Börsenstimmung sättigt die Wirkung über 6 h (mehr Quellen ≠ mehr Ausschläge)
     if (applyImpact && n.real && this.cfg.newsBudget && (n.sentiment || topical)) n.analysis.damp = this.#newsDamp(n);
@@ -506,7 +508,7 @@ export class Game {
     delete n.wiboDraft;
     if (applyImpact && (n.sentiment || topical)) {
       const opts = { record, cap: n.real && n.analysis.followUp ? orig?.impacts ?? {} : null, reframed: !!n.analysis.reframed };
-      const cause = wb ? (wb.kind === 'still' ? STILL_LABEL : wb.title) : n.title;
+      const cause = wb ? (wb.merged?.title ?? (wb.kind === 'still' ? STILL_LABEL : wb.title)) : n.title;
       n.affected = this.causes.with(`Nachricht: ${cause}`, () => this.econ.newsImpact(n, opts));
       if (opts.cap) n.affected = n.affected.filter((sym) => orig?.affected?.includes(sym));
     }
