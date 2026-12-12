@@ -362,6 +362,13 @@ export const CARD_HELP = {
     effect: 'Deine Fondsanteile zählen zu deinem Depotwert. Gewinne und Verluste des Fonds treffen alle Anteilseigner anteilig.',
     tip: 'Ein Fonds lohnt sich, wenn ein Mitglied besonders gut handelt – alle profitieren mit.',
   },
+  clanFondsAbstimmung: {
+    match: ['Abstimmungen im Clan-Fonds', 'Abstimmungen als Anleger'], title: 'Abstimmungen im Clan-Fonds', chapter: 'wettbewerb', terms: ['Clan-Fonds', 'Fondsmandat'],
+    what: 'Über wichtige Entscheidungen im Clan-Fonds stimmen die Anleger ab: ein neues Mandat, eine große Order oder ein Misstrauensvotum gegen den Fondsmanager. Über Gebühren wird nicht abgestimmt – die legt das Spiel fest.',
+    how: ['Stimmrecht haben alle, die beim Start Anteile halten, auch frühere Mitglieder. Jede Stimme zählt nach Fondsanteilen: Wer 30 % der Anteile hält, hat 30 % der Stimmen. Wer Anteile zurückgibt, verliert entsprechend Gewicht.', 'Angenommen ist ein Antrag, wenn mindestens die Hälfte der Anteile abgestimmt hat und mehr Ja- als Nein-Stimmen dabei sind. Eine Abstimmung läuft 24 Spielstunden oder endet früher, sobald das Ergebnis feststeht. Bis dahin kannst du deine Stimme ändern.', 'Das Mandat ändert die Clanleitung per Abstimmung, sobald andere Anleger Anteile halten. Eine Order über 20 % des Fondsvermögens lehnt die Börse ohne angenommene Abstimmung ab; angenommen wird sie zum Marktpreis aufgegeben.', 'Ein Misstrauensvotum beantragt, wer mindestens 10 % der Anteile hält. Angenommen übernimmt das vorgeschlagene Mitglied Clanleitung und Fondsverwaltung.', 'Je Art läuft eine Abstimmung, danach gilt eine Pause von 12 Spielstunden. Start und Ergebnis kommen als Meldung, eine offene Abstimmung steht in „Mein Tag“.'],
+    effect: 'Das Ergebnis wird sofort umgesetzt und im Protokoll der Fondsregeln vermerkt. Abgelehnte Anträge ändern nichts.',
+    tip: 'Hält die Clanleitung selbst mehr als die Hälfte der Anteile, entscheidet sie praktisch allein – wer mitreden will, legt mit an.',
+  },
   firma: {
     match: ['Firma gründen', 'Vorstandssitzung', 'Eigengeschäfte', 'Spielerfirmen', 'Gründer & Mitgründer', 'Beschlüsse & Verlauf'], title: 'Meine Firma', chapter: 'firma', terms: ['Spielerfirma', 'Haltefrist', "Directors' Dealings", 'Glaubwürdigkeit'],
     what: 'Deine eigene Aktiengesellschaft: Gründung mit Einlage aus dem Depot, Startup-Phase mit Quartalszahlen, Börsengang und danach eine Vorstandssitzung je Quartal.',

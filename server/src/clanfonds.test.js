@@ -46,7 +46,7 @@ test('Mandat: Regeln je Mandat (rein), nur die Clanleitung setzt es, Kauf außer
   const club = g.clubs.create(m, { name: 'Mandatclan', tag: 'MAN' });
   g.clubs.join(x, club.id);
   const acc = g.clubs.openFund(m);
-  g.clubs.invest(m, 20_000); g.clubs.invest(x, 20_000);
+  g.clubs.invest(m, 40_000);   // nur die Leitung hält Anteile: Mandat direkt, keine Abstimmung (clanvotes.test.js)
   assert.throws(() => g.clubs.setMandate(x, 'dividende'), /Nur der Gründer/);
   assert.throws(() => g.clubs.setMandate(m, 'spekulativ'), /Mandat wählen/);
   toContinuous(ctx);

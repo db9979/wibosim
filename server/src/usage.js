@@ -36,7 +36,7 @@ export const FEATURE_GROUPS = [
   ['Zeitung', ['paper']],
   ['Politik', ['parliament', 'vote', 'propose', 'cosign', 'withdrawBill', 'government', 'partyFound', 'partyJoin', 'partyLeave', 'electionVote', 'noConfidenceVote', 'lobby', 'agmList', 'agmVote', 'agmProxy', 'agmCounter', 'agmPact']],
   ['Battles & Turniere', ['battles', 'challenge', 'respond', 'rematch', 'queue', 'queueLeave', 'wkEntry', 'liveBattles', 'tournaments', 'tourJoin', 'tourLeave', 'evtView']],
-  ['Clans & Fonds', ['clans', 'clan', 'clanCreate', 'clanJoin', 'clanDecline', 'clanLeave', 'clanKick', 'clanInvite', 'clanSettings', 'fundOpen', 'fundInvest', 'fundRedeem', 'fundMandate', 'fundAccess']],
+  ['Clans & Fonds', ['clans', 'clan', 'clanCreate', 'clanJoin', 'clanDecline', 'clanLeave', 'clanKick', 'clanInvite', 'clanSettings', 'fundOpen', 'fundInvest', 'fundRedeem', 'fundMandate', 'fundAccess', 'fundVoteStart', 'fundVote']],
   ['Coach & KI', ['coach', 'coachAsk', 'coachHelp', 'coachResult', 'tradeJournal', 'rivalInterviews', 'seasonReview']],
   ['Gemeinschaft', ['inbox', 'inboxAct', 'dmList', 'dmThread', 'dmSend', 'dmAct', 'dmBlock', 'dmUnblock', 'dmPolicy', 'dmReport', 'profile', 'friends', 'follow', 'unfollow', 'comments', 'comment', 'analyses', 'analysisPost', 'analysisLike', 'predictList', 'predictTip']],
   ['Fortschritt', ['quests', 'league', 'leaderboard', 'todoHide', 'todoUnhide', 'todoClaim', 'todoDecide', 'todoPlan', 'onbSkip', 'journal', 'thesisFile']],

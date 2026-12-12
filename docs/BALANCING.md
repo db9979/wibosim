@@ -2884,7 +2884,7 @@ Clan-Fonds mit Regeln statt Vertrauen, und Optionsscheine, die Termine einpreise
 
 ### 40.2 Clan-Fonds mit Mandat (`clubs.js`)
 
-- **Mandat** (nur Clanleitung): frei, Dividende (≥ 2 % Rendite aus letzter Quartalsdividende × 4, Anleihen, ETFs),
+- **Mandat** (nur Clanleitung; mit weiteren Anlegern per Abstimmung, Abschnitt 55): frei, Dividende (≥ 2 % Rendite aus letzter Quartalsdividende × 4, Anleihen, ETFs),
   Wachstum (≥ 8 % erwartetes Gewinnwachstum, ETFs), Absicherung (Anleihen, Gold, ETFs, Pharma/Konsum/Versorger/Immobilien).
   Geprüft werden neue Käufe beim Platzieren (`exchange.place`, `placeEvening`); Verkäufe sind immer erlaubt.
 - **Größte Einzelposition** `fundMaxPosPct` = 25 % des Fondsvermögens (Absicherung: zwei Drittel, 16,7 %). Unter „frei“
@@ -4081,3 +4081,53 @@ sich nicht: dieselben Gewinnsprünge, nur gleichmäßig verteilt.
 Werts am Zahlentag ≈ 0, vorher deutlich positiv; gute Zahlen > +2 %, schwache < −1 %; drei Tage davor kein Rückgang;
 Vorzeichen von `expectedBeat` und `preEarningsLog`). Für das ganze Spiel: `scripts/zahlendrift.mjs` (Zeile „alle“,
 Gesamtrendite +1..+20 innerhalb von ±2 Standardfehlern um null).
+
+## 55. Abstimmungen im Clan-Fonds (2026-12-12)
+
+Bisher entschied die Clanleitung allein über Mandat und Handel des Fonds; die Anleger konnten nur zurückgeben. Jetzt
+stimmen die Anleger über die großen Entscheidungen ab (`clubs.js`, Ansicht im Clan-Fonds unter „Abstimmungen im
+Clan-Fonds“, Hilfe `clanFondsAbstimmung`).
+
+### 55.1 Arten
+
+| Art | Antrag | Wirkung bei Annahme |
+| --- | --- | --- |
+| Mandat ändern | Clanleitung | neues Mandat (Prüfung neuer Käufe wie in 40.2) |
+| Große Order | Fondsmanager (Clanleitung und benannte Manager) | Kauf oder Verkauf eines Werts bis X % des Fondsvermögens als Market-Order über den normalen Orderweg (Mandat, Kaufkraft, Leerverkaufsverbot gelten); außerhalb des fortlaufenden Handels wartet sie auf die nächste Auktion |
+| Misstrauensvotum | Anleger mit mindestens `fundVoteMinStakePct` = 10 % der Anteile | vorgeschlagenes Mitglied wird Clanleitung und Fondsmanager, offene Fondsorders werden gestrichen |
+
+Nicht umgesetzt: Abstimmung über Gebühren. Verwaltungs- und Erfolgsgebühr (`fundFeeRate`, `fundPerfFee`) sind
+Spieleinstellungen für alle Fonds, keine Regel eines einzelnen Fonds. Auch der Zugriff (benannte Manager) bleibt bei der
+Clanleitung – wer damit unzufrieden ist, hat das Misstrauensvotum.
+
+### 55.2 Regeln
+
+- **Stimmrecht und Gewicht**: alle, die beim Start Anteile halten (auch frühere Mitglieder), gewichtet nach Anteilen;
+  gezählt wird höchstens, was jemand noch hält. Wer erst danach einzahlt, stimmt nicht mit – so lässt sich eine laufende
+  Abstimmung nicht kaufen. Stimmen sind bis zur Entscheidung änderbar.
+- **Quorum und Mehrheit**: `fundVoteQuorum` = 50 % der stimmberechtigten Anteile müssen abgestimmt haben; angenommen bei
+  mehr Ja als Nein (Gleichstand = abgelehnt).
+- **Laufzeit**: `fundVoteHours` = 24 Spielstunden (Zeitraffer: ein Handelstag). Vorzeitig entschieden, sobald das Ergebnis
+  nicht mehr kippen kann (Ja schlägt Nein plus alle offenen Stimmen bei erreichtem Quorum, oder Ja plus offene Stimmen
+  erreichen Nein nicht, oder das Quorum ist nicht mehr erreichbar). Ausgezählt im Takt (`clubs.tick`, alle 10 Takte).
+- **Gegen Spam**: je Art eine offene Abstimmung; nach dem Ende `fundVoteCooldownH` = 12 Spielstunden Pause für diese Art.
+- **Große Orders**: Fondsorders (alle Ordertypen, auch Abendhandel) über `fundVoteTradePct` = 20 % des Fondsvermögens
+  lehnt die Börse ab, solange andere Anleger als der Ordernde Anteile halten: „Große Fondsorder: … starte im Clan-Fonds
+  eine Abstimmung „Große Order““. Kleinere Orders und Fonds mit nur einem Anleger bleiben wie bisher. 0 schaltet die
+  Sperre ab. Bewusst je Order: Wer in mehreren kleinen Orders umschichtet, bleibt unter Aufsicht des Vorlaufhandels und
+  des Protokolls; eine Summengrenze je Tag würde auch normale Umschichtungen bremsen.
+- **Mandat**: Mit weiteren Anlegern ändert die Clanleitung das Mandat nur noch per Abstimmung (`fundMandate` lehnt ab).
+- **Saisonende und Auflösung**: offene Abstimmungen werden abgebrochen, bevor der Fonds ausgezahlt wird.
+- **Protokoll und Meldungen**: Start und Ergebnis stehen im Protokoll der Fondsregeln (`c.fundLog`) und im Server-Log
+  (Kategorie `clan`); die Stimmberechtigten bekommen eine Meldung der Art `fund` (Kategorie „Clan & Fonds“). „Mein Tag“
+  zeigt „Abstimmung im Clan-Fonds offen“, solange die eigene Stimme fehlt.
+
+Warum so: Gewicht nach Anteilen entspricht dem Risiko, das jemand trägt. Hält die Clanleitung selbst die Mehrheit,
+entscheidet sie praktisch allein – das ist gewollt und steht in der Hilfe. Das Quorum von 50 % verhindert, dass ein
+kleiner Anleger in einem ruhigen Clan allein über eine große Order entscheidet.
+
+**Tests:** `clanvotes.test.js` (Rechte je Art, eine offene Abstimmung je Art, Gewicht und Stimmänderung, vorzeitige
+Annahme und Ablehnung, Ablauf mit und ohne Quorum, Gewicht nach Rückgabe, große Order gesperrt und per Abstimmung
+ausgeführt, alleiniger Anleger ohne Sperre, Misstrauensvotum samt gestrichener Orders, Kandidat ausgetreten, „Mein Tag“,
+Speicherung, Abbruch zum Saisonende). Browser: `scripts/smoke.mjs` startet im Clan-Block eine Abstimmung und prüft den
+Abschnitt.

@@ -161,6 +161,23 @@ registerTodo('clans', (g, p) => {
       detail: `${i.members} Mitglied${i.members === 1 ? '' : 'er'} – beitreten oder ablehnen.`, target: { view: 'clans', anchor: 'clMain' } }));
 });
 
+// Abstimmungen im Clan-Fonds: offen und noch ohne eigene Stimme (Anleger, auch nach dem Austritt aus dem Clan)
+registerTodo('fundVotes', (g, p) => {
+  if (!g.clubs) return [];
+  const out = [];
+  for (const c of g.clubs.clubs.values()) {
+    for (const v of c.votes ?? []) {
+      if (v.status !== 'open' || !(v.weights?.[p.id] > 0) || v.ballots?.[p.id]) continue;
+      if (!((g.clubs.fundAcc(c)?.units?.[p.id] ?? 0) > 0)) continue;
+      const member = c.members.some((m) => m.id === p.id);
+      out.push({ id: `fvote-${v.id}`, group: 'today', icon: 'clan', title: 'Abstimmung im Clan-Fonds offen',
+        detail: `[${c.tag}] ${v.question} Du stimmst mit ${fmt((Math.min(v.weights[p.id], g.clubs.fundAcc(c).units[p.id]) / v.total) * 100)} % der Anteile ab.`,
+        deadline: v.endsAt, target: { view: 'clans', anchor: member ? 'clVotes' : 'clHold' }, btn: 'Abstimmen' });
+    }
+  }
+  return out;
+});
+
 // ------------------------------------------------------------------ Abholen
 registerTodo('quests', (g, p) => {
   const q = p.quests;

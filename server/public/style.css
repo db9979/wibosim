@@ -7459,3 +7459,39 @@ ul.pg-ach-list { list-style: none; padding: 0; margin: 0; display: grid; grid-te
 #v-gruender #firmCalCard .fi-cal-i.fi-hint .fi-cal-d b { color: var(--gold); }
 #v-gruender .fi-cal-t { position: relative; padding-right: 40px; min-height: 32px; }
 #v-gruender .fi-cal-t > .fi-cal-go { position: absolute; right: 0; top: 0; margin: 0; }
+
+/* ================================================================ Clans & Fonds: Abstimmungen im Clan-Fonds (#clVotes)
+   Offene Abstimmung mit Frage, Restzeit, Balken (Ja/Nein in Prozent der stimmberechtigten Anteile, Strich beim Quorum),
+   eigenem Gewicht und Ja/Nein; „Abstimmung starten“ und frühere Abstimmungen aufklappbar; am Handy Tippziele ab 34 px */
+#v-clans .cl-votes { border-top: 1px solid var(--row-line); }
+#v-clans .cl-votes .cl-sub { margin: 2px 0 4px; }
+#v-clans .cl-vrule { margin: 0 0 8px; }
+#v-clans .cl-vote { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin: 0 0 8px; background: color-mix(in srgb, var(--accent) 5%, transparent); }
+#v-clans .cl-vq-t { margin: 0 0 2px; overflow-wrap: anywhere; }
+#v-clans .cl-vmeta { margin: 0 0 6px; }
+#v-clans .cl-vbar { position: relative; display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: var(--panel3); }
+#v-clans .cl-vbar .cl-vy { background: var(--up); }
+#v-clans .cl-vbar .cl-vn { background: var(--down); }
+#v-clans .cl-vbar .cl-vq { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--text); opacity: 0.7; }
+#v-clans .cl-vlg { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 4px 0 6px; }
+#v-clans .cl-vk { font-weight: 600; }
+#v-clans .cl-vk.y { color: var(--up); }
+#v-clans .cl-vk.n { color: var(--down); }
+#v-clans .cl-vact { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin: 0; }
+#v-clans .cl-vbtns { display: flex; gap: 6px; }
+#v-clans .cl-vbtns .btn { min-width: 64px; }
+#v-clans .cl-vbtns .btn:not(.on) { opacity: 0.85; }
+#v-clans .cl-vbtns .btn.on { box-shadow: 0 0 0 2px var(--text) inset; opacity: 1; }
+#v-clans details.cl-vstart, #v-clans .cl-votes > details.tm-fold { margin: 0; }
+#v-clans .cl-vform { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 10px; margin: 0 0 6px; }
+#v-clans .cl-vf { display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--muted); min-width: 0; flex: 1 1 140px; }
+#v-clans .cl-vf :is(input, select) { width: 100%; min-width: 0; }
+#v-clans .cl-vpast li { padding: 4px 0; border-bottom: 1px solid var(--row-line); overflow-wrap: anywhere; }
+#v-clans .cl-vpast li:last-child { border-bottom: 0; }
+@media (max-width: 760px) {
+  #v-clans .cl-votes .btn, #v-clans .cl-votes .btn.small { min-height: 34px; }
+  #v-clans .cl-votes :is(input, select) { min-height: 34px; }
+  #v-clans .cl-vact { flex-direction: column; align-items: stretch; }
+  #v-clans .cl-vbtns .btn { flex: 1 1 0; }
+  #v-clans .cl-vform .btn { flex: 1 1 100%; }
+}
