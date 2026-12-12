@@ -20,6 +20,8 @@ import { dayAxis, dayHover, dayLbl } from './days.js';
 import { formerHtml } from './chronicle.js';
 import { showDelisted } from './delisted.js';
 import { paperHtml, initPress, loadPaper } from './press.js';
+import { newsPlans, newsPlan, illHtml, resized } from './art/ill.js';   // Illustrationen zu Meldungen
+import { initNewsRead } from './newsread.js';   // Lesemodus mit großem Bild
 import { storyShortHtml, prospectusHtml, storyDetailsHtml } from './story.js';   // Firmengeschichte und Kurzprospekt
 import { noticeOk } from './notifyprefs.js';
 import { isPctAlert, alertLabel } from './pctalertcore.js';
@@ -313,6 +315,11 @@ function briefHead(n) {
   return `<li class="tm-h ${s > 0 ? 'ns-up' : s < 0 ? 'ns-down' : 'ns-flat'}">${ic}<span class="tm-ht">${title}</span>${n.ts ? `<small class="muted">${esc(when(n.ts))}</small>` : ''}</li>`;
 }
 
+/** Aufmacher-Bild über den Schlagzeilen des Briefings (antippen öffnet den Lesemodus) */
+function briefHero(n) {
+  return `<button type="button" class="ill-brief" data-act="newsRead" data-id="${esc(n.id ?? '')}" aria-label="Meldung lesen: ${esc(n.title)}">${illHtml(resized(newsPlan(n), 480, 190))}<span class="ill-brief-t">${esc(n.title)}</span></button>`;
+}
+
 /** Morgenbriefing als Zusammenfassung: Kennzahlen, das Wichtigste in Stichpunkten, Schlagzeilen – Details aufklappbar */
 function briefingHtml(b) {
   if (!b) return '<p class="muted">Lade Briefing …</p>';
@@ -353,7 +360,7 @@ function briefingHtml(b) {
   const ol = b.macro?.outlook?.length ? `<details class="tm-fold ol-brief" data-k="tmb-ol"><summary>${gl('Branchenausblick')} ${briefOutlook(b.macro.outlook)}</summary><div class="tm-fold-b">${outlookHtml(b.macro.outlook, { title: false })}</div></details>` : '';
   // Schlagzeilen seit Handelsschluss: vier kurz, alle ausführlich aufklappbar
   const news = b.news ?? [];
-  const heads = news.length ? `<ul class="plain tm-heads">${news.slice(0, 4).map(briefHead).join('')}</ul>
+  const heads = news.length ? `${briefHero(news[0])}<ul class="plain tm-heads">${news.slice(0, 4).map(briefHead).join('')}</ul>
     ${fold('news', `Alle ${int(news.length)} ${plural(news.length, 'Meldung', 'Meldungen')} ausführlich`, newsList(news))}` : '<p class="muted small tm-none">Keine neuen Meldungen seit dem letzten Handelsschluss.</p>';
   return `<p class="tm-phase">${esc(b.phaseText)}${b.reportingSeason ? ' <span class="badge-s earn">Berichtssaison</span>' : ''}</p>
     <div class="tm-kpis">${kpis}</div>
@@ -611,7 +618,8 @@ function newsFeedHtml() {
   const hidden = units.slice(shownU.length).reduce((a, u) => a + (Array.isArray(u) ? u.length : 1), 0);
   const parts = [];
   let buf = [];
-  const flush = () => { if (buf.length) parts.push(newsList(buf)); buf = []; };
+  const pics = newsPlans(shownU.filter((u) => !Array.isArray(u)));   // Vorschaubilder mit Abstand zu den Nachbarn (art/ill.js)
+  const flush = () => { if (buf.length) parts.push(newsList(buf, undefined, { pics })); buf = []; };
   for (const u of shownU) {
     if (!Array.isArray(u)) { buf.push(u); continue; }
     flush();
@@ -723,6 +731,7 @@ export function initInfo() {
   initMktAi();
   initNpcPress();
   initNpcDesk();
+  initNewsRead();
   initAgmSocial(loadAgm);
   sub('mktdocs', () => { if (S.view === 'news' && ['macro', 'energy', 'cases'].includes(newsTab)) renderNews(); });
   sub('market', () => { if (S.view === 'news' && (newsTab === 'macro' || newsTab === 'indices' || newsTab === 'energy')) renderNews(); });

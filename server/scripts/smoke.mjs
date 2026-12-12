@@ -217,7 +217,7 @@ try {
         const cards = ['briefCard', 'calCard', 'tipCard', 'agmCard', 'ipoCard'].filter((id) => !document.getElementById(id));
         const wide = [];
         for (const el of document.querySelectorAll('#v-termine *')) {
-          if (el.closest('.scroll-x, .tm-jump, .tm-filter')) continue;
+          if (el.closest('.scroll-x, .tm-jump, .tm-filter, .ill svg')) continue;
           const r = el.getBoundingClientRect();
           if (r.width && r.right > W + 1) wide.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}`);
         }
@@ -442,7 +442,7 @@ try {
           const W = document.documentElement.clientWidth;
           const wide = [];
           for (const el of document.querySelectorAll(`#v-${v} *`)) {
-            if (el.closest('.scroll-x, .nw-filter, .ib-folders, .tabs') || el.offsetParent === null) continue;
+            if (el.closest('.scroll-x, .nw-filter, .ib-folders, .tabs, .ill svg') || el.offsetParent === null) continue; // Bildinhalt schneidet das SVG selbst ab
             const r = el.getBoundingClientRect();
             if (r.width && r.right > W + 1) wide.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}`);
           }
@@ -570,6 +570,48 @@ try {
         log(`${dk}: Meine Firma – Gründung und ${areas.length} Bereiche ohne Querscrollen${dk === 'phone' ? ', Tippziele ≥ 32 px' : ''}`);
       }
       await fctx.close();
+    }
+    // ---------------------------------------------------------------- Illustrationen: Nachrichtenbilder, Lesemodus, Titelseite der Zeitung
+    where = `${dk}/illustrationen`;
+    {
+      const goView = (v) => page.evaluate((v) => ([...document.querySelectorAll(`[data-act="view"][data-view="${v}"]`)].find((x) => x.offsetParent !== null) ?? document.querySelector(`[data-act="view"][data-view="${v}"]`))?.click(), v);
+      const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      await goView('news');
+      await page.waitForSelector('[data-act="newsTab"][data-tab="news"]', { state: 'attached', timeout: 5_000 }).catch(() => {});
+      await page.evaluate(() => document.querySelector('[data-act="newsTab"][data-tab="news"]')?.click());
+      await clean();
+      const thumbs = await page.waitForSelector('.ill-thumb .ill', { state: 'attached', timeout: 10_000 }).then(() => true).catch(() => false);
+      if (!thumbs) errors.push(`[${where}] keine Vorschaubilder an den Nachrichten`);
+      else {
+        // Bilder entstehen erst beim Sichtbarwerden (IntersectionObserver): einmal hinscrollen, dann muss ein SVG darin stecken
+        await page.evaluate(() => document.querySelector('.ill-thumb')?.scrollIntoView({ block: 'center' }));
+        const drawn = await page.waitForSelector('.ill-thumb .ill.ill-on > svg[role="img"], .ill-thumb .ill.ill-on > svg', { timeout: 5_000 }).then(() => true).catch(() => false);
+        if (!drawn) errors.push(`[${where}] Vorschaubild der Nachricht wird nicht gezeichnet`);
+        const lbl = await page.evaluate(() => document.querySelector('.ill-thumb .ill')?.getAttribute('aria-label') ?? '');
+        if (!/^Illustration: /.test(lbl)) errors.push(`[${where}] Vorschaubild ohne deutsche Bildbeschreibung (${lbl.slice(0, 60)})`);
+        const ow = await overflow();
+        if (ow > 1) errors.push(`[${where}] Nachrichten mit Bildern scrollen quer (${ow} px)`);
+        await page.evaluate(() => document.querySelector('.ill-thumb')?.click());
+        const hero = await page.waitForSelector('.ill-read .ill-hero .ill > svg', { timeout: 5_000 }).then(() => true).catch(() => false);
+        if (!hero) errors.push(`[${where}] Lesemodus zeigt kein Titelbild`);
+        await clean();
+      }
+      // Titelseite der Zeitung: Aufmacher mit großem Bild, Nebengeschichten mit kleinen Bildern
+      await page.evaluate(() => document.querySelector('[data-act="newsTab"][data-tab="paper"]')?.click());
+      const front = await page.waitForSelector('.zt-front .zt-hero', { state: 'attached', timeout: 10_000 }).then(() => true).catch(() => false);
+      if (!front) errors.push(`[${where}] Titelseite der Zeitung ohne Aufmacher-Bild`);
+      else {
+        await page.evaluate(() => document.querySelector('.zt-front')?.scrollIntoView({ block: 'start' }));
+        const drawn = await page.waitForSelector('.zt-front .zt-hero.ill-on > svg', { timeout: 5_000 }).then(() => true).catch(() => false);
+        if (!drawn) errors.push(`[${where}] Aufmacher-Bild der Zeitung wird nicht gezeichnet`);
+        const geo = await page.evaluate(() => { const f = document.querySelector('.zt-front'), r = f.getBoundingClientRect(); return { w: r.width, sw: f.scrollWidth, cw: f.clientWidth, secs: f.querySelectorAll('.zt-sec').length, hero: f.querySelector('.zt-hero').getBoundingClientRect().width }; });
+        if (geo.sw > geo.cw + 1) errors.push(`[${where}] Titelseite läuft seitlich über (${geo.sw} > ${geo.cw} px)`);
+        if (geo.hero < geo.w * 0.5) errors.push(`[${where}] Aufmacher-Bild zu schmal (${geo.hero.toFixed(0)} von ${geo.w.toFixed(0)} px)`);
+        const ow = await overflow();
+        if (ow > 1) errors.push(`[${where}] Zeitung mit Titelbild scrollt quer (${ow} px)`);
+        log(`${dk}: Illustrationen – Nachrichtenbilder, Lesemodus und Titelseite mit ${geo.secs} Nebengeschichten`);
+      }
+      await shot('illustrationen');
     }
     // ---------------------------------------------------------------- Admin
     where = `${dk}/admin`;

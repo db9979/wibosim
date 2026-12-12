@@ -16,6 +16,7 @@ import { logo } from './logos.js';
 import { onbCardHtml, initOnboarding } from './onboarding.js';
 import { showPaper } from './info.js';
 import { openCoachChat } from './coach.js';
+import { illHtml, newsPlans } from './art/ill.js';   // Vorschaubilder der Schlagzeilen
 
 const GROUPS = [
   ['urgent', 'Sofort handeln', 'urgent'], ['today', 'Heute fällig', 'alarm'], ['claim', 'Erledigt – XP gutgeschrieben', 'gift'],
@@ -248,13 +249,25 @@ function listHtml() {
   return html;
 }
 
+/** Schlagzeilen mit kleinen Vorschaubildern (antippen öffnet den Lesemodus, newsread.js) */
+function newsSnipHtml() {
+  const list = (S.news ?? []).filter((n) => n?.title && !/^halt-/.test(String(n.id ?? ''))).slice(0, 3);
+  if (!list.length) return '';
+  const pics = newsPlans(list);
+  return `<section class="card td-news" aria-label="Schlagzeilen"><h3 class="td-gh">${icon('news', { size: 18 })} Schlagzeilen</h3><ul class="td-list ill-snips">${list.map((n) => {
+    const s = n.sentiment ?? 0;
+    return `<li><button type="button" class="ill-snip ${s > 0.2 ? 'up' : s < -0.2 ? 'down' : ''}" data-act="newsRead" data-id="${esc(n.id ?? '')}">${illHtml(pics.get(String(n.id ?? n.title)))}<span class="ill-snip-t"><b>${esc(n.title)}</b><small class="muted">${esc(n.source ?? '')}${n.ts ? ` · ${esc(when(n.ts))}` : ''}</small></span></button></li>`;
+  }).join('')}</ul><button type="button" class="td-more" data-act="view" data-view="news">Alle Nachrichten</button></section>`;
+}
+
 function render() {
   const el = $('#v-heute');
   if (!el) return;
   if (!el.querySelector('#tdHead')) {
     el.innerHTML = `<div class="page today"><div class="card today-card"><h2 class="card-h">Mein Tag</h2>
-      <div class="body"><div class="td-head" id="tdHead"></div><div id="tdNext"></div></div></div><div id="tdList" class="td-groups"></div></div>`;
+      <div class="body"><div class="td-head" id="tdHead"></div><div id="tdNext"></div></div></div><div id="tdList" class="td-groups"></div><div id="tdNews"></div></div>`;
   }
+  patch($('#tdNews'), newsSnipHtml());
   patch($('#tdHead'), loggedIn() ? headHtml() : '<p class="muted">Dein Überblick über alles, was heute ansteht.</p>');
   patch($('#tdNext'), nextHtml());
   if (document.activeElement?.closest?.('.td-plan')) return;   // Plan wird gerade ausgefüllt: Eingaben nicht überschreiben
@@ -375,6 +388,7 @@ export function initToday(nav) {
   on('todo', (m) => { S.todo = m.todo; changed('todo'); });
   sub('todo profile inbox dms', () => { paintCounts(); if (S.view === 'heute') render(); });
   sub('portfolio', () => { if (S.view === 'heute' && loggedIn()) patch($('#tdHead'), headHtml()); });
+  sub('news', () => { if (S.view === 'heute') patch($('#tdNews'), newsSnipHtml()); });
   let lastPhase = null;
   sub('market', () => {
     if (S.view !== 'heute' || !loggedIn()) return;

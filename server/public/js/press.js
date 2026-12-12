@@ -14,6 +14,7 @@ import { mktNewsBtn } from './mktai.js';   // Volltext zu Meldungen (Märkte: KI
 import { npcPressNewsHtml } from './npcpress.js';   // Ad-hoc- und Pressemitteilungen der Firmen im Wortlaut
 import { callNewsBtn } from './npcdesk.js';   // Telefonkonferenz zu den Quartalszahlen
 import { rateHtml } from './textrate.js';   // Daumen an Offline-Texten (Aufmacher, Markt, Kommentar, Firmen der Woche)
+import { illHtml, articlePlan } from './art/ill.js';   // Illustrationen der Titelseite
 
 const KI_TITLE = 'Von einem Sprachmodell formuliert – alle Fakten und Zahlen stammen aus dem Spiel';
 /** Fließtext: escapen, „WIBO-10“ nicht am Bindestrich umbrechen */
@@ -52,8 +53,10 @@ function moverRows(list, empty) {
   return list.map((m) => `<li><button type="button" class="pr-mv" data-act="sym" data-sym="${esc(m.symbol)}" title="${esc(m.name)}" aria-label="${esc(m.name)} öffnen">${logo(m.symbol, { size: 22 })}<span class="pr-mv-n">${esc(m.name)}</span><span class="pr-mv-p num">${num(m.last)} €</span><span class="pr-mv-c num">${mv(m.change)}</span></button></li>`).join('');
 }
 
+// Artikel, die schon auf der Titelseite stehen (je Zeichnen neu), erscheinen nicht noch einmal in den Spalten
+let onFront = new Set();
 function article(a, { cls = '', h = 'h3' } = {}) {
-  if (!a) return '';
+  if (!a || onFront.has(a)) return '';
   return `<article class="pr-art ${cls}"><${h} class="pr-h">${esc(a.title)}</${h}><p class="pr-txt">${txt(a.text)} ${kiTag(a.by)}${rateHtml(a)}</p></article>`;
 }
 
@@ -84,6 +87,33 @@ export function standLbl(x) {
   return t ? `Stand: ${d}, ${t} Uhr` : `Stand: ${d}`;
 }
 
+// ---------------------------------------------------------------- Titelseite: Aufmacher mit großem Bild, Nebengeschichten mit kleinen
+const FRONT_CAT = { politics: 'politik', events: 'krise', players: 'sport', pop: 'proteste', budget: 'politik', feature: 'firmen', weekend: 'boerse', week: 'boerse', next: 'boerse' };
+const FRONT_KEYS = ['politics', 'events', 'players', 'pop', 'budget', 'feature', 'weekend'];
+const clampMood = (v) => Math.max(-1, Math.min(1, Number(v) || 0));
+/** Titelseite einer Ausgabe; merkt sich die Nebengeschichten (onFront), damit die Spalten sie nicht wiederholen */
+function frontHtml(x) {
+  onFront = new Set();
+  const lead = x.lead;
+  const mood = clampMood((x.index?.change ?? 0) / 1.5);
+  const leadPic = articlePlan(lead, { seed: `${x.id}|lead`, category: lead.symbol ? 'firmen' : 'boerse', mood, w: 640, h: 300 });
+  const secs = FRONT_KEYS.filter((k) => x[k]?.title && x[k]?.text).slice(0, 3);
+  for (const k of secs) onFront.add(x[k]);
+  const sec = (k) => {
+    const a = x[k];
+    const pic = articlePlan(a, { seed: `${x.id}|${k}`, category: FRONT_CAT[k] ?? 'generic', mood: k === 'events' || k === 'pop' ? Math.min(0, mood) : mood * 0.5 });
+    return `<article class="pr-art zt-sec">${illHtml(pic, { cls: 'zt-pic' })}<div class="zt-sec-t">${a.kicker ? `<p class="pr-kicker">${esc(a.kicker)}</p>` : ''}<h3 class="pr-h">${esc(a.title)}</h3><p class="pr-txt">${txt(a.text)} ${kiTag(a.by)}${rateHtml(a)}</p></div></article>`;
+  };
+  return `<div class="zt-front${secs.length ? '' : ' zt-solo'}">
+    <section class="pr-lead zt-lead" aria-label="Aufmacher">
+      ${illHtml(leadPic, { cls: 'zt-hero' })}
+      <div class="zt-lead-b">${lead.symbol ? `<button type="button" class="pr-lead-logo" data-act="sym" data-sym="${esc(lead.symbol)}" aria-label="${esc(lead.kicker)} öffnen">${logo(lead.symbol, { size: 56 })}</button>` : ''}
+      <div><p class="pr-kicker">${esc(lead.kicker)}</p><h3 class="pr-lead-h">${esc(lead.title)}</h3><p class="pr-lead-t">${txt(lead.text)} ${kiTag(lead.by)}${rateHtml(lead)}</p></div></div>
+    </section>
+    ${secs.length ? `<div class="zt-secs" aria-label="Weitere Geschichten">${secs.map(sec).join('')}</div>` : ''}
+  </div>`;
+}
+
 /** Die Zeitungsseite (HTML) – für den Reiter „Zeitung“ unter Nachrichten */
 export function paperHtml() {
   if (!paper) {
@@ -109,10 +139,7 @@ export function paperHtml() {
       <p class="pr-line"><span>Nr. ${int(x.nr)}</span><span class="pr-ed pr-k-${esc(x.kind ?? 'abend')}">${esc(edition)}</span><span>${esc(standLbl(x))}</span><span class="pr-line-ix">${esc(x.indexLabel ?? 'WIBO-10')} <b class="num">${num(ix.value)}</b> ${mv(ix.change ?? 0)}</span></p>
     </header>
     ${latest ? '' : `<p class="pr-old">${icon('archive', { size: 14 })} Ältere Ausgabe aus dem Archiv · <button type="button" class="linkish" data-act="paperIssue" data-id="">Zur neuesten Ausgabe</button></p>`}
-    <section class="pr-lead" aria-label="Aufmacher">
-      ${lead.symbol ? `<button type="button" class="pr-lead-logo" data-act="sym" data-sym="${esc(lead.symbol)}" aria-label="${esc(lead.kicker)} öffnen">${logo(lead.symbol, { size: 56 })}</button>` : ''}
-      <div><p class="pr-kicker">${esc(lead.kicker)}</p><h3 class="pr-lead-h">${esc(lead.title)}</h3><p class="pr-lead-t">${txt(lead.text)} ${kiTag(lead.by)}${rateHtml(lead)}</p></div>
-    </section>`;
+    ${frontHtml(x)}`;
   const foot = `<footer class="pr-foot small muted">Alle Zahlen stammen aus dem Spiel und gelten nur in Wiborien – keine Anlageberatung.${x.by === 'ki' ? ' Mit „KI“ markierte Texte hat ein Sprachmodell aus diesen Daten formuliert.' : ''} Erschienen ${esc(when(x.ts))}.</footer>
     ${archive ? `<nav class="pr-archive" aria-label="Archiv der Börsenzeitung"><h3 class="pr-sub">Archiv</h3><ul>${archive}</ul></nav>` : ''}`;
   if (!isDaily(x)) return `<div class="pr-paper pr-ed-${esc(x.kind)}${x.by === 'ki' ? ' pr-has-ki' : ''}">${head}${specialBody(x)}${foot}</div>`;
@@ -209,7 +236,7 @@ function specialBody(x) {
     : secs.length > 1 ? `<p class="pr-sec small">Branchen im Wochenvergleich: ${secs.map(secItem).join(' · ')}</p>` : '';
   // Termine: in der Sonntags- und Morgenausgabe in die rechte Spalte (sonst ist die linke doppelt so lang)
   const agendaRight = x.kind === 'sonntag' || x.kind === 'morgen';
-  const feature = x.feature ? `<article class="pr-art pr-feature">${x.feature.symbol ? `<button type="button" class="pr-feat-logo" data-act="sym" data-sym="${esc(x.feature.symbol)}" aria-label="Aktie öffnen">${logo(x.feature.symbol, { size: 36 })}</button>` : ''}
+  const feature = x.feature && !onFront.has(x.feature) ? `<article class="pr-art pr-feature">${x.feature.symbol ? `<button type="button" class="pr-feat-logo" data-act="sym" data-sym="${esc(x.feature.symbol)}" aria-label="Aktie öffnen">${logo(x.feature.symbol, { size: 36 })}</button>` : ''}
       <p class="pr-kicker">${esc(x.feature.kicker ?? 'Hintergrund')}</p><h3 class="pr-h">${esc(x.feature.title)}</h3><p class="pr-txt">${txt(x.feature.text)} ${kiTag(x.feature.by)}${rateHtml(x.feature)}</p></article>` : '';
   // leer: in der Morgenausgabe entfällt die Rubrik (die „Meldungen der Nacht“ sagen es schon), sonst ein ganzer Satz
   const briefs = x.briefs && (x.briefs.length || x.kind !== 'morgen') ? `<section class="pr-art pr-briefs"><h3 class="pr-h">${x.kind === 'morgen' ? 'Über Nacht' : 'Meldungen seit dem letzten Schluss'}</h3>${briefList(x.briefs, 'Seit dem letzten Börsenschluss gab es keine neuen Meldungen.')}</section>` : '';

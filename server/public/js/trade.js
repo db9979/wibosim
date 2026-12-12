@@ -33,6 +33,7 @@ import { mktListHtml } from './mktai.js';   // Telefonkonferenz, Analysten, HV, 
 import { portraitBtn } from './portrait.js';
 import { art } from './art.js';
 import { newsTextHtml } from './press.js';
+import { illHtml, newsPlans } from './art/ill.js';   // Bilder zu Meldungen (Illustrationen)
 import { storyShortHtml } from './story.js';   // Firmengeschichte: Kurzbeschreibung mit KI-Kürzel
 import { tradeMarks, orderLevels, levelsKey, overlayText } from './chartmarks.js';
 import { psHtml, psUpdate, psApply, psInput } from './possizeui.js';
@@ -1279,9 +1280,11 @@ function newsAnalysisHtml(n) {
   return `<div class="nana">${reg}${chips}${by}${follow}${reasons}</div>`;
 }
 
-export function newsList(list, empty = 'Keine Meldungen.') {
+/** Meldungsliste; o.art = mit Vorschaubild je Meldung (antippen öffnet den Lesemodus, newsread.js), o.pics = fertige Bildpläne (Map id → Plan) */
+export function newsList(list, empty = 'Keine Meldungen.', o = {}) {
   if (!list?.length) return `<p class="muted">${esc(empty)}</p>`;
-  return `<ul class="news">${list.map((n) => {
+  const pics = o.pics ?? (o.art ? newsPlans(list) : null);
+  return `<ul class="news${pics ? ' n-pics' : ''}">${list.map((n) => {
     const url = safeUrl(n.url);
     const s = n.sentiment ?? 0;
     const title = url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(n.title)}</a>` : esc(n.title);
@@ -1292,7 +1295,9 @@ export function newsList(list, empty = 'Keine Meldungen.') {
     const badge = n.symbol ? logo(n.symbol, { size: 30, cls: 'n-logo' }) : `<span class="n-cat nc-${ck}" aria-hidden="true">${icon(cat.icon, { size: 18 })}</span>`;
     const aff = [...new Set(n.affected ?? [])].filter((x) => x !== n.symbol);
     const affHtml = aff.length ? `<div class="n-aff" aria-label="Betroffene Werte">${aff.slice(0, 6).map((x) => `<button type="button" class="n-affb" data-act="sym" data-sym="${esc(x)}" title="${esc(x)} öffnen">${logo(x, { size: 16 })}${esc(x)}</button>`).join('')}${aff.length > 6 ? `<span class="muted small">+${int(aff.length - 6)}</span>` : ''}</div>` : '';
-    return `<li class="n-it ${mood}${strong ? ' nstrong' : ''}" style="--ns:${Math.min(1, 0.45 + Math.abs(s) * 0.55).toFixed(2)}">${badge}<div class="meta"><span class="n-catl nc-${ck}" title="${n.real === true ? 'Echte Meldung aus einem Nachrichtenfeed' : 'Meldung aus der Spielwelt'}">${icon(cat.icon, { size: 13 })}${esc(cat.label)}</span><span>${esc(n.source ?? '')}</span><span>${ago(n.ts)}</span>${strong ? `<span class="chip gold-t n-eil">${icon('bolt', { size: 12 })}Eilmeldung</span>` : ''}${Math.abs(s) >= 0.2 ? `<span class="${dirCls(s)}">${arrow(s)} Stimmung ${s > 0 ? 'positiv' : 'negativ'}</span>` : `<span class="sr">Stimmung neutral</span>`}</div><div class="n-title">${title}</div>${newsTextHtml(n)}${affHtml}${newsAnalysisHtml(n)}</li>`;
+    const pic = pics?.get(String(n.id ?? n.title));
+    const thumb = pic ? `<button type="button" class="ill-thumb" data-act="newsRead" data-id="${esc(n.id ?? '')}" aria-label="Meldung lesen: ${esc(n.title)}">${illHtml(pic)}</button>` : '';
+    return `<li class="n-it ${mood}${strong ? ' nstrong' : ''}${thumb ? ' n-art' : ''}" style="--ns:${Math.min(1, 0.45 + Math.abs(s) * 0.55).toFixed(2)}">${badge}${thumb}<div class="meta"><span class="n-catl nc-${ck}" title="${n.real === true ? 'Echte Meldung aus einem Nachrichtenfeed' : 'Meldung aus der Spielwelt'}">${icon(cat.icon, { size: 13 })}${esc(cat.label)}</span><span>${esc(n.source ?? '')}</span><span>${ago(n.ts)}</span>${strong ? `<span class="chip gold-t n-eil">${icon('bolt', { size: 12 })}Eilmeldung</span>` : ''}${Math.abs(s) >= 0.2 ? `<span class="${dirCls(s)}">${arrow(s)} Stimmung ${s > 0 ? 'positiv' : 'negativ'}</span>` : `<span class="sr">Stimmung neutral</span>`}</div><div class="n-title">${title}</div>${newsTextHtml(n)}${affHtml}${newsAnalysisHtml(n)}</li>`;
   }).join('')}</ul>`;
 }
 
