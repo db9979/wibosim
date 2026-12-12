@@ -1137,6 +1137,70 @@ try {
       log(`${dk}: Grafik 1 – Kurschart mit ${evN} Ereignismarker${evN === 1 ? '' : 'n'} und Hinweis, Depot mit ${d.sl} Sparklines${d.movers ? ', Gewinner/Verlierer' : ''}${dk === 'phone' ? ', Tippziele ≥ 32 px' : ''}`);
       await shot('grafik1');
     } catch (e) { errors.push(`[${where}] ${e.message}`); }
+    // ---------------------------------------------------------------- Grafik Politik und Battles: Parteilogos, Halbrund mit Figuren, Wahlabend
+    // (Säulen, Gewinne/Verluste, Koalitionsrechner: Antippen ändert Auswahl und Sitzsumme), Arena mit Publikum und
+    // Anzeigetafel, Siegerehrung auf dem Podest, Ergebnis-Bildschirm; kein Querscrollen, am Handy Tippziele ≥ 32 px
+    try {
+      where = `${dk}/grafik-politik`;
+      const goV = (v) => page.evaluate((v) => ([...document.querySelectorAll(`[data-act="view"][data-view="${v}"]`)].find((x) => x.offsetParent !== null) ?? document.querySelector(`[data-act="view"][data-view="${v}"]`))?.click(), v);
+      await goV('parlament');
+      await page.waitForTimeout(500);
+      await page.evaluate(() => document.querySelector('#v-parlament .pol-tabs [data-tab="parteien"]')?.click());
+      await page.waitForSelector('#plNight .el-col', { timeout: 8000 }).catch(() => {});
+      await clean();
+      await page.evaluate(() => document.querySelector('#plNight')?.scrollIntoView({ block: 'center' }));
+      await page.waitForTimeout(1600);
+      const pol = await page.evaluate((phone) => {
+        const W = document.documentElement.clientWidth;
+        const chips = [...document.querySelectorAll('#plNight .el-chip')];
+        const small = phone ? chips.filter((b) => { const r = b.getBoundingClientRect(); return r.height < 31.5 || r.width < 31.5; }).length : 0;
+        const bar = document.querySelector('#plNight .el-bar');
+        return { cols: document.querySelectorAll('#plNight .el-col').length, chips: chips.length, small, logos: document.querySelectorAll('#v-parlament svg.plogo use').length,
+          seats: document.querySelectorAll('#plHemi use.vz-seat').length, grown: bar ? parseFloat(getComputedStyle(bar).height) > 2 : false,
+          wait: !!document.querySelector('#plNight .el-wait'), over: document.documentElement.scrollWidth > W + 1 };
+      }, dk === 'phone');
+      if (pol.cols < 3) errors.push(`[${where}] Wahlabend: nur ${pol.cols} Säulen`);
+      if (pol.wait || !pol.grown) errors.push(`[${where}] Wahlabend: Säulen bauen sich nicht auf`);
+      if (pol.seats < 50) errors.push(`[${where}] Halbrund: nur ${pol.seats} Figuren`);
+      if (pol.logos < 5) errors.push(`[${where}] nur ${pol.logos} Parteilogos`);
+      if (pol.small) errors.push(`[${where}] Koalitionsrechner: ${pol.small} Knöpfe unter 32 px`);
+      if (pol.over) errors.push(`[${where}] Seite scrollt quer`);
+      if (pol.chips) {
+        const before = await page.evaluate(() => ({ p: document.querySelector('#plNight .el-chip')?.getAttribute('aria-pressed'), n: document.querySelector('#plNight .el-meter')?.getAttribute('aria-valuenow') }));
+        await page.locator('#plNight .el-chip').first().click({ timeout: 4000 }).catch((e) => errors.push(`[${where}] Koalitionsrechner: ${e.message.split('\n')[0]}`));
+        await page.waitForTimeout(200);
+        const after = await page.evaluate(() => ({ p: document.querySelector('#plNight .el-chip')?.getAttribute('aria-pressed'), n: document.querySelector('#plNight .el-meter')?.getAttribute('aria-valuenow') }));
+        if (after.p === before.p || after.n === before.n) errors.push(`[${where}] Koalitionsrechner reagiert nicht (${JSON.stringify(before)} → ${JSON.stringify(after)})`);
+        await page.locator('#plNight .el-chip').first().click({ timeout: 4000 }).catch(() => {});
+      } else errors.push(`[${where}] Koalitionsrechner fehlt`);
+      log(`${dk}: Politik-Grafik – ${pol.cols} Säulen, ${pol.chips} Parteien im Rechner, ${pol.seats} Figuren, ${pol.logos} Logos`);
+      // Battles: Arena, Ergebnis und Podest mit den echten Modulen zeichnen (unabhängig vom Spielstand)
+      where = `${dk}/grafik-battles`;
+      await goV('battles');
+      await page.waitForTimeout(600);
+      await clean();
+      const bat = await page.evaluate(async () => {
+        const { duelSceneSvg } = await import('/js/art/duel.js');
+        const { podiumSvg, podiumPlaces } = await import('/js/art/podium.js');
+        const live = duelSceneSvg({ id: 'smoke', aName: 'Smoke A', bName: 'Smoke B', live: true, aTxt: '+1,00 %', bTxt: '−0,50 %' }, 'cheer', 'nervous');
+        const m = (a, b, w, ra, rb) => ({ aName: a, bName: b, status: 'done', winnerName: w, aReturn: ra, bReturn: rb });
+        const t = { winnerName: 'A', rounds: [{ matches: [m('A', 'D', 'A', 1, 0), m('B', 'C', 'B', 1, 2)] }, { matches: [m('A', 'B', 'A', 2, 1)] }] };
+        const pl = podiumPlaces(t);
+        const pod = podiumSvg(pl, { seed: 'smoke' });
+        const box = document.createElement('div');
+        box.innerHTML = live + pod;
+        const ok = box.querySelectorAll('svg.duel-stage .duel-sb, svg.pod-stage .pod-cup').length;
+        const scrollW = document.documentElement.scrollWidth, W = document.documentElement.clientWidth;
+        return { ok, fans: (live.match(/<use href="#duel-sp"/g) ?? []).length, places: pl ? [pl.first, pl.second, pl.third].join(',') : '', over: scrollW > W + 1,
+          duel: !!document.querySelector('#btDuel .duel-sb, #btDuelEndScene .duel-sb, #specDuel .duel-sb') || !document.querySelector('#btDuel .duel-stage, #btDuelEndScene .duel-stage') };
+      });
+      if (bat.ok < 2) errors.push(`[${where}] Arena-Anzeigetafel oder Pokal fehlt`);
+      if (bat.fans < 60) errors.push(`[${where}] Arena: nur ${bat.fans} Zuschauer`);
+      if (bat.places !== 'A,B,C') errors.push(`[${where}] Podest: Plätze ${bat.places} statt A,B,C`);
+      if (!bat.duel) errors.push(`[${where}] laufendes Duell ohne Arena`);
+      if (bat.over) errors.push(`[${where}] Seite scrollt quer`);
+      log(`${dk}: Battle-Grafik – Arena mit ${bat.fans} Zuschauern, Podest ${bat.places}`);
+    } catch (e) { errors.push(`[${where}] ${e.message}`); }
     // ---------------------------------------------------------------- Admin
     where = `${dk}/admin`;
     await page.goto(`${BASE}/admin.html`);

@@ -146,3 +146,17 @@ die Battle-Live-Kurve (`charts.js LineChart`) hat Verlaufsfläche und Fadenkreuz
 Depot (`viz/depothead.js`, `viz/depotviz.js`, `viz/perf.js`): Verlauf gegen den WIBO-10 mit Zeiträumen (1W, 1M,
 Saison) und Fläche, Ring nach Branche (Standard) oder Anlageklasse, Kacheln „Gewinner und Verlierer heute“, zählender
 Depotwert und je Position eine Mini-Kurve der letzten zehn Tagesschlüsse (Aktion `sparks`, `src/sparks.js`).
+
+## Politik und Battles
+
+| Datei | Inhalt |
+| --- | --- |
+| `art/partylogo.js` | Bildmarken der fünf fiktiven Parteien (WVP Brücke im Kreis, SUW verschlungene Ringe, GA Keimling, BB Giebelhaus im Sechseck, LMP steigende Winkel in der Raute) und erzeugte Marken für Spielerparteien (Grundform und Zierlinie aus dem Kürzel); `partyLogo(p, { size })` über ein Sprite, `partyLogoSvg` ohne DOM |
+| `viz/hemicycle.js` | Halbrund mit einer kleinen Figur je Sitz (Hautton aus `people.js`, Schultern in Fraktions- bzw. Stimmfarbe), Bogen je Fraktion; beim Öffnen nehmen die Figuren der Reihe nach Platz |
+| `viz/election.js` | Wahlabend: Säulen der Hochrechnung bzw. des Endergebnisses (bauen sich beim ersten Sichtbarwerden auf), Strich für die Vorwahl, Gewinne und Verluste in Prozentpunkten, Koalitionsrechner (Parteien antippen, Mehrheitslinie, Vorschläge für knappste Mehrheiten). Server: `government.prevResult` |
+| `art/duel.js` | Duell in der Arena: Ränge mit Anhängern in den Farben beider Spieler (die führende Seite jubelt), Scheinwerfer, Bühne, Anzeigetafel mit dem Stand, Köpfe im Vordergrund |
+| `art/podium.js` | Siegerehrung: Podest 2 – 1 – 3, Medaillen, die Turnierleitung reicht den Pokal (`trophy.js`); `podiumPlaces(t)` bestimmt die Plätze (3. = bessere Rendite der Halbfinal-Verlierer) |
+
+Ergebnis-Bildschirm nach einem Battle (`battles.js`): Urteil mit Pokal, Rendite-Vergleich ab der Nulllinie, Vorsprung,
+Elo-Änderung (`aElo`/`bElo` im Battle), XP, Modus, Dauer und eine kleine Kurve (`spark`, höchstens 40 Punkte, nur beim
+jüngsten Battle im Verlauf). Bei „Animationen reduzieren“ stehen Säulen, Figuren, Fans und Pokal still.

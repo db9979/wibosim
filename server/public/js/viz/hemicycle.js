@@ -1,5 +1,7 @@
 // Parlament als Halbrund: Sitzplätze (reine Rechnung), Reihenfolge Regierung → Opposition, Verteilung der Ja-/Nein-/
 // Enthaltungs-Stimmen je Fraktion und das SVG dazu. Ohne DOM nutzbar (Tests); die Animation macht nur CSS.
+// Jeder Sitz ist eine kleine Figur (Kopf mit Hautton aus art/people.js, Schultern in Fraktions- bzw. Stimmfarbe).
+import { SKIN } from '../art/people.js';
 
 /**
  * Sitzplätze im Halbrund: Mittelpunkt (0, 0), äußerer Radius 1, Sitze von links (180°) nach rechts (0°) sortiert.
@@ -69,10 +71,14 @@ export const VOTE_LABEL = { y: 'Ja', a: 'Enthaltung', n: 'Nein' };
  * @param {{id: string, short: string, color: string, seats: number, gov?: boolean}[]} parties
  * @param {{total: number, votes?: Record<string, {yes: number, abstain?: number}>|null, label?: string, anim?: boolean}} o
  */
+/** Figur eines Sitzes (Symbol, Raster −1 … 1): Schultern erben die Füllung des <use>, der Kopf trägt den Hautton --sk */
+const FIG = (id) => `<symbol id="${id}" viewBox="-1 -1 2 2" overflow="visible"><path d="M-.86 .98V.62Q-.86 .02 0 -.02Q.86 .02 .86 .62V.98Z"/><circle cy="-.5" r=".42" style="fill:var(--sk,#d9a57e)"/></symbol>`;
+
 export function hemiSvg(parties, { total, votes = null, label = '', anim = false } = {}) {
   const W = 220, H = 122, cx = W / 2, cy = 112, R = 100;
   const { seats, r } = hemiSeats(total);
-  const sr = Math.max(0.6, r * R);
+  const sr = Math.max(0.6, r * R * 1.12);
+  const fid = votes ? 'vzf-v' : 'vzf-s';   // fest: gleicher Text bei gleichen Daten (patch zeichnet dann nicht neu)
   const out = [];
   const arcs = [];
   let i = 0;
@@ -87,10 +93,11 @@ export function hemiSvg(parties, { total, votes = null, label = '', anim = false
       const s = seats[i];
       const v = vs?.[rank.get(s)];
       if (v) counts[v]++;
-      const d = anim && votes ? ` style="transition-delay:${Math.round((i / seats.length) * 900)}ms"` : '';
-      out.push(`<circle class="vz-seat${v ? ` vz-v-${v}` : ''}${p.gov ? ' vz-gov' : ''}" cx="${f(cx + s.x * R)}" cy="${f(cy + s.y * R)}" r="${f(sr)}"${v ? '' : ` fill="${escA(p.color)}"`} data-p="${escA(p.id)}"${d}/>`);
+      // Abstimmung: Übergang der Farbe der Reihe nach; Sitzverteilung: Figuren erscheinen von links nach rechts
+      const d = anim ? ` style="--sk:${SKIN[(i * 7 + s.row * 3) % SKIN.length]};${votes ? 'transition' : 'animation'}-delay:${Math.round((i / seats.length) * 900)}ms"` : ` style="--sk:${SKIN[(i * 7 + s.row * 3) % SKIN.length]}"`;
+      out.push(`<use class="vz-seat${v ? ` vz-v-${v}` : ''}${p.gov ? ' vz-gov' : ''}" href="#${fid}" x="${f(cx + s.x * R - sr)}" y="${f(cy + s.y * R - sr)}" width="${f(2 * sr)}" height="${f(2 * sr)}"${v ? '' : ` fill="${escA(p.color)}"`} data-p="${escA(p.id)}"${d}/>`);
     }
-    if (votes && i > from) {
+    if (i > from) {
       // Parteibogen außen: vom ersten bis zum letzten Sitz der Fraktion (Winkel)
       const a0 = Math.max(...seats.slice(from, i).map((s) => s.a)), a1 = Math.min(...seats.slice(from, i).map((s) => s.a));
       const ro = R + sr + 4;
@@ -102,8 +109,8 @@ export function hemiSvg(parties, { total, votes = null, label = '', anim = false
   const top = cy - R - sr - 7;
   const sum = votes ? `${counts.y} Ja · ${counts.n} Nein${counts.a ? ` · ${counts.a} Enth.` : ''}` : `${total} Sitze`;
   const aria = label || (votes ? `Erwartete Abstimmung: ${sum}, Mehrheit ab ${need}` : `Sitzverteilung: ${parties.map((p) => `${p.short} ${p.seats}`).join(', ')}; Mehrheit ab ${need}`);
-  return `<svg class="vz-hemi${votes ? ' vz-hemi-vote' : ''}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${escA(aria)}" focusable="false">
-    ${arcs.join('')}<g class="vz-seats">${out.join('')}</g>
+  return `<svg class="vz-hemi${votes ? ' vz-hemi-vote' : ''}${anim && !votes ? ' vz-hemi-in' : ''}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${escA(aria)}" focusable="false">
+    <defs>${FIG(fid)}</defs>${arcs.join('')}<g class="vz-seats">${out.join('')}</g>
     <line class="vz-maj" x1="${cx}" y1="${f(top)}" x2="${cx}" y2="${f(cy - R * 0.36)}"/>
     <text class="vz-hemi-n" x="${cx}" y="${cy - 12}">${votes ? `${counts.y}` : total}</text>
     <text class="vz-hemi-l" x="${cx}" y="${cy}">${votes ? `Ja · Mehrheit ab ${need}` : `Mehrheit ab ${need}`}</text>

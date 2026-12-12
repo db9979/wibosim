@@ -35,6 +35,7 @@ export class Government {
     this.parties = sv.parties ?? [];                 // Spielerparteien
     this.seats = sv.seats ?? null;                   // {partyId: Sitze}
     this.lastResult = sv.lastResult ?? null;
+    this.prevResult = sv.prevResult ?? null;        // Wahl davor (Gewinne und Verluste am Wahlabend)
     this.coalition = sv.coalition ?? null;           // {parties[], leader, head, agenda[], formedAt, approval}
     this.ministers = sv.ministers ?? [];             // [{ministry, partyId, pid?, name}]
     this.polls = sv.polls ?? [];                     // veröffentlichte Umfragen
@@ -50,7 +51,7 @@ export class Government {
   get cfg() { return this.g.cfg; }
   snapshot() {
     return {
-      npc: this.npc, parties: this.parties, seats: this.seats, lastResult: this.lastResult, coalition: this.coalition,
+      npc: this.npc, parties: this.parties, seats: this.seats, lastResult: this.lastResult, prevResult: this.prevResult, coalition: this.coalition,
       ministers: this.ministers, polls: this.polls.slice(0, 30), election: this.election, lobby: this.lobby.slice(0, 300),
       interest: this.interest, budget: this.budget, chamber: this.chamber, noConf: this.noConf, history: this.history.slice(0, 30),
     };
@@ -280,6 +281,7 @@ export class Government {
     const shares = {};
     for (const [k, v] of Object.entries(proj.shares)) shares[k] = clamp(v + gauss() * 0.015, 0, 1);
     this.seats = Government.allocate(shares);
+    this.prevResult = this.lastResult ? { ts: this.lastResult.ts, shares: this.lastResult.shares, seats: this.lastResult.seats, initial: !!this.lastResult.initial } : null;
     this.lastResult = { ts: this.g.clock.now(), shares, seats: this.seats, turnout: proj.voters, weight: proj.weight, season: e.season };
     e.done = true;
     this.chamber = this.#chamberFrom(shares);
@@ -666,6 +668,7 @@ export class Government {
       polls: this.polls.slice(0, 10).map((x) => ({ ts: x.ts, day: x.day, institute: x.institute, shares: x.shares })),
       election: { at: e.at, done: e.done, voters: Object.keys(e.votes).length, myVote: p ? e.votes[p.id] ?? null : undefined, weight: proj.weight, pledges: e.done ? null : e.pledges ?? null },
       lastResult: this.lastResult,
+      prevResult: this.prevResult,
       chamber: this.chamber,
       budget: { ...this.budget, hh: undefined, history: this.budget.history.slice(-60), riskPremium: this.riskPremium(), breakdown: this.#budgetViewSafe() },
       lobby: this.lobby.slice(0, 50).map(({ pid, ...x }) => x),

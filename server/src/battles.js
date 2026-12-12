@@ -386,7 +386,8 @@ export class Battles {
       active: active ? this.view(active, pid) : null,
       account: accId && g.battleAccounts.get(accId) ? g.portfolio(g.battleAccounts.get(accId)) : null,
       invites: [...this.invites.values()].filter((i) => i.to === pid || i.from === pid),
-      history: this.list.filter((x) => x.status !== 'running' && (x.a === pid || x.b === pid)).slice(0, 20).map(({ series, ...b }) => b),
+      // Verlauf ohne Kursreihe; nur das jüngste Battle bekommt eine verkürzte Reihe für den Ergebnis-Bildschirm
+      history: this.list.filter((x) => x.status !== 'running' && (x.a === pid || x.b === pid)).slice(0, 20).map(({ series, ...b }, i) => (i === 0 && series?.length > 1 ? { ...b, spark: sparkOf(series) } : b)),
       queue: q ? { ...q, waitingSec: Math.round((Date.now() - q.ts) / 1000) } : null,
       modes: BATTLE_MODES, durations: this.durations(), seasonEndsAt: g.season?.endsAt ?? null,
       clockPause: this.#pauseOn, projEnds: this.projByDuration(),
@@ -591,6 +592,8 @@ export class Battles {
       const ea = eloExpected(a.elo, b ? b.elo : a.elo);
       a.elo += k * (score - ea);
       if (b) b.elo += k * ((1 - score) - (1 - ea));
+      bt.aElo = +(a.elo - elo0.get(a.id)).toFixed(1);                 // Elo-Änderung für den Ergebnis-Bildschirm
+      if (b) bt.bElo = +(b.elo - elo0.get(b.id)).toFixed(1);
       for (const [pl, s] of [[a, score], [b, 1 - score]]) {
         if (!pl) continue;
         if (s === 0.5) pl.battleStats.d++;
@@ -617,6 +620,14 @@ export class Battles {
     g.log('battle', `Battle beendet (${bt.modeName}): ${bt.aName} (${pctDe(bt.aReturn)}) vs. ${bt.bName} (${pctDe(bt.bReturn)}) – ${bt.winner ? `Sieger: ${bt.winner}` : 'Unentschieden'}`);
     this.#emitEnd(bt);
   }
+}
+
+/** Kursreihe eines Battles auf höchstens 40 Punkte verkürzt (erster und letzter Punkt bleiben) */
+export function sparkOf(series, n = 40) {
+  if (!Array.isArray(series) || series.length <= n) return series ?? [];
+  const out = [];
+  for (let i = 0; i < n; i++) out.push(series[Math.round((i * (series.length - 1)) / (n - 1))]);
+  return out;
 }
 
 /** Handelbare Aktien des Segments „Nebenwerte“ (Small Caps); zu wenige → Mid Caps dazu */

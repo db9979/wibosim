@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.154.0', date: '2026-12-12', title: 'Wahlabend, Arena und Siegerehrung', items: [
+    { type: 'neu', text: 'Wahlabend in der Politik mit Hochrechnungssäulen, Gewinnen und Verlusten gegenüber der letzten Wahl und einem Koalitionsrechner zum Antippen.' },
+    { type: 'besser', text: 'Die Parteien von Wiborien haben eigene Logos, und im Parlamentshalbrund sitzen jetzt kleine Figuren in Fraktionsfarben.' },
+    { type: 'besser', text: 'Battles finden in einer Arena vor Publikum statt; danach zeigt ein neuer Ergebnis-Bildschirm Pokal, Vergleich und Verlauf.' },
+    { type: 'neu', text: 'Am Turnierende gibt es eine Siegerehrung auf dem Podest mit Pokalübergabe und dezentem Konfetti.' },
+  ] },
   { version: '0.153.0', date: '2026-12-12', title: 'Kurscharts mit Ereignissen, Depot mit Verlauf', items: [
     { type: 'neu', text: 'Kurschart: Ereignismarker auf der Zeitachse für Quartalszahlen, Ex-Tag, Splits, wichtige Meldungen und eigene Käufe und Verkäufe. Antippen zeigt eine kurze Erklärung.' },
     { type: 'besser', text: 'Kurschart mit kräftigerer Verlaufsfläche, Tooltip am Fadenkreuz (Kurs, Zeit, Veränderung), Teilstrichen und weichem Übergang beim Wechsel des Zeitraums. Das gilt auch im Firmenporträt und in der Battle-Kurve.' },
