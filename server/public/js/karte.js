@@ -7,7 +7,8 @@ import { S } from './state.js';
 import { request } from './net.js';
 import { openModal } from './ui.js';
 import { markSvg, markColor } from './logos.js';
-import { wiboMapHtml, wiboMapSvg } from './art/map.js';
+import { wiboMapHtml, wiboMapSvg, regionView } from './art/map.js';
+import { setMapView } from './mapzoom.js';   // Zoom und Verschieben (Element wibo-karte)
 import { hq, todOf, hqStage, tierIdx } from './art/hq.js';
 import { REGIONS, regionOfHq, regionOfLabel } from './art/geodata.js';
 
@@ -46,6 +47,13 @@ export function mapHtml(id, opts = {}) {
     return `<div class="map-host" data-geo-frag="map:${id}">${body}</div>`;
   });
 }
+/** Detailtafel unter der Karte (schmale Ansicht) ins Bild holen, falls sie fast unter dem Bildschirmrand liegt */
+function showPanel(id) {
+  const p = document.querySelector(`[data-geo-frag="map:${CSS.escape(id)}"] .map-panel`);
+  if (!p) return;
+  const r = p.getBoundingClientRect(), H = window.innerHeight;
+  if (r.top > H - 120) p.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
 function redraw(id, focusSel = null) {
   const el = document.querySelector(`[data-geo-frag="map:${CSS.escape(id)}"]`);
   const fn = frags.get(`map:${id}`);
@@ -53,11 +61,16 @@ function redraw(id, focusSel = null) {
   el.outerHTML = fn();
   if (focusSel) document.querySelector(`[data-geo-frag="map:${CSS.escape(id)}"] ${focusSel}`)?.focus({ preventScroll: true });
 }
-/** Dialog „Karte von Wiborien“ mit allen Ebenen */
-export function openMap(layer = 'firmen') {
+/**
+ * Dialog „Karte von Wiborien“ mit allen Ebenen, groß und zoombar. o: {sel (Region: gewählt und herangezoomt),
+ * focus (Kürzel der Firma, Nadel)}
+ */
+export function openMap(layer = 'firmen', o = {}) {
   const id = 'mapDlg';
-  st.set(id, { layer, sel: null });
-  openModal(`<h2 class="map-dlg-h">Karte von Wiborien</h2>${mapHtml(id, { layers: ['firmen', 'stimmung', 'wahl', 'energie'] })}`, { wide: true, cls: 'map-modal' });
+  const sel = REGIONS[o.sel] ? o.sel : null;
+  st.set(id, { layer, sel });
+  setMapView(id, sel ? regionView(sel, 2) : null);
+  openModal(`<h2 class="map-dlg-h">Karte von Wiborien</h2>${mapHtml(id, { layers: ['firmen', 'stimmung', 'wahl', 'energie'], focus: o.focus || null })}`, { wide: true, cls: 'map-modal' });
 }
 
 // ---------------------------------------------------------------- Lageplan und Firmensitz
@@ -88,9 +101,9 @@ export function hqFigHtml(o) {
     const R = REGIONS[region];
     const sites = (f?.sites ?? []).length > 1 ? f.sites.filter((x) => !x.main).map((x) => REGIONS[x.region]?.short).filter(Boolean) : (o.sites ?? []).slice(1);
     return `<figure class="hq-fig ${o.cls ?? ''}" data-geo-frag="${key}"><div class="hq-pic">${svg}</div>
-      <div class="hq-side"><div class="hq-loc">${locatorHtml({ sym: o.sym, region, sites: o.sites ?? [] })}</div>
+      <div class="hq-side"><div class="hq-loc" data-act="wiboMapOpen" data-reg="${esc(region ?? '')}" data-sym="${esc(o.sym ?? '')}" title="Karte groß öffnen">${locatorHtml({ sym: o.sym, region, sites: o.sites ?? [] })}</div>
       <figcaption class="small"><b>${esc(['Garage', 'Kleines Büro', 'Bürohaus', 'Hochhaus', 'Campus'][stage])}</b>${R ? ` ${esc(R.dat)}` : ''}${sites.length ? `<span class="muted"> · weitere Standorte: ${esc(sites.join(', '))}</span>` : ''}${(o.crisis ?? f?.crisis) ? '<span class="down"> · in der Krise</span>' : ''}${(o.build ?? f?.build) ? '<span class="muted"> · Baustelle</span>' : ''}</figcaption>
-      <button type="button" class="btn ghost small hq-mapbtn" data-act="wiboMapOpen">Karte</button></div></figure>`;
+      <button type="button" class="btn ghost small hq-mapbtn" data-act="wiboMapOpen" data-reg="${esc(region ?? '')}" data-sym="${esc(o.sym ?? '')}" aria-label="Karte von Wiborien groß öffnen">Karte groß</button></div></figure>`;
   });
 }
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -104,11 +117,17 @@ export function initKarte() {
     const a = e.target.closest?.('[data-act="mapLayer"], [data-act="mapReg"], [data-act="wiboMapOpen"]');
     if (!a) return;
     e.preventDefault();
-    if (a.dataset.act === 'wiboMapOpen') { openMap(a.dataset.layer || 'firmen'); return; }
+    if (a.dataset.act === 'wiboMapOpen') { openMap(a.dataset.layer || 'firmen', { sel: a.dataset.reg, focus: a.dataset.sym }); return; }
     const s = st.get(a.dataset.map);
     if (!s) return;
     if (a.dataset.act === 'mapLayer') { s.layer = a.dataset.layer; redraw(a.dataset.map, `[data-act="mapLayer"][data-layer="${a.dataset.layer}"]`); }
-    else { const r = a.dataset.reg || null; s.sel = s.sel === r ? null : r; redraw(a.dataset.map, r && s.sel ? `.map-reg[data-reg="${r}"]` : null); }
+    else {
+      const r = a.dataset.reg || null, fromList = !!a.closest('.map-rank'), prev = s.sel;
+      s.sel = s.sel === r ? null : r;
+      // Fokus: nach Wahl aus der Übersicht auf die Tafel, nach Schließen der Tafel auf die Zeile der Übersicht
+      redraw(a.dataset.map, s.sel ? (fromList ? '.map-panel .map-x' : `.map-reg[data-reg="${r}"]`) : (r ? `.map-reg[data-reg="${r}"]` : `.map-rk[data-reg="${prev}"]`));
+      if (s.sel) showPanel(a.dataset.map);
+    }
   });
   document.addEventListener('keydown', (e) => {
     if ((e.key === 'Enter' || e.key === ' ') && e.target.closest?.('.map-reg[data-act="mapReg"]')) { e.preventDefault(); e.target.dispatchEvent(new MouseEvent('click', { bubbles: true })); }

@@ -122,12 +122,14 @@ function skeleton() {
     gesetz: `<div class="grid-pa"><div class="pa-main"><div id="plVote"></div>${card('Wer gewinnt, wer verliert?', 'plWin')}${card('Gesetzgebungsverfahren', 'plPipe', '', ' <span class="muted small" id="plPipeMeta"></span>')}</div>
         <div class="pa-side">${card('Debatte zur Abstimmung', 'paComments')}${card('Beschlossen, noch nicht in Kraft', 'plLaws')}</div></div>
         ${card('Letzte Entscheidungen', 'plHist', 'flush')}`,
-    volk: `<div class="grid2">${card('Stimmung im Land', 'plMood')}
-          <div class="card"><h2 class="card-h"><span class="ch-t">${gl('Konsumklima')}</span> <span class="muted small" id="plClimMeta"></span></h2><div class="body">
-            <div class="chart-wrap mini"><canvas id="plClim" role="img" aria-label="Verlauf des Konsumklimas"></canvas></div><div id="plClimText"></div></div></div></div>
-        ${card('Karte: Stimmung in den Regionen', 'plMap')}
-        <div class="grid2">${card('Proteste, Streiks & Zugeständnisse', 'plEvents')}${card('Letztes Gesetz: Reaktionen', 'plLastLaw')}</div>
-        <div class="grid2">${card('Stimmungsbericht der Woche', 'plWeek')}${card('Umfrage-Kommentar: Wählerwanderung', 'plPollNote')}</div>`,
+    // Stimmung links, rechts Konsumklima, letztes Gesetz und Proteste (Szene neben der Liste) übereinander; Karte über
+    // die ganze Breite; darunter Wochenbericht und Umfrage-Kommentar (ohne auf gleiche Höhe gestreckte Leerflächen)
+    volk: `<div class="grid2 pl-volk">${card('Stimmung im Land', 'plMood')}
+          <div class="col-stack"><div class="card"><h2 class="card-h"><span class="ch-t">${gl('Konsumklima')}</span> <span class="muted small" id="plClimMeta"></span></h2><div class="body">
+            <div class="chart-wrap mini"><canvas id="plClim" role="img" aria-label="Verlauf des Konsumklimas"></canvas></div><div id="plClimText"></div></div></div>
+            ${card('Letztes Gesetz: Reaktionen', 'plLastLaw')}${card('Proteste, Streiks & Zugeständnisse', 'plEvents')}</div></div>
+        ${card('Karte: Stimmung in den Regionen', 'plMap', 'pl-mapbody')}
+        <div class="grid2 pl-volk pl-top">${card('Stimmungsbericht der Woche', 'plWeek')}${card('Umfrage-Kommentar: Wählerwanderung', 'plPollNote')}</div>`,
     vorlagen: `<div class="grid2">${card('Vorlage einbringen', 'plPropForm')}${card('Eingebrachte Vorlagen', 'plProps')}</div>`,
     parteien: `<div id="plNoConf"></div>
         ${card('Parlamentswahl', 'plElection', '', ' <span class="muted small" id="plElMeta"></span>')}
@@ -420,8 +422,8 @@ function renderVolk() {
     const head = `${icon(ICON[e.kind] ?? 'info')} <span class="pl-evt">${esc(e.title)}</span> <span class="muted small">${dayLbl(e.day)}${e.outcome?.kind ? ` · ${esc(OUTCOME[e.outcome.kind] ?? '')}` : ''}</span>`;
     return `<li>${body ? `<details class="tm-fold pl-ev"><summary>${head}</summary><div class="tm-fold-b">${body}</div></details>` : `<p class="pl-ev0">${head}</p>`}</li>`;
   };
-  patch($('#plEvents'), `${volkSceneHtml(pop, { day: S.market?.day, ts: dayTs(S.market?.day) ?? undefined })}${pop.strikes?.length ? `<p class="small pl-strikes"><b>Laufende Streiks:</b> ${pop.strikes.map((s) => `${esc(s.name)} (bis ${dayLbl(s.until, { wd: true })})`).join(', ')}</p>` : ''}
-    ${ev.length ? `<ul class="plain pl-evs">${shown.map(evHtml).join('')}</ul>${btn}` : none('Ruhig im Land – keine Proteste.')}
+  patch($('#plEvents'), `<div class="pl-evgrid">${volkSceneHtml(pop, { day: S.market?.day, ts: dayTs(S.market?.day) ?? undefined })}<div class="pl-evmain">${pop.strikes?.length ? `<p class="small pl-strikes"><b>Laufende Streiks:</b> ${pop.strikes.map((s) => `${esc(s.name)} (bis ${dayLbl(s.until, { wd: true })})`).join(', ')}</p>` : ''}
+    ${ev.length ? `<ul class="plain pl-evs">${shown.map(evHtml).join('')}</ul>${btn}` : none('Ruhig im Land – keine Proteste.')}</div></div>
     <p class="small muted">Sinkt die Stimmung einer Gruppe stark, kommt es zu Protesten; Beschäftigte streiken (Kursdruck in der Branche bis zur Einigung). Wiederholte Proteste erzwingen Zugeständnisse, die den Haushalt belasten.</p>`);
   renderPopVoice(pop);
   patch($('#plMap'), mapHtml('mapVolk', { layers: ['stimmung', 'firmen', 'energie'] }));
