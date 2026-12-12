@@ -3,7 +3,8 @@
 //
 //   1. Vorlagen aus den Nachrichten: zu einer echten Meldung schlägt das Modell gelegentlich eine eigene Vorlage vor
 //      (Titel, Begründung). Die Wirkung kommt nur aus festen Bausteinen (BILL_TEMPLATES, Branche, Stärke klein/mittel)
-//      und ist gedeckelt; ohne Modell bleibt es beim Katalog (BILLS).
+//      und ist gedeckelt; ohne Modell wählen feste Regeln Baustein und Branche (offlineDraftPlan), offtext
+//      polVorlage.entwurf schreibt Titel und Begründung.
 //   3. Ausschussbericht: „Was ändert sich für wen?“ – Branchen und Bevölkerungsgruppen aus den Gesetzesdaten in Worten.
 //   4. Wahlprogramme: Kurzprogramm der Parteien aus ihrer Haltung; Spielerparteien lassen sich eins vorschlagen und
 //      bearbeiten es selbst (Textprüfung wie bei Firmentexten).
@@ -32,6 +33,7 @@ import { LINK_RE } from './messages.js';
 import { cleanText } from './llmhub.js';
 import { clamp, uid } from './util.js';
 import { offRender } from './offtext/index.js';
+import { analyze } from './newsanalysis.js';
 import { parteiArtikel } from './offtext/corpus/b-politik/parteien.js';
 
 export const P = {
@@ -109,7 +111,33 @@ export function draftBill(d) {
   const k = DRAFT_SIZE[d.size] ?? DRAFT_SIZE.klein;
   const eff = clamp(+(tpl.eff * k).toFixed(4), -DRAFT_MAX_EFF, DRAFT_MAX_EFF);
   const macro = Object.fromEntries(Object.entries(tpl.macro ?? {}).map(([m, v]) => [m, +(v * k).toFixed(3)]));
-  return { id: `ki-${d.id}`, key: `pp:${d.template}:${d.sector}`, title: d.title, reason: d.reason, axis: tpl.axis, effects: { [d.sector]: eff }, macro, cost: +((tpl.cost ?? 0) * k).toFixed(3), legal: tpl.legal ?? 0, ki: true };
+  const ki = d.by !== 'offline';   // Titel und Begründung vom Sprachmodell (sonst: feste Regeln, polVorlage.entwurf)
+  return { id: `${ki ? 'ki' : 'nv'}-${d.id}`, key: `pp:${d.template}:${d.sector}`, title: d.title, reason: d.reason, axis: tpl.axis, effects: { [d.sector]: eff }, macro, cost: +((tpl.cost ?? 0) * k).toFixed(3), legal: tpl.legal ?? 0, ki, news: true };
+}
+
+/**
+ * Gesetzesvorschlag aus einer Meldung ohne Sprachmodell: feste Stichwortgruppen → Baustein (Reihenfolge = Vorrang),
+ * Branche aus der Nachrichtenbewertung (newsanalysis.js analyze), Stärke immer „klein“. thema: Anlass in eigenen Worten
+ * (Akkusativ nach „über“/„auf“) – die echte Schlagzeile wird nicht zitiert.
+ */
+export const DRAFT_RULES = [
+  { baustein: 'regul', re: /skandal|datenleck|datenpanne|betrug|kartell|razzia|manipul|verstoß|ermittl|neue regeln|strengere regeln|aufsicht/, thema: 'Missstände und Skandale' },
+  { baustein: 'foerder', re: /stellenabbau|entlass|insolven|pleite|kurzarbeit|werksschließ|werk schließ|auftragsflaute|absatzkrise|jobabbau|stellen streich/, thema: 'Stellenabbau und schwache Aufträge' },
+  { baustein: 'abgabe', re: /rekordgewinn|übergewinn|gewinnsprung|milliardengewinn|gewinnexplosion/, thema: 'Rekordgewinne in einzelnen Branchen' },
+  { baustein: 'klima', re: /emission|klima|unwetter|dürre|hochwasser|überschwemm|umweltverschmutz|co2|co₂|smog/, thema: 'Umweltschäden und Wetterextreme' },
+  { baustein: 'gruen', re: /wasserstoff|solar|windkraft|windpark|photovoltaik|erneuerbar|batteriefabrik|ladesäule/, thema: 'Pläne für mehr saubere Energie' },
+  { baustein: 'dereg', re: /bürokrat|genehmigung|verfahrensdauer|planungsverfahren|formular/, thema: 'langsame Genehmigungen' },
+  { baustein: 'steuer', re: /strompreis|energiepreis|gaspreis|energiekosten|lohnkosten|kostendruck|preisanstieg|teurer/, thema: 'hohe Energie- und Lohnpreise' },
+];
+const DRAFT_COST = (tpl) => (tpl.cost > 0 ? 'kostet' : tpl.cost < 0 ? 'bringt' : 'neutral');
+/** Regel-Entwurf {baustein, branche, thema, kosten} oder null (keine Stichwortgruppe, keine Branche) */
+export function offlineDraftPlan(title) {
+  const low = String(title ?? '').toLowerCase();
+  const rule = DRAFT_RULES.find((r) => r.re.test(low));
+  if (!rule) return null;
+  const sector = analyze(String(title ?? '')).sectors?.[0] ?? null;
+  if (!sector || !Object.hasOwn(SECTORS, sector)) return null;
+  return { baustein: rule.baustein, branche: sector, thema: rule.thema, kosten: DRAFT_COST(BILL_TEMPLATES[rule.baustein]) };
 }
 
 // ====================================================================== 3. Ausschussbericht
@@ -331,15 +359,17 @@ export class PolAi {
   // ==================================================================== 1. Vorlagen aus den Nachrichten
   /**
    * Echte Meldung (Politics.noteNews): Passt keine Katalog-Vorlage, darf das Modell gelegentlich eine eigene Vorlage
-   * vorschlagen – höchstens alle polAiBillHours Stunden, höchstens DRAFT_MAX offene Entwürfe. Ohne Modell: nichts.
+   * vorschlagen – höchstens alle polAiBillHours Stunden, höchstens DRAFT_MAX offene Entwürfe. Ohne Modell (oder ohne
+   * Budget) entscheiden feste Regeln (offlineDraftPlan) und offtext polVorlage.entwurf formuliert Titel und Begründung.
    */
   noteNews(title, matched = false) {
-    if (matched || !this.on('bill') || !this.g.llm) return false;
+    if (matched || !this.on('bill')) return false;
     const now = Date.now();
     if (now - this.billAt < Math.max(0, Number(this.cfg.polAiBillHours ?? 6)) * HOUR) return false;
     if (this.drafts.length >= DRAFT_MAX) return false;
     const t = cleanText(String(title ?? ''), 200);
-    if (t.length < 20 || !this.g.llm.canAsk?.(P.bill)) return false;
+    if (t.length < 20) return false;
+    if (!this.g.llm?.canAsk?.(P.bill)) return this.offlineDraft(t, now);
     this.billAt = now;
     const facts = JSON.stringify({ meldung: t });
     const tpls = Object.entries(BILL_TEMPLATES).map(([k, v]) => `${k}: ${v.label} (${AXIS_LABEL[v.axis]}, ${v.eff > 0 ? 'hilft der Branche' : 'belastet die Branche'}, ${v.cost > 0 ? 'kostet den Staat Geld' : v.cost < 0 ? 'bringt dem Staat Geld' : 'haushaltsneutral'})`).join('\n');
@@ -365,9 +395,22 @@ JSON: {"titel": "…", "begruendung": "…", "baustein": "foerder", "branche": "
       },
     }, (d) => {
       if (this.drafts.length >= DRAFT_MAX || this.#keyBusy(`pp:${d.template}:${d.sector}`)) return;
-      this.drafts.push({ ...d, id: uid(3), day: this.g.day, news: t });
+      this.drafts.push({ ...d, id: uid(3), day: this.g.day, news: t, by: 'ki' });
       this.g.log?.('policy', `Vorschlag aus den Nachrichten: „${d.title}“ (wartet auf die Tagesordnung)`);
     });
+  }
+  /** Vorschlag ohne Sprachmodell (Regeln + offtext); true, wenn ein Entwurf entstanden ist */
+  offlineDraft(t, now = Date.now()) {
+    const plan = offlineDraftPlan(t);
+    if (!plan || this.#keyBusy(`pp:${plan.baustein}:${plan.branche}`)) return false;
+    const r = offRender(this.g, 'polVorlage.entwurf', plan, { key: `bill|${t}` });
+    if (!r?.text || !r.title) return false;
+    const d = validateDraft({ titel: r.title, begruendung: r.text, baustein: plan.baustein, branche: plan.branche, staerke: 'klein' }, JSON.stringify({ meldung: t }));
+    if (typeof d === 'string') return false;
+    this.billAt = now;
+    this.drafts.push({ ...d, id: uid(3), day: this.g.day, news: t, by: 'offline' });
+    this.g.log?.('policy', `Vorschlag aus den Nachrichten (ohne Sprachmodell): „${d.title}“ (wartet auf die Tagesordnung)`);
+    return true;
   }
   #keyBusy(key) {
     const pol = this.pol;
@@ -575,7 +618,11 @@ JSON: {"titel": "…", "begruendung": "…", "baustein": "foerder", "branche": "
     }
     const cost = agenda.reduce((a, b) => a + (b.cost ?? 0), 0);
     contract.push(cost > 0.05 ? 'Die Vorhaben kosten Geld – wir finanzieren sie mit Augenmaß und behalten die Schuldenregeln im Blick.' : cost < -0.05 ? 'Die Vorhaben bringen dem Staat zusätzliche Einnahmen, die wir in die Zukunft des Landes stecken.' : 'Unterm Strich belasten die Vorhaben den Haushalt kaum.');
-    return { steps, contract: contract.join(' ') };
+    // Offline-Fassung (offtext polKoalition.vertrag): Parteien, Sitze, je Vorhaben Gewinner/Verlierer, Haushalt, Regierungschef/in
+    const vertrag = offK('polKoalition.vertrag', { parteien: names, sitze: seats || null, gesamt: SEATS, chef: c.head ?? null,
+      vorhaben: agenda.map((b) => { const { winners, losers } = billSides(b); return { titel: b.title, gewinner: winners, verlierer: losers }; }),
+      kosten: cost > 0.05 ? 'mehr' : cost < -0.05 ? 'weniger' : 'neutral' });
+    return { steps, contract: vertrag ?? contract.join(' ') };
   }
   coalition(c, reason = null, publish = true) {
     if (!c?.parties?.length) return null;

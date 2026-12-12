@@ -249,8 +249,15 @@ function pick(list, seed) {
 export function politicsFacts(g, since = 0) {
   const P = g.pol, gv = g.gov;
   const name = (pid) => (pid ? g.players.get(pid)?.name ?? null : null);
+  // Ja-Anteil im Parlament, Stimmen der Spieler, Inkrafttreten bzw. Grund des Scheiterns nur, wenn die Chronik sie kennt
   const beschluesse = (P?.history ?? []).filter((h) => h.ts >= since && h.title).slice(0, 3)
-    .map((h) => ({ titel: cleanText(h.title, 140), angenommen: !!h.passed, ...(h.proposer ? { vorlage: h.proposer } : {}) }));
+    .map((h) => {
+      const ik = h.passed ? /Handelstag (\d+)/.exec(String(h.reason ?? ''))?.[1] : null;
+      return { titel: cleanText(h.title, 140), angenommen: !!h.passed, ...(h.proposer ? { vorlage: h.proposer } : {}),
+        ...(Number.isFinite(h.share) ? { ja: Math.round(h.share * 100) } : {}), ...(ik ? { inKraft: Number(ik) } : {}),
+        ...(h.reason && !h.passed ? { grund: cleanText(String(h.reason).replace(/\s*\(\d+ % Ja\)/, ''), 120) } : {}),
+        ...(h.playerVotes > 0 ? { spielerStimmen: h.playerVotes, spielerJa: h.playerYes ?? 0 } : {}) };
+    });
   const laufend = (P?.pipeline ?? []).slice(0, 2)
     .map((e) => ({ titel: cleanText(e.bill?.title ?? '', 140), stufe: STAGE_LABELS[e.stage] ?? e.stage, ...(e.proposer ? { vorlage: e.proposer } : {}) })).filter((v) => v.titel);
   const minister = (gv?.ministers ?? []).filter((m) => m.pid && g.players.get(m.pid)).slice(0, 4)
@@ -276,11 +283,34 @@ function politicsSection(g, news, since, { title = 'Aus dem Parlament', span = '
   if (polx.minister.length) pParts.push(`Spieler im Kabinett: ${polx.minister.map((m) => `${m.name} (${m.amt})`).join(', ')}.`);
   if (coal.length) pParts.push(`Regierungsparteien: ${coal.join(', ')}.`);
   const quiet = span === 'Woche' ? 'Ruhige Woche' : 'Ruhiger Tag';
-  const calm = pParts.length > (coal.length ? 1 : 0) ? null : offRender(g, 'pressPaper.ruhig', { woche: span === 'Woche', koalition: coal }, { key: `${g.day}|${span}|ruhig` })?.text;
-  const politics = pParts.length > (coal.length ? 1 : 0)
-    ? { title, text: pParts.join(' '), by: 'vorlage' }
+  const busy = pParts.length > (coal.length ? 1 : 0);
+  const calm = busy ? null : offRender(g, 'pressPaper.ruhig', { woche: span === 'Woche', koalition: coal }, { key: `${g.day}|${span}|ruhig` })?.text;
+  // Offline-Text (corpus/a-presse/rubriken.js): Beschlüsse mit Ja-Anteil und Spielerstimmen, Vorlagen, Regierung mit Sitzen,
+  // stärkste Opposition, Spieler im Kabinett, Meldungen. Scheitert er an einem Meldungstitel, noch einmal ohne Meldungen.
+  let off = null;
+  if (busy) {
+    const data = politicsOffData(g, pol, polx, span === 'Woche');
+    const key = `${g.season?.n ?? 1}-${g.day}|${span}|politik`;
+    const o = offRender(g, 'pressPaper.politik', data, { key }) ?? (data.meldungen.length ? offRender(g, 'pressPaper.politik', { ...data, meldungen: [] }, { key }) : null);
+    if (o?.text) off = { text: o.text, data };
+  }
+  const politics = busy
+    ? withOff({ title, text: off?.text ?? pParts.join(' '), by: 'vorlage' }, 'pressPaper.politik', off?.data)
     : calm ? { title, text: calm, by: 'vorlage' } : { title, text: coal.length ? `${quiet} im Parlament von Wiborien. Die Regierungsparteien (${coal.join(', ')}) hatten keine neuen Beschlüsse zu verkünden – Anleger richten den Blick wieder auf die Unternehmen.` : `${quiet} im Parlament von Wiborien – keine neuen Beschlüsse. Anleger richten den Blick wieder auf die Unternehmen.`, by: 'vorlage' };
   return { politics, polx, pol, coal };
+}
+
+/** Daten des Offline-Texts „Politik“ (pressPaper.politik): Meldungen ohne die schon genannten Beschlüsse, Regierung mit Sitzen */
+function politicsOffData(g, pol, polx, woche) {
+  const gv = g.gov;
+  const seats = gv?.seats ?? {};
+  const party = (id) => { const p = gv?.party?.(id); return p ? { name: p.name, short: p.short, ...(seats[id] > 0 ? { sitze: seats[id] } : {}) } : null; };
+  const koalition = (gv?.coalition?.parties ?? []).map(party).filter(Boolean);
+  const opId = Object.entries(seats).filter(([id, n]) => n > 0 && !(gv?.coalition?.parties ?? []).includes(id)).sort((a, b) => b[1] - a[1])[0]?.[0];
+  const opposition = koalition.length && opId ? party(opId) : null;
+  const meldungen = pol.map((n) => cleanText(n.title, 180)).filter((t) => !polx.beschluesse.some((d) => t.includes(d.titel))).slice(0, 2);
+  return { woche, meldungen, beschluesse: polx.beschluesse.slice(0, 2), laufend: polx.laufend, regierungschef: polx.regierungschef, minister: polx.minister,
+    koalition, opposition: opposition?.sitze ? opposition : null, gesamt: Object.values(seats).reduce((a, n) => a + (Number(n) || 0), 0) || 200 };
 }
 
 const pctPl = (x) => `${x >= 0 ? '+' : '−'}${Math.abs(x).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\u00a0%`;
@@ -299,8 +329,12 @@ export function playersFacts(g, prevLeaderId = null) {
   const fresh = prevLeaderId && leaderId && prevLeaderId !== leaderId;
   parts.push(`${fresh ? 'Neu an der Spitze' : 'An der Spitze'} der Gesamtwertung steht ${who(lead)} mit ${pctPl(lead.returnPct)} seit Saisonstart.`);
   if (clan) parts.push(`Stärkster Clan ist ${clan.name} (${pctPl(clan.returnPct)} im Schnitt).`);
+  // Offline-Text (corpus/a-presse/rubriken.js pressPaper.parkett) statt des festen Satzbaus
+  const off = { woche: false, sieger: day.map((r) => ({ name: r.name, rivale: !!r.bot, pct: r2(r.dayPct) })), spitze: { name: lead.name, rivale: !!lead.bot, pct: r2(lead.returnPct), neu: !!fresh },
+    clan: clan ? { name: clan.name, pct: r2(clan.returnPct) } : null, battles: null };
+  const ot = offRender(g, 'pressPaper.parkett', off, { key: `${g.season?.n ?? 1}-${g.day}|parkett` })?.text ?? null;
   return {
-    text: parts.join(' '), leaderId,
+    text: ot ?? parts.join(' '), leaderId, off: ot ? off : null,
     facts: {
       tagessieger: day.map((r) => `${who(r)} ${pctPl(r.dayPct)}`),
       spitze: `${who(lead)} ${pctPl(lead.returnPct)} seit Saisonstart${fresh ? ' (neu an der Spitze)' : ''}`,
@@ -611,7 +645,7 @@ export class Press {
 
     // ---- Vom Parkett: Tagessieger, Spitze der Gesamtwertung, Clan (nur öffentliche Ranglistendaten)
     const plx = playersFacts(g, this.issues.find((x) => isDaily(x) && x.day !== day)?.leaderId ?? null);
-    const players = plx ? { title: 'Vom Parkett', text: plx.text, by: 'vorlage' } : null;
+    const players = plx ? withOff({ title: 'Vom Parkett', text: plx.text, by: 'vorlage' }, 'pressPaper.parkett', plx.off) : null;
 
     // ---- Sonderereignisse: Abschnitt aus game.evt (Turniere, Saisonfinale-Woche) – nur, wenn es etwas zu berichten gibt
     let evt = null;
@@ -641,7 +675,7 @@ export class Press {
       sectors: sectors.length > 1 ? [sectors[0], sectors.at(-1)].map(({ name, change }) => ({ name, change })) : [],
       briefs: corp.slice(0, 5).map((n) => ({ symbol: n.symbol, title: cleanText(n.title, 220), id: n.id, s: Math.sign(n.sentiment ?? 0) })),
       politics, comment, players, leaderId: plx?.leaderId ?? null,
-      events: evt ? { title: evt.title, text: evt.text, by: 'vorlage' } : null,   // Sonderereignisse (specialevents.js)
+      events: evt ? withOff({ title: evt.title, text: evt.text, by: 'vorlage' }, evt.off?.id, evt.off?.data) : null,   // Sonderereignisse (specialevents.js)
       pop: popSec ? { title: popSec.title, text: popSec.text, by: popSec.by === 'ki' ? 'ki' : 'vorlage' } : null,   // Stimmung im Land (popvoice.js)
       budget: budSec ? { title: budSec.title, text: budSec.text, by: 'vorlage' } : null,   // Haushaltsabschluss (budget.js)
       letters,   // Leserbriefe (letters.js): [{id, name, text}] oder null
@@ -833,8 +867,8 @@ export class Press {
       lead, week, indices, indicesTitle: 'Indizes im Wochenvergleich',
       movers: { up: mv.up, down: mv.down }, moversLabel: { title: 'Gewinner und Verlierer der Woche', up: 'Gewinner der Woche', down: 'Verlierer der Woche', col: wk ? 'Woche' : 'Letzter Tag', price: 'Kurs' },
       breadth: mv.breadth, sectorList: mv.sectors.map(({ name, change }) => ({ name, change })),
-      briefs, weekend: off?.section ?? null, players: plw ? { title: 'Spieler der Woche', text: plw.text, by: 'vorlage' } : null,
-      events: evt ? { title: evt.title, text: evt.text, by: 'vorlage' } : null, politics,
+      briefs, weekend: off?.section ?? null, players: plw ? withOff({ title: 'Spieler der Woche', text: plw.text, by: 'vorlage' }, 'pressPaper.parkett', plw.off) : null,
+      events: evt ? withOff({ title: evt.title, text: evt.text, by: 'vorlage' }, evt.off?.id, evt.off?.data) : null, politics,
       agenda: { title: 'Die kommende Woche', items }, comment, weekFrom: wk?.from ?? null, weekDays: wk?.days ?? 0,
     };
     const facts = {
@@ -876,7 +910,19 @@ export class Press {
       parts.push(`${bats.length === 1 ? 'Ein Battle wurde' : `${bats.length} Battles wurden`} in dieser Woche entschieden${won ? `, zuletzt gewann ${won.winner}` : ''}.`);
       facts.battles = { entschieden: bats.length, ...(won ? { zuletzt: won.winner } : {}) };
     }
-    return parts.length ? { text: parts.join(' '), facts } : null;
+    if (!parts.length) return null;
+    // Offline-Text (pressPaper.parkett, Woche) statt des festen Satzbaus
+    let off = null;
+    if (b && (b.equity?.length ?? 0) >= 2) {
+      const lead = b.equity.find((r) => r.rank === 1) ?? b.equity[0];
+      const clan = (b.clans ?? []).find((c) => c.rank === 1 && Number.isFinite(c.returnPct));
+      const won = bats.find((x) => x.winner);
+      off = { woche: true, sieger: (b.week ?? []).filter((r) => r.weekPct > 0.005).slice(0, 3).map((r) => ({ name: r.name, rivale: !!r.bot, pct: r2(r.weekPct) })),
+        spitze: { name: lead.name, rivale: !!lead.bot, pct: r2(lead.returnPct), neu: false }, clan: clan ? { name: clan.name, pct: r2(clan.returnPct) } : null,
+        battles: bats.length ? { n: bats.length, ...(won ? { zuletzt: won.winner } : {}) } : null };
+    }
+    const ot = off ? offRender(g, 'pressPaper.parkett', off, { key: `${g.season?.n ?? 1}-${g.day}|parkett-woche` })?.text ?? null : null;
+    return { text: ot ?? parts.join(' '), facts, off: ot ? off : null };
   }
 
   /** Sonntag: Termine der Woche, Erwartung für Montag, Hintergrund im Wechsel (Porträt, Branche, Interview) */

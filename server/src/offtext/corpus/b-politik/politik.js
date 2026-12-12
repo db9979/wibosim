@@ -1,6 +1,6 @@
 // Gebiet B – Politik: Ausschussbericht, Wahlprogramme, Wahlkampf, Koalitionsverhandlungen, Bürgerfragen, Briefing und
-// Enthüllungen. Daten kommen aus polai.js (Form siehe jeweils „Daten:“). Die Gesetzesvorlagen selbst (polVorlage)
-// erzeugt die Offline-Maschine nicht: ohne Sprachmodell gilt der feste Katalog aus world.js.
+// Enthüllungen. Daten kommen aus polai.js (Form siehe jeweils „Daten:“). Koalitionsvertrag und Gesetzesvorschläge aus den
+// Nachrichten (polVorlage): regierung.js.
 //
 // Bauweise (wie volk.js): jeder Satz hat mehrere Auswahlstellen; datenarme Teile (Haushalt, Inkrafttreten, Echo)
 // hängen an datenreichen (Titel, Parteien, Orte, Namen). Parteien tragen ihren Artikel selbst (parteien.js) und

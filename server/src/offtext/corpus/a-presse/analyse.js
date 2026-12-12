@@ -6,12 +6,12 @@ import { wuerfel } from './beispiele.js';
 import { SECTORS } from '../../../world.js';
 
 const THEMEN = ['oil', 'gas', 'rates', 'inflation', 'usd', 'gold', 'risk', 'tariffs', 'labor', 'growth', 'crypto', 'supply'];
-const REGION_NAME = { usa: 'den USA', asien: 'Asien', welt: 'dem Ausland', europa: 'dem Ausland', inland: 'dem Inland' };
+const REGION_NAME = { usa: 'Übersee', asien: 'Asien', welt: 'dem Ausland', europa: 'dem Ausland', inland: 'dem Inland' };
 
 // Branchen als Werte im Plural („die Rüstungswerte spüren das zuerst“) statt „die Branche Verteidigung“
 export const WERTE = { tech: 'die Technologiewerte', energy: 'die Energiewerte', auto: 'die Autowerte', banks: 'die Bankwerte', pharma: 'die Pharmawerte',
   consumer: 'die Konsumwerte', industry: 'die Industriewerte', defense: 'die Rüstungswerte', realestate: 'die Immobilienwerte', utilities: 'die Versorger',
-  telecom: 'die Telekommunikationswerte', logistics: 'die Logistik- und Transportwerte', media: 'die Medienwerte', materials: 'die Chemie- und Rohstoffwerte',
+  telecom: 'die Telekommunikationswerte', logistics: 'die Logistikwerte', media: 'die Medienwerte', materials: 'die Chemie- und Rohstoffwerte',
   health: 'die Gesundheitswerte' };
 const werteVon = (d) => WERTE[d.sektor] ?? WERTE[Object.keys(SECTORS).find((k) => SECTORS[k].name === d.branche)] ?? (d.branche ? `die Werte aus dem Bereich ${d.branche}` : '');
 
@@ -19,7 +19,7 @@ const T = (thema, richtung, t) => ({ if: `thema=="${thema}" & richtung=="${richt
 
 export const ANALYSE = {
   'newsAnalyse.einordnung': {
-    label: 'Nachrichten-Einordnung (Begründung der Bewertung)', len: [25, 120],
+    label: 'Nachrichten-Einordnung (Begründung der Bewertung)', len: [25, 120], tries: 16,   // kurzer Satz mit harter Obergrenze: mehr Versuche, wenn lange Teile zusammenkommen
     check: { facts: (d) => JSON.stringify(d) },
     vars: (d) => ({ wo: REGION_NAME[d.region] ?? 'dem Ausland', werte: werteVon(d) }),
     rules: {
@@ -40,7 +40,7 @@ export const ANALYSE = {
         T('usd', 'auf', ['[Ein stärkerer Dollar|Der festere Dollar|Die Stärke des Dollar] [hilft den Exporteuren|verteuert Rohstoffe in Euro|macht Waren aus Wiborien in Übersee günstiger|stützt die Gewinne im Auslandsgeschäft]']),
         T('usd', 'ab', ['[Ein schwächerer Dollar|Der weichere Dollar|Die Schwäche des Dollar] [verbilligt Rohstoffe|erschwert das Geschäft der Exporteure|verteuert Waren aus Wiborien in Übersee|schmälert die Gewinne im Auslandsgeschäft]']),
         T('gold', 'auf', ['[Gold ist gefragt|Anleger suchen sichere Häfen|Das Edelmetall glänzt], [ein Zeichen der Vorsicht|ein Hinweis auf Unsicherheit|für Aktien eher ein Warnsignal]']),
-        T('gold', 'ab', ['[Gold verliert an Glanz|Die Flucht in sichere Häfen lässt nach|Das Edelmetall ist weniger gefragt], [ein Zeichen wachsender Zuversicht|Anleger trauen sich wieder mehr zu|die Vorsicht weicht]']),
+        T('gold', 'ab', ['[Gold verliert an Glanz|Sichere Häfen sind weniger gefragt|Das Edelmetall ist weniger gefragt], [ein Zeichen wachsender Zuversicht|Anleger trauen sich wieder mehr zu|die Vorsicht weicht]']),
         T('risk', 'auf', ['[Mehr Unsicherheit in der Welt|Die wachsende Krisengefahr|Die neue Unruhe|Die angespannte Lage] [macht Anleger vorsichtig|drückt auf die Stimmung|lässt Anleger Risiken meiden|treibt Geld in sichere Anlagen]']),
         T('risk', 'ab', ['[Weniger Krisengefahr|Die Entspannung der Lage|Die Beruhigung der Lage|Das Ende der Eskalation] [hellt die Stimmung auf|macht Anleger mutiger|nimmt Druck von den Märkten|lässt Anleger aufatmen]']),
         T('tariffs', 'auf', ['[Neue Handelshürden|Höhere Zölle|Strengere Handelsregeln|Neue Zollschranken] [treffen die Exportwirtschaft|belasten Industrie und Autobauer|kosten Absatz im Ausland|verunsichern die Exporteure]']),
@@ -49,8 +49,8 @@ export const ANALYSE = {
         T('labor', 'ab', ['[Ein schwächerer Arbeitsmarkt|Weniger Beschäftigung|Die schlechtere Lage am Arbeitsmarkt|Die wachsende Arbeitslosigkeit] [dämpft den Konsum|kostet Kaufkraft|belastet die Nachfrage|trifft den Handel]']),
         T('growth', 'auf', ['[Eine bessere Konjunktur|Mehr Schwung in der Wirtschaft|Die anziehende Konjunktur|Das stärkere Wachstum] [stützt Umsätze und Gewinne|hilft den konjunkturabhängigen Werten|hebt die Erwartungen an die Firmen|gibt dem Markt Rückenwind]']),
         T('growth', 'ab', ['[Eine schwächere Konjunktur|Weniger Schwung in der Wirtschaft|Die nachlassende Konjunktur|Das schwächere Wachstum] [drückt auf Umsätze und Gewinne|trifft die konjunkturabhängigen Werte|dämpft die Erwartungen an die Firmen|nimmt dem Markt den Schwung]']),
-        T('crypto', 'auf', ['[Kryptowährungen legen zu|Der Kryptomarkt zieht an|Digitale Münzen sind gefragt], [für Aktien zählt das kaum|der Aktienmarkt bleibt davon weitgehend unberührt|eine Nebenbühne der Börse]']),
-        T('crypto', 'ab', ['[Kryptowährungen geben nach|Der Kryptomarkt fällt|Digitale Münzen verlieren], [für Aktien zählt das kaum|der Aktienmarkt bleibt davon weitgehend unberührt|eine Nebenbühne der Börse]']),
+        T('crypto', 'auf', ['[Kryptowährungen legen zu|Der Kryptomarkt zieht an|Digitale Münzen sind gefragt], [für Aktien zählt das kaum|Aktien bleiben davon unberührt|eine Nebenbühne der Börse]']),
+        T('crypto', 'ab', ['[Kryptowährungen geben nach|Der Kryptomarkt fällt|Digitale Münzen verlieren], [für Aktien zählt das kaum|Aktien bleiben davon unberührt|eine Nebenbühne der Börse]']),
         T('supply', 'auf', ['[Gestörte Lieferketten|Engpässe bei Transport und Teilen|Höhere Frachtkosten|Neue Lieferprobleme] [bremsen die Produktion|verteuern Vorprodukte|kosten die Industrie Zeit und Geld|belasten Handel und Fertigung]']),
         T('supply', 'ab', ['[Entspannte Lieferketten|Freie Transportwege|Sinkende Frachtkosten|Weniger Lieferprobleme] [helfen der Produktion|verbilligen Vorprodukte|nehmen Druck von der Industrie|entlasten Handel und Fertigung]']),
         { if: '!thema & stimmung=="gut"', t: ['[Eine gute Nachricht|Rückenwind|Ein Lichtblick|Ein Pluspunkt] für [die Börse|Anleger|den Markt|die Kurse]', '[Die Meldung|Die Nachricht] [stützt die Stimmung|hellt die Stimmung auf|macht Anleger zuversichtlicher]'] },

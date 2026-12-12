@@ -216,9 +216,11 @@ test('Rubriken der Wochenend- und Sonntagsausgabe aus Spieldaten; Feiertagsausga
     assert.ok(w.sectorList.length > 1);
     assert.ok(w.briefs.some((b) => b.symbol === s.symbol), 'Meldungen seit Freitagsschluss');
     assert.equal(w.politics.title, 'Politik der Woche');
-    assert.match(w.players.text, /Spieler der Woche ist Aurelia mit \+12,00/);
-    assert.match(w.players.text, /Spitze der Gesamtwertung/);
-    assert.match(w.players.text, /Ein Battle wurde in dieser Woche entschieden, zuletzt gewann Aurelia/);
+    // Wortlaut aus dem Offline-Bestand (pressPaper.parkett, Woche): Wochensieger mit Prozent, Spitze, entschiedenes Battle
+    assert.match(w.players.text, /Aurelia/);
+    assert.match(w.players.text, /\+12,00/);
+    assert.match(w.players.text, /Gesamtwertung/);
+    assert.match(w.players.text, /Battle|Duell/);
     assert.equal(w.agenda.title, 'Die kommende Woche');
     assert.ok(Array.isArray(w.agenda.items));
     assert.ok(w.comment.text.length > 40);

@@ -406,6 +406,7 @@ test('Schattenmodus: Paare Modelltext/Offline-Text je Zweck, Ringpuffer mit Gren
   w.onText('popWeek', 'Die Lage bleibt die die gleiche für alle hier im Land.', {});
   assert.equal(w.report(7).zwecke.find((r) => r.art === 'sprachmodell' && r.zweck === 'popWeek').pruefFehler, 1, 'Prüffehler im Modelltext gezählt');
   assert.ok(rep.ohneOffline.some((x) => x.zweck === 'nurModell'));
+  assert.deepEqual(rep.ohneOffline.map((x) => x.zweck), ['nurModell'], 'jeder Zweck des Spiels hat einen Offline-Text (auch firmpressecheck, npcRssCheck, polVorlage)');
   // Diagnose-Abschnitt
   const d = w.diag();
   assert.ok(d.auswertung.zwecke.length && d.schatten.some((x) => x.zweck === 'popWeek'));

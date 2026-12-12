@@ -81,9 +81,26 @@ test('Ohne Sprachmodell: jeder Punkt hat sofort eine Vorlage, Spielwerte bleiben
   // Zwecke angemeldet (Leitstand)
   const st = g.llm.status().purposes;
   for (const k of Object.values(A.P)) assert.ok(st.some((x) => x.name === k), `Zweck ${k} angemeldet`);
-  // 1. ohne Modell keine eigenen Vorschläge
-  assert.equal(ai.noteNews('Regierung eines Nachbarlandes plant neue Regeln für Rechenzentren', false), false);
+  // 1. ohne Modell: Vorschlag nach festen Regeln (Baustein aus Stichworten, Branche aus der Bewertung, Stärke klein)
+  assert.equal(ai.noteNews('Regierung eines Nachbarlandes plant neue Regeln für Rechenzentren', true), false, 'Katalog passt: kein Vorschlag');
+  assert.equal(ai.noteNews('Regierung eines Nachbarlandes plant neue Regeln für Rechenzentren', false), true);
+  assert.equal(ai.drafts.length, 1);
+  const od = ai.drafts[0];
+  assert.equal(od.by, 'offline');
+  assert.equal(od.template, 'regul');
+  assert.equal(od.sector, 'tech');
+  assert.equal(od.size, 'klein');
+  assert.match(od.title, /für die Digitalwirtschaft$/);
+  assert.ok(od.reason.length >= 30 && !/Nachbarland|Rechenzentr/.test(od.reason), od.reason);
+  assert.equal(ai.noteNews('Datenleck bei großer Bank: Aufsicht ermittelt gegen Vorstand', false), false, 'höchstens alle polAiBillHours Stunden');
+  assert.equal(ai.offlineDraft('Ölkonzern meldet Rekordgewinn im dritten Quartal'), false, 'ohne erkennbare Branche kein Vorschlag');
+  const ob = ai.useDraft(ai.nextDraft());
+  assert.equal(ob.ki, false);
+  assert.equal(ob.news, true);
+  assert.equal(ob.reason, od.reason);
+  assert.ok(Math.abs(ob.effects.tech) <= A.DRAFT_MAX_EFF && ob.effects.tech < 0);
   assert.equal(ai.drafts.length, 0);
+  ai.billAt = 0;
   // 2. Debatte: drei bis vier Beiträge
   const e = entry(g);
   const deb = SP.billDebate(g, e);

@@ -6,6 +6,7 @@ import { REGISTRY, OffText } from './index.js';
 import { checkPurpose, ZIEL } from '../../scripts/offtext-check.mjs';
 import { strukturOk, strukturZiel, strukturText } from './struktur.js';
 import { collectFacts, summaryTemplate, draftTemplate } from '../opsdesk.js';
+import { pressScan, CHECK_FLAGS, checkFlagText } from '../firmai.js';
 
 const T0 = Date.UTC(2026, 2, 2, 7);
 const D = [...REGISTRY].filter(([, r]) => r.area.gebiet === 'D').map(([id]) => id);
@@ -14,7 +15,7 @@ const def = (id) => REGISTRY.get(id).def;
 test('Gebiet D: alle Zwecke registriert und mit Beispiel-Daten', () => {
   for (const id of ['firmbrief', 'firmbrief.oeffentlich', 'firmcoach', 'firmantwort', 'firminvestor.brief', 'firminvestor', 'firmcallfragen', 'firmkrise', 'firmprojekt',
     'firmproduktname', 'firmpatentname', 'firmanlass', 'firmanlass.folge', 'firmlebenslauf', 'firmgewerkschaft', 'firmzeitung', 'wirtschaftsrat', 'firmmentor.tipp',
-    'firmrueckblick', 'firmliga', 'firmliga.saison', 'opsSummary', 'opsDraft']) assert.ok(D.includes(id), id);
+    'firmrueckblick', 'firmliga', 'firmliga.saison', 'opsSummary', 'opsDraft', 'firmpressecheck.befund']) assert.ok(D.includes(id), id);
   for (const id of D) assert.equal(typeof def(id).beispiel, 'function', id);
   assert.ok(!D.includes('firmpresseentwurf'), 'Entwurf der Pressemitteilung gehört zu Gebiet C');
 });
@@ -58,6 +59,35 @@ test('Gebiet D: besondere Pflichten einzelner Zwecke', () => {
     const rat = def('wirtschaftsrat').beispiel(i);
     const t = ot.render('wirtschaftsrat', rat, { day: i, now: T0 }).text;
     for (const m of rat.mitglieder) assert.ok(t.includes(m.name), `${m.name} fehlt im Protokoll`);
+  }
+});
+
+test('Vorprüfung der Pressemitteilungen ohne Sprachmodell: Muster, Kennwort und Begründung', () => {
+  const faelle = [
+    ['Neue Werkstatt eröffnet', 'Unsere Teams arbeiten ab sofort in einer hellen, neuen Werkstatt am Hafen.', 'ok'],
+    ['Gute Zeiten für Aktionäre', 'Unsere Aktie hat Potenzial, Anleger sollten jetzt einsteigen.', 'kursaussage'],
+    ['Ausblick auf das Jahr', 'Der Gewinn wird im nächsten Jahr deutlich steigen, wir werden kräftig wachsen.', 'prognose'],
+    ['SUPER ANGEBOT', 'JETZT BESTELLEN!!! GRATIS VERSAND FÜR ALLE KUNDEN HEUTE', 'unpassend'],
+    ['Produktstart', 'Unser neues Produkt Kursbuch für Schulen ist ab sofort im Handel erhältlich.', 'ok'],
+  ];
+  const ot = new OffText();
+  const WORT = { ok: /unbedenklich|Bedenken|beanstanden|In Ordnung/i, kursaussage: /Kursaussage/, prognose: /Prognose/, unpassend: /unpassend/i };
+  for (const [titel, text, flag] of faelle) {
+    const sc = pressScan(titel, text);
+    assert.equal(sc.flag, flag, `${titel}: ${JSON.stringify(sc)}`);
+    assert.ok(flag === 'ok' ? sc.merkmale.length === 0 : sc.merkmale.length >= 1);
+    const vs = new Set();
+    for (let i = 0; i < 8; i++) {
+      const r = ot.render('firmpressecheck.befund', { flag: sc.flag, firma: 'Möwenkamp Werke AG', merkmale: sc.merkmale }, { key: `${titel}|${i}`, day: i, now: T0 });
+      assert.match(r.text, WORT[flag], r.text);
+      if (flag !== 'ok') for (const f of Object.keys(CHECK_FLAGS)) if (f !== flag && f !== 'ok') assert.ok(!WORT[f].test(r.text), `${flag} nennt auch ${f}: ${r.text}`);
+      assert.match(r.text, /Möwenkamp Werke AG/);
+      assert.ok(r.text.length <= 200 && !/[{}<>[\]]|undefined/.test(r.text), r.text);
+      assert.ok(!r.text.includes(text.slice(0, 20)), 'zitiert die Mitteilung nicht');
+      assert.ok(checkFlagText(`${flag}: ${r.text}`), 'gleiche Form wie die Antwort des Modells');
+      vs.add(r.text);
+    }
+    assert.ok(vs.size >= 5, `${flag}: nur ${vs.size} Fassungen`);
   }
 });
 

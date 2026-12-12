@@ -7,7 +7,8 @@ import { checkPurpose, ZIEL } from '../../scripts/offtext-check.mjs';
 import { strukturOk, strukturZiel, strukturText } from './struktur.js';
 import { LlmHub } from '../llmhub.js';
 import { parteiArtikel, parteiNomen } from './corpus/b-politik/parteien.js';
-import { programTpl } from '../polai.js';
+import { programTpl, offlineDraftPlan, validateDraft } from '../polai.js';
+import { SECTOR_PHRASE } from '../world.js';
 import { letterKind, letterTopics } from '../letters.js';
 
 const T0 = Date.UTC(2026, 2, 2, 7);
@@ -67,6 +68,58 @@ test('Gebiet B: besondere Pflichten einzelner Zwecke', () => {
   assert.match(er.text, /4 Vorhaben/);
   const lb = ot.render('expLetters.grund', { stark: true, lang: false, themen: ['Zinsen', 'Regierung'], typ: 'frage' }, { day: 6, now: T0 });
   assert.ok(lb.text.length <= 120);
+});
+
+test('Gebiet B: Koalitionsvertrag offline – alle Vorhaben, Parteien, nur echte Zahlen, abwechslungsreich', () => {
+  const ot = new OffText();
+  const d = { parteien: ['WVP', 'SUW'], sitze: 118, gesamt: 200, chef: 'Heike Haberland', kosten: 'mehr',
+    vorhaben: [{ titel: 'Pflegereform', gewinner: ['Gesundheit'], verlierer: [] }, { titel: 'Sonderabgabe für Banken', gewinner: [], verlierer: ['Banken'] }] };
+  const anf = new Set(), texte = new Set();
+  for (let i = 0; i < 24; i++) {
+    const r = ot.render('polKoalition.vertrag', d, { key: `v${i}`, day: i, now: T0 + i * 3_600_000 });
+    assert.ok(r, `Vertrag ${i}`);
+    const t = r.text;
+    for (const w of ['„Pflegereform“', '„Sonderabgabe für Banken“', 'WVP', 'SUW']) assert.ok(t.includes(w), `${w} fehlt: ${t}`);
+    assert.ok(t.length >= 120 && t.length <= 900, t);
+    assert.ok((t.match(/\d+/g) ?? []).every((n) => ['118', '200'].includes(n)), `fremde Zahl: ${t}`);
+    assert.ok(!/[{}<>[\]]|undefined|NaN/.test(t), t);
+    assert.ok(!/Haushalt kaum|Einnahmen/.test(t) || /kostet|Geld|Ausgaben|finanzieren/.test(t), t);
+    anf.add(t.split(/[.:–]/)[0]); texte.add(t);
+  }
+  assert.ok(anf.size >= 12, `nur ${anf.size} verschiedene Auftakte`);
+  assert.equal(texte.size, 24);
+  const allein = ot.render('polKoalition.vertrag', { parteien: ['LMP'], sitze: 104, gesamt: 200, vorhaben: [], kosten: 'neutral' }, { key: 'allein', day: 1, now: T0 });
+  assert.match(allein.text, /LMP/);
+  assert.ok(!/bilden|Partnern? (?!braucht)|Bündnis/.test(allein.text.replace(/ohne Partner|keinen Partner|Ganz ohne Partner|Partnern braucht es nicht/g, '')), allein.text);
+});
+
+test('Gebiet B: Gesetzesvorschlag aus den Nachrichten ohne Sprachmodell – Regeln, Titel, Begründung ohne Zitat', () => {
+  const ot = new OffText();
+  const faelle = [
+    ['Autobauer kündigt massiven Stellenabbau an', 'foerder', 'auto', ['Autobauer', 'massiv']],
+    ['Datenleck bei großer Bank: Aufsicht ermittelt', 'regul', 'banks', ['Datenleck', 'ermittelt']],
+    ['Hersteller von Solarmodulen plant Ausbau', 'gruen', 'energy', ['Hersteller', 'Solarmodul']],
+    ['Regierung eines Nachbarlandes plant neue Regeln für Rechenzentren', 'regul', 'tech', ['Nachbarland', 'Rechenzentr']],
+  ];
+  for (const [t, bau, sek, eigen] of faelle) {
+    const plan = offlineDraftPlan(t);
+    assert.equal(plan?.baustein, bau, t);
+    assert.equal(plan.branche, sek, t);
+    const titel = new Set();
+    for (let i = 0; i < 6; i++) {
+      const r = ot.render('polVorlage.entwurf', plan, { key: `${t}|${i}`, day: i, now: T0 });
+      assert.ok(r?.title && r.title.endsWith(SECTOR_PHRASE[sek]), `${t}: ${r?.title}`);
+      assert.ok(!/\d/.test(r.title + r.text), r.text);
+      assert.ok(!r.text.includes(t));
+      for (const w of eigen) assert.ok(!r.text.includes(w), `Schlagzeile zitiert („${w}“): ${r.text}`);
+      const v = validateDraft({ titel: r.title, begruendung: r.text, baustein: bau, branche: sek, staerke: 'klein' }, JSON.stringify({ meldung: t }));
+      assert.equal(typeof v, 'object', `${t}: ${v}`);
+      titel.add(r.title);
+    }
+    assert.ok(titel.size >= 3, `${t}: nur ${titel.size} Titel`);
+  }
+  assert.equal(offlineDraftPlan('Ölkonzern meldet Rekordgewinn'), null, 'ohne Branche kein Vorschlag');
+  assert.equal(offlineDraftPlan('Fußballverein gewinnt das Pokalfinale'), null, 'ohne Stichwort kein Vorschlag');
 });
 
 test('Gebiet B: Parteien mit richtigem Artikel (Programmvorlage, Nomen) und Leserbrief-Erkennung', () => {

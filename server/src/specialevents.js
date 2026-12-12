@@ -13,6 +13,7 @@ import { BATTLE_MODES, weekendKind } from './battles.js';
 import { TOURNAMENT_SIZES, roundName, turboSignupMs } from './tournaments.js';
 import { tzParts, zonedTs } from './calendar.js';
 import { cleanText, uid } from './util.js';
+import { offRender } from './offtext/index.js';
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -357,11 +358,15 @@ export class SpecialEvents {
     const g = this.g;
     const parts = [];
     const facts = {};
+    // Daten des Offline-Texts (offtext corpus/a-presse/rubriken.js pressPaper.turniere); parts bleibt der Notfall-Satzbau
+    const off = { sieger: [], laufend: null, angekuendigt: null, finale: null, finalSieger: null };
     const specials = g.tour.list.filter((t) => t.special);
     const done = specials.filter((t) => t.status === 'done' && t.winnerName && Date.now() - (t.endedAt ?? 0) < 36 * HOUR).slice(0, 2);
     for (const t of done) {
-      parts.push(`Das Sonderturnier „${t.name}“ (${BATTLE_MODES[t.mode]?.name ?? t.modeName}) ist entschieden: ${t.winnerName} setzte sich${t.runnerUpName ? ` im Finale gegen ${t.runnerUpName}` : ''} durch.`);
+      const modus = BATTLE_MODES[t.mode]?.name ?? t.modeName;
+      parts.push(`Das Sonderturnier „${t.name}“ (${modus}) ist entschieden: ${t.winnerName} setzte sich${t.runnerUpName ? ` im Finale gegen ${t.runnerUpName}` : ''} durch.`);
       (facts.sieger ??= []).push(`${t.name}: ${t.winnerName}${t.runnerUpName ? ` vor ${t.runnerUpName}` : ''}`);
+      off.sieger.push({ turnier: t.name, modus, name: t.winnerName, ...(t.runnerUpName ? { zweiter: t.runnerUpName } : {}) });
     }
     const running = specials.find((t) => t.status === 'running');
     if (running) {
@@ -369,11 +374,13 @@ export class SpecialEvents {
       const rn = roundName(Math.max(0, running.round), running.totalRounds);
       parts.push(`Im Sonderturnier „${running.name}“ läuft ${rn.startsWith('Runde') ? 'die' : 'das'} ${rn}${left ? ` mit ${left} offenen Paarung${left === 1 ? '' : 'en'}` : ''}. ${SPECIAL_TYPES[running.mode]?.blurb ?? ''}`.trim());
       facts.laufend = `${running.name} (${running.modeName}), ${running.seeds.length} Teilnehmer`;
+      off.laufend = { turnier: running.name, modus: running.modeName, runde: rn, offen: left, teilnehmer: running.seeds.length, ...(SPECIAL_TYPES[running.mode]?.blurb ? { blurb: SPECIAL_TYPES[running.mode].blurb } : {}) };
     }
     const signup = specials.find((t) => t.status === 'signup');
     if (signup) {
       parts.push(`Angekündigt: „${signup.name}“ (${signup.modeName}) – ${signup.players.length} von ${signup.size} Plätzen sind vergeben, die Anmeldung läuft unter „Battles“.`);
       facts.angekuendigt = `${signup.name} (${signup.modeName}), ${signup.players.length} von ${signup.size} Plätzen`;
+      off.angekuendigt = { turnier: signup.name, modus: signup.modeName, belegt: signup.players.length, plaetze: signup.size };
     }
     if (this.finaleActive()) {
       const rows = this.ranking().filter((r) => r.ok);
@@ -383,15 +390,20 @@ export class SpecialEvents {
         : `Die Saisonfinale-Woche läuft – noch hat niemand genug Trades für die Wertung. Noch ${daysLeft} Tag${daysLeft === 1 ? '' : 'e'} bis zum Saisonende.`);
       facts.finale = rows.slice(0, 3).map((r) => `${r.name} ${pctTxt(r.ret)}`);
       facts.restTage = daysLeft;
+      off.finale = { ...(rows[0] ? { erster: { name: rows[0].name, pct: r2(rows[0].ret) } } : {}), ...(rows[1] ? { zweiter: { name: rows[1].name, pct: r2(rows[1].ret) } } : {}), restTage: daysLeft };
     } else if (this.finale?.final && this.finale.season === g.season.n - 1 && now - (this.finale.endedAt ?? 0) < 36 * HOUR) {
       const pod = this.finale.final.filter((r) => r.ok).slice(0, 3);
       if (pod.length) {
         parts.push(`Die Finalwoche der Saison ${this.finale.season} gewann ${pod[0].name} mit ${pctTxt(pod[0].ret)}${pod.length > 1 ? `; aufs Podest kamen außerdem ${pod.slice(1).map((r) => r.name).join(' und ')}` : ''}.`);
         facts.finalSieger = pod.map((r) => `${r.name} ${pctTxt(r.ret)}`);
+        off.finalSieger = { saison: this.finale.season, erster: { name: pod[0].name, pct: r2(pod[0].ret) }, weitere: pod.slice(1).map((r) => r.name) };
       }
     }
     if (!parts.length) return null;
-    return { title: 'Turniere und Sonderereignisse', text: parts.join(' '), by: 'vorlage', facts };
+    const text = offRender(g, 'pressPaper.turniere', off, { key: `${g.season?.n ?? 1}-${g.day}|turniere` })?.text;
+    const out = { title: 'Turniere und Sonderereignisse', text: text ?? parts.join(' '), by: 'vorlage', facts };
+    if (text) Object.defineProperty(out, 'off', { value: { id: 'pressPaper.turniere', data: off }, enumerable: false });
+    return out;
   }
 
   // ================================================================ Ansichten
