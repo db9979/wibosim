@@ -1,0 +1,120 @@
+// Karte von Wiborien und Firmensitz-Illustration in den Seiten: lädt die Kartendaten (Aktion „geo“, kurz
+// zwischengespeichert), liefert Karten als HTML-Text (mapHtml: Politik, Dialog „Karte von Wiborien“ aus „Mein Tag“),
+// den kleinen Lageplan (locatorHtml) und das Bild des Firmensitzes samt Lageplan (hqFigHtml: Firmenporträt,
+// öffentliche Firmenansicht, Meine Firma). Alle Bausteine sind reine Texte mit Zustand in diesem Modul, damit das
+// Neuzeichnen der Seiten (patch/morph) sie nicht zurücksetzt; nach dem Laden der Daten werden Platzhalter ersetzt.
+import { S } from './state.js';
+import { request } from './net.js';
+import { openModal } from './ui.js';
+import { markSvg, markColor } from './logos.js';
+import { wiboMapHtml, wiboMapSvg } from './art/map.js';
+import { hq, todOf, hqStage, tierIdx } from './art/hq.js';
+import { REGIONS, regionOfHq, regionOfLabel } from './art/geodata.js';
+
+let geo = null, at = 0, pending = null;
+const MAX_AGE = 60_000;
+const frags = new Map();   // Kennung → () => HTML (Platzhalter, die nach dem Laden neu gezeichnet werden)
+const st = new Map();      // Karten-Kennung → {layer, sel, opts}
+
+export const geoCached = () => geo;
+/** Kartendaten laden (höchstens jede Minute neu); danach Platzhalter neu zeichnen */
+export function loadGeo(force = false) {
+  if (pending) return pending;
+  if (!force && geo && Date.now() - at < MAX_AGE) return Promise.resolve(geo);
+  pending = request('geo', {})
+    .then((r) => { geo = r.geo ?? null; at = Date.now(); refresh(); return geo; })
+    .catch(() => geo)
+    .finally(() => { pending = null; });
+  return pending;
+}
+function refresh() {
+  for (const el of document.querySelectorAll('[data-geo-frag]')) {
+    const fn = frags.get(el.dataset.geoFrag);
+    if (fn) el.outerHTML = fn();
+  }
+}
+const frag = (key, fn) => { frags.set(key, fn); if (!geo || Date.now() - at > MAX_AGE) loadGeo(); return fn(); };
+
+// ---------------------------------------------------------------- große Karte
+/** Karte mit Ebenen (Kennung id eindeutig je Seite); opts: {layers, focus, sites} */
+export function mapHtml(id, opts = {}) {
+  if (!st.has(id)) st.set(id, { layer: opts.layers?.[0] ?? 'firmen', sel: null });
+  st.get(id).opts = opts;
+  return frag(`map:${id}`, () => {
+    const s = st.get(id);
+    const body = geo ? wiboMapHtml(geo, { ...s.opts, id }, s) : '<p class="muted small map-load">Karte wird geladen …</p>';
+    return `<div class="map-host" data-geo-frag="map:${id}">${body}</div>`;
+  });
+}
+function redraw(id, focusSel = null) {
+  const el = document.querySelector(`[data-geo-frag="map:${CSS.escape(id)}"]`);
+  const fn = frags.get(`map:${id}`);
+  if (!el || !fn) return;
+  el.outerHTML = fn();
+  if (focusSel) document.querySelector(`[data-geo-frag="map:${CSS.escape(id)}"] ${focusSel}`)?.focus({ preventScroll: true });
+}
+/** Dialog „Karte von Wiborien“ mit allen Ebenen */
+export function openMap(layer = 'firmen') {
+  const id = 'mapDlg';
+  st.set(id, { layer, sel: null });
+  openModal(`<h2 class="map-dlg-h">Karte von Wiborien</h2>${mapHtml(id, { layers: ['firmen', 'stimmung', 'wahl', 'energie'] })}`, { wide: true, cls: 'map-modal' });
+}
+
+// ---------------------------------------------------------------- Lageplan und Firmensitz
+/** Firma in den Kartendaten (falls geladen) */
+const geoFirm = (sym) => geo?.firms?.find((f) => f.sym === sym) ?? null;
+/** kleiner Lageplan: Sitz der Firma (Nadel) und Regionen ihrer Standorte */
+export function locatorHtml({ sym = '', region = null, sites = [] } = {}) {
+  const f = sym ? geoFirm(sym) : null;
+  const regs = [...new Set([...(f?.sites ?? []).map((x) => x.region), ...sites.map(regionOfLabel).filter(Boolean), f?.region ?? region].filter((x) => REGIONS[x]))];
+  return wiboMapSvg(geo ?? { firms: f ? [f] : [] }, { id: `loc${String(sym).replace(/\W/g, '')}`, compact: true, focus: f ? sym : null, sites: regs });
+}
+/**
+ * Firmensitz mit Lageplan. o: {sym, name, sector, hq (Sitz), mark, tier (Stufenname oder Zahl), status, employees,
+ * mcap, w10, crisis, build, sites (Regionen oder Bezeichnungen), player, cls, title}
+ */
+export function hqFigHtml(o) {
+  const key = `hq:${o.sym}:${o.cls ?? ''}`;
+  return frag(key, () => {
+    const f = geoFirm(o.sym);
+    const region = f?.region ?? regionOfLabel(o.sites?.[0]) ?? regionOfHq(o.hq, o.sector);
+    const tier = typeof o.tier === 'string' ? tierIdx(o.tier) : o.tier;
+    const stage = f?.stage ?? hqStage({ tier, status: o.status, employees: o.employees ?? 0, mcap: o.mcap ?? 0, w10: o.w10, player: o.player });
+    const logo = o.sym ? markSvg(o.sym, o.name ?? '', o.mark !== undefined || o.sector ? { mark: o.mark ?? null, sector: o.sector } : {}) : null;
+    let brand = null;
+    try { brand = markColor(o.sym, o.name ?? '', o.mark !== undefined || o.sector ? { mark: o.mark ?? null, sector: o.sector } : {}); } catch { /* egal */ }
+    const svg = hq({ seed: o.seed ?? o.sym, stage, sector: o.sector, crisis: o.crisis ?? f?.crisis ?? false, build: o.build ?? f?.build ?? false,
+      phase: S.market?.phase ?? 'continuous', after: S.market?.after ?? null, weather: geo?.weather?.[region]?.art ?? null, brand, logo, label: o.sym, name: o.name });
+    const R = REGIONS[region];
+    const sites = (f?.sites ?? []).length > 1 ? f.sites.filter((x) => !x.main).map((x) => REGIONS[x.region]?.short).filter(Boolean) : (o.sites ?? []).slice(1);
+    return `<figure class="hq-fig ${o.cls ?? ''}" data-geo-frag="${key}"><div class="hq-pic">${svg}</div>
+      <div class="hq-side"><div class="hq-loc">${locatorHtml({ sym: o.sym, region, sites: o.sites ?? [] })}</div>
+      <figcaption class="small"><b>${esc(['Garage', 'Kleines Büro', 'Bürohaus', 'Hochhaus', 'Campus'][stage])}</b>${R ? ` ${esc(R.dat)}` : ''}${sites.length ? `<span class="muted"> · weitere Standorte: ${esc(sites.join(', '))}</span>` : ''}${(o.crisis ?? f?.crisis) ? '<span class="down"> · in der Krise</span>' : ''}${(o.build ?? f?.build) ? '<span class="muted"> · Baustelle</span>' : ''}</figcaption>
+      <button type="button" class="btn ghost small hq-mapbtn" data-act="wiboMapOpen">Karte</button></div></figure>`;
+  });
+}
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+// ---------------------------------------------------------------- Bedienung
+let inited = false;
+export function initKarte() {
+  if (inited) return;
+  inited = true;
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest?.('[data-act="mapLayer"], [data-act="mapReg"], [data-act="wiboMapOpen"]');
+    if (!a) return;
+    e.preventDefault();
+    if (a.dataset.act === 'wiboMapOpen') { openMap(a.dataset.layer || 'firmen'); return; }
+    const s = st.get(a.dataset.map);
+    if (!s) return;
+    if (a.dataset.act === 'mapLayer') { s.layer = a.dataset.layer; redraw(a.dataset.map, `[data-act="mapLayer"][data-layer="${a.dataset.layer}"]`); }
+    else { const r = a.dataset.reg || null; s.sel = s.sel === r ? null : r; redraw(a.dataset.map, r && s.sel ? `.map-reg[data-reg="${r}"]` : null); }
+  });
+  document.addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.closest?.('.map-reg[data-act="mapReg"]')) { e.preventDefault(); e.target.dispatchEvent(new MouseEvent('click', { bubbles: true })); }
+    if (e.key === 'Escape' && e.target.closest?.('.map-wrap')) {
+      const w = e.target.closest('.map-wrap'), s = st.get(w.id);
+      if (s?.sel) { e.preventDefault(); e.stopPropagation(); s.sel = null; redraw(w.id); }
+    }
+  });
+}

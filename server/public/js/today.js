@@ -252,7 +252,7 @@ function render() {
   const el = $('#v-heute');
   if (!el) return;
   if (!el.querySelector('#tdHead')) {
-    el.innerHTML = `<div class="page today"><div class="card today-card"><h2 class="card-h">Mein Tag</h2>
+    el.innerHTML = `<div class="page today"><div class="card today-card"><h2 class="card-h"><span class="ch-t">Mein Tag</span><button type="button" class="btn ghost small map-open" data-act="wiboMapOpen" aria-label="Karte von Wiborien öffnen">Karte</button></h2>
       <div class="body"><div class="td-head" id="tdHead"></div><div id="tdNext"></div></div></div><div id="tdList" class="td-groups"></div></div>`;
   }
   patch($('#tdHead'), loggedIn() ? headHtml() : '<p class="muted">Dein Überblick über alles, was heute ansteht.</p>');

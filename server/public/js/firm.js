@@ -22,6 +22,7 @@ import { foundLogoHtml, uploadFoundLogo, firmLogoCtlHtml } from './imgupload.js'
 import { reportsHtml, cashFlowHtml, calendarHtml, coachHtml, monthlyHtml, initFirmInfo } from './firminfo.js';
 import { loopHtml, budgetHtml, stepsHtml, gradeHtml, leverPreview } from './firmloop.js';   // Spielschleife, Budget, erste Schritte, Note
 import { initFirmPub, credBarHtml } from './firmpub.js';   // öffentliche Ansicht (Dialog für Startups)
+import { hqFigHtml } from './karte.js';   // Firmensitz als Bild mit Lageplan und Standorten
 import { callCardHtml, actCardHtml, initFirmP1 } from './firmpaket1.js';   // Paket 1: Telefonkonferenz, Aktionärsanträge
 import { initFirmPlus } from './firmplus.js';   // [Paket Strategie]
 import { initFirmGrowth } from './firmgrowth.js';   // Wachstum über Saisons
@@ -268,6 +269,8 @@ function cockpitHtml(f, v) {
   // Aufbau wie „Mein Tag“: Kopf mit Kennzahlen und der nächsten Entscheidung, dann Handlungsbedarf, dann Rückblick
   return `${crisisBanner(f)}
     ${riskBanners(f)}
+    ${hqFigHtml({ sym: f.symbol, name: f.name, sector: f.sector, hq: f.hq, mark: f.mark ?? null, tier: f.growth?.shown ?? 0, status: f.status, employees: f.employees ?? 0, w10: !!f.growth?.index?.member, player: true,
+      sites: (f.ctl?.sites ?? []).slice().sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0)).map((x) => x.region), crisis: !!f.ctl?.crisis, build: (f.ctl?.projects?.length ?? 0) > 0 || (f.growth?.long?.list ?? []).some((x) => x.status === 'laeuft'), cls: 'hq-own' })}
     ${kpisHtml(f)}
     ${loopHtml(f)}
     ${stepsHtml(f)}
