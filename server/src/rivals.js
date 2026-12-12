@@ -287,6 +287,8 @@ export class Rivals {
     this.eveOk = after && !ctx.rules.allDay;
     try {
       this.#riskExits(p, c, ctx);
+      // Krypto-Battle: Aktien-Stile (Dividende, Analystenziel, Branche) finden hier nichts – eigener Krypto-Stil je Charakter
+      if (this.#cryptoOnly(ctx)) { this.#crypto(p, c, ctx); return; }
       const style = { momentum: this.#momentum, income: this.#income, news: this.#newsExits, contra: this.#contra, macro: this.#macro, politics: this.#politicsTrades, value: this.#value, index: this.#index }[c.style];
       style.call(this, p, c, ctx);
       if (c.style !== 'index' && Math.random() < 0.35) this.#conviction(p, c, ctx);
@@ -303,6 +305,31 @@ export class Rivals {
     ].filter(([s, x]) => s && Math.abs(x) >= 0.6 && (x > 0 || c.short) && !this.#posQty(ctx, s.symbol)).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
     const [s, x] = ideas[0] ?? [];
     if (s) this.#target(p, c, ctx, s, Math.sign(x) * this.#sizeFor(ctx, s, c.weight * Math.abs(x)), 'Lagebild');
+  }
+
+  #cryptoOnly(ctx) { const k = ctx.rules.kinds; return ctx.which === 'battle' && Array.isArray(k) && k.length > 0 && k.every((x) => x === 'crypto'); }
+
+  /**
+   * Krypto-Battle: ein Wert, rund um die Uhr. Trendfolger (Momentum, Nachrichten, Makro, Politik) laufen dem Trend nach,
+   * die Antizyklikerin handelt gegen die letzte Bewegung, Langfristige (Dividende, Bewertung, Index) bauen eine
+   * Grundposition auf und kaufen Rücksetzer nach. Größe nach Charakter (Gewicht), höchstens 90 % des Battle-Depots.
+   */
+  #crypto(p, c, ctx) {
+    const list = this.#universe(ctx, ['crypto']).map((s) => ({ s, r: this.#ret(s, 15) + rnd(-0.002, 0.002) }));
+    if (!list.length) return;
+    const { s, r } = list.sort((a, b) => Math.abs(b.r) - Math.abs(a.r))[0];
+    const w = clamp(c.weight * 3, 0.3, 0.9);
+    const full = this.#sizeFor(ctx, s, w);
+    const cur = this.#posQty(ctx, s.symbol);
+    const trend = ['momentum', 'news', 'macro', 'politics'].includes(c.style);
+    let want;
+    // WiboCoin ist nicht leihbar: statt Leerverkauf aussteigen bzw. die Position verkleinern
+    if (trend) want = r > 0.004 ? full : r < -0.004 ? 0 : cur;
+    else if (c.style === 'contra') want = r < -0.006 ? full : r > 0.006 ? Math.round(full * 0.2) : cur;
+    else want = r < -0.01 ? full : Math.max(cur, Math.round(full * 0.6));   // Grundposition, Rücksetzer nachkaufen
+    if (want === cur && !cur) want = Math.round(full * 0.5);
+    want = Math.max(want, Math.round(full * 0.15));   // nie ganz ohne Position im Duell, sonst steht es bei ±0,00 %
+    this.#target(p, c, ctx, s, want, 'Krypto');
   }
 
   /** handelbare Instrumente (im Battle ggf. eingeschränkt) */
@@ -349,14 +376,15 @@ export class Rivals {
     const side = diff > 0 ? 'buy' : 'sell';
     // nicht mehr kaufen, als die Kaufkraft hergibt (beim Eindecken von Shorts wird Sicherheit frei)
     if (side === 'buy' && cur >= 0) {
-      const afford = Math.floor((this.g.freeCash(ctx.acc) * 0.97) / (s.last * 1.004));
+      const afford = Math.floor((this.g.freeCash(ctx.acc) * 0.97) / (s.last * (s.kind === 'crypto' ? 1.01 : 1.004)));
       if (afford < 1) return false;
       diff = Math.min(diff, afford);
       // Krypto-Grenze (cryptocap.js): Rivalen kaufen höchstens, was noch erlaubt ist
       if (s.kind === 'crypto') { const room = cryptoMaxQty(this.g, ctx.acc, s, s.last * 1.004); if (room < 1) return false; diff = Math.min(diff, room); }
     }
     const qty = Math.min(Math.abs(diff), eve ? eve.maxQty : 1_000_000);
-    const price = roundTick(s.last * (side === 'buy' ? 1.004 : 0.996));
+    const slip = s.kind === 'crypto' ? 0.01 : 0.004;   // Krypto: breitere Spanne, nachts dünneres Buch
+    const price = roundTick(s.last * (side === 'buy' ? 1 + slip : 1 - slip));
     if (eve) this.g.placeOrder(p, { symbol: s.symbol, side, qty, type: 'market', venue: 'evening', account: ctx.which === 'battle' ? 'battle' : undefined });
     else this.g.placeOrder(p, { symbol: s.symbol, side, qty, type: 'limit', price, tif: 'ioc', account: ctx.which === 'battle' ? 'battle' : undefined });
     p.rival.mem.entry ??= {};

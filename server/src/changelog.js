@@ -2,6 +2,10 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.159.3', date: '2026-12-12', title: 'KI-Rivalen spielen Krypto-Battles', items: [
+    { type: 'fix', text: 'Krypto-Battles und Turniere wie die „Krypto-Nacht“: Die KI-Rivalen handeln jetzt auch hier – vorher suchten mehrere Charaktere nur nach Aktien mit Dividende, Kursziel oder Branche und blieben bei ±0,00 %. Jeder Charakter hat dafür einen eigenen Krypto-Stil (Trend folgen, gegen die Bewegung, Grundposition mit Nachkäufen).' },
+    { type: 'besser', text: 'Im Krypto-Battle-Depot gilt die Krypto-Grenze (25 % des Depotwerts) nicht mehr – das Depot darf ohnehin nur rund um die Uhr gehandelte Werte halten.' },
+  ] },
   { version: '0.159.2', date: '2026-12-12', title: 'Offline-Texte sauberer: Politik, Coach und Märkte', items: [
     { type: 'besser', text: 'Offline-Texte in Politik, Volk, Coach und Märkten lesen sich sauberer: Ämter passend zur Person statt „Spitzenkandidat/in“, keine „Koalition“ aus einer einzigen Partei, richtige Ein- und Mehrzahl, weniger Füllfloskeln, höchstens ein Gedankenstrich und ein Doppelpunkt je Satz, Wertungen passen zu den Zahlen.' },
     { type: 'fix', text: 'Coach: Der Hinweis „Verluste größer als Gewinne“ behauptet nicht mehr, die Trefferquote reiche nicht, wenn sie die Verluste noch ausgleicht.' },

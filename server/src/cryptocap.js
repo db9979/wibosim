@@ -1,7 +1,8 @@
 // Positionsgrenze für Krypto (Team Märkte): Höchstens mktCryptoMaxPct Prozent des Depotwerts dürfen als Long-Bestand in
 // Kryptowährungen stecken (0 = keine Grenze). Geprüft wird beim Kauf – offene Kauforders in Krypto zählen mit – und noch
 // einmal bei jeder Ausführung (ruhende Kauf-Limits, ausgelöste Stopps). Steigen die Kurse über die Grenze, muss niemand
-// verkaufen; es geht nur nichts mehr dazu. Gilt für Hauptdepot, Battle-Depots und Clan-Fonds, also auch für Rivalen.
+// verkaufen; es geht nur nichts mehr dazu. Gilt für Hauptdepot, Battle-Depots und Clan-Fonds, also auch für Rivalen –
+// nicht aber im Krypto-Battle, dessen Depot ohnehin nur Krypto handeln darf.
 import { fmt } from './util.js';
 
 /** Grenze als Anteil (0 = aus) */
@@ -10,6 +11,11 @@ export function cryptoCap(cfg) {
   return Number.isFinite(p) && p > 0 ? Math.min(1, p / 100) : 0;
 }
 const isCrypto = (s) => s?.kind === 'crypto';
+/** Krypto-Battle-Depot (nur rund um die Uhr gehandelte Werte): dort ist Krypto der Sinn des Duells – keine Grenze */
+export function cryptoBattleAcc(acc) {
+  const kinds = acc?.battleId ? acc.rules?.kinds : null;
+  return Array.isArray(kinds) && kinds.length > 0 && kinds.every((x) => x === 'crypto');
+}
 
 /** Long-Wert aller Krypto-Bestände eines Kontos (€) */
 export function cryptoHeld(g, acc) {
@@ -37,7 +43,7 @@ export function cryptoPending(g, acc) {
  */
 export function cryptoRoom(g, acc) {
   const k = cryptoCap(g.cfg);
-  if (!k || !acc) return { on: false, pct: 0, equity: 0, held: 0, pending: 0, cap: 0, room: Infinity };
+  if (!k || !acc || cryptoBattleAcc(acc)) return { on: false, pct: 0, equity: 0, held: 0, pending: 0, cap: 0, room: Infinity };
   const equity = Math.max(0, g.equity(acc));
   const held = cryptoHeld(g, acc), pending = cryptoPending(g, acc);
   const cap = k * equity;
@@ -75,7 +81,7 @@ export function cryptoRefusal(g, acc, s, px) {
  * Wirft eine verständliche Fehlermeldung mit der noch erlaubten Stückzahl.
  */
 export function checkCryptoBuy(g, acc, s, qty, px) {
-  if (!isCrypto(s) || !(qty > 0) || !cryptoCap(g.cfg)) return;
+  if (!isCrypto(s) || !(qty > 0) || !cryptoCap(g.cfg) || cryptoBattleAcc(acc)) return;
   if (qty > cryptoMaxQty(g, acc, s, px)) throw new Error(cryptoRefusal(g, acc, s, px));
 }
 
@@ -84,7 +90,7 @@ export function checkCryptoBuy(g, acc, s, qty, px) {
  * 2 % Toleranz für Kursbewegungen zwischen Annahme und Ausführung (eine Market-Order läuft durch mehrere Preisstufen).
  */
 export function cryptoFillOk(g, acc, s, newLong, px, ledQty = 0) {
-  if (!isCrypto(s) || !(newLong > 0)) return true;
+  if (!isCrypto(s) || !(newLong > 0) || cryptoBattleAcc(acc)) return true;
   const k = cryptoCap(g.cfg);
   if (!k) return true;
   const equity = Math.max(0, g.equity(acc));
