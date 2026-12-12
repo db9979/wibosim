@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.157.0', date: '2026-12-12', title: 'Zeitung wie gedruckt, Karikatur und neuer Mein-Tag-Kopf', items: [
+    { type: 'neu', text: 'Die Zeitung sieht aus wie eine echte Zeitung: Kopf, Spalten, Aufmacher und Rubriken.' },
+    { type: 'neu', text: 'Zum Kommentar gibt es eine gezeichnete Karikatur.' },
+    { type: 'besser', text: 'Mein Tag beginnt mit einer Szene von Wiborg, die Kacheln tragen Symbole, und Erledigtes wird kurz gefeiert.' },
+    { type: 'besser', text: 'Beim Laden erscheinen Platzhalter statt leerer Flächen, und leere Listen sehen überall gleich aus.' },
+  ] },
   { version: '0.156.0', date: '2026-12-12', title: 'Einheitliche Symbole, Farben und Infomonitor im Vollbild', items: [
     { type: 'neu', text: 'Einheitliche Symbole in Navigation, unterer Leiste und „Mehr“; ab 1100 px Breite passen alle Bereiche in die Leiste.' },
     { type: 'neu', text: 'Die Infomonitor-Vorschau lässt sich im Vollbild durchblättern.' },
