@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.137.1', date: '2026-12-12', title: 'Stopp- und Ziel-Orders zuverlässiger', items: [
+    { type: 'fix', text: 'Löste ein Stopp aus, während eine eigene Order mit angehängtem Stopp/Ziel aus dem Buch genommen wurde, blieben deren wartende Stopp- und Ziel-Orders in seltenen Fällen ohne Mutter-Order zurück. Sie werden jetzt zuverlässig mit entfernt, auch nach einem Neustart.' },
+  ] },
   { version: '0.137.0', date: '2026-12-12', title: 'Gesichter und Stimmung im Land', items: [
     { type: 'neu', text: 'Porträts: Bewerber, Schlüsselpersonen, Vorstände, Ministerinnen und Minister, Rednerinnen und Redner sowie Bürgerinnen und Bürger haben jetzt eigene, vielfältige Gesichter, die ihre Stimmung zeigen.' },
     { type: 'neu', text: 'Meine Firma: Unter „Schlüsselpersonen“ zeigt ein Organigramm Vorstandsvorsitz, Technik-, Finanz- und Vertriebsvorstand sowie den Aufsichtsrat auf einen Blick.' },

@@ -64,8 +64,12 @@ test('Modell: nächste Termine (höchstens 3, nach Zeit) und Ereignisse; stabil 
   assert.equal(d.dates[0].sym, syms[0].symbol, 'früheste zuerst');
   assert.equal(d.dates[0].big, 'Heute');
   assert.equal(d.dates[0].mark, 'Depot');
-  assert.equal(d.dates[1].big, 'Morgen');
-  assert.equal(d.dates[1].mark, 'Watchlist');
+  // nach Wert suchen: je nach Zufallsverlauf kann ein weiterer Depot-Termin (z. B. Dividende) dazwischen stehen
+  const w = d.dates.find((x) => x.sym === syms[1].symbol);
+  assert.ok(w, 'Watchlist-Termin morgen');
+  assert.equal(w.big, 'Morgen');
+  assert.equal(w.mark, 'Watchlist');
+  for (let i = 1; i < d.dates.length; i++) assert.ok((d.dates[i - 1].ts ?? 0) <= (d.dates[i].ts ?? 0), 'nach Zeit sortiert');
   assert.ok(d.events.some((x) => x.sym === syms[1].symbol && x.tag), 'Watchlist-Ereignis');
   const again = buildModel(g, p, 'heute', { now: now + 20_000, index: 1, count: 3 });
   assert.deepEqual(again.data, d, 'kein Sekundenzähler im Modell');
