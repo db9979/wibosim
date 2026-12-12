@@ -2,6 +2,10 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.160.1', date: '2026-12-12', title: 'Offline-Texte sauberer: Presse und Spielerfirma', items: [
+    { type: 'besser', text: 'Presse- und Firmentexte ohne Sprachmodell lesen sich sauberer: Zahlen in richtiger Form, Verluste heißen Verluste, Firmennamen passen zur Branche, Wertungen passen zu den Zahlen.' },
+    { type: 'fix', text: 'Doppelte Gedankenstriche und wiederholte Wortfolgen in Zeitungsartikeln, Pressemitteilungen und Admin-Texten entfernt; eine neue automatische Prüfung verhindert sie künftig.' },
+  ] },
   { version: '0.160.0', date: '2026-12-12', title: 'Neue Nachrichtenbilder', items: [
     { type: 'neu', text: 'Neue Nachrichtenbilder: Fast alle Meldungen zeigen jetzt eine Szene in echter Perspektive – mit Licht und Schatten, Spiegelungen auf Wasser und nassem Boden, Wetter und Tageszeit passend zur Meldung.' },
     { type: 'neu', text: 'Bankfassaden, Firmenzentralen, Werkstore, Kurstafeln, Supermärkte, Schaufenster und Proteste sind räumlich gebaut und in echten Größen: Transparente werden getragen, bei Fusionen verbindet eine Brücke die beiden Firmen, nichts schwebt mehr in der Luft.' },
