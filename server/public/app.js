@@ -32,7 +32,7 @@ import { initHelp, showHandbook, hintsForView } from './js/help.js';
 import { initCoach } from './js/coach.js';
 import { initTextRate } from './js/textrate.js';
 import { initInvite, inviteLanding } from './js/invite.js';
-import { icon } from './js/icons.js';
+import { icon, NAV_ICONS } from './js/icons.js';
 import { setLogoSource } from './js/logos.js';
 import { initDerivs } from './js/derivs.js';
 import { initTicker } from './js/newsticker.js';
@@ -58,6 +58,19 @@ const isMobile = () => matchMedia('(max-width: 760px)').matches;
 let tourRunning = false;
 
 // ================================================================ Navigation
+// Seitenwechsel: Die neue Ansicht blendet kurz ein (0,18 s, nur Deckkraft – kein Layoutsprung, kein Warten auf den
+// Wechsel). View Transitions sind bewusst nicht im Einsatz: Das Abbild der ganzen Seite kostet am Handy und auf
+// schwachen Rechnern spürbar Zeit und bremste Animationen danach. Bei „Bewegung reduzieren“ kein Übergang.
+const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const viewEl = (v) => document.getElementById(v === 'markt' || v === 'handeln' ? 'v-trade' : `v-${v}`);
+function fadeInView(view) {
+  const el = viewEl(view);
+  if (!el) return;
+  el.classList.remove('v-in');
+  void el.offsetWidth;   // Animation neu starten
+  el.classList.add('v-in');
+}
+
 function go(view, opt = {}) {
   if (view === 'login') { openAuth(); return; }
   if (!VIEWS.includes(view)) view = 'markt';
@@ -65,6 +78,7 @@ function go(view, opt = {}) {
   const prevView = S.view;
   S.view = view;
   document.body.dataset.view = view;
+  if (prevView && prevView !== view && !reduceMotion()) fadeInView(view);
   renderVhead(view);
   // Verlauf: jede Ansicht ein Eintrag (#ansicht) – „Zurück“ führt zur vorigen Ansicht statt aus der App
   if (!opt.fromPop) {
@@ -129,15 +143,16 @@ function renderVhead(view) {
 }
 
 function renderMore() {
+  // Symbole aus dem eigenen Satz (js/icons.js, NAV_ICONS) – dieselben wie in der Leiste am Rechner
   const items = [
-    ['termine', 'calendar', 'Termine & Morgenbriefing', 'Kalender, Briefing, Tippspiel'], ['parlament', 'parliament', 'Politik & Parlament', 'Gesetze, Wahlen, Stimmung'],
-    ['battles', 'swords', 'Battles & Turniere', 'Duelle gegen Mitspieler'], ['clans', 'clan', 'Clans & Fonds', 'Gemeinsam anlegen'],
-    ['gruender', 'rocket', 'Meine Firma', 'Gründen, führen, Börsengang'],
-    ['fortschritt', 'trophy', 'Aufgaben, Ligen & Ranglisten', 'XP, Ligen, Bestenlisten'], ['community', 'users', 'Freunde & Community', 'Folgen, Profile, Aktivität'],
-    ['news', 'news', 'Nachrichten & Konjunktur', 'Meldungen und Wirtschaftslage'], ['hilfe', 'book', 'Handbuch & Begriffe', 'Alles verständlich erklärt'],
-  ];
+    ['termine', 'Termine & Morgenbriefing', 'Kalender, Briefing, Tippspiel'], ['parlament', 'Politik & Parlament', 'Gesetze, Wahlen, Stimmung'],
+    ['battles', 'Battles & Turniere', 'Duelle gegen Mitspieler'], ['clans', 'Clans & Fonds', 'Gemeinsam anlegen'],
+    ['gruender', 'Meine Firma', 'Gründen, führen, Börsengang'],
+    ['fortschritt', 'Aufgaben, Ligen & Ranglisten', 'XP, Ligen, Bestenlisten'], ['community', 'Freunde & Community', 'Folgen, Profile, Aktivität'],
+    ['news', 'Nachrichten & Konjunktur', 'Meldungen und Wirtschaftslage'], ['hilfe', 'Handbuch & Begriffe', 'Alles verständlich erklärt'],
+  ].map(([v, t, sub]) => [v, NAV_ICONS[v], t, sub]);
   const n = (S.inbox.unread ?? 0) + (S.dms?.unread ?? 0);
-  const tile = (attrs, a, t, sub, cls = '') => `<button type="button" class="more-item${cls}" ${attrs}>${art(a, { cls: 'more-art' })}<span class="more-t">${t}</span>${sub ? `<small class="more-sub">${sub}</small>` : ''}</button>`;
+  const tile = (attrs, a, t, sub, cls = '') => `<button type="button" class="more-item${cls}" ${attrs}><span class="more-icw">${icon(a, { cls: 'more-ic' })}</span><span class="more-t">${t}</span>${sub ? `<small class="more-sub">${sub}</small>` : ''}</button>`;
   $('#v-mehr').innerHTML = `<div class="page"><div class="more-grid">
     ${items.map(([v, a, t, sub]) => tile(`data-act="view" data-view="${v}"`, a, esc(t), esc(sub))).join('')}
     ${loggedIn() ? `${tile('data-act="inbox"', 'inbox', 'Posteingang', n ? `${int(n)} ungelesen` : 'Meldungen und Nachrichten')}
@@ -147,7 +162,7 @@ function renderMore() {
       ${tile('data-act="logout"', 'logout', 'Abmelden', '', ' more-logout')}`
     : tile('data-act="login"', 'key', 'Anmelden / Registrieren', 'Kostenlos mitspielen')}
     ${tile('data-act="bug"', 'bug', 'Fehler melden', 'Direkt an den Entwickler')}
-    ${tile('data-act="privacy"', 'key', 'Datenschutz', 'Was gespeichert wird')}
+    ${tile('data-act="privacy"', 'lock', 'Datenschutz', 'Was gespeichert wird')}
     ${tile('data-act="changelog"', 'sparkles', 'Was ist neu?', S.version?.version ? `Version ${esc(S.version.version)}` : 'Neuerungen im Spiel')}
     ${supportTile()}
   </div></div>`;
@@ -422,9 +437,9 @@ async function main() {
   initSocial(go);
   initInbox();
   initPlayerPick();   // Spielerauswahl für alle Namensfelder (Vorschläge und Suche)
-  // Kleine Bilder in der Hauptnavigation (Rechner)
-  const NAV_ART = { heute: 'check', markt: 'chart', depot: 'briefcase', termine: 'calendar', parlament: 'parliament', battles: 'swords', clans: 'clan', gruender: 'rocket', fortschritt: 'trophy', community: 'users', news: 'news', hilfe: 'book' };
-  for (const b of $$('#mainnav [data-view]')) if (NAV_ART[b.dataset.view] && !b.querySelector('.nav-art')) b.insertAdjacentHTML('afterbegin', art(NAV_ART[b.dataset.view], { cls: 'nav-art' }));
+  // Symbole der Hauptnavigation aus dem eigenen Satz (js/icons.js): Leiste am Rechner und untere Leiste am Handy
+  for (const b of $$('#mainnav [data-view]')) if (NAV_ICONS[b.dataset.view] && !b.querySelector('.nav-ic')) b.insertAdjacentHTML('afterbegin', icon(NAV_ICONS[b.dataset.view], { cls: 'nav-ic' }));
+  for (const b of $$('#bnav [data-view]')) { const ic = NAV_ICONS[b.dataset.view]; const old = b.querySelector('svg.ico'); if (ic && old) old.outerHTML = icon(ic, { cls: 'nav-ic' }); }
   initToday(go);
   initExp(go);   // Rückkehr-Zusammenfassung, Leserbriefe, Saisonziele
   initBug();

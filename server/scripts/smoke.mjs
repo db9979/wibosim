@@ -10,7 +10,9 @@
 // Firma (Gründung, Kopf, Bereiche; kein Querscrollen, am Handy Tippziele ≥ 32 px), die Feier-Einblendung samt „Animationen reduzieren“, die Datengrafiken (Marktkarte in Handel
 // und Mein Tag, Halbrund in Politik, Ring und Verlauf im Depot: gezeichnet, nicht breiter als der Bildschirm, am Handy
 // antippbare Teile ≥ 32 px), Marktliste, Wertpapierseite und Orderbuch mit Positionen im Battle-Depot (Seite bleibt bedienbar,
-// sonst Stapel des hängenden Skripts in der Meldung) und öffnet die
+// sonst Stapel des hängenden Skripts in der Meldung), die
+// Grafik (Symbole in der Navigation statt bunter Bilder, Seitenwechsel ohne Animation bei „Bewegung reduzieren“, Kursrichtung mit
+// Pfeil oder Vorzeichen, Kontrast in Kopf und Navigation nach WCAG AA, Infomonitor-Vorschau im Vollbild) und öffnet die
 // Admin-Bereiche (je Bereich und Unter-Reiter Statuskopf, kein Querscrollen, am Handy Tippziele ≥ 32 px). Jeder Seitenfehler (pageerror) und jede
 // Konsolen-Fehlermeldung lässt den Test scheitern (Exit-Code 1).
 //
@@ -1053,6 +1055,111 @@ try {
       await cdp.detach().catch(() => {});
       log(`${dk}: Marktansichten mit Battle-Positionen (${bpos} im Battle-Depot, ${held} markiert) bleiben bedienbar (${ms} ms)`);
     } catch (e) { errors.push(`[${where}] ${e.message}`); }
+    // ---------------------------------------------------------------- Symbole, Seitenwechsel, Gewinn/Verlust, Kontrast, Infomonitor-Vollbild (Grafik 8 und 12)
+    // Navigation zeigt Symbole aus dem eigenen Satz (keine bunten Bilder), Seitenwechsel blendet nur über die Deckkraft
+    // und ruht bei „Bewegung reduzieren“, Kursrichtungen tragen Pfeil oder Vorzeichen, Texte in Kopf und Navigation
+    // erreichen im dunklen Standard-Look WCAG AA, und die Infomonitor-Vorschau öffnet im Vollbild (mit Rückfall).
+    where = `${dk}/grafik`;
+    try {
+      const go2 = (v) => page.evaluate((v) => ([...document.querySelectorAll(`[data-act="view"][data-view="${v}"]`)].find((x) => x.offsetParent !== null) ?? document.querySelector(`[data-act="view"][data-view="${v}"]`))?.click(), v);
+      await go2(dk === 'phone' ? 'mehr' : 'markt');
+      await page.waitForTimeout(600);
+      await clean();
+      const nav = await page.evaluate((phone) => {
+        const EMO = /\p{Extended_Pictographic}/u;
+        const btns = phone ? [...document.querySelectorAll('#bnav [data-view]'), ...document.querySelectorAll('#v-mehr .more-item')] : [...document.querySelectorAll('#mainnav > button[data-view]')];
+        const noIc = btns.filter((b) => !b.querySelector(phone && b.matches('.more-item') ? '.more-icw svg.ico' : 'svg.ico.nav-ic')).map((b) => b.dataset.view ?? b.dataset.act ?? b.className);
+        const art = document.querySelectorAll('#mainnav .nav-art, #bnav .art, #v-mehr .more-art, .nav-pop .nav-art').length;
+        const emoji = btns.filter((b) => EMO.test(b.textContent)).length;
+        const shapes = new Set(btns.filter((b) => b.dataset.view).map((b) => b.querySelector('svg.ico')?.innerHTML)).size;
+        const small = btns.filter((b) => { const r = b.getBoundingClientRect(); return r.width && (r.width < 32 || r.height < 32); }).length;
+        return { n: btns.length, noIc, art, emoji, shapes, views: btns.filter((b) => b.dataset.view).length, small };
+      }, dk === 'phone');
+      if (nav.noIc.length) errors.push(`[${where}] Navigation ohne Symbol: ${nav.noIc.join(', ')}`);
+      if (nav.art) errors.push(`[${where}] noch ${nav.art} bunte Bilder in der Navigation`);
+      if (nav.emoji) errors.push(`[${where}] Emoji in der Navigation`);
+      if (nav.shapes < nav.views) errors.push(`[${where}] Symbole der Navigation nicht unterscheidbar (${nav.shapes} Formen für ${nav.views} Bereiche)`);
+      if (dk === 'phone' && nav.small) errors.push(`[${where}] ${nav.small} Navigationsknöpfe kleiner als 32 px`);
+      // Seitenwechsel: neue Ansicht blendet ein; mit „Bewegung reduzieren“ keine Animation
+      await go2('depot');
+      const anim = await page.evaluate(() => getComputedStyle(document.getElementById('v-depot')).animationName);
+      if (anim !== 'v-in') errors.push(`[${where}] neue Ansicht blendet nicht ein (${anim})`);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await go2('markt');
+      await page.waitForTimeout(80);
+      const still = await page.evaluate(() => getComputedStyle(document.getElementById('v-trade')).animationName);
+      if (still !== 'none') errors.push(`[${where}] Seitenwechsel animiert trotz „Bewegung reduzieren“ (${still})`);
+      await page.emulateMedia({ reducedMotion: null });
+      await page.waitForTimeout(400);
+      // Gewinn/Verlust: Farbe nie allein – Marktliste und Kopfzeile tragen Pfeil oder Vorzeichen
+      const gl = await page.evaluate(() => {
+        const els = [...document.querySelectorAll('#mlist .up, #mlist .down, header.top .up, header.top .down, #v-trade .stock-head .up, #v-trade .stock-head .down')].filter((e) => e.offsetParent !== null && e.textContent.trim());
+        const bad = els.filter((e) => !/[+−\-±▲▼↑↓]/.test(e.textContent) && !e.querySelector('svg'));
+        const vars = getComputedStyle(document.documentElement);
+        return { n: els.length, bad: bad.slice(0, 3).map((e) => e.textContent.trim().slice(0, 20)), gain: vars.getPropertyValue('--gain').trim(), up: getComputedStyle(document.body).getPropertyValue('--up').trim() };
+      });
+      if (!gl.gain || gl.gain !== gl.up) errors.push(`[${where}] Farbsystem Gewinn/Verlust: --up folgt nicht --gain (${gl.up} / ${gl.gain})`);
+      if (gl.bad.length) errors.push(`[${where}] Kursrichtung nur über die Farbe: ${gl.bad.join(' / ')}`);
+      // Kontrast im dunklen Standard-Look: Kopf, Navigation und „Mehr“ (gemessen wie WCAG, halbtransparente Flächen verrechnet)
+      const low = await page.evaluate(() => {
+        const P = (s) => { const m = /rgba?\(([^)]+)\)/.exec(s); if (!m) return null; const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return [p[0], p[1], p[2], p[3] ?? 1]; };
+        const lin = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+        const L = (c) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+        const over = (f, b) => [0, 1, 2].map((i) => f[i] * f[3] + b[i] * (1 - f[3])).concat(1);
+        const bgOf = (el) => { const st = []; for (let e = el; e; e = e.parentElement) { const cs = getComputedStyle(e); if (/url\(/.test(cs.backgroundImage)) return null; let c = P(cs.backgroundColor); if (/linear-gradient/.test(cs.backgroundImage)) { const cols = [...cs.backgroundImage.matchAll(/rgba?\([^)]+\)/g)].map((m) => P(m[0])).filter(Boolean); if (cols.length) { const g = [0, 1, 2, 3].map((i) => cols.reduce((s, x) => s + x[i], 0) / cols.length); if (g[3] > 0.5) c = g; } } if (c && c[3] > 0) { st.push(c); if (c[3] >= 1) break; } } let b = P(getComputedStyle(document.body).backgroundColor) ?? [0, 0, 0, 1]; for (const c of st.reverse()) b = over(c, b); return b; };
+        const out = [];
+        for (const root of document.querySelectorAll('header.top, #mainnav, #bnav, #v-mehr .more-grid')) {
+          const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+          for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+            const el = n.parentElement;
+            if (!n.textContent.trim() || !el.getClientRects().length || el.closest('[aria-hidden="true"], .sr, [hidden], button:disabled')) continue;
+            const cs = getComputedStyle(el);
+            if (cs.visibility === 'hidden' || /0, 0, 0, 0\)/.test(cs.webkitTextFillColor ?? '')) continue;
+            let op = 1; for (let e = el; e; e = e.parentElement) op *= +getComputedStyle(e).opacity;
+            const b = bgOf(el), f = P(cs.color); if (!b || !f) continue;
+            f[3] *= op;
+            const l1 = L(over(f, b)), l2 = L(b), r = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+            const big = parseFloat(cs.fontSize) >= 24 || (+cs.fontWeight >= 700 && parseFloat(cs.fontSize) >= 18.66);
+            if (r < (big ? 3 : 4.5)) out.push(`${n.textContent.trim().slice(0, 24)} ${r.toFixed(2)}:1`);
+          }
+        }
+        return out;
+      });
+      if (low.length) errors.push(`[${where}] Kontrast unter WCAG AA im dunklen Look: ${low.slice(0, 4).join(' / ')}`);
+      // Infomonitor: Vorschau im Vollbild, Esc schließt nur das Vollbild
+      await page.evaluate(() => { const b = document.createElement('button'); b.dataset.act = 'infomonitor'; document.body.append(b); b.click(); b.remove(); });
+      await page.waitForSelector('[data-ek-tab="seiten"]', { timeout: 8000 });
+      await page.evaluate(() => document.querySelector('[data-ek-tab="seiten"]').click());
+      const fsBtn = await page.waitForSelector('[data-ek="fs"]', { timeout: 8000 }).catch(() => null);
+      if (!fsBtn) errors.push(`[${where}] Infomonitor: Knopf „Vollbild“ fehlt`);
+      else {
+        await page.waitForFunction(() => document.querySelector('.eink-prev img'), null, { timeout: 15_000 }).catch(() => {});
+        await fsBtn.click();
+        const fsv = await page.waitForSelector('.ekfs .ekfs-img[src^="data:"]', { timeout: 8000 }).then(() => page.evaluate(() => {
+          const el = document.querySelector('.ekfs'), r = el.getBoundingClientRect(), img = el.querySelector('.ekfs-img').getBoundingClientRect();
+          const btns = [...el.querySelectorAll('button')].map((b) => b.getBoundingClientRect()).filter((x) => x.width);
+          return { cover: r.width >= innerWidth - 1 && r.height >= innerHeight - 1, img: img.height > innerHeight * 0.5, mode: el.classList.contains('ekfs-native') ? 'Fullscreen-API' : 'Rückfall', small: btns.filter((b) => b.width < 32 || b.height < 32).length, over: btns.some((b) => b.top < img.bottom - 1 && b.bottom > img.top + 1 && b.left < img.right - 1 && b.right > img.left + 1) };
+        })).catch(() => null);
+        if (!fsv) errors.push(`[${where}] Infomonitor-Vorschau öffnet nicht im Vollbild`);
+        else {
+          if (!fsv.cover) errors.push(`[${where}] Infomonitor-Vollbild deckt das Fenster nicht ab`);
+          if (!fsv.img) errors.push(`[${where}] Infomonitor-Vollbild: Bild zu klein`);
+          if (fsv.small) errors.push(`[${where}] Infomonitor-Vollbild: ${fsv.small} Knöpfe kleiner als 32 px`);
+          if (fsv.over) errors.push(`[${where}] Infomonitor-Vollbild: Knöpfe verdecken das Bild`);
+          await page.keyboard.press('ArrowRight');
+          const n2 = await page.evaluate(() => document.querySelector('.ekfs-n')?.textContent ?? '');
+          if (!n2.startsWith('2 /')) errors.push(`[${where}] Infomonitor-Vollbild: Pfeiltaste blättert nicht (${n2})`);
+          await page.keyboard.press('Escape');
+          await page.waitForTimeout(300);
+          const after = await page.evaluate(() => ({ fs: !!document.querySelector('.ekfs'), modal: !!document.querySelector('.modal-eink') }));
+          if (after.fs) errors.push(`[${where}] Infomonitor-Vollbild schließt nicht mit Esc`);
+          if (!after.modal) errors.push(`[${where}] Esc im Vollbild schließt auch den Infomonitor-Dialog`);
+          log(`${dk}: Grafik – ${nav.n} Navigationseinträge mit Symbolen, Seitenwechsel blendet ein, ${gl.n} Kursrichtungen mit Pfeil, Kontrast ok, Infomonitor-Vollbild (${fsv.mode})`);
+        }
+      }
+      await page.evaluate(() => document.querySelectorAll('.modal-bg').forEach((m) => m.remove()));
+      await page.evaluate(() => document.documentElement.classList.remove('modal-open'));
+    } catch (e) { errors.push(`[${where}] ${e.message.split('\n')[0]}`); }
     // ---------------------------------------------------------------- Admin
     where = `${dk}/admin`;
     await page.goto(`${BASE}/admin.html`);

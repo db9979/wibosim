@@ -123,3 +123,32 @@ Determinismus, gültiges SVG, Größe (Listenbild < 36 KB, im Mittel < 24 KB; ty
 (2000 Seeds je Kategorie, ≥ 97 % verschiedene Kombinationen aus Motiv, Hintergrund, Palette und Tageszeit),
 Wahrnehmungs-Hash (16 × 16 Luminanz, < 2 % Beinahe-Dubletten) und die Abstandsregel über 200 Meldungen.
 `scripts/smoke.mjs` prüft im Browser Nachrichtenbilder, Lesemodus und Titelseite auf Desktop und Handy.
+
+## Symbole, Farben und Übergänge der Oberfläche
+
+**Symbolsatz** (`server/public/js/icons.js`): eigene Strich-Symbole im 24er-Raster, Strich über `--icon-sw`
+(Dunkel 1,65, Hell 1,75, weil helle Striche auf dunklem Grund kräftiger wirken), runde Enden, Ecken mit Radius
+1,25–2,5, höchstens eine dezente Fläche (`f`) je Form mit `--icon-fill-o` (Dunkel 0,2, Hell 0,12). Farbe immer
+`currentColor`; Pfade tragen keine eigenen Strichstärken oder Farben. API: `icon(name, {size, cls, label})`,
+`hasIcon(name)`, `ICON_NAMES`; unbekannte Namen fallen auf `info` zurück. `NAV_ICONS` ordnet jeder Ansicht ihr
+Symbol zu – die Leiste am Rechner (Symbol über der Beschriftung), die untere Leiste und die Kacheln unter „Mehr“
+am Handy nutzen dieselben Formen; bunte Bild-Icons (`art.js`) stehen nur noch in Seitenköpfen und Feiern, nicht in
+der Navigation. `src/grafikui.test.js` prüft, dass jeder feste Name im Client im Satz steht, die Bereiche der
+Navigation unterscheidbare Formen haben und das statische HTML der unteren Leiste der Ausgabe von `icon()` gleicht.
+
+**Gewinn und Verlust** (`style.css`, Anfang): `--gain`/`--loss` (Text, Linien), `--gain-soft`/`--loss-soft`
+(Flächen), `--gain-fill`/`--loss-fill` (Flächen mit weißer Schrift), `--gain-line`/`--loss-line` (Ränder);
+`--up`/`--down` und `--buy`/`--sell` verweisen darauf. Kursrichtungen tragen zusätzlich Pfeil und Vorzeichen
+(`chg`, `chgEur`, `arrow` in `util.js`), damit sie auch ohne Rot-Grün-Sehen lesbar sind.
+
+**Kontrast**: `node scripts/contrast.mjs` rechnet die wichtigsten Text- und Flächenpaare (Hell, Dunkel, Börse,
+dazu die Verlaufsknöpfe des Börse-Looks) nach WCAG 2.x und endet mit Exit-Code 1 unter AA. Der Smoketest misst im
+Browser die echten Farben in Kopf, Navigation und „Mehr“ im dunklen Standard-Look.
+
+**Seitenwechsel** (`app.js`): Die neue Ansicht blendet in 0,18 s ein (`.view.v-in`, nur Deckkraft, ohne Layoutsprung
+und ohne Warten). View Transitions wurden erprobt und wieder herausgenommen: Das Abbild der ganzen Seite kostete auf
+schwachen Geräten spürbar Zeit und verzögerte Animationen danach. Bei „Bewegung reduzieren“ kein Übergang.
+
+**Infomonitor-Vorschau im Vollbild** (`js/einkfs.js`): Knopf „Vollbild“ an der Vorschau (Reiter „Seiten“) und in der
+Vergrößerung einer Seite. Fullscreen-API, wo der Browser Elemente ins Vollbild holen kann, sonst eine
+fensterfüllende Ebene (z. B. iPhone). Blättern mit Pfeiltasten, Wischen oder Knöpfen; Esc schließt nur das Vollbild.
