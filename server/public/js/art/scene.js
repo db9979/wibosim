@@ -12,6 +12,7 @@ import { crowd, person } from './parts/people.js';
 import { weatherLayer } from './parts/weather.js';
 import { car } from './parts/vehicles.js';
 import { MOTIFS, CATEGORIES, CAT_LABEL } from './motifs/index.js';
+import { badge, banner, firmSign } from './cue.js';
 
 /** Tageszeiten und Wetterlagen */
 export const TODS = {
@@ -27,7 +28,7 @@ export const TODS = {
 };
 export const TOD_KEYS = Object.keys(TODS);
 const TOD_W = {
-  pos: { dawn: 1.25, day: 1.4, dusk: 1.15, night: 0.95, overcast: 0.75, storm: 0.55, snow: 0.95, fog: 0.8, rain: 0.7 },
+  pos: { dawn: 1.25, day: 1.4, dusk: 1.15, night: 0.95, overcast: 0.6, storm: 0.25, snow: 0.9, fog: 0.7, rain: 0.4 },
   neu: { dawn: 1, day: 1.15, dusk: 1, night: 1, overcast: 0.95, storm: 0.8, snow: 0.95, fog: 0.95, rain: 0.95 },
   neg: { dawn: 0.75, day: 0.75, dusk: 1, night: 1.1, overcast: 1.15, storm: 1.25, snow: 0.95, fog: 1, rain: 1.2 },
 };
@@ -39,34 +40,77 @@ const FRAMES = {
 };
 const moodKey = (m) => (m > 0.15 ? 'pos' : m < -0.15 ? 'neg' : 'neu');
 
+/** Motivliste „kategorie:motiv“ (oder „kategorie:*“) → [[kategorie, Motiv], …] */
+function candidates(refs) {
+  const out = [];
+  for (const ref of refs ?? []) {
+    const [c, k] = String(ref).split(':');
+    if (!MOTIFS[c]) continue;
+    if (k === '*') { for (const m of MOTIFS[c]) out.push([c, m]); continue; }
+    const m = MOTIFS[c].find((x) => x.k === k);
+    if (m && !out.some(([cc, mm]) => cc === c && mm === m)) out.push([c, m]);
+  }
+  return out;
+}
+
 /**
  * Szene planen (billig, ohne Zeichnen): welche Motiv-, Hintergrund-, Paletten- und Tageszeit-Kombination.
  * o: { seed, category, mood −1…1, variant (Neuwurf), motif?, bg?, pal?, tod?, framing? }
+ * Bildbezug (newsmatch.js): motifs [„kategorie:motiv“ …] (das erste zählt doppelt), bgs/tods (Vorlieben), cue
+ * (Bildzeichen), topic und desc (Thema für Schlüssel und Beschreibung). Mit motifs wechselt ein Neuwurf nur innerhalb
+ * der passenden Motive und variiert sonst Hintergrund, Tageszeit, Ausschnitt und Palette.
  */
 export function planScene(o = {}) {
-  const cat = MOTIFS[o.category] ? o.category : 'generic', mk = moodKey(o.mood ?? 0), variant = o.variant ?? 0;
-  const key = `${o.seed ?? ''}|${cat}|${mk}|${variant}`;
-  const r = rng(key);
-  const list = MOTIFS[cat];
-  let m = list.find((x) => x.k === o.motif);
-  if (!m) {
-    // Vorlieben je Kategorie (z. B. Firmensitz nach Branche): gewichtete Auswahl
-    const pref = o.prefer ? list.filter((x) => o.prefer.includes(x.k)) : [];
-    m = pref.length && r.chance(0.6) ? r.pick(pref) : r.pick(list);
+  const mk = moodKey(o.mood ?? 0), variant = o.variant ?? 0;
+  const cands = o.motifs ? candidates(o.motifs) : [];
+  let cat, m, key, r;
+  if (cands.length) {
+    key = `${o.seed ?? ''}|${o.topic ?? 'bezug'}|${mk}|${variant}`;
+    r = rng(key);
+    const fix = o.motif ? cands.find(([, x]) => x.k === o.motif) : null;
+    [cat, m] = fix ?? r.weighted(cands.map((x, i) => [x, i === 0 ? 2.2 : 1]));
+  } else {
+    cat = MOTIFS[o.category] ? o.category : 'generic';
+    key = `${o.seed ?? ''}|${cat}|${mk}|${variant}`;
+    r = rng(key);
+    const list = MOTIFS[cat];
+    m = list.find((x) => x.k === o.motif);
+    if (!m) {
+      // Vorlieben je Kategorie (z. B. Firmensitz nach Branche): gewichtete Auswahl
+      const pref = o.prefer ? list.filter((x) => o.prefer.includes(x.k)) : [];
+      m = pref.length && r.chance(0.6) ? r.pick(pref) : r.pick(list);
+    }
   }
   const tw = TOD_W[mk];
   const allowed = m.tods ?? TOD_KEYS;
-  const tod = TODS[o.tod] ? o.tod : r.weighted(allowed.map((k) => [k, tw[k] ?? 1]));
-  const bg = BACKGROUNDS.includes(o.bg) ? o.bg : m.bgs && r.chance(0.45) ? r.pick(m.bgs) : r.pick(BACKGROUNDS);
+  const likes = o.tods ? allowed.filter((k) => o.tods.includes(k)) : [];
+  const tod = TODS[o.tod] ? o.tod : likes.length && r.chance(0.8) ? r.pick(likes) : r.weighted(allowed.map((k) => [k, tw[k] ?? 1]));
+  const bgOk = (o.bgs ?? []).filter((b) => BACKGROUNDS.includes(b));
+  const bg = BACKGROUNDS.includes(o.bg) ? o.bg : bgOk.length && r.chance(0.75) ? r.pick(bgOk) : m.bgs && r.chance(0.45) ? r.pick(m.bgs) : r.pick(BACKGROUNDS);
   const pal = Number.isInteger(o.pal) ? o.pal % PALETTES.length : r.int(0, PALETTES.length - 1);
   const framing = FRAMES[o.framing] ? o.framing : r.pick(['wide', 'wide', 'close', 'low', 'high']);
-  return { key, seed: o.seed ?? '', cat, mood: o.mood ?? 0, mk, variant, motif: m.k, tod, bg, pal, framing, w: o.w ?? 320, h: o.h ?? 180, sector: o.sector ?? null };
+  const p = { key, seed: o.seed ?? '', cat, mood: o.mood ?? 0, mk, variant, motif: m.k, tod, bg, pal, framing, w: o.w ?? 320, h: o.h ?? 180, sector: o.sector ?? null };
+  if (o.cue && Object.keys(o.cue).length) p.cue = o.cue;
+  if (o.topic) p.topic = o.topic;
+  if (o.desc) p.desc = o.desc;
+  return p;
 }
 
+/** Bildzeichen in Worten (für die Bildbeschreibung) */
+export function cueLabel(q) {
+  if (!q) return '';
+  const a = [];
+  if (q.ticker) a.push(`Logo und Kürzel ${q.ticker}`);
+  if (q.portrait) a.push('Porträt auf der Leinwand');
+  if (q.arrow) a.push(`${q.tag === '%' ? 'Prozentzeichen mit ' : ''}Pfeil nach ${q.arrow === 'up' ? 'oben' : 'unten'}${q.tag && q.tag !== '%' && q.tag !== q.ticker ? ` (${q.tag})` : ''}`);
+  if (q.slogan) a.push(`Transparent „${q.slogan}“`);
+  return a.length ? `, ${a.join(', ')}` : '';
+}
 /** kurze deutsche Bildbeschreibung zu einem Plan */
 export function sceneLabel(p) {
   const m = MOTIFS[p.cat].find((x) => x.k === p.motif);
-  return `Illustration: ${m.label} ${BG_LABEL[p.bg]}, ${TODS[p.tod].label}`;
+  const topic = p.desc && !m.label.startsWith(p.desc) ? `${p.desc} – ` : '';
+  return `Illustration: ${topic}${m.label} ${BG_LABEL[p.bg]}, ${TODS[p.tod].label}${cueLabel(p.cue)}`;
 }
 
 /** Farben der Szene nach Palette, Tageszeit und Stimmung */
@@ -180,10 +224,13 @@ function foreground(c) {
 
 /** Szene zeichnen (SVG-Zeichenkette); Plan aus planScene oder Optionen wie dort */
 export function renderScene(p, o = {}) {
-  const W = p.w, H = p.h, T = { ...TODS[p.tod], k: p.tod }, F = FRAMES[p.framing];
+  // große Formate (Lesemodus, Titelseite) in einem kleineren Koordinatensystem zeichnen: gleiche Detailtiefe wie die
+  // Vorschau, das SVG skaliert verlustfrei – so bleibt jedes Bild unter 25 KB
+  const k = p.w * p.h > 320 * 200 * 1.5 ? Math.sqrt((p.w * p.h) / (360 * 200)) : 1;
+  const W = Math.round(p.w / k), H = Math.round(p.h / k), T = { ...TODS[p.tod], k: p.tod }, F = FRAMES[p.framing];
   const r = rng(`${p.key}|draw`);
   const pal = PALETTES[p.pal];
-  const c = { r, W, H, T, defs: [], k: 0, mood: p.mood, bg: p.bg, cat: p.cat, sector: p.sector };
+  const c = { r, W, H, T, defs: [], k: 0, mood: p.mood, bg: p.bg, cat: p.cat, sector: p.sector, cue: p.cue ?? null };
   c.hz = Math.round(H * (F.hz + r.range(-0.04, 0.04)));
   c.lx = r.sign();
   c.wind = r.range(-1, 1);
@@ -208,6 +255,19 @@ export function renderScene(p, o = {}) {
     const ph = H * 0.13 * F.s, side = r.chance(0.5) ? [W * 0.02, mx - ms * 0.55] : [mx + ms * 0.55, W * 0.98];
     if (side[1] - side[0] > ph) ppl = crowd(c, side[0], side[1], Math.min(H - 2, my + (H - my) * r.range(0.2, 0.7)), ph, pn, { pose: c.T.wx === 'rain' || c.T.wx === 'storm' ? () => (r.chance(0.6) ? 'umbrella' : 'walk') : undefined });
   }
+  // Bildzeichen: Firmenschild (wenn das Motiv kein Logo trägt), Transparent mit Losung, Kursabzeichen
+  const q = p.cue;
+  let mark = '', top = '';
+  if (q) {
+    const cr = r.fork('cue');
+    const cc = { ...c, r: cr };
+    if (q.ticker && q.logo && !c.logoDone && !m.room) {
+      const sx = mx < W / 2 ? Math.min(W * 0.9, mx + ms * 1.25) : Math.max(W * 0.1, mx - ms * 1.25);
+      mark += firmSign(cc, sx, Math.min(H - 3, my + (H - my) * 0.55), H * 0.2);
+    }
+    if (q.slogan) mark += banner(cc, W * cr.range(0.1, 0.2), W * cr.range(0.8, 0.9), Math.min(H * 0.8, my - ms * 0.2), q.slogan);
+    if (q.arrow) top += badge(cc);
+  }
   const fg = m.room ? '' : foreground(c);
   const wx = m.room ? '' : weatherLayer(c);
   // Farbstimmung: warmes Licht bei guten Nachrichten, kühle Abdunklung bei schlechten, dazu Vignette
@@ -216,7 +276,7 @@ export function renderScene(p, o = {}) {
   if (p.mood < -0.15) grad += rect(0, 0, W, H, lin(c, [[0, '#1c2440', 0.28], [0.6, '#1c2440', 0.05], [1, '#1c2440', 0.18]]));
   grad += rect(0, 0, W, H, rad(c, [[0.55, c.P.dk, 0], [1, c.P.dk, T.night ? 0.45 : 0.28]], { r: 0.75 }));
   const label = o.label === false ? ' aria-hidden="true" focusable="false"' : ` role="img" aria-label="${(o.label ?? sceneLabel(p)).replace(/"/g, '&quot;')}"`;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice"${label}><defs>${c.defs.join('')}</defs>${sky}${bg.svg}${mid}${inner}${motif}${ppl}${fg}${wx}${grad}</svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice"${label}><defs>${c.defs.join('')}</defs>${sky}${bg.svg}${mid}${inner}${motif}${ppl}${mark}${fg}${wx}${grad}${top}</svg>`;
   return o.idp === '§' ? svg : svg.replaceAll('§', o.idp ?? `w${p.pal.toString(36)}${(r() * 1e8 | 0).toString(36)}`);
 }
 

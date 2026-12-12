@@ -127,7 +127,7 @@ test('Grafik: Abstandsregel – 200 Meldungen in Folge ohne zu ähnliche Nachbar
   const cats = ['energie', 'politik', 'boerse', 'firmen', 'wetter'];
   // absichtlich gleichförmige Folge: wenige Kategorien, gleiche Stimmung – die Regel muss trotzdem greifen
   const items = Array.from({ length: 200 }, (_, i) => ({ id: `n${i}`, title: `Meldung ${i}`, sentiment: i % 7 === 0 ? -0.5 : 0.2 }));
-  const spec = (n) => ({ ...newsSpec(n), category: cats[Number(n.id.slice(1)) % cats.length] });
+  const spec = (n) => newsSpec(n, { category: cats[Number(n.id.slice(1)) % cats.length] });
   const memo = new Map();
   const plans = planFeed(items, { memo, window: 3, spec });
   assert.equal(plans.length, 200);
@@ -143,7 +143,7 @@ test('Grafik: Abstandsregel – 200 Meldungen in Folge ohne zu ähnliche Nachbar
   const again = planFeed(items, { memo, window: 3, spec });
   assert.deepEqual(again.map((p) => p.key), plans.map((p) => p.key));
   // eine einzelne Kategorie über 200 Meldungen
-  const one = planFeed(items, { window: 3, spec: (n) => ({ ...newsSpec(n), category: 'sport' }) });
+  const one = planFeed(items, { window: 3, spec: (n) => newsSpec(n, { category: 'sport' }) });
   for (let i = 1; i < one.length; i++) assert.ok(!clash(comboOf(one[i]), comboOf(one[i - 1])), `Sport ${i}`);
 });
 

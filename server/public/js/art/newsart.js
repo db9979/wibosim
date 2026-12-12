@@ -4,6 +4,7 @@
 // Ohne DOM und ohne Spielzustand, damit Node-Tests und Client dasselbe rechnen.
 import { planScene } from './scene.js';
 import { hash } from './rng.js';
+import { matchNews } from './newsmatch.js';
 
 // Schlagwörter im Titel → Kategorie (Reihenfolge = Vorrang)
 const KEYWORDS = [
@@ -59,11 +60,19 @@ export function newsCategory(n, o = {}) {
   return nc ?? 'generic';
 }
 
-/** Startwert, Kategorie, Stimmung und Vorlieben einer Meldung für scene()/planScene() */
+/**
+ * Startwert, Motive, Stimmung und Bildzeichen einer Meldung für planScene(). Der Bildbezug kommt aus newsmatch.js
+ * (Thema → passende Motive, Hintergründe, Tageszeiten, Bildzeichen). Mit o.category nur die Kategorie (ohne Bildbezug).
+ * o: { sector, cat, category, name, mark, firmSector }
+ */
 export function newsSpec(n, o = {}) {
-  const category = o.category ?? newsCategory(n, o);
+  const seed = String(n?.id ?? n?.title ?? '');
   const sec = o.sector ?? n?.sectors?.[0] ?? null;
-  return { seed: String(n?.id ?? n?.title ?? ''), category, mood: Math.max(-1, Math.min(1, Number(n?.sentiment ?? o.mood ?? 0) || 0)), sector: sec, prefer: category === 'firmen' && sec ? SECTOR_HQ[sec] : undefined };
+  const mood = Math.max(-1, Math.min(1, Number(n?.sentiment ?? o.mood ?? 0) || 0));
+  if (o.category) return { seed, category: o.category, mood, sector: sec, prefer: o.category === 'firmen' && sec ? SECTOR_HQ[sec] : undefined };
+  const mt = matchNews(n, o);
+  const cat = mt.motifs[0].split(':')[0];
+  return { seed, category: cat, mood, sector: sec, motifs: mt.motifs, bgs: mt.bgs ?? undefined, tods: mt.tods ?? undefined, cue: mt.cue, topic: mt.topic, desc: mt.desc || undefined, fam: mt.fam, level: mt.level, fallback: mt.fallback };
 }
 
 /** Kennzeichen einer Kombination (Motiv, Hintergrund, Palette, Tageszeit) */

@@ -1,0 +1,245 @@
+// Zusätzliche Hauptmotive für häufige Nachrichtenthemen, die die ersten 128 Motive nicht abdecken: Geschäftszahlen,
+// Übernahme, Personalwechsel, Insolvenz, Produktvorstellung, Rückruf (Firmen), Börsengang und Zinsentscheid (Börse),
+// Ölpumpen (Energie), digitale Münze (Technik), Plenarsaal, Gericht, Jobbörse (Politik), Tankstelle (Verkehr).
+// Sie nutzen die Bildzeichen aus cue.js (Logo und Kürzel, Richtung, Porträt, Produkt), zeichnen aber auch ohne sie.
+import { n, rect, rrect, circ, ell, poly, path, line, pline, op, lin, rad } from '../svg.js';
+import { mix, darken, lighten } from '../color.js';
+import { tower, hall, chimney, tank, columns, flag, emblem, windows, wall } from '../parts/build.js';
+import { tree, fence, lamp, hedge } from '../parts/props.js';
+import { crowd, person } from '../parts/people.js';
+import { car } from '../parts/vehicles.js';
+import { shadow } from './a.js';
+import { brand, trend, dirOf, dirCol, arrowDisc, portraitAt, product, warnSign, tape, label } from '../cue.js';
+
+/** Logo der Firma oder eine erfundene geometrische Marke */
+function markOr(c, x, y, r) {
+  if (c.cue?.logo && !c.logoDone) return brand(c, x, y, r * 3.8);
+  const P = c.P, col = c.r.pick([P.a1, P.a3, P.a2]);
+  return circ(x, y, r, col) + circ(x, y, r * 0.5, P.lt);
+}
+/** Publikum als Köpfe und Schultern von hinten (vorderster Bildrand) */
+function audience(c, yb, h, num) {
+  let s = '';
+  for (let i = 0; i < num; i++) {
+    const x = ((i + 0.5 + c.r.range(-0.25, 0.25)) / num) * c.W, col = mix(c.r.pick(c.crowdCols), c.P.dk, 0.35), hh = h * c.r.range(0.85, 1.1);
+    s += path(`M${n(x - hh * 0.45)} ${n(yb)}v${n(-hh * 0.35)}q0 ${n(-hh * 0.22)} ${n(hh * 0.45)} ${n(-hh * 0.22)}q${n(hh * 0.45)} 0 ${n(hh * 0.45)} ${n(hh * 0.22)}v${n(hh * 0.35)}z`, col) + circ(x, yb - hh * 0.72, hh * 0.2, darken(col, 0.25));
+  }
+  return s;
+}
+/** Leinwand (dunkle Fläche mit Rahmen) */
+const screen = (c, x, y, w, h) => rect(x - 2, y - 2, w + 4, h + 4, mix(c.P.dk, '#000000', 0.3)) + rect(x, y, w, h, lin(c, [[0, '#13203a'], [1, '#0b111d']]));
+/** Balkendiagramm in Richtung dir */
+function bars(c, x, y, w, h, dir) {
+  const k = 5, col = dirCol(c, dir);
+  let s = '';
+  for (let i = 0; i < k; i++) {
+    const t = dir === 'down' ? 1 - i / (k - 1) : dir === 'up' ? i / (k - 1) : 0.5 + c.r.range(-0.2, 0.2);
+    const bh = h * (0.25 + 0.7 * t) * c.r.range(0.9, 1);
+    s += rect(x + (w * i) / k + w * 0.03, y + h - bh, w / k - w * 0.06, bh, i === k - 1 ? col : mix(col, '#7f8ea6', 0.55));
+  }
+  return s;
+}
+/** Sitzreihe im Halbrund: Punkte in Farben (erfundene Fraktionen) */
+function hemicycle(c, cx, cy, r0, r1, rows) {
+  const cols = [c.P.a1, c.P.a3, mix(c.P.a2, '#e0a83a', 0.4), mix(c.P.dk, c.P.a1, 0.3), lighten(c.P.a3, 0.3), '#8a8f99'];
+  const shares = cols.map(() => c.r.range(0.4, 1.4)), tot = shares.reduce((a, b) => a + b, 0);
+  let s = '';
+  for (let j = 0; j < rows; j++) {
+    const rr = r0 + ((r1 - r0) * j) / Math.max(1, rows - 1), k = Math.round(9 + j * 3);
+    for (let i = 0; i < k; i++) {
+      const t = (i + 0.5) / k;
+      let acc = 0, ci = 0;
+      for (; ci < shares.length - 1; ci++) { acc += shares[ci] / tot; if (t <= acc) break; }
+      const a = Math.PI * (1 - t);
+      s += circ(cx + Math.cos(a) * rr, cy - Math.sin(a) * rr * 0.55, Math.max(1.2, (r1 - r0) / rows * 0.32), cols[ci]);
+    }
+  }
+  return s;
+}
+/** Pumpenbock („Pferdekopf“) mit Wippe, Fuß bei (x, yb), Höhe h */
+function pumpjack(c, x, yb, h, a = 0) {
+  const P = c.P, col = mix(P.dk, P.a1, 0.25), hd = c.r.pick(['#d9a13a', P.a2, '#c0392b']);
+  const px = x, py = yb - h * 0.62, L = h * 0.75, t = a * 0.25;
+  const hx = px + Math.cos(t) * L * 0.55, hy = py + Math.sin(t) * L * 0.55, bx = px - Math.cos(t) * L * 0.45, by = py - Math.sin(t) * L * 0.45;
+  let s = poly([x - h * 0.22, yb, x - h * 0.03, py, x + h * 0.03, py, x + h * 0.22, yb], 'none') + path(`M${n(x - h * 0.22)} ${n(yb)}L${n(px)} ${n(py)}L${n(x + h * 0.22)} ${n(yb)}`, 'none', ` stroke="${col}" stroke-width="${n(h * 0.045)}"`);
+  s += line(bx, by, hx, hy, col, h * 0.06) + path(`M${n(hx)} ${n(hy - h * 0.1)}q${n(h * 0.18)} ${n(h * 0.05)} ${n(h * 0.12)} ${n(h * 0.24)}l${n(-h * 0.1)} ${n(-h * 0.02)}z`, hd);
+  s += line(hx + h * 0.1, hy + h * 0.13, hx + h * 0.1, yb, mix(P.dk, P.mid, 0.3), Math.max(0.6, h * 0.012));
+  s += rect(bx - h * 0.09, by, h * 0.18, h * 0.16, darken(col, 0.2)) + line(bx, by + h * 0.16, x - h * 0.3, yb - h * 0.12, col, h * 0.03) + rect(x - h * 0.42, yb - h * 0.16, h * 0.22, h * 0.16, mix(P.mid, P.dk, 0.4));
+  return s + rect(x - h * 0.5, yb - h * 0.03, h * 1.0, h * 0.03, darken(col, 0.3));
+}
+
+export const firmenX = [
+  { k: 'bilanz', room: true, label: 'Bilanzvorlage mit Balkendiagramm auf der Leinwand', center: true, people: 0, f(c, o) {
+    const P = c.P, w = o.s * 2.4, h = o.s * 1.05, x = o.x - w / 2, y = o.y - o.s * 1.45, dir = dirOf(c);
+    let s = screen(c, x, y, w, h) + bars(c, x + w * 0.38, y + h * 0.15, w * 0.56, h * 0.72, dir);
+    s += pline(trend(c, x + w * 0.4, y + h * 0.12, w * 0.52, h * 0.5, 6, dir), lighten(dirCol(c, dir), 0.35), 1.2, op(0.9));
+    s += markOr(c, x + w * 0.18, y + h * 0.36, h * 0.13);
+    if (dir) s += arrowDisc(x + w * 0.18, y + h * 0.8, h * 0.1, dir, dirCol(c, dir));
+    s += rect(o.x - o.s * 1.6, o.y - o.s * 0.3, o.s * 0.5, o.s * 0.3, mix(P.a3, P.dk, 0.45)) + person(c, o.x - o.s * 1.35, o.y - o.s * 0.3, o.s * 0.62, { pose: 'stand' });
+    return s + audience(c, c.H + 2, c.H * 0.2, c.r.int(6, 9));
+  } },
+  { k: 'fusion', label: 'Zwei Firmenzentralen mit Verbindungsbrücke', f(c, o) {
+    const P = c.P, w = o.s * 0.62, h1 = o.s * c.r.range(1.3, 1.6), h2 = o.s * c.r.range(1.1, 1.45), gap = o.s * 0.7;
+    const x1 = o.x - gap / 2 - w, x2 = o.x + gap / 2;
+    let s = shadow(c, o.x, o.y, o.s * 2.8) + tower(c, x1, o.y, w, h1, { win: 'glass', roof: 'slant', col: wall(c, 3) }) + tower(c, x2, o.y, w, h2, { win: 'band', roof: 'flat', col: wall(c, 5) });
+    const by = o.y - Math.min(h1, h2) * 0.62;
+    s += rect(x1 + w, by, gap, o.s * 0.14, mix(P.lt, P.a3, 0.3)) + windows(c, x1 + w + 2, by + 2, gap - 4, o.s * 0.1, { style: 'glass' });
+    s += markOr(c, x1 + w / 2, o.y - h1 * 0.84, o.s * 0.09);
+    s += circ(x2 + w / 2, o.y - h2 * 0.82, o.s * 0.09, c.r.pick([P.a1, P.a3])) + circ(x2 + w / 2, o.y - h2 * 0.82, o.s * 0.045, P.lt);
+    // zwei Ringe greifen ineinander
+    const ry = o.y - Math.max(h1, h2) - o.s * 0.22, rr = o.s * 0.13;
+    s += circ(o.x - rr * 0.55, ry, rr, 'none', ` stroke="${P.a1}" stroke-width="${n(rr * 0.35)}"`) + circ(o.x + rr * 0.55, ry, rr, 'none', ` stroke="${P.a3}" stroke-width="${n(rr * 0.35)}"`);
+    return s;
+  } },
+  { k: 'chefwechsel', room: true, label: 'Porträt der neuen Führung auf der Leinwand bei der Pressekonferenz', center: true, people: 0, f(c, o) {
+    const P = c.P, sz = o.s * 0.95, y = o.y - o.s * 1.42;
+    let s = rect(o.x - o.s * 1.7, y - o.s * 0.12, o.s * 3.4, sz + o.s * 0.24, mix(P.a3, P.dk, 0.35)) + portraitAt(c, o.x - o.s * 0.15, y + sz / 2, sz);
+    s += markOr(c, o.x + o.s * 0.95, y + sz * 0.38, o.s * 0.12);
+    s += poly([o.x - o.s * 0.3, o.y - o.s * 0.42, o.x + o.s * 0.3, o.y - o.s * 0.42, o.x + o.s * 0.24, o.y, o.x - o.s * 0.24, o.y], mix(P.a2, P.dk, 0.45));
+    for (const dx of [-0.08, 0.02, 0.1]) s += line(o.x + o.s * dx, o.y - o.s * 0.42, o.x + o.s * dx * 0.6, o.y - o.s * 0.56, P.dk, 0.8) + circ(o.x + o.s * dx * 0.6, o.y - o.s * 0.57, 1.4, P.dk);
+    return s + crowd(c, o.x - o.s * 1.6, o.x + o.s * 1.6, o.y + o.s * 0.3, o.s * 0.42, c.r.int(6, 9), { pose: () => c.r.pick(['camera', 'camera', 'phone']), rows: 1 });
+  } },
+  { k: 'insolvenz', label: 'Geschlossenes Werkstor mit Vorhängeschloss', tods: ['overcast', 'rain', 'fog', 'dusk', 'night', 'storm', 'snow'], people: 0, f(c, o) {
+    const P = c.P, col = mix(wall(c, c.r.int(0, 7)), '#7d838c', 0.4);
+    let s = shadow(c, o.x, o.y, o.s * 3.2) + hall(c, o.x - o.s * 1.6, o.y - o.s * 0.25, o.s * 3.2, o.s * 0.6, { k: 'shed', col }) + chimney(c, o.x + o.s * 1.1, o.y - o.s * 0.85, o.s * 0.1, o.s * 0.5, false);
+    s += tower(c, o.x - o.s * 0.5, o.y - o.s * 0.25, o.s * 1.0, o.s * 0.75, { win: 'grid', col, wo: { lit: 0 } }) + markOr(c, o.x, o.y - o.s * 0.88, o.s * 0.08);
+    // Tor mit Gitter, Kette und Schloss
+    const gx = o.x - o.s * 0.55, gw = o.s * 1.1, gh = o.s * 0.42, gy = o.y - gh;
+    let d = '';
+    for (let x = gx; x <= gx + gw + 0.1; x += gw / 10) d += `M${n(x)} ${n(gy)}V${n(o.y)}`;
+    s += rect(gx - 3, gy - 4, 3, gh + 4, P.dk) + rect(gx + gw, gy - 4, 3, gh + 4, P.dk) + path(d + `M${n(gx)} ${n(gy + 2)}H${n(gx + gw)}M${n(gx)} ${n(o.y - 3)}H${n(gx + gw)}`, 'none', ` stroke="${mix(P.dk, '#6b7280', 0.4)}" stroke-width="1.1"`);
+    s += path(`M${n(o.x - gw * 0.18)} ${n(gy + gh * 0.3)}L${n(o.x + gw * 0.18)} ${n(gy + gh * 0.62)}M${n(o.x + gw * 0.18)} ${n(gy + gh * 0.3)}L${n(o.x - gw * 0.18)} ${n(gy + gh * 0.62)}`, 'none', ` stroke="#9aa1aa" stroke-width="${n(o.s * 0.025)}" stroke-dasharray="${n(o.s * 0.03)} ${n(o.s * 0.015)}"`);
+    s += path(`M${n(o.x - o.s * 0.05)} ${n(gy + gh * 0.46)}v${n(-o.s * 0.05)}a${n(o.s * 0.05)} ${n(o.s * 0.05)} 0 0 1 ${n(o.s * 0.1)} 0v${n(o.s * 0.05)}`, 'none', ` stroke="#c9ccd2" stroke-width="${n(o.s * 0.02)}"`) + rrect(o.x - o.s * 0.08, gy + gh * 0.46, o.s * 0.16, o.s * 0.13, 1, '#d9a13a');
+    s += rect(o.x - o.s * 0.42, gy + gh * 0.72, o.s * 0.84, o.s * 0.1, '#f2efe6') + label(o.x, gy + gh * 0.72 + o.s * 0.078, o.s * 0.075, 'GESCHLOSSEN', '#b0362d', { ls: '.05em' });
+    s += fence(c, o.x - o.s * 1.8, gx - 3, o.y, o.s * 0.25) + fence(c, gx + gw + 3, o.x + o.s * 1.8, o.y, o.s * 0.25);
+    for (let i = 0; i < 4; i++) s += poly([o.x - o.s * 1.5 + i * o.s, o.y, o.x - o.s * 1.45 + i * o.s, o.y - o.s * 0.08, o.x - o.s * 1.4 + i * o.s, o.y], P.leaf, op(0.8));
+    return s;
+  } },
+  { k: 'produkt', room: true, label: 'Produktvorstellung auf der Bühne', center: true, people: 0, base: 0.72, f(c, o) {
+    const P = c.P, kind = c.cue?.product ?? c.r.pick(['auto', 'geraet', 'paket', 'maschine']);
+    let s = rect(0, 0, c.W, o.y, mix('#0b111d', P.dk, 0.35), op(0.75));
+    for (const sx of [-1, 1]) s += poly([o.x + sx * o.s * 1.4, 0, o.x + sx * o.s * 1.2, 0, o.x + sx * o.s * 0.15, o.y - o.s * 0.1, o.x + sx * o.s * 0.75, o.y - o.s * 0.1], '#fff6d8', op(0.16));
+    s += ell(o.x, o.y - o.s * 0.06, o.s * 1.1, o.s * 0.14, '#fff6d8', op(0.25)) + rect(o.x - o.s * 1.8, o.y - o.s * 0.08, o.s * 3.6, o.s * 0.12, mix(P.dk, P.a3, 0.3));
+    s += rect(o.x - o.s * 0.45, o.y - o.s * 0.3, o.s * 0.9, o.s * 0.22, mix(P.lt, P.dk, 0.55));
+    s += product(c, kind, o.x, o.y - o.s * 0.3, o.s * (kind === 'auto' ? 0.7 : 0.75));
+    s += markOr(c, o.x + o.s * 1.25, o.y - o.s * 1.15, o.s * 0.13) + label(o.x - o.s * 1.25, o.y - o.s * 1.1, o.s * 0.2, 'NEU', lighten(P.a2, 0.3), { ls: '.08em' });
+    return s + audience(c, c.H + 2, c.H * 0.2, c.r.int(7, 10));
+  } },
+  { k: 'rueckruf', label: 'Rückruf: Produkte hinter Absperrband mit Warndreieck', people: 1, f(c, o) {
+    const P = c.P, kind = c.cue?.product ?? c.r.pick(['auto', 'paket', 'geraet', 'arznei']), k = kind === 'auto' ? 3 : 5;
+    let s = shadow(c, o.x, o.y, o.s * 3.2) + hall(c, o.x - o.s * 1.7, o.y - o.s * 0.5, o.s * 3.4, o.s * 0.55, { k: 'box', col: mix(P.lt, '#9aa1aa', 0.3) });
+    s += markOr(c, o.x - o.s * 1.2, o.y - o.s * 0.8, o.s * 0.09);
+    for (let i = 0; i < k; i++) s += product(c, kind, o.x - o.s * 1.3 + (i * o.s * 2.6) / (k - 1), o.y - o.s * 0.06, o.s * (kind === 'auto' ? 0.42 : 0.38), mix(P.a1, P.a3, i / k));
+    s += tape(o.x - o.s * 1.8, o.x + o.s * 1.8, o.y - o.s * 0.42, o.s * 0.05) + warnSign(o.x + o.s * 0.9, o.y + o.s * 0.08, o.s * 0.38);
+    s += rect(o.x - o.s * 0.62, o.y - o.s * 1.02, o.s * 1.24, o.s * 0.16, '#d2483f') + label(o.x, o.y - o.s * 0.9, o.s * 0.11, 'RÜCKRUF', '#ffffff', { ls: '.06em' });
+    return s;
+  } },
+];
+
+export const boerseX = [
+  { k: 'glocke', label: 'Börsenglocke und Konfetti zum Börsengang', tods: ['day', 'dawn', 'dusk', 'night', 'overcast', 'snow'], f(c, o) {
+    const P = c.P;
+    let s = shadow(c, o.x, o.y, o.s * 3) + columns(c, o.x - o.s * 1.4, o.y, o.s * 2.8, o.s * 0.85, { cols: 6 });
+    // Fahnenbahn mit Logo zwischen den Säulen
+    s += rect(o.x - o.s * 0.42, o.y - o.s * 0.86, o.s * 0.84, o.s * 0.58, mix(P.a1, P.dk, 0.15)) + markOr(c, o.x, o.y - o.s * 0.62, o.s * 0.12);
+    // Glocke
+    const bx = o.x + o.s * (c.r.chance(0.5) ? -1 : 1) * 1.15, by = o.y - o.s * 1.45, br = o.s * 0.26, gold = mix(P.a2, '#e3b341', 0.6);
+    s += line(bx, by - br * 1.3, bx, by - br * 2.2, P.dk, 1) + path(`M${n(bx - br)} ${n(by + br * 0.5)}q0 ${n(-br * 1.6)} ${n(br)} ${n(-br * 1.6)}q${n(br)} 0 ${n(br)} ${n(br * 1.6)}l${n(br * 0.18)} ${n(br * 0.25)}h${n(-br * 2.36)}z`, lin(c, [[0, lighten(gold, 0.35)], [1, darken(gold, 0.25)]], { x2: 1, y2: 0 })) + circ(bx, by + br * 0.85, br * 0.18, darken(gold, 0.3));
+    for (let i = 1; i <= 2; i++) s += path(`M${n(bx + br * (1.3 + i * 0.35))} ${n(by - br * 0.4)}a${n(br * i * 0.4)} ${n(br * i * 0.5)} 0 0 1 0 ${n(br * i)}`, 'none', ` stroke="${gold}" stroke-width="1"${op(0.8 - i * 0.2)}`);
+    for (let i = 0; i < 40; i++) { const x = c.r() * c.W, y = c.r() * c.H * 0.75; s += rect(x, y, 2.6, 1.3, c.r.pick([P.a1, P.a2, P.a3, P.lt, '#e3b341']), ` transform="rotate(${n(c.r() * 180)} ${n(x)} ${n(y)})"`); }
+    return s;
+  } },
+  { k: 'zinsentscheid', room: true, label: 'Zinsentscheid: Ratssitzung vor großer Prozentanzeige', center: true, people: 0, base: 0.8, f(c, o) {
+    const P = c.P, w = o.s * 1.7, h = o.s * 0.95, x = o.x - w / 2, y = o.y - o.s * 1.75, dir = dirOf(c), col = dirCol(c, dir);
+    let s = screen(c, x, y, w, h) + label(x + w * 0.36, y + h * 0.72, h * 0.62, '%', '#ffffff');
+    s += dir ? arrowDisc(x + w * 0.76, y + h * 0.5, h * 0.26, dir, col) : '';
+    s += emblem(c, o.x - o.s * 1.45, o.y - o.s * 1.35, o.s * 0.2, mix(P.a3, P.dk, 0.15), 1) + flag(c, o.x + o.s * 1.4, o.y - o.s * 0.3, o.s * 1.0, { wibo: true });
+    const k = c.r.int(5, 7);
+    for (let i = 0; i < k; i++) s += person(c, o.x - o.s * 1.1 + (i * o.s * 2.2) / (k - 1), o.y - o.s * 0.18, o.s * 0.55, { pose: 'stand' });
+    s += rect(o.x - o.s * 1.4, o.y - o.s * 0.3, o.s * 2.8, o.s * 0.08, mix(P.a3, P.lt, 0.15)) + rect(o.x - o.s * 1.35, o.y - o.s * 0.22, o.s * 2.7, o.s * 0.22, mix(P.a3, P.dk, 0.45));
+    for (let i = 0; i < k; i++) s += rect(o.x - o.s * 1.1 + (i * o.s * 2.2) / (k - 1) - 3, o.y - o.s * 0.34, 6, 3, P.lt);
+    return s;
+  } },
+];
+
+export const energieX = [
+  { k: 'oelpumpe', label: 'Ölpumpen auf dem Förderfeld', bgs: ['felder', 'duenen', 'moor', 'steinbruch'], f(c, o) {
+    const P = c.P;
+    let s = shadow(c, o.x, o.y, o.s * 3) + tank(c, o.x + o.s * 0.9, o.y - o.s * 0.05, o.s * 0.7, o.s * 0.45, mix(P.lt, '#c9ccd2', 0.4));
+    s += rect(o.x - o.s * 1.9, o.y - o.s * 0.1, o.s * 3.8, o.s * 0.04, mix(P.dk, P.mid, 0.3));
+    for (let i = 0; i < 3; i++) s += pumpjack(c, o.x - o.s * 1.3 + i * o.s * 0.8, o.y + i * o.s * 0.06 - o.s * 0.05, o.s * (0.65 + i * 0.12), c.r.range(-1, 1));
+    if (c.cue?.arrow) s += arrowDisc(o.x + o.s * 1.25, o.y - o.s * 0.75, o.s * 0.13, c.cue.arrow, dirCol(c, c.cue.arrow));
+    return s;
+  } },
+];
+
+export const technikX = [
+  { k: 'kryptomuenze', label: 'Digitale Münze mit Leiterbahnen', center: true, people: 0, tods: ['night', 'dusk', 'fog', 'overcast', 'day', 'dawn'], f(c, o) {
+    const P = c.P, r = o.s * 0.62, cx = o.x, cy = o.y - o.s * 0.95, gold = mix(P.a2, '#e3b341', 0.65), glow = mix('#7fd4ff', P.a3, 0.3);
+    let s = circ(cx, cy, r * 1.9, rad(c, [[0, glow, 0.35], [1, glow, 0]]));
+    let d = '';
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 + 0.3, x1 = cx + Math.cos(a) * r * 1.05, y1 = cy + Math.sin(a) * r * 1.05, x2 = cx + Math.cos(a) * r * 1.6, y2 = cy + Math.sin(a) * r * 1.6;
+      d += `M${n(x1)} ${n(y1)}L${n(x2)} ${n(y2)}h${n(Math.cos(a) > 0 ? r * 0.5 : -r * 0.5)}`;
+      s += circ(x2 + (Math.cos(a) > 0 ? r * 0.5 : -r * 0.5), y2, 1.8, glow);
+    }
+    s += path(d, 'none', ` stroke="${glow}" stroke-width="1.1"${op(0.8)}`);
+    s += circ(cx + 2, cy + 3, r, darken(gold, 0.45), op(0.5)) + circ(cx, cy, r, lin(c, [[0, lighten(gold, 0.35)], [1, darken(gold, 0.25)]], { x2: 1, y2: 1 })) + circ(cx, cy, r * 0.82, 'none', ` stroke="${lighten(gold, 0.45)}" stroke-width="${n(r * 0.06)}"`);
+    // Wellenzeichen der erfundenen WiboCoin
+    s += path(`M${n(cx - r * 0.45)} ${n(cy - r * 0.25)}l${n(r * 0.18)} ${n(r * 0.55)}l${n(r * 0.27)} ${n(-r * 0.45)}l${n(r * 0.27)} ${n(r * 0.45)}l${n(r * 0.18)} ${n(-r * 0.55)}`, 'none', ` stroke="${darken(gold, 0.4)}" stroke-width="${n(r * 0.13)}" stroke-linejoin="round" stroke-linecap="round"`);
+    for (let i = 0; i < 4; i++) { const x = o.x - o.s * 1.3 + i * o.s * 0.85 + (i > 1 ? o.s * 0.3 : 0); s += ell(x, o.y - o.s * 0.05, o.s * 0.16, o.s * 0.05, darken(gold, 0.15)) + ell(x, o.y - o.s * 0.09, o.s * 0.16, o.s * 0.05, gold); }
+    if (dirOf(c)) s += pline(trend(c, o.x - o.s * 1.6, o.y - o.s * 1.8, o.s * 3.2, o.s * 0.5, 9), dirCol(c, dirOf(c)), 1.6, op(0.85));
+    return s;
+  } },
+];
+
+export const politikX = [
+  { k: 'plenarsaal', room: true, label: 'Plenarsaal mit Sitzreihen im Halbrund', center: true, people: 0, base: 0.9, f(c, o) {
+    const P = c.P;
+    let s = rect(o.x - o.s * 0.9, o.y - o.s * 1.55, o.s * 1.8, o.s * 0.5, mix(P.a3, P.dk, 0.3)) + emblem(c, o.x, o.y - o.s * 1.3, o.s * 0.2, mix(P.a3, P.lt, 0.2), 0);
+    s += flag(c, o.x - o.s * 1.2, o.y - o.s * 0.75, o.s * 0.75, { wibo: true }) + flag(c, o.x + o.s * 1.2, o.y - o.s * 0.75, o.s * 0.75, { wibo: true });
+    s += ell(o.x, o.y - o.s * 0.15, o.s * 1.85, o.s * 0.62, mix(P.a1, P.dk, 0.55), op(0.6));
+    s += hemicycle(c, o.x, o.y + o.s * 0.15, o.s * 0.75, o.s * 1.75, 5);
+    s += rect(o.x - o.s * 0.3, o.y - o.s * 0.65, o.s * 0.6, o.s * 0.26, mix(P.a2, P.dk, 0.4)) + person(c, o.x, o.y - o.s * 0.62, o.s * 0.42, { pose: 'stand' });
+    return s;
+  } },
+  { k: 'gericht', label: 'Gerichtsgebäude mit Waage im Giebel', f(c, o) {
+    const P = c.P, col = mix(P.lt, P.far, 0.25);
+    let s = shadow(c, o.x, o.y, o.s * 3) + rect(o.x - o.s * 1.4, o.y - o.s * 0.08, o.s * 2.8, o.s * 0.08, darken(col, 0.15)) + rect(o.x - o.s * 1.3, o.y - o.s * 0.16, o.s * 2.6, o.s * 0.08, darken(col, 0.08));
+    s += columns(c, o.x - o.s * 1.2, o.y - o.s * 0.16, o.s * 2.4, o.s * 0.85, { cols: 6, col });
+    // Waage im Giebel
+    const wy = o.y - o.s * 0.99, ww = o.s * 0.26, gold = mix(P.a2, '#e3b341', 0.5);
+    s += line(o.x, wy - o.s * 0.08, o.x, wy + o.s * 0.04, gold, 1.1) + line(o.x - ww / 2, wy - o.s * 0.05, o.x + ww / 2, wy - o.s * 0.05, gold, 1.1);
+    for (const sx of [-1, 1]) s += path(`M${n(o.x + sx * ww / 2 - o.s * 0.05)} ${n(wy)}a${n(o.s * 0.05)} ${n(o.s * 0.03)} 0 0 0 ${n(o.s * 0.1)} 0z`, gold) + line(o.x + sx * ww / 2, wy - o.s * 0.05, o.x + sx * ww / 2, wy, gold, 0.5);
+    s += crowd(c, o.x - o.s * 1.2, o.x + o.s * 1.2, o.y + o.s * 0.22, o.s * 0.32, c.r.int(3, 6), { rows: 1, pose: () => c.r.pick(['case', 'case', 'walk', 'camera']) });
+    return s;
+  } },
+  { k: 'jobboerse', label: 'Jobbörse mit Aushängen und Wartenden', people: 0, f(c, o) {
+    const P = c.P;
+    let s = shadow(c, o.x, o.y, o.s * 3) + tower(c, o.x - o.s * 1.4, o.y, o.s * 2.2, o.s * 0.85, { win: 'band', roof: 'flat', col: wall(c, c.r.int(0, 7)) });
+    // Tafel mit Aushängen
+    const bx = o.x + o.s * 0.95, bw = o.s * 0.85, bh = o.s * 0.6;
+    s += rect(bx - bw / 2 - 2, o.y - bh - o.s * 0.3, bw + 4, bh + 4, mix('#7a5a3a', P.dk, 0.2)) + rect(bx - bw / 2, o.y - bh - o.s * 0.28, bw, bh, mix('#c8a06a', P.lt, 0.3));
+    for (let i = 0; i < 9; i++) { const x = bx - bw * 0.42 + (i % 3) * bw * 0.3, y = o.y - bh - o.s * 0.24 + Math.floor(i / 3) * bh * 0.31; s += rect(x, y, bw * 0.24, bh * 0.25, c.r.pick(['#ffffff', '#fff3c4', '#e7f1fb']), ` transform="rotate(${n(c.r.range(-6, 6))} ${n(x)} ${n(y)})"`) + rect(x + bw * 0.04, y + bh * 0.06, bw * 0.15, 1, '#5b6478', op(0.6)); }
+    s += rect(bx - 1, o.y - o.s * 0.3, 2, o.s * 0.3, P.dk);
+    const dir = dirOf(c);
+    if (dir) s += arrowDisc(bx + bw * 0.5, o.y - bh - o.s * 0.32, o.s * 0.1, dir, dirCol(c, dir));
+    return s + crowd(c, o.x - o.s * 1.6, o.x + o.s * 0.4, o.y + o.s * 0.16, o.s * 0.42, c.r.int(5, 8), { rows: 1, pose: () => c.r.pick(['stand', 'case', 'phone']) });
+  } },
+];
+
+export const verkehrX = [
+  { k: 'tankstelle', label: 'Tankstelle mit Preistafel', f(c, o) {
+    const P = c.P, roof = mix(P.lt, '#ffffff', 0.3), acc = c.r.pick([P.a1, P.a3, '#c0392b']);
+    let s = shadow(c, o.x, o.y, o.s * 3) + rect(o.x - o.s * 1.4, o.y - o.s * 0.92, o.s * 2.2, o.s * 0.16, roof) + rect(o.x - o.s * 1.4, o.y - o.s * 0.78, o.s * 2.2, o.s * 0.04, acc);
+    for (const dx of [-1.2, 0.6]) s += rect(o.x + o.s * dx, o.y - o.s * 0.76, o.s * 0.06, o.s * 0.76, mix(P.lt, P.dk, 0.3));
+    for (const dx of [-0.75, 0.05]) s += rrect(o.x + o.s * dx, o.y - o.s * 0.38, o.s * 0.16, o.s * 0.38, 1.5, mix(P.lt, P.dk, 0.15)) + rect(o.x + o.s * dx + o.s * 0.03, o.y - o.s * 0.33, o.s * 0.1, o.s * 0.08, '#0b111d') + rect(o.x + o.s * dx + o.s * 0.02, o.y - o.s * 0.06, o.s * 0.12, o.s * 0.06, acc);
+    s += car(c, o.x - o.s * 0.35, o.y + o.s * 0.02, o.s * 0.6, undefined, 1);
+    // Preistafel mit Pfeil
+    const px = o.x + o.s * 1.35, pw = o.s * 0.62, ph = o.s * 0.82, py = o.y - o.s * 1.25, dir = dirOf(c);
+    s += rect(px - 1.5, py + ph, 3, o.y - py - ph, P.dk) + rrect(px - pw / 2, py, pw, ph, 2, mix(P.dk, '#0b111d', 0.4)) + rect(px - pw / 2, py, pw, ph * 0.18, acc);
+    for (let i = 0; i < 3; i++) s += label(px - pw * 0.08, py + ph * (0.42 + i * 0.22), ph * 0.15, `${c.r.int(1, 2)},${c.r.int(10, 99)}`, i === 0 ? '#ffd27a' : '#ffffff', { weight: 700 });
+    if (dir) s += arrowDisc(px + pw * 0.33, py + ph * 0.5, pw * 0.13, dir, dirCol(c, dir));
+    return s;
+  } },
+];

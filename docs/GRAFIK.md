@@ -14,9 +14,11 @@ Wiborien: erfundene Orte, Institutionen und Fahnen, keine echten Firmen, Persone
 | `svg.js` | kleine SVG-Bausteine (`rect`, `path`, `poly`, `g`, `lin`/`rad` für Verläufe, `pattern`) |
 | `palette.js` | 48 Paletten, `palette(seed)` |
 | `parts/` | Teile-Bibliotheken: `sky` (Himmel, Sonne, Mond, Sterne, 4 Wolkenformen, Vögel, Regenbogen, Polarlicht), `land` (Hügelketten, Wasser, Böden, Silhouetten, 20 Hintergründe), `build` (Türme mit 7 Dachformen, Häuser, Hallen, Fenstermuster, Kuppeln, Tanks, Silos, Fahnen), `props` (Bäume in 6 Arten, Laternen, Bänke, Zäune, Strommasten, Windräder, Kioske, Bojen …), `vehicles` (Auto, Lkw, Bus, Tram, 3 Zugarten, Frachter, Fähre, Segelboot, Schlepper, Flugzeug, Traktor, Stapler, Bagger, Container), `people` (Silhouetten in 10 Haltungen, Menschenmengen), `weather` (Regen, Schnee, Nebelbänke, Blitz, Wind) |
-| `motifs/` | 16 Kategorien mit je 8 parametrischen Hauptmotiven (128 Motive) |
+| `motifs/` | 16 Kategorien mit 142 parametrischen Hauptmotiven (je 8 in `a.js`–`d.js`, dazu 14 für häufige Nachrichtenthemen in `e.js`) |
 | `scene.js` | Szenen-Komponist: `planScene` (billige Auswahl), `renderScene` (Zeichnen), `scene` (beides), `sceneLabel` |
-| `newsart.js` | Meldung → Kategorie, Stimmung → Laune, Abstandsregeln gegen Wiederholung (`planFeed`) |
+| `newsmatch.js` | Bildbezug: Meldung → Thema → passende Motive, Hintergründe, Tageszeiten und Bildzeichen (siehe unten) |
+| `cue.js` | Bildzeichen: Logo und Kürzel der Firma, Kursabzeichen mit Pfeil, Transparent mit Losung, Porträt, Produkte |
+| `newsart.js` | Meldung → Szenenvorgabe (über `newsmatch.js`), Abstandsregeln gegen Wiederholung (`planFeed`) |
 | `ill.js` | Einbindung in die Oberfläche: Platzhalter, Lazy-Rendering, LRU-Cache, Gedächtnis gegen Wiederholung |
 | `index.js` | öffentliche Schnittstelle zum Wiederverwenden |
 
@@ -55,6 +57,38 @@ Für Nachrichten: `newsSpec(meldung)` → `{ seed, category, mood }`, `planFeed(
 ganze Liste so, dass sich benachbarte Bilder weder Motiv mit Hintergrund oder Palette noch Hintergrund mit Palette
 teilen (bei Kollision Neuwurf mit `variant + 1`).
 
+## Bildbezug (newsmatch.js)
+
+Das Bild soll zeigen, worum es in der Meldung geht. `matchNews(meldung, { sector, name, cat })` wertet in dieser
+Reihenfolge aus:
+
+1. **Ereignisart** aus Kennung und Quelle (`earn-` Geschäftszahlen, `ipo-` Börsengang, `dd-` Directors' Dealings,
+   `cb-` Zinsentscheid, `strike-` Streik, `flut-` Hochwasser … sowie Quellen wie „Zentralbank“ oder „Ratingagentur“).
+2. **Schlagwörter** in Titel und Text: rund 70 Themen mit deutschen Wortstämmen und Gewichten (`=wort` ganzes Wort,
+   `^stamm` Wortanfang, `stamm$` Wortende, `a_b` Wortfolge). Der Titel zählt dreifach, jedes Wort je Thema nur einmal.
+   Firmenereignisse (Übernahme, Insolvenz, Rückruf …) wiegen mehr, wenn eine Firma handelt. Namen der Spielfirmen
+   (`setFirmNames`) werden vorher entfernt, damit „Gipfelstürmer Outdoor“ nicht als Gipfeltreffen zählt.
+3. **Branche** als Stütze und als Rückfall (Firmenmeldung ohne Stichwort: Sitz der Firma mit Logo).
+4. **Stimmung und Richtung**: Licht und Tageszeit wie bisher; Wörter wie „steigt“, „senkt“, „herabgestuft“ bestimmen
+   Pfeil, Balken und Kurven (rot bei schlechter, grün bei guter Nachricht).
+
+Ergebnis: Thema und Motivfamilie, eine Liste passender Motive (`kategorie:motiv`, auch über Kategorien hinweg),
+bevorzugte Hintergründe (Orte in Wiborien aus dem Text, je Firma fester Sitz, Thema) und Tageszeiten und das
+Bildzeichen `cue`: `logo`/`ticker` (Logo der Firma aus `logos.js` mit Kürzel auf Fassade, Leinwand oder Schild),
+`arrow`/`tag` (Kursabzeichen mit Pfeil, Kürzel, „WIBO-10“ oder „%“), `slogan` (Transparent mit fester Losung aus
+`crowd.js`), `portrait` (Porträt aus `people.js`; dieselbe Person bekommt dasselbe Gesicht), `product` (Produktart
+je Branche). Ins Bild kommen nur Kürzel fiktiver Firmen, feste Losungen und Zeichen – nie Text aus echten Schlagzeilen.
+
+`planScene` nimmt dafür `motifs`, `bgs`, `tods`, `cue`, `topic`, `desc`. Ein Neuwurf der Abstandsregel bleibt in den
+passenden Motiven und wechselt Hintergrund, Tageszeit, Ausschnitt und Palette. Nur wenn gar nichts passt, kommt ein
+allgemeines Motiv (Rückfall). Die Bildbeschreibung nennt Thema, Motiv, Ort, Tageszeit und Bildzeichen, z. B.
+„Illustration: Zinsentscheid – Fassade der Zentralbank im Bankenviertel von Wiborg, im Regen, Prozentzeichen mit
+Pfeil nach unten“. Große Formate (Lesemodus, Titelseite) zeichnet `renderScene` in einem kleineren Koordinatensystem,
+damit auch sie unter 25 KB bleiben.
+
+Auswertung: `node scripts/newsmatch-report.mjs [spielmeldungen.json] [--list]` (Prüfsatz `test/newsmatch-corpus.js`,
+simulierte Meldungen, Feed-Schlagzeilen aus `scripts/newsstories.mjs`, optional Meldungen eines Spiellaufs).
+
 ## Einbindung im Client
 
 `illHtml(plan)` aus `ill.js` liefert einen Platzhalter (`<span class="ill" role="img" aria-label="…">`); gezeichnet wird
@@ -65,7 +99,8 @@ Abstandsregel ein. CSS-Klassen: `ill-*` (Bilder, Lesemodus, Briefing, Mein Tag) 
 
 ## Budgets und Prüfungen
 
-`server/src/grafik.test.js` prüft Determinismus, gültiges SVG, Größe (< 25 KB je Bild), Zeit, Vielfalt
+`server/src/newsmatch.test.js` prüft den Bildbezug (Prüfsatz ≥ 95 % passend, Rückfall < 5 %, Bildzeichen ohne fremden
+Text, Abstandsregel innerhalb eines Themas). `server/src/grafik.test.js` prüft Determinismus, gültiges SVG, Größe (< 25 KB je Bild), Zeit, Vielfalt
 (2000 Seeds je Kategorie, ≥ 97 % verschiedene Kombinationen aus Motiv, Hintergrund, Palette und Tageszeit),
 Wahrnehmungs-Hash (16 × 16 Luminanz, < 2 % Beinahe-Dubletten) und die Abstandsregel über 200 Meldungen.
 `scripts/smoke.mjs` prüft im Browser Nachrichtenbilder, Lesemodus und Titelseite auf Desktop und Handy.
