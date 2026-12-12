@@ -89,14 +89,14 @@ export function weatherFxHtml(m, o = {}) {
   // ------------------------------------------------ Gewitter: ab und zu ein Blitz mit Lichtschein
   if (wx === 'storm') {
     const dur = r.range(6.5, 10).toFixed(1), d = del(Number(dur));
+    // Trägt das stehende Bild schon einen Blitz, flackert nur der Lichtschein (sonst zwei Blitze auf einmal)
     const old = of('bolt')[0];
-    let bx = W * r.range(0.15, 0.85);
-    if (old && Math.abs(bx - old.x) < W * 0.2) bx = (bx + W * 0.45) % W;
+    const bx = W * r.range(0.15, 0.85);
     let pth = `M${(bx).toFixed(1)} 0`, xx = bx;
     const y1 = hz * r.range(0.6, 0.95);
     for (let i = 1; i <= 6; i++) { xx += r.range(-W * 0.03, W * 0.03); pth += `L${xx.toFixed(1)} ${((y1 * i) / 6).toFixed(1)}`; }
     add(`<i class="wfx-fl" style="animation-duration:${dur}s;${d}"></i>`);
-    add(`<i class="wfx-bo" style="animation-duration:${dur}s;${d}"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path d="${pth}" fill="none" stroke="#fff8d8" stroke-width="${(W / 320).toFixed(2)}" stroke-linejoin="bevel"/><path d="${pth}" fill="none" stroke="#fff8d8" stroke-opacity=".25" stroke-width="${(W / 110).toFixed(2)}"/></svg></i>`, true);
+    if (!old) add(`<i class="wfx-bo" style="animation-duration:${dur}s;${d}"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path d="${pth}" fill="none" stroke="#fff8d8" stroke-width="${(W / 320).toFixed(2)}" stroke-linejoin="bevel"/><path d="${pth}" fill="none" stroke="#fff8d8" stroke-opacity=".25" stroke-width="${(W / 110).toFixed(2)}"/></svg></i>`, true);
     // Windböen als feine Streifen
     for (let i = 0; i < 3; i++) {
       const w = W * r.range(0.14, 0.24), y = H * r.range(0.15, 0.8), du = r.range(2.2, 3.6);

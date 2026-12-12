@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.158.0', date: '2026-12-12', title: 'Bewegtes Wetter auf Bildern und Karte', items: [
+    { type: 'neu', text: 'Das Wetter auf den Nachrichtenbildern bewegt sich: Regen, Schnee, ziehende Wolken, Nebel, Gewitterleuchten, glitzerndes Wasser, Rauch und Lichter.' },
+    { type: 'neu', text: 'Die Karte hat eine Wetterebene mit Wolken, Regen- und Schneegebieten und Gewittern; der Knopf „Wetter“ blendet sie ein und aus.' },
+    { type: 'neu', text: 'Im Profil lässt sich „Wetter animieren“ auf an, dezent oder aus stellen. Bei „Bewegung reduzieren“ bleibt alles still, in Listen bewegen sich höchstens drei Bilder.' },
+  ] },
   { version: '0.157.1', date: '2026-12-12', title: 'Nachrichten bei geschlossener Börse, fehlende kleine Logos', items: [
     { type: 'fix', text: 'Kleine Firmenlogos fehlten an manchen Stellen, zum Beispiel bei den vorbörslichen Indikationen, wenn dasselbe Logo vorher schon groß gezeigt worden war. Sie erscheinen jetzt überall.' },
     { type: 'fix', text: 'Ist die Börse geschlossen, behaupten Nachrichten nicht mehr, dass sie gerade reagiert oder Werte steigen und fallen. Sie sprechen dann von der erwarteten Wirkung zum nächsten Handelsstart.' },
