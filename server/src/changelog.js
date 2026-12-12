@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.149.0', date: '2026-12-12', title: 'Außenszenen mit Tiefe', items: [
+    { type: 'besser', text: 'Außenszenen in den Nachrichtenbildern haben jetzt Tiefe: ferne Stadtsilhouette im Dunst, Gebäude mit Klinker, Beton und Läden im Erdgeschoss, vorn Gehweg, Straße, Kai oder Feldweg mit Laternen und Bäumen.' },
+    { type: 'besser', text: 'Hafen, Werk, Zentralbank, Börsengang, Ladenzeile, Tankstelle, Ölfeld, Windpark, Demonstrationen und Wetterszenen sind neu gezeichnet – mit Abendlicht, erleuchteten Fenstern, Menschenmengen in Reihen und Fahnen mit Falten.' },
+    { type: 'fix', text: 'Motive stehen nur noch in passender Umgebung (die Zentralbank nicht mehr im Hafen), Spiegelungen zeigen keine Schrift mehr, und die Trendlinie im Münzbild sitzt auf einer Anzeigetafel statt im Himmel.' },
+  ] },
   { version: '0.148.1', date: '2026-12-12', title: 'Käfer-Knopf ohne Fehlalarm', items: [
     { type: 'fix', text: 'Der Käfer-Knopf zeigt keinen roten Punkt mehr für harmlose Browser-Meldungen beim Neuzeichnen der Seite.' },
   ] },
