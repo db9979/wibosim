@@ -62,6 +62,21 @@ export function scene(o) {
   // die Höhe der Oberfläche dort (Straße, Insel, Kai, Wasser …). checkFeet vergleicht beides in Bildpixeln.
   c.feet = [];
   c.foot = (name, X, Y, Z) => { if (c.mirror == null) c.feet.push([name, X, Y, Z]); };
+  // Schiffsprüfung: Schiffe und Boote melden ihren Grundriss auf der Wasserlinie; c.water(X, Z) sagt, ob dort Wasser
+  // ist (setzt die Kulisse bzw. das Motiv mit Wasserfläche). checkShips meldet jeden Grundriss, der Land berührt.
+  c.ships = [];
+  c.ship = (name, x0, x1, z0, z1) => { if (c.mirror == null) c.ships.push([name, Math.min(x0, x1), Math.max(x0, x1), z0, z1]); };
+  c.water = () => false;
+  c.checkShips = () => {
+    const bad = [];
+    for (const [name, x0, x1, z0, z1] of c.ships) {
+      const pts = [];
+      for (let i = 0; i <= 4; i++) for (const z of [z0, (z0 + z1) / 2, z1]) pts.push([x0 + ((x1 - x0) * i) / 4, z]);
+      const dry = pts.filter(([X, Z]) => !c.water(X, Z));
+      if (dry.length) bad.push({ name, x0: Math.round(x0), x1: Math.round(x1), z0: Math.round(z0), z1: Math.round(z1), dry: dry.length });
+    }
+    return { n: c.ships.length, bad };
+  };
   // Größenprüfung: Dinge mit bekannter wirklicher Größe (Mensch, Tür, Einkaufswagen, Auto …) melden Fuß und Oberkante;
   // die Prüfung rechnet die gezeichnete Höhe über die Projektion in Meter zurück und vergleicht sie mit Menschen
   c.dims = [];

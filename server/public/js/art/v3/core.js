@@ -172,10 +172,92 @@ export function streetTree(c, X, Z, r, hm = 7, lod = 0) {
   if (c.tod === 'dusk' || c.tod === 'dawn') leaf = mix(leaf, '#a07040', 0.25);
   let s = c.shadowOn(contact(c, X, Y, Z, 1.6, 1.2, 0.3) + (c.shA ? E(...c.p(X + c.shadowV[0] * hm * 0.62, Y, Z + c.shadowV[1] * hm * 0.62), c.sx(hm * 0.32, Z), Math.max(2, c.sx(hm * 0.32, Z) * 0.25), c.shCol) : ''));
   const o = { leaf, lit: c.side, r, rim: c.T.sunCol ? lighten(c.T.sunCol, 0.3) : null, shadow: false, trunk: c.air('#5a4636', Z, 0.8) };
-  if (T.snow) { o.light = '#f4f7fb'; o.dark = c.air('#5a6a60', Z, 0.9); }
+  const L = lod || (c.lite || h < 70 ? 2 : 3);
+  // Winter: Laubbäume kahl mit Schnee auf den Ästen, auf dem Land auch Nadelbäume mit Schnee auf den Etagen
+  if (T.snow) return s + (c.conifers && r.chance(0.45) ? conifer(c, x, y, h, r, Z) : winterTree(c, x, y, h, r, Z, L));
   // Detailstufe nach Bildgröße: kleine (ferne) Bäume und Kübelpflanzen mit glatten Ballen (spart viel Text)
-  s += tree({ ...c, L: lod || (c.lite || h < 70 ? 2 : 3) }, x, y, h, o);
+  s += tree({ ...c, L }, x, y, h, o);
   return s;
+}
+
+/** Schneefarbe je Seite: Lichtseite hell, Schattenseite bläulich */
+const snowCol = (c, Z, lit) => c.air(lit ? '#f6f9fc' : '#c4d0de', Z, 0.9);
+
+/**
+ * Kahler Laubbaum im Winter: Stamm, Äste in Gabelungen (deterministisch), Schnee liegt als schmale Auflage oben auf
+ * den flachen Ästen und in den Astgabeln, an den Rändern unterbrochen; Lichtseite hell, Schattenseite bläulich.
+ */
+export function winterTree(c, x, y, h, r, Z, L = 2) {
+  const lx = c.side ?? -1, trunk = c.air('#4e4036', Z, 0.8);
+  const segs = [];   // [x0, y0, x1, y1, Breite]
+  const grow = (x0, y0, ang, len, w, d) => {
+    const x1 = x0 + Math.cos(ang) * len, y1 = y0 - Math.sin(ang) * len;
+    segs.push([x0, y0, x1, y1, w]);
+    if (d <= 0 || len < 2.5) return;
+    const k = d >= 3 ? 3 : 2;
+    for (let i = 0; i < k; i++) {
+      const spread = k === 3 ? (i - 1) * 0.62 : (i ? 0.48 : -0.48);
+      grow(x1, y1, ang + spread + r.range(-0.18, 0.18), len * r.range(0.62, 0.78), w * 0.62, d - 1);
+    }
+  };
+  const tw = Math.max(1, h * 0.034), fork = y - h * 0.42;
+  segs.push([x, y, x, fork, tw]);
+  const depth = L >= 3 && h > 160 ? 5 : h < 40 ? 3 : 4;
+  grow(x, fork, Math.PI / 2 + r.range(-0.25, -0.05), h * 0.24, tw * 0.75, depth);
+  grow(x, fork + h * 0.04, Math.PI / 2 + r.range(0.3, 0.55), h * 0.2, tw * 0.6, depth - 1);
+  grow(x, fork + h * 0.07, Math.PI / 2 - r.range(0.45, 0.7), h * 0.19, tw * 0.58, depth - 1);
+  // Äste nach Stärke gebündelt (wenige Pfade)
+  const byW = new Map();
+  for (const [x0, y0, x1, y1, w] of segs) { const k = Math.max(0.5, Math.round(w * 2) / 2); byW.set(k, (byW.get(k) ?? '') + `M${n(x0)} ${n(y0)}L${n(x1)} ${n(y1)}`); }
+  let s = '';
+  for (const [w, d] of byW) s += Ln(d, trunk, w, ' stroke-linecap="round"');
+  // Schnee: oben auf flachen Ästen (nicht auf steilen), unterbrochen, Lichtseite hell
+  let hi = '', lo = '', fk = '';
+  for (const [x0, y0, x1, y1, w] of segs) {
+    const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy);
+    if (len < 3 || Math.abs(dy) > len * 0.82) continue;   // steile Äste halten keinen Schnee
+    const a = r.range(0.05, 0.25), b = r.range(0.7, 0.95), off = w * 0.55 + 0.4;
+    const seg = `M${n(x0 + dx * a)} ${n(y0 + dy * a - off)}L${n(x0 + dx * b)} ${n(y0 + dy * b - off)}`;
+    // Lichtseite: Äste, die zur Sonne zeigen, bekommen den hellen Schnee
+    if (dx * lx >= 0) hi += seg; else lo += seg;
+    if (w > 1.2 && r.chance(0.5)) fk += `M${n(x0 - w)} ${n(y0 - w * 0.2)}q${n(w)} ${n(-w * 1.3)} ${n(w * 2)} 0z`;
+  }
+  const sw = Math.max(0.8, tw * 0.32);
+  if (lo) s += Ln(lo, snowCol(c, Z, false), sw, ' stroke-linecap="round"');
+  if (hi) s += Ln(hi, snowCol(c, Z, true), sw, ' stroke-linecap="round"');
+  if (fk) s += P(fk, snowCol(c, Z, true), O(0.9));
+  return s;
+}
+
+/**
+ * Nadelbaum mit Schnee: Etagen von unten nach oben schmaler, auf jeder Etage liegt Schnee entlang der oberen Kanten
+ * mit unregelmäßigem Saum; Lichtseite hell, Schattenseite bläulich.
+ */
+export function conifer(c, x, y, h, r, Z) {
+  const lx = c.side ?? -1, green = c.air('#2f4a3c', Z, 0.85), dark = c.air('#22382e', Z, 0.85), trunk = c.air('#4e4036', Z, 0.8);
+  const k = h < 40 ? 4 : 5, w0 = h * 0.3;
+  let s = P(`M${n(x - h * 0.025)} ${n(y)}h${n(h * 0.05)}V${n(y - h * 0.2)}h${n(-h * 0.05)}z`, trunk);
+  let body = '', shade = '', snowL = '', snowD = '';
+  for (let i = 0; i < k; i++) {
+    const t = i / k, yb = y - h * (0.12 + t * 0.78), yt = yb - h * 0.34, w = w0 * (1 - t * 0.72);
+    const L0 = [x - w, yb], R0 = [x + w, yb], T0 = [x, yt];
+    body += `M${n(T0[0])} ${n(T0[1])}L${n(R0[0])} ${n(R0[1])}Q${n(x)} ${n(yb - h * 0.04)} ${n(L0[0])} ${n(L0[1])}z`;
+    // Schattenseite der Etage
+    shade += lx > 0 ? `M${n(T0[0])} ${n(T0[1])}L${n(L0[0])} ${n(L0[1])}Q${n(x - w * 0.5)} ${n(yb - h * 0.03)} ${n(x)} ${n(yb - h * 0.035)}z` : `M${n(T0[0])} ${n(T0[1])}L${n(R0[0])} ${n(R0[1])}Q${n(x + w * 0.5)} ${n(yb - h * 0.03)} ${n(x)} ${n(yb - h * 0.035)}z`;
+    // Schnee: Band entlang der beiden oberen Kanten, der Saum unten gezackt
+    for (const sd of [-1, 1]) {
+      const e = [x + sd * w * 0.92, yb - h * 0.012], th = h * 0.045;
+      let d = `M${n(T0[0])} ${n(T0[1] + 0.3)}L${n(e[0])} ${n(e[1])}`;
+      const m = 4;
+      for (let j = m; j >= 0; j--) {
+        const u = j / m, px = T0[0] + (e[0] - T0[0]) * u, py = T0[1] + (e[1] - T0[1]) * u;
+        d += `L${n(px - sd * th * 0.3)} ${n(py + th * (j % 2 ? r.range(0.9, 1.5) : r.range(0.3, 0.7)))}`;
+      }
+      d += 'z';
+      if (sd === lx) snowL += d; else snowD += d;
+    }
+  }
+  return s + P(body, green) + P(shade, dark, O(0.7)) + P(snowD, snowCol(c, Z, false)) + P(snowL, snowCol(c, Z, true));
 }
 
 /** Laterne: Mast auf dem Boden, Ausleger, Leuchte; nachts und in der Dämmerung mit Lichtkegel und Lichtfleck am Boden */

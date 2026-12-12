@@ -53,6 +53,8 @@ export function build(c, p, r, pl) {
   const bg = p.bg, T = c.T, snow = T.snow;
   const items = [];
   const add = (z, f) => items.push({ z, f });
+  // Nadelbäume unter den Bäumen (im Winter mit Schnee auf den Etagen) in Wald-, Berg- und Hügelland
+  c.conifers = bg === 'seewald' || bg === 'berge' || bg === 'huegel' || bg === 'moor';
   // ------------------------------------------------ Ferne: Bergketten, Hügel, Wald, See
   const fr = r.fork('fern');
   const grass = snow ? '#e8edf2' : bg === 'duenen' ? '#d8c08a' : bg === 'moor' ? '#7a7a4e' : bg === 'steinbruch' ? '#9a9478' : '#6f9a4e';

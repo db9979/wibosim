@@ -214,6 +214,7 @@ export function renderV3(p, o = {}) {
   if (o.feet) o.feet.push(c.feetReport);
   if (o.dims) o.dims.push(c.checkDims());
   if (o.sizes) o.sizes.push(c.checkSizes());
+  if (o.ships) o.ships.push(c.checkShips());
   return svg;
 }
 

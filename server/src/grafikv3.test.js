@@ -139,6 +139,50 @@ test('Stufe 3: 3D-Hauptmotive – Bodenkontakt aller neuen Motive (Bauten, Anlag
   assert.deepEqual(s.invalid.slice(0, 10), [], 'ungültiges SVG oder doppelte Kennung');
 });
 
+// Schiffe nur über Wasser: alle Kulissen × alle Ausschnitte (mit wechselnden Tageszeiten und Seeds) und alle 3D-Motive
+// auf allen ihren Kulissen × allen Ausschnitten; jeder gemeldete Schiffsgrundriss muss ganz auf Wasser liegen
+test('Stufe 3: Schiffe und Boote liegen nur auf Wasser (Kulissen und 3D-Motive × alle Ausschnitte)', () => {
+  const FR = ['wide', 'close', 'low', 'high'], TD = ['day', 'snow', 'night', 'rain', 'dusk', 'fog'];
+  let plans = 0, ships = 0;
+  const bad = [];
+  const check = (p, what) => {
+    plans++;
+    const out = [];
+    renderV3(p, { detail: 'big', ships: out, label: false });
+    ships += out[0].n;
+    for (const b of out[0].bad) bad.push(`${what}: ${b.name} x ${b.x0}…${b.x1} z ${b.z0}…${b.z1} (${b.dry} Punkte auf Land)`);
+  };
+  V3_BGS.forEach((bg, i) => FR.forEach((framing, j) => { for (let s = 0; s < 2; s++) {
+    const tod = TD[(i + j + s) % TD.length];
+    for (let v = 0; v < 30; v++) {
+      const p = planScene({ seed: `sh-${bg}-${framing}-${s}-${v}`, category: CATEGORIES[(i * 3 + j + s + v) % CATEGORIES.length], tod, framing, bg, w: 320, h: 180 });
+      if (v3Supports(p) && p.bg === bg) { check(p, `${bg}/${p.cat}:${p.motif}/${tod}/${framing}`); break; }
+    }
+  } }));
+  Object.keys(V3M).forEach((ref, i) => {
+    const [cat, k] = ref.split(':'), m = MOTIFS[cat]?.find((x) => x.k === k);
+    if (!m || V3M[ref].room) return;
+    const bgs = m.only ?? V3_BGS;
+    FR.forEach((framing, j) => { for (let v = 0; v < bgs.length; v++) {
+      const q = planScene({ seed: `shm-${ref}-${framing}-${v}`, category: cat, motif: k, tod: TD[(i + j + v) % TD.length], framing, bg: bgs[(i + j + v) % bgs.length], w: 320, h: 180 });
+      if (q.cat === cat && q.motif === k && v3Supports(q)) check(q, `${ref}/${q.bg}/${q.tod}/${framing}`);
+    } });
+  });
+  assert.ok(plans > 400, `zu wenige Pläne: ${plans}`);
+  assert.ok(ships > 150, `zu wenige Schiffe geprüft: ${ships}`);
+  assert.deepEqual(bad.slice(0, 10), [], `${bad.length} Schiffe auf Land`);
+});
+
+test('Stufe 3: Selbsttest – die Schiffsprüfung erkennt ein Schiff auf Land', () => {
+  const c = kitScene({ W: 1280, H: 720, L: 3, seed: 'schiff', hz: 300, f: 860, camY: 4, sun: [0.5, 0.7, -0.4], haze: '#ccd', hazeZ: 500 });
+  c.water = (X, Z) => Z >= 40;
+  c.ship('Frachter', -20, 20, 50, 70);
+  c.ship('Boot', 5, 9, 30, 31.5);
+  const r = c.checkShips();
+  assert.equal(r.n, 2);
+  assert.deepEqual(r.bad.map((b) => b.name), ['Boot']);
+});
+
 test('Stufe 3: Größenprüfung – nichts ist relativ zu den Menschen im Bild übergroß (Mensch 1,75 m, Einkaufswagen 1 m, Tür 2,1 m, Auto 1,5 m)', () => {
   const s = sweep3();
   assert.ok(s.sizes > s.plans * 3, `zu wenige Größenmeldungen: ${s.sizes}`);

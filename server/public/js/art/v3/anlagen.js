@@ -39,6 +39,31 @@ function boxStack(c, x0, x1, Y, z0, z1, k, r) {
   }
   return s;
 }
+/** Containerstapel längs zur Kamera (Stirnseite vorn): Türflügel mit senkrechten Verschlussstangen, Sicken an der Seite */
+function endStack(c, x0, Y, z0, k, r) {
+  let s = '';
+  for (let j = 0; j < k; j++) {
+    const col = r.pick(BOX), y0 = Y + j * 2.6, y1 = y0 + 2.55;
+    s += solid(c, x0, x0 + 2.44, y0, y1, z0, z0 + 12.2, col, { snow: j === k - 1, face: (nm, F, w, h, nv, Z) => {
+      const dk = darken(col, 0.38);
+      if (nm === 'front') {
+        // zwei Türflügel, Mittelfuge, je zwei Verschlussstangen mit Griffen, Rahmen
+        let d = '', g = '';
+        const m0 = F.pt(w / 2, 0.08), m1 = F.pt(w / 2, h - 0.08);
+        d += `M${n(m0[0])} ${n(m0[1])}L${n(m1[0])} ${n(m1[1])}`;
+        for (const a of [w * 0.16, w * 0.36, w * 0.64, w * 0.84]) { const p0 = F.pt(a, 0.1), p1 = F.pt(a, h - 0.1); d += `M${n(p0[0])} ${n(p0[1])}L${n(p1[0])} ${n(p1[1])}`; g += F.q(a - 0.03, h * 0.42, a + 0.1, h * 0.47); }
+        return P(F.q(0, 0, w, 0.1) + F.q(0, h - 0.1, w, h) + F.q(0, 0, 0.08, h) + F.q(w - 0.08, 0, w, h), dk) + Ln(d, dk, Math.max(0.5, c.sx(0.045, Z)), O(0.85)) + P(g, dk);
+      }
+      if (nm === 'left' || nm === 'right') {
+        let d = '';
+        for (let a = 0.3; a < w - 0.2; a += 0.55) { const p0 = F.pt(a, 0.12), p1 = F.pt(a, h - 0.12); d += `M${n(p0[0])} ${n(p0[1])}L${n(p1[0])} ${n(p1[1])}`; }
+        return Ln(d, dk, Math.max(0.4, c.sx(0.05, Z)), O(0.45));
+      }
+      return '';
+    } });
+  }
+  return s;
+}
 /** Lagerfläche mit Containerstapeln: Reihen längs x, zwischen ihnen Fahrgassen */
 function yard(c, x0, x1, z0, z1, Y, r, items, o = {}) {
   for (let z = z0; z < z1 - 2; z += 9) {
@@ -122,6 +147,7 @@ function freighter(c, x0, x1, z0, z1, r, aft = -1) {
   const xs0 = aft < 0 ? x0 + 3 : x1 - 19, xs1 = xs0 + 16;
   return () => {
     c.foot('Schiff', (x0 + x1) / 2, 0, z0);
+    c.ship('Frachter', x0 - (aft < 0 ? 0 : 9), x1 + (aft < 0 ? 9 : 0), z0, z1);
     let s = solid(c, x0, x1, 0, Hf, z0, z1, hull, { top: '#6a5c4c', snow: false, face: (nm, F, w, h) => (nm === 'front' ? P(F.q(0, 0, w, 1.8), c.air('#8a2f2a', z0, 0.9)) + P(F.q(0, h - 0.5, w, h - 0.25), '#e8e4dc', O(0.7)) : '') });
     // Bug: schräg ausgestellter Steven am vorderen Ende
     const bx = aft < 0 ? x1 : x0, bd = aft < 0 ? 1 : -1;
@@ -145,13 +171,21 @@ function freighter(c, x0, x1, z0, z1, r, aft = -1) {
   };
 }
 
+/** Hafenbecken für den Frachter freihalten: Piers und Ufer der Kulisse beginnen erst jenseits des Schiffs */
+const basin = (c, p, pl) => { pl.basin = 92; };
+
 /** Kai mit Containerbrücke vor dem Frachter (Hafen, Werft, Kanal, Bucht, Küste) */
 function harborItems(c, p, pl, r, sc, o = {}) {
   const st = c.wst, Y = pl.Y, X = pl.X, Z0 = pl.Z, G = 20, items = [];
   const zq = st?.zq ?? Z0 + 26;
   const sz0 = zq + 3, sz1 = sz0 + 30;
   const aft = r.sign();
-  const sx0 = X - r.range(55, 80), sx1 = X + r.range(55, 80);
+  // Schiff ganz auf dem Wasser: Länge innerhalb des Hafenbeckens (pl.basin), Abstand zu Piers und Ufern
+  let sx0 = X - r.range(55, 80), sx1 = X + r.range(55, 80);
+  for (const q of st?.piers ?? []) if (q.z1 > sz0 && q.z0 < sz1 + 2) {
+    if (q.x0 > X) sx1 = Math.min(sx1, q.x0 - 12);
+    if (q.x1 < X) sx0 = Math.max(sx0, q.x1 + 12);
+  }
   const ship = freighter(c, sx0, sx1, sz0, sz1, r.fork('schiff'), aft);
   items.push({ z: sz0, f: ship });
   if (st?.refl) st.refl.push({ z: sz0, f: ship });
@@ -174,11 +208,12 @@ function harborItems(c, p, pl, r, sc, o = {}) {
   items.push({ z: tz, f: () => truck(c, X + tr.range(-3, 3), tz, tr.sign(), tr.pick(['#c0392b', '#2f5d8a', '#e8e4dc', '#3f7a52']), tr) });
   const yr = r.fork('lager'), sd = X > 0 ? -1 : 1;
   yard(c, X + sd * (pl.hw + 6) - (sd < 0 ? 40 : 0), X + sd * (pl.hw + 6) + (sd > 0 ? 40 : 0), Z0 + 2, Z0 + G - 1, Y, yr, items, { max: 3, gap: 0.3 });
-  // Vordergrund: Containerstapel am Bildrand (Lagerfläche reicht bis vor die Kamera)
-  const fr = r.fork('vorn'), zN = Math.max(8, (c.f * (c.camY - Y)) / (c.H - c.hz - 60));
+  // Vordergrund: Containerstapel am Bildrand, mit der Stirnseite zur Kamera (Türen mit Verschlussstangen), bündig
+  // gestapelt auf dem Kai, Kontakt- und Schlagschatten auf dem Boden
+  const fr = r.fork('vorn'), zN = Math.max(9, (c.f * (c.camY - Y)) / (c.H - c.hz - 60));
   for (let i = 0; i < 2; i++) {
-    const Z = zN + i * 6, xe = ((sd < 0 ? 0.9 : 0.1) * c.W - c.cx) * Z / c.f, x0 = sd < 0 ? xe - 4 : xe - 8.2, k = fr.int(1, 3), rr = fr.fork(`v${i}`);
-    items.push({ z: Z, f: () => { c.foot('Container', x0 + 6, Y, Z); shadowBox(c, x0, x0 + 12.2, Z, Z + 2.5, k * 2.6, Y, 0.3); return boxStack(c, x0, x0 + 12.2, Y, Z, Z + 2.5, k, rr); } });
+    const Z = zN + i * 3.2, xe = ((sd < 0 ? 0.93 : 0.07) * c.W - c.cx) * Z / c.f, x0 = xe + (sd < 0 ? -2.44 - i * 3.0 : i * 3.0), k = i === 0 ? fr.int(2, 3) : 1, rr = fr.fork(`v${i}`);
+    items.push({ z: Z, f: () => { c.foot('Container', x0 + 1.22, Y, Z); shadowBox(c, x0, x0 + 2.44, Z, Z + 12.2, k * 2.6, Y, 0.3); return endStack(c, x0, Y, Z, k, rr); } });
   }
   const wr = r.fork('arbeiter');
   for (let i = 0; i < 3; i++) {
@@ -574,13 +609,19 @@ function damItems(c, p, pl, r) {
         // Fels an der Kante zum Tal
         s += P(dq([c.p(pts[0][0], 0, zf), c.p(pts[1][0], pts[1][1], zf), c.p(pts[2][0], pts[2][1] * 0.6, zf), c.p(pts[2][0], 0, zf)]), c.air(c.shade(T.snow ? '#d8dee4' : '#8a8478', [sd * -0.5, 0.3, -1]), zf, 0.9));
         // Nadelbäume auf der Flanke
-        let tr = '';
+        let tr = '', sn = '';
         for (let i = 0; i < 26; i++) {
           const t = fr.range(0.1, 0.95), x = xe + sd * t * span, ytop = (Hd + 26) * hk * Math.min(1, t * 8) * 0.85, y = fr.range(ytop * 0.3, ytop * 0.92);
           const q = c.p(x, y, zf - 0.2), h = c.sx(fr.range(8, 14), zf), w = h * 0.32;
           tr += `M${n(q[0])} ${n(q[1] - h)}L${n(q[0] + w)} ${n(q[1])}H${n(q[0] - w)}z`;
+          // im Winter Schnee auf zwei Etagen (Kappe und Mittelstufe), Saum unregelmäßig
+          if (T.snow) for (const [a, b] of [[0, 0.32], [0.45, 0.7]]) {
+            const ya = q[1] - h * (1 - a), yb = q[1] - h * (1 - b), wa = w * a, wb = w * b;
+            sn += `M${n(q[0] - wa)} ${n(ya)}L${n(q[0] + wa)} ${n(ya)}L${n(q[0] + wb)} ${n(yb)}L${n(q[0] + wb * 0.4)} ${n(yb - h * 0.05)}L${n(q[0])} ${n(yb + h * 0.02)}L${n(q[0] - wb * 0.5)} ${n(yb - h * 0.04)}L${n(q[0] - wb)} ${n(yb)}z`;
+          }
         }
-        s += P(tr, c.air(T.snow ? '#4a5a52' : '#2f4a34', zf, 0.9));
+        s += P(tr, c.air(T.snow ? '#3a4a42' : '#2f4a34', zf, 0.9));
+        if (sn) s += P(sn, c.air('#eef3f8', zf, 0.9));
         return s;
       })(zf, sd, pts, hk) });
     }
@@ -615,6 +656,7 @@ function floodItems(c, p, pl, r) {
   const muddy = T.snow ? '#7a8088' : '#6e5e46';
   const fz = (z) => ((c.W / 2 + 80) * z) / c.f;
   const zEnd = pl.Z + 70;
+  c.water = (X, Z) => Z >= 1.2 && Z <= zEnd;   // die ganze Straße steht unter Wasser
   // Streifen von fern nach nah; jeder verdeckt, was hinter seiner Vorderkante unter Wasser liegt
   const wr = r.fork('flut');
   for (let z = 1.2; z < zEnd; z *= 1.07) {
@@ -630,6 +672,7 @@ function floodItems(c, p, pl, r) {
   // Rettungsboot (Schlauchboot) mit zwei Helfern in Westen, Bugwelle
   const bX = pl.X, bZ = pl.Z, dir = r.sign();
   items.push({ z: bZ - 0.01, f: () => {
+    c.ship('Rettungsboot', bX - 2.3, bX + 2.3, bZ, bZ + 1.8);
     const br = r.fork('boot');
     let s = '';
     for (let i = 0; i < 2; i++) {
@@ -664,8 +707,8 @@ function floodItems(c, p, pl, r) {
 // ================================================================================================ Verzeichnis
 const LOWF = { wide: 0.3, close: 0.34, low: 0.2, high: 0.45 };
 export const OWN_M = {
-  'handel:kran': { own: true, fam: 'wasser', dims: { w: 22, h: 62, d: 22 }, frac: 0.9, fitK: 0.74, center: true, tf: { wide: 0.32, close: 0.36, low: 0.24, high: 0.42 }, zMax: 140, build: (c, p, pl, r, sc) => harborItems(c, p, pl, r, sc) },
-  'handel:hafen': { own: true, fam: 'wasser', dims: { w: 22, h: 62, d: 22 }, frac: 0.62, fitK: 0.8, tf: { wide: 0.3, close: 0.34, low: 0.22, high: 0.4 }, zMax: 160, build: (c, p, pl, r, sc) => harborItems(c, p, pl, r, sc, { second: true }) },
+  'handel:kran': { own: true, fam: 'wasser', dims: { w: 22, h: 62, d: 22 }, frac: 0.9, fitK: 0.74, center: true, tf: { wide: 0.32, close: 0.36, low: 0.24, high: 0.42 }, zMax: 140, pre: basin, build: (c, p, pl, r, sc) => harborItems(c, p, pl, r, sc) },
+  'handel:hafen': { own: true, fam: 'wasser', dims: { w: 22, h: 62, d: 22 }, frac: 0.62, fitK: 0.8, tf: { wide: 0.3, close: 0.34, low: 0.22, high: 0.4 }, zMax: 160, pre: basin, build: (c, p, pl, r, sc) => harborItems(c, p, pl, r, sc, { second: true }) },
   'handel:container': { dims: { w: 44, h: 18, d: 30 }, frac: 1.2, fit: false, tf: LOWF, build: yardItems },
   'verkehr:flughafen': { own: true, fam: 'land', dims: { w: 40, h: 12, d: 34 }, frac: 1.5, fit: false, tf: { wide: 0.42, close: 0.46, low: 0.3, high: 0.55 },
     pre(c, p, pl) { pl.noPath = true; pl.band = [0, pl.Z + 80]; }, build: airportItems },

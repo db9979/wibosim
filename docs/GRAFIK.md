@@ -182,7 +182,11 @@ Kontaktschatten); Spiegelungen nur auf Wasser und nassem Boden, senkrecht unter 
 Rauch, Fahnen und Windräder; Nebel liegt unten und staffelt die Tiefe in Schleiern; Wolken nie unter den Dächern; Kräne
 mit Gegengewicht und senkrecht hängender Last, Rohrbrücken auf Stützen, Leitungen mit Durchhang; Lampen hängen an
 Seilen, Transparente werden von zwei Menschen getragen, Fusionsringe gibt es nicht mehr (die Firmen sind mit einer
-Brücke verbunden); Leinwände und Tafeln verdecken keine Fenster.
+Brücke verbunden); Leinwände und Tafeln verdecken keine Fenster; Schiffe und Boote liegen nur auf Wasser (jedes meldet
+seinen Grundriss mit `c.ship`, die Kulisse bzw. das Motiv sagt mit `c.water(X, Z)`, wo Wasser ist; ein Motiv mit
+Frachter hält über `pl.basin` das Hafenbecken frei von Piers und Ufern); im Schnee sind Laubbäume kahl mit Schnee oben
+auf den flachen Ästen, Nadelbäume (Wald-, Berg-, Hügel- und Moorland) tragen Schnee auf den Etagen, Lichtseite hell,
+Schattenseite bläulich.
 
 **Innenräume.** Die Kamera steht im Raum (Bildanteil `frac` 1,68, damit die Rückwand in 6 bis 9 m liegt, unabhängig von
 der Brennweite) auf Augenhöhe einer stehenden Person (bei Aufsicht von der Galerie, 2,7 m). Leinwände haben echte Größen
@@ -221,7 +225,8 @@ das Titelbild auch auf dem Handy in der großen Detailstufe (`data-v3-big`).
 Schnee, Nebel) × 3 Seeds × beide Detailstufen (0 Verstöße bei rund 30 000 Fußpunkten), Selbsttest (ein schwebendes und
 ein versunkenes Ding werden erkannt, Spiegelbilder zählen nicht), Weiche, Bodenkontakt aller 3D-Motive (jedes Motiv
 in `V3M` × 3 Tageszeiten × wechselnde Ausschnitte × beide Detailstufen, 0 Verstöße, gültiges SVG ohne doppelte
-Kennungen und ohne Platzhalter „§“), Größenprüfung (nichts ist relativ zu den Menschen übergroß, mit Selbsttest: ein
+Kennungen und ohne Platzhalter „§“), Schiffsprüfung (alle Kulissen und alle 3D-Motive × alle Ausschnitte, jeder
+Schiffsgrundriss ganz auf Wasser, mit Selbsttest), Größenprüfung (nichts ist relativ zu den Menschen übergroß, mit Selbsttest: ein
 1,7 m hoher Einkaufswagen, eine 4 m hohe Tür, ein 0,9 m hohes Auto und ein 1 m hoher Wagen neben 3,5 m großen Menschen
 werden gemeldet), Determinismus, gültiges SVG, eindeutige Kennungen mit Präfix ohne Verweise ins Leere, Budgets,
 Merkdaten (Regenwinkel zum Wind, genau ein Blitz-Merkpunkt).

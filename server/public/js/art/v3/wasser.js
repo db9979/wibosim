@@ -18,6 +18,8 @@ export function prep(c, p, r) {
     for (const q of st.piers) if (X >= q.x0 && X <= q.x1 && Z >= q.z0 && Z <= q.z1) return q.y;
     return 0;
   };
+  // Wasser: hinter der Kaikante, außer auf Piers und Ufern
+  c.water = (X, Z) => Z >= st.zq && !st.piers.some((q) => X >= q.x0 && X <= q.x1 && Z >= q.z0 && Z <= q.z1);
   return { standY: QY, zMax: 70 };
 }
 
@@ -73,7 +75,7 @@ export function build(c, p, r, pl) {
   const sr = r.fork('seiten');
   const side = pl.x < c.W / 2 ? 1 : -1;   // Seite gegenüber dem Motiv
   if (bg === 'hafen' || bg === 'werft') {
-    const xs = side * Math.max(34, Math.abs(pl.X) + pl.hw + 22);
+    const xs = side * Math.max(34, Math.abs(pl.X) + pl.hw + 22, pl.basin ? side * pl.X + pl.basin : 0);
     st.piers.push({ x0: side > 0 ? xs : -1e4, x1: side > 0 ? 1e4 : xs, z0: zq, z1: 900, y: QY });
     // Pierfläche
     far += P(dq([c.p(xs, QY, zq), c.p(side * 3000, QY, zq), c.p(side * 3000, QY, 900), c.p(xs, QY, 900)]), c.air(c.shade(T.snow ? '#e6ebf0' : '#6a6c70', [0, 1, 0]), 300));
@@ -89,7 +91,8 @@ export function build(c, p, r, pl) {
   } else if (bg === 'kanal') {
     // Speicherhäuser entlang beider Ufer (Kanal 34 m breit)
     for (const sd of [-1, 1]) {
-      const x = sd * Math.max(18, sd < 0 ? -(pl.X - pl.hw - 4) : pl.X + pl.hw + 4);
+      // Ufer; ein 3D-Motiv mit Frachter (pl.basin) weitet den Kanal zum Hafenbecken
+      const x = sd * Math.max(18, sd < 0 ? -(pl.X - pl.hw - 4) : pl.X + pl.hw + 4, pl.basin ? sd * pl.X + pl.basin + 4 : 0);
       st.piers.push({ x0: sd > 0 ? x - 4 : -1e4, x1: sd > 0 ? 1e4 : x + 4, z0: zq, z1: 900, y: QY });
       far += P(dq([c.p(x - sd * 4, QY, zq), c.p(sd * 3000, QY, zq), c.p(sd * 3000, QY, 400), c.p(x - sd * 4, QY, 400)]), c.air(c.shade(T.snow ? '#e6ebf0' : '#7a746a', [0, 1, 0]), 120));
       let z = zq + 2, i = 0;
@@ -271,6 +274,7 @@ function stack(c, x, z, r) {
 /** Frachter längs zum Pier: Rumpf mit Wasserlinie auf Y = 0, Container an Deck, Aufbau achtern */
 function freighter(c, x0, x1, z0, z1, r, side) {
   c.foot('Schiff', (x0 + x1) / 2, 0, z0);
+  c.ship('Frachter', x0, x1, z0, z1);
   const hull = c.shade('#2f3a4a', [0, 0, -1]);
   let s = c.box(x0, x1, 0, 9, z0, z1, (nm, F, w, h, nv) => P(F.q(0, 0, w, h), c.air(c.shade(nm === 'top' ? '#6a5a4a' : '#2f3a4a', nv), z0, 0.9)) + (nm !== 'top' ? P(F.q(0, 0, w, 1.6), c.air('#8a2f2a', z0, 0.9)) : ''));
   // Container an Deck in Reihen
@@ -291,6 +295,7 @@ function freighter(c, x0, x1, z0, z1, r, side) {
 /** Segelboot auf dem Wasser, Mast senkrecht, Segel im Wind */
 function sailboat(c, X, Z, r) {
   c.foot('Boot', X, 0, Z);
+  c.ship('Segelboot', X - 4, X + 4, Z, Z + 1.5);
   const a = c.p(X - 4, 0, Z), b = c.p(X + 4, 0, Z), d = c.p(X + 3.3, 1.2, Z), e = c.p(X - 3.6, 1.2, Z), m = c.p(X, 12, Z), mb = c.p(X, 1.2, Z);
   const dir = c.wind >= 0 ? 1 : -1, sail = c.p(X + dir * 4.2, 1.8, Z);
   let s = P(dq([e, d, b, a]), c.air('#f2efe8', Z, 0.9)) + Ln(`M${n(mb[0])} ${n(mb[1])}L${n(m[0])} ${n(m[1])}`, c.air('#3a3a40', Z, 0.9), Math.max(0.6, c.sx(0.15, Z)));
@@ -300,6 +305,7 @@ function sailboat(c, X, Z, r) {
 /** Lastkahn auf dem Fluss */
 function barge(c, X, Z, r) {
   c.foot('Kahn', X, 0, Z);
+  c.ship('Lastkahn', X - 20, X + 20, Z, Z + 9);
   return c.box(X - 20, X + 20, 0, 2.6, Z, Z + 9, (nm, F, w, h, nv) => P(F.q(0, 0, w, h), c.air(c.shade(nm === 'top' ? '#5a4a3a' : '#3a3e46', nv), Z, 0.9)))
     + c.box(X + 12, X + 18, 2.6, 6.5, Z + 1, Z + 8, (nm, F, w, h, nv) => P(F.q(0, 0, w, h), c.air(c.shade('#e8e4dc', nv), Z, 0.9)));
 }
