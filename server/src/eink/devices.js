@@ -46,7 +46,7 @@ import { visiblePages } from './livepages.js';
 import { awardDue, awardShown, AWARD_PAGE } from './morepages.js';
 import { riskAlarms } from './eventpages.js';
 import { BATT_STEP_MIN, BATT_DAYS, recordBattery, noteUse, akkuView } from './akku.js';
-import { markShown, noteState } from './notes.js';
+import { markShown, noteState, urgentUnshown } from './notes.js';
 import { subCount, subModel, subSvg, subsOn, SUB_PAGES, SUB_BATCH_MAX, SUB_FW } from './subpages.js';
 import { VERSION_RE } from './firmware.js';
 import { renderAll, encode, unpack2 } from './render.js';
@@ -697,7 +697,7 @@ export class Devices {
     this.sent = new Map();
     /** ab 1.6.0: zuletzt gesendete Ebene je Gerät und Seite (Differenzbilder, codec.js) */
     this.bases = new BaseStore();
-    this.stats = { pairStarts: 0, paired: 0, pairFails: 0, frames: 0, notModified: 0, softNotModified: 0, nightFrames: 0, prefetches: 0, prerenders: 0, errors: 0, renders: 0, renderMs: 0, setupScreens: 0, ota: 0, reports: 0, notesDone: 0, keyCals: 0,
+    this.stats = { noteFrames: 0, pairStarts: 0, paired: 0, pairFails: 0, frames: 0, notModified: 0, softNotModified: 0, nightFrames: 0, prefetches: 0, prerenders: 0, errors: 0, renders: 0, renderMs: 0, setupScreens: 0, ota: 0, reports: 0, notesDone: 0, keyCals: 0,
       // ab 1.3.2: Sammelabrufe und ihre Seiten (davon unverändert), wiederverwendete kodierte Bilder, Abrufe mit Netzteil-Takt
       batches: 0, batchParts: 0, batchUnchanged: 0, encodeHits: 0, chargeFrames: 0, rleFrames: 0, deltaFrames: 0, rawBytes: 0, wireBytes: 0, stretched: 0,
       // ab 1.4.0: Unterseiten, Sprünge (Ereignis, Tageszeit-Profil), zurückgehaltene Updates, WLAN-Aufträge
@@ -1509,6 +1509,8 @@ export class Devices {
       night, nightKey: nightKey(night),
       // ab 1.4.0: Unterseiten je Seite, Lieblingsseite (Schnellwahl), Tageszeit-Profile, Ereignis-Sprung
       subs: subsOn(p), fav: typeof e.fav === 'string' && PAGE_IDS.includes(e.fav) ? e.fav : 'auto', prof: profOf(e), ev: e.ev !== false,
+      // eilige Meldungen einmal als eigene Seite (Seite „Benachrichtigungen“ statt der nächsten Seite, auch wenn ausgeschaltet)
+      noteAuto: e.noteAuto !== false,
     };
   }
   /** Nachtruhe aus der Eingabe: 'aus' | '22-7' | '23-6' | {from, to} (ganze Stunden 0–23, verschieden) → {from, to} oder false */
@@ -1522,7 +1524,7 @@ export class Devices {
     }
     throw new Error('Unbekannte Nachtruhe');
   }
-  setPrefs(p, { pages, mode, home, night, subs, fav, prof, ev } = {}) {
+  setPrefs(p, { pages, mode, home, night, subs, fav, prof, ev, noteAuto } = {}) {
     const cur = this.prefs(p);
     if (subs !== undefined) {
       if (!subs || typeof subs !== 'object' || Array.isArray(subs)) throw new Error('Unterseiten: je Seite an oder aus');
@@ -1550,6 +1552,10 @@ export class Devices {
     if (ev !== undefined) {
       if (typeof ev !== 'boolean') throw new Error('Ereignis-Sprung: an oder aus');
       p.eink = { ...(p.eink ?? {}), ev };
+    }
+    if (noteAuto !== undefined) {
+      if (typeof noteAuto !== 'boolean') throw new Error('Eilige Meldungen als eigene Seite: an oder aus');
+      p.eink = { ...(p.eink ?? {}), noteAuto };
     }
     const list = Array.isArray(pages) ? [...new Set(pages.map(String))].filter((x) => PAGE_IDS.includes(x)) : cur.pages;
     if (!list.length) throw new Error('Mindestens eine Seite muss eingeschaltet bleiben');
@@ -1698,7 +1704,15 @@ export class Devices {
     }
     // Urkunde (Stufenaufstieg, Saisonende; morepages.js): einmal beim nächsten angezeigten Abruf statt der Seite
     const award = !nightImg && !prefetch ? awardDue(this.g, p, now) : null;
-    const id = nightImg ? NIGHT_PAGE : award ? AWARD_PAGE : pages[i];
+    // Eilige Meldung (Margin, Kursalarm, Order …), die das Gerät noch nie gezeigt hat: Seite „Benachrichtigungen“ einmal beim
+    // nächsten angezeigten Abruf statt der Seite – auch wenn der Spieler sie nicht eingeschaltet hat (Einstellung noteAuto).
+    // Seitenzahl und Seitenliste bleiben, wie sie sind (X-Page/X-Pages, Zwischenspeicher im Gerät); kein schnellerer Takt,
+    // nicht in der Nachtruhe, nicht beim Vorausholen, nicht zugleich mit Urkunde oder Ereignis-Sprung. Ist die Seite
+    // eingeschaltet, erscheint sie wie gewohnt in der Reihe (und der Ereignis-Sprung führt dorthin).
+    const noteIds = !nw.on && !prefetch && !award && !jump && pr.noteAuto && !pr.pages.includes(NOTE_PAGE) ? urgentUnshown(p, now) : [];
+    const noteDue = noteIds.length > 0;
+    const alt = !!award || noteDue;
+    const id = nightImg ? NIGHT_PAGE : award ? AWARD_PAGE : noteDue ? NOTE_PAGE : pages[i];
     // feste Takte („Alle 15 Minuten“, „Stündlich“): jeder Abruf zeichnet neu, mit der Uhrzeit des Abrufs – sonst sähe das
     // Bild bei ruhigem Markt (Wochenende) wie eingefroren aus. „Nach Börsenzeit“ und „Akku schonen“ sparen weiter (304).
     const fixed = FIXED_MODES.includes(pr.mode) && !nightImg;
@@ -1712,21 +1726,23 @@ export class Devices {
       act: actCapable(d, cap) && !nightImg, gray: fmt === 'planes' || fmt === 'gray2' };
     // ab 1.6.0: Tastenschilder am Rand neben den Knöpfen (keylabels.js) – auf Seiten mit Aktionen und, nach einem Druck aufs
     // Gerät, die normale Belegung („auch nach dem Aufwecken“; das nächste planmäßige Bild kommt wieder ohne)
-    const keys = this.#keyLabels(d, p, id, { rot, wake, prefetch, off: nightImg || award, act: look.act, now });
+    const keys = this.#keyLabels(d, p, id, { rot, wake, prefetch, off: nightImg || alt, act: look.act, now });
     let img = this.#image(p, id, { index: i + 1, count: nightImg ? 0 : n, ...look, rest: nightImg ? nw.label : null, keys });
     // ab 1.4.0: Unterseiten (Einträge der Seite einzeln); der Ereignis-Sprung zu einem Kursalarm öffnet den Eintrag des Werts
     // Unterseiten nur auf den Plätzen mit Flash-Zwischenspeicher (1…BATCH_MAX); dahinter kennt die Firmware keine
-    const subs = v14 && !nightImg && !award && i < BATCH_MAX ? subCount(p, img.model) : 0;
+    const subs = v14 && !nightImg && !alt && i < BATCH_MAX ? subCount(p, img.model) : 0;
     if (jumpSym && subs) { const j = (img.model?.data?.items ?? []).slice(0, subs).findIndex((x) => x?.sym === jumpSym); if (j >= 0) k = j + 1; }
     if (k > subs) k = 0;
     if (k > 0) img = this.#image(p, id, { index: i + 1, count: n, ...look, sub: k, overview: img.model });
     const tag = `"${img.hash}-${fmt}-${rot}"`;
     if (!prefetch) markShown(this.g, p, img.notes, now);   // angezeigte Benachrichtigungen: Zeit bis „gezeigt“ läuft
+    // eingeschobene Seite: auch eilige Meldungen außerhalb der ersten acht gelten als gezeigt (sonst käme die Seite wieder)
+    if (noteDue) { markShown(this.g, p, noteIds, now); this.stats.noteFrames++; }
     if (award) awardShown(this.g, p);
     // Takt je Seite und am Netzteil (pageSecs, ab 1.3.2); in der Nachtruhe bleibt es bei ihrem Ende
     const charging = !nw.on && this.charging(d);
     const refresh = nw.on ? refreshSecs(pr.mode, st, now, tz, pr.night)
-      : urgentSecs(this.#stretch(d, pageSecs(refreshSecs(pr.mode, st, now, tz, pr.night), { id, mode: pr.mode, st, now, charging }), charging, prefetch), st, false);   // ohne Meldungsband kein schnellerer Takt für eilige Meldungen
+      : urgentSecs(this.#stretch(d, pageSecs(refreshSecs(pr.mode, st, now, tz, pr.night), { id: noteDue ? pages[i] : id, mode: pr.mode, st, now, charging }), charging, prefetch), st, false);   // ohne Meldungsband kein schnellerer Takt für eilige Meldungen
     if (charging && !prefetch) this.stats.chargeFrames++;
     if (!prefetch) noteUse(d, { id: nightImg ? 'nacht' : id, wake, refresh, now });   // Verbrauchsanteile je Seite (akku.js)
     d.fetches++;
@@ -1761,7 +1777,7 @@ export class Devices {
     // nie an, wenn das Gerät nur per Knopf aufwacht
     const target = this.#target(d, { wake, now });
     // ab 1.5.0: Aktionen dieser Seite (X-Act „nonce/n/p/e“) – nur für fähige Geräte, nie auf Nachtbild, Urkunde, Unterseiten
-    const act = look.act && !award && k === 0 ? this.#issueAct(d, p, id) : '';
+    const act = look.act && !alt && k === 0 ? this.#issueAct(d, p, id) : '';
     // ab 1.6.0 (X-Cap rle/delta/clk, nur Format bw): gepackt oder als Differenz zur Kopie im Gerät; Uhr-Felder (X-Field)
     let body = same ? null : this.#encode(img, fmt, rot);
     const cp = capsOf(cap), z16 = {};
@@ -1787,7 +1803,7 @@ export class Devices {
     return {
       body, etag: out, ...z16, refresh, page: i + 1, pages: n, pageId: nightImg ? 'nacht' : id, pageSet: pageSetKey(pages),
       firmware: target, updNow: !!target && optOf(d).upd === 'sofort', orient: orientFlags(orientOf(d)), home: HOME_MODES[pr.home].secs, rest: nw.on ? refresh : null,
-      config: configHeader(d, this.now(), cap), note: img.model?.band?.id ?? '',
+      config: configHeader(d, this.now(), cap), note: img.model?.band?.id ?? '', alt,
       ...(v14 ? { sub: k, subs, fav: pages.indexOf(favPage(pr.fav, pages)) + 1, homePage: homeId ? pages.indexOf(homeId) + 1 : 1, jump, wifi: this.wifiPending(d) } : {}),
       ...(look.act ? { act } : {}),
     };
@@ -1977,8 +1993,9 @@ export class Devices {
     this.stats.bundles++;
     if (f.pageId === 'nacht' || f.rest) return { frame: f, parts: [main], pages: f.pages, pageSet: f.pageSet };
     const r = await this.frames(d, p, { fmt, rot, have, skip: f.page, subs, cap });
-    // Unterseiten der angezeigten Seite: die gerade gezeigte steckt schon im ersten Teil
-    const rest = r.parts.filter((x) => !(x.page === main.page && x.sub === main.sub));
+    // Unterseiten der angezeigten Seite: die gerade gezeigte steckt schon im ersten Teil. Steht statt der Seite einmal etwas
+    // anderes da (Urkunde, eingeschobene Benachrichtigungen; f.alt), gehören deren Unterseiten nicht dazu
+    const rest = r.parts.filter((x) => !(x.page === main.page && (f.alt || x.sub === main.sub)));
     return { frame: f, parts: [main, ...rest], pages: r.pages, pageSet: r.pageSet };
   }
 

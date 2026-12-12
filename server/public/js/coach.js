@@ -56,13 +56,14 @@ export function loadCoach(force = false) {
 
 // ---------------------------------------------------------------- Karte im Depot
 /** Karte „Börsencoach“ für das Hauptdepot (leer, solange abgeschaltet) */
-export function coachCardHtml() {
+/** skip: ID eines Hinweises, den die Seite schon anderswo zeigt (Depot: „Coach-Hinweis“ im Kopf) – steht dann nicht doppelt da */
+export function coachCardHtml({ skip = null } = {}) {
   if (!loggedIn()) return '';
   if (!S.coach || Date.now() - loadedAt > STALE_MS) queueMicrotask(() => loadCoach());
   const c = S.coach;
   if (c && !c.enabled) return c.helpEnabled ? `<p class="coach-off muted small"><button type="button" class="linkish" data-act="helpChat">${icon('chat')} Frage zum Spiel? Hilfe-Chat öffnen</button></p>` : '';
   if (!c) return `<div class="card coach-card"><h2 class="card-h">Börsencoach</h2><div class="body"><p class="muted">Coach schaut sich dein Depot an …</p></div></div>`;
-  const tips = (c.tips ?? []).slice(0, 4);
+  const tips = (c.tips ?? []).filter((t) => !skip || t.id !== skip).slice(0, 4);
   const note = c.note;
   const tipLi = (t) => {
     const [ic, lbl] = LEVEL[t.level] ?? LEVEL.hint;

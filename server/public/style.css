@@ -7459,3 +7459,17 @@ ul.pg-ach-list { list-style: none; padding: 0; margin: 0; display: grid; grid-te
 #v-gruender #firmCalCard .fi-cal-i.fi-hint .fi-cal-d b { color: var(--gold); }
 #v-gruender .fi-cal-t { position: relative; padding-right: 40px; min-height: 32px; }
 #v-gruender .fi-cal-t > .fi-cal-go { position: absolute; right: 0; top: 0; margin: 0; }
+/* Depot-Journal: am Handy je Eintrag eine Karte statt der breiten Tabelle (kein Querscrollen in der Karte), am Desktop die Tabelle */
+#v-depot .dp-jlist { display: none; list-style: none; margin: 8px 0 0; padding: 0; }
+#v-depot .dp-jc { display: grid; gap: 3px; padding: 8px 0; border-bottom: 1px solid var(--row-line, var(--line)); min-width: 0; }
+#v-depot .dp-jc:last-child { border-bottom: 0; }
+#v-depot .dp-jc-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
+#v-depot .dp-jc-sym { min-width: 0; overflow-wrap: anywhere; }
+#v-depot .dp-jc-pnl { flex: none; font-weight: 650; }
+#v-depot .dp-jc-sub { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; min-width: 0; }
+#v-depot .dp-jc-sub > span { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  #v-depot .dp-jlist { display: block; }
+  #v-depot .dp-jtable { display: none; }
+  #v-depot .dp-jc .linkish { min-height: 32px; display: inline-flex; align-items: center; }
+}

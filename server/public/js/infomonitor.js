@@ -115,7 +115,9 @@ function overviewHtml() {
 
 function notifHtml() {
   return `<section class="eink-card soft"><h3>Benachrichtigungen</h3>
-    <p class="muted small">Wichtige Meldungen (Orders, Margin, Kursalarme) erscheinen als Band oben auf jeder Seite, die Seite „Benachrichtigungen“ listet die letzten 24 Stunden.</p>
+    <p class="muted small">Die Seite „Benachrichtigungen“ listet die Meldungen der letzten 24 Stunden – ein Band über den anderen Seiten gibt es nicht.</p>
+    ${st.prefs ? `<div class="ek-opt"><label class="check"><input type="checkbox" id="ekNoteAuto" ${st.prefs.noteAuto !== false ? 'checked' : ''}> Eilige Meldungen einmal als eigene Seite zeigen</label>
+      ${why('Kommt eine eilige Meldung (Margin Call, Kursalarm, ausgeführte Order), zeigt das Gerät beim nächsten Abruf einmal die Seite „Benachrichtigungen“ statt der nächsten Seite – auch wenn du sie nicht eingeschaltet hast. Danach geht es normal weiter. Das Gerät fragt dafür nicht öfter nach, und in der Nachtruhe bleibt es still. Ist die Seite eingeschaltet, steht sie ohnehin in der Reihe.', 'Eilige Meldungen')}</div>` : ''}
     <div class="eink-row"><button type="button" class="btn ghost small" data-act="notifPrefs">${icon('bell', { size: 14 })} Benachrichtigungen einstellen</button></div>
     ${why('Die Meldungen kommen beim nächsten Abruf des Geräts. Welche Themen auf das Gerät kommen, stellst du in der Spalte „Infomonitor“ ein.')}</section>`;
 }
@@ -560,6 +562,7 @@ export function openInfomonitor(code = '') {
     const sb = e.target.closest('[data-ek-sub]');
     if (sb) { savePrefs(undefined, undefined, undefined, undefined, { subs: { [sb.dataset.ekSub]: sb.checked } }); return; }
     if (e.target.id === 'ekFav') { savePrefs(undefined, undefined, undefined, undefined, { fav: e.target.value }); return; }
+    if (e.target.id === 'ekNoteAuto') { savePrefs(undefined, undefined, undefined, undefined, { noteAuto: e.target.checked }); return; }
     if (e.target.id === 'ekEv') { savePrefs(undefined, undefined, undefined, undefined, { ev: e.target.checked }); return; }
     if (e.target.id === 'ekRiskKo' || e.target.id === 'ekRiskMargin') { saveRisk({ [e.target.id === 'ekRiskKo' ? 'ko' : 'margin']: Number(e.target.value) }); return; }
     if (e.target.id === 'ekProfOn') { savePrefs(undefined, undefined, undefined, undefined, { prof: { on: e.target.checked } }); return; }

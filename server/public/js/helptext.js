@@ -1792,11 +1792,10 @@ export const MANUAL = [
         ['Ab Werk an', 'ausgeführte Orders, Margin, Kursalarme, Ad-hoc-Meldungen deiner Werte, Hebelprodukte, Fristen deiner Firma, Börsenaufsicht und Nachrichten der Spielleitung'],
         ['Ab Werk aus', 'Kleinkram wie Zeitung, Erfolge oder Clan'],
       ], list: [
-        'Die neueste Meldung erscheint als <b>schwarzes Band</b> oben auf jeder Seite, mit „+2 weitere“, wenn mehr warten.',
-        'Das Gerät lässt sich nicht aufwecken. Meldungen erscheinen beim <b>nächsten Abruf</b>.',
-        'Wartet eine eilige Meldung (Order, Margin, Kursalarm), holt das Gerät während der Handelszeit spätestens alle 5 Minuten, auch bei „Stündlich“.',
-        'Eine angezeigte Meldung verschwindet nach 15 Minuten aus dem Band, eine im Posteingang gelesene sofort.',
-        `Am Gerät erledigen: ${K('Weiter')} 3 Sekunden halten. ${FW('1.3.0')}`,
+        'Die Meldungen der letzten 24 Stunden stehen auf der zuschaltbaren Seite <b>Benachrichtigungen</b>. Ein Band über den anderen Seiten gibt es nicht.',
+        'Eilige Meldungen (Order, Margin, Kursalarm) zeigt das Gerät beim nächsten Abruf <b>einmal als eigene Seite</b> statt der nächsten Seite, auch wenn die Seite Benachrichtigungen aus ist. Danach geht es normal weiter. Abschalten unter Einstellungen → Infomonitor → Übersicht: „Eilige Meldungen einmal als eigene Seite zeigen“.',
+        'Das Gerät lässt sich nicht aufwecken und fragt dafür nicht öfter nach. Meldungen erscheinen beim <b>nächsten Abruf</b>, in der Nachtruhe erst am Morgen.',
+        'Eine angezeigte Meldung gilt nach 15 Minuten nicht mehr als neu, eine im Posteingang gelesene sofort.',
       ], note: 'Ruhezeiten gelten nicht: Das Display ist lautlos.' },
       { h: 'Akku', list: [
         'Unter Einstellungen → Infomonitor steht bei jedem Gerät der Ladestand.',

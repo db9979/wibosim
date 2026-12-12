@@ -3,7 +3,7 @@
 // prüft die Seite „Termine & Briefing“ (alle Karten da, Filter der Agenda bedienbar, kein Querscrollen, am Handy Tippziele ≥ 32 px),
 // bewertet je Gerät einen Offline-Text der Zeitung mit dem Daumen (am Handy angetippt, Größe und Lage geprüft), gibt eine Order über das Orderticket auf,
 // prüft die Handelsseite je Detail-Reiter (kein Querscrollen, am Handy Tippziele ≥ 32 px),
-// nach der Order das Depot (Kopf, Positionen, Orders, kein Querscrollen, am Handy Karten statt Tabelle und Tippziele ≥ 32 px),
+// nach der Order das Depot (Kopf, Positionen, Orders, Journal, kein Querscrollen, am Handy Karten statt Tabelle und Tippziele ≥ 32 px),
 // die Politik-Seite je Reiter (Kennzahlen-Kopf, kein Querscrollen, am Handy Tippziele ≥ 32 px), die Battles-Seite
 // (Kennzahlen-Kopf, Karten, kein Querscrollen, am Handy Tippziele ≥ 32 px), Aufgaben & Ligen, Posteingang,
 // Nachrichten, Hilfe und „Heute kompakt“ (kein Querscrollen, am Handy Tippziele ≥ 32 px), „Meine Firma“ ohne und mit
@@ -342,6 +342,36 @@ try {
       if (geo.small.length) errors.push(`[${where}] Tippziele unter 32 px: ${geo.small.join(' · ')}`);
       log(`${dk}: Depot – ${geo.pos} Positionen, ${geo.ord} Orders, ohne Querscrollen${dk === 'phone' ? ', Tippziele ≥ 32 px' : ''}`);
       await shot('depot-check');
+      // Journal: aufklappen; am Handy Karten statt Tabelle, nichts scrollt seitlich (weder die Seite noch die Karte selbst)
+      await page.evaluate(() => document.querySelector('#v-depot [data-act="journal"]')?.click());
+      const jOk = await page.waitForFunction(() => { const b = document.getElementById('journalBody'); return b && !/Lade Journal/.test(b.textContent) && b.querySelector('.dp-jkpis'); }, null, { timeout: 10_000 }).then(() => true).catch(() => false);
+      if (!jOk) errors.push(`[${where}] Journal lädt nicht`);
+      else {
+        await page.waitForTimeout(300);
+        await clean();
+        const jg = await page.evaluate(() => {
+          const card = document.querySelector('#v-depot .dp-journal');
+          const cr = card.getBoundingClientRect();
+          const over = [];
+          for (const el of card.querySelectorAll('*')) {
+            if (el.offsetParent === null) continue;
+            const r = el.getBoundingClientRect();
+            if (r.width && (r.right > cr.right + 1 || r.left < cr.left - 1)) over.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}`);
+            if (el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(el).overflowX)) over.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]} (scrollt ${el.scrollWidth} > ${el.clientWidth})`);
+          }
+          const vis = (sel) => [...card.querySelectorAll(sel)].some((x) => x.offsetParent !== null);
+          return { over: [...new Set(over)].slice(0, 5), rows: card.querySelectorAll('.dp-jc').length, table: vis('.dp-jtable table'), list: vis('.dp-jlist'),
+            sw: document.documentElement.scrollWidth, W: document.documentElement.clientWidth };
+        });
+        if (dk === 'phone' && (jg.over.length || jg.sw > jg.W + 1)) errors.push(`[${where}] Journal scrollt seitlich: ${jg.over.join(', ') || `${jg.sw} > ${jg.W} px`}`);
+        if (dk === 'phone' && jg.table) errors.push(`[${where}] Journal: breite Tabelle am Handy sichtbar (statt Karten)`);
+        if (dk === 'phone' && jg.rows && !jg.list) errors.push(`[${where}] Journal: Karten am Handy unsichtbar`);
+        if (dk === 'desk' && jg.rows && (jg.list || !jg.table)) errors.push(`[${where}] Journal: am Desktop Tabelle erwartet`);
+        log(`${dk}: Journal – ${jg.rows} Einträge${dk === 'phone' ? ' als Karten, ohne Querscrollen' : ' als Tabelle'}`);
+        await clean();
+        await page.evaluate(() => document.querySelector('#v-depot .dp-journal')?.scrollIntoView({ block: 'start' }));
+        await shot('depot-journal');
+      }
     }
 
     // ---------------------------------------------------------------- Politik: Kopf, Reiter, Querscrollen, Tippziele

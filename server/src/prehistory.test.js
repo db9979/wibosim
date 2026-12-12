@@ -57,31 +57,36 @@ test('Handelstage der Vorgeschichte: ein Jahr bis gestern, ohne Wochenenden und 
   assert.ok(!days.some((d) => /-(01-01|05-01|12-24|12-25|12-26|12-31)$/.test(d.iso)));
 });
 
-test('Neu aufsetzen: ganzes Jahr simulieren, Spieler behalten, Depots zurück, Spiel läuft weiter', { timeout: 300_000 }, async () => {
+// Ganzes Jahr (rund 250 Handelstage) kostete hier 60 s auf einem ruhigen Rechner und lief unter Last (volle Testsuite, CI)
+// in die Zeitgrenze – die Zeit steckt fast nur in der Simulation je Tag (Tageswechsel, Pressetexte, Quartalszahlen), kaum in
+// den Takten je Tag. Deshalb: die letzten SIM_DAYS Handelstage (halbes Jahr, Option limit), 6 statt 12 Takte je grobem Tag,
+// der letzte Tag im Minutentakt. Dass die Vorgeschichte ein ganzes Jahr plant, prüft „Handelstage der Vorgeschichte“.
+const SIM_DAYS = 125;
+test('Neu aufsetzen: Vorgeschichte simulieren (halbes Jahr), Spieler behalten, Depots zurück, Spiel läuft weiter', { timeout: 360_000 }, async () => {
   const { g, store, admin, other, tokens } = await setup();
   const season0 = g.season.n;
   const ph = new Prehistory(g);
   const t0 = Date.now();   // Planungszeitpunkt der Simulation (der Test kann über Mitternacht laufen)
-  ph.start(admin, { confirm: CONFIRM_TEXT, mood: 'ruhig', seed: 7, full: 1 });
+  ph.start(admin, { confirm: CONFIRM_TEXT, mood: 'ruhig', seed: 7, full: 1, limit: SIM_DAYS, coarse: 6 });
   assert.equal(ph.state, 'running');
   assert.equal(g.maintenance, null, 'Während der Simulation läuft der Handel weiter');
   const v = await ph.wait();
   assert.equal(v.state, 'ready', v.error ?? '');
   const res = v.result;
-  assert.ok(res.days >= 245, `Tage ${res.days}`);
+  assert.equal(res.days, SIM_DAYS, `Tage ${res.days}`);
   assert.equal(res.players, 0, 'Simulation ohne Spieler');
-  assert.ok(res.preview.series.find((s) => s.id === 'WIBO10').points.length >= 240, 'WIBO-10-Verlauf');
+  assert.ok(res.preview.series.find((s) => s.id === 'WIBO10').points.length >= SIM_DAYS - 5, 'WIBO-10-Verlauf');
   assert.ok(res.preview.events.length > 0, 'Ereignisse');
-  assert.ok(res.preview.stats.quarters > 50, 'Quartalszahlen');
+  assert.ok(res.preview.stats.quarters > 50, `Quartalszahlen ${res.preview.stats.quarters}`);
   assert.ok(res.retro[0].startsWith('Das Börsenjahr'));
 
-  // Tagesbalken der Simulation: ~250 Handelstage mit aufsteigenden echten Daten bis gestern
+  // Tagesbalken der Simulation: SIM_DAYS Handelstage mit aufsteigenden echten Daten bis gestern
   const tz = settings.game.timezone;
   const sim = new Store(ph.dir);
   const bars = sim.allBars().filter((b) => b.symbol === 'VOLT');
   sim.close();
   assert.equal(bars.length, res.days);
-  const plan = planDays(Date.now(), tz);
+  const plan = planDays(Date.now(), tz, SIM_DAYS);
   for (let i = 0; i < bars.length; i++) {
     const p = tzParts(bars[i].ts, tz);
     assert.ok(isTradingDate(p.y, p.m, p.d), `kein Handelstag: ${p.y}-${p.m}-${p.d}`);
@@ -90,9 +95,10 @@ test('Neu aufsetzen: ganzes Jahr simulieren, Spieler behalten, Depots zurück, S
   }
   const lastP = tzParts(bars[bars.length - 1].ts, tz);
   const lastIso = `${lastP.y}-${String(lastP.m).padStart(2, '0')}-${String(lastP.d).padStart(2, '0')}`;
-  const plan0 = planDays(t0, tz);
+  const plan0 = planDays(t0, tz, SIM_DAYS);
   assert.ok([plan[plan.length - 1].iso, plan0[plan0.length - 1].iso].includes(lastIso), 'letzter Balken = letzter Handelstag vor heute');
-  assert.ok(Date.now() - bars[0].ts > 350 * DAY, 'erster Balken vor rund einem Jahr');
+  assert.ok(Date.now() - bars[0].ts > 170 * DAY, 'erster Balken vor rund einem halben Jahr');
+  assert.equal(tzParts(bars[0].ts, tz).d, plan0[0].d, 'erster Balken = erster geplanter Tag');
 
   assert.throws(() => ph.apply(admin, { confirm: 'ja' }), /NEU AUFSETZEN/);
   const r = ph.apply(admin, { confirm: CONFIRM_TEXT });
@@ -115,7 +121,7 @@ test('Neu aufsetzen: ganzes Jahr simulieren, Spieler behalten, Depots zurück, S
   }
   assert.equal(g.byToken(tokens[0])?.id, admin.id, 'Sitzung bleibt gültig');
   assert.equal(store.load().orders.length, 0);
-  assert.ok(g.day >= 245, `Spieltag ${g.day}`);
+  assert.ok(g.day >= SIM_DAYS, `Spieltag ${g.day}`);
   assert.ok(g.news.some((n) => n.title.startsWith('Das Börsenjahr')), 'Rückblick in den Nachrichten');
   assert.ok(store.auditLog(20).some((x) => x.action === 'prehistoryApply'));
 
@@ -129,7 +135,7 @@ test('Neu aufsetzen: ganzes Jahr simulieren, Spieler behalten, Depots zurück, S
   const day1 = g.chartRange('VOLT', '1T');
   assert.ok(day1.bars.length > 0 || g.market.phase !== 'closed' || true);
   // Indizes und Bonitätshistorie haben Verlauf ab dem ersten Tag
-  assert.ok(g.indices.detail('WIBO10').hist.length >= 240);
+  assert.ok(g.indices.detail('WIBO10').hist.length >= SIM_DAYS - 5);
   assert.ok([...g.stocks.values()].some((s) => s.kind === 'stock' && (s.fund.bsHist?.length ?? 0) >= 2), 'Bilanzhistorie');
   // ETFs haben Jahresverlauf, NAV und Kurs passen zusammen; Steuerjahr und Meldeschwellen starten frisch
   for (const s of g.etfs.list()) {

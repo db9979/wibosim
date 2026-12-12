@@ -120,7 +120,7 @@ function pageHtml(pr) {
       <p class="muted small">In der Ruhezeit schweigen Push${tabyOn() ? ' und Taby' : ''}. Der Posteingang sammelt weiter${einkOn() ? ', der Infomonitor zeigt lautlos weiter an' : ''}, du verpasst nichts. Pflichtmeldungen kommen immer.</p>
     </fieldset>
     <p class="muted small">E-Mails stellst du unter <button type="button" class="linkish" data-npact="settings">Profil &amp; Einstellungen</button> ein.${tabyOn() ? '' : ' Taby erscheint hier, sobald du es dort verbunden hast.'}
-      ${einkOn() ? 'Der Infomonitor zeigt die neueste Meldung als Band auf jeder Seite – beim nächsten Abruf des Geräts.' : `Der Infomonitor lässt sich wählen, sobald unter <button type="button" class="linkish" data-act="infomonitor">Einstellungen › Infomonitor</button> ein Gerät gekoppelt ist.`}</p>
+      ${einkOn() ? 'Der Infomonitor zeigt die Meldungen auf der Seite „Benachrichtigungen“, eilige einmal von selbst – beim nächsten Abruf des Geräts.' : `Der Infomonitor lässt sich wählen, sobald unter <button type="button" class="linkish" data-act="infomonitor">Einstellungen › Infomonitor</button> ein Gerät gekoppelt ist.`}</p>
     <p class="err-line" id="npErr" role="alert"></p>
     <div class="dlg-actions np-actions">
       <button type="button" class="btn ghost" data-npact="reset">Vorgaben</button>

@@ -249,10 +249,11 @@ function ordersHtml(p) {
   return part('open', 'Offen', open) + part('cond', 'Bedingt <small class="muted">(Stop, Take-Profit, Trailing, OCO)</small>', cond);
 }
 
-/** wichtigster Hinweis des Coaches (Stufe „Achtung“) als Zeile im Kopf; Erklären öffnet den Coach */
+/** wichtigster Hinweis des Coaches (Stufe „Achtung“): steht als Zeile im Kopf und deshalb nicht noch einmal in der Coach-Karte */
+const headTip = (p) => (p.kind === 'main' && S.coach?.enabled ? (S.coach.tips ?? []).find((x) => x.level === 'warn') ?? null : null);
+/** Zeile im Kopf; Erklären öffnet den Coach */
 function nextHintHtml(p) {
-  if (p.kind !== 'main') return '';
-  const t = (S.coach?.enabled ? S.coach.tips ?? [] : []).find((x) => x.level === 'warn');
+  const t = headTip(p);
   if (!t) return '';
   return `<div class="td-next dp-next urgent"><span class="td-next-k">${icon('warn', { size: 16 })} Coach-Hinweis</span>
     <span class="td-next-t"><b>${esc(t.title)}</b><span class="muted small">${esc(t.text)}</span></span>
@@ -316,7 +317,7 @@ function render() {
     <div class="card dp-ord" id="dpOrders"><h2 class="card-h"><span class="ch-t">Offene Orders <span class="dp-gn">${int(nOrd)}</span></span>${nOrd ? ' <span class="ch-acts"><button type="button" class="btn ghost small" data-act="cancelAll">Alle stornieren</button></span>' : ''}</h2><div class="body">
       ${ordersHtml(p)}
     </div></div>
-    ${p.kind === 'main' ? coachCardHtml() : ''}
+    ${p.kind === 'main' ? coachCardHtml({ skip: headTip(p)?.id }) : ''}
     ${p.kind === 'main' ? tradeJournalCardHtml() : ''}
     ${taxHtml(p)}
     ${p.kind === 'main' ? `<div class="card dp-journal"><h2 class="card-h"><span class="ch-t">Journal</span> <span class="ch-acts"><button type="button" class="btn ghost small" data-act="journal" aria-expanded="${journalOpen}">${journalOpen ? 'Aktualisieren' : 'Anzeigen'}</button></span></h2><div class="body" id="journalBody">${journalOpen ? journalHtml() : '<p class="muted small dp-none">Alle Ausführungen, Gebühren und Kennzahlen dieser Saison.</p>'}</div></div>` : ''}
@@ -340,9 +341,18 @@ function journalHtml() {
       ${kpi('Gebühren gesamt', eur(S.portfolio?.fees ?? 0), 'Einzelbeträge unten auf Cent gerundet')}
       ${kpi('Profit-Faktor', s.profitFactor === null || s.profitFactor === undefined ? '–' : num(s.profitFactor, 2))}
     </div>
-    ${j.rows?.length ? `<div class="scroll-x dp-jtable"><table><thead><tr><th>Zeit</th><th>Art</th><th>Wert</th><th>Seite</th><th class="num">Stück</th><th class="num">Preis</th><th class="num">Gebühr</th><th class="num">Realisiert</th><th>Depot</th></tr></thead><tbody>
-      ${shown.map((r) => `<tr><td>${when(r.ts)}</td><td>${esc(kindOf(r))}</td><td>${r.kind === 'delist' || (r.kind === 'merger' && S.tickerMap && !S.tickerMap.has(r.symbol)) ? `<button type="button" class="linkish" data-act="sym" data-sym="${esc(r.symbol)}" title="Von der Börse genommen – Details">${esc(r.symbol)}</button> <span class="dl-tag">eingestellt</span>` : esc(r.symbol)}</td><td>${esc(SIDE[r.side] ?? r.side)}</td><td class="num">${r.qty ? int(r.qty) : ''}</td><td class="num">${r.price ? num(r.price) : ''}</td><td class="num">${num(r.fee)}</td><td class="num">${r.realized ? chgEur(r.realized) : ''}</td><td>${String(r.account).startsWith('b:') ? 'Battle' : String(r.account).startsWith('f:') || r.kind === 'fund' ? 'Fonds' : 'Haupt'}</td></tr>`).join('')}</tbody></table></div>${more}`
+    ${j.rows?.length ? `<ul class="dp-jlist" aria-label="Journal">${shown.map((r) => journalCardHtml(r, kindOf(r), SIDE)).join('')}</ul><div class="scroll-x dp-jtable"><table><thead><tr><th>Zeit</th><th>Art</th><th>Wert</th><th>Seite</th><th class="num">Stück</th><th class="num">Preis</th><th class="num">Gebühr</th><th class="num">Realisiert</th><th>Depot</th></tr></thead><tbody>
+      ${shown.map((r) => `<tr><td>${when(r.ts)}</td><td>${esc(kindOf(r))}</td><td>${journalSym(r)}</td><td>${esc(SIDE[r.side] ?? r.side)}</td><td class="num">${r.qty ? int(r.qty) : ''}</td><td class="num">${r.price ? num(r.price) : ''}</td><td class="num">${num(r.fee)}</td><td class="num">${r.realized ? chgEur(r.realized) : ''}</td><td>${journalAcc(r)}</td></tr>`).join('')}</tbody></table></div>${more}`
       : '<p class="muted small dp-none">Noch keine Einträge in dieser Saison.</p>'}`;
+}
+
+const journalSym = (r) => (r.kind === 'delist' || (r.kind === 'merger' && S.tickerMap && !S.tickerMap.has(r.symbol)) ? `<button type="button" class="linkish" data-act="sym" data-sym="${esc(r.symbol)}" title="Von der Börse genommen – Details">${esc(r.symbol)}</button> <span class="dl-tag">eingestellt</span>` : esc(r.symbol));
+const journalAcc = (r) => (String(r.account).startsWith('b:') ? 'Battle' : String(r.account).startsWith('f:') || r.kind === 'fund' ? 'Fonds' : 'Haupt');
+/** Journal am Handy: je Eintrag eine Zeile als Karte (Wert und Seite, rechts Realisiert; darunter Art, Zeit, Depot und Stück × Preis) statt der breiten Tabelle */
+function journalCardHtml(r, kind, SIDE) {
+  const deal = [r.qty ? `${int(r.qty)} St.` : '', r.price ? `zu ${num(r.price)} €` : ''].filter(Boolean).join(' ');
+  return `<li class="dp-jc"><div class="dp-jc-top"><span class="dp-jc-sym"><b>${journalSym(r) || '–'}</b> <span class="muted">${esc(SIDE[r.side] ?? r.side ?? '')}</span></span>${r.realized ? `<span class="dp-jc-pnl num">${chgEur(r.realized)}</span>` : ''}</div>
+    <div class="dp-jc-sub muted small"><span>${esc(kind)} · ${when(r.ts)} · ${journalAcc(r)}</span><span class="num">${deal ? `${deal} · ` : ''}Gebühr ${num(r.fee)} €</span></div></li>`;
 }
 
 async function loadJournal() {
