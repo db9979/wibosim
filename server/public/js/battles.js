@@ -157,7 +157,8 @@ function formHtml(b) {
   const left = b?.seasonEndsAt ? b.seasonEndsAt - now() : Infinity;
   const cut = durs.filter((d) => (b?.projEnds?.[d] ?? now() + d * 60_000) - now() > left);   // mit Pausen der Battle-Uhr
   const seasonNote = cut.length ? `<p class="muted small" role="note">${icon('warn')} Die Saison endet ${when(b.seasonEndsAt)}. Battles ab ${esc(durLabel(cut[0]).replace(/\.$/, ''))} laufen darüber hinaus und werden beim Saisonwechsel ohne Wertung abgebrochen.</p>` : '';
-  return `${seasonNote}<div class="grid2">
+  // Saison-Hinweis unter den Karten: darüber würde er die Karten gegenüber der Seitenspalte nach unten schieben
+  return `<div class="grid2">
     <div class="card" id="btChallenge">${cardH('Herausfordern')}<div class="body">
       <details class="tm-fold bt-chfold"${prefillName || !matchMedia('(max-width: 760px)').matches ? ' open' : ''}><summary>Einen bestimmten Spieler einladen</summary><div class="tm-fold-b"><form id="challengeForm">
         <div class="field"><label for="chName">Gegner (Spielername)</label><input id="chName" ${ppAttrs('battle')} required minlength="3" maxlength="20" value="${esc(prefillName)}" placeholder="Name suchen oder Vorschlag wählen"></div>
@@ -178,7 +179,7 @@ function formHtml(b) {
         <div class="row-actions"><button type="submit" class="btn">Gegner suchen</button><button type="button" class="btn ghost" data-act="queueBot">Sofort gegen Index-Bot</button></div>
         <p class="muted small">Matchmaking nach Battle-Elo. Der Index-Bot bildet den WIBO-10 nach.</p>
       </form>`}
-    </div></div></div>`;
+    </div></div></div>${seasonNote}`;
 }
 
 // Aufbau wie „Mein Tag“, „Depot“ und „Politik“: Kennzahlen-Kopf (.td-kpi) mit dem einen wichtigsten nächsten Schritt,
@@ -310,6 +311,7 @@ function render() {
   if (!loggedIn()) {
     patch($('#btHead'), '');
     patch($('#btMain'), '<div class="card"><div class="body"><p class="bt-none">Bitte <button type="button" class="linkish" data-act="login">anmelden</button>, um Battles zu spielen. Zuschauen und Turniere siehst du trotzdem.</p></div></div>');
+    $('#btMain').hidden = false;
     $('#btActive').hidden = true; $('#btHist').hidden = true; $('#btForms').innerHTML = ''; $('#btForms')._key = null;
     renderLive(); renderTournaments(); renderEvt(); return;
   }
@@ -321,6 +323,9 @@ function render() {
   const bp = S.battlePortfolio ?? b?.account;
   patch($('#btHead'), headHtml(b, bt, incoming, outgoing, bp));
   patch($('#btMain'), `<div id="btLists">${invitesHtml(incoming, outgoing)}</div>`);
+  // ohne Einladungen bleibt #btMain leer (nur der leere Listen-Rahmen): ausblenden, sonst rückt die linke Spalte um den
+  // Spaltenabstand nach unten und steht nicht mehr auf einer Höhe mit der Seitenspalte
+  $('#btMain').hidden = !$('#btMain').textContent.trim();
   // laufendes Battle
   const ac = $('#btActive');
   ac.hidden = !bt;

@@ -7,6 +7,13 @@ export const CHANGELOG = [
     { type: 'besser', text: 'Die Parteien von Wiborien haben eigene Logos, und im Parlamentshalbrund sitzen jetzt kleine Figuren in Fraktionsfarben.' },
     { type: 'besser', text: 'Battles finden in einer Arena vor Publikum statt; danach zeigt ein neuer Ergebnis-Bildschirm Pokal, Vergleich und Verlauf.' },
     { type: 'neu', text: 'Am Turnierende gibt es eine Siegerehrung auf dem Podest mit Pokalübergabe und dezentem Konfetti.' },
+    { type: 'fix', text: 'Battles-Seite ruhiger: Beide Spalten beginnen auf einer Höhe, die Kartenköpfe sind gleich hoch, und der Hinweis zum Saisonende steht unter den Formularen statt darüber.' },
+  ] },
+  { version: '0.154.0', date: '2026-12-12', title: 'Wahlabend, Arena und Siegerehrung', items: [
+    { type: 'neu', text: 'Wahlabend in der Politik mit Hochrechnungssäulen, Gewinnen und Verlusten gegenüber der letzten Wahl und einem Koalitionsrechner zum Antippen.' },
+    { type: 'besser', text: 'Die Parteien von Wiborien haben eigene Logos, und im Parlamentshalbrund sitzen jetzt kleine Figuren in Fraktionsfarben.' },
+    { type: 'besser', text: 'Battles finden in einer Arena vor Publikum statt; danach zeigt ein neuer Ergebnis-Bildschirm Pokal, Vergleich und Verlauf.' },
+    { type: 'neu', text: 'Am Turnierende gibt es eine Siegerehrung auf dem Podest mit Pokalübergabe und dezentem Konfetti.' },
   ] },
   { version: '0.153.0', date: '2026-12-12', title: 'Kurscharts mit Ereignissen, Depot mit Verlauf', items: [
     { type: 'neu', text: 'Kurschart: Ereignismarker auf der Zeitachse für Quartalszahlen, Ex-Tag, Splits, wichtige Meldungen und eigene Käufe und Verkäufe. Antippen zeigt eine kurze Erklärung.' },

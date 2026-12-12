@@ -8593,3 +8593,7 @@ html[data-motion="reduce"] .map-pulse, html[data-motion="reduce"] .map-rot { ani
 @media (prefers-reduced-motion: reduce) { .duel-fans { animation: none; } .pod-arm .pod-cup, .pod-arm.pod-play .pod-cup { transform: none; animation: none; } }
 .fx-reduce .duel-fans { animation: none; }
 .fx-reduce .pod-arm .pod-cup, .fx-reduce .pod-arm.pod-play .pod-cup { transform: none; animation: none; }
+
+/* ===================== Battles: Spalten auf einer Höhe (Kartenköpfe gleich hoch, mit und ohne Knopf) ===================== */
+.bt-grid .card > .card-h { min-height: 46px; box-sizing: border-box; }
+#btForms > p[role="note"] { margin: 0; }
