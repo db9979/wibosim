@@ -7,7 +7,9 @@
 // die Politik-Seite je Reiter (Kennzahlen-Kopf, kein Querscrollen, am Handy Tippziele ≥ 32 px), die Battles-Seite
 // (Kennzahlen-Kopf, Karten, kein Querscrollen, am Handy Tippziele ≥ 32 px), Aufgaben & Ligen (auch die Reiter Stufen und Karriere, alles aufgeklappt), Posteingang,
 // Nachrichten, Hilfe und „Heute kompakt“ (kein Querscrollen, am Handy Tippziele ≥ 32 px), „Meine Firma“ ohne und mit
-// Firma (Gründung, Kopf, Bereiche; kein Querscrollen, am Handy Tippziele ≥ 32 px), die Feier-Einblendung samt „Animationen reduzieren“ und öffnet die
+// Firma (Gründung, Kopf, Bereiche; kein Querscrollen, am Handy Tippziele ≥ 32 px), die Feier-Einblendung samt „Animationen reduzieren“, die Datengrafiken (Marktkarte in Handel
+// und Mein Tag, Halbrund in Politik, Ring und Verlauf im Depot: gezeichnet, nicht breiter als der Bildschirm, am Handy
+// antippbare Teile ≥ 32 px) und öffnet die
 // Admin-Hauptseiten. Jeder Seitenfehler (pageerror) und jede
 // Konsolen-Fehlermeldung lässt den Test scheitern (Exit-Code 1).
 //
@@ -788,6 +790,59 @@ try {
       for (const x of r) errors.push(`[${where}] ${x}`);
       await page.evaluate(() => document.querySelectorAll('.modal-bg, .fx-cheer').forEach((m) => m.remove()));
       log(`${dk}: Feier-Einblendung (erscheint, schließt, Fokus bleibt) und „Animationen reduzieren“ geprüft`);
+    }
+    // ---------------------------------------------------------------- Datengrafiken (js/viz): Marktkarte, Halbrund, Depot-Ring
+    // Jede Grafik wird gezeichnet, ragt nicht über den Bildschirm, und am Handy sind die antippbaren Teile ≥ 32 px.
+    {
+      const vzGo = (v) => page.evaluate((v) => { const bs = [...document.querySelectorAll(`button[data-act="view"][data-view="${v}"]`)]; (bs.find((x) => x.offsetParent !== null) ?? bs[0])?.click(); }, v);
+      const vzGeo = (sel, tap) => page.evaluate(([sel, tap, phone]) => {
+        const box = document.querySelector(sel);
+        if (!box || !box.getClientRects().length) return { missing: true };
+        const W = document.documentElement.clientWidth, r = box.getBoundingClientRect();
+        const small = phone ? [...box.querySelectorAll(tap)].map((e) => e.getBoundingClientRect()).filter((b) => b.width && (b.width < 31.5 || b.height < 31.5)).length : 0;
+        return { w: Math.round(r.width), h: Math.round(r.height), over: r.right > W + 1 || r.left < -1 || document.documentElement.scrollWidth > W + 1, small, n: box.querySelectorAll(tap).length };
+      }, [sel, tap, dk === 'phone']);
+      const vzCheck = (name, g, { minN = 1 } = {}) => {
+        if (g.missing) { errors.push(`[${dk}/grafik/${name}] wird nicht gezeichnet`); return; }
+        if (g.over) errors.push(`[${dk}/grafik/${name}] ragt über den Bildschirm`);
+        if (g.n < minN) errors.push(`[${dk}/grafik/${name}] nur ${g.n} Elemente`);
+        if (g.small) errors.push(`[${dk}/grafik/${name}] ${g.small} Tippziele unter 32 px`);
+      };
+      where = `${dk}/grafik`;
+      await vzGo('markt');
+      await page.waitForTimeout(400);
+      await clean();
+      await page.evaluate(() => document.querySelector('[data-act="vzMode"][data-mode="map"]')?.click());
+      await page.waitForSelector('#vzHeat .vz-tile', { timeout: 8000 }).catch(() => {});
+      await page.waitForTimeout(300);
+      const gHeat = await vzGeo('#vzHeat', '.vz-tile rect');
+      vzCheck('marktkarte', gHeat, { minN: 5 });
+      const modeBtn = await vzGeo('#marketCol .vz-mode', 'button');
+      vzCheck('umschalter', modeBtn, { minN: 2 });
+      await page.evaluate(() => document.querySelector('[data-act="vzMode"][data-mode="list"]')?.click());
+      await vzGo('heute');
+      await page.waitForSelector('#vzHeatToday .vz-tile', { timeout: 8000 }).catch(() => {});
+      await page.waitForTimeout(300);
+      await clean();
+      vzCheck('markt-heute', await vzGeo('#vzHeatToday', '.vz-tile rect'), { minN: 3 });
+      await vzGo('parlament');
+      await page.waitForTimeout(400);
+      await page.evaluate(() => document.querySelector('#v-parlament .pol-tabs [data-tab="parteien"]')?.click());
+      await page.waitForSelector('#plHemi .vz-hemi', { timeout: 8000 }).catch(() => {});
+      await clean();
+      const gHemi = await vzGeo('#plHemi', '.vz-seat');
+      vzCheck('halbrund', { ...gHemi, small: 0 }, { minN: 50 });
+      await page.evaluate(() => document.querySelector('#v-parlament .pol-tabs [data-tab="gesetz"]')?.click());
+      await vzGo('depot');
+      await page.waitForSelector('#dpHead', { timeout: 8000 }).catch(() => {});
+      await page.waitForTimeout(600);
+      await clean();
+      const hasRing = await page.evaluate(() => !!document.querySelector('#dpHead .vz-donut'));
+      if (hasRing) vzCheck('depot-ring', await vzGeo('#dpHead .vz-alloc', '.vz-alloc-sw button'), { minN: 2 });
+      const hasPerf = await page.evaluate(() => !!document.querySelector('#vzPerf .vz-perf-svg'));
+      if (hasPerf) vzCheck('depot-verlauf', { ...(await vzGeo('#vzPerf', '.vz-mk')), small: 0 }, { minN: 0 });
+      log(`${dk}: Grafiken – Marktkarte ${gHeat.n ?? 0} Kacheln, Halbrund ${gHemi.n ?? 0} Sitze${hasRing ? ', Depot-Ring' : ''}${hasPerf ? ', Depotverlauf' : ''}`);
+      await shot('grafiken');
     }
     // ---------------------------------------------------------------- Admin
     where = `${dk}/admin`;

@@ -17,6 +17,7 @@ import { onbCardHtml, initOnboarding } from './onboarding.js';
 import { showPaper } from './info.js';
 import { openCoachChat } from './coach.js';
 import { illHtml, newsPlans } from './art/ill.js';   // Vorschaubilder der Schlagzeilen
+import { mountTodayMap } from './viz/marketmap.js';   // Karte „Markt heute“
 
 const GROUPS = [
   ['urgent', 'Sofort handeln', 'urgent'], ['today', 'Heute fällig', 'alarm'], ['claim', 'Erledigt – XP gutgeschrieben', 'gift'],
@@ -265,9 +266,10 @@ function render() {
   if (!el) return;
   if (!el.querySelector('#tdHead')) {
     el.innerHTML = `<div class="page today"><div class="card today-card"><h2 class="card-h">Mein Tag</h2>
-      <div class="body"><div class="td-head" id="tdHead"></div><div id="tdNext"></div></div></div><div id="tdList" class="td-groups"></div><div id="tdNews"></div></div>`;
+      <div class="body"><div class="td-head" id="tdHead"></div><div id="tdNext"></div></div></div><div id="tdList" class="td-groups"></div><div id="tdNews"></div><div id="tdMkt"></div></div>`;
   }
   patch($('#tdNews'), newsSnipHtml());
+  mountTodayMap($('#tdMkt'));
   patch($('#tdHead'), loggedIn() ? headHtml() : '<p class="muted">Dein Überblick über alles, was heute ansteht.</p>');
   patch($('#tdNext'), nextHtml());
   if (document.activeElement?.closest?.('.td-plan')) return;   // Plan wird gerade ausgefüllt: Eingaben nicht überschreiben

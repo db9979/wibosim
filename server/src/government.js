@@ -619,17 +619,23 @@ export class Government {
 
   /** Erwarteter Ja-Anteil im Parlament (Fraktionen nach Sitzen) */
   baseline(bill) {
+    let yes = 0, tot = 0;
+    for (const [id, x] of Object.entries(this.partyStance(bill))) { yes += x.seats * x.yes; tot += x.seats; }
+    return tot ? yes / tot : 0.5;
+  }
+
+  /** Erwarteter Ja-Anteil je Fraktion (Grundlage von baseline; Halbrund der Abstimmung, viz/hemicycle.js) */
+  partyStance(bill) {
     const gov = new Set(this.coalition?.parties ?? []);
     const agenda = this.coalition?.agenda?.includes(bill.id);
-    let yes = 0, tot = 0;
+    const out = {};
     for (const [id, n] of Object.entries(this.seats ?? {})) {
       const party = this.party(id);
       if (!party) continue;
       const lobby = gov.has(id) ? clamp(this.lobbyWeight(bill) * 0.05, -0.05, 0.08) : 0;
-      yes += n * clamp(supportOf(party, bill, { gov: gov.has(id), agenda }) + lobby, 0, 1);
-      tot += n;
+      out[id] = { seats: n, yes: clamp(supportOf(party, bill, { gov: gov.has(id), agenda }) + lobby, 0, 1) };
     }
-    return tot ? yes / tot : 0.5;
+    return out;
   }
 
   #budgetViewSafe() { try { return budgetView(this); } catch (e) { console.warn('[haushalt]', e.message); return null; } }

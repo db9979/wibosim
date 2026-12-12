@@ -42,6 +42,7 @@ import { isCorpBond, CORP_GROUP, CORP_GROUP_NAME, maturityHtml, fixedBondHtml, w
 import { accBandHtml, accPortfolio, accShort, accLong, accCls, multiAcc, ACC_KINDS } from './acct.js';   // Kontoband: in welchem Depot gehandelt wird
 import { indSmall, ahMark, pxSubHtml, closedBannerHtml, hasInd } from './offex.js';
 import { klartextRows, klartextHtml, cryptoRoom, flowEmptyText, tapeEmptyText } from './klartext.js';   // Klartext im Orderticket (reine Rechnung)
+import { initMarketMap } from './viz/marketmap.js';   // Marktkarte (Umschalter „Liste | Karte“)
 import { eveFill } from './evefill.js';   // Abend-/Wochenendhandel: sofort ausgeführt oder nicht   // Indikation, außerbörslich
 
 const ORDER_TYPES = {
@@ -2118,6 +2119,7 @@ export function initTrade(nav) {
     new IntersectionObserver((es) => { for (const e of es) document.body.classList.toggle('ticket-visible', e.isIntersecting); }, { rootMargin: '0px 0px -120px 0px', threshold: 0.25 }).observe($('#ticketCard'));
   }
   typeOptions();
+  initMarketMap();
   chart = new CandleChart($('#chart'));
   // Vollbild: die ganze Chart-Karte (Zeitraum, Darstellung, Chart) über die Seite legen
   const fsCard = $('#chart').closest('.card');

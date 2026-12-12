@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.142.0', date: '2026-12-12', title: 'Marktkarte, Parlament und Depot als Grafik', items: [
+    { type: 'neu', text: 'Marktkarte im Handel (Umschalter „Liste | Karte“) und als Karte „Markt heute“ in „Mein Tag“ – Kacheln nach Branche, Fläche nach Börsenwert, Farbe nach Tagesveränderung.' },
+    { type: 'neu', text: 'Parlament als Halbrund mit Regierung links, Opposition rechts und Mehrheitslinie; bei laufender Abstimmung füllen sich die Sitze nach der erwarteten Haltung der Fraktionen.' },
+    { type: 'neu', text: 'Depot-Ring wahlweise nach Branche oder Anlageklasse mit Depotwert in der Mitte, und der Verlauf zeigt dein Depot gegen den WIBO-10 mit deinen Käufen und Verkäufen als Dreiecke.' },
+  ] },
   { version: '0.141.0', date: '2026-12-12', title: 'Bewegung, Himmel und Feiern', items: [
     { type: 'neu', text: 'Kurse, Depotwert und Kennzahlen blitzen bei Änderungen kurz grün oder rot auf und zählen weich zum neuen Wert; an der Börsenuhr zeigt ein kleiner Ring, wie viel vom Handelstag bis zur Schlussauktion vorbei ist.' },
     { type: 'neu', text: 'Die Kopfzeile färbt sich je Marktphase dezent ein: Morgendämmerung zur Vorbörse, Tageslicht im Handel, goldener Spätnachmittag zur Schlussauktion, Abenddämmerung im Abendhandel, Sternenhimmel bei geschlossener Börse und ein eigener Wochenend-Look.' },

@@ -7874,3 +7874,120 @@ header.top[data-fx-sky="weekend"]::before { background: repeating-linear-gradien
 :root[data-motion="reduce"] .fx-cheer-glow { display: none; }
 :root[data-motion="reduce"] .ach.on:hover .ach-art.bdg-card { transform: none; }
 .fx-motion-pref small.block { display: block; margin-top: 2px; }
+
+/* ================================================================ Datengrafiken (js/viz/*): Marktkarte, Halbrund, Depot-Ring und -Verlauf
+   Farben: Blau = Plus/Ja/Kauf, Orange = Minus/Nein/Verkauf, Grau = neutral – auch bei Rot-Grün-Schwäche unterscheidbar;
+   Form (Dreieck auf/ab) und Beschriftung tragen die Bedeutung zusätzlich. */
+:root { --vz-yes: #4a8fe8; --vz-no: #e07a1f; --vz-idle: #3a4253; --vz-more: #5b6478; --vz-tile-gap: var(--panel); }
+:root[data-theme="light"] { --vz-yes: #1f5bd8; --vz-no: #c2560a; --vz-idle: #cfd5de; --vz-more: #8a93a5; }
+
+/* Marktkarte */
+.vz-mode { margin: 0 12px 8px; }
+.vz-mode button { min-width: 64px; }
+.vz-heat-box { display: none; flex-direction: column; min-height: 0; padding: 0 8px 8px; }
+#marketCol.vz-map-on .vz-heat-box { display: flex; flex: 1 1 auto; }
+#marketCol.vz-map-on > .body.scroll, #marketCol.vz-map-on > .mfilter { display: none; }
+#marketCol.vz-map-on { height: calc(100dvh - var(--top-h, 104px) - 20px); }
+body.has-ticker #marketCol.vz-map-on { height: calc(100dvh - var(--top-h, 104px) - 56px); }
+#marketCol.vz-map-on .vz-heat-host { flex: 1 1 0; }
+.vz-heat-host { position: relative; min-height: 120px; overflow: hidden; border-radius: var(--r-sm); }
+.vz-heat-host > svg { position: absolute; inset: 0; display: block; }
+.vz-tile { cursor: pointer; outline: none; }
+.vz-tile rect { transition: fill .35s ease; }
+.vz-tile:hover rect { filter: brightness(1.12); }
+.vz-tile:focus-visible rect { stroke: var(--focus); stroke-width: 2.5; }
+.vz-t1, .vz-t2 { text-anchor: middle; font-family: var(--num-font); pointer-events: none; }
+.vz-t1 { font-weight: 750; letter-spacing: .2px; }
+.vz-t2 { font-variant-numeric: tabular-nums; opacity: .92; }
+.vz-more .vz-t1, .vz-more .vz-t2 { text-anchor: start; font-size: 12px; }
+.vz-gh { fill: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .3px; pointer-events: none; }
+.vz-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; margin-top: 6px; font-size: 11px; }
+.vz-lg-s { display: inline-flex; flex-direction: column; width: 132px; gap: 1px; }
+.vz-lg-bar { display: block; height: 8px; border-radius: 4px; }
+.vz-lg-t { display: flex; justify-content: space-between; color: var(--muted); font-variant-numeric: tabular-nums; }
+.vz-today .vz-heat-host { width: 100%; }
+@media (max-width: 760px) {
+  #marketCol.vz-map-on, body.has-ticker #marketCol.vz-map-on { height: auto; }
+  #marketCol.vz-map-on .vz-heat-host { flex: none; }
+  .vz-mode { margin: 0 10px 8px; }
+  .vz-mode button { min-height: 32px; }
+}
+@media (prefers-reduced-motion: reduce) { .vz-tile rect { transition: none; } }
+.fx-reduce .vz-tile rect { transition: none; }
+
+/* Halbrund */
+.vz-hemi-box { max-width: 460px; margin: 0 auto; }
+.vz-hemi { display: block; width: 100%; height: auto; overflow: visible; }
+.vz-seat.vz-gov { stroke: var(--text); stroke-width: .7; stroke-opacity: .75; }
+.vz-maj { stroke: var(--text); stroke-width: 1; stroke-dasharray: 3 2; opacity: .7; }
+.vz-hemi-n { text-anchor: middle; font: 750 17px var(--num-font); fill: var(--text); }
+.vz-hemi-l { text-anchor: middle; font-size: 8px; fill: var(--muted); }
+.vz-hemi-cap { text-align: center; margin: 4px 0 8px; }
+.vz-cap-gov { font-weight: 600; color: var(--text); }
+.vz-hemi-vote .vz-seat { fill: var(--vz-idle); transition: fill .45s ease; }
+.vz-hemi-vote .vz-seat.vz-gov { stroke: none; }
+.vz-hemi-vote.vz-on .vz-v-y { fill: var(--vz-yes); }
+.vz-hemi-vote.vz-on .vz-v-n { fill: var(--vz-no); }
+.vz-hemi-vote.vz-on .vz-v-a { fill: none; stroke: var(--muted); stroke-width: .8; }
+.vz-parc { fill: none; stroke-width: 3.2; stroke-linecap: butt; }
+.vz-vote { margin: 10px 0 4px; }
+.vz-vote-key { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 14px; margin: 4px 0; }
+.vz-k { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; }
+.vz-k i { width: 10px; height: 10px; border-radius: 50%; }
+.vz-k-y i { background: var(--vz-yes); }
+.vz-k-n i { background: var(--vz-no); }
+.vz-vote-l { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: 2px 14px; font-size: 13px; }
+.vz-vote-l li { display: grid; grid-template-columns: 10px auto 1fr; gap: 6px; align-items: center; }
+.vz-vote-l i { width: 10px; height: 10px; border-radius: 3px; }
+@media (prefers-reduced-motion: reduce) { .vz-hemi-vote .vz-seat { transition: none !important; } }
+.fx-reduce .vz-hemi-vote .vz-seat { transition: none !important; }
+
+/* Depot: Ring mit Umschalter */
+.vz-alloc { flex-direction: column; align-items: stretch; gap: 8px; }
+.vz-alloc-sw { align-self: flex-start; }
+.vz-alloc-row { display: flex; align-items: center; gap: 16px; }
+.vz-donut { width: 140px; height: 140px; flex: none; }
+.vz-donut-bg { fill: none; stroke: color-mix(in srgb, var(--muted) 16%, transparent); }
+.vz-seg { transition: d .4s ease; }
+.vz-donut-v { text-anchor: middle; font: 750 15px var(--num-font); fill: var(--text); }
+.vz-donut-l { text-anchor: middle; font-size: 9px; fill: var(--muted); text-transform: uppercase; letter-spacing: .3px; }
+.vz-dleg { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; font-size: 13px; min-width: 0; }
+.vz-dleg li { display: grid; grid-template-columns: 10px minmax(0, auto) auto auto; gap: 0 8px; align-items: baseline; }
+.vz-dleg li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vz-dleg i { width: 10px; height: 10px; border-radius: 3px; align-self: center; }
+.vz-dleg b { text-align: right; min-width: 3.2em; }
+.vz-dleg small { color: var(--muted); }
+.vz-dleg li.vz-dleg-sum { display: block; }
+
+/* Depot: Verlauf gegen den WIBO-10 */
+.vz-perf { margin: 6px 0 0; min-width: 0; }
+.vz-perf-h { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.vz-pk { display: inline-flex; align-items: center; gap: 5px; }
+.vz-pk b { color: var(--text); }
+.vz-pk i { width: 16px; height: 0; border-top: 2.5px solid var(--accent); }
+.vz-pk-idx i { border-top: 2px dashed var(--muted); }
+.vz-tri { width: 11px; height: 9px; }
+.vz-perf-c svg { display: block; width: 100%; height: auto; overflow: visible; }
+.vz-grid { stroke: var(--line); stroke-width: 1; }
+.vz-zero { stroke: var(--muted); stroke-opacity: .55; stroke-dasharray: 3 3; }
+.vz-ax { fill: var(--muted); font: 10px var(--num-font); text-anchor: end; }
+.vz-l-dep { fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+.vz-l-idx { fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-dasharray: 5 4; stroke-linejoin: round; }
+.vz-end { fill: var(--accent); stroke: var(--panel); stroke-width: 2; }
+.vz-cross { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 2; pointer-events: none; }
+.vz-mk { cursor: pointer; outline: none; }
+.vz-mk path { stroke: var(--panel); stroke-width: 1.5; stroke-linejoin: round; }
+.vz-mk-buy path, svg.vz-mk-buy path { fill: var(--vz-yes); }
+.vz-mk-sell path, svg.vz-mk-sell path { fill: var(--vz-no); }
+.vz-mk:focus-visible path, .vz-mk:hover path { stroke: var(--focus); stroke-width: 2; }
+.vz-hit { fill: transparent; }
+.vz-perf-f { margin: 2px 0 0; }
+.vz-tip { position: fixed; z-index: 90; max-width: min(320px, calc(100vw - 12px)); padding: 6px 9px; border-radius: var(--r-sm); background: var(--panel3); color: var(--text); border: 1px solid var(--line); box-shadow: 0 6px 18px rgba(0,0,0,.25); font-size: 12px; line-height: 1.35; pointer-events: none; }
+@media (max-width: 760px) {
+  .vz-donut { width: 112px; height: 112px; }
+  .vz-alloc-row { gap: 12px; }
+  .vz-dleg { font-size: 12px; }
+  .vz-dleg li { grid-template-columns: 10px minmax(0, auto) auto; }
+  .vz-dleg small { display: none; }
+  .vz-alloc-sw button { min-height: 32px; }
+}
