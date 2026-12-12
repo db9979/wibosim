@@ -6,6 +6,7 @@ import { mix, darken, lighten, desat } from '../color.js';
 import { glow, cone, softShadow, folds } from './light.js';
 import { car } from './vehicles.js';
 import { cityscape } from './city.js';
+import { swayG } from './weatherfx.js';
 
 /** Art des Bodens je Hintergrund */
 export const GROUND = {
@@ -154,7 +155,7 @@ function bigLamp(c, x, side) {
     // Stadtbanner mit Falten
     const by = top + H * 0.12, bw = H * 0.09, bh = H * 0.24, bc = c.r.pick([P.a1, P.a3, mix(P.a2, P.dk, 0.2)]);
     const bd = `M${n(x)} ${n(by)}h${n(-side * bw)}v${n(bh)}l${n(side * bw * 0.5)} ${n(-bh * 0.08)}l${n(side * bw * 0.5)} ${n(bh * 0.08)}z`;
-    s += rect(Math.min(x, x - side * bw * 1.1), by - 1, bw * 1.1, 0.9, col) + path(bd, bc) + path(bd, folds(c));
+    s += rect(Math.min(x, x - side * bw * 1.1), by - 1, bw * 1.1, 0.9, col) + swayG(c, 'wfb', path(bd, bc) + path(bd, folds(c)));
   }
   if (c.T.night || c.T.wx === 'fog' || c.T.k === 'dusk') s += glow(c, lx, ly + w * 2, H * 0.22) + (c.T.night ? cone(c, lx, ly + w * 2, H, H * 0.2) : '');
   return s;
@@ -172,7 +173,7 @@ function bigTree(c, x, side) {
     d += `M${n(bx - rr)} ${n(by)}a${n(rr)} ${n(rr)} 0 1 0 ${n(2 * rr)} 0a${n(rr)} ${n(rr)} 0 1 0 ${n(-2 * rr)} 0z`;
     if (Math.cos(a) * -(c.lx ?? 1) > -0.2 && Math.sin(a) < 0.5) { const lr = rr * 0.75, lx = bx - (c.lx ?? 1) * rr * 0.15, ly = by - rr * 0.18; l += `M${n(lx - lr)} ${n(ly)}a${n(lr)} ${n(lr)} 0 1 0 ${n(2 * lr)} 0a${n(lr)} ${n(lr)} 0 1 0 ${n(-2 * lr)} 0z`; hi += `M${n(lx - lr * 0.5)} ${n(ly - lr * 0.5)}a${n(lr * 0.6)} ${n(lr * 0.6)} 0 0 1 ${n(lr * 0.8)} ${n(-lr * 0.1)}`; }
   }
-  s += path(`${d}M${n(cx - r)} ${n(cy)}a${n(r)} ${n(r * 0.7)} 0 1 0 ${n(2 * r)} 0a${n(r)} ${n(r * 0.7)} 0 1 0 ${n(-2 * r)} 0z`, darken(lc, 0.3)) + path(l, lc) + path(hi, 'none', ` stroke="${lighten(lc, 0.3)}" stroke-width="${n(r * 0.05)}" stroke-linecap="round"${op(c.T.night ? 0.2 : 0.6)}`);
+  s += swayG(c, 'wsb', path(`${d}M${n(cx - r)} ${n(cy)}a${n(r)} ${n(r * 0.7)} 0 1 0 ${n(2 * r)} 0a${n(r)} ${n(r * 0.7)} 0 1 0 ${n(-2 * r)} 0z`, darken(lc, 0.3)) + path(l, lc) + path(hi, 'none', ` stroke="${lighten(lc, 0.3)}" stroke-width="${n(r * 0.05)}" stroke-linecap="round"${op(c.T.night ? 0.2 : 0.6)}`));
   s += ell(x, H - 1, r * 0.5, r * 0.08, dkL, op(0.5));
   return s;
 }

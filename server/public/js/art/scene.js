@@ -261,7 +261,7 @@ export function renderScene(p, o = {}) {
   const W = Math.round(p.w / k), H = Math.round(p.h / k), T = { ...TODS[p.tod], k: p.tod }, F = FRAMES[p.framing];
   const r = rng(`${p.key}|draw`);
   const pal = PALETTES[p.pal];
-  const c = { r, W, H, T, defs: [], k: 0, mood: p.mood, bg: p.bg, cat: p.cat, sector: p.sector, cue: p.cue ?? null, lite: o.lite ?? 0 };
+  const c = { r, W, H, T, defs: [], k: 0, mood: p.mood, bg: p.bg, cat: p.cat, sector: p.sector, cue: p.cue ?? null, lite: o.lite ?? 0, fx: o.fx ? [] : null };
   c.hz = Math.round(H * (F.hz + r.range(-0.04, 0.04)));
   c.lx = r.sign();
   c.wind = r.range(-1, 1);
@@ -351,6 +351,13 @@ export function renderScene(p, o = {}) {
   // Größenbudget: wird ein Bild mit Stadt im Hintergrund zu groß, zeichnet die Stadt sparsamer (eigener Zufallszweig,
   // der Rest des Bildes bleibt gleich)
   if (svg.length > (W > 320 ? 61_000 : 34_000) && c.cityN && c.lite < 2) return renderScene(p, { ...o, lite: c.lite + 1 });
+  // Merkdaten für die Animationsebene (parts/weatherfx.js): Lage von Horizont, Sonne, Wind, Farben und Ankerpunkten
+  if (o.fx) {
+    const P = c.P;
+    Object.assign(o.fx, { seed: p.key, W, H, hz: c.hz, wind: c.wind, lx: c.lx, sunX: c.sunX, sunY: c.sunY, tod: p.tod, wx: T.wx ?? null, night: !!T.night,
+      room: !!m.room, bg: p.bg, mood: p.mood, hooks: c.fx,
+      P: { cloud: P.cloud, cloudSh: P.cloudSh, fog: P.fog, sun: P.sun, sunCore: P.sunCore, lamp: P.lamp, winOff: P.winOff, smoke: P.smoke } });
+  }
   return o.idp === '§' ? svg : svg.replaceAll('§', o.idp ?? `w${p.pal.toString(36)}${(r() * 1e8 | 0).toString(36)}`);
 }
 

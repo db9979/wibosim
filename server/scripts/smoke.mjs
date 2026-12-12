@@ -224,7 +224,7 @@ try {
         const cards = ['briefCard', 'calCard', 'tipCard', 'agmCard', 'ipoCard'].filter((id) => !document.getElementById(id));
         const wide = [];
         for (const el of document.querySelectorAll('#v-termine *')) {
-          if (el.closest('.scroll-x, .tm-jump, .tm-filter, .ill svg')) continue;
+          if (el.closest('.scroll-x, .tm-jump, .tm-filter, .ill svg, .wfx')) continue;
           const r = el.getBoundingClientRect();
           if (r.width && r.right > W + 1) wide.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}`);
         }
@@ -480,7 +480,7 @@ try {
           const W = document.documentElement.clientWidth;
           const wide = [];
           for (const el of document.querySelectorAll(`#v-${v} *`)) {
-            if (el.closest('.scroll-x, .nw-filter, .ib-folders, .tabs, .ill svg') || el.offsetParent === null || (el.closest('svg') && el.tagName.toLowerCase() !== 'svg')) continue; // Bildinhalt schneidet das SVG selbst ab
+            if (el.closest('.scroll-x, .nw-filter, .ib-folders, .tabs, .ill svg, .wfx') || el.offsetParent === null || (el.closest('svg') && el.tagName.toLowerCase() !== 'svg')) continue; // Bildinhalt schneidet das SVG selbst ab
             const r = el.getBoundingClientRect();
             if (r.width && r.right > W + 1) wide.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}`);
           }
@@ -864,7 +864,7 @@ try {
         const mapGeo = () => page.evaluate((phone) => {
           const W = document.documentElement.clientWidth, wide = [], small = [];
           for (const el of document.querySelectorAll('.map-modal *')) {
-            if (el.closest('svg') && el.tagName.toLowerCase() !== 'svg') continue;
+            if ((el.closest('svg') && el.tagName.toLowerCase() !== 'svg') || el.closest('.map-wxl')) continue;   // Wetterebene: im Rahmen abgeschnitten
             const r = el.getBoundingClientRect();
             if (r.width && r.right > W + 1) wide.push(`${el.tagName.toLowerCase()}.${String(el.className?.baseVal ?? el.className).split(' ')[0]}`);
           }
@@ -1491,6 +1491,69 @@ try {
       if (sk.bad.length) errors.push(`[${where}] ${sk.bad.join(' · ')}`);
       log(`${dk}: Zeitungslayout (${z.rub} Rubriken, ${z.kt} Kurstabellen, Karikatur, ${z.cols} Spalten), Mein-Tag-Kopfbild mit ${t.tiles} Kacheln, ${sk.n} Skeleton-Formen geprüft`);
       await clean();
+    } catch (e) { errors.push(`[${where}] ${e.message}`); }
+    // ---------------------------------------------------------------- Bewegtes Wetter (Nachrichtenbilder und Karte)
+    // Lesemodus: Animationsebene in voller Stufe über dem unveränderten Bild; Liste: höchstens 3 bewegte Bilder, dezent;
+    // „Wetter animieren: aus“ und „Animationen reduzieren“ lassen alles still; Karte: Wetterebene mit Knopf, Wahl gemerkt.
+    where = `${dk}/wetteranimation`;
+    try {
+      const go = (v) => page.evaluate((v) => ([...document.querySelectorAll(`[data-act="view"][data-view="${v}"]`)].find((x) => x.offsetParent !== null) ?? document.querySelector(`[data-act="view"][data-view="${v}"]`))?.click(), v);
+      await clean();
+      await go('news');
+      await page.waitForTimeout(500);
+      await page.evaluate(() => document.querySelector('[data-act="newsTab"][data-tab="news"]')?.click());
+      await page.waitForSelector('.ill-thumb .ill', { state: 'attached', timeout: 10_000 });
+      await page.evaluate(() => document.querySelector('.ill-thumb')?.scrollIntoView({ block: 'start' }));
+      await page.waitForTimeout(900);
+      const li = await page.evaluate(() => ({ n: document.querySelectorAll('.ill-thumb .ill > .wfx').length, full: document.querySelectorAll('.ill-thumb .wfx[data-l="2"]').length, ow: document.documentElement.scrollWidth - document.documentElement.clientWidth }));
+      if (li.n > 3) errors.push(`[${where}] ${li.n} Listenbilder bewegen sich gleichzeitig (höchstens 3)`);
+      if (li.full) errors.push(`[${where}] Listenbild in voller Stufe statt dezent`);
+      if (li.ow > 1) errors.push(`[${where}] Wetterebene lässt die Liste quer scrollen (${li.ow} px)`);
+      await page.evaluate(() => document.querySelector('.ill-thumb')?.click());
+      await page.waitForSelector('.ill-read .ill-hero .ill > svg', { timeout: 5_000 });
+      await page.waitForTimeout(700);
+      const rd = await page.evaluate(() => { const ill = document.querySelector('.ill-hero .ill'), x = ill?.querySelector(':scope > .wfx'); return { has: !!x, l: x?.dataset.l, hidden: x?.getAttribute('aria-hidden'), svg: !!ill?.querySelector(':scope > svg'), lbl: ill?.getAttribute('aria-label') ?? '', bad: x ? [...x.querySelectorAll('*')].filter((e) => /blur|turbulence/i.test(getComputedStyle(e).filter)).length : 0 }; });
+      // Szenen ohne bewegtes Wetter (Innenraum, klarer Tag ohne Sonne) haben keine Ebene: dann nur prüfen, dass das Bild steht
+      if (rd.has && (rd.l !== '2' || rd.hidden !== 'true')) errors.push(`[${where}] Animationsebene im Lesemodus falsch (Stufe ${rd.l}, aria-hidden ${rd.hidden})`);
+      if (!rd.svg || !/^Illustration: /.test(rd.lbl)) errors.push(`[${where}] Titelbild im Lesemodus fehlt neben der Animationsebene`);
+      if (rd.bad) errors.push(`[${where}] Animationsebene nutzt Filter`);
+      await page.evaluate(() => { localStorage.setItem('wibo.wxAnim', '"aus"'); document.dispatchEvent(new CustomEvent('wibo:wxanim')); });
+      await page.waitForTimeout(300);
+      if (await page.evaluate(() => document.querySelectorAll('.wfx').length)) errors.push(`[${where}] „Wetter animieren: aus“ lässt Bilder weiterlaufen`);
+      await page.evaluate(() => { localStorage.setItem('wibo.wxAnim', '"an"'); localStorage.setItem('wibo.reduceMotion', 'true'); document.dispatchEvent(new CustomEvent('wibo:motion')); });
+      await page.waitForTimeout(300);
+      if (await page.evaluate(() => document.querySelectorAll('.wfx').length)) errors.push(`[${where}] „Animationen reduzieren“ lässt Wetter weiterlaufen`);
+      await page.evaluate(() => { localStorage.removeItem('wibo.reduceMotion'); document.dispatchEvent(new CustomEvent('wibo:motion')); });
+      await page.keyboard.press('Escape');
+      await clean();
+      // Karte: Wetterebene über dem SVG, folgt dem Zoom, Knopf blendet aus und merkt sich die Wahl
+      await go('heute');
+      await page.waitForTimeout(400);
+      await page.evaluate(() => document.querySelector('#v-heute [data-act="wiboMapOpen"]')?.click());
+      await page.waitForSelector('.map-modal .map-svg', { timeout: 12_000 });
+      await page.waitForTimeout(500);
+      const m0 = await page.evaluate(() => { const k = document.querySelector('.map-modal wibo-karte'), l = k?.querySelector('.map-wxl'), b = k?.querySelector('.map-wxb'); const r = b?.getBoundingClientRect(); return { l: !!l, n: l?.children.length ?? 0, tf: l?.style.transform ?? '', run: k?.classList.contains('wx-run'), b: !!b, pr: b?.getAttribute('aria-pressed'), bh: r?.height ?? 0, bw: r?.width ?? 0 }; });
+      if (!m0.l || !m0.n) errors.push(`[${where}] Wetterebene der Karte fehlt`);
+      else {
+        if (!m0.b || m0.pr !== 'true') errors.push(`[${where}] Knopf „Wetter“ fehlt oder ist nicht gedrückt (${m0.pr})`);
+        if (m0.bh < 31.5 || m0.bw < 31.5) errors.push(`[${where}] Knopf „Wetter“ kleiner als 32 px (${Math.round(m0.bw)} × ${Math.round(m0.bh)})`);
+        if (!m0.run) errors.push(`[${where}] Wetterebene bewegt sich auf der sichtbaren Karte nicht`);
+        await page.evaluate(() => document.querySelector('.map-modal [data-zoom="in"]')?.click());
+        await page.waitForTimeout(300);
+        // während des Übergangs ausgeblendet, danach neu gelegt
+        await page.waitForFunction(() => !document.querySelector('.map-modal wibo-karte')?.classList.contains('wx-mv'), null, { timeout: 4000 }).catch(() => {});
+        const tf1 = await page.evaluate(() => document.querySelector('.map-modal .map-wxl')?.style.transform ?? '');
+        if (tf1 === m0.tf) errors.push(`[${where}] Wetterebene folgt dem Zoom nicht (${tf1})`);
+        await page.evaluate(() => document.querySelector('.map-modal .map-wxb')?.click());
+        await page.waitForTimeout(200);
+        const m1 = await page.evaluate(() => ({ off: document.querySelector('.map-modal wibo-karte').classList.contains('wx-off'), vis: getComputedStyle(document.querySelector('.map-modal .map-wxl')).display, pr: document.querySelector('.map-modal .map-wxb').getAttribute('aria-pressed'), st: localStorage.getItem('wibo.mapWx'), vb: document.querySelector('.map-modal svg.map-svg').getAttribute('viewBox') }));
+        if (!m1.off || m1.vis !== 'none' || m1.pr !== 'false' || m1.st !== 'false') errors.push(`[${where}] Knopf „Wetter“ blendet die Ebene nicht aus (${JSON.stringify(m1)})`);
+        if (m1.vb === '0 0 1000 760') errors.push(`[${where}] Ausblenden des Wetters setzt den Zoom zurück`);
+        await page.evaluate(() => document.querySelector('.map-modal .map-wxb')?.click());
+        await page.evaluate(() => document.querySelector('.map-modal [data-zoom="reset"]')?.click());
+      }
+      await clean();
+      log(`${dk}: Wetteranimation: ${li.n} Listenbilder dezent, Lesemodus ${rd.has ? `Stufe ${rd.l}` : 'ohne bewegtes Wetter'}, Karte mit ${m0.n} Wetterelementen, Knopf und Zoom in Ordnung`);
     } catch (e) { errors.push(`[${where}] ${e.message}`); }
     // ---------------------------------------------------------------- Admin
     where = `${dk}/admin`;

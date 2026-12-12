@@ -1,6 +1,7 @@
 // Konto: Anmeldung/Registrierung, Profil-Einstellungen (E-Mail, Benachrichtigungen, Passwort), Abmelden, Admin-Einrichtung.
 import { art } from './art.js';
 import { motionPrefHtml, bindMotionPref } from './fx/motion.js';   // Animationen reduzieren
+import { wxPrefHtml, bindWxPref } from './fx/wxanim.js';   // Wetter animieren (an, dezent, aus)
 import { S, changed, sub } from './state.js';
 import { POLICY_LABEL } from './dm.js';
 import { api, request, setToken, getToken, trail } from './net.js';
@@ -169,6 +170,7 @@ export function openSettings(opt = {}) {
         <p class="muted small">Farbschema („System“ folgt der Einstellung deines Geräts)</p>
         ${themeChooser()}
         ${motionPrefHtml()}
+        ${wxPrefHtml()}
       </fieldset>
       </div><div class="set-col">
       <fieldset><legend>Passwort ändern</legend>
@@ -206,6 +208,7 @@ export function openSettings(opt = {}) {
   bindPrivacy(el, () => close());
   bindIpShare(el);
   bindMotionPref(el);
+  bindWxPref(el);
   el.querySelector('#sSound').addEventListener('change', (e) => {
     setSound(e.target.checked);
     if (e.target.checked) { unlockSound(); playConfirm({ force: true }); }

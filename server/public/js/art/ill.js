@@ -7,6 +7,7 @@ import { matchNews, setFirmNames } from './newsmatch.js';
 import { newsCat } from '../newscat.js';
 import { S } from '../state.js';
 import { uid, esc, store } from '../util.js';
+import { wfxWatch } from '../fx/wxanim.js';   // bewegtes Wetter über sichtbaren Bildern
 
 const LRU_MAX = 180;
 const cache = new Map();   // Schlüssel → SVG mit Platzhalter „§“ für die Kennungen
@@ -15,12 +16,29 @@ const keyOf = (p) => `${p.key}|${p.w}x${p.h}`;
 function cacheGet(k) { const v = cache.get(k); if (v !== undefined) { cache.delete(k); cache.set(k, v); } return v; }
 function cachePut(k, v) { cache.set(k, v); if (cache.size > LRU_MAX) cache.delete(cache.keys().next().value); }
 const fresh = (t) => t.replaceAll('§', uid('il'));   // eindeutige Kennungen je Einbau (patch() blendet sie beim Vergleich aus)
+const metas = new Map();   // Schlüssel → Merkdaten für die Wetter-Animation (klein, eigener Deckel)
+/** zeichnen und die Merkdaten für die Animationsebene mitnehmen */
+function draw(k, p) {
+  const fx = {}, t = renderScene(p, { idp: '§', label: false, fx });
+  cachePut(k, t);
+  metas.set(k, fx);
+  if (metas.size > 400) metas.delete(metas.keys().next().value);
+  return t;
+}
+/** Merkdaten der Wetter-Animation zu einem Bild-Schlüssel (fehlen sie, wird das Bild einmal neu gezeichnet) */
+function metaOf(k) {
+  if (metas.has(k)) return metas.get(k);
+  const p = plans.get(k);
+  if (!p) return null;
+  draw(k, p);
+  return metas.get(k) ?? null;
+}
 
 /** fertiges SVG zu einem Plan (aus dem Zwischenspeicher oder neu gezeichnet) */
 export function svgFor(p) {
   const k = keyOf(p);
   let t = cacheGet(k);
-  if (!t) { t = renderScene(p, { idp: '§', label: false }); cachePut(k, t); }
+  if (!t) t = draw(k, p);
   return fresh(t);
 }
 
@@ -33,7 +51,7 @@ export function illHtml(p, o = {}) {
   plans.set(k, p);
   if (plans.size > 800) plans.delete(plans.keys().next().value);
   let t = cacheGet(k);
-  if (!t && o.eager) { t = renderScene(p, { idp: '§', label: false }); cachePut(k, t); }
+  if (!t && o.eager) t = draw(k, p);
   queueScan();
   const tag = o.tag ?? 'span';
   return `<${tag} class="ill${o.cls ? ` ${o.cls}` : ''}${t ? ' ill-on' : ''}" role="img" aria-label="${esc(o.label ?? sceneLabel(p))}" data-ill="${esc(k)}">${t ? fresh(t) : ''}</${tag}>`;
@@ -47,7 +65,10 @@ function fillNow(el) {
   if (!p || !el.isConnected) return;
   el.innerHTML = svgFor(p);
   el.classList.add('ill-on');
+  watch(el);
 }
+/** fertiges Bild an die Wetter-Animation melden (sie entscheidet selbst, ob und wie stark es sich bewegt) */
+function watch(el) { el.setAttribute('data-wfx-w', ''); wfxWatch(el, () => metaOf(el.dataset.ill)); }
 /** höchstens ~8 ms je Bild-Takt zeichnen, den Rest im nächsten */
 function pump() {
   const t0 = performance.now();
@@ -62,6 +83,7 @@ function scan() {
     el.setAttribute('data-ill-w', '');
     if (io) io.observe(el); else enqueue(el);
   }
+  for (const el of document.querySelectorAll('.ill.ill-on[data-ill]:not([data-wfx-w])')) watch(el);
 }
 function queueScan() { if (!hasDom || scanQ) return; scanQ = true; requestAnimationFrame(scan); }
 

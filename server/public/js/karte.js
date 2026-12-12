@@ -11,6 +11,7 @@ import { wiboMapHtml, wiboMapSvg, regionView } from './art/map.js';
 import { setMapView } from './mapzoom.js';   // Zoom und Verschieben (Element wibo-karte)
 import { hq, todOf, hqStage, tierIdx } from './art/hq.js';
 import { REGIONS, regionOfHq, regionOfLabel } from './art/geodata.js';
+import { store } from './util.js';
 
 let geo = null, at = 0, pending = null;
 const MAX_AGE = 60_000;
@@ -43,7 +44,7 @@ export function mapHtml(id, opts = {}) {
   st.get(id).opts = opts;
   return frag(`map:${id}`, () => {
     const s = st.get(id);
-    const body = geo ? wiboMapHtml(geo, { ...s.opts, id }, s) : '<p class="muted small map-load">Karte wird geladen …</p>';
+    const body = geo ? wiboMapHtml(geo, { ...s.opts, id }, { ...s, wx: mapWxOn() }) : '<p class="muted small map-load">Karte wird geladen …</p>';
     return `<div class="map-host" data-geo-frag="map:${id}">${body}</div>`;
   });
 }
@@ -108,15 +109,27 @@ export function hqFigHtml(o) {
 }
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
+// ---------------------------------------------------------------- Wetterebene (Wahl je Gerät)
+const mapWxOn = () => store.get('mapWx', true) !== false;
+/** Wetterebene aller Karten ein- oder ausblenden, ohne neu zu zeichnen (Ausschnitt und Fokus bleiben) */
+function toggleMapWx() {
+  const on = !mapWxOn();
+  store.set('mapWx', on);
+  for (const k of document.querySelectorAll('wibo-karte')) k.classList.toggle('wx-off', !on);
+  for (const b of document.querySelectorAll('.map-wxb')) b.setAttribute('aria-pressed', String(on));
+  for (const l of document.querySelectorAll('[data-zoom-live]')) l.textContent = on ? 'Wetterebene eingeblendet' : 'Wetterebene ausgeblendet';
+}
+
 // ---------------------------------------------------------------- Bedienung
 let inited = false;
 export function initKarte() {
   if (inited) return;
   inited = true;
   document.addEventListener('click', (e) => {
-    const a = e.target.closest?.('[data-act="mapLayer"], [data-act="mapReg"], [data-act="wiboMapOpen"]');
+    const a = e.target.closest?.('[data-act="mapLayer"], [data-act="mapReg"], [data-act="wiboMapOpen"], [data-act="mapWx"]');
     if (!a) return;
     e.preventDefault();
+    if (a.dataset.act === 'mapWx') { toggleMapWx(); return; }
     if (a.dataset.act === 'wiboMapOpen') { openMap(a.dataset.layer || 'firmen', { sel: a.dataset.reg, focus: a.dataset.sym }); return; }
     const s = st.get(a.dataset.map);
     if (!s) return;

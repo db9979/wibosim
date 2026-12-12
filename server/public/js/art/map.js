@@ -8,6 +8,7 @@
 // Straßen, weitere Orte und Dörfer (geodata.js DOERFER) erscheinen erst ab Detailstufe 2 bzw. 3.
 import { VIEW, REGION_D, OUTLINE_D, COAST_D, SEA_D, LAKE_D, RIVER_D, ISLANDS_D, NEIGHBOR_D, CITIES, LABEL_AT, DECO, SLOTS } from './geopaths.js';
 import { REGIONS, REGION_IDS, ORTE, DOERFER } from './geodata.js';
+import { mapWxHtml } from './mapwx.js';   // Wetterebene (ziehende Wolken, Regen, Schnee, Gewitter, Nebel, Wind)
 
 export const LAYERS = { firmen: 'Firmensitze', stimmung: 'Stimmung & Proteste', wahl: 'Wahl', energie: 'Energie & Wetter' };
 const SECTOR_HUE = {
@@ -309,12 +310,14 @@ function panelHtml(d, id, k) {
 }
 
 /** Knopf-Symbol „Zurücksetzen“ (Rahmen mit Ecken, ganze Karte) */
+const WX_ICO = '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="M5.5 13.5a3.5 3.5 0 0 1 .6-7 4.6 4.6 0 0 1 8.6 1.4 2.8 2.8 0 0 1-.2 5.6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M7 16l-1 2M11 16l-1 2M15 16l-1 2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
 const RESET_ICO = '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3 7V3h4M17 7V3h-4M3 13v4h4M17 13v4h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="10" cy="10" r="2.4" fill="currentColor"/></svg>';
 /**
  * Vollständige Karte mit Ebenen-Chips, Zoom-Knöpfen, Legende in der Karte und daneben (am Handy darunter) entweder
  * der Übersicht der Regionen oder der Detailtafel der gewählten Region (HTML-Text). Das Element wibo-karte bekommt
  * Zoom und Verschieben von mapzoom.js (ohne dieses Modul bleibt es eine normale, nicht zoombare Karte).
- * opts: {id, layers (Liste der Chips), focus, sites, view}; state: {layer, sel}
+ * opts: {id, layers (Liste der Chips), focus, sites, view}; state: {layer, sel, wx (Wetterebene sichtbar, Standard an)}.
+ * Mit Wetterdaten liegt über dem SVG die Wetterebene (mapwx.js), ein Knopf „Wetter“ blendet sie ein und aus.
  */
 export function wiboMapHtml(data, opts = {}, state = {}) {
   const d = data ?? {};
@@ -326,8 +329,10 @@ export function wiboMapHtml(data, opts = {}, state = {}) {
   const leg = legendParts(d, layer);
   const ctl = '<div class="map-ctl" role="group" aria-label="Zoom der Karte"><button type="button" class="map-zb" data-zoom="in" aria-label="Karte vergrößern" title="Vergrößern (Plus)">+</button>'
     + `<button type="button" class="map-zb" data-zoom="out" aria-label="Karte verkleinern" title="Verkleinern (Minus)">−</button><button type="button" class="map-zb" data-zoom="reset" aria-label="Ansicht zurücksetzen" title="Ganze Karte (0)">${RESET_ICO}</button></div>`;
-  const frame = `<wibo-karte class="map-frame" data-map="${id}" tabindex="0" role="group" aria-roledescription="Karte" aria-label="Karte von Wiborien: Plus und Minus zoomen, Pfeiltasten verschieben, 0 zeigt die ganze Karte">`
-    + `${wiboMapSvg(d, { id, layer, sel, focus: opts.focus, sites: opts.sites, view: opts.view })}${leg.ov ? `<div class="map-legend" aria-hidden="true">${leg.ov}</div>` : ''}${ctl}`
+  const wxl = mapWxHtml(d, { id }), wxOn = state.wx !== false;
+  const wxb = wxl ? `<button type="button" class="map-wxb" data-act="mapWx" aria-pressed="${wxOn}" title="Wetterebene ein- oder ausblenden">${WX_ICO}<span>Wetter</span></button>` : '';
+  const frame = `<wibo-karte class="map-frame${wxl && !wxOn ? ' wx-off' : ''}" data-map="${id}" tabindex="0" role="group" aria-roledescription="Karte" aria-label="Karte von Wiborien: Plus und Minus zoomen, Pfeiltasten verschieben, 0 zeigt die ganze Karte">`
+    + `${wiboMapSvg(d, { id, layer, sel, focus: opts.focus, sites: opts.sites, view: opts.view })}${wxl}${leg.ov ? `<div class="map-legend" aria-hidden="true">${leg.ov}</div>` : ''}${wxb}${ctl}`
     + '<div class="map-tip" aria-hidden="true">Strg + Mausrad zum Zoomen</div><span class="sr" aria-live="polite" data-zoom-live></span></wibo-karte>';
   return `<div class="map-wrap${sel ? ' has-sel' : ''}" id="${id}" data-layer="${layer}"><div class="map-grid"><div class="map-main">${chips}${frame}</div>`
     + `<div class="map-side">${sel ? panelHtml(d, id, sel) : rankHtml(d, id, layer)}</div></div><div class="map-foot small muted">${leg.foot}</div></div>`;
