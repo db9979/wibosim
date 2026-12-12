@@ -1,6 +1,8 @@
-// Erzeugte Spieler-Avatare: runde Plakette mit Initiale(n), Farbe fest aus dem Namen abgeleitet.
+// Erzeugte Spieler-Avatare: runde Plakette mit Initiale(n), Farbe fest aus dem Namen abgeleitet – oder die selbst gestaltete
+// Spielerfigur (art/look.js), sobald jemand eine gewählt hat. Reihenfolge: eigenes Bild, Figur, Initialen.
 // Gleicher Name → gleiches Bild (auch nach dem Neuladen). Rein dekorativ (aria-hidden), der Name steht daneben.
 import { esc, rivalNames } from './util.js';
+import { lookDecode, lookSvg } from './art/look.js';
 
 /** FNV-1a-Hash über den Namen (deterministisch, unabhängig von Groß-/Kleinschreibung) */
 function hash(s) {
@@ -76,6 +78,21 @@ export function setAvatarImages(map) { IMG.clear(); for (const [k, v] of Object.
 /** Datei des eigenen Avatars (oder null) */
 export const avatarImage = (name) => IMG.get(name) ?? null;
 
+// Spielerfiguren (look.js am Server): Spielername → Code. Fehlt ein Eintrag, gelten Profilbild bzw. Initialen wie bisher.
+const LOOK = new Map();
+/** Zuordnung der Spielerfiguren setzen ({Name: Code}) */
+export function setAvatarLooks(map) { LOOK.clear(); for (const [k, v] of Object.entries(map ?? {})) if (typeof v === 'string' && v) LOOK.set(k, v); }
+/** eine Figur setzen oder (leerer Code) entfernen */
+export function setAvatarLook(name, code) { if (!name) return; if (typeof code === 'string' && code) LOOK.set(name, code); else LOOK.delete(name); }
+/** Code der Figur eines Spielers (oder null) */
+export const avatarLook = (name) => LOOK.get(name) ?? null;
+/** Figur als Inhalt eines 40er-Kreises (im Kreis beschnitten) */
+function lookInner(code, size) {
+  const lk = lookDecode(code);
+  if (!lk) return '';
+  return lookSvg(lk, { size }).replace(/^<svg class="[^"]*" viewBox="([^"]+)" width="\d+" height="\d+"/, '<svg x="1.5" y="1.5" width="37" height="37" viewBox="11 8 78 78" preserveAspectRatio="xMidYMid slice"');   // näher am Gesicht als das Porträt
+}
+
 /** Grundfarbe aus dem Namen: Farbton aus dem Hash, Sättigung/Helligkeit so, dass weiße Schrift gut lesbar bleibt */
 export function avatarHue(name) { return hash(name) % 360; }
 
@@ -99,6 +116,17 @@ export function avatar(name, { size = 28, cls = '', badge, muted = false, label,
     const bdI = b && BADGES[b] ? `<svg class="av-badge-svg" viewBox="0 0 40 40" width="${size}" height="${size}" aria-hidden="true" focusable="false"><g class="av-badge"><circle cx="33" cy="33" r="5.6" fill="${BADGES[b].fill}" stroke="var(--panel, #fff)" stroke-width="1.6"/>${BADGES[b].glyph}</g><title>${esc(BADGES[b].title)}</title></svg>` : '';
     const frI = fr ? `<svg class="av-badge-svg av-frame-svg" viewBox="0 0 40 40" width="${size}" height="${size}" aria-hidden="true" focusable="false" style="overflow:visible">${frameSvg(fr)}</svg>` : '';
     return `<span class="avatar av-img${cls ? ` ${cls}` : ''}${b ? ` av-${b}` : ''}${frCls}" style="width:${size}px;height:${size}px"${a11yI}><img src="/img/${file}" width="${size}" height="${size}" alt="" loading="lazy" decoding="async">${frI}${bdI}</span>`;
+  }
+  const code = !muted && b !== 'bot' ? LOOK.get(name) : null;
+  if (code) {
+    const inner = lookInner(code, size);
+    if (inner) {
+      const bdL = b && BADGES[b] ? `<g class="av-badge"><circle cx="33" cy="33" r="5.6" fill="${BADGES[b].fill}" stroke="var(--panel, #fff)" stroke-width="1.6"/>${BADGES[b].glyph}</g>` : '';
+      const a11yL = label ? ` role="img" aria-label="${esc(label)}"` : ' aria-hidden="true"';
+      return `<svg class="avatar av-look${cls ? ` ${cls}` : ''}${b ? ` av-${b}` : ''}${frCls}" width="${size}" height="${size}" viewBox="0 0 40 40"${a11yL} focusable="false"${fr ? ' style="overflow:visible"' : ''}>`
+        + `<circle cx="20" cy="20" r="19.4" fill="hsl(${(hue + 28) % 360} 45% 62%)"/><g clip-path="url(#av-clip)">${inner}<ellipse cx="20" cy="8" rx="15" ry="9" fill="url(#av-shine)" opacity=".6"/></g>`
+        + `${fr ? frameSvg(fr) : ''}${bdL}${b && BADGES[b] ? `<title>${esc(BADGES[b].title)}</title>` : ''}</svg>`;
+    }
   }
   const base = muted ? '#7a8196' : `hsl(${hue} 62% 50%)`;
   const ring = muted ? '#9aa1b5' : `hsl(${(hue + 28) % 360} 78% 68%)`;

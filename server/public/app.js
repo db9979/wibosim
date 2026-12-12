@@ -15,6 +15,7 @@ import { initBattles, showBattles, loadBattles } from './js/battles.js';
 import { initClans, showClans } from './js/clans.js';
 import { initProgress, showProgress } from './js/progress.js';
 import { initCareer } from './js/career.js';
+import { initLookUi } from './js/lookui.js';   // Spielerfigur, Banner, Vitrine
 import { initSeasonReview } from './js/seasonreview.js';
 import { initSocial, showCommunity, loadFriends, markRead } from './js/social.js';
 import { initInbox, showInbox } from './js/inbox.js';
@@ -418,6 +419,7 @@ async function main() {
   initInfomonitor();   // E-Ink-Infomonitor: Einstellungen › Infomonitor, Link /?infomonitor=CODE
   initProgress();
   initCareer();
+  initLookUi();
   initSeasonReview();
   initSocial(go);
   initInbox();

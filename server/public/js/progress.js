@@ -8,7 +8,7 @@ import { icon } from './icons.js';
 import { art, emptyArt } from './art.js';
 import { avatar } from './avatar.js';
 import { burstFrom } from './celebrate.js';
-import { achBadge } from './art/badge.js';   // erzeugte Abzeichen je Erfolg
+import { achBadge, achTier, RARITY_LABEL } from './art/badge.js';   // erzeugte Abzeichen je Erfolg
 import { openSeasonReview } from './seasonreview.js';
 import { unlocksHtml } from './unlockui.js';
 import { certsHtml, openCert, loadCerts, laudHtml } from './playerai.js';
@@ -208,7 +208,7 @@ function lbHtml() {
 function achHtml() {
   const list = S.profile?.allAchievements;
   if (!list) return '<p>Bitte <button type="button" class="linkish" data-act="login">anmelden</button>.</p>';
-  const card = (a) => `<div class="ach ${a.unlocked ? 'on' : ''}"><span class="i">${achBadge(a, { cls: 'ach-art bdg-card', size: 56 })}</span><b>${esc(a.title)}</b><small>${esc(a.desc)}</small><span class="sr">${a.unlocked ? 'freigeschaltet' : 'gesperrt'}</span></div>`;
+  const card = (a) => { const r = achTier(a.id); return `<div class="ach ${a.unlocked ? `on ach-r-${r}` : ''}"><span class="i">${achBadge(a, { cls: 'ach-art bdg-card', size: 56 })}</span><b>${esc(a.title)}</b><small>${esc(a.desc)}</small>${a.unlocked ? `<span class="ach-rl">${esc(RARITY_LABEL[r])}</span>` : ''}<span class="sr">${a.unlocked ? 'freigeschaltet' : 'gesperrt'}</span></div>`; };
   // gesperrte Erfolge als kurze Zeilen (Titel und Bedingung), je Abschnitt aufklappbar
   const row = (a) => `<li class="pg-ach-r"><span class="pg-ach-i bdg-slot">${achBadge(a, { cls: 'ach-art', size: 30, locked: true })}</span><span class="pg-ach-t"><b>${esc(a.title)}</b><small>${esc(a.desc)}</small></span><span class="sr">gesperrt</span></li>`;
   // Abschnitte: allgemeine Erfolge, danach „Firmenleben“ (Börsengang, Split, Abspaltung, Fusion, Rückzug) und „Unternehmer“

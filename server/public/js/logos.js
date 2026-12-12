@@ -4,7 +4,7 @@
 // (logopool.js, vergeben vom Server) oder – ist der Pool erschöpft – ein deterministisch erzeugtes Logo.
 // Alle Marken sind für WiBoSim erfunden.
 
-import { POOL, isPoolKey, SECTOR_COLORS, SECTOR_GLYPH } from './logopool.js';
+import { POOL, isPoolKey, SECTOR_COLORS, SECTOR_GLYPH, POOL_SECTOR } from './logopool.js';
 
 const W = '#fff';
 const plate = (c) => `<rect width="40" height="40" rx="10" fill="${c}"/>`;
@@ -279,18 +279,101 @@ export function markSvg(sym, name = '', o = {}) {
 const hexRgb = (c) => c.replace('#', '').match(/../g).map((x) => parseInt(x, 16));
 /** Farbe c Richtung t mischen (f = 0…1) */
 export const mixColor = (c, t, f) => { const a = hexRgb(c), b = hexRgb(t); return `#${a.map((v, i) => Math.round(v + (b[i] - v) * f).toString(16).padStart(2, '0')).join('')}`; };
+// ---------------------------------------------------------------- Veredelung: Verlauf, Glanz, Kontur je Branchenfamilie
+// Die Bildmarke (Zuordnung Firma → Marke) bleibt unverändert; nur die Platte wird je Branche anders veredelt:
+//   glas    (Technik, Telekom, Medien): diagonaler Verlauf, schräge Glasfacette, weiche Ecken
+//   metall  (Banken, Immobilien, Verteidigung): gebürsteter Verlauf, doppelte Kontur wie eine Prägeplatte
+//   emaille (Konsum, Pharma, Gesundheit, Anlageklassen): runder Lichthof, gewölbter Glanzbogen, runde Ecken
+//   kraft   (Energie, Versorger, Industrie, Auto, Logistik, Rohstoffe): harte Kante, Fase oben hell und unten dunkel
+// Feste Marken: Branche aus world.js (unveränderlich), Pool-Marken: Branche des Pools, Generator: Branche der Firma.
+const FIX_SECTOR = {
+  NVLT: 'tech', QBIT: 'tech', HLIO: 'energy', VOLT: 'auto', RHBK: 'banks', MEDX: 'pharma', KRMA: 'consumer', STHL: 'industry', AEGS: 'defense', GRNH: 'energy',
+  PIXL: 'tech', SNSR: 'tech', NRDW: 'energy', RADL: 'auto', ZULF: 'auto', HNSA: 'banks', FNTX: 'banks', BIOV: 'pharma', VITA: 'pharma', BRAU: 'consumer',
+  BAUW: 'industry', ROBO: 'industry', ORBT: 'defense', WBTK: 'telecom', WOHN: 'realestate', STWK: 'utilities', FRHT: 'logistics', CHMX: 'materials',
+  HLWK: 'health', AURM: 'media', FNMD: 'health', FLDK: 'materials', BSTX: 'tech', PLTN: 'tech', WLLE: 'telecom', GLSF: 'telecom', QRTR: 'realestate',
+  HALW: 'realestate', BRWK: 'utilities', WMNT: 'utilities', KRFT: 'logistics', LFTX: 'logistics', PKTB: 'logistics', STRM: 'media', ABST: 'media',
+  VRLG: 'media', LACK: 'materials', KALI: 'materials', SLBR: 'materials', PFLG: 'health', DIAG: 'health', OSTE: 'health', ZLPF: 'pharma', SOLR: 'energy',
+  MOEB: 'consumer', GPFL: 'consumer', VNTL: 'industry', BDWF: 'defense', NRLN: 'auto', MSBK: 'banks', GOLD: 'banks', BOND: 'banks', IDX: 'banks',
+};
+const FAMILY = { tech: 'glas', telecom: 'glas', media: 'glas', banks: 'metall', realestate: 'metall', defense: 'metall', consumer: 'emaille', pharma: 'emaille',
+  health: 'emaille', energy: 'kraft', utilities: 'kraft', industry: 'kraft', auto: 'kraft', logistics: 'kraft', materials: 'kraft' };
+/** Eckenradius der Platte je Familie (40er-Raster) */
+export const FAMILY_RX = { glas: 11, metall: 8.5, emaille: 12.5, kraft: 7.5 };
+/** Branchenfamilie einer Marke: glas | metall | emaille | kraft */
+export function logoFamily(sym, o = {}) {
+  const k = keyOf(sym);
+  let sec = FIX_SECTOR[k] ?? '';
+  if (!sec && !Object.hasOwn(MARKS, k)) {
+    const info = o.mark !== undefined || o.sector !== undefined ? { sector: o.sector ?? '', mark: o.mark ?? null } : infoOf(k);
+    sec = (isPoolKey(info.mark) ? POOL_SECTOR[info.mark] : '') || info.sector || '';
+  }
+  return FAMILY[sec] ?? 'emaille';
+}
+const LIT = (c, f) => mixColor(c, '#ffffff', f);
+const DRK = (c, f) => mixColor(c, '#000000', f);
+
 /**
- * Marke mit Glanz: Platte mit Farbverlauf, Glanzlicht oben, leichter Schatten unter der Bildmarke.
- * u: eindeutiges Präfix für die Verweise im Dokument. o: {mark, sector} für Börsenneulinge (sonst aus der Quelle).
+ * Veredelte Marke (viewBox 0 0 40 40): Platte mit Verlauf, Glanz und Kontur je Branchenfamilie, Bildmarke mit feinem
+ * Schlagschatten. u: eindeutiges Präfix für die Verweise. o: {mark, sector} für Börsenneulinge (sonst aus der Quelle).
+ * small: Fassung für 16–18 px – kräftigere Kontur, kein Glanz und kein Filter, Bildmarke minimal größer.
  */
 export function glossSvg(sym, name = '', u = 'g', o = {}) {
   const [c, body, light] = resolve(sym, name, o);
-  return `<defs><linearGradient id="${u}-p" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${mixColor(c, '#ffffff', 0.26)}"/><stop offset=".55" stop-color="${c}"/><stop offset="1" stop-color="${mixColor(c, '#000000', 0.3)}"/></linearGradient>`
-    + `<filter id="${u}-s" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="1.1" stdDeviation=".9" flood-color="#000" flood-opacity="${light ? '.18' : '.32'}"/></filter>`
-    + `<clipPath id="${u}-c"><rect width="40" height="40" rx="10"/></clipPath></defs>`
-    + `<rect width="40" height="40" rx="10" fill="url(#${u}-p)"/>`
-    + `<ellipse cx="14" cy="2" rx="30" ry="14" fill="#fff" opacity="${light ? '.28' : '.15'}" clip-path="url(#${u}-c)"/>`
-    + `<g filter="url(#${u}-s)">${body}</g>${edge(light)}`;
+  const fam = logoFamily(sym, o);
+  const rx = FAMILY_RX[fam];
+  const plateR = (x = 0, inset = 0) => `x="${inset}" y="${inset}" width="${40 - 2 * inset}" height="${40 - 2 * inset}" rx="${Math.max(1, rx - inset)}"${x}`;
+  const ring = DRK(c, light ? 0.42 : 0.5);
+  if (o.small) {
+    return `<defs><linearGradient id="${u}-p" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${LIT(c, 0.08)}"/><stop offset="1" stop-color="${DRK(c, 0.2)}"/></linearGradient></defs>`
+      + `<rect ${plateR(` fill="url(#${u}-p)"`)}/><g transform="translate(20 20) scale(1.1) translate(-20 -20)">${body}</g>`
+      + `<rect ${plateR(` fill="none" stroke="${ring}" stroke-width="1.6" stroke-opacity="${light ? '.55' : '.7'}"`, 0.8)}/>`;
+  }
+  let grad, gloss, deco = '';
+  if (fam === 'glas') {
+    grad = `<linearGradient id="${u}-p" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${LIT(c, 0.42)}"/><stop offset=".48" stop-color="${c}"/><stop offset="1" stop-color="${DRK(c, 0.42)}"/></linearGradient>`;
+    gloss = `<path d="M0 0H40V12L0 24Z" fill="#fff" opacity="${light ? '.3' : '.2'}"/><path d="M0 24L40 12" stroke="#fff" stroke-width=".7" opacity=".45"/><path d="M40 12V40H18Z" fill="#000" opacity=".06"/>`;
+  } else if (fam === 'metall') {
+    grad = `<linearGradient id="${u}-p" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${LIT(c, 0.24)}"/><stop offset=".18" stop-color="${LIT(c, 0.06)}"/><stop offset=".52" stop-color="${c}"/><stop offset=".56" stop-color="${DRK(c, 0.08)}"/><stop offset="1" stop-color="${DRK(c, 0.3)}"/></linearGradient>`;
+    gloss = `<rect x="0" y="2.5" width="40" height="9" fill="#fff" opacity="${light ? '.2' : '.13'}"/><path d="M0 14.5H40M0 17H40M0 19.5H40M0 22H40M0 24.5H40M0 27H40" stroke="#fff" stroke-width=".3" opacity=".09"/>`;
+    deco = `<rect ${plateR(` fill="none" stroke="${light ? DRK(c, 0.35) : LIT(c, 0.6)}" stroke-width="1.1" stroke-opacity=".7"`, 2.6)}/><rect ${plateR(` fill="none" stroke="#000" stroke-width=".5" stroke-opacity=".25"`, 3.4)}/>`;
+  } else if (fam === 'kraft') {
+    grad = `<linearGradient id="${u}-p" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${LIT(c, 0.26)}"/><stop offset=".5" stop-color="${c}"/><stop offset="1" stop-color="${DRK(c, 0.46)}"/></linearGradient>`;
+    gloss = `<rect x="0" y="0" width="40" height="19.5" fill="#fff" opacity="${light ? '.16' : '.11'}"/><path d="M0 19.5H40" stroke="#fff" stroke-width=".5" opacity=".25"/><path d="M0 34H40V40H0Z" fill="#000" opacity=".14"/>`;
+    deco = `<path d="M${rx - 1} 1.5H${41 - rx}" stroke="#fff" stroke-width="1.5" stroke-linecap="round" opacity=".55"/><path d="M${rx - 1} 38.5H${41 - rx}" stroke="#000" stroke-width="1.5" stroke-linecap="round" opacity=".3"/>`;
+  } else {
+    grad = `<radialGradient id="${u}-p" cx=".32" cy=".22" r=".95"><stop offset="0" stop-color="${LIT(c, 0.42)}"/><stop offset=".55" stop-color="${c}"/><stop offset="1" stop-color="${DRK(c, 0.34)}"/></radialGradient>`;
+    gloss = `<path d="M2 2H38V13C27 7.5 13 7.5 2 13Z" fill="#fff" opacity="${light ? '.34' : '.24'}"/><ellipse cx="20" cy="38" rx="16" ry="5" fill="#fff" opacity=".07"/>`;
+  }
+  return `<defs>${grad}`
+    + `<filter id="${u}-s" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="1" stdDeviation=".45" flood-color="${DRK(c, 0.72)}" flood-opacity="${light ? '.35' : '.6'}"/></filter>`
+    + `<linearGradient id="${u}-v" x1="0" y1="0" x2="0" y2="1"><stop offset=".3" stop-color="${DRK(c, 0.6)}" stop-opacity="0"/><stop offset="1" stop-color="${DRK(c, 0.6)}" stop-opacity=".3"/></linearGradient>`
+    + `<mask id="${u}-m"><g>${body}</g></mask>`
+    + `<clipPath id="${u}-c"><rect ${plateR()}/></clipPath></defs>`
+    + `<rect ${plateR(` fill="url(#${u}-p)"`)}/>`
+    + `<g clip-path="url(#${u}-c)">${gloss}</g>${deco}`
+    + `<g filter="url(#${u}-s)">${body}</g><rect width="40" height="40" fill="url(#${u}-v)" mask="url(#${u}-m)"/>`
+    + `<rect ${plateR(` fill="none" stroke="#fff" stroke-width=".9" stroke-opacity="${light ? '.5' : '.28'}"`, 1.1)}/>`
+    + `<rect ${plateR(` fill="none" stroke="${ring}" stroke-width="1" stroke-opacity="${light ? '.45' : '.6'}"`, 0.5)}/>`;
+}
+
+/**
+ * Großansicht eines Logos als eigenständiges SVG (eigene Kennungen, kein Sprite) – Firmenporträt und Übersicht:
+ * Platte mit Tiefe (Unterkante), weicher Schatten und Spiegelung des Lichts.
+ * @param {string} sym @param {{size?: number, name?: string, mark?: string|null, sector?: string, label?: string, cls?: string, uid?: string}} [o]
+ */
+export function logoBig(sym, o = {}) {
+  if (!sym) return '';
+  const size = o.size ?? 112;
+  const ro = o.mark !== undefined || o.sector !== undefined ? { mark: o.mark ?? null, sector: o.sector ?? '' } : {};
+  const c = markColor(sym, o.name ?? '', ro);
+  const rx = FAMILY_RX[logoFamily(sym, ro)];
+  const u = `lgb-${safe(o.uid ?? sym)}`;
+  const a11y = o.label ? ` role="img" aria-label="${String(o.label).replace(/[&<>"]/g, '')}"` : ' aria-hidden="true"';
+  return `<svg class="tlogo lgx lg-big${o.cls ? ` ${o.cls}` : ''}" width="${size}" height="${Math.round(size * 46 / 40)}" viewBox="-1 -1 42 46"${a11y} focusable="false">`
+    + `<defs><radialGradient id="${u}-sh" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000" stop-opacity=".35"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs>`
+    + `<ellipse cx="20" cy="43" rx="17" ry="2.2" fill="url(#${u}-sh)"/>`
+    + `<rect y="2.6" width="40" height="40" rx="${rx}" fill="${DRK(c, 0.55)}"/>`
+    + glossSvg(sym, o.name ?? '', u, ro) + '</svg>';
 }
 /** Markenfarbe (z. B. für Akzente) */
 export const markColor = (sym, name = '', o = {}) => resolve(sym, name, o)[0];
@@ -307,8 +390,8 @@ function idOf(sym) {
   const i = infoOf(k);
   return isPoolKey(i.mark) ? `lg-${safe(i.mark)}` : `lg-${safe(sym)}${i.sector ? `-${safe(i.sector)}` : ''}`;
 }
-function ensure(sym, name) {
-  const id = idOf(sym);
+function ensure(sym, name, small = false) {
+  const id = idOf(sym) + (small ? '-s' : '');
   if (made.has(id) || typeof document === 'undefined') return id;
   if (!sprite) {
     sprite = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -316,10 +399,10 @@ function ensure(sym, name) {
     sprite.setAttribute('aria-hidden', 'true');
     // Gemeinsamer Beschnitt für den Lichtstreifen der 3D-Kacheln (eine feste Kennung statt einer je Logo,
     // sonst ändert jedes Zeichnen das HTML und ganze Listen würden neu aufgebaut)
-    sprite.innerHTML = '<defs><clipPath id="lg-k3d"><rect width="40" height="40" rx="10"/></clipPath></defs>';
+    sprite.innerHTML = '<defs><clipPath id="lg-k3d"><rect x="2" y="2" width="36" height="36" rx="7"/></clipPath></defs>';
     document.body.prepend(sprite);
   }
-  sprite.insertAdjacentHTML('beforeend', `<symbol id="${id}" viewBox="0 0 40 40">${glossSvg(sym, name, id)}</symbol>`);
+  sprite.insertAdjacentHTML('beforeend', `<symbol id="${id}" viewBox="0 0 40 40">${glossSvg(sym, name, id, small ? { small: true } : {})}</symbol>`);
   made.add(id);
   return id;
 }
@@ -331,23 +414,29 @@ export function setLogoSource(fn) { srcOf = fn; }
 
 /** Ab dieser Größe erscheint das Logo als 3D-Kachel (dunkle Unterkante, Lichtstreifen) */
 const BIG = 32;
+/** Bis zu dieser Größe die Kleinfassung (kräftige Kontur, ohne Glanz) – bei 16 px gut lesbar */
+const SMALL = 18;
 
 /**
- * Logo als kleines SVG (dekorativ – der Name steht daneben). Große Logos (ab 32 px) als 3D-Kachel.
+ * Logo als kleines SVG (dekorativ – der Name steht daneben). Große Logos (ab 32 px) als 3D-Kachel, kleine (bis 18 px)
+ * in der Kleinfassung.
  * @param {string} sym Symbol (z. B. NVLT, GOLD, WIBO-10)
  * @param {{size?: number, cls?: string, name?: string, label?: string}} [o]
  */
 export function logo(sym, { size = 24, cls = '', name, label } = {}) {
   if (!sym) return '';
-  const id = ensure(sym, name ?? infoOf(keyOf(sym)).name);
+  const nm = name ?? infoOf(keyOf(sym)).name;
+  const small = size <= SMALL;
+  const id = ensure(sym, nm, small);
   const a11y = label ? ` role="img" aria-label="${String(label).replace(/[&<>"]/g, '')}"` : ' aria-hidden="true"';
+  const fam = logoFamily(sym);
   if (size >= BIG) {
     const c = markColor(sym, name ?? '');
-    return `<svg class="tlogo l3d${cls ? ` ${cls}` : ''}" width="${size}" height="${Math.round(size * 43 / 40)}" viewBox="0 0 40 43"${a11y} focusable="false">`
-      + `<rect y="3" width="40" height="40" rx="10" fill="${mixColor(c, '#000000', 0.5)}"/><use href="#${id}"/>`
+    return `<svg class="tlogo lgx l3d lf-${fam}${cls ? ` ${cls}` : ''}" width="${size}" height="${Math.round(size * 43 / 40)}" viewBox="0 0 40 43"${a11y} focusable="false">`
+      + `<rect y="3" width="40" height="40" rx="${FAMILY_RX[fam]}" fill="${mixColor(c, '#000000', 0.5)}"/><use href="#${id}"/>`
       + `<g class="l3d-shine" clip-path="url(#lg-k3d)"><rect x="-14" y="-6" width="8" height="54" fill="#fff" opacity=".35"/></g></svg>`;
   }
-  return `<svg class="tlogo${cls ? ` ${cls}` : ''}" width="${size}" height="${size}" viewBox="0 0 40 40"${a11y} focusable="false"><use href="#${id}"/></svg>`;
+  return `<svg class="tlogo lgx lf-${fam}${cls ? ` ${cls}` : ''}" width="${size}" height="${size}" viewBox="0 0 40 40"${a11y} focusable="false"><use href="#${id}"/></svg>`;
 }
 
 /** Alle festen Marken (für die Übersicht) */

@@ -8,7 +8,7 @@ import { api } from './net.js';
 import { S } from './state.js';
 import { esc, num, int, eur, pct, compact, frac, dirCls, dateY } from './util.js';
 import { toast, closeAllModals } from './ui.js';
-import { logo, noteMark } from './logos.js';
+import { logo, logoBig, noteMark } from './logos.js';
 import { icon } from './icons.js';
 import { art } from './art.js';
 import { dayLbl, datedDays } from './days.js';
@@ -212,10 +212,26 @@ function barHtml(sym) {
   </div>`;
 }
 
+/**
+ * Großansicht oben im Porträt: Kopfbild des Firmensitzes (dasselbe Bild wie im Lageplan darunter, art/hq.js über hqFigHtml)
+ * mit großem Logo. Der Lageplan zeigt danach nur noch Karte und Beschriftung, damit das Gebäude nicht doppelt erscheint.
+ */
+function heroHtml(d, fig) {
+  const m = /<div class="hq-pic">([\s\S]*?)<\/div>\s*<div class="hq-side">/.exec(fig ?? '');
+  if (!m) return '';
+  const h = d.head;
+  const art = m[1].replace('<svg ', '<svg preserveAspectRatio="xMidYMid slice" ');
+  return `<figure class="lk-hero hq-fig"><div class="lk-hero-art">${art}</div><div class="lk-hero-in">${logoBig(h.symbol, { size: 96, name: h.name, mark: h.mark ?? undefined, sector: h.sector, label: `Logo von ${h.name}`, uid: `prt-${h.symbol}` })}
+    <div class="lk-hero-t"><b>${esc(h.symbol)}</b><small>${h.hq ? `Firmensitz ${esc(h.hq)}` : esc(h.sectorName ?? '')}</small></div></div></figure>`;
+}
+
 function docHtml(d) {
-  return `<article class="prt-doc" data-sym="${esc(d.symbol)}">
+  const fig = d.head?.listed ? hqFigHtml({ sym: d.symbol, name: d.head.name, sector: d.head.sector, hq: d.head.hq, mark: d.head.mark ?? undefined, employees: d.head.employees, mcap: d.head.mcap, w10: (d.head.indices ?? []).some((w) => /WIBO.?10/i.test(w.name ?? '')), player: !!d.head.founder, cls: 'hq-prt' }) : '';
+  const hero = heroHtml(d, fig);
+  return `<article class="prt-doc${hero ? ' prt-has-hero' : ''}" data-sym="${esc(d.symbol)}">
+    ${hero}
     ${headHtml(d)}
-    ${d.head?.listed ? hqFigHtml({ sym: d.symbol, name: d.head.name, sector: d.head.sector, hq: d.head.hq, mark: d.head.mark ?? undefined, employees: d.head.employees, mcap: d.head.mcap, w10: (d.head.indices ?? []).some((w) => /WIBO.?10/i.test(w.name ?? '')), player: !!d.head.founder, cls: 'hq-prt' }) : ''}
+    ${fig}
     ${factsTopHtml(d.facts)}
     ${storySectionHtml(d.story)}
     ${kpiHtml(d)}

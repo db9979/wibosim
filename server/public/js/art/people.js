@@ -74,6 +74,8 @@ const BG = [['#dfe9f5', '#c9d9ee'], ['#e4efdf', '#cfe2c7'], ['#f5e5d6', '#ecd0b8
 const CLOTH = ['#2f4566', '#3d5a80', '#2a7f7a', '#3f6b4a', '#6b7340', '#c9a03a', '#b25b3a', '#7d2f3f', '#6a4a7a', '#3a3d44', '#7b8089',
   '#c8b89a', '#7fa7cf', '#d9776a', '#d8c3a0', '#4a6b8f', '#9b5c8f', '#5b8c5a', '#e0a35a', '#5d6e7e'];
 const SUIT = ['#26324a', '#2f3a4c', '#3a3d44', '#4a4f58', '#5a4636', '#2d4a46', '#5b6a7a', '#6d3b44', '#3b4d6b', '#8a8f98'];
+/** Farben für die Spielerfiguren (art/look.js) */
+export const HAIR_COLORS = HAIR, CLOTH_COLORS = CLOTH, BG_COLORS = BG;
 
 // ---------------------------------------------------------------- Namen → Erscheinung (nur grobe Wahrscheinlichkeit)
 const F_NAMES = new Set(['anna', 'lea', 'mira', 'ida', 'nora', 'greta', 'lina', 'frida', 'hanna', 'ella', 'wiebke', 'lena', 'sofia', 'frieda', 'annelie',
@@ -277,6 +279,23 @@ function hairLayers(t, H, hc, det) {
     case 'muetze': front = P(cap(H, { th: 1, hl: 7 }), hc) + P(`M${50 - H.w - 2.4} ${H.top + 10}C${50 - H.w - 3} ${H.top - 12} ${50 + H.w + 3} ${H.top - 12} ${50 + H.w + 2.4} ${H.top + 10}Z`, t.hatColor) + P(`M${50 - H.w - 3} ${H.top + 6}h${2 * H.w + 6}v6h-${2 * H.w + 6}z`, mix(t.hatColor, '#000000', 0.15)) + (det >= 1 ? [-10, -5, 0, 5, 10].map((x) => S(`M${50 + x} ${H.top + 6.6}v5`, mix(t.hatColor, '#000000', 0.3), 0.6)).join('') : '') + (t.part > 0 ? C(50, H.top - 6, 3.4, mix(t.hatColor, '#ffffff', 0.3)) : ''); break;
     case 'basecap': front = P(cap(H, { th: 1.4, hl: 7 }), hc) + P(`M${50 - H.w - 1.6} ${H.top + 9}C${50 - H.w - 2} ${H.top - 9} ${50 + H.w + 2} ${H.top - 9} ${50 + H.w + 1.6} ${H.top + 9}Z`, t.hatColor) + P(`M${50 - H.w - 2} ${H.top + 8}Q50 ${H.top + 5} ${50 + H.w + 9} ${H.top + 10}Q${50 + H.w + 4} ${H.top + 13} ${50 - H.w - 2} ${H.top + 10}Z`, mix(t.hatColor, '#000000', 0.2)) + C(50, H.top - 3.6, 1.2, mix(t.hatColor, '#000000', 0.25)); break;
     case 'schiebermuetze': front = P(cap(H, { th: 1.4, hl: 7 }), hc) + P(`M${50 - H.w - 2} ${H.top + 9}C${50 - H.w - 2} ${H.top - 4} ${50 + H.w + 4} ${H.top - 6} ${50 + H.w + 3} ${H.top + 7}Z`, t.hatColor) + P(`M${50 - H.w - 1} ${H.top + 8}Q50 ${H.top + 5} ${50 + H.w + 1} ${H.top + 8}Q50 ${H.top + 12} ${50 - H.w - 1} ${H.top + 8}Z`, mix(t.hatColor, '#000000', 0.22)) + (det >= 1 ? S(`M${50 - H.w} ${H.top + 4}Q50 ${H.top - 1} ${50 + H.w + 2} ${H.top + 3}`, mix(t.hatColor, '#000000', 0.25), 0.6) : ''); break;
+    // ---- nur für Spielerfiguren (art/look.js); kommen in der Zufallswahl nicht vor, damit erzeugte Porträts gleich bleiben
+    case 'irokese': front = P(cap(H, { th: 0.4, hl: 6.5 }), hc, ' opacity=".5"') + P(`M45.5 ${H.top + 8}C45 ${H.top} 46 ${H.top - 9} 50 ${H.top - 13}C54 ${H.top - 9} 55 ${H.top} 54.5 ${H.top + 8}Z`, hc) + (det >= 1 ? S(`M50 ${H.top - 11}V${H.top + 6}`, hs, 0.8, ' opacity=".6"') + sh(`M48 ${H.top - 8}q1 -2 2 -3`) : ''); break;
+    case 'space-buns': back = C(50 - H.w + 2.5, H.top - 0.5, 6.2, hc) + C(50 + H.w - 2.5, H.top - 0.5, 6.2, hc) + (det >= 1 ? S(`M${50 - H.w - 1} ${H.top - 2}q3.5 -4 7 0M${50 + H.w - 6} ${H.top - 2}q3.5 -4 7 0`, hs, 0.8) : ''); front = P(cap(H, { th: 1.6, hl: 7, part: 0 }), hc) + lines(`M50 ${H.top + 7}V${H.top - 1}`); break;
+    case 'flechtkranz': {
+      front = P(cap(H, { th: 1.6, hl: 7.5, part: 0 }), hc);
+      for (let i = 0; i <= 12; i++) { const a = Math.PI * (1.02 + i * 0.08), x = 50 + Math.cos(a) * (H.w + 0.6), y = H.cy - 7 + Math.sin(a) * (H.w + 2.2); front += `<ellipse cx="${f1(x)}" cy="${f1(y)}" rx="2.9" ry="1.9" fill="${i % 2 ? hs : hc}" transform="rotate(${f1((a * 180) / Math.PI + 90 + (i % 2 ? 24 : -24))} ${f1(x)} ${f1(y)})"/>`; }
+      break;
+    }
+    case 'seitenzopf': {
+      back = P(backHair(H, 62, 1, 3), hs);
+      front = P(cap(H, { th: 2, hl: 8, part: 4 }), hc);
+      for (let i = 0; i < 7; i++) { const x = 50 + H.w + 1 + i * 0.7, y = H.cy + 2 + i * 5; front += E(x, y, 3 - i * 0.12, 3.2, i % 2 ? hs : hc); }
+      front += C(50 + H.w + 5.6, H.cy + 37, 1.4, t.hatColor);
+      break;
+    }
+    case 'fade': front = P(cap(H, { th: 0.4, hl: 6.5 }), hc, ' opacity=".45"') + P(`M${50 - H.w + 2.5} ${H.top + 7}C${50 - H.w + 2.5} ${H.top - 6} ${50 + H.w - 2.5} ${H.top - 6} ${50 + H.w - 2.5} ${H.top + 7}Q50 ${H.top + 3.5} ${50 - H.w + 2.5} ${H.top + 7}Z`, hc) + sh(`M45 ${H.top - 1}q5 -3 10 0`); break;
+    case 'wuschel': back = C(50, H.cy - 7, H.w + 5.5, hs); front = P(cap(H, { th: 1.6, hl: 7 }), hc) + curls(H, { r0: 3.6, rows: 2, extra: 2.5, color: hc, shade: hs, det }); break;
     default: break;
   }
   return { back, front };
@@ -419,9 +438,76 @@ function clothes(t, det, skin, skinS) {
     case 'blouse': o = P(body, c) + P('M43.8 74.6Q50 84 56.2 74.6Z', skin) + S('M43.8 74.8Q50 84.4 56.2 74.8', ch, 1.2) + (det >= 1 ? S('M45.5 75.6Q50 82 54.5 75.6', '#e7c768', 0.6) + C(50, 81.4, 1, '#e7c768') : ''); break;
     case 'knit': o = P(body, c) + uNeck() + S('M43.5 74.8Q50 83.2 56.5 74.8', cs, 2.2) + (det >= 1 ? [44, 50, 56].map((x) => S(`M${x} 86l1.4 3l1.4 -3`, ch, 0.7, ' opacity=".7"')).join('') : ''); break;
     case 'uniform': o = P(body, c) + P('M45 74.6L50 81L55 74.6Z', skin) + collar(cs) + P(`M${f1(50 - sb + 4)} 78h7v2h-7z`, mix(c, '#ffffff', 0.4)) + P('M56 86h6v4h-6z', cs) + (det >= 1 ? S('M50 81V101', cs, 0.9) : ''); break;
+    // ---- nur für Spielerfiguren (art/look.js)
+    case 'smoking': {
+      const sat = mix(c, '#ffffff', 0.16);
+      o = P(body, c) + P('M42.6 74.6L50 93L57.4 74.6Z', shirtW) + collar(shirtW) + P(`M42.4 74.4L50 93L45.4 88.6L38.4 80.4Z`, sat) + P(`M57.6 74.4L50 93L54.6 88.6L61.6 80.4Z`, sat)
+        + P('M45.6 77.2L50 79.2L54.4 77.2V81.4L50 79.4L45.6 81.4Z', '#16181d') + C(50, 79.3, 1.1, '#2a2d35')
+        + (det >= 1 ? [84, 88.5].map((y) => C(50, y, 0.6, '#3a3d44')).join('') + P('M33.4 86.4l2.4 -1.6 2.6 1.6 -0.4 1.2h-4.2z', '#f4f2ec') : '');
+      break;
+    }
+    case 'trikot': {
+      const st2 = t.cloth2;
+      o = P(body, c) + P(`M${f1(50 - sb)} 93C${f1(50 - sb)} 85 ${f1(50 - sb + 3)} 79 ${f1(50 - 13)} 75.6L40 78C37 81 ${f1(50 - sb + 3)} 86 ${f1(50 - sb + 1)} 93Z`, st2) + P(`M${f1(50 + sb)} 93C${f1(50 + sb)} 85 ${f1(50 + sb - 3)} 79 ${f1(50 + 13)} 75.6L60 78C63 81 ${f1(50 + sb - 3)} 86 ${f1(50 + sb - 1)} 93Z`, st2)
+        + P('M43.6 74.6L50 82.6L56.4 74.6Z', skin) + S('M43.6 74.8L50 82.8L56.4 74.8', st2, 1.8)
+        + (det >= 1 ? `<text x="57.5" y="96" text-anchor="middle" font-size="9" font-weight="800" fill="${st2}" style="font-family:inherit">1</text>` + S(`M${f1(50 - sb + 2)} 98H${f1(50 + sb - 2)}`, st2, 1.2, ' opacity=".5"') : '');
+      break;
+    }
+    case 'lederjacke': {
+      const lj = mix(c, '#000000', 0.35), lh = mix(lj, '#ffffff', 0.18);
+      o = P(body, lj) + P('M43 74.6L50 90L57 74.6Z', t.cloth2) + uNeck() + S('M43.5 74.8Q50 80.5 56.5 74.8', mix(t.cloth2, '#000000', 0.2), 1)
+        + P('M42.4 74.2L48 92L44 92L36.6 80.6Z', lh) + P('M57.6 74.2L52 92L56 92L63.4 80.6Z', lh) + S('M47.6 92V101', '#c9cdd3', 0.9)
+        + (det >= 1 ? S(`M${f1(50 - sb + 4)} 92l5 -1`, '#c9cdd3', 0.8) + S('M38.5 83.5l3 6', lh, 0.6, ' opacity=".7"') + S('M61.5 83.5l-3 6', lh, 0.6, ' opacity=".7"') : '');
+      break;
+    }
+    case 'dreiteiler': {
+      const wv = mix(t.cloth2, '#000000', 0.25);
+      o = P(body, c) + P('M42.6 74.6L50 92L57.4 74.6Z', shirtW) + collar(shirtW) + P('M44.6 79L50 92L55.4 79L56.6 101H43.4Z', wv)
+        + P('M48.7 79.4L51.3 79.4L52.3 87L50 90L47.7 87Z', t.cloth2) + P('M48.2 77.6L51.8 77.6L51.2 80.2L48.8 80.2Z', mix(t.cloth2, '#000000', 0.2))
+        + P(`M42.4 74.4L50 93L45.6 88L38.6 80.2Z`, cs) + P(`M57.6 74.4L50 93L54.6 88L61.4 80.2Z`, cs)
+        + (det >= 1 ? [93, 96.5, 100].map((y) => C(50, y, 0.6, mix(wv, '#ffffff', 0.4))).join('') + S('M44 96q3 -1 5 1', '#e2b84a', 0.6) : '');
+      break;
+    }
     default: o = P(body, c) + P('M45 74.6L50 81L55 74.6Z', skin) + P('M42 74.6L46 82L50 78L54 82L58 74.6L55 73.6L50 77L45 73.6Z', cs) + S('M50 81V101', cs, 1.2) + (det >= 1 ? S(`M${f1(50 - sb + 5)} 86h7`, cs, 1) : ''); break;
   }
   if (t.acc === 'schal') o += P('M41.4 72.6Q50 79 58.6 72.6L59.8 76.8Q50 84 40.2 76.8Z', t.hatColor) + P('M53 79l4 12l-4.6 1l-2 -12z', mix(t.hatColor, '#000000', 0.12)) + (det >= 1 ? S('M53.6 89.4l4.6 -1', mix(t.hatColor, '#ffffff', 0.35), 0.7) : '');
+  return o;
+}
+
+// ---------------------------------------------------------------- Zubehör der Spielerfiguren (art/look.js)
+/** Zubehör über dem Gesicht: Kopfhörer, Headset, Fliege, Ketten, Anstecker, Hut, Stirnband, Krone, Lorbeer, Monokel */
+export const EXTRA_IDS = ['kopfhoerer', 'headset', 'fliege', 'perlenkette', 'kette', 'anstecker', 'hut', 'stirnband', 'krone', 'lorbeer', 'monokel'];
+function extras(t, H, det, list) {
+  let o = '';
+  const ac = t.hatColor, acD = mix(ac, '#000000', 0.3), gold = '#e8b93a', goldD = '#9a6a0a';
+  for (const x of list) {
+    switch (x) {
+      case 'kopfhoerer': o += S(`M${f1(50 - H.w - 2.4)} ${f1(H.cy - 1)}C${f1(50 - H.w - 3)} ${f1(H.top - 13)} ${f1(50 + H.w + 3)} ${f1(H.top - 13)} ${f1(50 + H.w + 2.4)} ${f1(H.cy - 1)}`, '#2b2f38', det ? 2.4 : 3)
+        + [-1, 1].map((sg) => `<rect x="${f1(50 + sg * (H.w + 1.6) - 3)}" y="${f1(H.cy - 6)}" width="6" height="10.5" rx="3" fill="#2b2f38"/>` + (det ? `<rect x="${f1(50 + sg * (H.w + 1.6) - 1.6)}" y="${f1(H.cy - 4.4)}" width="3.2" height="7.4" rx="1.6" fill="${ac}"/>` : '')).join(''); break;
+      case 'headset': o += S(`M${f1(50 - H.w - 1)} ${f1(H.cy - 3)}C${f1(50 - H.w - 2)} ${f1(H.top - 11)} ${f1(50 + H.w + 2)} ${f1(H.top - 11)} ${f1(50 + H.w + 1)} ${f1(H.cy - 3)}`, '#3a3f4a', 1.4)
+        + `<rect x="${f1(50 + H.w - 1.5)}" y="${f1(H.cy - 4)}" width="4.4" height="8" rx="2.2" fill="#2b2f38"/>` + S(`M${f1(50 + H.w + 0.6)} ${f1(H.cy + 3)}Q${f1(50 + H.w - 1)} ${f1(t.my + 3)} ${f1(50 + t.mw + 2.4)} ${f1(t.my + 0.8)}`, '#2b2f38', 1.1) + C(50 + t.mw + 2.4, t.my + 0.8, 1.3, ac); break;
+      case 'fliege': o += P('M45.4 76.6L50 78.8L54.6 76.6V81.2L50 79L45.4 81.2Z', ac) + C(50, 78.9, 1.15, acD); break;
+      case 'perlenkette': { for (let i = 0; i <= 12; i++) { const k = i / 12, x = 42.6 + 14.8 * k, y = 75 + 4 * (2 * k * (1 - k)) * 4.2; o += C(x, y, det ? 1.05 : 1.3, '#f6f1e7', ' stroke="#c9bfa8" stroke-width=".35"'); } break; }
+      case 'kette': o += S('M43 75.2Q50 87 57 75.2', gold, det ? 0.9 : 1.2) + P('M50 81.6l2.2 2.6 -2.2 2.6 -2.2 -2.6z', gold, ` stroke="${goldD}" stroke-width=".4"`); break;
+      case 'anstecker': o += C(38.4, 87, 2.8, gold, ` stroke="${goldD}" stroke-width=".5"`) + C(38.4, 87, 1.9, ac) + (det ? `<path d="M36.9 86.1l.75 2.1.75-1.5.75 1.5.75-2.1" fill="none" stroke="#fff" stroke-width=".5" stroke-linejoin="round"/>` : ''); break;
+      case 'hut': o += P(`M${f1(50 - H.w - 0.6)} ${f1(H.top + 7)}C${f1(50 - H.w)} ${f1(H.top - 11)} ${f1(50 + H.w)} ${f1(H.top - 11)} ${f1(50 + H.w + 0.6)} ${f1(H.top + 7)}Z`, ac)
+        + P(`M${f1(50 - H.w - 0.4)} ${f1(H.top + 3.4)}h${f1(2 * H.w + 0.8)}v3.2h-${f1(2 * H.w + 0.8)}z`, acD) + E(50, H.top + 7.6, H.w + 9, 2.8, mix(ac, '#000000', 0.15))
+        + (det ? S(`M44 ${f1(H.top - 4)}q6 -3 12 0`, mix(ac, '#ffffff', 0.3), 0.8, ' opacity=".6"') : ''); break;
+      case 'stirnband': o += P(`M${f1(50 - H.w - 0.6)} ${f1(H.top + 9)}Q50 ${f1(H.top + 4.6)} ${f1(50 + H.w + 0.6)} ${f1(H.top + 9)}L${f1(50 + H.w + 0.6)} ${f1(H.top + 12.6)}Q50 ${f1(H.top + 8.4)} ${f1(50 - H.w - 0.6)} ${f1(H.top + 12.6)}Z`, ac)
+        + (det ? S(`M${f1(50 - H.w)} ${f1(H.top + 10.6)}Q50 ${f1(H.top + 6.6)} ${f1(50 + H.w)} ${f1(H.top + 10.6)}`, '#ffffff', 0.6, ' opacity=".55"') : ''); break;
+      case 'krone': o += P(`M41.5 ${f1(H.top)}L41 ${f1(H.top - 9)}L45.6 ${f1(H.top - 4.6)}L50 ${f1(H.top - 11.4)}L54.4 ${f1(H.top - 4.6)}L59 ${f1(H.top - 9)}L58.5 ${f1(H.top)}Z`, gold, ` stroke="${goldD}" stroke-width=".6" stroke-linejoin="round"`)
+        + P(`M41.6 ${f1(H.top - 2.4)}h16.8v2.4h-16.8z`, mix(gold, '#000000', 0.15)) + (det ? C(50, H.top - 6, 1.2, '#d0364b') + C(45.2, H.top - 3.4, 0.8, '#3b7dd8') + C(54.8, H.top - 3.4, 0.8, '#2f9a5b') + C(41, H.top - 9.4, 0.9, gold) + C(59, H.top - 9.4, 0.9, gold) + C(50, H.top - 11.8, 0.9, gold) : ''); break;
+      case 'lorbeer': {
+        for (const sg of [-1, 1]) for (let i = 0; i < 6; i++) {
+          const a = Math.PI * (sg < 0 ? 1.1 + i * 0.075 : 1.9 - i * 0.075), x = 50 + Math.cos(a) * (H.w + 2), y = H.cy - 8 + Math.sin(a) * (H.w + 3.5);
+          o += `<ellipse cx="${f1(x)}" cy="${f1(y)}" rx="1.4" ry="3" fill="${i % 2 ? '#d9a92a' : '#f0c84a'}" stroke="${goldD}" stroke-width=".3" transform="rotate(${f1((a * 180) / Math.PI + 90 + sg * 35)} ${f1(x)} ${f1(y)})"/>`;
+        }
+        break;
+      }
+      case 'monokel': { const x = 50 + t.ew, y = t.ey; o += `<circle cx="${f1(x)}" cy="${f1(y)}" r="4.1" fill="#ffffff" fill-opacity=".18" stroke="${gold}" stroke-width="${det ? 0.9 : 1.3}"/>` + S(`M${f1(x + 2.6)} ${f1(y + 3.2)}Q${f1(x + 5)} ${f1(y + 14)} ${f1(x + 2)} 76`, gold, 0.5, ' opacity=".85"'); break; }
+      default: break;
+    }
+  }
   return o;
 }
 
@@ -436,10 +522,14 @@ export function portrait(o = {}) {
   const size = Math.max(16, Math.round(o.size ?? 48));
   const mood = moodOf(o.mood);
   const seed = String(o.seed ?? o.name ?? '');
-  const key = `${seed}|${mood}|${size}|${o.role ?? ''}|${o.gender ?? ''}|${o.age ?? ''}|${o.name ?? ''}|${o.label ?? ''}|${o.cls ?? ''}`;
+  const ov = o.traits && typeof o.traits === 'object' ? o.traits : null;
+  const xs = Array.isArray(o.extra) ? o.extra.filter((x) => EXTRA_IDS.includes(x)) : [];
+  const key = `${seed}|${mood}|${size}|${o.role ?? ''}|${o.gender ?? ''}|${o.age ?? ''}|${o.name ?? ''}|${o.label ?? ''}|${o.cls ?? ''}${ov ? `|${JSON.stringify(ov)}` : ''}${xs.length ? `|${xs.join(',')}` : ''}${o.bare ? '|b' : ''}`;
   const hit = CACHE.get(key);
   if (hit) return hit;
-  const t = portraitTraits({ seed, role: o.role, gender: o.gender, age: o.age, name: o.name });
+  // traits: einzelne Merkmale fest vorgeben (Spielerfiguren aus art/look.js); extra: Zubehör; bare: ohne Hintergrund
+  const t0 = portraitTraits({ seed, role: o.role, gender: o.gender, age: o.age, name: o.name });
+  const t = ov ? { ...t0, ...ov } : t0;
   const det = DET(size);
   const F = FACES[t.face];
   const H = { w: F.w + t.fw * 0.6, j: F.j, chin: F.chin, top: F.top, cy: 44 };
@@ -453,8 +543,9 @@ export function portrait(o = {}) {
   const hl = cover ? coverLayer(t, H, det) : hairLayers(t, H, hc, det);
   let g = '';
   // Hintergrund
-  g += det >= 1 ? `<defs><radialGradient id="${uid}b" cx=".35" cy=".3" r=".9"><stop offset="0" stop-color="${bg1}"/><stop offset="1" stop-color="${bg2}"/></radialGradient>${det >= 2 ? `<linearGradient id="${uid}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".16"/><stop offset=".6" stop-color="#ffffff" stop-opacity="0"/></linearGradient>` : ''}</defs><rect width="100" height="100" fill="url(#${uid}b)"/>` : `<rect width="100" height="100" fill="${bg1}"/>`;
-  if (det >= 2) g += C(82, 18, 12, '#ffffff', ' opacity=".18"') + C(14, 84, 9, bg2, ' opacity=".6"');
+  if (o.bare) g += det >= 2 ? `<defs><linearGradient id="${uid}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".16"/><stop offset=".6" stop-color="#ffffff" stop-opacity="0"/></linearGradient></defs>` : '';
+  else g += det >= 1 ? `<defs><radialGradient id="${uid}b" cx=".35" cy=".3" r=".9"><stop offset="0" stop-color="${bg1}"/><stop offset="1" stop-color="${bg2}"/></radialGradient>${det >= 2 ? `<linearGradient id="${uid}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".16"/><stop offset=".6" stop-color="#ffffff" stop-opacity="0"/></linearGradient>` : ''}</defs><rect width="100" height="100" fill="url(#${uid}b)"/>` : `<rect width="100" height="100" fill="${bg1}"/>`;
+  if (det >= 2 && !o.bare) g += C(82, 18, 12, '#ffffff', ' opacity=".18"') + C(14, 84, 9, bg2, ' opacity=".6"');
   g += hl.back;
   // Hals und Kleidung
   g += P(`M43.6 ${f1(H.chin - 8)}h12.8v${f1(16 + t.neckLen)}Q50 ${f1(H.chin + 14 + t.neckLen)} 43.6 ${f1(H.chin + 8 + t.neckLen)}Z`, skinS);
@@ -484,6 +575,7 @@ export function portrait(o = {}) {
   }
   g += hl.front;
   if (t.glasses) g += glassesSvg(t, det);
+  if (xs.length) g += extras(t, H, det, xs);
   // Schutzhelm
   if (t.acc === 'helm' && !cover) {
     const hc2 = t.part > 0 ? '#f2c230' : t.part < -4 ? '#f4f4f0' : '#f08a24';
