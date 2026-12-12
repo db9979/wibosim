@@ -2,6 +2,10 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.157.1', date: '2026-12-12', title: 'Nachrichten bei geschlossener Börse, fehlende kleine Logos', items: [
+    { type: 'fix', text: 'Kleine Firmenlogos fehlten an manchen Stellen, zum Beispiel bei den vorbörslichen Indikationen, wenn dasselbe Logo vorher schon groß gezeigt worden war. Sie erscheinen jetzt überall.' },
+    { type: 'fix', text: 'Ist die Börse geschlossen, behaupten Nachrichten nicht mehr, dass sie gerade reagiert oder Werte steigen und fallen. Sie sprechen dann von der erwarteten Wirkung zum nächsten Handelsstart.' },
+  ] },
   { version: '0.157.0', date: '2026-12-12', title: 'Zeitung wie gedruckt, Karikatur und neuer Mein-Tag-Kopf', items: [
     { type: 'neu', text: 'Die Zeitung sieht aus wie eine echte Zeitung: Kopf, Spalten, Aufmacher und Rubriken.' },
     { type: 'neu', text: 'Zum Kommentar gibt es eine gezeichnete Karikatur.' },

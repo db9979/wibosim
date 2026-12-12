@@ -391,7 +391,9 @@ function idOf(sym) {
   return isPoolKey(i.mark) ? `lg-${safe(i.mark)}` : `lg-${safe(sym)}${i.sector ? `-${safe(i.sector)}` : ''}`;
 }
 function ensure(sym, name, small = false) {
-  const id = idOf(sym) + (small ? '-s' : '');
+  // Kleinfassung mit doppeltem Strich: die großen Logos tragen innen Kennungen wie „<id>-s“ (Schattenfilter), eine gleich
+  // lautende Symbol-Kennung würde sonst den Filter statt des Logos treffen (leere Kleinlogos, wenn die Großfassung zuerst kam)
+  const id = idOf(sym) + (small ? '--k' : '');
   if (made.has(id) || typeof document === 'undefined') return id;
   if (!sprite) {
     sprite = document.createElementNS('http://www.w3.org/2000/svg', 'svg');

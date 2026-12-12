@@ -5,6 +5,7 @@
 // Schlagzeilenformen: A Kern · B „Kern: Folge“ · C „Kern – Folge“ · D „Folge: Kern“ · E Frage · F „Stimme: Aussage“ ·
 // G „Fortsetzung: Kern“ (Folgemeldung). Meldungstext: Satz 1 was passiert ist (allgemein), Satz 2 was das für Wiborien
 // bedeutet, Satz 3 betroffene Werte (oder bei Folgemeldungen der Hinweis auf die Fortsetzung).
+import { liveClaim } from './closed.js';
 import { SUBS } from './themen.js';
 import { BRANCHEN } from './bausteine-branchen.js';
 import { EREIGNISSE, WETTER, POLITIK, MAERKTE } from './bausteine-ereignisse.js';
@@ -180,7 +181,7 @@ const PEN = { h: 1000, k: 20, q: 20, s: 15, a: 6, w: 8, b: 8, f: 6, v: 5, firm: 
  * Schlagzeile und Meldungstext eines Falls. o: {mem (SentenceMemory), now, avail (Set der Symbole im Spiel oder null), orig
  * (Originalschlagzeile, nur für den Zufall und die Wetterlage), fort (Folgemeldung)} → {title, text, keys, firm, form}
  */
-export function compose(c, { mem = null, now = 0, avail = null, orig = '', fort = false } = {}) {
+export function compose(c, { mem = null, now = 0, avail = null, orig = '', fort = false, closed = false } = {}) {
   const r = rng(Number.parseInt(hashKey(`${orig}|${c.sub ?? c.what}|${c.dir}|${c.kind}`), 36));
   const pen = (key, w) => (mem ? mem.penalty(key, w, now) : 0);
   // Firma: passende Spielfirma, die im Spiel gehandelt wird; die zuletzt genannten werden gemieden
@@ -232,12 +233,14 @@ export function compose(c, { mem = null, now = 0, avail = null, orig = '', fort 
     } else { title = F(k); used.push(['k', k]); }
     title = cap1(title);
     if (title.length < HEAD_MIN || title.length > HEAD_MAX || /\{\w+\}/.test(title)) continue;
+    // Börse geschlossen: keine Schlagzeile, die eine laufende Kursbewegung in Wiborien behauptet (closed.js)
+    if (closed && liveClaim(title)) continue;
     let score = pen(headKey(title), PEN.h) + pen(`pat:${form}`, PEN.pat) + (title.length > 95 ? 4 : 0) + (form === 'F' ? 4 : 0);
     for (const [part, x] of used) score += pen(x.id, PEN[part] ?? 5);
     for (const s of new Set([firm, ...Object.values(firmaBy)])) if (s && title.includes(FIRM_SHORT[s])) score += pen(`firm:${s}`, PEN.firm);
     cands.push({ title, used, form, score, i });
   }
-  if (!cands.length) return null;
+  if (!cands.length) return closed ? compose(c, { mem, now, avail, orig, fort, closed: false }) : null;
   cands.sort((x, y) => x.score - y.score || x.i - y.i);
   const best = cands[0];
   // Meldungstext

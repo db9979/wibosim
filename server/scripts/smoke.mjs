@@ -1210,7 +1210,7 @@ try {
       const go = (v) => page.evaluate((v) => ([...document.querySelectorAll(`[data-act="view"][data-view="${v}"]`)].find((x) => x.offsetParent !== null) ?? document.querySelector(`[data-act="view"][data-view="${v}"]`))?.click(), v);
       await go('markt');
       await page.waitForTimeout(700);
-      const lg = await page.evaluate(async () => { const L = await import('/js/logos.js'); const t = document.createElement('div'); t.innerHTML = L.logo('NVLT', { size: 16, name: 'Novalith' }); document.body.append(t); const u = t.querySelector('use')?.getAttribute('href') ?? ''; const ok = u.endsWith('-s') && !!document.getElementById(u.slice(1)); t.remove();
+      const lg = await page.evaluate(async () => { const L = await import('/js/logos.js'); const t = document.createElement('div'); t.innerHTML = L.logo('NVLT', { size: 16, name: 'Novalith' }); document.body.append(t); const u = t.querySelector('use')?.getAttribute('href') ?? ''; const ok = u.endsWith('--k') && document.getElementById(u.slice(1))?.tagName.toLowerCase() === 'symbol'; t.remove();
         return { all: document.querySelectorAll('#mlist svg.tlogo').length, lgx: document.querySelectorAll('#mlist svg.tlogo.lgx').length, small: ok }; });
       if (!lg.small) errors.push(`[${where}] Logo-Kleinfassung (16 px) fehlt im Sprite`);
       if (!lg.all || lg.lgx < lg.all) errors.push(`[${where}] Marktliste: Logos ohne neue Fassung (${lg.lgx}/${lg.all})`);
