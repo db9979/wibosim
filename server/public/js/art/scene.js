@@ -362,6 +362,36 @@ export function renderScene(p, o = {}) {
 }
 
 /**
+ * Nur das Hauptmotiv (und die Bildzeichen) im alten 2D-Stil zeichnen, für den Renderer der Stufe 3 (art/v3/), der das
+ * Motiv in seine eigene Kulisse setzt. Koordinaten im Format des Plans (320 × 180); die Stufe 3 skaliert die Gruppe.
+ * o: { hz, lx, wind, sunX, sunY, x, y, s, idp, sign: { x, yb, h }?, slogan: { x1, x2, y }? }
+ * Liefert { svg, defs, sign, slogan, badge, hooks } – Kennungen mit dem Präfix o.idp, Merkdaten in Plan-Koordinaten.
+ */
+export function legacyMotif(p, o) {
+  const W = p.w ?? 320, H = p.h ?? 180, T = { ...TODS[p.tod], k: p.tod };
+  const r = rng(`${p.key}|v3motiv`);
+  const pal = PALETTES[p.pal];
+  const c = { r, W, H, T, defs: [], k: 0, mood: p.mood, bg: p.bg, cat: p.cat, sector: p.sector, cue: p.cue ?? null, lite: 0, fx: [] };
+  Object.assign(c, { hz: o.hz, lx: o.lx, wind: o.wind, sunX: o.sunX, sunY: o.sunY, street: true });
+  c.P = grade(pal, T, p.mood);
+  c.crowdCols = [c.P.a1, c.P.a3, c.P.dk, mix(c.P.a2, c.P.dk, 0.4), mix(c.P.mid, c.P.dk, 0.45), mix(c.P.a1, c.P.dk, 0.5), mix(c.P.lt, c.P.dk, 0.55)];
+  const m = MOTIFS[p.cat].find((x) => x.k === p.motif);
+  c.blackout = !!m.dark?.(p);
+  const out = { svg: m.f(c, { x: o.x, y: o.y, s: o.s, w: W }), sign: '', slogan: '', badge: '' };
+  const q = p.cue;
+  if (q) {
+    const cc = { ...c, r: r.fork('cue') };
+    if (q.ticker && q.logo && !c.logoDone && o.sign) out.sign = firmSign(cc, o.sign.x, o.sign.yb, o.sign.h);
+    if (q.slogan && o.slogan) out.slogan = banner(cc, o.slogan.x1, o.slogan.x2, o.slogan.y, q.slogan);
+    if (q.arrow) out.badge = badge(cc);
+    c.k = cc.k;
+  }
+  const idp = o.idp ?? 'lm';
+  const fix = (t) => t.replaceAll('§', idp);
+  return { svg: fix(out.svg), sign: fix(out.sign), slogan: fix(out.slogan), badge: fix(out.badge), defs: fix(c.defs.join('')), hooks: c.fx };
+}
+
+/**
  * Szene in einem Schritt: scene({ seed, category, mood, w, h, variant?, motif?, bg?, pal?, tod?, framing?, idp?, label? })
  * → SVG-Zeichenkette (role="img", aria-label auf Deutsch).
  */

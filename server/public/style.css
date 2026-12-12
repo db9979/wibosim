@@ -7741,6 +7741,8 @@ blockquote.ppl-q > span:last-child { min-width: 0; }
 /* ---------------------------------------------------------------- Illustrationen (js/art/): Vorschaubilder, Lesemodus, Titelseite der Zeitung */
 .ill { display: block; position: relative; overflow: hidden; aspect-ratio: 16 / 9; background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 16%, var(--panel2)), var(--panel3)); border-radius: var(--r-sm, 8px); }
 .ill > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* Stufe 3: fertig gerastertes Bild aus dem Zwischenspeicher (art/v3/raster.js), wie das SVG mittig zugeschnitten */
+.ill > img.ill-img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; object-position: 50% 50%; user-select: none; -webkit-user-drag: none; }
 .ill:not(.ill-on)::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--text) 7%, transparent) 50%, transparent 70%); background-size: 220% 100%; animation: ill-shimmer 1.4s linear infinite; }
 @keyframes ill-shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
 @media (prefers-reduced-motion: reduce) { .ill:not(.ill-on)::after { animation: none; } }
@@ -9135,7 +9137,6 @@ html.ekfs-open { overflow: hidden; }
 .empty-art p { font-size: var(--fs-sm); line-height: 1.45; }
 li > .empty-art.ea-sm, td > .empty-art.ea-sm { margin: 4px 0; }
 /* Ende Skeleton und leere Zustände */
-=======
 /* ==== Bewegtes Wetter: Animationsebene der Nachrichtenbilder (art/parts/weatherfx.js, fx/wxanim.js) und Wetterebene
    der Karte (art/mapwx.js, mapzoom.js). Nur transform und opacity, keine Filter. ==== */
 /* Ebene steht im DOM vor dem SVG (für den Selektor „.wfx ~ svg“), liegt aber darüber; .ill isoliert die Stapelung */

@@ -2,7 +2,7 @@
 
 Nachrichtenbilder, das Titelbild im Lesemodus, das Aufmacher-Bild im Morgenbriefing, die Schlagzeilen unter „Mein Tag“
 und die Titelseite der Zeitung „Die Schlussglocke“ zeichnet eine eigene Illustrations-Engine im Client
-(`server/public/js/art/`). Sie erzeugt Inline-SVG, ganz ohne Bilddateien, Bibliotheken oder Netz, und zeigt nur
+(`server/public/js/art/`). Sie erzeugt SVG (alter Renderer inline, Stufe 3 als zwischengespeichertes Rasterbild), ganz ohne Bilddateien, Bibliotheken oder Netz, und zeigt nur
 Wiborien: erfundene Orte, Institutionen und Fahnen, keine echten Firmen, Personen, Flaggen oder Hoheitszeichen.
 
 ## Aufbau
@@ -126,7 +126,84 @@ Text, Abstandsregel innerhalb eines Themas, Größe: Liste < 36 KB, groß < 64 K
 Determinismus, gültiges SVG, Größe (Listenbild < 36 KB, im Mittel < 24 KB; typisch 19 KB), Zeit, Vielfalt
 (2000 Seeds je Kategorie, ≥ 97 % verschiedene Kombinationen aus Motiv, Hintergrund, Palette und Tageszeit),
 Wahrnehmungs-Hash (16 × 16 Luminanz, < 2 % Beinahe-Dubletten) und die Abstandsregel über 200 Meldungen.
-`scripts/smoke.mjs` prüft im Browser Nachrichtenbilder, Lesemodus und Titelseite auf Desktop und Handy.
+`scripts/smoke.mjs` prüft im Browser Nachrichtenbilder, Lesemodus und Titelseite auf Desktop und Handy. Die Budgets
+oben gelten für den alten Renderer; für Stufe 3 siehe den nächsten Abschnitt.
+
+## Stufe 3: Renderer „Illustration“ (art/v3/)
+
+Seit Phase 1 der Stufe 3 zeichnet ein zweiter Renderer die meisten Nachrichtenbilder als Szene in echter Perspektive.
+Er nimmt **denselben Plan** wie der alte Renderer (`planScene`: Motiv, Hintergrund, Tageszeit mit Wetter, Stimmung,
+Palette, Ausschnitt, Bildzeichen) und ist je Plan deterministisch; Listen- und Großbild entstehen aus demselben Plan.
+
+| Datei | Inhalt |
+|---|---|
+| `v3/kit.js` | 3D-Grundlage (aus dem Prototyp): Projektion `c.p(X, Y, Z)` mit einem Horizont und einem Fluchtpunkt, Quader, Flächen, Licht `c.shade`, Luftperspektive `c.air`, Verläufe und Filter mit Präfix-Kennungen, Bodenprüfung `c.foot` / `c.checkFeet` |
+| `v3/core.js` | Licht je Tageszeit (eine Sonnenrichtung, Farbe, Dunst, Schattenstärke), Kamera je Ausschnitt, Himmel, Wolken (immer über den Dächern), Kontakt- und Schlagschatten, Menschen, Bäume, Laternen, Bänke, Fahnen, Regen, Schnee, Bodennebel, Blitz, Nachbearbeitung |
+| `v3/bauten.js` | Gebäude (Altbau, Büro, Glas, Bank, Haus, Halle, Speicher), Autos, ferne Stadt, Fernsehturm |
+| `v3/stadt.js` | Kulissen skyline, bankenviertel, altstadt, vorstadt (Platz mit Fugen, Querstraße, Häuserzeilen) |
+| `v3/wasser.js` | hafen, werft, kanal, bucht, promenade, fluss, kueste (Kai, Wasser mit senkrechter Spiegelung, Kräne, Schiffe) |
+| `v3/land.js` | industrie, felder, huegel, moor, weinberge, duenen, steinbruch, berge, seewald |
+| `v3/innen.js` | Innenraum für alle Motive mit `room` (Saal in Fluchtperspektive, Fenster mit Aussicht auf den Ort der Meldung, Wetter nur draußen) |
+| `v3/index.js` | Weiche `v3Supports(plan)`, `renderV3(plan, { detail, idp, label, fx, feet })` |
+| `v3/raster.js` | Rasterzwischenspeicher (siehe unten) |
+
+**Weiche.** `ill.js` nutzt Stufe 3, wenn `v3Supports(plan)` gilt und der Browser Canvas-Rasterung kann: Seitenverhältnis
+16 : 9, Kulisse umgebaut (alle 20 Außenkulissen oben und Innenräume), Motiv ohne eigene Umgebung (`ground: false`, z. B.
+Autobahn, Flughafen, Containerkran am Kai, Umspannwerk) und kein Himmels- oder Flugbild (`V3_SKIP`: Gewitter, Dürre,
+Hitze, Regenbogen, Windhose, Unwetterfront, Drohne). Sonst zeichnet der alte Renderer wie bisher. Anteil an echten
+Meldungen: 85,8 % der Prüfkorpora (337 Bilder), 91,3 % der simulierten Meldungen.
+
+**Hauptmotiv.** Die Motive selbst sind in Phase 1 noch die alten 2D-Motive (`legacyMotif()` in `scene.js`, ×4
+skaliert). Ihre Tiefe folgt aus einer Tabelle wirklicher Größen (`HM`, Standard 13 m, Innenraum 4,2 m), die Augenhöhe
+wird so gewählt, dass der Fuß an der vom Ausschnitt verlangten Stelle steht. Sie stehen auf der Bodenlinie mit Kontakt-
+und Schlagschatten, bekommen Luftperspektive und auf nassem Boden eine senkrechte Spiegelung.
+
+**Physikregeln** (in Code und Prüfung): Bodenkontakt aller Dinge mit Kontaktschatten (jedes Objekt meldet seinen
+Fußpunkt, `checkFeet` vergleicht mit der Oberfläche: Boden, Kai, Wasser, Innenraumboden); ein Horizont, ein
+Fluchtpunkt; Größen in Metern; eine Lichtquelle, alle Schlagschatten aus derselben Richtung (bei bedecktem Himmel nur
+Kontaktschatten); Spiegelungen senkrecht unter dem Objekt; eine Windrichtung für Regen, Rauch, Fahnen und Windräder
+(Rotorebene quer zum Wind); Nebel liegt unten; Wolken nie unter den Dächern; Kräne mit Gegengewicht und senkrecht
+hängender Last, Rohrbrücken auf Stützen, Leitungen mit Durchhang; Lampen im Innenraum hängen an Seilen.
+
+**Bekannte 2D-Sonderfälle** (alte Motive, die selbst etwas in die Luft zeichnen): die Firmenringe bei Fusion schweben
+über den Türmen, Transparentstangen der Proteste und Kurstafeln stehen in der Motivebene, das Kursabzeichen (Pfeil-
+Kärtchen) ist eine Bildschirm-Einblendung, der Funkmast trägt eine Funkwolke. Sie werden in Phase 2 als 3D-Motive neu
+gebaut.
+
+**Rasterzwischenspeicher.** Das SVG wird im Browser einmal gezeichnet, per Canvas gerastert (WebP, sonst JPEG, Qualität
+0,86) und als Blob-URL in `<img class="ill-img">` gezeigt. Damit stehen keine Kennungen mehr im DOM (keine
+Kollisionen), und beim Scrollen wird nur ein Bild verschoben. Aufträge laufen in Leerlaufzeit, pausieren während des
+Scrollens (140 ms nach dem letzten Scroll-Ereignis) und Großbilder werden vorgezogen. LRU mit 28 MB bzw. 320 Einträgen,
+verdrängte Blob-URLs werden freigegeben. Rastergröße nach angezeigter Breite (160-px-Schritte, Pixeldichte höchstens 2,
+Liste bis 960 px, Großbild ab 480 CSS-Pixeln bis 1920 px). Zahlen stehen in `window.__wiboArt` (Aufträge, Treffer,
+Zeichen-, Raster- und Kodierzeit). Die CSP erlaubt dafür `img-src blob:`.
+
+**Wetter-Animation.** `renderV3(plan, { fx })` füllt dieselben Merkdaten wie der alte Renderer (Sonne, Wasser,
+Pfützen, Rauch, Fenster, Warnlichter) und zusätzlich `rainDeg`/`snowDeg`, damit der animierte Regen genauso schräg fällt
+wie der gezeichnete. Bei Gewitter zeichnet Stufe 3 immer einen Blitz hinter den Bauten und setzt den Merkpunkt `bolt`;
+die Animation flackert dann nur den Lichtschein und zeichnet keinen zweiten Blitz. Innenräume melden `room: true`
+(kein Wetter über dem Raum).
+
+**Budgets.** Das SVG der Stufe 3 geht nicht über das Netz und steht nicht im DOM; es lebt nur, bis es gerastert ist.
+Deshalb gelten größere Grenzen als für das Inline-SVG des alten Renderers (Liste < 36 KB, Mittel < 24 KB, groß < 64 KB,
+die für den alten Renderer unverändert bleiben): Listenbild < 170 KB (Mittel < 80 KB, gzip < 52 KB), Großbild < 250 KB
+(Mittel < 110 KB, gzip < 68 KB), Zeichenzeit im Median < 25 ms (gemessen: Liste Mittel 62 KB, Großbild 86 KB, Median
+2–4 ms in Node). Teurer im Browser ist das Kodieren des Rasterbilds (Median rund 50 ms auf dem Handy), das deshalb im
+Leerlauf läuft. Im Rasterspeicher kostet ein Listenbild rund 15–40 KB.
+
+**Prüfungen.** `server/src/grafikv3.test.js`: Bodenkontakt über alle 21 Kulissen × 9 Tageszeiten (mit Regen, Gewitter,
+Schnee, Nebel) × 3 Seeds × beide Detailstufen (0 Verstöße bei rund 30 000 Fußpunkten), Selbsttest (ein schwebendes und
+ein versunkenes Ding werden erkannt, Spiegelbilder zählen nicht), Weiche, Determinismus, gültiges SVG, eindeutige
+Kennungen mit Präfix ohne Verweise ins Leere, Budgets, Merkdaten (Regenwinkel zum Wind, genau ein Blitz-Merkpunkt).
+`scripts/smoke.mjs` akzeptiert neben Inline-SVG das fertig dekodierte Rasterbild (16 : 9, mindestens 160 px breit).
+`scripts/artsheet.mjs <Ordner>` legt Vergleichsbögen vorher/nachher echter Meldungen an (Großbild 1280 × 720,
+Listenbild 400 × 225).
+
+**Phase 2** (offen): Hauptmotive als echte 3D-Objekte statt 2D-Motive (zuerst die häufigsten: Bankfassade,
+Firmenzentrale, Werkstor, Kurstafel, Protestzug, Einkaufswagen, Fusion ohne schwebende Ringe); Motive mit eigener
+Umgebung (Containerkran, Flughafen, Autobahn, Umspannwerk, Staudamm, Hochwasser) und Himmelsbilder in die Kulissen
+holen; restliche Hintergründe; Innenräume mit eigenen Möbeln (Pult, Tisch, Sitzreihen) statt der alten Raumobjekte;
+Feinschliff Nachtvordergründe, Weinreben, Schneeberge im Dunst.
 
 ## Kurscharts und Depot
 
