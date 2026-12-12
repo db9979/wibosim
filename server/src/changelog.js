@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.153.0', date: '2026-12-12', title: 'Kurscharts mit Ereignissen, Depot mit Verlauf', items: [
+    { type: 'neu', text: 'Kurschart: Ereignismarker auf der Zeitachse für Quartalszahlen, Ex-Tag, Splits, wichtige Meldungen und eigene Käufe und Verkäufe. Antippen zeigt eine kurze Erklärung.' },
+    { type: 'besser', text: 'Kurschart mit kräftigerer Verlaufsfläche, Tooltip am Fadenkreuz (Kurs, Zeit, Veränderung), Teilstrichen und weichem Übergang beim Wechsel des Zeitraums. Das gilt auch im Firmenporträt und in der Battle-Kurve.' },
+    { type: 'neu', text: 'Depot: Verlauf mit Zeiträumen (1 Woche, 1 Monat, Saison), Kacheln „Gewinner und Verlierer heute“, ein animiert zählender Depotwert und eine Mini-Kurve der letzten zehn Tage in jeder Position. Der Ring zeigt standardmäßig die Branchen.' },
+  ] },
   { version: '0.152.0', date: '2026-12-12', title: 'Städte und Energie in den Nachrichtenbildern', items: [
     { type: 'besser', text: 'Die Städte in den Nachrichtenbildern haben jetzt Tiefe: Glastürme, Altbauten, Kirchtürme, Kräne und der Fernsehturm von Wiborg stehen in mehreren Staffeln im Dunst, mit Licht und Schatten nach dem Sonnenstand und nachts mit unregelmäßig erleuchteten Fenstern und roten Warnlichtern.' },
     { type: 'neu', text: 'Neue Energiebilder: Solarparks mit Modulreihen, Wartungsweg und Schafen, Häuser mit Solardächern, Hochspannungstrassen mit Gittermasten und ein Umspannwerk mit Transformatoren. Bei einem Stromausfall bleibt die Stadt dahinter dunkel, beim Netzausbau arbeiten Monteure mit Autokran.' },
