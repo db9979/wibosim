@@ -23,7 +23,8 @@ const strongNews = (n) => Math.abs(n.sentiment ?? 0) >= 0.6 && (n.analysis?.stre
 
 function newsItems() {
   // Alter relativ zur neuesten Meldung (im Turbo-Modus läuft die Spielzeit schneller als die Uhr)
-  const list = (S.news ?? []).filter((n) => n?.title);
+  // echte Meldungen laufen nur als Wiborien-Fassung mit (n.wibo, wibonews.js auf dem Server) – nie mit Originalschlagzeile
+  const list = (S.news ?? []).filter((n) => n?.title && (!n.real || n.wibo));
   const newest = Math.max(0, ...list.map((n) => n.ts ?? 0));
   return list.filter((n) => newest - (n.ts ?? newest) < MAX_AGE).slice(0, 24);
 }

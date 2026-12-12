@@ -1236,7 +1236,8 @@ function squeezeHtml(c, q) {
 }
 
 /** Nachrichtenliste (auch für andere Ansichten) */
-const REGION_NAMES = { inland: 'Inland', europa: 'Europa', usa: 'USA', asien: 'Asien', welt: 'Weltmarkt' };
+// Regionen echter Meldungen wie im Spiel benannt (keine echten Länder): Wiborien, Nachbarländer, Übersee, Fernost, Weltmarkt
+const REGION_NAMES = { inland: 'Inland', europa: 'Nachbarländer', usa: 'Übersee', asien: 'Fernost', welt: 'Weltmarkt' };
 const TOPIC_NAMES = { oil: 'Öl', gas: 'Gas', rates: 'Zinsen', inflation: 'Inflation', usd: 'Dollar', gold: 'Gold', risk: 'Krisenrisiko', tariffs: 'Zölle', labor: 'Arbeitsmarkt', growth: 'Konjunktur', supply: 'Lieferketten' };
 /** Kurzbegründungen der Auswertung („„rekordumsatz“ +“) in verständliche Sätze übersetzen */
 function reasonText(r) {
@@ -1298,7 +1299,7 @@ export function newsList(list, empty = 'Keine Meldungen.', o = {}) {
     const affHtml = aff.length ? `<div class="n-aff" aria-label="Betroffene Werte">${aff.slice(0, 6).map((x) => `<button type="button" class="n-affb" data-act="sym" data-sym="${esc(x)}" title="${esc(x)} öffnen">${logo(x, { size: 16 })}${esc(x)}</button>`).join('')}${aff.length > 6 ? `<span class="muted small">+${int(aff.length - 6)}</span>` : ''}</div>` : '';
     const pic = pics?.get(String(n.id ?? n.title));
     const thumb = pic ? `<button type="button" class="ill-thumb" data-act="newsRead" data-id="${esc(n.id ?? '')}" aria-label="Meldung lesen: ${esc(n.title)}">${illHtml(pic)}</button>` : '';
-    return `<li class="n-it ${mood}${strong ? ' nstrong' : ''}${thumb ? ' n-art' : ''}" style="--ns:${Math.min(1, 0.45 + Math.abs(s) * 0.55).toFixed(2)}">${badge}${thumb}<div class="meta"><span class="n-catl nc-${ck}" title="${n.real === true ? 'Echte Meldung aus einem Nachrichtenfeed' : 'Meldung aus der Spielwelt'}">${icon(cat.icon, { size: 13 })}${esc(cat.label)}</span><span>${esc(n.source ?? '')}</span><span>${ago(n.ts)}</span>${strong ? `<span class="chip gold-t n-eil">${icon('bolt', { size: 12 })}Eilmeldung</span>` : ''}${Math.abs(s) >= 0.2 ? `<span class="${dirCls(s)}">${arrow(s)} Stimmung ${s > 0 ? 'positiv' : 'negativ'}</span>` : `<span class="sr">Stimmung neutral</span>`}</div><div class="n-title">${title}</div>${newsTextHtml(n)}${affHtml}${newsAnalysisHtml(n)}</li>`;
+    return `<li class="n-it ${mood}${strong ? ' nstrong' : ''}${thumb ? ' n-art' : ''}" style="--ns:${Math.min(1, 0.45 + Math.abs(s) * 0.55).toFixed(2)}">${badge}${thumb}<div class="meta"><span class="n-catl nc-${ck}" title="${n.real === true ? 'Weltgeschehen, auf Wiborien übertragen' : 'Meldung aus der Spielwelt'}">${icon(cat.icon, { size: 13 })}${esc(cat.label)}</span><span>${esc(n.source ?? '')}</span><span>${ago(n.ts)}</span>${strong ? `<span class="chip gold-t n-eil">${icon('bolt', { size: 12 })}Eilmeldung</span>` : ''}${Math.abs(s) >= 0.2 ? `<span class="${dirCls(s)}">${arrow(s)} Stimmung ${s > 0 ? 'positiv' : 'negativ'}</span>` : `<span class="sr">Stimmung neutral</span>`}</div><div class="n-title">${title}</div>${newsTextHtml(n)}${affHtml}${newsAnalysisHtml(n)}</li>`;
   }).join('')}</ul>`;
 }
 

@@ -757,6 +757,9 @@ const GAME_SCHEMA = {
   displayTicks:       [process.env.DISPLAY_TICKS !== 'off', { group: 'Zwischenkurse für die Anzeige', label: 'Zwischenkurse zwischen den Spieltakten an den Kurschart schicken (kleine Bewegungen innerhalb von Geld und Brief; nur Anzeige – ohne Wirkung auf Orders, Ausführungen, Stopps, Kursalarme, Hebelprodukte, Rangliste und Kurshistorie; aus = nur echte Kurse)' }],
   displayTickMs:      [num('DISPLAY_TICK_MS', 500), { group: 'Zwischenkurse für die Anzeige', label: 'Takt der Zwischenkurse (nur für Werte, die gerade jemand im Chart offen hat)', unit: 'ms', min: 200, max: 5000 }],
   netDeflate:         [num('NET_DEFLATE', 0), { group: 'Netz', label: 'WebSocket-Kompression (permessage-deflate) für Nachrichten ab … Bytes (0 = aus; kostet CPU, wirkt nach Neustart)', unit: 'Bytes', min: 0, max: 1_000_000 }],
+  // Wiborien-Fassung echter Meldungen (wibonews.js): ohne Modell oder bei verworfener Antwort gilt die Vorlage
+  wiboNewsLlm:        [true, { group: 'KI-Funktionen', label: 'Echte Meldungen: Wiborien-Fassung vom Sprachmodell schreiben lassen (sonst Vorlage je Thema und Region)' }],
+  wiboNewsPerHour:    [num('WIBO_NEWS_PER_HOUR', 30), { group: 'KI-Funktionen', label: 'Echte Meldungen: höchstens so viele Anfragen ans Sprachmodell', unit: 'je Std.', min: 0, max: 500 }],
   // Team Porträt: Firmenporträt (portrait.js, Präfix prt…)
   prtFazit:           [true, { group: 'KI-Funktionen', label: 'Firmenporträt: Analystenfazit zeigen (aus = Abschnitt entfällt)' }],
   prtFazitLlm:        [true, { group: 'KI-Funktionen', label: 'Firmenporträt: Analystenfazit vom Sprachmodell formulieren lassen (sonst Vorlage aus den Zahlen)' }],

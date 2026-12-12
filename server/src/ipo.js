@@ -189,14 +189,15 @@ export class Ipo {
   }
 
   /** echte Meldung über einen Börsengang? → fiktiver Börsengang derselben Branche (höchstens einer je 12 Stunden) */
-  onNews(n) {
+  /** Echte Meldung: n mit Originalschlagzeile (nur zur Erkennung), shown = Wiborien-Fassung für die Anzeige (wibonews.js) */
+  onNews(n, shown = null) {
     if (!this.cfg.ipoFromNews || !n?.real) return;
     const text = `${n.title} ${n.desc ?? ''}`;
     if (!IPO_RE.test(text)) return;
     if (Date.now() - this.state.lastNewsAt < 12 * 3_600_000) return;
     const sector = n.sectors?.[0] ?? analyze(n.title, n.desc ?? '').sectors?.[0];
     try {
-      this.announce({ sector, source: 'news', news: n.title });
+      this.announce({ sector, source: 'news', news: shown });
       this.state.lastNewsAt = Date.now();
     } catch { /* gerade nicht möglich */ }
   }

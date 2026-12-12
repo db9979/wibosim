@@ -25,6 +25,12 @@ function newsStatusHtml(st) {
 // Region echter Meldungen (newsanalysis.js resolveRegion): Schlagwort > Sprachmodell > Standardregion der Quelle > Inland
 const NT_REGIONS = { inland: 'Inland', europa: 'Europa', usa: 'USA', asien: 'Asien', welt: 'Weltmarkt' };
 const NT_REGION_BY = { wort: 'Schlagwort', llm: 'Sprachmodell', quelle: 'Standardregion der Quelle', standard: 'kein Hinweis, Inland angenommen' };
+const WIBO_KIND = { wirtschaft: 'übertragen', lage: 'Lagemeldung', still: 'unsichtbar' };
+/** Wiborien-Fassung der Testschlagzeile (wibonews.js) */
+function wiboLine(w) {
+  if (!w) return '';
+  return `<p class="small"><b>Im Spiel:</b> ${w.title ? `„${esc(w.title)}“ <span class="muted">(${esc(w.source ?? '')})</span>` : '<span class="muted">unsichtbar – wirkt auf die Kurse, erscheint aber nicht als Meldung</span>'} <span class="muted">· ${esc(WIBO_KIND[w.kind] ?? w.kind)}: ${esc(w.why ?? '')}</span></p>`;
+}
 function analysisBox(label, r) {
   const topics = Object.entries(r.topics ?? {}).map(([k, v]) => `${esc(TOPIC_NAMES[k] ?? k)} ${v > 0 ? '▲' : '▼'} ${num(Math.abs(v) * 100, 0)} %`).join(', ') || '–';
   return `<div><h4 class="h4">${esc(label)}</h4><dl class="kv small">
@@ -103,6 +109,10 @@ function eventsHtml() {
           <div class="adm-f"><label for="ntSource">Standardregion der Quelle (nur ohne Schlagwort und Modellregion)</label><select id="ntSource"><option value="">keine</option>${Object.entries(NT_REGIONS).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></div>
           <div class="adm-go"><button type="button" class="btn ghost" data-a="newsTest">Auswerten</button></div>
           <div id="ntOut" aria-live="polite"></div></div>
+        <div class="adm-tile wide"><h4>Echte Meldungen: Original und Wiborien-Fassung</h4>
+          <p class="muted small">Spieler sehen nur die Fassung (übertragen oder als Lagemeldung verallgemeinert). Unsichtbare Meldungen wirken auf die Kurse, erscheinen aber nicht als Text.</p>
+          <div class="adm-go"><button type="button" class="btn ghost" data-a="wiboNews">Letzte Meldungen laden</button></div>
+          <div id="wnOut" aria-live="polite"></div></div>
       </div></section>
       <section class="adm-sec"><h3 class="adm-sec-h">Saison</h3>
         <p class="small">Saison ${int(A.ov.season.n)} endet regulär ${when(A.ov.season.endsAt)}.</p>
@@ -695,8 +705,17 @@ export async function controlAction(a) {
     $('#ntOut').innerHTML = '<p class="muted small">Werte aus …</p>';
     try {
       const r = await api('/api/admin/newstest', { method: 'POST', body: { title, source: $('#ntSource')?.value || undefined } });
-      $('#ntOut').innerHTML = `<div class="grid2">${analysisBox('Regelwerk', r.rules)}${r.llm ? analysisBox(`Sprachmodell (${num(r.llmMs / 1000, 1)} s)`, r.llm) : r.llmError ? `<div><h4 class="h4">Sprachmodell</h4><p class="down small">Fehler: ${esc(r.llmError)} – im Spiel gilt dann das Regelwerk.</p></div>` : `<div><h4 class="h4">Sprachmodell</h4><p class="muted small">Nicht eingerichtet (${goSet('news', 'Einstellungen → KI-Auswertung')}).</p></div>`}</div>`;
+      $('#ntOut').innerHTML = `${wiboLine(r.wibo)}<div class="grid2">${analysisBox('Regelwerk', r.rules)}${r.llm ? analysisBox(`Sprachmodell (${num(r.llmMs / 1000, 1)} s)`, r.llm) : r.llmError ? `<div><h4 class="h4">Sprachmodell</h4><p class="down small">Fehler: ${esc(r.llmError)} – im Spiel gilt dann das Regelwerk.</p></div>` : `<div><h4 class="h4">Sprachmodell</h4><p class="muted small">Nicht eingerichtet (${goSet('news', 'Einstellungen → KI-Auswertung')}).</p></div>`}</div>`;
     } catch (e) { $('#ntOut').innerHTML = ''; toast(e.message, 'err'); }
+  } else if (a === 'wiboNews') {
+    $('#wnOut').innerHTML = '<p class="muted small">Lade …</p>';
+    try {
+      const r = await api('/api/admin/wibonews');
+      const st = r.stats ?? {};
+      const rows = (r.items ?? []).map((x) => `<tr><td class="small">${esc(when(x.ts))}</td><td class="small">${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a>` : esc(x.title)}<br><span class="muted">${esc(x.source)}</span></td><td class="small">${x.wibo ? esc(x.wibo) : '<span class="muted">unsichtbar</span>'}<br><span class="muted">${esc(WIBO_KIND[x.kind] ?? x.kind)} · ${esc(x.why ?? '')}${x.by ? ` · ${x.by === 'llm' ? 'Sprachmodell' : 'Vorlage'}` : ''}</span></td></tr>`).join('');
+      $('#wnOut').innerHTML = `<p class="small">Bisher ${int(st.wirtschaft ?? 0)} übertragen, ${int(st.lage ?? 0)} als Lagemeldung, ${int(st.still ?? 0)} unsichtbar · ${int(st.llm ?? 0)} Fassungen vom Sprachmodell, ${int(st.regel ?? 0)} aus Vorlagen, ${int(st.verworfen ?? 0)} Modellantworten verworfen${r.reject ? ` (zuletzt: „${esc(r.reject.text)}“ – ${esc(r.reject.why)})` : ''}.</p>
+        ${rows ? `<div style="overflow-x:auto"><table class="small"><thead><tr><th>Zeit</th><th>Original</th><th>Wiborien-Fassung</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted small">Noch keine echten Meldungen.</p>'}`;
+    } catch (e) { $('#wnOut').innerHTML = ''; toast(e.message, 'err'); }
   } else if (a === 'broadcast') {
     const text = $('#bcText').value.trim();
     if (!text) return;

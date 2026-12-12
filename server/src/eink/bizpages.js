@@ -53,7 +53,7 @@ function symsOf(g, n) {
   return out;
 }
 /** Region echter Meldungen (newsanalysis.js toHome) → Schild */
-const REGION_TAG = { inland: 'Inland', europa: 'Europa', usa: 'USA', asien: 'Asien', welt: 'Weltmarkt' };
+const REGION_TAG = { inland: 'Inland', europa: 'Nachbarn', usa: 'Übersee', asien: 'Fernost', welt: 'Weltmarkt' };
 const realOf = (n) => n?.real === true;
 /** Wirkung einer echten Meldung auf Wiborien: Stimmung mal Übertragungsfaktor (fehlt er, voll) */
 const homeOf = (n) => (realOf(n) && Number.isFinite(n.analysis?.home) ? Math.max(0, Math.min(1, n.analysis.home)) : 1);
