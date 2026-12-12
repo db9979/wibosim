@@ -8,9 +8,11 @@ import { crowd, person } from '../parts/people.js';
 import { truck, car } from '../parts/vehicles.js';
 import { water } from '../parts/land.js';
 import { shadow } from './a.js';
+import { brand } from '../cue.js';
 
-/** Firmenlogo-Platzhalter auf der Fassade: erfundene geometrische Marke */
+/** Firmenlogo auf der Fassade: Logo und Kürzel der Firma aus der Meldung (cue.js), sonst eine erfundene geometrische Marke */
 const mark = (c, x, y, r) => {
+  if (c.cue?.logo && !c.logoDone) return brand(c, x, y, r * 3.8);
   const P = c.P, k = c.r.int(0, 3), col = c.r.pick([P.a1, P.a3, P.a2]);
   if (k === 0) return circ(x, y, r, col) + circ(x, y, r * 0.5, P.lt);
   if (k === 1) return poly([x, y - r, x + r, y + r * 0.8, x - r, y + r * 0.8], col) + poly([x, y - r * 0.2, x + r * 0.4, y + r * 0.6, x - r * 0.4, y + r * 0.6], P.lt);

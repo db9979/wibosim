@@ -2,7 +2,8 @@
 // (IntersectionObserver), Zwischenspeicher der fertigen SVG-Zeichenketten (LRU). Für Meldungen: Bildpläne mit
 // Abstand zu den Nachbarn und einem kleinen Gedächtnis je Gerät (localStorage), damit ein Bild stabil bleibt.
 import { renderScene, sceneLabel, planScene } from './scene.js';
-import { planFeed, newsSpec, comboOf, newsCategory } from './newsart.js';
+import { planFeed, newsSpec, comboOf } from './newsart.js';
+import { matchNews, setFirmNames } from './newsmatch.js';
 import { newsCat } from '../newscat.js';
 import { S } from '../state.js';
 import { uid, esc, store } from '../util.js';
@@ -72,8 +73,16 @@ function saveMemo() {
   clearTimeout(memoT);
   memoT = setTimeout(() => { const m = loadMemo(); while (m.size > MEMO_MAX) m.delete(m.keys().next().value); store.set(MEMO, [...m]); }, 400);
 }
-const sectorMap = () => { const m = new Map(); for (const t of S.tickers ?? []) m.set(t.symbol, t.sector); return m; };
-const specFor = (sec) => (n) => newsSpec(n, { sector: n?.symbol ? sec.get(n.symbol) : undefined, cat: newsCat(n) });
+// Branche und Name je Symbol; die Firmennamen gehen an den Bildbezug (newsmatch.js), damit Wörter im Namen nicht zählen
+let namesSig = '';
+const sectorMap = () => {
+  const m = new Map();
+  for (const t of S.tickers ?? []) m.set(t.symbol, t);
+  const sig = `${m.size}|${S.tickers?.[0]?.symbol ?? ''}|${S.tickers?.at?.(-1)?.symbol ?? ''}`;
+  if (sig !== namesSig) { namesSig = sig; setFirmNames((S.tickers ?? []).filter((t) => t.kind === 'stock' || !t.kind).map((t) => t.name)); }
+  return m;
+};
+const specFor = (sec) => (n) => { const t = n?.symbol ? sec.get(n.symbol) : null; return newsSpec(n, { sector: t?.sector, name: t?.name, cat: newsCat(n) }); };
 
 /**
  * Bildpläne zu einer Liste von Meldungen (in Feed-Reihenfolge): Map id → Plan.
@@ -100,9 +109,14 @@ export function newsPlan(n, { w = 320, h = 180 } = {}) {
 /** derselbe Plan in anderem Format (z. B. groß im Lesemodus) */
 export const resized = (p, w, h) => ({ ...p, w, h });
 
-/** Plan für einen Zeitungsartikel: Kategorie aus Überschrift und Kicker, sonst die vorgegebene */
+/**
+ * Plan für einen Zeitungsartikel: Bildbezug aus Kicker, Überschrift und Text (newsmatch.js); passt nichts, die
+ * vorgegebene Kategorie der Rubrik. Firmengeschichten (a.symbol) zeigen Sitz und Logo der Firma.
+ */
 export function articlePlan(a, { seed, category, mood = 0, w = 320, h = 180 } = {}) {
-  const guess = newsCategory({ title: `${a?.kicker ?? ''} ${a?.title ?? ''}`, id: '' });
-  const cat = guess !== 'generic' ? guess : category ?? 'generic';
-  return planScene({ seed: seed ?? a?.title ?? '', category: cat, mood, w, h });
+  const sec = a?.symbol ? sectorMap().get(a.symbol) : null;
+  const n = { id: seed ?? a?.title ?? '', title: `${a?.kicker ?? ''} ${a?.title ?? ''}`, text: a?.text ?? '', symbol: a?.symbol ?? null, sentiment: mood };
+  const mt = matchNews(n, { sector: sec?.sector, name: sec?.name });
+  if (mt.fallback) return planScene({ seed: n.id, category: category ?? 'generic', mood, w, h });
+  return planScene({ seed: n.id, category: mt.motifs[0].split(':')[0], mood, w, h, motifs: mt.motifs, bgs: mt.bgs ?? undefined, tods: mt.tods ?? undefined, cue: mt.cue, topic: mt.topic, desc: mt.desc || undefined });
 }
