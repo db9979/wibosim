@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.145.1', date: '2026-12-12', title: 'Wappen-Baukasten am Handy', items: [
+    { type: 'fix', text: 'Der Wappen-Baukasten passt am Handy wieder auf den Bildschirm, seine Reiter brechen bei Bedarf um.' },
+  ] },
   { version: '0.145.0', date: '2026-12-12', title: 'Battle-Duell, Turnierbaum und Clan-Wappen', items: [
     { type: 'neu', text: 'Battles laufen jetzt als Duell: Beide Avatare stehen sich gegenüber, ein Tauziehen-Balken zeigt live, wer vorne liegt, die Figuren jubeln, zittern oder strotzen vor Selbstvertrauen – und am Ende gibt es Siegerpose, faire Gratulation und eine Revanche-Taste.' },
     { type: 'neu', text: 'Turniere zeigen einen grafischen K.-o.-Baum mit Avataren, Verbindungslinien und deinem hervorgehobenen Weg, und jeder Sieger bekommt einen eigens geschmiedeten Pokal.' },

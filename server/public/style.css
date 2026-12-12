@@ -8267,8 +8267,8 @@ body.admin .mainnav #modCount, body.admin .mainnav #bugCount, body.admin .mainna
 .emb-top { display: flex; gap: 14px; align-items: center; }
 .emb-top-t { min-width: 0; flex: 1; }
 .emb-build { margin-top: 12px; }
-.emb-tabs { overflow: hidden; }
-.emb-tab { min-height: 32px; }
+.emb-tabs { display: flex; flex-wrap: wrap; min-width: 0; }
+.emb-tabs .emb-tab { flex: 1 1 auto; min-width: 0; min-height: 32px; padding: 0 8px; }
 .emb-panel { max-height: 360px; overflow-y: auto; overscroll-behavior: contain; padding: 2px; }
 .emb-grid { display: grid; gap: 6px; }
 .emb-g-s { grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); }
