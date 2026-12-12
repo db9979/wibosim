@@ -9,6 +9,8 @@ import { analyze, einordnung } from '../newsanalysis.js';
 import { scoreHeadline, offlineVerdict, checkLlmVerdict } from '../npcrss.js';
 import { SECTORS } from '../world.js';
 import { pruefe, MELDUNGEN, FIRMEN, KONTROLLE, KONTROLLE_FIRMEN } from './corpus/a-presse/schlagzeilen.js';
+import { lesefehler, wortfolgeDoppelt, strichDoppelt } from './check.js';
+import { FILTERS, feinschliff } from './de.js';
 
 const T0 = Date.UTC(2026, 2, 2, 7);
 const A = [...REGISTRY].filter(([, r]) => r.area.gebiet === 'A').map(([id]) => id);
@@ -141,4 +143,44 @@ test('Nachrichtenbewertung ohne Sprachmodell: Übereinstimmung mit dem handgesch
   // Kontrollsatz (nicht zum Abstimmen benutzt): vorher 74,3 %, nachher 80 %
   const k = pruefe({ analyze, score: scoreHeadline, meldungen: KONTROLLE, firmen: KONTROLLE_FIRMEN });
   assert.ok(k.gesamt >= 0.75, `Kontrolle ${k.gesamt}: ${k.fehler.join(' | ')}`);
+});
+
+// ---------------------------------------------------------------- Lektorat: Lesefehler (check.js lesefehler)
+test('Gebiet A: keine Lesefehler (Schrägstrich-Formen, Bindestrich-Minus, Eins mit Mehrzahl, doppelte Wortfolgen, zwei Gedankenstriche)', () => {
+  const ot = new OffText();
+  for (const id of A) {
+    const r = checkPurpose(id, 40, { ot, t0: T0, show: 40 });
+    for (const s of r.samples) {
+      assert.equal(lesefehler(s.text), null, `${id}: ${s.text}`);
+      if (s.title) assert.equal(lesefehler(s.title), null, `${id} (Titel): ${s.title}`);
+    }
+  }
+});
+
+test('Lesefehler-Prüfung: Treffer und Nicht-Treffer', () => {
+  for (const t of ['Regierungschef/in ist Anna Berg.', 'Der Gewinn lag bei -0,20 € je Aktie.', 'Offen sind 1 Warnungen.', 'Es gibt 1 Fehlschlägen.',
+    'Davon sind 1 Spieler gerade online.', 'Im Browser traten 0 Fehlerarten auf.', 'Das Geschäft mit 3 Vereine wuchs.', 'Sie wechselt zu der Kiesel AG.',
+    'Der Gewinn betrug bei 3 Mio. €.', 'Der Umbau kostet viel Geld und schlägt zu Buche.', 'Der Gewinn lag bei drei Millionen aus.', 'Sonderposten machten −0 Mio. € aus.',
+    'Der Index stieg auf 6.500 Punkte – getragen von Banken – und das Parkett jubelt – wie immer.',
+    'Wir legen mit den nächsten Zahlen Rechenschaft ab. Sie sagt: Wir legen mit den nächsten Zahlen Rechenschaft ab.']) assert.ok(lesefehler(t), t);
+  for (const t of ['An der Spitze der Regierung steht Anna Berg.', 'Der Verlust lag bei 0,20 € je Aktie.', 'Offen ist eine Warnung.', 'Ein Spieler ist gerade online.',
+    'Das Geschäft mit Vereinen wuchs.', 'Sie wechselt zur Kiesel AG.', 'Der Gewinn betrug 3 Mio. €.', 'Der Umbau schlägt mit 2 Mio. € zu Buche.',
+    'Der Rat berät über Exportregeln und – auf Wunsch von Malin13 – über die Arbeit der Ämter.', 'Der Index stieg – getragen von Banken.']) assert.equal(lesefehler(t), null, t);
+  assert.equal(wortfolgeDoppelt('eins zwei drei vier fünf sechs und eins zwei drei vier fünf sechs'), 'eins zwei drei vier fünf sechs');
+  assert.ok(strichDoppelt('A – b – c.'));
+  assert.equal(strichDoppelt('A – b. C – d.'), null);
+});
+
+test('Grammatik-Helfer: stueck, datpl, ordnom, Initialen im Feinschliff', () => {
+  assert.equal(FILTERS.stueck(1, 'Warnung', 'Warnungen', 'eine'), 'eine Warnung');
+  assert.equal(FILTERS.stueck(3, 'Warnung', 'Warnungen', 'eine'), '3 Warnungen');
+  assert.equal(FILTERS.stueck(1, 'Wechsel', 'Wechseln', 'einem'), 'einem Wechsel');
+  assert.equal(FILTERS.stueck(1, 'weiterer Punkt', 'weitere Punkte'), 'ein weiterer Punkt');
+  assert.equal(FILTERS.datpl('Vereine'), 'Vereinen');
+  assert.equal(FILTERS.datpl('Haushalte auf dem Land'), 'Haushalten auf dem Land');
+  assert.equal(FILTERS.datpl('junge Familien'), 'jungen Familien');
+  assert.equal(FILTERS.ordnom(3), 'dritte');
+  assert.equal(FILTERS.ordnom(6), 'sechste');
+  assert.equal(feinschliff('Das sagt Anna G. erläuterte das.'), 'Das sagt Anna G. erläuterte das.');
+  assert.equal(feinschliff('gut. weiter so.'), 'Gut. Weiter so.');
 });

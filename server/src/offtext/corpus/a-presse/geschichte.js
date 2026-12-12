@@ -32,11 +32,11 @@ export const GESCHICHTE = {
       ],
       aufstieg: ['<a1> <a2>'],
       a1: [
-        '[In den folgenden Jahren|In den Jahren danach|Nach und nach] wuchs [{stem}|das Haus aus {hq}|der Betrieb von {founders}] [Schritt für Schritt|stetig|ohne große Sprünge] und gewann Kunden in immer mehr Landesteilen Wiboriens.',
+        '[In den folgenden Jahren|In den Jahren danach|Nach und nach] wuchs [{stem}|das Haus aus {hq}|der junge Betrieb] [Schritt für Schritt|stetig|ohne große Sprünge] und gewann Kunden in immer mehr Landesteilen Wiboriens.',
         'Der Durchbruch [kam|gelang {stem}] mit der Marke {prod}, die bis heute [zum Kern des Angebots von {stem} gehört|das Bild des Unternehmens aus {hq} prägt|für {stem} steht].',
         '[Mehrere schwierige Jahre|Manche Krise|Eine lange Durststrecke] überstand {stem}, weil [das Unternehmen|man in {hq}] früh auf [treue Stammkunden|eine vorsichtige Finanzierung|solide Handwerksarbeit] setzte.',
         'Aus [der kleinen Werkstatt|dem kleinen Büro|dem ersten Betrieb] in {hq} wurde mit der Zeit ein Haus mit [eigener Entwicklung, eigener Fertigung und eigenem Vertrieb|eigener Forschung und einem dichten Vertriebsnetz|eigenen Werken und eigener Entwicklung].',
-        '[Wichtige Aufträge|Die ersten großen Aufträge|Treue Kunden] aus {hq} und dem Umland gaben [dem jungen Unternehmen|{stem}|der Gründung von {founders}] früh eine sichere Grundlage.',
+        '[Wichtige Aufträge|Die ersten großen Aufträge|Treue Kunden] aus {hq} und dem Umland gaben [dem jungen Unternehmen|{stem}|dem Haus aus {hq}] früh eine sichere Grundlage.',
       ],
       a2: [
         '[Irgendwann|Später|Nach Jahren des Aufbaus] [übernahm eine neue Generation die Führung|rückte eine neue Generation an die Spitze] von {stem} – [mit neuen Ideen|mit frischem Blick|ohne die Wurzeln zu vergessen].',

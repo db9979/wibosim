@@ -136,3 +136,60 @@ export function leseIssue(t, o = {}) {
   if (beide && n > 2) return `„beide“ bei ${n} Parteien: „${beide[0]}“`;
   return null;
 }
+
+// ---------------------------------------------------------------- Lesefehler (Lektorat Gebiet A und D)
+/**
+ * Muster, die beim Lesen stolpern lassen, obwohl der Text formal gültig ist: Schrägstrich-Formen, Bindestrich als
+ * Minus, ungebeugte Zahlwörter, schiefe Fügungen. [Muster, Beschreibung]. Bewusst eng – jeder Treffer ist ein Fehler.
+ */
+export const LESE_AD_RE = [
+  [/\p{L}\/(?:in|innen|r|e)(?![\p{L}])/u, 'Schrägstrich-Form statt ausgeschriebener Form'],
+  [/(?:^|[\s(])-\d/u, 'Bindestrich als Minuszeichen'],
+  [/[+−±]0(?:,0+)? Mio\./u, 'Betrag ±0 Mio. – Null ohne Vorzeichen oder echter Betrag'],
+  [/(?<![\d.,−+±])1 \p{Lu}\p{L}*(?:ungen|ägen|ünden|ojekte|ukte|lern|ünde|ichten)(?![\p{L}])/u, 'Eins mit Mehrzahl'],
+  [/(?<![\p{L}])(?:sind|stehen|liegen|bleiben|waren|gibt es) 1 \p{Lu}/u, 'Mehrzahl-Verb vor einer Eins'],
+  [/(?<![\d.,−+±])1 \p{Lu}\p{L}* (?:sind|waren|haben|stehen|liegen)(?![\p{L}])/u, 'Eins mit Mehrzahl-Verb'],
+  [/(?<![\d.,−+±])0 (?:Fehlerarten|Fehlschläge|Fehlschlägen|Warnungen|Gründe|Projekte|Produkte)(?![\p{L}])/u, 'Null als Ziffer statt „keine“'],
+  [/(?<![\p{L}])(?:mit|von|bei|aus|neben|unter|dank) (?:[2-9]|\d{2,}|zwei|drei|vier|fünf|vielen|allen) \p{Lu}\p{L}*(?:er|el)(?![\p{L}])/u, 'Dativ Mehrzahl ohne -n'],
+  [/(?<![\p{L}])(?:mit|von|bei|aus|neben|unter|dank) (?:[2-9]|\d{2,}|zwei|drei|vier|fünf|vielen|allen) \p{Lu}\p{L}*e(?![\p{L}])/u, 'Dativ Mehrzahl ohne -n'],
+  [/(?<![\p{L}])(?:mit|von|bei) (?:Vereine|Haushalte|Betriebe|Landwirte|Großkunde)(?![\p{L}])/u, 'Dativ Mehrzahl ohne -n'],
+  [/(?<![\p{L}])[Zz]u (?:der|dem) \p{Lu}/u, '„zu der/zu dem“ statt „zur/zum“'],
+  [/(?<![\p{L}])(?:betrug|beträgt|erreichte|erreicht) (?:rund |knapp )?bei(?![\p{L}])/u, 'schiefe Fügung „betrug bei“'],
+  [/(?<![\p{L}])(?:kostet|kostete|belastet)(?![\p{L}])[^.;:!?]{0,60}(?<![\p{L}])zu Buche(?![\p{L}])/u, 'schiefe Fügung „kostet … zu Buche“'],
+  [/(?<![\p{L}])lag(?![\p{L}])[^.;:,!?]{0,50}\saus[.;,!?]/u, 'schiefe Fügung „lag … aus“'],
+];
+
+/** Wortfolge, die im selben Text zweimal vorkommt (ab n Wörtern, ohne Zahlen) – Bausteine, die sich doppeln */
+export function wortfolgeDoppelt(t, n = 6) {
+  const w = String(t ?? '').toLowerCase().split(/[^\p{L}\d,.%€−+]+/u).map((x) => x.replace(/[,.]+$/, '')).filter(Boolean);
+  const seen = new Set();
+  for (let i = 0; i + n <= w.length; i++) {
+    const k = w.slice(i, i + n);
+    if (k.some((x) => /\d/.test(x))) continue;
+    const key = k.join(' ');
+    if (seen.has(key)) return key;
+    seen.add(key);
+  }
+  return null;
+}
+
+/** zwei Gedankenstriche im selben Satzteil (zwischen Satzende bzw. Semikolon) – außer als Einschub „– … –“ mit Komma danach */
+export function strichDoppelt(t) {
+  for (const teil of String(t ?? '').split(/(?<=[.!?:;])\s+|\n+/u)) {
+    // Einschub „und – auf Wunsch von X – über …“ ist richtig: das Paar zählt nicht
+    const n = (teil.replace(/(?:(?<![\p{L}])(?:und|oder)|,) – [^–;]{1,80} – /gu, ' ').match(/ – /g) ?? []).length;
+    if (n >= 2) return teil.trim();
+  }
+  return null;
+}
+
+/** Lesefehler eines Textes (Beschreibung mit Fundstelle) oder null */
+export function lesefehler(t) {
+  const s = String(t ?? '');
+  for (const [re, why] of LESE_AD_RE) { const m = s.match(re); if (m) return `${why}: „${m[0].trim()}“`; }
+  const w = wortfolgeDoppelt(s);
+  if (w) return `Wortfolge doppelt: „${w}“`;
+  const d = strichDoppelt(s);
+  if (d) return `zwei Gedankenstriche in einem Satz: „${d.slice(0, 120)}“`;
+  return null;
+}

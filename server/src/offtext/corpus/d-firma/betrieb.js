@@ -2,7 +2,7 @@
 // Produktbeschreibung beim Markteintritt (firmai.productTpl), Patenttitel (firmip.patentName), Vorstandsanlässe
 // (firmanlass.js: Anlass und Folge der Entscheidung). Daten siehe jeweils „Daten:“; alle Namen erfunden.
 import { firmaN, branche, sektorName, N, REGION_ORT, beruf, relPron } from './branchen.js';
-import { dice, firmName, personName, mio, SEKTOREN } from './beispiele.js';
+import { dice, firmName, firmaMitBranche, personName, mio, SEKTOREN } from './beispiele.js';
 import { ADVICE } from './gemeinsam.js';
 
 const facts = (d) => JSON.stringify(d);
@@ -57,15 +57,15 @@ export const BETRIEB = {
         '[Wie weit der Fehler reicht|Welche Lieferungen betroffen sind|Ob weitere Serien betroffen sind], [ist noch offen|klärt gerade die Qualitätssicherung|prüft ein Team {ort}][ – der Vorstand muss entscheiden, wie offen er damit umgeht|].',
       ],
       lage_datenleck: [
-        '[Unbekannte haben|Angreifer haben|Ein Einbruch ins Firmennetz hat] [Kundendaten|Daten von {kunden}|Bestelldaten und Anschriften] [aus einem Firmensystem abgegriffen|erbeutet|offengelegt][ – entdeckt hat es {wer.ein}| – gemerkt hat es zuerst das Team {ort}|].',
-        '[Ein Datenleck|Ein Sicherheitsvorfall|Ein Angriff auf die Firmenrechner] trifft {f|akk}: [Daten von Kunden|Daten von {kunden}|vertrauliche Kundendaten] [sind abgeflossen|liegen offen|wurden kopiert][, darunter auch Unterlagen von {kunde}|].',
+        '[Unbekannte haben|Angreifer haben|Ein Einbruch ins Firmennetz hat] [Kundendaten|Daten von {kunden|datpl}|Bestelldaten und Anschriften] [aus einem Firmensystem abgegriffen|erbeutet|offengelegt][ – entdeckt hat es {wer.ein}| – gemerkt hat es zuerst das Team {ort}|].',
+        '[Ein Datenleck|Ein Sicherheitsvorfall|Ein Angriff auf die Firmenrechner] trifft {f|akk}: [Daten von Kunden|Daten von {kunden|datpl}|vertrauliche Kundendaten] [sind abgeflossen|liegen offen|wurden kopiert][, darunter auch Unterlagen von {kunde}|].',
       ],
       folge_datenleck: [
         '[Noch ist unklar|Bisher weiß niemand genau|Die Fachleute prüfen noch], [wie viele Datensätze betroffen sind|wer hinter dem Angriff steckt|wie lange die Lücke offen war][ – {kunde} verlangt bereits Auskunft| – die Datenschutzaufsicht ist informiert|].',
         '[Die Rechner {ort} sind vorsorglich vom Netz|Die Technik {f|gen} arbeitet die Nacht durch|Einige Systeme {ort} stehen still|Das Netz {f|gen} ist teilweise abgeschaltet], [und {kunden} warten auf eine Erklärung|während die ersten Anfragen der Presse eintreffen|und {kunde} will wissen, was mit den eigenen Daten ist].',
       ],
       lage_streik: [
-        '[Die Belegschaft {ort}|Die Leute {ort}|Die Beschäftigten {f|gen}] [droht|drohen] mit Streik und [fordern|verlangen] mehr Lohn[ – der Betriebsrat hat die Forderung schriftlich übergeben| – die Gewerkschaft steht hinter ihnen|].',
+        '[Die Belegschaft {ort} droht mit Streik und fordert|Die Leute {ort} drohen mit Streik und verlangen|Die Beschäftigten {f|gen} drohen mit Streik und fordern] mehr Lohn[ – der Betriebsrat hat die Forderung schriftlich übergeben| – die Gewerkschaft steht hinter ihnen|].',
         '[Streikdrohung|Es brodelt|Arbeitskampf in Sicht] bei {f|dat}: [die Belegschaft|das Team {ort}|die Gewerkschaft] [fordert|verlangt] mehr Lohn[, und {wer.ein} spricht für viele: „So geht es nicht weiter“|, und die ersten Plakate hängen schon|].',
       ],
       folge_streik: [
@@ -85,7 +85,7 @@ export const BETRIEB = {
         '[Abwerbung bei {f|dat}|Ein Angriff auf das Team {f|gen}|Unruhe in der Entwicklung {f|gen}]: [die Leiterin der Entwicklung|die Chefin der Entwicklung] [soll samt Team|will mit ihrem Team] zu einem Wettbewerber [wechseln|gehen][; {wer.ein} aus dem Team hat es dem Vorstand gesteckt| – {ort} herrscht Aufregung| – mitten in einer wichtigen Projektphase].',
       ],
       folge_abwerbung: [
-        '[Ohne dieses Team|Fehlt dieses Wissen|Gehen diese Leute], [geraten laufende Projekte ins Stocken|wird die nächste Projektstufe schwerer|bleibt viel Arbeit {ort} liegen][ – und {kunden} merken es irgendwann|].',
+        '[Ohne dieses Team|Fehlt dieses Wissen,|Gehen diese Leute,] [geraten laufende Projekte ins Stocken|wird die nächste Projektstufe schwerer|bleibt viel Arbeit {ort} liegen][ – und {kunden} merken es irgendwann|].',
         '[Noch ist nichts unterschrieben|Noch kann der Vorstand {f|gen} reagieren|Noch zögern einige im Team {ort}], [aber die Frist ist kurz|doch das Angebot steht|und die Konkurrenz wartet nicht][ – {wer.ein} hofft auf ein Gegenangebot| – die Projekte für {kunden} hängen daran|].',
       ],
       lage_lieferengpass: [
@@ -101,14 +101,14 @@ export const BETRIEB = {
         '[Tarifrunde|Verhandlungen über den Lohn|Lohnrunde] bei {f|dat}: die Gewerkschaft [fordert mehr Lohn|hat ihre Forderung auf den Tisch gelegt][ und verweist auf die Preise im Land| und erwartet ein ernsthaftes Angebot|].',
       ],
       folge_tarif: [
-        '[Wie der Vorstand antwortet|Das erste Angebot des Vorstands|Die Antwort {f|gen}] [entscheidet über die Stimmung im Betrieb|wird {ort} genau beobachtet|bestimmt, ob es ruhig bleibt][ – auch {kunden} schauen hin|].',
+        '[Wie der Vorstand antwortet,|Das erste Angebot des Vorstands|Die Antwort {f|gen}] [entscheidet über die Stimmung im Betrieb|wird {ort} genau beobachtet|bestimmt, ob es ruhig bleibt][ – auch {kunden} schauen hin|].',
       ],
       lage_sonst: ['Eine Krise trifft {f|akk}[ – zuerst spürbar {ort}|].', '[Unruhige Lage|Ärger im Betrieb] bei {f|dat}: [das Kerngeschäft ist betroffen|der Betrieb {ort} gerät aus dem Takt].'],
       folge_sonst: ['[Der Vorstand muss entscheiden|Eine Entscheidung ist nötig][, bevor sich die Lage verschärft|, und zwar bald].'],
     },
     beispiel(i) {
       const d = dice(i, 'krise');
-      return { kind: d.one(['rueckruf', 'datenleck', 'streik', 'grosskunde', 'abwerbung', 'lieferengpass', 'tarif']), firma: firmName(d), branche: d.one(SEKTOREN), region: d.r() < 0.85 ? d.one(REGIONEN) : null };
+      return { kind: d.one(['rueckruf', 'datenleck', 'streik', 'grosskunde', 'abwerbung', 'lieferengpass', 'tarif']), ...firmaMitBranche(d), region: d.r() < 0.85 ? d.one(REGIONEN) : null };
     },
   },
 
@@ -125,13 +125,13 @@ export const BETRIEB = {
     rules: {
       text: [
         '{projekt} [wird|soll] {prod|ein:nom} für {kunden} [werden|sein]; {prod|pron} {nutzen}.',
-        '[Hinter|Unter dem Namen] {projekt} [steckt|entsteht] {prod|ein:nom} – {prod|pron} {nutzen}[ – gedacht für {kunden}|].',
+        '[Hinter|Unter dem Namen] {projekt} [steckt|entsteht] {prod|ein:nom} – {prod|pron} {nutzen}[. Gedacht ist {prod|pron} für {kunden}|].',
         '{projekt}: {prod|ein:nom} [für {kunden}|aus der Entwicklung {ort}] – {prod|pron} {nutzen}.',
         '[Das Ziel von|Mit] {projekt}[ ist|:] {prod|ein:nom}[ (<umfang>)|] – {prod|pron} {nutzen}.',
       ],
       umfang: [{ if: 'gross', t: ['ein großer Wurf über mehrere Stufen', 'ehrgeizig und aufwendig'] }, { if: 'klein', t: ['bewusst klein gehalten', 'ein schlanker Versuch'] }, { if: '!gross & !klein', t: ['solide geplant', 'im üblichen Rahmen'] }],
     },
-    beispiel(i) { const d = dice(i, 'proj'); return { firma: firmName(d), branche: d.one(SEKTOREN), projekt: d.one(PROJ), umfang: d.one(['klein', 'mittel', 'groß']) }; },
+    beispiel(i) { const d = dice(i, 'proj'); return { ...firmaMitBranche(d), projekt: d.one(PROJ), umfang: d.one(['klein', 'mittel', 'groß']) }; },
   },
 
   // ==================================================================== Produkt: Beschreibung beim Markteintritt
@@ -153,7 +153,7 @@ export const BETRIEB = {
       ],
       gross: [{ if: 'gross', t: ['ein großer Wurf aus mehreren Entwicklungsstufen', 'das Ergebnis eines langen Projekts'] }, { if: '!gross', t: ['entwickelt {ort}', 'gebaut für {kunden}'] }],
     },
-    beispiel(i) { const d = dice(i, 'prod'); return { name: d.one([`Projekt ${d.one(PROJ)}`, d.one(PROJ), `${d.one(PROJ)} Plus`, `${d.one(['Blau', 'Klar', 'Fein', 'Stark'])}${d.one(['werk', 'linie', 'form', 'blick'])}`]), firma: firmName(d), branche: d.one(SEKTOREN), gross: d.r() < 0.3 }; },
+    beispiel(i) { const d = dice(i, 'prod'); return { name: d.one([`Projekt ${d.one(PROJ)}`, d.one(PROJ), `${d.one(PROJ)} Plus`, `${d.one(['Blau', 'Klar', 'Fein', 'Stark'])}${d.one(['werk', 'linie', 'form', 'blick'])}`]), ...firmaMitBranche(d), gross: d.r() < 0.3 }; },
   },
 
   // ==================================================================== Patenttitel
@@ -204,7 +204,7 @@ export const BETRIEB = {
         '{name} bietet einen lukrativen Eilauftrag – mit Vertragsstrafe, wenn {f|nom} nicht rechtzeitig liefert.',
         '[Ein Eilauftrag|Ein großer Auftrag mit kurzer Frist|Viel Geschäft in wenig Zeit]: {name} [will {prod|akk} schnell haben|braucht dringend Ware|bestellt kurzfristig] und [verlangt eine Vertragsstrafe bei Verspätung|setzt eine Strafe für jede Verspätung an].',
       ],
-      zusatz_eilauftrag: ['[Die Leute {ort} müssten Überstunden machen|Ohne Leiharbeit wird es knapp|Die Fertigung {f|gen} ist ohnehin gut ausgelastet][ – {wer.ein} aus der Fertigung warnt vor zu viel Druck| – und {name} besteht auf dem Termin|].', '[Wird es knapp|Hakt es irgendwo|Kommt etwas dazwischen], [wird die Strafe von {name} fällig|kostet der Auftrag mehr, als er bringt|ist der Ärger mit {name} groß][ – ein Risiko für den Ruf bei {kunden}|].'],
+      zusatz_eilauftrag: ['[Die Leute {ort} müssten Überstunden machen|Ohne Leiharbeit wird es knapp|Die Fertigung {f|gen} ist ohnehin gut ausgelastet][ – {wer.ein} aus der Fertigung warnt vor zu viel Druck| – und {name} besteht auf dem Termin|].', '[Wird es knapp|Hakt es irgendwo|Kommt etwas dazwischen], [wird die Strafe von {name} fällig|kostet der Auftrag mehr, als er bringt|ist der Ärger mit {name} groß][ – ein Risiko für den Ruf bei {kunden|datpl}|].'],
       lage_sonst: ['{name} legt dem Vorstand {f|gen} eine Entscheidung vor[, die bis heute Abend fallen muss|].'],
       zusatz_sonst: ['[Bis heute Abend|Bis zum Abend] muss eine Antwort her.'],
     },
@@ -212,7 +212,7 @@ export const BETRIEB = {
       const d = dice(i, 'anlass');
       const kind = d.one(['lieferant', 'rabatt', 'kraft', 'gelegenheit', 'eilauftrag']);
       const name = kind === 'kraft' ? personName(d) : d.one(kind === 'lieferant' || kind === 'gelegenheit' ? ['Gerlach Präzisionsteile', 'Morhaus Chemie', 'Steinbach Gießerei', 'Lindqvist Elektronik', 'Hollmann Verpackungen', 'Ostwind Metallbau'] : ['Nordhafen Handelshaus', 'Brenner & Lahm Logistik', 'Kessler Baumärkte', 'Auenthal Versand', 'Valmora Kliniken', 'Feldberg Lebensmittel']);
-      return { kind, name, firma: firmName(d), branche: d.one(SEKTOREN) };
+      return { kind, name, ...firmaMitBranche(d) };
     },
   },
 
@@ -223,11 +223,11 @@ export const BETRIEB = {
     rules: {
       text: [{ if: 'gut', t: '<gut>' }, { if: 'schlecht', t: '<schlecht>' }, { if: '!gut & !schlecht', t: '<level>' }],
       gut: [
-        '[Es hat sich gelohnt|Die Rechnung ist aufgegangen|Gut entschieden|Volltreffer|Der Mut hat sich bezahlt gemacht]: „{label}“ [bringt|spült|liefert] {betrag} [in die Firmenkasse|für die Firmenkasse|als Ertrag][ – der Vorstand darf zufrieden sein| – abgerechnet mit dem Quartalsbericht| – ein Lob an alle, die mitgezogen haben|].',
+        '[Es hat sich gelohnt|Die Rechnung ist aufgegangen|Gut entschieden|Volltreffer|Der Mut hat sich bezahlt gemacht]: „{label}“ [spült {betrag} in die Firmenkasse|bringt {betrag} als Ertrag|liefert {betrag} für die Firmenkasse][ – der Vorstand darf zufrieden sein| – abgerechnet mit dem Quartalsbericht| – ein Lob an alle, die mitgezogen haben|].',
         '„{label}“ [zahlt sich aus|war die richtige Wahl|hat sich ausgezahlt|erweist sich als kluger Zug]: {betrag} [fließen|gehen|kommen] [in die Firmenkasse|auf das Firmenkonto][, verbucht mit dem Quartalsbericht| – mehr, als mancher erwartet hatte| – so darf es weitergehen|].',
       ],
       schlecht: [
-        '[Es ist schiefgegangen|Die Wette ging nicht auf|Diesmal lag der Vorstand daneben|Pech gehabt|Das ging daneben]: „{label}“ [kostet|belastet die Kasse mit|schlägt mit] {betrag}[ zu Buche|][ – abgerechnet mit dem Quartalsbericht| – eine Lehre für das nächste Mal| – ärgerlich, aber verkraftbar|].',
+        '[Es ist schiefgegangen|Die Wette ging nicht auf|Diesmal lag der Vorstand daneben|Pech gehabt|Das ging daneben]: „{label}“ [kostet {betrag}|belastet die Kasse mit {betrag}|schlägt mit {betrag} zu Buche][ – abgerechnet mit dem Quartalsbericht| – eine Lehre für das nächste Mal| – ärgerlich, aber verkraftbar|].',
         '„{label}“ [hat sich nicht ausgezahlt|ging schief|war ein Fehlgriff|hat nicht funktioniert]: {betrag} [Kosten stehen im Quartalsbericht|belasten das Ergebnis|fehlen jetzt in der Kasse][ – der Vorstand nimmt es sportlich| – beim nächsten Anlass gilt mehr Vorsicht|].',
       ],
       level: [

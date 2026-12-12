@@ -226,7 +226,7 @@ test('Zeitung ohne Sprachmodell: Marktbericht mit Zeitreihe des WIBO-10, Aufmach
       const m = issue.market.text;
       if (SERIE.test(m)) {
         mitFakt++;
-        if (/in Folge|hintereinander/.test(m)) assert.ok(m.includes(ordnung(f.serie)), `Serie ${f.serie}: ${m}`);
+        if (/in Folge|hintereinander/.test(m)) assert.ok(m.includes(ordnung(f.serie).replace(/n$/, '')), `Serie ${f.serie}: ${m}`);
         const t = m.match(/seit (\d+) Handelstagen/);
         if (t) assert.equal(Number(t[1]), f.hochTage, m);
       }

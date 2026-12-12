@@ -35,6 +35,9 @@ const RIVALEN = ['Max', 'Doris', 'Nina', 'Kurt', 'Rita', 'Stefan', 'Viktor', 'In
 const CLANS = ['Die Bullen von Wiborg', 'Nordhafen Kapital', 'Die Dividendenjäger', 'Team Leuchtturm', 'Die Eulen', 'Kontor Ost', 'Die Seitwärtsläufer', 'Hafenfüchse'];
 const TURNIERE = ['Nebenwerte-Pokal', 'Ohne-Hebel-Cup', 'Branchen-Duell', 'Krypto-Nacht', 'Montags-Orakel', 'Wochenend-Depot-Cup', 'Herbstpokal', 'Großer Preis von Wiborg'];
 const MODI = ['Nur Nebenwerte', 'Ohne Hebel', 'Branchen-Duell', 'Krypto', 'Montags-Tipp', 'Wochenend-Portfolio'];
+/** Modus passend zum Turniernamen (der „Nebenwerte-Pokal“ läuft nicht im Modus „Krypto“); freie Namen nehmen irgendeinen Modus */
+const MODUS_VON = { 'Nebenwerte-Pokal': 'Nur Nebenwerte', 'Ohne-Hebel-Cup': 'Ohne Hebel', 'Branchen-Duell': 'Branchen-Duell', 'Krypto-Nacht': 'Krypto', 'Montags-Orakel': 'Montags-Tipp', 'Wochenend-Depot-Cup': 'Wochenend-Portfolio' };
+const modusVon = (d, t) => MODUS_VON[t] ?? d.one(MODI);
 
 // ======================================================================== Politik
 /** Ort des Scheiterns aus dem Grund der Chronik (politics.js #record) */
@@ -52,7 +55,7 @@ function beschluss(b) {
   const ja = Number.isFinite(b.ja) ? Math.round(b.ja) : null;
   const st = Number(b.spielerStimmen) || 0, sj = Number(b.spielerJa) || 0;
   return { ...b, an: !!b.angenommen, ab: !b.angenommen, jaDa: ja != null && ja > 0 && ja < 100, ja, vg: !!b.vorlage, ik: Number.isFinite(b.inKraft), wo: b.angenommen ? null : scheitern(b.grund),
-    sp: st >= 2, st, sj, sn: st - sj, spMehr: sj * 2 > st, spWeniger: sj * 2 < st };
+    sp: st >= 2, st, sj, sn: st - sj, sjEins: sj === 1, sjNull: sj === 0, sjMehr: sj > 1, spMehr: sj * 2 > st, spWeniger: sj * 2 < st };
 }
 
 const POLITIK = {
@@ -108,7 +111,7 @@ const POLITIK = {
     { if: 'x.wo=="parlament"', t: ['[die Mehrheit im Parlament fehlte|im Plenum reichte es nicht|die Abgeordneten sagten Nein][?x.jaDa:, nur {x.ja} % stimmten zu]'] },
     { if: 'x.wo=="kammer"', t: ['[die Länderkammer legte Einspruch ein|die Länderkammer stoppte das Vorhaben|in der Länderkammer war Schluss]'] },
     { if: 'x.wo=="gericht"', t: ['[das Verfassungsgericht kippte es|das Verfassungsgericht sah einen Verstoß gegen die Verfassung]', '[die Richter des Verfassungsgerichts stoppten das Gesetz|das Verfassungsgericht stoppte das Gesetz]'] },
-    { if: 'x.wo=="leer"', t: ['[ein gleichartiges Gesetz gilt bereits, oder das alte gilt nicht mehr|die Vorlage ist gegenstandslos geworden|sie hat sich durch die geltende Rechtslage erledigt]'] },
+    { if: 'x.wo=="leer"', t: ['[ein gleichartiges Gesetz gilt bereits, oder das alte gilt nicht mehr|die Vorlage ist gegenstandslos geworden|die Vorlage hat sich durch die geltende Rechtslage erledigt]'] },
     { if: 'x.wo=="sonst"', t: ['[es kam nicht über die Ziellinie|das Verfahren endete ohne Gesetz]'] },
   ],
   // Nachsatz zum angenommenen Beschluss: Inkrafttreten, Stimmen der Spieler
@@ -117,20 +120,24 @@ const POLITIK = {
     '[?x.sp: <b_spieler1>][?x.ik & !x.sp: <b_kraft>]',
   ],
   b_kraft: [
-    '[In Kraft tritt|Gelten soll|Wirksam wird] [das Gesetz|die neue Regel|„{x.titel}“] ab Handelstag {x.inKraft}[ – <kraft_zus>|].',
-    'Ab Handelstag {x.inKraft} [gilt|greift] [das Gesetz|die neue Regel|„{x.titel}“][, <kraft_zus>|].',
-    '[Der Stichtag für|Das Datum für|Der Termin für] „{x.titel}“: Handelstag {x.inKraft}[, <kraft_zus>|].',
-    '[Bis|Bis zum] Handelstag {x.inKraft} [bleibt Zeit|haben die Betroffenen Zeit|läuft die Übergangsfrist], dann [gilt|greift] [das Gesetz|„{x.titel}“|die neue Regel][ – <kraft_zus>|].',
+    '[In Kraft tritt|Gelten soll|Wirksam wird] [das Gesetz|die neue Regel|der Beschluss|die Neuregelung] ab Handelstag {x.inKraft}[ – <kraft_zus>|].',
+    'Ab Handelstag {x.inKraft} [gilt|greift] [das Gesetz|die neue Regel|der Beschluss|die Neuregelung][, <kraft_zus>|].',
+    '[Der Stichtag|Das Datum des Inkrafttretens|Der Termin für die neue Regel|Der Starttermin des Gesetzes|Der Stichtag für die Neuregelung]: Handelstag {x.inKraft}[, <kraft_zus>|].',
+    '[Bis|Bis zum] Handelstag {x.inKraft} [bleibt Zeit|haben die Betroffenen Zeit|läuft die Übergangsfrist], dann [gilt|greift] [das Gesetz|die neue Regel|der Beschluss|die Neuregelung][ – <kraft_zus>|].',
   ],
   kraft_zus: ['dann zeigt sich die Wirkung in den Bilanzen', 'die betroffenen Branchen stellen sich schon darauf ein', 'für Anleger ein Termin zum Merken', 'danach zählen die Zahlen der Firmen', 'die Verbände haben schon reagiert', 'Details regelt eine Verordnung', 'die Ämter bereiten die Umsetzung vor', 'ein Termin, den die betroffenen Firmen kennen'],
   b_spieler1: [
-    '[Von den Spielern|Unter den Spielern|Auf dem Parkett] [stimmten|votierten] {x.sj} von {x.st} [für „{x.titel}“|mit Ja zu „{x.titel}“|für die Vorlage|für das Gesetz][?x.spWeniger: – <sp_gegen>|][?x.spMehr: – <sp_mit>|].',
-    '{x.sj} der {x.st} [abstimmenden|beteiligten] Spieler [waren für „{x.titel}“|sagten Ja zur Vorlage|stimmten dem Gesetz zu|unterstützten „{x.titel}“][?x.spWeniger:, <sp_gegen>|][?x.spMehr:, <sp_mit>|].',
+    { if: 'x.sjMehr', t: ['[Von den Spielern|Unter den Spielern|Auf dem Parkett] [stimmten|votierten] {x.sj} von {x.st} [dafür|mit Ja|für die Vorlage|für das Gesetz|für den Entwurf][?x.spWeniger: – <sp_gegen>|][?x.spMehr: – <sp_mit>|].',
+      '{x.sj} der {x.st} [abstimmenden|beteiligten] Spieler [waren dafür|sagten Ja zur Vorlage|stimmten dem Gesetz zu|unterstützten die Vorlage][?x.spWeniger:, <sp_gegen>|][?x.spMehr:, <sp_mit>|].'] },
+    { if: 'x.sjEins', t: '[Von den Spielern|Unter den Spielern|Auf dem Parkett] [stimmte|votierte] nur einer von {x.st} [dafür|für die Vorlage] – <sp_gegen>.' },
+    { if: 'x.sjNull', t: 'Keiner der {x.st} [abstimmenden|beteiligten] Spieler [war dafür|sagte Ja zur Vorlage] – <sp_gegen>.' },
     '[Bei den Spielern|Unter den Spielern|In der Abstimmung der Spieler] [fiel das Votum|stand es|endete es] {x.sj} zu {x.sn}[?x.spMehr: – <sp_mit>][?x.spWeniger: – <sp_gegen>].',
   ],
   sp_mit: ['auch sie wollten das Gesetz', 'Parkett und Plenum waren sich einig', 'die Spieler zogen mit', 'eine klare Mehrheit auch hier', 'das Parkett stand hinter der Vorlage'],
   sp_gegen: ['die Mehrheit der Spieler sah es anders', 'das Parkett war skeptischer als das Plenum', 'viele Spieler hätten lieber Nein gesagt', 'auf dem Parkett überwog die Skepsis', 'die Spieler waren mehrheitlich dagegen'],
-  b_spieler: [{ w: 2, t: '' }, { if: 'x.sp', t: [' [Von den Spielern|Unter den Spielern] [stimmten|votierten] {x.sj} von {x.st} für „{x.titel}“.', ' {x.sj} der {x.st} [abstimmenden|beteiligten] Spieler [hatten für „{x.titel}“ gestimmt|waren für die Vorlage|hatten Ja gesagt][?x.spMehr: – vergeblich|].'] }],
+  b_spieler: [{ w: 2, t: '' }, { if: 'x.sp & x.sjMehr', t: [' [Von den Spielern|Unter den Spielern|Auf dem Parkett] [stimmten|votierten] {x.sj} von {x.st} [für die Vorlage|dafür|mit Ja|für den Entwurf][ – vergeblich| – genützt hat es nichts|].', ' {x.sj} der {x.st} [abstimmenden|beteiligten] Spieler [hatten für die Vorlage gestimmt|waren dafür|hatten Ja gesagt][?x.spMehr: – vergeblich|].'] },
+    { if: 'x.sp & x.sjEins', t: ' [Von den Spielern|Unter den Spielern] [stimmte|votierte] nur einer von {x.st} für die Vorlage.' },
+    { if: 'x.sp & x.sjNull', t: ' Keiner der {x.st} [abstimmenden|beteiligten] Spieler war dafür.' }],
 
   // ---- Meldung aus dem Parlament (Titel aus den Daten, wörtlich)
   meldung: [
@@ -144,16 +151,16 @@ const POLITIK = {
   lf_eins: [{ if: 'lf1', t: ['„{lf0.titel}“ ({lf0.stufe}) und „{lf1.titel}“ ({lf1.stufe})'] }, { if: '!lf1', t: ['„{lf0.titel}“ ({lf0.stufe})'] }],
   lf_wer: [{ if: 'lf0.vorlage', t: ['[eingebracht von {lf0.vorlage}|eine Vorlage von {lf0.vorlage}|auf Antrag von {lf0.vorlage}]'] }],
   lauf: [
-    '[In Arbeit|Noch im Verfahren|Auf dem Weg|Auf der Tagesordnung] [sind|bleiben|stehen] <lf_list>.',
-    '[Weiter beraten werden|Noch offen sind|Im Verfahren stecken|Auf dem Tisch liegen] <lf_list>[ – <lauf_zus>|].',
+    '[In Arbeit|Noch im Verfahren|Auf dem Weg|Auf der Tagesordnung] [{sind}|{stehen}] <lf_list>.',
+    '[Weiter beraten {werden}|Noch offen {sind}|Im Verfahren {stecken}|Auf dem Tisch {liegen}] <lf_list>[ – <lauf_zus>|].',
     '[Was noch kommt|Was noch ansteht|Als Nächstes]: <lf_list>[; <lauf_zus>|].',
     { if: '!lf1', t: ['„{lf0.titel}“[?lf0.vorlage: von {lf0.vorlage}] [steckt|ist|befindet sich] [noch|derzeit|weiterhin] in der Phase {lf0.stufe}[ – <lauf_zus>|].'] },
   ],
   lf_list: [{ if: 'lf1', t: ['„{lf0.titel}“ ({lf0.stufe}[?lf0.vorlage:, von {lf0.vorlage}]) und „{lf1.titel}“ ({lf1.stufe}[?lf1.vorlage:, von {lf1.vorlage}])'] }, { if: '!lf1', t: ['„{lf0.titel}“ ({lf0.stufe}[?lf0.vorlage:, von {lf0.vorlage}])'] }],
   lauf_zus: ['der Ausgang ist offen', 'Mehrheiten sind noch nicht sicher', 'die Fraktionen ringen um Details', 'die Lobby schaut genau hin', 'die Abstimmung folgt später', 'die Betroffenen verfolgen es aufmerksam'],
   lauf_eins: [
-    '[Beschlüsse gab es <zeit> keine|Entschieden wurde <zeit> nichts|Ohne Beschluss blieb es <zeit>], [doch|aber] im Verfahren [sind|stehen] <lf_list>.',
-    '[Noch kein Beschluss, aber Bewegung|Kein Beschluss, aber Arbeit im Hintergrund|Viel Beratung, kein Beschluss]: [im Verfahren|in Arbeit|auf dem Weg] [sind|stehen] <lf_list>.',
+    '[Beschlüsse gab es <zeit> keine|Entschieden wurde <zeit> nichts|Ohne Beschluss blieb es <zeit>], [doch|aber] im Verfahren [{sind}|{stehen}] <lf_list>.',
+    '[Noch kein Beschluss, aber Bewegung|Kein Beschluss, aber Arbeit im Hintergrund|Viel Beratung, kein Beschluss]: [im Verfahren|in Arbeit|auf dem Weg] [{sind}|{stehen}] <lf_list>.',
     '<plenum_cap> [arbeitet|berät] <zeit> an <lf_list>[ – <lauf_zus>|].',
   ],
   plenum_cap: ['Das Parlament', 'Das Parlament von Wiborien', 'Das Plenum', 'Die Volksvertretung', 'Das Hohe Haus'],
@@ -162,24 +169,24 @@ const POLITIK = {
   min_list: ['{minListe}'],
   personal: [
     { if: 'chef & min', t: [
-      '[Die Regierung führt|An der Spitze der Regierung steht|Regierungschef/in ist] {chef}; [im Kabinett sitzen|am Kabinettstisch sitzen|Ministerposten haben] [als Spieler|aus den Reihen der Spieler] <min_list>.',
+      '[Die Regierung führt|An der Spitze der Regierung steht] {chef}; [im Kabinett {sitzen}|am Kabinettstisch {sitzen}|{posten}] [als Spieler|aus den Reihen der Spieler] <min_list>.',
       '[Aus den Reihen der Spieler|Vom Parkett ins Kabinett]: <min_list>[; die Regierung führt {chef}| – an der Spitze steht {chef}].',
     ] },
     { if: 'chef & !min', t: [
-      '[Die Regierung führt|An der Spitze der Regierung steht|Regierungschef/in ist|Das Kabinett leitet] {chef}[ – <chef_zus>|].',
+      '[Die Regierung führt|An der Spitze der Regierung steht|Das Kabinett leitet] {chef}[ – <chef_zus>|].',
       '{chef} [führt die Regierung|leitet das Kabinett|steht an der Spitze der Regierung][, <chef_zus>|].',
     ] },
     { if: '!chef & min', t: [
       '[Spieler im Kabinett|Aus den Reihen der Spieler im Kabinett|Am Kabinettstisch, vom Parkett]: <min_list>.',
-      '[Im Kabinett sitzen|Ministerposten haben|Mitregieren] [als Spieler|aus den Reihen der Spieler] <min_list>[ – <min_zus>|].',
+      '[Im Kabinett {sitzen}|{posten|cap}] [als Spieler|aus den Reihen der Spieler] <min_list>[ – <min_zus>|].',
     ] },
   ],
   chef_zus: ['die Opposition schaut genau hin', 'gewählt mit den Stimmen der Koalition', 'das Interessenregister ist öffentlich', 'mit Amt und Verantwortung für das ganze Land'],
   min_zus: ['ihre Interessen stehen im Register', 'das Interessenregister ist öffentlich', 'Amt und Depot liegen dicht beieinander'],
   pers_eins: [
-    { if: 'chef & min', t: ['[Ohne Beschluss|Ohne neue Vorlage|Ohne Abstimmung] blieb es <zeit> im Parlament; [die Regierung führt|an der Spitze steht] {chef}, [im Kabinett sitzen|Ministerposten haben] <min_list>.'] },
+    { if: 'chef & min', t: ['[Ohne Beschluss|Ohne neue Vorlage|Ohne Abstimmung] blieb es <zeit> im Parlament; [die Regierung führt|an der Spitze steht] {chef}, [im Kabinett {sitzen}|{posten}] <min_list>.'] },
     { if: 'chef & !min', t: ['[Ohne Beschluss|Ohne neue Vorlage|Ohne Abstimmung] blieb es <zeit> im Parlament; [die Regierung führt|an der Spitze steht|das Kabinett leitet] {chef}[ – <chef_zus>|].'] },
-    { if: '!chef & min', t: ['[Ohne Beschluss|Ohne neue Vorlage|Ohne Abstimmung] blieb es <zeit> im Parlament; [im Kabinett sitzen|Ministerposten haben] als Spieler <min_list>.'] },
+    { if: '!chef & min', t: ['[Ohne Beschluss|Ohne neue Vorlage|Ohne Abstimmung] blieb es <zeit> im Parlament; [im Kabinett {sitzen}|{posten}] als Spieler <min_list>.'] },
   ],
 
   // ---- Regierung: Parteien, Sitze, Opposition
@@ -191,7 +198,7 @@ const POLITIK = {
     ] },
     { if: 'koa1', t: [
       '{kl|nom|cap} regiert allein und [hält|hat|stellt] {sitzeReg} von {gesamt} Sitzen[?op:; <oppo>|].',
-      '[Allein an der Regierung|Ohne Koalitionspartner] [ist|regiert] {kl|nom} mit {sitzeReg} von {gesamt} Sitzen[?op: – <oppo>|].',
+      '[Allein an der Regierung ist|Ohne Koalitionspartner regiert|Ganz ohne Partner regiert|Allein regiert] {kl|nom} mit {sitzeReg} von {gesamt} Sitzen[?op: – <oppo>|].',
     ] },
     { if: 'koaOhne', t: [
       '[Die Regierung stellen|Regierungsparteien sind|An der Regierung sind] {kl|nom}[?op:; <oppo>|].',
@@ -208,7 +215,7 @@ const POLITIK = {
     { if: 'koa2 & chef', t: ['[Die Regierung aus|Das Bündnis aus|Die Koalition aus] {kl|dat} ({sitzeReg} von {gesamt} Sitzen) führt {chef}[?min:; Spieler im Kabinett: <min_list>].'] },
     { if: 'koa1 & chef', t: ['[Die Alleinregierung|Die Regierung] {kl|gen} ({sitzeReg} von {gesamt} Sitzen) führt {chef}[?min:; Spieler im Kabinett: <min_list>].'] },
     { if: 'koaOhne & chef', t: ['Die Regierung aus {kl|dat} führt {chef}[?min:; Spieler im Kabinett: <min_list>].'] },
-    { if: 'koa & !chef', t: ['[Regierungsparteien|An der Regierung|Die Regierung stellen]: {kl|nom}[?sitzeDa: mit {sitzeReg} von {gesamt} Sitzen][?min:; als Spieler im Kabinett sitzen <min_list>].'] },
+    { if: 'koa & !chef', t: ['[Regierungsparteien|An der Regierung|Die Regierung stellen]: {kl|nom}[?sitzeDa: mit {sitzeReg} von {gesamt} Sitzen][?min:; als Spieler im Kabinett {sitzen} <min_list>].'] },
     { if: '!koa', t: ['<personal>'] },
   ],
 };
@@ -232,13 +239,13 @@ const PARKETT = {
     '{s0n} [legte <zeit> am stärksten zu|hatte <zeit> die Nase vorn|war <zeit> nicht zu schlagen]: {s0p} [im Depot|auf dem Konto|für das Depot][?s1:; dahinter <verfolger>].',
     '[Mit {s0p}|Dank {s0p} Plus] [sicherte sich|holte sich|eroberte] {s0n} [den ersten Platz|Rang eins|die Spitze] <zeit>[?s1: – <verfolger_satz>].',
     '[Den besten Lauf|Das stärkste Plus|Die beste Bilanz] <zeit> [hatte|schaffte|erzielte] {s0k}[?s1:, gefolgt von <verfolger>].',
-    '[Auf Platz eins|Ganz oben|An erster Stelle] <zeit>: {s0n} mit {s0p}[?s1:; es folgen <verfolger>].',
+    '[Auf Platz eins|Ganz oben|An erster Stelle] <zeit>: {s0n} mit {s0p}[?s1:; es {folgen} <verfolger>].',
   ],
-  verfolger_satz: ['[es folgen|dahinter landen|auf den Plätzen] <verfolger>', '<verfolger> [folgen|kommen dahinter|landen auf den Plätzen]'],
+  verfolger_satz: [{ if: 's2', t: ['[es folgen|dahinter landen|auf den Plätzen folgen] <verfolger>', '<verfolger> [folgen|kommen dahinter|landen auf den Plätzen]'] }, { if: '!s2', t: ['[es folgt|dahinter landet|auf Platz zwei folgt] <verfolger>', '<verfolger> [folgt|kommt dahinter|landet auf Platz zwei]'] }],
   spitze: [
     { if: 'neu', t: [
       '[Neu an der Spitze der Gesamtwertung steht|Einen Wechsel an der Spitze der Gesamtwertung gibt es: Vorn steht nun|Die Gesamtwertung hat eine neue Nummer eins:] {topn} mit {topp} seit Saisonstart.',
-      '{topn} [übernimmt|erobert|holt sich] [die Spitze der Gesamtwertung|Platz eins der Gesamtwertung|die Führung in der Gesamtwertung] – {topp} seit Saisonstart[ – <neu_zus>|].',
+      '{topn} [übernimmt|erobert|holt sich] [die Spitze der Gesamtwertung|Platz eins der Gesamtwertung|die Führung in der Gesamtwertung] ({topp} seit Saisonstart)[ – <neu_zus>|].',
       '[Wechsel an der Spitze|Neue Führung in der Gesamtwertung|Ein neuer Spitzenreiter]: {topn} liegt mit {topp} seit Saisonstart [jetzt|nun|erstmals] vorn[, <neu_zus>|].',
     ] },
     { if: '!neu', t: [
@@ -253,7 +260,7 @@ const PARKETT = {
   doppelt: [
     '{s0n} [ist|war] [<zeit>|] doppelt vorn: <sieger_wort> mit {s0p} und [Spitze der Gesamtwertung|Platz eins der Gesamtwertung] mit {topp} seit Saisonstart[?neu: – neu an der Spitze|].',
     '[Ein starker Auftritt von|Alles läuft für|Doppelter Erfolg für] {s0n}: {s0p} <zeit>[?s1: vor <verfolger>], [dazu|und dazu|außerdem] [?neu:neu ][Platz eins der Gesamtwertung|die Spitze der Gesamtwertung] ({topp} seit Saisonstart).',
-    '[Niemand legte <zeit> stärker zu als|Am stärksten legte <zeit> zu:] {s0k} – [?neu:[und übernimmt damit|und erobert damit] die Spitze der Gesamtwertung][?!neu:[und bleibt damit|und hält damit] an der Spitze der Gesamtwertung] mit {topp} seit Saisonstart.',
+    '{s0k} [legte <zeit> am stärksten zu|war <zeit> nicht zu schlagen] und [?neu:[übernimmt damit|erobert damit] die Spitze der Gesamtwertung][?!neu:[bleibt damit|hält sich damit] an der Spitze der Gesamtwertung] – {topp} seit Saisonstart.',
   ],
   leer_spitze: [
     '[Ein Tag ohne Gewinner auf dem Parkett|Kein Spieler konnte sein Depot <zeit> steigern|Kein Plus <zeit> in den Depots der Spieler|Grüne Zahlen suchte man <zeit> vergeblich]; <spitze_kurz>.',
@@ -267,11 +274,12 @@ const PARKETT = {
   clan_satz: [
     '[Stärkster Clan ist|Unter den Clans führt|Bester Clan bleibt|Bei den Clans liegt vorn|An der Spitze der Clanwertung steht] „{clan.name}“ ({clanp} im Schnitt)[ – <clan_zus>|].',
     '[Bei den Clans|In der Clanwertung|Unter den Teams|Im Vergleich der Clans] [hat|behält] „{clan.name}“ [die Nase vorn|den ersten Platz|die Führung] – {clanp} im Schnitt[, <clan_zus>|].',
-    '„{clan.name}“ [ist|bleibt|steht als] [der stärkste Clan|die Nummer eins der Clans|vorn in der Clanwertung|Spitzenreiter unter den Clans] [mit|bei] {clanp} im Schnitt[; <clan_zus>|].',
-    '[Mit|Dank] {clanp} im Schnitt [führt|liegt] „{clan.name}“ [die Clanwertung an|vorn unter den Clans|an der Spitze der Clans][ – <clan_zus>|].',
+    '„{clan.name}“ [ist|bleibt] [der stärkste Clan|die Nummer eins der Clans|Spitzenreiter unter den Clans] [mit|bei] {clanp} im Schnitt[; <clan_zus>|].',
+    '[Mit|Bei] {clanp} im Schnitt [führt „{clan.name}“ die Clanwertung an|liegt „{clan.name}“ vorn unter den Clans|steht „{clan.name}“ an der Spitze der Clans][ – <clan_zus>|].',
   ],
-  clan_zus: ['gemeinsam handelt es sich offenbar besser', 'die Mitglieder ziehen an einem Strang', 'die anderen Clans müssen nachlegen', 'der Abstand zu den Verfolgern ist überschaubar',
-    'die Clankasse dürfte zufrieden sein', 'die Mitglieder teilen sich den Erfolg', 'die Verfolger lauern', 'ein Erfolg mit vielen Händen'],
+  clan_zus: ['die Mitglieder ziehen an einem Strang', 'die anderen Clans müssen nachlegen', 'der Abstand zu den Verfolgern ist überschaubar', 'die Verfolger lauern',
+    { if: 'clanPlus', t: ['gemeinsam handelt es sich offenbar besser', 'die Clankasse dürfte zufrieden sein', 'die Mitglieder teilen sich den Erfolg', 'ein Erfolg mit vielen Händen'] },
+    { if: '!clanPlus', t: ['im Minus, aber noch vor allen anderen', 'ein schwacher Trost für die Mitglieder'] }],
   bat_satz: [
     { if: 'bat1', t: [
       '[Ein Battle wurde|Ein Duell wurde] <zeit> entschieden[?batWer:, [zuletzt gewann|den Sieg holte|siegreich war] {bat.zuletzt}].',
@@ -365,6 +373,9 @@ export const RUBRIKEN = {
         b0: bs[0] ?? null, b1: bs[1] ?? null, lf: !!lf[0], lf0: lf[0] ?? null, lf1: lf[1] ?? null,
         m0: ms[0] ?? null, m1: bs.length || lf.length > 1 ? null : ms[1] ?? null,
         chef: d.regierungschef || null, min: min.length > 0, minListe: liste(min.map((m) => `${m.name} (${m.amt})`)),
+        // Verben nach der Zahl der Minister und der laufenden Vorlagen („sitzt Reinhold62“, „im Verfahren ist „X““)
+        sitzen: min.length === 1 ? 'sitzt' : 'sitzen', posten: min.length === 1 ? 'einen Ministerposten hat' : 'Ministerposten haben',
+        sind: lf[1] ? 'sind' : 'ist', stehen: lf[1] ? 'stehen' : 'steht', werden: lf[1] ? 'werden' : 'wird', stecken: lf[1] ? 'stecken' : 'steckt', liegen: lf[1] ? 'liegen' : 'liegt',
         pers: !!(d.regierungschef || min.length),
         koa: koa.length > 0, koa2: koa.length > 1 && sitzeDa, koa1: koa.length === 1 && sitzeDa, koaOhne: koa.length > 0 && !sitzeDa, kd: koa.length > 1,
         kl: pListe(koa), sitzeReg, sitzeDa, gesamt: Number(d.gesamt) || 200,
@@ -397,7 +408,7 @@ export const RUBRIKEN = {
       const meldungen = d.chance(0.4) ? d.some([`Parlament beschließt: ${ts[0]} (${d.int(51, 80)} % Ja)`, `Finanzministerium legt Haushaltsentwurf vor`, `Regierung kündigt Entlastungspaket an`,
         `Ratingagentur Meridian bestätigt die Note für Wiborien`, `Wahlkampf: Umfragen sehen knappes Rennen`, `Regierung beruft neuen Sonderbeauftragten für Energie`], d.int(1, 2)) : [];
       const out = { woche: d.chance(0.3), meldungen, beschluesse, laufend, regierungschef: d.chance(0.5) ? name() : null,
-        minister: d.chance(0.4) ? Array.from({ length: d.int(1, 2) }, () => ({ name: name(), amt: d.one(AEMTER) })) : [], koalition,
+        minister: d.chance(0.4) ? d.some(AEMTER, d.int(1, 2)).map((amt) => ({ name: name(), amt })) : [], koalition,
         opposition: koalition.length && d.chance(0.6) ? { name: o.name, short: o.short, sitze: d.int(20, 60) } : null, gesamt: 200 };
       // ohne jeden Inhalt nimmt press.js den ruhigen Tag (pressPaper.ruhig)
       if (!beschluesse.length && !laufend.length && !meldungen.length && !out.regierungschef && !out.minister.length) out.laufend = [{ titel: ts[3], stufe: d.one(STUFEN) }];
@@ -419,7 +430,7 @@ export const RUBRIKEN = {
       return {
         tag: s.length > 0, s1: !!s[1], s2: !!s[2], s0n: wer(s[0]), s0k: werK(s[0]), s1k: werK(s[1]), s2k: werK(s[2]), s0p: s[0] ? sp(s[0].pct) : '', s1n: wer(s[1]), s1p: s[1] ? sp(s[1].pct) : '', s2n: wer(s[2]), s2p: s[2] ? sp(s[2].pct) : '',
         topn: wer(top), topp: top ? sp(top.pct) : '', neu: !!top?.neu, doppel: !!(s[0] && top && s[0].name === top.name),
-        clan: d.clan?.name ? d.clan : null, clanp: d.clan ? sp(d.clan.pct) : '', bat, bat1: bat?.n === 1, batWer: !!bat?.zuletzt,
+        clan: d.clan?.name ? d.clan : null, clanp: d.clan ? sp(d.clan.pct) : '', clanPlus: Number(d.clan?.pct) > 0, folgen: s[2] ? 'folgen' : 'folgt', bat, bat1: bat?.n === 1, batWer: !!bat?.zuletzt,
       };
     },
     rules: PARKETT,
@@ -466,17 +477,17 @@ export const RUBRIKEN = {
       const d = wuerfel(i, 'turn');
       const ts = d.some(TURNIERE, 3);
       const k = d.one([0, 0, 1, 1, 2]);
-      const sieger = Array.from({ length: k }, (_, j) => ({ turnier: ts[j], modus: d.one(MODI), name: spieler(d), ...(d.chance(0.8) ? { zweiter: spieler(d) } : {}) }));
-      const lauf = d.chance(0.45) ? { turnier: ts[2], modus: d.one(MODI), runde: d.one(['Finale', 'Halbfinale', 'Viertelfinale', 'Achtelfinale', 'Runde 1']), offen: d.int(0, 6), teilnehmer: d.one([4, 8, 16]),
+      const sieger = Array.from({ length: k }, (_, j) => ({ turnier: ts[j], modus: modusVon(d, ts[j]), name: spieler(d), ...(d.chance(0.8) ? { zweiter: spieler(d) } : {}) }));
+      const lauf = d.chance(0.45) ? { turnier: ts[2], modus: modusVon(d, ts[2]), runde: d.one(['Finale', 'Halbfinale', 'Viertelfinale', 'Achtelfinale', 'Runde 1']), offen: d.int(0, 6), teilnehmer: d.one([4, 8, 16]),
         ...(d.chance(0.5) ? { blurb: d.one(['Gehandelt werden nur die kleinen Werte – hier zählt der Blick in die zweite Reihe.', 'Keine Turbos, keine Optionsscheine, keine Leerverkäufe – nur echte Aktien.', 'Jede Seite bekommt eine Branche zugelost – Branche gegen Branche.']) } : {}) } : null;
       const plaetze = d.one([4, 8, 16]);
-      const anm = d.chance(0.45) ? { turnier: d.one(TURNIERE), modus: d.one(MODI), belegt: d.int(0, plaetze), plaetze } : null;
+      const anm = d.chance(0.45) ? (() => { const t = d.one(TURNIERE); return { turnier: t, modus: modusVon(d, t), belegt: d.int(0, plaetze), plaetze }; })() : null;
       const fin = d.chance(0.3) ? { ...(d.chance(0.85) ? { erster: { name: spieler(d), pct: d.num(-3, 25) } } : {}), restTage: d.int(1, 7) } : null;
       if (fin?.erster && d.chance(0.7)) fin.zweiter = { name: spieler(d), pct: Math.round((fin.erster.pct - d.num(0.1, 5)) * 100) / 100 };
       const fsg = !fin && d.chance(0.25) ? { saison: d.int(1, 12), erster: { name: spieler(d), pct: d.num(1, 40) }, weitere: Array.from({ length: d.int(0, 2) }, () => spieler(d)) } : null;
       const out = { sieger, laufend: lauf, angekuendigt: anm, finale: fin, finalSieger: fsg };
       // ohne Inhalt gibt es keinen Abschnitt (specialevents.js liefert dann null)
-      if (!sieger.length && !lauf && !anm && !fin && !fsg) out.angekuendigt = { turnier: ts[0], modus: d.one(MODI), belegt: d.int(0, 4), plaetze: 8 };
+      if (!sieger.length && !lauf && !anm && !fin && !fsg) out.angekuendigt = { turnier: ts[0], modus: modusVon(d, ts[0]), belegt: d.int(0, 4), plaetze: 8 };
       return out;
     },
   },

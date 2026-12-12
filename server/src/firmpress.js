@@ -281,10 +281,10 @@ function core(kind, c) {
       const cut = `Die Anleihen werden zu ${F.recoveryPct ?? 'einem Teil'} des Nennwerts abgewickelt${F.creditorsPct ? `, die Gläubiger übernehmen ${F.creditorsPct} der Aktien` : ''}.`;
       return f.liquidated
         ? { topic: 'das Ende der Sanierungsgespräche', title: `${N}: Keine Sanierung möglich`, titleEu: `${N}: Geordneter Abschluss der Geschäftstätigkeit`,
-          lead: `${id} kann die Zinsen auf seine Anleihen nicht mehr bedienen. ${cut} Eine Sanierung ist nicht möglich; das Unternehmen wird abgewickelt.${why}`,
+          lead: `${id} kann die Zinsen auf die eigenen Anleihen nicht mehr bedienen. ${cut} Eine Sanierung ist nicht möglich; das Unternehmen wird abgewickelt.${why}`,
           back: 'Die Aktionäre gehen leer aus.', adhoc: `${id} kann die Zinsen nicht mehr bedienen und wird abgewickelt. ${cut}` }
         : { topic: 'die Neuordnung der Finanzen', title: `${N}: Gläubiger werden Aktionäre`, titleEu: `${N} ordnet die Finanzierung neu`,
-          lead: `${id} kann die Zinsen auf seine Anleihen nicht mehr bedienen. ${cut}${F.rating ? ` Die neue Note nach der Sanierung lautet ${F.rating}.` : ''}`,
+          lead: `${id} kann die Zinsen auf die eigenen Anleihen nicht mehr bedienen. ${cut}${F.rating ? ` Die neue Note nach der Sanierung lautet ${F.rating}.` : ''}`,
           back: 'Die bisherigen Aktionäre werden stark verwässert, das Geschäft läuft weiter.', adhoc: `${id} kann die Zinsen nicht mehr bedienen. ${cut}` };
     }
     case 'delist':

@@ -155,7 +155,7 @@ export const TONE_LABEL = { offen: 'offen', ausweichend: 'ausweichend', vorsicht
 /** Frage eines Analysten zum Thema (nur Fakten aus F) */
 export function analystQuestion(topic, F) {
   switch (topic) {
-    case 'quartal': return F.abweichung?.startsWith('−') ? `Sie haben die Erwartung von ${F.erwartung} verfehlt. Woran lag das?` : `Sie lagen ${F.abweichung} über der Erwartung von ${F.erwartung}. Wie viel davon ist wiederholbar?`;
+    case 'quartal': return F.abweichung?.startsWith('−') ? `Sie haben die Erwartung von ${F.erwartung} verfehlt. Woran lag das?` : `Sie lagen ${F.abweichung.replace(/^[+]/, '')} über der Erwartung von ${F.erwartung}. Wie viel davon ist wiederholbar?`;
     case 'prognose': return F.prognoseVon ? `Sie nennen für das Geschäftsjahr ${F.prognoseJahr} einen Gewinn je Aktie von ${F.prognoseVon} bis ${F.prognoseBis}. Wie belastbar ist diese Spanne?` : TOPICS.prognose.q;
     case 'schulden': return F.bonitaet ? `Ihre Bonität liegt bei ${F.bonitaet}${F.verschuldung ? `, die Nettoverschuldung beim ${F.verschuldung}en des operativen Ergebnisses` : ''}. Wann sinken die Schulden?` : TOPICS.schulden.q;
     case 'produkte': return F.produkt ? `Für „${F.produkt}“ steht in ${F.produktInTagen} Handelstagen die ${F.produktTermin} an. Wie gut sind Sie vorbereitet?` : TOPICS.produkte.q;

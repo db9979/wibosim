@@ -53,7 +53,8 @@ const GEGENPROBE = {
   zusatz: [
     { if: 'minus', t: [
       '[Dagegen spricht|Bedenken|Abzug gibt es für|Gegen einen klaren Fall spricht|Die Regeln ziehen ab wegen]: {minus}.',
-      '[Den Wert drücken|Die Sicherheit senken|Gegen einen klaren Fall sprechen] die [Merkmale|Fundstellen|Abzüge] {minus}.',
+      { if: 'minusMehr', t: '[Den Wert drücken|Die Sicherheit senken|Gegen einen klaren Fall sprechen] die [Merkmale|Fundstellen|Abzüge] {minus}.' },
+      { if: '!minusMehr', t: '[Den Wert drückt|Die Sicherheit senkt|Gegen einen klaren Fall spricht] das Merkmal {minus}.' },
     ] },
     { if: '!minus & branche', t: ['<branche_satz>'] },
     { if: '!minus & !branche', t: [
@@ -88,7 +89,7 @@ export const GEGENPROBE_ZWECKE = {
     check: { facts },
     vars(d) {
       const minus = (d.minus ?? []).filter(Boolean).slice(0, 3);
-      return { a: ART[d.kind] ?? ART.strategy, sicher: d.band === 'sicher', rtg: d.richtung === 'gut' || d.richtung === 'schlecht', minus: minus.length ? liste(minus.map((x) => `„${x}“`)) : null, branche: d.branche || null };
+      return { a: ART[d.kind] ?? ART.strategy, sicher: d.band === 'sicher', rtg: d.richtung === 'gut' || d.richtung === 'schlecht', minus: minus.length ? liste(minus.map((x) => `„${x}“`)) : null, minusMehr: minus.length > 1, branche: d.branche || null };
     },
     rules: GEGENPROBE,
     beispiel(i) {

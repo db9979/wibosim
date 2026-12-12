@@ -37,39 +37,47 @@ const ARTEN = ['zahlen', 'warnung', 'rating', 'ausfall', 'rueckzug', 'fusion', '
 const marktVars = (d) => {
   const c = Number(d.wibo?.change) || 0;
   const up = d.breite?.up ?? 0, down = d.breite?.down ?? 0;
-  return { l: laune(c), auf: c > 0, breiteDa: !!d.breite, wiboFakt: wiboFakt(d), mehrUp: up > down * 1.5, mehrDown: down > up * 1.5, anteilUp: up + down ? up / (up + down) : 0,
-    breiteWort: up + down >= 8 && up && down,
+  const mehrUp = up > down * 1.5, mehrDown = down > up * 1.5;
+  return { l: laune(c), auf: c > 0, breiteDa: !!d.breite, wiboFakt: wiboFakt(d), mehrUp, mehrDown, anteilUp: up + down ? up / (up + down) : 0,
+    // „auf breiter Front“ nur, wenn die Marktbreite mitspielt (oder unbekannt ist); Branchenlob nur ab ±1 %
+    breitUp: !d.breite || mehrUp, breitDown: !d.breite || mehrDown,
+    bestStark: (Number(d.best?.change) || 0) >= 1, worstStark: (Number(d.worst?.change) || 0) <= -1,
+    breiteWort: up + down >= 8 && up / (up + down) >= 0.08 && up / (up + down) <= 0.95,   // „fast alles der Werte“ vermeiden
     fx: { w: pk(d.wibo?.value), c: sp(c), a: ap(c), bc: d.best ? sp(d.best.change) : '', wc: d.worst ? sp(d.worst.change) : '' } };
 };
 const aenderung = (d) => d.one([d.num(-3.5, -1.5), d.num(-1.4, -0.3), d.num(-0.29, 0.29), d.num(0.3, 1.4), d.num(1.5, 3.5)]);
 // Index und Marktbreite als Satzbausteine; werden in mehrere Zwecke eingemischt
 const MARKT = {
-  idx_breite: ['<idx>; <breite>.', '<idx> – <breite>.', '<idx>, <breite_und>.', { if: 'breiteWort', t: '<idx>; <breite_anteil>.' }],
+  // höchstens ein Gedankenstrich je Satz: <idx> kann selbst einen enthalten, daher hier Semikolon, Komma oder neuer Satz
+  idx_breite: ['<idx>; <breite>.', '<idx>. <breite>.', '<idx>, <breite_und>.', { if: 'breiteWort', t: '<idx>; <breite_anteil>.' }],
   idx: [
     'Der [Leitindex WIBO-10|WIBO-10|Leitindex] [schloss|beendete den Handel|ging aus dem Handel|verabschiedete sich] [bei|mit] {fx.w} Punkten ({fx.c})',
     '[Zum Handelsschluss|Am Abend|Nach dem Schlussgong|Zum Feierabend|Bei Handelsende] [stand|notierte|lag] der WIBO-10 bei {fx.w} Punkten, <wort>',
-    '[Unterm Strich|Am Ende|Zum Schluss|Für den Tag] {fx.c} – [so lautet die Tagesbilanz|das ist die Bilanz des Tages|so viel bewegte sich|das war das Ergebnis] [für den Leitindex|beim WIBO-10], der bei {fx.w} Punkten [schloss|aus dem Handel ging|endete]',
-    { if: 'l=="stark"', t: ['[Mit Schwung|Kräftig|Auf breiter Front|Mit Macht] [ging es nach oben|kletterte der WIBO-10|zog der Leitindex an|stieg der WIBO-10]: {fx.c} auf {fx.w} Punkte', '[Der WIBO-10 erlebte einen starken Tag|Ein kräftiger Tag für den WIBO-10|Ein Tag nach dem Geschmack der Käufer] [mit Schluss|mit einem Stand am Abend|und Schluss] bei {fx.w} Punkten ({fx.c})'] },
+    '[Unterm Strich|Am Ende|Zum Schluss] {fx.c} – [so lautet die Tagesbilanz|das ist die Bilanz des Tages|so viel bewegte sich|das war das Ergebnis] [für den Leitindex|beim WIBO-10], der bei {fx.w} Punkten [schloss|aus dem Handel ging|endete]',
+    { if: 'l=="stark"', t: ['[Mit Schwung|Kräftig|Mit Macht] [ging es nach oben|kletterte der WIBO-10|zog der Leitindex an|stieg der WIBO-10]: {fx.c} auf {fx.w} Punkte', { if: 'breitUp', t: 'Auf breiter Front [ging es nach oben|kletterte der WIBO-10|zog der Leitindex an]: {fx.c} auf {fx.w} Punkte' }, '[Der WIBO-10 erlebte einen starken Tag und schloss|Ein kräftiger Tag für den WIBO-10: Er schloss|Ein Tag nach dem Geschmack der Käufer: Der WIBO-10 endete] bei {fx.w} Punkten ({fx.c})'] },
     { if: 'l=="fest"', t: ['[Freundlich|Leicht aufwärts|Mit leichtem Rückenwind] [ging es für den WIBO-10|lief der Tag für den Leitindex]: {fx.c} auf {fx.w} Punkte', 'Der WIBO-10 [legte zu|gewann etwas|arbeitete sich nach oben] und [schloss|endete] bei {fx.w} Punkten ({fx.c})'] },
-    { if: 'l=="schwach"', t: ['[Auf breiter Front|Kräftig|Deutlich|Mit Wucht] [ging es abwärts|rutschte der WIBO-10 ab|gab der Leitindex nach|fiel der WIBO-10]: {fx.c} auf {fx.w} Punkte', '[Ein schwerer Tag für den WIBO-10|Der WIBO-10 erlebte einen Rückschlag|Ein Tag zum Vergessen für den Leitindex] [mit Schluss|mit einem Stand am Abend|und Schluss] bei {fx.w} Punkten ({fx.c})'] },
+    { if: 'l=="schwach"', t: ['[Kräftig|Deutlich|Mit Wucht] [ging es abwärts|rutschte der WIBO-10 ab|gab der Leitindex nach|fiel der WIBO-10]: {fx.c} auf {fx.w} Punkte', { if: 'breitDown', t: 'Auf breiter Front [ging es abwärts|gab der Leitindex nach|fiel der WIBO-10]: {fx.c} auf {fx.w} Punkte' }, '[Ein schwerer Tag für den WIBO-10: Er schloss|Der WIBO-10 erlebte einen Rückschlag und endete|Ein Tag zum Vergessen für den Leitindex: Er schloss] bei {fx.w} Punkten ({fx.c})'] },
     { if: 'l=="leicht"', t: ['[Etwas leichter|Leicht abwärts|Mit leichtem Gegenwind] [ging es für den WIBO-10|lief der Tag für den Leitindex]: {fx.c} auf {fx.w} Punkte', 'Der WIBO-10 [gab etwas nach|verlor leicht|bröckelte ab] und [schloss|endete] bei {fx.w} Punkten ({fx.c})'] },
     { if: 'l=="ruhig"', t: ['[Kaum Bewegung|Wenig Ausschlag|Stillstand|Ruhe] beim WIBO-10, der [bei {fx.w} Punkten|mit {fx.w} Punkten] [schloss|endete|aus dem Handel ging] ({fx.c})', 'Der WIBO-10 [trat auf der Stelle|kam kaum vom Fleck|pendelte um den Vortagesschluss|bewegte sich kaum] und [schloss|endete] bei {fx.w} Punkten ({fx.c})'] },
   ],
   idx_kurz: [
-    'der WIBO-10 [schloss|endete|ging aus dem Handel] [derweil|unterdessen|zugleich] bei {fx.w} Punkten ({fx.c})',
-    '[der Gesamtmarkt|der Leitindex] [kam|landete|stand] [am Ende|zum Schluss|bei Handelsschluss] [auf|bei] {fx.w} Punkten ({fx.c})',
+    'der WIBO-10 [schloss|endete] [derweil|unterdessen|zugleich] bei {fx.w} Punkten ({fx.c})',
+    'der WIBO-10 ging [derweil|unterdessen] mit {fx.w} Punkten aus dem Handel ({fx.c})',
+    '[der Gesamtmarkt|der Leitindex] [landete|stand] [am Ende|zum Schluss|bei Handelsschluss] bei {fx.w} Punkten ({fx.c})',
+    '[der Gesamtmarkt|der Leitindex] kam [am Ende|zum Schluss|bei Handelsschluss] auf {fx.w} Punkte ({fx.c})',
   ],
   wort: [{ if: 'auf', t: ['ein Plus von {fx.a}', 'ein Gewinn von {fx.a}', 'ein Zuwachs von {fx.a}'] }, { if: '!auf', t: ['eine Veränderung von {fx.c}', 'ein Saldo von {fx.c}', 'unter dem Strich {fx.c}'] }],
   breite: [
     'im Plus [schlossen|standen|landeten] {breite.up} [Werte|Titel|Aktien], im Minus {breite.down}',
-    { if: 'mehrUp', t: ['[die Käufer waren klar in der Überzahl|die Gewinner dominierten|das Bild war freundlich|die Stimmung war gut] mit {breite.up} [Werten im Plus|Gewinnern|steigenden Titeln] gegen {breite.down} [im Minus|Verlierer|fallende]', 'auf {breite.down} [Verlierer|fallende Werte|Titel im Minus] kamen {breite.up} [Gewinner|steigende Werte|Titel im Plus]'] },
-    { if: 'mehrDown', t: ['[die Verkäufer waren klar in der Überzahl|die Verlierer dominierten|das Bild war trüb|die Stimmung war gedrückt] mit {breite.down} [Werten im Minus|Verlierern|fallenden Titeln] gegen {breite.up} [im Plus|Gewinner|steigende]', 'auf {breite.up} [Gewinner|steigende Werte|Titel im Plus] kamen {breite.down} [Verlierer|fallende Werte|Titel im Minus]'] },
-    { if: '!mehrUp & !mehrDown', t: ['[Gewinner und Verlierer hielten sich ungefähr die Waage|das Feld war geteilt|das Bild war gemischt|kein Lager setzte sich durch] mit {breite.up} [Werten im Plus|Gewinnern] und {breite.down} [im Minus|Verlierern]'] },
+    { if: 'mehrUp', t: ['[die Käufer waren klar in der Überzahl|das Bild war freundlich|die Stimmung war gut] [mit {breite.up} Werten im Plus gegen {breite.down} im Minus|mit {breite.up} Gewinnern gegen {breite.down} Verlierer|mit {breite.up} steigenden gegen {breite.down} fallende Titel]', 'die Gewinner dominierten: {breite.up} Werte im Plus, {breite.down} im Minus', 'auf {breite.down} [Verlierer|fallende Werte|Titel im Minus] kamen {breite.up} [Gewinner|steigende Werte|Titel im Plus]'] },
+    { if: 'mehrDown', t: ['[die Verkäufer waren klar in der Überzahl|das Bild war trüb|die Stimmung war gedrückt] [mit {breite.down} Werten im Minus gegen {breite.up} im Plus|mit {breite.down} Verlierern gegen {breite.up} Gewinner|mit {breite.down} fallenden gegen {breite.up} steigende Titel]', 'die Verlierer dominierten: {breite.down} Werte im Minus, {breite.up} im Plus', 'auf {breite.up} [Gewinner|steigende Werte|Titel im Plus] kamen {breite.down} [Verlierer|fallende Werte|Titel im Minus]'] },
+    { if: '!mehrUp & !mehrDown', t: ['[Gewinner und Verlierer hielten sich ungefähr die Waage|das Feld war geteilt|das Bild war gemischt] mit {breite.up} [Werten im Plus und {breite.down} im Minus|Gewinnern und {breite.down} Verlierern]', 'kein Lager setzte sich durch: {breite.up} Werte im Plus, {breite.down} im Minus'] },
   ],
   // Zahlen erzählen: Anteil der Gewinner in Worten (de.js anteilWort), im Wechsel mit den genauen Zahlen
   breite_anteil: [
-    '[{anteilUp|anteil} der Werte|{anteilUp|anteil} aller Titel] [schloss im Plus|legte zu|ging mit Gewinn aus dem Handel] ({breite.up} Gewinner, {breite.down} Verlierer)',
-    '[unter den Aktien|auf dem Kurszettel] [stand|lag] {anteilUp|anteil} im Plus – {breite.up} [Gewinner|steigende Werte] gegen {breite.down} [Verlierer|fallende]',
+    // Verb nach dem Anteil: „ein Drittel … legte zu“, aber „zwei Drittel … legten zu“ (de.js Filter anteilnum)
+    '[{anteilUp|anteil} der Werte|{anteilUp|anteil} aller Titel] [{anteilUp|anteilnum:schloss:schlossen} im Plus|{anteilUp|anteilnum:legte:legten} zu|{anteilUp|anteilnum:ging:gingen} mit Gewinn aus dem Handel] ({breite.up} Gewinner, {breite.down} Verlierer)',
+    '[unter den Aktien|auf dem Kurszettel] [{anteilUp|anteilnum:stand:standen}|{anteilUp|anteilnum:lag:lagen}] {anteilUp|anteil} im Plus – [{breite.up} Gewinner gegen {breite.down} Verlierer|{breite.up} steigende gegen {breite.down} fallende Werte]',
   ],
   // Einordnung aus der Zeitreihe (v.fakten.wibo): Hoch/Tief seit …, Serie, bester Tag seit …, Abstand zum Höchststand
   fakt_vor: [{ w: 3, t: '' }, 'Zur Einordnung:', 'Ein Blick auf die Reihe zeigt:', 'Im Rückblick:', 'Bemerkenswert:', 'Für die Statistik:', 'Nebenbei:', 'Auffällig:', 'Wer zurückblättert, sieht:'],
@@ -78,15 +86,15 @@ const MARKT = {
     { if: 'fakten.wibo.allzeitHoch', t: ['[Damit steht der WIBO-10 so hoch wie nie in den vorliegenden Daten|Es ist der höchste Stand der ganzen Reihe|Ein neuer Höchststand für den Leitindex].'] },
     { if: 'fakten.wibo.hochTage>=5 & !fakten.wibo.allzeitHoch', t: ['[Höher stand der Leitindex zuletzt vor {fakten.wibo.hochTage|tage}|Es ist der höchste Stand seit {fakten.wibo.hochTage|tage}|So hoch war der WIBO-10 seit {fakten.wibo.hochTage|tage} nicht mehr].'] },
     { if: 'fakten.wibo.tiefTage>=5', t: ['[Tiefer stand der Leitindex zuletzt vor {fakten.wibo.tiefTage|tage}|Es ist der tiefste Stand seit {fakten.wibo.tiefTage|tage}|So niedrig war der WIBO-10 seit {fakten.wibo.tiefTage|tage} nicht mehr].'] },
-    { if: 'fakten.wibo.serie>=3', t: ['[Damit legt der Index zum {fakten.wibo.serie|ordnung} Mal in Folge zu|Es ist der {fakten.wibo.serie|ordnung} Gewinntag in Folge|Die Serie hält: der {fakten.wibo.serie|ordnung} Anstieg hintereinander].'] },
-    { if: 'fakten.wibo.serie<=-3', t: ['[Damit gibt der Index zum {fakten.wibo.serie|abs|ordnung} Mal in Folge nach|Es ist der {fakten.wibo.serie|abs|ordnung} Verlusttag in Folge|Die Durststrecke dauert an: der {fakten.wibo.serie|abs|ordnung} Rückgang hintereinander].'] },
+    { if: 'fakten.wibo.serie>=3', t: ['[Damit legt der Index zum {fakten.wibo.serie|ordnung} Mal in Folge zu|Es ist der {fakten.wibo.serie|ordnom} Gewinntag in Folge|Die Serie hält: der {fakten.wibo.serie|ordnom} Anstieg hintereinander].'] },
+    { if: 'fakten.wibo.serie<=-3', t: ['[Damit gibt der Index zum {fakten.wibo.serie|abs|ordnung} Mal in Folge nach|Es ist der {fakten.wibo.serie|abs|ordnom} Verlusttag in Folge|Die Durststrecke dauert an: der {fakten.wibo.serie|abs|ordnom} Rückgang hintereinander].'] },
     { if: 'fakten.wibo.bestSeit>=10', t: ['[Einen stärkeren Tag gab es zuletzt vor {fakten.wibo.bestSeit|tage}|Der beste Handelstag seit {fakten.wibo.bestSeit|tage}].'] },
     { if: 'fakten.wibo.schlechtSeit>=10', t: ['[Einen schwächeren Tag gab es zuletzt vor {fakten.wibo.schlechtSeit|tage}|Der schwächste Handelstag seit {fakten.wibo.schlechtSeit|tage}].'] },
     { if: 'fakten.wibo.abstandRekord<=-4 & fakten.wibo.hochTage<5 & fakten.wibo.n>=20', t: ['[Bis zum Höchststand der letzten Wochen fehlen {fakten.wibo.abstandRekord|abs|rund:%}|Vom Hoch der letzten Wochen ist der Index {fakten.wibo.abstandRekord|abs|rund:%} entfernt].'] },
   ],
   breite_und: [
     '[wobei|während] {breite.up} [Werte|Titel|Aktien] [stiegen|zulegten|im Plus schlossen] und {breite.down} [fielen|nachgaben|im Minus schlossen]',
-    '[und dabei|und unterm Strich|und insgesamt] [standen|zählte man] {breite.up} [Gewinner|steigende Werte] [gegen|neben] {breite.down} [Verlierer|fallende Werte]',
+    '[und dabei|und unterm Strich|und insgesamt] [standen|zählte man] [{breite.up} Gewinner gegen {breite.down} Verlierer|{breite.up} steigende gegen {breite.down} fallende Werte|{breite.up} Gewinner neben {breite.down} Verlierern]',
   ],
 };
 
@@ -100,6 +108,7 @@ export const ZEITUNG = {
       const f = firmaVars(d.firma);
       const t = Number(d.tendenz) || 0, h = Number(d.heute) || 0;
       return { ...f, gut: t > 0.15, schlecht: t < -0.15, neutral: Math.abs(t) <= 0.15, plus: h > 0.05, minus: h < -0.05, flat: Math.abs(h) <= 0.05,
+        deutlich: Math.abs(h) >= 1,   // „abgestraft“, „rutscht“, „greifen zu“ erst ab ±1 %
         stark: Math.abs(h) >= 3, art: ARTEN.includes(d.art) ? d.art : 'firma', sek: SECTORS[d.sektor] ? d.sektor : '', mit: (d.beteiligt ?? [])[0] ?? null,
         fx: { kurs: e2(d.kurs), heute: sp(h), ha: ap(h) } };
     },
@@ -190,8 +199,10 @@ export const ZEITUNG = {
       // ---- Kursreaktion
       kurs: [
         '[Die Aktie|Das Papier|Der Titel] [notiert [derzeit|zuletzt|aktuell|im Handel] bei|steht [derzeit|zuletzt|aktuell|am Nachmittag] bei|kostet [derzeit|zuletzt|aktuell|im Moment]] {fx.kurs}, <hz>.',
-        { if: 'plus', t: ['[Anleger|Käufer|Investoren] [greifen zu|reagieren erfreut|zeigen sich angetan]: [Die Aktie|Das Papier] [klettert auf|steigt auf|zieht an auf] {fx.kurs} ({fx.heute}).', '[An der Börse|Auf dem Parkett|Am Markt] [kommt das gut an|findet das Anklang|wird das honoriert]: [{fx.heute} auf {fx.kurs} für {k}|{k} [steht|notiert|landet] mit {fx.heute} bei {fx.kurs}|die Aktie von {k} [verändert sich um|bewegt sich um] {fx.heute} auf {fx.kurs}].'] },
-        { if: 'minus', t: ['[Anleger|Verkäufer|Investoren] [ziehen sich zurück|reagieren verschnupft|trennen sich von Anteilen]: [Die Aktie|Das Papier] [fällt auf|rutscht auf|gibt nach auf] {fx.kurs} ({fx.heute}).', '[An der Börse|Auf dem Parkett|Am Markt] [kommt das schlecht an|herrscht Skepsis|wird das abgestraft]: [{fx.heute} auf {fx.kurs} für {k}|{k} [steht|notiert|landet] mit {fx.heute} bei {fx.kurs}|die Aktie von {k} [verändert sich um|bewegt sich um] {fx.heute} auf {fx.kurs}].'] },
+        { if: 'plus & deutlich', t: ['[Anleger|Käufer|Investoren] [greifen zu|reagieren erfreut|zeigen sich angetan]: [Die Aktie|Das Papier] [klettert auf|steigt auf|zieht an auf] {fx.kurs} ({fx.heute}).', '[An der Börse|Auf dem Parkett|Am Markt] [kommt das gut an|findet das Anklang|wird das honoriert]: [{fx.heute} auf {fx.kurs} für {k}|{k} [steht|notiert|landet] mit {fx.heute} bei {fx.kurs}|die Aktie von {k} [verändert sich um|bewegt sich um] {fx.heute} auf {fx.kurs}].'] },
+        { if: 'plus & !deutlich', t: ['[Die Aktie|Das Papier] [legt leicht zu|gewinnt etwas|steigt leicht] auf {fx.kurs} ({fx.heute}).', '[An der Börse|Auf dem Parkett|Am Markt] [bleibt die Reaktion verhalten|reagiert man freundlich, aber ohne Eile]: {k} [steht|notiert] mit {fx.heute} bei {fx.kurs}.'] },
+        { if: 'minus & deutlich', t: ['[Anleger|Verkäufer|Investoren] [ziehen sich zurück|reagieren verschnupft|trennen sich von Anteilen]: [Die Aktie|Das Papier] [fällt auf|rutscht auf|gibt nach auf] {fx.kurs} ({fx.heute}).', '[An der Börse|Auf dem Parkett|Am Markt] [kommt das schlecht an|herrscht Skepsis|wird das abgestraft]: [{fx.heute} auf {fx.kurs} für {k}|{k} [steht|notiert|landet] mit {fx.heute} bei {fx.kurs}|die Aktie von {k} [verändert sich um|bewegt sich um] {fx.heute} auf {fx.kurs}].'] },
+        { if: 'minus & !deutlich', t: ['[Die Aktie|Das Papier] [gibt leicht nach|verliert etwas|bröckelt leicht ab] auf {fx.kurs} ({fx.heute}).', '[An der Börse|Auf dem Parkett|Am Markt] [bleibt die Reaktion verhalten|zeigt man sich leicht skeptisch]: {k} [steht|notiert] mit {fx.heute} bei {fx.kurs}.'] },
         { if: 'flat', t: ['[Die Aktie|Das Papier] [reagiert kaum|bleibt gelassen|zeigt sich unbeeindruckt] und [steht|notiert] bei {fx.kurs} ({fx.heute}).', '[An der Börse|Auf dem Parkett] [hält sich die Reaktion in Grenzen|bleibt es ruhig]: {k} [steht bei|notiert bei|kostet] {fx.kurs} ({fx.heute}).'] },
       ],
       kurs_vorn: [
@@ -230,10 +241,11 @@ export const ZEITUNG = {
     rules: {
       ...MARKT,
       titel: [
-        { if: 'l=="stark"', t: ['Kursfeuerwerk an der Börse Wiborien', 'Käufer geben den Ton an', 'Kräftiger Schub für den WIBO-10', 'Ein Tag für die Optimisten', 'Breite Kaufwelle auf dem Parkett', 'Der WIBO-10 hebt ab', 'Grün, so weit das Auge reicht'] },
-        { if: 'l=="schwach"', t: ['Ausverkauf an der Börse Wiborien', 'Verkäufer haben das Sagen', 'Schwarzer Tag für den WIBO-10', 'Rote Zahlen auf breiter Front', 'Ein Tag zum Vergessen', 'Der WIBO-10 rutscht kräftig ab', 'Rückzug auf breiter Front'] },
+        // Schlagzeilen über die Marktbreite („auf breiter Front“, „Käufer geben den Ton an“) nur, wenn die Breite mitspielt
+        { if: 'l=="stark"', t: ['Kursfeuerwerk an der Börse Wiborien', 'Kräftiger Schub für den WIBO-10', 'Ein Tag für die Optimisten', 'Der WIBO-10 hebt ab', { if: 'breitUp', t: ['Käufer geben den Ton an', 'Breite Kaufwelle auf dem Parkett', 'Grün, so weit das Auge reicht'] }] },
+        { if: 'l=="schwach"', t: ['Schwarzer Tag für den WIBO-10', 'Ein Tag zum Vergessen', 'Der WIBO-10 rutscht kräftig ab', { if: 'breitDown', t: ['Ausverkauf an der Börse Wiborien', 'Verkäufer haben das Sagen', 'Rote Zahlen auf breiter Front', 'Rückzug auf breiter Front'] }] },
         { if: 'l=="ruhig"', t: ['Ruhiger Handelstag in Wiborien', 'Börse tritt auf der Stelle', 'Abwarten an der Börse', 'Wenig Bewegung auf dem Parkett', 'Seitwärts in den Feierabend', 'Ein Tag ohne Richtung', 'Die Börse hält den Atem an'] },
-        { if: 'l=="fest"', t: ['WIBO-10 legt zu', 'Freundlicher Handel in Wiborien', 'Leichter Rückenwind für die Börse', 'Die Käufer behalten die Oberhand', 'Ein freundlicher Tag auf dem Parkett', 'Kleine Schritte nach oben'] },
+        { if: 'l=="fest"', t: ['WIBO-10 legt zu', 'Freundlicher Handel in Wiborien', 'Leichter Rückenwind für die Börse', { if: '!mehrDown', t: 'Die Käufer behalten die Oberhand' }, 'Ein freundlicher Tag auf dem Parkett', 'Kleine Schritte nach oben'] },
         { if: 'l=="leicht"', t: ['WIBO-10 gibt nach', 'Leichte Verluste in Wiborien', 'Die Börse tritt etwas kürzer', 'Gewinnmitnahmen drücken den WIBO-10', 'Ein Tag mit leichten Abgaben', 'Kleine Schritte nach unten'] },
       ],
       text: [
@@ -245,8 +257,9 @@ export const ZEITUNG = {
       breite_satz: ['<breite>.'],
       branchen: [
         '[Stärkste Branche war|Vorn lag|Am besten lief es für|Die stärkste Branche des Tages war] {best.name} ({fx.bc}), [am schwächsten zeigte sich|das Schlusslicht bildete|hinten lag|am Ende stand] {worst.name} ({fx.wc}).',
-        '[Unter den Branchen|Im Branchenvergleich|Bei den Branchen|Im Branchenbild] [hatte|lag] {best.name} ({fx.bc}) [die Nase vorn|vorn|an der Spitze], {worst.name} ({fx.wc}) [das Nachsehen|hinten|am Ende].',
-        '{worst.name} ({fx.wc}) [blieb zurück|enttäuschte|konnte nicht mithalten|fiel ab], während {best.name} ({fx.bc}) [punktete|glänzte|den Ton angab|überzeugte].',
+        // Verb und Ergänzung als Paar wählen: „hatte … die Nase vorn“, „lag … vorn“ (nicht „lag … die Nase vorn“)
+        '[Unter den Branchen|Im Branchenvergleich|Bei den Branchen|Im Branchenbild] [hatte {best.name} ({fx.bc}) die Nase vorn, {worst.name} ({fx.wc}) das Nachsehen|lag {best.name} ({fx.bc}) vorn, {worst.name} ({fx.wc}) hinten|stand {best.name} ({fx.bc}) an der Spitze, {worst.name} ({fx.wc}) am Ende].',
+        '{worst.name} ({fx.wc}) [blieb zurück|konnte nicht mithalten|fiel ab][?worstStark: und enttäuschte|], während {best.name} ({fx.bc}) [vorn lag|den Ton angab|[?bestStark:punktete|an der Spitze stand]|[?bestStark:glänzte|das Feld anführte]|[?bestStark:überzeugte|die Nase vorn hatte]].',
       ],
       thema: [
         '[Gesprächsthema des Tages|Das Thema auf dem Parkett|Für Gesprächsstoff sorgte|In aller Munde war|Viel Gesprächsstoff lieferte]: „{thema|ohnepunkt}“.',
@@ -279,7 +292,7 @@ export const ZEITUNG = {
       const sTop = !!rs && rs.rang === 1 && c > 0, sEnde = !!rsU && rsU.rang === 1 && c < 0;
       const mTop = !!rm && rm.rang <= 3 && c > 0, mEnde = !!rmU && rmU.rang <= 3 && c < 0;
       const sMitte = !!rs && !sTop && !sEnde;
-      return { ...firmaVars(d.firma), plus: c >= 0, ...marktVars({ wibo: d.wibo }), sTop, sEnde, sMitte, mTop, mEnde, rangDa: sTop || sEnde || mTop || mEnde || sMitte,
+      return { ...firmaVars(d.firma), plus: c >= 0, deutlich: Math.abs(c) >= 1, ...marktVars({ wibo: d.wibo }), sTop, sEnde, sMitte, mTop, mEnde, rangDa: sTop || sEnde || mTop || mEnde || sMitte,
         mPlatz: mTop ? rm.rang : mEnde ? rmU.rang : 0,
         fx: { ...marktVars({ wibo: d.wibo }).fx, kurs: e2(d.kurs), fc: sp(c), rs: rs?.rang ?? '', vs: rs?.von ?? '', rm: rm?.rang ?? '', davor: rm ? rm.rang - 1 : '', vm: rm?.von ?? '', rmu: rmU?.rang ?? '' } };
     },
@@ -320,19 +333,22 @@ export const ZEITUNG = {
         ] },
       ],
       mitte: [
-        '{k} ({branche}) [stand im Mittelpunkt des Handelstags|war das Gesprächsthema des Tages|beherrschte die Gespräche auf dem Parkett|hielt das Parkett in Atem]: [Die Aktie|Das Papier|Der Titel] [schloss|ging|beendete den Tag] [bei|mit] {fx.kurs} ({fx.fc}).',
+        '{k} ({branche}) [stand im Mittelpunkt des Handelstags|war das Gesprächsthema des Tages|beherrschte die Gespräche auf dem Parkett|hielt das Parkett in Atem]: [Die Aktie|Das Papier|Der Titel] [schloss bei {fx.kurs}|beendete den Tag mit {fx.kurs}|ging mit {fx.kurs} aus dem Handel] ({fx.fc}).',
         '[Kein Wert|Keine Aktie] [wurde heute so viel besprochen|stand so im Rampenlicht|zog so viel Aufmerksamkeit auf sich] wie {k} aus der Branche {branche}; [Schlusskurs|Schluss] {fx.kurs}, {fx.fc}.',
         '[Den Tag prägte|Im Fokus stand|Alle Augen richteten sich auf] {k}: [Die Aktie aus der Branche {branche}|Das Papier aus der Branche {branche}] [beendete den Handel|ging aus dem Handel] bei {fx.kurs} ({fx.fc}).',
         'Mit {fx.fc} auf {fx.kurs} [endete der Tag für|ging aus dem Handel|schloss] {k} aus der Branche {branche}.',
       ],
       reakt: [
-        { if: 'gut & plus', t: ['[Die Anleger griffen zu|Käufer nutzten die Gelegenheit|Die gute Nachricht kam an|Das Parkett belohnte die Meldung|Der Markt honorierte die Nachricht][ prompt| ohne Zögern| sichtbar|]', '[Auch in der Branche {branche}|Unter Händlern|Bei Fondsverwaltern] [kam die Meldung gut an|sprach man von einem gelungenen Tag|war die Freude groß]'] },
-        { if: 'gut & !plus', t: ['[Für Kursgewinne reichte die gute Nachricht an diesem Tag nicht|Trotz guter Nachricht blieb der Kurs schwach|Die gute Meldung verpuffte am Markt|Gewinnmitnahmen überlagerten die Nachricht]', '[Offenbar hatten viele mehr erwartet|Der Markt blieb skeptisch|Händler sprachen von Enttäuschung auf hohem Niveau][ – auch in der Branche {branche}|]'] },
-        { if: '!gut & !plus', t: ['[Die Anleger zogen sich zurück|Die Verkäufer hatten das Sagen|Die schlechte Nachricht schlug durch|Das Parkett strafte die Meldung ab|Der Markt reagierte verschnupft][ prompt| ohne Zögern| sichtbar|]', '[Auch in der Branche {branche}|Unter Händlern|Bei Fondsverwaltern] [kam die Meldung schlecht an|war von einem gebrauchten Tag die Rede|herrschte Ernüchterung]'] },
-        { if: '!gut & plus', t: ['[Die Aktie hielt sich trotz der schlechten Nachricht|Erstaunlich gelassen nahm der Markt die Meldung auf|Die Verkäufer hielten still|Der Kurs zeigte sich unbeeindruckt]', '[Offenbar war Schlimmeres befürchtet worden|Die Nachricht war wohl schon eingepreist|Schnäppchenjäger griffen zu][ – auch in der Branche {branche} wunderte man sich|]'] },
+        // Adverb in der Verbklammer („griffen ohne Zögern zu“), keine angehängten Gedankenstriche (der Text setzt selbst einen)
+        { if: 'gut & plus & deutlich', t: ['[Die Anleger griffen [ohne Zögern |prompt |]zu|Käufer nutzten [prompt |]die Gelegenheit|Die gute Nachricht kam [sichtbar |]an|Das Parkett belohnte die Meldung[ prompt|]|Der Markt honorierte die Nachricht[ prompt| sichtbar|]]', '[Auch in der Branche {branche}|Unter Händlern|Bei Fondsverwaltern] [kam die Meldung gut an|sprach man von einem gelungenen Tag|war die Freude groß]'] },
+        { if: 'gut & plus & !deutlich', t: ['[Die gute Nachricht kam an, wenn auch ohne großen Sprung|Das Parkett nahm die Meldung freundlich auf|Der Markt honorierte die Nachricht nur verhalten]', '[Unter Händlern|Bei Fondsverwaltern] [nahm man die Meldung freundlich zur Kenntnis|blieb die Freude gedämpft]'] },
+        { if: 'gut & !plus', t: ['[Für Kursgewinne reichte die gute Nachricht an diesem Tag nicht|Trotz guter Nachricht blieb der Kurs schwach|Die gute Meldung verpuffte am Markt|Gewinnmitnahmen überlagerten die Nachricht]', '[Offenbar hatten viele mehr erwartet|Der Markt blieb skeptisch|Händler sprachen von Enttäuschung auf hohem Niveau]'] },
+        { if: '!gut & !plus', t: ['[Die Anleger zogen sich [prompt |]zurück|Die Verkäufer hatten das Sagen|Die schlechte Nachricht schlug [sichtbar |prompt |]durch|Das Parkett strafte die Meldung [ohne Zögern |prompt |]ab|Der Markt reagierte [prompt |]verschnupft]', '[Auch in der Branche {branche}|Unter Händlern|Bei Fondsverwaltern] [kam die Meldung schlecht an|war von einem gebrauchten Tag die Rede|herrschte Ernüchterung]'] },
+        { if: '!gut & plus & !deutlich', t: ['[Die Aktie hielt sich trotz der schlechten Nachricht|Erstaunlich gelassen nahm der Markt die Meldung auf|Die Verkäufer hielten still|Der Kurs zeigte sich unbeeindruckt]', '[Offenbar war Schlimmeres befürchtet worden|Die Nachricht war wohl schon eingepreist]'] },
+        { if: '!gut & plus & deutlich', t: ['[Erstaunlich: Die Aktie stieg trotz der schlechten Nachricht|Die Käufer ließen sich von der Meldung nicht abschrecken|Gegen die Nachricht zog der Kurs an]', '[Offenbar war Schlimmeres befürchtet worden|Die Nachricht war wohl schon eingepreist|Schnäppchenjäger griffen zu]'] },
       ],
       gesamt: [
-        '[der Gesamtmarkt|der WIBO-10|der Leitindex] [schloss|endete|ging] [derweil|unterdessen|zugleich|insgesamt] bei {fx.w} Punkten ({fx.c})',
+        '[der Gesamtmarkt|der WIBO-10|der Leitindex] [schloss|endete] [derweil|unterdessen|zugleich|insgesamt] bei {fx.w} Punkten ({fx.c})',
         '[zum Vergleich|im Hintergrund|für den Gesamtmarkt]: WIBO-10 {fx.c} auf {fx.w} Punkte',
         '<idx_kurz>',
       ],
@@ -373,12 +389,12 @@ export const ZEITUNG = {
         { if: 'kx.auftakt & up & down', w: 1.5, t: '<kx_auftakt> <idx_breite> <namen>.' },
         { if: 'kx.serie & up & down', w: 2, t: ['<idx_breite> <kx_serie> <namen>.', '<namen>. <idx_breite> <kx_serie>'] },
         { if: 'kx.bezug & !kx.serie', w: 1.5, t: '<idx_breite> <kx_bezug>[?zinsDa: <zins_satz>]' },
-        { if: 'kx.autor & up & down', w: 1, t: '<idx_breite> [?50:<wibo_fakt>] <namen>. <kx_haltung>' },
+        { if: 'kx.autor & up & down', w: 1, t: '<idx_breite> [?50:<wibo_fakt>] <namen>. <presse_haltung>' },
       ],
       namen: [
         '<spitze>. <ende>',
         '[Die Spanne reichte|Das Feld reichte|Die Tagesliste reichte] von {up.name} ({fx.uc}) bis {down.name} ({fx.dc})',
-        'Vorn {up.name} ({fx.uc}), hinten {down.name} ({fx.dc}) – [die Extreme des Tages|so weit lagen die Pole auseinander|das waren die Ausreißer]',
+        'Vorn {up.name} ({fx.uc}), hinten {down.name} ({fx.dc}): [die Extreme des Tages|so weit lagen die Pole auseinander|das waren die Ausreißer]',
         '{down.name} ({fx.dc}) [bildete das Schlusslicht|stand am Ende der Liste|verlor am meisten], {up.name} ({fx.uc}) [führte die Gewinner an|lag vorn|war der gefragteste Titel]',
       ],
       spitze: ['[An der Spitze stand|Bester Wert war|Tagessieger war|Ganz vorn lag] {up.name} mit {fx.uc}', '{up.name} [führte die Gewinnerliste an|setzte sich an die Spitze|war der gefragteste Titel] ({fx.uc})'],
@@ -401,7 +417,8 @@ export const ZEITUNG = {
   'pressPaper.kommentar': {
     llm: 'pressPaper', label: 'Zeitung: Kommentar', len: [120, 700], titleMax: 80,
     check: { facts },
-    vars(d) { const c = Number(d.change) || 0; return { mood: c >= 1 ? 'hoch' : c <= -1 ? 'tief' : 'ruhig', fx: { c: sp(c), a: ap(c) } }; },
+    // still: „Stillstand“, „trat auf der Stelle“ nur bei weniger als 0,3 % (bis knapp 1 % ist der Tag ruhig, aber nicht still)
+    vars(d) { const c = Number(d.change) || 0; return { mood: c >= 1 ? 'hoch' : c <= -1 ? 'tief' : 'ruhig', still: Math.abs(c) < 0.3, bildfremd: Math.abs(c) >= 0.5 && Math.abs(c) < 1, fx: { c: sp(c), a: ap(c) } }; },
     rules: {
       titel: [
         { if: 'mood=="hoch"', t: ['Nicht übermütig werden', 'Freude mit Maß', 'Gute Tage sind kein Versprechen', 'Der Rausch und der Morgen danach', 'Gewinne wollen verdient bleiben', 'Wer feiert, sollte rechnen', 'Grün ist keine Garantie', 'Vorsicht im Hochgefühl'] },
@@ -411,7 +428,7 @@ export const ZEITUNG = {
       text: [
         '<k1> <k2>', '<k2> <k1>',
         // Kontext: Kolumnist mit eigener Haltung und Bildwelt, Einstieg aus Kalender/Wetter, Rückbezug, Serie
-        { if: 'kx.autor', w: 2, t: ['<k1> <kx_haltung>', '[?kx.auftakt:<kx_auftakt> ]<k1> <kx_haltung>', '<k1> [?kx.bezug:<kx_bezug> ][?kx.serie & !kx.bezug:<kx_serie> ]<kx_haltung>'] },
+        { if: 'kx.autor', w: 2, t: ['<k1> <presse_haltung>', '[?kx.auftakt:<kx_auftakt> ]<k1> <presse_haltung>', '<k1> [?kx.bezug:<kx_bezug> ][?kx.serie & !kx.bezug:<kx_serie> ]<presse_haltung>'] },
         { if: 'kx.faden & !kx.autor', t: '<k1> <kx_faden> <k2>' },
       ],
       k1: ['[?50:[Zum Tag|Der Blick aufs Parkett|Kurz gesagt|Die Lage|Zur Börse|Am Abend|Der Tag in einem Satz]: ]<tag> – <mahnung>.', '<tag>; <mahnung>.'],
@@ -420,13 +437,14 @@ export const ZEITUNG = {
         { if: 'mood=="ruhig"', t: ['[Zu prüfen wäre etwa|Eine gute Frage wäre|Man kann sich in Ruhe fragen|Es lohnt die Frage|Jetzt ist Zeit für die Frage|Wer mag, prüft heute], <rat> – <rat2>.'] },
       ],
       tag: [
-        { if: 'mood=="hoch"', t: ['Ein Plus von {fx.a} beim WIBO-10 [fühlt sich gut an|hebt die Laune|macht Freude|lässt die Depots glänzen]', 'Ein Tagesplus von {fx.a} [sieht man beim WIBO-10 nicht oft|macht Lust auf mehr|ist ein Ergebnis zum Vorzeigen]','[Wer heute ins Depot schaut|Wer am Abend Bilanz zieht|Wer die Kurse liest] [sieht viel Grün|lächelt|ist zufrieden], [denn|schließlich] der WIBO-10 [gewinnt {fx.a}|legt {fx.a} zu]', 'Der WIBO-10 [springt|klettert|steigt] um {fx.a}, und [die Stimmung zieht mit|die Laune steigt mit|das Parkett feiert]'] },
-        { if: 'mood=="tief"', t: ['Ein Minus von {fx.a} beim WIBO-10 [tut weh|schmerzt|verdirbt den Abend|hinterlässt Spuren]', 'Ein Tagesminus von {fx.a} [hinterlässt Spuren in vielen Depots|kostet Nerven|ist ein deutlicher Rückschlag]', '[Wer heute ins Depot schaut|Wer am Abend Bilanz zieht|Wer die Kurse liest] [sieht viel Rot|schluckt|ist ernüchtert], [denn|schließlich] der WIBO-10 verliert {fx.a}', 'Der WIBO-10 [fällt|rutscht|sackt] um {fx.a}, und [die Stimmung sinkt mit|die Laune ist dahin|das Parkett ist verunsichert]'] },
-        { if: 'mood=="ruhig"', t: ['Der WIBO-10 [bewegte sich kaum|kam kaum vom Fleck|trat auf der Stelle|pendelte um den Vortag] ({fx.c})', 'Mit {fx.c} [ging der WIBO-10 aus dem Handel, mehr Bewegung war nicht|beendete der WIBO-10 einen Tag ohne große Ausschläge|schloss der Leitindex, so ruhig kann die Börse sein]', '[Kaum Ausschläge|Wenig Bewegung|Ein ruhiger Tag|Stillstand] beim WIBO-10 ({fx.c}), und [das Parkett gähnt|die Händler warten ab|keiner will sich festlegen]'] },
+        { if: 'mood=="hoch"', t: ['Ein Plus von {fx.a} beim WIBO-10 [fühlt sich gut an|hebt die Laune|macht Freude|lässt die Depots glänzen]', 'Ein Tagesplus von {fx.a} [sieht man beim WIBO-10 nicht oft|macht Lust auf mehr|ist ein Ergebnis zum Vorzeigen]','[Wer heute ins Depot schaut|Wer am Abend Bilanz zieht|Wer die Kurse liest], [sieht viel Grün|lächelt|ist zufrieden], [denn der WIBO-10 gewinnt {fx.a}|schließlich legt der WIBO-10 um {fx.a} zu|denn der WIBO-10 legt um {fx.a} zu]', 'Der WIBO-10 [springt|klettert|steigt] um {fx.a}, und [die Stimmung zieht mit|die Laune steigt mit|das Parkett feiert]'] },
+        { if: 'mood=="tief"', t: ['Ein Minus von {fx.a} beim WIBO-10 [tut weh|schmerzt|verdirbt den Abend|hinterlässt Spuren]', 'Ein Tagesminus von {fx.a} [hinterlässt Spuren in vielen Depots|kostet Nerven|ist ein deutlicher Rückschlag]', '[Wer heute ins Depot schaut|Wer am Abend Bilanz zieht|Wer die Kurse liest], [sieht viel Rot|schluckt|ist ernüchtert], [denn der WIBO-10 verliert {fx.a}|schließlich verliert der WIBO-10 {fx.a}]', 'Der WIBO-10 [fällt|rutscht|sackt] um {fx.a}, und [die Stimmung sinkt mit|die Laune ist dahin|das Parkett ist verunsichert]'] },
+        { if: 'mood=="ruhig" & still', t: ['Der WIBO-10 [bewegte sich kaum|kam kaum vom Fleck|trat auf der Stelle|pendelte um den Vortag] ({fx.c})', '[Kaum Ausschläge|Wenig Bewegung|Stillstand] beim WIBO-10 ({fx.c}), und [das Parkett gähnt|die Händler warten ab|keiner will sich festlegen]'] },
+        { if: 'mood=="ruhig"', t: ['Mit {fx.c} [ging der WIBO-10 aus dem Handel, mehr Bewegung war nicht|beendete der WIBO-10 einen Tag ohne große Ausschläge|schloss der Leitindex, so ruhig kann die Börse sein]', '[Ein ruhiger Tag|Keine großen Ausschläge] beim WIBO-10 ({fx.c}), und [die Händler warten ab|keiner will sich festlegen]'] },
       ],
       mahnung: [
-        { if: 'mood=="hoch"', t: ['doch wer jetzt alles auf eine Karte setzt, [vergisst, wie schnell sich die Stimmung in Wiborien drehen kann|unterschätzt, wie launisch der Markt sein kann|verwechselt Glück mit Können]', 'gerade nach solchen Tagen [steigt die Versuchung|wächst der Mut|wird man leichtsinnig], [zu viel zu riskieren|auf Kredit nachzulegen|die Vorsicht über Bord zu werfen]', '[aber|nur] [ein guter Tag|ein Plus dieser Größe] [ist noch kein Trend|macht noch keine gute Saison|sagt wenig über morgen]'] },
-        { if: 'mood=="tief"', t: ['doch Panikverkäufe [machen aus Buchverlusten echte|sind selten eine gute Idee|helfen nur den Käufern von morgen]', 'gerade nach solchen Tagen [ist die Versuchung groß|liegt es nahe|drängt es viele], [alles hinzuwerfen|in Hektik zu verkaufen|dem Markt den Rücken zu kehren]', '[aber|nur] [ein schlechter Tag|ein Minus dieser Größe] [ist noch kein Absturz|entscheidet keine Saison|sagt wenig über morgen]'] },
+        { if: 'mood=="hoch"', t: ['doch wer jetzt alles auf eine Karte setzt, [vergisst, wie schnell sich die Stimmung in Wiborien drehen kann|unterschätzt, wie launisch der Markt sein kann|verwechselt Glück mit Können]', 'gerade nach solchen Tagen [steigt die Versuchung|wächst der Mut|wird man leichtsinnig], [zu viel zu riskieren|auf Kredit nachzulegen|die Vorsicht über Bord zu werfen]', '[aber|doch] [ein guter Tag|ein Plus dieser Größe] [ist noch kein Trend|macht noch keine gute Saison|sagt wenig über morgen]'] },
+        { if: 'mood=="tief"', t: ['doch Panikverkäufe [machen aus Buchverlusten echte|sind selten eine gute Idee|helfen nur den Käufern von morgen]', 'gerade nach solchen Tagen [ist die Versuchung groß|liegt es nahe|drängt es viele], [alles hinzuwerfen|in Hektik zu verkaufen|dem Markt den Rücken zu kehren]', '[aber|doch] [ein schlechter Tag|ein Minus dieser Größe] [ist noch kein Absturz|entscheidet keine Saison|sagt wenig über morgen]'] },
         { if: 'mood=="ruhig"', t: ['solche Tage sind [ideal|wie gemacht|eine gute Gelegenheit], um das eigene Depot zu prüfen', 'gerade an ruhigen Tagen [lohnt sich der Blick auf das eigene Depot|bleibt Zeit für eine Bestandsaufnahme|kann man in Ruhe nachrechnen]', '[Ruhe|Stille] an der Börse ist [kein Stillstand im Depot|keine verlorene Zeit|eine Einladung zum Nachdenken]'] },
       ],
       rat: [
@@ -435,8 +453,8 @@ export const ZEITUNG = {
         { if: 'mood=="ruhig"', t: ['wie viel an einem einzigen Wert hängt', 'wie hoch die Gebühren im Jahr sind', 'wie viel Kasse bereitliegt', 'ob die Mischung noch zum eigenen Plan passt', 'ob Risiko und Ziel noch übereinstimmen', 'welche Position man eigentlich nur aus Gewohnheit hält', 'ob die Verlustgrenzen noch stimmen'] },
       ],
       rat2: [
-        { if: 'mood=="hoch"', t: ['[aber|doch] [ein Blick auf das eigene Risiko|ein kurzer Kassensturz|der Abgleich mit dem eigenen Plan] [lohnt sich auch an guten Tagen|schadet nicht|gehört dazu]','[doch|aber] [Übermut|Leichtsinn|Gier] [war noch nie ein guter Berater|kostet am Ende oft mehr, als er bringt|hat schon manches Depot geleert]', '[solange|wenn] [man den nächsten Rückschlag einplant|das Risiko im Rahmen bleibt|der Plan nicht über Bord geht]'] },
-        { if: 'mood=="tief"', t: ['[und|denn] [morgen ist ein neuer Handelstag|die nächste Eröffnung kommt bestimmt|auch dieser Abend geht vorbei]', '[doch|aber] [Hektik|Angst|Panik] [war noch nie ein guter Berater|kostet am Ende oft mehr als der Kursrutsch|macht aus kleinen Fehlern große]', '[solange|wenn] [man nicht auf Pump spekuliert|der Plan steht|die Reserven reichen]'] },
+        { if: 'mood=="hoch"', t: ['[aber|doch] [ein Blick auf das eigene Risiko|ein kurzer Kassensturz|der Abgleich mit dem eigenen Plan] [lohnt sich auch an guten Tagen|schadet nicht|gehört dazu]','[doch|aber] [Übermut|Leichtsinn|Gier] [war noch nie ein guter Berater|kostet am Ende oft mehr, als er bringt|hat schon manches Depot geleert]', '[solange|wenn] [der nächste Rückschlag eingeplant ist|das Risiko im Rahmen bleibt|der Plan nicht über Bord geht]'] },
+        { if: 'mood=="tief"', t: ['[und|denn] [morgen ist ein neuer Handelstag|die nächste Eröffnung kommt bestimmt|auch dieser Abend geht vorbei]', '[doch|aber] [Hektik|Angst|Panik] [war noch nie ein guter Berater|kostet am Ende oft mehr als der Kursrutsch|macht aus kleinen Fehlern große]', '[solange|wenn] [keine Wette auf Pump im Spiel ist|der Plan steht|die Reserven reichen]'] },
         { if: 'mood=="ruhig"', t: ['[wer das beantwortet, ist für den nächsten unruhigen Tag gerüstet|an ruhigen Tagen findet man die Antwort leichter|die Antwort kostet nur ein paar Minuten]', '[denn|und] [die nächste große Bewegung|der nächste unruhige Tag] kommt [bestimmt|früher oder später|ohne Vorwarnung]', '[besser jetzt nachdenken als später hektisch handeln|lieber heute prüfen als im nächsten Sturm|klüger jetzt als in der nächsten Hektik]'] },
       ],
     },
@@ -448,7 +466,7 @@ export const ZEITUNG = {
   'pressPaper.wochenkommentar': {
     llm: 'pressPaper', label: 'Zeitung: Wochenkommentar', len: [120, 700], titleMax: 80,
     check: { facts },
-    vars(d) { const c = Number(d.change) || 0; return { mood: c >= 2 ? 'hoch' : c <= -2 ? 'tief' : 'ruhig', fx: { c: sp(c), a: ap(c) } }; },
+    vars(d) { const c = Number(d.change) || 0; return { mood: c >= 2 ? 'hoch' : c <= -2 ? 'tief' : 'ruhig', wochentext: true, bildfremd: Math.abs(c) >= 0.5 && Math.abs(c) < 2, fx: { c: sp(c), a: ap(c) } }; },
     rules: {
       titel: [
         { if: 'mood=="hoch"', t: ['Eine gute Woche ist kein Versprechen', 'Wochenplus mit Nebenwirkungen', 'Die Woche der Optimisten', 'Freitagsfreude, Montagsfragen', 'Nach dem Lauf ist vor der Pause', 'Fünf gute Tage'] },
@@ -457,7 +475,7 @@ export const ZEITUNG = {
       ],
       text: [
         '<w1> <w2>', '<w2> <w1>',
-        { if: 'kx.autor', w: 2, t: ['<w1> <kx_haltung>', '[?kx.auftakt:<kx_auftakt> ]<w1> <kx_haltung>', '<w1> [?kx.faden:<kx_faden> ]<kx_haltung>'] },
+        { if: 'kx.autor', w: 2, t: ['<w1> <presse_haltung>', '[?kx.auftakt:<kx_auftakt> ]<w1> <presse_haltung>', '<w1> [?kx.faden:<kx_faden> ]<presse_haltung>'] },
       ],
       w1: ['[?60:[Fünf Tage, eine Bilanz|Zur Woche|Der Blick zurück|Rückblick am Freitag|Zum Wochenschluss|Die Woche in einem Satz|Freitagabend in Wiborien]: ]<woche> – <wende>.', '<woche>; <wende>.'],
       w2: ['[Für das Wochenende heißt das|Was jetzt hilft|Unser Rat zum Wochenende|Ganz praktisch|Die Lehre der Woche|Was bleibt|Fürs Wochenende]: <tun>, <tun2>.', '<tun> – <tun2>, [so viel ist sicher|das gilt jede Woche|auch wenn es banal klingt|wie die Erfahrung zeigt|daran ändert auch diese Woche nichts].'],
@@ -467,9 +485,9 @@ export const ZEITUNG = {
         { if: 'mood=="ruhig"', t: ['Der WIBO-10 kam in dieser Woche [kaum vom Fleck|nicht recht voran|kaum in Bewegung] ({fx.c})', 'Mit {fx.c} in fünf Handelstagen [war das eher Hin und Her als Fortschritt|blieb die Woche ohne klare Richtung|endet eine Woche zum Durchschnaufen]', 'Der WIBO-10 [beendet die Woche mit|schließt die Woche mit|verbucht] {fx.c}, und [keiner weiß so recht, wohin die Reise geht|das Parkett wartet auf neue Impulse|die Händler zucken mit den Schultern]'] },
       ],
       wende: [
-        { if: 'mood=="hoch"', t: ['doch das Wochenende ist auch eine gute Gelegenheit, [Gewinne zu sichern und das Risiko zu prüfen|die eigene Mischung zu überdenken|einen Plan für schwächere Tage zu machen]', 'gerade nach starken Wochen [wächst die Versuchung|steigt die Lust], [nachzulegen, ohne nachzurechnen|zu viel auf einen Wert zu setzen|die Vorsicht zu vergessen]', '[aber|nur] [eine gute Woche|ein Wochenplus dieser Größe] [ist noch keine gute Saison|garantiert nichts für Montag|ist kein Freibrief]'] },
-        { if: 'mood=="tief"', t: ['doch wer die freien Tage nutzt, um in Ruhe auf das Depot zu schauen, [entscheidet am Montag besser|trifft klarere Entscheidungen|vermeidet Schnellschüsse]', 'gerade nach schwachen Wochen [helfen zwei Tage ohne Handel|hilft die Pause], [Abstand zu gewinnen|die Lage nüchtern zu sortieren|die eigenen Regeln zu prüfen]', '[aber|nur] [eine schlechte Woche|ein Wochenminus dieser Größe] [entscheidet keine Saison|ist noch kein Absturz|ist kein Urteil über das Depot]'] },
-        { if: 'mood=="ruhig"', t: ['doch ruhige Wochen sind die richtige Zeit, um [Strategie, Gebühren und Streuung zu prüfen|das Depot aufzuräumen|die eigenen Ziele neu zu sortieren]', 'gerade solche Wochen [sind keine verlorene Zeit|lassen Raum zum Nachdenken|laden zur Bestandsaufnahme ein]', '[aber|nur] [Seitwärtswochen|ruhige Phasen] [enden oft abrupt|halten selten lange|sind die Ruhe vor der nächsten Bewegung]'] },
+        { if: 'mood=="hoch"', t: ['doch das Wochenende ist auch eine gute Gelegenheit, [Gewinne zu sichern und das Risiko zu prüfen|die eigene Mischung zu überdenken|einen Plan für schwächere Tage zu machen]', 'gerade nach starken Wochen [wächst die Versuchung|steigt die Lust], [nachzulegen, ohne nachzurechnen|zu viel auf einen Wert zu setzen|die Vorsicht zu vergessen]', '[aber|doch] [eine gute Woche|ein Wochenplus dieser Größe] [ist noch keine gute Saison|garantiert nichts für Montag|ist kein Freibrief]'] },
+        { if: 'mood=="tief"', t: ['doch wer die freien Tage nutzt, um in Ruhe auf das Depot zu schauen, [entscheidet am Montag besser|trifft klarere Entscheidungen|vermeidet Schnellschüsse]', 'gerade nach schwachen Wochen [helfen zwei Tage ohne Handel|hilft die Pause], [Abstand zu gewinnen|die Lage nüchtern zu sortieren|die eigenen Regeln zu prüfen]', '[aber|doch] [eine schlechte Woche|ein Wochenminus dieser Größe] [entscheidet keine Saison|ist noch kein Absturz|ist kein Urteil über das Depot]'] },
+        { if: 'mood=="ruhig"', t: ['doch ruhige Wochen sind die richtige Zeit, um [Strategie, Gebühren und Streuung zu prüfen|das Depot aufzuräumen|die eigenen Ziele neu zu sortieren]', 'gerade solche Wochen [sind keine verlorene Zeit|lassen Raum zum Nachdenken|laden zur Bestandsaufnahme ein]', '[aber|doch] [Seitwärtswochen|ruhige Phasen] [enden oft abrupt|halten selten lange|sind die Ruhe vor der nächsten Bewegung]'] },
       ],
       tun: [
         { if: 'mood=="hoch"', t: ['wer gestreut hat, kann die Woche genießen', 'ein Teilgewinn im Sack beruhigt', 'die Kasse aufzufüllen ist kein Fehler', 'ein Blick auf die Gewichte im Depot lohnt sich', 'die Stopps zu prüfen kostet nur Minuten'] },
@@ -478,7 +496,7 @@ export const ZEITUNG = {
       ],
       tun2: [
         { if: 'mood=="hoch"', t: ['[denn|und] [gute Wochen|starke Läufe] [enden irgendwann|halten nicht ewig]', '[bevor|ehe] [der Markt wieder anders denkt|die nächste Delle kommt|die Stimmung kippt]', '[doch|aber] [Übermut|Gier] [ist ein schlechter Ratgeber|rächt sich meistens]'] },
-        { if: 'mood=="tief"', t: ['[denn|und] [schwache Wochen|Rückschläge] [gehören zum Spiel|kommen und gehen]', '[bevor|ehe] [am Montag die Glocke läutet|die neue Woche beginnt|der Trubel wieder losgeht]', '[doch|aber] [Hektik|Angst] [ist ein schlechter Ratgeber|kostet meist mehr als der Kursrutsch]'] },
+        { if: 'mood=="tief"', t: ['[denn|und] [schwache Wochen|Rückschläge] [gehören zum Spiel|kommen und gehen]', '[bevor|ehe] [die Glocke wieder läutet|die neue Woche beginnt|der Trubel wieder losgeht]', '[doch|aber] [Hektik|Angst] [ist ein schlechter Ratgeber|kostet meist mehr als der Kursrutsch]'] },
         { if: 'mood=="ruhig"', t: ['[denn|und] [die nächste Woche|der Montag] [kann ganz anders aussehen|bringt vielleicht mehr Bewegung]', '[bevor|ehe] [die Kurse wieder Tempo aufnehmen|es wieder lebhafter wird|der nächste Ausschlag kommt]', '[doch|aber] [Langeweile|Ruhe] [ist kein Grund zur Untätigkeit|lässt sich gut nutzen]'] },
       ],
     },
@@ -506,21 +524,21 @@ export const ZEITUNG = {
         { if: '!up', t: ['<idx>[?best:; <br>]. [?down:<verl>.]'] },
       ],
       idx: [
-        '[Der Leitindex WIBO-10|Der WIBO-10|Das Börsenbarometer WIBO-10] [steht nach dieser Woche|geht|verabschiedet sich] [bei {fx.w} Punkten|mit {fx.w} Punkten] [ins Wochenende|in die Pause|aus der Woche] ({fx.c} {span})',
+        '[Der Leitindex WIBO-10|Der WIBO-10|Das Börsenbarometer WIBO-10] [geht mit {fx.w} Punkten ins Wochenende|verabschiedet sich mit {fx.w} Punkten in die Pause|steht nach dieser Woche bei {fx.w} Punkten] ({fx.c} {span})',
         '[Bilanz der Woche|Wochenbilanz|Unterm Strich|Nach fünf Handelstagen]: [der WIBO-10|der Leitindex] [kommt auf {fx.w} Punkte|steht bei {fx.w} Punkten|notiert bei {fx.w} Punkten], {fx.c} {span}',
         'Mit {fx.c} {span} [geht der WIBO-10 ins Wochenende|verabschiedet sich der Leitindex ins Wochenende|endet die Börsenwoche] – [Stand|Schluss|Endstand]: {fx.w} Punkte',
         'Zum Wochenschluss {fx.w} Punkte: So [endet|beendet] der WIBO-10 die Woche, {fx.c} {span}',
         'Fünf Handelstage, [ein Ergebnis|eine Bilanz]: [Der WIBO-10|Der Leitindex] [schließt bei|steht bei] {fx.w} Punkten ({fx.c} {span})',
         '[Ins Wochenende|In die Pause] [geht|startet] der WIBO-10 mit {fx.w} Punkten, {fx.c} {span}',
         '[Zum Wochenschluss|Am Ende der Woche|Nach Börsenschluss am Freitag] [notiert|steht] der WIBO-10 bei {fx.w} Punkten ({fx.c} {span})',
-        'Die Börsenwoche ist vorbei[, und|:] der WIBO-10 [steht bei|kommt auf] {fx.w} Punkten, {fx.c} {span}',
-        '[Wer auf die Woche zurückblickt|Ein Blick zurück auf die Woche|Der Rückblick auf die Woche] [sieht|zeigt] den WIBO-10 bei {fx.w} Punkten ({fx.c} {span})',
+        'Die Börsenwoche ist vorbei[, und|:] der WIBO-10 [steht bei {fx.w} Punkten|kommt auf {fx.w} Punkte], {fx.c} {span}',
+        '[Wer auf die Woche zurückblickt, sieht|Ein Blick zurück auf die Woche zeigt|Der Rückblick auf die Woche zeigt] den WIBO-10 bei {fx.w} Punkten ({fx.c} {span})',
         'Für den WIBO-10 [stehen|bleiben] {span} {fx.c} zu Buche – [Stand|Schluss]: {fx.w} Punkte',
       ],
       gew: ['[Gewinner der Woche war|ganz vorn lag|die Woche gehörte|an der Spitze stand] {up.name} [mit {fx.uc}|({fx.uc})]', '{up.name} [war der Wert der Woche|setzte sich an die Spitze|lief allen davon] ({fx.uc})'],
       verl: ['[am meisten verlor|Schlusslicht war|das Nachsehen hatte] {down.name} ({fx.dc})', '{down.name} [erwischte eine schwache Woche|blieb weit zurück|landete am Ende der Liste] ({fx.dc})'],
-      br: ['stärkste Branche war {best.name} ({fx.bc})', '[unter den Branchen|im Branchenvergleich] [lag|hatte] {best.name} [vorn|die Nase vorn] ({fx.bc})', '{best.name} ({fx.bc}) war [die Branche der Woche|der Branchensieger]'],
-      br_satz: ['[Stärkste Branche|Branche der Woche|Bester Sektor|Vorn bei den Branchen]: {best.name} ({fx.bc}), [mit Abstand|knapp vor dem Rest|gefolgt vom breiten Mittelfeld|ein Lichtblick für viele Depots].', '[Unter den Branchen|Im Branchenvergleich] [lag|hatte] {best.name} [vorn|die Nase vorn] ({fx.bc}) – [ein Lichtblick für viele Depots|mit klarem Abstand|knapp vor dem Feld|getragen von wenigen großen Werten].'],
+      br: ['stärkste Branche war {best.name} ({fx.bc})', '[unter den Branchen|im Branchenvergleich] [lag {best.name} vorn|hatte {best.name} die Nase vorn] ({fx.bc})', '{best.name} ({fx.bc}) war [die Branche der Woche|der Branchensieger]'],
+      br_satz: ['[Stärkste Branche|Branche der Woche|Bester Sektor|Vorn bei den Branchen]: {best.name} ({fx.bc}), [mit Abstand|knapp vor dem Rest|gefolgt vom breiten Mittelfeld|ein Lichtblick für viele Depots].', '[Unter den Branchen|Im Branchenvergleich] [lag {best.name} vorn|hatte {best.name} die Nase vorn] ({fx.bc}) – [ein Lichtblick für viele Depots|mit klarem Abstand|knapp vor dem Feld|getragen von wenigen großen Werten].'],
     },
     beispiel(i) {
       const d = wuerfel(i, 'woc');
@@ -559,7 +577,7 @@ export const ZEITUNG = {
       ],
       quartal_bei: [
         { if: 'einQuartal', t: ['[darunter|dabei] [Quartalszahlen einer Firma|ein Zahlenbericht|die Bilanz eines Unternehmens]'] },
-        { if: 'mehrQuartal', t: ['[darunter|dabei] [Quartalszahlen von {quartal} Firmen|die Zahlen von {quartal} Unternehmen|{quartal} Quartalsberichte]', '[und|zudem] [öffnen|zeigen] {quartal} Unternehmen [die Bücher|ihre Zahlen]'] },
+        { if: 'mehrQuartal', t: ['[darunter|dabei] [Quartalszahlen von {quartal} Firmen|die Zahlen von {quartal} Unternehmen|{quartal} Quartalsberichte]', 'zudem [öffnen {quartal} Unternehmen ihre Bücher|zeigen {quartal} Unternehmen ihre Zahlen]', 'und {quartal} Unternehmen [öffnen ihre Bücher|zeigen ihre Zahlen]'] },
         { if: 'keinQuartal', t: ['[Quartalszahlen sind aber nicht dabei|Zahlen legt aber keine Firma vor|die Berichtssaison macht aber Pause]'] },
       ],
       quartal_oder: [
@@ -569,7 +587,7 @@ export const ZEITUNG = {
       ],
       zins_kurz: [
         '[am {zins.when}|am kommenden {zins.when}] [entscheidet die Zentralbank über den Leitzins|fällt der Zinsentscheid|tagt die Zentralbank]',
-        '[der wichtigste Termin|der Termin, auf den alle schauen|der Höhepunkt] ist der Zinsentscheid am {zins.when}',
+        '[der wichtigste Termin|der Termin, auf den alle schauen,|der Höhepunkt] ist der Zinsentscheid am {zins.when}',
       ],
       indik: [
         { if: 'indDa', t: ['vorbörslich wird der WIBO-10 bei {fx.iv} Punkten gesehen ({fx.ic})', '[die vorbörsliche Indikation|die erste Taxe|die Indikation vor der Eröffnung] [sieht|zeigt|taxiert] den WIBO-10 bei {fx.iv} Punkten ({fx.ic})', 'Händler [taxieren|sehen|erwarten] den WIBO-10 vorbörslich bei {fx.iv} Punkten ({fx.ic})'] },
@@ -578,7 +596,8 @@ export const ZEITUNG = {
       ruhe: [
         '[über das Wochenende|seit Freitag|seit dem letzten Handelstag] [ist es ruhig geblieben|gab es wenig Neues|hat sich wenig getan|blieben große Nachrichten aus]',
         '[das Parkett|die Börse|der Handel] [sammelt Kraft|wartet auf Montag|beginnt wieder|startet in eine neue Runde] [nach zwei ruhigen Tagen|nach dem Wochenende|nach der Pause]',
-        '[die Händler|die Anleger|die Fondsverwalter] [sortieren sich für|machen ihre Pläne für|stellen sich ein auf|rüsten sich für] [die kommenden Tage|den Wochenstart|die neue Runde|die nächsten fünf Handelstage]',
+        '[die Anleger|die Fondsverwalter] [sortieren sich für|machen ihre Pläne für|rüsten sich für] [die kommenden Tage|den Wochenstart|die neue Runde|die nächsten fünf Handelstage]',
+        '[die Anleger|die Fondsverwalter] stellen sich auf [die kommenden Tage|den Wochenstart|die neue Runde] ein',
       ],
       ruhe2: ['[Vor dem Wochenstart|Zum Start in die Woche|Vor der ersten Glocke|Für den Montag] [gilt|zählt|steht fest]', '[Der Blick auf den Montag|Die Lage vor der Eröffnung|Der Ausgangspunkt] [in Kürze|auf einen Blick|in einem Satz]'],
     },
@@ -594,14 +613,20 @@ export const ZEITUNG = {
   'pressPaper.feiertag': {
     llm: 'pressPaper', label: 'Zeitung: Feiertagsausgabe (Aufmacher)', len: [60, 600], titleMax: 90,
     check: { facts },
-    vars(d) { return { fx: { w: pk(d.wibo?.value), c: sp(d.wibo?.change ?? 0) } }; },
+    vars(d) {
+      // Feiertage ohne Artikel („an Neujahr“, „zu Silvester“) und mit Artikel („am Karfreitag“, „nach dem Tag der Arbeit“)
+      const n = String(d.name ?? '');
+      const ohne = /^(?:Neujahr|Silvester|Heiligabend|Ostern|Pfingsten|Weihnachten)$/.test(n);
+      return { fam: ohne ? `an ${n}` : `am ${n}`, fzum: ohne ? `zu ${n}` : `zum ${n}`, fnach: ohne ? `nach ${n}` : `nach dem ${n}`, fnom: ohne ? n : `der ${n}`,
+        fx: { w: pk(d.wibo?.value), c: sp(d.wibo?.change ?? 0) } };
+    },
     rules: {
       titel: ['{name}: Die Börse in Wiborien ruht', '{name}: Kein Handel in Wiborien', '{name} – das Parkett bleibt leer', 'Börsenfreier {name}', '{name}: Pause für die Börse'],
       text: ['<zu>. <letzt>[?weiter:; <weiter_kl>].', '<zu>; <letzt>[?weiter: – <weiter_kl>].', '[?weiter:<weiter>] <zu> – <letzt>.'],
       zu: [
         'Heute bleibt die Börse [geschlossen|zu|ohne Handel] ({name})',
-        '[Wegen des Feiertags|Am {name}|Zum {name}|Heute] [ruht der Handel|bleibt das Parkett leer|gibt es keine Kurse|läutet keine Glocke] [an der Börse Wiborien|in Wiborien|auf dem Parkett]',
-        '[Kein Handel|Handelspause|Feiertagsruhe|Stille] [an der Börse Wiborien|auf dem Parkett|in den Handelssälen], [heute ist {name}|der {name} ist börsenfrei|der {name} gehört den Familien|zum {name} macht die Börse Pause]',
+        '[Wegen des Feiertags|{fam|cap}|Heute] [ruht der Handel an der Börse Wiborien|bleibt das Parkett leer|gibt es keine Kurse an der Börse Wiborien|läutet keine Glocke auf dem Parkett|ruht der Handel in Wiborien]',
+        '[Kein Handel|Handelspause|Feiertagsruhe|Stille] [an der Börse Wiborien|auf dem Parkett|in den Handelssälen], [heute ist {name}|{fnom} ist börsenfrei|{fnom} gehört den Familien|{fzum} macht die Börse Pause]',
       ],
       letzt: [
         '[am letzten Handelstag|beim letzten Handel|vor der Pause] [schloss|endete] der WIBO-10 bei {fx.w} Punkten ({fx.c})',
@@ -610,7 +635,7 @@ export const ZEITUNG = {
       ],
       weiter_kl: ['[weiter geht es|wieder geöffnet wird|die Glocke läutet wieder|der Handel beginnt wieder|Orders werden wieder ausgeführt] [am {weiter.tag}|erst am {weiter.tag}|am kommenden {weiter.tag}] um {weiter.zeit} Uhr'],
       weiter: [
-        '[Nach dem {name}|Nach der Feiertagsruhe|Nach der Pause|Wenn der {name} vorbei ist] [geht es am {weiter.tag} um {weiter.zeit} Uhr weiter|läutet die Glocke am {weiter.tag} um {weiter.zeit} Uhr wieder|öffnet das Parkett am {weiter.tag} um {weiter.zeit} Uhr wieder|beginnt der Handel am {weiter.tag} um {weiter.zeit} Uhr].',
+        '[{fnach|cap}|Nach der Feiertagsruhe|Nach der Pause|Wenn {fnom} vorbei ist] [geht es am {weiter.tag} um {weiter.zeit} Uhr weiter|läutet die Glocke am {weiter.tag} um {weiter.zeit} Uhr wieder|öffnet das Parkett am {weiter.tag} um {weiter.zeit} Uhr wieder|beginnt der Handel am {weiter.tag} um {weiter.zeit} Uhr].',
         '[Am {weiter.tag}|Erst am {weiter.tag}|Kommenden {weiter.tag}] um {weiter.zeit} Uhr [geht es weiter|läutet wieder die Glocke|öffnet das Parkett wieder|sind Orders wieder möglich] – [bis dahin|so lange] [bleibt es still|ruht der Handel|müssen Anleger warten|bleiben Aufträge liegen].',
       ],
     },
@@ -657,7 +682,7 @@ export const ZEITUNG = {
   'pressPaper.ruhig': {
     llm: 'pressPaper', label: 'Zeitung: ruhiger Tag im Parlament', len: [60, 500],
     check: { facts },
-    vars(d) { return { koa: (d.koalition ?? []).length ? d.koalition.join(', ') : null, zeit: d.woche ? 'in dieser Woche' : 'an diesem Tag' }; },
+    vars(d) { return { koa: (d.koalition ?? []).length ? d.koalition.join(', ') : null, koaEins: (d.koalition ?? []).length === 1, zeit: d.woche ? 'in dieser Woche' : 'an diesem Tag' }; },
     rules: {
       text: ['<a> – <b>.', '<a>; <b>.', '<a>, <k>; <b>.'],
       a: [
@@ -666,11 +691,13 @@ export const ZEITUNG = {
         '[Keine neuen Beschlüsse|Nichts Neues|Kein Beschluss|Keine Abstimmung] [aus dem Parlament von Wiborien|aus dem Plenarsaal|von den Abgeordneten] {zeit}',
         '[Stille|Ruhe|Flaute] im Parlament, denn [die Abgeordneten|die Fraktionen] hatten [keine neuen Beschlüsse zu verkünden|nichts zu verabschieden|keine Abstimmung auf dem Plan]',
       ],
-      k: [{ if: 'koa', t: ['[auch die Regierungsparteien|selbst die Regierungsparteien] ({koa}) [blieben still|meldeten sich nicht zu Wort|hatten nichts Neues]', 'die Regierungsparteien ({koa}) hatten keine neuen Beschlüsse zu verkünden'] }, { if: '!koa', t: ['[die Fraktionen|die Parteien] [sortieren sich noch|beraten hinter verschlossenen Türen|warten auf neue Vorlagen]'] }],
+      // eine Regierungspartei oder mehrere (kein „die Regierungsparteien (WVP)“); kein zweites „keine neuen Beschlüsse zu verkünden“
+      k: [{ if: 'koa & koaEins', t: ['[auch die Regierungspartei|selbst die Regierungspartei] ({koa}) [blieb still|meldete sich nicht zu Wort|hatte nichts Neues]', 'die Regierungspartei ({koa}) [hielt sich zurück|legte nichts Neues vor]'] },
+        { if: 'koa & !koaEins', t: ['[auch die Regierungsparteien|selbst die Regierungsparteien] ({koa}) [blieben still|meldeten sich nicht zu Wort|hatten nichts Neues]', 'die Regierungsparteien ({koa}) [hielten sich zurück|legten nichts Neues vor]'] }, { if: '!koa', t: ['[die Fraktionen|die Parteien] [sortieren sich noch|beraten hinter verschlossenen Türen|warten auf neue Vorlagen]'] }],
       b: [
         'Anleger [richten den Blick wieder auf|schauen wieder auf|konzentrieren sich wieder auf] [die Unternehmen|die Firmen|die Zahlen der Firmen|die Bilanzen]',
         '[für die Börse|für Anleger|für das Parkett] [zählen damit wieder die Firmen|stehen die Unternehmen im Vordergrund|ist das eher eine gute Nachricht|bedeutet das: keine Überraschung aus der Politik]',
-        '[die Aufmerksamkeit|der Blick des Marktes|das Interesse der Händler] [gilt|wandert|richtet sich] [wieder den Zahlen der Firmen|wieder den Unternehmen|auf die Firmenmeldungen]',
+        '[die Aufmerksamkeit|der Blick des Marktes|das Interesse der Händler] [gilt wieder den Zahlen der Firmen|gilt wieder den Unternehmen|wandert wieder zu den Firmen|richtet sich auf die Firmenmeldungen]',
       ],
     },
     beispiel(i) { const d = wuerfel(i, 'ruh'); return { woche: d.chance(0.4), koalition: d.chance(0.7) ? d.some(['Wiborische Volkspartei', 'Grüne Allianz', 'Liberale Mitte', 'Soziale Union'], d.int(1, 2)) : [] }; },

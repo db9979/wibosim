@@ -58,6 +58,10 @@ export function anteilWort(x) {
   for (const b of BRUECHE) if (dist(b) < dist(best)) best = b;
   return `${nahe(v, best[0], 0.05)} ${best[1]}`;
 }
+/** Verlangt der erzählte Anteil (anteilWort) ein Verb im Plural? „zwei Drittel“, „drei Viertel“ ja; „ein Drittel“, „die Hälfte“, „fast alles“ nein */
+export function anteilPlural(x) {
+  return /(?:zwei|drei|vier|neun)\s+\p{L}+tel$/u.test(anteilWort(x));
+}
 const MAL = { 2: 'doppelt', 3: 'dreimal', 4: 'viermal', 5: 'fünfmal', 6: 'sechsmal', 7: 'siebenmal', 8: 'achtmal', 9: 'neunmal', 10: 'zehnmal' };
 /**
  * Verhältnis in Worten: faktorWort(2,1) → „gut doppelt so viel“, 0,5 → „etwa halb so viel“, 1,3 → „knapp ein Drittel
@@ -432,6 +436,8 @@ export const lc1 = (s) => { const t = String(s ?? ''); return t.charAt(0).toLowe
 export const ohnePunkt = (s) => String(s ?? '').trim().replace(/[.]$/, '');
 
 const ABBR = /(?:z\.\s?B|u\.\s?a|d\.\s?h|bzw|ca|Nr|Dr|Prof|vgl|usw|etc|o\.\s?ä|Co|Mio|Mrd|Std|St|i\.\s?d\.\s?R)\.$/;
+/** Abgekürzter Nachname („Anna G.“): danach geht der Satz weiter */
+const INITIALE = /(?:^|[\s(„])\p{Lu}\.$/u;
 /**
  * Feinschliff eines zusammengesetzten Textes: Leerzeichen, Zeichensetzung, Großschreibung am Satzanfang.
  * Absätze („\n\n“) bleiben erhalten.
@@ -450,7 +456,8 @@ export function feinschliff(s) {
     t = capAnfang(t);
     t = t.replace(/([.!?]“?\s+)(„?)(\p{Ll})/gu, (m, a, q, ch, off, all) => {
       const before = all.slice(0, off + 1);
-      if (ABBR.test(before.trimEnd().replace(/“$/, ''))) return m;
+      const vor = before.trimEnd().replace(/“$/, '');
+      if (ABBR.test(vor) || INITIALE.test(vor)) return m;
       if (/\p{Lu}/u.test(all.charAt(off + m.length))) return m;   // Markennamen mit Binnenmajuskel („iPhone“) bleiben
       return `${a}${q}${ch.toUpperCase()}`;
     });
@@ -468,13 +475,21 @@ export function saetze(s) {
     const parts = p.split(/(?<=[.!?]“?)\s+/);
     for (const x of parts) {
       cur = cur ? `${cur} ${x}` : x;
-      if (ABBR.test(cur.replace(/“$/, ''))) continue;
+      if (ABBR.test(cur.replace(/“$/, '')) || INITIALE.test(cur.replace(/“$/, ''))) continue;
       if (cur.trim()) out.push(cur.trim());
       cur = '';
     }
     if (cur.trim()) out.push(cur.trim());
   }
   return out;
+}
+
+/** Dativ Plural einer Nominalgruppe ohne Artikel: Wörter auf -e, -er, -el bekommen ein -n (bis zur ersten Präposition) */
+export function datPlural(v) {
+  const t = String(v ?? '');
+  const m = t.match(/^(.*?)(\s(?:auf|aus|in|im|vom|von|mit|an|am|für)\s.*)?$/);
+  const kopf = m[1].split(' ').map((w) => (/^(und|oder)$/.test(w) || !/(?:e|er|el)$/.test(w) ? w : `${w}n`)).join(' ');
+  return kopf + (m[2] ?? '');
 }
 
 // ---------------------------------------------------------------- Filter für Platzhalter {wert|filter:arg}
@@ -504,6 +519,14 @@ export const FILTERS = {
   /** Zahlen erzählen: {x|anteil} „knapp ein Fünftel“, {r|faktor:so hoch} „gut doppelt so hoch“, {x|rund:%} „rund 3 %“,
    * {n|ordnung} „dritten“ */
   anteil: (v) => anteilWort(v), faktor: (v, was) => faktorWort(v, was), rund: (v, e) => ungefaehr(v, e), ordnung,
+  /** Ordnungszahl im Nominativ nach „der“: {n|ordnom} „dritte“ („Es ist der dritte Verlusttag“) */
+  ordnom: (v) => ordnung(v).replace(/n$/, ''),
+  /** Verb nach erzähltem Anteil: {x|anteilnum:legte:legten} – „ein Drittel legte zu“, „zwei Drittel legten zu“ */
+  anteilnum: (v, ein, mehr) => (anteilPlural(v) ? mehr : ein),
+  /** Menge mit ausgeschriebener Eins: {n|stueck:Wechsel:Wechseln:einem} – „einem Wechsel“, „3 Wechseln“ (statt „1 Wechsel“) */
+  /** Pluralgruppe im Dativ: {kunden|datpl} – „mit Vereinen“, „bei jungen Familien“, „von Haushalten auf dem Land“ */
+  datpl: (v) => datPlural(v),
+  stueck: (v, ein, mehr, eins = 'ein') => (Math.abs(Number(v)) === 1 ? `${eins} ${ein}` : `${zahl(v, 1)} ${mehr}`),
 };
 
 // ---------------------------------------------------------------- Lektorat: ein Gedankenstrich je Satzteil
