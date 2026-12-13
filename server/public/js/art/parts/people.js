@@ -3,6 +3,7 @@
 import { n, rect, rrect, circ, ell, poly, path, line, g, op } from '../svg.js';
 const n1 = n;
 import { mix, darken, lighten } from '../color.js';
+import { head3, headStyle } from '../v3/kopf.js';
 
 export const POSES = ['stand', 'walk', 'case', 'umbrella', 'placard', 'arm', 'child', 'phone', 'megaphone', 'camera'];
 
@@ -41,8 +42,14 @@ export function person(c, x, yb, h, o = {}) {
     s += path(`M${n(x + (c.lx < 0 ? -1 : 1) * sw * 0.44)} ${n(sy - h * 0.02)}l${n((c.lx < 0 ? -1 : 1) * sw * 0.04)} ${n(bot - sy)}`, 'none', ` stroke="${P.hl}" stroke-width="${n(Math.max(0.4, h * 0.012))}"${op(c.T.night ? 0.2 : 0.4)}`);
   }
   // Hals, Kopf, Haar (kurz, lang oder Knoten)
-  s += (fine ? rect(x - hr * 0.35, top + hr * 1.6, hr * 0.7, h * 0.06, darken(skin, 0.12)) : '') + circ(x, top + hr * 1.15, hr, skin);
-  if (o.hair !== false) {
+  s += fine ? rect(x - hr * 0.35, top + hr * 1.6, hr * 0.7, h * 0.06, darken(skin, 0.12)) : '';
+  if (fine && hr >= 2.6 && o.hair !== false) {
+    // groß genug: Kopf mit Frisur (kopf.js), Gesicht erst ab hr 4.5 wegen des Bytebudgets; die Zufallsfolge bleibt gleich
+    c.r.int(0, 3);
+    const st = headStyle(`${n(x)}|${n(yb)}|${skin}|${hairC}`);
+    s += head3(x, top + hr * 1.15, hr, { skin, hair: hairC, style: st.style, grey: st.grey, dir: o.flip ? -1 : 1, lit: c.lx ?? 1, face: hr >= 4.5 });
+  } else s += circ(x, top + hr * 1.15, hr, skin);
+  if (o.hair !== false && !(fine && hr >= 2.6)) {
     const hk = c.r.int(0, 3);
     if (hk === 0) s += path(`M${n(x - hr * 1.05)} ${n(top + hr * 1.2)}a${n(hr * 1.05)} ${n(hr * 1.1)} 0 0 1 ${n(hr * 2.1)} 0q${n(-hr * 0.9)} ${n(-hr * 0.6)} ${n(-hr * 2.1)} 0z`, hairC);
     else if (hk === 1) s += path(`M${n(x - hr * 1.1)} ${n(top + hr * 2.6)}v${n(-hr * 1.4)}a${n(hr * 1.1)} ${n(hr * 1.15)} 0 0 1 ${n(hr * 2.2)} 0v${n(hr * 1.4)}h${n(-hr * 0.4)}v${n(-hr * 1.2)}q${n(-hr * 0.7)} ${n(-hr * 0.5)} ${n(-hr * 1.4)} 0v${n(hr * 1.2)}z`, hairC);

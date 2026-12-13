@@ -31,7 +31,8 @@ export const LOOK_SLOTS = [
   ['face', 'Gesichtsform', [L('oval', 'Oval'), L('rund', 'Rund'), L('lang', 'Länglich'), L('eckig', 'Eckig'), L('herz', 'Herzförmig'), L('raute', 'Rautenförmig')]],
   ['hair', 'Frisur', [...HAIRSTYLE_IDS.map((id) => L(id, HAIR_LABEL[id] ?? id)),
     L('fade', 'Fade', lv(2)), L('space-buns', 'Zwei Knoten', lv(3)), L('seitenzopf', 'Seitenzopf', lv(4)), L('wuschel', 'Wuschelkopf', lv(5)),
-    L('flechtkranz', 'Flechtkranz', lv(7)), L('irokese', 'Irokese', lv(9))]],
+    L('flechtkranz', 'Flechtkranz', lv(7)), L('irokese', 'Irokese', lv(9)),
+    L('fransen', 'Fransen'), L('wellen', 'Wellen'), L('high-top', 'High Top'), L('halblang', 'Halblang'), L('hochsteck', 'Hochgesteckt'), L('dauerwelle', 'Dauerwelle')]],
   ['hc', 'Haarfarbe', Object.entries(HAIR_COLORS).map(([id, c]) => ({ id, label: HC_LABEL[id] ?? id, color: c, ...(DYED.has(id) ? { need: lv(5) } : {}) }))],
   ['eyes', 'Augen', [L('punkt', 'Punkte'), L('mandel', 'Mandelform'), L('rund', 'Rund'), L('schmal', 'Schmal'), L('lid', 'Mit Lidstrich')]],
   ['brows', 'Brauen', [L('gerade', 'Gerade'), L('bogen', 'Bogen'), L('kraeftig', 'Kräftig'), L('fein', 'Fein'), L('kantig', 'Kantig')]],
@@ -153,12 +154,12 @@ export function lookTraits(look) {
 }
 /**
  * Figur als Porträt-SVG (quadratisch, mit Hintergrund).
- * @param {object} look @param {{size?: number, label?: string, cls?: string, bare?: boolean}} [o]
+ * @param {object} look @param {{size?: number, label?: string, cls?: string, bare?: boolean, mood?: string}} [o]  mood: Ausdruck für diesen Auftritt
  */
 export function lookSvg(look, o = {}) {
   const { traits, extra, mood } = lookTraits(look);
-  const svg = portrait({ seed: `figur|${traits.face}|${traits.eyes}`, traits, extra, mood, size: o.size ?? 64, label: o.label ?? '', cls: `look-pt${o.cls ? ` ${o.cls}` : ''}`, bare: !!o.bare });
-  return o.zoom && ZOOM[o.zoom] ? svg.replace('viewBox="4 6 92 92"', `viewBox="${ZOOM[o.zoom]}"`) : svg;
+  const svg = portrait({ seed: `figur|${traits.face}|${traits.eyes}`, traits, extra, mood: o.mood ?? mood, size: o.size ?? 64, label: o.label ?? '', cls: `look-pt${o.cls ? ` ${o.cls}` : ''}`, bare: !!o.bare });
+  return o.zoom && ZOOM[o.zoom] ? svg.replace(/viewBox="[^"]*"/, `viewBox="${ZOOM[o.zoom]}"`) : svg;
 }
 /** Bildausschnitte für die Auswahl im Editor: Gesicht (Augen, Brauen, Bart ...), Kopf (Frisuren, Hüte) */
 const ZOOM = { gesicht: '25 18 50 50', kopf: '14 2 72 72' };

@@ -2,7 +2,8 @@
 // Kulisse gegenüber. Haltung und Miene folgen dem Vorsprung (gelassen, siegessicher, nervös, jubelnd), darunter ein
 // Tauziehen, dessen Knoten zum Führenden wandert. Am Ende: Siegerpose mit erzeugtem Pokal, die Gegenseite gratuliert.
 // Laufende Aktualisierungen verschieben nur den Knoten (CSS-Übergang); bei „Bewegung reduzieren“ steht alles still.
-import { avatar, avatarImage, avatarHue } from '../avatar.js';
+import { avatar, avatarImage, avatarHue, avatarLook } from '../avatar.js';
+import { lookDecode, lookSvg } from './look.js';
 import { hashStr, rng } from './emblem.js';
 import { trophySvg } from './trophy.js';
 import { esc, num, player } from '../util.js';
@@ -146,6 +147,16 @@ const FACES = {
   goodsport: ['M-9 -11q3-1.8 6 0M3 -11q3-1.8 6 0', 'M-4.5 10.5q4.5 4.2 9 0', false],
 };
 
+// Ausdruck der Spielerfigur je Stimmung im Duell (die Figur zeigt ihn selbst, ohne aufgemaltes Gesicht)
+const LOOK_MOOD = { neutral: 'neutral', confident: 'smile', nervous: 'worried', cheer: 'cheer', winner: 'cheer', goodsport: 'smile' };
+/** Spielerfigur als Kopf (oder null, wenn der Spieler keine gewählt hat) */
+function lookHead(name, x, y, mood, bot) {
+  const lk = !bot && !avatarImage(name) ? lookDecode(avatarLook(name) ?? '') : null;
+  if (!lk) return null;
+  const svg = lookSvg(lk, { size: 36, mood: LOOK_MOOD[mood] ?? 'neutral', zoom: 'kopf' }).replace(/^<svg class="[^"]*"/, `<svg x="${r1(x - 18)}" y="${r1(y - 18)}" clip-path="url(#duel-hclip)"`);
+  return `<g>${svg}<circle cx="${r1(x)}" cy="${r1(y)}" r="18" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="1.5"/></g>`;
+}
+
 function face(cx, cy, mood) {
   const [brow, mouth, open] = FACES[mood] ?? FACES.neutral;
   const t = `translate(${r1(cx)} ${r1(cy)})`;
@@ -197,7 +208,7 @@ function figure({ name, x, flip, mood, seed, bot, trophySeed }) {
   if (pose.extra === 'trophy') trophy = `<g transform="translate(${r1(x + sx * fh[0] - 12)} ${r1(Math.max(6, FLOOR - lift + fh[1] - 26))})">${trophySvg(trophySeed, { size: 24 }).replace('<svg ', '<svg x="0" y="0" ')}</g>`;
   return {
     body: `<g class="duel-fig" transform="translate(${x} ${FLOOR - lift}) scale(${sx} 1)">${body}</g>`,
-    head: `<g class="duel-headg">${head(name, hx, hy, bot)}${face(hx, hy, mood)}</g>${trophy}`,
+    head: `<g class="duel-headg">${lookHead(name, hx, hy, mood, bot) ?? head(name, hx, hy, bot) + face(hx, hy, mood)}</g>${trophy}`,
     hx, hy, outward: -sx,
   };
 }

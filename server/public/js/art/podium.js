@@ -5,7 +5,7 @@
 import { avatar, avatarImage, avatarHue } from '../avatar.js';
 import { hashStr, rng } from './emblem.js';
 import { trophySvg } from './trophy.js';
-import { portrait } from './people.js';
+import { portrait, portraitTraits, SKIN as PPL_SKIN } from './people.js';
 import { esc } from '../util.js';
 
 const r1 = (x) => Math.round(x * 10) / 10;
@@ -46,7 +46,7 @@ const MEDAL = { 1: ['#ffe27a', '#d39a1c'], 2: ['#f4f7fb', '#9aa6ba'], 3: ['#f3c1
 function figure(name, x, y, place, pose) {
   const hue = avatarHue(name);
   const jacket = `hsl(${hue} 40% 34%)`, hi = `hsl(${hue} 40% 44%)`;
-  const skin = ['#f3d2b5', '#e5b48f', '#c98e64', '#a26a43', '#7a4b2d', '#f0c9a0'][hashStr(name) % 6];
+  const skin = PPL_SKIN[hashStr(name) % PPL_SKIN.length];
   const arm = (d) => `<path d="${d}" fill="none" stroke="${jacket}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>`;
   let arms;
   if (pose === 'cup') arms = arm('M-9 -52L-16 -70L-9 -89') + arm('M9 -52L16 -70L9 -89') + `<circle cx="-8.5" cy="-90" r="3.2" fill="${skin}"/><circle cx="8.5" cy="-90" r="3.2" fill="${skin}"/>`;
@@ -91,7 +91,7 @@ export function podiumSvg(pl, { seed = 'turnier', label = '' } = {}) {
   s += blk(122, 76, T1, 1, '#e3a826') + blk(52, 70, T2, 2, '#9aa6ba') + blk(198, 70, T3, 3, '#c47a3c');
   // Turnierleitung rechts, reicht den Pokal
   const px = 292, py = GROUND;
-  s += `<g transform="translate(${px} ${py})"><path d="M-5 -30L-6 -2M5 -30L6 -2" stroke="#2b2f3a" stroke-width="7" stroke-linecap="round"/><path d="M-10 -56Q0 -60 10 -56L9 -28Q0 -25 -9 -28Z" fill="#3a3f4c"/><path d="M-4 -58L0 -48l4-10z" fill="#f4f1ea"/><path d="M-1.4 -55h2.8l.8 10-2.2 3-2.2-3z" fill="#e3b341"/><path d="M-9 -52L-18 -46L-26 -50" fill="none" stroke="#3a3f4c" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="-27" cy="-50" r="3" fill="#e5b48f"/></g>`;
+  s += `<g transform="translate(${px} ${py})"><path d="M-5 -30L-6 -2M5 -30L6 -2" stroke="#2b2f3a" stroke-width="7" stroke-linecap="round"/><path d="M-10 -56Q0 -60 10 -56L9 -28Q0 -25 -9 -28Z" fill="#3a3f4c"/><path d="M-4 -58L0 -48l4-10z" fill="#f4f1ea"/><path d="M-1.4 -55h2.8l.8 10-2.2 3-2.2-3z" fill="#e3b341"/><path d="M-9 -52L-18 -46L-26 -50" fill="none" stroke="#3a3f4c" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="-27" cy="-50" r="3" fill="${PPL_SKIN[portraitTraits({ seed: `turnierleitung:${seed}`, role: 'ceo' }).skin]}"/></g>`;
   s += `<clipPath id="pod-pclip"><circle cx="${px}" cy="${py - 76}" r="12"/></clipPath><g clip-path="url(#pod-pclip)">${portrait({ seed: `turnierleitung:${seed}`, role: 'ceo', mood: 'smile', size: 28 }).replace('<svg ', `<svg x="${px - 14}" y="${py - 90}" `)}</g><circle cx="${px}" cy="${py - 76}" r="12" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="1.2"/>`;
   // Figuren
   if (pl.second) s += figure(pl.second, 87, T2, 2, 'wave');
