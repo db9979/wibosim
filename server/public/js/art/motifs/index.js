@@ -62,6 +62,9 @@ const ONLY = {
   'boerse:stier': [...DOWNTOWN, 'fluss', 'vorstadt'], 'boerse:baer': [...DOWNTOWN, 'fluss', 'vorstadt'], 'boerse:muenzen': [...DOWNTOWN, 'fluss', 'vorstadt'],
   'energie:windpark': ['felder', 'huegel', 'moor', 'duenen', 'kueste', 'berge', 'seewald', 'weinberge'], 'energie:kraftwerk': ['industrie', 'felder', 'fluss', 'huegel', 'kueste', 'moor', 'steinbruch'],
   'energie:pipeline': ['felder', 'moor', 'duenen', 'steinbruch', 'huegel', 'kueste', 'berge'], 'energie:gastanks': ['industrie', 'hafen', 'felder', 'fluss', 'kueste', 'huegel', 'vorstadt'],
+  'handel:gueterzug': ['industrie', 'felder', 'huegel', 'moor', 'steinbruch', 'seewald', 'fluss', 'kueste', 'berge', 'duenen', 'weinberge', 'vorstadt'], 'verkehr:viadukt': ['huegel', 'berge', 'seewald', 'felder', 'moor', 'fluss', 'kueste', 'duenen', 'steinbruch'],
+  'verkehr:bahnhof': ['skyline', 'altstadt', 'vorstadt', 'bankenviertel', 'kanal', 'promenade', 'fluss', 'hafen', 'huegel'], 'verkehr:tram': [...CITY, 'hafen', 'huegel'], 'handel:lkw': ['industrie', 'felder', 'huegel', 'moor', 'duenen', 'steinbruch', 'seewald', 'fluss', 'kueste', 'berge', 'vorstadt', 'weinberge'],
+  'handel:frachtflug': ['industrie', 'felder', 'huegel', 'moor', 'seewald', 'kueste', 'duenen', 'steinbruch', 'fluss', 'vorstadt', 'berge'],
   'wetter:windhose': ['felder', 'huegel', 'moor', 'berge', 'duenen', 'kueste', 'weinberge', 'seewald', 'steinbruch', 'vorstadt', 'fluss', 'industrie'],
 };
 const NO_GROUND = ['handel:kran', 'handel:hafen', 'handel:lkw', 'handel:gueterzug', 'handel:frachtflug', 'generic:leuchtturm', 'generic:stadtbruecke', 'energie:staudamm', 'energie:solar', 'energie:umspannwerk', 'krise:reede', 'krise:leerhafen', 'wetter:hochwasser', 'wetter:schneesturm', 'verkehr:autobahn', 'verkehr:viadukt', 'verkehr:bruecke', 'verkehr:flughafen', 'verkehr:tram', 'verkehr:bahnhof', 'agrar:weizen', 'agrar:weinlese', 'agrar:bewaesserung'];
