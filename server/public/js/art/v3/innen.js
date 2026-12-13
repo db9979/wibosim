@@ -143,7 +143,7 @@ export function build(c, p, r, pl) {
       bays.forEach((z, i) => {
         const kind = i === 0 ? 'tuer' : dr.pick(['bild', 'bild', 'uhr', 'leer']);
         if (kind === 'tuer') s += sideDoor(c, X, z + 0.5, z + 1.6, dr) + extinguisher(c, X, z + 2.2);
-        else if (pl.noShelf) { /* Reinraum: glatte Wandpaneele, keine offenen Regale */ } else if (style === 'labor' || style === 'tresor' || (style === 'rat' && kind === 'leer')) s += sideShelf(c, X, z + 0.5, z + 2.4, dr, style === 'labor' ? 'flaschen' : 'ordner');
+        else if (style === 'werk') { /* Fertigungshalle: kahle Wand, nur Tür und Feuerlöscher */ } else if (pl.noShelf) { /* Reinraum: glatte Wandpaneele, keine offenen Regale */ } else if (style === 'labor' || style === 'tresor' || (style === 'rat' && kind === 'leer')) s += sideShelf(c, X, z + 0.5, z + 2.4, dr, style === 'labor' ? 'flaschen' : 'ordner');
         else if (kind === 'bild') s += sidePicture(c, X, z + 0.5, z + 2.1, 1.5, Math.min(Yc - 0.8, 2.7), dr);
         else if (kind === 'uhr') s += clocks(c, X, 2.6, z + 1.3, 1, 0, dr, { labels: false, rad: 0.25 }).replace(/<circle/g, '<circle');
       });

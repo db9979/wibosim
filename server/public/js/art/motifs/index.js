@@ -36,7 +36,7 @@ const ONLY = {
   'proteste:streik': ['industrie', 'werft', 'hafen', 'vorstadt', 'kanal', 'felder'], 'verkehr:tankstelle': ['vorstadt', 'industrie', 'felder', 'huegel', 'fluss'],
   'handel:container': ['hafen', 'werft', 'industrie', 'kanal', 'bucht'], 'handel:kran': ['hafen', 'werft', 'kanal', 'bucht', 'kueste'], 'handel:hafen': ['hafen', 'werft', 'bucht', 'kueste', 'promenade'],
   'wetter:gewitter': ['felder', 'huegel', 'fluss', 'moor', 'seewald', 'berge', 'weinberge', 'kueste', 'duenen', 'vorstadt', 'steinbruch'], 'wetter:duerre': ['felder', 'huegel', 'steinbruch', 'duenen', 'moor', 'weinberge', 'berge', 'fluss', 'kueste', 'vorstadt'],
-  'wetter:schneesturm': ['vorstadt', 'felder', 'huegel', 'berge', 'seewald', 'altstadt', 'fluss', 'industrie', 'moor', 'weinberge'],
+  'wetter:schneesturm': ['felder', 'huegel', 'berge', 'seewald', 'moor', 'weinberge', 'industrie', 'steinbruch', 'duenen'],
   'wetter:wetterstation': ['felder', 'huegel', 'berge', 'kueste', 'moor', 'seewald', 'duenen', 'fluss', 'weinberge', 'steinbruch'],
   'energie:dachsolar': ['vorstadt', 'huegel', 'felder', 'fluss', 'altstadt', 'kanal', 'seewald', 'weinberge'], 'energie:solar': ['felder', 'huegel', 'moor', 'duenen', 'fluss', 'weinberge', 'steinbruch', 'kueste', 'vorstadt', 'industrie'],
   'energie:umspannwerk': ['felder', 'huegel', 'industrie', 'vorstadt', 'fluss', 'moor', 'berge', 'kueste', 'steinbruch'], 'energie:netz': ['felder', 'huegel', 'industrie', 'vorstadt', 'fluss', 'moor', 'berge', 'weinberge', 'seewald', 'steinbruch'],
@@ -65,6 +65,8 @@ const ONLY = {
   'handel:gueterzug': ['industrie', 'felder', 'huegel', 'moor', 'steinbruch', 'seewald', 'fluss', 'kueste', 'berge', 'duenen', 'weinberge', 'vorstadt'], 'verkehr:viadukt': ['huegel', 'berge', 'seewald', 'felder', 'moor', 'fluss', 'kueste', 'duenen', 'steinbruch'],
   'verkehr:bahnhof': ['skyline', 'altstadt', 'vorstadt', 'bankenviertel', 'kanal', 'promenade', 'fluss', 'hafen', 'huegel'], 'verkehr:tram': [...CITY, 'hafen', 'huegel'], 'handel:lkw': ['industrie', 'felder', 'huegel', 'moor', 'duenen', 'steinbruch', 'seewald', 'fluss', 'kueste', 'berge', 'vorstadt', 'weinberge'],
   'handel:frachtflug': ['industrie', 'felder', 'huegel', 'moor', 'seewald', 'kueste', 'duenen', 'steinbruch', 'fluss', 'vorstadt', 'berge'],
+  // Wasserszenen (v3/kueste.js): Reede und Brücke brauchen offenes Wasser bzw. einen Fluss ohne Speicherufer
+  'krise:reede': ['kueste', 'bucht', 'promenade'], 'generic:leuchtturm': ['kueste', 'bucht', 'promenade', 'hafen', 'werft'], 'verkehr:bruecke': ['fluss', 'bucht', 'promenade', 'kanal', 'hafen', 'kueste', 'werft'],
   'wetter:windhose': ['felder', 'huegel', 'moor', 'berge', 'duenen', 'kueste', 'weinberge', 'seewald', 'steinbruch', 'vorstadt', 'fluss', 'industrie'],
 };
 const NO_GROUND = ['handel:kran', 'handel:hafen', 'handel:lkw', 'handel:gueterzug', 'handel:frachtflug', 'generic:leuchtturm', 'generic:stadtbruecke', 'energie:staudamm', 'energie:solar', 'energie:umspannwerk', 'krise:reede', 'krise:leerhafen', 'wetter:hochwasser', 'wetter:schneesturm', 'verkehr:autobahn', 'verkehr:viadukt', 'verkehr:bruecke', 'verkehr:flughafen', 'verkehr:tram', 'verkehr:bahnhof', 'agrar:weizen', 'agrar:weinlese', 'agrar:bewaesserung'];
@@ -73,6 +75,6 @@ for (const [ref, bgs] of Object.entries(ONLY)) { const [c, k] = ref.split(':'), 
 const TODS_OK = { 'agrar:weizen': ['dawn', 'day', 'dusk', 'overcast', 'day', 'night'], 'agrar:maehdrescher': ['dawn', 'day', 'dusk', 'overcast', 'day'] };
 for (const [ref, tods] of Object.entries(TODS_OK)) { const [c, k] = ref.split(':'), m = MOTIFS[c]?.find((x) => x.k === k); if (m && !m.tods) m.tods = tods; }
 // Windhose (v3/szenen.js): nur Unwetterlicht, keine Abendsonne neben dem Trichter
-const TODS_SET = { 'wetter:windhose': ['overcast', 'overcast', 'day', 'storm', 'dusk', 'dawn', 'rain'] };
+const TODS_SET = { 'wetter:windhose': ['overcast', 'overcast', 'day', 'storm', 'dusk', 'dawn', 'rain'], 'wetter:schneesturm': ['snow', 'snow', 'night', 'fog', 'overcast', 'dusk', 'dawn', 'day'] };
 for (const [ref, tods] of Object.entries(TODS_SET)) { const [c, k] = ref.split(':'), m = MOTIFS[c]?.find((x) => x.k === k); if (m) m.tods = tods; }
 for (const ref of NO_GROUND) { const [c, k] = ref.split(':'), m = MOTIFS[c]?.find((x) => x.k === k); if (m) m.ground = false; }

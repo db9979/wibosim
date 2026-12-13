@@ -18,7 +18,7 @@ import { protest } from './figur.js';
 import { tickerItems } from './szenen.js';
 
 const FAMILIES = [stadt, wasser, land];
-const FAM = { stadt, wasser, land };
+const FAM = { stadt, wasser, land, innen };
 /** Hintergrund → Kulisse */
 export const V3_BG = Object.fromEntries(FAMILIES.flatMap((f) => f.BGS.map((b) => [b, f])));
 export const V3_BGS = Object.keys(V3_BG);

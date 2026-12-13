@@ -208,7 +208,7 @@ export function build(c, p, r, pl) {
 /** Wasserfläche: Himmelsspiegelung, gespiegelte Welt (gewellt), Wellenlinien, Lichtbahnen, Glitzern unter der Sonne */
 function waterLayer(c, zq, zf, refl, bg) {
   const T = c.T, W = c.W, H = c.H;
-  const top = zf ? c.p(0, 0, zf)[1] : c.hz, bot = c.p(0, 0, zq)[1];
+  const top = zf ? c.p(0, 0, zf)[1] : c.hz, bot = c.p(0, QY, zq)[1];
   const wc = T.snow ? '#7a8a9a' : bg === 'kanal' || bg === 'fluss' ? '#3e5a5a' : '#2f5470';
   let s = R(0, top, W, bot - top + 2, c.lgu([[0, mix(T.sky[T.sky.length - 1], wc, 0.25)], [0.25, mix(T.sky[2], wc, 0.5)], [1, c.air(darken(wc, T.night ? 0.5 : 0.15), 20, 0.3)]], 0, top, 0, bot));
   c.hooks.push({ t: 'water', y0: top, y1: bot });
