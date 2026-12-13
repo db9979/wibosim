@@ -8,7 +8,8 @@
 //   crowd({ seed, n, topic, group, place, w, h })                   → SVG-Text (Protest oder Streik)
 //   streetScene({ seed, kind, season, hour, w, h })                 → SVG-Text (ruhiger Alltag)
 //   slogansFor(topic, group)                                        → kurze Losungen für Schilder
-import { rng, mix, escA, SKIN, portrait, moodOf, MOOD_LABEL } from './people.js';
+import { rng, mix, escA, SKIN, portrait, moodOf, MOOD_LABEL, groupTraits } from './people.js';
+import { headStyle } from './v3/kopf.js';
 
 const f1 = (n) => +n.toFixed(1);
 const P = (d, fill, x = '') => `<path d="${d}" fill="${fill}"${x}/>`;
@@ -57,9 +58,12 @@ const GROUP_ROLE = { arbeit: 'arbeit', rente: 'rente', unter: 'unter', jung: 'ju
 export function moodFaces({ group = 'buerger', mood = 50, n = 3, size = 32, seed = '' } = {}) {
   const r = rng(`faces|${group}|${seed}`);
   const out = [];
+  // verschiedene Gesichter: Merkmale über die Gruppe gestreut (keine Doppelgänger nebeneinander)
+  const role = GROUP_ROLE[group] ?? 'buerger';
+  const ts = groupTraits(Array.from({ length: n }, (_, i) => ({ seed: `${group}|${seed}|${i}`, role })));
   for (let i = 0; i < n; i++) {
     const m = Math.max(0, Math.min(100, mood + (i === 0 ? 0 : r.range(-9, 9))));
-    out.push(portrait({ seed: `${group}|${seed}|${i}`, role: GROUP_ROLE[group] ?? 'buerger', mood: m, size }));
+    out.push(portrait({ seed: `${group}|${seed}|${i}`, role, mood: m, size, traits: ts[i], fine: true }));
   }
   const word = MOOD_LABEL[moodOf(mood)];
   return `<span class="mood-faces" role="img" aria-label="${escA(`Gesichter der Gruppe: überwiegend ${word}`)}">${out.join('')}</span>`;
@@ -168,15 +172,25 @@ const COATS = ['#3d5a80', '#2a7f7a', '#b25b3a', '#6a4a7a', '#c9a03a', '#3a3d44',
 const HAIRS = ['#1d1714', '#33241c', '#4e3628', '#86522f', '#a7865a', '#d3ad6d', '#8f8b86', '#bdb9b2'];
 let FIG = 'f';
 /** Bausteine einer Figur einmal je Szene (spart Bytes) */
-const figDefs = (id) => { FIG = id; return `<defs><path id="${id}b" d="M-7 24V12Q-7 5.5 0 5Q7 5.5 7 12V24Z"/><path id="${id}h" d="M-4.4 .4a4.4 4.6 0 0 1 8.8 0q-4.4 -2.4 -8.8 0z"/><path id="${id}c" d="M-4.6 -.6a4.6 4.6 0 0 1 9.2 0z"/></defs>`; };
+const figDefs = (id) => { FIG = id; return `<defs><path id="${id}b" d="M-7 24V12Q-7 5.5 0 5Q7 5.5 7 12V24Z"/><path id="${id}h" d="M-4.4 .4a4.4 4.6 0 0 1 8.8 0q-4.4 -2.4 -8.8 0z"/><path id="${id}c" d="M-4.6 -.6a4.6 4.6 0 0 1 9.2 0z"/>`
+  + `<path id="${id}l" d="M-4.7 .4a4.7 4.9 0 0 1 9.4 0v6.4h-2.1v-5.6q-2.6-2.3-5.2 0v5.6h-2.1z"/><path id="${id}u" d="M-4.4 .4a4.4 4.6 0 0 1 8.8 0q-4.4-2.4-8.8 0zM-2.2 -5.6a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0-4.4 0z"/>`
+  + `<path id="${id}k" d="M-5 .6a2.3 2.3 0 0 1 1.2-4.4a2.5 2.5 0 0 1 4.6-1.2a2.5 2.5 0 0 1 4 2.4a2.2 2.2 0 0 1 .2 3.2q-5-2.8-10 0z"/><path id="${id}g" d="M-4.3 1.4q-.4-2.6 1.2-3.4l.4 2.6zM4.3 1.4q.4-2.6-1.2-3.4l-.4 2.6z"/>`
+  + `<path id="${id}e" d="M-2.15 .5a.55 .65 0 1 0 1.1 0a.55 .65 0 1 0-1.1 0zM1.05 .5a.55 .65 0 1 0 1.1 0a.55 .65 0 1 0-1.1 0z"/></defs>`; };
 function figure(x, y, s, r, haze, hazeCol, { arm = 0, vest = false, hat = null } = {}) {
   const coat = mix(vest ? '#f08a24' : r.pick(COATS), hazeCol, haze);
   const skin = mix(r.pick(SKIN), hazeCol, haze);
   const hair = mix(r.pick(HAIRS), hazeCol, haze);
   let o = `<g transform="translate(${f1(x)} ${f1(y)}) scale(${+s.toFixed(2)})"><use href="#${FIG}b" fill="${coat}"/>`;
   if (arm) o += `<path d="M${arm * 5} 9L${arm * 7} -3" stroke="${coat}" stroke-width="2.6" stroke-linecap="round"/>` + `<circle cx="${arm * 7}" cy="-3.5" r="1.4" fill="${skin}"/>`;
-  o += `<circle r="4.2" fill="${skin}"/>`;
   const hs = r.next();
+  // vordere Reihen: Frisur aus mehreren Formen (kurz, lang, Knoten, Locken, Glatze) und Augen; hinten der schlichte Kopf
+  if (!hat && s >= 1.1 && haze < 0.3) {
+    const st = headStyle(`${f1(x)}|${f1(y)}|${skin}`), hcol = st.grey ? mix(hair, '#d8d4cc', 0.7) : hair;
+    const id = { lang: 'l', schulter: 'l', dutt: 'u', zopf: 'u', locken: 'k', glatze: 'g' }[st.style] ?? 'h';
+    if (id === 'l') o += `<use href="#${FIG}l" fill="${mix(hcol, '#000000', 0.2)}"/>`;
+    return `${o}<circle r="4.2" fill="${skin}"/><use href="#${FIG}${id === 'l' ? 'h' : id}" fill="${hcol}"/><use href="#${FIG}e" fill="${mix(skin, '#120a06', 0.8)}"/></g>`;
+  }
+  o += `<circle r="4.2" fill="${skin}"/>`;
   if (hat) o += `<use href="#${FIG}c" fill="${mix(hat, hazeCol, haze)}"/>`;
   else if (hs < 0.75) o += `<use href="#${FIG}h" fill="${hair}"/>`;
   else if (hs < 0.85) o += `<circle cy="-.6" r="5.4" fill="${hair}"/><circle cy=".2" r="4" fill="${skin}"/>`;

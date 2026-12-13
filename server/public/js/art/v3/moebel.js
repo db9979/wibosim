@@ -6,7 +6,7 @@
 // (c.ground), damit auch die Bodenprüfung weiß, worauf die Rednerin steht.
 import { mix, lighten, darken, n, dq, P, R, C, E, Ln, O, clamp, glow, contact } from './core.js';
 import { solid, shadowBox, rq, rqd, textAt, lit, logoFront, mark } from './bau3.js';
-import { standing, seatedBack, figure, outfit } from './figur.js';
+import { standing, seatedBack, figure, outfit, deskWorker } from './figur.js';
 import { trend, arrowDisc, portraitAt, product, dirCol, FONT } from '../cue.js';
 import { candles, chartGrid } from '../parts/stage.js';
 import { moodOf, worldy, content, panel, tickerBand, clocks, cup, papers, keyboard, deskLamp, plant, lightPool, leds, beacon } from './raum.js';
@@ -531,14 +531,19 @@ function trading(kind) {
         }
         return s;
       })(z, half, dr.fork(`t${i}`)) });
-      items.push({ z: z - 0.55, f: ((z, rr) => () => {
+      items.push({ z: z - 0.55, f: ((z, half, rr) => () => {
         let s = '';
+        // Plätze: meist besetzt (tippen, telefonieren, zurückgelehnt, Kopf zur Seite); je Reihe höchstens eine Person, die
+        // aufgestanden ist und auf die Kurswand zeigt; sonst leere Stühle
+        let up = false;
         for (const x of seats) {
-          if (rr() < 0.72) { c.foot('Stuhl', x, 0, z - 0.55); s += seatedBack(c, ...c.p(x, 0.46, z - 0.55), c.sx(rr.range(1.62, 1.84), z - 0.55), rr, z - 0.55); }
+          const v = rr();
+          if (v < 0.1 && !up && Math.abs(x) < half - 1) { up = true; const sd = x > 0 ? -1 : 1; s += standing(c, x + 0.3 * sd, z - 0.7, rr.fork(`st${n(x)}`), { back: true, dir: sd, step: 0.5, hands: sd > 0 ? [[-10, 52], [16, 128]] : [[-16, 128], [10, 52]] }); }
+          else if (v < 0.8) s += deskWorker(c, x, z - 0.55, rr.fork(`p${n(x)}`));
           else s += chairBack(c, x + rr.range(-0.1, 0.1), z - 0.6, rr);
         }
         return s;
-      })(z, dr.fork(`h${i}`)) });
+      })(z, half, dr.fork(`h${i}`)) });
       // Hängeschilder über den hinteren Reihen
       if (i < 2 && R3.Yc > 4.6) for (const sd of [-1, 1]) { const X = sd * half * 0.55, txt = signs[(i * 2 + (sd > 0 ? 1 : 0)) % 4], col = [c.pal.a1, '#2f5d8a', '#1f7a5a', '#8a3b3b'][(i * 2 + (sd > 0 ? 1 : 0)) % 4]; items.push({ z: z + 0.4, f: () => hangSign(c, X, z + 0.4, R3.Yc, txt, col) }); }
     }

@@ -4,6 +4,7 @@
 // Laternen und das Hauptmotiv der Meldung. Alle Entscheidungen hängen nur vom Plan ab; die Detailstufe (Liste oder
 // groß) ändert nur Struktur und Weichzeichnung, nie Lage oder Anzahl der Dinge im Bild.
 import { mix, lighten, darken, rgb } from '../color.js';
+import { SKIN3, HAIR3 } from './kopf.js';
 import { PALETTES } from '../palette.js';
 import { cloud, glow, person, tree, grain, vignette, grade as kitGrade, n, dq, P, R, C, E, Ln, G, O, clamp, circ, bumpy } from './kit.js';
 
@@ -35,8 +36,8 @@ const CAM = {
 };
 
 const COATS = ['#3b4a6b', '#8c3b3b', '#c79a48', '#4f6d4f', '#6b4f7a', '#2f2f35', '#b56d4a', '#5d7f9a', '#d8cfc0', '#8a8f96', '#2d5d8c', '#7a3b5e'];
-const SKIN = ['#f0c8a8', '#e0b090', '#c99470', '#a8745a', '#7a5040', '#f4d2b8'];
-const HAIR = ['#2a2018', '#3a2a20', '#5a4030', '#8a6a48', '#c8b090', '#1a1614', '#6a6a6a'];
+// Haut- und Haarfarben der Passanten: dieselbe breite Auswahl wie die Figuren (kopf.js)
+const SKIN = SKIN3, HAIR = HAIR3;
 
 /** Licht, Kamera und Farben zu einem Plan (billig, ohne Zeichnen) */
 export function setup(p, r) {

@@ -6,10 +6,11 @@
 import { mix, lighten, darken, n, P, R, C, E, Ln, O, clamp } from './core.js';
 import { contact, castBox } from './core.js';
 import { FONT } from '../cue.js';
+import { head3, headStyle, SKIN3, HAIR3 } from './kopf.js';
 
 export const COATS = ['#3b4a6b', '#8c3b3b', '#c79a48', '#4f6d4f', '#6b4f7a', '#2f2f35', '#b56d4a', '#5d7f9a', '#d8cfc0', '#8a8f96', '#2d5d8c', '#7a3b5e'];
-export const SKIN = ['#f0c8a8', '#e0b090', '#c99470', '#a8745a', '#7a5040', '#f4d2b8'];
-export const HAIR = ['#2a2018', '#3a2a20', '#5a4030', '#8a6a48', '#c8b090', '#1a1614', '#6a6a6a'];
+export const SKIN = SKIN3;
+export const HAIR = HAIR3;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
 /** Kleidung und Haut einer Figur (deterministisch aus r) */
@@ -35,11 +36,10 @@ export function figure(c, x, y, h, o) {
   const coatF = lite ? coat : c.lgu([[0, lighten(coat, 0.12)], [1, darken(coat, 0.16)]], x + (o.lit ?? 1) * 10 * s, 0, x - (o.lit ?? 1) * 10 * s, 0);
   out += `<path d="M${X(-9)} ${Y(44)}Q${X(-10)} ${Y(70)} ${X(-7.5)} ${Y(80)}Q${X(0)} ${Y(84)} ${X(7.5)} ${Y(80)}Q${X(10)} ${Y(70)} ${X(9)} ${Y(44)}z" fill="${coatF}"/>`;
   if (o.vest) out += `<path d="M${X(-8.5)} ${Y(50)}L${X(-7.5)} ${Y(77)}H${X(7.5)}L${X(8.5)} ${Y(50)}z" fill="${o.vest}"/>` + (lite ? '' : `<path d="M${X(-8.4)} ${Y(57)}H${X(8.4)}M${X(-8.2)} ${Y(64)}H${X(8.2)}" stroke="#f4f4ec" stroke-width="${n(1.6 * s)}" opacity=".85"/>`);
-  // Hals, Kopf, Haare
+  // Hals, Kopf, Haare (Frisur aus Lage und Farben, ohne die Zufallsfolge der Szene zu verschieben)
   out += R(x - 1.8 * s, y - 86 * s, 3.6 * s, 4 * s, darken(skin, 0.15));
-  out += C(x + (o.back ? 0 : 0.6 * (o.dir ?? 1)) * s, y - 92 * s, 6.6 * s, skin);
-  if (o.back) out += C(x, y - 92.6 * s, 6.8 * s, hair);
-  else out += `<path d="M${X(-6)} ${Y(92)}Q${X(-6.2)} ${Y(100.5)} ${X(0.6)} ${Y(99.8)}Q${X(7)} ${Y(99.2)} ${X(6.8)} ${Y(93)}Q${X(2.5)} ${Y(96)} ${X(-1.5)} ${Y(94)}Q${X(-3.5)} ${Y(91)} ${X(-6)} ${Y(88)}z" fill="${hair}"/>`;
+  const hk = headStyle(`${n(x)}|${n(y)}|${skin}|${hair}`);
+  out += head3(x + (o.back ? 0 : 0.6 * (o.dir ?? 1)) * s, y - 92 * s, 6.6 * s, { skin, hair, style: o.cap ? 'kurz' : hk.style, grey: hk.grey, back: o.back, dir: o.dir ?? 1, lit: o.lit ?? 1, turn: o.turn, face: !lite });
   if (o.cap) out += `<path d="M${X(-6.6)} ${Y(95)}Q${X(0)} ${Y(103)} ${X(6.6)} ${Y(95)}z" fill="${o.cap}"/>` + R(x - 7.5 * s, y - 95.5 * s, 15 * s, 1.4 * s, darken(o.cap, 0.25));
   // Arme: Schulter → Ellbogen → Hand (Ziel), Ellbogen nach außen und unten geknickt
   const hands = o.hands ?? [[-11, 49], [11, 49]];
@@ -81,14 +81,66 @@ export function standing(c, X, Z, r, o = {}) {
   return figure(c, x, y, h, { ...f, ...o, coat: f.coat, lit: c.side, rim: c.T.night ? '#ffd9a0' : c.T.sunCol ?? '#f4f6fa', step: o.step ?? r(), back: o.back ?? false, scarf: c.T.snow ? r.pick(['#b8413c', '#2f6e5e', '#c98a2b']) : undefined });
 }
 
-/** Sitzende von hinten (Publikum, Ratstisch): Rücken, Schultern, Hinterkopf; Unterkörper verdeckt die Stuhllehne */
-export function seatedBack(c, x, y, h, r, Z) {
-  // y = Höhe der Sitzfläche im Bild, h = Körpergröße px (sitzend reicht der Kopf bis ~0,52 h über die Sitzfläche)
-  const s = h / 100, coat = c.air(c.shade(r.pick([...COATS, c.pal.a1]), [0, 0, -1], 0.9), Z ?? 8, 0.6), hair = r.pick(HAIR);
-  let out = `<path d="M${n(x - 11 * s)} ${n(y)}Q${n(x - 12 * s)} ${n(y - 26 * s)} ${n(x - 8 * s)} ${n(y - 36 * s)}Q${n(x)} ${n(y - 40 * s)} ${n(x + 8 * s)} ${n(y - 36 * s)}Q${n(x + 12 * s)} ${n(y - 26 * s)} ${n(x + 11 * s)} ${n(y)}z" fill="${coat}"/>`;
-  out += R(x - 2 * s, y - 42 * s, 4 * s, 5 * s, darken(r.pick(SKIN), 0.2)) + C(x, y - 48 * s, 7 * s, hair);
-  if (!c.lite || h > 40) out += `<path d="M${n(x - 7 * s)} ${n(y - 36 * s)}Q${n(x)} ${n(y - 39 * s)} ${n(x + 7 * s)} ${n(y - 36 * s)}" stroke="${lighten(coat, 0.18)}" stroke-width="${n(1.2 * s)}" fill="none" opacity=".6"/>`;
+/**
+ * Sitzende von hinten (Publikum, Ratstisch, Handelstisch): Rücken mit Schultern, Oberarme, Hinterkopf mit Frisur.
+ * y = Höhe der Sitzfläche im Bild, h = Körpergröße px (sitzend reicht der Kopf bis ~0,52 h über die Sitzfläche).
+ * o: { chair: 'office' (Bürostuhl mit Lehne vor dem Rücken, Säule und Fußkreuz), pose: 'tippen' | 'telefon' | 'zurueck'
+ * (zurückgelehnt) | 'zeigen' | 'drehen' (Kopf halb zur Seite) | 'ruhig' }
+ */
+export function seatedBack(c, x, y, h, r, Z, o = {}) {
+  const s = h / 100, coat = c.air(c.shade(r.pick([...COATS, c.pal.a1]), [0, 0, -1], 0.9), Z ?? 8, 0.6), hair = r.pick(HAIR), skin = r.pick(SKIN);
+  const lite = c.lite && h < 40, lit = c.side ?? 1, pose = o.pose ?? 'ruhig';
+  const lean = pose === 'zurueck' ? 3 * (r.chance(0.5) ? 1 : -1) : 0, sink = pose === 'zurueck' ? 2.5 : 0;
+  const X = (u, v = 0) => n(x + (u + lean * (v / 40)) * s), Y = (v) => n(y - (v - (v > 10 ? sink : 0)) * s);
+  const sl = c.air(darken(coat, 0.2), Z ?? 8, 0.4), hi = lighten(coat, 0.16);
+  let out = '';
+  // Oberarme: hinter dem Rumpf (Tippen: Ellbogen seitlich), Telefon: Hand am Ohr, Zeigen: Arm nach vorn oben
+  const arm = (d) => `<path d="${d}" stroke="${sl}" stroke-width="${n(5 * s)}" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`;
+  const side = r.chance(0.5) ? 1 : -1;
+  if (!lite) {
+    if (pose === 'tippen' || pose === 'drehen' || pose === 'ruhig') out += arm(`M${X(-10.5, 33)} ${Y(33)}L${X(-14, 18)} ${Y(18)}L${X(-8, 13)} ${Y(13)}`) + arm(`M${X(10.5, 33)} ${Y(33)}L${X(14, 18)} ${Y(18)}L${X(8, 13)} ${Y(13)}`);
+    else if (pose === 'zurueck') out += arm(`M${X(-10.5, 33)} ${Y(33)}L${X(-15, 40)} ${Y(40)}L${X(-6, 50)} ${Y(50)}`) + arm(`M${X(10.5, 33)} ${Y(33)}L${X(15, 40)} ${Y(40)}L${X(6, 50)} ${Y(50)}`);
+    else out += arm(`M${X(-side * 10.5, 33)} ${Y(33)}L${X(-side * 14, 18)} ${Y(18)}L${X(-side * 8, 13)} ${Y(13)}`);
+  }
+  // Rumpf: Schultern, Rücken zur Taille hin schmaler, Naht und Lichtkante
+  out += `<path d="M${X(-9.5, 0)} ${Y(0)}Q${X(-11, 20)} ${Y(20)} ${X(-12.5, 33)} ${Y(33)}Q${X(-11.5, 38.5)} ${Y(38.5)} ${X(-5, 39.5)} ${Y(39.5)}H${X(5, 39.5)}Q${X(11.5, 38.5)} ${Y(38.5)} ${X(12.5, 33)} ${Y(33)}Q${X(11, 20)} ${Y(20)} ${X(9.5, 0)} ${Y(0)}z" fill="${coat}"/>`;
+  if (!lite) {
+    out += `<path d="M${X(lit * 12, 33)} ${Y(33)}Q${X(lit * 11, 20)} ${Y(20)} ${X(lit * 9.6, 2)} ${Y(2)}" stroke="${hi}" stroke-width="${n(1.4 * s)}" fill="none" opacity=".7"/>`
+      + `<path d="M${X(-lit * 12.4, 33)} ${Y(33)}Q${X(-lit * 11, 20)} ${Y(20)} ${X(-lit * 9.4, 0)} ${Y(0)}L${X(-lit * 6, 0)} ${Y(0)}Q${X(-lit * 8, 20)} ${Y(20)} ${X(-lit * 9, 34)} ${Y(34)}z" fill="#000" opacity=".12"/>`
+      + `<path d="M${X(0, 38)} ${Y(38)}V${Y(4)}" stroke="${darken(coat, 0.25)}" stroke-width="${n(0.7 * s)}" opacity=".5"/>`
+      + `<path d="M${X(-3.4, 40)} ${Y(40)}L${X(0, 37)} ${Y(37)}L${X(3.4, 40)} ${Y(40)}z" fill="${r.pick(['#f2f0ea', '#dfe9f5', lighten(coat, 0.4)])}"/>`;
+  }
+  // Telefon am Ohr / zeigende Hand (vor dem Rumpf)
+  const hx = x + (lean * 1.25 + side * 6) * s, hy = y - (47 - sink) * s;
+  if (!lite && pose === 'telefon') out += arm(`M${X(side * 10.5, 33)} ${Y(33)}L${X(side * 14, 34)} ${Y(34)}L${n(hx + side * 1.5 * s)} ${n(hy + 2 * s)}`) + R(hx + side * 0.5 * s - 1.4 * s, hy - 3.5 * s, 2.8 * s, 6.5 * s, '#1d1f26') + C(hx + side * 1.8 * s, hy + 2.6 * s, 2.3 * s, skin);
+  if (!lite && pose === 'zeigen') out += arm(`M${X(side * 10.5, 33)} ${Y(33)}L${X(side * 16, 46)} ${Y(46)}L${X(side * 18, 60)} ${Y(60)}`) + C(x + (lean + side * 18.4) * s, y - (61.5 - sink) * s, 2.4 * s, skin);
+  // Hals und Kopf
+  const cx = x + lean * 1.1 * s, cy = y - (48 - sink) * s;
+  out += R(cx - 2.4 * s, y - (44 - sink) * s, 4.8 * s, 5.5 * s, darken(skin, 0.2));
+  const hk = headStyle(`${n(x)}|${n(y)}|${hair}|${skin}`);
+  out += head3(cx, cy, 7 * s, { skin, hair, style: hk.style, grey: hk.grey, back: true, lit, turn: pose === 'drehen' || pose === 'telefon' ? (pose === 'telefon' ? side : (hk.k % 2 ? 1 : -1)) : 0 });
+  // Bürostuhl: Lehne vor dem unteren Rücken, Sitzkante, Gasfeder, Fußkreuz mit Rollen
+  if (o.chair === 'office') {
+    const ch = c.air('#262a33', Z ?? 8, 0.5), chh = lighten(ch, 0.18), w = 7.6;
+    out += `<path d="M${X(-w, 24)} ${Y(24)}Q${X(0, 26.5)} ${Y(26.5)} ${X(w, 24)} ${Y(24)}L${X(w - 0.8, 9)} ${Y(9)}Q${X(0, 6.5)} ${Y(6.5)} ${X(-w + 0.8, 9)} ${Y(9)}z" fill="${ch}"/>`;
+    if (!lite) out += `<path d="M${X(-w + 1, 23.4)} ${Y(23.4)}Q${X(0, 25.8)} ${Y(25.8)} ${X(w - 1, 23.4)} ${Y(23.4)}" stroke="${chh}" stroke-width="${n(1 * s)}" fill="none" opacity=".7"/>`;
+    out += R(x - 1.6 * s, y - 6 * s, 3.2 * s, 6 * s, darken(ch, 0.2)) + R(x - 11.5 * s, y - 0.5 * s, 23 * s, 3.4 * s, ch);
+    out += R(x - 1.1 * s, y + 3 * s, 2.2 * s, 17 * s, '#5a5e66');
+    if (!lite) {
+      const fy = y + 23.5 * s;
+      out += `<path d="M${n(x)} ${n(y + 20 * s)}L${n(x - 12 * s)} ${n(fy)}M${n(x)} ${n(y + 20 * s)}L${n(x + 12 * s)} ${n(fy)}M${n(x)} ${n(y + 20 * s)}L${n(x - 5 * s)} ${n(fy + 1.6 * s)}M${n(x)} ${n(y + 20 * s)}L${n(x + 5 * s)} ${n(fy + 1.6 * s)}" stroke="${ch}" stroke-width="${n(1.8 * s)}" stroke-linecap="round"/>`;
+      for (const [dx, dy] of [[-12, 0], [12, 0], [-5, 1.6], [5, 1.6]]) out += C(x + dx * s, fy + (dy + 1.2) * s, 1.3 * s, '#15171c');
+    }
+  }
   return out;
+}
+
+/** Händlerin oder Händler am Tisch (von hinten): Pose aus r, Bürostuhl. Sitzhöhe 0,46 m bei Tiefe Z. */
+export function deskWorker(c, X, Z, r, o = {}) {
+  c.foot('Stuhl', X, 0, Z);
+  const pose = o.pose ?? r.weighted([['tippen', 5], ['telefon', 1.6], ['zurueck', 1.2], ['drehen', 1.6], ['zeigen', 0.6]]);
+  const [x, y] = c.p(X, 0.46, Z);
+  return seatedBack(c, x, y, c.sx(r.range(1.62, 1.84), Z), r, Z, { chair: 'office', pose });
 }
 
 /** Schild auf einem Stock, von einer Hand gehalten: Stockfuß in der Hand, Tafel oben (Bildpunkte) */
