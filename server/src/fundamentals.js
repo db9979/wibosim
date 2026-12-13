@@ -93,9 +93,14 @@ export function fundamentalValue(s, ctx) {
   // Ausgezahlte Sonderdividenden (f.payLog, agm.js): das Geld hat die Firma verlassen, der Wert sinkt dauerhaft um den Betrag
   // Dauerhafter Anteil von Ereignissen (f.evLog: Wahl, Konjunkturdaten, Konsumklima, Branchen- und Firmenmeldungen, klingt
   // über ein Spieljahr ab) und Umstellung der Bewertung älterer Spielstände (f.valLog, migrateValuation)
+  // Kursverlauf (economy.js, Abschnitt 60): dauerhafter Teil des Kursrauschens (f.nLog) und die im Handel eingelaufenen
+  // Schätzungsänderungen des Tages (f.rwLog, zur Vorbörse in den Konsens übernommen)
   return Math.max(0.5, core * bookAnchor(s, core) * Math.exp(streakLog(f) - creditLog(f) - (f.credLog ?? 0) - (f.riskLog ?? 0) + (f.gdLog ?? 0) + (f.srLog ?? 0)
-    + (f.payLog ?? 0) + (f.evLog ?? 0) + (f.valLog ?? 0) + (ctx.growthAccrual ? f.wLog ?? 0 : 0))) + accruedDividend(s, ctx.day, ctx.quarterDays);
+    + (f.payLog ?? 0) + (f.evLog ?? 0) + (f.valLog ?? 0) + (f.nLog ?? 0) + (f.rwLog ?? 0) + (ctx.growthAccrual ? f.wLog ?? 0 : 0))) + accruedDividend(s, ctx.day, ctx.quarterDays);
 }
+
+/** Version des Kursmodells in fund.kvV (economy.migratePriceModel, docs/BALANCING.md Abschnitt 60) */
+export const KV_VERSION = 1;
 
 /** Halbwertszeit des dauerhaften Ereignisanteils f.evLog (Handelstage): ein Spieljahr – innerhalb einer Saison praktisch fest */
 export const EV_HALF_LIFE_DAYS = 252;
@@ -298,7 +303,7 @@ export function initFundamentals(s, idx, day) {
     quarters.push({ label, eps: r2(eps), est: r2(est), surprise: eps / est - 1, revenue: deriveRevenue(s, est, eps, label), dps: i === 1 ? lastDividend : r2(Math.max(0, eps) * payoutOf(s)), day: 0 });
   }
   return {
-    quarters, g: s.growth, revV: REV_VERSION, valV: VAL_VERSION,
+    quarters, g: s.growth, revV: REV_VERSION, valV: VAL_VERSION, kvV: KV_VERSION,
     consensus: r2(q * (1 + s.growth / 4)),
     nextEarningsDay: day + 2 + (idx % 5),          // Berichtssaison: Firmen gestaffelt über eine Woche
     exDivDay: null, pendingDividend: 0, lastDividend, divAccStart: day,
@@ -398,22 +403,69 @@ export function cancelPendingDividend(f) {
 
 export function epsTTM(f) { return f.quarters.slice(-4).reduce((a, q) => a + q.eps, 0); }
 
-/** Analystenurteile (8 Häuser mit eigener Hausmeinung und Streuung). Es wird nur die Spanne veröffentlicht. */
-export function updateAnalysts(s, fv) {
-  const disp = 0.07 * (s.strat?.uncK ?? 1);   // nach einem Vorstandswechsel sind sich die Analysten uneiniger (npcstrat.js)
+// Analysten (docs/BALANCING.md, Abschnitt 60). Jedes der acht Häuser revidiert für sich: im Mittel alle ANALYST_REVISE_DAYS
+// Handelstage (economy.js) und meist nach den Quartalszahlen, dazwischen bleibt sein Ziel stehen (Trägheit). Ein neues Ziel
+// kommt aus dem Anker (economy.analystAnchor: überwiegend der aktuelle Kurs, etwas innerer Wert – Analysten laufen dem Kurs
+// nach), dem Hausstil, einem allen Häusern gemeinsamen Irrtum je Aktie (fund.anErr, klingt mit ANALYST_ERR_HL ab) und der
+// eigenen Streuung; es lehnt sich zu ANALYST_HERD an das Mittel der übrigen Häuser an (Herdenverhalten). Kursziele liegen im
+// Mittel ANALYST_OPTIMISM über dem Anker. Vorher revidierten alle acht Häuser gleichzeitig mit 7 % Streuung um denselben
+// Anker – ihr Mittel verriet die Fehlbewertung (Long-Short nach Kurszielabstand: Sharpe 2–4 vor Kosten).
+/** eigene Streuung eines Hauses je Revision (log.) */
+export const ANALYST_DISP = 0.09;
+/** Anteil, mit dem sich ein neues Ziel am bisherigen Mittel der übrigen Häuser orientiert */
+export const ANALYST_HERD = 0.35;
+/** mittlerer Aufschlag der Kursziele auf den Anker (Analysten sind im Schnitt optimistisch) */
+export const ANALYST_OPTIMISM = 0.05;
+/** gemeinsamer Irrtum aller Häuser je Aktie: Streuung (log.) und Halbwertszeit in Handelstagen */
+export const ANALYST_ERR_SD = 0.05, ANALYST_ERR_HL = 60;
+
+/** Streuung der täglichen Schätzungsänderung (log.): fundIdioSd je Spieljahr, nach einem Vorstandswechsel mehr (npcstrat.js) */
+export function consensusSdDay(s, quarterDays, idioSd = IDIO_SD) {
+  return ((idioSd ?? IDIO_SD) * (s.strat?.uncK ?? 1)) / Math.sqrt(4 * Math.max(1, quarterDays ?? 63));
+}
+
+/** Gemeinsamen Irrtum der Analysten je Aktie um days Handelstage fortschreiben (Ornstein-Uhlenbeck) */
+export function stepAnalystError(f, days = 1) {
+  if (!f) return;
+  const a = Math.exp((-Math.LN2 * days) / ANALYST_ERR_HL);
+  f.anErr = Math.round(((f.anErr ?? 0) * a + ANALYST_ERR_SD * Math.sqrt(1 - a * a) * gauss()) * 1e6) / 1e6;
+}
+
+/**
+ * Analystenurteile (8 Häuser mit eigener Hausmeinung und Streuung). Es wird nur die Spanne veröffentlicht.
+ * anchor: Anker des Kursziels (economy.analystAnchor), p: Wahrscheinlichkeit, dass ein Haus jetzt revidiert (1 = alle; ohne
+ * bisherige Urteile revidieren alle). Liefert true, wenn sich mindestens ein Urteil geändert hat (sonst bleibt
+ * s.fund.analysts dasselbe Objekt).
+ */
+export function updateAnalysts(s, anchor, { p = 1 } = {}) {
+  const f = s.fund;
+  const prev = Array.isArray(f.analysts?.ratings) && f.analysts.ratings.length === FIRMS.length ? f.analysts.ratings : null;
+  const disp = ANALYST_DISP * (s.strat?.uncK ?? 1);   // nach einem Vorstandswechsel sind sich die Analysten uneiniger (npcstrat.js)
+  const base = Math.log(Math.max(0.01, anchor) * (1 + (f.g ?? 0.05) * 0.5) * (1 + ANALYST_OPTIMISM)) + (f.anErr ?? 0);
+  const logs = prev ? prev.map((r) => Math.log(Math.max(0.01, r.target))) : null;
+  let changed = false;
   const ratings = FIRMS.map((firm, i) => {
+    if (prev && !(p >= 1) && Math.random() >= p) return prev[i];
     const bias = (((i * 37) % 11) - 5) / 100;
-    const target = r2(fv * (1 + (s.fund.g ?? 0.05) * 0.5) * (1 + bias + gauss() * disp));
+    let lt = base + bias + gauss() * disp;
+    if (logs) {
+      const others = logs.filter((_, j) => j !== i);
+      lt = (1 - ANALYST_HERD) * lt + ANALYST_HERD * (others.reduce((a, x) => a + x, 0) / others.length);
+    }
+    const target = r2(Math.exp(lt));
     const view = target / s.last - 1;
     const rating = view > 0.1 ? 'Kaufen' : view < -0.05 ? 'Verkaufen' : 'Halten';
+    changed = true;
     return { firm, rating, target };
   });
+  if (!changed) return false;
   const t = ratings.map((r) => r.target).sort((a, b) => a - b);
   const count = (r) => ratings.filter((x) => x.rating === r).length;
-  s.fund.analysts = {
+  f.analysts = {
     buy: count('Kaufen'), hold: count('Halten'), sell: count('Verkaufen'),
     target: r2((t[3] + t[4]) / 2), low: t[0], high: t[t.length - 1], ratings,
   };
+  return true;
 }
 
 /** Dauerhafte Wirkung eines beschlossenen Gesetzes: sofort im Wert, schrittweise in den Gewinnschätzungen */
@@ -426,7 +478,7 @@ export function addPolicyEffect(s, effect, startDay, days, bill) {
  * Wird zu Beginn jedes Handelstags (Vorbörse) aufgerufen. Liefert Ereignisse für die Engine:
  * { kind: 'earnings'|'warning'|'exdiv', ... }
  */
-export function dailyFundamentals(s, day, macro, quarterDays, idioSd = IDIO_SD) {
+export function dailyFundamentals(s, day, macro, quarterDays, idioSd = IDIO_SD, { intraday = false } = {}) {
   const f = s.fund;
   const out = [];
   const sec = SECTORS[s.sector];
@@ -441,8 +493,14 @@ export function dailyFundamentals(s, day, macro, quarterDays, idioSd = IDIO_SD) 
   f.policy = f.policy.filter((p) => Math.abs(p.log) > 1e-4);
   // Schätzungsänderungen (ohne Rundung auf Cent, sonst gingen kleine Schritte bei kleinen Gewinnen verloren)
   // Unsicherheitsphase nach einem Vorstandswechsel (npcstrat.js): Schätzungen schwanken stärker
-  const sdDay = ((idioSd ?? IDIO_SD) * (s.strat?.uncK ?? 1)) / Math.sqrt(4 * quarterDays);
-  if (sdDay > 0) f.consensus = r4(f.consensus * Math.exp(sdDay * gauss() - (sdDay * sdDay) / 2));
+  // intraday (börsennotierte Aktien, economy.js): Die Änderungen sind während des Handels je Takt in f.rwLog eingelaufen und
+  // wandern jetzt in den Konsens – der innere Wert bleibt dabei gleich. Vorher kam die ganze Tagesdosis um 08:00 als
+  // Eröffnungslücke (docs/BALANCING.md, Abschnitt 60).
+  if (f.rwLog) { f.consensus = r4(f.consensus * Math.exp(f.rwLog)); delete f.rwLog; }
+  if (!intraday) {
+    const sdDay = consensusSdDay(s, quarterDays, idioSd);
+    if (sdDay > 0) f.consensus = r4(f.consensus * Math.exp(sdDay * gauss() - (sdDay * sdDay) / 2));
+  }
   // dauerhafter Ereignisanteil klingt sehr langsam ab (EV_HALF_LIFE_DAYS)
   if (f.evLog) { f.evLog *= Math.exp(-Math.LN2 / EV_HALF_LIFE_DAYS); if (Math.abs(f.evLog) < 1e-5) delete f.evLog; }
   // Enttäuschungsabschlag nach einer gerissenen Gewinnserie klingt ab (Halbwertszeit anderthalb Quartale)

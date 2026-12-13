@@ -8,7 +8,8 @@
 // bei Übernahmen aus der Lage, npchooks.js, weil ein anderes Ziel einen anderen Kursverlauf ergibt, mit Zinsen und seltenen
 // Sonderdividenden aus Paket 4, mit dem Kursmodell der Rohstoffe und mit Paket 3
 // „Bewertung und Konjunktur“, weil Startzins, Bewertung und Rezessionsabschlag Gewinne und Kurse ändern – die
-// Unternehmenszahlen dazu unter fundNow, die Margenprüfung vergleicht weiter mit dem Stand 0.63.0 unter fund).
+// Unternehmenszahlen dazu unter fundNow, die Margenprüfung vergleicht weiter mit dem Stand 0.63.0 unter fund), zuletzt mit
+// Paket 2 „Kursverlauf“ (BALANCING.md 60), weil sich der Preisprozess der Aktien ändert (nur der Spielteil).
 // Nur der Umsatz ändert sich.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -227,6 +227,7 @@ export function load(g) {
   g.econ.initOutlook();
   // ältere Spielstände: Bewertung (Diskontsatz, neutraler Zins, Wachstumsprämie) ohne Sprung im inneren Wert umstellen
   try { const n = g.econ.migrateValuation(); if (n && process.env.NODE_ENV !== 'test') console.log(`[bewertung] ${n} Aktien auf die neue Bewertung umgestellt`); } catch (e) { console.warn('[bewertung] Umstellung', e.message); }
+  try { const n = g.econ.migratePriceModel(); if (n && process.env.NODE_ENV !== 'test') console.log(`[kursverlauf] ${n} Aktien auf das neue Kursmodell umgestellt`); } catch (e) { console.warn('[kursverlauf] Umstellung', e.message); }
   g.econ.refreshFv();
   g.assets.seed();
   for (const s of g.stocks.values()) if (s.kind === 'stock' && !s.fund.analysts) updateAnalysts(s, s.fv);
@@ -344,6 +345,7 @@ export function metaSnapshot(g, { split = false } = {}) {
     stocks[s.symbol] = {
       fair: s.fair, last: s.last, prevClose: s.prevClose, close: s.close, open: s.open, high: s.high, low: s.low,
       volume: s.volume, turnover: s.turnover, turnoverAvg: s.turnoverAvg, hDay: s.hDay, mis: s.mis, imp: s.imp, mmInv: s.mmInv,
+      ...(Number.isFinite(s.hx) ? { hx: Math.round(s.hx * 1e6) / 1e6 } : {}),   // eigene Volatilität der Aktie (economy.js, Abschnitt 60)
       // eingestellte Werte: Intraday-Kerzen nicht mehr mitschleppen (Tageskerzen liegen in der DB)
       ...(split ? {} : { fund: s.fund, candles: s.delisted ? [] : s.candles.slice(-candleKeep(g)) }), refAuction: s.refAuction, lastAuction: s.lastAuction, lend: s.lend, flowPrev: s.flowPrev,
       shares: s.shares, asset: s.asset, control: s.control, delisted: s.delisted ?? null,

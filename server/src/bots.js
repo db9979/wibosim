@@ -52,7 +52,9 @@ export function marketMaker(g, s, volNow) {
   const liq = s.liq ?? 1;
   const TICK = tickOf(mid);   // Kursraster nach Preis (ticksize.js)
   // Krypto (cryptoSpreadScale): engere Spanne – sonst sprang der Schluss jeder Minutenkerze zwischen Geld und Brief (BALANCING.md 27)
-  const half = Math.max(TICK, mid * (0.0004 + volNow * 0.0012) * (s.kind === 'crypto' ? g.cfg.cryptoSpreadScale ?? 1 : 1)) * (1 + 3 * (s.toxic ?? 0)) * (s.issuer ? g.credit?.mmWiden(s) ?? 1 : 1) / Math.sqrt(liq);
+  // Aktien: Spanne zur Eröffnung weiter, mittags enger (√ der U-Form, economy.intradayWeight; Abschnitt 60)
+  const uK = s.kind === 'stock' ? Math.sqrt(g.econ?.intradayWeight?.() ?? 1) : 1;
+  const half = Math.max(TICK, mid * (0.0004 + volNow * 0.0012) * uK * (s.kind === 'crypto' ? g.cfg.cryptoSpreadScale ?? 1 : 1)) * (1 + 3 * (s.toxic ?? 0)) * (s.issuer ? g.credit?.mmWiden(s) ?? 1 : 1) / Math.sqrt(liq);
   const st = (s.mmState ??= { mid: 0, ticks: 0, half: 0 });
   st.ticks++;
   const live = s.book.countOf(id);
@@ -124,9 +126,11 @@ const tickScale = (g) => g.cfg.tickMs / 1000;
 export function noiseTraders(g, s) {
   if (Math.random() > 0.7 * tickScale(g)) return;
   const n = 1 + Math.floor(Math.random() * 2);
+  // Aktien: Umsatz U-förmig über den Tag (Eröffnung und Schluss mehr, mittags weniger; economy.intradayWeight, Abschnitt 60)
+  const u = s.kind === 'stock' ? g.econ?.intradayWeight?.() ?? 1 : 1;
   for (let i = 0; i < n; i++) {
     const pBuy = 0.5 + g.macro.sentiment * 0.1 + (g.macro.sectorMood[s.sector] ?? 0) * 0.05;
-    g.ex.botOrder(s, 'noise', Math.random() < pBuy ? 'buy' : 'sell', lot(s.last, Math.abs(gauss()) * 60));
+    g.ex.botOrder(s, 'noise', Math.random() < pBuy ? 'buy' : 'sell', lot(s.last, Math.abs(gauss()) * 60 * u));
   }
 }
 
