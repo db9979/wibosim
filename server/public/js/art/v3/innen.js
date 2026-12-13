@@ -57,7 +57,7 @@ export function build(c, p, r, pl) {
   // Fenster der Rückwand: gleichmäßig verteilt; hängt dort eine Leinwand oder Tafel (pl.wall), nur links und rechts
   // davon (die Tafel verdeckt kein Fenster)
   const wins = [];
-  if (pl.wall) {
+  if (st.noWin) { /* fensterloser Raum (Tresor) */ } else if (pl.wall) {
     const gap = 0.7;
     for (const [a, b] of [[-half + 0.4, pl.wall.x0 - gap], [pl.wall.x1 + gap, half - 0.4]]) {
       const len = b - a;
@@ -90,7 +90,7 @@ export function build(c, p, r, pl) {
   // ------------------------------------------------ Seitenwände: Fenster auf der Sonnenseite, Pfeiler gegenüber
   // Glasfassade (Handelssaal): raumhohe Scheiben ohne Brüstung, sonst Fenster mit Brüstung im Abstand von 3 m
   const sideWins = [], fac = !!st.facade, sy0 = fac ? 0.25 : wy0, sy1 = fac ? Yc - 0.12 : wy1;
-  if (fac) for (let z = 1; z < Zw - 0.4; z += 1.5) sideWins.push([z, Math.min(z + 1.5, Zw - 0.2)]);
+  if (st.noWin) { /* keine Seitenfenster */ } else if (fac) for (let z = 1; z < Zw - 0.4; z += 1.5) sideWins.push([z, Math.min(z + 1.5, Zw - 0.2)]);
   else for (let z = 2; z < Zw - 0.5; z += 3) sideWins.push([z, z + 1.8]);
   let sideGlass = '';
   for (const [z0, z1] of sideWins) sideGlass += sideQ(c, side * half, z0, z1, sy0, sy1);
@@ -128,7 +128,7 @@ export function build(c, p, r, pl) {
     const rail = sideQ(c, X, 0.6, Zw, 0.95, 1.0), skirt = sideQ(c, X, 0.6, Zw, 0, 0.12);
     s += P(skirt, darken(wallC, 0.3)) + (style === 'labor' || style === 'tresor' || (fac && sd === side) ? '' : P(rail, darken(col, 0.12)));
     let win = '', pil = '';
-    if (sd === side) {
+    if (sd === side && !st.noWin) {
       const tr = fac ? 1.1 : wy0 + (wy1 - wy0) * 0.62;
       for (const [z0, z1] of sideWins) win += `M${n(c.p(X, sy0, z0)[0])} ${n(c.p(X, sy0, z0)[1])}L${n(c.p(X, sy0, z1)[0])} ${n(c.p(X, sy0, z1)[1])}L${n(c.p(X, sy1, z1)[0])} ${n(c.p(X, sy1, z1)[1])}L${n(c.p(X, sy1, z0)[0])} ${n(c.p(X, sy1, z0)[1])}z`
         + (fac ? '' : `M${n(c.p(X, wy0, (z0 + z1) / 2)[0])} ${n(c.p(X, wy0, (z0 + z1) / 2)[1])}L${n(c.p(X, wy1, (z0 + z1) / 2)[0])} ${n(c.p(X, wy1, (z0 + z1) / 2)[1])}`)
@@ -209,10 +209,10 @@ export function build(c, p, r, pl) {
   }
   // ------------------------------------------------ Pflanzen: in den hinteren Ecken, vorn am Bildrand (Tiefe)
   const pr = r.fork('pflanzen');
-  for (const sd of [-1, 1]) {
+  if (!pl.noPlants) for (const sd of [-1, 1]) {
     if (pr.chance(0.75)) { const X = sd * (half - 0.45), Z = Zw - 0.45; items.push({ z: Z, f: () => plant(c, X, Z, pr.fork(`e${sd}`), pr.range(1.3, 1.9), pl.cornerY ?? 0) }); }
   }
-  if ((style === 'halle' || style === 'labor' || style === 'rat') && pr.chance(0.5)) {
+  if (!pl.noPlants && (style === 'halle' || style === 'labor' || style === 'rat') && pr.chance(0.5)) {
     const sd = pr.sign(), Z = pr.range(1.8, 2.2), X = sd * (((c.W * 0.5) * Z) / c.f);
     // nur wenn der Topf im Bild ist (bei hoher Kamera läge er weit unter dem Bildrand)
     if (c.p(X, 0.45, Z)[1] < c.H) items.push({ z: Z, f: () => G(plant(c, X, Z, pr.fork('vorn'), pr.range(1.1, 1.4)), c.lite ? 'opacity="0.96"' : `filter="${c.blur(1.2)}"`) });

@@ -21,7 +21,8 @@ export function outfit(c, r, Z, o = {}) {
 
 /**
  * Figur an Bildpunkt (x, y) mit Höhe h px. o: { coat, pants, skin, hair, back, dir, step, hands: [[ux, uy], …] (Ziel
- * der Hände in Einheiten relativ zum Fuß; ux nach rechts im Bild), lit, rim, vest (Warnweste), cap }
+ * der Hände in Einheiten relativ zum Fuß; ux nach rechts im Bild), lit, rim, vest (Warnweste), cap, labcoat (Kittel bis
+ * zum Knie), glasses (Schutzbrille), glove (Farbe der Handschuhe), suit (Reinraumanzug mit Haube und Maske) }
  */
 export function figure(c, x, y, h, o) {
   const s = h / 100, lite = c.lite && h < 40;
@@ -35,11 +36,20 @@ export function figure(c, x, y, h, o) {
   // Rumpf
   const coatF = lite ? coat : c.lgu([[0, lighten(coat, 0.12)], [1, darken(coat, 0.16)]], x + (o.lit ?? 1) * 10 * s, 0, x - (o.lit ?? 1) * 10 * s, 0);
   out += `<path d="M${X(-9)} ${Y(44)}Q${X(-10)} ${Y(70)} ${X(-7.5)} ${Y(80)}Q${X(0)} ${Y(84)} ${X(7.5)} ${Y(80)}Q${X(10)} ${Y(70)} ${X(9)} ${Y(44)}z" fill="${coatF}"/>`;
+  // Laborkittel bzw. Reinraumanzug: Schoß bis zum Knie, vorn geschlitzt
+  if (o.labcoat) out += `<path d="M${X(-9)} ${Y(46)}L${X(-10.5)} ${Y(27)}H${X(10.5)}L${X(9)} ${Y(46)}z" fill="${o.suit ? coat : darken(coat, 0.05)}"/>` + (lite || o.suit || o.back ? '' : `<path d="M${X(0)} ${Y(72)}V${Y(27.5)}" stroke="${darken(coat, 0.2)}" stroke-width="${n(0.8 * s)}"/>`);
   if (o.vest) out += `<path d="M${X(-8.5)} ${Y(50)}L${X(-7.5)} ${Y(77)}H${X(7.5)}L${X(8.5)} ${Y(50)}z" fill="${o.vest}"/>` + (lite ? '' : `<path d="M${X(-8.4)} ${Y(57)}H${X(8.4)}M${X(-8.2)} ${Y(64)}H${X(8.2)}" stroke="#f4f4ec" stroke-width="${n(1.6 * s)}" opacity=".85"/>`);
   // Hals, Kopf, Haare (Frisur aus Lage und Farben, ohne die Zufallsfolge der Szene zu verschieben)
   out += R(x - 1.8 * s, y - 86 * s, 3.6 * s, 4 * s, darken(skin, 0.15));
   const hk = headStyle(`${n(x)}|${n(y)}|${skin}|${hair}`);
   out += head3(x + (o.back ? 0 : 0.6 * (o.dir ?? 1)) * s, y - 92 * s, 6.6 * s, { skin, hair, style: o.cap ? 'kurz' : hk.style, grey: hk.grey, back: o.back, dir: o.dir ?? 1, lit: o.lit ?? 1, turn: o.turn, face: !lite });
+  // Reinraum: Haube um den Kopf, Maske über Mund und Nase
+  if (o.suit) {
+    const hx = x + (o.back ? 0 : 0.6 * (o.dir ?? 1)) * s, hy = y - 92 * s;
+    out += o.back ? C(hx, hy, 7.4 * s, coat) : `<path d="M${n(hx - 7.4 * s)} ${n(hy + 4 * s)}A${n(7.4 * s)} ${n(7.8 * s)} 0 1 1 ${n(hx + 7.4 * s)} ${n(hy + 4 * s)}V${n(hy + 7 * s)}H${n(hx + 4.6 * s)}V${n(hy - 1.6 * s)}H${n(hx - 4.6 * s)}V${n(hy + 7 * s)}H${n(hx - 7.4 * s)}z" fill="${coat}"/>` + R(hx - 4.4 * s, hy + 0.6 * s, 8.8 * s, 4.6 * s, '#e8f0f4');
+  }
+  // Schutzbrille (nur von vorn)
+  if (o.glasses && !o.back && !lite) { const gx = x + 0.6 * (o.dir ?? 1) * s; out += `<rect x="${n(gx - 5.6 * s)}" y="${n(y - 94.6 * s)}" width="${n(11.2 * s)}" height="${n(2.9 * s)}" rx="${n(1.2 * s)}" fill="#cfe8f4" fill-opacity=".45" stroke="#5a6a78" stroke-width="${n(0.6 * s)}"/>`; }
   if (o.cap) out += `<path d="M${X(-6.6)} ${Y(95)}Q${X(0)} ${Y(103)} ${X(6.6)} ${Y(95)}z" fill="${o.cap}"/>` + R(x - 7.5 * s, y - 95.5 * s, 15 * s, 1.4 * s, darken(o.cap, 0.25));
   // Arme: Schulter → Ellbogen → Hand (Ziel), Ellbogen nach außen und unten geknickt
   const hands = o.hands ?? [[-11, 49], [11, 49]];
@@ -55,7 +65,7 @@ export function figure(c, x, y, h, o) {
     const ex = sx + dx / 2 + nx * half * sg, ey = sy + dy / 2 + ny * half * sg;
     const col = i ? coat : darken(coat, 0.18);
     out += `<path d="M${X(sx)} ${Y(sy)}L${X(ex)} ${Y(ey)}L${X(hx)} ${Y(hy)}" stroke="${col}" stroke-width="${n(armW)}" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`;
-    out += C(x + hx * s, y - hy * s, 2.5 * s, skin);
+    out += C(x + hx * s, y - hy * s, 2.5 * s, o.glove ?? skin);
   }
   if (!lite) out += `<path d="M${X(-4.5)} ${Y(81)}L${X(0)} ${Y(73)}L${X(4.5)} ${Y(81)}z" fill="${o.scarf ?? darken(coat, 0.3)}"/>`;
   if (!lite && o.rim) {

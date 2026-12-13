@@ -9,6 +9,7 @@ import { solid, shadowBox, rq, rqd, lit, logoFront, mark } from './bau3.js';
 import { standing, seatedBack, figure, outfit } from './figur.js';
 import { handel, handelPre } from './handel.js';
 import { presse, pressePre, plenar, plenarPre } from './saal.js';
+import { labor, laborPre } from './labor.js';
 import { trend, arrowDisc, portraitAt, product, dirCol, FONT } from '../cue.js';
 import { candles, chartGrid } from '../parts/stage.js';
 import { panel, cup, papers, plant, lightPool, leds } from './raum.js';
@@ -17,14 +18,14 @@ const dirOf = (p) => p.cue?.arrow ?? (p.mood > 0.15 ? 'up' : p.mood < -0.15 ? 'd
 /** kleiner Zeichenkontext für die 2D-Bildschirminhalte (Kurven, Kerzen, Porträt, Produkt) */
 // Zeichenkontext der alten Bausteine (cue.js, parts/): ihre Kennungen tragen den Platzhalter „§“; hier gleich durch ein
 // eigenes Präfix je Kontext ersetzt (eindeutig auch bei mehreren Kontexten in einem Bild)
-const qctx = (c, p, r) => {
+export const qctx = (c, p, r) => {
   c.qn = (c.qn ?? 0) + 1;
   const pre = `${c.idp}q${c.qn}`;
   return { r, pre, mood: p.mood ?? 0, cue: p.cue ?? null, P: { ...c.pal, lamp: '#ffd27a', shc: '#1a2030' }, defs: { push: (t) => c.defs.push(String(t).replaceAll('§', pre)) }, k: 0, W: c.W, H: c.H };
 };
 
 /** Leinwand bzw. Bildschirm an der Rückwand (x0…x1, y0…y1 bei Tiefe Z) mit Inhalt fill(x, y, w, h) in Bildpunkten */
-function screen(c, x0, x1, y0, y1, Z, fill) {
+export function screen(c, x0, x1, y0, y1, Z, fill) {
   const a = c.p(x0, y1, Z), b = c.p(x1, y0, Z), w = b[0] - a[0], h = b[1] - a[1], fr = Math.max(2, c.sx(0.12, Z));
   let s = R(a[0] - fr, a[1] - fr, w + 2 * fr, h + 2 * fr, '#1a1d24') + R(a[0], a[1], w, h, c.lgu([[0, '#16233a'], [1, '#0b1322']], 0, a[1], 0, b[1]));
   s += fill(a[0], a[1], w, h);
@@ -99,7 +100,7 @@ function table(c, x0, x1, z0, z1, col, o = {}) {
 }
 
 /** Monitor auf dem Tisch (Fuß auf der Tischplatte) mit kleiner Kurve */
-function monitor(c, X, Yt, Z, q, w = 0.55) {
+export function monitor(c, X, Yt, Z, q, w = 0.55) {
   const a = c.p(X - w / 2, Yt + 0.5, Z), b = c.p(X + w / 2, Yt + 0.14, Z), st = c.p(X, Yt, Z);
   const mw = b[0] - a[0], mh = b[1] - a[1];
   let s = R(st[0] - mw * 0.05, b[1], mw * 0.1, st[1] - b[1], '#2a2c30') + R(a[0], a[1], mw, mh, '#1a1d24') + R(a[0] + mw * 0.05, a[1] + mh * 0.07, mw * 0.9, mh * 0.82, '#0f1d33');
@@ -113,7 +114,7 @@ function monitor(c, X, Yt, Z, q, w = 0.55) {
 }
 
 // ------------------------------------------------------------------------------------------- Inhalte der Leinwand
-function fillChart(c, p, q, kind) {
+export function fillChart(c, p, q, kind) {
   const dir = dirOf(p), col = dirCol(q, dir);
   return (x, y, w, h) => {
     let s = '';
@@ -334,7 +335,7 @@ function tripod(c, X, Z) {
 }
 
 /** Schrankfront: Türen mit Griffen und eine Schubladenreihe */
-function cabinetFront(F, w) {
+export function cabinetFront(F, w) {
   let d = '', g = '';
   for (let x = 0; x < w - 0.3; x += 0.6) { d += F.q(x + 0.03, 0.08, Math.min(w, x + 0.6) - 0.03, 0.62) + F.q(x + 0.03, 0.66, Math.min(w, x + 0.6) - 0.03, 0.84); g += F.q(x + 0.25, 0.74, x + 0.35, 0.76) + F.q(x + 0.5, 0.3, x + 0.52, 0.5); }
   return P(d, '#dde2e6') + P(g, '#7a848e');
@@ -434,91 +435,11 @@ function council(kind, o = {}) {
 }
 
 /** Bildschirm auf dem Tisch (Fuß auf der Platte Yt) mit Inhalt nach Art (Kurve, Tabelle, Wärmekarte, Kerzen) */
-/** Labor: weiße Arbeitsbänke mit Geräten, Bildschirm an der Wand (Chip, Molekül), Kittel */
-function lab(kind, o = {}) {
-  return (c, p, pl, r) => {
-    const R3 = c.room3, Zw = R3.Zw, X0 = pl.X, items = [];
-    const q = qctx(c, p, r.fork('inhalt'));
-    const wl = pl.wall;
-    items.push({ z: Zw - 0.01, f: () => screen(c, wl.x0, wl.x1, wl.y0, wl.y1, Zw - 0.03, fillChart(c, p, q, kind)) });
-    // Wandschränke unter der Leinwand: Arbeitsplatte an der Rückwand
-    items.push({ z: Zw - 0.7, f: () => solid(c, -R3.half + 0.3, R3.half - 0.3, 0, 0.9, Zw - 0.7, Zw - 0.02, '#e8ecf0', { top: '#c8d0d8', snow: false, face: (nm, F, w, h) => (nm === 'front' ? (() => { let d = ''; for (let x = 0.6; x < w; x += 0.6) d += F.q(x - 0.01, 0.05, x + 0.01, 0.82); return P(d, '#9aa4ae', O(0.6)); })() : '') }) });
-    // Mittelbank mit Geräten
-    const bz = pl.Z, bw = 3.6, gr = r.fork('geraete');
-    items.push({ z: bz, f: () => {
-      let s = '';
-      shadowBox(c, X0 - bw / 2, X0 + bw / 2, bz, bz + 1.2, 0.92, 0, 0.3);
-      c.foot('Laborbank', X0, 0, bz);
-      s += solid(c, X0 - bw / 2, X0 + bw / 2, 0, 0.88, bz, bz + 1.2, '#e8ecf0', { snow: false, face: (nm, F, w, h) => (nm === 'front' ? cabinetFront(F, w) : '') });
-      s += solid(c, X0 - bw / 2 - 0.03, X0 + bw / 2 + 0.03, 0.88, 0.93, bz - 0.03, bz + 1.23, '#3a4048', { top: '#4a525c', snow: false });
-      // Geräte auf der Platte: Kolben, Mikroskop, Monitor, Probenständer
-      const top = 0.93, zz = bz + 0.5;
-      s += monitor(c, X0 + bw * 0.3, top, zz + 0.2, q, 0.6);
-      if (o.feature !== 'quanten') s += microscope(c, X0 - bw * 0.22, top, zz) + flask(c, X0 + 0.05, top, zz - 0.1, gr.pick(['#3fd18a', '#7fd4ff', '#ff8a5a', '#d9b64a'])) + flask(c, X0 + 0.32, top, zz - 0.15, gr.pick(['#7fd4ff', '#c58aff']), 0.7);
-      // Probenständer, Pipette, Notizen und Messgerät mit Leuchten
-      for (let i = 0; i < 8; i++) { const [tx, ty] = c.p(X0 - bw * 0.42 + i * 0.05, top, zz - 0.3), tw = c.sx(0.025, zz), th = c.sx(0.12, zz); s += R(tx, ty - th, tw, th, ['#ff8a5a', '#7fd4ff', '#3fd18a', '#f2c14e'][i % 4], O(0.85)); }
-      s += papers(c, X0 - 0.5, top + 0.002, zz - 0.25, gr) + solid(c, X0 + bw * 0.05, X0 + bw * 0.18, top, top + 0.16, zz + 0.1, zz + 0.35, '#2e343c', { snow: false });
-      { const [lx, ly] = c.p(X0 + bw * 0.08, top + 0.1, zz + 0.09); s += leds(c, lx, ly, 3, c.sx(0.035, zz), Math.max(0.7, c.sx(0.012, zz)), ['#3fd18a', '#f2c14e', '#ff5a52']); }
-      return s;
-    } });
-    if (o.feature === 'quanten') {
-      // Kryostat: Gestell auf dem Boden, Goldstufen hängen am Gestell
-      const fz = pl.Z + 1.6, fx = X0 - 2.2;
-      items.push({ z: fz, f: () => {
-        for (const dx of [-0.8, 0.8]) c.foot('Gestell', fx + dx, 0, fz);
-        let s = '';
-        for (const dx of [-0.8, 0.8]) s += rq(c, fx + dx - 0.05, 0, fx + dx + 0.05, 2.7, fz, '#5a606a');
-        s += rq(c, fx - 0.85, 2.6, fx + 0.85, 2.75, fz, '#5a606a');
-        const g = '#d9a93a';
-        for (let i = 0; i < 4; i++) { const y = 2.6 - 0.15 - i * 0.42, w = 0.6 - i * 0.1; s += rq(c, fx - w / 2, y - 0.08, fx + w / 2, y, fz - 0.05, lit(c, g, [0, 0, -1], fz)) + rq(c, fx - 0.03, y - 0.42, fx + 0.03, y - 0.08, fz - 0.05, darken(g, 0.2)); }
-        return s;
-      } });
-    }
-    // Vordere Laborbank am unteren Bildrand (angeschnitten): Tiefe und Arbeitsplatz zum Hinsetzen
-    const fz = Math.max(2.0, (c.f * (c.camY - 0.93)) / (c.H * 0.9 - c.hz));
-    if (fz < bz - 1.6) items.push({ z: fz, f: () => {
-      const fx = X0 + (r.fork('vorn')() < 0.5 ? -1 : 1) * 1.6, w = 2.6;
-      c.foot('Laborbank', fx, 0, fz);
-      let t = solid(c, fx - w / 2, fx + w / 2, 0, 0.88, fz, fz + 0.8, '#e8ecf0', { snow: false, face: (nm, F, ww) => (nm === 'front' ? cabinetFront(F, ww) : '') });
-      t += solid(c, fx - w / 2 - 0.03, fx + w / 2 + 0.03, 0.88, 0.93, fz - 0.03, fz + 0.83, '#3a4048', { top: '#4a525c', snow: false });
-      t += flask(c, fx - 0.6, 0.93, fz + 0.4, '#7fd4ff', 1.2) + flask(c, fx - 0.35, 0.93, fz + 0.45, '#3fd18a', 0.9) + papers(c, fx + 0.2, 0.932, fz + 0.3, gr) + cup(c, fx + 0.75, 0.93, fz + 0.25, gr);
-      return t;
-    } });
-    // Abzug in der hinteren Ecke (Glasfront, Licht innen, Statusleuchten) und Kühlschrank mit Proben
-    const sdh = X0 > 0 ? -1 : 1, hx = sdh * (R3.half - 1.0), hz0 = Zw - 1.7;
-    items.push({ z: hz0, f: () => {
-      c.foot('Abzug', hx, 0, hz0);
-      shadowBox(c, hx - 0.7, hx + 0.7, hz0, hz0 + 0.9, 2.3, 0, 0.3);
-      let t = solid(c, hx - 0.7, hx + 0.7, 0, 2.3, hz0, hz0 + 0.9, '#dfe4e8', { snow: false, face: (nm, F, w, h) => {
-        if (nm !== 'front') return '';
-        return P(F.q(0.08, 0.95, w - 0.08, 1.95), '#bfe0f0', O(0.55)) + P(F.q(0.08, 1.9, w - 0.08, 1.95), '#fffbe8') + P(F.q(0.08, 0, w - 0.08, 0.85), '#c8d0d8') + P(F.q(0.1, 2.05, w - 0.1, 2.22), '#2a3038');
-      } });
-      // Geräte hinter der Scheibe
-      t += flask(c, hx - 0.25, 0.95, hz0 + 0.02, '#3fd18a', 1.1) + flask(c, hx + 0.2, 0.95, hz0 + 0.02, '#ff8a5a', 0.8);
-      const [lx, ly] = c.p(hx + 0.5, 2.14, hz0 - 0.01);
-      t += leds(c, lx, ly, 3, -c.sx(0.08, hz0), Math.max(0.8, c.sx(0.02, hz0)), ['#3fd18a', '#f2c14e', '#3fd18a']);
-      return t;
-    } });
-    // Zentrifuge und Pipettenständer auf der Rückbank, Kabel vom Monitor
-    items.push({ z: Zw - 0.4, f: () => {
-      const X = X0 + (sdh > 0 ? 1 : -1) * 2.4;
-      let t = solid(c, X - 0.25, X + 0.25, 0.9, 1.2, Zw - 0.55, Zw - 0.15, '#e8ecf0', { top: '#c8d0d8', snow: false });
-      const [lx, ly] = c.p(X + 0.15, 1.1, Zw - 0.56);
-      t += leds(c, lx, ly, 2, -c.sx(0.06, Zw), Math.max(0.7, c.sx(0.018, Zw)), ['#7fd4ff', '#3fd18a']);
-      for (let i = 0; i < 6; i++) { const [tx, ty] = c.p(X - 0.9 + i * 0.06, 0.9, Zw - 0.35), tw = c.sx(0.025, Zw), th = c.sx(0.14, Zw); t += R(tx, ty - th, tw, th, ['#ff8a5a', '#7fd4ff', '#3fd18a'][i % 3], O(0.8)); }
-      return t;
-    } });
-    // Forschende im Kittel
-    const fr = r.fork('kittel');
-    for (let i = 0; i < 2; i++) { const X = X0 + (i ? 1 : -1) * r.range(2.4, 3.2), Z = pl.Z - r.range(0.3, 1.2); items.push({ z: Z, f: () => standing(c, X, Z, fr.fork(`k${i}`), { coat: '#f2f4f6', back: fr.chance(0.4), hands: fr.chance(0.5) ? [[-7, 62], [7, 62]] : undefined }) }); }
-    return { items };
-  };
-}
-function microscope(c, X, Y, Z) {
+export function microscope(c, X, Y, Z) {
   const b = c.p(X, Y, Z), t = c.p(X + 0.05, Y + 0.45, Z), w = c.sx(0.22, Z);
   return R(b[0] - w / 2, b[1] - c.sx(0.04, Z), w, c.sx(0.04, Z), '#2a2e36') + Ln(`M${n(b[0] - w * 0.2)} ${n(b[1])}Q${n(b[0] - w * 0.4)} ${n((b[1] + t[1]) / 2)} ${n(t[0])} ${n(t[1])}`, '#e8ecf0', Math.max(1, c.sx(0.06, Z))) + Ln(`M${n(t[0])} ${n(t[1])}l${n(c.sx(0.08, Z))} ${n(c.sx(0.18, Z))}`, '#2a2e36', Math.max(1, c.sx(0.05, Z)));
 }
-function flask(c, X, Y, Z, col, k = 1) {
+export function flask(c, X, Y, Z, col, k = 1) {
   const b = c.p(X, Y, Z), h = c.sx(0.28 * k, Z), w = c.sx(0.18 * k, Z);
   return P(`M${n(b[0] - w * 0.15)} ${n(b[1] - h)}h${n(w * 0.3)}v${n(h * 0.35)}l${n(w * 0.35)} ${n(h * 0.65)}h${n(-w)}l${n(w * 0.35)} ${n(-h * 0.65)}z`, '#dfeaf2', O(0.6)) + P(`M${n(b[0] - w * 0.38)} ${n(b[1] - h * 0.3)}h${n(w * 0.76)}l${n(w * 0.12)} ${n(h * 0.3)}h${n(-w)}z`, col, O(0.85));
 }
@@ -599,11 +520,11 @@ export const ROOM_M = {
   'politik:plenarsaal': ROOM(9, 4, plenarPre, plenar, 'rat'),
   'boerse:parkett': ROOM(9, 4, handelPre, handel('kurven'), 'handel'),
   'boerse:kerzen': ROOM(9, 4, handelPre, handel('kerzen'), 'handel'),
-  'technik:chip': ROOM(7, 4, wallPre(4.2, 1.4, 3.9, 0), lab('chip'), 'labor'),
-  'technik:labor': ROOM(7, 4, wallPre(4.2, 1.4, 3.9, 0), lab('molekuel'), 'labor'),
-  'gesundheit:labor': ROOM(7, 4, wallPre(4.2, 1.4, 3.9, 0), lab('molekuel'), 'labor'),
-  'gesundheit:mikroskop': ROOM(7, 4, wallPre(4.2, 1.4, 3.9, 0), lab('molekuel'), 'labor'),
-  'gesundheit:kapseln': ROOM(7, 4, wallPre(4.2, 1.4, 3.9, 0), lab('molekuel'), 'labor'),
-  'technik:quanten': ROOM(7, 4, wallPre(3.0, 1.4, 3.4, 1.2), lab('chip', { feature: 'quanten' }), 'labor'),
+  'technik:chip': ROOM(7, 4, laborPre, labor('chip'), 'labor'),
+  'technik:labor': ROOM(7, 4, laborPre, labor('molekuel'), 'labor'),
+  'gesundheit:labor': ROOM(7, 4, laborPre, labor('molekuel'), 'labor'),
+  'gesundheit:mikroskop': ROOM(7, 4, laborPre, labor('molekuel'), 'labor'),
+  'gesundheit:kapseln': ROOM(7, 4, laborPre, labor('molekuel'), 'labor'),
+  'technik:quanten': ROOM(7, 4, laborPre, labor('chip', { feature: 'quanten' }), 'labor'),
   'boerse:tresor': ROOM(7, 4, wallPre(2.8, 0.3, 3.1, 0), vault, 'tresor'),
 };
