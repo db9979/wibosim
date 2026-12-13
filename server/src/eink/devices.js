@@ -447,6 +447,7 @@ export const PAGE_PACE = Object.freeze({
   termine: 'ruhig', rangliste: 'mittel', depotdetail: 'live', woche: 'ruhig', heute: 'mittel', abstimmung: 'mittel', [AWARD_PAGE]: 'mittel',
   zeitung: 'ruhig', steckbrief: 'mittel', politik: 'ruhig', konjunktur: 'mittel',
   berichtssaison: 'mittel', orders: 'live', kampagne: 'mittel',
+  karte: 'ruhig', saison: 'mittel', freunde: 'mittel', begriff: 'ruhig',
 });
 export const PACE_MIN_SECS = Object.freeze({ live: 0, mittel: 900, ruhig: 1800 });
 export const CHARGE_SECS = Object.freeze({ live: 90, mittel: 300, ruhig: 900 });
