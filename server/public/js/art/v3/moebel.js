@@ -9,7 +9,7 @@ import { solid, shadowBox, rq, rqd, lit, logoFront, mark } from './bau3.js';
 import { standing, seatedBack, figure, outfit } from './figur.js';
 import { handel, handelPre } from './handel.js';
 import { presse, pressePre, plenar, plenarPre } from './saal.js';
-import { labor, laborPre } from './labor.js';
+import { labor, laborPre, reinPre } from './labor.js';
 import { tresor, tresorPre } from './tresor.js';
 import { trend, arrowDisc, portraitAt, product, dirCol, FONT } from '../cue.js';
 import { candles, chartGrid } from '../parts/stage.js';
@@ -458,7 +458,7 @@ export const ROOM_M = {
   'politik:plenarsaal': ROOM(9, 4, plenarPre, plenar, 'rat'),
   'boerse:parkett': ROOM(9, 4, handelPre, handel('kurven'), 'handel'),
   'boerse:kerzen': ROOM(9, 4, handelPre, handel('kerzen'), 'handel'),
-  'technik:chip': ROOM(7, 4, laborPre, labor('chip'), 'labor'),
+  'technik:chip': ROOM(7, 4, reinPre, labor('chip'), 'labor'),
   'technik:labor': ROOM(7, 4, laborPre, labor('molekuel'), 'labor'),
   'gesundheit:labor': ROOM(7, 4, laborPre, labor('molekuel'), 'labor'),
   'gesundheit:mikroskop': ROOM(7, 4, laborPre, labor('molekuel'), 'labor'),

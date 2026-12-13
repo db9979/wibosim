@@ -10,8 +10,8 @@
 // Bewegung (Animationsebene): Köpfe der Arbeitenden, eine Person im Mittelgang.
 import { lighten, darken, n, dq, P, R, C, Ln, O, clamp, contact } from './core.js';
 import { solid, shadowBox, rq } from './bau3.js';
-import { standing, figure } from './figur.js';
-import { head3, headStyle, SKIN3, HAIR3 } from './kopf.js';
+import { standing } from './figur.js';
+import { body, dress, pickPose } from './koerper.js';
 import { moodOf, hook, leds, papers } from './raum.js';
 import { qctx, screen, fillChart, monitor, flask, microscope, cabinetFront } from './moebel.js';
 
@@ -23,10 +23,10 @@ const LCAM = {
   high: { f: 760, hz: 0.27, y: 2.7, z0: 3.0 },
 };
 const BD = 1.5, PITCH = 2.9, AX = 0.75;
-const GLOVE = '#5b8fd9';
 
-/** Vorbereitung: Kamera, Raumtiefe, niedrige Rasterdecke, Rückwand ohne Fenster (Abzüge) */
-export function laborPre(c, p, pl, r) {
+/** Vorbereitung: Kamera, Raumtiefe, niedrige Rasterdecke, Rückwand ohne Fenster (Abzüge); o.clean = Reinraum ohne
+ * Fenster und ohne offene Flaschenregale an den Seitenwänden */
+export function laborPre(c, p, pl, r, o = {}) {
   const k = LCAM[p.framing] ?? LCAM.wide;
   c.f = k.f;
   c.hz = Math.round(c.H * (k.hz + r.range(-0.015, 0.015)));
@@ -39,7 +39,9 @@ export function laborPre(c, p, pl, r) {
   pl.yc = Math.max(c.camY + 0.6, r.range(3.0, 3.3));
   pl.wall = { x0: -4.7, x1: 4.7, y0: 0.9, y1: pl.yc - 0.3 };
   pl.noPlants = true;
+  if (o.clean) { pl.noWin = true; pl.noShelf = true; }
 }
+export const reinPre = (c, p, pl, r) => laborPre(c, p, pl, r, { clean: true });
 
 /** Labor (kind: Inhalt des Wandbildschirms; o.feature 'quanten'); kind 'chip' ohne feature = Reinraum */
 export function labor(kind, o = {}) {
@@ -48,7 +50,6 @@ export function labor(kind, o = {}) {
     const quant = o.feature === 'quanten', clean = kind === 'chip' && !quant;
     const q = qctx(c, p, r.fork('inhalt'));
     const XE = half - 1.35, occ = [], bobs = [];
-    const coatC = clean ? '#f4f6f8' : '#f2f4f6';
     // ------------------------------------------------ Rückwand: Abzüge bzw. Anlagen, Wandbildschirm, Elektronik
     const units = [];
     for (const [a, b] of [[-half + 0.25, -1.3], [1.3, half - 0.25]]) {
@@ -112,31 +113,32 @@ export function labor(kind, o = {}) {
     let alarmed = 0;
     rows.forEach((zf, ri) => {
       for (const [x0, x1] of [[-XE, -AX], [AX, XE]]) {
-        const br = pr.fork(`b${ri}${x0 < 0 ? 'l' : 'r'}`);
+        const br = pr.fork(`b${ri}${x0 < 0 ? 'l' : 'r'}`), recent = [];
         items.push({ z: zf, f: () => bench(c, x0, x1, zf, br, { clean, quant, occ, q }) });
         // hinter der Bank (zur Kamera gewandt)
         const zb = zf + BD + 0.38;
         for (let x = x0 + 0.5; x < x1 - 0.3; x += br.range(1.0, 1.5)) {
           if (!br.chance(ri === 0 ? 0.75 : 0.6)) continue;
           const X = x + br.range(-0.1, 0.1);
-          let hands = br.pick([[[-8, 53], [8, 53]], [[-3, 66], [9, 55]], [[-9, 54], [4, 62]]]);
-          if (mood === 'alarm' && alarmed < 2 && br.chance(0.45)) { hands = [[-6, 93], [6, 93]]; alarmed++; }
-          if (mood === 'gut' && alarmed < 1 && br.chance(0.6)) { hands = [[-9, 53], [7, 88]]; alarmed++; }
-          const held = hands[1][1] > 85 && hands[0][1] < 60;
-          items.push({ z: zb, f: ((X, rr, hands, held) => () => person(c, X, zb, rr, { hands, clean, coatC, occ, bobs, front: true, held }))(X, br.fork(`p${x.toFixed(1)}`), hands, held) });
+          // Haltung nach Regeln: Nachbarn verschieden (pickPose), Stimmung bestimmt die Ausnahmen
+          let pose = pickPose(br, [['arbeit', 3], ['pipette', 3], ['notiz', 1.5], ['verschraenkt', 0.5], ['stirn', mood === 'schlecht' ? 1 : 0.2]], recent);
+          if (mood === 'alarm' && alarmed < 2 && br.chance(0.45)) { pose = br.pick(['kopf', 'stirn']); alarmed++; }
+          if (mood === 'gut' && alarmed < 1 && br.chance(0.6)) { pose = 'kolben'; alarmed++; }
+          items.push({ z: zb, f: ((X, rr, pose) => () => person(c, X, zb, rr, { pose, clean, occ, bobs, front: true }))(X, br.fork(`p${x.toFixed(1)}`), pose) });
         }
         // vor der Bank (von hinten), nur ab der zweiten Reihe
         if (ri > 0) for (let x = x0 + 0.7; x < x1 - 0.3; x += br.range(1.3, 1.9)) {
           if (!br.chance(0.45)) continue;
           const X = x + br.range(-0.1, 0.1), Z = zf - 0.36;
-          items.push({ z: Z, f: ((X, rr) => () => person(c, X, Z, rr, { hands: [[-10, 56], [10, 56]], clean, coatC, occ, bobs, front: false }))(X, br.fork(`v${x.toFixed(1)}`)) });
+          const pose = pickPose(br, [['arbeit', 3], ['pipette', 2], ['notiz', 1]], recent);
+          items.push({ z: Z, f: ((X, rr, pose) => () => person(c, X, Z, rr, { pose, clean, occ, bobs, front: false }))(X, br.fork(`v${x.toFixed(1)}`), pose) });
         }
       }
     });
     // Person am Abzug (von hinten, Hände am Schieber)
     if (units.length) {
       const [x0, x1] = units[ur.int(0, units.length - 1)], X = (x0 + x1) / 2, Z = Zw - 1.3;
-      items.push({ z: Z, f: () => person(c, X, Z, ur.fork('am'), { hands: [[-8, 64], [8, 64]], clean, coatC, occ, bobs, front: false }) });
+      items.push({ z: Z, f: () => person(c, X, Z, ur.fork('am'), { pose: 'schieber', clean, occ, bobs, front: false }) });
     }
     // Reinraum: gelbes Licht (Lithografie) über allem
     if (clean) items.push({ z: 0.02, f: () => R(0, 0, c.W, c.H, '#ffcc33', O(0.13)) });
@@ -149,8 +151,8 @@ export function labor(kind, o = {}) {
       // Person im Mittelgang zwischen den Bänken
       const zA = Math.max(pl.z0 + 2.2, 4.6), zB = Math.min(Zw - 2, zA + 5), X = clamp(c.camX + lr.range(-0.15, 0.15), -0.3, 0.3);
       const toward = lr() < 0.5, hm = lr.range(1.64, 1.82), [x, y] = c.p(X, 0, zA), h = c.sx(hm, zA);
-      const coat = c.air(c.shade(coatC, [0, 0, -1], 0.9), zA, 0.7);
-      const svg = figure(c, x, y, h, { coat, pants: clean ? coat : '#3a4050', skin: lr.pick(SKIN3), hair: lr.pick(HAIR3), back: !toward, dir: 1, step: 0.5, hands: [[-10.5, 49], [10.5, 49]], lit: c.side, labcoat: true, suit: clean, glasses: !clean, glove: GLOVE });
+      const d = dress(lr, clean ? 'rein' : 'labor'), top = c.air(c.shade(d.top, [0, 0, -1], 0.9), zA, 0.7);
+      const svg = body(c, x, y, h, { ...d, top, pants: clean ? top : d.pants, view: toward ? 'front' : 'back', pose: 'gehen', step: 0.5, lit: c.side });
       hook(c, { t: 'walk', x: x - h * 0.3, y: y - h * 1.08, w: h * 0.6, h: h * 1.12, svg, vx: c.cx, vy: c.hz, k: zA / zB, toward });
       return '';
     } });
@@ -158,25 +160,16 @@ export function labor(kind, o = {}) {
   };
 }
 
-/** Mensch im Kittel (bzw. Reinraumanzug); front: zur Kamera gewandt (Schutzbrille sichtbar), meldet Kopf für die Animation */
+/** Mensch im Kittel (bzw. Reinraumanzug) mit Gelenk-Pose; front: zur Kamera gewandt (Schutzbrille sichtbar), meldet
+ * den Kopf (genau so, wie ihn der Körper zeichnet) für die Animation */
 function person(c, X, Z, rr, o) {
-  const skin = rr.pick(SKIN3), hair = rr.pick(HAIR3), hm = rr.range(1.62, 1.84), dir = rr() < 0.5 ? -1 : 1;
-  const opt = { hm, coat: o.coatC, skin, hair, hands: o.hands, back: !o.front, dir, step: 0.5, labcoat: true, glasses: !o.clean, glove: GLOVE, suit: o.clean, shadow: false };
-  if (o.clean) opt.pants = o.coatC;
+  const d = dress(rr, o.clean ? 'rein' : 'labor'), hm = rr.range(1.62, 1.84), dir = rr() < 0.5 ? -1 : 1;
+  let head = null;
+  const opt = { hm, ...d, coat: d.top, back: !o.front, dir, m: rr.sign(), step: 0.5, pose: o.pose, shadow: false, onHead: (cx, cy, rad, hs) => { head = { cx, cy, rad, hs }; } };
   let s = standing(c, X, Z, rr, opt);
   const [x, y] = c.p(X, 0, Z), h = c.sx(hm, Z), sc = h / 100;
   o.occ.push([x - 12 * sc, y - 100 * sc, 24 * sc, 100 * sc, Z]);
-  // Kolben in der erhobenen Hand (gute Nachricht)
-  if (o.held && h > 30) {
-    const hx = x + 7 * sc + (o.hands[1][0] - 7) * sc * 0.9, hy = y - o.hands[1][1] * sc;
-    s += P(`M${n(hx - 1.2 * sc)} ${n(hy - 9 * sc)}h${n(2.4 * sc)}v${n(3.5 * sc)}l${n(3 * sc)} ${n(6 * sc)}h${n(-8.4 * sc)}l${n(3 * sc)} ${n(-6 * sc)}z`, '#dfeaf2', O(0.7)) + P(`M${n(hx - 3.4 * sc)} ${n(hy - 1.6 * sc)}h${n(6.8 * sc)}l${n(0.8 * sc)} ${n(2 * sc)}h${n(-8.4 * sc)}z`, '#3fd18a', O(0.9));
-  }
-  if (o.front && !o.clean && !c.lite && h * 0.066 >= 4) {
-    const rad = 6.6 * sc, hx = x + 0.6 * dir * sc, hy = y - 92 * sc, hk = headStyle(`${n(x)}|${n(y)}|${skin}|${hair}`);
-    const hs = head3(hx, hy, rad, { skin, hair, style: hk.style, grey: hk.grey, back: false, dir, lit: c.side, face: true })
-      + `<rect x="${n(hx - 5.6 * sc)}" y="${n(y - 94.6 * sc)}" width="${n(11.2 * sc)}" height="${n(2.9 * sc)}" rx="${n(1.2 * sc)}" fill="#cfe8f4" fill-opacity=".45" stroke="#5a6a78" stroke-width="${n(0.6 * sc)}"/>`;
-    o.bobs.push({ x: hx - rad * 1.45, y: hy - rad * 1.6, w: rad * 2.9, h: rad * 2.9, svg: hs, z: Z });
-  }
+  if (o.front && !o.clean && !c.lite && head && head.rad >= 4) o.bobs.push({ x: head.cx - head.rad * 1.45, y: head.cy - head.rad * 1.6, w: head.rad * 2.9, h: head.rad * 2.9, svg: head.hs, z: Z });
   return s;
 }
 
@@ -195,15 +188,15 @@ function bench(c, x0, x1, zf, r, o) {
   // Regal in der Mitte: Stützen, zwei Böden; Flaschen (Labor) bzw. Messgeräte (Quantenlabor); im Reinraum kein Regal
   if (!o.clean) {
     let up = '';
-    for (let x = x0 + 0.05; x <= x1 - 0.04; x += Math.max(0.6, (x1 - x0 - 0.1) / Math.round((x1 - x0) / 1.2))) up += rq(c, x - 0.02, top, x + 0.02, 1.48, zm, '#9aa4ae');
+    for (let x = x0 + 0.05; x <= x1 - 0.04; x += Math.max(0.6, (x1 - x0 - 0.1) / Math.round((x1 - x0) / 1.2))) up += rq(c, x - 0.02, top, x + 0.02, 1.36, zm, '#9aa4ae');
     s += up;
-    s += solid(c, x0 + 0.02, x1 - 0.02, 1.1, 1.13, zm - 0.16, zm + 0.16, '#dfe4e8', { top: '#eef1f4', snow: false });
-    s += solid(c, x0 + 0.02, x1 - 0.02, 1.42, 1.45, zm - 0.16, zm + 0.16, '#dfe4e8', { top: '#eef1f4', snow: false });
+    s += solid(c, x0 + 0.02, x1 - 0.02, 1.04, 1.07, zm - 0.16, zm + 0.16, '#dfe4e8', { top: '#eef1f4', snow: false });
+    s += solid(c, x0 + 0.02, x1 - 0.02, 1.3, 1.33, zm - 0.16, zm + 0.16, '#dfe4e8', { top: '#eef1f4', snow: false });
     // Steckdosenleiste unter dem unteren Boden
     s += rq(c, x0 + 0.05, 0.95, x1 - 0.05, 1.0, zm - 0.12, '#c8ced4');
-    if (o.quant) s += devices(c, x0, x1, zm - 0.1, r, far || lite, 1.13) + devices(c, x0, x1, zm - 0.1, r, far || lite, 1.45, 0.6);
-    else s += bottles(c, x0, x1, 1.13, zm - 0.06, r, far || lite, 1, 0.3) + bottles(c, x0, x1, 1.45, zm - 0.06, r, far || lite, 0.6, 0.6);
-    const a = c.p(x0, 1.55, zm), b = c.p(x1, 0.91, zm);
+    if (o.quant) s += devices(c, x0, x1, zm - 0.1, r, far || lite, 1.07, 0.8) + devices(c, x0, x1, zm - 0.1, r, far || lite, 1.33, 0.5);
+    else s += bottles(c, x0, x1, 1.07, zm - 0.06, r, far || lite, 0.9, 0.3) + bottles(c, x0, x1, 1.33, zm - 0.06, r, far || lite, 0.55, 0.6);
+    const a = c.p(x0, 1.45, zm), b = c.p(x1, 0.91, zm);
     o.occ.push([a[0], a[1], b[0] - a[0], b[1] - a[1], zm]);
   }
   // Geräte auf der vorderen Hälfte

@@ -7,8 +7,9 @@
 // Präsidium, an der Stirnwand Wappen und Abstimmungsanzeigen. Alle Namen und Zeichen sind erfunden.
 import { lighten, darken, n, dq, P, R, C, E, Ln, O, glow } from './core.js';
 import { solid, shadowBox, rq, mark } from './bau3.js';
-import { seatedBack, standing, figure } from './figur.js';
+import { seatedBack, standing } from './figur.js';
 import { head3, headStyle, SKIN3, HAIR3 } from './kopf.js';
+import { body, dress, hallChair, pickPose } from './koerper.js';
 import { moodOf, panel, hook } from './raum.js';
 
 const SUITS = ['#2b3550', '#33373f', '#4a505c', '#1f2633', '#5a4a44', '#3a4a5a', '#6a6f78'];
@@ -50,36 +51,96 @@ function standFlag(c, X, Y, Z, r) {
   return s;
 }
 
-/** Fernsehkamera auf Stativ (Profigerät mit Sucher, Gegenlichtblende, Kabel) */
-function tvCam(c, X, Z, r, dir = 0) {
-  c.foot('Stativ', X, 0, Z);
-  const top = c.p(X, 1.45, Z), g = c.p(X, 0, Z), l = c.sx(0.42, Z), w = Math.max(0.8, c.sx(0.03, Z));
-  let s = Ln(`M${n(top[0])} ${n(top[1])}L${n(g[0] - l)} ${n(g[1] + c.sx(0.06, Z))}M${n(top[0])} ${n(top[1])}L${n(g[0] + l)} ${n(g[1] + c.sx(0.06, Z))}M${n(top[0])} ${n(top[1])}L${n(g[0] + l * 0.2)} ${n(g[1] - c.sx(0.12, Z))}`, '#22252b', w);
-  s += Ln(`M${n(g[0] - l * 0.6)} ${n(g[1])}L${n(g[0] + l * 0.6)} ${n(g[1])}`, '#22252b', w * 0.7);
-  // Kopf mit Kamera (von hinten leicht schräg), Sucher, Objektiv mit Blende
-  const a = c.p(X - 0.14, 1.78, Z), b = c.p(X + 0.14, 1.48, Z);
-  s += R(a[0], a[1], b[0] - a[0], b[1] - a[1], '#1c1e24') + R(a[0], a[1], (b[0] - a[0]) * 0.22, b[1] - a[1], '#2c3038');
-  const v = c.p(X + (dir || -1) * 0.2, 1.8, Z);
-  s += R(Math.min(v[0], a[0]), v[1] - c.sx(0.06, Z), Math.abs(v[0] - a[0]) + c.sx(0.05, Z), c.sx(0.08, Z), '#2a2d34');
-  s += P(`M${n(a[0] + (b[0] - a[0]) * 0.3)} ${n(a[1] - c.sx(0.05, Z))}h${n((b[0] - a[0]) * 0.4)}v${n(c.sx(0.05, Z))}h${n(-(b[0] - a[0]) * 0.4)}z`, '#2a2d34');
-  // rote Aufnahmeleuchte
-  const [lx, ly] = c.p(X + 0.1, 1.72, Z - 0.01), lr = Math.max(0.8, c.sx(0.02, Z));
-  s += C(lx, ly, lr, '#ff3b30');
-  hook(c, { t: 'led', x: lx, y: ly, r: lr * 2.5, col: '#ff3b30' });
-  // Kabel zum Boden
-  s += Ln(`M${n(g[0])} ${n(top[1] + (g[1] - top[1]) * 0.3)}Q${n(g[0] + l * 0.4)} ${n(g[1])} ${n(g[0] + l * 1.5)} ${n(g[1] + c.sx(0.05, Z))}`, '#121316', Math.max(0.6, w * 0.6));
+/** Quader im Raum (gedreht um die Hochachse), sichtbare Flächen per Umlaufsinn; cols: [hinten, vorn, Seite, oben] */
+function box3(c, X, Y, Z, w, h, d, yaw, cols, extra) {
+  const cs = Math.cos(yaw), sn = Math.sin(yaw);
+  const pt = (u, v, t) => c.p(X + u * cs + t * sn, Y + v, Z - u * sn + t * cs);
+  const u0 = -w / 2, u1 = w / 2, t0 = -d / 2, t1 = d / 2;
+  const F = [
+    [[pt(u0, 0, t0), pt(u1, 0, t0), pt(u1, h, t0), pt(u0, h, t0)], cols[0], 'back'],
+    [[pt(u1, 0, t1), pt(u0, 0, t1), pt(u0, h, t1), pt(u1, h, t1)], cols[1], 'front'],
+    [[pt(u0, 0, t1), pt(u0, 0, t0), pt(u0, h, t0), pt(u0, h, t1)], cols[2], 'left'],
+    [[pt(u1, 0, t0), pt(u1, 0, t1), pt(u1, h, t1), pt(u1, h, t0)], cols[2], 'right'],
+    [[pt(u0, h, t0), pt(u1, h, t0), pt(u1, h, t1), pt(u0, h, t1)], cols[3], 'top'],
+  ];
+  let s = '';
+  for (const [q, col, nm] of F) {
+    let a = 0;
+    for (let i = 0; i < 4; i++) { const p0 = q[i], p1 = q[(i + 1) % 4]; a += p0[0] * p1[1] - p1[0] * p0[1]; }
+    if (a <= 0) continue;
+    s += P(dq(q), col);
+    if (extra) s += extra(nm, q) || '';
+  }
   return s;
 }
 
-/** Sitzende von vorn hinter einem Tisch: Oberkörper, Hände auf der Platte (Podium) */
+/** Fernsehkamera auf Stativ: Dreibein mit Spinne, Fluidkopf, Schwenkarm, Kamerakörper, Objektiv mit Blende, Sucher, Tragegriff; Blick in den Saal */
+function tvCam(c, X, Z, r, dir = 0, op = false) {
+  c.foot('Stativ', X, 0, Z);
+  const yaw = dir * r.range(0.5, 0.7), cs = Math.cos(yaw), sn = Math.sin(yaw);
+  const W = (u, v, t) => c.p(X + u * cs + t * sn, v, Z - u * sn + t * cs);
+  const w = Math.max(0.8, c.sx(0.028, Z)), hy = 1.22;
+  let s = '';
+  // Schatten unter dem Dreibein
+  const g = c.p(X, 0, Z);
+  s += `<ellipse cx="${n(g[0])}" cy="${n(g[1])}" rx="${n(c.sx(0.5, Z))}" ry="${n(c.sx(0.12, Z))}" fill="#000" fill-opacity=".25"/>`;
+  // Kabel vom Kamerafuß zum Boden (hinter dem Stativ)
+  const k0 = W(0, 1.3, -0.1), k1 = c.p(X - 0.9 * (dir || 1), 0, Z + 0.4);
+  s += Ln(`M${n(k0[0])} ${n(k0[1])}Q${n(k0[0])} ${n(k1[1])} ${n(k1[0])} ${n(k1[1])}`, '#121316', Math.max(0.6, w * 0.5));
+  // Dreibein: drei Beine, Bodenspinne, Mittelsäule
+  const legs = [0.6, 2.7, 4.8].map((a) => [Math.sin(a + yaw) * 0.46, Math.cos(a + yaw) * 0.46]);
+  const head = c.p(X, hy, Z);
+  let d = '', sp = '';
+  for (const [dx, dz] of legs) {
+    const f = c.p(X + dx, 0.02, Z + dz), m = c.p(X + dx * 0.55, 0.62, Z + dz * 0.55);
+    d += `M${n(head[0])} ${n(head[1])}L${n(f[0])} ${n(f[1])}`;
+    sp += `M${n(c.p(X, 0.1, Z)[0])} ${n(c.p(X, 0.1, Z)[1])}L${n(c.p(X + dx * 0.95, 0.06, Z + dz * 0.95)[0])} ${n(c.p(X + dx * 0.95, 0.06, Z + dz * 0.95)[1])}`;
+    s += Ln(`M${n(m[0])} ${n(m[1])}L${n(f[0])} ${n(f[1])}`, '#15171b', w * 0.8);
+  }
+  s += Ln(sp, '#3a3e46', w * 0.6) + Ln(d, '#2a2d33', w) + Ln(`M${n(head[0])} ${n(head[1])}L${n(c.p(X, 0.7, Z)[0])} ${n(c.p(X, 0.7, Z)[1])}`, '#3a3e46', w * 1.2);
+  // Fluidkopf (Halbschale) und Schwenkarm zum Betrachter
+  s += box3(c, X, hy, Z, 0.16, 0.1, 0.16, yaw, ['#30343c', '#30343c', '#25282e', '#454a54']);
+  const pb0 = W(0.06, hy + 0.06, -0.05), pb1 = W(0.22, hy - 0.06, -0.6);
+  s += Ln(`M${n(pb0[0])} ${n(pb0[1])}L${n(pb1[0])} ${n(pb1[1])}`, '#202227', w * 1.3) + Ln(`M${n(W(0.19, hy - 0.04, -0.5)[0])} ${n(W(0.19, hy - 0.04, -0.5)[1])}L${n(pb1[0])} ${n(pb1[1])}`, '#555b66', w * 1.6);
+  // Kamerakörper mit Objektiv nach vorn (in den Saal), Akku hinten
+  const by = hy + 0.1, cx = (u, t) => [X + u * cs + t * sn, Z - u * sn + t * cs];
+  const parts = [];
+  const lens = cx(0, 0.36), hood = cx(0, 0.5), bodyC = cx(0, 0.02), bat = cx(0, -0.24), vf = cx(-0.11, -0.12);
+  parts.push([hood, () => box3(c, hood[0], by + 0.02, hood[1], 0.17, 0.15, 0.08, yaw, ['#0f1012', '#0f1012', '#1a1c20', '#24262b'])]);
+  parts.push([lens, () => box3(c, lens[0], by + 0.04, lens[1], 0.11, 0.11, 0.26, yaw, ['#141519', '#141519', '#1d1f24', '#2b2e34'], (nm, q) => nm === 'right' || nm === 'left' || nm === 'top' ? Ln(`M${n((q[0][0] + q[1][0]) / 2)} ${n((q[0][1] + q[1][1]) / 2)}L${n((q[2][0] + q[3][0]) / 2)} ${n((q[2][1] + q[3][1]) / 2)}`, '#3a3e46', Math.max(0.5, w * 0.4)) : '')]);
+  parts.push([bodyC, () => box3(c, bodyC[0], by, bodyC[1], 0.15, 0.22, 0.42, yaw, ['#3a3f48', '#30343c', '#4c525c', '#5e6570'], (nm, q) => {
+    if (nm !== 'right' && nm !== 'left') return '';
+    // Bedienfeld und Markenloses Typenschild auf der Seite
+    const L = (a, b) => [q[0][0] + (q[1][0] - q[0][0]) * a + (q[3][0] - q[0][0]) * b, q[0][1] + (q[1][1] - q[0][1]) * a + (q[3][1] - q[0][1]) * b];
+    return P(dq([L(0.25, 0.25), L(0.6, 0.25), L(0.6, 0.55), L(0.25, 0.55)]), '#16181c') + C(...L(0.75, 0.4), Math.max(0.5, c.sx(0.015, Z)), '#6a707c');
+  })]);
+  parts.push([bat, () => box3(c, bat[0], by + 0.03, bat[1], 0.12, 0.15, 0.06, yaw, ['#2a2d33', '#2a2d33', '#24272c', '#383c44'])]);
+  // Tragegriff oben (zwei Stützen, Bügel)
+  const hA = W(0, by + 0.22, -0.12), hB = W(0, by + 0.22, 0.14), hA2 = W(0, by + 0.3, -0.1), hB2 = W(0, by + 0.3, 0.12);
+  const handle = () => Ln(`M${n(hA[0])} ${n(hA[1])}L${n(hA2[0])} ${n(hA2[1])}L${n(hB2[0])} ${n(hB2[1])}L${n(hB[0])} ${n(hB[1])}`, '#4a4f58', w * 0.8);
+  // Sucher links oben, nach hinten gezogen, mit Augenmuschel
+  const vfd = () => box3(c, vf[0], by + 0.2, vf[1], 0.07, 0.07, 0.16, yaw, ['#1a1c20', '#1a1c20', '#2a2d33', '#3a3e46']) + (() => { const e = W(-0.11, by + 0.235, -0.21); return `<ellipse cx="${n(e[0])}" cy="${n(e[1])}" rx="${n(c.sx(0.028, Z))}" ry="${n(c.sx(0.032, Z))}" fill="#15161a" stroke="#3a3e46" stroke-width="${n(Math.max(0.5, c.sx(0.008, Z)))}"/>`; })();
+  // fernste Teile zuerst
+  parts.sort((a, b) => b[1][1] - a[1][1]);
+  for (const [, f] of parts) s += f();
+  s += handle() + vfd();
+  // rote Aufnahmeleuchte hinten oben (Tally)
+  const [lx, ly] = W(0.05, by + 0.19, -0.22), lr = Math.max(0.8, c.sx(0.018, Z));
+  s += C(lx, ly, lr, '#ff3b30');
+  hook(c, { t: 'led', x: lx, y: ly, r: lr * 2.5, col: '#ff3b30' });
+  return s;
+}
+
+/** Sitzende von vorn hinter einem Tisch (Konferenzstuhl dahinter, Beine vom Tisch verdeckt); Bezug: Sitzfläche */
 function panelist(c, X, Y, Z, r, o = {}) {
-  const hm = r.range(1.25, 1.33), [x, y] = c.p(X, Y, Z), h = c.sx(hm, Z) * 1.32;
+  const hm = r.range(1.66, 1.84), [x, y] = c.p(X, Y + 0.46, Z), h = c.sx(hm, Z);
   c.foot('Stuhl', X, Y, Z);
-  c.dim('Mensch sitzend', X, Y, Z, Y + hm);
-  const coat = c.air(c.shade(o.coat ?? r.pick(SUITS), [0, 0, -1], 0.9), Z, 0.6);
-  // Figur so hoch, dass der Kopf bei Sitzhöhe 0,46 + 0,85 m liegt; Beine verdeckt der Tisch
-  const yy = y + (h * 0.24);
-  return figure(c, x, yy, h, { coat, pants: '#22252c', skin: r.pick(SKIN3), hair: r.pick(HAIR3), hands: o.hands ?? [[-10, 60], [10, 60]], lit: c.side, step: 0.5, dir: o.dir ?? 1, scarf: o.tie ?? r.pick(['#8c2f2f', '#2f4a7a', '#f2f2ee', '#3a3e46']) });
+  c.dim('Mensch sitzend', X, Y, Z, Y + 0.46 + 0.48 * hm);
+  const d = dress(r, 'anzug'), s = h / 100;
+  // Lehne des Konferenzstuhls ragt hinter den Schultern hervor
+  let t = `<path d="M${n(x - 9.5 * s)} ${n(y - 38 * s)}Q${n(x)} ${n(y - 41 * s)} ${n(x + 9.5 * s)} ${n(y - 38 * s)}V${n(y - 4 * s)}H${n(x - 9.5 * s)}z" fill="${c.air('#1f2228', Z, 0.5)}"/>`;
+  t += body(c, x, y, h, { ...d, top: c.air(c.shade(d.top, [0, 0, -1], 0.9), Z, 0.6), view: 'front', seat: true, legs: false, pose: o.pose ?? 'tisch', m: o.m ?? 1, dir: o.dir ?? 1, lit: c.side ?? 1 });
+  return t;
 }
 
 /** Pressekonferenz (kind 'logo'): siehe Kopf der Datei */
@@ -112,8 +173,11 @@ export function presse() {
     const k = 3;
     for (let i = 0; i < k; i++) {
       const X = -tw / 2 + (i + 0.5) * (tw / k), mid = i === 1;
-      const hands = mid ? (pr() < 0.5 ? [[-10, 60], [16, 72]] : [[-12, 66], [12, 66]]) : pr() < 0.5 ? [[-9, 58], [9, 58]] : [[-6, 60], [8, 64]];
-      items.push({ z: tz + 0.55, f: ((X, rr) => () => panelist(c, X, sh, tz + 0.55, rr, { hands, dir: X > 0 ? -1 : X < 0 ? 1 : (rr() < 0.5 ? -1 : 1) }))(X, pr.fork(`p${i}`)) });
+      // Mitte spricht (Geste), die anderen hören zu: Hände auf dem Tisch, Notizen oder Kinn auf der Hand – nie gleich
+      const pose = mid ? 'geste' : i === 0 ? pr.pick(['tisch', 'notiz', 'kinn']) : 'tisch';
+      const pose2 = !mid && i === 2 ? ['notiz', 'kinn', 'tisch'].find((q) => q !== 'tisch') : pose;
+      const m = X > 0 ? -1 : 1;
+      items.push({ z: tz + 0.55, f: ((X, rr, pose, m) => () => panelist(c, X, sh, tz + 0.55, rr, { pose, m, dir: X > 0 ? -1 : X < 0 ? 1 : (rr() < 0.5 ? -1 : 1) }))(X, pr.fork(`p${i}`), i === 2 ? pose2 : pose, mid ? pr.sign() : m) });
     }
     items.push({ z: tz, f: () => {
       shadowBox(c, -tw / 2 - 0.2, tw / 2 + 0.2, tz, tz + 0.75, 0.75, sh, 0.3);
@@ -160,55 +224,61 @@ export function presse() {
       const sd = i % 2 ? 1 : -1, X = sd * fr.range(1.6, half - 1.6), Z = sz0 - fr.range(0.4, 0.9);
       items.push({ z: Z, f: ((X, Z, rr) => () => {
         const hm = rr.range(1.68, 1.84);
-        // kniend (niedriger) oder stehend, von hinten; Kamera vor dem Gesicht
-        const kneel = rr() < 0.4, H = kneel ? hm * 0.68 : hm;
+        // kniend oder stehend, von hinten; Kamera vor dem Gesicht (Gelenk-Pose „foto“)
+        const kneel = rr() < 0.4;
         const nd = c.dims?.length ?? 0;
-        let s = standing(c, X, Z, rr, { hm: H, coat: rr.pick(CASUAL), back: true, hands: [[-7, 90], [7, 90]], step: 0.5, shadow: false });
+        let s = standing(c, X, Z, rr, { hm, ...dress(rr, 'presse'), back: true, kneel, pose: 'foto', m: rr.sign(), shadow: false });
         // Kniende nicht als stehende Menschen melden (sonst verschiebt sich der Maßstab der Größenprüfung)
         if (kneel && c.dims && c.dims.length > nd) c.dims[c.dims.length - 1][0] = 'Mensch kniend';
-        const [cx, cy] = c.p(X, H * 0.9, Z - 0.1), cw = c.sx(0.16, Z);
-        s += R(cx - cw / 2, cy - cw * 0.35, cw, cw * 0.6, '#16181c') + C(cx, cy - cw * 0.35, cw * 0.18, '#2a2d34');
-        // Blitz auf der Kamera: Merkpunkt für die Animationsebene
-        s += R(cx - cw * 0.2, cy - cw * 0.62, cw * 0.4, cw * 0.27, '#2a2d34');
-        hook(c, { t: 'flash', x: cx, y: cy - cw * 0.5, r: Math.max(6, cw * 1.6) });
+        const [fx, fy] = c.p(X, c.ground(X, Z), Z), sc = c.sx(hm, Z) / 100, cy = fy - (93.6 - (kneel ? 21 : 0)) * sc;
+        // Blitz auf der Kamera (über dem Kopf sichtbar): Merkpunkt für die Animationsebene
+        s += R(fx - 2.4 * sc, cy - 10.5 * sc, 4.8 * sc, 3.4 * sc, '#2a2d34') + R(fx - 2 * sc, cy - 10.1 * sc, 4 * sc, 1.2 * sc, '#e8eef4');
+        hook(c, { t: 'flash', x: fx, y: cy - 9 * sc, r: Math.max(6, 18 * sc) });
         return s;
       })(X, Z, fr.fork(`f${i}`)) });
     }
     // ------------------------------------------------ Stuhlreihen der Presse: Mittelgang, Rücken, gehobene Hände
     const ar = r.fork('presse');
     const rows = [];
-    for (let z = sz0 - 1.7; z > pl.z0 - 0.4; z -= 0.95) rows.push(z);
+    for (let z = sz0 - 1.7; z > pl.z0 - 0.4; z -= 1.05) rows.push(z);
     const zMin = (c.f * (c.camY - 1.25)) / (c.H * 1.05 - c.hz);
     rows.forEach((z, i) => {
       if (z < zMin) return;
       const halfR = Math.min(half - 0.6, ((c.W * 0.55) * z) / c.f + 0.6);
       items.push({ z, f: ((z, rr) => () => {
         let s = '';
-        for (let x = -halfR; x <= halfR; x += 0.58) {
+        const recent = [];
+        for (let x = -halfR; x <= halfR; x += 0.62) {
           if (Math.abs(x) < 0.5) continue;
           const xx = x + rr.range(-0.04, 0.04), [sx] = c.p(xx, 0, z);
           if (sx < -c.sx(0.4, z) || sx > c.W + c.sx(0.4, z)) continue;
           c.foot('Stuhl', xx, 0, z);
-          const seat = c.p(xx, 0.46, z), back = c.p(xx, 0.9, z), w = c.sx(0.44, z);
-          s += R(seat[0] - w / 2, back[1], w, seat[1] - back[1] + c.sx(0.05, z), c.air('#23262e', z, 0.5));
-          if (rr() < 0.88) {
-            const pose = rr.weighted([['ruhig', 4], ['tippen', 3], ['handy', mood === 'alarm' ? 3 : 1.6], ['zeigen', mood === 'alarm' ? 1.6 : 0.8], ['drehen', 1.2]]);
-            const h = c.sx(rr.range(1.62, 1.84), z);
-            c.dim('Mensch sitzend', xx, 0, z, 0.46 + (h / 100) * 52 * z / c.f);
-            // in der Listenstufe ruhige Rücken weiter hinten vereinfacht, gehobene Hände bleiben voll
-            if (c.lite && h < 240 && pose !== 'handy' && pose !== 'zeigen') s += miniBack(c, seat[0], seat[1], h, rr, rr.pick(CASUAL), '#23262e');
-            else s += seatedBack(c, seat[0], seat[1], h, rr, z, { pose: pose === 'handy' ? 'zeigen' : pose, coat: rr.pick(CASUAL), phone: pose === 'handy' });
-          }
+          const seat = c.p(xx, 0.46, z);
+          const chair = hallChair(seat[0], seat[1], c.sx(1.75, z) / 100, c.air('#23262e', z, 0.5), { lite: c.lite });
+          if (rr() < 0.8) {
+            // Haltung nach Stimmung: bei Alarm viele gehobene Telefone und Meldungen, sonst Zuhören und Mitschreiben
+            const al = mood === 'alarm';
+            const pose = pickPose(rr, [['ruhig', 4], ['notiz', 3.2], ['handy', al ? 2.6 : 0.8], ['melden', al ? 1.2 : 0.5], ['drehen', 1.2], ['handy2', al ? 1 : 0.4]], recent);
+            const hm = rr.range(1.62, 1.84), h = c.sx(hm, z);
+            c.dim('Mensch sitzend', xx, 0, z, 0.46 + 0.48 * hm);
+            s += seatedBack(c, seat[0], seat[1], h, rr, z, { pose: pose === 'ruhig' ? 'haengen' : pose, coat: rr.pick(CASUAL), kind: rr.pick(['pulli', 'hemd', 'jacke', 'bluse']) }) + chair;
+          } else s += chair;
         }
         return s;
       })(z, ar.fork(`r${i}`)) });
     });
-    // ------------------------------------------------ Fernsehkameras auf Stativen vorn (Kamerabühne)
-    const cr = r.fork('kameras');
-    for (const sd of [-1, 1]) {
-      const Z = pl.z0 - cr.range(0.6, 0.9), X = c.camX + sd * ((c.W * 0.4) * Z) / c.f;
-      items.push({ z: Z, f: () => tvCam(c, X, Z, cr, -sd) });
-    }
+    // ------------------------------------------------ Fernsehkameras auf Stativen im Mittelgang (Blick zum Podium)
+    const cr = r.fork('kameras'), vis = rows.filter((z) => z >= zMin);
+    const camZ = [vis[vis.length - 3] ?? vis[0], mood === 'alarm' || mood === 'schlecht' ? vis[vis.length - 5] : null].filter((z) => z != null).map((z) => z + 0.5);
+    camZ.forEach((Z, i) => {
+      const X = (i ? -1 : 1) * cr.range(0.02, 0.1), yr = cr.fork(`k${i}`);
+      items.push({ z: Z, f: () => tvCam(c, X, Z, yr, i ? 1 : -1) });
+      // Kameramann hinter dem Gerät, rechte Hand am Schwenkarm
+      if (i === 0 || cr() < 0.5) {
+        const orr = cr.fork(`op${i}`);
+        items.push({ z: Z - 0.6, f: () => standing(c, X + 0.3, Z - 0.6, orr, { hm: orr.range(1.7, 1.86), ...dress(orr, 'presse'), back: true, pose: 'stativ', m: 1, step: 0.3 }) });
+      }
+    });
     return { items, logo: true };
   };
 }
@@ -275,9 +345,9 @@ export function plenar(c, p, pl, r) {
     let s = '';
     const pr = r.fork('praesidium');
     for (let i = -1; i <= 1; i++) {
-      const X = i * 0.9, Z = pz + 0.6, hm = pr.range(1.25, 1.33), [x, y] = c.p(X, ph, Z), h = c.sx(hm, Z) * 1.32;
-      c.foot('Stuhl', X, ph, Z);
-      s += figure(c, x, y + h * 0.24, h, { coat: c.air(pr.pick(SUITS), Z, 0.5), pants: '#22252c', skin: pr.pick(SKIN3), hair: pr.pick(HAIR3), hands: [[-9, 60], [9, 60]], lit: c.side, step: 0.5, dir: -i || 1 });
+      // Präsidentin bzw. Präsident in der Mitte mit Glocke und Notizen, Schriftführer daneben
+      const pose = i === 0 ? (mood === 'alarm' ? 'geste' : 'tisch') : pr.pick(['notiz', 'tisch', 'kinn']);
+      s += panelist(c, i * 0.9, ph, pz + 0.6, pr.fork(`p${i}`), { pose, m: i || 1, dir: -i || 1 });
     }
     return s;
   } });
@@ -291,7 +361,8 @@ export function plenar(c, p, pl, r) {
   } });
   // Rednerpult mit Redner (blickt in den Saal)
   const lz = Zc + 0.6;
-  items.push({ z: lz + 0.35, f: () => standing(c, 0.15, lz + 0.35, r.fork('redner'), { coat: r.pick(SUITS), hands: mood === 'alarm' ? [[-14, 78], [10, 62]] : [[-9, 62], [12, 70]], step: 0.5, shadow: false, dir: 1 }) });
+  const rr0 = r.fork('redner');
+  items.push({ z: lz + 0.35, f: () => standing(c, 0.15, lz + 0.35, rr0, { ...dress(rr0, 'anzug'), coat: rr0.pick(SUITS), pose: mood === 'alarm' ? 'zeigen' : mood === 'gut' ? 'geste' : rr0.pick(['pult', 'geste']), m: rr0.sign(), step: 0.5, shadow: false, dir: 1 }) });
   items.push({ z: lz, f: () => {
     c.foot('Pult', 0, 0, lz);
     c.dim('Pult', 0, 0, lz, 1.15);
@@ -305,12 +376,11 @@ export function plenar(c, p, pl, r) {
     const X0 = sd * 4.6, Z0 = Zc + 1.4;
     items.push({ z: Z0, f: () => {
       let s = '';
-      const br = r.fork(`bank${sd}`);
+      const br = r.fork(`bank${sd}`), brec = [];
       for (let i = 0; i < 4; i++) {
         const X = X0 + sd * i * 0.85, Z = Z0 - i * 0.25;
-        c.foot('Stuhl', X, 0, Z + 0.4);
-        const hm = br.range(1.25, 1.33), [x, y] = c.p(X, 0, Z + 0.4), h = c.sx(hm, Z + 0.4) * 1.32;
-        if (br() < 0.8) s += figure(c, x, y + h * 0.24 - c.sx(0.0, Z), h, { coat: c.air(br.pick(SUITS), Z, 0.5), pants: '#22252c', skin: br.pick(SKIN3), hair: br.pick(HAIR3), hands: [[-9, 58], [9, 58]], lit: c.side, step: 0.5, dir: -sd });
+        if (br() < 0.8) s += panelist(c, X, 0, Z + 0.4, br.fork(`b${i}`), { pose: pickPose(br, [['tisch', 3], ['notiz', 2], ['kinn', 1.2], ['verschraenkt', 0.8], ['telefon', mood === 'alarm' ? 1 : 0.2]], brec), m: br.sign(), dir: -sd });
+        else c.foot('Stuhl', X, 0, Z + 0.4);
       }
       c.foot('Tisch', X0 + sd * 1.3, 0, Z0 - 0.3);
       s += solid(c, Math.min(X0, X0 + sd * 2.8) - 0.3, Math.max(X0, X0 + sd * 2.8) + 0.3, 0, 0.75, Z0 - 0.75, Z0 - 0.2, '#6a4e36', { top: '#8a6a4a', snow: false });
@@ -334,18 +404,22 @@ export function plenar(c, p, pl, r) {
       const k = Math.floor((rad * ang * 2) / 0.86), seats = [];
       for (let j = 0; j <= k; j++) { const a = -ang + (2 * ang * j) / k, X = (rad + 0.2) * Math.sin(a), Z = Zc - (rad + 0.2) * Math.cos(a); seats.push([X, Z, a]); }
       seats.sort((u, v) => v[1] - u[1]);
+      const recent = [];
       for (const [X, Z] of seats) {
         const [sx] = c.p(X, Y, Z);
         if (sx < -c.sx(0.6, Z) || sx > c.W + c.sx(0.6, Z) || Z < 1) continue;
         c.foot('Stuhl', X, Y, Z);
         const [x, y] = c.p(X, Y + 0.46, Z), h = c.sx(rr.range(1.62, 1.82), Z);
         if (rr() < 0.82) {
-          const pose = rr.weighted([['ruhig', 4], ['tippen', 2], ['drehen', 1.5], ['zurueck', 1], ['zeigen', mood === 'alarm' ? 1 : 0.3]]);
+          const al = mood === 'alarm';
+          const pose = pickPose(rr, [['ruhig', 4], ['notiz', 2], ['tippen', 1.2], ['drehen', 1.2], ['zurueck', al ? 0.3 : 0.6], ['melden', al ? 1 : 0.25], ['zeigen', al ? 1 : 0.3]], recent);
           const coat = rr.pick(SUITS.concat(CASUAL.slice(0, 4)));
-          if (h >= (c.lite ? 260 : 190)) {
+          // Arme hinter der hohen Lehne verborgen: vereinfachte Rückenansicht genügt (gleiche Maße wie das Skelett)
+          const armsHidden = pose === 'ruhig' || pose === 'notiz' || pose === 'tippen';
+          if (h >= 40 && !(armsHidden && h < (c.lite ? 200 : 90))) {
             // Sitz mit hoher Lehne vor dem Rücken (feste Bestuhlung)
             const w = c.sx(0.52, Z), b = c.p(X, Y + 0.98, Z);
-            s += seatedBack(c, x, y, h, rr, Z, { pose, coat }) + `<rect x="${n(x - w / 2)}" y="${n(b[1])}" width="${n(w)}" height="${n(y - b[1] + c.sx(0.06, Z))}" rx="${n(w * 0.15)}" fill="${seatCol}"/>`;
+            s += seatedBack(c, x, y, h, rr, Z, { pose, coat, kind: rr.pick(['sakko', 'sakko', 'bluse', 'hemd']), maxLod: h < 260 || c.lite ? 1 : 2 }) + `<rect x="${n(x - w / 2)}" y="${n(b[1])}" width="${n(w)}" height="${n(y - b[1] + c.sx(0.06, Z))}" rx="${n(w * 0.15)}" fill="${seatCol}"/>`;
           } else s += miniBack(c, x, y, h, rr, coat, seatCol);
         } else {
           // freier Sitz: Lehne
@@ -366,9 +440,10 @@ function miniBack(c, x, y, h, rr, coat, seatCol) {
   const s = h / 100;
   if (h < 6) return '';
   const skin = rr.pick(SKIN3), hair = rr.pick(HAIR3), hk = headStyle(`${n(x)}|${n(y)}|p`);
-  let o = `<path d="M${n(x - 9.5 * s)} ${n(y)}L${n(x - 12.5 * s)} ${n(y - 33 * s)}Q${n(x)} ${n(y - 41 * s)} ${n(x + 12.5 * s)} ${n(y - 33 * s)}L${n(x + 9.5 * s)} ${n(y)}z" fill="${coat}"/>`;
+  // gleiche Maße wie das Skelett: Schultern 31,5 über dem Sitz, Kopfmitte 43,6, Radius 6,3
+  let o = `<path d="M${n(x - 9 * s)} ${n(y)}L${n(x - 12 * s)} ${n(y - 30 * s)}Q${n(x)} ${n(y - 37 * s)} ${n(x + 12 * s)} ${n(y - 30 * s)}L${n(x + 9 * s)} ${n(y)}z" fill="${coat}"/>`;
   // kleine Köpfe schlicht (Kreis mit Haarkappe), größere mit Frisur
-  o += h < 45 ? C(x, y - 48 * s, 6.6 * s, skin) + P(`M${n(x - 6.9 * s)} ${n(y - 47 * s)}a${n(6.9 * s)} ${n(7.2 * s)} 0 0 1 ${n(13.8 * s)} 0z`, hk.grey ? '#c8c4bc' : hair) : head3(x, y - 48 * s, 6.6 * s, { skin, hair, style: hk.style, grey: hk.grey, back: true, lit: 1 });
+  o += h < 45 ? C(x, y - 43.6 * s, 6.3 * s, skin) + P(`M${n(x - 6.6 * s)} ${n(y - 42.6 * s)}a${n(6.6 * s)} ${n(6.9 * s)} 0 0 1 ${n(13.2 * s)} 0z`, hk.grey ? '#c8c4bc' : hair) : head3(x, y - 43.6 * s, 6.3 * s, { skin, hair, style: hk.style, grey: hk.grey, back: true, lit: 1 });
   o += `<rect x="${n(x - 9 * s)}" y="${n(y - 26 * s)}" width="${n(18 * s)}" height="${n(22 * s)}" rx="${n(2 * s)}" fill="${seatCol}"/>`;
   return o;
 }

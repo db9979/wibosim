@@ -12,6 +12,7 @@
 import { lighten, darken, n, P, R, C, E, Ln, O, clamp } from './core.js';
 import { solid, shadowBox, rq, textAt } from './bau3.js';
 import { seatedBack, standing, figure } from './figur.js';
+import { body, officeChair, pickPose } from './koerper.js';
 import { head3, headStyle, SKIN3, HAIR3 } from './kopf.js';
 import { moodOf, worldy, content, panel, tickerBand, hook, cup, papers } from './raum.js';
 import { FONT } from '../cue.js';
@@ -223,33 +224,16 @@ function mouse(c, X, Z) {
   return w < 1 ? '' : E(x, y, w * 0.55, w * 0.32, '#30333a');
 }
 
-/** sitzende Person von vorn, nur Kopf und Schultern (über der Bildschirmwand gegenüber), schlicht */
-function seatedFrontMini(c, X, Z, rr, coat) {
-  const [x, y] = c.p(X, 0.46, Z), h = c.sx(rr.range(1.62, 1.82), Z), s = h / 100;
+/** sitzende Person von vorn hinter der Bildschirmwand gegenüber (Bürostuhl dahinter, Beine vom Tisch verdeckt) */
+function seatedFront(c, X, Z, rr, coat, mood) {
+  const [x, y] = c.p(X, 0.46, Z), h = c.sx(rr.range(1.62, 1.82), Z);
   if (h < 8) return '';
-  const skin = rr.pick(SKIN3), hair = rr.pick(HAIR3), hk = headStyle(`${n(x)}|${n(y)}|f`);
-  let o = `<path d="M${n(x - 12.5 * s)} ${n(y - 18 * s)}L${n(x - 12.5 * s)} ${n(y - 33 * s)}Q${n(x)} ${n(y - 41 * s)} ${n(x + 12.5 * s)} ${n(y - 33 * s)}L${n(x + 12.5 * s)} ${n(y - 18 * s)}z" fill="${coat}"/>`;
-  o += R(x - 2.2 * s, y - 44 * s, 4.4 * s, 5 * s, darken(skin, 0.2));
-  o += head3(x, y - 48 * s, 6.6 * s, { skin, hair, style: hk.style, grey: hk.grey, dir: rr.sign(), lit: c.side ?? 1, face: !c.lite });
+  const pose = rr.weighted(mood === 'alarm' ? [['telefon', 2], ['tisch', 2], ['kinn', 1]] : [['tisch', 3], ['telefon', 1], ['kinn', 1]]);
+  let o = officeChair(x, y, h / 100, c.air('#262a33', Z, 0.5), { view: 'front', lite: true });
+  o += body(c, x, y, h, { view: 'front', seat: true, legs: false, bust: true, pose, m: rr.sign(), top: coat, kind: 'hemd', skin: rr.pick(SKIN3), hair: rr.pick(HAIR3), headset: rr() < 0.3, dir: rr.sign(), lit: c.side ?? 1 });
   // Bildschirmlicht im Gesicht
-  o += E(x, y - 44 * s, 9 * s, 9 * s, '#9cc8ff', O(0.16));
+  o += E(x, y - 44 * h / 100, 9 * h / 100, 9 * h / 100, '#9cc8ff', O(0.16));
   return o;
-}
-
-/** sitzende Person von hinten, vereinfacht (entfernte Reihen): Rücken, Kopf, Stuhllehne */
-function seatedBackMini(c, X, Z, rr, coat, o = {}) {
-  c.foot('Stuhl', X, 0, Z);
-  const [x, y] = c.p(X, 0.46, Z), h = c.sx(rr.range(1.62, 1.82), Z), s = h / 100;
-  if (h < 6) return '';
-  const skin = rr.pick(SKIN3), hair = rr.pick(HAIR3), hk = headStyle(`${n(x)}|${n(y)}|b`);
-  const lean = o.pose === 'drehen' ? 2 : 0;
-  let out = `<path d="M${n(x - 9.5 * s)} ${n(y)}L${n(x - 12.5 * s)} ${n(y - 33 * s)}Q${n(x)} ${n(y - 41 * s)} ${n(x + 12.5 * s)} ${n(y - 33 * s)}L${n(x + 9.5 * s)} ${n(y)}z" fill="${coat}"/>`;
-  out += head3(x + lean * s, y - 48 * s, 6.6 * s, { skin, hair, style: hk.style, grey: hk.grey, back: true, lit: c.side ?? 1, turn: o.pose === 'drehen' ? 1 : 0 });
-  if (o.pose === 'telefon') out += R(x + 5 * s, y - 52 * s, 3 * s, 7 * s, '#1d1f26');
-  if (o.pose === 'kopf') out += C(x - 5 * s, y - 51 * s, 2.6 * s, skin) + C(x + 5 * s, y - 51 * s, 2.6 * s, skin);
-  if (o.pose === 'jubel') out += Ln(`M${n(x - 11 * s)} ${n(y - 33 * s)}L${n(x - 14 * s)} ${n(y - 66 * s)}M${n(x + 11 * s)} ${n(y - 33 * s)}L${n(x + 14 * s)} ${n(y - 66 * s)}`, darken(coat, 0.15), 5 * s, ' stroke-linecap="round"');
-  out += `<rect x="${n(x - 8 * s)}" y="${n(y - 24 * s)}" width="${n(16 * s)}" height="${n(16 * s)}" rx="${n(2 * s)}" fill="#262a33"/>`;
-  return out;
 }
 
 /** leerer Bürostuhl (von hinten), auf Wunsch mit Sakko über der Lehne */
@@ -263,21 +247,13 @@ function emptyChair(c, X, Z, rr, jacket) {
 }
 
 const POSES = {
-  ruhig: [['tippen', 6], ['telefon', 1.6], ['drehen', 1.4], ['zurueck', 1], ['zeigen', 0.4]],
-  schlecht: [['tippen', 5], ['telefon', 2], ['drehen', 1.4], ['kopf', 0.8], ['zeigen', 0.6]],
-  alarm: [['telefon', 3], ['kopf', 2], ['tippen', 3], ['zeigen', 1.4], ['drehen', 1.2]],
-  gut: [['tippen', 3.5], ['jubel', 1.3], ['zurueck', 1.4], ['drehen', 1.6], ['telefon', 1.4], ['zeigen', 0.8]],
+  ruhig: [['tippen', 5], ['maus', 3], ['telefon', 1.6], ['drehen', 1.4], ['zurueck', 1], ['kinn', 0.8], ['zeigen', 0.4]],
+  schlecht: [['tippen', 4], ['maus', 2], ['telefon', 2], ['drehen', 1.2], ['kopf', 0.8], ['kinn', 1], ['zeigen', 0.6]],
+  alarm: [['telefon', 3], ['kopf', 2], ['tippen', 2.5], ['maus', 1.2], ['zeigen', 1.4], ['stirn', 0.8]],
+  gut: [['tippen', 3], ['maus', 1.5], ['jubel', 1.3], ['zurueck', 1.4], ['drehen', 1.4], ['telefon', 1.4], ['zeigen', 0.8]],
 };
-/** Hände der Stehenden je Haltung (Einheiten relativ zum Fuß, Figur von vorn bzw. hinten) */
-const HANDS = {
-  telefon: (sd) => [[sd * -10, 52], [sd * 6, 93]],
-  kopf: () => [[-6, 97], [6, 97]],
-  jubel: () => [[-15, 128], [15, 128]],
-  zeigen: (sd) => [[sd * -10, 50], [sd * 24, 98]],
-  arme: () => [[5, 62], [-5, 62]],
-  papier: (sd) => [[sd * -10, 50], [sd * 9, 66]],
-  reden: (sd) => [[sd * -9, 56], [sd * 14, 72]],
-};
+/** Haltungen der Stehenden (Namen aus koerper.js POSE) */
+const STAND = { telefon: 'telefon', kopf: 'kopf', jubel: 'jubel', zeigen: 'zeigen', arme: 'verschraenkt', papier: 'notiz', reden: 'geste' };
 
 /**
  * Handelssaal (kind: 'kurven' Videowand aus Kacheln, 'kerzen' großer Kerzenchart in der Mitte)
@@ -319,12 +295,12 @@ export function handel(kind) {
           if (v < nStand * 0.8) {
             const sd = X > c.camX ? -1 : 1, kindS = mood === 'alarm' ? rr.pick(['telefon', 'kopf', 'zeigen', 'telefon']) : mood === 'gut' ? rr.pick(['jubel', 'reden', 'telefon', 'arme']) : rr.pick(['telefon', 'arme', 'reden']);
             const fx = X + rr.range(-0.3, 0.3);
-            s += standing(c, fx, zf, rr.fork(`gs${n(X)}`), { coat: rr.pick(SHIRTS), hands: HANDS[kindS](sd), dir: sd, step: 0.5, shadow: false });
+            s += standing(c, fx, zf, rr.fork(`gs${n(X)}`), { coat: rr.pick(SHIRTS), kind: 'hemd', pose: STAND[kindS], m: sd, dir: sd, step: 0.5, shadow: false });
             s += E(...c.p(fx, 1.45, zf), c.sx(0.35, zf), c.sx(0.3, zf), '#9cc8ff', O(0.12));
           } else if (v < 0.85) {
             // Kopf über der Bildschirmwand nur, wenn er dort sichtbar wäre
             const top = c.p(X, 1.32, zf)[1], mon = c.p(X, 1.52, zb)[1];
-            if (top < mon) s += seatedFrontMini(c, X + rr.range(-0.12, 0.12), zf, rr.fork(`gf${n(X)}`), shirt(rr, zf));
+            if (top < mon) s += seatedFront(c, X + rr.range(-0.12, 0.12), zf, rr.fork(`gf${n(X)}`), shirt(rr, zf), mood);
           }
         }
         return s;
@@ -357,22 +333,20 @@ export function handel(kind) {
       // Händlerinnen und Händler mit dem Rücken zur Kamera (vor der Bildschirmwand)
       items.push({ z: zb - 1.2, f: ((zb, rr) => () => {
         let s = '';
-        const zs = zb - 1.2, h = c.sx(1.72, zs);
+        const zs = zb - 1.2, recent = [];
         for (const X of st) {
           const v = rr(), r2 = rr.fork(`p${n(X)}`);
           if (!onScr(X, zs, 0.5)) continue;
-          const pose = r2.weighted(POSES[mood]);
+          const pose = pickPose(r2, POSES[mood], recent);
           if (v < 0.9) {
-            const opts = { chair: 'office', pose, coat: r2.pick(SHIRTS), headset: r2() < 0.35, jacket: r2() < 0.18 ? r2.pick(JACKETS) : null };
-            if (h >= (c.lite ? 210 : 130)) {
-              c.foot('Stuhl', X, 0, zs);
-              const [x, y] = c.p(X, 0.46, zs);
-              opts.onHead = (cx, cy, rad, hs) => {
-                occ.push([cx - rad * 1.2, cy - rad * 1.3, rad * 2.4, rad * 2.6, zs]);
-                if ((pose === 'tippen' || pose === 'drehen' || pose === 'zurueck') && rad >= 4) bobs.push({ x: cx - rad * 1.45, y: cy - rad * 1.75, w: rad * 2.9, h: rad * 3.1, svg: hs, z: zs });
-              };
-              s += seatedBack(c, x, y, c.sx(r2.range(1.64, 1.82), zs), r2, zs, opts);
-            } else s += seatedBackMini(c, X, zs, r2, c.air(c.shade(opts.coat, [0, 0, -1], 0.9), zs, 0.7), { pose });
+            const opts = { chair: 'office', pose, coat: r2.pick(SHIRTS), kind: r2.chance(0.3) ? 'bluse' : 'hemd', headset: r2() < 0.35, jacket: r2() < 0.18 ? r2.pick(JACKETS) : null };
+            c.foot('Stuhl', X, 0, zs);
+            const [x, y] = c.p(X, 0.46, zs);
+            opts.onHead = (cx, cy, rad, hs) => {
+              occ.push([cx - rad * 1.2, cy - rad * 1.3, rad * 2.4, rad * 2.6, zs]);
+              if ((pose === 'tippen' || pose === 'maus' || pose === 'drehen' || pose === 'zurueck') && rad >= 4 && !c.lite) bobs.push({ x: cx - rad * 1.45, y: cy - rad * 1.75, w: rad * 2.9, h: rad * 3.1, svg: hs, z: zs });
+            };
+            s += seatedBack(c, x, y, c.sx(r2.range(1.64, 1.82), zs), r2, zs, opts);
           } else s += emptyChair(c, X + r2.range(-0.12, 0.12), zs - 0.05, r2, r2() < 0.5 ? r2.pick(JACKETS) : null);
         }
         return s;
@@ -392,7 +366,7 @@ export function handel(kind) {
         items.push({ z: zz, f: ((fx, zz, kindS, sd, rr2) => () => {
           const h = c.sx(1.75, zz), [x, y] = c.p(fx, 0, zz);
           occ.push([x - h * 0.25, y - h * 1.3, h * 0.5, h * 1.3, zz]);
-          return standing(c, fx, zz, rr2, { coat: rr2.pick(SHIRTS), hands: HANDS[kindS](sd), back: true, dir: sd, step: rr2.range(0.35, 0.65), shadow: false });
+          return standing(c, fx, zz, rr2, { coat: rr2.pick(SHIRTS), kind: 'hemd', pose: STAND[kindS], m: sd, back: true, dir: sd, step: rr2.range(0.35, 0.65) });
         })(fx, zz, kindS, sd, sr.fork(`s${j}`)) });
       }
       // Hängeschilder der Abteilungen über den hinteren Reihen
@@ -409,7 +383,7 @@ export function handel(kind) {
       for (let j = 0; j < k; j++) {
         const fx = X + (j - (k - 1) / 2) * 0.62, sd = j % 2 ? -1 : 1;
         const kindS = mood === 'gut' && j === 0 ? 'jubel' : mood === 'alarm' ? gr.pick(['kopf', 'reden', 'telefon']) : gr.pick(['reden', 'papier', 'arme']);
-        items.push({ z: zz + j * 0.05, f: ((fx, sd, kindS, rr2) => () => standing(c, fx, zz, rr2, { coat: rr2.pick(SHIRTS), hands: HANDS[kindS](sd), dir: sd, turn: sd, step: 0.5, shadow: false }))(fx, sd, kindS, gr.fork(`g${j}`)) });
+        items.push({ z: zz + j * 0.05, f: ((fx, sd, kindS, rr2) => () => standing(c, fx, zz, rr2, { coat: rr2.pick(SHIRTS), kind: 'hemd', pose: STAND[kindS], m: sd, dir: sd, step: 0.5 }))(fx, sd, kindS, gr.fork(`g${j}`)) });
       }
     }
     // ------------------------------------------------ bewegte Teile: Merkpunkte erst ganz am Ende (nach allem Gezeichneten)

@@ -9,7 +9,7 @@
 import { lighten, darken, n, dq, P, R, C, Ln, O, contact } from './core.js';
 import { solid, rq } from './bau3.js';
 import { standing } from './figur.js';
-import { head3, headStyle, SKIN3, HAIR3 } from './kopf.js';
+import { dress } from './koerper.js';
 import { moodOf, hook, leds, beacon } from './raum.js';
 
 const TCAM = {
@@ -86,15 +86,12 @@ export function tresor(c, p, pl, r) {
   items.push({ z: hz - RD, f: () => door(c, hx, hz, th, cy, RD, 0.55) });
   // ------------------------------------------------ Tisch mit geöffnetem Schließfach und Kundschaft
   const tz = Zw - 3.0, tx = 1.3;
-  const cr = r.fork('kunde'), skin = cr.pick(SKIN3), hair = cr.pick(HAIR3);
+  const cr = r.fork('kunde'), kd = dress(cr, 'presse');
   items.push({ z: tz + 0.85, f: () => {
-    const hm = cr.range(1.62, 1.8);
-    let s = standing(c, tx, tz + 0.85, cr, { hm, coat: cr.pick(CLOTHES), skin, hair, hands: [[-8, 55], [8, 55]], dir: -1, step: 0.5 });
-    const [x, y] = c.p(tx, 0, tz + 0.85), sc = c.sx(hm, tz + 0.85) / 100, rad = 6.6 * sc;
-    if (!c.lite && rad >= 4) {
-      const hx2 = x - 0.6 * sc, hy = y - 92 * sc, hk = headStyle(`${n(x)}|${n(y)}|${skin}|${hair}`);
-      hook(c, { t: 'bob', x: hx2 - rad * 1.45, y: hy - rad * 1.6, w: rad * 2.9, h: rad * 2.9, svg: head3(hx2, hy, rad, { skin, hair, style: hk.style, grey: hk.grey, back: false, dir: -1, lit: c.side, face: true }) });
-    }
+    // Kundschaft hinter dem Tisch, beide Hände an der Kassette; Kopf für die Animation genau wie gezeichnet
+    let head = null;
+    let s = standing(c, tx, tz + 0.85, cr, { hm: cr.range(1.62, 1.8), ...kd, coat: cr.pick(CLOTHES), pose: mood === 'alarm' ? 'stirn' : 'kasten', m: -1, dir: -1, step: 0.5, onHead: (cx, cy, rad, hs) => { head = { cx, cy, rad, hs }; } });
+    if (!c.lite && head && head.rad >= 4) hook(c, { t: 'bob', x: head.cx - head.rad * 1.45, y: head.cy - head.rad * 1.6, w: head.rad * 2.9, h: head.rad * 2.9, svg: head.hs });
     return s;
   } });
   items.push({ z: tz, f: () => {
@@ -114,7 +111,7 @@ export function tresor(c, p, pl, r) {
   } });
   // Mitarbeiterin bzw. Mitarbeiter der Bank neben der Öffnung
   const er = r.fork('bank');
-  items.push({ z: Zw - 0.9, f: () => standing(c, cx + RD + 0.75, Zw - 0.9, er, { coat: er.pick(SUITS), hands: [[-4, 50], [4, 50]], dir: -1, step: 0.5 }) });
+  items.push({ z: Zw - 0.9, f: () => standing(c, cx + RD + 0.75, Zw - 0.9, er, { ...dress(er, 'anzug'), coat: er.pick(SUITS), pose: 'gefaltet', dir: -1, step: 0.5 }) });
   return { items };
 }
 

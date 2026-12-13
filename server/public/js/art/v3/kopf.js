@@ -33,7 +33,7 @@ export function headStyle(key) {
 
 /**
  * Kopf mit Mittelpunkt (x, cy) und Radius rad (px). o: { skin, hair, style, back, turn (−1/1 halb gedreht), dir (Blick),
- * lit (Lichtseite −1/1), face (Gesicht zeichnen), shade (Schattenfarbe) }
+ * lit (Lichtseite −1/1), face (Gesicht zeichnen), shade (Schattenfarbe), ears: false (Ohren weglassen, sehr klein) }
  */
 export function head3(x, cy, rad, o) {
   const skin = o.skin, hair = o.grey ? mix(o.hair, '#d8d4cc', 0.75) : o.hair, st = o.style ?? 'kurz', lit = o.lit ?? 1;
@@ -47,18 +47,18 @@ export function head3(x, cy, rad, o) {
   if (st === 'zopf' && !o.back) b += P(`M${n(x + d * r * 0.6)} ${n(cy - r * 0.6)}q${n(d * r * 0.9)} ${n(r * 0.3)} ${n(d * r * 0.7)} ${n(r * 1.6)}l${n(-d * r * 0.3)} 0q${n(d * r * 0.05)} ${n(-r * 0.9)} ${n(-d * r * 0.5)} ${n(-r * 1.2)}z`, hs);
   if (st === 'dutt' && !o.back) b += C(x - d * r * 0.25, cy - r * 0.95, r * 0.48, hs);
   // Ohren
-  const ear = (sx) => E(x + sx * r * 0.98, cy + r * 0.08, r * 0.2, r * 0.32, mix(skin, sh, 0.35));
+  const ear = (sx) => o.ears === false ? '' : E(x + sx * r * 0.98, cy + r * 0.08, r * 0.2, r * 0.32, mix(skin, sh, 0.35));
   if (o.back) {
     s += ear(-1) + ear(1) + C(x, cy, r, skin);
     if (st === 'glatze') s += P(`${dome(x, r, cy + r * 0.1, cy + r * 1.04)}L${n(x + r * 0.9)} ${n(cy - r * 0.1)}Q${n(x)} ${n(cy + r * 0.75)} ${n(x - r * 0.9)} ${n(cy - r * 0.1)}Z`, hair, ' opacity=".9"') + E(x - lit * r * 0.3, cy - r * 0.45, r * 0.32, r * 0.2, '#ffffff', ' opacity=".18"');
     else {
       const low = st === 'kurz' || st === 'seite' ? 0.5 : st === 'locken' ? 0.7 : 1.05;
-      s += P(`${dome(x, r * 1.03, cy + r * low * 0.6, cy - r * 1.06)}Q${n(x)} ${n(cy + r * (low + 0.2))} ${n(x - r * 1.03)} ${n(cy + r * low * 0.6)}Z`, hair);
+      s += P(`${dome(x, r * 1.03, cy + r * low * 0.6, cy - r * 1.06)}Q${n(x)} ${n(cy + r * (low > 1 ? 1.5 : low + 0.2))} ${n(x - r * 1.03)} ${n(cy + r * low * 0.6)}Z`, hair);
       if (st === 'dutt') s += C(x, cy - r * 0.3, r * 0.5, hs) + C(x - r * 0.1, cy - r * 0.38, r * 0.3, hair);
       if (st === 'locken') s += C(x - r * 0.5, cy - r * 0.55, r * 0.42, hair) + C(x + r * 0.5, cy - r * 0.55, r * 0.42, hair) + C(x, cy - r * 0.85, r * 0.45, hair);
-      if (r > 3) s += P(`M${n(x - lit * r * 0.7)} ${n(cy - r * 0.55)}Q${n(x - lit * r * 0.2)} ${n(cy - r * 0.98)} ${n(x + lit * r * 0.3)} ${n(cy - r * 0.9)}`, 'none', ` stroke="${lighten(hair, 0.28)}" stroke-width="${n(Math.max(0.5, r * 0.16))}" stroke-linecap="round" opacity=".55"`);
+      if (r > 4.5) s += P(`M${n(x - lit * r * 0.7)} ${n(cy - r * 0.55)}Q${n(x - lit * r * 0.2)} ${n(cy - r * 0.98)} ${n(x + lit * r * 0.3)} ${n(cy - r * 0.9)}`, 'none', ` stroke="${lighten(hair, 0.28)}" stroke-width="${n(Math.max(0.5, r * 0.16))}" stroke-linecap="round" opacity=".55"`);
     }
-    if (o.turn && r > 3) {
+    if (o.turn && r > 3 && st !== 'lang' && st !== 'schulter') {   // langes Haar verdeckt die Wange
       // halb gedreht: Wange mit Ohr und Nasenspitze auf der Seite turn
       const t = o.turn;
       s += P(`M${n(x + t * r * 0.35)} ${n(cy - r * 0.2)}Q${n(x + t * r * 1.05)} ${n(cy - r * 0.1)} ${n(x + t * r * 1.0)} ${n(cy + r * 0.55)}Q${n(x + t * r * 0.7)} ${n(cy + r * 0.95)} ${n(x + t * r * 0.3)} ${n(cy + r * 0.8)}Z`, skin)
