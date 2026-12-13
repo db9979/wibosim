@@ -13,21 +13,22 @@ export const ASSET_CLASSES = { stock: 'Aktien', etf: 'ETFs (Indexfonds)', bond: 
 
 // price: Startkurs (Anleihen werden beim Start aus der Zinskurve bewertet) · shares: Größe für Markttiefe/Leihe
 // pullDays/misSd: wie eng der Kurs dem inneren Wert folgt · vol: Basisvolatilität p. a.
+// newsDay/newsCap: Nachrichtenwirkung (log.) höchstens so viel je Tag (gleitend, je Richtung) bzw. insgesamt (BALANCING.md 58)
 export const INSTRUMENTS = [
-  { symbol: 'WIB2',  kind: 'bond', name: 'Wiborien-Anleihe 2 J.', maturity: 2, coupon: 2.75, price: 100, shares: 6e8, vol: 0.018, pullDays: 0.3, misSd: 0.002,
+  { symbol: 'WIB2',  kind: 'bond', name: 'Wiborien-Anleihe 2 J.', maturity: 2, coupon: 2.75, price: 100, shares: 6e8, vol: 0.018, pullDays: 0.3, misSd: 0.002, newsDay: 0.004, newsCap: 0.01,
     desc: 'Staatsanleihe der Republik Wiborien mit konstanter Restlaufzeit von 2 Jahren. Kurs in € je 100 € Nennwert, Kupon 2,75 % p. a. (vierteljährlich).' },
-  { symbol: 'WIB10', kind: 'bond', name: 'Wiborien-Anleihe 10 J.', maturity: 10, coupon: 3.0, price: 100, shares: 6e8, vol: 0.065, pullDays: 0.3, misSd: 0.004,
+  { symbol: 'WIB10', kind: 'bond', name: 'Wiborien-Anleihe 10 J.', maturity: 10, coupon: 3.0, price: 100, shares: 6e8, vol: 0.065, pullDays: 0.3, misSd: 0.004, newsDay: 0.012, newsCap: 0.03,
     desc: 'Staatsanleihe der Republik Wiborien mit konstanter Restlaufzeit von 10 Jahren. Kurs in € je 100 € Nennwert, Kupon 3,0 % p. a. (vierteljährlich).' },
-  { symbol: 'OEL',   kind: 'commodity', name: 'Rohöl (1 Barrel)', price: 72.4, shares: 4e8, vol: 0.34, pullDays: 2, misSd: 0.04,
+  { symbol: 'OEL',   kind: 'commodity', name: 'Rohöl (1 Barrel)', price: 72.4, shares: 4e8, vol: 0.34, pullDays: 2, misSd: 0.04, newsDay: 0.05, newsCap: 0.12,
     desc: 'Rohöl-Kontrakt, Preis in € je Barrel. Folgt der Weltkonjunktur und Förderentscheidungen des (fiktiven) Petrolia-Kartells. Teures Öl treibt die Inflation und belastet Auto, Industrie und Handel.' },
-  { symbol: 'GAS',   kind: 'commodity', name: 'Erdgas (1 MWh)', price: 35.0, shares: 3e8, vol: 0.6, pullDays: 2, misSd: 0.05,
+  { symbol: 'GAS',   kind: 'commodity', name: 'Erdgas (1 MWh)', price: 35.0, shares: 3e8, vol: 0.6, pullDays: 2, misSd: 0.05, newsDay: 0.06, newsCap: 0.15,
     desc: 'Erdgas-Kontrakt, Preis in € je Megawattstunde. Im Winter teurer als im Sommer, dazu entscheidet der Füllstand der Gasspeicher: Sind sie vor oder im Winter knapp gefüllt, steigt der Preis. Teures Gas treibt die Inflation, belastet Haushalte, Industrie und Handel – Versorger profitieren.' },
-  { symbol: 'GOLD',  kind: 'commodity', name: 'Gold (10 g)', price: 742.0, shares: 6e7, vol: 0.16, pullDays: 3, misSd: 0.03,
+  { symbol: 'GOLD',  kind: 'commodity', name: 'Gold (10 g)', price: 742.0, shares: 6e7, vol: 0.16, pullDays: 3, misSd: 0.03, newsDay: 0.02, newsCap: 0.06,
     desc: 'Gold, Preis in € je 10 Gramm. Sicherer Hafen: steigt bei Angst, fallenden Realzinsen und Zweifeln an den Staatsfinanzen.' },
   // Weizen (wheat.js): Saison, Ernte, Wetter, Weltmarkt und Agrarpolitik
-  { symbol: 'WEIZ',  kind: 'commodity', name: 'Weizen (1 Tonne)', price: WHEAT_BASE, shares: 3e8, vol: 0.24, pullDays: 2, misSd: 0.035,
+  { symbol: 'WEIZ',  kind: 'commodity', name: 'Weizen (1 Tonne)', price: WHEAT_BASE, shares: 3e8, vol: 0.24, pullDays: 2, misSd: 0.035, newsDay: 0.03, newsCap: 0.08,
     desc: 'Weizen-Kontrakt, Preis in € je Tonne. Nach der Ernte im Sommer reichlich und billiger, bis zum Frühsommer teurer. Wetter in der Wachstumszeit, der Erntebericht, Ausfuhrstopps auf dem Weltmarkt und die Agrarpolitik Wiboriens bewegen den Preis. Teurer Weizen treibt die Lebensmittelpreise und belastet Konsumwerte – die Landbevölkerung freut sich über gute Erzeugerpreise.' },
-  { symbol: 'USD',   kind: 'fx', name: 'US-Dollar (100 $)', price: 92.5, shares: 5e8, vol: 0.08, pullDays: 3, misSd: 0.015,
+  { symbol: 'USD',   kind: 'fx', name: 'US-Dollar (100 $)', price: 92.5, shares: 5e8, vol: 0.08, pullDays: 3, misSd: 0.015, newsDay: 0.01, newsCap: 0.03,
     desc: 'Preis von 100 US-Dollar in Euro. Steigt, wenn der Euro schwächer wird – etwa bei sinkender Zinsdifferenz. Ein teurer Dollar hilft Exporteuren und erhöht die Inflation.' },
   // Krypto: rund um die Uhr handelbar (auch nachts und am Wochenende), keine Auktionen, keine Leerverkäufe, kein innerer Wert
   // im klassischen Sinn – der Kurs folgt Stimmung, Hype, Nachrichten und der Zinslage. corridorMult: breitere Preiskorridore.
@@ -59,6 +60,10 @@ const GAS_EVENTS = [
   { title: 'Lieferland Karvanien droht mit gekürzten Gaslieferungen', supply: 0.1, gap: -0.02 },
   { title: 'Gaslieferverträge mit Karvanien verlängert – Versorgung für zwei Jahre gesichert', supply: -0.1, gap: 0.02 },
 ];
+/** Anlageklassen, bei denen Meldungen den inneren Wert verschieben (Information statt vorübergehendem Preisdruck) */
+export const NEWS_KINDS = new Set(['commodity', 'fx', 'bond']);
+/** Halbwertszeit der eingepreisten Nachrichtenwirkung in Handelstagen (Echtzeit: als Kalenderzeit, rund 14,5 Tage) */
+export const NEWS_HL_DAYS = 10;
 export const FOREIGN_RATE = 3.5;     // Zinsniveau im Ausland (langfristiger Mittelwert)
 const CURVE_POINTS = [0.25, 1, 2, 3, 5, 7, 10, 20, 30];
 
@@ -144,8 +149,13 @@ export class Assets {
     };
   }
 
-  /** Innerer Wert eines Nicht-Aktien-Instruments */
+  /** Innerer Wert eines Nicht-Aktien-Instruments, einschließlich eingepreister Nachrichten (newsLr) */
   value(s, ctx) {
+    const v = this.#baseValue(s, ctx), n = this.newsLr(s);
+    return n ? v * Math.exp(n) : v;
+  }
+
+  #baseValue(s, ctx) {
     if (s.kind === 'etf') return this.g.etfs?.inav(s) ?? s.last;   // Indexfonds: indikativer Nettoinventarwert (etf.js; im Handel = NAV)
     const c = this.curveCtx(ctx);
     const a = s.asset ?? {};
@@ -159,7 +169,9 @@ export class Assets {
     }
     const realRate = c.rateEff - c.inflation;
     let ln = Math.log(BASE[s.symbol]) + (a.drift ?? 0);
-    if (s.symbol === 'OEL') ln += 0.1 * (m.gdp - TREND_GDP) + 0.06 * m.sentiment + (a.supply ?? 0);
+    // Börsenstimmung wirkt auf Öl und Gold schwächer als früher (0,06 bzw. 0,05): Sie springt über Nacht um 0,1–0,3, und
+    // neue Daten der handelsfreien Zeit gehen bei Rohstoffen jetzt direkt in die Eröffnung (economy.#trackFv, BALANCING.md 58)
+    if (s.symbol === 'OEL') ln += 0.1 * (m.gdp - TREND_GDP) + 0.04 * m.sentiment + (a.supply ?? 0);
     else if (s.symbol === 'GAS') {
       // Heizsaison und knappe Speicher vor/im Winter; schwach an Konjunktur und (Ölpreisbindung alter Lieferverträge) an Öl gekoppelt
       const o = this.get('OEL');
@@ -167,10 +179,82 @@ export class Assets {
       ln += this.gasTerm() + 0.05 * (m.gdp - TREND_GDP) + 0.2 * (o?.fv ? clamp(Math.log(o.fv / BASE.OEL), -1, 1) : 0) + (a.supply ?? 0) + (this.g.energy?.logOf('GAS') ?? 0);
     }
     else if (s.symbol === 'WEIZ') ln += this.wheat.term(this.ext());
-    else if (s.symbol === 'GOLD') ln += -0.08 * (realRate - 0.5) - 0.05 * m.sentiment + 0.1 * c.risk;
-    else if (s.symbol === 'USD') ln += 0.04 * (this.foreignRate - c.rateEff - (FOREIGN_RATE - 2.5)) + 0.05 * c.risk;
+    // Risikoaufschlag des Staatshaushalts (Prozentpunkte, in der Haushaltskrise 1,5 und mehr): Gold +4 %, Dollar +2 % je
+    // Punkt. Vorher 0,1 bzw. 0,05 – eine Krise hob Gold allein darüber um 15–20 % (BALANCING.md 58)
+    else if (s.symbol === 'GOLD') ln += -0.08 * (realRate - 0.5) - 0.03 * m.sentiment + 0.04 * c.risk;
+    else if (s.symbol === 'USD') ln += 0.04 * (this.foreignRate - c.rateEff - (FOREIGN_RATE - 2.5)) + 0.02 * c.risk;
     else if (s.kind === 'crypto') ln += (a.hype ?? 0) + 0.3 * m.sentiment - 0.06 * (c.rateEff - 2.5) + 0.15 * c.risk;
     return Math.exp(ln);
+  }
+
+  // ---------------------------------------------------------------- Nachrichten als Information (BALANCING.md 58)
+  // Meldungen verschieben bei Rohstoffen, Devisen und Anleihen den inneren Wert (a.news, log.), nicht nur den Marktpreis.
+  // Vorher sprang nur der faire Kurs, und die Rückkehr zum inneren Wert (pullDays 0,3–3 Handelstage) holte den Sprung
+  // zurück – aber nur im Handel. Meldungen der Nacht wurden so zur Eröffnungslücke, die der Tag wieder abgab: rote Kerzen
+  // in einem steigenden Trend, und eine Flut gleichgerichteter Meldungen schob den Kurs immer weiter vom Wert weg. Jetzt:
+  //  – die Wirkung klingt mit NEWS_HL_DAYS Handelstagen ab, gleichmäßig rund um die Uhr (Kalenderzeit; fairer Kurs und
+  //    innerer Wert wandern gemeinsam, kein Rückfall gerade im Handel),
+  //  – je Wert höchstens newsDay (log.) je Tag und Richtung (gleitender Saldo, Halbwertszeit ein Kalendertag) und
+  //    höchstens newsCap insgesamt; Gegenbewegungen sind frei.
+  /** eingepreiste Nachrichtenwirkung (log.) eines Instruments */
+  newsLr(s) { return NEWS_KINDS.has(s.kind) ? s.asset?.news ?? 0 : 0; }
+  /** Grenzen eines Instruments: [je Tag, insgesamt] (Anleihen ohne eigene Angabe: 1 % / 3 %) */
+  #newsCaps(s) {
+    const bond = s.kind === 'bond';
+    return [s.newsDay ?? (bond ? 0.01 : Infinity), s.newsCap ?? (bond ? 0.03 : Infinity)];
+  }
+  #now() { return this.g.clock?.now?.() ?? Date.now(); }
+  /** gleitender Tagessaldo der Nachrichtenwirkung (log.) */
+  #newsLoad(s, now = this.#now()) {
+    const b = s.asset?.newsLoad;
+    if (!b) return 0;
+    const hl = this.g.clock?.turbo ? Math.max(60_000, this.cfg.dayMs) : 86_400_000;
+    return b.v * Math.exp((-Math.LN2 * Math.max(0, now - b.ts)) / hl);
+  }
+  /** Wie viel einer Nachrichtenwirkung (Anteil, z. B. 0,01) noch durchgeht – ohne etwas zu verbuchen */
+  newsRoom(s, imp) {
+    if (!imp || !NEWS_KINDS.has(s.kind) || !Number.isFinite(imp) || imp <= -1) return imp;
+    const [day, cap] = this.#newsCaps(s);
+    const n = s.asset?.news ?? 0, v = this.#newsLoad(s);
+    let x = Math.log1p(imp);
+    const room = (cur, lim) => { if (!Number.isFinite(lim)) return; x = Math.abs(cur) >= lim ? (Math.sign(x) === Math.sign(cur) ? 0 : x) : clamp(cur + x, -lim, lim) - cur; };
+    room(v, day);
+    room(n, cap);
+    return Math.expm1(x);
+  }
+  /** Nachrichtenwirkung verbuchen (nachdem sie den fairen Kurs verschoben hat): innerer Wert und Tagessaldo */
+  addNews(s, imp) {
+    if (!imp || !NEWS_KINDS.has(s.kind) || !Number.isFinite(imp) || imp <= -1) return;
+    const a = (s.asset ??= initAsset(s, this.g.day)), x = Math.log1p(imp), now = this.#now();
+    a.news = (a.news ?? 0) + x;
+    a.newsLoad = { v: this.#newsLoad(s, now) + x, ts: now };
+    // der faire Kurs ist schon verschoben (shiftFair): innerer Wert und Bezug von #trackFv ziehen mit, sonst zählte die
+    // Meldung bei geschlossener Börse doppelt
+    const f = Math.exp(x);
+    if (s.fv) s.fv *= f;
+    if (s.fvRef) s.fvRef *= f;
+  }
+  /**
+   * Nachrichtenwirkung abklingen lassen (jeder Takt, auch bei geschlossener Börse): fairer Kurs und innerer Wert wandern
+   * gemeinsam, die Fehlbewertung bleibt. Die Quote zieht wie bei jeder Modellbewegung über die Quote-Basis nach.
+   */
+  decayNews(dtMs) {
+    if (!(dtMs > 0)) return;
+    const turbo = this.g.clock?.turbo;
+    const hl = NEWS_HL_DAYS * (turbo ? Math.max(60_000, this.cfg.dayMs) : (365 / 252) * 86_400_000);
+    const k = Math.exp((-Math.LN2 * dtMs) / hl), viaQuote = this.cfg.quoteCapSigma > 0;
+    for (const s of this.g.stocks.values()) {
+      const a = s.asset;
+      if (!a?.news || s.delisted || !NEWS_KINDS.has(s.kind)) continue;
+      const n1 = Math.abs(a.news * k) < 1e-6 ? 0 : a.news * k, d = n1 - a.news;
+      a.news = n1;
+      if (!n1) delete a.newsLoad;
+      const f = Math.exp(d);
+      s.fair *= f;
+      if (s.fv) s.fv *= f;
+      if (s.fvRef) s.fvRef *= f;
+      if (viaQuote || this.g.econ?.gliding?.(s)) s.qd = (s.qd ?? 0) - d;
+    }
   }
 
   /** Außenwirtschaftliche Größen für Makro und Unternehmensgewinne (log. Abweichung vom Startniveau, geglättet über den inneren Wert) */
@@ -237,7 +321,8 @@ export class Assets {
     try { this.wheat.newDay(); } catch (e) { console.warn('[weizen]', e.message); }
     g.causes?.set('Rohstoffe & Devisen: Marktlage');
     // Ölkartell: im Mittel etwa zwei Entscheidungen je Spieljahr
-    if (Math.random() < 2 / cfg.daysPerYear) this.oilShock(rnd(0.08, 0.22) * (Math.random() < 0.55 ? 1 : -1));
+    // Größe 4–10 % (log.): eine Förderentscheidung bewegt Öl spürbar, aber nicht um ein Fünftel über Nacht (BALANCING.md 58)
+    if (Math.random() < 2 / cfg.daysPerYear) this.oilShock(rnd(0.04, 0.1) * (Math.random() < 0.55 ? 1 : -1));
     // Krypto: etwa sechs große Ereignisse je Spieljahr
     if (Math.random() < 6 / cfg.daysPerYear) this.cryptoEvent();
     // Indexfonds: laufende Kosten, Korb nachziehen, Ausschüttungen (etf.js)

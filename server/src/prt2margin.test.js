@@ -6,7 +6,7 @@
 // dem Parlamentstakt von etwa einer Vorlage je zwei Tage, weil Gesetze die Kurse bewegen, und mit den Stimmen der
 // Aktionärsvereinigung Wiborien, weil sie Beschlüsse der Hauptversammlungen kippen kann, und mit der Wahl von Ziel und Bieter
 // bei Übernahmen aus der Lage, npchooks.js, weil ein anderes Ziel einen anderen Kursverlauf ergibt, und mit Zinsen und
-// seltenen Sonderdividenden aus Paket 4, weil sie Kurse und Dividenden ändern).
+// seltenen Sonderdividenden aus Paket 4, weil sie Kurse und Dividenden ändern, und mit dem Kursmodell der Rohstoffe).
 // Nur der Umsatz ändert sich.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

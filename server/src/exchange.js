@@ -5,7 +5,7 @@ import { roundTick, tickOf, MIN_TICK } from './orderbook.js';
 import { onTick, tickError } from '../public/js/ticksize.js';
 import { applyFill } from './accounts.js';
 import { rnd, clamp, fmt, pushFront } from './util.js';
-import { runBots, auctionLadder } from './bots.js';
+import { runBots, auctionLadder, mmSkew } from './bots.js';
 import { VIOLATIONS } from './regulator.js';
 import { checkCryptoBuy, cryptoFillOk } from './cryptocap.js';
 import { gapPct, quoteFair, mmMid } from './offex.js';
@@ -850,7 +850,9 @@ export class Exchange {
     this.#dropOrphans(s);
     if (!r.price && kind !== 'close') {
       // keine Umsätze: Taxe (Mitte des Market Makers) wird Referenz- und Eröffnungskurs, ohne Umsatz
-      const taxe = quoteFair(s) * Math.exp(s.imp ?? 0);
+      // Rohstoffe, Devisen, Anleihen: mit dem Lagerabschlag des Market Makers wie im Handel – sonst öffnet der Wert
+      // jeden Tag um diesen Abschlag neben dem Schlusskurs (BALANCING.md 58)
+      const taxe = quoteFair(s) * Math.exp(s.imp ?? 0) * (s.kind === 'commodity' || s.kind === 'fx' || s.kind === 'bond' ? 1 - mmSkew(s) : 1);
       if (Number.isFinite(taxe) && taxe > 0) { s.last = roundTick(taxe); s.high = Math.max(s.high, s.last); s.low = Math.min(s.low, s.last); }
     }
     s.refAuction = r.price ?? s.last;

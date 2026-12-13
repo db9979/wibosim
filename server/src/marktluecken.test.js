@@ -16,6 +16,7 @@ const { settings } = await import('./settings.js');
 const { Store } = await import('./store.js');
 const { Game } = await import('./game.js');
 const { indication, mmMid, fairPx } = await import('./offex.js');
+const { mmSkew } = await import('./bots.js');
 const { NPC_SD } = await import('./politics.js');
 
 Object.assign(settings.game, { dayMs: 60_000, tickMs: 1000, rivalsEnabled: false, ipoEveryDays: 0, turboEvening: 0.25, eveningTrading: true,
@@ -112,6 +113,8 @@ test('Meldungen von außerhalb des Takts wirken erst am Taktanfang – Market Ma
   step(ctx, 3);
   const s = g.stocks.get('NVLT');
   const fair0 = s.fair;
+  // Meldung sicher über der Schwelle, ab der der Market Maker seine Quotes löscht (0,5 %); die Stärke streut sonst je Zufallsfolge
+  g.cfg.newsImpact = Math.max(2, g.cfg.newsImpact ?? 1);
   g.queueNews({ id: 'test-meldung', title: 'Halbleiter-Boom: Auftragseingang verdoppelt', source: 'Testredaktion', real: false, sentiment: 0.9, sectors: [s.sector], ts: g.clock.now() });
   assert.equal(s.fair, fair0, 'zwischen den Takten: noch keine Kurswirkung');
   assert.ok(!g.news.some((n) => n.id === 'test-meldung'), 'noch nicht veröffentlicht');
@@ -122,8 +125,11 @@ test('Meldungen von außerhalb des Takts wirken erst am Taktanfang – Market Ma
   // die Quote des Market Makers steht nach dem Takt schon um den neuen fairen Kurs (kein veralteter Briefkurs)
   const mid = mmMid(s);
   const ask = s.book.asks.find((o) => String(o.ownerId).startsWith('bot:mm'))?.price;
-  assert.ok(ask > mid, `bester Briefkurs des Market Makers über der neuen Mitte (${ask} > ${mid})`);
-  assert.ok(Math.abs(s.mmState.mid / mid - 1) < 0.003, 'Market Maker hat im selben Takt neu quotiert');
+  // (gegen den alten fairen Kurs geprüft: das Kursrauschen im selben Takt nach dem Neuquotieren beträgt im Turbo-Takt bis zu
+  // einem halben Spread und läge sonst je nach Zufallsfolge zwischen Briefkurs und neuer Mitte)
+  assert.ok(ask > fair0 * 1.005 && ask > s.mmState.mid, `bester Briefkurs des Market Makers über dem alten fairen Kurs (${ask} > ${fair0})`);
+  // (Spielraum um den Lagerabschlag des Market Makers, bots.js mmSkew: er steckt in seiner Quote-Mitte)
+  assert.ok(Math.abs(s.mmState.mid / mid - 1) < 0.003 + Math.abs(mmSkew(s)), 'Market Maker hat im selben Takt neu quotiert');
 });
 
 /** laufende Abstimmung mit fester Grundhaltung herstellen */
@@ -183,7 +189,7 @@ test('Politik: stetiges Spielergewicht ohne Quorum-Sprung, breitere Verteilung, 
   e.repricedAt = 0;
   step(ctx);
   assert.ok(e.pParl > pA && s.fair > fairA, 'Stimmen im Takt eingepreist');
-  assert.ok(Math.abs(s.mmState.mid / mmMid(s) - 1) < 0.003, 'Market Maker quotiert im selben Takt um den neuen fairen Kurs');
+  assert.ok(Math.abs(s.mmState.mid / mmMid(s) - 1) < 0.003 + Math.abs(mmSkew(s)), 'Market Maker quotiert im selben Takt um den neuen fairen Kurs');
 });
 
 test('Aufsicht: Kauf betroffener Werte kurz vor der eigenen Ja-Stimme – Stimme ruht, Verwarnung, Hinweis vorher im Dialog', async () => {
