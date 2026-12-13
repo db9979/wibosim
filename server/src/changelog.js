@@ -2,6 +2,10 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.163.1', date: '2026-12-13', title: 'Wahltermin und Markterwartung', items: [
+    { type: 'fix', text: 'Die Parlamentswahl findet um 18:00 Uhr statt statt zu krummen Uhrzeiten wie 04:40; ein schon angesetzter Termin der laufenden Saison wird auf 18:00 Uhr desselben Tages gelegt.' },
+    { type: 'fix', text: 'Termine und Briefing zeigen bei Gesetzen mit sehr geringer Chance „unter 1 %“ statt „0 %“ für das Inkrafttreten (entsprechend „über 99 %“ statt „100 %“).' },
+  ] },
   { version: '0.163.0', date: '2026-12-13', title: 'Mehr Bilder zu Meldungen', items: [
     { type: 'neu', text: 'Mitteilungen der Computerfirmen im Firmenporträt zeigen ein Szenenbild passend zu Anlass und Stimmung.' },
     { type: 'neu', text: 'Firmenporträt: Die wichtigsten Meldungen haben ein Vorschaubild; antippen öffnet die Meldung groß.' },

@@ -4,6 +4,7 @@
 import { NPC_PARTIES, OTHERS_SHARE, SEATS, THRESHOLD, PARTY_COLORS, MINISTRIES, NPC_FIRST, NPC_LAST, SECTORS, BILLS, TREND_GDP, nudgeMood } from './world.js';
 import { rnd, gauss, clamp, fmt, uid, cleanText, normCdf } from './util.js';
 import { noteLawCost, notePlayerTax, afterStep, budgetView } from './budget.js';
+import { tzParts, zonedTs } from './calendar.js';
 
 const AXES = ['markt', 'staat', 'oeko'];
 const INSTITUTES = ['Meinungsinstitut Nordlicht', 'Demoskop Wiborien', 'Institut Wahlpuls'];
@@ -214,12 +215,25 @@ export class Government {
     return poll;
   }
 
-  /** Wahltermin: Mitte der Saison */
+  /** Wahltermin: Mitte der Saison; in Echtzeit auf 18:00 Uhr Ortszeit an diesem Tag gelegt (Wahllokale schließen), sonst krumme Uhrzeiten wie 04:40 */
+  #electionAt(s) {
+    const mid = s.startedAt + (s.endsAt - s.startedAt) * 0.5;
+    if (this.g.clock?.turbo) return mid;
+    const tz = this.g.cfg?.timezone || 'Europe/Berlin';
+    const p = tzParts(mid, tz);
+    const at = zonedTs(p.y, p.m, p.d, 18, 0, tz);
+    return Number.isFinite(at) && at > s.startedAt && at < s.endsAt ? at : mid;
+  }
+
   #ensureElection() {
     const s = this.g.season;
-    const at = s.startedAt + (s.endsAt - s.startedAt) * 0.5;
+    const at = this.#electionAt(s);
     if (!this.election || (this.election.done && this.election.season !== s.n)) {
       this.election = { season: s.n, at, votes: {}, done: this.g.clock.now() > at };
+      this.g.metaDirty = true;
+    } else if (!this.election.done && this.election.season === s.n && this.election.at !== at && this.g.clock.now() < Math.min(at, this.election.at)) {
+      // laufende Saison: alten Termin (Saisonmitte) auf die Wahlzeit 18:00 verschieben, solange beide noch bevorstehen
+      this.election.at = at;
       this.g.metaDirty = true;
     }
   }
