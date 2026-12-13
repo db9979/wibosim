@@ -181,7 +181,7 @@ function brandOn(c, p, X, Ym, Z, size, r, plate) {
   return mark(c, X, Ym, Z, size, c.air(r.pick([c.pal.a1, c.pal.a3, '#2f5d8a', '#b8413c']), Z, 0.6), r);
 }
 
-function hqItems(c, p, pl, r, sc, style) {
+export function hqItems(c, p, pl, r, sc, style) {
   const X0 = pl.X, Z0 = pl.Z, Y = pl.Y, Wd = pl.dims.w, Hd = pl.dims.h;
   const items = [];
   const plate = 'rgba(250,250,248,.9)';

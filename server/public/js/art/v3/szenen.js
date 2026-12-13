@@ -6,13 +6,14 @@
 // im stehenden Bild, so bleibt die Verdeckung richtig. Die Klassen wirken nur, wenn die volle Animationsebene da ist
 // (style.css: .wfx[data-l="2"] ~ svg). Kein Bild nennt echte Firmen, Marken oder Orte.
 import { mix, lighten, darken, n, dq, P, R, C, E, Ln, G, O, glow, contact, castBox, castPole, lamp, streetTree, bumpy, human, windows, winterTree } from './core.js';
-import { car } from './bauten.js';
+import { car, building } from './bauten.js';
 import { solid, shadowBox, rq, rqd, textAt, fence, mark, door, awning, column, steps, mastFlag, barrier } from './bau3.js';
-import { standing } from './figur.js';
+import { standing, seatedBack } from './figur.js';
 import { quayCrane, freighter, boxStack, endStack, BOX, lattice, sagLine, transformer } from './anlagen.js';
 import { chimney } from './land.js';
-import { funnel, bentTree } from './wetter.js';
+import { funnel, bentTree, stormScene, rainbowScene } from './wetter.js';
 import { bikes } from './platz.js';
+import { hqItems } from './motive.js';
 
 const VEST = ['#f2c230', '#f07a28', '#d8e840'];
 /** Strecke zwischen zwei Weltpunkten */
@@ -2126,6 +2127,118 @@ function tram(c, X, Z, dir, r, o = {}) {
   return s;
 }
 
+// ================================================================================================ Gewitter, Regenbogen
+/**
+ * Zeichnet fn() auf der Bodenhöhe bei (X, Z): Projektion und Fußmeldung werden um diese Höhe verschoben (Kulissen mit
+ * Kaimauer, Ufer oder Hang); Dinge mit fester Höhe 0 stehen so trotzdem auf dem Boden.
+ */
+function onGround(c, X, Z, fn) {
+  const Yb = c.ground(X, Z);
+  if (!Yb) return fn();
+  const p0 = c.p, f0 = c.foot;
+  c.p = (x, y, z) => p0(x, y + Yb, z); c.foot = (nm, x, y, z) => f0(nm, x, y + Yb, z);
+  try { return fn(); } finally { c.p = p0; c.foot = f0; }
+}
+/** Regenschirm über einer stehenden Figur bei (X, Z): Griff aus der rechten Hand, Dach als Kuppel; Farbe col */
+function umbrella(c, X, Z, col, dir = 1) {
+  const Y = c.ground(X, Z), hx = X + dir * 0.17, a = c.p(hx, Y + 1.5, Z - 0.05), b = c.p(hx, Y + 2.08, Z - 0.05), rr = c.sx(0.58, Z), h = c.sx(0.3, Z);
+  if (rr < 2) return '';
+  let s = Ln(`M${n(a[0])} ${n(a[1])}L${n(b[0])} ${n(b[1])}`, '#2a2c30', Math.max(0.5, c.sx(0.025, Z)));
+  s += P(`M${n(b[0] - rr)} ${n(b[1] + h * 0.15)}Q${n(b[0])} ${n(b[1] - h * 1.4)} ${n(b[0] + rr)} ${n(b[1] + h * 0.15)}Q${n(b[0] + rr * 0.5)} ${n(b[1] - h * 0.05)} ${n(b[0])} ${n(b[1] + h * 0.15)}Q${n(b[0] - rr * 0.5)} ${n(b[1] - h * 0.05)} ${n(b[0] - rr)} ${n(b[1] + h * 0.15)}z`, c.air(col, Z, 0.7));
+  return s;
+}
+/** Scheune: Holzverschalung, großes Tor, Satteldach (Giebel zur Kamera) */
+function barn(c, X, Z, r) {
+  const w = 12, d = 18, h = 5.5, gh = 4.5, wood = r.pick(['#6a3a2a', '#5a4a3a', '#7a4a32']);
+  c.foot('Scheune', X, 0, Z);
+  shadowBox(c, X - w / 2, X + w / 2, Z, Z + d, h + gh * 0.6, 0, 0.45);
+  let s = solid(c, X - w / 2, X + w / 2, 0, h, Z, Z + d, wood, { face: (nm, F, ww, hh, nv, ZZ) => {
+    if (nm === 'top') return '';
+    let t = '';
+    if (c.sx(0.3, ZZ) > 1.4) { let d2 = ''; for (let a = 0.3; a < ww; a += 0.3) { const p0 = F.pt(a, 0.2), p1 = F.pt(a, hh); d2 += `M${n(p0[0])} ${n(p0[1])}L${n(p1[0])} ${n(p1[1])}`; } t += Ln(d2, c.air(darken(wood, 0.3), ZZ), Math.max(0.4, c.sx(0.03, ZZ)), O(0.6)); }
+    if (nm === 'front') t += P(F.q(ww / 2 - 2.2, 0, ww / 2 + 2.2, 4.2), c.air(darken(wood, 0.45), ZZ)) + Ln(`M${n(F.pt(ww / 2 - 2.2, 0)[0])} ${n(F.pt(0, 0)[1])}L${n(F.pt(ww / 2 + 2.2, 4.2)[0])} ${n(F.pt(0, 4.2)[1])}M${n(F.pt(ww / 2 + 2.2, 0)[0])} ${n(F.pt(0, 0)[1])}L${n(F.pt(ww / 2 - 2.2, 4.2)[0])} ${n(F.pt(0, 4.2)[1])}`, c.air(lighten(wood, 0.15), ZZ), Math.max(0.6, c.sx(0.1, ZZ)));
+    return t + P(F.q(0, 0, ww, 0.5), c.air('#7a766e', ZZ));
+  } });
+  const g0 = c.p(X - w / 2 - 0.4, h, Z - 0.3), g1 = c.p(X, h + gh, Z - 0.3), g2 = c.p(X + w / 2 + 0.4, h, Z - 0.3);
+  s += P(`M${n(g0[0])} ${n(g0[1])}L${n(g1[0])} ${n(g1[1])}L${n(g2[0])} ${n(g2[1])}z`, c.air(c.shade(wood, [0, 0, -1]), Z));
+  s += Ln(`M${n(g0[0])} ${n(g0[1])}L${n(g1[0])} ${n(g1[1])}L${n(g2[0])} ${n(g2[1])}`, c.air('#3a3634', Z), Math.max(1, c.sx(0.35, Z)));
+  return s;
+}
+/** Gewitter über dem Land: Zellen-Himmel wie bisher, davor Hof mit Haus und Scheune, Landstraße mit Auto (Licht an), Menschen mit Schirmen eilen heim */
+function stormItems(c, p, pl, r) {
+  const base = stormScene(c, p, pl, r), T = c.T, X = pl.X, Z0 = pl.Z, sd = pl.x < c.W / 2 ? 1 : -1;
+  const items = [], hr = r.fork('hof2');
+  items.push({ z: Z0, f: () => building(c, { x0: X - 5, x1: X + 5, z0: Z0, z1: Z0 + 8, Y: c.ground(X, Z0), h: 4.4, kind: 'haus', gable: 3.4, col: hr.pick(['#9a4a3a', '#a85a42', '#d8cfc0', '#c9b79c']) }, hr) });
+  items.push({ z: Z0 - 0.02, f: () => { const q = c.p(X - 2, 2.2 + c.ground(X, Z0), Z0 - 0.02); return glow(c, q[0], q[1], c.sx(2.2, Z0), '#ffd890', '#fff2cc', 0.5); } });
+  items.push({ z: Z0 + 4, f: () => onGround(c, X - sd * 14, Z0 + 4, () => barn(c, X - sd * 14, Z0 + 4, hr.fork('scheune'))) });
+  for (let i = 0; i < 3; i++) { const Xt = X + sd * (8 + i * 6) + hr.range(-1, 1), Zt = Z0 + hr.range(1, 6); items.push({ z: Zt, f: ((rr) => () => bentTree(c, Xt, Zt, rr, rr.range(9, 13)))(hr.fork(`b${i}`)) }); }
+  // Landstraße vorn, Auto mit Scheinwerfern, Weidezaun, Menschen mit Schirmen auf dem Weg zum Haus
+  const zq0 = Z0 - 9, zq1 = Z0 - 4.5, qw = halfW(c, zq1, 1.4);
+  const ground = flat(c, [[-qw, zq0], [qw, zq0], [qw, zq1], [-qw, zq1]], 0.012, c.air(c.shade('#4e4e50', [0, 1, 0]), zq0)) + flat(c, [[X - 1.2, zq1], [X + 1.2, zq1], [X + 1, Z0], [X - 1, Z0]], 0.01, c.air(c.shade('#8a8274', [0, 1, 0]), Z0));
+  const cr = r.fork('auto'), dC = cr.sign(), Zc = zq0 + 1.2, Xc = X + cr.range(-12, 12);
+  items.push({ z: Zc, f: () => {
+    const s = car(c, Xc, Zc, dC, cr.pick(['#2f5d8a', '#e2e0d8', '#8c2f2f', '#3a3a40']), cr);
+    const q = c.p(Xc + dC * 2.2, 0.7, Zc - 0.05);
+    return s + glow(c, q[0], q[1], c.sx(1.6, Zc), '#fff2c0', '#ffffff', 0.8) + P(`M${n(q[0])} ${n(q[1] - c.sx(0.15, Zc))}L${n(q[0] + dC * c.sx(14, Zc))} ${n(q[1] - c.sx(0.7, Zc))}L${n(q[0] + dC * c.sx(14, Zc))} ${n(q[1] + c.sx(0.9, Zc))}z`, c.lgu([[0, '#fff2c0', 0.35], [1, '#fff2c0', 0]], q[0], 0, q[0] + dC * c.sx(14, Zc), 0));
+  } });
+  const Zf = zq1 + 0.6;
+  items.push({ z: Zf, f: () => { let s = ''; for (let x = -qw; x < qw; x += 3) { if (Math.abs(x - X) < 2) continue; const Yp = c.ground(x, Zf); c.foot('Pfahl', x, Yp, Zf); s += rq(c, x - 0.06, Yp, x + 0.06, Yp + 1.2, Zf, c.air('#6a5a48', Zf)); } const a = c.p(-qw, 1.0, Zf), b = c.p(qw, 0.6, Zf); return s + Ln(`M${n(a[0])} ${n(a[1])}H${n(b[0])}M${n(a[0])} ${n(b[1])}H${n(b[0])}`, c.air('#5a5a5a', Zf), Math.max(0.4, c.sx(0.02, Zf)), O(0.7)); } });
+  const mr = r.fork('menschen');
+  for (let i = 0; i < 2; i++) {
+    const Zm = Z0 - mr.range(1.2, 3.5), Xm = X + (i ? 0.7 : -0.4), col = mr.pick(['#c0262d', '#1f4f9a', '#2a2c30', '#e8b020']), rr = mr.fork(`m${i}`);
+    items.push({ z: Zm, f: () => standing(c, Xm, Zm, rr, { back: true, hands: [[-9, 52], [10, 86]] }) + umbrella(c, Xm, Zm, col) });
+  }
+  const Zw = zq0 - 1.6, Xw = X + sd * 6, wr = r.fork('wanderer');
+  items.push({ z: Zw, f: () => strolling(c, Zw, 2.4, 1, () => standing(c, Xw, Zw, wr, { dir: -sd, hands: [[-9, 52], [10, 86]] }) + umbrella(c, Xw, Zw, wr.pick(['#3a6a4a', '#7a2a4a', '#e8e4dc']))) });
+  return { items, ground, sky: base.sky, front: base.front, people: 0, keep: () => false };
+}
+/** Regenbogen: Bogen wie bisher, davor Aussichtspunkt am Feldweg mit Bank, Wandernden, Radfahrerin, nassem Weg mit Pfützen */
+function rainbowItems(c, p, pl, r) {
+  const base = rainbowScene(c, p, pl, r), T = c.T, X = pl.X, Z0 = pl.Z, items = [];
+  const hr = r.fork('menschen2');
+  // Gruppe am Weg schaut zum Bogen (eine zeigt), Bank mit zwei Sitzenden, Radfahrerin hält an
+  for (let i = 0; i < 4; i++) { const Zm = Z0 + hr.range(-0.6, 0.6), Xm = X + (i - 1.5) * hr.range(0.6, 0.8), rr = hr.fork(`m${i}`); items.push({ z: Zm, f: () => standing(c, Xm, Zm, rr, { back: true, pose: i === 1 ? 'zeigen' : undefined, hands: i === 2 ? [[-11, 49], [8, 104]] : undefined }) }); }
+  const Zb = Z0 - 2.5, Xb = X - 5.5;
+  items.push({ z: Zb, f: () => onGround(c, Xb, Zb, () => { c.foot('Bank', Xb, 0, Zb); return rq(c, Xb - 1, 0.42, Xb + 1, 0.5, Zb, c.air('#6a4a32', Zb)) + rq(c, Xb - 1, 0.55, Xb + 1, 0.95, Zb + 0.35, c.air('#6a4a32', Zb)) + rq(c, Xb - 0.9, 0, Xb - 0.84, 0.42, Zb, c.air('#3a3634', Zb)) + rq(c, Xb + 0.84, 0, Xb + 0.9, 0.42, Zb, c.air('#3a3634', Zb)); }) });
+  items.push({ z: Zb + 0.1, f: () => onGround(c, Xb, Zb, () => seatedBack(c, ...c.p(Xb - 0.45, 0.46, Zb + 0.1), c.sx(hr.range(1.62, 1.84), Zb), hr.fork('b1'), Zb) + seatedBack(c, ...c.p(Xb + 0.45, 0.46, Zb + 0.1), c.sx(hr.range(1.62, 1.84), Zb), hr.fork('b2'), Zb, { pose: 'zeigen' })) });
+  const Zr = Z0 - 4.5, Xr = X + 4;
+  items.push({ z: Zr, f: () => bikes(c, Xr + 1.9, Zr, hr.fork('rad')) + standing(c, Xr - 0.4, Zr - 0.3, hr.fork('fahrerin'), { back: true, cap: '#e8e4dc' }) });
+  // nasser Feldweg mit Pfützen, die den Himmel spiegeln
+  const za = zNear(c, 0, 0);
+  let ground = flat(c, [[X - 1.4, za], [X + 1.4, za], [X + 1.1, Z0 + 4], [X - 1.1, Z0 + 4]], 0.01, c.air(c.shade(T.snow ? '#e4e8ec' : '#8a7e6a', [0, 1, 0]), Z0 * 0.5));
+  const pr = r.fork('pfuetzen');
+  for (let i = 0; i < 4; i++) { const Zp = pr.range(za * 1.2, Z0), Xp = X + pr.range(-0.8, 0.8), q = c.p(Xp, 0.012, Zp), rx = c.sx(pr.range(0.4, 0.9), Zp); ground += E(q[0], q[1], rx, rx * 0.18, c.air(T.sky[1] ?? '#9bc', Zp, 0.5), O(0.75)); }
+  const tr = r.fork('baeume2');
+  for (let i = 0; i < 4; i++) { const Zt = Z0 + tr.range(2, 30), Xt = X + (i % 2 ? -1 : 1) * tr.range(9, 30); items.push({ z: Zt, f: ((rr) => () => realTree(c, Xt, Zt, rr, rr.range(8, 12)))(tr.fork(`t${i}`)) }); }
+  return { items, ground, sky: base.sky, people: 0, keep: () => false };
+}
+
+// ================================================================================================ Firmencampus
+/** Firmencampus: Bauten wie bisher (motive.js), davor gepflasterter Platz mit Rasenfeldern, Bäumen, Bänken, Radständern, Gruppen von Beschäftigten und Infostele */
+function campusItems(c, p, pl, r, sc) {
+  const res = hqItems(c, p, pl, r, sc, 'campus') ?? {}, T = c.T, X = pl.X, Z0 = pl.Z, Wd = pl.dims.w, items = [...(res.items ?? [])];
+  const za = zNear(c, 0, 0), zp = Z0 - 1, hw = halfW(c, Z0, 1.3);
+  const pave = c.air(c.shade(T.snow ? '#e8ecf0' : '#c8c2b6', [0, 1, 0]), Z0 * 0.6), lawn = c.air(c.shade(T.snow ? '#eef2f6' : '#7aa05a', [0, 1, 0]), Z0 * 0.6);
+  let ground = flat(c, [[X - hw, za], [X + hw, za], [X + hw, zp], [X - hw, zp]], 0.008, pave);
+  for (const sd of [-1, 1]) ground += flat(c, [[X + sd * 4, za * 1.6], [X + sd * Wd * 0.45, za * 1.6], [X + sd * Wd * 0.45, Z0 - 5], [X + sd * 4, Z0 - 5]], 0.01, lawn);
+  const tr = r.fork('baeume3');
+  for (const sd of [-1, 1]) for (let i = 0; i < 3; i++) { const Zt = Z0 - 6 - i * 5 + tr.range(-1, 1), Xt = X + sd * (8 + i * 6 + tr.range(-1, 1)); items.push({ z: Zt, f: ((rr) => () => realTree(c, Xt, Zt, rr, rr.range(7, 10)))(tr.fork(`t${sd}${i}`)) }); }
+  // Bänke am Rasen mit Sitzenden, Radständer vor dem Eingang, Infostele
+  const br = r.fork('baenke');
+  for (const sd of [-1, 1]) {
+    const Xb = X + sd * 6.5, Zb = Z0 - 8;
+    items.push({ z: Zb, f: () => onGround(c, Xb, Zb, () => { c.foot('Bank', Xb, 0, Zb); return rq(c, Xb - 1, 0.42, Xb + 1, 0.5, Zb, c.air('#7a5a3a', Zb)) + rq(c, Xb - 0.9, 0, Xb - 0.84, 0.42, Zb, c.air('#3a3634', Zb)) + rq(c, Xb + 0.84, 0, Xb + 0.9, 0.42, Zb, c.air('#3a3634', Zb)); }) });
+    if (br.chance(0.7)) items.push({ z: Zb + 0.1, f: ((rr) => () => onGround(c, Xb, Zb, () => seatedBack(c, ...c.p(Xb - 0.4, 0.46, Zb + 0.1), c.sx(rr.range(1.62, 1.84), Zb), rr, Zb, { pose: rr.pick(['ruhig', 'telefon', 'drehen']) })))(br.fork(`s${sd}`)) });
+  }
+  items.push({ z: Z0 - 3, f: () => bikes(c, X - 9, Z0 - 3, r.fork('raeder')) + bikes(c, X - 3, Z0 - 3, r.fork('raeder2')) });
+  const Xs = X + 4.5, Zs = Z0 - 12;
+  items.push({ z: Zs, f: () => onGround(c, Xs, Zs, () => { c.foot('Stele', Xs, 0, Zs); return solid(c, Xs - 0.6, Xs + 0.6, 0, 2.6, Zs, Zs + 0.3, '#3a4048', { snow: true }) + rq(c, Xs - 0.5, 1.3, Xs + 0.5, 2.4, Zs - 0.01, c.air('#e8ecef', Zs)) + textAt(c, Xs, 2.05, Zs - 0.02, 0.16, 'CAMPUS', c.air('#2a3a4a', Zs), { weight: 800, ls: 1 }) + textAt(c, Xs, 1.75, Zs - 0.02, 0.11, 'Haus A · B · C', c.air('#4a5a6a', Zs), { weight: 600 }); }) });
+  // Beschäftigte: Gruppen im Gespräch, mit Taschen und Bechern, einige gehen zum Eingang
+  const gr = r.fork('leute');
+  for (let i = 0; i < 5; i++) { const Zg = gr.range(Math.max(za * 1.4, zNear(c, 0, 4) * 1.2), Z0 - 3), Xg = X + gr.range(-1, 1) * halfW(c, Zg, 0.7); group(c, items, Xg, Zg, gr.int(1, 3), gr.fork(`g${i}`), { back: gr.chance(0.4), each: (j, rr) => ({ hands: rr.chance(0.5) ? [[-11, 48], [10, 62]] : undefined, bag: rr.chance(0.5) ? rr.pick(['#2a2c30', '#4a3a2a']) : undefined }) }); }
+  return { ...res, items, ground, people: 0, keep: () => false };
+}
+
 export const SZENEN_M = {
   'energie:kraftwerk': { fam: 'land', dims: { w: 76, h: 30, d: 40 }, frac: 1.0, fit: false, center: true, tf: { wide: 0.36, close: 0.4, low: 0.26, high: 0.5 }, eye: { wide: 5, close: 4, low: 2.4, high: 18 }, pre: (c, p, pl) => { pl.noPath = true; pl.band = [0, pl.Z + 160]; }, build: powerItems },
   'technik:rechenzentrum': { fam: 'land', dims: { w: 66, h: 16, d: 36 }, frac: 1.55, fit: false, center: true, tf: { wide: 0.4, close: 0.44, low: 0.3, high: 0.55 }, eye: { wide: 4, close: 3.5, low: 2.2, high: 16 }, pre: (c, p, pl) => { pl.noPath = true; pl.band = [0, pl.Z + 60]; }, build: datacenterItems },
@@ -2134,6 +2247,9 @@ export const SZENEN_M = {
   'verkehr:viadukt': { own: true, fam: 'land', dims: { w: 90, h: 30, d: 8 }, frac: 1.0, fit: false, center: true, tf: { wide: 0.3, close: 0.34, low: 0.22, high: 0.42 }, eye: { wide: 3, close: 2.6, low: 1.6, high: 12 }, pre: viaductGround, build: viaductItems },
   'verkehr:bahnhof': { own: true, fam: 'stadt', dims: { w: 40, h: 8, d: 14 }, frac: 1.4, fit: false, center: true, tf: { wide: 0.45, close: 0.5, low: 0.36, high: 0.6 }, eye: { wide: 2.45, close: 2.4, low: 1.7, high: 8 }, pre: (c, p, pl) => { pl.noPlaza = true; pl.noFlags = true; pl.noTrees = true; pl.hw = Math.max(pl.hw, halfW(c, pl.Z + 24, 1.3) + 8); pl.dims = { ...pl.dims, h: 30 }; }, build: stationItems },
   'verkehr:tram': { ...STREET('tram'), own: true },
+  'wetter:gewitter': { dims: { w: 12, h: 7, d: 8 }, frac: 0.6, fit: false, tf: { wide: 0.3, close: 0.34, low: 0.2, high: 0.4 }, eye: { wide: 2.2, close: 2, low: 1.5, high: 7 }, pre: (c, p, pl) => { pl.noPath = true; }, build: stormItems },
+  'wetter:regenbogen': { dims: { w: 5, h: 1.8, d: 2 }, frac: 0.6, fit: false, tf: { wide: 0.45, close: 0.5, low: 0.32, high: 0.55 }, pre: (c, p, pl) => { pl.noPath = true; }, build: rainbowItems },
+  'firmen:campus': { dims: { w: 54, h: 15, d: 24 }, frac: 1.6, fit: false, center: true, tf: { wide: 0.32, close: 0.36, low: 0.22, high: 0.46 }, eye: { wide: 2.4, close: 2.2, low: 1.6, high: 9 }, pre: (c, p, pl) => { pl.noPlaza = true; pl.noPath = true; pl.noTrees = true; }, build: campusItems },
   'politik:parlament': { dims: { w: 66, h: 34, d: 22 }, frac: 1.65, fit: false, center: true, tf: { wide: 0.5, close: 0.55, low: 0.36, high: 0.62 }, eye: { wide: 3, close: 3, low: 1.8, high: 12 }, pre: (c, p, pl) => { pl.noPlaza = true; pl.noFlags = true; pl.noTrees = true; }, build: parliamentItems },
   'verkehr:bushaltestelle': STREET('strasse'),
   'politik:wahlurne': STREET('wahl', 24),

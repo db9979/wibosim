@@ -135,7 +135,7 @@ function drone(c, X, Yd, Z, col) {
 }
 
 // ================================================================================================ Szenen
-function stormScene(c, p, pl, r) {
+export function stormScene(c, p, pl, r) {
   const T = c.T, W = c.W, sr = r.fork('zelle');
   const side = pl.x < W / 2 ? 1 : -1, x0 = side > 0 ? W * 0.3 : -W * 0.1, x1 = side > 0 ? W * 1.1 : W * 0.7;
   const yb = c.hz - sr.range(70, 110), yt = 20;
@@ -193,7 +193,7 @@ function heatScene(c, p, pl, r) {
   const front = Ln(sh, '#fff4dc', 1.4, O(0.35)) + (T.night ? '' : R(0, 0, c.W, c.H, c.lgu([[0, '#fff0c0', 0.22], [0.45, '#ffe0a0', 0.06], [1, '#ffb070', 0.08]], 0, 0, 0, c.H)));
   return { items, front, people: 2 };
 }
-function rainbowScene(c, p, pl, r) {
+export function rainbowScene(c, p, pl, r) {
   const T = c.T, W = c.W, sp = c.sunScreen;
   // Gegenpunkt der Sonne: liegt unter dem Horizont, der Bogen steht auf der der Sonne abgewandten Seite
   const sunOn = sp[1] < c.hz && sp[0] > 0 && sp[0] < W;
