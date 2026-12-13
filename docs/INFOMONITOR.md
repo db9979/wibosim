@@ -1175,7 +1175,7 @@ Ziel: noch schneller blättern und kürzer im WLAN, indem das Gerät seinen Spei
   ungepackt) bleiben lesbar und werden beim nächsten Abruf ersetzt.
 - **Verschleiß**: gepackt schreibt das Gerät etwa ein Drittel der Bytes. Unveränderte Seiten (304) schreiben nichts; geändert
   wird nur, was sich geändert hat (Differenz `delta`). Das Aufräumen läuft nur, wenn sich die Seitenzahl ändert.
-- **SD-Karte** (geteilter SPI-Bus mit dem Display, CS `WIBO_PIN_SD_CS` = GPIO 12 wie beim X4, am X3 nicht nachgemessen):
+- **SD-Karte** (geteilter SPI-Bus mit dem Display; ab Werk aus, `WIBO_PIN_SD_CS` = −1. Beim X4 liegt der CS an GPIO 12; am X3 ist das nicht nachgemessen, und GPIO 12 ist beim ESP32-C3 die HOLD-Leitung des Flash-Chips. Erst nach Prüfung am Gerät mit `-D WIBO_PIN_SD_CS=12` bauen):
   Das Gerät bindet die Karte **nur bei Bedarf** ein – wenn der Flash überläuft oder schon Kopien auf der Karte liegen (Merker
   `/sd.txt` im Flash) –, höchstens einmal je Aufwachen, und gibt sie vor dem Tiefschlaf frei (CS hoch). Formatiert wird
   nie; fremde Dateien im Ordner `/wibosim` werden gelöscht, alles außerhalb bleibt unberührt. Welche Kopien auf der Karte
@@ -1489,7 +1489,7 @@ python3 firmware/xteink-x3/tools/ca.py root.crt   # schreibt src/ca_local.h (nic
 |---|---|---|
 | `WIBO_PIN_EPD_CS/DC/RST/BUSY` | 21 / 4 / 5 / 6 | Display-Steuerleitungen; BUSY aktiv-low (`WIBO_EPD_BUSY_LOW`) |
 | `WIBO_PIN_SCLK/MOSI` | 8 / 10 | SPI (geteilt mit der SD-Karte; MISO gehört der Karte) |
-| `WIBO_PIN_SD_CS` | 12 | ab 1.8.0: CS der SD-Karte (wie beim X4; −1 = keine Karte). Wird hochgehalten, solange das Display spricht |
+| `WIBO_PIN_SD_CS` | −1 | ab 1.8.0: CS der SD-Karte (−1 = keine Karte, Vorgabe; beim X4 GPIO 12, am X3 erst nach Prüfung setzen, GPIO 12 ist sonst Flash-HOLD). Wird hochgehalten, solange das Display spricht |
 | `WIBO_SD` / `WIBO_SD_HZ` / `WIBO_SD_DIR` | 1 / 20 MHz / `/wibosim` | ab 1.8.0: SD-Karte als Überlauf des Zwischenspeichers (0 = aus), Takt, Ordner |
 | `WIBO_SD_FAIL_MAX` / `WIBO_SD_PAUSE` | 3 / 48 | ab 1.8.0: nach so vielen Fehlern beim Einbinden so viele Aufwachen Pause |
 | `WIBO_FLASH_MIN_FREE` | 64 KB | ab 1.8.0: so viel bleibt im Flash frei; was nicht passt, geht auf die Karte |

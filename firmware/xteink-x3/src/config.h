@@ -32,11 +32,12 @@
 #define WIBO_PIN_MOSI 10
 #endif
 // Chip-Select der SD-Karte (teilt sich SCLK/MOSI mit dem Display, MISO gehört allein der Karte; wird hochgehalten, solange
-// das Display beschrieben wird). -1 = nicht vorhanden/unbekannt. Ab 1.8.0 Vorgabe 12 wie beim baugleichen X4 (GPIO 12 ist bei
-// Flash im DIO-Modus frei); am X3 nicht nachgemessen – die Firmware bindet die Karte nur ein, wenn sie gebraucht wird, und
-// fällt bei Fehlern still auf den Flash zurück (WIBO_SD 0 = gar nicht).
+// das Display beschrieben wird). -1 = nicht vorhanden/unbekannt. Vorgabe bleibt -1: Beim X4 liegt der CS an GPIO 12, am X3 ist
+// das nicht nachgemessen, und GPIO 12 ist beim ESP32-C3 die HOLD-Leitung des Flash-Chips (SPIHD) – ein LOW dort könnte den
+// Flash anhalten. Erst nach Prüfung am Gerät mit -D WIBO_PIN_SD_CS=12 bauen; die Firmware bindet die Karte dann nur ein, wenn
+// sie gebraucht wird, und fällt bei Fehlern still auf den Flash zurück (WIBO_SD 0 = gar nicht).
 #ifndef WIBO_PIN_SD_CS
-#define WIBO_PIN_SD_CS 12
+#define WIBO_PIN_SD_CS -1
 #endif
 // ab 1.7.0: Schreibtakt 20 MHz (bis 1.6.0: 10 MHz). Das Display wird nur beschrieben (keine Lesezugriffe über SPI, BUSY ist ein
 // eigener Pin). Meldet sich das Display bei 20 MHz nicht (kein BUSY nach dem Zeichenbefehl oder BUSY-Zeitüberschreitung),

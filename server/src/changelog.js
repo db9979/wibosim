@@ -2,6 +2,14 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.166.0', date: '2026-12-13', title: 'Infomonitor-Firmware 1.8.0: schneller durch besseren Zwischenspeicher', items: [
+    { type: 'neu', text: 'Infomonitor-Firmware 1.8.0: Alle bis zu 20 Seiten samt Unterseiten werden vorab geladen, auch die Plätze 13 bis 20 blättern jetzt ohne WLAN.' },
+    { type: 'besser', text: 'Seiten liegen gepackt im Gerät (etwa ein Drittel des Platzes): Blättern und Aufwachen sind schneller, der Speicher wird geschont.' },
+    { type: 'besser', text: '„Zurück“ blättert aus dem Arbeitsspeicher; statische Seiten (Bedienung, Gesten, Begriff des Tages) gelten bis Mitternacht, Live-Seiten so lange, wie ihr Takt es erlaubt – das WLAN geht seltener an, der Akku hält länger.' },
+    { type: 'besser', text: 'Der Server zeichnet beim Sammelabruf nur noch geänderte Seiten neu. Ältere Firmware funktioniert unverändert weiter.' },
+    { type: 'neu', text: 'Vorbereitet: eine SD-Karte als zusätzlicher Seitenspeicher. Ab Werk ausgeschaltet, bis der Anschluss am X3 geprüft ist.' },
+    { type: 'fix', text: '„Stand vor …“ stimmt auch nach einem Neustart des Geräts.' },
+  ] },
   { version: '0.165.0', date: '2026-12-13', title: 'Lebendige Innenräume mit echten Menschen', items: [
     { type: 'neu', text: 'Nachrichtenbilder aus Handelssaal, Pressekonferenz, Plenarsaal, Labor, Reinraum, Quantenlabor und Tresor neu gezeichnet: Menschen mit vollständigem Körper (Kopf, Hals, Schultern, Arme, Hände, Hüfte, Beine) und natürlichen Haltungen statt zufälliger Posen.' },
     { type: 'besser', text: 'Haltungen passen zur Lage: bei schlechten Nachrichten Hände am Kopf und viele Handys hoch, bei guten Jubel oder ein hochgehaltener Kolben; Nachbarn machen nicht alle dasselbe.' },

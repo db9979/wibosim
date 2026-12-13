@@ -104,7 +104,7 @@ Ziel: Speicher ausnutzen, seltener ins WLAN. Neu verhandelt über `X-Cap: …,tt
 - **Gepackt im Flash** (Format „WBC3“): Kopien werden mit PackBits gepackt (`codec::pack`, gleiches Verfahren wie `z=1`),
   typisch 13–19 KB statt 52 KB je Seite; CRC32 über die entpackte Ebene, Schreiben über `.tmp` und Umbenennen. Alte Kopien
   (WBC1/2) bleiben lesbar.
-- **SD-Karte als Überlauf** (`WIBO_SD`, CS `WIBO_PIN_SD_CS` = 12, Ordner `/wibosim`): nur eingebunden, wenn der Flash unter
+- **SD-Karte als Überlauf** (`WIBO_SD`, CS `WIBO_PIN_SD_CS`, ab Werk −1 = aus; zum Prüfen mit `-D WIBO_PIN_SD_CS=12` bauen, Ordner `/wibosim`): nur eingebunden, wenn der Flash unter
   `WIBO_FLASH_MIN_FREE` (64 KB) fallen würde oder schon Kopien auf der Karte liegen; nie formatiert; nach 3 Fehlern 48
   Aufwachen Pause. Ohne Karte merkt man nichts.
 - **20 Plätze** (`WIBO_CACHE_MAX_PAGES`, vorher 12) mit Unterseiten, bis 16 Unterseiten je Abruf.
