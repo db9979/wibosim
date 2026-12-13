@@ -215,7 +215,7 @@ function sphere(c, X, Z, rad) {
   return s;
 }
 /** Schornstein mit rot-weißen Ringen; Rauchfahne zieht in Windrichtung (wie Regen und Fahnen) */
-function chimney(c, X, Z, h, r) {
+export function chimney(c, X, Z, h, r) {
   c.foot('Schornstein', X, 0, Z);
   const w = 2.6;
   c.shadowOn(castPole(c, X, Z, h, w, 0));

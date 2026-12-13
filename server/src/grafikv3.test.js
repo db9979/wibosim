@@ -246,6 +246,19 @@ test('Stufe 3: Größen- und Zeitbudget (Liste < 170 KB, Mittel < 80 KB; Großbi
   assert.ok(ms[Math.floor(ms.length / 2)] < 25, `Median ${ms[Math.floor(ms.length / 2)].toFixed(1)} ms`);
 });
 
+test('Stufe 3: Größenbudget im schwersten Fall – Demonstration am Kanal (Menschenmenge, Speicherzeilen, Spiegelung) × Tageszeiten × Ausschnitte', () => {
+  for (const tod of TOD_KEYS) for (const framing of ['wide', 'close', 'low', 'high']) for (const seed of ['r2c', 'kanal-1']) {
+    const p = planScene({ seed, category: 'proteste', motif: 'demo', bg: 'kanal', tod, framing, w: 320, h: 180, mood: 0.3 });
+    assert.equal(p.bg, 'kanal');
+    for (const d of ['list', 'big']) {
+      const svg = renderV3(p, { detail: d, idp: 'k' });
+      assert.ok(svg.length < BUDGET[d].max, `${d}: ${svg.length} B bei ${tod}/${framing}/${seed}`);
+      const gz = zlib.gzipSync(svg).length;
+      assert.ok(gz < BUDGET[d].gz, `${d}: ${gz} B gzip bei ${tod}/${framing}/${seed}`);
+    }
+  }
+});
+
 test('Stufe 3: Merkdaten für die Wetter-Animation – Regen schräg mit dem Wind, Blitz-Merkpunkt bei Gewitter, Innenraum ohne Wetter', () => {
   let storms = 0;
   for (const bg of V3_BGS) for (const tod of ['rain', 'storm', 'snow']) {

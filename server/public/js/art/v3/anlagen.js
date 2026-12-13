@@ -247,7 +247,7 @@ function yardItems(c, p, pl, r) {
 
 // ================================================================================================ Flughafen
 /** Verkehrsflugzeug in Seitenansicht, Rumpfachse bei Zc längs x, Bug in Richtung dir; 38 m lang, Seitenleitwerk 11,8 m */
-function airliner(c, X, Zc, dir, r) {
+function airliner(c, X, Zc, dir, r, o = {}) {
   const L = 38, xn = X + (dir * L) / 2, xt = X - (dir * L) / 2, yb = 1.9, yo = 5.9, zs = Zc - 2;
   const liv = r.pick(['#2f5d8a', '#b8413c', '#2e7d4f', '#c98a2b', '#5a3a7a']);
   const body = '#f2f1ec';
@@ -278,7 +278,8 @@ function airliner(c, X, Zc, dir, r) {
     s += P(dq([c.p(fx(0.8), 3.2, zs), c.p(fx(-0.66), 3.6, zs), c.p(fx(-0.66), 3.25, zs), c.p(fx(0.8), 2.85, zs)]), c.air(liv, zs, 0.8));
     let win = '';
     for (let t = -0.55; t < 0.7; t += 0.042) { const q = c.p(fx(t), 4.5, zs); win += `M${n(q[0])} ${n(q[1])}h${n(0.01 + 0.24 * k)}v${n(0.36 * k)}h${n(-0.24 * k)}z`; }
-    if (k > 1.2) s += P(win, c.air(c.T.night ? '#ffd690' : '#2a3550', zs, 0.8));
+    if (k > 1.2 && !o.cargo) s += P(win, c.air(c.T.night ? '#ffd690' : '#2a3550', zs, 0.8));
+    if (o.cargo) s += textAt(c, fx(0.1), 3.75, zs - 0.01, 1.3, 'WIBORIEN CARGO', c.air(liv, zs, 0.8), { weight: 800, ls: 2 });
     for (const t of [0.66, -0.5]) s += P(rqd(c, fx(t) - 0.45, yb + 0.6, fx(t) + 0.45, yb + 2.5, zs), 'none', ` stroke="${c.air('#9a9a96', zs)}" stroke-width="${n(Math.max(0.4, 0.06 * k))}"`);
     s += P(dq([c.p(fx(0.86), 4.7, zs), c.p(fx(0.93), 4.5, zs), c.p(fx(0.92), 4.15, zs), c.p(fx(0.86), 4.25, zs)]), c.air('#1e2a40', zs, 0.8));
     s += gear([[-0.08, Zc - 3]]);
@@ -315,7 +316,9 @@ function baggage(c, X, Z, dir, r) {
   return s + P(wh, '#1e1e22');
 }
 /** Vorfeld: Flugzeug an der Position, Fluggastbrücke, Terminal mit Glasfront, Tower, Bodenfahrzeuge, Startendes in der Ferne */
-function airportItems(c, p, pl, r) {
+/** kleines Rad in Seitenansicht (Bodenfahrzeuge) */
+const wheelS = (c, x, Z) => { const q = c.p(x, 0.25, Z); return C(q[0], q[1], Math.max(0.8, c.sx(0.25, Z)), '#1e1e22'); };
+function airportItems(c, p, pl, r, o = {}) {
   const items = [], X = pl.X, Zc = pl.Z + 17, dir = r.sign(), T = c.T;
   const Zt = pl.Z + 44, span = ((c.W / 2 + 200) * Zt) / c.f + Math.abs(X);
   // Vorfeld (Beton) bis zum Terminal, Rollführungslinien
@@ -338,6 +341,14 @@ function airportItems(c, p, pl, r) {
     shadowBox(c, -span, span, Zt, Zt + 30, 16, 0, 0.3);
     let s = solid(c, -span, span, 0, 16, Zt, Zt + 30, '#c8ccd2', { face: (nm, F, w, h, nv, Z) => {
       if (nm !== 'front') return '';
+      if (o.cargo) {
+        // Frachthalle: Trapezblech, große Tore an der Vorfeldseite, Schriftzug
+        let t = '', d = '';
+        for (let a = 0; a < w; a += 1.2) { const p0 = F.pt(a, 0.5), p1 = F.pt(a, h - 1); d += `M${n(p0[0])} ${n(p0[1])}L${n(p1[0])} ${n(p1[1])}`; }
+        if (c.sx(1.2, Z) > 2.2) t += Ln(d, c.air('#9aa0a8', Z), Math.max(0.4, c.sx(0.05, Z)), O(0.6));
+        for (let a = w / 2 - 70; a < w / 2 + 70; a += 14) t += P(F.q(a, 0, a + 10, 7.5), c.air(c.T.night || c.T.lamps ? '#e8c890' : '#4a5058', Z));
+        return t;
+      }
       const gl = c.T.night || c.T.lamps ? '#e8c890' : mix('#5a6a80', c.T.sky[2], 0.45);
       let f = P(F.q(0, 1.0, w, h - 2.6), c.lgu([[0, c.air(lighten(gl, 0.1), Z)], [1, c.air(darken(gl, 0.2), Z)]], 0, c.p(0, h, Z)[1], 0, c.p(0, 0, Z)[1]));
       let d = '';
@@ -346,6 +357,7 @@ function airportItems(c, p, pl, r) {
       return f + Ln(d, c.air('#3a404a', Z), Math.max(0.5, c.sx(0.12, Z)), O(0.7));
     } });
     s += solid(c, -span, span, 15.4, 16.6, Zt - 4, Zt + 2, '#e8e8e4', { snow: true });
+    if (o.cargo) s += textAt(c, X, 11, Zt - 0.05, 2.2, 'LUFTFRACHTZENTRUM', c.air('#2a4a6a', Zt, 0.8), { weight: 800, ls: 3 });
     return s;
   } });
   // Tower seitlich hinter dem Terminal
@@ -362,18 +374,42 @@ function airportItems(c, p, pl, r) {
   } });
   // Fluggastbrücke vom Terminal zur vorderen Tür (auf der abgewandten Seite, vom Rumpf verdeckt)
   const bx = X + dir * 12.5;
-  items.push({ z: Zc + 2.2, f: () => {
+  if (!o.cargo) items.push({ z: Zc + 2.2, f: () => {
     c.foot('Brückenstütze', bx, 0, Zc + 8);
     let s = Ln(seg(c, [bx, 0, Zc + 8], [bx, 3.8, Zc + 8]), c.air('#5a5e66', Zc + 8), Math.max(1, c.sx(0.5, Zc + 8)));
     s += solid(c, bx - 1.5, bx + 1.5, 3.8, 6.6, Zc + 2.2, Zt, '#b8bcc4', { snow: false });
     return s;
   } });
-  const plane = airliner(c, X, Zc, dir, r.fork('flieger'));
+  const plane = airliner(c, X, Zc, dir, r.fork('flieger'), { cargo: o.cargo });
   items.push({ z: Zc - 2, f: plane });
   // Bodenfahrzeuge und Vorfeldpersonal
   const gr = r.fork('boden');
   const gz = Zc - 10.5;
-  items.push({ z: gz, f: () => baggage(c, X - dir * 4, gz, dir, gr.fork('gepaeck')) });
+  if (!o.cargo) items.push({ z: gz, f: () => baggage(c, X - dir * 4, gz, dir, gr.fork('gepaeck')) });
+  else {
+    // Luftfrachtpaletten (ULD) auf Dollys in einer Reihe, Hubwagen an der Frachttür
+    const ux = X - dir * 2, uz = gz + 1;
+    items.push({ z: uz, f: () => {
+      let s = '';
+      for (let i = 0; i < 5; i++) {
+        const a = ux - dir * i * 3.4, x0 = Math.min(a, a - dir * 3.0), x1 = x0 + 3.0;
+        c.foot('Dolly', (x0 + x1) / 2, 0, uz);
+        s += rq(c, x0, 0.3, x1, 0.5, uz, c.air('#3a3c42', uz)) + wheelS(c, x0 + 0.4, uz) + wheelS(c, x1 - 0.4, uz);
+        s += P(dq([c.p(x0 + 0.1, 0.5, uz), c.p(x1 - 0.1, 0.5, uz), c.p(x1 - 0.1, 2.0, uz), c.p(x1 - 0.7, 2.4, uz), c.p(x0 + 0.1, 2.4, uz)]), c.air(gr.pick(['#c8ccd0', '#b8bcc0', '#d8d4c8']), uz));
+        if (gr.chance(0.5)) s += P(dq([c.p(x0 + 0.2, 0.6, uz - 0.02), c.p(x1 - 0.2, 0.6, uz - 0.02), c.p(x1 - 0.2, 2.3, uz - 0.02), c.p(x0 + 0.2, 2.3, uz - 0.02)]), c.air('#2a3a2a', uz), O(0.35));
+      }
+      c.shadowOn(castBox(c, Math.min(ux, ux - dir * 17), Math.max(ux, ux - dir * 17), uz, uz + 2.4, 2.4, 0));
+      return s;
+    } });
+    const kx = X + dir * 9, kz = Zc - 3.6;
+    items.push({ z: kz, f: () => {
+      c.foot('Hubwagen', kx, 0, kz);
+      let s = solid(c, kx - 3, kx + 3, 0.4, 1.2, kz, kz + 2.6, '#e8c23a', { snow: false });
+      s += Ln(seg(c, [kx - 2.5, 1.2, kz], [kx + 2.5, 3.3, kz]) + seg(c, [kx + 2.5, 1.2, kz], [kx - 2.5, 3.3, kz]), c.air('#3a3c42', kz), Math.max(0.8, c.sx(0.12, kz)));
+      s += solid(c, kx - 3, kx + 3, 3.3, 3.6, kz, kz + 2.6, '#d8b030', { snow: true });
+      return s + wheelS(c, kx - 2.2, kz) + wheelS(c, kx + 2.2, kz);
+    } });
+  }
   for (let i = 0; i < 2; i++) { const Z = gz - gr.range(0.5, 2.5), Xw = X + dir * gr.range(2, 12); items.push({ z: Z, f: () => worker(c, Xw, Z, gr.fork(`w${i}`)) }); }
   // Flutlichtmasten
   for (const sd of [-1, 1]) { const Z = Zc + 12, Xm = X + sd * r.range(30, 40); items.push({ z: Z, f: () => lamp(c, Xm, Z, -sd, 20) }); }
@@ -391,7 +427,7 @@ function airportItems(c, p, pl, r) {
 
 // ================================================================================================ Autobahn
 /** Autobahn quer durchs Bild (längs x): je Richtung drei Fahrstreifen, Mittelschutzwand, Leitplanke, Lärmschutzwand */
-function motorwayItems(c, p, pl, r) {
+function motorwayItems(c, p, pl, r, o = {}) {
   const items = [], z0 = pl.Z, T = c.T;
   const lanes = [2.5 + 1.875, 2.5 + 5.625, 2.5 + 9.375, 17.25 + 1.875, 17.25 + 5.625, 17.25 + 9.375].map((d) => z0 + d);
   const z1 = z0 + 31;
@@ -430,11 +466,11 @@ function motorwayItems(c, p, pl, r) {
   const vr = r.fork('verkehr'), jam = vr.int(0, 1);
   const cols = ['#2f5d8a', '#e2e0d8', '#8c2f2f', '#3a3a40', '#c8a040', '#4f6d4f', '#9aa2ac', '#1e1e22', c.pal.a1];
   lanes.forEach((zc, li) => {
-    const side = li < 3 ? 0 : 1, dir = side ? -1 : 1, dense = side === jam;
+    const side = li < 3 ? 0 : 1, dir = side ? -1 : 1, dense = side === jam || (o.trucks && (li === 0 || li === 5));
     const Z = zc - 0.9;
     let x = -fz(Z) + vr.range(0, 8);
     while (x < fz(Z)) {
-      const isTruck = (li === 0 || li === 5) && vr.chance(0.45);
+      const isTruck = (o.trucks ? li === 0 || li === 1 || li === 5 : li === 0 || li === 5) && vr.chance(o.trucks ?? 0.45);
       const len = isTruck ? 16 : 4.3, xc = x + len / 2;
       if (isTruck) items.push({ z: Z - 0.3, f: ((xc, rr) => () => truck(c, xc, Z - 0.3, dir, rr.pick(['#c0392b', '#2f5d8a', '#e8e4dc', '#3f7a52', '#3a3a40']), rr))(xc, vr.fork(`t${li}${n(x)}`)) });
       else items.push({ z: Z, f: ((xc, col, rr) => () => car(c, xc, Z, dir, col, rr))(xc, vr.pick(cols), vr.fork(`c${li}${n(x)}`)) });
@@ -446,7 +482,7 @@ function motorwayItems(c, p, pl, r) {
 
 // ================================================================================================ Umspannwerk
 /** Gittermast: verjüngter Schaft mit Ausfachung, Traversen */
-function lattice(c, X, Z, h, w0, arms, col) {
+export function lattice(c, X, Z, h, w0, arms, col) {
   c.foot('Gittermast', X, 0, Z);
   const w1 = w0 * 0.3, lw = Math.max(0.5, c.sx(0.22, Z));
   let d = seg(c, [X - w0, 0, Z], [X - w1, h, Z]) + seg(c, [X + w0, 0, Z], [X + w1, h, Z]);
@@ -460,13 +496,13 @@ function lattice(c, X, Z, h, w0, arms, col) {
   return Ln(d, c.air(col, Z, 0.9), lw);
 }
 /** Durchhängendes Leiterseil zwischen zwei Weltpunkten */
-function sagLine(c, a, b, sag) {
+export function sagLine(c, a, b, sag) {
   let d = '';
   for (let k = 0; k <= 10; k++) { const t = k / 10, q = c.p(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - 4 * t * (1 - t) * sag, a[2] + (b[2] - a[2]) * t); d += (k ? 'L' : 'M') + n(q[0]) + ' ' + n(q[1]); }
   return d;
 }
 /** Leistungstransformator auf Sockel: Kessel mit Kühlrippen, Durchführungen (Isolatoren) oben, Ausdehnungsgefäß */
-function transformer(c, X, Z, r) {
+export function transformer(c, X, Z, r) {
   c.foot('Transformator', X, 0, Z);
   shadowBox(c, X - 3, X + 3, Z, Z + 4, 6.5, 0, 0.4);
   const body = r.pick(['#6a7a6a', '#7a8088', '#5e6e60']);
@@ -775,6 +811,10 @@ export const OWN_M = {
   'handel:container': { dims: { w: 44, h: 18, d: 30 }, frac: 1.2, fit: false, tf: LOWF, build: yardItems },
   'verkehr:flughafen': { own: true, fam: 'land', dims: { w: 40, h: 12, d: 34 }, frac: 1.5, fit: false, tf: { wide: 0.42, close: 0.46, low: 0.3, high: 0.55 },
     pre(c, p, pl) { pl.noPath = true; pl.band = [0, pl.Z + 80]; }, build: airportItems },
+  'handel:lkw': { own: true, fam: 'land', dims: { w: 24, h: 4, d: 34 }, frac: 0.7, fit: false, center: true, tf: { wide: 0.42, close: 0.48, low: 0.32, high: 0.55 }, eye: { wide: 10, close: 9, low: 5, high: 18 },
+    pre(c, p, pl) { pl.noPath = true; pl.band = [pl.Z - 2, pl.Z + 36]; }, build: (c, p, pl, r) => motorwayItems(c, p, pl, r, { trucks: 0.9 }) },
+  'handel:frachtflug': { own: true, fam: 'land', dims: { w: 40, h: 12, d: 34 }, frac: 1.5, fit: false, tf: { wide: 0.42, close: 0.46, low: 0.3, high: 0.55 },
+    pre(c, p, pl) { pl.noPath = true; pl.band = [0, pl.Z + 80]; }, build: (c, p, pl, r) => airportItems(c, p, pl, r, { cargo: true }) },
   'verkehr:autobahn': { own: true, fam: 'land', dims: { w: 24, h: 4, d: 34 }, frac: 1.5, fit: false, center: true, tf: { wide: 0.42, close: 0.48, low: 0.32, high: 0.55 },
     pre(c, p, pl) { pl.noPath = true; pl.band = [pl.Z - 2, pl.Z + 36]; }, build: motorwayItems },
   'energie:umspannwerk': { own: true, fam: 'land', dims: { w: 48, h: 16, d: 40 }, frac: 1.35, fit: false, tf: { wide: 0.36, close: 0.4, low: 0.24, high: 0.5 }, build: substationItems },
@@ -782,3 +822,6 @@ export const OWN_M = {
     pre(c, p, pl) { pl.noPath = true; }, build: damItems },
   'wetter:hochwasser': { own: true, fam: 'stadt', dims: { w: 5, h: 2, d: 3 }, frac: 0.75, fit: false, tf: { wide: 0.45, close: 0.5, low: 0.35, high: 0.55 }, build: floodItems },
 };
+
+// Bausteine für die Außenszenen (szenen.js)
+export { quayCrane, freighter, boxStack, endStack, yard, BOX };

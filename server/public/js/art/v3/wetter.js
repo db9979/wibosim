@@ -76,7 +76,7 @@ function deadTree(c, X, Z, r, hm = 7) {
   return d;
 }
 /** Baum, der sich im Sturm biegt: Stamm gekrümmt in Windrichtung, Krone verweht */
-function bentTree(c, X, Z, r, hm = 9) {
+export function bentTree(c, X, Z, r, hm = 9) {
   const Y = c.ground(X, Z), dir = c.wind >= 0 ? 1 : -1, lean = hm * r.range(0.16, 0.26);
   c.foot('Baum', X, Y, Z);
   c.shadowOn(contact(c, X, Y, Z, 1.6, 1.2, 0.3) + castBox(c, X - 1.5, X + 1.5, Z - 1, Z + 1, hm * 0.7, Y));
@@ -135,7 +135,7 @@ function drone(c, X, Yd, Z, col) {
 }
 
 // ================================================================================================ Szenen
-function stormScene(c, p, pl, r) {
+export function stormScene(c, p, pl, r) {
   const T = c.T, W = c.W, sr = r.fork('zelle');
   const side = pl.x < W / 2 ? 1 : -1, x0 = side > 0 ? W * 0.3 : -W * 0.1, x1 = side > 0 ? W * 1.1 : W * 0.7;
   const yb = c.hz - sr.range(70, 110), yt = 20;
@@ -193,7 +193,7 @@ function heatScene(c, p, pl, r) {
   const front = Ln(sh, '#fff4dc', 1.4, O(0.35)) + (T.night ? '' : R(0, 0, c.W, c.H, c.lgu([[0, '#fff0c0', 0.22], [0.45, '#ffe0a0', 0.06], [1, '#ffb070', 0.08]], 0, 0, 0, c.H)));
   return { items, front, people: 2 };
 }
-function rainbowScene(c, p, pl, r) {
+export function rainbowScene(c, p, pl, r) {
   const T = c.T, W = c.W, sp = c.sunScreen;
   // Gegenpunkt der Sonne: liegt unter dem Horizont, der Bogen steht auf der der Sonne abgewandten Seite
   const sunOn = sp[1] < c.hz && sp[0] > 0 && sp[0] < W;
@@ -242,6 +242,50 @@ function gustScene(c, p, pl, r) {
   for (let i = 0; i < 12; i++) { const x = lr.range(-100, c.W), y = lr.range(c.hz - 150, c.H - 60), w = lr.range(120, 300); ws += `M${n(x)} ${n(y)}q${n(dir * w / 2)} ${n(-8)} ${n(dir * w)} ${n(4)}`; }
   const front = P(lv, c.T.snow ? '#e8ecf0' : '#7a8a3a', O(0.85)) + Ln(ws, '#ffffff', 1.2, O(0.2));
   return { items, front, people: 1 };
+}
+
+/**
+ * Windhose in der Ferne: dunkle Wolkenwand (Mesozyklone) mit herabhängendem, leicht geschwungenem Trichter, der am
+ * Horizont den Boden berührt; dort wirbelt eine Staub- und Trümmerwolke. Der Himmel um die Wolke ist abgedunkelt.
+ */
+export function funnel(c, r, dir, xb0) {
+  const T = c.T, W = c.W, hz = c.hz;
+  const xb = xb0 ?? W * (r.chance(0.5) ? r.range(0.18, 0.3) : r.range(0.7, 0.82)), yb = Math.max(hz * 0.3, hz - Math.min(hz * 0.66, W * 0.26));
+  const dark = T.night ? '#1a1e28' : '#3a4050', mid = T.night ? '#2a303c' : mix(T.cloudSh ?? '#6a7080', '#4a5262', 0.5);
+  // Abdunkelung des Himmels und dunkle Wolkenwand über die ganze Breite
+  let s = R(0, 0, W, hz, c.lgu([[0, '#1e2430', 0.6], [0.6, '#2a3040', 0.4], [1, '#4a5248', 0.3]], 0, 0, 0, hz));
+  // Wolkenbasis mit zerfranster Unterkante, über dem Trichter eine abgesenkte Wolkenwand
+  let wb = `M0 0H${n(W)}V${n(yb - 10)}`;
+  for (let x = W; x > 0; x -= W / 16) wb += `Q${n(x - W / 32)} ${n(yb + r.range(-4, 14))} ${n(x - W / 16)} ${n(yb - r.range(4, 12))}`;
+  s += P(wb + 'z', c.lgu([[0, mid], [0.75, mix(mid, dark, 0.6)], [1, dark]], 0, 0, 0, yb + 10));
+  const xw = xb - dir * W * 0.045;
+  const wc = mix(mid, dark, 0.85);
+  s += E(xw, yb - 2, W * 0.12, W * 0.03, wc) + E(xw + dir * W * 0.012, yb + W * 0.016, W * 0.07, W * 0.026, wc) + E(xw + dir * W * 0.02, yb + W * 0.03, W * 0.04, W * 0.018, dark);
+  // Trichter: oben breit (Wolkenkragen), unten schmal, S-förmig im Wind geneigt
+  const top = W * r.range(0.07, 0.1), bot = W * r.range(0.008, 0.014), xt = xb - dir * W * r.range(0.03, 0.06), yg = hz + 2;
+  const k = 14, L = [], Rr = [];
+  for (let i = 0; i <= k; i++) {
+    const t = i / k, y = yb + (yg - yb) * t, w = bot + (top - bot) * (1 - t) ** 2.2;
+    const x = xt + (xb - xt) * t + dir * Math.sin(t * Math.PI) * W * 0.025;
+    L.push([x - w / 2, y]); Rr.push([x + w / 2, y]);
+  }
+  const d = `M${L.map((q) => `${n(q[0])} ${n(q[1])}`).join('L')}L${Rr.reverse().map((q) => `${n(q[0])} ${n(q[1])}`).join('L')}z`;
+  const fc = T.night ? '#2c323e' : T.wx ? '#2e343e' : mix('#4a505e', T.haze ?? '#9aa4b0', 0.2);
+  s += P(d, c.lgu([[0, dark], [0.6, fc], [1, lighten(fc, 0.12)]], 0, yb, 0, yg));
+  // Wirbelstreifen im Trichter (feine helle Bögen)
+  let st = '';
+  for (let i = 1; i < k; i += 2) { const a = L[i], b = Rr[k - i]; st += `M${n(a[0])} ${n(a[1])}Q${n((a[0] + b[0]) / 2)} ${n(a[1] + (b[0] - a[0]) * 0.12)} ${n(b[0])} ${n(b[1] - 2)}`; }
+  s += Ln(st, lighten(fc, 0.25), 1, O(0.35));
+  // Staub- und Trümmerwolke am Fuß
+  const dc = T.snow ? '#c8ccd2' : '#8a7a62';
+  let dd = '';
+  for (let i = 0; i < 9; i++) { const rr = W * r.range(0.008, 0.02), x = xb + r.range(-W * 0.035, W * 0.035), y = yg - rr * r.range(0.3, 1.4); dd += `M${n(x - rr)} ${n(y)}a${n(rr)} ${n(rr)} 0 1 0 ${n(rr * 2)} 0a${n(rr)} ${n(rr)} 0 1 0 ${n(-rr * 2)} 0`; }
+  s += P(dd, c.air(dc, 300, 0.5), O(0.8));
+  let deb = '';
+  for (let i = 0; i < 14; i++) { const x = xb + r.range(-W * 0.06, W * 0.06), y = yg - r.range(4, W * 0.07), z = r.range(1, 2.6); deb += `M${n(x)} ${n(y)}h${n(z)}v${n(z * 0.6)}h${n(-z)}z`; }
+  s += P(deb, '#2a2620', O(0.7));
+  if (c.hooks && c.hooks.length < 150) c.hooks.push({ t: 'smoke', x: xb, y: yg - W * 0.02, r: W * 0.02, col: dc });
+  return c.lite ? s : G(s, `filter="${c.blur(0.6)}"`);
 }
 function frontScene(c, p, pl, r) {
   const T = c.T, W = c.W, fr = r.fork('front');

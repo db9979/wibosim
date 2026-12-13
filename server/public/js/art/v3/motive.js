@@ -7,10 +7,26 @@
 import { mix, lighten, darken, n, dq, P, R, C, E, Ln, O, clamp, glow, contact, castBox, castPole, human, windows, lamp } from './core.js';
 import { car } from './bauten.js';
 import { solid, shadowBox, column, steps, door, grid, curtain, awning, logoFront, mark, mastFlag, fence, barrier, cart, crate, fireBarrel, warnTri, tapeLine, rq, rqd, textAt, lit, truck } from './bau3.js';
-import { standing, protest, placard, banner3, figure, outfit } from './figur.js';
+import { standing, protest as protest0, placard, banner3, figure, outfit } from './figur.js';
+
+/**
+ * Demonstrationszug mit wippenden Schildern: die Schilder (Stiel in Holzfarbe bis Bildende des Teils) kommen in eine
+ * Gruppe mit der Klasse wbo, die sich in der vollen Animationsstufe um die Hand dreht (style.css).
+ */
+function protest(...a) {
+  let k = 0;
+  return protest0(...a).map((it) => ({ ...it, f: () => {
+    const s = it.f(), i = s.indexOf('stroke="#6a5038"');
+    if (i < 0 || typeof s !== 'string') return s;
+    const j = s.lastIndexOf('<path', i);
+    k++;
+    return `${s.slice(0, j)}<g class="wbo" style="animation-delay:-${((k * 0.53) % 1.5).toFixed(2)}s;animation-duration:${(1.3 + (k % 4) * 0.15).toFixed(2)}s">${s.slice(j)}</g>`;
+  } }));
+}
 import { ROOM_M } from './moebel.js';
 import { OWN_M } from './anlagen.js';
 import { WX_M } from './wetter.js';
+import { SZENEN_M, foreGroup } from './szenen.js';
 
 const STONE = ['#e6dcc6', '#ddd2bc', '#e8e2d4', '#d8cdb6'];
 const BANNER = ['#c0392b', '#1f6f8b', '#2e7d4f', '#3a4f8f', '#7b3f8c', '#b5651d'];
@@ -165,7 +181,7 @@ function brandOn(c, p, X, Ym, Z, size, r, plate) {
   return mark(c, X, Ym, Z, size, c.air(r.pick([c.pal.a1, c.pal.a3, '#2f5d8a', '#b8413c']), Z, 0.6), r);
 }
 
-function hqItems(c, p, pl, r, sc, style) {
+export function hqItems(c, p, pl, r, sc, style) {
   const X0 = pl.X, Z0 = pl.Z, Y = pl.Y, Wd = pl.dims.w, Hd = pl.dims.h;
   const items = [];
   const plate = 'rgba(250,250,248,.9)';
@@ -813,10 +829,16 @@ export const V3M = {
   'konsum:pakete': { dims: { w: 22, h: 9, d: 10 }, frac: 1.55, fit: false, center: true, tf: { wide: 0.32, close: 0.36, low: 0.22, high: 0.46 }, pre: (c, p, pl) => { pl.noPlaza = true; }, build: parcelItems },
   'konsum:schaufenster': { dims: { w: 15, h: 16, d: 14 }, frac: 1.15, fit: false, center: true, tf: { wide: 0.3, close: 0.35, low: 0.18, high: 0.5 }, build: shopItems },
   'proteste:megafon': { dims: { w: 6.5, h: 2.6, d: 4 }, center: true, fit: false, tf: { wide: 0.42, close: 0.46, low: 0.28, high: 0.55 }, pre: (c, p, pl) => { pl.noFlags = true; }, build: speakerItems },
-  'proteste:demo': { dims: { w: 10, h: 2.6, d: 3.5 }, frac: 1.35, fit: false, tf: { wide: 0.5, close: 0.55, low: 0.35, high: 0.6 }, build: (c, p, pl, r, sc) => crowdItems(c, p, pl, r, sc, { banner: !!p.cue?.slogan, signs: 0.45 }) },
+  'proteste:demo': { dims: { w: 10, h: 2.6, d: 3.5 }, frac: 1.35, fit: false, tf: { wide: 0.5, close: 0.55, low: 0.35, high: 0.6 }, cam: { wide: 2.2, close: 2.0, low: 1.3 }, build: (c, p, pl, r, sc) => {
+    // Demonstrationszug im Mittelgrund, vorn am Bildrand eine große Gruppe Schaulustiger (eine filmt mit dem Telefon)
+    const res = crowdItems(c, p, pl, r, sc, { banner: !!p.cue?.slogan, signs: 0.45 });
+    if (Array.isArray(res.items)) foreGroup(c, res.items, r.fork('vorn'), { mood: 'schauen', k: 2 });
+    return res;
+  } },
   'proteste:zug': { dims: { w: 9, h: 2.6, d: 5 }, frac: 1.3, fit: false, tf: { wide: 0.52, close: 0.56, low: 0.36, high: 0.62 }, build: (c, p, pl, r, sc) => crowdItems(c, p, pl, r, sc, { signs: 0.3, dir: r.sign() }) },
   'politik:jobboerse': { dims: { w: 22, h: 9.5, d: 16 }, frac: 1.75, fit: false, tf: LOWCAM, pre: (c, p, pl) => { pl.hw += 5; pl.noPlaza = true; }, build: jobItems },
   ...ROOM_M,
   ...OWN_M,
   ...WX_M,
+  ...SZENEN_M,
 };
