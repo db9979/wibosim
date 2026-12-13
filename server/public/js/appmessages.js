@@ -130,6 +130,11 @@ export function wireMessages(h) {
     if (m.bundled) return;
     queueFill(m); playConfirm();
   });
+  // Dauerhafter Kursimpuls eines eigenen großen Auftrags (exchange.js #permImpact): einmal je Wert und Takt
+  on('impact', (m) => {
+    if (Math.abs(m.permPct ?? 0) < 0.05) return;
+    toast(`Dein Auftrag hat den Kurs von ${esc(m.symbol)} dauerhaft um ${pct(m.permPct)} verschoben. Der übrige Kursimpuls klingt in Minuten ab; der dauerhafte Teil hält länger und läuft über Wochen zum inneren Wert zurück. Zurückhandeln hebt ihn wieder auf.`, 'info', { title: 'Kursimpuls', logo: m.symbol, ms: 8000 });
+  });
   let coinAt = 0;
   on('dividend', (m) => {
     const t = toast(`${m.symbol}: ${eur(m.amount)} gutgeschrieben${m.tax > 0.005 ? ` · Steuer ${eur(m.tax)} einbehalten` : m.tax < -0.005 ? ` · Steuererstattung ${eur(-m.tax)}` : ''}`, 'ok', { title: 'Dividende', logo: m.symbol, badge: 'dividend' });

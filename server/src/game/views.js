@@ -84,6 +84,7 @@ export function portfolio(g, acc) {
     score: isMain ? g.prog.scoreOf?.(acc.id) ?? null : undefined,   // Wertungsrendite mit Aufschlüsselung (riskscore.js)
     watch: isMain ? acc.watch ?? [] : undefined, alerts: isMain ? acc.alerts ?? [] : undefined,
     derivs: g.derivs.positions(acc), derivValue: m.derivValue ?? 0, tax: g.tax.view(acc),
+    interest: g.interest?.view(acc) ?? null,   // Zinsen auf dem Verrechnungskonto (interest.js)
     crypto: cryptoView(g, acc),   // Krypto-Grenze (cryptocap.js): Anteil, Spielraum
     // Depotwert-Verlauf (ein Punkt je Handelsschluss) für die Kurve im Depot – nur Hauptdepot, gekürzt und auf Euro gerundet
     eqHist: isMain ? (acc.eqHist ?? []).slice(-EQ_HIST_SEND).map((v) => Math.round(v)) : undefined,

@@ -96,6 +96,12 @@ const GAME_SCHEMA = {
   volCore:         [P.volCore, { group: 'Markt', label: 'Grundrauschen der Kurse (Anteil der eingestellten Volatilität; den Rest liefern Fehlbewertung, Nachrichten und Zahlen)', unit: 'Anteil', min: 0.2, max: 1.5 }],
   impactHalfLifeDays: [P.impactHalfLifeDays, { group: 'Markt', label: 'Abklingen des Market Impact', unit: 'Handelstage', min: 0.005, max: 2 }],
   impactPerDepth:  [0.01, { group: 'Markt', label: 'Kursimpuls je Markttiefe-Einheit', unit: 'Anteil', min: 0, max: 0.1 }],
+  // Dauerhafter Kursimpuls großer Spieleraufträge (exchange.js #permImpact, BALANCING.md Abschnitt „Geld und Kosten“)
+  playerPermImpact: [true, { group: 'Markt', label: 'Spieleraufträge: ein Teil des Kursimpulses ist dauerhaft (Wurzelgesetz über den ganzen Auftrag); Bots unverändert' }],
+  impactPermShare: [0.4, { group: 'Markt', label: 'Dauerhafter Anteil des Kursimpulses bei einem Auftrag in Höhe der Markttiefe', unit: 'Anteil', min: 0, max: 0.9 }],
+  impactPermMax:   [0.02, { group: 'Markt', label: 'Dauerhafter Kursimpuls: höchstens je Auftrag', unit: 'Anteil', min: 0, max: 0.2 }],
+  impactPermDayCap: [0.03, { group: 'Markt', label: 'Dauerhafter Kursimpuls: höchstens je Wert und Handelstag (alle Spieler zusammen)', unit: 'Anteil', min: 0, max: 0.3 }],
+  impactMetaHalfLifeDays: [0.5, { group: 'Markt', label: 'Dauerhafter Kursimpuls: Ausführungen derselben Person zählen als ein Auftrag (Abklingen)', unit: 'Handelstage', min: 0.01, max: 5 }],
   // Panik-/FOMO-Bots (bots.js): handelten im echten 2-s-Takt in jedem Takt, bis der Impulsdeckel erreicht war
   panicDayDepth:   [process.env.NODE_ENV === 'test' ? 0 : 1, { group: 'Markt', label: 'Panik- und FOMO-Händler: höchstens so viel Ordervolumen je Wert und Handelstag (Vielfaches der Markttiefe; 0 = ohne Grenze)', unit: '×', min: 0, max: 20 }],
   smallCapImpact:  [process.env.NODE_ENV === 'test' ? 0 : 0.5, { group: 'Markt', label: 'Nebenwerte: Dämpfung des Kursimpulses (Exponent auf die Liquidität; 0 = volle Wirkung der dünnen Markttiefe, 1 = wie ein Standardwert)', unit: 'Exponent', min: 0, max: 1 }],
@@ -132,6 +138,12 @@ const GAME_SCHEMA = {
   borrowBase:      [num('BORROW_RATE', 0.01), { group: 'Leerverkauf & Margin', label: 'Basis-Leihgebühr p. a.', unit: 'Anteil', min: 0, max: 1 }],
   lendNotional:    [3_000_000, { group: 'Leerverkauf & Margin', label: 'Leihpool je Aktie (Basis)', unit: '€', min: 10_000, max: 1e9 }],
   recallsEnabled:  [true, { group: 'Leerverkauf & Margin', label: 'Wertpapier-Rückrufe' }],
+  // Zinsen auf dem Verrechnungskonto (interest.js, BALANCING.md Abschnitt „Geld und Kosten“)
+  interestEnabled: [true, { group: 'Zinsen', label: 'Zinsen auf dem Verrechnungskonto: Guthabenzins, Zinsgutschrift auf Leerverkaufserlöse, Sollzins' }],
+  cashRateSpread:  [0.75, { group: 'Zinsen', label: 'Guthabenzins: Abschlag zum Leitzins (nie unter 0 %)', unit: 'Pp.', min: 0, max: 5 }],
+  shortRebateSpread: [0.25, { group: 'Zinsen', label: 'Zinsgutschrift auf Leerverkaufserlöse: Abschlag zum Leitzins (Leihgebühr wird getrennt belastet)', unit: 'Pp.', min: 0, max: 5 }],
+  debitRateSpread: [4, { group: 'Zinsen', label: 'Sollzins auf negatives freies Guthaben: Aufschlag auf den Leitzins', unit: 'Pp.', min: 0, max: 20 }],
+  interestBookDays: [5, { group: 'Zinsen', label: 'Zinsen gutschreiben bzw. belasten alle … Handelstage (und immer zum Saisonende)', unit: 'Handelstage', min: 1, max: 63 }],
   // Aufsicht
   regulatorEnabled:[true, { group: 'Börsenaufsicht', label: 'Börsenaufsicht aktiv' }],
   botDetect:       [process.env.BOT_DETECT !== 'off', { group: 'Bot-Erkennung', label: 'Bot- und Skript-Erkennung für Spielerkonten' }],
@@ -299,6 +311,7 @@ const GAME_SCHEMA = {
   cryptoSpreadScale: [process.env.NODE_ENV === 'test' ? 1 : 0.5, { group: 'Märkte', label: 'Krypto: Spanne des Market Makers im Verhältnis zur Regel für Aktien (kleiner = weniger Geld/Brief-Springen in den Minutenkerzen)', unit: 'Faktor', min: 0.2, max: 2 }],
   predictEnabled:  [true, { group: 'Analysen & Tippspiel', label: 'Prognose-Tippspiel (Tipps nach Handelsschluss für den nächsten Handelstag)' }],
   agmEnabled:      [true, { group: 'Hauptversammlungen', label: 'Hauptversammlungen (einmal je Aktie und Saison, Abstimmung abends/am Wochenende)' }],
+  agmSpecialDivPerYear: [1, { group: 'Hauptversammlungen', label: 'Sonderdividende auf der Tagesordnung: im Mittel so oft je Aktie und Spieljahr (auf die Saisonlänge umgerechnet; 0,5–1,5 % des Kurses)', unit: 'je Jahr', min: 0, max: 4 }],
   agmMaxOpen:      [4, { group: 'Hauptversammlungen', label: 'Höchstens gleichzeitig laufende Hauptversammlungen', unit: 'HV', min: 1, max: 20 }],
   agmFundWeight:   [1.5, { group: 'Hauptversammlungen', label: 'Stimmen der Fonds im Verhältnis zu allen Spielerstimmen', unit: '×', min: 0, max: 20 }],
   // Spieltiefe Runde 2, Teil B (agmsocial.js, BALANCING.md Abschn. 41)

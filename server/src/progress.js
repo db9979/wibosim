@@ -188,11 +188,15 @@ export class Progress {
   }
   /** Aufschlüsselung der Wertungsrendite eines Spielers (aus der letzten Ranglisten-Berechnung) */
   scoreOf(pid) { if (!this.rows) this.refresh(); return this.scores.get(pid) ?? null; }
-  /** Wertungsrendite eines Spielers jetzt (rein aus Depotwerten) */
-  #score(p, eq) {
+  /**
+   * Wertungsrendite eines Spielers jetzt (rein aus Depotwerten). Schwankungsabzug aus der Reihe der Tagesschlüsse (Depotwert, vor latenter Steuer – sonst sähe der
+   * Abzug der latenten Steuer am letzten Punkt wie ein Kurssturz aus); die Rendite selbst nach latenter Steuer (net).
+   */
+  #score(p, eq, net = eq) {
     const r = riskScore(seriesOf(p, eq), { startCash: this.g.cfg.startCash, ...riskParams(this.g.cfg) });
     const r2 = (x) => Math.round(x * 100) / 100;
-    return { returnPct: r2(r.returnPct), scorePct: r2(r.scorePct), penaltyPct: r2(r.penaltyPct), volPct: r2(r.volPct), freePct: r2(r.freePct), days: r.days };
+    const ret = net === eq ? r.returnPct : (net / this.g.cfg.startCash - 1) * 100;
+    return { returnPct: r2(ret), scorePct: r2(ret - r.penaltyPct), penaltyPct: r2(r.penaltyPct), volPct: r2(r.volPct), freePct: r2(r.freePct), days: r.days };
   }
   /** Sortierschlüssel der Saisonwertung */
   #key(r) { return this.riskOn() ? r.scorePct : r.returnPct; }
@@ -484,13 +488,17 @@ export class Progress {
     const active = [...g.players.values()].filter((p) => !p.banned && (!p.rival || p.rival.active));
     this.scores = new Map();
     const rows = active.map((p) => {
-      const eq = g.equity(p);
-      const sc = this.#score(p, eq);
+      // Saisonwertung nach latenter Steuer (game.rankEquity, tax.latent); Tag und Woche wie das Depot vor latenter Steuer
+      const gross = g.equity(p);
+      const latent = g.tax?.latent(p) ?? 0;
+      const eq = gross - latent;
+      const sc = this.#score(p, gross, eq);
       this.scores.set(p.id, sc);
       return {
         id: p.id, name: p.name, equity: eq, returnPct: (eq / cfg.startCash - 1) * 100, scorePct: sc.scorePct, penaltyPct: sc.penaltyPct, trades: p.trades ?? 0,
-        dayPct: (eq / Math.max(1, this.dayBase(p).v) - 1) * 100,
-        weekPct: (eq / Math.max(1, p.weekStartEquity ?? cfg.startCash) - 1) * 100,
+        ...(latent ? { grossEquity: gross, latentTax: Math.round(latent * 100) / 100 } : {}),
+        dayPct: (gross / Math.max(1, this.dayBase(p).v) - 1) * 100,
+        weekPct: (gross / Math.max(1, p.weekStartEquity ?? cfg.startCash) - 1) * 100,
         sharpe: this.#sharpe(p), level: levelOf(p.xp ?? 0), tier: TIERS[p.league?.tier ?? 0], league: p.league,
         ranked: (p.trades ?? 0) >= cfg.minTradesRanked, achievements: p.achievements.length,
         ...(p.rival ? { bot: true, outside: !cfg.rivalsInLeagues } : {}),
@@ -505,7 +513,7 @@ export class Progress {
     this.ranks = new Map(competing.map((r, i) => [r.id, { rank: i + 1, of: competing.length }]));
     let n = 0;
     for (const r of ranked) r.rank = r.outside ? null : ++n;
-    const strip = ({ id, league, ranked: _r, ...r }) => r;
+    const strip = ({ id, league, ranked: _r, grossEquity: _g, latentTax: _l, ...r }) => r;   // latente Steuer anderer bleibt privat
     const top = (list, key) => [...list].sort((a, b) => b[key] - a[key]).slice(0, 50).map(strip);
     this.rows = rows;
     this.board = {
@@ -556,13 +564,16 @@ export class Progress {
     const n = this.ranks.size;
     for (const p of g.players.values()) {
       if (p.banned) continue;
-      const eq = g.equity(p);
+      const gross = g.equity(p);
+      const latent = g.tax?.latent(p) ?? 0;
+      const eq = gross - latent;   // Saisonwertung nach latenter Steuer (wie refresh)
       const r = this.ranks.get(p.id);
       let stats = null;
       try { stats = g.tradeJournal?.stats(p) ?? g.store.journalStats(p.id, g.season.n); } catch { /* egal */ }
-      const sc = this.scores.get(p.id) ?? this.#score(p, eq);
+      const sc = this.scores.get(p.id) ?? this.#score(p, gross, eq);
       recaps.set(p.id, {
         season: g.season.n, returnPct: (eq / cfg.startCash - 1) * 100, scorePct: sc.scorePct, penaltyPct: sc.penaltyPct, riskOn: this.riskOn(), equity: eq, rank: r?.rank ?? null, of: n,
+        grossEquity: gross, latentTax: Math.round(latent * 100) / 100,
         percentile: r ? Math.round((1 - (r.rank - 1) / Math.max(1, n)) * 100) : null,
         trades: p.trades ?? 0, bestTrade: stats?.best ?? 0, worstTrade: stats?.worst ?? 0, winRate: stats?.winRate ?? 0,
         sharpe: this.#sharpe(p), tier: TIERS[p.league?.tier ?? 0], xp: p.xp ?? 0, level: levelOf(p.xp ?? 0),
