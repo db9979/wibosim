@@ -103,7 +103,7 @@ export function renderDerivTab(el, { fetch = true } = {}) {
       <td class="num d-theta" data-l="Theta/Tag">${Number.isFinite(x.theta) ? n3(x.theta) : '–'}</td></tr>`;
   }).join('');
   const tenorSel = d.warrants ? `<label class="d-f"><span>Laufzeit</span><select id="dTenor" data-k="dTenor"><option value="all">alle</option>${d.tenors.map((tn) => `<option value="${tn.key}" ${F.tenor === tn.key ? 'selected' : ''}>${tn.key} (${int(tn.d)} T)</option>`).join('')}</select></label>` : '';
-  patch(el, `<div class="d-head">${idxSwitch}<span class="small">${esc(d.uLabel)} <b class="num">${num(d.spot)}</b>${d.u === IDX ? ' Punkte' : ' €'} · ${gl('Implizite Volatilität', 'Vola')} ${num(d.sigma * 100, 0)} % · Leitzins ${num(d.rate * 100, 2)} %</span></div>
+  patch(el, `<div class="d-head">${idxSwitch}<span class="small">${esc(d.uLabel)} <b class="num">${num(d.spot)}</b>${d.u === IDX ? ' Punkte' : ' €'}${d.spotSrc === 'evening' ? ` <span class="badge-s auction" title="Abends und am Wochenende stellt die Bank ihre Kurse an der Mitte des Market Makers im Basiswert (wie Abendquote und vorbörsliche Indikation) – nicht am Schlusskurs. Knock-outs gelten dann ebenfalls an dieser Mitte.">Mitte ${d.u === IDX ? 'aus Abendquoten' : 'Abendquote'}</span>` : ''} · ${gl('Implizite Volatilität', 'Vola')} ${num(d.sigma * 100, 0)} % · Leitzins ${num(d.rate * 100, 2)} %</span></div>
     ${d.closed ? `<div class="banner-in" role="status">${esc(d.closed)}. Kurse sind indikativ.</div>` : ''}
     ${S.simple ? `<div class="banner-in down-b small" role="note"><b>Risiko:</b> ${esc(RISK_TEXT)}</div>` : ''}
     <div class="d-filters">
@@ -338,7 +338,7 @@ export function initDerivs() {
     load();
   }, 3000);
   on('derivKO', (m) => {
-    toast(`${uName(m.u)} hat die Schwelle ${num(m.strike)} berührt (${num(m.spot)}). ${int(m.qty)} Stück ${m.name} sind wertlos verfallen: −${eur(m.loss)}${m.account === 'battle' ? ' (Battle-Depot)' : ''}.`, 'err', { title: 'Knock-out', ms: 12_000 });
+    toast(`${uName(m.u)} hat die Schwelle ${num(m.strike)} berührt (${num(m.spot)}${m.venue === 'evening' ? ', Mitte des Market Makers im Abendhandel' : ''}). ${int(m.qty)} Stück ${m.name} sind wertlos verfallen: −${eur(m.loss)}${m.account === 'battle' ? ' (Battle-Depot)' : ''}.`, 'err', { title: 'Knock-out', ms: 12_000 });
     browserNotify('Knock-out', `${m.name}: −${eur(m.loss)}`);
     if (tk?.prod?.id === m.id) refreshTicket();
     load(true);

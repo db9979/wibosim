@@ -65,7 +65,7 @@ const partyLabel = (id, size = 18) => { const p = partyOf(id); return p ? `<span
 export function mergeParliament(pa, personal = false) {
   const prev = S.parliament;
   if (pa && !personal && prev) {
-    if (prev.id === pa.id) { pa.myVote = prev.myVote; pa.myConflict = prev.myConflict; }
+    if (prev.id === pa.id) { pa.myVote = prev.myVote; pa.myConflict = prev.myConflict; pa.myVoid = prev.myVoid; pa.preVote = prev.preVote; }
     const old = new Map((prev.proposals ?? []).map((x) => [x.id, x]));
     for (const x of pa.proposals ?? []) { const o = old.get(x.id); if (o) { x.mine = o.mine; x.signed = o.signed; } }
     if (pa.ai && pa.ai.mine === undefined && prev.ai?.mine) { const done = new Set((pa.ai.questions ?? []).map((q) => q.id)); pa.ai.mine = prev.ai.mine.filter((q) => !done.has(q.id)); }   // eigene Bürgerfragen (polai.js)
@@ -263,6 +263,17 @@ function votePic(pa) {
   return illHtml(articlePlan({ kicker: 'Gesetz', title: pa.bill.title, text: secs.join(', ') }, { seed: `bill|${pa.id}`, category: 'politik', mood: 0 }));
 }
 
+/** Hinweis der Börsenaufsicht vor der Stimmabgabe: Handel in betroffenen Werten kurz davor lässt die Stimme ruhen */
+function preVoteHtml(pa) {
+  const h = pa.preVote;
+  const min = int(pa.preVoteMin ?? 30);
+  if (h?.trades?.length) {
+    const dir = h.yesRisk && h.noRisk ? 'Ja oder Nein' : h.yesRisk ? 'Ja' : 'Nein';
+    return `<p class="small warn" role="note"><b>Achtung Aufsicht:</b> Du hast in den letzten ${min} Handelsminuten ${esc(h.trades.join(', '))} gehandelt. Stimmst du jetzt mit ${dir}, ruht deine Stimme (sie zählt nicht), und die Börsenaufsicht verwarnt dich – beim nächsten Mal mit Bußgeld. Frei wieder ab ${when(h.until)}.</p>`;
+  }
+  return `<p class="muted small">Börsenaufsicht: Wer betroffene Werte (auch über Hebelprodukte) in den ${min} Handelsminuten vor seiner Stimme in deren Richtung handelt, dessen Stimme ruht.</p>`;
+}
+
 function voteHtml(pa) {
   if (!pa.id || !pa.bill) {
     const next = (pa.pipeline ?? []).find((e) => ['lesung', 'ausschuss'].includes(e.stage));
@@ -271,7 +282,6 @@ function voteHtml(pa) {
   }
   const macro = Object.entries(pa.bill.macro ?? {}).filter(([, v]) => v);
   const secretIn = pa.secretFrom - now();
-  const quorumOk = pa.voters >= pa.quorum;
   const total = (pa.yes ?? 0) + (pa.no ?? 0);
   const voted = pa.myVote !== undefined && pa.myVote !== null;
   const reg = pa.register ?? [];
@@ -296,7 +306,7 @@ function voteHtml(pa) {
         ${pa.secret ? '<p class="small"><b>Zwischenstand verborgen</b> – verdeckte Schlussphase.</p>'
           : `<div class="votebar" role="img" aria-label="${int(pa.yes)} Ja, ${int(pa.no)} Nein"><div style="width:${total ? (pa.yes / total) * 100 : 50}%"></div></div>
              <p class="small"><span class="up">▲ Ja ${int(pa.yes)}</span> · <span class="down">▼ Nein ${int(pa.no)}</span></p>`}
-        <span class="muted small">${int(pa.voters)} Stimmen · Quorum ${int(pa.quorum)} ${quorumOk ? '<span class="up">✓ erreicht</span>' : '(noch nicht erreicht)'} · Gewicht ${frac(pa.weight, 0)}</span>
+        <span class="muted small">${int(pa.voters)} Stimmen · Gewicht ${frac(pa.weight, 0)} <span title="Das Gewicht wächst stetig mit der Zahl der Stimmen (höchstens 40 %); der Markt bewertet den Zwischenstand gebündelt, höchstens alle 15 Handelsminuten neu.">(stetig)</span></span>
       </div>
     </div>
     ${voteHemiHtml(pa, S.government)}
@@ -305,13 +315,15 @@ function voteHtml(pa) {
         <button type="button" class="btn sell" data-act="vote" data-yes="0" aria-pressed="${pa.myVote === false}">${pa.myVote === false ? '✓ ' : ''}Nein</button></div>
       <p class="muted small">${voted ? `Deine Stimme: <b>${pa.myVote ? 'Ja' : 'Nein'}</b> – bis zum Ende änderbar.` : '<b>Du hast noch nicht abgestimmt.</b>'}
       ${pa.myConflict ? ` <span class="warn">Du stehst im Interessenregister (${int(pa.myConflict)} % deines Depots in betroffenen Sektoren).</span>` : ''}
-      Endet ${when(pa.endsAt)}${pa.secret ? '' : secretIn > 0 ? `, verdeckte Schlussphase ab ${when(pa.secretFrom)}` : ''}.</p>`
+      ${pa.myVoid ? ' <span class="warn">Deine Stimme ruht: Die Börsenaufsicht hat Handel in betroffenen Werten kurz davor festgestellt – sie zählt nicht.</span>' : ''}
+      Endet ${when(pa.endsAt)}${pa.secret ? '' : secretIn > 0 ? `, verdeckte Schlussphase ab ${when(pa.secretFrom)}` : ''}.</p>
+      ${preVoteHtml(pa)}`
       : `<p>Zum Abstimmen bitte <button type="button" class="linkish" data-act="login">anmelden</button>. <span class="muted small">Endet ${when(pa.endsAt)}.</span></p>`}
     ${reasonHtml(pa)}
     <div class="pl-folds">
     ${fold('Wirkung, Haushalt und Rechnung', `<p class="small">Erwartete Wirkung auf Unternehmensgewinne: siehe „Wer gewinnt, wer verliert?“${macro.length ? ` · Makro: ${macro.map(([k, v]) => `${esc(MACRO[k] ?? k)} ${ppt(v)} Pkt.`).join(' · ')}` : ''} · wirkt ${int(pa.inForceDays)} Handelstage nach Verkündung.</p>
       <p class="bill-budget"><span class="muted small">Haushalt:</span> ${costText(pa.bill.cost, pa.bill.area)}</p>
-      <p class="muted small">Markterwartung = Parlament ${frac(pa.pParl, fdOf(pa))} × ${gl('Länderkammer')} ${frac(pa.pChamber, fdOf(pa))} × Gericht ${frac(pa.pCourt, fdOf(pa))}. Ohne Spielerstimmen rechnet der Markt mit ${int(pa.baseline)} % Ja-Anteil der Fraktionen. Spielerstimmen zählen erst ab dem Quorum. Handel in betroffenen Werten nach deiner Stimmabgabe in der verdeckten Phase prüft die Börsenaufsicht.</p>`)}
+      <p class="muted small">Markterwartung = Parlament ${frac(pa.pParl, fdOf(pa))} × ${gl('Länderkammer')} ${frac(pa.pChamber, fdOf(pa))} × Gericht ${frac(pa.pCourt, fdOf(pa))}. Ohne Spielerstimmen rechnet der Markt mit ${int(pa.baseline)} % Ja-Anteil der Fraktionen. Spielerstimmen zählen mit stetigem Gewicht. Die Börsenaufsicht prüft Handel in betroffenen Werten kurz vor deiner Stimme (die Stimme ruht) und nach deiner Stimmabgabe in der verdeckten Phase.</p>`)}
     ${fold(`${icon('megaphone', { size: 14 })} Reden der Fraktionen <small class="muted">${int(nSpeech)}</small>`, debateHtml(pa.debate), { cls: 'pl-debate' })}
     ${reportHtml(pa.report)}
     ${fold(`Interessenregister <small class="muted">${reg.length ? int(reg.length) : 'leer'}</small>`, regHtml)}

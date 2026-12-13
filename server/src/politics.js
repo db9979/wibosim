@@ -15,7 +15,12 @@ import { deNum, deInt, fitText } from './inboxtext.js';
 /** Markterwartung lesbar: unter 1 % bzw. über 99 % nicht als glatte 0 % oder 100 % zeigen */
 const expectPct = (p) => (!Number.isFinite(p) ? '–' : p < 0.005 ? 'unter 1 %' : p > 0.995 ? 'über 99 %' : `${Math.round(p * 100)} %`);
 
-const NPC_SD = 0.04;
+/**
+ * Streuung des Ja-Anteils der Fraktionen um die Grundhaltung (Standardabweichung). Früher 0,04: Der Ausgang war fast sicher,
+ * und schon wenige Spielerstimmen kippten die Erwartung von 50 % auf nahezu 100 %. Mit 0,10 bleiben Abweichler und
+ * Überraschungen plausibel, und eine einzelne Stimme verschiebt die Erwartung nur stetig.
+ */
+export const NPC_SD = 0.1;
 const SOURCE = 'Parlament von Wiborien';
 const CHAMBER = 'Länderkammer';
 const COURT = 'Verfassungsgericht von Wiborien';
@@ -136,20 +141,29 @@ export class Politics {
     for (const p of this.g.players.values()) if (!p.banned && (p.lastSeen ?? 0) > since) n++;
     return n;
   }
+  /**
+   * Gewicht der Spielerstimmen im Parlament: stetig mit der Zahl n der zählenden Stimmen, ohne Quorum-Stufe –
+   * playerWeight · n / (n + ref), ref = max(10, 30 % der aktiven Spieler). Früher galt w = 0 unter dem Quorum (3) und
+   * danach sofort ≈ 0,22: Die dritte Stimme bewegte die Erwartung und damit eine ganze Branche um 2–3 % in einem Schritt.
+   */
   #weight(n) {
-    if (n < this.cfg.quorum) return 0;
+    if (!(n > 0)) return 0;
     const ref = Math.max(10, this.#activePlayers() * 0.3);
-    return this.cfg.playerWeight * Math.min(1, Math.sqrt(n) / Math.sqrt(ref));
+    return this.cfg.playerWeight * (n / (n + ref));
   }
+  /** Stimmen, die zählen: ohne ruhende Stimmen (Handel vor der eigenen Stimme, Aufsicht) */
+  static #counted(e) { return Object.values(e.votes ?? {}).filter((v) => !v.void); }
+  /** Für den Markt sichtbare Stimmen: zählende, vor der verdeckten Schlussphase abgegebene */
+  static #visible(e) { return Politics.#counted(e).filter((v) => !(e.secretFrom > 0) || v.ts < e.secretFrom); }
 
   /** Wahrscheinlichkeit, dass das Parlament zustimmt (nur sichtbare Information) */
-  #pParl(e, votes = Object.values(e.votes ?? {})) {
+  #pParl(e, votes = Politics.#visible(e)) {
     if (['laenderkammer', 'gericht'].includes(e.stage)) return 1;
     const n = votes.length;
     const w = this.#weight(n);
     const yes = n ? votes.filter((v) => v.yes).length / n : 0.5;
     const mean = (1 - w) * e.baseline + w * yes;
-    const sd = e.stage === 'abstimmung' ? NPC_SD : NPC_SD * 1.8;   // vor der Abstimmung ist mehr offen
+    const sd = e.stage === 'abstimmung' ? NPC_SD : NPC_SD * 1.5;   // vor der Abstimmung ist mehr offen
     return normCdf((mean - 0.5) / sd);
   }
   #pChamber(e) { return e.stage === 'gericht' ? 1 : e.chamberP; }
@@ -171,8 +185,8 @@ export class Politics {
     return out;
   }
 
-  #reprice(e, fn) {
-    this.g.causes?.set(`Abstimmung: ${e.bill.title}`);
+  #reprice(e, fn, label = `Abstimmung: ${e.bill.title}`) {
+    this.g.causes?.set(label);
     this.g.econ.revalue(() => {
       fn?.();
       if (this.pipeline.includes(e)) { e.pParl = this.#pParl(e); e.p = this.#total(e); }
@@ -305,17 +319,57 @@ export class Politics {
   }
 
   // ================================================================ Abstimmung
+  /**
+   * Stimme abgeben. Die Neubewertung läuft gebündelt im Takt (tick, vor dem Handel der Market Maker), höchstens alle
+   * polRepriceMin Handelsminuten – nicht mehr sofort je Stimme. Aufsicht: Wer in den polPreVoteMin Handelsminuten davor
+   * Werte der betroffenen Branchen in Richtung seiner Stimme gehandelt hat, dessen Stimme ruht (zählt nicht) – dazu
+   * Verwarnung bzw. Bußgeld (regulator.js checkPreVote).
+   */
   vote(p, billId, yes) {
     const e = this.cur;
     if (!e || e.id !== billId) throw new Error('Keine laufende Abstimmung zu dieser Vorlage');
     if (!(p.id in e.votes)) { p.votes = (p.votes ?? 0) + 1; this.g.prog.event(p, 'vote'); }
     const conflict = this.#conflict(p, e.bill);
     const mp = this.gov?.mps().some((x) => x.pid === p.id) ?? false;
-    e.votes[p.id] = { yes: !!yes, ts: this.g.clock.now(), name: p.name, conflict, mp };
+    const now = this.g.clock.now();
+    const hit = this.#preVoteCheck(p, e, !!yes, now);
+    const voided = !!e.voided?.[p.id] || !!hit;
+    if (hit) (e.voided ??= {})[p.id] = true;
+    e.votes[p.id] = { yes: !!yes, ts: now, name: p.name, conflict, mp, ...(voided ? { void: true } : {}) };
     this.g.markDirty(p);
-    if (!this.isSecret()) this.#reprice(e);
+    if (!this.isSecret() && !voided) e.repricePending = true;
+    if (hit) {
+      this.g.findings([{ owner: p.id, kind: 'prevote', detail: hit.detail }]);
+      this.g.notify(p.id, { kind: 'politics', title: 'Deine Stimme ruht', text: `Die Börsenaufsicht hat Handel in betroffenen Werten kurz vor deiner Stimme zu „${e.bill.title}“ festgestellt (${hit.detail}). Deine Stimme ist registriert, zählt aber nicht – wer erst kauft und dann mit seiner Stimme den Kurs bewegt, soll daran nichts verdienen.`, action: { polTab: 'gesetz', label: 'Zur Gesetzgebung' } });
+    }
     this.#broadcast();
     return this.view(p.id);
+  }
+
+  /** Abrechnungsfenster in ms für min Handelsminuten (8,5-h-Sitzung; Turbo: Anteil des Spieltags) */
+  #minutesMs(min) {
+    const perMs = this.g.clock.dayFraction(1);
+    return min > 0 && perMs > 0 ? (min / 510) / perMs : 0;
+  }
+  /** Handel vor der eigenen Stimme (Aufsicht): Befund oder null */
+  #preVoteCheck(p, e, yes, now) {
+    if (!this.g.cfg.regulatorEnabled || !this.g.reg?.checkPreVote) return null;
+    const W = this.#minutesMs(Number(this.cfg.polPreVoteMin ?? 30));
+    if (!(W > 0)) return null;
+    return this.g.reg.checkPreVote({ owner: p.id, effects: e.bill.effects, yes, since: now - W, minutes: Number(this.cfg.polPreVoteMin ?? 30) });
+  }
+  /** Eigener Handel, der vor einer Stimme jetzt auffiele (für den Hinweis im Abstimmungsdialog) */
+  preVoteHint(pid) {
+    const e = this.cur;
+    if (!e || !pid || !this.g.cfg.regulatorEnabled || !this.g.reg?.preVoteTrades) return null;
+    const min = Number(this.cfg.polPreVoteMin ?? 30);
+    const W = this.#minutesMs(min);
+    if (!(W > 0)) return null;
+    const now = this.g.clock.now();
+    const list = this.g.reg.preVoteTrades(pid, e.bill.effects, now - W);
+    if (!list.length) return { minutes: min, trades: [] };
+    const last = Math.max(...list.map((t) => t.ts));
+    return { minutes: min, until: last + W, trades: [...new Set(list.map((t) => t.sym))].slice(0, 5), yesRisk: list.some((t) => t.yes), noRisk: list.some((t) => t.no) };
   }
 
   /** Interessenregister: Abstimmende mit Interessen/Mandat und Antragsteller – jede Person nur einmal */
@@ -347,8 +401,13 @@ export class Politics {
     return share >= 0.2 ? Math.round(share * 100) : 0;
   }
 
-  /** Aufsicht: Handel in betroffenen Werten nach eigener Stimmabgabe in der verdeckten Schlussphase */
-  checkTrade(p, s, side) {
+  /**
+   * Aufsicht: jede eigene Ausführung (Aktien, Hebelprodukte auf Aktien) merken – für die Regel „Handel vor der eigenen
+   * Stimme“ (regulator.js) – und Handel in betroffenen Werten nach eigener Stimmabgabe in der verdeckten Schlussphase melden.
+   * notional: Basiswert-Volumen in € (für die Bagatellgrenze).
+   */
+  checkTrade(p, s, side, notional = 0) {
+    if (this.g.cfg.regulatorEnabled && s?.kind === 'stock' && s.sector) this.g.reg?.noteTrade?.({ owner: p.id, sym: s.symbol, sector: s.sector, side, notional, ts: this.g.clock.now() });
     const e = this.cur;
     if (!e || !this.isSecret() || !this.g.cfg.regulatorEnabled) return;
     const v = e.votes[p.id];
@@ -479,7 +538,7 @@ export class Politics {
     const aff = this.#affected(this.g.players.get(pid), e.bill);
     const exp = e.pAtVote ?? 0;
     const surprise = Math.abs((passed ? 1 : 0) - exp) > 0.5;
-    const players = w > 0 ? `zählten zu ${pc0(w)}` : `Quorum von ${deInt(this.cfg.quorum)} nicht erreicht`;
+    const players = w > 0 ? `zählten zu ${pc0(w)}` : 'keine zählende Spielerstimme';
     const mean = passed
       ? (effects ? `Kommt das Gesetz durch, wirkt es auf die Gewinne: ${effects}.` : '')
       : (effects ? `Die eingepreiste Wirkung (${effects}) fällt weg.` : '');
@@ -504,7 +563,7 @@ export class Politics {
   close() {
     const g = this.g, e = this.cur;
     if (!e) return;
-    const votes = Object.values(e.votes);
+    const votes = Politics.#counted(e);   // ruhende Stimmen (Aufsicht) zählen nicht
     const n = votes.length;
     const w = this.#weight(n);
     const yesShare = n ? votes.filter((v) => v.yes).length / n : 0;
@@ -528,6 +587,7 @@ export class Politics {
     const yes = votes.filter((v) => v.yes).length;
     for (const pid of Object.keys(e.votes)) {
       if (!g.players.get(pid) || (!passed && pid === e.proposerId)) continue;
+      if (e.votes[pid].void) continue;   // ruhende Stimme: Meldung „Deine Stimme ruht“ kam schon
       g.notify(pid, this.#voteMsg(e, pid, { passed, share, pParl, n, yes, w }));
     }
     this.frontrun.clear();
@@ -640,6 +700,15 @@ export class Politics {
 
   tick() {
     const now = this.g.clock.now();
+    // gebündelte Neubewertung nach Spielerstimmen (höchstens alle polRepriceMin Handelsminuten; zum Beginn der verdeckten
+    // Schlussphase noch einmal mit den bis dahin sichtbaren Stimmen)
+    const c = this.cur;
+    if (c?.repricePending && (this.isSecret(now) || now - (c.repricedAt ?? 0) >= this.#minutesMs(Number(this.cfg.polRepriceMin ?? 15)))) {
+      c.repricePending = false;
+      c.repricedAt = now;
+      this.#reprice(c, null, `Abstimmung: ${c.bill.title} (Zwischenstand der Spielerstimmen)`);
+      this.#broadcast();
+    }
     for (const e of [...this.pipeline]) {
       if (now < e.stageEndsAt) {
         if (e.stage === 'abstimmung' && !e.secretAnnounced && now >= e.secretFrom) { e.secretAnnounced = true; this.#broadcast(); }
@@ -709,7 +778,8 @@ export class Politics {
       ...base, ...this.#entryView(e),
       endsAt: e.endsAt, secretFrom: e.secretFrom, secret,
       yes: secret ? null : votes.filter((v) => v.yes).length, no: secret ? null : votes.filter((v) => !v.yes).length,
-      voters: votes.length, weight: this.#weight(votes.length),
+      voters: votes.length, weight: this.#weight(Politics.#counted(e).length),
+      preVote: pid ? this.preVoteHint(pid) : null, preVoteMin: Number(this.cfg.polPreVoteMin ?? 30), myVoid: !!mine?.void,
       register: this.#register(e, secret),
       myVote: mine ? mine.yes : undefined, myConflict: mine?.conflict ?? 0,
       stance: this.#stance(e),   // erwarteter Ja-Anteil je Fraktion (Halbrund)

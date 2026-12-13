@@ -243,7 +243,7 @@ function fundHtml(c) {
   const dis = f.myUnits > 0 ? '' : 'disabled';
   return `<div class="card" id="clFundCard"><h2 class="card-h"><span class="ch-t">Clan-Fonds</span> <span class="muted small">Manager: ${esc(f.manager)}</span>${f.isManager ? '<button type="button" class="btn small" data-act="fundTicket">Mit dem Fonds handeln</button>' : ''}</h2><div class="body">
     <div class="cl-fk">
-      <div class="td-kpi"><small>Anteilswert (NAV)</small><b>${num(f.nav)} €</b><span>${chg(f.returnPct)} seit Auflage</span></div>
+      <div class="td-kpi"><small>Anteilswert (NAV)</small><b>${num(f.nav)} €</b><span>${f.tradeNav ? `Ein-/Auszahlung jetzt zu ${num(f.tradeNav)} € (vorbörsliche Indikationen statt Schlusskurse)` : `${chg(f.returnPct)} seit Auflage`}</span></div>
       <div class="td-kpi"><small>Fondsvermögen</small><b>${eur(f.equity, 0)}</b><span>${int(f.positions.length)} ${f.positions.length === 1 ? 'Wert' : 'Werte'}</span></div>
       <div class="td-kpi"><small>Freie Liquidität</small><b>${eur(f.free, 0)}</b><span>${f.equity ? `${frac(f.free / f.equity, 0)} Bargeld` : ''}</span></div>
       <div class="td-kpi"><small>Meine Anteile</small><b>${num(f.myUnits, 2)}</b><span>${eur(f.myValue)}</span></div>
@@ -267,7 +267,7 @@ function holdingsHtml(list) {
   const other = (list ?? []).filter((h) => !h.member);
   if (!other.length) return '';
   return `<div class="card" id="clHold"><h2 class="card-h"><span class="ch-t">Anteile an anderen Fonds</span></h2><div class="body flush"><table class="cl-oth"><thead><tr><th>Fonds</th><th class="num">Anteile</th><th class="num">NAV</th><th class="num">Wert</th><th><span class="sr">Aktion</span></th></tr></thead><tbody>
-    ${other.map((h) => `<tr><td>[${esc(h.tag)}] ${esc(h.name)}</td><td class="num" data-l="Anteile">${num(h.units, 2)}</td><td class="num" data-l="NAV">${num(h.nav)}</td><td class="num" data-l="Wert">${eur(h.value)}</td><td class="cl-act"><button type="button" class="btn ghost small" data-act="fundRedeemAll" data-id="${esc(h.clubId)}">Alle zurückgeben</button></td></tr>`).join('')}</tbody></table></div>
+    ${other.map((h) => `<tr><td>[${esc(h.tag)}] ${esc(h.name)}</td><td class="num" data-l="Anteile">${num(h.units, 2)}</td><td class="num" data-l="NAV">${num(h.nav)}${h.tradeNav ? `<br><small class="muted" title="Rückgabe außerhalb der Börsenzeit zu den vorbörslichen Indikationen">Rückgabe ${num(h.tradeNav)}</small>` : ''}</td><td class="num" data-l="Wert">${eur(h.value)}</td><td class="cl-act"><button type="button" class="btn ghost small" data-act="fundRedeemAll" data-id="${esc(h.clubId)}">Alle zurückgeben</button></td></tr>`).join('')}</tbody></table></div>
     ${other.some((h) => h.votes?.length) ? `<div class="body cl-votes"><h3 class="h4 cl-sub">Abstimmungen als Anleger</h3><p class="muted small cl-vrule">Du hältst noch Anteile und stimmst gewichtet nach ihnen ab.</p>${other.flatMap((h) => (h.votes ?? []).map((v) => openVoteHtml({ ...v, question: `[${h.tag}] ${v.question}` }, h.clubId))).join('')}</div>` : ''}</div>`;
 }
 
