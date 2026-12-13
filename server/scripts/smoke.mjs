@@ -579,9 +579,11 @@ try {
         // Überbreite ohne Fund im Bereich: Verursacher in der ganzen Seite suchen (auch ausgenommene Leisten), damit die Meldung ihn nennt
         if (!wide.length && document.documentElement.scrollWidth > W + 1) {
           const all = [];
+          // nur Elemente, die nicht in einem abschneidenden oder scrollenden Behälter liegen (Laufschrift, Leisten)
+          const clipped = (el) => { for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { if (/(hidden|clip|auto|scroll)/.test(getComputedStyle(p).overflowX)) return true; } return false; };
           for (const el of document.querySelectorAll('body *')) {
             const r = el.getBoundingClientRect();
-            if (r.width && r.right > W + 1 && el.offsetParent !== null) all.push([r.right, `${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}#${el.id || ''} (rechts ${Math.round(r.right)} px)`]);
+            if (r.width && r.right > W + 1 && el.offsetParent !== null && !clipped(el)) all.push([r.right, `${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}#${el.id || ''} (rechts ${Math.round(r.right)} px)`]);
           }
           all.sort((a, b) => b[0] - a[0]);
           wide.push(...all.slice(0, 5).map((x) => `außerhalb: ${x[1]}`));

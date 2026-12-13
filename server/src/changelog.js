@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.172.2', date: '2026-12-13', title: 'Kopfzeile passt immer auf den Bildschirm', items: [
+    { type: 'fix', text: 'Lange Spielernamen oder breite Systemschriften schoben den Anmeldeknopf über den rechten Rand hinaus; Name und Saisonanzeige werden jetzt bei Platzmangel mit Auslassungspunkten gekürzt.' },
+  ] },
   { version: '0.172.1', date: '2026-12-13', title: 'Prüfungen stabiler', items: [
     { type: 'fix', text: 'Die automatische Prüfung der Analystentexte wählt die absichtlich fremde Zahl jetzt so, dass sie nicht zufällig in den Firmendaten vorkommt. Die Prüfung der Seitenbreite nennt bei Überbreite das verursachende Element. Damit gehen die Neuerungen aus 0.172.0 live.' },
   ] },
