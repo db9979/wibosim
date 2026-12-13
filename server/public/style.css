@@ -9082,7 +9082,8 @@ html.ekfs-open { overflow: hidden; }
    kurze Animation beim Erledigen (today.js). Bei „weniger Bewegung“ ohne Animation.
    ====================================================================== */
 .td-scene { position: relative; overflow: hidden; border-bottom: 1px solid var(--line); background: var(--panel2); }
-.td-scene .td-scene-pic { aspect-ratio: 960 / 250; border-radius: 0; }
+.td-scene .td-scene-pic { aspect-ratio: 960 / 340; border-radius: 0; }
+.td-scene .td-scene-pic > img.ill-img { object-position: 50% 64%; }
 .td-scene::after { content: ''; position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(180deg, transparent 38%, rgba(8, 12, 24, .28) 62%, rgba(8, 12, 24, .72) 100%); }
 .td-scene-t { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 4px 16px; padding: 12px 16px; color: #fff;

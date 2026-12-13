@@ -150,7 +150,7 @@ function frontHtml(x) {
   onFront = new Set();
   const lead = x.lead;
   const mood = clampMood((x.index?.change ?? 0) / 1.5);
-  const leadPic = articlePlan(lead, { seed: `${x.id}|lead`, category: lead.symbol ? 'firmen' : 'boerse', mood, w: 640, h: 300 });
+  const leadPic = articlePlan(lead, { seed: `${x.id}|lead`, category: lead.symbol ? 'firmen' : 'boerse', mood });   // 16 : 9 (Stufe 3), der Rahmen schneidet zu
   const secs = FRONT_KEYS.filter((k) => x[k]?.title && x[k]?.text).slice(0, 2);
   for (const k of secs) onFront.add(x[k]);
   const sec = (k) => {
