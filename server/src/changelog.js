@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.171.0', date: '2026-12-13', title: 'Nachrichtenbilder auf neuem Standard', items: [
+    { type: 'fix', text: 'Keine halb durchsichtigen oder abgeschnittenen Menschen mehr in den Bildern. Ursache war eine doppelt angelegte Animation, die Passanten beim Gehen ein- und ausblendete, dazu eingeblendete Figurenkopien im Handelssaal und im Labor.' },
+    { type: 'besser', text: 'Passanten sind vollständige Figuren, bei Regen mit Schirm. Stier und Bär vor der Börse sind neu gezeichnet, und niemand steht mehr halb verdeckt hinter dem Sockel.' },
+    { type: 'neu', text: 'Echte Szenen statt flacher Symbole: Ölfeld mit Pferdekopfpumpe, Gaslager, Zollkontrolle, Logistiklager, Rechencontainer, Stromtrasse, Funkmast, Bodenstation, Wochenmarkt, Börsengang und Bankfiliale.' },
+    { type: 'besser', text: 'Der Zinsentscheid zeigt eine Folie mit dem Leitzins und dem Zinspfad. Das Kopfbild auf „Mein Tag“ und der Zeitungsaufmacher nutzen den neuen Bild-Renderer.' },
+  ] },
   { version: '0.170.0', date: '2026-12-13', title: 'Rohstoffe, Devisen und Anleihen: ruhigere, glaubwürdige Kurse', items: [
     { type: 'besser', text: 'Nachrichten zu Gold, Öl, Gas, Weizen, Dollar und Anleihen werden eingepreist, statt den Kurs über Nacht hochzuschieben und tagsüber wieder abzuverkaufen. Ihre Wirkung ist je Tag und insgesamt begrenzt und klingt über etwa zwei Wochen ab.' },
     { type: 'besser', text: 'Gold und Dollar schwanken realistischer. Staatshaushalt und Börsenstimmung bewegen Gold schwächer, und Entscheidungen des Ölkartells bewegen den Ölpreis um 4 bis 10 Prozent statt um bis zu ein Fünftel.' },
