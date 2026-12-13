@@ -9,7 +9,8 @@
 // Sonderdividenden aus Paket 4, mit dem Kursmodell der Rohstoffe und mit Paket 3
 // „Bewertung und Konjunktur“, weil Startzins, Bewertung und Rezessionsabschlag Gewinne und Kurse ändern – die
 // Unternehmenszahlen dazu unter fundNow, die Margenprüfung vergleicht weiter mit dem Stand 0.63.0 unter fund), zuletzt mit
-// Paket 2 „Kursverlauf“ (BALANCING.md 60), weil sich der Preisprozess der Aktien ändert (nur der Spielteil).
+// Paket 2 „Kursverlauf“ (BALANCING.md 60), weil sich der Preisprozess der Aktien ändert (nur der Spielteil), und mit Paket 5
+// „Zeitskalen“ (BALANCING.md 61), weil Makro-Zeitraffer, Okun-Gesetz und Haushaltsweg die Konjunktur ändern (nur der Spielteil).
 // Nur der Umsatz ändert sich.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

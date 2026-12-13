@@ -208,8 +208,9 @@ function renderHead() {
   // Wahl oder Misstrauensvotum
   const nc = gv?.noConfidence, e = gv?.election;
   if (nc) out.push(kpi(gl('Misstrauensvotum'), cd(nc.endsAt), nc.myVote === true || nc.myVote === false ? `deine Stimme: <b>${nc.myVote ? 'Ja' : 'Nein'}</b>` : '<b>jetzt abstimmen</b>', { t: 'parteien', anchor: 'plNoConf', urgent: loggedIn() && nc.myVote == null }));
-  else if (e && !e.done) out.push(kpi('Parlamentswahl', cd(e.at), !loggedIn() ? `${int(e.voters)} Spielerstimmen` : e.myVote ? `deine Stimme: <b>${esc(partyOf(e.myVote)?.short ?? e.myVote)}</b>` : 'noch nicht gewählt', { t: 'parteien', anchor: 'plElection' }));
-  else if (e) out.push(kpi('Parlamentswahl', 'vorbei', 'nächste zur Mitte der nächsten Saison', { t: 'parteien', anchor: 'plElection' }));
+  else if (e && !e.done && e.open !== false) out.push(kpi('Parlamentswahl', cd(e.at), !loggedIn() ? `${int(e.voters)} Spielerstimmen` : e.myVote ? `deine Stimme: <b>${esc(partyOf(e.myVote)?.short ?? e.myVote)}</b>` : 'noch nicht gewählt', { t: 'parteien', anchor: 'plElection' }));
+  else if (e && !e.done) out.push(kpi('Nächste Wahl', cd(e.at), `Saison ${int(e.season)} · Stimmzettel ab Beginn der Wahlsaison`, { t: 'parteien', anchor: 'plElection' }));
+  else if (e) out.push(kpi('Parlamentswahl', 'vorbei', e.next ? `nächste in Saison ${int(e.next.season)}, ${esc(when(e.next.at))}` : 'nächste in zwei Saisons', { t: 'parteien', anchor: 'plElection' }));
   // Stimmung
   if (pop?.on && pop.groups?.length) {
     const avg = pop.groups.reduce((s, g) => s + g.mood * (g.share ?? 0), 0) / Math.max(1e-9, pop.groups.reduce((s, g) => s + (g.share ?? 0), 0));
@@ -556,12 +557,17 @@ function renderParteien() {
   const lr = gv.lastResult;
   const em = $('#plElMeta');
   if (em) em.innerHTML = e.done ? 'vorbei' : `in ${cd(e.at)}`;
-  patch($('#plElection'), `${e.done ? none('Die Wahl dieser Legislatur ist vorbei. Die nächste findet zur Mitte der nächsten Saison statt.')
+  const open = !e.done && e.open !== false;
+  const mt = gv.coalition?.midterm;
+  const legis = `Eine Legislatur dauert ${int(e.termSeasons ?? 2)} Saisons; gewählt wird zur Mitte jeder zweiten Saison.`;
+  patch($('#plElection'), `${e.done ? none(`Die Wahl dieser Legislatur ist vorbei. Die nächste Parlamentswahl ist in Saison ${int(e.next?.season)}${e.next ? `, voraussichtlich ${esc(when(e.next.at))}` : ''}. ${legis}`)
+      : !open ? `<p class="small"><b>Nächste Parlamentswahl: Saison ${int(e.season)}</b>, voraussichtlich ${esc(when(e.at))} (in ${cd(e.at)}). Diese Saison ist die zweite Hälfte der Legislatur: Gesetze, Umfragen und Misstrauensvoten laufen weiter, gewählt wird nicht. Der Stimmzettel öffnet mit Beginn der Wahlsaison.</p>
+        ${mt ? `<p class="small muted">Halbzeitbilanz der Koalition: ${int(mt.done)} von ${int(mt.total)} Vorhaben umgesetzt${mt.tone === 'streit' ? ' – Streit im Koalitionsausschuss' : ''}.</p>` : ''}<p class="muted small">${legis}</p>`
       : `<p class="small">Wahl ${when(e.at)} · ${int(e.voters)} Spielerstimmen · Gewicht der Spielerstimmen <b>${frac(e.weight, 0)}</b> <span class="muted">(0 % bis zum Quorum, sonst gemischt mit den Umfragen)</span></p>`}
-    ${!e.done && loggedIn() ? `<h3 class="h4">Stimmzettel</h3><div class="ballot" role="group" aria-label="Stimmzettel">${ballot.map((p) => `<button type="button" class="ballot-btn" data-act="elVote" data-id="${esc(p.id)}" aria-pressed="${e.myVote === p.id}">${pmark(p, 26)}<b>${esc(p.short)}</b> <span>${esc(p.name)}</span>${e.myVote === p.id ? ' <span class="up">✓</span>' : ''}</button>`).join('')}</div>
+    ${open && loggedIn() ? `<h3 class="h4">Stimmzettel</h3><div class="ballot" role="group" aria-label="Stimmzettel">${ballot.map((p) => `<button type="button" class="ballot-btn" data-act="elVote" data-id="${esc(p.id)}" aria-pressed="${e.myVote === p.id}">${pmark(p, 26)}<b>${esc(p.short)}</b> <span>${esc(p.name)}</span>${e.myVote === p.id ? ' <span class="up">✓</span>' : ''}</button>`).join('')}</div>
       <p class="muted small">${e.myVote ? `Deine Stimme: <b>${esc(partyOf(e.myVote)?.short ?? e.myVote)}</b> – bis zur Wahl änderbar.` : 'Du hast noch nicht gewählt.'} Spielerparteien stehen ab ${int(gv.minMembers)} Mitgliedern auf dem Stimmzettel.</p>`
-      : !e.done ? '<p>Zum Wählen bitte <button type="button" class="linkish" data-act="login">anmelden</button>.</p>' : ''}
-    ${!e.done ? pledgesHtml(e.pledges) : ''}
+      : open ? '<p>Zum Wählen bitte <button type="button" class="linkish" data-act="login">anmelden</button>.</p>' : ''}
+    ${open ? pledgesHtml(e.pledges) : ''}
     ${lr ? fold(lr.initial ? 'Ausgangslage der Legislatur' : 'Letztes Wahlergebnis', `<table class="mini-t"><thead><tr><th>Partei</th><th class="num">Stimmen</th><th class="num">Sitze</th></tr></thead><tbody>
       ${Object.entries(lr.shares ?? {}).sort((a, b) => b[1] - a[1]).map(([id, v]) => `<tr><td>${partyLabel(id)}</td><td class="num">${frac(v, 1)}</td><td class="num">${int(lr.seats?.[id] ?? 0)}</td></tr>`).join('')}</tbody></table>
       ${lr.initial ? '' : `<p class="muted small">${int(lr.turnout)} Spielerstimmen${Number.isFinite(lr.weight) ? ` · Gewicht ${frac(lr.weight, 0)}` : ''}</p>`}`) : ''}`);
@@ -637,12 +643,12 @@ function renderHaushalt() {
   patch($('#plBudget'), `<div class="pl-kpis">
       ${k('Schulden', `${num(b.debt, 1)}\u00a0%`, `des BIP${b.breakdown ? ` · ${fmtMrd(b.breakdown.debtMrd)}` : ''}`)}
       ${k('Defizit', `${num(b.deficit, 2)}\u00a0%`, `des BIP${b.breakdown ? ` · ${fmtMrd(Math.abs(b.breakdown.deficitMrd))}` : ''}`)}
-      ${k('davon strukturell', `${num(b.structural, 2)}\u00a0%`)}
+      ${k('davon strukturell', `${num(b.structural, 2)}\u00a0%`, Math.abs(b.pending ?? 0) >= 0.005 ? `${(b.pending ?? 0) > 0 ? '+' : '−'}${num(Math.abs(b.pending), 2)}\u00a0Pp. beschlossen, noch im Aufbau` : '')}
       ${k(gl('Rating'), esc(b.rating ?? '–'))}
       ${k(gl('Risikoaufschlag'), `${num(b.riskPremium, 2)}\u00a0Pp.`)}
       ${k('Lage', `<span class="${b.crisis ? 'down' : 'up'}">${b.crisis ? `${icon('warn')} Haushaltskrise` : `${icon('check')} stabil`}</span>`)}
     </div>
-    <p class="muted small">Beschlossene Gesetze verändern das strukturelle Defizit (Kosten in % BIP p. a.). Schulden über 80 % und Defizite über 3 % erhöhen den Risikoaufschlag auf Wiborien-Anleihen; über 1,2 Pp. gilt das Land als in der Haushaltskrise – das kostet die Regierung Zustimmung. <button type="button" class="linkish" data-act="sym" data-sym="WIB10">Zur 10-jährigen Anleihe</button></p>`);
+    <p class="muted small">Beschlossene Gesetze verändern das strukturelle Defizit: Ihre Kosten (in % BIP p. a.) bauen sich nach dem Inkrafttreten über einige Wochen auf und sind nach etwa einer Legislatur (zwei Saisons) zur Hälfte gegenfinanziert. Der konjunkturelle Teil folgt den Konjunkturdaten mit Verzögerung. Schulden über 80 % und Defizite über 3 % erhöhen den Risikoaufschlag auf Wiborien-Anleihen; über 1,2 Pp. gilt das Land als in der Haushaltskrise – das kostet die Regierung Zustimmung. <button type="button" class="linkish" data-act="sym" data-sym="WIB10">Zur 10-jährigen Anleihe</button></p>`);
   patch($('#plBudgetSplit'), budgetBreakdownHtml(b, { fold }));
   patch($('#plBudgetTax'), playerTaxHtml(b) || skelHtml('text', { n: 3 }));
   patch($('#plBudgetLaws'), lawsBudgetHtml(b, S.parliament?.laws ?? []) || skelHtml('list', { n: 3 }));

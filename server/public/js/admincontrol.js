@@ -188,7 +188,7 @@ function econHtml() {
           <p class="muted small" id="scDesc">${esc(A.ov.scenarios?.[A.ov.scenario?.id]?.desc ?? scs[0]?.[1]?.desc ?? '')}</p>
           <div class="adm-go"><button type="button" class="btn ghost" data-a="scenario">Sofort anwenden …</button></div></div>
         <div class="adm-tile"><h4>Parlamentswahl</h4>
-          <p class="muted small">Regulär zur Saisonmitte${gv?.election && !gv.election.done ? ` (${when(gv.election.at)})` : ''}.</p>
+          <p class="muted small">Regulär zur Mitte jeder zweiten Saison${gv?.election && !gv.election.done ? ` (nächste: Saison ${gv.election.season ?? '–'}, ${when(gv.election.at)})` : ''}. Eine Wahl jetzt gilt als Neuwahl: Die nächste reguläre Wahl folgt zwei Saisons später.</p>
           <div class="adm-go"><button type="button" class="btn sell" data-a="election">Wahl jetzt abhalten …</button></div></div>
       </div></section>
       <section class="adm-sec"><h3 class="adm-sec-h">Unternehmen</h3>

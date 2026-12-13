@@ -110,7 +110,7 @@ registerTodo('parliament', (g, p, ctx) => {
       detail: `${nc.alt.parties.map((id) => g.gov.party(id)?.short ?? id).join('/')} wollen die Regierung ablösen.`, deadline: nc.endsAt, target: { view: 'parlament', tab: 'parteien', anchor: 'plNoConf' } });
   }
   const el = g.gov?.election;
-  if (el && !el.done && !(p.id in el.votes) && g.gov.inCampaign()) {
+  if (el && g.gov.electionOpen?.() && !(p.id in el.votes) && g.gov.inCampaign()) {
     const soon = el.at - ctx.now < ctx.dayLen;
     out.push({ id: `election-${g.season.n}`, group: soon ? 'today' : 'watch', icon: 'ballot', title: 'Parlamentswahl: noch nicht gewählt',
       detail: 'Der Wahlkampf läuft – deine Stimme verschiebt das Ergebnis und damit die Regierung.', deadline: el.at, target: { view: 'parlament', tab: 'parteien' } });

@@ -5,7 +5,7 @@
 // Vorlagen kommen aus dem Koalitionsvertrag, von Spielern (Bausteine + Mitzeichner) oder aus dem Katalog –
 // gewichtet nach Lobbyinteressen und Themen aus den echten Nachrichten.
 import { tokenize } from './newsanalysis.js';
-import { BILLS, SECTORS, BILL_TEMPLATES, SECTOR_PHRASE } from './world.js';
+import { BILLS, SECTORS, BILL_TEMPLATES, SECTOR_PHRASE, POLICY_HALF_LIFE_YEARS } from './world.js';
 import { addPolicyEffect } from './fundamentals.js';
 import { rnd, gauss, clamp, normCdf, uid, fmt, pctDe } from './util.js';
 import { areaOf } from '../public/js/budgetcore.js';
@@ -123,9 +123,9 @@ export class Politics {
   /** Aufhebungsvorlage zu einem geltenden Gesetz: Wirkung, Kosten und (noch nicht abgeklungene) Makrowirkung mit umgekehrtem Vorzeichen */
   #repealOf(rec) {
     const effects = Object.fromEntries(Object.entries(rec.effects).map(([sec, v]) => [sec, +(1 / (1 + v) - 1).toFixed(4)]));
-    // Makrowirkung klingt mit ½ Spieljahr Halbwertszeit ab (world.js) – nur der Rest wird zurückgenommen
+    // Makrowirkung klingt mit POLICY_HALF_LIFE_YEARS ab (world.js) – nur der Rest wird zurückgenommen
     const years = rec.day != null ? Math.max(0, this.g.day - rec.day) / this.cfg.daysPerYear : 1;
-    const left = Math.pow(0.5, years / 0.5);
+    const left = Math.pow(0.5, years / POLICY_HALF_LIFE_YEARS);
     const macro = Object.fromEntries(Object.entries(rec.macro ?? {}).map(([k, v]) => [k, +(-v * left).toFixed(3)]).filter(([, v]) => v));
     const base = rec.title.replace(/ \(Kompromissfassung\)$/, '');
     return { id: `repeal:${rec.key}`, repeals: rec.key, title: `Aufhebung: ${base}`, axis: rec.axis, axisSign: -1, effects, macro, cost: -(rec.cost ?? 0), legal: 0 };

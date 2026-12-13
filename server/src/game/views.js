@@ -437,7 +437,7 @@ export function calendar(g, p = null, opt = {}) {
     items.push({ ts: at(ki), dayIn: ki, kind: 'macro', title: 'Frühindikatoren (Einkaufsmanagerindex, Klimaindex)', detail: 'zur Vorbörse' });
   }
   const el = g.gov.election;
-  if (el && !el.done) items.push({ ts: el.at, kind: 'election', title: 'Parlamentswahl in Wiborien', detail: `${Object.keys(el.votes).length} Spielerstimmen abgegeben` });
+  if (el && !el.done) items.push({ ts: el.at, kind: 'election', title: 'Parlamentswahl in Wiborien', detail: el.season === g.season.n ? `${Object.keys(el.votes).length} Spielerstimmen abgegeben` : `Wahlsaison ${el.season} – Stimmabgabe ab Saisonbeginn` });
   if (g.gov.noConf) items.push({ ts: g.gov.noConf.endsAt, kind: 'bill', title: 'Abstimmung über das Misstrauensvotum' });
   for (const l of g.pol.laws.filter((x) => !x.applied)) items.push({ ts: at(Math.max(0, l.inForceDay - g.day)), dayIn: l.inForceDay - g.day, kind: 'law', title: `Inkrafttreten: ${l.title}` });
   if (['preopen', 'opening'].includes(g.market.phase)) items.push({ ts: st.openAt, kind: 'auction', title: 'Eröffnungsauktion' });

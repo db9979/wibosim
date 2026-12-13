@@ -1183,11 +1183,11 @@ export const MANUAL = [
         'Handel vor der eigenen Stimme: Wer betroffene Werte (auch über Hebelprodukte) in den 30 Handelsminuten vor seiner Stimme in deren Richtung handelt, dessen <b>Stimme ruht</b>; dazu Verwarnung bzw. Bußgeld der Börsenaufsicht.',
         'Im Echtzeitbetrieb enden Abstimmungen abends um 20 Uhr.',
       ], tip: 'Schon während der Abstimmung preist der Markt die Wahrscheinlichkeit ein (<b>Markterwartung</b>).' },
-      { h: 'Wahl', text: 'Zur Saisonmitte wird <b>gewählt</b>. Die neue Regierung bestimmt die Gesetze der zweiten Saisonhälfte. Im Wahlkampf gibt es:', list: [
+      { h: 'Wahl', text: 'Eine <b>Legislatur</b> dauert zwei Saisons: <b>Gewählt</b> wird zur Mitte jeder zweiten Saison (Wahlsaison), wann genau, zeigen die Politik-Seite und die Termine. Die neue Regierung bestimmt die Gesetze bis zur nächsten Wahl. Im Wahlkampf gibt es:', list: [
         'mehr Umfragen',
         'am Wochenende Kundgebungen',
         'kurz vor der Wahl ein <b>TV-Duell</b>',
-      ] },
+      ], tip: 'In der Saison ohne Wahl laufen Gesetze, Umfragen und Misstrauensvoten weiter. Zu ihrem Beginn zieht der Koalitionsausschuss <b>Halbzeitbilanz</b> und nimmt neue Vorhaben auf; ohne Erfolge gibt es Streit, und die Regierungsparteien verlieren in den Umfragen.' },
       { h: 'Staatshaushalt', text: 'Der <b>Staatshaushalt</b> hängt an Konjunktur, Zinsen und teuren Gesetzen. Hohe Defizite erhöhen den Risikoaufschlag, verschlechtern das Rating und belasten Anleihen.' },
       { h: 'Bevölkerung', text: 'Fünf Gruppen werden durch Gesetze und Wirtschaftslage zufriedener oder unzufriedener: Beschäftigte, Rentner, Unternehmen, junge Leute und Land. Das bewegt:', list: [
         'die <b>Umfragen</b>',

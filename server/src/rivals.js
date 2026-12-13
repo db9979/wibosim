@@ -571,7 +571,7 @@ export class Rivals {
     }
     // Wahl
     const e = gov.election;
-    if (e && !e.done && !(p.id in (e.votes ?? {}))) {
+    if (e && gov.electionOpen?.() && !(p.id in (e.votes ?? {}))) {
       try { gov.vote(p, p.party); } catch { gov.vote(p, this.#nearestNpc(c).id); }
       return;
     }

@@ -4731,3 +4731,95 @@ Risiken und Rest:
   vorübergehenden Anteilen von Nachrichten und Ereignissen (Abschnitte 56, 59) und der Stimmungsdrift.
 - Analysten: der Anteil „Kaufen“ steigt von 27 auf 46 % (Optimismus), Hoch- und Abstufungen kommen gestaffelt statt
   täglich im Block; nach Quartalszahlen revidieren die meisten Häuser am selben Tag.
+
+## 61. Zeitskalen: Konjunktur im Zeitraffer, Legislatur über zwei Saisons, Haushalt mit Gedächtnis (2026-12-13)
+
+Anlass: Realismus-Analyse (Paket 5). Die Makrodaten liefen im Kalender und standen über eine Saison fast still
+(Rezessionsbeginn in rund 4 % der Saisons), die Politik war dagegen 16- bis 20-fach verdichtet (eine Wahl je Saison).
+Gesetzeskosten waren nach 29 Handelstagen halbiert, das Defizit sprang mit jedem Inkrafttreten und jeder
+Konjunkturveröffentlichung (0,7 bis 4,8 % binnen 120 Tagen). Das Okun-Gesetz stand in Niveaus: Jede Datenschwankung des
+BIP sprang sofort in die Arbeitslosenquote, eine lange Schwächephase baute aber keine Arbeitslosigkeit auf.
+
+Messung: `scripts/zeitskalen.mjs` (neu). Teil 1 rechnet das Makromodell allein (world.js: `stepMacro`, `releaseMacro`,
+`councilVote` im Takt von economy.js, Saison = 65 Handelstage, 4000 Saisons). Teil 2 spielt das ganze Spiel im Zeitraffer
+wie `balance-years.mjs` (Echtzeit-Kalender, Handelstag = 60 s, Abstimmungen 2 Kalendertage ≈ 1,43 Handelstage),
+Seeds 1–3 × 4 Saisons. „Vorher“ ist derselbe Messlauf auf dem Stand 0.173.0. Spannen sind Median (p10–p90) je Saison.
+
+### 61.1 Makro-Zeitraffer ×2 (`world.js MACRO_SPEED`, `stepMacro`)
+
+- Konjunktur, Inflation, Arbeitsmarkt und Konjunkturregime laufen doppelt so schnell wie der Kalender: Eine Saison
+  entspricht etwa einem halben Konjunkturjahr. Gleichgewichte, Anpassungsraten je Makrojahr und die stationären
+  Streuungen bleiben gleich; die Verteilungen der Niveaus über viele Jahre ändern sich kaum (BIP p10–p90 −0,4 bis 1,7 %,
+  Inflation 1,8–2,5 %, Leitzins 1,7–3,4 %).
+- Rezession (Markov in Makrozeit): Aufschwung im Mittel 3 Spieljahre, Rezession etwa 2,5 Saisons; Anteil der
+  Rezessionstage unverändert rund 18 %.
+- Inflationsrauschen 0,4 statt 0,5 je √Makrojahr: Zwischen zwei Veröffentlichungen zappelt die Inflation im Kalender kaum
+  mehr als vorher (Spanne je Saison unverändert 0,3 Pp.).
+- Bleiben im Kalender: Quartale, Dividenden, Konjunkturdaten (alle 21 Handelstage), Zentralbank (alle 30, etwa 8 Sitzungen
+  je Jahr), Marktstimmung (Halbwertszeit 2 Tage). Die Zinsglättung (ρ = 0,5) bleibt; der Rat reagiert auf die schnellere
+  Konjunktur mit etwas mehr Schritten.
+- Politikeffekte auf die Gleichgewichte (`eqShift`) klingen in Echtzeit mit `POLICY_HALF_LIFE_YEARS` = 0,5 ab (eine
+  Legislatur); dieselbe Konstante nutzt die Aufhebung (`politics.js #repealOf`). In Makrozeit wirken Gesetze damit doppelt
+  so lange wie vorher – Spieler sehen sie im BIP.
+
+### 61.2 Okun-Gesetz in Veränderungen (`world.js OKUN`, `NAIRU`, `U_REVERT`)
+
+- Vorher: u → 5,8 − 0,5 · (Wachstum − Trend) + Politik (Niveau, Rate 0,8).
+- Neu: du/dt = −0,4 · (Wachstum − Trend) + 0,5 · (5,8 + Politik − u) je Makrojahr, eigenes Rauschen 0,12. Eine einzelne
+  BIP-Zahl bewegt die Quote kaum, eine Rezession baut Arbeitslosigkeit auf (Anstieg über eine Rezession Median 0,2 Pp.,
+  p90 1,0 Pp.; Spanne der Quote über viele Jahre 5,0–7,4 % statt 5,1–6,9 %), im Aufschwung kehrt sie über etwa ein Jahr
+  zur strukturellen Quote zurück.
+
+### 61.3 Haushalt (`budget.js`, `government.js #stepBudget`)
+
+- Gesetzeskosten kommen beim Inkrafttreten in den Aufbau (`budget.pending`) und gehen mit `LAW_PHASE_IN_RATE` 6 je
+  Spieljahr ins strukturelle Defizit über (Hälfte nach etwa 29 Handelstagen). Die Haushaltsübersicht zeigt „beschlossen,
+  noch im Aufbau“. Zugeständnisse an Protestierende (population.js) wirken weiter sofort.
+- Gegenfinanzierung: strukturell → `CONSOLIDATION_TARGET` −2,5 mit `CONSOLIDATION_RATE` ln 2 / 0,5 (Halbwertszeit eine
+  Legislatur; vorher Rate 6, Halbwertszeit 29 Handelstage). Eine Last von 1 % des BIP erreicht nach etwa 80 Handelstagen
+  ihre Spitze von 0,64 Pp. und wirkt gut viermal so lange wie vorher. Das Ziel liegt deshalb tiefer als vorher (−1): Mit −1
+  lag das Defizit im Mittel bei 2,7 % statt 1,3 %, mit −2,5 bei 2,2 % – nahe dem Wert, der die Schuldenquote hält.
+- Konjunktur- und Arbeitsmarktkomponente folgen den veröffentlichten Daten verzögert (`CYC_ADJUST_RATE` 4 je Spieljahr,
+  `budget.cycS`); vorher sprang das Defizit mit jeder Veröffentlichung um bis zu 0,5 Pp.
+- Die Anteile je Haushaltsbereich (`hh.laws`, `hh.pending`) laufen mit denselben Raten, Summe = Defizit bleibt exakt.
+- Szenario „Schuldenkrise“: Das hohe strukturelle Defizit (2,6 %) hält sich jetzt bis zum Sparpaket, statt binnen eines
+  Monats von selbst zu verschwinden.
+
+### 61.4 Legislatur über zwei Saisons (`government.js TERM_SEASONS`)
+
+- Gewählt wird zur Mitte jeder zweiten Saison (Wahlsaison, 18:00 Uhr Ortszeit). In der Saison dazwischen kündigt das
+  Wahlobjekt schon die nächste Wahl an (`election.season`, Termin vorausberechnet und zum Beginn der Wahlsaison
+  nachgeführt); der Stimmzettel öffnet erst mit der Wahlsaison (`election.open`). Wahlkampf, Umfragen im Wahlkampftakt,
+  TV-Duell, Wahlkampfaussagen und „noch nicht gewählt“ hängen am letzten Viertel vor der Wahl und kommen damit nur in der
+  Wahlsaison.
+- Saison ohne Wahl: Gesetze, Umfragen (alle drei Tage), Misstrauensvoten laufen weiter. Zu ihrem Beginn zieht der
+  Koalitionsausschuss Halbzeitbilanz: Erledigte Vorhaben des Koalitionsvertrags werden durch neue ersetzt; ohne ein
+  umgesetztes Vorhaben gibt es Streit (Regierungsparteien −0,03 in den Umfragen), ab zwei Vorhaben Rückenwind (+0,02).
+  Meldung mit dem Termin der nächsten Wahl. Nicht direkt nach einem Regierungswechsel in derselben Saison.
+- Anzeige: Politik-Seite (Kennzahl „Nächste Wahl“ bzw. „vorbei – nächste in Saison …“, Wahlkarte mit Datum und Hinweis
+  auf die Legislatur), Termine, Infomonitor und Lagezeile zeigen den Termin der nächsten Wahl. Handbuch und Admin-Text
+  angepasst.
+- Übergang laufender Welten ohne Bruch: Ohne gespeicherten Rhythmus (`termAnchor`) legt die Wahl der laufenden bzw.
+  letzten Saison ihn fest. War sie schon, läuft die Legislatur noch eine Saison weiter; steht sie noch aus, bleibt sie mit
+  allen Stimmen. Admin „Wahl jetzt abhalten“ gilt als Neuwahl und beginnt eine neue Legislatur. Neu aufgesetzte Börse
+  (prehistory.js): Das Vorjahr hat weiter genau eine Wahl, die neue Welt beginnt mit einer Wahlsaison.
+
+### 61.5 Ergebnis
+
+| je Saison | vorher | nachher |
+| --- | --- | --- |
+| Spanne BIP-Wachstum, Modell (wahr) | 0,63 (0,42–0,97) | 0,88 (0,60–1,38) |
+| Spanne BIP-Wachstum, ganzes Spiel (veröffentlicht) | 0,50 (0,40–0,79) | 0,60 (0,30–0,99) |
+| Spanne Arbeitslosigkeit, Modell (wahr) | 0,14 (0,09–0,22) | 0,15 (0,09–0,26) |
+| Spanne Inflation, veröffentlicht | 0,30 (0,10–0,50) | 0,30 (0,10–0,50) |
+| Saisons mit Rezessionsbeginn (Modell) | 3,9 % | 7,0 % |
+| Zinsschritte, Modell / ganzes Spiel | 1 (0–2) / 0 (0–2) | 1 (0–2) / 1 (0,1–2) |
+| Zinsbewegung (Summe), Modell p90 | 0,50 Pp. | 0,75 Pp. |
+| Spanne Defizit (ganzes Spiel) | 1,49 (0,80–2,10) Pp. | 0,55 (0,37–0,69) Pp. |
+| mittleres Defizit / Schuldenquote am Saisonende | 1,3 % / 61,7 % | 2,2 % / 62,0 % |
+| Wahlen | 1 je Saison | 0,5 je Saison (1 0 1 0 …) |
+
+Die Konjunktur bewegt sich innerhalb einer Saison spürbar (eine Rezession beginnt etwa jede 14. Saison statt jede 26.),
+ohne dass Inflation oder Leitzins zappeln. Das Defizit läuft glatt und folgt Gesetzen und Konjunktur mit Verzögerung.
+Kurswirkungen (Zinserwartung, Rezessionsabschlag, Wahlüberraschung) sind unverändert parametriert; sie treten nur
+häufiger bzw. seltener auf. Fixture `test/fixtures/prt2-before.json`: Spielteil neu erzeugt (Konjunktur ändert die Kurse).

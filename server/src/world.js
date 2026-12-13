@@ -230,15 +230,34 @@ export function createMacro() {
   return m;
 }
 
+// ---------------------------------------------------------------- Zeitskalen (docs/BALANCING.md, Abschnitt 61)
 /**
- * Makrodynamik (dt in Spieljahren). Mean-Reversion zu Gleichgewichten, die vom Realzins, der Stimmung,
- * dem Konjunkturregime und Politikeffekten abhängen; Rauschen ist mit √dt skaliert.
+ * Makro-Zeitraffer: Konjunktur, Inflation, Arbeitsmarkt und Konjunkturregime laufen doppelt so schnell wie der Kalender
+ * (eine Saison ≈ ein halbes Konjunkturjahr). Vorher stand das Makrobild über eine Saison fast still (BIP-Spanne ≈ 0,6 Pp.,
+ * Rezessionsbeginn in 4 % der Saisons) – Spieler erlebten nie einen Konjunkturzyklus. Quartale, Dividenden, Zentralbank-
+ * und Datentermine bleiben im Kalender; Marktstimmung und Politikeffekte klingen weiter in Echtzeit ab.
+ */
+export const MACRO_SPEED = 2;
+/** Halbwertszeit der Makrowirkung beschlossener Gesetze (eqShift) in Spieljahren Echtzeit – etwa eine Legislatur (2 Saisons) */
+export const POLICY_HALF_LIFE_YEARS = 0.5;
+/** Okun-Gesetz in Veränderungen: je Prozentpunkt Wachstum über Trend sinkt die Arbeitslosenquote um OKUN Pp. je Makrojahr */
+export const OKUN = 0.4;
+/** strukturelle Arbeitslosenquote, zu der der Arbeitsmarkt langsam zurückkehrt (Rate U_REVERT je Makrojahr) */
+export const NAIRU = 5.8;
+export const U_REVERT = 0.5;
+
+/**
+ * Makrodynamik (dt in Spieljahren Echtzeit; die Makrozeit läuft MACRO_SPEED-mal so schnell). Mean-Reversion zu
+ * Gleichgewichten, die vom Realzins, der Stimmung, dem Konjunkturregime und Politikeffekten abhängen; Rauschen ist mit √dt
+ * skaliert. Arbeitslosigkeit nach dem Okun-Gesetz in Veränderungen (vorher Niveau: uEq = 5,8 − 0,5·Wachstumslücke – jede
+ * Datenschwankung des BIP sprang sofort in die Quote, eine lange Schwächephase baute dagegen keine Arbeitslosigkeit auf).
  */
 export function stepMacro(m, dtYears, sentimentHalfLifeYears) {
-  const sq = Math.sqrt(dtYears);
-  // Regimewechsel (Markov): Aufschwung dauert im Mittel ~6 Spieljahre, Rezession ~1,2
-  if (m.regime === 'expansion' && Math.random() < 0.16 * dtYears) m.regime = 'recession';
-  else if (m.regime === 'recession' && Math.random() < 0.8 * dtYears) m.regime = 'expansion';
+  const dt = dtYears * MACRO_SPEED;
+  const sq = Math.sqrt(dt);
+  // Regimewechsel (Markov, Makrozeit): Aufschwung dauert im Mittel ~6 Makrojahre (3 Spieljahre), Rezession ~1,2 (≈ 2,5 Saisons)
+  if (m.regime === 'expansion' && Math.random() < 0.16 * dt) m.regime = 'recession';
+  else if (m.regime === 'recession' && Math.random() < 0.8 * dt) m.regime = 'expansion';
   const realGap = (m.rate - (m.published?.inflation ?? m.inflation)) - 0.5;   // Realzins vs. neutral
   const trend = m.regime === 'recession' ? -1.2 : 1.3;
   // Außenwirtschaft & Staat: Ölpreis und Dollarkurs (log. Abweichung vom Ausgangswert), Risikoaufschlag der Staatsanleihen
@@ -247,17 +266,18 @@ export function stepMacro(m, dtYears, sentimentHalfLifeYears) {
   const gas = ext.gasCpi ?? 0;
   const gdpEq = trend - realGap * 0.4 + m.sentiment * 0.6 + m.eqShift.gdp - ext.oil * 1.2 - gas * 0.4 + ext.usd * 0.5 - ext.risk * 0.4;
   m.gdpEq = gdpEq;
-  m.gdp += 1.5 * (gdpEq - m.gdp) * dtYears + 0.9 * sq * gauss();
+  m.gdp += 1.5 * (gdpEq - m.gdp) * dt + 0.9 * sq * gauss();
   // Weizen: Abweichung vom saisonüblichen Preis als Lebensmittelkomponente (wheat.js)
   const inflEq = INFL_TARGET + 0.2 - realGap * 0.3 + (m.gdp - TREND_GDP) * 0.3 + m.eqShift.inflation + ext.oil * 2 + gas * 0.8 + ext.usd * 1 + (ext.wheat ?? 0) * 0.5;
-  m.inflation += 1.0 * (inflEq - m.inflation) * dtYears + 0.5 * sq * gauss();
-  const uEq = 5.8 - (m.gdp - TREND_GDP) * 0.5 + m.eqShift.unemployment;
-  m.unemployment += 0.8 * (uEq - m.unemployment) * dtYears + 0.2 * sq * gauss();
+  // Rauschen 0,4 statt 0,5 je √Makrojahr: im Kalender zappelt die Inflation zwischen zwei Veröffentlichungen kaum mehr als vorher
+  m.inflation += 1.0 * (inflEq - m.inflation) * dt + 0.4 * sq * gauss();
+  const uStar = NAIRU + m.eqShift.unemployment;
+  m.unemployment += (-OKUN * (m.gdp - TREND_GDP) + U_REVERT * (uStar - m.unemployment)) * dt + 0.12 * sq * gauss();
   m.unemployment = clamp(m.unemployment, 2, 15);
   m.gdp = clamp(m.gdp, -6, 8);
   m.inflation = clamp(m.inflation, -2, 12);
-  // Politikeffekte klingen mit ~½ Spieljahr Halbwertszeit ab
-  const pd = Math.exp((-Math.LN2 * dtYears) / 0.5);
+  // Politikeffekte klingen in Echtzeit ab (Halbwertszeit POLICY_HALF_LIFE_YEARS)
+  const pd = Math.exp((-Math.LN2 * dtYears) / POLICY_HALF_LIFE_YEARS);
   for (const k in m.eqShift) m.eqShift[k] *= pd;
   const decay = Math.exp((-Math.LN2 * dtYears) / sentimentHalfLifeYears);
   m.sentiment *= decay;
