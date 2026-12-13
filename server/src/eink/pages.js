@@ -61,12 +61,13 @@ export const PAGES = [
   { id: 'saison', title: 'Saisonkurve' },                     // Depotwert der Saison gegen WIBO-10 und Nachbarn (zusatzpages.js)
   { id: 'freunde', title: 'Clan & Freunde' },                 // Clan-Pinnwand und eigene Nachrichten, nur lesen (zusatzpages.js)
   { id: 'begriff', title: 'Begriff des Tages' },              // ein Glossarbegriff je Tag mit Beispiel am eigenen Depot (zusatzpages.js)
+  { id: 'bilder', title: 'Bilder des Tages' },                // Illustrationen des Tages groß, Diashow am Netzteil (bildpages.js)
 ];
 export const PAGE_IDS = PAGES.map((p) => p.id);
 export const NOTE_PAGE = 'benachrichtigungen';
 /** Seiten, die man selbst zuschaltet (ab Werk aus, kommen auch zu bestehenden Auswahlen nicht von selbst dazu) */
 export const OPTIONAL_PAGES = [NOTE_PAGE, 'briefing', 'abend', 'kurse', 'gross', 'battle', 'abendhandel', 'bedienung', 'gesten', 'boersennews', 'chef', 'termine', 'rangliste', 'depotdetail', 'woche', 'heute',
-  'zeitung', 'steckbrief', 'politik', 'konjunktur', 'berichtssaison', 'orders', 'kampagne', 'abstimmung', 'karte', 'saison', 'freunde', 'begriff'];
+  'zeitung', 'steckbrief', 'politik', 'konjunktur', 'berichtssaison', 'orders', 'kampagne', 'abstimmung', 'karte', 'saison', 'freunde', 'begriff', 'bilder'];
 /** Nachtbild in der Nachtruhe (Tagesfazit oder Morgen-Briefing mit „Nachtruhe bis …“, morepages.js nightPageOf); keine wählbare Seite */
 export const NIGHT_PAGE = 'nacht';
 const HEAD = { markt: 'Markt & Depot', meldungen: 'Meldungen', firma: 'Meine Firma', aufgaben: 'Aufgaben & Ligen', merkliste: 'Merkliste', briefing: 'Morgen-Briefing', abend: 'Abendbilanz', kurse: 'Kurse', gross: 'Großanzeige', battle: 'Battle live', abendhandel: 'Außerbörslich', bedienung: 'Bedienung', gesten: 'Bedienung', boersennews: 'Börsennachrichten', chef: 'Chefbüro' };

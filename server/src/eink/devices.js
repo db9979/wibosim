@@ -447,7 +447,7 @@ export const PAGE_PACE = Object.freeze({
   termine: 'ruhig', rangliste: 'mittel', depotdetail: 'live', woche: 'ruhig', heute: 'mittel', abstimmung: 'mittel', [AWARD_PAGE]: 'mittel',
   zeitung: 'ruhig', steckbrief: 'mittel', politik: 'ruhig', konjunktur: 'mittel',
   berichtssaison: 'mittel', orders: 'live', kampagne: 'mittel',
-  karte: 'ruhig', saison: 'mittel', freunde: 'mittel', begriff: 'ruhig',
+  karte: 'ruhig', saison: 'mittel', freunde: 'mittel', begriff: 'ruhig', bilder: 'mittel',
 });
 export const PACE_MIN_SECS = Object.freeze({ live: 0, mittel: 900, ruhig: 1800 });
 export const CHARGE_SECS = Object.freeze({ live: 90, mittel: 300, ruhig: 900 });
@@ -1584,14 +1584,14 @@ export class Devices {
   }
 
   /** Bild einer Seite (zwischengespeichert); liefert {hash, stand, levels, gray2} */
-  #image(p, id, { index, count, battery, wifi = null, update = null, rest = null, pre = false, stamp = null, sleep = false, sub = 0, overview = null, act = false, gray = false, keys = null }) {
+  #image(p, id, { index, count, battery, wifi = null, update = null, rest = null, pre = false, stamp = null, sleep = false, sub = 0, overview = null, act = false, gray = false, keys = null, slide = false }) {
     // ab 1.5.0: Tastenhinweise (act), Hellgrau statt Raster (gray), Bestätigung einer Aktion im Band (ack)
     const ack = this.#ackFor(p.id, id);
-    const key = `${p.id}|${id}${sub ? `.${sub}` : ''}|${index}/${count}|${stamp ?? ''}|${Number.isFinite(battery) ? Math.round(battery / 5) : '-'}|${wifi ?? ''}|${update ?? ''}|${rest ?? ''}|${sleep ? 's' : ''}${act ? 'a' : ''}${gray ? 'g' : ''}|${ack?.text ?? ''}${keys ? `|k${JSON.stringify(keys)}` : ''}${['merkliste', 'briefing', NIGHT_PAGE].includes(id) ? `|${(p.watch ?? []).join(',')}` : ''}`;
+    const key = `${p.id}|${id}${sub ? `.${sub}` : ''}|${index}/${count}|${stamp ?? ''}|${Number.isFinite(battery) ? Math.round(battery / 5) : '-'}|${wifi ?? ''}|${update ?? ''}|${rest ?? ''}|${sleep ? 's' : ''}${act ? 'a' : ''}${gray ? 'g' : ''}|${ack?.text ?? ''}${keys ? `|k${JSON.stringify(keys)}` : ''}${['merkliste', 'briefing', NIGHT_PAGE].includes(id) ? `|${(p.watch ?? []).join(',')}` : ''}${slide && id === 'bilder' ? '|d' : ''}`;
     const t = this.now();
     let c = this.cache.get(key);
     if (c && t - c.at < CACHE_MS) return c;
-    const ctx = { index, count, battery, wifi, update, rest, sleep, now: t, memo: this.#memo(p), act, gray, ack, keys };
+    const ctx = { index, count, battery, wifi, update, rest, sleep, now: t, memo: this.#memo(p), act, gray, ack, keys, slide };
     // ab 1.4.0: Unterseite k einer Seite (eink/subpages.js) aus dem Modell ihrer Übersicht
     const m = sub ? subModel(this.g, p, overview, sub, ctx) : withNotes(this.g, p, id, ctx);
     if (!m) throw new Error('Unterseite gibt es nicht');
@@ -1724,7 +1724,9 @@ export class Devices {
       sleep: !!d.fw && cmpVersion(d.fw, '1.3.2') >= 0,
       // ab 1.5.0: Tastenhinweise nur für Geräte mit Aktionen (Firmware ab 1.5.0 oder X-Cap: act); Flächen in Hellgrau nur für
       // Geräte, die Graustufen zeigen (Format planes/gray2), sonst Raster (eink/shade.js)
-      act: actCapable(d, cap) && !nightImg, gray: fmt === 'planes' || fmt === 'gray2' };
+      act: actCapable(d, cap) && !nightImg, gray: fmt === 'planes' || fmt === 'gray2',
+      // Diashow am Netzteil (Einstellung an und Gerät lädt): „Bilder des Tages“ wechselt das Bild (bildpages.js)
+      slide: !!optOf(d).slide && this.charging(d) };
     // ab 1.6.0: Tastenschilder am Rand neben den Knöpfen (keylabels.js) – auf Seiten mit Aktionen und, nach einem Druck aufs
     // Gerät, die normale Belegung („auch nach dem Aufwecken“; das nächste planmäßige Bild kommt wieder ohne)
     const keys = this.#keyLabels(d, p, id, { rot, wake, prefetch, off: nightImg || alt, act: look.act, now });

@@ -75,6 +75,7 @@ import { rememberBase, viewPrefs, setViewPrefs, viewChoices, CHART_RANGES, NIGHT
 import { riskPrefs, setRiskPrefs, RISK_KO_CHOICES, RISK_MARGIN_CHOICES } from '../eink/eventpages.js';
 import { DATA_DIR } from '../settings.js';
 import { wrap, publicError } from '../server/security.js';
+import { warmScenes } from '../eink/scenewarm.js';
 
 const require = createRequire(import.meta.url);
 
@@ -315,6 +316,10 @@ export function installEink(app, ctx) {
     res.sendFile(esptool, { dotfiles: 'allow', headers: { 'Content-Type': 'text/javascript; charset=utf-8' } });
   });
 
-  every(60_000, 'infomonitor', () => { try { devices.flush(); devices.purge(); } catch (e) { console.warn('[infomonitor]', e.message); } }).unref?.();
+  every(60_000, 'infomonitor', () => {
+    try { devices.flush(); devices.purge(); } catch (e) { console.warn('[infomonitor]', e.message); }
+    // Szenenbilder der Zeitung und der Meldungen vorausberechnen (eink/scenewarm.js; gezeichnet wird im Kindprozess)
+    try { warmScenes(game, devices); } catch (e) { console.warn('[szenenbild]', e.message); }
+  }).unref?.();
   return devices;
 }

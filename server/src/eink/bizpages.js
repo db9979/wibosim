@@ -15,6 +15,7 @@ import { SECTORS } from '../world.js';
 import { RATINGS, N_CCC } from '../ratings.js';
 import { KEY_ROLES, STAGES } from '../firmrules.js';
 import { badge, outlineBadge } from './livepages.js';
+import { newsRef, sceneArtOn } from './sceneart.js';
 import {
   K, D, L, WH, PX, RX, CW, num, sgn, pct, when, sameDay, heldSet, T, R, Ln, delta, bar, marketStatus, lh,
 } from './pages.js';
@@ -118,6 +119,8 @@ function newsBoardModel(g, p, now) {
       when: when(n.ts, now, tz), tag: realOf(n) ? REGION_TAG[n.analysis?.region] ?? 'Welt' : adhocOf(n) ? 'Ad-hoc' : BN_TAG[newsCat(n)] ?? 'Wiborien', title: String(n.title).slice(0, 160),
       syms: order.slice(0, 3).map((sym) => ({ sym, ch: p2(dayChangePct(g.stocks.get(sym))) })),
       effect: effectOf(n).slice(0, 120), mark: mine === 2 ? 'Depot' : mine === 1 ? 'Merkliste' : '',
+      // Szenenbild der Meldung für die Unterseite (sceneart.js; nur die Kennung des Plans, das Bild kommt erst dort)
+      ...(sceneArtOn() ? { scene: newsRef(g, n) } : {}),
     };
   });
   let idx = null;
