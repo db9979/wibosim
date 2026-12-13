@@ -47,7 +47,9 @@ const ONLY = {
   'agrar:weizen': ['felder', 'huegel', 'moor'], 'agrar:weinlese': ['weinberge', 'huegel'], 'agrar:bewaesserung': ['felder', 'duenen', 'huegel'],
   ...Object.fromEntries(['bau:rohbau', 'bau:geruest', 'bau:neubau', 'bau:bagger', 'bau:ziegel', 'bau:wohnblock', 'bau:makler'].map((k) => [k, BUILD])),
   'bau:brueckenbau': ['fluss', 'kanal', 'bucht'],
-  ...Object.fromEntries(['gesundheit:klinik', 'gesundheit:apotheke', 'gesundheit:pflegeheim', 'gesundheit:rettungswagen'].map((k) => [k, CITY])),
+  'gesundheit:apotheke': CITY,
+  // Krankenhausszenen (v3/szenen.js): ruhige Stadtteile, keine Hochhauskulisse (Bildgröße)
+  ...Object.fromEntries(['gesundheit:klinik', 'gesundheit:pflegeheim', 'gesundheit:rettungswagen'].map((k) => [k, ['vorstadt', 'altstadt', 'kanal', 'fluss', 'promenade']])),
   'gesundheit:dna': [...CITY, 'industrie'],
   'technik:rechenzentrum': ['industrie', 'vorstadt', 'felder', 'huegel'], 'technik:roboter': ['industrie', 'vorstadt'], 'technik:drohne': ['felder', 'vorstadt', 'industrie', 'huegel'],
   'technik:antennen': ['felder', 'huegel', 'berge', 'moor', 'seewald', 'duenen'], 'technik:funkmast': ['felder', 'huegel', 'berge', 'moor', 'seewald', 'vorstadt'], 'technik:kryptomuenze': DOWNTOWN,

@@ -5,7 +5,7 @@
 // tragen Klassen (wrt, wcr, wbo); fahrende Fahrzeuge (wdv) und gehende Passanten (wwk) bewegen sich samt ihrem Schatten
 // im stehenden Bild, so bleibt die Verdeckung richtig. Die Klassen wirken nur, wenn die volle Animationsebene da ist
 // (style.css: .wfx[data-l="2"] ~ svg). Kein Bild nennt echte Firmen, Marken oder Orte.
-import { mix, lighten, darken, n, dq, P, R, C, E, Ln, G, O, glow, contact, castBox, castPole, lamp, streetTree, bumpy, human } from './core.js';
+import { mix, lighten, darken, n, dq, P, R, C, E, Ln, G, O, glow, contact, castBox, castPole, lamp, streetTree, bumpy, human, windows } from './core.js';
 import { car } from './bauten.js';
 import { solid, shadowBox, rq, textAt, fence, mark, door } from './bau3.js';
 import { standing } from './figur.js';
@@ -774,7 +774,125 @@ function siteGround(c, p, pl) {
   c.ground = (X, Z) => (X > x0 + 0.3 && X < x1 - 0.3 && Z > pl.Z + 0.5 && Z < pl.Z + pl.d - 0.5 ? yt : g0(X, Z));
 }
 const LOWF = { wide: 0.3, close: 0.34, low: 0.2, high: 0.45 };
+
+// ================================================================================================ Krankenhaus
+/** Rettungswagen: Kofferaufbau mit Warnstreifen, Fahrerhaus, Blaulicht (blinkt in der Animationsebene) */
+function ambulance(c, X, Z, dir, r, o = {}) {
+  const Y = c.ground(X, Z), L = 6.6, x0 = X - L / 2, x1 = X + L / 2, wd = 2.2;
+  c.foot('Auto', X, Y, Z);
+  c.dim('Auto', X, Y, Z, Y + 1.6);
+  if (o.shadow !== false) shadowBox(c, x0, x1, Z, Z + wd, 2.8, Y, 0.45);
+  const cab0 = dir > 0 ? x1 - 1.9 : x0, cab1 = cab0 + 1.9, bx0 = dir > 0 ? x0 : x0 + 1.9, bx1 = bx0 + 4.7;
+  const red = c.air('#d8342a', Z, 0.7), yel = c.air('#f2c230', Z, 0.7);
+  let s = solid(c, bx0, bx1, Y + 0.45, Y + 2.85, Z, Z + wd, '#f2f2ee', { snow: true, face: (nm, F, w) => {
+    if (nm !== 'front') return '';
+    let t = P(F.q(0, 0.5, w, 0.75), red) + P(F.q(0, 0.75, w, 0.92), yel) + P(F.q(0, 0, w, 0.12), '#3a3c40');
+    const wx = dir > 0 ? 0.5 : w - 1.6;
+    t += P(F.q(wx, 1.5, wx + 1.1, 2.1), c.air(mix('#2a3550', c.T.sky[2] ?? '#bcd', 0.35), Z, 0.7));
+    return t;
+  } });
+  s += solid(c, cab0, cab1, Y + 0.45, Y + 2.25, Z, Z + wd, '#f2f2ee', { snow: true, face: (nm, F, w) => {
+    if (nm !== 'front') return '';
+    const gl = c.air(mix('#2a3550', c.T.sky[2] ?? '#bcd', 0.35), Z, 0.7);
+    return P(dir > 0 ? F.q(0.25, 1.05, w - 0.15, 1.65) : F.q(0.15, 1.05, w - 0.25, 1.65), gl) + P(F.q(0, 0.5, w, 0.75), red) + P(F.q(0, 0.75, w, 0.92), yel);
+  } });
+  s += textAt(c, (bx0 + bx1) / 2, Y + 1.72, Z - 0.02, 0.36, 'RETTUNGSDIENST', red, { weight: 800 });
+  for (const wx of [x0 + 1.1, x1 - 1.1]) s += wheelSide(c, wx, Y, Z, 0.38);
+  // Blaulichter auf Fahrerhaus und Koffer
+  for (const [bx, by] of [[cab0 + 0.95, Y + 2.25], [dir > 0 ? bx0 + 0.3 : bx1 - 0.3, Y + 2.85]]) {
+    const q = c.p(bx, by + 0.1, Z + 0.3), rr = Math.max(1, c.sx(0.2, Z));
+    s += R(q[0] - rr * 1.6, q[1] - rr, rr * 3.2, rr * 1.6, c.air(o.on ? '#5a8cff' : '#3a5fae', Z, 0.6));
+    if (o.on && c.mirror == null) { s += glow({ ...c, L: 3 }, q[0], q[1], rr * 5, '#6a9aff', '#eaf0ff', 0.7); hook(c, { t: 'led', x: q[0], y: q[1], r: rr * 3, col: '#4a7dff' }); }
+  }
+  return s;
+}
+
+/** Sanitäter (rote Jacke mit Reflexstreifen) oder Pflegekraft (hell) */
+const medic = (c, X, Z, r, kind, o = {}) => standing(c, X, Z, r, kind === 'pflege' ? { coat: r.pick(['#f2f4f6', '#cfe2ee', '#9cc7c4']), pants: '#e8ecef', ...o } : { coat: '#d23a2a', pants: '#2a2e3a', vest: '#f2c230', ...o });
+
+function hospitalItems(c, p, pl, r, sc, kind = 'klinik') {
+  const items = [], X = pl.X, Z0 = pl.Z, small = kind === 'pflege';
+  const bw = small ? 30 : 46, d = 14, fl = small ? 4 : 8, fh = 3.4, H = fl * fh + 1, x0 = X - bw / 2, x1 = X + bw / 2;
+  const wall = small ? '#ece2d0' : '#eef0ee', band = small ? '#b8865a' : '#2f6f9a', dir = r.sign();
+  // Hauptbau: Fensterbänder, verglaster Treppenhausturm, Schriftzug auf dem Dach
+  items.push({ z: Z0, f: () => {
+    c.foot('Klinik', X, 0, Z0 - 0.5);
+    shadowBox(c, x0, x1, Z0, Z0 + d, H, 0, 0.45);
+    let s = solid(c, x0, x1, 0, H, Z0, Z0 + d, wall, { face: (nm, F, w, h, nv, ZZ) => {
+      if (nm === 'top') return '';
+      let t = '';
+      for (let j = 1; j < fl; j++) t += F.q(0, j * fh + 0.95, w, j * fh + 1.25);
+      t = P(t, c.air(band, ZZ, 0.8), O(0.85));
+      t += windows(c, F, w, h - 1, ZZ, r.fork(nm), { dx: 3.0, ww: 2.2, wh: 1.45, y0: fh + 1.45, dy: fh, glass: mix('#3a5a7a', c.T.sky[2] ?? '#9ab', 0.4) });
+      return t + P(F.q(0, h - 0.5, w, h), c.air(darken(wall, 0.12), ZZ, 0.8));
+    } });
+    const tx = dir > 0 ? x1 - 9 : x0 + 5;
+    s += solid(c, tx, tx + 4, 0, H + 2.4, Z0 - 0.6, Z0 + 0.4, mix(band, '#9ab4c8', 0.5), { face: (nm, F, w, h, nv, ZZ) => (nm === 'front' ? P(F.q(0.3, 1, w - 0.3, h - 0.6), c.air(mix('#2a4a6a', c.T.sky[2] ?? '#9ab', 0.45), ZZ, 0.7)) : '') });
+    s += rq(c, X - 9, H + 0.3, X + 9, H + 2.5, Z0 + 1, c.air('#f6f6f2', Z0, 0.7));
+    s += textAt(c, X, H + 0.75, Z0 + 0.98, 1.6, small ? 'HAUS AM LINDENHAIN' : 'KREISKLINIKUM', c.air(band, Z0, 0.7), { weight: 800, ls: 1 });
+    // Haupteingang mit Vordach
+    const ex = X - dir * 6;
+    s += door(c, ex - 1.3, 0, Z0 - 0.02, 2.4, { h: 2.6, frame: '#5a6068' }) + door(c, ex + 1.3, 0, Z0 - 0.02, 2.4, { h: 2.6, frame: '#5a6068' });
+    s += solid(c, ex - 4.5, ex + 4.5, 3.1, 3.5, Z0 - 4, Z0, '#d8dcdc', { snow: true });
+    for (const px of [ex - 4.2, ex + 4.2]) s += solid(c, px - 0.12, px + 0.12, 0, 3.1, Z0 - 3.9, Z0 - 3.65, '#9aa0a8', { snow: false });
+    s += textAt(c, ex, 3.18, Z0 - 4.02, 0.32, 'Haupteingang', c.air('#2a3a4a', Z0, 0.7), { weight: 700 });
+    return s;
+  } });
+  // Notaufnahme: Flachbau vorn seitlich mit Vordach, rotem Schriftband, Rettungswagen davor
+  const wx0 = dir > 0 ? X + 2 : X - bw / 2 - 2, wx1 = wx0 + bw / 2, Zw = Z0 - 11;
+  if (!small) {
+    items.push({ z: Zw, f: () => {
+      shadowBox(c, wx0, wx1, Zw, Z0 - 0.2, 4.6, 0, 0.4);
+      let s = solid(c, wx0, wx1, 0, 4.6, Zw, Z0 - 0.2, wall, { face: (nm, F, w, h, nv, ZZ) => (nm === 'front' ? windows(c, F, w, h, ZZ, r.fork('nf'), { dx: 3.2, ww: 2.2, wh: 1.4, y0: 1.2, dy: 3 }) : '') });
+      const cx0 = wx0 + 1.5, cx1 = wx0 + 12.5, Zc = Zw - 6;
+      for (const px of [cx0 + 0.3, cx1 - 0.3]) s += solid(c, px - 0.15, px + 0.15, 0, 3.8, Zc + 0.2, Zc + 0.5, '#9aa0a8', { snow: false });
+      s += solid(c, cx0, cx1, 3.8, 4.4, Zc, Zw, '#e8eaea', { snow: true, face: (nm, F, w) => (nm === 'front' ? P(F.q(0, 0, w, 0.6), c.air('#c42a24', Zc, 0.7)) : '') });
+      s += textAt(c, (cx0 + cx1) / 2, 3.93, Zc - 0.02, 0.42, 'NOTAUFNAHME', c.air('#ffffff', Zc, 0.7), { weight: 800, ls: 1 });
+      s += door(c, (cx0 + cx1) / 2, 0, Zw - 0.02, 3, { h: 2.6, frame: '#5a6068', lit: true });
+      return s;
+    } });
+  }
+  // Rettungswagen: einer unter dem Vordach (Heck zum Eingang), einer fährt gerade vor oder steht mit Blaulicht
+  const ar = r.fork('rtw'), aX = wx0 + 7, on = kind === 'rtw' || ar.chance(0.5);
+  if (!small) {
+    items.push({ z: Zw - 4.2, f: () => ambulance(c, aX, Zw - 4.2, dir, ar, { on: false }) });
+    const Zb = Zw - 10, bX = X + ar.range(-6, 6), bd = -dir;
+    items.push({ z: Zb, f: () => (on ? ambulance(c, bX, Zb, bd, ar, { on: true }) : driving(c, bX, 0, Zb, 3.3, bd, 6, 2, () => ambulance(c, bX, Zb, bd, ar, { on: false }))) });
+    items.push({ z: Zw - 3, f: () => medic(c, aX - dir * 4, Zw - 3, ar.fork('m1'), 'rtw', { hands: [[-10, 52], [12, 50]] }) });
+    items.push({ z: Zw - 3.6, f: () => medic(c, aX - dir * 5.2, Zw - 3.6, ar.fork('m2'), 'rtw') });
+  }
+  // Vorplatz: Pflegekräfte, Besucher, Bänke mit Bäumen, Parkreihe vorn, Laternen, Hinweisschild
+  const vr = r.fork('vorplatz');
+  for (let i = 0; i < 2; i++) { const Zp = Z0 - vr.range(2, 4), Xp = X - dir * (6 + vr.range(-3, 3)); items.push({ z: Zp, f: ((Xp, Zp, rr) => () => medic(c, Xp, Zp, rr, 'pflege'))(Xp, Zp, vr.fork(`p${i}`)) }); }
+  const Zt = Z0 - 6;
+  for (const sd of [-1, 1]) { const Xt = X + sd * (bw / 2 + 4); items.push({ z: Zt, f: ((Xt, rr) => () => streetTree(c, Xt, Zt, rr, rr.range(8, 11)))(Xt, vr.fork(`t${sd}`)) }); }
+  const Zr = Z0 - (small ? 13 : 19);
+  const pr = r.fork('parken');
+  for (let i = 0; i < 6; i++) {
+    const Xp = (i - 2.5) * 5.4 + pr.range(-0.4, 0.4) + (i >= 3 ? 6 : -6);
+    if (pr.chance(0.25)) continue;
+    items.push({ z: Zr, f: ((Xp, rr) => () => car(c, Xp, Zr, rr.sign(), rr.pick(['#2f5d8a', '#e2e0d8', '#8c2f2f', '#3a3a40', '#9aa2ac', '#c9c3b4']), rr))(Xp, pr.fork(`c${i}`)) });
+  }
+  for (const sd of [-1, 1]) { const Xl = sd * 17; items.push({ z: Zr - 2.5, f: () => lamp(c, Xl, Zr - 2.5, -sd) }); }
+  // Wegweiser: weißes H auf Blau, darunter Notaufnahme und Besucher
+  const Zs = Zr - 3, Xs = dir * 9;
+  items.push({ z: Zs, f: () => {
+    const Y = c.ground(Xs, Zs);
+    c.foot('Schild', Xs, Y, Zs);
+    let s = rq(c, Xs - 0.05, Y, Xs + 0.05, Y + 2.6, Zs, c.air('#7a8088', Zs, 0.7));
+    s += rq(c, Xs - 0.4, Y + 1.9, Xs + 0.4, Y + 2.7, Zs - 0.01, c.air('#1f4f9a', Zs, 0.7)) + textAt(c, Xs, Y + 2.05, Zs - 0.02, 0.6, 'H', '#ffffff', { weight: 800 });
+    s += rq(c, Xs - 0.9, Y + 1.35, Xs + 0.9, Y + 1.8, Zs - 0.01, c.air('#ffffff', Zs, 0.7)) + textAt(c, Xs, Y + 1.47, Zs - 0.02, 0.26, 'Besucher', c.air('#1f4f9a', Zs, 0.7), { weight: 700 });
+    return s;
+  } });
+  passers(c, items, zNear(c, 0, 4) * 1.1, Zr - 2, r.fork('passanten'), 5);
+  return { items, people: 2, keep: (Xp, Zp) => Zp < Zr - 2 };
+}
+function hospitalGround(c, p, pl) { pl.noPlaza = true; pl.noFlags = true; }
+
 export const SZENEN_M = {
+  'gesundheit:klinik': { fam: 'stadt', dims: { w: 50, h: 33, d: 14 }, frac: 1.2, fitK: 1.0, center: true, tf: { wide: 0.42, close: 0.46, low: 0.3, high: 0.55 }, eye: { high: 14 }, pre: hospitalGround, build: (c, p, pl, r, sc) => hospitalItems(c, p, pl, r, sc, 'klinik') },
+  'gesundheit:rettungswagen': { fam: 'stadt', dims: { w: 50, h: 33, d: 14 }, frac: 1.25, fitK: 1.0, center: true, tf: { wide: 0.42, close: 0.44, low: 0.3, high: 0.55 }, eye: { high: 14 }, pre: hospitalGround, build: (c, p, pl, r, sc) => hospitalItems(c, p, pl, r, sc, 'rtw') },
+  'gesundheit:pflegeheim': { fam: 'stadt', dims: { w: 34, h: 19, d: 14 }, frac: 1.1, fitK: 1.0, center: true, tf: { wide: 0.45, close: 0.5, low: 0.32, high: 0.58 }, eye: { high: 10 }, pre: hospitalGround, build: (c, p, pl, r, sc) => hospitalItems(c, p, pl, r, sc, 'pflege') },
   'agrar:weizen': { own: true, fam: 'land', dims: { w: 12, h: 5, d: 30 }, frac: 0.9, fit: false, tf: { wide: 0.5, close: 0.55, low: 0.38, high: 0.6 }, eye: { wide: 4.5, close: 4, low: 2.4, high: 9 }, pre: (c, p, pl) => { pl.noPath = true; pl.band = [0, 400]; }, build: harvestItems },
   'agrar:maehdrescher': { fam: 'land', dims: { w: 12, h: 5, d: 30 }, frac: 0.9, fit: false, tf: { wide: 0.5, close: 0.55, low: 0.38, high: 0.6 }, eye: { wide: 4.5, close: 4, low: 2.4, high: 9 }, pre: (c, p, pl) => { pl.noPath = true; pl.band = [0, 400]; }, build: harvestItems },
   'bau:rohbau': { fam: 'stadt', dims: { w: 46, h: 40, d: 16 }, frac: 1.3, fit: false, center: true, tf: { wide: 0.42, close: 0.46, low: 0.3, high: 0.55 }, eye: { high: 14 }, pre: siteGround, build: (c, p, pl, r, sc) => siteItems(c, p, pl, r, sc, 'rohbau') },
