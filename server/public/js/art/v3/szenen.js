@@ -7,7 +7,7 @@
 // (style.css: .wfx[data-l="2"] ~ svg). Kein Bild nennt echte Firmen, Marken oder Orte.
 import { mix, lighten, darken, n, dq, P, R, C, E, Ln, G, O, glow, contact, castBox, castPole, lamp, streetTree, bumpy, human, windows, winterTree } from './core.js';
 import { car } from './bauten.js';
-import { solid, shadowBox, rq, textAt, fence, mark, door, awning } from './bau3.js';
+import { solid, shadowBox, rq, textAt, fence, mark, door, awning, column, steps, mastFlag } from './bau3.js';
 import { standing } from './figur.js';
 import { quayCrane, freighter, boxStack, endStack, BOX } from './anlagen.js';
 import { funnel, bentTree } from './wetter.js';
@@ -1110,6 +1110,7 @@ function streetItems(c, p, pl, r, sc, kind) {
     laden: { w: 12, h: 15, col: r.pick(WALLS), shop: r.pick(SHOPS) },
     kaufhaus: { w: 30, h: 21, col: '#d8d0c0', shop: ['KAUFHAUS WEBER', '#7a1f2a'] },
     cafe: { w: 12, h: 15, col: r.pick(WALLS), shop: ['CAFÉ AM ECK', '#4a3a2a'] },
+    boerse: { w: 34, h: 20, col: '#d8d0c0', shop: null },
   }[kind];
   const fx0 = X - F.w / 2, fx1 = X + F.w / 2, hr = r.fork('haeuser');
   const win = kind === 'reise' ? (Fc, w, ZZ) => {
@@ -1127,7 +1128,7 @@ function streetItems(c, p, pl, r, sc, kind) {
     for (let i = 0; i < 3; i++) t += P(Fc.q(0.9, 1.0 + i * 0.6, w * 0.4, 1.06 + i * 0.6), c.air('#e8e4dc', ZZ, 0.7));
     return t;
   } : null;
-  items.push({ z: Z0, f: () => { c.foot('Haus', X, 0, Z0); shadowBox(c, fx0, fx1, Z0, Z0 + 10, F.h, 0, 0.4); return townhouse(c, fx0, fx1, Z0, F.h, F.col, hr, { shop: F.shop, win }); } });
+  items.push({ z: Z0, f: () => { c.foot('Haus', X, 0, Z0); if (kind === 'boerse') return exchange(c, X, Z0, p, hr.fork('boerse')); shadowBox(c, fx0, fx1, Z0, Z0 + 10, F.h, 0, 0.4); return townhouse(c, fx0, fx1, Z0, F.h, F.col, hr, { shop: F.shop, win }); } });
   for (const sd of [-1, 1]) {
     let xa = sd > 0 ? fx1 : fx0;
     for (let i = 0; i < 6 && Math.abs(xa - X) < hw; i++) {
@@ -1262,7 +1263,265 @@ function streetPre(c, p, pl) {
 }
 const STREET = (kind, w = 30) => ({ fam: 'stadt', dims: { w, h: 16, d: 10 }, frac: 1.3, fit: false, center: true, tf: { wide: 0.5, close: 0.55, low: 0.36, high: 0.62 }, eye: { wide: 4, close: 3.5, low: 2, high: 12 }, pre: streetPre, build: (c, p, pl, r, sc) => streetItems(c, p, pl, r, sc, kind) });
 
+
+// ================================================================================================ Kursanzeige im Bild
+/**
+ * Statt einer schwebenden Kurskarte: eine digitale Infostele am Bildrand (gegenüber der Sonne) zeigt Kürzel, Pfeil
+ * und Tagesverlauf in Rot oder Grün; davor bleiben Passanten stehen und schauen hin. Liefert Zeichenaufträge.
+ */
+export function tickerItems(c, p, pl, r) {
+  const q = p.cue ?? {}, dir = q.arrow, items = [];
+  if (!dir) return items;
+  const up = dir === 'up', col = up ? '#3ad06a' : '#ff5a46';
+  const Z = Math.max(4, zNear(c, 0, 6) * r.range(1.3, 1.6)), left = (c.sunScreen?.[0] ?? c.W) > c.W / 2;
+  const X = (((left ? r.range(0.07, 0.12) : r.range(0.88, 0.93)) * c.W - c.cx) * Z) / c.f;
+  items.push({ z: Z, f: () => {
+    const Y = c.ground(X, Z);
+    c.foot('Infostele', X, Y, Z);
+    shadowBox(c, X - 0.55, X + 0.55, Z, Z + 0.3, 2.5, Y, 0.4);
+    let s = solid(c, X - 0.55, X + 0.55, Y, Y + 2.5, Z, Z + 0.3, '#2a2e34', { snow: true });
+    const a = c.p(X - 0.45, Y + 2.35, Z - 0.01), b = c.p(X + 0.45, Y + 0.75, Z - 0.01), w = b[0] - a[0], h = b[1] - a[1];
+    s += R(a[0], a[1], w, h, '#0a0e14');
+    const tag = String(q.tag ?? q.ticker ?? '%').slice(0, 6), fs = Math.min(w * 0.3, (w * 1.4) / Math.max(3, tag.length));
+    if (fs > 3) s += `<text x="${n(a[0] + w * 0.08)}" y="${n(a[1] + h * 0.18)}" font-size="${n(fs)}" font-weight="700" font-family="system-ui,sans-serif" fill="#e8eef8">${tag.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text>`;
+    // Pfeil
+    const ax = a[0] + w * 0.78, ay = a[1] + h * 0.14, as = w * 0.12;
+    s += P(up ? `M${n(ax)} ${n(ay - as)}l${n(as)} ${n(as * 1.2)}h${n(-as * 2)}z` : `M${n(ax)} ${n(ay + as)}l${n(as)} ${n(-as * 1.2)}h${n(-as * 2)}z`, col);
+    // Tagesverlauf mit Raster
+    let gr = '';
+    for (let i = 1; i < 4; i++) gr += `M${n(a[0] + w * 0.06)} ${n(a[1] + h * (0.3 + i * 0.15))}h${n(w * 0.88)}`;
+    s += Ln(gr, '#2a3440', Math.max(0.4, w * 0.01));
+    let d = '', v = 0.5;
+    const rr = r.fork('kurve');
+    for (let i = 0; i <= 12; i++) { v = Math.max(0.05, Math.min(0.95, v + (up ? -0.04 : 0.04) + rr.range(-0.06, 0.06))); d += `${i ? 'L' : 'M'}${n(a[0] + w * (0.06 + i * 0.073))} ${n(a[1] + h * (0.3 + v * 0.62))}`; }
+    s += Ln(d, col, Math.max(0.8, w * 0.025), ' stroke-linejoin="round"');
+    s += R(a[0], a[1], w, h * 0.08, '#ffffff', O(0.06));
+    if (c.mirror == null) hook(c, { t: 'scr', x: a[0], y: a[1], w, h });
+    return s;
+  } });
+  // zwei Menschen bleiben stehen und schauen auf die Anzeige
+  const k = r.int(1, 2);
+  for (let i = 0; i < k; i++) {
+    const Zi = Z - 1.0 - i * 0.4, Xi = X + (left ? 1 : -1) * (0.6 + i * 0.7), ri = r.fork(`s${i}`);
+    items.push({ z: Zi, f: () => standing(c, Xi, Zi, ri, { back: true, hands: ri.chance(0.5) ? [[-6, 80], [8, 92]] : undefined }) });
+  }
+  return items;
+}
+
+
+// ================================================================================================ Börse außen
+/** Bronzeskulptur (Stier oder Bär) auf Granitsockel, im Profil; Bronze mit Glanzkante und dunkler Patina */
+function bronze(c, X, Z, kind, dir, r) {
+  const Y = c.ground(X, Z), ph = 1.1;
+  c.foot('Sockel', X, Y, Z);
+  shadowBox(c, X - 2.4, X + 2.4, Z, Z + 1.6, ph + 2.2, Y, 0.45);
+  let s = solid(c, X - 2.4, X + 2.4, Y, Y + ph, Z, Z + 1.6, '#8a8680', { snow: true, face: (nm, F, w) => (nm === 'front' ? P(F.q(0, ph - 0.12, w, ph), '#a8a49c') + P(F.q(0, 0, w, 0.1), '#5a5650') : '') });
+  const yT = Y + ph, Zf = Z + 0.4;
+  const S = 1.45, pt = (u, v) => c.p(X + dir * u * S, yT + v * S, Zf);
+  // Körper aus Massen: Rumpf, Schulterbuckel, Hinterteil, Kopf (gesenkt), dazu Beine
+  const el = (u, v, a, b) => { const q = pt(u, v); return `M${n(q[0] - c.sx(a * S, Zf))} ${n(q[1])}a${n(c.sx(a * S, Zf))} ${n(c.sx(b * S, Zf))} 0 1 0 ${n(c.sx(2 * a * S, Zf))} 0a${n(c.sx(a * S, Zf))} ${n(c.sx(b * S, Zf))} 0 1 0 ${n(-c.sx(2 * a * S, Zf))} 0z`; };
+  const quad = (pts) => `M${pts.map(([u, v]) => pt(u, v).map(n).join(' ')).join('L')}z`;
+  let d = kind === 'baer'
+    ? el(0, 1.02, 1.12, 0.42) + el(0.5, 1.2, 0.55, 0.36) + el(-0.85, 1.0, 0.45, 0.4) + el(1.25, 0.92, 0.36, 0.26) + el(1.55, 0.86, 0.17, 0.11)
+    : el(0, 1.2, 1.2, 0.36) + el(0.72, 1.3, 0.6, 0.42) + el(-1.0, 1.18, 0.46, 0.4) + quad([[1.05, 1.32], [1.5, 1.05], [1.8, 0.62], [1.58, 0.5], [1.2, 0.82], [0.95, 0.95]]);
+  const legs = kind === 'baer' ? [[-1.0, 0.3], [-0.65, 0.3], [0.45, 0.3], [0.8, 0.3]] : [[-1.15, 0.2], [-0.85, 0.2], [0.55, 0.2], [0.85, 0.2]];
+  let lg = '';
+  for (const [u, w] of legs) lg += quad([[u - w / 2, 1.0], [u + w / 2, 1.0], [u + w * 0.35, 0], [u - w * 0.35, 0]]);
+  let tail = '';
+  if (kind !== 'baer') { const t0 = pt(-1.42, 1.3), t1 = pt(-1.62, 0.9), t2 = pt(-1.5, 0.55); tail = Ln(`M${n(t0[0])} ${n(t0[1])}Q${n(t1[0])} ${n(t1[1])} ${n(t2[0])} ${n(t2[1])}`, '#4a301a', Math.max(0.6, c.sx(0.05, Zf))); }
+  const top = pt(0, 1.6), bot = pt(0, 0);
+  const g = c.lgu([[0, '#c89a58'], [0.25, '#9a6a36'], [0.7, '#5a3a20'], [1, '#3a2614']], 0, top[1], 0, bot[1]);
+  s += P(lg, '#4a301a') + tail + P(d, g);
+  if (kind === 'baer') { const e = pt(1.2, 1.12); s += C(e[0], e[1], c.sx(0.1, Zf), '#5a3a20'); }
+  else { const h0 = pt(1.38, 1.12), h1 = pt(1.78, 1.42), h2 = pt(1.22, 1.2), h3 = pt(1.45, 1.56); s += Ln(`M${n(h0[0])} ${n(h0[1])}Q${n(h1[0])} ${n(h0[1])} ${n(h1[0])} ${n(h1[1])}M${n(h2[0])} ${n(h2[1])}Q${n(h3[0])} ${n(h2[1])} ${n(h3[0])} ${n(h3[1])}`, '#c8b48a', Math.max(1, c.sx(0.08, Zf)), ' stroke-linecap="round"'); }
+  // Glanzkante entlang des Rückens (blank gegriffen), kleine Lichtreflexe
+  const k0 = pt(-1.2, 1.3), k1 = pt(0.2, 1.52), k2 = pt(0.9, 1.3);
+  s += Ln(`M${n(k0[0])} ${n(k0[1])}Q${n(k1[0])} ${n(k1[1] - c.sx(0.05, Zf))} ${n(k2[0])} ${n(k2[1])}`, '#f2d49a', Math.max(0.8, c.sx(0.06, Zf)), O(0.7));
+  s += textAt(c, X, Y + 0.45, Z - 0.02, 0.16, kind === 'baer' ? 'DER BÄR' : 'DER STIER', '#d8d4cc', { weight: 700, ls: 2 });
+  return s;
+}
+
+/** Fernsehteam: Kamera auf Stativ mit Kameramann, Reporterin mit Mikrofon, Leuchte */
+function tvTeam(c, items, X, Z, side, r) {
+  const Zc = Z - 1.6, Xc = X - side * 0.6;
+  items.push({ z: Zc, f: () => {
+    const Y = c.ground(Xc, Zc);
+    c.foot('Stativ', Xc, Y, Zc);
+    const top = [Xc, Y + 1.45, Zc];
+    let s = Ln(seg(c, [Xc - 0.35, Y, Zc - 0.2], top) + seg(c, [Xc + 0.35, Y, Zc - 0.2], top) + seg(c, [Xc, Y, Zc + 0.35], top), '#2a2c30', Math.max(0.6, c.sx(0.03, Zc)));
+    s += rq(c, Xc - 0.25, Y + 1.45, Xc + 0.3, Y + 1.75, Zc, '#1e2024') + rq(c, Xc + side * 0.3 - 0.06, Y + 1.5, Xc + side * 0.3 + 0.06, Y + 1.7, Zc - 0.01, '#3a4a6a');
+    return s + standing(c, Xc - side * 0.55, Zc + 0.3, r.fork('kamera'), { back: true, hands: [[side * 14, 88], [side * 10, 96]] });
+  } });
+  items.push({ z: Z, f: () => standing(c, X + side * 1.4, Z, r.fork('reporterin'), { dir: -side, coat: r.pick(['#b8413c', '#2f5d8a', '#e8e2d6']), hands: [[side * -9, 96], [side * 8, 50]] }) });
+  const Zl = Z - 0.6, Xl = X + side * 2.6;
+  items.push({ z: Zl, f: () => {
+    const Y = c.ground(Xl, Zl);
+    c.foot('Leuchte', Xl, Y, Zl);
+    return rq(c, Xl - 0.02, Y, Xl + 0.02, Y + 2.0, Zl, '#2a2c30') + rq(c, Xl - 0.3, Y + 2.0, Xl + 0.3, Y + 2.4, Zl - 0.01, c.air('#fff6dc', Zl, 0.6));
+  } });
+}
+
+/** Börsengebäude: Sockelgeschoss, Freitreppe, Säulenportikus mit Giebel, LED-Kursband über dem Eingang */
+function exchange(c, X, Z, p, r) {
+  const w = 34, h = 20, x0 = X - w / 2, x1 = X + w / 2, stone = '#d8d0c0';
+  shadowBox(c, x0, x1, Z, Z + 14, h, 0, 0.4);
+  let s = solid(c, x0, x1, 0, h, Z, Z + 14, stone, { face: (nm, F, ww, hh, nv, ZZ) => {
+    if (nm !== 'front') return '';
+    let t = P(F.q(0, 0, ww, 1.4), c.air('#b8b0a0', ZZ, 0.9));
+    let jt = '';
+    for (let y = 2.2; y < hh - 3; y += 0.9) jt += F.q(0, y, ww, y + 0.05);
+    t += P(jt, c.air(darken(stone, 0.12), ZZ, 0.9), O(0.6));
+    return t + P(F.q(0, 0, ww, hh), `url(#${c.def('schmutz', (id) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a3028" stop-opacity="0"/><stop offset=".7" stop-color="#3a3028" stop-opacity=".04"/><stop offset="1" stop-color="#2a2420" stop-opacity=".2"/></linearGradient>`)})`);
+  } });
+  // Portikus: Stufen, dunkle Halle, Säulen, Gebälk und Giebel
+  const px0 = X - 11, px1 = X + 11, pz = Z - 3.2;
+  s += rq(c, px0, 1.4, px1, 13.5, Z - 0.02, c.air('#3a3630', Z, 0.8));
+  for (let i = -1; i <= 1; i++) s += door(c, X + i * 4.5, 1.4, Z - 0.03, 2.2, { h: 4.2, frame: '#2a2622', lit: true, name: 'Portal' });
+  s += steps(c, px0 - 1, px1 + 1, pz, 0, 1.4, 5, '#c8c0b0');
+  s += solid(c, px0, px1, 1.4, 1.6, pz, Z, '#c8c0b0', { snow: true });
+  for (let i = 0; i < 8; i++) s += column(c, px0 + 0.8 + (i * (px1 - px0 - 1.6)) / 7, pz + 0.4, 1.6, 13.4, 1.05, '#e4ddd0');
+  s += solid(c, px0 - 0.3, px1 + 0.3, 13.4, 15, pz, Z, '#d8d0c0', { face: (nm, F, ww) => (nm === 'front' ? P(F.q(0, 0, ww, 0.2), '#a8a090') : '') });
+  const g0 = c.p(px0 - 0.3, 15, pz), g1 = c.p(X, 18.6, pz), g2 = c.p(px1 + 0.3, 15, pz);
+  s += P(`M${n(g0[0])} ${n(g0[1])}L${n(g1[0])} ${n(g1[1])}L${n(g2[0])} ${n(g2[1])}z`, c.air('#e0d8ca', pz, 0.9)) + Ln(`M${n(g0[0])} ${n(g0[1])}L${n(g1[0])} ${n(g1[1])}L${n(g2[0])} ${n(g2[1])}`, c.air('#a8a090', pz, 0.9), Math.max(0.8, c.sx(0.2, pz)));
+  s += textAt(c, X, 13.75, pz - 0.02, 0.85, 'BÖRSE WIBORIEN', c.air('#5a5246', pz, 0.8), { weight: 700, ls: 3 });
+  // LED-Kursband quer über die Halle hinter den Säulen
+  const a = c.p(px0 + 0.5, 12.6, Z - 0.05), b = c.p(px1 - 0.5, 11.7, Z - 0.05);
+  s += R(a[0], a[1], b[0] - a[0], b[1] - a[1], '#05070a');
+  const up = p.cue?.arrow ? p.cue.arrow === 'up' : (p.mood ?? 0) >= 0, tr = r.fork('kurse');
+  const syms = ['WBX', 'NORD', 'KANT', 'LIND', 'FERR', 'ALTA', 'HAFN'];
+  const its = syms.map((sy) => { const u = tr.chance(up ? 0.75 : 0.25); return [sy, (tr.range(20, 400)).toFixed(2).replace('.', ','), `${u ? '+' : '−'}${tr.range(0.2, 4.5).toFixed(1).replace('.', ',')} %`, u ? 1 : 0]; });
+  const fs = (b[1] - a[1]) * 0.62;
+  let tx = '', xx = a[0] + fs;
+  for (const [sy, v, ch, u] of its) { if (xx > b[0] - fs * 6) break; tx += `<tspan x="${n(xx)}" fill="#f2c14e">${sy}</tspan><tspan dx="${n(fs * 0.4)}" fill="${u ? '#3fd18a' : '#ff5a52'}">${ch}</tspan>`; xx += fs * (sy.length * 0.66 + ch.length * 0.62 + 2); }
+  if (fs > 3) s += `<text y="${n(b[1] - (b[1] - a[1]) * 0.24)}" font-size="${n(fs)}" font-weight="700" font-family="system-ui,sans-serif">${tx}</text>`;
+  if (c.mirror == null) hook(c, { t: 'tick', x: a[0], y: a[1], w: b[0] - a[0], h: b[1] - a[1], items: its, alarm: false });
+  return s;
+}
+
+/** Taxi: Auto in Elfenbein mit Dachschild */
+function taxi(c, X, Z, dir, r) {
+  const Y = c.ground(X, Z);
+  return car(c, X, Z, dir, '#efe4b0', r) + rq(c, X - 0.3, Y + 1.5, X + 0.3, Y + 1.72, Z + 0.9, c.air('#f2c230', Z, 0.6)) + textAt(c, X, Y + 1.55, Z + 0.88, 0.14, 'TAXI', '#2a2c30', { weight: 800 });
+}
+
+function boerseItems(c, p, pl, r, sc, kind) {
+  const res = streetItems(c, p, pl, r, sc, 'boerse');
+  const items = res.items, X = pl.X, Z0 = pl.Z, zR0 = Z0 - 12;
+  // Skulptur auf dem vorderen Platz, daneben das Fernsehteam; Fahnen vor der Börse; Straßenschild
+  const side = r.sign(), Xb = X + side * r.range(5, 7), Zb = zR0 - 3.2;
+  items.push({ z: Zb, f: () => bronze(c, Xb, Zb, kind === 'baer' ? 'baer' : 'stier', -side, r.fork('bronze')) });
+  tvTeam(c, items, X - side * 4, zR0 - 3.8, side, r.fork('tv'));
+  const fr = r.fork('fahnen');
+  for (let i = 0; i < 4; i++) { const Xf = X - 13 + i * 2 + (i > 1 ? 22 : 0), Zf = Z0 - 2.6, col = ['#1f4f9a', '#c0262d', '#2e7d4f', '#e8c23a'][i]; items.push({ z: Zf, f: () => mastFlag(c, Xf, c.ground(Xf, Zf), Zf, 9, col) }); }
+  const Zs = zR0 - 0.8, Xs = X + side * 12;
+  items.push({ z: Zs, f: () => { const Y = c.ground(Xs, Zs); c.foot('Schild', Xs, Y, Zs); return rq(c, Xs - 0.04, Y, Xs + 0.04, Y + 2.9, Zs, '#5a6068') + rq(c, Xs - 0.9, Y + 2.5, Xs + 0.9, Y + 2.85, Zs - 0.01, c.air('#1f5a9a', Zs, 0.6)) + textAt(c, Xs, Y + 2.6, Zs - 0.02, 0.2, 'Börsenplatz', '#ffffff', { weight: 700 }); } });
+  // Menschen mit Aktentaschen und Kaffeebechern auf dem Weg ins Büro, wartendes Taxi
+  const br = r.fork('buero');
+  for (let i = 0; i < 4; i++) group(c, items, X + (i - 1.5) * 6 + br.range(-1, 1), zR0 - br.range(1.2, 5.5), br.int(1, 3), br.fork(`b${i}`), { each: (j, rr) => ({ coat: rr.pick(['#2a2e3a', '#3a3a40', '#4a4e58', '#6a6a70', '#c8c0b0']), hands: rr.chance(0.5) ? [[-11, 46], [9, 80]] : [[-10, 50], [11, 47]] }) });
+  items.push({ z: Z0 - 6.6, f: () => taxi(c, X - side * 9, Z0 - 6.6, -1, r.fork('taxi')) });
+  return res;
+}
+
+
+// ================================================================================================ Parlament
+/** Absperrgitter der Polizei: Reihe verzinkter Gitter auf Füßen von x0 bis x1 bei Tiefe Z */
+function barriers(c, x0, x1, Z) {
+  const Y = c.ground((x0 + x1) / 2, Z);
+  c.foot('Absperrung', x0, c.ground(x0, Z), Z);
+  let d = '', f = '';
+  for (let x = x0; x < x1 - 0.5; x += 2.5) {
+    const a = c.p(x, Y + 1.1, Z), b = c.p(x + 2.3, Y + 0.1, Z);
+    d += `M${n(a[0])} ${n(b[1])}V${n(a[1])}H${n(b[0])}V${n(b[1])}z`;
+    for (let k = 1; k < 8; k++) { const xx = a[0] + ((b[0] - a[0]) * k) / 8; f += `M${n(xx)} ${n(a[1])}V${n(b[1])}`; }
+  }
+  const col = c.air('#a8b0b8', Z, 0.7);
+  return Ln(d, col, Math.max(0.8, c.sx(0.05, Z))) + Ln(f, col, Math.max(0.4, c.sx(0.02, Z)), O(0.8));
+}
+
+/** Parlamentsgebäude: lange Flügel mit Fensterachsen, Mittelrisalit mit Säulenportikus und Giebel, Tambour mit Kuppel */
+function parliamentHall(c, X, Z, r) {
+  const w = 64, h = 17, x0 = X - w / 2, x1 = X + w / 2, stone = '#ddd6c8';
+  shadowBox(c, x0, x1, Z, Z + 22, h, 0, 0.4);
+  let s = solid(c, x0, x1, 0, h, Z, Z + 22, stone, { face: (nm, F, ww, hh, nv, ZZ) => {
+    if (nm !== 'front') return '';
+    let t = P(F.q(0, 0, ww, 1.6), c.air('#bdb5a6', ZZ, 0.9));
+    let rv = '', gl = '', on = '';
+    for (let j = 0; j < 3; j++) for (let x = 1.6; x < ww - 2; x += 3.2) {
+      if (Math.abs(x - ww / 2) < 13) continue;
+      const b = 2.6 + j * 4.6;
+      rv += F.q(x - 0.15, b - 0.15, x + 1.55, b + 2.75);
+      (r() < (c.T.win ?? 0) ? (on += F.q(x, b, x + 1.4, b + 2.6)) : (gl += F.q(x, b, x + 1.4, b + 2.6)));
+    }
+    t += P(rv, c.air(darken(stone, 0.35), ZZ, 0.9)) + P(gl, c.air(c.T.night ? '#1a2240' : mix(c.T.sky[2] ?? '#9ab', '#2a3550', 0.5), ZZ, 0.85)) + P(on, c.air('#ffd690', ZZ, 0.5));
+    t += P(F.q(0, hh - 1.2, ww, hh - 0.9), c.air(darken(stone, 0.3), ZZ, 0.9)) + P(F.q(0, hh - 0.9, ww, hh), c.air(lighten(stone, 0.1), ZZ, 0.9));
+    return t + P(F.q(0, 0, ww, hh), `url(#${c.def('schmutz', (id) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a3028" stop-opacity="0"/><stop offset=".7" stop-color="#3a3028" stop-opacity=".04"/><stop offset="1" stop-color="#2a2420" stop-opacity=".2"/></linearGradient>`)})`);
+  } });
+  // Kuppel auf Tambour hinter dem Portikus
+  const Zd = Z + 9, dr = 8.5, yb = h + 0.5;
+  const d0 = c.p(X - dr, yb + 6, Zd), d1 = c.p(X + dr, yb, Zd);
+  s += R(d0[0], d0[1], d1[0] - d0[0], d1[1] - d0[1], c.lgu([[0, darken(stone, 0.25)], [0.45, lighten(stone, 0.05)], [1, darken(stone, 0.3)]], d0[0], 0, d1[0], 0));
+  let cl = '';
+  for (let i = 0; i < 10; i++) { const xx = d0[0] + ((d1[0] - d0[0]) * (i + 0.5)) / 10; cl += `M${n(xx)} ${n(d0[1] + 2)}V${n(d1[1] - 1)}`; }
+  s += Ln(cl, c.air(darken(stone, 0.4), Zd, 0.9), Math.max(0.6, c.sx(0.35, Zd)), O(0.6));
+  const dc = c.p(X, yb + 6, Zd), rx = c.sx(dr * 1.02, Zd), ry = c.sx(dr * 0.95, Zd), copper = c.air('#6a9a8a', Zd, 0.85);
+  s += P(`M${n(dc[0] - rx)} ${n(dc[1])}A${n(rx)} ${n(ry)} 0 0 1 ${n(dc[0] + rx)} ${n(dc[1])}z`, c.lgu([[0, lighten(copper, 0.15)], [0.5, copper], [1, darken(copper, 0.35)]], dc[0] - rx * c.side, 0, dc[0] + rx * c.side, 0));
+  let rib = '';
+  for (let i = 1; i < 6; i++) { const t = (i / 6) * 2 - 1, xx = dc[0] + t * rx; rib += `M${n(xx)} ${n(dc[1])}Q${n(dc[0] + t * rx * 0.6)} ${n(dc[1] - ry * 0.95)} ${n(dc[0])} ${n(dc[1] - ry)}`; }
+  s += Ln(rib, darken(copper, 0.25), Math.max(0.5, c.sx(0.15, Zd)), O(0.7));
+  const lt = c.p(X - 1.2, yb + 6 + dr * 0.95 + 2.6, Zd), lb = c.p(X + 1.2, yb + 6 + dr * 0.9, Zd);
+  s += R(lt[0], lt[1], lb[0] - lt[0], lb[1] - lt[1], c.air(stone, Zd, 0.9)) + P(`M${n(lt[0] - 2)} ${n(lt[1])}L${n((lt[0] + lb[0]) / 2)} ${n(lt[1] - c.sx(1.4, Zd))}L${n(lb[0] + 2)} ${n(lt[1])}z`, copper);
+  // Mittelrisalit mit Portikus
+  const px0 = X - 12, px1 = X + 12, pz = Z - 3.6;
+  s += solid(c, px0 - 1, px1 + 1, 0, h + 1.5, Z - 0.6, Z, stone, { snow: true });
+  s += rq(c, px0, 1.6, px1, 12.8, Z - 0.62, c.air('#3a3630', Z, 0.8));
+  for (let i = -1; i <= 1; i++) s += door(c, X + i * 5, 1.6, Z - 0.63, 2.2, { h: 4.4, frame: '#2a2622', lit: true, name: 'Portal' });
+  s += steps(c, px0 - 2, px1 + 2, pz, 0, 1.6, 6, '#cfc7b8');
+  s += solid(c, px0, px1, 1.6, 1.8, pz, Z - 0.6, '#cfc7b8', { snow: true });
+  for (let i = 0; i < 8; i++) s += column(c, px0 + 0.9 + (i * (px1 - px0 - 1.8)) / 7, pz + 0.5, 1.8, 12.8, 1.15, '#e8e1d4');
+  s += solid(c, px0 - 0.4, px1 + 0.4, 12.8, 14.6, pz, Z - 0.6, stone);
+  const g0 = c.p(px0 - 0.4, 14.6, pz), g1 = c.p(X, 18.8, pz), g2 = c.p(px1 + 0.4, 14.6, pz);
+  s += P(`M${n(g0[0])} ${n(g0[1])}L${n(g1[0])} ${n(g1[1])}L${n(g2[0])} ${n(g2[1])}z`, c.air(lighten(stone, 0.04), pz, 0.9)) + Ln(`M${n(g0[0])} ${n(g0[1])}L${n(g1[0])} ${n(g1[1])}L${n(g2[0])} ${n(g2[1])}`, c.air(darken(stone, 0.3), pz, 0.9), Math.max(0.8, c.sx(0.22, pz)));
+  s += textAt(c, X, 13.25, pz - 0.02, 0.9, 'DEM VOLKE WIBORIENS', c.air('#5a5246', pz, 0.8), { weight: 700, ls: 3 });
+  return s;
+}
+
+function parliamentItems(c, p, pl, r) {
+  const items = [], X = pl.X, Z0 = pl.Z;
+  items.push({ z: Z0, f: () => {
+    // Kaihöhe der Kulisse (am Fluss liegt der Platz höher): Bau in Bodenhöhe verschoben zeichnen
+    const Yb = c.ground(X, Z0), p0 = c.p, f0 = c.foot;
+    c.foot('Parlament', X, Yb, Z0);
+    c.p = (x, y, z) => p0(x, y + Yb, z); c.foot = (nm, x, y, z) => f0(nm, x, y + Yb, z);
+    try { return parliamentHall(c, X, Z0, r.fork('bau')); } finally { c.p = p0; c.foot = f0; }
+  } });
+  // Fahnenmasten seitlich vor den Flügeln
+  const cols = ['#1f4f9a', '#e8c23a', '#1f4f9a', '#c0262d', '#1f4f9a', '#e8c23a'];
+  for (let i = 0; i < 6; i++) { const Xf = X + (i < 3 ? -24 + i * 3 : 18 + (i - 3) * 3), Zf = Z0 - 3; items.push({ z: Zf, f: () => mastFlag(c, Xf, c.ground(Xf, Zf), Zf, 11, cols[i]) }); }
+  // Dienstwagen vor der Treppe, Fahrer wartet
+  const dr = r.fork('dienst');
+  for (let i = 0; i < 2; i++) { const Xc = X + (i ? 7 : -7), Zc = Z0 - 7.5; items.push({ z: Zc, f: () => car(c, Xc, Zc, i ? -1 : 1, '#1e2228', dr.fork(`c${i}`)) }); }
+  items.push({ z: Z0 - 8.3, f: () => standing(c, X + 4.5, Z0 - 8.3, dr.fork('fahrer'), { coat: '#1e2228', pants: '#1e2228', dir: 1 }) });
+  // Polizeiabsperrung mit Durchlass, Polizeiwagen, zwei Beamte
+  const Zb = Z0 - 11;
+  items.push({ z: Zb, f: () => barriers(c, X - 26, X - 3, Zb) + barriers(c, X + 3, X + 26, Zb) });
+  const pr = r.fork('polizei'), side = pr.sign();
+  items.push({ z: Zb - 2.8, f: () => van(c, X + side * 20, Zb - 2.8, -side, '#e8ecef', pr, 'POLIZEI') });
+  for (let i = 0; i < 2; i++) items.push({ z: Zb - 0.8, f: () => standing(c, X + (i ? 2.4 : -2.4), Zb - 0.8, pr.fork(`b${i}`), { coat: '#2a3a5a', pants: '#1e2430', cap: '#2a3a5a', vest: i ? '#d8e840' : null }) });
+  // Journalisten mit Kameras und Mikrofonen, Fernsehteam, Besuchergruppen
+  tvTeam(c, items, X - side * 7, Zb - 4.5, side, r.fork('tv'));
+  group(c, items, X + side * 6, Zb - 3.0, 4, r.fork('presse'), { back: true, each: (j, rr) => ({ hands: j % 2 ? [[-6, 96], [7, 98]] : [[-10, 52], [9, 94]] }) });
+  const vr = r.fork('besucher');
+  for (let i = 0; i < 4; i++) group(c, items, X + (i - 1.5) * 9 + vr.range(-2, 2), Zb - vr.range(6, 12), vr.int(2, 4), vr.fork(`v${i}`));
+  // Baumreihen und Laternen an den Seiten des Vorplatzes (Uferpromenade)
+  const tr = r.fork('baeume');
+  for (const sd of [-1, 1]) for (let i = 0; i < 3; i++) { const Zt = Zb - 2 - i * 6, Xt = X + sd * (30 - i * 1.5); items.push({ z: Zt, f: ((Xt, Zt, rr) => () => realTree(c, Xt, Zt, rr, rr.range(9, 12)))(Xt, Zt, tr.fork(`t${sd}${i}`)) }); }
+  for (const sd of [-1, 1]) items.push({ z: Zb - 9, f: () => lamp(c, X + sd * 26, Zb - 9, -sd) });
+  passers(c, items, zNear(c, 0, 4) * 1.1, Zb - 6, r.fork('passanten'), 4);
+  return { items, people: 2, keep: (Xp, Zp) => Zp < Zb - 13 };
+}
+
 export const SZENEN_M = {
+  'politik:parlament': { dims: { w: 66, h: 34, d: 22 }, frac: 1.65, fit: false, center: true, tf: { wide: 0.5, close: 0.55, low: 0.36, high: 0.62 }, eye: { wide: 3, close: 3, low: 1.8, high: 12 }, pre: (c, p, pl) => { pl.noPlaza = true; pl.noFlags = true; pl.noTrees = true; }, build: parliamentItems },
   'verkehr:bushaltestelle': STREET('strasse'),
   'politik:wahlurne': STREET('wahl', 24),
   'generic:zeitungsstapel': STREET('kiosk'),
@@ -1272,6 +1531,8 @@ export const SZENEN_M = {
   'konsum:tueten': STREET('laden'),
   'konsum:kaufhaus': STREET('kaufhaus', 34),
   'konsum:cafe': STREET('cafe'),
+  'boerse:stier': { ...STREET('boerse', 40), build: (c, p, pl, r, sc) => boerseItems(c, p, pl, r, sc, 'stier') },
+  'boerse:baer': { ...STREET('boerse', 40), build: (c, p, pl, r, sc) => boerseItems(c, p, pl, r, sc, 'baer') },
   'wetter:windhose': { dims: { w: 9, h: 3, d: 6 }, frac: 0.55, fit: false, tf: { wide: 0.5, close: 0.55, low: 0.36, high: 0.6 }, eye: { wide: 1.7, close: 1.7, low: 1.3, high: 6 }, build: tornadoItems },
   'gesundheit:klinik': { fam: 'stadt', dims: { w: 50, h: 33, d: 14 }, frac: 1.2, fitK: 1.0, center: true, tf: { wide: 0.42, close: 0.46, low: 0.3, high: 0.55 }, eye: { high: 14 }, pre: hospitalGround, build: (c, p, pl, r, sc) => hospitalItems(c, p, pl, r, sc, 'klinik') },
   'gesundheit:rettungswagen': { fam: 'stadt', dims: { w: 50, h: 33, d: 14 }, frac: 1.25, fitK: 1.0, center: true, tf: { wide: 0.42, close: 0.44, low: 0.3, high: 0.55 }, eye: { high: 14 }, pre: hospitalGround, build: (c, p, pl, r, sc) => hospitalItems(c, p, pl, r, sc, 'rtw') },

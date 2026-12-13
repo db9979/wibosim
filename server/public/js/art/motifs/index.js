@@ -31,7 +31,7 @@ const ONLY = {
   'firmen:glasturm': CITY, 'firmen:bankturm': DOWNTOWN, 'firmen:medienhaus': CITY, 'firmen:handelshaus': CITY, 'firmen:fusion': CITY,
   'firmen:werk': OUTSKIRTS, 'firmen:insolvenz': OUTSKIRTS, 'firmen:rueckruf': ['industrie', 'vorstadt', 'fluss'], 'firmen:logistiksitz': ['industrie', 'vorstadt', 'hafen', 'felder'],
   'konsum:schaufenster': CITY, 'konsum:ladenzeile': CITY, 'konsum:kaufhaus': CITY, 'konsum:cafe': [...CITY, 'bucht'],
-  'politik:jobboerse': CITY, 'politik:platz': DOWNTOWN, 'politik:parlament': [...DOWNTOWN, 'fluss', 'bucht'], 'politik:ministerium': DOWNTOWN,
+  'politik:jobboerse': CITY, 'politik:platz': DOWNTOWN, 'politik:parlament': ['bankenviertel', 'skyline', 'altstadt', 'fluss', 'bucht', 'vorstadt'], 'politik:ministerium': DOWNTOWN,
   'proteste:parlamentsdemo': [...DOWNTOWN, 'fluss', 'bucht'], 'proteste:zug': [...CITY, 'industrie', 'bucht'], 'proteste:demo': [...CITY, 'industrie', 'werft', 'bucht'], 'proteste:megafon': [...CITY, 'industrie', 'werft', 'hafen'],
   'proteste:streik': ['industrie', 'werft', 'hafen', 'vorstadt', 'kanal', 'felder'], 'verkehr:tankstelle': ['vorstadt', 'industrie', 'felder', 'huegel', 'fluss'],
   'handel:container': ['hafen', 'werft', 'industrie', 'kanal', 'bucht'], 'handel:kran': ['hafen', 'werft', 'kanal', 'bucht', 'kueste'], 'handel:hafen': ['hafen', 'werft', 'bucht', 'kueste', 'promenade'],

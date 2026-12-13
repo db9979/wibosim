@@ -15,6 +15,7 @@ import * as land from './land.js';
 import * as innen from './innen.js';
 import { V3M } from './motive.js';
 import { protest } from './figur.js';
+import { tickerItems } from './szenen.js';
 
 const FAMILIES = [stadt, wasser, land];
 const FAM = { stadt, wasser, land };
@@ -146,6 +147,8 @@ export function renderV3(p, o = {}) {
   const sc = fam.build(c, p, r.fork('kulisse'), pl);
   const k = pl.k, sr = r.fork('zeichen');
   let lm, items = sc.items, mres = null;
+  // draußen keine schwebenden Kurssymbole im alten Motiv (die Infostele zeigt die Richtung), innen bleibt alles
+  const pL = sc.room || !p.cue?.arrow ? p : { ...p, cue: { ...p.cue, arrow: null } };
   if (vm) {
     // 3D-Hauptmotiv (motive.js): eigene Zeichenaufträge in der Tiefe, Logo auf der Fassade, Transparent bei Protesten
     mres = vm.build(c, p, pl, mr.fork('bau'), sc) ?? {};
@@ -157,11 +160,11 @@ export function renderV3(p, o = {}) {
       const sd = pl.x < W / 2 ? 1 : -1, Zg = Math.max(fd.zNearOk ?? 6, pl.Z * 0.62), Xg = pl.X + sd * (pl.hw * 0.7 + 3) * (Zg / pl.Z);
       for (const it of protest(c, Xg, Zg, 6, 2.4, sr.fork('gruppe'), { banner: '#c0392b', slogan: p.cue.slogan, signs: 0.3 })) items.push(it);
     }
-    lm = legacyMotif(p, { hz: c.hz / k, lx: c.side, wind: c.wind, sunX: c.sunScreen[0] / k, sunY: c.sunScreen[1] / k, x: pl.x / k, y: pl.footY / k, s: pl.size / k, idp: `${idp}m`, sign, slogan: null, motif: false });
+    lm = legacyMotif(pL, { hz: c.hz / k, lx: c.side, wind: c.wind, sunX: c.sunScreen[0] / k, sunY: c.sunScreen[1] / k, x: pl.x / k, y: pl.footY / k, s: pl.size / k, idp: `${idp}m`, sign, slogan: null, motif: false });
   } else {
     // Hauptmotiv im alten Stil (eigener Zufallszweig), Bildzeichen: Firmenschild neben dem Motiv auf dem Boden
     const sign = p.cue?.ticker && p.cue?.logo ? groundSign(c, p, pl, fd, k) : null;
-    lm = legacyMotif(p, { hz: c.hz / k, lx: c.side, wind: c.wind, sunX: c.sunScreen[0] / k, sunY: c.sunScreen[1] / k, x: pl.x / k, y: pl.footY / k, s: pl.size / k, idp: `${idp}m`, sign,
+    lm = legacyMotif(pL, { hz: c.hz / k, lx: c.side, wind: c.wind, sunX: c.sunScreen[0] / k, sunY: c.sunScreen[1] / k, x: pl.x / k, y: pl.footY / k, s: pl.size / k, idp: `${idp}m`, sign,
       slogan: p.cue?.slogan ? { x1: (pl.x - pl.size * 0.9) / k, x2: (pl.x + pl.size * 0.9) / k, y: (pl.footY - pl.size * 0.38) / k } : null });
     items.push({ z: pl.Z, f: motifItem(c, p, pl, lm, T.wet && !sc.noMirror) });
   }
@@ -182,6 +185,8 @@ export function renderV3(p, o = {}) {
     items.push({ z: Z, f: ((X, Z, rr) => () => human(c, X, Z, rr))(X, Z, hr.fork(`m${i}`)) });
     i++;
   }
+  // Kursrichtung draußen als Infostele im Bild statt als schwebende Karte (Innenräume behalten die Karte)
+  if (p.cue?.arrow && !sc.room) for (const it of tickerItems(c, p, pl, r.fork('kurstafel'))) items.push(it);
   // Nebel mit Tiefenstaffelung: Nebelschleier als senkrechte Ebenen in mehreren Tiefen; alles dahinter liegt hinter
   // einer Lage mehr Nebel (zusätzlich zur stetigen Luftperspektive), am Boden dichter als oben
   if (T.wx === 'fog' && !sc.room) {
@@ -198,7 +203,7 @@ export function renderV3(p, o = {}) {
   const fogS = sc.room ? '' : fogLayer(c);
   const wx = sc.room ? '' : T.wx === 'rain' || T.wx === 'storm' ? rainLayer(c) : T.wx === 'snow' ? snowLayer(c) : '';
   const out = skyLayer(c) + cloudLayer(c) + (mres?.sky ?? '') + (sc.room ? '' : boltLayer(c)) + (sc.far ?? '') + (sc.ground ?? '') + (mres?.ground ?? '') + (sc.water ? sc.water() : '') + fogS + shadows + body + (sc.front ?? '') + (mres?.front ?? '') + wx + postLayer(c)
-    + (lm.badge ? `<g transform="scale(${k})">${lm.badge}</g>` : '');
+    + (lm.badge && sc.room ? `<g transform="scale(${k})">${lm.badge}</g>` : '');
   const label = o.label === false ? false : (o.label ?? sceneLabel(p));
   const svg = kitSvg(c, out, label);
   if (o.fx) {
