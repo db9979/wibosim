@@ -17,7 +17,7 @@ export function plazaGround(c, r, zEnd, paveC, Y = 0) {
   if (T.snow) return '';
   let lt = '', dk = '';
   // Platten in wechselnden Tönen (2,5-m-Raster wie die Fugen)
-  for (let z = 2.5; z < Math.min(zEnd, 36); z += 2.5) for (let x = -2.5 * Math.ceil((c.W * 0.55 * z) / c.f / 2.5); x < (c.W * 0.55 * z) / c.f; x += 2.5) {
+  for (let z = 2.5; z < Math.min(zEnd, c.lite ? 22 : 36); z += 2.5) for (let x = -2.5 * Math.ceil((c.W * 0.55 * z) / c.f / 2.5); x < (c.W * 0.55 * z) / c.f; x += 2.5) {
     const v = r();
     if (v < 0.07) lt += fq(c, x, x + 2.5, z, z + 2.5, Y); else if (v > 0.93) dk += fq(c, x, x + 2.5, z, z + 2.5, Y);
   }
@@ -139,7 +139,7 @@ export function alley(c, r, zNear, zFar, frei, tree) {
   const out = [];
   const sx = r.range(0.62, 0.8);   // seitlicher Abstand als Anteil der halben Bildbreite bei zNear
   const X0 = (sx * (c.W / 2) * zNear) / c.f * 1.6;
-  for (let Z = zNear * 1.15, i = 0; Z < zFar && i < 3; Z += r.range(8, 11), i++) {
+  for (let Z = zNear * 1.15, i = 0; Z < zFar && i < (c.lite ? 2 : 3); Z += r.range(8, 11), i++) {
     for (const sd of [-1, 1]) {
       const X = sd * Math.max(X0, 9);
       if (!frei(X, Z)) continue;
