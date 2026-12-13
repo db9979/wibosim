@@ -10,9 +10,10 @@ import { standing, seatedBack, figure, outfit } from './figur.js';
 import { handel, handelPre } from './handel.js';
 import { presse, pressePre, plenar, plenarPre } from './saal.js';
 import { labor, laborPre } from './labor.js';
+import { tresor, tresorPre } from './tresor.js';
 import { trend, arrowDisc, portraitAt, product, dirCol, FONT } from '../cue.js';
 import { candles, chartGrid } from '../parts/stage.js';
-import { panel, cup, papers, plant, lightPool, leds } from './raum.js';
+import { panel, papers, plant, lightPool, leds } from './raum.js';
 
 const dirOf = (p) => p.cue?.arrow ?? (p.mood > 0.15 ? 'up' : p.mood < -0.15 ? 'down' : null);
 /** kleiner Zeichenkontext für die 2D-Bildschirminhalte (Kurven, Kerzen, Porträt, Produkt) */
@@ -444,69 +445,6 @@ export function flask(c, X, Y, Z, col, k = 1) {
   return P(`M${n(b[0] - w * 0.15)} ${n(b[1] - h)}h${n(w * 0.3)}v${n(h * 0.35)}l${n(w * 0.35)} ${n(h * 0.65)}h${n(-w)}l${n(w * 0.35)} ${n(-h * 0.65)}z`, '#dfeaf2', O(0.6)) + P(`M${n(b[0] - w * 0.38)} ${n(b[1] - h * 0.3)}h${n(w * 0.76)}l${n(w * 0.12)} ${n(h * 0.3)}h${n(-w)}z`, col, O(0.85));
 }
 
-/** Tresorraum: runde Tresortür in der Rückwand, Schließfächer an den Wänden, Goldbarren auf einem Wagen */
-function vault(c, p, pl, r) {
-  const R3 = c.room3, Zw = R3.Zw, X0 = pl.X, items = [];
-  const wl = pl.wall, steel = '#8d98a5';
-  items.push({ z: Zw - 0.01, f: () => {
-    // Schließfächer links und rechts der Tür
-    let s = '';
-    for (const [a, b] of [[-R3.half + 0.2, wl.x0 - 0.4], [wl.x1 + 0.4, R3.half - 0.2]]) {
-      if (b - a < 0.6) continue;
-      s += rq(c, a, 0.1, b, 2.6, Zw - 0.02, lit(c, '#a8b0b8', [0, 0, -1], Zw));
-      let d = '';
-      for (let x = a + 0.05; x < b - 0.3; x += 0.42) for (let y = 0.2; y < 2.5; y += 0.32) d += rqd(c, x, y, x + 0.38, y + 0.28, Zw - 0.03);
-      s += P(d, lit(c, '#c8d0d8', [0, 0, -1], Zw)) + Ln(d, '#6a7480', 0.4, O(0.5));
-    }
-    // Tür: dicke Stahlscheibe mit Riegeln und Handrad
-    const cx = (wl.x0 + wl.x1) / 2, cy = (wl.y0 + wl.y1) / 2, rad = (wl.y1 - wl.y0) / 2;
-    const [x, y] = c.p(cx, cy, Zw - 0.05), rr = c.sx(rad, Zw);
-    s += C(x, y, rr * 1.12, darken(steel, 0.4)) + C(x, y, rr, c.rgu([[0, lighten(steel, 0.25)], [0.7, steel], [1, darken(steel, 0.3)]], x - c.side * rr * 0.3, y - rr * 0.3, rr * 1.4));
-    let bolts = '';
-    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; bolts += `M${n(x + Math.cos(a) * rr * 0.82)} ${n(y + Math.sin(a) * rr * 0.82)}a${n(rr * 0.05)} ${n(rr * 0.05)} 0 1 0 0.1 0z`; }
-    s += Ln(bolts, darken(steel, 0.45), Math.max(1, rr * 0.08), ' stroke-linecap="round"') + C(x, y, rr * 0.36, 'none', ` stroke="${darken(steel, 0.45)}" stroke-width="${n(Math.max(1, rr * 0.05))}"`);
-    let spokes = '';
-    for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI + 0.3; spokes += `M${n(x - Math.cos(a) * rr * 0.36)} ${n(y - Math.sin(a) * rr * 0.36)}L${n(x + Math.cos(a) * rr * 0.36)} ${n(y + Math.sin(a) * rr * 0.36)}`; }
-    s += Ln(spokes, darken(steel, 0.45), Math.max(1, rr * 0.05)) + C(x, y, rr * 0.08, darken(steel, 0.5));
-    return s;
-  } });
-  // Überwachungskamera mit Leuchte an der Decke, Lichtschein auf die Tür
-  items.push({ z: Zw - 0.3, f: () => {
-    const X = (wl.x1 + R3.half) / 2, Y = R3.Yc - 0.3, [x, y] = c.p(X, Y, Zw - 0.3), w = c.sx(0.3, Zw);
-    let t = Ln(`M${n(x)} ${n(c.p(X, R3.Yc, Zw - 0.3)[1])}V${n(y)}`, '#3a3e46', Math.max(0.6, c.sx(0.03, Zw))) + `<path d="M${n(x - w * 0.2)} ${n(y)}l${n(-w)} ${n(w * 0.25)}v${n(w * 0.3)}l${n(w)} ${n(-w * 0.1)}z" fill="#d8dce0"/>`;
-    t += leds(c, x - w * 0.9, y + w * 0.38, 1, 0, Math.max(0.8, c.sx(0.02, Zw)), ['#ff3b30']);
-    const [cx, cy] = c.p((wl.x0 + wl.x1) / 2, (wl.y0 + wl.y1) / 2, Zw - 0.06);
-    t += C(cx, cy, c.sx((wl.y1 - wl.y0) * 0.9, Zw), c.rg([[0, '#fff2d0', 0.25], [1, '#fff2d0', 0]]));
-    return t;
-  } });
-  // Absperrung mit Pfosten und roter Kordel vor der Tür
-  const sz = pl.Z - 1.2;
-  if (sz > 2.4) items.push({ z: sz, f: () => {
-    let t = '', prev = null;
-    for (let i = -2; i <= 2; i++) {
-      const X = X0 + i * 0.9;
-      c.foot('Pfosten', X, 0, sz);
-      const g = c.p(X, 0, sz), tp = c.p(X, 0.95, sz), w = c.sx(0.05, sz);
-      t += E(g[0], g[1], w * 2.2, w * 0.5, '#c9a227') + R(tp[0] - w / 2, tp[1], w, g[1] - tp[1], '#d9b64a') + C(tp[0], tp[1], w * 0.9, '#e8c860');
-      if (prev) t += Ln(`M${n(prev[0])} ${n(prev[1] + w)}Q${n((prev[0] + tp[0]) / 2)} ${n(tp[1] + c.sx(0.2, sz))} ${n(tp[0])} ${n(tp[1] + w)}`, '#a8202a', Math.max(1, c.sx(0.035, sz)));
-      prev = tp;
-    }
-    return t;
-  } });
-  // Goldbarren auf einem Rollwagen
-  const gz = pl.Z, gx = X0 + r.sign() * 1.6;
-  items.push({ z: gz, f: () => {
-    c.foot('Rollwagen', gx, 0, gz);
-    shadowBox(c, gx - 0.6, gx + 0.6, gz, gz + 0.7, 0.8, 0, 0.3);
-    let s = solid(c, gx - 0.6, gx + 0.6, 0.7, 0.75, gz, gz + 0.7, '#5a606a', { snow: false });
-    for (const dx of [-0.55, 0.55]) s += rq(c, gx + dx - 0.02, 0.06, gx + dx + 0.02, 0.7, gz, '#3a3e46');
-    const gold = '#d9a93a';
-    for (let j = 0; j < 3; j++) for (let i = 0; i < 4 - j; i++) { const x0 = gx - 0.5 + j * 0.13 + i * 0.26; s += solid(c, x0, x0 + 0.22, 0.75 + j * 0.08, 0.83 + j * 0.08, gz + 0.1, gz + 0.35, gold, { top: lighten(gold, 0.25), snow: false }); }
-    return s;
-  } });
-  return { items };
-}
-
 const ROOM = (w, h, wall, build, style = 'halle', extra = {}) => ({ dims: { w, h, d: 4 }, room: true, center: true, fit: false, frac: 1.68, zMin: 3.5, eye: { wide: 1.75, close: 1.65, low: 1.4, high: 2.7 }, pre: (c, p, pl, r) => { wall(c, p, pl, r); pl.style = style; }, build: (c, p, pl, r) => ({ ...build(c, p, pl, r), people: 0 }), ...extra });
 /** Verzeichnis der Innenraum-Motive (Breite der Szene, Leinwandlage relativ zur Mitte) */
 export const ROOM_M = {
@@ -526,5 +464,5 @@ export const ROOM_M = {
   'gesundheit:mikroskop': ROOM(7, 4, laborPre, labor('molekuel'), 'labor'),
   'gesundheit:kapseln': ROOM(7, 4, laborPre, labor('molekuel'), 'labor'),
   'technik:quanten': ROOM(7, 4, laborPre, labor('chip', { feature: 'quanten' }), 'labor'),
-  'boerse:tresor': ROOM(7, 4, wallPre(2.8, 0.3, 3.1, 0), vault, 'tresor'),
+  'boerse:tresor': ROOM(7, 4, tresorPre, tresor, 'tresor'),
 };
