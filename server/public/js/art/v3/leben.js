@@ -2,7 +2,8 @@
 // Wetter kommen. Aus den Merkpunkten der Szene (raum.js hook) entstehen kleine Bewegungen über dem stehenden Bild:
 // Das LED-Laufband läuft, Bildschirme flackern und bauen ihre Kurve neu auf, Uhren haben einen Sekundenzeiger,
 // LEDs und Aufnahmeleuchten blinken, Alarmleuchten pulsieren, die Konfliktmarke auf der Weltkarte sendet Ringe,
-// aus Kaffeebechern steigt Dampf, vor den Fenstern ziehen Wolken, fällt Regen oder fliegen Vögel vorbei.
+// aus Kaffeebechern steigt Dampf, vor den Fenstern ziehen Wolken, fällt Regen oder fliegen Vögel vorbei. Im Handelssaal
+// nicken Köpfe, eine Person geht durch den Gang, Monitore wechseln den Inhalt.
 // Animiert werden nur transform und opacity (Klassen wfx-* in style.css). Stufe 1 (Listenbild) zeigt nur wenig
 // (Laufband, eine Leuchte), Stufe 2 (Lesemodus, großes Bild) alles. Bei „Animationen reduzieren“ entsteht die Ebene
 // gar nicht (fx/wxanim.js), bei verstecktem Tab steht sie still.
@@ -20,6 +21,7 @@ export function lifeParts(m, h) {
   const of = (t) => hooks.filter((x) => x.t === t);
   const out = [];
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const vb = (b) => `${b.x.toFixed(1)} ${b.y.toFixed(1)} ${b.w.toFixed(1)} ${b.h.toFixed(1)}`;
   // ------------------------------------------------ LED-Laufband: Kurse laufen von rechts nach links
   for (const t of of('tick').slice(0, 1)) {
     const fs = t.h * 0.62;
@@ -69,6 +71,21 @@ export function lifeParts(m, h) {
   for (const k of of('clock').slice(0, 5)) {
     const w = Math.max(0.6, k.r * 0.07);
     out.push(`<i class="wfx-ck" style="${box(k.x - w / 2, k.y - k.r, w, k.r)};animation-delay:${-((k.a ?? 0) / 6).toFixed(1)}s"></i>`);
+  }
+  // ------------------------------------------------ Menschen: Köpfe wippen (leichtes Nicken beim Tippen), eine Person
+  // geht durch den Gang (in die Tiefe bzw. auf die Kamera zu: Größe um den Fluchtpunkt), Monitore wechseln den Inhalt.
+  // Die Teile sind Kopien des stehenden Bildes an derselben Stelle; bewegt wird nur wenig (Überdeckung bleibt stimmig).
+  for (const b of of('bob').filter((x) => x.svg).slice(0, 4)) {
+    const du = r.range(2.2, 3.8);
+    out.push(`<i class="wfx-hb" style="${box(b.x, b.y, b.w, b.h)};animation-duration:${du.toFixed(1)}s;${del(du)}"><svg viewBox="${vb(b)}">${b.svg}</svg></i>`);
+  }
+  for (const w of of('walk').filter((x) => x.svg).slice(0, 1)) {
+    const du = r.range(13, 18);
+    out.push(`<i class="wfx-wk${w.toward ? ' rev' : ''}" style="left:0;top:0;width:100%;height:100%;transform-origin:${((w.vx / W) * 100).toFixed(2)}% ${((w.vy / H) * 100).toFixed(2)}%;--k:${(w.k ?? 0.5).toFixed(3)};animation-duration:${du.toFixed(1)}s;${del(du)}"><i class="wfx-wb" style="${box(w.x, w.y, w.w, w.h)}"><svg viewBox="${vb(w)}">${w.svg}</svg></i></i>`);
+  }
+  for (const s of of('swap').filter((x) => x.svg).slice(0, 4)) {
+    const du = r.range(7, 12);
+    out.push(`<i class="wfx-sp" style="${box(s.x, s.y, s.w, s.h)};animation-duration:${du.toFixed(1)}s;${del(du)}"><svg viewBox="${vb(s)}" preserveAspectRatio="none">${s.svg}</svg></i>`);
   }
   // ------------------------------------------------ Dampf aus Bechern
   for (const s of of('steam').slice(0, 4)) {

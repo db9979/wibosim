@@ -6,10 +6,11 @@
 // (c.ground), damit auch die Bodenprüfung weiß, worauf die Rednerin steht.
 import { mix, lighten, darken, n, dq, P, R, C, E, Ln, O, clamp, glow, contact } from './core.js';
 import { solid, shadowBox, rq, rqd, textAt, lit, logoFront, mark } from './bau3.js';
-import { standing, seatedBack, figure, outfit, deskWorker } from './figur.js';
+import { standing, seatedBack, figure, outfit } from './figur.js';
+import { handel, handelPre } from './handel.js';
 import { trend, arrowDisc, portraitAt, product, dirCol, FONT } from '../cue.js';
 import { candles, chartGrid } from '../parts/stage.js';
-import { moodOf, worldy, content, panel, tickerBand, clocks, cup, papers, keyboard, deskLamp, plant, lightPool, leds, beacon } from './raum.js';
+import { moodOf, panel, clocks, cup, papers, plant, lightPool, leds, beacon } from './raum.js';
 
 const dirOf = (p) => p.cue?.arrow ?? (p.mood > 0.15 ? 'up' : p.mood < -0.15 ? 'down' : null);
 /** kleiner Zeichenkontext für die 2D-Bildschirminhalte (Kurven, Kerzen, Porträt, Produkt) */
@@ -432,125 +433,6 @@ function council(kind, o = {}) {
 }
 
 /** Bildschirm auf dem Tisch (Fuß auf der Platte Yt) mit Inhalt nach Art (Kurve, Tabelle, Wärmekarte, Kerzen) */
-function monitorK(c, p, X, Yt, Z, q, kind, w = 0.55) {
-  const a = c.p(X - w / 2, Yt + 0.5, Z), b = c.p(X + w / 2, Yt + 0.15, Z), st = c.p(X, Yt, Z);
-  const mw = b[0] - a[0], mh = b[1] - a[1];
-  let s = R(st[0] - mw * 0.05, b[1], mw * 0.1, st[1] - b[1], '#2a2c30') + E(st[0], st[1], mw * 0.18, Math.max(0.5, mw * 0.03), '#2a2c30');
-  const x0 = X - w / 2 + 0.02, x1 = X + w / 2 - 0.02;
-  if (mw > 22) s += panel(c, x0, x1, Yt + 0.17, Yt + 0.48, Z, content(c, p, q, kind, false), { frame: 0.02, live: q.r() < 0.5 });
-  else {
-    const col = kind === 'heat' ? '#c8382f' : kind === 'table' ? '#3f6aa8' : q.r() < 0.5 ? '#3fd18a' : '#ff5a52';
-    s += R(a[0], a[1], mw, mh, '#15181e') + R(a[0] + mw * 0.06, a[1] + mh * 0.08, mw * 0.88, mh * 0.8, '#0f1d33');
-    if (mw > 6) s += Ln(`M${n(a[0] + mw * 0.12)} ${n(a[1] + mh * 0.6)}l${n(mw * 0.25)} ${n(-mh * 0.2)}l${n(mw * 0.2)} ${n(mh * 0.12)}l${n(mw * 0.3)} ${n(-mh * 0.25)}`, col, Math.max(0.5, mw * 0.04));
-  }
-  // Lichtschein des Bildschirms auf der Platte
-  s += E(st[0], st[1] + c.sx(0.05, Z), mw * 0.6, Math.max(1, mw * 0.1), '#7fb0ff', O(0.12));
-  return s;
-}
-/** Bürostuhl von hinten (leerer Platz) */
-function chairBack(c, X, Z, r) {
-  c.foot('Stuhl', X, 0, Z);
-  const s0 = c.p(X, 0.48, Z), b = c.p(X, 1.05, Z), g = c.p(X, 0, Z), w = c.sx(0.46, Z);
-  const col = r.pick(['#24272e', '#2e323a', '#3a2e2e']);
-  return Ln(`M${n(g[0])} ${n(g[1])}V${n(s0[1])}M${n(g[0] - w * 0.5)} ${n(g[1])}L${n(g[0] + w * 0.5)} ${n(g[1])}`, '#1a1c20', Math.max(0.8, c.sx(0.04, Z)))
-    + `<rect x="${n(b[0] - w / 2)}" y="${n(b[1])}" width="${n(w)}" height="${n(s0[1] - b[1])}" rx="${n(w * 0.18)}" fill="${col}"/>` + R(b[0] - w / 2, b[1], w, (s0[1] - b[1]) * 0.12, '#ffffff', O(0.06));
-}
-/** Hängeschild über einer Tischreihe (Abteilung), an zwei Seilen */
-function hangSign(c, X, Z, Yc, text, col) {
-  const w = Math.max(1.4, text.length * 0.17), y0 = Yc - 1.05, y1 = Yc - 0.7;
-  const a = c.p(X - w / 2, y1, Z), b = c.p(X + w / 2, y0, Z);
-  let s = Ln(`M${n(a[0] + 2)} ${n(c.p(0, Yc, Z)[1])}V${n(a[1])}M${n(b[0] - 2)} ${n(c.p(0, Yc, Z)[1])}V${n(a[1])}`, '#3a3d44', Math.max(0.5, c.sx(0.012, Z)));
-  s += R(a[0], a[1], b[0] - a[0], b[1] - a[1], col) + R(a[0], b[1] - (b[1] - a[1]) * 0.12, b[0] - a[0], (b[1] - a[1]) * 0.12, '#000', O(0.25));
-  s += textAt(c, X, y0 + 0.1, Z - 0.01, 0.2, text, '#ffffff', { weight: 800, ls: 1 });
-  return s;
-}
-
-/**
- * Handelssaal: Videowand aus Kacheln (Leitindex, Weltkarte bzw. Wärmekarte, Kurstabelle, Kerzen, Kurve, Eilmeldung –
- * passend zur Meldung), LED-Laufband darunter, Weltuhren darüber; Tischinseln mit Mittelgang, je Platz zwei bis drei
- * Bildschirme mit verschiedenen Inhalten, Tastaturen, Becher, Papiere, Lampen; Händlerinnen und Händler von hinten,
- * leere Stühle, Hängeschilder der Abteilungen
- */
-function trading(kind) {
-  return (c, p, pl, r) => {
-    const R3 = c.room3, Zw = R3.Zw, items = [];
-    const q = qctx(c, p, r.fork('inhalt'));
-    const wl = pl.wall, mood = moodOf(p), world = worldy(p);
-    // ------------------------------------------------ Videowand
-    items.push({ z: Zw - 0.01, f: () => {
-      const Zs = Zw - 0.03, W0 = wl.x0, W1 = wl.x1, Y0 = wl.y0, Y1 = wl.y1;
-      let s = rq(c, W0 - 0.12, Y0 - 0.12, W1 + 0.12, Y1 + 0.12, Zs + 0.01, '#101216');
-      if (kind === 'kerzen') {
-        s += panel(c, W0 + 0.04, W1 - 0.04, Y0 + 0.04, Y1 - 0.04, Zs, fillChart(c, p, q, 'kerzen'));
-      } else {
-        const g = 0.05, cols = 4, rows = 2, cw = (W1 - W0) / cols, rh = (Y1 - Y0) / rows;
-        const top = [['index', 2], [world ? 'map' : 'heat', 1], ['table', 1]];
-        const bot = [['candles', 1], [mood === 'alarm' || world ? 'breaking' : 'chart', 2], [world ? 'heat' : 'bars', 1]];
-        for (const [row, list] of [[1, top], [0, bot]]) {
-          let x = W0;
-          for (const [kd, span] of list) {
-            s += panel(c, x + g, x + cw * span - g, Y0 + rh * row + g, Y0 + rh * (row + 1) - g, Zs, content(c, p, q, kd));
-            x += cw * span;
-          }
-        }
-      }
-      // Lichtschein der Wand auf Boden und Decke
-      const a = c.p(W0, Y0, Zs), b = c.p(W1, Y0, Zs), f = c.p(0, 0, Zs - 2.5);
-      s += P(`M${n(a[0])} ${n(a[1])}L${n(b[0])} ${n(b[1])}L${n(b[0] + (b[0] - c.W / 2) * 0.6)} ${n(f[1])}L${n(a[0] + (a[0] - c.W / 2) * 0.6)} ${n(f[1])}z`, c.lgu([[0, '#7fb0ff', 0.12], [1, '#7fb0ff', 0]], 0, a[1], 0, f[1]));
-      // Laufband unter der Videowand über die ganze Rückwand
-      s += tickerBand(c, p, -R3.half + 0.2, R3.half - 0.2, Y0 - 0.48, Y0 - 0.2, Zw - 0.04, r);
-      // Weltuhren darüber, sonst Firmenschild der Börse
-      if (R3.Yc - Y1 > 0.75) s += clocks(c, (W0 + W1) / 2, Y1 + 0.5, Zw - 0.04, 5, Math.min(1.1, (W1 - W0) / 5), r.fork('uhren'), { label: R3.dark ? '#e8eef8' : '#2a2e36' });
-      return s;
-    } });
-    // ------------------------------------------------ Tischinseln: von hinten nach vorn, Mittelgang
-    const dr = r.fork('tische');
-    const zN = Math.max(2.1, (c.f * (c.camY - 0.75)) / (c.H * 0.97 - c.hz));
-    const signs = ['AKTIEN', 'ANLEIHEN', 'DEVISEN', 'ROHSTOFFE'];
-    const kinds = ['chart', 'table', 'heat', 'candles', 'chart', 'index'];
-    for (let z = pl.Z + 0.6, i = 0; z > zN && i < 4; z -= 1.8, i++) {
-      const half = Math.min(R3.half - 0.7, ((c.W * 0.6) * z) / c.f), aisle = 0.8;
-      const seats = [];
-      for (let x = -half + 0.55; x < half - 0.4; x += 1.1) if (Math.abs(x) > aisle) seats.push(x);
-      items.push({ z, f: ((z, half, rr) => () => {
-        let s = '';
-        for (const sd of [-1, 1]) {
-          const x0 = sd < 0 ? -half : aisle - 0.1, x1 = sd < 0 ? -aisle + 0.1 : half;
-          s += table(c, x0, x1, z, z + 0.8, '#d8d4cc', { panel: true, trim: c.pal.a1 });
-          // Trennblende hinten auf dem Tisch
-          s += rq(c, x0, 0.75, x1, 0.92, z + 0.78, '#9aa2ac');
-        }
-        for (const x of seats) {
-          const k3 = rr() < 0.4, ws = k3 ? 0.34 : 0.44;
-          const xs = k3 ? [x - 0.36, x, x + 0.36] : [x - 0.24, x + 0.24];
-          for (const [j, xx] of xs.entries()) s += monitorK(c, p, xx, 0.75, z + 0.5, q, kinds[(i * 3 + j + Math.round(x * 3)) % kinds.length], ws);
-          s += keyboard(c, x, 0.75, z + 0.2);
-          if (rr() < 0.45) s += cup(c, x + rr.pick([-0.38, 0.38]), 0.75, z + 0.18, rr, i < 2 && rr() < 0.5);
-          if (rr() < 0.5) s += papers(c, x + rr.pick([-0.3, 0.32]), 0.752, z + 0.3, rr);
-          if (rr() < 0.12) s += deskLamp(c, x - 0.45, 0.75, z + 0.55, 1);
-        }
-        return s;
-      })(z, half, dr.fork(`t${i}`)) });
-      items.push({ z: z - 0.55, f: ((z, half, rr) => () => {
-        let s = '';
-        // Plätze: meist besetzt (tippen, telefonieren, zurückgelehnt, Kopf zur Seite); je Reihe höchstens eine Person, die
-        // aufgestanden ist und auf die Kurswand zeigt; freie Plätze mit leerem Stuhl
-        let up = false;
-        for (const x of seats) {
-          const v = rr();
-          if (v < 0.1 && !up && Math.abs(x) < half - 1) { up = true; const sd = x > 0 ? -1 : 1; s += standing(c, x + 0.3 * sd, z - 0.7, rr.fork(`st${n(x)}`), { back: true, dir: sd, step: 0.5, hands: sd > 0 ? [[-10, 52], [16, 128]] : [[-16, 128], [10, 52]] }); }
-          else if (v < 0.8) s += deskWorker(c, x, z - 0.55, rr.fork(`p${n(x)}`));
-          else s += chairBack(c, x + rr.range(-0.1, 0.1), z - 0.6, rr);
-        }
-        return s;
-      })(z, half, dr.fork(`h${i}`)) });
-      // Hängeschilder über den hinteren Reihen
-      if (i < 2 && R3.Yc > 4.6) for (const sd of [-1, 1]) { const X = sd * half * 0.55, txt = signs[(i * 2 + (sd > 0 ? 1 : 0)) % 4], col = [c.pal.a1, '#2f5d8a', '#1f7a5a', '#8a3b3b'][(i * 2 + (sd > 0 ? 1 : 0)) % 4]; items.push({ z: z + 0.4, f: () => hangSign(c, X, z + 0.4, R3.Yc, txt, col) }); }
-    }
-    return { items };
-  };
-}
-
 /** Labor: weiße Arbeitsbänke mit Geräten, Bildschirm an der Wand (Chip, Molekül), Kittel */
 function lab(kind, o = {}) {
   return (c, p, pl, r) => {
@@ -752,8 +634,8 @@ export const ROOM_M = {
   'boerse:zinsentscheid': ROOM(8, 4, wallPre(4.6, 2.2, 4.3, 0), council('zins', { audience: true }), 'rat'),
   'politik:runde': ROOM(7, 4, wallPre(3.8, 2.2, 4.3, 0), council('logo', { round: true }), 'rat'),
   'politik:plenarsaal': ROOM(9, 4, wallPre(3.0, 2.2, 3.6, 0), plenary, 'rat'),
-  'boerse:parkett': ROOM(9, 4, wallPre(7.6, 2.0, 4.4, 0), trading('kurven'), 'handel'),
-  'boerse:kerzen': ROOM(9, 4, wallPre(6.6, 2.0, 4.4, 0), trading('kerzen'), 'handel'),
+  'boerse:parkett': ROOM(9, 4, handelPre, handel('kurven'), 'handel'),
+  'boerse:kerzen': ROOM(9, 4, handelPre, handel('kerzen'), 'handel'),
   'technik:chip': ROOM(7, 4, wallPre(4.2, 1.4, 3.9, 0), lab('chip'), 'labor'),
   'technik:labor': ROOM(7, 4, wallPre(4.2, 1.4, 3.9, 0), lab('molekuel'), 'labor'),
   'gesundheit:labor': ROOM(7, 4, wallPre(4.2, 1.4, 3.9, 0), lab('molekuel'), 'labor'),

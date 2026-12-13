@@ -25,8 +25,9 @@ export function build(c, p, r, pl) {
   const style = pl.style ?? 'halle', st = STYLE[style] ?? STYLE.halle, mood = moodOf(p);
   const dr = r.fork('deko');
   const Zw = pl.Z + r.range(2, 4);                     // Rückwand
-  const half = Math.max(5.5, (((c.W / 2) * Zw) / c.f) * r.range(0.72, 0.86));
-  const Yc = Math.max(c.camY + 2.2, pl.yc ?? r.range(st.yc[0], st.yc[1])); // Decke
+  const half = pl.half ?? Math.max(5.5, (((c.W / 2) * Zw) / c.f) * r.range(0.72, 0.86));
+  // Decke; ein Motiv kann eine niedrige Decke vorgeben (Handelssaal: etwa 3,5 m, die Kamera steht darunter)
+  const Yc = pl.yc != null ? Math.max(c.camY + 0.6, pl.yc) : Math.max(c.camY + 2.2, r.range(st.yc[0], st.yc[1]));
   const wallC = style === 'halle' ? r.pick([...st.walls, mix('#e8e0d2', c.pal.lt, 0.4)]) : r.pick(st.walls);
   const dark = style === 'handel' || style === 'buehne';
   const wall = (nv) => c.shade(wallC, nv);
@@ -87,10 +88,12 @@ export function build(c, p, r, pl) {
   }
   const back = dq([c.p(-half, 0, Zw), c.p(half, 0, Zw), c.p(half, Yc, Zw), c.p(-half, Yc, Zw)]);
   // ------------------------------------------------ Seitenwände: Fenster auf der Sonnenseite, Pfeiler gegenüber
-  const sideWins = [];
-  for (let z = 2; z < Zw - 0.5; z += 3) sideWins.push([z, z + 1.8]);
+  // Glasfassade (Handelssaal): raumhohe Scheiben ohne Brüstung, sonst Fenster mit Brüstung im Abstand von 3 m
+  const sideWins = [], fac = !!st.facade, sy0 = fac ? 0.25 : wy0, sy1 = fac ? Yc - 0.12 : wy1;
+  if (fac) for (let z = 1; z < Zw - 0.4; z += 1.5) sideWins.push([z, Math.min(z + 1.5, Zw - 0.2)]);
+  else for (let z = 2; z < Zw - 0.5; z += 3) sideWins.push([z, z + 1.8]);
   let sideGlass = '';
-  for (const [z0, z1] of sideWins) sideGlass += sideQ(c, side * half, z0, z1, wy0, wy1);
+  for (const [z0, z1] of sideWins) sideGlass += sideQ(c, side * half, z0, z1, sy0, sy1);
   // Draußen nur in den Fensteröffnungen sichtbar (Rückwand und Fensterseite)
   if (glass) s += G(outside() + weatherOutside(c, r), `clip-path="${c.clip(glass + sideGlass)}"`);
   // Rückwand mit Löchern, Wandgestaltung
@@ -123,13 +126,14 @@ export function build(c, p, r, pl) {
     s += `<path d="${q}${hole}" fill="${col}" fill-rule="evenodd"/>` + P(q + hole, c.lgu([[0, '#000', 0.18], [1, '#000', 0]], c.p(X, 0, 1)[0], 0, c.p(X, 0, Zw)[0], 0), ' fill-rule="evenodd"');
     // Sockelvertäfelung bzw. Brüstung: Leiste bei 1 m, Sockelleiste
     const rail = sideQ(c, X, 0.6, Zw, 0.95, 1.0), skirt = sideQ(c, X, 0.6, Zw, 0, 0.12);
-    s += P(skirt, darken(wallC, 0.3)) + (style === 'labor' || style === 'tresor' ? '' : P(rail, darken(col, 0.12)));
+    s += P(skirt, darken(wallC, 0.3)) + (style === 'labor' || style === 'tresor' || (fac && sd === side) ? '' : P(rail, darken(col, 0.12)));
     let win = '', pil = '';
     if (sd === side) {
-      for (const [z0, z1] of sideWins) win += `M${n(c.p(X, wy0, z0)[0])} ${n(c.p(X, wy0, z0)[1])}L${n(c.p(X, wy0, z1)[0])} ${n(c.p(X, wy0, z1)[1])}L${n(c.p(X, wy1, z1)[0])} ${n(c.p(X, wy1, z1)[1])}L${n(c.p(X, wy1, z0)[0])} ${n(c.p(X, wy1, z0)[1])}z`
-        + `M${n(c.p(X, wy0, (z0 + z1) / 2)[0])} ${n(c.p(X, wy0, (z0 + z1) / 2)[1])}L${n(c.p(X, wy1, (z0 + z1) / 2)[0])} ${n(c.p(X, wy1, (z0 + z1) / 2)[1])}`
-        + `M${n(c.p(X, wy0 + (wy1 - wy0) * 0.62, z0)[0])} ${n(c.p(X, wy0 + (wy1 - wy0) * 0.62, z0)[1])}L${n(c.p(X, wy0 + (wy1 - wy0) * 0.62, z1)[0])} ${n(c.p(X, wy0 + (wy1 - wy0) * 0.62, z1)[1])}`;
-      s += P(sideGlass, '#ffffff', O(T.night ? 0.03 : 0.08)) + Ln(win, darken(wallC, 0.5), 1.6);
+      const tr = fac ? 1.1 : wy0 + (wy1 - wy0) * 0.62;
+      for (const [z0, z1] of sideWins) win += `M${n(c.p(X, sy0, z0)[0])} ${n(c.p(X, sy0, z0)[1])}L${n(c.p(X, sy0, z1)[0])} ${n(c.p(X, sy0, z1)[1])}L${n(c.p(X, sy1, z1)[0])} ${n(c.p(X, sy1, z1)[1])}L${n(c.p(X, sy1, z0)[0])} ${n(c.p(X, sy1, z0)[1])}z`
+        + (fac ? '' : `M${n(c.p(X, wy0, (z0 + z1) / 2)[0])} ${n(c.p(X, wy0, (z0 + z1) / 2)[1])}L${n(c.p(X, wy1, (z0 + z1) / 2)[0])} ${n(c.p(X, wy1, (z0 + z1) / 2)[1])}`)
+        + `M${n(c.p(X, tr, z0)[0])} ${n(c.p(X, tr, z0)[1])}L${n(c.p(X, tr, z1)[0])} ${n(c.p(X, tr, z1)[1])}`;
+      s += P(sideGlass, '#ffffff', O(T.night ? 0.03 : 0.08)) + Ln(win, darken(wallC, 0.5), fac ? 2.2 : 1.6);
     } else {
       for (let z = 2; z < Zw - 0.5; z += 3) pil += sideQ(c, X, z, z + 0.4, 0, Yc);
       s += P(pil, darken(col, 0.06));
@@ -147,7 +151,7 @@ export function build(c, p, r, pl) {
   }
   // ------------------------------------------------ Decke
   const ceil = dq([c.p(-half, Yc, 0.6), c.p(half, Yc, 0.6), c.p(half, Yc, Zw), c.p(-half, Yc, Zw)]);
-  const ceilC = dark ? darken(wallC, 0.25) : c.shade(lighten(wallC, 0.05), [0, -1, 0]);
+  const ceilC = st.ceilC ? c.shade(st.ceilC, [0, -1, 0]) : dark ? darken(wallC, 0.25) : c.shade(lighten(wallC, 0.05), [0, -1, 0]);
   s += P(ceil, ceilC);
   const lamps = [];   // Lichtpunkte an der Decke (für Lichtinseln am Boden)
   s += ceiling(c, st.ceil, ceilC, half, Yc, Zw, lamps, dr, T);
@@ -160,7 +164,7 @@ export function build(c, p, r, pl) {
   const floorC = r.pick(st.floorC);
   const fl = dq([c.p(-half, 0, 0.6), c.p(half, 0, 0.6), c.p(half, 0, Zw), c.p(-half, 0, Zw)]);
   s += P(fl, c.lgu([[0, c.shade(darken(floorC, 0.15), [0, 1, 0])], [1, c.shade(floorC, [0, 1, 0])]], 0, c.p(0, 0, Zw)[1], 0, c.H));
-  s += floorFinish(c, st.floor, floorC, half, Zw, dr);
+  s += floorFinish(c, st.floor, floorC, half, Zw, dr, st.tile);
   const glossy = st.floor === 'parquet' || st.floor === 'vinyl' || st.floor === 'stone' || st.floor === 'runner';
   // Spiegelung der Rückwandfenster im Boden: senkrecht darunter (an der Bodenfläche gespiegelt)
   c.mirror = 0;
@@ -187,12 +191,12 @@ export function build(c, p, r, pl) {
     let beams = '';
     for (const [z0, z1] of sideWins) {
       const corner = (y, zz) => { const t = y / S[1]; return c.p(X - S[0] * t, 0, zz - S[2] * t); };
-      beams += dq([corner(wy0, z0), corner(wy0, z1), corner(wy1, z1), corner(wy1, z0)]);
+      beams += dq([corner(sy0, z0), corner(sy0, z1), corner(sy1, z1), corner(sy1, z0)]);
     }
     s += G(P(beams, T.sunCol ?? '#fff4d6', O(T.tod === 'day' ? 0.28 : 0.34)), `clip-path="${c.clip(fl)}"`);
   }
   // Leuchten hängen an Seilen von der Decke, hinter dem Motiv (sonst verdecken sie Tafeln und Leinwände)
-  if (st.ceil !== 'strips' && st.ceil !== 'truss') for (const i of [-1, 1]) {
+  if (st.ceil !== 'strips' && st.ceil !== 'truss' && st.ceil !== 'raster') for (const i of [-1, 1]) {
     const X = i * half * r.range(0.5, 0.7), Z = Math.min(Zw - 0.4, pl.Z + r.range(0.6, 1.4));
     items.push({ z: Z + 0.01, f: () => {
       const top = c.p(X, Yc, Z), y = Math.max(Yc - r.range(0.7, 1.1), pl.wall ? Math.min(Yc - 0.3, pl.wall.y1 + 0.6) : 0), l = c.p(X, y, Z), rw = c.sx(0.45, Z);
@@ -280,6 +284,14 @@ function ceiling(c, kind, col, half, Yc, Zw, lamps, r, T) {
     s += P(dq([a0, a1, b1, b0]), c.lgu([[0, '#9aa2ac'], [0.5, '#d8dde2'], [1, '#7a828c']], 0, a0[1], 0, b0[1]));
     for (let z = 2; z < Zw; z += 1.5) { const u = c.p(X - rr, Yc - 0.55, z), v = c.p(X + rr, Yc - 0.55, z); d += `M${n(u[0])} ${n(u[1])}L${n(v[0])} ${n(v[1])}`; }
     s += Ln(d, '#6a727c', 0.8, O(0.7));
+  } else if (kind === 'raster') {
+    // abgehängte Rasterdecke (Handelssaal): Plattenfugen, Einbauleuchten in Reihen, die in die Tiefe zusammenlaufen
+    for (let z = 1.2; z < Zw; z += 1.2) { const a = at(-half, z), b = at(half, z); d += `M${n(a[0])} ${n(a[1])}L${n(b[0])} ${n(b[1])}`; }
+    for (let x = -half + 0.6; x < half; x += 1.2) { const a = at(x, 0.6), b = at(x, Zw); d += `M${n(a[0])} ${n(a[1])}L${n(b[0])} ${n(b[1])}`; }
+    s += Ln(d, darken(col, 0.2), 0.6, O(0.5));
+    let li = '';
+    for (let x = -half + 1.8; x < half - 0.6; x += 2.4) for (let z = 1.2; z < Zw - 0.6; z += 2.4) li += quad(x - 0.3, x + 0.3, z, z + 1.2);
+    s += P(li, '#f6faff') + (c.lite ? '' : G(P(li, '#d8e8ff', O(0.4)), `filter="${c.blur(3)}"`));
   } else if (kind === 'truss') {
     // dunkle Decke, Raster schwach
     for (let z = 2; z < Zw; z += 2.5) { const a = at(-half, z), b = at(half, z); d += `M${n(a[0])} ${n(a[1])}L${n(b[0])} ${n(b[1])}`; }
@@ -309,12 +321,15 @@ function ceiling(c, kind, col, half, Yc, Zw, lamps, r, T) {
 }
 
 /** Bodenbelag nach Raumstil */
-function floorFinish(c, kind, col, half, Zw, r) {
+function floorFinish(c, kind, col, half, Zw, r, tile = 0.6) {
   const fq = (x0, x1, z0, z1) => dq([c.p(x0, 0, z0), c.p(x1, 0, z0), c.p(x1, 0, z1), c.p(x0, 0, z1)]);
   let s = '', d = '';
   if (kind === 'carpet') {
-    for (let x = -half, i = 0; x < half; x += 0.6, i++) for (let z = 0.6, j = 0; z < Zw; z += 0.6, j++) if ((i + j) % 2) d += fq(x, x + 0.6, z, z + 0.6);
-    s += P(d, lighten(col, 0.05), O(0.7));
+    // Teppichfliesen; was ganz außerhalb des Bildes liegt, entfällt
+    const vis = (x0, x1, z) => { const a = c.p(x0, 0, z), b = c.p(x1, 0, z); return a[1] < c.H + 2 && b[0] > -2 && a[0] < c.W + 2; };
+    const g = tile;
+    for (let x = -half, i = 0; x < half; x += g, i++) for (let z = 0.6, j = 0; z < Zw; z += g, j++) if ((i + j) % 2 && vis(x, x + g, z + g)) d += fq(x, x + g, z, z + g);
+    s += P(d, lighten(col, 0.04), O(0.45));
   } else if (kind === 'runner') {
     for (let x = -half; x <= half; x += 0.9) { const a = c.p(x, 0, 0.6), b = c.p(x, 0, Zw); d += `M${n(a[0])} ${n(a[1])}L${n(b[0])} ${n(b[1])}`; }
     s += Ln(d, darken(col, 0.3), 0.6, O(0.45));
