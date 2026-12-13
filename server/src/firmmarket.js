@@ -16,7 +16,8 @@ import * as D from './firmdepth.js';
 import { SECTORS } from './world.js';
 import { RATINGS, spreadPp } from './ratings.js';
 import { fixedDirty } from './mktbonds.js';
-import { BIP_START } from '../public/js/budgetcore.js';
+/** Einmalbetrag (W$) an den Staatshaushalt, in Mrd. W$ (government.applyOneOff) */
+function govOneOff(g, real) { g.gov?.applyOneOff?.(real / 1e9, 'subs'); }
 import { clamp, fmt, gauss, r2, rnd, uid, plural } from './util.js';
 import * as EXT from './firmplus.js';   // [Paket Strategie] Verantwortungs-Rating → Förderung
 
@@ -72,11 +73,8 @@ export function subsidy(F, p, o = {}) {
   if (!(esgK > 0)) throw new Error('Verantwortungs-Rating E: Das Ministerium fördert die Firma derzeit nicht');
   const real = Math.min(P.amount * C.qE(s), (F.cfg.firmSubsidyMax ?? 2000) * pf.scale) * esgK;
   C.mut(F, pf, s, () => C.book(F, pf, s, real), 'foerderung');
-  // Staatshaushalt: einmalige Ausgabe (government.applyCost rechnet in % des BIP p. a.; strukturelle Lasten klingen mit Rate 6 ab)
-  try {
-    const gdp = (g.gov?.budget?.hh?.gdpNom ?? BIP_START) * 1e9;
-    g.gov?.applyCost?.((real / gdp) * 100 * 6, 'subs');
-  } catch (e) { console.warn('[firma/förderung]', e.message); }
+  // Staatshaushalt: einmalige Ausgabe, wirkt sofort und wird danach gegenfinanziert (government.applyOneOff)
+  try { govOneOff(g, real); } catch (e) { console.warn('[firma/förderung]', e.message); }
   F.subsSeason = { season: g.season.n, n: used + 1 };
   pf.subsidy = { id, day: g.day, season: g.season.n, until: pf.reports + P.quarters, amount: Math.round(real) };
   F.logDecision(pf, { kind: 'subsidy', text: `${P.label}: ${mio(real)} vom ${AMT} – Auflage für ${P.quarters} Quartale: ${P.cond}` });
@@ -799,7 +797,7 @@ export function adminUndo(F, pf, kind, id) {
   const g = F.g;
   const s = F.stockOf(pf);
   if (!s?.fund) throw new Error('Firma nicht gefunden');
-  const gov = (real) => { try { const gdp = (g.gov?.budget?.hh?.gdpNom ?? BIP_START) * 1e9; g.gov?.applyCost?.((real / gdp) * 100 * 6, 'subs'); } catch (e) { console.warn('[firma/förderung]', e.message); } };
+  const gov = (real) => { try { govOneOff(g, real); } catch (e) { console.warn('[firma/förderung]', e.message); } };
   if (kind === 'subsidy') {
     const x = pf.subsidy;
     if (!x || x.id !== String(id)) throw new Error('Diese Förderung läuft nicht (mehr)');

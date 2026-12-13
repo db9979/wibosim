@@ -5,7 +5,7 @@
 // Koalitionsausschuss Halbzeitbilanz (docs/BALANCING.md, Abschnitt 61).
 import { NPC_PARTIES, OTHERS_SHARE, SEATS, THRESHOLD, PARTY_COLORS, MINISTRIES, NPC_FIRST, NPC_LAST, SECTORS, BILLS, TREND_GDP, nudgeMood } from './world.js';
 import { rnd, gauss, clamp, fmt, uid, cleanText, normCdf } from './util.js';
-import { noteLawPending, notePlayerTax, afterStep, budgetView, stepShare, cyclicalTargets, LAW_PHASE_IN_RATE, CONSOLIDATION_RATE, CONSOLIDATION_TARGET, CYC_ADJUST_RATE } from './budget.js';
+import { hhOf, noteLawCost, noteLawPending, notePlayerTax, afterStep, budgetView, stepShare, cyclicalTargets, LAW_PHASE_IN_RATE, CONSOLIDATION_RATE, CONSOLIDATION_TARGET, CYC_ADJUST_RATE } from './budget.js';
 import { ELECTION_K, ELECTION_PERM } from './economy.js';
 import { tzParts, zonedTs } from './calendar.js';
 import { seasonMs } from './game/consts.js';
@@ -542,6 +542,20 @@ export class Government {
    */
   applyCost(cost, area = null) {
     if (Number.isFinite(cost)) { this.budget.pending = (Number.isFinite(this.budget.pending) ? this.budget.pending : 0) + cost; noteLawPending(this.budget, cost, area); }
+    this.g.metaDirty = true;
+  }
+
+  /**
+   * Einmalige Ausgabe (z. B. Firmenförderung, firmmarket.js): betrag in Mrd. W$ (negativ = Einnahme). Wirkt sofort im
+   * strukturellen Defizit und wird mit CONSOLIDATION_RATE gegenfinanziert; der Anstoß ist so bemessen, dass die Summe
+   * über die Zeit genau dem Betrag entspricht (Fläche = Anstoß / Rate). Kein Aufbau wie bei Gesetzen.
+   */
+  applyOneOff(bn, area = null) {
+    const gdp = hhOf(this.budget, this.g).gdpNom;
+    if (!Number.isFinite(bn) || !bn || !(gdp > 0)) return;
+    const cost = (bn / gdp) * 100 * CONSOLIDATION_RATE;
+    this.budget.structural = (Number.isFinite(this.budget.structural) ? this.budget.structural : 0.6) + cost;
+    noteLawCost(this.budget, cost, area);
     this.g.metaDirty = true;
   }
 

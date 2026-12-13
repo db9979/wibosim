@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.174.1', date: '2026-12-13', title: 'Firmenförderung belastet den Haushalt sofort', items: [
+    { type: 'fix', text: 'Förderungen für Spielerfirmen sind einmalige Ausgaben: Sie erscheinen wieder sofort im Staatshaushalt und werden danach gegenfinanziert, statt sich wie ein Gesetz über Wochen aufzubauen.' },
+  ] },
   { version: '0.174.0', date: '2026-12-13', title: 'Zeitskalen: Legislatur über zwei Saisons, schnellere Konjunktur', items: [
     { type: 'neu', text: 'Die Legislatur dauert jetzt zwei Saisons: Gewählt wird nur noch in jeder zweiten Saison. Die Politik-Seite zeigt immer, wann die nächste Wahl ist; der Stimmzettel öffnet mit Beginn der Wahlsaison.' },
     { type: 'neu', text: 'In der Saison ohne Wahl zieht die Koalition Halbzeitbilanz: neue Vorhaben kommen hinzu, wer nichts geschafft hat, streitet und verliert in den Umfragen.' },
