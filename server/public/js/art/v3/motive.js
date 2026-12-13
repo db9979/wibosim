@@ -550,6 +550,154 @@ function shopItems(c, p, pl, r, sc) {
   return { items, people: 1 };
 }
 
+// ================================================================================================ Pakete vor der Haustür
+/** Reihenhauszeile mit Hauseingang, Paketstapel auf der Stufe, Lieferwagen mit offener Seitentür, Bote mit Sackkarre */
+function parcelItems(c, p, pl, r, sc) {
+  const X0 = pl.X, Z0 = pl.Z, Y = pl.Y, Wd = pl.dims.w, Hd = pl.dims.h;
+  const items = [];
+  const hw = Wd / 3;
+  const cols = r.shuffle(['#b5654a', '#d9c6a4', '#8f5a44', '#e3d6bd', '#a96e52']);
+  for (let i = 0; i < 3; i++) {
+    const a = X0 - Wd / 2 + i * hw, b = a + hw, col = cols[i % cols.length], h = Hd - (i === 1 ? 0 : r.range(0, 1.2)), mid = (a + b) / 2;
+    items.push({ z: Z0 + 0.01 * i, f: withMirror(c, sc, () => {
+      if (i === 1) c.foot('Reihenhaus', mid, Y, Z0);
+      shadowBox(c, a, b, Z0, Z0 + 10, h, Y);
+      const wr = r.fork(`h${i}`);
+      let s = solid(c, a, b, Y, Y + h, Z0, Z0 + 10, col, { face: (nm, F, w, hh, nv, Z) => (nm === 'front' ? grid(c, a + 0.6, b - 0.6, Y + 3.4, Y + h - 0.8, Z0, wr, { dx: 2.3, dy: 3.0, ww: 1.2, wh: 1.6 }) + P(F.q(0, hh - 0.5, w, hh), c.air(darken(col, 0.18), Z)) + P(F.q(0, 0, w, 0.6), c.air(darken(col, 0.25), Z)) : '') });
+      // Ziegelfugen (nur nah genug)
+      if (c.sx(0.25, Z0) > 1.6) {
+        let d = '';
+        for (let y = Y + 0.6; y < Y + h - 0.5; y += 0.42) { const q0 = c.p(a, y, Z0 - 0.005), q1 = c.p(b, y, Z0 - 0.005); d += `M${n(q0[0])} ${n(q0[1])}H${n(q1[0])}`; }
+        s += Ln(d, darken(col, 0.12), 0.5, O(0.35));
+      }
+      // Erdgeschoss: Tür (Mitte des Hauses) und ein breites Fenster
+      const dx = i === 1 ? X0 : mid + (i === 0 ? 1.2 : -1.2), wx = i === 1 ? X0 + 2.2 : mid + (i === 0 ? -1.3 : 1.3);
+      s += rq(c, wx - 0.9, Y + 0.9, wx + 0.9, Y + 2.5, Z0 - 0.02, c.air(c.T.night || c.T.lamps ? '#f3d49a' : mix('#2a3550', c.T.sky[2], 0.4), Z0, 0.7));
+      s += Ln(rqd(c, wx - 0.9, Y + 0.9, wx + 0.9, Y + 2.5, Z0 - 0.025), c.air('#f2efe6', Z0, 0.6), Math.max(0.6, c.sx(0.07, Z0)));
+      s += rq(c, wx - 1.0, Y + 0.78, wx + 1.0, Y + 0.9, Z0 - 0.04, c.air('#e8e2d6', Z0, 0.7));
+      // Blumenkasten
+      s += rq(c, wx - 0.85, Y + 0.9, wx + 0.85, Y + 1.15, Z0 - 0.12, c.air('#6a4a32', Z0, 0.7));
+      const fl = r.fork(`fl${i}`);
+      for (let k = 0; k < 7; k++) { const q = c.p(wx - 0.75 + k * 0.25, Y + 1.25, Z0 - 0.12); s += C(q[0], q[1], Math.max(0.8, c.sx(0.13, Z0)), c.air(fl.pick(['#4f8a3c', '#d2483f', '#e3a32b', '#f2efe6', '#5f9a4a']), Z0, 0.6)); }
+      s += door(c, dx, Y + 0.45, Z0 - 0.03, 1.0, { glass: false, col: wr.pick(['#2f5d4a', '#2f4a6a', '#7a2f2f', '#3a3d44', '#c9a24a']), h: 2.1 });
+      s += steps(c, dx - 0.8, dx + 0.8, Z0, Y, 0.45, 3, '#b9b2a6');
+      // Hausnummer, Klingel, Briefkasten, Wandleuchte
+      s += rq(c, dx + 0.62, Y + 2.1, dx + 0.92, Y + 2.4, Z0 - 0.04, c.air('#2a3550', Z0, 0.6)) + textAt(c, dx + 0.77, Y + 2.17, Z0 - 0.05, 0.2, String(11 + i * 2), '#ffffff');
+      s += rq(c, dx + 0.62, Y + 1.3, dx + 0.82, Y + 1.6, Z0 - 0.04, c.air('#c9c4b8', Z0, 0.6));
+      s += rq(c, dx - 1.05, Y + 1.1, dx - 0.65, Y + 1.5, Z0 - 0.1, c.air(wr.pick(['#3a3d44', '#b8413c', '#2f4a6a']), Z0, 0.6));
+      const lq = c.p(dx, Y + 2.85, Z0 - 0.06);
+      s += C(lq[0], lq[1], Math.max(1, c.sx(0.12, Z0)), c.T.lamps ? '#ffe2a6' : c.air('#e8e2d6', Z0, 0.6));
+      if (c.T.lamps) { s += glow({ ...c, L: 3 }, lq[0], lq[1], c.sx(1.4, Z0), '#ffd690', '#fff2c0', 0.7); c.lights.push([lq[0], lq[1], c.p(dx, Y, Z0)[1], '#ffd690']); }
+      // Vordach über der Tür
+      s += awning(c, dx - 0.8, dx + 0.8, Z0 - 0.04, Y + 2.95, 0.7, 0.15, '#3a3d44', false);
+      return s;
+    }, Y, Z0) });
+  }
+  // Gehweg und Bordstein
+  const zc = Z0 - 4.2;
+  items.push({ z: Z0 - 0.02, f: () => {
+    let s = '';
+    const a = c.p(X0 - Wd, Y + 0.002, Z0), b = c.p(X0 + Wd, Y + 0.002, Z0), d0 = c.p(X0 + Wd, Y + 0.002, zc), e = c.p(X0 - Wd, Y + 0.002, zc);
+    s += P(dq([a, b, d0, e]), c.air('#bdb6aa', Z0, 0.8), O(0.75));
+    let d = '';
+    for (let x = X0 - Wd; x <= X0 + Wd; x += 1.5) { const q0 = c.p(x, Y, Z0), q1 = c.p(x, Y, zc); d += `M${n(q0[0])} ${n(q0[1])}L${n(q1[0])} ${n(q1[1])}`; }
+    for (let z = zc + 1.5; z < Z0; z += 1.5) { const q0 = c.p(X0 - Wd, Y, z), q1 = c.p(X0 + Wd, Y, z); d += `M${n(q0[0])} ${n(q0[1])}H${n(q1[0])}`; }
+    s += Ln(d, c.air('#8e887e', Z0, 0.8), 0.5, O(0.4));
+    s += rq(c, X0 - Wd, Y, X0 + Wd, Y + 0.14, zc, c.air('#d8d2c6', zc, 0.7));
+    return s;
+  } });
+  const vr = r.fork('van'), vX = X0 + (vr.chance(0.5) ? 1 : -1) * Wd * 0.3, vZ = zc - 1.9, dir = vX > X0 ? -1 : 1;
+  // Wohnstraße davor: Asphalt mit Mittellinie, Gully, gegenüber ein parkendes Auto
+  const zs = Math.max(1.6, zc - 9);
+  items.push({ z: zc - 0.01, f: () => {
+    const fz = (z) => ((c.W / 2 + 60) * z) / c.f;
+    let s = P(dq([c.p(-fz(zc) + X0, Y, zc), c.p(fz(zc) + X0, Y, zc), c.p(fz(zs) + X0, Y, zs), c.p(-fz(zs) + X0, Y, zs)]), c.air(c.T.snow ? '#d8dde2' : '#5a5e66', zc, 0.7), O(0.85));
+    let d = '';
+    const zm = (zc + zs) / 2;
+    for (let x = X0 - fz(zm); x < X0 + fz(zm); x += 3) { const q0 = c.p(x, Y, zm), q1 = c.p(x + 1.5, Y, zm); d += `M${n(q0[0])} ${n(q0[1])}H${n(q1[0])}`; }
+    s += Ln(d, c.air('#f2efe6', zm, 0.6), Math.max(0.6, c.sx(0.12, zm)), O(0.8));
+    const g = c.p(X0 - 3, Y, zc - 0.4), gw = c.sx(0.5, zc);
+    s += R(g[0] - gw / 2, g[1] - gw * 0.12, gw, gw * 0.24, '#2a2c30', O(0.8));
+    if (c.T.wx === 'rain' || c.T.wx === 'storm') s += P(dq([c.p(X0 - fz(zc), Y, zc - 0.3), c.p(X0 + fz(zc), Y, zc - 0.3), c.p(X0 + fz(zc), Y, zc - 2.5), c.p(X0 - fz(zc), Y, zc - 2.5)]), '#c8d4e4', O(0.12));
+    return s;
+  } });
+  const cr2 = r.fork('auto'), cX = X0 + (vX > X0 ? -1 : 1) * Wd * cr2.range(0.22, 0.32), cZ = zc - 3.4;
+  items.push({ z: cZ, f: () => car(c, cX, cZ, vX > X0 ? 1 : -1, cr2.pick(['#2f4a6a', '#8c2f2f', '#c9c4b8', '#3a3d44', '#5f7a4a']), cr2) });
+  // Paketstapel auf und vor der Stufe
+  const pr = r.fork('pakete');
+  const card = ['#c49a62', '#b48a56', '#d6ae74', '#a87c4a'];
+  const pk = [[-0.55, 0.62, 0.5, 0.55], [0.05, 0.5, 0.42, 0.45], [0.55, 0.42, 0.35, 0.4], [-0.3, 0.35, 0.3, 0.3]];
+  pk.forEach(([ox, w, h, dd], k) => {
+    const X = X0 + ox, Z = Z0 - 1.25 - (k === 3 ? 0.55 : 0);
+    items.push({ z: Z - 0.01 * k, f: () => {
+      let s = crate(c, X, Z, w, h, dd, card[k % 4]);
+      const q = c.p(X - w * 0.3, Y + h * 0.6, Z - 0.01);
+      const lw = c.sx(w * 0.28, Z);
+      if (lw > 2) s += R(q[0], q[1], lw, lw * 0.6, '#f4f1ea', O(0.95));
+      return s;
+    } });
+  });
+  // Oben auf dem großen Paket ein kleines
+  items.push({ z: Z0 - 1.26, f: () => solid(c, X0 - 0.73, X0 - 0.37, Y + 0.5, Y + 0.76, Z0 - 1.2, Z0 - 0.9, '#d6ae74', { top: '#e4c08a', snow: false }) });
+  // Lieferwagen am Bordstein (Seitenansicht), Schriftzug erfunden
+  const vcol = vr.pick(['#e8e6e0', '#d9b23a', '#2f6e5e', '#b8413c']);
+  items.push({ z: vZ, f: () => {
+    const Yv = c.ground(vX, vZ);
+    c.foot('Lieferwagen', vX, Yv, vZ);
+    c.dim('Lieferwagen', vX, Yv, vZ, Yv + 2.7);
+    const L = 5.8, x0 = vX - L / 2, x1 = vX + L / 2;
+    shadowBox(c, x0, x1, vZ, vZ + 2.0, 2.7, Yv, 0.45);
+    const cab0 = dir > 0 ? x1 - 1.5 : x0, cab1 = cab0 + 1.5;
+    let s = solid(c, x0, x1, Yv + 0.35, Yv + 2.7, vZ, vZ + 2.0, vcol, { top: lighten(vcol, 0.1), snow: false });
+    s += rq(c, dir > 0 ? cab0 + 0.25 : cab0 + 0.15, Yv + 1.55, dir > 0 ? cab1 - 0.15 : cab1 - 0.25, Yv + 2.4, vZ - 0.01, c.air(mix('#2a3550', c.T.sky[2], 0.3), vZ, 0.7));
+    // offene Schiebetür mit Paketen im Laderaum
+    const sd0 = dir > 0 ? cab0 - 1.5 : cab1 + 0.1, sd1 = sd0 + 1.4;
+    s += rq(c, sd0, Yv + 0.45, sd1, Yv + 2.4, vZ - 0.01, c.air('#2a2622', vZ, 0.7));
+    for (let k = 0; k < 5; k++) s += rq(c, sd0 + 0.1 + (k % 3) * 0.42, Yv + 0.5 + Math.floor(k / 3) * 0.4, sd0 + 0.48 + (k % 3) * 0.42, Yv + 0.86 + Math.floor(k / 3) * 0.4, vZ - 0.012, c.air(card[k % 4], vZ, 0.7));
+    const ta = dir > 0 ? x0 + 0.3 : cab1 + 1.7, tb = dir > 0 ? sd0 - 0.2 : x1 - 0.3;
+    if (tb - ta > 1) {
+      s += rq(c, ta, Yv + 1.2, tb, Yv + 1.65, vZ - 0.012, c.air(vcol === '#e8e6e0' ? '#c0392b' : '#f4f1ea', vZ, 0.7));
+      s += textAt(c, (ta + tb) / 2, Yv + 1.28, vZ - 0.014, 0.3, 'PAKETFIX', vcol === '#e8e6e0' ? '#ffffff' : '#2a2c30', { ls: '.12em' });
+    }
+    s += rq(c, x0 + 0.2, Yv + 0.25, x1 - 0.2, Yv + 0.45, vZ - 0.01, c.air('#2a2c30', vZ, 0.7));
+    const wr2 = Math.max(1, c.sx(0.36, vZ));
+    for (const wx of [x0 + 1.0, x1 - 1.0]) { const q = c.p(wx, Yv + 0.36, vZ - 0.02); s += C(q[0], q[1], wr2, '#1a1a1e') + C(q[0], q[1], wr2 * 0.45, c.air('#9aa0a8', vZ, 0.6)); }
+    const hq = c.p(dir > 0 ? x1 : x0, Yv + 0.9, vZ - 0.02);
+    s += C(hq[0], hq[1], Math.max(1, c.sx(0.12, vZ)), '#ff9a3a');
+    if (c.T.lamps) { s += glow({ ...c, L: 3 }, hq[0], hq[1], c.sx(1.2, vZ), '#fff2c0', '#ffffff', 0.8); }
+    if (c.mirror == null && c.hooks.length < 150) c.hooks.push({ t: 'led', x: hq[0], y: hq[1], r: Math.max(2, c.sx(0.3, vZ)), col: '#ff9a3a' });
+    return s;
+  } });
+  // Bote mit Sackkarre zwischen Wagen und Tür
+  const bX = (vX + X0) / 2 + (dir > 0 ? 0.6 : -0.6), bZ = zc + 0.6;
+  items.push({ z: bZ, f: () => {
+    const Yb = c.ground(bX + 0.6 * dir, bZ);
+    let s = '';
+    const kx = bX - 0.6 * dir;
+    s += crate(c, kx, bZ - 0.2, 0.5, 0.4, 0.4, '#c49a62') + solid(c, kx - 0.21, kx + 0.21, Yb + 0.4, Yb + 0.74, bZ - 0.2, bZ + 0.16, '#b48a56', { top: '#c49a62', snow: false });
+    const a = c.p(kx - 0.3 * dir, Yb + 1.25, bZ - 0.25), b = c.p(kx - 0.3 * dir, Yb, bZ - 0.25);
+    s += Ln(`M${n(a[0])} ${n(a[1])}L${n(b[0])} ${n(b[1])}`, '#3a3d44', Math.max(0.8, c.sx(0.05, bZ)));
+    s += C(b[0], b[1], Math.max(1, c.sx(0.13, bZ)), '#1a1a1e');
+    s += standing(c, bX + 0.2 * dir, bZ, r.fork('bote'), { hands: [[-20, 40], [10, 40]] });
+    return s;
+  } });
+  // Laterne und Kübelpflanze
+  items.push({ z: zc + 0.4, f: () => lamp(c, X0 - dir * Wd * 0.42, zc + 0.4, dir) });
+  items.push({ z: Z0 - 0.9, f: () => planterPot(c, X0 + 1.4, Z0 - 0.9, r.fork('pot')) });
+  return { items, people: 2 };
+}
+
+/** Kübel mit Buchskugel neben der Haustür */
+function planterPot(c, X, Z, r) {
+  const Y = c.ground(X, Z);
+  c.foot('Kübel', X, Y, Z);
+  let s = solid(c, X - 0.25, X + 0.25, Y, Y + 0.45, Z, Z + 0.5, '#6a6e76', { snow: false });
+  const q = c.p(X, Y + 0.75, Z + 0.25);
+  const rr = c.sx(0.36, Z);
+  s += C(q[0], q[1], rr, c.air(c.shade('#4f8a3c', [0, 0, -1]), Z, 0.7)) + C(q[0] - rr * 0.25, q[1] - rr * 0.25, rr * 0.55, c.air('#6aa84f', Z, 0.6), O(0.8));
+  return s;
+}
+
 // ================================================================================================ Proteste
 function speakerItems(c, p, pl, r, sc) {
   const X0 = pl.X, Z0 = pl.Z, Y = pl.Y;
@@ -662,6 +810,7 @@ export const V3M = {
   'proteste:streik': { dims: { w: 56, h: 16, d: 44 }, fit: false, frac: 1.6, tf: { wide: 0.32, close: 0.36, low: 0.22, high: 0.45 }, build: (c, p, pl, r, sc) => factoryItems(c, p, pl, r, sc, 'streik') },
   'boerse:laufschrift': { dims: { w: 14, h: 10.5, d: 2 }, center: true, tf: { wide: 0.35, close: 0.4, low: 0.2, high: 0.55 }, build: tickerItems },
   'konsum:einkaufswagen': { dims: { w: 46, h: 6.6, d: 30 }, frac: 1.15, fit: false, tf: { wide: 0.1, close: 0.12, low: 0.06, high: 0.17 }, center: true, zMin: 30, build: marketItems },
+  'konsum:pakete': { dims: { w: 22, h: 9, d: 10 }, frac: 1.55, fit: false, center: true, tf: { wide: 0.32, close: 0.36, low: 0.22, high: 0.46 }, pre: (c, p, pl) => { pl.noPlaza = true; }, build: parcelItems },
   'konsum:schaufenster': { dims: { w: 15, h: 16, d: 14 }, frac: 1.15, fit: false, center: true, tf: { wide: 0.3, close: 0.35, low: 0.18, high: 0.5 }, build: shopItems },
   'proteste:megafon': { dims: { w: 6.5, h: 2.6, d: 4 }, center: true, fit: false, tf: { wide: 0.42, close: 0.46, low: 0.28, high: 0.55 }, pre: (c, p, pl) => { pl.noFlags = true; }, build: speakerItems },
   'proteste:demo': { dims: { w: 10, h: 2.6, d: 3.5 }, frac: 1.35, fit: false, tf: { wide: 0.5, close: 0.55, low: 0.35, high: 0.6 }, build: (c, p, pl, r, sc) => crowdItems(c, p, pl, r, sc, { banner: !!p.cue?.slogan, signs: 0.45 }) },

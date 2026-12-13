@@ -120,7 +120,7 @@ function refresh() {
 // ---------------------------------------------------------------- Einstellung in „Profil und Einstellungen“
 /** Auswahl „Wetter animieren“ (Abschnitt „Darstellung“) */
 export const wxPrefHtml = () => `<div class="field wfx-pref"><label for="sWxAnim">Wetter animieren</label><select id="sWxAnim">${Object.entries(WX_MODES).map(([k, v]) => `<option value="${k}" ${wxPref() === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
-  <small class="muted block">Regen, Schnee, Wolken und Blitze in Nachrichtenbildern und auf der Karte. Dezent: in Listen still, sonst sparsam. Bei „Animationen reduzieren“ bleibt alles still.</small></div>`;
+  <small class="muted block">Regen, Schnee, Wolken und Blitze in Nachrichtenbildern und auf der Karte, dazu Laufbänder, Bildschirme und Uhren in Innenräumen. Dezent: in Listen still, sonst sparsam. Bei „Animationen reduzieren“ bleibt alles still.</small></div>`;
 /** Auswahl anbinden */
 export function bindWxPref(root) {
   const s = root.querySelector('#sWxAnim');

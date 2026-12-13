@@ -3,6 +3,7 @@
 // Das Hauptmotiv steht frei auf dem Platz; vor ihm bleibt die Sicht frei.
 import { streetTree, lamp, bench, flag, contact, mix, lighten, darken, n, dq, P, R, Ln, O } from './core.js';
 import { building, car, farCity, tvTower, facadeCol } from './bauten.js';
+import { plazaGround, dappled, adColumn, bikes, kiosk, pigeons, alley, overhang, fountain } from './platz.js';
 
 export const BGS = ['skyline', 'bankenviertel', 'altstadt', 'vorstadt'];
 const CARS = ['#2f5d8a', '#e2e0d8', '#8c2f2f', '#3a3a40', '#c8a040', '#4f6d4f', '#9aa2ac'];
@@ -55,6 +56,7 @@ export function build(c, p, r, pl) {
     for (let x = -60; x <= 60; x += 2.5) { const a = c.p(x, 0, 1.2), b = c.p(x, 0, zr0); d += `M${n(a[0])} ${n(a[1])}L${n(b[0])} ${n(b[1])}`; }
     ground += Ln(d, darken(paveC, 0.22), c.lite ? 0.8 : 0.7, O(snow ? 0.2 : 0.45));
   }
+  ground += plazaGround(c, r.fork('platz'), zr0, paveC);
   if (wet) {
     // nasser Platz spiegelt den hellen Himmel; Pfützen
     ground += strip(c, 1, zr0, c.lgu([[0, T.sky[3], 0.35], [1, T.sky[3], 0.05]], 0, c.p(0, 0, zr0)[1], 0, c.H));
@@ -106,6 +108,7 @@ export function build(c, p, r, pl) {
   }
   // ------------------------------------------------ Bäume, Laternen, Autos, Bänke, Fahnen
   const or = r.fork('dinge');
+  let frontLeaves = '';
   const frei = (X, Z, m = 1.5) => Z > pl.Z + (pl.v3m ? pl.d ?? 0 : 0) + 1 || Math.abs(X - pl.X) > pl.hw + m;
   for (let X = -span; X < span; X += or.range(9, 14)) {
     const Z = zr0 - 1.2;
@@ -145,15 +148,36 @@ export function build(c, p, r, pl) {
       }
     }
   }
+  // Vordergrund am Bildrand: Litfaßsäule, Fahrradständer oder Kiosk (Tiefe); Tauben auf dem Pflaster; Baumschatten
+  {
+    const lr = r.fork('leben');
+    // Beiwerk vor dem Motiv: erlaubt, wenn es seitlich neben der Bildmitte des Motivs steht oder so niedrig ist, dass
+    // es im Bild unter dem Fuß des Motivs bleibt (verdeckt weder Eingang noch Logo)
+    const footY = c.p(pl.X, 0, pl.Z)[1];
+    const dfrei = (X2, Z2, h = 2) => { const [x2] = c.p(X2, 0, Z2), top = c.p(X2, 0 + h, Z2)[1]; return frei(X2, Z2, 1.5) || Math.abs(x2 - pl.x) > c.W * 0.24 || top > footY + 6; };
+    const Z = Math.max(5.5, (c.f * c.camY) / (c.H * 0.97 - c.hz)) * lr.range(1.05, 1.25), sd = lr.sign();
+    const X = ((((sd < 0 ? lr.range(0.04, 0.1) : lr.range(0.9, 0.96)) * c.W) - c.cx) * Z) / c.f;
+    const kind = lr.pick(['saeule', 'raeder', 'kiosk']);
+    if (Z < zr0 - 3 && dfrei(X, Z, 3.2)) add(Z, () => (kind === 'saeule' ? adColumn(c, X, Z, lr) : kind === 'raeder' ? bikes(c, X, Z, lr) : kiosk(c, X, Z, lr)));
+    const zp = Math.min(zr0 - 3, pl.Z - 1);
+    if (zp > 6) add(lr.range(6, zp), () => pigeons(c, lr.fork('tauben'), 6, zp, (X2, Z2) => dfrei(X2, Z2, 0.4)));
+    ground += dappled(c, lr.fork('schatten'));
+    // Baumallee, Brunnen seitlich auf dem Platz, Laub von oben in einer Ecke
+    const zA = Math.max(6, (c.f * (c.camY - 0)) / (c.H - c.hz));
+    if (!pl.noPlaza && lr.chance(0.7)) for (const [z, f] of alley(c, lr.fork('allee'), zA, Math.min(zr0 - 3, pl.Z + 2), (X2, Z2) => dfrei(X2, Z2, 7.5), (X2, Z2, rr, lod) => streetTree(c, X2, Z2, rr, 7.5, lod))) add(z, f);
+    const zf = zA * lr.range(1.5, 2.2), xf = lr.sign() * ((c.W * 0.3 * zf) / c.f);
+    if (!pl.noPlaza && lr.chance(0.45) && zf < Math.min(zr0 - 6, pl.Z - 5) && dfrei(xf, zf, 2.6)) add(zf, () => fountain(c, xf, zf, lr.fork('brunnen')));
+    if (lr.chance(0.5)) frontLeaves = overhang(c, lr.fork('laub'));
+  }
   if (!pl.noFlags && (bg === 'bankenviertel' || or.chance(0.3))) {
     const cols = ['#2f5d8a', '#b8413c', '#c98a2b', c.pal.a1];
     for (let i = 0; i < 3; i++) { const X = pl.X + (i - 1) * 4 + (or.chance(0.5) ? pl.hw + 4 : -pl.hw - 4), Z = Math.min(zr0 - 2, pl.Z + 3); add(Z, () => flag(c, X, Z, 8, cols[i], or)); }
   }
-  return { far, ground, items, walk: (X, Z) => Z > 2 && Z < zr0 - 1.5, zFront: zr0, people: 4 };
+  return { far, ground, items, front: frontLeaves, walk: (X, Z) => Z > 2 && Z < zr0 - 1.5, zFront: zr0, people: 6 };
 }
 
 /** Pflanzkübel aus Beton mit kleinem Baum (Stamm im Kübel) */
-function planter(c, X, Z, r) {
+export function planter(c, X, Z, r) {
   const Y = c.ground(X, Z);
   c.foot('Pflanzkübel', X, Y, Z);
   const col = c.air(c.shade('#a8a49c', [0, 0, -1]), Z), top = c.air(c.shade('#8a867e', [0, 1, 0]), Z);

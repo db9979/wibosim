@@ -4,7 +4,8 @@
 // ein Gegengewicht, Lasten hängen senkrecht am Seil, Schiffe liegen mit der Wasserlinie auf dem Wasser.
 import { streetTree, lamp, bench, contact, castBox, castPole, mix, lighten, darken, n, dq, P, R, C, E, Ln, G, O, circ, glow } from './core.js';
 import { building, farCity, tvTower, facadeCol } from './bauten.js';
-import { strip } from './stadt.js';
+import { strip, planter } from './stadt.js';
+import { plazaGround, dappled, adColumn, bikes, kiosk, pigeons, alley, overhang, fountain } from './platz.js';
 
 export const BGS = ['hafen', 'werft', 'kanal', 'bucht', 'promenade', 'fluss', 'kueste'];
 const QY = 1.3;   // Höhe der Kaikante über dem Wasser (m)
@@ -140,11 +141,13 @@ export function build(c, p, r, pl) {
     if (bg === 'promenade' || bg === 'fluss') for (let x = -40; x <= 40; x += 1.6) { const a = c.p(x, QY, 1.2), b = c.p(x, QY, zq); d += `M${n(a[0])} ${n(a[1])}L${n(b[0])} ${n(b[1])}`; }
     ground += Ln(d, darken(quayC, 0.22), 0.7, O(snow ? 0.2 : 0.4));
   }
+  ground += plazaGround(c, r.fork('platz'), zq - 0.6, quayC, QY);
   if (wet) ground += strip(c, 1, zq, c.lgu([[0, T.sky[3], 0.3], [1, T.sky[3], 0.04]], 0, c.p(0, QY, zq)[1], 0, c.H), QY);
   // Kaikante: Poller (Hafen) oder Geländer (Promenade), Laternen
   const or = r.fork('kai');
   const span = ((c.W / 2 + 60) * zq) / c.f;
-  const frei = (X, Z) => Z > pl.Z + (pl.v3m ? pl.d ?? 0 : 0) + 1 || Math.abs(X - pl.X) > pl.hw + 1.5;
+  let frontLeaves = '';
+  const frei = (X, Z, m = 1.5) => Z > pl.Z + (pl.v3m ? pl.d ?? 0 : 0) + 1 || Math.abs(X - pl.X) > pl.hw + m;
   if (bg === 'promenade' || bg === 'fluss' || bg === 'bucht' || bg === 'kueste') {
     add(zq - 0.4, () => railing(c, -span, span, zq - 0.4));
   } else {
@@ -164,11 +167,39 @@ export function build(c, p, r, pl) {
     if (or.chance(0.5) && frei(X, Z)) add(Z, () => bench(c, X, Z));
     if ((bg === 'promenade' || bg === 'fluss') && or.chance(0.6)) { const Zt = or.range(7, 12), Xt = sd * or.range(7, 10); if (frei(Xt, Zt)) add(Zt, () => streetTree(c, Xt, Zt, or.fork(`b${sd}`), 7)); }
   }
+  // Leben auf dem Kai: Pflanzkübel mit Bäumen am Rand, vorn Litfaßsäule, Räder oder Kiosk, Tauben, Baumschatten
+  {
+    const lr = r.fork('leben');
+    // Beiwerk vor dem Motiv: erlaubt, wenn es seitlich neben der Bildmitte des Motivs steht oder so niedrig ist, dass
+    // es im Bild unter dem Fuß des Motivs bleibt (verdeckt weder Eingang noch Logo)
+    const footY = c.p(pl.X, QY, pl.Z)[1];
+    const dfrei = (X2, Z2, h = 2) => { const [x2] = c.p(X2, QY, Z2), top = c.p(X2, QY + h, Z2)[1]; return frei(X2, Z2, 1.5) || Math.abs(x2 - pl.x) > c.W * 0.24 || top > footY + 6; };
+    const zN = Math.max(5.5, (c.f * (c.camY - QY)) / (c.H * 0.97 - c.hz));
+    for (let Z = zN * lr.range(1.4, 1.8), k = 0; Z < zq - 3 && k < 4; Z *= lr.range(1.45, 1.7), k++) {
+      for (const sd of [-1, 1]) {
+        const X = ((((sd < 0 ? lr.range(0.06, 0.18) : lr.range(0.82, 0.94)) * c.W) - c.cx) * Z) / c.f;
+        if (!dfrei(X, Z, 3.6) || lr.chance(0.3)) continue;
+        add(Z, ((X, Z, rr) => () => planter(c, X, Z, rr))(X, Z, lr.fork(`k${k}${sd}`)));
+      }
+    }
+    const Z = zN * lr.range(1.02, 1.2), sd = lr.sign(), X = ((((sd < 0 ? lr.range(0.04, 0.1) : lr.range(0.9, 0.96)) * c.W) - c.cx) * Z) / c.f;
+    const kind = lr.pick(['saeule', 'raeder', 'kiosk']);
+    if (Z < zq - 3 && dfrei(X, Z, 3.2)) add(Z, () => (kind === 'saeule' ? adColumn(c, X, Z, lr) : kind === 'raeder' ? bikes(c, X, Z, lr) : kiosk(c, X, Z, lr)));
+    const zp = Math.min(zq - 2, pl.Z - 1);
+    if (zp > 6) add(lr.range(6, zp), () => pigeons(c, lr.fork('tauben'), 6, zp, (X2, Z2) => dfrei(X2, Z2, 0.4)));
+    ground += dappled(c, lr.fork('schatten'));
+    // Baumallee, Brunnen seitlich auf dem Platz, Laub von oben in einer Ecke
+    const zA = Math.max(6, (c.f * (c.camY - QY)) / (c.H - c.hz));
+    if (lr.chance(0.7)) for (const [z, f] of alley(c, lr.fork('allee'), zA, Math.min(zq - 3, pl.Z + 2), (X2, Z2) => dfrei(X2, Z2, 7.5), (X2, Z2, rr, lod) => streetTree(c, X2, Z2, rr, 7.5, lod))) add(z, f);
+    const zf = zA * lr.range(1.5, 2.2), xf = lr.sign() * ((c.W * 0.3 * zf) / c.f);
+    if (lr.chance(0.45) && zf < Math.min(zq - 6, pl.Z - 5) && dfrei(xf, zf, 2.6)) add(zf, () => fountain(c, xf, zf, lr.fork('brunnen')));
+    if (lr.chance(0.5)) frontLeaves = overhang(c, lr.fork('laub'));
+  }
   if (wet) {
     const pr = r.fork('pfuetzen');
     for (let i = 0; i < 2; i++) { const [x, y] = c.p(pr.range(-6, 6), QY, pr.range(4, Math.max(5, pl.Z - 1))), rx = c.sx(1.2, 6); ground += E(x, y, rx, rx * 0.18, T.sky[2], O(0.45)); c.hooks.push({ t: 'pud', x, y, rx, ry: rx * 0.18 }); }
   }
-  return { far, ground, water, items, front, walk: (X, Z) => Z > 2 && Z < zq - 1, zFront: zq, noMirror: false, people: 2 };
+  return { far, ground, water, items, front: front + frontLeaves, walk: (X, Z) => Z > 2 && Z < zq - 1, zFront: zq, noMirror: false, people: 4 };
 }
 
 /** Wasserfläche: Himmelsspiegelung, gespiegelte Welt (gewellt), Wellenlinien, Lichtbahnen, Glitzern unter der Sonne */

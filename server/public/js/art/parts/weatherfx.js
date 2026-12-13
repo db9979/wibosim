@@ -5,8 +5,10 @@
 // Sonnenstrahlen pulsieren, Luft flimmert bei Hitze, Fensterlichter gehen an und aus, Warnlichter blinken, Wasser glitzert,
 // Pfützen kräuseln sich, Rauch zieht. Animiert werden nur transform und opacity (CSS-Klassen wfx-* in style.css), ohne
 // Filter und Weichzeichner. Stufe 1 (dezent) für Listenbilder, Stufe 2 (voll) für Lesemodus und große Bilder.
+// Innenräume und Merkpunkte der Stufe 3 (Laufband, Bildschirme, Uhren, Dampf, Fenster) belebt art/v3/leben.js.
 // Bei Sturm wiegen sich Bäume und Fahnen: diese Teile tragen im statischen Bild die Klassen ws/wsb/wf/wfb (windy(c)).
 import { rng } from '../rng.js';
+import { lifeParts } from '../v3/leben.js';   // Leben ohne Wetter: Laufband, Bildschirme, Uhren, Dampf, Fenster
 
 /** Ankerpunkt für die Animationsebene merken (ändert das Bild nicht, zieht keinen Zufall) */
 export function fxHook(c, o) { if (c.fx && c.fx.length < 160) c.fx.push(o); }
@@ -32,12 +34,17 @@ const blob = (col, a, at = '50% 50%', size = '100% 100%') => `radial-gradient(cl
  * Liefert HTML (span.wfx, aria-hidden, data-inj: patch/morph lassen sie stehen) oder '' ohne bewegtes Wetter.
  */
 export function weatherFxHtml(m, o = {}) {
-  if (!m || !m.W || m.room) return '';
+  if (!m || !m.W) return '';
   const L = o.level === 2 ? 2 : 1, W = m.W, H = m.H, P = m.P ?? {}, r = rng(`${m.seed ?? ''}|wfx`);
   const X = (x) => pc((x / W) * 100), Y = (y) => pc((y / H) * 100), WW = (w) => pc((w / W) * 100), HH = (h) => pc((h / H) * 100);
   const box = (x, y, w, h) => `left:${X(x)};top:${Y(y)};width:${WW(w)}${h ? `;height:${HH(h)}` : ''}`;
   const del = (dur) => `animation-delay:${-(r() * dur).toFixed(2)}s`;
   const hooks = m.hooks ?? [];
+  // Innenraum: kein Wetter im Raum, nur das Leben (draußen vor den Fenstern zieht das Wetter mit)
+  if (m.room) {
+    const parts = lifeParts(m, { box, del, r, al, blob, L });
+    return parts.length ? `<span class="wfx wfx-life" data-inj aria-hidden="true" data-l="${L}" data-ar="${(W / H).toFixed(4)}">${parts.join('')}</span>` : '';
+  }
   const of = (t) => hooks.filter((h) => h.t === t);
   const wx = m.wx, night = !!m.night, hz = m.hz ?? H * 0.6;
   const out = [];
@@ -152,6 +159,7 @@ export function weatherFxHtml(m, o = {}) {
     const R = Math.max(2.5, w.r * 3.2);
     out.push(`<i class="wfx-wl" style="${box(w.x - R, w.y - R, 2 * R, 2 * R)};${del(2.4)}"></i>`);
   }
+  if (m.v3) for (const x of lifeParts(m, { box, del, r, al, blob, L })) out.push(x);
   if (!out.length) return '';
   return `<span class="wfx" data-inj aria-hidden="true" data-l="${L}" data-ar="${(W / H).toFixed(4)}">${out.join('')}</span>`;
 }
