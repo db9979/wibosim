@@ -2,6 +2,16 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.168.0', date: '2026-12-13', title: 'Börse realistischer (1): Lücken geschlossen', items: [
+    { type: 'neu', text: 'Aufsichtsregel „Handel vor der eigenen Stimme“: Wer kurz vor seiner Stimme in betroffenen Branchen zugunsten seiner Stimmrichtung handelt (auch über Optionsscheine), dessen Stimme ruht für diese Vorlage; dazu Verwarnung bzw. Bußgeld. Der Abstimmungsdialog warnt vorher.' },
+    { type: 'neu', text: 'ETFs haben außerhalb der Börsenzeit einen indikativen Wert (iNAV) aus den Abend- bzw. vorbörslichen Kursen ihrer Bestandteile.' },
+    { type: 'neu', text: 'Optionsscheine werden bei Fälligkeit zum Durchschnittskurs der letzten 30 Handelsminuten abgerechnet statt zum Schlusskurs.' },
+    { type: 'besser', text: 'Spielerstimmen im Parlament wirken stetig statt mit einem Sprung bei der dritten Stimme; Abstimmungen sind offener, Kursreaktionen darauf werden gebündelt.' },
+    { type: 'besser', text: 'Im Umsatzband sind eigene Abschlüsse mit „Ich“ markiert; Abschlüsse anderer Spieler sind nicht mehr als solche erkennbar.' },
+    { type: 'fix', text: 'Turbos und Optionsscheine folgen im Abend- und Wochenendhandel dem Abendkurs des Basiswerts; Knock-outs greifen dort entsprechend.' },
+    { type: 'fix', text: 'Ein- und Auszahlungen bei Clan-Fonds laufen nachts nicht mehr zu veralteten Schlusskursen.' },
+    { type: 'fix', text: 'Meldungen wirken im selben Moment auf Kurse und Quotes; kein Zeitfenster mehr mit veralteten Preisen.' },
+  ] },
   { version: '0.167.0', date: '2026-12-13', title: 'Lebendige Außenbilder', items: [
     { type: 'neu', text: 'Nachrichtenbilder draußen neu: Börse mit großer Bronzeskulptur (Stier im Angriff, Bär mit erhobener Pranke), Fernsehteam und Büroleuten; Parlament mit Kuppel, Fahnen, Absperrung, Presse und Besuchern.' },
     { type: 'neu', text: 'Kiosk, Reisebüro, Apotheke und Café aus der Nähe mit Zeitungsständer, Weltkarte im Schaufenster, grünem Kreuz und Cafétischen; Wahllokal vor einer Schule statt einer riesigen Urne.' },
