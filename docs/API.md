@@ -1738,7 +1738,8 @@ Glossar-Beispiel) bekommen nur Daten der betroffenen Person und gehen nur an sie
 - Firmenporträt: `portrait.facts` = Karte wie oben (oben im Porträt), `null` bei Spielerfirmen oder ohne Schalter.
 - App: Ansicht `#kompakt` („Heute kompakt“, erste Verknüpfung im PWA-Manifest), Steckbrief in der Watchlist (aufklappbare Zeile),
   als Popover beim Überfahren von Kürzeln (Maus) bzw. als Blatt nach langem Tippen (Touch).
-- Infomonitor: zuschaltbare Seite `heute` („Heute: Termine & Watchlist“, `src/eink/widgetpage.js`) und `steckbrief`
+- Infomonitor: die Ereignisse eigener Werte stehen auf der Seite `termine` unter den Terminen (`src/eink/morepages.js`; die frühere
+  Seite `heute` ist darin aufgegangen, gespeicherte Auswahlen zeigen dort `termine`), dazu `steckbrief`
   („Firmen-Steckbrief“, `src/eink/lesepages.js`: Kürzel aus `view.card` oder reihum Depot und Merkliste als Unterseiten).
 - Taby: Watchlist-Ereignisse (`inbox`/`notice` mit `item.kind = 'watch'` und `ch.taby`) → Erinnerung `reminders_create`; Weg „Taby“ in der
   Kategorie „Watchlist & Depot: Firmenereignisse“ (Vorgabe aus), Schalter „Watchlist-Ereignisse“ in den Taby-Einstellungen.

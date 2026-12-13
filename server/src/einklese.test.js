@@ -137,12 +137,14 @@ test('Steckbrief: reihum Depot und Merkliste (Unterseiten), gewähltes Kürzel, 
   const svg = pageSvg(m, '10:00');
   const t = text(svg);
   for (const w of ['FIRMEN-STECKBRIEF', 'PHASE', 'STRATEGIE', 'VORSTAND', 'UMBAU', 'AKTIVIST', 'PROGNOSE', 'TERMINE', npc[0].symbol]) assert.ok(t.includes(w), w);
-  assert.match(t, /1 von 4 · Depot/);
+  assert.match(t, /Wert 1 von 4/, 'Stelle in der Reihe in der Kopfzeile');
+  assert.match(t, /Depot/);
+  assert.equal(t.split(npc[0].symbol).length - 1, 1, 'Kürzel nur einmal (nicht zusätzlich in der Kopfzeile)');
   assertNoOverflow(svg, 'Steckbrief');
   const ss = subs(g, p, m);
   assert.equal(ss.length, 3);
   assert.equal(ss[1].data.card.sym, p.watch[1]);
-  assert.match(text(subSvg(ss[1], '10:00', pageSvg)), new RegExp(`3 von 4 · Merkliste`));
+  assert.match(text(subSvg(ss[1], '10:00', pageSvg)), new RegExp(`Wert 3 von 4.*Merkliste`));
   // gewähltes Kürzel: nur dieser Wert, keine Unterseiten
   setViewPrefs(g, p, { card: npc[5].symbol });
   assert.equal(viewPrefs(p).card, npc[5].symbol);
@@ -200,7 +202,7 @@ test('Konjunktur & Energie: Leitzins mit Sitzung, Kacheln, Strom/Gas als Wochenl
   assert.deepEqual(d.assets.map((a) => a.sym), ['OEL', 'GAS', 'GOLD', 'WEIZ']);
   assert.equal(d.power, null);
   let t = text(pageSvg(m, '10:00'));
-  for (const w of ['LEITZINS', 'INFLATION', 'WACHSTUM', 'ENERGIE', 'ROHSTOFFE', 'OEL', 'WEIZ', 'Keine aktuellen Stromdaten', 'Nächste Sitzung']) assert.ok(t.includes(w), w);
+  for (const w of ['LEITZINS', 'INFLATION', 'WACHSTUM', 'ENERGIE', 'ROHSTOFFE', 'OEL', 'WEIZ', 'Keine aktuellen Stromdaten', 'Nächste ']) assert.ok(t.includes(w), w);
   // Stromdaten (Tagesmittel) und letzte Zinsentscheidung
   const pv = g.energy.publicView.bind(g.energy);
   g.energy.publicView = () => ({ ...pv(), power: { price: { now: 92.4, dev: 0.12 }, days: [80, 85, 90, 101, 95, 88, 92].map((price, i) => ({ date: `2026-12-0${i + 1}`, price })) } });

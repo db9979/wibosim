@@ -144,7 +144,8 @@ test('Saisonkurve: Depot gegen WIBO-10 und Nachbarn, Platz, bester Wert, größt
   const svg = pageSvg(m, '10:00');
   const t = text(svg);
   assert.match(t, /WIBO-10/);
-  assert.match(t, /Dein Depot/);
+  assert.match(t, / Du /, 'Linien am Ende beschriftet (keine eigene Zeichenerklärung mehr)');
+  assert.doesNotMatch(t, /Dein Depot/);
   assert.match(t, new RegExp(`Platz ${rk.rank} von ${rk.of}`));
   assert.ok(/stroke-dasharray/.test(svg), 'Linien nach Strichart');
   assertNoOverflow(svg, 'Saisonkurve');

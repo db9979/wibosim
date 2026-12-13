@@ -3921,7 +3921,7 @@ am Tag gedrosselt (Abschnitt 47).
 
 Tests: `steckbrief.test.js` (Karten, Obergrenze, Spielerfirmen ohne Karte, Schalter, Termine, Heute kompakt, Aktionen über
 REST, Manifest), `firmweek.test.js` (Zeitfenster, Fortsetzung über zwei Wochen, „Was wurde aus …?“, Ausgabe in der Zeitung,
-Abo-Schlüssel, Mail), `einkwidget.test.js` (Modell stabil, SVG mit Terminen und Ereignissen, leere Seite).
+Abo-Schlüssel, Mail), `einkmore.test.js` (Ereignisse unter den Terminen; die frühere Seite „Heute“ ist in „Termine“ aufgegangen).
 
 ## 53. Bewertung außerhalb der Börsenzeit (2026-12-09)
 
