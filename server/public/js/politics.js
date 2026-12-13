@@ -25,6 +25,7 @@ import { pollTable, factorDigits } from './sumround.js';
 import { mapHtml } from './karte.js';   // Karte von Wiborien: Stimmung und Wahl je Region   // Umfragen: Parteien + Sonstige = 100 %; Faktoren passend zum Produkt
 import { skelHtml } from './skel.js';   // Platzhalter beim Laden
 import { emptyArt } from './art.js';
+import { illHtml, articlePlan } from './art/ill.js';   // Szenenbild zur laufenden Abstimmung (Bildbezug aus Titel und Branchen)
 /** Nachkommastellen der Faktoren Parlament × Länderkammer × Gericht, damit das Produkt zum Ergebnis passt */
 const fdOf = (e) => factorDigits(e.probability, [e.pParl, e.pChamber, e.pCourt]);
 
@@ -256,6 +257,12 @@ function sectorBars(effects, sectors, { compact = false } = {}) {
   }).join('')}</ul>`;
 }
 
+/** Szenenbild zur Vorlage: Bildbezug aus Titel und den am stärksten betroffenen Branchen, sonst ein Politikmotiv */
+function votePic(pa) {
+  const secs = Object.entries(pa.bill.effects ?? {}).filter(([, v]) => Number.isFinite(v) && v).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 2).map(([k]) => sectorName(k));
+  return illHtml(articlePlan({ kicker: 'Gesetz', title: pa.bill.title, text: secs.join(', ') }, { seed: `bill|${pa.id}`, category: 'politik', mood: 0 }));
+}
+
 function voteHtml(pa) {
   if (!pa.id || !pa.bill) {
     const next = (pa.pipeline ?? []).find((e) => ['lesung', 'ausschuss'].includes(e.stage));
@@ -275,8 +282,9 @@ function voteHtml(pa) {
   const nSpeech = (pa.debate?.pro ? 1 : 0) + (pa.debate?.contra ? 1 : 0) + (pa.debate?.more?.filter((x) => x?.text).length ?? 0);
   return `<div class="card pl-vote"><h2 class="card-h"><span class="ch-t">Aktuelle Abstimmung</span> <span class="badge-s ${pa.secret ? 'halt' : 'earn'} pl-vote-cd">${pa.secret ? 'verdeckt · ' : ''}noch ${cd(pa.endsAt)}</span></h2><div class="body">
     <p class="muted small pl-vote-meta">${esc(AXIS[pa.bill.axis] ?? pa.bill.axis ?? '')} · <span class="badge-s src-${esc(pa.source)}">${esc(SOURCE[pa.source] ?? pa.source)}</span>${pa.compromise ? ' <span class="badge-s halt">Kompromissfassung</span>' : ''}${pa.proposer ? ` · eingebracht von ${player(pa.proposer)}` : ''}</p>
+    <div class="pl-vote-top"><figure class="pl-vote-pic">${votePic(pa)}</figure><div>
     <h3 class="bill-title">${esc(pa.bill.title)}</h3>
-    ${depotHint(pa.bill.effects)}
+    ${depotHint(pa.bill.effects)}</div></div>
     <div class="pl-vgrid">
       <div class="pl-vk">
         <h2 class="h4">Markterwartung</h2>
