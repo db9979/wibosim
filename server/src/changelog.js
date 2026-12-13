@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.170.0', date: '2026-12-13', title: 'Rohstoffe, Devisen und Anleihen: ruhigere, glaubwürdige Kurse', items: [
+    { type: 'besser', text: 'Nachrichten zu Gold, Öl, Gas, Weizen, Dollar und Anleihen werden eingepreist, statt den Kurs über Nacht hochzuschieben und tagsüber wieder abzuverkaufen. Ihre Wirkung ist je Tag und insgesamt begrenzt und klingt über etwa zwei Wochen ab.' },
+    { type: 'besser', text: 'Gold und Dollar schwanken realistischer. Staatshaushalt und Börsenstimmung bewegen Gold schwächer, und Entscheidungen des Ölkartells bewegen den Ölpreis um 4 bis 10 Prozent statt um bis zu ein Fünftel.' },
+    { type: 'fix', text: 'Keine täglichen Eröffnungslücken mehr in dieselbe Richtung bei Rohstoffen, Devisen und Anleihen: Der Lagerabschlag des Market Makers ist dort nach der Schwankungsbreite begrenzt und steckt auch in der Eröffnungstaxe.' },
+    { type: 'fix', text: 'Neue Daten aus der handelsfreien Zeit wirken bei Rohstoffen und Devisen als Eröffnungslücke, statt am nächsten Tag als Trend nachzulaufen.' },
+    { type: 'fix', text: 'Der Umsatzbalken eines verkürzten Handelstags, etwa nach einem Neustart, wird auf einen vollen Tag hochgerechnet.' },
+  ] },
   { version: '0.169.2', date: '2026-12-13', title: 'ETF-Prüfung stabil', items: [
     { type: 'fix', text: 'Die automatische Prüfung der ETF-Kurse misst jetzt immer im fortlaufenden Handel und nicht versehentlich in der Eröffnungsauktion des nächsten Tages. Damit gehen die Neuerungen aus 0.169.0 und 0.169.1 live.' },
   ] },
