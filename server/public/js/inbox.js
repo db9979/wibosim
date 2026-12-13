@@ -10,6 +10,7 @@ import { icon } from './icons.js';
 import { itemBadge } from './badges.js';
 import { rateHtml } from './textrate.js';   // Daumen am Wochenbrief (nur Offline-Text)
 import { openAlerts } from './alerts.js';
+import { illHtml, articlePlan } from './art/ill.js';   // Szenenbild über Meldungen mit Nachrichtencharakter
 import { initDm, dmListHtml, convRowHtml, convs, convBy, dmUnread, renderThreadPane, renderComposePane, loadThread, dmAct, threadState } from './dm.js';
 
 // ---------------------------------------------------------------- Ordner
@@ -226,6 +227,20 @@ function factsHtml(i) {
   return `<dl class="ib-facts">${f.map((x) => `<div><dt>${esc(x.k)}</dt><dd${x.tone === 'pos' ? ' class="up"' : x.tone === 'neg' ? ' class="down"' : ''}>${esc(x.v)}</dd></div>`).join('')}</dl>`;
 }
 
+// Szenenbild im Lesebereich nur für Meldungen, die eine Nachricht tragen (Zeitung, Interview, Politik, Firmenereignisse);
+// Direktnachrichten, Orders, Fortschritt und Systemmeldungen bleiben ohne Bild. Wert = Rubrik, falls der Text kein Motiv trifft.
+const PIC_KINDS = { paper: 'boerse', interview: 'boerse', politics: 'politik', corporate: 'firmen', ipo: 'firmen' };
+const BAD_RE = /gescheitert|abgelehnt|ausgefallen|abgesagt|entfällt|verfallen|verworfen|Rücktritt|Misstrauen/i;
+const GOOD_RE = /angenommen|beschlossen|vollzogen|gewählt|Erfolg/i;
+function picHtml(i) {
+  const cat = PIC_KINDS[i.kind];
+  if (!cat) return '';
+  const f = Array.isArray(i.facts) ? i.facts : [];
+  const tone = f.some((x) => x?.tone === 'neg') || BAD_RE.test(i.title ?? '') ? -0.4 : f.some((x) => x?.tone === 'pos') || GOOD_RE.test(i.title ?? '') ? 0.4 : 0;
+  const plan = articlePlan({ title: i.title, text: i.text ?? '', symbol: i.action?.symbol ?? null }, { seed: `ib|${i.id}`, category: cat, mood: tone });
+  return `<figure class="ib-pic">${illHtml(plan)}</figure>`;
+}
+
 function paneHtml() {
   const i = selId && byId(selId);
   if (!i) {
@@ -242,6 +257,7 @@ function paneHtml() {
       ${tb('unread', icon('mail', { size: 15 }), 'Ungelesen')}
       ${tb('delete', icon('trash', { size: 15 }), 'Löschen')}</div>
     <article class="ib-read">
+      ${picHtml(i)}
       <div class="ib-rhead"><span class="ib-ic">${itemIcon(i, 40)}</span><div><h2>${esc(i.title)}</h2>
         <p class="muted small">${esc(when(i.ts))} · ${esc(fl?.label ?? 'System')}${i.arch ? ' · im Archiv' : ''}</p></div></div>
       ${i.text ? `<p class="ib-text">${esc(i.text)}${rateHtml(i)}</p>` : ''}

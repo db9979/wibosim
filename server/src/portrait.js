@@ -248,7 +248,7 @@ export class Portrait {
     const mine = g.news.filter((n) => n.symbol === sym || n.affected?.includes(sym));
     const news = [...mine].sort((a, b) => Math.abs(b.sentiment ?? 0) - Math.abs(a.sentiment ?? 0)).slice(0, 8)
       .sort((a, b) => (b.ts ?? 0) - (a.ts ?? 0))
-      .map((n) => ({ id: n.id, title: cleanText(n.title, 240), ts: n.ts ?? null, source: cleanText(n.source ?? '', 60), sentiment: fin(n.sentiment ?? 0, 2), text: n.press?.text ? cleanText(n.press.text, 400) : null }));
+      .map((n) => ({ id: n.id, symbol: n.symbol ?? null, title: cleanText(n.title, 240), ts: n.ts ?? null, source: cleanText(n.source ?? '', 60), sentiment: fin(n.sentiment ?? 0, 2), text: n.press?.text ? cleanText(n.press.text, 400) : null }));
     const sectorNews = g.news.filter((n) => n.sectors?.includes(s.sector) && n.symbol !== sym).slice(0, 4).map((n) => ({ title: cleanText(n.title, 200), ts: n.ts ?? null, sentiment: fin(n.sentiment ?? 0, 2) }));
     const analyses = (safe(() => g.analyses.view(sym, null))?.list ?? []).slice(0, 6)
       .map((a) => ({ name: a.name, dir: a.dir, text: cleanText(a.text, 400), status: a.status, ts: a.ts, endDay: a.endDay, hit: a.hit, likes: a.likes }));
