@@ -46,6 +46,10 @@ export function collectFacts({ game, bugs = null, guard = null, metrics = {}, me
   let index = null;
   try { const i = game.index(); if (Number.isFinite(i.value) && Number.isFinite(i.change)) index = { value: Math.round(i.value), change: r1(i.change) }; } catch { /* kein Index */ }
 
+  // Marktanalyse (marketwhy.js): Ampel nach Erklärbarkeit und eine Zeile mit dem Grund; null, wenn das Spiel sie nicht hat
+  let why = null;
+  try { why = game.mwhy?.brief?.() ?? null; } catch { why = null; }
+
   let macro = {};
   try { const m = game.econ.publicMacro(); macro = { rate: m.rate, inflation: m.inflation, gdp: m.gdp, unemployment: m.unemployment, sentiment: m.sentiment }; } catch { /* ohne Konjunktur */ }
 
@@ -69,7 +73,7 @@ export function collectFacts({ game, bugs = null, guard = null, metrics = {}, me
     at: now, day: game.day, season: game.season?.n ?? 1, seasonEndsAt: game.season?.endsAt ?? null,
     phase: game.market?.phase ?? 'closed', scenario: game.season?.scenario?.title ?? null,
     players: { humans: humans.length, rivals: rivals.length, online, active24, new24, banned: humans.filter((p) => p.banned).length },
-    market: { index, gainers, losers, listed: stocks.length },
+    market: { index, gainers, losers, listed: stocks.length, why },
     macro,
     bots: { suspects: sus.slice(0, 5), suspectCount: sus.length, notable },
     bugs: { open: open.length, new24: bl.filter((b) => now - b.ts < H24).length, kinds: [...new Set(open.slice(0, 5).map((b) => b.kindLabel).filter(Boolean))] },
@@ -135,7 +139,12 @@ export function summaryPoints(f) {
   if (f.cases.day) add(f.cases.day >= 5 ? 'warn' : 'info', 'Börsenaufsicht', `${f.cases.day} Aufsichtsfälle in 24 Stunden${f.cases.fines ? `, Bußgelder zusammen ${de(f.cases.fines, 0)} €` : ''}.`, 'aufsicht');
   // Markt
   const m = f.market;
-  if (m.index) {
+  if (m.index && m.why?.line) {
+    // Ampel nach Erklärbarkeit statt nach Größe: grün = erklärt oder ruhig, gelb = großteils unerklärt, rot = Aktie ohne Ereignis
+    const tone = m.why.ampel === 'rot' ? 'alert' : m.why.ampel === 'gelb' ? 'warn' : 'info';
+    add(tone, 'Markt', `Marktanalyse ${{ gruen: 'grün', gelb: 'gelb', rot: 'rot' }[m.why.ampel] ?? ''}: ${m.why.line}.${m.why.flagged ? ` Auffällige Konzentration bei ${m.why.flagged} ${m.why.flagged === 1 ? 'Wert' : 'Werten'}.` : ''}`, 'markt');
+    pts[pts.length - 1].mw = true;   // Admin: Link „Details“ zur Karte „Marktanalyse“
+  } else if (m.index) {
     const big = Math.abs(m.index.change) >= 3;
     const top = m.gainers[0], low = m.losers[0];
     add(big ? 'warn' : 'info', 'Markt', `WIBO-10 bei ${de(m.index.value, 0)} Punkten (${pct(m.index.change)})${top ? `; stärkster Wert ${top.name} ${pct(top.change)}` : ''}${low ? `, schwächster ${low.name} ${pct(low.change)}` : ''}.${big ? ' Grund für den Hinweis: Der Leitindex hat sich um 3 % oder mehr bewegt – prüfen, ob Meldungen oder ein Szenario dahinterstehen.' : ''}`, 'markt');

@@ -11,6 +11,8 @@ const KEEP_DAYS = 3;
 const GAP_PHASES = new Set(['closed', 'preopen', 'opening']);
 /** höchstens so viele Ursachen je Schließzeit (die kleinsten fallen heraus) */
 const GAP_KEEP = 120;
+/** höchstens so viele Ursachen je Wert im Fenster seit Handelsschluss */
+const WIN_KEEP = 24;
 
 export class Causes {
   constructor(g, saved) {
@@ -31,6 +33,7 @@ export class Causes {
   record(s, factor) {
     if (!this.label || !s || !Number.isFinite(factor) || factor <= 0 || factor === 1) return;
     this.#gap(s, factor);
+    this.#win(s, factor);
     if (Math.abs(factor - 1) < MIN) return;
     const day = this.g.day;
     const list = (this.state.bySym[s.symbol] ??= []);
@@ -62,6 +65,35 @@ export class Causes {
     }
   }
 
+  /** Fenster seit dem letzten Handelsschluss: Ursache → {lr, ts, n} je Wert (das vorige Fenster wandert nach winPrev) */
+  #win(s, factor) {
+    const key = this.g.market?.lastCloseAt || 0;
+    let w = this.state.win;
+    if (w?.key !== key) { if (w) this.state.winPrev = w; w = this.state.win = { key, bySym: {} }; }
+    const items = (w.bySym[s.symbol] ??= {});
+    const it = (items[this.label] ??= { lr: 0, ts: 0, n: 0 });
+    it.lr += Math.log(factor); it.ts = this.g.clock?.now?.() ?? Date.now(); it.n++;
+    const keys = Object.keys(items);
+    if (keys.length > WIN_KEEP) {
+      const drop = keys.filter((k) => k !== this.label).sort((a, b) => Math.abs(items[a].lr) - Math.abs(items[b].lr)).slice(0, keys.length - WIN_KEEP);
+      for (const k of drop) delete items[k];
+    }
+  }
+
+  /**
+   * Ursachen der laufenden Tagesveränderung je Wert: {symbol: {label: {lr, ts, n}}}. Während des Handelstags (und davor)
+   * das Fenster seit dem letzten Schluss; nach dem heutigen Schluss das abgeschlossene Fenster des Tages (danach eingetroffene
+   * Meldungen wirken erst auf den nächsten Tag).
+   */
+  dayLedger() {
+    const m = this.g.market ?? {};
+    const key = m.lastCloseAt || 0;
+    const closedToday = m.phase === 'closed' && key > 0 && key >= (m.openedAt || 0);
+    const w = this.state.win, wp = this.state.winPrev;
+    if (closedToday) return (w && w.key !== key ? w : wp && wp.key !== key ? wp : null)?.bySym ?? {};
+    return w?.key === key ? w.bySym : {};
+  }
+
   /** Merkzettel der laufenden Schließzeit (nur, wenn er zum letzten Handelsschluss gehört) */
   gapLedger() {
     const gp = this.state.gap;
@@ -78,5 +110,5 @@ export class Causes {
     })).filter((d) => d.items.length);
   }
 
-  onSeason() { this.state.bySym = {}; }
+  onSeason() { this.state.bySym = {}; this.state.win = null; this.state.winPrev = null; }
 }

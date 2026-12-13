@@ -8,6 +8,7 @@
   <script src="js/theme-init.js"></script>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="pwa.css"><!-- Team App -->
+  <link rel="stylesheet" href="mktwhy.css"><!-- Marktanalyse (Spieler und Admin) -->
   <link rel="stylesheet" href="steckbrief.css"><!-- Firmen-Steckbrief, Wochenzeitung, Heute kompakt -->
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -75,6 +76,7 @@
     <div class="card market-col" id="marketCol">
       <h2 class="card-h">Markt <span class="muted small" id="marketMeta"></span></h2>
       <div class="idx-strip" id="idxStrip" role="group" aria-label="Indizes – antippen filtert die Liste"></div>
+      <div class="mw-strip" id="mwStrip"></div><!-- Warum bewegt sich der Markt? (js/mktwhy.js) -->
       <div class="mfilter" id="mFilter" data-nofeedback>
         <input type="search" id="mfQ" placeholder="Suchen: Name, Kürzel, Branche" aria-label="Wertpapiere durchsuchen" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
         <div class="mf-row">

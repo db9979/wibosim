@@ -419,6 +419,11 @@ registerDiagnose('kursursachen', (c) => {
   };
 }, { label: 'Kursursachen je Wert (Zerlegung über die Saison)', covers: ['meta:causes', 'modul:causes'] });
 
+// Marktanalyse „Warum bewegt sich der Markt?“ (marketwhy.js): Zerlegung des Leitindex, Ampel nach Erklärbarkeit, Handel je
+// Teilnehmerart, Konzentration (Spieler als Kürzel), Empfehlungen, Marker der Zeitleiste und Prüffälle der Spielleitung
+registerDiagnose('marktanalyse', (c) => c.g.mwhy?.diag(c.anon) ?? null,
+  { label: 'Marktanalyse: Zerlegung, Ampel, Handel je Teilnehmer, Konzentration, Empfehlungen, Prüffälle', covers: ['modul:mwhy', 'kv:marketWhy'] });
+
 // ================================================================ Spieler (anonym)
 registerDiagnose('spieler', (c) => {
   const g = c.g, A = c.anon, now = c.now;

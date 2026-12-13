@@ -1,0 +1,121 @@
+// Marktanalyse – gemeinsame Darstellung für Spieler (mktwhy.js) und Spielleitung (adminmarkt.js):
+// Ampel, Zerlegung der Indexbewegung (Beiträge der Werte, Ursachengruppen), Handelsanteile je Teilnehmerart und
+// die Zeitleiste des Tages (Indexkurve mit Markern für Meldungen, Szenario, Zentralbank, Politik, große Orders).
+// Nur Darstellung: alle Zahlen kommen fertig vom Server (src/marketwhy.js).
+import { esc } from './util.js';
+
+const MINUS = '−';
+const de = (x, d = 1) => Number(x ?? 0).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
+export const pctS = (x, d = 1) => `${x > 0 ? '+' : x < 0 ? MINUS : '±'}${de(Math.abs(x), d)} %`;
+export const ppS = (x, d = 2) => `${x > 0 ? '+' : x < 0 ? MINUS : '±'}${de(Math.abs(x), d)} Pp.`;
+const dir = (x) => (x > 0.004 ? 'up' : x < -0.004 ? 'down' : '');
+export const AMPEL = { gruen: 'grün', gelb: 'gelb', rot: 'rot' };
+export const WHO = { spieler: 'Spieler', rivale: 'KI-Rivalen', bot: 'Bots', mm: 'Market Maker' };
+export const KIND = { szenario: 'Szenario', zins: 'Zentralbank', politik: 'Politik', news: 'Meldung', firma: 'Firmendaten', ereignis: 'Ereignis', order: 'Große Order' };
+const hm = (ts) => new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+
+/** Ampel als Punkt mit Text */
+export function ampelHtml(level, { label = true } = {}) {
+  return `<span class="mw-amp mw-amp-${esc(level)}"><span class="mw-amp-dot" aria-hidden="true"></span>${label ? `<span>Ampel ${esc(AMPEL[level] ?? level)}</span>` : `<span class="sr">Ampel ${esc(AMPEL[level] ?? level)}</span>`}</span>`;
+}
+
+/** Kopfzeile: Indexstand, Veränderung, Anteil der durch Ereignisse erklärten Bewegung */
+export function headHtml(a, { amp = true } = {}) {
+  const i = a.index;
+  return `<div class="mw-head">
+    <div class="mw-idx"><span class="mw-idx-n">${esc(i.name)}</span><b class="num">${de(i.value, 0)}</b><span class="num ${dir(i.change)}">${pctS(i.change, 2)}</span><small class="muted num">${i.points > 0 ? '+' : i.points < 0 ? MINUS : '±'}${de(Math.abs(i.points), 0)} Punkte</small></div>
+    <div class="mw-expl" title="Anteil der Indexbewegung, den erfasste Ereignisse (Meldungen, Zahlen, Szenario, Zentralbank, Politik) erklären">
+      <span class="mw-expl-bar" aria-hidden="true"><i style="width:${Math.round(a.explained * 100)}%"></i></span><small><b class="num">${de(a.explained * 100, 0)} %</b> durch Ereignisse erklärt</small></div>
+    ${amp ? ampelHtml(a.ampel.level) : ''}</div>`;
+}
+
+/** Waagerechte Balken um eine Mittellinie: positive Beiträge nach rechts, negative nach links */
+function divBar(v, max) {
+  const w = max > 0 ? Math.min(50, (Math.abs(v) / max) * 50) : 0;
+  return `<span class="mw-dbar" aria-hidden="true"><i class="${v >= 0 ? 'pos' : 'neg'}" style="width:${w.toFixed(1)}%;${v >= 0 ? 'left:50%' : `right:50%`}"></i></span>`;
+}
+
+/** Beiträge der Ursachengruppen zur Indexbewegung (Pp.), Handel/Orderfluss als Rest */
+export function driversHtml(a) {
+  const ds = a.drivers ?? [];
+  if (!ds.length) return '<p class="muted small">Noch keine Bewegung im Index.</p>';
+  const max = Math.max(...ds.map((d) => Math.abs(d.contrib)), 0.01);
+  return `<ul class="mw-bars">${ds.map((d) => `<li class="${d.group === 'handel' ? 'is-rest' : ''}"><span class="mw-bl">${esc(d.group === 'nachrichten' && d.top ? `Meldung „${d.top}“` : d.group === 'szenario' && a.scenario ? `Szenario „${a.scenario}“` : d.label)}</span>${divBar(d.contrib, max)}<span class="mw-bv num ${dir(d.contrib)}">${ppS(d.contrib)}</span></li>`).join('')}</ul>`;
+}
+
+/** Beiträge der Indexwerte (Gewicht × Veränderung); sym: Knopf zum Wert (data-mw-sym) */
+export function contribHtml(a, { n = 6, sym = true } = {}) {
+  const rows = (a.contrib ?? []).slice(0, n);
+  if (!rows.length) return '';
+  const max = Math.max(...rows.map((r) => Math.abs(r.contrib)), 0.01);
+  return `<ul class="mw-bars mw-contrib">${rows.map((r) => `<li>${sym ? `<button type="button" class="mw-bl linkish" data-mw-sym="${esc(r.symbol)}" title="Kursursachen von ${esc(r.name)}">${esc(r.name)}</button>` : `<span class="mw-bl">${esc(r.name)}</span>`}
+    <small class="mw-bw muted num" title="Gewicht im Index">${de(r.weight, 0)} %</small>${divBar(r.contrib, max)}<span class="mw-bv num ${dir(r.contrib)}" title="Veränderung ${esc(pctS(r.change, 2))}">${ppS(r.contrib)}</span></li>`).join('')}</ul>`;
+}
+
+/** Handelsanteile je Teilnehmerart als gestapelter Balken */
+export function whoHtml(by, { title = '' } = {}) {
+  const ks = Object.keys(WHO).filter((k) => (by?.[k] ?? 0) > 0.004);
+  if (!ks.length) return '<p class="muted small">Heute noch kein Umsatz.</p>';
+  return `<div class="mw-who"${title ? ` aria-label="${esc(title)}"` : ''}><span class="mw-who-bar" aria-hidden="true">${ks.map((k) => `<i class="w-${k}" style="width:${(by[k] * 100).toFixed(1)}%"></i>`).join('')}</span>
+    <ul class="mw-who-l">${ks.map((k) => `<li><span class="mw-sw w-${k}" aria-hidden="true"></span>${esc(WHO[k])} <b class="num">${de(by[k] * 100, 0)} %</b></li>`).join('')}</ul></div>`;
+}
+
+/** Ursachen eines Werts als kurze Zeile */
+export function causesLine(s) {
+  const c = (s.causes ?? []).map((x) => `${esc(x.label)} <span class="num ${dir(x.pct)}">${pctS(x.pct)}</span>`);
+  if (Math.abs(s.rest) >= 0.05 || !c.length) c.push(`Handel/Orderfluss <span class="num ${dir(s.rest)}">${pctS(s.rest)}</span>`);
+  return c.join(' · ');
+}
+
+/**
+ * Zeitleiste des Tages als SVG: Indexkurve (Vortagesschluss gestrichelt) und Marker. Jeder Marker ist ein Knopf
+ * (data-mw-mk = Index in tl.markers); darunter die Liste der Marker zum Antippen (auch ohne Maus und für Vorleser).
+ */
+export function timelineHtml(tl, { prev = null, sel = -1 } = {}) {
+  if (!tl || !tl.pts?.length) return '<p class="muted small mw-tl-empty">Die Zeitleiste beginnt mit der Eröffnung des Handels.</p>';
+  const W = 640, H = 150, pl = 6, pr = 6, pt = 12, pb = 20;
+  const xs = tl.pts.map((p) => p[0]), ys = tl.pts.map((p) => p[1]);
+  const base = prev ?? tl.prev ?? ys[0];
+  const x0 = tl.from ?? xs[0], x1 = Math.max(tl.to ?? xs[xs.length - 1], x0 + 1000);
+  let lo = Math.min(...ys, base), hi = Math.max(...ys, base);
+  if (hi - lo < base * 0.002) { const m = (hi + lo) / 2; lo = m - base * 0.001; hi = m + base * 0.001; }
+  const X = (t) => pl + ((t - x0) / (x1 - x0)) * (W - pl - pr);
+  const Y = (v) => pt + (1 - (v - lo) / (hi - lo)) * (H - pt - pb);
+  const yAt = (t) => { let k = 0; while (k < xs.length - 1 && xs[k + 1] <= t) k++; return ys[k]; };
+  const path = tl.pts.map((p, k) => `${k ? 'L' : 'M'}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join('');
+  const last = ys[ys.length - 1];
+  const cls = last > base ? 'up' : last < base ? 'down' : '';
+  const area = `${path}L${X(xs[xs.length - 1]).toFixed(1)},${Y(base).toFixed(1)}L${X(xs[0]).toFixed(1)},${Y(base).toFixed(1)}Z`;
+  const ticks = [];
+  const span = x1 - x0, step = span > 6 * 3600e3 ? 2 * 3600e3 : span > 2 * 3600e3 ? 3600e3 : span > 40 * 60e3 ? 15 * 60e3 : span > 10 * 60e3 ? 5 * 60e3 : 60e3;
+  for (let t = Math.ceil(x0 / step) * step; t <= x1 && ticks.length < 12; t += step) ticks.push(t);
+  const mk = (tl.markers ?? []).map((m, k) => {
+    const x = X(m.ts), y = Y(yAt(m.ts));
+    const shape = m.kind === 'order' ? `<rect x="${(x - 4).toFixed(1)}" y="${(y - 4).toFixed(1)}" width="8" height="8" transform="rotate(45 ${x.toFixed(1)} ${y.toFixed(1)})"/>` : `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5"/>`;
+    return `<g class="mw-mk k-${esc(m.kind)}${k === sel ? ' is-sel' : ''}" data-mw-mk="${k}" tabindex="-1"><title>${esc(hm(m.ts))} · ${esc(KIND[m.kind] ?? '')}: ${esc(m.label)}</title><line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${pt}" y2="${H - pb}"/>${shape}</g>`;
+  }).join('');
+  const svg = `<svg class="mw-tl-svg ${cls}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Verlauf des Leitindex heute mit ${(tl.markers ?? []).length} Markierungen">
+    <path class="mw-tl-area" d="${area}"/><line class="mw-tl-base" x1="${pl}" x2="${W - pr}" y1="${Y(base).toFixed(1)}" y2="${Y(base).toFixed(1)}"/>
+    <path class="mw-tl-line" d="${path}"/>${ticks.map((t) => `<text class="mw-tl-tick" x="${X(t).toFixed(1)}" y="${H - 5}" text-anchor="middle">${hm(t)}</text>`).join('')}${mk}</svg>`;
+  return `<div class="mw-tl">${svg}<p class="mw-tl-leg small muted"><span class="mw-tl-dash" aria-hidden="true"></span> Vortagesschluss${tl.open ? ' · läuft' : ' · Handelsschluss'}</p>${markerList(tl.markers, sel)}</div>`;
+}
+
+function markerList(ms, sel) {
+  if (!ms?.length) return '<p class="muted small">Heute keine markanten Ereignisse.</p>';
+  return `<ol class="mw-mks">${ms.map((m, k) => `<li><button type="button" class="mw-mki k-${esc(m.kind)}${k === sel ? ' is-sel' : ''}" data-mw-mk="${k}" aria-pressed="${k === sel}"><span class="mw-mk-dot" aria-hidden="true"></span><time class="num">${esc(m.pre ? 'vorbörslich' : hm(m.ts))}</time><span class="mw-mk-t">${esc(m.label)}</span>${m.contrib != null ? `<span class="num ${dir(m.contrib)}">${ppS(m.contrib)}</span>` : ''}</button></li>`).join('')}</ol>`;
+}
+
+/** Einzelheiten zu einem Marker: was ist passiert, welche Werte, Sprung zu Kursursachen oder Meldung */
+export function markerDetail(a, k, { admin = false } = {}) {
+  const m = a?.timeline?.markers?.[k];
+  if (!m) return '';
+  const st = m.symbol ? (a.stocks ?? []).find((s) => s.symbol === m.symbol) ?? (a.contrib ?? []).find((s) => s.symbol === m.symbol) : null;
+  const acts = [];
+  if (m.news && !admin) acts.push(`<button type="button" class="btn small ghost" data-act="newsRead" data-id="${esc(m.news)}">Meldung lesen</button>`);
+  if (m.symbol && !admin) acts.push(`<button type="button" class="btn small ghost" data-mw-sym="${esc(m.symbol)}">Kursursachen ${esc(st?.name ?? m.symbol)}</button>`);
+  if (admin && m.acc) acts.push(`<button type="button" class="btn small ghost" data-mw-acc="${esc(m.acc)}">Konto in der Spielerliste</button>`);
+  const what = m.kind === 'order'
+    ? `${esc(m.label)}.`
+    : `${esc(m.label)} ${m.contrib != null ? `trägt <b class="num ${dir(m.contrib)}">${ppS(m.contrib)}</b> zur Indexbewegung bei` : ''}${st ? `, am stärksten bei ${esc(st.name)}` : ''}.`;
+  return `<div class="mw-mkd k-${esc(m.kind)}" role="status"><b>${esc(KIND[m.kind] ?? 'Ereignis')} · ${esc(m.pre ? 'vorbörslich' : hm(m.ts))}</b><p class="small">${what}</p>${acts.length ? `<div class="mw-acts">${acts.join('')}</div>` : ''}</div>`;
+}

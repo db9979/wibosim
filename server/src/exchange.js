@@ -759,6 +759,7 @@ export class Exchange {
     }
     // Mehrfachkonten (multiacct.js): Werte-Verschiebung zwischen zwei Spielern über das Orderbuch
     g.diag?.onTrade(s, t, buyer, seller);   // Handelsanteile, Slippage, Spielerpaare (diaglog.js)
+    g.mwhy?.onTrade(s, t, buyer, seller);   // Umsatz je Teilnehmerart und Konto, große Orders (marketwhy.js)
     if (buyer && seller) g.multi?.noteTrade({ buyerOwner: g.ownerOf(buyer), sellerOwner: g.ownerOf(seller), price: t.price, qty: t.qty, mid: t.auction ? t.price : (s.midBefore ?? s.last) });
   }
 

@@ -19,6 +19,7 @@ import { showPaper } from './info.js';
 import { openCoachChat } from './coach.js';
 import { illHtml, newsPlans } from './art/ill.js';   // Vorschaubilder der Schlagzeilen
 import { mountTodayMap } from './viz/marketmap.js';   // Karte „Markt heute“
+import { mountWhyCard } from './mktwhy.js';   // Karte „Warum bewegt sich der Markt heute?“ (Platz vor der Marktkarte)
 import { planScene, MOTIFS } from './art/index.js';   // Kopfbild: Szene von Wiborg (öffentliche Schnittstelle der Illustrationen)
 import { loadGeo, geoCached } from './karte.js';   // Wetter in Wiborg (Kartendaten)
 import { skelHtml } from './skel.js';   // Platzhalter beim Laden
@@ -351,6 +352,7 @@ function render() {
   paintScene();
   patch($('#tdNews'), newsSnipHtml());
   mountTodayMap($('#tdMkt'));
+  mountWhyCard($('#tdMkt'));
   patch($('#tdHead'), loggedIn() ? headHtml() : '<p class="muted">Dein Überblick über alles, was heute ansteht.</p>');
   patch($('#tdNext'), nextHtml());
   if (document.activeElement?.closest?.('.td-plan')) return;   // Plan wird gerade ausgefüllt: Eingaben nicht überschreiben

@@ -8,6 +8,7 @@ import { icon } from './icons.js';
 import { art } from './art.js';
 import { A } from './adminbase.js';
 import { refreshHead } from './adminhead.js';
+import { marktSlotHtml, loadMarkt } from './adminmarkt.js';   // Karte „Marktanalyse“
 
 let ops = null;          // Antwort von GET /api/admin/ops
 let testRes = null;      // letzter Verbindungstest
@@ -35,6 +36,7 @@ export function opsHtml() {
   return `<div class="ops">
     <div class="card ops-status-card"><h2 class="card-h"><span class="ops-h-t">${icon('chip')} KI-Status</span><button type="button" class="btn ghost small" data-a="opsReload" aria-label="KI-Status aktualisieren">${icon('refresh')}<span>Aktualisieren</span></button></h2>
       <div class="body" id="opsStatus" aria-live="polite">${ops ? statusBody() : '<p class="muted">Lade …</p>'}</div></div>
+    ${marktSlotHtml()}
     <div class="ops-cols">
       <div class="card"><h2 class="card-h"><span class="ops-h-t">${icon('today')} Tageszusammenfassung</span></h2><div class="body" id="opsSummary">${ops ? summaryBody() : ''}</div></div>
       <div class="card"><h2 class="card-h"><span class="ops-h-t">${icon('megaphone')} Ankündigung entwerfen</span></h2><div class="body">${draftForm()}<div id="opsDrafts" class="ops-drafts"></div></div></div>
@@ -46,6 +48,7 @@ export function opsHtml() {
 }
 
 export async function loadOps() {
+  loadMarkt();
   try { ops = await api('/api/admin/ops'); } catch (e) { toast(e.message, 'err'); return; }
   if (A.att) { A.att.ops = ops; if (active()) refreshHead(); }   // Statuskopf (adminhead.js) mit frischen Zahlen
   draw();
@@ -241,7 +244,7 @@ function summaryBody() {
   return `<div class="ops-sum-h"><b class="ops-sum-t">${esc(s.title)}</b>${s.preview ? '' : byBadge(s.by, s.pending)}</div>
     <p class="muted small">${stamp}${ops.llm.summary ? '' : ' · Sprachmodell für die Zusammenfassung abgeschaltet'}</p>
     ${s.preview ? '' : `<p class="ops-sum-text${s.pending ? ' is-pending' : ''}">${esc(s.text)}</p>`}
-    <ul class="ops-points">${pts.map((p) => `<li class="t-${p.tone}"><span class="ops-dot" aria-hidden="true"></span><span class="sr">${TONE[p.tone]}: </span><b>${esc(p.area)}</b><span>${esc(p.text)}</span></li>`).join('')}</ul>
+    <ul class="ops-points">${pts.map((p) => `<li class="t-${p.tone}"><span class="ops-dot" aria-hidden="true"></span><span class="sr">${TONE[p.tone]}: </span><b>${esc(p.area)}</b><span>${esc(p.text)}${p.mw ? ' <button type="button" class="link-btn mw-det" data-goto="ki" data-goanchor="mwAdmin">Details</button>' : ''}</span></li>`).join('')}</ul>
     <div class="admin-actions"><button type="button" class="btn" data-a="opsSummary" ${s.pending ? 'disabled' : ''}>${icon('sparkles')}<span>${s.preview ? 'Zusammenfassung erstellen' : 'Neu erstellen'}</span></button>
       <span class="muted small">${ops.status.available && ops.llm.summary ? 'Kennzahlen sofort, Text vom Sprachmodell kommt nach.' : 'Ohne Sprachmodell: Kennzahlenliste.'}</span></div>`;
 }

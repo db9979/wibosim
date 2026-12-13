@@ -132,6 +132,14 @@ const GAME_SCHEMA = {
   dynamicCorridor: [0.03, { group: 'Markt', label: 'Dynamischer Preiskorridor (ggü. letztem Trade)', unit: 'Anteil', min: 0.005, max: 0.3 }],
   volAuctionSec:   [P.volAuctionSec, { group: 'Markt', label: 'Dauer Volatilitätsunterbrechung (Auktion)', unit: 's', min: 10, max: 1800 }],
   marketHaltPct:   [num('MARKET_HALT_PCT', 0.07), { group: 'Markt', label: 'Marktweite Unterbrechung ab Indexminus', unit: 'Anteil', min: 0.01, max: 0.5 }],
+  // Marktanalyse „Warum bewegt sich der Markt?“ (marketwhy.js): Ampel nach Erklärbarkeit, Konzentration je Konto
+  mwIndexPct:      [3, { group: 'Markt', label: 'Marktanalyse: Leitindex-Bewegung, ab der die Ampel die Erklärbarkeit bewertet (darunter: ruhiger Markt)', unit: '%', min: 0.5, max: 20 }],
+  mwExplainedPct:  [50, { group: 'Markt', label: 'Marktanalyse: Ampel gelb, wenn weniger als so viel der Bewegung durch erfasste Ereignisse erklärt ist', unit: '%', min: 5, max: 95 }],
+  mwRedPct:        [10, { group: 'Markt', label: 'Marktanalyse: Ampel rot, wenn sich eine Aktie um mehr als so viel ohne jedes erfasste Ereignis bewegt (Fehler- oder Manipulationsverdacht)', unit: '%', min: 2, max: 50 }],
+  mwStockPct:      [5, { group: 'Markt', label: 'Marktanalyse: einzelne Aktie gelb ab dieser Bewegung, wenn sie zu wenig erklärt ist', unit: '%', min: 1, max: 30 }],
+  mwConcPct:       [35, { group: 'Markt', label: 'Marktanalyse: Konzentration markieren, wenn ein Konto mehr als so viel des Kauf- oder Verkaufsvolumens eines Werts stellt', unit: '%', min: 10, max: 100 }],
+  mwConcMinEur:    [20_000, { group: 'Markt', label: 'Marktanalyse: Konzentration erst ab diesem Tagesumsatz des Werts prüfen', unit: '€', min: 0, max: 100_000_000 }],
+  mwEverySec:      [20, { group: 'Markt', label: 'Marktanalyse: höchstens so oft neu berechnen', unit: 's', min: 5, max: 600 }],
   // Gebühren & Orders
   feeRate:         [num('FEE_RATE', 0.0005), { group: 'Gebühren & Orders', label: 'Taker-Gebühr', unit: 'Anteil', min: 0, max: 0.01 }],
   makerFeeRate:    [0.0004, { group: 'Gebühren & Orders', label: 'Maker-Gebühr (Limit im Buch)', unit: 'Anteil', min: -0.001, max: 0.01 }],
@@ -627,6 +635,8 @@ const GAME_SCHEMA = {
   opsAutoSummary:  [true, { group: 'KI-Funktionen', label: 'Admin: Tageszusammenfassung nach Handelsschluss automatisch vorbereiten' }],
   opsDraftLlm:     [true, { group: 'KI-Funktionen', label: 'Admin: Entwürfe für Ankündigungen vom Sprachmodell formulieren lassen (sonst Vorlage)' }],
   opsLlmPerHour:   [num('OPS_LLM_PER_HOUR', 20), { group: 'KI-Funktionen', label: 'Admin-Helfer: höchstens so viele Anfragen je Zweck', unit: 'je Std.', min: 0, max: 200 }],
+  mwLlm:           [true, { group: 'KI-Funktionen', label: 'Marktanalyse: kurze Einschätzung vom Sprachmodell formulieren lassen (sonst Offline-Text)' }],
+  mwLlmPerHour:    [6, { group: 'KI-Funktionen', label: 'Marktanalyse: höchstens so viele Anfragen je Zweck (Admin, Spieler)', unit: 'je Std.', min: 0, max: 60 }],
   // Team Bühne (stage.js): ohne Sprachmodell gelten immer die regelbasierten Vorlagen
   stageReviewLlm:        [true, { group: 'KI-Funktionen', label: 'Saisonrückblick: persönlichen Erzähltext vom Sprachmodell formulieren lassen' }],
   stageReviewPerHour:    [num('STAGE_REVIEW_PER_HOUR', 30), { group: 'KI-Funktionen', label: 'Saisonrückblick: höchstens so viele Anfragen', unit: 'je Std.', min: 0, max: 1000 }],

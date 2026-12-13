@@ -43,6 +43,7 @@ export function createActions({ game, guard }) {
   READ_ONLY.add('myCerts');        // Urkunden (playerai.js)
   READ_ONLY.add('ipShare');        // Hinweis „gemeinsamer Anschluss“ (multiacct.js)
   READ_ONLY.add('lookView');       // Spielerfigur und Vitrine (look.js)
+  READ_ONLY.add('marketWhy');      // Marktanalyse „Warum bewegt sich der Markt?“ (marketwhy.js)
   for (const a of FIRM_READ) READ_ONLY.add(a);   // Spielerfirmen: Ansicht, öffentliche Angaben (firm.js)
   for (const a of FACT_READ) READ_ONLY.add(a);   // Firmen-Steckbrief, Heute kompakt (steckbrief.js)
   /** Während der Wartung (Neuaufsetzen der Börse) erlaubt: nur lesen, dazu An-/Abmelden und Prüfungen der Bot-Erkennung */
@@ -93,6 +94,7 @@ export function createActions({ game, guard }) {
     tradeJournal: (p) => ({ tradeJournal: game.tradeJournal.view(need(p)) }),
     coachResult: (p, m) => ({ answer: game.coach.result(need(p), m.id) }),
     // Markt & Information
+    marketWhy: () => ({ marketWhy: game.mwhy?.view('spieler') ?? null }),   // ohne Kontonamen und Konzentration (marketwhy.js)
     company: (p, m) => { const c = game.company(String(m.symbol), p?.id ?? null); if (p) game.prog.event(p, 'company'); return { company: { ...c, causes: game.causes.view(String(m.symbol)) } }; },
     chart: (p, m) => ({ chart: game.chartRange(String(m.symbol ?? ''), String(m.range ?? '1M'), { fine: m.fine === true }) }),
     curve: () => ({ curve: game.assets.curveView() }),

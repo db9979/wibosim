@@ -87,6 +87,7 @@ Umfang und Varianten beim Umstellen mit dem Prüfwerkzeug messen (Abschnitt 5, �
 | D | firmai.js | firmbrief, firmcoach, firmzeitung, firmantwort, firmlebenslauf, firmkrise, firmproduktname, firmpressecheck, firmpresseentwurf, firmgewerkschaft (auch genutzt von firmcall.js, firmip.js) | Spielerfirma |
 | D | firmops.js, firmnet.js, firmlegacy.js, firmleague.js | firmprojekt, firminvestor, wirtschaftsrat, firmrueckblick, firmliga | Projekte, Investoren, Wirtschaftsrat, Rückblick, Liga |
 | D | opsdesk.js | opsSummary, opsDraft | Admin-Leitstand |
+| C, D | marketwhy.js | marktWarum (C), marktAnalyse (D) | „Warum bewegt sich der Markt heute?“ (Spieler), Marktanalyse im KI-Leitstand (Admin) |
 
 Zählung: A 4 Modulgruppen (≈ 10 Zwecke), B 15 Modell-Zwecke (29 Offline-Zwecke), C ≈ 25 Zwecke, D ≈ 17 Zwecke.
 
@@ -108,7 +109,7 @@ server/src/offtext/
                  schlagzeilen.js (Prüfsatz der Nachrichtenbewertung, nur Tests)
     b-politik/   Gebiet B: figuren.js, volk.js, politik.js, parteien.js, buehne.js, briefe.js, beispiele.js
     c-spieler/   Gebiet C: coach.js, maerkte.js, dokumente.js, presse.js, tagebuch.js, hilfe.js, hilfe-fragen.js, figuren.js, forbid.js, beispiele.js,
-                 erlebnis.js, wettkampf.js, rivalen.js, portraet.js, wache.js
+                 erlebnis.js, wettkampf.js, rivalen.js, portraet.js, wache.js, marktwarum.js
     d-firma/     Gebiet D: Spielerfirma (Vorstand, Investoren, Presse, Liga, Anlässe) und Leitstand des Admins
 server/scripts/offtext-check.mjs   Prüfwerkzeug
 ```
@@ -374,6 +375,7 @@ Rückfall (Zweck aus, Korpus liefert nichts, Prüfung scheitert). Wo ein Modul d
 | `spClanchronik` | spClanchronik | playerai.js | Saisonchronik eines Clans |
 | `spLaudatio.saison` / `.jahr` | spLaudatio | playerai.js | Laudatio auf Saison- bzw. Jahresmeister |
 | `spMeldungscheck` | spMeldungscheck | playerai.js | Hinweis der Vorprüfung gemeldeter Nachrichten in der Moderation (Befund aus `msgScan`, siehe unten) |
+| `marktWarum` | marktWarum | marketwhy.js `#texts` (Daten aus `textData(a, 'spieler')`) | „Warum bewegt sich der Markt heute?“: Indexbewegung, Hauptgrund, Lernsatz je Muster (`hyp`), ohne Konten, Rat oder Prognose (Vorlage `corpus/c-spieler/marktwarum.js`, Variablen aus `d-firma/marktanalyse.js` `marktVars`) |
 | `stageReview` | stageReview | stage.js (`reviewStoryData` aus stagereview.js) | Rückblick der Bühne |
 | `stageInterview.frage` / `.antwort` | stageInterview | stage.js | Interviewfrage der Zeitung, Antwort der Figur je Charakter (ohne Empfehlung) |
 | `rivalen.kommentar`, `rivalen.spruch`, `rivalen.vorlage` | rivalen | rivals.js | Handelsnotiz einer Rivalin (ein Satz, ohne Empfehlung), Spruch nach dem Battle, Begründung der Mitzeichnung einer Vorlage |
@@ -581,6 +583,7 @@ Umgestellt: 24 Offline-Zwecke für 20 Modell-Zwecke, Bestand in `server/src/offt
 | zeitung.js | `firmzeitung` | firmai.js `paper` (alle Arten; auch für Meldungen, die das Modul schon angelegt hat) |
 | netz.js | `wirtschaftsrat`, `firmmentor.tipp`, `firmrueckblick`, `firmliga`, `firmliga.saison` | firmnet.js `onSeason` (alle Mitglieder genannt), `tips`; firmlegacy.js `orderReview`; firmleague.js `#yearEnd`, `seasonEnd` |
 | leitstand.js | `opsSummary`, `opsDraft` | opsdesk.js `summaryTemplate`, `draftTemplate` |
+| marktanalyse.js | `marktAnalyse` | marketwhy.js `#texts` (Daten aus `textData(a, 'admin')`): Ampel, Hauptgrund, stärkste Beiträge, Vermutung nur aus den Fakten (`hyp`), Konzentration nur als Anteil ohne Kontonamen |
 | pruefung.js | `firmpressecheck.befund` | firmai.js `pressCheck` (Begründung der Musterprüfung `pressScan`, sofort, `by: 'offline'`) |
 | branchen.js | – | Branchen-Eigenheiten: je Branche Produkte (94), Nutzen (64), Kundschaft (74), Orte (60), Sorgen (45), Stolz (45), dazu Berufe, Großkunden, Lieferanten, Märkte; Banken, Beratungen, Analysehäuser, Regionen |
 

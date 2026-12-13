@@ -7,6 +7,7 @@
 //   zeitung.js   Börsenzeitung über Spielerfirmen
 //   netz.js      Wirtschaftsrat, Mentoring, Saisonrückblick, Unternehmer-Liga
 //   leitstand.js Admin-Leitstand: Tageszusammenfassung aus Kennzahlen, Durchsagen der Spielleitung
+//   marktanalyse.js Marktanalyse im Leitstand: Einschätzung, warum sich der Markt bewegt (marketwhy.js)
 //   pruefung.js  Vorprüfung der Pressemitteilungen ohne Sprachmodell (firmai.js pressScan, Zweck firmpressecheck)
 //   gemeinsam.js gemeinsame Muster und Regeln des Gebiets
 //   beispiele.js Beispieldaten (Prüfwerkzeug und Tests)
@@ -20,10 +21,11 @@ import { ZEITUNG } from './zeitung.js';
 import { NETZ } from './netz.js';
 import { LEITSTAND } from './leitstand.js';
 import { PRUEFUNG } from './pruefung.js';
+import { MARKTANALYSE } from './marktanalyse.js';
 
 export default {
   gebiet: 'D',
   name: 'Spielerfirma & Admin',
-  zwecke: { ...VORSTAND, ...KAPITAL, ...BETRIEB, ...PERSONAL, ...ZEITUNG, ...NETZ, ...LEITSTAND, ...PRUEFUNG },
+  zwecke: { ...VORSTAND, ...KAPITAL, ...BETRIEB, ...PERSONAL, ...ZEITUNG, ...NETZ, ...LEITSTAND, ...PRUEFUNG, ...MARKTANALYSE },
   regeln: REGELN,
 };

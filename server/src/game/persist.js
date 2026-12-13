@@ -39,6 +39,7 @@ import { Predict } from '../predict.js';
 import { AfterHours, repairWeekRecaps } from '../afterhours.js';
 import { Analyses } from '../analyses.js';
 import { Causes } from '../causes.js';
+import { MarketWhy } from '../marketwhy.js';
 import { Population } from '../population.js';
 import { Energy } from '../energy.js';
 import { Exchange } from '../exchange.js';
@@ -195,6 +196,7 @@ export function load(g) {
   g.causes = new Causes(g, meta.causes);
   g.wibo = new WiboNews(g, meta.wibo);   // Wiborien-Fassung echter Meldungen; Originale nur im Server (wibonews.js)
   g.diag = new DiagLog(g);   // Diagnose-Mitschrift (diaglog.js): eigene Meta-Einträge diag, diagNews, diagHist
+  g.mwhy = new MarketWhy(g);   // Marktanalyse „Warum bewegt sich der Markt?“ (marketwhy.js): eigener Meta-Eintrag marketWhy
   g.pop = new Population(g, meta.pop);
   g.press = new Press(g, meta.press);   // Firmenmeldungen und Börsenzeitung (press.js)
   g.firmPress = new FirmPress(g, meta.firmPress);   // Ad-hoc- und Pressemitteilungen der Computerfirmen (firmpress.js)

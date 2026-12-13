@@ -102,7 +102,8 @@ export function runScript(g) {
   sc.script.forEach((ev, i) => {
     if (done.includes(i) || prog < ev.at) return;
     done.push(i);
-    step(g, ev);
+    // Kursursachen (causes.js): Drehbuch-Schritte zählen als Szenario, nicht als Konjunkturdaten der Vorbörse
+    if (g.causes?.with) g.causes.with(`Szenario: ${sc.title}`, () => step(g, ev)); else step(g, ev);
     if (ev.news && !ev.oil && !ev.gas) g.addNews({ id: `scn-${Date.now()}-${i}`, title: ev.news, source: 'Wirtschaftsredaktion', real: false, sentiment: ev.sentiment ?? 0, sectors: ev.sectors ?? [], ts: Date.now() }, !ev.shock);
     g.metaDirty = true;
   });
