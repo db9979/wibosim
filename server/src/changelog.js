@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.162.0', date: '2026-12-13', title: 'Infomonitor: Illustrationen auf dem E-Ink-Bild', items: [
+    { type: 'neu', text: '„Zeitung lesen“ zeigt das Titelbild des Aufmachers.' },
+    { type: 'neu', text: 'Börsennachrichten bekommen auf ihrer Unterseite das passende Szenenbild, wenn Platz ist.' },
+    { type: 'neu', text: 'Neue Seite „Bilder des Tages“: die Illustrationen des Tages groß, mit Diashow am Netzteil, auch im Querformat.' },
+    { type: 'besser', text: 'Graustufen- und Schwarzweißraster eigens für das E-Ink-Display abgestimmt.' },
+    { type: 'besser', text: 'Bilder werden im Hintergrund gezeichnet; bis sie fertig sind, erscheint die Textfassung.' },
+  ] },
   { version: '0.161.0', date: '2026-12-13', title: 'Infomonitor: Karte, Saisonkurve, Clan & Freunde, Begriff des Tages', items: [
     { type: 'neu', text: 'Neue Seite „Karte von Wiborien“: Regionen in Graustufen mit Wetter, Firmensitze aus Depot und Merkliste, die eigene Firma hervorgehoben, dazu eine kurze Legende.' },
     { type: 'neu', text: 'Neue Seite „Saisonkurve“: dein Depotwert im Saisonverlauf gegen den WIBO-10 und deine Rangnachbarn, die Linien an der Strichart erkennbar; dazu Bestwert, größter Rückgang und Rang.' },
