@@ -122,7 +122,8 @@ export function labor(kind, o = {}) {
           const X = x + br.range(-0.1, 0.1);
           // Haltung nach Regeln: Nachbarn verschieden (pickPose), Stimmung bestimmt die Ausnahmen
           let pose = pickPose(br, [['arbeit', 3], ['pipette', 3], ['notiz', 1.5], ['verschraenkt', 0.5], ['stirn', mood === 'schlecht' ? 1 : 0.2]], recent);
-          if (mood === 'alarm' && alarmed < 2 && br.chance(0.45)) { pose = br.pick(['kopf', 'stirn']); alarmed++; }
+          // Hände am Kopf im Labor nicht (mit Handschuhen bzw. Haube wirkt das wie Ohrenschützer): Hand an der Stirn, verschränkte Arme
+          if (mood === 'alarm' && alarmed < 2 && br.chance(0.45)) { pose = clean ? 'verschraenkt' : br.pick(['stirn', 'verschraenkt']); alarmed++; }
           if (mood === 'gut' && alarmed < 1 && br.chance(0.6)) { pose = 'kolben'; alarmed++; }
           items.push({ z: zb, f: ((X, rr, pose) => () => person(c, X, zb, rr, { pose, clean, occ, bobs, front: true }))(X, br.fork(`p${x.toFixed(1)}`), pose) });
         }
@@ -165,7 +166,9 @@ export function labor(kind, o = {}) {
 function person(c, X, Z, rr, o) {
   const d = dress(rr, o.clean ? 'rein' : 'labor'), hm = rr.range(1.62, 1.84), dir = rr() < 0.5 ? -1 : 1;
   let head = null;
-  const opt = { hm, ...d, coat: d.top, back: !o.front, dir, m: rr.sign(), step: 0.5, pose: o.pose, shadow: false, onHead: (cx, cy, rad, hs) => { head = { cx, cy, rad, hs }; } };
+  // Hände am Kopf ohne Handschuhe (blaue Handschuhe am Kopf wirkten wie Ohrenschützer)
+  const bare = !o.clean && o.pose === 'stirn';
+  const opt = { hm, ...d, ...(bare ? { glove: null } : {}), coat: d.top, back: !o.front, dir, m: rr.sign(), step: 0.5, pose: o.pose, shadow: false, onHead: (cx, cy, rad, hs) => { head = { cx, cy, rad, hs }; } };
   let s = standing(c, X, Z, rr, opt);
   const [x, y] = c.p(X, 0, Z), h = c.sx(hm, Z), sc = h / 100;
   o.occ.push([x - 12 * sc, y - 100 * sc, 24 * sc, 100 * sc, Z]);

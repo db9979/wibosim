@@ -40,9 +40,11 @@ export function head3(x, cy, rad, o) {
   const hs = darken(hair, 0.25), sh = o.shade ?? darken(skin, 0.28), r = rad, d = o.dir ?? 1;
   let b = '', s = '';
   // Haar hinter dem Kopf (lang, Schulter, Locken, Zopf)
-  if (st === 'lang') b += P(`M${n(x - r * 1.08)} ${n(cy)}Q${n(x - r * 1.2)} ${n(cy + r * 1.9)} ${n(x - r * 0.9)} ${n(cy + r * 2.3)}H${n(x + r * 0.9)}Q${n(x + r * 1.2)} ${n(cy + r * 1.9)} ${n(x + r * 1.08)} ${n(cy)}Z`, o.back ? hair : hs);
+  // von hinten fällt langes Haar über den Rücken (breiter, mit Strähnen), damit es nie wie ein verdecktes Gesicht wirkt
+  if (st === 'lang' && o.back) b += P(`M${n(x - r * 1.08)} ${n(cy)}Q${n(x - r * 1.3)} ${n(cy + r * 2)} ${n(x - r * 1.12)} ${n(cy + r * 3)}Q${n(x)} ${n(cy + r * 3.25)} ${n(x + r * 1.12)} ${n(cy + r * 3)}Q${n(x + r * 1.3)} ${n(cy + r * 2)} ${n(x + r * 1.08)} ${n(cy)}Z`, hair) + (r > 6 ? P(`M${n(x - r * 0.45)} ${n(cy + r * 1.3)}q${n(-r * 0.1)} ${n(r * 1)} ${n(-r * 0.25)} ${n(r * 1.7)}M${n(x + r * 0.4)} ${n(cy + r * 1.3)}q${n(r * 0.12)} ${n(r * 1)} ${n(r * 0.28)} ${n(r * 1.75)}M${n(x)} ${n(cy + r * 1.4)}v${n(r * 1.7)}`, 'none', ` stroke="${darken(hair, 0.22)}" stroke-width="${n(Math.max(0.5, r * 0.09))}" stroke-linecap="round" opacity=".7"`) : '');
+  else if (st === 'lang') b += P(`M${n(x - r * 1.08)} ${n(cy)}Q${n(x - r * 1.2)} ${n(cy + r * 1.9)} ${n(x - r * 0.9)} ${n(cy + r * 2.3)}H${n(x + r * 0.9)}Q${n(x + r * 1.2)} ${n(cy + r * 1.9)} ${n(x + r * 1.08)} ${n(cy)}Z`, o.back ? hair : hs);
   else if (st === 'schulter') b += P(`M${n(x - r * 1.08)} ${n(cy)}Q${n(x - r * 1.15)} ${n(cy + r * 1.2)} ${n(x - r * 0.95)} ${n(cy + r * 1.45)}H${n(x + r * 0.95)}Q${n(x + r * 1.15)} ${n(cy + r * 1.2)} ${n(x + r * 1.08)} ${n(cy)}Z`, o.back ? hair : hs);
-  else if (st === 'locken') b += C(x, cy - r * 0.15, r * 1.24, hs);
+  else if (st === 'locken') b += C(x, cy - r * (o.back ? 0.05 : 0.15), r * 1.24, o.back ? hair : hs);   // von hinten ein Lockenkopf in einer Farbe, kein dunkler Rahmen wie eine Kapuze
   if (st === 'zopf' && o.back) b += P(`M${n(x - r * 0.22)} ${n(cy + r * 0.4)}h${n(r * 0.44)}l${n(-r * 0.06)} ${n(r * 1.8)}h${n(-r * 0.32)}z`, hair);
   if (st === 'zopf' && !o.back) b += P(`M${n(x + d * r * 0.6)} ${n(cy - r * 0.6)}q${n(d * r * 0.9)} ${n(r * 0.3)} ${n(d * r * 0.7)} ${n(r * 1.6)}l${n(-d * r * 0.3)} 0q${n(d * r * 0.05)} ${n(-r * 0.9)} ${n(-d * r * 0.5)} ${n(-r * 1.2)}z`, hs);
   if (st === 'dutt' && !o.back) b += C(x - d * r * 0.25, cy - r * 0.95, r * 0.48, hs);
@@ -50,9 +52,10 @@ export function head3(x, cy, rad, o) {
   const ear = (sx) => o.ears === false ? '' : E(x + sx * r * 0.98, cy + r * 0.08, r * 0.2, r * 0.32, mix(skin, sh, 0.35));
   if (o.back) {
     s += ear(-1) + ear(1) + C(x, cy, r, skin);
-    if (st === 'glatze') s += P(`${dome(x, r, cy + r * 0.1, cy + r * 1.04)}L${n(x + r * 0.9)} ${n(cy - r * 0.1)}Q${n(x)} ${n(cy + r * 0.75)} ${n(x - r * 0.9)} ${n(cy - r * 0.1)}Z`, hair, ' opacity=".9"') + E(x - lit * r * 0.3, cy - r * 0.45, r * 0.32, r * 0.2, '#ffffff', ' opacity=".18"');
+    if (st === 'glatze') s += P(`${dome(x, r, cy + r * 0.1, cy + r * 1.04)}L${n(x + r * 0.9)} ${n(cy - r * 0.1)}Q${n(x)} ${n(cy + r * 0.45)} ${n(x - r * 0.9)} ${n(cy - r * 0.1)}Z`, mix(hair, skin, 0.3), ' opacity=".9"') + E(x - lit * r * 0.3, cy - r * 0.45, r * 0.32, r * 0.2, '#ffffff', ' opacity=".18"');
     else {
-      const low = st === 'kurz' || st === 'seite' ? 0.5 : st === 'locken' ? 0.7 : 1.05;
+      // Haaransatz im Nacken tief (etwa Ohrläppchen): sonst wirkt die freie Haut wie ein Gesicht unter einem Pony
+      const low = st === 'kurz' || st === 'seite' ? 0.98 : 1.05;
       s += P(`${dome(x, r * 1.03, cy + r * low * 0.6, cy - r * 1.06)}Q${n(x)} ${n(cy + r * (low > 1 ? 1.5 : low + 0.2))} ${n(x - r * 1.03)} ${n(cy + r * low * 0.6)}Z`, hair);
       if (st === 'dutt') s += C(x, cy - r * 0.3, r * 0.5, hs) + C(x - r * 0.1, cy - r * 0.38, r * 0.3, hair);
       if (st === 'locken') s += C(x - r * 0.5, cy - r * 0.55, r * 0.42, hair) + C(x + r * 0.5, cy - r * 0.55, r * 0.42, hair) + C(x, cy - r * 0.85, r * 0.45, hair);

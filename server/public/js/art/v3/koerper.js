@@ -15,7 +15,7 @@ let F = n;
 const setRound = (h) => { F = h > 480 ? n : Math.round; };
 import { head3, headStyle } from './kopf.js';
 
-const UA = 19, FA = 16.5, SH = 9.6, SY = 81.5, HIP = 52;
+export const UA = 19, FA = 16.5, SH = 9.6, SY = 81.5, HIP = 52;
 
 /** sich verjüngende Kapsel von (x1, y1, Radius r1) nach (x2, y2, r2) als Pfad */
 export function capsule(x1, y1, r1, x2, y2, r2) {
@@ -24,13 +24,16 @@ export function capsule(x1, y1, r1, x2, y2, r2) {
 }
 
 /** Ellbogen für Schulter S, Handgelenk W (Einheiten, y nach oben), Knochenlängen a, b; Hinweis el: out|down|up */
-function solve(S, W, a, b, el, side) {
+export function solve(S, W, a, b, el, side) {
   let dx = W[0] - S[0], dy = W[1] - S[1], d = Math.hypot(dx, dy);
   const max = (a + b) * 0.995, min = Math.abs(a - b) + 0.5;
   if (d > max) { dx *= max / d; dy *= max / d; d = max; }
   if (d < min) { const k = min / (d || 1); dx *= k; dy *= k; d = min; }
   const w = [S[0] + dx, S[1] + dy];
-  const t = (a * a - b * b + d * d) / (2 * d), hgt = Math.sqrt(Math.max(0, a * a - t * t));
+  const t = (a * a - b * b + d * d) / (2 * d);
+  let hgt = Math.sqrt(Math.max(0, a * a - t * t));
+  // gehobener Arm: Ellbogen nur leicht gebeugt (sonst spitzer Knick wie ">"; der Oberarm wirkt dann etwas verkürzt)
+  if (el === 'out' && W[1] > S[1] + 15) hgt = Math.min(hgt, 0.04 * d);
   const ux = dx / d, uy = dy / d, mx = S[0] + ux * t, my = S[1] + uy * t;
   const e1 = [mx - uy * hgt, my + ux * hgt], e2 = [mx + uy * hgt, my - ux * hgt];
   let e;
@@ -55,7 +58,7 @@ export function POSE(name, m = 1, view = 'front') {
     case 'gehen': return { arms: [A(-11, 48 + 2.5 * m), A(11, 48 - 2.5 * m)], walk: true };
     case 'tippen': return { arms: [A(-6.5, 66, { layer: hide, k1: 0.82, k2: 0.32, el: 'down' }), A(6.5, 66, { layer: hide, k1: 0.82, k2: 0.32, el: 'down' })] };
     case 'maus': return { arms: pair(A(-6.5, 66, { layer: hide, k1: 0.82, k2: 0.32, el: 'down' }), A(12.5, 65, { layer: hide, k1: 0.8, k2: 0.35, el: 'down' })) };
-    case 'telefon': return { arms: pair(A(-6.5, 66, { layer: hide, k1: 0.82, k2: 0.32, el: 'down' }), A(8.6, 86, { e: [14, 69], layer: view === 'back' ? 'back' : 'top', hold: 'handset' })), turn: m };
+    case 'telefon': return { arms: pair(A(-6.5, 66, { layer: hide, k1: 0.82, k2: 0.32, el: 'down' }), A(8.6, 86, { e: [14, 69], layer: view === 'back' ? 'back' : 'top', hold: 'handset' })) };
     case 'kopf': return { arms: [A(-6.2, 95.5, { layer: 'top', k2: 0.9 }), A(6.2, 95.5, { layer: 'top', k2: 0.9 })] };
     case 'stirn': return { arms: pair(A(-11.4, 47), A(4.6, 92.5, { e: [16.5, 74], layer: view === 'back' ? 'back' : 'top' })) };
     case 'zurueck': return view === 'back'
@@ -73,7 +76,8 @@ export function POSE(name, m = 1, view = 'front') {
     case 'notiz': return { arms: pair(A(-2.5, 64, { layer: hide, k2: 0.55, el: 'down', hold: 'pad' }), A(2.5, 66.5, { layer: hide, k2: 0.5, el: 'down', hold: 'pen' })) };
     case 'foto': return view === 'back'
       // von hinten: Unterarme und Kamera vor dem Gesicht, vom Kopf verdeckt; Ellbogen seitlich abgespreizt
-      ? { arms: [A(-3, 92, { e: [-14, 73], layer: 'mid', k2: 0.5, hold: 'camera' }), A(3, 92, { e: [14, 73], layer: 'mid', k2: 0.5 })] }
+      // von hinten: Ellbogen hoch und seitlich abgewinkelt, Hände auf Ohrhöhe an den Enden der Kamera
+      ? { arms: [A(-8.4, 93.5, { e: [-17.5, 85], layer: 'mid', k2: 0.5, hold: 'camera' }), A(8.4, 93.5, { e: [17.5, 85], layer: 'mid', k2: 0.5 })] }
       : { arms: [A(-6.2, 90, { layer: 'top', k2: 0.55, el: 'down', hold: 'camera' }), A(6.2, 90, { layer: 'top', k2: 0.55, el: 'down' })] };
     case 'stativ': return { arms: pair(A(-11.4, 47), A(11.8, 64, { k1: 0.92, k2: 0.45, el: 'down', layer: hide })) };   // Hand vorn am Schwenkarm
     case 'arbeit': return { arms: [A(-6, 54, { layer: hide, k1: 0.85, k2: 0.5, el: 'down' }), A(6, 54, { layer: hide, k1: 0.85, k2: 0.5, el: 'down' })] };
@@ -91,7 +95,7 @@ export function POSE(name, m = 1, view = 'front') {
 
 /**
  * Körper an Bildpunkt (x, y) mit Körpergröße h px. o: { view: 'front' | 'back', seat (y = Sitzfläche), kneel, pose
- * (Name oder {arms}), m (führende Seite), lean, turn, dir, top (Oberteil-Farbe), kind (hemd | bluse | pulli | sakko |
+ * (Name oder {arms}), m (führende Seite), lean, dir, top (Oberteil-Farbe), kind (hemd | bluse | pulli | sakko |
  * kittel | suit | jacke), under (Hemd unter Sakko/Kittel), tie, pants, shoes, skin, hair, style, grey, headset,
  * glasses, glove, cap, vest, scarf, lit, rim, step (0…1), legs: false (Beine weglassen, z. B. hinter dem Tisch), maxLod
  * (Detailstufe begrenzen, wenn der Körper größtenteils verdeckt ist),
@@ -159,8 +163,11 @@ export function body(c, x, y, h, o) {
     const ln = (d, col, w, ex = '') => `<path d="${d}" fill="none" stroke="${col}" stroke-width="${F(w * s)}"${ex}/>`;
     if (back) {
       // Rücken: Mittelnaht bzw. Passe, Schulterblatt-Falten
-      if (h < 200) { /* Nähte erst bei großen Figuren */ } else if (kind === 'sakko' || kind === 'jacke' || kind === 'kittel') torso += ln(`M${pt(0, 84)}L${pt(0, hem + 0.5)}`, darken(top, 0.3), 0.6, ' opacity=".6"');
-      else torso += ln(`M${pt(-9.5, 78.5)}Q${pt(0, 77)} ${pt(9.5, 78.5)}`, darken(top, 0.25), 0.6, ' opacity=".5"');
+      // Rücken eindeutig als Rücken: Kittel mit Rückengurt, Sakko mit Rückennaht ab der Taille, Hemd mit nach oben
+      // gewölbter Passe (keine Linie, die wie eine Knopfleiste oder ein Ausschnitt wirkt)
+      if (kind === 'kittel') torso += P(`M${pt(-5.5, 61.5)}L${pt(5.5, 61.5)}L${pt(5.5, 59.3)}L${pt(-5.5, 59.3)}z`, darken(top, 0.1)) + (h >= 200 ? C(X(-4.5, 60.4), Y(60.4), 0.55 * s, darken(top, 0.3)) + C(X(4.5, 60.4), Y(60.4), 0.55 * s, darken(top, 0.3)) : '');
+      else if (h < 200) { /* Nähte erst bei großen Figuren */ } else if (kind === 'sakko' || kind === 'jacke') torso += ln(`M${pt(0, 66)}L${pt(0, hem + 0.5)}`, darken(top, 0.3), 0.6, ' opacity=".6"');
+      else torso += ln(`M${pt(-9.5, 77.5)}Q${pt(0, 80.5)} ${pt(9.5, 77.5)}`, darken(top, 0.25), 0.6, ' opacity=".5"');
       if (h > 300) torso += ln(`M${pt(-6, 74)}Q${pt(-4, 68)} ${pt(-5.5, 63)}M${pt(6, 74)}Q${pt(4, 68)} ${pt(5.5, 63)}`, darken(top, 0.2), 0.5, ' opacity=".4"');
       // Kragen hinten
       torso += P(`M${pt(-3.6, 85.2)}Q${pt(0, 86.4)} ${pt(3.6, 85.2)}L${pt(3.2, 83.8)}Q${pt(0, 84.6)} ${pt(-3.2, 83.8)}z`, kind === 'sakko' ? darken(top, 0.2) : kind === 'hemd' || kind === 'bluse' ? lighten(top, 0.08) : darken(top, 0.12));
@@ -232,11 +239,14 @@ export function body(c, x, y, h, o) {
   // Kamera vor dem Gesicht (Fotograf): zwischen den Händen
   const cam = arms.some((a) => a.hold === 'camera');
   // ------------------------------------------------ Hals und Kopf
-  const turn = o.turn ?? pz.turn ?? 0, rad = 6.3 * s;
+  const rad = 6.3 * s;
   const cx = X(0, 93.6) + (back ? 0 : 0.35 * (o.dir ?? 1) * s), cy = Y(93.6);
   head += P(capsule(X(0, 84), Y(84), 2.5 * s, X(0, 89.5), Y(89.5), 2.3 * s), o.suit ? darken(top, 0.08) : darken(skin, 0.14));   // im Reinraumanzug deckt die Haube den Hals
   const hk = o.style ? { style: o.style, grey: o.grey } : headStyle(`${F(x)}|${F(y)}|${skin}|${o.hair}`);
-  let hs = head3(cx, cy, rad, { skin, hair: o.hair, style: o.cap || o.suit ? 'kurz' : hk.style, grey: hk.grey, back, dir: o.dir ?? 1, lit, turn: back ? turn : undefined, face: lod === 2 });
+  // Kopfansicht immer aus derselben Ausrichtung wie der Rumpf (keine halb gedrehten Köpfe auf Rücken)
+  const ho = { skin, hair: o.hair, style: o.cap || o.suit ? 'kurz' : hk.style, grey: hk.grey, back, dir: o.dir ?? 1, lit, face: lod === 2 };
+  let hs = head3(cx, cy, rad, ho);
+  c.figs?.push({ x, y, h, lod, torso: back ? 'back' : 'front', head: ho.back ? 'back' : ho.turn ? 'halb' : 'front', face: !ho.back });
   if (o.suit) {
     hs += back ? C(cx, cy, rad * 1.14, top) : `<path d="M${F(cx - rad * 1.14)} ${F(cy + rad * 1.1)}V${F(cy - rad * 0.1)}C${F(cx - rad * 1.14)} ${F(cy - rad * 1.65)} ${F(cx + rad * 1.14)} ${F(cy - rad * 1.65)} ${F(cx + rad * 1.14)} ${F(cy - rad * 0.1)}V${F(cy + rad * 1.1)}H${F(cx + rad * 0.72)}V${F(cy - rad * 0.26)}H${F(cx - rad * 0.72)}V${F(cy + rad * 1.1)}z" fill="${top}"/>` + R(cx - rad * 0.7, cy + rad * 0.1, rad * 1.4, rad * 0.75, '#e8f0f4');
   }
@@ -245,9 +255,18 @@ export function body(c, x, y, h, o) {
   if (o.cap) hs += `<path d="M${F(cx - rad * 1.04)} ${F(cy - rad * 0.3)}Q${F(cx)} ${F(cy - rad * 1.6)} ${F(cx + rad * 1.04)} ${F(cy - rad * 0.3)}z" fill="${o.cap}"/>` + R(cx - rad * 1.18, cy - rad * 0.4, rad * 2.36, rad * 0.22, darken(o.cap, 0.25));
   let camS = '';
   if (cam) {
-    const cw = 13 * s, chh = 8 * s, kx = cx, ky = cy + 0.5 * s;
-    camS = R(kx - cw / 2, ky - chh / 2, cw, chh, '#17191e') + R(kx - cw * 0.12, ky - chh / 2 - 2.6 * s, cw * 0.32, 2.6 * s, '#22252b');
-    if (!back) camS += C(kx + 1.5 * s, ky + 0.5 * s, 3.2 * s, '#2a2e36') + C(kx + 1.5 * s, ky + 0.5 * s, 2 * s, '#4a6a8a');
+    const kx = cx, ky = cy + 0.5 * s;
+    if (back) {
+      // von hinten: Kamerakörper breiter als der Kopf (ragt links und rechts heraus), Aufsteckblitz an der Seite m auf
+      // einer Schiene, Blitzkopf über Kopfhöhe – fest mit der Kamera verbunden
+      const cw = 19 * s, chh = 8.5 * s, fx = kx + m * 7.6 * s;
+      camS = R(kx - cw / 2, ky - chh / 2, cw, chh, '#1b1d22', ` rx="${F(1.2 * s)}"`) + R(kx - cw / 2, ky - chh / 2, cw, 1.6 * s, '#2c3038');
+      camS += R(fx - 0.7 * s, ky - chh / 2 - 6 * s, 1.4 * s, 6 * s, '#2a2d34') + R(fx - 2.6 * s, ky - chh / 2 - 10.4 * s, 5.2 * s, 4.6 * s, '#22252b') + R(fx - 2.2 * s, ky - chh / 2 - 10 * s, 4.4 * s, 1.5 * s, '#e8eef4');
+    } else {
+      const cw = 13 * s, chh = 8 * s;
+      camS = R(kx - cw / 2, ky - chh / 2, cw, chh, '#17191e') + R(kx - cw * 0.12, ky - chh / 2 - 2.6 * s, cw * 0.32, 2.6 * s, '#22252b');
+      camS += C(kx + 1.5 * s, ky + 0.5 * s, 3.2 * s, '#2a2e36') + C(kx + 1.5 * s, ky + 0.5 * s, 2 * s, '#4a6a8a');
+    }
   }
   head += hs;
   if (o.onHead) o.onHead(cx, cy, rad, hs);
@@ -292,12 +311,14 @@ function bodyLite(c, x, y, s, o, k) {
   if (lod === 0) hs = C(cx, cy, rad, skin) + P(`M${F(cx - rad)} ${F(cy)}a${F(rad)} ${F(rad)} 0 0 1 ${F(rad * 2)} 0z`, o.suit ? top : o.hair);
   else {
     const hk = o.style ? { style: o.style, grey: o.grey } : headStyle(`${F(x)}|${F(y)}|${skin}|${o.hair}`);
-    hs = head3(cx, cy, rad, { skin, hair: o.hair, style: o.suit ? 'kurz' : hk.style, grey: hk.grey, back, lit, face: false, ears: rad >= 7 });
+    const ho = { skin, hair: o.hair, style: o.suit ? 'kurz' : hk.style, grey: hk.grey, back, lit, face: false, ears: rad >= 7 };
+    hs = head3(cx, cy, rad, ho);
+    c.figs?.push({ x, y, h: s * 100, lod, torso: back ? 'back' : 'front', head: ho.back ? 'back' : ho.turn ? 'halb' : 'front', face: !ho.back });
     if (o.suit) hs += back ? C(cx, cy, rad * 1.14, top) : P(`M${F(cx - rad * 1.14)} ${F(cy + rad * 1.0)}V${F(cy - rad * 0.1)}C${F(cx - rad * 1.14)} ${F(cy - rad * 1.65)} ${F(cx + rad * 1.14)} ${F(cy - rad * 1.65)} ${F(cx + rad * 1.14)} ${F(cy - rad * 0.1)}V${F(cy + rad * 1.0)}H${F(cx + rad * 0.7)}V${F(cy - rad * 0.2)}H${F(cx - rad * 0.7)}V${F(cy + rad * 1.0)}z`, top);
     if (o.headset) hs += `<path d="M${F(cx - rad)} ${F(cy)}C${F(cx - rad)} ${F(cy - rad * 1.4)} ${F(cx + rad)} ${F(cy - rad * 1.4)} ${F(cx + rad)} ${F(cy)}" stroke="#1d1f26" stroke-width="${F(rad * 0.2)}" fill="none"/>`;
   }
   // Kamera vor dem Gesicht: von hinten hinter dem Kopf (ragt seitlich heraus), von vorn davor
-  const cam = A.some((q) => q.a.hold === 'camera') ? R(cx - 7.6 * s, cy - 3.5 * s, 15.2 * s, 7.5 * s, '#17191e') : '';
+  const cam = A.some((q) => q.a.hold === 'camera') ? R(cx - (back ? 9.5 : 6.5) * s, cy - 3.5 * s, (back ? 19 : 13) * s, 8 * s, '#17191e') + (back ? R(cx + k.m * 7.6 * s - 2.4 * s, cy - 13.5 * s, 4.8 * s, 10 * s, '#22252b') + R(cx + k.m * 7.6 * s - 2 * s, cy - 13.1 * s, 4 * s, 1.5 * s, '#e8eef4') : '') : '';
   if (back) t += cam;
   t += hs;
   if (o.onHead) o.onHead(cx, cy, rad, hs);
@@ -356,7 +377,7 @@ export function dress(r, set, pal = {}) {
   const skin = r.pick(SKIN), hair = r.pick(HAIR);
   const SHIRT = ['#f3f4f6', '#eef1f5', '#d4e3f3', '#c3d6ec', '#dcdfe4', '#efe4e6', '#e4ebf1', '#f5f0e6', '#9fb3c8'];
   const SUIT = ['#2b3550', '#33373f', '#4a505c', '#3a3330', '#1f2633', '#5a4a3a'];
-  const CAS = ['#8c3b3b', '#c79a48', '#4f6d4f', '#6b4f7a', '#5d7f9a', '#d8cfc0', '#2d5d8c', '#7a3b5e', '#3b4a6b', '#8a8f96', '#b56d4a'];
+  const CAS = ['#8c3b3b', '#c79a48', '#4f6d4f', '#6b4f7a', '#5d7f9a', '#c9ccd2', '#2d5d8c', '#7a3b5e', '#3b4a6b', '#8a8f96', '#a3403a'];   // keine hautähnlichen Töne (Oberkörper wirkte sonst nackt)
   const PANTS = ['#2a2e38', '#33373f', '#2b3550', '#3a3330', '#4a4f58', '#1f2633'];
   const TIES = ['#7a1f2a', '#1d2b5a', '#2f4a3a', '#5a4a1a', '#3a3a4a'];
   let o;

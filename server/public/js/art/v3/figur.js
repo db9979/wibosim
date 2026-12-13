@@ -68,7 +68,7 @@ export function seatedBack(c, x, y, h, r, Z, o = {}) {
   const side = r.chance(0.5) ? 1 : -1, p = o.pose ?? 'ruhig';
   const map = { ruhig: 'tisch', drehen: 'tippen', zeigen: o.phone ? 'handy2' : 'zeigen-sitz' };
   const pose = map[p] ?? p;
-  let out = body(c, x, y, h, { view: 'back', seat: true, pose, m: side, top: coat, kind: o.kind ?? 'hemd', skin, hair, headset: o.headset, turn: p === 'drehen' ? side : undefined, lit: c.side ?? 1, onHead: o.onHead, pants: '#2a2e38', maxLod: o.maxLod });
+  let out = body(c, x, y, h, { view: 'back', seat: true, pose, m: side, top: coat, kind: o.kind ?? 'hemd', skin, hair, headset: o.headset, lit: c.side ?? 1, onHead: o.onHead, pants: '#2a2e38', maxLod: o.maxLod });
   if (o.chair === 'office') out += officeChair(x, y, h / 100, c.air('#262a33', Z ?? 8, 0.5), { view: 'back', jacket: o.jacket, lite: c.lite && h < 40 });
   return out;
 }

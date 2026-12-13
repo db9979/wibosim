@@ -227,13 +227,13 @@ export function presse() {
         // kniend oder stehend, von hinten; Kamera vor dem Gesicht (Gelenk-Pose „foto“)
         const kneel = rr() < 0.4;
         const nd = c.dims?.length ?? 0;
-        let s = standing(c, X, Z, rr, { hm, ...dress(rr, 'presse'), back: true, kneel, pose: 'foto', m: rr.sign(), shadow: false });
+        const m = rr.sign();
+        let s = standing(c, X, Z, rr, { hm, ...dress(rr, 'presse'), back: true, kneel, pose: 'foto', m, shadow: false });
         // Kniende nicht als stehende Menschen melden (sonst verschiebt sich der Maßstab der Größenprüfung)
         if (kneel && c.dims && c.dims.length > nd) c.dims[c.dims.length - 1][0] = 'Mensch kniend';
+        // Blitzkopf sitzt auf der Kamera (von koerper.js gezeichnet): nur der Merkpunkt für die Animationsebene
         const [fx, fy] = c.p(X, c.ground(X, Z), Z), sc = c.sx(hm, Z) / 100, cy = fy - (93.6 - (kneel ? 21 : 0)) * sc;
-        // Blitz auf der Kamera (über dem Kopf sichtbar): Merkpunkt für die Animationsebene
-        s += R(fx - 2.4 * sc, cy - 10.5 * sc, 4.8 * sc, 3.4 * sc, '#2a2d34') + R(fx - 2 * sc, cy - 10.1 * sc, 4 * sc, 1.2 * sc, '#e8eef4');
-        hook(c, { t: 'flash', x: fx, y: cy - 9 * sc, r: Math.max(6, 18 * sc) });
+        hook(c, { t: 'flash', x: fx + m * 7.6 * sc, y: cy - 12.5 * sc, r: Math.max(6, 18 * sc) });
         return s;
       })(X, Z, fr.fork(`f${i}`)) });
     }
@@ -255,7 +255,7 @@ export function presse() {
           c.foot('Stuhl', xx, 0, z);
           const seat = c.p(xx, 0.46, z);
           const chair = hallChair(seat[0], seat[1], c.sx(1.75, z) / 100, c.air('#23262e', z, 0.5), { lite: c.lite });
-          if (rr() < 0.8) {
+          if (rr() < 0.8 && !(seat[1] - 0.29 * c.sx(1.75, z) > c.H - 0.05 * c.sx(1.75, z))) {
             // Haltung nach Stimmung: bei Alarm viele gehobene Telefone und Meldungen, sonst Zuhören und Mitschreiben
             const al = mood === 'alarm';
             const pose = pickPose(rr, [['ruhig', 4], ['notiz', 3.2], ['handy', al ? 2.6 : 0.8], ['melden', al ? 1.2 : 0.5], ['drehen', 1.2], ['handy2', al ? 1 : 0.4]], recent);
@@ -410,7 +410,9 @@ export function plenar(c, p, pl, r) {
         if (sx < -c.sx(0.6, Z) || sx > c.W + c.sx(0.6, Z) || Z < 1) continue;
         c.foot('Stuhl', X, Y, Z);
         const [x, y] = c.p(X, Y + 0.46, Z), h = c.sx(rr.range(1.62, 1.82), Z);
-        if (rr() < 0.82) {
+        // Vordergrund: liegen die Schultern unter dem Bildrand, bliebe nur ein Kopf ohne Körper – dort niemand
+        const cut = y - 0.29 * h > c.H - 0.03 * h;
+        if (rr() < 0.82 && !cut) {
           const al = mood === 'alarm';
           const pose = pickPose(rr, [['ruhig', 4], ['notiz', 2], ['tippen', 1.2], ['drehen', 1.2], ['zurueck', al ? 0.3 : 0.6], ['melden', al ? 1 : 0.25], ['zeigen', al ? 1 : 0.3]], recent);
           const coat = rr.pick(SUITS.concat(CASUAL.slice(0, 4)));
