@@ -2,6 +2,14 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.174.0', date: '2026-12-13', title: 'Zeitskalen: Legislatur über zwei Saisons, schnellere Konjunktur', items: [
+    { type: 'neu', text: 'Die Legislatur dauert jetzt zwei Saisons: Gewählt wird nur noch in jeder zweiten Saison. Die Politik-Seite zeigt immer, wann die nächste Wahl ist; der Stimmzettel öffnet mit Beginn der Wahlsaison.' },
+    { type: 'neu', text: 'In der Saison ohne Wahl zieht die Koalition Halbzeitbilanz: neue Vorhaben kommen hinzu, wer nichts geschafft hat, streitet und verliert in den Umfragen.' },
+    { type: 'besser', text: 'Die Konjunktur bewegt sich spürbar schneller: Innerhalb weniger Saisons gibt es Auf- und Abschwünge, ohne dass Inflation oder Leitzins nervös werden.' },
+    { type: 'besser', text: 'Die Arbeitslosigkeit steigt in einer Rezession nach und nach und sinkt im Aufschwung langsam wieder, statt mit jeder BIP-Zahl zu springen.' },
+    { type: 'besser', text: 'Gesetzeskosten bauen sich über einige Wochen auf und werden erst über etwa eine Legislatur gegenfinanziert; der Haushalt zeigt, was beschlossen, aber noch nicht wirksam ist. Gesetze wirken länger auf die Wirtschaft.' },
+    { type: 'fix', text: 'Das Defizit springt nicht mehr bei jeder Konjunkturmeldung und jedem Inkrafttreten.' },
+  ] },
   { version: '0.173.0', date: '2026-12-13', title: 'Börse realistischer (2): echter Kursverlauf', items: [
     { type: 'neu', text: 'Aktien laufen realistischer zusammen: gemeinsamer Markttrend mit Beta je Branche und eigene Branchenbewegungen.' },
     { type: 'neu', text: 'Ruhige und unruhige Börsenphasen wechseln sich ab; nach Kursrückgängen wird es unruhiger.' },
