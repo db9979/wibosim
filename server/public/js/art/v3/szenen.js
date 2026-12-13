@@ -829,8 +829,9 @@ function hospitalItems(c, p, pl, r, sc, kind = 'klinik') {
     } });
     const tx = dir > 0 ? x1 - 9 : x0 + 5;
     s += solid(c, tx, tx + 4, 0, H + 2.4, Z0 - 0.6, Z0 + 0.4, mix(band, '#9ab4c8', 0.5), { face: (nm, F, w, h, nv, ZZ) => (nm === 'front' ? P(F.q(0.3, 1, w - 0.3, h - 0.6), c.air(mix('#2a4a6a', c.T.sky[2] ?? '#9ab', 0.45), ZZ, 0.7)) : '') });
-    s += rq(c, X - 9, H + 0.3, X + 9, H + 2.5, Z0 + 1, c.air('#f6f6f2', Z0, 0.7));
-    s += textAt(c, X, H + 0.75, Z0 + 0.98, 1.6, small ? 'HAUS AM LINDENHAIN' : 'KREISKLINIKUM', c.air(band, Z0, 0.7), { weight: 800, ls: 1 });
+    const name = small ? 'HAUS AM LINDENHAIN' : 'KREISKLINIKUM', ts = small ? 1.2 : 1.6, tw = name.length * ts * 0.36 + 1.2;
+    s += rq(c, X - tw, H + 0.3, X + tw, H + 2.5, Z0 + 1, c.air('#f6f6f2', Z0, 0.7));
+    s += textAt(c, X, H + 0.8, Z0 + 0.98, ts, name, c.air(band, Z0, 0.7), { weight: 800, ls: 1 });
     // Haupteingang mit Vordach
     const ex = X - dir * 6;
     s += door(c, ex - 1.3, 0, Z0 - 0.02, 2.4, { h: 2.6, frame: '#5a6068' }) + door(c, ex + 1.3, 0, Z0 - 0.02, 2.4, { h: 2.6, frame: '#5a6068' });
