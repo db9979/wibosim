@@ -149,12 +149,7 @@ export function labor(kind, o = {}) {
       const free = (b, z) => !occ.some(([x, y, w, h, oz]) => oz < z - 0.05 && x < b.x + b.w && x + w > b.x && y < b.y + b.h && y + h > b.y);
       let k = 0;
       for (const b of bobs) { if (k >= 3) break; if (free(b, b.z) && lr() < 0.7) { hook(c, { t: 'bob', x: b.x, y: b.y, w: b.w, h: b.h, svg: b.svg }); k++; } }
-      // Person im Mittelgang zwischen den Bänken
-      const zA = Math.max(pl.z0 + 2.2, 4.6), zB = Math.min(Zw - 2, zA + 5), X = clamp(c.camX + lr.range(-0.15, 0.15), -0.3, 0.3);
-      const toward = lr() < 0.5, hm = lr.range(1.64, 1.82), [x, y] = c.p(X, 0, zA), h = c.sx(hm, zA);
-      const d = dress(lr, clean ? 'rein' : 'labor'), top = c.air(c.shade(d.top, [0, 0, -1], 0.9), zA, 0.7);
-      const svg = body(c, x, y, h, { ...d, top, pants: clean ? top : d.pants, view: toward ? 'front' : 'back', pose: 'gehen', step: 0.5, lit: c.side });
-      hook(c, { t: 'walk', x: x - h * 0.3, y: y - h * 1.08, w: h * 0.6, h: h * 1.12, svg, vx: c.cx, vy: c.hz, k: zA / zB, toward });
+      // keine gehende Person in der Animationsebene (lief als durchsichtige Kopie durch die Laborbänke)
       return '';
     } });
     return { items };

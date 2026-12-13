@@ -3,7 +3,7 @@
 // Das LED-Laufband läuft, Bildschirme flackern und bauen ihre Kurve neu auf, Uhren haben einen Sekundenzeiger,
 // LEDs und Aufnahmeleuchten blinken, Alarmleuchten pulsieren, die Konfliktmarke auf der Weltkarte sendet Ringe,
 // aus Kaffeebechern steigt Dampf, vor den Fenstern ziehen Wolken, fällt Regen oder fliegen Vögel vorbei. Im Handelssaal
-// nicken Köpfe, eine Person geht durch den Gang, Monitore wechseln den Inhalt; im Labor ebenso, bei der Pressekonferenz
+// nicken Köpfe, Monitore wechseln den Inhalt; im Labor ebenso, bei der Pressekonferenz
 // blitzen die Kameras der Fotografen.
 // Animiert werden nur transform und opacity (Klassen wfx-* in style.css). Stufe 1 (Listenbild) zeigt nur wenig
 // (Laufband, eine Leuchte), Stufe 2 (Lesemodus, großes Bild) alles. Bei „Animationen reduzieren“ entsteht die Ebene
@@ -73,16 +73,13 @@ export function lifeParts(m, h) {
     const w = Math.max(0.6, k.r * 0.07);
     out.push(`<i class="wfx-ck" style="${box(k.x - w / 2, k.y - k.r, w, k.r)};animation-delay:${-((k.a ?? 0) / 6).toFixed(1)}s"></i>`);
   }
-  // ------------------------------------------------ Menschen: Köpfe wippen (leichtes Nicken beim Tippen), eine Person
-  // geht durch den Gang (in die Tiefe bzw. auf die Kamera zu: Größe um den Fluchtpunkt), Monitore wechseln den Inhalt.
-  // Die Teile sind Kopien des stehenden Bildes an derselben Stelle; bewegt wird nur wenig (Überdeckung bleibt stimmig).
+  // ------------------------------------------------ Menschen: Köpfe wippen (leichtes Nicken beim Tippen), Monitore
+  // wechseln den Inhalt. Die Teile sind Kopien des stehenden Bildes an derselben Stelle und nur dort, wo nichts davor
+  // steht; bewegt wird nur wenig. Keine Figur wird ein- oder ausgeblendet oder über andere Dinge geschoben (eine solche
+  // Kopie wirkt durchsichtig und missachtet die Verdeckung).
   for (const b of of('bob').filter((x) => x.svg).slice(0, 4)) {
     const du = r.range(2.2, 3.8);
     out.push(`<i class="wfx-hb" style="${box(b.x, b.y, b.w, b.h)};animation-duration:${du.toFixed(1)}s;${del(du)}"><svg viewBox="${vb(b)}">${b.svg}</svg></i>`);
-  }
-  for (const w of of('walk').filter((x) => x.svg).slice(0, 1)) {
-    const du = r.range(13, 18);
-    out.push(`<i class="wfx-wk${w.toward ? ' rev' : ''}" style="left:0;top:0;width:100%;height:100%;transform-origin:${((w.vx / W) * 100).toFixed(2)}% ${((w.vy / H) * 100).toFixed(2)}%;--k:${(w.k ?? 0.5).toFixed(3)};animation-duration:${du.toFixed(1)}s;${del(du)}"><i class="wfx-wb" style="${box(w.x, w.y, w.w, w.h)}"><svg viewBox="${vb(w)}">${w.svg}</svg></i></i>`);
   }
   for (const s of of('swap').filter((x) => x.svg).slice(0, 4)) {
     const du = r.range(7, 12);
@@ -91,7 +88,7 @@ export function lifeParts(m, h) {
   // Blitzlichter der Fotografen (kurz, selten, versetzt)
   for (const f of of('flash').slice(0, 3)) {
     const du = r.range(3.8, 7.5);
-    out.push(`<i class="wfx-fl" style="${box(f.x - f.r, f.y - f.r, 2 * f.r, 2 * f.r)};animation-duration:${du.toFixed(1)}s;${del(du)}"></i>`);
+    out.push(`<i class="wfx-bl" style="${box(f.x - f.r, f.y - f.r, 2 * f.r, 2 * f.r)};animation-duration:${du.toFixed(1)}s;${del(du)}"></i>`);
   }
   // ------------------------------------------------ Dampf aus Bechern
   for (const s of of('steam').slice(0, 4)) {

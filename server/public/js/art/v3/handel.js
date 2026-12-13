@@ -402,15 +402,8 @@ export function handel(kind) {
         hook(c, { t: 'swap', ...b, svg: `<g transform="${mat(sw.ta, sw.tb, sw.td)}">${alt}</g>` });
         k++;
       }
-      // Person im Mittelgang (läuft in die Tiefe bzw. auf die Kamera zu)
-      {
-        const zA = Math.max(z0 + 1.6, 5), zB = Math.min(Zw - 3, zA + 6.5), X = clamp(c.camX + lr.range(-0.2, 0.2), -0.35, 0.35);
-        const toward = lr() < 0.5, hm = lr.range(1.66, 1.84);
-        const [x, y] = c.p(X, 0, zA), h = c.sx(hm, zA);
-        const coat = c.air(c.shade(lr.pick(SHIRTS), [0, 0, -1], 0.9), zA, 0.7);
-        const svg = figure(c, x, y, h, { coat, pants: '#2a2e38', skin: lr.pick(SKIN3), hair: lr.pick(HAIR3), back: !toward, dir: 1, step: 0.5, hands: [[-10.5, 49], [10.5, 49]], lit: c.side });
-        hook(c, { t: 'walk', x: x - h * 0.3, y: y - h * 1.08, w: h * 0.6, h: h * 1.12, svg, vx: c.cx, vy: c.hz, k: zA / zB, toward });
-      }
+      // keine zusätzliche gehende Person in der Animationsebene: als Kopie über dem stehenden Bild lief sie durch Tische
+      // und Bildschirme hindurch und wurde beim Ein- und Ausblenden durchsichtig (Qualitätsstandard, docs/GRAFIK.md)
       return '';
     } });
     return { items };

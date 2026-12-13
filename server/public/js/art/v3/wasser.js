@@ -5,7 +5,7 @@
 import { streetTree, lamp, bench, contact, castBox, castPole, mix, lighten, darken, n, dq, P, R, C, E, Ln, G, O, circ, glow } from './core.js';
 import { building, farCity, tvTower, facadeCol } from './bauten.js';
 import { strip, planter } from './stadt.js';
-import { plazaGround, dappled, adColumn, bikes, kiosk, pigeons, alley, overhang, fountain } from './platz.js';
+import { plazaGround, dappled, adColumn, bikes, kiosk, pigeons, alley, fountain } from './platz.js';
 
 export const BGS = ['hafen', 'werft', 'kanal', 'bucht', 'promenade', 'fluss', 'kueste'];
 const QY = 1.3;   // Höhe der Kaikante über dem Wasser (m)
@@ -196,7 +196,7 @@ export function build(c, p, r, pl) {
     if (lr.chance(0.7)) for (const [z, f] of alley(c, lr.fork('allee'), zA, Math.min(zq - 3, pl.Z + 2), (X2, Z2) => dfrei(X2, Z2, 7.5), (X2, Z2, rr, lod) => streetTree(c, X2, Z2, rr, 7.5, lod))) add(z, f);
     const zf = zA * lr.range(1.5, 2.2), xf = lr.sign() * ((c.W * 0.3 * zf) / c.f);
     if (lr.chance(0.45) && zf < Math.min(zq - 6, pl.Z - 5) && dfrei(xf, zf, 2.6)) add(zf, () => fountain(c, xf, zf, lr.fork('brunnen')));
-    if (lr.chance(0.5)) frontLeaves = overhang(c, lr.fork('laub'));
+    lr.chance(0.5);   // früher: unscharfes Laub in einer Bildecke (wirkte wie ein Fleck), Zufallszug bleibt für stabile Bilder
   }
   if (wet) {
     const pr = r.fork('pfuetzen');

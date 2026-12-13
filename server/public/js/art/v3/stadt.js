@@ -3,7 +3,7 @@
 // Das Hauptmotiv steht frei auf dem Platz; vor ihm bleibt die Sicht frei.
 import { streetTree, lamp, bench, flag, contact, mix, lighten, darken, n, dq, P, R, Ln, O } from './core.js';
 import { building, car, farCity, tvTower, facadeCol } from './bauten.js';
-import { plazaGround, dappled, adColumn, bikes, kiosk, pigeons, alley, overhang, fountain } from './platz.js';
+import { plazaGround, dappled, adColumn, bikes, kiosk, pigeons, alley, fountain } from './platz.js';
 
 export const BGS = ['skyline', 'bankenviertel', 'altstadt', 'vorstadt'];
 const CARS = ['#2f5d8a', '#e2e0d8', '#8c2f2f', '#3a3a40', '#c8a040', '#4f6d4f', '#9aa2ac'];
@@ -171,7 +171,7 @@ export function build(c, p, r, pl) {
     if (!pl.noPlaza && lr.chance(0.7)) for (const [z, f] of alley(c, lr.fork('allee'), zA, Math.min(zr0 - 3, pl.Z + 2), (X2, Z2) => dfrei(X2, Z2, 7.5), (X2, Z2, rr, lod) => streetTree(c, X2, Z2, rr, 7.5, lod))) add(z, f);
     const zf = zA * lr.range(1.5, 2.2), xf = lr.sign() * ((c.W * 0.3 * zf) / c.f);
     if (!pl.noPlaza && lr.chance(0.45) && zf < Math.min(zr0 - 6, pl.Z - 5) && dfrei(xf, zf, 2.6)) add(zf, () => fountain(c, xf, zf, lr.fork('brunnen')));
-    if (lr.chance(0.5)) frontLeaves = overhang(c, lr.fork('laub'));
+    lr.chance(0.5);   // früher: unscharfes Laub in einer Bildecke (wirkte wie ein Fleck), Zufallszug bleibt für stabile Bilder
   }
   if (!pl.noFlags && (bg === 'bankenviertel' || or.chance(0.3))) {
     const cols = ['#2f5d8a', '#b8413c', '#c98a2b', c.pal.a1];

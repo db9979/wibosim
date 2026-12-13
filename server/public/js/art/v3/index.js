@@ -147,6 +147,7 @@ export function renderV3(p, o = {}) {
   const pl = vm ? place3(c, p, vm, dims, mr, fd) : placeMotif(c, p, m, mr, fd);
   if (vm?.pre) vm.pre(c, p, pl, mr.fork('vor'));
   if (o.figs) c.figs = [];   // Prüfdaten der Figuren (Ausrichtung von Kopf und Rumpf), nur für Tests
+  if (o.mark) { c.markFig = []; c.occ = []; }   // Prüfmodus: Figuren markiert, Verdecker (Skulpturen) gemeldet
   const sc = fam.build(c, p, r.fork('kulisse'), pl);
   const k = pl.k, sr = r.fork('zeichen');
   let lm, items = sc.items, mres = null;
@@ -185,6 +186,8 @@ export function renderV3(p, o = {}) {
     if (mres?.keep && !mres.keep(X, Z)) continue;
     // nicht im Grundriss eines 3D-Motivs (Gebäude haben Tiefe)
     if (pl.v3m && Z > pl.Z - 1.5 && Z < pl.Z + pl.d + 1 && Math.abs(X - pl.X) < pl.hw + 0.8) continue;
+    // nicht hinter dem Hauptmotiv, wo es die Figur ganz oder teilweise verdeckt (abgeschnittene Körper)
+    if (Z > pl.Z && hiddenBy(c, pl, X, Z)) continue;
     items.push({ z: Z, f: ((X, Z, rr) => () => human(c, X, Z, rr))(X, Z, hr.fork(`m${i}`)) });
     i++;
   }
@@ -224,7 +227,15 @@ export function renderV3(p, o = {}) {
   if (o.sizes) o.sizes.push(c.checkSizes());
   if (o.ships) o.ships.push(c.checkShips());
   if (o.figs) o.figs.push(c.figs);
+  if (o.mark) o.mark.push({ figs: c.markFig, occ: c.occ });
   return svg;
+}
+
+/** Steht eine Figur bei (X, Z) im Bild hinter dem Umriss des Hauptmotivs (Rechteck aus Breite und Höhe)? */
+function hiddenBy(c, pl, X, Z) {
+  const Y = c.ground(X, Z), [x, yf] = c.p(X, Y, Z), wq = c.sx(0.45, Z);
+  const a = c.p(pl.X - pl.hw, pl.Y, pl.Z), b = c.p(pl.X + pl.hw, pl.Y + (pl.hm ?? pl.size * pl.Z / c.f), pl.Z);
+  return x + wq > Math.min(a[0], b[0]) && x - wq < Math.max(a[0], b[0]) && yf > b[1];
 }
 
 /** Firmenschild auf zwei Pfosten neben dem Motiv (Lage in Bildkoordinaten des alten Motivs, Fuß auf dem Boden) */

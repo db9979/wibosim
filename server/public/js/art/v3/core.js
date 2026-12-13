@@ -6,6 +6,7 @@
 import { mix, lighten, darken, rgb } from '../color.js';
 import { SKIN3, HAIR3 } from './kopf.js';
 import { PALETTES } from '../palette.js';
+import { standing } from './figur.js';
 import { cloud, glow, person, tree, grain, vignette, grade as kitGrade, n, dq, P, R, C, E, Ln, G, O, clamp, circ, bumpy } from './kit.js';
 
 export const W = 1280, H = 720;
@@ -144,22 +145,15 @@ function hull(pts) {
 // ---------------------------------------------------------------------------------------------- Dinge im Raum
 /** Mensch an (X, Z) auf dem Boden der Kulisse; o: { dir, back, umbrella } */
 export function human(c, X, Z, r, o = {}) {
-  const Y = c.ground(X, Z);
-  c.foot('Mensch', X, Y, Z);
-  const [x, y] = c.p(X, Y, Z);
-  const hm = r.range(1.62, 1.86), h = c.sx(hm, Z);
-  c.dim('Mensch', X, Y, Z, Y + hm);
-  if (h < 3) return '';
-  const coat = c.air(c.shade(r.pick([...COATS, c.pal.a1, c.pal.a3]), [0, 0, -1], 0.9), Z, 0.8);
-  let s = c.shadowOn(contact(c, X, Y, Z, 0.7, 0.5, 0.36) + castBox(c, X - 0.25, X + 0.25, Z - 0.15, Z + 0.15, 1.75, Y));
+  // Passantinnen und Passanten mit Gelenk-Skelett (koerper.js über figur.standing): vollständiger Körper, deckend,
+  // Füße auf dem Boden; Haltung aus einer kleinen Auswahl (gehen, stehen, telefonieren, aufs Telefon schauen)
   const wet = c.T.wx === 'rain' || c.T.wx === 'storm';
-  s += person({ ...c, L: c.lite && h < 40 ? 2 : 3 }, x, y, h, {
-    coat, pants: c.air(darken(r.pick(COATS), 0.4), Z, 0.8), skin: r.pick(SKIN), hair: r.pick(HAIR), dir: o.dir ?? r.sign(), step: r(), lit: c.side,
-    rim: c.T.night ? '#ffd9a0' : c.T.sunCol ?? '#f4f6fa', back: o.back ?? r.chance(0.3), bag: r.chance(0.3) ? darken(r.pick(COATS), 0.3) : null, shadow: false,
-    umbrella: o.umbrella ?? (wet && r.chance(0.65) ? r.pick(['#2a3550', '#7a2f2f', '#2f5a4a', '#1e1e24', c.pal.a1]) : null),
-    scarf: c.T.snow ? r.pick(['#b8413c', '#2f6e5e', '#c98a2b']) : undefined,
-  });
-  return s;
+  const umbrella = o.umbrella ?? (wet && r.chance(0.65) ? r.pick(['#2a3550', '#7a2f2f', '#2f5a4a', '#1e1e24', c.pal.a1]) : null);
+  const walk = r.chance(0.5);
+  const pose = umbrella ? undefined : walk ? 'gehen' : r.weighted([['haengen', 3], ['handy2', 1.2], ['telefon', 0.8], ['verschraenkt', 0.8], ['huefte', 0.5]]);
+  const back = o.back ?? r.chance(0.3);
+  const dir = o.dir ?? r.sign();
+  return standing(c, X, Z, r, { back, dir, m: dir, pose, walk, umbrella, kind: r.pick(['jacke', 'jacke', 'sakko', 'pulli', 'hemd']) });
 }
 
 /** Laubbaum (bzw. im Schnee kahle Krone mit Schnee) mit Stamm auf dem Boden */

@@ -150,6 +150,7 @@ Palette, Ausschnitt, Bildzeichen) und ist je Plan deterministisch; Listen- und G
 | `v3/motive.js` | 3D-Hauptmotive (Verzeichnis `V3M`): Bankfassade, Ministerium, Parlament, Firmenzentralen, Fusion mit Brücke, Werk/Werkstor (offen, Streik, Insolvenz, Rückruf), Kurstafel und Laufschrift, Supermarkt mit Einkaufswagen, Schaufenster, Redner mit Megafon, Protestzug, Jobbörse |
 | `v3/moebel.js` | Innenräume mit Möbeln (`ROOM_M`): Bühne, Pult, Leinwand, Podiumstisch, Sitzreihen mit Mittelgang, Ratstisch, Plenarsaal, Handelssaal mit Arbeitsplätzen, Labor, Tresor |
 | `v3/anlagen.js` | Motive mit eigenem Boden (`OWN_M`): Containerkran mit Frachter, Containerlager, Flughafen-Vorfeld, Autobahn, Umspannwerk, Staudamm, Hochwasser |
+| `v3/werke.js` | Werks- und Logistikszenen (`WERKE_M`): Ölfeld mit Pferdekopfpumpen, Gaslager mit Kugeltanks, Zollkontrolle, Logistiklager mit Rampen und Stapler, Rechencontainer, Stromtrasse, Mobilfunkmast, Bodenstation, Wochenmarkt |
 | `v3/wetter.js` | Himmels- und Wetterbilder als Szene (`WX_M`): Gewitter, Dürre, Hitze, Regenbogen, Windhose (Sturmböen), Unwetterfront, Drohne |
 | `v3/index.js` | Weiche `v3Supports(plan)`, `renderV3(plan, { detail, idp, label, fx, feet, dims, sizes })` |
 | `v3/raster.js` | Rasterzwischenspeicher (siehe unten) |
@@ -235,8 +236,78 @@ Merkdaten (Regenwinkel zum Wind, genau ein Blitz-Merkpunkt).
 Meldungen an (Großbild 1280 × 720, Listenbild 400 × 225), mit `--zwischen` dreispaltig: alter Renderer, früherer
 Stand, jetzt. Pflichtmotive (Einkaufswagen, Protest, Fusion, Containerkran, Gewitter, Innenräume) kommen immer vor.
 
-**Offen nach Phase 2:** übrige 2D-Motive (u. a. Industrieroboter, Ölpumpen, Münzstapel, Tankstelle, Fahnenreihe,
-Warnlicht) als 3D-Objekte; Gesichter der Porträts auf Leinwänden sind noch die alten flachen Porträts.
+**Offen:** übrige 2D-Motive in der 3D-Kulisse (u. a. Industrieroboter, Tankstelle, Fahnenreihe, Warnlicht, Zaun,
+Gewächshaus, Makler, Schranke, Waage, Sportmotive), Motive des ganz alten Renderers (Reede, Schneesturm, Weinlese,
+Brücke, Leuchtturm); Gesichter der Porträts auf Leinwänden sind noch die alten flachen Porträts. Als echte Szenen
+neu (werke.js, szenen.js): Ölfeld, Gaslager, Zoll, Logistiklager, Rechencontainer (Kryptowährung), Stromtrasse,
+Mobilfunkmast, Bodenstation (Antennen), Wochenmarkt, Börsengang (Glocke), Bankfiliale mit Geldautomat (Münzen).
+
+## Qualitätsstandard
+
+Maßstab ist ein gutes Pressefoto, nachgezeichnet: der Betrachter erkennt in einer Sekunde, *was* und *wo*. Jedes
+neue oder überarbeitete Motiv erfüllt die Punkte unten; der Grafiker prüft sie an Renderings (Liste 400 × 225 und
+Großansicht 1280 × 720, Tag und Nacht, mindestens drei Seeds, Menschen in 2-facher Vergrößerung), nicht am Code.
+
+**Proportionen und Perspektive.** Alles in Metern in der gemeinsamen Kamera (`c.p`), keine Pixelmaße; Menschen 1,6–1,9 m,
+Türen 2,1 m, Autos 1,5 m, Lkw 4 m, Container 2,6 m hoch (Größenprüfung `REAL` in kit.js). Fluchten laufen zum Horizont,
+fernere Dinge werden kleiner und blasser (`c.air`). Kein Ding schwebt, keins versinkt: jedes meldet seinen Fußpunkt
+(`c.foot`), die Prüfung meldet Abweichungen über 1 px. Wer nicht auf dem Boden steht (Fahrer, Monteur auf dem Mast),
+meldet keinen eigenen Fußpunkt, das Fahrzeug meldet ihn.
+
+**Licht und Schatten.** Eine Lichtquelle je Bild (`c.side`); Flächen über `c.shade`, Schlag- und Kontaktschatten über
+`shadowBox`/`c.shadowOn` in die gemeinsame Richtung. Nachts werden alle Farben (auch Verläufe!) über `c.shade`
+abgedunkelt; leuchten dürfen nur echte Lichtquellen (Fenster, Laternen, Bildschirme, Scheinwerfer, Warnleuchten).
+
+**Materialien.** Erkennbar durch Form und Detail, nicht durch Beschriftung: Beton mit Fugen, Trapezblech mit Rippen,
+Stahl mit Gurten und Streben, Glas mit Himmelsspiegelung, Holz mit Maserung. Rundungen (Tanks, Kugeln, Säulen) mit
+Lichtverlauf zur Lichtseite.
+
+**Menschen.** Nur das Gelenk-Skelett (`koerper.js` über `figur.standing`/`seatedBack`); keine Strichfiguren. Vollständige
+Körper: Kopf, Rumpf, zwei Arme, zwei Beine, Füße auf dem Boden. Kleidung passt zur Szene (Warnweste und Helm auf
+Baustelle und Werk, Uniform am Zoll, Anzug an der Börse, Kittel im Labor). Jede Person tut etwas, das zur Szene gehört
+(prüfen, zeigen, telefonieren, tragen, jubeln), und ist dem Geschehen zugewandt; Gruppen reden miteinander. Figuren
+sind nie halb durchsichtig: keine Deckkraft, kein Filter, keine Maske über einer Figur, auch nicht über eine
+Animationsebene (Test `grafikqual`). Niemand steht so hinter einem Sockel, einer Wand oder einem Fahrzeug, dass der
+Körper in der Hüfte abgeschnitten wirkt: lieber daneben stellen (Regel `keep`/`behind`, Prüfmodus `mark`).
+
+**Belebtheit.** Mindestens drei Menschen in Außenszenen, in Arbeitsszenen Fahrzeuge und Werkzeug in Benutzung.
+Bewegung entsteht durch Haltung (Schritt, Geste, Blick), nicht durch eingeblendete Kopien.
+
+**Bildaufbau.** Vordergrund (Menschen am Bildrand, ganz im Bild), Mittelgrund (Hauptmotiv, groß und ganz sichtbar),
+Hintergrund (passende Umgebung: Felder, Hafen, Altbauten). Das Hauptmotiv ist ohne Text erkennbar.
+
+**Farbpalette.** Gedeckte, natürliche Töne; Signalfarben nur, wo sie in echt sind (Warnweste, Leitkegel, Schranke,
+Kursband). Kein Neon ohne Lichtquelle.
+
+**Verboten.** Schwebende Symbole und Karten (Pfeile, Prozentzeichen, Münzen, Funkwellen im Himmel), Riesenobjekte
+ohne Maßstab, reale Firmen, Personen, Marken und Logos (nur fiktive Namen wie „Sparbank Wiborg“), echte Schlagzeilen
+im Bild. Firmenlogos nur aus dem Bildzeichen (`p.cue`).
+
+**Tag, Nacht, Wetter.** Jede Szene funktioniert bei Tag, Dämmerung, Nacht, Regen, Schnee und Nebel: nachts Fenster und
+Lampen an, bei Regen Schirme, bei Schnee weiße Dächer (`solid(..., { snow: true })`).
+
+### Prüfliste je Motiv
+
+1. Motiv in einer Sekunde erkennbar (Liste 400 px), ohne Text?
+2. Alles auf dem Boden, Größen stimmen im Vergleich zu Menschen?
+3. Menschen vollständig, nicht durchsichtig, nicht abgeschnitten, mit passender Kleidung und Handlung?
+4. Vorder-, Mittel- und Hintergrund vorhanden, nichts leer und nichts überladen?
+5. Licht und Schatten aus einer Richtung, nachts nichts unbeleuchtet hell?
+6. Keine schwebenden Symbole, keine echten Marken, keine echten Schlagzeilen?
+7. Drei Seeds × Tag/Nacht × Liste/groß angesehen, 2-fach vergrößert auf Gesichter und Hände geschaut?
+8. Tests: `grafikqual`, `grafikv3` (Fußpunkte, Größen, Budgets), `grafik`, `newsmatch`.
+
+### Ursachen der „durchsichtigen Körper“ (0.167.0) und ihre Abhilfe
+
+- Zwei `@keyframes wfx-walk` in style.css: die zweite Fassung (Ein- und Ausblenden) überschrieb den Schritt der Passanten
+  im Bild; jetzt `wfx-stroll`, doppelte Namen prüft `grafikqual`.
+- Die Animationsebene legte in Handelssaal und Labor eine gehende Figurenkopie über das Rasterbild, die ein- und
+  ausgeblendet wurde und durch Tische lief; entfernt (`leben.js` ohne `of('walk')`).
+- Kamerablitz und Gewitterblitz teilten sich `.wfx-fl`/`wfx-flash`; getrennt (`wfx-bl`).
+- Passanten der Kulisse (`human()` in core.js) waren alte Strichfiguren; jetzt Skelettfiguren mit Schirm bei Regen.
+- Menschen hinter dem Sockel der Börsenskulptur wurden in Hüfthöhe abgeschnitten; Platzierungsregeln und Test.
+- Unscharfes Eckenlaub (`overhang`) wirkte wie ein Fleck vor Figuren; entfernt.
+- Prüfmodus: `renderV3(p, { mark: [] })` umhüllt jede Figur mit `<g data-fig>` und meldet Figuren und Verdecker.
 
 ## Kurscharts und Depot
 

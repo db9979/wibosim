@@ -163,7 +163,7 @@ function paintScene() {
   const bg = SCENE_BG[Math.abs(Number(day) || 0) % SCENE_BG.length];
   const mood = Math.round(st.mood * 4) / 4;   // grob gestuft: das Bild entsteht nur neu, wenn sich die Lage spürbar ändert
   const key = `${day}|${st.motif}|${bg}|${st.tod}|${mood}`;
-  if (picKey !== key) { picKey = key; picSvg = illHtml(planScene({ seed: `heute|${day}|${st.motif}`, category: 'boerse', motif: st.motif, bg, tod: st.tod, mood, framing: 'wide', w: 960, h: 300 }), { cls: 'td-scene-pic', eager: true }); }
+  if (picKey !== key) { picKey = key; picSvg = illHtml(planScene({ seed: `heute|${day}|${st.motif}`, category: 'boerse', motif: st.motif, bg, tod: st.tod, mood, framing: 'wide', w: 320, h: 180 }), { cls: 'td-scene-pic', eager: true }); }   // 16 : 9 wie alle Nachrichtenbilder (Stufe 3), das Band schneidet zu
   const name = loggedIn() ? S.profile?.name : '';
   const wtxt = st.w ? `${int(st.w.temp)} °C, ${esc(st.w.adj)}` : '';
   const mk = S.market?.index ? `${esc(S.market.indexLabel ?? 'WIBO-10')} ${chg(st.chg)}` : '';

@@ -137,9 +137,18 @@ export function fillChart(c, p, q, kind) {
       if (dir) s += arrowDisc(x + w * 0.28, y + h * 0.575, h * 0.055, dir, col);
       s += Ln(`M${n(x + w * 0.07)} ${n(y + h * 0.75)}h${n(w * 0.24)}M${n(x + w * 0.07)} ${n(y + h * 0.83)}h${n(w * 0.18)}`, '#b9cbe6', Math.max(0.7, h * 0.025), O(0.55));
     } else if (kind === 'zins') {
-      s += chartGrid(q, x + w * 0.08, y + h * 0.15, w * 0.84, h * 0.7, 3);
-      s += `<text x="${n(x + w * 0.36)}" y="${n(y + h * 0.74)}" text-anchor="middle" font-size="${n(h * 0.62)}" font-weight="800" ${FONT} fill="#ffffff">%</text>`;
-      if (dir) s += arrowDisc(x + w * 0.74, y + h * 0.5, h * 0.24, dir, col);
+      // Folie wie in einer echten Pressekonferenz der Notenbank: Titel, aktueller Satz groß, rechts der Zinspfad als
+      // Treppenkurve der letzten Sitzungen (kein freistehendes Prozentzeichen)
+      const rate = (q.r.range(1.5, 4.5) * 4 | 0) / 4, step = dir === 'up' ? 0.25 : dir === 'down' ? -0.25 : 0;
+      s += `<text x="${n(x + w * 0.07)}" y="${n(y + h * 0.2)}" font-size="${n(h * 0.1)}" font-weight="700" ${FONT} fill="#b9cbe6">Leitzins</text>`;
+      s += `<text x="${n(x + w * 0.07)}" y="${n(y + h * 0.55)}" font-size="${n(h * 0.23)}" font-weight="800" ${FONT} fill="#ffffff">${(rate + step).toFixed(2).replace('.', ',')} %</text>`;
+      if (dir) s += arrowDisc(x + w * 0.2, y + h * 0.72, h * 0.07, dir, col) + `<text x="${n(x + w * 0.26)}" y="${n(y + h * 0.75)}" font-size="${n(h * 0.08)}" font-weight="700" ${FONT} fill="${lighten(col, 0.3)}">${step > 0 ? '+' : '−'}0,25 Punkte</text>`;
+      const gx = x + w * 0.52, gy = y + h * 0.16, gw = w * 0.42, gh = h * 0.66;
+      s += chartGrid(q, gx, gy, gw, gh, 3);
+      let v = rate - step * 3 + q.r.range(-0.25, 0.25), d = '';
+      const yy = (val) => gy + gh * (1 - (val - (rate - 1.2)) / 2.4);
+      for (let i = 0; i < 6; i++) { const x0 = gx + (gw * i) / 6, x1 = gx + (gw * (i + 1)) / 6; if (i === 5) v = rate + step; else if (i > 1) v += step / 3 * (q.r() < 0.7 ? 1 : 0); d += `${i ? 'L' : 'M'}${n(x0)} ${n(yy(v))}H${n(x1)}`; }
+      s += Ln(d, dir ? col : '#e8eef8', Math.max(1, h * 0.015));
     } else if (kind === 'kerzen') {
       const bias = p.mood > 0.15 ? -0.05 : p.mood < -0.15 ? 0.05 : 0;
       s += chartGrid(q, x + w * 0.06, y + h * 0.1, w * 0.84, h * 0.8) + candles(q, x + w * 0.07, y + h * 0.12, w * 0.8, h * 0.76, q.r.int(16, 24), bias);

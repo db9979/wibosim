@@ -149,23 +149,6 @@ export function alley(c, r, zNear, zFar, frei, tree) {
   return out;
 }
 
-/** Laub, das von oben in eine Bildecke ragt (Baum außerhalb des Bildes, unscharf): Rahmen und Tiefe */
-export function overhang(c, r) {
-  const T = c.T;
-  if (T.snow) return '';
-  const sd = r.sign(), x0 = sd < 0 ? 0 : c.W;
-  const leaf = T.night ? '#0e1a14' : mix('#2f5a3a', T.skyCol ?? '#9cc4e8', 0.12);
-  let dk = '', lt = '', br = '';
-  for (let i = 0; i < 18; i++) {
-    const x = x0 - sd * r.range(0, 0.22) ** 1.4 * c.W * 1.4, y = r.range(-0.05, 0.16) ** 1.2 * c.H * 1.6, rx = r.range(20, 46);
-    const q = `M${n(x - rx)} ${n(y)}a${n(rx)} ${n(rx * 0.7)} ${n(r.range(-30, 30))} 1 0 ${n(2 * rx)} 0a${n(rx)} ${n(rx * 0.7)} 0 1 0 ${n(-2 * rx)} 0z`;
-    if (i % 3) dk += q; else lt += q;
-  }
-  br += `M${n(x0)} ${n(c.H * 0.02)}Q${n(x0 - sd * c.W * 0.12)} ${n(c.H * 0.08)} ${n(x0 - sd * c.W * 0.24)} ${n(c.H * 0.05)}`;
-  const s = Ln(br, darken(leaf, 0.3), 9) + P(dk, leaf) + P(lt, lighten(leaf, T.night ? 0.05 : 0.14));
-  return G(s, c.lite ? 'opacity="0.95"' : `filter="${c.blur(3)}"`);
-}
-
 /** Brunnen: rundes Becken mit Wasser und Fontänen (Fuß X, Z) */
 export function fountain(c, X, Z, r) {
   const Y = c.ground(X, Z);
