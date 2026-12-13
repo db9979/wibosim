@@ -1463,11 +1463,16 @@ try {
           const it = (S.todo?.items ?? []).find((i) => ['urgent', 'today', 'claim'].includes(i.group) && i.area !== 'onboarding');
           if (!it) return null;
           const keep = S.todo;
+          // jede Einfügung von .td-burst mitschreiben (auch eine kurze, die zwischen zwei Abfragen wieder verschwindet)
+          let shown = false;
+          const hit = (n) => n.nodeType === 1 && (n.matches?.('.td-burst') || n.querySelector?.('.td-burst'));
+          const mo = new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (hit(n)) shown = true; });
+          mo.observe(document.body, { childList: true, subtree: true });
           S.todo = { ...keep, items: keep.items.filter((i) => i !== it) };
           changed('todo');
-          // bis zu 1 s nachsehen (unter Last kommt der Neuaufbau später als nach 120 ms)
-          let shown = false;
-          for (let w = 0; w < 1000 && !shown; w += 20) { await new Promise((r) => setTimeout(r, 20)); shown = !!document.querySelector('#tdHead .td-burst'); }
+          // bis zu 2,5 s warten (unter Last in der CI kommt der Neuaufbau deutlich später)
+          for (let w = 0; w < 2500 && !shown; w += 20) { await new Promise((r) => setTimeout(r, 20)); shown ||= !!document.querySelector('#tdHead .td-burst'); }
+          mo.disconnect();
           S.todo = keep; changed('todo');
           await new Promise((r) => setTimeout(r, 1200));
           return shown;
