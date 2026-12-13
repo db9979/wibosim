@@ -832,7 +832,7 @@ export const V3M = {
   'proteste:demo': { dims: { w: 10, h: 2.6, d: 3.5 }, frac: 1.35, fit: false, tf: { wide: 0.5, close: 0.55, low: 0.35, high: 0.6 }, cam: { wide: 2.2, close: 2.0, low: 1.3 }, build: (c, p, pl, r, sc) => {
     // Demonstrationszug im Mittelgrund, vorn am Bildrand eine große Gruppe Schaulustiger (eine filmt mit dem Telefon)
     const res = crowdItems(c, p, pl, r, sc, { banner: !!p.cue?.slogan, signs: 0.45 });
-    if (Array.isArray(res.items)) foreGroup(c, res.items, r.fork('vorn'), { mood: 'schauen' });
+    if (Array.isArray(res.items)) foreGroup(c, res.items, r.fork('vorn'), { mood: 'schauen', k: 2 });
     return res;
   } },
   'proteste:zug': { dims: { w: 9, h: 2.6, d: 5 }, frac: 1.3, fit: false, tf: { wide: 0.52, close: 0.56, low: 0.36, high: 0.62 }, build: (c, p, pl, r, sc) => crowdItems(c, p, pl, r, sc, { signs: 0.3, dir: r.sign() }) },

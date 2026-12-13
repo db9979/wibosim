@@ -1118,6 +1118,7 @@ export function foreGroup(c, items, r, o = {}) {
     else if (mood === 'sorge' && i !== 1) hands = [[-6, 96], [7, 95]];
     else if (mood === 'schauen' && i === 1) { hands = [[-3, 84], [4, 84]]; prop = 'tel'; }
     else if (mood === 'zeigen' && i === 0) hands = [[-10, 50], [26 * -side, 90]];
+    else if (o.shop) { hands = [[-11, 44], [11, 44]]; prop = 'tueten'; }
     else if (o.office && i % 2 === 0) { hands = [[-11, 46], [9, 80]]; prop = 'tasse'; }
     else if (o.office) { hands = [[-11, 44], [11, 46]]; prop = 'tasche'; }
     else if (i === 2) { hands = [[-8, 60], [9, 58]]; prop = 'tel'; }
@@ -1132,6 +1133,7 @@ export function foreGroup(c, items, r, o = {}) {
       const hd = (j) => { const [tx, ty] = hands[j], sx0 = j ? 7 : -7, dx = tx - sx0, dy = ty - 78.5, d = Math.hypot(dx, dy), q = d > 31 ? 31 / d : 1; return [x + (sx0 + dx * q) * u, y - (78.5 + dy * q) * u]; };
       if (prop === 'tasse') { const [hx, hy] = hd(1); t += R(hx - 2 * u, hy - 6 * u, 4 * u, 6.5 * u, '#f2eee4') + R(hx - 2.3 * u, hy - 7 * u, 4.6 * u, 1.3 * u, '#3a2a20') + R(hx - 2 * u, hy - 3.6 * u, 4 * u, 1.6 * u, c.pal.a1 ?? '#8a5a3a'); }
       if (prop === 'tasche') { const [hx, hy] = hd(0); t += R(hx - 6 * u, hy, 12 * u, 9 * u, '#3a2a1e') + R(hx - 2.5 * u, hy - 1.5 * u, 5 * u, 1.6 * u, '#2a1e14'); }
+      if (prop === 'tueten') for (const j of i % 2 ? [1] : [0, 1]) { const [hx, hy] = hd(j), bc = rr.pick(['#c8a070', '#f2f0ea', '#7a1f2a', '#2f5d8a', '#e8c23a']); t += Ln(`M${n(hx - 2.5 * u)} ${n(hy + 3 * u)}L${n(hx)} ${n(hy)}L${n(hx + 2.5 * u)} ${n(hy + 3 * u)}`, darken(bc, 0.4), Math.max(0.5, u * 0.7)) + R(hx - 5 * u, hy + 3 * u, 10 * u, 12 * u, c.air(c.shade(bc, [0, 0, -1], 0.9), Zi, 0.8)); }
       if (prop === 'tel') { const [hx, hy] = hd(1); t += R(hx - 1.6 * u, hy - 5 * u, 3.2 * u, 5.6 * u, '#1a1c20') + (c.T.night || c.T.lamps ? R(hx - 1.2 * u, hy - 4.6 * u, 2.4 * u, 4.4 * u, '#9ad0ff', O(0.8)) : ''); }
       if (i === umb) t += umbrella(c, Xi, Zi, rr.pick(['#2a3550', '#7a2f2f', '#2f5a4a', '#e8e4dc']), 1);
       return t;
@@ -1237,7 +1239,13 @@ function streetItems(c, p, pl, r, sc, kind, o = {}) {
     // Einkaufende mit Tüten vor den Schaufenstern, Paare und Gruppen
     const sr = r.fork('kaufen');
     for (let i = 0; i < 3; i++) group(c, items, X + (i - 1) * 7 + sr.range(-1.5, 1.5), Z0 - sr.range(1.2, 3), sr.int(1, 3), sr.fork(`k${i}`), { each: (j, rr) => ({ hands: rr.chance(0.6) ? [[-11, 48], [10, 58]] : undefined, bag: '#c8a070' }) });
-    if (kind === 'kaufhaus') items.push({ z: Z0 - 0.02, f: () => textAt(c, X, 17.2, Z0 - 0.03, 1.9, 'WEBER', c.air('#7a1f2a', Z0, 0.7), { weight: 800, ls: 4 }) + door(c, X - 2, 0, Z0 - 0.02, 2.6, { h: 2.6, frame: '#3a3d44', lit: true }) + door(c, X + 2, 0, Z0 - 0.02, 2.6, { h: 2.6, frame: '#3a3d44', lit: true }) });
+    // Kaufhaus: großer Schriftzug gleich über dem Erdgeschoss (bleibt im nahen Ausschnitt sichtbar), Fahnenbanner
+    if (kind === 'kaufhaus') items.push({ z: Z0 - 0.04, f: () => {
+      let t = '';
+      for (const xb of [fx0 + 2.2, fx1 - 2.2, X - 8, X + 8]) t += rq(c, xb - 0.7, 6.8, xb + 0.7, 12.5, Z0 - 0.04, c.air('#7a1f2a', Z0, 0.7)) + rq(c, xb - 0.5, 7.4, xb + 0.5, 7.6, Z0 - 0.05, c.air('#f4f0e4', Z0, 0.7)) + rq(c, xb - 0.5, 11.6, xb + 0.5, 11.8, Z0 - 0.05, c.air('#f4f0e4', Z0, 0.7)) + textAt(c, xb, 9.3, Z0 - 0.05, 0.9, 'W', c.air('#f4f0e4', Z0, 0.7), { weight: 800 });
+      return t;
+    } });
+    if (kind === 'kaufhaus') items.push({ z: Z0 - 0.02, f: () => rq(c, X - 6.5, 4.5, X + 6.5, 6.4, Z0 - 0.03, c.air('#f4f0e4', Z0, 0.7)) + textAt(c, X, 4.75, Z0 - 0.04, 1.45, 'WEBER', c.air('#7a1f2a', Z0, 0.7), { weight: 800, ls: 4 }) + door(c, X - 2, 0, Z0 - 0.02, 2.6, { h: 2.6, frame: '#3a3d44', lit: true }) + door(c, X + 2, 0, Z0 - 0.02, 2.6, { h: 2.6, frame: '#3a3d44', lit: true }) });
   }
   if (kind === 'cafe') {
     // Markise, Tische mit Stühlen auf dem Gehweg, Gäste an Stehtischen, Bedienung
@@ -1296,7 +1304,7 @@ function streetItems(c, p, pl, r, sc, kind, o = {}) {
   const gp = r.fork('paar'), Zg = Math.max(zNear(c, 0, 4) * 1.2, zR0 - 3);
   if (!o.plaza) group(c, items, X - 7, Zg, 2, gp, { back: false });
   // große Gruppe vorn am Bildrand (ganz im Bild)
-  if (!o.plaza) foreGroup(c, items, r.fork('vorn'), { mood: kind === 'laden' || kind === 'kaufhaus' ? 'reden' : undefined });
+  if (!o.plaza) foreGroup(c, items, r.fork('vorn'), { mood: kind === 'laden' || kind === 'kaufhaus' ? 'reden' : undefined, shop: kind === 'laden' || kind === 'kaufhaus' });
   // Boden: Asphalt, Bordsteine, Mittellinie, Zebrastreifen
   const A = (z) => halfW(c, z, 1.3) + 2;
   // auf dem Börsenplatz liegt Pflaster der Kulisse statt Fahrbahn
