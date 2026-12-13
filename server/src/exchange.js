@@ -709,11 +709,12 @@ export class Exchange {
         if (t.auction) g.prog.event(p, 'auction');
         if (realized > 0) g.prog.event(p, 'profit');
         if (before < 0 && side === 'buy' && realized > 0) g.unlock(p, 'short_profit');
-        g.pol.checkTrade(p, s, side);
+        g.pol.checkTrade(p, s, side, notional);
       }
       if (ord.meta.bracket) this.#activateBracket(ord);
     }
     s.last = t.price;
+    if (!t.evening) this.g.derivs?.noteTrade(s, t.price, t.qty, this.now(), !!t.auction);   // Referenzkurs für den Barausgleich der Optionsscheine (Spieluhr)
     s.high = Math.max(s.high, t.price);
     s.low = Math.min(s.low, t.price);
     s.volume += t.qty;
@@ -730,7 +731,9 @@ export class Exchange {
       if (t.aggressor === 'buy' ? buyer : seller) s.toxic = Math.min(1, s.toxic + (0.3 * notional) / depthNotional(s));
     }
     this.#candle(s, t.price, t.qty, t.ts);
-    const pub = { symbol: s.symbol, price: t.price, qty: t.qty, side: t.aggressor, ts: t.ts, player: !!(buyer || seller), auction: !!t.auction, evening: !!t.evening };
+    // öffentliches Umsatzband: ohne Kennzeichen, ob ein Spieler beteiligt war – sonst ließe sich gezielt gegen große
+    // Spielerorders handeln (ihr Kursimpuls klingt ab). Eigene Abschlüsse erkennt der Client an den eigenen Ausführungen.
+    const pub = { symbol: s.symbol, price: t.price, qty: t.qty, side: t.aggressor, ts: t.ts, auction: !!t.auction, evening: !!t.evening };
     pushFront(s.tape, pub, 50);
     this.pendingTrades.push(pub);
 

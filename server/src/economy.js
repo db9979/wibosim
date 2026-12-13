@@ -157,11 +157,15 @@ export class Economy {
       if (after && cfg.eveningVol > 0) {
         const d = dtDays * cfg.eveningVol, dFx = after === 'weekend' ? d * (cfg.weekendFxVol ?? 1) : d;
         for (const s of g.stocks.values()) {
-          if (s.allDay) continue;
+          if (s.allDay || s.kind === 'etf') continue;   // ETFs: indikativer NAV, unten (#etfInav)
           const dd = s.kind === 'commodity' || s.kind === 'fx' ? dFx : d;
           if (dd > 0) this.#stepPrice(s, dd, ctx, false);
         }
       }
+      // Indexfonds: der faire Kurs folgt auch bei geschlossener Börse dem indikativen NAV (Abendquote bzw. Indikation der
+      // Bestandteile, etf.js inav) – sonst stünde der ETF nachts auf dem alten NAV und die Eröffnungsauktion des ETF träfe
+      // die Lücke der Bestandteile erst später (Kauf zum alten Kurs). Ursache für „Warum bewegt sich der Kurs?“
+      this.#etfInav(ctx, after && cfg.eveningVol > 0 ? dtDays * cfg.eveningVol : 0);
       // Turbo: der Handelstag (dayMs) umfasst auch Vorbörse und Abend – das erwartete Wachstum läuft dort ebenfalls ein
       if (g.clock.turbo && ctx.growthAccrual) for (const s of g.stocks.values()) if (!s.allDay) s.fair *= Math.exp(this.#growthStep(s, ctx) * dtDays);
       return;
@@ -172,6 +176,22 @@ export class Economy {
     const ctx = this.ctx();
     for (const s of g.stocks.values()) this.#stepPrice(s, dtDays, ctx);
     if (this.cbAt && g.clock.now() >= this.cbAt) this.#decide();
+  }
+
+  /** ETFs außerhalb der Börsenzeit: fairer Kurs = indikativer NAV, die Verschiebung mit Ursache (causes.js) */
+  #etfInav(ctx, dImp = 0) {
+    const g = this.g, cfg = this.cfg;
+    const impDecay = dImp > 0 ? Math.exp((-Math.LN2 * dImp) / cfg.impactHalfLifeDays) : 1;
+    for (const s of g.stocks.values()) {
+      if (s.kind !== 'etf' || s.delisted || !(s.fair > 0)) continue;
+      s.imp = (s.imp ?? 0) * impDecay;   // Abend-/Wochenendhandel: Market Impact klingt gedämpft ab (wie bei den Aktien)
+      const v = this.valueOf(s, ctx);
+      if (!(v > 0) || Math.abs(v / s.fair - 1) < 1e-9) continue;
+      const f = v / s.fair;
+      s.fv = v;
+      g.causes?.with('Indikativer NAV: Bestandteile außerbörslich neu bewertet', () => g.causes.record(s, f));
+      s.fair = v;
+    }
   }
 
   /** Läuft für s gerade der gleitende Übergang nach Neustart/Pause? */

@@ -212,10 +212,17 @@ test('Knock-out und Kursalarm erst zur Eröffnung (nicht auf Abendkurse), Lücke
   step(ctx, 6);
   assert.equal(ko.status, 'active', 'kein Knock-out auf Abendkurse');
   assert.equal(p.alerts.length, 1, 'kein Alarm auf Abendkurse');
+  // Nacht ohne Abendhandel: Meldung drückt den fairen Wert unter die Schwelle – Knock-out erst mit dem Eröffnungskurs
+  // (im Abendhandel gälte die Mitte des Market Makers, siehe Test unten)
+  night(g, true);
   s.fair = ko.strike * 0.9;   // Eröffnung deutlich unter der Schwelle
   s.imp = 0;
+  s.eveImp = 0;
+  step(ctx, 2);
+  assert.equal(ko.status, 'active', 'nachts kein Knock-out ohne Handel');
   sent.length = 0;
   toOpen(ctx);
+  night(g, false);
   assert.equal(ko.status, 'ko', 'Knock-out zur Eröffnung');
   const m = sent.find((x) => x.type === 'derivKO' && x.id === ko.id);
   assert.ok(m && m.gap < 0, 'Lücke in der Knock-out-Meldung');
@@ -224,6 +231,42 @@ test('Knock-out und Kursalarm erst zur Eröffnung (nicht auf Abendkurse), Lücke
   const a = sent.find((x) => x.type === 'alert' && x.symbol === SYM);
   assert.ok(a, 'Alarm gesendet');
   assert.equal(a.price, s.open);
+});
+
+test('Abendhandel: Hebelprodukte an der Mitte des Market Makers bepreist, Knock-out an dieser Mitte (nicht an einzelnen Abendabschlüssen)', async () => {
+  const ctx = setup();
+  const { g, sent } = ctx;
+  const p = (await g.register({ name: 'Abendhebel', password: 'geheim123' })).player;
+  toOpen(ctx);
+  const s = g.stocks.get(SYM);
+  g.derivs.issue({ warrants: false });
+  const longs = [...g.derivs.products.values()].filter((x) => x.status === 'active' && x.u === SYM && x.kind === 'long' && x.strike < s.last * 0.92).sort((a, b) => b.strike - a.strike);
+  const ko = longs[0];
+  g.placeDeriv(p, { id: ko.id, side: 'buy', qty: 10, ack: true });
+  const call = [...g.derivs.products.values()].find((x) => x.status === 'active' && x.u === SYM && x.kind === 'call');
+  toClosed(ctx);
+  step(ctx);
+  assert.equal(g.afterHours(), 'evening');
+  // Meldung im Abendhandel: Indikation und Abendquote ziehen mit – der Schein auch (früher: stand auf dem Schlusskurs)
+  const c0 = g.derivs.quote(call), last0 = s.last;
+  g.econ.shiftFair(s, 1.03);
+  const c1 = g.derivs.quote(call);
+  assert.equal(s.last, last0, 'Kurs steht ohne Handel');
+  assert.ok(Math.abs(c1.spot / indication(g, s).price - 1) < 0.002, 'Scheinkurs rechnet mit der Indikation/Abendquote');
+  assert.ok(c1.ask > c0.ask * 1.05, `Call verteuert sich mit der Meldung (${c0.ask} → ${c1.ask})`);
+  assert.equal(g.derivs.view(call).spotSrc, 'evening', 'Ansicht nennt die Quelle des Basiswertkurses');
+  // Abendabschluss unter der Schwelle löst nichts aus, die Mitte des Market Makers unter der Schwelle schon
+  s.last = Math.round(ko.strike * 0.98 * 100) / 100;
+  s.tape.unshift({ symbol: SYM, price: s.last, qty: 1, ts: g.clock.now() + 1, evening: true });
+  step(ctx);
+  assert.equal(ko.status, 'active', 'einzelner Abendkurs löst keinen Knock-out aus');
+  sent.length = 0;
+  s.fair = ko.strike * 0.97; s.imp = 0; s.eveImp = 0; s.qd = 0;
+  step(ctx);
+  assert.equal(ko.status, 'ko', 'Knock-out an der Mitte des Market Makers im Abendhandel');
+  const m = sent.find((x) => x.type === 'derivKO' && x.id === ko.id);
+  assert.ok(m && m.venue === 'evening', 'Meldung nennt den Abendhandel');
+  assert.ok(p.inbox.some((i) => i.title.includes('Knock-out') && /Abendhandel/.test(i.text)), 'Benachrichtigung erklärt den Kurs');
 });
 
 test('Krypto bleibt rund um die Uhr: Kurs bewegt sich bei geschlossener Börse, keine Indikation, kein außerbörslich', async () => {

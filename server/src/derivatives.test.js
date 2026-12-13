@@ -229,7 +229,7 @@ test('Knock-out: sofortiger Verfall mit Benachrichtigung, Mein Tag, Toast; kein 
 });
 const near2 = (a, b) => Math.abs(a - b) < 1e-6;
 
-test('Verfall mit Barausgleich zum Schlusskurs, danach ausgebucht', async () => {
+test('Verfall mit Barausgleich zum Referenzkurs (Durchschnitt, sonst Schluss), danach ausgebucht', async () => {
   const ctx = setup();
   const { g, sent } = ctx;
   const a = await player(g, 'Verfall');
@@ -245,7 +245,12 @@ test('Verfall mit Barausgleich zum Schlusskurs, danach ausgebucht', async () => 
   const day = g.day;
   until(ctx, () => g.day > day || g.market.phase === 'closed');
   assert.equal(c.status, 'expired');
-  const expect = Math.round(Math.max(0, s.close - c.strike) * c.ratio * 1e4) / 1e4;
+  // Referenzkurs: Durchschnittskurs der letzten Handelsminuten samt Schlussauktion, ohne Umsatz der Schlusskurs
+  assert.ok(['vwap', 'close'].includes(c.settleRef.kind));
+  if (c.settleRef.kind === 'close') near(c.settleSpot, s.close, 1e-9);
+  near(c.settleRef.close, s.close, 1e-9);
+  assert.ok(Math.abs(c.settleSpot / s.close - 1) < 0.03, 'Durchschnitt nahe am Schluss');
+  const expect = Math.round(Math.max(0, c.settleSpot - c.strike) * c.ratio * 1e4) / 1e4;
   near(c.settle, expect, 1e-9);
   assert.equal(a.derivs[c.id], undefined, 'ausgebucht');
   const f = g.pendingFills.find((x) => x.kind === 'derivExpiry' && x.symbol === c.id) ?? null;

@@ -20,7 +20,7 @@
 import { INDEX_SYMBOLS, SECTORS } from './world.js';
 import { cappedWeights, INDEX_DEFS } from './indices.js';
 import { fmt } from './util.js';
-import { dayChangeShown } from './offex.js';
+import { dayChangeShown, fairPx, offHours } from './offex.js';
 
 const ISSUER = 'WiboInvest';   // fiktiver Emittent
 const SECTOR_CAP = 0.25;
@@ -74,6 +74,20 @@ export class Etfs {
     if (!a?.basket) return s.last;
     let v = a.accrued ?? 0;
     for (const sym in a.basket) { const x = this.g.stocks.get(sym); if (x) v += a.basket[sym] * x[field]; }
+    return v;
+  }
+
+  /**
+   * Indikativer NAV (iNAV): Korb zu den Kursen, zu denen die Bestandteile gerade handelbar wären (offex.js fairPx). Im
+   * Börsenhandel gleich dem NAV. Abends, am Wochenende und nachts rechnet er mit Abendquote bzw. vorbörslicher Indikation
+   * der Bestandteile statt mit ihren Schlusskursen – der Market Maker des ETF quotiert danach, so lässt sich eine
+   * Abendmeldung nicht über den ETF zum alten Kurs handeln.
+   */
+  inav(s) {
+    const a = s.asset;
+    if (!a?.basket) return s.last;
+    let v = a.accrued ?? 0;
+    for (const sym in a.basket) { const x = this.g.stocks.get(sym); if (x) v += a.basket[sym] * fairPx(this.g, x); }
     return v;
   }
 
@@ -195,8 +209,9 @@ export class Etfs {
     const nav = this.nav(s);
     const lastDist = s.asset?.dists?.[0]?.amount ?? 0;
     const yearDist = (s.asset?.dists ?? []).slice(0, 4).reduce((x, d) => x + d.amount, 0);
+    const inav = offHours(this.g) ? this.inav(s) : nav;
     return {
-      kind: 'etf', nav, premium: nav > 0 ? s.last / nav - 1 : 0, ter: s.etf.ter, index: s.etf.index,
+      kind: 'etf', nav, ...(Math.abs(inav - nav) > 1e-9 ? { inav } : {}), premium: nav > 0 ? s.last / nav - 1 : 0, ter: s.etf.ter, index: s.etf.index,
       accrued: s.asset?.accrued ?? 0, lastDist, distYield: s.last > 0 ? yearDist / s.last : 0,
       nextDistIn: Math.max(0, this.cfg.quarterDays - (this.g.day - (s.asset?.lastDistDay ?? this.g.day))),
     };

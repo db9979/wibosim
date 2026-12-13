@@ -26,6 +26,9 @@ export const mmMid = (s) => quoteFair(s) * Math.exp((s.imp ?? 0) + (s.eveImp ?? 
 /** Börse geschlossen oder Vorbörse (vor der Eröffnungsauktion): Zeit der Indikation */
 export const preMarket = (g) => g.market.phase === 'closed' || g.market.phase === 'preopen';
 
+/** Zeit ohne fortlaufenden Börsenkurs vor der Eröffnung: geschlossen, Vorbörse oder Eröffnungsauktion (Kurse stehen noch auf dem Schluss) */
+export const offHours = (g) => g.market.phase === 'closed' || g.market.phase === 'preopen' || g.market.phase === 'opening';
+
 /** Kurs für Index und Indizes: außerbörsliche Abendkurse zählen nicht, dort gilt der offizielle Schlusskurs */
 export const exLast = (s) => (s.ah && !s.allDay && s.close > 0 ? s.close : s.last);
 
@@ -76,6 +79,20 @@ export function markPrice(g, s) {
   if (!q) return close;
   const m = mmMid(s);
   return m > 0 ? m : q.mid > 0 ? q.mid : close;
+}
+
+/**
+ * Kurs, zu dem ein Wert gerade tatsächlich handelbar wäre – Grundlage für abgeleitete Werte, die außerhalb der Börsenzeit
+ * nicht mit veralteten Kursen rechnen dürfen (indikativer NAV der ETFs, Ausgabe- und Rücknahmepreis der Clan-Fonds):
+ * im Börsenhandel und in Auktionen der letzte Kurs, im Abend-/Wochenendhandel die Mitte des Market Makers (wie markPrice),
+ * nachts, in der Vorbörse und während der Eröffnungsauktion die vorbörsliche Indikation (ungerundet). Krypto und eingestellte Werte: letzter Kurs.
+ * Anders als markPrice nie der Schlusskurs, solange sich der faire Wert seitdem bewegt hat.
+ */
+export function fairPx(g, s) {
+  if (!s) return 0;
+  if (s.allDay || s.delisted || !offHours(g)) return s.last;
+  const m = g.ex?.eveningQuote?.(s) ? mmMid(s) : quoteFair(s) * Math.exp(s.imp ?? 0);
+  return m > 0 && Number.isFinite(m) ? m : s.last;
 }
 
 /**

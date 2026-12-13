@@ -4131,3 +4131,94 @@ Annahme und Ablehnung, Ablauf mit und ohne Quorum, Gewicht nach Rückgabe, groß
 ausgeführt, alleiniger Anleger ohne Sperre, Misstrauensvotum samt gestrichener Orders, Kandidat ausgetreten, „Mein Tag“,
 Speicherung, Abbruch zum Saisonende). Browser: `scripts/smoke.mjs` startet im Clan-Block eine Abstimmung und prüft den
 Abschnitt.
+
+## 56. Lücken in der Bepreisung geschlossen (2026-12-13)
+
+Anlass: Code-Prüfung der Börsenlogik (Befunde F1–F5, F6 teilweise, F10, F21). Abgeleitete Werte rechneten außerhalb der
+Hauptsitzung mit stehenden Kursen, asynchrone Neubewertungen ließen ein Fenster mit veralteten Quotes, die dritte
+Spielerstimme sprang die Erwartung, und der Barausgleich hing an einem einzelnen Auktionskurs. Kursprozess, Bewertung,
+Zinsen und Zeitskalen bleiben unverändert (spätere Pakete).
+
+### 56.1 Hebelprodukte im Abend- und Wochenendhandel (`derivatives.js spot`)
+
+- Der Emittent bepreist im Abend-/Wochenendhandel an der **Mitte des Market Makers** im Basiswert (`offex.mmMid`, dieselbe
+  Mitte wie Abendquote, Indikation und Depotbewertung), den WIBO-10 am Stand aus diesen Mitten. Im Börsenhandel und
+  nachts bleibt es der letzte Kurs. Ansicht und Ticket nennen die Quelle (`spotSrc: 'evening'`, Kennzeichen „Mitte
+  Abendquote“).
+- **Knock-outs** je Handelsphase: Börsenhandel über die Umsätze (wie bisher), Abend-/Wochenendhandel an derselben Mitte
+  (einzelne Abendabschlüsse zu Geld oder Brief zählen nicht), nachts ohne Handel erst mit dem Eröffnungskurs. Die
+  Meldung nennt den Abendhandel (`derivKO.venue`).
+- Schutzfrist nach eigenem Handel (`touch`): Referenz ist der Kurs, an dem der Emittent gerade bepreist.
+
+Beleg (`evening_deriv.mjs`, Abendhandel, Meldung +3 % auf den fairen Wert von NVLT):
+
+| | vorher | nachher |
+| --- | --- | --- |
+| Basiswert für den Schein | 139,64 (Schluss, bleibt) | 143,31 (= Indikation 143,31) |
+| Call Brief | 1,559 → 1,559 | 1,475 → 1,809 (+23 %) |
+| Turbo Long (Hebel ≈ 34) Brief | 0,412 → 0,412 | 0,361 → 0,776 |
+
+Vorher ließ sich der Schein nach der Meldung zum alten Kurs kaufen und zur Eröffnung mit rund +80 % verkaufen.
+
+### 56.2 ETF-iNAV und Clan-Fonds außerhalb der Börsenzeit
+
+- `offex.fairPx(g, s)`: Kurs, zu dem ein Wert gerade handelbar wäre – Börsenhandel letzter Kurs, Abend-/Wochenendhandel
+  Mitte des Market Makers, nachts/Vorbörse/Eröffnungsauktion vorbörsliche Indikation.
+- **ETF:** `etfs.inav(s)` (Korb zu `fairPx`) ist außerhalb der Börsenzeit der innere Wert des ETF (`assets.value`); der faire
+  Kurs folgt ihm jeden Takt (`economy.#etfInav`, Ursache „Indikativer NAV: Bestandteile außerbörslich neu bewertet“),
+  Ticker mit `inav`. Beleg (`etf_eve.mjs`, +4 % auf alle Technologiewerte im Abendhandel): Brief ETECH vorher 49,435 →
+  49,435, nachher 49,735 → 51,69 (+3,9 %).
+- **Clan-Fonds:** Ein- und Auszahlung zum Ausgabe-/Rücknahmepreis `clubs.tradeNav` – nachts, in der Vorbörse und in der
+  Eröffnungsauktion zu den Indikationen statt zu den Schlusskursen (kein Late Trading), sonst gleich dem NAV. Anteilswert,
+  Rangliste und Depotwert bleiben bei `markPrice` (Abschnitt 53). Ansicht mit `tradeNav`, wenn abweichend.
+
+### 56.3 Asynchrone Neubewertungen im Takt vor dem Handel der Market Maker
+
+- Meldungen aus Feed, simulierten Meldungen und Admin kommen über `game.queueNews` und wirken am Taktanfang
+  (`drainNews`, nach dem Phasenwechsel, vor `econ.step`/`ex.tick`); veröffentlicht werden sie erst dann. Meldungen aus dem
+  Takt selbst (Zahlen, Zinsen, Firmen) laufen wie bisher sofort.
+- `gov.tick`, `pol.tick` und `agm.tick` laufen vor `ex.tick`: Abstimmungsende, gebündelte Stimmenbewertung und
+  HV-Beschlüsse verschieben den fairen Kurs, und die Market Maker quotieren im selben Takt neu (vorher einen Takt später).
+- Zwischen zwei Takten gibt es damit keinen Zeitpunkt mehr, an dem eine Neubewertung sichtbar ist, die Quotes aber noch
+  auf dem alten Stand stehen. Rest: Im fortlaufenden Handel rechnet der Schein weiter mit dem letzten Abschluss; die
+  Market Maker und Bots handeln im selben Takt, ein Rest bleibt bis zum ersten Abschluss.
+
+### 56.4 Politik: stetiges Gewicht, breitere Verteilung, gebündelt, Aufsicht
+
+- Gewicht der Spielerstimmen `playerWeight · n/(n + ref)`, `ref = max(10, 30 % der aktiven Spieler)` – ohne Quorum-Stufe
+  (`quorum` gilt nur noch für die Regierung, `government.js`). Streuung der Fraktionen `NPC_SD` 0,04 → 0,10 (vor der
+  Abstimmung × 1,5), für Markterwartung und Ausgang gleich.
+- Neubewertung nach Stimmen gebündelt im Takt, höchstens alle `polRepriceMin` = 15 Handelsminuten (zur verdeckten Phase
+  einmal mit dem Stand davor); Ursache „Abstimmung: … (Zwischenstand der Spielerstimmen)“.
+- Erwartung bei Grundhaltung 50 % nach 0…5 Ja-Stimmen (10 aktive Spieler): vorher 0,50 · 0,50 · 0,50 · **0,997** · … ,
+  nachher 0,50 · 0,57 · 0,63 · 0,68 · 0,72 · 0,75. Mit 4–7 % Branchenwirkung bewegt eine Stimme die Branche um
+  0,2–0,4 % statt 2–3 % auf einen Schlag.
+- **Aufsicht „Handel vor der eigenen Stimme“** (`regulator.checkPreVote`, `prevote`): Ausführungen in Werten der
+  betroffenen Branchen (|Wirkung| ≥ 2 %, auch Hebelprodukte auf diese Aktien) in den `polPreVoteMin` = 30 Handelsminuten
+  vor der Stimme, die der Stimmrichtung nützen, zusammen ≥ 2.000 € Basiswert-Volumen: Die **Stimme ruht** (wird
+  registriert, zählt nicht, bewegt die Erwartung nicht; bleibt für diese Vorlage ruhend), dazu Fall der Aufsicht
+  (erstes Mal Verwarnung, danach Bußgeld nach `fineRate`) und Meldung „Deine Stimme ruht“. Der Abstimmungsdialog warnt
+  vorher konkret (`parliament.preVote`). Wer gegen seine Position stimmt, fällt nicht auf. Warum „Stimme ruht“ statt
+  Gewinnabschöpfung: Es nimmt dem Muster „kaufen, dann abstimmen“ den Ertrag an der Wurzel und ist für Spieler leicht
+  zu verstehen.
+
+### 56.5 Barausgleich der Optionsscheine zum Durchschnittskurs
+
+- Referenzkurs am Fälligkeitstag: Mittel der Minutenkurse (VWAP je Zeitscheibe, Scheiben gleich gewichtet) der letzten
+  `derivSettleMin` = 30 Handelsminuten des fortlaufenden Handels plus Schlussauktion; ohne Umsatz der Schlusskurs; WIBO-10
+  aus den Durchschnittskursen der Indexwerte. Die Schlussauktion zählt als eine Scheibe von etwa 31 (Echtzeit), nicht mit
+  ihrem ganzen Volumen.
+- Schutz nach eigenem Handel: Wer den Basiswert im Abrechnungsfenster selbst gehandelt hat, bekommt den ungünstigeren von
+  Referenzkurs und Kurs vor seinem Handel (Meldung erklärt es, `derivExpiry.guarded`).
+- Beleg (`close_mark.mjs`: 250 k€ in der Schlussauktion verschieben den Schluss um +0,50 % NVLT bzw. +0,54 % WBTK;
+  `settle_mark.mjs`, Turbo-Takt mit groben Zeitscheiben): Schluss +0,45 % gegenüber dem Mittel davor, Referenzkurs
+  +0,15 % (2 Scheiben + Auktion); mit 8 Scheiben −0,50 % gegen +0,09 %.
+
+### 56.6 Umsatzband ohne Spielerkennzeichen
+
+- `tape[]` trägt kein `player` mehr (auch nicht aus alten Spielständen). Der Client markiert eigene Abschlüsse („Ich“)
+  über die eigenen Ausführungen (`myTrades`).
+
+Tests: `marktluecken.test.js` (iNAV und Ursache, Fonds-Rücknahme nachts, Meldung erst im Takt mit neuer MM-Quote,
+stetiges Gewicht/Bündelung/Quote im selben Takt, Aufsicht vor der Stimme samt Hebelprodukt, Barausgleich und Schutz,
+Umsatzband), `offex.test.js` (Abendbepreisung und Knock-out an der Mitte, nachts erst zur Eröffnung).

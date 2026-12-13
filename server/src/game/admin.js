@@ -75,7 +75,7 @@ export function adminAction(g, actor, action, { id, value } = {}) {
       const title = cleanText(v.title, 200);
       if (title.length < 5) throw new Error('Titel zu kurz');
       const an = analyzeNews(title);   // Themen (Öl, Zinsen, …) aus dem Text; Stimmung und Branchen bestimmt der Admin
-      g.addNews({ id: `admin-${Date.now()}`, title, source: 'Redaktion (Admin)', real: false, sentiment: clamp(Number(v.sentiment) || 0, -1, 1), sectors: [].concat(v.sectors ?? []), ts: Date.now(),
+      g.queueNews({ id: `admin-${Date.now()}`, title, source: 'Redaktion (Admin)', real: false, sentiment: clamp(Number(v.sentiment) || 0, -1, 1), sectors: [].concat(v.sectors ?? []), ts: Date.now(),
         analysis: { by: 'regeln', topics: an.topics, strength: 0.8, reasons: an.reasons } });
       detail = { title };
       break;

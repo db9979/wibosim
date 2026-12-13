@@ -146,7 +146,7 @@ export class Assets {
 
   /** Innerer Wert eines Nicht-Aktien-Instruments */
   value(s, ctx) {
-    if (s.kind === 'etf') return this.g.etfs?.nav(s) ?? s.last;   // Indexfonds: Nettoinventarwert (etf.js)
+    if (s.kind === 'etf') return this.g.etfs?.inav(s) ?? s.last;   // Indexfonds: indikativer Nettoinventarwert (etf.js; im Handel = NAV)
     const c = this.curveCtx(ctx);
     const a = s.asset ?? {};
     const m = this.g.macro;

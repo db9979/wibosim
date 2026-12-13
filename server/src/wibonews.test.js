@@ -384,7 +384,7 @@ test('Sprachmodell: bekommt Thema, Richtung, Ort, Firma und Beispiele; geprüfte
   const users = [];
   g.llm.canAsk = () => true;
   g.llm.askText = async (purpose, system, user, o) => { assert.equal(purpose, W.PURPOSE); assert.ok(!/ChatGPT|Claude|GPT/.test(system)); users.push(user); const t = replies.shift(); return o.validate(t, () => null) ?? null; };
-  await g.wibo.submit(real('m1', 'EZB senkt den Leitzins'));
+  await g.wibo.submit(real('m1', 'EZB senkt den Leitzins')); g.drainNews();
   assert.equal(g.news[0].wibo.by, 'llm');
   assert.equal(g.news[0].title, 'Zinswende im Währungsraum: Wiborgs Bauherren atmen auf');
   assert.ok(g.news[0].press.text, 'Text aus den Bausteinen');
@@ -392,15 +392,15 @@ test('Sprachmodell: bekommt Thema, Richtung, Ort, Firma und Beispiele; geprüfte
   assert.equal(data.thema, 'Zinsen');
   assert.equal(data.ort, 'im Währungsraum');
   assert.ok(Array.isArray(data.beispiele) && data.beispiele.length >= 2);
-  await g.wibo.submit(real('m2', 'Fed erhöht die Zinsen erneut deutlich – Banken unter Druck'));
+  await g.wibo.submit(real('m2', 'Fed erhöht die Zinsen erneut deutlich – Banken unter Druck')); g.drainNews();
   const n2 = g.news.find((x) => x.id === W.wiboId('m2'));
   if (n2) { assert.equal(n2.wibo.by, 'regel'); assert.ok(!/EZB/.test(n2.title)); }
   assert.ok(g.wibo.stats.verworfen >= 1, 'Antwort mit EZB verworfen');
-  await g.wibo.submit(real('m4', 'Trump kündigt Strafzölle auf Stahl an'));
+  await g.wibo.submit(real('m4', 'Trump kündigt Strafzölle auf Stahl an')); g.drainNews();
   assert.equal(g.wibo.reject.why, 'erfundene Firma');
   let asked = 0;
   g.llm.askText = async () => { asked++; return null; };
-  await g.wibo.submit(real('m3', 'Ölpreis fällt deutlich', { quiet: true }));
+  await g.wibo.submit(real('m3', 'Ölpreis fällt deutlich', { quiet: true })); g.drainNews();
   assert.equal(asked, 0);
 });
 

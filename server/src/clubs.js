@@ -26,6 +26,8 @@
 // Fondsorders über fundVoteTradePct % des Fondsvermögens lehnt die Börse ohne angenommene Abstimmung ab, sobald andere
 // Anleger Anteile halten; mit weiteren Anlegern ändert sich auch das Mandat nur per Abstimmung.
 import { cleanText, fmt, r2, uid } from './util.js';
+import { equityOf } from './accounts.js';
+import { fairPx, offHours } from './offex.js';
 import { clanEmblem, parseEmblemInput } from './clanemblem.js';
 
 export const NAV0 = 100;                       // Anteilswert beim Auflegen
@@ -125,6 +127,22 @@ export class Clubs {
   nav(acc) {
     const t = acc.totalUnits ?? 0;
     return t > EPS ? Math.max(0, this.g.equity(acc)) / t : NAV0;
+  }
+
+  /**
+   * Ausgabe- und Rücknahmepreis je Anteil (Einzahlen, Rückgabe): Fondsvermögen zu den Kursen, zu denen die Werte gerade
+   * handelbar wären (offex.js fairPx). Im Börsenhandel und im Abendhandel gleich dem Anteilswert (nav). Nachts, in der
+   * Vorbörse und in der Eröffnungsauktion zählen die vorbörslichen Indikationen statt der Schlusskurse: Wer nach einer
+   * Nachtmeldung ein- oder auszahlt, handelt nicht mehr zum veralteten Anteilswert zulasten der übrigen Anleger
+   * (Late Trading). Hebelprodukte sind im Fonds nicht erlaubt.
+   */
+  tradeNav(acc) {
+    const t = acc.totalUnits ?? 0;
+    if (!(t > EPS)) return NAV0;
+    const g = this.g;
+    if (!offHours(g) || g.markClose) return this.nav(acc);
+    const eq = equityOf(acc, (sym) => fairPx(g, g.stocks.get(sym))) + (g.derivs?.value(acc) ?? 0);
+    return Math.max(0, eq) / t;
   }
 
   /** Wert aller Fondsanteile eines Spielers (zählt zum Depotwert des Hauptdepots) */
@@ -764,7 +782,7 @@ export class Clubs {
     if (p.locked) throw new Error('Depot gesperrt – keine Einzahlung möglich');
     const avail = this.g.margin(p).buyingPower - this.g.ex.reserved(p).cash;
     if (amount > avail + 1e-6) throw new Error(`Nicht genug Kaufkraft im Hauptdepot (verfügbar ${fmt(Math.max(0, avail))} €)`);
-    const nav = this.nav(acc);
+    const nav = this.tradeNav(acc);   // außerhalb der Börsenzeit zu den Indikationen (kein Late Trading)
     // Totalverlust (Eigenkapital 0 bei ausgegebenen Anteilen): amount / 0 ergäbe unendlich viele Anteile
     if (!(nav >= 0.01 && Number.isFinite(nav))) throw new Error('Einzahlung nicht möglich: der Anteilswert des Fonds ist 0');
     const held = (acc.units[p.id] ?? 0) * nav;
@@ -791,7 +809,7 @@ export class Clubs {
     if (!(u > 0)) throw new Error('Ungültige Anzahl Anteile');
     if (u > have + 1e-6) throw new Error(`Du hältst nur ${fmt(have)} Anteile`);
     u = Math.min(u, have);
-    const nav = this.nav(acc);
+    const nav = this.tradeNav(acc);   // außerhalb der Börsenzeit zu den Indikationen (kein Late Trading)
     const last = Math.abs((acc.totalUnits ?? 0) - u) < 1e-6 && !Object.keys(acc.positions).length;
     let value = last ? r2(acc.cash) : r2(u * nav);
     const free = this.freeCash(acc);
@@ -995,6 +1013,12 @@ export class Clubs {
     };
   }
 
+  /** Ausgabe-/Rücknahmepreis für die Anzeige, wenn er vom Anteilswert abweicht (nachts: Indikationen statt Schlusskurse) */
+  #tradeNavView(acc, nav) {
+    const t = this.tradeNav(acc);
+    return Math.abs(t - nav) > 1e-6 ? { tradeNav: t } : {};
+  }
+
   #fundView(c, acc, viewerId) {
     const g = this.g;
     const nav = this.nav(acc);
@@ -1010,7 +1034,7 @@ export class Clubs {
       frontMin: Number(this.cfg.fundFrontMin ?? 30),
       perf: perf ? { rate: perf.rate, cap: perf.cap, gain: perf.gain, fee: perf.fee, shares: perf.shares.map(({ pid, ...x }) => x) } : null,
       flags: (c.fundFlags ?? []).slice(0, 10).map(({ pid, ...f }) => f), log: (c.fundLog ?? []).slice(0, 8),
-      id: acc.id, nav, returnPct: (nav / NAV0 - 1) * 100, totalUnits: acc.totalUnits ?? 0, equity: eq, cash: acc.cash,
+      id: acc.id, nav, ...this.#tradeNavView(acc, nav), returnPct: (nav / NAV0 - 1) * 100, totalUnits: acc.totalUnits ?? 0, equity: eq, cash: acc.cash,
       free: this.freeCash(acc), openedAt: acc.openedAt, manager: this.#name(acc.owner), isManager, trades: acc.trades ?? 0,
       feeRate: this.cfg.fundFeeRate, feesPaid: acc.feesPaid ?? 0, maxInvest: this.cfg.fundMaxInvest, minInvest: this.cfg.fundMinInvest,
       positions: Object.entries(acc.positions).filter(([, x]) => x.qty !== 0).map(([sym, x]) => {
@@ -1067,7 +1091,7 @@ export class Clubs {
       const member = c.members.some((m) => m.id === p.id);
       // Anleger ohne Mitgliedschaft stimmen hier ab (die Fondskarte sehen nur Mitglieder)
       const votes = member ? [] : this.#openVotes(c).filter((v) => v.weights[p.id] > EPS).map((v) => this.#voteView(c, v, p.id));
-      holdings.push({ clubId: c.id, name: c.name, tag: c.tag, units: u, nav, value: u * nav, free: this.freeCash(acc), member, votes });
+      holdings.push({ clubId: c.id, name: c.name, tag: c.tag, units: u, nav, ...this.#tradeNavView(acc, nav), value: u * nav, free: this.freeCash(acc), member, votes });
     }
     return { club: mine ? this.#detail(mine, p) : null, invites, holdings, fundValue: holdings.reduce((a, h) => a + h.value, 0) };
   }
