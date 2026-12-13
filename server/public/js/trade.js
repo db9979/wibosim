@@ -755,6 +755,7 @@ function renderAnalyses(el) {
     el._anaSym = S.symbol; el._anaHtml = JSON.stringify(anaCache);
     el._commentsTarget = null;
     el.innerHTML = analysesHtml(anaCache.loading ? null : anaCache);
+    el._html = null;   // direkt geschrieben: patch() der anderen Reiter darf seinen Merker nicht für gültig halten
     renderComments($('#anaComments'), `stock:${S.symbol}`);
   }
 }
