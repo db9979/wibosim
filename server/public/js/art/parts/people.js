@@ -44,10 +44,10 @@ export function person(c, x, yb, h, o = {}) {
   // Hals, Kopf, Haar (kurz, lang oder Knoten)
   s += fine ? rect(x - hr * 0.35, top + hr * 1.6, hr * 0.7, h * 0.06, darken(skin, 0.12)) : '';
   if (fine && hr >= 2.6 && o.hair !== false) {
-    // groß genug: Kopf mit Frisur und Gesicht (kopf.js); die Zufallsfolge bleibt gleich
+    // groß genug: Kopf mit Frisur (kopf.js), Gesicht erst ab hr 4.5 wegen des Bytebudgets; die Zufallsfolge bleibt gleich
     c.r.int(0, 3);
     const st = headStyle(`${n(x)}|${n(yb)}|${skin}|${hairC}`);
-    s += head3(x, top + hr * 1.15, hr, { skin, hair: hairC, style: st.style, grey: st.grey, dir: o.flip ? -1 : 1, lit: c.lx ?? 1 });
+    s += head3(x, top + hr * 1.15, hr, { skin, hair: hairC, style: st.style, grey: st.grey, dir: o.flip ? -1 : 1, lit: c.lx ?? 1, face: hr >= 4.5 });
   } else s += circ(x, top + hr * 1.15, hr, skin);
   if (o.hair !== false && !(fine && hr >= 2.6)) {
     const hk = c.r.int(0, 3);
