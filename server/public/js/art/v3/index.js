@@ -94,6 +94,8 @@ function place3(c, p, vm, dims, r, fd) {
   c.camY = clamp(Y + ((target - c.hz) * Z) / c.f, Y + 1.2, Y + 60);
   // Mindest-Augenhöhe je Ausschnitt (Innenräume: stehende Fotografin, bei Aufsicht von der Galerie)
   if (vm.eye?.[fr]) c.camY = Math.max(c.camY, Y + vm.eye[fr]);
+  // feste Kamerahöhe je Ausschnitt (Augenhöhe auf der Straße): Menschen im Vordergrund werden groß und bleiben ganz im Bild
+  if (vm.cam?.[fr] != null) c.camY = Y + vm.cam[fr];
   const x = W * (vm.center || dims.w * c.f / Z > W * 0.62 ? r.range(0.46, 0.54) : r.pick([0.36, 0.5, 0.64]) + r.range(-0.03, 0.03));
   const X = ((x - c.cx) * Z) / c.f;
   const footY = c.p(X, Y, Z)[1];

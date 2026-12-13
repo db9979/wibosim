@@ -71,7 +71,8 @@ export function build(c, p, r, pl) {
   // Oberkante des Motivs); spart Text und Zeichenzeit, das Bild bleibt gleich
   const hidden = (x0, x1, top, Z) => {
     if (!pl.v3m || !pl.dims || Z <= pl.Z + (pl.d ?? 0)) return false;
-    const a = c.p(pl.X - pl.hw, 0, pl.Z), b = c.p(pl.X + pl.hw, pl.dims.h * 0.92, pl.Z), q0 = c.p(x0, top, Z), q1 = c.p(x1, 0, Z);
+    // pl.hide: [x0, x1] des verdeckenden Gebäudes, wenn es nicht mittig über pl.hw liegt (Laden an der Straßenecke)
+    const a = c.p(pl.hide?.[0] ?? pl.X - pl.hw, 0, pl.Z), b = c.p(pl.hide?.[1] ?? pl.X + pl.hw, pl.dims.h * 0.92, pl.Z), q0 = c.p(x0, top, Z), q1 = c.p(x1, 0, Z);
     return q0[0] > a[0] + 2 && q1[0] < b[0] - 2 && q0[1] > b[1] + 2;
   };
   // ------------------------------------------------ Häuserzeile hinter der Straße
@@ -159,7 +160,9 @@ export function build(c, p, r, pl) {
     const Z = Math.max(5.5, (c.f * c.camY) / (c.H * 0.97 - c.hz)) * lr.range(1.05, 1.25), sd = lr.sign();
     const X = ((((sd < 0 ? lr.range(0.04, 0.1) : lr.range(0.9, 0.96)) * c.W) - c.cx) * Z) / c.f;
     const kind = lr.pick(['saeule', 'raeder', 'kiosk']);
-    if (Z < zr0 - 3 && dfrei(X, Z, 3.2)) add(Z, () => (kind === 'saeule' ? adColumn(c, X, Z, lr) : kind === 'raeder' ? bikes(c, X, Z, lr) : kiosk(c, X, Z, lr)));
+    // pl.noProps: das Motiv stellt seinen Vordergrund selbst (Börsenplatz mit Skulptur)
+    // c.edgeProp: Seite des Beiwerks, die große Vordergrundgruppe der Szenen stellt sich auf die andere Seite
+    if (Z < zr0 - 3 && !pl.noProps && dfrei(X, Z, 3.2)) { c.edgeProp = sd; add(Z, () => (kind === 'saeule' ? adColumn(c, X, Z, lr) : kind === 'raeder' ? bikes(c, X, Z, lr) : kiosk(c, X, Z, lr))); }
     const zp = Math.min(zr0 - 3, pl.Z - 1);
     if (zp > 6) add(lr.range(6, zp), () => pigeons(c, lr.fork('tauben'), 6, zp, (X2, Z2) => dfrei(X2, Z2, 0.4)));
     ground += dappled(c, lr.fork('schatten'));

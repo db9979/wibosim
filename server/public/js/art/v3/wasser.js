@@ -185,7 +185,8 @@ export function build(c, p, r, pl) {
     }
     const Z = zN * lr.range(1.02, 1.2), sd = lr.sign(), X = ((((sd < 0 ? lr.range(0.04, 0.1) : lr.range(0.9, 0.96)) * c.W) - c.cx) * Z) / c.f;
     const kind = lr.pick(['saeule', 'raeder', 'kiosk']);
-    if (Z < zq - 3 && dfrei(X, Z, 3.2)) add(Z, () => (kind === 'saeule' ? adColumn(c, X, Z, lr) : kind === 'raeder' ? bikes(c, X, Z, lr) : kiosk(c, X, Z, lr)));
+    // c.edgeProp: Seite des Beiwerks, die große Vordergrundgruppe der Szenen stellt sich auf die andere Seite
+    if (Z < zq - 3 && !pl.noProps && dfrei(X, Z, 3.2)) { c.edgeProp = sd; add(Z, () => (kind === 'saeule' ? adColumn(c, X, Z, lr) : kind === 'raeder' ? bikes(c, X, Z, lr) : kiosk(c, X, Z, lr))); }
     const zp = Math.min(zq - 2, pl.Z - 1);
     if (zp > 6) add(lr.range(6, zp), () => pigeons(c, lr.fork('tauben'), 6, zp, (X2, Z2) => dfrei(X2, Z2, 0.4)));
     ground += dappled(c, lr.fork('schatten'));

@@ -9,7 +9,7 @@ import { mix, lighten, darken, n, dq, P, R, C, E, Ln, G, O, glow, contact, castB
 import { car, building } from './bauten.js';
 import { solid, shadowBox, rq, rqd, textAt, fence, mark, door, awning, column, steps, mastFlag, barrier } from './bau3.js';
 import { standing, seatedBack } from './figur.js';
-import { quayCrane, freighter, boxStack, endStack, BOX, lattice, sagLine, transformer } from './anlagen.js';
+import { quayCrane, freighter, boxStack, endStack, BOX, lattice, sagLine, transformer, OWN_M } from './anlagen.js';
 import { chimney } from './land.js';
 import { funnel, bentTree, stormScene, rainbowScene } from './wetter.js';
 import { bikes } from './platz.js';
@@ -1095,10 +1095,55 @@ function group(c, items, X, Z, k, r, o = {}) {
 }
 
 /**
+ * Große Vordergrundgruppe: zwei bis drei Menschen so nah an der Kamera, dass sie ganz im Bild bleiben (Füße knapp über
+ * dem unteren Rand) und deutlich größer wirken als alles dahinter; am Bildrand auf der Seite side, einander zugewandt.
+ * o: { side, k (Anzahl), fx (Bildlage 0…1), z (Tiefenfaktor), Y (Bodenhöhe), mood: 'reden' | 'jubel' | 'sorge' |
+ * 'schauen' (Telefon) | 'zeigen', office (Anzug, Aktentasche, Kaffeebecher), vest (Warnweste und Helm),
+ * ok(X, Z) (begehbar?) }. Bei Regen trägt eine Person einen Schirm.
+ */
+export function foreGroup(c, items, r, o = {}) {
+  const side = o.side ?? (c.edgeProp ? -c.edgeProp : r.sign()), k = o.k ?? r.int(2, 3), mood = o.mood ?? r.pick(['reden', 'reden', 'schauen', 'zeigen']);
+  const Yg = o.Y ?? c.ground(c.camX ?? 0, zNear(c, 0, 18)), Z = Math.max(3.2, zNear(c, Yg, 18) * (o.z ?? r.range(1.06, 1.18)));
+  const fx = o.fx ?? (side < 0 ? r.range(0.1, 0.2) : r.range(0.8, 0.9));
+  const X0 = ((fx * c.W - c.cx) * Z) / c.f;
+  if (o.ok && !o.ok(X0, Z)) return;
+  const wet = c.T.wet || c.T.wx === 'rain' || c.T.wx === 'storm', umb = wet ? r.int(0, k - 1) : -1;
+  for (let i = 0; i < k; i++) {
+    const rr = r.fork(`v${i}`), Xi = X0 + (i - (k - 1) / 2) * rr.range(0.6, 0.75) * -side, Zi = Z + i * rr.range(0.25, 0.45), hm = rr.range(1.64, 1.86);
+    // Haltung: Hände in Figureinheiten (Fuß 0, Scheitel 100, ux nach rechts im Bild)
+    const face = i === 0 ? side : -side, fr = face;
+    let hands = [[-10, 50], [10, 50]], prop = null;
+    if (i === umb) hands = [[-9, 52], [10, 86]];
+    else if (mood === 'jubel' && i === 0) hands = [[-10, 52], [9 * fr, 118]];
+    else if (mood === 'sorge' && i !== 1) hands = [[-6, 96], [7, 95]];
+    else if (mood === 'schauen' && i === 1) { hands = [[-3, 84], [4, 84]]; prop = 'tel'; }
+    else if (mood === 'zeigen' && i === 0) hands = [[-10, 50], [26 * -side, 90]];
+    else if (o.office && i % 2 === 0) { hands = [[-11, 46], [9, 80]]; prop = 'tasse'; }
+    else if (o.office) { hands = [[-11, 44], [11, 46]]; prop = 'tasche'; }
+    else if (i === 2) { hands = [[-8, 60], [9, 58]]; prop = 'tel'; }
+    const opt = { hm, back: i === 1 && mood !== 'schauen', dir: face, hands };
+    if (o.office) opt.coat = rr.pick(['#2a2e3a', '#3a3a40', '#4a4e58', '#6a6a70', '#c8c0b0', '#7a3b3b']);
+    if (o.vest) { opt.vest = rr.pick(['#f2c230', '#ff8a2a', '#c6e03a']); opt.cap = rr.pick(['#f4f1e8', '#f2c230', '#e8e4dc']); }
+    items.push({ z: Zi, f: () => {
+      let t = standing(c, Xi, Zi, rr, opt);
+      if (!t) return t;
+      const [x, y] = c.p(Xi, c.ground(Xi, Zi), Zi), u = c.sx(hm, Zi) / 100;
+      // Hand mit Gegenstand: rechte Hand (zweiter Eintrag), Lage wie in figure() (Armlänge begrenzt)
+      const hd = (j) => { const [tx, ty] = hands[j], sx0 = j ? 7 : -7, dx = tx - sx0, dy = ty - 78.5, d = Math.hypot(dx, dy), q = d > 31 ? 31 / d : 1; return [x + (sx0 + dx * q) * u, y - (78.5 + dy * q) * u]; };
+      if (prop === 'tasse') { const [hx, hy] = hd(1); t += R(hx - 2 * u, hy - 6 * u, 4 * u, 6.5 * u, '#f2eee4') + R(hx - 2.3 * u, hy - 7 * u, 4.6 * u, 1.3 * u, '#3a2a20') + R(hx - 2 * u, hy - 3.6 * u, 4 * u, 1.6 * u, c.pal.a1 ?? '#8a5a3a'); }
+      if (prop === 'tasche') { const [hx, hy] = hd(0); t += R(hx - 6 * u, hy, 12 * u, 9 * u, '#3a2a1e') + R(hx - 2.5 * u, hy - 1.5 * u, 5 * u, 1.6 * u, '#2a1e14'); }
+      if (prop === 'tel') { const [hx, hy] = hd(1); t += R(hx - 1.6 * u, hy - 5 * u, 3.2 * u, 5.6 * u, '#1a1c20') + (c.T.night || c.T.lamps ? R(hx - 1.2 * u, hy - 4.6 * u, 2.4 * u, 4.4 * u, '#9ad0ff', O(0.8)) : ''); }
+      if (i === umb) t += umbrella(c, Xi, Zi, rr.pick(['#2a3550', '#7a2f2f', '#2f5a4a', '#e8e4dc']), 1);
+      return t;
+    } });
+  }
+}
+
+/**
  * Straßenzug als Bühne für Stadtmotive: Häuserzeile (Hauptgebäude in der Mitte, Nachbarn mit Läden), Gehweg mit Bäumen
  * und Laternen, Fahrbahn mit fahrenden Autos, vorderer Gehweg mit Passanten. kind bestimmt das Hauptgebäude.
  */
-function streetItems(c, p, pl, r, sc, kind) {
+function streetItems(c, p, pl, r, sc, kind, o = {}) {
   const items = [], X = pl.X, Z0 = pl.Z, T = c.T;
   const zR0 = Z0 - 12, zR1 = Z0 - 4.2;
   const hw = halfW(c, Z0, 1.05) + 2;
@@ -1131,7 +1176,7 @@ function streetItems(c, p, pl, r, sc, kind) {
     for (let i = 0; i < 3; i++) t += P(Fc.q(0.9, 1.0 + i * 0.6, w * 0.4, 1.06 + i * 0.6), c.air('#e8e4dc', ZZ, 0.7));
     return t;
   } : null;
-  items.push({ z: Z0, f: () => { c.foot('Haus', X, 0, Z0); if (kind === 'boerse') return exchange(c, X, Z0, p, hr.fork('boerse')); shadowBox(c, fx0, fx1, Z0, Z0 + 10, F.h, 0, 0.4); return townhouse(c, fx0, fx1, Z0, F.h, F.col, hr, { shop: F.shop, win }); } });
+  items.push({ z: Z0, f: () => { c.foot('Haus', X, 0, Z0); if (kind === 'boerse') return exchange(c, X, Z0, p, hr.fork('boerse'), o.bull); shadowBox(c, fx0, fx1, Z0, Z0 + 10, F.h, 0, 0.4); return townhouse(c, fx0, fx1, Z0, F.h, F.col, hr, { shop: F.shop, win }); } });
   for (const sd of [-1, 1]) {
     let xa = sd > 0 ? fx1 : fx0;
     for (let i = 0; i < 6 && Math.abs(xa - X) < hw; i++) {
@@ -1239,19 +1284,23 @@ function streetItems(c, p, pl, r, sc, kind) {
   }
   // Fahrbahn: fahrende Autos in beiden Richtungen, eines parkt
   const cr = r.fork('autos'), CC = ['#2f5d8a', '#e2e0d8', '#8c2f2f', '#3a3a40', '#9aa2ac', '#c9c3b4', '#2a4a3a'];
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < (o.plaza ? 0 : 3); i++) {
     const near = i !== 1, Zc = near ? zR0 + 1.6 : zR1 - 2.4, dir = near ? 1 : -1, Xc = X + (i - 1) * 13 + cr.range(-3, 3), col = cr.pick(CC), rr = cr.fork(`c${i}`);
     if (!near) continue;
     items.push({ z: Zc, f: () => driving(c, Xc, 0, Zc, 2.15, dir, 9, i + 3, () => car(c, Xc, Zc, dir, col, rr)) });
   }
-  if (kind !== 'strasse' && kind !== 'wahl') { const Xp = X + (cr.chance(0.5) ? 8 : -8); items.push({ z: zR1 - 2, f: () => car(c, Xp, zR1 - 2, 1, cr.pick(CC), cr) }); }
+  if (kind !== 'strasse' && kind !== 'wahl' && !o.plaza) { const Xp = X + (cr.chance(0.5) ? 8 : -8); items.push({ z: zR1 - 2, f: () => car(c, Xp, zR1 - 2, 1, cr.pick(CC), cr) }); }
   // vorderer Gehweg: Bäume, Litfaßsäule, Passanten in Gruppen
-  for (const sd of [-1, 1]) { const Xt = X + sd * cr.range(8, 13), Zt = zR0 - 1.6; items.push({ z: Zt, f: () => realTree(c, Xt, Zt, tr.fork(`v${sd}`), 9) }); }
-  passers(c, items, zNear(c, 0, 4) * 1.1, zR0 - 0.8, r.fork('passanten'), 4);
+  if (!o.plaza) for (const sd of [-1, 1]) { const Xt = X + sd * cr.range(8, 13), Zt = zR0 - 1.6; items.push({ z: Zt, f: () => realTree(c, Xt, Zt, tr.fork(`v${sd}`), 9) }); }
+  if (!o.plaza) passers(c, items, zNear(c, 0, 4) * 1.1, zR0 - 0.8, r.fork('passanten'), 4);
   const gp = r.fork('paar'), Zg = Math.max(zNear(c, 0, 4) * 1.2, zR0 - 3);
-  group(c, items, X - 7, Zg, 2, gp, { back: false });
+  if (!o.plaza) group(c, items, X - 7, Zg, 2, gp, { back: false });
+  // große Gruppe vorn am Bildrand (ganz im Bild)
+  if (!o.plaza) foreGroup(c, items, r.fork('vorn'), { mood: kind === 'laden' || kind === 'kaufhaus' ? 'reden' : undefined });
   // Boden: Asphalt, Bordsteine, Mittellinie, Zebrastreifen
   const A = (z) => halfW(c, z, 1.3) + 2;
+  // auf dem Börsenplatz liegt Pflaster der Kulisse statt Fahrbahn
+  if (o.plaza) return { items, ground: '', people: 2, keep: (Xp, Zp) => Zp < zNear(c, 0, 4) };
   let g = flat(c, [[-A(zR0) + X, zR0], [A(zR0) + X, zR0], [A(zR1) + X, zR1], [-A(zR1) + X, zR1]], 0.01, c.air(T.snow ? '#d8dde2' : '#4a4c50', Z0, 0.8));
   for (const [za, zb] of [[zR0 - 0.25, zR0], [zR1, zR1 + 0.25]]) g += flat(c, [[-A(za) + X, za], [A(za) + X, za], [A(zb) + X, zb], [-A(zb) + X, zb]], 0.02, c.air('#b8b4ac', Z0, 0.8));
   let dash = '';
@@ -1269,12 +1318,255 @@ function streetItems(c, p, pl, r, sc, kind) {
   return { items, ground: g, people: 2, keep: (Xp, Zp) => Zp < zNear(c, 0, 4) };
 }
 function streetPre(c, p, pl) {
-  pl.noPlaza = true; pl.noFlags = true; pl.noTrees = true;
+  pl.noPlaza = true; pl.noFlags = true; pl.noTrees = true; pl.noProps = true;
   // Die Häuserzeile füllt die ganze Bildbreite: die Kulisse lässt dahinter Verdecktes weg (spart Text)
   pl.hw = Math.max(pl.hw, halfW(c, pl.Z, 1.3) + 8);
   pl.dims = { ...pl.dims, h: 11 };
 }
-const STREET = (kind, w = 30) => ({ fam: 'stadt', dims: { w, h: 16, d: 10 }, frac: 1.3, fit: false, center: true, tf: { wide: 0.5, close: 0.55, low: 0.36, high: 0.62 }, eye: { wide: 4, close: 3.5, low: 2, high: 12 }, pre: streetPre, build: (c, p, pl, r, sc) => streetItems(c, p, pl, r, sc, kind) });
+// Bildbreite je Ausschnitt so, dass vor der Fahrbahn immer ein Gehweg mit ganzen Menschen im Bild bleibt
+const SW = { wide: 1, close: 1.24, low: 1, high: 1.34 };
+const STREET = (kind, w = 30) => ({ fam: 'stadt', dims: (p) => ({ w: Math.max(w, 30) * (SW[p.framing] ?? 1), h: 16, d: 10 }), frac: 1.75, fit: false, center: true, tf: { wide: 0.5, close: 0.55, low: 0.36, high: 0.62 }, eye: { wide: 4, close: 3.5, low: 2, high: 12 }, cam: { wide: 2.1, close: 1.95, low: 1.1, high: 6 }, pre: streetPre, build: (c, p, pl, r, sc) => streetItems(c, p, pl, r, sc, kind) });
+
+
+
+// ================================================================================================ Läden aus der Nähe
+// Kiosk, Reisebüro, Apotheke und Café: Kamera auf dem Gehweg wenige Meter vor dem Laden (Augenhöhe), der Laden füllt
+// zwei Drittel des Bildes, auf der offenen Seite geht der Blick an der Hausecke vorbei in die Straße (Kulisse nur dort
+// im Hintergrund). Vorn steht, was den Laden ausmacht: Zeitungsständer, Prospektständer, Apothekenkreuz, Cafétische.
+const SHOPW = { kiosk: 10, reise: 12, apo: 12, cafe: 13 };
+const SHOPF = { kiosk: ['KIOSK & LOTTO', '#7a2f2f'], reise: ['REISEBÜRO FERNWEH', '#1f4f7a'], apo: ['APOTHEKE AM MARKT', '#1f7a4a'], cafe: ['CAFÉ AM ECK', '#4a3a2a'] };
+const ZEITUNGEN = ['TAGESBLATT', 'ABENDPOST', 'NORDBOTE', 'KURIER', 'WIBORIER ZEITUNG', 'SPORT AM MORGEN', 'WOCHENSPIEGEL', 'STADTANZEIGER'];
+
+function shopPre(kind) {
+  return (c, p, pl, r) => {
+    pl.noPlaza = true; pl.noFlags = true; pl.noTrees = true; pl.noProps = true;
+    const w = SHOPW[kind], s = r.sign(), hv = halfW(c, pl.Z, 1), Xe = pl.X + s * hv * 0.3, Xc = Xe - (s * w) / 2;
+    pl.shop = { s, w, Xc, Xe };
+    // verdeckt wird nur, was hinter Laden und Nachbarhaus liegt; in der offenen Ecke zeigt die Kulisse die Straße
+    pl.hide = s > 0 ? [Xc - w / 2 - 16, Xe] : [Xe, Xc + w / 2 + 16];
+    pl.dims = { ...pl.dims, h: 13 };
+  };
+}
+
+/** Schaufensterinhalt je Laden (Flächenkoordinaten der Fassade in m, Fenster 0,65…w−0,65 × 0,65…3,2) */
+function shopWindow(c, kind, r) {
+  const T = c.T;
+  if (kind === 'kiosk') return (Fc, w, ZZ) => {
+    // Zeitschriftenwand: Titel in Reihen, je Farbe ein Pfad
+    const cols = ['#c0262d', '#1f4f9a', '#e8c23a', '#2a8a5a', '#f2f0ea', '#8a3a7a'], d = cols.map(() => '');
+    let wb = '';
+    for (let j = 0; j < 3; j++) for (let i = 0; 0.9 + i * 0.5 < w - 1.2; i++) {
+      const a = 0.9 + i * 0.5, b = 0.95 + j * 0.72;
+      d[(i * 3 + j * 2 + (i >> 2)) % cols.length] += Fc.q(a, b, a + 0.4, b + 0.56);
+      wb += Fc.q(a + 0.04, b + 0.42, a + 0.36, b + 0.5);
+    }
+    return cols.map((cl, k) => P(d[k], c.air(cl, ZZ, 0.7))).join('') + P(wb, c.air('#f4f2ec', ZZ, 0.7), O(0.85));
+  };
+  if (kind === 'reise') return (Fc, w, ZZ) => {
+    // große Weltkarte (Meer, Kontinente als Flächen, Reiserouten gestrichelt), daneben zwei Plakate mit Preisen
+    const mw = w * 0.56, a0 = 0.9, b0 = 0.9, sea = c.air('#2f6e9a', ZZ, 0.6), land = c.air('#9ac46a', ZZ, 0.6);
+    let t = P(Fc.q(a0 - 0.08, b0 - 0.08, a0 + mw + 0.08, b0 + 2.08), '#e8e2d0') + P(Fc.q(a0, b0, a0 + mw, b0 + 1.92), sea);
+    const L = (u, v, ru, rv) => { const q = Fc.pt(a0 + u * mw, b0 + v * 1.92), qq = Fc.pt(a0 + (u + ru) * mw, b0 + (v + rv) * 1.92); return `M${n(q[0] - Math.abs(qq[0] - q[0]))} ${n(q[1])}a${n(Math.abs(qq[0] - q[0]))} ${n(Math.abs(qq[1] - q[1]))} 0 1 0 ${n(2 * Math.abs(qq[0] - q[0]))} 0a${n(Math.abs(qq[0] - q[0]))} ${n(Math.abs(qq[1] - q[1]))} 0 1 0 ${n(-2 * Math.abs(qq[0] - q[0]))} 0z`; };
+    t += P(L(0.2, 0.68, 0.11, 0.16) + L(0.24, 0.45, 0.06, 0.12) + L(0.27, 0.25, 0.05, 0.1) + L(0.5, 0.72, 0.07, 0.1) + L(0.52, 0.4, 0.07, 0.2) + L(0.72, 0.68, 0.16, 0.14) + L(0.8, 0.45, 0.06, 0.08) + L(0.86, 0.22, 0.06, 0.06), land);
+    const r0 = Fc.pt(a0 + 0.25 * mw, b0 + 1.3), r1 = Fc.pt(a0 + 0.55 * mw, b0 + 1.6), r2 = Fc.pt(a0 + 0.82 * mw, b0 + 1.25);
+    t += Ln(`M${n(r0[0])} ${n(r0[1])}Q${n(r1[0])} ${n(r1[1] - c.sx(0.6, ZZ))} ${n(r2[0])} ${n(r2[1])}`, '#f2c230', Math.max(0.8, c.sx(0.035, ZZ)), ` stroke-dasharray="${n(c.sx(0.1, ZZ))} ${n(c.sx(0.07, ZZ))}"`);
+    // Plakate: Strand mit Sonne, Berge mit Schnee; Preisschilder
+    for (const [k, px] of [[0, a0 + mw + 0.35], [1, a0 + mw + 1.55]]) {
+      if (px + 1.0 > w - 0.7) break;
+      t += P(Fc.q(px, 1.0, px + 1.0, 2.6), c.air(k ? '#cfe4f2' : '#9ad4e8', ZZ, 0.6));
+      if (k) t += P(Fc.poly([[px, 1.4], [px + 0.35, 2.2], [px + 0.55, 1.85], [px + 0.75, 2.3], [px + 1.0, 1.6], [px + 1.0, 1.4]]), c.air('#6a7a8a', ZZ, 0.6)) + P(Fc.poly([[px + 0.27, 2.04], [px + 0.35, 2.2], [px + 0.42, 2.06]]) + Fc.poly([[px + 0.67, 2.14], [px + 0.75, 2.3], [px + 0.83, 2.14]]), '#ffffff');
+      else { const sn = Fc.pt(px + 0.72, 2.25); t += P(Fc.q(px, 1.0, px + 1.0, 1.45), c.air('#e8d29a', ZZ, 0.6)) + P(Fc.q(px, 1.45, px + 1.0, 1.7), c.air('#2f8ab0', ZZ, 0.6)) + C(sn[0], sn[1], c.sx(0.13, ZZ), c.air('#ffd23a', ZZ, 0.5)); }
+      t += P(Fc.q(px + 0.1, 1.05, px + 0.9, 1.3), '#c0262d');
+      const q = Fc.pt(px + 0.5, 1.11), fs = c.sx(0.15, ZZ);
+      if (fs > 3) t += `<text x="${n(q[0])}" y="${n(q[1])}" text-anchor="middle" font-size="${n(fs)}" font-weight="800" font-family="system-ui,sans-serif" fill="#ffffff">ab ${k ? 449 : 299} €</text>`;
+    }
+    return t;
+  };
+  if (kind === 'apo') return (Fc, w, ZZ) => {
+    // Regale mit Packungen, Plakat
+    const cols = ['#f4f2ec', '#2aa05a', '#3a7ab0', '#e8a23a', '#c0392b'], d = cols.map(() => '');
+    let sh = '';
+    for (let j = 0; j < 4; j++) {
+      const b = 0.95 + j * 0.55;
+      sh += Fc.q(0.8, b - 0.05, w * 0.55, b);
+      for (let i = 0; 0.85 + i * 0.22 < w * 0.55 - 0.2; i++) d[(i * 7 + j * 3) % cols.length] += Fc.q(0.85 + i * 0.22, b, 1.02 + i * 0.22, b + 0.3 + ((i + j) % 3) * 0.06);
+    }
+    let t = P(sh, c.air('#e8e4dc', ZZ, 0.7)) + cols.map((cl, k) => P(d[k], c.air(cl, ZZ, 0.7))).join('');
+    const px = w * 0.62;
+    if (px + 1.1 < w - 0.7) {
+      t += P(Fc.q(px, 1.0, px + 1.1, 2.7), c.air('#eaf4ec', ZZ, 0.6)) + P(Fc.q(px + 0.15, 2.0, px + 0.95, 2.5), c.air('#2aa05a', ZZ, 0.6));
+      const q = Fc.pt(px + 0.55, 1.6), fs = c.sx(0.12, ZZ);
+      if (fs > 3) t += `<text x="${n(q[0])}" y="${n(q[1])}" text-anchor="middle" font-size="${n(fs)}" font-weight="700" font-family="system-ui,sans-serif" fill="#1f5a3a">Gut beraten</text>`;
+    }
+    return t;
+  };
+  return (Fc, w, ZZ) => {
+    // Café: warmes Licht innen, Theke mit Kuchenvitrine, Hängelampen, Tafel mit Angebot
+    const warm = c.air(T.night || T.lamps ? '#ffcf8a' : '#e8c8a0', ZZ, 0.6);
+    let t = P(Fc.q(0.65, 0.65, w - 0.65, 3.2), warm, O(0.55)) + P(Fc.q(1.2, 0.65, w * 0.6, 1.6), c.air('#6a4a32', ZZ, 0.7)) + P(Fc.q(1.4, 1.6, w * 0.5, 2.0), c.air('#f2e8d8', ZZ, 0.6), O(0.8));
+    let lp = '';
+    for (let i = 0; i < 4; i++) { const q = Fc.pt(1.5 + i * (w - 3) / 3, 2.7); lp += `M${n(q[0])} ${n(q[1])}m${n(-c.sx(0.18, ZZ))} 0a${n(c.sx(0.18, ZZ))} ${n(c.sx(0.12, ZZ))} 0 0 1 ${n(c.sx(0.36, ZZ))} 0z`; }
+    t += P(lp, c.air('#2a2c30', ZZ, 0.7));
+    return t;
+  };
+}
+
+/** Zeitungsständer: dreistufiges Gestell, Zeitungen mit Kopf (fiktive Titel) und Zeilen, oben ein Schild */
+function newsStand(c, X, Z, r) {
+  const Y = c.ground(X, Z), w = 2.2, d = 0.7;
+  c.foot('Ständer', X, Y, Z);
+  shadowBox(c, X - w / 2, X + w / 2, Z, Z + d, 1.4, Y, 0.45);
+  let s = solid(c, X - w / 2, X + w / 2, Y, Y + 0.35, Z + 0.1, Z + d, '#3a4048', { snow: true });
+  const k = 4, pw = (w - 0.1) / k;
+  let paper = '', head = '', lines = '', red = '';
+  const T = [];
+  for (let j = 0; j < 3; j++) {
+    const zt = Z + 0.1 + j * 0.2, y0 = Y + 0.35 + j * 0.34;
+    s += solid(c, X - w / 2, X + w / 2, Y + 0.3, y0 + 0.08, zt, zt + 0.22, '#4a5058', { snow: false });
+    for (let i = 0; i < k; i++) {
+      const xa = X - w / 2 + 0.05 + i * pw, xb = xa + pw - 0.06, nm = r.pick(ZEITUNGEN);
+      paper += dq([c.p(xa, y0, zt), c.p(xb, y0, zt), c.p(xb, y0 + 0.44, zt + 0.04), c.p(xa, y0 + 0.44, zt + 0.04)]);
+      const hy = y0 + 0.36;
+      (r.chance(0.4) ? (red += dq([c.p(xa + 0.03, hy - 0.02, zt + 0.03), c.p(xb - 0.03, hy - 0.02, zt + 0.03), c.p(xb - 0.03, hy + 0.06, zt + 0.035), c.p(xa + 0.03, hy + 0.06, zt + 0.035)])) : 0);
+      T.push([(xa + xb) / 2, hy, zt + 0.03, nm, pw - 0.1]);
+      for (let l = 0; l < 3; l++) { const ly = y0 + 0.08 + l * 0.07; lines += dq([c.p(xa + 0.04, ly, zt + 0.01), c.p(xb - 0.04 - (l === 2 ? 0.12 : 0), ly, zt + 0.01), c.p(xb - 0.04 - (l === 2 ? 0.12 : 0), ly + 0.025, zt + 0.012), c.p(xa + 0.04, ly + 0.025, zt + 0.012)]); }
+    }
+  }
+  s += P(paper, c.air('#f4f2ec', Z, 0.7)) + P(red, c.air('#c0262d', Z, 0.7)) + P(lines, c.air('#8a8c90', Z, 0.7), O(0.8));
+  for (const [x, y, z, nm, ww] of T) s += textAt(c, x, y, z, Math.min(0.075, (ww * 1.6) / nm.length), nm, '#1a1c20', { weight: 800 });
+  // Schild auf zwei Stangen
+  s += rq(c, X - w / 2 + 0.1, Y + 1.2, X - w / 2 + 0.14, Y + 1.8, Z + 0.5, '#3a4048') + rq(c, X + w / 2 - 0.14, Y + 1.2, X + w / 2 - 0.1, Y + 1.8, Z + 0.5, '#3a4048');
+  s += rq(c, X - w / 2 + 0.05, Y + 1.5, X + w / 2 - 0.05, Y + 1.85, Z + 0.49, c.air('#c0262d', Z, 0.7)) + textAt(c, X, Y + 1.59, Z + 0.48, 0.2, 'ZEITUNGEN', '#ffffff', { weight: 800, ls: 2 });
+  return s;
+}
+
+/** aufgeschlagene Zeitung vor dem Gesicht (zwei Seiten, Falz, Kopf und Zeilen) */
+function newspaper(c, X, Y, Z) {
+  let s = rq(c, X - 0.4, Y, X + 0.4, Y + 0.46, Z, c.air('#f2efe6', Z, 0.7)) + rq(c, X - 0.005, Y, X + 0.005, Y + 0.46, Z - 0.01, c.air('#b8b4ac', Z, 0.7));
+  let d = '';
+  for (const sd of [-1, 1]) for (let i = 0; i < 4; i++) d += dq([c.p(X + sd * 0.05, Y + 0.08 + i * 0.07, Z - 0.01), c.p(X + sd * 0.34, Y + 0.08 + i * 0.07, Z - 0.01), c.p(X + sd * 0.34, Y + 0.1 + i * 0.07, Z - 0.01), c.p(X + sd * 0.05, Y + 0.1 + i * 0.07, Z - 0.01)]);
+  return s + P(d, c.air('#8a8c90', Z, 0.7)) + rq(c, X - 0.36, Y + 0.37, X - 0.06, Y + 0.42, Z - 0.01, c.air('#2a2c30', Z, 0.7));
+}
+
+/** Prospektständer des Reisebüros: Drehständer mit bunten Katalogen in vier Fächern übereinander */
+function brochureRack(c, X, Z, r) {
+  const Y = c.ground(X, Z);
+  c.foot('Ständer', X, Y, Z);
+  shadowBox(c, X - 0.4, X + 0.4, Z, Z + 0.4, 1.6, Y, 0.4);
+  let s = rq(c, X - 0.03, Y, X + 0.03, Y + 1.6, Z + 0.2, '#5a6068') + rq(c, X - 0.3, Y, X + 0.3, Y + 0.05, Z + 0.2, '#3a4048');
+  const cols = ['#2f8ab0', '#e8a23a', '#c0392b', '#2aa05a', '#f2c230', '#8a3a7a'];
+  for (let j = 0; j < 4; j++) for (let i = 0; i < 3; i++) s += rq(c, X - 0.38 + i * 0.26, Y + 0.35 + j * 0.32, X - 0.16 + i * 0.26, Y + 0.62 + j * 0.32, Z, c.air(cols[(i + j * 2) % cols.length], Z, 0.7));
+  return s;
+}
+
+/** Bistrostuhl von hinten (Lehne als Bogen, Beine), danach eine sitzende Person darauf */
+function bistroGuest(c, X, Z, r, o = {}) {
+  const Y = c.ground(X, Z);
+  c.foot('Stuhl', X, Y, Z);
+  const fr = c.air('#2a2c30', Z, 0.7), lwd = Math.max(0.6, c.sx(0.03, Z));
+  let s = Ln(seg(c, [X - 0.2, Y, Z - 0.2], [X - 0.2, Y + 0.46, Z - 0.2]) + seg(c, [X + 0.2, Y, Z - 0.2], [X + 0.2, Y + 0.46, Z - 0.2]) + seg(c, [X - 0.2, Y, Z + 0.2], [X - 0.2, Y + 0.46, Z + 0.2]) + seg(c, [X + 0.2, Y, Z + 0.2], [X + 0.2, Y + 0.46, Z + 0.2]), fr, lwd);
+  if (o.empty) return s + P(dq([c.p(X - 0.22, Y + 0.46, Z - 0.22), c.p(X + 0.22, Y + 0.46, Z - 0.22), c.p(X + 0.22, Y + 0.46, Z + 0.22), c.p(X - 0.22, Y + 0.46, Z + 0.22)]), c.air('#6a5040', Z, 0.7)) + Ln(seg(c, [X - 0.2, Y + 0.46, Z + 0.2], [X - 0.2, Y + 0.9, Z + 0.22]) + seg(c, [X + 0.2, Y + 0.46, Z + 0.2], [X + 0.2, Y + 0.9, Z + 0.22]) + seg(c, [X - 0.2, Y + 0.9, Z + 0.22], [X + 0.2, Y + 0.9, Z + 0.22]), fr, lwd * 1.4);
+  const [x, y] = c.p(X, Y + 0.46, Z), h = c.sx(r.range(1.62, 1.82), Z);
+  c.dim('Mensch', X, Y, Z, Y + 1.75);
+  c.shadowOn(contact(c, X, Y, Z, 0.7, 0.6, 0.4));
+  s += seatedBack(c, x, y, h, r, Z, { pose: o.pose ?? r.pick(['ruhig', 'drehen', 'zurueck']) });
+  // Lehne vor dem Rücken
+  return s + Ln(seg(c, [X - 0.2, Y + 0.46, Z - 0.22], [X - 0.2, Y + 0.88, Z - 0.24]) + seg(c, [X + 0.2, Y + 0.46, Z - 0.22], [X + 0.2, Y + 0.88, Z - 0.24]) + seg(c, [X - 0.2, Y + 0.88, Z - 0.24], [X + 0.2, Y + 0.88, Z - 0.24]), fr, lwd * 1.4);
+}
+
+/** Bistrotisch mit Tassen */
+function bistroTable(c, X, Z, r) {
+  const Y = c.ground(X, Z);
+  c.foot('Tisch', X, Y, Z);
+  c.shadowOn(contact(c, X, Y, Z, 0.8, 0.7, 0.35));
+  let s = rq(c, X - 0.03, Y, X + 0.03, Y + 0.74, Z, c.air('#2a2c30', Z, 0.7)) + rq(c, X - 0.25, Y, X + 0.25, Y + 0.03, Z, c.air('#2a2c30', Z, 0.7));
+  s += P(dq([c.p(X - 0.4, Y + 0.75, Z - 0.35), c.p(X + 0.4, Y + 0.75, Z - 0.35), c.p(X + 0.4, Y + 0.75, Z + 0.35), c.p(X - 0.4, Y + 0.75, Z + 0.35)]), c.air('#e8e4dc', Z, 0.7)) + rq(c, X - 0.4, Y + 0.72, X + 0.4, Y + 0.75, Z - 0.35, c.air('#b8b4ac', Z, 0.7));
+  for (const dx of [-0.18, 0.15]) s += rq(c, X + dx - 0.04, Y + 0.75, X + dx + 0.04, Y + 0.83, Z - 0.05, '#f4f2ec');
+  return s;
+}
+
+function shopNear(c, p, pl, r, sc, kind) {
+  const items = [], T = c.T, Z0 = pl.Z, { s, w, Xc, Xe } = pl.shop, x0 = Xc - w / 2, x1 = Xc + w / 2, h = 13.5;
+  const hr = r.fork('haus'), col = hr.pick(WALLS), sh = SHOPF[kind];
+  const sx = (fx, Z) => ((fx * c.W - c.cx) * Z) / c.f, zF = zNear(c, 0, 18);
+  items.push({ z: Z0, f: () => { c.foot('Haus', Xc, 0, Z0); shadowBox(c, x0, x1, Z0, Z0 + 10, h, 0, 0.4); return townhouse(c, x0, x1, Z0, h, col, hr, { shop: sh, win: shopWindow(c, kind, hr.fork('fenster')) }); } });
+  // Nachbarhaus auf der geschlossenen Seite (angeschnitten)
+  const nr = hr.fork('nachbar'), nx0 = s > 0 ? x0 - 16 : x1, nx1 = s > 0 ? x0 : x1 + 16, ncol = nr.pick(WALLS.filter((cc) => cc !== col)), nsh = nr.pick(SHOPS), nh = h + nr.range(-2.5, 1.5);
+  items.push({ z: Z0 + 0.3, f: () => townhouse(c, nx0, nx1, Z0 + 0.3, nh, ncol, nr, { shop: nsh }) });
+  // Ladentür an der offenen Seite, Stufe davor
+  const Xd = Xe - s * 1.4;
+  items.push({ z: Z0 - 0.03, f: () => door(c, Xd, 0, Z0 - 0.03, 1.5, { h: 2.4, frame: '#2a2c30', lit: true }) + solid(c, Xd - 1.0, Xd + 1.0, 0, 0.12, Z0 - 0.45, Z0, '#a8a49c') });
+  // Laterne und Straßenbaum an der Ecke, dahinter die Straße der Kulisse
+  items.push({ z: Z0 - 1.2, f: () => lamp(c, Xe + s * 2.2, Z0 - 1.2, -s) });
+  items.push({ z: Z0 + 4, f: () => realTree(c, Xe + s * 6.5, Z0 + 4, hr.fork('baum'), 8) });
+  if (kind === 'kiosk') {
+    // Markise über dem Fenster; großer Zeitungsständer vorn; Aufsteller; Kunde am Ständer, Leser im Gehen
+    items.push({ z: Z0, f: () => awning(c, x0 + 0.4, x1 - 0.4, Z0 - 0.05, 3.35, 1.6, 0.7, '#7a2f2f') });
+    const Zs = zF * 1.3 + 0.6, Xs = sx(0.5 - s * 0.16, Zs);
+    items.push({ z: Zs, f: () => newsStand(c, Xs, Zs, r.fork('staender')) });
+    const Za = Z0 - 1.4, Xa = Xd - s * 2.4;
+    items.push({ z: Za, f: () => {
+      const Y = c.ground(Xa, Za);
+      c.foot('Aufsteller', Xa, Y, Za);
+      return P(dq([c.p(Xa - 0.4, Y, Za), c.p(Xa - 0.28, Y + 1.1, Za), c.p(Xa + 0.28, Y + 1.1, Za), c.p(Xa + 0.4, Y, Za)]), c.air('#2a2c30', Za, 0.7)) + rq(c, Xa - 0.28, Y + 0.25, Xa + 0.28, Y + 1.0, Za - 0.01, c.air('#f4f2ec', Za, 0.7)) + textAt(c, Xa, Y + 0.78, Za - 0.02, 0.1, 'TAGESBLATT', c.air('#c0262d', Za, 0.7), { weight: 800 }) + textAt(c, Xa, Y + 0.55, Za - 0.02, 0.08, 'neu am Morgen', c.air('#2a2c30', Za, 0.7), { weight: 600 }) + textAt(c, Xa, Y + 0.38, Za - 0.02, 0.08, 'LOTTO', c.air('#1f4f9a', Za, 0.7), { weight: 800 });
+    } });
+    const kr = r.fork('kunde');
+    items.push({ z: Zs + 0.9, f: () => standing(c, Xs + s * 0.3, Zs + 0.9, kr, { back: true, hands: [[-8, 70], [10, 86]] }) });
+    const lr = r.fork('leser'), Zl = Z0 - 2.4, Xl = Xd + s * 1.5;
+    items.push({ z: Zl, f: () => standing(c, Xl, Zl, lr, { hands: [[-8, 92], [8, 92]], dir: -s }) + newspaper(c, Xl, 1.38, Zl - 0.2) });
+  }
+  if (kind === 'reise') {
+    // Prospektständer vor der Tür, zwei schauen ins Fenster
+    const Zr = Z0 - 1.3, Xr = Xd - s * 1.6;
+    items.push({ z: Zr, f: () => brochureRack(c, Xr, Zr, r.fork('prospekte')) });
+    group(c, items, Xc - s * 1.5, Z0 - 1.4, 2, r.fork('schauen'), { back: true });
+  }
+  if (kind === 'apo') {
+    // großes grünes Kreuz an der Fassade (leuchtet) und ein Steckschild quer zur Fassade an der Hausecke
+    const g = T.night || T.lamps ? '#3ae07a' : '#22a058', Xk = Xe - s * 3.0;
+    items.push({ z: Z0 - 0.06, f: () => {
+      const q = c.p(Xk, 6.0, Z0 - 0.06), a = c.sx(0.95, Z0), b = a / 3;
+      let t = R(q[0] - a - b * 0.25, q[1] - b * 1.25, 2 * a + b * 0.5, b * 2.5, '#f4f2ec') + R(q[0] - b * 1.25, q[1] - a - b * 0.25, b * 2.5, 2 * a + b * 0.5, '#f4f2ec');
+      t += R(q[0] - a, q[1] - b, 2 * a, 2 * b, g) + R(q[0] - b, q[1] - a, 2 * b, 2 * a, g);
+      hook(c, { t: 'led', x: q[0], y: q[1], r: a * 1.3, col: '#3ae07a' });
+      return t;
+    } });
+    const xa = Xe - s * 0.3, xs0 = Math.min(xa, xa + s * 0.16), xs1 = Math.max(xa, xa + s * 0.16);
+    items.push({ z: Z0 - 1.3, f: () => {
+      let t = rq(c, Xe - s * 0.2, 4.95, Xe - s * 0.2 + 0.01, 5.05, Z0 - 0.02, '#5a6068') + solid(c, xs0, xs1, 4.4, 5.6, Z0 - 1.3, Z0 - 0.1, '#f4f2ec', { face: (nm, F, ww, hh, nv, ZZ) => {
+        if (nm === 'top') return '';
+        const u = ww / 2, v = hh / 2, a = Math.min(ww, hh) * 0.4, b = a / 3;
+        return P(F.q(u - a, v - b, u + a, v + b) + F.q(u - b, v - a, u + b, v + a), g);
+      } });
+      return t;
+    } });
+    const kr = r.fork('kundin'), Zk = Z0 - 1.6;
+    items.push({ z: Zk, f: () => { const t = standing(c, Xd + s * 0.9, Zk, kr, { dir: s, hands: [[-10, 48], [11, 50]] }); const q = c.p(Xd + s * 0.9 + 0.2, 0.62, Zk - 0.15); return t + R(q[0] - c.sx(0.1, Zk), q[1] - c.sx(0.25, Zk), c.sx(0.2, Zk), c.sx(0.25, Zk), '#f4f2ec'); } });
+    // Notdienstschild neben der Tür
+    items.push({ z: Z0 - 0.04, f: () => rq(c, Xd + s * 1.1 - 0.25, 1.2, Xd + s * 1.1 + 0.25, 1.75, Z0 - 0.04, c.air('#f4f2ec', Z0, 0.7)) + rq(c, Xd + s * 1.1 - 0.22, 1.55, Xd + s * 1.1 + 0.22, 1.72, Z0 - 0.05, c.air('#c0262d', Z0, 0.7)) + textAt(c, Xd + s * 1.1, 1.58, Z0 - 0.06, 0.07, 'NOTDIENST', '#ffffff', { weight: 800 }) });
+  }
+  if (kind === 'cafe') {
+    // Markise über die ganze Front, Tische auf dem Gehweg bis vorn, Gäste von hinten, Bedienung
+    items.push({ z: Z0, f: () => awning(c, x0 + 0.3, x1 - 0.3, Z0 - 0.05, 3.4, 2.6, 0.9, '#7a2f2a') });
+    const tr = r.fork('tische'), rows = [[Z0 - 1.8, 4], [Z0 - 4.2, 3], [zF * 1.25 + 0.8, 2]];
+    let k = 0;
+    for (const [Zt, m] of rows) {
+      if (Zt < zF * 1.15 || (k && Zt > rows[k - 1][0] - 1.6)) { k++; continue; }
+      for (let i = 0; i < m; i++) {
+        const Xt = Xc + (i - (m - 1) / 2) * (w / m) * 0.9 + tr.range(-0.3, 0.3), rr = tr.fork(`t${k}${i}`);
+        items.push({ z: Zt, f: () => bistroTable(c, Xt, Zt, rr) });
+        const seat = (dx, dz, nm) => { const busy = rr.chance(k === 2 ? 0.95 : 0.65); items.push({ z: Zt + dz, f: () => bistroGuest(c, Xt + dx, Zt + dz, rr.fork(nm), { empty: !busy }) }); };
+        seat(0, -0.75, 'a');
+        if (rr.chance(0.7)) seat(-0.7, 0.2, 'b');
+      }
+      k++;
+    }
+    items.push({ z: Z0 - 3.0, f: () => standing(c, Xe - s * 3, Z0 - 3.0, r.fork('kellner'), { coat: '#f2f0ea', pants: '#1a1c20', hands: [[-8, 55], [14, 92]] }) });
+  }
+  foreGroup(c, items, r.fork('vorn'), { side: s, mood: kind === 'reise' ? 'zeigen' : kind === 'cafe' ? 'reden' : undefined, k: kind === 'cafe' ? 2 : undefined });
+  return { items, ground: '', people: 3, keep: (Xp, Zp) => Zp > Z0 + 2 };
+}
+const SHOP = (kind) => ({ fam: 'stadt', dims: { w: 30, h: 13, d: 10 }, frac: 2.7, fit: false, center: true, cam: { wide: 1.7, close: 1.62, low: 0.95, high: 4.5 }, eye: null, pre: shopPre(kind), build: (c, p, pl, r, sc) => shopNear(c, p, pl, r, sc, kind) });
 
 
 // ================================================================================================ Kursanzeige im Bild
@@ -1323,34 +1615,70 @@ export function tickerItems(c, p, pl, r) {
 
 
 // ================================================================================================ Börse außen
-/** Bronzeskulptur (Stier oder Bär) auf Granitsockel, im Profil; Bronze mit Glanzkante und dunkler Patina */
+/**
+ * Bronzeskulptur auf Granitsockel, im Profil und groß: der Stier im Angriff (massiger Nackenbuckel, Kopf tief, Hörner
+ * nach vorn, Vorderbeine gestemmt, Hinterbeine stoßen ab, Schwanz peitscht hoch), der Bär aufgerichtet auf den
+ * Hinterbeinen mit erhobener Pranke zum Hieb nach unten. Umrisse in Metern (u nach vorn, v nach oben, Ursprung auf der
+ * Sockelmitte); Bronze mit Verlauf, Muskelschatten, blank gegriffenen Glanzkanten und Namensschild.
+ */
 function bronze(c, X, Z, kind, dir, r) {
-  const Y = c.ground(X, Z), ph = 1.1;
+  const Y = c.ground(X, Z), ph = 1.0, bear = kind === 'baer', pw = bear ? 1.7 : 2.6, pd = bear ? 1.1 : 1.3;
   c.foot('Sockel', X, Y, Z);
-  shadowBox(c, X - 2.4, X + 2.4, Z, Z + 1.6, ph + 2.2, Y, 0.45);
-  let s = solid(c, X - 2.4, X + 2.4, Y, Y + ph, Z, Z + 1.6, '#8a8680', { snow: true, face: (nm, F, w) => (nm === 'front' ? P(F.q(0, ph - 0.12, w, ph), '#a8a49c') + P(F.q(0, 0, w, 0.1), '#5a5650') : '') });
-  const yT = Y + ph, Zf = Z + 0.4;
-  const S = 1.45, pt = (u, v) => c.p(X + dir * u * S, yT + v * S, Zf);
-  // Körper aus Massen: Rumpf, Schulterbuckel, Hinterteil, Kopf (gesenkt), dazu Beine
-  const el = (u, v, a, b) => { const q = pt(u, v); return `M${n(q[0] - c.sx(a * S, Zf))} ${n(q[1])}a${n(c.sx(a * S, Zf))} ${n(c.sx(b * S, Zf))} 0 1 0 ${n(c.sx(2 * a * S, Zf))} 0a${n(c.sx(a * S, Zf))} ${n(c.sx(b * S, Zf))} 0 1 0 ${n(-c.sx(2 * a * S, Zf))} 0z`; };
-  const quad = (pts) => `M${pts.map(([u, v]) => pt(u, v).map(n).join(' ')).join('L')}z`;
-  let d = kind === 'baer'
-    ? el(0, 1.02, 1.12, 0.42) + el(0.5, 1.2, 0.55, 0.36) + el(-0.85, 1.0, 0.45, 0.4) + el(1.25, 0.92, 0.36, 0.26) + el(1.55, 0.86, 0.17, 0.11)
-    : el(0, 1.2, 1.2, 0.36) + el(0.72, 1.3, 0.6, 0.42) + el(-1.0, 1.18, 0.46, 0.4) + quad([[1.05, 1.32], [1.5, 1.05], [1.8, 0.62], [1.58, 0.5], [1.2, 0.82], [0.95, 0.95]]);
-  const legs = kind === 'baer' ? [[-1.0, 0.3], [-0.65, 0.3], [0.45, 0.3], [0.8, 0.3]] : [[-1.15, 0.2], [-0.85, 0.2], [0.55, 0.2], [0.85, 0.2]];
-  let lg = '';
-  for (const [u, w] of legs) lg += quad([[u - w / 2, 1.0], [u + w / 2, 1.0], [u + w * 0.35, 0], [u - w * 0.35, 0]]);
-  let tail = '';
-  if (kind !== 'baer') { const t0 = pt(-1.42, 1.3), t1 = pt(-1.62, 0.9), t2 = pt(-1.5, 0.55); tail = Ln(`M${n(t0[0])} ${n(t0[1])}Q${n(t1[0])} ${n(t1[1])} ${n(t2[0])} ${n(t2[1])}`, '#4a301a', Math.max(0.6, c.sx(0.05, Zf))); }
-  const top = pt(0, 1.6), bot = pt(0, 0);
-  const g = c.lgu([[0, '#c89a58'], [0.25, '#9a6a36'], [0.7, '#5a3a20'], [1, '#3a2614']], 0, top[1], 0, bot[1]);
-  s += P(lg, '#4a301a') + tail + P(d, g);
-  if (kind === 'baer') { const e = pt(1.2, 1.12); s += C(e[0], e[1], c.sx(0.1, Zf), '#5a3a20'); }
-  else { const h0 = pt(1.38, 1.12), h1 = pt(1.78, 1.42), h2 = pt(1.22, 1.2), h3 = pt(1.45, 1.56); s += Ln(`M${n(h0[0])} ${n(h0[1])}Q${n(h1[0])} ${n(h0[1])} ${n(h1[0])} ${n(h1[1])}M${n(h2[0])} ${n(h2[1])}Q${n(h3[0])} ${n(h2[1])} ${n(h3[0])} ${n(h3[1])}`, '#c8b48a', Math.max(1, c.sx(0.08, Zf)), ' stroke-linecap="round"'); }
-  // Glanzkante entlang des Rückens (blank gegriffen), kleine Lichtreflexe
-  const k0 = pt(-1.2, 1.3), k1 = pt(0.2, 1.52), k2 = pt(0.9, 1.3);
-  s += Ln(`M${n(k0[0])} ${n(k0[1])}Q${n(k1[0])} ${n(k1[1] - c.sx(0.05, Zf))} ${n(k2[0])} ${n(k2[1])}`, '#f2d49a', Math.max(0.8, c.sx(0.06, Zf)), O(0.7));
-  s += textAt(c, X, Y + 0.45, Z - 0.02, 0.16, kind === 'baer' ? 'DER BÄR' : 'DER STIER', '#d8d4cc', { weight: 700, ls: 2 });
+  shadowBox(c, X - pw, X + pw, Z, Z + pd * 2, ph + (bear ? 2.8 : 2.2), Y, 0.45);
+  const gran = '#7e7a74';
+  let s = solid(c, X - pw, X + pw, Y, Y + ph, Z, Z + pd * 2, gran, { snow: true, face: (nm, F, w) => (nm === 'front' ? P(F.q(0, ph - 0.1, w, ph), '#a29e96') + P(F.q(0, 0, w, 0.12), '#4e4a46') + P(F.q(0.25, 0.3, w - 0.25, 0.32), '#6a6660', O(0.6)) : '') });
+  const yT = Y + ph, Zf = Z + pd, lw = (m) => Math.max(0.7, c.sx(m, Zf));
+  const ku = bear ? 1.18 : 1, pt = (u, v) => c.p(X + dir * u * ku, yT + v, Zf);
+  // Pfad in Metern: Zahlenpaare „u,v“ werden projiziert
+  const PP = (d) => d.replace(/(-?\d*\.?\d+),(-?\d*\.?\d+)/g, (m, u, v) => { const q = pt(+u, +v); return `${n(q[0])} ${n(q[1])}`; });
+  const top = pt(0, bear ? 3.5 : 2.3), bot = pt(0, 0);
+  // Bronze im Licht der Szene (nachts dunkel, nur die Glanzkanten bleiben)
+  const B = (col) => mix(c.shade(col, [0, 0.4, -0.9], 1.25), col, c.T.night || c.T.lamps ? 0.5 : 0);
+  const g = c.lgu([[0, B('#d0a466')], [0.3, B('#9a6a36')], [0.72, B('#5a3a20')], [1, B('#33220f')]], 0, top[1], 0, bot[1]);
+  const far = B('#4a321a'), dk = '#2a1a0c', hi = B('#f8dca6');
+  const edge = ` stroke="${dk}" stroke-width="${n(lw(0.025))}" stroke-linejoin="round"`;
+  if (bear) {
+    // ferner Arm greift nach vorn (Pranke vor der Brust, Krallen nach unten)
+    s += P(PP('M0.15,2.05 Q0.6,1.78 0.92,1.64 Q1.08,1.6 1.08,1.47 Q1.03,1.36 0.86,1.38 Q0.55,1.42 0.25,1.62 Z'), far);
+    let cl = '';
+    for (const k of [0, 1, 2]) cl += PP(`M${1.0 - k * 0.08},${1.42} L${1.04 - k * 0.08},${1.25}`);
+    s += Ln(cl, '#cdb890', lw(0.035), ' stroke-linecap="round"');
+    s += P(PP('M-0.15,0.6 L-0.4,0 L0.0,0 L0.12,0.55 Z'), far);
+    // Körper aufgerichtet: Ferse, Gesäß, Rücken mit Schulterbuckel, runder Kopf mit kurzer Schnauze und offenem Maul,
+    // Brust, Bauch, gebeugtes Knie
+    s += P(PP('M-0.38,0 L0.52,0 Q0.4,0.08 0.32,0.22 Q0.4,0.45 0.42,0.72 Q0.52,1.1 0.52,1.45 Q0.6,1.75 0.46,2.0 Q0.38,2.22 0.42,2.34 Q0.58,2.4 0.74,2.46 L0.9,2.56 L0.97,2.62 Q0.94,2.7 0.84,2.72 Q0.66,2.76 0.52,2.8 Q0.38,2.9 0.2,2.92 Q0.02,2.9 -0.1,2.76 Q-0.3,2.56 -0.46,2.26 Q-0.74,1.85 -0.76,1.4 Q-0.78,0.95 -0.62,0.62 Q-0.5,0.3 -0.38,0 Z'), g, edge);
+    // runde Ohren, offenes Maul mit Zähnen, Auge, Nase
+    s += C(...pt(0.0, 2.9), c.sx(0.1, Zf), '#8a5a2c') + C(...pt(0.0, 2.9), c.sx(0.05, Zf), dk);
+    s += P(PP('M0.92,2.57 L0.6,2.5 L0.86,2.47 Z'), dk) + Ln(PP('M0.86,2.55 L0.84,2.52 M0.74,2.53 L0.73,2.5'), '#efe2c4', lw(0.02));
+    s += C(...pt(0.5, 2.76), c.sx(0.035, Zf), dk) + C(...pt(0.95, 2.66), c.sx(0.045, Zf), dk);
+    // naher Arm hoch erhoben und im Ellbogen gebeugt, die Pranke holt über der Schnauze zum Hieb nach unten aus
+    s += P(PP('M-0.52,2.0 Q-0.62,2.75 -0.35,3.2 Q-0.15,3.5 0.25,3.58 Q0.6,3.66 0.82,3.56 Q0.95,3.46 0.88,3.32 Q0.7,3.28 0.45,3.27 Q0.15,3.24 0.0,3.0 Q-0.12,2.7 -0.08,2.4 Q-0.04,2.2 0.04,2.12 Z'), g, edge);
+    s += Ln(PP('M0.42,3.3 Q0.12,3.26 -0.02,3.02 Q-0.12,2.72 -0.06,2.4'), dk, lw(0.05), O(0.5));
+    cl = '';
+    for (const k of [0, 1, 2]) cl += PP(`M${0.66 + k * 0.08},${3.3} L${0.72 + k * 0.08},${3.1}`);
+    s += Ln(cl, '#e8d8b8', lw(0.035), ' stroke-linecap="round"');
+    // Muskelschatten an Schulter, Bauch und Schenkel, Glanz auf Rücken und Kopf
+    s += Ln(PP('M-0.35,2.0 Q-0.1,1.75 0.1,1.82 M-0.55,1.0 Q-0.25,0.72 0.1,0.62 M0.3,1.25 Q0.4,1.0 0.32,0.75'), dk, lw(0.04), O(0.45));
+    s += Ln(PP('M-0.68,1.2 Q-0.68,1.9 -0.32,2.4 Q-0.12,2.72 0.12,2.86 M0.3,2.86 Q0.6,2.78 0.86,2.68 M0.2,1.8 Q0.5,1.6 0.85,1.6'), hi, lw(0.05), O(0.7));
+  } else {
+    // ferne Beine: Vorderbein senkrecht gestemmt, Hinterbein weit nach hinten gestreckt; fernes Horn
+    s += P(PP('M0.9,0.8 L1.15,0 L1.42,0 L1.18,0.85 Z M-1.2,0.95 L-1.8,0.38 L-1.95,0 L-1.68,0 L-1.5,0.36 L-0.95,0.85 Z'), far);
+    s += P(PP('M1.45,1.7 Q1.72,2.08 2.22,1.86 Q1.82,1.86 1.6,1.58 Z'), B('#8a6a40'));
+    // Rumpf: Hinterteil, Rücken steigt zum Nackenbuckel, Nacken fällt steil zum breiten, gesenkten Kopf
+    s += P(PP('M-1.75,1.72 Q-1.1,1.86 -0.4,1.9 Q0.2,2.34 0.64,2.32 Q1.12,2.22 1.5,1.72 Q1.75,1.42 1.98,1.12 Q2.12,0.94 2.18,0.78 Q2.22,0.6 2.06,0.54 Q1.88,0.5 1.7,0.62 Q1.5,0.74 1.3,0.8 Q1.2,0.74 1.15,0.68 L1.78,0 L1.48,0 L0.8,0.62 Q0.1,0.72 -0.6,0.78 Q-0.9,0.82 -1.0,0.78 L-1.75,0.42 L-1.98,0 L-2.28,0 L-2.02,0.55 Q-1.96,1.05 -2.0,1.3 Q-1.95,1.6 -1.75,1.72 Z'), g, edge);
+    // nahes Horn: kräftige Sichel aus der Stirn nach vorn, Spitze voraus; Ohr nach hinten
+    s += P(PP('M1.5,1.66 Q1.86,2.12 2.42,1.8 Q1.95,1.84 1.7,1.5 Z'), B('#ecd096'), edge);
+    s += P(PP('M1.5,1.5 L1.26,1.6 L1.4,1.42 Z'), '#6a4626');
+    // Schwanz peitscht in S-Form nach oben, Quaste
+    s += Ln(PP('M-1.95,1.6 Q-2.45,1.75 -2.3,2.05 Q-2.18,2.3 -2.4,2.45'), '#4a301a', lw(0.07), ' stroke-linecap="round"');
+    s += E(...pt(-2.42, 2.48), c.sx(0.1, Zf), c.sx(0.14, Zf), '#4a301a');
+    // Auge, Nüstern, Muskelschatten (Schulter, Rippenbogen, Keule), Glanz auf Buckel, Stirn und Keule (blank gegriffen)
+    s += C(...pt(1.86, 1.16), c.sx(0.05, Zf), dk) + C(...pt(2.12, 0.7), c.sx(0.04, Zf), dk);
+    s += Ln(PP('M0.9,2.1 Q0.7,1.5 1.0,0.85 M0.2,1.8 Q0.05,1.3 0.25,0.8 M-1.3,1.7 Q-1.0,1.25 -1.15,0.85 M1.5,1.5 Q1.45,1.1 1.3,0.85'), dk, lw(0.045), O(0.45));
+    s += Ln(PP('M-1.7,1.76 Q-0.9,1.9 -0.35,1.95 Q0.2,2.36 0.66,2.35 Q1.0,2.28 1.3,1.95 M1.85,1.3 Q2.02,1.08 2.12,0.86'), hi, lw(0.055), O(0.75));
+  }
+  // Schild am Sockel
+  s += rq(c, X - 0.75, Y + 0.32, X + 0.75, Y + 0.68, Z - 0.01, '#b8955a') + textAt(c, X, Y + 0.42, Z - 0.02, 0.17, bear ? 'DER BÄR' : 'DER STIER', '#2a1e10', { weight: 700, ls: 2 });
   return s;
 }
 
@@ -1375,7 +1703,7 @@ function tvTeam(c, items, X, Z, side, r) {
 }
 
 /** Börsengebäude: Sockelgeschoss, Freitreppe, Säulenportikus mit Giebel, LED-Kursband über dem Eingang */
-function exchange(c, X, Z, p, r) {
+function exchange(c, X, Z, p, r, bull = null) {
   const w = 34, h = 20, x0 = X - w / 2, x1 = X + w / 2, stone = '#d8d0c0';
   shadowBox(c, x0, x1, Z, Z + 14, h, 0, 0.4);
   let s = solid(c, x0, x1, 0, h, Z, Z + 14, stone, { face: (nm, F, ww, hh, nv, ZZ) => {
@@ -1400,9 +1728,9 @@ function exchange(c, X, Z, p, r) {
   // LED-Kursband quer über die Halle hinter den Säulen
   const a = c.p(px0 + 0.5, 12.6, Z - 0.05), b = c.p(px1 - 0.5, 11.7, Z - 0.05);
   s += R(a[0], a[1], b[0] - a[0], b[1] - a[1], '#05070a');
-  const up = p.cue?.arrow ? p.cue.arrow === 'up' : (p.mood ?? 0) >= 0, tr = r.fork('kurse');
+  const up = p.cue?.arrow ? p.cue.arrow === 'up' : bull ?? (p.mood ?? 0) >= 0, tr = r.fork('kurse');
   const syms = ['WBX', 'NORD', 'KANT', 'LIND', 'FERR', 'ALTA', 'HAFN'];
-  const its = syms.map((sy) => { const u = tr.chance(up ? 0.75 : 0.25); return [sy, (tr.range(20, 400)).toFixed(2).replace('.', ','), `${u ? '+' : '−'}${tr.range(0.2, 4.5).toFixed(1).replace('.', ',')} %`, u ? 1 : 0]; });
+  const its = syms.map((sy) => { const u = tr.chance(bull == null ? (up ? 0.75 : 0.25) : up ? 0.9 : 0.1); return [sy, (tr.range(20, 400)).toFixed(2).replace('.', ','), `${u ? '+' : '−'}${tr.range(0.2, 4.5).toFixed(1).replace('.', ',')} %`, u ? 1 : 0]; });
   const fs = (b[1] - a[1]) * 0.62;
   let tx = '', xx = a[0] + fs;
   for (const [sy, v, ch, u] of its) { if (xx > b[0] - fs * 6) break; tx += `<tspan x="${n(xx)}" fill="#f2c14e">${sy}</tspan><tspan dx="${n(fs * 0.4)}" fill="${u ? '#3fd18a' : '#ff5a52'}">${ch}</tspan>`; xx += fs * (sy.length * 0.66 + ch.length * 0.62 + 2); }
@@ -1417,21 +1745,36 @@ function taxi(c, X, Z, dir, r) {
   return car(c, X, Z, dir, '#efe4b0', r) + rq(c, X - 0.3, Y + 1.5, X + 0.3, Y + 1.72, Z + 0.9, c.air('#f2c230', Z, 0.6)) + textAt(c, X, Y + 1.55, Z + 0.88, 0.14, 'TAXI', '#2a2c30', { weight: 800 });
 }
 
+/**
+ * Börsenplatz aus Augenhöhe: die Skulptur steht groß im Vordergrund (Stier links, nach rechts anstürmend; Bär rechts,
+ * aufgerichtet nach links), dahinter das angeschnittene Börsengebäude mit Kursband (grün beim Stier, rot beim Bären,
+ * sofern das Thema keine Richtung vorgibt), daneben das Fernsehteam; vorn auf der Gegenseite eine große Gruppe aus dem
+ * Büro (beim Stier mit gereckter Faust, beim Bären mit der Hand am Kopf). Kein Straßenverkehr vor der Börse.
+ */
 function boerseItems(c, p, pl, r, sc, kind) {
-  const res = streetItems(c, p, pl, r, sc, 'boerse');
-  const items = res.items, X = pl.X, Z0 = pl.Z, zR0 = Z0 - 12;
-  // Skulptur auf dem vorderen Platz, daneben das Fernsehteam; Fahnen vor der Börse; Straßenschild
-  const side = r.sign(), Xb = X + side * r.range(5, 7), Zb = zR0 - 3.2;
-  items.push({ z: Zb, f: () => bronze(c, Xb, Zb, kind === 'baer' ? 'baer' : 'stier', -side, r.fork('bronze')) });
-  tvTeam(c, items, X - side * 4, zR0 - 3.8, side, r.fork('tv'));
+  const bull = kind !== 'baer';
+  const res = streetItems(c, p, pl, r, sc, 'boerse', { plaza: true, bull });
+  const items = res.items, X = pl.X, Z0 = pl.Z, side = bull ? -1 : 1;
+  const sx = (fx, Z) => ((fx * c.W - c.cx) * Z) / c.f;
+  // Skulptur: so nah, dass sie etwa ein Drittel der Bildhöhe einnimmt, ganz im Bild (Sockel auf dem Pflaster)
+  const Zb = Math.max(zNear(c, 0, 14) * 1.25, 8.5), Xb = sx(bull ? 0.3 : 0.7, Zb);
+  items.push({ z: Zb + 1, f: () => bronze(c, Xb, Zb, bull ? 'stier' : 'baer', -side, r.fork('bronze')) });
+  // Fernsehteam neben der Skulptur (Reporterin mit dem Tier im Hintergrund), Zaungäste mit Telefon
+  tvTeam(c, items, Xb - side * 4.2, Zb + 4.5, side, r.fork('tv'));
+  const zr = r.fork('zaungaeste');
+  for (let i = 0; i < 3; i++) { const Xi = Xb + side * (1.2 + i * 0.8) + zr.range(-0.2, 0.2), Zi = Zb + 3.2 + zr.range(0, 1.2), rr = zr.fork(`z${i}`); items.push({ z: Zi, f: () => standing(c, Xi, Zi, rr, { back: true, hands: i === 1 ? [[-4, 104], [5, 104]] : undefined }) }); }
   const fr = r.fork('fahnen');
   for (let i = 0; i < 4; i++) { const Xf = X - 13 + i * 2 + (i > 1 ? 22 : 0), Zf = Z0 - 2.6, col = ['#1f4f9a', '#c0262d', '#2e7d4f', '#e8c23a'][i]; items.push({ z: Zf, f: () => mastFlag(c, Xf, c.ground(Xf, Zf), Zf, 9, col) }); }
-  const Zs = zR0 - 0.8, Xs = X + side * 12;
+  const Zs = Zb + 6, Xs = sx(bull ? 0.88 : 0.12, Zs);
   items.push({ z: Zs, f: () => { const Y = c.ground(Xs, Zs); c.foot('Schild', Xs, Y, Zs); return rq(c, Xs - 0.04, Y, Xs + 0.04, Y + 2.9, Zs, '#5a6068') + rq(c, Xs - 0.9, Y + 2.5, Xs + 0.9, Y + 2.85, Zs - 0.01, c.air('#1f5a9a', Zs, 0.6)) + textAt(c, Xs, Y + 2.6, Zs - 0.02, 0.2, 'Börsenplatz', '#ffffff', { weight: 700 }); } });
-  // Menschen mit Aktentaschen und Kaffeebechern auf dem Weg ins Büro, wartendes Taxi
-  const br = r.fork('buero');
-  for (let i = 0; i < 4; i++) group(c, items, X + (i - 1.5) * 6 + br.range(-1, 1), zR0 - br.range(1.2, 5.5), br.int(1, 3), br.fork(`b${i}`), { each: (j, rr) => ({ coat: rr.pick(['#2a2e3a', '#3a3a40', '#4a4e58', '#6a6a70', '#c8c0b0']), hands: rr.chance(0.5) ? [[-11, 46], [9, 80]] : [[-10, 50], [11, 47]] }) });
-  items.push({ z: Z0 - 6.6, f: () => taxi(c, X - side * 9, Z0 - 6.6, -1, r.fork('taxi')) });
+  // Menschen aus den Büros im Mittelgrund vor der Freitreppe
+  const br = r.fork('buero'), dress = (j, rr) => ({ coat: rr.pick(['#2a2e3a', '#3a3a40', '#4a4e58', '#6a6a70', '#c8c0b0']), hands: rr.chance(0.5) ? [[-11, 46], [9, 80]] : [[-10, 50], [11, 47]] });
+  for (let i = 0; i < 4; i++) group(c, items, X + (i - 1.5) * 6 + br.range(-1, 1), Z0 - br.range(4, 8), br.int(1, 3), br.fork(`b${i}`), { each: dress });
+  // Passanten quer über den Platz hinter der Skulptur
+  const pr = r.fork('passanten');
+  for (let i = 0; i < 4; i++) { const Zi = pr.range(Zb + 3, Z0 - 4), Xi = sx(pr.range(0.05, 0.95), Zi), rr = pr.fork(`p${i}`); if (Math.abs(Xi - Xb) < 3.5 && Zi < Zb + 5) continue; items.push({ z: Zi, f: () => strolling(c, Zi, 1.6 + (i % 3) * 0.7, i, () => human(c, Xi, Zi, rr, { back: false })) }); }
+  // große Vordergrundgruppe auf der Gegenseite der Skulptur
+  foreGroup(c, items, r.fork('vorn'), { side: -side, k: 3, fx: bull ? 0.86 : 0.14, mood: bull ? 'jubel' : 'sorge', office: true });
   return res;
 }
 
@@ -2239,29 +2582,44 @@ function campusItems(c, p, pl, r, sc) {
   return { ...res, items, ground, people: 0, keep: () => false };
 }
 
+// Börsenplatz aus Augenhöhe, nah am Gebäude (angeschnitten): Platz für die große Skulptur im Vordergrund
+const BOERSE = { ...STREET('boerse', 40), dims: { w: 40, h: 16, d: 10 }, frac: 1.95, tf: { wide: 0.3, close: 0.32, low: 0.2, high: 0.5 }, cam: { wide: 1.9, close: 1.75, low: 1.05, high: 6 }, eye: null, pre: (c, p, pl) => { streetPre(c, p, pl); pl.noProps = true; } };
+/**
+ * Szene mit großer Vordergrundgruppe und Kamera auf Augenhöhe: cam (Kamerahöhe je Ausschnitt), g (Optionen für
+ * foreGroup oder Funktion (c, p, pl, res) → Optionen), weitere Felder überschreiben den Eintrag.
+ */
+const withFore = (e, { cam, g, ...o } = {}) => ({ ...e, ...o, ...(cam ? { cam } : {}), build: (c, p, pl, r, sc) => {
+  const res = e.build(c, p, pl, r, sc) ?? {};
+  res.items ??= [];
+  const go = typeof g === 'function' ? g(c, p, pl, res) : g;
+  if (go !== false) foreGroup(c, res.items, r.fork('vorn'), go ?? {});
+  return res;
+} });
 export const SZENEN_M = {
-  'energie:kraftwerk': { fam: 'land', dims: { w: 76, h: 30, d: 40 }, frac: 1.0, fit: false, center: true, tf: { wide: 0.36, close: 0.4, low: 0.26, high: 0.5 }, eye: { wide: 5, close: 4, low: 2.4, high: 18 }, pre: (c, p, pl) => { pl.noPath = true; pl.band = [0, pl.Z + 160]; }, build: powerItems },
-  'technik:rechenzentrum': { fam: 'land', dims: { w: 66, h: 16, d: 36 }, frac: 1.55, fit: false, center: true, tf: { wide: 0.4, close: 0.44, low: 0.3, high: 0.55 }, eye: { wide: 4, close: 3.5, low: 2.2, high: 16 }, pre: (c, p, pl) => { pl.noPath = true; pl.band = [0, pl.Z + 60]; }, build: datacenterItems },
-  'energie:pipeline': { fam: 'land', dims: { w: 24, h: 4, d: 20 }, frac: 1.1, fit: false, center: true, tf: { wide: 0.45, close: 0.5, low: 0.34, high: 0.58 }, eye: { wide: 2.6, close: 2.4, low: 1.6, high: 9 }, pre: (c, p, pl) => { pl.noPath = true; pl.band = [0, pl.Z + 40]; }, build: pipelineItems },
-  'handel:gueterzug': { own: true, fam: 'land', dims: { w: 34, h: 6, d: 10 }, frac: 1.1, fit: false, center: true, tf: { wide: 0.45, close: 0.5, low: 0.34, high: 0.58 }, eye: { wide: 2.4, close: 2.2, low: 1.5, high: 10 }, pre: (c, p, pl) => { pl.noPath = true; pl.band = [0, pl.Z + 12]; }, build: freightItems },
-  'verkehr:viadukt': { own: true, fam: 'land', dims: { w: 90, h: 30, d: 8 }, frac: 1.0, fit: false, center: true, tf: { wide: 0.3, close: 0.34, low: 0.22, high: 0.42 }, eye: { wide: 3, close: 2.6, low: 1.6, high: 12 }, pre: viaductGround, build: viaductItems },
-  'verkehr:bahnhof': { own: true, fam: 'stadt', dims: { w: 40, h: 8, d: 14 }, frac: 1.4, fit: false, center: true, tf: { wide: 0.45, close: 0.5, low: 0.36, high: 0.6 }, eye: { wide: 2.45, close: 2.4, low: 1.7, high: 8 }, pre: (c, p, pl) => { pl.noPlaza = true; pl.noFlags = true; pl.noTrees = true; pl.hw = Math.max(pl.hw, halfW(c, pl.Z + 24, 1.3) + 8); pl.dims = { ...pl.dims, h: 30 }; }, build: stationItems },
+  'energie:kraftwerk': withFore({ fam: 'land', dims: { w: 76, h: 30, d: 40 }, frac: 1.35, fit: false, center: true, tf: { wide: 0.36, close: 0.4, low: 0.26, high: 0.5 }, eye: { wide: 5, close: 4, low: 2.4, high: 18 }, pre: (c, p, pl) => { pl.noPath = true; pl.band = [0, pl.Z + 160]; }, build: powerItems }, { cam: { wide: 2.6, close: 2.4, low: 1.4 }, g: { vest: true } }),
+  'technik:rechenzentrum': withFore({ fam: 'land', dims: { w: 66, h: 16, d: 36 }, frac: 1.95, fit: false, center: true, tf: { wide: 0.4, close: 0.44, low: 0.3, high: 0.55 }, eye: { wide: 4, close: 3.5, low: 2.2, high: 16 }, pre: (c, p, pl) => { pl.noPath = true; pl.band = [0, pl.Z + 60]; }, build: datacenterItems }, { cam: { wide: 2.4, close: 2.2, low: 1.3 }, g: { mood: 'schauen' } }),
+  'energie:pipeline': withFore({ fam: 'land', dims: { w: 24, h: 4, d: 20 }, frac: 1.4, fit: false, center: true, tf: { wide: 0.45, close: 0.5, low: 0.34, high: 0.58 }, eye: { wide: 2.6, close: 2.4, low: 1.6, high: 9 }, pre: (c, p, pl) => { pl.noPath = true; pl.band = [0, pl.Z + 40]; }, build: pipelineItems }, { cam: { wide: 2.1, close: 2.0, low: 1.2 }, g: { vest: true } }),
+  'handel:gueterzug': withFore({ own: true, fam: 'land', dims: { w: 34, h: 6, d: 10 }, frac: 1.45, fit: false, center: true, tf: { wide: 0.45, close: 0.5, low: 0.34, high: 0.58 }, eye: { wide: 2.4, close: 2.2, low: 1.5, high: 10 }, pre: (c, p, pl) => { pl.noPath = true; pl.band = [0, pl.Z + 12]; }, build: freightItems }, { cam: { wide: 2.2, close: 2.0, low: 1.3 }, g: { mood: 'zeigen' } }),
+  'verkehr:viadukt': withFore({ own: true, fam: 'land', dims: { w: 90, h: 30, d: 8 }, frac: 1.3, fit: false, center: true, tf: { wide: 0.3, close: 0.34, low: 0.22, high: 0.42 }, eye: { wide: 3, close: 2.6, low: 1.6, high: 12 }, pre: viaductGround, build: viaductItems }, { cam: { wide: 2.2, close: 2.0, low: 1.3 }, g: { mood: 'zeigen' } }),
+  'verkehr:bahnhof': withFore({ own: true, fam: 'stadt', dims: { w: 40, h: 8, d: 14 }, frac: 1.4, fit: false, center: true, tf: { wide: 0.45, close: 0.5, low: 0.36, high: 0.6 }, eye: { wide: 2.45, close: 2.4, low: 1.7, high: 8 }, pre: (c, p, pl) => { pl.noPlaza = true; pl.noFlags = true; pl.noTrees = true; pl.hw = Math.max(pl.hw, halfW(c, pl.Z + 24, 1.3) + 8); pl.dims = { ...pl.dims, h: 30 }; }, build: stationItems }, { cam: { wide: 2.3, close: 2.2, low: 1.6 }, g: (c, p, pl) => ({ Y: c.ground(pl.X, 3), office: true }) }),
   'verkehr:tram': { ...STREET('tram'), own: true },
-  'wetter:gewitter': { dims: { w: 12, h: 7, d: 8 }, frac: 0.6, fit: false, tf: { wide: 0.3, close: 0.34, low: 0.2, high: 0.4 }, eye: { wide: 2.2, close: 2, low: 1.5, high: 7 }, pre: (c, p, pl) => { pl.noPath = true; }, build: stormItems },
-  'wetter:regenbogen': { dims: { w: 5, h: 1.8, d: 2 }, frac: 0.6, fit: false, tf: { wide: 0.45, close: 0.5, low: 0.32, high: 0.55 }, pre: (c, p, pl) => { pl.noPath = true; }, build: rainbowItems },
-  'firmen:campus': { dims: { w: 54, h: 15, d: 24 }, frac: 1.6, fit: false, center: true, tf: { wide: 0.32, close: 0.36, low: 0.22, high: 0.46 }, eye: { wide: 2.4, close: 2.2, low: 1.6, high: 9 }, pre: (c, p, pl) => { pl.noPlaza = true; pl.noPath = true; pl.noTrees = true; }, build: campusItems },
-  'politik:parlament': { dims: { w: 66, h: 34, d: 22 }, frac: 1.65, fit: false, center: true, tf: { wide: 0.5, close: 0.55, low: 0.36, high: 0.62 }, eye: { wide: 3, close: 3, low: 1.8, high: 12 }, pre: (c, p, pl) => { pl.noPlaza = true; pl.noFlags = true; pl.noTrees = true; }, build: parliamentItems },
+  'handel:lkw': withFore(OWN_M['handel:lkw'], { frac: 1.2, eye: null, cam: { wide: 2.5, close: 2.3, low: 1.5, high: 14 }, g: { vest: true } }),
+  'handel:frachtflug': withFore(OWN_M['handel:frachtflug'], { cam: { wide: 2.4, close: 2.2, low: 1.4 }, g: { vest: true } }),
+  'wetter:gewitter': withFore({ dims: { w: 12, h: 7, d: 8 }, frac: 0.6, fit: false, tf: { wide: 0.3, close: 0.34, low: 0.2, high: 0.4 }, eye: { wide: 2.2, close: 2, low: 1.5, high: 7 }, pre: (c, p, pl) => { pl.noPath = true; }, build: stormItems }, { cam: { wide: 1.9, close: 1.8, low: 1.2 }, g: { mood: 'schauen' } }),
+  'wetter:regenbogen': withFore({ dims: { w: 5, h: 1.8, d: 2 }, frac: 0.6, fit: false, tf: { wide: 0.45, close: 0.5, low: 0.32, high: 0.55 }, pre: (c, p, pl) => { pl.noPath = true; }, build: rainbowItems }, { cam: { wide: 1.8, close: 1.7, low: 1.1 }, g: { mood: 'zeigen' } }),
+  'firmen:campus': withFore({ dims: { w: 54, h: 15, d: 24 }, frac: 1.9, fit: false, center: true, tf: { wide: 0.32, close: 0.36, low: 0.22, high: 0.46 }, eye: { wide: 2.4, close: 2.2, low: 1.6, high: 9 }, pre: (c, p, pl) => { pl.noPlaza = true; pl.noPath = true; pl.noTrees = true; }, build: campusItems }, { cam: { wide: 2.0, close: 1.9, low: 1.2 }, g: { office: true } }),
+  'politik:parlament': withFore({ dims: { w: 66, h: 34, d: 22 }, frac: 1.9, fit: false, center: true, tf: { wide: 0.5, close: 0.55, low: 0.36, high: 0.62 }, eye: { wide: 3, close: 3, low: 1.8, high: 12 }, pre: (c, p, pl) => { pl.noPlaza = true; pl.noFlags = true; pl.noTrees = true; pl.noProps = true; }, build: parliamentItems }, { cam: { wide: 2.3, close: 2.2, low: 1.4 } }),
   'verkehr:bushaltestelle': STREET('strasse'),
   'politik:wahlurne': STREET('wahl', 24),
-  'generic:zeitungsstapel': STREET('kiosk'),
-  'generic:globus': STREET('reise'),
-  'gesundheit:apotheke': STREET('apo'),
+  'generic:zeitungsstapel': SHOP('kiosk'),
+  'generic:globus': SHOP('reise'),
+  'gesundheit:apotheke': SHOP('apo'),
   'konsum:ladenzeile': STREET('laden'),
   'konsum:tueten': STREET('laden'),
   'konsum:kaufhaus': STREET('kaufhaus', 34),
-  'konsum:cafe': STREET('cafe'),
-  'boerse:stier': { ...STREET('boerse', 40), build: (c, p, pl, r, sc) => boerseItems(c, p, pl, r, sc, 'stier') },
-  'boerse:baer': { ...STREET('boerse', 40), build: (c, p, pl, r, sc) => boerseItems(c, p, pl, r, sc, 'baer') },
+  'konsum:cafe': SHOP('cafe'),
+  'boerse:stier': { ...BOERSE, build: (c, p, pl, r, sc) => boerseItems(c, p, pl, r, sc, 'stier') },
+  'boerse:baer': { ...BOERSE, build: (c, p, pl, r, sc) => boerseItems(c, p, pl, r, sc, 'baer') },
   'wetter:windhose': { dims: { w: 9, h: 3, d: 6 }, frac: 0.55, fit: false, tf: { wide: 0.5, close: 0.55, low: 0.36, high: 0.6 }, eye: { wide: 1.7, close: 1.7, low: 1.3, high: 6 }, build: tornadoItems },
   'gesundheit:klinik': { fam: 'stadt', dims: { w: 50, h: 33, d: 14 }, frac: 1.2, fitK: 1.0, center: true, tf: { wide: 0.42, close: 0.46, low: 0.3, high: 0.55 }, eye: { high: 14 }, pre: hospitalGround, build: (c, p, pl, r, sc) => hospitalItems(c, p, pl, r, sc, 'klinik') },
   'gesundheit:rettungswagen': { fam: 'stadt', dims: { w: 50, h: 33, d: 14 }, frac: 1.25, fitK: 1.0, center: true, tf: { wide: 0.42, close: 0.44, low: 0.3, high: 0.55 }, eye: { high: 14 }, pre: hospitalGround, build: (c, p, pl, r, sc) => hospitalItems(c, p, pl, r, sc, 'rtw') },
