@@ -28,6 +28,11 @@ import { OWN_M } from './anlagen.js';
 import { WX_M } from './wetter.js';
 import { SZENEN_M, foreGroup } from './szenen.js';
 import { WERKE_M } from './werke.js';
+import { ORTE_M } from './orte.js';
+import { FABRIK_M } from './fabrik.js';
+import { SPORT_M } from './sport.js';
+import { KUESTE_M } from './kueste.js';
+import { SAISON_M } from './saison.js';
 
 const STONE = ['#e6dcc6', '#ddd2bc', '#e8e2d4', '#d8cdb6'];
 const BANNER = ['#c0392b', '#1f6f8b', '#2e7d4f', '#3a4f8f', '#7b3f8c', '#b5651d'];
@@ -44,14 +49,14 @@ export function wetMirror(c, f, Y, yClip) {
   return `<g clip-path="${c.clip(`M0 ${n(yClip)}H${c.W}V${c.H}H0z`)}" opacity="0.2"${c.lite ? '' : ` filter="${c.blur(1.5)}"`}>${s}</g>`;
 }
 /** Hauptauftrag mit Spiegelung auf nassem Boden (nur Stadtboden; Wasser spiegelt die Kulisse selbst) */
-function withMirror(c, sc, f, Y, Z) {
+export function withMirror(c, sc, f, Y, Z) {
   if (!c.T.wet || sc.noMirror || sc.water) return f;
   return () => wetMirror(c, f, Y, c.p(0, Y, Z)[1]) + f();
 }
 
 // ================================================================================================ Säulenportal
 /** Säulenportal (Zentralbank, Ministerium, Parlament): Freitreppe, Säulenhalle mit Giebel, Flügel mit Fenstern */
-function portal(c, p, pl, r, o = {}) {
+export function portal(c, p, pl, r, o = {}) {
   const X0 = pl.X, Z0 = pl.Z, Y = pl.Y, Wd = pl.dims.w, Hb = pl.dims.h - (o.dome ? 9 : 0);
   const stone = r.pick(STONE), dark = darken(stone, 0.35);
   const nc = Wd > 34 ? 8 : 6, Wp = Wd * 0.56, Hc = Hb * 0.62;
@@ -843,4 +848,9 @@ export const V3M = {
   ...WX_M,
   ...SZENEN_M,
   ...WERKE_M,
+  ...ORTE_M,
+  ...FABRIK_M,
+  ...SPORT_M,
+  ...KUESTE_M,
+  ...SAISON_M,
 };

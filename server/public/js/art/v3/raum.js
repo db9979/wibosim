@@ -19,6 +19,7 @@ export const STYLE = {
   rat: { walls: ['#e6dccd', '#e2d6c4', '#dcd2c2'], ceil: 'coffer', floor: 'runner', floorC: ['#8a6a4a', '#7a5a3e'], panel: 'none', yc: [5.0, 6.0] },
   labor: { walls: ['#e9edf0', '#e2e8ec', '#edf0ee'], ceil: 'raster', floor: 'vinyl', floorC: ['#b8c2c8', '#a8b4b0', '#c0c4c8'], panel: 'tiles', yc: [3.0, 3.3], ceilC: '#e2e6ea' },
   tresor: { walls: ['#9a968e', '#8e9298', '#a49e94'], ceil: 'raster', floor: 'stone', floorC: ['#6a6a6a', '#7a766e'], panel: 'concrete', yc: [2.8, 3.0], ceilC: '#cfd2d4', noWin: true },
+  werk: { walls: ['#c4c6c4', '#bcc0c4', '#ccc8c0'], ceil: 'strips', floor: 'stone', floorC: ['#8a8e90', '#96948e', '#7e8488'], panel: 'concrete', yc: [6.4, 7.4] },
   halle: { walls: ['#e8e0d2', '#dfe4e6', '#e6dccd', '#d8d2c8'], ceil: 'panels', floor: 'parquet', floorC: ['#a8794f', '#8a6a4a', '#9a7a58'], panel: 'wainscot', yc: [4.8, 6.0] },
 };
 const CRISIS = new Set(['konflikt', 'unglueck', 'cyber', 'insolvenz', 'sturm', 'hochwasser', 'virus', 'ruestung', 'drohne']);

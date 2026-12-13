@@ -152,6 +152,11 @@ Palette, Ausschnitt, Bildzeichen) und ist je Plan deterministisch; Listen- und G
 | `v3/anlagen.js` | Motive mit eigenem Boden (`OWN_M`): Containerkran mit Frachter, Containerlager, Flughafen-Vorfeld, Autobahn, Umspannwerk, Staudamm, Hochwasser |
 | `v3/werke.js` | Werks- und Logistikszenen (`WERKE_M`): Ölfeld mit Pferdekopfpumpen, Gaslager mit Kugeltanks, Zollkontrolle, Logistiklager mit Rampen und Stapler, Rechencontainer, Stromtrasse, Mobilfunkmast, Bodenstation, Wochenmarkt |
 | `v3/wetter.js` | Himmels- und Wetterbilder als Szene (`WX_M`): Gewitter, Dürre, Hitze, Regenbogen, Windhose (Sturmböen), Unwetterfront, Drohne |
+| `v3/orte.js` | Orte mit eigenem Boden (`ORTE_M`): Tankstelle (Dach mit Leuchten, Zapfsäulen, Preismast), Ladepark, Fahnenreihe vor der Staatskanzlei (nachts angestrahlt), Waage vor dem Justizgebäude, Gewächshaus mit Pflanzwagen, Werkszaun mit Lkw-Schlange, Schranke, Warnleuchte, Maklerbüro; Hilfen `quad`, `cylV`, `handAt`, `carRear`, `truckRear`, `cloth`, `flagPole`, `house`, `PLATZ` |
+| `v3/fabrik.js` | Fertigungshalle (`FABRIK_M`, Industrieroboter): Schweißroboter mit Zwei-Gelenk-Arm und Funken, Karossen auf dem Förderband, Schutzzaun mit Gitter, Taktanzeige, Ingenieurin mit Tablet; Raumstil `werk` in `raum.js` |
+| `v3/sport.js` | Sport (`SPORT_M`): Stadion mit Tribüne, Flutlicht und Bandenwerbung erfundener Sponsoren, Anzeigetafel, Pokalübergabe mit Konfetti, Siegerpodest, Zieleinlauf mit Zielbogen und Uhr, Vereinsfest mit Wimpeln; Vereine sind erfunden (Nordhafen, Seefeld, Kantenburg, Wiborg, Holmstedt, Altmarkt) |
+| `v3/kueste.js` | Küste (`KUESTE_M`, Familie `wasser`): Reede (wartende Frachter weit draußen, Lotsenboot, Tonnen, Fernrohr am Kai), Leuchtturm auf der Mole (Steinschüttung, Gischt, nachts Lichtkegel), Bogenbrücke über den Fluss (Pfeiler, Fahrbahn mit Verkehr, Laternen) |
+| `v3/saison.js` | Jahreszeiten auf dem Land (`SAISON_M`): Schneesturm (Räumfahrzeug mit schrägem Schild und Rundumleuchten, Schneestangen, Auto im Graben mit Warnblinker, Schneetreiben in Böen; Tageszeit immer Schnee oder Nacht), Weinlese (Rebzeilen quer zum Blick, Leserinnen in den Gassen, Kisten, Traktor mit Traubenwagen am Wirtschaftsweg) |
 | `v3/index.js` | Weiche `v3Supports(plan)`, `renderV3(plan, { detail, idp, label, fx, feet, dims, sizes })` |
 | `v3/raster.js` | Rasterzwischenspeicher (siehe unten) |
 
@@ -166,7 +171,7 @@ Anteil: 96,4 % der Prüfkorpora (325 von 337 Bildern, Phase 1: 85,8 %), 100 % de
 einen festen Teil des Bildes füllt, Augenhöhe so, dass der Fuß an der vom Ausschnitt verlangten Stelle steht). Ein
 Eintrag nennt `dims` (Breite, Höhe, Tiefe), `frac` (Bildanteil), `tf` (Fußlage je Ausschnitt), optional `fit`, `zMin`,
 `zMax`, `eye` (Mindest-Augenhöhe, Innenräume), `center`, `own` (bringt eigenen Boden mit), `fam` (erzwingt eine
-Kulissenfamilie: `stadt`, `wasser`, `land`), `room`, `pre` (vor der Kulisse: Flächen freihalten) und `build` (liefert
+Kulissenfamilie: `stadt`, `wasser`, `land`, `innen`), `room`, `pre` (vor der Kulisse: Flächen freihalten) und `build` (liefert
 Zeichenaufträge in der Tiefe, Boden-, Himmels- und Vordergrundebenen, Personenzahl und eine `keep`-Zone, in der die
 Kulisse keine Menschen aufstellt). Über `pre` setzt ein Motiv `pl.band` (Tiefenband ohne Kulissenobjekte, z. B.
 Vorfeld, Fahrbahnen), `pl.noPath` (kein Feldweg, kein Weidezaun), `pl.noFlags`, `pl.noPlaza` (keine Platzmöblierung) oder
@@ -236,11 +241,16 @@ Merkdaten (Regenwinkel zum Wind, genau ein Blitz-Merkpunkt).
 Meldungen an (Großbild 1280 × 720, Listenbild 400 × 225), mit `--zwischen` dreispaltig: alter Renderer, früherer
 Stand, jetzt. Pflichtmotive (Einkaufswagen, Protest, Fusion, Containerkran, Gewitter, Innenräume) kommen immer vor.
 
-**Offen:** übrige 2D-Motive in der 3D-Kulisse (u. a. Industrieroboter, Tankstelle, Fahnenreihe, Warnlicht, Zaun,
-Gewächshaus, Makler, Schranke, Waage, Sportmotive), Motive des ganz alten Renderers (Reede, Schneesturm, Weinlese,
-Brücke, Leuchtturm); Gesichter der Porträts auf Leinwänden sind noch die alten flachen Porträts. Als echte Szenen
-neu (werke.js, szenen.js): Ölfeld, Gaslager, Zoll, Logistiklager, Rechencontainer (Kryptowährung), Stromtrasse,
-Mobilfunkmast, Bodenstation (Antennen), Wochenmarkt, Börsengang (Glocke), Bankfiliale mit Geldautomat (Münzen).
+**Runde 2 (Grafik):** Alle bisher flachen 2D-Motive sind echte 3D-Szenen (orte.js, fabrik.js, sport.js), die Motive
+des ganz alten Renderers (Reede, Schneesturm, Weinlese, Brücke, Leuchtturm) laufen in Stufe 3 (kueste.js, saison.js).
+Als echte Szenen bereits früher neu (werke.js, szenen.js): Ölfeld, Gaslager, Zoll, Logistiklager, Rechencontainer
+(Kryptowährung), Stromtrasse, Mobilfunkmast, Bodenstation (Antennen), Wochenmarkt, Börsengang (Glocke), Bankfiliale
+mit Geldautomat (Münzen).
+
+**Offen:** Gesichter der Porträts auf Leinwänden sind noch die alten flachen Porträts; Medaillen und Festhalle sind
+weiter Innenraum-Motive ohne eigene Szene; die Fertigungshalle ist nachts recht dunkel; die Inschriften von
+Staatskanzlei und Justizgebäude sind nachts schwach lesbar; die Reede in Nacht und Nahaufnahme liegt nahe am
+Großbild-Budget.
 
 ## Qualitätsstandard
 

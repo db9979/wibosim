@@ -47,7 +47,7 @@ export function standing(c, X, Z, r, o = {}) {
   const Y = o.Y ?? c.ground(X, Z);
   c.foot(o.name ?? 'Mensch', X, Y, Z);
   const hm = o.hm ?? r.range(1.64, 1.84);
-  c.dim('Mensch', X, Y, Z, Y + hm);
+  c.dim(o.dimName ?? 'Mensch', X, Y, Z, Y + hm);
   const [x, y] = c.p(X, Y, Z), h = c.sx(hm, Z);
   if (h < 3) return '';
   if (o.shadow !== false) c.shadowOn(contact(c, X, Y, Z, 0.7, 0.5, 0.36) + castBox(c, X - 0.25, X + 0.25, Z - 0.15, Z + 0.15, hm, Y));

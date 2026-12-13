@@ -165,7 +165,9 @@ export function streetTree(c, X, Z, r, hm = 7, lod = 0) {
   const T = c.T;
   let leaf = c.air(T.snow ? '#7d8c78' : c.tod === 'night' ? '#2c4a3a' : '#4f8a4a', Z, 0.9);
   if (c.tod === 'dusk' || c.tod === 'dawn') leaf = mix(leaf, '#a07040', 0.25);
-  let s = c.shadowOn(contact(c, X, Y, Z, 1.6, 1.2, 0.3) + (c.shA ? E(...c.p(X + c.shadowV[0] * hm * 0.62, Y, Z + c.shadowV[1] * hm * 0.62), c.sx(hm * 0.32, Z), Math.max(2, c.sx(hm * 0.32, Z) * 0.25), c.shCol) : ''));
+  // Kronenschatten: fällt er bei tiefer Sonne zur Kamera hin hinter die Bildebene, entfällt er (sonst stünde er gespiegelt am Himmel)
+  const zS = Z + c.shadowV[1] * hm * 0.62;
+  let s = c.shadowOn(contact(c, X, Y, Z, 1.6, 1.2, 0.3) + (c.shA && zS > Math.max(1.2, Z * 0.5) ? E(...c.p(X + c.shadowV[0] * hm * 0.62, Y, zS), c.sx(hm * 0.32, Z), Math.max(2, c.sx(hm * 0.32, Z) * 0.25), c.shCol) : ''));
   const o = { leaf, lit: c.side, r, rim: c.T.sunCol ? lighten(c.T.sunCol, 0.3) : null, shadow: false, trunk: c.air('#5a4636', Z, 0.8) };
   const L = lod || (c.lite || h < 70 ? 2 : 3);
   // Winter: Laubbäume kahl mit Schnee auf den Ästen, auf dem Land auch Nadelbäume mit Schnee auf den Etagen
