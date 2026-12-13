@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.161.0', date: '2026-12-13', title: 'Infomonitor: Karte, Saisonkurve, Clan & Freunde, Begriff des Tages', items: [
+    { type: 'neu', text: 'Neue Seite „Karte von Wiborien“: Regionen in Graustufen mit Wetter, Firmensitze aus Depot und Merkliste, die eigene Firma hervorgehoben, dazu eine kurze Legende.' },
+    { type: 'neu', text: 'Neue Seite „Saisonkurve“: dein Depotwert im Saisonverlauf gegen den WIBO-10 und deine Rangnachbarn, die Linien an der Strichart erkennbar; dazu Bestwert, größter Rückgang und Rang.' },
+    { type: 'neu', text: 'Neue Seite „Clan & Freunde“: die neuesten Beiträge der Clan-Pinnwand und deine Direktnachrichten als kurze Auszüge, nur zum Lesen, mit Unterseiten. Gesperrte und stummgeschaltete Absender bleiben ausgeblendet, nichts wird als gelesen markiert.' },
+    { type: 'neu', text: 'Neue Seite „Begriff des Tages“: jeden Tag ein Börsenbegriff mit kurzer Erklärung, wo möglich mit einem Beispiel aus deinem eigenen Depot.' },
+    { type: 'besser', text: 'Alle vier Seiten gibt es auch im Querformat; sie lassen sich in den Einstellungen einschalten. Handbuch-Kapitel „Infomonitor (E-Ink)“ ergänzt.' },
+  ] },
   { version: '0.160.2', date: '2026-12-13', title: 'Begrüßung nach der Uhrzeit', items: [
     { type: 'fix', text: 'Mein Tag: Begrüßung und Kopfbild richten sich nach der Uhrzeit in Wiborg statt nach der Börse – morgens um acht heißt es „Guten Morgen“ mit Morgendämmerung, auch wenn die Börse geschlossen ist. Sonnenauf- und -untergang folgen der Jahreszeit.' },
     { type: 'fix', text: 'Auch das Bild des Firmensitzes zeigt Tag oder Nacht nach der Uhrzeit, nicht nach den Börsenzeiten.' },
