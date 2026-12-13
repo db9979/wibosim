@@ -475,6 +475,8 @@ Aufgaben & Ligen). **Der Server rendert, das Gerät zeigt nur an.** Ausführlich
 |---|---|
 | `eink/pages.js` | Datenmodell je Seite (`buildModel`, liest nur aus `game`) und SVG im Hochformat 528 × 792 (`pageSvg`, `setupSvg` mit QR-Code). Seiten-IDs: `markt`, `meldungen`, `firma`, `aufgaben`. |
 | `eink/render.js` | SVG → Graustufen (resvg, mitgelieferte Inter-Schnitte in `eink/fonts/`, keine Systemschriften) → 4 Stufen; Ausgabe `gray2` (2 Bit gepackt, 104.544 Byte), `planes`/`bw` (gedrehte Bitebenen für den Controller) und PNG. |
+| `eink/sceneart.js`, `eink/scenejob.js`, `eink/dither.js`, `eink/scenewarm.js` | Szenenbilder der Nachrichten auf dem Gerät: Pläne wie im Spiel (`art/v3`), Zeichnen im Kindprozess (resvg, SVG vorher bereinigt), Raster auf 4 Graustufen/schwarzweiß, Zwischenspeicher im Speicher und unter `DATA_DIR/eink-szenen/`, Vorausberechnung im Minutentakt. Siehe `docs/INFOMONITOR.md` „Szenenbilder“. |
+| `eink/bildpages.js` | Seite „Bilder des Tages“ (`bilder`, hoch und quer, Diashow am Netzteil). |
 | `eink/fontmetrics.js` | Textbreiten aus den OTF-Tabellen zum Kürzen und Umbrechen (kein Canvas nötig). |
 | `eink/devices.js` | Kopplung (Code, Geheimnis, Lese-Schlüssel nur als Hash), Bild-Zwischenspeicher je Spieler/Seite (20 s, ETag = Hash des Datenmodells), Taktung `refreshSecs` nach Börsenzeit, Geräteliste, Sperren, Kennzahlen `diag()`. Tabelle `eink_devices`; Spieler-Einstellungen in `p.eink`. |
 | `eink/firmware.js` | Firmware vom eigenen Server (`manifest.json` + Abbilder; Größe und Prüfsumme rechnet der Server nach). |

@@ -13,9 +13,10 @@ import {
 import { badge, outlineBadge, chartSvg, LIVE_RIGHT } from './livepages.js';
 import { MORE_RIGHT } from './morepages.js';
 import { shadeOf } from './shade.js';
+import { landBody as bilderBody, landRight as bilderRight } from './bildpages.js';
 
 /** Seiten mit Querformat */
-export const LAND_PAGES = Object.freeze(['depotdetail', 'kurse', 'termine', 'merkliste']);
+export const LAND_PAGES = Object.freeze(['depotdetail', 'kurse', 'termine', 'merkliste', 'bilder']);
 /** Maße im Querformat */
 export const LW = H, LH = W;
 const LX = 26, LRX = LW - LX, LCW = LRX - LX;   // Rand wie im Hochformat (pages.js PX; hier fest, Kreisimport)
@@ -29,6 +30,7 @@ const RIGHT = {
   termine: (d) => MORE_RIGHT.termine(d),
   kurse: (d) => LIVE_RIGHT.kurse(d),
   merkliste: (d) => `${d.status}${d.part?.n > 1 ? ` · ${d.part.k}/${d.part.n}` : ''}`,
+  bilder: (d) => bilderRight(d),
 };
 
 /** Meldungsband einzeilig (schwarz) oben im Inhalt; gibt die neue Oberkante zurück */
@@ -178,7 +180,7 @@ function termineBody(d, y0) {
   return o.join('');
 }
 
-const BODY = { depotdetail: depotBody, merkliste: watchBody, kurse: kurseBody, termine: termineBody };
+const BODY = { depotdetail: depotBody, merkliste: watchBody, kurse: kurseBody, termine: termineBody, bilder: (d, y) => bilderBody(d, y) };
 
 /** Querformat-Bild einer Tabellenseite (m.land gesetzt, pages.js pageSvg) */
 export function landSvg(m, stand) {

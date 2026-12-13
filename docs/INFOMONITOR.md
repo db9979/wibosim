@@ -25,7 +25,8 @@ Seiten des Spielers gleichzeitig (Auswahl aus allen Seiten unten, siehe „Seite
 | Depot im Detail (zuschaltbar, `depotdetail`) | Depotwert mit Bargeld, Positionen und Saisonrendite; alle Positionen nach Wert (größte zuerst): Kürzel, Name, Stück, Einstand → Kurs, G/V in Euro und Prozent, Anteil am Depot als Balken; ab 12 Positionen der Rest als „+N weitere“ mit Summe |
 | Wochenrückblick (zuschaltbar, `woche`, **nur vom Freitagsschluss bis zur Vorbörse am Montag**) | Wochenrendite gegenüber dem WIBO-10, Depotlinie der Woche (Schlusswerte seit Montag), beste und schwächste Position der Woche, Trades der Woche (Käufe, Verkäufe, geschlossene Trades mit Ergebnis), erreichte Erfolge, Platzänderung seit Wochenbeginn |
 | Heute (zuschaltbar, `heute`) | Wie das App-Widget „Heute kompakt“: die nächsten drei Termine deiner Werte (Depot und Watchlist: Quartalszahlen, Hauptversammlung, Produkttermin, Investorentag, Dividende) groß mit Tag, darunter die jüngsten Ereignisse dieser Werte (Watchlist-Alarme, Firmenmitteilungen); ohne Countdowns, das Bild ändert sich nur mit neuen Terminen oder Ereignissen |
-| Zeitung lesen (zuschaltbar, `zeitung`) | Lesemodus für die Börsenzeitung: Titelseite der aktuellen Ausgabe der „Schlussglocke“ (Abend-, Vorab-, Wochenend-, Sonntags-, Feiertags- oder Morgenausgabe; `g.press.issues`) mit WIBO-10, Aufmacher und Inhaltsverzeichnis mit Seitenzahlen, darunter die Sonntagsausgabe „Firmen der Woche“ (`firmweek.js`), solange sie im Archiv ist. Die Zeitungsseiten sind **Unterseiten** (Taste kurz = umblättern): Artikel in 20-Pixel-Schrift, Rubrik, Überschrift, Text; lange Artikel laufen mit „(Fortsetzung)“ auf die nächste Seite. Höchstens 5 Zeitungsseiten (Tagesausgabe zuerst, „Firmen der Woche“ bis zu zwei); was nicht passt, endet mit „…“ und „Weiter im Spiel unter Zeitung“, im Inhaltsverzeichnis „im Spiel“. Ohne Ausgabe: Hinweis (`eink/lesepages.js`) |
+| Zeitung lesen (zuschaltbar, `zeitung`) | Lesemodus für die Börsenzeitung: Titelseite der aktuellen Ausgabe der „Schlussglocke“ (Abend-, Vorab-, Wochenend-, Sonntags-, Feiertags- oder Morgenausgabe; `g.press.issues`) mit WIBO-10, Aufmacher (mit Titelbild, sobald es gezeichnet ist; siehe „Szenenbilder“) und Inhaltsverzeichnis mit Seitenzahlen, darunter die Sonntagsausgabe „Firmen der Woche“ (`firmweek.js`), solange sie im Archiv ist. Die Zeitungsseiten sind **Unterseiten** (Taste kurz = umblättern): Artikel in 20-Pixel-Schrift, Rubrik, Überschrift, Text; lange Artikel laufen mit „(Fortsetzung)“ auf die nächste Seite. Höchstens 5 Zeitungsseiten (Tagesausgabe zuerst, „Firmen der Woche“ bis zu zwei); was nicht passt, endet mit „…“ und „Weiter im Spiel unter Zeitung“, im Inhaltsverzeichnis „im Spiel“. Ohne Ausgabe: Hinweis (`eink/lesepages.js`) |
+| Bilder des Tages (zuschaltbar, `bilder`) | Die Illustrationen des Tages groß: zuerst das Titelbild des Aufmachers der aktuellen Ausgabe (bis 36 Stunden alt), dann Szenen zu den stärksten Spielmeldungen der letzten 24 Stunden, höchstens 6, je Motiv nur eines. Je Bild Rubrik, Überschrift, Zeitpunkt und Bildbeschreibung; echte Schlagzeilen kommen nie vor. Die Seite zeigt ein Bild (Bild i von n): auf Akku bleibt das beste stehen (kein neues Bild, spart Strom), mit „Diashow am Netzteil“ beim Laden alle 5 Minuten das nächste. Auch im Querformat (Bild links, Text rechts). Ist das Bild noch nicht gezeichnet, steht die Textfassung mit den weiteren Bildern des Tages da (`eink/bildpages.js`) |
 | Firmen-Steckbrief (zuschaltbar, `steckbrief`) | Steckbrief einer Computerfirma (`steckbrief.js factCard`): Kürzel, Name, Kurs mit Tagesveränderung, Wochenlinie (Tagesschluss), Phase, Strategie, Vorstand mit Amtszeit, Note des Vorstandszeugnisses und Glaubwürdigkeit, Umbau (Stufe 1–4 als Balken), Aktivist, Jahresprognose (Gewinn je Aktie, angehoben/gesenkt), nächste Termine. Wert: Anzeige-Einstellung `card` – ein Kürzel oder „reihum“ (Vorgabe): Übersicht = größter Depotwert, **Unterseiten** = weitere Depot- und Merklistenwerte (höchstens 5). Spielerfirmen und Rohstoffe: Hinweis „keine Aktie“/„Spielerfirma“; ohne Werte: Hinweis. QR-Code öffnet das Firmenporträt (`eink/lesepages.js`) |
 | Politik & Volk (zuschaltbar, `politik`) | Regierung (Koalition, Regierungschef, Sitze), Umfragewerte der Parteien als Balken (Regierungsparteien schwarz, 5-%-Hürde gestrichelt; neueste Umfrage, sonst Prognose), anstehende Abstimmungen und Wahlen mit Tag und Uhrzeit (Parlamentswahl, Misstrauensvotum, Abstimmungsende und Stufen der Gesetzesvorlagen), Stimmung je Bevölkerungsgruppe mit Punkten, `moodWord` und `trendWord` (`popvoice.js`), Konsumklima, Auszug der Reportage „Stimmung in Wiborien“ (sonst des Stimmungsberichts), falls vorhanden; rechts oben die Bonität (`eink/lagepages.js`) |
 | Konjunktur & Energie (zuschaltbar, `konjunktur`) | Leitzins mit letzter Entscheidung, nächster Sitzung der Zentralbank (Datum aus dem Kalender) und Markterwartung; Kacheln Inflation (mit Ziel), Wachstum (Konjunkturlage), Arbeitslosigkeit (Einkaufsmanagerindex); Strompreis (Tagesmittel der Energiedaten, Abweichung vom Normal) und Gaspreis (Kurs von Erdgas, Wochenveränderung) als Wochenlinie, Gasspeicher; Rohstoffe OEL, GAS, GOLD, WEIZ mit Kurs und Tagesveränderung. Ohne Stromdaten: Hinweis (`eink/lagepages.js`) |
@@ -756,6 +757,9 @@ die eingestellten Minuten und blättert dann eine Seite weiter – aus dem Flash
 frisch ist. Der Server-Takt bleibt (die Seiten werden wie sonst neu geholt). Nie auf Akku und nie in der Nachtruhe; die
 Rückkehr zu Seite 1 („Seite halten“) gilt während der Diashow nicht.
 
+Dafür gibt es die Seite **„Bilder des Tages“** (`bilder`): Während der Diashow liefert der Server alle 5 Minuten das nächste
+Szenenbild des Tages (eigener Bild-Zwischenspeicher-Schlüssel), auf Akku bleibt das beste Bild stehen.
+
 ### Teilaktualisierung (Test)
 
 Bis Firmware 1.5 ab Werk **aus**, ab 1.6.0 ab Werk **an** (siehe „Ab Firmware 1.6.0“). Eingeschaltet merkt sich das Gerät das zuletzt gezeigte Bild im Flash (`/shown.bin`, 52 KB) und vergleicht
@@ -783,7 +787,7 @@ Seiten mit Unterseiten (`server/src/eink/subpages.js`, im Spiel je Seite schaltb
 |---|---|---|
 | Kurse | je Wert die Großanzeige | an |
 | Merkliste | je Wert die Großanzeige | aus |
-| Börsennachrichten | je Meldung eine ganze Seite | an |
+| Börsennachrichten | je Meldung eine ganze Seite (Spielmeldungen mit Szenenbild, wenn Platz ist) | an |
 | Benachrichtigungen | je Meldung eine ganze Seite | an |
 | Zeitung lesen | je Zeitungsseite eine Unterseite (Übersicht = Titelseite) | an |
 | Firmen-Steckbrief | reihum: je weiterer Depot-/Merklistenwert ein Steckbrief (nur bei `card` = reihum) | an |
@@ -1199,7 +1203,7 @@ enger zusammen, höchstens 26 Pixel Abstand. Wären es weniger als 17 Pixel, ste
 | `big` | `depot` | Großanzeige: Depotwert oder ein gelistetes Kürzel (Auswahl im Spiel: Depot und Merkliste) |
 | `card` | `auto` | Firmen-Steckbrief: `auto` = reihum Depot (nach Wert) und Merkliste, sonst ein gelistetes Kürzel (Auswahl im Spiel: Depot und Merkliste) |
 | `font` | `normal` | Schriftgröße: `normal` (kleinste Schrift 17 px), `gross` (20 px), `sehrgross` (24 px); siehe „Lesbarkeit“ |
-| `land` | `aus` | Querformat für Depot im Detail, Kurse, Termine und Merkliste: `aus`, `links` (Tasten links), `rechts` (Tasten rechts) |
+| `land` | `aus` | Querformat für Depot im Detail, Kurse, Termine, Merkliste und Bilder des Tages: `aus`, `links` (Tasten links), `rechts` (Tasten rechts) |
 | `skip` | `true` | leere Seiten überspringen (siehe oben) |
 
 Nach dem Speichern verwirft der Server die Bilder des Spielers (`devices.invalidate`). Im Diagnose-Export zählt der Abschnitt
@@ -1235,9 +1239,51 @@ gefüllter Kreis mit Radius 7,5, sonst Ring 5,5 mit 2,5 px Strich), rechts der A
 „WLAN mittel“ entfallen. Die Felder für die Firmware bleiben unverändert: Uhr-/Countdown-Felder wie bisher, das Zustandsfeld
 `SLEEP_FIELD` {x 20, y 775, w 210, h 17} unter der Fußzeile („Schläft · Einschaltknopf“, 17 px halbfett, Grundlinie 788).
 
+### Szenenbilder (Illustrationen der Nachrichten)
+
+Die Szenen der Zeitung (`public/js/art/v3`, dieselben Pläne wie im Spiel, `ill.js`-Logik nachgebildet in
+`eink/sceneart.js`) erscheinen auch auf dem Gerät: als **Titelbild des Aufmachers** auf „Zeitung lesen“ (476 × 196), als Bild je
+**Börsennachricht** auf deren Unterseite (476 × 268, 224 oder 180 – je nachdem, wie viel Platz der Text lässt; reicht es nicht,
+bleibt die Seite ohne Bild) und auf **„Bilder des Tages“** (476 × 436, quer 740 × 330). Echte Meldungen bekommen kein Bild, und in
+Bilder steht nie Text (die Szenen werden ohne Beschriftung gezeichnet).
+
+**Ablauf.** Die Art-Module sind reines ESM und brauchen kein DOM; der Server lädt sie unverändert und erzeugt das SVG. resvg rastert
+es in genau der Zielgröße (Ausschnitt wie `slice` im Spiel), danach rechnet `eink/dither.js` auf 4 Graustufen bzw. schwarzweiß
+um: Helligkeit (Rec. 601) plus Farbgegensätze, damit gleich helle Farben nicht verschwimmen; Histogramm strecken, automatische
+Belichtung (Gamma, Median auf Mittelgrau), sanfte S-Kurve, lokaler Kontrast und Unschärfemaske; große ruhige Flächen rasten auf
+eine Stufe ein (kein Rauschen am Himmel). Graustufen: Floyd–Steinberg mit Serpentinen, gedämpft und an Kanten zurückgehalten;
+schwarzweiß: heller abgestimmt, Atkinson (wirkt auf 1 Bit ruhiger). Das fertige Bild steckt als 2-Bit-PNG mit
+`image-rendering="optimizeSpeed"` im Seiten-SVG und kommt pixelgenau auf dem Gerät an (die Seite wird ohnehin auf dieselben
+4 Stufen gebracht).
+
+**Nie im Weg.** Gezeichnet wird in einem **eigenen Kindprozess** (`eink/scenejob.js`, `fork`), nacheinander, mit Vorrang für Bilder,
+die ein Gerät gerade braucht. Grund: resvg 2.6 bricht bei manchen Szenen (Ebenen ganz außerhalb des Bildes, riesige Filterflächen)
+mit einem Rust-Panic ab, der den ganzen Prozess beenden würde. Der Server bereinigt das SVG vorher (solche Ebenen fallen weg,
+Filterflächen werden auf den sichtbaren Ausschnitt begrenzt; danach 300 von 300 Zufallsszenen ohne Absturz), und stürzt der
+Kindprozess trotzdem ab, schlägt nur dieses Bild fehl (6 Stunden gesperrt), der nächste Auftrag startet einen neuen Prozess.
+Zeitlimit 20 s je Bild. Der Seitenabruf wartet nie: Ist das Bild noch nicht fertig, zeichnet der Server die Textfassung und gibt
+den Auftrag in die Warteschlange (höchstens 48); sobald das Bild da ist, ändert sich das Seitenmodell und damit das ETag, das Gerät
+bekommt beim nächsten Abruf die Seite mit Bild.
+
+**Vorausberechnung.** Im Minutentakt des Infomonitors (`routes/eink.js`) prüft `eink/scenewarm.js` für Geräte der letzten zwei
+Tage mit „Zeitung lesen“, „Börsennachrichten“ oder „Bilder des Tages“, ob sich Ausgabe, Meldungen oder 5-Minuten-Fenster geändert
+haben, und bestellt die Bilder dann ohne Vorrang – in der Regel ist alles fertig, bevor das Gerät fragt.
+
+**Zwischenspeicher.** Schlüssel = Plan + Größe + Modus (grau/sw) + Stand der Art-Dateien und des Rasters (Hash), also neue Bilder
+nach einem Update der Zeichnungen. Im Speicher höchstens 6 MB (LRU), auf der Platte unter `DATA_DIR/eink-szenen/` höchstens
+600 Dateien bzw. 30 MB (älteste zuerst weg). Der Kindprozess beendet sich nach 90 s ohne Auftrag und nach 40 Bildern (frischer
+Speicher).
+
+**Kosten** (gemessen auf x64 mit 4 Kernen unter Last, je Bild inkl. SVG, Bereinigung, Raster, Dithering): 476 × 196 ≈ 0,2 s,
+476 × 268 ≈ 0,3 s, 476 × 436 ≈ 0,4 s, 740 × 330 ≈ 0,4 s (ohne Fremdlast etwa die Hälfte). Kindprozess 70–100 MB, solange er
+läuft; der Hauptprozess hält nur den Speicher-Zwischenspeicher. Auf einem Raspberry Pi 4 rechnen wir mit dem 3- bis 5-Fachen
+(etwa 0,5–2 s je Bild), auf einem Pi 5 mit dem 1,5- bis 2,5-Fachen – alles im Hintergrund.
+
+**Abschalten:** Umgebungsvariable `EINK_SCENES=0` (in Tests ist es ohnehin aus). Dann bleibt es bei der Textfassung.
+
 ### Querformat (`view.land`)
 
-Für ein quer aufgestelltes Gerät zeichnet der Server Depot im Detail, Kurse, Termine und Merkliste als **792 × 528** und dreht das
+Für ein quer aufgestelltes Gerät zeichnet der Server Depot im Detail, Kurse, Termine, Merkliste und Bilder des Tages als **792 × 528** und dreht das
 Ergebnis selbst in das Hochformat-Bild 528 × 792 (`eink/landpages.js`): `links` (Tasten links, Gerät im Uhrzeigersinn gedreht)
 mit `translate(0 792) rotate(-90)`, `rechts` mit `translate(528 0) rotate(90)`. Die Bildformate, Drehung `rot` und die
 Ausrichtung des Geräts bleiben unverändert – **keine Firmware-Änderung nötig**. Querformat-Seiten melden in `X-Field` nur `ns`
@@ -1501,7 +1547,7 @@ mit Lizenzhinweis übernommen.
 
 | Paket | Lizenz | Wofür |
 |---|---|---|
-| `@resvg/resvg-js` (Server) | MPL-2.0 | SVG → Pixel, vorgebaut für linux-x64/arm64 (glibc und musl, also auch `node:22-alpine` auf dem Pi) – kein Kompilieren, keine Systembibliotheken |
+| `@resvg/resvg-js` (Server) | MPL-2.0 | SVG → Pixel (Seiten und Szenenbilder), vorgebaut für linux-x64/arm64 (glibc und musl, also auch `node:22-alpine` auf dem Pi) – kein Kompilieren, keine Systembibliotheken |
 | `esptool-js` (Server, nur ausgeliefert) | Apache-2.0 | Flashen über Web Serial im Browser; vom eigenen Server unter `/vendor/esptool.js`, kein CDN |
 | Inter (Schriftdateien, Teilmengen) | SIL OFL 1.1 | Schrift der Gerätebilder (`server/src/eink/fonts/OFL.txt`) |
 | Adafruit GFX Library (Firmware) | BSD | Text auf lokalen Bildschirmen (eingebaute 5×7-Schrift) |
