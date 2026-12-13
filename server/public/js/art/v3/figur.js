@@ -1,12 +1,13 @@
-// Stufe 3: Menschen mit Haltung für die Hauptmotive. Gleiche Proportionen wie die Passanten (kit.person: Fuß bei 0,
-// Scheitel bei 100 Einheiten = Körpergröße), aber mit frei gesetzten Händen: Stange halten, Schild hochhalten,
+// Stufe 3: Menschen mit Haltung für die Hauptmotive (Körper mit Gelenk-Skelett aus koerper.js: Fuß bei 0, Scheitel
+// bei 100 Einheiten = Körpergröße) mit frei gesetzten Händen oder benannten Posen: Stange halten, Schild hochhalten,
 // Einkaufswagen schieben, Megafon an den Mund, Hand zum Gruß. Dazu Sitzende von hinten (Publikum, Ratstisch),
 // Menschenreihen eines Protestzugs, Transparent zwischen zwei Stangen und Schilder auf Stöcken. Jede Figur steht auf
 // dem Boden der Kulisse (Fußpunkt gemeldet) und meldet ihre Größe für die Größenprüfung.
-import { mix, lighten, darken, n, P, R, C, E, Ln, O, clamp } from './core.js';
+import { lighten, darken, n, P, R, Ln, O } from './core.js';
 import { contact, castBox } from './core.js';
 import { FONT } from '../cue.js';
-import { head3, headStyle, SKIN3, HAIR3 } from './kopf.js';
+import { SKIN3, HAIR3 } from './kopf.js';
+import { body, officeChair } from './koerper.js';
 
 export const COATS = ['#3b4a6b', '#8c3b3b', '#c79a48', '#4f6d4f', '#6b4f7a', '#2f2f35', '#b56d4a', '#5d7f9a', '#d8cfc0', '#8a8f96', '#2d5d8c', '#7a3b5e'];
 export const SKIN = SKIN3;
@@ -15,54 +16,27 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', 
 
 /** Kleidung und Haut einer Figur (deterministisch aus r) */
 export function outfit(c, r, Z, o = {}) {
-  const coat = c.air(c.shade(o.coat ?? r.pick([...COATS, c.pal.a1, c.pal.a3]), [0, 0, -1], 0.9), Z, 0.8);
+  const coat = c.air(c.shade(o.coat ?? o.top ?? r.pick([...COATS, c.pal.a1, c.pal.a3]), [0, 0, -1], 0.9), Z, 0.8);
   return { coat, pants: c.air(darken(r.pick(COATS), 0.4), Z, 0.8), skin: r.pick(SKIN), hair: r.pick(HAIR), vest: o.vest ?? null };
 }
 
 /**
- * Figur an Bildpunkt (x, y) mit Höhe h px. o: { coat, pants, skin, hair, back, dir, step, hands: [[ux, uy], …] (Ziel
- * der Hände in Einheiten relativ zum Fuß; ux nach rechts im Bild), lit, rim, vest (Warnweste), cap }
+ * Figur an Bildpunkt (x, y) mit Höhe h px (Gelenk-Skelett aus koerper.js). o: { coat, pants, skin, hair, back, dir,
+ * step, hands: [[ux, uy], …] (Ziel der Handgelenke in Einheiten relativ zum Fuß; ux nach rechts im Bild) oder pose
+ * (Name aus POSE), kind (Kleidung), lit, rim, vest (Warnweste), cap, labcoat (Kittel), glasses (Schutzbrille), glove
+ * (Handschuhe), suit (Reinraumanzug), headset, tie, under }
  */
 export function figure(c, x, y, h, o) {
-  const s = h / 100, lite = c.lite && h < 40;
-  const X = (u) => n(x + u * s), Y = (v) => n(y - v * s);
-  const coat = o.coat, pants = o.pants, skin = o.skin, hair = o.hair, st = ((o.step ?? 0.5) * 2 - 1) * 0.8;
-  let out = '';
-  // Beine und Schuhe
-  const leg = (ph, col) => `<path d="M${X(-4.5)} ${Y(48)}L${X(-4 + ph * 7)} ${Y(2)}h${n(6.5 * s)}L${X(4.5)} ${Y(48)}z" fill="${col}"/>`;
-  out += leg(-st, darken(pants, 0.18)) + leg(st, pants);
-  out += E(x + (-0.5 + st * 7 + 2.5) * s, y - 1.5 * s, 5 * s, 2.3 * s, '#2a2522') + E(x + (-0.5 - st * 7 + 2.5) * s, y - 1.5 * s, 5 * s, 2.3 * s, '#1e1a18');
-  // Rumpf
-  const coatF = lite ? coat : c.lgu([[0, lighten(coat, 0.12)], [1, darken(coat, 0.16)]], x + (o.lit ?? 1) * 10 * s, 0, x - (o.lit ?? 1) * 10 * s, 0);
-  out += `<path d="M${X(-9)} ${Y(44)}Q${X(-10)} ${Y(70)} ${X(-7.5)} ${Y(80)}Q${X(0)} ${Y(84)} ${X(7.5)} ${Y(80)}Q${X(10)} ${Y(70)} ${X(9)} ${Y(44)}z" fill="${coatF}"/>`;
-  if (o.vest) out += `<path d="M${X(-8.5)} ${Y(50)}L${X(-7.5)} ${Y(77)}H${X(7.5)}L${X(8.5)} ${Y(50)}z" fill="${o.vest}"/>` + (lite ? '' : `<path d="M${X(-8.4)} ${Y(57)}H${X(8.4)}M${X(-8.2)} ${Y(64)}H${X(8.2)}" stroke="#f4f4ec" stroke-width="${n(1.6 * s)}" opacity=".85"/>`);
-  // Hals, Kopf, Haare (Frisur aus Lage und Farben, ohne die Zufallsfolge der Szene zu verschieben)
-  out += R(x - 1.8 * s, y - 86 * s, 3.6 * s, 4 * s, darken(skin, 0.15));
-  const hk = headStyle(`${n(x)}|${n(y)}|${skin}|${hair}`);
-  out += head3(x + (o.back ? 0 : 0.6 * (o.dir ?? 1)) * s, y - 92 * s, 6.6 * s, { skin, hair, style: o.cap ? 'kurz' : hk.style, grey: hk.grey, back: o.back, dir: o.dir ?? 1, lit: o.lit ?? 1, turn: o.turn, face: !lite });
-  if (o.cap) out += `<path d="M${X(-6.6)} ${Y(95)}Q${X(0)} ${Y(103)} ${X(6.6)} ${Y(95)}z" fill="${o.cap}"/>` + R(x - 7.5 * s, y - 95.5 * s, 15 * s, 1.4 * s, darken(o.cap, 0.25));
-  // Arme: Schulter → Ellbogen → Hand (Ziel), Ellbogen nach außen und unten geknickt
-  const hands = o.hands ?? [[-11, 49], [11, 49]];
-  const armW = 5.2 * s;
-  for (let i = 0; i < 2; i++) {
-    const sx = i ? 7 : -7, sy = 78.5, t = hands[i] ?? [i ? 11 : -11, 49];
-    let dx = t[0] - sx, dy = t[1] - sy;
-    const d = Math.hypot(dx, dy), L = 31;
-    if (d > L) { dx *= L / d; dy *= L / d; }
-    const hx = sx + dx, hy = sy + dy, half = Math.sqrt(Math.max(0, (L / 2) ** 2 - (d / 2) ** 2));
-    // Knick senkrecht zur Verbindung, nach außen (Seite der Schulter)
-    const nx = -dy / (Math.hypot(dx, dy) || 1), ny = dx / (Math.hypot(dx, dy) || 1), sg = (nx * Math.sign(sx) >= 0 ? 1 : -1);
-    const ex = sx + dx / 2 + nx * half * sg, ey = sy + dy / 2 + ny * half * sg;
-    const col = i ? coat : darken(coat, 0.18);
-    out += `<path d="M${X(sx)} ${Y(sy)}L${X(ex)} ${Y(ey)}L${X(hx)} ${Y(hy)}" stroke="${col}" stroke-width="${n(armW)}" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`;
-    out += C(x + hx * s, y - hy * s, 2.5 * s, skin);
+  let pose = o.pose;
+  if (!pose && o.hands) {
+    const hs = o.hands;
+    pose = { arms: [0, 1].map((i) => {
+      const t = hs[i] ?? [i ? 11.4 : -11.4, 46.5];
+      return { w: [t[0], t[1]], el: 'out', layer: t[1] > 88 && Math.abs(t[0]) < 7 ? 'top' : 'mid', k1: 1, k2: 1 };
+    }) };
   }
-  if (!lite) out += `<path d="M${X(-4.5)} ${Y(81)}L${X(0)} ${Y(73)}L${X(4.5)} ${Y(81)}z" fill="${o.scarf ?? darken(coat, 0.3)}"/>`;
-  if (!lite && o.rim) {
-    const lx = o.lit ?? 1;
-    out += `<path d="M${n(x + lx * 9.4 * s)} ${Y(46)}Q${n(x + lx * 10.4 * s)} ${Y(70)} ${n(x + lx * 7.4 * s)} ${Y(79)}" stroke="${o.rim}" stroke-width="${n(1.3 * s)}" fill="none" opacity=".65"/>`;
-  }
-  return out;
+  const kind = o.suit ? 'suit' : o.labcoat ? 'kittel' : o.kind ?? 'jacke';
+  return body(c, x, y, h, { ...o, pose: pose ?? 'haengen', view: o.back ? 'back' : 'front', top: o.top ?? o.coat, kind, walk: o.walk });
 }
 
 /**
@@ -78,60 +52,24 @@ export function standing(c, X, Z, r, o = {}) {
   if (h < 3) return '';
   if (o.shadow !== false) c.shadowOn(contact(c, X, Y, Z, 0.7, 0.5, 0.36) + castBox(c, X - 0.25, X + 0.25, Z - 0.15, Z + 0.15, hm, Y));
   const f = outfit(c, r, Z, o);
-  return figure(c, x, y, h, { ...f, ...o, coat: f.coat, lit: c.side, rim: c.T.night ? '#ffd9a0' : c.T.sunCol ?? '#f4f6fa', step: o.step ?? r(), back: o.back ?? false, scarf: c.T.snow ? r.pick(['#b8413c', '#2f6e5e', '#c98a2b']) : undefined });
+  // Oberteil und Hose immer mit Dunst und Licht der Tiefe (auch wenn die Kleidung aus dress() kommt)
+  return figure(c, x, y, h, { ...f, ...o, coat: f.coat, top: f.coat, pants: o.pants ? c.air(o.pants, Z, 0.8) : f.pants, lit: c.side, rim: c.T.night ? '#ffd9a0' : c.T.sunCol ?? '#f4f6fa', step: o.step ?? r(), back: o.back ?? false, scarf: c.T.snow ? r.pick(['#b8413c', '#2f6e5e', '#c98a2b']) : undefined });
 }
 
 /**
- * Sitzende von hinten (Publikum, Ratstisch, Handelstisch): Rücken mit Schultern, Oberarme, Hinterkopf mit Frisur.
- * y = Höhe der Sitzfläche im Bild, h = Körpergröße px (sitzend reicht der Kopf bis ~0,52 h über die Sitzfläche).
- * o: { chair: 'office' (Bürostuhl mit Lehne vor dem Rücken, Säule und Fußkreuz), pose: 'tippen' | 'telefon' | 'zurueck'
- * (zurückgelehnt) | 'zeigen' | 'drehen' (Kopf halb zur Seite) | 'ruhig' }
+ * Sitzende von hinten (Publikum, Ratstisch, Handelstisch) mit Gelenk-Skelett. y = Höhe der Sitzfläche im Bild, h =
+ * Körpergröße px. o: { chair: 'office' (Bürostuhl, Lehne vor dem Rücken), pose: 'tippen' | 'telefon' | 'zurueck' |
+ * 'zeigen' | 'drehen' | 'ruhig' | 'kopf' | 'jubel' | Name aus POSE, phone (Telefon in der gehobenen Hand), coat, kind,
+ * headset, jacket (Sakko über der Lehne), onHead }
  */
 export function seatedBack(c, x, y, h, r, Z, o = {}) {
-  const s = h / 100, coat = c.air(c.shade(r.pick([...COATS, c.pal.a1]), [0, 0, -1], 0.9), Z ?? 8, 0.6), hair = r.pick(HAIR), skin = r.pick(SKIN);
-  const lite = c.lite && h < 40, lit = c.side ?? 1, pose = o.pose ?? 'ruhig';
-  const lean = pose === 'zurueck' ? 3 * (r.chance(0.5) ? 1 : -1) : 0, sink = pose === 'zurueck' ? 2.5 : 0;
-  const X = (u, v = 0) => n(x + (u + lean * (v / 40)) * s), Y = (v) => n(y - (v - (v > 10 ? sink : 0)) * s);
-  const sl = c.air(darken(coat, 0.2), Z ?? 8, 0.4), hi = lighten(coat, 0.16);
-  let out = '';
-  // Oberarme: hinter dem Rumpf (Tippen: Ellbogen seitlich), Telefon: Hand am Ohr, Zeigen: Arm nach vorn oben
-  const arm = (d) => `<path d="${d}" stroke="${sl}" stroke-width="${n(5 * s)}" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`;
-  const side = r.chance(0.5) ? 1 : -1;
-  if (!lite) {
-    if (pose === 'tippen' || pose === 'drehen' || pose === 'ruhig') out += arm(`M${X(-10.5, 33)} ${Y(33)}L${X(-14, 18)} ${Y(18)}L${X(-8, 13)} ${Y(13)}`) + arm(`M${X(10.5, 33)} ${Y(33)}L${X(14, 18)} ${Y(18)}L${X(8, 13)} ${Y(13)}`);
-    else if (pose === 'zurueck') out += arm(`M${X(-10.5, 33)} ${Y(33)}L${X(-15, 40)} ${Y(40)}L${X(-6, 50)} ${Y(50)}`) + arm(`M${X(10.5, 33)} ${Y(33)}L${X(15, 40)} ${Y(40)}L${X(6, 50)} ${Y(50)}`);
-    else out += arm(`M${X(-side * 10.5, 33)} ${Y(33)}L${X(-side * 14, 18)} ${Y(18)}L${X(-side * 8, 13)} ${Y(13)}`);
-  }
-  // Rumpf: Schultern, Rücken zur Taille hin schmaler, Naht und Lichtkante
-  out += `<path d="M${X(-9.5, 0)} ${Y(0)}Q${X(-11, 20)} ${Y(20)} ${X(-12.5, 33)} ${Y(33)}Q${X(-11.5, 38.5)} ${Y(38.5)} ${X(-5, 39.5)} ${Y(39.5)}H${X(5, 39.5)}Q${X(11.5, 38.5)} ${Y(38.5)} ${X(12.5, 33)} ${Y(33)}Q${X(11, 20)} ${Y(20)} ${X(9.5, 0)} ${Y(0)}z" fill="${coat}"/>`;
-  if (!lite) {
-    out += `<path d="M${X(lit * 12, 33)} ${Y(33)}Q${X(lit * 11, 20)} ${Y(20)} ${X(lit * 9.6, 2)} ${Y(2)}" stroke="${hi}" stroke-width="${n(1.4 * s)}" fill="none" opacity=".7"/>`
-      + `<path d="M${X(-lit * 12.4, 33)} ${Y(33)}Q${X(-lit * 11, 20)} ${Y(20)} ${X(-lit * 9.4, 0)} ${Y(0)}L${X(-lit * 6, 0)} ${Y(0)}Q${X(-lit * 8, 20)} ${Y(20)} ${X(-lit * 9, 34)} ${Y(34)}z" fill="#000" opacity=".12"/>`
-      + `<path d="M${X(0, 38)} ${Y(38)}V${Y(4)}" stroke="${darken(coat, 0.25)}" stroke-width="${n(0.7 * s)}" opacity=".5"/>`
-      + `<path d="M${X(-3.4, 40)} ${Y(40)}L${X(0, 37)} ${Y(37)}L${X(3.4, 40)} ${Y(40)}z" fill="${r.pick(['#f2f0ea', '#dfe9f5', lighten(coat, 0.4)])}"/>`;
-  }
-  // Telefon am Ohr / zeigende Hand (vor dem Rumpf)
-  const hx = x + (lean * 1.25 + side * 6) * s, hy = y - (47 - sink) * s;
-  if (!lite && pose === 'telefon') out += arm(`M${X(side * 10.5, 33)} ${Y(33)}L${X(side * 14, 34)} ${Y(34)}L${n(hx + side * 1.5 * s)} ${n(hy + 2 * s)}`) + R(hx + side * 0.5 * s - 1.4 * s, hy - 3.5 * s, 2.8 * s, 6.5 * s, '#1d1f26') + C(hx + side * 1.8 * s, hy + 2.6 * s, 2.3 * s, skin);
-  if (!lite && pose === 'zeigen') out += arm(`M${X(side * 10.5, 33)} ${Y(33)}L${X(side * 16, 46)} ${Y(46)}L${X(side * 18, 60)} ${Y(60)}`) + C(x + (lean + side * 18.4) * s, y - (61.5 - sink) * s, 2.4 * s, skin);
-  // Hals und Kopf
-  const cx = x + lean * 1.1 * s, cy = y - (48 - sink) * s;
-  out += R(cx - 2.4 * s, y - (44 - sink) * s, 4.8 * s, 5.5 * s, darken(skin, 0.2));
-  const hk = headStyle(`${n(x)}|${n(y)}|${hair}|${skin}`);
-  out += head3(cx, cy, 7 * s, { skin, hair, style: hk.style, grey: hk.grey, back: true, lit, turn: pose === 'drehen' || pose === 'telefon' ? (pose === 'telefon' ? side : (hk.k % 2 ? 1 : -1)) : 0 });
-  // Bürostuhl: Lehne vor dem unteren Rücken, Sitzkante, Gasfeder, Fußkreuz mit Rollen
-  if (o.chair === 'office') {
-    const ch = c.air('#262a33', Z ?? 8, 0.5), chh = lighten(ch, 0.18), w = 7.6;
-    out += `<path d="M${X(-w, 24)} ${Y(24)}Q${X(0, 26.5)} ${Y(26.5)} ${X(w, 24)} ${Y(24)}L${X(w - 0.8, 9)} ${Y(9)}Q${X(0, 6.5)} ${Y(6.5)} ${X(-w + 0.8, 9)} ${Y(9)}z" fill="${ch}"/>`;
-    if (!lite) out += `<path d="M${X(-w + 1, 23.4)} ${Y(23.4)}Q${X(0, 25.8)} ${Y(25.8)} ${X(w - 1, 23.4)} ${Y(23.4)}" stroke="${chh}" stroke-width="${n(1 * s)}" fill="none" opacity=".7"/>`;
-    out += R(x - 1.6 * s, y - 6 * s, 3.2 * s, 6 * s, darken(ch, 0.2)) + R(x - 11.5 * s, y - 0.5 * s, 23 * s, 3.4 * s, ch);
-    out += R(x - 1.1 * s, y + 3 * s, 2.2 * s, 17 * s, '#5a5e66');
-    if (!lite) {
-      const fy = y + 23.5 * s;
-      out += `<path d="M${n(x)} ${n(y + 20 * s)}L${n(x - 12 * s)} ${n(fy)}M${n(x)} ${n(y + 20 * s)}L${n(x + 12 * s)} ${n(fy)}M${n(x)} ${n(y + 20 * s)}L${n(x - 5 * s)} ${n(fy + 1.6 * s)}M${n(x)} ${n(y + 20 * s)}L${n(x + 5 * s)} ${n(fy + 1.6 * s)}" stroke="${ch}" stroke-width="${n(1.8 * s)}" stroke-linecap="round"/>`;
-      for (const [dx, dy] of [[-12, 0], [12, 0], [-5, 1.6], [5, 1.6]]) out += C(x + dx * s, fy + (dy + 1.2) * s, 1.3 * s, '#15171c');
-    }
-  }
+  const c0 = r.pick([...COATS, c.pal.a1]);
+  const coat = c.air(c.shade(o.coat ?? c0, [0, 0, -1], 0.9), Z ?? 8, 0.6), hair = r.pick(HAIR), skin = r.pick(SKIN);
+  const side = r.chance(0.5) ? 1 : -1, p = o.pose ?? 'ruhig';
+  const map = { ruhig: 'tisch', drehen: 'tippen', zeigen: o.phone ? 'handy2' : 'zeigen-sitz' };
+  const pose = map[p] ?? p;
+  let out = body(c, x, y, h, { view: 'back', seat: true, pose, m: side, top: coat, kind: o.kind ?? 'hemd', skin, hair, headset: o.headset, lit: c.side ?? 1, onHead: o.onHead, pants: '#2a2e38', maxLod: o.maxLod });
+  if (o.chair === 'office') out += officeChair(x, y, h / 100, c.air('#262a33', Z ?? 8, 0.5), { view: 'back', jacket: o.jacket, lite: c.lite && h < 40 });
   return out;
 }
 

@@ -12,6 +12,9 @@ import { areaOf } from '../public/js/budgetcore.js';
 import { PolAi } from './polai.js';
 import { deNum, deInt, fitText } from './inboxtext.js';
 
+/** Markterwartung lesbar: unter 1 % bzw. über 99 % nicht als glatte 0 % oder 100 % zeigen */
+const expectPct = (p) => (!Number.isFinite(p) ? '–' : p < 0.005 ? 'unter 1 %' : p > 0.995 ? 'über 99 %' : `${Math.round(p * 100)} %`);
+
 const NPC_SD = 0.04;
 const SOURCE = 'Parlament von Wiborien';
 const CHAMBER = 'Länderkammer';
@@ -726,8 +729,8 @@ export class Politics {
     for (const e of this.pipeline) {
       if (e.stage === 'abstimmung') {
         out.push({ ts: e.secretFrom, kind: 'bill', title: `Verdeckte Schlussphase: ${e.bill.title}`, detail: 'Stimmen werden nicht mehr angezeigt' });
-        out.push({ ts: e.endsAt, kind: 'bill', title: `Abstimmungsende: ${e.bill.title}`, detail: `Markt erwartet ${Math.round(e.p * 100)} % für das Inkrafttreten` });
-      } else out.push({ ts: e.stageEndsAt, kind: 'bill', title: `${STAGES[e.stage].label} endet: ${e.bill.title}`, detail: `Inkrafttreten zu ${Math.round(e.p * 100)} % erwartet` });
+        out.push({ ts: e.endsAt, kind: 'bill', title: `Abstimmungsende: ${e.bill.title}`, detail: `Markt erwartet ${expectPct(e.p)} für das Inkrafttreten` });
+      } else out.push({ ts: e.stageEndsAt, kind: 'bill', title: `${STAGES[e.stage].label} endet: ${e.bill.title}`, detail: `Inkrafttreten zu ${expectPct(e.p)} erwartet` });
     }
     return out;
   }

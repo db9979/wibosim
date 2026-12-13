@@ -16,6 +16,8 @@ import { withNotes, pageFrame, T, R, Ln, K, D, L, WH, PX, RX, CW, delta, pct, lh
 import { fit, wrap, textWidth } from './fontmetrics.js';
 import { withFont } from './textstyle.js';
 import { leseSub, leseSubRight, leseSubBody } from './lesepages.js';
+import { zusatzSub, zusatzSubRight, zusatzSubBody, ZUSATZ_IDS } from './zusatzpages.js';
+import { sceneRef, sceneImage, planOf } from './sceneart.js';
 
 export const SUB_PAGES = Object.freeze({
   kurse: { def: true, label: 'Kurse: je Wert die Großanzeige' },
@@ -25,6 +27,8 @@ export const SUB_PAGES = Object.freeze({
   zeitung: { def: true, label: 'Zeitung: weiterblättern zu den Artikeln' },
   steckbrief: { def: true, label: 'Firmen-Steckbrief: reihum Depot und Merkliste' },
   depotdetail: { def: true, label: 'Depot im Detail: weitere Positionen auf Folgeseiten' },
+  freunde: { def: true, label: 'Clan & Freunde: Pinnwand und je Unterhaltung eine Seite' },
+  begriff: { def: true, label: 'Begriff des Tages: ausführlich und verwandte Begriffe' },
 });
 /** Seiten mit Folgeseiten (Art „part“); die Merkliste hat sie immer, unabhängig von „je Wert die Großanzeige“ */
 export const PART_PAGES = Object.freeze(['depotdetail', 'merkliste']);
@@ -55,7 +59,7 @@ export function subItems(m, on = true) {
     case 'depotdetail':
       return partItems(m);
     case 'boersennews':
-      return list.map((x) => ({ kind: 'text', when: x.when, tag: x.tag, title: x.title, text: x.effect ?? '', syms: x.syms ?? [], mark: x.mark ?? '' }));
+      return list.map((x) => ({ kind: 'text', when: x.when, tag: x.tag, title: x.title, text: x.effect ?? '', syms: x.syms ?? [], mark: x.mark ?? '', ...(x.scene ? { scene: x.scene } : {}) }));
     case 'benachrichtigungen':
       return list.map((x) => ({ kind: 'text', when: x.when, tag: x.tag, title: x.title, text: x.text ?? '', syms: [], mark: x.fresh ? 'NEU' : '', urgent: !!x.urgent, id: x.id }));
     default: return Array.isArray(d.subs) ? d.subs.map((x) => ({ kind: 'own', ...x })) : [];
@@ -98,15 +102,39 @@ export function subModel(g, p, overview, k, ctx = {}) {
   delete foot.qr;
   const font = overview.font ? { font: overview.font } : {};
   if (it.kind === 'own') {
-    const data = leseSub(g, p, overview.id, k, ctx.now ?? Date.now());
+    const data = ZUSATZ_IDS.includes(overview.id) ? zusatzSub(g, p, overview.id, k, ctx.now ?? Date.now()) : leseSub(g, p, overview.id, k, ctx.now ?? Date.now());
     if (!data) return null;
     return { id: 'sub', head: overview.head, sub, ...font, data: { own: overview.id, ...data }, ...(overview.band ? { band: overview.band } : {}), foot };
   }
-  return { id: 'sub', head: overview.head, sub, ...font, data: { ...it, id: undefined }, ...(overview.band && overview.id !== 'benachrichtigungen' ? { band: overview.band } : {}), foot };
+  const data = { ...it, id: undefined };
+  // Börsennachricht: Szenenbild unter dem Text, wenn Platz ist und es fertig gezeichnet ist (sceneart.js; sonst Text wie bisher)
+  if (data.scene) {
+    const h = withFont(overview.font, () => entryArtH(data));
+    const art = h ? sceneRef(planOf(data.scene), CW, h, ctx.gray ? 'gray' : 'bw', { prio: !ctx.warm }) : null;
+    delete data.scene;
+    if (art) data.art = art;
+  }
+  return { id: 'sub', head: overview.head, sub, ...font, data, ...(overview.band && overview.id !== 'benachrichtigungen' ? { band: overview.band } : {}), foot };
 }
 
-/** Eintrag groß: Kennzeichen, Zeit, Überschrift, Text, betroffene Werte */
+/** Bildhöhen für Börsennachrichten (die größte, die unter den Text passt); Unterkante des Inhalts wie Zeitungsseiten */
+const ENTRY_ART_H = [268, 224, 180];
+const ENTRY_BOT = 724;
+/** Höhe des Szenenbilds unter einem Eintrag oder 0 (kein Platz) */
+function entryArtH(d) {
+  const room = ENTRY_BOT - entryParts(d).y - 18;
+  return ENTRY_ART_H.find((h) => h <= room) ?? 0;
+}
+
+/** Eintrag groß: Kennzeichen, Zeit, Überschrift, Text, betroffene Werte; darunter ggf. das Szenenbild */
 function svgEntry(d) {
+  const { o, y } = entryParts(d);
+  const pic = d.art ? sceneImage(d.art, PX, y + 18) : '';
+  if (pic) o.push(pic, R(PX - 0.5, y + 17.5, d.art.w + 1, d.art.h + 1, { stroke: K, sw: 1 }));
+  return o.join('');
+}
+/** Inhalt eines Eintrags und Unterkante (y) – für das Bild und für svgEntry */
+function entryParts(d) {
   const o = [];
   let y = 70;
   let x = PX;
@@ -140,8 +168,9 @@ function svgEntry(d) {
       if (Number.isFinite(s.ch)) o.push(delta(sx + w + 10, y + 24, s.ch, pct(s.ch), 20, { w: 600 }).svg);
       sx += w + 140;
     }
+    y += 30;
   }
-  return o.join('');
+  return { o, y };
 }
 
 /** SVG einer Unterseite (Großanzeige über pageSvg, sonst eigener Inhalt im gewohnten Rahmen) */
@@ -150,6 +179,7 @@ export function subSvg(m, stand, pageSvg) {
   return withFont(m.font, () => subSvgIn(m, stand));
 }
 function subSvgIn(m, stand) {
+  if (m.data?.own && ZUSATZ_IDS.includes(m.data.own)) return pageFrame({ ...m, right: fit(zusatzSubRight(m), 17, 250, { weight: 600 }) }, (b) => zusatzSubBody(m.data, b), stand);
   if (m.data?.own) return pageFrame({ ...m, right: fit(leseSubRight(m), 17, 250, { weight: 600 }) }, leseSubBody(m.data), stand);
   const right = fit(`Eintrag ${m.sub.k} von ${m.sub.n}`, 17, 250, { weight: 600 });
   return pageFrame({ ...m, right }, svgEntry(m.data), stand);

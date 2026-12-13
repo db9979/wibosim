@@ -174,9 +174,10 @@ export function visiblePages(g, p, pages) {
 export const QR_HASH = {
   markt: 'markt', meldungen: 'news', firma: 'gruender', aufgaben: 'fortschritt', merkliste: 'handeln', briefing: 'heute', nacht: 'heute',
   abend: 'depot', benachrichtigungen: 'post', kurse: 'depot', gross: 'depot', battle: 'battles', abendhandel: 'handeln', bedienung: 'hilfe', gesten: 'hilfe',
-  boersennews: 'news', chef: 'gruender', termine: 'termine', rangliste: 'fortschritt', depotdetail: 'depot', woche: 'depot', urkunde: 'fortschritt', heute: 'kompakt',
+  boersennews: 'news', chef: 'gruender', termine: 'termine', rangliste: 'fortschritt', depotdetail: 'depot', woche: 'depot', urkunde: 'fortschritt',
   zeitung: 'news', steckbrief: 'markt', politik: 'parlament', konjunktur: 'markt',
   berichtssaison: 'termine', orders: 'depot', kampagne: 'depot',
+  karte: 'parlament', saison: 'fortschritt', freunde: 'post', begriff: 'hilfe',
 };
 // Adresse des Spiels je Spieler: so, wie das Gerät den Server erreicht (Host seiner Anfrage, routes/eink.js) – nur im Speicher
 const BASES = new Map();
@@ -828,15 +829,17 @@ function svgKurse(d, B0) {
     const bd = PX + sw + 10 + 70 < RX - pw - 16 ? badge(PX + sw + 10, y + 7, it.held) : { svg: '', w: 0 };
     o.push(bd.svg);
     o.push(T(RX, y + 28, price, { size: 25, w: 700, a: 'end' }));
-    const dl = it.ch === null || (it.tag && flat(it.ch)) ? { svg: '', w: 0 } : delta(RX, y + 51, it.ch, pct(it.ch), 19, { a: 'end' });
+    // zweite Zeile und Oberkante des Kursbilds nach der gezeichneten Schriftgröße (große Schrift: Achsenmarken unter der Zeile)
+    const y2 = y + 28 + Math.max(23, effSize(19) + 4);
+    const dl = it.ch === null || (it.tag && flat(it.ch)) ? { svg: '', w: 0 } : delta(RX, y2, it.ch, pct(it.ch), 19, { a: 'end' });
     o.push(dl.svg);
     const tw = it.tag ? textWidth(it.tag, 15, { weight: 600 }) + 8 : 0;
-    if (it.tag) o.push(T(RX - dl.w - (dl.w ? 8 : 0), y + 51, it.tag, { size: 15, w: 600, c: D, a: 'end' }));
-    if (minFont() < 20) o.push(T(PX, y + 51, fit(it.name, 17, CW - dl.w - tw - 24), { size: 17, c: D }));
+    if (it.tag) o.push(T(RX - dl.w - (dl.w ? 8 : 0), y2, it.tag, { size: 15, w: 600, c: D, a: 'end' }));
+    if (minFont() < 20) o.push(T(PX, y2, fit(it.name, 17, CW - dl.w - tw - 24), { size: 17, c: D }));
     // darunter eine ausgeschriebene Zeile: voraussichtliche Eröffnung bzw. Schluss neben dem außerbörslichen Kurs
     const sub = firstFit(it.subs, 16, CW);
     const subH = sub ? 21 : 0;
-    const cy = y + 58, chh = ph - 58 - 4 - subH;
+    const cy = y2 + 7 + Math.max(0, effSize(17) - 17), chh = ph - (cy - y) - 4 - subH;
     o.push(chartSvg(it.chart, PX, cy, CW, Math.max(30, chh), { fill: shadeOf(d), unit: it.unit, gap: it.gap }));
     if (sub) o.push(T(PX, y + ph - 6, sub, { size: 16, w: 600 }));
   });
@@ -870,14 +873,11 @@ function svgGross(d, B0) {
   o.push(chv === null ? T(PX, y, '–', { size: 52, w: 700 }) : delta(PX, y, chv, pct(chv), 52).svg);
   if (d.mode === 'depot') o.push(T(RX, y, `${sgn(d.dayEur, 0)} €`, { size: 32, w: 700, a: 'end' }));
   else o.push(T(RX, y, d.close !== null ? 'seit Schluss' : d.kind === 'Schlusskurs' ? `Handelstag${d.day ? ` ${d.day}` : ''}` : 'heute', { size: 22, c: D, a: 'end' }));
-  y += 30;
-  // Börsenstatus
-  const bh = 58;
-  o.push(R(PX, y, CW, bh, { fill: K, r: 12 }));
-  o.push(T(PX + 18, y + 39, fit(d.status, 26, CW - 36, { family: 'Inter Display', weight: 700 }), { size: 26, w: 700, c: WH, fam: 'Inter Display' }));
-  y += bh + 36;
-  o.push(T(PX, y, fit(`${d.mode === 'depot' ? `Depot ${d.kind}` : d.kind}${d.clock ? ` · Stand ${d.clock}` : ''}`, 20, CW), { size: 20, c: D }));
-  y += 32;
+  // Börsenstatus steht in der Kopfzeile, der Stand in der Fußzeile (die Zeit eines außerbörslichen Kurses in der Zeile
+  // darunter): hier nur die Art des Kurses
+  y += 50;
+  o.push(T(PX, y, fit(d.mode === 'depot' ? `Depot ${d.kind}` : d.kind, 22, CW), { size: 22, w: 600 }));
+  y += 34;
   if (d.mode === 'wert') {
     const sub = fitLine(d.subs, [20, 17], CW, 700);
     if (sub.text) { o.push(T(PX, y, sub.text, { size: sub.size, w: 700 })); y += 32; }
@@ -887,11 +887,14 @@ function svgGross(d, B0) {
     o.push(Ln(PX, y, RX, y, D, 1));
     const rows = [['Seit Saisonstart', pct(d.ret)], ['Positionen', String(d.positions)]];
     if (d.top) rows.push([`Größte Position ${d.top.sym}`, pct(d.top.ch)]);
+    // Zeilen so hoch, dass sie den Platz bis zur Fußzeile nutzen (aus der Entfernung lesbar)
+    const rh = Math.max(46, Math.min(64, Math.floor((B - y - 8) / rows.length)));
     for (const [k, v] of rows) {
       if (y + 40 > B) break;
-      o.push(T(PX, y + 34, fit(k, 22, CW - 160), { size: 22 }));
-      o.push(T(RX, y + 34, v, { size: 24, w: 700, a: 'end' }));
-      y += 46;
+      const by = y + Math.round(rh / 2 + 10);
+      o.push(T(PX, by, fit(k, 26, CW - 170), { size: 26 }));
+      o.push(T(RX, by, v, { size: 30, w: 700, a: 'end' }));
+      y += rh;
       o.push(Ln(PX, y, RX, y, D, 1));
     }
   }

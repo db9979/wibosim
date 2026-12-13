@@ -75,6 +75,7 @@ import { rememberBase, viewPrefs, setViewPrefs, viewChoices, CHART_RANGES, NIGHT
 import { riskPrefs, setRiskPrefs, RISK_KO_CHOICES, RISK_MARGIN_CHOICES } from '../eink/eventpages.js';
 import { DATA_DIR } from '../settings.js';
 import { wrap, publicError } from '../server/security.js';
+import { warmScenes } from '../eink/scenewarm.js';
 
 const require = createRequire(import.meta.url);
 
@@ -87,6 +88,8 @@ export function installEink(app, ctx) {
   const pollLimit = rateLimit(240, 600_000, 'Zu viele Anfragen');
   const deviceLimit = rateLimit(120, 600_000, 'Zu viele Anfragen');
   const pairLimit = rateLimit(20, 600_000, 'Zu viele Versuche, bitte warten');
+  // Vorschaubilder eigens begrenzt: eine Einstellungsseite lädt rund 40 auf einmal und soll das Speichern nicht blockieren
+  const previewLimit = rateLimit(600, 600_000, 'Zu viele Vorschauen, bitte kurz warten');
   const noStore = (res) => res.set('Cache-Control', 'no-store');
   const fail = (res, status, error, code) => noStore(res).status(status).json({ error, code });
   const tokenOf = (req) => req.get('authorization')?.replace(/^Bearer /, '') ?? '';
@@ -272,7 +275,7 @@ export function installEink(app, ctx) {
     return devices.rename(req.player, req.params.id, b.name);
   }));
   app.delete('/api/eink/devices/:id', ctx.limits.apiLimit, auth, wrap((req) => devices.revoke(req.player.id, req.params.id)));
-  app.get('/api/eink/preview/:page', ctx.limits.apiLimit, auth, (req, res) => {
+  app.get('/api/eink/preview/:page', previewLimit, auth, (req, res) => {
     try {
       rememberBase(req.player.id, baseOf(req), { weak: true });   // QR-Code der Vorschau, solange kein Gerät abgerufen hat
       const r = devices.preview(req.player, String(req.params.page));
@@ -281,7 +284,7 @@ export function installEink(app, ctx) {
       sendBin(res, r.png, 'png');
     } catch (e) { res.status(400).json({ error: publicError(e) }); }
   });
-  app.get('/api/eink/preview-setup', ctx.limits.apiLimit, auth, (req, res) => sendBin(res.set('Cache-Control', 'private, max-age=3600'), devices.setupPreview(baseOf(req)), 'png'));
+  app.get('/api/eink/preview-setup', previewLimit, auth, (req, res) => sendBin(res.set('Cache-Control', 'private, max-age=3600'), devices.setupPreview(baseOf(req)), 'png'));
 
   // ---------------------------------------------------------------- Spielleitung
   app.get('/api/admin/eink', admin, wrap(() => devices.adminList()));
@@ -315,6 +318,10 @@ export function installEink(app, ctx) {
     res.sendFile(esptool, { dotfiles: 'allow', headers: { 'Content-Type': 'text/javascript; charset=utf-8' } });
   });
 
-  every(60_000, 'infomonitor', () => { try { devices.flush(); devices.purge(); } catch (e) { console.warn('[infomonitor]', e.message); } }).unref?.();
+  every(60_000, 'infomonitor', () => {
+    try { devices.flush(); devices.purge(); } catch (e) { console.warn('[infomonitor]', e.message); }
+    // Szenenbilder der Zeitung und der Meldungen vorausberechnen (eink/scenewarm.js; gezeichnet wird im Kindprozess)
+    try { warmScenes(game, devices); } catch (e) { console.warn('[szenenbild]', e.message); }
+  }).unref?.();
   return devices;
 }

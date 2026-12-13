@@ -23,6 +23,8 @@ import { factsTopHtml } from './steckbrief.js';   // Firmen-Steckbrief oben im P
 import { deskSecHtml } from './npcdesk.js';   // Telefonkonferenz, Directors' Dealings, Leerverkäufer-Studien
 import { hqFigHtml } from './karte.js';   // Firmensitz als Bild mit Lageplan
 import { chartEvents, EVENT_KINDS } from './chartevents.js';   // Ereignismarker im Kursverlauf
+import { illHtml, newsPlans } from './art/ill.js';   // Vorschaubilder der wichtigsten Meldungen (wie in der Nachrichtenliste)
+import { openNewsRead } from './newsread.js';   // Lesemodus mit großem Bild
 
 export { portraitSym, portraitUrl, portraitBtn } from './portraitcore.js';
 
@@ -166,6 +168,11 @@ export function initPortrait() {
     const act = a.dataset.prtAct;
     if (act === 'close') closePortrait();
     else if (act === 'print') window.print();
+    else if (act === 'news') {
+      // Meldung im Lesemodus: aus der Nachrichtenliste, sonst aus den Daten des Porträts
+      const id = a.dataset.id ?? '', n = (S.news ?? []).find((x) => String(x.id) === id) ?? cur?.data?.news?.find((x) => String(x.id) === id);
+      if (n) openNewsRead(n.press || !n.text ? n : { ...n, press: { text: n.text } });
+    }
     else if (act === 'copy') copyLink(cur?.sym);
     else if (act === 'trade' && cur?.sym) {
       const s = cur.sym;
@@ -435,8 +442,14 @@ function chronHtml(d) {
 // ---------------------------------------------------------------- Nachrichten und Stimmung
 function newsHtml(d) {
   const e = d.env ?? {};
+  // Vorschaubild je Meldung: derselbe Bildplan wie in der Nachrichtenliste (gemerkte Variante je Meldung), gezeichnet erst im Bild
+  const pics = newsPlans(d.news.map((n) => ({ ...n, symbol: n.symbol ?? d.symbol ?? null })));
+  const thumb = (n) => {
+    const p = pics.get(String(n.id ?? n.title));
+    return p ? `<button type="button" class="prt-nthumb" data-prt-act="news" data-id="${esc(n.id ?? '')}" aria-label="Meldung lesen: ${esc(n.title)}">${illHtml(p)}</button>` : '';
+  };
   const news = d.news.length
-    ? `<ul class="prt-news">${d.news.map((n) => `<li><span class="prt-tone ${n.sentiment > 0.1 ? 'up' : n.sentiment < -0.1 ? 'down' : 'flat'}" aria-label="${n.sentiment > 0.1 ? 'eher positiv' : n.sentiment < -0.1 ? 'eher negativ' : 'neutral'}"></span><div><p class="prt-nt">${esc(n.title)}</p>${n.text ? `<p class="small">${esc(n.text)}</p>` : ''}<small class="muted">${esc(n.ts ? dateY(n.ts) : '')}${n.source ? ` · ${esc(n.source)}` : ''}</small></div></li>`).join('')}</ul>`
+    ? `<ul class="prt-news">${d.news.map((n) => `<li><span class="prt-tone ${n.sentiment > 0.1 ? 'up' : n.sentiment < -0.1 ? 'down' : 'flat'}" aria-label="${n.sentiment > 0.1 ? 'eher positiv' : n.sentiment < -0.1 ? 'eher negativ' : 'neutral'}"></span><div><p class="prt-nt">${esc(n.title)}</p>${n.text ? `<p class="small">${esc(n.text)}</p>` : ''}<small class="muted">${esc(n.ts ? dateY(n.ts) : '')}${n.source ? ` · ${esc(n.source)}` : ''}</small></div>${thumb(n)}</li>`).join('')}</ul>`
     : '<p class="muted small">Keine Meldungen zu dieser Firma im Speicher.</p>';
   const ana = d.analyses.length
     ? `<ul class="prt-news">${d.analyses.map((a) => `<li><span class="prt-tone ${a.dir === 'up' ? 'up' : 'down'}" aria-hidden="true"></span><div><p class="prt-nt"><b>${esc(a.name)}</b>: erwartet, dass der Kurs ${esc(DIR[a.dir] ?? a.dir)} <small class="muted">${a.status === 'open' ? `läuft bis ${esc(dayLbl(a.endDay))}` : a.hit === true ? 'eingetroffen' : a.hit === false ? 'nicht eingetroffen' : esc(a.status)}</small></p><p class="small">${esc(a.text)}</p></div></li>`).join('')}</ul>`

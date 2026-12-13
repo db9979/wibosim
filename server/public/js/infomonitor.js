@@ -220,7 +220,7 @@ async function saveRisk(body) {
   try {
     Object.assign(st, await api('/api/eink/risk', { method: 'PUT', body }));
     render();
-    loadPreviews();
+    queuePreviews();
   } catch (e) { toast(e.message, 'err'); render(); }
 }
 
@@ -364,6 +364,19 @@ async function toDataUrl(res) {
   const blob = await res.blob();
   return new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = bad; r.readAsDataURL(blob); });
 }
+/** Vorschauen gebündelt nachladen: schnelle Klickfolgen (Haken, Reihenfolge) lösen nur einen Abruf aus.
+ *  onlyMissing: nur Seiten ohne Vorschau holen (Auswahl/Reihenfolge ändert das Seitenbild nicht). */
+let prevTimer = null, prevAll = false;
+function queuePreviews(onlyMissing = false) {
+  if (!onlyMissing) prevAll = true;
+  clearTimeout(prevTimer);
+  prevTimer = setTimeout(() => {
+    const all = [...st.pages.map((p) => p.id), ...SHOTS_EXTRA.map((x) => x.id)];
+    const ids = prevAll ? all : all.filter((id) => !previews.has(id));
+    prevAll = false;
+    if (ids.length) loadPreviews(ids);
+  }, 700);
+}
 async function loadPreviews(ids = [...st.pages.map((p) => p.id), ...SHOTS_EXTRA.map((x) => x.id)]) {
   await Promise.all(ids.map(async (id) => {
     try {
@@ -387,7 +400,7 @@ async function saveView(body) {
   try {
     Object.assign(st, await api('/api/eink/view', { method: 'PUT', body }));
     render();
-    loadPreviews();
+    queuePreviews();
   } catch (e) { toast(e.message, 'err'); render(); }
 }
 
@@ -395,7 +408,7 @@ async function savePrefs(pages, mode, home, night, more = {}) {
   try {
     st.prefs = await api('/api/eink/prefs', { method: 'PUT', body: { pages, mode, home, night, ...more } });
     render();
-    loadPreviews();
+    queuePreviews(true);
   } catch (e) { toast(e.message, 'err'); render(); }
 }
 

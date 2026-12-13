@@ -15,53 +15,67 @@ import { noteState } from './notes.js';
 import { catOf } from '../../public/js/notifycore.js';
 import { liveModel, LIVE_PAGE_IDS, LIVE_RIGHT, LIVE_BODY, qrLink, qrBlock, viewPrefs, badge } from './livepages.js';
 import { bizModel, BIZ_PAGE_IDS, BIZ_RIGHT, BIZ_BODY } from './bizpages.js';
-import { widgetModel, widgetRight, widgetBody, WIDGET_PAGE, WIDGET_HEAD } from './widgetpage.js';
 import { moreModel, MORE_PAGE_IDS, MORE_HEAD, MORE_RIGHT, MORE_BODY, FAZIT_PAGE, AWARD_PAGE, nightPageOf } from './morepages.js';
 import { LESE_PAGES } from './lesepages.js';
 import { LAGE_PAGES } from './lagepages.js';
-/** Lese- und Lageseiten (lesepages.js, lagepages.js): je Seite {title, head, model, right, body}; erst beim Aufruf nachschlagen (Kreisimport) */
-const readPage = (id) => (Object.hasOwn(LESE_PAGES, id) ? LESE_PAGES[id] : Object.hasOwn(LAGE_PAGES, id) ? LAGE_PAGES[id] : null);
+import { ZUSATZ_PAGES } from './zusatzpages.js';
+/** Lese-, Lage- und Zusatzseiten (lesepages.js, lagepages.js, zusatzpages.js): je Seite {title, head, model, right, body}; erst beim Aufruf nachschlagen (Kreisimport) */
+const readPage = (id) => (Object.hasOwn(LESE_PAGES, id) ? LESE_PAGES[id] : Object.hasOwn(LAGE_PAGES, id) ? LAGE_PAGES[id] : Object.hasOwn(ZUSATZ_PAGES, id) ? ZUSATZ_PAGES[id] : null);
 import { eventModel, EVENT_PAGE_IDS, EVENT_HEAD, EVENT_RIGHT, EVENT_BODY } from './eventpages.js';
 import { actState, actHints, tipSvg, votesBody, votesRight, ACT_PAGE, ACT_HEAD } from './actions.js';
 import { shadeDefs, areaPath, halo, shadeOf } from './shade.js';
 import { LAND_PAGES, landSvg } from './landpages.js';
 
+/**
+ * Alle wählbaren Seiten. Die Reihenfolge ist die Standardreihenfolge auf dem Gerät und die Liste im Spiel (zuschaltbare Seiten
+ * nach Themen). Eine entfernte Seite bleibt in PAGE_MOVED (devices.js) auf ihre Nachfolgerin abgebildet.
+ */
 export const PAGES = [
+  // ab Werk eingeschaltet (DEFAULT_PAGES), in dieser Reihenfolge: Überblick zuerst, die oft leere Firmenseite zuletzt
   { id: 'markt', title: 'Markt & Depot' },
-  { id: 'meldungen', title: 'Meldungen & Termine' },
-  { id: 'firma', title: 'Meine Firma & Clan' },
-  { id: 'aufgaben', title: 'Aufgaben & Ligen' },
   { id: 'merkliste', title: 'Merkliste' },
-  { id: 'briefing', title: 'Morgen-Briefing' },               // vor der Eröffnung; in der Nachtruhe immer das Nachtbild
-  { id: 'abend', title: 'Abendbilanz' },                      // dein Tag nach Börsenschluss
-  { id: 'benachrichtigungen', title: 'Benachrichtigungen' },   // eigene Benachrichtigungen (unten, „Benachrichtigungen“)
+  { id: 'meldungen', title: 'Meldungen & Termine' },
+  { id: 'aufgaben', title: 'Aufgaben & Ligen' },
+  { id: 'firma', title: 'Meine Firma & Clan' },
+  // zuschaltbar – Börse & Depot
   { id: 'kurse', title: 'Kurse' },                            // Kursbilder der größten Depotwerte und der Merkliste (livepages.js)
   { id: 'gross', title: 'Großanzeige' },                      // ein Wert riesig: Depotwert oder ein Kürzel
-  { id: 'battle', title: 'Battle live' },                     // nur während eines laufenden Battles
-  { id: 'abendhandel', title: 'Abend- & Wochenendhandel' },   // nur außerhalb der Börsenzeit
-  { id: 'bedienung', title: 'Bedienung: Tasten' },   // Kurzanleitung zum Gerät, ändert sich nie
-  { id: 'gesten', title: 'Bedienung: Gesten & Tipps' },   // zweiter Teil der Kurzanleitung
-  { id: 'boersennews', title: 'Börsennachrichten' },          // börsenrelevante Meldungen, eigene Werte zuerst (bizpages.js)
-  { id: 'chef', title: 'Chefbüro (Meine Firma)' },            // die eigene Spielerfirma; nur mit Firma (bizpages.js)
-  { id: 'termine', title: 'Termine' },                        // Heute / Morgen / Diese Woche, eigene Werte zuerst (morepages.js)
-  { id: 'rangliste', title: 'Rangliste & Liga' },             // Platz, Nachbarn mit Abstand, Top 3, Clan (morepages.js)
   { id: 'depotdetail', title: 'Depot im Detail' },            // alle Positionen mit Einstand, G/V und Gewichtung (morepages.js)
-  { id: 'woche', title: 'Wochenrückblick' },                  // nur nach Freitagsschluss bis zur Vorbörse (morepages.js)
-  { id: 'heute', title: 'Heute: Termine & Watchlist' },       // nächste eigene Termine und Watchlist-Ereignisse (widgetpage.js)
-  { id: 'zeitung', title: 'Zeitung lesen' },                  // Schlussglocke und Firmen der Woche, Seiten als Unterseiten (lesepages.js)
-  { id: 'steckbrief', title: 'Firmen-Steckbrief' },           // gewähltes Kürzel oder reihum Depot/Merkliste (lesepages.js)
-  { id: 'politik', title: 'Politik & Volk' },                 // Regierung, Umfragen, Abstimmungen, Volksstimmung (lagepages.js)
-  { id: 'konjunktur', title: 'Konjunktur & Energie' },        // Leitzins, Inflation, Strom/Gas, Rohstoffe (lagepages.js)
-  { id: 'berichtssaison', title: 'Berichtssaison' },          // nur in der Woche der Quartalszahlen (eventpages.js)
   { id: 'orders', title: 'Orders & Risiko' },                 // offene Orders, Margin, Knock-out-Abstand (eventpages.js)
+  { id: 'briefing', title: 'Morgen-Briefing' },               // vor der Eröffnung; in der Nachtruhe immer das Nachtbild
+  { id: 'abendhandel', title: 'Abend- & Wochenendhandel' },   // nur außerhalb der Börsenzeit
+  { id: 'abend', title: 'Abendbilanz' },                      // dein Tag nach Börsenschluss
+  { id: 'woche', title: 'Wochenrückblick' },                  // nur nach Freitagsschluss bis zur Vorbörse (morepages.js)
+  { id: 'saison', title: 'Saisonkurve' },                     // Depotwert der Saison gegen WIBO-10 und Nachbarn (zusatzpages.js)
+  // Nachrichten & Termine
+  { id: 'benachrichtigungen', title: 'Benachrichtigungen' },   // eigene Benachrichtigungen (unten, „Benachrichtigungen“)
+  { id: 'boersennews', title: 'Börsennachrichten' },          // börsenrelevante Meldungen, eigene Werte zuerst (bizpages.js)
+  { id: 'termine', title: 'Termine' },                        // Heute / Morgen / Diese Woche, eigene Werte zuerst (morepages.js)
+  { id: 'berichtssaison', title: 'Berichtssaison' },          // nur in der Woche der Quartalszahlen (eventpages.js)
+  { id: 'zeitung', title: 'Zeitung lesen' },                  // Schlussglocke und Firmen der Woche, Seiten als Unterseiten (lesepages.js)
+  { id: 'bilder', title: 'Bilder des Tages' },                // Illustrationen des Tages groß, Diashow am Netzteil (bildpages.js)
+  { id: 'steckbrief', title: 'Firmen-Steckbrief' },           // gewähltes Kürzel oder reihum Depot/Merkliste (lesepages.js)
+  // Spiel & Gemeinschaft
+  { id: 'rangliste', title: 'Rangliste & Liga' },             // Platz, Nachbarn mit Abstand, Top 3, Clan (morepages.js)
+  { id: 'battle', title: 'Battle live' },                     // nur während eines laufenden Battles
+  { id: 'chef', title: 'Chefbüro (Meine Firma)' },            // die eigene Spielerfirma; nur mit Firma (bizpages.js)
+  { id: 'freunde', title: 'Clan & Freunde' },                 // Clan-Pinnwand und eigene Nachrichten, nur lesen (zusatzpages.js)
   { id: 'kampagne', title: 'Kampagne & HV live' },            // nur solange Kampagne oder Bieterkampf läuft (eventpages.js)
   { id: 'abstimmung', title: 'Abstimmungen (HV, Kampagnen)' }, // offene Abstimmungen, ab Firmware 1.5.0 per Taste (actions.js)
+  // Wiborien
+  { id: 'politik', title: 'Politik & Volk' },                 // Regierung, Umfragen, Abstimmungen, Volksstimmung (lagepages.js)
+  { id: 'konjunktur', title: 'Konjunktur & Energie' },        // Leitzins, Inflation, Strom/Gas, Rohstoffe (lagepages.js)
+  { id: 'karte', title: 'Karte von Wiborien' },               // Regionen, Sitze der Depot- und Merklistenwerte, Wetter (zusatzpages.js)
+  // Wissen & Gerät
+  { id: 'begriff', title: 'Begriff des Tages' },              // ein Glossarbegriff je Tag mit Beispiel am eigenen Depot (zusatzpages.js)
+  { id: 'bedienung', title: 'Bedienung: Tasten' },   // Kurzanleitung zum Gerät, ändert sich nie
+  { id: 'gesten', title: 'Bedienung: Gesten & Tipps' },   // zweiter Teil der Kurzanleitung
 ];
 export const PAGE_IDS = PAGES.map((p) => p.id);
 export const NOTE_PAGE = 'benachrichtigungen';
 /** Seiten, die man selbst zuschaltet (ab Werk aus, kommen auch zu bestehenden Auswahlen nicht von selbst dazu) */
-export const OPTIONAL_PAGES = [NOTE_PAGE, 'briefing', 'abend', 'kurse', 'gross', 'battle', 'abendhandel', 'bedienung', 'gesten', 'boersennews', 'chef', 'termine', 'rangliste', 'depotdetail', 'woche', 'heute',
-  'zeitung', 'steckbrief', 'politik', 'konjunktur', 'berichtssaison', 'orders', 'kampagne', 'abstimmung'];
+export const OPTIONAL_PAGES = [NOTE_PAGE, 'briefing', 'abend', 'kurse', 'gross', 'battle', 'abendhandel', 'bedienung', 'gesten', 'boersennews', 'chef', 'termine', 'rangliste', 'depotdetail', 'woche',
+  'zeitung', 'steckbrief', 'politik', 'konjunktur', 'berichtssaison', 'orders', 'kampagne', 'abstimmung', 'karte', 'saison', 'freunde', 'begriff', 'bilder'];
 /** Nachtbild in der Nachtruhe (Tagesfazit oder Morgen-Briefing mit „Nachtruhe bis …“, morepages.js nightPageOf); keine wählbare Seite */
 export const NIGHT_PAGE = 'nacht';
 const HEAD = { markt: 'Markt & Depot', meldungen: 'Meldungen', firma: 'Meine Firma', aufgaben: 'Aufgaben & Ligen', merkliste: 'Merkliste', briefing: 'Morgen-Briefing', abend: 'Abendbilanz', kurse: 'Kurse', gross: 'Großanzeige', battle: 'Battle live', abendhandel: 'Außerbörslich', bedienung: 'Bedienung', gesten: 'Bedienung', boersennews: 'Börsennachrichten', chef: 'Chefbüro' };
@@ -167,7 +181,8 @@ function newsModel(g, p, now) {
     .sort((a, b) => (held.has(b.symbol) ? 1 : 0) - (held.has(a.symbol) ? 1 : 0) || a.ts - b.ts).slice(0, 5).sort((a, b) => a.ts - b.ts)
     .map((i) => ({ when: when(i.ts, now, tz), title: String(i.title).slice(0, 90), tag: CAL_TAG[i.kind] ?? '' }));
   return {
-    clock: `${wd(now, tz)} ${hm(now, tz)}`,
+    // Kopfzeile: Datum statt Uhrzeit (die Uhrzeit des Stands steht in der Fußzeile)
+    clock: dmy(now, tz),
     next: nx ? { when: `${wd(nx.ts, tz).toUpperCase()} ${hm(nx.ts, tz)}`, title: String(nx.title).slice(0, 120), detail: String(nx.detail ?? '').slice(0, 120) } : null,
     news: top, week,
   };
@@ -447,10 +462,10 @@ function buildModelIn(g, p, id, ctx) {
   const data = id === 'markt' ? marketModel(g, p) : id === 'meldungen' ? newsModel(g, p, now) : id === 'firma' ? firmModel(g, p)
     : id === 'merkliste' ? watchModel(g, p, ctx) : id === 'briefing' ? briefingModel(g, p, now, ctx.rest) : id === 'abend' ? eveningModel(g, p, now, ctx.memo)
       : LIVE_PAGE_IDS.includes(id) ? liveModel(g, p, id, now) : BIZ_PAGE_IDS.includes(id) ? bizModel(g, p, id, now)
-        : EVENT_PAGE_IDS.includes(id) ? eventModel(g, p, id, now) : MORE_PAGE_IDS.includes(id) || id === FAZIT_PAGE || id === AWARD_PAGE ? moreModel(g, p, id, now, ctx) : id === WIDGET_PAGE ? widgetModel(g, p, now) : readPage(id) ? readPage(id).model(g, p, now, ctx) : id === ACT_PAGE ? actModel(g, p, id, ctx) : id === 'bedienung' || id === 'gesten' ? { v: 1 } : tasksModel(g, p, now, ctx.memo);
+        : EVENT_PAGE_IDS.includes(id) ? eventModel(g, p, id, now) : MORE_PAGE_IDS.includes(id) || id === FAZIT_PAGE || id === AWARD_PAGE ? moreModel(g, p, id, now, ctx) : readPage(id) ? readPage(id).model(g, p, now, ctx) : id === ACT_PAGE ? actModel(g, p, id, ctx) : id === 'bedienung' || id === 'gesten' ? { v: 1 } : tasksModel(g, p, now, ctx.memo);
   // Morgen-Briefing (auch als Nachtbild): Tagestipp des Prognose-Tippspiels; Tastenhinweise nur für fähige Geräte (actions.js)
   if (id === 'briefing') data.tip = actModel(g, p, id, ctx);
-  return { id, head: HEAD[id] ?? MORE_HEAD[id] ?? readPage(id)?.head ?? EVENT_HEAD[id] ?? (id === WIDGET_PAGE ? WIDGET_HEAD : id === ACT_PAGE ? ACT_HEAD : undefined), data, foot: { index: ctx.index ?? 1, count: ctx.count ?? PAGES.length, battery: Number.isFinite(ctx.battery) ? Math.round(ctx.battery / 5) * 5 : null, wifi: ctx.wifi ?? null, update: ctx.update ?? null, ...(ctx.sleep && !bottomLeft(ctx.keys) ? { sleep: true } : {}), ...(ctx.keys ? { keys: ctx.keys } : {}) } };
+  return { id, head: HEAD[id] ?? MORE_HEAD[id] ?? readPage(id)?.head ?? EVENT_HEAD[id] ?? (id === ACT_PAGE ? ACT_HEAD : undefined), data, foot: { index: ctx.index ?? 1, count: ctx.count ?? PAGES.length, battery: Number.isFinite(ctx.battery) ? Math.round(ctx.battery / 5) * 5 : null, wifi: ctx.wifi ?? null, update: ctx.update ?? null, ...(ctx.sleep && !bottomLeft(ctx.keys) ? { sleep: true } : {}), ...(ctx.keys ? { keys: ctx.keys } : {}) } };
 }
 
 // ---------------------------------------------------------------- SVG-Bausteine
@@ -818,8 +833,8 @@ function svgFirma(d) {
     const tw = (CW - 20) / 3;
     const tiles = [
       f.price !== null ? { k: 'Aktie', v: `${num(f.price, 2)} €`, s: pct(f.priceCh, 1), d: f.priceCh } : { k: 'Bewertung', v: f.valuation !== null ? mio(f.valuation) : '–', s: 'vor Börsengang', d: 0 },
-      { k: 'Umsatz Q', v: f.revenue !== null ? mio(f.revenue) : '–', s: f.revCh !== null ? `${sgn(f.revCh, 0)} %` : 'noch kein Bericht', d: f.revCh ?? 0 },
-      { k: 'Glaubwürdigk.', v: f.trust !== null ? `${f.trust}/100` : '–', s: f.misses ? `${f.misses}× verfehlt` : 'stabil', d: 0 },
+      { k: 'Umsatz Q', v: f.revenue !== null ? mio(f.revenue) : '–', s: f.revCh !== null ? `${sgn(f.revCh, 0)} %` : 'ohne Bericht', d: f.revCh ?? 0 },
+      { k: 'Vertrauen', v: f.trust !== null ? `${f.trust}/100` : '–', s: f.misses ? `${f.misses}× verfehlt` : 'stabil', d: 0 },
     ];
     tiles.forEach((t, i) => {
       const x = PX + i * (tw + 10);
@@ -881,7 +896,7 @@ function svgAufgaben(d, B = 744) {
     rl.push(ch ? delta(RX, 104, ch, `${Math.abs(ch)} seit gestern`, 19, { a: 'end' }).svg : T(RX, 104, 'wie gestern', { size: 19, w: 700, a: 'end' }));
     rl.push(T(RX, 132, d.promote ? (d.pos <= d.promote ? `in der Aufstiegszone (bis ${d.promote})` : `Aufstieg bis Platz ${d.promote}`) : `${d.n} in der Gruppe`, { size: 19, c: D, a: 'end' }));
   } else rl.push(T(RX, 104, `Wertung ab ${d.minTrades} Trades`, { size: 19, c: D, a: 'end' }));
-  rl.push(T(RX, 160, `Stufe ${d.level}`, { size: 19, c: D, a: 'end' }));
+  // die Stufe steht in der Kopfzeile
   o.push(rl.join(''));
   let y = 222;
   o.push(T(PX, y, 'Tagesaufgaben', { size: 17, w: 600, c: D }));
@@ -1169,7 +1184,6 @@ function pageSvgIn(m, stand) {
   if (m.id === NOTE_PAGE) return page(m.data.fresh ? `${m.data.fresh} neu` : 'nichts Neues', (b) => svgNotes(m.data, b));
   if (LIVE_PAGE_IDS.includes(m.id)) return page(LIVE_RIGHT[m.id](m.data), (b) => LIVE_BODY[m.id](m.data, b));
   if (BIZ_PAGE_IDS.includes(m.id)) return page(BIZ_RIGHT[m.id](m.data), (b) => BIZ_BODY[m.id](m.data, b));
-  if (m.id === WIDGET_PAGE) return page(widgetRight(m.data), (b) => widgetBody(m.data, b));
   const rp = readPage(m.id);
   if (rp) return page(rp.right(m.data), (b) => rp.body(m.data, Math.min(b, 724)));
   if (EVENT_BODY[m.id]) return page(EVENT_RIGHT[m.id](m.data), (b) => EVENT_BODY[m.id](m.data, b));
@@ -1260,7 +1274,9 @@ function svgNotes(d) {
   for (const x of d.items) {
     const lines = wrap(x.title, 21, CW, 2, { weight: 700 });
     const text = x.text ? fit(x.text, 17, CW) : '';
-    const rowH = 30 + lines.length * lh(21, 26) + (text ? 24 : 0) + 10;
+    // Grundlinien nach der gezeichneten Schriftgröße (große Schrift: Kopfzeile des Eintrags höher, nichts überlappt)
+    const hy = y + 7 + effSize(15), ty = hy + 7 + effSize(21);
+    const rowH = (ty - y) - 22 + lines.length * lh(21, 26) + (text ? lh(17, 24) : 0) + 10;
     if (y + rowH > 738) break;
     o.push(Ln(PX, y, RX, y, x.fresh ? K : D, x.fresh ? 2 : 1));
     let mx = PX;
@@ -1269,9 +1285,9 @@ function svgNotes(d) {
       o.push(b.svg);
       mx += b.w + 8;
     }
-    o.push(T(mx, y + 24, fit(`${x.when} · ${x.tag}`, 15, RX - mx, { weight: 600 }), { size: 15, w: 600, c: x.fresh ? K : D }));
-    lines.forEach((l, i) => o.push(T(PX, y + 52 + i * lh(21, 26), l, { size: 21, w: x.fresh ? 700 : 600, c: x.fresh ? K : D })));
-    if (text) o.push(T(PX, y + 52 + lines.length * lh(21, 26) - 2, text, { size: 17, c: D }));
+    o.push(T(mx, hy, fit(`${x.when} · ${x.tag}`, 15, RX - mx, { weight: 600 }), { size: 15, w: 600, c: x.fresh ? K : D }));
+    lines.forEach((l, i) => o.push(T(PX, ty + i * lh(21, 26), l, { size: 21, w: x.fresh ? 700 : 600, c: x.fresh ? K : D })));
+    if (text) o.push(T(PX, ty + lines.length * lh(21, 26) - 2, text, { size: 17, c: D }));
     y += rowH;
   }
   o.push(Ln(PX, y, RX, y, D, 1));

@@ -6,7 +6,7 @@
 //
 // Dazu „Heute kompakt“ (todayWidget): die nächsten drei Termine der eigenen Werte (Depot und Watchlist) und die
 // jüngsten Ereignisse dieser Werte – für die kompakte Ansicht der App (Home-Bildschirm-Kurzbefehl), den Infomonitor
-// (eink/widgetpage.js) und die Taby-Brücke.
+// (Ereignisse unter den Terminen, eink/morepages.js) und die Taby-Brücke.
 //
 // Grundsätze: nur lesen, keine Spielwirkung, kein Zufall. Billig: je Karte nur Felder der Aktie und kleine Listen (kein
 // Durchlauf durch den ganzen Kalender); die Aktion nimmt höchstens CARDS_MAX Kürzel. Fehlt ein Modul, fällt das Feld weg

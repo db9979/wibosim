@@ -17,6 +17,8 @@ import { K, D, L, PX, RX, CW, num, pct, wd, T, R, Ln, delta, lh } from './pages.
 import { viewPrefs } from './livepages.js';
 import { subsOn } from './subpages.js';
 import { effSize, minFont } from './textstyle.js';
+import { sceneRef, sceneImage, articleScenePlan } from './sceneart.js';
+import { BILDER_PAGE } from './bildpages.js';
 
 /** höchstens so viele Zeitungsseiten (Unterseiten, wie subpages.js SUB_MAX) */
 const PAPER_PAGES = 5;
@@ -163,7 +165,17 @@ function paperLayout(g) {
   };
 }
 
-function zeitungModel(g, p) {
+/** Titelbild des Aufmachers auf der Titelseite (Gerätepixel; Ausschnitt aus der 16:9-Szene) */
+export const LEAD_ART = Object.freeze({ w: 476, h: 196 });   // Breite = CW (pages.js; hier fest wegen des Kreisimports)
+/** Plan des Titelbilds: wie im Spiel (press.js: Startwert „Ausgabe|lead“, Firmen bzw. Börse, Stimmung aus dem Index) */
+export function leadPlan(g, x) {
+  const lead = x?.lead;
+  if (!lead?.title) return null;
+  const mood = Math.max(-1, Math.min(1, (Number(x.index?.change) || 0) / 1.5));
+  return articleScenePlan(g, lead, { seed: `${x.id}|lead`, category: lead.symbol ? 'firmen' : 'boerse', mood });
+}
+
+function zeitungModel(g, p, ctx = {}) {
   if (g.cfg?.pressPaper === false) return { off: true, subs: [] };
   const lay = paperLayout(g);
   const { daily, fw } = lay;
@@ -171,7 +183,11 @@ function zeitungModel(g, p) {
   const main = daily ?? fw;
   const lead = main.lead ?? {};
   const subsOk = subsOn(p).zeitung === true;
+  // Titelbild (sceneart.js): nur wenn fertig gezeichnet – sonst die Textfassung und das Bild wird bestellt. Nicht bei der
+  // Leer-Prüfung (livepages.js ruft das Modell ohne Seitennummer)
+  const art = !ctx.warm && !Number.isFinite(ctx.index) ? null : sceneRef(leadPlan(g, main), LEAD_ART.w, LEAD_ART.h, ctx.gray ? 'gray' : 'bw', { prio: !ctx.warm });
   return {
+    ...(art ? { art } : {}),
     name: plain(main.name) || 'Die Schlussglocke',
     edition: editionOf(main), nr: main.nr ?? null, date: dateLong(g, main.ts, main.day),
     index: !isFw(main) && Number.isFinite(main.index?.value) ? { label: main.indexLabel ?? 'WIBO-10', value: r2(main.index.value), change: r2(main.index.change) } : null,
@@ -212,9 +228,15 @@ function svgZeitung(d, B) {
   const tl = wrap(d.lead.title, 28, CW, 3, { weight: 700, family: 'Inter Display' });
   tl.forEach((l, i) => o.push(T(PX, y + 28 + i * 34, l, { size: 28, w: 700, fam: 'Inter Display' })));
   y += 28 + tl.length * 34 - 4;
-  const ll = wrap(d.lead.text, 19, CW, 4);
+  // Titelbild statt Anlauftext (der Artikel steht ganz auf Seite 2); ohne Unterseiten zusätzlich zwei Zeilen Anlauf
+  const pic = d.art ? sceneImage(d.art, PX, y + 10) : '';
+  if (pic) {
+    o.push(pic, R(PX - 0.5, y + 9.5, d.art.w + 1, d.art.h + 1, { stroke: K, sw: 1 }));
+    y += 10 + d.art.h;
+  }
+  const ll = !pic ? wrap(d.lead.text, 19, CW, 4) : d.subsOn && d.subs.length ? [] : wrap(d.lead.text, 19, CW, 2);
   ll.forEach((l, i) => o.push(T(PX, y + 22 + i * lh(19, 26), l, { size: 19, c: D })));
-  y += 22 + ll.length * 26;
+  y += ll.length ? 22 + ll.length * 26 : 4;
   // Inhaltsverzeichnis
   y += 8;
   o.push(Ln(PX, y, RX, y, K, 2));
@@ -369,7 +391,7 @@ function svgSteckbrief(d, B) {
   }
   const c = d.card;
   o.push(T(PX, 78, 'FIRMEN-STECKBRIEF', { size: 14, w: 700, c: D, ls: 1.2 }));
-  o.push(T(RX, 78, d.of > 1 ? `${d.pos} von ${d.of} · ${d.mark}` : d.mark, { size: 14, w: 600, c: D, a: 'end' }));
+  o.push(T(RX, 78, d.mark ?? '', { size: 14, w: 600, c: D, a: 'end' }));
   // Kopf: Kürzel, Name, Kurs
   const priceTxt = Number.isFinite(c.last) ? `${num(c.last, 2)} €` : '';
   const pw = priceTxt ? textWidth(priceTxt, 32, { weight: 700, family: 'Inter Display' }) : 0;
@@ -428,20 +450,27 @@ function svgSteckbrief(d, B) {
   return o.join('');
 }
 
+/** Kopfzeile rechts des Steckbriefs: Stelle in der Reihe (Depot und Merkliste) bzw. „gewählt“ */
+const cardRight = (d) => (!d?.card ? 'Steckbrief' : d.of > 1 ? `Wert ${d.pos} von ${d.of}` : d.mark || d.card.sym);
+
 // ================================================================ Schnittstelle für pages.js und subpages.js
 export const LESE_PAGES = {
   zeitung: {
     title: 'Zeitung lesen', head: 'Zeitung',
-    model: (g, p) => zeitungModel(g, p),
-    right: (d) => (d.off || d.empty ? 'Die Schlussglocke' : `${d.edition}${d.nr ? ` Nr. ${d.nr}` : ''}`),
+    model: (g, p, now, ctx) => zeitungModel(g, p, ctx),
+    // Ausgabe und Nummer stehen im Zeitungskopf; Kopfzeile wie auf den Zeitungsseiten („Seite 2 von 5“)
+    right: (d) => (d.off || d.empty ? 'keine Ausgabe' : 'Titelseite'),
     body: svgZeitung,
   },
   steckbrief: {
     title: 'Firmen-Steckbrief', head: 'Steckbrief',
     model: (g, p, now) => steckbriefModel(g, p, now),
-    right: (d) => (d.card ? d.card.sym : 'Steckbrief'),
+    // das Kürzel steht groß im Inhalt; in der Kopfzeile die Stelle in der Reihe
+    right: (d) => cardRight(d),
     body: svgSteckbrief,
   },
+  // Bilder des Tages (bildpages.js): Szenen der Zeitung und der stärksten Meldungen, Diashow am Netzteil
+  [BILDER_PAGE.id]: BILDER_PAGE.page,
 };
 
 /** Unterseite (subpages.js, Art „own“): Daten der Seite k einer Leseseite oder null */
@@ -453,7 +482,7 @@ export function leseSub(g, p, id, k, now) {
 /** Kopfzeile rechts und Inhalt einer Unterseite */
 export function leseSubRight(m) {
   if (m.data.own === 'zeitung') return `Seite ${m.data.page} von ${m.sub.n + 1}`;
-  return m.data.card?.sym ?? '';
+  return cardRight(m.data);
 }
 export function leseSubBody(d, B = 724) {
   return d.own === 'zeitung' ? svgZeitungSeite(d) : svgSteckbrief(d, B);

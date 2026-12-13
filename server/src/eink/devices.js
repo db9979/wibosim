@@ -444,9 +444,10 @@ export function urgentSecs(secs, st, urgent) {
 export const PAGE_PACE = Object.freeze({
   markt: 'live', merkliste: 'live', kurse: 'live', gross: 'live', battle: 'live', abendhandel: 'live',
   meldungen: 'mittel', benachrichtigungen: 'mittel', firma: 'mittel', aufgaben: 'mittel', boersennews: 'mittel', chef: 'mittel', briefing: 'ruhig', abend: 'ruhig', bedienung: 'ruhig', gesten: 'ruhig',
-  termine: 'ruhig', rangliste: 'mittel', depotdetail: 'live', woche: 'ruhig', heute: 'mittel', abstimmung: 'mittel', [AWARD_PAGE]: 'mittel',
+  termine: 'mittel', rangliste: 'mittel', depotdetail: 'live', woche: 'ruhig', abstimmung: 'mittel', [AWARD_PAGE]: 'mittel',
   zeitung: 'ruhig', steckbrief: 'mittel', politik: 'ruhig', konjunktur: 'mittel',
   berichtssaison: 'mittel', orders: 'live', kampagne: 'mittel',
+  karte: 'ruhig', saison: 'mittel', freunde: 'mittel', begriff: 'ruhig', bilder: 'mittel',
 });
 export const PACE_MIN_SECS = Object.freeze({ live: 0, mittel: 900, ruhig: 1800 });
 export const CHARGE_SECS = Object.freeze({ live: 90, mittel: 300, ruhig: 900 });
@@ -480,6 +481,16 @@ export function parseHave(h) {
  * zu – sie kommen auch zu bestehenden Auswahlen nicht von selbst dazu (prefs ergänzt nur Seiten aus DEFAULT_PAGES).
  */
 export const DEFAULT_PAGES = PAGE_IDS.filter((id) => !OPTIONAL_PAGES.includes(id));
+/**
+ * Entfernte bzw. zusammengelegte Seiten → Nachfolgeseite. Gespeicherte Auswahlen, Lieblingsseite, Tageszeit-Profile und die
+ * Vorschau bilden alte IDs darauf ab, damit kein Gerät eine unbekannte oder leere Seite bekommt (die Nachfolgerin rückt an
+ * die Stelle der alten Seite; war sie schon gewählt, bleibt sie an ihrem Platz).
+ *   heute → termine: „Heute: Termine & Watchlist“ zeigte dieselben Termine; die Ereignisse zu eigenen Werten stehen
+ *                            jetzt unter den Terminen.
+ */
+export const PAGE_MOVED = Object.freeze({ heute: 'termine' });
+/** gespeicherte Seiten-ID → gültige ID (oder unverändert, wenn unbekannt) */
+export const movedPage = (id) => (typeof id === 'string' && Object.hasOwn(PAGE_MOVED, id) ? PAGE_MOVED[id] : id);
 
 // ---------------------------------------------------------------- Nur bei echter Änderung neu zeichnen
 /** Texte, die sich laufend ändern, aber kein neues Bild rechtfertigen (Uhrzeit, Countdown) */
@@ -577,7 +588,7 @@ export function profOf(e) {
   const x = e?.prof && typeof e.prof === 'object' ? e.prof : {};
   const o = { ...PROF_DEFAULT };
   if (typeof x.on === 'boolean') o.on = x.on;
-  for (const k of Object.keys(PROF_WINDOWS)) if (typeof x[k] === 'string' && (PAGE_IDS.includes(x[k]) || (k === 'weekend' && x[k] === 'auto'))) o[k] = x[k];
+  for (const k of Object.keys(PROF_WINDOWS)) { const v = movedPage(x[k]); if (typeof v === 'string' && (PAGE_IDS.includes(v) || (k === 'weekend' && v === 'auto'))) o[k] = v; }
   if (Number.isInteger(x.from) && x.from >= 0 && x.from <= 12) o.from = x.from;
   if (Number.isInteger(x.to) && x.to >= 14 && x.to <= 24) o.to = x.to;
   return o;
@@ -1498,7 +1509,7 @@ export class Devices {
 
   prefs(p) {
     const e = p.eink ?? {};
-    let pages = Array.isArray(e.pages) ? e.pages.filter((x) => PAGE_IDS.includes(x)) : DEFAULT_PAGES;
+    let pages = Array.isArray(e.pages) ? e.pages.map(movedPage).filter((x) => PAGE_IDS.includes(x)) : DEFAULT_PAGES;
     // Seiten, die nach dem Speichern der Auswahl neu dazukamen (e.known = damals bekannte Seiten), eingeschaltet hinten an
     if (Array.isArray(e.pages)) { const known = Array.isArray(e.known) ? e.known : FIRST_PAGES; pages = [...pages, ...DEFAULT_PAGES.filter((x) => !known.includes(x))]; }
     // Bedienung kam auf zwei Seiten: wer „bedienung“ vor der Teilung gewählt hatte, bekommt „gesten“ direkt dahinter
@@ -1508,7 +1519,7 @@ export class Devices {
       pages: pages.length ? [...new Set(pages)] : ['markt'], mode: Object.hasOwn(REFRESH_MODES, e.mode) ? e.mode : 'boerse', home: Object.hasOwn(HOME_MODES, e.home) ? e.home : 'm10',
       night, nightKey: nightKey(night),
       // ab 1.4.0: Unterseiten je Seite, Lieblingsseite (Schnellwahl), Tageszeit-Profile, Ereignis-Sprung
-      subs: subsOn(p), fav: typeof e.fav === 'string' && PAGE_IDS.includes(e.fav) ? e.fav : 'auto', prof: profOf(e), ev: e.ev !== false,
+      subs: subsOn(p), fav: PAGE_IDS.includes(movedPage(e.fav)) ? movedPage(e.fav) : 'auto', prof: profOf(e), ev: e.ev !== false,
       // eilige Meldungen einmal als eigene Seite (Seite „Benachrichtigungen“ statt der nächsten Seite, auch wenn ausgeschaltet)
       noteAuto: e.noteAuto !== false,
     };
@@ -1533,6 +1544,7 @@ export class Devices {
       p.eink = { ...(p.eink ?? {}), subs: next };
     }
     if (fav !== undefined) {
+      fav = movedPage(fav);
       if (fav !== 'auto' && !PAGE_IDS.includes(fav)) throw new Error('Unbekannte Lieblingsseite');
       p.eink = { ...(p.eink ?? {}), fav };
     }
@@ -1542,6 +1554,7 @@ export class Devices {
       if (prof.on !== undefined) { if (typeof prof.on !== 'boolean') throw new Error('Tageszeit-Profile: an oder aus'); next.on = prof.on; }
       for (const k of Object.keys(PROF_WINDOWS)) {
         if (prof[k] === undefined) continue;
+        prof[k] = movedPage(prof[k]);
         if (!PAGE_IDS.includes(prof[k]) && !(k === 'weekend' && prof[k] === 'auto')) throw new Error('Tageszeit-Profile: unbekannte Seite');
         next[k] = prof[k];
       }
@@ -1557,7 +1570,7 @@ export class Devices {
       if (typeof noteAuto !== 'boolean') throw new Error('Eilige Meldungen als eigene Seite: an oder aus');
       p.eink = { ...(p.eink ?? {}), noteAuto };
     }
-    const list = Array.isArray(pages) ? [...new Set(pages.map(String))].filter((x) => PAGE_IDS.includes(x)) : cur.pages;
+    const list = Array.isArray(pages) ? [...new Set(pages.map((x) => movedPage(String(x))))].filter((x) => PAGE_IDS.includes(x)) : cur.pages;
     if (!list.length) throw new Error('Mindestens eine Seite muss eingeschaltet bleiben');
     // Grenze gilt fürs Einschalten: ältere, längere Auswahlen lassen sich weiter ordnen und verkleinern
     if (list.length > MAX_ON_PAGES && list.length > cur.pages.length) throw new Error(`Höchstens ${MAX_ON_PAGES} Seiten gleichzeitig – erst eine andere Seite ausschalten`);
@@ -1583,14 +1596,14 @@ export class Devices {
   }
 
   /** Bild einer Seite (zwischengespeichert); liefert {hash, stand, levels, gray2} */
-  #image(p, id, { index, count, battery, wifi = null, update = null, rest = null, pre = false, stamp = null, sleep = false, sub = 0, overview = null, act = false, gray = false, keys = null }) {
+  #image(p, id, { index, count, battery, wifi = null, update = null, rest = null, pre = false, stamp = null, sleep = false, sub = 0, overview = null, act = false, gray = false, keys = null, slide = false }) {
     // ab 1.5.0: Tastenhinweise (act), Hellgrau statt Raster (gray), Bestätigung einer Aktion im Band (ack)
     const ack = this.#ackFor(p.id, id);
-    const key = `${p.id}|${id}${sub ? `.${sub}` : ''}|${index}/${count}|${stamp ?? ''}|${Number.isFinite(battery) ? Math.round(battery / 5) : '-'}|${wifi ?? ''}|${update ?? ''}|${rest ?? ''}|${sleep ? 's' : ''}${act ? 'a' : ''}${gray ? 'g' : ''}|${ack?.text ?? ''}${keys ? `|k${JSON.stringify(keys)}` : ''}${['merkliste', 'briefing', NIGHT_PAGE].includes(id) ? `|${(p.watch ?? []).join(',')}` : ''}`;
+    const key = `${p.id}|${id}${sub ? `.${sub}` : ''}|${index}/${count}|${stamp ?? ''}|${Number.isFinite(battery) ? Math.round(battery / 5) : '-'}|${wifi ?? ''}|${update ?? ''}|${rest ?? ''}|${sleep ? 's' : ''}${act ? 'a' : ''}${gray ? 'g' : ''}|${ack?.text ?? ''}${keys ? `|k${JSON.stringify(keys)}` : ''}${['merkliste', 'briefing', NIGHT_PAGE].includes(id) ? `|${(p.watch ?? []).join(',')}` : ''}${slide && id === 'bilder' ? '|d' : ''}`;
     const t = this.now();
     let c = this.cache.get(key);
     if (c && t - c.at < CACHE_MS) return c;
-    const ctx = { index, count, battery, wifi, update, rest, sleep, now: t, memo: this.#memo(p), act, gray, ack, keys };
+    const ctx = { index, count, battery, wifi, update, rest, sleep, now: t, memo: this.#memo(p), act, gray, ack, keys, slide };
     // ab 1.4.0: Unterseite k einer Seite (eink/subpages.js) aus dem Modell ihrer Übersicht
     const m = sub ? subModel(this.g, p, overview, sub, ctx) : withNotes(this.g, p, id, ctx);
     if (!m) throw new Error('Unterseite gibt es nicht');
@@ -1723,7 +1736,9 @@ export class Devices {
       sleep: !!d.fw && cmpVersion(d.fw, '1.3.2') >= 0,
       // ab 1.5.0: Tastenhinweise nur für Geräte mit Aktionen (Firmware ab 1.5.0 oder X-Cap: act); Flächen in Hellgrau nur für
       // Geräte, die Graustufen zeigen (Format planes/gray2), sonst Raster (eink/shade.js)
-      act: actCapable(d, cap) && !nightImg, gray: fmt === 'planes' || fmt === 'gray2' };
+      act: actCapable(d, cap) && !nightImg, gray: fmt === 'planes' || fmt === 'gray2',
+      // Diashow am Netzteil (Einstellung an und Gerät lädt): „Bilder des Tages“ wechselt das Bild (bildpages.js)
+      slide: !!optOf(d).slide && this.charging(d) };
     // ab 1.6.0: Tastenschilder am Rand neben den Knöpfen (keylabels.js) – auf Seiten mit Aktionen und, nach einem Druck aufs
     // Gerät, die normale Belegung („auch nach dem Aufwecken“; das nächste planmäßige Bild kommt wieder ohne)
     const keys = this.#keyLabels(d, p, id, { rot, wake, prefetch, off: nightImg || alt, act: look.act, now });
@@ -2036,6 +2051,7 @@ export class Devices {
 
   /** PNG-Vorschau einer Seite für den Spieler (ohne Gerät) */
   preview(p, id) {
+    id = movedPage(id);
     const pr = this.prefs(p);
     if (id === NIGHT_PAGE) {   // Nachtbild (so steht es in der Nachtruhe auf dem Gerät)
       const night = pr.night ?? NIGHT_PRESETS[NIGHT_DEFAULT];

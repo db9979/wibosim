@@ -12,6 +12,7 @@ import { dayLbl } from './days.js';
 import { rateHtml } from './textrate.js';
 import { aidOn, normPrefs } from './notifycore.js';
 import { openSettings } from './account.js';
+import { illHtml, articlePlan } from './art/ill.js';   // Szenenbild über der Mitteilung (Archiv im Firmenporträt)
 
 const KI_TITLE = 'Von einem Sprachmodell formuliert – alle Fakten und Zahlen stammen aus dem Spiel';
 const kiMark = (by) => (by === 'ki' ? ` <abbr class="pr-ki" title="${KI_TITLE}">KI</abbr>` : '');
@@ -46,11 +47,21 @@ export function aidHtml(r) {
   </aside>`;
 }
 
-/** Volltext einer Mitteilung als Artikel; h = Überschriftenebene */
-export function npcPressDocHtml(r, { h = 'h4' } = {}) {
+// Stimmung des Bildes nach der Art der Mitteilung (wie die Polarität in src/firmpress.js, grob)
+const KIND_MOOD = { kasse: -0.6, umbau_fail: -0.5, product_fail: -0.5, recall: -0.6, takeover_fail: -0.5, warning: -0.7, default: -0.8,
+  umbau_ok: 0.4, product_announce: 0.4, product_ok: 0.6, takeover_done: 0.5, spinoff: 0.3 };
+/** Bildplan zu einer Mitteilung: Bildbezug aus Art, Titel und Text, sonst Firmensitz der Branche */
+export function npcPressPlan(r, { w = 320, h = 180 } = {}) {
+  const mood = r.kind === 'rating' ? (/herab|gesenkt|abgestuft/i.test(r.title ?? '') ? -0.5 : 0.3) : KIND_MOOD[r.kind] ?? 0;
+  return articlePlan({ kicker: r.kindLabel ?? '', title: r.title, text: (r.paras ?? []).slice(0, 2).join(' '), symbol: r.symbol }, { seed: `fp|${r.id}`, category: 'firmen', mood, w, h });
+}
+
+/** Volltext einer Mitteilung als Artikel; h = Überschriftenebene; pic = Szenenbild oben (nicht unter einer Meldung, die schon eines hat) */
+export function npcPressDocHtml(r, { h = 'h4', pic = false } = {}) {
   if (!r) return '';
   const adhoc = r.level === 'adhoc';
-  return `<article class="fp-doc${adhoc ? ' fp-adhoc' : ''}" data-k="fp-${esc(r.id)}">
+  return `<article class="fp-doc${adhoc ? ' fp-adhoc' : ''}${pic ? ' fp-has-fig' : ''}" data-k="fp-${esc(r.id)}">
+    ${pic ? `<figure class="fp-fig">${illHtml(npcPressPlan(r))}</figure>` : ''}
     <p class="fp-kicker"><span class="fp-lvl">${esc(r.levelLabel ?? (adhoc ? 'Ad-hoc-Mitteilung' : 'Pressemitteilung'))}</span> · ${esc(r.kindLabel ?? '')}</p>
     <${h} class="fp-title">${escNb(r.title)}${kiMark(r.by)}</${h}>
     <p class="fp-line">${esc(r.dateline ?? '')}${Number.isFinite(r.day) ? ` <small class="muted">(${esc(dayLbl(r.day))})</small>` : ''}</p>
@@ -78,7 +89,7 @@ export function npcPressListHtml(list) {
   for (const r of list) cache.set(r.id, r);
   return `<ul class="fp-list">${list.map((r, i) => `<li><details class="fp-det"${i === 0 ? ' open' : ''}>
     <summary><span class="fp-lvl${r.level === 'adhoc' ? ' fp-adhoc' : ''}">${esc(r.levelLabel)}</span> <time>${esc(dayLbl(r.day))}</time> <span class="fp-st">${escNb(r.title)}</span>${kiMark(r.by)}</summary>
-    ${npcPressDocHtml(r, { h: 'h3' })}</details></li>`).join('')}</ul>
+    ${npcPressDocHtml(r, { h: 'h3', pic: true })}</details></li>`).join('')}</ul>
     <p class="muted small fp-foot">Mitteilungen der Firmen selbst: Fakten und Zahlen stammen aus dem Spiel, der Ton aus der Lage der Firma und dem Stil des Vorstands. Die Analystenreaktionen sind Einschätzungen erfundener Analysehäuser aus denselben Fakten und bewegen keine Kurse. Mit „KI“ markierte Texte hat ein Sprachmodell daraus formuliert. Keine Anlageberatung.</p>`;
 }
 

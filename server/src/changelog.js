@@ -2,6 +2,51 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.165.0', date: '2026-12-13', title: 'Lebendige Innenräume mit echten Menschen', items: [
+    { type: 'neu', text: 'Nachrichtenbilder aus Handelssaal, Pressekonferenz, Plenarsaal, Labor, Reinraum, Quantenlabor und Tresor neu gezeichnet: Menschen mit vollständigem Körper (Kopf, Hals, Schultern, Arme, Hände, Hüfte, Beine) und natürlichen Haltungen statt zufälliger Posen.' },
+    { type: 'besser', text: 'Haltungen passen zur Lage: bei schlechten Nachrichten Hände am Kopf und viele Handys hoch, bei guten Jubel oder ein hochgehaltener Kolben; Nachbarn machen nicht alle dasselbe.' },
+    { type: 'besser', text: 'Wer sitzt, sitzt auf einem Stuhl; Kopf und Körper schauen immer in dieselbe Richtung; Gesichter mit Augen, Mund und Frisur.' },
+    { type: 'besser', text: 'Pressekonferenz mit echten Fernsehkameras auf Stativ und Fotografen, die Kamera und Blitz vor dem Gesicht halten.' },
+    { type: 'fix', text: 'Laborregale verdecken keine Köpfe mehr, der Reinraum hat keine Fenster und keine Flaschenregale mehr.' },
+  ] },
+  { version: '0.164.1', date: '2026-12-13', title: 'Infomonitor-Einstellungen ohne „Zu viele Anfragen“', items: [
+    { type: 'fix', text: 'Infomonitor: Beim Ein- und Ausschalten mehrerer Seiten kam nach wenigen Klicks „Zu viele Anfragen, bitte warten“. Jeder Haken lud alle Vorschaubilder neu; jetzt werden nur fehlende Vorschauen geholt, gebündelt nach einer kurzen Pause, und die Vorschauen haben eine eigene, großzügigere Grenze.' },
+  ] },
+  { version: '0.164.0', date: '2026-12-13', title: 'Infomonitor aufgeräumt', items: [
+    { type: 'besser', text: 'Infomonitor aufgeräumt: Jeder Wert steht nur noch einmal auf einer Seite (Großanzeige, Aufgaben, Zeitung, Steckbrief, Konjunktur, Karte, Saisonkurve, Rangliste, Chefbüro).' },
+    { type: 'besser', text: 'Die Seite „Heute: Termine & Watchlist“ ist in „Termine“ aufgegangen. Dort stehen jetzt auch Produkttermine, Investorentage und „Neu bei deinen Werten“. Wer „Heute“ eingeschaltet hatte, sieht automatisch die Termine.' },
+    { type: 'besser', text: 'Neue Standardreihenfolge: Markt & Depot, Merkliste, Meldungen & Termine, Aufgaben & Ligen, Meine Firma & Clan. In den Einstellungen sind die zuschaltbaren Seiten nach Themen geordnet.' },
+    { type: 'fix', text: 'Abgeschnittene Texte (Chefbüro, Firma, Depot im Detail, Rangliste, Wochenrückblick, Konjunktur) und Überlappungen bei sehr großer Schrift (Benachrichtigungen, Kurse, Chefbüro) behoben.' },
+  ] },
+  { version: '0.163.1', date: '2026-12-13', title: 'Wahltermin und Markterwartung', items: [
+    { type: 'fix', text: 'Die Parlamentswahl findet um 18:00 Uhr statt statt zu krummen Uhrzeiten wie 04:40; ein schon angesetzter Termin der laufenden Saison wird auf 18:00 Uhr desselben Tages gelegt.' },
+    { type: 'fix', text: 'Termine und Briefing zeigen bei Gesetzen mit sehr geringer Chance „unter 1 %“ statt „0 %“ für das Inkrafttreten (entsprechend „über 99 %“ statt „100 %“).' },
+  ] },
+  { version: '0.163.0', date: '2026-12-13', title: 'Mehr Bilder zu Meldungen', items: [
+    { type: 'neu', text: 'Mitteilungen der Computerfirmen im Firmenporträt zeigen ein Szenenbild passend zu Anlass und Stimmung.' },
+    { type: 'neu', text: 'Firmenporträt: Die wichtigsten Meldungen haben ein Vorschaubild; antippen öffnet die Meldung groß.' },
+    { type: 'neu', text: 'Pressemitteilungen der Spielerfirmen erscheinen mit kleinem Bild (Marke und Unternehmensansicht).' },
+    { type: 'neu', text: 'Posteingang: Meldungen mit Nachrichtencharakter (Zeitung, Interview, Politik, Firmenereignisse) zeigen oben ein Bild; private Nachrichten und Systemmeldungen bleiben ohne.' },
+    { type: 'neu', text: 'Politik: Die laufende Abstimmung zeigt ein Bild zum Thema des Gesetzes.' },
+    { type: 'besser', text: 'Mit „Bewegung reduzieren“ schimmern Bild-Platzhalter nicht mehr und Vorschaubilder zoomen nicht beim Darüberfahren.' },
+  ] },
+  { version: '0.162.0', date: '2026-12-13', title: 'Infomonitor: Illustrationen auf dem E-Ink-Bild', items: [
+    { type: 'neu', text: '„Zeitung lesen“ zeigt das Titelbild des Aufmachers.' },
+    { type: 'neu', text: 'Börsennachrichten bekommen auf ihrer Unterseite das passende Szenenbild, wenn Platz ist.' },
+    { type: 'neu', text: 'Neue Seite „Bilder des Tages“: die Illustrationen des Tages groß, mit Diashow am Netzteil, auch im Querformat.' },
+    { type: 'besser', text: 'Graustufen- und Schwarzweißraster eigens für das E-Ink-Display abgestimmt.' },
+    { type: 'besser', text: 'Bilder werden im Hintergrund gezeichnet; bis sie fertig sind, erscheint die Textfassung.' },
+  ] },
+  { version: '0.161.1', date: '2026-12-13', title: 'Hilfe-Chat: Wetterfrage', items: [
+    { type: 'fix', text: 'Der Hilfe-Chat beantwortet die Frage nach dem Wetter von morgen nicht mehr mit einem Handbuch-Abschnitt zum Infomonitor, sondern sagt ehrlich, dass er dazu nichts weiß.' },
+  ] },
+  { version: '0.161.0', date: '2026-12-13', title: 'Infomonitor: Karte, Saisonkurve, Clan & Freunde, Begriff des Tages', items: [
+    { type: 'neu', text: 'Neue Seite „Karte von Wiborien“: Regionen in Graustufen mit Wetter, Firmensitze aus Depot und Merkliste, die eigene Firma hervorgehoben, dazu eine kurze Legende.' },
+    { type: 'neu', text: 'Neue Seite „Saisonkurve“: dein Depotwert im Saisonverlauf gegen den WIBO-10 und deine Rangnachbarn, die Linien an der Strichart erkennbar; dazu Bestwert, größter Rückgang und Rang.' },
+    { type: 'neu', text: 'Neue Seite „Clan & Freunde“: die neuesten Beiträge der Clan-Pinnwand und deine Direktnachrichten als kurze Auszüge, nur zum Lesen, mit Unterseiten. Gesperrte und stummgeschaltete Absender bleiben ausgeblendet, nichts wird als gelesen markiert.' },
+    { type: 'neu', text: 'Neue Seite „Begriff des Tages“: jeden Tag ein Börsenbegriff mit kurzer Erklärung, wo möglich mit einem Beispiel aus deinem eigenen Depot.' },
+    { type: 'besser', text: 'Alle vier Seiten gibt es auch im Querformat; sie lassen sich in den Einstellungen einschalten. Handbuch-Kapitel „Infomonitor (E-Ink)“ ergänzt.' },
+  ] },
   { version: '0.160.2', date: '2026-12-13', title: 'Begrüßung nach der Uhrzeit', items: [
     { type: 'fix', text: 'Mein Tag: Begrüßung und Kopfbild richten sich nach der Uhrzeit in Wiborg statt nach der Börse – morgens um acht heißt es „Guten Morgen“ mit Morgendämmerung, auch wenn die Börse geschlossen ist. Sonnenauf- und -untergang folgen der Jahreszeit.' },
     { type: 'fix', text: 'Auch das Bild des Firmensitzes zeigt Tag oder Nacht nach der Uhrzeit, nicht nach den Börsenzeiten.' },

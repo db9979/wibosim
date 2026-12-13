@@ -217,13 +217,13 @@ function svgKonjunktur(d, B) {
   o.push(T(PX + 16, y + 74, `${num(d.cb.rate, 2)} %`, { size: 44, w: 700, c: WH, fam: 'Inter Display' }));
   const cx = PX + 220;
   o.push(T(cx, y + 26, fit(d.cb.last ? `Zuletzt ${d.cb.last.text} (${d.cb.last.when})` : 'Noch keine Entscheidung', 15, RX - 14 - cx, { weight: 600 }), { size: 15, w: 600, c: WH }));
-  o.push(T(cx, y + 52, fit(d.cb.next ? `Nächste Sitzung ${d.cb.next}` : 'Nächste Sitzung offen', 15, RX - 14 - cx), { size: 15, c: WH }));
+  o.push(T(cx, y + 52, fit(d.cb.next ? `Nächste ${d.cb.next}` : 'Nächste Sitzung offen', 15, RX - 14 - cx), { size: 15, c: WH }));
   if (d.cb.expect) o.push(T(cx, y + 76, fit(d.cb.expect, 15, RX - 14 - cx), { size: 15, c: L }));
   y += 96 + 12;
   // Kacheln: Inflation, Wachstum, Arbeitslosigkeit
   const tiles = [
     { k: 'Inflation', v: Number.isFinite(d.macro.infl) ? `${num(d.macro.infl, 1)} %` : '–', s: Number.isFinite(d.macro.target) ? `Ziel ${num(d.macro.target, 1)} %` : '' },
-    { k: 'Wachstum', v: Number.isFinite(d.macro.gdp) ? `${sgn(d.macro.gdp, 1)} %` : '–', s: d.macro.lage ? `Lage: ${d.macro.lage}` : '' },
+    { k: 'Wachstum', v: Number.isFinite(d.macro.gdp) ? `${sgn(d.macro.gdp, 1)} %` : '–', s: '' },   // die Lage steht in der Kopfzeile
     { k: 'Arbeitslos', v: Number.isFinite(d.macro.unemp) ? `${num(d.macro.unemp, 1)} %` : '–', s: Number.isFinite(d.macro.pmi) ? `Einkaufsm. ${num(d.macro.pmi, 1)}` : '' },
   ];
   const tw = (CW - 2 * 10) / 3;
@@ -264,7 +264,8 @@ function svgKonjunktur(d, B) {
   o.push(T(PX, y, 'ROHSTOFFE · HEUTE', { size: 13, w: 700, c: D, ls: 0.6 }));
   y += 4;
   if (!d.assets.length) { o.push(T(PX, y + 24, 'Keine Rohstoffe gelistet.', { size: 17, c: D })); return o.join(''); }
-  for (const a of d.assets) {
+  // Erdgas steht schon oben bei der Energie
+  for (const a of d.assets.filter((x) => !(d.gas && x.sym === 'GAS'))) {
     if (y + 34 > B) break;
     // unverändert („±0,00 %“, etwa vor dem ersten Handel des Tages): nur der Preis
     const dl = flat(a.ch) || !Number.isFinite(a.ch) ? { svg: '', w: 0 } : delta(RX, y + 26, a.ch, pct(a.ch), 18, { a: 'end' });

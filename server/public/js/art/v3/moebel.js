@@ -4,25 +4,29 @@
 // Arbeitsbänken (Chip, Labor, Mikroskop, Kapseln, Quantenrechner) und Tresorraum. Leinwände hängen an der Rückwand
 // zwischen den Fenstern (innen.js lässt dort keine Fenster): sie verdecken kein Fenster. Bühnen heben den Boden
 // (c.ground), damit auch die Bodenprüfung weiß, worauf die Rednerin steht.
-import { mix, lighten, darken, n, dq, P, R, C, E, Ln, O, clamp, glow, contact } from './core.js';
-import { solid, shadowBox, rq, rqd, textAt, lit, logoFront, mark } from './bau3.js';
-import { standing, seatedBack, figure, outfit, deskWorker } from './figur.js';
+import { mix, lighten, darken, n, dq, P, R, C, E, Ln, O, glow } from './core.js';
+import { solid, shadowBox, rq, rqd, lit, logoFront, mark } from './bau3.js';
+import { standing, seatedBack, figure, outfit } from './figur.js';
+import { handel, handelPre } from './handel.js';
+import { presse, pressePre, plenar, plenarPre } from './saal.js';
+import { labor, laborPre, reinPre } from './labor.js';
+import { tresor, tresorPre } from './tresor.js';
 import { trend, arrowDisc, portraitAt, product, dirCol, FONT } from '../cue.js';
 import { candles, chartGrid } from '../parts/stage.js';
-import { moodOf, worldy, content, panel, tickerBand, clocks, cup, papers, keyboard, deskLamp, plant, lightPool, leds, beacon } from './raum.js';
+import { panel, papers, plant, lightPool, leds } from './raum.js';
 
 const dirOf = (p) => p.cue?.arrow ?? (p.mood > 0.15 ? 'up' : p.mood < -0.15 ? 'down' : null);
 /** kleiner Zeichenkontext für die 2D-Bildschirminhalte (Kurven, Kerzen, Porträt, Produkt) */
 // Zeichenkontext der alten Bausteine (cue.js, parts/): ihre Kennungen tragen den Platzhalter „§“; hier gleich durch ein
 // eigenes Präfix je Kontext ersetzt (eindeutig auch bei mehreren Kontexten in einem Bild)
-const qctx = (c, p, r) => {
+export const qctx = (c, p, r) => {
   c.qn = (c.qn ?? 0) + 1;
   const pre = `${c.idp}q${c.qn}`;
   return { r, pre, mood: p.mood ?? 0, cue: p.cue ?? null, P: { ...c.pal, lamp: '#ffd27a', shc: '#1a2030' }, defs: { push: (t) => c.defs.push(String(t).replaceAll('§', pre)) }, k: 0, W: c.W, H: c.H };
 };
 
 /** Leinwand bzw. Bildschirm an der Rückwand (x0…x1, y0…y1 bei Tiefe Z) mit Inhalt fill(x, y, w, h) in Bildpunkten */
-function screen(c, x0, x1, y0, y1, Z, fill) {
+export function screen(c, x0, x1, y0, y1, Z, fill) {
   const a = c.p(x0, y1, Z), b = c.p(x1, y0, Z), w = b[0] - a[0], h = b[1] - a[1], fr = Math.max(2, c.sx(0.12, Z));
   let s = R(a[0] - fr, a[1] - fr, w + 2 * fr, h + 2 * fr, '#1a1d24') + R(a[0], a[1], w, h, c.lgu([[0, '#16233a'], [1, '#0b1322']], 0, a[1], 0, b[1]));
   s += fill(a[0], a[1], w, h);
@@ -97,7 +101,7 @@ function table(c, x0, x1, z0, z1, col, o = {}) {
 }
 
 /** Monitor auf dem Tisch (Fuß auf der Tischplatte) mit kleiner Kurve */
-function monitor(c, X, Yt, Z, q, w = 0.55) {
+export function monitor(c, X, Yt, Z, q, w = 0.55) {
   const a = c.p(X - w / 2, Yt + 0.5, Z), b = c.p(X + w / 2, Yt + 0.14, Z), st = c.p(X, Yt, Z);
   const mw = b[0] - a[0], mh = b[1] - a[1];
   let s = R(st[0] - mw * 0.05, b[1], mw * 0.1, st[1] - b[1], '#2a2c30') + R(a[0], a[1], mw, mh, '#1a1d24') + R(a[0] + mw * 0.05, a[1] + mh * 0.07, mw * 0.9, mh * 0.82, '#0f1d33');
@@ -111,7 +115,7 @@ function monitor(c, X, Yt, Z, q, w = 0.55) {
 }
 
 // ------------------------------------------------------------------------------------------- Inhalte der Leinwand
-function fillChart(c, p, q, kind) {
+export function fillChart(c, p, q, kind) {
   const dir = dirOf(p), col = dirCol(q, dir);
   return (x, y, w, h) => {
     let s = '';
@@ -332,7 +336,7 @@ function tripod(c, X, Z) {
 }
 
 /** Schrankfront: Türen mit Griffen und eine Schubladenreihe */
-function cabinetFront(F, w) {
+export function cabinetFront(F, w) {
   let d = '', g = '';
   for (let x = 0; x < w - 0.3; x += 0.6) { d += F.q(x + 0.03, 0.08, Math.min(w, x + 0.6) - 0.03, 0.62) + F.q(x + 0.03, 0.66, Math.min(w, x + 0.6) - 0.03, 0.84); g += F.q(x + 0.25, 0.74, x + 0.35, 0.76) + F.q(x + 0.5, 0.3, x + 0.52, 0.5); }
   return P(d, '#dde2e6') + P(g, '#7a848e');
@@ -432,333 +436,33 @@ function council(kind, o = {}) {
 }
 
 /** Bildschirm auf dem Tisch (Fuß auf der Platte Yt) mit Inhalt nach Art (Kurve, Tabelle, Wärmekarte, Kerzen) */
-function monitorK(c, p, X, Yt, Z, q, kind, w = 0.55) {
-  const a = c.p(X - w / 2, Yt + 0.5, Z), b = c.p(X + w / 2, Yt + 0.15, Z), st = c.p(X, Yt, Z);
-  const mw = b[0] - a[0], mh = b[1] - a[1];
-  let s = R(st[0] - mw * 0.05, b[1], mw * 0.1, st[1] - b[1], '#2a2c30') + E(st[0], st[1], mw * 0.18, Math.max(0.5, mw * 0.03), '#2a2c30');
-  const x0 = X - w / 2 + 0.02, x1 = X + w / 2 - 0.02;
-  if (mw > 22) s += panel(c, x0, x1, Yt + 0.17, Yt + 0.48, Z, content(c, p, q, kind, false), { frame: 0.02, live: q.r() < 0.5 });
-  else {
-    const col = kind === 'heat' ? '#c8382f' : kind === 'table' ? '#3f6aa8' : q.r() < 0.5 ? '#3fd18a' : '#ff5a52';
-    s += R(a[0], a[1], mw, mh, '#15181e') + R(a[0] + mw * 0.06, a[1] + mh * 0.08, mw * 0.88, mh * 0.8, '#0f1d33');
-    if (mw > 6) s += Ln(`M${n(a[0] + mw * 0.12)} ${n(a[1] + mh * 0.6)}l${n(mw * 0.25)} ${n(-mh * 0.2)}l${n(mw * 0.2)} ${n(mh * 0.12)}l${n(mw * 0.3)} ${n(-mh * 0.25)}`, col, Math.max(0.5, mw * 0.04));
-  }
-  // Lichtschein des Bildschirms auf der Platte
-  s += E(st[0], st[1] + c.sx(0.05, Z), mw * 0.6, Math.max(1, mw * 0.1), '#7fb0ff', O(0.12));
-  return s;
-}
-/** Bürostuhl von hinten (leerer Platz) */
-function chairBack(c, X, Z, r) {
-  c.foot('Stuhl', X, 0, Z);
-  const s0 = c.p(X, 0.48, Z), b = c.p(X, 1.05, Z), g = c.p(X, 0, Z), w = c.sx(0.46, Z);
-  const col = r.pick(['#24272e', '#2e323a', '#3a2e2e']);
-  return Ln(`M${n(g[0])} ${n(g[1])}V${n(s0[1])}M${n(g[0] - w * 0.5)} ${n(g[1])}L${n(g[0] + w * 0.5)} ${n(g[1])}`, '#1a1c20', Math.max(0.8, c.sx(0.04, Z)))
-    + `<rect x="${n(b[0] - w / 2)}" y="${n(b[1])}" width="${n(w)}" height="${n(s0[1] - b[1])}" rx="${n(w * 0.18)}" fill="${col}"/>` + R(b[0] - w / 2, b[1], w, (s0[1] - b[1]) * 0.12, '#ffffff', O(0.06));
-}
-/** Hängeschild über einer Tischreihe (Abteilung), an zwei Seilen */
-function hangSign(c, X, Z, Yc, text, col) {
-  const w = Math.max(1.4, text.length * 0.17), y0 = Yc - 1.05, y1 = Yc - 0.7;
-  const a = c.p(X - w / 2, y1, Z), b = c.p(X + w / 2, y0, Z);
-  let s = Ln(`M${n(a[0] + 2)} ${n(c.p(0, Yc, Z)[1])}V${n(a[1])}M${n(b[0] - 2)} ${n(c.p(0, Yc, Z)[1])}V${n(a[1])}`, '#3a3d44', Math.max(0.5, c.sx(0.012, Z)));
-  s += R(a[0], a[1], b[0] - a[0], b[1] - a[1], col) + R(a[0], b[1] - (b[1] - a[1]) * 0.12, b[0] - a[0], (b[1] - a[1]) * 0.12, '#000', O(0.25));
-  s += textAt(c, X, y0 + 0.1, Z - 0.01, 0.2, text, '#ffffff', { weight: 800, ls: 1 });
-  return s;
-}
-
-/**
- * Handelssaal: Videowand aus Kacheln (Leitindex, Weltkarte bzw. Wärmekarte, Kurstabelle, Kerzen, Kurve, Eilmeldung –
- * passend zur Meldung), LED-Laufband darunter, Weltuhren darüber; Tischinseln mit Mittelgang, je Platz zwei bis drei
- * Bildschirme mit verschiedenen Inhalten, Tastaturen, Becher, Papiere, Lampen; Händlerinnen und Händler von hinten,
- * leere Stühle, Hängeschilder der Abteilungen
- */
-function trading(kind) {
-  return (c, p, pl, r) => {
-    const R3 = c.room3, Zw = R3.Zw, items = [];
-    const q = qctx(c, p, r.fork('inhalt'));
-    const wl = pl.wall, mood = moodOf(p), world = worldy(p);
-    // ------------------------------------------------ Videowand
-    items.push({ z: Zw - 0.01, f: () => {
-      const Zs = Zw - 0.03, W0 = wl.x0, W1 = wl.x1, Y0 = wl.y0, Y1 = wl.y1;
-      let s = rq(c, W0 - 0.12, Y0 - 0.12, W1 + 0.12, Y1 + 0.12, Zs + 0.01, '#101216');
-      if (kind === 'kerzen') {
-        s += panel(c, W0 + 0.04, W1 - 0.04, Y0 + 0.04, Y1 - 0.04, Zs, fillChart(c, p, q, 'kerzen'));
-      } else {
-        const g = 0.05, cols = 4, rows = 2, cw = (W1 - W0) / cols, rh = (Y1 - Y0) / rows;
-        const top = [['index', 2], [world ? 'map' : 'heat', 1], ['table', 1]];
-        const bot = [['candles', 1], [mood === 'alarm' || world ? 'breaking' : 'chart', 2], [world ? 'heat' : 'bars', 1]];
-        for (const [row, list] of [[1, top], [0, bot]]) {
-          let x = W0;
-          for (const [kd, span] of list) {
-            s += panel(c, x + g, x + cw * span - g, Y0 + rh * row + g, Y0 + rh * (row + 1) - g, Zs, content(c, p, q, kd));
-            x += cw * span;
-          }
-        }
-      }
-      // Lichtschein der Wand auf Boden und Decke
-      const a = c.p(W0, Y0, Zs), b = c.p(W1, Y0, Zs), f = c.p(0, 0, Zs - 2.5);
-      s += P(`M${n(a[0])} ${n(a[1])}L${n(b[0])} ${n(b[1])}L${n(b[0] + (b[0] - c.W / 2) * 0.6)} ${n(f[1])}L${n(a[0] + (a[0] - c.W / 2) * 0.6)} ${n(f[1])}z`, c.lgu([[0, '#7fb0ff', 0.12], [1, '#7fb0ff', 0]], 0, a[1], 0, f[1]));
-      // Laufband unter der Videowand über die ganze Rückwand
-      s += tickerBand(c, p, -R3.half + 0.2, R3.half - 0.2, Y0 - 0.48, Y0 - 0.2, Zw - 0.04, r);
-      // Weltuhren darüber, sonst Firmenschild der Börse
-      if (R3.Yc - Y1 > 0.75) s += clocks(c, (W0 + W1) / 2, Y1 + 0.5, Zw - 0.04, 5, Math.min(1.1, (W1 - W0) / 5), r.fork('uhren'), { label: R3.dark ? '#e8eef8' : '#2a2e36' });
-      return s;
-    } });
-    // ------------------------------------------------ Tischinseln: von hinten nach vorn, Mittelgang
-    const dr = r.fork('tische');
-    const zN = Math.max(2.1, (c.f * (c.camY - 0.75)) / (c.H * 0.97 - c.hz));
-    const signs = ['AKTIEN', 'ANLEIHEN', 'DEVISEN', 'ROHSTOFFE'];
-    const kinds = ['chart', 'table', 'heat', 'candles', 'chart', 'index'];
-    for (let z = pl.Z + 0.6, i = 0; z > zN && i < 4; z -= 1.8, i++) {
-      const half = Math.min(R3.half - 0.7, ((c.W * 0.6) * z) / c.f), aisle = 0.8;
-      const seats = [];
-      for (let x = -half + 0.55; x < half - 0.4; x += 1.1) if (Math.abs(x) > aisle) seats.push(x);
-      items.push({ z, f: ((z, half, rr) => () => {
-        let s = '';
-        for (const sd of [-1, 1]) {
-          const x0 = sd < 0 ? -half : aisle - 0.1, x1 = sd < 0 ? -aisle + 0.1 : half;
-          s += table(c, x0, x1, z, z + 0.8, '#d8d4cc', { panel: true, trim: c.pal.a1 });
-          // Trennblende hinten auf dem Tisch
-          s += rq(c, x0, 0.75, x1, 0.92, z + 0.78, '#9aa2ac');
-        }
-        for (const x of seats) {
-          const k3 = rr() < 0.4, ws = k3 ? 0.34 : 0.44;
-          const xs = k3 ? [x - 0.36, x, x + 0.36] : [x - 0.24, x + 0.24];
-          for (const [j, xx] of xs.entries()) s += monitorK(c, p, xx, 0.75, z + 0.5, q, kinds[(i * 3 + j + Math.round(x * 3)) % kinds.length], ws);
-          s += keyboard(c, x, 0.75, z + 0.2);
-          if (rr() < 0.45) s += cup(c, x + rr.pick([-0.38, 0.38]), 0.75, z + 0.18, rr, i < 2 && rr() < 0.5);
-          if (rr() < 0.5) s += papers(c, x + rr.pick([-0.3, 0.32]), 0.752, z + 0.3, rr);
-          if (rr() < 0.12) s += deskLamp(c, x - 0.45, 0.75, z + 0.55, 1);
-        }
-        return s;
-      })(z, half, dr.fork(`t${i}`)) });
-      items.push({ z: z - 0.55, f: ((z, half, rr) => () => {
-        let s = '';
-        // Plätze: meist besetzt (tippen, telefonieren, zurückgelehnt, Kopf zur Seite); je Reihe höchstens eine Person, die
-        // aufgestanden ist und auf die Kurswand zeigt; sonst leere Stühle
-        let up = false;
-        for (const x of seats) {
-          const v = rr();
-          if (v < 0.1 && !up && Math.abs(x) < half - 1) { up = true; const sd = x > 0 ? -1 : 1; s += standing(c, x + 0.3 * sd, z - 0.7, rr.fork(`st${n(x)}`), { back: true, dir: sd, step: 0.5, hands: sd > 0 ? [[-10, 52], [16, 128]] : [[-16, 128], [10, 52]] }); }
-          else if (v < 0.8) s += deskWorker(c, x, z - 0.55, rr.fork(`p${n(x)}`));
-          else s += chairBack(c, x + rr.range(-0.1, 0.1), z - 0.6, rr);
-        }
-        return s;
-      })(z, half, dr.fork(`h${i}`)) });
-      // Hängeschilder über den hinteren Reihen
-      if (i < 2 && R3.Yc > 4.6) for (const sd of [-1, 1]) { const X = sd * half * 0.55, txt = signs[(i * 2 + (sd > 0 ? 1 : 0)) % 4], col = [c.pal.a1, '#2f5d8a', '#1f7a5a', '#8a3b3b'][(i * 2 + (sd > 0 ? 1 : 0)) % 4]; items.push({ z: z + 0.4, f: () => hangSign(c, X, z + 0.4, R3.Yc, txt, col) }); }
-    }
-    return { items };
-  };
-}
-
-/** Labor: weiße Arbeitsbänke mit Geräten, Bildschirm an der Wand (Chip, Molekül), Kittel */
-function lab(kind, o = {}) {
-  return (c, p, pl, r) => {
-    const R3 = c.room3, Zw = R3.Zw, X0 = pl.X, items = [];
-    const q = qctx(c, p, r.fork('inhalt'));
-    const wl = pl.wall;
-    items.push({ z: Zw - 0.01, f: () => screen(c, wl.x0, wl.x1, wl.y0, wl.y1, Zw - 0.03, fillChart(c, p, q, kind)) });
-    // Wandschränke unter der Leinwand: Arbeitsplatte an der Rückwand
-    items.push({ z: Zw - 0.7, f: () => solid(c, -R3.half + 0.3, R3.half - 0.3, 0, 0.9, Zw - 0.7, Zw - 0.02, '#e8ecf0', { top: '#c8d0d8', snow: false, face: (nm, F, w, h) => (nm === 'front' ? (() => { let d = ''; for (let x = 0.6; x < w; x += 0.6) d += F.q(x - 0.01, 0.05, x + 0.01, 0.82); return P(d, '#9aa4ae', O(0.6)); })() : '') }) });
-    // Mittelbank mit Geräten
-    const bz = pl.Z, bw = 3.6, gr = r.fork('geraete');
-    items.push({ z: bz, f: () => {
-      let s = '';
-      shadowBox(c, X0 - bw / 2, X0 + bw / 2, bz, bz + 1.2, 0.92, 0, 0.3);
-      c.foot('Laborbank', X0, 0, bz);
-      s += solid(c, X0 - bw / 2, X0 + bw / 2, 0, 0.88, bz, bz + 1.2, '#e8ecf0', { snow: false, face: (nm, F, w, h) => (nm === 'front' ? cabinetFront(F, w) : '') });
-      s += solid(c, X0 - bw / 2 - 0.03, X0 + bw / 2 + 0.03, 0.88, 0.93, bz - 0.03, bz + 1.23, '#3a4048', { top: '#4a525c', snow: false });
-      // Geräte auf der Platte: Kolben, Mikroskop, Monitor, Probenständer
-      const top = 0.93, zz = bz + 0.5;
-      s += monitor(c, X0 + bw * 0.3, top, zz + 0.2, q, 0.6);
-      if (o.feature !== 'quanten') s += microscope(c, X0 - bw * 0.22, top, zz) + flask(c, X0 + 0.05, top, zz - 0.1, gr.pick(['#3fd18a', '#7fd4ff', '#ff8a5a', '#d9b64a'])) + flask(c, X0 + 0.32, top, zz - 0.15, gr.pick(['#7fd4ff', '#c58aff']), 0.7);
-      // Probenständer, Pipette, Notizen und Messgerät mit Leuchten
-      for (let i = 0; i < 8; i++) { const [tx, ty] = c.p(X0 - bw * 0.42 + i * 0.05, top, zz - 0.3), tw = c.sx(0.025, zz), th = c.sx(0.12, zz); s += R(tx, ty - th, tw, th, ['#ff8a5a', '#7fd4ff', '#3fd18a', '#f2c14e'][i % 4], O(0.85)); }
-      s += papers(c, X0 - 0.5, top + 0.002, zz - 0.25, gr) + solid(c, X0 + bw * 0.05, X0 + bw * 0.18, top, top + 0.16, zz + 0.1, zz + 0.35, '#2e343c', { snow: false });
-      { const [lx, ly] = c.p(X0 + bw * 0.08, top + 0.1, zz + 0.09); s += leds(c, lx, ly, 3, c.sx(0.035, zz), Math.max(0.7, c.sx(0.012, zz)), ['#3fd18a', '#f2c14e', '#ff5a52']); }
-      return s;
-    } });
-    if (o.feature === 'quanten') {
-      // Kryostat: Gestell auf dem Boden, Goldstufen hängen am Gestell
-      const fz = pl.Z + 1.6, fx = X0 - 2.2;
-      items.push({ z: fz, f: () => {
-        for (const dx of [-0.8, 0.8]) c.foot('Gestell', fx + dx, 0, fz);
-        let s = '';
-        for (const dx of [-0.8, 0.8]) s += rq(c, fx + dx - 0.05, 0, fx + dx + 0.05, 2.7, fz, '#5a606a');
-        s += rq(c, fx - 0.85, 2.6, fx + 0.85, 2.75, fz, '#5a606a');
-        const g = '#d9a93a';
-        for (let i = 0; i < 4; i++) { const y = 2.6 - 0.15 - i * 0.42, w = 0.6 - i * 0.1; s += rq(c, fx - w / 2, y - 0.08, fx + w / 2, y, fz - 0.05, lit(c, g, [0, 0, -1], fz)) + rq(c, fx - 0.03, y - 0.42, fx + 0.03, y - 0.08, fz - 0.05, darken(g, 0.2)); }
-        return s;
-      } });
-    }
-    // Vordere Laborbank am unteren Bildrand (angeschnitten): Tiefe und Arbeitsplatz zum Hinsetzen
-    const fz = Math.max(2.0, (c.f * (c.camY - 0.93)) / (c.H * 0.9 - c.hz));
-    if (fz < bz - 1.6) items.push({ z: fz, f: () => {
-      const fx = X0 + (r.fork('vorn')() < 0.5 ? -1 : 1) * 1.6, w = 2.6;
-      c.foot('Laborbank', fx, 0, fz);
-      let t = solid(c, fx - w / 2, fx + w / 2, 0, 0.88, fz, fz + 0.8, '#e8ecf0', { snow: false, face: (nm, F, ww) => (nm === 'front' ? cabinetFront(F, ww) : '') });
-      t += solid(c, fx - w / 2 - 0.03, fx + w / 2 + 0.03, 0.88, 0.93, fz - 0.03, fz + 0.83, '#3a4048', { top: '#4a525c', snow: false });
-      t += flask(c, fx - 0.6, 0.93, fz + 0.4, '#7fd4ff', 1.2) + flask(c, fx - 0.35, 0.93, fz + 0.45, '#3fd18a', 0.9) + papers(c, fx + 0.2, 0.932, fz + 0.3, gr) + cup(c, fx + 0.75, 0.93, fz + 0.25, gr);
-      return t;
-    } });
-    // Abzug in der hinteren Ecke (Glasfront, Licht innen, Statusleuchten) und Kühlschrank mit Proben
-    const sdh = X0 > 0 ? -1 : 1, hx = sdh * (R3.half - 1.0), hz0 = Zw - 1.7;
-    items.push({ z: hz0, f: () => {
-      c.foot('Abzug', hx, 0, hz0);
-      shadowBox(c, hx - 0.7, hx + 0.7, hz0, hz0 + 0.9, 2.3, 0, 0.3);
-      let t = solid(c, hx - 0.7, hx + 0.7, 0, 2.3, hz0, hz0 + 0.9, '#dfe4e8', { snow: false, face: (nm, F, w, h) => {
-        if (nm !== 'front') return '';
-        return P(F.q(0.08, 0.95, w - 0.08, 1.95), '#bfe0f0', O(0.55)) + P(F.q(0.08, 1.9, w - 0.08, 1.95), '#fffbe8') + P(F.q(0.08, 0, w - 0.08, 0.85), '#c8d0d8') + P(F.q(0.1, 2.05, w - 0.1, 2.22), '#2a3038');
-      } });
-      // Geräte hinter der Scheibe
-      t += flask(c, hx - 0.25, 0.95, hz0 + 0.02, '#3fd18a', 1.1) + flask(c, hx + 0.2, 0.95, hz0 + 0.02, '#ff8a5a', 0.8);
-      const [lx, ly] = c.p(hx + 0.5, 2.14, hz0 - 0.01);
-      t += leds(c, lx, ly, 3, -c.sx(0.08, hz0), Math.max(0.8, c.sx(0.02, hz0)), ['#3fd18a', '#f2c14e', '#3fd18a']);
-      return t;
-    } });
-    // Zentrifuge und Pipettenständer auf der Rückbank, Kabel vom Monitor
-    items.push({ z: Zw - 0.4, f: () => {
-      const X = X0 + (sdh > 0 ? 1 : -1) * 2.4;
-      let t = solid(c, X - 0.25, X + 0.25, 0.9, 1.2, Zw - 0.55, Zw - 0.15, '#e8ecf0', { top: '#c8d0d8', snow: false });
-      const [lx, ly] = c.p(X + 0.15, 1.1, Zw - 0.56);
-      t += leds(c, lx, ly, 2, -c.sx(0.06, Zw), Math.max(0.7, c.sx(0.018, Zw)), ['#7fd4ff', '#3fd18a']);
-      for (let i = 0; i < 6; i++) { const [tx, ty] = c.p(X - 0.9 + i * 0.06, 0.9, Zw - 0.35), tw = c.sx(0.025, Zw), th = c.sx(0.14, Zw); t += R(tx, ty - th, tw, th, ['#ff8a5a', '#7fd4ff', '#3fd18a'][i % 3], O(0.8)); }
-      return t;
-    } });
-    // Forschende im Kittel
-    const fr = r.fork('kittel');
-    for (let i = 0; i < 2; i++) { const X = X0 + (i ? 1 : -1) * r.range(2.4, 3.2), Z = pl.Z - r.range(0.3, 1.2); items.push({ z: Z, f: () => standing(c, X, Z, fr.fork(`k${i}`), { coat: '#f2f4f6', back: fr.chance(0.4), hands: fr.chance(0.5) ? [[-7, 62], [7, 62]] : undefined }) }); }
-    return { items };
-  };
-}
-function microscope(c, X, Y, Z) {
+export function microscope(c, X, Y, Z) {
   const b = c.p(X, Y, Z), t = c.p(X + 0.05, Y + 0.45, Z), w = c.sx(0.22, Z);
   return R(b[0] - w / 2, b[1] - c.sx(0.04, Z), w, c.sx(0.04, Z), '#2a2e36') + Ln(`M${n(b[0] - w * 0.2)} ${n(b[1])}Q${n(b[0] - w * 0.4)} ${n((b[1] + t[1]) / 2)} ${n(t[0])} ${n(t[1])}`, '#e8ecf0', Math.max(1, c.sx(0.06, Z))) + Ln(`M${n(t[0])} ${n(t[1])}l${n(c.sx(0.08, Z))} ${n(c.sx(0.18, Z))}`, '#2a2e36', Math.max(1, c.sx(0.05, Z)));
 }
-function flask(c, X, Y, Z, col, k = 1) {
+export function flask(c, X, Y, Z, col, k = 1) {
   const b = c.p(X, Y, Z), h = c.sx(0.28 * k, Z), w = c.sx(0.18 * k, Z);
   return P(`M${n(b[0] - w * 0.15)} ${n(b[1] - h)}h${n(w * 0.3)}v${n(h * 0.35)}l${n(w * 0.35)} ${n(h * 0.65)}h${n(-w)}l${n(w * 0.35)} ${n(-h * 0.65)}z`, '#dfeaf2', O(0.6)) + P(`M${n(b[0] - w * 0.38)} ${n(b[1] - h * 0.3)}h${n(w * 0.76)}l${n(w * 0.12)} ${n(h * 0.3)}h${n(-w)}z`, col, O(0.85));
-}
-
-/** Tresorraum: runde Tresortür in der Rückwand, Schließfächer an den Wänden, Goldbarren auf einem Wagen */
-function vault(c, p, pl, r) {
-  const R3 = c.room3, Zw = R3.Zw, X0 = pl.X, items = [];
-  const wl = pl.wall, steel = '#8d98a5';
-  items.push({ z: Zw - 0.01, f: () => {
-    // Schließfächer links und rechts der Tür
-    let s = '';
-    for (const [a, b] of [[-R3.half + 0.2, wl.x0 - 0.4], [wl.x1 + 0.4, R3.half - 0.2]]) {
-      if (b - a < 0.6) continue;
-      s += rq(c, a, 0.1, b, 2.6, Zw - 0.02, lit(c, '#a8b0b8', [0, 0, -1], Zw));
-      let d = '';
-      for (let x = a + 0.05; x < b - 0.3; x += 0.42) for (let y = 0.2; y < 2.5; y += 0.32) d += rqd(c, x, y, x + 0.38, y + 0.28, Zw - 0.03);
-      s += P(d, lit(c, '#c8d0d8', [0, 0, -1], Zw)) + Ln(d, '#6a7480', 0.4, O(0.5));
-    }
-    // Tür: dicke Stahlscheibe mit Riegeln und Handrad
-    const cx = (wl.x0 + wl.x1) / 2, cy = (wl.y0 + wl.y1) / 2, rad = (wl.y1 - wl.y0) / 2;
-    const [x, y] = c.p(cx, cy, Zw - 0.05), rr = c.sx(rad, Zw);
-    s += C(x, y, rr * 1.12, darken(steel, 0.4)) + C(x, y, rr, c.rgu([[0, lighten(steel, 0.25)], [0.7, steel], [1, darken(steel, 0.3)]], x - c.side * rr * 0.3, y - rr * 0.3, rr * 1.4));
-    let bolts = '';
-    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; bolts += `M${n(x + Math.cos(a) * rr * 0.82)} ${n(y + Math.sin(a) * rr * 0.82)}a${n(rr * 0.05)} ${n(rr * 0.05)} 0 1 0 0.1 0z`; }
-    s += Ln(bolts, darken(steel, 0.45), Math.max(1, rr * 0.08), ' stroke-linecap="round"') + C(x, y, rr * 0.36, 'none', ` stroke="${darken(steel, 0.45)}" stroke-width="${n(Math.max(1, rr * 0.05))}"`);
-    let spokes = '';
-    for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI + 0.3; spokes += `M${n(x - Math.cos(a) * rr * 0.36)} ${n(y - Math.sin(a) * rr * 0.36)}L${n(x + Math.cos(a) * rr * 0.36)} ${n(y + Math.sin(a) * rr * 0.36)}`; }
-    s += Ln(spokes, darken(steel, 0.45), Math.max(1, rr * 0.05)) + C(x, y, rr * 0.08, darken(steel, 0.5));
-    return s;
-  } });
-  // Überwachungskamera mit Leuchte an der Decke, Lichtschein auf die Tür
-  items.push({ z: Zw - 0.3, f: () => {
-    const X = (wl.x1 + R3.half) / 2, Y = R3.Yc - 0.3, [x, y] = c.p(X, Y, Zw - 0.3), w = c.sx(0.3, Zw);
-    let t = Ln(`M${n(x)} ${n(c.p(X, R3.Yc, Zw - 0.3)[1])}V${n(y)}`, '#3a3e46', Math.max(0.6, c.sx(0.03, Zw))) + `<path d="M${n(x - w * 0.2)} ${n(y)}l${n(-w)} ${n(w * 0.25)}v${n(w * 0.3)}l${n(w)} ${n(-w * 0.1)}z" fill="#d8dce0"/>`;
-    t += leds(c, x - w * 0.9, y + w * 0.38, 1, 0, Math.max(0.8, c.sx(0.02, Zw)), ['#ff3b30']);
-    const [cx, cy] = c.p((wl.x0 + wl.x1) / 2, (wl.y0 + wl.y1) / 2, Zw - 0.06);
-    t += C(cx, cy, c.sx((wl.y1 - wl.y0) * 0.9, Zw), c.rg([[0, '#fff2d0', 0.25], [1, '#fff2d0', 0]]));
-    return t;
-  } });
-  // Absperrung mit Pfosten und roter Kordel vor der Tür
-  const sz = pl.Z - 1.2;
-  if (sz > 2.4) items.push({ z: sz, f: () => {
-    let t = '', prev = null;
-    for (let i = -2; i <= 2; i++) {
-      const X = X0 + i * 0.9;
-      c.foot('Pfosten', X, 0, sz);
-      const g = c.p(X, 0, sz), tp = c.p(X, 0.95, sz), w = c.sx(0.05, sz);
-      t += E(g[0], g[1], w * 2.2, w * 0.5, '#c9a227') + R(tp[0] - w / 2, tp[1], w, g[1] - tp[1], '#d9b64a') + C(tp[0], tp[1], w * 0.9, '#e8c860');
-      if (prev) t += Ln(`M${n(prev[0])} ${n(prev[1] + w)}Q${n((prev[0] + tp[0]) / 2)} ${n(tp[1] + c.sx(0.2, sz))} ${n(tp[0])} ${n(tp[1] + w)}`, '#a8202a', Math.max(1, c.sx(0.035, sz)));
-      prev = tp;
-    }
-    return t;
-  } });
-  // Goldbarren auf einem Rollwagen
-  const gz = pl.Z, gx = X0 + r.sign() * 1.6;
-  items.push({ z: gz, f: () => {
-    c.foot('Rollwagen', gx, 0, gz);
-    shadowBox(c, gx - 0.6, gx + 0.6, gz, gz + 0.7, 0.8, 0, 0.3);
-    let s = solid(c, gx - 0.6, gx + 0.6, 0.7, 0.75, gz, gz + 0.7, '#5a606a', { snow: false });
-    for (const dx of [-0.55, 0.55]) s += rq(c, gx + dx - 0.02, 0.06, gx + dx + 0.02, 0.7, gz, '#3a3e46');
-    const gold = '#d9a93a';
-    for (let j = 0; j < 3; j++) for (let i = 0; i < 4 - j; i++) { const x0 = gx - 0.5 + j * 0.13 + i * 0.26; s += solid(c, x0, x0 + 0.22, 0.75 + j * 0.08, 0.83 + j * 0.08, gz + 0.1, gz + 0.35, gold, { top: lighten(gold, 0.25), snow: false }); }
-    return s;
-  } });
-  return { items };
-}
-
-/** Plenarsaal: Rednerpult vorn, Sitzreihen im Bogen, Wappen an der Rückwand */
-function plenary(c, p, pl, r) {
-  const R3 = c.room3, Zw = R3.Zw, X0 = pl.X, items = [];
-  items.push({ z: Zw - 0.01, f: () => mark(c, X0, 2.9, Zw - 0.03, 1.5, '#2f5d8a', null) });
-  // Abstimmungsanzeigen links und rechts (Ja, Nein, Enthaltung als Balken), Uhr darüber
-  const vr = r.fork('abstimmung');
-  items.push({ z: Zw - 0.02, f: () => {
-    let t = clocks(c, X0, 4.0, Zw - 0.03, 1, 0, vr, { labels: false, rad: 0.28 });
-    for (const sd of [-1, 1]) {
-      const xa = X0 + sd * 2.2 - 0.8, xb = xa + 1.6;
-      if (Math.min(xa, xb) < -R3.half + 0.3 || Math.max(xa, xb) > R3.half - 0.3) continue;
-      t += panel(c, xa, xb, 2.3, 3.3, Zw - 0.03, (x, y, w, h) => {
-        const ja = vr.range(0.3, 0.7), nein = (1 - ja) * vr.range(0.6, 0.9);
-        let u = '';
-        for (const [i, v, col] of [[0, ja, '#3fd18a'], [1, nein, '#ff5a52'], [2, 1 - ja - nein, '#9aa4ae']]) u += R(x + w * 0.08, y + h * (0.18 + i * 0.26), w * 0.84 * v, h * 0.16, col);
-        return u;
-      });
-    }
-    return t;
-  } });
-  items.push({ z: Zw - 1.0, f: () => lectern(c, p, X0, 0, Zw - 1.0, r.fork('pult')) });
-  items.push({ z: Zw - 0.6, f: () => standing(c, X0, Zw - 0.6, r.fork('redner'), { hands: [[-8, 60], [8, 60]], step: 0.5, shadow: false }) });
-  const sr = r.fork('reihen');
-  for (let i = 0; i < 4; i++) {
-    const z = Zw - 2.4 - i * 1.0;
-    if (z < 2.2) break;
-    const half = Math.min(R3.half - 0.8, 1.6 + i * 1.1);
-    items.push({ z, f: ((z, half, rr) => () => {
-      let s = '';
-      // Pultreihe (Bogen) und Abgeordnete von hinten
-      for (let x = -half; x <= half; x += 0.66) { const zz = z + (x / half) ** 2 * 0.6 * (i + 1) * 0.3; c.foot('Stuhl', X0 + x, 0, zz); if (rr() < 0.85) s += seatedBack(c, ...c.p(X0 + x, 0.46, zz), c.sx(rr.range(1.62, 1.84), zz), rr, zz); }
-      s += table(c, X0 - half - 0.3, X0 + half + 0.3, z - 0.75, z - 0.4, '#7a5a3e', { panel: true });
-      return s;
-    })(z, half, sr.fork(`r${i}`)) });
-  }
-  return { items };
 }
 
 const ROOM = (w, h, wall, build, style = 'halle', extra = {}) => ({ dims: { w, h, d: 4 }, room: true, center: true, fit: false, frac: 1.68, zMin: 3.5, eye: { wide: 1.75, close: 1.65, low: 1.4, high: 2.7 }, pre: (c, p, pl, r) => { wall(c, p, pl, r); pl.style = style; }, build: (c, p, pl, r) => ({ ...build(c, p, pl, r), people: 0 }), ...extra });
 /** Verzeichnis der Innenraum-Motive (Breite der Szene, Leinwandlage relativ zur Mitte) */
 export const ROOM_M = {
   'firmen:bilanz': ROOM(8, 4, wallPre(5.6, 1.5, 4.3, 0.6), talk('bilanz'), 'buehne'),
-  'politik:presse': ROOM(8, 4, wallPre(4.6, 1.7, 4.3, 0), talk('logo', { table: true, cameras: true, speaker: false }), 'buehne'),
+  'politik:presse': ROOM(8, 4, pressePre, presse(), 'buehne'),
   'firmen:chefwechsel': ROOM(8, 4, wallPre(5.2, 1.5, 4.3, 0.4), talk('portrait', { cameras: true }), 'buehne'),
   'politik:rednerpult': ROOM(7, 4, wallPre(4.2, 1.8, 4.3, 0), talk('logo'), 'buehne'),
   'firmen:produkt': ROOM(8, 4, wallPre(5.2, 1.5, 4.3, 0.4), talk('produkt'), 'buehne'),
   'boerse:zinsentscheid': ROOM(8, 4, wallPre(4.6, 2.2, 4.3, 0), council('zins', { audience: true }), 'rat'),
   'politik:runde': ROOM(7, 4, wallPre(3.8, 2.2, 4.3, 0), council('logo', { round: true }), 'rat'),
-  'politik:plenarsaal': ROOM(9, 4, wallPre(3.0, 2.2, 3.6, 0), plenary, 'rat'),
-  'boerse:parkett': ROOM(9, 4, wallPre(7.6, 2.0, 4.4, 0), trading('kurven'), 'handel'),
-  'boerse:kerzen': ROOM(9, 4, wallPre(6.6, 2.0, 4.4, 0), trading('kerzen'), 'handel'),
-  'technik:chip': ROOM(7, 4, wallPre(4.2, 1.4, 3.9, 0), lab('chip'), 'labor'),
-  'technik:labor': ROOM(7, 4, wallPre(4.2, 1.4, 3.9, 0), lab('molekuel'), 'labor'),
-  'gesundheit:labor': ROOM(7, 4, wallPre(4.2, 1.4, 3.9, 0), lab('molekuel'), 'labor'),
-  'gesundheit:mikroskop': ROOM(7, 4, wallPre(4.2, 1.4, 3.9, 0), lab('molekuel'), 'labor'),
-  'gesundheit:kapseln': ROOM(7, 4, wallPre(4.2, 1.4, 3.9, 0), lab('molekuel'), 'labor'),
-  'technik:quanten': ROOM(7, 4, wallPre(3.0, 1.4, 3.4, 1.2), lab('chip', { feature: 'quanten' }), 'labor'),
-  'boerse:tresor': ROOM(7, 4, wallPre(2.8, 0.3, 3.1, 0), vault, 'tresor'),
+  'politik:plenarsaal': ROOM(9, 4, plenarPre, plenar, 'rat'),
+  'boerse:parkett': ROOM(9, 4, handelPre, handel('kurven'), 'handel'),
+  'boerse:kerzen': ROOM(9, 4, handelPre, handel('kerzen'), 'handel'),
+  'technik:chip': ROOM(7, 4, reinPre, labor('chip'), 'labor'),
+  'technik:labor': ROOM(7, 4, laborPre, labor('molekuel'), 'labor'),
+  'gesundheit:labor': ROOM(7, 4, laborPre, labor('molekuel'), 'labor'),
+  'gesundheit:mikroskop': ROOM(7, 4, laborPre, labor('molekuel'), 'labor'),
+  'gesundheit:kapseln': ROOM(7, 4, laborPre, labor('molekuel'), 'labor'),
+  'technik:quanten': ROOM(7, 4, laborPre, labor('chip', { feature: 'quanten' }), 'labor'),
+  'boerse:tresor': ROOM(7, 4, tresorPre, tresor, 'tresor'),
 };
