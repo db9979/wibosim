@@ -33,6 +33,10 @@
 // Pixel, volles Bild nach fn Wechseln oder vielen geänderten Pixeln), mehrere Fenster je Teilbild (diff.h), nächste Seite
 // während des Zeichnens vorladen, Arbeit während BUSY (angezeigtes Bild merken, Nachbarseiten holen), planmäßig angezeigte und
 // übrige Seiten in einer Anfrage (GET /api/device/bundle), WLAN-Zeit je Durchgang (X-Diag wo) und Zeichenart je Tastendruck.
+// Ab 1.8.0: Kopien gepackt im Flash (≈ ein Drittel Platz und Schreibzeit), SD-Karte als Überlauf, wenn der Flash voll ist
+// (cache.h), 20 Plätze statt 12 (alle Seiten offline blätterbar, samt Unterseiten), Gültigkeit je Seite vom Server (X-Ttl bzw.
+// 11. Feld; statische Seiten länger, live-Seiten kürzer – Tastendruck ohne WLAN, solange die Kopie gilt), vorige Seite
+// zusätzlich zur nächsten im RAM vorgeladen. Kennwerte sk/sn/sm/fk/cb/cw und Seitenwechsel ohne/mit WLAN (ol/on).
 #include <Arduino.h>
 #include <WiFi.h>
 #include <esp_ota_ops.h>
@@ -50,8 +54,11 @@
 #include "screens.h"
 #include "settings.h"
 
+// ab 1.8.0: etwas mehr Stapel für die Hauptschleife (20 Plätze im Sammelabruf, TLS, SD-Karte); Vorgabe von Arduino 8 KB
+SET_LOOP_TASK_STACK_SIZE(12 * 1024);
+
 namespace {
-constexpr uint32_t kMagic = 0x57423037;  // „WB07“ (ab 1.7.0: schnelles Blättern, Vorladen; „WB06“ ab 1.6.0: Uhr-Felder, gespeicherte Adresse; „WB05“ ab 1.5.0, „WB04“ ab 1.4.0, „WB03“ ab 1.3.2, „WB02“ ab 1.2.0)
+constexpr uint32_t kMagic = 0x57423038;  // „WB08“ (ab 1.8.0: 20 Plätze, Gültigkeit je Seite; „WB07“ ab 1.7.0: schnelles Blättern, Vorladen; „WB06“ ab 1.6.0: Uhr-Felder, gespeicherte Adresse; „WB05“ ab 1.5.0, „WB04“ ab 1.4.0, „WB03“ ab 1.3.2, „WB02“ ab 1.2.0)
 
 // bleibt im Tiefschlaf erhalten (RTC-Speicher)
 RTC_DATA_ATTR uint32_t rtcMagic = 0;
@@ -158,6 +165,9 @@ RTC_DATA_ATTR bool rtcBu = false;
 RTC_DATA_ATTR uint8_t rtcNoBundle = 0;
 RTC_DATA_ATTR uint16_t rtcTx = 0, rtcBz = 0;
 RTC_DATA_ATTR uint8_t rtcWk = 0;
+// ab 1.8.0: Gültigkeit je Kopie vom Server (Sekunden + 1; 0 = unbekannt → wie bisher 2 × Takt), [Seite-1][Unterseite]
+RTC_DATA_ATTR uint32_t rtcTtl[WIBO_CACHE_MAX_PAGES][WIBO_SUB_MAX + 1];
+RTC_DATA_ATTR uint16_t rtcOl = 0, rtcOn = 0;  // Seitenwechsel per Taste ohne bzw. mit WLAN (seit dem Start)
 
 Settings cfg;
 int batteryPct = -1;
@@ -338,9 +348,18 @@ void noteSpi() {
 // Wellenform) und die vorgeladene nächste Seite. Beides nur ohne WLAN und nur, wenn genug am Stück frei bleibt.
 uint8_t *shownRam = nullptr;
 uint8_t shownOrient = 0xFF;
-uint8_t *nextBuf = nullptr;
-int nextKey = 0;
-char nextTag[48];
+// Vorab-Puffer im RAM (ab 1.7.0 nächste Seite, ab 1.8.0 auch die vorige): Bild, Schlüssel, ETag der Kopie
+struct RamPage {
+  uint8_t *buf = nullptr;
+  int key = 0;
+  char tag[48] = {0};
+  void drop() {
+    free(buf);
+    buf = nullptr;
+    key = 0;
+  }
+};
+RamPage ramPg[2];  // [0] nächste, [1] vorige
 int drawKey = 0;  // Seite, die gerade gezeichnet wird (Ausgang für das Vorladen)
 // Aufträge für die BUSY-Phase des nächsten Bilds
 const uint8_t *hookPlane = nullptr;  // gerade gesendetes Bild: als angezeigt merken
@@ -355,9 +374,7 @@ struct NetJob {
 
 bool heapFor(size_t n) { return ESP.getMaxAllocHeap() >= n + WIBO_PREFETCH_RESERVE; }
 void dropNext() {
-  free(nextBuf);
-  nextBuf = nullptr;
-  nextKey = 0;
+  for (RamPage &r : ramPg) r.drop();
 }
 // RAM-Puffer freigeben (vor dem WLAN: TLS braucht den Platz)
 void releaseRam() {
@@ -369,30 +386,38 @@ void releaseRam() {
 void stepShort(int &page, int &sub, int dir, int n);
 void prefetch(int cur, int pages, bool all, const char *wake, bool subs);
 
-// nächste Seite (wie „Weiter“ kurz) aus dem Flash in nextBuf
+// nächste (wie „Weiter“ kurz) und ab 1.8.0 vorige Seite (wie „Zurück“ kurz) aus dem Zwischenspeicher in den RAM
 void prefetchNext() {
   if (!WIBO_PREFETCH || !useCache || drawKey == 0 || WiFi.getMode() != WIFI_OFF) return;
-  int p = cache::pageOf(drawKey), sb = cache::subOf(drawKey);
-  stepShort(p, sb, 1, max(1, rtcPages));
-  const int k = cache::key(p, sb);
-  if (k == drawKey || (nextBuf && nextKey == k)) return;
-  dropNext();
-  if (!heapFor(EPD_PLANE)) {
-    if (rtcVs < 65535) rtcVs++;
-    Serial.printf("[speicher] Vorladen ausgelassen: %u Byte am Stück frei\n", (unsigned)ESP.getMaxAllocHeap());
-    return;
+  int want[2] = {0, 0};
+  for (int i = 0; i < (WIBO_PREFETCH_PREV ? 2 : 1); i++) {
+    int p = cache::pageOf(drawKey), sb = cache::subOf(drawKey);
+    stepShort(p, sb, i == 0 ? 1 : -1, max(1, rtcPages));
+    want[i] = cache::key(p, sb);
   }
-  cache::Meta m;
-  uint8_t *b = cache::load(k, &m);
-  if (!b) return;
-  if (m.orient != epd::orient()) {
-    free(b);
-    return;
+  // Puffer, die nicht mehr passen, zuerst frei machen (Platz für die neuen); passende behalten
+  for (int i = 0; i < 2; i++)
+    if (ramPg[i].buf && (ramPg[i].key != want[i] || want[i] == drawKey)) ramPg[i].drop();
+  for (int i = 0; i < 2; i++) {
+    const int k = want[i];
+    if (!k || k == drawKey || ramPg[i].buf || (i == 1 && k == want[0])) continue;
+    if (!heapFor(EPD_PLANE)) {
+      if (rtcVs < 65535) rtcVs++;
+      Serial.printf("[speicher] Vorladen ausgelassen: %u Byte am Stück frei\n", (unsigned)ESP.getMaxAllocHeap());
+      return;
+    }
+    cache::Meta m;
+    uint8_t *b = cache::load(k, &m);
+    if (!b) continue;
+    if (m.orient != epd::orient()) {
+      free(b);
+      continue;
+    }
+    ramPg[i].buf = b;
+    ramPg[i].key = k;
+    strlcpy(ramPg[i].tag, m.etag, sizeof(ramPg[i].tag));
+    Serial.printf("[speicher] Seite %d.%d vorgeladen (%s)\n", cache::pageOf(k), cache::subOf(k), i == 0 ? "nächste" : "vorige");
   }
-  nextBuf = b;
-  nextKey = k;
-  strlcpy(nextTag, m.etag, sizeof(nextTag));
-  Serial.printf("[speicher] Seite %d.%d vorgeladen\n", p, sb);
 }
 
 void runNetJob(bool inHook) {
@@ -631,11 +656,27 @@ uint32_t &cacheAt(int k) {
 // Zahl der Unterseiten einer Seite (0 = keine oder ältere Server)
 int subsOf(int page) { return page >= 1 && page <= WIBO_CACHE_MAX_PAGES ? min<int>(rtcSubs[page - 1], WIBO_SUB_MAX) : 0; }
 
-// gilt die Kopie einer Seite im Flash noch als frisch? (höchstens 2 × Takt alt, mindestens WIBO_CACHE_MIN_AGE_S)
+// ab 1.8.0: Gültigkeit einer Kopie vom Server (Sekunden + 1, 0 = unbekannt)
+uint32_t &ttlOf(int k) {
+  static uint32_t none = 0;
+  if (!keyOk(k)) return none = 0;
+  return rtcTtl[cache::pageOf(k) - 1][cache::subOf(k)];
+}
+// Kopie geholt oder bestätigt (304): Zeit und Gültigkeit merken (ttl -1 = Server ohne Angabe)
+void confirmed(int k, int ttl) {
+  if (!keyOk(k)) return;
+  cacheAt(k) = nowSecs();
+  ttlOf(k) = ttl >= 0 ? (uint32_t)ttl + 1 : 0;
+}
+
+// gilt die Kopie einer Seite im Flash noch als frisch? Ab 1.8.0 so lange, wie der Server sagt (X-Ttl, je Seite: statische
+// Seiten bis Mitternacht, live-Seiten 2 × ihr Takt); ohne Angabe wie bisher höchstens 2 × Takt alt, mindestens
+// WIBO_CACHE_MIN_AGE_S
 bool fresh(int page) {
   if (!useCache || !keyOk(page)) return false;
-  const uint32_t at = cacheAt(page), now = nowSecs();
-  if (!at || now < at || now - at > max<uint32_t>(WIBO_CACHE_MIN_AGE_S, 2 * rtcTakt)) return false;
+  const uint32_t at = cacheAt(page), now = nowSecs(), t = ttlOf(page);
+  const uint32_t limit = t ? t - 1 : max<uint32_t>(WIBO_CACHE_MIN_AGE_S, 2 * rtcTakt);
+  if (!at || now < at || now - at > limit) return false;
   cache::Meta m;
   return cache::meta(page, m) && m.orient == epd::orient();
 }
@@ -674,13 +715,17 @@ bool drawCached(int page) {
   uint8_t *plane = nullptr;
   // ab 1.7.0: schon vorgeladen (während des letzten Zeichnens)? Dann nur den Kopf prüfen (gleicher Stand im Flash)
   lastFromNext = false;
-  if (nextBuf && nextKey == page && cache::meta(page, m) && !strcmp(m.etag, nextTag) && m.orient == epd::orient()) {
-    plane = nextBuf;
-    nextBuf = nullptr;
-    nextKey = 0;
-    lastFromNext = true;
-    if (rtcVh < 65535) rtcVh++;
-  } else {
+  for (RamPage &r : ramPg) {
+    if (plane || !r.buf || r.key != page) continue;
+    if (cache::meta(page, m) && !strcmp(m.etag, r.tag) && m.orient == epd::orient()) {
+      plane = r.buf;
+      r.buf = nullptr;
+      r.key = 0;
+      lastFromNext = true;
+      if (rtcVh < 65535) rtcVh++;
+    } else r.drop();  // Kopie hat sich inzwischen geändert
+  }
+  if (!plane) {
     hw::cpuBoost(true);  // ab 1.7.0: Lesen und Prüfsumme mit vollem Takt
     plane = cache::load(page, &m);
   }
@@ -819,6 +864,7 @@ uint32_t clockSleep(uint32_t s) {
   radioOff();
   noteSpi();  // ab 1.7.0: Rückfall bei einem lokalen Bildschirm (Hinweis, Fehler) merken
   rtcT.awake = millis();
+  cache::sleep();  // ab 1.8.0: SD-Karte abmelden (falls eingebunden)
   hw::deepSleep(seconds);
 }
 
@@ -848,6 +894,8 @@ bool drawStamped(int page, const char *why) {
   String t = why;
   const uint32_t at = cacheAt(page), now = (uint32_t)time(nullptr);
   if (at && now >= at) t += String(" - Stand vor ") + ageText(now - at);
+  // ab 1.8.0: Alter aus der Kopie selbst (Uhrzeit des Servers beim Speichern), etwa nach einem Neustart
+  else if (m.at && rtcEpochOk && epochNow() >= m.at) t += String(" - Stand vor ") + ageText(epochNow() - m.at);
   screens::stampNote(plane, t.c_str());
   drawKey = page;
   drawPlane(plane);
@@ -1303,6 +1351,7 @@ void applyBatch(const api::Batch &b, int n) {
   for (int p = 1; p <= n; p++) {
     if (b.state[p - 1] == 1 || b.state[p - 1] == 2) {
       rtcCacheAt[p - 1] = now;
+      rtcTtl[p - 1][0] = b.ttl[p - 1][0] >= 0 ? (uint32_t)b.ttl[p - 1][0] * 60 + 1 : 0;  // ab 1.8.0 (kommt in Minuten)
       if (b.acts) strlcpy(rtcAct[p - 1], b.act[p - 1], sizeof(rtcAct[0]));  // ab 1.5.0
       if (b.http == 200) rtcFld[p - 1] = b.field[p - 1];  // ab 1.6.0 (ältere Server: leer)
     }
@@ -1311,7 +1360,10 @@ void applyBatch(const api::Batch &b, int n) {
       cache::trimSubs(p, rtcSubs[p - 1]);
     }
     for (int k = 1; k <= WIBO_SUB_MAX; k++)
-      if (b.subState[p - 1][k - 1] == 1 || b.subState[p - 1][k - 1] == 2) rtcSubAt[p - 1][k - 1] = now;
+      if (b.subState[p - 1][k - 1] == 1 || b.subState[p - 1][k - 1] == 2) {
+        rtcSubAt[p - 1][k - 1] = now;
+        rtcTtl[p - 1][k] = b.ttl[p - 1][k] >= 0 ? (uint32_t)b.ttl[p - 1][k] * 60 + 1 : 0;
+      }
   }
   if (b.pageSet.length() && b.pageSet != rtcPageSet) Serial.println("[speicher] Seitenauswahl hat sich während des Abrufs geändert");
 }
@@ -1330,14 +1382,14 @@ void prefetch(int cur, int pages, bool all, const char *wake, bool subs) {
   const uint32_t t0 = millis();
   int done = 0;
   // ab 1.4.0: zuerst die Unterseiten der angezeigten Seite (Blättern durch die Einträge), sofern Platz im Flash
-  for (int k = 1; !all && k <= subsOf(cur) && cache::freeBytes() >= (size_t)WIBO_SUB_MIN_FREE; k++) {
+  for (int k = 1; !all && k <= subsOf(cur) && cache::room(cache::key(cur, k)); k++) {
     const int key = cache::key(cur, k);
     if (fresh(key)) continue;
     if (hw::peekLatched() != hw::NONE) break;
     api::Frame g = api::frame(cfg, cur, k, tagFor(key), batteryPct, WiFi.RSSI(), wake, true, true);
     api::release(g);
     if (g.result != api::OK && g.result != api::NOT_MODIFIED) break;
-    if (g.page == cur && g.sub == k && (g.stored || g.result == api::NOT_MODIFIED)) cacheAt(key) = nowSecs();
+    if (g.page == cur && g.sub == k && (g.stored || g.result == api::NOT_MODIFIED)) confirmed(key, g.ttl);
     done++;
   }
   for (int k = 1; k < n; k++) {
@@ -1349,7 +1401,7 @@ void prefetch(int cur, int pages, bool all, const char *wake, bool subs) {
     api::Frame g = api::frame(cfg, p, 0, tagFor(p), batteryPct, WiFi.RSSI(), wake, true, true);
     api::release(g);
     if (g.result != api::OK && g.result != api::NOT_MODIFIED) break;
-    if (g.pageId != "nacht" && g.page <= WIBO_CACHE_MAX_PAGES && (g.stored || g.result == api::NOT_MODIFIED)) rtcCacheAt[g.page - 1] = nowSecs();
+    if (g.pageId != "nacht" && g.page <= WIBO_CACHE_MAX_PAGES && (g.stored || g.result == api::NOT_MODIFIED)) confirmed(cache::key(g.page, 0), g.ttl);
     done++;
   }
   if (done) Serial.printf("[zeit] %d weitere Seite%s für den Zwischenspeicher: %lu ms\n", done, done == 1 ? "" : "n", (unsigned long)(millis() - t0));
@@ -1390,10 +1442,15 @@ int validCopies() {
   return n;
 }
 
-// ab 1.4.0: gültige Unterseiten im Flash (je Wachphase einmal gezählt)
+// ab 1.4.0: gültige Unterseiten im Flash (je Wachphase einmal gezählt); ab 1.8.0 nur so viele je Seite, wie sie hat (statt
+// immer WIBO_SUB_MAX Dateien je Platz abzufragen – das lag vor dem ersten Abruf jedes Aufwachens)
 int validSubs() {
   static int n = -1;
-  if (n < 0) n = useCache ? cache::countSubs(rtcPages) : 0;
+  if (n >= 0) return n;
+  n = 0;
+  cache::Meta m;
+  for (int p = 1; useCache && p <= min(rtcPages, WIBO_CACHE_MAX_PAGES); p++)
+    for (int k = 1; k <= subsOf(p); k++) n += cache::meta(cache::key(p, k), m) ? 1 : 0;
   return n;
 }
 
@@ -1425,7 +1482,11 @@ String diagHeader() {
              // letzten Durchgangs, Abruf mit Bild genutzt, kleinster freier Speicher (KB), Übertragung und BUSY des letzten Bilds,
              // Fenster im letzten Teilbild
              ";sp=" + (epd::spiHz() / 1000000) + ";sq=" + rtcSq + ";sd=" + rtcSd + ";vh=" + rtcVh + ";vs=" + rtcVs + ";wo=" + rtcWo +
-             ";bu=" + (rtcBu ? 1 : 0) + ";hm=" + (ESP.getMinFreeHeap() / 1024) + ";tx=" + rtcTx + ";bz=" + rtcBz + ";wk=" + rtcWk;
+             ";bu=" + (rtcBu ? 1 : 0) + ";hm=" + (ESP.getMinFreeHeap() / 1024) + ";tx=" + rtcTx + ";bz=" + rtcBz + ";wk=" + rtcWk +
+             // ab 1.8.0: SD-Karte (Zustand, Kopien, ms zum Einbinden), freier Flash (KB), letzte gepackte Kopie (Byte, ms),
+             // Seitenwechsel ohne bzw. mit WLAN
+             ";sk=" + cache::sdState() + ";sn=" + cache::sdCount() + ";sm=" + cache::sdMountMs() + ";fk=" + (cache::freeBytes() / 1024) +
+             ";cb=" + cache::lastBytes() + ";cw=" + cache::lastWriteMs() + ";ol=" + rtcOl + ";on=" + rtcOn;
   if (rtcOtaErr.code) d += String(";of=") + rtcOtaErr.code + ";oh=" + rtcOtaErr.http + ";oe=" + rtcOtaErr.err + ";ov=" + rtcOtaErrVer;
   if (rollback::pending()) d += String(";ob=") + rollback::boots();
   return d;
@@ -2057,6 +2118,8 @@ void setup() {
     rtcNoBundle = 0;
     rtcTx = rtcBz = 0;
     rtcWk = 0;
+    memset(rtcTtl, 0, sizeof(rtcTtl));
+    rtcOl = rtcOn = 0;
   }
   if (rtcNetMode == 2) rtcNetMode = 0;  // ab 1.6.0: nach dem Rückfall auf DHCP gilt wieder die neu gespeicherte Adresse
   rtcWakeN++;  // ab 1.4.4: jede Wachphase einmal (X-Diag wn)
@@ -2089,6 +2152,7 @@ void setup() {
   // und in der Nachtruhe, ob der Server das Nachtbild oder die gewählte Seite schickt
   bool user = esp_sleep_get_wakeup_cause() != ESP_SLEEP_WAKEUP_TIMER;
   useCache = WIBO_PAGE_CACHE && !api::grayMode() && cache::begin();
+  cache::setEpoch(rtcEpochOff, rtcEpochOk);  // ab 1.8.0
 
   // ab 1.6.0: Wecker nur für die Uhr (am Netzteil, Uhr-Feld auf dem angezeigten Bild, nächster Abruf noch nicht fällig):
   // Feld ohne WLAN nachzeichnen und weiterschlafen
@@ -2158,6 +2222,7 @@ void setup() {
       } else actDone('F');
       rtcPage = page;
       rtcSub = sub;
+      if (awakeUser && rtcOl < 65535) rtcOl++;  // ab 1.8.0
       Serial.printf("[zeit] Seitenwechsel ohne WLAN: %lu ms\n", (unsigned long)(millis() - tStep));
     } else {
       // ab 1.3.2: jemand wartet – irgendeine Kopie aus dem Flash sofort zeichnen (auch eine ältere), das WLAN verbindet sich
@@ -2184,6 +2249,7 @@ void setup() {
         // schon der nächste Druck gemerkt: nicht erst nachladen, gleich weiterblättern
         Serial.println("[tasten] nächster Druck wartet – Nachladen übersprungen");
       } else {
+        if (!pass && rtcOn < 65535) rtcOn++;  // ab 1.8.0: Seitenwechsel per Taste mit WLAN
         ensureWifi();
         // ETag: der Kopie im Flash – in der Nachtruhe der des angezeigten Nachtbilds (das nicht zwischengespeichert wird)
         const String tag = force ? String() : rtcRest && !user && rtcShown == want ? String(rtcShownTag) : tagFor(want);
@@ -2194,7 +2260,7 @@ void setup() {
         const bool ofSent = rtcOtaErr.code != 0;  // ab 1.4.4: Grund eines misslungenen Updates geht mit diesem Abruf mit
         // ab 1.7.0: planmäßig angezeigte und alle übrigen Seiten in EINER Anfrage (ältere Server: 404 → frame, dann Sammelabruf)
         api::Frame f;
-        api::Batch bb;
+        static api::Batch bb;  // ab 1.8.0 statisch: mit 20 Plätzen zu groß für den Stapel neben TLS
         bool bundled = false, tried = false;
         if (pass && WIBO_BUNDLE && useCache && !rtcRest && rtcNoBundle == 0) {
           tried = true;
@@ -2261,6 +2327,7 @@ void setup() {
         if (f.now > 1000000000UL) {
           rtcEpochOff = (int32_t)((int64_t)f.now - (int64_t)time(nullptr));
           rtcEpochOk = true;
+          cache::setEpoch(rtcEpochOff, true);  // ab 1.8.0: Uhrzeit in neuen Kopien
         }
         if (f.page >= 1 && f.page <= WIBO_CACHE_MAX_PAGES && f.sub == 0) rtcFld[f.page - 1] = api::parseField(f.field.c_str());
         if (f.result == api::OK) {
@@ -2299,7 +2366,7 @@ void setup() {
         if (!rtcRest) rtcTakt = (uint32_t)f.refresh;
         rtcNextAt = nowSecs() + (uint32_t)f.refresh;
         if (useCache && f.pageId != "nacht" && f.page <= WIBO_CACHE_MAX_PAGES && (f.stored || f.result == api::NOT_MODIFIED))
-          cacheAt(got) = nowSecs();
+          confirmed(got, f.ttl);
         if (bundled) applyBatch(bb, min(f.pages, WIBO_CACHE_MAX_PAGES));  // ab 1.7.0: übrige Seiten kamen mit
         wifiSync(f.wifi);  // ab 1.4.0: WLAN-Aufträge aus dem Spiel und Ergebnisse (WLAN ist noch an)
         maybeUpdate(f, user);
@@ -2310,14 +2377,14 @@ void setup() {
           if (f.drawn) markShown(got, f.etag);  // Graustufen: schon im Display
           else if (f.plane) {
             // ohne Zwischenspeicher geholt: nachtragen (Unterseiten nur mit genug Platz)
-            if (useCache && f.pageId != "nacht" && f.page <= WIBO_CACHE_MAX_PAGES && (sub == 0 || cache::freeBytes() >= (size_t)WIBO_SUB_MIN_FREE)) {
+            if (useCache && f.pageId != "nacht" && f.page <= WIBO_CACHE_MAX_PAGES && cache::room(got)) {
               cache::Meta m;
               strlcpy(m.etag, f.etag.c_str(), sizeof(m.etag));
               strlcpy(m.id, f.pageId.c_str(), sizeof(m.id));
               strlcpy(m.set, f.pageSet.c_str(), sizeof(m.set));
               m.orient = epd::orient();
               m.subs = sub == 0 ? (uint8_t)subsOf(f.page) : 0;
-              if (cache::storePlane(got, m, f.plane)) cacheAt(got) = nowSecs();
+              if (cache::storePlane(got, m, f.plane)) confirmed(got, f.ttl);
             }
             stampClock(f.plane, got);  // ab 1.6.0
             drawKey = got;

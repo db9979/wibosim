@@ -42,7 +42,7 @@ struct Conn {
 };
 
 const char *kHeaders[] = {"ETag", "X-Refresh", "X-Page", "X-Pages", "X-Firmware-Target", "X-Update-Now", "X-Firmware-Version", "X-Firmware-Sha256", "X-Orient", "X-Home", "X-Rest", "X-Page-Id", "X-Page-Set", "X-Config", "X-Note", "X-Parts",
-                          "X-Sub", "X-Subs", "X-Fav", "X-Home-Page", "X-Jump", "X-Wifi", "X-Act", "X-Enc", "X-Img-Crc", "X-Base", "X-Field", "X-Now"};
+                          "X-Sub", "X-Subs", "X-Fav", "X-Home-Page", "X-Jump", "X-Wifi", "X-Act", "X-Enc", "X-Img-Crc", "X-Base", "X-Field", "X-Now", "X-Ttl"};
 uint8_t grayChoice = 0;
 String extraDiag, extraKeys, extraRollback, extraActs, extraNets, extraSpi;
 
@@ -385,6 +385,7 @@ void readFrameHead(HTTPClient &http, Frame &f) {
       f.orientChanged = true;
     }
   }
+  f.ttl = headerInt(http, "X-Ttl");  // ab 1.8.0
   if (f.refresh < 60) f.refresh = 300;
   if (f.pages < 1) f.pages = 1;
   if (f.page < 1) f.page = 1;
@@ -412,7 +413,7 @@ void mainBody(WiFiClient *st, int len, uint8_t enc, const char *crc, const char 
     if (!pl) {
       if (bad && enc == 2) f.enc = 3;  // Differenz passt nicht: frame() holt gleich das volle Bild
       f.result = NET_ERROR;
-    } else if (toCache && f.pageId != "nacht" && cache::ready() && (f.sub == 0 || cache::freeBytes() >= (size_t)WIBO_SUB_MIN_FREE)) {
+    } else if (toCache && f.pageId != "nacht" && cache::ready() && cache::room(cache::key(f.page, f.sub))) {
       f.stored = cache::storePlane(cache::key(f.page, f.sub), metaOf(f.etag.c_str(), f.pageId.c_str(), f.pageSet.c_str(), f.subs), pl);
       if (f.stored) free(pl);
       else f.plane = pl;
@@ -429,7 +430,7 @@ void mainBody(WiFiClient *st, int len, uint8_t enc, const char *crc, const char 
     read = false;
     return;
   }
-  // ab 1.4.0: Unterseiten nur, solange im Flash genug Platz bleibt (die Seiten selbst gehen vor)
+  // ab 1.4.0: Unterseiten nur, solange im Flash genug Platz bleibt (die Seiten selbst gehen vor); roh nur in den Flash
   if (toCache && f.pageId != "nacht" && cache::ready() && !(f.sub > 0 && cache::freeBytes() < (size_t)WIBO_SUB_MIN_FREE)) {
     f.stored = cache::store(cache::key(f.page, f.sub), metaOf(f.etag.c_str(), f.pageId.c_str(), f.pageSet.c_str(), f.subs), st, kReadTimeoutMs);
     f.result = f.stored ? OK : NET_ERROR;
@@ -560,28 +561,30 @@ struct MainPart {
 };
 
 // Teile einer Sammelantwort: je Teil eine Zeile „<seite>[.<unterseite>] <status> <länge> <etag> <id>[ <unterseiten>[ <aktionen>
-// [ <enc> <crc> <felder>]]]“ (Unterseiten ab 1.4.0, nur mit subs=1 oder acts=1; Aktionen ab 1.5.0 mit acts=1, „-“ = keine;
-// ab 1.6.0 mit z=1 Art der Daten, Prüfsumme und Uhr-Felder), danach <länge> Byte Bild. false = Datenstrom nicht mehr in Takt
+// [ <enc> <crc> <felder>[ <ttl>]]]]“ (Unterseiten ab 1.4.0, nur mit subs=1 oder acts=1; Aktionen ab 1.5.0 mit acts=1, „-“ = keine;
+// ab 1.6.0 mit z=1 Art der Daten, Prüfsumme und Uhr-Felder; ab 1.8.0 mit ttl=1 die Gültigkeit in Sekunden), danach <länge> Byte
+// Bild. false = Datenstrom nicht mehr in Takt
 bool readParts(WiFiClient *st, int total, Batch &b, int skip, MainPart *mp) {
   size_t used = 0;
   bool ok = true;
   char line[256];
   while (ok && total > 0 && used < (size_t)total) {
     if (!readLine(st, line, sizeof(line), used)) { ok = false; break; }
-    int page = 0, sub = 0, status = 0, len = -1, subs = -1;
+    int page = 0, sub = 0, status = 0, len = -1, subs = -1, ttl = -1;
     char etag[64] = {0}, id[20] = {0}, act[28] = {0}, enc[8] = {0}, crc[12] = {0}, fld[72] = {0};
     char *sp = strchr(line, ' ');
     if (sp) *sp = 0;
     page = atoi(line);
     const char *dot = strchr(line, '.');
     if (dot) sub = atoi(dot + 1);
-    const int got = sp ? sscanf(sp + 1, "%d %d %63s %19s %d %27s %7s %11s %71s", &status, &len, etag, id, &subs, act, enc, crc, fld) : 0;
+    const int got = sp ? sscanf(sp + 1, "%d %d %63s %19s %d %27s %7s %11s %71s %d", &status, &len, etag, id, &subs, act, enc, crc, fld, &ttl) : 0;
     if (got < 4 || len < 0 || used + (size_t)len > (size_t)total) { ok = false; break; }
     const uint8_t ec = got >= 9 ? (strcmp(enc, "rle") == 0 ? 1 : strcmp(enc, "delta") == 0 ? 2 : 0) : 0;
     if (mp && !mp->done && page == mp->page && sub == mp->sub) {
       // ab 1.7.0: die angezeigte Seite (Kopfzeilen schon gelesen) – wie frame(), Basis einer Differenz ist die Kopie im Flash
       mp->done = true;
       Frame &f = *mp->f;
+      if (got >= 10 && f.ttl < 0) f.ttl = ttl;  // ab 1.8.0 (sonst aus X-Ttl)
       if (status == 304 && len == 0) {
         f.result = NOT_MODIFIED;
         continue;
@@ -606,13 +609,14 @@ bool readParts(WiFiClient *st, int total, Batch &b, int skip, MainPart *mp) {
       if (mine && sub == 0) strlcpy(b.act[page - 1], strcmp(act, "-") == 0 ? "" : act, sizeof(b.act[0]));
     }
     if (got >= 9 && mine && sub == 0) b.field[page - 1] = parseField(fld);
+    if (got >= 10 && mine && ttl >= 0) b.ttl[page - 1][sub] = (int16_t)min(ttl / 60, 32767);  // ab 1.8.0 (Minuten)
     if (status == 200) b.wire += (uint32_t)len;
     uint8_t *state = !mine ? nullptr : sub ? &b.subState[page - 1][sub - 1] : &b.state[page - 1];
     if (status == 304 && len == 0) {
       if (state) { *state = 1; b.same++; }
       continue;
     }
-    const bool room = sub == 0 || cache::freeBytes() >= (size_t)WIBO_SUB_MIN_FREE;
+    const bool room = cache::room(cache::key(page, sub));  // ab 1.8.0: Flash mit Reserve oder SD-Karte
     if (status == 200 && ec && state && room) {
       // ab 1.6.0: gepackt bzw. Differenz zur Kopie im Flash (Basis = ETag aus X-Have, geprüft über die Prüfsumme)
       bool bad = false, rd = true;
@@ -675,7 +679,7 @@ Batch framesOnce(const Settings &s, int skip, const String *have, int n, bool wa
     pageConn->reuse = true;
   }
   Conn *c = pageConn;
-  if (!c->open(s.server + "/api/device/frames?skip=" + skip + (wantSubs ? "&subs=1" : "") + "&acts=1&z=1&" + fmtParams())) {
+  if (!c->open(s.server + "/api/device/frames?skip=" + skip + (wantSubs ? "&subs=1" : "") + "&acts=1&z=1&ttl=1&" + fmtParams())) {
     disconnect();
     return b;
   }
@@ -711,7 +715,7 @@ Frame bundleOnce(const Settings &s, int page, int sub, const String &etag, int b
     pageConn->reuse = true;
   }
   Conn *c = pageConn;
-  if (!c->open(s.server + "/api/device/bundle?page=" + page + (sub > 0 ? String("&sub=") + sub : String()) + (wantSubs ? "&subs=1" : "") + "&acts=1&z=1&" + fmtParams())) {
+  if (!c->open(s.server + "/api/device/bundle?page=" + page + (sub > 0 ? String("&sub=") + sub : String()) + (wantSubs ? "&subs=1" : "") + "&acts=1&z=1&ttl=1&" + fmtParams())) {
     disconnect();
     return f;
   }

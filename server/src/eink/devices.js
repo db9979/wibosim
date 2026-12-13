@@ -182,10 +182,10 @@ const DIAG_KEYS = {
   // ab 1.3.1: Ruhewerte als Rohwert, „frei ab“ je Leiter, Tastentabelle (Stand, Anzahl, unbestätigt), Light-Sleep, USB
   r1: [-1, 4095], r2: [-1, 4095], f1: [0, 3300], f2: [0, 3300], kr: [0, 65535], kn: [0, 6], kp: [0, 1], ls: [0, 1], us: [0, 1],
   // ab 1.3.2: Zeit vom letzten Tastendruck bis zum Bild (ms), Sammelabruf genutzt, gültige Seiten im Flash, Teilaktualisierung für das Zustandsfeld
-  fi: [0, 600_000], sb: [0, 1], cv: [0, 12], zf: [0, 1],
+  fi: [0, 600_000], sb: [0, 1], cv: [0, 20], zf: [0, 1],   // cv ab 1.8.0 bis 20 Plätze
   // ab 1.4.0: Sekunden seit dem letzten Tastendruck, Teilbilder seit dem Start (Anzahl), Dauer des letzten Teil- und Vollbilds
   // (ms), Testmuster gezeichnet (1), Unterseiten im Flash
-  ui: [0, 864_000], pq: [0, 65_535], pd: [0, 60_000], fd: [0, 60_000], pt: [0, 1], cs: [0, 40],
+  ui: [0, 864_000], pq: [0, 65_535], pd: [0, 60_000], fd: [0, 60_000], pt: [0, 1], cs: [0, 100],
   // ab 1.4.4: Nummer der Wachphase seit dem Kaltstart; Grund des letzten misslungenen Updates (OTA_FAIL), HTTP-Status bzw.
   // Ladestand, Fehler von Update.getError() und Version als Zahl a·10000 + b·100 + c
   wn: [0, 65_535], of: [0, 20], oh: [-99, 999], oe: [0, 255], ov: [0, 999_999],
@@ -197,6 +197,10 @@ const DIAG_KEYS = {
   // der nächsten Seite in den Arbeitsspeicher, WLAN-Zeit des letzten Durchgangs (ms), Abruf mit Bild genutzt, kleinster freier
   // Arbeitsspeicher (KiB), Übertragung und BUSY des letzten Bilds (ms), Fenster im letzten Teilbild
   sp: [0, 80], sq: [0, 65_535], sd: [0, 60_000], vh: [0, 65_535], vs: [0, 65_535], wo: [0, 600_000], bu: [0, 1], hm: [0, 400], tx: [0, 60_000], bz: [0, 60_000], wk: [0, 8],
+  // ab 1.8.0: SD-Karte (0 nicht eingebaut, 1 eingebunden, 2 Fehler, 3 pausiert, 4 nicht gebraucht), Kopien auf der Karte, Dauer
+  // des Einbindens (ms), freier Flash (KiB), Größe (Byte) und Schreibdauer (ms) der letzten gepackten Kopie, Seitenwechsel per
+  // Taste seit dem Start ohne bzw. mit WLAN
+  sk: [0, 4], sn: [0, 200], sm: [0, 60_000], fk: [0, 4096], cb: [0, 120_000], cw: [0, 60_000], ol: [0, 65_535], on: [0, 65_535],
 };
 
 // ---------------------------------------------------------------- Weckgrund (X-Wake, X-Diag rr/ch/wn; Zählung ab 1.3.1)
@@ -246,7 +250,7 @@ export const unpackVersion = (n) => (Number.isFinite(n) && n > 0 ? `${Math.floor
 /** X-Diag „mv=4012;ma=-12;…“ → Zahlen (unbekannte Schlüssel und Unsinn fallen weg) */
 export function parseDiag(h) {
   const out = {};
-  for (const part of String(h ?? '').slice(0, 600).split(';')) {
+  for (const part of String(h ?? '').slice(0, 1000).split(';')) {   // ab 1.8.0 mehr Kennwerte (bis 1.7.0 reichten 600 Zeichen)
     const [k, v] = part.split('=');
     const lim = DIAG_KEYS[k?.trim()];
     const n = Number(v);
@@ -465,13 +469,49 @@ export function pageSecs(secs, { id = '', mode = 'boerse', st = null, now = 0, c
 export const BATCH_MAX = 12;
 /** höchstens so viele Seiten gleichzeitig eingeschaltet (Seitenpunkte der Fußzeile bleiben lesbar; docs/INFOMONITOR.md) */
 export const MAX_ON_PAGES = 20;
-/** X-Have „2="abc-bw-cw",3="def-bw-cw"“ → Map Seite → ETag (Unsinn fällt weg) */
+/**
+ * ab Firmware 1.8.0 (X-Cap p20 bzw. X-Firmware ≥ 1.8.0): Die Firmware speichert Seiten gepackt im Flash und, falls eine SD-Karte
+ * steckt, zusätzlich dort – damit haben alle gleichzeitig möglichen Seiten (MAX_ON_PAGES) samt Unterseiten Platz. Sammelabruf,
+ * X-Have und Unterseiten gelten dann für die Plätze 1…CACHE_SLOTS_P20, und je Abruf kommen bis zu SUB_BATCH_P20 Unterseiten mit.
+ */
+export const FW_18 = '1.8.0';
+export const fw18 = (d) => !!d?.fw && cmpVersion(d.fw, FW_18) >= 0;
+export const CACHE_SLOTS_P20 = MAX_ON_PAGES;
+export const SUB_BATCH_P20 = 16;
+/** Plätze mit Zwischenspeicher im Gerät (Sammelabruf, Unterseiten): 12 bis Firmware 1.7.x, ab 1.8.0 bzw. X-Cap p20 alle 20 */
+export function cacheSlots(d, cap = '') { return capsOf(cap).p20 || fw18(d) ? CACHE_SLOTS_P20 : BATCH_MAX; }
+/** höchstens so viele Unterseiten je Sammelabruf bzw. Abruf mit Bild */
+export function subBatchMax(d, cap = '') { return capsOf(cap).p20 || fw18(d) ? SUB_BATCH_P20 : SUB_BATCH_MAX; }
+/**
+ * ab 1.8.0 (X-Cap ttl): Gültigkeit einer Kopie im Gerät in Sekunden (X-Ttl bzw. 11. Feld je Teil). So lange zeichnet die
+ * Firmware die Seite beim Blättern ohne WLAN; danach zeigt sie die Kopie sofort und fragt bedingt nach (304 = bestätigt).
+ *   - Seiten, deren Inhalt sich nur einmal am Tag ändert (Bedienung, Gesten, Begriff des Tages; STATIC_PAGES): bis kurz
+ *     nach Mitternacht (Zeitzone des Spiels), höchstens TTL_STATIC_MAX_S
+ *   - alle anderen: zweimal ihr eigener Takt (pageSecs, also live/mittel/ruhig, Netzteil, Nachtruhe), mindestens
+ *     TTL_MIN_S, höchstens TTL_MAX_S – wie die bisherige Regel der Firmware (2 × Takt, mindestens 10 Minuten), aber je Seite
+ * Die Uhrzeit „Stand“ im Bild bleibt die der letzten inhaltlichen Änderung; eine Kopie gibt sich also nie als neuer aus, als
+ * sie ist. Das Meldungsband einer lange gültigen Seite kann beim Blättern ohne WLAN fehlen – die angezeigte Seite holt das Gerät
+ * bei jedem planmäßigen Aufwachen ohnehin neu.
+ */
+export const STATIC_PAGES = Object.freeze(['bedienung', 'gesten', 'begriff']);
+export const TTL_MIN_S = 600, TTL_MAX_S = 6 * 3600, TTL_STATIC_MAX_S = 24 * 3600;
+export function copyTtl(id, refresh, { now = 0, tz = 'Europe/Berlin' } = {}) {
+  const r = Number.isFinite(refresh) && refresh > 0 ? refresh : 300;
+  if (STATIC_PAGES.includes(id)) {
+    const t = tzParts(now, tz);
+    const toMidnight = 86_400 - (t.hh * 3600 + t.mm * 60 + (t.ss ?? 0)) + 60;
+    return Math.max(TTL_MIN_S, Math.min(TTL_STATIC_MAX_S, toMidnight));
+  }
+  return Math.max(TTL_MIN_S, Math.min(TTL_MAX_S, 2 * r));
+}
+/** X-Have „2="abc-bw-cw",3="def-bw-cw"“ → Map Seite → ETag (Unsinn fällt weg). Ab 1.8.0 Plätze bis MAX_ON_PAGES; was über die
+ *  Plätze des Geräts hinausgeht, liest frames() ohnehin nicht */
 export function parseHave(h) {
   const out = new Map();
-  for (const part of String(h ?? '').slice(0, 3000).split(',')) {
+  for (const part of String(h ?? '').slice(0, 6000).split(',')) {
     // ab 1.4.0 auch Unterseiten „P.k“ (Schlüssel dann als Text „P.k“)
     const m = /^\s*(\d{1,2})(?:\.(\d))?\s*=\s*("?[A-Za-z0-9_-]{1,80}"?)\s*$/.exec(part);
-    if (!m || Number(m[1]) < 1 || Number(m[1]) > BATCH_MAX) continue;
+    if (!m || Number(m[1]) < 1 || Number(m[1]) > MAX_ON_PAGES) continue;
     if (m[2] !== undefined) { if (Number(m[2]) >= 1) out.set(`${m[1]}.${m[2]}`, m[3]); } else out.set(Number(m[1]), m[3]);
   }
   return out;
@@ -1613,17 +1653,26 @@ export class Devices {
     const tp = tzParts(t, tz);
     // feste Takte: Uhrzeit des Abrufs (jedes Mal ein neues Bild); sonst Uhrzeit der letzten inhaltlichen Änderung
     const stand = stamp ?? `${String(tp.hh).padStart(2, '0')}:${String(tp.mm).padStart(2, '0')}`;
-    const t0 = Date.now();
-    const r = renderAll(sub ? subSvg(m, stand, pageSvg) : pageSvg(m, stand), { png: false });   // PNG nur für die Vorschau (encode), nicht für Geräte
-    const ms = Date.now() - t0;
-    this.stats.renders++;
-    this.stats.renderMs += ms;
-    if (pre) this.stats.prerenders++;
-    const rk = sub ? `${id}.sub` : id;
-    const pr = this.pageRender.get(rk) ?? { n: 0, ms: 0, max: 0 };
-    pr.n++; pr.ms += ms; pr.max = Math.max(pr.max, ms);
-    this.pageRender.set(rk, pr);
-    c = { hash, stand, levels: r.levels, gray2: r.gray2, at: t, notes: noteIdsOf(m), model: m };
+    // ab Server für Firmware 1.8.0: erst rastern, wenn jemand das Bild braucht (levels/gray2). Hat das Gerät die Seite schon
+    // (ETag = Hash des Modells), kostet sie so nur den Modellaufbau – etwa nach einem Neustart des Servers oder wenn der
+    // Bildspeicher (CACHE_MAX) die Seite verdrängt hat. Die Uhrzeit „Stand“ steht schon jetzt fest (Zeit der Änderung).
+    let r = null;
+    const draw = () => {
+      if (r) return r;
+      const t0 = Date.now();
+      r = renderAll(sub ? subSvg(m, stand, pageSvg) : pageSvg(m, stand), { png: false });   // PNG nur für die Vorschau (encode), nicht für Geräte
+      const ms = Date.now() - t0;
+      this.stats.renders++;
+      this.stats.renderMs += ms;
+      if (pre) this.stats.prerenders++;
+      const rk = sub ? `${id}.sub` : id;
+      const pr = this.pageRender.get(rk) ?? { n: 0, ms: 0, max: 0 };
+      pr.n++; pr.ms += ms; pr.max = Math.max(pr.max, ms);
+      this.pageRender.set(rk, pr);
+      return r;
+    };
+    c = { hash, stand, get levels() { return draw().levels; }, get gray2() { return draw().gray2; }, at: t, notes: noteIdsOf(m), model: m };
+    if (pre) draw();   // Vorausrendern: genau dafür
     this.cache.delete(key);
     this.cache.set(key, c);
     while (this.cache.size > CACHE_MAX) this.cache.delete(this.cache.keys().next().value);
@@ -1685,7 +1734,7 @@ export class Devices {
    * Ab Firmware 1.3.0 kommen dazu: config (X-Config, Geräte-Einstellungen) und note (X-Note, Kennung der Meldung im Band).
    * @returns {{body: Buffer|null, etag: string, refresh: number, page: number, pages: number, pageId: string, pageSet: string, firmware: string|null, orient: number, home: number, rest: number|null, config: string, note: string}}
    */
-  frame(d, p, { page = 1, fmt = 'planes', rot = 'cw', etag = '', wake = '', prefetch = false, sub = 0, cap = '' } = {}) {
+  frame(d, p, { page = 1, fmt = 'planes', rot = 'cw', etag = '', wake = '', prefetch = false, sub = 0, cap = '', prerender = true } = {}) {
     if (!FORMATS.includes(fmt)) throw new Error('Unbekanntes Format');
     const now = this.now(), tz = this.g.cfg.timezone;
     const pr = this.prefs(p);
@@ -1744,8 +1793,8 @@ export class Devices {
     const keys = this.#keyLabels(d, p, id, { rot, wake, prefetch, off: nightImg || alt, act: look.act, now });
     let img = this.#image(p, id, { index: i + 1, count: nightImg ? 0 : n, ...look, rest: nightImg ? nw.label : null, keys });
     // ab 1.4.0: Unterseiten (Einträge der Seite einzeln); der Ereignis-Sprung zu einem Kursalarm öffnet den Eintrag des Werts
-    // Unterseiten nur auf den Plätzen mit Flash-Zwischenspeicher (1…BATCH_MAX); dahinter kennt die Firmware keine
-    const subs = v14 && !nightImg && !alt && i < BATCH_MAX ? subCount(p, img.model) : 0;
+    // Unterseiten nur auf den Plätzen mit Flash-Zwischenspeicher (1…BATCH_MAX, ab 1.8.0 1…20); dahinter kennt die Firmware keine
+    const subs = v14 && !nightImg && !alt && i < cacheSlots(d, cap) ? subCount(p, img.model) : 0;
     if (jumpSym && subs) { const j = (img.model?.data?.items ?? []).slice(0, subs).findIndex((x) => x?.sym === jumpSym); if (j >= 0) k = j + 1; }
     if (k > subs) k = 0;
     if (k > 0) img = this.#image(p, id, { index: i + 1, count: n, ...look, sub: k, overview: img.model });
@@ -1766,7 +1815,8 @@ export class Devices {
     if (jump) this.stats[jump === 'e' ? 'eventJumps' : 'profileJumps']++;
     this.dirty.add(d.id);
     // Firmware mit Seiten-Zwischenspeicher holt gleich die übrigen Seiten: im Hintergrund vorausrendern
-    if (!prefetch && !nightImg && n > 1 && d.fw && cmpVersion(d.fw, '1.2.0') >= 0) this.#prerender(p, pages, i, look, fmt, rot);
+    // (nicht beim Abruf mit Bild: dort folgen die übrigen Seiten sofort in derselben Antwort)
+    if (prerender && !prefetch && !nightImg && n > 1 && d.fw && cmpVersion(d.fw, '1.2.0') >= 0) this.#prerender(p, pages, i, look, fmt, rot);
     // Hat das Gerät schon dieses Bild – oder eins, das sich davon nur unwesentlich unterscheidet?
     const have = String(etag ?? '').split(',').map((s) => s.trim().replace(/^W\//, '')).filter(Boolean);
     const sk = `${d.id}|${i}|${id}|${k}|${fmt}|${rot}`;
@@ -1815,6 +1865,8 @@ export class Devices {
       this.stats.rawBytes += raw.length; this.stats.wireBytes += body.length;
     }
     if (cp.clk) { z16.field = nightImg ? '' : fieldHeader(fieldsOf(img.model, now, tzOffsetS(now, tz))); z16.now = Math.floor(now / 1000); }
+    // ab 1.8.0 (X-Cap ttl): wie lange die Kopie im Gerät ohne Nachfrage gilt (Nachtbild und eingeschobene Seiten: nicht speichern)
+    if (cp.ttl) z16.ttl = nightImg || alt ? 0 : copyTtl(id, refresh, { now, tz });
     return {
       body, etag: out, ...z16, refresh, page: i + 1, pages: n, pageId: nightImg ? 'nacht' : id, pageSet: pageSetKey(pages),
       firmware: target, updNow: !!target && optOf(d).upd === 'sofort', orient: orientFlags(orientOf(d)), home: HOME_MODES[pr.home].secs, rest: nw.on ? refresh : null,
@@ -1963,7 +2015,7 @@ export class Devices {
    */
   async frames(d, p, { fmt = 'bw', rot = 'cw', have = new Map(), skip = 0, subs = false, cap = '' } = {}) {
     const pages = visiblePages(this.g, p, this.prefs(p).pages);
-    const n = Math.min(pages.length, BATCH_MAX);
+    const n = Math.min(pages.length, cacheSlots(d, cap));   // ab 1.8.0 bis zu 20 Plätze
     const parts = [];
     this.stats.batches++;
     // ab 1.4.0 (subs = true, nur wenn die Firmware es anfordert): je Seite die Zahl der Unterseiten und die Unterseiten
@@ -1975,18 +2027,18 @@ export class Devices {
       const f = this.frame(d, p, { page: k, fmt, rot, etag: k === skip ? '' : have.get(k) ?? '', wake: 'button', prefetch: true, cap });
       if (subs && f.subs) subOf.set(k, f.subs);
       if (k === skip) continue;
-      parts.push({ page: f.page, sub: 0, subs: f.subs ?? 0, status: f.body ? 200 : 304, etag: f.etag, pageId: f.pageId, body: f.body, act: f.act ?? '', enc: f.enc ?? '', crc: f.crc ?? '', field: f.field ?? '' });
+      parts.push({ page: f.page, sub: 0, subs: f.subs ?? 0, status: f.body ? 200 : 304, etag: f.etag, pageId: f.pageId, body: f.body, act: f.act ?? '', enc: f.enc ?? '', crc: f.crc ?? '', field: f.field ?? '', ttl: f.ttl });
       if (!f.body) this.stats.batchUnchanged++;
     }
     if (subs) {
-      let left = SUB_BATCH_MAX;
+      let left = subBatchMax(d, cap);
       const order = [...subOf.keys()].sort((a, b) => (a === skip ? -1 : b === skip ? 1 : a - b));
       for (const k of order) {
         for (let j = 1; j <= subOf.get(k) && left > 0; j++, left--) {
           await new Promise((r) => setImmediate(r));
           const f = this.frame(d, p, { page: k, sub: j, fmt, rot, etag: have.get(`${k}.${j}`) ?? '', wake: 'button', prefetch: true, cap });
           if (f.sub !== j) continue;
-          parts.push({ page: f.page, sub: j, subs: f.subs, status: f.body ? 200 : 304, etag: f.etag, pageId: f.pageId, body: f.body, act: '', enc: f.enc ?? '', crc: f.crc ?? '', field: f.field ?? '' });
+          parts.push({ page: f.page, sub: j, subs: f.subs, status: f.body ? 200 : 304, etag: f.etag, pageId: f.pageId, body: f.body, act: '', enc: f.enc ?? '', crc: f.crc ?? '', field: f.field ?? '', ttl: f.ttl });
           if (!f.body) this.stats.batchUnchanged++;
         }
       }
@@ -2002,8 +2054,8 @@ export class Devices {
    * @returns {Promise<{frame: object, parts: object[], pages: number, pageSet: string}>}
    */
   async bundle(d, p, { page = 1, sub = 0, fmt = 'bw', rot = 'cw', etag = '', wake = '', have = new Map(), subs = false, cap = '' } = {}) {
-    const f = this.frame(d, p, { page, sub, fmt, rot, etag, wake, cap });
-    const main = { page: f.page, sub: f.sub ?? 0, subs: f.subs ?? 0, status: f.body ? 200 : 304, etag: f.etag, pageId: f.pageId, body: f.body, act: f.act ?? '', enc: f.enc ?? '', crc: f.crc ?? '', field: f.field ?? '' };
+    const f = this.frame(d, p, { page, sub, fmt, rot, etag, wake, cap, prerender: false });
+    const main = { page: f.page, sub: f.sub ?? 0, subs: f.subs ?? 0, status: f.body ? 200 : 304, etag: f.etag, pageId: f.pageId, body: f.body, act: f.act ?? '', enc: f.enc ?? '', crc: f.crc ?? '', field: f.field ?? '', ttl: f.ttl };
     this.stats.bundles++;
     if (f.pageId === 'nacht' || f.rest) return { frame: f, parts: [main], pages: f.pages, pageSet: f.pageSet };
     const r = await this.frames(d, p, { fmt, rot, have, skip: f.page, subs, cap });
@@ -2100,6 +2152,8 @@ export class Devices {
       fw16: fw16(d), stretch: fw16(d) ? batteryStretch(d.battery, this.charging(d)) : 1, cold: this.coldView(d),
       // ab 1.7.0: schnelles Blättern und SPI-Takt (Takt in MHz, Grund eines Rückfalls)
       fw17: fw17(d), spi: d.spi ? { mhz: d.spi.mhz, why: d.spi.why, text: SPI_WHY[d.spi.why] ?? '', at: d.spi.at } : null,
+      // ab 1.8.0: Plätze mit Zwischenspeicher im Gerät (12 bzw. 20)
+      fw18: fw18(d), cacheSlots: cacheSlots(d),
     };
   }
   /** Ansicht für den Besitzer: dazu die WLAN-Verwaltung (SSIDs am Gerät, Aufträge – nie Passwörter) */
@@ -2113,7 +2167,9 @@ export class Devices {
       // ab 1.4.0: Auswahl für Unterseiten, Tageszeit-Profile, Update-Fenster, Vollbild-Abstand
       subPages: Object.fromEntries(Object.entries(SUB_PAGES).map(([k, v]) => [k, v.label])), profWindows: PROF_WINDOWS, profWindow: profWindow(this.g.clock.state(this.now()), this.now(), this.g.cfg.timezone, this.prefs(p).prof),
       updModes: UPD_MODES, fullMinSteps: FULL_MIN_STEPS, fw14: FW_14,
-      maxOn: MAX_ON_PAGES, cachePages: BATCH_MAX,   // höchstens so viele Seiten an; Zwischenspeicher und Unterseiten auf den ersten
+      // höchstens so viele Seiten an; Zwischenspeicher und Unterseiten auf den ersten cachePages (ab 1.8.0 bei allen Geräten
+      // des Spielers 20, sonst 12)
+      maxOn: MAX_ON_PAGES, cachePages: this.mine(p.id).length ? Math.min(...this.mine(p.id).map((d) => cacheSlots(d))) : BATCH_MAX,
     };
   }
 

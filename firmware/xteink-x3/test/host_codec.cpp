@@ -49,6 +49,27 @@ int main(int argc, char **argv) {
     for (size_t i = 0; i < sizeof(z); i++) u.feed(z + i, 1);
     check(u.done(), "PackBits Byte für Byte");
   }
+  // ab 1.8.0: packen (Zwischenspeicher) – Rundweg für Grenzfälle und Zufall, stückweise gepackt wie im Gerät (8 Zeilen)
+  {
+    std::vector<std::vector<uint8_t>> cases = {{}, {7}, {1, 1}, {1, 2}, {5, 5, 5}, std::vector<uint8_t>(300, 0xAA), std::vector<uint8_t>(129, 3)};
+    std::vector<uint8_t> mix;
+    unsigned seed = 7;
+    for (int i = 0; i < 5000; i++) {
+      seed = seed * 1103515245u + 12345u;
+      const uint8_t b = (uint8_t)(seed >> 16);
+      const int rep = (seed >> 8) % 7 == 0 ? (int)((seed >> 4) % 200) : 1;
+      for (int k = 0; k < rep; k++) mix.push_back(b);
+    }
+    cases.push_back(mix);
+    bool ok = true;
+    for (const auto &c : cases) {
+      std::vector<uint8_t> z(codec::packBound(c.size()) + 1);
+      const size_t n = codec::pack(c.data(), c.size(), z.data());
+      std::vector<uint8_t> back(c.size(), 0x55);
+      ok = ok && n <= codec::packBound(c.size()) && (c.empty() ? n == 0 : codec::unpackAll(z.data(), n, back.data(), back.size())) && back == c;
+    }
+    check(ok, "packen und entpacken: Rundweg");
+  }
   uint32_t v = 0;
   check(codec::parseHex32("cbf43926", v) && v == 0xCBF43926u && !codec::parseHex32("xyz", v) && !codec::parseHex32("123", v), "Hex lesen");
 
@@ -80,6 +101,19 @@ int main(int argc, char **argv) {
     check(codec::applyDelta(out.data(), kRows, kRow, delta.data(), delta.size()) && out == full &&
               codec::crc32(0, out.data(), out.size()) == want,
           std::string(e->d_name) + ": delta angewandt (" + std::to_string(delta.size()) + " Byte)");
+    // ab 1.8.0: wie im Gerät in Stücken zu 8 Zeilen packen, ganz entpacken; Größe etwa wie beim Server
+    {
+      std::vector<uint8_t> z;
+      std::vector<uint8_t> blk(codec::packBound(kRow * 8));
+      for (size_t y = 0; y < kRows; y += 8) {
+        const size_t rows = kRows - y < 8 ? kRows - y : 8;
+        const size_t n = codec::pack(full.data() + y * kRow, rows * kRow, blk.data());
+        z.insert(z.end(), blk.begin(), blk.begin() + n);
+      }
+      std::vector<uint8_t> back(kPlane, 0);
+      check(codec::unpackAll(z.data(), z.size(), back.data(), kPlane) && back == full && z.size() <= rle.size() + rle.size() / 10 + 64,
+            std::string(e->d_name) + ": gepackt im Gerät (" + std::to_string(z.size()) + " Byte, Server " + std::to_string(rle.size()) + ")");
+    }
     // falsche Basis: Anwenden klappt, aber die Prüfsumme passt nicht → Gerät holt das volle Bild
     std::vector<uint8_t> wrong(kPlane, 0xFF);
     codec::applyDelta(wrong.data(), kRows, kRow, delta.data(), delta.size());

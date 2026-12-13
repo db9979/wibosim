@@ -488,7 +488,8 @@ test('Takt je Seite: ruhige Seiten seltener, am Netzteil öfter, feste Takte und
 });
 
 test('X-Have: Seite → ETag, Unsinn fällt weg', () => {
-  const h = parseHave('2="ab12-bw-cw", 3=W/x,4="c-d",13="zu-gross",x=1,5=,6="a b"');
+  // ab 1.8.0 Plätze bis 20 (MAX_ON_PAGES); frames() liest ohnehin nur die Plätze des Geräts
+  const h = parseHave('2="ab12-bw-cw", 3=W/x,4="c-d",21="zu-gross",x=1,5=,6="a b"');
   assert.deepEqual([...h], [[2, '"ab12-bw-cw"'], [4, '"c-d"']]);
   assert.equal(parseHave(undefined).size, 0);
 });

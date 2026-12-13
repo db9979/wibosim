@@ -47,6 +47,8 @@ struct Frame {
   uint32_t now = 0;          // X-Now: Uhrzeit des Servers (Sekunden seit 1970; 0 = nicht gesendet)
   // ab 1.7.0
   bool headDone = false;     // Kopfzeilen schon ausgewertet (Abruf mit Bild: vor den Bildern, main.cpp headApply)
+  // ab 1.8.0
+  int ttl = -1;              // X-Ttl: so viele Sekunden gilt die Kopie ohne Nachfrage (-1 = nicht gesendet, 0 = nicht zwischenspeichern)
 };
 
 // ab 1.6.0: Uhr-Feld einer Seite (X-Field „k:x:y:w:h:s:f:t“, mehrere mit „+“): k 1 = Wochentag und Uhrzeit (t = Versatz der
@@ -61,8 +63,9 @@ struct Field {
 Field parseField(const char *s);
 
 // ab 1.6.0: Fähigkeiten dieser Firmware (Kopfzeile X-Cap): Aktionen, gepackte Bilder, Differenzbilder, Uhr-Felder;
-// ab 1.7.0: schnelle Wellenform (fast, X-Config ft/fn/fx), Abruf mit Bild und Sammelteil (bundle), SPI-Takt (spi, X-Config sp)
-#define WIBO_CAPS "act,rle,delta,clk,fast,bundle,spi"
+// ab 1.7.0: schnelle Wellenform (fast, X-Config ft/fn/fx), Abruf mit Bild und Sammelteil (bundle), SPI-Takt (spi, X-Config sp);
+// ab 1.8.0: Gültigkeit je Seite (ttl: X-Ttl, 11. Feld im Sammelteil mit ttl=1), Zwischenspeicher für 20 Plätze (p20)
+#define WIBO_CAPS "act,rle,delta,clk,fast,bundle,spi,ttl,p20"
 
 // Graustufen nur, wenn am Gerät eine Wellenform gewählt und vom Server erlaubt ist; sonst „bw“
 bool grayMode();
@@ -113,7 +116,10 @@ struct Batch {
   // ab 1.4.0 (nur mit wantSubs): Zahl der Unterseiten je Seite (255 = unbekannt) und Zustand je Unterseite wie state
   uint8_t subs[WIBO_CACHE_MAX_PAGES];
   uint8_t subState[WIBO_CACHE_MAX_PAGES][WIBO_SUB_MAX] = {{0}};
-  Batch() { memset(subs, 255, sizeof(subs)); }
+  Batch() {
+    memset(subs, 255, sizeof(subs));
+    memset(ttl, 0xFF, sizeof(ttl));  // -1
+  }
   bool broken = false;                           // Antwort mittendrin abgebrochen (Verbindung geschlossen)
   String pageSet;                                // X-Page-Set der Antwort
   uint32_t ms = 0;
@@ -124,6 +130,9 @@ struct Batch {
   Field field[WIBO_CACHE_MAX_PAGES];
   uint32_t wire = 0;
   int deltaBad = 0;
+  // ab 1.8.0 (ttl=1): Gültigkeit je Seite [p-1][0] bzw. Unterseite [p-1][k] in Minuten (-1 = nicht gesendet; klein gehalten,
+  // die Antwort liegt auf dem Stapel)
+  int16_t ttl[WIBO_CACHE_MAX_PAGES][WIBO_SUB_MAX + 1];
 };
 // ab 1.4.0: wantSubs = auch die Unterseiten (subs=1; haveSub[p-1][k-1] = ETag der Kopie von Unterseite k der Seite p)
 Batch frames(const Settings &s, int skip, const String *have, int n, bool wantSubs = false, const String (*haveSub)[WIBO_SUB_MAX] = nullptr);

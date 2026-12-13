@@ -44,6 +44,9 @@
 //        Firmware holt dann wie bisher /frame und /frames.
 //        Ab 1.7.0 außerdem: Kopf X-Spi („20“ bzw. „10/k“: SPI-Takt des Displays in MHz, Grund eines Rückfalls); X-Config
 //        trägt ft, fn, fx, sp (schnelles Blättern, SPI-Takt); X-Acts mit 7. Feld (Zeichenart).
+//        Ab Firmware 1.8.0 (X-Cap ttl, p20): X-Ttl (Sekunden, so lange gilt die Kopie im Gerät ohne Nachfrage; 0 = nicht
+//        speichern; devices.js copyTtl) und mit z=1&ttl=1 je Zeile ein 11. Feld <ttl> („-“ = unbekannt). Mit p20 gelten
+//        Sammelabruf, X-Have und Unterseiten für die Plätze 1…20 (sonst 1…12), bis zu 16 Unterseiten je Abruf.
 //   POST /api/device/act           {page, act, nonce} Aktion per Taste (ab 1.5.0): Tagestipp, Abstimmung – nie Orders.
 //                                  → 200 {ok, text} | 409 {code: stale|same} | 410 {code: expired} | 429 {code: rate} | 400/422
 //   GET  /api/device/wifi          WLAN-Aufträge aus dem Spiel (ab 1.4.0, NUR über HTTPS; Passwort AES-256-GCM mit dem
@@ -137,9 +140,12 @@ export function installEink(app, ctx) {
     // ab 1.6.0 (nur mit X-Cap rle/delta/clk): Art der Daten, Prüfsumme der entpackten Ebene, Basis der Differenz, Uhr-Felder, Uhrzeit
     ...(f.enc ? { 'X-Enc': f.enc, 'X-Img-Crc': f.crc } : {}), ...(f.base ? { 'X-Base': f.base } : {}),
     ...(f.field !== undefined ? { 'X-Field': f.field || '-', 'X-Now': String(f.now) } : {}),
+    // ab 1.8.0 (X-Cap ttl): so viele Sekunden gilt die Kopie im Gerät ohne Nachfrage (0 = nicht zwischenspeichern)
+    ...(f.ttl !== undefined ? { 'X-Ttl': String(f.ttl) } : {}),
   });
   /** Zeile eines Teils im Sammelabruf bzw. Abruf mit Bild */
-  const partLine = (x, { subs, acts, z }) => (z ? `${x.page}${x.sub ? `.${x.sub}` : ''} ${x.status} ${x.body ? x.body.length : 0} ${x.etag} ${x.pageId} ${x.subs} ${x.act || '-'} ${x.enc || '-'} ${x.crc || '-'} ${x.field || '-'}`
+  // ab 1.8.0 mit z=1&ttl=1 zusätzlich das 11. Feld: Gültigkeit der Kopie in Sekunden („-“ = unbekannt)
+  const partLine = (x, { subs, acts, z, ttl }) => (z ? `${x.page}${x.sub ? `.${x.sub}` : ''} ${x.status} ${x.body ? x.body.length : 0} ${x.etag} ${x.pageId} ${x.subs} ${x.act || '-'} ${x.enc || '-'} ${x.crc || '-'} ${x.field || '-'}${ttl ? ` ${Number.isFinite(x.ttl) ? x.ttl : '-'}` : ''}`
     : subs || acts ? `${x.page}${x.sub ? `.${x.sub}` : ''} ${x.status} ${x.body ? x.body.length : 0} ${x.etag} ${x.pageId} ${x.subs}${acts ? ` ${x.act || '-'}` : ''}` : `${x.page} ${x.status} ${x.body ? x.body.length : 0} ${x.etag} ${x.pageId}`);
   const partsBody = (parts, o) => {
     const out = [];
@@ -176,7 +182,7 @@ export function installEink(app, ctx) {
       const caps = String(req.get('x-cap') ?? '');
       const r = await devices.frames(req.device, req.owner, { fmt, rot: pick(req.query.rot, ROTATIONS, 'cw'), have: parseHave(req.get('x-have')), skip: Math.floor(Number(req.query.skip)) || 0, subs, cap: [acts ? 'act' : '', z ? caps : caps.replace(/\b(rle|delta)\b/gi, '')].join(',') });
       res.set({ 'Cache-Control': 'no-cache', 'X-Pages': String(r.pages), 'X-Page-Set': r.pageSet, 'X-Parts': String(r.parts.length) });
-      sendBin(res, partsBody(r.parts, { subs, acts, z }), fmt);
+      sendBin(res, partsBody(r.parts, { subs, acts, z, ttl: z && req.query.ttl === '1' }), fmt);
     } catch (e) {
       req.device.errors++;
       devices.stats.errors++;
@@ -196,7 +202,7 @@ export function installEink(app, ctx) {
         have: parseHave(req.get('x-have')), subs, cap: [acts ? 'act' : '', z ? caps : caps.replace(/\b(rle|delta)\b/gi, '')].join(','),
       });
       res.set({ ...frameHeaders(r.frame), 'Cache-Control': 'no-cache', 'X-Pages': String(r.pages), 'X-Page-Set': r.pageSet, 'X-Parts': String(r.parts.length) });
-      sendBin(res, partsBody(r.parts, { subs, acts, z }), fmt);
+      sendBin(res, partsBody(r.parts, { subs, acts, z, ttl: z && req.query.ttl === '1' }), fmt);
     } catch (e) {
       req.device.errors++;
       devices.stats.errors++;

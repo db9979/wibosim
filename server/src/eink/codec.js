@@ -97,6 +97,8 @@ export function capsOf(cap) {
   // nur vorhanden, wenn angekündigt
   const o = { rle: s.has('rle'), delta: s.has('delta') && s.has('rle'), clk: s.has('clk') };
   for (const k of ['fast', 'bundle', 'spi']) if (s.has(k)) o[k] = true;
+  // ab 1.8.0: ttl (Gültigkeit je Seite im Abruf, X-Ttl und 11. Feld), p20 (Zwischenspeicher für 20 Plätze samt Unterseiten)
+  for (const k of ['ttl', 'p20']) if (s.has(k)) o[k] = true;
   return o;
 }
 

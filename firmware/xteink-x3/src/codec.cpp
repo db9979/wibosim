@@ -62,6 +62,32 @@ bool unpackAll(const uint8_t *src, size_t n, uint8_t *dst, size_t len) {
   return u.done();
 }
 
+size_t pack(const uint8_t *src, size_t n, uint8_t *dst) {
+  size_t i = 0, o = 0;
+  while (i < n) {
+    // Wiederholung ab i (2…128 gleiche Byte): Kopfbyte 257 − r, dann das Byte
+    size_t r = 1;
+    while (i + r < n && r < 128 && src[i + r] == src[i]) r++;
+    if (r >= 2) {
+      dst[o++] = (uint8_t)(257 - r);
+      dst[o++] = src[i];
+      i += r;
+      continue;
+    }
+    // wörtlich bis zum Beginn von drei gleichen Byte (lohnt als Wiederholung) oder 128 Byte
+    const size_t s = i;
+    size_t len = 0;
+    while (i < n && len < 128) {
+      if (i + 2 < n && src[i] == src[i + 1] && src[i] == src[i + 2]) break;
+      i++;
+      len++;
+    }
+    dst[o++] = (uint8_t)(len - 1);
+    for (size_t k = 0; k < len; k++) dst[o++] = src[s + k];
+  }
+  return o;
+}
+
 bool applyDelta(uint8_t *plane, size_t rows, size_t rowBytes, const uint8_t *d, size_t n) {
   uint16_t y0, cnt;
   if (n < 4 || !deltaHead(d, rows, y0, cnt)) return false;
