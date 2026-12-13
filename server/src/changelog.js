@@ -2,6 +2,15 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.173.0', date: '2026-12-13', title: 'Börse realistischer (2): echter Kursverlauf', items: [
+    { type: 'neu', text: 'Aktien laufen realistischer zusammen: gemeinsamer Markttrend mit Beta je Branche und eigene Branchenbewegungen.' },
+    { type: 'neu', text: 'Ruhige und unruhige Börsenphasen wechseln sich ab; nach Kursrückgängen wird es unruhiger.' },
+    { type: 'neu', text: 'Eröffnung und Schluss sind lebhafter (mehr Umsatz, mehr Bewegung, breitere Spanne), mittags ist es ruhiger.' },
+    { type: 'besser', text: 'Kursbewegungen bleiben überwiegend bestehen, statt planbar zum inneren Wert zurückzulaufen.' },
+    { type: 'besser', text: 'Analysten revidieren einzeln und mit Verzögerung, orientieren sich aneinander und sind im Schnitt optimistischer; ihre Kursziele verraten keine Fehlbewertung mehr.' },
+    { type: 'besser', text: 'Kleinere Eröffnungslücken, vor allem am Montag; Gewinnschätzungen ändern sich während des Handels statt morgens als Sprung.' },
+    { type: 'fix', text: 'Bot-Orders erzeugen kein übermäßiges Minutenrauschen mehr, Stopps lösen seltener zufällig aus.' },
+  ] },
   { version: '0.172.2', date: '2026-12-13', title: 'Kopfzeile passt immer auf den Bildschirm', items: [
     { type: 'fix', text: 'Lange Spielernamen oder breite Systemschriften schoben den Anmeldeknopf über den rechten Rand hinaus; Name und Saisonanzeige werden jetzt bei Platzmangel mit Auslassungspunkten gekürzt.' },
   ] },
