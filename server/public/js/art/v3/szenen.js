@@ -7,7 +7,7 @@
 // (style.css: .wfx[data-l="2"] ~ svg). Kein Bild nennt echte Firmen, Marken oder Orte.
 import { mix, lighten, darken, n, dq, P, R, C, E, Ln, G, O, glow, contact, castBox, castPole, lamp, streetTree, bumpy, human, windows, winterTree } from './core.js';
 import { car } from './bauten.js';
-import { solid, shadowBox, rq, textAt, fence, mark, door } from './bau3.js';
+import { solid, shadowBox, rq, textAt, fence, mark, door, awning } from './bau3.js';
 import { standing } from './figur.js';
 import { quayCrane, freighter, boxStack, endStack, BOX } from './anlagen.js';
 import { funnel, bentTree } from './wetter.js';
@@ -1107,6 +1107,9 @@ function streetItems(c, p, pl, r, sc, kind) {
     kiosk: { w: 11, h: 15, col: r.pick(WALLS), shop: ['KIOSK & LOTTO', '#7a2f2f'] },
     reise: { w: 12, h: 16, col: r.pick(WALLS), shop: ['REISEBÜRO FERNWEH', '#1f4f7a'] },
     apo: { w: 12, h: 16, col: r.pick(WALLS), shop: ['APOTHEKE AM MARKT', '#1f7a4a'] },
+    laden: { w: 12, h: 15, col: r.pick(WALLS), shop: r.pick(SHOPS) },
+    kaufhaus: { w: 30, h: 21, col: '#d8d0c0', shop: ['KAUFHAUS WEBER', '#7a1f2a'] },
+    cafe: { w: 12, h: 15, col: r.pick(WALLS), shop: ['CAFÉ AM ECK', '#4a3a2a'] },
   }[kind];
   const fx0 = X - F.w / 2, fx1 = X + F.w / 2, hr = r.fork('haeuser');
   const win = kind === 'reise' ? (Fc, w, ZZ) => {
@@ -1181,6 +1184,29 @@ function streetItems(c, p, pl, r, sc, kind) {
   }
   if (kind === 'reise') group(c, items, X - 1.5, Z0 - 1.2, 2, r.fork('schauen'), { back: true });
   if (kind === 'apo') items.push({ z: Z0 - 1.5, f: () => standing(c, X + 2.5, Z0 - 1.5, r.fork('kunde'), { back: true }) });
+  if (kind === 'laden' || kind === 'kaufhaus') {
+    // Einkaufende mit Tüten vor den Schaufenstern, Paare und Gruppen
+    const sr = r.fork('kaufen');
+    for (let i = 0; i < 3; i++) group(c, items, X + (i - 1) * 7 + sr.range(-1.5, 1.5), Z0 - sr.range(1.2, 3), sr.int(1, 3), sr.fork(`k${i}`), { each: (j, rr) => ({ hands: rr.chance(0.6) ? [[-11, 48], [10, 58]] : undefined, bag: '#c8a070' }) });
+    if (kind === 'kaufhaus') items.push({ z: Z0 - 0.02, f: () => textAt(c, X, 17.2, Z0 - 0.03, 1.9, 'WEBER', c.air('#7a1f2a', Z0, 0.7), { weight: 800, ls: 4 }) + door(c, X - 2, 0, Z0 - 0.02, 2.6, { h: 2.6, frame: '#3a3d44', lit: true }) + door(c, X + 2, 0, Z0 - 0.02, 2.6, { h: 2.6, frame: '#3a3d44', lit: true }) });
+  }
+  if (kind === 'cafe') {
+    // Markise, Tische mit Stühlen auf dem Gehweg, Gäste an Stehtischen, Bedienung
+    items.push({ z: Z0, f: () => awning(c, X - 5.5, X + 5.5, Z0 - 0.05, 3.3, 2.2, 0.9, '#7a2f2a') });
+    const tr2 = r.fork('tische');
+    for (let i = 0; i < 4; i++) {
+      const Xt = X - 4.2 + i * 2.8, Zt = Z0 - tr2.range(1.4, 2.6);
+      items.push({ z: Zt, f: () => {
+        const Y = c.ground(Xt, Zt);
+        c.foot('Tisch', Xt, Y, Zt);
+        let t = rq(c, Xt - 0.03, Y, Xt + 0.03, Y + 0.74, Zt, c.air('#3a3d44', Zt, 0.7)) + P(dq([c.p(Xt - 0.4, Y + 0.76, Zt - 0.35), c.p(Xt + 0.4, Y + 0.76, Zt - 0.35), c.p(Xt + 0.4, Y + 0.76, Zt + 0.35), c.p(Xt - 0.4, Y + 0.76, Zt + 0.35)]), c.air('#e8e4dc', Zt, 0.7));
+        for (const sd of [-1, 1]) t += rq(c, Xt + sd * 0.65 - 0.2, Y, Xt + sd * 0.65 + 0.2, Y + 0.45, Zt, c.air('#6a5040', Zt, 0.7)) + rq(c, Xt + sd * 0.85 - 0.03, Y + 0.45, Xt + sd * 0.85 + 0.03, Y + 0.9, Zt, c.air('#6a5040', Zt, 0.7));
+        return t;
+      } });
+      if (tr2.chance(0.7)) { const rr = tr2.fork(`g${i}`); items.push({ z: Zt - 0.4, f: () => standing(c, Xt + 0.5, Zt - 0.4, rr, { back: rr.chance(0.5), hands: [[-8, 60], [12, 76]] }) }); }
+    }
+    items.push({ z: Z0 - 3.0, f: () => standing(c, X + 6, Z0 - 3.0, r.fork('kellner'), { coat: '#f2f0ea', pants: '#1a1c20', hands: [[-8, 55], [14, 92]] }) });
+  }
   // Gehweg hinten: Bäume in Baumscheiben, Laternen, Haltestelle bei der Straßenszene
   const tr = r.fork('baeume');
   for (let i = -3; i <= 3; i++) {
@@ -1237,6 +1263,10 @@ export const SZENEN_M = {
   'generic:zeitungsstapel': STREET('kiosk'),
   'generic:globus': STREET('reise'),
   'gesundheit:apotheke': STREET('apo'),
+  'konsum:ladenzeile': STREET('laden'),
+  'konsum:tueten': STREET('laden'),
+  'konsum:kaufhaus': STREET('kaufhaus', 34),
+  'konsum:cafe': STREET('cafe'),
   'wetter:windhose': { dims: { w: 9, h: 3, d: 6 }, frac: 0.55, fit: false, tf: { wide: 0.5, close: 0.55, low: 0.36, high: 0.6 }, eye: { wide: 1.7, close: 1.7, low: 1.3, high: 6 }, build: tornadoItems },
   'gesundheit:klinik': { fam: 'stadt', dims: { w: 50, h: 33, d: 14 }, frac: 1.2, fitK: 1.0, center: true, tf: { wide: 0.42, close: 0.46, low: 0.3, high: 0.55 }, eye: { high: 14 }, pre: hospitalGround, build: (c, p, pl, r, sc) => hospitalItems(c, p, pl, r, sc, 'klinik') },
   'gesundheit:rettungswagen': { fam: 'stadt', dims: { w: 50, h: 33, d: 14 }, frac: 1.25, fitK: 1.0, center: true, tf: { wide: 0.42, close: 0.44, low: 0.3, high: 0.55 }, eye: { high: 14 }, pre: hospitalGround, build: (c, p, pl, r, sc) => hospitalItems(c, p, pl, r, sc, 'rtw') },
