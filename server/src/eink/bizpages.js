@@ -16,6 +16,7 @@ import { RATINGS, N_CCC } from '../ratings.js';
 import { KEY_ROLES, STAGES } from '../firmrules.js';
 import { badge, outlineBadge } from './livepages.js';
 import { newsRef, sceneArtOn } from './sceneart.js';
+import { effSize } from './textstyle.js';
 import {
   K, D, L, WH, PX, RX, CW, num, sgn, pct, when, sameDay, heldSet, T, R, Ln, delta, bar, marketStatus, lh,
 } from './pages.js';
@@ -289,7 +290,7 @@ function chefModel(g, p) {
     const mood = pf.staff?.mood;
     tiles.push({ k: 'Mitarbeiter', v: num(s.employees, 0), s: Number.isFinite(mood) ? `Stimmung ${Math.round(mood)}` : `${plural((pf.sites ?? []).length || 1, 'Standort', 'Standorte')}`, d: 0 });
   }
-  if (Number.isFinite(pf.trust) && tiles.length < 6) tiles.push({ k: 'Glaubwürdigkeit', v: `${Math.round(pf.trust * 100)}/100`, s: pf.misses ? `${pf.misses}× verfehlt` : 'Prognosen gehalten', d: 0 });
+  if (Number.isFinite(pf.trust) && tiles.length < 6) tiles.push({ k: 'Vertrauen', v: `${Math.round(pf.trust * 100)}/100`, s: pf.misses ? `${pf.misses}× verfehlt` : 'nie verfehlt', d: 0 });
   // Projekte: Stufe, Fortschritt (Stufen und Zeit in der laufenden Stufe), Handelstage bis zur Entscheidung
   const projects = (pf.projects ?? []).slice(0, 3).map((x) => {
     const st = STAGES[x.kind] ?? [];
@@ -391,16 +392,18 @@ function svgChef(d, B) {
     y += 76;
   } else y += 8;
   // Kennzahlen-Kacheln (3 je Reihe)
-  const cols = 3, gap = 10, tw = (CW - gap * (cols - 1)) / cols, th = 74;
+  // Grundlinien nach der gezeichneten Schrift (große Schrift: höhere Kacheln, nichts überlappt)
+  const ty1 = 4 + effSize(14), ty2 = ty1 + 4 + effSize(22), ty3 = ty2 + 2 + effSize(13);
+  const cols = 3, gap = 10, tw = (CW - gap * (cols - 1)) / cols, th = Math.max(74, ty3 + 8);
   const rows = Math.ceil(f.tiles.length / cols);
   for (let r = 0; r < rows; r++) {
     if (y + th > B) break;
     f.tiles.slice(r * cols, r * cols + cols).forEach((t, i) => {
       const x = PX + i * (tw + gap);
       o.push(R(x, y, tw, th, { fill: L, r: 10 }));
-      o.push(T(x + 10, y + 20, fit(t.k, 14, tw - 18, { weight: 600 }), { size: 14, w: 600 }));
-      o.push(T(x + 10, y + 46, fit(t.v, 22, tw - 18, { weight: 700 }), { size: 22, w: 700 }));
-      if (t.s) o.push(t.d ? delta(x + 10, y + 66, t.d, fit(t.s, 13, tw - 36), 13, { w: 600 }).svg : T(x + 10, y + 66, fit(t.s, 13, tw - 18), { size: 13, w: 600, c: K }));
+      o.push(T(x + 10, y + ty1, fit(t.k, 14, tw - 18, { weight: 600 }), { size: 14, w: 600 }));
+      o.push(T(x + 10, y + ty2, fit(t.v, 22, tw - 18, { weight: 700 }), { size: 22, w: 700 }));
+      if (t.s) o.push(t.d ? delta(x + 10, y + ty3, t.d, fit(t.s, 13, tw - 36), 13, { w: 600 }).svg : T(x + 10, y + ty3, fit(t.s, 13, tw - 18), { size: 13, w: 600, c: K }));
     });
     y += th + gap;
   }
@@ -448,9 +451,9 @@ function svgChef(d, B) {
     o.push(Ln(PX, y, RX, y, D, 1));
     const ppl = f.holders.map((h) => `${h.name} (${h.role}${h.pct !== null ? ` ${num(h.pct, 0)} %` : ''})`).join(', ');
     const ks = f.keys.length ? `Vorstand: ${f.keys.map((k) => `${k.role} ${k.name}`).join(', ')}` : `Vorstand: ${f.keyMax} Stellen offen`;
-    const l1 = fit(ppl, 15, CW);
+    const l1 = fit(ppl, 15, CW), lh2 = lh(15, 20);
     o.push(T(PX, y + 21, l1, { size: 15, c: D }));
-    if (y + 42 <= B) o.push(T(PX, y + 41, fit(ks, 15, CW), { size: 15, c: D }));
+    if (y + 22 + lh2 <= B) o.push(T(PX, y + 21 + lh2, fit(ks, 15, CW), { size: 15, c: D }));
   }
   return o.join('');
 }
@@ -465,7 +468,7 @@ export function bizModel(g, p, id, now) {
 }
 export const BIZ_RIGHT = {
   boersennews: (d) => (d.total ? `${d.total} Meldung${d.total === 1 ? '' : 'en'} · 24 Std.` : 'letzte 24 Std.'),
-  chef: (d) => (d.firm ? `${d.firm.role} · Handelstag ${d.day}` : `Handelstag ${d.day}`),
+  chef: (d) => (d.firm ? d.firm.role : `Handelstag ${d.day}`),   // Gründungstag bzw. Börsengang stehen unter dem Namen
 };
 /** Inhalt je Seite; B = untere Kante des freien Bereichs, höchstens CONTENT_BOTTOM (Platz für den Update-Hinweis der Fußzeile) */
 export const CONTENT_BOTTOM = 724;

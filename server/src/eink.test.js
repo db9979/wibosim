@@ -302,13 +302,14 @@ test('Server: Kopplung, Bilder in allen Formaten, ETag/304, Taktung, Seiten im K
   const png = await req('/api/device/frame?page=4&fmt=png', { headers: h });
   assert.equal(png.headers.get('content-type'), 'image/png');
   assert.equal(png.buf.subarray(1, 4).toString(), 'PNG');
-  const f5 = await req('/api/device/frame?page=5&fmt=gray2', { headers: h });
+  // Standardreihenfolge: Markt, Merkliste, Meldungen, Aufgaben, Firma
+  const f5 = await req('/api/device/frame?page=2&fmt=gray2', { headers: h });
   assert.equal(f5.headers.get('x-page-id'), 'merkliste');
   assert.equal(f5.buf.length, FRAME_BYTES);
   // Merkliste ändern → neues Bild (ETag)
   const wr = await req('/api/action/watch', { method: 'POST', body: { symbol: 'NVLT' }, headers: bearer(token) });
   assert.equal(wr.status, 200, JSON.stringify(wr.json));
-  const f5b = await req('/api/device/frame?page=5&fmt=gray2', { headers: { ...h, 'if-none-match': f5.headers.get('etag') } });
+  const f5b = await req('/api/device/frame?page=2&fmt=gray2', { headers: { ...h, 'if-none-match': f5.headers.get('etag') } });
   assert.equal(f5b.status, 200, 'gemerkter Wert ändert die Seite sofort');
   assert.notEqual(f5b.headers.get('etag'), f5.headers.get('etag'));
   assert.equal((await req('/api/device/frame?page=6', { headers: h })).headers.get('x-page'), '1', 'Seiten laufen im Kreis');

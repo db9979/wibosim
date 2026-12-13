@@ -19,6 +19,7 @@ import { tzParts, isTradingDate, zonedTs } from '../calendar.js';
 import { textWidth, fit, wrap } from './fontmetrics.js';
 import { levelOf } from '../progress.js';
 import { analyzeTrades } from '../tradejournal.js';
+import { watchEvents } from '../steckbrief.js';
 import { badge, outlineBadge, viewPrefs } from './livepages.js';
 import { shadeDefs, areaPath, halo, shadeOf } from './shade.js';
 import {
@@ -128,9 +129,12 @@ function weekLine(g, p, now, equity) {
 }
 
 // ================================================================ Termine
-const TAG = { earnings: 'Zahlen', exdiv: 'Dividende', agm: 'HV', split: 'Split', expiry: 'Fälligkeit', cb: 'Zinsen', election: 'Wahl', season: 'Saison', bill: 'Abstimmung', battle: 'Battle', firm: 'Firma' };
+const TAG = { earnings: 'Zahlen', exdiv: 'Dividende', agm: 'HV', split: 'Split', corporate: 'Firma', expiry: 'Fälligkeit', cb: 'Zinsen', election: 'Wahl', season: 'Saison', bill: 'Abstimmung', battle: 'Battle', firm: 'Firma' };
 /** Termine zu eigenen Werten (nur Depot und Merkliste) und allgemeine Termine, die jeden betreffen */
-const OWN_KINDS = new Set(['earnings', 'exdiv', 'agm', 'split']);
+// eigene Werte: auch Produkttermine und Investorentage (kind corporate, mit Kürzel) – früher nur auf der Seite „Heute“
+const OWN_KINDS = new Set(['earnings', 'exdiv', 'agm', 'split', 'corporate']);
+/** höchstens so viele Ereignisse zu eigenen Werten unter den Terminen (Watchlist-Alarme, Firmenmitteilungen) */
+const TERM_EVENTS = 4;
 const WORLD_KINDS = new Set(['cb', 'election', 'season', 'bill']);
 export const TERM_GROUPS = ['Heute', 'Morgen', 'Diese Woche'];
 const TERM_MAX = 8;
@@ -199,7 +203,12 @@ function termineModel(g, p, now) {
       }));
   }
   later.sort((a, b) => a.ts - b.ts);
-  return { day: dateTxt(now, tz), groups: groups.filter((x) => x.total), later: later.slice(0, 2).map(({ title, date }) => ({ title, date })) };
+  // Neues zu den eigenen Werten (wie das Widget „Heute kompakt“: Watchlist-Alarme des Tages, Mitteilungen der Firmen)
+  let events = [];
+  try {
+    events = watchEvents(g, p, { max: TERM_EVENTS }).map((e) => ({ tag: String(e.tag ?? ''), sym: String(e.symbol ?? ''), title: String(e.title ?? '').slice(0, 120), mark: held.has(e.symbol) ? 'Depot' : 'Merkliste' }));
+  } catch { events = []; }
+  return { day: dateTxt(now, tz), groups: groups.filter((x) => x.total), later: later.slice(0, 2).map(({ title, date }) => ({ title, date })), events };
 }
 
 function svgTermine(d, B) {
@@ -246,6 +255,23 @@ function svgTermine(d, B) {
     if (rest > 0 && y + 26 <= B - laterH) { o.push(T(PX, y + 21, `+${rest} weitere ${rest === 1 ? 'Termin' : 'Termine'} (im Spiel unter Termine)`, { size: 15, c: D })); y += 26; }
     shownAll += gr.total - n;
     y += 6;
+  }
+  // Neues zu deinen Werten: einzeilig, nur wenn mindestens zwei Zeilen Platz haben (Termine gehen vor)
+  const evH = Math.max(28, effSize(17) + 11);
+  const evs = d.events ?? [];
+  if (evs.length && y + 30 + 2 * evH <= B - laterH) {
+    y += 22;
+    secHead(o, y, 'Neu bei deinen Werten', '');
+    y += 8;
+    for (const e of evs) {
+      if (y + evH > B - laterH) break;
+      o.push(Ln(PX, y, RX, y, L, 1));
+      const by = y + Math.round(evH / 2 + effSize(17) * 0.36);
+      const sw = textWidth(e.sym, 17, { weight: 700 }) + 10;
+      o.push(T(PX, by, e.sym, { size: 17, w: 700 }));
+      o.push(T(PX + sw, by, fit(e.title, 17, CW - sw), { size: 17 }));
+      y += evH;
+    }
   }
   if (d.later.length && y + laterH <= B) {
     y = Math.max(y + 8, B - laterH + 4);
@@ -314,7 +340,7 @@ function svgRang(d, B) {
   if (d.rank) tile(PX, 'Gesamtwertung', `Platz ${d.rank}`, `von ${d.of} · Saison ${pct(d.ret, 1)}`);
   else tile(PX, 'Gesamtwertung', 'Kein Platz', `noch ${plural(d.need, 'Trade', 'Trades')} bis dahin`);
   const lg = d.league;
-  if (lg) tile(PX + tw + 12, `Liga ${lg.tier}${lg.group ? ` · Gruppe ${lg.group}` : ''}`, `Platz ${lg.pos}`, `von ${lg.n} · ${pct(lg.mine, 1)}`);
+  if (lg) tile(PX + tw + 12, `Liga ${lg.tier}`, `Platz ${lg.pos}`, `von ${lg.n}${lg.group ? ` · Gr. ${lg.group}` : ''} · ${pct(lg.mine, 1)}`);
   else tile(PX + tw + 12, 'Liga', '–', 'noch keine Gruppe');
   y += th + 12;
   // Liga-Zone (Aufstieg/Abstieg) als Zeile unter den Kacheln
@@ -338,7 +364,7 @@ function svgRang(d, B) {
   // Umfeld in der Liga – Abstand in Prozentpunkten der Saisonrendite
   if (lg && (lg.above || lg.below) && y + 26 + 3 * rowH <= B) {
     y += 26;
-    secHead(o, y, `Liga ${lg.tier}`, 'Abstand Rendite');
+    secHead(o, y, 'Dein Umfeld · Liga', 'Abstand Rendite');
     y += 8;
     const gap = (r) => num(Math.abs(r - lg.mine), 2);
     if (lg.above) rankRow(o, y, rowH, { rank: lg.above.pos, name: lg.above.name, right: `${gap(lg.above.ret)} Pp. vor dir` }), (y += rowH);
@@ -412,7 +438,7 @@ function svgDepot(d, B) {
   const first = !d.part || d.part.k === 1;
   if (first) {
     // Summen: Depotwert, Bar, Positionen, Saison
-    const lines = [`Bar ${eur(d.cash)}`, ...(big ? [] : [`Positionen ${eur(d.invest)}`]), ...(d.extra !== null && !big ? [`Fonds, Firma, Hebel ${eur(d.extra)}`] : []), `Saison ${pct(d.ret, 1)}`];
+    const lines = [`Bar ${eur(d.cash)}`, ...(big ? [] : [`Positionen ${eur(d.invest)}`]), ...(d.extra !== null && !big ? [`Sonstige Werte ${eur(d.extra)}`] : []), `Saison ${pct(d.ret, 1)}`];
     const ly = minFont() + 6;
     const bh = Math.max(100, 20 + lines.length * ly);
     o.push(R(PX, y, CW, bh, { fill: L, r: 12 }));
@@ -596,7 +622,7 @@ function svgWoche(d, B) {
     const half = (CW - 16) / 2;
     if (t) {
       const n = t.buys + t.sells;
-      stat(PX, half, 'Trades der Woche', n ? `${t.buys} Kauf${t.buys === 1 ? '' : 'e'} · ${t.sells} Verk.` : 'keine', t.closed ? `realisiert ${sgn(t.eur, 0)} €${t.best ? ` · bester ${t.best.sym}` : ''}` : n ? 'nichts geschlossen' : 'diese Woche nicht gehandelt');
+      stat(PX, half, 'Trades der Woche', n ? `${t.buys} Kauf${t.buys === 1 ? '' : 'e'} · ${t.sells} Verk.` : 'keine', t.closed ? `realisiert ${sgn(t.eur, 0)} €${t.best ? ` · bester ${t.best.sym}` : ''}` : n ? 'nichts geschlossen' : 'nicht gehandelt');
     }
     if (d.rank) {
       const x = PX + half + 16;

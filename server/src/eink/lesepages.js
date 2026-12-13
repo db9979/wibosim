@@ -391,7 +391,7 @@ function svgSteckbrief(d, B) {
   }
   const c = d.card;
   o.push(T(PX, 78, 'FIRMEN-STECKBRIEF', { size: 14, w: 700, c: D, ls: 1.2 }));
-  o.push(T(RX, 78, d.of > 1 ? `${d.pos} von ${d.of} · ${d.mark}` : d.mark, { size: 14, w: 600, c: D, a: 'end' }));
+  o.push(T(RX, 78, d.mark ?? '', { size: 14, w: 600, c: D, a: 'end' }));
   // Kopf: Kürzel, Name, Kurs
   const priceTxt = Number.isFinite(c.last) ? `${num(c.last, 2)} €` : '';
   const pw = priceTxt ? textWidth(priceTxt, 32, { weight: 700, family: 'Inter Display' }) : 0;
@@ -450,18 +450,23 @@ function svgSteckbrief(d, B) {
   return o.join('');
 }
 
+/** Kopfzeile rechts des Steckbriefs: Stelle in der Reihe (Depot und Merkliste) bzw. „gewählt“ */
+const cardRight = (d) => (!d?.card ? 'Steckbrief' : d.of > 1 ? `Wert ${d.pos} von ${d.of}` : d.mark || d.card.sym);
+
 // ================================================================ Schnittstelle für pages.js und subpages.js
 export const LESE_PAGES = {
   zeitung: {
     title: 'Zeitung lesen', head: 'Zeitung',
     model: (g, p, now, ctx) => zeitungModel(g, p, ctx),
-    right: (d) => (d.off || d.empty ? 'Die Schlussglocke' : `${d.edition}${d.nr ? ` Nr. ${d.nr}` : ''}`),
+    // Ausgabe und Nummer stehen im Zeitungskopf; Kopfzeile wie auf den Zeitungsseiten („Seite 2 von 5“)
+    right: (d) => (d.off || d.empty ? 'keine Ausgabe' : 'Titelseite'),
     body: svgZeitung,
   },
   steckbrief: {
     title: 'Firmen-Steckbrief', head: 'Steckbrief',
     model: (g, p, now) => steckbriefModel(g, p, now),
-    right: (d) => (d.card ? d.card.sym : 'Steckbrief'),
+    // das Kürzel steht groß im Inhalt; in der Kopfzeile die Stelle in der Reihe
+    right: (d) => cardRight(d),
     body: svgSteckbrief,
   },
   // Bilder des Tages (bildpages.js): Szenen der Zeitung und der stärksten Meldungen, Diashow am Netzteil
@@ -477,7 +482,7 @@ export function leseSub(g, p, id, k, now) {
 /** Kopfzeile rechts und Inhalt einer Unterseite */
 export function leseSubRight(m) {
   if (m.data.own === 'zeitung') return `Seite ${m.data.page} von ${m.sub.n + 1}`;
-  return m.data.card?.sym ?? '';
+  return cardRight(m.data);
 }
 export function leseSubBody(d, B = 724) {
   return d.own === 'zeitung' ? svgZeitungSeite(d) : svgSteckbrief(d, B);

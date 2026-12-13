@@ -196,9 +196,11 @@ function mapSvg(d, x, y, w) {
   }
   const boxes = [];
   const pts = d.marks.map((m) => ({ ...m, at: P(m.x, m.y) }));
-  // Regionsnamen und Wetter am Beschriftungspunkt (weißes Schild, damit Grenzen und Sitze die Schrift nicht kreuzen)
+  // Regionsnamen am Beschriftungspunkt (weißes Schild, damit Grenzen und Sitze die Schrift nicht kreuzen). Das Wetter steht
+  // je Region in der Liste unter bzw. neben der Karte – nicht zweimal auf dem Bild
   const fs = 15, big = minFont() >= 20;
-  for (const r of d.regions) {
+  for (const r0 of d.regions) {
+    const r = { ...r0, wx: null };
     const la = LABEL_AT[r.id];
     if (!la) continue;
     const [lx, ly] = P(la[0], la[1]).map((v) => Math.round(v));
@@ -534,7 +536,8 @@ function saisonHead(o, b, y, d) {
   const val = eur(d.equity);
   o.push(T(b.x0, y + 36, val, { size: 36, w: 700, fam: 'Inter Display' }));
   const vw = textWidth(val, 36, { family: 'Inter Display', weight: 700 });
-  const sub0 = `Saison ${pct(d.ret, 1)}${d.idxRet !== null ? ` · WIBO-10 ${pct(d.idxRet, 1)}` : ''}`;
+  // der Abstand zum WIBO-10 steht in den Kacheln darunter
+  const sub0 = `Saison ${pct(d.ret, 1)}`;
   const rank = d.rank ? `Platz ${d.rank} von ${d.of}` : `noch ${d.need} ${d.need === 1 ? 'Trade' : 'Trades'} bis zur Wertung`;
   const room = b.x1 - b.x0 - vw - 16;
   const sub = textWidth(sub0, 17, { weight: 600 }) <= room ? sub0 : `Saison ${pct(d.ret, 1)}`;
@@ -566,12 +569,11 @@ function drawSaison(d, b, land = false) {
     return o.join('');
   }
   let y = saisonHead(o, b, b.top + 6, d);
-  const legendH = Math.ceil(d.lines.length / 2) * Math.max(26, effSize(17) + 8);
+  // keine Zeichenerklärung: die Linien sind am Ende beschriftet (Du, WIBO-10, Nachbarn)
   const tilesH = minFont() >= 20 ? 3 * (effSize(20) + 12) : effSize(13) + effSize(22) + 26;
-  const chartH = Math.max(140, b.bottom - y - 30 - legendH - 16 - tilesH - 18);
+  const chartH = Math.max(140, b.bottom - y - 30 - tilesH - 18);
   o.push(chartSvg(d, b.x0, y + 10, b.x1 - b.x0, chartH));
   y += 10 + chartH + 30;
-  y = saisonLegend(o, b, y, d, 2) + 12;
   if (y + tilesH <= b.bottom) statTiles(o, b, y, d, 3);
   return o.join('');
 }

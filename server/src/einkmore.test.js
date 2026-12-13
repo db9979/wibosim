@@ -60,7 +60,7 @@ test('Seitenliste: neue Seiten zuschaltbar, nicht ab Werk, Takt und QR-Ziele; Wo
     assert.ok(!DEFAULT_PAGES.includes(id), `${id} nicht ab Werk`);
     assert.ok(['live', 'mittel', 'ruhig'].includes(PAGE_PACE[id]), `${id} Takt`);
   }
-  assert.equal(PAGE_PACE.termine, 'ruhig');
+  assert.equal(PAGE_PACE.termine, 'mittel', 'mit den Ereignissen zu eigenen Werten (früher Seite „Heute“)');
   assert.equal(PAGE_PACE.depotdetail, 'live');
   assert.equal(PAGE_PACE[AWARD_PAGE], 'mittel');
   assert.equal(QR_HASH.termine, 'termine');
@@ -294,4 +294,33 @@ test('Akku im Spiel: Geräteansicht mit Kurve und Kostenanteilen nach Abrufen', 
   assert.ok(Math.abs(v.akku.perDay - 2) < 0.3, `etwa 2 %/Tag, war ${v.akku.perDay}`);
   assert.match(v.akku.costs.hint, /^Seite Markt & Depot im .*Takt: ca\. \d+ % des Verbrauchs$/);
   assert.ok(v.akku.costs.measured, 'gemeldete Zeiten genutzt');
+});
+
+test('Termine: Ereignisse zu eigenen Werten darunter; frühere Seite „Heute“ wird zu „Termine“ (Auswahl, Lieblingsseite, Profile, Vorschau)', async () => {
+  const { g, p, e, syms } = await setup();
+  const sym = Object.keys(p.positions)[0];
+  g.watchAlerts = { per: new Map([[p.id, { list: [{ sym, kind: 'move', title: 'Kurs bewegt sich stark' }] }]]) };
+  g.calendar = () => ({ items: [] });
+  const m = buildModel(g, p, 'termine', { now: Date.now() });
+  assert.equal(m.data.events.length, 1);
+  assert.equal(m.data.events[0].sym, sym);
+  assert.equal(m.data.events[0].mark, 'Depot');
+  const t = pageSvg(m, '10:00').replace(/<[^>]+>/g, ' ');
+  assert.match(t, /Neu bei deinen Werten/i);
+  assert.match(t, /Kurs bewegt sich stark/);
+  assertNoOverflow(pageSvg(m, '10:00'), 'Termine mit Ereignissen');
+  assert.deepEqual(buildModel(g, e, 'termine', { now: Date.now() }).data.events, []);
+  void syms;
+  // Umzug: „heute“ gibt es nicht mehr, gespeicherte Auswahlen zeigen „termine“ an ihrer Stelle
+  assert.ok(!PAGE_IDS.includes('heute'));
+  const dv = new Devices({ game: g, now: () => Date.now() });
+  const alt = { id: 'alt', eink: { pages: ['markt', 'heute', 'merkliste'], known: PAGE_IDS, fav: 'heute', prof: { on: true, morning: 'heute' } } };
+  const pr = dv.prefs(alt);
+  assert.deepEqual(pr.pages, ['markt', 'termine', 'merkliste']);
+  assert.equal(pr.fav, 'termine');
+  assert.equal(pr.prof.morning, 'termine');
+  const beide = { id: 'beide', eink: { pages: ['termine', 'markt', 'heute'], known: PAGE_IDS } };
+  assert.deepEqual(dv.prefs(beide).pages, ['termine', 'markt'], 'schon gewählt: bleibt an ihrem Platz, keine Doppelung');
+  assert.deepEqual(dv.setPrefs(p, { pages: ['markt', 'heute'] }).pages, ['markt', 'termine'], 'alte ID beim Speichern');
+  assert.ok(dv.preview(p, 'heute').png.length > 100, 'Vorschau der alten ID');
 });
