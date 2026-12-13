@@ -69,4 +69,7 @@ for (const [ref, bgs] of Object.entries(ONLY)) { const [c, k] = ref.split(':'), 
 // Tageszeiten, die zum Motiv passen: geerntet wird bei trockenem Wetter, nicht im Schnee oder Gewitter
 const TODS_OK = { 'agrar:weizen': ['dawn', 'day', 'dusk', 'overcast', 'day'], 'agrar:maehdrescher': ['dawn', 'day', 'dusk', 'overcast', 'day'] };
 for (const [ref, tods] of Object.entries(TODS_OK)) { const [c, k] = ref.split(':'), m = MOTIFS[c]?.find((x) => x.k === k); if (m && !m.tods) m.tods = tods; }
+// Windhose (v3/szenen.js): nur Unwetterlicht, keine Abendsonne neben dem Trichter
+const TODS_SET = { 'wetter:windhose': ['overcast', 'overcast', 'day', 'storm'] };
+for (const [ref, tods] of Object.entries(TODS_SET)) { const [c, k] = ref.split(':'), m = MOTIFS[c]?.find((x) => x.k === k); if (m) m.tods = tods; }
 for (const ref of NO_GROUND) { const [c, k] = ref.split(':'), m = MOTIFS[c]?.find((x) => x.k === k); if (m) m.ground = false; }

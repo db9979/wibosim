@@ -10,6 +10,7 @@ import { car } from './bauten.js';
 import { solid, shadowBox, rq, textAt, fence, mark, door } from './bau3.js';
 import { standing } from './figur.js';
 import { quayCrane, freighter, boxStack, endStack, BOX } from './anlagen.js';
+import { funnel, bentTree } from './wetter.js';
 
 const VEST = ['#f2c230', '#f07a28', '#d8e840'];
 /** Strecke zwischen zwei Weltpunkten */
@@ -889,7 +890,68 @@ function hospitalItems(c, p, pl, r, sc, kind = 'klinik') {
 }
 function hospitalGround(c, p, pl) { pl.noPlaza = true; pl.noFlags = true; }
 
+
+// ================================================================================================ Windhose
+/** Holzmast mit Querträger (Freileitung auf dem Land), leicht geneigt; liefert SVG und den Bildpunkt der Spitze */
+function woodPole(c, X, Z, lean = 0) {
+  const Y = c.ground(X, Z), h = 8.5;
+  c.foot('Mast', X, Y, Z);
+  const top = [X + lean, Y + h, Z], q = c.p(...top), w = Math.max(0.8, c.sx(0.22, Z));
+  let s = Ln(seg(c, [X, Y, Z], top), c.air('#4a3a2c', Z, 0.7), w);
+  s += Ln(seg(c, [X + lean - 1.1, Y + h - 0.6, Z], [X + lean + 1.1, Y + h - 0.6, Z]), c.air('#4a3a2c', Z, 0.7), Math.max(0.6, w * 0.6));
+  return { s, a: c.p(X + lean - 1, Y + h - 0.6, Z), b: c.p(X + lean + 1, Y + h - 0.6, Z), q };
+}
+
+function tornadoItems(c, p, pl, r) {
+  const items = [], X = pl.X, Z0 = pl.Z, dir = c.wind >= 0 ? 1 : -1, W = c.W;
+  // Trichter auf der einen Seite, Beobachter mit Auto auf der anderen
+  const side = r.sign(), xb = W * (side > 0 ? r.range(0.62, 0.78) : r.range(0.22, 0.38));
+  const sky = funnel(c, r.fork('trichter'), dir, xb);
+  // Hof am Fuß des Trichters in der Ferne, Freileitung entlang der Straße
+  const Zf = r.range(140, 220), Xf = ((xb - c.cx) * Zf) / c.f + side * r.range(10, 25);
+  items.push({ z: Zf, f: farmstead(c, Xf, Zf, r.fork('hof')) });
+  const pr = r.fork('masten'), Xm = X - side * 5.5;
+  let prev = null;
+  for (let Z = Z0 + 6, i = 0; Z < 420 && i < 12; Z += 26 + i * 6, i++) {
+    const Zi = Z, ln = (i === 3 || i === 4 ? 1 : 0.15) * pr.range(-0.6, 0.9) * dir, pv = prev;
+    const pole = woodPole(c, Xm, Zi, ln);
+    items.push({ z: Zi, f: ((pole, pv) => () => {
+      let s = pole.s;
+      if (pv) s += Ln(`M${n(pole.a[0])} ${n(pole.a[1])}Q${n((pole.a[0] + pv.a[0]) / 2)} ${n(Math.max(pole.a[1], pv.a[1]) + 6)} ${n(pv.a[0])} ${n(pv.a[1])}M${n(pole.b[0])} ${n(pole.b[1])}Q${n((pole.b[0] + pv.b[0]) / 2)} ${n(Math.max(pole.b[1], pv.b[1]) + 6)} ${n(pv.b[0])} ${n(pv.b[1])}`, c.air('#2a2c30', Zi, 0.7), 0.8);
+      return s;
+    })(pole, pv) });
+    prev = pole;
+  }
+  // Weidezaun auf der anderen Straßenseite
+  const Xz = X + side * 6;
+  items.push({ z: Z0 + 2, f: () => {
+    let s = '', top = '';
+    for (let Z = Z0 + 2; Z < Z0 + 140; Z += 3.5 + (Z - Z0) * 0.08) {
+      const Y = c.ground(Xz, Z);
+      c.foot('Pfahl', Xz, Y, Z);
+      s += seg(c, [Xz, Y, Z], [Xz, Y + 1.2, Z]);
+      top += (top ? 'L' : 'M') + c.p(Xz, Y + 1.05, Z).map(n).join(' ');
+    }
+    return Ln(s, c.air('#5a4a3a', Z0 + 20, 0.6), Math.max(0.8, c.sx(0.1, Z0 + 4))) + Ln(top, c.air('#6a6a6a', Z0 + 20, 0.6), 0.8);
+  } });
+  // gebeugte Bäume an den Feldrändern
+  const tr = r.fork('baeume');
+  for (let i = 0; i < 5; i++) { const Zt = Z0 + tr.range(15, 90), Xt = X + tr.sign() * tr.range(14, 40); items.push({ z: Zt, f: ((Xt, Zt, rr) => () => bentTree(c, Xt, Zt, rr, rr.range(7, 10)))(Xt, Zt, tr.fork(`b${i}`)) }); }
+  // Auto am Straßenrand, Fahrertür offen; daneben filmt jemand mit dem Telefon, eine zweite Person zeigt hinüber
+  const cr = r.fork('auto'), Xc = X - side * 2.6, Zc = Z0 + 3;
+  items.push({ z: Zc, f: () => car(c, Xc, Zc, side, cr.pick(['#8c2f2f', '#2f5d8a', '#3a3a40', '#c9c3b4']), cr) });
+  const Zp = Z0 + 1.2;
+  items.push({ z: Zp, f: () => standing(c, Xc + side * 1.6, Zp, cr.fork('filmt'), { back: true, hands: [[side * 6, 94], [side * 10, 96]] }) });
+  items.push({ z: Zp - 0.4, f: () => standing(c, Xc + side * 3.0, Zp - 0.4, cr.fork('zeigt'), { back: true, hands: [[side * 34, 112], [-side * 6, 52]] }) });
+  // Laub und kleine Trümmer fliegen im Wind
+  const lr = r.fork('laub');
+  let lv = '';
+  for (let i = 0; i < (c.lite ? 18 : 40); i++) { const x = lr.range(0, W), y = lr.range(c.hz - 160, c.H - 40), sz = lr.range(2, 5); lv += `M${n(x)} ${n(y)}l${n(sz)} ${n(-sz * 0.4)}l${n(-sz * 0.3)} ${n(sz * 0.8)}z`; }
+  return { items, sky, front: P(lv, c.T.snow ? '#e8ecf0' : '#6a6a3a', O(0.8)), people: 2 };
+}
+
 export const SZENEN_M = {
+  'wetter:windhose': { dims: { w: 9, h: 3, d: 6 }, frac: 0.55, fit: false, tf: { wide: 0.5, close: 0.55, low: 0.36, high: 0.6 }, eye: { wide: 1.7, close: 1.7, low: 1.3, high: 6 }, build: tornadoItems },
   'gesundheit:klinik': { fam: 'stadt', dims: { w: 50, h: 33, d: 14 }, frac: 1.2, fitK: 1.0, center: true, tf: { wide: 0.42, close: 0.46, low: 0.3, high: 0.55 }, eye: { high: 14 }, pre: hospitalGround, build: (c, p, pl, r, sc) => hospitalItems(c, p, pl, r, sc, 'klinik') },
   'gesundheit:rettungswagen': { fam: 'stadt', dims: { w: 50, h: 33, d: 14 }, frac: 1.25, fitK: 1.0, center: true, tf: { wide: 0.42, close: 0.44, low: 0.3, high: 0.55 }, eye: { high: 14 }, pre: hospitalGround, build: (c, p, pl, r, sc) => hospitalItems(c, p, pl, r, sc, 'rtw') },
   'gesundheit:pflegeheim': { fam: 'stadt', dims: { w: 34, h: 19, d: 14 }, frac: 1.1, fitK: 1.0, center: true, tf: { wide: 0.45, close: 0.5, low: 0.32, high: 0.58 }, eye: { high: 10 }, pre: hospitalGround, build: (c, p, pl, r, sc) => hospitalItems(c, p, pl, r, sc, 'pflege') },
