@@ -4,13 +4,14 @@
 // Arbeitsbänken (Chip, Labor, Mikroskop, Kapseln, Quantenrechner) und Tresorraum. Leinwände hängen an der Rückwand
 // zwischen den Fenstern (innen.js lässt dort keine Fenster): sie verdecken kein Fenster. Bühnen heben den Boden
 // (c.ground), damit auch die Bodenprüfung weiß, worauf die Rednerin steht.
-import { mix, lighten, darken, n, dq, P, R, C, E, Ln, O, clamp, glow, contact } from './core.js';
-import { solid, shadowBox, rq, rqd, textAt, lit, logoFront, mark } from './bau3.js';
+import { mix, lighten, darken, n, dq, P, R, C, E, Ln, O, glow } from './core.js';
+import { solid, shadowBox, rq, rqd, lit, logoFront, mark } from './bau3.js';
 import { standing, seatedBack, figure, outfit } from './figur.js';
 import { handel, handelPre } from './handel.js';
+import { presse, pressePre, plenar, plenarPre } from './saal.js';
 import { trend, arrowDisc, portraitAt, product, dirCol, FONT } from '../cue.js';
 import { candles, chartGrid } from '../parts/stage.js';
-import { moodOf, panel, clocks, cup, papers, plant, lightPool, leds, beacon } from './raum.js';
+import { panel, cup, papers, plant, lightPool, leds } from './raum.js';
 
 const dirOf = (p) => p.cue?.arrow ?? (p.mood > 0.15 ? 'up' : p.mood < -0.15 ? 'down' : null);
 /** kleiner Zeichenkontext für die 2D-Bildschirminhalte (Kurven, Kerzen, Porträt, Produkt) */
@@ -585,55 +586,17 @@ function vault(c, p, pl, r) {
   return { items };
 }
 
-/** Plenarsaal: Rednerpult vorn, Sitzreihen im Bogen, Wappen an der Rückwand */
-function plenary(c, p, pl, r) {
-  const R3 = c.room3, Zw = R3.Zw, X0 = pl.X, items = [];
-  items.push({ z: Zw - 0.01, f: () => mark(c, X0, 2.9, Zw - 0.03, 1.5, '#2f5d8a', null) });
-  // Abstimmungsanzeigen links und rechts (Ja, Nein, Enthaltung als Balken), Uhr darüber
-  const vr = r.fork('abstimmung');
-  items.push({ z: Zw - 0.02, f: () => {
-    let t = clocks(c, X0, 4.0, Zw - 0.03, 1, 0, vr, { labels: false, rad: 0.28 });
-    for (const sd of [-1, 1]) {
-      const xa = X0 + sd * 2.2 - 0.8, xb = xa + 1.6;
-      if (Math.min(xa, xb) < -R3.half + 0.3 || Math.max(xa, xb) > R3.half - 0.3) continue;
-      t += panel(c, xa, xb, 2.3, 3.3, Zw - 0.03, (x, y, w, h) => {
-        const ja = vr.range(0.3, 0.7), nein = (1 - ja) * vr.range(0.6, 0.9);
-        let u = '';
-        for (const [i, v, col] of [[0, ja, '#3fd18a'], [1, nein, '#ff5a52'], [2, 1 - ja - nein, '#9aa4ae']]) u += R(x + w * 0.08, y + h * (0.18 + i * 0.26), w * 0.84 * v, h * 0.16, col);
-        return u;
-      });
-    }
-    return t;
-  } });
-  items.push({ z: Zw - 1.0, f: () => lectern(c, p, X0, 0, Zw - 1.0, r.fork('pult')) });
-  items.push({ z: Zw - 0.6, f: () => standing(c, X0, Zw - 0.6, r.fork('redner'), { hands: [[-8, 60], [8, 60]], step: 0.5, shadow: false }) });
-  const sr = r.fork('reihen');
-  for (let i = 0; i < 4; i++) {
-    const z = Zw - 2.4 - i * 1.0;
-    if (z < 2.2) break;
-    const half = Math.min(R3.half - 0.8, 1.6 + i * 1.1);
-    items.push({ z, f: ((z, half, rr) => () => {
-      let s = '';
-      // Pultreihe (Bogen) und Abgeordnete von hinten
-      for (let x = -half; x <= half; x += 0.66) { const zz = z + (x / half) ** 2 * 0.6 * (i + 1) * 0.3; c.foot('Stuhl', X0 + x, 0, zz); if (rr() < 0.85) s += seatedBack(c, ...c.p(X0 + x, 0.46, zz), c.sx(rr.range(1.62, 1.84), zz), rr, zz); }
-      s += table(c, X0 - half - 0.3, X0 + half + 0.3, z - 0.75, z - 0.4, '#7a5a3e', { panel: true });
-      return s;
-    })(z, half, sr.fork(`r${i}`)) });
-  }
-  return { items };
-}
-
 const ROOM = (w, h, wall, build, style = 'halle', extra = {}) => ({ dims: { w, h, d: 4 }, room: true, center: true, fit: false, frac: 1.68, zMin: 3.5, eye: { wide: 1.75, close: 1.65, low: 1.4, high: 2.7 }, pre: (c, p, pl, r) => { wall(c, p, pl, r); pl.style = style; }, build: (c, p, pl, r) => ({ ...build(c, p, pl, r), people: 0 }), ...extra });
 /** Verzeichnis der Innenraum-Motive (Breite der Szene, Leinwandlage relativ zur Mitte) */
 export const ROOM_M = {
   'firmen:bilanz': ROOM(8, 4, wallPre(5.6, 1.5, 4.3, 0.6), talk('bilanz'), 'buehne'),
-  'politik:presse': ROOM(8, 4, wallPre(4.6, 1.7, 4.3, 0), talk('logo', { table: true, cameras: true, speaker: false }), 'buehne'),
+  'politik:presse': ROOM(8, 4, pressePre, presse(), 'buehne'),
   'firmen:chefwechsel': ROOM(8, 4, wallPre(5.2, 1.5, 4.3, 0.4), talk('portrait', { cameras: true }), 'buehne'),
   'politik:rednerpult': ROOM(7, 4, wallPre(4.2, 1.8, 4.3, 0), talk('logo'), 'buehne'),
   'firmen:produkt': ROOM(8, 4, wallPre(5.2, 1.5, 4.3, 0.4), talk('produkt'), 'buehne'),
   'boerse:zinsentscheid': ROOM(8, 4, wallPre(4.6, 2.2, 4.3, 0), council('zins', { audience: true }), 'rat'),
   'politik:runde': ROOM(7, 4, wallPre(3.8, 2.2, 4.3, 0), council('logo', { round: true }), 'rat'),
-  'politik:plenarsaal': ROOM(9, 4, wallPre(3.0, 2.2, 3.6, 0), plenary, 'rat'),
+  'politik:plenarsaal': ROOM(9, 4, plenarPre, plenar, 'rat'),
   'boerse:parkett': ROOM(9, 4, handelPre, handel('kurven'), 'handel'),
   'boerse:kerzen': ROOM(9, 4, handelPre, handel('kerzen'), 'handel'),
   'technik:chip': ROOM(7, 4, wallPre(4.2, 1.4, 3.9, 0), lab('chip'), 'labor'),

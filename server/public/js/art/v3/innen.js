@@ -210,11 +210,12 @@ export function build(c, p, r, pl) {
   // ------------------------------------------------ Pflanzen: in den hinteren Ecken, vorn am Bildrand (Tiefe)
   const pr = r.fork('pflanzen');
   for (const sd of [-1, 1]) {
-    if (pr.chance(0.75)) { const X = sd * (half - 0.45), Z = Zw - 0.45; items.push({ z: Z, f: () => plant(c, X, Z, pr.fork(`e${sd}`), pr.range(1.3, 1.9)) }); }
+    if (pr.chance(0.75)) { const X = sd * (half - 0.45), Z = Zw - 0.45; items.push({ z: Z, f: () => plant(c, X, Z, pr.fork(`e${sd}`), pr.range(1.3, 1.9), pl.cornerY ?? 0) }); }
   }
   if ((style === 'halle' || style === 'labor' || style === 'rat') && pr.chance(0.5)) {
     const sd = pr.sign(), Z = pr.range(1.8, 2.2), X = sd * (((c.W * 0.5) * Z) / c.f);
-    items.push({ z: Z, f: () => G(plant(c, X, Z, pr.fork('vorn'), pr.range(1.1, 1.4)), c.lite ? 'opacity="0.96"' : `filter="${c.blur(1.2)}"`) });
+    // nur wenn der Topf im Bild ist (bei hoher Kamera läge er weit unter dem Bildrand)
+    if (c.p(X, 0.45, Z)[1] < c.H) items.push({ z: Z, f: () => G(plant(c, X, Z, pr.fork('vorn'), pr.range(1.1, 1.4)), c.lite ? 'opacity="0.96"' : `filter="${c.blur(1.2)}"`) });
   }
   // ------------------------------------------------ Stimmung: Alarm (rot), gute Nachricht (warm)
   if (mood === 'alarm') {

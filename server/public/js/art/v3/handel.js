@@ -9,7 +9,7 @@
 // konzentriertes Arbeiten. Bildschirminhalte als wiederverwendete Muster (<use>), entfernte Reihen vereinfacht.
 // Was sich in der Animationsebene bewegen darf (Köpfe, eine Person im Gang, wechselnde Monitore), meldet Merkpunkte.
 // Keine echten Namen: Sender, Kürzel und Städte sind erfunden.
-import { mix, lighten, darken, n, dq, P, R, C, E, Ln, O, clamp } from './core.js';
+import { lighten, darken, n, P, R, C, E, Ln, O, clamp } from './core.js';
 import { solid, shadowBox, rq, textAt } from './bau3.js';
 import { seatedBack, standing, figure } from './figur.js';
 import { head3, headStyle, SKIN3, HAIR3 } from './kopf.js';

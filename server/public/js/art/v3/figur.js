@@ -115,7 +115,9 @@ export function seatedBack(c, x, y, h, r, Z, o = {}) {
   // Telefon am Ohr / zeigende Hand (vor dem Rumpf)
   const hx = x + (lean * 1.25 + side * 6) * s, hy = y - (47 - sink) * s;
   if (!lite && pose === 'telefon') out += arm(`M${X(side * 10.5, 33)} ${Y(33)}L${X(side * 14, 34)} ${Y(34)}L${n(hx + side * 1.5 * s)} ${n(hy + 2 * s)}`) + R(hx + side * 0.5 * s - 1.4 * s, hy - 3.5 * s, 2.8 * s, 6.5 * s, '#1d1f26') + C(hx + side * 1.8 * s, hy + 2.6 * s, 2.3 * s, skin);
-  if (!lite && pose === 'zeigen') out += arm(`M${X(side * 10.5, 33)} ${Y(33)}L${X(side * 16, 46)} ${Y(46)}L${X(side * 18, 60)} ${Y(60)}`) + C(x + (lean + side * 18.4) * s, y - (61.5 - sink) * s, 2.4 * s, skin);
+  if (!lite && pose === 'zeigen') out += arm(`M${X(side * 10.5, 33)} ${Y(33)}L${X(side * 16, 46)} ${Y(46)}L${X(side * 18, 60)} ${Y(60)}`) + C(x + (lean + side * 18.4) * s, y - (61.5 - sink) * s, 2.4 * s, skin)
+    // Telefon bzw. Aufnahmegerät in der gehobenen Hand (Pressekonferenz)
+    + (o.phone ? R(x + (lean + side * 18.4 - 2.2) * s, y - (68.5 - sink) * s, 4.4 * s, 7.5 * s, '#15171c') + R(x + (lean + side * 18.4 - 1.6) * s, y - (67.8 - sink) * s, 3.2 * s, 5.6 * s, '#3a5a8a', O(0.8)) : '');
   // Hals und Kopf
   const cx = x + lean * 1.1 * s, cy = y - (48 - sink) * s;
   out += R(cx - 2.4 * s, y - (44 - sink) * s, 4.8 * s, 5.5 * s, darken(skin, 0.2));
