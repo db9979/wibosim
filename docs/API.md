@@ -120,6 +120,7 @@ Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr
 | `tournament` | `{text}` – neues Turnier angekündigt (an alle) |
 | `evt` | `{what: 'special'\|'finale', …}` – Sonderturnier angekündigt bzw. Saisonfinale-Woche beginnt (an alle) |
 | `dividend` | `{symbol, amount}` |
+| `impact` | `{symbol, permPct}` – dauerhafter Teil des Kursimpulses eigener Aufträge in diesem Wert seit dem letzten Takt (ab 0,05 %, exchange.js `#permImpact`) |
 | `condTriggered` | `{text, order?}` |
 | `marginWarning` / `marginCall` | `{usage}` / `{text}` |
 | `regulator` | `{case, text}` |
@@ -166,7 +167,10 @@ Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr
 
 **league**: `{tier, tierIndex, group, tiers[], size, promote, relegate, table[{pos, name, returnPct, trades, me, level}]}`
 
-**leaderboard**: `{season, minTrades, equity[], unranked, day[], week[], sharpe[], elo[], hallOfFame[], clans[{id, name, tag, members, ranked, open, returnPct, nav, rank}], tournamentHall[] (wie tournaments.hall)}`
+**leaderboard**: Saisonwertung nach latenter Steuer – `equity[].equity`, `returnPct` und `scorePct` rechnen mit
+`game.rankEquity` (Depotwert minus `tax.latent`, Schwankungsabzug aus den Tagesschlüssen vor Steuer); `day[]`/`week[]`
+mit dem Depotwert vor latenter Steuer. Die latente Steuer anderer Spieler wird nicht ausgeliefert.
+`{season, minTrades, equity[], unranked, day[], week[], sharpe[], elo[], hallOfFame[], clans[{id, name, tag, members, ranked, open, returnPct, nav, rank}], tournamentHall[] (wie tournaments.hall)}`
 
 **liveBattles.live[]**: zusätzlich `tournament` (Turniername oder null).
 
@@ -349,7 +353,16 @@ Gruppe „KI-Auswertung“: `news.llmEnabled`, `news.llmUrl` (OpenAI-kompatibel,
     `weekendEnd`, `turboEvening` (`TURBO_EVENING`), `eveningSpread`, `eveningMaxOrder`, `eveningVol`.
 - **Hauptversammlungen**: `agmList` → `{agm: {open[], history[], advisor}}`; `agmVote {id, choices: {key: 'yes'|'no'|'abstain'}}`
   (nur Aktionäre, Hauptdepot). Server → Client `agm`. Admin-Aktion `agm` (`value`: Symbol). Einstellungen `agmEnabled`,
-  `agmMaxOpen`, `agmFundWeight`. Zustand `meta.agm`.
+  `agmMaxOpen`, `agmFundWeight`, `agmSpecialDivPerYear` (Sonderdividende im Mittel so oft je Aktie und Spieljahr, auf die
+  Saisonlänge umgerechnet; Betrag 0,5–1,5 % des Kurses; Standard 1). Punkt `key: 'auditor'` (Wahl des Abschlussprüfers,
+  ohne Kurswirkung) füllt Tagesordnungen mit nur einem Punkt auf. Am Ex-Tag einer Sonderdividende sinkt auch der innere
+  Wert um den Betrag (`s.fund.payLog`). Zustand `meta.agm`.
+- **Dauerhafter Kursimpuls** (exchange.js `#permImpact`): Aggressor-Ausführungen von Spielern (alle Konten) verschieben
+  den fairen Kurs um P(Q_neu) − P(Q_vorher) mit P(Q) = `impactPermShare` · `impactPerDepth` · min(x, √x), x = |Q| /
+  Markttiefe, Q = Summe der Ausführungen derselben Person im Wert (klingt mit `impactMetaHalfLifeDays` ab); höchstens
+  `impactPermMax` je Auftrag und `impactPermDayCap` je Wert und Tag; der abklingende Impuls (`s.imp`) bekommt nur den Rest
+  (1 − `impactPermShare`). Bots unverändert. Ursache „Orderfluss: große Aufträge …“ in `causes`; Nachricht `impact`;
+  `ex.metaActive(owner, symbol)` verlängert die Schutzfrist der Hebelprodukte. Schalter `playerPermImpact`.
 - **Tippspiel**: `predictList` → `{predict: {open[], waiting[], done[], board[], me, season, history}}`; `predictTip {id, choice}`.
   Server → Client `predict` (neue Fragen), `predictResult {ok, pts, streak}`. Einstellung `predictEnabled`. Zustand `meta.predict`.
 - **Plan & Watchlist**: `plan` → `{plan: {orders[], alerts[], watch[], events[], recap, clan}}`; `watch {symbol}` → `{watch[]}`
@@ -652,6 +665,20 @@ Alle Routen verlangen einen Admin (sonst 401/403); Fehler kommen als 400 mit deu
 
 - `portfolio.tax`: `{on, enabled, nextSeason, rate, fullRate, allowance, stock, other, paid, withheld, refunded,
   allowanceLeft, allowanceUsed, stockLossPot, generalLossPot, taxable, latent}` bzw. `{on: false, exempt: 'battle'|'fund'}`.
+  `latent`: Steuer bei Glattstellung zum Bewertungskurs (Aktien, Anleihen, ETFs, Hebelprodukte zum Geldkurs, Clan-Fondsanteile
+  gegen Einstand) mit Töpfen und Freibetrag; negativ = Erstattung. Grundlage der Saisonwertung (`game.rankEquity`, auch
+  klassische Battles im Hauptdepot); `seasonRecap.recap` trägt dazu `grossEquity` und `latentTax`, der Saisonrückblick
+  `latentTax` und `returnAfterTaxPct`.
+- `portfolio.interest` (interest.js, Hauptdepot und Clan-Fonds): `{on, policyRate, creditRate, rebateRate, debitRate (Anteil
+  p. a.), creditBase, rebateBase, debitBase (€), accrued, accruedDebit (abgegrenzt, noch nicht gebucht), earned, paid
+  (gebucht in der Saison), bookDays, perYear}` bzw. `{on: false, exempt: 'battle'}`. Guthabenzins = max(0, Leitzins −
+  `cashRateSpread`) auf Bargeld ohne Leerverkaufserlöse, Zinsgutschrift auf Leerverkaufserlöse = max(0, Leitzins −
+  `shortRebateSpread`), Sollzins = Leitzins + `debitRateSpread` auf ein negatives freies Guthaben. Abgrenzung je Takt nach
+  Kalenderzeit, Buchung alle `interestBookDays` Handelstage zum Schluss und zum Saisonende. Journal: `kind: 'interest'`
+  (`side: 'interest'`, `realized` > 0, Kapitalertrag mit Abgeltungsteuer) bzw. `kind: 'debitInterest'` (`side:
+  'debitInterest'`, `realized` < 0, nicht abziehbar); `price` = Satz p. a. Einstellungen (Gruppe „Zinsen“):
+  `interestEnabled`, `cashRateSpread` (0,75 Pp.), `shortRebateSpread` (0,25 Pp.), `debitRateSpread` (4 Pp.),
+  `interestBookDays` (5).
 - `fill` und `dividend` (Server → Client) tragen `tax` (Einbehalt > 0, Erstattung < 0). Journal: `kind: 'tax'`,
   `side: 'tax' | 'taxrefund'`, `realized` = Wirkung aufs Geld.
 - Ticker mit `kind: 'etf'`: zusätzlich `nav, premium, ter, divYield, exDivIn`, außerhalb der Börsenzeit `inav` (indikativer NAV: Korb zu Abendquote bzw. vorbörslicher Indikation der Bestandteile; nur wenn er vom NAV zu Schlusskursen abweicht – der faire Kurs des ETF folgt ihm). `company` für ETFs: `etf {issuer, index,

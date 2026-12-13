@@ -73,8 +73,9 @@ export function fundamentalValue(s, ctx) {
   // Reaktion auf eine geänderte Jahresprognose (f.gdLog, npcguide.js, klingt ab); Abschlag einer offenen Leerverkäufer-Studie
   // (f.srLog, npcshort.js: bis zur Auflösung eingepreist); NPC-Firmen kurz vor den Zahlen: ausgebliebene oder erfolgte
   // Gewinnwarnung (f.wLog, preEarningsLog, nur mit growthAccrual)
+  // Ausgezahlte Sonderdividenden (f.payLog, agm.js): das Geld hat die Firma verlassen, der Wert sinkt dauerhaft um den Betrag
   return Math.max(0.5, core * bookAnchor(s, core) * Math.exp(streakLog(f) - creditLog(f) - (f.credLog ?? 0) - (f.riskLog ?? 0) + (f.gdLog ?? 0) + (f.srLog ?? 0)
-    + (ctx.growthAccrual ? f.wLog ?? 0 : 0))) + accruedDividend(s, ctx.day, ctx.quarterDays);
+    + (f.payLog ?? 0) + (ctx.growthAccrual ? f.wLog ?? 0 : 0))) + accruedDividend(s, ctx.day, ctx.quarterDays);
 }
 
 /**

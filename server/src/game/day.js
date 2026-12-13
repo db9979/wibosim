@@ -215,6 +215,7 @@ export function resetAccountsForRestart(g) {
 function closeSeasonAccounts(g, ranked, reason = null) {
   // Saisonfinale-Woche werten (vor dem Ausbuchen; Depotwerte sind gleich) bzw. beim Neuaufsetzen verwerfen
   try { if (ranked) g.evt.seasonEnd(); else if (g.evt.finaleActive()) g.evt.finale = null; } catch (e) { console.warn('[saisonfinale]', e.message); }
+  try { g.interest?.book(true); } catch (e) { console.warn('[zinsen]', e.message); }   // abgegrenzte Zinsen vor Wertung und Fondsauflösung buchen
   g.derivs.liquidateAll('season');   // Hebelprodukte zum Geldkurs ausbuchen, bevor Depotwerte gewertet werden
   g.clubs.seasonEnd(reason);   // Fonds auflösen und auszahlen, bevor Rückblicke erstellt und Depots zurückgesetzt werden
   g.ipo.dropOrders(reason ?? 'Saisonende');   // Zeichnungen reservieren Kaufkraft des alten Depots

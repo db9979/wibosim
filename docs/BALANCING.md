@@ -4222,3 +4222,109 @@ Vorher ließ sich der Schein nach der Meldung zum alten Kurs kaufen und zur Erö
 Tests: `marktluecken.test.js` (iNAV und Ursache, Fonds-Rücknahme nachts, Meldung erst im Takt mit neuer MM-Quote,
 stetiges Gewicht/Bündelung/Quote im selben Takt, Aufsicht vor der Stimme samt Hebelprodukt, Barausgleich und Schutz,
 Umsatzband), `offex.test.js` (Abendbepreisung und Knock-out an der Mitte, nachts erst zur Eröffnung).
+
+## 57. Geld und Kosten: Zinsen, Wertung nach Steuer, Sonderdividende, Kursimpuls (2026-12-13)
+
+Anlass: Code- und Wirtschaftsprüfung (Befunde F6, F17, F18; Mathematik B10). Bargeld brachte keine Zinsen, die Rangliste
+belohnte das Liegenlassen von Buchgewinnen, Sonderdividenden hoben die Ausschüttungsrendite auf 6–8 % p. a., und
+Spieler konnten Kurse nur für Minuten bewegen. Kursprozess der Bots, Bewertung/Diskontierung und Zeitskalen bleiben
+unverändert (eigene Pakete).
+
+### 57.1 Zinsen auf dem Verrechnungskonto (`interest.js`)
+
+- Guthabenzins wie Tagesgeld: max(0, Leitzins − `cashRateSpread` 0,75 Pp.) auf Bargeld **ohne** die als Sicherheit
+  gebundenen Leerverkaufserlöse.
+- Zinsgutschrift auf Leerverkaufserlöse („Rebate“): max(0, Leitzins − `shortRebateSpread` 0,25 Pp.) auf min(Short, Bargeld);
+  die Leihgebühr (`lendRate`, ab 1 % p. a.) wird wie bisher getrennt belastet. Netto trägt ein leicht leihbarer
+  Leerverkauf ≈ Leitzins − 1,25 Pp., ein knapper kostet.
+- Sollzins Leitzins + `debitRateSpread` 4 Pp. auf ein negatives freies Guthaben (Zwangseindeckung, gestiegene Short-Kurse,
+  Steuer, Gebühren) – bisher kostenlos.
+- Abgrenzung je Takt nach Kalenderzeit (wie die Leihgebühr), Buchung alle `interestBookDays` = 5 Handelstage zum Schluss
+  und zum Saisonende vor der Wertung. Spielgerecht statt monatlich: Eine Saison ist ein Quartal, eine Monatsgutschrift
+  käme nur dreimal; wöchentlich sieht man die Wirkung.
+- Steuer: `kind: 'interest'` ist Kapitalertrag (Topf „sonstige“, Abgeltungsteuer über `tax.js`); Sollzinsen
+  (`debitInterest`) sind wie im echten Steuerrecht nicht abziehbar. Geldregeln in `invchecks.js` (Quelle bzw. Senke).
+- Konten: Hauptdepots (auch Rivalen) und Clan-Fonds; Battle-Depots nicht (kurze Duelle mit eigenem Kapital).
+- Anzeige: Depot-Karte „Zinsen“ (Ertrag und Sollzinsen der Saison, laufender Betrag p. a., Erklärung mit Leitzins und
+  Grundlagen), Hinweis bei belasteten Sollzinsen; Diagnose „Hebel und Risiko“ → `zinsenSaison`.
+
+| 100.000 € Bargeld, Leitzins 2,5 % | vorher | nachher |
+| --- | --- | --- |
+| Zins je Saison (91 Tage) | 0 € | ≈ 436 € (1,75 % p. a., +0,44 Pp. Saisonrendite) |
+| Short 20.000 €, Leitzins 3 % | Leihgebühr 1 % | Leihgebühr 1 %, Rebate 2,75 % |
+| Minus 10.000 €, Leitzins 3 % | 0 € | 700 € p. a. Sollzins |
+
+Bargeld ist damit nicht mehr strikt schlechter als WIB2 (≈ 2,7 % Rendite), bleibt aber darunter.
+
+### 57.2 Saisonwertung nach latenter Steuer (`tax.latent`, `game.rankEquity`, `progress.js`)
+
+- `tax.latent(acc)`: Steuer bei Glattstellung zum Bewertungskurs (`priceOf`) mit Töpfen und Freibetrag der Saison, jetzt
+  auch für Hebelprodukte (Geldkurs) und Clan-Fondsanteile (Anteilswert gegen Einstand); negativ = Erstattung.
+- Saisonrangliste, Ligen, Clan-Rangliste (Mittel der Mitglieder), Saisonrückblick und Karriere (über `recap.returnPct`)
+  sowie klassische Battles im Hauptdepot rechnen mit Depotwert − latenter Steuer. Der Schwankungsabzug bleibt aus den
+  Tagesschlüssen vor Steuer (sonst sähe der Abzug am letzten Punkt wie ein Kurssturz aus); Rangliste „Tag“ und „Woche“
+  bleiben beim Depotwert. Die latente Steuer anderer Spieler wird nicht ausgeliefert.
+- Unverändert: Battle-Depots und Clan-Fonds (steuerfrei, latent = 0), Saisons ohne Steuer, Saisonziele, Erfolge.
+- Titel „Gegen den Strom“ im Rückblick nur noch mit Handel (Guthabenzins allein reicht nicht).
+
+| Beispiel: 100.000 €, Aktie +30 % (Buchgewinn 30.000 €) | vorher | nachher |
+| --- | --- | --- |
+| Halterin (verkauft nicht) | +30,00 % | +22,35 % |
+| Realisierer (Steuer 7.648,75 € gezahlt) | +22,35 % | +22,35 % |
+
+### 57.3 Hauptversammlung: Sonderdividende selten und klein, innerer Wert sinkt mit (`agm.js`, `fundamentals.js`)
+
+- Die Hauptversammlung bleibt **einmal je Saison** (eine HV je Spieljahr hieße: jede Aktie nur jede vierte Saison). Die
+  Sonderdividende steht dafür nur mit Wahrscheinlichkeit `agmSpecialDivPerYear` (1) × Saisonlänge in Jahren auf der
+  Tagesordnung (Echtzeit 91/365 ≈ 0,25), Betrag 0,5–1,5 % statt 1–3 % des Kurses. Die reguläre Dividende läuft weiter
+  quartalsweise über den inneren Wert.
+- Ex-Tag: Neben Kurs, Stopps und fairem Kurs (`exDividend`) sinkt der innere Wert um den Betrag (`s.fund.payLog`, nur der
+  Teil, den der Buchwert-Anker nicht schon abbildet). Vorher zog der Preisprozess den Kurs zum alten inneren Wert zurück –
+  eine Gratisrendite in Höhe der Dividende.
+- Tagesordnungen mit nur einem Punkt bekommen den Routinepunkt „Wahl des Abschlussprüfers“ (ohne Kurswirkung).
+
+Messung (Zeitraffer wie Mathematik-Bericht: Echtzeit-Presets, Handelstag 60 s, Saison 65 Tage, 252 Handelstage, ohne
+Meldungen, Seeds 1 und 2; Skript im Arbeitsordner, Ausschüttung je Aktie / mittlerer Kurs):
+
+| | vorher (Seed 1 / 2) | nachher (Seed 1 / 2) | real |
+| --- | --- | --- | --- |
+| Ausschüttungsrendite gesamt, Median | 7,33 % / 8,17 % | 3,45 % / 3,59 % | 2–4 % |
+| davon regulär, Median | 2,79 % / 3,04 % | 2,76 % / 3,01 % | |
+| Sonderdividende, Mittel je Aktie | 3,89 % / 4,45 % p. a. | 0,82 % / 0,78 % p. a. | selten |
+| Sonderdividenden je Aktie und Jahr | 2,31 / 2,54 | 0,79 / 0,76 | |
+| mittlere Höhe | 1,71 % | 1,03 % | |
+| Änderung ln(fair/fv) am Ex-Tag je Dividende | −0,49 / −0,50 | +0,49 / +0,46 | 0 |
+
+Die letzte Zeile enthält im selben Takt die Kursreaktion auf die übrigen HV-Beschlüsse (Überraschung gegenüber der
+Erwartung, im Mittel positiv); der Unterschied vorher/nachher ist ≈ 1,0 × Dividende: Der Abstand zum inneren Wert, den
+der Preisprozess vorher als Gratisrendite zurückholte, entsteht nicht mehr.
+
+### 57.4 Dauerhafter Kursimpuls großer Spieleraufträge (`exchange.js #permImpact`)
+
+- Aggressor-Ausführungen von Spielern (Haupt-, Battle-Depot, Clan-Fonds) teilen den Impuls: (1 − φ) wie bisher in den
+  abklingenden Impuls `s.imp` (Halbwertszeit unverändert), dazu eine **dauerhafte** Verschiebung des fairen Kurses um
+  P(Q_neu) − P(Q_vorher), P(Q) = φ · `impactPerDepth` · min(x, √x), x = |Q| / Markttiefe, φ = `impactPermShare` 0,4.
+- Q ist der ganze Auftrag einer Person in einem Wert (Summe der Ausführungen, Abklingen `impactMetaHalfLifeDays` 0,5
+  Handelstage): Stückeln spart nichts, sofortiges Zurückhandeln hebt die Verschiebung auf (kein Gratisgewinn, nur
+  Spanne, Gebühren und abklingender Impuls kosten). Bis zur Markttiefe kostet ein Auftrag damit genau so viel wie früher,
+  darüber wächst der dauerhafte Teil nur mit der Wurzel.
+- Grenzen: `impactPermMax` 2 % je Auftrag, `impactPermDayCap` 3 % je Wert und Handelstag (alle Spieler zusammen). Der
+  verschobene faire Kurs läuft wie jede Neubewertung mit `pullHalfLifeDays` zum inneren Wert zurück – Spieler bewegen
+  Kurse für Tage bis Wochen, nicht für immer.
+- Sichtbar: Ursache „Orderfluss: große Aufträge (dauerhafter Teil des Kursimpulses)“ in „Warum bewegt sich der Kurs?“,
+  Hinweis `impact` an den Auftraggeber (ab 0,05 %). Bot-Impuls unverändert (rein temporär). Solange der eigene Auftrag
+  nachwirkt, bleibt die Schutzfrist der Hebelprodukte aktiv (`ex.metaActive`, Referenz = Kurs vor dem eigenen Handel).
+
+Rechnung mit den Standardwerten (Nebenwerte mit `smallCapImpact` 0,5):
+
+| Auftrag | vorher: Impuls (klingt in ~2,5 min ab) / dauerhaft | nachher: abklingend / dauerhaft |
+| --- | --- | --- |
+| 100.000 € NVLT (Tiefe 1,2 Mio. €) | 0,08 % / 0 | 0,05 % / 0,03 % |
+| 1 Mio. € NVLT | 0,84 % / 0 | 0,50 % / 0,33 % |
+| 1 Mio. € VOLT (Tiefe 0,96 Mio. €) | 1,04 % / 0 | 0,62 % / 0,41 % |
+| 1 Mio. € Nebenwert (Tiefe 0,1 Mio. €) | 7,07 % / 0 | 4,24 % / 0,89 % |
+
+Ziel aus der Code-Prüfung „1 Mio. € in einer Blue Chip ≈ 0,3–0,5 % dauerhaft“ ist erreicht. Rest: Mehrere Konten, die
+sich absprechen (einer drückt, der andere verkauft), gewinnen höchstens den dauerhaften Teil auf ihren Bestand; dafür
+gelten Mehrfachkonten-Erkennung und Aufsicht wie bisher. Der Merkzettel der Aufträge liegt nur im Speicher (Neustart
+setzt ihn zurück).

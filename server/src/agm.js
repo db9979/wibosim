@@ -17,14 +17,18 @@ import { rnd, clamp, uid, fmt, r2 } from './util.js';
 import * as S from './agmsocial.js';
 import { hashUnit } from './margins.js';
 import { deNum, deInt, TITLE_MAX, fitText } from './inboxtext.js';
+import { seasonMs } from './game/consts.js';
+import { accruedDividend } from './fundamentals.js';
 
 const ITEMS = {
   dividend: { title: 'Sonderdividende', icon: 'euro' },
   buyback: { title: 'Ermächtigung zum Aktienrückkauf', icon: 'repeat' },
   capital: { title: 'Kapitalerhöhung', icon: 'plus' },
   pay: { title: 'Neues Vergütungssystem für den Vorstand', icon: 'briefcase' },
+  auditor: { title: 'Wahl des Abschlussprüfers', icon: 'check' },   // Routinepunkt, ohne Kurswirkung
 };
 const ADVISOR = 'Stimmrechtsberatung Brennecke & Oltrup';   // fiktiv
+const AUDITOR = 'Hollweg & Sanders Wirtschaftsprüfung';     // fiktiv
 const CHOICE = { yes: 'Ja', no: 'Nein', abstain: 'Enthaltung' };
 
 /**
@@ -135,6 +139,42 @@ export class Agm {
     return m;
   }
 
+  /**
+   * Wahrscheinlichkeit einer Sonderdividende auf der Tagesordnung: agmSpecialDivPerYear × Saisonlänge in Spieljahren
+   * (Echtzeit: 91 Kalendertage ≈ 0,25 Jahre). Die Hauptversammlung bleibt je Saison – sonst sähe ein Spieler die HV einer
+   * Aktie nur jede vierte Saison –, ihre Ausschüttung ist aber auf ein Spieljahr gerechnet realistisch.
+   */
+  specialDivChance() {
+    const c = this.g.clock;
+    const yrs = c?.calendarYears ? c.calendarYears(seasonMs(this.cfg)) : 0.25;
+    return clamp((this.cfg.agmSpecialDivPerYear ?? 1) * yrs, 0, 1);
+  }
+
+  /**
+   * Sonderdividende buchen: Kurs, Stopps und fairer Kurs fallen am Ex-Tag um den Betrag (exchange.exDividend), die Kasse
+   * der Firma sinkt (credit.onPayout). Damit der Kurs nicht anschließend zum alten inneren Wert zurückgezogen wird (eine
+   * Gratisrendite in Höhe der Dividende), sinkt auch der innere Wert um den Betrag: Den Teil, den der Buchwert-Anker nicht
+   * schon abbildet, trägt der Abschlag f.payLog (fundamentals.fundamentalValue).
+   */
+  #payExtra(s, amount, label) {
+    const g = this.g;
+    let fv0 = null;
+    try { fv0 = g.econ.fv(s); } catch { fv0 = null; }
+    g.ex.exDividend(s, amount, label);
+    g.credit?.onPayout(s, amount * s.shares);
+    if (!(fv0 > 0) || !s.fund) return;
+    try {
+      const fv1 = g.econ.fv(s);
+      const target = Math.max(0.5, fv0 - amount);
+      if (fv1 > target) {
+        // der Abschlag wirkt auf den Ertragswert; die aufgelaufene reguläre Dividende bleibt unberührt
+        const core = Math.max(1e-6, fv1 - (s.fund.consensus !== undefined ? accruedDividend(s, g.day, this.cfg.quarterDays) : 0));
+        s.fund.payLog = (s.fund.payLog ?? 0) + Math.log(clamp((core - (fv1 - target)) / core, 0.5, 1));
+      }
+      s.fv = g.econ.fv(s);
+    } catch (e) { console.warn('[hv] innerer Wert', e.message); }
+  }
+
   #agenda(s) {
     if (s.firm && this.g.firm?.bySymbol?.(s.symbol)) { const fi = this.g.firm.agmItems(s); if (fi?.length) return fi; }
     const f = s.fund, items = [];
@@ -150,8 +190,12 @@ export class Agm {
     };
     // Ausschüttungen und Rückkäufe nur, soweit die Bilanz sie trägt (credit.js: Gewinn, überschüssige Kasse bzw. Eigenkapital)
     const cap = this.g.credit?.payoutCapacity(s) ?? 0.05;
-    if (payout > 0 && cap >= 0.01) {
-      const amount = r2(Math.max(0.05, s.last * Math.min(cap, rnd(0.01, 0.03))));
+    // Sonderdividende selten und klein (BALANCING.md, Abschnitt „Geld und Kosten“): Die reguläre Dividende läuft quartalsweise
+    // über den inneren Wert (fundamentals.accruedDividend). Früher stand auf jeder Hauptversammlung – einmal je Saison, also
+    // viermal im Spieljahr – eine Sonderdividende von 1–3 % des Kurses; die Ausschüttungsrendite lag damit bei 6–8 % p. a.
+    // Jetzt im Mittel agmSpecialDivPerYear Vorschläge je Aktie und Spieljahr (auf die Saisonlänge umgerechnet), 0,5–1,5 %.
+    if (payout > 0 && cap >= 0.01 && Math.random() < this.specialDivChance()) {
+      const amount = r2(Math.max(0.05, s.last * Math.min(cap, rnd(0.005, 0.015))));
       add('dividend', { amount, desc: `Einmalige Ausschüttung von ${fmt(amount)} € je Aktie aus den Rücklagen (zahlbar bei Annahme sofort).`, good: growth < 0.15 ? 1 : -0.2, impact: 0.004 });
     }
     if (Math.random() < 0.3 && cap >= 0.015) {   // seltener als früher (0,55): sonst ≈ 50 Rückkäufe je Spieljahr (BALANCING.md Abschn. 14)
@@ -166,6 +210,9 @@ export class Agm {
       const rich = Math.random() < 0.5;
       add('pay', { rich, desc: rich ? 'Höhere Boni, die sich am Aktienkurs orientieren – Kritiker sprechen von Selbstbedienung.' : 'Vergütung stärker an langfristige Ziele (Gewinn, Klimaziele) gekoppelt.', good: rich ? -1 : 1, impact: rich ? -0.004 : 0.003 });
     }
+    // Routinepunkt, damit jede Versammlung mindestens zwei Punkte hat (früher sorgte die fast immer vorgeschlagene
+    // Sonderdividende dafür): Wahl des Abschlussprüfers, ohne Kurswirkung
+    if (items.length < 2) add('auditor', { desc: `Der Aufsichtsrat schlägt die Prüfungsgesellschaft ${AUDITOR} für das laufende Geschäftsjahr vor.`, good: 1, impact: 0 });
     return items;
   }
 
@@ -353,7 +400,7 @@ export class Agm {
       // Überraschung gegenüber der Erwartung
       factor *= Math.exp(it.impact * ((r.ok ? 1 : 0) - it.p));
       if (!s || it.firm || it.counter) return;
-      if (r.ok && it.key === 'dividend' && !r.replaced) { g.ex.exDividend(s, it.amount, 'Sonderdividende'); g.credit?.onPayout(s, it.amount * s.shares); }
+      if (r.ok && it.key === 'dividend' && !r.replaced) this.#payExtra(s, it.amount, 'Sonderdividende');
       if (r.ok && it.key === 'buyback') g.corp.buyback(s, it.k);
       if (r.ok && it.key === 'capital') g.corp.capitalIncrease(s, it.k);
     };
@@ -387,7 +434,7 @@ export class Agm {
     const fx = this.#counterEffects(m, s, results, fw);
     factor *= fx.factor;
     if (defer) for (const it of m.items) apply(it, results.find((x) => x.key === it.key));
-    if (s && !fw && fx.div > 0) { g.ex.exDividend(s, fx.div, 'Sonderdividende (Gegenantrag)'); g.credit?.onPayout(s, fx.div * s.shares); }
+    if (s && !fw && fx.div > 0) this.#payExtra(s, fx.div, 'Sonderdividende (Gegenantrag)');
     g.causes?.set('Beschlüsse der Hauptversammlung');
     if (s) g.econ.shiftFair(s, factor);
     if (s && fw) { try { g.firm.agmApply(m, s, results); } catch (e) { console.warn('[hv/firma]', e.message); } }

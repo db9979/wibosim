@@ -323,6 +323,12 @@ export class Game {
   allAccounts() { return [...this.players.values(), ...this.battleAccounts.values()]; }
   /** Depotwert; beim Hauptdepot zählen Clan-Fondsanteile mit (Ranglisten, Saisonrendite) – Margin nicht */
   equity(acc) { return equityOf(acc, this.priceOf) + (this.derivs?.value(acc) ?? 0) + (acc.owner ? 0 : (this.clubs?.unitsValue(acc.id) ?? 0) + (this.firm?.equityOf(acc.id) ?? 0)); }
+  /**
+   * Wertungs-Depotwert (Saisonrangliste, Ligen, Clan-Rangliste, klassische Battles): Depotwert minus latenter Steuer
+   * (tax.latent). Wer Gewinne realisiert, hat die Steuer schon bezahlt; wer sie liegen lässt, bekommt sie hier fiktiv
+   * abgezogen. Battle-Depots und Clan-Fonds sind steuerfrei (latent = 0), ebenso Saisons ohne Steuer.
+   */
+  rankEquity(acc) { return this.equity(acc) - (this.tax?.latent(acc) ?? 0); }
   /** Margin: Hebelprodukte zählen zum Eigenkapital (zum Geldkurs), aber nicht als Sicherheit für Leerverkäufe */
   margin(acc) {
     const m = marginInfo(acc, this.marginPriceOf, this.cfg);

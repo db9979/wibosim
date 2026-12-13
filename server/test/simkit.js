@@ -16,6 +16,7 @@
 //     deriv, derivExpiry, derivKO, derivSeason, derivClose, derivDelist – Emittent der Hebelprodukte
 //     dividend, coupon         – Ausschüttungen (Quelle)
 //     tax                      – Abgeltungsteuer (Senke) bzw. Erstattung (Quelle)
+//     interest, debitInterest  – Guthabenzins/Zinsgutschrift auf Leerverkaufserlöse (Quelle), Sollzins (Senke), interest.js
 //     cancel, borrow, fine, party, lobby – Gebühren, Leihgebühr, Bußgeld, Parteigründung, Lobby (Senken)
 //     admin                    – Nachschuss/Belastung der Spielleitung (Betrag im Feld price)
 //     split                    – Spitzenausgleich bei einer Zusammenlegung (Betrag im Feld cash, sonst 0)

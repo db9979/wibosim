@@ -59,7 +59,27 @@ function taxHtml(p) {
         ${kp(`Aktien-${gl('Verlustverrechnungstopf', 'Verlusttopf')}`, eur(t.stockLossPot), 'nur mit Aktiengewinnen')}
         ${kp('Allgemeiner Verlusttopf', eur(t.generalLossPot), 'mit allen Erträgen')}
       </div>
-      <p class="muted small">${gl('Abgeltungsteuer')}: ${num(t.rate * 100, 0)} % plus Solidaritätszuschlag = ${rate} % auf realisierte Gewinne, Dividenden, Kupons und Hebelprodukte – direkt beim Verkauf einbehalten. Verluste später in der Saison werden mit gezahlter Steuer verrechnet und erstattet. Saldo Aktien ${eur(t.stock)} · übrige Erträge ${eur(t.other)}. Die Rangliste rechnet mit dem Depotwert nach Steuern; die latente Steuer ist nur eine Information.</p>
+      <p class="muted small">${gl('Abgeltungsteuer')}: ${num(t.rate * 100, 0)} % plus Solidaritätszuschlag = ${rate} % auf realisierte Gewinne, Dividenden, Kupons und Hebelprodukte – direkt beim Verkauf einbehalten. Verluste später in der Saison werden mit gezahlter Steuer verrechnet und erstattet. Saldo Aktien ${eur(t.stock)} · übrige Erträge ${eur(t.other)}. Die Saisonwertung rechnet mit dem Depotwert nach Steuern – samt der latenten Steuer auf Buchgewinne. So steht, wer Gewinne mitnimmt, nicht schlechter da als jemand, der sie nur liegen lässt.</p>
+    </div></details>
+  </div></div>`;
+}
+
+/** Zinsen auf dem Verrechnungskonto (interest.js): Sätze am Leitzins, Ertrag und Kosten der Saison, Erklärung aufklappbar */
+function interestHtml(p) {
+  const z = p.interest;
+  if (!z || !z.on) return '';
+  const h = '<h2 class="card-h"><span class="ch-t">Zinsen</span></h2>';
+  const kp = (k, v, sub = '') => `<div class="td-kpi"><small>${k}</small><b>${v}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
+  const pa = (x) => `${num(x * 100, 2)} %`;
+  const open = z.accrued + z.accruedDebit > 0.005 ? ` · aufgelaufen ${eur(z.accrued - z.accruedDebit)}` : '';
+  return `<div class="card dp-int">${h}<div class="body">
+    <div class="dp-kpis">
+      ${kp('Zinsertrag (Saison)', eur(z.earned), `Guthaben ${pa(z.creditRate)} p. a.${(z.rebateBase ?? 0) > 0 ? ` · Leerverkaufserlöse ${pa(z.rebateRate)}` : ''}`)}
+      ${kp('Sollzinsen (Saison)', eur(z.paid), `${pa(z.debitRate)} p. a. auf ein Minus`)}
+      ${kp('Laufend', `${eur(z.perYear)} p. a.`, `Gutschrift alle ${int(z.bookDays)} Handelstage${open}`)}
+    </div>
+    <details class="tm-fold" data-k="dp-int"><summary>So entstehen die Zinsen <small class="muted">Leitzins ${num(z.policyRate, 2)} %</small></summary><div class="tm-fold-b">
+      <p class="muted small">Freies Guthaben (Bargeld ohne die als Sicherheit gebundenen Erlöse aus Leerverkäufen, jetzt ${eur(z.creditBase)}) bringt Zinsen wie Tagesgeld: Leitzins minus Abschlag, nie unter 0 %. Auf Erlöse aus Leerverkäufen (${eur(z.rebateBase)}) gibt es eine Zinsgutschrift knapp unter dem Leitzins; die Leihgebühr wird getrennt belastet. Ist das freie Guthaben im Minus (${eur(z.debitBase)}), kostet das Sollzinsen: Leitzins plus Aufschlag. Zinsen laufen täglich auf und werden alle ${int(z.bookDays)} Handelstage sowie zum Saisonende gebucht. Zinserträge sind Kapitalerträge und werden mit der ${gl('Abgeltungsteuer')} versteuert; Sollzinsen sind nicht abziehbar.</p>
     </div></details>
   </div></div>`;
 }
@@ -300,6 +320,7 @@ function render() {
     ${p.kind === 'main' ? coachCardHtml({ skip: headTip(p)?.id }) : ''}
     ${p.kind === 'main' ? tradeJournalCardHtml() : ''}
     ${taxHtml(p)}
+    ${interestHtml(p)}
     ${p.kind === 'main' ? `<div class="card dp-journal"><h2 class="card-h"><span class="ch-t">Journal</span> <span class="ch-acts"><button type="button" class="btn ghost small" data-act="journal" aria-expanded="${journalOpen}">${journalOpen ? 'Aktualisieren' : 'Anzeigen'}</button></span></h2><div class="body" id="journalBody">${journalOpen ? journalHtml() : '<p class="muted small dp-none">Alle Ausführungen, Gebühren und Kennzahlen dieser Saison.</p>'}</div></div>` : ''}
   </div>`, { morph: true }); // laufende Kurse: nur geänderte Zahlen nachziehen, nicht die ganze Seite
   if (lastAcc !== depotAcc) { lastAcc = depotAcc; resetCount(); }
