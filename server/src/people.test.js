@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { XMLValidator } from 'fast-xml-parser';
-import { portrait, portraitTraits, moodOf, guessGender, HAIRSTYLE_IDS, MOODS } from '../public/js/art/people.js';
+import { portrait, portraitTraits, moodOf, guessGender, HAIRSTYLE_IDS, MOODS, groupTraits, portraitGroup, traitSimilarity } from '../public/js/art/people.js';
 import { crowd, streetScene, moodGauge, moodFaces, slogansFor } from '../public/js/art/crowd.js';
 
 const valid = (svg) => XMLValidator.validate(svg) === true;
@@ -17,7 +17,7 @@ test('Porträt: gleicher Startwert, gleiches Bild; anderer Startwert, anderes Bi
   assert.notEqual(portrait({ seed: 'x1', mood: 'cheer', size: 64 }), portrait({ seed: 'x1', mood: 'worried', size: 64 }));
 });
 
-test('Porträt: gültiges SVG, Beschriftung, Größenstufen, unter 8 KB', () => {
+test('Porträt: gültiges SVG, Beschriftung, Größenstufen, unter 9 KB', () => {
   let max = 0;
   for (let i = 0; i < 600; i++) {
     for (const size of [32, 64, 160]) {
@@ -27,7 +27,8 @@ test('Porträt: gültiges SVG, Beschriftung, Größenstufen, unter 8 KB', () => 
       max = Math.max(max, s.length);
     }
   }
-  assert.ok(max < 8192, `größtes Porträt ${max} Bytes`);
+  // Seit der Überarbeitung (Augen mit Iris und Lidern, Lippen, Licht und Schatten) etwas größer; Mittelwerte begrenzt unten
+  assert.ok(max < 9216, `größtes Porträt ${max} Bytes`);
   const named = portrait({ seed: 'n', name: 'Mira <Ost>', size: 40 });
   assert.match(named, /role="img" aria-label="Porträt von Mira &lt;Ost&gt;"/);
   assert.match(portrait({ seed: 'n', size: 40 }), /aria-hidden="true"/);
@@ -113,4 +114,76 @@ test('Barometer und Gesichterreihe', () => {
   const f = moodFaces({ group: 'rente', mood: 20, n: 3 });
   assert.equal((f.match(/<svg/g) ?? []).length, 3);
   assert.match(f, /überwiegend besorgt/);
+});
+
+test('Porträt: Mittelwerte der Größe je Stufe (Listenbild klein, Großbild unter 7,5 KB)', () => {
+  for (const [size, lim] of [[32, 2600], [40, 5600], [160, 7600]]) {
+    let sum = 0;
+    for (let i = 0; i < 300; i++) sum += portrait({ seed: `m${i}`, mood: MOODS[i % 5], size, role: ['ceo', 'arbeit', 'rente', 'jung', 'buerger'][i % 5] }).length;
+    assert.ok(sum / 300 < lim, `${size} px: Mittel ${Math.round(sum / 300)} Bytes`);
+  }
+});
+
+test('Porträt: feine Züge sind vielfältig und stabil (Unterton, Lippen, Brillenfarbe, Frisur-Varianten)', () => {
+  const tone = new Set(), hair = new Set(), lip = new Set(), gcol = new Set(), wear = new Set(), combos = new Set();
+  for (let i = 0; i < 3000; i++) {
+    const t = portraitTraits({ seed: `fz${i}`, role: ['buerger', 'ceo', 'politik', 'technik', 'rente', 'jung'][i % 6] });
+    tone.add(t.tone); hair.add(t.hair); lip.add(t.lipC); gcol.add(t.gcol); wear.add(t.wear);
+    combos.add([t.face, t.skin, t.tone, t.hair, t.hairColor, t.eyes, t.brows, t.nose, t.glasses, t.beard, t.mole ? 1 : 0, t.frk > 0, t.lipC].join('|'));
+    assert.ok(t.nw > 0.8 && t.nw < 1.4 && t.eyeS > 0.85 && t.eyeS < 1.15 && Math.abs(t.tilt) <= 2.4);
+    if (t.gender === 'm') assert.equal(t.lipC, null);
+  }
+  assert.ok(tone.size >= 4, 'Untertöne');
+  for (const h of ['fransen', 'wellen', 'halblang', 'hochsteck', 'dauerwelle', 'fade', 'wuschel']) assert.ok(hair.has(h), `Variante ${h} kommt nie vor`);
+  assert.ok(lip.size >= 4 && gcol.size >= 6, 'Lippenstift und Brillenfarben');
+  for (const w of ['tuch', 'pin', 'badge', 'streifen']) assert.ok(wear.has(w), `Rollendetail ${w}`);
+  assert.ok(combos.size / 3000 > 0.99, `nur ${combos.size} verschiedene Gesichter`);
+  // Grundmerkmale bleiben gegenüber der ersten Zufallsquelle stabil (Hautton, Geschlecht, Alter, Gesichtsform)
+  const a = portraitTraits({ seed: 'Stabil', role: 'ceo' }), b = portraitTraits({ seed: 'Stabil', role: 'ceo' });
+  assert.deepEqual(a, b);
+});
+
+test('Porträt: alle Frisuren, Varianten und Stimmungen zeichnen gültiges SVG ohne Fehlwerte', () => {
+  const styles = [...HAIRSTYLE_IDS, 'fransen', 'wellen', 'high-top', 'halblang', 'hochsteck', 'dauerwelle', 'fade', 'wuschel', 'space-buns', 'seitenzopf', 'flechtkranz', 'irokese'];
+  for (const [i, hair] of styles.entries()) for (const size of [32, 48, 72, 160]) {
+    const s = portrait({ seed: `st${i}`, size, mood: MOODS[i % 5], traits: { hair, age: i % 4, glasses: i % 3 ? null : 'rund' } });
+    assert.ok(valid(s), `${hair}/${size}`);
+    assert.doesNotMatch(s, /NaN|undefined|Infinity/);
+  }
+  // Kennungen je Porträt eindeutig (Verläufe, Kopf, Augen)
+  const s = portrait({ seed: 'ids', size: 160 });
+  const ids = [...s.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(new Set(ids).size, ids.length);
+  for (const [, ref] of s.matchAll(/(?:url\(#|href="#)([^)"]+)/g)) assert.ok(ids.includes(ref), `Verweis ins Leere: ${ref}`);
+});
+
+test('Gruppe ohne Doppelgänger: gestreute Merkmale, benannte Figuren behalten ihr Gesicht', () => {
+  const specs = Array.from({ length: 6 }, (_, i) => ({ seed: `Reihe ${i}`, role: 'rente' }));
+  const plain = specs.map((x) => portraitTraits(x)), spread = groupTraits(specs);
+  const worst = (ts) => { let m = 0; for (let i = 0; i < ts.length; i++) for (let j = 0; j < i; j++) m = Math.max(m, traitSimilarity(ts[i], ts[j])); return m; };
+  const sum = (ts) => { let m = 0; for (let i = 0; i < ts.length; i++) for (let j = 0; j < i; j++) m += traitSimilarity(ts[i], ts[j]); return m; };
+  assert.ok(sum(spread) <= sum(plain), 'Streuung macht die Gruppe nicht ähnlicher');
+  assert.ok(worst(spread) <= worst(plain) + 0.001);
+  assert.deepEqual(groupTraits(specs), spread, 'deterministisch');
+  // über viele Gruppen: keine zwei gleichen Frisuren mit gleichem Hautton in einer Fünfergruppe
+  let clashes = 0;
+  for (let g = 0; g < 200; g++) {
+    const ts = groupTraits(Array.from({ length: 5 }, (_, i) => ({ seed: `g${g}-${i}`, role: 'buerger' })));
+    for (let i = 0; i < 5; i++) for (let j = 0; j < i; j++) if (ts[i].hair === ts[j].hair && Math.abs(ts[i].skin - ts[j].skin) <= 1) clashes++;
+  }
+  assert.ok(clashes < 10, `${clashes} Doppelgänger in 200 Gruppen`);
+  const named = groupTraits([{ seed: 'Anna Berger', name: 'Anna Berger', role: 'ceo' }, { seed: 'Anna Berger 2', name: 'Anna Berger', role: 'ceo' }]);
+  const own = portraitTraits({ seed: 'Anna Berger', name: 'Anna Berger', role: 'ceo' });
+  assert.equal(named[0].hair, own.hair);
+  assert.equal(named[0].skin, own.skin);
+  const svgs = portraitGroup(specs, { size: 40, mood: 60 });
+  assert.equal(svgs.length, 6);
+  for (const x of svgs) assert.ok(valid(x));
+  assert.equal(new Set(svgs).size, 6);
+});
+
+test('Spielerfiguren: feste Merkmale bekommen keine ungewählten Züge (Leberfleck, Lippenstift, Neigung)', () => {
+  const a = portrait({ seed: 'figur|oval|mandel', size: 160, traits: { face: 'oval', eyes: 'mandel', hair: 'kurz', skin: 3, hairColor: 'braun', glasses: null, beard: null } });
+  assert.doesNotMatch(a, /rotate\(/);
+  assert.ok(valid(a));
 });

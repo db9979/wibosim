@@ -6,7 +6,7 @@
 // (c.ground), damit auch die Bodenprüfung weiß, worauf die Rednerin steht.
 import { mix, lighten, darken, n, dq, P, R, C, E, Ln, O, clamp, glow, contact } from './core.js';
 import { solid, shadowBox, rq, rqd, textAt, lit, logoFront, mark } from './bau3.js';
-import { standing, seatedBack, figure, outfit } from './figur.js';
+import { standing, seatedBack, figure, outfit, deskWorker } from './figur.js';
 import { trend, arrowDisc, portraitAt, product, dirCol, FONT } from '../cue.js';
 import { candles, chartGrid } from '../parts/stage.js';
 
@@ -304,7 +304,14 @@ function trading(kind) {
       })(z, half, dr.fork(`t${i}`)) });
       items.push({ z: z - 0.55, f: ((z, half, rr) => () => {
         let s = '';
-        for (let x = -half + 0.5; x < half - 0.3; x += 1.2) if (rr() < 0.75) { c.foot('Stuhl', x, 0, z - 0.55); s += seatedBack(c, ...c.p(x, 0.46, z - 0.55), c.sx(rr.range(1.62, 1.84), z - 0.55), rr, z - 0.55); }
+        // Plätze: meist besetzt (tippen, telefonieren, zurückgelehnt, Kopf zur Seite); je Reihe höchstens eine Person, die
+        // aufgestanden ist und auf die Kurswand zeigt
+        let up = false;
+        for (let x = -half + 0.5; x < half - 0.3; x += 1.2) {
+          const v = rr();
+          if (v < 0.1 && !up && Math.abs(x) < half - 1) { up = true; const sd = x > 0 ? -1 : 1; s += standing(c, x + 0.3 * sd, z - 0.7, rr.fork(`st${n(x)}`), { back: true, dir: sd, step: 0.5, hands: sd > 0 ? [[-10, 52], [16, 128]] : [[-16, 128], [10, 52]] }); }
+          else if (v < 0.8) s += deskWorker(c, x, z - 0.55, rr.fork(`p${n(x)}`));
+        }
         return s;
       })(z, half, dr.fork(`h${i}`)) });
     }
