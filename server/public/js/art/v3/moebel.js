@@ -208,9 +208,15 @@ function talk(kind, o = {}) {
     const zN = Math.max(2.2, (c.f * c.camY) / (c.H - c.hz + 40));
     // bis zu drei Reihen mit Mittelgang, damit Bühne, Pult und Leinwand frei bleiben; die vorderste darf unten
     // angeschnitten sein (Blick über die Köpfe, die Augenhöhe liegt über den Sitzenden)
-    for (let z = sz0 - 1.3, i = 0; z > Math.max(1.8, zN * 0.72) && i < 3; z -= 1.0, i++) {
+    let rows = 0;
+    for (let z = sz0 - 1.3, i = 0; z > Math.max(1.8, zN * 0.72) && i < 3; z -= 1.0, i++, rows++) {
       const half = Math.min(R3.half - 0.8, ((c.W * 0.55) * z) / c.f);
       items.push({ z, f: ((z, half) => () => audienceRow(c, -half, half, z, ar.fork(`r${n(z)}`), 0.75, 1.1 + i * 0.25))(z, half) });
+    }
+    // enge Kamera: wenigstens eine Reihe Hinterköpfe unten im Bild (Blick aus dem Saal)
+    if (!rows && sz0 - 1.1 > 1.3) {
+      const z = sz0 - 1.1, half = Math.min(R3.half - 0.8, ((c.W * 0.55) * z) / c.f);
+      items.push({ z, f: () => audienceRow(c, -half, half, z, ar.fork('nah'), 0.75, 1.1) });
     }
     if (o.cameras) {
       // Kameras auf Stativen am Bildrand (Füße auf dem Boden)
