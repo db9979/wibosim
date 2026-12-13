@@ -109,7 +109,8 @@ test('Stop-Loss löst aus, Bracket-Order aktiviert Ausstiege erst nach Ausführu
   assert.equal(g.ex.condOrders.filter((x) => x.parent && x.status === 'pending').length, 2);
   // Kurs fällt → Stop-Loss
   s.fair *= 0.9; s.last = s.last * 0.95; s.mmState = null;
-  step(ctx, 3);
+  // der Sprung kann eine Volatilitätsunterbrechung auslösen (Stopps ruhen dann) – bis zu 40 Takte auf die Auslösung warten
+  for (let i = 0; i < 40 && (a.positions.MEDX?.qty ?? 0) >= 50; i++) step(ctx, 1);
   assert.ok((a.positions.MEDX?.qty ?? 0) < 50, 'Stop ausgelöst');
 });
 

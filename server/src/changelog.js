@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.175.1', date: '2026-12-13', title: 'Prüfungen stabiler', items: [
+    { type: 'fix', text: 'Interne Prüfung der Stop-Loss-Orders wartet eine mögliche Volatilitätsunterbrechung ab, statt zufällig fehlzuschlagen.' },
+  ] },
   { version: '0.175.0', date: '2026-12-13', title: 'Nachrichtenbilder, Runde 2', items: [
     { type: 'besser', text: 'Tankstelle, Ladepark, Fahnen vor der Staatskanzlei, Landgericht mit Waage, Gewächshaus, Grenzzaun, Kontrollschranke, Baustellen-Warnleuchte und Maklerbüro sind jetzt räumliche Szenen mit Licht und Schatten.' },
     { type: 'neu', text: 'Neue Bilder: Fertigungshalle mit Schweißrobotern und sechs Sportszenen (Stadion, Anzeigetafel, Pokalübergabe, Siegerpodest, Zieleinlauf, Vereinsfest) mit erfundenen Vereinen.' },
