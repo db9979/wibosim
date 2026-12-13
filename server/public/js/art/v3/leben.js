@@ -3,7 +3,8 @@
 // Das LED-Laufband läuft, Bildschirme flackern und bauen ihre Kurve neu auf, Uhren haben einen Sekundenzeiger,
 // LEDs und Aufnahmeleuchten blinken, Alarmleuchten pulsieren, die Konfliktmarke auf der Weltkarte sendet Ringe,
 // aus Kaffeebechern steigt Dampf, vor den Fenstern ziehen Wolken, fällt Regen oder fliegen Vögel vorbei. Im Handelssaal
-// nicken Köpfe, eine Person geht durch den Gang, Monitore wechseln den Inhalt.
+// nicken Köpfe, eine Person geht durch den Gang, Monitore wechseln den Inhalt; im Labor ebenso, bei der Pressekonferenz
+// blitzen die Kameras der Fotografen.
 // Animiert werden nur transform und opacity (Klassen wfx-* in style.css). Stufe 1 (Listenbild) zeigt nur wenig
 // (Laufband, eine Leuchte), Stufe 2 (Lesemodus, großes Bild) alles. Bei „Animationen reduzieren“ entsteht die Ebene
 // gar nicht (fx/wxanim.js), bei verstecktem Tab steht sie still.
@@ -86,6 +87,11 @@ export function lifeParts(m, h) {
   for (const s of of('swap').filter((x) => x.svg).slice(0, 4)) {
     const du = r.range(7, 12);
     out.push(`<i class="wfx-sp" style="${box(s.x, s.y, s.w, s.h)};animation-duration:${du.toFixed(1)}s;${del(du)}"><svg viewBox="${vb(s)}" preserveAspectRatio="none">${s.svg}</svg></i>`);
+  }
+  // Blitzlichter der Fotografen (kurz, selten, versetzt)
+  for (const f of of('flash').slice(0, 3)) {
+    const du = r.range(3.8, 7.5);
+    out.push(`<i class="wfx-fl" style="${box(f.x - f.r, f.y - f.r, 2 * f.r, 2 * f.r)};animation-duration:${du.toFixed(1)}s;${del(du)}"></i>`);
   }
   // ------------------------------------------------ Dampf aus Bechern
   for (const s of of('steam').slice(0, 4)) {

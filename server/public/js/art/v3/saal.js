@@ -168,6 +168,9 @@ export function presse() {
         if (kneel && c.dims && c.dims.length > nd) c.dims[c.dims.length - 1][0] = 'Mensch kniend';
         const [cx, cy] = c.p(X, H * 0.9, Z - 0.1), cw = c.sx(0.16, Z);
         s += R(cx - cw / 2, cy - cw * 0.35, cw, cw * 0.6, '#16181c') + C(cx, cy - cw * 0.35, cw * 0.18, '#2a2d34');
+        // Blitz auf der Kamera: Merkpunkt für die Animationsebene
+        s += R(cx - cw * 0.2, cy - cw * 0.62, cw * 0.4, cw * 0.27, '#2a2d34');
+        hook(c, { t: 'flash', x: cx, y: cy - cw * 0.5, r: Math.max(6, cw * 1.6) });
         return s;
       })(X, Z, fr.fork(`f${i}`)) });
     }
