@@ -1,0 +1,642 @@
+// Stufe 3, Phase 3: Außenszenen als Nachahmung echter Fotos. Jede Szene hat Vorder-, Mittel- und Hintergrund, Menschen
+// in passender Kleidung und Haltung, Fahrzeuge in echten Maßen und Dinge des Alltags (Schilder mit fiktiven Namen,
+// Zäune, Leuchten, Bäume). Alles steht auf dem Boden der Kulisse (Fußpunkt gemeldet), Schatten fallen in die gemeinsame
+// Richtung (c.shadowV). Teile, die sich in der Animationsebene bewegen (Rotoren, Haspeln, Kranausleger, Schilder),
+// tragen Klassen (wrt, wcr, wbo); Fahrspuren und Gehwege melden Merkpunkte (lane, walk), auf denen die Ebene kleine
+// Fahrzeuge und Menschen vorbeiziehen lässt (leben.js). Kein Bild nennt echte Firmen, Marken oder Orte.
+import { mix, lighten, darken, n, dq, P, R, C, E, Ln, G, O, glow, contact, castBox, castPole, lamp, streetTree, bumpy, human } from './core.js';
+import { car } from './bauten.js';
+import { solid, shadowBox, rq, textAt, fence, mark, door } from './bau3.js';
+import { standing } from './figur.js';
+import { quayCrane, freighter, boxStack, endStack, BOX } from './anlagen.js';
+
+const VEST = ['#f2c230', '#f07a28', '#d8e840'];
+/** Strecke zwischen zwei Weltpunkten */
+const seg = (c, a, b) => { const p = c.p(...a), q = c.p(...b); return `M${n(p[0])} ${n(p[1])}L${n(q[0])} ${n(q[1])}`; };
+/** waagerechte Fläche in Höhe Y aus Grundrisspunkten [x, z] */
+const flat = (c, pts, Y, fill, ex = '') => P(dq(pts.map(([x, z]) => c.p(x, Y, Math.max(0.6, z)))), fill, ex);
+/** Schatten einer waagerechten Fläche in Höhe h über dem Boden Y */
+function shadowFlat(c, pts, h, Y = 0) {
+  if (!c.shA) return;
+  const [dx, dz] = c.shadowV;
+  c.shadowOn(P(dq(pts.map(([x, z]) => c.p(x + dx * h, Y, Math.max(1.2, z + dz * h)))), c.shCol));
+}
+/** Arbeiterin/Arbeiter mit Warnweste und Helm */
+const worker = (c, X, Z, r, o = {}) => standing(c, X, Z, r, { vest: r.pick(VEST), cap: r.pick(['#f4f1e8', '#f2c230', '#e8e4dc']), ...o });
+/** Tiefe, ab der ein Bodenpunkt im Bild liegt (Unterkante minus Rand) */
+const zNear = (c, Y = 0, m = 8) => Math.max(2.2, (c.f * (c.camY - Y)) / (c.H - m - c.hz));
+/** Bildbreite in m bei Tiefe Z (halbe Breite, mit Zugabe) */
+const halfW = (c, Z, k = 1.1) => ((c.W / 2) * Z * k) / c.f;
+/** Rad von der Seite (Achse quer zur Blickrichtung) als Ellipse auf der Fläche z = Z */
+function wheelSide(c, X, Y, Z, rad, o = {}) {
+  const [x, y] = c.p(X, Y + rad, Z), rr = c.sx(rad, Z);
+  let s = C(x, y, rr, o.tire ?? '#1d1e22');
+  if (rr > 2) s += C(x, y, rr * (o.hub ?? 0.55), c.air(o.rim ?? '#c8c0a8', Z, 0.6));
+  if (rr > 5) s += C(x, y, rr * 0.18, '#3a3a3e');
+  return s;
+}
+/** Merkpunkt für die Animationsebene (nicht im Spiegelbild) */
+const hook = (c, o) => { if (c.mirror == null && c.hooks.length < 150) c.hooks.push(o); };
+/** Gruppe, die sich in der Animationsebene dreht (Drehpunkt in Bildkoordinaten) */
+const spin = (cls, x, y, s, dur) => `<g class="${cls}" style="transform-origin:${n(x)}px ${n(y)}px${dur ? `;animation-duration:${dur}s` : ''}">${s}</g>`;
+
+// ================================================================================================ Ernte
+/** Muster für stehendes Getreide (Halme und Ähren), Kachelgröße k px */
+function wheatPat(c, k, col) {
+  const lite = c.lite;
+  return `url(#${c.def(`weizen${k}${col}${lite}`, (id) => {
+    const dk = darken(col, 0.28), lt = lighten(col, 0.22);
+    let d = '', e = '';
+    const m = lite ? 4 : 7;
+    for (let i = 0; i < m; i++) {
+      const x = ((i * 37) % 100) / 100 * k, y = ((i * 61) % 100) / 100 * k * 0.6 + k * 0.2;
+      d += `M${n(x)} ${n(y + k * 0.35)}l${n(k * 0.04)} ${n(-k * 0.35)}`;
+      e += `M${n(x + k * 0.04)} ${n(y - k * 0.02)}l${n(k * 0.02)} ${n(-k * 0.12)}`;
+    }
+    return `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${n(k)}" height="${n(k * 0.7)}"><rect width="${n(k)}" height="${n(k * 0.7)}" fill="${col}"/><path d="${d}" stroke="${dk}" stroke-width="${n(Math.max(0.5, k * 0.025))}" opacity=".55"/><path d="${e}" stroke="${lt}" stroke-width="${n(Math.max(0.8, k * 0.06))}" stroke-linecap="round" opacity=".8"/></pattern>`;
+  })})`;
+}
+/** Feld mit stehendem Getreide als Fläche (Grundriss) mit Mustern je Tiefenband (nah grob, fern fein) */
+function wheatArea(c, x0, x1, z0, z1, col) {
+  let s = '';
+  const bands = [[z0, Math.min(z1, z0 * 1.6)], [z0 * 1.6, Math.min(z1, z0 * 3)], [z0 * 3, Math.min(z1, z0 * 7)], [z0 * 7, z1]];
+  for (const [a, b] of bands) {
+    if (b <= a) continue;
+    const k = c.sx(0.55, (a + b) / 2);
+    const fill = k > 5 ? wheatPat(c, Math.round(k), c.air(col, (a + b) / 2)) : c.air(col, (a + b) / 2);
+    s += flat(c, [[x0, a], [x1, a], [x1, b], [x0, b]], 0, fill);
+  }
+  return s;
+}
+/** Stoppelfeld: hell, mit Fahrgassen zum Fluchtpunkt und Strohschwaden */
+function stubble(c, x0, x1, z0, z1, col, r, swaths = true) {
+  let s = flat(c, [[x0, z0], [x1, z0], [x1, z1], [x0, z1]], 0, c.lgu([[0, c.air(lighten(col, 0.18), z1)], [1, c.air(lighten(col, 0.08), z0)]], 0, c.p(0, 0, z1)[1], 0, c.p(0, 0, z0)[1]));
+  let d = '';
+  for (let x = x0 + 1.5; x < x1; x += 1.5) d += seg(c, [x, 0, z0], [x, 0, z1]);
+  s += Ln(d, c.air(darken(col, 0.12), (z0 + z1) / 2), 0.6, O(0.35));
+  if (swaths) {
+    let w = '';
+    for (let x = x0 + 4.5; x < x1 - 1; x += 9) {
+      const pts = [];
+      for (let z = z0; z < z1; z *= 1.12) pts.push(c.p(x + Math.sin(z * 0.3 + x) * 0.25, 0.02, z));
+      w += 'M' + pts.map((q) => `${n(q[0])} ${n(q[1])}`).join('L');
+    }
+    s += Ln(w, c.air(mix(col, '#e8d8a0', 0.5), (z0 + z1) / 2), Math.max(1.2, c.sx(0.9, z0 * 2)), O(0.75) + ' stroke-linecap="round"');
+  }
+  return s;
+}
+/** Staubwolke an der Erde (Ballen, nach hinten dünner); Merkpunkt für ziehenden Staub */
+function dust(c, X, Z, w, h, r, col = '#d8c08a') {
+  let d = '';
+  const sr = r.fork('staub');
+  for (let i = 0; i < 9; i++) {
+    const t = i / 8, q = c.p(X + sr.range(-w / 2, w / 2), sr.range(0.3, h) * (1 - t * 0.3), Z + t * 6);
+    d += bumpy(q[0], q[1], c.sx(sr.range(0.8, 1.8) * (1 + t), Z + t * 6), 6, sr, 0.18);
+  }
+  const top = c.p(X, h * 0.8, Z + 2);
+  hook(c, { t: 'smoke', x: top[0], y: top[1], r: c.sx(1.6, Z), col: lighten(col, 0.2) });
+  return P(d, c.air(col, Z, 0.5), O(0.6));
+}
+/** Mähdrescher, fährt auf die Kamera zu (Schneidwerk vorn bei z0, quer), Abtankrohr zur Seite sd ausgeklappt */
+function combine(c, X, z0, r, o = {}) {
+  const col = o.col ?? '#3f7a3a', dk = darken(col, 0.3), hw = o.hw ?? 4.6, sd = o.sd ?? 1;
+  const items = [];
+  // Rumpf mit Korntank, Hinterräder, Motorhaube
+  items.push({ z: z0 + 3, f: () => {
+    c.foot('Mähdrescher', X, 0, z0 + 4);
+    shadowBox(c, X - 2, X + 2, z0 + 2, z0 + 11, 4.2, 0, 0.45);
+    let s = '';
+    // Hinterräder (Lenkachse, klein)
+    for (const x of [X - 1.55, X + 1.55]) s += solid(c, x - 0.3, x + 0.3, 0, 1.1, z0 + 9, z0 + 10.2, '#1d1e22', { snow: false });
+    s += solid(c, X - 1.75, X + 1.75, 0.9, 3.7, z0 + 3.2, z0 + 10.4, col, { top: lighten(col, 0.08), snow: false, face: (nm, F, w, h, nv, Z) => {
+      if (nm === 'front') return '';
+      // Seitenbleche: Lüftungsgitter, Klappen, Warnstreifen
+      let g = P(F.q(w * 0.55, h * 0.45, w * 0.85, h * 0.85), darken(col, 0.25), O(0.7));
+      g += P(F.q(0.2, 0.1, w - 0.2, 0.35), c.air('#e8e2d0', Z, 0.6), O(0.8));
+      if (c.sx(1, Z) > 10) { let d = ''; for (let a = w * 0.58; a < w * 0.84; a += 0.18) { const p0 = F.pt(a, h * 0.5), p1 = F.pt(a, h * 0.8); d += `M${n(p0[0])} ${n(p0[1])}L${n(p1[0])} ${n(p1[1])}`; } g += Ln(d, darken(col, 0.45), 0.6, O(0.6)); }
+      return g;
+    } });
+    // Korntank oben mit Getreide
+    s += solid(c, X - 1.85, X + 1.85, 3.7, 4.5, z0 + 4.6, z0 + 8.6, col, { top: '#d8b24a', snow: false });
+    // Auspuff
+    s += solid(c, X + 1.1, X + 1.3, 3.7, 5.2, z0 + 9, z0 + 9.2, '#3a3a3e', { snow: false });
+    // Abtankrohr: vom Tank schräg zur Seite, Korn fällt in den Anhänger
+    const a = [X + sd * 1.6, 4.3, z0 + 5.2], b = [X + sd * (o.reach ?? 6.6), 4.6, z0 + 5.6];
+    s += Ln(seg(c, a, b), c.air(dk, z0 + 5), Math.max(1, c.sx(0.38, z0 + 5)), ' stroke-linecap="round"');
+    if (o.unload) {
+      const q = c.p(...b), q2 = c.p(b[0], 3.0, b[2]);
+      s += P(`M${n(q[0] - c.sx(0.15, b[2]))} ${n(q[1])}L${n(q2[0] - c.sx(0.45, b[2]))} ${n(q2[1])}L${n(q2[0] + c.sx(0.45, b[2]))} ${n(q2[1])}L${n(q[0] + c.sx(0.15, b[2]))} ${n(q[1])}z`, c.air('#e0bc58', b[2]), O(0.85));
+    }
+    return s;
+  } });
+  // Antriebsräder vorn (groß), Kabine, Einzugskanal, Schneidwerk mit Haspel
+  items.push({ z: z0 + 1.8, f: () => {
+    let s = '';
+    for (const x of [X - 2.05, X + 2.05]) s += solid(c, x - 0.35, x + 0.35, 0, 1.85, z0 + 2.9, z0 + 4.6, '#1d1e22', { snow: false, face: (nm, F, w, h) => (nm === 'front' ? Ln(`M${n(F.pt(0.05, h * 0.3)[0])} ${n(F.pt(0.05, h * 0.3)[1])}H${n(F.pt(w - 0.05, h * 0.3)[0])}M${n(F.pt(0.05, h * 0.65)[0])} ${n(F.pt(0.05, h * 0.65)[1])}H${n(F.pt(w - 0.05, h * 0.65)[0])}`, '#34363c', 0.8) : '') });
+    // Einzugskanal
+    s += solid(c, X - 0.75, X + 0.75, 0.5, 1.9, z0 + 1.6, z0 + 3.4, dk, { snow: false });
+    // Kabine: Glas rundum, weißes Dach, Rundumleuchte
+    s += solid(c, X - 1.25, X + 1.25, 2.1, 3.9, z0 + 2.4, z0 + 4.4, '#2a3238', { top: '#e8e6e0', snow: false, face: (nm, F, w, h, nv, Z) => {
+      const glass = c.air(mix(c.T.sky[2] ?? '#bcd', '#2a3550', 0.55), Z, 0.8);
+      let g = P(F.q(0.1, 0.25, w - 0.1, h - 0.25), glass) + P(F.q(0.1, h * 0.55, w * 0.45, h - 0.25), '#ffffff', O(0.12));
+      if (nm === 'front' && c.sx(1, Z) > 8) { const q = F.pt(w * 0.5, h * 0.42); g += C(q[0], q[1] - c.sx(0.28, Z), c.sx(0.17, Z), '#c89a74') + R(q[0] - c.sx(0.25, Z), q[1] - c.sx(0.1, Z), c.sx(0.5, Z), c.sx(0.45, Z), '#3b4a6b'); }
+      return g;
+    } });
+    s += solid(c, X - 1.4, X + 1.4, 3.9, 4.05, z0 + 2.3, z0 + 4.5, '#ecebe6', { snow: false });
+    const bq = c.p(X + 1, 4.25, z0 + 3.4);
+    s += C(bq[0], bq[1], Math.max(1, c.sx(0.13, z0 + 3)), '#ff9a1e');
+    if (c.mirror == null) hook(c, { t: 'beacon', x: bq[0], y: bq[1], r: Math.max(2, c.sx(0.35, z0 + 3)) });
+    // Schneidwerk: Wanne, Messerbalken, Halmteiler an den Enden
+    s += solid(c, X - hw, X + hw, 0.15, 0.95, z0, z0 + 1.7, col, { top: darken('#b8a060', 0.1), snow: false, face: (nm, F, w, h, nv, Z) => (nm === 'front' ? P(F.q(0, 0, w, 0.18), '#2a2c30') + P(F.q(0, h - 0.12, w, h), lighten(col, 0.2)) : '') });
+    for (const x of [X - hw, X + hw]) { const t = c.p(x, 0.9, z0 - 0.6), a = c.p(x - 0.25, 0.5, z0), b = c.p(x + 0.25, 0.5, z0); s += P(`M${n(t[0])} ${n(t[1])}L${n(a[0])} ${n(a[1])}L${n(b[0])} ${n(b[1])}z`, c.air('#d0c8b0', z0)); }
+    // Haspel: Zylinder mit Latten, an Armen über dem Schneidwerk (dreht sich in der Animationsebene nicht: zu klein)
+    const y0 = 1.05, y1 = 2.2, zh = z0 + 0.6;
+    s += Ln(seg(c, [X - hw + 0.3, 1.6, zh + 1.6], [X - hw + 0.3, 1.6, zh]) + seg(c, [X + hw - 0.3, 1.6, zh + 1.6], [X + hw - 0.3, 1.6, zh]), c.air(dk, zh), Math.max(1, c.sx(0.12, zh)));
+    let bats = '';
+    for (let i = 0; i < 5; i++) { const yy = y0 + ((y1 - y0) * (i + 0.5)) / 5; bats += seg(c, [X - hw + 0.4, yy, zh], [X + hw - 0.4, yy, zh]); }
+    s += Ln(bats, c.air('#e8a83a', zh), Math.max(0.8, c.sx(0.07, zh)), O(0.95));
+    let tines = '';
+    for (let x = X - hw + 0.6; x < X + hw - 0.4; x += 0.45) tines += seg(c, [x, y0, zh], [x, y1, zh]);
+    if (c.sx(0.45, zh) > 3) s += Ln(tines, c.air('#5a5e66', zh), 0.5, O(0.6));
+    for (const x of [X - hw + 0.3, X + hw - 0.3]) { const q = c.p(x, 1.6, zh); s += C(q[0], q[1], Math.max(1.2, c.sx(0.6, zh)), 'none', ` stroke="${c.air('#e8a83a', zh)}" stroke-width="${n(Math.max(0.8, c.sx(0.08, zh)))}"`); }
+    return s;
+  } });
+  return items;
+}
+/** Schlepper mit Kippanhänger (fährt neben dem Mähdrescher auf die Kamera zu) */
+function tractorTrailer(c, X, z0, r, col = '#2f6e9a') {
+  const items = [];
+  // Anhänger (hinten) mit Getreide
+  items.push({ z: z0 + 4.4, f: () => {
+    c.foot('Anhänger', X, 0, z0 + 6);
+    shadowBox(c, X - 1.3, X + 1.3, z0 + 4.4, z0 + 11.5, 3, 0, 0.4);
+    let s = '';
+    for (const z of [z0 + 6.6, z0 + 9.4]) for (const x of [X - 1.2, X + 1.2]) s += solid(c, x - 0.28, x + 0.28, 0, 1.2, z - 0.6, z + 0.6, '#1d1e22', { snow: false });
+    s += solid(c, X - 1.25, X + 1.25, 1.05, 3.0, z0 + 4.6, z0 + 11.4, '#b8402e', { top: '#d9b24c', snow: false, face: (nm, F, w, h) => (nm !== 'top' ? P(F.q(0, h - 0.12, w, h), lighten('#b8402e', 0.25)) + P(F.q(0, 0.25, w, 0.35), darken('#b8402e', 0.3), O(0.6)) : '') });
+    // Kornberg über der Bordwand
+    const a = c.p(X - 1.2, 3.0, z0 + 4.7), b = c.p(X + 1.2, 3.0, z0 + 4.7), t = c.p(X, 3.55, z0 + 7);
+    s += P(`M${n(a[0])} ${n(a[1])}Q${n(t[0])} ${n(t[1] - c.sx(0.4, z0 + 5))} ${n(b[0])} ${n(b[1])}z`, c.air('#dcb850', z0 + 5));
+    s += Ln(seg(c, [X, 1.2, z0 + 4.6], [X, 1.0, z0 + 3.2]), '#2a2c30', Math.max(1, c.sx(0.12, z0 + 4)));
+    return s;
+  } });
+  // Schlepper: große Hinterräder, Kabine, Motorhaube, kleine Vorderräder
+  items.push({ z: z0, f: () => {
+    c.foot('Schlepper', X, 0, z0 + 1.5);
+    shadowBox(c, X - 1.2, X + 1.2, z0, z0 + 3.6, 2.9, 0, 0.4);
+    let s = '';
+    for (const x of [X - 1.05, X + 1.05]) s += solid(c, x - 0.3, x + 0.3, 0, 1.75, z0 + 2.2, z0 + 3.6, '#1d1e22', { snow: false });
+    s += solid(c, X - 0.55, X + 0.55, 0.7, 1.75, z0, z0 + 2.3, col, { snow: false, face: (nm, F, w, h) => (nm === 'front' ? P(F.q(0.12, 0.15, w - 0.12, h * 0.6), '#2a2c30') + C(F.pt(0.2, h * 0.75)[0], F.pt(0.2, h * 0.75)[1], c.sx(0.08, z0), '#fff6d0') + C(F.pt(w - 0.2, h * 0.75)[0], F.pt(w - 0.2, h * 0.75)[1], c.sx(0.08, z0), '#fff6d0') : '') });
+    for (const x of [X - 0.8, X + 0.8]) s += solid(c, x - 0.18, x + 0.18, 0, 0.95, z0 + 0.4, z0 + 1.3, '#1d1e22', { snow: false });
+    s += solid(c, X - 0.85, X + 0.85, 1.7, 2.9, z0 + 2.1, z0 + 3.5, '#2a3238', { top: col, snow: false, face: (nm, F, w, h, nv, Z) => P(F.q(0.08, 0.1, w - 0.08, h - 0.15), c.air(mix(c.T.sky[2] ?? '#bcd', '#2a3550', 0.5), Z, 0.8)) });
+    s += solid(c, X - 0.95, X + 0.95, 2.9, 3.02, z0 + 2.0, z0 + 3.6, col, { snow: false });
+    return s;
+  } });
+  return items;
+}
+/** Hof in der Ferne: Scheune mit Satteldach, Silos, Baumgruppe */
+function farmstead(c, X, Z, r) {
+  return () => {
+    c.foot('Hof', X, 0, Z);
+    let s = '';
+    const roof = (x0, x1, z0, z1, y, h, col) => {
+      const a = c.p(x0, y, z0), b = c.p(x1, y, z0), t0 = c.p(x0, y + h, (z0 + z1) / 2), t1 = c.p(x1, y + h, (z0 + z1) / 2);
+      return P(`M${n(a[0])} ${n(a[1])}L${n(t0[0])} ${n(t0[1])}L${n(t1[0])} ${n(t1[1])}L${n(b[0])} ${n(b[1])}z`, c.air(c.shade(col, [0, 0.6, -0.8]), Z));
+    };
+    s += solid(c, X - 14, X + 6, 0, 6, Z, Z + 14, '#a8452f', { snow: false });
+    s += roof(X - 14.5, X + 6.5, Z - 0.5, Z + 14.5, 6, 5, '#5a5048');
+    s += solid(c, X + 9, X + 24, 0, 4.5, Z + 4, Z + 14, '#d8d2c4', { snow: false });
+    s += roof(X + 8.6, X + 24.4, Z + 3.6, Z + 14.4, 4.5, 2.5, '#6a6e72');
+    for (const [dx, h] of [[-20, 18], [-24.5, 15]]) {
+      const a = c.p(X + dx - 2, 0, Z + 2), b = c.p(X + dx + 2, h, Z + 2);
+      s += R(a[0], b[1], b[0] - a[0], a[1] - b[1], c.lgu([[0, c.air('#c8ccd0', Z)], [0.6, c.air('#9aa0a6', Z)], [1, c.air('#7a8086', Z)]], a[0], 0, b[0], 0));
+      s += E((a[0] + b[0]) / 2, b[1], (b[0] - a[0]) / 2, Math.max(1, c.sx(0.6, Z)), c.air('#b8bec4', Z));
+    }
+    return s;
+  };
+}
+function harvestItems(c, p, pl, r, sc) {
+  const items = [], X = pl.X, Z0 = pl.Z;
+  const T = c.T, snowy = T.snow;
+  const crop = snowy ? '#e8ecf0' : c.tod === 'dusk' || c.tod === 'dawn' ? '#d6a548' : '#d2ae4e';
+  const sd = X > 0 ? -1 : 1;   // Seite des Anhängers (zur Bildmitte)
+  // Boden: vorn stehendes Getreide über die ganze Breite, hinter dem Mähdrescher Stoppeln (auf der Anhängerseite)
+  const zn = zNear(c, 0, 0), zf = Z0 + 260, hw = halfW(c, zf, 1.3);
+  let ground = wheatArea(c, -hw, hw, zn * 0.9, zf, crop);
+  const cutX = X + sd * 4.6;
+  const sx0 = sd > 0 ? X - 4.6 : -hw, sx1 = sd > 0 ? hw : X + 4.6;
+  ground += stubble(c, sx0, sx1, Z0 + 1.6, zf * 0.7, crop, r.fork('stoppel'), !snowy);
+  // Kante des stehenden Getreides (Höhe 0,9 m) entlang der Schnittlinie in die Tiefe, vorn quer vor dem Schneidwerk
+  const edgeX = sd > 0 ? X - 4.6 : X + 4.6;
+  items.push({ z: zf * 0.7, f: () => {
+    let s = '';
+    const fz = zf * 0.7, k = c.sx(0.55, Z0 * 1.5);
+    const fill = k > 5 ? wheatPat(c, Math.round(k), c.air(darken(crop, 0.08), Z0 * 2)) : c.air(darken(crop, 0.1), Z0 * 2);
+    s += P(dq([c.p(edgeX, 0, Z0 + 1.7), c.p(edgeX, 0.9, Z0 + 1.7), c.p(edgeX, 0.9, fz), c.p(edgeX, 0, fz)]), fill);
+    return s;
+  } });
+  // stehendes Getreide unmittelbar vor dem Schneidwerk (Halmfront) und vorn am Bildrand eine höhere Ährenkante
+  items.push({ z: zn * 1.02, f: () => {
+    const z = zn * 1.05, y = 0.95, a = c.p(-hw, 0, z), b = c.p(hw, y, z);
+    const k = Math.round(c.sx(0.42, z));
+    let s = R(-5, b[1], c.W + 10, a[1] - b[1] + 6, k > 5 ? wheatPat(c, k, crop) : crop);
+    // Ähren über der Kante
+    if (!c.lite || k > 8) {
+      let d = '';
+      const er = r.fork('aehren');
+      for (let x = -4; x < c.W + 4; x += Math.max(3, k * 0.22)) { const h = er.range(0.5, 1.4) * k * 0.35, lx = x + er.range(-2, 2); d += `M${n(lx)} ${n(b[1] + 2)}l${n(er.range(-1, 2))} ${n(-h)}`; }
+      s += Ln(d, darken(crop, 0.2), Math.max(1, k * 0.05), O(0.7) + ' stroke-linecap="round"');
+    }
+    return s;
+  } });
+  // Mähdrescher, Schlepper mit Anhänger daneben (abtanken), Staub dahinter
+  const cr = r.fork('maehdrescher');
+  const col = cr.pick(['#3f7a3a', '#b8402e', '#d8b02a', '#3a6a8a']);
+  for (const it of combine(c, X, Z0, cr, { col, sd, reach: 6.4, unload: true })) items.push(it);
+  for (const it of tractorTrailer(c, X + sd * 6.4, Z0 + 0.8, cr.fork('schlepper'), cr.pick(['#2f6e9a', '#3f7a3a', '#b8402e']))) items.push(it);
+  items.push({ z: Z0 + 10, f: () => dust(c, X - sd * 1, Z0 + 10.5, 7, 3.5, cr, snowy ? '#e8eef4' : '#d6c28e') });
+  // zweiter Mähdrescher weiter hinten, fährt quer (kleiner), mit Staubfahne
+  const Z2 = Z0 + 55 + r.range(0, 25), X2 = -sd * r.range(18, 32);
+  for (const it of combine(c, X2, Z2, cr.fork('zwei'), { col, sd: -sd, reach: 5.8 })) items.push(it);
+  items.push({ z: Z2 + 10, f: () => dust(c, X2, Z2 + 10, 8, 4, cr.fork('st2'), snowy ? '#e8eef4' : '#d8c696') });
+  // Feldrand: Lkw mit Kippmulde wartet auf dem Feldweg, Hof mit Silos dahinter, Baumreihe
+  const Zr = Z0 + 120 + r.range(0, 40);
+  items.push({ z: Zr + 12, f: farmstead(c, sd * r.range(20, 60), Zr + 12, r.fork('hof')) });
+  for (let i = 0; i < 9; i++) { const Z = Zr + r.range(-4, 6), Xt = ((r.range(0.02, 0.98) * c.W - c.cx) * Z) / c.f; items.push({ z: Z, f: ((Xt, Z, rr) => () => streetTree(c, Xt, Z, rr, rr.range(8, 13)))(Xt, Z, r.fork(`b${i}`)) }); }
+  // Landwirtin am Feldrand mit Blick aufs Feld
+  const Zp = Math.max(zn * 1.25, Z0 * 0.55), Xp = X - sd * r.range(5, 8);
+  items.push({ z: Zp, f: () => standing(c, Xp, Zp, r.fork('bauer'), { back: true, coat: '#4f6d4f', hands: [[-9, 52], [9, 52]] }) });
+  return { items, ground, people: 0, keep: () => false };
+}
+
+// ================================================================================================ Containerterminal
+/** Container auf Lkw-Chassis (Sattelzug), fährt längs x */
+function boxTruck(c, X, Z, dir, r, o = {}) {
+  const Y = c.ground(X, Z), L = 16.5, x0 = X - L / 2, x1 = X + L / 2, wd = 2.5;
+  c.foot('Lkw', X, Y, Z);
+  c.dim('Lkw', X, Y, Z, Y + 3.95);
+  shadowBox(c, x0, x1, Z, Z + wd, 3.9, Y, 0.45);
+  const cab = o.cab ?? r.pick(['#c0392b', '#2f5d8a', '#e8e4dc', '#3f7a52', '#d8a02a']), box = o.box ?? r.pick(BOX);
+  const cx0 = dir > 0 ? x1 - 2.4 : x0, cx1 = cx0 + 2.4, bx0 = dir > 0 ? x0 + 0.4 : x0 + 3.0, bx1 = bx0 + 12.2;
+  let s = rq(c, x0 + 0.3, Y + 0.55, x1 - 0.3, Y + 1.15, Z, c.air('#26282c', Z, 0.7));
+  if (o.empty !== true) s += boxStack(c, bx0, bx1, Y + 1.25, Z, Z + wd - 0.05, 1, { pick: () => box });
+  s += solid(c, cx0, cx1, Y + 0.8, Y + 3.5, Z, Z + wd, cab, { snow: false, face: (nm, F, w, h, nv, ZZ) => {
+    if (nm === 'top') return '';
+    const gl = c.air(mix('#2a3550', c.T.sky[2] ?? '#bcd', 0.3), ZZ, 0.7);
+    if (nm === 'front') return P(F.q(dir > 0 ? 0.9 : 0.2, 1.55, dir > 0 ? 2.2 : 1.5, 2.45), gl) + P(F.q(0, 0, w, 0.25), '#2a2c30');
+    return P(F.q(0.15, 1.5, w - 0.15, 2.45), gl);
+  } });
+  const wr = Math.max(1, c.sx(0.5, Z));
+  for (const wx of dir > 0 ? [x0 + 1.4, x0 + 2.6, x0 + 3.8, x1 - 4.2, x1 - 1.1] : [x1 - 1.4, x1 - 2.6, x1 - 3.8, x0 + 4.2, x0 + 1.1]) { const q = c.p(wx, Y + 0.5, Z); s += C(q[0], q[1], wr, '#1a1a1e') + C(q[0], q[1], wr * 0.45, c.air('#9aa0a8', Z, 0.6)); }
+  if (c.T.lamps) { const q = c.p(dir > 0 ? x1 : x0, Y + 1.0, Z); s += glow({ ...c, L: 3 }, q[0], q[1], Math.max(5, c.sx(1.6, Z)), '#fff2c0', '#ffffff', 0.9); }
+  return s;
+}
+/** Portalhubwagen (Straddle Carrier): vier Beine auf Rädern, Kabine oben, Container zwischen den Beinen */
+function straddle(c, X, Z, r, box) {
+  const Y = c.ground(X, Z), H = 14, hw = 2.2, d = 9;
+  for (const x of [X - hw, X + hw]) c.foot('Portalhubwagen', x, Y, Z);
+  shadowBox(c, X - hw, X + hw, Z, Z + d, H, Y, 0.3);
+  const col = '#e8b52a', dk = darken(col, 0.3);
+  let s = '';
+  // hinteres Beinpaar, Container, vorderes Beinpaar, Längsträger oben, Kabine
+  for (const x of [X - hw, X + hw]) s += solid(c, x - 0.3, x + 0.3, Y, Y + H - 1.2, Z + d - 0.6, Z + d, dk, { snow: false });
+  if (box) s += boxStack(c, X - 1.22, X + 1.22, Y + 3.2, Z + 0.4, Z + d - 0.4, 1, { pick: () => box });
+  for (const x of [X - hw, X + hw]) {
+    s += solid(c, x - 0.45, x + 0.45, Y + H - 1.6, Y + H - 0.2, Z, Z + d, col, { snow: false });
+    s += solid(c, x - 0.3, x + 0.3, Y, Y + H - 1.2, Z, Z + 0.6, col, { snow: false });
+    for (const z of [Z + 0.3, Z + d - 0.3]) s += wheelSide(c, x, Y, z - 0.2, 0.55);
+  }
+  s += solid(c, X - hw - 0.4, X + hw + 0.4, Y + H - 0.4, Y + H + 0.2, Z + 0.2, Z + 1.4, col, { snow: false });
+  s += solid(c, X + hw - 1.6, X + hw + 0.2, Y + H - 2.8, Y + H - 0.4, Z - 0.6, Z + 1, '#e8e4dc', { snow: false, face: (nm, F, w, h) => (nm === 'front' ? P(F.q(0.15, 0.7, w - 0.15, h - 0.2), c.air('#2a3550', Z, 0.8)) : '') });
+  return s;
+}
+/** Lichtmast mit Strahlerkranz */
+function floodMast(c, X, Z, h = 30) {
+  const Y = c.ground(X, Z);
+  c.foot('Lichtmast', X, Y, Z);
+  c.shadowOn(castPole(c, X, Z, h, 0.5, Y));
+  const a = c.p(X, Y, Z), b = c.p(X, Y + h, Z), w = Math.max(0.8, c.sx(0.5, Z));
+  let s = P(dq([[a[0] - w, a[1]], [b[0] - w * 0.4, b[1]], [b[0] + w * 0.4, b[1]], [a[0] + w, a[1]]]), c.air('#8a9098', Z, 0.9));
+  s += rq(c, X - 1.6, Y + h - 0.2, X + 1.6, Y + h + 0.6, Z, c.air('#5a5e66', Z, 0.9));
+  if (c.T.night || c.T.lamps) { s += glow({ ...c, L: 3 }, b[0], b[1], Math.max(8, c.sx(4, Z)), '#fff4d8', '#ffffff', 0.9); c.lights.push([b[0], b[1], a[1], '#fff4d8']); }
+  return s;
+}
+/** Leitkegel mit Reflexstreifen */
+function cone(c, X, Z) {
+  const Y = c.ground(X, Z);
+  c.foot('Leitkegel', X, Y, Z);
+  const a = c.p(X - 0.18, Y, Z), b = c.p(X + 0.18, Y, Z), t = c.p(X, Y + 0.75, Z), m0 = c.p(X - 0.11, Y + 0.32, Z), m1 = c.p(X + 0.11, Y + 0.32, Z), k0 = c.p(X - 0.08, Y + 0.48, Z), k1 = c.p(X + 0.08, Y + 0.48, Z);
+  return P(`M${n(a[0])} ${n(a[1])}L${n(t[0])} ${n(t[1])}L${n(b[0])} ${n(b[1])}z`, c.air('#f06a1e', Z, 0.6)) + P(`M${n(m0[0])} ${n(m0[1])}L${n(k0[0])} ${n(k0[1])}L${n(k1[0])} ${n(k1[1])}L${n(m1[0])} ${n(m1[1])}z`, '#f4f4ec', O(0.9)) + rq(c, X - 0.24, Y, X + 0.24, Y + 0.05, Z, '#2a2c30');
+}
+function terminalItems(c, p, pl, r, sc) {
+  const st = c.wst, Y = pl.Y, X = pl.X, Z0 = pl.Z, G = 20, items = [];
+  const zq = st?.zq ?? Z0 + 26;
+  const sz0 = zq + 3, sz1 = sz0 + 32;
+  // Großes Containerschiff längs am Kai, drei Containerbrücken darüber
+  let sx0 = X - r.range(80, 95), sx1 = X + r.range(80, 95);
+  for (const q of st?.piers ?? []) if (q.z1 > sz0 && q.z0 < sz1 + 2) {
+    if (q.x0 > X) sx1 = Math.min(sx1, q.x0 - 12);
+    if (q.x1 < X) sx0 = Math.max(sx0, q.x1 + 12);
+  }
+  const ship = freighter(c, sx0, sx1, sz0, sz1, r.fork('schiff'), r.sign());
+  items.push({ z: sz0, f: ship });
+  const kr = r.fork('kraene'), kc = kr.pick(['#3d7f9a', '#c98a2b', '#b8443a']);
+  for (const i of [0, kr.sign()]) {
+    const k = quayCrane(c, X + i * 36 + kr.range(-3, 3), Y, Z0, G, sz1 - 4, kr.fork(`k${i}`), { col: kc, zt: i === 0 ? undefined : sz0 + kr.range(6, 20) });
+    items.push({ z: Z0 + G, f: k.back }, { z: Z0 + 0.05, f: k.boom }, { z: Z0, f: k.front });
+  }
+  // Schienen unter den Kränen
+  const span = ((c.W / 2 + 80) * (Z0 + G)) / c.f + Math.abs(X);
+  let rails = '';
+  for (const z of [Z0, Z0 + G]) for (const dz of [-0.35, 0.35]) rails += dq([c.p(-span, Y, z + dz - 0.06), c.p(span, Y, z + dz - 0.06), c.p(span, Y, z + dz + 0.06), c.p(-span, Y, z + dz + 0.06)]);
+  let ground = P(rails, c.air('#3a3c40', Z0), O(0.8));
+  // Fahrspur vor dem Kai: gelbe Markierungen, Lkw unter den Kränen
+  const zl = Z0 - 4;
+  const hw0 = halfW(c, zl, 1.3);
+  ground += P(dq([c.p(-hw0, Y + 0.01, zl - 0.12), c.p(hw0, Y + 0.01, zl - 0.12), c.p(hw0, Y + 0.01, zl + 0.12), c.p(-hw0, Y + 0.01, zl + 0.12)]), c.air('#e8c040', zl), O(0.8));
+  const tr = r.fork('lkw');
+  for (let i = 0; i < 3; i++) { const tz = Z0 + 4 + i * 4.5, tx = X + (i - 1) * 34 + tr.range(-4, 4); items.push({ z: tz, f: ((tx, tz, rr) => () => boxTruck(c, tx, tz, rr.sign(), rr))(tx, tz, tr.fork(`q${i}`)) }); }
+  // Containerlager vor dem Kai: Reihen bunter Stapel mit Gassen, Portalhubwagen zwischen den Reihen
+  const yr = r.fork('lager'), zN = zNear(c, Y, 20);
+  const rowsZ = [];
+  for (let z = Z0 - 14; z > zN + 6 && rowsZ.length < 2; z -= 12) rowsZ.push(z);
+  rowsZ.forEach((z, j) => {
+    const hwz = halfW(c, z, 1.15);
+    for (let x = -hwz; x < hwz; x += 12.8) {
+      if (Math.abs(x + 6 - X) < 7 && j === rowsZ.length - 1) continue;   // Gasse zur Bildmitte
+      if (yr.chance(0.12)) continue;
+      const k = yr.int(1, 4), rr = yr.fork(`r${j}${n(x)}`);
+      items.push({ z, f: () => { c.foot('Container', x + 6, Y, z); shadowBox(c, x, x + 12.2, z, z + 5, k * 2.6, Y, 0.3); return boxStack(c, x, x + 12.2, Y, z, z + 5, k, rr); } });
+    }
+  });
+  const sr = r.fork('portal');
+  for (let i = 0; i < 2; i++) { const z = (rowsZ[i] ?? Z0 - 14) + 5.6, x = X + sr.range(-30, 30); items.push({ z, f: ((x, z, b) => () => straddle(c, x, z, sr, b))(x, z, sr.pick(BOX)) }); }
+  // Lichtmasten
+  for (const [dx, dz] of [[-48, -8], [44, -18]]) items.push({ z: Z0 + dz, f: () => floodMast(c, X + dx, Z0 + dz, 32) });
+  // Vordergrund: Fahrweg mit Sattelzug, Arbeiter in Warnwesten am Stapel, Stirnseiten-Container am Rand
+  const zf = Math.max(zN + 1.5, (rowsZ[rowsZ.length - 1] ?? Z0 - 14) - 7);
+  const ft = r.fork('vorn');
+  items.push({ z: zf, f: () => boxTruck(c, X + ft.range(-10, 10), zf, ft.sign(), ft) });
+  hook(c, { t: 'lane', y: c.p(0, Y, zf + 1.2)[1], h: c.sx(3.9, zf + 1.2), x0: 0, x1: c.W, n: 1, kind: 'lkw' });
+  const ezs = zN + 1;
+  for (let i = 0; i < 2; i++) {
+    const xe = ((0.93 * c.W - c.cx) * ezs) / c.f - 2.44 - i * 2.6, k = i === 0 ? ft.int(2, 3) : 1, rr = ft.fork(`v${i}`);
+    items.push({ z: ezs + i * 0.5, f: () => { c.foot('Container', xe + 1.22, Y, ezs + i * 0.5); shadowBox(c, xe, xe + 2.44, ezs + i * 0.5, ezs + i * 0.5 + 12.2, k * 2.6, Y, 0.3); return endStack(c, xe, Y, ezs + i * 0.5, k, rr); } });
+  }
+  // Bodenmarkierungen: Stellplatznummern, Fahrstreifen, Leitkegel
+  const mz = zf - 2.5;
+  let mk = '';
+  for (let x = -halfW(c, mz); x < halfW(c, mz); x += 7) mk += dq([c.p(x, Y + 0.01, mz), c.p(x + 3.5, Y + 0.01, mz), c.p(x + 3.5, Y + 0.01, mz + 0.18), c.p(x, Y + 0.01, mz + 0.18)]);
+  ground += P(mk, c.air('#f2f0e8', mz), O(0.75));
+  for (let i = 0; i < 4; i++) ground += textAt(c, X - 21 + i * 14, Y + 0.01, zf + 4.2, 1.4, `${'ABCD'[i]}${String(12 + i * 3)}`, c.air('#f2f0e8', zf + 4), { weight: 700 }).replace('<text ', '<text opacity=".7" ');
+  const kr2 = r.fork('kegel');
+  for (let i = 0; i < 3; i++) { const Zk = zf - kr2.range(0.5, 2.5), Xk = ((kr2.range(0.25, 0.75) * c.W - c.cx) * Zk) / c.f; items.push({ z: Zk, f: () => cone(c, Xk, Zk) }); }
+  const wr = r.fork('arbeiter');
+  for (let i = 0; i < 4; i++) {
+    const Z = zf - wr.range(1.5, 4), Xw = ((wr.range(0.12, 0.7) * c.W - c.cx) * Z) / c.f;
+    items.push({ z: Z, f: () => worker(c, Xw, Z, wr.fork(`w${i}`), i === 0 ? { hands: [[-10, 50], [14, 92]] } : {}) });
+  }
+  return { items, ground, people: 0, keep: () => false };
+}
+
+
+/** Passanten zwischen den Tiefen za und zb (gehen quer, einige mit Taschen), meldet einen Gehweg-Merkpunkt */
+function passers(c, items, za, zb, r, k) {
+  if (zb <= za + 0.5) return;
+  for (let i = 0; i < k; i++) {
+    const Z = r.range(za, zb), X = ((r.range(0.04, 0.96) * c.W - c.cx) * Z) / c.f;
+    items.push({ z: Z, f: ((X, Z, rr) => () => human(c, X, Z, rr, { back: false }))(X, Z, r.fork(`p${i}`)) });
+  }
+  const Zm = (za + zb) / 2;
+  hook(c, { t: 'walk', y: c.p(0, 0, Zm)[1], h: c.sx(1.75, Zm), x0: 0, x1: c.W, n: 2 });
+}
+
+// ================================================================================================ Baustelle
+const CONC = '#b9b4aa';
+/** Gittermast-Strecke: zwei Gurte mit Ausfachung zwischen den Weltpunkten a und b (Höhe h quer nach oben) */
+function truss(c, a, b, h, k, col, lw) {
+  let d = seg(c, a, b) + seg(c, [a[0], a[1] + h, a[2]], [b[0], b[1] + h, b[2]]);
+  for (let i = 0; i < k; i++) {
+    const t0 = i / k, t1 = (i + 1) / k, p0 = a.map((v, j) => v + (b[j] - v) * t0), p1 = a.map((v, j) => v + (b[j] - v) * t1);
+    d += seg(c, p0, [p1[0], p1[1] + h, p1[2]]) + seg(c, [p1[0], p1[1] + h, p1[2]], p1);
+  }
+  return Ln(d, col, lw);
+}
+/** Turmdrehkran: Gittermast, Ausleger mit Laufkatze und Last, Gegenausleger mit Ballast; der Ausleger schwenkt */
+function towerCrane(c, X, Z, Hm, jib, dir, r, o = {}) {
+  c.foot('Turmdrehkran', X, 0, Z);
+  const col = o.col ?? '#e8b52a', dk = c.air(darken(col, 0.25), Z, 0.9), lc = c.air(col, Z, 0.9), lw = Math.max(0.6, c.sx(0.14, Z));
+  c.shadowOn(castPole(c, X, Z, Hm * 0.7, 1.6, 0));
+  let s = solid(c, X - 2.2, X + 2.2, 0, 1.2, Z - 2.2, Z + 2.2, '#8a8680', { snow: false });
+  // Mast: vier Eckstiele, Diagonalen je 3 m
+  let d = '';
+  for (const dx of [-0.8, 0.8]) d += seg(c, [X + dx, 1.2, Z - 0.8], [X + dx, Hm, Z - 0.8]);
+  for (let y = 1.2; y < Hm - 2.9; y += 3) d += seg(c, [X - 0.8, y, Z - 0.8], [X + 0.8, y + 3, Z - 0.8]) + seg(c, [X - 0.8, y + 3, Z - 0.8], [X + 0.8, y + 3, Z - 0.8]);
+  s += Ln(d, lc, lw);
+  // Drehbühne mit Führerhaus, Turmspitze mit Abspannung
+  const top = Hm + 1.2;
+  s += solid(c, X - 1.3, X + 1.3, Hm, top, Z - 1.3, Z + 1.3, col, { snow: false });
+  s += solid(c, X + dir * 1.3 - (dir > 0 ? 0 : 1.6), X + dir * 1.3 + (dir > 0 ? 1.6 : 0), Hm - 2.2, Hm + 0.1, Z - 1.6, Z, '#e8e4dc', { snow: false, face: (nm, F, w, h) => (nm === 'front' ? P(F.q(0.15, 0.6, w - 0.15, h - 0.2), c.air('#2a3550', Z, 0.8)) : '') });
+  const tip = [X, top + 7, Z];
+  // schwenkende Teile: Ausleger, Gegenausleger, Ballast, Laufkatze, Seil, Last
+  let g = truss(c, [X, top, Z], [X + dir * jib, top, Z], 1.6, Math.round(jib / 3), lc, lw);
+  g += truss(c, [X, top, Z], [X - dir * jib * 0.3, top, Z], 0.9, 4, lc, lw);
+  g += Ln(seg(c, tip, [X + dir * jib * 0.7, top + 1.6, Z]) + seg(c, tip, [X - dir * jib * 0.3, top + 0.9, Z]) + seg(c, [X - 0.6, top, Z], tip) + seg(c, [X + 0.6, top, Z], tip), dk, Math.max(0.5, lw * 0.7));
+  const bx = X - dir * jib * 0.27;
+  g += solid(c, Math.min(bx, bx - dir * 3), Math.max(bx, bx - dir * 3), top - 2.6, top, Z - 0.8, Z + 0.8, '#8a8680', { snow: false });
+  // Werbetafel am Gegenausleger
+  if (o.brand) g += textAt(c, X - dir * jib * 0.15, top + 0.35, Z - 0.9, 0.9, o.brand, c.air('#2a2c30', Z, 0.8), { weight: 800 });
+  const tx = X + dir * (o.trolley ?? jib * 0.6), ly = o.loadY ?? top - 18;
+  g += solid(c, tx - 0.7, tx + 0.7, top - 0.5, top, Z - 0.6, Z + 0.6, '#3a3c42', { snow: false });
+  g += Ln(seg(c, [tx - 0.15, top - 0.5, Z], [tx - 0.15, ly + 1.4, Z]) + seg(c, [tx + 0.15, top - 0.5, Z], [tx + 0.15, ly + 1.4, Z]), '#25262a', Math.max(0.4, c.sx(0.04, Z)));
+  g += solid(c, tx - 0.25, tx + 0.25, ly + 1, ly + 1.4, Z - 0.25, Z + 0.25, '#f2c230', { snow: false });
+  // Last: Bündel Bewehrungsstahl an zwei Strängen
+  g += Ln(seg(c, [tx, ly + 1, Z], [tx - 2.5, ly + 0.2, Z]) + seg(c, [tx, ly + 1, Z], [tx + 2.5, ly + 0.2, Z]), '#25262a', Math.max(0.4, c.sx(0.03, Z)));
+  g += solid(c, tx - 3, tx + 3, ly - 0.3, ly + 0.2, Z - 0.4, Z + 0.4, '#7a4a32', { snow: false });
+  const pv = c.p(X, top, Z);
+  s += c.mirror == null ? spin('wcr', pv[0], pv[1], g, (16 + r.range(0, 6)).toFixed(1)) : g;
+  if (c.T.night || c.T.lamps || c.T.wx) { const q = c.p(...tip); s += C(q[0], q[1], Math.max(1.2, c.sx(0.25, Z)), '#ff4a3a'); hook(c, { t: 'warn', x: q[0], y: q[1], r: Math.max(1, c.sx(0.3, Z)) }); }
+  return s;
+}
+/** Rohbau: Geschossdecken auf Stützen, unten Fertigteilfassade, Mitte Gerüst mit Netz, oben Schalung und Bewehrung */
+function shell(c, x0, x1, z0, z1, fl, r, o = {}) {
+  const fh = 3.1, Ht = fl * fh;
+  let s = '';
+  // dunkles Inneres (Kern) hinter der ersten Stützenreihe
+  s += solid(c, x0 + 0.3, x1 - 0.3, 0, Ht - fh + 0.3, z0 + 5.5, z1 - 0.3, '#4a4846', { top: '#6a6660', snow: false });
+  // Deckenuntersichten der ersten Achse (über Augenhöhe), Decken mit Stirn, Stützen
+  for (let i = 1; i < fl; i++) {
+    const y = i * fh;
+    if (y - 0.3 > c.camY) s += flat(c, [[x0, z0], [x1, z0], [x1, z0 + 5.5], [x0, z0 + 5.5]], y - 0.3, c.air(darken(CONC, 0.35), z0));
+  }
+  for (let i = 0; i < fl; i++) {
+    const y = i * fh;
+    if (i < fl - 1 || o.topCols) for (let x = x0 + 0.2; x <= x1 - 0.2; x += (x1 - x0 - 0.4) / Math.round((x1 - x0) / 5.5)) {
+      const ht = i === fl - 1 ? 1.2 : fh - 0.3;
+      s += solid(c, x - 0.2, x + 0.2, y + 0.3, y + 0.3 + ht, z0 + 4.8, z0 + 5.2, darken(CONC, 0.15), { snow: false });
+      s += solid(c, x - 0.2, x + 0.2, y + 0.3, y + 0.3 + ht, z0, z0 + 0.4, CONC, { snow: false });
+    }
+    s += solid(c, x0, x1, y, y + 0.3, z0, z1, CONC, { top: lighten(CONC, 0.06), snow: true });
+  }
+  // Fertigteilfassade unten (Fensteröffnungen), Gerüst mit Netz in der Mitte
+  const facade = o.facade ?? 2;
+  for (let i = 0; i < facade; i++) {
+    const y = i * fh + 0.3;
+    s += solid(c, x0, x1, y, y + fh - 0.3, z0 - 0.05, z0 + 0.2, o.wall ?? '#d8cdb8', { snow: false, face: (nm, F, w, h, nv, Z) => {
+      if (nm !== 'front') return '';
+      let d = '';
+      for (let a = 1.2; a < w - 1.4; a += 2.75) d += F.q(a, 0.9, a + 1.4, 2.4);
+      return P(d, c.air(i === 0 && o.glass ? mix(c.T.sky[2] ?? '#bcd', '#2a3550', 0.5) : '#2c2a28', Z, 0.8));
+    } });
+  }
+  const sc0 = facade, sc1 = Math.min(fl - 1, facade + (o.scaffold ?? 2));
+  if (sc1 > sc0) {
+    const zs = z0 - 1.1, ya = sc0 * fh, yb = sc1 * fh + 1.1;
+    let d = '';
+    for (let x = x0 - 0.6; x <= x1 + 0.6; x += 2.5) d += seg(c, [x, 0, zs], [x, yb, zs]);
+    for (let y = ya; y <= yb; y += 2) d += seg(c, [x0 - 0.6, y, zs], [x1 + 0.6, y, zs]);
+    // Gerüst steht auf dem Boden (Stiele bis unten), Netz vor den oberen Lagen
+    s += Ln(d, c.air('#8a9098', zs, 0.8), Math.max(0.5, c.sx(0.05, zs)));
+    s += P(dq([c.p(x0 - 0.6, ya, zs - 0.05), c.p(x1 + 0.6, ya, zs - 0.05), c.p(x1 + 0.6, yb, zs - 0.05), c.p(x0 - 0.6, yb, zs - 0.05)]), c.air(o.net ?? '#3f7a52', zs, 0.8), O(0.5));
+    if (o.banner) s += textAt(c, (x0 + x1) / 2, (ya + yb) / 2 - 0.4, zs - 0.08, Math.min(1.0, (yb - ya) * 0.2), o.banner, c.air('#f4f2ea', zs, 0.6));
+  }
+  // oben: Schalungstafeln und Bewehrung
+  const yt = fl * fh - fh + 0.3;
+  let rb = '';
+  for (let x = x0 + 0.5; x < x1 - 0.3; x += 0.6) rb += seg(c, [x, yt, z0 + 0.6], [x, yt + 0.25, z0 + 0.6]);
+  s += Ln(rb, c.air('#7a4a32', z0, 0.8), Math.max(0.4, c.sx(0.03, z0)));
+  const fr = r.fork('schalung');
+  for (let i = 0; i < 3; i++) { const x = fr.range(x0 + 2, x1 - 4); s += solid(c, x, x + 2.4, yt, yt + 2.7, z0 + 2 + i * 3, z0 + 2.2 + i * 3, '#e8c040', { snow: false }); }
+  return s;
+}
+/** Bauzaun: Gitterfelder auf Betonfüßen, ein Feld mit Plane und Aufdruck */
+function siteFence(c, x0, x1, Z, gap, r, o = {}) {
+  let s = '', posts = '', mesh = '';
+  const h = 2.0;
+  for (let x = x0; x < x1 - 0.1; x += 3.5) {
+    if (gap && x + 3.5 > gap[0] && x < gap[1]) continue;
+    c.foot('Bauzaun', x, 0, Z);
+    s += solid(c, x - 0.3, x + 0.3, 0, 0.15, Z - 0.12, Z + 0.12, '#9a968e', { snow: false });
+    posts += seg(c, [x, 0.1, Z], [x, h, Z]) + seg(c, [x + 3.45, 0.1, Z], [x + 3.45, h, Z]) + seg(c, [x, h, Z], [x + 3.45, h, Z]) + seg(c, [x, 0.15, Z], [x + 3.45, 0.15, Z]);
+    if (c.sx(0.25, Z) > 2.2) for (let a = 0.25; a < 3.4; a += 0.25) mesh += seg(c, [x + a, 0.15, Z], [x + a, h, Z]);
+  }
+  s += P(dq([c.p(x0, 0.15, Z), c.p(x1, 0.15, Z), c.p(x1, h, Z), c.p(x0, h, Z)]), '#c8ccd0', O(0.08));
+  s += Ln(mesh, c.air('#8a9098', Z, 0.7), 0.5, O(0.6)) + Ln(posts, c.air('#7a8088', Z, 0.7), Math.max(0.7, c.sx(0.04, Z)));
+  // Planen mit Aufdruck
+  for (const [bx, txt, sub, col] of o.banners ?? []) {
+    s += P(dq([c.p(bx, 0.35, Z - 0.03), c.p(bx + 6.9, 0.35, Z - 0.03), c.p(bx + 6.9, 1.9, Z - 0.03), c.p(bx, 1.9, Z - 0.03)]), c.air(col, Z, 0.6));
+    s += textAt(c, bx + 3.45, 1.25, Z - 0.05, 0.42, txt, '#ffffff', { weight: 800 }) + textAt(c, bx + 3.45, 0.7, Z - 0.05, 0.28, sub, 'rgba(255,255,255,.85)', { weight: 600 });
+  }
+  return s;
+}
+/** Bürocontainer der Baustelle (zwei übereinander), Außentreppe */
+function siteOffice(c, X, Z, r) {
+  c.foot('Baucontainer', X, 0, Z);
+  shadowBox(c, X - 3, X + 3, Z, Z + 2.5, 5.4, 0, 0.35);
+  let s = '';
+  for (let k = 0; k < 2; k++) s += solid(c, X - 3, X + 3, k * 2.7, k * 2.7 + 2.6, Z, Z + 2.5, k ? '#e8e6e0' : '#2f5d8a', { snow: true, face: (nm, F, w, h, nv, ZZ) => (nm === 'front' ? P(F.q(0.8, 1.0, 2.0, 2.0) + F.q(3.4, 1.0, 4.6, 2.0), c.air(c.T.night || c.T.lamps ? '#ffd690' : mix(c.T.sky[2] ?? '#bcd', '#2a3550', 0.5), ZZ, 0.8)) + P(F.q(0, h - 0.18, w, h), darken(k ? '#e8e6e0' : '#2f5d8a', 0.2)) : '') });
+  s += Ln(seg(c, [X + 3.2, 0, Z - 0.4], [X + 1.6, 2.7, Z - 0.4]) + seg(c, [X + 3.6, 1, Z - 0.4], [X + 1.9, 3.7, Z - 0.4]), c.air('#5a5e66', Z), Math.max(0.6, c.sx(0.06, Z)));
+  return s;
+}
+/** Fahrmischer: Fahrerhaus, schräg liegende Trommel mit Spiralstreifen */
+function mixer(c, X, Z, dir, r) {
+  const L = 9, x0 = X - L / 2, x1 = X + L / 2;
+  c.foot('Lkw', X, 0, Z);
+  c.dim('Lkw', X, 0, Z, 3.9);
+  shadowBox(c, x0, x1, Z, Z + 2.5, 3.9, 0, 0.45);
+  const cab = dir > 0 ? [x1 - 2.3, x1] : [x0, x0 + 2.3];
+  let s = rq(c, x0 + 0.3, 0.55, x1 - 0.3, 1.15, Z, c.air('#26282c', Z, 0.7));
+  s += solid(c, cab[0], cab[1], 0.8, 3.3, Z, Z + 2.5, '#d8dad6', { snow: false, face: (nm, F, w, h, nv, ZZ) => (nm === 'front' ? P(F.q(dir > 0 ? 0.8 : 0.2, 1.5, dir > 0 ? 2.1 : 1.5, 2.35), c.air('#2a3550', ZZ, 0.7)) : '') });
+  const d0 = dir > 0 ? x0 + 0.4 : x1 - 0.4, d1 = dir > 0 ? x1 - 2.7 : x0 + 2.7;
+  const a = c.p(d0, 2.0, Z + 1.25), b = c.p(d1, 3.7, Z + 1.25), rr = c.sx(1.2, Z);
+  const ang = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI, len = Math.hypot(b[0] - a[0], b[1] - a[1]), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+  s += `<g transform="translate(${n(mx)} ${n(my)}) rotate(${n(ang)})">${E(0, 0, len / 2, rr, c.lgu([[0, c.air('#f2f0ea', Z)], [0.6, c.air('#c8c4bc', Z)], [1, c.air('#8a867e', Z)]], 0, -rr, 0, rr))}${Ln(`M${n(-len * 0.3)} ${n(-rr)}l${n(len * 0.15)} ${n(rr * 2)}M${n(-len * 0.05)} ${n(-rr)}l${n(len * 0.15)} ${n(rr * 2)}M${n(len * 0.2)} ${n(-rr * 0.9)}l${n(len * 0.12)} ${n(rr * 1.8)}`, c.air('#e05a2a', Z), Math.max(1, rr * 0.18))}</g>`;
+  for (const wx of dir > 0 ? [x0 + 1.2, x0 + 2.5, x1 - 1.3] : [x1 - 1.2, x1 - 2.5, x0 + 1.3]) s += wheelSide(c, wx, 0, Z, 0.5);
+  return s;
+}
+/** Bagger: Kettenlaufwerk, Oberwagen mit Kabine, Ausleger, Stiel und Löffel */
+function excavator(c, X, Z, dir, r) {
+  c.foot('Bagger', X, 0, Z);
+  shadowBox(c, X - 2.5, X + 2.5, Z, Z + 3, 3, 0, 0.45);
+  let s = solid(c, X - 2.4, X + 2.4, 0, 0.9, Z, Z + 0.7, '#2a2c30', { snow: false }) + solid(c, X - 2.4, X + 2.4, 0, 0.9, Z + 2.3, Z + 3, '#2a2c30', { snow: false });
+  s += solid(c, X - 1.8, X + 1.4, 0.9, 2.1, Z + 0.3, Z + 2.7, '#e0a82a', { snow: false });
+  s += solid(c, X + (dir > 0 ? 0 : -1.4), X + (dir > 0 ? 1.4 : 0), 2.1, 3.2, Z + 0.4, Z + 1.6, '#e0a82a', { snow: false, face: (nm, F, w, h, nv, ZZ) => (nm === 'front' ? P(F.q(0.15, 0.2, w - 0.15, h - 0.15), c.air('#2a3550', ZZ, 0.8)) : '') });
+  const j = [X + dir * 0.8, 1.8, Z + 1.5], k = [X + dir * 4.2, 4.6, Z + 1.5], l = [X + dir * 6.4, 1.4, Z + 1.5];
+  s += Ln(seg(c, j, k), c.air('#e0a82a', Z), Math.max(1.5, c.sx(0.55, Z)), ' stroke-linecap="round"') + Ln(seg(c, k, l), c.air('#d09a22', Z), Math.max(1.2, c.sx(0.4, Z)), ' stroke-linecap="round"');
+  const q = c.p(...l), w = c.sx(0.8, Z);
+  s += P(`M${n(q[0])} ${n(q[1])}l${n(dir * w)} ${n(w * 0.2)}l${n(-dir * w * 0.3)} ${n(w * 0.9)}l${n(-dir * w * 0.9)} ${n(-w * 0.3)}z`, c.air('#3a3c42', Z));
+  return s;
+}
+/** Paletten mit Steinen, Bewehrungsstapel, Mulde mit Schutt */
+function material(c, X, Z, r, kind) {
+  c.foot('Baumaterial', X, 0, Z);
+  if (kind === 'steine') { shadowBox(c, X - 0.6, X + 0.6, Z, Z + 1, 1.1, 0, 0.3); return solid(c, X - 0.6, X + 0.6, 0, 0.15, Z, Z + 1, '#a88a5a', { snow: false }) + solid(c, X - 0.55, X + 0.55, 0.15, 1.1, Z + 0.05, Z + 0.95, '#b8503a', { snow: true, face: (nm, F, w, h) => (nm === 'front' && c.sx(0.25, Z) > 2 ? Ln(`M${n(F.pt(0, h / 3)[0])} ${n(F.pt(0, h / 3)[1])}H${n(F.pt(w, h / 3)[0])}M${n(F.pt(0, 2 * h / 3)[0])} ${n(F.pt(0, 2 * h / 3)[1])}H${n(F.pt(w, 2 * h / 3)[0])}`, '#8a3a2a', 0.6) : '') }) + P(dq([c.p(X - 0.56, 0.2, Z + 0.04), c.p(X + 0.56, 0.2, Z + 0.04), c.p(X + 0.56, 1.12, Z + 0.04), c.p(X - 0.56, 1.12, Z + 0.04)]), '#ffffff', O(0.12)); }
+  if (kind === 'mulde') { shadowBox(c, X - 2, X + 2, Z, Z + 1.8, 1.4, 0, 0.35); const a = c.p(X - 2, 1.4, Z), b = c.p(X + 2, 1.4, Z), t = c.p(X, 2.0, Z + 0.9); return solid(c, X - 2, X + 2, 0, 1.4, Z, Z + 1.8, '#c0502a', { top: '#7a6a5a', snow: false }) + P(`M${n(a[0])} ${n(a[1])}Q${n(t[0])} ${n(t[1] - c.sx(0.6, Z))} ${n(b[0])} ${n(b[1])}z`, c.air('#8a7a6a', Z)); }
+  shadowBox(c, X - 3, X + 3, Z, Z + 0.8, 0.5, 0, 0.3);
+  let d = '';
+  for (let i = 0; i < 6; i++) d += seg(c, [X - 3, 0.1 + (i % 3) * 0.12, Z + i * 0.12], [X + 3, 0.1 + (i % 3) * 0.12, Z + i * 0.12]);
+  return solid(c, X - 2.6, X - 2.3, 0, 0.12, Z, Z + 0.8, '#8a6a4a', { snow: false }) + solid(c, X + 2.3, X + 2.6, 0, 0.12, Z, Z + 0.8, '#8a6a4a', { snow: false }) + Ln(d, c.air('#6a3a2a', Z), Math.max(0.6, c.sx(0.05, Z)));
+}
+function siteItems(c, p, pl, r, sc, stage = 'rohbau') {
+  const items = [], X = pl.X, Z0 = pl.Z;
+  const bw = pl.dims.w * 0.6, x0 = X - bw / 2, x1 = X + bw / 2, z1 = Z0 + pl.d;
+  const fl = stage === 'bagger' ? 2 : stage === 'geruest' ? 7 : 6;
+  const cr = r.fork('kran'), dir = cr.sign(), Xc = dir > 0 ? x0 - 5 : x1 + 5, Zc = Z0 + 5, Hm = fl * 3.1 + 22;
+  items.push({ z: Zc, f: () => towerCrane(c, Xc, Zc, Hm, bw * 1.05, dir, cr, { brand: 'BAUKRAFT', trolley: bw * cr.range(0.35, 0.8), loadY: fl * 3.1 + cr.range(2, 7) }) });
+  items.push({ z: Z0, f: () => {
+    c.foot('Rohbau', X, 0, Z0 - 0.5);
+    shadowBox(c, x0, x1, Z0, z1, fl * 3.1, 0, 0.45);
+    if (stage === 'bagger') {
+      // Baugrube: Erdkante vorn, zwei Geschosse Keller und Erdgeschoss, Bagger davor
+      return shell(c, x0, x1, Z0, z1, fl, r.fork('bau'), { facade: 0, scaffold: 0, topCols: true });
+    }
+    return shell(c, x0, x1, Z0, z1, fl, r.fork('bau'), stage === 'geruest' ? { facade: 3, scaffold: 4, banner: 'QUARTIERBAU WOHNEN', glass: true, net: r.pick(['#3f7a52', '#2f5d8a', '#e8e4dc']), topCols: false } : { facade: 2, scaffold: 2, topCols: true });
+  } });
+  // Bauzaun mit Einfahrt, Planen mit Projektname, Fahrmischer in der Einfahrt
+  const Zf = Z0 - 7, hwf = halfW(c, Zf, 1.05), gx = X + dir * r.range(2, 6), gap = [gx - 4.5, gx + 4.5];
+  const ban = [[x0 + 0.2, 'NEUBAU LINDENHÖHE', '48 Wohnungen · Quartierbau Wohnen', '#2f5d8a'], [x1 - 7.2, 'HIER ENTSTEHEN', 'Wohnen am Park · Bezug Frühjahr', '#3f7a52']].filter(([bx]) => bx + 7 < gap[0] || bx > gap[1]);
+  items.push({ z: Zf, f: () => siteFence(c, -hwf, hwf, Zf, gap, r.fork('zaun'), { banners: ban }) });
+  const mr = r.fork('mischer');
+  items.push({ z: Zf + 2.5, f: () => mixer(c, gx + dir * 1.5, Zf + 2.5, -dir, mr) });
+  // innerhalb: Container, Material, Bagger (Baugrube) oder Mulde, Arbeiter
+  const ir = r.fork('innen');
+  items.push({ z: Z0 - 3.5, f: () => siteOffice(c, dir > 0 ? x1 + 4.5 : x0 - 4.5, Z0 - 3.5, ir) });
+  items.push({ z: Z0 - 2, f: () => material(c, X + ir.range(-bw * 0.3, bw * 0.3), Z0 - 2, ir, 'steine') });
+  items.push({ z: Z0 - 4.6, f: () => material(c, X - dir * ir.range(2, 6), Z0 - 4.6, ir, 'stahl') });
+  if (stage === 'bagger') items.push({ z: Z0 - 4, f: () => excavator(c, X - dir * bw * 0.25, Z0 - 4, dir, ir) });
+  else items.push({ z: Z0 - 3, f: () => material(c, X - dir * (bw * 0.5 - 2), Z0 - 3, ir, 'mulde') });
+  const wr = r.fork('arbeiter');
+  for (let i = 0; i < 4; i++) { const Z = Z0 - wr.range(1, 5), Xw = X + wr.range(-bw * 0.45, bw * 0.45); items.push({ z: Z, f: () => worker(c, Xw, Z, wr.fork(`w${i}`), i === 1 ? { hands: [[-14, 70], [12, 50]] } : {}) }); }
+  // Arbeiter oben auf der Decke (stehen auf der obersten Decke: eigener Boden im Grundriss)
+  const yt = (fl - 1) * 3.1 + 0.3;
+  if (stage !== 'bagger') for (let i = 0; i < 3; i++) { const Zt = Z0 + 1 + wr.range(0, 3), Xt = x0 + bw * (0.2 + i * 0.3) + wr.range(-1, 1); items.push({ z: Zt, f: () => worker(c, Xt, Zt, wr.fork(`o${i}`), { Y: yt }) }); }
+  // Gehweg vor dem Zaun: parkende Autos am Rand, Laternen, Passanten, Merkpunkt für Vorbeigehende
+  const Zw = Zf - 2.5, pr = r.fork('parken');
+  for (let i = 0; i < 3; i++) {
+    const Zp = Zf - 1.3, Xp = (i % 2 ? 1 : -1) * (bw * 0.55 + 3 + Math.floor(i / 2) * 5.2) + pr.range(-0.5, 0.5);
+    if (Math.abs(Xp - gx) < 6) continue;
+    items.push({ z: Zp, f: () => car(c, Xp, Zp, pr.sign(), pr.pick(['#2f5d8a', '#e2e0d8', '#8c2f2f', '#3a3a40', '#9aa2ac']), pr) });
+  }
+  for (const sd of [-1, 1]) { const Zl = Zw, Xl = sd * bw * 0.75; items.push({ z: Zl, f: () => lamp(c, Xl, Zl, -sd) }); }
+  passers(c, items, zNear(c, 0, 4) * 1.1, Zw, r.fork('passanten'), 5);
+  return { items, people: 3, keep: (Xp, Zp) => Zp < Zf - 1 };
+}
+
+// ================================================================================================ Verzeichnis
+/** Baustelle: kein Platzschmuck; die oberste Decke des Rohbaus ist im Grundriss begehbarer Boden */
+function siteGround(c, p, pl) {
+  pl.noPlaza = true; pl.noFlags = true;
+  const g0 = c.ground, bw = pl.dims.w * 0.6, x0 = pl.X - bw / 2, x1 = pl.X + bw / 2;
+  const fl = p.motif === 'bagger' ? 2 : p.motif === 'geruest' ? 7 : 6, yt = (fl - 1) * 3.1 + 0.3;
+  c.ground = (X, Z) => (X > x0 + 0.3 && X < x1 - 0.3 && Z > pl.Z + 0.5 && Z < pl.Z + pl.d - 0.5 ? yt : g0(X, Z));
+}
+const LOWF = { wide: 0.3, close: 0.34, low: 0.2, high: 0.45 };
+export const SZENEN_M = {
+  'agrar:weizen': { own: true, fam: 'land', dims: { w: 12, h: 5, d: 30 }, frac: 0.9, fit: false, tf: { wide: 0.5, close: 0.55, low: 0.38, high: 0.6 }, eye: { wide: 4.5, close: 4, low: 2.4, high: 9 }, pre: (c, p, pl) => { pl.noPath = true; pl.band = [0, 400]; }, build: harvestItems },
+  'agrar:maehdrescher': { fam: 'land', dims: { w: 12, h: 5, d: 30 }, frac: 0.9, fit: false, tf: { wide: 0.5, close: 0.55, low: 0.38, high: 0.6 }, eye: { wide: 4.5, close: 4, low: 2.4, high: 9 }, pre: (c, p, pl) => { pl.noPath = true; pl.band = [0, 400]; }, build: harvestItems },
+  'bau:rohbau': { fam: 'stadt', dims: { w: 46, h: 40, d: 16 }, frac: 1.3, fit: false, center: true, tf: { wide: 0.42, close: 0.46, low: 0.3, high: 0.55 }, eye: { high: 14 }, pre: siteGround, build: (c, p, pl, r, sc) => siteItems(c, p, pl, r, sc, 'rohbau') },
+  'bau:geruest': { fam: 'stadt', dims: { w: 46, h: 42, d: 16 }, frac: 1.3, fit: false, center: true, tf: { wide: 0.42, close: 0.46, low: 0.3, high: 0.55 }, eye: { high: 14 }, pre: siteGround, build: (c, p, pl, r, sc) => siteItems(c, p, pl, r, sc, 'geruest') },
+  'bau:bagger': { fam: 'stadt', dims: { w: 46, h: 30, d: 16 }, frac: 1.3, fit: false, center: true, tf: { wide: 0.42, close: 0.46, low: 0.3, high: 0.55 }, eye: { high: 14 }, pre: siteGround, build: (c, p, pl, r, sc) => siteItems(c, p, pl, r, sc, 'bagger') },
+  'bau:ziegel': { fam: 'stadt', dims: { w: 46, h: 40, d: 16 }, frac: 1.3, fit: false, center: true, tf: { wide: 0.42, close: 0.46, low: 0.3, high: 0.55 }, eye: { high: 14 }, pre: siteGround, build: (c, p, pl, r, sc) => siteItems(c, p, pl, r, sc, 'rohbau') },
+  'handel:container': { own: true, fam: 'wasser', dims: { w: 60, h: 62, d: 22 }, frac: 0.95, fitK: 0.78, center: true, tf: { wide: 0.3, close: 0.34, low: 0.22, high: 0.42 }, eye: { wide: 9, close: 7, low: 4, high: 18 }, zMax: 160, pre: (c, p, pl) => { pl.basin = 110; pl.work = true; }, build: terminalItems },
+};
+export { LOWF };

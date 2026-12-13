@@ -84,11 +84,11 @@ export function build(c, p, r, pl) {
     // Schiff am Pier: Rumpf auf dem Wasser, Aufbau achtern, Container an Deck
     const sx1 = xs - side * 2, sx0 = sx1 - side * 26, sz0 = zq + 30, sz1 = sz0 + 190;
     const ship = () => freighter(c, Math.min(sx0, sx1), Math.max(sx0, sx1), sz0, sz1, sr.fork('schiff'), side);
-    add(sz0, ship, true);
+    add(sz0, ship, !pl.work);
     const kz = [sz0 + 20, sz0 + 80, sz0 + 140];
-    for (const z of kz) add(z, ((z) => () => crane(c, xs, z, side, sr.fork(`k${n(z)}`)))(z), true);
+    for (const z of kz) add(z, ((z) => () => crane(c, xs, z, side, sr.fork(`k${n(z)}`)))(z), !pl.work);
     // Containerstapel auf dem Pier
-    for (let i = 0; i < 4; i++) { const z = zq + 12 + i * 16, x = xs + side * (14 + (i % 2) * 7); add(z, ((x, z, i) => () => stack(c, x, z, sr.fork(`c${i}`)))(x, z, i), true); }
+    for (let i = 0; i < 4; i++) { const z = zq + 12 + i * 16, x = xs + side * (14 + (i % 2) * 7); add(z, ((x, z, i) => () => stack(c, x, z, sr.fork(`c${i}`)))(x, z, i), !pl.work); }
   } else if (bg === 'kanal') {
     // Speicherhäuser entlang beider Ufer (Kanal 34 m breit)
     for (const sd of [-1, 1]) {
@@ -164,11 +164,12 @@ export function build(c, p, r, pl) {
   }
   for (const sd of [-1, 1]) {
     const Z = or.range(6, Math.max(7, zq - 3)), X = sd * or.range(5, 8);
-    if (or.chance(0.5) && frei(X, Z)) add(Z, () => bench(c, X, Z));
+    // pl.work: Arbeitsfläche (Containerterminal) ohne Bänke, Bäume, Kioske und Brunnen
+    if (or.chance(0.5) && frei(X, Z) && !pl.work) add(Z, () => bench(c, X, Z));
     if ((bg === 'promenade' || bg === 'fluss') && or.chance(0.6)) { const Zt = or.range(7, 12), Xt = sd * or.range(7, 10); if (frei(Xt, Zt)) add(Zt, () => streetTree(c, Xt, Zt, or.fork(`b${sd}`), 7)); }
   }
   // Leben auf dem Kai: Pflanzkübel mit Bäumen am Rand, vorn Litfaßsäule, Räder oder Kiosk, Tauben, Baumschatten
-  {
+  if (!pl.work) {
     const lr = r.fork('leben');
     // Beiwerk vor dem Motiv: erlaubt, wenn es seitlich neben der Bildmitte des Motivs steht oder so niedrig ist, dass
     // es im Bild unter dem Fuß des Motivs bleibt (verdeckt weder Eingang noch Logo)

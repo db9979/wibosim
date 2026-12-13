@@ -11,6 +11,7 @@ import { standing, protest, placard, banner3, figure, outfit } from './figur.js'
 import { ROOM_M } from './moebel.js';
 import { OWN_M } from './anlagen.js';
 import { WX_M } from './wetter.js';
+import { SZENEN_M } from './szenen.js';
 
 const STONE = ['#e6dcc6', '#ddd2bc', '#e8e2d4', '#d8cdb6'];
 const BANNER = ['#c0392b', '#1f6f8b', '#2e7d4f', '#3a4f8f', '#7b3f8c', '#b5651d'];
@@ -819,4 +820,5 @@ export const V3M = {
   ...ROOM_M,
   ...OWN_M,
   ...WX_M,
+  ...SZENEN_M,
 };

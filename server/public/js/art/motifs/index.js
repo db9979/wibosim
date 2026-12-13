@@ -23,6 +23,9 @@ export const CAT_LABEL = {
 const CITY = ['skyline', 'altstadt', 'vorstadt', 'bankenviertel', 'kanal', 'promenade', 'fluss'];
 const DOWNTOWN = ['bankenviertel', 'skyline', 'altstadt', 'kanal', 'promenade'];
 const OUTSKIRTS = ['industrie', 'vorstadt', 'fluss', 'felder', 'huegel'];
+const FARM = ['felder', 'huegel', 'moor', 'weinberge', 'seewald', 'berge'];
+const BUILD = ['vorstadt', 'skyline', 'altstadt', 'bankenviertel', 'fluss', 'kanal'];
+const SPORT = ['vorstadt', 'skyline', 'fluss', 'felder', 'huegel', 'promenade', 'altstadt'];
 const ONLY = {
   'boerse:bankfassade': DOWNTOWN, 'boerse:zinsentscheid': DOWNTOWN, 'boerse:glocke': DOWNTOWN, 'boerse:laufschrift': CITY,
   'firmen:glasturm': CITY, 'firmen:bankturm': DOWNTOWN, 'firmen:medienhaus': CITY, 'firmen:handelshaus': CITY, 'firmen:fusion': CITY,
@@ -38,7 +41,30 @@ const ONLY = {
   'energie:dachsolar': ['vorstadt', 'huegel', 'felder', 'fluss', 'altstadt'], 'energie:solar': ['felder', 'huegel', 'moor', 'duenen', 'fluss', 'weinberge', 'steinbruch', 'kueste', 'vorstadt', 'industrie'],
   'energie:umspannwerk': ['felder', 'huegel', 'industrie', 'vorstadt', 'fluss', 'moor'], 'energie:netz': ['felder', 'huegel', 'industrie', 'vorstadt', 'fluss', 'moor', 'berge', 'weinberge', 'seewald', 'steinbruch'],
   'energie:oelpumpe': ['felder', 'duenen', 'moor', 'steinbruch', 'kueste', 'huegel'],
+  // Realistische Umgebung je Motiv: Ernte und Vieh auf dem Land, Baustellen und Kliniken in der Stadt, Windräder
+  // draußen, Lager und Zoll an Hafen und Gewerbegebiet (vorher konnte etwa eine Rekordernte in der Altstadt landen)
+  ...Object.fromEntries(['agrar:silos', 'agrar:hof', 'agrar:maehdrescher', 'agrar:weide', 'agrar:gewaechshaus'].map((k) => [k, FARM])),
+  'agrar:weizen': ['felder', 'huegel', 'moor'], 'agrar:weinlese': ['weinberge', 'huegel'], 'agrar:bewaesserung': ['felder', 'duenen', 'huegel'],
+  ...Object.fromEntries(['bau:rohbau', 'bau:geruest', 'bau:neubau', 'bau:bagger', 'bau:ziegel', 'bau:wohnblock', 'bau:makler'].map((k) => [k, BUILD])),
+  'bau:brueckenbau': ['fluss', 'kanal', 'bucht'],
+  ...Object.fromEntries(['gesundheit:klinik', 'gesundheit:apotheke', 'gesundheit:pflegeheim', 'gesundheit:rettungswagen'].map((k) => [k, CITY])),
+  'gesundheit:dna': [...CITY, 'industrie'],
+  'technik:rechenzentrum': ['industrie', 'vorstadt', 'felder', 'huegel'], 'technik:roboter': ['industrie', 'vorstadt'], 'technik:drohne': ['felder', 'vorstadt', 'industrie', 'huegel'],
+  'technik:antennen': ['felder', 'huegel', 'berge', 'moor', 'seewald', 'duenen'], 'technik:funkmast': ['felder', 'huegel', 'berge', 'moor', 'seewald', 'vorstadt'], 'technik:kryptomuenze': DOWNTOWN,
+  'politik:wahlurne': CITY, 'politik:fahnen': [...DOWNTOWN, 'fluss'], 'politik:gericht': DOWNTOWN,
+  'handel:lager': ['industrie', 'felder', 'vorstadt'], 'handel:zoll': ['hafen', 'industrie', 'werft', 'kanal'],
+  'konsum:markt': CITY, 'konsum:tueten': CITY, 'konsum:pakete': CITY, 'konsum:einkaufswagen': ['vorstadt', 'industrie', 'fluss', 'skyline', 'felder'],
+  ...Object.fromEntries(['sport:arena', 'sport:anzeigetafel', 'sport:ziel', 'sport:wimpel', 'sport:podest', 'sport:pokal'].map((k) => [k, SPORT])),
+  'generic:brunnen': [...DOWNTOWN, 'vorstadt'], 'generic:uhrturm': DOWNTOWN, 'generic:park': [...CITY, 'seewald'], 'generic:globus': CITY, 'generic:zeitungsstapel': CITY, 'generic:funkturm': CITY,
+  'verkehr:ladesaeule': ['vorstadt', 'skyline', 'altstadt', 'industrie', 'fluss'], 'verkehr:bushaltestelle': CITY,
+  'boerse:stier': DOWNTOWN, 'boerse:baer': DOWNTOWN, 'boerse:muenzen': DOWNTOWN,
+  'energie:windpark': ['felder', 'huegel', 'moor', 'duenen', 'kueste', 'berge'], 'energie:kraftwerk': ['industrie', 'felder', 'fluss', 'huegel'],
+  'energie:pipeline': ['felder', 'moor', 'duenen', 'steinbruch', 'huegel'], 'energie:gastanks': ['industrie', 'hafen', 'felder'],
+  'wetter:windhose': ['felder', 'huegel', 'moor', 'berge', 'duenen'], 'wetter:regenbogen': ['felder', 'huegel', 'berge', 'seewald', 'moor', 'kueste', 'fluss'], 'wetter:hitze': [...CITY, 'felder', 'duenen'],
 };
 const NO_GROUND = ['handel:kran', 'handel:hafen', 'handel:lkw', 'handel:gueterzug', 'handel:frachtflug', 'generic:leuchtturm', 'generic:stadtbruecke', 'energie:staudamm', 'energie:solar', 'energie:umspannwerk', 'krise:reede', 'krise:leerhafen', 'wetter:hochwasser', 'wetter:schneesturm', 'verkehr:autobahn', 'verkehr:viadukt', 'verkehr:bruecke', 'verkehr:flughafen', 'verkehr:tram', 'verkehr:bahnhof', 'agrar:weizen', 'agrar:weinlese', 'agrar:bewaesserung'];
 for (const [ref, bgs] of Object.entries(ONLY)) { const [c, k] = ref.split(':'), m = MOTIFS[c]?.find((x) => x.k === k); if (m) m.only = bgs; }
+// Tageszeiten, die zum Motiv passen: geerntet wird bei trockenem Wetter, nicht im Schnee oder Gewitter
+const TODS_OK = { 'agrar:weizen': ['dawn', 'day', 'dusk', 'overcast', 'day'], 'agrar:maehdrescher': ['dawn', 'day', 'dusk', 'overcast', 'day'] };
+for (const [ref, tods] of Object.entries(TODS_OK)) { const [c, k] = ref.split(':'), m = MOTIFS[c]?.find((x) => x.k === k); if (m && !m.tods) m.tods = tods; }
 for (const ref of NO_GROUND) { const [c, k] = ref.split(':'), m = MOTIFS[c]?.find((x) => x.k === k); if (m) m.ground = false; }

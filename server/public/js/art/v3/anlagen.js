@@ -782,3 +782,6 @@ export const OWN_M = {
     pre(c, p, pl) { pl.noPath = true; }, build: damItems },
   'wetter:hochwasser': { own: true, fam: 'stadt', dims: { w: 5, h: 2, d: 3 }, frac: 0.75, fit: false, tf: { wide: 0.45, close: 0.5, low: 0.35, high: 0.55 }, build: floodItems },
 };
+
+// Bausteine für die Außenszenen (szenen.js)
+export { quayCrane, freighter, boxStack, endStack, yard, BOX };
