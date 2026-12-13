@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.164.0', date: '2026-12-13', title: 'Infomonitor aufgeräumt', items: [
+    { type: 'besser', text: 'Infomonitor aufgeräumt: Jeder Wert steht nur noch einmal auf einer Seite (Großanzeige, Aufgaben, Zeitung, Steckbrief, Konjunktur, Karte, Saisonkurve, Rangliste, Chefbüro).' },
+    { type: 'besser', text: 'Die Seite „Heute: Termine & Watchlist“ ist in „Termine“ aufgegangen. Dort stehen jetzt auch Produkttermine, Investorentage und „Neu bei deinen Werten“. Wer „Heute“ eingeschaltet hatte, sieht automatisch die Termine.' },
+    { type: 'besser', text: 'Neue Standardreihenfolge: Markt & Depot, Merkliste, Meldungen & Termine, Aufgaben & Ligen, Meine Firma & Clan. In den Einstellungen sind die zuschaltbaren Seiten nach Themen geordnet.' },
+    { type: 'fix', text: 'Abgeschnittene Texte (Chefbüro, Firma, Depot im Detail, Rangliste, Wochenrückblick, Konjunktur) und Überlappungen bei sehr großer Schrift (Benachrichtigungen, Kurse, Chefbüro) behoben.' },
+  ] },
   { version: '0.163.1', date: '2026-12-13', title: 'Wahltermin und Markterwartung', items: [
     { type: 'fix', text: 'Die Parlamentswahl findet um 18:00 Uhr statt statt zu krummen Uhrzeiten wie 04:40; ein schon angesetzter Termin der laufenden Saison wird auf 18:00 Uhr desselben Tages gelegt.' },
     { type: 'fix', text: 'Termine und Briefing zeigen bei Gesetzen mit sehr geringer Chance „unter 1 %“ statt „0 %“ für das Inkrafttreten (entsprechend „über 99 %“ statt „100 %“).' },
