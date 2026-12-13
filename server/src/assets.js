@@ -4,7 +4,7 @@
 // Erdgas der Heizsaison und dem Füllstand der Gasspeicher, Gold Realzins und Angst, der Dollar der Zinsdifferenz.
 // Umgekehrt wirken Öl, Gas und Dollar auf Inflation, Wachstum und Unternehmensgewinne; der Risikoaufschlag aus dem
 // Staatshaushalt verteuert Kredite.
-import { INFL_TARGET, TREND_GDP } from './world.js';
+import { TREND_GDP, yieldAt, longNeutralOf } from './world.js';
 import { CORP_BONDS } from './credit.js';
 import { Wheat, WHEAT_BASE } from './wheat.js';
 import { gauss, clamp, rnd, fmt } from './util.js';
@@ -111,13 +111,8 @@ export function initAsset(s, day) {
   return { drift: 0, supply: 0 };
 }
 
-/** Rendite (in %) für eine Laufzeit T in Jahren – Nelson-Siegel-artig zwischen Leitzins und langfristigem Niveau */
-export function yieldAt(T, ctx) {
-  const k = 1.5;
-  const f = (1 - Math.exp(-T / k)) / (T / k);
-  const long = ctx.longNeutral;
-  return long + (ctx.rateEff - long) * f + 0.15 * Math.sqrt(T) + ctx.risk * Math.min(1, T / 5) + 0.12 * ctx.sentiment;
-}
+// Rendite je Laufzeit (Zinskurve): world.js yieldAt (dort auch die Laufzeit-Konstante CURVE_K und der Diskontsatz der Aktien)
+export { yieldAt };
 
 /** Sauberer Anleihekurs je 100 Nennwert bei vierteljährlichem Kupon */
 export function bondPrice(coupon, T, y) {
@@ -137,10 +132,9 @@ export class Assets {
   curveCtx(base) {
     const m = this.g.macro;
     const pub = m.published ?? m;
-    const infExp = 0.6 * pub.inflation + 0.4 * INFL_TARGET;
     return {
       rateEff: base.rateEff, risk: base.risk ?? 0, sentiment: m.sentiment,
-      longNeutral: 0.6 + infExp, inflation: pub.inflation,
+      longNeutral: longNeutralOf(pub.inflation), inflation: pub.inflation,
     };
   }
 

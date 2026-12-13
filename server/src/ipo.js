@@ -9,7 +9,7 @@
 //  – Erstnotiz in der Eröffnungsauktion des Listing-Tags. Der „faire“ Wert des Unternehmens ist nicht bekannt –
 //    erste Kurse können deutlich über oder unter dem Ausgabepreis liegen.
 import { SECTORS, SECTOR_OF } from './world.js';
-import { updateAnalysts } from './fundamentals.js';
+import { updateAnalysts, VAL_VERSION } from './fundamentals.js';
 import { analyze } from './newsanalysis.js';
 import { rnd, clamp, uid, gauss, fmt, cleanText } from './util.js';
 import { deNum, deInt } from './inboxtext.js';
@@ -396,6 +396,7 @@ export class Ipo {
     const s = g.makeStock({ kind: 'stock', ...def });
     g.marks?.assign(def.symbol, def.sector);   // Logo-Pool: Marke der Branche (meist schon bei der Ankündigung reserviert)
     s.fund = fund ?? g.econ.init(s, g.stocks.size);
+    s.fund.valV ??= VAL_VERSION;   // ab jetzt nach der aktuellen Bewertung (keine Umstellung beim nächsten Laden)
     Object.assign(s, { last: price, prevClose: price, close: price, open: price, high: price, low: price, refAuction: price, seeded: true });
     g.stocks.set(s.symbol, s);
     SECTOR_OF[s.symbol] = s.sector;

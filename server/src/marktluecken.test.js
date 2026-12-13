@@ -112,6 +112,8 @@ test('Meldungen von außerhalb des Takts wirken erst am Taktanfang – Market Ma
   step(ctx, 3);
   const s = g.stocks.get('NVLT');
   const fair0 = s.fair;
+  // Meldung sicher über der Schwelle, ab der der Market Maker seine Quotes löscht (0,5 %); die Stärke streut sonst je Zufallsfolge
+  g.cfg.newsImpact = Math.max(2, g.cfg.newsImpact ?? 1);
   g.queueNews({ id: 'test-meldung', title: 'Halbleiter-Boom: Auftragseingang verdoppelt', source: 'Testredaktion', real: false, sentiment: 0.9, sectors: [s.sector], ts: g.clock.now() });
   assert.equal(s.fair, fair0, 'zwischen den Takten: noch keine Kurswirkung');
   assert.ok(!g.news.some((n) => n.id === 'test-meldung'), 'noch nicht veröffentlicht');
@@ -122,7 +124,9 @@ test('Meldungen von außerhalb des Takts wirken erst am Taktanfang – Market Ma
   // die Quote des Market Makers steht nach dem Takt schon um den neuen fairen Kurs (kein veralteter Briefkurs)
   const mid = mmMid(s);
   const ask = s.book.asks.find((o) => String(o.ownerId).startsWith('bot:mm'))?.price;
-  assert.ok(ask > mid, `bester Briefkurs des Market Makers über der neuen Mitte (${ask} > ${mid})`);
+  // (gegen den alten fairen Kurs geprüft: das Kursrauschen im selben Takt nach dem Neuquotieren beträgt im Turbo-Takt bis zu
+  // einem halben Spread und läge sonst je nach Zufallsfolge zwischen Briefkurs und neuer Mitte)
+  assert.ok(ask > fair0 * 1.005 && ask > s.mmState.mid, `bester Briefkurs des Market Makers über dem alten fairen Kurs (${ask} > ${fair0})`);
   assert.ok(Math.abs(s.mmState.mid / mid - 1) < 0.003, 'Market Maker hat im selben Takt neu quotiert');
 });
 
@@ -267,8 +271,12 @@ test('Optionsscheine: Barausgleich zum Durchschnittskurs der letzten Minuten, gr
   const fp = sent.find((m) => m.type === 'derivExpiry' && m.id === call.id && m.pid === pusher.id);
   assert.ok(Math.abs(fh.price - pay(call.settleSpot)) < 1e-9, 'Halter: Auszahlung zum Referenzkurs');
   assert.ok(fp.price <= pay(ref0) + 1e-9 && fp.price <= fh.price, `Schieber: höchstens zum Kurs vor seinem Handel (${fp.price} ≤ ${pay(ref0)})`);
-  assert.ok(sent.some((m) => m.type === 'derivExpiry' && m.pid === pusher.id && m.guarded), 'Meldung nennt den Schutz');
-  assert.ok(pusher.inbox.some((i) => /Durchschnittskurs/.test(i.text) && /selbst gehandelt/.test(i.text)), 'Benachrichtigung erklärt die Abrechnung');
+  // Der Schutz greift nur, wenn der Referenzkurs über dem Kurs vor dem eigenen Handel liegt (je nach Zufallsfolge kann der
+  // Durchschnitt der letzten Minuten trotz der hochgeschobenen Schlussauktion darunter liegen – dann gilt er für alle gleich)
+  if (call.settleSpot > ref0 + 1e-9) {
+    assert.ok(sent.some((m) => m.type === 'derivExpiry' && m.pid === pusher.id && m.guarded), 'Meldung nennt den Schutz');
+    assert.ok(pusher.inbox.some((i) => /Durchschnittskurs/.test(i.text) && /selbst gehandelt/.test(i.text)), 'Benachrichtigung erklärt die Abrechnung');
+  } else assert.equal(fp.price, fh.price, 'Referenzkurs unter dem Kurs vor dem Handel: gleiche Abrechnung');
 });
 
 test('Umsatzband: öffentlich ohne Spielerkennzeichen, auch aus alten Spielständen', async () => {

@@ -4328,3 +4328,130 @@ Ziel aus der Code-Prüfung „1 Mio. € in einer Blue Chip ≈ 0,3–0,5 % daue
 sich absprechen (einer drückt, der andere verkauft), gewinnen höchstens den dauerhaften Teil auf ihren Bestand; dafür
 gelten Mehrfachkonten-Erkennung und Aufsicht wie bisher. Der Merkzettel der Aufträge liegt nur im Speicher (Neustart
 setzt ihn zurück).
+
+## 58. Bewertung und Konjunktur: Wachstums-KGV, Rezession, Diskontsatz, Zinspfad, dauerhafte Ereignisse (2026-12-13)
+
+Anlass: Wirtschafts- und Mathematikprüfung. Wachstumswerte stiegen planbar um bis zu 19 % im Jahr, eine Rezession traf
+Versorger härter als Autobauer, der Zinsschritt bewegte Aktien sechsmal so stark wie die zehnjährige Anleihe, jede sechste
+Zinsentscheidung überraschte um mehr als 10 Bp., der Start lief in einen planbaren Anhebungszyklus, und Ereignisse liefen
+vollständig zum inneren Wert zurück. Rauschen, Faktormodell, Makro-Tempo, Wahlrhythmus, Haushalt und Guthabenzins bleiben
+unverändert (eigene Pakete), Rohstoffpreise und -volatilität ebenso.
+
+Messung: `mess.mjs` (analytisch, Spiel in Echtzeit-Einstellung, ohne Nachrichten), Monte-Carlo der Zentralbank
+(2000 Fälle), Zeitraffer über 140–250 Handelstage mit den Seeds 3, 11, 5, 7 (Rezession erzwungen: 10 Quartalsstichtage).
+
+### 58.1 Wachstums-KGV ohne planbare Überrendite (`fundamentals.js growthPrem`)
+
+- Vorher: Wachstumsprämie linear im Wachstum, der Gewinn wuchs aber mit g und klang zum Trend ab. Das KGV schrumpfte
+  langsamer als der Gewinn wuchs – die Kursdrift war im Wachstum angelegt.
+- Neu: log. Prämie `premLog(d) = 2,48125·d − 0,16447·d²` (d = g − G*), normiert auf g = 5 %, Grenzen 0,5–2,6. Die
+  Koeffizienten gleichen den Barwert der abklingenden Wachstumsphase aus: Kursdrift ohne Überraschung bei jedem g gleich.
+
+| Kursdrift ohne Überraschung (p. a.) | vorher | nachher |
+| --- | --- | --- |
+| g = 40 % | 18,7 % | 3,1 % |
+| g = 25 % | 10,4 % | 3,0 % |
+| g = 3 % | 3,0 % | 3,0 % |
+| Spanne über alle g | 16 Pp. | 0,1 Pp. |
+| erwartete Drift WIBO-10 / alle Aktien | 6,08 % / 4,94 % | 3,05 % / 3,04 % |
+
+### 58.2 Rezession mit Branchenbeta (`fundamentals.js recessionHit`)
+
+- Vorher: Abschlag aus der Verschuldung, fast gleich für alle Branchen (Versorger −8,8 %, Technologie −4,1 % je Quartal).
+- Neu: −0,045 · gdpSens · (0,85 + 0,15 · Verschuldungsfaktor) je Rezessionsquartal (`s.sens.gdp` vor Branchenwert,
+  `s.sens.rec` als Firmenfaktor).
+
+| Abschlag je Rezessionsquartal | vorher | nachher |
+| --- | --- | --- |
+| Automobil / Industrie / Rohstoffe & Chemie | −7,2 / −5,9 / −6,0 % | −7,0 / −5,8 / −6,3 % |
+| Technologie / Logistik | −4,1 / −6,1 % | −6,0 / −5,9 % |
+| Versorger / Pharma / Gesundheit | −8,8 / −4,8 / −6,0 % | −1,4 / −1,3 / −1,35 % |
+| Verteidigung / Telekom / Immobilien | −5,9 / −7,6 / −9,6 % | −0,9 / −1,9 / −2,9 % |
+| Mittel aller Branchen / WIBO-10 | −6,37 / −6,07 % | −4,11 / −4,35 % |
+
+Zeitraffer mit erzwungener Rezession (Konjunkturanteil der Gewinne, Mittel über vier Seeds): Zykliker (Auto, Industrie,
+Rohstoffe, Technologie, Logistik) vorher −16,8 %, nachher −17,6 %; Defensive (Versorger, Pharma, Gesundheit, Verteidigung,
+Telekom) vorher −14,2 %, nachher −4,1 %. Die Kurse der einzelnen Branchen sind in diesen Läufen zu verrauscht für eine
+Aussage (Index −4,3 % gegen −3,3 %).
+
+### 58.3 Diskontsatz aus kurzem und langem Zins, Zinskurve (`world.js equityDiscount`, `yieldAt`)
+
+- Aktien zinsen mit `0,3 · kurzer Zins + 0,7 · 10-J.-Rendite` ab (vorher nur kurzer Zins); dazu 0,5 · Risikoaufschlag
+  wie bisher. Die 10-J.-Rendite kommt aus derselben Kurve wie die Anleihen (`yieldAt` liegt jetzt in world.js), ohne
+  Risiko und Stimmung; das lange Gleichgewicht folgt der veröffentlichten Inflation (`longNeutralOf`).
+- Kurve: Rückkehr des kurzen Endes mit k = 4 (CURVE_K), Duration im KGV mit Exponent 0,6 (DURATION_EXP, vorher stärker).
+
+| dauerhafter Zinsschritt +25 Bp. | vorher | nachher |
+| --- | --- | --- |
+| WIBO-10 | −2,12 % | −1,84 % |
+| WIB10 / WIB2 | −0,32 / −0,27 % | −0,79 / −0,38 % |
+| 10-J.- / 2-J.-Rendite | +3,7 / +13,8 Bp. | +9,2 / +19,7 Bp. |
+| Verhältnis Aktie / 10-J.-Anleihe | 6,6 | 2,3 |
+
+### 58.4 Zinspfad über vier Sitzungen, treffsicherere Forward Guidance (`world.js cbPath`, `economy.js #setExpect`)
+
+- Die Markterwartung der nächsten Sitzung rechnet exakt (Verteilung des Medians der sieben Stimmen statt Monte-Carlo).
+- Bewertet wird der Pfad über vier Sitzungen: `baseRate = Leitzins + Σ w_i · Pfad_i`, w = 0,1/0,2/0,3/0,4. Spätere
+  Sitzungen schreiten die Taylor-Regel mit dem erwarteten Zins fort, je Sitzung um CB_PATH_DECAY 0,5 gedämpft (eine
+  einzelne Inflationszahl verschob ungedämpft den ganzen Pfad, im Zeitraffer bis 4 % Index an einem Morgen).
+- Signal am Vortag: Der Markt glaubt ihm zu 90 % (vorher 50 %), der Rat folgt ihm zu 90 %. Ein Hinweis bleibt bis zur
+  Sitzung erhalten, auch wenn am selben Morgen neue Daten kommen.
+- Anleihen bewerten mit dem Pfad, Gold, Dollar und Rohstoffe wie bisher mit der nächsten Sitzung (`nextRate`).
+
+| Zinsentscheide | vorher | nachher |
+| --- | --- | --- |
+| Überraschung > 10 Bp. (Monte-Carlo) | 16,9 % | 1,6 % |
+| Signal falsch | 12,9 % | 1,6 % |
+| mittlere Überraschung | 4,6 Bp. | 0,9 Bp. |
+| im Spiel (Zeitraffer, 32 Entscheide) | 15 | 6 |
+| Sprünge der eingepreisten Zinsen an Sitzungstagen im Zyklus | 59,6 Bp. | 41 Bp. |
+| überraschende Anhebung +25 Bp.: WIBO-10 / WIB10 / WIB2 | – | −1,65 / −0,71 / −0,34 % |
+
+### 58.5 Neutralzins und Startzins (`world.js NEUTRAL_RATE`, `createMacro`)
+
+- Neutralzins 2,5 → 2,9 %, Start bei 2,9 % mit Inflation 2,2 %, Wachstum 1,2 %, Arbeitslosigkeit 5,7 %
+  (Gleichgewicht der Taylor-Regel). Vorher begann jede Welt mit einem Anhebungszyklus.
+
+| Start-Zinszyklus (600 Läufe, Makro ohne Politik) | alte Startwerte | neue Startwerte |
+| --- | --- | --- |
+| mittlere Zinsänderung nach 30 / 60 / 120 / 240 Tagen | +25 / +38 / +46 / +41 Bp. | +2 / +1 / +5 / +4 Bp. |
+| Anhebung in der ersten Sitzung | 78 % | 21,5 % |
+
+### 58.6 Ereignisse teilweise dauerhaft (`economy.js eventShift`, `addPermanent`)
+
+- Der dauerhafte Teil geht in `fund.evLog` (log., ±0,5) und klingt mit 252 Handelstagen Halbwertszeit ab; der Rest läuft
+  wie bisher mit `pullHalfLifeDays` zurück.
+- Firmen- und Branchenmeldungen: Der marktweite Teil bleibt vorübergehend, der spezifische zu 60 % (betroffene Firma) bzw.
+  50 % dauerhaft.
+- Konjunkturdaten: z = Wachstumsüberraschung / 0,2 − 0,5 · Arbeitsmarktüberraschung / 0,1, Wirkung 0,5 % je Einheit ×
+  Konjunkturbeta (höchstens ±2,5 %), Frühindikatoren 0,3 %, je zur Hälfte dauerhaft. Ursache „Konjunkturdaten: Wachstum
+  besser/schlechter als erwartet“ bzw. „Frühindikatoren: …“.
+- Wahlen: 4 % je Einheit Überraschung × (0,7 + 0,3 · gdpSens), höchstens ±5 %, zur Hälfte dauerhaft. Ursache
+  „Wahlergebnis: Regierung (weniger) wirtschaftsfreundlich als erwartet“.
+- Konsumklima: wie bisher, zur Hälfte dauerhaft.
+- Der Nachrichtendeckel der Eröffnungslücke gilt weiter nur für „Nachricht: …“; Konjunkturdaten und Wahlen laufen wie jede
+  andere Neubewertung ungedeckelt.
+
+### 58.7 Kreditaufschläge konjunkturabhängig, Put-Skew der Optionsscheine (`credit.js spreadCycle`, `derivatives.js skewFactor`)
+
+- Spread-Faktor = 1 − 0,35 · Stimmung + (Hochzins 1,2 / sonst 0,6) · Rezessionssignal, Signal = (0,5 − BIP) / 1,5 auf
+  0–1,5, Faktor 0,7–3. Bei BIP −1 % weiten sich Hochzinsaufschläge auf das 2,2-Fache.
+- Optionsscheine: implizite Vola × (1 − 0,15 · ln(K/S) / (σ√T)) auf 0,85–1,35. Tiefe Basispreise (Puts aus dem Geld) sind
+  teurer, hohe billiger; Gold und Öl ohne Skew.
+
+### 58.8 Umstellung alter Spielstände, Testdaten
+
+- Beim Laden rechnet `econ.migrateValuation()` (persist.js, nach dem Ausblick) den inneren Wert jeder Aktie mit alter und
+  neuer Formel und legt die Differenz in `fund.valLog` ab (`fund.valV` = 2): kein Kurssprung beim Update, die neue
+  Bewertung wirkt ab dann über Gewinne und Zinsen. Neue Firmen (Börsengang) starten direkt mit Version 2.
+- `test/fixtures/prt2-before.json`: Spielteil neu erzeugt, Unternehmenszahlen als `fundNow` ergänzt (Wachstumsprämie und
+  Rezessionsabschlag ändern Gewinne); `fund` bleibt der Stand 0.63.0 für die Margenprüfung (die prüft Margen gegen die
+  Ableitung, nicht gegen diese Änderung).
+
+Risiken und Rest:
+- Startzins 2,9 statt 2,5 %: Gold, Dollar und WIBC starten ≈ 1,6–2,4 % tiefer; die erwartete Indexrendite sinkt um rund
+  3 Pp. im Jahr (keine Wachstumsdrift mehr). Zeitraffer über 250 Tage: s3 +10,6 → +4,1 %, s11 +0,3 → −0,9 %,
+  s5 +31,8 → +14,3 % (stark verrauscht).
+- Im Zeitraffer (Konjunkturdaten alle 2 Tage) bewegen Daten und Zinserwartung den Index an einem Morgen bis ≈ 3 %
+  (vorher ≈ 1,8 %): 10-J.-Rendite im Diskontsatz und Pfad. In Echtzeit kommen Daten alle 21 Handelstage.
+- Die Zentralbank entscheidet weiter mit den wahren Daten; die Koalitionsagenda ist nicht eingepreist.

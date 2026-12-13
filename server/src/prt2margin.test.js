@@ -5,7 +5,9 @@
 // der Marktstimmung und der Zinsregel ohne Mini-Anhebung in der Rezession, weil sich damit die Konjunktur ändert, und mit
 // dem Parlamentstakt von etwa einer Vorlage je zwei Tage, weil Gesetze die Kurse bewegen, und mit den Stimmen der
 // Aktionärsvereinigung Wiborien, weil sie Beschlüsse der Hauptversammlungen kippen kann, und mit der Wahl von Ziel und Bieter
-// bei Übernahmen aus der Lage, npchooks.js, weil ein anderes Ziel einen anderen Kursverlauf ergibt).
+// bei Übernahmen aus der Lage, npchooks.js, weil ein anderes Ziel einen anderen Kursverlauf ergibt, und mit Paket 3
+// „Bewertung und Konjunktur“, weil Startzins, Bewertung und Rezessionsabschlag Gewinne und Kurse ändern – die
+// Unternehmenszahlen dazu unter fundNow, die Margenprüfung vergleicht weiter mit dem Stand 0.63.0 unter fund).
 // Nur der Umsatz ändert sich.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -30,11 +32,14 @@ const marginsBy = (res) => {
 
 test('Vorher-Nachher (Unternehmenszahlen, 4 Spieljahre): Gewinne, Erwartungen, Dividenden, Werte unverändert', async () => {
   const now = await fundSim(ROOT);
-  const syms = Object.keys(BEFORE.fund);
+  // fundNow: Unternehmenszahlen nach Paket 3 (Wachstumsprämie und Rezessionsabschlag ändern Gewinne und Werte, BALANCING.md 58);
+  // fund: Stand 0.63.0 vor der Margenableitung (nur noch für den Vergleich der Margen unten)
+  const REF = BEFORE.fundNow ?? BEFORE.fund;
+  const syms = Object.keys(REF);
   assert.deepEqual(Object.keys(now), syms, 'dieselben Firmen');
   let quarters = 0;
   for (const sym of syms) {
-    const a = BEFORE.fund[sym], b = now[sym];
+    const a = REF[sym], b = now[sym];
     assert.deepEqual(b.init, a.init, `${sym}: Startquartale`);
     assert.deepEqual(b.eps, a.eps, `${sym}: Gewinn je Aktie`);
     assert.deepEqual(b.est, a.est, `${sym}: Erwartung`);

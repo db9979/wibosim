@@ -1,7 +1,7 @@
 // Unternehmenszahlen & Bewertung: Quartalsberichte, Konsens, Dividenden, Analysten, Politikeffekte.
 // Bewertung: Fundamentalwert = erwarteter Jahresgewinn × KGV (Wachstum, Zinsniveau über „Duration“)
 //            × dauerhafte Politikeffekte × eingepreiste Erwartungen + aufgelaufene Dividende.
-import { SECTORS, NEUTRAL_RATE, TREND_GDP, INFL_TARGET } from './world.js';
+import { SECTORS, NEUTRAL_RATE, NEUTRAL_DISC, TREND_GDP, INFL_TARGET, equityDiscount } from './world.js';
 import { equityPenalty } from './ratings.js';
 import { gauss, clamp, r2, rnd, normCdf } from './util.js';
 import { deriveRevenue, REV_VERSION } from './margins.js';
@@ -45,12 +45,29 @@ export function payoutNow(s) {
   return Number.isFinite(k) && k !== 1 && !s.firm ? Math.min(0.95, p * k) : p;
 }
 
-/** KGV aus Sektor-Basis, Wachstum und Zinsniveau (Wachstumswerte reagieren stärker auf Zinsen) */
-export function valuationPe(s, rateEff) {
+/** Exponent der Zinsempfindlichkeit („Duration“) im KGV: ≈ −11 % je Prozentpunkt Diskontsatz bei mittlerem Wachstum */
+export const DURATION_EXP = 0.6;
+/**
+ * Diskontsatz der Aktien (in %) aus dem Bewertungskontext: economy.ctx liefert discRate (0,3 × kurzer Zins mit eingepreistem
+ * Zinspfad + 0,7 × 10-jährige Rendite + halber Länderrisikoaufschlag). Ohne discRate (Tests, Werkzeuge) gilt rateEff als
+ * kurzer Zins bei neutraler Inflationserwartung.
+ */
+export function discOf(ctx) {
+  if (Number.isFinite(ctx?.discRate)) return ctx.discRate;
+  return equityDiscount(Number.isFinite(ctx?.rateEff) ? ctx.rateEff : NEUTRAL_RATE);
+}
+
+/**
+ * KGV aus Sektor-Basis, Wachstum und Diskontsatz (Wachstumswerte reagieren stärker auf Zinsen). disc: Diskontsatz in %
+ * (discOf); beim neutralen Diskontsatz NEUTRAL_DISC gilt das Sektor-KGV × Wachstumsprämie.
+ * Ein dauerhafter Leitzinsschritt von 25 Bp. verschiebt den Diskontsatz um ≈ 14 Bp. (0,3 + 0,7 × 37 % über die Zinskurve)
+ * → ≈ −1,5 % Wert; die 10-jährige Anleihe verliert dabei ≈ 0,8 % (docs/BALANCING.md, Abschnitt 58).
+ */
+export function valuationPe(s, disc) {
   const g = s.fund?.g ?? s.growth;
   const gl = clamp(0.3 * g + 0.021, 0, 0.045);
-  const r0 = NEUTRAL_RATE / 100, r = Math.max(0, rateEff) / 100;
-  const duration = ((r0 + ERP - gl) / (r + ERP - gl)) ** 0.35;   // ≈ 1,5–2 % Wertänderung je 25 Bp.
+  const r0 = NEUTRAL_DISC / 100, r = Math.max(0, disc) / 100;
+  const duration = ((r0 + ERP - gl) / (r + ERP - gl)) ** DURATION_EXP;
   return SECTORS[s.sector].pe * growthPrem(g) * duration;
 }
 
@@ -74,8 +91,42 @@ export function fundamentalValue(s, ctx) {
   // (f.srLog, npcshort.js: bis zur Auflösung eingepreist); NPC-Firmen kurz vor den Zahlen: ausgebliebene oder erfolgte
   // Gewinnwarnung (f.wLog, preEarningsLog, nur mit growthAccrual)
   // Ausgezahlte Sonderdividenden (f.payLog, agm.js): das Geld hat die Firma verlassen, der Wert sinkt dauerhaft um den Betrag
+  // Dauerhafter Anteil von Ereignissen (f.evLog: Wahl, Konjunkturdaten, Konsumklima, Branchen- und Firmenmeldungen, klingt
+  // über ein Spieljahr ab) und Umstellung der Bewertung älterer Spielstände (f.valLog, migrateValuation)
   return Math.max(0.5, core * bookAnchor(s, core) * Math.exp(streakLog(f) - creditLog(f) - (f.credLog ?? 0) - (f.riskLog ?? 0) + (f.gdLog ?? 0) + (f.srLog ?? 0)
-    + (f.payLog ?? 0) + (ctx.growthAccrual ? f.wLog ?? 0 : 0))) + accruedDividend(s, ctx.day, ctx.quarterDays);
+    + (f.payLog ?? 0) + (f.evLog ?? 0) + (f.valLog ?? 0) + (ctx.growthAccrual ? f.wLog ?? 0 : 0))) + accruedDividend(s, ctx.day, ctx.quarterDays);
+}
+
+/** Halbwertszeit des dauerhaften Ereignisanteils f.evLog (Handelstage): ein Spieljahr – innerhalb einer Saison praktisch fest */
+export const EV_HALF_LIFE_DAYS = 252;
+
+/**
+ * Version der Bewertungsformel in fund.valV. Spielstände mit älterer Formel (Leitzins als Diskontsatz, neutraler Zins 2,5 %,
+ * lineare Wachstumsprämie) bekommen beim Laden einmal f.valLog, sodass der innere Wert im Moment der Umstellung gleich bleibt
+ * (kein Kurssprung, keine planbare Drift zum neuen Wert). Danach gelten Zins- und Wachstumswirkung nach der neuen Formel.
+ */
+export const VAL_VERSION = 2;
+/** KGV nach der Formel vor Version 2 (nur für die Umstellung) */
+export function legacyValuationPe(s, rateEff) {
+  const g = s.fund?.g ?? s.growth;
+  const gl = clamp(0.3 * g + 0.021, 0, 0.045);
+  const r = Math.max(0, rateEff) / 100;
+  return SECTORS[s.sector].pe * clamp(1 + (g - 0.05) * 2, 0.6, 1.8) * ((0.025 + ERP - gl) / (r + ERP - gl)) ** 0.35;
+}
+/**
+ * Bewertung eines Spielstands aus älterer Version umstellen. old: { rateEff (Leitzins + nächste Sitzung + ½ Risiko), baseRate,
+ * outlook (Faktor der Branche nach alter Formel) }, ctx: neuer Bewertungskontext. Liefert true, wenn umgestellt wurde.
+ */
+export function migrateValuation(s, old, ctx) {
+  const f = s.fund;
+  if (!f || f.valV >= VAL_VERSION) return false;
+  const sec = SECTORS[s.sector];
+  const k = (sec?.rateEps ?? 0) + levRateEps(s);
+  const fo = Math.max(0.05, 1 + k * ((old.baseRate ?? old.rateEff) - 2.5)) * legacyValuationPe(s, old.rateEff) * (old.outlook ?? 1);
+  const fn = Math.max(0.05, 1 + k * ((ctx.baseRate ?? ctx.rateEff) - NEUTRAL_RATE)) * valuationPe(s, discOf(ctx)) * (ctx.outlook?.[s.sector] ?? 1);
+  if (fo > 0 && fn > 0) f.valLog = Math.round(((f.valLog ?? 0) + Math.log(fo / fn)) * 1e6) / 1e6;
+  f.valV = VAL_VERSION;
+  return true;
 }
 
 /**
@@ -119,7 +170,17 @@ export function reportStep(g, gT = G_STAR) {
   return clamp(Math.log(1 + g / 4) + Math.log(growthPrem(g1) / growthPrem(g)), -0.05, 0.1);
 }
 
-const growthPrem = (g) => clamp(1 + (g - 0.05) * 2, 0.6, 1.8);
+/**
+ * Wachstumsprämie im KGV, konsistent zum Auslaufen des Wachstums (je Quartal 10 % der Lücke zu G_STAR): ln P(g) ist die
+ * Summe aller künftigen Quartalsschritte ln(1 + g_n/4) − ln(1 + G_STAR/4) bis zum Gleichgewicht, in zweiter Ordnung
+ * ln P = 2,48·d − 0,164·d² mit d = g − G_STAR (normiert auf P(5 %) = 1). Dann rückt der Wert ohne Überraschung bei allen
+ * Wachstumsraten gleich schnell vor (≈ G_STAR je Jahr, reportStep): Das KGV sinkt genau so schnell, wie der Gewinn
+ * schneller wächst. Vorher 1 + 2·(g − 5 %): Wachstumswerte hatten eine planbare Überrendite (40 % Wachstum ≈ +19 % je Jahr
+ * gegenüber +3 % bei 3 % Wachstum; docs/BALANCING.md, Abschnitt 58).
+ */
+const premLog = (g) => { const d = g - G_STAR; return 2.48125 * d - 0.16447 * d * d; };
+const PREM_LOG_REF = premLog(0.05);
+export function growthPrem(g) { return clamp(Math.exp(premLog(Number.isFinite(g) ? g : 0.05) - PREM_LOG_REF), 0.5, 2.6); }
 
 /**
  * Ertragswert ohne Buchwert-Anker, Gewinnserie und Bonitätsabschlag: erwarteter Jahresgewinn × KGV × Politik × Erwartungen ×
@@ -141,7 +202,7 @@ export function coreValue(s, ctx) {
   const outlook = ctx.outlook?.[s.sector] ?? 1;
   // Energielage aus echten Strom- und Gasdaten (energy.js): log. Aufschlag je Wert, begrenzt und langsam eingepreist
   const energy = Math.exp(ctx.energy?.[s.symbol] ?? 0);
-  return Math.max(0.5, fwdEps * valuationPe(s, ctx.rateEff) * policy * expect * ext * outlook * energy);
+  return Math.max(0.5, fwdEps * valuationPe(s, discOf(ctx)) * policy * expect * ext * outlook * energy);
 }
 
 /**
@@ -224,7 +285,7 @@ function updateStreak(f, q) {
 
 /** Startwerte: vier Quartale Historie passend zum Startkurs. */
 export function initFundamentals(s, idx, day) {
-  const annualEps = s.price / (SECTORS[s.sector].pe * clamp(1 + (s.growth - 0.05) * 2, 0.6, 1.8));
+  const annualEps = s.price / (SECTORS[s.sector].pe * growthPrem(s.growth));
   const q = annualEps / 4;
   const quarters = [];
   const lastDividend = r2(q * payoutOf(s));
@@ -237,7 +298,7 @@ export function initFundamentals(s, idx, day) {
     quarters.push({ label, eps: r2(eps), est: r2(est), surprise: eps / est - 1, revenue: deriveRevenue(s, est, eps, label), dps: i === 1 ? lastDividend : r2(Math.max(0, eps) * payoutOf(s)), day: 0 });
   }
   return {
-    quarters, g: s.growth, revV: REV_VERSION,
+    quarters, g: s.growth, revV: REV_VERSION, valV: VAL_VERSION,
     consensus: r2(q * (1 + s.growth / 4)),
     nextEarningsDay: day + 2 + (idx % 5),          // Berichtssaison: Firmen gestaffelt über eine Woche
     exDivDay: null, pendingDividend: 0, lastDividend, divAccStart: day,
@@ -288,7 +349,21 @@ function quarterDrift(s, macro) {
   // s.sens: eigene Empfindlichkeiten einer Spielerfirma (firm.js: Preisstrategie, Nachbarbranche) statt der Branchenwerte
   const sn = s.sens;
   return (sn?.gdp ?? sec.gdpSens) * (macro.gdp - TREND_GDP) * 0.02 + (sn?.pc ?? (sec.pricing - sec.cost)) * infl * 0.01
-    + (macro.sectorMood?.[s.sector] ?? 0) * 0.04 + (macro.regime === 'recession' ? -0.06 * recessionLev(s) * (sn?.rec ?? 1) : 0);
+    + (macro.sectorMood?.[s.sector] ?? 0) * 0.04 + (macro.regime === 'recession' ? recessionHit(s) : 0);
+}
+
+/** Rezessionsabschlag auf das Quartal (log.) je Konjunkturbeta der Branche bzw. der Spielerfirma */
+export const RECESSION_PER_BETA = 0.045;
+/**
+ * Gewinnwirkung einer Rezession je Quartal (log., negativ): Konjunkturbeta × (0,85 + 0,15 × Verschuldungsfaktor). Zykliker
+ * (Auto, Chemie, Industrie, Technik) verlieren ≈ 6–7 % je Quartal, Defensive (Versorger, Pharma, Gesundheit, Verteidigung,
+ * Telekom) ≈ 1–2 %. Vorher −6 % × Verschuldungsfaktor für alle Branchen – hoch verschuldete Versorger und Immobilien traf die
+ * Rezession stärker als Technologie (docs/BALANCING.md, Abschnitt 58). s.sens.rec: Abschwächung einer Spielerfirma (firm.js).
+ */
+export function recessionHit(s) {
+  const sec = SECTORS[s.sector];
+  const beta = s.sens?.gdp ?? sec?.gdpSens ?? 1;
+  return -RECESSION_PER_BETA * Math.max(0, beta) * (0.85 + 0.15 * recessionLev(s)) * (s.sens?.rec ?? 1);
 }
 
 /** Hoch verschuldete Firmen trifft eine Rezession härter (Mittel über alle Firmen ≈ 1) */
@@ -368,6 +443,8 @@ export function dailyFundamentals(s, day, macro, quarterDays, idioSd = IDIO_SD) 
   // Unsicherheitsphase nach einem Vorstandswechsel (npcstrat.js): Schätzungen schwanken stärker
   const sdDay = ((idioSd ?? IDIO_SD) * (s.strat?.uncK ?? 1)) / Math.sqrt(4 * quarterDays);
   if (sdDay > 0) f.consensus = r4(f.consensus * Math.exp(sdDay * gauss() - (sdDay * sdDay) / 2));
+  // dauerhafter Ereignisanteil klingt sehr langsam ab (EV_HALF_LIFE_DAYS)
+  if (f.evLog) { f.evLog *= Math.exp(-Math.LN2 / EV_HALF_LIFE_DAYS); if (Math.abs(f.evLog) < 1e-5) delete f.evLog; }
   // Enttäuschungsabschlag nach einer gerissenen Gewinnserie klingt ab (Halbwertszeit anderthalb Quartale)
   if (f.streak?.hit) {
     f.streak.hit *= Math.exp(-Math.LN2 / (1.5 * quarterDays));

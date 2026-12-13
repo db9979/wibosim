@@ -1,6 +1,6 @@
 // Spielwelt: fiktive Unternehmen, Sektoren, Makroökonomie, Zentralbank, Gesetzesvorlagen.
 // Alle Firmen und Institutionen sind frei erfunden – Kurse entstehen ausschließlich im Orderbuch.
-import { gauss, clamp } from './util.js';
+import { gauss, clamp, normCdf } from './util.js';
 
 export const SECTORS = {
   // rateEps: Gewinnwirkung je Prozentpunkt Zins (Banken verdienen an Zinsmarge) · gdpSens: Konjunkturbeta
@@ -163,9 +163,43 @@ export const INDEX_SYMBOLS = new Set(['NVLT', 'QBIT', 'HLIO', 'VOLT', 'RHBK', 'M
 /** Symbol → Branche (wird bei Börsengängen ergänzt) */
 export const SECTOR_OF = Object.fromEntries(COMPANIES.map((c) => [c.symbol, c.sector]));
 
-export const NEUTRAL_RATE = 2.5;   // Leitzins, bei dem die Sektor-KGVs kalibriert sind
+// Leitzins, bei dem die Sektor-KGVs kalibriert sind. Gleich dem Gleichgewicht des Makromodells im Aufschwung (Taylor-Regel
+// gegen inflEq und gdpEq unten: Inflation ≈ 2,2 %, Wachstum ≈ 1,2 %, Zins ≈ 2,9 %). Vorher 2,5 % bei Startinflation 2,3 %:
+// Jede neue Welt begann mit einem planbaren Anhebungszyklus um 40–50 Bp. (docs/BALANCING.md, Abschnitt 58).
+export const NEUTRAL_RATE = 2.9;
 export const TREND_GDP = 1.0;
 export const INFL_TARGET = 2.0;
+/** Inflation im Gleichgewicht des Makromodells (Startwert, neutrale Inflationserwartung der Zinskurve) */
+export const NEUTRAL_INFL = 2.2;
+
+// ---------------------------------------------------------------- Zinskurve und Diskontsatz der Aktien
+/**
+ * Laufzeit-Konstante der Zinskurve (Jahre): Anteil eines dauerhaften Leitzinsschritts an der Rendite der Laufzeit T ist
+ * (1 − e^(−T/k))/(T/k) – bei k = 4 rund 37 % auf 10 Jahre und 79 % auf 2 Jahre. Vorher k = 1,5 (10 J.: 15 %): Aktien reagierten
+ * auf den Leitzins sechs- bis siebenmal so stark wie die 10-jährige Anleihe (docs/BALANCING.md, Abschnitt 58).
+ */
+export const CURVE_K = 4;
+/** Langfristiges Renditeniveau aus der Inflationserwartung (veröffentlichte Inflation, zu 40 % am Ziel verankert) */
+export function longNeutralOf(inflation) { return 0.6 + 0.6 * (Number.isFinite(inflation) ? inflation : NEUTRAL_INFL) + 0.4 * INFL_TARGET; }
+/** Rendite (in %) für eine Laufzeit T in Jahren – Nelson-Siegel-artig zwischen kurzem Zins (rateEff) und langfristigem Niveau */
+export function yieldAt(T, ctx) {
+  const k = CURVE_K;
+  const f = (1 - Math.exp(-T / k)) / (T / k);
+  const long = ctx.longNeutral;
+  return long + (ctx.rateEff - long) * f + 0.15 * Math.sqrt(T) + (ctx.risk ?? 0) * Math.min(1, T / 5) + 0.12 * (ctx.sentiment ?? 0);
+}
+/** Gewicht des kurzen Zinses im Diskontsatz der Aktien (Rest: 10-jährige Rendite ohne Risiko- und Stimmungsteil) */
+export const EQ_SHORT_W = 0.3;
+/**
+ * Diskontsatz der Aktien (in %): 0,3 × kurzer Zins (Leitzins mit eingepreistem Pfad) + 0,7 × 10-jährige Rendite. Aktien sind
+ * lange Anlagen und hängen an der langen Rendite; vorher wurden sie allein mit dem Leitzins abgezinst.
+ */
+export function equityDiscount(short, inflation = NEUTRAL_INFL) {
+  const y10 = yieldAt(10, { rateEff: short, longNeutral: longNeutralOf(inflation), risk: 0, sentiment: 0 });
+  return EQ_SHORT_W * short + (1 - EQ_SHORT_W) * y10;
+}
+/** Diskontsatz im Gleichgewicht (neutraler Zins, Gleichgewichtsinflation): dort gelten die Sektor-KGVs unverändert */
+export const NEUTRAL_DISC = equityDiscount(NEUTRAL_RATE, NEUTRAL_INFL);
 
 /** Höchstbetrag der Marktstimmung (Anzeige ±95): ±1 wäre „schlechter geht es nicht“ und wirkte wie ein Anzeigefehler */
 export const MOOD_MAX = 0.95;
@@ -183,7 +217,8 @@ export function nudgeMood(x, d) {
 
 export function createMacro() {
   const m = {
-    rate: 2.5, inflation: 2.3, gdp: 1.0, unemployment: 5.8,
+    // Start im Gleichgewicht des Makromodells (siehe NEUTRAL_RATE): kein planbarer Zinszyklus in einer neuen Welt
+    rate: NEUTRAL_RATE, inflation: NEUTRAL_INFL, gdp: 1.2, unemployment: 5.7,
     sentiment: 0,
     sectorMood: Object.fromEntries(Object.keys(SECTORS).map((k) => [k, 0])),
     regime: 'expansion',
@@ -272,6 +307,68 @@ export function councilVote(m, { useTrue = true, noise = 0.25 } = {}) {
   });
   votes.sort((a, b) => a - b);
   return { decision: votes[3], votes };
+}
+
+// ---------------------------------------------------------------- Zinspfad (docs/BALANCING.md, Abschnitt 58)
+/** Sitzungen, über die der Markt den Zinspfad einpreist, und ihr Gewicht im kurzen Zins der Bewertung (Summe 1) */
+export const CB_PATH_N = 4;
+export const CB_PATH_W = [0.1, 0.2, 0.3, 0.4];
+/** Spätere Sitzungen zählen gedämpft (je Sitzung × CB_PATH_DECAY): Daten schwanken und bilden sich teils zurück, eine einzelne
+ * Veröffentlichung soll den ganzen Pfad nicht voll verschieben (sonst bewegte eine Inflationszahl den Index um 4 %) */
+export const CB_PATH_DECAY = 0.5;
+/** Anteil, mit dem der Markt dem Zinssignal der Zentralbank am Vortag glaubt (vorher 0,5) */
+export const CB_HINT_TRUST = 0.9;
+/** Wahrscheinlichkeit, dass der Rat dem Signal vom Vortag folgt (sonst entscheidet er frei nach Lage) */
+export const CB_HINT_FOLLOW = 0.9;
+const VOTE_STEPS = [-0.5, -0.25, 0, 0.25, 0.5];
+
+/** Stimmverteilung eines Ratsmitglieds (exakt, ohne Zufall) über VOTE_STEPS – gleiche Regel wie councilVote */
+function memberVoteDist(d, rate, bias, cbBias, noise) {
+  const ideal = 0.5 + d.inflation + 0.5 * (d.inflation - INFL_TARGET) + 0.5 * (d.gdp - TREND_GDP) + bias * 0.5 + cbBias;
+  const mu = 0.5 * (ideal - rate), sd = 0.5 * noise;
+  const P = (x) => (sd > 0 ? normCdf((x - mu) / sd) : mu < x ? 1 : 0);   // P(Schritt < x)
+  const p = [P(-0.375), P(-0.125) - P(-0.375), P(0.125) - P(-0.125), P(0.375) - P(0.125), 1 - P(0.375)];
+  if (d.gdp < TREND_GDP && d.inflation <= INFL_TARGET) { p[2] += p[3] + (P(0.5) - P(0.375)); p[3] = 0; p[4] = 1 - P(0.5); }
+  else if (d.gdp > TREND_GDP && d.inflation >= INFL_TARGET) { p[2] += p[1] + (P(-0.375) - P(-0.5)); p[1] = 0; p[0] = P(-0.5); }
+  return p;
+}
+
+/** Erwarteter Zinsschritt einer Sitzung bei Leitzins `rate` (öffentliche Daten, Median des Rats exakt berechnet) */
+export function expectedDecision(m, rate = m.rate, noise = 0.35) {
+  const d = m.published ?? m;
+  const dists = COUNCIL.map((b) => memberVoteDist(d, rate, b, m.cbBias ?? 0, noise));
+  // P(Median ≤ VOTE_STEPS[j]) = P(mindestens 4 von 7 Stimmen ≤ VOTE_STEPS[j]) – Poisson-Binomial
+  const cdfMed = VOTE_STEPS.map((_, j) => {
+    let dp = [1];
+    for (const p of dists) {
+      const q = p.slice(0, j + 1).reduce((a, x) => a + x, 0);
+      const nx = new Array(dp.length + 1).fill(0);
+      for (let i = 0; i < dp.length; i++) { nx[i] += dp[i] * (1 - q); nx[i + 1] += dp[i] * q; }
+      dp = nx;
+    }
+    return dp.slice(4).reduce((a, x) => a + x, 0);
+  });
+  return VOTE_STEPS.reduce((a, v, j) => a + v * (cdfMed[j] - (j ? cdfMed[j - 1] : 0)), 0);
+}
+
+/**
+ * Erwarteter Zinspfad über CB_PATH_N Sitzungen: kumulierte erwartete Änderung gegenüber dem heutigen Leitzins je Sitzung.
+ * Die erste Sitzung kommt aus der Markterwartung (mean1, inkl. Zinssignal), die folgenden schreiten die Taylor-Regel mit dem
+ * jeweils erwarteten Zins fort (öffentliche Daten unverändert), jede weitere Sitzung gedämpft um CB_PATH_DECAY.
+ */
+export function cbPath(m, mean1 = 0, n = CB_PATH_N) {
+  const out = [];
+  let c = Number.isFinite(mean1) ? mean1 : 0;
+  out.push(c);
+  for (let k = 1; k < n; k++) { c += CB_PATH_DECAY ** k * expectedDecision(m, Math.max(0, m.rate + c)); out.push(c); }
+  return out.map((x) => Math.round(x * 1e4) / 1e4);
+}
+
+/** Eingepreiste Zinsänderung aus dem Pfad (gewichtet nach CB_PATH_W); ohne Pfad (ältere Spielstände) die nächste Sitzung */
+export function pathShift(e) {
+  const p = Array.isArray(e?.path) ? e.path : null;
+  if (!p?.length) return Number.isFinite(e?.mean) ? e.mean : 0;
+  return CB_PATH_W.reduce((a, w, i) => a + w * (p[Math.min(i, p.length - 1)] ?? 0), 0);
 }
 
 /** Markterwartung für die nächste Sitzung (Monte-Carlo mit öffentlichen Daten) */
