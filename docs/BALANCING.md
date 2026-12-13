@@ -4131,3 +4131,109 @@ Annahme und Ablehnung, Ablauf mit und ohne Quorum, Gewicht nach Rückgabe, groß
 ausgeführt, alleiniger Anleger ohne Sperre, Misstrauensvotum samt gestrichener Orders, Kandidat ausgetreten, „Mein Tag“,
 Speicherung, Abbruch zum Saisonende). Browser: `scripts/smoke.mjs` startet im Clan-Block eine Abstimmung und prüft den
 Abschnitt.
+
+## 56. Rohstoffe, Devisen und Anleihen: Kursmodell (2026-12-13)
+
+**Befund (Gold, Tageskerzen, ein Monat):** +27 % in einem Monat bei angezeigten 26 % Volatilität, über Nacht ein Sprung
+von rund 800 auf über 900, in der letzten Woche jeden Tag eine Lücke nach oben und danach Fallen im Tagesverlauf – rote
+Kerzen in einem Aufwärtstrend. Dazu ein Umsatzbalken nahe null.
+
+**Ursachen**
+
+1. *Meldungen waren Preisdruck statt Information.* `newsImpact` (Hilfsfunktion `inst`) verschob bei Rohstoffen, Devisen
+   und Anleihen nur den fairen Kurs, der innere Wert blieb. Die Rückkehr zum inneren Wert (`pullDays` 0,3–3 Handelstage)
+   holte jeden Sprung zurück – aber nur im Handel. Meldungen der Nacht wurden damit zur Eröffnungslücke, die der Tag
+   wieder abgab. Eine Flut gleichgerichteter Meldungen (Goldhausse in den Feeds) schob den Kurs jede Nacht neu nach oben,
+   jede Meldung hob zusätzlich `hDay` und damit die angezeigte Volatilität. Nachgestellt mit dem ganzen Spiel (60 Tage,
+   je Stunde eine Gold-Meldung): Gold 26 % Vol, Lücke im Median 2,9 %, 82 % rote Kerzen an Plustagen, Korrelation
+   Lücke→Tagesverlauf −0,41 – genau das Bild des Befunds.
+2. *Neue Daten der handelsfreien Zeit liefen als Tagestrend nach.* Was sich nachts am inneren Wert ändert, ohne dass
+   `revalue` läuft (Risikoaufschlag des Haushalts, Börsenstimmung, Energielage), kam erst am nächsten Tag über die
+   Rückkehr zum Wert in den Kurs. Der Risikoaufschlag wirkte zudem stark (Gold 0,1, Dollar 0,05 je Prozentpunkt): Beim
+   Neuaufsetzen der Börse stieg er in der Vorgeschichte an einem Wochenende von 0 auf 1,6 Punkte – Gold +16 % allein
+   darüber. Das ist der wahrscheinliche Weg zum Sprung von 800 auf über 900.
+3. *Lagerabschlag des Market Makers.* Der Market Maker quotiert um `mmMid` mit einem Abschlag für seinen Bestand
+   (`mmInv`/20 000, höchstens ±0,4 %). Der Bestand baut sich nie ab und steht deshalb meist am Anschlag; die
+   Eröffnungstaxe ohne Kreuzung (`exchange.uncross`) kannte den Abschlag nicht. Folge: Schluss rund 0,4 % neben dem
+   fairen Kurs, Eröffnung wieder darauf – jeden Tag eine Lücke von 0,4 % in derselben Richtung, die der Handel zurückgab.
+   Bei Anleihen (Tagesbewegung 0,1–0,4 %) beherrschte das die Kerzen: WIB2 Korrelation −0,82, WIB10 83 % rote Kerzen an
+   Plustagen.
+4. *Umsatzbalken nahe null:* in keiner Simulation. Wahrscheinlich ein verkürzter Handelstag: Die Vorgeschichte („Börse
+   neu aufsetzen“, eingebaut am 04.12.) endet gestern, beim Übernehmen am späten Nachmittag hatte der laufende Tag nur
+   noch Restumsatz. Ebenso nach einem Neustart oder einer Pause mitten am Tag. Kein Speicherfehler (`s.volume` wird
+   mitgespeichert).
+
+**Zielwerte** (annualisierte Vol aus Tagesrenditen, normale Nachrichtenlage):
+
+| Klasse | Vol p. a. | Lücke (Median) | Sprünge |
+|---|---|---|---|
+| Gold | 12–18 % | < 0,5 % | Meldungen höchstens 2 %/Tag, 6 % insgesamt |
+| Weizen | 20–30 % | < 0,8 % | Wetter, Ernte, Ausfuhrstopp (wheat.js) dürfen größer sein |
+| US-Dollar | 6–10 % | < 0,3 % | Meldungen höchstens 1 %/Tag, 3 % insgesamt |
+| Öl | 25–40 % | < 1 % | Kartellentscheid 4–10 % (vorher 8–22 %) |
+| Gas | 50–75 % (Modell vol 0,6) | – | Speicher, Lieferstopps (energy.js) |
+| Anleihen | WIB2 1–4 %, WIB10 3–8 % | < 0,2 % | Zinsentscheid über die Zinskurve |
+| WiboCoin | bleibt hoch (70–110 %) | – | unverändert |
+
+**Änderungen**
+
+- `assets.js`: Meldungen verschieben bei Rohstoffen, Devisen und Anleihen (`NEWS_KINDS`) den inneren Wert
+  (`asset.news`, log.; `value()` = Grundwert · e^news). Die Wirkung klingt mit `NEWS_HL_DAYS` = 10 Handelstagen ab
+  (Echtzeit: als Kalenderzeit, rund 14,5 Tage; fairer Kurs und innerer Wert wandern gemeinsam, auch nachts). Je Wert
+  höchstens `newsDay` je Tag und Richtung (gleitender Saldo, Halbwertszeit ein Kalendertag) und `newsCap` insgesamt;
+  Gegenbewegungen sind frei (`newsRoom`, `addNews`, `decayNews`). Werte: Öl 5 %/12 %, Gas 6 %/15 %, Gold 2 %/6 %,
+  Weizen 3 %/8 %, Dollar 1 %/3 %, WIB2 0,4 %/1 %, WIB10 1,2 %/3 %, übrige Anleihen 1 %/3 %. Die Begrenzung durch
+  `#closedNews` (Nacht ±3 %, Lücke ±6 %) und das Themenbudget gelten weiter davor.
+- `assets.js`: Koeffizienten Gold Stimmung −0,05 → −0,03, Risikoaufschlag 0,1 → 0,04; Dollar Risikoaufschlag
+  0,05 → 0,02; Öl Stimmung 0,06 → 0,04. Ölkartell 4–10 % statt 8–22 %.
+- `economy.js` (`#trackFv`): Bei geschlossener Börse folgt der faire Kurs von Rohstoffen und Devisen Änderungen des
+  inneren Werts sofort (Ursache im Kursverlauf: „Rohstoffe & Devisen: Marktlage (Börse geschlossen)“). Bezug `fvRef`
+  wird nicht gespeichert – nach einem Neustart beginnt die Verfolgung ohne Sprung.
+- `bots.js` (`mmSkew`) und `exchange.uncross`: Lagerabschlag bei Rohstoffen, Devisen und Anleihen höchstens
+  0,4 % · vol/0,3 (Gold 0,21 %, Dollar 0,11 %, WIB2 0,04 %, WIB10 0,09 %, Öl 0,4 %); die Eröffnungstaxe enthält ihn
+  wie der Handel. Aktien unverändert.
+- `game/day.js` (`barVolume`, `sessionShare`): Der Tagesbalken rechnet den Umsatz eines verkürzten Handelstags (Anteil
+  des regulären Handels ab `market.openedAt` unter 90 %) auf einen vollen Tag hoch, höchstens 20-fach – wie die
+  Vorgeschichte bei groben Tagen. `s.volume` selbst (Umsatzanzeige des Tages) bleibt der echte Umsatz.
+
+Spielstände: keine Migration. `asset.news` fehlt in alten Ständen und ist dann 0; `fvRef` und `market.session`
+entstehen beim ersten Takt bzw. Handelstag. Hebelprodukte, Turbos und Leerverkauf rechnen weiter mit dem gehandelten
+Kurs; durch kleinere Lücken lösen Knock-outs seltener zur Eröffnung aus. Battles werten Depots wie bisher mit dem gehandelten Kurs (Auswahl-Battles nur mit
+Aktien); Indizes sind nicht betroffen (nur Aktien). Der Spread des Market Makers hängt weiter an `volNow` und wird bei ruhigerem Gold
+und Dollar leicht enger.
+
+**Messung** (`scripts/rohstoffvol.mjs`, ganzes Spiel im Echtzeit-Kalender, Takt 6 s / 30 s, Serverwerte, Seed 1,
+60 Kalendertage; „Goldhausse“: zusätzlich je Stunde eine echte Gold-Meldung, alle zwei Stunden eine Dollar-Meldung):
+
+| Wert | Vol vorher → nachher | Lücke Median vorher → nachher | rot an Plustagen | Korr. Lücke→Tag |
+|---|---|---|---|---|
+| Gold | 13,0 % → 16,9 % | 0,50 % → 0,30 % | 60 % → 20 % | −0,07 → −0,01 |
+| Weizen | 19,4 % → 20,2 % | 0,33 % → 0,26 % | 33 % → 12 % | 0,04 → 0,10 |
+| Dollar | 8,6 % → 5,8 % | 0,34 % → 0,14 % | 50 % → 11 % | −0,06 → −0,05 |
+| Öl | 36,5 % → 30,4 % | 0,74 % → 0,35 % | 14 % → 16 % | −0,05 → −0,04 |
+| Gas | 61,2 % → 71,1 % | 1,15 % → 1,05 % | 40 % → 11 % | −0,05 → −0,13 |
+| WIB2 | 3,8 % → 2,5 % | 0,36 % → 0,06 % | 45 % → 25 % | −0,82 → 0,16 |
+| WIB10 | 5,8 % → 4,3 % | 0,33 % → 0,11 % | 83 % → 22 % | −0,41 → −0,20 |
+| WiboCoin | 83 % → 112 % | – | – | – (unverändert; andere Zufallsfolge) |
+
+Goldhausse (gleicher Seed):
+
+| Wert | Vol vorher → nachher | Lücke Median vorher → nachher | rot an Plustagen | Korr. Lücke→Tag | max 21 Tage |
+|---|---|---|---|---|---|
+| Gold | 26,4 % → 16,4 % | 2,90 % → 0,50 % | 82 % → 30 % | −0,41 → −0,19 | 11,0 % → 6,3 % |
+| Dollar | 12,8 % → 7,2 % | 0,35 % → 0,17 % | 54 % → 10 % | −0,25 → −0,29 | 5,4 % → 3,2 % |
+| Weizen | 29,4 % → 20,5 % | 0,36 % → 0,33 % | 35 % → 30 % | −0,14 → −0,01 | 12,3 % → 10,7 % |
+| Öl | 36,7 % → 34,4 % | 0,73 % → 0,70 % | 5 % → 11 % | 0,05 → −0,04 | 22,1 % → 19,0 % |
+| WIB2 / WIB10 | 2,7 / 4,6 % → 2,7 / 5,6 % | 0,37 / 0,41 % → 0,08 / 0,12 % | 0 / 0 % → 30 / 13 % | – | – |
+
+Ein Lauf je Fall ist eine Stichprobe (Gas und WiboCoin schwanken zwischen Seeds um ±15 Prozentpunkte); der Test prüft
+deshalb Bänder über zwei Seeds.
+
+**Werkzeug und Test:** `node scripts/rohstoffvol.mjs --days 60 --seed 1 --set '{"tickMs":6000,"tickClosedMs":30000}'`
+(`--news gold:0.7:60` für eine Meldungsflut, `--bars <datei>` für die Tagesbalken, `--json`).
+`rohstoffkurse.test.js` (rund 10 s) lässt nur das Kursmodell laufen: Vol-Bänder je Klasse, Lückengröße und Korrelation
+Lücke→Tag über 2 × 50 Tage, Goldhausse (30 Tage, stündliche Meldung: Vol < 24 %, Lücke < 0,8 %, höchstens 14 % in
+21 Tagen, weniger als 70 % rote Kerzen an Plustagen; der alte Stand fällt hier durch) und die Hochrechnung des Umsatzes.
+
+**Offen:** Der Lagerbestand des Market Makers baut sich bei keinem Wert ab; bei Aktien bleibt der feste Abschlag von
+0,4 % samt Lücke zur Taxe bestehen. Die Vorgeschichte (prehistory.js) wurde nicht neu vermessen.

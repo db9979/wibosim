@@ -60,6 +60,8 @@ export const QUOTE_GLIDE_SPAN = 4;
 const GAP_PHASES = new Set(['closed', 'preopen', 'opening']);
 /** größte Änderung von Stimmung und Branchenstimmung durch Meldungen je Schließzeit */
 const CLOSED_MOOD_MAX = 0.35;
+/** Anlageklassen, deren fairer Kurs bei geschlossener Börse neuen Daten sofort folgt (#trackFv, BALANCING.md 56) */
+const FV_TRACK = new Set(['commodity', 'fx']);
 
 export class Economy {
   constructor(g) {
@@ -130,6 +132,7 @@ export class Economy {
       const after = this.valueOf(s, ctx);
       this.shiftFair(s, after / before.get(s.symbol));
       s.fv = after;
+      if (s.fvRef) s.fvRef = after;   // schon eingepreist (#trackFv)
     }
   }
 
@@ -142,11 +145,17 @@ export class Economy {
     const g = this.g, cfg = this.cfg, m = this.macro;
     const dtDays = g.clock.dayFraction(dtMs);
     if (dtDays <= 0) return;
+    // eingepreiste Meldungen bei Rohstoffen, Devisen und Anleihen klingen rund um die Uhr gleichmäßig ab (assets.js)
+    g.assets.decayNews(dtMs);
     if (!marketHours) {
       // Börse zu: nur Krypto bewegt sich (langsamer – die Nacht ist lang). An handelsfreien Tagen (Wochenende, Feiertag)
       // noch langsamer (weekendCryptoPace): Drift und Rauschen von WiboCoin übers Wochenende gedämpft (BALANCING.md 30)
       const night = dtDays * (g.clock.turbo ? 1 : 0.35 * (g.clock.offDay?.() ? cfg.weekendCryptoPace ?? 1 : 1));
       const ctx = this.ctx();
+      // Rohstoffe und Devisen: neue Daten der handelsfreien Zeit (Risikoaufschlag, Stimmung, Energielage …) gehen sofort in
+      // den fairen Kurs – sie werden zur Eröffnungslücke, statt am nächsten Tag über die Rückkehr zum inneren Wert als
+      // Tagestrend nachzulaufen (BALANCING.md 56)
+      for (const s of g.stocks.values()) if (FV_TRACK.has(s.kind) && !s.allDay && !s.delisted) this.#trackFv(s, ctx);
       // Market Impact klingt dabei in echter Handelszeit ab (die Bots handeln nachts im selben Takt wie tagsüber; mit der
       // verlangsamten Nachtuhr stauten sich ihre Impulse auf ±5–7 % – WiboCoin sprang nachts im Halbstundentakt, BALANCING.md 18)
       const impRest = Math.exp((-Math.LN2 * (dtDays - night)) / cfg.impactHalfLifeDays);
@@ -172,6 +181,23 @@ export class Economy {
     const ctx = this.ctx();
     for (const s of g.stocks.values()) this.#stepPrice(s, dtDays, ctx);
     if (this.cbAt && g.clock.now() >= this.cbAt) this.#decide();
+  }
+
+  /**
+   * Fairen Kurs bei geschlossener Börse um die Änderung des inneren Werts seit dem letzten Takt verschieben (Bezug fvRef,
+   * nicht gespeichert: nach einem Neustart beginnt die Verfolgung ohne Sprung). Im Handel folgt der Kurs dem inneren Wert
+   * wie bisher über die Rückkehr (pullDays); revalue und #stepPrice halten fvRef aktuell.
+   */
+  #trackFv(s, ctx) {
+    const v = this.valueOf(s, ctx);
+    if (!(v > 0) || !Number.isFinite(v)) return;
+    const ref = s.fvRef;
+    s.fvRef = v; s.fv = v;
+    if (!(ref > 0)) return;
+    const lr = Math.log(v / ref);
+    if (Math.abs(lr) < 1e-7) return;
+    if (Math.abs(lr) < 0.001 || !this.g.causes?.with) this.shiftFair(s, v / ref);
+    else this.g.causes.with('Rohstoffe & Devisen: Marktlage (Börse geschlossen)', () => this.shiftFair(s, v / ref));
   }
 
   /** Läuft für s gerade der gleitende Übergang nach Neustart/Pause? */
@@ -250,6 +276,7 @@ export class Economy {
       // verborgene Fehlbewertung (Ornstein-Uhlenbeck) – niemand kennt sie genau
       s.mis = (s.mis ?? 0) * (1 - misK) + (s.misSd ?? cfg.misSd) * Math.sqrt(2 * misK) * gauss();
       s.fv = this.valueOf(s, ctx);
+      if (FV_TRACK.has(s.kind)) s.fvRef = s.fv;   // Bezug für #trackFv
       const target = s.fv * Math.exp(s.mis);
       const pull = ((Math.LN2 / (s.pullDays ?? cfg.pullHalfLifeDays)) * dtDays) * Math.log(target / s.fair);
       // Erwartetes Gewinnwachstum (fundamentals.growthAccrual): der innere Wert wächst je Handelstag um diesen Schritt, der faire
@@ -654,11 +681,14 @@ export class Economy {
       if (Math.abs(impact) > 0.015 && Math.random() < 0.5) startInstitutional(s, impact > 0 ? 'buy' : 'sell', Math.abs(impact) * 40);
     }
 
-    // Themen → weitere Anlageklassen (vorübergehend über den Marktpreis; Öl bei großen Meldungen auch dauerhaft über das Angebot)
+    // Themen → weitere Anlageklassen. Rohstoffe, Devisen und Anleihen: Die Meldung verschiebt den inneren Wert (klingt über
+    // rund zwei Wochen ab, je Tag und insgesamt begrenzt – assets.newsRoom/addNews, BALANCING.md 56), Krypto nur den Marktpreis;
+    // Öl und Gas bei großen Meldungen zusätzlich dauerhaft über das Angebot
     const inst = (sym, v, show = true) => {
       const s = g.stocks.get(sym);
-      const imp = s ? capped(sym, this.#closedNews(s, v * scale)) : 0;
+      const imp = s ? capped(sym, this.#closedNews(s, g.assets.newsRoom(s, v * scale))) : 0;
       if (!s || Math.abs(imp) < 0.0005) return;
+      g.assets.addNews(s, imp);
       if (record) record[sym] = (record[sym] ?? 0) + imp;
       this.shiftFair(s, 1 + imp);
       bumpVol(s, 1 + Math.min(1.5, imp * imp * 2000));

@@ -20,8 +20,21 @@ export const ARCHETYPES = {
 
 /** Mitte, um die der Market Maker quotiert: fairer Wert (Quote-Basis, offex.quoteFair), Market Impact und Lagerbestand */
 function mmMid(s) {
-  const skew = clamp(s.mmInv / 20_000, -0.004, 0.004);
-  return quoteFair(s) * Math.exp(s.imp ?? 0) * (1 - skew);
+  return quoteFair(s) * Math.exp(s.imp ?? 0) * (1 - mmSkew(s));
+}
+
+/** Wertarten, deren Lagerabschlag mit der Basisvolatilität schrumpft (BALANCING.md 56) */
+const SKEW_BY_VOL = new Set(['commodity', 'fx', 'bond']);
+
+/**
+ * Lagerabschlag des Market Makers (Anteil der Mitte): bei Rohstoffen, Devisen und Anleihen höchstens 0,4 % · vol/0,3
+ * (mindestens ein Zehntel davon) – ein fester Abschlag von 0,4 % war bei Gold oder Anleihen größer als eine typische
+ * Tagesbewegung, und weil die Eröffnungstaxe ihn bisher nicht kannte, entstand daraus jeden Tag eine Lücke, die der
+ * Handel wieder zurückgab (BALANCING.md 56).
+ */
+export function mmSkew(s) {
+  const cap = SKEW_BY_VOL.has(s.kind) ? 0.004 * clamp((s.vol ?? 0.3) / 0.3, 0.1, 1) : 0.004;
+  return clamp((s.mmInv ?? 0) / 20_000, -cap, cap);
 }
 
 /**
