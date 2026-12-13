@@ -1,6 +1,6 @@
 // Hilfe: „?“-Knopf an jeder Kartenüberschrift, ausführliche Begriffserklärungen (Klick/Tippen auf unterstrichene
 // Begriffe), Handbuch-Ansicht mit Suche und Glossar A–Z sowie „Neu für dich“-Hinweise beim ersten Kontakt.
-import { GLOSSARY, openModal, toast } from './ui.js';
+import { GLOSSARY, openModal, toast, closeAllModals } from './ui.js';
 import { esc, $, store } from './util.js';
 import { icon } from './icons.js';
 import { CARD_HELP, TERMS, MANUAL, chapterText } from './helptext.js';
@@ -196,7 +196,12 @@ export function initHelp(go) {
     const j = e.target.closest('[data-hb-jump]');
     if (j) { e.preventDefault(); document.getElementById(j.dataset.hbJump)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     const b = e.target.closest('[data-book]');
-    if (b) { bookChapter = b.dataset.book; bookQuery = ''; tocOpen = false; renderHandbook(); window.scrollTo({ top: 0 }); return; }
+    if (b) {
+      bookQuery = ''; tocOpen = false;
+      // außerhalb der Hilfe (Firmenansicht, Handel, Dialoge): Dialoge schließen und zur Hilfe wechseln
+      if (!b.closest('#v-hilfe')) { e.preventDefault(); closeAllModals(); openBook(b.dataset.book); window.scrollTo({ top: 0 }); return; }
+      bookChapter = b.dataset.book; renderHandbook(); window.scrollTo({ top: 0 }); return;
+    }
     const tb = e.target.closest('[data-hl-toc]');
     if (tb) { tocOpen = !tocOpen; renderHandbook(); return; }
     // unterstrichene Begriffe: Klick/Tippen öffnet die ausführliche Erklärung (nicht innerhalb von Knöpfen/Links)
