@@ -177,6 +177,7 @@ export const QR_HASH = {
   boersennews: 'news', chef: 'gruender', termine: 'termine', rangliste: 'fortschritt', depotdetail: 'depot', woche: 'depot', urkunde: 'fortschritt', heute: 'kompakt',
   zeitung: 'news', steckbrief: 'markt', politik: 'parlament', konjunktur: 'markt',
   berichtssaison: 'termine', orders: 'depot', kampagne: 'depot',
+  karte: 'parlament', saison: 'fortschritt', freunde: 'post', begriff: 'hilfe',
 };
 // Adresse des Spiels je Spieler: so, wie das Gerät den Server erreicht (Host seiner Anfrage, routes/eink.js) – nur im Speicher
 const BASES = new Map();

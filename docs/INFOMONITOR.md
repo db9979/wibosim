@@ -33,6 +33,10 @@ Seiten des Spielers gleichzeitig (Auswahl aus allen Seiten unten, siehe „Seite
 | Orders & Risiko (zuschaltbar, `orders`) | Warnkasten bei Turbo nahe der Knock-out-Schwelle bzw. hoher Margin-Auslastung; Margin-Auslastung des Hauptdepots als Balken mit Marke an der Warnschwelle (Leerverkauft, Spielraum); Hebelprodukte (auch Battle-Depots): Turbos mit Abstand zur Knock-out-Schwelle in Prozent (nahe schwarz hinterlegt), Optionsscheine mit Restlaufzeit; offene Orders (Orderbuch und bedingte Orders) mit Abstand des Kurses zu Limit bzw. Auslöser in Prozent, nächste zuerst; heute ausgeführte Orders (Teilausführungen zusammengefasst). Löst den Ereignis-Sprung aus (siehe dort) |
 | Kampagne & HV live (zuschaltbar, `kampagne`, **nur solange etwas läuft**) | eigene Aktionärskampagne bzw. eine, der man sich angeschlossen oder entgegengestellt hat (`playeractivist.js`): Forderung, Rolle, Unterstützung dafür und dagegen in Prozent der Aktien (Balken, Maßstab `pActFullPct`), Zusagen, Rückhalt, Weg (Gegenantrag auf der Hauptversammlung mit Stichtag oder Antwort des Vorstands) und Countdown dazu; Bieterkämpfe um gehaltene Werte (`corporate.js`): Gebot A gegen B mit Preis und Erfolgschance (`warOdds`), vorn liegendes Gebot schwarz, eigene Andienung, weißer Ritter, Ende der Annahmefrist mit Countdown. Höchstens zwei Einträge, eigene Kampagne zuerst |
 | Abstimmungen (zuschaltbar, `abstimmung`) | offene Abstimmungen des Spielers: Hauptversammlungen mit Stimmrecht (je Tagesordnungspunkt, auch Gegenanträge von Aktionären) und laufende Aktionärskampagnen zu eigenen Aktien. Oben groß der nächste Punkt ohne eigene Stimme (Versammlung, Punkt x von y, Frist, Beschreibung, Empfehlung des Stimmrechtsberaters), darunter die Liste mit „jetzt“, „offen“ bzw. der abgegebenen Stimme. Ab Firmware 1.5.0 per Taste: dafür, dagegen, Enthaltung; ältere Firmware zeigt den Hinweis auf das Spiel (`eink/actions.js`) |
+| Karte von Wiborien (zuschaltbar, `karte`) | Karte in Graustufen mit den sechs Regionen (Grundkarte aus `public/js/art/geopaths.js`, Namen aus `geodata.js`; Meer und See als Raster bzw. Hellgrau wie „Flächen in Kursbildern“), Sitze der Werte im Depot (gefüllter Punkt) und auf der Merkliste (Ring), die eigene Firma als Raute mit schwarz hinterlegtem Kürzel; Kürzel neben den wichtigsten Sitzen, soweit Platz ist. Je Region ein Schild mit Namen, Wettersymbol und Temperatur des Tages (`geo.js geoView`), darunter die Zeichenerklärung und je Region Wetter und die eigenen Kürzel. Lage der Sitze wie auf der Karte im Spiel (`map.js placeFirms`); bringt eine Firma eigene Koordinaten mit, gelten diese, ohne Lage der Beschriftungspunkt der Region. Keine Ortsnamen auf dem Bild (`eink/zusatzpages.js`) |
+| Saisonkurve (zuschaltbar, `saison`) | Depotwert und Saisonrendite groß, Platz in der Saisonwertung; Linienbild seit Saisonstart: dein Depot (dick, durchgezogen), WIBO-10 auf das Startkapital umgerechnet (gestrichelt), die Spieler direkt über (gepunktet) und unter dir (Strich-Punkt) – nur nach Strichart unterschieden, also auch im Schwarzweißbild lesbar, am Linienende beschriftet, Startkapital als Bezugslinie. Darunter Zeichenerklärung und drei Kacheln: bester Wert, größter Rückgang vom Höchststand, Abstand zum WIBO-10 in Prozentpunkten (große Schrift: Zeilen statt Kacheln). Verlauf aus `seasonTrack` bzw. `eqHist`, Index aus dem Saisonrückblick (`seasonreview.js`), höchstens 60 Punkte je Linie (`eink/zusatzpages.js`) |
+| Clan & Freunde (zuschaltbar, `freunde`) | die neuesten Beiträge der Clan-Pinnwand (bis 3) und die letzten Direktnachrichten (bis 4, „NEU“ bei Ungelesenem, „Du:“ vor eigenen) mit Absender, Zeit und kurzem Auszug. Nur lesen: Die Anzeige markiert nichts als gelesen. Nur die eigenen Unterhaltungen des Gerätebesitzers; Beiträge und Nachrichten blockierter, gesperrter und stummgeschalteter Spieler fehlen, ebenso archivierte und gelöschte Unterhaltungen. Unterseiten: die Pinnwand ausführlicher, dann je Unterhaltung die letzten Nachrichten (`eink/zusatzpages.js`) |
+| Begriff des Tages (zuschaltbar, `begriff`) | jeden Tag ein Begriff aus dem Glossar (`public/js/helptext.js` `TERMS`, Auswahl aus Handel, Kennzahlen, Firmen und Wirtschaft) – reihum, fest je Tag und Spieler, kein Zufall: Kurzfassung, Anfang der ausführlichen Erklärung, ein Beispiel **an deinem Depot**, wenn es passt (KGV, Dividende, Klumpenrisiko, Meldeschwelle, Kaufkraft, Rendite, Rating, Quartalszahlen …, gerundet), sonst das Beispiel des Glossars, „Im Spiel“ und verwandte Begriffe. Unterseiten: ausführliche Erklärung und bis zu zwei verwandte Begriffe (`eink/zusatzpages.js`) |
 
 **Nachtbild** (Anzeige & Takt › Anzeige › Nachtbild): ab Werk das **Tagesfazit** – großer Depotwert, Tagesergebnis, ein Satz zum
 Tag (gegenüber dem WIBO-10), die Depotlinie der Woche als ruhige Grafik und „Nachtruhe bis 7:00“ –, wahlweise das Morgen-Briefing.
@@ -68,9 +72,9 @@ ein **QR-Code** unten rechts, der den passenden Bereich im Spiel öffnet (siehe 
 fertiges Bild, schreibt es ins Display und schläft bis zur nächsten Aktualisierung. Neue Inhalte brauchen deshalb nie ein
 Firmware-Update.
 
-Code: Server `server/src/eink/` (Seiten `pages.js`, weitere Seiten, Anzeige-Einstellungen und QR-Codes `livepages.js`, `bizpages.js`, `morepages.js`, Zeitung und Steckbrief `lesepages.js`, Politik und Konjunktur `lagepages.js`, Berichtssaison, Orders & Risiko und Kampagne `eventpages.js`, Akku-Auswertung `akku.js`) und
+Code: Server `server/src/eink/` (Seiten `pages.js`, weitere Seiten, Anzeige-Einstellungen und QR-Codes `livepages.js`, `bizpages.js`, `morepages.js`, Zeitung und Steckbrief `lesepages.js`, Politik und Konjunktur `lagepages.js`, Karte, Saisonkurve, Clan & Freunde und Begriff des Tages `zusatzpages.js`, Berichtssaison, Orders & Risiko und Kampagne `eventpages.js`, Akku-Auswertung `akku.js`) und
 `server/src/routes/eink.js`, Spieler-Oberfläche `server/public/js/infomonitor.js`,
-Admin `server/public/js/admineink.js`, Firmware `firmware/xteink-x3/`, Tests `server/src/eink.test.js`, `einknotes.test.js`, `einkakku.test.js` (Taktung, Nachtruhe, Akku, neue Seiten), `einklive.test.js` (Kurse, Großanzeige, Battle live, Abend- & Wochenendhandel, QR-Codes), `einkbiz.test.js` (Börsennachrichten, Chefbüro), `einkmore.test.js` (Termine, Rangliste & Liga, Depot im Detail, Wochenrückblick, Tagesfazit, Urkunde, Akku-Auswertung), `einklese.test.js` (Zeitung, Steckbrief, Politik & Volk, Konjunktur & Energie, Seitenzahl), `einkevent.test.js` (Berichtssaison, Orders & Risiko mit Risiko-Sprung, Kampagne & HV live, Seitenpunkte bei vielen Seiten).
+Admin `server/public/js/admineink.js`, Firmware `firmware/xteink-x3/`, Tests `server/src/eink.test.js`, `einknotes.test.js`, `einkakku.test.js` (Taktung, Nachtruhe, Akku, neue Seiten), `einklive.test.js` (Kurse, Großanzeige, Battle live, Abend- & Wochenendhandel, QR-Codes), `einkbiz.test.js` (Börsennachrichten, Chefbüro), `einkmore.test.js` (Termine, Rangliste & Liga, Depot im Detail, Wochenrückblick, Tagesfazit, Urkunde, Akku-Auswertung), `einklese.test.js` (Zeitung, Steckbrief, Politik & Volk, Konjunktur & Energie, Seitenzahl), `einkzusatz.test.js` (Karte, Saisonkurve, Clan & Freunde, Begriff des Tages), `einkevent.test.js` (Berichtssaison, Orders & Risiko mit Risiko-Sprung, Kampagne & HV live, Seitenpunkte bei vielen Seiten).
 
 ## Für Spieler
 
@@ -286,8 +290,8 @@ eilige Meldungen wirken danach wie oben, nie über die nächste Vorbörse hinaus
 | Seiten (`PAGE_PACE`) | Takt im Handel / Abendhandel | am Netzteil |
 |---|---|---|
 | live: Markt & Depot, Merkliste, Kurse, Großanzeige, Battle live, Abend- & Wochenendhandel | wie der Modus | alle 90 s |
-| mittel: Meldungen & Termine, Benachrichtigungen, Firma & Clan, Aufgaben & Ligen, Firmen-Steckbrief, Konjunktur & Energie | mindestens 15 Minuten | alle 5 Minuten |
-| ruhig: Morgen-Briefing, Abendbilanz, Zeitung lesen, Politik & Volk | mindestens 30 Minuten | alle 15 Minuten |
+| mittel: Meldungen & Termine, Benachrichtigungen, Firma & Clan, Aufgaben & Ligen, Firmen-Steckbrief, Konjunktur & Energie, Saisonkurve, Clan & Freunde | mindestens 15 Minuten | alle 5 Minuten |
+| ruhig: Morgen-Briefing, Abendbilanz, Zeitung lesen, Politik & Volk, Karte von Wiborien, Begriff des Tages | mindestens 30 Minuten | alle 15 Minuten |
 
 „Am Netzteil“ heißt: die Kennwerte des Abrufs (`X-Diag`, ab Firmware 1.3.0) melden Ladestrom (`ch=1`) oder USB am Rechner
 (`us=1`), höchstens 15 Minuten alt. Strom kostet dann nichts, und ein unverändertes Bild ist nur ein 304 – neu gezeichnet wird
@@ -787,6 +791,8 @@ Seiten mit Unterseiten (`server/src/eink/subpages.js`, im Spiel je Seite schaltb
 | Benachrichtigungen | je Meldung eine ganze Seite | an |
 | Zeitung lesen | je Zeitungsseite eine Unterseite (Übersicht = Titelseite) | an |
 | Firmen-Steckbrief | reihum: je weiterer Depot-/Merklistenwert ein Steckbrief (nur bei `card` = reihum) | an |
+| Clan & Freunde | Clan-Pinnwand ausführlich, dann je Unterhaltung die letzten Nachrichten (nichts gilt als gelesen) | an |
+| Begriff des Tages | ausführliche Erklärung, dann bis zu zwei verwandte Begriffe | an |
 
 Höchstens 5 Einträge je Seite (`SUB_MAX`), höchstens 8 Unterseiten in einem Sammelabruf. Am Gerät: **kurz** blättert von der
 Übersicht (Unterseite 0) Eintrag für Eintrag und nach dem letzten zur nächsten Seite (rückwärts entsprechend), **lang** auf einer
@@ -1237,7 +1243,7 @@ gefüllter Kreis mit Radius 7,5, sonst Ring 5,5 mit 2,5 px Strich), rechts der A
 
 ### Querformat (`view.land`)
 
-Für ein quer aufgestelltes Gerät zeichnet der Server Depot im Detail, Kurse, Termine und Merkliste als **792 × 528** und dreht das
+Für ein quer aufgestelltes Gerät zeichnet der Server Depot im Detail, Kurse, Termine, Merkliste, Karte von Wiborien, Saisonkurve, Clan & Freunde und Begriff des Tages als **792 × 528** und dreht das
 Ergebnis selbst in das Hochformat-Bild 528 × 792 (`eink/landpages.js`): `links` (Tasten links, Gerät im Uhrzeigersinn gedreht)
 mit `translate(0 792) rotate(-90)`, `rechts` mit `translate(528 0) rotate(90)`. Die Bildformate, Drehung `rot` und die
 Ausrichtung des Geräts bleiben unverändert – **keine Firmware-Änderung nötig**. Querformat-Seiten melden in `X-Field` nur `ns`
@@ -1246,7 +1252,9 @@ Eine ältere Firmware, die das Zustandsfeld fest setzt, trifft im Querformat nur
 y 20–229 im gedrehten Bild; rechts: x 775–791, y 299–508).
 Alle anderen Seiten bleiben im Hochformat. Inhalt: Depot als Spaltentabelle (Stück, Einstand, Kurs, Anteil, G/V € und %; groß
 ohne Einstand und Anteil, Folgeseiten wie oben), Kurse 2 × 2 Kursbilder, Termine mit Datum, Text und Kennzeichen, Merkliste mit
-Name, Verlaufslinie, Kurs und Veränderung.
+Name, Verlaufslinie, Kurs und Veränderung. Karte links mit Zeichenerklärung und Regionen rechts, Saisonkurve links mit
+Depotwert, Platz, Kennzahlen und Zeichenerklärung rechts, Clan & Freunde in zwei Spalten (Pinnwand, Nachrichten), Begriff des
+Tages über die ganze Breite. Unterseiten bleiben im Hochformat.
 
 ### Flächen in Kursbildern: Raster oder Hellgrau
 
@@ -1288,6 +1296,10 @@ ganzzahlig und `crispEdges`, Ruhezone links und oben mindestens 10 Pixel). Er en
 | Firmen-Steckbrief | `#firma/<Kürzel>` (Firmenporträt), ohne Wert `#markt` |
 | Politik & Volk | `#parlament` |
 | Konjunktur & Energie | `#markt` |
+| Karte von Wiborien | `#parlament` (dort steht die Karte) |
+| Saisonkurve | `#fortschritt` |
+| Clan & Freunde | `#post` |
+| Begriff des Tages | `#hilfe` |
 
 Adresse: so, wie das Gerät den Server erreicht (Host seiner Anfrage, nur im Speicher je Spieler); bis zum ersten Abruf eines Geräts
 die Adresse der Vorschau im Browser. Ohne bekannte Adresse kein QR-Code. Die Fußzeile rückt links neben den Code (Seitenpunkte

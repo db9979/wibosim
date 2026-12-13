@@ -13,9 +13,10 @@ import {
 import { badge, outlineBadge, chartSvg, LIVE_RIGHT } from './livepages.js';
 import { MORE_RIGHT } from './morepages.js';
 import { shadeOf } from './shade.js';
+import { ZUSATZ_PAGES } from './zusatzpages.js';
 
 /** Seiten mit Querformat */
-export const LAND_PAGES = Object.freeze(['depotdetail', 'kurse', 'termine', 'merkliste']);
+export const LAND_PAGES = Object.freeze(['depotdetail', 'kurse', 'termine', 'merkliste', 'karte', 'saison', 'freunde', 'begriff']);
 /** Maße im Querformat */
 export const LW = H, LH = W;
 const LX = 26, LRX = LW - LX, LCW = LRX - LX;   // Rand wie im Hochformat (pages.js PX; hier fest, Kreisimport)
@@ -29,6 +30,8 @@ const RIGHT = {
   termine: (d) => MORE_RIGHT.termine(d),
   kurse: (d) => LIVE_RIGHT.kurse(d),
   merkliste: (d) => `${d.status}${d.part?.n > 1 ? ` · ${d.part.k}/${d.part.n}` : ''}`,
+  // Zusatzseiten (zusatzpages.js): Kopf und Inhalt von dort, erst beim Aufruf nachschlagen (Kreisimport)
+  ...Object.fromEntries(['karte', 'saison', 'freunde', 'begriff'].map((id) => [id, (d) => ZUSATZ_PAGES[id].right(d)])),
 };
 
 /** Meldungsband einzeilig (schwarz) oben im Inhalt; gibt die neue Oberkante zurück */
@@ -178,7 +181,10 @@ function termineBody(d, y0) {
   return o.join('');
 }
 
-const BODY = { depotdetail: depotBody, merkliste: watchBody, kurse: kurseBody, termine: termineBody };
+const BODY = {
+  depotdetail: depotBody, merkliste: watchBody, kurse: kurseBody, termine: termineBody,
+  ...Object.fromEntries(['karte', 'saison', 'freunde', 'begriff'].map((id) => [id, (d, y0) => ZUSATZ_PAGES[id].land(d, { x0: LX, x1: LRX, top: y0, bottom: BODY_BOTTOM })])),
+};
 
 /** Querformat-Bild einer Tabellenseite (m.land gesetzt, pages.js pageSvg) */
 export function landSvg(m, stand) {

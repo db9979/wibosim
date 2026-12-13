@@ -19,8 +19,9 @@ import { widgetModel, widgetRight, widgetBody, WIDGET_PAGE, WIDGET_HEAD } from '
 import { moreModel, MORE_PAGE_IDS, MORE_HEAD, MORE_RIGHT, MORE_BODY, FAZIT_PAGE, AWARD_PAGE, nightPageOf } from './morepages.js';
 import { LESE_PAGES } from './lesepages.js';
 import { LAGE_PAGES } from './lagepages.js';
-/** Lese- und Lageseiten (lesepages.js, lagepages.js): je Seite {title, head, model, right, body}; erst beim Aufruf nachschlagen (Kreisimport) */
-const readPage = (id) => (Object.hasOwn(LESE_PAGES, id) ? LESE_PAGES[id] : Object.hasOwn(LAGE_PAGES, id) ? LAGE_PAGES[id] : null);
+import { ZUSATZ_PAGES } from './zusatzpages.js';
+/** Lese-, Lage- und Zusatzseiten (lesepages.js, lagepages.js, zusatzpages.js): je Seite {title, head, model, right, body}; erst beim Aufruf nachschlagen (Kreisimport) */
+const readPage = (id) => (Object.hasOwn(LESE_PAGES, id) ? LESE_PAGES[id] : Object.hasOwn(LAGE_PAGES, id) ? LAGE_PAGES[id] : Object.hasOwn(ZUSATZ_PAGES, id) ? ZUSATZ_PAGES[id] : null);
 import { eventModel, EVENT_PAGE_IDS, EVENT_HEAD, EVENT_RIGHT, EVENT_BODY } from './eventpages.js';
 import { actState, actHints, tipSvg, votesBody, votesRight, ACT_PAGE, ACT_HEAD } from './actions.js';
 import { shadeDefs, areaPath, halo, shadeOf } from './shade.js';
@@ -56,12 +57,16 @@ export const PAGES = [
   { id: 'orders', title: 'Orders & Risiko' },                 // offene Orders, Margin, Knock-out-Abstand (eventpages.js)
   { id: 'kampagne', title: 'Kampagne & HV live' },            // nur solange Kampagne oder Bieterkampf läuft (eventpages.js)
   { id: 'abstimmung', title: 'Abstimmungen (HV, Kampagnen)' }, // offene Abstimmungen, ab Firmware 1.5.0 per Taste (actions.js)
+  { id: 'karte', title: 'Karte von Wiborien' },               // Regionen, Sitze der Depot- und Merklistenwerte, Wetter (zusatzpages.js)
+  { id: 'saison', title: 'Saisonkurve' },                     // Depotwert der Saison gegen WIBO-10 und Nachbarn (zusatzpages.js)
+  { id: 'freunde', title: 'Clan & Freunde' },                 // Clan-Pinnwand und eigene Nachrichten, nur lesen (zusatzpages.js)
+  { id: 'begriff', title: 'Begriff des Tages' },              // ein Glossarbegriff je Tag mit Beispiel am eigenen Depot (zusatzpages.js)
 ];
 export const PAGE_IDS = PAGES.map((p) => p.id);
 export const NOTE_PAGE = 'benachrichtigungen';
 /** Seiten, die man selbst zuschaltet (ab Werk aus, kommen auch zu bestehenden Auswahlen nicht von selbst dazu) */
 export const OPTIONAL_PAGES = [NOTE_PAGE, 'briefing', 'abend', 'kurse', 'gross', 'battle', 'abendhandel', 'bedienung', 'gesten', 'boersennews', 'chef', 'termine', 'rangliste', 'depotdetail', 'woche', 'heute',
-  'zeitung', 'steckbrief', 'politik', 'konjunktur', 'berichtssaison', 'orders', 'kampagne', 'abstimmung'];
+  'zeitung', 'steckbrief', 'politik', 'konjunktur', 'berichtssaison', 'orders', 'kampagne', 'abstimmung', 'karte', 'saison', 'freunde', 'begriff'];
 /** Nachtbild in der Nachtruhe (Tagesfazit oder Morgen-Briefing mit „Nachtruhe bis …“, morepages.js nightPageOf); keine wählbare Seite */
 export const NIGHT_PAGE = 'nacht';
 const HEAD = { markt: 'Markt & Depot', meldungen: 'Meldungen', firma: 'Meine Firma', aufgaben: 'Aufgaben & Ligen', merkliste: 'Merkliste', briefing: 'Morgen-Briefing', abend: 'Abendbilanz', kurse: 'Kurse', gross: 'Großanzeige', battle: 'Battle live', abendhandel: 'Außerbörslich', bedienung: 'Bedienung', gesten: 'Bedienung', boersennews: 'Börsennachrichten', chef: 'Chefbüro' };
