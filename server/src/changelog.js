@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.167.0', date: '2026-12-13', title: 'Lebendige Außenbilder', items: [
+    { type: 'neu', text: 'Nachrichtenbilder draußen neu: Börse mit großer Bronzeskulptur (Stier im Angriff, Bär mit erhobener Pranke), Fernsehteam und Büroleuten; Parlament mit Kuppel, Fahnen, Absperrung, Presse und Besuchern.' },
+    { type: 'neu', text: 'Kiosk, Reisebüro, Apotheke und Café aus der Nähe mit Zeitungsständer, Weltkarte im Schaufenster, grünem Kreuz und Cafétischen; Wahllokal vor einer Schule statt einer riesigen Urne.' },
+    { type: 'neu', text: 'Kraftwerk, Rechenzentrum, Pipeline, Güterzug, Viadukt, Bahnhof, Straßenbahn, Lkw-Kolonne und Luftfracht als neue Motive; Gewitter und Regenbogen mit Menschen.' },
+    { type: 'besser', text: 'Außenbilder auf Augenhöhe mit einer Menschengruppe im Vordergrund; die Kursrichtung zeigt eine Infostele am Bildrand statt einer schwebenden Karte.' },
+    { type: 'fix', text: 'Kanal-Kulisse verschlankt: Demonstrationen am Kanal laden wieder schnell.' },
+  ] },
   { version: '0.166.0', date: '2026-12-13', title: 'Infomonitor-Firmware 1.8.0: schneller durch besseren Zwischenspeicher', items: [
     { type: 'neu', text: 'Infomonitor-Firmware 1.8.0: Alle bis zu 20 Seiten samt Unterseiten werden vorab geladen, auch die Plätze 13 bis 20 blättern jetzt ohne WLAN.' },
     { type: 'besser', text: 'Seiten liegen gepackt im Gerät (etwa ein Drittel des Platzes): Blättern und Aufwachen sind schneller, der Speicher wird geschont.' },
