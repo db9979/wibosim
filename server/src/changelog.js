@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.175.0', date: '2026-12-13', title: 'Nachrichtenbilder, Runde 2', items: [
+    { type: 'besser', text: 'Tankstelle, Ladepark, Fahnen vor der Staatskanzlei, Landgericht mit Waage, Gewächshaus, Grenzzaun, Kontrollschranke, Baustellen-Warnleuchte und Maklerbüro sind jetzt räumliche Szenen mit Licht und Schatten.' },
+    { type: 'neu', text: 'Neue Bilder: Fertigungshalle mit Schweißrobotern und sechs Sportszenen (Stadion, Anzeigetafel, Pokalübergabe, Siegerpodest, Zieleinlauf, Vereinsfest) mit erfundenen Vereinen.' },
+    { type: 'besser', text: 'Reede, Leuchtturm, Flussbrücke, Schneesturm und Weinlese sind komplett neu gezeichnet; im Winter wird aus der Weinlese eine Eisweinlese.' },
+    { type: 'fix', text: 'Am Wasser endet die Spiegelung sauber an der Kaimauer, Frachter liegen nicht mehr auf Landzungen, und bei tiefer Abendsonne stehen keine dunklen Schatten mehr am Himmel.' },
+    { type: 'besser', text: 'Die Provinzfahnen tragen ein eigenes Wappen und eigene Farben.' },
+  ] },
   { version: '0.174.1', date: '2026-12-13', title: 'Firmenförderung belastet den Haushalt sofort', items: [
     { type: 'fix', text: 'Förderungen für Spielerfirmen sind einmalige Ausgaben: Sie erscheinen wieder sofort im Staatshaushalt und werden danach gegenfinanziert, statt sich wie ein Gesetz über Wochen aufzubauen.' },
   ] },

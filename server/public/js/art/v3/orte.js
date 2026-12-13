@@ -128,6 +128,11 @@ export function cloth(c, X, Yt, Z, wm, hm, cols, o = {}) {
     const k = cols.length;
     for (let j = 0; j < k; j++) s += P(band(j / k, (j + 1) / k + 0.002), col(cols[j]));
   }
+  // Provinzfahne: Wappenscheibe nahe am Mast (unterscheidet sie sicher von echten Streifenfahnen)
+  if (!o.wibo && o.emblem !== false) {
+    const e = pt(0.27, 0.5), rr = Math.max(0.7, c.sx(hm * 0.2, Z));
+    s += C(e[0], e[1], rr * 1.18, col('#f3ead3')) + C(e[0], e[1], rr, col(cols[0])) + C(e[0], e[1], rr * 0.45, col('#e0a83a'));
+  }
   // Falten: Verlauf entlang des Tuchs (hell auf den Wellenbergen, dunkel in den Tälern)
   const q0 = pt(0, 0.5), q1 = pt(1, 0.5), stops = [];
   for (let i = 0; i <= 8; i++) { const u = i / 8, v = Math.sin((u * 1.6 + ph) * Math.PI * 2 + Math.PI / 2) * c.side * dir; stops.push([n(u), v > 0 ? '#ffffff' : '#000000', Math.abs(v) * 0.16 * a + 0.02]); }
@@ -498,7 +503,8 @@ function saleItems(c, p, pl, r) {
 }
 
 // ================================================================================================ Fahnenreihe
-const FLAGS = [['#1f6f8b', '#f3ead3', '#1f6f8b'], ['#2a5a3a', '#f2efe6', '#2a5a3a'], ['#8c2f2f', '#e8c23a'], ['#1f3f6a', '#f2efe6', '#c0392b'], ['#e8c23a', '#2a4a7a'], ['#3a6a4a', '#e8c23a', '#3a6a4a'], ['#5a2f5a', '#f2efe6']];
+// Provinzfahnen: eigene Farbpaare (keine Ähnlichkeit zu echten Landesfahnen) und immer mit Wappenscheibe am Mast
+const FLAGS = [['#1f6f8b', '#f3ead3', '#1f6f8b'], ['#2a5a3a', '#f2efe6', '#2a5a3a'], ['#6a3a5a', '#efe3d0'], ['#35506a', '#d9b36a', '#35506a'], ['#7a4a2a', '#efe3d0', '#7a4a2a'], ['#3a6a6a', '#e6d7a8'], ['#5a2f5a', '#f2efe6']];
 /** Fahnenreihe vor dem Regierungssitz: hohe Masten auf dem Vorplatz (Landesfahne in der Mitte, Fahnen der Provinzen), Ehrenwache, Besucher */
 function flagItems(c, p, pl, r) {
   const items = [], X = pl.X, Z0 = pl.Z, T = c.T, k = r.int(5, 7), dx = 4.2;
