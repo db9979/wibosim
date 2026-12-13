@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.168.1', date: '2026-12-13', title: 'Prüfung des Barausgleichs stabil', items: [
+    { type: 'fix', text: 'Die automatische Prüfung des Barausgleichs zum Durchschnittskurs prüft jetzt die Rechenregel selbst und schlägt nicht mehr zufällig fehl. Damit gehen die Neuerungen aus 0.168.0 live.' },
+  ] },
   { version: '0.168.0', date: '2026-12-13', title: 'Börse realistischer (1): Lücken geschlossen', items: [
     { type: 'neu', text: 'Aufsichtsregel „Handel vor der eigenen Stimme“: Wer kurz vor seiner Stimme in betroffenen Branchen zugunsten seiner Stimmrichtung handelt (auch über Optionsscheine), dessen Stimme ruht für diese Vorlage; dazu Verwarnung bzw. Bußgeld. Der Abstimmungsdialog warnt vorher.' },
     { type: 'neu', text: 'ETFs haben außerhalb der Börsenzeit einen indikativen Wert (iNAV) aus den Abend- bzw. vorbörslichen Kursen ihrer Bestandteile.' },

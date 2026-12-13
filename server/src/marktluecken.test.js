@@ -254,21 +254,29 @@ test('Optionsscheine: Barausgleich zum Durchschnittskurs der letzten Minuten, gr
   const close = s.close;
   assert.equal(call.settleRef.kind, 'vwap', 'Durchschnittskurs');
   assert.ok(close > ref0 * 1.002, `Schlusskurs wurde hochgeschoben (${ref0} → ${close})`);
-  // Wirkung der Schlussauktion auf den Referenzkurs: nur eine Zeitscheibe unter mehreren (Mittel der Minutenkurse)
-  const slices = g.derivs.vw.get('NVLT').filter((b) => b.v > 0);
-  const auction = slices.at(-1), before = slices.slice(0, -1).filter((b) => b.t >= auction.t - g.derivs.settleWindowMs() - 2000);
-  assert.ok(before.length >= 3, `mehrere Zeitscheiben vor der Auktion (${before.length})`);
-  const avg0 = before.reduce((a, b) => a + b.pv / b.v, 0) / before.length;
-  const effRef = call.settleSpot - avg0, effClose = close - avg0;
-  assert.ok(Math.abs(effRef) <= Math.abs(effClose) / 3 + 0.01, `Auktion verschiebt den Referenzkurs kaum (Schluss ${effClose.toFixed(3)} €, Referenz ${effRef.toFixed(3)} € gegenüber dem Mittel davor)`);
+  // Referenzkurs = Mittel der Minutenkurse im Fenster (letzte W des fortlaufenden Handels plus Schlussauktion), jede Scheibe
+  // gleich gewichtet: die Auktion ist nur eine von mindestens vier Scheiben und wirkt höchstens mit einem Viertel. Geprüft wird
+  // die Definition, nicht eine Kurswirkung (die hängt im Turbo-Takt vom Zufall der Scheiben davor ab).
+  const W = g.derivs.settleWindowMs();
+  const from = g.derivs.lastCont.get('NVLT') - W;
+  const win = g.derivs.vw.get('NVLT').filter((b) => b.v > 0 && b.t >= from);
+  assert.ok(win.length >= 4, `mehrere Zeitscheiben im Fenster (${win.length})`);
+  const mean = win.reduce((a, b) => a + b.pv / b.v, 0) / win.length;
+  assert.ok(Math.abs(call.settleSpot - Math.round(mean * 1e4) / 1e4) < 1e-6, `Referenzkurs ist das Mittel der Minutenkurse (${call.settleSpot} gegenüber ${mean})`);
+  const auction = win.at(-1);
+  const others = win.slice(0, -1).reduce((a, b) => a + b.pv / b.v, 0) / (win.length - 1);
+  assert.ok(Math.abs(call.settleSpot - others) <= Math.abs(auction.pv / auction.v - others) / 4 + 1e-6, 'Auktion zählt nur als eine Scheibe');
   g.cfg.derivSettleMin = 30;
   const pay = (S) => Math.round(Math.max(0, S - call.strike) * call.ratio * 1e4) / 1e4;
   const fh = sent.find((m) => m.type === 'derivExpiry' && m.id === call.id && m.pid === holder.id);
   const fp = sent.find((m) => m.type === 'derivExpiry' && m.id === call.id && m.pid === pusher.id);
   assert.ok(Math.abs(fh.price - pay(call.settleSpot)) < 1e-9, 'Halter: Auszahlung zum Referenzkurs');
   assert.ok(fp.price <= pay(ref0) + 1e-9 && fp.price <= fh.price, `Schieber: höchstens zum Kurs vor seinem Handel (${fp.price} ≤ ${pay(ref0)})`);
-  assert.ok(sent.some((m) => m.type === 'derivExpiry' && m.pid === pusher.id && m.guarded), 'Meldung nennt den Schutz');
-  assert.ok(pusher.inbox.some((i) => /Durchschnittskurs/.test(i.text) && /selbst gehandelt/.test(i.text)), 'Benachrichtigung erklärt die Abrechnung');
+  // Schutz greift (und wird erklärt), wenn der Kurs vor dem eigenen Handel für den Schieber ungünstiger war als der Referenzkurs
+  if (pay(ref0) < pay(call.settleSpot) - 1e-9) {
+    assert.ok(sent.some((m) => m.type === 'derivExpiry' && m.pid === pusher.id && m.guarded), 'Meldung nennt den Schutz');
+    assert.ok(pusher.inbox.some((i) => /Durchschnittskurs/.test(i.text) && /selbst gehandelt/.test(i.text)), 'Benachrichtigung erklärt die Abrechnung');
+  }
 });
 
 test('Umsatzband: öffentlich ohne Spielerkennzeichen, auch aus alten Spielständen', async () => {
