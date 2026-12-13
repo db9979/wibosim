@@ -6,7 +6,8 @@
 import { mix, lighten, darken, n, dq, P, R, C, E, Ln, O, glow, castPole } from './core.js';
 import { solid, shadowBox, rq, rqd, textAt } from './bau3.js';
 import { standing } from './figur.js';
-import { boxStack, BOX } from './anlagen.js';
+import { boxStack, BOX, lattice, sagLine } from './anlagen.js';
+import { awning } from './bau3.js';
 import { worker, zNear, flat, seg, boxTruck, realTree, van, mesh, gatehouse, hall, crew, withFore, cone, parkRow } from './szenen.js';
 
 /** Viereck aus vier Weltpunkten */
@@ -448,9 +449,180 @@ function laptop(c, X, Z) {
   return R(a[0], b[1] - c.sx(0.02, Z), b[0] - a[0], Math.max(0.6, c.sx(0.03, Z)), '#2a2c30') + R(a[0], t[1], b[0] - a[0], b[1] - t[1], '#2a2c30') + R(a[0] + c.sx(0.02, Z), t[1] + c.sx(0.02, Z), b[0] - a[0] - c.sx(0.04, Z), b[1] - t[1] - c.sx(0.04, Z), c.T.night || c.T.lamps ? '#8ac8ff' : '#4a7aa8');
 }
 
+
+// ================================================================================================ Stromtrasse
+/**
+ * Hochspannungstrasse über Feldern: Gittermasten (Donaumast mit drei Traversen) ziehen schräg in die Tiefe, die
+ * Leiterseile hängen zwischen ihnen durch, Isolatorketten an den Traversen; am vordersten Mast ein Montagetrupp
+ * mit Wagen, Kabeltrommel und Absperrung.
+ */
+function gridItems(c, p, pl, r) {
+  const items = [], X = pl.X, Z0 = pl.Z, dir = r.sign(), T = c.T;
+  const arms = [[7.5, 30], [10.5, 36], [6, 42]], H = 46;
+  const towers = [];
+  for (let i = -1; i < 8; i++) towers.push([X + dir * i * 22, Z0 + i * 55]);
+  const col = '#6a6e76';
+  for (const [i, [Xt, Zt]] of towers.entries()) {
+    if (Zt < 3) continue;
+    items.push({ z: Zt, f: () => {
+      let t = lattice(c, Xt, Zt, H, 4.2, arms, col);
+      // Isolatorketten an den Traversenenden (kurz senkrecht nach unten)
+      let d = '';
+      for (const [ax, ay] of arms) for (const sd of [-1, 1]) d += seg(c, [Xt + sd * ax, ay, Zt], [Xt + sd * ax, ay - 2.4, Zt]);
+      t += Ln(d, c.air('#4a5058', Zt, 0.9), Math.max(0.5, c.sx(0.25, Zt)));
+      // Seile zum nächsten Mast (in der Tiefe dahinter)
+      const nx = towers[i + 1];
+      if (nx) {
+        let w = '';
+        for (const [ax, ay] of arms) for (const sd of [-1, 1]) w += sagLine(c, [Xt + sd * ax, ay - 2.4, Zt], [nx[0] + sd * ax, ay - 2.4, nx[1]], 6);
+        w += sagLine(c, [Xt, H, Zt], [nx[0], H, nx[1]], 4);
+        t = Ln(w, c.air('#3a3e44', Zt, 0.9), Math.max(0.5, c.sx(0.06, Zt))) + t;
+      }
+      return t;
+    } });
+  }
+  // Montagetrupp am vordersten Mast auf dem Feld
+  const [X1, Z1] = towers.find(([, z]) => z >= Z0 - 1) ?? [X, Z0];
+  const wr = r.fork('trupp'), sx = -dir;
+  items.push({ z: Z1 - 6, f: () => van(c, X1 + sx * 9, Z1 - 6, dir, '#f2f2ee', wr.fork('van'), 'NETZBAU') });
+  items.push({ z: Z1 - 4, f: () => drum(c, X1 + sx * 3.5, Z1 - 4) });
+  crew(c, items, X1 + sx * 1.5, Z1 - 5.5, 3, wr.fork('crew'));
+  items.push({ z: Z1 - 7.5, f: () => worker(c, X1 - sx * 2.5, Z1 - 7.5, wr.fork('zeigt'), { dir: sx, m: sx, pose: 'zeigen' }) });
+  for (let i = 0; i < 4; i++) items.push({ z: Z1 - 9, f: () => cone(c, X1 + sx * (i * 2.2 - 2), Z1 - 9) });
+  const tr = r.fork('baeume');
+  for (let i = 0; i < 6; i++) { const Zq = Z0 + tr.range(20, 200), Xq = X + (i % 2 ? -1 : 1) * tr.range(18, 80); items.push({ z: Zq, f: ((rr) => () => realTree(c, Xq, Zq, rr, rr.range(7, 12)))(tr.fork(`b${i}`)) }); }
+  return { items, ground: '', people: 0, keep: () => false };
+}
+/** Kabeltrommel aus Holz auf dem Boden (Seitenansicht, Durchmesser 1,8 m) */
+function drum(c, X, Z) {
+  const Y = c.ground(X, Z);
+  c.foot('Kabeltrommel', X, Y, Z);
+  shadowBox(c, X - 0.9, X + 0.9, Z, Z + 1.1, 1.8, Y, 0.4);
+  const q = c.p(X, Y + 0.9, Z), rr = c.sx(0.9, Z);
+  return C(q[0], q[1], rr, shaded(c, '#b08a5a', Z)) + C(q[0], q[1], rr * 0.62, shaded(c, '#2a2c30', Z)) + C(q[0], q[1], rr * 0.18, shaded(c, '#8a6a40', Z));
+}
+
+// ================================================================================================ Funkmast
+/**
+ * Mobilfunkmast am Ortsrand: Gittermast mit drei Antennenträgern (Paneele), zwei Richtfunkschüsseln, Technikschränke im
+ * eingezäunten Fuß, Techniker mit Tablet und Wartungswagen; dahinter Dächer und Felder.
+ */
+function mastItems(c, p, pl, r) {
+  const items = [], X = pl.X, Z0 = pl.Z, H = 42;
+  const gravel = c.air(c.shade(c.T.snow ? '#e6eaee' : '#a8a296', [0, 1, 0]), Z0, 0.9);
+  const ground = flat(c, [[X - 6, Z0 - 6], [X + 6, Z0 - 6], [X + 6, Z0 + 6], [X - 6, Z0 + 6]], 0.006, gravel);
+  items.push({ z: Z0, f: () => {
+    let t = lattice(c, X, Z0, H, 2.4, [[1.6, H - 0.5], [1.8, H - 6], [1.4, H - 14]], '#8a9098');
+    // Antennenpaneele an drei Ebenen (vorn sichtbar), Richtfunkschüsseln
+    const pan = shaded(c, '#eef0f2', Z0);
+    for (const [y, k] of [[H - 2.6, 3], [H - 8.2, 2]]) for (let j = 0; j < k; j++) { const x = X + (j - (k - 1) / 2) * 1.5; t += rq(c, x - 0.22, y - 1.3, x + 0.22, y + 1.3, Z0 - 0.4, pan) + rq(c, x - 0.22, y - 1.3, x - 0.14, y + 1.3, Z0 - 0.41, c.air('#b8bcc0', Z0, 0.9)); }
+    for (const [sd, y] of [[-1, H - 14], [1, H - 17]]) { const q = c.p(X + sd * 1.6, y, Z0 - 0.4), rr = c.sx(0.6, Z0); t += E(q[0] + sd * rr * 0.3, q[1], rr * 0.55, rr, shaded(c, '#e4e6e8', Z0)) + E(q[0] + sd * rr * 0.42, q[1], rr * 0.35, rr * 0.75, c.air('#c8ccd0', Z0, 0.9)); }
+    // Warnleuchte oben (nachts rot)
+    const tp = c.p(X, H + 0.6, Z0);
+    if (c.T.night || c.T.lamps) { t += glow({ ...c, L: 3 }, tp[0], tp[1], Math.max(3, c.sx(1.5, Z0)), '#ff4a3a', '#ffd0c8', 0.9); if (c.mirror == null) c.hooks.push({ t: 'led', x: tp[0], y: tp[1], r: Math.max(2, c.sx(0.8, Z0)), col: '#ff4a3a' }); }
+    return t;
+  } });
+  // Technikschränke und Zaun am Fuß
+  for (let j = 0; j < 3; j++) { const xs = X - 3.2 + j * 1.3; items.push({ z: Z0 - 2.2, f: () => { c.foot('Schrank', xs, 0, Z0 - 2.2); shadowBox(c, xs - 0.5, xs + 0.5, Z0 - 2.2, Z0 - 1.5, 1.7, 0, 0.4); return solid(c, xs - 0.5, xs + 0.5, 0, 1.7, Z0 - 2.2, Z0 - 1.5, '#d8dcd4', { snow: true, face: (nm, F, w) => (nm === 'front' ? P(F.q(0.1, 1.45, 0.25, 1.55), '#3fd18a') + P(F.q(0.06, 0.1, w - 0.06, 1.3), c.air('#c4c8c0', Z0, 0.85)) : '') }); } }); }
+  items.push({ z: Z0 - 5.5, f: () => mesh(c, X - 6, X + 6, Z0 - 5.5, 2.2, '#5a6068', { top: true }) });
+  const wr = r.fork('technik');
+  items.push({ z: Z0 - 3.4, f: () => worker(c, X - 1.6, Z0 - 3.4, wr.fork('a'), { dir: -1, m: -1, hands: [[-4, 62], [6, 63]] }) + rq(c, X - 1.85, 1.02, X - 1.4, 1.12, Z0 - 3.6, '#1a1c20') });
+  items.push({ z: Z0 - 7.5, f: () => van(c, X + 10, Z0 - 7.5, -1, '#f2f2ee', wr.fork('van'), 'FUNKNETZ SERVICE') });
+  const tr = r.fork('baeume');
+  for (let i = 0; i < 4; i++) { const Zq = Z0 + tr.range(10, 60), Xq = X + (i % 2 ? -1 : 1) * tr.range(10, 30); items.push({ z: Zq, f: ((rr) => () => realTree(c, Xq, Zq, rr, rr.range(7, 11)))(tr.fork(`b${i}`)) }); }
+  return { items, ground, people: 0, keep: () => false };
+}
+
+// ================================================================================================ Bodenstation
+/** Parabolantenne auf Sockel (Durchmesser D m), Schüssel nach links/rechts geneigt (tilt in Grad), Speisearm mit Erreger */
+function dish(c, X, Z, D, tilt, r) {
+  const Y = c.ground(X, Z), hc = D * 0.62;
+  c.foot('Antenne', X, Y, Z);
+  c.dim('Antenne', X, Y, Z, Y + hc + D / 2);
+  shadowBox(c, X - D / 2, X + D / 2, Z, Z + D * 0.6, hc + D * 0.3, Y, 0.4);
+  let s = solid(c, X - D * 0.12, X + D * 0.12, Y, Y + hc * 0.8, Z, Z + D * 0.24, '#d8dcdf', { snow: true });
+  s += solid(c, X - D * 0.2, X + D * 0.2, Y, Y + 0.6, Z - 0.1, Z + D * 0.3, '#b8b4ac', { snow: true });
+  const q = c.p(X, Y + hc, Z - 0.2), rx = c.sx(D / 2, Z), ry = rx * 0.42, a = tilt;
+  const sh = (col) => c.air(c.shade(col, [0, 0, -1], 0.95), Z, 0.85);
+  s += `<g transform="rotate(${a} ${n(q[0])} ${n(q[1])})">`;
+  s += E(q[0], q[1], rx, ry * 1.6, sh('#c8ccd0'));
+  s += E(q[0], q[1] - ry * 0.25, rx * 0.97, ry * 1.3, c.rgu([[0, sh('#ffffff')], [1, sh('#d8dcdf')]], q[0], q[1] - ry * 0.4, rx));
+  // Speisearm (drei Streben) zum Erreger vor der Schüssel
+  const f = [q[0], q[1] - ry * 2.6];
+  s += Ln(`M${n(q[0] - rx * 0.6)} ${n(q[1] - ry * 0.1)}L${n(f[0])} ${n(f[1])}M${n(q[0] + rx * 0.6)} ${n(q[1] - ry * 0.1)}L${n(f[0])} ${n(f[1])}M${n(q[0])} ${n(q[1] + ry * 0.8)}L${n(f[0])} ${n(f[1])}`, sh('#8a9098'), Math.max(0.5, c.sx(0.12, Z)));
+  s += C(f[0], f[1], Math.max(1, c.sx(0.35, Z)), sh('#5a6068'));
+  return s + '</g>';
+}
+/**
+ * Bodenstation für Satelliten (Raumfahrt, Telekommunikation): drei große Parabolantennen auf Sockeln in einer Reihe,
+ * Betriebsgebäude mit Fensterband, Zaun, ein Ingenieurteam auf dem Weg; nachts Sterne über der Anlage.
+ */
+function stationItems(c, p, pl, r) {
+  const items = [], X = pl.X, Z0 = pl.Z, k = 3;
+  const ground = flat(c, [[X - 30, Z0 - 8], [X + 30, Z0 - 8], [X + 30, Z0 + 20], [X - 30, Z0 + 20]], 0.006, c.air(c.shade(c.T.snow ? '#e6eaee' : '#b8b4a8', [0, 1, 0]), Z0, 0.9));
+  const tl = r.range(-35, -15) * r.sign();
+  for (let i = 0; i < k; i++) { const Xd = X + (i - 1) * 19, Zd = Z0 + (i % 2) * 4, D = i === 1 ? 15 : 11; items.push({ z: Zd, f: () => dish(c, Xd, Zd, D, tl, r.fork(`d${i}`)) }); }
+  const Xb = X + r.pick([-1, 1]) * 30;
+  items.push({ z: Z0 + 2, f: () => { c.foot('Haus', Xb, 0, Z0 + 2); shadowBox(c, Xb - 7, Xb + 7, Z0 + 2, Z0 + 12, 6, 0, 0.4); return solid(c, Xb - 7, Xb + 7, 0, 6, Z0 + 2, Z0 + 12, '#e4e2dc', { snow: true, face: (nm, F, w) => (nm === 'front' ? P(F.q(0.6, 2.4, w - 0.6, 4.2), c.air(c.T.night || c.T.lamps ? '#f2d79a' : '#4a6a8a', Z0, 0.85)) : '') }) + textAt(c, Xb, 4.6, Z0 + 1.98, 0.6, 'BODENSTATION NORDHEIDE', c.air('#2a3a4a', Z0, 0.8), { weight: 800 }); } });
+  items.push({ z: Z0 - 8, f: () => mesh(c, X - 30, X + 30, Z0 - 8, 2.2, '#5a6068', { top: true }) });
+  const gr = r.fork('team');
+  for (let i = 0; i < 3; i++) { const Xi = X - 4 + i * 0.8, Zi = Z0 - 4 + gr.range(-0.3, 0.3), rr = gr.fork(`t${i}`); items.push({ z: Zi, f: () => standing(c, Xi, Zi, rr, { back: i !== 1, dir: 1, m: 1, coat: rr.pick(['#e8e4dc', '#2f5d8a', '#3a3a40']), pose: i === 1 ? 'zeigen' : undefined }) }); }
+  return { items, ground, people: 0, keep: () => false };
+}
+
+// ================================================================================================ Wochenmarkt
+/** Marktstand: Tisch mit Kisten voller Ware, Dach aus gestreifter Plane auf Stangen, Händler dahinter */
+function stall(c, X, Z, r, kind) {
+  const Y = c.ground(X, Z), w = 3.6, x0 = X - w / 2, x1 = X + w / 2, col = r.pick(['#c0392b', '#2f6e9a', '#3f7a52', '#d8a02a', '#e8e4dc']);
+  c.foot('Marktstand', X, Y, Z);
+  shadowBox(c, x0, x1, Z, Z + 2.2, 2.6, Y, 0.35);
+  let s = '';
+  // Händlerin hinter dem Tisch, Rückwand, Stangen
+  s += rq(c, x0, Y, x0 + 0.06, Y + 2.5, Z + 2.0, c.air('#5a5e66', Z, 0.8)) + rq(c, x1 - 0.06, Y, x1, Y + 2.5, Z + 2.0, c.air('#5a5e66', Z, 0.8));
+  s += standing(c, X + r.range(-0.8, 0.8), Z + 1.2, r.fork('haendler'), { dir: 1, hands: [[-10, 56], [12, 60]], kind: 'pulli' });
+  s += solid(c, x0 + 0.1, x1 - 0.1, Y, Y + 0.85, Z, Z + 0.9, '#8a6a4a', { snow: false });
+  // Kisten mit Ware (Obst, Gemüse, Blumen, Käse) als Reihen kleiner Formen auf dem Tisch
+  const goods = { obst: ['#d8402a', '#f2a030', '#e8d040', '#7ab03a'], gemuese: ['#3f8a3a', '#e86a2a', '#8a3a6a', '#c8b060'], blumen: ['#e84a7a', '#f2d040', '#c03a8a', '#f4f2ec'], kaese: ['#f2d070', '#e8c060', '#f4e4a0', '#d8a040'] }[kind];
+  for (let j = 0; j < 4; j++) {
+    const a = x0 + 0.25 + j * 0.82, ga = goods[j % 4];
+    s += solid(c, a, a + 0.72, Y + 0.85, Y + 1.05, Z + 0.05, Z + 0.6, '#b89a6a', { snow: false });
+    const q0 = c.p(a + 0.08, Y + 1.08, Z + 0.06), q1 = c.p(a + 0.64, Y + 1.08, Z + 0.06), rr = Math.max(0.7, c.sx(0.07, Z));
+    let d = '';
+    for (let u = q0[0] + rr; u < q1[0] - rr * 0.5; u += rr * 1.8) for (let v = 0; v < 2; v++) d += `M${n(u + v * rr * 0.9)} ${n(q0[1] - v * rr * 1.2)}m${n(-rr)} 0a${n(rr)} ${n(rr)} 0 1 0 ${n(2 * rr)} 0a${n(rr)} ${n(rr)} 0 1 0 ${n(-2 * rr)} 0`;
+    s += P(d, c.air(c.shade(ga, [0, 0.5, -0.8], 0.95), Z, 0.8));
+  }
+  s += rq(c, x0 + 0.3, Y + 0.45, x0 + 1.1, Y + 0.75, Z - 0.01, c.air('#f4f2ec', Z, 0.8));
+  s += awning(c, x0 - 0.1, x1 + 0.1, Z + 2.1, Y + 2.6, 2.3, 0.35, col, col !== '#e8e4dc');
+  return s;
+}
+/** Wochenmarkt auf dem Platz: zwei Reihen Stände, Kundschaft mit Taschen und Körben, Bummler, Altbauten dahinter */
+function marketItems(c, p, pl, r) {
+  const items = [], X = pl.X, Z0 = pl.Z;
+  const kinds = ['obst', 'gemuese', 'blumen', 'kaese'], sr = r.fork('staende');
+  for (const [row, Zr] of [[0, Z0], [1, Z0 + 7]]) for (let i = -2; i <= 2; i++) {
+    const Xs = X + i * 4.2 + row * 2.1, rr = sr.fork(`s${row}${i}`), kind = rr.pick(kinds);
+    items.push({ z: Zr, f: () => stall(c, Xs, Zr, rr, kind) });
+  }
+  const kr = r.fork('kunden');
+  for (let i = 0; i < 7; i++) {
+    const Xi = X + kr.range(-9, 9), Zi = Z0 - kr.range(0.8, 4.5), rr = kr.fork(`k${i}`);
+    const shop = rr.chance(0.5);
+    items.push({ z: Zi, f: () => {
+      let t = standing(c, Xi, Zi, rr, { back: rr.chance(0.6), dir: rr.sign(), hands: shop ? [[-11, 44], [10, 50]] : undefined, pose: shop ? undefined : rr.pick(['haengen', 'zeigen', 'handy2']) });
+      if (shop && t) { const Y = c.ground(Xi, Zi), u = 1.75; t += rq(c, Xi - 0.42, Y + 0.42, Xi - 0.16, Y + 0.78, Zi - 0.05, c.air(rr.pick(['#c8a070', '#3f7a52', '#2f5d8a', '#c0392b']), Zi, 0.8)); }
+      return t;
+    } });
+  }
+  return { items, people: 2, keep: (Xp, Zp) => Zp < Z0 - 1 || Zp > Z0 + 10 };
+}
+
 // ================================================================================================ Verzeichnis
 const LAND = (o) => ({ fam: 'land', fit: false, center: true, ...o, pre: (c, p, pl) => { pl.noPath = true; pl.band = [0, pl.Z + (o.band ?? 60)]; } });
 export const WERKE_M = {
+  'energie:netz': withFore(LAND({ dims: { w: 22, h: 46, d: 6 }, frac: 0.95, tf: { wide: 0.62, close: 0.66, low: 0.5, high: 0.68 }, eye: { wide: 2.4, close: 2.2, low: 1.6, high: 10 }, band: 450, build: gridItems }), { cam: { wide: 2.0, close: 1.9, low: 1.3 }, g: { vest: true, mood: 'zeigen' } }),
+  'technik:funkmast': withFore(LAND({ fit: true, fitK: 1.15, dims: { w: 12, h: 44, d: 12 }, frac: 0.75, tf: { wide: 0.6, close: 0.64, low: 0.5, high: 0.66 }, eye: { wide: 2.4, close: 2.2, low: 1.6, high: 10 }, band: 80, build: mastItems }), { cam: { wide: 2.0, close: 1.9, low: 1.3 }, g: { mood: 'schauen' } }),
+  'technik:antennen': withFore(LAND({ dims: { w: 56, h: 17, d: 20 }, frac: 1.35, tf: { wide: 0.45, close: 0.5, low: 0.34, high: 0.56 }, eye: { wide: 2.6, close: 2.4, low: 1.6, high: 12 }, band: 80, build: stationItems }), { cam: { wide: 2.1, close: 2.0, low: 1.3 }, g: { mood: 'zeigen' } }),
+  'konsum:markt': withFore({ fam: 'stadt', fit: false, center: true, dims: { w: 22, h: 3, d: 10 }, frac: 1.5, tf: { wide: 0.52, close: 0.56, low: 0.38, high: 0.6 }, eye: { wide: 3, close: 2.8, low: 1.8, high: 10 }, pre: (c, p, pl) => { pl.noProps = true; pl.noFlags = true; }, build: marketItems }, { cam: { wide: 2.0, close: 1.9, low: 1.2 }, g: { shop: true } }),
   'energie:oelpumpe': withFore(LAND({ dims: { w: 11, h: 7.5, d: 3 }, frac: 0.75, tf: { wide: 0.5, close: 0.55, low: 0.38, high: 0.62 }, eye: { wide: 2.4, close: 2.2, low: 1.5, high: 9 }, band: 200, build: oilItems }), { cam: { wide: 2.0, close: 1.9, low: 1.2 }, g: { vest: true, mood: 'zeigen' } }),
   'energie:gastanks': withFore(LAND({ dims: { w: 44, h: 17, d: 18 }, frac: 1.2, tf: { wide: 0.42, close: 0.46, low: 0.3, high: 0.55 }, eye: { wide: 2.6, close: 2.4, low: 1.6, high: 12 }, build: gasItems }), { cam: { wide: 2.1, close: 2.0, low: 1.2 }, g: { vest: true } }),
   'handel:zoll': withFore(LAND({ dims: { w: 16, h: 7.4, d: 8 }, frac: 1.0, tf: { wide: 0.42, close: 0.46, low: 0.3, high: 0.55 }, eye: { wide: 2.4, close: 2.2, low: 1.6, high: 10 }, band: 120, build: customsItems }), { cam: { wide: 2.0, close: 1.9, low: 1.3 }, g: { mood: 'reden' } }),
