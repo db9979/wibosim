@@ -286,7 +286,7 @@ function harvestItems(c, p, pl, r, sc) {
   // Feldrand: Lkw mit Kippmulde wartet auf dem Feldweg, Hof mit Silos dahinter, Baumreihe
   const Zr = Z0 + 120 + r.range(0, 40);
   items.push({ z: Zr + 12, f: farmstead(c, sd * r.range(20, 60), Zr + 12, r.fork('hof')) });
-  for (let i = 0; i < 9; i++) { const Z = Zr + r.range(-4, 6), Xt = ((r.range(0.02, 0.98) * c.W - c.cx) * Z) / c.f; items.push({ z: Z, f: ((Xt, Z, rr) => () => streetTree(c, Xt, Z, rr, rr.range(8, 13)))(Xt, Z, r.fork(`b${i}`)) }); }
+  for (let i = 0; i < 9; i++) { const Z = Zr + r.range(-4, 6), Xt = ((r.range(0.02, 0.98) * c.W - c.cx) * Z) / c.f; items.push({ z: Z, f: ((Xt, Z, rr) => () => realTree(c, Xt, Z, rr, rr.range(8, 13)))(Xt, Z, r.fork(`b${i}`)) }); }
   // Landwirtin am Feldrand mit Blick aufs Feld
   const Zp = Math.max(zn * 1.25, Z0 * 0.55), Xp = X - sd * r.range(5, 8);
   items.push({ z: Zp, f: () => standing(c, Xp, Zp, r.fork('bauer'), { back: true, coat: '#4f6d4f', hands: [[-9, 52], [9, 52]] }) });
@@ -640,6 +640,7 @@ function siteItems(c, p, pl, r, sc, stage = 'rohbau') {
     items.push({ z: Zp, f: () => car(c, Xp, Zp, pr.sign(), pr.pick(['#2f5d8a', '#e2e0d8', '#8c2f2f', '#3a3a40', '#9aa2ac']), pr) });
   }
   for (const sd of [-1, 1]) { const Zl = Zw, Xl = sd * bw * 0.75; items.push({ z: Zl, f: () => lamp(c, Xl, Zl, -sd) }); }
+  for (const sd of [-1, 1]) { const Zt = Zw + 0.4, Xt = sd * (bw * 0.75 + 6); items.push({ z: Zt, f: () => realTree(c, Xt, Zt, r.fork(`baum${sd}`), 9) }); }
   passers(c, items, zNear(c, 0, 4) * 1.1, Zw, r.fork('passanten'), 5);
   return { items, people: 3, keep: (Xp, Zp) => Zp < Zf - 1 };
 }
@@ -721,7 +722,7 @@ function windparkItems(c, p, pl, r) {
   items.push({ z: Zv, f: () => van(c, Xv, Zv, vr.sign(), '#f2f2ee', vr, 'SERVICE') });
   for (let i = 0; i < 2; i++) { const Zw = Zv - vr.range(1.2, 3), Xw = Xv - vr.range(2, 5); items.push({ z: Zw, f: () => worker(c, Xw, Zw, vr.fork(`w${i}`), { back: i === 0, hands: i ? [[-10, 50], [14, 96]] : undefined }) }); }
   // Feldrand: Hecke und Bäume seitlich, Ackerfrucht vorn
-  for (let i = 0; i < 6; i++) { const Zt = vr.range(30, 160), Xt = ((vr.pick([vr.range(0.02, 0.2), vr.range(0.8, 0.98)]) * c.W - c.cx) * Zt) / c.f; items.push({ z: Zt, f: ((Xt, Zt, rr) => () => streetTree(c, Xt, Zt, rr, rr.range(7, 11)))(Xt, Zt, vr.fork(`b${i}`)) }); }
+  for (let i = 0; i < 6; i++) { const Zt = vr.range(30, 160), Xt = ((vr.pick([vr.range(0.02, 0.2), vr.range(0.8, 0.98)]) * c.W - c.cx) * Zt) / c.f; items.push({ z: Zt, f: ((Xt, Zt, rr) => () => realTree(c, Xt, Zt, rr, rr.range(7, 11)))(Xt, Zt, vr.fork(`b${i}`)) }); }
   return { items, ground, people: 0, keep: () => false };
 }
 function solarItems(c, p, pl, r) {
@@ -770,7 +771,7 @@ function solarItems(c, p, pl, r) {
 // ================================================================================================ Verzeichnis
 /** Baustelle: kein Platzschmuck; die oberste Decke des Rohbaus ist im Grundriss begehbarer Boden */
 function siteGround(c, p, pl) {
-  pl.noPlaza = true; pl.noFlags = true;
+  pl.noPlaza = true; pl.noFlags = true; pl.noTrees = true;
   const g0 = c.ground, bw = pl.dims.w * 0.6, x0 = pl.X - bw / 2, x1 = pl.X + bw / 2;
   const fl = p.motif === 'bagger' ? 2 : p.motif === 'geruest' ? 7 : 6, yt = (fl - 1) * 3.1 + 0.3;
   c.ground = (X, Z) => (X > x0 + 0.3 && X < x1 - 0.3 && Z > pl.Z + 0.5 && Z < pl.Z + pl.d - 0.5 ? yt : g0(X, Z));
@@ -825,7 +826,7 @@ function hospitalItems(c, p, pl, r, sc, kind = 'klinik') {
       let t = '';
       for (let j = 1; j < fl; j++) t += F.q(0, j * fh + 0.95, w, j * fh + 1.25);
       t = P(t, c.air(band, ZZ, 0.8), O(0.85));
-      t += windows(c, F, w, h - 1, ZZ, r.fork(nm), { dx: 3.0, ww: 2.2, wh: 1.45, y0: fh + 1.45, dy: fh, glass: mix('#3a5a7a', c.T.sky[2] ?? '#9ab', 0.4) });
+      t += windows(c, F, w, h - 1, ZZ, r.fork(nm), { dx: 3.6, ww: 2.6, wh: 1.45, y0: fh + 1.45, dy: fh, glass: mix('#3a5a7a', c.T.sky[2] ?? '#9ab', 0.4) });
       return t + P(F.q(0, h - 0.5, w, h), c.air(darken(wall, 0.12), ZZ, 0.8));
     } });
     const tx = dir > 0 ? x1 - 9 : x0 + 5;
@@ -868,7 +869,7 @@ function hospitalItems(c, p, pl, r, sc, kind = 'klinik') {
   const vr = r.fork('vorplatz');
   for (let i = 0; i < 2; i++) { const Zp = Z0 - vr.range(2, 4), Xp = X - dir * (6 + vr.range(-3, 3)); items.push({ z: Zp, f: ((Xp, Zp, rr) => () => medic(c, Xp, Zp, rr, 'pflege'))(Xp, Zp, vr.fork(`p${i}`)) }); }
   const Zt = Z0 - 6;
-  for (const sd of [-1, 1]) { const Xt = X + sd * (bw / 2 + 4); items.push({ z: Zt, f: ((Xt, rr) => () => streetTree(c, Xt, Zt, rr, rr.range(8, 11)))(Xt, vr.fork(`t${sd}`)) }); }
+  for (const sd of [-1, 1]) { const Xt = X + sd * (bw / 2 + 4); items.push({ z: Zt, f: ((Xt, rr) => () => realTree(c, Xt, Zt, rr, rr.range(8, 11)))(Xt, vr.fork(`t${sd}`)) }); }
   const Zr = Z0 - (small ? 13 : 19);
   const pr = r.fork('parken');
   for (let i = 0; i < 6; i++) {
@@ -890,7 +891,7 @@ function hospitalItems(c, p, pl, r, sc, kind = 'klinik') {
   passers(c, items, zNear(c, 0, 4) * 1.1, Zr - 2, r.fork('passanten'), 5);
   return { items, people: 2, keep: (Xp, Zp) => Zp < Zr - 2 };
 }
-function hospitalGround(c, p, pl) { pl.noPlaza = true; pl.noFlags = true; }
+function hospitalGround(c, p, pl) { pl.noPlaza = true; pl.noFlags = true; pl.noTrees = true; }
 
 
 // ================================================================================================ Windhose
@@ -972,7 +973,7 @@ function realTree(c, X, Z, r, hm = 9) {
   const fx = x + r.range(-0.03, 0.03) * h, fy = y - h * r.range(0.3, 0.38), w0 = Math.max(1, h * 0.045);
   s += P(`M${n(x - w0)} ${n(y)}L${n(fx - w0 * 0.55)} ${n(fy)}L${n(fx + w0 * 0.55)} ${n(fy)}L${n(x + w0)} ${n(y)}z`, bark);
   if (h > 24) s += Ln(`M${n(x + lx * w0 * 0.5)} ${n(y)}L${n(fx + lx * w0 * 0.3)} ${n(fy)}`, lighten(bark, 0.2), Math.max(0.5, w0 * 0.3), O(0.6));
-  const k = h > 50 ? 7 : h > 18 ? 5 : 3, cl = [];
+  const k = h > 60 ? 6 : h > 18 ? 5 : 3, cl = [];
   for (let i = 0; i < k; i++) {
     const a = -Math.PI / 2 + (i / (k - 1 || 1) - 0.5) * 2.3 + r.range(-0.2, 0.2);
     const d = h * r.range(0.14, 0.26), cx = fx + Math.cos(a) * d, cy = fy - h * 0.28 + Math.sin(a) * d * 0.9;
@@ -983,7 +984,7 @@ function realTree(c, X, Z, r, hm = 9) {
   s += Ln(br, bark, Math.max(0.6, w0 * 0.5));
   cl.sort((a, b) => a[1] - b[1]);
   let pd = '', pm = '', pl = '';
-  const kk = h > 60 ? 8 : 6;
+  const kk = h > 60 ? 7 : 5;
   for (const [cx, cy, rad] of cl) {
     pd += bumpy(cx, cy, rad, kk, r, 0.22);
     pm += bumpy(cx + lx * rad * 0.12, cy - rad * 0.16, rad * 0.78, kk, r, 0.24);
@@ -1012,9 +1013,9 @@ function townhouse(c, x0, x1, Z, h, col, r, o = {}) {
     const lit = T.win ?? 0;
     for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
       const a = dx * i + (dx - 1.25) / 2, b = gf + 0.8 + j * fh;
-      rev += F.q(a - 0.14, b - 0.1, a + 1.39, b + 1.75);
+      if (c.sx(1.25, ZZ) > 5) rev += F.q(a - 0.14, b - 0.1, a + 1.39, b + 1.75);
       (r() < lit ? (on += F.q(a, b, a + 1.25, b + 1.65)) : (gl += F.q(a, b, a + 1.25, b + 1.65)));
-      sill += F.q(a - 0.2, b - 0.22, a + 1.45, b - 0.08);
+      if (c.sx(1.25, ZZ) > 14) sill += F.q(a - 0.2, b - 0.22, a + 1.45, b - 0.08);
     }
     if (nm === 'front') {
       t += P(rev, mix(wl, '#1a1a1a', 0.35)) + P(gl, c.air(T.night ? '#1a2240' : mix(T.sky[2] ?? '#9ab', '#2a3550', 0.5), ZZ, 0.85)) + P(on, c.air(T.night ? '#ffcf7a' : '#ffe2a6', ZZ, 0.5)) + P(sill, c.air(lighten(col, 0.25), ZZ, 0.9));
@@ -1031,9 +1032,8 @@ function townhouse(c, x0, x1, Z, h, col, r, o = {}) {
         if (fs > 3.5) t += `<text x="${n(q[0])}" y="${n(q[1])}" text-anchor="middle" font-size="${n(fs)}" font-weight="700" font-family="system-ui,sans-serif" fill="#f4f0e4">${name.replace(/&/g, '&amp;')}</text>`;
       }
       t += P(F.q(0, hh - 0.8, w, hh - 0.6), c.air(darken(col, 0.35), ZZ, 0.9)) + P(F.q(-0.15, hh - 0.6, w + 0.15, hh), c.air(lighten(col, 0.15), ZZ, 0.9));
-    } else t += P(rev, mix(wl, '#1a1a1a', 0.35), O(0.7));
-    const a0 = F.pt(0, hh), a1 = F.pt(0, 0);
-    t += P(F.q(0, 0, w, hh), c.lgu([[0, '#3a3028', 0], [0.7, '#3a3028', 0.04], [1, '#2a2420', 0.2]], 0, a0[1], 0, a1[1]));
+    } else if (w > 6 && c.sx(1.25, ZZ) > 8) t += P(rev, mix(wl, '#1a1a1a', 0.35), O(0.7));
+    t += P(F.q(0, 0, w, hh), `url(#${c.def('schmutz', (id) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a3028" stop-opacity="0"/><stop offset=".7" stop-color="#3a3028" stop-opacity=".04"/><stop offset="1" stop-color="#2a2420" stop-opacity=".2"/></linearGradient>`)})`);
     return t;
   } });
 }
@@ -1099,7 +1099,7 @@ function group(c, items, X, Z, k, r, o = {}) {
 function streetItems(c, p, pl, r, sc, kind) {
   const items = [], X = pl.X, Z0 = pl.Z, T = c.T;
   const zR0 = Z0 - 12, zR1 = Z0 - 4.2;
-  const hw = halfW(c, Z0, 1.25) + 6;
+  const hw = halfW(c, Z0, 1.05) + 2;
   // Hauptgebäude
   const F = {
     strasse: { w: 12, h: 16, col: r.pick(WALLS), shop: r.pick(SHOPS) },
@@ -1254,7 +1254,12 @@ function streetItems(c, p, pl, r, sc, kind) {
   if (T.wx === 'rain' || T.wx === 'storm') hook(c, { t: 'pud', ...(() => { const q = c.p(X + 3, 0, zR0 + 2); return { x: q[0], y: q[1], rx: c.sx(1.5, zR0 + 2), ry: c.sx(0.3, zR0 + 2) }; })() });
   return { items, ground: g, people: 2, keep: (Xp, Zp) => Zp < zNear(c, 0, 4) };
 }
-function streetPre(c, p, pl) { pl.noPlaza = true; pl.noFlags = true; }
+function streetPre(c, p, pl) {
+  pl.noPlaza = true; pl.noFlags = true; pl.noTrees = true;
+  // Die Häuserzeile füllt die ganze Bildbreite: die Kulisse lässt dahinter Verdecktes weg (spart Text)
+  pl.hw = Math.max(pl.hw, halfW(c, pl.Z, 1.3) + 8);
+  pl.dims = { ...pl.dims, h: 11 };
+}
 const STREET = (kind, w = 30) => ({ fam: 'stadt', dims: { w, h: 16, d: 10 }, frac: 1.3, fit: false, center: true, tf: { wide: 0.5, close: 0.55, low: 0.36, high: 0.62 }, eye: { wide: 4, close: 3.5, low: 2, high: 12 }, pre: streetPre, build: (c, p, pl, r, sc) => streetItems(c, p, pl, r, sc, kind) });
 
 export const SZENEN_M = {

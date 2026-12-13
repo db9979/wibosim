@@ -112,7 +112,8 @@ export function build(c, p, r, pl) {
   const frei = (X, Z, m = 1.5) => Z > pl.Z + (pl.v3m ? pl.d ?? 0 : 0) + 1 || Math.abs(X - pl.X) > pl.hw + m;
   for (let X = -span; X < span; X += or.range(9, 14)) {
     const Z = zr0 - 1.2;
-    if ((bg !== 'bankenviertel' || or.chance(0.5)) && !hidden(X - 3, X + 3, 9, Z)) add(Z, ((X) => () => streetTree(c, X, Z, or.fork(`t${n(X)}`), bg === 'vorstadt' ? 8 : 7))(X));
+    // pl.noTrees: das Motiv pflanzt seine Bäume selbst (Straßenszenen in v3/szenen.js)
+    if ((bg !== 'bankenviertel' || or.chance(0.5)) && !pl.noTrees && !hidden(X - 3, X + 3, 9, Z)) add(Z, ((X) => () => streetTree(c, X, Z, or.fork(`t${n(X)}`), bg === 'vorstadt' ? 8 : 7))(X));
   }
   for (let X = -span + or.range(0, 8); X < span; X += 16) { const Z = zr0 - 0.6; if (!hidden(X - 1, X + 2, 5.5, Z)) add(Z, ((X) => () => lamp(c, X, Z, 1))(X)); }
   const nc = or.int(1, 3);
@@ -124,7 +125,7 @@ export function build(c, p, r, pl) {
   for (const sd of [-1, 1]) {
     if (!or.chance(0.65)) continue;
     const Z = or.range(7, 13), X = sd * or.range(7.5, 10) * (Z / 9);
-    if (frei(X, Z, 3)) add(Z, () => streetTree(c, X, Z, or.fork(`v${sd}`), 7.5));
+    if (frei(X, Z, 3) && !pl.noTrees) add(Z, () => streetTree(c, X, Z, or.fork(`v${sd}`), 7.5));
     const Zb2 = or.range(5, 9), Xb = sd * or.range(4, 6);
     if (frei(Xb, Zb2, 2.5) && or.chance(0.6)) add(Zb2, () => bench(c, Xb, Zb2));
   }
