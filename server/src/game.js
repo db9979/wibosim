@@ -205,7 +205,7 @@ export class Game {
       fair: sv?.fair ?? price, last: price, prevClose: sv?.prevClose ?? price, close: sv?.close ?? price,
       open: sv?.open ?? price, high: sv?.high ?? price, low: sv?.low ?? price,
       volume: sv?.volume ?? 0, turnover: sv?.turnover ?? 0, turnoverAvg: sv?.turnoverAvg ?? 1e6,
-      candles: sv?.candles ?? [], book: new OrderBook(c.symbol), tape: Array.isArray(sv?.tape) ? sv.tape : [],
+      candles: sv?.candles ?? [], book: new OrderBook(c.symbol), tape: Array.isArray(sv?.tape) ? sv.tape.map(({ player, ...t }) => t) : [],   // ältere Spielstände: Spielerkennzeichen entfernen
       // Orderfluss des laufenden Tags und letzte Umsätze (mitgespeichert, game/persist.js); fehlende Arten mit 0
       flow: Object.fromEntries(Object.keys(ARCHETYPES).map((k) => [k, Number(sv?.flow?.[k]) || 0])), playerFlow: Number(sv?.playerFlow) || 0, flowPrev: sv?.flowPrev ?? null,
       instJob: null, mmInv: sv?.mmInv ?? 0, imp: sv?.imp ?? 0, toxic: 0, hDay: sv?.hDay ?? 1, mis: sv?.mis ?? 0,
@@ -424,6 +424,11 @@ export class Game {
     this.tickCount++;
     this.causes.set(null);
     dayFlow.phaseMachine(this, now);
+    // Meldungen aus Feeds und Admin kommen zwischen den Takten an: Ihre Kurswirkung gilt erst hier, am Taktanfang vor dem
+    // Handel der Market Maker (ex.tick) – so stellen sie ihre Quotes im selben Takt neu, und niemand kann zwischen
+    // Neubewertung und neuer Quote zum alten Kurs handeln (Latenzfenster). Gesendet wird die Meldung erst danach.
+    this.drainNews();
+    this.causes.set(null);
     try { this.press?.tick(now); } catch (e) { console.warn('[presse]', e.message); }   // Zeitung nach Kalender: Wochenende, Sonntag, Feiertag, Morgen (press.js)
     try { this.pw.tick(); } catch (e) { console.warn('[kurswächter]', e.message); }
     this.econ.step(dt, this.market.phase === 'continuous', this.afterHours());
@@ -432,12 +437,15 @@ export class Game {
     // Gasspeicher: echter Messwert, wenn vorhanden – das Spielmodell läuft im Handel schrittweise darauf zu (assets.js)
     if (this.market.phase === 'continuous') { try { this.assets.syncStorage(this.clock.dayFraction(dt)); } catch (e) { console.warn('[gasspeicher]', e.message); } }
     try { this.merger.tick(); } catch (e) { console.warn('[fusion]', e.message); }
-    this.ex.tick(dt);
-    try { this.derivs.tick(); } catch (e) { console.warn('[hebel]', e.message); }
+    // Abstimmungsende, gebündelte Neubewertung nach Spielerstimmen und Beschlüsse der Hauptversammlung verschieben faire
+    // Kurse: vor dem Handel der Market Maker, damit Quotes und Hebelprodukte im selben Takt folgen (früher einen Takt später)
     this.gov.tick();
     this.pol.tick();
-    this.bat.tick();
     this.agm.tick();
+    this.causes.set(null);
+    this.ex.tick(dt);
+    try { this.derivs.tick(); } catch (e) { console.warn('[hebel]', e.message); }
+    this.bat.tick();
     this.predict.tick();
     this.after.tick(dt);
     this.clubs.tick();
@@ -466,6 +474,24 @@ export class Game {
   resetAccountsForRestart() { return dayFlow.resetAccountsForRestart(this); }
 
   // ================================================================ Nachrichten & Ereignisse
+  /**
+   * Meldung von außerhalb des Takts (Nachrichtenfeed, simulierte Meldungen, Admin): vormerken, addNews läuft am Anfang des
+   * nächsten Takts (drainNews) – Kurswirkung und Versand also erst, wenn die Market Maker im selben Takt nachziehen.
+   */
+  queueNews(n) {
+    if (!n) return;
+    (this.newsQueue ??= []).push(n);
+    if (this.newsQueue.length > 300) this.newsQueue.splice(0, this.newsQueue.length - 300);
+  }
+  /** vorgemerkte Meldungen einspielen (game.tick, vor dem Handel der Market Maker) */
+  drainNews() {
+    const q = this.newsQueue;
+    if (!q?.length) return 0;
+    this.newsQueue = [];
+    for (const n of q) { try { this.addNews(n); } catch (e) { console.warn('[nachricht]', e.message); } }
+    return q.length;
+  }
+
   addNews(n, applyImpact = true) {
     // echte Meldungen: eigene Kennung ohne Link und Schlagzeile (wibonews.js) – das Original bleibt im Server
     if (n.real) n.id = wiboId(n.id ?? n.title);

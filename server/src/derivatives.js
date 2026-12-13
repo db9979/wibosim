@@ -1,10 +1,12 @@
 // Hebelprodukte: Optionsscheine (Call/Put) und Turbo-Zertifikate mit Knock-out eines fiktiven Emittenten.
 //
 // Gehandelt wird nur mit dem Emittenten (kein Orderbuch zwischen Spielern, ähnlich dem Abendhandel mit dem Market Maker):
-// Er stellt laufend Geld- und Briefkurse, solange der Basiswert gehandelt wird. Der Emittent sichert sich nicht ab –
+// Er stellt laufend Geld- und Briefkurse, solange der Basiswert gehandelt wird – im Börsenhandel am letzten Kurs, im
+// Abend-/Wochenendhandel an der Mitte des Market Makers (spot); Knock-outs gelten dann ebenfalls an dieser Mitte. Der Emittent sichert sich nicht ab –
 // Käufe und Verkäufe von Scheinen bewegen den Basiswert nicht.
 //
-//  – Optionsscheine: europäisch, Barausgleich (innerer Wert × Bezugsverhältnis) zum Schlusskurs am Fälligkeitstag.
+//  – Optionsscheine: europäisch, Barausgleich (innerer Wert × Bezugsverhältnis) am Fälligkeitstag zum Durchschnittskurs
+//    der letzten Handelsminuten samt Schlussauktion (Mittel der Minutenkurse, derivSettleMin; ohne Umsatz: Schlusskurs).
 //    Preis nach Black-Scholes mit Leitzins, erwarteten Dividenden (bis zur Fälligkeit, vom Kurs abgezogen) und einer
 //    Volatilität aus realisierter Schwankung und Grundvolatilität des Basiswerts. Nie unter dem inneren Wert.
 //    Laufzeiten in Handelstagen des Spielkalenders (1M/1Q/1J nach daysPerYear), rollierend neu aufgelegt.
@@ -23,7 +25,7 @@ import { INDEX_SYMBOLS, COMPANIES } from './world.js';
 import { registerTodo } from './todo.js';
 import { clamp, fmt, normCdf } from './util.js';
 import { depthNotional } from './exchange.js';
-import { gapPct } from './offex.js';
+import { gapPct, mmMid, exLast } from './offex.js';
 
 export const ISSUER = 'Wiborische Handelsbank';
 export const IDX = 'WIBO10';
@@ -157,13 +159,120 @@ export class Derivs {
   // ================================================================ Basiswerte
   uName(u) { return u === IDX ? 'WIBO-10' : u; }
   uLabel(u) { return u === IDX ? 'WIBO-10' : this.g.stocks.get(u)?.name ?? u; }
-  /** Aktueller Kurs des Basiswerts (Index: berechneter Stand) */
+  /**
+   * Kurs des Basiswerts, an dem der Emittent seine Scheine ausrichtet (Index: berechneter Stand).
+   * Im Börsenhandel und nachts der letzte börsliche Kurs. Im Abend-/Wochenendhandel dagegen die Mitte des Market Makers
+   * (dieselbe Mitte wie Abendquote, vorbörsliche Indikation und Depotbewertung, offex.js mmMid), beim WIBO-10 der Stand aus
+   * diesen Mitten: Der Emittent sichert sich zu dem Kurs ab, zu dem der Basiswert gerade wirklich handelbar ist. Früher
+   * blieb der Schein abends auf dem Schlusskurs stehen, während Indikation und Abendquote einer Meldung schon gefolgt
+   * waren – Kauf zum veralteten Kurs und Verkauf zur Eröffnung brachte fast risikolos ein Vielfaches des Einsatzes.
+   */
   spot(u) {
-    if (u === IDX) return this.g.index().value;
+    if (u === IDX) return this.#idxEvening() ?? this.g.index().value;
     const s = this.g.stocks.get(u);
-    return s && !s.delisted ? s.last : NaN;   // eingestellte Aktie: keine neuen Scheine, keine Kurse
+    if (!s || s.delisted) return NaN;   // eingestellte Aktie: keine neuen Scheine, keine Kurse
+    return this.#eveningMid(s) ?? s.last;
   }
-  /** Schlusskurs für den Barausgleich */
+  /** Woher der Kurs des Basiswerts gerade kommt: 'evening' (Mitte des Market Makers im Abend-/Wochenendhandel) oder 'last' */
+  spotSource(u) {
+    if (u === IDX) return this.#idxEvening() !== null ? 'evening' : 'last';
+    const s = this.g.stocks.get(u);
+    return s && !s.delisted && this.#eveningMid(s) !== null ? 'evening' : 'last';
+  }
+  /** Mitte des Market Makers im Abend-/Wochenendhandel (ungerundet) oder null */
+  #eveningMid(s) {
+    if (s.allDay || !this.g.afterHours() || !this.g.ex?.eveningQuote(s)) return null;
+    const m = mmMid(s);
+    return m > 0 ? m : null;
+  }
+  /** WIBO-10 im Abend-/Wochenendhandel: Stand aus den Mitten des Market Makers (gleiche Gewichte wie g.index) oder null */
+  #idxEvening() {
+    const g = this.g;
+    if (!g.afterHours()) return null;
+    let v = 0, any = false;
+    for (const x of indexList()) {
+      const s = g.stocks.get(x);
+      if (!s || s.kind !== 'stock') continue;
+      const m = this.#eveningMid(s);
+      if (m !== null) any = true;
+      v += (m ?? exLast(s)) * s.baseShares;
+    }
+    return any ? (v / g.indexBase()) * 10_000 : null;
+  }
+  // ================================================================ Referenzkurs für den Barausgleich (Durchschnittskurs)
+  /** Länge des Abrechnungsfensters in ms (derivSettleMin Handelsminuten einer 8,5-h-Sitzung; Turbo: Anteil des Spieltags) */
+  settleWindowMs() {
+    const min = Number(this.cfg.derivSettleMin ?? 30);
+    if (!(min > 0)) return 0;
+    const perMs = this.g.clock.dayFraction(1);
+    return perMs > 0 ? (min / 510) / perMs : 0;
+  }
+  /**
+   * Börslicher Umsatz eines Werts (fortlaufender Handel und Auktionen, ohne Abendhandel; exchange.js): in Zeitscheiben
+   * gesammelt (Umsatz und Volumen je Zeitscheibe), damit zum Verfall der Durchschnittskurs der letzten Handelsminuten
+   * bekannt ist. Nur für Basiswerte
+   * der Optionsscheine.
+   */
+  noteTrade(s, px, qty, ts, auction = false) {
+    if (!(px > 0) || !(qty > 0) || !this.#warrantU(s.symbol)) return;
+    const W = this.settleWindowMs();
+    if (!(W > 0)) return;
+    if (!auction) (this.lastCont ??= new Map()).set(s.symbol, ts);   // letzter Abschluss im fortlaufenden Handel
+    const slice = Math.max(1, W / 30);
+    const k = Math.floor(ts / slice);
+    const list = (this.vw ??= new Map()).get(s.symbol) ?? [];
+    let b = list[list.length - 1];
+    if (!b || b.k !== k) { b = { k, t: k * slice, pv: 0, v: 0 }; list.push(b); }
+    b.pv += px * qty; b.v += qty;
+    while (list.length && list[0].t < ts - 2 * W) list.shift();
+    this.vw.set(s.symbol, list);
+  }
+  #warrantU(sym) {
+    if (!this.wuSet || this.wuDay !== this.g.day) { this.wuSet = new Set(warrantUnderlyings()); this.wuDay = this.g.day; }
+    return this.wuSet.has(sym);
+  }
+  /**
+   * Durchschnittskurs eines Werts seit `from` (oder null ohne Umsatz): Mittel der Minutenkurse (VWAP je Zeitscheibe, jede
+   * Scheibe mit Umsatz gleich gewichtet). Ein einzelner großer Abschluss – etwa eine große Order in der Schlussauktion –
+   * zählt so nur als eine Scheibe von dreißig, nicht mit seinem ganzen Volumen.
+   */
+  #vwapOf(sym, now) {
+    // Fenster: die letzten W des fortlaufenden Handels (bis zum letzten fortlaufenden Abschluss) plus die Schlussauktion
+    const W = this.settleWindowMs();
+    const from = Math.min(now, this.lastCont?.get(sym) ?? now) - W;
+    let sum = 0, n = 0;
+    for (const b of this.vw?.get(sym) ?? []) if (b.t >= from && b.v > 0) { sum += b.pv / b.v; n++; }
+    return n > 0 ? sum / n : null;
+  }
+  /**
+   * Referenzkurs für den Barausgleich fälliger Optionsscheine: Durchschnittskurs der letzten derivSettleMin Handelsminuten
+   * samt Schlussauktion (Mittel der Minutenkurse) – wie bei Emittenten und Indexabrechnungen, die nicht auf einen
+   * einzelnen Auktionskurs abstellen.
+   * Ein Kaufschub kurz vor Schluss verschiebt so nur einen kleinen Teil der Abrechnung (früher: Schlusskurs der Auktion).
+   * Ohne Umsatz im Fenster gilt der Schlusskurs. WIBO-10: Stand aus den Durchschnittskursen der Indexwerte.
+   * @returns {{px:number, kind:'vwap'|'close', close:number, min:number}}
+   */
+  settleRef(u, now = this.g.clock.now()) {
+    const close = this.closeOf(u);
+    const W = this.settleWindowMs();
+    const min = Number(this.cfg.derivSettleMin ?? 30);
+    if (!(W > 0)) return { px: close, kind: 'close', close, min: 0 };
+    if (u === IDX) {
+      let v = 0, any = false;
+      for (const x of indexList()) {
+        const s = this.g.stocks.get(x);
+        if (!s || s.kind !== 'stock') continue;
+        const w = this.#vwapOf(x, now);
+        if (w !== null) any = true;
+        v += (w ?? exLast(s)) * s.baseShares;
+      }
+      return any ? { px: r4((v / this.g.indexBase()) * 10_000), kind: 'vwap', close, min } : { px: close, kind: 'close', close, min };
+    }
+    const w = this.#vwapOf(u, now);
+    return w !== null ? { px: r4(w), kind: 'vwap', close, min } : { px: close, kind: 'close', close, min };
+  }
+
+  /** Schlusskurs (Schlussauktion) */
   closeOf(u) {
     if (u === IDX) return this.g.index().value;   // nach der Schlussauktion: Stand aus den Schlusskursen
     const s = this.g.stocks.get(u);
@@ -439,7 +548,8 @@ export class Derivs {
       ko: w ? null : p.strike, dist: w ? null : q.dist ?? null,
       bid: q.bid, ask: q.ask, spread: q.spread, spot: q.spot, intrinsic: q.intrinsic, lev: q.lev, delta: q.delta, theta: q.theta ?? null,
       premiumPct: q.premiumPct ?? null, breakEven: q.breakEven ?? null, sigma: q.sigma ?? null, issuedDay: p.issuedDay, event: q.event ?? null,
-      settle: p.settle ?? null, endedAt: p.endedAt ?? null,
+      settle: p.settle ?? null, endedAt: p.endedAt ?? null, spotSrc: p.status === 'active' && q.spot !== undefined ? this.spotSource(p.u) : null,
+      ...(p.settleRef ? { settleRef: p.settleRef } : {}),
     };
   }
 
@@ -557,7 +667,7 @@ export class Derivs {
   onClose() {
     const g = this.g;
     for (const p of [...this.products.values()]) {
-      if (p.status === 'active' && isWarrant(p.kind) && p.expDay <= g.day) this.#expire(p, this.closeOf(p.u));
+      if (p.status === 'active' && isWarrant(p.kind) && p.expDay <= g.day) this.#expire(p, this.settleRef(p.u));
     }
     for (const u of new Set([...warrantUnderlyings(), ...turboUnderlyings()])) {
       const c = this.closeOf(u);
@@ -592,7 +702,9 @@ export class Derivs {
       const k = `${pid}\t${u}`, e = this.touches.get(k);
       if (e && this.#active(e, now)) e.t = now; else this.touches.set(k, { t: now, ref: v });
     };
-    set(sym, px);
+    // Referenz ist der Kurs, an dem der Emittent gerade bepreist (abends die Mitte des Market Makers, sonst der letzte Kurs)
+    const sp = this.spot(sym);
+    set(sym, sp > 0 ? sp : px);
     if (INDEX_SYMBOLS.has(sym)) set(IDX, this.spot(IDX));
     if (this.touches.size > 5000) for (const [k, e] of this.touches) if (!this.#active(e, now)) this.touches.delete(k);
   }
@@ -630,7 +742,7 @@ export class Derivs {
     const g = this.g;
     this.#checkKnockouts(false);
     // verpasster Verfall (z. B. Server war zum Handelsschluss aus)
-    for (const p of this.products.values()) if (p.status === 'active' && isWarrant(p.kind) && p.expDay < g.day) this.#expire(p, this.closeOf(p.u));
+    for (const p of this.products.values()) if (p.status === 'active' && isWarrant(p.kind) && p.expDay < g.day) this.#expire(p, { px: this.closeOf(p.u), kind: 'close', close: this.closeOf(p.u), min: 0 });
     if (g.tickCount % 30 === 0) this.issue({ warrants: false });
   }
 
@@ -649,14 +761,22 @@ export class Derivs {
   }
 
   /**
-   * Wird der Basiswert gerade börslich gehandelt? Knock-outs greifen nur dann (offex.js): Abendkurse und stehende Kurse der
-   * Nacht lösen nichts aus, eine Lücke über die Schwelle wirkt erst mit dem Eröffnungskurs. Krypto handelt durchgehend.
+   * Wird der Basiswert gerade börslich gehandelt? Dann gelten für Knock-outs die Umsätze (offex.js). Krypto handelt durchgehend.
    */
   #live(u) {
     const g = this.g;
     if (u === IDX) return g.market.phase === 'continuous';
     const s = g.stocks.get(u);
     return !!s && (s.allDay || g.market.phase === 'continuous');
+  }
+  /**
+   * Maßgeblicher Kurs für Knock-outs in der jeweiligen Handelsphase: 'live' (Börsenhandel, Umsätze), 'evening' (Abend-/
+   * Wochenendhandel: Mitte des Market Makers, an der der Emittent den Schein auch bepreist – einzelne Abendabschlüsse zu Geld
+   * oder Brief zählen nicht) oder null (Nacht, Vorbörse, Auktion: kein Handel, die Lücke wirkt mit dem Eröffnungskurs).
+   */
+  #koPhase(u) {
+    if (this.#live(u)) return 'live';
+    return this.spotSource(u) === 'evening' ? 'evening' : null;
   }
 
   /** nach der Eröffnungsauktion (game/day.js): Schwellen sofort mit dem Eröffnungskurs prüfen */
@@ -669,7 +789,13 @@ export class Derivs {
     const ranges = new Map();
     for (const p of [...this.products.values()]) {
       if (p.status !== 'active' || isWarrant(p.kind)) continue;
-      if (!this.#live(p.u)) continue;
+      const phase = this.#koPhase(p.u);
+      if (!phase) continue;
+      if (phase === 'evening') {
+        const S = this.spot(p.u);
+        if (S > 0 && (p.kind === 'long' ? S <= p.strike : S >= p.strike)) this.#knockout(p, S, false, 'evening');
+        continue;
+      }
       if (open && !ranges.has(p.u)) {
         // Eröffnung: nur der Eröffnungskurs zählt (Abendtrades auf dem Band sind außerbörslich)
         const S = this.spot(p.u);
@@ -683,9 +809,10 @@ export class Derivs {
 
   /** Einzelprodukt sofort prüfen (vor jeder Order) */
   checkKo(p) {
-    if (p.status !== 'active' || isWarrant(p.kind) || !this.#live(p.u)) return false;
+    const phase = p.status === 'active' && !isWarrant(p.kind) ? this.#koPhase(p.u) : null;
+    if (!phase) return false;
     const S = this.spot(p.u);
-    if (p.kind === 'long' ? S <= p.strike : S >= p.strike) { this.#knockout(p, S); return true; }
+    if (p.kind === 'long' ? S <= p.strike : S >= p.strike) { this.#knockout(p, S, false, phase === 'evening' ? 'evening' : null); return true; }
     return false;
   }
 
@@ -723,7 +850,7 @@ export class Derivs {
     return { qty, realized, amount: qty * px };
   }
 
-  #knockout(p, at, open = false) {
+  #knockout(p, at, open = false, venue = null) {
     const g = this.g;
     // Lücke zur Eröffnung: der Eröffnungskurs lag schon jenseits der Schwelle (offex.js)
     const gap = open && Math.abs(at - p.strike) > 1e-9 ? Math.round(gapPct(p.strike, at) * 100) / 100 : null;
@@ -731,6 +858,7 @@ export class Derivs {
     p.endedAt = g.clock.now();
     p.endDay = g.day;
     p.koSpot = at;
+    if (venue) p.koVenue = venue;
     p.settle = 0;
     g.metaDirty = true;
     for (const [acc] of [...this.#holders(p.id)]) {
@@ -738,11 +866,12 @@ export class Derivs {
       const owner = g.ownerOf(acc);
       const pl = g.players.get(owner);
       const where = acc.kind === 'fund' ? ' (Clan-Fonds)' : acc.owner ? ' (Battle-Depot)' : '';
-      const hit = gap === null ? `hat die Knock-out-Schwelle von ${fmt(p.strike)} berührt (${fmt(at)})`
+      const hit = venue === 'evening' ? `hat im ${this.g.afterHours() === 'weekend' ? 'Wochenendhandel' : 'Abendhandel'} die Knock-out-Schwelle von ${fmt(p.strike)} berührt (Mitte des Market Makers ${fmt(at)} – an diesem Kurs stellt der Emittent abends seine Preise)`
+        : gap === null ? `hat die Knock-out-Schwelle von ${fmt(p.strike)} berührt (${fmt(at)})`
         : `hat zur Eröffnung jenseits der Knock-out-Schwelle von ${fmt(p.strike)} eröffnet (Eröffnungskurs ${fmt(at)}, Lücke ${gap > 0 ? '+' : gap < 0 ? '−' : ''}${fmt(Math.abs(gap))} %)`;
       const text = `${this.uName(p.u)} ${hit}. Deine ${r.qty} Stück verfallen wertlos – Verlust ${fmt(-r.realized)} €${where}.`;
       g.notify(owner, { kind: 'deriv', title: `Knock-out: ${this.name(p)}`, text, action: { symbol: p.u === IDX ? indexList()[0] : p.u } });
-      g.sendTo(owner, { type: 'derivKO', id: p.id, name: this.name(p), u: p.u, strike: p.strike, spot: at, ...(gap !== null ? { gap } : {}), qty: r.qty, loss: -r.realized, account: acc.kind === 'fund' ? 'fund' : acc.owner ? 'battle' : 'main' });
+      g.sendTo(owner, { type: 'derivKO', id: p.id, name: this.name(p), u: p.u, strike: p.strike, spot: at, ...(gap !== null ? { gap } : {}), ...(venue ? { venue } : {}), qty: r.qty, loss: -r.realized, account: acc.kind === 'fund' ? 'fund' : acc.owner ? 'battle' : 'main' });
       if (pl) {
         pl.derivHits = [...(pl.derivHits ?? []).filter((x) => x.day === g.day), { id: p.id, name: this.name(p), u: p.u, qty: r.qty, loss: -r.realized, day: g.day, kind: 'ko' }].slice(-10);
         g.unlock(pl, 'lever_ko');
@@ -750,33 +879,53 @@ export class Derivs {
     }
   }
 
-  #expire(p, close) {
+  /**
+   * Verfall mit Barausgleich zum Referenzkurs ref (settleRef). Schutz gegen das Verschieben des Basiswerts mit eigenen
+   * Orders (wie bei den Kursen, quote): Hat ein Inhaber den Basiswert im Abrechnungsfenster selbst gehandelt, rechnet der
+   * Emittent ihm zum ungünstigeren von Referenzkurs und Kurs vor seinem Handel ab.
+   */
+  #expire(p, ref) {
     const g = this.g;
-    const unit = Math.max(0, p.kind === 'call' ? close - p.strike : p.strike - close);
-    const px = r4(unit * p.ratio);
+    const close = ref.px;
+    const call = p.kind === 'call';
+    const pay = (S) => r4(Math.max(0, call ? S - p.strike : p.strike - S) * p.ratio);
+    const px = pay(close);
     p.status = 'expired';
     p.endedAt = g.clock.now();
     p.endDay = g.day;
     p.settle = px;
     p.settleSpot = close;
+    p.settleRef = { kind: ref.kind, min: ref.min ?? 0, close: ref.close ?? close };
     g.metaDirty = true;
+    const lc = p.u === IDX ? null : this.lastCont?.get(p.u);
+    const from = Math.min(g.clock.now(), lc ?? g.clock.now()) - Math.max(this.settleWindowMs(), 1);
+    const refTxt = ref.kind === 'vwap' ? `Referenzkurs ${fmt(close)} (Durchschnittskurs der letzten ${ref.min} Handelsminuten samt Schlussauktion, Schlusskurs ${fmt(ref.close)})` : `Schlusskurs ${fmt(close)}`;
     for (const [acc] of [...this.#holders(p.id)]) {
-      const r = this.#bookOut(acc, p, px, 'derivExpiry');
       const owner = g.ownerOf(acc);
+      // eigener Handel im Basiswert während des Abrechnungsfensters: ungünstigerer Kurs (Kurs vor dem eigenen Handel)
+      const e = this.touches.get(`${owner}\t${p.u}`);
+      const R = e && e.t >= from && e.ref > 0 ? e.ref : null;
+      const S = R === null ? close : call ? Math.min(close, R) : Math.max(close, R);
+      const guarded = R !== null && Math.abs(S - close) > 1e-9;
+      const unitPx = guarded ? pay(S) : px;
+      const r = this.#bookOut(acc, p, unitPx, 'derivExpiry');
       const pl = g.players.get(owner);
-      const text = px > 0
-        ? `Barausgleich zum Schlusskurs ${fmt(close)}: ${fmt(px)} € je Schein, zusammen ${fmt(r.amount)} € gutgeschrieben (${r.realized >= 0 ? '+' : '−'}${fmt(Math.abs(r.realized))} €).`
-        : `Schlusskurs ${fmt(close)} – der Schein ist wertlos verfallen (Verlust ${fmt(-r.realized)} €).`;
+      const guardTxt = guarded ? ` Weil du ${this.uName(p.u)} kurz vor Schluss selbst gehandelt hast, rechnet der Emittent dir zum Kurs vor deinem Handel ab (${fmt(S)}) – so bringt ein selbst verschobener Kurs nichts.` : '';
+      const text = unitPx > 0
+        ? `Barausgleich zum ${refTxt}: ${fmt(unitPx)} € je Schein, zusammen ${fmt(r.amount)} € gutgeschrieben (${r.realized >= 0 ? '+' : '−'}${fmt(Math.abs(r.realized))} €).${guardTxt}`
+        : `${refTxt.charAt(0).toUpperCase()}${refTxt.slice(1)} – der Schein ist wertlos verfallen (Verlust ${fmt(-r.realized)} €).${guardTxt}`;
       g.notify(owner, {
         kind: 'deriv', title: `Fällig: ${this.name(p)}`, text,
         facts: [
-          ['Schlusskurs Basiswert', `${fmt(close)} (Basispreis ${fmt(p.strike)})`],
-          ['Auszahlung', px > 0 ? `${fmt(px)} € je Schein × ${r.qty} = ${fmt(r.amount)} €` : 'keine – wertlos verfallen', px > 0 ? 'pos' : 'neg'],
+          [ref.kind === 'vwap' ? `Referenzkurs (Ø ${ref.min} min)` : 'Schlusskurs Basiswert', `${fmt(close)} (Basispreis ${fmt(p.strike)})`],
+          ref.kind === 'vwap' && ['Schlusskurs Basiswert', fmt(ref.close)],
+          guarded && ['Eigener Handel im Basiswert', `abgerechnet zu ${fmt(S)} (Kurs vor deinem Handel)`, 'neg'],
+          ['Auszahlung', unitPx > 0 ? `${fmt(unitPx)} € je Schein × ${r.qty} = ${fmt(r.amount)} €` : 'keine – wertlos verfallen', unitPx > 0 ? 'pos' : 'neg'],
           ['Dein Ergebnis', `${r.realized >= 0 ? '+' : '−'}${fmt(Math.abs(r.realized))} €`, r.realized > 0 ? 'pos' : r.realized < 0 ? 'neg' : null],
-        ],
+        ].filter(Boolean),
         action: { symbol: p.u === IDX ? indexList()[0] : p.u },
       });
-      g.sendTo(owner, { type: 'derivExpiry', id: p.id, name: this.name(p), qty: r.qty, price: px, amount: r.amount, realized: r.realized });
+      g.sendTo(owner, { type: 'derivExpiry', id: p.id, name: this.name(p), qty: r.qty, price: unitPx, amount: r.amount, realized: r.realized, ref: close, refKind: ref.kind, ...(guarded ? { guarded: true } : {}) });
       if (pl) pl.derivHits = [...(pl.derivHits ?? []).filter((x) => x.day === g.day), { id: p.id, name: this.name(p), u: p.u, qty: r.qty, pnl: r.realized, day: g.day, kind: 'expiry' }].slice(-10);
     }
   }
@@ -885,7 +1034,7 @@ export class Derivs {
     items.sort((a, b) => kindOrder[a.kind] - kindOrder[b.kind] || (a.expDay ?? 0) - (b.expDay ?? 0) || a.strike - b.strike);
     const hasW = warrantUnderlyings().includes(u), hasT = turboUnderlyings().includes(u);
     return {
-      u, uName: this.uName(u), uLabel: this.uLabel(u), spot: this.spot(u), sigma: this.sigma(u), rate: this.r(), issuer: ISSUER,
+      u, uName: this.uName(u), uLabel: this.uLabel(u), spot: this.spot(u), spotSrc: this.spotSource(u), sigma: this.sigma(u), rate: this.r(), issuer: ISSUER,
       closed: hasW || hasT ? this.closedReason(u) : null, warrants: hasW, turbos: hasT, items,
       indexLink: INDEX_SYMBOLS.has(u), tenors: this.tenors(), limits: { maxOrder: DERIV.maxOrder, maxPerUnderlying: DERIV.maxPerUnderlying, cap: this.cap(u), used: p ? this.exposure(p.id, u) : 0 },
       ack: !!p?.derivAck, day: g.day,
@@ -993,10 +1142,17 @@ export class Derivs {
       g.prog.event(pp, 'trade');
       if (side === 'buy') g.unlock(pp, 'lever_first');
       if (side === 'sell' && avgBefore > 0 && px >= 2 * avgBefore) g.unlock(pp, 'lever_double');
+      // Aufsicht (Abstimmungen): ein Schein auf eine Aktie zählt wie Handel in der Aktie – Call/Turbo Long kaufen wie ein Kauf
+      const us = p.u === IDX ? null : g.stocks.get(p.u);
+      if (us?.kind === 'stock') {
+        const up = p.kind === 'call' || p.kind === 'long';
+        try { g.pol?.checkTrade(pp, us, (side === 'buy') === up ? 'buy' : 'sell', qty * this.unitExposure(p, q)); } catch (e) { console.warn('[hebel/aufsicht]', e.message); }
+      }
     }
     return { id: `d${g.clock.now().toString(36)}`, product: p.id, name: this.name(p), side, qty, price: px, fee, realized, status: 'filled', notional };
   }
 }
+const fmt0 = (x) => Number(x).toLocaleString('de-DE', { maximumFractionDigits: 0 });
 const fmt3 = (x) => x.toLocaleString('de-DE', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 
 // ================================================================ „Mein Tag“
@@ -1015,7 +1171,7 @@ registerTodo('derivs', (g, p, ctx) => {
         const k = x.expDay - g.day;
         if (k <= 0) {
           out.push({ id: `dexp-${id}`, group: 'today', icon: 'hourglass', title: `${d.name(x)} wird heute fällig${where}`,
-            detail: `${pos.qty} Stück – Barausgleich zum Schlusskurs von ${d.uName(x.u)}. Bis zur Schlussauktion kannst du noch verkaufen.`, deadline: ctx.closeAt, target });
+            detail: `${pos.qty} Stück – Barausgleich zum Durchschnittskurs von ${d.uName(x.u)} in den letzten ${fmt0(d.cfg.derivSettleMin ?? 30)} Handelsminuten samt Schlussauktion. Bis zur Schlussauktion kannst du noch verkaufen.`, deadline: ctx.closeAt, target });
         } else if (k === 1) {
           out.push({ id: `dexp-${id}`, group: 'watch', icon: 'hourglass', title: `${d.name(x)} wird morgen fällig${where}`,
             detail: `${pos.qty} Stück – der Zeitwert schmilzt jetzt am schnellsten.`, deadline: ctx.dayStart(1), target });

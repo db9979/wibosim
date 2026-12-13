@@ -150,7 +150,7 @@ function renderMarketList() {
       ? `<small class="ind" title="Indikativer Auktionspreis und ausführbares Volumen">ind. ${kurs(t.indicative.price)} · ${compact(t.indicative.volume)} St.</small>`
       : indSmall(t) || (t.indicative && t.status !== 'continuous' ? `<small class="ind" title="Indikativer Auktionspreis und ausführbares Volumen">ind. ${kurs(t.indicative.price)} · ${compact(t.indicative.volume)} St.</small>` : '');
     const extra = kindOf(t) === 'bond' ? `<small class="yl">Rendite ${num(t.yield, 2)} % · Dur. ${num(t.duration, 1)}${Number.isFinite(t.matIn) ? ` · fällig in ${int(t.matIn)} T` : ''}</small>`
-      : kindOf(t) === 'etf' ? `<small class="yl">NAV ${num(t.nav)} · Kosten ${num(t.ter * 100, 2)} % p. a.</small>` : '';
+      : kindOf(t) === 'etf' ? `<small class="yl">NAV ${num(t.nav)}${t.inav ? ` · iNAV ${num(t.inav)}` : ''} · Kosten ${num(t.ter * 100, 2)} % p. a.</small>` : '';
     const fav = wl.has(t.symbol);
     // Kopf (Logo, Name, Hinweise) und Kurszellen getrennt: ändern sich nur Kurse, ersetzt patchRows nur diese Zellen
     return { k: t.symbol, head: `<tr class="${t.symbol === S.symbol ? 'sel' : ''} ${blocked ? 'dim' : ''}" data-sym="${esc(t.symbol)}">
@@ -1360,7 +1360,10 @@ function renderBook() {
     ${body}</tbody></table>`);
   keepHeight($('#book'), `${t?.symbol}|${innerWidth}`);
   setText($('#spread'), closed ? 'Börse geschlossen' : bb && ba ? `Geld ${kurs(bb)} · Brief ${kurs(ba)}` : '');
-  const tape = (S.book.tape ?? []).slice(0, narrow() ? 10 : 25).map((x) => `<tr class="${x.player ? 'me' : ''}"><td class="muted">${timeS(x.ts)}</td><td class="num ${x.side === 'buy' ? 'up' : 'down'}"><span aria-hidden="true">${x.side === 'buy' ? '▲' : '▼'}</span> ${kurs(x.price)}</td><td class="num">${int(x.qty)}</td><td>${x.auction ? '<span class="badge-s auction" title="Auktionsumsatz">A</span>' : ''}${x.player ? '<span class="badge-s battle" title="Spieler beteiligt">S</span>' : ''}</td></tr>`).join('');
+  // eigene Abschlüsse: das öffentliche Band verrät nicht, ob Spieler beteiligt waren – erkannt an den eigenen Ausführungen
+  if (loggedIn() && t?.symbol && myTr.sym !== t.symbol && myTr.tapeTry !== t.symbol) { myTr.tapeTry = t.symbol; loadMyTrades(t.symbol); }
+  const own = myTr.sym === t?.symbol ? new Set(myTr.list.map((x) => `${x.ts}|${x.price}|${x.qty}`)) : null;
+  const tape = (S.book.tape ?? []).slice(0, narrow() ? 10 : 25).map((x) => { const me = !!own?.has(`${x.ts}|${x.price}|${x.qty}`); return `<tr class="${me ? 'me' : ''}"><td class="muted">${timeS(x.ts)}</td><td class="num ${x.side === 'buy' ? 'up' : 'down'}"><span aria-hidden="true">${x.side === 'buy' ? '▲' : '▼'}</span> ${kurs(x.price)}</td><td class="num">${int(x.qty)}</td><td>${x.auction ? '<span class="badge-s auction" title="Auktionsumsatz">A</span>' : ''}${me ? '<span class="badge-s battle" title="Eigener Abschluss">Ich</span>' : ''}</td></tr>`; }).join('');
   patch($('#tape'), tape || `<tr><td class="muted pad">${esc(tapeEmptyText(t?.volume))}</td></tr>`);
 }
 

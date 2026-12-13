@@ -100,6 +100,7 @@ const GAME_SCHEMA = {
   panicDayDepth:   [process.env.NODE_ENV === 'test' ? 0 : 1, { group: 'Markt', label: 'Panik- und FOMO-Händler: höchstens so viel Ordervolumen je Wert und Handelstag (Vielfaches der Markttiefe; 0 = ohne Grenze)', unit: '×', min: 0, max: 20 }],
   smallCapImpact:  [process.env.NODE_ENV === 'test' ? 0 : 0.5, { group: 'Markt', label: 'Nebenwerte: Dämpfung des Kursimpulses (Exponent auf die Liquidität; 0 = volle Wirkung der dünnen Markttiefe, 1 = wie ein Standardwert)', unit: 'Exponent', min: 0, max: 1 }],
   derivDepthMult:  [5, { group: 'Markt', label: 'Hebelprodukte: Emissionsvolumen je Basiswert und Spieler (Vielfaches der Markttiefe)', unit: '×', min: 0.5, max: 50 }],
+  derivSettleMin:  [30, { group: 'Markt', label: 'Optionsscheine: Barausgleich zum Durchschnittskurs (Mittel der Minutenkurse) der letzten Handelsminuten samt Schlussauktion (0 = Schlusskurs)', unit: 'min', min: 0, max: 240 }],
   derivSelfWindow: [3, { group: 'Markt', label: 'Hebelprodukte: Schutzfrist nach eigenem Handel im Basiswert (Vielfaches des Abklingens des Market Impact; 0 = aus)', unit: '×', min: 0, max: 20 }],
   // Ereignisaufschlag (derivatives.js, BALANCING.md Abschnitt 40): bekannte Termine als Kurssprung in der Volatilität
   derivEventOn:    [true, { group: 'Markt', label: 'Hebelprodukte: Ereignisaufschlag vor Zahlen, Hauptversammlung, Ex-Tag, Parlamentsabstimmung und Zinsentscheid (Vola-Crush danach)' }],
@@ -150,7 +151,9 @@ const GAME_SCHEMA = {
   fineRate:        [num('FINE_RATE', 0.02), { group: 'Börsenaufsicht', label: 'Bußgeld je Verstoß (ab 2.)', unit: 'Anteil Depot', min: 0, max: 0.5 }],
   // Politik
   quorum:          [3, { group: 'Politik', label: 'Quorum: Mindestzahl Spielerstimmen', unit: 'Stimmen', min: 1, max: 1000 }],
-  playerWeight:    [0.4, { group: 'Politik', label: 'Max. Gewicht der Spielerstimmen', unit: 'Anteil', min: 0, max: 1 }],
+  playerWeight:    [0.4, { group: 'Politik', label: 'Max. Gewicht der Spielerstimmen (Parlament: stetig n/(n+ref), ohne Quorum-Stufe)', unit: 'Anteil', min: 0, max: 1 }],
+  polRepriceMin:   [15, { group: 'Politik', label: 'Neubewertung nach Spielerstimmen gebündelt, höchstens alle', unit: 'Handelsminuten', min: 0, max: 240 }],
+  polPreVoteMin:   [30, { group: 'Politik', label: 'Aufsicht: Handel in betroffenen Werten so kurz vor der eigenen Stimme lässt die Stimme ruhen (0 = aus)', unit: 'Handelsminuten', min: 0, max: 240 }],
   secretPhasePct:  [0.1, { group: 'Politik', label: 'Verdeckte Schlussphase', unit: 'Anteil der Abstimmungszeit', min: 0, max: 0.5 }],
   inForceDays:     [2, { group: 'Politik', label: 'Inkrafttreten nach', unit: 'Handelstage', min: 0, max: 30 }],
   billCosigners:   [3, { group: 'Politik', label: 'Spielervorlagen: nötige Unterstützer (inkl. Antragsteller)', unit: 'Spieler', min: 1, max: 100 }],

@@ -484,7 +484,7 @@ export class WiboNews {
 
   /**
    * Neue echte Meldung aus dem Feed: mit Sprachmodell (falls eingerichtet, im Budget und nicht beim ersten Abruf) zuerst die
-   * Schlagzeile schreiben lassen, dann game.addNews. Ohne Modell sofort. Wirft nie.
+   * Schlagzeile schreiben lassen, dann game.queueNews (Kurswirkung am Anfang des nächsten Takts). Ohne Modell sofort. Wirft nie.
    */
   async submit(n) {
     try {
@@ -497,7 +497,7 @@ export class WiboNews {
         }
       }
     } catch { /* Vorlage */ }
-    this.g.addNews(n);
+    if (this.g.queueNews) this.g.queueNews(n); else this.g.addNews(n);
   }
 
   /** Anfrage ans Sprachmodell: geprüfte Schlagzeile oder null */

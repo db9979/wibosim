@@ -132,7 +132,7 @@ export function tickers(g) {
         allDay: !!s.allDay, noShort: !!s.noShort, close: s.close ?? null, eve: g.ex.eveningQuote(s),
         issuer: s.issuer ?? null, rating: s.issuer ? g.credit.ratingOf(s.issuer) : null,
         ...(s.matDay ? { matIn: info.matIn } : {}),   // feste Fälligkeit (mktbonds.js): Handelstage bis zur Rückzahlung
-        ...(s.kind === 'etf' ? { nav: rd(info.nav, 3), premium: rd(info.premium, 5), ter: info.ter, divYield: rd(info.distYield, 5), exDivIn: info.nextDistIn } : {}),
+        ...(s.kind === 'etf' ? { nav: rd(info.nav, 3), ...(info.inav ? { inav: rd(info.inav, 3) } : {}), premium: rd(info.premium, 5), ter: info.ter, divYield: rd(info.distYield, 5), exDivIn: info.nextDistIn } : {}),
         ...offFields(g, s),
       };
     }
