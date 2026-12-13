@@ -446,7 +446,7 @@ function motorwayItems(c, p, pl, r) {
 
 // ================================================================================================ Umspannwerk
 /** Gittermast: verjüngter Schaft mit Ausfachung, Traversen */
-function lattice(c, X, Z, h, w0, arms, col) {
+export function lattice(c, X, Z, h, w0, arms, col) {
   c.foot('Gittermast', X, 0, Z);
   const w1 = w0 * 0.3, lw = Math.max(0.5, c.sx(0.22, Z));
   let d = seg(c, [X - w0, 0, Z], [X - w1, h, Z]) + seg(c, [X + w0, 0, Z], [X + w1, h, Z]);
@@ -460,13 +460,13 @@ function lattice(c, X, Z, h, w0, arms, col) {
   return Ln(d, c.air(col, Z, 0.9), lw);
 }
 /** Durchhängendes Leiterseil zwischen zwei Weltpunkten */
-function sagLine(c, a, b, sag) {
+export function sagLine(c, a, b, sag) {
   let d = '';
   for (let k = 0; k <= 10; k++) { const t = k / 10, q = c.p(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - 4 * t * (1 - t) * sag, a[2] + (b[2] - a[2]) * t); d += (k ? 'L' : 'M') + n(q[0]) + ' ' + n(q[1]); }
   return d;
 }
 /** Leistungstransformator auf Sockel: Kessel mit Kühlrippen, Durchführungen (Isolatoren) oben, Ausdehnungsgefäß */
-function transformer(c, X, Z, r) {
+export function transformer(c, X, Z, r) {
   c.foot('Transformator', X, 0, Z);
   shadowBox(c, X - 3, X + 3, Z, Z + 4, 6.5, 0, 0.4);
   const body = r.pick(['#6a7a6a', '#7a8088', '#5e6e60']);

@@ -7,9 +7,10 @@
 // (style.css: .wfx[data-l="2"] ~ svg). Kein Bild nennt echte Firmen, Marken oder Orte.
 import { mix, lighten, darken, n, dq, P, R, C, E, Ln, G, O, glow, contact, castBox, castPole, lamp, streetTree, bumpy, human, windows, winterTree } from './core.js';
 import { car } from './bauten.js';
-import { solid, shadowBox, rq, textAt, fence, mark, door, awning, column, steps, mastFlag } from './bau3.js';
+import { solid, shadowBox, rq, rqd, textAt, fence, mark, door, awning, column, steps, mastFlag, barrier } from './bau3.js';
 import { standing } from './figur.js';
-import { quayCrane, freighter, boxStack, endStack, BOX } from './anlagen.js';
+import { quayCrane, freighter, boxStack, endStack, BOX, lattice, sagLine, transformer } from './anlagen.js';
+import { chimney } from './land.js';
 import { funnel, bentTree } from './wetter.js';
 import { bikes } from './platz.js';
 
@@ -1520,7 +1521,306 @@ function parliamentItems(c, p, pl, r) {
   return { items, people: 2, keep: (Xp, Zp) => Zp < Zb - 13 };
 }
 
+// ================================================================================================ Kraftwerk, Rechenzentrum, Pipeline
+/** gemeinsamer Verschmutzungsverlauf (nach unten dunkler), auf jede Fläche legbar */
+const dirt = (c) => `url(#${c.def('schmutz', (id) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a3028" stop-opacity="0"/><stop offset=".7" stop-color="#3a3028" stop-opacity=".04"/><stop offset="1" stop-color="#2a2420" stop-opacity=".2"/></linearGradient>`)})`;
+/** senkrechte Blechfugen (Trapezblech), nur wenn sie im Bild auflösbar sind */
+function ribs(c, F, w, h, ZZ, col, step = 1) {
+  if (c.sx(step, ZZ) < 2.4) return '';
+  let d = '';
+  for (let a = step; a < w - 0.1; a += step) { const p0 = F.pt(a, 0.15), p1 = F.pt(a, h - 0.15); d += `M${n(p0[0])} ${n(p0[1])}L${n(p1[0])} ${n(p1[1])}`; }
+  return Ln(d, c.air(darken(col, 0.16), ZZ, 0.9), Math.max(0.4, c.sx(0.05, ZZ)), O(0.65));
+}
+/** Fensterband über die ganze Fläche (Industriebau), nachts teils erleuchtet */
+function band(c, F, w, y0, y1, ZZ, r) {
+  const T = c.T, gl = c.air(mix('#33465a', T.sky[2] ?? '#9ab', T.night ? 0.05 : 0.38), ZZ, 0.8);
+  let s = P(F.q(0.6, y0, w - 0.6, y1), gl);
+  if (c.sx(1.5, ZZ) > 3) { let d = ''; for (let a = 0.6 + 1.5; a < w - 0.7; a += 1.5) { const p0 = F.pt(a, y0), p1 = F.pt(a, y1); d += `M${n(p0[0])} ${n(p0[1])}L${n(p1[0])} ${n(p1[1])}`; } s += Ln(d, c.air('#5a6068', ZZ, 0.8), Math.max(0.4, c.sx(0.08, ZZ))); }
+  if (T.night || T.lamps) { let on = ''; for (let a = 0.6; a < w - 2; a += 1.5) if (r() < 0.22) on += F.q(a + 0.1, y0 + 0.1, a + 1.4, y1 - 0.1); if (on) s += P(on, '#f4d89a', O(0.55)); }
+  return s;
+}
+/**
+ * Naturzug-Kühlturm (Hyperboloid) um den Mittelpunkt X, Z: Fußradius R, Höhe H. Schale mit Licht von der Sonnenseite,
+ * Stützenkranz unten, Witterungsstreifen, Schwaden oben (zieht mit dem Wind, Animationsmerkpunkt).
+ */
+function coolingTower(c, X, Z, R, H, r, steam = true) {
+  c.foot('Kühlturm', X, 0, Z - R);
+  c.shadowOn(castBox(c, X - R * 0.8, X + R * 0.8, Z - R * 0.8, Z + R * 0.8, H * 0.55, 0));
+  const rad = (t) => R * (t < 0.78 ? 1 - 0.4 * Math.sin((t / 0.78) * Math.PI / 2) : 0.6 + 0.08 * ((t - 0.78) / 0.22));
+  const L = [], Rr = [], k = 14;
+  for (let i = 0; i <= k; i++) { const t = 0.06 + (0.94 * i) / k; L.push(c.p(X - rad(t), t * H, Z)); Rr.push(c.p(X + rad(t), t * H, Z)); }
+  const a = c.p(X - R, 0, Z), b = c.p(X + R, 0, Z), top = c.p(X, H, Z), sd = c.side ?? 1;
+  const base = '#cfccc4', hi = c.air(lighten(base, c.T.night ? 0 : 0.12), Z), mid = c.air(c.shade(base, [0, 0, -1]), Z), lo = c.air(darken(base, c.T.night ? 0.2 : 0.32), Z);
+  const st = sd > 0 ? [[0, lo], [0.45, mid], [0.85, hi], [1, mid]] : [[0, mid], [0.15, hi], [0.55, mid], [1, lo]];
+  // Stützenkranz: dunkle Öffnung mit schrägen Stützen
+  const y6 = c.p(X, H * 0.06, Z)[1];
+  let s = R_(a[0] + (L[0][0] - a[0]) * 0.2, y6, b[0] - a[0] - (L[0][0] - a[0]) * 0.4, a[1] - y6, c.air('#3a3834', Z));
+  if (c.sx(R, Z) > 30) { let d = ''; const m = 16; for (let i = 0; i <= m; i++) { const x = a[0] + ((b[0] - a[0]) * i) / m, dx = ((b[0] - a[0]) / m) * 0.5; d += `M${n(x)} ${n(a[1])}L${n(x + dx)} ${n(y6)}M${n(x + dx)} ${n(a[1])}L${n(x)} ${n(y6)}`; } s += Ln(d, c.air('#9a968e', Z), Math.max(0.6, c.sx(0.5, Z))); }
+  const body = `M${L.map((q) => `${n(q[0])} ${n(q[1])}`).join('L')}L${Rr.reverse().map((q) => `${n(q[0])} ${n(q[1])}`).join('L')}z`;
+  s += P(body, c.lgu(st, a[0], 0, b[0], 0));
+  // Witterung: Streifen von oben nach unten auslaufend, und dunklerer Rand oben
+  s += P(body, c.lgu([[0, '#2a2620', 0.18], [0.25, '#2a2620', 0.04], [1, '#2a2620', 0]], 0, top[1], 0, a[1]));
+  if (c.sx(R, Z) > 40) { let d = ''; for (let i = 0; i < 9; i++) { const t = r.range(0.15, 0.85), x0 = X - R * 0.62 + t * R * 1.24, q0 = c.p(x0, H * 0.99, Z), q1 = c.p(x0 + r.range(-0.6, 0.6), H * r.range(0.55, 0.8), Z); d += `M${n(q0[0])} ${n(q0[1])}L${n(q1[0])} ${n(q1[1])}`; } s += Ln(d, '#3a342c', Math.max(0.8, c.sx(0.5, Z)), O(0.05)); }
+  const rx = Math.abs(Rr[0][0] - L[k][0]) / 2;
+  s += E(top[0], top[1], rx, rx * 0.06, c.air('#6a665e', Z));
+  if (steam && !c.T.wx?.startsWith?.('storm')) {
+    const sr = r.fork('schwaden'), wx = c.wind * 1.2, col = c.air(c.T.night ? '#7a80a0' : '#f4f2ee', Z, 0.6);
+    let d = '';
+    for (let i = 0; i < 10; i++) { const t = i / 9, Xp = X + wx * H * 0.5 * t * (1 + t), Yp = H + R * 0.4 + H * 0.6 * t, q = c.p(Xp, Yp, Z); d += bumpy(q[0], q[1], c.sx(R * (0.55 + t * 0.7), Z), 8, sr, 0.16); }
+    s += P(d, col, O(0.86)) + P(d, c.lgu([[0, '#ffffff', 0], [1, '#5a6070', 0.22]], 0, c.p(X, H * 1.6, Z)[1], 0, top[1]), O(0.86));
+    hook(c, { t: 'smoke', x: top[0], y: top[1] - c.sx(R * 0.5, Z), r: c.sx(R * 0.5, Z), col: c.T.night ? '#7a80a0' : '#f4f2ee' });
+  }
+  return s;
+}
+const R_ = (x, y, w, h, f) => R(x, y, Math.max(0, w), Math.max(0, h), f);
+/** Industriehalle aus Trapezblech mit Fensterband, Attika und Schmutz; o: { band: [y0, y1], name, sign } */
+function hall(c, x0, x1, z0, z1, h, col, r, o = {}) {
+  shadowBox(c, x0, x1, z0, z1, h, 0, 0.45);
+  return solid(c, x0, x1, 0, h, z0, z1, col, { snow: true, face: (nm, F, w, hh, nv, ZZ) => {
+    if (nm === 'top') return '';
+    let t = ribs(c, F, w, hh, ZZ, col, o.rib ?? 1.2) + P(F.q(0, 0, w, 0.8), c.air('#8a8680', ZZ, 0.9));
+    if (o.band) t += band(c, F, w, o.band[0], o.band[1], ZZ, r.fork(nm));
+    t += P(F.q(0, hh - 0.6, w, hh), c.air(darken(col, 0.22), ZZ, 0.9));
+    return t + P(F.q(0, 0, w, hh), dirt(c));
+  } });
+}
+/**
+ * Stabgitterzaun (frontal, x0…x1 in Tiefe Z): Pfosten alle 2,5 m, Rahmen oben und unten; die Stäbe als Musterfüllung
+ * (ein Rechteck statt hunderter Striche, hält die Bildgröße klein). o: { top: Übersteigschutz }
+ */
+function mesh(c, x0, x1, Z, h, col, o = {}) {
+  const cc = c.air(col, Z, 0.8), a = c.p(x0, 0.08, Z), b = c.p(x1, h, Z), gap = c.sx(0.2, Z);
+  let posts = '';
+  for (let x = x0; x <= x1 + 0.01; x += 2.5) { c.foot('Zaunpfosten', x, 0, Z); posts += rqd(c, x - 0.05, 0, x + 0.05, h + 0.05, Z); }
+  let s = '';
+  if (gap > 1.6) {
+    const w = Math.round(gap * 2) / 2, id = c.def(`stab${n(w * 10)}${cc.slice(1)}`, (id) => `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${n(w)}" height="8"><rect width="${n(Math.max(0.5, w * 0.16))}" height="8" fill="${cc}"/></pattern>`);
+    s += R(a[0], b[1], b[0] - a[0], a[1] - b[1], `url(#${id})`, O(0.8));
+  } else s += R(a[0], b[1], b[0] - a[0], a[1] - b[1], cc, O(0.18));
+  s += P(posts + rqd(c, x0, h - 0.12, x1, h - 0.04, Z) + rqd(c, x0, 0.12, x1, 0.2, Z), cc);
+  if (o.top && gap > 1) { const t0 = c.p(x0, h + 0.15, Z), t1 = c.p(x1, h + 0.35, Z); s += R(t0[0], t1[1], t1[0] - t0[0], Math.max(0.6, t0[1] - t1[1]), cc, O(0.5)); }
+  return s;
+}
+/** Pförtnerhaus mit Fenster und Vordach, Schild darüber */
+function gatehouse(c, X, Z, label, r) {
+  c.foot('Pförtner', X, 0, Z);
+  shadowBox(c, X - 2, X + 2, Z, Z + 3, 2.9, 0, 0.4);
+  let s = solid(c, X - 2, X + 2, 0, 2.9, Z, Z + 3, '#dcd8cc', { snow: true, face: (nm, F, w) => (nm === 'front' ? P(F.q(0.4, 1.0, w - 0.4, 2.3), c.air(mix('#33465a', c.T.sky[2] ?? '#9ab', 0.3), Z, 0.8)) + ((c.T.night || c.T.lamps) ? P(F.q(0.5, 1.1, w - 0.5, 2.2), '#f2d79a', O(0.75)) : '') : '') });
+  s += solid(c, X - 2.6, X + 2.6, 2.9, 3.15, Z - 0.8, Z + 3.2, '#9aa0a6', { snow: true });
+  s += rq(c, X - 1.9, 3.2, X + 1.9, 3.85, Z - 0.6, c.air('#1f4f7a', Z, 0.8)) + textAt(c, X, 3.33, Z - 0.62, 0.36, label, '#ffffff', { weight: 800, ls: 1 });
+  return s;
+}
+/** Parkreihe quer zur Blickrichtung (Autos in Seitenansicht), Lücken zufällig */
+function parkRow(c, items, x0, x1, Z, r, k = 0.25) {
+  for (let x = x0; x < x1; x += 2.7) {
+    if (r() < k) continue;
+    items.push({ z: Z, f: ((Xp, rr) => () => car(c, Xp, Z, rr.sign(), rr.pick(['#2f5d8a', '#e2e0d8', '#8c2f2f', '#3a3a40', '#9aa2ac', '#c9c3b4', '#40553f']), rr))(x, r.fork(`p${n(x)}`)) });
+  }
+}
+/** Arbeiter-Gruppe: Schichtwechsel, einige mit Helm in der Hand, einige im Gespräch */
+function crew(c, items, X, Z, k, r, o = {}) {
+  for (let i = 0; i < k; i++) {
+    const Xi = X + (i - (k - 1) / 2) * r.range(0.7, 1.1) + r.range(-0.3, 0.3), Zi = Z + r.range(-0.8, 0.8), rr = r.fork(`a${i}`);
+    items.push({ z: Zi, f: () => worker(c, Xi, Zi, rr, { back: o.back ?? rr.chance(0.3), ...(rr.chance(0.3) ? { hands: [[-10, 52], [12, 48]] } : {}) }) });
+  }
+}
+
+/** Kraftwerk: Kühltürme, Kesselhaus, Maschinenhaus, Schornstein, Schaltanlage, Werkstor mit Schichtwechsel */
+function powerItems(c, p, pl, r) {
+  const items = [], X = pl.X, Z0 = pl.Z, sd = r.fork('lage').sign(), T = c.T;
+  // Kühltürme hinter dem Werk, leicht versetzt
+  const tr = r.fork('tuerme'), nT = tr.chance(0.6) ? 2 : 1;
+  for (let i = 0; i < nT; i++) { const Xt = X - sd * (40 + i * 66), Zt = Z0 + 120 + i * 40, R0 = tr.range(26, 30); items.push({ z: Zt - R0, f: ((rr) => () => coolingTower(c, Xt, Zt, R0, R0 * 3.1, rr, i === 0 || rr.chance(0.6)))(tr.fork(`k${i}`)) }); }
+  // Kesselhaus (hoch, dunkler), davor Maschinenhaus mit Fensterband und Schriftzug
+  const kx0 = X + sd * 4 - 11, kx1 = kx0 + 22, Zk = Z0 + 18;
+  items.push({ z: Zk, f: () => { c.foot('Kesselhaus', (kx0 + kx1) / 2, 0, Zk); return hall(c, kx0, kx1, Zk, Zk + 20, 44, '#a7aab0', r.fork('kessel'), { band: [30, 33], rib: 1.5 }) + hall(c, kx0 + 4, kx1 - 4, Zk + 2, Zk + 16, 49, '#8e9298', r.fork('kessel2'), { rib: 1.5 }); } });
+  const mx0 = X - 24, mx1 = X + 24, Zm = Z0;
+  items.push({ z: Zm, f: () => {
+    c.foot('Maschinenhaus', X, 0, Zm);
+    let s = hall(c, mx0, mx1, Zm, Zm + 16, 21, '#c5c8c6', r.fork('mh'), { band: [12, 18] });
+    s += rq(c, X - 13, 19.0, X + 13, 20.4, Zm - 0.02, c.air('#1f3a5a', Zm, 0.8)) + textAt(c, X, 19.25, Zm - 0.04, 0.95, 'KRAFTWERK WIBORIEN-OST', '#f2f2ee', { weight: 800, ls: 2 });
+    s += door(c, X + sd * 14, 0, Zm - 0.03, 4.5, { h: 5, frame: '#5a6068', name: 'Rolltor' }) + door(c, X - sd * 6, 0, Zm - 0.03, 1.2, { h: 2.3, frame: '#5a6068', lit: true });
+    return s;
+  } });
+  // Schornstein mit Ringen und Fahne
+  const Xc = X + sd * 30, Zc = Z0 + 34;
+  items.push({ z: Zc, f: () => chimney(c, Xc, Zc, 82, r.fork('schlot')) });
+  // Schaltanlage seitlich vorn: Transformatoren hinter Zaun, Portal, abgehende Leitung zu Gittermasten
+  const sx0 = X - sd * 36, Zs = Z0 - 4, sr = r.fork('schalt');
+  for (let i = 0; i < 2; i++) { const Xt = sx0 + i * 9 * -sd; items.push({ z: Zs + 3, f: ((Xt, rr) => () => transformer(c, Xt, Zs + 3, rr))(Xt, sr.fork(`t${i}`)) }); }
+  items.push({ z: Zs - 3, f: () => mesh(c, Math.min(sx0, sx0 - sd * 13) - 4, Math.max(sx0, sx0 - sd * 13) + 4, Zs - 3, 2.4, '#6a7078') });
+  const pyl = [[sx0 - sd * 4, Zs + 22], [sx0 - sd * 46, Zs + 60], [sx0 - sd * 100, Zs + 120]];
+  pyl.forEach(([Xp, Zp], i) => items.push({ z: Zp, f: () => {
+    let s = lattice(c, Xp, Zp, i ? 42 : 24, i ? 4 : 3, i ? [[9, 32], [6, 38]] : [[7, 20]], '#6a6e76');
+    if (i) { const [Xq, Zq] = pyl[i - 1], hq = i - 1 ? 32 : 20; let d = ''; for (const dx of [-1, 1]) d += sagLine(c, [Xq + dx * (i - 1 ? 9 : 7), hq, Zq], [Xp + dx * 9, 32, Zp], 3.5); s += Ln(d, c.air('#3a3c42', Zp, 0.8), Math.max(0.5, c.sx(0.06, Zp))); }
+    return s;
+  } }));
+  // Werkstor: Zaun quer, Pförtner, Schranke, Werksstraße, Schichtwechsel, Fahrräder, Parkplatz davor
+  const Zg = Z0 - 14, gx = X + sd * 4, gr = r.fork('tor');
+  items.push({ z: Zg, f: () => mesh(c, -halfW(c, Zg, 1.3), gx - 5, Zg, 2.2, '#5a606a') + mesh(c, gx + 5, halfW(c, Zg, 1.3), Zg, 2.2, '#5a606a') });
+  items.push({ z: Zg - 0.5, f: () => gatehouse(c, gx + 7.5, Zg - 0.5, 'WERKSTOR 1', gr) + barrier(c, gx + 4.6, 0, Zg - 0.6, 4, gr.chance(0.3)) });
+  items.push({ z: Zg - 1, f: () => bikes(c, gx - 9, Zg - 1, gr.fork('rad')) });
+  crew(c, items, gx - 1, Zg - 3, gr.int(4, 7), gr.fork('schicht'));
+  crew(c, items, X - sd * 12, Z0 - 4, 3, gr.fork('werk'), { back: true });
+  const ground = flat(c, [[gx - 4, zNear(c, 0, 0)], [gx + 4, zNear(c, 0, 0)], [gx + 4, Z0], [gx - 4, Z0]], 0.01, c.air(c.shade(T.snow ? '#e4e8ec' : '#7e7c78', [0, 1, 0]), Z0 * 0.5))
+    + flat(c, [[-halfW(c, Z0, 1.3), Zg], [halfW(c, Z0, 1.3), Zg], [halfW(c, Z0, 1.3), Z0 + 40], [-halfW(c, Z0, 1.3), Z0 + 40]], 0.005, c.air(c.shade(T.snow ? '#e8ecf0' : '#9c9890', [0, 1, 0]), Z0));
+  // Landstraße quer vor dem Werk: Fahrbahn mit Mittellinie, fahrende Autos, Haltestelle mit Wartenden
+  const zq0 = Zg - 20, zq1 = Zg - 13, qw = halfW(c, zq1, 1.4), rr0 = r.fork('strasse');
+  const road = flat(c, [[-qw, zq0], [qw, zq0], [qw, zq1], [-qw, zq1]], 0.012, c.air(c.shade(T.snow ? '#d8dce0' : '#6e6c6a', [0, 1, 0]), zq0));
+  let dash = '';
+  for (let x = -qw; x < qw; x += 6) dash += dq([c.p(x, 0.02, (zq0 + zq1) / 2 - 0.08), c.p(x + 3, 0.02, (zq0 + zq1) / 2 - 0.08), c.p(x + 3, 0.02, (zq0 + zq1) / 2 + 0.08), c.p(x, 0.02, (zq0 + zq1) / 2 + 0.08)]);
+  for (let i = 0; i < 2; i++) { const dirC = i ? -1 : 1, Zc2 = i ? zq1 - 2.2 : zq0 + 1.2, Xc2 = rr0.range(-20, 20), cc = rr0.pick(['#2f5d8a', '#e2e0d8', '#8c2f2f', '#3a3a40', '#9aa2ac']); items.push({ z: Zc2, f: ((rr) => () => driving(c, Xc2, 0, Zc2, 2.3, dirC, 14, i, () => car(c, Xc2, Zc2, dirC, cc, rr)))(rr0.fork(`c${i}`)) }); }
+  const Xh = gx - sd * 8, Zh = zq0 - 1.5;
+  items.push({ z: Zh, f: () => { c.foot('Haltestelle', Xh, 0, Zh); return rq(c, Xh - 0.05, 0, Xh + 0.05, 2.6, Zh, c.air('#7a8088', Zh)) + C(...c.p(Xh, 2.6, Zh - 0.01), c.sx(0.32, Zh), c.air('#f2c230', Zh, 0.8)) + textAt(c, Xh, 2.48, Zh - 0.02, 0.32, 'H', c.air('#1f6a3a', Zh, 0.8), { weight: 800 }); } });
+  crew(c, items, Xh - sd * 1.6, Zh - 0.4, 2, rr0.fork('warten'), { back: false });
+  parkRow(c, items, gx - 34, gx - 8, Zg - 9, gr.fork('pk1'));
+  parkRow(c, items, gx + 12, gx + 30, Zg - 9, gr.fork('pk2'));
+  for (const s2 of [-1, 1]) items.push({ z: Zg - 6, f: () => lamp(c, gx + s2 * 7, Zg - 6, -s2) });
+  const br = r.fork('baeume');
+  for (let i = 0; i < 4; i++) { const Zt = Zg - br.range(3, 12), Xt = (br.chance(0.5) ? -1 : 1) * br.range(34, 50); items.push({ z: Zt, f: ((rr) => () => realTree(c, Xt, Zt, rr, rr.range(8, 12)))(br.fork(`b${i}`)) }); }
+  passers(c, items, zNear(c, 0, 4) * 1.1, Zg - 10, r.fork('passanten'), 3);
+  return { items, ground: ground + road + (dash ? P(dash, c.air('#e8e4d8', zq0, 0.8)) : ''), people: 0, keep: () => false };
+}
+
+/** Rückkühler auf dem Dach: Kasten mit Lamellen, oben Ventilatorringe (nur von oben sichtbar) */
+function chiller(c, x0, x1, Y, z0, z1) {
+  return solid(c, x0, x1, Y, Y + 2.2, z0, z1, '#d2d6da', { face: (nm, F, w, h, nv, ZZ) => {
+    if (nm === 'top') { let t = ''; for (let a = 1.2; a < w; a += 2.4) { const q = F.pt(a, (z1 - z0) / 2), rr = c.sx(0.9, ZZ); if (rr > 1.5) t += E(q[0], q[1], rr, rr * 0.3, c.air('#3a3e44', ZZ)); } return t; }
+    if (c.sx(0.25, ZZ) < 1) return '';
+    let d = '';
+    for (let y = 0.5; y < h - 0.2; y += 0.25) { const p0 = F.pt(0.1, y), p1 = F.pt(w - 0.1, y); d += `M${n(p0[0])} ${n(p0[1])}L${n(p1[0])} ${n(p1[1])}`; }
+    return Ln(d, c.air('#8a9096', ZZ), Math.max(0.4, c.sx(0.04, ZZ)), O(0.8));
+  } });
+}
+/** Notstromaggregat im Container mit Abgasrohr */
+function genset(c, X, Z, r) {
+  c.foot('Aggregat', X, 0, Z);
+  shadowBox(c, X - 3, X + 3, Z, Z + 2.5, 2.6, 0, 0.4);
+  let s = solid(c, X - 3, X + 3, 0, 2.6, Z, Z + 2.5, '#3f5a4a', { face: (nm, F, w, h, nv, ZZ) => (nm === 'front' ? ribs(c, F, w, h, ZZ, '#3f5a4a', 0.5) + P(F.q(0.4, 0.8, 1.6, 2.1), c.air('#2a3a32', ZZ)) + P(F.q(4.6, 1.6, 5.6, 2.3), c.air('#f2c230', ZZ, 0.8)) : '') });
+  s += solid(c, X + 1.6, X + 1.9, 2.6, 4.4, Z + 1, Z + 1.3, '#7a7e84', { snow: false });
+  return s;
+}
+/** Rechenzentrum: flacher Hallenkörper ohne Fenster, Bürokopf aus Glas, Rückkühler auf dem Dach, Aggregate, Zaun */
+function datacenterItems(c, p, pl, r) {
+  const items = [], X = pl.X, Z0 = pl.Z, sd = r.fork('lage').sign(), T = c.T, hr = r.fork('halle');
+  const x0 = X - 30, x1 = X + 30, D = 36, H = 13, col = '#c9cdd1';
+  // Halle mit Kassettenfassade, Schriftzug und Bürokopf
+  items.push({ z: Z0, f: () => {
+    c.foot('Rechenzentrum', X, 0, Z0);
+    let s = hall(c, x0, x1, Z0, Z0 + D, H, col, hr, { rib: 3 });
+    for (let x = x0 + 4; x < x1 - 3; x += 4.8) s += chiller(c, x, x + 3.8, H, Z0 + 3, Z0 + 7) + chiller(c, x, x + 3.8, H, Z0 + 10, Z0 + 14);
+    s += solid(c, x0, x1, H, H + 1.2, Z0, Z0 + 0.4, darken(col, 0.06), { snow: false });
+    const ox0 = sd > 0 ? x0 - 1 : x1 - 17, ox1 = ox0 + 18;
+    shadowBox(c, ox0, ox1, Z0 - 6, Z0, 11, 0, 0.4);
+    s += solid(c, ox0, ox1, 0, 11, Z0 - 6, Z0, '#5a6a78', { face: (nm, F, w, h, nv, ZZ) => {
+      if (nm === 'top') return '';
+      let t = '', on = '';
+      const gl = c.air(mix('#2a4058', T.sky[1] ?? '#9bc', T.night ? 0.05 : 0.45), ZZ, 0.8);
+      for (let f = 0; f < 3; f++) { t += F.q(0.3, f * 3.6 + 0.9, w - 0.3, f * 3.6 + 3.3); if ((T.night || T.lamps) && hr() < 0.6) on += F.q(hr.range(0.3, w * 0.5), f * 3.6 + 1, w * hr.range(0.6, 0.97), f * 3.6 + 3.2); }
+      let mu = '';
+      if (c.sx(1.5, ZZ) > 3) for (let a = 1.5; a < w - 0.3; a += 1.5) { const p0 = F.pt(a, 0.9), p1 = F.pt(a, 10.6); mu += `M${n(p0[0])} ${n(p0[1])}L${n(p1[0])} ${n(p1[1])}`; }
+      return P(t, gl) + (on ? P(on, '#f6e2b0', O(0.8)) : '') + (mu ? Ln(mu, c.air('#a8b0b8', ZZ), Math.max(0.4, c.sx(0.06, ZZ))) : '');
+    } });
+    s += door(c, (ox0 + ox1) / 2, 0, Z0 - 6.03, 2.4, { h: 2.6, frame: '#3a4048', lit: true });
+    const tx = sd > 0 ? x1 - 14 : x0 + 14;
+    s += textAt(c, tx, H - 3.2, Z0 - 0.03, 1.5, 'DATENZENTRUM NORD', c.air('#2a4a6a', Z0, 0.8), { weight: 800, ls: 2 });
+    s += P(dq([c.p(tx - 12, H - 3.6, Z0 - 0.03), c.p(tx + 12, H - 3.6, Z0 - 0.03), c.p(tx + 12, H - 3.5, Z0 - 0.03), c.p(tx - 12, H - 3.5, Z0 - 0.03)]), c.air('#3fa0c8', Z0, 0.8));
+    return s;
+  } });
+  // Aggregate und Tank seitlich, Trafostation
+  const gx = sd > 0 ? x1 + 8 : x0 - 8, gr = r.fork('aggregate');
+  for (let i = 0; i < 3; i++) { const Zg = Z0 + 2 + i * 6; items.push({ z: Zg, f: ((rr) => () => genset(c, gx, Zg, rr))(gr.fork(`g${i}`)) }); }
+  items.push({ z: Z0 + 24, f: () => transformer(c, gx, Z0 + 24, gr.fork('trafo')) });
+  // Sicherheitszaun mit Übersteigschutz, Tor mit Schranke, Kameramasten
+  const Zf = Z0 - 12, tx = X - sd * 10, fr = r.fork('zaun');
+  items.push({ z: Zf, f: () => {
+    let s = mesh(c, -halfW(c, Zf, 1.3), tx - 4, Zf, 2.6, '#4a5058', { top: true }) + mesh(c, tx + 4, halfW(c, Zf, 1.3), Zf, 2.6, '#4a5058', { top: true });
+    return s;
+  } });
+  items.push({ z: Zf - 0.6, f: () => gatehouse(c, tx + 6.5, Zf - 0.6, 'EMPFANG', fr) + barrier(c, tx + 3.6, 0, Zf - 0.7, 3.4, false) });
+  for (const xx of [tx - 5, tx + 10]) items.push({ z: Zf + 0.4, f: () => { c.foot('Mast', xx, 0, Zf + 0.4); const a = c.p(xx, 0, Zf + 0.4), b = c.p(xx, 5, Zf + 0.4), w = Math.max(0.6, c.sx(0.12, Zf)); return R(a[0] - w / 2, b[1], w, a[1] - b[1], c.air('#7a8088', Zf)) + rq(c, xx, 4.7, xx + 0.5, 5, Zf + 0.3, c.air('#e8e8e4', Zf)); } });
+  // Zufahrt, Lieferwagen Kühltechnik, Techniker, Parkplatz, Bäume
+  const za = zNear(c, 0, 0);
+  const ground = flat(c, [[tx - 3.5, za], [tx + 3.5, za], [tx + 3.5, Z0 - 6], [tx - 3.5, Z0 - 6]], 0.01, c.air(c.shade(T.snow ? '#e4e8ec' : '#7e7c78', [0, 1, 0]), Z0 * 0.5))
+    + flat(c, [[x0 - 14, Zf], [x1 + 14, Zf], [x1 + 14, Z0 + D], [x0 - 14, Z0 + D]], 0.005, c.air(c.shade(T.snow ? '#e8ecf0' : '#a29e96', [0, 1, 0]), Z0));
+  const vr = r.fork('service'), Zv = Zf + 4;
+  items.push({ z: Zv, f: () => van(c, tx + sd * 1, Zv, -sd, '#f2f2ee', vr, 'KÄLTETECHNIK') });
+  crew(c, items, tx + sd * 5, Zv - 1, 2, vr.fork('techniker'));
+  parkRow(c, items, tx + 8, tx + 30, Zf - 7, vr.fork('pk'));
+  const br = r.fork('baeume');
+  for (let i = 0; i < 5; i++) { const Zt = Zf - br.range(2, 10), Xt = (i % 2 ? -1 : 1) * br.range(20, 40); items.push({ z: Zt, f: ((rr) => () => realTree(c, Xt, Zt, rr, rr.range(7, 11)))(br.fork(`b${i}`)) }); }
+  passers(c, items, zNear(c, 0, 4) * 1.1, Zf - 8, r.fork('passanten'), 2);
+  return { items, ground, people: 0, keep: () => false };
+}
+
+/**
+ * Pipeline über Land: zwei Rohre auf Betonsätteln laufen schräg vom Vordergrund in die Ferne, Schieberstation mit
+ * Zaun und Hütte, gelbe Markierungspfähle, Leitungsdienst mit Wagen. Rohre in Abschnitten (richtige Verdeckung).
+ */
+function pipelineItems(c, p, pl, r) {
+  const items = [], sd = r.fork('lage').sign(), T = c.T;
+  const za = Math.max(zNear(c, 0, 0) * 1.1, 3), XA = -sd * halfW(c, za, 1.25);
+  // Verlauf am Bild ausgerichtet (nicht an der Motivtiefe): vom Bildrand vorn bis knapp hinter die Bildmitte in Zm
+  const Z0 = Math.max(pl.Z, za * 4), X = sd * halfW(c, Z0, 0.12);
+  const at = (Z) => XA + (X - XA) * ((Z - za) / (Z0 - za));
+  // zwei Rohre (Aluminiummantel) nebeneinander auf Stahlrahmen; Mittelpunkt yc über dem Boden
+  const tubes = [[0, 0.5, 1.7, '#d4d8dc'], [sd * 1.5, 0.32, 1.52, '#c2c6ca']], zEnd = Z0 + 340;
+  const grad = (col) => `url(#${c.def(`rohr${col.slice(1)}`, (id) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${darken(col, 0.1)}"/><stop offset=".22" stop-color="${lighten(col, 0.25)}"/><stop offset=".55" stop-color="${col}"/><stop offset="1" stop-color="${darken(col, 0.42)}"/></linearGradient>`)})`;
+  const cuts = [];
+  for (let Z = za, st = 8; Z < zEnd; Z += st, st *= 1.16) cuts.push(Z);
+  for (let i = 0; i < cuts.length - 1; i++) {
+    const Za = cuts[i], Zb = cuts[i + 1];
+    items.push({ z: Za, f: () => {
+      // Stahlrahmen unter dem nahen Ende: zwei Stützen, Querriegel
+      const xr0 = at(Za) - sd * 0.8 - 0.4, xr1 = at(Za) + sd * 2.3 + 0.4, lo = Math.min(xr0, xr1), hi = Math.max(xr0, xr1);
+      c.foot('Rohrstütze', lo, 0, Za); c.foot('Rohrstütze', hi, 0, Za);
+      let s = rq(c, lo, 0, lo + 0.16, 1.2, Za, c.air('#5a5e66', Za)) + rq(c, hi - 0.16, 0, hi, 1.2, Za, c.air('#5a5e66', Za)) + rq(c, lo - 0.1, 1.1, hi + 0.1, 1.24, Za, c.air('#6a6e76', Za));
+      c.shadowOn(castBox(c, lo, hi, Za - 0.1, Za + 0.1, 1.2, 0));
+      for (const [off, rad, yc, col] of tubes) {
+        const xa = at(Za) + off, xb = at(Zb) + off;
+        const ta = c.p(xa, yc + rad, Za), tb = c.p(xb, yc + rad, Zb), ba = c.p(xa, yc - rad, Za), bb = c.p(xb, yc - rad, Zb);
+        const q = dq([ta, tb, bb, ba]), hz = 1 - Math.exp(-Za / c.hazeZ);
+        s += P(q, grad(c.shade(col, [0, 0.5, -0.85]))) + (hz > 0.05 ? P(q, c.haze, O(Math.min(0.9, hz))) : '');
+        if (c.sx(0.1, Za) > 1) { const m0 = c.p(xa, yc + rad, Za), m1 = c.p(xa, yc - rad, Za); s += Ln(`M${n(m0[0])} ${n(m0[1])}L${n(m1[0])} ${n(m1[1])}`, '#7a7e84', Math.max(0.5, c.sx(0.04, Za)), O(0.7)); }
+        const [dx, dz] = c.shadowV;
+        c.shadowOn(P(dq([c.p(xa - rad + dx * yc, 0, Za + dz * yc), c.p(xb - rad + dx * yc, 0, Zb + dz * yc), c.p(xb + rad + dx * yc, 0, Zb + dz * yc), c.p(xa + rad + dx * yc, 0, Za + dz * yc)]), c.shCol));
+      }
+      return s;
+    } });
+  }
+  // Markierungspfähle (gelb mit Kappe) an der Trasse
+  const mr = r.fork('pfaehle');
+  for (let Z = za + 4, i = 0; Z < Z0 + 200; Z += 24 + i * 6, i++) {
+    const Xm = at(Z) - sd * 2.4;
+    items.push({ z: Z, f: () => { c.foot('Pfahl', Xm, 0, Z); return rq(c, Xm - 0.06, 0, Xm + 0.06, 1.7, Z, c.air('#f2c230', Z, 0.8)) + rq(c, Xm - 0.09, 1.55, Xm + 0.09, 1.8, Z - 0.01, c.air('#d8402a', Z, 0.8)) + (c.sx(0.4, Z) > 6 ? rq(c, Xm - 0.22, 1.05, Xm + 0.22, 1.42, Z - 0.02, c.air('#f6f4ec', Z, 0.8)) + textAt(c, Xm, 1.16, Z - 0.03, 0.09, 'GASLEITUNG', '#2a2c30', { weight: 800 }) : ''); } });
+  }
+  // Schieberstation auf Schotter hinter Zaun: Rohr steigt aus dem Boden, gelbe Armaturen, Hütte
+  const Zs = Z0 + 6, Xs = at(Zs) + sd * 7, srr = r.fork('station');
+  items.push({ z: Zs + 4, f: () => {
+    c.foot('Station', Xs, 0, Zs + 4);
+    let s = solid(c, Xs - 2.5, Xs + 2.5, 0, 2.8, Zs + 4, Zs + 7, '#d6d0c2', { snow: true, face: (nm, F, w) => (nm === 'front' ? door(c, Xs + 1.2, 0, Zs + 3.98, 1, { h: 2.1, frame: '#5a6068' }) : '') });
+    s += textAt(c, Xs - 0.9, 2.1, Zs + 3.97, 0.24, 'SCHIEBER 14', c.air('#2a2c30', Zs, 0.8), { weight: 800 });
+    for (const dx of [-3.4, 3.4]) { const q = dx * sd; s += solid(c, Xs + q - 0.5, Xs + q + 0.5, 0, 1.1, Zs - 0.5, Zs + 0.5, '#f2c230', { snow: false }); s += solid(c, Xs + q - 0.15, Xs + q + 0.15, 1.1, 2.2, Zs - 0.15, Zs + 0.15, '#3a3e44', { snow: false }); const hw = c.p(Xs + q, 2.3, Zs), rr = c.sx(0.45, Zs); s += E(hw[0], hw[1], rr, rr * 0.3, 'none', ` stroke="${c.air('#d8402a', Zs, 0.8)}" stroke-width="${n(Math.max(0.8, c.sx(0.06, Zs)))}"`); }
+    const a = c.p(Xs - 3.4 * sd, 0.55, Zs), b = c.p(Xs + 3.4 * sd, 0.55, Zs), th = c.sx(0.45, Zs);
+    s += R(Math.min(a[0], b[0]), a[1] - th, Math.abs(b[0] - a[0]), th * 2, c.air('#f2c230', Zs, 0.8));
+    return s;
+  } });
+  items.push({ z: Zs - 3, f: () => mesh(c, Xs - 6, Xs + 6, Zs - 3, 2.0, '#6a7078') });
+  const ground = flat(c, [[Xs - 6, Zs - 3], [Xs + 6, Zs - 3], [Xs + 6, Zs + 9], [Xs - 6, Zs + 9]], 0.01, c.air(c.shade(T.snow ? '#e8ecf0' : '#a8a296', [0, 1, 0]), Zs))
+    + flat(c, [[at(za) + sd * 6, za], [at(za) + sd * 9.5, za], [Xs + 1.5, Zs - 3], [Xs - 1.5, Zs - 3]], 0.008, c.air(c.shade(T.snow ? '#e4e8ec' : '#b4aa94', [0, 1, 0]), Zs * 0.5));
+  // Leitungsdienst: Wagen am Weg, Team mit Messgerät an der Leitung
+  const vr = r.fork('dienst'), Zv = Zs - 7, Xv = Xs - sd * 4;
+  items.push({ z: Zv, f: () => van(c, Xv, Zv, -sd, '#f2f2ee', vr, 'LEITUNGSDIENST') });
+  crew(c, items, at(Zv - 2) + sd * 4, Zv - 2, 3, vr.fork('team'));
+  const br = r.fork('baeume');
+  for (let i = 0; i < 6; i++) { const Zt = br.range(Z0 - 4, Z0 + 120), Xt = at(Zt) + (i % 2 ? -1 : 1) * br.range(14, 40); items.push({ z: Zt, f: ((rr) => () => realTree(c, Xt, Zt, rr, rr.range(7, 12)))(br.fork(`b${i}`)) }); }
+  return { items, ground, people: 0, keep: () => false };
+}
+
 export const SZENEN_M = {
+  'energie:kraftwerk': { fam: 'land', dims: { w: 76, h: 30, d: 40 }, frac: 1.0, fit: false, center: true, tf: { wide: 0.36, close: 0.4, low: 0.26, high: 0.5 }, eye: { wide: 5, close: 4, low: 2.4, high: 18 }, pre: (c, p, pl) => { pl.noPath = true; pl.band = [0, pl.Z + 160]; }, build: powerItems },
+  'technik:rechenzentrum': { fam: 'land', dims: { w: 66, h: 16, d: 36 }, frac: 1.55, fit: false, center: true, tf: { wide: 0.4, close: 0.44, low: 0.3, high: 0.55 }, eye: { wide: 4, close: 3.5, low: 2.2, high: 16 }, pre: (c, p, pl) => { pl.noPath = true; pl.band = [0, pl.Z + 60]; }, build: datacenterItems },
+  'energie:pipeline': { fam: 'land', dims: { w: 24, h: 4, d: 20 }, frac: 1.1, fit: false, center: true, tf: { wide: 0.45, close: 0.5, low: 0.34, high: 0.58 }, eye: { wide: 2.6, close: 2.4, low: 1.6, high: 9 }, pre: (c, p, pl) => { pl.noPath = true; pl.band = [0, pl.Z + 40]; }, build: pipelineItems },
   'politik:parlament': { dims: { w: 66, h: 34, d: 22 }, frac: 1.65, fit: false, center: true, tf: { wide: 0.5, close: 0.55, low: 0.36, high: 0.62 }, eye: { wide: 3, close: 3, low: 1.8, high: 12 }, pre: (c, p, pl) => { pl.noPlaza = true; pl.noFlags = true; pl.noTrees = true; }, build: parliamentItems },
   'verkehr:bushaltestelle': STREET('strasse'),
   'politik:wahlurne': STREET('wahl', 24),
