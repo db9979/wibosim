@@ -143,6 +143,7 @@ export function renderV3(p, o = {}) {
   const dims = vm ? (typeof vm.dims === 'function' ? vm.dims(p, mr.fork('mass')) : vm.dims) : null;
   const pl = vm ? place3(c, p, vm, dims, mr, fd) : placeMotif(c, p, m, mr, fd);
   if (vm?.pre) vm.pre(c, p, pl, mr.fork('vor'));
+  if (o.figs) c.figs = [];   // Prüfdaten der Figuren (Ausrichtung von Kopf und Rumpf), nur für Tests
   const sc = fam.build(c, p, r.fork('kulisse'), pl);
   const k = pl.k, sr = r.fork('zeichen');
   let lm, items = sc.items, mres = null;
@@ -215,6 +216,7 @@ export function renderV3(p, o = {}) {
   if (o.dims) o.dims.push(c.checkDims());
   if (o.sizes) o.sizes.push(c.checkSizes());
   if (o.ships) o.ships.push(c.checkShips());
+  if (o.figs) o.figs.push(c.figs);
   return svg;
 }
 

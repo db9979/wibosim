@@ -5,7 +5,7 @@
 // Richtung (c.shadowV), Spiegelungen gibt es nur im Wasser (Hafenbecken, Fluss, Flutwasser).
 import { mix, lighten, darken, n, dq, P, R, C, E, Ln, G, O, glow, contact, castBox, lamp, streetTree } from './core.js';
 import { car } from './bauten.js';
-import { solid, shadowBox, rq, rqd, lit, truck, fence, mark } from './bau3.js';
+import { solid, shadowBox, rq, rqd, lit, truck, fence, mark, textAt } from './bau3.js';
 import { standing, figure, outfit } from './figur.js';
 
 const BOX = ['#b8432f', '#2d5d8c', '#c99a2e', '#3f7a52', '#8a8f96', '#7a3b5e', '#d06a2a', '#2f4a6a', '#a8b0b6'];
@@ -591,9 +591,61 @@ function damItems(c, p, pl, r) {
     for (let i = 0; i < 18; i++) { const x = sx0 + wr.range(0.3, sw * 2 - 0.3), y0 = wr.range(0, Hd * 0.8), y1 = Math.min(Hd, y0 + wr.range(4, 12)); st += seg(c, [x, y0, Zd + (zc - Zd) * (y0 / Hd) - 0.15], [x, y1, Zd + (zc - Zd) * (y1 / Hd) - 0.15]); }
     s += Ln(st, c.air('#ffffff', Zd), Math.max(0.6, c.sx(0.25, Zd)), O(0.7));
     for (let i = 0; i < 14; i++) { const q = c.p(X + wr.range(-sw * 1.6, sw * 1.6), wr.range(0, 3), Zd - wr.range(0, 4)), rr = c.sx(wr.range(1.5, 4), Zd); s += C(q[0], q[1], rr, '#ffffff', O(wr.range(0.35, 0.7))); }
+    // Kalk- und Wasserschlieren unter der Krone
+    const sr = r.fork('schlieren');
+    let sl = '';
+    for (let i = 0; i < 22; i++) { const x = x0 + sr.range(2, Wd - 2); if (Math.abs(x - X) < sw + 1) continue; const y1 = Hd - sr.range(0, 3), y0 = y1 - sr.range(6, 22); sl += seg(c, [x, y0, Zd + (zc - Zd) * (y0 / Hd) - 0.05], [x, y1, Zd + (zc - Zd) * (y1 / Hd) - 0.05]); }
+    s += Ln(sl, c.air('#4a4436', Zd), Math.max(0.8, c.sx(0.9, Zd)), O(0.14));
+    // Kontrollgang (Galerie) quer über die Mauer
+    const yg = Hd * 0.45, zg = Zd + (zc - Zd) * 0.45;
+    s += P(rqd(c, x0 + 4, yg, X - sw - 0.5, yg + 0.25, zg - 0.1) + rqd(c, X + sw + 0.5, yg, x1 - 4, yg + 0.25, zg - 0.1), c.air('#6a665c', zg), O(0.7));
+    const jq = c.p(X, 1, Zd - 1), jw = c.sx(sw * 2.6, Zd);
+    c.hooks.push({ t: 'jet', x: jq[0], y: jq[1], w: jw, h: c.sx(6, Zd) });
     c.shadowOn(contact(c, X, 0, Zd, Wd, 4, 0.3));
     return s;
   } });
+  // Krafthaus am Mauerfuß mit Trafos, Leitung die Flanke hinauf
+  const ksd = pl.x < c.W / 2 ? 1 : -1, kx = X + ksd * (7 + 14), kz = Zd - 10;
+  items.push({ z: kz, f: () => {
+    c.foot('Krafthaus', kx, 0, kz);
+    shadowBox(c, kx - 10, kx + 10, kz, kz + 9, 9, 0, 0.35);
+    let s = solid(c, kx - 10, kx + 10, 0, 9, kz, kz + 9, T.snow ? '#e0e2e4' : '#c9c2b2', { top: '#7a7a76', face: (nm, F, w, h) => (nm === 'front' ? P(F.q(1.5, 4.5, 3.5, 7.5) + F.q(5, 4.5, 7, 7.5) + F.q(8.5, 4.5, 10.5, 7.5) + F.q(12, 4.5, 14, 7.5) + F.q(15.5, 4.5, 17.5, 7.5), c.air(c.T.night || c.T.lamps ? '#ffd690' : mix('#2a3550', T.sky[2], 0.35), kz, 0.8)) + P(F.q(8.5, 0, 11.5, 3.6), c.air('#5a5e66', kz, 0.8)) : '') });
+    // Auslauf unter dem Krafthaus: drei dunkle Öffnungen mit Wasserwirbeln
+    for (let i = -1; i <= 1; i++) s += rq(c, kx + i * 5 - 1.6, 0, kx + i * 5 + 1.6, 1.6, kz - 0.02, c.air('#1e262c', kz, 0.8));
+    // Trafos und Isolatoren vor dem Haus
+    for (let i = 0; i < 2; i++) { const tx = kx + ksd * (13 + i * 5); s += solid(c, tx - 1.6, tx + 1.6, 0, 3, kz + 1, kz + 4, '#7a8088', { top: '#9aa0a8' }); for (let k = -1; k <= 1; k++) s += rq(c, tx + k * 0.9 - 0.12, 3, tx + k * 0.9 + 0.12, 4.4, kz + 0.98, c.air('#b88a5a', kz, 0.8)); }
+    // Schriftzug
+    s += textAt(c, kx, 8.0, kz - 0.02, 0.9, 'KRAFTWERK', c.air('#3a3e46', kz, 0.7), { ls: '.2em' });
+    if (c.T.lamps) { const q = c.p(kx, 4, kz); c.lights.push([q[0], q[1], c.p(kx, 0, kz)[1], '#ffd690']); }
+    return s;
+  } });
+  // Freileitung: Masten die Talflanke hinauf
+  items.push({ z: Zd - 3, f: () => {
+    let s = '', prev = null;
+    const lc = c.air('#4a4e56', Zd, 0.8), lw = Math.max(0.5, c.sx(0.12, Zd));
+    for (let i = 0; i < 3; i++) {
+      const mx = kx + ksd * (24 + i * 18), mz = Zd - 3 - i * 2, my = 4 + i * 12, mh = 16;
+      const a = c.p(mx, my, mz), b = c.p(mx, my + mh, mz), w = c.sx(3, mz);
+      s += Ln(`M${n(a[0] - w * 0.5)} ${n(a[1])}L${n(b[0])} ${n(b[1])}L${n(a[0] + w * 0.5)} ${n(a[1])}M${n(b[0] - w)} ${n(b[1] + w * 0.4)}H${n(b[0] + w)}M${n(a[0] - w * 0.35)} ${n((a[1] + b[1]) / 2)}H${n(a[0] + w * 0.35)}`, lc, lw * 1.4);
+      if (prev) s += Ln(`M${n(prev[0] - prev[2])} ${n(prev[1])}Q${n((prev[0] + b[0]) / 2)} ${n((prev[1] + b[1]) / 2 + w)} ${n(b[0] - w)} ${n(b[1] + w * 0.4)}M${n(prev[0] + prev[2])} ${n(prev[1])}Q${n((prev[0] + b[0]) / 2)} ${n((prev[1] + b[1]) / 2 + w)} ${n(b[0] + w)} ${n(b[1] + w * 0.4)}`, lc, lw * 0.6);
+      prev = [b[0], b[1] + w * 0.4, w];
+    }
+    return s;
+  } });
+  // Ufer mit Felsblöcken und Büschen, Infotafel und Bank am Aussichtspunkt
+  const ur = r.fork('ufer');
+  for (let i = 0; i < 10; i++) {
+    const z = Math.max(3, Zd * ur.range(0.08, 0.8)), sd = ur.sign(), bx = X + Math.sin(z * 0.08) * 3 + sd * (9 + (Zd - z) * 0.02 + ur.range(0.5, 4));
+    const rad = ur.range(0.6, 1.8), bush = ur.chance(0.45), rr = ur.fork(`u${i}`);
+    items.push({ z, f: () => {
+      c.foot('Uferstein', bx, 0, z);
+      const q = c.p(bx, 0, z), w = c.sx(rad, z);
+      if (w < 0.8) return '';
+      if (bush && !T.snow) return C(q[0], q[1] - w * 0.7, w, c.air(c.shade('#4f7a3c', [0, 0.4, -1]), z, 0.85)) + C(q[0] - w * 0.4, q[1] - w * 0.9, w * 0.6, c.air('#6a9a4a', z, 0.85), O(0.8));
+      const k = rr.range(0.55, 0.8);
+      return P(`M${n(q[0] - w)} ${n(q[1])}Q${n(q[0] - w * 0.9)} ${n(q[1] - w * k)} ${n(q[0] - w * 0.1)} ${n(q[1] - w * k * 1.05)}Q${n(q[0] + w * 0.8)} ${n(q[1] - w * k)} ${n(q[0] + w)} ${n(q[1])}z`, c.air(c.shade(T.snow ? '#dfe4ea' : '#8e887c', [0, 0.6, -1]), z, 0.85));
+    } });
+  }
   // Talflanken links und rechts: verdecken die Mauerenden (die Mauer bindet in den Fels ein), mit Nadelwald
   const fr = r.fork('flanken');
   for (const [zf, hk] of [[Zd - 2, 1], [Zd * 0.55, 0.8]]) {
@@ -642,6 +694,17 @@ function damItems(c, p, pl, r) {
     let posts = '';
     for (let x = vx - 3; x <= vx + 3; x += 1.5) { c.foot('Geländerpfosten', x, 0, vz); posts += rqd(c, x - 0.04, 0, x + 0.04, 1.05, vz); }
     return P(posts + rqd(c, vx - 3, 1.0, vx + 3, 1.08, vz) + rqd(c, vx - 3, 0.55, vx + 3, 0.6, vz), c.air('#3a3e46', vz, 0.5));
+  } });
+  items.push({ z: vz + 0.2, f: () => {
+    const bx = vx + 4.2;
+    c.foot('Infotafel', bx, 0, vz + 0.2);
+    let s = P(rqd(c, bx - 0.75, 0, bx - 0.68, 1.3, vz + 0.2) + rqd(c, bx + 0.68, 0, bx + 0.75, 1.3, vz + 0.2), c.air('#4a3a2a', vz, 0.5));
+    s += rq(c, bx - 0.8, 1.15, bx + 0.8, 2.1, vz + 0.19, c.air('#2f5d4a', vz, 0.5));
+    s += rq(c, bx - 0.7, 1.25, bx + 0.7, 2.0, vz + 0.18, c.air('#e8e2d4', vz, 0.5));
+    s += textAt(c, bx, 1.78, vz + 0.17, 0.16, 'STAUSEE', '#2f5d4a');
+    const m = c.p(bx, 1.45, vz + 0.17), mw = c.sx(1.1, vz);
+    s += Ln(`M${n(m[0] - mw / 2)} ${n(m[1])}q${n(mw * 0.25)} ${n(-mw * 0.12)} ${n(mw * 0.5)} 0t${n(mw * 0.5)} 0`, '#3a7ab8', Math.max(0.6, c.sx(0.05, vz)));
+    return s;
   } });
   const hr = r.fork('besucher');
   for (let i = 0; i < 2; i++) { const Z = vz + 0.5, Xp = vx - 1 + i * 1.3; items.push({ z: Z, f: () => standing(c, Xp, Z, hr.fork(`b${i}`), { back: true }) }); }

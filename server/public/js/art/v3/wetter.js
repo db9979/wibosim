@@ -146,7 +146,7 @@ function stormScene(c, p, pl, r) {
   sky += b.s;
   // Hof mit Scheune und Baum, Sturmlicht von der Seite
   const items = [], br = r.fork('hof');
-  items.push({ z: pl.Z, f: () => building(c, { x0: pl.X - 5, x1: pl.X + 5, z0: pl.Z, z1: pl.Z + 8, h: 4.2, kind: 'haus', gable: 3.2, col: br.pick(['#9a4a3a', '#a85a42', '#8a5a40']) }, br) });
+  items.push({ z: pl.Z, f: () => building(c, { x0: pl.X - 5, x1: pl.X + 5, z0: pl.Z, z1: pl.Z + 8, Y: c.ground(pl.X, pl.Z), h: 4.2, kind: 'haus', gable: 3.2, col: br.pick(['#9a4a3a', '#a85a42', '#8a5a40']) }, br) });
   const tx = pl.X + side * -8, tz = pl.Z + 2;
   items.push({ z: tz, f: () => bentTree(c, tx, tz, br.fork('baum'), 11) });
   return { items, sky, front: T.wx === 'storm' ? '' : dim(c, 0.1), people: 0 };

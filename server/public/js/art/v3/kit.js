@@ -5,6 +5,7 @@
 // Seite kollidieren so nicht.
 import { rng } from '../rng.js';
 import { mix, lighten, darken, rgb, toHex } from '../color.js';
+import { head3, headStyle } from './kopf.js';
 
 export { mix, lighten, darken };
 // Stellen der Koordinaten: Stufe 1 ganzzahlig (kleinere Dateien), sonst eine Nachkommastelle
@@ -262,10 +263,8 @@ export function person(c, x, y, h, o) {
   if (L >= 2) out += C(x + (st * 11 + 1) * s * d, y - 49 * s, 2.6 * s, skin);
   // Kopf und Haare
   out += `<rect x="${X(-1.5)}" y="${Y(86)}" width="${n(4 * s)}" height="${n(4 * s)}" fill="${darken(skin, 0.15)}"/>`;
-  out += C(x + 1 * s * d, y - 92 * s, 6.6 * s, skin);
-  out += `<path d="M${X(-5.8)} ${Y(92)}Q${X(-6)} ${Y(100.5)} ${X(1)} ${Y(99.6)}Q${X(7.5)} ${Y(99)} ${X(7.4)} ${Y(93.5)}Q${X(3)} ${Y(96)} ${X(-1)} ${Y(94)}Q${X(-3)} ${Y(91)} ${X(-5.8)} ${Y(88)}z" fill="${hair}"/>`;
-  // Rückenansicht: Hinterkopf ganz mit Haar bedeckt
-  if (o.back) out += C(x + 1 * s * d, y - 92.5 * s, 6.8 * s, hair);
+  const hk = headStyle(`${n(x)}|${n(y)}|${skin}|${hair}`);
+  out += head3(x + (o.back ? 0 : 1 * s * d), y - 92 * s, 6.6 * s, { skin, hair, style: hk.style, grey: hk.grey, back: o.back, dir: d, lit: o.lit ?? 1, face: L >= 3 });
   out += arm(-st, coat);
   if (L >= 2) out += C(x + (-st * 11 + 1) * s * d, y - 49 * s, 2.6 * s, skin);
   // Tasche

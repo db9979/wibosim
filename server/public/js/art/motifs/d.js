@@ -10,6 +10,7 @@ import { water } from '../parts/land.js';
 import { shadow } from './a.js';
 import { screenBack, sheen, folds, glow } from '../parts/light.js';
 import { puff } from '../parts/build.js';
+import { head3, headStyle, SKIN3, HAIR3 } from '../v3/kopf.js';
 import { brand } from '../cue.js';
 
 /** Firmenlogo auf der Fassade: Logo und Kürzel der Firma aus der Meldung (cue.js), sonst eine erfundene geometrische Marke */
@@ -210,7 +211,13 @@ export const proteste = [
     const P = c.P; let s = '';
     for (let i = 0; i < 9; i++) {
       const x = o.x - o.s * 1.6 + i * o.s * 0.4, col = c.r.pick(c.crowdCols), h = o.s * 0.3;
-      s += ell(x, o.y, h * 0.5, h * 0.12, darken(col, 0.3)) + path(`M${n(x - h * 0.3)} ${n(o.y)}v${n(-h * 0.6)}q0 ${n(-h * 0.2)} ${n(h * 0.3)} ${n(-h * 0.2)}q${n(h * 0.3)} 0 ${n(h * 0.3)} ${n(h * 0.2)}v${n(h * 0.6)}z`, col) + circ(x, o.y - h * 0.95, h * 0.18, mix(col, P.lt, 0.35));
+      // im Schneidersitz: gekreuzte Beine, Rumpf mit Schultern, Arme auf den Knien, Kopf mit Gesicht und Frisur
+      const hk = headStyle(`sb|${i}|${n(o.x)}|${col}`), skin = SKIN3[hk.k % SKIN3.length], hair = HAIR3[(hk.k >>> 4) % HAIR3.length], legs = darken(c.r.pick(['#3a4258', '#4a3a30', '#2f3a4a', '#5a5a62']), 0.1);
+      s += ell(x, o.y + h * 0.02, h * 0.6, h * 0.1, '#000', op(0.18)) + path(`M${n(x - h * 0.55)} ${n(o.y)}q${n(-h * 0.04)} ${n(-h * 0.2)} ${n(h * 0.2)} ${n(-h * 0.24)}l${n(h * 0.35)} ${n(h * 0.1)}l${n(h * 0.35)} ${n(-h * 0.1)}q${n(h * 0.24)} ${n(h * 0.04)} ${n(h * 0.2)} ${n(h * 0.24)}z`, legs)
+        + path(`M${n(x - h * 0.27)} ${n(o.y - h * 0.16)}l${n(-h * 0.03)} ${n(-h * 0.4)}q${n(h * 0.02)} ${n(-h * 0.14)} ${n(h * 0.14)} ${n(-h * 0.15)}h${n(h * 0.32)}q${n(h * 0.12)} ${n(h * 0.01)} ${n(h * 0.14)} ${n(h * 0.15)}l${n(-h * 0.03)} ${n(h * 0.4)}z`, col)
+        + path(`M${n(x - h * 0.26)} ${n(o.y - h * 0.6)}l${n(-h * 0.08)} ${n(h * 0.3)}l${n(h * 0.14)} ${n(h * 0.14)}M${n(x + h * 0.26)} ${n(o.y - h * 0.6)}l${n(h * 0.08)} ${n(h * 0.3)}l${n(-h * 0.14)} ${n(h * 0.14)}`, 'none', ` stroke="${darken(col, 0.18)}" stroke-width="${n(h * 0.11)}" stroke-linecap="round" stroke-linejoin="round"`)
+        + circ(x - h * 0.2, o.y - h * 0.16, h * 0.05, skin) + circ(x + h * 0.2, o.y - h * 0.16, h * 0.05, skin)
+        + rect(x - h * 0.05, o.y - h * 0.78, h * 0.1, h * 0.06, darken(skin, 0.15)) + head3(x, o.y - h * 0.9, h * 0.15, { skin, hair, style: hk.style, grey: hk.grey, dir: i % 2 ? 1 : -1, lit: c.lx ?? 1 });
       if (i % 3 === 1) s += line(x + h * 0.3, o.y - h * 0.5, x + h * 0.4, o.y - h * 1.5, P.dk, 0.8) + rect(x + h * 0.1, o.y - h * 2, h * 0.7, h * 0.5, P.lt);
     }
     return figures(c, o.x - o.s * 1.9, o.x + o.s * 1.9, o.y - o.s * 0.25, o.s * 0.32, 12, 0.35, { pose: placard }) + s;
