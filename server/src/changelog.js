@@ -2,6 +2,14 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.163.0', date: '2026-12-13', title: 'Mehr Bilder zu Meldungen', items: [
+    { type: 'neu', text: 'Mitteilungen der Computerfirmen im Firmenporträt zeigen ein Szenenbild passend zu Anlass und Stimmung.' },
+    { type: 'neu', text: 'Firmenporträt: Die wichtigsten Meldungen haben ein Vorschaubild; antippen öffnet die Meldung groß.' },
+    { type: 'neu', text: 'Pressemitteilungen der Spielerfirmen erscheinen mit kleinem Bild (Marke und Unternehmensansicht).' },
+    { type: 'neu', text: 'Posteingang: Meldungen mit Nachrichtencharakter (Zeitung, Interview, Politik, Firmenereignisse) zeigen oben ein Bild; private Nachrichten und Systemmeldungen bleiben ohne.' },
+    { type: 'neu', text: 'Politik: Die laufende Abstimmung zeigt ein Bild zum Thema des Gesetzes.' },
+    { type: 'besser', text: 'Mit „Bewegung reduzieren“ schimmern Bild-Platzhalter nicht mehr und Vorschaubilder zoomen nicht beim Darüberfahren.' },
+  ] },
   { version: '0.162.0', date: '2026-12-13', title: 'Infomonitor: Illustrationen auf dem E-Ink-Bild', items: [
     { type: 'neu', text: '„Zeitung lesen“ zeigt das Titelbild des Aufmachers.' },
     { type: 'neu', text: 'Börsennachrichten bekommen auf ihrer Unterseite das passende Szenenbild, wenn Platz ist.' },
