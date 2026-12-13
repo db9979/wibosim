@@ -9,6 +9,7 @@ import { mix, lighten, darken, n, dq, P, R, C, E, Ln, G, O, glow, contact, castB
 import { car, building } from './bauten.js';
 import { solid, shadowBox, rq, rqd, textAt, fence, mark, door, awning, column, steps, mastFlag, barrier } from './bau3.js';
 import { standing, seatedBack } from './figur.js';
+import { UA, FA, SH, SY } from './koerper.js';
 import { quayCrane, freighter, boxStack, endStack, BOX, lattice, sagLine, transformer, OWN_M } from './anlagen.js';
 import { chimney } from './land.js';
 import { funnel, bentTree, stormScene, rainbowScene } from './wetter.js';
@@ -1129,8 +1130,8 @@ export function foreGroup(c, items, r, o = {}) {
       let t = standing(c, Xi, Zi, rr, opt);
       if (!t) return t;
       const [x, y] = c.p(Xi, c.ground(Xi, Zi), Zi), u = c.sx(hm, Zi) / 100;
-      // Hand mit Gegenstand: rechte Hand (zweiter Eintrag), Lage wie in figure() (Armlänge begrenzt)
-      const hd = (j) => { const [tx, ty] = hands[j], sx0 = j ? 7 : -7, dx = tx - sx0, dy = ty - 78.5, d = Math.hypot(dx, dy), q = d > 31 ? 31 / d : 1; return [x + (sx0 + dx * q) * u, y - (78.5 + dy * q) * u]; };
+      // Hand mit Gegenstand: Lage des Handgelenks wie im Skelett (koerper.js: Schulter, Armlänge begrenzt)
+      const hd = (j) => { const [tx, ty] = hands[j], sx0 = j ? SH : -SH, dx = tx - sx0, dy = ty - SY, d = Math.hypot(dx, dy), L = (UA + FA) * 0.995, q = d > L ? L / d : 1; return [x + (sx0 + dx * q) * u, y - (SY + dy * q) * u]; };
       if (prop === 'tasse') { const [hx, hy] = hd(1); t += R(hx - 2 * u, hy - 6 * u, 4 * u, 6.5 * u, '#f2eee4') + R(hx - 2.3 * u, hy - 7 * u, 4.6 * u, 1.3 * u, '#3a2a20') + R(hx - 2 * u, hy - 3.6 * u, 4 * u, 1.6 * u, c.pal.a1 ?? '#8a5a3a'); }
       if (prop === 'tasche') { const [hx, hy] = hd(0); t += R(hx - 6 * u, hy, 12 * u, 9 * u, '#3a2a1e') + R(hx - 2.5 * u, hy - 1.5 * u, 5 * u, 1.6 * u, '#2a1e14'); }
       if (prop === 'tueten') for (const j of i % 2 ? [1] : [0, 1]) { const [hx, hy] = hd(j), bc = rr.pick(['#c8a070', '#f2f0ea', '#7a1f2a', '#2f5d8a', '#e8c23a']); t += Ln(`M${n(hx - 2.5 * u)} ${n(hy + 3 * u)}L${n(hx)} ${n(hy)}L${n(hx + 2.5 * u)} ${n(hy + 3 * u)}`, darken(bc, 0.4), Math.max(0.5, u * 0.7)) + R(hx - 5 * u, hy + 3 * u, 10 * u, 12 * u, c.air(c.shade(bc, [0, 0, -1], 0.9), Zi, 0.8)); }
@@ -1477,7 +1478,7 @@ function bistroGuest(c, X, Z, r, o = {}) {
   const [x, y] = c.p(X, Y + 0.46, Z), h = c.sx(r.range(1.62, 1.82), Z);
   c.dim('Mensch', X, Y, Z, Y + 1.75);
   c.shadowOn(contact(c, X, Y, Z, 0.7, 0.6, 0.4));
-  s += seatedBack(c, x, y, h, r, Z, { pose: o.pose ?? r.pick(['ruhig', 'drehen', 'zurueck']) });
+  s += seatedBack(c, x, y, h, r, Z, { pose: o.pose ?? r.pick(['ruhig', 'drehen']) });
   // Lehne vor dem Rücken
   return s + Ln(seg(c, [X - 0.2, Y + 0.46, Z - 0.22], [X - 0.2, Y + 0.88, Z - 0.24]) + seg(c, [X + 0.2, Y + 0.46, Z - 0.22], [X + 0.2, Y + 0.88, Z - 0.24]) + seg(c, [X - 0.2, Y + 0.88, Z - 0.24], [X + 0.2, Y + 0.88, Z - 0.24]), fr, lwd * 1.4);
 }

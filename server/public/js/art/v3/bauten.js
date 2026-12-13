@@ -10,6 +10,7 @@ export const facadeCol = (r) => r.pick(FAC);
 
 /**
  * Haus als Quader: b = { x0, x1, z0, z1, h, kind ('alt'|'buero'|'glas'|'bank'|'giebel'|'haus'|'halle'|'speicher'),
+ * plainFront (Stirnseite ohne Fenster, wenn ein Haus davor sie verdeckt),
  * col, Y (Bodenhöhe), shop (Laden im Erdgeschoss), roof }
  */
 export function building(c, b, r) {
@@ -40,6 +41,9 @@ export function building(c, b, r) {
       if (T.night || T.win > 0.2) f += windows(c, F, w, h, Z, r, { dx: 3, dy: 3.6, ww: 2.6, wh: 3, y0: 0.4, glass: 'none' });
       // Lichtkante auf der Sonnenseite
       if (!T.diffuse && name !== 'front') f += P(F.q(0, 0, w * 0.12, h), '#ffffff', O(0.08));
+    } else if (b.plainFront && name === 'front') {
+      // Stirnseite, die das Haus davor verdeckt (Häuserzeile in Fluchtrichtung): ohne Fenster, spart viel Text
+      f += P(F.q(0, h - 0.5, w, h), c.air(darken(col, 0.18), Z));
     } else {
       f += windows(c, F, w, h, Z, r, b.kind === 'halle' ? { dx: 6, ww: 4, wh: 1.2, y0: Math.max(2, h - 2.6), dy: 9 } : b.kind === 'haus' ? { dx: 3.2, dy: 2.8, y0: 1.1, ww: 1.1, wh: 1.3 } : b.kind === 'speicher' ? { dx: 3, dy: 3.2, ww: 1, wh: 1.6, y0: 1.4, sill: '#d8c8b0' } : { dy: b.kind === 'bank' ? 4.6 : 3.3, wh: b.kind === 'bank' ? 2.6 : 1.7, y0: b.shop ? 4.4 : 1.6 });
       // Gesims, Sockel

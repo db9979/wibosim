@@ -90,16 +90,17 @@ export function build(c, p, r, pl) {
     // Containerstapel auf dem Pier
     for (let i = 0; i < 4; i++) { const z = zq + 12 + i * 16, x = xs + side * (14 + (i % 2) * 7); add(z, ((x, z, i) => () => stack(c, x, z, sr.fork(`c${i}`)))(x, z, i), !pl.work); }
   } else if (bg === 'kanal') {
-    // Speicherhäuser entlang beider Ufer (Kanal 34 m breit)
+    // Speicherhäuser entlang beider Ufer (Kanal 34 m breit), lange Blöcke bis etwa 110 m Tiefe; dahinter die alte Stadt
     for (const sd of [-1, 1]) {
       // Ufer; ein 3D-Motiv mit Frachter (pl.basin) weitet den Kanal zum Hafenbecken
       const x = sd * Math.max(18, sd < 0 ? -(pl.X - pl.hw - 4) : pl.X + pl.hw + 4, pl.basin ? sd * pl.X + pl.basin + 4 : 0);
       st.piers.push({ x0: sd > 0 ? x - 4 : -1e4, x1: sd > 0 ? 1e4 : x + 4, z0: zq, z1: 900, y: QY });
       far += P(dq([c.p(x - sd * 4, QY, zq), c.p(sd * 3000, QY, zq), c.p(sd * 3000, QY, 400), c.p(x - sd * 4, QY, 400)]), c.air(c.shade(T.snow ? '#e6ebf0' : '#7a746a', [0, 1, 0]), 120));
       let z = zq + 2, i = 0;
-      while (z < 130) {
-        const len = sr.range(16, 26), b = { x0: sd < 0 ? x - 16 : x, x1: sd < 0 ? x : x + 16, z0: z, z1: z + len, h: sr.range(16, 22), kind: 'speicher', gable: sr.range(3, 5), Y: QY };
-        add(z + len, ((b, i) => () => building(c, b, sr.fork(`sp${sd}${i}`)))(b, i), true);
+      while (z < 88) {
+        const len = sr.range(20, 30), b = { x0: sd < 0 ? x - 16 : x, x1: sd < 0 ? x : x + 16, z0: z, z1: z + len, h: sr.range(14, 20), kind: 'speicher', gable: sr.range(3, 5), Y: QY, plainFront: i > 0 };
+        // Spiegelung im Wasser nur für den vordersten Speicher je Ufer (dahinter nur ein schmaler Streifen, kostet viel Text)
+        add(z + len, ((b, i) => () => building(c, b, sr.fork(`sp${sd}${i}`)))(b, i), i === 0 || z < zq + 12);
         z += len + sr.range(0, 1);
         i++;
       }
