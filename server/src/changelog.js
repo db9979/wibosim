@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.164.1', date: '2026-12-13', title: 'Infomonitor-Einstellungen ohne „Zu viele Anfragen“', items: [
+    { type: 'fix', text: 'Infomonitor: Beim Ein- und Ausschalten mehrerer Seiten kam nach wenigen Klicks „Zu viele Anfragen, bitte warten“. Jeder Haken lud alle Vorschaubilder neu; jetzt werden nur fehlende Vorschauen geholt, gebündelt nach einer kurzen Pause, und die Vorschauen haben eine eigene, großzügigere Grenze.' },
+  ] },
   { version: '0.164.0', date: '2026-12-13', title: 'Infomonitor aufgeräumt', items: [
     { type: 'besser', text: 'Infomonitor aufgeräumt: Jeder Wert steht nur noch einmal auf einer Seite (Großanzeige, Aufgaben, Zeitung, Steckbrief, Konjunktur, Karte, Saisonkurve, Rangliste, Chefbüro).' },
     { type: 'besser', text: 'Die Seite „Heute: Termine & Watchlist“ ist in „Termine“ aufgegangen. Dort stehen jetzt auch Produkttermine, Investorentage und „Neu bei deinen Werten“. Wer „Heute“ eingeschaltet hatte, sieht automatisch die Termine.' },
