@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.169.2', date: '2026-12-13', title: 'ETF-Prüfung stabil', items: [
+    { type: 'fix', text: 'Die automatische Prüfung der ETF-Kurse misst jetzt immer im fortlaufenden Handel und nicht versehentlich in der Eröffnungsauktion des nächsten Tages. Damit gehen die Neuerungen aus 0.169.0 und 0.169.1 live.' },
+  ] },
   { version: '0.169.1', date: '2026-12-13', title: 'ETF-Kurse bleiben am Nettoinventarwert', items: [
     { type: 'fix', text: 'Große Aufträge in Indexfonds (ETFs) verschieben deren Kurs nicht mehr dauerhaft. Wie bei echten ETFs halten Ausgabe und Rücknahme von Anteilen den Kurs am Nettoinventarwert, die Wirkung gehört zu den enthaltenen Aktien.' },
   ] },
