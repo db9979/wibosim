@@ -700,7 +700,7 @@ export class Derivs {
     const now = this.g.clock.now();
     const set = (u, v) => {
       const k = `${pid}\t${u}`, e = this.touches.get(k);
-      if (e && this.#active(e, now)) e.t = now; else this.touches.set(k, { t: now, ref: v });
+      if (e && this.#guarded(pid, u, e, now)) e.t = now; else this.touches.set(k, { t: now, ref: v });
     };
     // Referenz ist der Kurs, an dem der Emittent gerade bepreist (abends die Mitte des Market Makers, sonst der letzte Kurs)
     const sp = this.spot(sym);
@@ -709,10 +709,12 @@ export class Derivs {
     if (this.touches.size > 5000) for (const [k, e] of this.touches) if (!this.#active(e, now)) this.touches.delete(k);
   }
   #active(e, now) { return this.g.clock.dayFraction(Math.max(0, now - e.t)) < this.#window(); }
+  /** Schutzfrist läuft – oder der eigene Auftrag im Basiswert wirkt noch dauerhaft nach (exchange.metaActive) */
+  #guarded(pid, u, e, now) { return this.#active(e, now) || (u !== IDX && !!this.g.ex?.metaActive?.(pid, u)); }
   /** Referenzkurs aus der Schutzfrist (oder null) */
   touchRef(pid, u) {
     const e = this.touches.get(`${pid}\t${u}`);
-    return e && this.#active(e, this.g.clock.now()) ? e.ref : null;
+    return e && this.#guarded(pid, u, e, this.g.clock.now()) ? e.ref : null;
   }
 
   /** Markttiefe des Basiswerts in € (Index: Summe der Indexwerte) */

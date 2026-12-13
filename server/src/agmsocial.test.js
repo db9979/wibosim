@@ -143,7 +143,8 @@ test('Gegenantrag: Schwelle, eigener Punkt, angenommene Gegendividende ersetzt d
   const { g } = ctx;
   step(ctx, 2);
   let m = null, s = null;
-  // Aktie mit Sonderdividende auf der Tagesordnung suchen
+  // Aktie mit Sonderdividende auf der Tagesordnung suchen (Sonderdividende ist selten: für den Test erzwingen)
+  settings.game.agmSpecialDivPerYear = 400;
   for (const sym of ['NRDW', 'HNSA', 'RHBK', 'KRMA', 'STHL', 'HLIO', 'VOLT', 'MEDX']) {
     s = g.stocks.get(sym);
     g.credit.payoutCapacity = () => 0.05;
@@ -184,6 +185,7 @@ test('Gegenantrag: Schwelle, eigener Punkt, angenommene Gegendividende ersetzt d
   assert.equal(divs[0].price, rc.amount);
   assert.equal(divs[0].qty, 50_000);
   assert.ok(rc.amount <= r.hi + 1e-9 && rc.amount > base, 'Rahmen eingehalten');
+  settings.game.agmSpecialDivPerYear = 1;
 });
 const r2 = (x) => Math.round(x * 100) / 100;
 

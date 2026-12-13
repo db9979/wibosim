@@ -366,7 +366,7 @@ registerDiagnose('handel', (c) => {
 registerDiagnose('hebel', (c) => {
   const g = c.g, D = g.diag?.st ?? {};
   const humans = humansOf(g).filter((p) => !p.banned);
-  let shortN = 0, marginN = 0, derivN = 0, shortVal = 0, borrow = 0;
+  let shortN = 0, marginN = 0, derivN = 0, shortVal = 0, borrow = 0, intPlus = 0, intMinus = 0;
   const lev = [];
   for (const p of humans) {
     const eq = safe(() => g.equity(p), 0);
@@ -376,6 +376,7 @@ registerDiagnose('hebel', (c) => {
     if (p.cash < 0) marginN++;
     if (Object.keys(p.derivs ?? {}).length) derivN++;
     borrow += p.borrowAccrued ?? 0;
+    intPlus += p.intEarned ?? 0; intMinus += p.intPaid ?? 0;
     if (eq > 0 && gross > 0) lev.push(gross / eq);
   }
   const prods = [...(g.derivs?.products?.values?.() ?? [])];
@@ -384,12 +385,13 @@ registerDiagnose('hebel', (c) => {
     spieler: humans.length, mitShort: shortN, mitMarginKredit: marginN, mitHebelprodukten: derivN,
     anteilMitHebel: humans.length ? rd(lev.filter((x) => x > 1.05).length / humans.length, 3) : null,
     hebelVerteilung: dist(lev), shortVolumen: Math.round(shortVal), aufgelaufeneLeihgebuehr: Math.round(borrow),
+    zinsenSaison: { gutgeschrieben: Math.round(intPlus), sollzinsen: Math.round(intMinus), saetze: safe(() => g.interest.rates(), null) },   // interest.js
     produkte: { aktiv: prods.filter((x) => x.status === 'active').length, beendet: prods.filter((x) => x.status !== 'active').length, nachStatus: prods.reduce((a, x) => { a[x.status] = (a[x.status] ?? 0) + 1; return a; }, {}) },
     // Emittent: Spieler-Geldströme der Hebelprodukte mit umgekehrtem Vorzeichen = Ergebnis des Emittenten
     emittentErgebnis: Math.round(-sum(deriv.map(([, v]) => v.plus + v.minus))),
     risiko: D.cnt?.risiko ?? {},
   };
-}, { label: 'Hebel und Risiko', covers: ['meta:derivs', 'modul:derivs'] });
+}, { label: 'Hebel und Risiko', covers: ['meta:derivs', 'modul:derivs', 'modul:interest'] });
 
 // ================================================================ Kursursachen
 registerDiagnose('kursursachen', (c) => {
@@ -500,7 +502,7 @@ registerDiagnose('spieler', (c) => {
   covers: ['table:players', 'table:accounts', 'meta:bat', 'meta:prog', 'meta:clubs', 'meta:tour', 'meta:career',
     'modul:bat', 'modul:prog', 'modul:clubs', 'modul:tour', 'modul:career', 'modul:tradeJournal',
     ...['isAdmin', 'banned', 'joined', 'lastSeen', 'elo', 'battleStats', 'achievements', 'seasonsPlayed', 'bestReturn', 'cash', 'positions', 'realized', 'fees', 'trades', 'peakEquity',
-      'wasDown20', 'locked', 'recalls', 'borrowAccrued', 'derivs', 'dayStartEquity', 'weekStartEquity', 'eqHist', 'marginWarned', 'dayStats', 'tax', 'stakes', 'seasonOrders', 'seasonTrack',
+      'wasDown20', 'locked', 'recalls', 'borrowAccrued', 'intAcc', 'intDebAcc', 'intEarned', 'intPaid', 'derivs', 'dayStartEquity', 'weekStartEquity', 'eqHist', 'marginWarned', 'dayStats', 'tax', 'stakes', 'seasonOrders', 'seasonTrack',
       'seasonAch', 'achNew', 'compliance', 'dividendCount', 'votes', 'novice', 'party', 'xp', 'league', 'quests', 'onb', 'unl', 'career', 'recap', 'weekRecap', 'alerts', 'watch', 'rival', 'bot', 'botOk', 'decide', 'plan', 'thesis'].map((f) => `player:${f}`)],
 });
 

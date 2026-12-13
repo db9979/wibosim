@@ -62,6 +62,7 @@ import { Derivs } from '../derivatives.js';
 import { Indices } from '../indices.js';
 import { ETFS, Etfs } from '../etf.js';
 import { Tax, repairTaxPots } from '../tax.js';
+import { Interest } from '../interest.js';
 import { Holdings } from '../holdings.js';
 import { Delist } from '../delist.js';
 import { Spinoff } from '../spinoff.js';
@@ -244,6 +245,7 @@ export function load(g) {
   // Unternehmensanleihen mit fester Fälligkeit: neuer Spielstand oder ältere Stände bekommen die Plätze beim Laden
   try { g.mktBonds.init(); } catch (e) { console.warn('[anleihen]', e.message); }
   g.tax = new Tax(g);
+  g.interest = new Interest(g);   // Guthaben-, Soll- und Rebate-Zinsen (interest.js)
   g.holdings = new Holdings(g);
   g.portrait = new Portrait(g);   // Firmenporträt (portrait.js)
   g.story = new Story(g);         // Firmengeschichte (story.js): fehlende bekommen sofort eine Vorlage

@@ -225,8 +225,10 @@ export class Battles {
     if (slot) Object.assign(bt, { wkSlot: slot.key, wkKind, endsAt: this.wk.wall(this.wk.evalAt(slot, wkKind)), aStart: 1, bStart: 1, rules: {} });
     if (vsBot) { bt.botIndex = g.index().value; bt.botBeta = +(0.9 + Math.random() * 0.2).toFixed(2); }
     if (slot) { /* kein Depot: Abgabe statt Handel */ } else if (mode === 'classic') {
-      bt.aStart = g.equity(a);
-      bt.bStart = vsBot ? 1 : g.equity(b);
+      // Hauptdepot: Wertung nach latenter Steuer wie in der Saisonrangliste (game.rankEquity) – Realisieren im Duell
+      // kostet dann nicht mehr als Liegenlassen
+      bt.aStart = g.rankEquity(a);
+      bt.bStart = vsBot ? 1 : g.rankEquity(b);
     } else {
       const rules = {};
       const side = {};   // abweichende Regeln je Seite (Branchen-Duell)
@@ -280,7 +282,8 @@ export class Battles {
     const g = this.g;
     if (bt[side] === BOT_ID) return 1 + (((bt.botSym ? g.stocks.get(bt.botSym)?.last ?? bt.botIndex : g.index().value) / bt.botIndex) - 1) * bt.botBeta;
     const acc = bt.mode === 'classic' ? g.players.get(bt[side]) : g.battleAccounts.get(bt[`${side}Acc`]);
-    return acc ? g.equity(acc) : bt[`${side}Start`];
+    if (!acc) return bt[`${side}Start`];
+    return bt.mode === 'classic' ? g.rankEquity(acc) : g.equity(acc);   // Battle-Depots sind steuerfrei
   }
 
   /** Rendite (bzw. Wertung der Wochenend-Modi) beider Seiten */

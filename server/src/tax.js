@@ -16,7 +16,8 @@ const GAIN_KINDS = new Set(['firm', 'firmbond', 'trade', 'auction', 'evening', '
   // Kapitalmaßnahmen (spinoff.js, merger.js): Einbuchung und Umtausch sind steuerneutral (realisiert 0 – der Einstand wird
   // übertragen); Barausgleich für Bruchteile und das Verrechnen mit einem Leerverkauf im selben Wert realisieren dagegen
   'spinoff', 'spinoffCash', 'merger', 'mergerCash']);
-const INCOME_KINDS = new Set(['dividend', 'coupon']);
+// Zinsen auf dem Verrechnungskonto (interest.js) sind Kapitalerträge; Sollzinsen (debitInterest) sind nicht abziehbar
+const INCOME_KINDS = new Set(['dividend', 'coupon', 'interest']);
 const c2 = (x) => Math.round(x * 100) / 100;
 
 export const freshTax = () => ({ stock: 0, other: 0, paid: 0, withheld: 0, refunded: 0 });
@@ -133,16 +134,36 @@ export class Tax {
     return taxDelta(acc.tax ?? freshTax(), amount, { kind: this.kindOf(symbol), income: income ? 'dividend' : 'gain', allowance: this.allowance, rate: this.rate });
   }
 
-  /** Latente Steuer auf nicht realisierte Gewinne/Verluste (nur Info: so viel fiele bei Verkauf zum letzten Kurs an) */
+  /**
+   * Latente Steuer auf nicht realisierte Gewinne/Verluste: so viel fiele an (bzw. würde erstattet, dann negativ), wenn das
+   * Hauptdepot jetzt zum Bewertungskurs glattgestellt würde – mit den Verlusttöpfen und dem Freibetrag der Saison.
+   * Bewertet wie der Depotwert (game.priceOf; Hebelprodukte zum Geldkurs, Clan-Fondsanteile zum Anteilswert gegen den
+   * Einstand). Grundlage der Saisonwertung (game.rankEquity): Depotwert minus latente Steuer, damit Realisieren nicht
+   * schlechter dasteht als Liegenlassen (BALANCING.md, Abschnitt „Geld und Kosten“).
+   */
   latent(acc) {
     if (!this.active() || !this.#taxed(acc)) return 0;
+    const g = this.g;
     const t = { ...(acc.tax ?? freshTax()) };
+    const add = (kind, gain) => { if (!Number.isFinite(gain) || !gain) return; const { pot, factor } = bucketOf(kind, 'gain'); t[pot] += gain * factor; };
     for (const [sym, pos] of Object.entries(acc.positions ?? {})) {
-      const s = this.g.stocks.get(sym);
+      const s = g.stocks.get(sym);
       if (!s || !pos.qty) continue;
-      const { pot, factor } = bucketOf(s.kind, 'gain');
-      t[pot] += (s.last - pos.avgCost) * pos.qty * factor;
+      let px = s.last;
+      try { const m = g.priceOf?.(sym); if (m > 0) px = m; } catch { /* letzter Kurs */ }
+      add(s.kind, (px - pos.avgCost) * pos.qty);
     }
+    // Hebelprodukte (Geldkurs des Emittenten) und Clan-Fondsanteile (Anteilswert gegen Einstand): Topf „sonstige“
+    try {
+      for (const d of g.derivs?.positions?.(acc) ?? []) add('other', d.pnl);
+    } catch { /* ohne Hebelprodukte */ }
+    try {
+      for (const c of g.clubs?.clubs?.values?.() ?? []) {
+        const fa = c.fundId && g.battleAccounts.get(c.fundId);
+        const u = fa?.units?.[acc.id], cost = fa?.unitCost?.[acc.id];
+        if (u > 0 && Number.isFinite(cost)) add('other', u * g.clubs.nav(fa) - cost);
+      }
+    } catch { /* ohne Fonds */ }
     return c2(taxState(t, this.allowance, this.rate).due - (acc.tax?.paid ?? 0));
   }
 

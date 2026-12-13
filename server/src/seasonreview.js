@@ -29,7 +29,7 @@ export const INDEX_NAME = 'WIBO-10';
 const TITLES = [
   ['zuschauer', 'Logenplatz', 'Die ganze Saison von der Tribüne verfolgt – kein einziger Trade, aber auch kein einziger Fehler.', 'eye', (k) => k.orders === 0 && k.fills === 0],
   ['rakete', 'Raketenpilot', 'Mehr als ein Viertel Rendite in einer Saison. Bitte anschnallen.', 'rocket', (k) => k.returnPct >= 25],
-  ['strom', 'Gegen den Strom', 'Der Markt fiel, dein Depot stieg. Manche nennen es Glück, du nennst es Plan.', 'exchange', (k) => k.returnPct > 0 && k.indexPct < 0],
+  ['strom', 'Gegen den Strom', 'Der Markt fiel, dein Depot stieg. Manche nennen es Glück, du nennst es Plan.', 'exchange', (k) => k.fills > 0 && k.returnPct > 0 && k.indexPct < 0],   // nur mit Handel: Guthabenzins allein ist kein Plan
   ['bezwinger', 'Indexbezwinger', `Mindestens fünf Prozentpunkte vor dem ${INDEX_NAME} – der Leitindex schaut zu dir auf.`, 'trophy', (k) => k.fills > 0 && k.returnPct - k.indexPct >= 5],
   ['daytrader', 'Daytrader', 'Im Schnitt fünf Orders und mehr pro Handelstag. Die Maus braucht Urlaub.', 'bolt', (k) => k.orders >= 100 || (k.days > 0 && k.orders / k.days >= 5)],
   ['ruhig', 'Ruhige Hand', 'Wenige Orders, kein Plus verschenkt: Abwarten ist auch eine Strategie.', 'hourglass', (k) => k.orders > 0 && k.orders <= Math.max(4, k.days * 0.3) && k.returnPct >= 0],
@@ -157,6 +157,9 @@ export function repairSeasonIndexStart(g) {
   return true;
 }
 
+/** latente Steuer des Hauptdepots (tax.latent), 0 ohne Steuer */
+function safeLatent(g, p) { try { return g.tax?.latent(p) ?? 0; } catch { return 0; } }
+
 export class SeasonReview {
   constructor(g, saved) {
     this.g = g;
@@ -261,7 +264,9 @@ export class SeasonReview {
     return {
       v: 1, season: n, live, ts: Date.now(), name: p.name, scenario: g.season.scenario?.title ?? null,
       startedAt: g.season.startedAt, endsAt: g.season.endsAt,
-      startCash, equity: r2(equity), returnPct: r2(returnPct), indexName: INDEX_NAME, indexPct: r2(indexPct), alpha: r2(returnPct - indexPct),
+      startCash, equity: r2(equity), returnPct: r2(returnPct), indexName: INDEX_NAME,
+      // Saisonwertung nach latenter Steuer (progress.js): Rendite der Wertung und der fiktive Steuerabzug auf Buchgewinne
+      latentTax: r2(recap?.latentTax ?? (live ? safeLatent(g, p) : 0)), returnAfterTaxPct: r2(recap ? recap.returnPct : ((equity - (live ? safeLatent(g, p) : 0)) / startCash - 1) * 100), indexPct: r2(indexPct), alpha: r2(returnPct - indexPct),
       rank: r.rank ?? null, of: r.of ?? g.prog.ranks?.size ?? 0, percentile: r.percentile ?? (r.rank && r.of ? Math.round((1 - (r.rank - 1) / Math.max(1, r.of)) * 100) : null),
       bestRank: ranks.length ? Math.min(...ranks) : null, tier: recap?.tier ?? null, newTier: recap?.newTier ?? null, leagueChange: recap?.leagueChange ?? null,
       minTrades: cfg.minTradesRanked, trades: p.trades ?? 0,
