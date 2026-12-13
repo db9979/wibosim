@@ -8,6 +8,7 @@ export const CHANGELOG = [
     { type: 'neu', text: 'Neue Seite „Bilder des Tages“: die Illustrationen des Tages groß, mit Diashow am Netzteil, auch im Querformat.' },
     { type: 'besser', text: 'Graustufen- und Schwarzweißraster eigens für das E-Ink-Display abgestimmt.' },
     { type: 'besser', text: 'Bilder werden im Hintergrund gezeichnet; bis sie fertig sind, erscheint die Textfassung.' },
+  ] },
   { version: '0.161.1', date: '2026-12-13', title: 'Hilfe-Chat: Wetterfrage', items: [
     { type: 'fix', text: 'Der Hilfe-Chat beantwortet die Frage nach dem Wetter von morgen nicht mehr mit einem Handbuch-Abschnitt zum Infomonitor, sondern sagt ehrlich, dass er dazu nichts weiß.' },
   ] },
