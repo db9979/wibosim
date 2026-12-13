@@ -5,7 +5,8 @@
 // der Marktstimmung und der Zinsregel ohne Mini-Anhebung in der Rezession, weil sich damit die Konjunktur ändert, und mit
 // dem Parlamentstakt von etwa einer Vorlage je zwei Tage, weil Gesetze die Kurse bewegen, und mit den Stimmen der
 // Aktionärsvereinigung Wiborien, weil sie Beschlüsse der Hauptversammlungen kippen kann, und mit der Wahl von Ziel und Bieter
-// bei Übernahmen aus der Lage, npchooks.js, weil ein anderes Ziel einen anderen Kursverlauf ergibt).
+// bei Übernahmen aus der Lage, npchooks.js, weil ein anderes Ziel einen anderen Kursverlauf ergibt, und mit Zinsen und
+// seltenen Sonderdividenden aus Paket 4, weil sie Kurse und Dividenden ändern).
 // Nur der Umsatz ändert sich.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

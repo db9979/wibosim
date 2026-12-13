@@ -1453,8 +1453,9 @@ try {
           const keep = S.todo;
           S.todo = { ...keep, items: keep.items.filter((i) => i !== it) };
           changed('todo');
-          await new Promise((r) => setTimeout(r, 120));
-          const shown = !!document.querySelector('#tdHead .td-burst');
+          // bis zu 1 s nachsehen (unter Last kommt der Neuaufbau später als nach 120 ms)
+          let shown = false;
+          for (let w = 0; w < 1000 && !shown; w += 20) { await new Promise((r) => setTimeout(r, 20)); shown = !!document.querySelector('#tdHead .td-burst'); }
           S.todo = keep; changed('todo');
           await new Promise((r) => setTimeout(r, 1200));
           return shown;

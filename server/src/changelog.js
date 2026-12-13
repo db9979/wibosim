@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.169.0', date: '2026-12-13', title: 'Börse realistischer (4): Geld und Kosten', items: [
+    { type: 'neu', text: 'Zinsen auf dem Verrechnungskonto: Guthaben bringt Leitzins minus 0,75 Prozentpunkte, Erlöse aus Leerverkäufen Leitzins minus 0,25 Prozentpunkte, ein Minus kostet Leitzins plus 4 Prozentpunkte. Gebucht wird alle fünf Handelstage und zum Saisonende, Zinserträge sind steuerpflichtig. Das Depot zeigt dazu die Karte „Zinsen“.' },
+    { type: 'neu', text: 'Große Aufträge von Spielern verschieben den Kurs zum Teil dauerhaft, nicht nur für einen Moment. Die Wirkung ist je Auftrag und Tag gedeckelt und erscheint in den Kursursachen als „Orderfluss“.' },
+    { type: 'besser', text: 'Saisonwertung, Ligen, Clan-Rangliste und Battles zählen das Vermögen nach der Steuer, die bei einem Verkauf fällig würde. Hebelprodukte und Anteile an Clan-Fonds zählen dabei mit.' },
+    { type: 'besser', text: 'Sonderdividenden gibt es seltener, im Mittel einmal je Aktie und Spieljahr, mit 0,5 bis 1,5 Prozent. Die gesamte Ausschüttungsrendite liegt damit bei etwa 3,5 Prozent statt 7 bis 8 Prozent.' },
+    { type: 'fix', text: 'Nach einer Sonderdividende sinkt auch der innere Wert der Aktie. Der Kurs erholt sich deshalb nicht mehr von allein auf den alten Stand.' },
+  ] },
   { version: '0.168.2', date: '2026-12-13', title: 'Prüfung des WiboCoin-Wochenendes stabil', items: [
     { type: 'fix', text: 'Die automatische Prüfung, ob WiboCoin am Wochenende ruhig bleibt, wertet jetzt mehr Wochenenden aus und hängt nicht mehr an einzelnen Zufallsfolgen. Damit gehen die Neuerungen aus 0.168.0 live.' },
   ] },
