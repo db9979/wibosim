@@ -3,7 +3,7 @@
 // Einkaufswagen schieben, Megafon an den Mund, Hand zum Gruß. Dazu Sitzende von hinten (Publikum, Ratstisch),
 // Menschenreihen eines Protestzugs, Transparent zwischen zwei Stangen und Schilder auf Stöcken. Jede Figur steht auf
 // dem Boden der Kulisse (Fußpunkt gemeldet) und meldet ihre Größe für die Größenprüfung.
-import { lighten, darken, n, P, R, Ln, O } from './core.js';
+import { lighten, darken, n, P, R, Ln, O } from './kit.js';
 import { contact, castBox } from './core.js';
 import { FONT } from '../cue.js';
 import { SKIN3, HAIR3 } from './kopf.js';
@@ -52,8 +52,22 @@ export function standing(c, X, Z, r, o = {}) {
   if (h < 3) return '';
   if (o.shadow !== false) c.shadowOn(contact(c, X, Y, Z, 0.7, 0.5, 0.36) + castBox(c, X - 0.25, X + 0.25, Z - 0.15, Z + 0.15, hm, Y));
   const f = outfit(c, r, Z, o);
+  // Schirm: die vordere Hand hält den Stock vor der Brust, das Dach sitzt über dem Kopf (hängt an der Hand)
+  const um = o.umbrella ? (o.dir ?? 1) : 0;
+  const oo = um ? { ...o, pose: undefined, hands: [[-11.4, 46.5], [um * 7, 70]] } : o;
   // Oberteil und Hose immer mit Dunst und Licht der Tiefe (auch wenn die Kleidung aus dress() kommt)
-  return figure(c, x, y, h, { ...f, ...o, coat: f.coat, top: f.coat, pants: o.pants ? c.air(o.pants, Z, 0.8) : f.pants, lit: c.side, rim: c.T.night ? '#ffd9a0' : c.T.sunCol ?? '#f4f6fa', step: o.step ?? r(), back: o.back ?? false, scarf: c.T.snow ? r.pick(['#b8413c', '#2f6e5e', '#c98a2b']) : undefined });
+  let s = figure(c, x, y, h, { ...f, ...oo, coat: f.coat, top: f.coat, pants: o.pants ? c.air(o.pants, Z, 0.8) : f.pants, lit: c.side, rim: c.T.night ? '#ffd9a0' : c.T.sunCol ?? '#f4f6fa', step: o.step ?? r(), back: o.back ?? false, scarf: c.T.snow ? r.pick(['#b8413c', '#2f6e5e', '#c98a2b']) : undefined });
+  if (um) s += umbrellaAt(x + um * 7 * (h / 100), y - 70 * (h / 100), y - 121 * (h / 100), h / 100, c.air(o.umbrella, Z, 0.8));
+  return s;
+}
+
+/** Stockschirm: Stock von der Hand (hx, hy) senkrecht bis top, Dach mit Rippenbögen (s = Körpergröße/100 in px) */
+function umbrellaAt(hx, hy, top, s, col) {
+  const ur = 21 * s;
+  let t = Ln(`M${n(hx)} ${n(hy + 2 * s)}V${n(top)}`, '#2a2522', Math.max(0.6, 1.3 * s));
+  t += P(`M${n(hx - ur)} ${n(top + ur * 0.42)}Q${n(hx - ur * 0.9)} ${n(top - ur * 0.5)} ${n(hx)} ${n(top - ur * 0.55)}Q${n(hx + ur * 0.9)} ${n(top - ur * 0.5)} ${n(hx + ur)} ${n(top + ur * 0.42)}q${n(-ur / 3)} ${n(-ur * 0.16)} ${n(-ur * 2 / 3)} 0q${n(-ur / 3)} ${n(-ur * 0.16)} ${n(-ur * 2 / 3)} 0q${n(-ur / 3)} ${n(-ur * 0.16)} ${n(-ur * 2 / 3)} 0z`, col);
+  if (ur > 6) t += Ln(`M${n(hx - ur * 0.33)} ${n(top + ur * 0.36)}Q${n(hx - ur * 0.2)} ${n(top - ur * 0.2)} ${n(hx)} ${n(top - ur * 0.55)}M${n(hx + ur * 0.33)} ${n(top + ur * 0.36)}Q${n(hx + ur * 0.2)} ${n(top - ur * 0.2)} ${n(hx)} ${n(top - ur * 0.55)}`, darken(col, 0.25), Math.max(0.5, 0.8 * s));
+  return t;
 }
 
 /**

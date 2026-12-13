@@ -102,6 +102,12 @@ export function POSE(name, m = 1, view = 'front') {
  * onHead(cx, cy, rad, svg) }
  */
 export function body(c, x, y, h, o) {
+  const t = bodyRaw(c, x, y, h, o);
+  // Prüfmodus (renderV3 mit o.mark): jede Figur als markierte Gruppe, damit Tests Transparenz und Verdeckung prüfen können
+  if (c.markFig && t) { c.markFig.push([x, y, h]); return `<g data-fig="">${t}</g>`; }
+  return t;
+}
+function bodyRaw(c, x, y, h, o) {
   setRound(h);
   const s = h / 100;
   if (h < 2.5) return '';

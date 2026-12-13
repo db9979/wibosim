@@ -1091,6 +1091,7 @@ function signal(c, X, Z, r) {
 function group(c, items, X, Z, k, r, o = {}) {
   for (let i = 0; i < k; i++) {
     const Xi = X + (i - (k - 1) / 2) * r.range(0.55, 0.8), Zi = Z + r.range(-0.4, 0.4), rr = r.fork(`g${i}`);
+    if (o.ok && !o.ok(Xi, Zi)) continue;
     items.push({ z: Zi, f: () => standing(c, Xi, Zi, rr, { back: o.back ?? rr.chance(0.4), dir: i < k / 2 ? 1 : -1, ...(o.each ? o.each(i, rr) : {}) }) });
   }
 }
@@ -1114,7 +1115,7 @@ export function foreGroup(c, items, r, o = {}) {
     // Haltung: Hände in Figureinheiten (Fuß 0, Scheitel 100, ux nach rechts im Bild)
     const face = i === 0 ? side : -side, fr = face;
     let hands = [[-10, 50], [10, 50]], prop = null;
-    if (i === umb) hands = [[-9, 52], [10, 86]];
+    if (i === umb) hands = null;
     else if (mood === 'jubel' && i === 0) hands = [[-10, 52], [9 * fr, 118]];
     else if (mood === 'sorge' && i !== 1) hands = [[-6, 96], [7, 95]];
     else if (mood === 'schauen' && i === 1) { hands = [[-3, 84], [4, 84]]; prop = 'tel'; }
@@ -1123,7 +1124,8 @@ export function foreGroup(c, items, r, o = {}) {
     else if (o.office && i % 2 === 0) { hands = [[-11, 46], [9, 80]]; prop = 'tasse'; }
     else if (o.office) { hands = [[-11, 44], [11, 46]]; prop = 'tasche'; }
     else if (i === 2) { hands = [[-8, 60], [9, 58]]; prop = 'tel'; }
-    const opt = { hm, back: i === 1 && mood !== 'schauen', dir: face, hands };
+    const opt = { hm, back: i === 1 && mood !== 'schauen', dir: face, hands: hands ?? undefined };
+    if (i === umb) opt.umbrella = rr.pick(['#2a3550', '#7a2f2f', '#2f5a4a', '#e8e4dc']);
     if (o.office) opt.coat = rr.pick(['#2a2e3a', '#3a3a40', '#4a4e58', '#6a6a70', '#c8c0b0', '#7a3b3b']);
     if (o.vest) { opt.vest = rr.pick(['#f2c230', '#ff8a2a', '#c6e03a']); opt.cap = rr.pick(['#f4f1e8', '#f2c230', '#e8e4dc']); }
     items.push({ z: Zi, f: () => {
@@ -1136,7 +1138,6 @@ export function foreGroup(c, items, r, o = {}) {
       if (prop === 'tasche') { const [hx, hy] = hd(0); t += R(hx - 6 * u, hy, 12 * u, 9 * u, '#3a2a1e') + R(hx - 2.5 * u, hy - 1.5 * u, 5 * u, 1.6 * u, '#2a1e14'); }
       if (prop === 'tueten') for (const j of i % 2 ? [1] : [0, 1]) { const [hx, hy] = hd(j), bc = rr.pick(['#c8a070', '#f2f0ea', '#7a1f2a', '#2f5d8a', '#e8c23a']); t += Ln(`M${n(hx - 2.5 * u)} ${n(hy + 3 * u)}L${n(hx)} ${n(hy)}L${n(hx + 2.5 * u)} ${n(hy + 3 * u)}`, darken(bc, 0.4), Math.max(0.5, u * 0.7)) + R(hx - 5 * u, hy + 3 * u, 10 * u, 12 * u, c.air(c.shade(bc, [0, 0, -1], 0.9), Zi, 0.8)); }
       if (prop === 'tel') { const [hx, hy] = hd(1); t += R(hx - 1.6 * u, hy - 5 * u, 3.2 * u, 5.6 * u, '#1a1c20') + (c.T.night || c.T.lamps ? R(hx - 1.2 * u, hy - 4.6 * u, 2.4 * u, 4.4 * u, '#9ad0ff', O(0.8)) : ''); }
-      if (i === umb) t += umbrella(c, Xi, Zi, rr.pick(['#2a3550', '#7a2f2f', '#2f5a4a', '#e8e4dc']), 1);
       return t;
     } });
   }
@@ -1636,8 +1637,10 @@ function bronze(c, X, Z, kind, dir, r) {
   shadowBox(c, X - pw, X + pw, Z, Z + pd * 2, ph + (bear ? 2.8 : 2.2), Y, 0.45);
   const gran = '#7e7a74';
   let s = solid(c, X - pw, X + pw, Y, Y + ph, Z, Z + pd * 2, gran, { snow: true, face: (nm, F, w) => (nm === 'front' ? P(F.q(0, ph - 0.1, w, ph), '#a29e96') + P(F.q(0, 0, w, 0.12), '#4e4a46') + P(F.q(0.25, 0.3, w - 0.25, 0.32), '#6a6660', O(0.6)) : '') });
+  // Prüfmodus: Umriss der Skulptur samt Sockel im Bild (Figuren dürfen nicht teilweise dahinter stehen)
+  if (c.occ) { const a = c.p(X - pw, Y, Z), b = c.p(X + pw, Y + ph + (bear ? 2.9 : 2.4), Z); c.occ.push({ name: kind, x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), top: b[1], base: a[1] }); }
   const yT = Y + ph, Zf = Z + pd, lw = (m) => Math.max(0.7, c.sx(m, Zf));
-  const ku = bear ? 1.18 : 1, pt = (u, v) => c.p(X + dir * u * ku, yT + v, Zf);
+  const ku = bear ? 1.18 : 0.94, pt = (u, v) => c.p(X + dir * u * ku, yT + v, Zf);
   // Pfad in Metern: Zahlenpaare „u,v“ werden projiziert
   const PP = (d) => d.replace(/(-?\d*\.?\d+),(-?\d*\.?\d+)/g, (m, u, v) => { const q = pt(+u, +v); return `${n(q[0])} ${n(q[1])}`; });
   const top = pt(0, bear ? 3.5 : 2.3), bot = pt(0, 0);
@@ -1646,45 +1649,72 @@ function bronze(c, X, Z, kind, dir, r) {
   const g = c.lgu([[0, B('#d0a466')], [0.3, B('#9a6a36')], [0.72, B('#5a3a20')], [1, B('#33220f')]], 0, top[1], 0, bot[1]);
   const far = B('#4a321a'), dk = '#2a1a0c', hi = B('#f8dca6');
   const edge = ` stroke="${dk}" stroke-width="${n(lw(0.025))}" stroke-linejoin="round"`;
+  // Formen in Metern: jedes Glied als eigene Fläche (ferne Glieder dunkler hinter dem Rumpf, nahe davor), Gelenke an
+  // anatomisch richtiger Stelle (Stier: Ellbogen, Vorderfußwurzel, Fesselgelenk, Knie, Sprunggelenk; Bär: Sohlengänger)
+  const mus = (d, k = 0.42) => Ln(PP(d), dk, lw(0.035), O(k) + ' stroke-linecap="round"');
+  const glanz = (d, k = 0.7) => Ln(PP(d), hi, lw(0.05), O(k) + ' stroke-linecap="round"');
+  const g2 = c.lgu([[0, B('#a87a44')], [0.5, B('#6e4a26')], [1, B('#3a2614')]], 0, top[1], 0, bot[1]);
+  // Glied als Umriss in Metern aus Gelenkpunkten [u, v, Radius]: Seitenlinien mit runden Enden (für PP)
+  const limb = (pts) => {
+    const L = [], Rr = [], f = (x) => x.toFixed(3);
+    pts.forEach(([u, v, rad], k) => {
+      const a = pts[Math.max(0, k - 1)], b = pts[Math.min(pts.length - 1, k + 1)], du = b[0] - a[0], dv = b[1] - a[1], l = Math.hypot(du, dv) || 1;
+      L.push([u - (dv / l) * rad, v + (du / l) * rad]); Rr.push([u + (dv / l) * rad, v - (du / l) * rad]);
+    });
+    const e = pts.at(-1), e2 = pts.at(-2), s0 = pts[0], s1 = pts[1];
+    const te = [e[0] + ((e[0] - e2[0]) / Math.hypot(e[0] - e2[0], e[1] - e2[1])) * e[2] * 1.3, e[1] + ((e[1] - e2[1]) / Math.hypot(e[0] - e2[0], e[1] - e2[1])) * e[2] * 1.3];
+    const ts = [s0[0] - ((s1[0] - s0[0]) / Math.hypot(s1[0] - s0[0], s1[1] - s0[1])) * s0[2] * 1.3, s0[1] - ((s1[1] - s0[1]) / Math.hypot(s1[0] - s0[0], s1[1] - s0[1])) * s0[2] * 1.3];
+    return `M${L.map((q) => `${f(q[0])},${f(q[1])}`).join(' L')} Q${f(te[0])},${f(te[1])} ${Rr.slice().reverse().map((q) => `${f(q[0])},${f(q[1])}`).join(' L')} Q${f(ts[0])},${f(ts[1])} ${f(L[0][0])},${f(L[0][1])} Z`;
+  };
   if (bear) {
-    // ferner Arm greift nach vorn (Pranke vor der Brust, Krallen nach unten)
-    s += P(PP('M0.15,2.05 Q0.6,1.78 0.92,1.64 Q1.08,1.6 1.08,1.47 Q1.03,1.36 0.86,1.38 Q0.55,1.42 0.25,1.62 Z'), far);
+    // Braunbär aufgerichtet auf den Hinterbeinen (Sohlen flach auf dem Sockel), Oberkörper leicht vorgebeugt, Kopf
+    // gehoben mit geöffnetem Maul, beide Vorderbeine vor der Brust, Pranken hängen mit langen Krallen. Fernes
+    // Hinterbein und ferner Arm dunkler hinter dem Körper
+    s += P(PP('M0.02,0.95 Q0.2,0.62 0.16,0.32 Q0.14,0.14 0.2,0.06 L0.56,0.04 Q0.62,0.0 0.5,0.0 L-0.02,0.0 Q-0.06,0.2 -0.08,0.45 Q-0.1,0.75 -0.12,0.95 Z'), far, edge);
+    s += P(PP(limb([[0.08, 2.2, 0.16], [0.4, 2.08, 0.13], [0.7, 2.14, 0.11]])), far, edge);
+    s += E(...pt(0.8, 2.08), c.sx(0.1, Zf) * ku, c.sx(0.09, Zf), far);
     let cl = '';
-    for (const k of [0, 1, 2]) cl += PP(`M${1.0 - k * 0.08},${1.42} L${1.04 - k * 0.08},${1.25}`);
-    s += Ln(cl, '#cdb890', lw(0.035), ' stroke-linecap="round"');
-    s += P(PP('M-0.15,0.6 L-0.4,0 L0.0,0 L0.12,0.55 Z'), far);
-    // Körper aufgerichtet: Ferse, Gesäß, Rücken mit Schulterbuckel, runder Kopf mit kurzer Schnauze und offenem Maul,
-    // Brust, Bauch, gebeugtes Knie
-    s += P(PP('M-0.38,0 L0.52,0 Q0.4,0.08 0.32,0.22 Q0.4,0.45 0.42,0.72 Q0.52,1.1 0.52,1.45 Q0.6,1.75 0.46,2.0 Q0.38,2.22 0.42,2.34 Q0.58,2.4 0.74,2.46 L0.9,2.56 L0.97,2.62 Q0.94,2.7 0.84,2.72 Q0.66,2.76 0.52,2.8 Q0.38,2.9 0.2,2.92 Q0.02,2.9 -0.1,2.76 Q-0.3,2.56 -0.46,2.26 Q-0.74,1.85 -0.76,1.4 Q-0.78,0.95 -0.62,0.62 Q-0.5,0.3 -0.38,0 Z'), g, edge);
-    // runde Ohren, offenes Maul mit Zähnen, Auge, Nase
-    s += C(...pt(0.0, 2.9), c.sx(0.1, Zf), '#8a5a2c') + C(...pt(0.0, 2.9), c.sx(0.05, Zf), dk);
-    s += P(PP('M0.92,2.57 L0.6,2.5 L0.86,2.47 Z'), dk) + Ln(PP('M0.86,2.55 L0.84,2.52 M0.74,2.53 L0.73,2.5'), '#efe2c4', lw(0.02));
-    s += C(...pt(0.5, 2.76), c.sx(0.035, Zf), dk) + C(...pt(0.95, 2.66), c.sx(0.045, Zf), dk);
-    // naher Arm hoch erhoben und im Ellbogen gebeugt, die Pranke holt über der Schnauze zum Hieb nach unten aus
-    s += P(PP('M-0.52,2.0 Q-0.62,2.75 -0.35,3.2 Q-0.15,3.5 0.25,3.58 Q0.6,3.66 0.82,3.56 Q0.95,3.46 0.88,3.32 Q0.7,3.28 0.45,3.27 Q0.15,3.24 0.0,3.0 Q-0.12,2.7 -0.08,2.4 Q-0.04,2.2 0.04,2.12 Z'), g, edge);
-    s += Ln(PP('M0.42,3.3 Q0.12,3.26 -0.02,3.02 Q-0.12,2.72 -0.06,2.4'), dk, lw(0.05), O(0.5));
+    for (const k of [0, 1, 2]) cl += PP(`M${0.84 + k * 0.03},${2.04 - k * 0.02} Q${0.92 + k * 0.03},${1.98 - k * 0.02} ${0.9 + k * 0.03},${1.9 - k * 0.02}`);
+    s += Ln(cl, '#d8c8a4', lw(0.022), ' stroke-linecap="round"');
+    // Rumpf mit nahem Hinterbein: Ferse, Wade, gebeugtes Knie, kräftige Keule, Gesäß, Rücken mit Schulterbuckel,
+    // Nacken, großer runder Kopf mit Stirnabsatz und kurzer Schnauze, offenes Maul, Kehle, Brust, Bauch
+    s += P(PP('M-0.34,0.0 L0.5,0.0 Q0.58,0.02 0.54,0.08 L0.28,0.12 Q0.24,0.3 0.3,0.52 Q0.36,0.7 0.3,0.88 Q0.4,1.05 0.42,1.25 Q0.46,1.55 0.42,1.82 Q0.4,2.0 0.34,2.12 Q0.3,2.22 0.32,2.32 Q0.38,2.38 0.5,2.4 L0.62,2.46 Q0.66,2.5 0.6,2.54 L0.46,2.55 L0.68,2.56 Q0.74,2.6 0.72,2.66 Q0.68,2.72 0.58,2.72 Q0.46,2.74 0.4,2.8 Q0.3,2.88 0.14,2.88 Q-0.02,2.86 -0.12,2.76 Q-0.24,2.62 -0.34,2.46 Q-0.5,2.24 -0.54,1.98 Q-0.58,1.7 -0.62,1.44 Q-0.66,1.2 -0.64,1.0 Q-0.62,0.82 -0.5,0.68 Q-0.44,0.56 -0.42,0.42 Q-0.4,0.2 -0.34,0.0 Z'), g, edge);
+    // Maul innen, Zähne, Nase, Auge, runde Ohren
+    s += P(PP('M0.66,2.555 L0.47,2.553 L0.6,2.5 Z'), dk) + Ln(PP('M0.62,2.55 L0.615,2.53 M0.55,2.55 L0.55,2.53'), '#efe2c4', lw(0.018));
+    s += E(...pt(0.72, 2.66), c.sx(0.04, Zf), c.sx(0.032, Zf), dk) + E(...pt(0.36, 2.74), c.sx(0.03, Zf), c.sx(0.024, Zf), dk);
+    s += C(...pt(0.02, 2.86), c.sx(0.08, Zf), g2) + C(...pt(0.03, 2.85), c.sx(0.038, Zf), dk);
+    // naher Arm: Schulter, Oberarm nach vorn, Ellbogen, Unterarm, Pranke mit hängenden Krallen
+    s += P(PP(limb([[-0.06, 2.16, 0.19], [0.3, 1.94, 0.15], [0.6, 1.98, 0.12]])), g, edge);
+    s += E(...pt(0.7, 1.92), c.sx(0.12, Zf) * ku, c.sx(0.1, Zf), g, edge);
     cl = '';
-    for (const k of [0, 1, 2]) cl += PP(`M${0.66 + k * 0.08},${3.3} L${0.72 + k * 0.08},${3.1}`);
-    s += Ln(cl, '#e8d8b8', lw(0.035), ' stroke-linecap="round"');
-    // Muskelschatten an Schulter, Bauch und Schenkel, Glanz auf Rücken und Kopf
-    s += Ln(PP('M-0.35,2.0 Q-0.1,1.75 0.1,1.82 M-0.55,1.0 Q-0.25,0.72 0.1,0.62 M0.3,1.25 Q0.4,1.0 0.32,0.75'), dk, lw(0.04), O(0.45));
-    s += Ln(PP('M-0.68,1.2 Q-0.68,1.9 -0.32,2.4 Q-0.12,2.72 0.12,2.86 M0.3,2.86 Q0.6,2.78 0.86,2.68 M0.2,1.8 Q0.5,1.6 0.85,1.6'), hi, lw(0.05), O(0.7));
+    for (const k of [0, 1, 2, 3]) cl += PP(`M${0.72 + k * 0.035},${1.88 - k * 0.012} Q${0.8 + k * 0.035},${1.82 - k * 0.012} ${0.78 + k * 0.035},${1.74 - k * 0.012}`);
+    s += Ln(cl, '#ece0c2', lw(0.024), ' stroke-linecap="round"');
+    // Fell- und Muskelzeichnung, Glanz auf Buckel, Stirn, Keule und Unterarm (blank gegriffen)
+    s += mus('M-0.48,1.3 Q-0.24,1.06 0.06,1.0 M0.2,0.86 Q0.08,0.62 0.0,0.3 M0.16,1.86 Q0.3,1.6 0.36,1.4', 0.3);
+    s += glanz('M-0.58,1.5 Q-0.52,2.0 -0.3,2.4 Q-0.14,2.64 0.06,2.8 M0.24,2.86 Q0.38,2.82 0.46,2.76 M-0.1,2.3 Q0.1,2.12 0.3,2.06 M-0.54,0.95 Q-0.4,0.7 -0.36,0.4');
   } else {
-    // ferne Beine: Vorderbein senkrecht gestemmt, Hinterbein weit nach hinten gestreckt; fernes Horn
-    s += P(PP('M0.9,0.8 L1.15,0 L1.42,0 L1.18,0.85 Z M-1.2,0.95 L-1.8,0.38 L-1.95,0 L-1.68,0 L-1.5,0.36 L-0.95,0.85 Z'), far);
-    s += P(PP('M1.45,1.7 Q1.72,2.08 2.22,1.86 Q1.82,1.86 1.6,1.58 Z'), B('#8a6a40'));
-    // Rumpf: Hinterteil, Rücken steigt zum Nackenbuckel, Nacken fällt steil zum breiten, gesenkten Kopf
-    s += P(PP('M-1.75,1.72 Q-1.1,1.86 -0.4,1.9 Q0.2,2.34 0.64,2.32 Q1.12,2.22 1.5,1.72 Q1.75,1.42 1.98,1.12 Q2.12,0.94 2.18,0.78 Q2.22,0.6 2.06,0.54 Q1.88,0.5 1.7,0.62 Q1.5,0.74 1.3,0.8 Q1.2,0.74 1.15,0.68 L1.78,0 L1.48,0 L0.8,0.62 Q0.1,0.72 -0.6,0.78 Q-0.9,0.82 -1.0,0.78 L-1.75,0.42 L-1.98,0 L-2.28,0 L-2.02,0.55 Q-1.96,1.05 -2.0,1.3 Q-1.95,1.6 -1.75,1.72 Z'), g, edge);
-    // nahes Horn: kräftige Sichel aus der Stirn nach vorn, Spitze voraus; Ohr nach hinten
-    s += P(PP('M1.5,1.66 Q1.86,2.12 2.42,1.8 Q1.95,1.84 1.7,1.5 Z'), B('#ecd096'), edge);
-    s += P(PP('M1.5,1.5 L1.26,1.6 L1.4,1.42 Z'), '#6a4626');
+    // Stier im Angriff, Profil: ferne Glieder (Vorderbein senkrecht gestemmt, Hinterbein unter dem Bauch) und fernes Horn
+    s += P(PP('M0.42,0.86 L0.72,0.86 Q0.7,0.62 0.67,0.46 Q0.64,0.36 0.64,0.16 L0.72,0.0 L0.48,0.0 L0.5,0.14 Q0.5,0.32 0.49,0.42 Q0.46,0.6 0.42,0.86 Z'), far, edge);
+    s += P(PP('M-1.26,1.04 L-0.9,0.86 Q-1.02,0.64 -1.2,0.5 Q-1.28,0.42 -1.28,0.34 Q-1.26,0.18 -1.18,0.02 L-1.18,0.0 L-1.4,0.0 L-1.44,0.14 Q-1.48,0.3 -1.5,0.4 Q-1.52,0.56 -1.44,0.76 Q-1.38,0.92 -1.26,1.04 Z'), far, edge);
+    s += P(PP('M1.42,1.46 Q1.56,1.78 1.92,1.8 Q1.98,1.78 1.94,1.74 Q1.68,1.7 1.56,1.4 Z'), B('#7a5a34'), edge);
+    // Rumpf: Kruppe, leicht durchhängender Rücken, mächtiger Nackenbuckel, Nacken fällt zum gesenkten Kopf (breite
+    // Stirn, Nasenrücken, Flotzmaul), Kehle, Wamme, tiefe Brust, Bauch, Flanke, Keule bis zum Sitzbeinhöcker
+    s += P(PP('M-1.5,1.66 Q-1.16,1.72 -0.8,1.66 Q-0.42,1.62 -0.14,1.74 Q0.16,1.92 0.42,2.06 Q0.64,2.14 0.84,2.04 Q1.1,1.9 1.3,1.64 Q1.42,1.5 1.54,1.42 Q1.64,1.34 1.7,1.22 Q1.84,1.02 1.94,0.84 Q2.0,0.74 1.98,0.66 Q1.94,0.6 1.86,0.62 Q1.78,0.64 1.72,0.66 Q1.64,0.7 1.58,0.78 Q1.48,0.86 1.36,0.9 Q1.22,0.88 1.12,0.8 Q1.0,0.7 0.9,0.64 Q0.8,0.58 0.66,0.58 Q0.4,0.6 0.14,0.64 Q-0.2,0.66 -0.48,0.74 Q-0.74,0.82 -0.92,0.9 Q-1.2,1.0 -1.42,1.06 Q-1.62,1.18 -1.68,1.36 Q-1.68,1.54 -1.5,1.66 Z'), g, edge);
+    // nahes Vorderbein weit vorgestemmt: kräftiger Unterarm, Vorderfußwurzel, Röhre, Fesselgelenk, Klaue
+    s += P(PP('M0.56,1.02 Q0.78,1.06 0.92,0.98 Q1.02,0.76 1.08,0.5 Q1.12,0.42 1.13,0.36 Q1.18,0.22 1.28,0.08 L1.36,0.0 L1.1,0.0 L1.06,0.1 Q1.0,0.24 0.96,0.34 Q0.93,0.42 0.88,0.48 Q0.8,0.62 0.66,0.74 Q0.56,0.84 0.56,1.02 Z'), g, edge);
+    // nahes Hinterbein stößt ab: Unterschenkel schräg nach hinten, Sprunggelenk mit Fersenhöcker, Röhre, Klaue
+    s += P(PP('M-0.84,1.2 Q-0.82,0.96 -0.98,0.76 Q-1.14,0.6 -1.28,0.5 Q-1.4,0.38 -1.5,0.24 Q-1.58,0.12 -1.62,0.0 L-1.88,0.0 Q-1.84,0.12 -1.78,0.24 Q-1.72,0.36 -1.68,0.46 Q-1.66,0.54 -1.7,0.62 Q-1.74,0.8 -1.72,1.02 Q-1.68,1.3 -1.46,1.4 Q-1.1,1.42 -0.84,1.2 Z'), g, edge);
+    // Ohr nach hinten, nahes Horn: kräftige Sichel aus der Stirn seitlich nach vorn und oben
+    s += P(PP('M1.42,1.43 Q1.3,1.5 1.16,1.47 Q1.26,1.39 1.42,1.37 Z'), g2);
+    s += P(PP('M1.48,1.52 Q1.64,1.9 2.04,1.9 Q2.12,1.88 2.06,1.83 Q1.76,1.8 1.64,1.44 Z'), B('#e2c48c'), edge);
     // Schwanz peitscht in S-Form nach oben, Quaste
-    s += Ln(PP('M-1.95,1.6 Q-2.45,1.75 -2.3,2.05 Q-2.18,2.3 -2.4,2.45'), '#4a301a', lw(0.07), ' stroke-linecap="round"');
-    s += E(...pt(-2.42, 2.48), c.sx(0.1, Zf), c.sx(0.14, Zf), '#4a301a');
-    // Auge, Nüstern, Muskelschatten (Schulter, Rippenbogen, Keule), Glanz auf Buckel, Stirn und Keule (blank gegriffen)
-    s += C(...pt(1.86, 1.16), c.sx(0.05, Zf), dk) + C(...pt(2.12, 0.7), c.sx(0.04, Zf), dk);
-    s += Ln(PP('M0.9,2.1 Q0.7,1.5 1.0,0.85 M0.2,1.8 Q0.05,1.3 0.25,0.8 M-1.3,1.7 Q-1.0,1.25 -1.15,0.85 M1.5,1.5 Q1.45,1.1 1.3,0.85'), dk, lw(0.045), O(0.45));
-    s += Ln(PP('M-1.7,1.76 Q-0.9,1.9 -0.35,1.95 Q0.2,2.36 0.66,2.35 Q1.0,2.28 1.3,1.95 M1.85,1.3 Q2.02,1.08 2.12,0.86'), hi, lw(0.055), O(0.75));
+    s += Ln(PP('M-1.58,1.6 Q-1.92,1.64 -1.92,1.92 Q-1.9,2.18 -2.08,2.32'), g2, lw(0.08), ' stroke-linecap="round"');
+    s += E(...pt(-2.11, 2.36), c.sx(0.09, Zf), c.sx(0.14, Zf), B('#4a301a'));
+    // Auge unter dem Hornansatz, Nüstern, Flotzmaul
+    s += E(...pt(1.62, 1.2), c.sx(0.05, Zf), c.sx(0.035, Zf), dk) + C(...pt(1.93, 0.72), c.sx(0.035, Zf), dk) + Ln(PP('M1.84,0.64 Q1.78,0.68 1.72,0.67'), dk, lw(0.02));
+    // Muskelzeichnung: Schulterblatt, Ellbogen, Rippenbogen, Flanke, Keule, Wamme; Glanz auf Buckel, Stirn, Keule
+    s += mus('M0.84,1.96 Q0.6,1.5 0.68,1.06 M-0.92,1.52 Q-0.78,1.24 -0.92,1.0 M1.0,0.78 Q1.12,0.96 1.3,0.94 M-1.66,0.66 Q-1.6,0.56 -1.66,0.46', 0.3) + mus('M0.3,1.5 Q0.0,1.28 -0.3,1.36', 0.18);
+    s += glanz('M-1.48,1.7 Q-1.0,1.74 -0.5,1.68 Q-0.12,1.78 0.28,2.0 Q0.6,2.16 0.88,2.04 M1.62,1.36 Q1.78,1.14 1.9,0.9 M-1.62,1.3 Q-1.6,1.06 -1.5,0.92 M0.94,0.86 Q1.02,0.64 1.08,0.48');
   }
   // Schild am Sockel
   s += rq(c, X - 0.75, Y + 0.32, X + 0.75, Y + 0.68, Z - 0.01, '#b8955a') + textAt(c, X, Y + 0.42, Z - 0.02, 0.17, bear ? 'DER BÄR' : 'DER STIER', '#2a1e10', { weight: 700, ls: 2 });
@@ -1707,7 +1737,12 @@ function tvTeam(c, items, X, Z, side, r) {
   items.push({ z: Zl, f: () => {
     const Y = c.ground(Xl, Zl);
     c.foot('Leuchte', Xl, Y, Zl);
-    return rq(c, Xl - 0.02, Y, Xl + 0.02, Y + 2.0, Zl, '#2a2c30') + rq(c, Xl - 0.3, Y + 2.0, Xl + 0.3, Y + 2.4, Zl - 0.01, c.air('#fff6dc', Zl, 0.6));
+    // Softbox auf Dreibeinstativ: schwarzes Gehäuse, leuchtende Front leicht zur Reporterin gedreht
+    const tp = [Xl, Y + 1.9, Zl];
+    let t = Ln(seg(c, [Xl - 0.4, Y, Zl - 0.25], tp) + seg(c, [Xl + 0.4, Y, Zl - 0.25], tp) + seg(c, [Xl, Y, Zl + 0.4], tp), '#2a2c30', Math.max(0.6, c.sx(0.03, Zl)));
+    t += rq(c, Xl - 0.02, Y + 1.9, Xl + 0.02, Y + 2.05, Zl, '#2a2c30');
+    t += rq(c, Xl - 0.34, Y + 2.0, Xl + 0.34, Y + 2.5, Zl - 0.01, '#16181c') + rq(c, Xl - 0.29, Y + 2.04, Xl + 0.29, Y + 2.46, Zl - 0.02, c.air('#f6efe0', Zl, 0.6));
+    return t;
   } });
 }
 
@@ -1769,21 +1804,29 @@ function boerseItems(c, p, pl, r, sc, kind) {
   const Zb = Math.max(zNear(c, 0, 14) * 1.25, 8.5), Xb = sx(bull ? 0.3 : 0.7, Zb);
   items.push({ z: Zb + 1, f: () => bronze(c, Xb, Zb, bull ? 'stier' : 'baer', -side, r.fork('bronze')) });
   // Fernsehteam neben der Skulptur (Reporterin mit dem Tier im Hintergrund), Zaungäste mit Telefon
-  tvTeam(c, items, Xb - side * 4.2, Zb + 4.5, side, r.fork('tv'));
-  const zr = r.fork('zaungaeste');
-  for (let i = 0; i < 3; i++) { const Xi = Xb + side * (1.2 + i * 0.8) + zr.range(-0.2, 0.2), Zi = Zb + 3.2 + zr.range(0, 1.2), rr = zr.fork(`z${i}`); items.push({ z: Zi, f: () => standing(c, Xi, Zi, rr, { back: true, hands: i === 1 ? [[-4, 104], [5, 104]] : undefined }) }); }
+  tvTeam(c, items, Xb - side * 5.6, Zb + 4.5, side, r.fork('tv'));
+  // Zaungäste neben dem Sockel (nicht dahinter: sonst schneidet ihn der Sockel in der Hüfte ab), zur Skulptur gewandt,
+  // eine fotografiert mit dem Telefon
+  const zr = r.fork('zaungaeste'), pw = bull ? 2.6 * 0.94 : 1.7 * 1.18;
+  for (let i = 0; i < 3; i++) { const Xi = Xb - side * (pw + 1.3 + i * 0.75) + zr.range(-0.15, 0.15), Zi = Zb + 0.6 + zr.range(0, 1.2), rr = zr.fork(`z${i}`); items.push({ z: Zi, f: () => standing(c, Xi, Zi, rr, { back: i !== 1, dir: side, m: side, pose: i === 1 ? 'handy' : i === 2 ? 'zeigen' : undefined }) }); }
+  // verdeckt die Skulptur (Sockel samt Tier) eine Figur ganz oder teilweise? Dann steht dort niemand
+  const sk0 = c.p(Xb - pw - 0.3, 0, Zb), sk1 = c.p(Xb + pw + 0.3, 0, Zb), skTop = c.p(Xb, c.ground(Xb, Zb) + (bull ? 3.4 : 4.6), Zb)[1];
+  const behind = (Xi, Zi) => { if (Zi <= Zb) return false; const [x] = c.p(Xi, 0, Zi), wq = c.sx(0.5, Zi); return x + wq > Math.min(sk0[0], sk1[0]) && x - wq < Math.max(sk0[0], sk1[0]) && c.p(Xi, c.ground(Xi, Zi), Zi)[1] > skTop; };
   const fr = r.fork('fahnen');
   for (let i = 0; i < 4; i++) { const Xf = X - 13 + i * 2 + (i > 1 ? 22 : 0), Zf = Z0 - 2.6, col = ['#1f4f9a', '#c0262d', '#2e7d4f', '#e8c23a'][i]; items.push({ z: Zf, f: () => mastFlag(c, Xf, c.ground(Xf, Zf), Zf, 9, col) }); }
   const Zs = Zb + 6, Xs = sx(bull ? 0.88 : 0.12, Zs);
   items.push({ z: Zs, f: () => { const Y = c.ground(Xs, Zs); c.foot('Schild', Xs, Y, Zs); return rq(c, Xs - 0.04, Y, Xs + 0.04, Y + 2.9, Zs, '#5a6068') + rq(c, Xs - 0.9, Y + 2.5, Xs + 0.9, Y + 2.85, Zs - 0.01, c.air('#1f5a9a', Zs, 0.6)) + textAt(c, Xs, Y + 2.6, Zs - 0.02, 0.2, 'Börsenplatz', '#ffffff', { weight: 700 }); } });
   // Menschen aus den Büros im Mittelgrund vor der Freitreppe
   const br = r.fork('buero'), dress = (j, rr) => ({ coat: rr.pick(['#2a2e3a', '#3a3a40', '#4a4e58', '#6a6a70', '#c8c0b0']), hands: rr.chance(0.5) ? [[-11, 46], [9, 80]] : [[-10, 50], [11, 47]] });
-  for (let i = 0; i < 4; i++) group(c, items, X + (i - 1.5) * 6 + br.range(-1, 1), Z0 - br.range(4, 8), br.int(1, 3), br.fork(`b${i}`), { each: dress });
+  for (let i = 0; i < 4; i++) { const Xg = X + (i - 1.5) * 6 + br.range(-1, 1), Zg = Z0 - br.range(4, 8), k = br.int(1, 3), gr = br.fork(`b${i}`); group(c, items, Xg, Zg, k, gr, { each: dress, ok: (Xi, Zi) => !behind(Xi, Zi) }); }
   // Passanten quer über den Platz hinter der Skulptur
   const pr = r.fork('passanten');
-  for (let i = 0; i < 4; i++) { const Zi = pr.range(Zb + 3, Z0 - 4), Xi = sx(pr.range(0.05, 0.95), Zi), rr = pr.fork(`p${i}`); if (Math.abs(Xi - Xb) < 3.5 && Zi < Zb + 5) continue; items.push({ z: Zi, f: () => strolling(c, Zi, 1.6 + (i % 3) * 0.7, i, () => human(c, Xi, Zi, rr, { back: false })) }); }
+  for (let i = 0; i < 4; i++) { const Zi = pr.range(Zb + 3, Z0 - 4), Xi = sx(pr.range(0.05, 0.95), Zi), rr = pr.fork(`p${i}`); if (behind(Xi, Zi)) continue; items.push({ z: Zi, f: () => strolling(c, Zi, 1.6 + (i % 3) * 0.7, i, () => human(c, Xi, Zi, rr, { back: false })) }); }
   // große Vordergrundgruppe auf der Gegenseite der Skulptur
   foreGroup(c, items, r.fork('vorn'), { side: -side, k: 3, fx: bull ? 0.86 : 0.14, mood: bull ? 'jubel' : 'sorge', office: true });
+  // weitere Passanten (renderV3) weder hinter noch im Sockel
+  const keep0 = res.keep;
+  res.keep = (Xi, Zi) => (!keep0 || keep0(Xi, Zi)) && !behind(Xi, Zi) && !(Math.abs(Xi - Xb) < pw + 0.8 && Zi > Zb - 0.8 && Zi < Zb + 3.4);
   return res;
 }
 
@@ -2491,14 +2534,6 @@ function onGround(c, X, Z, fn) {
   c.p = (x, y, z) => p0(x, y + Yb, z); c.foot = (nm, x, y, z) => f0(nm, x, y + Yb, z);
   try { return fn(); } finally { c.p = p0; c.foot = f0; }
 }
-/** Regenschirm über einer stehenden Figur bei (X, Z): Griff aus der rechten Hand, Dach als Kuppel; Farbe col */
-function umbrella(c, X, Z, col, dir = 1) {
-  const Y = c.ground(X, Z), hx = X + dir * 0.17, a = c.p(hx, Y + 1.5, Z - 0.05), b = c.p(hx, Y + 2.08, Z - 0.05), rr = c.sx(0.58, Z), h = c.sx(0.3, Z);
-  if (rr < 2) return '';
-  let s = Ln(`M${n(a[0])} ${n(a[1])}L${n(b[0])} ${n(b[1])}`, '#2a2c30', Math.max(0.5, c.sx(0.025, Z)));
-  s += P(`M${n(b[0] - rr)} ${n(b[1] + h * 0.15)}Q${n(b[0])} ${n(b[1] - h * 1.4)} ${n(b[0] + rr)} ${n(b[1] + h * 0.15)}Q${n(b[0] + rr * 0.5)} ${n(b[1] - h * 0.05)} ${n(b[0])} ${n(b[1] + h * 0.15)}Q${n(b[0] - rr * 0.5)} ${n(b[1] - h * 0.05)} ${n(b[0] - rr)} ${n(b[1] + h * 0.15)}z`, c.air(col, Z, 0.7));
-  return s;
-}
 /** Scheune: Holzverschalung, großes Tor, Satteldach (Giebel zur Kamera) */
 function barn(c, X, Z, r) {
   const w = 12, d = 18, h = 5.5, gh = 4.5, wood = r.pick(['#6a3a2a', '#5a4a3a', '#7a4a32']);
@@ -2538,10 +2573,10 @@ function stormItems(c, p, pl, r) {
   const mr = r.fork('menschen');
   for (let i = 0; i < 2; i++) {
     const Zm = Z0 - mr.range(1.2, 3.5), Xm = X + (i ? 0.7 : -0.4), col = mr.pick(['#c0262d', '#1f4f9a', '#2a2c30', '#e8b020']), rr = mr.fork(`m${i}`);
-    items.push({ z: Zm, f: () => standing(c, Xm, Zm, rr, { back: true, hands: [[-9, 52], [10, 86]] }) + umbrella(c, Xm, Zm, col) });
+    items.push({ z: Zm, f: () => standing(c, Xm, Zm, rr, { back: true, umbrella: col }) });
   }
   const Zw = zq0 - 1.6, Xw = X + sd * 6, wr = r.fork('wanderer');
-  items.push({ z: Zw, f: () => strolling(c, Zw, 2.4, 1, () => standing(c, Xw, Zw, wr, { dir: -sd, hands: [[-9, 52], [10, 86]] }) + umbrella(c, Xw, Zw, wr.pick(['#3a6a4a', '#7a2a4a', '#e8e4dc']))) });
+  items.push({ z: Zw, f: () => strolling(c, Zw, 2.4, 1, () => standing(c, Xw, Zw, wr, { dir: -sd, umbrella: wr.pick(['#3a6a4a', '#7a2a4a', '#e8e4dc']) })) });
   return { items, ground, sky: base.sky, front: base.front, people: 0, keep: () => false };
 }
 /** Regenbogen: Bogen wie bisher, davor Aussichtspunkt am Feldweg mit Bank, Wandernden, Radfahrerin, nassem Weg mit Pfützen */
