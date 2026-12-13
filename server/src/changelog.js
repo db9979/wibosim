@@ -2,6 +2,15 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.172.0', date: '2026-12-13', title: 'Börse realistischer (3): Bewertung und Konjunktur', items: [
+    { type: 'besser', text: 'Wachstumsaktien steigen nicht mehr planbar schneller als andere: Ihr hohes KGV preist das erwartete Wachstum fair ein.' },
+    { type: 'besser', text: 'Rezessionen treffen Zykliker wie Auto, Chemie und Industrie hart, Versorger, Pharma und Gesundheit dagegen kaum.' },
+    { type: 'besser', text: 'Aktien und Anleihen reagieren im richtigen Verhältnis auf Zinsschritte: Aktien werden mit einer Mischung aus kurzem Zins und zehnjähriger Rendite abgezinst, und der Markt preist den Zinspfad der nächsten Sitzungen ein.' },
+    { type: 'besser', text: 'Das Zinssignal am Vortag ist fast immer verlässlich, große Zinsüberraschungen sind selten.' },
+    { type: 'fix', text: 'Neue Welten starten im Zinsgleichgewicht (Leitzins 2,9 Prozent) statt mit einem planbaren Anhebungszyklus.' },
+    { type: 'neu', text: 'Firmen- und Branchenmeldungen, Konjunkturdaten, Wahlergebnisse und das Konsumklima wirken zum Teil dauerhaft auf den inneren Wert, jeweils mit eigener Ursache unter „Warum bewegt sich der Kurs?“.' },
+    { type: 'neu', text: 'Kreditaufschläge weiten sich in der Rezession. Optionsscheine mit tiefem Basispreis haben eine höhere implizite Volatilität (Put-Skew).' },
+  ] },
   { version: '0.171.0', date: '2026-12-13', title: 'Nachrichtenbilder auf neuem Standard', items: [
     { type: 'fix', text: 'Keine halb durchsichtigen oder abgeschnittenen Menschen mehr in den Bildern. Ursache war eine doppelt angelegte Animation, die Passanten beim Gehen ein- und ausblendete, dazu eingeblendete Figurenkopien im Handelssaal und im Labor.' },
     { type: 'besser', text: 'Passanten sind vollständige Figuren, bei Regen mit Schirm. Stier und Bär vor der Börse sind neu gezeichnet, und niemand steht mehr halb verdeckt hinter dem Sockel.' },

@@ -1435,7 +1435,7 @@ try {
       await page.waitForTimeout(500);
       const t = await page.evaluate(() => {
         const s = document.querySelector('#tdScene .td-scene-pic');
-        return { drawn: !!s?.querySelector('svg'), lbl: s?.getAttribute('aria-label') ?? '', g: document.querySelector('#tdScene .td-scene-g')?.textContent ?? '',
+        return { drawn: !!s?.querySelector('svg, img'), lbl: s?.getAttribute('aria-label') ?? '', g: document.querySelector('#tdScene .td-scene-g')?.textContent ?? '',
           tiles: document.querySelectorAll('#tdHead .td-k .td-k-ic').length, ow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
       });
       if (!t.drawn || !/^Illustration: /.test(t.lbl)) errors.push(`[${where}] Kopfbild nicht gezeichnet oder ohne Bildbeschreibung`);
