@@ -7,7 +7,7 @@
 // (style.css: .wfx[data-l="2"] ~ svg). Kein Bild nennt echte Firmen, Marken oder Orte.
 import { mix, lighten, darken, n, dq, P, R, C, E, Ln, G, O, glow, contact, castBox, castPole, lamp, streetTree, bumpy, human, windows, winterTree } from './core.js';
 import { car, building } from './bauten.js';
-import { solid, shadowBox, rq, rqd, textAt, fence, mark, door, awning, column, steps, mastFlag, barrier } from './bau3.js';
+import { solid, shadowBox, rq, rqd, textAt, fence, mark, door, awning, column, steps, mastFlag, barrier, logoFront } from './bau3.js';
 import { standing, seatedBack } from './figur.js';
 import { UA, FA, SH, SY } from './koerper.js';
 import { quayCrane, freighter, boxStack, endStack, BOX, lattice, sagLine, transformer, OWN_M } from './anlagen.js';
@@ -18,9 +18,9 @@ import { hqItems } from './motive.js';
 
 const VEST = ['#f2c230', '#f07a28', '#d8e840'];
 /** Strecke zwischen zwei Weltpunkten */
-const seg = (c, a, b) => { const p = c.p(...a), q = c.p(...b); return `M${n(p[0])} ${n(p[1])}L${n(q[0])} ${n(q[1])}`; };
+export const seg = (c, a, b) => { const p = c.p(...a), q = c.p(...b); return `M${n(p[0])} ${n(p[1])}L${n(q[0])} ${n(q[1])}`; };
 /** waagerechte Fläche in Höhe Y aus Grundrisspunkten [x, z] */
-const flat = (c, pts, Y, fill, ex = '') => P(dq(pts.map(([x, z]) => c.p(x, Y, Math.max(0.6, z)))), fill, ex);
+export const flat = (c, pts, Y, fill, ex = '') => P(dq(pts.map(([x, z]) => c.p(x, Y, Math.max(0.6, z)))), fill, ex);
 /** Schatten einer waagerechten Fläche in Höhe h über dem Boden Y */
 function shadowFlat(c, pts, h, Y = 0) {
   if (!c.shA) return;
@@ -28,11 +28,11 @@ function shadowFlat(c, pts, h, Y = 0) {
   c.shadowOn(P(dq(pts.map(([x, z]) => c.p(x + dx * h, Y, Math.max(1.2, z + dz * h)))), c.shCol));
 }
 /** Arbeiterin/Arbeiter mit Warnweste und Helm */
-const worker = (c, X, Z, r, o = {}) => standing(c, X, Z, r, { vest: r.pick(VEST), cap: r.pick(['#f4f1e8', '#f2c230', '#e8e4dc']), ...o });
+export const worker = (c, X, Z, r, o = {}) => standing(c, X, Z, r, { vest: r.pick(VEST), cap: r.pick(['#f4f1e8', '#f2c230', '#e8e4dc']), ...o });
 /** Tiefe, ab der ein Bodenpunkt im Bild liegt (Unterkante minus Rand) */
-const zNear = (c, Y = 0, m = 8) => Math.max(2.2, (c.f * (c.camY - Y)) / (c.H - m - c.hz));
+export const zNear = (c, Y = 0, m = 8) => Math.max(2.2, (c.f * (c.camY - Y)) / (c.H - m - c.hz));
 /** Bildbreite in m bei Tiefe Z (halbe Breite, mit Zugabe) */
-const halfW = (c, Z, k = 1.1) => ((c.W / 2) * Z * k) / c.f;
+export const halfW = (c, Z, k = 1.1) => ((c.W / 2) * Z * k) / c.f;
 /** Rad von der Seite (Achse quer zur Blickrichtung) als Ellipse auf der Fläche z = Z */
 function wheelSide(c, X, Y, Z, rad, o = {}) {
   const [x, y] = c.p(X, Y + rad, Z), rr = c.sx(rad, Z);
@@ -298,7 +298,7 @@ function harvestItems(c, p, pl, r, sc) {
 
 // ================================================================================================ Containerterminal
 /** Container auf Lkw-Chassis (Sattelzug), fährt längs x */
-function boxTruck(c, X, Z, dir, r, o = {}) {
+export function boxTruck(c, X, Z, dir, r, o = {}) {
   const Y = c.ground(X, Z), L = 16.5, x0 = X - L / 2, x1 = X + L / 2, wd = 2.5;
   c.foot('Lkw', X, Y, Z);
   c.dim('Lkw', X, Y, Z, Y + 3.95);
@@ -338,7 +338,7 @@ function straddle(c, X, Z, r, box) {
   return s;
 }
 /** Lichtmast mit Strahlerkranz */
-function floodMast(c, X, Z, h = 30) {
+export function floodMast(c, X, Z, h = 30) {
   const Y = c.ground(X, Z);
   c.foot('Lichtmast', X, Y, Z);
   c.shadowOn(castPole(c, X, Z, h, 0.5, Y));
@@ -349,7 +349,7 @@ function floodMast(c, X, Z, h = 30) {
   return s;
 }
 /** Leitkegel mit Reflexstreifen */
-function cone(c, X, Z) {
+export function cone(c, X, Z) {
   const Y = c.ground(X, Z);
   c.foot('Leitkegel', X, Y, Z);
   const a = c.p(X - 0.18, Y, Z), b = c.p(X + 0.18, Y, Z), t = c.p(X, Y + 0.75, Z), m0 = c.p(X - 0.11, Y + 0.32, Z), m1 = c.p(X + 0.11, Y + 0.32, Z), k0 = c.p(X - 0.08, Y + 0.48, Z), k1 = c.p(X + 0.08, Y + 0.48, Z);
@@ -428,7 +428,7 @@ function terminalItems(c, p, pl, r, sc) {
 
 
 /** Passanten zwischen den Tiefen za und zb (gehen quer, einige mit Taschen), meldet einen Gehweg-Merkpunkt */
-function passers(c, items, za, zb, r, k) {
+export function passers(c, items, za, zb, r, k) {
   if (zb <= za + 0.5) return;
   for (let i = 0; i < k; i++) {
     const Z = r.range(za, zb), X = ((r.range(0.04, 0.96) * c.W - c.cx) * Z) / c.f;
@@ -685,7 +685,7 @@ function windTurbine(c, X, Z, r, o = {}) {
   return s;
 }
 /** Kleintransporter (Servicewagen) längs x */
-function van(c, X, Z, dir, col, r, label = '') {
+export function van(c, X, Z, dir, col, r, label = '') {
   const Y = c.ground(X, Z), L = 5.4, x0 = X - L / 2, x1 = X + L / 2, wd = 2.0;
   c.foot('Auto', X, Y, Z);
   c.dim('Auto', X, Y, Z, Y + 1.6);
@@ -962,7 +962,7 @@ function tornadoItems(c, p, pl, r) {
  * Laubbaum wie fotografiert: konischer Stamm, Hauptäste in die Krone, Krone aus mehreren unregelmäßigen Laubballen
  * mit Schattenseite unten, Lichtseite zur Sonne und Lücken, durch die das Astwerk zu sehen ist. Im Winter kahl.
  */
-function realTree(c, X, Z, r, hm = 9) {
+export function realTree(c, X, Z, r, hm = 9) {
   const Y = c.ground(X, Z), T = c.T;
   c.foot('Baum', X, Y, Z);
   const [x, y] = c.p(X, Y, Z), h = c.sx(hm, Z), lx = c.side ?? 1;
@@ -1088,7 +1088,7 @@ function signal(c, X, Z, r) {
 }
 
 /** Wartende oder plaudernde Gruppe (2 bis k Menschen dicht beieinander, einander zugewandt) */
-function group(c, items, X, Z, k, r, o = {}) {
+export function group(c, items, X, Z, k, r, o = {}) {
   for (let i = 0; i < k; i++) {
     const Xi = X + (i - (k - 1) / 2) * r.range(0.55, 0.8), Zi = Z + r.range(-0.4, 0.4), rr = r.fork(`g${i}`);
     if (o.ok && !o.ok(Xi, Zi)) continue;
@@ -1163,6 +1163,7 @@ function streetItems(c, p, pl, r, sc, kind, o = {}) {
     kaufhaus: { w: 30, h: 21, col: '#d8d0c0', shop: ['KAUFHAUS WEBER', '#7a1f2a'] },
     cafe: { w: 12, h: 15, col: r.pick(WALLS), shop: ['CAFÉ AM ECK', '#4a3a2a'] },
     boerse: { w: 34, h: 20, col: '#d8d0c0', shop: null },
+    bank: { w: 14, h: 17, col: '#e4dccc', shop: ['SPARBANK WIBORG', '#1f4f7a'] },
   }[kind];
   const fx0 = X - F.w / 2, fx1 = X + F.w / 2, hr = r.fork('haeuser');
   const win = kind === 'reise' ? (Fc, w, ZZ) => {
@@ -1236,6 +1237,25 @@ function streetItems(c, p, pl, r, sc, kind, o = {}) {
     items.push({ z: Z0 - 3.2, f: () => standing(c, X - 4, Z0 - 3.2, r.fork('leser'), { hands: [[-8, 92], [8, 92]], dir: 1 }) + rq(c, X - 4.35, 1.38, X - 3.65, 1.75, Z0 - 3.4, c.air('#f2efe6', Z0, 0.7)) });
   }
   if (kind === 'reise') group(c, items, X - 1.5, Z0 - 1.2, 2, r.fork('schauen'), { back: true });
+  if (kind === 'bank') {
+    // Geldautomat in der Fassade neben dem Eingang (Bildschirm, Tastenfeld, Leuchtschild), davor eine kurze Schlange;
+    // jemand zählt im Gehen Scheine, an der Tür eine Kundin mit Aktentasche
+    const xa = fx1 - 2.2;
+    items.push({ z: Z0 - 0.03, f: () => {
+      const lit = T.night || T.lamps;
+      let t = rq(c, xa - 0.75, 0.0, xa + 0.75, 2.5, Z0 - 0.02, c.air('#3a4048', Z0, 0.7));
+      t += rq(c, xa - 0.6, 0.85, xa + 0.6, 2.2, Z0 - 0.03, c.air('#c8ccd0', Z0, 0.7));
+      t += rq(c, xa - 0.3, 1.45, xa + 0.3, 1.9, Z0 - 0.04, lit ? '#8ac8ff' : c.air('#3a6a9a', Z0, 0.7));
+      t += rq(c, xa - 0.22, 1.08, xa + 0.22, 1.32, Z0 - 0.04, c.air('#5a6068', Z0, 0.7)) + rq(c, xa - 0.4, 1.36, xa + 0.4, 1.4, Z0 - 0.04, '#1a1c20');
+      t += rq(c, xa - 0.75, 2.5, xa + 0.75, 2.85, Z0 - 0.04, c.air('#1f4f7a', Z0, 0.7)) + textAt(c, xa, 2.6, Z0 - 0.05, 0.18, 'GELDAUTOMAT', '#ffffff', { weight: 800 });
+      if (lit && c.mirror == null) hook(c, { t: 'led', ...(() => { const q = c.p(xa, 1.68, Z0 - 0.04); return { x: q[0], y: q[1] }; })(), r: Math.max(2, c.sx(0.4, Z0)), col: '#8ac8ff' });
+      return t;
+    } });
+    const qr = r.fork('automat');
+    items.push({ z: Z0 - 0.7, f: () => standing(c, xa, Z0 - 0.7, qr.fork('a'), { back: true, hands: [[-6, 66], [5, 68]] }) });
+    for (let i = 0; i < 3; i++) { const Zq = Z0 - 1.9 - i * 0.8 + qr.range(-0.1, 0.1), Xq = xa - 0.3 - i * 0.35 + qr.range(-0.1, 0.1), rr = qr.fork(`q${i}`); items.push({ z: Zq, f: () => standing(c, Xq, Zq, rr, { back: rr.chance(0.6), dir: 1, m: 1, pose: i === 2 ? 'handy' : undefined }) }); }
+    items.push({ z: Z0 - 3.4, f: () => standing(c, X - 3.2, Z0 - 3.4, r.fork('zaehlt'), { dir: -1, m: -1, hands: [[-4, 64], [5, 66]] }) + rq(c, X - 3.32, 1.07, X - 3.02, 1.14, Z0 - 3.6, c.air('#c8b88a', Z0, 0.7)) });
+  }
   if (kind === 'apo') items.push({ z: Z0 - 1.5, f: () => standing(c, X + 2.5, Z0 - 1.5, r.fork('kunde'), { back: true }) });
   if (kind === 'laden' || kind === 'kaufhaus') {
     // Einkaufende mit Tüten vor den Schaufenstern, Paare und Gruppen
@@ -1830,6 +1850,49 @@ function boerseItems(c, p, pl, r, sc, kind) {
   return res;
 }
 
+/**
+ * Börsengang vor dem Börsengebäude: Banner der neuen Firma zwischen den Säulen (Logo aus dem Bildzeichen, sonst
+ * Schriftzug), Konfetti über der Freitreppe, der Vorstand jubelt und klatscht vor dem Portal, Fernsehteam und
+ * Fotografen davor, vorn eine Gruppe aus dem Büro. Kein Symbol im Himmel.
+ */
+function ipoItems(c, p, pl, r, sc) {
+  const res = streetItems(c, p, pl, r, sc, 'boerse', { plaza: true, bull: true });
+  const items = res.items, X = pl.X, Z0 = pl.Z, side = r.sign(), pz = Z0 - 3.2;
+  const name = p.cue?.ticker ?? r.pick(['NORDWERK', 'ALTAVIS', 'LINDHOLM', 'KANTOR', 'FERRATA']);
+  const bc = c.pal?.a1 ?? r.pick(['#1f4f9a', '#7a1f2a', '#1f6a4a', '#2a2e3a']);
+  // Banner zwischen den Säulen (vor der Halle, hinter den Säulen) und zwei schmale Fahnen am Gebälk
+  items.push({ z: pz + 0.3, f: () => {
+    let t = '';
+    for (const k of [-1, 1]) {
+      const xm = X + k * 5.6;
+      t += rq(c, xm - 1.6, 5.2, xm + 1.6, 13.2, pz + 0.3, c.air(c.shade(bc, [0, 0, -1], 0.95), pz, 0.8));
+      t += logoFront(c, p.cue, xm, 10.6, pz + 0.29, 2.0, { ticker: false }) || textAt(c, xm, 10.4, pz + 0.29, 0.62, name.slice(0, 8), '#ffffff', { weight: 800 });
+      t += textAt(c, xm, 6.4, pz + 0.29, 0.34, 'WILLKOMMEN', c.air('#f4efe2', pz, 0.8), { weight: 700, ls: 1 });
+    }
+    return t;
+  } });
+  // Vorstand vor dem Portal auf der unteren Stufe: jubelt, klatscht, eine hält den Daumen hoch
+  const vr = r.fork('vorstand');
+  for (let i = 0; i < 5; i++) {
+    const Xi = X + (i - 2) * 1.0 + vr.range(-0.15, 0.15), Zi = pz - 2.0 - vr.range(0, 0.6), rr = vr.fork(`v${i}`);
+    const hands = i === 2 ? [[-12, 116], [12, 118]] : i % 2 ? [[-2, 74], [2, 75]] : [[-10, 50], [10, 108]];
+    items.push({ z: Zi, f: () => standing(c, Xi, Zi, rr, { coat: rr.pick(['#2a2e3a', '#3a3a40', '#1e2230', '#5a5e68']), kind: 'sakko', dir: rr.sign(), hands }) });
+  }
+  // Konfetti über der Gruppe (im Bildraum vor dem Portal, fällt; nur kleine Rechtecke in drei Farben)
+  items.push({ z: pz - 2.6, f: () => {
+    const cr = r.fork('konfetti'), a = c.p(X - 6, 2.2, pz - 2.6), b = c.p(X + 6, 7.5, pz - 2.6), sz = Math.max(1, c.sx(0.06, pz));
+    const cols = ['#f2c230', '#e84a3a', '#3a8ae8', '#f4f2ec', '#3fd18a'];
+    let t = '';
+    for (let i = 0; i < 90; i++) { const x = cr.range(a[0], b[0]), y = cr.range(b[1], a[1]); t += `<rect x="${n(x)}" y="${n(y)}" width="${n(sz * 2)}" height="${n(sz)}" fill="${cols[i % cols.length]}" transform="rotate(${Math.round(cr.range(0, 180))} ${n(x)} ${n(y)})"/>`; }
+    return t;
+  } });
+  // Fernsehteam und Fotografen vor der Treppe, zur Gruppe gewandt
+  tvTeam(c, items, X + side * 7, pz - 7.5, -side, r.fork('tv'));
+  const fr = r.fork('foto');
+  for (let i = 0; i < 2; i++) { const Xi = X - side * (2.5 + i * 1.6), Zi = pz - 6.5 - i * 0.5, rr = fr.fork(`f${i}`); items.push({ z: Zi, f: () => standing(c, Xi, Zi, rr, { back: true, hands: [[-4, 88], [4, 88]] }) }); }
+  foreGroup(c, items, r.fork('vorn'), { side: side, k: 2, mood: 'schauen', office: true });
+  return res;
+}
 
 // ================================================================================================ Parlament
 /** Absperrgitter der Polizei: Reihe verzinkter Gitter auf Füßen von x0 bis x1 bei Tiefe Z */
@@ -1930,7 +1993,7 @@ function parliamentItems(c, p, pl, r) {
 
 // ================================================================================================ Kraftwerk, Rechenzentrum, Pipeline
 /** gemeinsamer Verschmutzungsverlauf (nach unten dunkler), auf jede Fläche legbar */
-const dirt = (c) => `url(#${c.def('schmutz', (id) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a3028" stop-opacity="0"/><stop offset=".7" stop-color="#3a3028" stop-opacity=".04"/><stop offset="1" stop-color="#2a2420" stop-opacity=".2"/></linearGradient>`)})`;
+export const dirt = (c) => `url(#${c.def('schmutz', (id) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a3028" stop-opacity="0"/><stop offset=".7" stop-color="#3a3028" stop-opacity=".04"/><stop offset="1" stop-color="#2a2420" stop-opacity=".2"/></linearGradient>`)})`;
 /** senkrechte Blechfugen (Trapezblech), nur wenn sie im Bild auflösbar sind */
 function ribs(c, F, w, h, ZZ, col, step = 1) {
   if (c.sx(step, ZZ) < 2.4) return '';
@@ -1981,7 +2044,7 @@ function coolingTower(c, X, Z, R, H, r, steam = true) {
 }
 const R_ = (x, y, w, h, f) => R(x, y, Math.max(0, w), Math.max(0, h), f);
 /** Industriehalle aus Trapezblech mit Fensterband, Attika und Schmutz; o: { band: [y0, y1], name, sign } */
-function hall(c, x0, x1, z0, z1, h, col, r, o = {}) {
+export function hall(c, x0, x1, z0, z1, h, col, r, o = {}) {
   shadowBox(c, x0, x1, z0, z1, h, 0, 0.45);
   return solid(c, x0, x1, 0, h, z0, z1, col, { snow: true, face: (nm, F, w, hh, nv, ZZ) => {
     if (nm === 'top') return '';
@@ -1995,7 +2058,7 @@ function hall(c, x0, x1, z0, z1, h, col, r, o = {}) {
  * Stabgitterzaun (frontal, x0…x1 in Tiefe Z): Pfosten alle 2,5 m, Rahmen oben und unten; die Stäbe als Musterfüllung
  * (ein Rechteck statt hunderter Striche, hält die Bildgröße klein). o: { top: Übersteigschutz }
  */
-function mesh(c, x0, x1, Z, h, col, o = {}) {
+export function mesh(c, x0, x1, Z, h, col, o = {}) {
   const cc = c.air(col, Z, 0.8), a = c.p(x0, 0.08, Z), b = c.p(x1, h, Z), gap = c.sx(0.2, Z);
   let posts = '';
   for (let x = x0; x <= x1 + 0.01; x += 2.5) { c.foot('Zaunpfosten', x, 0, Z); posts += rqd(c, x - 0.05, 0, x + 0.05, h + 0.05, Z); }
@@ -2009,7 +2072,7 @@ function mesh(c, x0, x1, Z, h, col, o = {}) {
   return s;
 }
 /** Pförtnerhaus mit Fenster und Vordach, Schild darüber */
-function gatehouse(c, X, Z, label, r) {
+export function gatehouse(c, X, Z, label, r) {
   c.foot('Pförtner', X, 0, Z);
   shadowBox(c, X - 2, X + 2, Z, Z + 3, 2.9, 0, 0.4);
   let s = solid(c, X - 2, X + 2, 0, 2.9, Z, Z + 3, '#dcd8cc', { snow: true, face: (nm, F, w) => (nm === 'front' ? P(F.q(0.4, 1.0, w - 0.4, 2.3), c.air(mix('#33465a', c.T.sky[2] ?? '#9ab', 0.3), Z, 0.8)) + ((c.T.night || c.T.lamps) ? P(F.q(0.5, 1.1, w - 0.5, 2.2), '#f2d79a', O(0.75)) : '') : '') });
@@ -2018,14 +2081,14 @@ function gatehouse(c, X, Z, label, r) {
   return s;
 }
 /** Parkreihe quer zur Blickrichtung (Autos in Seitenansicht), Lücken zufällig */
-function parkRow(c, items, x0, x1, Z, r, k = 0.25) {
+export function parkRow(c, items, x0, x1, Z, r, k = 0.25) {
   for (let x = x0; x < x1; x += 2.7) {
     if (r() < k) continue;
     items.push({ z: Z, f: ((Xp, rr) => () => car(c, Xp, Z, rr.sign(), rr.pick(['#2f5d8a', '#e2e0d8', '#8c2f2f', '#3a3a40', '#9aa2ac', '#c9c3b4', '#40553f']), rr))(x, r.fork(`p${n(x)}`)) });
   }
 }
 /** Arbeiter-Gruppe: Schichtwechsel, einige mit Helm in der Hand, einige im Gespräch */
-function crew(c, items, X, Z, k, r, o = {}) {
+export function crew(c, items, X, Z, k, r, o = {}) {
   for (let i = 0; i < k; i++) {
     const Xi = X + (i - (k - 1) / 2) * r.range(0.7, 1.1) + r.range(-0.3, 0.3), Zi = Z + r.range(-0.8, 0.8), rr = r.fork(`a${i}`);
     items.push({ z: Zi, f: () => worker(c, Xi, Zi, rr, { back: o.back ?? rr.chance(0.3), ...(rr.chance(0.3) ? { hands: [[-10, 52], [12, 48]] } : {}) }) });
@@ -2632,7 +2695,7 @@ const BOERSE = { ...STREET('boerse', 40), dims: { w: 40, h: 16, d: 10 }, frac: 1
  * Szene mit großer Vordergrundgruppe und Kamera auf Augenhöhe: cam (Kamerahöhe je Ausschnitt), g (Optionen für
  * foreGroup oder Funktion (c, p, pl, res) → Optionen), weitere Felder überschreiben den Eintrag.
  */
-const withFore = (e, { cam, g, ...o } = {}) => ({ ...e, ...o, ...(cam ? { cam } : {}), build: (c, p, pl, r, sc) => {
+export const withFore = (e, { cam, g, ...o } = {}) => ({ ...e, ...o, ...(cam ? { cam } : {}), build: (c, p, pl, r, sc) => {
   const res = e.build(c, p, pl, r, sc) ?? {};
   res.items ??= [];
   const go = typeof g === 'function' ? g(c, p, pl, res) : g;
@@ -2664,6 +2727,8 @@ export const SZENEN_M = {
   'konsum:cafe': SHOP('cafe'),
   'boerse:stier': { ...BOERSE, build: (c, p, pl, r, sc) => boerseItems(c, p, pl, r, sc, 'stier') },
   'boerse:baer': { ...BOERSE, build: (c, p, pl, r, sc) => boerseItems(c, p, pl, r, sc, 'baer') },
+  'boerse:glocke': { ...BOERSE, build: ipoItems },
+  'boerse:muenzen': STREET('bank'),
   'wetter:windhose': { dims: { w: 9, h: 3, d: 6 }, frac: 0.55, fit: false, tf: { wide: 0.5, close: 0.55, low: 0.36, high: 0.6 }, eye: { wide: 1.7, close: 1.7, low: 1.3, high: 6 }, build: tornadoItems },
   'gesundheit:klinik': { fam: 'stadt', dims: { w: 50, h: 33, d: 14 }, frac: 1.2, fitK: 1.0, center: true, tf: { wide: 0.42, close: 0.46, low: 0.3, high: 0.55 }, eye: { high: 14 }, pre: hospitalGround, build: (c, p, pl, r, sc) => hospitalItems(c, p, pl, r, sc, 'klinik') },
   'gesundheit:rettungswagen': { fam: 'stadt', dims: { w: 50, h: 33, d: 14 }, frac: 1.25, fitK: 1.0, center: true, tf: { wide: 0.42, close: 0.44, low: 0.3, high: 0.55 }, eye: { high: 14 }, pre: hospitalGround, build: (c, p, pl, r, sc) => hospitalItems(c, p, pl, r, sc, 'rtw') },
