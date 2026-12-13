@@ -9209,6 +9209,21 @@ li > .empty-art.ea-sm, td > .empty-art.ea-sm { margin: 4px 0; }
 .wfx[data-l="2"] ~ svg .wf { transform-origin: 0 50%; animation: wfx-flag .8s ease-in-out infinite alternate; }
 .wfx[data-l="2"] ~ svg .wfr { transform-origin: 100% 50%; }
 .wfx[data-l="2"] ~ svg .wfb { transform-origin: 50% 0; animation: wfx-banner 1.9s ease-in-out infinite alternate; }
+/* Außenszenen der Stufe 3 (art/v3/szenen.js): Rotoren drehen, Kranausleger schwenken, Schilder wippen, Fahrzeuge fahren
+   quer durchs Bild, Passanten gehen ein paar Schritte. Drehpunkte stehen inline in Bildkoordinaten (transform-box: view-box). */
+.wfx[data-l="2"] ~ svg .wrt { transform-box: view-box; animation: wfx-rot 7s linear infinite; }
+.wfx[data-l="2"] ~ svg .wcr { transform-box: view-box; animation: wfx-slew 18s ease-in-out infinite alternate; }
+.wfx[data-l="2"] ~ svg .wbo { transform-box: fill-box; transform-origin: 50% 100%; animation: wfx-bob 1.5s ease-in-out infinite alternate; }
+.wfx[data-l="2"] ~ svg .wdv { animation: wfx-drive 12s linear infinite; }
+.wfx[data-l="2"] ~ svg .wwk { animation: wfx-walk 6s ease-in-out infinite alternate; }
+.wfx[data-l="2"] ~ svg :is(.wdv, .wwk).rev { animation-direction: reverse; }
+.wfx[data-l="2"] ~ svg .wwk.rev { animation-direction: alternate-reverse; }
+html[data-motion="reduce"] svg :is(.wrt, .wcr, .wbo, .wdv, .wwk) { animation: none !important; }
+@keyframes wfx-rot { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes wfx-slew { from { transform: scaleX(1); } to { transform: scaleX(.78); } }
+@keyframes wfx-bob { from { transform: rotate(-4deg) translateY(0); } to { transform: rotate(4deg) translateY(-3%); } }
+@keyframes wfx-drive { from { transform: translateX(var(--a, -100px)); } 70%, to { transform: translateX(var(--b, 100px)); } }
+@keyframes wfx-walk { from { transform: translateX(calc(var(--d, 10px) * -1)); } to { transform: translateX(var(--d, 10px)); } }
 @keyframes wfx-f160 { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, 160px, 0); } }
 @keyframes wfx-f110 { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, 110px, 0); } }
 @keyframes wfx-f140 { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, 140px, 0); } }

@@ -2,8 +2,9 @@
 // in passender Kleidung und Haltung, Fahrzeuge in echten Maßen und Dinge des Alltags (Schilder mit fiktiven Namen,
 // Zäune, Leuchten, Bäume). Alles steht auf dem Boden der Kulisse (Fußpunkt gemeldet), Schatten fallen in die gemeinsame
 // Richtung (c.shadowV). Teile, die sich in der Animationsebene bewegen (Rotoren, Haspeln, Kranausleger, Schilder),
-// tragen Klassen (wrt, wcr, wbo); Fahrspuren und Gehwege melden Merkpunkte (lane, walk), auf denen die Ebene kleine
-// Fahrzeuge und Menschen vorbeiziehen lässt (leben.js). Kein Bild nennt echte Firmen, Marken oder Orte.
+// tragen Klassen (wrt, wcr, wbo); fahrende Fahrzeuge (wdv) und gehende Passanten (wwk) bewegen sich samt ihrem Schatten
+// im stehenden Bild, so bleibt die Verdeckung richtig. Die Klassen wirken nur, wenn die volle Animationsebene da ist
+// (style.css: .wfx[data-l="2"] ~ svg). Kein Bild nennt echte Firmen, Marken oder Orte.
 import { mix, lighten, darken, n, dq, P, R, C, E, Ln, G, O, glow, contact, castBox, castPole, lamp, streetTree, bumpy, human } from './core.js';
 import { car } from './bauten.js';
 import { solid, shadowBox, rq, textAt, fence, mark, door } from './bau3.js';
@@ -38,6 +39,28 @@ function wheelSide(c, X, Y, Z, rad, o = {}) {
 /** Merkpunkt für die Animationsebene (nicht im Spiegelbild) */
 const hook = (c, o) => { if (c.mirror == null && c.hooks.length < 150) c.hooks.push(o); };
 /** Gruppe, die sich in der Animationsebene dreht (Drehpunkt in Bildkoordinaten) */
+/**
+ * Bewegte Gruppe: zeichnet fn() und hüllt Bild und die dabei entstandenen Schatten in dieselbe animierte Gruppe
+ * (gleiche Dauer und Verzögerung, also im Gleichschritt). Schatten wandern dafür aus der weichgezeichneten
+ * Schattenebene in die Gruppe (ohne Filter, damit die Bewegung nur transform braucht). vars: Inline-Stil.
+ */
+function moving(c, cls, vars, fn) {
+  if (c.mirror != null || !Array.isArray(c.shadows)) return fn();
+  const k = c.shadows.length, s = fn(), sh = c.shadows.splice(k);
+  const shG = sh.length ? G(sh.join(''), `opacity="${n(c.shA ? 0.35 + c.shA : 0.6)}"`) : '';
+  return `<g class="${cls}" style="${vars}">${shG}${s}</g>`;
+}
+/** Fahrzeug fährt einmal quer durchs Bild (von außerhalb nach außerhalb), Mittelpunkt X, halbe Länge hl in m, v in m/s */
+function driving(c, X, Y, Z, hl, dir, v, i, fn) {
+  const xs = c.p(X, Y, Z)[0], h = c.sx(hl, Z) * 1.1, a = -(xs + h), b = c.W - xs + h;
+  const dur = (b - a) / Math.max(1, c.sx(v, Z)) / 0.7;
+  return moving(c, `wdv${dir < 0 ? ' rev' : ''}`, `--a:${n(a)}px;--b:${n(b)}px;animation-duration:${n(dur)}s;animation-delay:-${n((i * 0.37 % 1) * dur)}s`, fn);
+}
+/** Passant geht ein paar Schritte hin und her (Weg d in m), Tiefe Z */
+function strolling(c, Z, d, i, fn) {
+  const dd = c.sx(d, Z) / 2, dur = (2 * dd) / Math.max(0.5, c.sx(1.3, Z));
+  return moving(c, `wwk${i % 2 ? ' rev' : ''}`, `--d:${n(dd)}px;animation-duration:${n(dur)}s;animation-delay:-${n((i * 0.61 % 1) * dur)}s`, fn);
+}
 const spin = (cls, x, y, s, dur) => `<g class="${cls}" style="transform-origin:${n(x)}px ${n(y)}px${dur ? `;animation-duration:${dur}s` : ''}">${s}</g>`;
 
 // ================================================================================================ Ernte
@@ -375,8 +398,8 @@ function terminalItems(c, p, pl, r, sc) {
   // Vordergrund: Fahrweg mit Sattelzug, Arbeiter in Warnwesten am Stapel, Stirnseiten-Container am Rand
   const zf = Math.max(zN + 1.5, (rowsZ[rowsZ.length - 1] ?? Z0 - 14) - 7);
   const ft = r.fork('vorn');
-  items.push({ z: zf, f: () => boxTruck(c, X + ft.range(-10, 10), zf, ft.sign(), ft) });
-  hook(c, { t: 'lane', y: c.p(0, Y, zf + 1.2)[1], h: c.sx(3.9, zf + 1.2), x0: 0, x1: c.W, n: 1, kind: 'lkw' });
+  const tX = X + ft.range(-10, 10), tD = ft.sign();
+  items.push({ z: zf, f: () => driving(c, tX, Y, zf, 8.5, tD, 5, 1, () => boxTruck(c, tX, zf, tD, ft)) });
   const ezs = zN + 1;
   for (let i = 0; i < 2; i++) {
     const xe = ((0.93 * c.W - c.cx) * ezs) / c.f - 2.44 - i * 2.6, k = i === 0 ? ft.int(2, 3) : 1, rr = ft.fork(`v${i}`);
@@ -404,10 +427,8 @@ function passers(c, items, za, zb, r, k) {
   if (zb <= za + 0.5) return;
   for (let i = 0; i < k; i++) {
     const Z = r.range(za, zb), X = ((r.range(0.04, 0.96) * c.W - c.cx) * Z) / c.f;
-    items.push({ z: Z, f: ((X, Z, rr) => () => human(c, X, Z, rr, { back: false }))(X, Z, r.fork(`p${i}`)) });
+    items.push({ z: Z, f: ((X, Z, rr, i) => () => strolling(c, Z, 1.6 + (i % 3) * 0.7, i, () => human(c, X, Z, rr, { back: false })))(X, Z, r.fork(`p${i}`), i) });
   }
-  const Zm = (za + zb) / 2;
-  hook(c, { t: 'walk', y: c.p(0, 0, Zm)[1], h: c.sx(1.75, Zm), x0: 0, x1: c.W, n: 2 });
 }
 
 // ================================================================================================ Baustelle
