@@ -621,6 +621,129 @@ function siteItems(c, p, pl, r, sc, stage = 'rohbau') {
   return { items, people: 3, keep: (Xp, Zp) => Zp < Zf - 1 };
 }
 
+
+// ================================================================================================ Energie
+/** Windenergieanlage mit Rotor zur Kamera (dreht sich in der Animationsebene um die Nabe) */
+function windTurbine(c, X, Z, r, o = {}) {
+  const Y = c.ground(X, Z), hh = o.hh ?? 105, R0 = o.R0 ?? 58;
+  c.foot('Windrad', X, Y, Z);
+  const col = c.air(c.shade('#f2f3f4', [0, 0, -1]), Z, 0.9), dk = c.air(c.shade('#c8ccd0', [0, 0, -1]), Z, 0.9);
+  c.shadowOn(castPole(c, X, Z, hh * 0.6, 4.2, Y));
+  const b = c.p(X, Y, Z), t = c.p(X, Y + hh, Z), w0 = c.sx(4.4, Z), w1 = c.sx(2.4, Z);
+  let s = '';
+  // Fundament, Turm (konisch, Lichtkante), Tür und Trafostation am Fuß
+  if (c.sx(1, Z) > 1.5) s += solid(c, X - 3, X + 3, Y, Y + 0.4, Z - 3, Z + 3, '#a8a49c', { snow: true });
+  s += P(`M${n(b[0] - w0 / 2)} ${n(b[1])}L${n(t[0] - w1 / 2)} ${n(t[1])}L${n(t[0] + w1 / 2)} ${n(t[1])}L${n(b[0] + w0 / 2)} ${n(b[1])}z`, c.lgu([[0, c.side > 0 ? dk : col], [0.55, col], [1, c.side > 0 ? col : dk]], b[0] - w0 / 2, 0, b[0] + w0 / 2, 0));
+  if (c.sx(1, Z) > 2.5) {
+    s += P(dq([c.p(X - 0.5, Y + 0.4, Z - 2.2), c.p(X + 0.5, Y + 0.4, Z - 2.2), c.p(X + 0.5, Y + 2.6, Z - 2.2), c.p(X - 0.5, Y + 2.6, Z - 2.2)]), c.air('#7a8088', Z));
+    s += P(dq([c.p(X - 2.2, Y, Z - 2.2), c.p(X + 2.2, Y, Z - 2.2), c.p(X + 2.2, Y + 3.2, Z - 2.2), c.p(X - 2.2, Y + 3.2, Z - 2.2)]).replace(/z$/, 'z'), 'none');
+    s += solid(c, X + 5, X + 8, Y, Y + 2.6, Z - 4, Z - 1.5, '#d8d4c8', { snow: true });
+  }
+  // Gondel (zeigt zur Kamera: von vorn als abgerundeter Kasten), Nabe
+  const gw = c.sx(4.2, Z), gh = c.sx(4, Z);
+  s += R(t[0] - gw / 2, t[1] - gh * 0.55, gw, gh, col, ` rx="${n(gh * 0.35)}"`) + R(t[0] - gw / 2, t[1] + gh * 0.15, gw, gh * 0.3, dk, ` rx="${n(gh * 0.15)}" opacity=".6"`);
+  // Rotor: drei Blätter, schmal und spitz zulaufend; Rotorebene parallel zum Bild
+  const rr = c.sx(R0, Z), a0 = r.range(0, 2.1);
+  let bl = '';
+  for (let i = 0; i < 3; i++) {
+    const a = a0 + (i * Math.PI * 2) / 3, ca = Math.cos(a), sa = Math.sin(a), nx = -sa, ny = ca;
+    const root = c.sx(1.4, Z), mid = c.sx(2.0, Z), tip = c.sx(0.35, Z);
+    const P0 = [t[0] + ca * rr * 0.06, t[1] - sa * rr * 0.06], P1 = [t[0] + ca * rr * 0.28, t[1] - sa * rr * 0.28], P2 = [t[0] + ca * rr, t[1] - sa * rr];
+    bl += `M${n(P0[0] + nx * root)} ${n(P0[1] - ny * root)}L${n(P1[0] + nx * mid)} ${n(P1[1] - ny * mid)}L${n(P2[0] + nx * tip)} ${n(P2[1] - ny * tip)}L${n(P2[0] - nx * tip * 0.4)} ${n(P2[1] + ny * tip * 0.4)}L${n(P1[0] - nx * mid * 0.25)} ${n(P1[1] + ny * mid * 0.25)}L${n(P0[0] - nx * root * 0.6)} ${n(P0[1] + ny * root * 0.6)}z`;
+    if (o.marks && rr > 60) bl += `M${n(t[0] + ca * rr * 0.86 + nx * tip * 1.6)} ${n(t[1] - sa * rr * 0.86 - ny * tip * 1.6)}L${n(P2[0] + nx * tip)} ${n(P2[1] - ny * tip)}L${n(P2[0] - nx * tip * 0.4)} ${n(P2[1] + ny * tip * 0.4)}L${n(t[0] + ca * rr * 0.86 - nx * tip * 0.6)} ${n(t[1] - sa * rr * 0.86 + ny * tip * 0.6)}z`;
+  }
+  let rot = P(bl, col) + C(t[0], t[1], c.sx(1.9, Z), lighten(col, 0.05)) + C(t[0], t[1], c.sx(1.9, Z), 'none', ` stroke="${dk}" stroke-width="${n(Math.max(0.4, c.sx(0.25, Z)))}"`);
+  s += c.mirror == null && !o.still ? spin('wrt', t[0], t[1], rot, (o.dur ?? r.range(5.5, 8)).toFixed(1)) : rot;
+  if (c.T.night || c.T.lamps) { s += C(t[0], t[1] - gh * 0.55, Math.max(1.2, c.sx(0.6, Z)), '#ff4a3a'); hook(c, { t: 'warn', x: t[0], y: t[1] - gh * 0.55, r: Math.max(1, c.sx(0.6, Z)) }); }
+  return s;
+}
+/** Kleintransporter (Servicewagen) längs x */
+function van(c, X, Z, dir, col, r, label = '') {
+  const Y = c.ground(X, Z), L = 5.4, x0 = X - L / 2, x1 = X + L / 2, wd = 2.0;
+  c.foot('Auto', X, Y, Z);
+  c.dim('Auto', X, Y, Z, Y + 1.6);
+  shadowBox(c, x0, x1, Z, Z + wd, 2.3, Y, 0.45);
+  let s = solid(c, x0, x1, Y + 0.35, Y + 2.3, Z, Z + wd, col, { snow: true, face: (nm, F, w, h, nv, ZZ) => {
+    if (nm !== 'front') return '';
+    const gl = c.air(mix('#2a3550', c.T.sky[2] ?? '#bcd', 0.35), ZZ, 0.7);
+    return P(dir > 0 ? F.q(w - 1.5, 1.1, w - 0.2, 1.8) : F.q(0.2, 1.1, 1.5, 1.8), gl) + P(F.q(0, 0, w, 0.18), '#2a2c30') + P(F.q(0.3, 0.55, w - 0.3, 0.68), c.air('#f2c230', ZZ, 0.7));
+  } });
+  if (label) s += textAt(c, X - dir * 0.6, Y + 1.15, Z - 0.02, 0.32, label, c.air('#2a2c30', Z, 0.7), { weight: 800 });
+  for (const wx of [x0 + 1, x1 - 1]) s += wheelSide(c, wx, Y, Z, 0.36);
+  return s;
+}
+/** Schafe (grasen zwischen den Modulreihen) */
+function sheep(c, X, Z, r) {
+  const Y = c.ground(X, Z);
+  c.foot('Schaf', X, Y, Z);
+  const [x, y] = c.p(X, Y, Z), s0 = c.sx(1, Z), d = r.sign();
+  if (s0 < 2) return '';
+  c.shadowOn(contact(c, X, Y, Z, 1.1, 0.5, 0.3));
+  return Ln(`M${n(x - 0.35 * s0)} ${n(y)}v${n(-0.4 * s0)}M${n(x + 0.35 * s0)} ${n(y)}v${n(-0.4 * s0)}`, '#3a3634', Math.max(0.6, 0.08 * s0)) + E(x, y - 0.55 * s0, 0.55 * s0, 0.3 * s0, c.air('#ece6da', Z)) + E(x + d * 0.6 * s0, y - 0.62 * s0, 0.17 * s0, 0.13 * s0, '#3a3634');
+}
+function windparkItems(c, p, pl, r) {
+  const items = [], X = pl.X, Z0 = pl.Z;
+  // Anlagen in zwei schrägen Reihen in die Tiefe, die vorderste groß
+  const wr = r.fork('anlagen');
+  const pos = [[X, Z0]];
+  const sd = wr.sign();
+  for (let i = 1; i < 7; i++) pos.push([X + sd * (i * wr.range(55, 75)) - sd * (i > 3 ? 360 : 0), Z0 + i * wr.range(110, 160)]);
+  pos.forEach(([Xt, Zt], i) => items.push({ z: Zt, f: () => windTurbine(c, Xt, Zt, wr.fork(`t${i}`), { marks: true, dur: wr.range(5.5, 8.5) }) }));
+  // Zufahrt (Schotterweg) zur vorderen Anlage, Kranstellfläche, Servicewagen und Techniker
+  const za = zNear(c, 0, 0);
+  const ground = flat(c, [[X - 2.6, Z0 - 6], [X + 2.6, Z0 - 6], [X * 0.2 + 2.2, za], [X * 0.2 - 2.2, za]], 0.01, c.air(c.T.snow ? '#e4e8ec' : '#b4aa94', Z0 * 0.5))
+    + flat(c, [[X - 14, Z0 - 8], [X + 14, Z0 - 8], [X + 14, Z0 + 10], [X - 14, Z0 + 10]], 0.01, c.air(c.T.snow ? '#e8ecf0' : '#a8a08c', Z0));
+  // Servicewagen nah an der Kamera auf dem Weg, Technikerin und Techniker mit Blick zur Anlage
+  const vr = r.fork('service'), Zv = Math.max(za * 2.2, 14), Xv = X * 0.2 + (Zv - za) / (Z0 - 6 - za) * (X * 0.8) + 3.6;
+  items.push({ z: Zv, f: () => van(c, Xv, Zv, vr.sign(), '#f2f2ee', vr, 'SERVICE') });
+  for (let i = 0; i < 2; i++) { const Zw = Zv - vr.range(1.2, 3), Xw = Xv - vr.range(2, 5); items.push({ z: Zw, f: () => worker(c, Xw, Zw, vr.fork(`w${i}`), { back: i === 0, hands: i ? [[-10, 50], [14, 96]] : undefined }) }); }
+  // Feldrand: Hecke und Bäume seitlich, Ackerfrucht vorn
+  for (let i = 0; i < 6; i++) { const Zt = vr.range(30, 160), Xt = ((vr.pick([vr.range(0.02, 0.2), vr.range(0.8, 0.98)]) * c.W - c.cx) * Zt) / c.f; items.push({ z: Zt, f: ((Xt, Zt, rr) => () => streetTree(c, Xt, Zt, rr, rr.range(7, 11)))(Xt, Zt, vr.fork(`b${i}`)) }); }
+  return { items, ground, people: 0, keep: () => false };
+}
+function solarItems(c, p, pl, r) {
+  const items = [], X = pl.X, Z0 = pl.Z, T = c.T;
+  const za = zNear(c, 0, 0), sd = X > 0 ? -1 : 1;
+  const xa = -halfW(c, Z0 + 140, 1.2), xb = halfW(c, Z0 + 140, 1.2);
+  const glass = (Z) => c.air(mix('#1a2a48', T.sky[1] ?? '#9bc', T.night ? 0.1 : 0.32), Z);
+  // Modulreihen: Unterkante 0,8 m, Oberkante 2,6 m, 4 m tief, Abstand 8 m; ein Mittelweg bleibt frei
+  const wx0 = X - 2.2, wx1 = X + 2.2;
+  let k = 0;
+  for (let Z = Math.max(za + 1, Z0 - 18); Z < Z0 + 150 && k < 18; Z += 8 + k * 0.6, k++) {
+    const rows = [[xa, wx0], [wx1, xb]];
+    items.push({ z: Z, f: ((Z) => () => {
+      let s = '';
+      const big = c.sx(1, Z) > (c.lite ? 22 : 13);
+      for (const [x0, x1] of rows) {
+        c.foot('Solargestell', x0 + 2, 0, Z + 3.4);
+        const q = dq([c.p(x0, 0.8, Z), c.p(x1, 0.8, Z), c.p(x1, 2.6, Z + 3.4), c.p(x0, 2.6, Z + 3.4)]);
+        if (c.sx(1, Z) > 3) { let d = ''; for (let x = x0 + 1; x < x1; x += 4) d += seg(c, [x, 0, Z + 3.2], [x, 2.5, Z + 3.2]) + seg(c, [x, 0, Z + 0.3], [x, 0.85, Z + 0.3]); s += Ln(d, c.air('#6a6e76', Z), Math.max(0.5, c.sx(0.08, Z))); }
+        s += P(q, c.lgu([[0, lighten(glass(Z), T.night ? 0 : 0.18)], [1, glass(Z)]], 0, c.p(0, 2.6, Z + 3.4)[1], 0, c.p(0, 0.8, Z)[1]));
+        if (big) {
+          let d = '';
+          for (let x = x0; x < x1; x += 1.05) d += seg(c, [x, 0.8, Z], [x, 2.6, Z + 3.4]);
+          d += seg(c, [x0, 1.7, Z + 1.7], [x1, 1.7, Z + 1.7]);
+          s += Ln(d, c.air('#c8d0dc', Z), Math.max(0.4, c.sx(0.025, Z)), O(0.55));
+        }
+        if (T.snow) s += P(q, '#f2f5f8', O(0.65));
+        c.shadowOn(castBox(c, x0, x1, Z, Z + 3.4, 1.6, 0));
+      }
+      return s;
+    })(Z) });
+  }
+  // Wechselrichterstation, Zaun vorn, Wartungswagen auf dem Mittelweg, Techniker, Schafe
+  const zr = r.fork('dinge');
+  // Wechselrichterstation am Ende des Mittelwegs
+  items.push({ z: Z0 + 150, f: () => { c.foot('Station', X, 0, Z0 + 150); return solid(c, X - 3, X + 3, 0, 2.8, Z0 + 150, Z0 + 152.5, '#d8d4c8', { snow: true }); } });
+  const ground = flat(c, [[wx0 + 0.4, za], [wx1 - 0.4, za], [wx1 - 0.4, Z0 + 150], [wx0 + 0.4, Z0 + 150]], 0.01, c.air(T.snow ? '#e4e8ec' : '#b4aa94', Z0));
+  items.push({ z: Z0 + 14, f: () => van(c, X + 0.2, Z0 + 14, zr.sign(), '#e8e6e0', zr, 'SOLARFELD') });
+  for (let i = 0; i < 3; i++) { const Zw = Z0 + zr.range(7, 12), Xw = X + (i - 1) * 1.6 + zr.range(-0.4, 0.4); items.push({ z: Zw, f: () => worker(c, Xw, Zw, zr.fork(`w${i}`), i === 1 ? { hands: [[-12, 55], [10, 60]], back: true } : {}) }); }
+  if (!T.snow) for (let i = 0; i < 7; i++) { const Zs2 = Z0 + zr.range(6, 45), Xs = X + zr.sign() * zr.range(4, 16); items.push({ z: Zs2, f: ((Xs, Zs2, rr) => () => sheep(c, Xs, Zs2, rr))(Xs, Zs2, zr.fork(`s${i}`)) }); }
+  const Zf = Math.max(za + 0.6, Z0 - 20);
+  items.push({ z: Zf, f: () => fence(c, -halfW(c, Zf), halfW(c, Zf), Zf, 0, 2.0, '#6a7078') });
+  return { items, ground, people: 0, keep: () => false };
+}
+
 // ================================================================================================ Verzeichnis
 /** Baustelle: kein Platzschmuck; die oberste Decke des Rohbaus ist im Grundriss begehbarer Boden */
 function siteGround(c, p, pl) {
@@ -637,6 +760,8 @@ export const SZENEN_M = {
   'bau:geruest': { fam: 'stadt', dims: { w: 46, h: 42, d: 16 }, frac: 1.3, fit: false, center: true, tf: { wide: 0.42, close: 0.46, low: 0.3, high: 0.55 }, eye: { high: 14 }, pre: siteGround, build: (c, p, pl, r, sc) => siteItems(c, p, pl, r, sc, 'geruest') },
   'bau:bagger': { fam: 'stadt', dims: { w: 46, h: 30, d: 16 }, frac: 1.3, fit: false, center: true, tf: { wide: 0.42, close: 0.46, low: 0.3, high: 0.55 }, eye: { high: 14 }, pre: siteGround, build: (c, p, pl, r, sc) => siteItems(c, p, pl, r, sc, 'bagger') },
   'bau:ziegel': { fam: 'stadt', dims: { w: 46, h: 40, d: 16 }, frac: 1.3, fit: false, center: true, tf: { wide: 0.42, close: 0.46, low: 0.3, high: 0.55 }, eye: { high: 14 }, pre: siteGround, build: (c, p, pl, r, sc) => siteItems(c, p, pl, r, sc, 'rohbau') },
+  'energie:windpark': { fam: 'land', dims: { w: 30, h: 168, d: 10 }, frac: 0.3, fitK: 1.05, center: false, tf: { wide: 0.12, close: 0.14, low: 0.08, high: 0.2 }, zMin: 250, zMax: 900, pre: (c, p, pl) => { pl.noPath = true; }, build: windparkItems },
+  'energie:solar': { own: true, fam: 'land', dims: { w: 14, h: 4, d: 10 }, frac: 0.9, fit: false, center: true, tf: { wide: 0.55, close: 0.6, low: 0.4, high: 0.65 }, eye: { wide: 6, close: 5, low: 3, high: 12 }, pre: (c, p, pl) => { pl.noPath = true; pl.band = [0, 220]; }, build: solarItems },
   'handel:container': { own: true, fam: 'wasser', dims: { w: 60, h: 62, d: 22 }, frac: 0.95, fitK: 0.78, center: true, tf: { wide: 0.3, close: 0.34, low: 0.22, high: 0.42 }, eye: { wide: 9, close: 7, low: 4, high: 18 }, zMax: 160, pre: (c, p, pl) => { pl.basin = 110; pl.work = true; }, build: terminalItems },
 };
 export { LOWF };
