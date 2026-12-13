@@ -2,7 +2,7 @@
 // Preisprozess je Aktie (GARCH + Rückkehr zum Fundamentalwert × verborgener Fehlbewertung),
 // Quartalszahlen/Dividenden und Wirkung von Nachrichten.
 import { SECTORS, stepMacro, releaseMacro, councilVote, cbExpectation, nudgeMood, TREND_GDP, INFL_TARGET, cbPath, pathShift, equityDiscount, CB_HINT_TRUST, CB_HINT_FOLLOW } from './world.js';
-import { initFundamentals, dailyFundamentals, updateAnalysts, fundamentalValue, streakLog, streakText, growthAccrual, migrateValuation } from './fundamentals.js';
+import { initFundamentals, dailyFundamentals, updateAnalysts, stepAnalystError, fundamentalValue, streakLog, streakText, growthAccrual, migrateValuation, consensusSdDay, KV_VERSION } from './fundamentals.js';
 import { initBalance } from './credit.js';
 import { computeOutlook, stepMoodAvg } from './outlook.js';
 import { startInstitutional } from './bots.js';
@@ -11,10 +11,12 @@ import { mentionsCrypto, mentionsGas } from './newsanalysis.js';
 import { echoFactor } from './newsbudget.js';
 import { rnd, gauss, clamp, fmt } from './util.js';
 
-/** Analysten revidieren ihre Kursziele im Mittel alle so viele Handelstage (gestaffelt je Aktie) */
-export const ANALYST_REVISE_DAYS = 5;
+/** Ein Analysehaus revidiert sein Kursziel im Mittel alle so viele Handelstage (jedes für sich, Abschnitt 60) */
+export const ANALYST_REVISE_DAYS = 40;
+/** Anteil der Häuser, die am Tag der Quartalszahlen revidieren */
+export const ANALYST_EARN_REVISE = 0.7;
 /** Gewicht des inneren Werts im Anker der Analysten (Rest: aktueller Kurs) */
-export const ANALYST_FV_WEIGHT = 0.35;
+export const ANALYST_FV_WEIGHT = 0.2;
 /** Anker der Kursziele: geometrisches Mittel aus innerem Wert und Kurs (Analysten kennen den Wert nur ungefähr) */
 export const analystAnchor = (s) => (s.last > 0 && s.fv > 0 ? s.fv ** ANALYST_FV_WEIGHT * s.last ** (1 - ANALYST_FV_WEIGHT) : s.fv);
 
@@ -41,6 +43,38 @@ export const SUPPLY = {
 const VOL_MIN = 0.4, VOL_MAX = 9;   // relative Varianz: 9 ≙ dreifache Volatilität
 /** Volatilitätsschock (Faktor auf die relative Varianz), gedeckelt */
 export function bumpVol(s, f) { s.hDay = clamp((s.hDay ?? 1) * f, VOL_MIN, VOL_MAX); }
+
+// ---------------------------------------------------------------- Kursverlauf der Aktien (docs/BALANCING.md, Abschnitt 60)
+// Grundrauschen je Takt aus Marktfaktor (Beta je Branche), Branchenfaktor und eigenem Anteil; Volatilität aus drei Teilen:
+// Markt-Vola (log-OU, Halbwertszeit volMktHalfLifeDays, steigt nach fallenden Kursen: Leverage), eigene Vola (log-OU,
+// volIdioHalfLifeDays) und dem kurzen Aufschlag hDay (Nachrichten, Zahlen; Halbwertszeit HDAY_HL_STOCK). Ein Anteil
+// noisePermShare des Rauschens ist dauerhaft (fund.nLog im inneren Wert), nur der Rest läuft mit pullHalfLifeDays zurück.
+// Im Handel verteilt sich die Varianz U-förmig über den Tag (intradayU): Eröffnung und Schluss lebhafter, Mittag ruhiger.
+/** Marktbeta einer Aktie aus dem Konjunkturbeta der Branche (bzw. der Spielerfirma): Versorger ≈ 0,7, Automobil ≈ 1,2 */
+export const stockBeta = (s) => clamp(0.55 + 0.45 * (s.sens?.gdp ?? SECTORS[s.sector]?.gdpSens ?? 1), 0.5, 1.3);
+/** Gewicht der U-Form: Varianz je Handelsminute relativ zum Tagesmittel, x = Anteil der Sitzung (0 Eröffnung, 1 Schluss) */
+const U_BASE = 0.7, U_OPEN = 2.4, U_OPEN_W = 30 / 510, U_CLOSE = 0.8, U_CLOSE_W = 25 / 510;
+const U_NORM = U_BASE + U_OPEN * U_OPEN_W * (1 - Math.exp(-1 / U_OPEN_W)) + U_CLOSE * U_CLOSE_W * (1 - Math.exp(-1 / U_CLOSE_W));
+export function intradayU(x) {
+  if (!Number.isFinite(x)) return 1;
+  const t = clamp(x, 0, 1);
+  return (U_BASE + U_OPEN * Math.exp(-t / U_OPEN_W) + U_CLOSE * Math.exp(-(1 - t) / U_CLOSE_W)) / U_NORM;
+}
+/** Halbwertszeit des kurzen Vola-Aufschlags hDay bei Aktien (Handelstage): nach Zahlen und Meldungen bleibt es einige Tage unruhig */
+const HDAY_HL_STOCK = 2;
+/**
+ * Grundrauschen der Aktien relativ zu volCore: Der dauerhafte Anteil (noisePermShare) wird nicht mehr zurückgeholt, und die
+ * Vola-Cluster verteilen die Varianz ungleich – bei gleichem volCore lag die Jahresvola der Aktien so rund 15 % über dem Ziel
+ * (Median 40 % statt 33–35 %, Index 24 % statt 18–20 %). Rohstoffe, Devisen und Anleihen behalten volCore unverändert.
+ */
+const STOCK_CORE_K = 0.86;
+/** log-OU der Volatilität einen Schritt fortschreiben: Mittel −v/2 (E[e^x] = 1), Grenzen ±3 Standardabweichungen */
+function stepLogVol(x, dt, hl, v, shock) {
+  if (!(hl > 0) || !(v > 0)) return 0;
+  const k = Math.LN2 / hl, mu = -v / 2, sdv = Math.sqrt(v);
+  const x0 = Number.isFinite(x) ? x : mu;
+  return clamp(x0 - k * (x0 - mu) * dt + Math.sqrt(2 * k * v * dt) * shock, mu - 3 * sdv, mu + 3 * sdv);
+}
 
 // ---------------------------------------------------------------- Quote-Basis (docs/BALANCING.md, Abschnitt 30)
 // Der Market Maker quotiert um quoteFair(s) = fairer Kurs × e^qd. qd (log.) nimmt auf, was die Quote noch nicht
@@ -197,8 +231,26 @@ export class Economy {
     if (g.causes) g.causes.with(label, run); else run();
   }
 
-  /** aktuelle annualisierte Volatilität */
-  volNow(s) { return s.vol * Math.sqrt(s.hDay ?? 1); }
+  /** aktuelle annualisierte Volatilität (Aktien: kurzer Aufschlag × eigene Vola × Markt-Vola) */
+  volNow(s) { return s.vol * Math.sqrt((s.hDay ?? 1) * (s.kind === 'stock' ? Math.exp(s.hx ?? 0) * this.volMkt() : 1)); }
+
+  /** relative Varianz des Marktes (Markt-Vola, Mittel 1) */
+  volMkt() { const x = this.macro?.volX; return Number.isFinite(x) ? Math.exp(x) : 1; }
+
+  /**
+   * Faktoren eines Takts ziehen (Markt, Branchen bei Bedarf) und die Markt-Vola fortschreiben: log-OU mit Halbwertszeit
+   * volMktHalfLifeDays und Streuung volMktVar; ihr Rauschen ist mit dem Marktfaktor negativ korreliert (volLeverage) – fällt
+   * der Markt, steigt die Vola (Leverage-Effekt, wie im Heston-Modell, unabhängig vom Takt). dt: Handelstage (Abend: gedämpft).
+   * Eine Kopplung an die gesamte Marktbewegung (auch Nachrichten und Lücken) schaukelte sich auf: Deren Varianz ist nicht
+   * an die Markt-Vola gebunden, die log. Varianz lief zwischen den Grenzen hin und her.
+   */
+  #drawFactors(dt) {
+    const cfg = this.cfg, m = this.macro;
+    const zm = gauss();
+    this.fz = { m: zm, sec: {} };
+    const lev = clamp(cfg.volLeverage ?? 0, 0, 0.95);
+    m.volX = Math.round(stepLogVol(m.volX, dt, cfg.volMktHalfLifeDays, cfg.volMktVar ?? 0, -lev * zm + Math.sqrt(1 - lev * lev) * gauss()) * 1e6) / 1e6;
+  }
 
   // ================================================================ Takt
   /** @param {number} dtMs echte Zeit seit dem letzten Takt @param {boolean} marketHours */
@@ -224,13 +276,19 @@ export class Economy {
       // Abend-/Wochenendhandel: alle anderen Werte bewegen sich gedämpft weiter (Nachrichten wirken ohnehin sofort).
       // Rohstoffe und Devisen am Wochenende nur mit weekendFxVol (Standard 0): dort bewegen nur Meldungen (gedeckelt,
       // closedNewsCap) die Quote, die eigentliche Neubewertung kommt als Eröffnungslücke am Montag (BALANCING.md 30)
+      // Aktien am Wochenende mit weekendStockVol (Abschnitt 60): vorher bewegten sie sich samstags und sonntags je acht Stunden
+      // wie im Abendhandel – die Montagslücke trug mehr als die halbe Tagesvarianz zusätzlich (real ×1,1–1,3 einer Werktagsnacht)
       if (after && cfg.eveningVol > 0) {
-        const d = dtDays * cfg.eveningVol, dFx = after === 'weekend' ? d * (cfg.weekendFxVol ?? 1) : d;
+        const d = dtDays * cfg.eveningVol, wk = after === 'weekend';
+        const dFx = wk ? d * (cfg.weekendFxVol ?? 1) : d, dSt = wk ? d * (cfg.weekendStockVol ?? 1) : d;
+        this.uNow = 1;
+        if (dSt > 0) this.#drawFactors(dSt);
         for (const s of g.stocks.values()) {
           if (s.allDay || s.kind === 'etf') continue;   // ETFs: indikativer NAV, unten (#etfInav)
-          const dd = s.kind === 'commodity' || s.kind === 'fx' ? dFx : d;
+          const dd = s.kind === 'commodity' || s.kind === 'fx' ? dFx : s.kind === 'stock' ? dSt : d;
           if (dd > 0) this.#stepPrice(s, dd, ctx, false);
         }
+        this.fz = null;
       }
       // Indexfonds: der faire Kurs folgt auch bei geschlossener Börse dem indikativen NAV (Abendquote bzw. Indikation der
       // Bestandteile, etf.js inav) – sonst stünde der ETF nachts auf dem alten NAV und die Eröffnungsauktion des ETF träfe
@@ -244,8 +302,25 @@ export class Economy {
     m.ext = g.assets.ext();
     stepMacro(m, dtDays / cfg.daysPerYear, 2 / cfg.daysPerYear);
     const ctx = this.ctx();
+    this.uNow = cfg.intradayU ? intradayU(this.sessionPos()) : 1;
+    this.#drawFactors(dtDays);
     for (const s of g.stocks.values()) this.#stepPrice(s, dtDays, ctx);
+    this.fz = null;
     if (this.cbAt && g.clock.now() >= this.cbAt) this.#decide();
+  }
+
+
+  /** Stand im fortlaufenden Handel: 0 = Eröffnung, 1 = Schluss (außerhalb: null) */
+  sessionPos() {
+    const st = this.g.phaseInfo ?? this.g.clock.state?.();
+    if (!st || !(st.closeAt > st.openAt)) return null;
+    return clamp((this.g.clock.now() - st.openAt) / (st.closeAt - st.openAt), 0, 1);
+  }
+
+  /** Gewicht der Handelsaktivität und Varianz zur aktuellen Tageszeit (U-Form, 1 außerhalb des Handels oder ohne intradayU) */
+  intradayWeight() {
+    if (!this.cfg.intradayU || this.g.market?.phase !== 'continuous') return 1;
+    return intradayU(this.sessionPos());
   }
 
   /** ETFs außerhalb der Börsenzeit: fairer Kurs = indikativer NAV, die Verschiebung mit Ursache (causes.js) */
@@ -333,7 +408,7 @@ export class Economy {
   /** Preisprozess des „fairen“ Kurses eines Instruments über dtDays Handelstage (grow: Handelszeit, Wachstum läuft ein) */
   #stepPrice(s, dtDays, ctx, grow = true) {
     if (s.delisted) return;                  // von der Börse genommen: Kurs eingefroren
-    const cfg = this.cfg, m = this.macro;
+    const cfg = this.cfg;
     const misK = (Math.LN2 / (cfg.misHalfLifeDays ?? 15)) * dtDays;
     const impDecay = Math.exp((-Math.LN2 * dtDays) / cfg.impactHalfLifeDays);
     if (s.kind === 'etf') {
@@ -343,12 +418,12 @@ export class Economy {
       s.imp = (s.imp ?? 0) * impDecay;
       return;
     }
+    if (s.kind === 'stock') { this.#stepStock(s, dtDays, ctx, grow, misK, impDecay); return; }
     {
-      // Volatilitäts-Clustering: relative Varianz kehrt zu 1 zurück (Halbwertszeit 2 Handelstage),
+      // Anleihen, Rohstoffe, Devisen, Krypto: relative Varianz im Log-Raum kehrt mit Halbwertszeit 1 Handelstag zu 1 zurück,
       // Sprünge, Nachrichten und Zahlen treiben sie nach oben; dazu fette Ränder
       const L = (s.vol ** 2 * dtDays) / 252;
       let z = gauss();
-      // relative Varianz im Log-Raum: kehrt mit Halbwertszeit 1 Handelstag zu 1 zurück, Schocks schieben sie hoch
       if (Math.random() < 0.2 * dtDays) { z *= rnd(2.5, 4); bumpVol(s, 1.4); }
       const x = Math.log(s.hDay ?? 1) * Math.exp(-Math.LN2 * dtDays) + 0.25 * Math.sqrt(dtDays) * gauss();
       s.hDay = clamp(Math.exp(x), VOL_MIN, VOL_MAX);
@@ -360,16 +435,66 @@ export class Economy {
       if (FV_TRACK.has(s.kind)) s.fvRef = s.fv;   // Bezug für #trackFv
       const target = s.fv * Math.exp(s.mis);
       const pull = ((Math.LN2 / (s.pullDays ?? cfg.pullHalfLifeDays)) * dtDays) * Math.log(target / s.fair);
-      // Erwartetes Gewinnwachstum (fundamentals.growthAccrual): der innere Wert wächst je Handelstag um diesen Schritt, der faire
-      // Kurs während der Handelszeit gleichmäßig mit – sonst liefe er mit der Halbwertszeit der Rückkehr hinterher
-      const gAcc = grow && ctx.growthAccrual ? this.#growthStep(s, ctx) * dtDays : 0;
-      const drift = s.kind === 'stock' ? (((m.sectorMood[s.sector] ?? 0) * 0.8 + m.sentiment * 0.4) * dtDays) / 252 + gAcc : 0;
-      const step = drift + pull - 0.5 * s.hDay * L + eps;
+      const step = pull - 0.5 * s.hDay * L + eps;
       s.fair *= Math.exp(step);
       // Modell-Drift erst über die Quote-Basis (stepQuotes): je Minute höchstens quoteCapSigma × Minuten-Vola
       if (cfg.quoteCapSigma > 0 || this.gliding(s)) s.qd = (s.qd ?? 0) - step;
       s.imp = (s.imp ?? 0) * impDecay;
     }
+  }
+
+  /**
+   * Preisprozess einer Aktie (docs/BALANCING.md, Abschnitt 60). Grundrauschen z = Beta·√ρm·Zm + √ρs·Zs + Rest·ε aus den
+   * Faktoren des Takts (#drawFactors), Varianz = Ziel-Vola² × hDay (kurzer Aufschlag) × eigene Vola × Markt-Vola, im Handel
+   * nach der Tageszeit gewichtet (uNow). Der Anteil noisePermShare des Rauschens geht zugleich in den inneren Wert
+   * (fund.nLog) und bleibt; die Schätzungsänderungen der Analysten (fundIdioSd) laufen im Handel je Takt ein (fund.rwLog,
+   * zur Vorbörse in den Konsens übernommen) statt als Sprung um 08:00. Zurück zum inneren Wert × e^Fehlbewertung läuft nur
+   * der vorübergehende Rest.
+   */
+  #stepStock(s, dtDays, ctx, grow, misK, impDecay) {
+    const cfg = this.cfg, m = this.macro, f = s.fund;
+    const fz = this.fz;
+    const dtN = dtDays * (grow ? this.uNow ?? 1 : 1);   // Varianzzeit (U-Form im Handel)
+    const L = (s.vol ** 2 * dtN) / 252;
+    // Faktoren: Markt (Beta je Branche) und Branche, Rest eigenes Rauschen; Varianz von z bleibt 1
+    const rm = clamp(cfg.mktFactorRho ?? 0, 0, 0.45), rs = clamp(cfg.sectorFactorRho ?? 0, 0, 0.3);
+    const wm = fz ? stockBeta(s) * Math.sqrt(rm) : 0, ws = fz ? Math.sqrt(rs) : 0;
+    const zs = ws > 0 ? (fz.sec[s.sector] ??= gauss()) : 0;
+    const z = wm * (fz?.m ?? 0) + ws * zs + Math.sqrt(Math.max(0, 1 - wm * wm - ws * ws)) * gauss();
+    // kurzer Aufschlag (Nachrichten, Zahlen, Zinsentscheid) klingt mit Halbwertszeit HDAY_HL_STOCK Handelstagen ab
+    s.hDay = clamp(Math.exp(Math.log(s.hDay ?? 1) * Math.exp((-Math.LN2 * dtDays) / HDAY_HL_STOCK)), VOL_MIN, VOL_MAX);
+    // eigene Vola: log-OU, steigt nach eigenen Kursrückgängen (Leverage, halb so stark wie beim Markt)
+    const lev = clamp((cfg.volLeverage ?? 0) * 0.5, 0, 0.95);
+    s.hx = stepLogVol(s.hx, dtDays, cfg.volIdioHalfLifeDays, cfg.volIdioVar ?? 0, -lev * z + Math.sqrt(1 - lev * lev) * gauss());
+    const H = s.hDay * Math.exp(s.hx) * this.volMkt();
+    const core = (cfg.volCore ?? 1) * STOCK_CORE_K;
+    const v2 = H * L * core * core;
+    const eps = Math.sqrt(v2) * z;
+    // dauerhafter Teil des Rauschens und Schätzungsänderungen der Analysten (beide auch im inneren Wert)
+    let perm = 0;
+    if (f) {
+      const phi = clamp(cfg.noisePermShare ?? 0, 0, 1);
+      if (phi > 0) f.nLog = (f.nLog ?? 0) + phi * eps - 0.5 * phi * phi * v2;
+      if (grow && cfg.intradayConsensus) {
+        const sdC = consensusSdDay(s, cfg.quarterDays, cfg.fundIdioSd);
+        // in unruhigen Phasen (H) kommen auch mehr Neuigkeiten zu den Gewinnen – die Vola-Cluster gelten für beide Teile
+        if (sdC > 0) { const vc = sdC * sdC * dtN * H; perm = Math.sqrt(vc) * gauss() - 0.5 * vc; f.rwLog = (f.rwLog ?? 0) + perm; }
+      }
+    }
+    // verborgene Fehlbewertung (Ornstein-Uhlenbeck) – niemand kennt sie genau
+    s.mis = (s.mis ?? 0) * (1 - misK) + (s.misSd ?? cfg.misSd) * Math.sqrt(2 * misK) * gauss();
+    s.fv = this.valueOf(s, ctx);
+    const target = s.fv * Math.exp(s.mis);
+    const pull = ((Math.LN2 / (s.pullDays ?? cfg.pullHalfLifeDays)) * dtDays) * Math.log(target / s.fair);
+    // Erwartetes Gewinnwachstum (fundamentals.growthAccrual): der innere Wert wächst je Handelstag um diesen Schritt, der faire
+    // Kurs während der Handelszeit gleichmäßig mit – sonst liefe er mit der Halbwertszeit der Rückkehr hinterher
+    const gAcc = grow && ctx.growthAccrual ? this.#growthStep(s, ctx) * dtDays : 0;
+    const drift = (((m.sectorMood[s.sector] ?? 0) * 0.8 + m.sentiment * 0.4) * dtDays) / 252 + gAcc;
+    const step = drift + pull - 0.5 * v2 + eps + perm;
+    s.fair *= Math.exp(step);
+    // Modell-Drift erst über die Quote-Basis (stepQuotes): je Minute höchstens quoteCapSigma × Minuten-Vola
+    if (cfg.quoteCapSigma > 0 || this.gliding(s)) s.qd = (s.qd ?? 0) - step;
+    s.imp = (s.imp ?? 0) * impDecay;
   }
 
   // ================================================================ Handelstag
@@ -397,16 +522,15 @@ export class Economy {
     stepMoodAvg(this.macro);
     this.updateOutlook();
     this.refreshFv();
-    // Analysten: revidieren gestaffelt (im Mittel alle ANALYST_REVISE_DAYS Handelstage) und verankern ihr Ziel teils am
-    // Kurs. Früher kam jeden Tag ein frisches Ziel aus dem inneren Wert – „Kursziel mit Abschlag kaufen“ war damit fast
-    // risikolos (+6 % gegenüber dem Index je Saison, docs/BALANCING.md Abschnitt 14).
+    // Analysten: jedes Haus revidiert für sich (im Mittel alle ANALYST_REVISE_DAYS Handelstage, nach den Zahlen meist sofort)
+    // und verankert sein Ziel überwiegend am Kurs. Früher kam jeden Tag ein frisches Ziel aus dem inneren Wert – „Kursziel mit
+    // Abschlag kaufen“ war damit fast risikolos (docs/BALANCING.md Abschnitte 14 und 60).
     for (const s of g.stocks.values()) {
       if (s.kind !== 'stock' || s.delisted) continue;
-      if (!s.fund.analysts || Math.random() < 1 / ANALYST_REVISE_DAYS) {
-        const before = s.fund.analysts?.ratings ?? null;
-        updateAnalysts(s, analystAnchor(s));
-        if (before) { try { g.mktai?.analysts(s, before); } catch (e) { console.warn('[märkte/ki] analysten', e.message); } }   // Begründung zu Hoch-/Abstufungen (mktai.js)
-      }
+      stepAnalystError(s.fund);
+      const before = s.fund.analysts?.ratings ?? null;
+      const p = s.fund.quarters?.at(-1)?.day === g.day ? ANALYST_EARN_REVISE : 1 / ANALYST_REVISE_DAYS;
+      if (updateAnalysts(s, analystAnchor(s), { p }) && before) { try { g.mktai?.analysts(s, before); } catch (e) { console.warn('[märkte/ki] analysten', e.message); } }   // Begründung zu Hoch-/Abstufungen (mktai.js)
     }
   }
 
@@ -586,7 +710,7 @@ export class Economy {
     const before = this.valueOf(s, this.ctx());
     const sl0 = streakLog(s.fund);
     let earned = null, earnNews0 = null;
-    for (const ev of dailyFundamentals(s, g.day, this.macro, this.cfg.quarterDays, this.cfg.fundIdioSd)) {
+    for (const ev of dailyFundamentals(s, g.day, this.macro, this.cfg.quarterDays, this.cfg.fundIdioSd, { intraday: !!this.cfg.intradayConsensus })) {
       if (ev.kind === 'earnings') {
         const q = ev.quarter;
         earned = ev;
@@ -678,6 +802,25 @@ export class Economy {
     for (const s of this.g.stocks.values()) {
       if (s.kind !== 'stock' || !s.fund) continue;
       if (migrateValuation(s, { rateEff: base + (ctx.risk ?? 0) * 0.5, baseRate: base, outlook: oldOut[s.sector]?.factor ?? 1 }, ctx)) n++;
+    }
+    return n;
+  }
+
+  /**
+   * Spielstand aus der Zeit vor dem neuen Kursmodell (fund.kvV < KV_VERSION, Abschnitt 60): Die Fehlbewertung war größer
+   * (Streuung 8 %, Halbwertszeit 45 Tage) und hätte sich nach dem Update über Monate planbar abgebaut. Sie wandert in den
+   * dauerhaften Teil (fund.nLog): Ziel des Preisprozesses und fairer Kurs bleiben gleich – kein Kurssprung, keine Drift.
+   * Liefert die Zahl umgestellter Aktien.
+   */
+  migratePriceModel() {
+    let n = 0;
+    for (const s of this.g.stocks.values()) {
+      const f = s.fund;
+      if (s.kind !== 'stock' || !f || f.kvV >= KV_VERSION) continue;
+      if (Number.isFinite(s.mis) && s.mis) f.nLog = Math.round(((f.nLog ?? 0) + s.mis) * 1e6) / 1e6;
+      s.mis = 0;
+      f.kvV = KV_VERSION;
+      n++;
     }
     return n;
   }
@@ -801,12 +944,14 @@ export class Economy {
     if (t('supply')) { addSec('logistics', 0.003 * t('supply')); addSec('materials', -0.003 * t('supply')); }
     if (t('usd')) addSec('materials', 0.002 * t('usd'));
 
+    const newsVolK = clamp(Math.sqrt(this.volMkt()), 0.5, 2);
     for (const s of g.stocks.values()) {
       if (s.kind !== 'stock' || s.delisted) continue;
       const mkt = sent * 0.004;
       // Branchen-, Themen- und Firmenteil: Information über die Gewinne, zum Teil dauerhaft (NEWS_PERM)
       const spec = (n.sectors.includes(s.sector) ? secV(s.sector) * rnd(0.004, 0.012) : 0) + (sectorEff[s.sector] ?? 0);
-      const raw = (mkt + spec) * scale;
+      // in unruhigen Märkten (Markt-Vola über dem Mittel) reagieren Aktien stärker auf Meldungen, in ruhigen schwächer (Abschnitt 60)
+      const raw = (mkt + spec) * scale * newsVolK;
       const impact = capped(s.symbol, this.#closedNews(s, raw));
       if (record && impact) record[s.symbol] = impact;
       if (!impact) continue;

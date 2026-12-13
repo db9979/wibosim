@@ -224,7 +224,9 @@ test('Kurse: Grundrauschen des fairen Kurses im Echtzeit-Kalender wie im kalibri
   const measure = (over, seed) => {
     let a = seed;
     Math.random = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-    Object.assign(settings.game, { growthAccrual: false, ...over });
+    // U-Form im Tagesverlauf aus (Abschnitt 60): Die Uhr steht hier, alle 40 Schritte fielen auf dieselbe Tageszeit und trügen
+    // deren Gewicht statt des Tagesmittels 1
+    Object.assign(settings.game, { growthAccrual: false, intradayU: false, ...over });
     g.macro.sentiment = 0; g.macro.sectorMood = {};
     const lr = new Map(list.map((s) => [s, []]));
     for (const s of list) { s.mis = 0; s.hDay = 1; s.fair = g.econ.valueOf(s, g.econ.ctx()); s.prevL = Math.log(s.fair); }

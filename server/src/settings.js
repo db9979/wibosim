@@ -22,9 +22,9 @@ const FILE = path.join(DATA_DIR, 'settings.json');
  * einem Spieljahr ≠ 252 Handelstagen rechnen.
  */
 export const TIME_PRESETS = {
-  realtime: { tickMs: 2000, candleMs: 60_000, daysPerYear: 252, quarterDays: 63, cbEveryDays: 30, macroEveryDays: 21, billVoteMin: 2880, seasonDays: 91, volAuctionSec: 120, impactHalfLifeDays: 0.005, pullHalfLifeDays: 20, misHalfLifeDays: 45, volCore: 0.58, battleInviteMin: 1440 },
-  hybrid:   { tickMs: 2000, candleMs: 60_000, daysPerYear: 84,  quarterDays: 21, cbEveryDays: 10, macroEveryDays: 5,  billVoteMin: 1440, seasonDays: 28, volAuctionSec: 120, impactHalfLifeDays: 0.005, pullHalfLifeDays: 10, misHalfLifeDays: 15, volCore: 1, battleInviteMin: 1440 },
-  turbo:    { tickMs: 1000, candleMs: 10_000, daysPerYear: 32,  quarterDays: 8,  cbEveryDays: 4,  macroEveryDays: 2,  billVoteMin: 5,    seasonDays: 20, volAuctionSec: 60,  impactHalfLifeDays: 0.1,  pullHalfLifeDays: 10, misHalfLifeDays: 15, volCore: 1, battleInviteMin: 1440 },
+  realtime: { tickMs: 2000, candleMs: 60_000, daysPerYear: 252, quarterDays: 63, cbEveryDays: 30, macroEveryDays: 21, billVoteMin: 2880, seasonDays: 91, volAuctionSec: 120, impactHalfLifeDays: 0.005, pullHalfLifeDays: 20, misHalfLifeDays: 100, misSd: 0.04, volCore: 0.58, battleInviteMin: 1440 },
+  hybrid:   { tickMs: 2000, candleMs: 60_000, daysPerYear: 84,  quarterDays: 21, cbEveryDays: 10, macroEveryDays: 5,  billVoteMin: 1440, seasonDays: 28, volAuctionSec: 120, impactHalfLifeDays: 0.005, pullHalfLifeDays: 10, misHalfLifeDays: 15, misSd: 0.08, volCore: 1, battleInviteMin: 1440 },
+  turbo:    { tickMs: 1000, candleMs: 10_000, daysPerYear: 32,  quarterDays: 8,  cbEveryDays: 4,  macroEveryDays: 2,  billVoteMin: 5,    seasonDays: 20, volAuctionSec: 60,  impactHalfLifeDays: 0.1,  pullHalfLifeDays: 10, misHalfLifeDays: 15, misSd: 0.08, volCore: 1, battleInviteMin: 1440 },
 };
 /** Bezeichnungen (Log, Admin-Diagnose); Spieler sehen keinen Zeitmodus mehr */
 export const TIME_MODES = { realtime: 'Echtzeit', hybrid: 'Hybrid (intern)', turbo: 'Turbo (intern)' };
@@ -87,13 +87,28 @@ const GAME_SCHEMA = {
   pullHalfLifeDays:[P.pullHalfLifeDays, { group: 'Markt', label: 'Halbwertszeit Rückkehr zum Fundamentalwert', unit: 'Handelstage', min: 1, max: 120 }],
   fundIdioSd:           [process.env.NODE_ENV === 'test' ? 0 : 0.15, { group: 'Markt', label: 'Firmeneigene Gewinnentwicklung: Streuung der Schätzungsänderungen je Spieljahr (Zufallspfad; mehr Gewinner und Verlierer, Splits und Insolvenzen)', unit: 'Anteil', min: 0, max: 0.5 }],
   growthAccrual:   [process.env.NODE_ENV !== 'test', { group: 'Markt', label: 'Erwartetes Gewinnwachstum fließt zwischen den Quartalszahlen täglich in den Wert ein (keine planbare Kurslücke am Zahlentag)' }],
-  misSd:           [0.08, { group: 'Markt', label: 'Streuung der Fehlbewertung', unit: 'Anteil', min: 0, max: 0.5 }],
+  // Echtzeit (Abschnitt 60): kleinere, langsamere Fehlbewertung – mit 8 % und 45 Tagen Halbwertszeit war die Rückkehr zum
+  // inneren Wert über die Kursziele der Analysten planbar ausnutzbar (Long-Short-Sharpe 2–4 vor Kosten)
+  misSd:           [P.misSd, { group: 'Markt', label: 'Streuung der Fehlbewertung', unit: 'Anteil', min: 0, max: 0.5 }],
   // Kalibriert wurde die Kursbewegung im Hybrid-Kalender (Spieljahr 84 Tage): Dort trug das Grundrauschen (je 252 Tage gerechnet)
   // nur etwa 0,6 der Jahresvola, den Rest die Fehlbewertung mit 15 Tagen Halbwertszeit. Im Echtzeit-Kalender (252 Tage) lag die
   // Ist-Vola so beim 1,6- bis 1,9-Fachen des Ziels (BALANCING.md 22). Beide Werte bilden die Hybrid-Kalibrierung auf das
   // dreimal längere Spieljahr ab: Halbwertszeit ×3, Grundrauschen × √(84/252).
   misHalfLifeDays: [P.misHalfLifeDays, { group: 'Markt', label: 'Fehlbewertung: Halbwertszeit der Rückkehr', unit: 'Handelstage', min: 3, max: 120 }],
   volCore:         [P.volCore, { group: 'Markt', label: 'Grundrauschen der Kurse (Anteil der eingestellten Volatilität; den Rest liefern Fehlbewertung, Nachrichten und Zahlen)', unit: 'Anteil', min: 0.2, max: 1.5 }],
+  // Kursverlauf der Aktien (economy.js #stepStock, docs/BALANCING.md Abschnitt 60)
+  noisePermShare:  [0.9, { group: 'Markt', label: 'Aktien: dauerhafter Anteil des Kursrauschens (geht in den inneren Wert; der Rest läuft zum inneren Wert zurück)', unit: 'Anteil', min: 0, max: 1 }],
+  mktFactorRho:    [0.4, { group: 'Markt', label: 'Aktien: Anteil des Marktfaktors am Kursrauschen (bei Beta 1; Gleichlauf aller Aktien)', unit: 'Anteil', min: 0, max: 0.45 }],
+  sectorFactorRho: [0.12, { group: 'Markt', label: 'Aktien: Anteil des Branchenfaktors am Kursrauschen', unit: 'Anteil', min: 0, max: 0.3 }],
+  volMktHalfLifeDays: [30, { group: 'Markt', label: 'Aktien: Markt-Volatilität kehrt mit dieser Halbwertszeit zum Mittel zurück (Volatilitäts-Cluster)', unit: 'Handelstage', min: 1, max: 500 }],
+  volMktVar:       [0.4, { group: 'Markt', label: 'Aktien: Schwankung der Markt-Volatilität (Varianz der log. Varianz; 0 = konstant)', unit: 'Anteil', min: 0, max: 1.5 }],
+  volIdioHalfLifeDays: [20, { group: 'Markt', label: 'Aktien: eigene Volatilität kehrt mit dieser Halbwertszeit zum Mittel zurück', unit: 'Handelstage', min: 1, max: 500 }],
+  volIdioVar:      [0.25, { group: 'Markt', label: 'Aktien: Schwankung der eigenen Volatilität (Varianz der log. Varianz; 0 = konstant)', unit: 'Anteil', min: 0, max: 1.5 }],
+  volLeverage:     [0.7, { group: 'Markt', label: 'Aktien: fallende Kurse erhöhen die Volatilität (Korrelation mit dem Marktfaktor; eigene Vola halb so stark)', unit: 'Anteil', min: 0, max: 0.95 }],
+  intradayU:       [true, { group: 'Markt', label: 'Aktien: Schwankung und Umsatz U-förmig über den Handelstag (Eröffnung und Schluss lebhafter, Mittag ruhiger)' }],
+  intradayConsensus: [true, { group: 'Markt', label: 'Schätzungsänderungen der Analysten laufen während des Handels ein (statt als Sprung zur Vorbörse)' }],
+  weekendStockVol: [process.env.NODE_ENV === 'test' ? 1 : 0.15, { group: 'Abend & Wochenende', label: 'Aktien am Wochenende: Modellbewegung im Verhältnis zum Abendhandel (Nachrichten wirken unabhängig davon)', unit: 'Anteil', min: 0, max: 1 }],
+  botImpactScale:  [process.env.NODE_ENV === 'test' ? 1 : 0.35, { group: 'Markt', label: 'Kursimpuls der Bot-Orders im Verhältnis zu Spielerorders (abklingend; Krypto ausgenommen)', unit: '×', min: 0, max: 1 }],
   impactHalfLifeDays: [P.impactHalfLifeDays, { group: 'Markt', label: 'Abklingen des Market Impact', unit: 'Handelstage', min: 0.005, max: 2 }],
   impactPerDepth:  [0.01, { group: 'Markt', label: 'Kursimpuls je Markttiefe-Einheit', unit: 'Anteil', min: 0, max: 0.1 }],
   // Dauerhafter Kursimpuls großer Spieleraufträge (exchange.js #permImpact, BALANCING.md Abschnitt „Geld und Kosten“)

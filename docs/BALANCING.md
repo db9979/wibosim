@@ -4561,3 +4561,173 @@ Risiken und Rest:
 - Im Zeitraffer (Konjunkturdaten alle 2 Tage) bewegen Daten und Zinserwartung den Index an einem Morgen bis ≈ 3 %
   (vorher ≈ 1,8 %): 10-J.-Rendite im Diskontsatz und Pfad. In Echtzeit kommen Daten alle 21 Handelstage.
 - Die Zentralbank entscheidet weiter mit den wahren Daten; die Koalitionsagenda ist nicht eingepreist.
+
+## 60. Kursverlauf der Aktien: Faktoren, Vola-Cluster, dauerhafte Innovationen, Analysten, Lücken, Tagesverlauf (2026-12-13)
+
+Anlass: Mathematik- und Wirtschaftsprüfung (Paket 2). Die Aktien liefen fast unabhängig voneinander (Paarkorrelation
+0,13, real 0,2–0,35), ruhige und unruhige Phasen gab es nicht (Autokorrelation der Tagesbeträge ≈ 0), das Rauschen lief
+vollständig zum inneren Wert zurück, die Kursziele der Analysten verrieten die Fehlbewertung, und im Tagesverlauf war jede
+Minute gleich lebhaft – das Minutenrauschen kam vor allem aus dem abklingenden Kursimpuls der Bots. Rohstoffe, Devisen,
+Anleihen, Krypto und ETFs behalten ihren Prozess (Abschnitt 58); der dauerhafte Spielerimpuls (57) und die dauerhaften
+Ereignisanteile (`fund.evLog`, 59) bleiben, wie sie sind.
+
+Messung: `scripts/kursverlauf.mjs` (neu). Zeitraffer (`--mode fast`, Echtzeit-Einstellungen mit Turbo-Uhr, ein Handelstag
+je 60 s, Takt 1 s, mit Nachrichten) über 250 Handelstage mit den Seeds 1–6; Echtzeit-Kalender (`--mode real`, Takt 2 s)
+über 7 Kalendertage nach 12 Tagen Vorlauf mit den Seeds 1–3 (Minutenkurse und -umsätze, Tage mit Zahlen oder Warnung
+ausgenommen). „Planbarer Gewinn“: Long-Short der Quintile nach einem Signal, 5 Tage gehalten, Sharpe p. a. vor Kosten –
+`lsTarget` nach Abstand zum mittleren Kursziel (öffentlich), `rev20` gegen die 20-Tage-Rendite (öffentlich), `lsFv` nach
+Abstand zum inneren Wert (nicht öffentlich, Obergrenze für Insiderwissen). Varianzverhältnis nach Lo/MacKinlay
+(unverzerrt, 60 Tage). Die Sharpe-Werte über 250 Tage streuen je Seed um ±1; Tabellen zeigen das Mittel der Seeds.
+
+### 60.1 Faktormodell (`economy.js #drawFactors`, `#stepStock`, `stockBeta`)
+
+- Vorher: jedes Rauschen eigenständig; gemeinsam liefen die Aktien nur über Stimmung, Makro und Nachrichten.
+- Neu: z = β·√ρm·Zm + √ρs·Zs + Rest·ε je Takt. Marktfaktor `mktFactorRho` 0,4 (bei β = 1), Branchenfaktor
+  `sectorFactorRho` 0,12, β = 0,55 + 0,45 · Konjunkturbeta der Branche (0,5–1,3: Versorger ≈ 0,7, Automobil ≈ 1,2;
+  Spielerfirmen über `s.sens.gdp`). Var(z) bleibt 1, die Einzelvola ändert sich dadurch nicht.
+
+| Zeitraffer, 6 Seeds | vorher | nachher | real |
+| --- | --- | --- | --- |
+| Paarkorrelation (Tagesrenditen) | 0,135 | 0,205 | 0,2–0,35 |
+| gleiche / andere Branche | 0,23 / 0,13 | 0,35 / 0,20 | 0,35–0,55 / 0,15–0,3 |
+| erster Eigenwert (Anteil der Varianz) | 15,9 % | 23,4 % | 25–40 % |
+| R² gegen den Index (Median) | 0,15 | 0,21 | 0,2–0,35 |
+| Index-Vola / Median Aktienvola | 17,8 % / 37,8 % | 20,6 % / 37,3 % | 15–20 % / 25–35 % |
+
+### 60.2 Vola-Cluster und Leverage-Effekt (`stepLogVol`, `macro.volX`, `s.hx`)
+
+- Vorher: hDay (kurzer Aufschlag nach Zahlen und Meldungen) mit eigenem Rauschen, sonst konstante Vola.
+- Neu: Varianz = Ziel² × hDay × e^hx × e^volX. Markt-Vola `volX` log-OU mit Halbwertszeit `volMktHalfLifeDays` 30 und
+  Streuung `volMktVar` 0,4 (Mittel −v/2, also E[e^x] = 1, Grenzen ±3σ); ihr Rauschen ist mit dem Marktfaktor korreliert
+  (`volLeverage` 0,7: fällt der Markt, steigt die Vola – wie im Heston-Modell). Eigene Vola `hx` mit Halbwertszeit 20 und
+  Streuung 0,25, Leverage halb so stark. hDay klingt bei Aktien mit Halbwertszeit 2 Tagen ab (ohne eigenes Rauschen und
+  ohne Taktsprung). Nachrichten wirken mit √e^volX (0,5–2) – in unruhigen Phasen bewegen Meldungen mehr; die
+  Schätzungsänderungen (60.3) laufen ebenfalls mit der aktuellen Vola ein.
+- Eine Kopplung der Markt-Vola an die gesamte realisierte Marktbewegung (auch Nachrichten und Lücken) schaukelte sich auf
+  (log. Varianz zwischen den Grenzen); deshalb hängt der Leverage-Effekt am Marktfaktor des Takts.
+
+| Zeitraffer, 6 Seeds | vorher | nachher | real |
+| --- | --- | --- | --- |
+| Autokorrelation \|r\| Lag 1 / 5 / 20 (Aktien) | 0,01 / 0,00 / −0,02 | 0,08 / 0,05 / 0,02 | 0,1–0,25, langsam fallend |
+| Autokorrelation \|r\| Lag 1 / 5 (Index) | −0,01 / 0,02 | 0,02 / 0,02 | 0,15–0,3 |
+| Leverage corr(r_t, \|r_t+1\|) Index | −0,01 | +0,02 (Seeds −0,07 bis +0,15) | −0,1 bis −0,2 |
+| Vola-Spanne der Aktien q10–q90 | 29,4–47,6 % | 28,0–49,1 % | – |
+| Index-Kurtosis (Tagesrenditen) | 3,5 | 3,9 | 4–8 |
+
+Die Cluster sind schwächer als real, am Index kaum messbar, und der Leverage-Effekt ist in den Tagesrenditen nicht
+nachweisbar: Das Grundrauschen trägt nur etwa ein Drittel der Tagesvarianz (der Rest sind Nachrichten, Zahlen, Ereignisse
+und Lücken mit eigener Vola). Ein reiner Rauschlauf (Test, ohne Meldungen) zeigt 0,15 für die Beträge und −0,7 zwischen
+Indexrendite und Änderung der Markt-Vola. Die Vola-Regime (Halbwertszeit 30 Tage) machen die Jahreswerte je Seed
+unterschiedlicher (Median Aktienvola 29–43 %, Index 16–24 %); Mittel über die Seeds wie vorher.
+
+### 60.3 Dauerhafte Innovationen (`noisePermShare`, `fund.nLog`, `fund.rwLog`, `misSd`, `misHalfLifeDays`)
+
+- Vorher: das gesamte Rauschen lief mit `pullHalfLifeDays` (20) zum inneren Wert × e^Fehlbewertung zurück; die
+  Fehlbewertung (8 %, Halbwertszeit 45 Tage) baute sich planbar ab; die Schätzungsänderungen der Analysten (fundIdioSd)
+  kamen als Sprung um 08:00.
+- Neu: 90 % des Rauschens (`noisePermShare` 0,9) gehen zugleich in den inneren Wert (`fund.nLog`, Martingal mit −½φ²σ²)
+  und bleiben – ein Random Walk; nur 10 % laufen zurück. Die Schätzungsänderungen laufen im Handel je Takt ein
+  (`fund.rwLog`, zur Vorbörse in den Konsens übernommen: Wert unverändert). Fehlbewertung in Echtzeit 4 % mit
+  Halbwertszeit 100 Tagen (Hybrid und Turbo unverändert 8 %).
+- Grundrauschen der Aktien × 0,86 (`STOCK_CORE_K`): ohne Rückholung lag die Jahresvola sonst rund 15 % über dem Ziel.
+  `volCore` (0,58) gilt für Rohstoffe, Devisen und Anleihen unverändert.
+
+| Zeitraffer, 6 Seeds | vorher | nachher |
+| --- | --- | --- |
+| Varianzverhältnis 60 Tage Aktien / Index | 0,92 / 0,90 | 0,91 / 0,91 |
+| Long-Short nach Abstand zum inneren Wert (Insider), Sharpe / p. a. | 6,0 / 88 % | 1,9 / 28 % |
+| Long-Short gegen 20-Tage-Rendite (Umkehr), Sharpe | 2,2 | 0,4 (Seeds −1,5 bis +1,7) |
+| Long-Short nach Kurszielabstand (60.4), Sharpe / Top-Quintil p. a. | 2,8 / 17 % | 0,6 / 3,5 % |
+| Mittel hDay × Vola-Faktoren | 1,47 | 1,68 |
+
+Das Varianzverhältnis war schon vorher nahe 1, weil Nachrichten und Zahlen die Tagesvarianz dominieren; die Rückkehr des
+Rauschens zeigte sich vor allem darin, dass der Abstand zum inneren Wert die nächsten Tage vorhersagte (Insider-Sharpe 6).
+Der verbleibende Insider-Wert (≈ 2) kommt aus den vorübergehenden Anteilen von Nachrichten und Ereignissen (je zur Hälfte
+dauerhaft, Abschnitte 56 und 59), der Fehlbewertung und der Stimmungsdrift; der innere Wert ist nicht öffentlich. Die
+öffentlichen Signale (Kursziele, Umkehr) liegen im Mittel bei Sharpe 0,4–0,6 und wechseln je Seed das Vorzeichen.
+Im reinen Rauschlauf (Test) steigt das Varianzverhältnis über 20 Tage von ≈ 0,7 auf ≈ 0,9.
+
+### 60.4 Analysten (`fundamentals.js updateAnalysts`, `stepAnalystError`, `economy.js analystAnchor`)
+
+- Vorher: alle acht Häuser jeden Tag neu, 7 % Streuung um 0,35 · innerer Wert + 0,65 · Kurs (log.).
+- Neu: jedes Haus revidiert für sich, im Mittel alle 40 Handelstage, am Tag der Quartalszahlen mit 70 %; dazwischen bleibt
+  sein Ziel stehen. Anker 0,2 · innerer Wert + 0,8 · Kurs (log.), Optimismus +5 %, ein gemeinsamer Irrtum je Aktie
+  (5 %, Halbwertszeit 60 Tage), eigene Streuung 9 %, Herdenverhalten: 35 % Gewicht auf dem bisherigen Mittel der übrigen
+  Häuser. Schwellen für Kaufen/Halten/Verkaufen unverändert (+10 % / −5 %).
+
+| Zeitraffer, 6 Seeds | vorher | nachher | real |
+| --- | --- | --- | --- |
+| Tage ohne Änderung des mittleren Ziels | 80 % | 86 % | – |
+| Beta Zieländerung zu Kursänderung (Tag) | 0,59 | 0,12 | klein, folgt verzögert |
+| Anteil Kaufen | 27 % | 46 % | 45–55 % |
+| Streuung der Ziele (log.) | 0,075 | 0,072 | 0,05–0,15 |
+| mittleres Kursziel über Kurs | 3,4 % | 8,8 % | 10–15 % |
+| Long-Short nach Kurszielabstand, Sharpe | 2,8 | 0,6 (Seeds −0,6 bis +1,6) | ≈ 0 |
+
+### 60.5 Eröffnungslücken (`weekendStockVol`, `intradayConsensus`)
+
+- Vorher: Aktien bewegten sich samstags und sonntags je acht Stunden wie im Abendhandel; die Schätzungsänderungen des
+  Tages kamen um 08:00 als Sprung in den inneren Wert. Beides landete in der Eröffnungslücke.
+- Neu: am Wochenende nur `weekendStockVol` 0,15 der Abendbewegung (Nachrichten wirken unverändert, gedeckelt wie bisher);
+  die Schätzungsänderungen laufen im Handel ein (60.3). In Tests bleibt `weekendStockVol` 1.
+
+| Echtzeit-Kalender, 3 Seeds | vorher | nachher | real (Standardwerte) |
+| --- | --- | --- | --- |
+| Anteil der Lücke an der Tagesvarianz | 36,7 % | 21,9 % | 20–30 % |
+| Median \|Lücke\| Di–Fr / Montag | 0,87 / 1,12 % | 0,50 / 0,65 % | 0,3–0,6 % / ×1,1–1,3 |
+| Korrelation Lücke / folgender Handel | −0,10 | −0,08 | ≈ 0 |
+| Tagesvola (Schluss zu Schluss, Median) | 2,27 % | 1,71 % | 1,5–2 % |
+
+Im Zeitraffer (Turbo-Uhr, ohne Wochenende) sinkt der Lückenanteil von 41,5 auf 33,3 %.
+
+### 60.6 U-Form im Tagesverlauf (`intradayU`, `bots.js`)
+
+- Vorher: jede Handelsminute gleich (Varianz, Umsatz, Spanne).
+- Neu: Gewicht u(x) = (0,7 + 2,4·e^(−x/0,059) + 0,8·e^(−(1−x)/0,049)) / Norm, x = Anteil der Sitzung, Mittel 1. Die Varianz
+  des Rauschens (und der Schätzungsänderungen) je Takt wird damit gewichtet, die Tagesvarianz bleibt gleich. Rauschhändler
+  handeln Stückzahlen × u, der Market Maker quotiert mit Spanne × √u. Nur Aktien; Abend, Vorbörse und Auktionen unverändert.
+
+| Echtzeit-Kalender, 3 Seeds | vorher | nachher | real |
+| --- | --- | --- | --- |
+| Umsatz erste / letzte halbe Stunde zu 12–14 Uhr | 1,03 / 1,00 | 3,01 / 1,59 | 2–3 / 1,5–2,5 |
+| \|Minutenrendite\| erste / letzte halbe Stunde zu 12–14 Uhr | 1,05 / 1,00 | 2,34 / 1,38 | 2–3 / 1,2–1,5 |
+
+### 60.7 Kursimpuls der Bots (`botImpactScale`, `exchange.js`)
+
+- Befund: Der abklingende Kursimpuls der Bot-Orders (Abschnitt 57 hatte nur den dauerhaften Spieleranteil eingeführt)
+  war das Minutenrauschen der Aktien. Die realisierte Varianz aus Minutenkursen lag beim Vierfachen der Tagesvarianz –
+  Stopps und Limits wurden durch Rauschen ausgelöst, das am Tagesschluss verschwunden war.
+- Neu: der abklingende Impuls von Bot-Aggressoren × `botImpactScale` 0,35 (Server; in Tests 1). Spieler-Aggressoren
+  unverändert (dauerhafter und abklingender Anteil wie in Abschnitt 57), Krypto behält `cryptoImpactScale`.
+
+| Echtzeit-Kalender, 3 Seeds | vorher | nachher | real |
+| --- | --- | --- | --- |
+| realisierte Varianz aus Minutenkursen / Tagesvarianz | 4,10 | 2,26 (ohne Bot-Dämpfung: 6,95) | 1–1,5 |
+| mittlerer \|Impuls\| | 0,31 % | 0,076 % | – |
+
+Ohne die Dämpfung stieg der Wert mit der kleineren Tagesvola sogar (Lücken und Wochenende, 60.5); mit ihr bleibt ein Rest
+aus Kursraster, Quote-Gleiten und Auktionen. Weiter dämpfen ließe sich über `botImpactScale` (Einstellung, Gruppe Markt).
+
+### 60.8 Umstellung alter Spielstände, Tests, Risiken
+
+- `econ.migratePriceModel()` (persist.js, nach `migrateValuation`): Aktien mit `fund.kvV` < 1 legen ihre Fehlbewertung in
+  den dauerhaften Teil (`fund.nLog += mis`, `mis = 0`). Ziel des Preisprozesses und fairer Kurs bleiben gleich – kein
+  Kurssprung und keine monatelange Drift aus der alten, größeren Fehlbewertung. Neue Firmen (Start, Börsengang) starten mit
+  `kvV` = 1. Die eigene Vola (`s.hx`) wird mitgespeichert, die Markt-Vola (`macro.volX`) mit der Makrolage; ältere Stände beginnen
+  beim Mittel.
+- Test `src/kursverlauf.test.js` (Rauschlauf, ein Schritt je Handelstag, Seeds 1–3, Median; Kontrollläufe mit abgeschaltetem
+  Teil): Paarkorrelation und Index-Vola, Vola-Cluster und Leverage, Varianzverhältnis mit und ohne dauerhaften Anteil, U-Form,
+  Analysten (Staffelung, Trägheit, Herde, Streuung), Umstellung ohne Sprung, Beta je Branche.
+- `src/realtime.test.js` (Grundrauschen im Echtzeit-Kalender): misst mit stehender Uhr – dort jetzt ohne U-Form, sonst trüge
+  jeder Schritt das Gewicht derselben Tageszeit.
+- `test/fixtures/prt2-before.json`: Spielteil neu erzeugt (Preisprozess der Aktien geändert).
+
+Risiken und Rest:
+- Vola-Regime: In einem unruhigen Jahr liegt die Index-Vola bei 24 %, in einem ruhigen bei 16 %; einzelne Monate können
+  doppelt so unruhig sein wie der Schnitt (Grenze der log. Varianz ±3σ). Stellschrauben `volMktVar`, `volMktHalfLifeDays`.
+- Index-Cluster, Leverage-Effekt und Kurtosis bleiben unter den realen Werten (Nachrichten und Lücken haben keine eigene
+  stochastische Vola, nur √e^volX bei Meldungen).
+- Der Insider-Vorteil aus dem (nicht öffentlichen) inneren Wert sinkt von Sharpe 6 auf ≈ 2; der Rest liegt in den
+  vorübergehenden Anteilen von Nachrichten und Ereignissen (Abschnitte 56, 59) und der Stimmungsdrift.
+- Analysten: der Anteil „Kaufen“ steigt von 27 auf 46 % (Optimismus), Hoch- und Abstufungen kommen gestaffelt statt
+  täglich im Block; nach Quartalszahlen revidieren die meisten Häuser am selben Tag.
