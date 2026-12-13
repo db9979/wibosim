@@ -730,7 +730,9 @@ export class Exchange {
       // Spieler-Aggressor: ein Teil des Impulses ist dauerhaft (#permImpact, Wurzelgesetz über den ganzen Auftrag), nur der
       // Rest klingt ab. Bots unverändert (rein temporär).
       const aggAcc = t.aggressor === 'buy' ? buyer : seller;
-      const phi = aggAcc && cfg.playerPermImpact !== false ? clamp(cfg.impactPermShare ?? 0.4, 0, 0.9) : 0;
+      // ETFs ausgenommen: Ausgabe und Rücknahme von Anteilen halten ihren Kurs am NAV, ein dauerhafter Impuls im Fonds selbst
+      // ließe ihn davon weglaufen (der Impuls gehört zu den Bestandteilen)
+      const phi = aggAcc && s.kind !== 'etf' && cfg.playerPermImpact !== false ? clamp(cfg.impactPermShare ?? 0.4, 0, 0.9) : 0;
       s.imp = clamp(s.imp + ((1 - phi) * sign * cfg.impactPerDepth * notional * thin) / depthNotional(s), -0.15, 0.15);
       if (phi > 0) this.#permImpact(s, g.ownerOf(aggAcc), sign * notional, thin, phi);
       if (t.aggressor === 'buy' ? buyer : seller) s.toxic = Math.min(1, s.toxic + (0.3 * notional) / depthNotional(s));

@@ -76,6 +76,9 @@ test('NAV folgt dem Index, Kurs folgt dem NAV, Handel über das Orderbuch, Chart
   // Kurs nahe NAV (Market Maker quotiert um den NAV)
   toContinuous(ctx);
   step(ctx, 40);
+  // im Zeitraffer (Handelstag 60 s) kann der Takt schon in der nächsten Eröffnungsauktion stehen: geprüft wird im Handel
+  toContinuous(ctx);
+  step(ctx, 3);
   for (const s of g.etfs.list()) {
     // Mitte des Buchs (der letzte Kurs kann aus der dünnen Eröffnungsauktion stammen)
     const mid = (s.book.bestBid() + s.book.bestAsk()) / 2;

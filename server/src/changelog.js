@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.169.2', date: '2026-12-13', title: 'ETF-Prüfung stabil', items: [
+    { type: 'fix', text: 'Die automatische Prüfung der ETF-Kurse misst jetzt immer im fortlaufenden Handel und nicht versehentlich in der Eröffnungsauktion des nächsten Tages. Damit gehen die Neuerungen aus 0.169.0 und 0.169.1 live.' },
+  ] },
+  { version: '0.169.1', date: '2026-12-13', title: 'ETF-Kurse bleiben am Nettoinventarwert', items: [
+    { type: 'fix', text: 'Große Aufträge in Indexfonds (ETFs) verschieben deren Kurs nicht mehr dauerhaft. Wie bei echten ETFs halten Ausgabe und Rücknahme von Anteilen den Kurs am Nettoinventarwert, die Wirkung gehört zu den enthaltenen Aktien.' },
+  ] },
   { version: '0.169.0', date: '2026-12-13', title: 'Börse realistischer (4): Geld und Kosten', items: [
     { type: 'neu', text: 'Zinsen auf dem Verrechnungskonto: Guthaben bringt Leitzins minus 0,75 Prozentpunkte, Erlöse aus Leerverkäufen Leitzins minus 0,25 Prozentpunkte, ein Minus kostet Leitzins plus 4 Prozentpunkte. Gebucht wird alle fünf Handelstage und zum Saisonende, Zinserträge sind steuerpflichtig. Das Depot zeigt dazu die Karte „Zinsen“.' },
     { type: 'neu', text: 'Große Aufträge von Spielern verschieben den Kurs zum Teil dauerhaft, nicht nur für einen Moment. Die Wirkung ist je Auftrag und Tag gedeckelt und erscheint in den Kursursachen als „Orderfluss“.' },
