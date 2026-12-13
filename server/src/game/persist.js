@@ -225,6 +225,8 @@ export function load(g) {
   try { g.npcStrat.ensureAll({ silent: true }); } catch (e) { console.warn('[strategie]', e.message); }
   try { g.npcGuide.ensureAll(); } catch (e) { console.warn('[prognose]', e.message); }   // Jahresprognose, Investorentag still anlegen (npcguide.js)
   g.econ.initOutlook();
+  // ältere Spielstände: Bewertung (Diskontsatz, neutraler Zins, Wachstumsprämie) ohne Sprung im inneren Wert umstellen
+  try { const n = g.econ.migrateValuation(); if (n && process.env.NODE_ENV !== 'test') console.log(`[bewertung] ${n} Aktien auf die neue Bewertung umgestellt`); } catch (e) { console.warn('[bewertung] Umstellung', e.message); }
   g.econ.refreshFv();
   g.assets.seed();
   for (const s of g.stocks.values()) if (s.kind === 'stock' && !s.fund.analysts) updateAnalysts(s, s.fv);

@@ -34,6 +34,19 @@ export const KIND_LABEL = { call: 'Call', put: 'Put', long: 'Turbo Long', short:
 const indexList = () => [...INDEX_SYMBOLS];
 /** Optionsscheine: die zehn Indexwerte (die liquidesten Aktien), der Index, Gold und Öl */
 export const warrantUnderlyings = () => [...indexList(), IDX, 'GOLD', 'OEL'];
+
+/**
+ * Volatilitäts-Skew der Optionsscheine auf Aktien und den Index: Die implizite Vola steigt für tiefere Basispreise (Absicherung
+ * gegen Kursstürze ist gefragt), für höhere sinkt sie. σ(K) = σ_ATM × (1 − SKEW_K × x) mit der standardisierten Moneyness
+ * x = ln(K/S) / (σ_ATM·√T), begrenzt auf 0,85 … 1,35. Ein Put 10 % aus dem Geld mit drei Monaten Laufzeit liegt bei 25 % Vola
+ * gut 3 Vola-Punkte über dem Geld (real 3–6), bei längeren Laufzeiten flacher. Rohstoffe (Gold, Öl) bleiben flach.
+ */
+export const SKEW_K = 0.15;
+export function skewFactor(K, S, sigma, T, u = null) {
+  if (u === 'GOLD' || u === 'OEL' || !(K > 0) || !(S > 0) || !(sigma > 0) || !(T > 0)) return 1;
+  const x = Math.log(K / S) / (sigma * Math.sqrt(T));
+  return clamp(1 - SKEW_K * x, 0.85, 1.35);
+}
 /** Turbos zusätzlich auf Erdgas und WiboCoin */
 export const turboUnderlyings = () => [IDX, 'GOLD', 'OEL', 'GAS', 'WIBC', ...indexList()];
 const LEVERAGES = [2, 3, 5, 8, 12, 20];      // Ziel-Hebel der Turbos (Abstand zur Schwelle = 1/Hebel)
@@ -472,6 +485,8 @@ export class Derivs {
     if (isWarrant(p.kind)) {
       const T = days / Math.max(1, this.cfg.daysPerYear);
       const div = this.divUntil(p.u, days);
+      // Skew: implizite Vola des Basispreises (am Terminkurs ohne Dividende gemessen)
+      sigma *= skewFactor(p.strike, Math.max(1e-9, spot - div), sigma, Math.max(T, 1 / Math.max(1, this.cfg.daysPerYear)), p.u);
       // Ereignisaufschlag: bekannte Termine bis zur Fälligkeit als zusätzliche Varianz (verteilt auf die Restlaufzeit)
       const ev = events && T > 1e-9 ? this.#eventVar(p, days) : { v: 0, list: [] };
       const sigmaBase = sigma;

@@ -1,8 +1,8 @@
 // Ökonomie: Makromodell, Konjunkturdaten mit Konsens, Zentralbank mit Markterwartung,
 // Preisprozess je Aktie (GARCH + Rückkehr zum Fundamentalwert × verborgener Fehlbewertung),
 // Quartalszahlen/Dividenden und Wirkung von Nachrichten.
-import { SECTORS, stepMacro, releaseMacro, councilVote, cbExpectation, nudgeMood, TREND_GDP, INFL_TARGET } from './world.js';
-import { initFundamentals, dailyFundamentals, updateAnalysts, fundamentalValue, streakLog, streakText, growthAccrual } from './fundamentals.js';
+import { SECTORS, stepMacro, releaseMacro, councilVote, cbExpectation, nudgeMood, TREND_GDP, INFL_TARGET, cbPath, pathShift, equityDiscount, CB_HINT_TRUST, CB_HINT_FOLLOW } from './world.js';
+import { initFundamentals, dailyFundamentals, updateAnalysts, fundamentalValue, streakLog, streakText, growthAccrual, migrateValuation } from './fundamentals.js';
 import { initBalance } from './credit.js';
 import { computeOutlook, stepMoodAvg } from './outlook.js';
 import { startInstitutional } from './bots.js';
@@ -63,6 +63,20 @@ const CLOSED_MOOD_MAX = 0.35;
 /** Anlageklassen, deren fairer Kurs bei geschlossener Börse neuen Daten sofort folgt (#trackFv, BALANCING.md 58) */
 const FV_TRACK = new Set(['commodity', 'fx']);
 
+// ---------------------------------------------------------------- Dauerhafte Ereigniswirkung (docs/BALANCING.md, Abschnitt 59)
+// Ereignisse verschieben den fairen Kurs sofort (shiftFair). Ohne dauerhaften Anteil zog die Rückkehr zum inneren Wert
+// (pullHalfLifeDays) die ganze Wirkung binnen Wochen wieder heraus – „gegen die Meldung handeln“ war leicht im Plus. Jetzt
+// geht ein Anteil zusätzlich in den inneren Wert (fund.evLog, klingt über ein Spieljahr ab); nur der Rest (die Überreaktion)
+// läuft wie bisher zurück. Reine Marktstimmung (sent × 0,004 je Meldung) bleibt vorübergehend.
+/** Branchen- und Themenmeldungen: dauerhafter Anteil; Meldung über die Firma selbst (n.symbol): NEWS_PERM_OWN */
+export const NEWS_PERM = 0.5, NEWS_PERM_OWN = 0.6;
+/** Konjunkturdaten und Frühindikatoren: dauerhafter Anteil und Wirkung je Standardabweichung der Überraschung × Konjunkturbeta */
+export const MACRO_PERM = 0.5, MACRO_SURPRISE_K = 0.005, PMI_SURPRISE_K = 0.003;
+/** Wahl: Wirkung je Einheit Überraschung bei der Wirtschaftsfreundlichkeit der Regierung und dauerhafter Anteil */
+export const ELECTION_K = 0.04, ELECTION_PERM = 0.5;
+/** Konsumklima: dauerhafter Anteil der Wirkung auf Konsum und Automobil */
+export const CLIMATE_PERM = 0.5;
+
 export class Economy {
   constructor(g) {
     this.g = g;
@@ -76,12 +90,23 @@ export class Economy {
   get cfg() { return this.g.cfg; }
   get macro() { return this.g.macro; }
 
-  /** Kontext für die Bewertung: Zinsniveau inkl. erwarteter Zinsänderung, eingepreiste Gesetze */
+  /**
+   * Kontext für die Bewertung: Zinsniveau inkl. eingepreistem Zinspfad, eingepreiste Gesetze.
+   *  – baseRate: kurzer Zins = Leitzins + gewichteter erwarteter Pfad über vier Sitzungen (world.pathShift); Zinsmarge der
+   *    Banken, kurzes Ende der Zinskurve
+   *  – nextRate: Leitzins + erwartete Änderung der nächsten Sitzung (Rohstoffe, Dollar und Krypto wie bisher)
+   *  – discRate: Diskontsatz der Aktien = 0,3 × kurzer Zins + 0,7 × 10-jährige Rendite (ohne Risiko und Stimmung) + ½ Risiko
+   *  – rateEff: kurzer Zins + ½ Risiko (bisherige Bedeutung, für Anzeigen und ältere Aufrufer)
+   */
   ctx() {
     const ext = this.g.assets?.ext() ?? { oil: 0, usd: 0, risk: 0 };
-    const rateEff = this.macro.rate + (this.cbExpect?.mean ?? 0);
+    const rate = this.macro.rate;
+    const next = rate + (this.cbExpect?.mean ?? 0);
+    const short = rate + pathShift(this.cbExpect);
+    const infl = (this.macro.published ?? this.macro).inflation;
     return {
-      rateEff: rateEff + ext.risk * 0.5, baseRate: rateEff, risk: ext.risk, oil: ext.oil, gas: ext.gas ?? 0, usd: ext.usd, wheat: ext.wheat ?? 0,
+      rateEff: short + ext.risk * 0.5, baseRate: short, nextRate: next, discRate: equityDiscount(short, infl) + ext.risk * 0.5,
+      risk: ext.risk, oil: ext.oil, gas: ext.gas ?? 0, usd: ext.usd, wheat: ext.wheat ?? 0,
       expect: this.g.pol.expectFactors(), outlook: this.outlookF, energy: this.g.energy?.applied ?? null,
       day: this.g.day, quarterDays: this.cfg.quarterDays, growthAccrual: !!this.cfg.growthAccrual,
     };
@@ -89,7 +114,8 @@ export class Economy {
 
   /** Innerer Wert eines beliebigen Instruments (Aktie: Fundamentalwert, sonst Anleihe/Rohstoff/Devise) inkl. Unternehmensereignissen */
   valueOf(s, ctx) {
-    if (s.kind && s.kind !== 'stock') return this.g.assets.value(s, { ...ctx, rateEff: ctx.baseRate ?? ctx.rateEff });
+    // Anleihen am kurzen Zins mit Pfad; Rohstoffe, Dollar und Krypto an der nächsten Sitzung (unverändert gegenüber früher)
+    if (s.kind && s.kind !== 'stock') return this.g.assets.value(s, { ...ctx, rateEff: (s.kind === 'bond' ? ctx.baseRate : ctx.nextRate ?? ctx.baseRate) ?? ctx.rateEff });
     const v = fundamentalValue(s, ctx);
     let w = this.g.corp ? this.g.corp.adjust(s, v) : v;
     if (this.g.npcProd?.pending?.length) w = this.g.npcProd.adjust(s, w);   // angekündigte Produkttermine (npcproducts.js)
@@ -134,6 +160,41 @@ export class Economy {
       s.fv = after;
       if (s.fvRef) s.fvRef = after;   // schon eingepreist (#trackFv)
     }
+  }
+
+  /**
+   * Ereignis mit dauerhaftem Anteil: fairer Kurs springt um impact (Anteil, z. B. 0,01 = +1 %), der Anteil perm davon geht
+   * zusätzlich in den inneren Wert (fund.evLog) und läuft nicht über die Rückkehr zum inneren Wert zurück.
+   * opts.closed: bei geschlossener Börse dämpfen und deckeln wie Meldungen (#closedNews); opts.full: ungedämpft, zählt aber
+   * zum Deckel der Eröffnungslücke. Der Nachrichtendeckel gilt nur für Ursachen „Nachricht: …“ (opengap.js vergleicht ihn mit
+   * diesen); Konjunkturdaten und Wahlergebnisse laufen wie jede andere Neubewertung ungedeckelt (closed: false).
+   * Liefert die tatsächliche Wirkung (Anteil).
+   */
+  eventShift(s, impact, perm = 0, { closed = true, full = false } = {}) {
+    if (!s || s.delisted || !Number.isFinite(impact) || !impact || impact <= -1) return 0;
+    const x = closed ? this.#closedNews(s, impact, { full }) : impact;
+    if (!x || x <= -1) return 0;
+    this.shiftFair(s, 1 + x);
+    this.addPermanent(s, perm * Math.log(1 + x));
+    return x;
+  }
+
+  /** Dauerhaften Ereignisanteil (log.) in den inneren Wert einer Aktie buchen – der faire Kurs ist schon verschoben */
+  addPermanent(s, lr) {
+    if (!lr || !Number.isFinite(lr) || s?.kind !== 'stock' || !s.fund || s.delisted) return;
+    s.fund.evLog = Math.round(clamp((s.fund.evLog ?? 0) + lr, -0.5, 0.5) * 1e6) / 1e6;
+  }
+
+  /** Konjunktur- oder Frühindikator-Überraschung z (in Standardabweichungen) als Gewinninformation je Aktie, Ursache label */
+  #macroShift(z, k, label) {
+    const g = this.g;
+    const run = () => {
+      for (const s of g.stocks.values()) {
+        if (s.kind !== 'stock' || s.delisted) continue;
+        this.eventShift(s, clamp(k * z * (SECTORS[s.sector]?.gdpSens ?? 1), -0.025, 0.025), MACRO_PERM, { closed: false });
+      }
+    };
+    if (g.causes) g.causes.with(label, run); else run();
   }
 
   /** aktuelle annualisierte Volatilität */
@@ -406,6 +467,8 @@ export class Economy {
     if (ind.history.length > 60) ind.history.shift();
     const su = surprise.pmi / 2 + surprise.climate / 3;
     m.sentiment = nudgeMood(m.sentiment, su * 0.1);
+    // Überraschung der Frühindikatoren (su ≈ 1 je Standardabweichung) als Gewinninformation, zur Hälfte dauerhaft
+    if (Math.abs(su) >= 0.25) this.#macroShift(clamp(su, -4, 4), PMI_SURPRISE_K, `Frühindikatoren: ${su > 0 ? 'besser' : 'schlechter'} als erwartet`);
     for (const [k, sec] of Object.entries(SECTORS)) m.sectorMood[k] = clamp(m.sectorMood[k] + su * sec.gdpSens * 0.05, -1, 1);
     const p = (x) => x.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
     const txt = `Frühindikatoren: Einkaufsmanagerindex ${p(pmi)} (erw. ${p(consensus.pmi)}, ${pmi >= 50 ? 'Expansion' : 'Schrumpfung'}), Wiborien-Klimaindex ${p(climate)} (erw. ${p(consensus.climate)})`;
@@ -420,17 +483,28 @@ export class Economy {
     return d % e === 0 && this.cbAt && this.g.clock.now() < this.cbAt ? d : d + (e - (d % e));
   }
 
-  #expect(hint = null) {
-    this.revalue(() => {
-      const e = cbExpectation(this.macro);
-      if (hint !== null) {
-        // Forward Guidance: Erwartung verschiebt sich deutlich in Richtung des Signals
-        for (const k of Object.keys(e.probs)) e.probs[k] *= 0.5;
-        e.probs[hint] = (e.probs[hint] ?? 0) + 0.5;
-        e.mean = Object.entries(e.probs).reduce((a, [k, v]) => a + Number(k) * v, 0);
-      }
-      this.cbExpect = { ...e, forDay: this.nextCbDay(), hint };
-    });
+  #expect(hint) {
+    this.revalue(() => this.#setExpect(hint));
+  }
+
+  /**
+   * Markterwartung setzen (ohne Neubewertung – Aufrufer preisen über revalue ein): nächste Sitzung aus dem Monte-Carlo der
+   * öffentlichen Daten, nach einem Zinssignal zu CB_HINT_TRUST in Richtung des Signals; dazu der erwartete Pfad über vier
+   * Sitzungen (world.cbPath). Vorher war nur die nächste Sitzung eingepreist: Ein Zinszyklus lief Schritt für Schritt
+   * vorhersehbar in die Kurse (docs/BALANCING.md, Abschnitt 59).
+   */
+  #setExpect(hint) {
+    // ohne Angabe: ein Zinssignal für dieselbe Sitzung bleibt gültig (Konjunkturdaten am Sitzungstag löschen es nicht)
+    const forDay = this.nextCbDay();
+    if (hint === undefined) hint = this.cbExpect?.forDay === forDay && Number.isFinite(this.cbExpect?.hint) ? this.cbExpect.hint : null;
+    const e = cbExpectation(this.macro);
+    if (hint !== null) {
+      // Forward Guidance: Erwartung verschiebt sich deutlich in Richtung des Signals
+      for (const k of Object.keys(e.probs)) e.probs[k] *= 1 - CB_HINT_TRUST;
+      e.probs[hint] = (e.probs[hint] ?? 0) + CB_HINT_TRUST;
+      e.mean = Object.entries(e.probs).reduce((a, [k, v]) => a + Number(k) * v, 0);
+    }
+    this.cbExpect = { ...e, path: cbPath(this.macro, e.mean), forDay, hint };
   }
 
   #forwardGuidance() {
@@ -447,12 +521,14 @@ export class Economy {
     const g = this.g, m = this.macro;
     g.causes?.set('Zinsentscheid der Zentralbank');
     this.cbAt = 0;
-    const { decision, votes } = councilVote(m);
+    const { decision, votes } = this.councilDecision();
     const expected = this.cbExpect?.mean ?? 0;
     const surprise = decision - expected;
+    // Neuer Leitzins und gleich die Erwartung für die folgenden Sitzungen (Pfad ab dem neuen Zins) in einem Schritt: Ein
+    // erwarteter Entscheid bewegt die Kurse kaum, eine Überraschung um sich selbst und die geänderte Pfaderwartung
     this.revalue(() => {
       m.rate = Math.max(0, +(m.rate + decision).toFixed(2));
-      this.cbExpect = { probs: { 0: 1 }, mean: 0, forDay: this.nextCbDay(), hint: null };
+      this.#setExpect(null);
     });
     if (Math.abs(surprise) > 0.1) for (const s of g.stocks.values()) bumpVol(s, 1.8);
     m.sentiment = nudgeMood(m.sentiment, -surprise * 0.5);
@@ -465,17 +541,38 @@ export class Economy {
     try { g.mktai?.cbDecision({ decision, expected, votes, rate: m.rate, news: cbNews }); } catch (e) { console.warn('[märkte/ki] zentralbank', e.message); }   // Pressekonferenz und Protokoll (mktai.js), nur Text
     g.addNews(cbNews, false);
     g.log('policy', txt);
-    // Erwartung für die nächste Sitzung bildet sich am nächsten Tag
+  }
+
+  /**
+   * Entscheid des Rats: Mit CB_HINT_FOLLOW folgt er dem Zinssignal vom Vortag (die Lage ändert sich über Nacht kaum),
+   * sonst entscheidet er frei nach der Taylor-Regel. Vorher wich jeder achte Entscheid vom Signal ab, 17 % der Entscheide
+   * überraschten um mehr als 10 Bp. (real nach einem Signal am Vortag unter 5 %). Die Stimmen werden beim Folgen gemeinsam
+   * verschoben, sodass der Median dem Entscheid entspricht.
+   */
+  councilDecision() {
+    const m = this.macro, e = this.cbExpect;
+    const cv = councilVote(m);
+    const hint = e && Number.isFinite(e.hint) && e.forDay === this.g.day ? e.hint : null;
+    if (hint === null || cv.decision === hint || Math.random() >= CB_HINT_FOLLOW) return cv;
+    const shift = hint - cv.decision;
+    const votes = cv.votes.map((v) => Math.max(-0.5, Math.min(0.5, v + shift))).sort((a, b) => a - b);
+    return { decision: votes[3], votes };
   }
 
   #release() {
     const g = this.g, m = this.macro;
-    const r = releaseMacro(m);
+    // Neue Daten und neue Zinserwartung in einem Schritt einpreisen: die veröffentlichte Inflation verschiebt die
+    // Inflationserwartung der Zinskurve und damit Anleihen und den Diskontsatz der Aktien, das BIP die Kreditaufschläge
+    let r = null;
+    this.revalue(() => { r = releaseMacro(m); this.#setExpect(); });
     const su = r.surprise;
     // Überraschungen bewegen Stimmung und Sektoren; Inflation über Zinserwartung
     m.sentiment = nudgeMood(m.sentiment, su.gdp * 0.3 - su.unemployment * 0.3 - Math.max(0, su.inflation) * 0.2);
     for (const [k, sec] of Object.entries(SECTORS)) m.sectorMood[k] = clamp(m.sectorMood[k] + su.gdp * sec.gdpSens * 0.15, -1, 1);
-    this.#expect();
+    // Wachstums- und Arbeitsmarktüberraschung als Gewinninformation: ≈ 0,5 % je Standardabweichung × Konjunkturbeta, zur
+    // Hälfte dauerhaft (MACRO_PERM); vorher bewegten Konjunkturdaten die Aktien nur über Stimmung und Zinserwartung
+    const z = clamp((su.gdp ?? 0) / 0.2 - 0.5 * (su.unemployment ?? 0) / 0.1, -4, 4);
+    if (Math.abs(z) >= 0.25) this.#macroShift(z, MACRO_SURPRISE_K, `Konjunkturdaten: Wachstum ${z > 0 ? 'besser' : 'schlechter'} als erwartet`);
     const p = (x) => x.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
     const txt = `Konjunkturdaten: Inflation ${p(r.inflation)} % (erw. ${p(r.consensus.inflation)}), Wachstum ${p(r.gdp)} % (erw. ${p(r.consensus.gdp)}), Arbeitslosigkeit ${p(r.unemployment)} % (erw. ${p(r.consensus.unemployment)})`;
     g.addNews({ id: `macro-${Date.now()}`, title: txt, source: 'Statistikamt', real: false, sentiment: clamp(su.gdp - su.unemployment, -1, 1) * 0.5, sectors: [], ts: Date.now() }, false);
@@ -566,7 +663,23 @@ export class Economy {
       normal[k] = xs.length ? xs.reduce((a, x) => a + x, 0) / xs.length : 0.03;
     }
     m.moodAvg ??= { ...m.sectorMood };
-    return { macro: m, rateEff: m.rate + (this.cbExpect?.mean ?? 0), ext: m.ext ?? g.assets?.ext() ?? {}, policy, normal };
+    return { macro: m, rateEff: m.rate + pathShift(this.cbExpect), ext: m.ext ?? g.assets?.ext() ?? {}, policy, normal };
+  }
+
+  /**
+   * Spielstand aus älterer Version (fund.valV < VAL_VERSION): Bewertung einmal umstellen, ohne den inneren Wert zu ändern
+   * (fundamentals.migrateValuation). Nach initOutlook, vor dem ersten refreshFv aufrufen. Liefert die Zahl umgestellter Aktien.
+   */
+  migrateValuation() {
+    const m = this.macro, ctx = this.ctx();
+    const base = m.rate + (this.cbExpect?.mean ?? 0);
+    const oldOut = computeOutlook({ ...this.#outlookInput(), rateEff: base, neutral: 2.5 });
+    let n = 0;
+    for (const s of this.g.stocks.values()) {
+      if (s.kind !== 'stock' || !s.fund) continue;
+      if (migrateValuation(s, { rateEff: base + (ctx.risk ?? 0) * 0.5, baseRate: base, outlook: oldOut[s.sector]?.factor ?? 1 }, ctx)) n++;
+    }
+    return n;
   }
 
   /** Ausblick still setzen (Start, Laden eines Spielstands): kein Kurssprung, der innere Wert enthält ihn sofort */
@@ -690,12 +803,15 @@ export class Economy {
 
     for (const s of g.stocks.values()) {
       if (s.kind !== 'stock' || s.delisted) continue;
-      let impact = sent * 0.004;
-      if (n.sectors.includes(s.sector)) impact += secV(s.sector) * rnd(0.004, 0.012);
-      impact = capped(s.symbol, this.#closedNews(s, (impact + (sectorEff[s.sector] ?? 0)) * scale));
+      const mkt = sent * 0.004;
+      // Branchen-, Themen- und Firmenteil: Information über die Gewinne, zum Teil dauerhaft (NEWS_PERM)
+      const spec = (n.sectors.includes(s.sector) ? secV(s.sector) * rnd(0.004, 0.012) : 0) + (sectorEff[s.sector] ?? 0);
+      const raw = (mkt + spec) * scale;
+      const impact = capped(s.symbol, this.#closedNews(s, raw));
       if (record && impact) record[s.symbol] = impact;
       if (!impact) continue;
       this.shiftFair(s, 1 + impact);
+      if (spec && raw) this.addPermanent(s, (n.symbol === s.symbol ? NEWS_PERM_OWN : NEWS_PERM) * Math.log(1 + clamp(spec * scale * (impact / raw), -0.5, 0.5)));
       bumpVol(s, 1 + Math.min(1, impact * impact * 1500));
       if (Math.abs(impact) > 0.005) affected.add(s.symbol);
       if (Math.abs(impact) > 0.015 && Math.random() < 0.5) startInstitutional(s, impact > 0 ? 'buy' : 'sell', Math.abs(impact) * 40);

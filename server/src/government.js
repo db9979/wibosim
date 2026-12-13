@@ -4,6 +4,7 @@
 import { NPC_PARTIES, OTHERS_SHARE, SEATS, THRESHOLD, PARTY_COLORS, MINISTRIES, NPC_FIRST, NPC_LAST, SECTORS, BILLS, TREND_GDP, nudgeMood } from './world.js';
 import { rnd, gauss, clamp, fmt, uid, cleanText, normCdf } from './util.js';
 import { noteLawCost, notePlayerTax, afterStep, budgetView } from './budget.js';
+import { ELECTION_K, ELECTION_PERM } from './economy.js';
 import { tzParts, zonedTs } from './calendar.js';
 
 const AXES = ['markt', 'staat', 'oeko'];
@@ -307,10 +308,31 @@ export class Government {
     const surprise = this.#marketFriendliness(this.coalition) - expectedMarkt;
     this.g.macro.sentiment = nudgeMood(this.g.macro.sentiment, surprise * 0.5);
     for (const s of this.g.stocks.values()) this.g.econ.bumpVol(s, 1.5);
+    this.#electionShift(surprise);
     this.history.unshift({ ts: this.g.clock.now(), kind: 'election', text: txt, seats: this.seats, before: before?.parties ?? [] });
     for (const [pid, partyId] of Object.entries(e.votes)) this.g.notify(pid, this.#electionMsg(partyId, { top, surprise, shares }));
     this.g.metaDirty = true;
     this.#push();
+  }
+
+  /**
+   * Kurswirkung der Wahlüberraschung: wirtschaftsfreundlicher als nach den Umfragen erwartet → Aktien steigen um
+   * ELECTION_K je Einheit (Zykliker etwas stärker), zur Hälfte dauerhaft im inneren Wert (economy.eventShift). Vorher wirkte
+   * die Wahl nur über die Stimmung (Halbwertszeit 2 Tage) – eine Überraschung von 0,5 bewegte den Index um ≈ 0,2 %
+   * (docs/BALANCING.md, Abschnitt 59).
+   */
+  #electionShift(surprise) {
+    const econ = this.g.econ;
+    if (!econ?.eventShift || !Number.isFinite(surprise) || Math.abs(surprise) < 0.02) return;
+    const run = () => {
+      for (const s of this.g.stocks.values()) {
+        if (s.kind !== 'stock' || s.delisted) continue;
+        const beta = 0.7 + 0.3 * (SECTORS[s.sector]?.gdpSens ?? 1);
+        econ.eventShift(s, clamp(ELECTION_K * surprise * beta, -0.05, 0.05), ELECTION_PERM, { closed: false });
+      }
+    };
+    const label = `Wahlergebnis: Regierung ${surprise > 0 ? 'wirtschaftsfreundlicher' : 'weniger wirtschaftsfreundlich'} als erwartet`;
+    if (this.g.causes) this.g.causes.with(label, run); else run();
   }
 
   #pollAverage() {

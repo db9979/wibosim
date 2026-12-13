@@ -278,11 +278,12 @@ test('Optionsscheine: Barausgleich zum Durchschnittskurs der letzten Minuten, gr
   const fp = sent.find((m) => m.type === 'derivExpiry' && m.id === call.id && m.pid === pusher.id);
   assert.ok(Math.abs(fh.price - pay(call.settleSpot)) < 1e-9, 'Halter: Auszahlung zum Referenzkurs');
   assert.ok(fp.price <= pay(ref0) + 1e-9 && fp.price <= fh.price, `Schieber: höchstens zum Kurs vor seinem Handel (${fp.price} ≤ ${pay(ref0)})`);
-  // Schutz greift (und wird erklärt), wenn der Kurs vor dem eigenen Handel für den Schieber ungünstiger war als der Referenzkurs
-  if (pay(ref0) < pay(call.settleSpot) - 1e-9) {
+  // Der Schutz greift nur, wenn der Referenzkurs über dem Kurs vor dem eigenen Handel liegt (je nach Zufallsfolge kann der
+  // Durchschnitt der letzten Minuten trotz der hochgeschobenen Schlussauktion darunter liegen – dann gilt er für alle gleich)
+  if (call.settleSpot > ref0 + 1e-9) {
     assert.ok(sent.some((m) => m.type === 'derivExpiry' && m.pid === pusher.id && m.guarded), 'Meldung nennt den Schutz');
     assert.ok(pusher.inbox.some((i) => /Durchschnittskurs/.test(i.text) && /selbst gehandelt/.test(i.text)), 'Benachrichtigung erklärt die Abrechnung');
-  }
+  } else assert.equal(fp.price, fh.price, 'Referenzkurs unter dem Kurs vor dem Handel: gleiche Abrechnung');
 });
 
 test('Umsatzband: öffentlich ohne Spielerkennzeichen, auch aus alten Spielständen', async () => {

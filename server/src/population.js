@@ -8,6 +8,7 @@
 // Das Sprachmodell liefert nur Einschätzung und Text – alle Zahlen sind begrenzt und werden mit den Regeln gemischt.
 import { noteLawCost } from './budget.js';
 import { TREND_GDP, SECTORS } from './world.js';
+import { CLIMATE_PERM } from './economy.js';
 import { clamp, rnd, uid } from './util.js';
 import { PopVoice } from './popvoice.js';
 import { offRender } from './offtext/index.js';
@@ -330,7 +331,8 @@ JSON: {"groups": {"arbeit": 0, "rente": 0, "unter": 0, "jung": 0, "land": 0}, "r
       const target = clamp(this.#econ(k) + this.#lawPart(k), -1, 1);
       this.mood[k] = Math.round(clamp(this.mood[k] + ADJUST * (target - this.mood[k]) + rnd(-0.015, 0.015), -1, 1) * 1000) / 1000;
     }
-    // Konsumklima: Veränderung wirkt auf die Gewinnerwartung von Konsum und Automobil
+    // Konsumklima: Veränderung wirkt auf die Gewinnerwartung von Konsum und Automobil – zur Hälfte dauerhaft im inneren Wert
+    // (CLIMATE_PERM, economy.addPermanent); vorher lief die ganze Wirkung über die Rückkehr zum inneren Wert wieder heraus
     const c = this.climateNow(), dc = c - this.climate;
     this.climate = c;
     if (Math.abs(dc) > 0.002) {
@@ -338,7 +340,10 @@ JSON: {"groups": {"arbeit": 0, "rente": 0, "unter": 0, "jung": 0, "land": 0}, "r
       for (const s of g.stocks.values()) {
         if (s.kind !== 'stock') continue;
         const beta = s.sector === 'consumer' ? 0.1 : s.sector === 'auto' ? 0.05 : 0;
-        if (beta) g.econ.shiftFair(s, Math.exp(beta * dc * (this.cfg.popStrength ?? 1)));
+        if (!beta) continue;
+        const lr = beta * dc * (this.cfg.popStrength ?? 1);
+        g.econ.shiftFair(s, Math.exp(lr));
+        g.econ.addPermanent?.(s, CLIMATE_PERM * lr);
       }
       g.causes?.set(null);
     }

@@ -220,6 +220,16 @@ export function scoreNotch(s, f = s.fund) {
 // ---------------------------------------------------------------- Laufzeit
 const HIST_MAX = 80, DEFAULTS_MAX = 30;
 
+/** Rezessionssignal aus dem veröffentlichten Wachstum: 0 ab +0,5 %, 1 bei −1 %, höchstens 1,5 */
+export function recessionSignal(m) {
+  const gdp = m?.published?.gdp ?? m?.gdp ?? 1;
+  return clamp((0.5 - gdp) / 1.5, 0, 1.5);
+}
+/** Konjunkturfaktor der Kreditaufschläge: Stimmung und Rezessionssignal, Hochzins doppelt so empfindlich (0,7 … 3) */
+export function spreadCycle(m, hy) {
+  return clamp(1 - 0.35 * (m?.sentiment ?? 0) + (hy ? 1.2 : 0.6) * recessionSignal(m), 0.7, 3);
+}
+
 export class Credit {
   constructor(g, saved) {
     this.g = g;
@@ -256,14 +266,16 @@ export class Credit {
   notch(sym) { return this.g.stocks.get(sym)?.fund?.cr?.n ?? 8; }
   ratingOf(sym) { const c = this.g.stocks.get(sym)?.fund?.cr; return c ? RATINGS[c.n] : null; }
 
-  /** Risikoaufschlag einer Unternehmensanleihe (Pp.): Note des Emittenten, in schlechter Stimmung breiter */
+  /**
+   * Risikoaufschlag einer Unternehmensanleihe (Pp.): Note des Emittenten × Konjunkturfaktor (spreadCycle). In einer
+   * Rezession (veröffentlichtes Wachstum −1 %) weiten sich Hochzins-Aufschläge auf das ≈ 2,2-Fache, Investment Grade auf
+   * das ≈ 1,6-Fache, mit schlechter Stimmung bis zum Dreifachen (real 2,5–3× bzw. ≈ 2×; vorher höchstens 1,7×).
+   */
   spread(b) {
     const s = this.g.stocks.get(b.issuer);
     const n = s?.fund?.cr?.n ?? 8;
     if (n >= N_D) return spreadPp(N_C);
-    const m = this.g.macro;
-    const mood = clamp(1 - 0.35 * (m.sentiment ?? 0) + (isHighYield(n) ? 0.15 : 0.05) * Math.max(0, -(m.published?.gdp ?? 1)), 0.7, 1.7);
-    return spreadPp(n) * mood;
+    return spreadPp(n) * spreadCycle(this.g.macro, isHighYield(n));
   }
 
   /** Breite der Market-Maker-Quotes einer Anleihe (Faktor): je schlechter die Note, desto weiter */
