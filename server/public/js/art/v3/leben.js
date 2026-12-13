@@ -11,6 +11,8 @@
  * Bausteine der Lebensebene zu den Merkdaten m. h: Helfer aus weatherFxHtml { box, del, r, al, blob, L }.
  * Liefert ein Feld von HTML-Stücken.
  */
+const wx0 = (w) => w === 'rain' || w === 'storm' || w === 'snow' || w === 'fog';
+
 export function lifeParts(m, h) {
   const { box, del, r, al, blob, L } = h;
   const W = m.W, H = m.H;
@@ -42,6 +44,12 @@ export function lifeParts(m, h) {
   for (const b of of('beacon').slice(0, 2)) out.push(`<i class="wfx-bc" style="${box(b.x - b.r, b.y - b.r, 2 * b.r, 2 * b.r)};${del(1.6)}"></i>`);
   for (const l of of('led').slice(0, L === 2 ? 8 : 1)) out.push(`<i class="wfx-ld" style="${box(l.x - l.r, l.y - l.r, 2 * l.r, 2 * l.r)};background:${blob(l.col ?? '#ff3b30', 1)};animation-duration:${r.range(0.9, 2.6).toFixed(2)}s;${del(2)}"></i>`);
   if (L === 1) return out;
+  // ------------------------------------------------ draußen: ein Vogelschwarm zieht ab und zu über den Himmel
+  if (!m.room && !m.night && !wx0(m.wx) && (m.hz ?? H * 0.6) > H * 0.3) {
+    const du = r.range(22, 34), y = (m.hz ?? H * 0.6) * r.range(0.15, 0.55);
+    out.push(`<i class="wfx-bd wfx-bdf${r() < 0.5 ? ' rev' : ''}" style="${box(0, y, W * 0.09, H * 0.035)};animation-duration:${du.toFixed(1)}s;${del(du)}"><svg viewBox="0 0 40 10"><path d="M2 6q3-4 6 0q3-4 6 0M18 3q2-3 4 0q2-3 4 0M28 7q2.5-3.5 5 0q2.5-3.5 5 0" fill="none" stroke="#2a2e36" stroke-width="1.2" stroke-linecap="round"/></svg></i>`);
+  }
+  for (const j of of('jet').slice(0, 1)) out.push(`<i class="wfx-jt" style="${box(j.x - j.w / 2, j.y - j.h, j.w, j.h)}"></i>`);
   for (const p of of('ping').slice(0, 2)) {
     const R = p.r * 2.2;
     for (let j = 0; j < 2; j++) out.push(`<i class="wfx-pg" style="${box(p.x - R, p.y - R, 2 * R, 2 * R)};animation-delay:${-(j * 1.1).toFixed(2)}s"></i>`);
