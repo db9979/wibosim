@@ -7,7 +7,22 @@
 import { mix, lighten, darken, n, dq, P, R, C, E, Ln, O, clamp, glow, contact, castBox, castPole, human, windows, lamp } from './core.js';
 import { car } from './bauten.js';
 import { solid, shadowBox, column, steps, door, grid, curtain, awning, logoFront, mark, mastFlag, fence, barrier, cart, crate, fireBarrel, warnTri, tapeLine, rq, rqd, textAt, lit, truck } from './bau3.js';
-import { standing, protest, placard, banner3, figure, outfit } from './figur.js';
+import { standing, protest as protest0, placard, banner3, figure, outfit } from './figur.js';
+
+/**
+ * Demonstrationszug mit wippenden Schildern: die Schilder (Stiel in Holzfarbe bis Bildende des Teils) kommen in eine
+ * Gruppe mit der Klasse wbo, die sich in der vollen Animationsstufe um die Hand dreht (style.css).
+ */
+function protest(...a) {
+  let k = 0;
+  return protest0(...a).map((it) => ({ ...it, f: () => {
+    const s = it.f(), i = s.indexOf('stroke="#6a5038"');
+    if (i < 0 || typeof s !== 'string') return s;
+    const j = s.lastIndexOf('<path', i);
+    k++;
+    return `${s.slice(0, j)}<g class="wbo" style="animation-delay:-${((k * 0.53) % 1.5).toFixed(2)}s;animation-duration:${(1.3 + (k % 4) * 0.15).toFixed(2)}s">${s.slice(j)}</g>`;
+  } }));
+}
 import { ROOM_M } from './moebel.js';
 import { OWN_M } from './anlagen.js';
 import { WX_M } from './wetter.js';

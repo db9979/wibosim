@@ -5,12 +5,13 @@
 // tragen Klassen (wrt, wcr, wbo); fahrende Fahrzeuge (wdv) und gehende Passanten (wwk) bewegen sich samt ihrem Schatten
 // im stehenden Bild, so bleibt die Verdeckung richtig. Die Klassen wirken nur, wenn die volle Animationsebene da ist
 // (style.css: .wfx[data-l="2"] ~ svg). Kein Bild nennt echte Firmen, Marken oder Orte.
-import { mix, lighten, darken, n, dq, P, R, C, E, Ln, G, O, glow, contact, castBox, castPole, lamp, streetTree, bumpy, human, windows } from './core.js';
+import { mix, lighten, darken, n, dq, P, R, C, E, Ln, G, O, glow, contact, castBox, castPole, lamp, streetTree, bumpy, human, windows, winterTree } from './core.js';
 import { car } from './bauten.js';
 import { solid, shadowBox, rq, textAt, fence, mark, door } from './bau3.js';
 import { standing } from './figur.js';
 import { quayCrane, freighter, boxStack, endStack, BOX } from './anlagen.js';
 import { funnel, bentTree } from './wetter.js';
+import { bikes } from './platz.js';
 
 const VEST = ['#f2c230', '#f07a28', '#d8e840'];
 /** Strecke zwischen zwei Weltpunkten */
@@ -951,7 +952,291 @@ function tornadoItems(c, p, pl, r) {
   return { items, sky, front: P(lv, c.T.snow ? '#e8ecf0' : '#6a6a3a', O(0.8)), people: 2 };
 }
 
+
+// ================================================================================================ Stadtstraße
+/**
+ * Laubbaum wie fotografiert: konischer Stamm, Hauptäste in die Krone, Krone aus mehreren unregelmäßigen Laubballen
+ * mit Schattenseite unten, Lichtseite zur Sonne und Lücken, durch die das Astwerk zu sehen ist. Im Winter kahl.
+ */
+function realTree(c, X, Z, r, hm = 9) {
+  const Y = c.ground(X, Z), T = c.T;
+  c.foot('Baum', X, Y, Z);
+  const [x, y] = c.p(X, Y, Z), h = c.sx(hm, Z), lx = c.side ?? 1;
+  let s = c.shadowOn(contact(c, X, Y, Z, 1.4, 1.0, 0.3) + (c.shA ? E(...c.p(X + c.shadowV[0] * hm * 0.6, Y, Z + c.shadowV[1] * hm * 0.6), c.sx(hm * 0.3, Z), Math.max(2, c.sx(hm * 0.3, Z) * 0.25), c.shCol) : ''));
+  if (h < 4) return s;
+  if (T.snow) return s + winterTree(c, x, y, h, r, Z, h > 60 ? 3 : 2);
+  let leaf = T.night ? '#2c4a3a' : r.pick(['#4f7f3e', '#5a8a44', '#46743c', '#6a8c48']);
+  if (c.tod === 'dusk' || c.tod === 'dawn') leaf = mix(leaf, '#a07040', 0.25);
+  const dk = c.air(darken(leaf, 0.32), Z, 0.9), md = c.air(leaf, Z, 0.9), lt = c.air(lighten(mix(leaf, T.sunCol ?? '#f4f0d0', 0.25), 0.12), Z, 0.9);
+  const bark = c.air(r.pick(['#5a4a3c', '#4e4238', '#6a5a4a']), Z, 0.8);
+  const fx = x + r.range(-0.03, 0.03) * h, fy = y - h * r.range(0.3, 0.38), w0 = Math.max(1, h * 0.045);
+  s += P(`M${n(x - w0)} ${n(y)}L${n(fx - w0 * 0.55)} ${n(fy)}L${n(fx + w0 * 0.55)} ${n(fy)}L${n(x + w0)} ${n(y)}z`, bark);
+  if (h > 24) s += Ln(`M${n(x + lx * w0 * 0.5)} ${n(y)}L${n(fx + lx * w0 * 0.3)} ${n(fy)}`, lighten(bark, 0.2), Math.max(0.5, w0 * 0.3), O(0.6));
+  const k = h > 50 ? 7 : h > 18 ? 5 : 3, cl = [];
+  for (let i = 0; i < k; i++) {
+    const a = -Math.PI / 2 + (i / (k - 1 || 1) - 0.5) * 2.3 + r.range(-0.2, 0.2);
+    const d = h * r.range(0.14, 0.26), cx = fx + Math.cos(a) * d, cy = fy - h * 0.28 + Math.sin(a) * d * 0.9;
+    cl.push([cx, cy, h * r.range(0.16, 0.23)]);
+  }
+  let br = '';
+  for (const [cx, cy] of cl) br += `M${n(fx)} ${n(fy)}Q${n((fx + cx) / 2)} ${n(fy - (fy - cy) * 0.2)} ${n(cx)} ${n(cy + h * 0.05)}`;
+  s += Ln(br, bark, Math.max(0.6, w0 * 0.5));
+  cl.sort((a, b) => a[1] - b[1]);
+  let pd = '', pm = '', pl = '';
+  const kk = h > 60 ? 8 : 6;
+  for (const [cx, cy, rad] of cl) {
+    pd += bumpy(cx, cy, rad, kk, r, 0.22);
+    pm += bumpy(cx + lx * rad * 0.12, cy - rad * 0.16, rad * 0.78, kk, r, 0.24);
+    if (h > 30) pl += bumpy(cx + lx * rad * 0.3, cy - rad * 0.36, rad * 0.42, kk - 2, r, 0.28);
+  }
+  s += P(pd, dk) + P(pm, md) + (pl ? P(pl, lt, O(0.9)) : '');
+  return s;
+}
+
+const WALLS = ['#d8cfc0', '#c9b79c', '#b7c2c8', '#e2d8c4', '#a9b4a0', '#c8a890', '#dcd4cc', '#bfa58a'];
+const SHOPS = [['BÄCKEREI KORN', '#8a5a2a'], ['OPTIK KLAR', '#2f4a6a'], ['BLUMEN LINDE', '#3f6a3a'], ['SCHUHHAUS STEG', '#5a3a3a'], ['CAFÉ ECKE', '#6a4a2a'], ['BUCHLADEN', '#2a4a4a'], ['FRISEUR SCHNITT', '#4a3a5a'], ['FEINKOST', '#6a5a2a']];
+
+/**
+ * Stadthaus: Sockel, Ladengeschoss mit Schaufenstern und Schriftband, Obergeschosse mit Fenstern in Laibungen und
+ * Fensterbänken, Gesims mit Schattenkante, leichte Verschmutzung nach unten. o: { shop: [Name, Farbe] | null,
+ * win: (F, w) => SVG im Schaufenster, floors, awning }
+ */
+function townhouse(c, x0, x1, Z, h, col, r, o = {}) {
+  const T = c.T;
+  return solid(c, x0, x1, 0, h, Z, Z + 10, col, { face: (nm, F, w, hh, nv, ZZ) => {
+    if (nm === 'top') return '';
+    const wl = c.air(c.shade(col, nv, 1), ZZ, 1);
+    let t = P(F.q(0, 0, w, 0.55), c.air(darken(col, 0.3), ZZ, 0.9));
+    const gf = 4.2, fh = 3.2, rows = Math.max(1, Math.floor((hh - gf - 1) / fh)), cols = Math.max(1, Math.floor(w / 2.6)), dx = w / cols;
+    let rev = '', gl = '', on = '', sill = '';
+    const lit = T.win ?? 0;
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      const a = dx * i + (dx - 1.25) / 2, b = gf + 0.8 + j * fh;
+      rev += F.q(a - 0.14, b - 0.1, a + 1.39, b + 1.75);
+      (r() < lit ? (on += F.q(a, b, a + 1.25, b + 1.65)) : (gl += F.q(a, b, a + 1.25, b + 1.65)));
+      sill += F.q(a - 0.2, b - 0.22, a + 1.45, b - 0.08);
+    }
+    if (nm === 'front') {
+      t += P(rev, mix(wl, '#1a1a1a', 0.35)) + P(gl, c.air(T.night ? '#1a2240' : mix(T.sky[2] ?? '#9ab', '#2a3550', 0.5), ZZ, 0.85)) + P(on, c.air(T.night ? '#ffcf7a' : '#ffe2a6', ZZ, 0.5)) + P(sill, c.air(lighten(col, 0.25), ZZ, 0.9));
+      if (o.shop !== null) {
+        const [name, sc] = o.shop ?? r.pick(SHOPS);
+        const sg = c.air(T.night || T.lamps ? '#ffd690' : mix(T.sky[2] ?? '#9ab', '#1e2838', 0.6), ZZ, 0.8);
+        t += P(F.q(0.5, 0.55, w - 0.5, 3.3), c.air('#2a2c30', ZZ, 0.8)) + P(F.q(0.65, 0.65, w - 0.65, 3.2), sg);
+        let mu = '';
+        for (let m = 1; m < Math.max(2, Math.round(w / 3)); m++) mu += F.q(0.5 + ((w - 1) * m) / Math.max(2, Math.round(w / 3)) - 0.06, 0.65, 0.5 + ((w - 1) * m) / Math.max(2, Math.round(w / 3)) + 0.06, 3.2);
+        t += P(mu, c.air('#2a2c30', ZZ, 0.8));
+        if (o.win) t += o.win(F, w, ZZ);
+        t += P(F.q(0.3, 3.45, w - 0.3, 4.05), c.air(sc, ZZ, 0.8));
+        const q = F.pt(w / 2, 3.58), fs = Math.min(c.sx(0.42, ZZ), (c.sx(w - 1, ZZ) * 1.5) / Math.max(6, name.length));
+        if (fs > 3.5) t += `<text x="${n(q[0])}" y="${n(q[1])}" text-anchor="middle" font-size="${n(fs)}" font-weight="700" font-family="system-ui,sans-serif" fill="#f4f0e4">${name.replace(/&/g, '&amp;')}</text>`;
+      }
+      t += P(F.q(0, hh - 0.8, w, hh - 0.6), c.air(darken(col, 0.35), ZZ, 0.9)) + P(F.q(-0.15, hh - 0.6, w + 0.15, hh), c.air(lighten(col, 0.15), ZZ, 0.9));
+    } else t += P(rev, mix(wl, '#1a1a1a', 0.35), O(0.7));
+    const a0 = F.pt(0, hh), a1 = F.pt(0, 0);
+    t += P(F.q(0, 0, w, hh), c.lgu([[0, '#3a3028', 0], [0.7, '#3a3028', 0.04], [1, '#2a2420', 0.2]], 0, a0[1], 0, a1[1]));
+    return t;
+  } });
+}
+
+/** Linienbus: Wagenkasten mit Fensterband, Türen, Zielanzeige */
+function bus(c, X, Z, dir, r, o = {}) {
+  const Y = c.ground(X, Z), L = 12, x0 = X - L / 2, x1 = X + L / 2, wd = 2.5, col = o.col ?? '#e8c23a';
+  c.foot('Bus', X, Y, Z);
+  shadowBox(c, x0, x1, Z, Z + wd, 3.1, Y, 0.45);
+  let s = solid(c, x0, x1, Y + 0.35, Y + 3.1, Z, Z + wd, col, { snow: true, face: (nm, F, w) => {
+    if (nm !== 'front') return '';
+    const gl = c.air(mix('#22303e', c.T.sky[2] ?? '#9ab', 0.3), Z, 0.7);
+    let t = P(F.q(0.3, 1.25, w - 0.3, 2.65), gl) + P(F.q(0, 0, w, 0.3), '#2a2c30') + P(F.q(0, 2.8, w, 3.1), c.air(darken(col, 0.15), Z, 0.7));
+    let mu = '';
+    for (let i = 1; i < 7; i++) mu += F.q((w * i) / 7 - 0.05, 1.25, (w * i) / 7 + 0.05, 2.65);
+    t += P(mu, c.air(darken(col, 0.3), Z, 0.7));
+    for (const dxx of [dir > 0 ? w - 1.9 : 0.6, w / 2 - 0.6]) t += P(F.q(dxx, 0.3, dxx + 1.3, 2.65), c.air('#1e2830', Z, 0.7)) + P(F.q(dxx + 0.62, 0.3, dxx + 0.68, 2.65), c.air('#9aa0a8', Z, 0.7));
+    return t;
+  } });
+  s += textAt(c, dir > 0 ? x1 - 1.6 : x0 + 1.6, Y + 2.84, Z - 0.02, 0.24, o.line ?? '14 Nordring', c.air('#ffb43a', Z, 0.6), { weight: 700 });
+  for (const wx of [x0 + 2.2, x1 - 2.6]) s += wheelSide(c, wx, Y, Z, 0.5);
+  return s;
+}
+
+/** Wartehäuschen mit Glasrückwand, Dach, beleuchteter Werbevitrine und Haltestellenschild */
+function shelter(c, X, Z, r) {
+  const Y = c.ground(X, Z), w = 4.2, x0 = X - w / 2, x1 = X + w / 2, d = 1.5;
+  c.foot('Haltestelle', X, Y, Z);
+  const frame = c.air('#5a6068', Z, 0.7);
+  let s = rq(c, x0, Y + 0.2, x1 - 1.3, Y + 2.3, Z + d, c.air(mix('#cfe0ea', c.T.sky[2] ?? '#9ab', 0.4), Z, 0.6), O(0.45));
+  s += rq(c, x1 - 1.3, Y + 0.2, x1, Y + 2.3, Z + d - 0.02, c.air(c.T.night || c.T.lamps ? '#fff2d0' : '#e8ecef', Z, 0.6));
+  s += rq(c, x1 - 1.2, Y + 0.35, x1 - 0.1, Y + 2.15, Z + d - 0.03, c.air(r.pick(['#3a6a9a', '#c0503a', '#4a8a5a']), Z, 0.6), O(0.8));
+  for (const px of [x0, x1]) s += rq(c, px - 0.05, Y, px + 0.05, Y + 2.5, Z + d, frame);
+  s += solid(c, x0 - 0.2, x1 + 0.2, Y + 2.5, Y + 2.62, Z - 0.1, Z + d + 0.1, '#7a8088', { snow: true });
+  const sx = x0 - 0.8;
+  s += rq(c, sx - 0.04, Y, sx + 0.04, Y + 2.9, Z, frame) + C(...c.p(sx, Y + 2.75, Z - 0.01), Math.max(1, c.sx(0.25, Z)), c.air('#f2c230', Z, 0.6));
+  s += textAt(c, sx, Y + 2.66, Z - 0.02, 0.24, 'H', c.air('#1f6a3a', Z, 0.6), { weight: 800 });
+  return s;
+}
+
+/** Ampel am Bordstein */
+function signal(c, X, Z, r) {
+  const Y = c.ground(X, Z);
+  c.foot('Ampel', X, Y, Z);
+  let s = rq(c, X - 0.05, Y, X + 0.05, Y + 3.2, Z, c.air('#4a4e54', Z, 0.7)) + rq(c, X - 0.17, Y + 2.2, X + 0.17, Y + 3.2, Z - 0.02, c.air('#2a2c30', Z, 0.7));
+  const on = r.int(0, 2), cols = ['#ff4a3a', '#ffb43a', '#3ad06a'];
+  for (let i = 0; i < 3; i++) s += C(...c.p(X, Y + 3.03 - i * 0.32, Z - 0.03), Math.max(0.8, c.sx(0.11, Z)), i === on ? cols[i] : '#3a3c40');
+  return s;
+}
+
+/** Wartende oder plaudernde Gruppe (2 bis k Menschen dicht beieinander, einander zugewandt) */
+function group(c, items, X, Z, k, r, o = {}) {
+  for (let i = 0; i < k; i++) {
+    const Xi = X + (i - (k - 1) / 2) * r.range(0.55, 0.8), Zi = Z + r.range(-0.4, 0.4), rr = r.fork(`g${i}`);
+    items.push({ z: Zi, f: () => standing(c, Xi, Zi, rr, { back: o.back ?? rr.chance(0.4), dir: i < k / 2 ? 1 : -1, ...(o.each ? o.each(i, rr) : {}) }) });
+  }
+}
+
+/**
+ * Straßenzug als Bühne für Stadtmotive: Häuserzeile (Hauptgebäude in der Mitte, Nachbarn mit Läden), Gehweg mit Bäumen
+ * und Laternen, Fahrbahn mit fahrenden Autos, vorderer Gehweg mit Passanten. kind bestimmt das Hauptgebäude.
+ */
+function streetItems(c, p, pl, r, sc, kind) {
+  const items = [], X = pl.X, Z0 = pl.Z, T = c.T;
+  const zR0 = Z0 - 12, zR1 = Z0 - 4.2;
+  const hw = halfW(c, Z0, 1.25) + 6;
+  // Hauptgebäude
+  const F = {
+    strasse: { w: 12, h: 16, col: r.pick(WALLS), shop: r.pick(SHOPS) },
+    wahl: { w: 26, h: 12, col: '#a8583e', shop: null },
+    kiosk: { w: 11, h: 15, col: r.pick(WALLS), shop: ['KIOSK & LOTTO', '#7a2f2f'] },
+    reise: { w: 12, h: 16, col: r.pick(WALLS), shop: ['REISEBÜRO FERNWEH', '#1f4f7a'] },
+    apo: { w: 12, h: 16, col: r.pick(WALLS), shop: ['APOTHEKE AM MARKT', '#1f7a4a'] },
+  }[kind];
+  const fx0 = X - F.w / 2, fx1 = X + F.w / 2, hr = r.fork('haeuser');
+  const win = kind === 'reise' ? (Fc, w, ZZ) => {
+    // Bildschirm mit Weltkarte im Schaufenster, daneben ein Globus auf einem Sockel
+    const a = 1.2, b = 1.0;
+    let t = P(Fc.q(a, b, a + 2.6, b + 1.6), '#0e1a2a') + P(Fc.q(a + 0.1, b + 0.1, a + 2.5, b + 1.5), c.air('#2a6a9a', ZZ, 0.6));
+    const L = (u, v, ru, rv) => { const q = Fc.pt(a + u, b + v), qq = Fc.pt(a + u + ru, b + v + rv); return E(q[0], q[1], Math.abs(qq[0] - q[0]), Math.abs(qq[1] - q[1]), c.air('#7ab86a', ZZ, 0.6)); };
+    t += L(0.6, 1.05, 0.35, 0.18) + L(0.8, 0.55, 0.18, 0.3) + L(1.45, 1.05, 0.4, 0.2) + L(1.55, 0.62, 0.15, 0.28) + L(2.1, 0.45, 0.17, 0.1);
+    const g = Fc.pt(w - 2, 1.6), gr = c.sx(0.45, ZZ);
+    t += C(g[0], g[1], gr, c.air('#3a7ab0', ZZ, 0.6)) + E(g[0] - gr * 0.2, g[1] - gr * 0.1, gr * 0.4, gr * 0.5, c.air('#8ab86a', ZZ, 0.6)) + P(Fc.q(w - 2.15, 0.65, w - 1.85, 1.15), c.air('#8a6a3a', ZZ, 0.6));
+    return t;
+  } : kind === 'apo' ? (Fc, w, ZZ) => {
+    // grünes Kreuz an der Fassade (leuchtet), Regale im Fenster
+    let t = '';
+    for (let i = 0; i < 3; i++) t += P(Fc.q(0.9, 1.0 + i * 0.6, w * 0.4, 1.06 + i * 0.6), c.air('#e8e4dc', ZZ, 0.7));
+    return t;
+  } : null;
+  items.push({ z: Z0, f: () => { c.foot('Haus', X, 0, Z0); shadowBox(c, fx0, fx1, Z0, Z0 + 10, F.h, 0, 0.4); return townhouse(c, fx0, fx1, Z0, F.h, F.col, hr, { shop: F.shop, win }); } });
+  for (const sd of [-1, 1]) {
+    let xa = sd > 0 ? fx1 : fx0;
+    for (let i = 0; i < 6 && Math.abs(xa - X) < hw; i++) {
+      const w = hr.range(8, 13), h = hr.range(11, 19), col = hr.pick(WALLS), x0 = sd > 0 ? xa : xa - w, x1 = x0 + w, rr = hr.fork(`h${sd}${i}`), sh = rr.chance(0.85) ? rr.pick(SHOPS) : null;
+      const Zh = Z0 + (i % 2) * 0.4;
+      items.push({ z: Zh + 0.01, f: () => townhouse(c, x0, x1, Zh, h, col, rr, { shop: sh }) });
+      xa = sd > 0 ? x1 : x0;
+    }
+  }
+  // Extras am Hauptgebäude
+  if (kind === 'apo') items.push({ z: Z0 - 0.5, f: () => {
+    const q = c.p(fx1 - 0.2, 5.2, Z0 - 0.5), rr = Math.max(2, c.sx(0.45, Z0));
+    const g = T.night || T.lamps ? '#3ae07a' : '#2aa05a';
+    let t = rq(c, fx1 - 0.25, 4.6, fx1 + 0.05, 5.8, Z0 - 0.02, c.air('#5a6068', Z0, 0.7));
+    t += R(q[0] - rr, q[1] - rr * 0.33, rr * 2, rr * 0.66, g) + R(q[0] - rr * 0.33, q[1] - rr, rr * 0.66, rr * 2, g);
+    if (c.mirror == null) hook(c, { t: 'led', x: q[0], y: q[1], r: rr * 1.4, col: '#3ae07a' });
+    return t;
+  } });
+  if (kind === 'wahl') {
+    items.push({ z: Z0 - 0.02, f: () => textAt(c, X, 9.6, Z0 - 0.02, 0.85, 'GRUNDSCHULE AM WEIHERPARK', c.air('#f4efe2', Z0, 0.7), { weight: 700, ls: 1 }) + door(c, X, 0, Z0 - 0.02, 2.4, { h: 2.6, frame: '#3a3d44', lit: true }) + rq(c, X - 3, 3.0, X + 3, 3.3, Z0 - 0.5, c.air('#7a8088', Z0, 0.7)) });
+    // Aufsteller „Wahllokal“, Schlange vor der Tür
+    const Za = Z0 - 2.4, Xa = X + 2.6;
+    items.push({ z: Za, f: () => {
+      const Y = c.ground(Xa, Za);
+      c.foot('Aufsteller', Xa, Y, Za);
+      let t = P(dq([c.p(Xa - 0.45, Y, Za), c.p(Xa - 0.3, Y + 1.1, Za), c.p(Xa + 0.3, Y + 1.1, Za), c.p(Xa + 0.45, Y, Za)]), c.air('#f4f2ec', Za, 0.7));
+      t += rq(c, Xa - 0.32, Y + 0.65, Xa + 0.32, Y + 0.95, Za - 0.01, c.air('#1f4f9a', Za, 0.7)) + textAt(c, Xa, Y + 0.72, Za - 0.02, 0.15, 'WAHLLOKAL', '#ffffff', { weight: 800 }) + textAt(c, Xa, Y + 0.45, Za - 0.02, 0.1, 'Stimmbezirk 012', c.air('#1f4f9a', Za, 0.7), { weight: 700 });
+      return t;
+    } });
+    const qr = r.fork('schlange');
+    for (let i = 0; i < 9; i++) {
+      const Zq = Z0 - 1.0 - (i > 5 ? (i - 5) * 0.7 : 0), Xq = X - 0.9 - Math.min(i, 5) * 0.75 - (i > 5 ? 3.6 : 0) + qr.range(-0.1, 0.1), rr = qr.fork(`q${i}`);
+      items.push({ z: Zq, f: () => standing(c, Xq, Zq, rr, { back: false, dir: 1, hands: rr.chance(0.3) ? [[-8, 55], [10, 88]] : undefined }) });
+    }
+    items.push({ z: Z0 - 1.2, f: () => bikes(c, X + 7.5, Z0 - 1.2, r.fork('raeder')) });
+  }
+  if (kind === 'kiosk') {
+    // Zeitungsständer vor dem Laden: Gestell mit Zeitungsfächern, Kundschaft, jemand liest im Gehen
+    const Zk = Z0 - 1.6, Xk = X - 1.5;
+    items.push({ z: Zk, f: () => {
+      const Y = c.ground(Xk, Zk);
+      c.foot('Ständer', Xk, Y, Zk);
+      let t = solid(c, Xk - 0.9, Xk + 0.9, Y, Y + 1.25, Zk, Zk + 0.5, '#4a5058', { snow: true, face: (nm, Fq, w) => {
+        if (nm !== 'front') return '';
+        let u = '';
+        for (let j = 0; j < 3; j++) for (let i = 0; i < 4; i++) u += P(Fq.q(0.08 + i * 0.43, 0.15 + j * 0.38, 0.45 + i * 0.43, 0.48 + j * 0.38), c.air(['#f4f2ec', '#e8e2d0', '#f2e6c8', '#dfe6ec'][(i + j) % 4], Zk, 0.7)) + P(Fq.q(0.1 + i * 0.43, 0.4 + j * 0.38, 0.43 + i * 0.43, 0.45 + j * 0.38), c.air(['#c0262d', '#1f4f9a', '#2a2c30'][(i * 2 + j) % 3], Zk, 0.7));
+        return u;
+      } });
+      t += rq(c, Xk + 1.2, Y, Xk + 1.25, Y + 1.5, Zk, c.air('#4a4e54', Zk, 0.7)) + rq(c, Xk + 1.0, Y + 0.9, Xk + 1.9, Y + 1.5, Zk - 0.01, c.air('#f4f2ec', Zk, 0.7)) + textAt(c, Xk + 1.45, Y + 1.25, Zk - 0.02, 0.13, 'TAGESBLATT', c.air('#c0262d', Zk, 0.7), { weight: 800 }) + textAt(c, Xk + 1.45, Y + 1.03, Zk - 0.02, 0.08, 'Neu am Morgen', c.air('#2a2c30', Zk, 0.7), { weight: 600 });
+      return t;
+    } });
+    group(c, items, X + 1.8, Z0 - 2.0, 2, r.fork('kunden'), { back: true });
+    items.push({ z: Z0 - 3.2, f: () => standing(c, X - 4, Z0 - 3.2, r.fork('leser'), { hands: [[-8, 92], [8, 92]], dir: 1 }) + rq(c, X - 4.35, 1.38, X - 3.65, 1.75, Z0 - 3.4, c.air('#f2efe6', Z0, 0.7)) });
+  }
+  if (kind === 'reise') group(c, items, X - 1.5, Z0 - 1.2, 2, r.fork('schauen'), { back: true });
+  if (kind === 'apo') items.push({ z: Z0 - 1.5, f: () => standing(c, X + 2.5, Z0 - 1.5, r.fork('kunde'), { back: true }) });
+  // Gehweg hinten: Bäume in Baumscheiben, Laternen, Haltestelle bei der Straßenszene
+  const tr = r.fork('baeume');
+  for (let i = -3; i <= 3; i++) {
+    const Xt = X + i * 11 + tr.range(-1, 1), Zt = Z0 - 3.4;
+    if (Math.abs(Xt - X) < 4.5 || (kind === 'strasse' && Math.abs(Xt - (X - 6)) < 4)) continue;
+    items.push({ z: Zt, f: ((Xt, rr) => () => realTree(c, Xt, Zt, rr, rr.range(7, 10)))(Xt, tr.fork(`t${i}`)) });
+  }
+  for (const sd of [-1, 1]) items.push({ z: Z0 - 3.8, f: () => lamp(c, X + sd * 16, Z0 - 3.8, -1) });
+  if (kind === 'strasse') {
+    const Xs = X - 6;
+    // Haltestelle auf dem vorderen Gehweg, der Bus hält davor; Wartende von hinten und von der Seite
+    const Zs = zR0 - 2.2;
+    items.push({ z: Zs, f: () => shelter(c, Xs, Zs, r.fork('haeuschen')) });
+    group(c, items, Xs + 1.2, Zs - 0.9, 3, r.fork('wartende'), { back: true });
+    items.push({ z: zR0 + 0.5, f: () => bus(c, Xs + 2, zR0 + 0.5, -1, r.fork('bus'), { col: r.pick(['#e8c23a', '#d8dee4', '#c0392b', '#3a7a5a']) }) });
+    items.push({ z: zR1 + 0.3, f: () => signal(c, X + 9, zR1 + 0.3, r.fork('ampel')) });
+  }
+  // Fahrbahn: fahrende Autos in beiden Richtungen, eines parkt
+  const cr = r.fork('autos'), CC = ['#2f5d8a', '#e2e0d8', '#8c2f2f', '#3a3a40', '#9aa2ac', '#c9c3b4', '#2a4a3a'];
+  for (let i = 0; i < 3; i++) {
+    const near = i !== 1, Zc = near ? zR0 + 1.6 : zR1 - 2.4, dir = near ? 1 : -1, Xc = X + (i - 1) * 13 + cr.range(-3, 3), col = cr.pick(CC), rr = cr.fork(`c${i}`);
+    if (!near) continue;
+    items.push({ z: Zc, f: () => driving(c, Xc, 0, Zc, 2.15, dir, 9, i + 3, () => car(c, Xc, Zc, dir, col, rr)) });
+  }
+  if (kind !== 'strasse' && kind !== 'wahl') { const Xp = X + (cr.chance(0.5) ? 8 : -8); items.push({ z: zR1 - 2, f: () => car(c, Xp, zR1 - 2, 1, cr.pick(CC), cr) }); }
+  // vorderer Gehweg: Bäume, Litfaßsäule, Passanten in Gruppen
+  for (const sd of [-1, 1]) { const Xt = X + sd * cr.range(8, 13), Zt = zR0 - 1.6; items.push({ z: Zt, f: () => realTree(c, Xt, Zt, tr.fork(`v${sd}`), 9) }); }
+  passers(c, items, zNear(c, 0, 4) * 1.1, zR0 - 0.8, r.fork('passanten'), 4);
+  const gp = r.fork('paar'), Zg = Math.max(zNear(c, 0, 4) * 1.2, zR0 - 3);
+  group(c, items, X - 7, Zg, 2, gp, { back: false });
+  // Boden: Asphalt, Bordsteine, Mittellinie, Zebrastreifen
+  const A = (z) => halfW(c, z, 1.3) + 2;
+  let g = flat(c, [[-A(zR0) + X, zR0], [A(zR0) + X, zR0], [A(zR1) + X, zR1], [-A(zR1) + X, zR1]], 0.01, c.air(T.snow ? '#d8dde2' : '#4a4c50', Z0, 0.8));
+  for (const [za, zb] of [[zR0 - 0.25, zR0], [zR1, zR1 + 0.25]]) g += flat(c, [[-A(za) + X, za], [A(za) + X, za], [A(zb) + X, zb], [-A(zb) + X, zb]], 0.02, c.air('#b8b4ac', Z0, 0.8));
+  let dash = '';
+  const zm = (zR0 + zR1) / 2;
+  for (let x = X - A(zm); x < X + A(zm); x += 6) dash += dq([c.p(x, 0.02, zm - 0.07), c.p(x + 3, 0.02, zm - 0.07), c.p(x + 3, 0.02, zm + 0.07), c.p(x, 0.02, zm + 0.07)]);
+  if (!T.snow) g += P(dash, c.air('#e8e4d8', Z0, 0.8), O(0.85));
+  if (kind === 'strasse' || kind === 'wahl') {
+    let zb = '';
+    const xz = X + (kind === 'wahl' ? -8 : 4);
+    for (let i = 0; i < 6; i++) zb += dq([c.p(xz + i * 1.0, 0.02, zR0 + 0.3), c.p(xz + i * 1.0 + 0.5, 0.02, zR0 + 0.3), c.p(xz + i * 1.0 + 0.5, 0.02, zR1 - 0.3), c.p(xz + i * 1.0, 0.02, zR1 - 0.3)]);
+    g += P(zb, c.air('#ecebe4', Z0, 0.8), O(0.9));
+  }
+  if (T.wx === 'rain' || T.wx === 'storm') hook(c, { t: 'pud', ...(() => { const q = c.p(X + 3, 0, zR0 + 2); return { x: q[0], y: q[1], rx: c.sx(1.5, zR0 + 2), ry: c.sx(0.3, zR0 + 2) }; })() });
+  return { items, ground: g, people: 2, keep: (Xp, Zp) => Zp < zNear(c, 0, 4) };
+}
+function streetPre(c, p, pl) { pl.noPlaza = true; pl.noFlags = true; }
+const STREET = (kind, w = 30) => ({ fam: 'stadt', dims: { w, h: 16, d: 10 }, frac: 1.3, fit: false, center: true, tf: { wide: 0.5, close: 0.55, low: 0.36, high: 0.62 }, eye: { wide: 4, close: 3.5, low: 2, high: 12 }, pre: streetPre, build: (c, p, pl, r, sc) => streetItems(c, p, pl, r, sc, kind) });
+
 export const SZENEN_M = {
+  'verkehr:bushaltestelle': STREET('strasse'),
+  'politik:wahlurne': STREET('wahl', 24),
+  'generic:zeitungsstapel': STREET('kiosk'),
+  'generic:globus': STREET('reise'),
+  'gesundheit:apotheke': STREET('apo'),
   'wetter:windhose': { dims: { w: 9, h: 3, d: 6 }, frac: 0.55, fit: false, tf: { wide: 0.5, close: 0.55, low: 0.36, high: 0.6 }, eye: { wide: 1.7, close: 1.7, low: 1.3, high: 6 }, build: tornadoItems },
   'gesundheit:klinik': { fam: 'stadt', dims: { w: 50, h: 33, d: 14 }, frac: 1.2, fitK: 1.0, center: true, tf: { wide: 0.42, close: 0.46, low: 0.3, high: 0.55 }, eye: { high: 14 }, pre: hospitalGround, build: (c, p, pl, r, sc) => hospitalItems(c, p, pl, r, sc, 'klinik') },
   'gesundheit:rettungswagen': { fam: 'stadt', dims: { w: 50, h: 33, d: 14 }, frac: 1.25, fitK: 1.0, center: true, tf: { wide: 0.42, close: 0.44, low: 0.3, high: 0.55 }, eye: { high: 14 }, pre: hospitalGround, build: (c, p, pl, r, sc) => hospitalItems(c, p, pl, r, sc, 'rtw') },
