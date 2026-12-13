@@ -2,6 +2,7 @@
 // mit Frist und einem Knopf, der direkt an die richtige Stelle springt. Dazu die Zähler im Kopf („N zu tun“),
 // an den Menüpunkten, am „Mehr“-Knopf und im Mehr-Menü. Die Einträge berechnet der Server (todo.js) und schickt
 // sie bei jeder Änderung als Nachricht „todo“; „Gesehen“ (Erledigtes quittieren) und „Für heute ausblenden“ laufen über WebSocket-Aktionen.
+import { realTod, greetOf } from './daytime.js';
 import { art } from './art.js';
 import { S, sub, changed, loggedIn } from './state.js';
 import { request, on } from './net.js';
@@ -132,10 +133,8 @@ function marketKpi() {
 }
 
 // ================================================================ Kopfbild: kleine Szene von Wiborg
-// Tageszeit aus der Börsenuhr, Wetter aus den Kartendaten (Hauptstadtregion), Stimmung und Motiv aus dem Leitindex.
-const TOD_OF = { preopen: 'dawn', opening: 'dawn', continuous: 'day', closing: 'dusk' };
+// Tageszeit nach der Uhr in Wiborg, Wetter aus den Kartendaten (Hauptstadtregion), Stimmung und Motiv aus dem Leitindex.
 const WX_OF = { regnerisch: 'rain', gewittrig: 'storm', stuermisch: 'storm', verschneit: 'snow', neblig: 'fog', grau: 'overcast', wolkig: 'overcast' };
-const GREET = { dawn: 'Guten Morgen', day: 'Guten Tag', dusk: 'Guten Abend', night: 'Guten Abend' };
 const SCENE_BG = ['bankenviertel', 'skyline', 'kanal', 'promenade', 'altstadt'];
 const motifOk = (k, tod) => { const m = MOTIFS.boerse.find((x) => x.k === k); return !!m && (!m.tods || m.tods.includes(tod)); };
 let geoTry = 0;
@@ -143,7 +142,7 @@ let picKey = '', picSvg = '';   // zuletzt gezeichnetes Kopfbild (render() läuf
 /** Stimmung im Kopfbild: {tod, base, w (Wetter), chg (WIBO-10 in %), mood, motif} */
 function sceneState() {
   const m = S.market;
-  const base = m?.after ? 'dusk' : TOD_OF[m?.phase] ?? 'night';
+  const base = realTod();
   const geo = geoCached();
   if (!geo && Date.now() - geoTry > 60_000) { geoTry = Date.now(); loadGeo().then((g) => { if (g && S.view === 'heute') paintScene(); }); }
   const w = geo?.weather?.wiborg ?? null;
@@ -171,7 +170,7 @@ function paintScene() {
   const cls = `td-scene td-tod-${st.base}`;
   if (box.className !== cls) box.className = cls;
   if (box._pic !== picKey) { box._pic = picKey; patch($('#tdScenePic'), picSvg); }
-  patch($('#tdSceneT'), `<p class="td-scene-g">${esc(GREET[st.base])}${name ? `, <b>${esc(name)}</b>` : ''}</p>
+  patch($('#tdSceneT'), `<p class="td-scene-g">${esc(greetOf())}${name ? `, <b>${esc(name)}</b>` : ''}</p>
       <p class="td-scene-s">${icon(st.base === 'night' ? 'moon' : 'sun', { size: 14 })} Wiborg${wtxt ? ` · ${wtxt}` : ''}${mk ? `<span class="td-scene-ix">${mk}</span>` : ''}</p>`);
 }
 

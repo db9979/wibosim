@@ -142,7 +142,7 @@ registerTodo('predict', (g, p, ctx) => {
 registerTodo('battles', (g, p, ctx) => [...(g.bat?.invites?.values() ?? [])]
   .filter((i) => i.to === p.id && ctx.wall < i.expiresAt)
   .map((i) => ({ id: `binv-${i.id}`, group: 'today', icon: 'swords', title: `Battle-Einladung von ${i.fromName}`,
-    detail: `${i.modeName}, ${i.durationMin} Minuten – annehmen oder ablehnen.`, deadline: i.expiresAt, target: { view: 'battles', anchor: 'btLists' } })));
+    detail: `${i.modeName}, ${i.durationMin > 0 ? `${i.durationMin} Minuten` : 'Wertung am nächsten Handelstag'} – annehmen oder ablehnen.`, deadline: i.expiresAt, target: { view: 'battles', anchor: 'btLists' } })));
 
 registerTodo('tournaments', (g, p, ctx) => (g.unl?.lockOf(p, 'battles') ? [] : g.tour?.list ?? [])   // Stufen: erst mit Battles
   .filter((t) => t.status === 'signup' && ctx.wall < t.signupEndsAt && t.signupEndsAt - ctx.wall < 2 * ctx.dayLen

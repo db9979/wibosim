@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.160.2', date: '2026-12-13', title: 'Begrüßung nach der Uhrzeit', items: [
+    { type: 'fix', text: 'Mein Tag: Begrüßung und Kopfbild richten sich nach der Uhrzeit in Wiborg statt nach der Börse – morgens um acht heißt es „Guten Morgen“ mit Morgendämmerung, auch wenn die Börse geschlossen ist. Sonnenauf- und -untergang folgen der Jahreszeit.' },
+    { type: 'fix', text: 'Auch das Bild des Firmensitzes zeigt Tag oder Nacht nach der Uhrzeit, nicht nach den Börsenzeiten.' },
+    { type: 'fix', text: 'Einladungen zu Wochenend-Battles (Wochenend-Portfolio, Montags-Tipp) zeigen nicht mehr „0 Minuten“, sondern die Wertung am nächsten Handelstag.' },
+  ] },
   { version: '0.160.1', date: '2026-12-12', title: 'Offline-Texte sauberer: Presse und Spielerfirma', items: [
     { type: 'besser', text: 'Presse- und Firmentexte ohne Sprachmodell lesen sich sauberer: Zahlen in richtiger Form, Verluste heißen Verluste, Firmennamen passen zur Branche, Wertungen passen zu den Zahlen.' },
     { type: 'fix', text: 'Doppelte Gedankenstriche und wiederholte Wortfolgen in Zeitungsartikeln, Pressemitteilungen und Admin-Texten entfernt; eine neue automatische Prüfung verhindert sie künftig.' },

@@ -177,7 +177,7 @@ export class Tournaments {
           m.status = 'running';
           m.note = '';
           for (const [me, opp] of [[pa, pb], [pb, pa]]) {
-            g.notify(me.id, { kind: 'tournament', title: `${rn} gegen ${opp.name} · ${t.name}`, text: `Dein Battle läuft: ${t.modeName}, ${t.durationMin} Min.`, action: { tab: 'battles' } });
+            g.notify(me.id, { kind: 'tournament', title: `${rn} gegen ${opp.name} · ${t.name}`, text: `Dein Battle läuft: ${t.modeName}${t.durationMin > 0 ? `, ${t.durationMin} Min.` : ', Wertung am nächsten Handelstag'}`, action: { tab: 'battles' } });
           }
           return;
         } catch { /* fällt unten auf kampflos zurück */ }

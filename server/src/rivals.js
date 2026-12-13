@@ -742,7 +742,7 @@ export class Rivals {
         this.g.notify?.(other, { kind: 'battle', title: m.title, text: m.text, action: { tab: 'battles', ...(bt.tournament ? {} : { rematch: bt.id }) } });
       };
       if (!this.mind.on) { send(fallback); continue; }
-      this.mind.say(p, `Dein Battle (${bt.modeName}, ${bt.durationMin} Minuten) gegen ${this.g.players.get(other).name} ist vorbei: Du hast ${won ? 'gewonnen' : 'verloren'}, ${pctTxt(mine)} gegen ${pctTxt(theirs)}. Schick deinem Gegner einen kurzen, fairen Spruch.`, send, fallback).catch(() => {});
+      this.mind.say(p, `Dein Battle (${bt.modeName}${bt.durationMin > 0 ? `, ${bt.durationMin} Minuten` : ''}) gegen ${this.g.players.get(other).name} ist vorbei: Du hast ${won ? 'gewonnen' : 'verloren'}, ${pctTxt(mine)} gegen ${pctTxt(theirs)}. Schick deinem Gegner einen kurzen, fairen Spruch.`, send, fallback).catch(() => {});
     }
   }
 

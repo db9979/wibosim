@@ -3,6 +3,7 @@
 // den kleinen Lageplan (locatorHtml) und das Bild des Firmensitzes samt Lageplan (hqFigHtml: Firmenporträt,
 // öffentliche Firmenansicht, Meine Firma). Alle Bausteine sind reine Texte mit Zustand in diesem Modul, damit das
 // Neuzeichnen der Seiten (patch/morph) sie nicht zurücksetzt; nach dem Laden der Daten werden Platzhalter ersetzt.
+import { hqTod } from './daytime.js';
 import { S } from './state.js';
 import { request } from './net.js';
 import { openModal } from './ui.js';
@@ -98,7 +99,7 @@ export function hqFigHtml(o) {
     let brand = null;
     try { brand = markColor(o.sym, o.name ?? '', o.mark !== undefined || o.sector ? { mark: o.mark ?? null, sector: o.sector } : {}); } catch { /* egal */ }
     const svg = hq({ seed: o.seed ?? o.sym, stage, sector: o.sector, crisis: o.crisis ?? f?.crisis ?? false, build: o.build ?? f?.build ?? false,
-      phase: S.market?.phase ?? 'continuous', after: S.market?.after ?? null, weather: geo?.weather?.[region]?.art ?? null, brand, logo, label: o.sym, name: o.name });
+      phase: hqTod(), after: null, weather: geo?.weather?.[region]?.art ?? null, brand, logo, label: o.sym, name: o.name });
     const R = REGIONS[region];
     const sites = (f?.sites ?? []).length > 1 ? f.sites.filter((x) => !x.main).map((x) => REGIONS[x.region]?.short).filter(Boolean) : (o.sites ?? []).slice(1);
     return `<figure class="hq-fig ${o.cls ?? ''}" data-geo-frag="${key}"><div class="hq-pic">${svg}</div>
