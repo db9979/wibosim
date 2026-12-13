@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.172.1', date: '2026-12-13', title: 'Prüfungen stabiler', items: [
+    { type: 'fix', text: 'Die automatische Prüfung der Analystentexte wählt die absichtlich fremde Zahl jetzt so, dass sie nicht zufällig in den Firmendaten vorkommt. Die Prüfung der Seitenbreite nennt bei Überbreite das verursachende Element. Damit gehen die Neuerungen aus 0.172.0 live.' },
+  ] },
   { version: '0.172.0', date: '2026-12-13', title: 'Börse realistischer (3): Bewertung und Konjunktur', items: [
     { type: 'besser', text: 'Wachstumsaktien steigen nicht mehr planbar schneller als andere: Ihr hohes KGV preist das erwartete Wachstum fair ein.' },
     { type: 'besser', text: 'Rezessionen treffen Zykliker wie Auto, Chemie und Industrie hart, Versorger, Pharma und Gesundheit dagegen kaum.' },

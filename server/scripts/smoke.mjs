@@ -576,6 +576,16 @@ try {
             if (r.width && r.height && r.height < 31.5 && el.offsetParent !== null) small.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]} ${Math.round(r.height)} px „${el.textContent.trim().slice(0, 20)}“`);
           }
         }
+        // Überbreite ohne Fund im Bereich: Verursacher in der ganzen Seite suchen (auch ausgenommene Leisten), damit die Meldung ihn nennt
+        if (!wide.length && document.documentElement.scrollWidth > W + 1) {
+          const all = [];
+          for (const el of document.querySelectorAll('body *')) {
+            const r = el.getBoundingClientRect();
+            if (r.width && r.right > W + 1 && el.offsetParent !== null) all.push([r.right, `${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}#${el.id || ''} (rechts ${Math.round(r.right)} px)`]);
+          }
+          all.sort((a, b) => b[0] - a[0]);
+          wide.push(...all.slice(0, 5).map((x) => `außerhalb: ${x[1]}`));
+        }
         return { sw: document.documentElement.scrollWidth, W, wide: [...new Set(wide)].slice(0, 5), small: [...new Set(small)].slice(0, 5), cards: document.querySelectorAll('#v-gruender .card, #v-gruender .fm-head').length };
       }, dk === 'phone');
       const fmCheck = (tag, g) => {
