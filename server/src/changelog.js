@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.165.0', date: '2026-12-13', title: 'Lebendige Innenräume mit echten Menschen', items: [
+    { type: 'neu', text: 'Nachrichtenbilder aus Handelssaal, Pressekonferenz, Plenarsaal, Labor, Reinraum, Quantenlabor und Tresor neu gezeichnet: Menschen mit vollständigem Körper (Kopf, Hals, Schultern, Arme, Hände, Hüfte, Beine) und natürlichen Haltungen statt zufälliger Posen.' },
+    { type: 'besser', text: 'Haltungen passen zur Lage: bei schlechten Nachrichten Hände am Kopf und viele Handys hoch, bei guten Jubel oder ein hochgehaltener Kolben; Nachbarn machen nicht alle dasselbe.' },
+    { type: 'besser', text: 'Wer sitzt, sitzt auf einem Stuhl; Kopf und Körper schauen immer in dieselbe Richtung; Gesichter mit Augen, Mund und Frisur.' },
+    { type: 'besser', text: 'Pressekonferenz mit echten Fernsehkameras auf Stativ und Fotografen, die Kamera und Blitz vor dem Gesicht halten.' },
+    { type: 'fix', text: 'Laborregale verdecken keine Köpfe mehr, der Reinraum hat keine Fenster und keine Flaschenregale mehr.' },
+  ] },
   { version: '0.164.1', date: '2026-12-13', title: 'Infomonitor-Einstellungen ohne „Zu viele Anfragen“', items: [
     { type: 'fix', text: 'Infomonitor: Beim Ein- und Ausschalten mehrerer Seiten kam nach wenigen Klicks „Zu viele Anfragen, bitte warten“. Jeder Haken lud alle Vorschaubilder neu; jetzt werden nur fehlende Vorschauen geholt, gebündelt nach einer kurzen Pause, und die Vorschauen haben eine eigene, großzügigere Grenze.' },
   ] },
