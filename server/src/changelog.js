@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.168.2', date: '2026-12-13', title: 'Prüfung des WiboCoin-Wochenendes stabil', items: [
+    { type: 'fix', text: 'Die automatische Prüfung, ob WiboCoin am Wochenende ruhig bleibt, wertet jetzt mehr Wochenenden aus und hängt nicht mehr an einzelnen Zufallsfolgen. Damit gehen die Neuerungen aus 0.168.0 live.' },
+  ] },
   { version: '0.168.1', date: '2026-12-13', title: 'Prüfung des Barausgleichs stabil', items: [
     { type: 'fix', text: 'Die automatische Prüfung des Barausgleichs zum Durchschnittskurs prüft jetzt die Rechenregel selbst und schlägt nicht mehr zufällig fehl. Damit gehen die Neuerungen aus 0.168.0 live.' },
   ] },
