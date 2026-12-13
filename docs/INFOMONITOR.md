@@ -644,6 +644,10 @@ GET  /api/device/frame …  X-Cap: act           → X-Act „<nonce>/<n>/<p>/<e
 GET  /api/device/frames?…&acts=1                → Zeilen „<P[.k]> <200|304> <länge> <etag> <seiten-id> <unterseiten> <aktionen|->“
 POST /api/device/act {page, act, nonce}         → 200 {ok:true, text} | 409 {code:"stale"|"same"} | 410 {code:"expired"}
                                                   | 400 {code:"invalid"} | 422 {code:"refused"} | 429 {code:"rate"}
+ab Firmware 1.8.0 zusätzlich (X-Firmware ≥ 1.8.0 oder X-Cap: ttl, p20):
+GET  /api/device/frame|bundle …  X-Cap: ttl     → X-Ttl <sekunden> (Gültigkeit der Kopie, 0 = nicht aufheben)
+GET  /api/device/frames|bundle?…&ttl=1          → Zeilen mit 11. Feld „<ttl|->“
+     X-Cap: p20                                 → Plätze 1–20 mit Unterseiten (sonst 1–12), bis 16 Unterseiten je Abruf
 ```
 
 - `page` zählt über die eingeschalteten Seiten und läuft im Kreis (`page=6` bei 5 Seiten = Seite 1); `X-Page` ist die
@@ -1149,6 +1153,69 @@ zu prüfen ist: [`firmware/xteink-x3/README.md`](../firmware/xteink-x3/README.md
 - **X-Acts** mit optionalem 7. Feld Zeichenart (v voll, s schnell, t Teilbild, - keine) und Quelle `V` (Bild aus dem
   Vorab-Puffer im RAM); 6 Felder wie bisher bleiben gültig.
 
+## Ab Firmware 1.8.0: Cache auf SD-Karte und Vorabladen
+
+Ziel: noch schneller blättern und kürzer im WLAN, indem das Gerät seinen Speicher ausnutzt. Die Firmware schickt
+`X-Cap: act,rle,delta,clk,fast,bundle,spi,ttl,p20`. Geräte mit `X-Firmware` < 1.8.0 bzw. ohne `ttl`/`p20` sehen nichts davon
+(12 Plätze, Zeilen mit 10 Feldern, keine `X-Ttl`). RTC-Format „WB08“. Einzelheiten:
+[`firmware/xteink-x3/README.md`](../firmware/xteink-x3/README.md#neu-in-180).
+
+**Stufen des Zwischenspeichers**
+
+| Stufe | Inhalt | Wann |
+|---|---|---|
+| RAM | angezeigtes Bild (Vergleich fürs nächste Bild), **nächste und vorige** Seite (je 52 KB, `WIBO_PREFETCH_PREV`) | während das Display zeichnet; nur wenn danach 40 KB am Stück frei bleiben |
+| Flash (LittleFS, 1,4 MB) | alle Seiten und Unterseiten, **gepackt** (PackBits wie `z=1`, typisch 13–19 KB statt 52 KB) | immer zuerst, solange danach `WIBO_FLASH_MIN_FREE` (64 KB) frei bleiben |
+| SD-Karte (FAT, Ordner `/wibosim`) | Überlauf: was nicht mehr in den Flash passt | nur wenn eine Karte steckt und der Flash voll ist |
+
+- **Dateiformat „WBC3“**: Kopf (100 Byte: Seite, Unterseiten, ETag, Seiten-ID, Seitenauswahl, Ausrichtung, Server-Zeit des
+  Bilds, gepackte Länge, CRC32 der **entpackten** Ebene), danach die gepackte Ebene. Geschrieben wird in eine `.tmp`-Datei und
+  erst nach vollständigem Schreiben umbenannt (auf FAT: altes löschen, dann umbenennen) – ein Stromausfall hinterlässt nie
+  eine halbe Kopie. Beim Lesen wird entpackt und die CRC geprüft; falsche Kopien werden gelöscht. Alte Kopien („WBC1“/„WBC2“,
+  ungepackt) bleiben lesbar und werden beim nächsten Abruf ersetzt.
+- **Verschleiß**: gepackt schreibt das Gerät etwa ein Drittel der Bytes. Unveränderte Seiten (304) schreiben nichts; geändert
+  wird nur, was sich geändert hat (Differenz `delta`). Das Aufräumen läuft nur, wenn sich die Seitenzahl ändert.
+- **SD-Karte** (geteilter SPI-Bus mit dem Display, CS `WIBO_PIN_SD_CS` = GPIO 12 wie beim X4, am X3 nicht nachgemessen):
+  Das Gerät bindet die Karte **nur bei Bedarf** ein – wenn der Flash überläuft oder schon Kopien auf der Karte liegen (Merker
+  `/sd.txt` im Flash) –, höchstens einmal je Aufwachen, und gibt sie vor dem Tiefschlaf frei (CS hoch). Formatiert wird
+  nie; fremde Dateien im Ordner `/wibosim` werden gelöscht, alles außerhalb bleibt unberührt. Welche Kopien auf der Karte
+  liegen, merkt sich das Gerät im RTC-Speicher (ohne Verzeichnis-Durchlauf je Aufwachen). Keine oder kaputte Karte: nach
+  3 Fehlern (`WIBO_SD_FAIL_MAX`) 48 Aufwachen Pause (`WIBO_SD_PAUSE`), Merker weg – das Gerät arbeitet still nur mit dem Flash
+  weiter. `WIBO_SD=0` schaltet die Karte ganz ab.
+- **Vorabladen aller Seiten**: Plätze **1–20** statt 1–12 (`WIBO_CACHE_MAX_PAGES`, Server `cacheSlots`, `parseHave`) mit
+  Unterseiten; der Abruf mit Bild (`/bundle`) und der Sammelabruf liefern je Durchgang bis zu 16 Unterseiten (vorher 8).
+  Seiten ab Platz 13 blättern damit ohne WLAN.
+- **Gültigkeit je Seite** (`X-Ttl`, Sekunden; Zeilen im Sammelabruf mit `&ttl=1` bekommen ein 11. Feld, `-` = keine Angabe):
+  statische Seiten (Bedienung, Gesten, Begriff des Tages) gelten bis kurz nach Mitternacht (höchstens 24 h), alle anderen
+  2 × ihr eigener Takt (10 Min. bis 6 Std.). Nachtbild und Ersatzbilder: 0. Solange eine Kopie gilt, blättert das Gerät ohne
+  WLAN; danach wie bisher (Kopie mit „Stand vor …“ zeigen, nachladen). Ohne `X-Ttl` (älterer Server) gilt die alte Regel
+  (`WIBO_CACHE_MIN_AGE_S`, 2 × Takt).
+- **„Stand vor …“**: Die Zeit stammt aus der letzten Bestätigung (200 oder 304) bzw. – nach einem Neustart, wenn die
+  RTC-Werte weg sind – aus der im Kopf gespeicherten Server-Zeit des Bilds; so stimmt sie auch für Kopien von der Karte.
+- **Server**: rendert beim Abruf mit Bild erst, wenn die Pixel gebraucht werden (unveränderte Seiten nur Modell und Prüfsumme,
+  kein Rastern) – spart Rechenzeit und Antwortzeit nach einem Neustart. `devices.js copyTtl`, `cacheSlots`, `subBatchMax`.
+- **X-Diag** dazu sk (SD: 0 nicht eingebaut, 1 eingebunden, 2 Fehler, 3 Pause, 4 nicht gebraucht), sn (Kopien auf der Karte),
+  sm (Einbinden, ms), fk (freier Flash, KiB), cb/cw (Größe/Schreibdauer der letzten Kopie), ol/on (Seitenwechsel per Taste
+  ohne/mit WLAN seit dem Start).
+
+Erwartete Zeiten (gerechnet, nicht gemessen):
+
+| Vorgang | 1.7.0 | 1.8.0 |
+|---|---|---|
+| Kopie aus dem Flash lesen (52 KB bzw. ≈ 17 KB gepackt) | ≈ 50–150 ms | ≈ 15–40 ms + Entpacken ≈ 5 ms |
+| Kopie in den Flash schreiben (im WLAN-Fenster des Sammelabrufs) | ≈ 200–500 ms | ≈ 60–150 ms |
+| Blättern zur vorigen Seite | aus dem Flash | aus dem RAM (0 ms Lesen) |
+| Blättern auf Platz 13–20 | jedes Mal WLAN (≈ 2–4 s) | aus dem Speicher |
+| Statische Seite nach einer Stunde | WLAN (Kopie zu alt) | aus dem Speicher bis Mitternacht |
+| SD-Karte einbinden (nur bei Überlauf) | – | ≈ 50–200 ms, ohne Karte bis ≈ 1 s (danach Pause) |
+
+Die Zeichenzeit des Displays (schnell ≈ 0,5 s, voll ≈ 3 s) bleibt der größte Posten; der Gewinn liegt im ausgelassenen WLAN
+(≈ 2–4 s und der Strom dafür) und in kürzeren Schreibzeiten im WLAN-Fenster.
+
+**Am Gerät noch zu prüfen**: ob GPIO 12 am X3 wirklich die SD-Karte wählt (`[sd]`-Meldungen, `X-Diag sk`); ob der geteilte
+Bus Display-Bilder stört (Streifen nach Einbinden der Karte); Strom im Tiefschlaf mit eingesteckter Karte; Lese- und
+Schreibzeiten (`cb`, `cw`, `[zeit]`-Meldungen).
+
 ## Bildformat
 
 Der Server zeichnet jede Seite als SVG im **Hochformat 528 × 792** (`eink/pages.js`), rastert mit resvg und den mitgelieferten
@@ -1197,7 +1264,7 @@ schaltet sie in der Seitenliste ein.
 
 **Seitenzahl.** Die Firmware kennt keine feste Obergrenze für die Zahl der Seiten (`X-Pages` als Zahl, Blättern im Kreis), aber
 Flash-Zwischenspeicher, Vorabruf und Unterseiten gibt es nur für die Plätze 1–12 (`WIBO_CACHE_MAX_PAGES`, `rtcSubs` je Platz;
-Server `BATCH_MAX`, `parseHave` nimmt nur diese Plätze). Seiten ab Platz 13 holt das Gerät beim Blättern jedes Mal übers WLAN
+Server `BATCH_MAX` bzw. `cacheSlots`; ab Firmware 1.8.0 Plätze 1–20, also alle gleichzeitig einschaltbaren Seiten). Bis 1.7.0 gilt: Seiten ab Platz 13 holt das Gerät beim Blättern jedes Mal übers WLAN
 (langsamer, mehr Strom) und ohne Unterseiten – der Server meldet dort `X-Subs: 0`, damit das Gerät nichts Unerreichbares
 erwartet. Weil es inzwischen mehr als zwanzig Seiten gibt, gilt serverseitig eine Grenze für **gleichzeitig eingeschaltete**
 Seiten: höchstens `MAX_ON_PAGES` = 20 (`PUT /api/eink/prefs` antwortet sonst 400 „Höchstens 20 Seiten gleichzeitig“; die
@@ -1421,7 +1488,12 @@ python3 firmware/xteink-x3/tools/ca.py root.crt   # schreibt src/ca_local.h (nic
 | Flag | Vorgabe | Bedeutung |
 |---|---|---|
 | `WIBO_PIN_EPD_CS/DC/RST/BUSY` | 21 / 4 / 5 / 6 | Display-Steuerleitungen; BUSY aktiv-low (`WIBO_EPD_BUSY_LOW`) |
-| `WIBO_PIN_SCLK/MOSI` | 8 / 10 | SPI (MOSI teilt sich das Display mit der SD-Karte; `WIBO_PIN_SD_CS` wird hochgehalten, falls gesetzt) |
+| `WIBO_PIN_SCLK/MOSI` | 8 / 10 | SPI (geteilt mit der SD-Karte; MISO gehört der Karte) |
+| `WIBO_PIN_SD_CS` | 12 | ab 1.8.0: CS der SD-Karte (wie beim X4; −1 = keine Karte). Wird hochgehalten, solange das Display spricht |
+| `WIBO_SD` / `WIBO_SD_HZ` / `WIBO_SD_DIR` | 1 / 20 MHz / `/wibosim` | ab 1.8.0: SD-Karte als Überlauf des Zwischenspeichers (0 = aus), Takt, Ordner |
+| `WIBO_SD_FAIL_MAX` / `WIBO_SD_PAUSE` | 3 / 48 | ab 1.8.0: nach so vielen Fehlern beim Einbinden so viele Aufwachen Pause |
+| `WIBO_FLASH_MIN_FREE` | 64 KB | ab 1.8.0: so viel bleibt im Flash frei; was nicht passt, geht auf die Karte |
+| `WIBO_PREFETCH_PREV` | 1 | ab 1.8.0: auch die vorige Seite in den RAM vorladen |
 | `WIBO_SPI_HZ` | 10 MHz | SPI-Takt |
 | `WIBO_EPD_PSR_LUT` / `WIBO_EPD_TRES` / `WIBO_EPD_CDI` | 0x3F / 03 18 02 58 / A9 07 | Panel-Register (Wellenform immer aus den Registern 0x20–0x24) |
 | `WIBO_EPD_INVERT` | 0 | 1 = Schwarz und Weiß tauschen |
@@ -1443,7 +1515,7 @@ python3 firmware/xteink-x3/tools/ca.py root.crt   # schreibt src/ca_local.h (nic
 | `WIBO_IDLE_POLL_MS` | 20 | Abstand der Tastenabfragen im Light-Sleep (ohne Light-Sleep immer 20 ms); Entprellen (30 ms) und langer Druck werden wach gemessen |
 | `WIBO_CPU_IDLE_MHZ` / `WIBO_CPU_WIFI_MHZ` | 80 / 160 | CPU-Takt beim Zeichnen und Warten (WLAN aus) bzw. mit WLAN |
 | `WIBO_PAGE_CACHE` | 1 | Seiten-Zwischenspeicher im Flash (ab 1.2.0, nur Schwarzweiß); 0 = jede Seite beim Blättern über das WLAN holen |
-| `WIBO_CACHE_MAX_PAGES` | 12 | höchstens so viele Seiten speichern (je 52 KB) |
+| `WIBO_CACHE_MAX_PAGES` | 20 | höchstens so viele Seiten speichern (bis 1.7.0: 12, je 52 KB; ab 1.8.0 gepackt) |
 | `WIBO_CACHE_MIN_AGE_S` | 600 | Kopie gilt mindestens so lange als frisch, sonst bis 2 × Takt |
 | `WIBO_HOME_AFTER_MS` | 600000 | zurück auf Seite 1 |
 | `WIBO_RESET_HOLD_MS` | 10000 | Werkseinstellungen beim Start |
@@ -1559,10 +1631,15 @@ Die Firmware ist gebaut, aber **nicht an einem echten X3 erprobt**. Unsicher und
 - **Seiten-Zwischenspeicher (ab 1.2.0)**: LittleFS, Keep-Alive über TLS und die Zeiten sind nicht am Gerät gemessen –
   insbesondere die Schreibdauer in den Flash und ob die Verbindung zwischen zwei Seiten offen bleibt (`[netz] Verbindung war
   geschlossen` in den Gerätemeldungen). Notfalls `WIBO_PAGE_CACHE=0`.
+- **SD-Karte (ab 1.8.0)**: CS an GPIO 12 ist vom X4 übernommen und am X3 nicht nachgemessen; ebenso, ob die Karte vor dem
+  Einbinden (noch im SD-Modus) den Display-Verkehr auf dem geteilten Bus stört, wie viel Strom sie im Tiefschlaf zieht und
+  wie lange das Einbinden dauert. Fehlt die Karte oder klappt es nicht, arbeitet das Gerät nur mit dem Flash (`X-Diag sk`).
+  Notfalls `WIBO_SD=0`.
 - **Mehrere WLANs (ab 1.1.0)**: gebaut, aber nicht am Gerät erprobt – insbesondere Schnellstart-Zeiten, die Taste „Zurück“
   beim Start (Spannung der Tastenleiter geschätzt) und das Einrichtungs-WLAN mit Passwort bei laufender Suche.
 - **Flash-Größe**: Partitionstabelle für 4 MB (`default.csv`, zwei App-Bereiche für OTA, Datenpartition `spiffs` für den
-  Seiten-Zwischenspeicher); größerer Flash wird nicht genutzt.
+  Seiten-Zwischenspeicher); größerer Flash wird nicht genutzt. Ab 1.8.0 belegt die Firmware ≈ 93 % ihres App-Bereichs
+  (≈ 94 KB frei); gepackt passen alle 20 Seiten samt Unterseiten meist in die 1,4 MB Datenpartition.
 
 ## Quellen
 

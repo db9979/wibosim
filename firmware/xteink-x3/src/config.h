@@ -4,7 +4,7 @@
 #pragma once
 
 #ifndef WIBO_FW_VERSION
-#define WIBO_FW_VERSION "1.7.0"
+#define WIBO_FW_VERSION "1.8.0"
 #endif
 // Adresse des Spiels (z. B. https://boerse.example.org); leer = im Einrichtungs-WLAN eintragen
 #ifndef WIBO_SERVER_URL
@@ -31,9 +31,12 @@
 #ifndef WIBO_PIN_MOSI
 #define WIBO_PIN_MOSI 10
 #endif
-// Chip-Select der SD-Karte (teilt sich MOSI mit dem Display; wird hochgehalten). -1 = nicht vorhanden/unbekannt
+// Chip-Select der SD-Karte (teilt sich SCLK/MOSI mit dem Display, MISO gehört allein der Karte; wird hochgehalten, solange
+// das Display beschrieben wird). -1 = nicht vorhanden/unbekannt. Ab 1.8.0 Vorgabe 12 wie beim baugleichen X4 (GPIO 12 ist bei
+// Flash im DIO-Modus frei); am X3 nicht nachgemessen – die Firmware bindet die Karte nur ein, wenn sie gebraucht wird, und
+// fällt bei Fehlern still auf den Flash zurück (WIBO_SD 0 = gar nicht).
 #ifndef WIBO_PIN_SD_CS
-#define WIBO_PIN_SD_CS -1
+#define WIBO_PIN_SD_CS 12
 #endif
 // ab 1.7.0: Schreibtakt 20 MHz (bis 1.6.0: 10 MHz). Das Display wird nur beschrieben (keine Lesezugriffe über SPI, BUSY ist ein
 // eigener Pin). Meldet sich das Display bei 20 MHz nicht (kein BUSY nach dem Zeichenbefehl oder BUSY-Zeitüberschreitung),
@@ -243,8 +246,35 @@
 #ifndef WIBO_PAGE_CACHE
 #define WIBO_PAGE_CACHE 1         // 0 = wie bis 1.1.2: jede Seite beim Blättern über das WLAN holen
 #endif
+// ab 1.8.0: 20 Plätze (alle gleichzeitig möglichen Seiten, Server MAX_ON_PAGES) – die Kopien sind gepackt (≈ 13–19 KB)
 #ifndef WIBO_CACHE_MAX_PAGES
-#define WIBO_CACHE_MAX_PAGES 12   // höchstens so viele Seiten speichern (eine Seite = 52 KB)
+#define WIBO_CACHE_MAX_PAGES 20   // höchstens so viele Seiten speichern (bis 1.7.0: 12)
+#endif
+// ab 1.8.0: im Flash mindestens so viel frei lassen (Hilfsdatei, /shown.bin); darunter kommen Seiten auf die SD-Karte
+#ifndef WIBO_FLASH_MIN_FREE
+#define WIBO_FLASH_MIN_FREE (64 * 1024)
+#endif
+// ab 1.8.0: SD-Karte als Überlauf des Zwischenspeichers (nur wenn der Flash voll ist; Ordner WIBO_SD_DIR, nie formatieren).
+// Nach WIBO_SD_FAIL_MAX misslungenen Versuchen am Stück WIBO_SD_PAUSE Aufwachen lang nicht mehr versuchen.
+#ifndef WIBO_SD
+#define WIBO_SD 1
+#endif
+#ifndef WIBO_SD_HZ
+#define WIBO_SD_HZ 20000000
+#endif
+#ifndef WIBO_SD_DIR
+#define WIBO_SD_DIR "/wibosim"
+#endif
+#ifndef WIBO_SD_FAIL_MAX
+#define WIBO_SD_FAIL_MAX 3
+#endif
+#ifndef WIBO_SD_PAUSE
+#define WIBO_SD_PAUSE 48
+#endif
+// ab 1.8.0: neben der nächsten auch die vorige Seite während des Zeichnens in den RAM vorladen (zweiter Puffer, 52 KB; nur mit
+// genug freiem Speicher, WIBO_PREFETCH_RESERVE)
+#ifndef WIBO_PREFETCH_PREV
+#define WIBO_PREFETCH_PREV 1
 #endif
 #ifndef WIBO_CACHE_MIN_AGE_S
 #define WIBO_CACHE_MIN_AGE_S 600  // Kopie gilt mindestens so lange als frisch, sonst 2 × Takt (X-Refresh außerhalb der Nachtruhe)
@@ -395,6 +425,7 @@
 #ifndef WIBO_SUB_MAX
 #define WIBO_SUB_MAX 5
 #endif
+// (ab 1.8.0 mit gepackten Kopien: Unterseiten in den Flash, solange so viel frei bleibt, sonst auf die SD-Karte)
 #ifndef WIBO_SUB_MIN_FREE
 #define WIBO_SUB_MIN_FREE (3 * 53 * 1024)
 #endif

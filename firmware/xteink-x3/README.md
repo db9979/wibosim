@@ -11,7 +11,7 @@ pio run -e x3 -t upload       # per USB flashen
 |---|---|
 | `src/main.cpp` | Ablauf: WLAN (Schnellstart, stärkstes bekanntes Netz, neuer Standort), Kopplung, alle Seiten laden, Blättern aus dem Flash, Tasten, Tiefschlaf, OTA-Auslöser, `[zeit]`-Messungen; ab 1.3.0 Selbsttest, Graustufen-Wahl, Teilaktualisierung, Diashow am Netzteil, „Bitte laden“ |
 | `src/diff.cpp` | ab 1.7.0: Vergleich zweier Ebenen (Bänder, geänderte Pixel) und Wahl der Zeichenart (voll, schnell, Fenster); reines C++, Test `sh test/host_diff.sh` |
-| `src/cache.cpp` | Seiten-Zwischenspeicher im Flash (LittleFS auf der Datenpartition `spiffs`), zuletzt gezeigtes Bild für die Teilaktualisierung (`/shown.bin`, zeilenweiser Vergleich) |
+| `src/cache.cpp` | Seiten-Zwischenspeicher im Flash (LittleFS auf der Datenpartition `spiffs`, ab 1.8.0 gepackt, SD-Karte als Überlauf), zuletzt gezeigtes Bild für die Teilaktualisierung (`/shown.bin`, zeilenweiser Vergleich) |
 | `src/rollback.cpp` | Rückfall nach misslungenem Update: zählt Starts ohne erfolgreichen Abruf, nach 3 zurück auf die vorige App-Partition (ESP-IDF-Rollback + NVS-Zähler) |
 | `src/api.cpp` | Geräte-API (Kopplung, Seiten über eine Keep-Alive-Verbindung in RAM oder Flash, OTA mit SHA-256) |
 | `src/epd.cpp` | Displaytreiber (UC81xx-Befehlssatz, Werte aus `config.h`), Teilfenster (0x90/0x91/0x92), Graustufen mit wählbarer Wellenform |
@@ -95,6 +95,33 @@ erneut senden; Einschaltknopf kurz oder 3 Minuten nichts → zurück. Seitentast
 - Einmessung fragt die Tasten nach Lage ab (links am Rand, rechts am Rand, unten von links nach rechts) und meldet `pos`
   mit – Grundlage der Tastenschilder, die der Server neben die Knöpfe zeichnet.
 - Neue RTC-Kennung „WB06“: nach dem Aufspielen beginnt das Gerät einmal ohne gemerkte Werte.
+
+## Neu in 1.8.0
+
+Ziel: Speicher ausnutzen, seltener ins WLAN. Neu verhandelt über `X-Cap: …,ttl,p20`; ältere Server bleiben wie bisher
+(12 Plätze, alte Frische-Regel). Ausführlich: [`docs/INFOMONITOR.md`](../../docs/INFOMONITOR.md#ab-firmware-180-cache-auf-sd-karte-und-vorabladen).
+
+- **Gepackt im Flash** (Format „WBC3“): Kopien werden mit PackBits gepackt (`codec::pack`, gleiches Verfahren wie `z=1`),
+  typisch 13–19 KB statt 52 KB je Seite; CRC32 über die entpackte Ebene, Schreiben über `.tmp` und Umbenennen. Alte Kopien
+  (WBC1/2) bleiben lesbar.
+- **SD-Karte als Überlauf** (`WIBO_SD`, CS `WIBO_PIN_SD_CS` = 12, Ordner `/wibosim`): nur eingebunden, wenn der Flash unter
+  `WIBO_FLASH_MIN_FREE` (64 KB) fallen würde oder schon Kopien auf der Karte liegen; nie formatiert; nach 3 Fehlern 48
+  Aufwachen Pause. Ohne Karte merkt man nichts.
+- **20 Plätze** (`WIBO_CACHE_MAX_PAGES`, vorher 12) mit Unterseiten, bis 16 Unterseiten je Abruf.
+- **Gültigkeit vom Server** (`X-Ttl`, 11. Feld im Sammelabruf mit `ttl=1`): statische Seiten bis Mitternacht, sonst
+  2 × Takt; so lange blättert das Gerät ohne WLAN.
+- **Vorige Seite im RAM** (`WIBO_PREFETCH_PREV`): neben der nächsten auch die vorige Seite vorladen („Zurück“ ohne Flash).
+- **„Stand vor …“** auch nach einem Neustart richtig (Server-Zeit im Kopf der Kopie).
+- `X-Diag` sk, sn, sm, fk, cb, cw, ol, on; RTC-Kennung „WB08“ (einmal ohne gemerkte Werte, Kopien bleiben). Hauptschleife
+  mit 12 KB Stack.
+
+### Am Gerät prüfen (1.8.0 ist am X3 noch nicht erprobt)
+
+1. Ohne Karte: `X-Diag sk=0` oder `4`, keine Verzögerung beim Aufwachen, `fk` (freier Flash) bleibt über 64 KB.
+2. Gepackte Kopien: `cb` (Größe) ≈ 13–19 KB, `cw` (Schreibdauer) notieren; Blättern über alle Seiten ohne WLAN (`ol` steigt,
+   `on` kaum).
+3. Mit Karte (FAT32): erst wenn der Flash voll ist, `[sd]`-Meldungen und `sk=1`; danach Bilder ohne Streifen (geteilter Bus);
+   Strom im Tiefschlaf mit Karte vergleichen. Wählt GPIO 12 die Karte nicht, `WIBO_PIN_SD_CS` anpassen oder `WIBO_SD=0`.
 
 ## Neu in 1.7.0
 

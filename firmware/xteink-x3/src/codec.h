@@ -30,5 +30,9 @@ bool parseHex32(const char *s, uint32_t &out);
 bool deltaHead(const uint8_t h[4], size_t rows, uint16_t &y0, uint16_t &n);
 // ganze Puffer (für den Test auf dem Rechner): entpacken bzw. Differenz anwenden; false = Fehler
 bool unpackAll(const uint8_t *src, size_t n, uint8_t *dst, size_t len);
+// ab 1.8.0: PackBits packen (für den Zwischenspeicher im Flash bzw. auf der SD-Karte). dst braucht packBound(n) Byte. Stücke
+// lassen sich einzeln packen und aneinanderhängen – das Ergebnis entpackt wie das Ganze (kein Lauf geht über ein Stück hinaus).
+constexpr size_t packBound(size_t n) { return n + (n + 127) / 128; }
+size_t pack(const uint8_t *src, size_t n, uint8_t *dst);
 bool applyDelta(uint8_t *plane, size_t rows, size_t rowBytes, const uint8_t *d, size_t n);
 }  // namespace codec
