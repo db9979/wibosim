@@ -5,7 +5,7 @@ import { streetTree, lamp, bench, flag, contact, mix, lighten, darken, n, dq, P,
 import { building, car, farCity, tvTower, facadeCol } from './bauten.js';
 import { plazaGround, dappled, adColumn, bikes, kiosk, pigeons, alley, fountain } from './platz.js';
 import { groundTex, roadWear, stains } from './material.js';
-import { driveBy } from './film.js';
+import { driveBy, occluder } from './film.js';
 
 export const BGS = ['skyline', 'bankenviertel', 'altstadt', 'vorstadt'];
 const CARS = ['#2f5d8a', '#e2e0d8', '#8c2f2f', '#3a3a40', '#c8a040', '#4f6d4f', '#9aa2ac'];
@@ -101,6 +101,7 @@ export function build(c, p, r, pl) {
   // ------------------------------------------------ Seitliche Häuserwände (lassen das Motiv frei)
   const sr = r.fork('seiten');
   const sides = bg === 'vorstadt' ? [] : sr.chance(0.75) ? [-1, 1] : [sr.sign()];
+  const sideFoot = [];   // Grundrisse der seitlichen Häuser: dort geht und steht niemand
   for (const sd of sides) {
     const edge = sd < 0 ? Math.min(-11, pl.X - pl.hw - 5) : Math.max(11, pl.X + pl.hw + 5);
     let z = sr.range(2, 6);
@@ -109,9 +110,19 @@ export function build(c, p, r, pl) {
       const len = Math.min(zr0 - 1 - z, sr.range(10, 18)), h = bg === 'bankenviertel' ? sr.range(18, 34) : bg === 'skyline' ? sr.range(16, 28) : sr.range(12, 17);
       const kind = bg === 'bankenviertel' && sr.chance(0.3) ? 'glas' : bg === 'altstadt' ? 'alt' : sr.chance(0.5) ? 'alt' : 'buero';
       const b = { x0: sd < 0 ? edge - 14 : edge, x1: sd < 0 ? edge : edge + 14, z0: z, z1: z + len, h, kind, col: facadeCol(sr), shop: kind !== 'glas' ? sr.pick([c.pal.a1, c.pal.a2, '#b8413c', '#2f6e5e', '#3b5a8c']) : null };
+      sideFoot.push(b);
       add(z + len, () => building(c, b, sr.fork(`s${sd}${i}`)));
       z += len;
       i++;
+    }
+  }
+  // Bewegtbild: die Seitenhäuser verdecken, was hinter ihrer Front quer aus der Seitenstraße kommt (je Meter Tiefe
+  // ein Streifen bis zur Hauskante)
+  if (c.film) for (const b of sideFoot) {
+    const ex = b.x1 <= 0 ? b.x1 : b.x0;
+    for (let z = Math.max(b.z0, 1.5); z <= b.z1; z += 1) {
+      const [xe, yb] = c.p(ex, c.ground(ex, z), z), yt = c.p(ex, c.ground(ex, z) + b.h, z)[1];
+      if (b.x1 <= 0) occluder(c, z, -4000, xe - 1, yt, yb); else occluder(c, z, xe + 1, 6000, yt, yb);
     }
   }
   // ------------------------------------------------ Bäume, Laternen, Autos, Bänke, Fahnen
@@ -129,6 +140,8 @@ export function build(c, p, r, pl) {
     const lane = or.chance(0.5), Z = lane ? zr0 + 1.2 : zr0 + 5, dir = lane ? -1 : 1, X = or.range(-span * 0.8, span * 0.8), col = or.pick([...CARS, c.pal.a1]);
     add(Z, () => driveBy(c, X, c.ground(X, Z), Z, dir, 9, 2.15, 1.42, () => car(c, X, Z, dir, col, or), `sc${i}`));
   }
+  // Bewegtbild: Radfahrer am rechten Rand beider Fahrspuren
+  c.film?.roads.push({ z: zr0 + 0.75, dir: -1 }, { z: zr1 - 0.75, dir: 1 });
   // Vordergrund: Bäume und Bänke am Rand, abseits des Motivs
   for (const sd of [-1, 1]) {
     if (!or.chance(0.65)) continue;
@@ -184,7 +197,7 @@ export function build(c, p, r, pl) {
     const cols = ['#2f5d8a', '#b8413c', '#c98a2b', c.pal.a1];
     for (let i = 0; i < 3; i++) { const X = pl.X + (i - 1) * 4 + (or.chance(0.5) ? pl.hw + 4 : -pl.hw - 4), Z = Math.min(zr0 - 2, pl.Z + 3); add(Z, () => flag(c, X, Z, 8, cols[i], or)); }
   }
-  return { far, ground, items, front: frontLeaves, walk: (X, Z) => Z > 2 && Z < zr0 - 1.5, zFront: zr0, people: 6 };
+  return { far, ground, items, front: frontLeaves, walk: (X, Z) => Z > 2 && Z < zr0 - 1.5 && !sideFoot.some((b) => X > b.x0 - 0.6 && X < b.x1 + 0.6 && Z > b.z0 - 0.6 && Z < b.z1 + 0.6), zFront: zr0, people: 6 };
 }
 
 /** Pflanzkübel aus Beton mit kleinem Baum (Stamm im Kübel) */

@@ -8,7 +8,7 @@ import { contact, castBox } from './core.js';
 import { FONT } from '../cue.js';
 import { SKIN3, HAIR3 } from './kopf.js';
 import { body, officeChair } from './koerper.js';
-import { paceFig, swayFig } from './film.js';
+import { paceFig, swayFig, poseLoop } from './film.js';
 
 export const COATS = ['#3b4a6b', '#8c3b3b', '#c79a48', '#4f6d4f', '#6b4f7a', '#2f2f35', '#b56d4a', '#5d7f9a', '#d8cfc0', '#8a8f96', '#2d5d8c', '#7a3b5e'];
 export const SKIN = SKIN3;
@@ -53,6 +53,18 @@ export function standing(c, X, Z, r, o = {}) {
       let look = null;
       const still = () => standingRaw(c, X, Z, r, { ...o, walk: false, pose: o.pose === 'gehen' ? undefined : o.pose, peek: (v) => { look = v; } });
       return paceFig(c, X, Z, r, { Y: o.Y, dir: o.dir, umbrella: o.umbrella, look: () => look }, still, c.filmWalk ?? (() => true));
+    }
+    // Gebärden (o.gest: Posen, o.seq: Folge je Schlag, o.rf: frischer Zufall wie r für jede Pose): Telefon ans Ohr,
+    // Handzeichen, Zeigen; sonst Gewicht verlagern
+    if (o.gest && o.rf) {
+      const Y = o.Y ?? c.ground(X, Z), [x, y] = c.p(X, Y, Z), h = c.sx(o.hm ?? 1.8, Z);
+      if (h >= 40) {
+        const F = c.film, per = F.T / Math.max(1, Math.round(F.T / (o.per ?? 5)));
+        const fr = o.gest.map((pz) => () => standingRaw(c, X, Z, o.rf(), { ...o, pose: pz }));
+        const raw = () => standingRaw(c, X, Z, r, o);
+        return poseLoop(c, 'gest', Z, [x - 0.62 * h, y - 1.25 * h, x + 0.62 * h, y + 0.08 * h], fr, o.seq, per, raw,
+          () => swayFig(c, X, Y, Z, c.sx(o.hm ?? 1.75, Z), raw));
+      }
     }
     return swayFig(c, X, o.Y ?? c.ground(X, Z), Z, c.sx(o.hm ?? 1.75, Z), () => standingRaw(c, X, Z, r, o));
   }

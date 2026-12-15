@@ -567,12 +567,37 @@ export function shadowLayer(c) {
   return G(body, `opacity="${n(c.shA ? 0.35 + c.shA : 0.85)}"` + (c.lite ? '' : ` filter="${c.blur(2.6)}"`));
 }
 
+/** Erleuchtete Fenster: nachts Lichtfarbe je Raum (Glühlampe, warmweiß, Bildschirm), groß genug mit hellerer Decke,
+ *  dunklem Raum unten (Möbel, Brüstung) und Vorhängen an den Seiten. L: Liste [a, b, ww, wh] in Flächenmaßen, q(a, b, a2, b2)
+ *  liefert die Fläche als Pfad; px: Fensterbreite in Pixeln; r: eigener Zweig des Zufalls (Rest der Szene bleibt gleich). */
+export function litRooms(c, L, q, Z, px, r, k = 0.4) {
+  if (!L.length) return '';
+  if (!c.T.night || !r) return P(L.map(([a, b, w, h]) => q(a, b, a + w, b + h)).join(''), c.air(c.T.night ? '#ffcf7a' : '#ffe2a6', Z, k));
+  const tone = ['', '', ''], big = px > 7 && !c.lite;
+  let top = '', low = '', cur = '';
+  for (const [a, b, w, h] of L) {
+    const t = r();
+    tone[t < 0.6 ? 0 : t < 0.86 ? 1 : 2] += q(a, b, a + w, b + h);
+    if (!big) continue;
+    top += q(a, b + h * 0.64, a + w, b + h);
+    low += q(a, b, a + w, b + h * (0.2 + r() * 0.18));
+    if (r() < 0.7) { const e = w * (0.13 + r() * 0.1); cur += q(a, b, a + e, b + h) + q(a + w - e * (0.6 + r() * 0.6), b, a + w, b + h); }
+  }
+  let s = '';
+  ['#ffc56a', '#ffe0a8', '#cfdcec'].forEach((col, i) => { if (tone[i]) s += P(tone[i], c.air(col, Z, k)); });
+  if (top) s += P(top, c.air('#fff4dc', Z, k), O(0.35));
+  if (low) s += P(low, c.air('#4a3020', Z, 0.5), O(0.4));
+  if (cur) s += P(cur, c.air('#a8643a', Z, 0.45), O(0.55));
+  return s;
+}
+
 /** Fenster einer Fassade: Raster auf der Fläche F (Breite bw, Höhe bh in m); nachts teils erleuchtet */
 export function windows(c, F, bw, bh, Z, r, o = {}) {
   const cols = Math.max(1, Math.round(bw / (o.dx ?? 3.4))), rows = Math.max(1, Math.round((bh - (o.y0 ?? 3.6)) / (o.dy ?? 3.3)));
   const ww = o.ww ?? 1.25, wh = o.wh ?? 1.7, y0 = o.y0 ?? 3.6, dy = (bh - y0 - 1) / rows, dx = bw / cols;
   if (c.sx(ww, Z) < (c.mirror != null ? 1.6 : 0.8)) return '';
-  let on = '', off = '', sill = '';
+  let off = '', sill = '';
+  const on = [], rw = c.T.night && r.fork ? r.fork(`licht${F.pt(0, 0).map(Math.round)}`) : null;
   const lit = c.T.win, glass = o.glass ?? (c.T.night ? '#1a2240' : mix(c.T.sky[2], '#2a3550', 0.45));
   for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
     const a = dx * i + (dx - ww) / 2, b = y0 + dy * j;
@@ -582,7 +607,7 @@ export function windows(c, F, bw, bh, Z, r, o = {}) {
     if (Math.max(e0[1], e1[1]) < -2 || Math.min(e0[1], e1[1]) > c.H + 2 || Math.max(e0[0], e1[0]) < -2 || Math.min(e0[0], e1[0]) > c.W + 2) continue;
     const q = F.q(a, b, a + ww, b + wh);
     if (isOn) {
-      on += q;
+      on.push([a, b, ww, wh]);
       if (c.hooks.length < 120 && r() < 0.25) {
         const p0 = F.pt(a, b + wh), p1 = F.pt(a + ww, b);
         c.hooks.push({ t: 'win', x: Math.min(p0[0], p1[0]), y: Math.min(p0[1], p1[1]), w: Math.abs(p1[0] - p0[0]), h: Math.abs(p1[1] - p0[1]) });
@@ -590,7 +615,7 @@ export function windows(c, F, bw, bh, Z, r, o = {}) {
     } else off += q;
     if (c.mirror == null && (!c.lite || c.sx(ww, Z) > 3)) sill += F.q(a - 0.1, b - 0.18, a + ww + 0.1, b);
   }
-  return (glass === 'none' ? '' : P(off, c.air(glass, Z, 0.85))) + P(on, c.air(c.T.night ? '#ffcf7a' : '#ffe2a6', Z, 0.4)) + (sill ? P(sill, c.air(o.sill ?? '#e8e2d6', Z, 0.85), O(0.8)) : '');
+  return (glass === 'none' ? '' : P(off, c.air(glass, Z, 0.85))) + litRooms(c, on, F.q, Z, c.sx(ww, Z), rw) + (sill ? P(sill, c.air(o.sill ?? '#e8e2d6', Z, 0.85), O(0.8)) : '');
 }
 
 /** Hilfen für die Familien */

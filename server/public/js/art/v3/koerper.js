@@ -53,6 +53,12 @@ export function solve(S, W, a, b, el, side) {
 
 /** Haltungen: Arm-Ziele (Handgelenk, Einheiten im Stehrahmen), Ellbogen, Ebene, Gegenstand. m = führende Seite (±1) */
 export function POSE(name, m = 1, view = 'front') {
+  const p = poseOf(name, m, view);
+  // von hinten: Hände vor dem Körper (Ebene 'back') sind verdeckt – keine Hand, die seitlich hervorschaut
+  if (view === 'back') p.arms = p.arms.map((a) => (a.layer === 'back' && !a.hold ? { ...a, hold: 'tuck' } : a));
+  return p;
+}
+function poseOf(name, m, view) {
   const A = (u, v, o = {}) => ({ w: [u, v], el: 'out', layer: 'mid', k1: 1, k2: 1, ...o });
   const hide = view === 'back' ? 'back' : 'mid';   // Hände vor dem Körper: von hinten verdeckt
   const flip = (a) => ({ ...a, w: [-a.w[0], a.w[1]], ...(a.e ? { e: [-a.e[0], a.e[1]] } : {}) });
@@ -60,13 +66,20 @@ export function POSE(name, m = 1, view = 'front') {
   const mir = (a) => (m > 0 ? a : flip(a));
   switch (name) {
     case 'haengen': return { arms: [A(-11.4, 46.5), A(11.4, 46.5)] };
-    case 'gefaltet': return { arms: [A(-1.6, 50, { layer: hide, k2: 0.85 }), A(1.6, 50.5, { layer: hide, k2: 0.85 })] };
+    case 'gefaltet': return view === 'back'
+      // von hinten: gefaltete Hände vor dem Bauch verdeckt, Unterarme enden unter der Jacke
+      ? { arms: [A(-2.4, 55, { layer: 'back', k2: 0.85 }), A(2.4, 55.5, { layer: 'back', k2: 0.85 })] }
+      : { arms: [A(-1.6, 50, { layer: hide, k2: 0.85 }), A(1.6, 50.5, { layer: hide, k2: 0.85 })] };
     case 'huefte': return { arms: [A(-10.6, 55, { k2: 0.8 }), A(10.6, 55, { k2: 0.8 })] };
     case 'huefte1': return { arms: pair(A(-11.4, 46.5), A(10.6, 55, { k2: 0.8 })) };
     // Hände in den Hosentaschen (beide bzw. eine): Unterarm endet an der Hüfte
     case 'tasche': return { arms: [A(-10.2, 51, { hold: 'pocket', k2: 0.8 }), A(10.2, 51, { hold: 'pocket', k2: 0.8 })] };
     case 'tasche1': return { arms: pair(A(-11.4, 46.5), A(10.2, 51, { hold: 'pocket', k2: 0.8 })) };
-    case 'verschraenkt': return { arms: [A(5.2, 67.5, { layer: view === 'back' ? 'back' : 'mid', k1: 0.9, k2: 0.75, el: 'down', hold: 'tuck' }), A(-5.2, 66, { layer: view === 'back' ? 'back' : 'mid', k1: 0.9, k2: 0.75, el: 'down', hold: 'tuck' })] };
+    case 'verschraenkt': return view === 'back'
+      // von hinten: Oberarme hängen seitlich am Rücken, Ellbogen in Taillenhöhe etwas abgespreizt, die Unterarme gehen
+      // nach vorn (stark verkürzt), Hände unter den Oberarmen verdeckt
+      ? { arms: [A(-9.4, 65, { e: [-12.3, 62.5], layer: 'mid', hold: 'tuck' }), A(9.4, 65.5, { e: [12.3, 63], layer: 'mid', hold: 'tuck' })] }
+      : { arms: [A(5.2, 67.5, { layer: 'mid', k1: 0.9, k2: 0.75, el: 'down', hold: 'tuck' }), A(-5.2, 66, { layer: 'mid', k1: 0.9, k2: 0.75, el: 'down', hold: 'tuck' })] };
     case 'gehen': return { arms: [A(-11, 48 + 2.5 * m), A(11, 48 - 2.5 * m)], walk: true };
     case 'tippen': return { arms: [A(-6.5, 66, { layer: hide, k1: 0.82, k2: 0.32, el: 'down' }), A(6.5, 66, { layer: hide, k1: 0.82, k2: 0.32, el: 'down' })] };
     case 'maus': return { arms: pair(A(-6.5, 66, { layer: hide, k1: 0.82, k2: 0.32, el: 'down' }), A(12.5, 65, { layer: hide, k1: 0.8, k2: 0.35, el: 'down' })) };

@@ -11,13 +11,13 @@
 // herein. Gleiche Meldung → gleicher Film (eigener Zufallszweig, unabhängig vom Zufall der Szene).
 // Ohne o.film ist nichts davon aktiv: Grundbild, E-Ink-Weg und Listenbilder bleiben Byte für Byte wie vorher.
 import { rng, hash } from '../rng.js';
-import { walker, maxStride } from './gang.js';
+import { walker, maxStride, rider } from './gang.js';
 
 /** Stellschrauben des Bewegtbilds */
 export const FILM = {
   maxEl: 25,          // höchstens so viele bewegte Elemente je Bild (Akteure, Kamera, Korn, Belichtung)
   fixed: 4,           // Kamerafahrt, Handkamera, Korn, Belichtung
-  cap: { walk: 4, cross: 2, car: 3, flag: 5, ship: 2, crane: 2, sway: 4 },
+  cap: { walk: 4, cross: 2, pass: 2, bike: 2, car: 3, flag: 5, ship: 2, crane: 3, sway: 4, gest: 4, foto: 3, flash: 3, tick: 1, wave: 1 },
   bands: 5,           // höchstens so viele Staffeln (je eine Vorderplatte)
   tMin: 8, tMax: 12,  // Schleifendauer (s), in Schritten von 0,5 s
   grain: 0.5,         // Periode des laufenden Korns (s); teilt jede Schleifendauer
@@ -37,7 +37,7 @@ export function filmOn({ level = 0, reduced = false, hidden = false, v3 = true }
 export function filmSetup(c, p) {
   const r = rng(`${p.key}|film`);
   const T = FILM.tMin + 0.5 * r.int(0, (FILM.tMax - FILM.tMin) * 2);
-  c.film = { T, r, key: p.key, list: [], n: FILM.fixed, used: {}, seq: 0, done: new Map(), reserved: 0 };
+  c.film = { T, r, key: p.key, list: [], n: FILM.fixed, used: {}, seq: 0, done: new Map(), reserved: 0, occl: [], roads: [] };
   return c.film;
 }
 
@@ -63,8 +63,8 @@ export function mover(c, spec, fn) {
   const el = spec.el ?? 1;
   // Bildrechteck auf das beschränken, was im Bild (samt Bewegung) zu sehen sein kann; ganz draußen: kein Akteur
   const a = spec.anim ?? {}, bx = typeof spec.box === 'function' ? null : spec.box;
-  if (bx && a.t !== 'cross') {
-    const ex = a.t === 'pace' ? Math.abs(a.d) : (bx[2] - bx[0]) * 0.08, ey = a.t === 'lift' ? Math.abs(a.dy) : (bx[3] - bx[1]) * 0.08;
+  if (bx && a.t !== 'cross' && a.t !== 'pass') {
+    const ex = a.t === 'pace' ? Math.abs(a.d) : a.t === 'lift' && a.dx ? Math.abs(a.dx) : (bx[2] - bx[0]) * 0.08, ey = a.t === 'lift' ? Math.abs(a.dy) : (bx[3] - bx[1]) * 0.08;
     if (bx[2] + ex < 0 || bx[0] - ex > W0 || bx[3] + ey < 0 || bx[1] - ey > H0) { if (spec.key) F.done.set(spec.key, false); return (spec.still ?? fn)(); }
     spec.box = [Math.max(bx[0], -ex - 2), Math.max(bx[1], -ey - 2), Math.min(bx[2], W0 + ex + 2), Math.min(bx[3], H0 + ey + 2)];
   } else if (bx) spec.box = [bx[0], Math.max(bx[1], -2), bx[2], Math.min(bx[3], H0 + 2)];
@@ -138,48 +138,191 @@ export function paceFig(c, X, Z, r, o, still, ok = () => true) {
 }
 
 /**
- * Passanten, die quer durchs ganze Bild gehen (nur draußen, im Vordergrund, wo ihr Tempo zur Schleife passt): wer
- * rechts hinausgeht, kommt links wieder herein. Liefert Zeichenaufträge (z, f) für renderV3.
- * walk(X, Z): begehbarer Boden; zMax: nur davor (vor dem Hauptmotiv).
+ * Passanten (nur draußen): Wer quer durchs ganze Bild geht, kommt rechts hinaus und links wieder herein – das geht
+ * nur nah an der Kamera, wo das Tempo (0,95 bis 1,7 m/s) zur Breite des Bildes passt. Weiter hinten queren Passanten
+ * nur ein Stück des Bildes: Sie treten hinter einem Verdecker hervor (Hauptmotiv, Hauswand, Litfaßsäule; c.film.occl)
+ * und verschwinden hinter einem anderen bzw. am Bildrand – der Sprung zurück an den Anfang der Schleife liegt immer
+ * ganz verdeckt. Liefert Zeichenaufträge (z, f) für renderV3. walkOk(X, Z): begehbarer Boden; zMin/zMax: Tiefen für
+ * die ganze Querung, zFar: so weit hinten dürfen Teilquerungen liegen.
  */
-export function crossers(c, p, walkOk, zMin, zMax) {
+export function crossers(c, p, walkOk, zMin, zMax, zFar = zMax) {
   const F = c.film;
   if (!F) return [];
-  const out = [], r = F.r.fork('quer'), want = r.weighted([[1, 3], [2, 2], [0, 1]]);
+  const out = [], r = F.r.fork('quer'), want = r.weighted([[1, 1], [2, 3]]);
   const wx = c.T?.wx, used = [];
+  const flatOk = (X, Z, Y) => walkOk(X, Z) && Math.abs(c.ground(X, Z) - Y) <= 0.05;
   for (let i = 0; i < want; i++) {
     const hm = r.range(1.62, 1.86), dir = r.sign(), wr = r.fork(`w${i}`);
     const umbrella = (wx === 'rain' || wx === 'storm') && r.chance(0.7) ? r.pick(['#2a3550', '#7a2f2f', '#2f5a4a', '#1e1e24']) : null;
     // Tiefe so, dass der Weg (von ganz draußen links bis ganz draußen rechts) in T mit 0,95 … 1,7 m/s gegangen wird
     const cands = [];
     // nah an der Kamera (Augenhöhe) auch angeschnitten: Füße unter dem Bildrand, Hüfte im Bild
-    const zLo = c.camY <= 3 ? Math.max(4.5, zMin * 0.62) : zMin;
+    const zLo = Math.max(4.5, zMin * (c.camY <= 3 ? 0.62 : 0.55));
     for (let Z = zLo; Z <= zMax; Z += 0.25) {
       if (used.some((z) => Math.abs(z - Z) < 1.4)) continue;
       const Zg = Math.max(Z, zMin), Y = c.ground(0, Zg), wk = walker(c, 0, Z, wr.fork('mass'), { dir, hm, umbrella, Y });
       if (!wk || wk.h < FILM.minH) continue;
       if (Z < zMin && c.p(0, Y + hm * 0.5, Z)[1] > H0 - 14) continue;
       const Dpx = W0 + (wk.box[2] - wk.box[0]) + 8, Dm = (Dpx * Z) / c.f, v = Dm / F.T;
-      if (v < 0.95 || v > 1.7) continue;
+      if (v > 1.7) continue;
       // Doppelschritte je Schleife: Schrittlänge höchstens maxStride, Takt 0,74 … 1,3 s
-      const K = Math.ceil(Dm / ((maxStride() / 100) * hm * 0.96)), cyc = F.T / K;
+      let K = Math.ceil(Dm / ((maxStride() / 100) * hm * 0.96)), cyc = F.T / K, M = K;
+      if (v < 0.95) {
+        // nah: ein Weg je Schleife wäre zu langsam; geht zügig durch, dann bleibt die Bahn eine Weile leer (M Takte
+        // je Schleife, davon K gehend), Takt nahe 1 s
+        M = 0;
+        for (let m = Math.ceil(F.T / 1.15); m <= Math.floor(F.T / 0.85); m++) {
+          const vv = Dm / (K * (F.T / m));
+          if (m > K && vv >= 1 && vv <= 1.6 && (!M || Math.abs(F.T / m - 1) < Math.abs(F.T / M - 1))) M = m;
+        }
+        if (!M) continue;
+        cyc = F.T / M;
+      }
       if (cyc < 0.74 || cyc > 1.3) continue;
       // ganzer Weg begehbar und eben
       let fine = true;
-      for (let k = -8; k <= 8; k++) { const X = ((k / 8) * (W0 / 2 + wk.h) * Z) / c.f; if (!walkOk(X, Zg) || Math.abs(c.ground(X, Zg) - Y) > 0.05) { fine = false; break; } }
+      for (let k = -8; k <= 8; k++) { const X = c.camX + ((k / 8) * (W0 / 2 + wk.h) * Z) / c.f; if (!flatOk(X, Zg, Y)) { fine = false; break; } }
       const nF = posesFit(wk.h, wk.box[2] - wk.box[0]);
-      if (fine && nF) cands.push({ Z, h: wk.h, Dm, K, cyc, Y, nF });
+      if (fine && nF) cands.push({ Z, h: wk.h, Dm, K, M, cyc, Y, nF });
     }
-    if (!cands.length) continue;
+    if (!cands.length) {
+      // weiter hinten: Teilquerung zwischen zwei Verdeckern
+      const q = passLane(c, F, wr, flatOk, Math.max(zMin, 5), zFar, { dir, hm, umbrella }, used);
+      if (!q) continue;
+      used.push(q.Z);
+      F.reserved += 2;
+      out.push({ z: q.Z, f: () => {
+        const wk = walker(c, q.X0, q.Z, wr.fork('figur'), { dir, hm, stride: q.stride, n: q.nF, umbrella, Y: q.Y });
+        if (!wk) { F.reserved -= 2; return ''; }
+        return mover(c, { kind: 'pass', z: q.Z, el: 2, frames: wk.frames, shadow: wk.shadow, box: wk.box, fade: wk.fade, foot: wk.foot, reserved: true,
+          anim: { t: 'pass', dx: dir * c.sx(q.Dm, q.Z), n: q.nF, cyc: q.cyc, steps: q.K * q.nF } }, () => '');
+      } });
+      continue;
+    }
     const q = cands[Math.floor(r() * cands.length)];
     used.push(q.Z);
-    const nF = q.nF, stride = q.Dm / q.K, X = (((r.range(0.18, 0.82) - 0.5) * W0) * q.Z) / c.f;
+    const nF = q.nF, stride = q.Dm / q.K, X = c.camX + (((r.range(0.18, 0.82) - 0.5) * W0) * q.Z) / c.f;
     F.reserved += 2;
     out.push({ z: q.Z, f: () => {
       const wk = walker(c, X, q.Z, wr.fork('figur'), { dir, hm, stride, n: nF, umbrella, Y: q.Y });
       if (!wk) { F.reserved -= 2; return ''; }
       return mover(c, { kind: 'cross', z: q.Z, el: 2, frames: wk.frames, shadow: wk.shadow, box: wk.box, fade: wk.fade, foot: wk.foot, reserved: true,
-        anim: { t: 'cross', dx: dir * q.K * c.sx(stride, q.Z), n: nF, cyc: q.cyc, steps: q.K * nF } }, () => '');
+        anim: { t: 'cross', dx: dir * q.K * c.sx(stride, q.Z), n: nF, cyc: q.cyc, steps: q.K * nF, walk: q.K / q.M } }, () => '');
+    } });
+  }
+  return out;
+}
+
+/**
+ * Verdecker für Teilquerungen anmelden (vor dem Zeichnen): Rechteck im Bild [x0, x1] × [top, bot] (px), das alles
+ * dahinter (Tiefe > z) sicher verdeckt (undurchsichtig, von der Oberkante bis zum Fuß).
+ */
+export function occluder(c, z, x0, x1, top, bot) {
+  if (c.film && x1 - x0 > 4 && bot - top > 4) c.film.occl.push({ z, x0, x1, top, bot });
+}
+/** ist das Bildstück [a, b] × [yT, yB] in der Tiefe Z ganz verdeckt (Verdecker davor oder außerhalb des Bildes)? */
+function covered(F, a, b, yT, yB, Z) {
+  const iv = [[-1e9, 0], [W0, 1e9]];
+  for (const o of F.occl) if (o.z < Z - 0.3 && o.top <= yT && o.bot >= yB) iv.push([o.x0, o.x1]);
+  iv.sort((u, v) => u[0] - v[0]);
+  let lo = null, hi = null;
+  for (const [u, v] of iv) {
+    if (hi != null && u <= hi + 0.5) { hi = Math.max(hi, v); continue; }
+    if (lo != null && lo <= a && hi >= b) return true;
+    lo = u; hi = v;
+  }
+  return lo <= a && hi >= b;
+}
+/**
+ * Bahn für eine Teilquerung: Tiefe Z, Anfang X0 (ganz verdeckt), Weg Dm in T (Tempo 0,95 … 1,6 m/s), Ende ganz
+ * verdeckt, dazwischen mindestens ein Drittel des Weges sichtbar. Liefert null, wenn es keine solche Bahn gibt.
+ */
+function passLane(c, F, wr, ok, zLo, zHi, o, used) {
+  if (!F.occl.length) return null;
+  const best = [];
+  for (let Z = zLo; Z <= zHi; Z *= 1.04) {
+    if (used.some((z) => Math.abs(z - Z) < 1.4)) continue;
+    const Y = c.ground(c.camX, Z), wk = walker(c, c.camX, Z, wr.fork('mass'), { dir: o.dir, hm: o.hm, umbrella: o.umbrella, Y });
+    if (!wk || wk.h < FILM.minH * 1.2) continue;
+    const fx = wk.foot[0], a0 = wk.box[0] - fx, a1 = wk.box[2] - fx, yT = wk.box[1], yB = wk.foot[1] + 2;
+    const mg = c.sx(0.2, Z) + 1, hid = (x) => covered(F, x + a0 - mg, x + a1 + mg, yT, yB, Z);
+    const toX = (x) => c.camX + ((x - c.cx) * Z) / c.f;
+    // Abtastung in Bildpunkten, je etwa 0,3 m
+    const st = Math.max(3, c.sx(0.3, Z)), xs = [];
+    for (let x = -W0 * 0.4; x <= W0 * 1.4; x += st) xs.push(x);
+    const H = xs.map(hid);
+    if (H.every(Boolean)) continue;
+    const OK = xs.map((x) => ok(toX(x), Z, Y));
+    // Vorsummen: sichtbare Stellen, Wechsel verdeckt/sichtbar, nicht begehbare Stellen
+    const N = xs.length, sv = [0], tr = [0];
+    // neben einer verdeckten Stelle (Figur halb hinter der Hausecke) darf der Fuß noch im Grundriss stehen
+    const wn = Math.ceil((a1 - a0 + c.sx(1, Z)) / st), nearH = xs.map((_, k) => { for (let d = -wn; d <= wn; d++) if (H[k + d]) return true; return false; });
+    for (let k = 0; k < N; k++) { sv.push(sv[k] + (H[k] ? 0 : 1)); tr.push(tr[k] + (k && H[k] !== H[k - 1] ? 1 : 0)); }
+    for (const v of [1.25, 1.05, 1.45, 0.95, 1.6]) {
+      const Dm = v * F.T, n = Math.round(c.sx(Dm, Z) / st);
+      if (n < 4) continue;
+      for (let i = 0; i + n < N; i++) {
+        const j = i + n, s0 = o.dir > 0 ? i : j, s1 = o.dir > 0 ? j : i;
+        if (!H[i] || !H[j]) continue;
+        const seen = sv[j + 1] - sv[i], gaps = tr[j + 1] - tr[i + 1];
+        // ein sichtbares Stück (hervortreten, gehen, verschwinden), mindestens ein Drittel des Weges, nicht nur Bildrand
+        // zu Bildrand (das ist die ganze Querung), ganzer Weg (auch der verdeckte) begehbar und eben
+        if (seen < n / 3 || gaps !== 2) continue;
+        // sichtbares Stück begehbar und eben (verdeckt kommt der Weg aus einer Seitenstraße oder einem Durchgang)
+        let fine = true;
+        for (let k = i; k <= j && fine; k++) if (!H[k] && !OK[k] && !nearH[k]) fine = false;
+        if (!fine) continue;
+        if (xs[i] < 0 && xs[j] > W0) continue;
+        best.push({ Z, Y, X0: toX(xs[s0]), Dm: ((xs[j] - xs[i]) * Z) / c.f, seen: seen / n, h: wk.h, w: wk.box[2] - wk.box[0] });
+      }
+      if (best.length) break;
+    }
+  }
+  if (!best.length) return null;
+  best.sort((a, b) => b.seen * b.h - a.seen * a.h);
+  const q = best[Math.floor(wr() * Math.min(3, best.length))];
+  const K = Math.max(2, Math.round(q.Dm / ((maxStride() / 100) * o.hm * 0.9))), cyc = F.T / K;
+  if (cyc < 0.7 || cyc > 1.35) return null;
+  const nF = posesFit(q.h, q.w);
+  if (!nF) return null;
+  return { ...q, K, cyc, nF, stride: q.Dm / K };
+}
+
+/**
+ * Radfahrer auf der Fahrbahn bzw. dem Radweg (Bahnen c.film.roads, von der Kulisse angemeldet): fährt mit 3,5 bis
+ * 6,5 m/s quer durchs Bild, Kurbel und Beine drehen sich (Posen), Periode T/k.
+ */
+export function cyclists(c, p) {
+  const F = c.film;
+  if (!F || !F.roads.length) return [];
+  const r = F.r.fork('rad'), out = [];
+  const want = r.weighted([[1, 3], [2, 2]]);
+  const lanes = r.shuffle(F.roads.slice());
+  let got = 0;
+  for (let i = 0; got < want && i < lanes.length; i++) {
+    const L = lanes[i], Z = L.z, Y = L.Y ?? c.ground(c.camX, Z), dir = L.dir ?? r.sign();
+    const rr = r.fork(`r${i}`), X = c.camX + ((rr.range(-0.3, 0.3) * W0) * Z) / c.f;
+    const h = c.sx(1.75, Z);
+    if (h < FILM.minH * 1.2 || h > 420) continue;
+    // Spur muss großteils frei liegen (nicht hinter dem Motiv oder Häusern)
+    const yB = c.p(c.camX, Y, Z)[1], yM = yB - h * 0.5;
+    let vis = 0;
+    for (let k = 0; k < 24; k++) { const a = ((k + 0.5) * W0) / 24; if (!covered(F, a - 2, a + 2, yM, yM, Z)) vis++; }
+    if (vis < 7) continue;
+    got++;
+    F.reserved += 2;
+    out.push({ z: Z, f: () => {
+      const rd = rider(c, X, Z, rr.fork('figur'), { dir, Y, umbrella: null });
+      if (!rd) { F.reserved -= 2; return ''; }
+      const cw = rd.box[2] - rd.box[0], D = W0 + cw + 8, Dm = (D * Z) / c.f;
+      let k = Math.max(1, Math.round((F.T * rr.range(4.2, 5.4)) / Dm));
+      while (k > 1 && (Dm * k) / F.T > 7) k--;
+      const v = (Dm * k) / F.T;
+      if (v < 3 || v > 8.5) { F.reserved -= 2; return ''; }
+      // Kurbel: etwa 5 m je Umdrehung, Periode teilt T
+      const kc = Math.max(1, Math.round(F.T / (rd.dev / v)));
+      return mover(c, { kind: 'bike', z: Z, el: 2, frames: rd.frames, shadow: rd.shadow, box: rd.box, foot: rd.foot, reserved: true,
+        anim: { t: 'cross', dx: dir * D, cw, per: F.T / k, n: rd.frames.length, cyc: F.T / kc } }, () => '');
     } });
   }
   return out;
@@ -234,12 +377,55 @@ export function rockShip(c, Z, box, amp, deg, fn, key) {
 export function hoist(c, Z, ropeBox, loadBox, dy, rope, load, key) {
   const F = c.film;
   if (!F) return rope() + load();
-  const ok = room(F, 'crane', 2, false) && (F.used.crane ?? 0) === 0;
+  const ok = room(F, 'crane', 2, false) && !F.hoisted && (F.used.crane ?? 0) <= 1;
+  if (ok) F.hoisted = true;
   if (!ok) return rope() + load();
   const L = ropeBox[3] - ropeBox[1];
   const s1 = mover(c, { kind: 'crane', z: Z, key: `${key}s`, el: 1, box: ropeBox, anim: { t: 'rope', sy: r3((L + dy) / L), per: F.T } }, rope);
   const s2 = mover(c, { kind: 'crane', z: Z - 0.01, key: `${key}l`, el: 1, box: loadBox, anim: { t: 'lift', dy, per: F.T } }, load);
   return s1 + s2;
+}
+
+/**
+ * Mensch mit Gebärden: Posen (frames, frames[0] = stehendes Bild) in fester Folge seq (Posennummer je Schlag, alle
+ * Schläge gleich lang), eine Folge dauert per (teilt T). kind 'gest' (Redner, Händler) bzw. 'foto' (Fotografen).
+ * Hilfslisten (Maße, Füße) der Posen werden verworfen: sie zählen nur einmal (fn, das stehende Bild, meldet sie).
+ * still: Ersatz, wenn das Budget nicht reicht (z. B. wiegende Figur).
+ */
+export function poseLoop(c, kind, Z, box, frames, seq, per, fn, still = fn) {
+  const F = c.film;
+  if (!F || c.mirror != null) return still();
+  const keep = (f) => () => { const nd = c.dims?.length ?? 0, nf = c.feet?.length ?? 0, t = f(); if (c.dims) c.dims.length = nd; if (c.feet) c.feet.length = nf; return t; };
+  return mover(c, { kind, z: Z, el: 1, box, src: 'fig', frames: frames.map(keep), consume: true, still, anim: { t: 'frames', n: frames.length, cyc: per, seq } }, fn);
+}
+
+/**
+ * Laufkatze fährt mit hängender Last den Ausleger entlang (um dx, dy px im Bild), steht an beiden Enden eine Weile
+ * (Last aufnehmen, absetzen); fn zeichnet Katze, Seile und Last an der Ausgangslage.
+ */
+export function trolley(c, Z, box, dx, dy, fn, key) {
+  const F = c.film;
+  if (!F || c.mirror != null) return fn();
+  if (!room(F, 'crane', 1, false)) return fn();
+  return mover(c, { kind: 'crane', z: Z, key, el: 1, box, anim: { t: 'lift', dx, dy, per: F.T, hold: 0.3 } }, fn);
+}
+
+/**
+ * Großes Schiff am Kai: hebt sich kaum merklich in der Dünung und neigt sich um Bruchteile eines Grades (Periode etwa
+ * 6 s); am Bug kräuselt sich das Wasser (Schaumstreifen in drei Posen). Spiegelung bleibt im Grundbild.
+ */
+export function moored(c, Z, box, dy, deg, fn, key) {
+  const F = c.film;
+  if (!F) return fn();
+  const k = Math.max(1, Math.round(F.T / 6));
+  return mover(c, { kind: 'ship', z: Z, key, reflect: true, el: 1, box, anim: { t: 'bob', dy, rot: deg, per: F.T / k, ox: 0.5, oy: 0.95 } }, fn);
+}
+/** Wasser kräuselt sich (Posen frames, Periode etwa 1,2 s) */
+export function ripple(c, Z, box, frames, orig) {
+  const F = c.film;
+  if (!F || c.mirror != null) return orig();
+  const k = Math.max(1, Math.round(F.T / 1.2));
+  return mover(c, { kind: 'wave', z: Z, el: 1, box, frames, anim: { t: 'frames', n: frames.length, cyc: F.T / k } }, orig);
 }
 
 /** Stehende Person verlagert das Gewicht (leichtes Wiegen um die Füße) */
@@ -321,12 +507,24 @@ export function filmFinish(c, items, strs, front, post, svgOf, foto) {
     // Maß für das Zusammenlegen: wie viel zwischen dieser und der vorigen Staffel gezeichnet wird
     if (!join && prev) { let g = (F.rest.get(prev.seq) ?? '').length; for (let i = prev.item + 1; i < m.item; i++) if (!empty(i)) g += strs[i].length; bands[bands.length - 1].gap = g; }
   }
+  // zu viele Staffeln: die beiden mit dem wenigsten Dazwischen zusammenlegen. Teilquerungen (pass) brauchen ihre
+  // Verdecker in der Vorderplatte: ihre Staffel wird nie mit der nächsten zusammengelegt; geht es nicht anders,
+  // fallen sie weg (sie stehen nicht im Grundbild)
+  const passIn = (b) => b.ms.some((m) => m.kind === 'pass');
   while (bands.length > FILM.bands) {
-    let bi = 1;
-    for (let i = 2; i < bands.length; i++) if (bands[i].gap < bands[bi].gap) bi = i;
+    let bi = -1;
+    for (let i = 1; i < bands.length; i++) if (!passIn(bands[i - 1]) && (bi < 0 || bands[i].gap < bands[bi].gap)) bi = i;
+    if (bi < 0) {
+      const lost = bands.findIndex(passIn);
+      bands[lost].ms = bands[lost].ms.filter((m) => m.kind !== 'pass');
+      if (!bands[lost].ms.length) bands.splice(lost, 1);
+      continue;
+    }
     const a = bands[bi - 1], b = bands[bi];
     bands.splice(bi - 1, 2, { ms: [...a.ms, ...b.ms], gap: a.gap });
   }
+  const live = new Set(bands.flatMap((b) => b.ms));
+  for (let i = L.length - 1; i >= 0; i--) if (!live.has(L[i])) L.splice(i, 1);
   for (const b of bands) { b.zMin = Math.min(...b.ms.map((m) => m.z)); b.zMax = Math.max(...b.ms.map((m) => m.z)); }
   // ------------------------------------------------ Atlas: je Akteur eine Zeile seiner Posen (gleich große Zellen)
   const shOp = r2(c.shA ? 0.35 + c.shA : 0.85), blur = c.lite ? '' : ` filter="${c.blur(2.6)}"`;
@@ -394,8 +592,9 @@ export function filmFinish(c, items, strs, front, post, svgOf, foto) {
 function sweep(m) {
   const [x0, y0, x1, y1] = m.box, a = m.anim ?? {};
   if (a.t === 'cross') return [0, y0, W0, y1];
+  if (a.t === 'pass') return [Math.min(x0, x0 + a.dx), y0, Math.max(x1, x1 + a.dx), y1];
   if (a.t === 'pace') return [Math.min(x0, x0 + a.d), y0, Math.max(x1, x1 + a.d), y1];
-  if (a.t === 'lift') return [x0, Math.min(y0, y0 + a.dy), x1, Math.max(y1, y1 + a.dy)];
+  if (a.t === 'lift') return [Math.min(x0, x0 + (a.dx ?? 0)), Math.min(y0, y0 + a.dy), Math.max(x1, x1 + (a.dx ?? 0)), Math.max(y1, y1 + a.dy)];
   const m2 = (x1 - x0) * 0.05;
   return [x0 - m2, y0 - m2, x1 + m2, y1 + m2];
 }
@@ -474,9 +673,19 @@ function moverHtml(m, i, id, kf, T, W, H) {
     let back = D - lead;                            // Strecke hinter der Lage bei t = 0
     if (steps) { const st = D / steps; back = Math.ceil(back / st - 1e-6) * st; }
     const a0 = -dir * back, a1 = a0 + dir * D, ph = back / D;
-    kf.push(`@keyframes ${nm}{from{transform:translateX(${wPc(a0)}%)}to{transform:translateX(${wPc(a1)}%)}}`);
-    const per = a.per ?? T;
-    win = `animation:${nm} ${s(per)} ${steps ? `steps(${steps})` : 'linear'} infinite;animation-delay:${s(-ph * per)}`;
+    const per = a.per ?? T, wf = a.walk ?? 1;
+    if (wf < 0.999) {
+      // geht nur einen Teil der Schleife (wf), dann bleibt die Bahn leer (draußen)
+      kf.push(`@keyframes ${nm}{0%{transform:translateX(${wPc(a0)}%);animation-timing-function:steps(${steps})}${r3(wf * 100)}%,100%{transform:translateX(${wPc(a1)}%)}}`);
+      win = `animation:${nm} ${s(per)} linear infinite;animation-delay:${s(-ph * wf * per)}`;
+    } else {
+      kf.push(`@keyframes ${nm}{from{transform:translateX(${wPc(a0)}%)}to{transform:translateX(${wPc(a1)}%)}}`);
+      win = `animation:${nm} ${s(per)} ${steps ? `steps(${steps})` : 'linear'} infinite;animation-delay:${s(-ph * per)}`;
+    }
+  } else if (a.t === 'pass') {
+    // Teilquerung: vom verdeckten Anfang zum verdeckten Ende, in Schritten (Fuß steht), Sprung zurück verdeckt
+    kf.push(`@keyframes ${nm}{from{transform:translateX(0)}to{transform:translateX(${wPc(a.dx)}%)}}`);
+    win = `animation:${nm} ${s(T)} steps(${a.steps}) infinite`;
   } else if (a.t === 'pace') {
     const dd = wPc(a.d), st = a.steps / 2;
     kf.push(`@keyframes ${nm}{0%{transform:translateX(0)}50%{transform:translateX(${dd}%)}50.001%{transform:translateX(${dd}%) scaleX(-1)}100%{transform:translateX(0) scaleX(-1)}}`);
@@ -491,15 +700,24 @@ function moverHtml(m, i, id, kf, T, W, H) {
     org = `transform-origin:${r2((a.ox ?? 0.5) * 100)}% ${r2((a.oy ?? 1) * 100)}%;`;
     win = `animation:${nm} ${s(a.per)} ease-in-out infinite;animation-delay:${s(-(a.ph ?? 0) * a.per)}`;
   } else if (a.t === 'lift') {
-    kf.push(`@keyframes ${nm}{0%,100%{transform:none}50%{transform:translateY(${hPc(a.dy)}%)}}`);
+    // dx: auch seitlich (Laufkatze fährt den Ausleger entlang); hold: Anteil der Schleife, den es an beiden Enden steht
+    const tf = a.dx ? `translate(${wPc(a.dx)}%,${hPc(a.dy)}%)` : `translateY(${hPc(a.dy)}%)`, hd = r2((a.hold ?? 0) * 50);
+    kf.push(hd ? `@keyframes ${nm}{0%,${hd}%,100%{transform:none}${r2(50 - hd)}%,${r2(50 + hd)}%{transform:${tf}}}` : `@keyframes ${nm}{0%,100%{transform:none}50%{transform:${tf}}}`);
     win = `animation:${nm} ${s(a.per)} ease-in-out infinite`;
   } else if (a.t === 'rope') {
     kf.push(`@keyframes ${nm}{0%,100%{transform:none}50%{transform:scaleY(${a.sy})}}`);
     org = 'transform-origin:50% 0;';
     win = `animation:${nm} ${s(a.per)} ease-in-out infinite`;
   }
+  let stAn = `wmv-st ${s(a.cyc)} steps(${m.n}) infinite${sd}`;
+  if (a.seq && m.n > 1) {
+    // Posen in fester Folge (Gebärden): jeder Schlag hält seine Pose (Sprung, kein Gleiten)
+    const S = a.seq.length, at = (j) => `transform:translateX(${r3((-a.seq[j % S] / m.n) * 100)}%)`;
+    kf.push(`@keyframes ${nm}s{${a.seq.map((_, j) => `${r3((j / S) * 100)}%{${at(j)}}`).join('')}100%{${at(0)}}}`);
+    stAn = `${nm}s ${s(a.cyc)} step-end infinite`;
+  }
   const strip = m.n > 1
-    ? `<canvas class="wmv-f" data-c="s${i}" style="width:${m.n * 100}%;animation:wmv-st ${s(a.cyc)} steps(${m.n}) infinite${sd}"></canvas>`
+    ? `<canvas class="wmv-f" data-c="s${i}" style="width:${m.n * 100}%;animation:${stAn}"></canvas>`
     : `<canvas class="wmv-f" data-c="s${i}"></canvas>`;
   return `<i class="wmv-w" style="${box};${org}${win}">${strip}</i>`;
 }

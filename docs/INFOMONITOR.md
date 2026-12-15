@@ -1429,7 +1429,15 @@ schwarzweiß: heller abgestimmt, Atkinson (wirkt auf 1 Bit ruhiger). Das fertige
 **Nie im Weg.** Gezeichnet wird in einem **eigenen Kindprozess** (`eink/scenejob.js`, `fork`), nacheinander, mit Vorrang für Bilder,
 die ein Gerät gerade braucht. Grund: resvg 2.6 bricht bei manchen Szenen (Ebenen ganz außerhalb des Bildes, riesige Filterflächen)
 mit einem Rust-Panic ab, der den ganzen Prozess beenden würde. Der Server bereinigt das SVG vorher (solche Ebenen fallen weg,
-Filterflächen werden auf den sichtbaren Ausschnitt begrenzt; danach 300 von 300 Zufallsszenen ohne Absturz), und stürzt der
+Filterflächen werden auf den sichtbaren Ausschnitt begrenzt; danach 300 von 300 Zufallsszenen ohne Absturz). Bei flachen und
+hohen Ausschnitten (z. B. 1280 × 380 oder 1280 × 1700) gab es einen zweiten Absturz (`geom.rs`, `unwrap` auf leerem Rechteck):
+eine Ebene (Deckkraft, Ausschnitt, Filter) in einer Ebene, deren Inhalt weit über das Bild hinausragt (Hochhaus 600 Einheiten
+über dem oberen Rand). resvg begrenzt die innere Ebene mit dem Höchstrahmen der Leinwand, rechnet sie aber in den verschobenen
+Koordinaten der äußeren – das Rechteck wird leer. Abhilfe in `sanitize`: Pfade, die weit hinausragen, werden auf den sichtbaren
+Bereich plus Rand geklemmt (`clampPath`, nur wo sich im Inneren nichts ändert: achsparallele Kanten oder Kanten ganz außerhalb,
+keine Verläufe relativ zur Form), und eine Deckkraft-Gruppe um genau einen Pfad wird zur Deckkraft des Pfads (`flatOpacity`,
+keine eigene Ebene). Danach alle Prüfsatz-Schlagzeilen × 3 Varianten bei 1280 × 380, 1280 × 720 und 1280 × 1700 ohne Absturz
+(`einkszene.test.js` prüft beide auslösenden Szenen im Kindprozess). Stürzt der
 Kindprozess trotzdem ab, schlägt nur dieses Bild fehl (6 Stunden gesperrt), der nächste Auftrag startet einen neuen Prozess.
 Zeitlimit 20 s je Bild. Der Seitenabruf wartet nie: Ist das Bild noch nicht fertig, zeichnet der Server die Textfassung und gibt
 den Auftrag in die Warteschlange (höchstens 48); sobald das Bild da ist, ändert sich das Seitenmodell und damit das ETag, das Gerät

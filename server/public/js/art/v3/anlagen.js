@@ -5,9 +5,10 @@
 // Richtung (c.shadowV), Spiegelungen gibt es nur im Wasser (Hafenbecken, Fluss, Flutwasser).
 import { mix, lighten, darken, n, dq, P, R, C, E, Ln, G, O, glow, contact, castBox, lamp, streetTree } from './core.js';
 import { car } from './bauten.js';
+import { groundTex, stains, roadWear } from './material.js';
 import { solid, shadowBox, rq, rqd, lit, truck, fence, mark, textAt } from './bau3.js';
 import { standing, figure, outfit } from './figur.js';
-import { hoist } from './film.js';
+import { hoist, trolley, moored, ripple } from './film.js';
 
 const BOX = ['#b8432f', '#2d5d8c', '#c99a2e', '#3f7a52', '#8a8f96', '#7a3b5e', '#d06a2a', '#2f4a6a', '#a8b0b6'];
 const VEST = ['#f2c230', '#f07a28'];
@@ -125,16 +126,23 @@ function quayCrane(c, X, Y, Z0, G, zEnd, r, o = {}) {
     // Maschinenhaus auf dem landseitigen Ende
     s += solid(c, X - 4.6, X + 4.6, yt, yt + 4.4, zB0 + 0.6, Z0 + 3, '#e6e2d8', { snow: false, face: (nm, F, w, h) => (nm === 'front' ? P(F.q(0.5, h - 1.0, w - 0.5, h - 0.7), c.air(col, zB0), O(0.9)) : '') });
     // Laufkatze, Führerhaus darunter, Seile senkrecht, Spreader mit Container (längs zum Schiff)
-    s += solid(c, X - 2.1, X + 2.1, yb - 1.4, yb, zt - 2, zt + 2, dk, { snow: false });
-    s += solid(c, X + 0.6, X + 2.6, yb - 4.2, yb - 1.4, zt - 1.2, zt + 0.8, '#e8e4dc', { snow: false, face: (nm, F, w, h) => (nm === 'front' ? P(F.q(0.2, 0.9, w - 0.2, h - 0.4), c.air(c.T.night ? '#ffd690' : '#2a3550', zt, 0.8)) : '') });
+    const cat = () => solid(c, X - 2.1, X + 2.1, yb - 1.4, yb, zt - 2, zt + 2, dk, { snow: false })
+      + solid(c, X + 0.6, X + 2.6, yb - 4.2, yb - 1.4, zt - 1.2, zt + 0.8, '#e8e4dc', { snow: false, face: (nm, F, w, h) => (nm === 'front' ? P(F.q(0.2, 0.9, w - 0.2, h - 0.4), c.air(c.T.night ? '#ffd690' : '#2a3550', zt, 0.8)) : '') });
     const ropes = () => Ln(seg(c, [X - 1.5, yb - 1.4, zt], [X - 1.5, yh + 3.0, zt]) + seg(c, [X + 1.5, yb - 1.4, zt], [X + 1.5, yh + 3.0, zt]), '#25262a', Math.max(0.5, c.sx(0.06, zt)));
     const load = () => solid(c, X - 6.2, X + 6.2, yh + 2.6, yh + 3.0, zt - 1.3, zt + 1.3, '#f2c230', { snow: false }) + boxStack(c, X - 6.1, X + 6.1, yh, zt - 1.25, zt + 1.25, 1, { pick: () => boxC });
-    if (c.film && c.mirror == null) {
+    if (c.film && c.mirror == null && o.move) {
+      // Bewegtbild: die Laufkatze fährt mit dem Container den Ausleger entlang zum Kai und zurück (steht an beiden Enden)
+      const dz = -Math.min(16, Math.max(0, zt - zB0 - 4)), a0 = c.p(X, yb, zt), a1 = c.p(X, yb, zt + dz);
+      const q0 = c.p(X - 6.6, yb, zt - 2.2), q1 = c.p(X + 6.6, yh - 0.4, zt - 2.2), q2 = c.p(X - 6.6, yb, zt + 2.2), q3 = c.p(X + 6.6, yh - 0.4, zt + 2.2);
+      const bx = [Math.min(q0[0], q2[0]) - 2, Math.min(q0[1], q2[1]) - 2, Math.max(q1[0], q3[0]) + 2, Math.max(q1[1], q3[1]) + 2];
+      s += trolley(c, Z0 + 0.05, bx, a1[0] - a0[0], a1[1] - a0[1], () => cat() + ropes() + load(), `qt${n(zt)}`);
+    } else if (c.film && c.mirror == null) {
+      s += cat();
       // Bewegtbild: der Container hebt sich ein Stück und senkt sich wieder ab (Seile werden kürzer und länger)
       const a = c.p(X - 1.7, yb - 1.4, zt), b = c.p(X + 1.7, yh + 3.0, zt), q0 = c.p(X - 6.4, yh + 3.2, zt - 1.4), q1 = c.p(X + 6.4, yh - 0.2, zt - 1.4), q2 = c.p(X - 6.4, yh + 3.2, zt + 1.4), q3 = c.p(X + 6.4, yh - 0.2, zt + 1.4);
       const lb = [Math.min(q0[0], q2[0]) - 1, Math.min(q0[1], q2[1]) - 1, Math.max(q1[0], q3[0]) + 1, Math.max(q1[1], q3[1]) + 1];
       s += hoist(c, Z0 + 0.05, [Math.min(a[0], b[0]) - 1, a[1], Math.max(a[0], b[0]) + 1, b[1]], lb, -c.sx(Math.min(4.5, (yh - Y) * 0.35), zt), ropes, load, `qk${n(zt)}`);
-    } else s += ropes() + load();
+    } else s += cat() + ropes() + load();
     if (c.T.night || c.T.lamps) {
       for (const z of [Z0 + 2, Z0 + G - 2, zt]) {
         const q = c.p(X, yb - 0.2, z);
@@ -193,11 +201,27 @@ function harborItems(c, p, pl, r, sc, o = {}) {
     if (q.x1 < X) sx0 = Math.max(sx0, q.x1 + 12);
   }
   const ship = freighter(c, sx0, sx1, sz0, sz1, r.fork('schiff'), aft);
-  items.push({ z: sz0, f: ship });
+  if (c.film) {
+    // Bewegtbild: das Schiff hebt sich kaum merklich am Kai, am Bug kräuselt sich das Wasser
+    const a = c.p(sx0 - 10, 11 + 32, sz0), b = c.p(sx1 + 10, -0.8, sz0);
+    items.push({ z: sz0, f: () => moored(c, sz0, [a[0], a[1], b[0], b[1]], c.sx(0.1, sz0), 0.05, ship, 'frachter') });
+    const bx = aft < 0 ? sx1 : sx0, bd = aft < 0 ? 1 : -1, zw = sz0 - 0.3;
+    const foam = (ph) => {
+      let d = '';
+      for (let i = 0; i < 7; i++) {
+        const u = (i + ph) / 7, x = bx + bd * (6.4 - u * 14), y = 0.05 + 0.25 * Math.sin((u + ph) * 9), l = 1.2 + 1.6 * Math.sin(u * Math.PI);
+        const p0 = c.p(x - l / 2, y, zw - u * 1.2), p1 = c.p(x + l / 2, y, zw - u * 1.2);
+        d += `M${n(p0[0])} ${n(p0[1])}L${n(p1[0])} ${n(p1[1])}`;
+      }
+      return Ln(d, c.air('#eef2f4', zw, 0.7), Math.max(0.6, c.sx(0.12, zw)), O(0.55));
+    };
+    const f0 = c.p(bx + bd * 7.5, 0.6, zw - 1.6), f1 = c.p(bx - bd * 8.5, -0.4, zw);
+    items.push({ z: zw, f: () => ripple(c, zw, [Math.min(f0[0], f1[0]) - 2, Math.min(f0[1], f1[1]) - 2, Math.max(f0[0], f1[0]) + 2, Math.max(f0[1], f1[1]) + 2], [0, 1, 2].map((j) => () => foam(j / 3)), () => foam(0)) });
+  } else items.push({ z: sz0, f: ship });
   if (st?.refl) st.refl.push({ z: sz0, f: ship });
   const cranes = [];
   const kr = r.fork('kraene');
-  cranes.push(quayCrane(c, X, Y, Z0, G, sz1 - 4, kr.fork('k0'), { col: o.col }));
+  cranes.push(quayCrane(c, X, Y, Z0, G, sz1 - 4, kr.fork('k0'), { col: o.col, move: true }));
   // Nachbarkran in Fahrtrichtung der Schienen (gleiche Farbe, Ausleger hochgeklappt wäre zu viel: liegt ebenfalls)
   if (o.second !== false) { const sd = r.sign(), X2 = X + sd * r.range(30, 38); cranes.push(quayCrane(c, X2, Y, Z0, G, sz1 - 4, kr.fork('k1'), { col: undefined, zt: sz0 + 10 })); }
   for (const k of cranes) {
@@ -335,6 +359,8 @@ function airportItems(c, p, pl, r, o = {}) {
   for (let z = 3; z < Zt; z *= 1.25) joints += seg(c, [-fz(z), 0, z], [fz(z), 0, z]);
   for (let x = -120; x <= 120; x += 7.5) joints += seg(c, [x, 0, 1.5], [x, 0, Zt]);
   ground += Ln(joints, darken(apron, 0.2), 0.6, O(0.35));
+  // Vorfeldbeton (material.js), Gummiabrieb und Ölflecken an den Parkpositionen
+  if (!T.snow) ground += groundTex(c, 'beton', 1.5, Zt, 0.002) + stains(c, r.fork('vorfeld'), 3, Zt * 0.8, 0.002, { k: 9, r0: 0.6, r1: 3, light: 0.4, dark: 1.3 });
   if (!T.snow) {
     const yl = c.air('#e8b020', 20, 0.6), lz = Zc - 9;
     ground += flat(c, [[-fz(lz), lz - 0.1], [fz(lz), lz - 0.1], [fz(lz), lz + 0.1], [-fz(lz), lz + 0.1]], 0, yl, O(0.85));
@@ -441,6 +467,7 @@ function motorwayItems(c, p, pl, r, o = {}) {
   const band = (za, zb, fill, ex = '') => flat(c, [[-fz(za), za], [fz(za), za], [fz(zb), zb], [-fz(zb), zb]], 0, fill, ex);
   const asph = T.snow ? '#b8c0c8' : c.shade(T.wet ? '#3a3e44' : '#55585e', [0, 1, 0]);
   let ground = band(z0 - 1.2, z1 + 1.2, c.air(asph, z0 + 15));
+  if (!T.snow) ground += groundTex(c, 'asphalt', z0 - 1.2, z1 + 1.2, 0.002) + roadWear(c, z0, z1, [z0 + 3, z0 + 6.75, z0 + 18, z0 + 21.75], 0.002);
   if (T.wet) ground += band(z0, z1, c.lgu([[0, T.sky[3], 0.25], [1, T.sky[3], 0.04]], 0, c.p(0, 0, z1)[1], 0, c.p(0, 0, z0)[1]));
   // Markierungen: Randlinien durchgezogen, Leitlinien gestrichelt
   let mk = '';

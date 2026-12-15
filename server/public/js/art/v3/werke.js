@@ -3,7 +3,7 @@
 // Rechencontainer im Gewerbegebiet. Jede Szene hat Vorder-, Mittel- und Hintergrund, Menschen in Arbeitskleidung mit
 // Handlung, Fahrzeuge in echten Maßen; alles steht auf dem Boden (Fußpunkt gemeldet), Schatten fallen in die
 // gemeinsame Richtung. Nur fiktive Namen.
-import { metalStops, metalSphere } from './material.js';
+import { metalStops, metalSphere, groundTex, stains } from './material.js';
 import { mix, lighten, darken, n, dq, P, R, C, E, Ln, O, glow, castPole } from './core.js';
 import { solid, shadowBox, rq, rqd, textAt } from './bau3.js';
 import { standing } from './figur.js';
@@ -131,6 +131,7 @@ function oilItems(c, p, pl, r) {
   const items = [], X = pl.X, Z0 = pl.Z, T = c.T, dir = r.sign(), s = pl.dims.w / 11;
   const gravel = c.air(c.shade(T.snow ? '#e6eaee' : '#b8a888', [0, 1, 0]), Z0, 0.9);
   let ground = flat(c, [[X - 9, Z0 - 6], [X + 9, Z0 - 6], [X + 9, Z0 + 5], [X - 9, Z0 + 5]], 0.006, gravel);
+  if (!T.snow) ground += groundTex(c, 'stein', Z0 - 6, Z0 + 5, 0.007, { x: X, half: 9 }) + stains(c, r.fork('oel'), Z0 - 5, Z0 + 4, 0.007, { k: 4, x: X, xr: 7, r0: 0.5, r1: 1.8, light: 0, dark: 1.6 });
   // Feldweg vom Bildrand zum Platz
   const za = Math.max(zNear(c, 0, 0) * 1.05, 2.5), wx = X - dir * 6;
   ground += flat(c, [[wx - 2 - dir * 10, za], [wx + 2 - dir * 10, za], [wx + 1.6, Z0 - 6], [wx - 1.6, Z0 - 6]], 0.005, c.air(c.shade(T.snow ? '#e0e4e8' : '#a89878', [0, 1, 0]), Z0 * 0.6, 0.9));
@@ -183,6 +184,7 @@ function gasItems(c, p, pl, r) {
   const items = [], X = pl.X, Z0 = pl.Z, T = c.T, k = r.int(2, 3), Rm = 7;
   const pave = c.air(c.shade(T.snow ? '#e8ecf0' : '#a8a49a', [0, 1, 0]), Z0, 0.9);
   let ground = flat(c, [[X - 40, Z0 - 8], [X + 40, Z0 - 8], [X + 40, Z0 + 24], [X - 40, Z0 + 24]], 0.006, pave);
+  if (!T.snow) ground += groundTex(c, 'beton', Z0 - 8, Z0 + 24, 0.007, { x: X, half: 40 }) + stains(c, r.fork('hof'), Z0 - 7, Z0 + 20, 0.007, { k: 6, x: X, xr: 30 });
   for (let i = 0; i < k; i++) { const Xs = X + (i - (k - 1) / 2) * 18, Zs = Z0 + 4 + (i % 2) * 2; items.push({ z: Zs, f: () => sphereTank(c, Xs, Zs, Rm, r.fork(`k${i}`)) }); }
   // Rohrbrücke vor den Tanks
   items.push({ z: Z0 - 1.5, f: () => {
@@ -220,6 +222,7 @@ function customsItems(c, p, pl, r) {
   const asph = c.air(c.shade(T.snow ? '#dfe4ea' : '#5a5e64', [0, 1, 0]), Z0, 0.9);
   const za = Math.max(zNear(c, 0, 0) * 1.05, 2.5);
   let ground = flat(c, [[x0 - 30, za], [x1 + 30, za], [x1 + 30, Z0 + 40], [x0 - 30, Z0 + 40]], 0.004, asph);
+  if (!T.snow) ground += groundTex(c, 'asphalt', za, Z0 + 40, 0.005, { x: X, half: (x1 - x0) / 2 + 30 }) + stains(c, r.fork('oel'), za, Z0 + 20, 0.005, { k: 6, x: X, xr: (x1 - x0) / 2 + 6, r0: 0.4, r1: 1.4, light: 0.4, dark: 1.3 });
   // Spurmarkierung
   let mk = '';
   for (let i = 0; i <= lanes; i++) { const x = x0 + i * lw; for (let z = za + 1; z < Z0 + 30; z += 6) mk += dq([c.p(x - 0.08, 0.01, z), c.p(x + 0.08, 0.01, z), c.p(x + 0.08, 0.01, z + 3), c.p(x - 0.08, 0.01, z + 3)]); }
@@ -354,6 +357,7 @@ function warehouseItems(c, p, pl, r) {
   const pave = c.air(c.shade(T.snow ? '#e4e8ec' : '#8a8a8a', [0, 1, 0]), Z0, 0.9);
   const za = Math.max(zNear(c, 0, 0) * 1.05, 2.5);
   let ground = flat(c, [[x0 - 30, za], [x1 + 30, za], [x1 + 30, Z0 + 2], [x0 - 30, Z0 + 2]], 0.004, pave);
+  if (!T.snow) ground += groundTex(c, 'beton', za, Z0 + 2, 0.005, { x: X, half: Wd / 2 + 30 }) + stains(c, r.fork('hof'), za, Z0, 0.005, { k: 7, x: X, xr: Wd / 2 + 10, r0: 0.5, r1: 2.4, dark: 1.3 });
   const docks = [];
   for (let x = x0 + 3; x < x1 - 3; x += 4.2) docks.push(x);
   const tr = r.fork('tore'), d0 = tr.int(1, docks.length - 4), used = new Set([d0, d0 + tr.int(2, 3)]);
@@ -415,6 +419,7 @@ function miningItems(c, p, pl, r) {
   const items = [], X = pl.X, Z0 = pl.Z, T = c.T;
   const gravel = c.air(c.shade(T.snow ? '#e6eaee' : '#a8a296', [0, 1, 0]), Z0, 0.9);
   let ground = flat(c, [[X - 34, Z0 - 10], [X + 34, Z0 - 10], [X + 34, Z0 + 26], [X - 34, Z0 + 26]], 0.006, gravel);
+  if (!T.snow) ground += groundTex(c, 'stein', Z0 - 10, Z0 + 26, 0.007, { x: X, half: 34 }) + stains(c, r.fork('hof'), Z0 - 9, Z0 + 20, 0.007, { k: 5, x: X, xr: 26, r0: 1, r1: 3.5 });
   const rows = [[Z0, 5], [Z0 + 9, 6], [Z0 + 18, 6]], cw = 6.1, gap = 1.4;
   for (const [Zr, k] of rows) for (let i = 0; i < k; i++) {
     const xc = X + (i - (k - 1) / 2) * (cw + gap);

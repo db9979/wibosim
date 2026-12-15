@@ -121,3 +121,68 @@ test('Verdeckung: Vorderplatte über ihrer Staffel, Rest des Auftrags hinter ein
   const { fm } = film(plans[0]);
   assert.ok(fm.bands.length >= 2 && fm.bands.every((b) => b.svg), 'Staffeln mit Vorderplatten');
 });
+
+// Menschen in Bewegung auf Straße, Markt und Platz (Gehwege als Bahnen, Teilquerungen hinter Verdeckern, Radfahrer)
+const PEOPLE = ['walk', 'cross', 'pass', 'bike'];
+test('Straße, Markt und Platz: sichtbare Menschenbewegung im Großbild (Gehende, Teilquerung, Radfahrer)', () => {
+  const street = [['konsum', 'markt'], ['konsum', 'ladenzeile'], ['politik', 'platz'], ['verkehr', 'bushaltestelle'], ['proteste', 'demo'], ['konsum', 'wochenmarkt']];
+  let n = 0, ok = 0;
+  for (const [category, motif] of street) for (let s = 0; s < 4; s++) {
+    const p = planScene({ w: 1280, h: 720, seed: `mv${s}`, category, motif });
+    if (!v3Supports(p) || p.motif !== motif) continue;
+    const { fm } = film(p);
+    n++;
+    if (fm.movers.some((m) => PEOPLE.includes(m.kind) && m.cell[3] >= 30)) ok++;
+  }
+  assert.ok(n >= 12, `geprüft: ${n}`);
+  assert.ok(ok / n >= 0.75, `mit Menschenbewegung ${ok}/${n}`);
+});
+
+test('Teilquerung (Weg zwischen zwei Verdeckern): Schritte passen zu den Posen; Radfahrer mit Kurbel im Takt der Schleife', () => {
+  const p = planScene({ w: 1280, h: 720, seed: 'bw1', category: 'proteste', motif: 'demo' });
+  const { fm } = film(p);
+  const ps = fm.movers.filter((m) => m.kind === 'pass');
+  assert.ok(ps.length >= 1, `Teilquerung: ${fm.movers.map((m) => m.kind)}`);
+  for (const m of ps) {
+    assert.equal(m.anim.t, 'pass');
+    assert.ok(Math.abs(m.anim.dx) > 20, 'geht ein Stück');
+    assert.ok(near(m.anim.steps / m.n, Math.round(m.anim.steps / m.n)), 'Schritte passen zu den Posen');
+    assert.ok(divides(fm.T, m.anim.cyc));
+  }
+  const html = filmHtml(fm, { grain: 'k' });
+  assert.match(html, /steps\(\d+\) infinite/);
+  // Radfahrer: irgendwo in den Straßenszenen, Periode und Kurbel teilen T
+  let bikes = 0;
+  for (let s = 0; s < 8 && !bikes; s++) {
+    const q = planScene({ w: 1280, h: 720, seed: `bw${s}`, category: 'konsum', motif: 'ladenzeile' });
+    const f = film(q).fm;
+    for (const m of f.movers.filter((x) => x.kind === 'bike')) {
+      bikes++;
+      assert.ok(divides(f.T, m.anim.per) && divides(f.T, m.anim.cyc), `${q.key}: Rad im Takt`);
+      assert.ok(m.n >= 6, 'Posen der Kurbel');
+    }
+  }
+  assert.ok(bikes >= 1, 'Radfahrer kommen vor');
+});
+
+test('Gebärden: Rednerin und Fotografen der Pressekonferenz, Händler im Handelssaal; Hafen mit Schiff, Bugwelle und Laufkatze', () => {
+  const pk = film(planScene({ w: 1280, h: 720, seed: 'bw4', category: 'politik', motif: 'presse' })).fm;
+  const g = pk.movers.filter((m) => m.kind === 'gest'), f = pk.movers.filter((m) => m.kind === 'foto');
+  assert.ok(g.length >= 1 && f.length >= 2, `Pressekonferenz: ${pk.movers.map((m) => m.kind)}`);
+  for (const m of [...g, ...f]) {
+    assert.equal(m.anim.t, 'frames');
+    assert.ok(m.anim.seq.length >= 8 && m.anim.seq.every((k) => k >= 0 && k < m.n), 'Folge der Posen');
+    assert.ok(new Set(m.anim.seq).size >= 2, 'Pose wechselt');
+    assert.ok(divides(pk.T, m.anim.cyc));
+  }
+  assert.match(filmHtml(pk, { grain: 'k' }), /step-end infinite/);
+  const hs = film(planScene({ w: 1280, h: 720, seed: 'bw0', category: 'boerse', motif: 'parkett' })).fm;
+  assert.ok(hs.movers.some((m) => m.kind === 'gest'), `Handelssaal: ${hs.movers.map((m) => m.kind)}`);
+  const hf = film(planScene({ w: 1280, h: 720, seed: 'bw2', category: 'handel', motif: 'hafen' })).fm;
+  const kinds = hf.movers.map((m) => m.kind);
+  assert.ok(kinds.includes('wave'), `Bugwelle: ${kinds}`);
+  assert.ok(hf.movers.some((m) => m.kind === 'ship' && m.cell[2] > 400), 'großes Schiff bewegt sich');
+  assert.ok(hf.movers.some((m) => m.kind === 'crane' && m.anim.t === 'lift' && m.anim.dx), 'Laufkatze fährt');
+  for (const m of hf.movers) if (m.anim.per) assert.ok(divides(hf.T, m.anim.per));
+  assert.ok(filmCount(filmHtml(hf, { grain: 'k' })) <= FILM.maxEl);
+});

@@ -12,7 +12,7 @@
 import { lighten, darken, n, P, R, C, E, Ln, O, clamp } from './core.js';
 import { solid, shadowBox, rq, textAt } from './bau3.js';
 import { seatedBack, standing, figure } from './figur.js';
-import { body, officeChair, pickPose } from './koerper.js';
+import { body, officeChair, pickPose, POSE } from './koerper.js';
 import { head3, headStyle, bust3, SKIN3, HAIR3 } from './kopf.js';
 import { moodOf, worldy, content, panel, tickerBand, hook, cup, papers } from './raum.js';
 import { FONT } from '../cue.js';
@@ -253,6 +253,24 @@ const POSES = {
   gut: [['tippen', 3], ['maus', 1.5], ['jubel', 1.3], ['zurueck', 1.4], ['drehen', 1.4], ['telefon', 1.4], ['zeigen', 0.8]],
 };
 /** Haltungen der Stehenden (Namen aus koerper.js POSE) */
+/**
+ * Bewegtbild: Gebärden der Stehenden je Haltung (Posen, Folge je Schlag): telefonieren und dabei mit der freien Hand
+ * reden, Handzeichen über die Tische (offene Hand hoch, Faust, Zeigen), Zeigen auf den Bildschirm, Jubel.
+ */
+function gestOf(kindS, m, back, mood) {
+  const view = back ? 'back' : 'front';
+  const free = (name, w, o = {}) => { const g = POSE(name, m, view), k = g.arms.findIndex((a) => (name === 'geste' ? a.hold === 'open' : !a.hold)); return { ...g, arms: g.arms.map((a, j) => (j === k ? { ...a, w: [m * w[0], w[1]], k1: 1, k2: 0.8, el: 'down', ...o } : a)) }; };
+  switch (kindS) {
+    case 'telefon': return { gest: ['telefon', free('telefon', [-17, 80], { hold: 'open' }), free('telefon', [-14, 70], { hold: 'open' })], seq: [0, 0, 0, 1, 1, 2, 1, 1, 0, 0, 0, 0, 2, 2, 0, 0] };
+    case 'zeigen': return mood === 'alarm'
+      ? { gest: ['zeigen', 'melden', 'faust'], seq: [0, 0, 0, 1, 1, 1, 2, 2, 1, 1, 0, 0, 0, 0, 0, 0] }
+      : { gest: ['zeigen', 'haengen', 'geste'], seq: [0, 0, 0, 0, 0, 2, 2, 2, 1, 1, 1, 1, 0, 0, 0, 0] };
+    case 'reden': return { gest: ['geste', free('geste', [19, 90]), 'haengen', 'melden'], seq: mood === 'alarm' ? [0, 0, 3, 3, 3, 0, 1, 1, 0, 0, 3, 3, 0, 0, 2, 2] : [0, 0, 1, 1, 0, 0, 2, 2, 2, 0, 1, 0, 0, 2, 2, 2] };
+    case 'jubel': return { gest: ['jubel', 'faust', 'haengen'], seq: [0, 0, 0, 1, 1, 0, 0, 0, 2, 2, 1, 1, 0, 0, 0, 0] };
+    case 'kopf': return { gest: ['kopf', 'stirn', 'haengen'], seq: [0, 0, 0, 0, 1, 1, 1, 2, 2, 1, 1, 0, 0, 0, 0, 0] };
+    default: return {};
+  }
+}
 const STAND = { telefon: 'telefon', kopf: 'kopf', jubel: 'jubel', zeigen: 'zeigen', arme: 'verschraenkt', papier: 'notiz', reden: 'geste' };
 
 /**
@@ -295,7 +313,7 @@ export function handel(kind) {
           if (v < nStand * 0.8) {
             const sd = X > c.camX ? -1 : 1, kindS = mood === 'alarm' ? rr.pick(['telefon', 'kopf', 'zeigen', 'telefon']) : mood === 'gut' ? rr.pick(['jubel', 'reden', 'telefon', 'arme']) : rr.pick(['telefon', 'arme', 'reden']);
             const fx = X + rr.range(-0.3, 0.3);
-            s += standing(c, fx, zf, rr.fork(`gs${n(X)}`), { coat: rr.pick(SHIRTS), kind: 'hemd', pose: STAND[kindS], m: sd, dir: sd, step: 0.5, shadow: false });
+            s += standing(c, fx, zf, rr.fork(`gs${n(X)}`), { coat: rr.pick(SHIRTS), kind: 'hemd', pose: STAND[kindS], m: sd, dir: sd, step: 0.5, shadow: false, ...gestOf(kindS, sd, false, mood), rf: () => rr.fork(`gs${n(X)}`) });
             s += E(...c.p(fx, 1.45, zf), c.sx(0.35, zf), c.sx(0.3, zf), '#9cc8ff', O(0.12));
           } else if (v < 0.85) {
             // Kopf über der Bildschirmwand nur, wenn er dort sichtbar wäre
@@ -363,11 +381,12 @@ export function handel(kind) {
         const kindS = mood === 'alarm' ? sr.pick(['zeigen', 'kopf', 'telefon', 'zeigen']) : mood === 'gut' ? sr.pick(['jubel', 'reden', 'zeigen', 'arme']) : sr.pick(['zeigen', 'reden', 'papier', 'arme']);
         const fx = X + sd * -0.35;
         if (Math.abs(fx) < AISLE + 0.2 || !onScr(fx, zz, 0.4)) continue;
-        items.push({ z: zz, f: ((fx, zz, kindS, sd, rr2) => () => {
+        items.push({ z: zz, f: ((fx, zz, kindS, sd, rr2, j) => () => {
           const h = c.sx(1.75, zz), [x, y] = c.p(fx, 0, zz);
           occ.push([x - h * 0.25, y - h * 1.3, h * 0.5, h * 1.3, zz]);
-          return standing(c, fx, zz, rr2, { coat: rr2.pick(SHIRTS), kind: 'hemd', pose: STAND[kindS], m: sd, back: true, dir: sd, step: rr2.range(0.35, 0.65) });
-        })(fx, zz, kindS, sd, sr.fork(`s${j}`)) });
+          const rf = () => { const q = sr.fork(`s${j}`); q.pick(SHIRTS); q.range(0.35, 0.65); return q; };
+          return standing(c, fx, zz, rr2, { coat: rr2.pick(SHIRTS), kind: 'hemd', pose: STAND[kindS], m: sd, back: true, dir: sd, step: rr2.range(0.35, 0.65), ...gestOf(kindS, sd, true, mood), rf });
+        })(fx, zz, kindS, sd, sr.fork(`s${j}`), j) });
       }
       // Hängeschilder der Abteilungen über den hinteren Reihen
       if (i === 1 && Yc - 2.3 > 0.5) for (const sd of [-1, 1]) {
@@ -383,7 +402,7 @@ export function handel(kind) {
       for (let j = 0; j < k; j++) {
         const fx = X + (j - (k - 1) / 2) * 0.62, sd = j % 2 ? -1 : 1;
         const kindS = mood === 'gut' && j === 0 ? 'jubel' : mood === 'alarm' ? gr.pick(['kopf', 'reden', 'telefon']) : gr.pick(['reden', 'papier', 'arme']);
-        items.push({ z: zz + j * 0.05, f: ((fx, sd, kindS, rr2) => () => standing(c, fx, zz, rr2, { coat: rr2.pick(SHIRTS), kind: 'hemd', pose: STAND[kindS], m: sd, dir: sd, step: 0.5 }))(fx, sd, kindS, gr.fork(`g${j}`)) });
+        items.push({ z: zz + j * 0.05, f: ((fx, sd, kindS, rr2, j) => () => standing(c, fx, zz, rr2, { coat: rr2.pick(SHIRTS), kind: 'hemd', pose: STAND[kindS], m: sd, dir: sd, step: 0.5, ...gestOf(kindS, sd, false, mood), rf: () => { const q = gr.fork(`g${j}`); q.pick(SHIRTS); return q; } }))(fx, sd, kindS, gr.fork(`g${j}`), j) });
       }
     }
     // ------------------------------------------------ bewegte Teile: Merkpunkte erst ganz am Ende (nach allem Gezeichneten)
@@ -467,9 +486,10 @@ function tv(c, mood, r) {
   return (x, y, w, h) => {
     let s = R(x, y, w, h, c.lgu([[0, '#28508a'], [1, '#0f2448']], x, y, x, y + h));
     s += R(x, y + h * 0.62, w, h * 0.38, '#0d1d3a', O(0.8));
-    // Sprecherin bzw. Sprecher (Brustbild im Stil der Szenenköpfe, erfunden) leicht links, Grafik rechts
+    // Sprecherin bzw. Sprecher (Brustbild im Stil der Szenenköpfe, erfunden) links im Bild wie in der Nachrichtensendung:
+    // Augen auf etwa einem Drittel der Höhe, Kopf gut ein Drittel hoch, Schultern unter der Bauchbinde; Grafik rechts
     const k1 = r.pick(['a', 'b', 'c', 'd']), k2 = r.pick(['e', 'f', 'g', 'h']);
-    s += bust3(x + w * 0.34, y + h, h * 0.82, `tv${k1}${k2}${Math.round(x)}`, { def: c.def, lit: c.side ?? 1 });
+    s += bust3(x + w * 0.3, y + h, h * 0.98, `tv${k1}${k2}${Math.round(x)}`, { def: c.def, lit: c.side ?? 1 });
     s += R(x + w * 0.58, y + h * 0.16, w * 0.36, h * 0.4, '#0b1322', O(0.85));
     s += Ln(`M${n(x + w * 0.6)} ${n(y + h * (alarm ? 0.24 : 0.48))}l${n(w * 0.1)} ${n(h * 0.06)}l${n(w * 0.08)} ${n(alarm ? h * 0.12 : -h * 0.1)}l${n(w * 0.1)} ${n(alarm ? h * 0.1 : -h * 0.12)}`, alarm || mood === 'schlecht' ? '#ff5a52' : '#3fd18a', Math.max(0.7, h * 0.025));
     // Bauchbinde und Senderkennung

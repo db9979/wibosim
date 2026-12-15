@@ -34,7 +34,70 @@ const isLayer = (tag) => {
 };
 
 /**
- * Zwei Stellen, an denen resvg 2.6 mit einem Panic abbricht, umgehen – das sichtbare Bild bleibt gleich:
+ * Gruppe mit Deckkraft um genau einen Pfad, der nur gefüllt oder nur umrandet ist: die Deckkraft wandert in den Pfad
+ * (fill-opacity bzw. stroke-opacity), gleiches Bild ohne eigene Ebene. Eine Ebene in einer Ebene, deren Rahmen weit
+ * über das Bild hinausreicht, bringt resvg zum Absturz (siehe sanitize).
+ */
+export function flatOpacity(norm) {
+  return norm.replace(/<g opacity="([\d.]+)">\s*<path ([^>]*?)\/>\s*<\/g>/g, (all, op, at) => {
+    const fillNone = / fill="none"/.test(` ${at}`), strokeNone = !/ stroke="/.test(` ${at}`) || / stroke="none"/.test(` ${at}`);
+    if (fillNone === strokeNone) return all;
+    const k = fillNone ? 'stroke-opacity' : 'fill-opacity', m = at.match(new RegExp(` ${k}="([\\d.]+)"`));
+    const v = Math.round(Number(op) * (m ? Number(m[1]) : 1) * 1e5) / 1e5;
+    return `<path ${m ? at.replace(m[0], ` ${k}="${v}"`) : `${at} ${k}="${v}"`}/>`;
+  });
+}
+
+/**
+ * Pfad d (usvg-Normalform: M, L, C, Z mit absoluten Zahlen) auf das Rechteck B = [x0, y0, x1, y1] klemmen (jeder Punkt
+ * auf den nächsten Punkt von B). Für Punkte im Inneren von B ändert das die Umlaufzahl nicht, solange jede Strecke, die
+ * B verlässt, achsparallel ist oder ganz in einer äußeren Halbebene liegt (dort liegt auch die geklemmte Strecke auf
+ * dem Rand): Füllung und Kontur im Inneren bleiben gleich. Sonst (schräge Kante über den Rand): null, Pfad bleibt.
+ */
+export function clampPath(d, B) {
+  const tok = d.match(/[MLCZ]|-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi);
+  if (!tok) return null;
+  const inB = (x, y) => x >= B[0] && x <= B[2] && y >= B[1] && y <= B[3];
+  const side = (pts) => [pts.every(([x]) => x <= B[0]), pts.every(([x]) => x >= B[2]), pts.every(([, y]) => y <= B[1]), pts.every(([, y]) => y >= B[3])].some(Boolean);
+  const cl = ([x, y]) => [Math.min(B[2], Math.max(B[0], x)), Math.min(B[3], Math.max(B[1], y))];
+  const out = [];
+  let cur = null, start = null, moved = false, i = 0;
+  const num = () => Number(tok[i++]);
+  while (i < tok.length) {
+    const c = tok[i++].toUpperCase();
+    if (c === 'M') { cur = start = [num(), num()]; out.push(['M', [cur]]); }
+    else if (c === 'L') {
+      const p = [num(), num()];
+      if (!cur) return null;
+      if (!(inB(...cur) && inB(...p)) && !(cur[0] === p[0] || cur[1] === p[1]) && !side([cur, p])) return null;
+      out.push(['L', [p]]); cur = p;
+    } else if (c === 'C') {
+      const q = [[num(), num()], [num(), num()], [num(), num()]];
+      if (!cur) return null;
+      const all = [cur, ...q];
+      if (!all.every((p) => inB(...p)) && !side(all)) return null;
+      out.push(['C', q]); cur = q[2];
+    } else if (c === 'Z') {
+      if (cur && start && !(inB(...cur) && inB(...start)) && !(cur[0] === start[0] || cur[1] === start[1]) && !side([cur, start])) return null;
+      out.push(['Z', []]); cur = start;
+    } else return null;
+    if (out.at(-1)[1].some((p) => !Number.isFinite(p[0]) || !Number.isFinite(p[1]))) return null;
+  }
+  const f = (v) => String(Math.round(v * 1000) / 1000);
+  const res = out.map(([c, ps]) => c + ps.map((p) => { const q = cl(p); if (q[0] !== p[0] || q[1] !== p[1]) moved = true; return ` ${f(q[0])} ${f(q[1])}`; }).join('')).join(' ');
+  return moved ? res : null;
+}
+
+/**
+ * Drei Stellen, an denen resvg 2.6 mit einem Panic abbricht, umgehen – das sichtbare Bild bleibt gleich:
+ *  - Eine Ebene (Gruppe mit Deckkraft, Ausschnitt, Filter) in einer Ebene, deren Rahmen weit über das Bild hinausreicht:
+ *    resvg begrenzt den Rahmen der inneren Ebene mit dem Höchstrahmen der Leinwand, rechnet ihn aber in den
+ *    Koordinaten der äußeren Ebene (verschoben) – das Rechteck wird leer, unwrap bricht ab. Abhilfe: einfache
+ *    Deckkraft-Gruppen ohne Ebene (flatOpacity), und Pfade, die weit über das sichtbare Bild hinausreichen (Hochhaus 600 Einheiten über dem oberen Rand bei einem
+ *    flachen Ausschnitt 1280 × 380), lassen eine Ebene in einer Gruppe mit Ausschnitt (clip-path) aus ihrem Rahmen
+ *    fallen (geom.rs: fit_to_rect auf ein leeres Rechteck). Solche Pfade werden auf den sichtbaren Bereich plus Rand
+ *    geklemmt (clampPath), wenn das am Inneren nichts ändert (keine Füllung mit Verlauf relativ zur Form).
+ *  - Gruppen, die eine eigene Ebene brauchen (Deckkraft, Ausschnitt, Maske, Filter), aber ganz außerhalb des sichtbaren
  *  - Gruppen, die eine eigene Ebene brauchen (Deckkraft, Ausschnitt, Maske, Filter), aber ganz außerhalb des sichtbaren
  *    Bildes liegen, fallen weg (unsichtbar).
  *  - Filterbereiche (relativ zur Form, z. B. −30 % … +160 %) werden auf den sichtbaren Bereich plus Rand begrenzt
@@ -60,6 +123,11 @@ export function sanitize(norm, vis, px = 1) {
     return [x0 - pad * s, y0 - pad * s, x1 + pad * s, y1 + pad * s];
   };
   const filters = new Map();   // Kennung → {at, end, tag, x, y, w, h, user, reg: Bereich der Nutzer, ok: nur ohne Transformation}
+  // Klemmrechteck: sichtbarer Bereich plus halbe kürzere Seite; Farbverläufe und Muster, die sich auf die Form beziehen
+  // (objectBoundingBox), schließen das Klemmen aus
+  const mg = Math.min(vis[2] - vis[0], vis[3] - vis[1]) * 0.5, CB = [vis[0] - mg, vis[1] - mg, vis[2] + mg, vis[3] + mg];
+  const userPaint = new Set();
+  const clamps = [];
   const out = (b, extra = 0) => !b || b[2] + extra < vis[0] + px || b[0] - extra > vis[2] - px || b[3] + extra < vis[1] + px || b[1] - extra > vis[3] - px;
   while ((m = re.exec(norm))) {
     const [all, close, name, rest, self] = m;
@@ -67,6 +135,7 @@ export function sanitize(norm, vis, px = 1) {
       const id = attr(all, 'id');
       if (id) filters.set(id, { at: m.index, end: re.lastIndex, tag: all, x: Number(attr(all, 'x') ?? -0.1), y: Number(attr(all, 'y') ?? -0.1), w: Number(attr(all, 'width') ?? 1.2), h: Number(attr(all, 'height') ?? 1.2), user: attr(all, 'filterUnits') === 'userSpaceOnUse', reg: null, ok: true });
     }
+    if ((name === 'linearGradient' || name === 'radialGradient') && !close && attr(all, 'gradientUnits') === 'userSpaceOnUse') userPaint.add(attr(all, 'id'));
     if (name === 'defs' || name === 'clipPath' || name === 'mask' || name === 'pattern' || name === 'filter' || name === 'linearGradient' || name === 'radialGradient') {
       if (!close && !self) defs++;
       else if (close) defs--;
@@ -107,6 +176,16 @@ export function sanitize(norm, vis, px = 1) {
       const pts = (d.match(NUM) ?? []).map(Number);
       const sw = attr(all, 'stroke') && attr(all, 'stroke') !== 'none' ? Number(attr(all, 'stroke-width') ?? 1) / 2 + 1 : 0;
       grow(top, boxOf(pts, cur(), sw));
+      const mx = cur(), paint = [attr(all, 'fill'), attr(all, 'stroke')].filter((v) => v && v.startsWith('url('));
+      if (Math.abs(mx[1]) < 1e-9 && Math.abs(mx[2]) < 1e-9 && mx[0] > 0 && mx[3] > 0 && paint.every((v) => userPaint.has(v.slice(5, -1)))) {
+        // Klemmrechteck in den Koordinaten des Pfads (nur Verschieben und Strecken)
+        const B = [(CB[0] - mx[4]) / mx[0], (CB[1] - mx[5]) / mx[3], (CB[2] - mx[4]) / mx[0], (CB[3] - mx[5]) / mx[3]];
+        const b = boxOf(pts, [1, 0, 0, 1, 0, 0], 0);
+        if (b && (b[0] < B[0] || b[1] < B[1] || b[2] > B[2] || b[3] > B[3])) {
+          const nd = clampPath(d, B);
+          if (nd) { const at = all.indexOf(' d="') + 4; clamps.push([m.index + at, m.index + at + d.length, nd]); }
+        }
+      }
     } else if (name === 'image' || name === 'rect') {
       const x = Number(attr(all, 'x') ?? 0), y = Number(attr(all, 'y') ?? 0), w = Number(attr(all, 'width') ?? 0), h = Number(attr(all, 'height') ?? 0);
       grow(top, boxOf([x, y, x + w, y, x, y + h, x + w, y + h], cur(), 0));
@@ -124,11 +203,12 @@ export function sanitize(norm, vis, px = 1) {
     edits.push([fl.at, fl.end, `${keep} x="${r[0].toFixed(2)}" y="${r[1].toFixed(2)}" width="${(r[2] - r[0]).toFixed(2)}" height="${(r[3] - r[1]).toFixed(2)}" filterUnits="userSpaceOnUse"${fl.tag.endsWith('/>') ? '/>' : '>'}`]);
   }
   for (const [a, b] of drops) edits.push([a, b, '']);
-  if (!edits.length) return norm;
+  for (const e of clamps) edits.push(e);
+  if (!edits.length) return flatOpacity(norm);
   edits.sort((a, b) => a[0] - b[0]);
   let s = '', pos = 0;
   for (const [a, b, t] of edits) { if (a < pos) continue; s += norm.slice(pos, a) + t; pos = b; }
-  return s + norm.slice(pos);
+  return flatOpacity(s + norm.slice(pos));
 }
 
 /** viewBox und sichtbarer Bereich für ein Ausgabeformat w × h (Ausschnitt mittig wie preserveAspectRatio slice) */

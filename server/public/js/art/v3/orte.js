@@ -3,7 +3,7 @@
 // Waage vor dem Gericht, Gewächshaus, gesperrter Grenzübergang, Kontrollpunkt mit Schranke und Straßensperre mit
 // Warnleuchten. Alles in Metern, auf dem Boden (Fußpunkt gemeldet), mit Licht aus einer Richtung, Kontakt- und
 // Schlagschatten, nachts mit echten Lichtquellen. Nur erfundene Namen.
-import { metalStops } from './material.js';
+import { metalStops, groundTex, stains } from './material.js';
 import { mix, lighten, darken, n, dq, P, R, C, E, Ln, G, O, clamp, glow, castPole, contact, castBox, lamp } from './core.js';
 import { solid, shadowBox, rq, rqd, textAt, door, grid } from './bau3.js';
 import { standing } from './figur.js';
@@ -239,6 +239,8 @@ function fuelItems(c, p, pl, r) {
   const items = [], X = pl.X, Z0 = pl.Z, T = c.T, sd = r.sign(), on = lit(c), brand = r.pick(BRAND);
   const za = Math.max(zNear(c, 0, 0) * 1.02, 2), Zb = Z0 + 22, hw = halfW(c, Zb, 1.3) + 4;
   let ground = slab(c, X - hw, X + hw, za, Z0 + 18, c.air(c.shade(T.snow ? '#e4e8ec' : '#a8a6a0', [0, 1, 0]), Z0, 0.85), 4);
+  // Beton der Tankstelle (material.js) mit Öl- und Reifenflecken an den Zapfinseln
+  if (!T.snow) ground += groundTex(c, 'beton', za, Z0 + 18, 0.003, { x: X, half: hw }) + stains(c, r.fork('oel'), Math.max(za, Z0 - 6), Z0 + 4, 0.003, { k: 6, x: X, xr: 8, r0: 0.4, r1: 1.2, light: 0, dark: 1.5 });
   // Zapfinseln (längs x) mit Bordstein, Säulen in der Mitte
   const zi = Z0 + 0.6, isl = [[X - 7, X - 1.8], [X + 1.8, X + 7]];
   for (const [a, b] of isl) items.push({ z: zi, f: () => { c.foot('Insel', (a + b) / 2, 0, zi); return solid(c, a, b, 0, 0.16, zi, zi + 1.3, '#c8c4bc', { snow: true, face: (nm, F, w) => (nm === 'front' ? P(F.q(0, 0, w, 0.16), c.air('#e8c23a', zi, 0.8), O(0.8)) : '') }) + pump(c, (a + b) / 2, zi + 0.4, brand, on) + rq(c, b - 0.5, 0, b - 0.3, 1.0, zi + 0.2, c.air('#5a5e66', zi, 0.8)); } });
@@ -339,6 +341,7 @@ function chargeItems(c, p, pl, r) {
   const items = [], X = pl.X, Z0 = pl.Z, T = c.T, on = lit(c), col = r.pick(['#2e8a5a', '#1f6f8b', '#3a6ab0']);
   const za = Math.max(zNear(c, 0, 0) * 1.02, 2), hw = halfW(c, Z0 + 20, 1.3) + 4;
   let ground = flat(c, [[X - hw, za], [X + hw, za], [X + hw, Z0 + 16], [X - hw, Z0 + 16]], 0.004, c.air(c.shade(T.snow ? '#e0e4e8' : '#55585e', [0, 1, 0]), Z0, 0.85));
+  if (!T.snow) ground += groundTex(c, 'asphalt', za, Z0 + 16, 0.005, { x: X, half: hw }) + stains(c, r.fork('oel'), za, Z0 + 14, 0.005, { k: 5, x: X, xr: hw * 0.7, r0: 0.4, r1: 1.4, light: 0.5 });
   const k = 4, bw = 5.6, x0 = X - (k * bw) / 2, zc = Z0 + 0.6;
   // Stellflächen grün markiert, Trennlinien
   let bays = '', lines = '';
@@ -729,6 +732,7 @@ function borderItems(c, p, pl, r) {
   const items = [], X = pl.X, Z0 = pl.Z, T = c.T, sd = r.sign(), hF = 3.6;
   const za = Math.max(zNear(c, 0, 0) * 1.02, 2), hw = halfW(c, Z0 + 30, 1.3) + 6, rw = 7.5;
   let ground = flat(c, [[X - rw / 2, za], [X + rw / 2, za], [X + rw / 2, Z0 + 120], [X - rw / 2, Z0 + 120]], 0.006, c.air(c.shade(T.snow ? '#dfe4ea' : '#55585e', [0, 1, 0]), Z0, 0.85));
+  if (!T.snow) ground += groundTex(c, 'asphalt', za, Z0 + 120, 0.007, { x: X, half: rw / 2 }) + stains(c, r.fork('oel'), za, Z0 + 40, 0.007, { k: 4, x: X, xr: rw / 2 - 0.6, r0: 0.4, r1: 1.1, light: 0, dark: 1.3 });
   let mk = '';
   for (let z = za + 1; z < Z0 + 100; z += 6) mk += dq([c.p(X - 0.07, 0.01, z), c.p(X + 0.07, 0.01, z), c.p(X + 0.07, 0.01, z + 3), c.p(X - 0.07, 0.01, z + 3)]);
   ground += P(mk, c.air('#e8e4d8', Z0, 0.8));
@@ -799,6 +803,7 @@ function checkpointItems(c, p, pl, r) {
   const items = [], X = pl.X, Z0 = pl.Z, T = c.T, sd = r.sign(), rw = 7;
   const za = Math.max(zNear(c, 0, 0) * 1.02, 2), hw = halfW(c, Z0 + 20, 1.3) + 6;
   let ground = flat(c, [[X - rw / 2, za], [X + rw / 2, za], [X + rw / 2, Z0 + 200], [X - rw / 2, Z0 + 200]], 0.006, c.air(c.shade(T.snow ? '#dfe4ea' : '#55585e', [0, 1, 0]), Z0, 0.85));
+  if (!T.snow) ground += groundTex(c, 'asphalt', za, Z0 + 200, 0.007, { x: X, half: rw / 2 }) + stains(c, r.fork('oel'), za, Z0 + 40, 0.007, { k: 4, x: X, xr: rw / 2 - 0.6, r0: 0.4, r1: 1.1, light: 0, dark: 1.3 });
   let mk = '';
   for (const xs of [X - rw / 2 + 0.25, X + rw / 2 - 0.25]) mk += dq([c.p(xs - 0.07, 0.01, za), c.p(xs + 0.07, 0.01, za), c.p(xs + 0.07, 0.01, Z0 + 180), c.p(xs - 0.07, 0.01, Z0 + 180)]);
   ground += P(mk, c.air('#e8e4d8', Z0, 0.8));
