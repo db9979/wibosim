@@ -2,6 +2,16 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.189.0', date: '2026-12-15', title: 'Bilder: belebter und glaubwürdiger', items: [
+    { type: 'besser', text: 'Straßen, Märkte und Plätze sind belebter: Passanten gehen auf den Gehwegen, kommen hinter Häusern hervor und verschwinden wieder, Radfahrer fahren mit.' },
+    { type: 'besser', text: 'Gehende Figuren laufen natürlicher (Hüfte, Armschwung, Abrollen) und haben richtige Schuhe und Frisuren.' },
+    { type: 'besser', text: 'Pressekonferenz: Die Rednerin gestikuliert, Fotografen setzen die Kamera ab und wieder an, Blitze leuchten. Im Handelssaal telefonieren Händler und geben Handzeichen.' },
+    { type: 'besser', text: 'Hafen: Der Frachter bewegt sich leicht, am Bug kräuselt sich das Wasser, die Laufkatze der Containerbrücke fährt.' },
+    { type: 'besser', text: 'Nachts wirken erleuchtete Fenster wie echte Räume: unterschiedliches Licht, Vorhänge, Möbel.' },
+    { type: 'besser', text: 'Eigene Böden für Tankstelle, Grenze, Stadion, Vorfeld, Autobahn und Werkshöfe.' },
+    { type: 'fix', text: 'Rückenansichten mit verschränkten Armen korrigiert; die Sprecherin im Börsenfernsehen ist nicht mehr winzig.' },
+    { type: 'fix', text: 'Infomonitor: Ein seltener Absturz beim Zeichnen bestimmter Szenen in großen Formaten ist behoben.' },
+  ] },
   { version: '0.188.0', date: '2026-12-15', title: 'reMarkable: Morgenausgabe aufs Tablet', items: [
     { type: 'neu', text: 'reMarkable-Anbindung: Unter Einstellungen › reMarkable koppeln verbindest du dein Tablet per Einmalcode mit WiBoSim. Der Zugang wird verschlüsselt gespeichert und lässt sich jederzeit wieder trennen.' },
     { type: 'neu', text: 'Morgenausgabe „Wiborischer Kurier“: Jeden Handelstag kommt vor Börsenstart deine persönliche Zeitung als PDF in den Ordner „WiBoSim“, mit Depot, Merkliste, Top-Meldungen samt Bildern, Kursursachen, Terminen und Coach-Tipp. Passend für Paper Pro Move, Paper Pro und reMarkable 2; auch als Vorschau im Browser.' },

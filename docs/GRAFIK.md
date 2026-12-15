@@ -419,7 +419,7 @@ beleuchteten Grundfarbe und passt deshalb zu jeder Farbe, jedem Licht und jeder 
   wo das kleinste Merkmal unter 0,9 px fällt, bleibt die Fläche glatt (wie im Foto). Flecken (`stains`) sind in der
   Welt verteilt (keine sichtbare Wiederholung), weiche radiale Verläufe. Straßen bekommen Reifenspuren und
   Ölstreifen je Fahrspur (`roadWear`).
-- **Eigene Böden der Motive** (seit 0.188): Tankstelle (Beton mit Ölflecken an den Zapfinseln), Ladesäulen,
+- **Eigene Böden der Motive** (seit 0.189): Tankstelle (Beton mit Ölflecken an den Zapfinseln), Ladesäulen,
   Grenzübergang und Kontrollpunkt (Asphalt) in orte.js; Stadion, Siegerpodest und Vereinsplatz (Rasen mit
   abgetretenen Stellen), Zieleinlauf (Asphalt) in sport.js; Vorfeld (Beton, Gummiabrieb, Ölflecken) und Autobahn
   (Asphalt, Reifenspuren) in anlagen.js; Ölpumpe und Kryptomine (Schotter), Gastanklager und Logistikhof (Beton),
@@ -642,7 +642,7 @@ Akteure und liefert sie getrennt:
   Mast bleibt im Grundbild), Schiffe schaukeln (`rockShip`, Spiegelung bleibt), Kranseile und -lasten heben und senken
   sich (`hoist`). Rauch, Wasserglitzern, Fenster und Wetter kommen weiter aus weatherfx.js; diese Ebene fährt mit der
   Kamera mit (`.wmv-wx`).
-- **Menschen auf Straße, Markt und Platz** (seit 0.188): Gehwege und Fußgängerflächen sind die Bahnen (`walk(X, Z)` der
+- **Menschen auf Straße, Markt und Platz** (seit 0.189): Gehwege und Fußgängerflächen sind die Bahnen (`walk(X, Z)` der
   Kulisse bzw. des Motivs: stadt.js beide Gehwege ohne die Grundrisse der Seitenhäuser, szenen.js Gehwege der Straßen-
   und Ladenszenen; Motive mit eigenem Boden: der Streifen vor allem, was das Motiv aufstellt). Drei Arten, durchs Bild zu
   kommen: (1) `crossers` ganz quer, nah an der Kamera auch angeschnitten (Füße unter dem Bildrand); ist der Weg für eine
