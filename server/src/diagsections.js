@@ -10,10 +10,12 @@
 // Was bewusst fehlt, steht unten in excludeDiagnose(…) mit Begründung. Der Abdeckungs-Test (diagnose.test.js) schlägt
 // fehl, wenn ein Bereich in keiner der beiden Listen steht. Personen nur über c.anon.pid(…), Freitexte von Spielern nie.
 import fs from 'node:fs';
-import { registerDiagnose, excludeDiagnose, dist, rd, thin } from './diagnose.js';
+import { registerDiagnose, excludeDiagnose, setDiagSummary, dist, rd, thin } from './diagnose.js';
 import { runLiveChecks } from './invchecks.js';
-import { BALANCE_TARGETS, rate, targetsTable } from './diagtargets.js';
+import { BALANCE_TARGETS, targetsTable } from './diagtargets.js';
 import { causeGroup, HIST_DAYS } from './diaglog.js';
+import { seasonBase, realizedVol, kpis, rateAt, loadDays, firstDay, seriesView, sinceDay, AKTIEN_FELDER, NEWS_GROUPS, SERIES_KEEP } from './diagseries.js';
+import { checkReport } from './diagreport.js';
 import { SCHEMA, TIME_MIGRATION, DEV_CLOCK } from './settings.js';
 import { VERSION, versionLabel } from './version.js';
 import { feedInfo } from './feeds.js';
@@ -36,38 +38,22 @@ const host = (u) => safe(() => new URL(u).hostname, '?');
 /** Schlüssel, deren Werte nie in den Export gehören (nur „gesetzt ja/nein“) */
 const SENSITIVE_KEY = /url|key|pass|token|secret|mail|user|host|from|dir|subject|bugTo|baseUrl/i;
 
-/** Saisonbeginn in Handelstagen (erster Tagesbalken nach dem Saisonstart) und Schlusskurse davor – einmal je Export */
-function seasonBase(c) {
-  if (c._base) return c._base;
-  const g = c.g, db = g.store?.db;
-  let startDay = null, closes = {};
-  if (db) {
-    startDay = safe(() => db.prepare('SELECT MIN(day) AS d FROM daily_bars WHERE ts >= ?').get(g.season.startedAt)?.d ?? null);
-    if (startDay) for (const r of safe(() => db.prepare('SELECT symbol, c, o FROM daily_bars WHERE day = ?').all(startDay - 1), []) ?? []) closes[r.symbol] = r.c;
-    if (startDay && !Object.keys(closes).length) for (const r of safe(() => db.prepare('SELECT symbol, o FROM daily_bars WHERE day = ?').all(startDay), []) ?? []) closes[r.symbol] = r.o;
-  }
-  c._base = { startDay: startDay ?? g.day, closes };
-  return c._base;
+/** Zeiträume des Exports (Admin: „letzte 7 Tage / 30 Tage / ganze Saison“); Abschnitte mit Verlauf richten sich danach */
+export const ZEITRAEUME = { 7: 'letzte 7 Handelstage', 30: 'letzte 30 Handelstage', saison: 'ganze Saison' };
+/** erster Handelstag der Saison: erster Tagesbalken nach dem Saisonstart bzw. erster Tagesschnappschuss dieser Saison (was früher liegt) */
+function seasonStart(c) {
+  const n = c.g.season?.n, firstHist = (c.g.diag?.hist ?? []).find((h) => h.season === n)?.day;
+  return Math.min(seasonBase(c).startDay, firstHist ?? Infinity);
 }
-
-/** realisierte Jahres-Vola je Symbol aus den letzten 60 Tagesschlüssen */
-function realizedVol(c) {
-  if (c._vol) return c._vol;
-  const g = c.g, db = g.store?.db, out = {};
-  const perYear = Number(g.cfg.daysPerYear) || 252;
-  const rows = db ? safe(() => db.prepare('SELECT symbol, day, c FROM daily_bars WHERE day > ? ORDER BY symbol, day').all(g.day - 61), []) : [];
-  const by = {};
-  for (const r of rows ?? []) (by[r.symbol] ??= []).push(r.c);
-  for (const [sym, cs] of Object.entries(by)) {
-    const lr = [];
-    for (let i = 1; i < cs.length; i++) if (cs[i] > 0 && cs[i - 1] > 0) lr.push(Math.log(cs[i] / cs[i - 1]));
-    if (lr.length < 5) continue;
-    const m = sum(lr) / lr.length;
-    out[sym] = Math.sqrt(sum(lr.map((x) => (x - m) ** 2)) / (lr.length - 1)) * Math.sqrt(perYear);
-  }
-  c._vol = out;
-  return out;
+/** gewählter Zeitraum → {wahl, label, vonTag, bisTag} (einmal je Export) */
+export function period(c) {
+  if (c._period) return c._period;
+  const wahl = Object.hasOwn(ZEITRAEUME, String(c.zeitraum ?? '')) ? String(c.zeitraum) : 'saison';
+  const vonTag = wahl === 'saison' ? seasonStart(c) : Math.max(0, c.g.day - Number(wahl) + 1);
+  c._period = { wahl, label: ZEITRAEUME[wahl], vonTag, bisTag: c.g.day };
+  return c._period;
 }
+const inPeriod = (c, day) => day >= period(c).vonTag;
 
 // ================================================================ Meta und Einstellungen
 registerDiagnose('meta', (c) => {
@@ -327,7 +313,7 @@ registerDiagnose('geldstroeme', (c) => {
     seit: D.since ?? null, spieler, rivalen,
     nettoSpieler: Math.round(sum(Object.values(spieler).map((x) => x.netto))),
     vermoegen: { spieler: humans.length, startkapital: g.cfg.startCash, summeCash: Math.round(cash), summeDepot: Math.round(eq), jeSpielerDepot: humans.length ? Math.round(eq / humans.length) : null },
-    jeTag: (g.diag?.hist ?? []).slice(-30).map((d) => ({ tag: d.day, flows: d.flows })),
+    jeTag: (g.diag?.hist ?? []).filter((d) => inPeriod(c, d.day)).map((d) => ({ tag: d.day, flows: d.flows })),
   };
 }, { label: 'Geldquellen und -senken je Buchungsart', covers: ['table:fills'] });
 
@@ -704,6 +690,44 @@ registerDiagnose('offlineWerkstatt', (c) => safe(() => c.g.offwerk?.diag() ?? nu
   { label: 'Offline-Texte: Text-Werkstatt (eigene und gelernte Bausteine, Bewertungen, Schattenmodus) und Auswertung der echten Texte je Zweck', covers: ['meta:offwerk', 'modul:offwerk'] });
 
 // ================================================================ Betrieb
+/** Lauf einer Sicherung für den Export (ohne Pfade): Zeitpunkt, Ergebnis, Dauer, Fehler */
+const runOf = (r) => (r ? { ts: r.ts ?? null, ok: r.ok ?? null, ms: r.ms ?? null, datei: r.name ?? r.file ?? null, fehler: noPath(r.error) } : null);
+/** Pfade aus Meldungen entfernen (Zielordner können Namen enthalten) */
+const noPath = (t) => (t ? String(t).replace(/(^|[\s„"'(])\/[^\s“"')]*/g, '$1[Pfad]').slice(0, 200) : null);
+/**
+ * Sicherungsstatus je Art: täglich (store.dailyBackup, Ordner backups im Datenverzeichnis) und außer Haus (backupsync.js).
+ * Ist eine Art nie gelaufen, steht in grund, warum (nicht eingerichtet, abgeschaltet, noch kein Handelsschluss …).
+ */
+export function backupStatus(store, sync, settings) {
+  const list = safe(() => store.backupList(), []) ?? [];
+  const daily = list.filter((b) => /^wibosim-\d{4}-\d{2}-\d{2}\.db$/.test(b.name)).sort((a, b) => b.ts - a.ts);
+  const mem = store?.lastDaily ?? null;
+  const saved = mem ? null : safe(() => store.metaGet('sysDailyBackup'));
+  const last = mem ?? saved;
+  const off = store && store.backup !== Object.getPrototypeOf(store).backup;   // Simulationen: store.backup = () => null
+  const taeglich = {
+    ziel: 'lokal (Ordner backups im Datenverzeichnis)', letzter: runOf(last), quelle: mem ? 'dieser Serverlauf' : saved ? 'gespeichert (früherer Serverlauf)' : daily[0] ? 'Datei' : null,
+    neuesteDatei: daily[0] ? { datei: daily[0].name, ts: Math.round(daily[0].ts), mb: rd(daily[0].size / 1e6, 1) } : null, anzahlDateien: daily.length,
+    uebersprungen: store?.lastDailySkip ?? null,
+    grund: last || daily[0] ? null : off ? 'abgeschaltet (Simulation/Messskript)' : 'noch nie gelaufen: die Sicherung entsteht nach dem ersten Handelsschluss',
+  };
+  if (last && last.ok === false) taeglich.grund = `letzter Lauf fehlgeschlagen: ${noPath(last.error) ?? '?'}`;
+  let ausserHaus;
+  if (!sync) ausserHaus = { eingerichtet: false, grund: 'nicht eingerichtet (kein Modul in diesem Prozess)' };
+  else {
+    const dir = String(settings?.upkeep?.sysBackupDir ?? safe(() => sync.cfg().sysBackupDir, '') ?? '').trim();
+    const problem = dir ? safe(() => sync.problem(), null) : null;
+    const st = sync.state ?? {};
+    ausserHaus = {
+      eingerichtet: !!dir, ziel: dir ? { gesetzt: true, erreichbar: !problem, gleicherDatentraeger: safe(() => sync.sameDisk(sync.target), null) } : { gesetzt: false },
+      letzter: runOf(st.last), letzterErfolg: st.lastOk ? { ts: st.lastOk.ts, datei: st.lastOk.file ?? null } : null, laeuft: !!sync.running,
+      verlauf: (st.history ?? []).slice(0, 5).map(runOf),
+      grund: !dir ? 'nicht eingerichtet: kein Zielordner (Einstellung „Sicherung außer Haus“ → Zielordner bzw. BACKUP_DIR; leer = aus)' : problem ? `kein Lauf möglich: ${noPath(problem)}` : !st.last ? 'noch nie gelaufen: wartet auf die erste tägliche Sicherung' : st.last.ok === false ? `letzter Lauf fehlgeschlagen: ${noPath(st.last.error) ?? '?'}` : null,
+    };
+  }
+  return { taeglich, ausserHaus, anzahl: list.length, wiederherstellungsprobe: safe(() => sync?.probe?.state?.last ?? null) };
+}
+
 registerDiagnose('betrieb', (c) => {
   const g = c.g, X = c.ctx ?? {}, D = g.diag?.st ?? {}, store = g.store;
   const mem = process.memoryUsage();
@@ -720,7 +744,7 @@ registerDiagnose('betrieb', (c) => {
   return {
     takt: { mittelMs: D.tick?.n ? rd(D.tick.sum / D.tick.n, 2) : null, spitzeMs: rd(D.tick?.max ?? 0, 1), emaMs: rd(X.hub?.metrics?.tickMs ?? 0, 2), takte: X.hub?.metrics?.ticks ?? null, fehler: X.hub?.metrics?.tickErrors ?? null, ziel: c.settings?.game?.tickMs ?? null },
     speicher: { rssMb: Math.round(mem.rss / 1e6), heapMb: Math.round(mem.heapUsed / 1e6) }, datenbankMb: dbBytes !== null ? rd(dbBytes / 1e6, 1) : null,
-    sicherung: { letzteTaeglich: store?.lastDaily ? { ts: store.lastDaily.ts, ok: store.lastDaily.ok, ms: store.lastDaily.ms } : null, anzahl: safe(() => store.backupList().length, null), ausserHaus: safe(() => X.backupSync?.state?.last ?? null) },
+    sicherung: safe(() => backupStatus(store, X.backupSync, c.settings), null),
     datenpflege: safe(() => X.upkeep?.state ?? null), warnungen: safe(() => (X.backupSync?.warnings?.() ?? []).map((w) => w.text)),
     ausfallMeldungen: safe(() => { const v = X.watch?.alerts?.view?.(); return v ? { aktiv: (v.active ?? []).map((a) => ({ titel: a.title, seit: a.since })), protokoll: (v.log ?? []).slice(0, 30).map((e) => ({ art: e.kind, text: e.text, ts: e.ts ?? e.at ?? null })) } : null; }),
     wiederherstellungsprobe: safe(() => X.watch?.probe?.state?.last ?? null),
@@ -736,7 +760,7 @@ registerDiagnose('betrieb', (c) => {
   };
 }, {
   label: 'Betrieb: Takt, Speicher, Sicherung, Protokoll, Audit, Antwortzeiten, Client-Fehler',
-  covers: ['table:audit', 'table:api_keys', 'table:images', 'table:image_reports', 'table:dm_reports', 'kv:upkeep', 'kv:sysBackupSync', 'kv:sysRestoreProbe', 'kv:sysAlerts', 'kv:updGate', 'kv:diag', 'modul:diag', 'modul:llm'],
+  covers: ['table:audit', 'table:api_keys', 'table:images', 'table:image_reports', 'table:dm_reports', 'kv:upkeep', 'kv:sysBackupSync', 'kv:sysDailyBackup', 'kv:sysRestoreProbe', 'kv:sysAlerts', 'kv:updGate', 'kv:diag', 'modul:diag', 'modul:llm'],
 });
 
 // ================================================================ Missbrauch / Ausnutzung (anonym)
@@ -815,73 +839,92 @@ registerDiagnose('eingriffe', (c) => {
   };
 }, { label: 'Eingriffe der Spielleitung', covers: [] });
 
-// ================================================================ Verlauf und Zeitreihen
+// ================================================================ Verlauf und Zeitreihen (Zeitraum wählbar: period)
 registerDiagnose('verlauf', (c) => {
   const d = c.g.diag;
-  return { tage: d?.hist ?? [], saisons: d?.seasons ?? [], haltDauerTage: HIST_DAYS };
-}, { label: `Tagesschnappschüsse (letzte ${HIST_DAYS} Handelstage) und frühere Saisons`, covers: ['kv:diagHist'] });
+  const all = d?.hist ?? [];
+  const tage = all.filter((h) => inPeriod(c, h.day));
+  return {
+    zeitraum: period(c), tage, saisons: d?.seasons ?? [], haltDauerTage: HIST_DAYS,
+    // weniger Tage als gewählt: Aufzeichnung jünger als der Zeitraum (z. B. erst seit einem Update) – nicht gekürzt
+    aufzeichnungAb: all[0]?.day ?? null,
+  };
+}, { label: `Tagesschnappschüsse (gewählter Zeitraum, aufbewahrt ${HIST_DAYS} Handelstage) und frühere Saisons`, covers: ['kv:diagHist'] });
 
 registerDiagnose('zeitreihen', (c) => {
-  const g = c.g;
-  const idx = safe(() => Object.fromEntries(Object.entries(g.indices.st.hist).map(([id, h]) => [id, thin(h.slice(-400), 150)])), {});
-  const hist = g.diag?.hist ?? [];
+  const g = c.g, von = period(c).vonTag;
+  const idx = safe(() => Object.fromEntries(Object.entries(g.indices.st.hist).map(([id, h]) => [id, thin(h.filter(([d]) => d >= von), 150)])), {});
+  const hist = (g.diag?.hist ?? []).filter((h) => h.day >= von);
   return {
     indizes: idx,
     konjunktur: thin(hist.map((h) => ({ tag: h.day, ...h.macro })), 150),
     spieler: thin(hist.map((h) => ({ tag: h.day, gesamt: h.players, aktiv: h.active1, mitTrades: h.traders })), 150),
     renditeMedian: thin(hist.map((h) => ({ tag: h.day, p50: h.ret?.p50 ?? null })), 150),
   };
-}, { label: 'Zeitreihen je Tag (ausgedünnt)', covers: [] });
+}, { label: 'Zeitreihen je Tag im gewählten Zeitraum (ausgedünnt)', covers: [] });
 
-// ================================================================ Ziele und Kennzahlen (eine Quelle: diagtargets.js)
-registerDiagnose('ziele', (c) => {
-  const g = c.g, D = g.diag?.st ?? {};
-  const rv = realizedVol(c);
-  const ratios = [...g.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted && rv[s.symbol] !== undefined && s.vol > 0).map((s) => rv[s.symbol] / s.vol);
-  const base = seasonBase(c);
-  const w10 = g.indices?.st?.hist?.WIBO10 ?? [];
-  const startIdx = w10.filter(([d]) => d < base.startDay).pop()?.[1] ?? D.idxStart ?? null;
-  const nowIdx = safe(() => g.index().value);
-  const seasonFrac = Math.max(0.02, Math.min(1, (c.now - g.season.startedAt) / Math.max(1, g.season.endsAt - g.season.startedAt)));
-  const recent = w10.slice(-31).map((x) => x[1]);
-  const dr = []; for (let i = 1; i < recent.length; i++) if (recent[i - 1] > 0) dr.push(recent[i] / recent[i - 1] - 1);
-  const sd = dr.length > 4 ? Math.sqrt(sum(dr.map((x) => (x - sum(dr) / dr.length) ** 2)) / (dr.length - 1)) * 100 : null;
-  const credit = safe(() => g.credit.snapshot(), {});
-  const defaults = (credit.defaults ?? []).filter((x) => (x.ts ?? x.at ?? 0) >= g.season.startedAt).length;
-  const years = Math.max(1 / 52, (c.now - g.season.startedAt) / (365 * DAY));
-  const days = Math.max(1, g.day - base.startDay + 1);
-  const halts = D.cnt?.handel?.volaUnterbrechung ?? 0;
-  const firms = (g.firm?.list ?? []).filter((pf) => pf.status !== 'closed' && !g.players.get(pf.owner)?.rival).length;
-  const fc = D.cnt?.firma ?? {};
-  const llmSt = safe(() => g.llm.status(), {}) ?? {};
-  const llm = llmSt.configured ? llmSt.purposes ?? [] : [];   // ohne Modell ist jeder Text eine Vorlage – keine Rückfallquote
-  const lt = llm.reduce((a, p) => ({ ok: a.ok + p.ok, f: a.f + p.failed + p.fallback }), { ok: 0, f: 0 });
-  const careers = humansOf(g).filter((p) => p.career && (p.career.seasons ?? []).length && c.now - (p.lastSeen ?? 0) < 7 * DAY).map((p) => (p.career.points ?? 0) / Math.max(1, (p.career.seasons ?? []).length));
-  const syms = Object.values(D.sym ?? {}).filter((x) => x.tot > 0).map((x) => (x.pl / x.tot) * 100);
-  const ct = D.causeTot ?? {}, ctAll = sum(Object.values(ct));
-  const k = {
-    volRatio: ratios.length ? rd(median(ratios), 3) : null,
-    indexSeasonPct: startIdx && nowIdx ? rd((nowIdx / startIdx - 1) * 100, 2) : null,
-    indexDaySdPct: sd !== null ? rd(sd, 3) : null,
-    defaultsPerYear: rd(defaults / years, 2),
-    haltsPerDay: rd(halts / days, 2),
-    firmDecisionsPerSeason: firms ? rd((((fc['entscheidung:spieler'] ?? 0) + (fc['zwischenbericht:spieler'] ?? 0) + (fc['krise:spieler'] ?? 0)) / firms) / seasonFrac, 2) : null,
-    firmCrisesPerSeason: firms ? rd(((fc['krise:spieler'] ?? 0) / firms) / seasonFrac, 2) : null,
-    careerPointsSeason: careers.length ? rd(median(careers), 1) : null,
-    llmFallbackPct: lt.ok + lt.f ? rd((lt.f / (lt.ok + lt.f)) * 100, 1) : null,
-    tickMsMean: D.tick?.n ? rd(D.tick.sum / D.tick.n, 1) : null,
-    playerTop1Share: syms.length ? rd(median(syms), 1) : null,
-    newsMoveShare: ctAll ? rd(((ct.nachrichten ?? 0) / ctAll) * 100, 1) : null,
+/** Zeilen der Tagesreihe im gewählten Zeitraum (einmal je Export) */
+function seriesRows(c) {
+  if (!c._rows) c._rows = loadDays(c.g, period(c).vonTag);
+  return c._rows;
+}
+
+// Tagesreihen (diagseries.js, Tabelle diag_days): je Aktie Schluss, innerer Wert, Abstand, Market-Maker-Bestand,
+// Unterbrechungen, Rendite, Schwankung im Tagesverlauf und Umsatz; Nachrichtenbilanz je Gruppe; Konjunktur und Stimmung
+registerDiagnose('tagesreihen', (c) => {
+  const rows = seriesRows(c);
+  const v = seriesView(rows);
+  return {
+    zeitraum: period(c), aufbewahrt: SERIES_KEEP, aufzeichnungAb: firstDay(c.g),
+    felder: {
+      aktien: AKTIEN_FELDER, schluss: 'Schlusskurs', fv: 'innerer Wert', abstandFv: 'Schluss ÷ innerer Wert − 1', mmBestand: 'Bestand des Market Makers (Stück)',
+      halts: 'Volatilitätsunterbrechungen am Tag', rendite: 'Schluss ÷ Vortagesschluss − 1', tagesVolaPct: 'realisierte Schwankung im Tagesverlauf (Wurzel der quadrierten Kerzenrenditen, %)', umsatz: 'Umsatz in €',
+      nachrichten: 'plus/minus: Summe der Verschiebungen des inneren Werts in Prozentpunkten über alle Aktien (causes.js), meldungen und anteilNegativ: Zahl der Meldungen, Stimmung < −0,1',
+      gruppen: NEWS_GROUPS, konjunktur: 'bip, inf, zins, al (Arbeitslosigkeit) in %, st = Börsenstimmung, br = Branchenstimmung, volX = Marktvola-Faktor (log)',
+    },
+    ...v,
   };
+}, { label: 'Tagesreihen je Aktie, Nachrichtenbilanz, Konjunktur und Kennzahlen (gewählter Zeitraum)', covers: ['table:diag_days'] });
+
+// Versionsverlauf (diaglog.js noteStart): Versionswechsel mit Zeitpunkt und Spieltag, letzte Starts
+registerDiagnose('versionen', (c) => {
+  const v = c.g.diag?.versions?.() ?? null;
+  return { wechsel: v?.list ?? [], starts: v?.starts?.map((x) => ({ ts: x.ts, tag: x.day, version: x.version, build: x.build })) ?? [] };
+}, { label: 'Versionsverlauf: Version und Commit je Serverstart mit Zeitpunkt und Spieltag', covers: ['kv:diagVersions'] });
+
+// ================================================================ Ziele und Kennzahlen (eine Quelle: diagtargets.js, Rechnung: diagseries.js)
+registerDiagnose('ziele', (c) => {
+  const { k, seasonFrac } = kpis(c);
   return {
     ziele: targetsTable(),
     // Kennzahlen je Saison/Jahr sind in den ersten Wochen nur hochgerechnet: Wert zeigen, aber nicht bewerten
-    kennzahlen: Object.fromEntries(Object.entries(k).map(([key, v]) => [key, { wert: v, ampel: seasonFrac < 0.25 && EARLY_OPEN.has(key) ? 'offen' : rate(key, v), label: BALANCE_TARGETS[key]?.label }])),
+    kennzahlen: Object.fromEntries(Object.entries(k).map(([key, v]) => [key, { wert: v, ampel: rateAt(key, v, seasonFrac), label: BALANCE_TARGETS[key]?.label }])),
     saisonAnteil: rd(seasonFrac, 3), hinweis: seasonFrac < 0.25 ? 'Saison erst zu einem kleinen Teil gelaufen – Kennzahlen je Saison sind hochgerechnet und unsicher' : null,
   };
 }, { label: 'Soll-Werte (docs/BALANCING.md) und Kennzahlen mit Ampel', covers: [] });
 
-const EARLY_OPEN = new Set(['indexSeasonPct', 'defaultsPerYear', 'firmDecisionsPerSeason', 'firmCrisesPerSeason']);
+// ================================================================ Kurzbefund (oben im Export): rote und gelbe Punkte, „seit wann“
+setDiagSummary((out, c) => {
+  out.zeitraum = period(c);
+  const K = out.ziele?.kennzahlen ?? {};
+  // „seit“ aus der ganzen Aufzeichnung der laufenden Saison, nicht nur aus dem gewählten Zeitraum
+  const start = seasonStart(c);
+  const rows = loadDays(c.g, start);
+  const rot = [], gelb = [];
+  for (const [key, x] of Object.entries(K)) {
+    if (x.ampel !== 'rot' && x.ampel !== 'gelb') continue;
+    const t = BALANCE_TARGETS[key];
+    const seit = sinceDay(rows, key, x.ampel, start);
+    (x.ampel === 'rot' ? rot : gelb).push({ bereich: 'Kennzahl', kennzahl: key, text: `${t?.label ?? key}: ${x.wert} ${t?.unit ?? ''} (Ziel ${t?.ok?.join('–') ?? '?'})`.trim(), wert: x.wert, seitTag: seit?.tag ?? null, seitTagen: seit?.tage ?? null, seitMindestens: seit?.mindestens ?? null });
+  }
+  let rep = null;
+  try { rep = checkReport(out); } catch { rep = null; }
+  for (const p of rep?.punkte ?? []) {
+    if (p.bereich === 'Balancing' || (p.ampel !== 'rot' && p.ampel !== 'gelb')) continue;
+    (p.ampel === 'rot' ? rot : gelb).push({ bereich: p.bereich, text: p.text, seitTag: null });
+  }
+  out.kurzbefund = { ampel: rot.length ? 'rot' : gelb.length ? 'gelb' : 'gruen', rot, gelb, hinweis: 'seitTag: erster Handelstag der laufenden Strecke mit dieser Ampel (Tagesreihe diag_days); seitMindestens: Strecke beginnt vor der Aufzeichnung' };
+});
 
 // ================================================================ ausdrücklich NICHT im Export (mit Begründung)
 const P = 'personenbezogen: ';

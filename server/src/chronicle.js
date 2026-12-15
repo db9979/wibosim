@@ -11,6 +11,10 @@
 import { uid } from './util.js';
 
 export const MAX_PER = 200;
+/** eingestellte Firmen („Ehemalige Firmen“): so viele Einträge bleiben (neueste zuerst; Rückzug, Übernahme … stehen vorn) */
+export const MAX_DELISTED = 4;
+/** je Firma höchstens so viele Einträge „Produkte & Forschung“ (npcproducts.js: die häufigste Art, Langlauf 49 % der Chronik) */
+export const MAX_PRODUCT = 6;
 export const VERSION = 1;
 
 /** Arten mit deutscher Bezeichnung (für Filter, Hilfetexte und unbekannte Arten im Client) */
@@ -36,7 +40,22 @@ export class Chronicle {
     this.by = saved?.by && typeof saved.by === 'object' ? saved.by : {};
     this.v = saved?.v ?? 0;
   }
-  snapshot() { return { v: this.v, by: this.by }; }
+  snapshot() { if (this.prunedDay !== this.g?.day) this.prune(); return { v: this.v, by: this.by }; }
+
+  /**
+   * Einmal je Handelstag kürzen (Meta-Stand wuchs sonst mit jeder Firma, die die Börse verlässt): eingestellte Firmen auf
+   * MAX_DELISTED Einträge, „Produkte & Forschung“ je Firma auf MAX_PRODUCT (jeweils die neuesten bleiben).
+   */
+  prune() {
+    this.prunedDay = this.g?.day;
+    for (const [sym, list] of Object.entries(this.by)) {
+      if (!Array.isArray(list)) continue;
+      let prod = 0;
+      let out = list.filter((e) => e?.kind !== 'product' || ++prod <= MAX_PRODUCT);
+      if (this.g?.stocks?.get(sym)?.delisted && out.length > MAX_DELISTED) out = out.slice(0, MAX_DELISTED);
+      if (out.length !== list.length) this.by[sym] = out;
+    }
+  }
 
   /**
    * Ereignis eintragen. kind frei (siehe KINDS), title Pflicht. Dubletten (gleiche Art und gleicher Titel am selben

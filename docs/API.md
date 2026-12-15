@@ -393,10 +393,13 @@ Gruppe „KI-Auswertung“: `news.llmEnabled`, `news.llmUrl` (OpenAI-kompatibel,
 
 - `GET /api/admin/diagnose` (Admin; 4 je 10 Minuten; Audit-Log `diagnose` mit Format, Größe und Dauer) → anonymisierter
   Export als `application/gzip`, Dateiname `wibosim-diagnose-<version>-<datum>.json.gz`. Inhalt: JSON
-  `{format: 'wibosim-diagnose', formatVersion: 1, erstellt, abschnitte: {<name>: {label, ms}}, fehler: [{abschnitt, fehler}],
+  `{format: 'wibosim-diagnose', formatVersion: 1, erstellt, zeitraum, kurzbefund, abschnitte: {<name>: {label, ms}}, fehler: [{abschnitt, fehler}],
   ausgenommen: {<bereich>: <begründung>}, meta, einstellungen, invarianten, maerkte, …, ziele}`. Ein Abschnitt, der beim
   Erstellen scheitert, steht als `null` und mit Fehlermeldung in `fehler`; der Rest bleibt vollständig.
 - `GET /api/admin/diagnose?format=kurz` → Prüfbericht als `text/plain` (höchstens 15 KB) zum Kopieren.
+- Beide mit `?zeitraum=7|30|saison` (Standard `saison`): Zeitraum der Abschnitte mit Verlauf (`tagesreihen`, `verlauf`,
+  `zeitreihen`, `geldstroeme.jeTag`). Oben im Export stehen `zeitraum` `{wahl, label, vonTag, bisTag}` und `kurzbefund`
+  `{ampel, rot: [], gelb: []}` (Kennzahlen mit `seitTag`), siehe BETRIEB.md.
 - `POST /api/clienterr` (Anmeldung optional; 30 je Stunde) `{msg, where}` → `{ok}`. Meldet Browser-Fehler
   (`window.onerror`, `unhandledrejection`) ohne Spieler-Kennung; `where` ohne Abfrageteil. Gezählt je Signatur
   (höchstens 60) im Abschnitt `betrieb.clientFehler`. Der Client meldet höchstens 5 Fehler je Seitenaufruf.
@@ -1367,7 +1370,7 @@ Meldung (vorher oder nachher eingespielt): `news[].fp` (ID), `news[].fpLvl`.
   closing? (Ad-hoc: „Ende der Ad-hoc-Mitteilung“), about? (Pressemitteilung)}`.
 - `company.npcPress[]` (auch eingestellte Aktien): Kurzliste `{id, kind, level, levelLabel, day, ts, title, by}`;
   `portrait.npcPress[]`: Mitteilungen im Wortlaut (Abschnitt „Mitteilungen“ im Firmenporträt).
-- Meta-Stand `firmPress {items[]}`: kompakt (`sym`, `lvl`, `line`, `news`), je Firma `npcPressKeep`, insgesamt höchstens 300.
+- Meta-Stand `firmPress {items[]}`: kompakt (`sym`, `lvl`, `line`, `news`), je Firma `npcPressKeep`, insgesamt höchstens 240.
 
 ### Einstellungen (Gruppe „KI-Funktionen“)
 

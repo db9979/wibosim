@@ -29,10 +29,13 @@ export function checkReport(d) {
   }
   // Kennzahlen gegen Ziele
   const K = d.ziele?.kennzahlen ?? {};
+  // „seit Tag …“ aus dem Kurzbefund des Exports (Tagesreihe der Kennzahlen, diagseries.js)
+  const since = Object.fromEntries([...(d.kurzbefund?.rot ?? []), ...(d.kurzbefund?.gelb ?? [])].filter((x) => x.kennzahl && x.seitTag !== null && x.seitTag !== undefined).map((x) => [x.kennzahl, x]));
   for (const [key, t] of Object.entries(BALANCE_TARGETS)) {
     const v = K[key]?.wert ?? null;
     const a = K[key]?.ampel ?? rate(key, v);   // der Export kennt den Saisonfortschritt (frühe Hochrechnungen: offen)
-    add('Balancing', a, `${t.label}: ${n(v, 2)} ${t.unit} (Ziel ${n(t.ok[0], 2)}–${n(t.ok[1], 2)}${a === 'gruen' || a === 'offen' ? '' : `; ${t.why}`})`);
+    const s = since[key] && a !== 'gruen' && a !== 'offen' ? `; seit Tag ${since[key].seitMindestens ? 'spätestens ' : ''}${since[key].seitTag}` : '';
+    add('Balancing', a, `${t.label}: ${n(v, 2)} ${t.unit} (Ziel ${n(t.ok[0], 2)}–${n(t.ok[1], 2)}${a === 'gruen' || a === 'offen' ? '' : `; ${t.why}`}${s})`);
   }
   if (d.ziele?.hinweis) add('Balancing', 'offen', d.ziele.hinweis);
   // Auffällige Werte: Vola weit über Ziel

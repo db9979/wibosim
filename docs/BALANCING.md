@@ -3337,7 +3337,7 @@ Zitats. Aufmerksame Leser erkennen so die Lage – aber nur, was aus den überge
 - Ad-hoc höchstens einmal je Firma, Art und Handelstag (die zweite liefert die erste zurück).
 - Pressemitteilungen je Firma mit Abstand `npcPressCooldownDays` (3 Handelstage) und insgesamt höchstens `npcPressPmPerDay`
   (10) je Handelstag; darüber wird daraus eine Ad-hoc-Mitteilung.
-- Archiv: `npcPressKeep` (6) je Firma, höchstens 300 insgesamt, kompakt im Meta-Stand (`firmPress`), geschrieben nur bei
+- Archiv: `npcPressKeep` (6) je Firma, höchstens 240 insgesamt, kompakt im Meta-Stand (`firmPress`), geschrieben nur bei
   Änderung.
 
 **Angeschlossene Ereignisse.** Übernahmeangebot (Bieter ausführlich, Ziel ad hoc) und dessen Ausgang, Fusion (angekündigt,

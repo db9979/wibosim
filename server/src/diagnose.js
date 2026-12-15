@@ -30,6 +30,9 @@ export function excludeDiagnose(area, reason) {
   if (!reason || String(reason).trim().length < 8) throw new Error(`Begründung fehlt für ${area}`);
   DIAG_EXCLUDED[area] = String(reason);
 }
+/** @type {((out: any, c: any) => void) | null} Nachlauf über den fertigen Export (Kurzbefund oben, gewählter Zeitraum) */
+let SUMMARY = null;
+export function setDiagSummary(fn) { SUMMARY = fn; }
 export const diagSections = () => [...SECTIONS.entries()].map(([name, s]) => ({ name, label: s.label, covers: s.covers }));
 /** alle abgedeckten Bereiche → Abschnitt */
 export function coveredAreas() {
@@ -126,19 +129,22 @@ export function scrub(v, anon, depth = 0) {
 // ---------------------------------------------------------------- Export bauen
 /**
  * Alle Abschnitte einsammeln (jeder einzeln abgesichert: ein Fehler landet im Abschnitt `fehler`, der Rest bleibt).
+ * c: {g, ctx, settings, now?, zeitraum?} – zeitraum '7' | '30' | 'saison' (Standard) für die Abschnitte mit Verlauf.
  * @returns {{data: any, anon: Anon}}
  */
 export function buildDiagnose(c) {
   const g = c.g;
   const anon = new Anon(g);
   const ctx = { ...c, anon, now: c.now ?? Date.now() };
-  const out = { format: 'wibosim-diagnose', formatVersion: 1, erstellt: new Date(ctx.now).toISOString(), abschnitte: {} };
+  // zeitraum und kurzbefund stehen oben (Nachlauf SUMMARY, diagsections.js); c.zeitraum: '7' | '30' | 'saison'
+  const out = { format: 'wibosim-diagnose', formatVersion: 1, erstellt: new Date(ctx.now).toISOString(), zeitraum: null, kurzbefund: null, abschnitte: {} };
   const errors = [];
   for (const [name, s] of SECTIONS) {
     const t0 = performance.now();
     try { out[name] = s.fn(ctx) ?? null; } catch (e) { out[name] = null; errors.push({ abschnitt: name, fehler: String(e?.message ?? e).slice(0, 200) }); }
     out.abschnitte[name] = { label: s.label, ms: Math.round(performance.now() - t0) };
   }
+  if (SUMMARY) { try { SUMMARY(out, ctx); } catch (e) { errors.push({ abschnitt: 'kurzbefund', fehler: String(e?.message ?? e).slice(0, 200) }); } }
   out.fehler = errors;
   out.ausgenommen = { ...DIAG_EXCLUDED };
   return { data: scrub(out, anon), anon };

@@ -11,7 +11,8 @@ process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-chron-'));
 const { settings } = await import('./settings.js');
 const { Store } = await import('./store.js');
 const { Game } = await import('./game.js');
-const { Chronicle, MAX_PER, kindOfTitle, shortTitle } = await import('./chronicle.js');
+const { Chronicle, MAX_PER, MAX_DELISTED, MAX_PRODUCT, kindOfTitle, shortTitle } = await import('./chronicle.js');
+const { slimDelisted } = await import('./game/persist.js');
 
 Object.assign(settings.game, { dayMs: 60_000, tickMs: 1000 });
 settings.news.enabled = false;
@@ -95,4 +96,24 @@ test('Hilfen: Art aus dem Titel, kurzer Titel', () => {
   assert.equal(kindOfTitle('Übernahmeangebot: A bietet 10 €'), 'takeover');
   assert.equal(kindOfTitle('Irgendwas'), 'corporate');
   assert.equal(shortTitle('Übernahme gescheitert: Wettbewerbsamt untersagt'), 'Übernahme gescheitert');
+});
+
+test('Meta-Stand begrenzt: Produkte je Firma, eingestellte Firmen und eingestellte Aktien werden gekürzt', () => {
+  const { g } = setup();
+  const live = g.listed().find((s) => s.kind === 'stock'), dead = g.listed().filter((s) => s.kind === 'stock')[1];
+  for (let i = 0; i < MAX_PRODUCT + 5; i++) g.chronicle.add(live.symbol, { kind: 'product', title: `Produkt ${i}`, day: i, ts: 1000 + i });
+  for (let i = 0; i < MAX_DELISTED + 5; i++) g.chronicle.add(dead.symbol, { kind: 'agm', title: `Hauptversammlung ${i}`, day: i, ts: 1000 + i });
+  dead.delisted = { day: g.day, ts: 0, reason: 'test', price: dead.last };
+  dead.tape = [{ p: 1 }, { p: 2 }];
+  dead.fund.bsHist = [{ q: 1 }, { q: 2 }, { q: 3 }];
+  g.chronicle.prunedDay = null;
+  const snap = g.metaSnapshot();
+  assert.equal(g.chronicle.by[live.symbol].filter((e) => e.kind === 'product').length, MAX_PRODUCT);
+  assert.equal(g.chronicle.by[live.symbol][0].title, `Produkt ${MAX_PRODUCT + 4}`, 'die neuesten bleiben');
+  assert.equal(snap.chronicle.by[dead.symbol].length, MAX_DELISTED);
+  assert.deepEqual(snap.stocks[dead.symbol].tape ?? [], []);
+  assert.equal(dead.fund.bsHist.length, 0);
+  assert.equal(snap.stocks[dead.symbol].strat, undefined);
+  slimDelisted(dead);   // mehrfach aufrufbar
+  assert.equal(dead.fund.bsHist.length, 0);
 });

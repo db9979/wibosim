@@ -12,7 +12,9 @@ const GAP_PHASES = new Set(['closed', 'preopen', 'opening']);
 /** höchstens so viele Ursachen je Schließzeit (die kleinsten fallen heraus) */
 const GAP_KEEP = 120;
 /** höchstens so viele Ursachen je Wert im Fenster seit Handelsschluss */
-const WIN_KEEP = 24;
+const WIN_KEEP = 16;   // früher 24 (Meta-Stand im Langlauf); die Erklärung nennt ohnehin nur die größten
+/** Ursachen je Wert und Tag (view zeigt die 6 größten; mehr hielt nur den Meta-Stand groß – früher 30) */
+const DAY_KEEP = 8;
 
 export class Causes {
   constructor(g, saved) {
@@ -34,17 +36,19 @@ export class Causes {
     if (!this.label || !s || !Number.isFinite(factor) || factor <= 0 || factor === 1) return;
     this.#gap(s, factor);
     this.#win(s, factor);
+    try { this.g.diag?.onCause?.(s, this.label, Math.log(factor)); } catch { /* nur Statistik (Nachrichtenbilanz, diaglog.js) */ }
     if (Math.abs(factor - 1) < MIN) return;
     const day = this.g.day;
+    if (this.prunedDay !== day) this.prune(day);
     const list = (this.state.bySym[s.symbol] ??= []);
     let d = list.find((x) => x.day === day);
     if (!d) { d = { day, items: {} }; list.push(d); while (list.length > KEEP_DAYS) list.shift(); }
     const it = (d.items[this.label] ??= { lr: 0, ts: 0, n: 0 });
     it.lr += Math.log(factor); it.ts = this.g.clock.now(); it.n++;
     const keys = Object.keys(d.items);
-    if (keys.length > 30) {   // kleinste Einträge verwerfen
-      keys.sort((a, b) => Math.abs(d.items[a].lr) - Math.abs(d.items[b].lr));
-      for (const k of keys.slice(0, keys.length - 30)) delete d.items[k];
+    if (keys.length > DAY_KEEP) {   // kleinste Einträge verwerfen (die laufende Ursache bleibt)
+      const drop = keys.filter((k) => k !== this.label).sort((a, b) => Math.abs(d.items[a].lr) - Math.abs(d.items[b].lr));
+      for (const k of drop.slice(0, keys.length - DAY_KEEP)) delete d.items[k];
     }
   }
 
@@ -108,6 +112,20 @@ export class Causes {
       items: Object.entries(d.items).map(([label, x]) => ({ label, pct: (Math.exp(x.lr) - 1) * 100, ts: x.ts, n: x.n }))
         .filter((x) => Math.abs(x.pct) >= 0.05).sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct)).slice(0, 6),
     })).filter((d) => d.items.length);
+  }
+
+  /**
+   * Einmal je Handelstag: Tage älter als KEEP_DAYS und Werte ohne solche Tage (eingestellt, lange ohne Ursache) entfernen.
+   * Gekürzt wurde sonst nur beim nächsten Eintrag desselben Werts – eingestellte Werte blieben für immer im Meta-Stand
+   * (Langlauf: Meta-Schnappschuss wuchs mit jedem Rückzug).
+   */
+  prune(day = this.g.day) {
+    this.prunedDay = day;
+    for (const [sym, list] of Object.entries(this.state.bySym)) {
+      const keep = (list ?? []).filter((d) => d.day > day - KEEP_DAYS);
+      if (!keep.length || this.g.stocks?.get(sym)?.delisted) delete this.state.bySym[sym];
+      else if (keep.length !== list.length) this.state.bySym[sym] = keep;
+    }
   }
 
   onSeason() { this.state.bySym = {}; this.state.win = null; this.state.winPrev = null; }

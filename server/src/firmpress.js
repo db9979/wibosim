@@ -32,7 +32,7 @@ import { readAid } from './readaid.js';
 import { offRender } from './offtext/index.js';
 
 export const P_FP = 'firmPress';
-const TOTAL_MAX = 300;          // Mitteilungen im Archiv (alle Firmen)
+const TOTAL_MAX = 240;          // Mitteilungen im Archiv (alle Firmen; früher 300 – Meta-Stand im Langlauf)
 const PM_MAX = 1600, PM_MIN = 300;
 const ADHOC_MAX = 650, ADHOC_MIN = 100;
 const PENDING_MAX = 6;          // gleichzeitige Anfragen ans Modell
