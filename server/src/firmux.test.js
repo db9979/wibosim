@@ -27,7 +27,7 @@ settings.news.enabled = false;
 const dir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-firmux-'));
 const player = async (g, name, xp = 3000) => { const p = (await g.register({ name, password: 'geheim123' })).player; p.xp = xp; return p; };
 const day = (g, n = 1) => { for (let i = 0; i < n; i++) { g.day += 1; g.econ.newDay(); g.ipo.newDay(); g.firm.newDay(); } };
-const FOUND = { legal: 'AG', hq: 'Rostock', desc: 'Wir bauen sparsame Steuerchips für Wärmepumpen in Wiborien.', capital: 25_000, levers: { price: 'premium', invest: 'normal', focus: 'ausgewogen', debt: 'niedrig' } };
+const FOUND = { legal: 'AG', hq: 'Kutterbrück', desc: 'Wir bauen sparsame Steuerchips für Wärmepumpen in Wiborien.', capital: 25_000, levers: { price: 'premium', invest: 'normal', focus: 'ausgewogen', debt: 'niedrig' } };
 let no = 0;
 const NAMES = ['Kiesel', 'Lindgrund', 'Moorfeld', 'Sandbach', 'Tannweg', 'Ulmenhof', 'Weidenau', 'Erlental', 'Birkholz', 'Eschenrode'];
 async function startup(g, o = {}) {
@@ -224,7 +224,7 @@ test('Porträt einer Spielerfirma: keine erfundenen Produkte, Meilensteine und B
   const { pf, s } = await startup(g);
   const f = g.firm.storyFacts(pf.symbol);
   assert.deepEqual(f.products, []);
-  assert.match(f.milestones[0].text, /Gründung in Rostock/);
+  assert.match(f.milestones[0].text, /Gründung in Kutterbrück/);
   assert.equal(f.employees, s.employees);
   const st = g.story?.view?.(pf.symbol);
   if (st) {

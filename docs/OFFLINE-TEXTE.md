@@ -1019,7 +1019,7 @@ Die Presseansicht zeigt beim Kommentar der Redaktion die Byline klein unter dem 
 
 ### Lokales (`corpus/gemeinsam/lokal.js`)
 
-Sechs Regionen (Wiborg, Nordhafen, Talheim mit Lindau am See, Kesselbach, Oberwald, Rotenmoor) mit Orten, Klima und je
+Sechs Regionen (Wiborg, Nordhafen, Talheim mit Schilfwangen am See, Kesselbach, Oberwald, Rotenmoor) mit Orten, Klima und je
 vier erfundenen Sprüchen; 14 Passanten-Typen, deren Satz zur Stimmung passt; vier Regionalzeitungen:
 **Nordhafener Möwenpost** (spöttisch), **Talheimer Ährenblatt** (bedächtig), **Kesselbacher Funkenflug** (kämpferisch),
 **Oberwälder Gipfelbote** (heimatverbunden) – mit Schlagzeilen im Ton der Zeitung. Genutzt in `popWeek`,

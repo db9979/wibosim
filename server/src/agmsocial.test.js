@@ -352,7 +352,7 @@ test('Leitlinie der Aktionärsvereinigung ist vorhersagbar und vorab sichtbar', 
 });
 
 // ====================================================================== Spielerfirmen
-const FOUND = { legal: 'AG', hq: 'Rostock', desc: 'Wir bauen sparsame Steuerchips für Wärmepumpen in Wiborien.', capital: 25_000, levers: { price: 'premium', invest: 'normal', focus: 'ausgewogen', debt: 'niedrig' } };
+const FOUND = { legal: 'AG', hq: 'Kutterbrück', desc: 'Wir bauen sparsame Steuerchips für Wärmepumpen in Wiborien.', capital: 25_000, levers: { price: 'premium', invest: 'normal', focus: 'ausgewogen', debt: 'niedrig' } };
 const fday = (g, n = 1) => { for (let i = 0; i < n; i++) { g.day += 1; g.econ.newDay(); g.ipo.newDay(); g.firm.newDay(); } };
 async function listedFirm(g) {
   const p = await reg(g, 'Gruenderin');

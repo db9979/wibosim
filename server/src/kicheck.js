@@ -12,7 +12,7 @@
 // Dazu kommen die Zusatzregeln des Moduls (forbid). Gründe: „verbotenes Wort: …“, „fremder Name: …“,
 // „Zahl als Wort: …“, „Zahl nicht in den Daten: …“, „Zahl im Text: keine Zahlen erlaubt“.
 //
-// Namen aus Wiborien, die zufällig ein echtes Wort enthalten („Weitblick Telekom AG“, „Solarfeld Brandenburg AG“,
+// Namen aus Wiborien, die zufällig ein echtes Wort enthalten („Weitblick Telekom AG“,
 // Partei „Grüne Allianz“), werden vor den Mustern der echten Welt ausgeblendet (WORLD_NAMES, dazu o.allow).
 // Nur world.js als Import: Die Muster werden auch von Modulen gebraucht, die sich gegenseitig importieren.
 import { COMPANIES, NPC_PARTIES } from './world.js';

@@ -17,13 +17,13 @@ const I = await import('./firminfo.js');
 Object.assign(settings.game, { dayMs: 60_000, tickMs: 1000, rivalsEnabled: false, ipoEveryDays: 0, firmInsideEvents: false, firmLobbyScandal: 0 });
 settings.news.enabled = false;
 
-const FOUND = { legal: 'AG', hq: 'Rostock', desc: 'Wir bauen sparsame Steuerchips für Wärmepumpen in Wiborien.', capital: 25_000, levers: { price: 'premium', invest: 'normal', focus: 'ausgewogen', debt: 'niedrig' } };
+const FOUND = { legal: 'AG', hq: 'Kutterbrück', desc: 'Wir bauen sparsame Steuerchips für Wärmepumpen in Wiborien.', capital: 25_000, levers: { price: 'premium', invest: 'normal', focus: 'ausgewogen', debt: 'niedrig' } };
 
 test('Kasse seit der Gründung: Förderung und Projektzahlung als Posten, Summe stimmt', async () => {
   const g = new Game({ store: new Store(fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-fc-'))) });
   const p = (await g.register({ name: 'Kassenwart', password: 'geheim123' })).player;
   p.xp = 3000;
-  g.firm.found(p, { ...FOUND, name: 'Kassel Werke', sector: 'tech' });
+  g.firm.found(p, { ...FOUND, name: 'Mittelweiden Werke', sector: 'tech' });
   const pf = g.firm.firmOf(p.id);
   g.firm.subsidy(p, { id: 'effizienz' });
   try { g.firm.project(p, { op: 'start', size: 'klein' }); } catch (e) { console.log('projekt', e.message); }

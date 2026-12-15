@@ -32,7 +32,7 @@ import { pressCeo, triggerCeoChange, KINDS as STRAT_KINDS } from './npcstrat.js'
 
 export const P_SHORT = 'npcShort';
 /** erfundene Analysehäuser, die auf fallende Kurse setzen (keine echten Firmen) */
-export const HOUSES = ['Nebelhorn Research', 'Klippenblick Analytics', 'Schattenmoor Research', 'Sturmvogel Kapitalanalyse', 'Eisgang Research'];
+export const HOUSES = ['Nebelkamm Research', 'Klippenblick Analytics', 'Schattenmoor Research', 'Sturmvogel Kapitalanalyse', 'Eisgang Research'];
 export const THESES = {
   bilanz: { label: 'Zweifel an der Bilanz', short: 'Bilanz' },
   produkt: { label: 'Schwaches Produktgeschäft', short: 'Produkte' },

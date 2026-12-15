@@ -118,7 +118,7 @@ const eastCoast = line([P.P4, [960, 262], [1000, 282]], { depth: 3, rough: 0.4, 
 const sea = join([westCoast, coast, eastCoast]).concat([[1000, 0], [0, 0]]);
 // gestrichelte Grenzen der Nachbarländer bis zum Kartenrand
 const nb = [line([P.P5, [990, 470], [1000, 476]], LAND), line([P.P7, [650, 745], [655, 760]], LAND), line([P.P9, [80, 690], [0, 712]], LAND)];
-// See bei Lindau am See (Talheim), Fluss von den Oberwälder Bergen durch den See und die Hauptstadt in die Bucht von Nordhafen
+// See bei Schilfwangen am See (Talheim), Fluss von den Oberwälder Bergen durch den See und die Hauptstadt in die Bucht von Nordhafen
 const lake = blob(432, 616, 30, 17, 12, 0.3);
 const river = line([[742, 612], [660, 596], [560, 604], [462, 612], [430, 600], [415, 560], [452, 500], [470, 440], [500, 400], [486, 340], [494, 280], [505, 228]], { depth: 2, rough: 0.28, smooth: 3, eps: 0.5 });
 const islands = [blob(228, 148, 22, 9, 10, 0.4), blob(770, 118, 16, 8, 9, 0.4), blob(806, 132, 8, 5, 8, 0.4)];
@@ -151,7 +151,7 @@ function scatter(id, n, minGap, margin, avoid = []) {
 const CITIES = [
   ['Wiborg', 'wiborg', 505, 420, 3], ['Fernstedt', 'wiborg', 438, 372, 1], ['Lindenhall', 'wiborg', 588, 452, 1],
   ['Nordhafen', 'nordhafen', 508, 246, 2], ['Möwenhafen', 'nordhafen', 386, 208, 1], ['Marschhaven', 'nordhafen', 566, 282, 1],
-  ['Talheim', 'talheim', 528, 650, 2], ['Lindau am See', 'talheim', 398, 646, 1], ['Brückstedt', 'talheim', 290, 640, 1],
+  ['Talheim', 'talheim', 528, 650, 2], ['Schilfwangen am See', 'talheim', 398, 646, 1], ['Brückstedt', 'talheim', 290, 640, 1],
   ['Kesselbach', 'kesselbach', 236, 404, 2], ['Steinachen', 'kesselbach', 160, 318, 1], ['Glockenstein', 'kesselbach', 296, 516, 1],
   ['Oberwald', 'oberwald', 764, 578, 2], ['Sankt Algis', 'oberwald', 690, 652, 1], ['Falkenroda', 'oberwald', 846, 516, 1],
   ['Rotenmoor', 'rotenmoor', 792, 332, 2], ['Torfstedt', 'rotenmoor', 722, 250, 1], ['Sandhorst', 'rotenmoor', 872, 400, 1],

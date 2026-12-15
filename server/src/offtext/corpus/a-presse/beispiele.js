@@ -16,9 +16,9 @@ export function wuerfel(i, salt = '') {
 }
 
 /** erfundene Analysehäuser (wie fundamentals.js; im Spiel kommt der Name aus den Daten) */
-export const HAEUSER = ['Bergmann & Co.', 'Nordbank Research', 'Alpenkapital', 'Hanse Securities', 'Main Equity', 'Isar Invest', 'Elbe Analytics', 'Rhein Capital'];
+export const HAEUSER = ['Bergmann & Co.', 'Nordbank Research', 'Gipfelkapital', 'Hanse Securities', 'Talgrund Equity', 'Kesselstein Invest', 'Moorland Analytics', 'Uferstedt Capital'];
 /** erfundene Leerverkäufer-Häuser (wie npcshort.js) */
-export const SHORT_HAEUSER = ['Nebelhorn Research', 'Klippenblick Analytics', 'Schattenmoor Research', 'Sturmvogel Kapitalanalyse', 'Eisgang Research'];
+export const SHORT_HAEUSER = ['Nebelkamm Research', 'Klippenblick Analytics', 'Schattenmoor Research', 'Sturmvogel Kapitalanalyse', 'Eisgang Research'];
 export const STILE = ['sanierer', 'visionaer', 'stratege', 'finanzer', 'patriarch', 'macher'];
 export const PRODUKTE = ['Nordlicht', 'Wellenbrecher', 'Kompass', 'Falke', 'Leuchtturm', 'Polarstern', 'Taktgeber', 'Feldlerche', 'Uferweg', 'Brückenschlag', 'Silberfaden', 'Morgenrot'];
 

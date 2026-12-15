@@ -173,8 +173,8 @@ test('Kontext: Serie und Rückbezug nur mit Gedächtnis, Richtung passt zum Tag'
   assert.equal(leer.serie, undefined); assert.equal(leer.bezug, undefined);
 });
 
-test('Lokales: Regionen mit Lindau am See, vier Zeitungen', () => {
-  assert.ok(Object.values(REGIONEN).some((r) => r.orte.includes('Lindau am See')));
+test('Lokales: Regionen mit Schilfwangen am See, vier Zeitungen', () => {
+  assert.ok(Object.values(REGIONEN).some((r) => r.orte.includes('Schilfwangen am See')));
   assert.ok(Object.keys(ZEITUNGEN).length >= 3 && Object.keys(ZEITUNGEN).length <= 4);
   const kx = Array.from({ length: 80 }, (_, i) => beispielKontext(i, 'popWeek', {}));
   assert.ok(kx.some((k) => k.lokal?.zeitung) && kx.some((k) => k.lokal?.spruch) && kx.some((k) => k.lokal?.stimme));

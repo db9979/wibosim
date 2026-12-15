@@ -1,7 +1,8 @@
 // Geografie von Wiborien (gemeinsam für Server und Browser, ohne DOM): die sechs Regionen des Spiels mit Namen wie in
 // firmrules.js (REGIONS, Standorte der Spielerfirmen) und offtext lokal.js (Orte, Klima), dazu die Bevölkerungsmischung
 // je Region (Anteile der Gruppen aus population.js) und die feste Zuordnung eines Firmensitzes zu einer Region.
-// Alles frei erfunden. Pfaddaten der Karte: geopaths.js (erzeugt von scripts/geogen.mjs).
+// Alles frei erfunden. Pfaddaten der Karte: geopaths.js (erzeugt von scripts/geogen.mjs); Firmensitze: places.js.
+import { regionOfSitz } from './places.js';
 
 /** Regionen: label wie firmrules.js, kurz für die Karte, dat (Ortsangabe), klima, Wirtschaft, Bevölkerungsmischung */
 export const REGIONS = {
@@ -23,7 +24,7 @@ export const REGION_IDS = Object.keys(REGIONS);
 export const ORTE = {
   wiborg: ['Wiborg', 'Fernstedt', 'Uferstedt', 'Lindenhall', 'Westerkamp'],
   nordhafen: ['Nordhafen', 'Möwenhafen', 'Marschhaven', 'Salzkoog', 'Neustrand'],
-  talheim: ['Talheim', 'Lindau am See', 'Brückstedt', 'Eschenried', 'Silberau', 'Weidenau am Fluss'],
+  talheim: ['Talheim', 'Schilfwangen am See', 'Brückstedt', 'Eschenried', 'Silberau', 'Weidenau am Fluss'],
   kesselbach: ['Kesselbach', 'Kieselbach', 'Steinachen', 'Glockenstein', 'Mühlhagen'],
   oberwald: ['Oberwald', 'Bergwiesen', 'Tannwiesen', 'Falkenroda', 'Sankt Algis'],
   rotenmoor: ['Rotenmoor', 'Altmoor', 'Torfstedt', 'Borkenfeld', 'Sandhorst'],
@@ -80,12 +81,14 @@ export function regionOfLabel(x) {
   return REGION_IDS.find((k) => REGIONS[k].label === s) ?? null;
 }
 /**
- * Region eines Firmensitzes: Ort in Wiborien → seine Region; sonst fest aus dem Namen des Sitzes (gleicher Sitz,
- * gleiche Region), leicht gewichtet nach der Branche, die die Regionen anziehen.
+ * Region eines Firmensitzes: Ort in Wiborien (ORTE) oder Firmensitz aus places.js → seine Region; sonst fest aus dem
+ * Namen des Sitzes (gleicher Sitz, gleiche Region), leicht gewichtet nach der Branche, die die Regionen anziehen.
  */
 export function regionOfHq(hq, sector = '') {
   const s = String(hq ?? '').trim();
   for (const k of REGION_IDS) if (ORTE[k].includes(s)) return k;
+  const sitz = regionOfSitz(s);
+  if (sitz) return sitz;
   const w = REGION_IDS.map((k) => (PULL[k].includes(sector) ? 2.2 : 1));
   const sum = w.reduce((a, b) => a + b, 0);
   let x = ((hashStr(s || sector || 'Wiborien') % 10007) / 10007) * sum;

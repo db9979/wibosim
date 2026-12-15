@@ -47,7 +47,7 @@ test('Muster: Links, Selbstauskunft, Emoji, echte Welt, Empfehlungen', () => {
   assert.match(kiIssue('Der DAX fiel.', { real: true }), /„DAX“/);
   assert.match(kiIssue('Wie in Österreich üblich.', { real: true }), /„Österreich“/, 'Umlaut am Wortanfang');
   assert.match(kiIssue('Nestlé liefert.', { real: true }), /„Nestlé“/, 'Akzent am Wortende');
-  assert.equal(kiIssue('Die Weitblick Telekom AG und Solarfeld Brandenburg melden Zahlen, die Grüne Allianz jubelt.', { real: true }), null, 'Namen aus Wiborien');
+  assert.equal(kiIssue('Die Weitblick Telekom AG und Hanse Versicherung melden Zahlen, die Grüne Allianz jubelt.', { real: true }), null, 'Namen aus Wiborien');
   assert.match(kiIssue('Die Telekom-Konkurrenz zieht nach.', { real: true }), /„Telekom“/);
   assert.equal(kiIssue('Die Nordwerk AG meldet Zahlen.', { real: true, allow: ['Nordwerk AG'] }), null);
   assert.equal(kiIssue('Die WiBaFin prüft, die Zentralbank von Wiborien wartet.', { real: true }), null);

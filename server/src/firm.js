@@ -57,13 +57,15 @@ import * as RK from './firmrisk.js';   // Risiko: Zinsaufschlag, Kreditauflagen 
 import * as AN from './firmanlass.js';   // Vorstandsanlässe: wöchentliche Dilemmata mit Frist bis zum Abend (BALANCING 36)
 import { clamp, cleanText, fmt, r2, rnd, uid } from './util.js';
 import { markPrice } from './offex.js';   // Bewertungskurs der Beteiligung (abends Mitte des Market Makers)
+import { SITZ_LISTE } from '../public/js/art/places.js';   // Firmensitze in Wiborien (Gründung, Bots)
 
 const RUDE_RE = /(arschl[oö]ch|vollidiot|idiot|wichser|wixer|hurens[oö]hn|\bhuren?\b|fotze|schlampe|spast|missgeburt|penner|trottel|bastard|drecks|mistkerl|pisser|nazi|kanake|schwuchtel|scheiß|scheiss|\bfick)/i;
 const NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} &.'-]{1,26}[\p{L}\p{N}.]$/u;
 export const LEGAL_FORMS = ['AG', 'SE', 'Holding AG', 'Gruppe AG'];
 /** Rechtsformen bei der Gründung: ein frisches Startup ist keine Holding und keine Gruppe */
 export const FOUND_FORMS = ['AG', 'SE'];
-export const HQS = [...new Set([...COMPANIES.map((c) => c.hq).filter(Boolean), 'Rostock', 'Potsdam', 'Würzburg', 'Regensburg', 'Magdeburg', 'Erfurt', 'Osnabrück', 'Heilbronn', 'Paderborn'])].sort((a, b) => a.localeCompare(b, 'de'));
+/** Sitze zur Auswahl beim Gründen: alle Firmensitze aus places.js (dort stehen auch die Sitze der Computerfirmen) */
+export const HQS = [...new Set([...COMPANIES.map((c) => c.hq).filter(Boolean), ...SITZ_LISTE])].sort((a, b) => a.localeCompare(b, 'de'));
 const NOMINAL = 10;                 // Ausgabepreis je Aktie bei der Gründung (Buchwert)
 export const START_CASH = 0.6;             // Anteil des Gründungskapitals in der Kasse (der Rest steckt in Anlagen und Vorräten)
 const DEAL_DISC = 0.02;             // Platzierungsabschlag bzw. Aufschlag bei Eigengeschäften

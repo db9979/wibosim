@@ -35,7 +35,7 @@ export const NACHNAMEN = [
 
 /** Städte in Wiborien (die ersten acht sind die alten Orte des Spiels) */
 export const STAEDTE = [
-  'Wiborg', 'Nordhafen', 'Talheim', 'Brückstedt', 'Lindau am See', 'Oberwald', 'Kesselbach', 'Rotenmoor',
+  'Wiborg', 'Nordhafen', 'Talheim', 'Brückstedt', 'Schilfwangen am See', 'Oberwald', 'Kesselbach', 'Rotenmoor',
   'Haselbrück', 'Möwenhafen', 'Fernstedt', 'Krähenfurt', 'Eschenried', 'Sankt Algis', 'Uferstedt', 'Roggenhall', 'Kieselbach',
   'Grauwerder', 'Silberau', 'Mühlhagen', 'Falkenroda', 'Tannwiesen', 'Westerkamp', 'Borkenfeld', 'Altmoor', 'Hollerbrunn',
   'Kranichsee', 'Steinachen', 'Wendelsfurt', 'Quellbrück', 'Neustrand', 'Ostergrund', 'Lindenhall', 'Rabensfeld', 'Sandhorst',

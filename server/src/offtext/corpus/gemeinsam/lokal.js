@@ -4,12 +4,12 @@
 
 /**
  * Regionen: name (Nominativ mit Artikel), dat (Dativ mit Artikel), klima (Wettertabelle in kontext.js), orte.
- * Lindau am See liegt im Talheimer Mittelland.
+ * Schilfwangen am See liegt im Talheimer Mittelland.
  */
 export const REGIONEN = {
   wiborg: { name: 'die Hauptstadtregion', dat: 'in der Hauptstadtregion', klima: 'mitte', orte: ['Wiborg', 'Fernstedt', 'Uferstedt', 'Lindenhall', 'Westerkamp'], viertel: true },
   nordhafen: { name: 'die Küste um Nordhafen', dat: 'an der Küste um Nordhafen', klima: 'kueste', orte: ['Nordhafen', 'Möwenhafen', 'Marschhaven', 'Salzkoog', 'Neustrand'] },
-  talheim: { name: 'das Talheimer Mittelland', dat: 'im Talheimer Mittelland', klima: 'mitte', orte: ['Talheim', 'Lindau am See', 'Brückstedt', 'Eschenried', 'Silberau', 'Weidenau am Fluss'] },
+  talheim: { name: 'das Talheimer Mittelland', dat: 'im Talheimer Mittelland', klima: 'mitte', orte: ['Talheim', 'Schilfwangen am See', 'Brückstedt', 'Eschenried', 'Silberau', 'Weidenau am Fluss'] },
   kesselbach: { name: 'der Kesselbacher Industriegürtel', dat: 'im Kesselbacher Industriegürtel', klima: 'mitte', orte: ['Kesselbach', 'Kieselbach', 'Steinachen', 'Glockenstein', 'Mühlhagen'] },
   oberwald: { name: 'das Oberwälder Bergland', dat: 'im Oberwälder Bergland', klima: 'berg', orte: ['Oberwald', 'Bergwiesen', 'Tannwiesen', 'Falkenroda', 'Sankt Algis'] },
   rotenmoor: { name: 'die Rotenmoor-Ebene', dat: 'in der Rotenmoor-Ebene', klima: 'ebene', orte: ['Rotenmoor', 'Altmoor', 'Torfstedt', 'Borkenfeld', 'Sandhorst'] },
