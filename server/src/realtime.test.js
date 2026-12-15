@@ -27,7 +27,7 @@ const SRC = path.dirname(fileURLToPath(import.meta.url));
 
 const dir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-echt-'));
 const day = (g, n = 1) => { for (let i = 0; i < n; i++) { g.day += 1; g.econ.newDay(); g.ipo.newDay(); g.firm.newDay(); } };
-const FOUND = { legal: 'AG', hq: 'Rostock', desc: 'Wir bauen sparsame Steuerchips für Wärmepumpen in Wiborien.', capital: 25_000, levers: { price: 'premium', invest: 'normal', focus: 'ausgewogen', debt: 'niedrig' } };
+const FOUND = { legal: 'AG', hq: 'Kutterbrück', desc: 'Wir bauen sparsame Steuerchips für Wärmepumpen in Wiborien.', capital: 25_000, levers: { price: 'premium', invest: 'normal', focus: 'ausgewogen', debt: 'niedrig' } };
 let no = 0;
 async function startup(g, sector = 'tech') {
   no++;

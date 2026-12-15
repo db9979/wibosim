@@ -30,7 +30,7 @@ const MARKS = {
   HLIO: ['#EA580C', `<path ${fo()} d="M11.5 24.5a8.5 8.5 0 0 1 17 0z"/><path ${st(2.6)} d="M20 8.5v3M9.2 13.2l2.1 2.1M30.8 13.2l-2.1 2.1M5.5 24.5h29"/><path ${st(2.6, W, 0.7)} d="M11 29.5h18"/><path ${st(2.6, W, 0.45)} d="M15.5 34h9"/>`],
   // Voltwerk: Blitz im Motorring
   VOLT: ['#18181B', `<circle cx="20" cy="20" r="13" ${st(2.2, '#FACC15', 0.45)}/><path fill="#FACC15" d="M22.5 6.5 12.5 22h7l-3 11.5 11-15.5h-7l2-11.5z"/>`],
-  // Rheinbank: Dach über dem Fluss
+  // Uferbank: Dach über dem Fluss
   RHBK: ['#1E3A8A', `<path ${st(3.2)} d="M9 17.5 20 9.5l11 8"/><path ${st(2.6)} d="M9 23.5q2.75-2.6 5.5 0t5.5 0 5.5 0 5.5 0"/><path ${st(2.6, W, 0.6)} d="M9 29.5q2.75-2.6 5.5 0t5.5 0 5.5 0 5.5 0"/>`],
   // Medexa: vier Blätter als X
   MEDX: ['#059669', `<g transform="rotate(45 20 20)"><rect x="16.4" y="6.5" width="7.2" height="11.5" rx="3.6" ${fo()}/><rect x="16.4" y="22" width="7.2" height="11.5" rx="3.6" ${fo()}/><rect x="22" y="16.4" width="11.5" height="7.2" rx="3.6" ${fo(W, 0.62)}/><rect x="6.5" y="16.4" width="11.5" height="7.2" rx="3.6" ${fo(W, 0.62)}/></g>`],
@@ -40,7 +40,7 @@ const MARKS = {
   STHL: ['#475569', `<path ${fo()} d="M9 8.5h22v4.6h-8.2v13.8H31v4.6H9v-4.6h8.2V13.1H9z"/><path fill="#475569" fill-opacity=".3" d="M22.8 13.1 31 8.5v4.6zM22.8 26.9 31 31.5v-4.6z"/>`],
   // Aegis: Schild mit Winkeln
   AEGS: ['#4D5B2E', `<path ${fo(W, 0.16)} ${st(2.6).replace('fill="none" ', '')} d="M20 6.5 31 10.5v8.3c0 7-4.6 12.4-11 14.2-6.4-1.8-11-7.2-11-14.2v-8.3z"/><path ${st(3.2)} d="M14 16.5l6 4.5 6-4.5"/><path ${st(3.2, W, 0.6)} d="M15 22.5l5 3.7 5-3.7"/>`],
-  // Grünhain: Blatt mit H₂-Perlen
+  // Grünhafen: Blatt mit H₂-Perlen
   GRNH: ['#2F9E44', `<path ${fo()} d="M9.5 30C9.5 17.5 16.5 9.5 30.5 9.5c0 13.5-7.5 20.5-21 20.5z"/><path ${st(2, '#2F9E44')} d="M10 29.5l13-13"/><circle cx="27.5" cy="27" r="3" ${fo(W, 0.75)}/><circle cx="32" cy="32" r="1.9" ${fo(W, 0.55)}/>`],
   // Pixelhain: Pixelbaum
   PIXL: ['#7C3AED', (() => {
@@ -68,7 +68,7 @@ const MARKS = {
   BRAU: ['#B45309', `<path fill="#FEF3C7" d="M11 17.5 12.3 8.5l4.6 4L20 7l3.1 5.5 4.6-4L29 17.5z"/><path fill="#FEF3C7" d="M20 20.5c3.1 3.6 4.6 6.1 4.6 8.2a4.6 4.6 0 0 1-9.2 0c0-2.1 1.5-4.6 4.6-8.2z"/>`],
   // Baukraft: Ziegel unter dem Dach
   BAUW: ['#FBBF24', `<path ${st(2.8, '#1C1917')} d="M9 15 20 8.5 31 15"/><g fill="#1C1917"><rect x="15.6" y="17.5" width="8.8" height="4.6" rx=".9"/><rect x="10.8" y="23.4" width="8.6" height="4.6" rx=".9"/><rect x="20.6" y="23.4" width="8.6" height="4.6" rx=".9"/><rect x="6" y="29.3" width="8.6" height="4.6" rx=".9"/><rect x="15.7" y="29.3" width="8.6" height="4.6" rx=".9"/><rect x="25.4" y="29.3" width="8.6" height="4.6" rx=".9"/></g>`, true],
-  // Robotik Alpen: Roboterarm
+  // Robotik Webersfeld: Roboterarm
   ROBO: ['#2563EB', `<path ${st(3)} d="M8.5 32.5h12"/><path ${st(3.4)} d="M14.5 29.5 18.5 16l10.5-1"/><path ${st(2.4)} d="M29 15l3.5-3.5M29 15l3.5 3.5"/><g ${fo()}><circle cx="14.5" cy="29" r="3"/><circle cx="18.5" cy="16" r="3"/></g><g fill="#2563EB"><circle cx="14.5" cy="29" r="1.1"/><circle cx="18.5" cy="16" r="1.1"/></g>`],
   // Orbitum: Planet mit Umlaufbahn
   ORBT: ['#1E1B4B', `<circle cx="19" cy="21" r="7" ${fo()}/><g transform="rotate(-18 19 21)"><path ${st(4.4, '#1E1B4B')} d="M5 21a14 4.6 0 0 0 28 0"/><path ${st(2, W, 0.85)} d="M5 21a14 4.6 0 0 0 28 0M5 21a14 4.6 0 0 1 9.2-4.4M23.8 16.6A14 4.6 0 0 1 33 21"/></g><path fill="#FCD34D" d="M31 6.5c.4 2.4 1.1 3.1 3.5 3.5-2.4.4-3.1 1.1-3.5 3.5-.4-2.4-1.1-3.1-3.5-3.5 2.4-.4 3.1-1.1 3.5-3.5z"/>`],
@@ -102,7 +102,7 @@ const MARKS = {
   STWK: ['#0369A1', `<path ${fo()} d="M20 6c5.5 7 9 11.5 9 16a9 9 0 0 1-18 0c0-4.5 3.5-9 9-16z"/><path fill="#0369A1" d="M21.5 15 16 24h4l-1.5 6 5.5-9h-4z"/>`],
   // Frachtwerk: gestapelte Container
   FRHT: ['#C2410C', `<rect x="7" y="21" width="12.5" height="9" rx="1.4" ${fo()}/><rect x="20.5" y="21" width="12.5" height="9" rx="1.4" ${fo(W, 0.7)}/><rect x="13.75" y="11" width="12.5" height="9" rx="1.4" ${fo(W, 0.85)}/><path ${st(1.4, '#C2410C')} d="M10.5 23v5M13.25 23v5M16 23v5M24 23v5M26.75 23v5M29.5 23v5"/>`],
-  // Chemiepark Rheinau: Erlenmeyerkolben mit Blase
+  // Chemiepark Laugenhafen: Erlenmeyerkolben mit Blase
   CHMX: ['#4D7C0F', `<path ${fo()} d="M16.5 8h7v8.5l7.5 12.5a2.6 2.6 0 0 1-2.2 3.9H11.2A2.6 2.6 0 0 1 9 29l7.5-12.5z"/><path fill="#4D7C0F" d="M13 26h14l1.8 3.2H11.2z" fill-opacity=".45"/><circle cx="22.5" cy="24" r="1.6" fill="#4D7C0F"/><path ${st(2.2)} d="M15 8h10"/>`],
   // Heilwerk: Kreuz im Herz
   HLWK: ['#DC2626', `<path ${fo()} d="M20 32.5S7 25 7 15.8A6.3 6.3 0 0 1 20 12a6.3 6.3 0 0 1 13 3.8C33 25 20 32.5 20 32.5z"/><path fill="#DC2626" d="M18 14.5h4v4h4v4h-4v4h-4v-4h-4v-4h4z"/>`],
@@ -131,7 +131,7 @@ const MARKS = {
   WMNT: ['#B91C1C', `<path ${fo()} d="M20 6c1.5 4.5 6.5 6.5 6.5 12.5a6.5 6.5 0 0 1-13 0c0-3 1.6-4.8 3.2-6.4.2 2 1 3.2 2.4 3.6C18.6 12.5 19 9 20 6z"/><rect x="7" y="28" width="26" height="5" rx="2.5" ${fo(W, 0.6)}/>`],
   // Kanalfracht: Schiffsrumpf auf Wellen
   KRFT: ['#155E75', `<path ${fo()} d="M7 21h26l-3.5 7h-19z"/><rect x="12" y="14" width="6" height="7" ${fo(W, 0.75)}/><rect x="19" y="11" width="7" height="10" ${fo(W, 0.9)}/><path ${st(2, W, 0.6)} d="M6 32q3.5-2.5 7 0t7 0 7 0 7 0"/>`],
-  // Luftfracht Ostkreuz: Flugzeug mit Paket
+  // Luftfracht Lerchwald: Flugzeug mit Paket
   LFTX: ['#1E40AF', `<path ${fo()} d="M33 9.5 7 18.5l9 3.5 2 9 4.5-6.5 6 3.5z"/><path fill="#1E40AF" d="m16 22 10-8-7.5 9.5z"/>`],
   // Paketbote: Paket mit Pfeil
   PKTB: ['#CA8A04', `<path ${fo()} d="M20 7 32 13v14l-12 6-12-6V13z"/><path ${st(2, '#CA8A04')} d="M8 13l12 6 12-6M20 19v14"/><path ${st(2, '#CA8A04', 0.6)} d="M14 10l12 6"/>`],
@@ -149,7 +149,7 @@ const MARKS = {
   SLBR: ['#475569', `<path ${fo(W, 0.45)} d="M13 7h14l3 8-10 18-10-18z"/><path ${fo()} d="M13 7h14l-7 8z"/><path ${fo(W, 0.75)} d="M10 15h20L20 33z"/>`],
   // Pflegewerk: helfende Hand mit Herz
   PFLG: ['#0D9488', `<path ${fo()} d="M6 25.5h7l7 4 9-5.5a2.3 2.3 0 0 0-2.3-4L21 22.5h-5.5l5.2-1.6a2.2 2.2 0 0 0-1.3-4.2L12 18.5H6z"/><path ${fo(W, 0.85)} d="M25 15.8S19.5 12.6 19.5 9a2.6 2.6 0 0 1 5.5-1 2.6 2.6 0 0 1 5.5 1c0 3.6-5.5 6.8-5.5 6.8z"/>`],
-  // Diagnostik Elbtal: Reagenzglas mit Pulslinie
+  // Diagnostik Glanzburg: Reagenzglas mit Pulslinie
   DIAG: ['#0F766E', `<path ${fo()} d="M15 7h10v4h-1.5v16a3.5 3.5 0 0 1-7 0V11H15z"/><path fill="#0F766E" fill-opacity=".5" d="M16.5 20h7v7a3.5 3.5 0 0 1-7 0z"/><path ${st(2, W, 0.7)} d="M4 20h4l2-4 3 8 1.5-4H16M24 20h1.5l2-3 2 6 1.5-3H36"/>`],
   // Osteon: Knochen
   OSTE: ['#1E293B', `<path ${fo()} d="M12.5 8a4 4 0 0 1 4 4.6l7 7a4 4 0 1 1 3.3 6.4 4 4 0 1 1-6.4 3.3l-7-7A4 4 0 1 1 8 13.6a4 4 0 0 1 4.5-5.6z" transform="rotate(0)"/>`],
@@ -157,11 +157,11 @@ const MARKS = {
   ZLPF: ['#9D174D', `<circle cx="20" cy="17" r="9.5" ${fo(W, 0.35)}/><circle cx="20" cy="17" r="9.5" ${st(2.2)}/><circle cx="21.5" cy="15.5" r="3.4" ${fo()}/><path ${st(2.4, W, 0.75)} d="M8 33c4-4 8 2 12-2s8 2 12-2"/>`],
   // Solarfeld: Solarmodul unter Sonne
   SOLR: ['#D97706', `<circle cx="27.5" cy="11" r="4.5" ${fo()}/><path ${fo(W, 0.9)} d="M6 31l4-12h18l-4 12z"/><path ${st(1.4, '#D97706')} d="M8 25h18M15.3 19l-2.6 12M21.3 19l-2.6 12"/>`],
-  // Möbelwerk Schwarzbach: Stuhl
+  // Möbelwerk Tischlerau: Stuhl
   MOEB: ['#78350F', `<path ${fo()} d="M12 7h5v14h12v4H12z"/><path ${st(2.8)} d="M13.5 25v8M27.5 25v8"/><path ${fo(W, 0.6)} d="M12 7h5v4h-5z"/>`],
   // Gipfelstürmer: zwei Gipfel mit Fahne
   GPFL: ['#15803D', `<path ${fo()} d="M3 33 15 12l7 11 4-6 11 16z"/><path fill="#15803D" d="m15 12 3.5 6-2 .5-1.5-2-1.5 2-2-.5z"/><path ${st(1.8)} d="M15 12V5"/><path fill="#FDE047" d="M15 5h6l-2 2 2 2h-6z"/>`],
-  // Ventilbau Odenwald: Ventilrad
+  // Ventilbau Oberwald: Ventilrad
   VNTL: ['#334155', `<circle cx="20" cy="17" r="9" ${st(3)}/><path ${st(2.6)} d="M20 8v18M11 17h18"/><circle cx="20" cy="17" r="3" ${fo()}/><path ${fo(W, 0.7)} d="M14 29h12v4H14z"/>`],
   // Boddenwerft: Bug mit Anker
   BDWF: ['#1E3A8A', `<path ${st(2.6)} d="M20 9v20M14 14h12"/><circle cx="20" cy="7.5" r="2.5" ${st(2.2)}/><path ${st(2.6)} d="M9 22a11 11 0 0 0 22 0"/><path ${fo()} d="M6.5 22.5 9 19l3 3.5zM33.5 22.5 31 19l-3 3.5z"/>`],

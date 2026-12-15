@@ -86,6 +86,7 @@ import { uid } from '../util.js';
 import { seasonMs } from './consts.js';
 import { migratePlayer } from './players.js';
 import { migrateTime } from './timemigrate.js';
+import { migratePlaces } from '../placemigrate.js';
 import { candleCap } from '../candlecap.js';
 
 /** Spielstand aus der Datenbank laden und alle Module neu erzeugen (Konstruktor und Game.reload) */
@@ -299,6 +300,7 @@ export function load(g) {
   try { repairSeasonIndexStart(g); } catch (e) { console.warn('[rückblick] Reparatur', e.message); }
   try { repairTaxPots(g); } catch (e) { console.warn('[steuer] Reparatur', e.message); }
   try { repairWeekRecaps(g); } catch (e) { console.warn('[wochenrückblick] Reparatur', e.message); }   // nach dem Saisonstart-Index
+  try { migratePlaces(g); } catch (e) { console.warn('[sitze] Umstellung', e.message); }   // echte Städte → Sitze in Wiborien (placemigrate.js)
   // ältere Stände: echte Meldungen mit Originalschlagzeile auf die Wiborien-Fassung umschreiben oder ausblenden (wibonews.js)
   try { migrateWiboNews(g); } catch (e) { console.warn('[wibo-meldungen] Umstellung', e.message); }
   g.prog.refresh();

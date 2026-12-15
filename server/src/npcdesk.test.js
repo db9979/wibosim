@@ -115,7 +115,7 @@ test('Telefonkonferenz: Ton – offen beim Sanierer, ausweichend sonst, vorsicht
   assert.equal(C.toneOf(false, 'macher', 30), 'vorsichtig');
   assert.equal(C.toneOf(false, 'macher', 70), 'souveraen');
   // keine neuen Zahlen in den Vorlagen: jede Zahl steht in den Fakten
-  const F = { erwartung: '1,20 €', gewinnJeAktie: '1,10 €', abweichung: '−8,3 %', ausblickQuartal: 'gesenkt', prognoseVon: '4,10 €', prognoseBis: '4,40 €', prognoseJahr: '3', prognoseStatus: 'gesenkt', bonitaet: 'BB+', verschuldung: '3,9-fach', dividende: '0,40 €', strategie: 'Umbau', lebenszyklus: 'Niedergang', umbauStand: 'Sonderaufwand gebucht', leerverkaeufer: 'Nebelhorn Research', vorwurf: 'zu viele Schulden', produkt: 'Kestrel 3', produktTermin: 'Markteinführung', produktInTagen: '12' };
+  const F = { erwartung: '1,20 €', gewinnJeAktie: '1,10 €', abweichung: '−8,3 %', ausblickQuartal: 'gesenkt', prognoseVon: '4,10 €', prognoseBis: '4,40 €', prognoseJahr: '3', prognoseStatus: 'gesenkt', bonitaet: 'BB+', verschuldung: '3,9-fach', dividende: '0,40 €', strategie: 'Umbau', lebenszyklus: 'Niedergang', umbauStand: 'Sonderaufwand gebucht', leerverkaeufer: 'Nebelkamm Research', vorwurf: 'zu viele Schulden', produkt: 'Kestrel 3', produktTermin: 'Markteinführung', produktInTagen: '12' };
   const facts = JSON.stringify(F);
   for (const t of ['quartal', 'prognose', 'schulden', 'produkte', 'strategie', 'umbau', 'dividende', 'short', 'allgemein']) {
     for (const tone of ['offen', 'ausweichend', 'vorsichtig', 'souveraen']) {

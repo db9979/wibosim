@@ -29,6 +29,7 @@ import { REGIONS } from './firmrules.js';
 import { KiSaver } from './kisave.js';
 import { offRender } from './offtext/index.js';
 import { SECTOR_STORY, FOUNDERS, OPENERS, GROWTH, CLOSERS, IPO_LINE, STEPS, BRANDS, SPLITS, SPIN, FIRM_STORY } from './storydata.js';
+import { SITZ_LISTE } from '../public/js/art/places.js';   // erlaubte Orte im Prompt der Firmengeschichte
 
 export const P_STORY = 'story';
 export const STORY_VERSION = 1;
@@ -73,7 +74,7 @@ const nf = (x, d = 0) => Number(x).toLocaleString('de-DE', { minimumFractionDigi
 const bn = (x) => (Math.abs(x) >= 1e9 ? `${nf(x / 1e9, 1)} Mrd. €` : `${nf(x / 1e6, 0)} Mio. €`);
 const sentences = (t) => (String(t).match(/[^.!?]+[.!?]+(\s|$)/g) ?? []).length || (String(t).trim() ? 1 : 0);
 const nowYear = () => new Date(Date.now()).getFullYear();
-const HQ_EXTRA = ['Kassel', 'Rostock', 'Potsdam', 'Würzburg', 'Regensburg', 'Kiel', 'Magdeburg', 'Erfurt', 'Saarbrücken', 'Osnabrück', 'Heilbronn', 'Paderborn'];
+const HQ_EXTRA = SITZ_LISTE;
 
 /** Jahre für k Meilensteine zwischen lo und hi (aufsteigend, möglichst verschieden) */
 function yearsFor(d, lo, hi, k, slot) {

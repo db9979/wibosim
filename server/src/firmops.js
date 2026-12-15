@@ -18,6 +18,7 @@ import * as A from './firmai.js';     // KI-Texte: Krisenlage, Antworten am Inve
 import * as P from './firmplay.js';   // Budget-Rahmen je Quartal
 import { nextQuarterLabel } from './fundamentals.js';
 import * as GR from './firmgrowth.js';
+import { regionOfSitz } from '../public/js/art/places.js';
 import { offRender } from './offtext/index.js';   // Wortlaut ohne Modell (Gebiet D)   // Wachstum über Saisons: Projektplatz ab Stufe Konzern, Langzeitprojekte in der Zeitleiste
 
 const PAPER = 'Börsenzeitung';
@@ -42,7 +43,9 @@ export function ensure(pf) {
     const keys = Object.keys(R.REGIONS);
     let h = 0;
     for (const ch of String(pf.hq ?? '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-    pf.sites = [{ region: R.REGIONS[pf.region] ? pf.region : keys[h % keys.length], main: true, day: pf.foundedDay ?? 0 }];
+    // Hauptstandort: gewählte Region, sonst die Region des Sitzes (places.js), sonst fest aus dem Namen des Sitzes
+    const own = regionOfSitz(pf.hq);
+    pf.sites = [{ region: R.REGIONS[pf.region] ? pf.region : R.REGIONS[own] ? own : keys[h % keys.length], main: true, day: pf.foundedDay ?? 0 }];
     pf.siteM = R.siteMargin(pf.sites).margin;      // Ausgangslage (schon in den Startzahlen enthalten)
   }
   pf.hedges ??= [];

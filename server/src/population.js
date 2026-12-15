@@ -66,7 +66,7 @@ const JOBS = {
   logistics: 0.8, health: 0.7, materials: 0.6, utilities: 0.4, telecom: 0.4, media: 0.3, realestate: 0.2,
 };
 
-export const CITIES = ['Wiborg', 'Nordhafen', 'Talheim', 'Brückstedt', 'Lindau am See', 'Oberwald', 'Kesselbach', 'Rotenmoor'];
+export const CITIES = ['Wiborg', 'Nordhafen', 'Talheim', 'Brückstedt', 'Schilfwangen am See', 'Oberwald', 'Kesselbach', 'Rotenmoor'];
 export const VOICES = {
   arbeit: { pos: ['Endlich denkt mal jemand an die, die jeden Morgen zur Schicht gehen.', 'Das sichert Jobs bei uns im Werk – gut so.', 'Am Ende des Monats bleibt hoffentlich mehr übrig.'],
     neg: ['Wir zahlen wieder die Zeche, nicht die da oben.', 'Bei uns im Betrieb wird schon von Kurzarbeit geredet.', 'Die Preise steigen, der Lohn nicht.'], who: ['Schichtarbeiterin', 'Lagerist', 'Pflegekraft', 'Busfahrer'] },

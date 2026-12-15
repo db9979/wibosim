@@ -22,7 +22,7 @@ settings.news.enabled = false;
 const dir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-firmi-'));
 const player = async (g, name, xp = 3000) => { const p = (await g.register({ name, password: 'geheim123' })).player; p.xp = xp; return p; };
 const day = (g, n = 1) => { for (let i = 0; i < n; i++) { g.day += 1; g.econ.newDay(); g.ipo.newDay(); g.firm.newDay(); } };
-const FOUND = { legal: 'AG', hq: 'Rostock', desc: 'Wir bauen sparsame Steuerchips für Wärmepumpen in Wiborien.', capital: 25_000, levers: { price: 'premium', invest: 'normal', focus: 'ausgewogen', debt: 'niedrig' } };
+const FOUND = { legal: 'AG', hq: 'Kutterbrück', desc: 'Wir bauen sparsame Steuerchips für Wärmepumpen in Wiborien.', capital: 25_000, levers: { price: 'premium', invest: 'normal', focus: 'ausgewogen', debt: 'niedrig' } };
 let no = 0;
 const NAMES = ['Kiesel', 'Lindgrund', 'Moorfeld', 'Sandbach', 'Tannweg', 'Ulmenhof', 'Weidenau', 'Erlental'];
 async function startup(g, { sector = 'tech' } = {}) {
@@ -163,8 +163,8 @@ test('Pressemitteilungen: Prüfung wie die Beschreibung, Abstand, ohne Kurswirku
   assert.throws(() => I.checkPress('Besuchen Sie uns', 'Mehr dazu auf www.beispiel.de und in unserem Laden.'), /Links/);
   assert.throws(() => I.checkPress('Unsere Prognose steigt', 'Wir erhöhen die Prognose für das laufende Jahr deutlich.'), /Ad-hoc/);
   assert.throws(() => I.checkPress('Ein Titel hier', 'x'.repeat(281)), /Text/);
-  const ok = I.checkPress('Neue Werkstatt in Rostock', 'Unsere Teams arbeiten ab sofort in einer hellen, neuen Werkstatt am Hafen.');
-  assert.equal(ok.title, 'Neue Werkstatt in Rostock');
+  const ok = I.checkPress('Neue Werkstatt in Kutterbrück', 'Unsere Teams arbeiten ab sofort in einer hellen, neuen Werkstatt am Hafen.');
+  assert.equal(ok.title, 'Neue Werkstatt in Kutterbrück');
   // nur der Gründer
   assert.throws(() => I.press(g.firm, other, ok), /Firma/);
   const news0 = g.news.length;
@@ -195,7 +195,7 @@ test('Pressemitteilungen: Prüfung wie die Beschreibung, Abstand, ohne Kurswirku
 test('Pressemitteilungen: Spielleitung löscht und sperrt; notierte Firma ohne Kurssprung', async () => {
   const g = new Game({ store: new Store(dir()) });
   const { p, pf } = await startup(g);
-  I.press(g.firm, p, { title: 'Neue Werkstatt in Rostock', text: 'Unsere Teams arbeiten ab sofort in einer hellen, neuen Werkstatt am Hafen.' });
+  I.press(g.firm, p, { title: 'Neue Werkstatt in Kutterbrück', text: 'Unsere Teams arbeiten ab sofort in einer hellen, neuen Werkstatt am Hafen.' });
   const x = pf.press[0];
   g.firm.adminPress({ op: 'delete', id: pf.id, pm: x.id });
   assert.equal(pf.press.length, 0);
@@ -221,7 +221,7 @@ test('Pressemitteilung: KI-Entwurf aus Stichworten oder Umformulieren füllt nur
   const other = await player(g, 'Mitleserin');
   const sent = [];
   g.sendTo = (id, m) => sent.push({ id, m });
-  let reply = 'Titel: Neue Werkstatt am Hafen\nText: Unsere Teams arbeiten ab sofort in einer hellen, neuen Werkstatt direkt am Hafen von Rostock.';
+  let reply = 'Titel: Neue Werkstatt am Hafen\nText: Unsere Teams arbeiten ab sofort in einer hellen, neuen Werkstatt direkt am Hafen von Kutterbrück.';
   const asked = [];
   g.llm = { available: true, canAsk: () => true, askText: async (purpose, sys, user, o) => { asked.push({ purpose, user }); return o.validate(reply, () => null); } };
   const wait = () => new Promise((r) => setTimeout(r, 10));

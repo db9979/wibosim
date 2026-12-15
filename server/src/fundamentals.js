@@ -6,7 +6,7 @@ import { equityPenalty } from './ratings.js';
 import { gauss, clamp, r2, rnd, normCdf } from './util.js';
 import { deriveRevenue, REV_VERSION } from './margins.js';
 
-const FIRMS = ['Bergmann & Co.', 'Nordbank Research', 'Alpenkapital', 'Hanse Securities', 'Main Equity', 'Isar Invest', 'Elbe Analytics', 'Rhein Capital'];
+const FIRMS = ['Bergmann & Co.', 'Nordbank Research', 'Gipfelkapital', 'Hanse Securities', 'Talgrund Equity', 'Kesselstein Invest', 'Moorland Analytics', 'Uferstedt Capital'];
 // langfristiges nominales Gewinnwachstum, auf das alle Firmen zulaufen. NPC-Firmen mit Strategie (npcstrat.js) laufen auf
 // ihr eigenes Ziel f.gT zu (Strategie und Lebenszyklus, über alle Firmen auf diesen Wert zentriert).
 export const G_STAR = 0.03;

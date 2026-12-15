@@ -13,6 +13,7 @@ import { updateAnalysts, VAL_VERSION, KV_VERSION } from './fundamentals.js';
 import { analyze } from './newsanalysis.js';
 import { rnd, clamp, uid, gauss, fmt, cleanText } from './util.js';
 import { deNum, deInt } from './inboxtext.js';
+import { NEULING_SITZE } from '../public/js/art/places.js';
 
 /** Nachfrage beim Börsengang: „2,4-fach gezeichnet“ bzw. „80 % des Angebots gezeichnet“ */
 const demandTxt = (ratio) => (ratio >= 1 ? `${deNum(ratio, 1)}-fach gezeichnet` : `${deInt(ratio * 100)} % des Angebots gezeichnet`);
@@ -25,19 +26,19 @@ export const liqFor = (mcap) => r2(Math.min(1, Math.max(0.45, (mcap / 1e10) ** 0
 // Namensbausteine je Branche (fiktiv)
 const NAMES = {
   tech: [['Datalux', 'Cloudberg', 'Quantor', 'Bitwerk', 'Synapta', 'Neuronix', 'Codehain', 'Lumetra'], ['AG', 'SE', 'Systems AG', 'Technologies SE']],
-  energy: [['Solaris Nord', 'Gezeitenkraft', 'Erdwärme Süd', 'Batteriewerk Lausitz', 'Sonnenfeld', 'Netzbau Mitte'], ['AG', 'Energie AG', 'SE']],
-  auto: [['Elektra Mobil', 'Akkuwerk', 'Fahrwerk Hessen', 'Ladepunkt', 'Autonova'], ['AG', 'SE', 'Motoren AG']],
+  energy: [['Solaris Nord', 'Gezeitenkraft', 'Erdwärme Süd', 'Batteriewerk Moorland', 'Sonnenfeld', 'Netzbau Mitte'], ['AG', 'Energie AG', 'SE']],
+  auto: [['Elektra Mobil', 'Akkuwerk', 'Fahrwerk Mitte', 'Ladepunkt', 'Autonova'], ['AG', 'SE', 'Motoren AG']],
   banks: [['Neobank Wiborien', 'Zinshaus', 'Kreditwerk', 'Depotfix', 'Versicherungsring'], ['AG', 'SE', 'Holding']],
   pharma: [['Genovia', 'Zellkraft', 'Medicura', 'Immunexa', 'Pharmalind'], ['Therapeutics', 'AG', 'Biotech SE']],
   consumer: [['Feinkost Lindner', 'Modehaus Weber', 'Frischkiste', 'Spielwaren Kranich', 'Kaffeerösterei Ahorn'], ['AG', 'SE', 'Gruppe AG']],
-  industry: [['Präzisionswerk', 'Drohnenbau Ost', 'Lasertechnik Rhein', 'Kranbau Nord', 'Pumpenwerk Saar'], ['AG', 'SE', 'Industrie AG']],
-  defense: [['Schutzsysteme Nord', 'Satcom Alpen', 'Radarwerk', 'Cyberwehr'], ['AG', 'SE', 'Defence AG']],
+  industry: [['Präzisionswerk', 'Drohnenbau Ost', 'Lasertechnik Kessel', 'Kranbau Nord', 'Pumpenwerk Talgrund'], ['AG', 'SE', 'Industrie AG']],
+  defense: [['Schutzsysteme Nord', 'Satcom Bergland', 'Radarwerk', 'Cyberwehr'], ['AG', 'SE', 'Defence AG']],
   realestate: [['Wohnhof', 'Stadtquartier Ost', 'Hausgrund', 'Ziegelwert', 'Campuswohnen'], ['Immobilien AG', 'SE', 'Wohnen AG']],
   utilities: [['Stadtwerke Talheim', 'Quellwasser Nord', 'Wärmering', 'Netzwerk Süd'], ['AG', 'Versorgung AG']],
   telecom: [['Funkturm Mitte', 'Faserland', 'Netzfunk', 'Signalwerk'], ['AG', 'Telekom AG', 'SE']],
   logistics: [['Frachtkontor', 'Hafenring', 'Kurierwerk', 'Lagerblick', 'Schienenfracht'], ['AG', 'Logistik AG', 'SE']],
   media: [['Bildfunk', 'Serienwerk', 'Klangkiste', 'Tagblatt-Verlag'], ['AG', 'Medien AG', 'SE']],
-  materials: [['Kunststoffwerk Lahn', 'Mineralis', 'Erzhütte', 'Polymerwerk'], ['AG', 'Chemie AG', 'SE']],
+  materials: [['Kunststoffwerk Mühlhagen', 'Mineralis', 'Erzhütte', 'Polymerwerk'], ['AG', 'Chemie AG', 'SE']],
   health: [['Praxisverbund', 'Reha-Kliniken Bergland', 'Pflegestift', 'Medilabor'], ['AG', 'SE', 'Gesundheit AG']],
 };
 const DESC = {
@@ -57,7 +58,7 @@ const DESC = {
   materials: 'Hersteller von Spezialchemie und Werkstoffen für Industrie und Bau.',
   health: 'Betreibt Praxen, Labore und Reha-Kliniken.',
 };
-const HQ = ['Kassel', 'Rostock', 'Potsdam', 'Würzburg', 'Regensburg', 'Kiel', 'Magdeburg', 'Erfurt', 'Saarbrücken', 'Osnabrück', 'Heilbronn', 'Paderborn'];
+const HQ = NEULING_SITZE;   // Sitze der Börsenneulinge (places.js)
 // Kennzahlen je Branche: [Volatilität, Wachstum, Ausschüttung]
 export const PROFILE = {
   tech: [0.5, 0.25, 0], energy: [0.38, 0.12, 0.2], auto: [0.45, 0.18, 0], banks: [0.4, 0.15, 0.2],

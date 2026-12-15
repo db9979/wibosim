@@ -24,7 +24,7 @@ Object.assign(settings.game, { dayMs: 60_000, tickMs: 1000, rivalsEnabled: false
 settings.news.enabled = false;
 
 const H = 3_600_000;
-const FOUND = { name: 'Nordlicht Werke', legal: 'AG', sector: 'tech', hq: 'Rostock', desc: 'Wir bauen sparsame Steuerchips für Wärmepumpen in Wiborien.', capital: 40_000, levers: { price: 'premium', invest: 'normal', focus: 'ausgewogen', debt: 'niedrig' } };
+const FOUND = { name: 'Nordlicht Werke', legal: 'AG', sector: 'tech', hq: 'Kutterbrück', desc: 'Wir bauen sparsame Steuerchips für Wärmepumpen in Wiborien.', capital: 40_000, levers: { price: 'premium', invest: 'normal', focus: 'ausgewogen', debt: 'niedrig' } };
 
 async function setup() {
   const g = new Game({ store: new Store(fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-einkbiz-'))), sendTo: () => {} });

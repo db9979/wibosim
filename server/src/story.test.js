@@ -53,7 +53,7 @@ function storyFrom(messages) {
 const backend = (fn = storyFrom, calls = { n: 0 }) => ({ stats: { lastError: null }, calls, chat: async (m, o) => { calls.n++; return fn(m, o); } });
 
 test('Vorlage: deterministisch je Kürzel, abwechslungsreich innerhalb jeder Branche, besteht die eigene Prüfung', () => {
-  const base = { name: 'Testwerk AG', hq: 'Kassel', founded: 2001, employees: 1230, kind: 'ipo' };
+  const base = { name: 'Testwerk AG', hq: 'Mittelweiden', founded: 2001, employees: 1230, kind: 'ipo' };
   for (const sector of Object.keys(SECTORS)) {
     const a = templateStory({ ...base, symbol: 'TSTA', sector }), b = templateStory({ ...base, symbol: 'TSTA', sector });
     delete a.at; delete b.at;
@@ -116,7 +116,7 @@ test('Einmal speichern: kein Neuschreiben beim Ansehen oder Neustart, KI-Fassung
 });
 
 test('Prüfung: echte Firmen, andere Spielfirmen, Geld- und Prozentzahlen, Empfehlungen, Personen, Jahre außerhalb', () => {
-  const ok = storyFrom([{ role: 'user', content: `Daten: ${JSON.stringify({ firma: 'Testwerk AG', sitz: 'Kassel', gruendungsjahr: 2001, mitarbeiter: '4.280', jahreErlaubt: `2001 bis ${YEAR}` })}` }]);
+  const ok = storyFrom([{ role: 'user', content: `Daten: ${JSON.stringify({ firma: 'Testwerk AG', sitz: 'Mittelweiden', gruendungsjahr: 2001, mitarbeiter: '4.280', jahreErlaubt: `2001 bis ${YEAR}` })}` }]);
   const ctx = { minYear: 2001, maxYear: YEAR, facts: JSON.stringify({ gruendungsjahr: 2001, mitarbeiter: '4.280' }), forbid: ['Novalith AG'] };
   const why = (list) => (r) => { list.push(r); return null; };
   assert.ok(checkStory(ok, ctx), 'gültige Fassung');
@@ -146,7 +146,7 @@ test('Prüfung: echte Firmen, andere Spielfirmen, Geld- und Prozentzahlen, Empfe
 });
 
 test('Prüfung robust: Chancen als Fließtext, Hüllobjekt, große Schlüssel, Ergänzung aus der Vorlage', () => {
-  const ok = storyFrom([{ role: 'user', content: `Daten: ${JSON.stringify({ firma: 'Testwerk AG', sitz: 'Kassel', gruendungsjahr: 2001, mitarbeiter: '4.280', jahreErlaubt: `2001 bis ${YEAR}` })}` }]);
+  const ok = storyFrom([{ role: 'user', content: `Daten: ${JSON.stringify({ firma: 'Testwerk AG', sitz: 'Mittelweiden', gruendungsjahr: 2001, mitarbeiter: '4.280', jahreErlaubt: `2001 bis ${YEAR}` })}` }]);
   const ctx = { minYear: 2001, maxYear: YEAR, facts: JSON.stringify({ gruendungsjahr: 2001, mitarbeiter: '4.280' }), forbid: [] };
   const r1 = checkStory({ ...ok, chancen: 'Neue Kunden im Norden kommen hinzu. Die Wartung bringt stetige Aufträge.' }, ctx);
   assert.equal(r1?.chances.length, 2, 'zwei Sätze als zwei Chancen');
@@ -165,7 +165,7 @@ test('Prüfung robust: Chancen als Fließtext, Hüllobjekt, große Schlüssel, E
 });
 
 test('Toleranz: gerundete Mitarbeiterzahl erlaubt, deutlich abweichende nicht', () => {
-  const base = storyFrom([{ role: 'user', content: `Daten: ${JSON.stringify({ firma: 'Testwerk AG', sitz: 'Kassel', gruendungsjahr: 2001, mitarbeiter: '4.280', jahreErlaubt: `2001 bis ${YEAR}` })}` }]);
+  const base = storyFrom([{ role: 'user', content: `Daten: ${JSON.stringify({ firma: 'Testwerk AG', sitz: 'Mittelweiden', gruendungsjahr: 2001, mitarbeiter: '4.280', jahreErlaubt: `2001 bis ${YEAR}` })}` }]);
   const ctx = { minYear: 2001, maxYear: YEAR, facts: JSON.stringify({ gruendungsjahr: 2001, mitarbeiter: '4.280' }), forbid: [] };
   const with_ = (n) => ({ ...base, gruendung: base.gruendung.replace('rund 4.280', `rund ${n}`) });
   assert.ok(STORY_TOL_PCT > 0 && STORY_TOL_PCT <= 5);

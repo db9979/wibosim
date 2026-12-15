@@ -498,6 +498,7 @@ const ARTEN = [
       ],
       sFrage: [
         '[Die nüchterne Frage|Die Kernfrage|Ein Prüfstein]: [Würdest du den Wert heute zu {lastT} neu wählen|Passt {symbol} zu {lastT} noch in dein Depot|Hättest du {symbol} zu {lastT} heute im Depot][| – unabhängig vom Einstand| – ganz ohne Blick auf {avgT}]?',
+        '[Stell dir vor, du hättest {symbol} gar nicht|Angenommen, {symbol} läge nicht in deinem Depot|Denk dir die Position bei {symbol} einmal weg]: [Würdest du den Wert heute zu {lastT} noch einmal wählen|Wäre dir {symbol} heute {lastT} wert|Hätte {symbol} zu {lastT} einen Platz in deinem Depot]?',
       ],
       sPruef: [
         '[Die Firmenseite zeigt|Ein Blick auf die Firmenseite klärt|Die Kennzahlen zeigen], ob [Gewinn, Rating oder Branchenlage schlechter geworden sind|sich Gewinn, Rating oder Branche verschlechtert haben|sich an Gewinn, Rating oder Branche etwas geändert hat][ oder ob es eine vorübergehende Schwäche ist| oder ob es nur ein Rücksetzer war|].',

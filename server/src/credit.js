@@ -76,18 +76,18 @@ export function profileOf(s) { return PROFILES[profileKeyOf(s)] ?? PROFILES.mach
 // Kupon beim Start ≈ Rendite der Staatsanleihe gleicher Laufzeit + Risikoaufschlag der Startnote.
 export const CORP_BONDS = [
   { symbol: 'NVLT5', issuer: 'NVLT', maturity: 5, coupon: 3.875, shares: 1.2e8, vol: 0.04, desc: 'Unternehmensanleihe der Novalith Systems AG, Restlaufzeit konstant 5 Jahre. Solide Bonität, geringer Aufschlag.' },
-  { symbol: 'RHBK5', issuer: 'RHBK', maturity: 5, coupon: 4.125, shares: 1.5e8, vol: 0.045, desc: 'Vorrangige Anleihe der Rheinbank Holding, Restlaufzeit konstant 5 Jahre. Hängt an der Eigenkapitalquote der Bank und an den Staatsfinanzen.' },
+  { symbol: 'RHBK5', issuer: 'RHBK', maturity: 5, coupon: 4.125, shares: 1.5e8, vol: 0.045, desc: 'Vorrangige Anleihe der Uferbank Holding, Restlaufzeit konstant 5 Jahre. Hängt an der Eigenkapitalquote der Bank und an den Staatsfinanzen.' },
   { symbol: 'HLIO10', issuer: 'HLIO', maturity: 10, coupon: 4.875, shares: 1.5e8, vol: 0.075, desc: 'Langlaufende Anleihe des Versorgers Helion Energie, Restlaufzeit konstant 10 Jahre. Stabile Erträge, hohe Schulden – reagiert stark auf Zinsen.' },
   { symbol: 'VOLT5', issuer: 'VOLT', maturity: 5, coupon: 4.375, shares: 1.2e8, vol: 0.05, desc: 'Unternehmensanleihe der Voltwerk Motoren AG, Restlaufzeit konstant 5 Jahre. Konjunkturabhängig.' },
   { symbol: 'BAUW6', issuer: 'BAUW', maturity: 6, coupon: 5.875, shares: 8e7, vol: 0.06, desc: 'Anleihe der Baukraft Werke AG, Restlaufzeit konstant 6 Jahre. Knapp unter „Investment Grade“ – reagiert auf Zinsen, Bauaufträge und das Rating.' },
   { symbol: 'RADL4', issuer: 'RADL', maturity: 4, coupon: 8.5, shares: 5e7, vol: 0.09, desc: 'Hochzinsanleihe der Radler Mobility SE, Restlaufzeit konstant 4 Jahre. Hoher Kupon für hohes Ausfallrisiko.', highYield: true },
-  { symbol: 'GRNH5', issuer: 'GRNH', maturity: 5, coupon: 9.0, shares: 5e7, vol: 0.1, desc: 'Hochzinsanleihe der Grünhain Wasserstoff, Restlaufzeit konstant 5 Jahre. Das Unternehmen ist noch kaum profitabel – hoher Kupon, hohes Risiko.', highYield: true },
+  { symbol: 'GRNH5', issuer: 'GRNH', maturity: 5, coupon: 9.0, shares: 5e7, vol: 0.1, desc: 'Hochzinsanleihe der Grünhafen Wasserstoff, Restlaufzeit konstant 5 Jahre. Das Unternehmen ist noch kaum profitabel – hoher Kupon, hohes Risiko.', highYield: true },
   // ab Version 0.25: Anleihen zweier Mid Caps
   { symbol: 'WOHN7', issuer: 'WOHN', maturity: 7, coupon: 5.25, shares: 8e7, vol: 0.07, desc: 'Anleihe der Wohnwerk Immobilien SE, Restlaufzeit konstant 7 Jahre. Hoch verschuldeter Vermieter – lange Laufzeit, stark zinsabhängig.' },
   { symbol: 'WBTK8', issuer: 'WBTK', maturity: 8, coupon: 4.5, shares: 1e8, vol: 0.06, desc: 'Anleihe der Weitblick Telekom AG, Restlaufzeit konstant 8 Jahre. Stabile Erträge aus dem Netz, hohe Schulden.' },
 ].map((b) => ({ kind: 'bond', price: 100, pullDays: 0.5, misSd: b.highYield ? 0.008 : 0.004, name: `${b.issuer}-Anleihe ${b.maturity} J.`, ...b }));
 // Anzeigenamen der Anleihen: „Novalith-Anleihe 5 J.“
-const ISSUER_SHORT = { NVLT: 'Novalith', RHBK: 'Rheinbank', HLIO: 'Helion', VOLT: 'Voltwerk', BAUW: 'Baukraft', RADL: 'Radler', GRNH: 'Grünhain', WOHN: 'Wohnwerk', WBTK: 'Weitblick' };
+const ISSUER_SHORT = { NVLT: 'Novalith', RHBK: 'Uferbank', HLIO: 'Helion', VOLT: 'Voltwerk', BAUW: 'Baukraft', RADL: 'Radler', GRNH: 'Grünhafen', WOHN: 'Wohnwerk', WBTK: 'Weitblick' };
 for (const b of CORP_BONDS) b.name = `${ISSUER_SHORT[b.issuer] ?? b.issuer}-Anleihe ${b.maturity} J.`;
 
 // ---------------------------------------------------------------- Bilanz anlegen

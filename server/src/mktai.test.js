@@ -58,7 +58,7 @@ test('Vorlagen: jede Art besteht die eigene Zahlen- und Wortprüfung', () => {
     selfCheck(A.callTpl(s, ev, yAgo, ['Nordbank Research', 'Alpenkapital']), A.callFacts(s, ev, yAgo), `Telefonkonferenz ${sur}`);
     selfCheck(A.callTpl(s, { ...ev, dividend: 0 }, null), A.callFacts(s, { ...ev, dividend: 0 }, null), 'Telefonkonferenz ohne Vorjahr');
   }
-  for (const ch of [{ firm: 'Isar Invest', from: 'Halten', to: 'Kaufen' }, { firm: 'Main Equity', from: 'Kaufen', to: 'Verkaufen' }]) {
+  for (const ch of [{ firm: 'Kesselstein Invest', from: 'Halten', to: 'Kaufen' }, { firm: 'Talgrund Equity', from: 'Kaufen', to: 'Verkaufen' }]) {
     const t = A.analystTpl(s, ch);
     selfCheck(t, A.analystFacts(s, ch), `Analyst ${ch.to}`);
     assert.doesNotMatch(t.map((x) => x.text).join(' '), /kursziel/i, 'Kursziel steht nie im Text');
