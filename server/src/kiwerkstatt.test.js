@@ -395,7 +395,7 @@ test('Presse: Rundungs-Toleranz aus den Einstellungen wirkt auf Meldungstexte, G
     settings.game[ROUND_KEY] = 0;
     let n = corp(`earn-a-${Date.now()}`);
     await g.press.onNews(n);
-    assert.equal(n.press, undefined, 'ohne Toleranz verworfen');
+    assert.notEqual(n.press?.by, 'ki', 'ohne Toleranz verworfen');
     settings.game[ROUND_KEY] = 2;
     n = corp(`earn-b-${Date.now()}`);
     await g.press.onNews(n);
@@ -404,7 +404,7 @@ test('Presse: Rundungs-Toleranz aus den Einstellungen wirkt auf Meldungstexte, G
   text = `${s.name} hat einen großen Auftrag über 987.654 Euro gewonnen, berichtet das Unternehmen im Spiel.`;
   const n = corp(`earn-c-${Date.now()}`);
   await g.press.onNews(n);
-  assert.equal(n.press, undefined);
+  assert.notEqual(n.press?.by, 'ki');
   const rej = g.llm.status().purposes.find((p) => p.name === 'pressNews').rejects;
   assert.equal(rej.find((r) => r.reason === 'Zahl nicht in den Daten')?.example, '„987.654“');
   g.store.close();

@@ -64,6 +64,12 @@ export class LlmHub {
     this.lastReq = new Map();    // Zweck → letzte echte Anfrage (Probelauf, wenn es keinen Beispiel-Erzeuger gibt)
     this.styler = null;          // (purpose) => {text, len} | null – Ton und Länge aus den Einstellungen
     this.probing = null;
+    this.offStats = null;        // (purpose) => Zählung der Offline-Texte {n, quote, …} | null (game.js: offtext.stats)
+    // Text-Werkstatt (offtext/werkstatt.js): offCtx(purpose) liefert beim Stellen einer Textanfrage den zuletzt
+    // erzeugten Offline-Text desselben Zwecks (Daten für Schattenmodus und Lernen); onText(purpose, text, info) bekommt
+    // jeden geprüften Modelltext. Beide optional, Fehler darin bleiben folgenlos.
+    this.offCtx = null;
+    this.onText = null;
   }
 
   /** Verbindung zum Modell setzen (LlmAnalyzer mit chat()) oder null = aus */
@@ -73,17 +79,20 @@ export class LlmHub {
     if (!this.backend) this.#flush();
   }
 
-  /** Zweck anmelden (für Budget und Statusanzeige). perHour: Zahl oder Funktion, 0 = aus */
-  purpose(name, { label = name, perHour = 30 } = {}) {
+  /** Zweck anmelden (für Budget und Statusanzeige). perHour: Zahl oder Funktion, 0 = aus;
+   *  ownFallback: der Zweck hat einen eigenen, deterministischen Rückfall ohne Modell außerhalb von offtext/ (z. B. wibonews.js) */
+  purpose(name, { label = name, perHour = 30, ownFallback = false } = {}) {
     const p = this.purposes.get(name);
-    if (p) { p.label = label; p.perHour = perHour; return p; }
-    const np = { label, perHour, used: 0, hourStart: this.now(), ok: 0, failed: 0, fallback: 0, lastMs: 0, lastAt: 0, rejects: new Map() };
+    if (p) { p.label = label; p.perHour = perHour; p.ownFallback = ownFallback; return p; }
+    const np = { label, perHour, ownFallback, used: 0, hourStart: this.now(), ok: 0, failed: 0, fallback: 0, lastMs: 0, lastAt: 0, rejects: new Map() };
     this.purposes.set(name, np);
     return np;
   }
 
   /** Ist ein Modell eingerichtet und die Sicherung nicht ausgelöst? (für Anzeigen, „KI“ vs. „Vorlage“) */
-  get available() { return !!this.backend && this.now() >= this.breaker.openUntil; }
+  get available() { return !!this.backend && !this.offline && this.now() >= this.breaker.openUntil; }
+  /** Admin-Schalter „Sprachmodell aus – nur Offline-Texte“ (settings.news.llmOffline): keine Anfragen, alle Texte aus offtext/ */
+  get offline() { return !!this.cfg()?.llmOffline; }
   get configured() { return !!this.backend; }
 
   /** Für einen Zweck: lohnt sich eine Anfrage gerade (Modell da, Sicherung zu, Budget frei)? */
@@ -149,7 +158,7 @@ export class LlmHub {
     o = LlmHub.langCheck(o);
     const p = this.purposes.get(purpose) ?? this.purpose(purpose);
     const fail = () => { p.fallback++; return Promise.resolve(null); };
-    if (!this.backend) return fail();
+    if (!this.backend || this.offline) return fail();
     const key = o.cacheKey ? `${purpose}|${o.cacheKey}` : null;
     if (key) {
       const c = this.cache.get(key);
@@ -184,7 +193,17 @@ export class LlmHub {
   async askText(purpose, system, user, o = {}) {
     this.#remember(purpose, { system, user, o });
     const r = this.#textReq(purpose, system, user, o);
-    return this.#enqueue(purpose, r.messages, r.o);
+    // Daten des passenden Offline-Texts für die Werkstatt (Lernen, Schattenmodus): ausdrücklich übergeben (o.off), sonst über
+    // die Vorlage (o.template ist oft genau der Offline-Text – passt auch nach Warteschlange oder Zwischenspeicher), sonst
+    // der Offline-Text, der eben erst zu diesem Zweck entstand
+    // o.off === false: dieser Text hat ausdrücklich keinen Offline-Text (feste Vorlage). Eine Vorlage, die kein Offline-Text
+    // ist, bekommt keine geratenen Daten über offCtx – das wäre ein anderer Text desselben Zwecks.
+    let off = o.off && typeof o.off === 'object' ? o.off : null;
+    const tpl = typeof o.template === 'string' && o.template.trim() ? o.template : null;
+    if (!off && o.off !== false && tpl && this.offByText) { try { off = this.offByText(tpl) ?? null; } catch { off = null; } }
+    if (!off && o.off !== false && !tpl && this.offCtx) { try { off = this.offCtx(purpose) ?? null; } catch { off = null; } }
+    if (!off && (o.off === false || tpl)) off = { ohne: 'vorlage' };
+    return this.#enqueue(purpose, r.messages, { ...r.o, werkText: { off, template: typeof o.template === 'string' ? o.template : null } });
   }
 
   /**
@@ -241,7 +260,7 @@ export class LlmHub {
 
   /** Kompatibel zu LlmAnalyzer.analyze (Nachrichtenbewertung); opts { source } = Standardregion der Quelle */
   async analyze(title, desc, opts) {
-    if (!this.backend?.analyze) return null;
+    if (!this.backend?.analyze || this.offline) return null;
     if (this.now() < this.breaker.openUntil) { this.totals.rejected++; return null; }
     const t0 = this.now();
     const r = await this.backend.analyze(title, desc, opts);
@@ -260,10 +279,10 @@ export class LlmHub {
   status() {
     const now = this.now();
     return {
-      configured: !!this.backend, available: this.available,
+      configured: !!this.backend, available: this.available, offline: this.offline,
       breaker: { open: now < this.breaker.openUntil, until: this.breaker.openUntil || null, fails: this.breaker.fails, opened: this.breaker.opened, lastError: this.breaker.lastError },
       queue: this.queue.length, running: this.running, totals: { ...this.totals, unusable: this.unusable ?? 0 }, lastUnusable: this.lastUnusable ?? null,
-      purposes: [...this.purposes].map(([name, p]) => { this.#roll(p); return { name, label: p.label, perHour: this.#limit(p), used: p.used, ok: p.ok, failed: p.failed, fallback: p.fallback, lastMs: p.lastMs, lastAt: p.lastAt || null, repaired: p.repaired ?? 0, retried: p.retried ?? 0, rejects: this.rejects(name), probe: this.samplers.has(name) || this.lastReq.has(name) }; }),
+      purposes: [...this.purposes].map(([name, p]) => { this.#roll(p); return { name, label: p.label, perHour: this.#limit(p), used: p.used, ok: p.ok, failed: p.failed, fallback: p.fallback, lastMs: p.lastMs, lastAt: p.lastAt || null, repaired: p.repaired ?? 0, retried: p.retried ?? 0, rejects: this.rejects(name), probe: this.samplers.has(name) || this.lastReq.has(name), off: this.offStats?.(name) ?? null }; }),
     };
   }
 
@@ -409,6 +428,12 @@ export class LlmHub {
     if (val != null) {
       job.p.ok++; job.p.lastMs = ms; job.p.lastAt = this.now(); this.totals.ok++;
       if (job.key) { this.cache.set(job.key, { at: this.now(), ttl: job.o.ttlMs ?? HOUR, val }); if (this.cache.size > 300) this.cache.delete(this.cache.keys().next().value); }
+      // Werkstatt: Textantworten direkt; JSON-Antworten (ask/chat) nur, wenn der Aufrufer werkText.text(wert) mitgibt
+      if (job.o.werkText && this.onText) {
+        let wt = null;
+        try { wt = typeof val === 'string' ? val : typeof job.o.werkText.text === 'function' ? job.o.werkText.text(val) : null; } catch { wt = null; }
+        if (typeof wt === 'string' && wt) { try { this.onText(job.purpose, wt, job.o.werkText); } catch (e) { console.warn('[werkstatt]', e.message); } }
+      }
     }
     job.resolve(val);
   }

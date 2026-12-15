@@ -27,7 +27,9 @@ import { languageIssue, languageIssueDeep } from './kisprache.js';
 import { extractJson } from './newsanalysis.js';
 import { REGIONS } from './firmrules.js';
 import { KiSaver } from './kisave.js';
+import { offRender } from './offtext/index.js';
 import { SECTOR_STORY, FOUNDERS, OPENERS, GROWTH, CLOSERS, IPO_LINE, STEPS, BRANDS, SPLITS, SPIN, FIRM_STORY } from './storydata.js';
+import { SITZ_LISTE } from '../public/js/art/places.js';   // erlaubte Orte im Prompt der Firmengeschichte
 
 export const P_STORY = 'story';
 export const STORY_VERSION = 1;
@@ -72,7 +74,7 @@ const nf = (x, d = 0) => Number(x).toLocaleString('de-DE', { minimumFractionDigi
 const bn = (x) => (Math.abs(x) >= 1e9 ? `${nf(x / 1e9, 1)} Mrd. €` : `${nf(x / 1e6, 0)} Mio. €`);
 const sentences = (t) => (String(t).match(/[^.!?]+[.!?]+(\s|$)/g) ?? []).length || (String(t).trim() ? 1 : 0);
 const nowYear = () => new Date(Date.now()).getFullYear();
-const HQ_EXTRA = ['Kassel', 'Rostock', 'Potsdam', 'Würzburg', 'Regensburg', 'Kiel', 'Magdeburg', 'Erfurt', 'Saarbrücken', 'Osnabrück', 'Heilbronn', 'Paderborn'];
+const HQ_EXTRA = SITZ_LISTE;
 
 /** Jahre für k Meilensteine zwischen lo und hi (aufsteigend, möglichst verschieden) */
 function yearsFor(d, lo, hi, k, slot) {
@@ -133,9 +135,13 @@ export function templateStory(info, year = nowYear()) {
     return st;
   }
   const grow = d.pickN(GROWTH, 2, 'grow');
-  const parts = [fill(d.pick(OPENERS, 'open'), { ...v, founders: d.pick(FOUNDERS, 'f'), origin: d.pick(sec.origin, 'origin') }), fill(grow[0], v), fill(grow[1], v), fill(d.pick(CLOSERS, 'close'), v)];
+  const founders = d.pick(FOUNDERS, 'f'), origin = d.pick(sec.origin, 'origin');
+  const parts = [fill(d.pick(OPENERS, 'open'), { ...v, founders, origin }), fill(grow[0], v), fill(grow[1], v), fill(d.pick(CLOSERS, 'close'), v)];
   if (info.kind === 'ipo') parts.push(fill(d.pick(IPO_LINE, 'ipo'), v));
-  st.founding = parts.join(' ');
+  // Gründungsgeschichte aus dem Offline-Bestand (Gebiet A), ohne Gedächtnis: gleiche Firma und Fassung, gleicher Text
+  const off = offRender(null, 'story.gruendung', { name, hq, year: founded, emp: v.emp, founders, origin, prod: v.prod, ipo: info.kind === 'ipo', branche: SECTORS[info.sector]?.name ?? null },
+    { seed: `${info.symbol}|${info.rev ?? 0}`, memo: false, day: 0, now: 0 })?.text;
+  st.founding = off ?? parts.join(' ');
   const pool = [...d.pickN(sec.steps, 4, 'steps'), ...d.pickN(STEPS, 2, 'gsteps')];
   if (info.kind === 'ipo') {
     const yrs = yearsFor(d, founded + 1, Math.max(founded + 1, year - 1), k - 1, 'y');

@@ -19,6 +19,7 @@ import { plusPubHtml } from './firmplus.js';   // [Paket Strategie] Verantwortun
 import { growthPubHtml } from './firmgrowth.js';   // Wachstum über Saisons
 import { legacyPubHtml } from './firmlegacy.js';   // [Vermächtnis] Tradition und Chronik
 import { netPubHtml } from './firmnet.js';   // Liefernetz, Mentor, Wirtschaftsrat
+import { hqFigHtml } from './karte.js';   // Firmensitz als Bild mit Lageplan
 
 const STATUS = { startup: 'Startup', ipo: 'Zeichnung läuft', listed: 'börsennotiert', closed: 'beendet' };
 const ADHOC_ST = { open: ['offen', ''], covered: ['gedeckt', 'up'], uncovered: ['nicht gedeckt', 'down'], void: ['gegenstandslos', ''] };
@@ -132,6 +133,7 @@ export function firmPubHtml(f, sym) {
   const note = !listed && f.status !== 'closed' ? `<p class="fpb-note" role="note">${icon('info', { size: 16 })} <span><b>Noch nicht börsennotiert.</b> ${f.status === 'ipo' && f.head?.ipo ? `Die Zeichnung läuft: Preisspanne ${num(f.head.ipo.lo)}–${num(f.head.ipo.hi)} € (unter „Termine → Börsengänge“).` : 'Die Aktie lässt sich noch nicht handeln; Startups veröffentlichen nur Umsatz, Eigenkapital und Bonität.'}</span></p>` : '';
   return `<article class="fpb${listed ? ' listed' : ' startup'}" id="fpb-${esc(sym)}" aria-label="${esc(`Spielerfirma ${f.name}`)}">
     ${headHtml(f, sym)}${ended}${note}
+    ${f.status !== 'closed' ? hqFigHtml({ sym, name: f.name, sector: f.head?.sector, hq: f.head?.hq, mark: f.head?.mark ?? null, tier: f.growth?.tier ?? 0, status: f.status, employees: f.head?.employees ?? 0, w10: !!f.growth?.w10, player: true, sites: f.ctl?.sites ?? [], build: (f.ctl?.projects?.length ?? 0) > 0 || (f.growth?.long ?? []).some((x) => x.status === 'laeuft'), cls: 'hq-pub' }) : ''}
     ${kpisHtml(f)}
     ${f.rank ? `<p class="small fpb-rank">${icon('trophy', { size: 14 })} Unternehmer-Rangliste: <b>Platz ${int(f.rank.rank)} von ${int(f.rank.of ?? f.rank.rank)}</b> · ${int(f.rank.score)} Punkte${f.rank.gap ? ` · ${int(f.rank.gap)} Punkt${f.rank.gap === 1 ? '' : 'e'} bis Platz ${int(f.rank.rank - 1)}` : ''}</p>` : ''}
     <div class="fpb-grid">${productsHtml(f)}${milesHtml(f)}${credHtml(f)}${holdersHtml(f)}${plusPubHtml(f, sec)}${legacyPubHtml(f, sec)}${netPubHtml(f, sec)}${growthPubHtml(f, sec)}</div>

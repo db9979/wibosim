@@ -327,9 +327,17 @@ bool usbPlugged() {
 #endif
 }
 
+static bool boosted = false;
+void cpuBoost(bool on) {
+  if (!lowPower || on == boosted || WIBO_CPU_FAST_MHZ == WIBO_CPU_IDLE_MHZ) return;
+  boosted = on;
+  setCpuFrequencyMhz(on ? WIBO_CPU_FAST_MHZ : WIBO_CPU_IDLE_MHZ);
+}
+
 void setLowPower(bool on) {
   if (on == lowPower) return;
   lowPower = on;
+  boosted = false;
   setCpuFrequencyMhz(on ? WIBO_CPU_IDLE_MHZ : WIBO_CPU_WIFI_MHZ);
   if (!on && napTimer) {
     esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_TIMER);
@@ -384,6 +392,7 @@ Press waitPress(uint32_t timeoutMs, Button &which) {
           if (!power && !powerSeen) {
             if (b == PREV && held >= WIBO_SELFTEST_HOLD_MS) return SELFTEST;
             if (b == NEXT && held >= WIBO_NOTE_HOLD_MS) return NOTE;
+            if (b == PREV && held >= WIBO_ACT_HOLD2_MS) return LONG2;  // ab 1.5.0: dritte Aktion (sonst wie LONG)
           }
           return LONG;
         }

@@ -13,6 +13,7 @@ export function installOpsDesk(app, ctx) {
     hub: game.llm, cfg: () => settings.game,
     facts: () => collectFacts({ game, bugs, guard, metrics, memoryMb: process.memoryUsage().rss / 1e6 }),
     store,   // Zusammenfassung und Entwürfe überstehen einen Neustart
+    game,    // Gedächtnis der Offline-Textmaschine (Wortlaut ohne Modell)
   });
   every(60_000, 'leitstand', () => ops.auto(game.market.phase)).unref();
   const opsView = () => ({ ...ops.view(), status: game.llm.status(), model: news.llm ? settings.news.llmModel : null, style: styleView(settings.game) });
@@ -28,6 +29,19 @@ export function installOpsDesk(app, ctx) {
   app.post('/api/admin/ops/summary', admin, wrap(() => { ops.summarize({ priority: 'hoch' }); return opsView(); }));
   app.post('/api/admin/ops/draft', admin, wrap((req) => { const d = ops.draft({ kind: String(req.body?.kind ?? 'frei'), note: String(req.body?.note ?? '').slice(0, 400) }); return { ...opsView(), draft: d }; }));
   app.delete('/api/admin/ops/draft/:id', admin, wrap((req) => { ops.removeDraft(req.params.id); return opsView(); }));
+  // Marktanalyse (marketwhy.js): Zerlegung, Ampel, Konten, Empfehlungen, Zeitleiste; Prüffälle der Spielleitung (intern, ohne Strafe)
+  app.get('/api/admin/marketwhy', admin, wrap(() => game.mwhy.view('admin')));
+  app.post('/api/admin/marketwhy/case', admin, wrap((req) => {
+    const b = req.body ?? {};
+    const c = game.mwhy.addCase({ symbol: String(b.symbol ?? '').slice(0, 12), account: b.account ? String(b.account).slice(0, 60) : null, reason: String(b.reason ?? ''), note: String(b.note ?? '').slice(0, 300) }, req.player.name);
+    store.audit(req.player.name, 'mwCase', { symbol: c.symbol, player: c.accountName, reason: c.reason });
+    return { case: c, view: game.mwhy.view('admin') };
+  }));
+  app.post('/api/admin/marketwhy/case/:id/done', admin, wrap((req) => {
+    const c = game.mwhy.closeCase(req.params.id, req.player.name);
+    store.audit(req.player.name, 'mwCaseDone', { symbol: c.symbol, player: c.accountName });
+    return { case: c, view: game.mwhy.view('admin') };
+  }));
   app.post('/api/admin/llm/test', admin, wrap(async (req) => {
     const r = await ops.test(news.llm ?? news.makeLlm(), { timeoutMs: Math.min(60_000, settings.news.llmTimeoutSec * 1000 + 2000) });
     store.audit(req.player.name, 'llmTest', { ok: r.ok, ms: r.ms ?? null });

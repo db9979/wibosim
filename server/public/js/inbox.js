@@ -8,7 +8,9 @@ import { toast, ask } from './ui.js';
 import { esc, $, int, when, time, patch, store } from './util.js';
 import { icon } from './icons.js';
 import { itemBadge } from './badges.js';
+import { rateHtml } from './textrate.js';   // Daumen am Wochenbrief (nur Offline-Text)
 import { openAlerts } from './alerts.js';
+import { illHtml, articlePlan } from './art/ill.js';   // Szenenbild über Meldungen mit Nachrichtencharakter
 import { initDm, dmListHtml, convRowHtml, convs, convBy, dmUnread, renderThreadPane, renderComposePane, loadThread, dmAct, threadState } from './dm.js';
 
 // ---------------------------------------------------------------- Ordner
@@ -37,6 +39,8 @@ let composeTo = '';
 const picked = new Set();      // Mehrfachauswahl
 const openGroups = new Set();  // aufgeklappte Bündel
 let detail = false;            // schmale Bildschirme: Lesespalte statt Liste
+const PAGE = 30;               // Liste gekürzt: so viele Zeilen, dann „Weitere anzeigen“
+let limit = PAGE;
 
 const items = () => S.inbox?.items ?? [];
 const byId = (id) => items().find((i) => i.id === id);
@@ -62,7 +66,7 @@ function extraConvs() {
 
 function visible() {
   const q = query.trim().toLowerCase();
-  if (q) return items().filter((i) => `${i.title} ${i.text ?? ''}`.toLowerCase().includes(q)); // Suche in allen Ordnern
+  if (q) return items().filter((i) => `${i.title} ${i.text ?? ''} ${(i.facts ?? []).map((f) => `${f.k} ${f.v}`).join(' ')}`.toLowerCase().includes(q)); // Suche in allen Ordnern
   return items().filter((i) => inFolder(i, folder));
 }
 
@@ -153,11 +157,25 @@ function rowHtml(r) {
     <span class="ib-time">${esc(shortTime(i.ts))}</span></li>`;
 }
 
+/** Zeilen bis zur Grenze `limit` (Tagesüberschriften zählen nicht); liefert auch, wie viele Zeilen fehlen */
+function cut(all) {
+  const out = [];
+  let n = 0;
+  for (const r of all) {
+    if (r.day) { out.push(r); continue; }
+    if (n >= limit) break;
+    out.push(r); n++;
+  }
+  if (out.at(-1)?.day) out.pop();
+  return { rs: out, rest: all.filter((r) => !r.day).length - n };
+}
+
 function listHtml() {
-  const rs = rows();
+  const all = rows();
+  const { rs, rest } = cut(all);
   const q = query.trim();
   const fl = FOLDERS.find((f) => f.k === folder);
-  const ids = rs.filter((r) => r.item).map((r) => r.item.id);
+  const ids = all.filter((r) => r.item).map((r) => r.item.id);
   const allPicked = ids.length && ids.every((id) => picked.has(id));
   const nConv = extraConvs().length;
   const inArch = folder === 'archive' && !q;
@@ -179,15 +197,16 @@ function listHtml() {
   const cv = extraConvs();
   const convPart = cv.length ? `<ul class="ib-list" role="list"><li class="ib-day" role="presentation">Nachrichten</li>${cv.map((c) => convRowHtml(c, { sel: c.with === selConv() })).join('')}</ul>` : '';
   return `${head}${bulk}${q ? '<p class="muted small ib-note">Suche in allen Ordnern, auch im Archiv und in Nachrichten.</p>' : ''}${convPart}
-    ${rs.length ? `<ul class="ib-list" role="list">${rs.map(rowHtml).join('')}</ul>` : cv.length ? '' : empty}`;
+    ${rs.length ? `<ul class="ib-list" role="list">${rs.map(rowHtml).join('')}</ul>${rest > 0 ? `<button type="button" class="td-more ib-more" data-ib="more">Weitere ${int(Math.min(rest, PAGE))} anzeigen <span class="muted">(noch ${int(rest)})</span></button>` : ''}` : cv.length ? '' : empty}`;
 }
 
 function actionButtons(i) {
   const a = i.action ?? {}, out = [];
   if (a.rematch) out.push(`<button type="button" class="btn small" data-act="rematch" data-id="${esc(a.rematch)}">Revanche</button>`);   // Handler in battles.js
   if (a.tab) out.push(`<button type="button" class="btn small" data-act="view" data-view="${esc({ battles: 'battles', quests: 'fortschritt', clans: 'clans' }[a.tab] ?? 'markt')}">Öffnen</button>`);
-  if (a.polTab) out.push(`<button type="button" class="btn small" data-act="polTab" data-tab="${esc(a.polTab)}">Ansehen</button>`);   // Team Haushalt: Unterseite der Politik
-  if (a.view) out.push(`<button type="button" class="btn small" data-act="view" data-view="${esc(a.view)}"${a.area ? ` data-area="${esc(a.area)}"` : ""}>Öffnen</button>`);
+  // label: eigene Beschriftung des Knopfs („Zur Abstimmung“), sonst „Ansehen“ bzw. „Öffnen“
+  if (a.polTab) out.push(`<button type="button" class="btn small" data-act="polTab" data-tab="${esc(a.polTab)}">${esc(a.label || 'Ansehen')}</button>`);   // Team Haushalt: Unterseite der Politik
+  if (a.view) out.push(`<button type="button" class="btn small" data-act="view" data-view="${esc(a.view)}"${a.area ? ` data-area="${esc(a.area)}"` : ""}>${esc(a.label || 'Öffnen')}</button>`);
   if (a.challenge) out.push(`<button type="button" class="btn small" data-act="challengeName" data-name="${esc(a.challenge)}">Zum Battle herausfordern</button>`);
   if (a.profile) out.push(`<button type="button" class="btn ghost small" data-act="profile" data-name="${esc(a.profile)}">Profil ansehen</button>`);
   if (a.tutorial) out.push('<button type="button" class="btn small" data-act="tutorial">Einführung starten</button>');
@@ -199,6 +218,27 @@ function actionButtons(i) {
     if (i.kind === 'alert') out.push(`<button type="button" class="btn ghost small" data-ib="alerts" data-sym="${esc(a.symbol)}">Kursalarme ${esc(a.symbol)}</button>`);
   }
   return out.join('');
+}
+
+/** Faktenzeilen einer Meldung (Ergebnis, eigene Stimme, Stückzahl …); ältere Meldungen haben keine */
+function factsHtml(i) {
+  const f = Array.isArray(i.facts) ? i.facts.filter((x) => x?.k && x?.v) : [];
+  if (!f.length) return '';
+  return `<dl class="ib-facts">${f.map((x) => `<div><dt>${esc(x.k)}</dt><dd${x.tone === 'pos' ? ' class="up"' : x.tone === 'neg' ? ' class="down"' : ''}>${esc(x.v)}</dd></div>`).join('')}</dl>`;
+}
+
+// Szenenbild im Lesebereich nur für Meldungen, die eine Nachricht tragen (Zeitung, Interview, Politik, Firmenereignisse);
+// Direktnachrichten, Orders, Fortschritt und Systemmeldungen bleiben ohne Bild. Wert = Rubrik, falls der Text kein Motiv trifft.
+const PIC_KINDS = { paper: 'boerse', interview: 'boerse', politics: 'politik', corporate: 'firmen', ipo: 'firmen' };
+const BAD_RE = /gescheitert|abgelehnt|ausgefallen|abgesagt|entfällt|verfallen|verworfen|Rücktritt|Misstrauen/i;
+const GOOD_RE = /angenommen|beschlossen|vollzogen|gewählt|Erfolg/i;
+function picHtml(i) {
+  const cat = PIC_KINDS[i.kind];
+  if (!cat) return '';
+  const f = Array.isArray(i.facts) ? i.facts : [];
+  const tone = f.some((x) => x?.tone === 'neg') || BAD_RE.test(i.title ?? '') ? -0.4 : f.some((x) => x?.tone === 'pos') || GOOD_RE.test(i.title ?? '') ? 0.4 : 0;
+  const plan = articlePlan({ title: i.title, text: i.text ?? '', symbol: i.action?.symbol ?? null }, { seed: `ib|${i.id}`, category: cat, mood: tone });
+  return `<figure class="ib-pic">${illHtml(plan)}</figure>`;
 }
 
 function paneHtml() {
@@ -217,9 +257,11 @@ function paneHtml() {
       ${tb('unread', icon('mail', { size: 15 }), 'Ungelesen')}
       ${tb('delete', icon('trash', { size: 15 }), 'Löschen')}</div>
     <article class="ib-read">
+      ${picHtml(i)}
       <div class="ib-rhead"><span class="ib-ic">${itemIcon(i, 40)}</span><div><h2>${esc(i.title)}</h2>
         <p class="muted small">${esc(when(i.ts))} · ${esc(fl?.label ?? 'System')}${i.arch ? ' · im Archiv' : ''}</p></div></div>
-      ${i.text ? `<p class="ib-text">${esc(i.text)}</p>` : ''}
+      ${i.text ? `<p class="ib-text">${esc(i.text)}${rateHtml(i)}</p>` : ''}
+      ${factsHtml(i)}
       <div class="btn-row">${actionButtons(i)}</div>
     </article>`;
 }
@@ -289,7 +331,9 @@ function step(d) {
   const o = order();
   if (!o.length) return;
   const i = o.indexOf(selId);
-  const n = o[Math.max(0, Math.min(o.length - 1, i < 0 ? 0 : i + d))];
+  const ni = Math.max(0, Math.min(o.length - 1, i < 0 ? 0 : i + d));
+  const n = o[ni];
+  if (ni >= limit) limit = ni + PAGE;   // j/k blättert über die gekürzte Liste hinaus
   if (n.startsWith('c:')) openConv(n.slice(2)); else openItem(n);
   document.querySelector(`.ib-row[data-id="${CSS.escape(n)}"]`)?.scrollIntoView({ block: 'nearest' });
 }
@@ -323,7 +367,7 @@ export function initInbox() {
     const b = e.target.closest('[data-ib]');
     if (!b || !b.closest('#v-post')) return;
     const k = b.dataset.ib;
-    if (k === 'folder') { folder = b.dataset.f; store.set('inboxFolder', folder); query = ''; const q = $('#ibQ'); if (q) q.value = ''; picked.clear(); detail = false; selId = null; threadState.with = null; rerender(); }
+    if (k === 'folder') { limit = PAGE; folder = b.dataset.f; store.set('inboxFolder', folder); query = ''; const q = $('#ibQ'); if (q) q.value = ''; picked.clear(); detail = false; selId = null; threadState.with = null; rerender(); }
     else if (k === 'open') openItem(b.dataset.id);
     else if (k === 'group') { const g = b.dataset.gid; if (openGroups.has(g)) openGroups.delete(g); else openGroups.add(g); rerender(); }
     else if (k === 'star') { const i = byId(b.dataset.id); if (i) act([i.id], i.star ? 'unstar' : 'star', { quiet: true }); }
@@ -332,6 +376,7 @@ export function initInbox() {
     else if (k === 'unpick') { picked.clear(); rerender(); }
     else if (k === 'readFolder') act(visible().filter((i) => !i.read).map((i) => i.id), 'read');
     else if (k === 'back') { detail = false; rerender(); }
+    else if (k === 'more') { limit += PAGE; rerender(); }
     else if (k === 'alerts') openAlerts({ symbol: b.dataset.sym });
   });
   document.addEventListener('change', (e) => {
@@ -343,6 +388,7 @@ export function initInbox() {
   document.addEventListener('input', (e) => {
     if (e.target.id !== 'ibQ') return;
     query = e.target.value;
+    limit = PAGE;
     detail = false;              // Treffer zeigen (schmale Bildschirme: Liste statt Lesespalte)
     picked.clear();
     rerender();

@@ -158,7 +158,7 @@ async function firmJob(job, g, clock, settings, B) {
       const p = (await g.register({ name, password: 'geheim123' })).player;
       p.xp = 5000;
       const sector = SECTORS[(n++ + job.seed) % SECTORS.length];
-      g.firm.found(p, { name: `Sim${strat}${i}x${job.seed} Werke`.replace(/[^A-Za-z0-9 ]/g, ''), legal: 'AG', sector, hq: 'Rostock', desc: 'Simulierte Gründerfirma für die Balancing-Rechnung in Wiborien.', capital: 25_000, levers: B.FOUND_LEVERS[strat] });
+      g.firm.found(p, { name: `Sim${strat}${i}x${job.seed} Werke`.replace(/[^A-Za-z0-9 ]/g, ''), legal: 'AG', sector, hq: 'Kutterbrück', desc: 'Simulierte Gründerfirma für die Balancing-Rechnung in Wiborien.', capital: 25_000, levers: B.FOUND_LEVERS[strat] });
       firms.push({ strat, pid: p.id, id: g.firm.firmOf(p.id).id, capital: 25_000, sector, d0: g.day });
       g.firm.firmOf(p.id).bot = strat;   // nur für die Simulation: jvschieb findet seine Partner
     }

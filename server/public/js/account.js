@@ -1,5 +1,7 @@
 // Konto: Anmeldung/Registrierung, Profil-Einstellungen (E-Mail, Benachrichtigungen, Passwort), Abmelden, Admin-Einrichtung.
 import { art } from './art.js';
+import { motionPrefHtml, bindMotionPref } from './fx/motion.js';   // Animationen reduzieren
+import { wxPrefHtml, bindWxPref } from './fx/wxanim.js';   // Wetter animieren (an, dezent, aus)
 import { S, changed, sub } from './state.js';
 import { POLICY_LABEL } from './dm.js';
 import { api, request, setToken, getToken, trail } from './net.js';
@@ -103,7 +105,7 @@ const ACT_LABEL = {
   watch: 'Watchlist geändert', analysisPost: 'Analyse veröffentlicht', analysisLike: 'Analyse bewertet', comment: 'Kommentar geschrieben', follow: 'Spieler gefolgt',
   unfollow: 'Spieler entfolgt', read: 'Meldungen gelesen', claimAdmin: 'Admin eingerichtet', clanCreate: 'Clan gegründet', clanJoin: 'Clan beigetreten',
   clanDecline: 'Clan-Einladung abgelehnt', clanLeave: 'Clan verlassen', clanKick: 'Clan-Mitglied entfernt', clanInvite: 'Clan-Einladung gesendet',
-  clanSettings: 'Clan-Einstellungen geändert', fundOpen: 'Clan-Fonds aufgelegt', fundInvest: 'In den Clan-Fonds eingezahlt', fundRedeem: 'Fondsanteile zurückgegeben',
+  clanSettings: 'Clan-Einstellungen geändert', clanEmblem: 'Clan-Wappen geändert', fundOpen: 'Clan-Fonds aufgelegt', fundInvest: 'In den Clan-Fonds eingezahlt', fundRedeem: 'Fondsanteile zurückgegeben', fundVoteStart: 'Abstimmung im Clan-Fonds gestartet', fundVote: 'Im Clan-Fonds abgestimmt',
   tourJoin: 'Zum Turnier angemeldet', tourLeave: 'Vom Turnier abgemeldet',
   'POST /api/login': 'Anmeldung', 'POST /api/register': 'Registrierung', 'PUT /api/me': 'Einstellungen gespeichert', 'POST /api/bugreport': 'Fehlerbericht gesendet',
   _conn: 'Verbindung zum Server unterbrochen',
@@ -167,6 +169,8 @@ export function openSettings(opt = {}) {
       <fieldset><legend>Darstellung</legend>
         <p class="muted small">Farbschema („System“ folgt der Einstellung deines Geräts)</p>
         ${themeChooser()}
+        ${motionPrefHtml()}
+        ${wxPrefHtml()}
       </fieldset>
       </div><div class="set-col">
       <fieldset><legend>Passwort ändern</legend>
@@ -203,6 +207,8 @@ export function openSettings(opt = {}) {
   bindTaby(el);
   bindPrivacy(el, () => close());
   bindIpShare(el);
+  bindMotionPref(el);
+  bindWxPref(el);
   el.querySelector('#sSound').addEventListener('change', (e) => {
     setSound(e.target.checked);
     if (e.target.checked) { unlockSound(); playConfirm({ force: true }); }

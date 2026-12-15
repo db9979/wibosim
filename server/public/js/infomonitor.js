@@ -10,6 +10,7 @@ import { openBook } from './help.js';
 import { esc, $, int, ago } from './util.js';
 import { icon } from './icons.js';
 import { art } from './art.js';
+import { openEinkFullscreen } from './einkfs.js';   // Vorschau im Vollbild
 import { loggedIn, S, changed } from './state.js';
 import { devSetupHtml, devDiagHtml, devFlags, why, onDevOptChange, onDevDiagClick, onDevSubmit, updWindowHtml, wifiHtml, wakeHtml } from './infomonitordiag.js';   // Reiter „Gerät“ und „Diagnose“ (ab Firmware 1.3.0)
 
@@ -21,8 +22,8 @@ const previews = new Map();   // Seite → data:-URL (CSP erlaubt img-src data:,
 
 const rssiText = (r) => (!Number.isFinite(r) ? '' : r >= -60 ? 'WLAN gut' : r >= -72 ? 'WLAN mittel' : 'WLAN schwach');
 const serialOk = () => typeof navigator !== 'undefined' && 'serial' in navigator;
-/** Pfeil nach oben/unten für die Reihenfolge (eigenes SVG im Stil der Strich-Icons) */
-const chev = (up) => `<svg class="ico" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${up ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+/** Pfeil nach oben/unten für die Reihenfolge (aus dem Symbolsatz) */
+const chev = (up) => icon(up ? 'chev-up' : 'chev-down', { size: 14 });
 const mb = (n) => `${(n / 1048576).toLocaleString('de-DE', { maximumFractionDigits: 1 })} MB`;
 
 function flashHtml() {
@@ -84,6 +85,8 @@ function devCardHtml(d) {
       <div><dt>Firmware</dt><dd>${d.fw ? `<span class="num">${esc(d.fw)}</span>${u?.[0] === 'ok' ? ' <span class="muted">aktuell</span>' : ''}` : '–'}</dd></div>
     </dl>
     ${d.forecast?.text ? `<p class="small muted">${esc(d.forecast.text)}${d.akku?.costs?.hint ? ` · ${esc(d.akku.costs.hint)}` : ''}</p>` : ''}
+    ${d.stretch > 1 ? `<p class="eink-note small" role="note">${icon('info', { size: 14 })} <span>Akku schwach: Takt gestreckt (${int(d.stretch)}× so lange zwischen den Abrufen, bis das Gerät lädt).</span></p>` : ''}
+    ${d.cold?.text ? `<p class="small muted">${esc(d.cold.text)} (<span class="num">${esc(String(d.cold.c).replace('.', ','))} °C</span>)</p>` : ''}
     ${u && u[0] !== 'ok' ? `<p class="eink-note small" role="note">${icon(u[0] === 'warn' ? 'warn' : 'info', { size: 14 })} <span>${u[1](d.update)}</span></p>` : ''}
     ${wakeHtml(d)}
     <div class="eink-row ek-dev-act">
@@ -113,7 +116,9 @@ function overviewHtml() {
 
 function notifHtml() {
   return `<section class="eink-card soft"><h3>Benachrichtigungen</h3>
-    <p class="muted small">Wichtige Meldungen (Orders, Margin, Kursalarme) erscheinen als Band oben auf jeder Seite, die Seite „Benachrichtigungen“ listet die letzten 24 Stunden.</p>
+    <p class="muted small">Die Seite „Benachrichtigungen“ listet die Meldungen der letzten 24 Stunden – ein Band über den anderen Seiten gibt es nicht.</p>
+    ${st.prefs ? `<div class="ek-opt"><label class="check"><input type="checkbox" id="ekNoteAuto" ${st.prefs.noteAuto !== false ? 'checked' : ''}> Eilige Meldungen einmal als eigene Seite zeigen</label>
+      ${why('Kommt eine eilige Meldung (Margin Call, Kursalarm, ausgeführte Order), zeigt das Gerät beim nächsten Abruf einmal die Seite „Benachrichtigungen“ statt der nächsten Seite – auch wenn du sie nicht eingeschaltet hast. Danach geht es normal weiter. Das Gerät fragt dafür nicht öfter nach, und in der Nachtruhe bleibt es still. Ist die Seite eingeschaltet, steht sie ohnehin in der Reihe.', 'Eilige Meldungen')}</div>` : ''}
     <div class="eink-row"><button type="button" class="btn ghost small" data-act="notifPrefs">${icon('bell', { size: 14 })} Benachrichtigungen einstellen</button></div>
     ${why('Die Meldungen kommen beim nächsten Abruf des Geräts. Welche Themen auf das Gerät kommen, stellst du in der Spalte „Infomonitor“ ein.')}</section>`;
 }
@@ -127,16 +132,28 @@ function pagesHtml() {
       <span class="ek-pnr num" aria-hidden="true">${on.includes(id) ? int(i + 1) : ''}</span>
       <label class="check"><input type="checkbox" data-ek-page="${esc(id)}" ${on.includes(id) ? 'checked' : ''}> ${esc(title(id))}</label>
       <span class="eink-ord"><button type="button" class="btn ghost small icon-only" data-ek="up" data-id="${esc(id)}" aria-label="${esc(title(id))} nach oben" ${i === 0 || !on.includes(id) ? 'disabled' : ''}>${chev(true)}</button>
-      <button type="button" class="btn ghost small icon-only" data-ek="down" data-id="${esc(id)}" aria-label="${esc(title(id))} nach unten" ${!on.includes(id) || i >= on.length - 1 ? 'disabled' : ''}>${chev(false)}</button></span></li>`).join('')}</ol>`;
+      <button type="button" class="btn ghost small icon-only" data-ek="down" data-id="${esc(id)}" aria-label="${esc(title(id))} nach unten" ${!on.includes(id) || i >= on.length - 1 ? 'disabled' : ''}>${chev(false)}</button></span></li>`).join('')}</ol>
+    ${st.maxOn ? `<p class="muted small">Höchstens ${int(st.maxOn)} Seiten gleichzeitig. Die ersten ${int(st.cachePages ?? 12)} speichert das Gerät zwischen (Blättern ohne WLAN), nur dort gibt es Unterseiten – Seiten mit Unterseiten (Zeitung, Steckbrief, Kurse) deshalb nach vorn.</p>` : ''}`;
 }
 
 const SHOTS_EXTRA = [{ id: 'nacht', title: 'Nachtbild (Nachtruhe)' }, { id: 'urkunde', title: 'Urkunde (Beispiel)' }, { id: 'setup', title: 'Einrichtung (Beispiel)' }];
 const extraTitle = (id) => SHOTS_EXTRA.find((x) => x.id === id)?.title;
-function previewHtml() {
-  // eingeschaltete Seiten in Gerätereihenfolge, dann die übrigen, dann Nachtbild und Einrichtung
+/** eingeschaltete Seiten in Gerätereihenfolge, dann die übrigen, dann Nachtbild und Einrichtung */
+function shotList() {
   const on = st.prefs.pages;
   const ids = [...on, ...st.pages.map((p) => p.id).filter((id) => !on.includes(id))];
-  const shots = [...ids.map((id) => ({ id, title: st.pages.find((p) => p.id === id)?.title ?? id })), ...SHOTS_EXTRA];
+  return [...ids.map((id) => ({ id, title: st.pages.find((p) => p.id === id)?.title ?? id })), ...SHOTS_EXTRA];
+}
+/** Vollbild-Knopf (Fullscreen-API mit Rückfall, js/einkfs.js) */
+const fsBtn = (id = '') => `<button type="button" class="btn ghost small ek-fs-btn" data-ek="fs"${id ? ` data-id="${esc(id)}"` : ''} title="Vorschau im Vollbild zeigen, Seite für Seite">${icon('fullscreen', { size: 16 })} Vollbild</button>`;
+function openFs(id) {
+  const shots = shotList().filter((s) => previews.get(s.id)).map((s) => ({ ...s, src: previews.get(s.id) }));
+  if (!shots.length) { toast('Die Vorschau lädt noch – gleich noch einmal versuchen.', 'info'); return; }
+  openEinkFullscreen(shots, Math.max(0, shots.findIndex((s) => s.id === id)));
+}
+function previewHtml() {
+  const on = st.prefs.pages;
+  const shots = shotList();
   return `<div class="eink-prev">${shots.map((s) => {
     const off = !extraTitle(s.id) && !on.includes(s.id);
     return `<figure${off ? ' class="off"' : ''}>
@@ -152,8 +169,8 @@ function pagesTabHtml() {
       <p class="muted small">Haken = auf dem Gerät. Mit den Pfeilen die Reihenfolge ändern.</p>
       ${pagesHtml()}
       ${why('Mit den Tasten blätterst du am Gerät vor und zurück (ab Firmware 1.2.0 sofort aus dem Speicher des Geräts); lang drücken lädt alle Seiten neu (ab Firmware 1.3.0: „Weiter“ 3 s halten = Meldung erledigt, „Zurück“ 5 s = Selbsttest). Ab Firmware 1.4.0 blättert ein kurzer Druck auf Seiten mit Unterseiten Eintrag für Eintrag, ein langer wechselt die Seite. „Battle live“ erscheint nur während eines laufenden Battles, „Abend- &amp; Wochenendhandel“ nur außerhalb der Börsenzeit.', 'Tasten am Gerät')}</section>
-    ${subsHtml()}${jumpHtml()}</div>
-    <section class="eink-card soft eink-prev-card"><h3>Vorschau <small class="muted">so sieht es auf dem Gerät aus (4 Graustufen)</small></h3>${previewHtml()}</section>
+    ${subsHtml()}${jumpHtml()}${riskHtml()}${prepHtml()}</div>
+    <section class="eink-card soft eink-prev-card"><div class="ek-prev-h"><h3>Vorschau <small class="muted">so sieht es auf dem Gerät aus (4 Graustufen)</small></h3>${fsBtn()}</div>${previewHtml()}</section>
   </div>`;
 }
 
@@ -186,6 +203,44 @@ function jumpHtml() {
     <div class="ek-opt"><label class="check"><input type="checkbox" id="ekEv" ${pr.ev ? 'checked' : ''}> Bei wichtigen Ereignissen springen</label>
       ${why('Bei einem laufenden Battle, einem eiligen Kursalarm, einer ausgeführten Order oder einer neuen wichtigen Meldung springt das Gerät beim nächsten planmäßigen Abruf einmal auf die passende Seite – nicht, wenn du gerade blätterst (2 Minuten ohne Taste).', 'Ereignis-Sprung')}</div>
     ${fwNote()}</section>`;
+}
+
+/** Seite „Orders & Risiko“: Schwellen für den Ereignis-Sprung (PUT /api/eink/risk) */
+function riskHtml() {
+  if (!st.risk || !st.riskChoices) return '';
+  const r = st.risk, c = st.riskChoices;
+  const opts = (list, cur, unit) => list.map((v) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(`${String(v).replace('.', ',')} ${unit}`)}</option>`).join('');
+  return `<section class="eink-card soft"><h3>Orders &amp; Risiko</h3>
+    <div class="ek-opt"><label class="ek-field">Turbo nahe am Knock-out unter <select id="ekRiskKo">${opts(c.ko, r.ko, '%')}</select></label>
+      <label class="ek-field">Margin-Auslastung ab <select id="ekRiskMargin">${opts(c.margin, r.margin, '%')}</select></label>
+      ${why('Ist die Seite „Orders &amp; Risiko“ eingeschaltet, springt das Gerät beim nächsten planmäßigen Abruf einmal dorthin, wenn ein Turbo näher als diese Schwelle an seiner Knock-out-Schwelle steht oder deine Margin so weit ausgelastet ist – je Turbo bzw. Margin höchstens einmal am Tag, nur mit eingeschaltetem Ereignis-Sprung. „Berichtssaison“ erscheint nur in der Woche der Quartalszahlen, „Kampagne &amp; HV live“ nur, solange deine Kampagne oder ein Bieterkampf um einen deiner Werte läuft.', 'Risiko-Sprung')}</div></section>`;
+}
+
+/** Seite „Order freigeben“: vorbereitete Order und wie lange sie gilt (PUT/DELETE /api/eink/prep) */
+function prepHtml() {
+  if (!st.prepTtls) return '';
+  const x = st.prep;
+  const ttl = (m) => (m >= 60 ? `${m / 60} Std.` : `${m} Min.`);
+  const desc = x ? `${x.side === 'buy' ? 'Kauf' : 'Verkauf'} ${int(x.qty)} × ${esc(x.sym)} · ${x.type === 'limit' ? `Limit ${esc(String(x.price).replace('.', ','))} €` : 'Market'} · gilt bis ${new Date(x.until).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr` : '';
+  return `<section class="eink-card soft"><h3>Order freigeben</h3>
+    ${x ? `<p class="small">Vorbereitet: <b>${desc}</b></p><div class="eink-row"><button type="button" class="btn ghost small" data-ek="prepDrop">Verwerfen</button></div>` : '<p class="muted small">Keine vorbereitete Order. Im Orderformular „Am Infomonitor freigeben …“ wählen.</p>'}
+    <div class="ek-opt"><label class="ek-field">Vorbereitete Order gilt <select id="ekPrepTtl">${st.prepTtls.map((m) => `<option value="${m}" ${m === st.prepTtl ? 'selected' : ''}>${ttl(m)}</option>`).join('')}</select></label>
+      ${why(`Am Gerät lässt sich nur eine im Spiel vorbereitete Order senden: auf der Seite „Order freigeben“ zweimal „Weiter“ 1 s (der zweite Druck binnen 2 Minuten). Neue Orders lassen sich am Gerät nicht eingeben. Beim Senden prüft die Börse wie bei jeder Order; hat sich der Kurs seit der Vorbereitung um mehr als ${int(st.prepBand ?? 5)} % bewegt oder liegt das Limit weiter vom Kurs weg, lehnt der Server ab. Jede Freigabe steht im Protokoll und kommt als Benachrichtigung.`, 'Wie funktioniert das?')}</div></section>`;
+}
+async function savePrep(method, body) {
+  try {
+    Object.assign(st, await api('/api/eink/prep', { method, body }));
+    render();
+    loadPreviews();
+  } catch (e) { toast(e.message, 'err'); render(); }
+}
+
+async function saveRisk(body) {
+  try {
+    Object.assign(st, await api('/api/eink/risk', { method: 'PUT', body }));
+    render();
+    queuePreviews();
+  } catch (e) { toast(e.message, 'err'); render(); }
 }
 
 // ---------------------------------------------------------------- Anzeige & Takt
@@ -228,13 +283,24 @@ function viewHtml() {
   const v = st.view;
   const big = [`<option value="depot" ${v.big === 'depot' ? 'selected' : ''}>Depotwert</option>`,
     ...(st.viewChoices ?? []).map((c) => `<option value="${esc(c.sym)}" ${v.big === c.sym ? 'selected' : ''}>${esc(c.sym)} – ${esc(c.name)}${c.held ? ' (Depot)' : ''}</option>`)];
+  const card = [`<option value="auto" ${(v.card ?? 'auto') === 'auto' ? 'selected' : ''}>Reihum Depot und Merkliste</option>`,
+    ...(st.viewChoices ?? []).map((c) => `<option value="${esc(c.sym)}" ${v.card === c.sym ? 'selected' : ''}>${esc(c.sym)} – ${esc(c.name)}${c.held ? ' (Depot)' : ''}</option>`)];
+  const opts = (o, cur) => Object.entries(o ?? {}).map(([k, l]) => `<option value="${esc(k)}" ${cur === k ? 'selected' : ''}>${esc(l)}</option>`).join('');
   return `<section class="eink-card soft"><h3>Anzeige</h3>
+    ${st.fonts ? `<div class="ek-opt"><label class="ek-field">Schriftgröße <select id="ekFont">${opts(st.fonts, v.font ?? 'normal')}</select></label>
+      ${why('Normal: kleinste Schrift 17 Pixel. Groß und Sehr groß zeigen größere Zahlen und weniger Zeilen je Seite und lassen Nebenspalten weg (Einstand, Anteil, Firmennamen). Was nicht mehr passt, steht auf Folgeseiten (Weiter-Taste).')}</div>` : ''}
+    ${st.lands ? `<div class="ek-opt"><label class="ek-field">Querformat <select id="ekLand">${opts(st.lands, v.land ?? 'aus')}</select></label>
+      ${why('Für ein quer aufgestelltes Gerät: Depot im Detail, Kurse, Termine und Merkliste werden quer gezeichnet, mit mehr Spalten nebeneinander. „Tasten links“ heißt: Die Tasten des Geräts liegen links. Alle anderen Seiten bleiben im Hochformat.')}</div>` : ''}
+    <div class="ek-opt"><label class="check"><input type="checkbox" id="ekSkip" ${v.skip !== false ? 'checked' : ''}> Leere Seiten überspringen</label>
+      ${why('Seiten ohne Inhalt (etwa Merkliste ohne Werte, Orders ohne offene Aufträge, keine laufende Abstimmung) werden ausgelassen, bis wieder etwas darauf steht.')}</div>
     <div class="ek-opt"><label class="check"><input type="checkbox" id="ekQr" ${v.qr ? 'checked' : ''}> QR-Codes anzeigen</label>
       ${why('Kleiner QR-Code unten rechts auf jeder Seite: Mit dem Handy scannen öffnet den passenden Bereich im Spiel (etwa Depot, Handel, Meine Firma oder Battles).')}</div>
     <div class="ek-opt"><label class="ek-field">Großanzeige zeigt <select id="ekBig">${big.join('')}</select></label>
       ${why('Ein Wert riesig, gut lesbar aus der Entfernung: dein Depotwert oder ein Wert aus Depot und Merkliste. Die Seite „Großanzeige“ im Reiter „Seiten“ zuschalten.')}</div>
+    <div class="ek-opt"><label class="ek-field">Firmen-Steckbrief zeigt <select id="ekCard">${card.join('')}</select></label>
+      ${why('Phase, Strategie, Vorstand mit Note und Glaubwürdigkeit, Umbau, Aktivist, Prognose und Termine einer Computerfirma. „Reihum“ zeigt Depot und Merkliste nacheinander (Taste kurz drücken). Die Seite „Firmen-Steckbrief“ im Reiter „Seiten“ zuschalten.')}</div>
     <div class="ek-opt"><label class="ek-field">Kursbilder (Seite „Kurse“) <select id="ekRange">${Object.entries(st.ranges ?? {}).map(([k, l]) => `<option value="${esc(k)}" ${v.range === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
-      <label class="check"><input type="checkbox" id="ekFill" ${v.fill ? 'checked' : ''}> Fläche unter der Kurve gerastert füllen</label></div>
+      <label class="check"><input type="checkbox" id="ekFill" ${v.fill ? 'checked' : ''}> Flächen in Kursbildern und Depotlinien hinterlegen (Raster, bei Graustufen hellgrau)</label></div>
     ${st.nightImages ? `<div class="ek-opt"><label class="ek-field">Nachtbild <select id="ekNightImg">${Object.entries(st.nightImages).map(([k, l]) => `<option value="${esc(k)}" ${(v.night ?? 'fazit') === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
       ${why('Steht die ganze Nacht auf dem Gerät und wird nur einmal zu Beginn der Nachtruhe gezeichnet. Tagesfazit: Depotwert, Tagesergebnis, ein Satz zum Tag und die Depotlinie der Woche. Morgen-Briefing: Termine und Lage für den nächsten Handelstag.')}</div>` : ''}
     <div class="ek-opt"><label class="check"><input type="checkbox" id="ekAward" ${v.award !== false ? 'checked' : ''}> Urkunde bei Stufenaufstieg und Saisonende</label>
@@ -317,6 +383,19 @@ async function toDataUrl(res) {
   const blob = await res.blob();
   return new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = bad; r.readAsDataURL(blob); });
 }
+/** Vorschauen gebündelt nachladen: schnelle Klickfolgen (Haken, Reihenfolge) lösen nur einen Abruf aus.
+ *  onlyMissing: nur Seiten ohne Vorschau holen (Auswahl/Reihenfolge ändert das Seitenbild nicht). */
+let prevTimer = null, prevAll = false;
+function queuePreviews(onlyMissing = false) {
+  if (!onlyMissing) prevAll = true;
+  clearTimeout(prevTimer);
+  prevTimer = setTimeout(() => {
+    const all = [...st.pages.map((p) => p.id), ...SHOTS_EXTRA.map((x) => x.id)];
+    const ids = prevAll ? all : all.filter((id) => !previews.has(id));
+    prevAll = false;
+    if (ids.length) loadPreviews(ids);
+  }, 700);
+}
 async function loadPreviews(ids = [...st.pages.map((p) => p.id), ...SHOTS_EXTRA.map((x) => x.id)]) {
   await Promise.all(ids.map(async (id) => {
     try {
@@ -340,7 +419,7 @@ async function saveView(body) {
   try {
     Object.assign(st, await api('/api/eink/view', { method: 'PUT', body }));
     render();
-    loadPreviews();
+    queuePreviews();
   } catch (e) { toast(e.message, 'err'); render(); }
 }
 
@@ -348,7 +427,7 @@ async function savePrefs(pages, mode, home, night, more = {}) {
   try {
     st.prefs = await api('/api/eink/prefs', { method: 'PUT', body: { pages, mode, home, night, ...more } });
     render();
-    loadPreviews();
+    queuePreviews(true);
   } catch (e) { toast(e.message, 'err'); render(); }
 }
 
@@ -435,8 +514,9 @@ function zoom(id) {
   const src = previews.get(id);
   if (!src) return;
   const t = extraTitle(id) ?? st.pages.find((p) => p.id === id)?.title ?? id;
-  openModal(`<h2>${esc(t)}</h2><div class="eink-zoom"><img src="${src}" width="528" height="792" alt="Vorschau: ${esc(t)}"></div>
-    <p class="muted small">Originalgröße des Displays: 528 × 792 Pixel, 4 Graustufen.</p>`, { label: `Vorschau ${t}`, cls: 'modal-eink-zoom' });
+  const m = openModal(`<h2>${esc(t)}</h2><div class="eink-zoom"><img src="${src}" width="528" height="792" alt="Vorschau: ${esc(t)}"></div>
+    <div class="ek-zoom-f"><p class="muted small">Originalgröße des Displays: 528 × 792 Pixel, 4 Graustufen.</p>${fsBtn(id)}</div>`, { label: `Vorschau ${t}`, cls: 'modal-eink-zoom' });
+  m.el.addEventListener('click', (e) => { const b = e.target.closest('[data-ek="fs"]'); if (b) openFs(b.dataset.id); });
 }
 
 /** Reiter wechseln; focus = Fokus auf den Reiter (Tastatur) bzw. an den Anfang des Inhalts */
@@ -471,7 +551,9 @@ async function onClick(e) {
   if (k === 'log') { await deviceLog(); return; }
   if (k === 'logcopy') { const t = $('.eink-log', root)?.textContent ?? ''; try { await navigator.clipboard.writeText(t); toast('Gerätemeldungen kopiert', 'ok'); } catch { toast('Kopieren nicht möglich – Text markieren und kopieren', 'err'); } return; }
   if (k === 'zoom') { zoom(id); return; }
+  if (k === 'fs') { openFs(id); return; }
   if (k === 'help') { closeAllModals(); openBook('infomonitor'); return; }
+  if (k === 'prepDrop') { await savePrep('DELETE'); return; }
   if (await onDevDiagClick(b, load)) return;
   if (k === 'up' || k === 'down') {
     const on = [...st.prefs.pages];
@@ -527,7 +609,10 @@ export function openInfomonitor(code = '') {
     const sb = e.target.closest('[data-ek-sub]');
     if (sb) { savePrefs(undefined, undefined, undefined, undefined, { subs: { [sb.dataset.ekSub]: sb.checked } }); return; }
     if (e.target.id === 'ekFav') { savePrefs(undefined, undefined, undefined, undefined, { fav: e.target.value }); return; }
+    if (e.target.id === 'ekNoteAuto') { savePrefs(undefined, undefined, undefined, undefined, { noteAuto: e.target.checked }); return; }
     if (e.target.id === 'ekEv') { savePrefs(undefined, undefined, undefined, undefined, { ev: e.target.checked }); return; }
+    if (e.target.id === 'ekPrepTtl') { savePrep('PUT', { ttl: Number(e.target.value) }); return; }
+    if (e.target.id === 'ekRiskKo' || e.target.id === 'ekRiskMargin') { saveRisk({ [e.target.id === 'ekRiskKo' ? 'ko' : 'margin']: Number(e.target.value) }); return; }
     if (e.target.id === 'ekProfOn') { savePrefs(undefined, undefined, undefined, undefined, { prof: { on: e.target.checked } }); return; }
     const pf = e.target.closest('[data-ek-prof]');
     if (pf) {
@@ -539,9 +624,13 @@ export function openInfomonitor(code = '') {
     if (e.target.id === 'ekQr') { saveView({ qr: e.target.checked }); return; }
     if (e.target.id === 'ekFill') { saveView({ fill: e.target.checked }); return; }
     if (e.target.id === 'ekBig') { saveView({ big: e.target.value }); return; }
+    if (e.target.id === 'ekCard') { saveView({ card: e.target.value }); return; }
     if (e.target.id === 'ekRange') { saveView({ range: e.target.value }); return; }
     if (e.target.id === 'ekNightImg') { saveView({ night: e.target.value }); return; }
     if (e.target.id === 'ekAward') { saveView({ award: e.target.checked }); return; }
+    if (e.target.id === 'ekFont') { saveView({ font: e.target.value }); return; }
+    if (e.target.id === 'ekLand') { saveView({ land: e.target.value }); return; }
+    if (e.target.id === 'ekSkip') { saveView({ skip: e.target.checked }); return; }
     const or = e.target.closest('[data-ek-orient]');
     if (or) {
       api(`/api/eink/devices/${encodeURIComponent(or.dataset.id)}`, { method: 'PATCH', body: { orient: { [or.dataset.ekOrient]: or.checked } } })
@@ -552,6 +641,7 @@ export function openInfomonitor(code = '') {
     if (!pg) return;
     const id = pg.dataset.ekPage;
     const on = st.prefs.pages.filter((x) => x !== id);
+    if (pg.checked && st.maxOn && on.length >= st.maxOn) { pg.checked = false; toast(`Höchstens ${st.maxOn} Seiten gleichzeitig – erst eine andere Seite ausschalten.`, 'warn'); return; }
     if (pg.checked) on.push(id);
     if (!on.length) { pg.checked = true; toast('Mindestens eine Seite muss eingeschaltet bleiben.', 'warn'); return; }
     savePrefs(on);

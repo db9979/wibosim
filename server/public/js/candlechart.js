@@ -6,6 +6,7 @@
 import { num, time, date, compact } from './util.js';
 import { ZoomCtl } from './chartzoom.js';
 import { tickDec } from './ticksize.js';   // Nachkommastellen nach Kursraster
+import { EVENT_KINDS, clusterMarks } from './chartevents.js';   // Ereignismarker auf der Zeitachse
 import {
   visibleRange, indexAt, xOf, aggregate, bucketSize, priceRange, scaleRange, niceStep, stepDecimals,
   timeTicks, tickEvery, smaInto, bollingerInto, recalcFrom, headKeys, droppedFront, isFull, barKey, glideAt, glideTo,
@@ -60,6 +61,10 @@ if (typeof document !== 'undefined') {
 const FONT = '11px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 
+const escH = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const FADE_MS = 420;
+const ease = (p) => 1 - (1 - p) ** 3;
+
 function wrapText(ctx, text, maxW) {
   const lines = [];
   let cur = '';
@@ -85,6 +90,8 @@ function roundRect(ctx, x, y, w, h, r) {
  *       marks [{i (Index in bars), buy {qty, px}|null, sell {qty, px}|null, tip [Text], off?}] eigene Trades (chartmarks.js;
  *       off: außerbörslich ausgeführt → zusätzlich beschriftet „dein Kauf“/„dein Verkauf“),
  *       levels [{p, kind: 'stop'|'tp'|'limit', side, label, tip}] aktive eigene Orders als Linien,
+ *       events [{i, kind, items [{title, text?}]}] Ereignisse (chartevents.js) als antippbare Marken in einer Leiste über der Zeitachse,
+ *       baseLabel (Text zur Veränderung im Tooltip, Standard „im Zeitraum“),
  *       liveBar (letzte Kerze läuft noch: Anzeige-Zwischenkurse bewegen auch sie), minBars (Mindestanzahl sichtbarer Balken), res {ms, levels [ms grob → fein], from {ms: erste Zeit}, base (Kerzenlänge des Spiels; gröbere Stufen sind gebündelt), max (höchstens
  *       so viele Kerzen im Bild, sonst gröber bündeln), full (Stufe für „Alles“), onRes(ms, win)}:
  *       Kerzenlänge der Balken und mögliche Auflösungen; beim Zoomen bittet der Chart per onRes um eine andere,
@@ -172,6 +179,10 @@ export class CandleChart {
     let rf, same = false;
     const ms = opt.res?.ms ?? 0;
     if (key !== this.key) {
+      // weicher Übergang beim Wechsel des Zeitraums: altes Bild festhalten (bis die neuen Balken da sind)
+      if (this.key !== null && this.bars.length && !reduced() && this.visible) this.snap = this.snapshot();
+      this.fade = null;
+      this.closeEv();
       this.key = key; this.yk = 1; this.zoom.restart(fit); rf = 0; this.resWin = null;
     } else if (ms !== this.resMs && this.resMs && ms) {
       // andere Auflösung für denselben Wert: gleicher Zeitbereich in den neuen Balken
@@ -190,9 +201,105 @@ export class CandleChart {
     }
     for (const k of Object.keys(this.ind)) this.ind[k].from = Math.min(this.ind[k].from, rf);
     this.bars = bars; this.opt = opt; this.n0 = n; this.head = headKeys(bars); this.resMs = ms;
+    if (this.snap && n) { this.fade = { img: this.snap.img, w: this.snap.w, h: this.snap.h, t0: performance.now() }; this.snap = null; }
     this.disp = null;          // echter Kurs: ein Anzeige-Zwischenstand gilt nur bis zum nächsten echten Takt
     this.retarget(same);
     this.redraw();
+  }
+
+  /** Kopie des aktuellen Bilds (für den Übergang beim Zeitraumwechsel) */
+  snapshot() {
+    try {
+      const img = document.createElement('canvas');
+      img.width = this.c.width; img.height = this.c.height;
+      if (!img.width || !img.height) return null;
+      img.getContext('2d').drawImage(this.c, 0, 0);
+      return { img, w: img.width, h: img.height };
+    } catch { return null; }
+  }
+
+  /** Ereignis-Hinweis schließen */
+  closeEv() {
+    if (!this.evPop || this.evPop.hidden) return;
+    this.evPop.hidden = true;
+    this.evSel = null;
+    this.evLayer?.querySelectorAll('[aria-expanded="true"]').forEach((b) => b.setAttribute('aria-expanded', 'false'));
+    this.redraw();
+  }
+
+  /** Ereignis-Hinweis zu einer Marke öffnen (pin: per Klick/Tippen festgehalten) */
+  openEv(btn, pin) {
+    const k = Number(btn.dataset.ev);
+    const grp = this.evGroups?.[k];
+    if (!grp || !this.evPop) return;
+    const xl = this.opt.tipTitle ?? this.xLabel();
+    const rows = grp.marks.map((m) => {
+      const K = EVENT_KINDS[m.kind];
+      const b = this.bars[m.i];
+      return `<li class="cc-evi cc-ev-${m.kind}"><span class="cc-evg" aria-hidden="true">${K.glyph}</span><div><p class="cc-evt"><b>${escH(K.label)}</b> <small>${escH(b ? xl(b) : '')}</small></p>${m.items.map((it) => `<p class="cc-evx"><span>${escH(it.title)}</span>${it.text ? `<small>${escH(it.text)}</small>` : ''}</p>`).join('')}</div></li>`;
+    }).join('');
+    this.evPop.innerHTML = `<button type="button" class="cc-evclose" aria-label="Hinweis schließen">×</button><ul>${rows}</ul>`;
+    this.evPop.hidden = false;
+    this.evPop.dataset.pin = pin ? '1' : '';
+    this.evSel = grp.marks.map((m) => m.i);
+    this.evLayer.querySelectorAll('[aria-expanded="true"]').forEach((b) => b.setAttribute('aria-expanded', 'false'));
+    btn.setAttribute('aria-expanded', 'true');
+    // Lage: über der Marke, waagerecht im Chart gehalten
+    const wrap = this.c.parentElement;
+    const wr = wrap.getBoundingClientRect(), br = btn.getBoundingClientRect();
+    const pw = Math.min(300, wr.width - 12);
+    this.evPop.style.width = `${pw}px`;
+    const left = Math.max(6, Math.min(wr.width - pw - 6, br.left - wr.left + br.width / 2 - pw / 2));
+    this.evPop.style.left = `${left}px`;
+    const ph = this.evPop.offsetHeight;
+    this.evPop.style.top = `${Math.max(4, br.top - wr.top - ph - 6)}px`;
+    this.redraw();
+  }
+
+  /** Marken der Ereignisleiste als Knöpfe über dem Canvas (antippbar, fokussierbar, mit Beschriftung) */
+  placeEvents(list, X, plotW, top, xl) {
+    const wrap = this.c.parentElement;
+    if (!wrap) return;
+    if (!this.evLayer) {
+      this.evLayer = document.createElement('div');
+      this.evLayer.className = 'cc-evl';
+      this.evLayer.setAttribute('role', 'group');
+      this.evLayer.setAttribute('aria-label', 'Ereignisse im Chart');
+      wrap.appendChild(this.evLayer);
+      this.evPop = document.createElement('div');
+      this.evPop.className = 'cc-evpop';
+      this.evPop.setAttribute('role', 'dialog');
+      this.evPop.setAttribute('aria-label', 'Ereignis');
+      this.evPop.hidden = true;
+      wrap.appendChild(this.evPop);
+      this.evLayer.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-ev]');
+        if (!b) return;
+        if (!this.evPop.hidden && this.evPop.dataset.pin && b.getAttribute('aria-expanded') === 'true') this.closeEv(); else this.openEv(b, true);
+      });
+      this.evLayer.addEventListener('pointerover', (e) => { const b = e.target.closest('[data-ev]'); if (b && e.pointerType === 'mouse' && !this.evPop.dataset.pin) this.openEv(b, false); });
+      this.evLayer.addEventListener('pointerout', (e) => { const b = e.target.closest('[data-ev]'); if (b && e.pointerType === 'mouse' && !this.evPop.dataset.pin && !b.contains(e.relatedTarget)) this.closeEv(); });
+      this.evPop.addEventListener('click', (e) => { if (e.target.closest('.cc-evclose')) { this.closeEv(); } });
+      document.addEventListener('pointerdown', (e) => { if (!this.evPop.hidden && !this.evPop.contains(e.target) && !this.evLayer.contains(e.target)) this.closeEv(); }, { capture: true, passive: true });
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !this.evPop.hidden) { e.stopPropagation(); this.closeEv(); } }, true);
+    }
+    const marks = list.map((e) => ({ ...e, x: X(e.i) })).filter((m) => m.x >= -4 && m.x <= plotW + 4);
+    const groups = clusterMarks(marks, 30);
+    const key = groups.map((g) => g.marks.map((m) => `${m.i}${m.kind}`).join(',')).join('|');
+    if (key !== this.evKey) {
+      this.evKey = key;
+      this.evGroups = groups;
+      if (!this.evPop.hidden) { this.evPop.hidden = true; this.evSel = null; }
+      this.evLayer.innerHTML = groups.map((g, k) => {
+        const kinds = [...new Set(g.marks.map((m) => m.kind))];
+        const lab = g.marks.map((m) => `${EVENT_KINDS[m.kind].label} ${xl(this.bars[m.i])}: ${m.items[0]?.title ?? ''}`).join('; ');
+        return `<button type="button" class="cc-evb cc-ev-${kinds[0]}${kinds.length > 1 ? ' cc-evm' : ''}" data-ev="${k}" aria-expanded="false" aria-label="${escH(lab)}"><span class="cc-evg" aria-hidden="true">${EVENT_KINDS[kinds[0]].glyph}</span>${g.marks.length > 1 ? `<span class="cc-evn" aria-hidden="true">${g.marks.length}</span>` : ''}</button>`;
+      }).join('');
+    } else this.evGroups = groups;
+    this.evLayer.style.top = `${top}px`;
+    this.evLayer.style.width = `${plotW}px`;
+    const btns = this.evLayer.children;
+    for (let k = 0; k < groups.length && k < btns.length; k++) btns[k].style.transform = `translateX(${(Math.max(14, Math.min(plotW - 14, groups[k].x)) - 16).toFixed(1)}px)`;
   }
 
   /** Um eine andere Auflösung bitten (ms oder 'full' = gröbste mit allem); der Aufrufer antwortet mit set() */
@@ -295,6 +402,11 @@ export class CandleChart {
       this.layout = { w: w - 56, axis: w - 56 };
       wrap?.classList.remove('cc-zoomed');
       this.pulse?.classList.remove('on');
+      if (this.evLayer) { this.evLayer.innerHTML = ''; this.evKey = ''; }
+      // neuer Zeitraum lädt: bisheriges Bild blass dahinter, statt leer zu blitzen
+      if (this.snap && this.snap.w === c.width && this.snap.h === c.height) {
+        ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 0.28; ctx.drawImage(this.snap.img, 0, 0); ctx.restore();
+      }
       ctx.fillStyle = col.text; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       const lines = wrapText(ctx, o.empty ?? 'Noch keine Kursdaten', Math.max(120, Math.min(460, w - 40)));
       lines.forEach((l, i) => ctx.fillText(l, w / 2, h / 2 + (i - (lines.length - 1) / 2) * 17));
@@ -309,7 +421,13 @@ export class CandleChart {
     const est = Math.max(...[all[n - 1].h, o.last, o.indicative].filter(Number.isFinite));
     const axisW = Math.max(54, Math.ceil(ctx.measureText(num(est * 1.05, tickDec(est))).width) + 18);
     const timeH = 22;
-    const plotW = Math.max(20, w - axisW), plotH = h - timeH;
+    const evs = (o.events ?? []).filter((e) => e.i >= 0 && e.i < n);
+    const evH = evs.length ? 34 : 0;   // Ereignisleiste zwischen Kursfläche und Zeitachse
+    const plotW = Math.max(20, w - axisW), plotH = h - timeH - evH;
+    // Übergang nach Zeitraumwechsel: neue Kurve zeichnet sich von links ein, das alte Bild blendet aus
+    const fd = this.fade && this.fade.w === c.width && this.fade.h === c.height ? this.fade : null;
+    const fp = fd ? Math.min(1, (performance.now() - fd.t0) / FADE_MS) : 1;
+    if (this.fade && (!fd || fp >= 1)) this.fade = null;
     this.layout = { w: plotW, axis: plotW };
     const v = this.zoom.get();
     wrap?.classList.toggle('cc-zoomed', !isFull(v, n));
@@ -421,6 +539,7 @@ export class CandleChart {
       indPath(B.mid, alpha(col.bb, 0.6), 1, [4, 3]);
     }
     // ---- Kurs: Linie / Fläche / Kerzen
+    if (fp < 1) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, plotW * ease(fp) + 1, plotH); ctx.clip(); }
     if (line) {
       const pts = groups.map((g) => [X(g.i + g.k - 1), y(g.c)]);
       // Linie bis an die Ränder fortsetzen (Balken links/rechts außerhalb des Ausschnitts)
@@ -432,9 +551,12 @@ export class CandleChart {
       for (const c of monoCurve(pts)) ctx.bezierCurveTo(c[0], c[1], c[2], c[3], c[4], c[5]);
       ctx.strokeStyle = trend; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.stroke(); ctx.lineWidth = 1;
       if (style === 'area') {
-        ctx.lineTo(pts[pts.length - 1][0], priceBot + 6); ctx.lineTo(pts[0][0], priceBot + 6); ctx.closePath();
-        const gr = ctx.createLinearGradient(0, padT, 0, priceBot);
-        gr.addColorStop(0, alpha(trend, 0.26)); gr.addColorStop(1, alpha(trend, 0.02));
+        // Verlaufsfläche: oben kräftig an der Kurve, läuft bis zur Volumenzone aus
+        let top = priceBot;
+        for (const q of pts) if (q[1] < top) top = q[1];
+        ctx.lineTo(pts[pts.length - 1][0], plotH); ctx.lineTo(pts[0][0], plotH); ctx.closePath();
+        const gr = ctx.createLinearGradient(0, Math.max(padT, top), 0, plotH);
+        gr.addColorStop(0, alpha(trend, 0.34)); gr.addColorStop(0.55, alpha(trend, 0.1)); gr.addColorStop(1, alpha(trend, 0));
         ctx.fillStyle = gr; ctx.fill();
       }
       if (to - from <= 14) { ctx.fillStyle = trend; for (let i = from; i < to; i++) { ctx.beginPath(); ctx.arc(X(i), y(all[i].c), 2.5, 0, 7); ctx.fill(); } }
@@ -452,6 +574,7 @@ export class CandleChart {
         ctx.fillRect(bx, top, bwp, bh);
       }
     }
+    if (fp < 1) ctx.restore();
     if (on.ma50) indPath(I.ma50.a, col.ma2, 1.5);
     if (on.ma20) indPath(I.ma20.a, col.ma1, 1.5);
     // ---- Mitte des Market Makers über den außerbörslichen Bereich (dünne Linie „Mitte“): daran wird das Depot abends
@@ -550,6 +673,30 @@ export class CandleChart {
     // ---- Achsen: Trennlinie, Preisbeschriftung, Zeitbeschriftung
     ctx.strokeStyle = col.line; ctx.lineWidth = hair;
     ctx.beginPath(); ctx.moveTo(snap(plotW), 0); ctx.lineTo(snap(plotW), plotH); ctx.moveTo(0, snap(plotH)); ctx.lineTo(w, snap(plotH)); ctx.stroke();
+    // Teilstriche: kurz an Preis- und Zeitachse, damit Raster und Beschriftung sichtbar zusammengehören
+    ctx.beginPath();
+    for (const [, yy] of yTicks) { ctx.moveTo(snap(plotW), snap(yy)); ctx.lineTo(snap(plotW) + 4, snap(yy)); }
+    const tickY = plotH + evH;
+    for (const i of xTicks) { const xx = snap(X(i)); if (xx < 0 || xx > plotW) continue; ctx.moveTo(xx, snap(tickY)); ctx.lineTo(xx, snap(tickY) + 4); }
+    ctx.stroke();
+    // ---- Ereignisleiste: dezentes Band, Marken als Knöpfe darüber (placeEvents); gewählte Marke als Linie durch den Chart
+    if (evH) {
+      ctx.fillStyle = alpha(col.text, 0.06);
+      ctx.fillRect(0, plotH + 1, plotW, evH - 1);
+      ctx.strokeStyle = col.line; ctx.beginPath(); ctx.moveTo(0, snap(plotH + evH)); ctx.lineTo(plotW, snap(plotH + evH)); ctx.stroke();
+      // senkrechte Hilfslinien je Ereignis (schwach), die gewählte deutlich
+      const sel = new Set(this.evSel ?? []);
+      for (const e of evs) {
+        const xx = X(e.i);
+        if (xx < 0 || xx > plotW) continue;
+        const on = sel.has(e.i);
+        if (!on && e.kind !== 'earnings' && e.kind !== 'split' && e.kind !== 'dividend') continue;
+        ctx.strokeStyle = alpha(on ? col.fg : col.text, on ? 0.6 : 0.22); ctx.setLineDash(on ? [] : [2, 4]);
+        ctx.beginPath(); ctx.moveTo(snap(xx), padT); ctx.lineTo(snap(xx), plotH + 4); ctx.stroke(); ctx.setLineDash([]);
+      }
+    }
+    if (evH) this.placeEvents(evs, X, plotW, plotH + 1, this.opt.tipTitle ?? xl);
+    else if (this.evLayer && this.evKey) { this.evLayer.innerHTML = ''; this.evKey = ''; this.evGroups = []; if (this.evPop) this.evPop.hidden = true; }
     // Marken rechts in Rangfolge: letzter Kurs (farbig), indikativer Preis, Vortagesschluss – überlappen sie (schmaler
     // Chart, Kurse nah beieinander), wird die nachrangige knapp versetzt oder weggelassen (placeTags)
     const want = [];
@@ -565,7 +712,7 @@ export class CandleChart {
     for (const i of xTicks) {
       const xx = X(i), s = xl(all[i]), tw = ctx.measureText(s).width;
       if (xx - tw / 2 < 2 || xx + tw / 2 > plotW - 2) continue;
-      ctx.fillText(s, xx, plotH + timeH / 2 + 1);
+      ctx.fillText(s, xx, plotH + evH + timeH / 2 + 1);
     }
     // ---- Marken rechts: letzter Kurs (farbig), indikativer Preis, Vortagesschluss
     const tag = (p, bg, fg, label, outline = false, at = null) => {
@@ -608,27 +755,47 @@ export class CandleChart {
       ctx.font = `600 ${FONT}`;
       const tw = ctx.measureText(tt).width + 14;
       const bx = Math.max(0, Math.min(plotW - tw, cx - tw / 2));
-      roundRect(ctx, bx, plotH + 2, tw, timeH - 4, 3); ctx.fillStyle = col.crossBg; ctx.fill();
+      roundRect(ctx, bx, plotH + evH + 2, tw, timeH - 4, 3); ctx.fillStyle = col.crossBg; ctx.fill();
       ctx.fillStyle = col.crossFg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(tt, bx + tw / 2, plotH + timeH / 2 + 1);
+      ctx.fillText(tt, bx + tw / 2, plotH + evH + timeH / 2 + 1);
       ctx.font = FONT;
-      // eigene Trades bzw. Order unter dem Fadenkreuz
+      // Tooltip am Fadenkreuz: Zeit, Kurs, Veränderung zum Vorbalken und seit Beginn des Zeitraums, dazu eigene Trades
+      // und Orders unter dem Zeiger
+      const pdT = Math.max(tickDec(b.c), dec);
+      const prevB = hi_ > 0 ? real[hi_ - 1].c : (Number.isFinite(o.base) ? o.base : b.o);
+      const dBar = prevB ? (b.c / prevB - 1) * 100 : 0;
+      const dBase = base ? (b.c / base - 1) * 100 : 0;
+      const sg = (x) => `${x > 0.005 ? '+' : x < -0.005 ? '\u2212' : '±'}${num(Math.abs(x), 2)} %`;
       const rows = [
+        { t: tt, color: col.fg, bold: true },
+        { t: `Kurs ${num(b.c, pdT)} €`, color: col.fg },
+        { t: `${sg(dBar)} zum Vorbalken`, color: dBar >= 0 ? col.up : col.down },
+        { t: `${sg(dBase)} ${o.baseLabel ?? 'im Zeitraum'}`, color: dBase >= 0 ? col.up : col.down },
         ...((o.marks ?? []).find((m) => m.i === hi_)?.tip ?? []).map((t) => ({ t, color: t.startsWith('Dein Kauf') ? col.up : t.startsWith('Dein Verkauf') ? col.down : col.fg })),
         ...lvY.filter((z) => Math.abs(z.yy - hp.y) <= 8).map((z) => ({ t: z.l.tip, color: lvColor(z.l) })),
       ];
-      if (rows.length) {
-        ctx.font = `600 12px ${MONO}`;
-        const tw2 = Math.max(...rows.map((rr) => ctx.measureText(rr.t).width)) + 16, th = rows.length * 16 + 8;
-        let bx2 = cx + 12;
-        if (bx2 + tw2 > plotW) bx2 = cx - 12 - tw2;
-        bx2 = Math.max(2, bx2);
-        const by2 = Math.min(priceBot - th, Math.max(padT, yy + 12));
-        roundRect(ctx, bx2, by2, tw2, th, 4); ctx.fillStyle = alpha(col.tip, 0.96); ctx.fill(); ctx.strokeStyle = col.line; ctx.lineWidth = 1; ctx.stroke();
-        ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-        rows.forEach((rr, j) => { ctx.fillStyle = rr.color; ctx.fillText(rr.t, bx2 + 8, by2 + 12 + j * 16); });
-        ctx.font = FONT;
-      }
+      ctx.font = `600 12px ${FONT.replace(/^11px /, '')}`;
+      const tw2 = Math.min(plotW - 8, Math.max(...rows.map((rr) => ctx.measureText(rr.t).width)) + 20), th = rows.length * 17 + 10;
+      let bx2 = cx + 14;
+      if (bx2 + tw2 > plotW - 2) bx2 = cx - 14 - tw2;
+      bx2 = Math.max(2, bx2);
+      const py = line ? y(all[hi_].c) : yy;
+      // über dem Punkt, wenn Platz ist – sonst darunter (Finger verdeckt am Handy den Bereich unter dem Punkt nicht)
+      let by2 = py - th - 14;
+      if (by2 < padT) by2 = Math.min(plotH - th - 2, py + 14);
+      by2 = Math.max(2, by2);
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,.22)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 2;
+      roundRect(ctx, bx2, by2, tw2, th, 7); ctx.fillStyle = alpha(col.tip, 0.97); ctx.fill();
+      ctx.restore();
+      roundRect(ctx, bx2 + 0.5, by2 + 0.5, tw2 - 1, th - 1, 7); ctx.strokeStyle = col.line; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = trend; ctx.fillRect(bx2 + 1, by2 + 7, 3, th - 14);
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      rows.forEach((rr, j) => {
+        ctx.font = rr.bold ? `700 12px ${FONT.replace(/^11px /, '')}` : `12px ${MONO}`;
+        ctx.fillStyle = rr.color; ctx.fillText(rr.t, bx2 + 11, by2 + 13 + j * 17, tw2 - 16);
+      });
+      ctx.font = FONT;
     }
 
     // ---- Infozeile oben links: E/H/T/S, Änderung, Volumen der Kerze (bzw. der neuesten sichtbaren) und Indikatoren
@@ -673,6 +840,11 @@ export class CandleChart {
       const on = line && !o.daily && rightEdge && Number.isFinite(o.last) && px >= 0 && px <= plotW && py >= padT - 2 && py <= priceBot + 2;
       this.pulse.classList.toggle('on', on);
       if (on) { this.pulse.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px)`; this.pulse.style.setProperty('--cc-pulse', trend); }
+    }
+    // altes Bild des vorigen Zeitraums blendet aus (Übergang läuft: nächstes Bild)
+    if (fd && fp < 1) {
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = (1 - ease(fp)) * 0.85; ctx.drawImage(fd.img, 0, 0); ctx.restore();
+      this.redraw();
     }
     if (gv && !gv.done) this.redraw();   // Gleiten läuft: nächstes Bild
   }

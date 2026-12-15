@@ -561,8 +561,9 @@ export function art(name, { cls = '', label, ...opt } = {}) {
 
 /**
  * Leerer Bereich mit Bild: name = Bild, text/title = fertiges HTML (vom Aufrufer escaped), btn = Knopf-HTML.
- * size: 'lg' (Standard, mittig) oder 'sm' (kompakt, Bild links).
+ * size: 'lg' (Standard, mittig) oder 'sm' (kompakt, Bild links); cls = zusätzliche Klassen.
+ * Gemeinsame Hilfsfunktion für alle leeren Listen (einheitliches Aussehen, style.css „leere Zustände“).
  */
-export function emptyArt(name, text, { title = '', btn = '', size = 'lg' } = {}) {
-  return `<div class="empty-art ea-${size}">${art(name, { cls: 'ea-pic' })}<div class="ea-body">${title ? `<b class="ea-title">${title}</b>` : ''}<p>${text}</p>${btn ? `<div class="btn-row">${btn}</div>` : ''}</div></div>`;
+export function emptyArt(name, text, { title = '', btn = '', size = 'lg', cls = '' } = {}) {
+  return `<div class="empty-art ea-${size}${cls ? ` ${cls}` : ''}">${art(name, { cls: 'ea-pic' })}<div class="ea-body">${title ? `<b class="ea-title">${title}</b>` : ''}<p>${text}</p>${btn ? `<div class="btn-row">${btn}</div>` : ''}</div></div>`;
 }

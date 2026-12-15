@@ -1,15 +1,17 @@
 // Server-Nachrichten des Spiel-Clients: Begrüßung (hello), Marktdaten und Orderbuch (Delta-Takt über netsync.js),
 // Phase, Depot, Rangliste, Nachrichten, Ereignisse, Erfolge, Battles, Saison, Durchsagen und Fehler.
 // Neue Nachrichtentypen vom Server: hier in wireMessages() mit on('typ', …) eintragen.
-import { celebrate, burstFrom, achMedal, SOBER_ACH } from './celebrate.js';
+import { celebrate, burstFrom, SOBER_ACH } from './celebrate.js';
 import { levelUpCard } from './unlockui.js';
+import { cheerAchievement, cheerLevel, cheerBattle } from './fx/cheer.js';   // kurze Feier mit erzeugtem Abzeichen
+import { UNL_BY_ID } from './unlocks.js';
 import { S, changed, loggedIn } from './state.js';
 import { on, request, setToken } from './net.js';
 import { initNetSync } from './netsync.js';
 import { toast, openModal, closeAllModals, browserNotify } from './ui.js';
 import { esc, $, num, eur, pct, syncClock, store, setRivals } from './util.js';
 import { applyImgs } from './imgupload.js';
-import { setAvatarFrames } from './avatar.js';
+import { setAvatarFrames, setAvatarLooks, setAvatarLook } from './avatar.js';
 import { subscribe, loadCompany, loadChart, tradeHooks, consumeFill } from './trade.js';
 import { queueFill, fillHeadline } from './fills.js';
 import { showDelisted } from './delisted.js';
@@ -64,11 +66,14 @@ export function wireMessages(h) {
   on('imgs', (m) => applyImgs(m.imgs));   // eigene Bilder freigegeben, ersetzt oder entfernt
   // Avatar-Rahmen aus der Karriere (career.js): gewählt, geändert oder neu freigeschaltet
   on('frames', (m) => { setAvatarFrames(m.frames); changed('profile', 'friends', 'leaderboard', 'career', 'careerBoard'); });
+  // Spielerfiguren (look.js): eine Figur gewählt, geändert oder zurück zu Initialen/Profilbild
+  on('look', (m) => { setAvatarLook(m.name, m.code); changed('profile', 'friends', 'leaderboard', 'career', 'careerBoard'); });
   on('hello', (m) => {
     if (m.version) S.version = m.version;
     setRivals(m.rivals);
     applyImgs(m.imgs, { redraw: false });
     setAvatarFrames(m.frames);
+    setAvatarLooks(m.looks);
     S.news = m.news ?? []; S.events = m.events ?? []; S.leaderboard = m.leaderboard; S.motd = m.motd;
     if (S.info) { S.info.battleModes ??= m.battleModes; S.info.sectors ??= m.sectors; S.info.assetClasses ??= m.assetClasses; }
     if (m.parliament) mergeParliament(m.parliament);
@@ -125,6 +130,11 @@ export function wireMessages(h) {
     if (m.bundled) return;
     queueFill(m); playConfirm();
   });
+  // Dauerhafter Kursimpuls eines eigenen großen Auftrags (exchange.js #permImpact): einmal je Wert und Takt
+  on('impact', (m) => {
+    if (Math.abs(m.permPct ?? 0) < 0.05) return;
+    toast(`Dein Auftrag hat den Kurs von ${esc(m.symbol)} dauerhaft um ${pct(m.permPct)} verschoben. Der übrige Kursimpuls klingt in Minuten ab; der dauerhafte Teil hält länger und läuft über Wochen zum inneren Wert zurück. Zurückhandeln hebt ihn wieder auf.`, 'info', { title: 'Kursimpuls', logo: m.symbol, ms: 8000 });
+  });
   let coinAt = 0;
   on('dividend', (m) => {
     const t = toast(`${m.symbol}: ${eur(m.amount)} gutgeschrieben${m.tax > 0.005 ? ` · Steuer ${eur(m.tax)} einbehalten` : m.tax < -0.005 ? ` · Steuererstattung ${eur(-m.tax)}` : ''}`, 'ok', { title: 'Dividende', logo: m.symbol, badge: 'dividend' });
@@ -139,11 +149,15 @@ export function wireMessages(h) {
     if (!chOk(m)) { refreshMe(); return; }   // Hinweis abbestellt (Benachrichtigungen)
     if (a.id === 'first_trade' && firstFillShown) { refreshMe(); return; }   // die erste Ausführung hat schon ihre eigene Karte
     const sober = SOBER_ACH.has(a.id);
-    celebrate({ artHtml: achMedal(a), kicker: sober ? 'Erfolg – mit Lehrgeld' : 'Erfolg freigeschaltet', title: a.title, text: a.id === 'first_trade' ? 'Dein erster Trade ist ausgeführt – willkommen an der Börse von Wiborien!' : a.desc, tone: sober ? 'calm' : 'gold', burst: sober ? null : 'confetti', action: { label: 'Alle Erfolge', run: () => go('fortschritt', { tab: 'achievements' }) } });
+    cheerAchievement(a, { sober, text: a.id === 'first_trade' ? 'Dein erster Trade ist ausgeführt – willkommen an der Börse von Wiborien!' : a.desc, action: { label: 'Alle Erfolge', run: () => go('fortschritt', { tab: 'achievements' }) } });
     refreshMe();
   });
   on('levelUp', (m) => {
-    if (chOk(m)) celebrate(levelUpCard(m, go));
+    if (chOk(m)) {
+      const c = levelUpCard(m, go);
+      const fs = (m.unlocked ?? []).map((id) => UNL_BY_ID[id]?.short ?? UNL_BY_ID[id]?.title).filter(Boolean);
+      cheerLevel(m.level, { final: m.final, text: fs.length ? `Neu frei: ${fs.join(', ')}` : c.text, action: c.action });
+    }
     refreshMe();
   });
   on('quest', async (m) => {
@@ -164,7 +178,7 @@ export function wireMessages(h) {
     const score = b.wkKind === 'tip' ? `Ø Abweichung ${b.aName} ${num(-(b.aReturn ?? 0))} % vs. ${b.bName} ${num(-(b.bReturn ?? 0))} %` : `${b.aName} ${pct(b.aReturn ?? 0)} vs. ${b.bName} ${pct(b.bReturn ?? 0)}`;
     const mine = b.aName === me || b.bName === me;
     if (!chOk(m)) { /* Hinweis abbestellt */ } else if (b.status !== 'done' || !mine) toast(`${score} – ${res}`, 'info', { title: 'Battle beendet', ms: 9000 });
-    else if (b.winner === me) celebrate({ art: 'trophy', kicker: 'Battle gewonnen', title: 'Du hast gewonnen!', text: score, burst: 'confetti', action: { label: 'Neues Battle', run: () => go('battles') } });
+    else if (b.winner === me) cheerBattle(score, { id: b.id, action: { label: 'Neues Battle', run: () => go('battles') } });
     else if (b.winner) celebrate({ art: 'cloud', kicker: 'Battle verloren', title: 'Knapp daneben', text: `${score}. Nächstes Mal klappt es – Revanche?`, tone: 'calm', action: { label: 'Revanche planen', run: () => go('battles') } });
     else celebrate({ art: 'swords', kicker: 'Battle beendet', title: 'Unentschieden', text: score, tone: 'calm' });
     loadBattles(); changed('battles', 'account');

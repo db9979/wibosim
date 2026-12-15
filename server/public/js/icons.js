@@ -1,15 +1,17 @@
 // Eigenes Icon-System: Strich-Icons im 24er-Raster (Strichstärke 1,75, runde Enden), Farbe über currentColor.
 // Klassen im Icon: f = dezente Fläche (--icon-fill) mit Kontur, n = nur Fläche, s = voll in Strichfarbe.
 // Alle Formen sind für WiBoSim gezeichnet; keine fremden Icon-Bibliotheken.
+// Regeln für neue Formen: Inhalt im Feld 3–21, Ecken mit Radius 1,25–2,5, höchstens eine dezente Fläche (f) je Form,
+// keine eigenen Strichstärken oder Farben im Pfad. Hell/Dunkel stimmt style.css ab (Deckkraft der Fläche, Strich im Dunkeln).
 
 const P = {
   // ---------------------------------------------------------------- Navigation & Bedienung
-  today: '<path class="n" d="M3.5 9.5V7A2.5 2.5 0 0 1 6 4.5h12A2.5 2.5 0 0 1 20.5 7v2.5z"/><rect x="3.5" y="4.5" width="17" height="16" rx="2.5"/><path d="M3.5 9.5h17M8 2.75v3.5M16 2.75v3.5M8.75 15l2.25 2.25 4.25-4.5"/>',
+  today: '<path class="f" d="M9 4.5H7A2.5 2.5 0 0 0 4.5 7v11.5A2.5 2.5 0 0 0 7 21h10a2.5 2.5 0 0 0 2.5-2.5V7A2.5 2.5 0 0 0 17 4.5h-2"/><rect x="9" y="2.75" width="6" height="3.5" rx="1.25"/><path d="M8 11l1.5 1.5L12 10M14.25 11.25h2M8 16.25l1.5 1.5 2.5-2.5M14.25 16.5h2"/>',
   calendar: '<path class="n" d="M3.5 9.5V7A2.5 2.5 0 0 1 6 4.5h12A2.5 2.5 0 0 1 20.5 7v2.5z"/><rect x="3.5" y="4.5" width="17" height="16" rx="2.5"/><path d="M3.5 9.5h17M8 2.75v3.5M16 2.75v3.5"/><g class="s"><circle cx="8" cy="13.25" r="1"/><circle cx="12" cy="13.25" r="1"/><circle cx="16" cy="13.25" r="1"/><circle cx="8" cy="17" r="1"/><circle cx="12" cy="17" r="1"/></g>',
   market: '<path d="M7 3v3.5M7 16.5V21M17 5.5V9M17 17.5V21"/><rect class="f" x="4.75" y="6.5" width="4.5" height="10" rx="1.25"/><rect class="f" x="14.75" y="9" width="4.5" height="8.5" rx="1.25"/>',
-  depot: '<rect class="f" x="3" y="7" width="18" height="13" rx="2.5"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M3 12.5h18"/><path d="M10.5 12.5v1.75h3V12.5"/>',
+  depot: '<rect class="f" x="3" y="7" width="18" height="13" rx="2.5"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M7 16.5l3-3 2.25 2 4.75-4.5M14.5 11h2.5v2.5"/>',
   trade: '<path d="M7.5 20V4.5M4 8l3.5-3.5L11 8M16.5 4v15.5M13 16l3.5 3.5L20 16"/>',
-  more: '<g class="s"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></g>',
+  more: '<g class="s"><circle cx="5.5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18.5" cy="12" r="1.6"/></g>',
   bell: '<path class="f" d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.75 2.25H4.25z"/><path d="M10 21.25h4M12 3v2"/>',
   gear: '<path class="f" d="M10.55 5.25 10.8 3.1h2.4l.25 2.15 2.3.95 1.7-1.35 1.7 1.7-1.35 1.7.95 2.3 2.15.25v2.4l-2.15.25-.95 2.3 1.35 1.7-1.7 1.7-1.7-1.35-2.3.95-.25 2.15h-2.4l-.25-2.15-2.3-.95-1.7 1.35-1.7-1.7 1.35-1.7-.95-2.3-2.15-.25v-2.4l2.15-.25.95-2.3-1.35-1.7 1.7-1.7 1.7 1.35z"/><circle cx="12" cy="12" r="2.75"/>',
   user: '<circle class="f" cx="12" cy="8" r="3.75"/><path d="M4.75 20.25c.6-3.6 3.6-6 7.25-6s6.65 2.4 7.25 6"/>',
@@ -54,10 +56,10 @@ const P = {
   print: '<path d="M7 8.5V3.75h10V8.5"/><rect class="f" x="3.5" y="8.5" width="17" height="8" rx="1.75"/><rect x="7" y="13.5" width="10" height="6.75" rx=".75"/><path d="M16.75 11.25h.5"/>',
   scales: '<path d="M12 4v16.25M8 20.25h8M5 7h14"/><path class="f" d="M5 7 2.5 13.25a2.5 2.5 0 0 0 5 0zM19 7l-2.5 6.25a2.5 2.5 0 0 0 5 0z"/><circle class="s" cx="12" cy="4" r="1.25"/>',
   flag: '<path class="f" d="M5.5 4.75c2.2-1.25 4.3-1.25 6.5 0s4.3 1.25 6.5 0v8.75c-2.2 1.25-4.3 1.25-6.5 0s-4.3-1.25-6.5 0z"/><path d="M5.5 21V4.25"/>',
-  handshake: '<path class="f" d="M8.5 7.25 11 5.9a3 3 0 0 1 2.5-.15l2.75 1.1 3 3.4-2.4 4.6-4.25-3.6-1.9 1.15a1.4 1.4 0 0 1-1.45-2.4z"/><path d="M2.75 11.25 6 7.5l2.5.5M21.25 11.25 18.5 8M4.25 13l3.5 3.75M16.85 14.85a1.35 1.35 0 0 1-1.9 1.9l-1.6-1.6M14.95 16.75a1.35 1.35 0 0 1-1.9 1.9l-1.3-1.3M13.05 18.65a1.35 1.35 0 0 1-1.9 0l-3.4-3.15"/>',
+  handshake: '<rect class="f" x="2.75" y="7.75" width="3.5" height="8" rx="1"/><rect class="f" x="17.75" y="7.75" width="3.5" height="8" rx="1"/><path d="M17.75 9.25 14.6 7.4a2 2 0 0 0-1.85-.08L9.6 8.9a1.4 1.4 0 0 0 1.2 2.53l2.45-1.08 4.5 4.15M6.25 9.25 8.6 8.1M6.25 14.75l3.4 3.2a1.25 1.25 0 0 0 1.8-1.75M11.45 16.2l1.3 1.3a1.25 1.25 0 0 0 1.8-1.75M14.55 15.75l.6.6a1.25 1.25 0 0 0 1.8-1.75l-.8-.8"/>',
   shield: '<path class="f" d="M12 3.25 19.25 6v5.4c0 4.5-3 8.25-7.25 9.35-4.25-1.1-7.25-4.85-7.25-9.35V6z"/>',
   'shield-check': '<path class="f" d="M12 3.25 19.25 6v5.4c0 4.5-3 8.25-7.25 9.35-4.25-1.1-7.25-4.85-7.25-9.35V6z"/><path d="M8.75 12l2.25 2.25 4.25-4.5"/>',
-  swords: '<path d="M4 4l11.25 11.25M12.5 18l5.5-5.5M15.5 15.5l3.75 3.75M20 4 8.75 15.25M6 12.5l5.5 5.5M8.5 15.5l-3.75 3.75"/><path d="M4 4h2.5M4 4v2.5M20 4h-2.5M20 4v2.5"/>',
+  swords: '<path d="M4.5 4.5 14 14M19.5 4.5 10 14M11.75 16.25l4.5-4.5M7.75 11.75l4.5 4.5M14 14l4.25 4.25M10 14l-4.25 4.25"/><g class="s"><circle cx="19" cy="19" r="1.3"/><circle cx="5" cy="19" r="1.3"/></g>',
   trophy: '<path class="f" d="M7.25 4h9.5v5a4.75 4.75 0 0 1-9.5 0z"/><path d="M7.25 6H4.5v1.25A3.75 3.75 0 0 0 7.6 11M16.75 6h2.75v1.25A3.75 3.75 0 0 1 16.4 11M12 13.75v3.5M8.25 20.5h7.5M9.25 20.5c0-1.75 1.25-3.25 2.75-3.25s2.75 1.5 2.75 3.25"/>',
   medal: '<path d="M8.25 3 10.75 9M15.75 3 13.25 9"/><circle class="f" cx="12" cy="14.75" r="5.75"/><path class="s" d="M12 11.75l.9 1.85 2.05.3-1.5 1.45.35 2.05L12 16.45l-1.8.95.35-2.05-1.5-1.45 2.05-.3z"/>',
   'medal-1': '<path d="M8.25 3 10.75 9M15.75 3 13.25 9"/><circle class="f" cx="12" cy="14.75" r="5.75"/><path d="M10.75 13.25 12.5 12v5.5"/>',
@@ -96,13 +98,26 @@ const P = {
   tractor: '<path class="f" d="M4.5 13V6.5h6.25L12.5 12h6.25a1.5 1.5 0 0 1 1.5 1.5v2.75"/><path d="M16.5 12V7.5"/><circle cx="8" cy="16.25" r="4"/><circle class="s" cx="8" cy="16.25" r="1"/><circle cx="18" cy="18.25" r="2.25"/>',
   thumb: '<path class="f" d="M4.25 10.5H7.5V20H4.25a.75.75 0 0 1-.75-.75v-8a.75.75 0 0 1 .75-.75z"/><path d="M7.5 10.5 11 3.75a2.15 2.15 0 0 1 2.35 2.55l-.6 3.2h5.5a2 2 0 0 1 1.95 2.4l-1.35 6.5A2 2 0 0 1 16.9 20H7.5"/>',
   ticket: '<path class="f" d="M3.5 7.5A1.5 1.5 0 0 1 5 6h14a1.5 1.5 0 0 1 1.5 1.5V10a2 2 0 0 0 0 4v2.5A1.5 1.5 0 0 1 19 18H5a1.5 1.5 0 0 1-1.5-1.5V14a2 2 0 0 0 0-4z"/><path d="M14.5 6.75v1.5M14.5 11.25v1.5M14.5 15.75v1.5"/>',
-  clan: '<path class="f" d="M12 3.25 19.25 6v5.4c0 4.5-3 8.25-7.25 9.35-4.25-1.1-7.25-4.85-7.25-9.35V6z"/><path d="M12 7.5v9M8 10.5h8"/>',
+  clan: '<path class="f" d="M12 3.25 19.25 6v5.4c0 4.5-3 8.25-7.25 9.35-4.25-1.1-7.25-4.85-7.25-9.35V6z"/><path d="M8.75 9.25 12 11.5l3.25-2.25M8.75 13.25 12 15.5l3.25-2.25"/>',
   inbox: '<path class="f" d="M3.5 13.5h4.75l1.5 2.5h4.5l1.5-2.5h4.75v4.75a1.75 1.75 0 0 1-1.75 1.75H5.25A1.75 1.75 0 0 1 3.5 18.25z"/><path d="M3.5 13.5 6 5.5A1.75 1.75 0 0 1 7.7 4.25h8.6A1.75 1.75 0 0 1 18 5.5l2.5 8"/>',
   archive: '<rect class="f" x="4.5" y="8.5" width="15" height="11.5" rx="1.75"/><rect x="3" y="4" width="18" height="4.5" rx="1.25"/><path d="M10 12.5h4"/>',
   trash: '<path class="f" d="M6 7.5h12l-.9 11.4a1.75 1.75 0 0 1-1.75 1.6H8.65a1.75 1.75 0 0 1-1.75-1.6z"/><path d="M4 7.5h16M9.5 7.5V5.25c0-.7.55-1.25 1.25-1.25h2.5c.7 0 1.25.55 1.25 1.25V7.5M10.25 11v6M13.75 11v6"/>',
   back: '<path d="M15 5l-7 7 7 7"/>',
   'mail-open': '<path class="f" d="M3 10.5 12 16l9-5.5V19a1.75 1.75 0 0 1-1.75 1.75H4.75A1.75 1.75 0 0 1 3 19z"/><path d="M3 10.5 12 4l9 6.5"/>',
   pin: '<path class="f" d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.25"/>',
+  // ---------------------------------------------------------------- Ergänzungen 0.151: Navigation, Pfeile, Vollbild, Infomonitor
+  firm: '<path class="f" d="M3.5 20.5v-9l5 3v-3l5 3V8h2.5V3.5h3v17z"/><path d="M2.75 20.5h18.5M7 17.5h2M11.25 17.5h2"/>',
+  grid: '<rect class="f" x="4" y="4" width="6.5" height="6.5" rx="1.75"/><rect class="f" x="13.5" y="4" width="6.5" height="6.5" rx="1.75"/><rect class="f" x="4" y="13.5" width="6.5" height="6.5" rx="1.75"/><rect class="f" x="13.5" y="13.5" width="6.5" height="6.5" rx="1.75"/>',
+  'chev-down': '<path d="M6 9.5l6 6 6-6"/>',
+  'chev-up': '<path d="M6 14.5l6-6 6 6"/>',
+  'chev-right': '<path d="M9.5 6l6 6-6 6"/>',
+  fullscreen: '<path d="M4 9V5.75A1.75 1.75 0 0 1 5.75 4H9M15 4h3.25A1.75 1.75 0 0 1 20 5.75V9M20 15v3.25A1.75 1.75 0 0 1 18.25 20H15M9 20H5.75A1.75 1.75 0 0 1 4 18.25V15"/>',
+  'fullscreen-exit': '<path d="M9 4v3.25A1.75 1.75 0 0 1 7.25 9H4M20 9h-3.25A1.75 1.75 0 0 1 15 7.25V4M15 20v-3.25A1.75 1.75 0 0 1 16.75 15H20M4 15h3.25A1.75 1.75 0 0 1 9 16.75V20"/>',
+  'arrow-up': '<path d="M12 19.5v-15M6 10.5l6-6 6 6"/>',
+  'arrow-down': '<path d="M12 4.5v15M6 13.5l6 6 6-6"/>',
+  reader: '<rect class="f" x="5" y="2.75" width="14" height="18.5" rx="2.25"/><path d="M8.25 7h7.5M8.25 10.25h7.5M8.25 13.5h4.5M10.5 18h3"/>',
+  cup: '<path class="f" d="M4.5 8.5h12v5a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5z"/><path d="M16.5 10h1.25a2.5 2.5 0 0 1 0 5H16.5M4 21h13M8.5 3.25c-.5.65-.5 1.35 0 2M12 3.25c-.5.65-.5 1.35 0 2"/>',
+  indicators: '<path d="M3.5 17c2.75-.75 3.75-6 6.75-6s3.25 4 6 4c2.25 0 3-4.25 4.25-7.25"/><path d="M3.5 20.25h17" opacity=".5"/>',
 };
 
 const ALIAS = {
@@ -112,7 +127,15 @@ const ALIAS = {
   achievement: 'medal', level: 'star', quest: 'check-circle', regulator: 'scales', margin: 'warn', report: 'news',
   dividend: 'euro', earnings: 'bars', macro: 'chart-up', cb: 'bank', auction: 'bell', ipo: 'rocket', corporate: 'handshake',
   politics: 'ballot', policy: 'parliament', social: 'users', player: 'user', fund: 'pie', clanfund: 'pie',
+  // Hauptnavigation (NAV_ICONS) und Bedienung
+  firma: 'firm', company: 'firm', apps: 'grid', expand: 'fullscreen', infomonitor: 'reader', eink: 'reader', gain: 'arrow-up', loss: 'arrow-down',
 };
+
+/** Symbole der Hauptnavigation je Ansicht (Leiste am Rechner, untere Leiste und „Mehr“ am Handy) */
+export const NAV_ICONS = Object.freeze({
+  heute: 'today', markt: 'market', handeln: 'trade', depot: 'depot', termine: 'calendar', parlament: 'parliament', battles: 'swords',
+  clans: 'clan', gruender: 'firm', fortschritt: 'trophy', community: 'users', news: 'news', hilfe: 'help', post: 'inbox', mehr: 'grid',
+});
 
 /** Ist der Name ein bekanntes Icon? */
 export const hasIcon = (name) => Object.hasOwn(P, name) || Object.hasOwn(ALIAS, name);

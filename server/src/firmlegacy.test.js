@@ -23,7 +23,7 @@ const dir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-legacy-'));
 const player = async (g, name, xp = 3000) => { const p = (await g.register({ name, password: 'geheim123' })).player; p.xp = xp; return p; };
 const day = (g, n = 1) => { for (let i = 0; i < n; i++) { g.day += 1; g.econ.newDay(); g.ipo.newDay(); g.firm.newDay(); } };
 const wait = (ms = 30) => new Promise((r) => setTimeout(r, ms));
-const FOUND = { name: 'Lindgrund Werke', legal: 'AG', sector: 'tech', hq: 'Rostock', desc: 'Wir bauen sparsame Steuerchips für Wärmepumpen in Wiborien.', capital: 25_000, levers: { price: 'premium', invest: 'normal', focus: 'ausgewogen', debt: 'niedrig' } };
+const FOUND = { name: 'Lindgrund Werke', legal: 'AG', sector: 'tech', hq: 'Kutterbrück', desc: 'Wir bauen sparsame Steuerchips für Wärmepumpen in Wiborien.', capital: 25_000, levers: { price: 'premium', invest: 'normal', focus: 'ausgewogen', debt: 'niedrig' } };
 /** Verkaufsfenster öffnen (letzte Saisonwoche) bzw. schließen */
 const windowOpen = (g) => { g.season.endsAt = Date.now() + 60_000; };
 const windowShut = (g) => { g.season.endsAt = Date.now() + 3600_000; };

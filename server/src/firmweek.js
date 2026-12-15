@@ -13,6 +13,7 @@
 // Nur lesen: ändert nichts am Spiel.
 import { tzParts, zonedTs, isoDate } from './calendar.js';
 import { cleanText } from './llmhub.js';
+import { offRender } from './offtext/index.js';
 import { exLast } from './offex.js';
 import { SECTORS } from './world.js';
 
@@ -172,9 +173,12 @@ export function buildFirmWeek(g, base, { fw = null, wk = null, weekKey = '' } = 
     const sentences = c.list.slice(0, 3).map((x) => x.sentence);
     if (chg !== null) sentences.push(`Die Aktie ${chg >= 0 ? 'gewann' : 'verlor'} in der Woche ${nf(Math.abs(chg))} %.`);
     const lead = c.cont ? (c.t.title !== c.top.title ? `Letzte Woche: „${c.t.title}“. ` : 'Die Geschichte geht weiter. ') : '';
+    // Artikel aus dem Offline-Bestand (Gebiet A): Ereignissätze mit Einstieg, Fortsetzung, Wochenbilanz und Einordnung
+    const off = offRender(g, 'firmWeek.geschichte', { name: s?.name ?? c.sym, topic: c.top.topic, pol, saetze: c.list.slice(0, 3).map((x) => x.sentence), chg,
+      cont: c.cont ? { weeks, prevTitle: c.t.title } : null, title: c.top.title }, { key: `${weekKey}|${c.sym}` })?.text;
     return {
       key: STORY_KEYS[i], symbol: c.sym, name: s?.name ?? c.sym, sector: SECTORS[s?.sector]?.name ?? s?.sector ?? '', topic: c.top.topic, topicLabel: TOPIC[c.top.topic] ?? 'Firma',
-      title: c.top.title, text: `${lead}${sentences.join(' ')}`, by: 'vorlage', pol, weekChange: chg,
+      title: c.top.title, text: off ?? `${lead}${sentences.join(' ')}`, by: 'vorlage', pol, weekChange: chg,
       cont: c.cont ? { weeks, prevTitle: c.t.title, since: c.t.since } : null,
       facts: { nr: i + 1, firma: s?.name ?? c.sym, kuerzel: c.sym, branche: SECTORS[s?.sector]?.name ?? null, thema: TOPIC[c.top.topic] ?? 'Firma', ueberschrift: c.top.title,
         fortsetzung: c.cont ? { wochen: weeks, letzte_woche: c.t.title } : null, ereignisse: c.list.slice(0, 3).map((x) => ({ thema: TOPIC[x.topic], text: x.sentence, ...x.facts })),
@@ -199,9 +203,12 @@ export function buildFirmWeek(g, base, { fw = null, wk = null, weekKey = '' } = 
     : ['Eine ruhige Woche in den Vorstandsetagen: Keine Firma meldete einen Wechsel an der Spitze, eine Wende oder eine neue Prognose.'];
   if (nCont) lp.push(`${nCont === 1 ? 'Eine Geschichte geht' : `${nCont} Geschichten gehen`} aus der Vorwoche weiter.`);
   if (grades) lp.push(`Dazu: ${grades.n} Vorstandszeugnisse zum Saisonende.`);
-  const lead = { kicker: 'Firmen der Woche', title: top ? top.title : 'Ruhige Woche in den Vorstandsetagen', text: lp.join(' '), by: 'vorlage', ...(top ? { symbol: top.symbol } : {}) };
+  const lo = offRender(g, 'firmWeek.aufmacher', { n: stories.length, top: top?.title ?? null, topFirma: top?.name ?? null, nCont, zeugnisse: grades?.n ?? null,
+    themen: { ceo: tally('ceo'), wende: tally('wende'), prognose: tally('prognose'), uebernahme: tally('uebernahme'), aktivist: tally('aktivist') } }, { key: `${weekKey}|lead` })?.text;
+  const lead = { kicker: 'Firmen der Woche', title: top ? top.title : 'Ruhige Woche in den Vorstandsetagen', text: lo ?? lp.join(' '), by: 'vorlage', ...(top ? { symbol: top.symbol } : {}) };
   const pos = stories.filter((x) => x.pol > 0).length, neg = stories.filter((x) => x.pol < 0).length;
-  const comment = { title: pos > neg ? 'Mehr Licht als Schatten' : neg > pos ? 'Unruhige Vorstandsetagen' : 'Gemischte Bilanz', by: 'vorlage',
+  const ko = offRender(g, 'firmWeek.kommentar', { n: stories.length, pos, neg, ceo: tally('ceo'), firmen: stories.slice(0, 2).map((x) => x.name) }, { key: `${weekKey}|kom` });
+  const comment = ko ? { title: ko.title, text: ko.text, by: 'vorlage' } : { title: pos > neg ? 'Mehr Licht als Schatten' : neg > pos ? 'Unruhige Vorstandsetagen' : 'Gemischte Bilanz', by: 'vorlage',
     text: stories.length ? `${pos} gute und ${neg} schlechte Nachrichten aus den Firmen in dieser Woche.${tally('ceo') ? ` ${tally('ceo') === 1 ? 'Ein Vorstandswechsel zeigt' : `${tally('ceo')} Vorstandswechsel zeigen`}, wie schnell sich die Führung ändern kann.` : ''} Wer Aktien hält, liest die Mitteilungen der Firmen genau – Prognosen sind nur so viel wert wie die Glaubwürdigkeit des Vorstands.`
       : 'Eine Woche ohne große Firmengeschichten ist keine verlorene Woche: Strategien brauchen Zeit, und nicht jedes Quartal bringt eine Wende.' };
   const idx = g.index?.() ?? { value: 0 };

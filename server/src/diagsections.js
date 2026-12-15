@@ -243,6 +243,19 @@ registerDiagnose('produkte', (c) => {
   };
 }, { label: 'Produkte & Forschung der Computerfirmen, Firmenmeldungen aus echten Nachrichten', covers: ['meta:npcProd', 'modul:npcProd', 'meta:npcRss', 'modul:npcRss'] });
 
+// ================================================================ Wiborien-Fassung echter Meldungen (wibonews.js)
+registerDiagnose('wibomeldungen', (c) => {
+  const g = c.g;
+  const v = safe(() => g.wibo.adminView(60), null);
+  return {
+    an: { sprachmodell: g.cfg.wiboNewsLlm !== false, jeStunde: g.cfg.wiboNewsPerHour ?? null },
+    zaehler: v?.stats ?? null, sichtbarProzent: v?.share ?? null,
+    // ohne Originalschlagzeile (fremder Text): Behandlung, Grund, Region, Herkunft der Fassung
+    letzte: (v?.items ?? []).map((x) => ({ zeit: x.ts, art: x.kind, grund: x.why, region: x.region, von: x.by, fassung: x.wibo })),
+    verworfen: v?.reject ? { zeit: v.reject.ts, grund: v.reject.why } : null,
+  };
+}, { label: 'Echte Meldungen: Wiborien-Fassung (übertragen, Lagemeldung, unsichtbar)', covers: ['meta:wibo', 'modul:wibo'] });
+
 // ================================================================ Analystenreaktion, Lesehilfe, Watchlist-Alarme (docs/BALANCING.md §47)
 registerDiagnose('watchAlarme', (c) => {
   const g = c.g;
@@ -353,7 +366,7 @@ registerDiagnose('handel', (c) => {
 registerDiagnose('hebel', (c) => {
   const g = c.g, D = g.diag?.st ?? {};
   const humans = humansOf(g).filter((p) => !p.banned);
-  let shortN = 0, marginN = 0, derivN = 0, shortVal = 0, borrow = 0;
+  let shortN = 0, marginN = 0, derivN = 0, shortVal = 0, borrow = 0, intPlus = 0, intMinus = 0;
   const lev = [];
   for (const p of humans) {
     const eq = safe(() => g.equity(p), 0);
@@ -363,6 +376,7 @@ registerDiagnose('hebel', (c) => {
     if (p.cash < 0) marginN++;
     if (Object.keys(p.derivs ?? {}).length) derivN++;
     borrow += p.borrowAccrued ?? 0;
+    intPlus += p.intEarned ?? 0; intMinus += p.intPaid ?? 0;
     if (eq > 0 && gross > 0) lev.push(gross / eq);
   }
   const prods = [...(g.derivs?.products?.values?.() ?? [])];
@@ -371,12 +385,13 @@ registerDiagnose('hebel', (c) => {
     spieler: humans.length, mitShort: shortN, mitMarginKredit: marginN, mitHebelprodukten: derivN,
     anteilMitHebel: humans.length ? rd(lev.filter((x) => x > 1.05).length / humans.length, 3) : null,
     hebelVerteilung: dist(lev), shortVolumen: Math.round(shortVal), aufgelaufeneLeihgebuehr: Math.round(borrow),
+    zinsenSaison: { gutgeschrieben: Math.round(intPlus), sollzinsen: Math.round(intMinus), saetze: safe(() => g.interest.rates(), null) },   // interest.js
     produkte: { aktiv: prods.filter((x) => x.status === 'active').length, beendet: prods.filter((x) => x.status !== 'active').length, nachStatus: prods.reduce((a, x) => { a[x.status] = (a[x.status] ?? 0) + 1; return a; }, {}) },
     // Emittent: Spieler-Geldströme der Hebelprodukte mit umgekehrtem Vorzeichen = Ergebnis des Emittenten
     emittentErgebnis: Math.round(-sum(deriv.map(([, v]) => v.plus + v.minus))),
     risiko: D.cnt?.risiko ?? {},
   };
-}, { label: 'Hebel und Risiko', covers: ['meta:derivs', 'modul:derivs'] });
+}, { label: 'Hebel und Risiko', covers: ['meta:derivs', 'modul:derivs', 'modul:interest'] });
 
 // ================================================================ Kursursachen
 registerDiagnose('kursursachen', (c) => {
@@ -403,6 +418,11 @@ registerDiagnose('kursursachen', (c) => {
     heute: safe(() => Object.fromEntries(Object.entries(g.causes.state.bySym).slice(0, 80).map(([sym, list]) => [sym, Object.entries(list[list.length - 1]?.items ?? {}).map(([l, x]) => ({ gruppe: causeGroup(l), pct: rd((Math.exp(x.lr) - 1) * 100) })).slice(0, 5)])), {}),
   };
 }, { label: 'Kursursachen je Wert (Zerlegung über die Saison)', covers: ['meta:causes', 'modul:causes'] });
+
+// Marktanalyse „Warum bewegt sich der Markt?“ (marketwhy.js): Zerlegung des Leitindex, Ampel nach Erklärbarkeit, Handel je
+// Teilnehmerart, Konzentration (Spieler als Kürzel), Empfehlungen, Marker der Zeitleiste und Prüffälle der Spielleitung
+registerDiagnose('marktanalyse', (c) => c.g.mwhy?.diag(c.anon) ?? null,
+  { label: 'Marktanalyse: Zerlegung, Ampel, Handel je Teilnehmer, Konzentration, Empfehlungen, Prüffälle', covers: ['modul:mwhy', 'kv:marketWhy'] });
 
 // ================================================================ Spieler (anonym)
 registerDiagnose('spieler', (c) => {
@@ -487,7 +507,7 @@ registerDiagnose('spieler', (c) => {
   covers: ['table:players', 'table:accounts', 'meta:bat', 'meta:prog', 'meta:clubs', 'meta:tour', 'meta:career',
     'modul:bat', 'modul:prog', 'modul:clubs', 'modul:tour', 'modul:career', 'modul:tradeJournal',
     ...['isAdmin', 'banned', 'joined', 'lastSeen', 'elo', 'battleStats', 'achievements', 'seasonsPlayed', 'bestReturn', 'cash', 'positions', 'realized', 'fees', 'trades', 'peakEquity',
-      'wasDown20', 'locked', 'recalls', 'borrowAccrued', 'derivs', 'dayStartEquity', 'weekStartEquity', 'eqHist', 'marginWarned', 'dayStats', 'tax', 'stakes', 'seasonOrders', 'seasonTrack',
+      'wasDown20', 'locked', 'recalls', 'borrowAccrued', 'intAcc', 'intDebAcc', 'intEarned', 'intPaid', 'derivs', 'dayStartEquity', 'weekStartEquity', 'eqHist', 'marginWarned', 'dayStats', 'tax', 'stakes', 'seasonOrders', 'seasonTrack',
       'seasonAch', 'achNew', 'compliance', 'dividendCount', 'votes', 'novice', 'party', 'xp', 'league', 'quests', 'onb', 'unl', 'career', 'recap', 'weekRecap', 'alerts', 'watch', 'rival', 'bot', 'botOk', 'decide', 'plan', 'thesis'].map((f) => `player:${f}`)],
 });
 
@@ -666,14 +686,22 @@ registerDiagnose('ki', (c) => {
   const st = safe(() => c.g.llm.status(), {});
   const purposes = (st.purposes ?? []).map((p) => {
     const tries = (p.ok ?? 0) + (p.failed ?? 0) + (p.fallback ?? 0);
-    return { zweck: p.name, grenzeStd: p.perHour, genutzt: p.used, ok: p.ok, fehler: p.failed, rueckfall: p.fallback, rueckfallQuote: tries ? rd((p.fallback + p.failed) / tries, 3) : null, repariert: p.repaired ?? 0, zweiterVersuch: p.retried ?? 0, letzteMs: p.lastMs, ablehnungen: (p.rejects ?? []).map((r) => ({ art: r.kind, grund: r.reason, n: r.n })) };
+    return { zweck: p.name, grenzeStd: p.perHour, genutzt: p.used, ok: p.ok, fehler: p.failed, rueckfall: p.fallback, rueckfallQuote: tries ? rd((p.fallback + p.failed) / tries, 3) : null, repariert: p.repaired ?? 0, zweiterVersuch: p.retried ?? 0, letzteMs: p.lastMs, ablehnungen: (p.rejects ?? []).map((r) => ({ art: r.kind, grund: r.reason, n: r.n })),
+      offline: p.off ? { texte: p.off.n, wiederholt: p.off.wiederholt, quote: p.off.quote, fehlschlag: p.off.fehlschlag } : null };
   });
   const tot = purposes.reduce((a, p) => ({ ok: a.ok + (p.ok ?? 0), f: a.f + (p.fehler ?? 0) + (p.rueckfall ?? 0) }), { ok: 0, f: 0 });
   return {
     eingerichtet: !!st.configured, erreichbar: !!st.available, sicherung: st.breaker ? { offen: st.breaker.open, fehlschlaege: st.breaker.fails, ausgeloest: st.breaker.opened, letzterFehler: st.breaker.lastError } : null,
     warteschlange: st.queue, summen: st.totals, rueckfallQuote: tot.ok + tot.f ? rd(tot.f / (tot.ok + tot.f), 3) : null, zwecke: purposes,
+    // Offline-Texte (offtext/): je Offline-Zweck Zahl, Wiederholungsquote, Prüfgründe; nurOffline = Admin-Schalter llmOffline
+    nurOffline: !!st.offline, offlineTexte: safe(() => c.g.offtext?.diag() ?? [], []),
   };
-}, { label: 'Sprachmodell: Zwecke, Aufrufe, Fehler, Rückfälle', covers: ['modul:llm', 'kv:kiOps', 'kv:kiCoach', 'kv:story', 'kv:prtFazit', 'kv:portrait', 'modul:coach', 'modul:story', 'modul:portrait', 'modul:stage'] });
+}, { label: 'Sprachmodell: Zwecke, Aufrufe, Fehler, Rückfälle', covers: ['modul:llm', 'meta:offtext', 'modul:offtext', 'kv:kiOps', 'kv:kiCoach', 'kv:story', 'kv:prtFazit', 'kv:portrait', 'modul:coach', 'modul:story', 'modul:portrait', 'modul:stage'] });
+
+// Text-Werkstatt der Offline-Texte (offtext/werkstatt.js): Bausteine, Vorschläge, Bewertungen, Schattenpaare und die
+// Auswertung der echten Texte der letzten Tage (Varianz, Satzanfänge, Prüffehler, Ausfälle, Funktionen ohne Offline-Text)
+registerDiagnose('offlineWerkstatt', (c) => safe(() => c.g.offwerk?.diag() ?? null, null),
+  { label: 'Offline-Texte: Text-Werkstatt (eigene und gelernte Bausteine, Bewertungen, Schattenmodus) und Auswertung der echten Texte je Zweck', covers: ['meta:offwerk', 'modul:offwerk'] });
 
 // ================================================================ Betrieb
 registerDiagnose('betrieb', (c) => {

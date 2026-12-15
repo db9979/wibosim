@@ -1,6 +1,7 @@
 // Hauptnavigation (Desktop/Tablet): Einträge, die nicht mehr in die Zeile passen, wandern in ein „Mehr“-Menü.
 // Gemessen wird die tatsächliche Breite – funktioniert damit auch bei großer Schrift und mit Zählern an den Einträgen.
 import { loggedIn } from './state.js';
+import { icon } from './icons.js';
 
 let nav, more, pop, ver, raf = 0;
 
@@ -17,7 +18,7 @@ export function initNavFit() {
   more.hidden = true;
   more.setAttribute('aria-expanded', 'false');
   more.setAttribute('aria-controls', 'navPop');
-  more.innerHTML = 'Mehr <svg class="ico nav-more-ic" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false"><path d="M6 9.5l6 6 6-6"/></svg>';
+  more.innerHTML = `${icon('grid', { cls: 'nav-ic' })}Mehr ${icon('chev-down', { size: 14, cls: 'nav-more-ic' })}`;
   nav.insertBefore(more, ver ?? null);
   pop = document.createElement('div');
   pop.className = 'nav-pop';
@@ -84,12 +85,12 @@ function fillPop() {
   }));
   // wie die Mehr-Ansicht am Handy: Hilfe-Chat und Einführung (Handbuch verweist auf beide im Menü „Mehr“)
   if (loggedIn()) {
-    for (const [act, label] of [['helpChat', 'Hilfe-Chat'], ['tutorial', 'Einführung']]) {
+    for (const [act, label, ic] of [['helpChat', 'Hilfe-Chat', 'chat'], ['tutorial', 'Einführung', 'cap']]) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'nav-pop-item nav-pop-extra';
       b.dataset.act = act;
-      b.textContent = label;
+      b.innerHTML = `${icon(ic, { cls: 'nav-ic' })}<span>${label}</span>`;
       pop.append(b);
     }
   }

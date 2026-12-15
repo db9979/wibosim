@@ -10,7 +10,7 @@ export const NOTIF_CHANNELS = [
   { k: 'inbox', label: 'Posteingang', short: 'Post', hint: 'Meldung bleibt im Posteingang, auch wenn du nicht da bist' },
   { k: 'push', label: 'Push', short: 'Push', hint: 'Benachrichtigung des Geräts, wenn WiBoSim im Hintergrund ist' },
   { k: 'taby', label: 'Taby', short: 'Taby', hint: 'Erinnerung in der Taby-App, falls verbunden' },
-  { k: 'eink', label: 'Infomonitor', short: 'E-Ink', hint: 'Meldungsband auf deinem E-Ink-Infomonitor – erscheint beim nächsten Abruf des Geräts' },
+  { k: 'eink', label: 'Infomonitor', short: 'E-Ink', hint: 'Seite „Benachrichtigungen“ auf deinem E-Ink-Infomonitor – erscheint beim nächsten Abruf des Geräts' },
 ];
 const CH_KEYS = NOTIF_CHANNELS.map((c) => c.k);
 
@@ -61,8 +61,8 @@ export const NOTIF_CATS = [
  * urgent: wartet so eine Meldung, holt das Gerät während der Handelszeit höchstens alle 5 Minuten (eink/devices.js).
  */
 export const EINK_SYS_CATS = [
-  { k: 'orders', label: 'Orders', desc: 'Ausgeführte Orders (auch Teilausführungen), gelöschte oder angepasste Orders.', ic: 'exchange', art: 'chart',
-    kinds: ['order'], ch: ['eink'], def: { eink: true }, sys: true, urgent: true },
+  // Orders (ausgeführt, gelöscht, angepasst) erscheinen seit 0.150.2 nicht mehr auf dem Infomonitor: zu wenig Nutzen
+  // für eine ganze Seite. Offene Orders zeigt weiterhin die zuschaltbare Seite „Orders & Risiko“.
   { k: 'margin', label: 'Margin & Depotsperre', desc: 'Margin-Warnung, Margin Call, Depot gesperrt oder wieder frei.', ic: 'warn', art: 'bell',
     kinds: ['margin'], ch: ['eink'], def: { eink: true }, sys: true, urgent: true },
   { k: 'adhoc', label: 'Ad-hoc-Meldungen deiner Werte', desc: 'Pflichtmitteilungen von Firmen, deren Aktie du hältst, und deiner eigenen Firma.', ic: 'megaphone', art: 'news',

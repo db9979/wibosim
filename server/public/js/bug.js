@@ -20,7 +20,9 @@ function reportClientErr(msg, where) {
     fetch('/api/clienterr', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ msg: m, where: String(where ?? '').replace(location.origin, '').split('?')[0].slice(0, 120) }) }).catch(() => {});
   } catch { /* nur Statistik */ }
 }
-addEventListener('error', (e) => { const where = e.filename ? `${e.filename.replace(location.origin, '')}:${e.lineno}:${e.colno}` : ''; logError(e.message || 'Fehler', where); markBug(); reportClientErr(e.message || 'Fehler', where); });
+// harmlose Browser-Meldungen ohne Folgen (ResizeObserver meldet nur verschobene Messungen) – kein roter Punkt, kein Eintrag
+const BENIGN = /^ResizeObserver loop (completed with undelivered notifications|limit exceeded)/;
+addEventListener('error', (e) => { if (BENIGN.test(e.message ?? '')) { e.stopImmediatePropagation(); return; } const where = e.filename ? `${e.filename.replace(location.origin, '')}:${e.lineno}:${e.colno}` : ''; logError(e.message || 'Fehler', where); markBug(); reportClientErr(e.message || 'Fehler', where); });
 addEventListener('unhandledrejection', (e) => { const msg = `Unbehandelt: ${e.reason?.message ?? String(e.reason)}`, where = e.reason?.stack?.split('\n')[1]?.trim() ?? ''; logError(msg, where); markBug(); reportClientErr(msg, where); });
 const origErr = console.error.bind(console);
 console.error = (...a) => {

@@ -1,6 +1,6 @@
 // Handel: Marktliste, Aktienansicht (Kopf, Chart, Detail-Tabs), Orderticket, Orderbuch und Umsätze.
 import { S, sub, changed, loggedIn, activePortfolio } from './state.js';
-import { request, on } from './net.js';
+import { request, on, api } from './net.js';
 import { paint, curveChart, lineChart } from './charts.js';
 import { CandleChart, fullscreen } from './candlechart.js';   // interaktiver Kurschart (Zoom, Fadenkreuz, Indikatoren)
 import { cleanInd, bucketBars, RES_MIN, BUNDLE_MAX, bundleLevels, bundleFor, levelNote } from './chartview.js';   // levelNote: Linie und Fläche zeigen Schlusskurse
@@ -31,17 +31,21 @@ import { guideHtml } from './npcguide.js';   // Jahresprognose, Glaubwürdigkeit
 import { deskHtml } from './npcdesk.js';   // Telefonkonferenz, Directors' Dealings, Leerverkäufer-Studien
 import { mktListHtml } from './mktai.js';   // Telefonkonferenz, Analysten, HV, Konzernereignisse (Märkte: KI-Texte)
 import { portraitBtn } from './portrait.js';
-import { art } from './art.js';
+import { art, emptyArt } from './art.js';
 import { newsTextHtml } from './press.js';
+import { illHtml, newsPlans } from './art/ill.js';   // Bilder zu Meldungen (Illustrationen)
 import { storyShortHtml } from './story.js';   // Firmengeschichte: Kurzbeschreibung mit KI-Kürzel
 import { tradeMarks, orderLevels, levelsKey, overlayText } from './chartmarks.js';
+import { chartEvents, eventsText } from './chartevents.js';   // Ereignismarker: Zahlen, Dividende, Meldungen, Splits, eigene Trades
 import { psHtml, psUpdate, psApply, psInput } from './possizeui.js';
 import { unlTicket } from './unlockui.js';
 import { isCorpBond, CORP_GROUP, CORP_GROUP_NAME, maturityHtml, fixedBondHtml, wheatHtml, cryptoHint } from './mkt.js';   // Team Märkte
 import { accBandHtml, accPortfolio, accShort, accLong, accCls, multiAcc, ACC_KINDS } from './acct.js';   // Kontoband: in welchem Depot gehandelt wird
 import { indSmall, ahMark, pxSubHtml, closedBannerHtml, hasInd } from './offex.js';
 import { klartextRows, klartextHtml, cryptoRoom, flowEmptyText, tapeEmptyText } from './klartext.js';   // Klartext im Orderticket (reine Rechnung)
+import { initMarketMap } from './viz/marketmap.js';   // Marktkarte (Umschalter „Liste | Karte“)
 import { eveFill } from './evefill.js';   // Abend-/Wochenendhandel: sofort ausgeführt oder nicht   // Indikation, außerbörslich
+import { skelHtml } from './skel.js';   // Platzhalter beim Laden
 
 const ORDER_TYPES = {
   limit: { label: 'Limit', simple: true },
@@ -72,7 +76,9 @@ export const ticker = (sym = S.symbol) => S.tickerMap.get(sym);
 const narrow = () => matchMedia('(max-width: 760px)').matches;
 const tradeView = () => S.view === 'markt' || S.view === 'handeln';
 /** Marktliste bzw. Aktie/Ticket gerade sichtbar? (gleiche Regeln wie style.css: body[data-view] und Handy-Breite) */
-const listShown = () => tradeView() && !(S.view === 'handeln' && narrow());
+// Handelsansichten Liste/Terminal/Heatmap (tradeviews.js) ersetzen die Marktspalte: dann zeichnet sie nicht mit
+const altView = () => ['list', 'terminal', 'heat'].includes(document.body.dataset.tv);
+const listShown = () => tradeView() && !(S.view === 'handeln' && narrow()) && !altView();
 const stockShown = () => tradeView() && !(S.view === 'markt' && narrow());
 
 // ================================================================ Marktliste
@@ -120,12 +126,23 @@ const DRIVERS = {
   USD: ['Zinsdifferenz: Auslandszins minus Leitzins – sinkt der Leitzins relativ, wird der Dollar teurer', 'Risikoaufschlag Wiboriens (Kapitalflucht schwächt den Euro)', 'Wirkt zurück: teurer Dollar hilft Exporteuren und erhöht die Inflation'],
 };
 const groupClosed = new Set(store.get('mgrpClosed', []));
+/** Gruppen der Marktliste, die ganz statt gekürzt gezeigt werden (nur für diese Sitzung) */
+const groupAll = new Set();
+const GROUP_CAP = 8;
+/** Bestand je Wert im gerade gewählten Depot (Leerverkauf negativ) */
+function heldMap() {
+  const m = new Map();
+  for (const x of activePortfolio()?.positions ?? []) if (x.qty) m.set(x.symbol, x.qty);
+  return m;
+}
+const heldBadge = (q) => (q ? `<span class="badge-s held" title="${q > 0 ? `Im Depot: ${int(q)} Stück` : `Leerverkauft: ${int(-q)} Stück`}">${q > 0 ? `${compact(q)} St.` : `Short ${compact(-q)}`}</span>` : '');
 
 function renderMarketList() {
   const rules = S.account === 'battle' ? S.battlePortfolio?.rules : null;
   const visible = rules?.symbols ? S.tickers.filter((t) => rules.symbols.includes(t.symbol) || t.symbol === S.symbol) : S.tickers;
   const hidden = S.tickers.length - visible.length;
   const wl = watchSet();
+  const held = heldMap();
   const row = (t) => {
     const prev = S.prevLast.get(t.symbol);
     const flash = prev !== undefined && prev !== t.last ? (t.last > prev ? 'flash-up' : 'flash-down') : '';
@@ -135,11 +152,11 @@ function renderMarketList() {
       ? `<small class="ind" title="Indikativer Auktionspreis und ausführbares Volumen">ind. ${kurs(t.indicative.price)} · ${compact(t.indicative.volume)} St.</small>`
       : indSmall(t) || (t.indicative && t.status !== 'continuous' ? `<small class="ind" title="Indikativer Auktionspreis und ausführbares Volumen">ind. ${kurs(t.indicative.price)} · ${compact(t.indicative.volume)} St.</small>` : '');
     const extra = kindOf(t) === 'bond' ? `<small class="yl">Rendite ${num(t.yield, 2)} % · Dur. ${num(t.duration, 1)}${Number.isFinite(t.matIn) ? ` · fällig in ${int(t.matIn)} T` : ''}</small>`
-      : kindOf(t) === 'etf' ? `<small class="yl">NAV ${num(t.nav)} · Kosten ${num(t.ter * 100, 2)} % p. a.</small>` : '';
+      : kindOf(t) === 'etf' ? `<small class="yl">NAV ${num(t.nav)}${t.inav ? ` · iNAV ${num(t.inav)}` : ''} · Kosten ${num(t.ter * 100, 2)} % p. a.</small>` : '';
     const fav = wl.has(t.symbol);
     // Kopf (Logo, Name, Hinweise) und Kurszellen getrennt: ändern sich nur Kurse, ersetzt patchRows nur diese Zellen
     return { k: t.symbol, head: `<tr class="${t.symbol === S.symbol ? 'sel' : ''} ${blocked ? 'dim' : ''}" data-sym="${esc(t.symbol)}">
-      <td><button type="button" class="wl-btn${fav ? ' on' : ''}" data-act="wl" data-sym="${esc(t.symbol)}" data-k="wl-${esc(t.symbol)}" aria-pressed="${fav}" aria-label="${esc(t.symbol)} ${fav ? 'von der Merkliste entfernen' : 'auf die Merkliste'}" title="${fav ? 'Gemerkt' : 'Merken'}">${icon('star')}</button><button type="button" class="sym-btn has-logo" data-act="sym" data-sym="${esc(t.symbol)}" data-k="sym-${esc(t.symbol)}">${logo(t.symbol, { size: 28, name: t.name })}<span class="sym-txt"><b>${esc(t.symbol)}</b>${rules?.symbols?.includes(t.symbol) ? ' <span class="badge-s battle" title="Im Battle handelbar">Battle</span>' : ''}</span><small class="m-name">${esc(t.name)}</small>${extra}</button><div class="badges">${statusBadges(t)}</div>${ind}</td>`,
+      <td><button type="button" class="wl-btn${fav ? ' on' : ''}" data-act="wl" data-sym="${esc(t.symbol)}" data-k="wl-${esc(t.symbol)}" aria-pressed="${fav}" aria-label="${esc(t.symbol)} ${fav ? 'von der Merkliste entfernen' : 'auf die Merkliste'}" title="${fav ? 'Gemerkt' : 'Merken'}">${icon('star')}</button><button type="button" class="sym-btn has-logo" data-act="sym" data-sym="${esc(t.symbol)}" data-k="sym-${esc(t.symbol)}">${logo(t.symbol, { size: 28, name: t.name })}<span class="sym-txt"><b>${esc(t.symbol)}</b>${rules?.symbols?.includes(t.symbol) ? ' <span class="badge-s battle" title="Im Battle handelbar">Battle</span>' : ''}</span><small class="m-name">${esc(t.name)}</small>${extra}</button><div class="badges">${heldBadge(held.get(t.symbol))}${statusBadges(t)}</div>${ind}</td>`,
       tail: `<td class="num ${flash}${pxLen(t.last)}">${kurs(t.last)}${ahMark(t)}</td><td class="num">${chg(t.change)}</td>` };
   };
   const one = (k, html) => ({ k, head: html, tail: '' });
@@ -149,9 +166,11 @@ function renderMarketList() {
   let rows;
   if (filterActive(mf)) {
     // Suche/Filter/Sortierung: flache Liste
-    const list = sortTickers(filterTickers(visible, mf, { watch: watchSet(), sectorName }), mf.sort);
+    const list = sortTickers(filterTickers(visible, mf, { watch: watchSet(), held: new Set(held.keys()), sectorName }), mf.sort);
+    const emptyTxt = mf.seg === 'watch' && !watchSet().size ? 'Deine Merkliste ist noch leer – tippe in der Liste auf den Stern neben einem Wert.'
+      : mf.seg === 'held' && !held.size ? 'In diesem Depot liegen noch keine Wertpapiere.' : 'Keine Treffer.';
     rows = list.length ? list.map(row)
-      : [one('_none', `<tr class="dim"><td colspan="3"><p class="small">${mf.seg === 'watch' && !watchSet().size ? 'Deine Merkliste ist noch leer – tippe in der Liste auf den Stern neben einem Wert.' : 'Keine Treffer.'} <button type="button" class="linkish" data-act="mfReset">Filter zurücksetzen</button></p></td></tr>`)];
+      : [one('_none', `<tr class="dim"><td colspan="3"><p class="small trd-none">${emptyTxt} <button type="button" class="linkish" data-act="mfReset">Filter zurücksetzen</button></p></td></tr>`)];
   } else {
     // Standard: Gruppen nach Anlageklasse, Aktien nach Segment (Leitindex, Mid, Small), einklappbar
     const groupKey = (t) => (kindOf(t) === 'stock' ? `stock:${t.seg ?? 'large'}` : isCorpBond(t) ? CORP_GROUP : kindOf(t));
@@ -162,8 +181,13 @@ function renderMarketList() {
       if (!list.length) return [];
       if (!multi) return list.map(row);
       const closed = groupClosed.has(k);
-      const shown = closed ? list.filter((t) => t.symbol === S.symbol) : list;
-      return [one(`grp:${k}`, `<tr class="grp"><th colspan="3" scope="colgroup"><button type="button" class="grp-btn" data-act="mgrp" data-g="${esc(k)}" data-k="grp-${esc(k)}" aria-expanded="${!closed}"><span aria-hidden="true">${closed ? '▸' : '▾'}</span> ${esc(groupName(k))} <span class="muted">(${list.length})</span></button></th></tr>`), ...shown.map(row)];
+      // lange Gruppen gekürzt: die ersten Werte, dazu der gewählte, gemerkte und gehaltene – Rest über „Alle anzeigen“
+      const capped = !closed && list.length > GROUP_CAP + 2 && !groupAll.has(k);
+      const shown = closed ? list.filter((t) => t.symbol === S.symbol)
+        : capped ? list.filter((t, i) => i < GROUP_CAP || t.symbol === S.symbol || wl.has(t.symbol) || held.has(t.symbol)) : list;
+      const more = !closed && list.length > GROUP_CAP + 2 && (!capped || shown.length < list.length)
+        ? [one(`more:${k}`, `<tr class="grp-more"><td colspan="3"><button type="button" class="td-more" data-act="mgrpAll" data-g="${esc(k)}" data-k="grpall-${esc(k)}" aria-expanded="${!capped}">${capped ? `Alle ${int(list.length)} anzeigen <span class="muted">(${int(list.length - shown.length)} weitere)</span>` : 'Weniger anzeigen'}</button></td></tr>`)] : [];
+      return [one(`grp:${k}`, `<tr class="grp"><th colspan="3" scope="colgroup"><button type="button" class="grp-btn" data-act="mgrp" data-g="${esc(k)}" data-k="grp-${esc(k)}" aria-expanded="${!closed}"><span aria-hidden="true">${closed ? '▸' : '▾'}</span> ${esc(groupName(k))} <span class="muted">(${list.length})</span></button></th></tr>`), ...shown.map(row), ...more];
     });
   }
   patchRows($('#mlist'), [...rows, ...hiddenNote]);
@@ -187,7 +211,7 @@ const mf = cleanFilter({ ...store.get('mfilter', {}), q: '' });
 const saveFilter = () => store.set('mfilter', { seg: mf.seg, sector: mf.sector, sort: mf.sort });
 /** Merkliste: angemeldet auf dem Server (Depot), sonst lokal im Browser */
 const localWatch = () => new Set(store.get('watchLocal', []));
-const watchSet = () => (loggedIn() && S.portfolio ? new Set(S.portfolio.watch ?? []) : localWatch());
+export const watchSet = () => (loggedIn() && S.portfolio ? new Set(S.portfolio.watch ?? []) : localWatch());
 const IDX_SEG = { WIBO10: 'large', WIBOMID: 'mid', WIBOSMALL: 'small', WIBOALL: 'stocks' };
 
 /** Mini-Verlauf (Fläche + Linie) am unteren Rand einer Index-Kachel */
@@ -239,7 +263,7 @@ function setFilter(patchObj) {
   if (body) body.scrollTop = 0;
 }
 
-async function toggleWatchSym(sym) {
+export async function toggleWatchSym(sym) {
   if (!sym) return;
   if (!loggedIn()) {
     const w = localWatch();
@@ -279,6 +303,7 @@ export function selectSymbol(sym, { go = false } = {}) {
     renderStock();
     renderBook();
     syncTicketDefaults(true);
+    changed('symbol');   // Handelsansichten (tradeviews.js): Auswahl in allen Feldern nachziehen
   }
   if (go) navigate('handeln');
 }
@@ -302,6 +327,7 @@ export async function loadCompany() {
     if (sym !== S.symbol) return;
     S.company = r.company;
     renderStabs();
+    drawChart();   // Ereignismarker im Kurschart brauchen Quartale, Chronik und Meldungen
   } catch (e) { if (!/Verbindung/.test(e.message)) toast(e.message, 'err'); }
 }
 
@@ -390,6 +416,20 @@ let marksOn = store.get('trdChartMarks', true) !== false;
 const myTr = { sym: null, list: [], ver: 0, loading: '' };
 let ovl = { key: '', marks: [], levels: [], text: '' };
 let ovText = '';
+let evc = { key: '', list: [], text: '' };
+/** Ereignisse für die gezeigten Balken (nur neu berechnet, wenn sich Balken, Firmendaten oder eigene Trades ändern) */
+function eventsFor(bars, minute) {
+  const c = S.company?.symbol === S.symbol ? S.company : null;
+  if (!bars?.length || (!c && myTr.sym !== S.symbol)) return [];
+  const f = bars[0], l = bars[bars.length - 1];
+  const mine = marksOn && myTr.sym === S.symbol ? myTr.list : [];
+  const key = [S.symbol, range, minute, shownRes(), bars.length, f.t ?? f.ts, l.t ?? l.tsTo ?? l.ts, c ? `${c.day}|${c.news?.[0]?.id ?? ''}|${c.chronicle?.total ?? 0}` : '-', mine.length, myTr.ver, marksOn].join('/');
+  if (key !== evc.key) {
+    const list = chartEvents(c, mine, bars, { minute, today: S.market?.day ?? c?.day ?? null });
+    evc = { key, list, text: eventsText(list) };
+  }
+  return evc.list;
+}
 let trTimer = 0;
 async function loadMyTrades(sym = S.symbol) {
   if (!loggedIn() || !sym || myTr.loading === sym) return;
@@ -510,13 +550,15 @@ function drawChart() {
   const ov = overlayFor(bars, range === '1T' || cd?.level === 'minute');
   ovText = ov?.text ?? '';
   const ovOpt = ov ? { marks: ov.marks, levels: ov.levels } : {};
+  ovOpt.events = eventsFor(bars, range === '1T' || cd?.level === 'minute');
+  if (evc.text) ovText = `${ovText ? `${ovText} ` : ''}${evc.text}`;
   if (range === '1T') {
     const since = cd && cd.range === '1T' && cd.symbol === S.symbol ? cd.since : 0;
     const ms = shownRes(), sec = ms < 60_000, bundled = ms > baseMs();
     const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
     const multiDay = bars.length > 1 && new Date(bars[0].t).toDateString() !== new Date(bars[bars.length - 1].t).toDateString();
     const wd = (ts) => (multiDay ? `${WD[new Date(ts).getDay()]} ` : '');
-    chart.set(bars, { ...ovOpt, style, viewKey, ind: chartInd, last: t?.last, indicative: ind, prevClose: t?.prevClose, base: t?.prevClose, fit: style !== 'candle', off: t?.allDay ? null : offZone(), mid: t?.eve?.mid,
+    chart.set(bars, { ...ovOpt, style, viewKey, ind: chartInd, last: t?.last, indicative: ind, prevClose: t?.prevClose, base: t?.prevClose, baseLabel: 'zum Vortag', fit: style !== 'candle', off: t?.allDay ? null : offZone(), mid: t?.eve?.mid,
       minBars: RES_MIN, res: resOpt(since), xLabel: sec ? (b) => `${wd(b.t)}${timeS(b.t)}` : multiDay ? (b) => `${wd(b.t)}${time(b.t)}` : undefined, liveBar: !!bars.length && now() < bars[bars.length - 1].t + ms,
       tipTitle: (b) => `${multiDay ? `${WD[new Date(b.t).getDay()]} ${date(b.t)} ` : ''}${(sec ? timeS : time)(b.t)}${bundled ? `–${(sec ? timeS : time)(b.t + ms)}` : ''} Uhr`, empty: 'Heute noch keine Umsätze – der Verlauf beginnt mit dem ersten Handel.' });
     const what = bundled ? `${ms >= 60_000 ? `${Math.round(ms / 60_000)}-Min` : minuteWord(ms)}-Kerzen` : ms < baseMs() ? `${minuteWord(ms)}-Kerzen` : `${S.market?.turbo ? minuteWord(baseMs()) : 'Minuten'}kerzen`;
@@ -532,7 +574,7 @@ function drawChart() {
   const multi = (b) => b.dayTo && b.dayTo !== b.day;
   const span = (b) => (multi(b) ? `${barLbl(b.day, b.ts)}–${barLbl(b.dayTo, b.tsTo)}` : barLbl(b.day, b.ts));
   chart.set(bars, {
-    ...ovOpt, style, viewKey, ind: chartInd, fit: true, last: cd.live ? t?.last : undefined, daily: !cd.live, indicative: ind, base: cd.base, liveBar: !!bars[bars.length - 1]?.live,
+    ...ovOpt, style, viewKey, ind: chartInd, fit: true, last: cd.live ? t?.last : undefined, daily: !cd.live, indicative: ind, base: cd.base, baseLabel: `in ${range}`, liveBar: !!bars[bars.length - 1]?.live,
     xLabel: minute ? (b) => `${barLbl(b.day, b.t)} ${time(b.t)}` : (b) => barLbl(b.day, b.ts),
     tipTitle: minute
       ? (b) => `${cd.dated ? date(b.t) : `Tag ${b.day}`} ${time(b.t)} Uhr`
@@ -703,9 +745,11 @@ function analysesHtml(v) {
   const board = v?.board?.length ? `<details><summary>Beste Analysten</summary><table><thead><tr><th>#</th><th>Spieler</th><th class="num">Punkte</th><th class="num">Treffer</th></tr></thead><tbody>
     ${v.board.map((r, i) => `<tr><td>${i + 1}</td><td>${player(r.name)}</td><td class="num">${int(r.pts)}</td><td class="num">${frac(r.rate, 0)} (${int(r.n)})</td></tr>`).join('')}</tbody></table></details>` : '';
   return `<h3 class="h4">Analysen</h3>${form}
-    ${v?.failed ? '<p class="muted">Analysen konnten gerade nicht geladen werden – sie erscheinen, sobald die Verbindung steht.</p>' : v ? (v.list.length ? `<ul class="plain ana-list">${v.list.map(item).join('')}</ul>` : '<p class="muted">Noch keine Analyse zu diesem Wert – schreib die erste, gern am Abend in Ruhe.</p>') : '<p class="muted">Lade …</p>'}
-    ${board}<h3 class="h4">Kommentare</h3><div id="anaComments"></div>`;
+    ${v?.failed ? '<p class="muted">Analysen konnten gerade nicht geladen werden – sie erscheinen, sobald die Verbindung steht.</p>' : v ? (v.list.length ? `<ul class="plain ana-list">${v.list.map(item).join('')}</ul>${capBtn('ana', 'Analysen')}` : emptyArt('scroll', 'Noch keine Analyse zu diesem Wert – schreib die erste, gern am Abend in Ruhe.', { size: 'sm' })) : skelHtml('list', { n: 2, label: 'Analysen werden geladen …' })}
+    ${board}<h3 class="h4">Kommentare</h3><div id="anaComments"></div>${capBtn('com', 'Kommentare')}`;
 }
+/** Analysen und Kommentare gekürzt (style.css: die ersten fünf bzw. acht); der Knopf erscheint nur bei längeren Listen */
+const capBtn = (k, what) => `<button type="button" class="td-more trd-cap-btn" data-act="trdCap" data-cap="${k}"><span class="cap-more">Alle ${what} anzeigen</span><span class="cap-less">Weniger anzeigen</span></button>`;
 function renderAnalyses(el) {
   if (!anaCache || anaCache.symbol !== S.symbol) { if (!anaCache || anaCache.symbol !== S.symbol) { anaCache = { symbol: S.symbol, loading: true, list: [], board: [] }; loadAnalyses(); } }
   if (el._anaSym !== S.symbol || el._anaHtml !== JSON.stringify(anaCache)) {
@@ -714,6 +758,7 @@ function renderAnalyses(el) {
     el._anaSym = S.symbol; el._anaHtml = JSON.stringify(anaCache);
     el._commentsTarget = null;
     el.innerHTML = analysesHtml(anaCache.loading ? null : anaCache);
+    el._html = null;   // direkt geschrieben: patch() der anderen Reiter darf seinen Merker nicht für gültig halten
     renderComments($('#anaComments'), `stock:${S.symbol}`);
   }
 }
@@ -732,7 +777,7 @@ function renderStabs() {
   if (stab === 'comments') { renderAnalyses(el); return; }
   el._commentsTarget = null; el._anaSym = null;
   if (stab === 'derivs') { renderDerivTab(el); return; }
-  if (!c || c.symbol !== S.symbol) { patch(el, '<p class="muted">Lade Daten …</p>'); return; }
+  if (!c || c.symbol !== S.symbol) { patch(el, skelHtml('text', { n: 4, label: 'Daten werden geladen …' })); return; }
   if (stab === 'company') {
     if (c.kind === 'etf') patch(el, etfHtml(c));
     else if (c.kind && c.kind !== 'stock') { patch(el, causesHtml(c) + instrumentHtml(c)); paint($('#instCurve'), curveChart(c.curve)); paintGas(c.gas); }
@@ -740,8 +785,16 @@ function renderStabs() {
   }
   else if (stab === 'lending') patch(el, lendingHtml(c));
   else if (stab === 'holders') patch(el, holdersHtml(c));
-  else if (stab === 'news') patch(el, newsList(c.news, c.kind && c.kind !== 'stock' ? 'Keine Meldungen zu diesem Wertpapier.' : 'Keine Meldungen zu diesem Unternehmen.'));
+  else if (stab === 'news') {
+    // gekürzt auf die neuesten Meldungen, Rest über „Alle … anzeigen“ (wie in „Mein Tag“)
+    const all = c.news ?? [], open = newsAll === c.symbol, cut = all.length > NEWS_CAP + 2 && !open;
+    const more = all.length > NEWS_CAP + 2 ? `<button type="button" class="td-more trd-news-more" data-act="stNewsAll" aria-expanded="${!cut}">${cut ? `Alle ${int(all.length)} Meldungen anzeigen <span class="muted">(${int(all.length - NEWS_CAP)} weitere)</span>` : 'Weniger anzeigen'}</button>` : '';
+    patch(el, newsList(cut ? all.slice(0, NEWS_CAP) : all, c.kind && c.kind !== 'stock' ? 'Keine Meldungen zu diesem Wertpapier.' : 'Keine Meldungen zu diesem Unternehmen.') + more);
+  }
 }
+
+const NEWS_CAP = 6;
+let newsAll = '';   // Wert, dessen Meldungen gerade ganz gezeigt werden
 
 // „Warum bewegt sich der Kurs?“ – Ursachen der Verschiebung des inneren Werts, Rest = Handel/Orderfluss
 function causesHtml(c) {
@@ -764,7 +817,8 @@ function causesHtml(c) {
   // Hilfeknopf neben (nicht in) der Zusammenfassung: Bedienelemente innerhalb von <summary> sind per Tastatur/Screenreader nicht erreichbar
   return `<div class="ui-causes-w"><details class="causes" data-k="causes" ${today ? 'open' : ''}><summary><b>Warum bewegt sich der Kurs?</b></summary>
     ${body}
-    ${older.map((d) => `<p class="small muted">${dayLbl(d.day, { wd: true })}:</p><ul class="plain cz">${rows(d.items)}</ul>`).join('')}
+    ${older.length ? `<details class="tm-fold" data-k="causes-older"><summary>Frühere Tage <small class="muted">${older.map((d) => dayLbl(d.day, { wd: true })).join(' · ')}</small></summary><div class="tm-fold-b">
+      ${older.map((d) => `<p class="small muted">${dayLbl(d.day, { wd: true })}:</p><ul class="plain cz">${rows(d.items)}</ul>`).join('')}</div></details>` : ''}
     <p class="muted small">Ungefähre Beiträge zur Veränderung des inneren Werts. Der Kurs folgt mit Verzögerung; Überreaktionen durch große Orders laufen zurück.</p></details><button type="button" class="help-q ui-causes-q" data-term="Innerer Wert" aria-label="Erklärung: innerer Wert">?</button></div>`;
 }
 
@@ -795,16 +849,22 @@ function companyHtml(c) {
   const office = S.government?.me?.office ?? S.profile?.office;
   const conflict = office?.sectors?.includes(c.sector);
   const policy = (c.policy ?? []).length
-    ? `<h3 class="h4">Gewinnwirkung von Gesetzen, Studien und Strategie</h3><ul class="plain">${c.policy.map((p) => `<li>${esc(p.bill)}: <span class="${dirCls(p.pct)}">${pct(p.pct, 1)}</span> auf den Gewinn · ${p.startDay > c.day ? 'in Kraft ab' : 'in Kraft seit'} ${dayLbl(p.startDay)}${Number.isFinite(p.passedDay) ? ` <small class="muted">(beschlossen ${dayLbl(p.passedDay)})</small>` : ''}</li>`).join('')}</ul>` : '';
+    ? `<ul class="plain">${c.policy.map((p) => `<li>${esc(p.bill)}: <span class="${dirCls(p.pct)}">${pct(p.pct, 1)}</span> auf den Gewinn · ${p.startDay > c.day ? 'in Kraft ab' : 'in Kraft seit'} ${dayLbl(p.startDay)}${Number.isFinite(p.passedDay) ? ` <small class="muted">(beschlossen ${dayLbl(p.passedDay)})</small>` : ''}</li>`).join('')}</ul>` : '';
+  // Aufbau: laufende Ereignisse, Profil/Kennzahlen/Analysten, Quartale und Bilanz offen; alles Weitere als aufklappbare Abschnitte
+  const fold = (k, title, teaser, body) => (body ? `<details class="tm-fold trd-fold" data-k="cf-${k}"><summary><span>${title}</span>${teaser ? `<small class="muted">${teaser}</small>` : ''}</summary><div class="tm-fold-b">${body}</div></details>` : '');
+  const st = c.strategy, gd = c.guidance?.guidance, desk = c.desk;
+  const deskN = [desk?.calls?.list?.length ? `${int(desk.calls.list.length)} ${plural(desk.calls.list.length, 'Konferenz', 'Konferenzen')}` : '', desk?.deals?.rows?.length ? `${int(desk.deals.rows.length)} ${plural(desk.deals.rows.length, 'Meldung', 'Meldungen')}` : '', desk?.shorts?.length ? `${int(desk.shorts.length)} ${plural(desk.shorts.length, 'Studie', 'Studien')}` : ''].filter(Boolean).join(' · ');
+  const chr = c.chronicle;
+  const exposure = `<details class="tm-fold" data-k="cf-sens"><summary>Ressort und Abhängigkeiten</summary><div class="tm-fold-b"><dl class="kv">
+        <dt>Zuständiges Ministerium</dt><dd>${esc(c.ministry ?? '–')}${conflict ? ' <span class="badge-s halt" title="Du leitest dieses Ressort">dein Ressort</span>' : ''}</dd>
+        <dt>Ölpreis-Empfindlichkeit</dt><dd>${sens(c.oilSens, 'Öl')}</dd>
+        <dt>Gaspreis-Empfindlichkeit</dt><dd>${sens(c.gasSens, 'Gas')}</dd>
+        <dt>Dollar-Empfindlichkeit</dt><dd>${sens(c.fxSens, 'Dollar')}</dd>
+      </dl></div></details>`;
   return `
-  <p class="prt-hint">${portraitBtn(c.symbol, { cls: 'btn ghost small', label: 'Firmenporträt öffnen' })} <span class="muted small">Alle Zahlen, Chronik und Wettbewerber auf einer Seite – zum Drucken oder als PDF.</span></p>
   ${corpHtml(c)}
   ${firmHtml(c)}
-  ${creditHtml(c)}
-  ${stratHtml(c.strategy)}
-  ${guideHtml(c.guidance)}
-  ${deskHtml(c.desk)}
-  <div class="grid3">
+  <div class="grid3 trd-facts">
     <div>
       <h3 class="h4">Profil</h3>
       <p>${storyShortHtml(c.story, c.desc)}</p>
@@ -828,23 +888,27 @@ function companyHtml(c) {
         ${c.pendingDividend ? `<dt>Nächste Dividende</dt><dd>${eur(c.pendingDividend)} · ${gl('Ex-Tag')} ${c.exDivIn === 0 ? 'heute' : tdIn(c.exDivIn)}</dd>` : ''}
         <dt>Nächste Zahlen</dt><dd>${c.earningsIn <= 0 ? 'heute' : tdIn(c.earningsIn)} · Konsens ${eur(c.consensus)}</dd>
         ${c.lastAuction?.price ? `<dt>Letzte Auktion</dt><dd>${eur(c.lastAuction.price)} · ${int(c.lastAuction.volume)} St.</dd>` : ''}
-        <dt>Zuständiges Ministerium</dt><dd>${esc(c.ministry ?? '–')}${conflict ? ' <span class="badge-s halt" title="Du leitest dieses Ressort">dein Ressort</span>' : ''}</dd>
-        <dt>Ölpreis-Empfindlichkeit</dt><dd>${sens(c.oilSens, 'Öl')}</dd>
-        <dt>Gaspreis-Empfindlichkeit</dt><dd>${sens(c.gasSens, 'Gas')}</dd>
-        <dt>Dollar-Empfindlichkeit</dt><dd>${sens(c.fxSens, 'Dollar')}</dd>
       </dl>
+      ${exposure}
     </div>
     <div>
       <h3 class="h4">Analysten <span class="muted small">(kein „fairer Wert“ – nur Kursziele)</span></h3>
-      ${range || '<p class="muted">Keine Einschätzungen.</p>'}
+      ${range || emptyArt('chart', 'Keine Einschätzungen der Analysten.', { size: 'sm' })}
     </div>
   </div>
   <h3 class="h4">Quartale: Gewinn je Aktie <span class="muted small">(Balken grün = Erwartung übertroffen, rot = verfehlt)</span></h3>
   <div class="bars">${bars}</div>
-  ${policy}
-  ${mktListHtml(c.mktDocs, { title: 'Stimmen zur Aktie' })}
-  ${c.chronicle ? chronicleHtml(c.chronicle, { limit: 6 })
-    : c.corporate?.history?.length ? `<h3 class="h4">Unternehmensereignisse</h3><ul class="plain">${c.corporate.history.map((h) => `<li><span class="muted">${dayLbl(h.day)} ·</span> ${esc(h.title)}</li>`).join('')}</ul>` : ''}`;
+  ${creditHtml(c)}
+  <div class="trd-folds">
+  ${fold('strat', 'Strategie &amp; Vorstand', st?.kind ? [st.label, st.phaseLabel !== st.label ? st.phaseLabel : '', st.uncertain ? 'Führung neu' : ''].filter(Boolean).map(esc).join(' · ') : '', stratHtml(st, { heading: false }))}
+  ${fold('guide', 'Prognose &amp; Investorentag', gd ? `${eur(gd.lo)} bis ${eur(gd.hi)} je Aktie · ${esc(gd.status ?? '')}` : '', guideHtml(c.guidance, { heading: false }))}
+  ${fold('desk', "Telefonkonferenz &amp; Directors' Dealings", deskN, deskHtml(desk))}
+  ${fold('policy', 'Gewinnwirkung von Gesetzen, Studien und Strategie', c.policy?.length ? `${int(c.policy.length)} ${plural(c.policy.length, 'Wirkung', 'Wirkungen')} auf den Gewinn` : '', policy)}
+  ${fold('voices', 'Stimmen zur Aktie', c.mktDocs?.length ? `${int(c.mktDocs.length)} ${plural(c.mktDocs.length, 'Bericht', 'Berichte')}` : '', mktListHtml(c.mktDocs, { title: 'Stimmen zur Aktie' }))}
+  ${chr ? fold('chron', 'Chronik', chr.items?.[0] ? `${int(chr.total ?? chr.items.length)} Einträge · zuletzt: ${esc(chr.items[0].title ?? '')}` : '', chronicleHtml(chr, { limit: 6, heading: '' }))
+    : c.corporate?.history?.length ? fold('chron', 'Unternehmensereignisse', `${int(c.corporate.history.length)} Einträge`, `<ul class="plain">${c.corporate.history.map((h) => `<li><span class="muted">${dayLbl(h.day)} ·</span> ${esc(h.title)}</li>`).join('')}</ul>`) : ''}
+  </div>
+  <p class="prt-hint">${portraitBtn(c.symbol, { cls: 'btn ghost small', label: 'Firmenporträt öffnen' })} <span class="muted small">Alle Zahlen, Chronik und Wettbewerber auf einer Seite – zum Drucken oder als PDF.</span></p>`;
 }
 
 const symLink = (sym, label = sym) => `<button type="button" class="linkish" data-act="sym" data-sym="${esc(sym)}">${esc(label)}</button>`;
@@ -1148,7 +1212,7 @@ function lendingHtml(c) {
 
 function holdersHtml(c) {
   const head = c.structure ? structureHtml(c) + '<h3 class="h4">Spieler mit Aktien</h3>' : '';
-  if (!c.holders?.length) return `${head}<p class="muted">Kein Spieler hält ${c.kind && c.kind !== 'stock' ? 'dieses Wertpapier' : 'diese Aktie'}.</p>`;
+  if (!c.holders?.length) return `${head}${emptyArt('users', `Kein Spieler hält ${c.kind && c.kind !== 'stock' ? 'dieses Wertpapier' : 'diese Aktie'}.`, { size: 'sm' })}`;
   return `${head}<table><thead><tr><th>Spieler</th><th class="num">Stück</th><th class="num">Anteil</th></tr></thead><tbody>
     ${c.holders.map((h) => `<tr><td>${player(h.name)}</td><td class="num">${int(h.qty)}</td><td class="num">${Number.isFinite(h.pct) ? tinyPct(h.pct) : '–'}</td></tr>`).join('')}</tbody></table>`;
 }
@@ -1195,7 +1259,8 @@ function squeezeHtml(c, q) {
 }
 
 /** Nachrichtenliste (auch für andere Ansichten) */
-const REGION_NAMES = { inland: 'Inland', europa: 'Europa', usa: 'USA', asien: 'Asien', welt: 'Weltmarkt' };
+// Regionen echter Meldungen wie im Spiel benannt (keine echten Länder): Wiborien, Nachbarländer, Übersee, Fernost, Weltmarkt
+const REGION_NAMES = { inland: 'Inland', europa: 'Nachbarländer', usa: 'Übersee', asien: 'Fernost', welt: 'Weltmarkt' };
 const TOPIC_NAMES = { oil: 'Öl', gas: 'Gas', rates: 'Zinsen', inflation: 'Inflation', usd: 'Dollar', gold: 'Gold', risk: 'Krisenrisiko', tariffs: 'Zölle', labor: 'Arbeitsmarkt', growth: 'Konjunktur', supply: 'Lieferketten' };
 /** Kurzbegründungen der Auswertung („„rekordumsatz“ +“) in verständliche Sätze übersetzen */
 function reasonText(r) {
@@ -1217,24 +1282,34 @@ function newsAnalysisHtml(n) {
     return `<span class="ntopic ${good === null ? '' : good ? 'up' : 'down'}" title="${esc(topicName(k))} ${v > 0 ? 'steigt' : 'sinkt'} (Stärke ${Math.round(Math.abs(v) * 100)} %)"><span aria-hidden="true">${v > 0 ? '▲' : '▼'}</span> ${esc(topicName(k))}</span>`;
   }).join('');
   const weak = region && region !== 'inland' && Number.isFinite(a.home) && a.home < 1;
+  // Auslandsmeldung (auch als Folgemeldung): der Hinweis zur Übertragung auf Wiborien steht immer dabei
+  const foreign = !!region && region !== 'inland';
+  const foreignNote = !foreign ? '' : weak
+    ? `Wirkung auf Wiborien abgeschwächt (Auslandsmeldung, ${esc(REGION_NAMES[region])}): wirkt etwa zu ${Math.round(a.home * 100)} %; Weltmarktpreise wie Öl und Dollar wirken voll.`
+    : `Wirkung auf Wiborien abgeschwächt (Auslandsmeldung, ${esc(REGION_NAMES[region])}): Binnenthemen des Auslands wirken nur zum Teil; Weltmarktpreise wie Öl, Gas und Dollar wirken hier voll.`;
+  const followNote = !a.followUp ? '' : a.reframed
+    ? `Folgemeldung mit anderer Einordnung: dieselbe Geschichte wurde schon anders bewertet${a.sources > 1 ? ` (bisher ${a.sources} Quellen)` : ''} – diese Meldung wirkt nur schwach und bewegt höchstens die schon bewegten Werte.`
+    : `Folgemeldung: dieselbe Geschichte wurde schon gemeldet${a.sources > 1 ? ` (bisher ${a.sources} Quellen)` : ''}, deshalb wirkt sie schwächer${a.aligned ? ' und in der Richtung der ersten Meldung' : ''}; sie bewegt höchstens die schon bewegten Werte.`;
   const reg = region ? `<span class="chip" title="Region der Meldung${weak ? ` – Wirkung auf Wiborien abgeschwächt (etwa ${Math.round(a.home * 100)} %)` : ''}">${esc(REGION_NAMES[region])}</span>` : '';
   const by = a.by === 'llm' ? '<span class="chip" title="Bewertet von einem Sprachmodell">KI-Analyse</span>' : '';
-  const follow = a.followUp ? '<span class="chip" title="Dieselbe Geschichte wurde schon gemeldet – wirkt deutlich schwächer">Folgemeldung</span>' : '';
+  const follow = a.followUp ? `<span class="chip" title="Dieselbe Geschichte wurde schon gemeldet – wirkt deutlich schwächer">${a.reframed ? 'Folgemeldung mit anderer Einordnung' : 'Folgemeldung'}</span>` : '';
   const why = (a.reasons ?? []).map(reasonText);
   const s = n.sentiment ?? 0;
   const secs = (n.sectors ?? []).map((k) => S.info?.sectors?.[k]?.name ?? k);
   if (!why.length && (Math.abs(s) >= 0.2 || n.affected?.length)) {
     why.push(`${n.real === false ? 'Meldung aus der Spielwelt' : 'Meldung'} mit ${Math.abs(s) >= 0.2 ? `${s > 0 ? 'positiver' : 'negativer'} Stimmung` : 'neutraler Stimmung'}${secs.length ? ` für ${secs.join(', ')}` : ''}.`);
   }
-  const reasons = why.length
-    ? `<details class="nwhy"><summary>Warum?</summary><ul>${why.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>${weak ? `<p class="muted small">Wirkung auf Wiborien abgeschwächt (Auslandsmeldung, ${esc(REGION_NAMES[region])}): wirkt etwa zu ${Math.round(a.home * 100)} %; Weltmarktpreise wie Öl und Dollar wirken voll.</p>` : ''}${n.affected?.length ? `<p class="muted small">Bewegt: ${n.affected.slice(0, 12).map((x) => `<button type="button" class="linkish" data-act="sym" data-sym="${esc(x)}">${esc(x)}</button>`).join(', ')}${n.affected.length > 12 ? ' …' : ''}</p>` : ''}${a.followUp ? `<p class="muted small">Folgemeldung: dieselbe Geschichte wurde schon gemeldet${a.sources > 1 ? ` (bisher ${a.sources} Quellen)` : ''}, deshalb wirkt sie schwächer.</p>` : ''}${a.damp && a.damp.min < 0.8 ? `<p class="muted small">Das Thema ist in den letzten Stunden schon stark eingepreist – diese Meldung wirkt nur zu ${Math.round(a.damp.min * 100)} %.</p>` : ''}</details>` : '';
+  const reasons = why.length || foreignNote || followNote
+    ? `<details class="nwhy"><summary>Warum?</summary>${why.length ? `<ul>${why.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}${foreignNote ? `<p class="muted small">${foreignNote}</p>` : ''}${n.affected?.length ? `<p class="muted small">Bewegt: ${n.affected.slice(0, 12).map((x) => `<button type="button" class="linkish" data-act="sym" data-sym="${esc(x)}">${esc(x)}</button>`).join(', ')}${n.affected.length > 12 ? ' …' : ''}</p>` : ''}${followNote ? `<p class="muted small">${followNote}</p>` : ''}${a.damp && a.damp.min < 0.8 ? `<p class="muted small">Das Thema ist in den letzten Stunden schon stark eingepreist – diese Meldung wirkt nur zu ${Math.round(a.damp.min * 100)} %.</p>` : ''}</details>` : '';
   if (!chips && !by && !follow && !reasons) return '';
   return `<div class="nana">${reg}${chips}${by}${follow}${reasons}</div>`;
 }
 
-export function newsList(list, empty = 'Keine Meldungen.') {
+/** Meldungsliste; o.art = mit Vorschaubild je Meldung (antippen öffnet den Lesemodus, newsread.js), o.pics = fertige Bildpläne (Map id → Plan) */
+export function newsList(list, empty = 'Keine Meldungen.', o = {}) {
   if (!list?.length) return `<p class="muted">${esc(empty)}</p>`;
-  return `<ul class="news">${list.map((n) => {
+  const pics = o.pics ?? (o.art ? newsPlans(list) : null);
+  return `<ul class="news${pics ? ' n-pics' : ''}">${list.map((n) => {
     const url = safeUrl(n.url);
     const s = n.sentiment ?? 0;
     const title = url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(n.title)}</a>` : esc(n.title);
@@ -1245,7 +1320,9 @@ export function newsList(list, empty = 'Keine Meldungen.') {
     const badge = n.symbol ? logo(n.symbol, { size: 30, cls: 'n-logo' }) : `<span class="n-cat nc-${ck}" aria-hidden="true">${icon(cat.icon, { size: 18 })}</span>`;
     const aff = [...new Set(n.affected ?? [])].filter((x) => x !== n.symbol);
     const affHtml = aff.length ? `<div class="n-aff" aria-label="Betroffene Werte">${aff.slice(0, 6).map((x) => `<button type="button" class="n-affb" data-act="sym" data-sym="${esc(x)}" title="${esc(x)} öffnen">${logo(x, { size: 16 })}${esc(x)}</button>`).join('')}${aff.length > 6 ? `<span class="muted small">+${int(aff.length - 6)}</span>` : ''}</div>` : '';
-    return `<li class="n-it ${mood}${strong ? ' nstrong' : ''}" style="--ns:${Math.min(1, 0.45 + Math.abs(s) * 0.55).toFixed(2)}">${badge}<div class="meta"><span class="n-catl nc-${ck}" title="${n.real === true ? 'Echte Meldung aus einem Nachrichtenfeed' : 'Meldung aus der Spielwelt'}">${icon(cat.icon, { size: 13 })}${esc(cat.label)}</span><span>${esc(n.source ?? '')}</span><span>${ago(n.ts)}</span>${strong ? `<span class="chip gold-t n-eil">${icon('bolt', { size: 12 })}Eilmeldung</span>` : ''}${Math.abs(s) >= 0.2 ? `<span class="${dirCls(s)}">${arrow(s)} Stimmung ${s > 0 ? 'positiv' : 'negativ'}</span>` : `<span class="sr">Stimmung neutral</span>`}</div><div class="n-title">${title}</div>${newsTextHtml(n)}${affHtml}${newsAnalysisHtml(n)}</li>`;
+    const pic = pics?.get(String(n.id ?? n.title));
+    const thumb = pic ? `<button type="button" class="ill-thumb" data-act="newsRead" data-id="${esc(n.id ?? '')}" aria-label="Meldung lesen: ${esc(n.title)}">${illHtml(pic)}</button>` : '';
+    return `<li class="n-it ${mood}${strong ? ' nstrong' : ''}${thumb ? ' n-art' : ''}" style="--ns:${Math.min(1, 0.45 + Math.abs(s) * 0.55).toFixed(2)}">${badge}${thumb}<div class="meta"><span class="n-catl nc-${ck}" title="${n.real === true ? 'Weltgeschehen, auf Wiborien übertragen' : 'Meldung aus der Spielwelt'}">${icon(cat.icon, { size: 13 })}${esc(cat.label)}</span><span>${esc(n.source ?? '')}</span><span>${ago(n.ts)}</span>${strong ? `<span class="chip gold-t n-eil">${icon('bolt', { size: 12 })}Eilmeldung</span>` : ''}${Math.abs(s) >= 0.2 ? `<span class="${dirCls(s)}">${arrow(s)} Stimmung ${s > 0 ? 'positiv' : 'negativ'}</span>` : `<span class="sr">Stimmung neutral</span>`}</div><div class="n-title">${title}</div>${newsTextHtml(n)}${affHtml}${newsAnalysisHtml(n)}</li>`;
   }).join('')}</ul>`;
 }
 
@@ -1253,9 +1330,10 @@ export function newsList(list, empty = 'Keine Meldungen.') {
 function renderBook() {
   const t = ticker();
   const d = S.book?.depth;
-  if (!d) { patch($('#book'), '<p class="muted pad">Lade Orderbuch …</p>'); patch($('#tape'), ''); return; }
-  const asks = (d.asks ?? []).slice(0, 8).reverse();
-  const bids = (d.bids ?? []).slice(0, 8);
+  if (!d) { patch($('#book'), skelHtml('table', { n: 8, label: 'Orderbuch wird geladen …' })); patch($('#tape'), ''); return; }
+  const lv = narrow() ? 5 : 8;   // Handy: fünf Stufen je Seite, damit Ticket und Details nicht weit nach unten rutschen
+  const asks = (d.asks ?? []).slice(0, lv).reverse();
+  const bids = (d.bids ?? []).slice(0, lv);
   const max = Math.max(1, ...asks.map((x) => x.qty), ...bids.map((x) => x.qty));
   const row = (l, s) => `<tr class="${s}"><td class="num"><button type="button" class="px-btn" data-act="bookPx" data-px="${l.price}" aria-label="Limit ${kurs(l.price)} übernehmen">${kurs(l.price)}</button></td><td class="num">${int(l.qty)}</td><td class="num muted">${int(l.count)}</td><td class="barcell"><i style="width:${(l.qty / max) * 100}%"></i></td></tr>`;
   const bb = bids[0]?.price, ba = d.asks?.[0]?.price;
@@ -1285,7 +1363,10 @@ function renderBook() {
     ${body}</tbody></table>`);
   keepHeight($('#book'), `${t?.symbol}|${innerWidth}`);
   setText($('#spread'), closed ? 'Börse geschlossen' : bb && ba ? `Geld ${kurs(bb)} · Brief ${kurs(ba)}` : '');
-  const tape = (S.book.tape ?? []).slice(0, 25).map((x) => `<tr class="${x.player ? 'me' : ''}"><td class="muted">${timeS(x.ts)}</td><td class="num ${x.side === 'buy' ? 'up' : 'down'}"><span aria-hidden="true">${x.side === 'buy' ? '▲' : '▼'}</span> ${kurs(x.price)}</td><td class="num">${int(x.qty)}</td><td>${x.auction ? '<span class="badge-s auction" title="Auktionsumsatz">A</span>' : ''}${x.player ? '<span class="badge-s battle" title="Spieler beteiligt">S</span>' : ''}</td></tr>`).join('');
+  // eigene Abschlüsse: das öffentliche Band verrät nicht, ob Spieler beteiligt waren – erkannt an den eigenen Ausführungen
+  if (loggedIn() && t?.symbol && myTr.sym !== t.symbol && myTr.tapeTry !== t.symbol) { myTr.tapeTry = t.symbol; loadMyTrades(t.symbol); }
+  const own = myTr.sym === t?.symbol ? new Set(myTr.list.map((x) => `${x.ts}|${x.price}|${x.qty}`)) : null;
+  const tape = (S.book.tape ?? []).slice(0, narrow() ? 10 : 25).map((x) => { const me = !!own?.has(`${x.ts}|${x.price}|${x.qty}`); return `<tr class="${me ? 'me' : ''}"><td class="muted">${timeS(x.ts)}</td><td class="num ${x.side === 'buy' ? 'up' : 'down'}"><span aria-hidden="true">${x.side === 'buy' ? '▲' : '▼'}</span> ${kurs(x.price)}</td><td class="num">${int(x.qty)}</td><td>${x.auction ? '<span class="badge-s auction" title="Auktionsumsatz">A</span>' : ''}${me ? '<span class="badge-s battle" title="Eigener Abschluss">Ich</span>' : ''}</td></tr>`; }).join('');
   patch($('#tape'), tape || `<tr><td class="muted pad">${esc(tapeEmptyText(t?.volume))}</td></tr>`);
 }
 
@@ -1353,6 +1434,7 @@ function ticketHtml() {
         <div><dt id="eAvailLbl">${gl('Kaufkraft')}</dt><dd id="eAvail">–</dd></div>
       </dl>
       <button type="submit" class="btn buy wide" id="oSubmit" aria-describedby="oSummary">Kaufen</button>
+      <button type="button" class="btn ghost small wide" id="oPrep" hidden title="Order nur vorbereiten und später am Infomonitor mit doppeltem Tastendruck senden">Am Infomonitor freigeben …</button>
       <p class="sr" id="oSummary"></p>
       <!-- Hinweise stehen unter dem Knopf: ihre Länge ändert sich mit jedem Kurs, der Knopf soll nicht springen -->
       <div class="hint after-submit" id="oHint" aria-live="polite"></div>
@@ -1644,6 +1726,9 @@ function updateTicket() {
   try { sum = `${describe(buildOrder())}.${notional && !noExec ? ` ${side === 'buy' ? 'Gesamt' : 'Erlös'} ca. ${eur(side === 'buy' ? notional + fee : notional - fee)}.` : ''}`; } catch (e) { sum = `Noch nicht vollständig: ${e.message}.`; }
   setText(v('oSummary'), S.symbol ? sum : '');
   if (btn.getAttribute('aria-busy') !== 'true') btn.disabled = !loggedIn() || limOut !== null || overEve || lost || pick;
+  // Vorbereiten für den Infomonitor (Seite „Order freigeben“): nur mit gekoppeltem Gerät, Hauptdepot, Market oder Limit an der Börse
+  const prep = v('oPrep');
+  if (prep) prep.hidden = !loggedIn() || !((S.profile?.einkDevices ?? 0) > 0) || accK !== 'main' || eveOn(t) || !['market', 'limit'].includes(type);
   v('oLogin').hidden = loggedIn();
   renderMyOrders();
   psRefresh(type, t, p, pos);
@@ -1878,6 +1963,23 @@ async function submitOrder(e) {
   }
 }
 
+/** Order für den Infomonitor vorbereiten (PUT /api/eink/prep): am Gerät mit doppeltem Druck freigeben, nicht sofort senden */
+async function prepOrder() {
+  let o;
+  try { o = buildOrder(); } catch (err) { toast(err.message, 'err'); return; }
+  if (o.bracket || o.oco || o.peak) { toast('Am Infomonitor nur einfache Orders (ohne Bracket, OCO, Iceberg)', 'err'); return; }
+  const pos = position();
+  const shortQty = o.side === 'sell' ? Math.max(0, o.qty - Math.max(0, pos)) : 0;
+  const warn = shortQty > 0 ? `<p class="warn">Das wäre ein <b>Leerverkauf</b> über ${int(shortQty)} Stück.</p>` : '';
+  const ok = await ask({ title: 'Am Infomonitor freigeben?', html: `<p>${esc(describe(o))}</p>${warn}<p>Die Order geht <b>noch nicht</b> an die Börse. Sie wartet auf der Infomonitor-Seite „Order freigeben“ und wird erst mit zweimal „Weiter“ (je 1 s) gesendet – mit denselben Prüfungen wie hier. Hat sich der Kurs bis dahin zu weit bewegt, lehnt der Server ab.</p><p class="muted small">Eine neue Vorbereitung ersetzt die alte. Wie lange sie gilt, stellst du unter Einstellungen › Infomonitor › Seiten ein.</p>`, ok: 'Vorbereiten' });
+  if (!ok) return;
+  try {
+    const r = await api('/api/eink/prep', { method: 'PUT', body: { symbol: o.symbol, side: o.side, qty: o.qty, type: o.orderType, price: o.price, tif: o.tif ?? 'day', account: o.account ?? 'main' } });
+    const until = r.prep ? time(r.prep.until) : '';
+    toast(`Vorbereitet – am Infomonitor freigeben${until ? ` (bis ${until} Uhr)` : ''}`, 'ok');
+  } catch (err) { toast(err.message, 'err'); }
+}
+
 // ---------------------------------------------------------------- Order-Rückmeldung
 let unsure = null;      // {key, cid, ts}: zuletzt gesendete Order ohne sichere Antwort
 let inflight = null;    // {symbol, side, account, fills[]}: Ausführungen der gerade gesendeten Order sammeln
@@ -1988,6 +2090,12 @@ export function prefill({ symbol, side: sd, qty, type, price, account, tif, why 
   setTimeout(() => { v('ticket')?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); if (!coarse()) v('oQty')?.focus(); }, 50);
 }
 
+/** Seite im Ticket wählen (Handelsansichten: Knöpfe K/V, Kaufen/Verkaufen im Orderbuch und in der Heatmap) */
+export function ticketSide(sd) {
+  setSide(sd === 'sell' ? 'sell' : 'buy');
+  if (!coarse()) v('oQty')?.focus({ preventScroll: true });
+}
+
 function quickQty(f) {
   const t = ticker();
   const p = activePortfolio();
@@ -2065,6 +2173,7 @@ export function initTrade(nav) {
     new IntersectionObserver((es) => { for (const e of es) document.body.classList.toggle('ticket-visible', e.isIntersecting); }, { rootMargin: '0px 0px -120px 0px', threshold: 0.25 }).observe($('#ticketCard'));
   }
   typeOptions();
+  initMarketMap();
   chart = new CandleChart($('#chart'));
   // Vollbild: die ganze Chart-Karte (Zeitraum, Darstellung, Chart) über die Seite legen
   const fsCard = $('#chart').closest('.card');
@@ -2086,6 +2195,7 @@ export function initTrade(nav) {
   loadChart();
   const form = v('ticket');
   form.addEventListener('submit', submitOrder);
+  v('oPrep')?.addEventListener('click', prepOrder);
   $('#sTabBody').addEventListener('submit', async (e) => {
     const f = e.target.closest('.ana-form');
     if (!f) return;
@@ -2158,7 +2268,7 @@ export function initTrade(nav) {
     if (e.key === 'Escape') { e.target.value = ''; setFilter({ q: '' }); }
     // Enter: genau ein Treffer → direkt öffnen
     if (e.key === 'Enter') {
-      const hits = filterTickers(S.tickers, { ...mf, q: e.target.value }, { watch: watchSet(), sectorName });
+      const hits = filterTickers(S.tickers, { ...mf, q: e.target.value }, { watch: watchSet(), held: new Set(heldMap().keys()), sectorName });
       if (hits.length === 1) { e.target.blur(); selectSymbol(hits[0].symbol, { go: true }); }
     }
   });
@@ -2173,6 +2283,14 @@ export function initTrade(nav) {
     const a = e.target.closest('[data-act]');
     if (!a) return;
     const act = a.dataset.act;
+    if (act === 'trdCap') { $('#sTabBody')?.classList.toggle(`cap-${a.dataset.cap}`); return; }
+    if (act === 'stNewsAll') { newsAll = newsAll === S.symbol ? '' : S.symbol; renderStabs(); return; }
+    if (act === 'mgrpAll') {
+      const g = a.dataset.g;
+      if (groupAll.has(g)) groupAll.delete(g); else groupAll.add(g);
+      renderMarketList();
+      return;
+    }
     if (act === 'mgrp') {
       const g = a.dataset.g;
       if (groupClosed.has(g)) groupClosed.delete(g); else groupClosed.add(g);

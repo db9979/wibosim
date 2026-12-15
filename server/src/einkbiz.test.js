@@ -24,7 +24,7 @@ Object.assign(settings.game, { dayMs: 60_000, tickMs: 1000, rivalsEnabled: false
 settings.news.enabled = false;
 
 const H = 3_600_000;
-const FOUND = { name: 'Nordlicht Werke', legal: 'AG', sector: 'tech', hq: 'Rostock', desc: 'Wir bauen sparsame Steuerchips für Wärmepumpen in Wiborien.', capital: 40_000, levers: { price: 'premium', invest: 'normal', focus: 'ausgewogen', debt: 'niedrig' } };
+const FOUND = { name: 'Nordlicht Werke', legal: 'AG', sector: 'tech', hq: 'Kutterbrück', desc: 'Wir bauen sparsame Steuerchips für Wärmepumpen in Wiborien.', capital: 40_000, levers: { price: 'premium', invest: 'normal', focus: 'ausgewogen', debt: 'niedrig' } };
 
 async function setup() {
   const g = new Game({ store: new Store(fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-einkbiz-'))), sendTo: () => {} });
@@ -106,7 +106,7 @@ test('Börsennachrichten: nur börsenrelevant, eigene Werte zuerst, dann Wirkung
   assert.ok(!d.items.some((x) => /Redaktion|Uralte|ohne Wirkung/.test(x.title)), 'Redaktion, Altes und echte Meldungen ohne Wirkung fallen weg');
   const real = d.items.find((x) => /Echte Meldung aus/.test(x.title));
   assert.ok(real, 'echte Meldung mit Wirkung erscheint');
-  assert.equal(real.tag, 'USA');
+  assert.equal(real.tag, 'Übersee');   // Regionen ohne echte Länder (wibonews.js)
   assert.match(real.effect, /Weltkonjunktur besser/);
   assert.match(real.effect, /Wirkung auf Wiborien 35 %/);
   assert.ok(d.pos >= 2 && d.neg >= 1);
@@ -198,8 +198,8 @@ test('Bedienung auf zwei Seiten: Tasten und Gesten & Tipps enden über Fußzeile
     const m = { id, head: 'Bedienung', data: { v: 1 }, foot: { battery: 80, count: 7, index: 2, qr: 'https://example.invalid/#hilfe' } };
     const svg = pageSvg(m, '10:00');
     assertNoOverflow(svg, id);
-    // frei bis zum QR-Code (dessen Oberkante liegt bei etwa y 690): links davon kein Inhalt ab y 640
+    // frei bis zum QR-Code (dessen Oberkante liegt bei etwa y 695): links davon kein Inhalt ab y 680
     const px = rasterize(svg);
-    for (let y = 640; y < 749; y++) for (let x = 0; x < 400; x++) if (px[y * W + x] !== 3) assert.fail(`${id}: Inhalt bei x=${x}, y=${y}`);
+    for (let y = 680; y < 744; y++) for (let x = 0; x < 400; x++) if (px[y * W + x] !== 3) assert.fail(`${id}: Inhalt bei x=${x}, y=${y}`);
   }
 });

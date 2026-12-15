@@ -5,7 +5,7 @@ import { roundTick, tickOf, MIN_TICK } from './orderbook.js';
 import { onTick, tickError } from '../public/js/ticksize.js';
 import { applyFill } from './accounts.js';
 import { rnd, clamp, fmt, pushFront } from './util.js';
-import { runBots, auctionLadder } from './bots.js';
+import { runBots, auctionLadder, mmSkew } from './bots.js';
 import { VIOLATIONS } from './regulator.js';
 import { checkCryptoBuy, cryptoFillOk } from './cryptocap.js';
 import { gapPct, quoteFair, mmMid } from './offex.js';
@@ -548,7 +548,8 @@ export class Exchange {
     const fired = new Set();
     const keep = [];
     const pending = this.openPending;
-    for (const c of this.condOrders) {
+    const list = this.condOrders;
+    for (const c of list) {
       if (fired.has(c.oco) && c.oco) continue;            // OCO-Partner bereits ausgelöst
       const s = this.g.stocks.get(c.symbol);
       const acc = this.g.account(c.accountId);
@@ -595,7 +596,12 @@ export class Exchange {
       }
       this.g.markDirty(acc);
     }
-    this.condOrders = keep.filter((c) => !(c.oco && fired.has(c.oco)));
+    // Nicht die Momentaufnahme zurückschreiben: Während der Schleife kann die Liste ersetzt worden sein – eine ausgelöste
+    // Order streicht per Selbsthandel/Deckungsprüfung eine ruhende Mutter-Order, #dropOrphans nimmt deren wartende
+    // Bracket-Beine heraus. Mit `keep` kämen diese Beine ohne Mutter-Order zurück. Deshalb nur entfernen, was hier
+    // ausgelöst wurde oder entfallen ist; Änderungen von außen bleiben erhalten.
+    const kept = new Set(keep), seen = new Set(list);
+    this.condOrders = this.condOrders.filter((c) => (kept.has(c) || !seen.has(c)) && !(c.oco && fired.has(c.oco)));
     if (pending) {
       for (const sym of pending) { const s = this.g.stocks.get(sym); if (!s || s.delisted || this.isContinuous(s)) pending.delete(sym); }
       if (!pending.size) this.openPending = null;
@@ -703,11 +709,12 @@ export class Exchange {
         if (t.auction) g.prog.event(p, 'auction');
         if (realized > 0) g.prog.event(p, 'profit');
         if (before < 0 && side === 'buy' && realized > 0) g.unlock(p, 'short_profit');
-        g.pol.checkTrade(p, s, side);
+        g.pol.checkTrade(p, s, side, notional);
       }
       if (ord.meta.bracket) this.#activateBracket(ord);
     }
     s.last = t.price;
+    if (!t.evening) this.g.derivs?.noteTrade(s, t.price, t.qty, this.now(), !!t.auction);   // Referenzkurs für den Barausgleich der Optionsscheine (Spieluhr)
     s.high = Math.max(s.high, t.price);
     s.low = Math.min(s.low, t.price);
     s.volume += t.qty;
@@ -720,11 +727,23 @@ export class Exchange {
       // Krypto (cryptoImpactScale): der abklingende Impuls der vielen kleinen Orders war bei WIBC das Minutenrauschen – realisierte
       // Vola aus Minutenkerzen rund 300 % bei ausgewiesenen 85 %, lange Dochte (docs/BALANCING.md, Abschnitt 27)
       const thin = ((s.liq ?? 1) < 1 ? (s.liq ?? 1) ** (cfg.smallCapImpact ?? 0) : 1) * (s.kind === 'crypto' ? cfg.cryptoImpactScale ?? 1 : 1);
-      s.imp = clamp(s.imp + (sign * cfg.impactPerDepth * notional * thin) / depthNotional(s), -0.15, 0.15);
+      // Spieler-Aggressor: ein Teil des Impulses ist dauerhaft (#permImpact, Wurzelgesetz über den ganzen Auftrag), nur der
+      // Rest klingt ab. Bots unverändert (rein temporär).
+      const aggAcc = t.aggressor === 'buy' ? buyer : seller;
+      // ETFs ausgenommen: Ausgabe und Rücknahme von Anteilen halten ihren Kurs am NAV, ein dauerhafter Impuls im Fonds selbst
+      // ließe ihn davon weglaufen (der Impuls gehört zu den Bestandteilen)
+      const phi = aggAcc && s.kind !== 'etf' && cfg.playerPermImpact !== false ? clamp(cfg.impactPermShare ?? 0.4, 0, 0.9) : 0;
+      // Bot-Aggressor (botImpactScale, Abschnitt 60): ihr abklingender Impuls war das Minutenrauschen der Aktien – realisierte
+      // Vola aus Minutenkursen ein Vielfaches der Tagesvola, Stopps lösten zufällig aus. Krypto hat eigene Werte (cryptoImpactScale).
+      const botK = aggAcc || s.kind === 'crypto' ? 1 : clamp(cfg.botImpactScale ?? 1, 0, 1);
+      s.imp = clamp(s.imp + ((1 - phi) * sign * cfg.impactPerDepth * notional * thin * botK) / depthNotional(s), -0.15, 0.15);
+      if (phi > 0) this.#permImpact(s, g.ownerOf(aggAcc), sign * notional, thin, phi);
       if (t.aggressor === 'buy' ? buyer : seller) s.toxic = Math.min(1, s.toxic + (0.3 * notional) / depthNotional(s));
     }
     this.#candle(s, t.price, t.qty, t.ts);
-    const pub = { symbol: s.symbol, price: t.price, qty: t.qty, side: t.aggressor, ts: t.ts, player: !!(buyer || seller), auction: !!t.auction, evening: !!t.evening };
+    // öffentliches Umsatzband: ohne Kennzeichen, ob ein Spieler beteiligt war – sonst ließe sich gezielt gegen große
+    // Spielerorders handeln (ihr Kursimpuls klingt ab). Eigene Abschlüsse erkennt der Client an den eigenen Ausführungen.
+    const pub = { symbol: s.symbol, price: t.price, qty: t.qty, side: t.aggressor, ts: t.ts, auction: !!t.auction, evening: !!t.evening };
     pushFront(s.tape, pub, 50);
     this.pendingTrades.push(pub);
 
@@ -740,7 +759,76 @@ export class Exchange {
     }
     // Mehrfachkonten (multiacct.js): Werte-Verschiebung zwischen zwei Spielern über das Orderbuch
     g.diag?.onTrade(s, t, buyer, seller);   // Handelsanteile, Slippage, Spielerpaare (diaglog.js)
+    g.mwhy?.onTrade(s, t, buyer, seller);   // Umsatz je Teilnehmerart und Konto, große Orders (marketwhy.js)
     if (buyer && seller) g.multi?.noteTrade({ buyerOwner: g.ownerOf(buyer), sellerOwner: g.ownerOf(seller), price: t.price, qty: t.qty, mid: t.auction ? t.price : (s.midBefore ?? s.last) });
+  }
+
+  // ================================================================ Dauerhafter Kursimpuls großer Spieleraufträge
+  /**
+   * Wurzelgesetz des Market Impact (Almgren/Kyle; Bouchaud: I ≈ Y·σ·√(Q/V)): Der dauerhafte Teil hängt an der Größe des
+   * ganzen Auftrags Q (Summe der Ausführungen einer Person in einem Wert, klingt mit impactMetaHalfLifeDays ab), nicht an
+   * der einzelnen Teilausführung – Stückeln spart nichts. Mit x = |Q| / Markttiefe: P(Q) = φ · impactPerDepth · min(x, √x).
+   * Bis zur Markttiefe ist der dauerhafte Teil also genau der Anteil φ des bisherigen (linearen) Impulses – kleine
+   * Aufträge kosten so viel wie früher –, darüber wächst er nur noch mit der Wurzel. Jede Ausführung verschiebt den fairen Kurs um P(Q_neu) −
+   * P(Q_vorher); ein sofortiges Zurückhandeln hebt die Verschiebung wieder auf (kein Gratisgewinn). Grenzen: je Auftrag
+   * impactPermMax, je Wert und Handelstag (alle Spieler zusammen) impactPermDayCap. Der verschobene faire Kurs wird danach
+   * wie jede Neubewertung langsam zum inneren Wert gezogen (pullHalfLifeDays) – Spieler bewegen Kurse realistisch, aber
+   * nicht beliebig und nicht für immer. Ursache in „Warum bewegt sich der Kurs?“ (causes.js); der Spieler bekommt einen
+   * Hinweis (Nachricht 'impact', gesammelt je Takt).
+   */
+  #permImpact(s, owner, signedNotional, thin, phi) {
+    const g = this.g, cfg = this.cfg;
+    const depth = depthNotional(s);
+    if (!(depth > 0) || !owner || s.delisted) return;
+    this.meta ??= new Map();
+    const k = `${owner}\t${s.symbol}`;
+    const now = this.now();
+    const e = this.meta.get(k);
+    const q0 = e ? this.#metaDecayed(e, now) : 0;
+    const q1 = q0 + signedNotional;
+    const kappa = phi * cfg.impactPerDepth * thin;
+    const pmax = cfg.impactPermMax ?? 0.02;
+    // bis zur Markttiefe proportional (Anteil φ des bisherigen Impulses), darüber mit der Wurzel (konkav, gedeckelt)
+    const P = (q) => { const x = Math.abs(q) / depth; return Math.sign(q) * Math.min(pmax, kappa * Math.min(x, Math.sqrt(x))); };
+    let inc = P(q1) - P(q0);
+    // Tagesgrenze je Wert (alle Spieler): der dauerhafte Teil bleibt innerhalb ±impactPermDayCap
+    const cap = cfg.impactPermDayCap ?? 0.03;
+    if (!s.ppDay || s.ppDay.day !== g.day) s.ppDay = { day: g.day, lr: 0 };
+    const lr = clamp(s.ppDay.lr + inc, -cap, cap);
+    inc = lr - s.ppDay.lr;
+    s.ppDay.lr = lr;
+    this.meta.set(k, { q: q1, t: now });
+    if (this.meta.size > 5000) for (const [kk, x] of this.meta) if (Math.abs(this.#metaDecayed(x, now)) < 1) this.meta.delete(kk);
+    if (!inc) return;
+    g.causes?.with('Orderfluss: große Aufträge (dauerhafter Teil des Kursimpulses)', () => g.econ.shiftFair(s, Math.exp(inc)));
+    this.impNote ??= new Map();
+    const n = this.impNote.get(k) ?? { owner, symbol: s.symbol, lr: 0 };
+    n.lr += inc;
+    this.impNote.set(k, n);
+  }
+  #metaDecayed(e, now) {
+    const hl = this.cfg.impactMetaHalfLifeDays ?? 0.5;
+    const d = this.g.clock.dayFraction(Math.max(0, now - e.t));
+    return e.q * Math.exp((-Math.LN2 * d) / Math.max(1e-6, hl));
+  }
+  /** Läuft für diese Person ein Auftrag mit spürbarem dauerhaftem Impuls in diesem Wert? (Schutzfrist der Hebelprodukte) */
+  metaActive(owner, sym) {
+    const e = this.meta?.get(`${owner}\t${sym}`);
+    const s = this.g.stocks.get(sym);
+    if (!e || !s) return false;
+    const q = this.#metaDecayed(e, this.now());
+    const x = Math.abs(q) / Math.max(1, depthNotional(s));
+    return this.cfg.impactPerDepth * Math.min(x, Math.sqrt(x)) * (this.cfg.impactPermShare ?? 0.4) >= 5e-4;
+  }
+  /** gesammelte Hinweise an die Spieler (einmal je Takt) */
+  #flushImpactNotes() {
+    if (!this.impNote?.size) return;
+    for (const n of this.impNote.values()) {
+      if (Math.abs(n.lr) < 5e-4) continue;
+      const pct = (Math.exp(n.lr) - 1) * 100;
+      this.g.sendTo(n.owner, { type: 'impact', symbol: n.symbol, permPct: Math.round(pct * 100) / 100 });
+    }
+    this.impNote.clear();
   }
 
   #candle(s, px, qty, ts) {
@@ -768,7 +856,9 @@ export class Exchange {
     this.#dropOrphans(s);
     if (!r.price && kind !== 'close') {
       // keine Umsätze: Taxe (Mitte des Market Makers) wird Referenz- und Eröffnungskurs, ohne Umsatz
-      const taxe = quoteFair(s) * Math.exp(s.imp ?? 0);
+      // Rohstoffe, Devisen, Anleihen: mit dem Lagerabschlag des Market Makers wie im Handel – sonst öffnet der Wert
+      // jeden Tag um diesen Abschlag neben dem Schlusskurs (BALANCING.md 58)
+      const taxe = quoteFair(s) * Math.exp(s.imp ?? 0) * (s.kind === 'commodity' || s.kind === 'fx' || s.kind === 'bond' ? 1 - mmSkew(s) : 1);
       if (Number.isFinite(taxe) && taxe > 0) { s.last = roundTick(taxe); s.high = Math.max(s.high, s.last); s.low = Math.min(s.low, s.last); }
     }
     s.refAuction = r.price ?? s.last;
@@ -1022,7 +1112,7 @@ export class Exchange {
     this.#dailyRecalls();
   }
 
-  /** Nach der Schlussauktion: Tagesorders verfallen, Leihgebühren werden gebucht */
+  /** Nach der Schlussauktion: Tagesorders verfallen, Leihgebühren und (alle paar Tage) Zinsen werden gebucht */
   onDayClose() {
     for (const s of this.g.stocks.values()) {
       for (const o of s.book.removeWhere((o) => isBot(o.ownerId), 'cancelled')) void o;
@@ -1043,6 +1133,7 @@ export class Exchange {
         this.#bookFee(acc, fee, 'borrow');
       }
     }
+    this.g.interest?.book();   // Zinsen gutschreiben bzw. belasten (alle interestBookDays Handelstage)
   }
 
   // ================================================================ Takt
@@ -1072,6 +1163,8 @@ export class Exchange {
       this.#processConditional();
     }
     this.#accrueBorrow(dtMs);
+    this.#flushImpactNotes();
+    this.g.interest?.accrue(dtMs);   // Guthaben-, Rebate- und Sollzinsen abgrenzen (interest.js)
   }
 
   /** Persistierbare Orders eines Kontos (Buch + bedingt) */

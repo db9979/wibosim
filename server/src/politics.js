@@ -5,13 +5,22 @@
 // Vorlagen kommen aus dem Koalitionsvertrag, von Spielern (Bausteine + Mitzeichner) oder aus dem Katalog –
 // gewichtet nach Lobbyinteressen und Themen aus den echten Nachrichten.
 import { tokenize } from './newsanalysis.js';
-import { BILLS, SECTORS, BILL_TEMPLATES, SECTOR_PHRASE } from './world.js';
+import { BILLS, SECTORS, BILL_TEMPLATES, SECTOR_PHRASE, POLICY_HALF_LIFE_YEARS } from './world.js';
 import { addPolicyEffect } from './fundamentals.js';
 import { rnd, gauss, clamp, normCdf, uid, fmt, pctDe } from './util.js';
 import { areaOf } from '../public/js/budgetcore.js';
 import { PolAi } from './polai.js';
+import { deNum, deInt, fitText } from './inboxtext.js';
 
-const NPC_SD = 0.04;
+/** Markterwartung lesbar: unter 1 % bzw. über 99 % nicht als glatte 0 % oder 100 % zeigen */
+const expectPct = (p) => (!Number.isFinite(p) ? '–' : p < 0.005 ? 'unter 1 %' : p > 0.995 ? 'über 99 %' : `${Math.round(p * 100)} %`);
+
+/**
+ * Streuung des Ja-Anteils der Fraktionen um die Grundhaltung (Standardabweichung). Früher 0,04: Der Ausgang war fast sicher,
+ * und schon wenige Spielerstimmen kippten die Erwartung von 50 % auf nahezu 100 %. Mit 0,10 bleiben Abweichler und
+ * Überraschungen plausibel, und eine einzelne Stimme verschiebt die Erwartung nur stetig.
+ */
+export const NPC_SD = 0.1;
 const SOURCE = 'Parlament von Wiborien';
 const CHAMBER = 'Länderkammer';
 const COURT = 'Verfassungsgericht von Wiborien';
@@ -25,6 +34,17 @@ const STAGES = {
 };
 export const STAGE_LABELS = Object.fromEntries(Object.entries(STAGES).map(([k, v]) => [k, v.label]));
 const DAY = 86_400_000;
+
+// ---------------------------------------------------------------- Texte für den Posteingang
+const pc0 = (x) => `${deInt(Number(x ?? 0) * 100)} %`;
+/** Gewinnwirkung je Branche: „+6 %“, „−2,5 %“ */
+const effPct = (x) => `${x > 0 ? '+' : '−'}${deNum(Math.abs(x * 100), 0, 1)} %`;
+/** „Medien +6 %, Werbung +3 %“ – die stärksten Wirkungen zuerst */
+export function effectsTxt(effects, max = 4) {
+  const list = Object.entries(effects ?? {}).filter(([, v]) => Math.abs(v) >= 0.001).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+  const txt = list.slice(0, max).map(([k, v]) => `${SECTORS[k]?.name ?? k} ${effPct(v)}`).join(', ');
+  return list.length > max ? `${txt} und ${list.length - max} weitere` : txt;
+}
 
 /**
  * Gewinnwirkung beschlossener Gesetze (und Studienergebnisse) je Aktie: Name statt interner ID (politics.js billTitle),
@@ -103,9 +123,9 @@ export class Politics {
   /** Aufhebungsvorlage zu einem geltenden Gesetz: Wirkung, Kosten und (noch nicht abgeklungene) Makrowirkung mit umgekehrtem Vorzeichen */
   #repealOf(rec) {
     const effects = Object.fromEntries(Object.entries(rec.effects).map(([sec, v]) => [sec, +(1 / (1 + v) - 1).toFixed(4)]));
-    // Makrowirkung klingt mit ½ Spieljahr Halbwertszeit ab (world.js) – nur der Rest wird zurückgenommen
+    // Makrowirkung klingt mit POLICY_HALF_LIFE_YEARS ab (world.js) – nur der Rest wird zurückgenommen
     const years = rec.day != null ? Math.max(0, this.g.day - rec.day) / this.cfg.daysPerYear : 1;
-    const left = Math.pow(0.5, years / 0.5);
+    const left = Math.pow(0.5, years / POLICY_HALF_LIFE_YEARS);
     const macro = Object.fromEntries(Object.entries(rec.macro ?? {}).map(([k, v]) => [k, +(-v * left).toFixed(3)]).filter(([, v]) => v));
     const base = rec.title.replace(/ \(Kompromissfassung\)$/, '');
     return { id: `repeal:${rec.key}`, repeals: rec.key, title: `Aufhebung: ${base}`, axis: rec.axis, axisSign: -1, effects, macro, cost: -(rec.cost ?? 0), legal: 0 };
@@ -121,20 +141,29 @@ export class Politics {
     for (const p of this.g.players.values()) if (!p.banned && (p.lastSeen ?? 0) > since) n++;
     return n;
   }
+  /**
+   * Gewicht der Spielerstimmen im Parlament: stetig mit der Zahl n der zählenden Stimmen, ohne Quorum-Stufe –
+   * playerWeight · n / (n + ref), ref = max(10, 30 % der aktiven Spieler). Früher galt w = 0 unter dem Quorum (3) und
+   * danach sofort ≈ 0,22: Die dritte Stimme bewegte die Erwartung und damit eine ganze Branche um 2–3 % in einem Schritt.
+   */
   #weight(n) {
-    if (n < this.cfg.quorum) return 0;
+    if (!(n > 0)) return 0;
     const ref = Math.max(10, this.#activePlayers() * 0.3);
-    return this.cfg.playerWeight * Math.min(1, Math.sqrt(n) / Math.sqrt(ref));
+    return this.cfg.playerWeight * (n / (n + ref));
   }
+  /** Stimmen, die zählen: ohne ruhende Stimmen (Handel vor der eigenen Stimme, Aufsicht) */
+  static #counted(e) { return Object.values(e.votes ?? {}).filter((v) => !v.void); }
+  /** Für den Markt sichtbare Stimmen: zählende, vor der verdeckten Schlussphase abgegebene */
+  static #visible(e) { return Politics.#counted(e).filter((v) => !(e.secretFrom > 0) || v.ts < e.secretFrom); }
 
   /** Wahrscheinlichkeit, dass das Parlament zustimmt (nur sichtbare Information) */
-  #pParl(e, votes = Object.values(e.votes ?? {})) {
+  #pParl(e, votes = Politics.#visible(e)) {
     if (['laenderkammer', 'gericht'].includes(e.stage)) return 1;
     const n = votes.length;
     const w = this.#weight(n);
     const yes = n ? votes.filter((v) => v.yes).length / n : 0.5;
     const mean = (1 - w) * e.baseline + w * yes;
-    const sd = e.stage === 'abstimmung' ? NPC_SD : NPC_SD * 1.8;   // vor der Abstimmung ist mehr offen
+    const sd = e.stage === 'abstimmung' ? NPC_SD : NPC_SD * 1.5;   // vor der Abstimmung ist mehr offen
     return normCdf((mean - 0.5) / sd);
   }
   #pChamber(e) { return e.stage === 'gericht' ? 1 : e.chamberP; }
@@ -156,8 +185,8 @@ export class Politics {
     return out;
   }
 
-  #reprice(e, fn) {
-    this.g.causes?.set(`Abstimmung: ${e.bill.title}`);
+  #reprice(e, fn, label = `Abstimmung: ${e.bill.title}`) {
+    this.g.causes?.set(label);
     this.g.econ.revalue(() => {
       fn?.();
       if (this.pipeline.includes(e)) { e.pParl = this.#pParl(e); e.p = this.#total(e); }
@@ -212,7 +241,7 @@ export class Politics {
     const bill = { id: tpl.id, title: tpl.title, axis: tpl.axis, effects: { ...tpl.effects }, macro: { ...(tpl.macro ?? {}) }, cost: tpl.cost ?? 0, legal: tpl.legal ?? 0, byOpposition: !!tpl.byOpposition };
     if (tpl.key) bill.key = tpl.key;
     if (tpl.repeals) { bill.repeals = tpl.repeals; bill.axisSign = -1; }
-    if (tpl.ki) { bill.ki = true; bill.reason = tpl.reason; }   // Vorschlag aus den Nachrichten (polai.js)
+    if (tpl.news && tpl.reason) { bill.reason = tpl.reason; if (tpl.ki) bill.ki = true; }   // Vorschlag aus den Nachrichten (polai.js; ki: Text vom Sprachmodell)
     const e = {
       id: uid(4), bill, stage: 'lesung', startedAt: now, stageEndsAt: now + V * STAGES.lesung.f, votes: {},
       baseline: this.gov ? this.gov.baseline(bill) : rnd(0.4, 0.6), chamberP: this.gov ? this.gov.chamberApproval(bill) : 0.85,
@@ -290,17 +319,57 @@ export class Politics {
   }
 
   // ================================================================ Abstimmung
+  /**
+   * Stimme abgeben. Die Neubewertung läuft gebündelt im Takt (tick, vor dem Handel der Market Maker), höchstens alle
+   * polRepriceMin Handelsminuten – nicht mehr sofort je Stimme. Aufsicht: Wer in den polPreVoteMin Handelsminuten davor
+   * Werte der betroffenen Branchen in Richtung seiner Stimme gehandelt hat, dessen Stimme ruht (zählt nicht) – dazu
+   * Verwarnung bzw. Bußgeld (regulator.js checkPreVote).
+   */
   vote(p, billId, yes) {
     const e = this.cur;
     if (!e || e.id !== billId) throw new Error('Keine laufende Abstimmung zu dieser Vorlage');
     if (!(p.id in e.votes)) { p.votes = (p.votes ?? 0) + 1; this.g.prog.event(p, 'vote'); }
     const conflict = this.#conflict(p, e.bill);
     const mp = this.gov?.mps().some((x) => x.pid === p.id) ?? false;
-    e.votes[p.id] = { yes: !!yes, ts: this.g.clock.now(), name: p.name, conflict, mp };
+    const now = this.g.clock.now();
+    const hit = this.#preVoteCheck(p, e, !!yes, now);
+    const voided = !!e.voided?.[p.id] || !!hit;
+    if (hit) (e.voided ??= {})[p.id] = true;
+    e.votes[p.id] = { yes: !!yes, ts: now, name: p.name, conflict, mp, ...(voided ? { void: true } : {}) };
     this.g.markDirty(p);
-    if (!this.isSecret()) this.#reprice(e);
+    if (!this.isSecret() && !voided) e.repricePending = true;
+    if (hit) {
+      this.g.findings([{ owner: p.id, kind: 'prevote', detail: hit.detail }]);
+      this.g.notify(p.id, { kind: 'politics', title: 'Deine Stimme ruht', text: `Die Börsenaufsicht hat Handel in betroffenen Werten kurz vor deiner Stimme zu „${e.bill.title}“ festgestellt (${hit.detail}). Deine Stimme ist registriert, zählt aber nicht – wer erst kauft und dann mit seiner Stimme den Kurs bewegt, soll daran nichts verdienen.`, action: { polTab: 'gesetz', label: 'Zur Gesetzgebung' } });
+    }
     this.#broadcast();
     return this.view(p.id);
+  }
+
+  /** Abrechnungsfenster in ms für min Handelsminuten (8,5-h-Sitzung; Turbo: Anteil des Spieltags) */
+  #minutesMs(min) {
+    const perMs = this.g.clock.dayFraction(1);
+    return min > 0 && perMs > 0 ? (min / 510) / perMs : 0;
+  }
+  /** Handel vor der eigenen Stimme (Aufsicht): Befund oder null */
+  #preVoteCheck(p, e, yes, now) {
+    if (!this.g.cfg.regulatorEnabled || !this.g.reg?.checkPreVote) return null;
+    const W = this.#minutesMs(Number(this.cfg.polPreVoteMin ?? 30));
+    if (!(W > 0)) return null;
+    return this.g.reg.checkPreVote({ owner: p.id, effects: e.bill.effects, yes, since: now - W, minutes: Number(this.cfg.polPreVoteMin ?? 30) });
+  }
+  /** Eigener Handel, der vor einer Stimme jetzt auffiele (für den Hinweis im Abstimmungsdialog) */
+  preVoteHint(pid) {
+    const e = this.cur;
+    if (!e || !pid || !this.g.cfg.regulatorEnabled || !this.g.reg?.preVoteTrades) return null;
+    const min = Number(this.cfg.polPreVoteMin ?? 30);
+    const W = this.#minutesMs(min);
+    if (!(W > 0)) return null;
+    const now = this.g.clock.now();
+    const list = this.g.reg.preVoteTrades(pid, e.bill.effects, now - W);
+    if (!list.length) return { minutes: min, trades: [] };
+    const last = Math.max(...list.map((t) => t.ts));
+    return { minutes: min, until: last + W, trades: [...new Set(list.map((t) => t.sym))].slice(0, 5), yesRisk: list.some((t) => t.yes), noRisk: list.some((t) => t.no) };
   }
 
   /** Interessenregister: Abstimmende mit Interessen/Mandat und Antragsteller – jede Person nur einmal */
@@ -332,8 +401,13 @@ export class Politics {
     return share >= 0.2 ? Math.round(share * 100) : 0;
   }
 
-  /** Aufsicht: Handel in betroffenen Werten nach eigener Stimmabgabe in der verdeckten Schlussphase */
-  checkTrade(p, s, side) {
+  /**
+   * Aufsicht: jede eigene Ausführung (Aktien, Hebelprodukte auf Aktien) merken – für die Regel „Handel vor der eigenen
+   * Stimme“ (regulator.js) – und Handel in betroffenen Werten nach eigener Stimmabgabe in der verdeckten Schlussphase melden.
+   * notional: Basiswert-Volumen in € (für die Bagatellgrenze).
+   */
+  checkTrade(p, s, side, notional = 0) {
+    if (this.g.cfg.regulatorEnabled && s?.kind === 'stock' && s.sector) this.g.reg?.noteTrade?.({ owner: p.id, sym: s.symbol, sector: s.sector, side, notional, ts: this.g.clock.now() });
     const e = this.cur;
     if (!e || !this.isSecret() || !this.g.cfg.regulatorEnabled) return;
     const v = e.votes[p.id];
@@ -391,12 +465,57 @@ export class Politics {
     }
   }
 
-  #drop(e, passed, reason, share = null) {
+  #drop(e, passed, reason, share = null, opts = {}) {
     this.g.econ.revalue(() => { this.pipeline = this.pipeline.filter((x) => x !== e); });
-    this.#record(e, passed, reason, share);
+    this.#record(e, passed, reason, share, opts);
   }
 
-  #record(e, passed, reason, share) {
+  /** Werte im Depot eines Spielers, deren Branche die Vorlage betrifft (größte Position zuerst) */
+  #affected(p, bill) {
+    const out = [];
+    for (const [sym, pos] of Object.entries(p?.positions ?? {})) {
+      const s = this.g.stocks.get(sym);
+      const eff = s ? bill.effects?.[s.sector] ?? 0 : 0;
+      if (!pos?.qty || Math.abs(eff) < 0.001) continue;
+      out.push({ sym, eff, val: Math.abs(pos.qty * s.last), short: pos.qty < 0 });
+    }
+    return out.sort((a, b) => b.val - a.val);
+  }
+  /** „NVLT, SOLR und 2 weitere“ (Leerverkauf markiert) */
+  static #symList(list, max = 3) {
+    const t = list.slice(0, max).map((x) => `${x.sym}${x.short ? ' (short)' : ''}`).join(', ');
+    return list.length > max ? `${t} und ${list.length - max} weitere` : t;
+  }
+
+  /**
+   * Endgültiger Ausgang einer Vorlage (beschlossen, gescheitert, gegenstandslos) für den Antragsteller und alle, die im
+   * Parlament abgestimmt haben – mit eigener Stimme, Wirkung und betroffenen Werten im eigenen Depot.
+   */
+  #outcomeMsg(e, pid, passed, reason, proposer) {
+    const p = this.g.players.get(pid);
+    const v = e.votes?.[pid];
+    const effects = effectsTxt(e.bill.effects);
+    const aff = this.#affected(p, e.bill);
+    const inForce = passed && /Handelstag (\d+)/.exec(reason)?.[1];
+    const title = proposer ? (passed ? 'Deine Vorlage ist beschlossen' : 'Deine Vorlage ist gescheitert')
+      : passed ? (inForce ? `Gesetz beschlossen: gilt ab Tag ${inForce}` : 'Gesetz beschlossen') : 'Gesetz gescheitert';
+    const right = v && v.yes === passed;
+    const mine = v ? `Du hattest im Parlament mit ${v.yes ? 'Ja' : 'Nein'} gestimmt – ${right ? 'das Ergebnis gibt dir recht' : 'es kam anders'}.` : '';
+    const what = passed
+      ? (effects ? `Ab Inkrafttreten wirkt es auf die Gewinne: ${effects}.` : '')
+      : (effects ? `Die vom Markt eingepreiste Wirkung (${effects}) fällt weg.` : '');
+    const text = fitText(`„${e.bill.title}“ ist ${passed ? 'beschlossen' : 'gescheitert'}: ${reason}.`, mine, what, aff.length ? `Betrifft in deinem Depot: ${Politics.#symList(aff)}.` : '');
+    const facts = [
+      ['Ergebnis', passed ? `beschlossen, ${reason}` : reason, passed ? 'pos' : 'neg'],
+      e.share != null && ['Parlament', `${pc0(e.share)} Ja`],
+      v && ['Deine Stimme', `${v.yes ? 'Ja' : 'Nein'} – ${right ? 'richtig' : 'überstimmt'}`, right ? 'pos' : 'neg'],
+      effects && [passed ? 'Wirkung auf Gewinne' : 'Entfallene Wirkung', effects],
+      aff.length && ['Dein Depot', Politics.#symList(aff, 5)],
+    ];
+    return { kind: 'politics', title, text, facts, action: { polTab: 'gesetz', label: 'Zur Gesetzgebung', ...(aff[0] ? { symbol: aff[0].sym } : {}) } };
+  }
+
+  #record(e, passed, reason, share, { voters = true } = {}) {
     const votes = Object.values(e.votes ?? {});
     this.history.unshift({
       id: e.id, billId: e.bill.id, axis: e.bill.axis, title: e.bill.title, passed, share, ts: this.g.clock.now(), reason,
@@ -404,14 +523,47 @@ export class Politics {
       source: e.source, proposer: e.proposer,
     });
     if (this.history.length > 100) this.history.pop();
-    if (e.proposerId) this.g.notify(e.proposerId, { kind: 'politics', title: passed ? 'Deine Vorlage ist beschlossen' : 'Deine Vorlage ist gescheitert', text: `${e.bill.title}: ${reason}` });
+    if (e.proposerId) this.g.notify(e.proposerId, this.#outcomeMsg(e, e.proposerId, passed, reason, true));
+    // Wer im Parlament abgestimmt hat, erfährt den endgültigen Ausgang (Länderkammer, Gericht); die Ablehnung im Parlament
+    // selbst meldet close()
+    if (voters && e.share != null) for (const pid of Object.keys(e.votes ?? {})) if (pid !== e.proposerId && this.g.players.get(pid)) this.g.notify(pid, this.#outcomeMsg(e, pid, passed, reason, false));
+  }
+
+  /** Meldung „Abstimmung im Parlament beendet“ an einen Abstimmenden: Ergebnis, eigene Stimme, Erwartung, Wirkung, nächster Schritt */
+  #voteMsg(e, pid, { passed, share, pParl, n, yes, w }) {
+    const v = e.votes[pid];
+    const right = v.yes === passed;
+    const pct = Math.round(share * 100);
+    const effects = effectsTxt(e.bill.effects);
+    const aff = this.#affected(this.g.players.get(pid), e.bill);
+    const exp = e.pAtVote ?? 0;
+    const surprise = Math.abs((passed ? 1 : 0) - exp) > 0.5;
+    const players = w > 0 ? `zählten zu ${pc0(w)}` : 'keine zählende Spielerstimme';
+    const mean = passed
+      ? (effects ? `Kommt das Gesetz durch, wirkt es auf die Gewinne: ${effects}.` : '')
+      : (effects ? `Die eingepreiste Wirkung (${effects}) fällt weg.` : '');
+    const text = fitText(`„${e.bill.title}“: ${pct} % Ja im Parlament – ${passed ? `angenommen, weiter in die ${CHAMBER}` : 'abgelehnt, die Vorlage ist gescheitert'}. Du hast mit ${v.yes ? 'Ja' : 'Nein'} gestimmt und ${right ? 'richtig gelegen' : 'wurdest überstimmt'}.`,
+      mean, aff.length ? `Betrifft in deinem Depot: ${Politics.#symList(aff)}.` : '', surprise ? 'Der Markt hatte anders gerechnet.' : '');
+    const facts = [
+      ['Ergebnis', `Ja ${pct} % · Nein ${100 - pct} %`, passed ? 'pos' : 'neg'],
+      ['Spielerstimmen', `${deInt(yes)} Ja · ${deInt(n - yes)} Nein (${players})`],
+      ['Deine Stimme', `${v.yes ? 'Ja' : 'Nein'} – ${right ? 'richtig' : 'überstimmt'}`, right ? 'pos' : 'neg'],
+      ['Markterwartung', `Parlament ${pc0(pParl)}, ganzes Verfahren ${pc0(exp)}${surprise ? ' – Überraschung' : ''}`],
+      effects && [passed ? 'Wirkung, falls in Kraft' : 'Entfallene Wirkung', effects],
+      aff.length && ['Dein Depot', Politics.#symList(aff, 5)],
+      ['Wie es weitergeht', passed
+        ? `${CHAMBER} (Markt erwartet ${pc0(e.chamberP ?? 1)} Zustimmung)${(e.bill.legal ?? 0) > 0 ? ', ggf. Verfassungsgericht' : ''}; in Kraft ${deInt(this.cfg.inForceDays)} Handelstage nach Verkündung`
+        : 'Vorlage erledigt'],
+    ];
+    const title = `Abstimmung: ${passed ? 'angenommen' : 'abgelehnt'} mit ${pct} % Ja`;
+    return { kind: 'politics', title, text, facts, action: { polTab: 'gesetz', label: 'Zur Gesetzgebung', ...(aff[0] ? { symbol: aff[0].sym } : {}) } };
   }
 
   /** Abstimmung beenden (auch per Admin) */
   close() {
     const g = this.g, e = this.cur;
     if (!e) return;
-    const votes = Object.values(e.votes);
+    const votes = Politics.#counted(e);   // ruhende Stimmen (Aufsicht) zählen nicht
     const n = votes.length;
     const w = this.#weight(n);
     const yesShare = n ? votes.filter((v) => v.yes).length / n : 0;
@@ -419,9 +571,10 @@ export class Politics {
     const share = (1 - w) * npc + w * yesShare;
     const passed = share > 0.5;
     e.pAtVote = e.p;
+    const pParl = e.pParl ?? 0.5;
     const pct = Math.round(share * 100);
     if (!passed) {
-      this.#drop(e, false, `im Parlament abgelehnt (${pct} % Ja)`, share);
+      this.#drop(e, false, `im Parlament abgelehnt (${pct} % Ja)`, share, { voters: false });
     } else {
       e.share = share;
       this.#reprice(e, () => this.#advance(e, 'laenderkammer'));
@@ -430,7 +583,13 @@ export class Politics {
     const txt = `${SOURCE} ${passed ? 'beschließt' : 'lehnt ab'}: ${e.bill.title} (${pct} % Ja, Markt erwartete ${Math.round((e.pAtVote ?? 0) * 100)} % für das gesamte Verfahren)${passed ? ` – weiter in die ${CHAMBER}` : ''}${surprise}`;
     g.addNews({ id: `bill-${this.g.clock.now()}`, title: txt, source: SOURCE, real: false, sentiment: 0, sectors: Object.keys(e.bill.effects), ts: this.g.clock.now() }, false);
     g.log('policy', txt, { billId: e.bill.id, passed });
-    for (const pid of Object.keys(e.votes)) if (g.players.get(pid)) g.notify(pid, { kind: 'politics', title: `Abstimmung beendet: ${passed ? 'angenommen' : 'abgelehnt'}`, text: e.bill.title });
+    // Abgelehnt: der Antragsteller bekommt die Meldung „Deine Vorlage ist gescheitert“ (#record), nicht zweimal
+    const yes = votes.filter((v) => v.yes).length;
+    for (const pid of Object.keys(e.votes)) {
+      if (!g.players.get(pid) || (!passed && pid === e.proposerId)) continue;
+      if (e.votes[pid].void) continue;   // ruhende Stimme: Meldung „Deine Stimme ruht“ kam schon
+      g.notify(pid, this.#voteMsg(e, pid, { passed, share, pParl, n, yes, w }));
+    }
     this.frontrun.clear();
     if (!this.pipeline.some((x) => ['lesung', 'ausschuss', 'abstimmung'].includes(x.stage))) this.newBill();
     this.#broadcast();
@@ -541,6 +700,15 @@ export class Politics {
 
   tick() {
     const now = this.g.clock.now();
+    // gebündelte Neubewertung nach Spielerstimmen (höchstens alle polRepriceMin Handelsminuten; zum Beginn der verdeckten
+    // Schlussphase noch einmal mit den bis dahin sichtbaren Stimmen)
+    const c = this.cur;
+    if (c?.repricePending && (this.isSecret(now) || now - (c.repricedAt ?? 0) >= this.#minutesMs(Number(this.cfg.polRepriceMin ?? 15)))) {
+      c.repricePending = false;
+      c.repricedAt = now;
+      this.#reprice(c, null, `Abstimmung: ${c.bill.title} (Zwischenstand der Spielerstimmen)`);
+      this.#broadcast();
+    }
     for (const e of [...this.pipeline]) {
       if (now < e.stageEndsAt) {
         if (e.stage === 'abstimmung' && !e.secretAnnounced && now >= e.secretFrom) { e.secretAnnounced = true; this.#broadcast(); }
@@ -610,10 +778,19 @@ export class Politics {
       ...base, ...this.#entryView(e),
       endsAt: e.endsAt, secretFrom: e.secretFrom, secret,
       yes: secret ? null : votes.filter((v) => v.yes).length, no: secret ? null : votes.filter((v) => !v.yes).length,
-      voters: votes.length, weight: this.#weight(votes.length),
+      voters: votes.length, weight: this.#weight(Politics.#counted(e).length),
+      preVote: pid ? this.preVoteHint(pid) : null, preVoteMin: Number(this.cfg.polPreVoteMin ?? 30), myVoid: !!mine?.void,
       register: this.#register(e, secret),
       myVote: mine ? mine.yes : undefined, myConflict: mine?.conflict ?? 0,
+      stance: this.#stance(e),   // erwarteter Ja-Anteil je Fraktion (Halbrund)
     };
+  }
+
+  #stance(e) {
+    try {
+      const st = this.gov?.partyStance?.(e.bill);
+      return st ? Object.fromEntries(Object.entries(st).map(([id, x]) => [id, Math.round(x.yes * 100) / 100])) : null;
+    } catch { return null; }
   }
 
   /** Kalender: Stufenwechsel aller Vorlagen */
@@ -622,8 +799,8 @@ export class Politics {
     for (const e of this.pipeline) {
       if (e.stage === 'abstimmung') {
         out.push({ ts: e.secretFrom, kind: 'bill', title: `Verdeckte Schlussphase: ${e.bill.title}`, detail: 'Stimmen werden nicht mehr angezeigt' });
-        out.push({ ts: e.endsAt, kind: 'bill', title: `Abstimmungsende: ${e.bill.title}`, detail: `Markt erwartet ${Math.round(e.p * 100)} % für das Inkrafttreten` });
-      } else out.push({ ts: e.stageEndsAt, kind: 'bill', title: `${STAGES[e.stage].label} endet: ${e.bill.title}`, detail: `Inkrafttreten zu ${Math.round(e.p * 100)} % erwartet` });
+        out.push({ ts: e.endsAt, kind: 'bill', title: `Abstimmungsende: ${e.bill.title}`, detail: `Markt erwartet ${expectPct(e.p)} für das Inkrafttreten` });
+      } else out.push({ ts: e.stageEndsAt, kind: 'bill', title: `${STAGES[e.stage].label} endet: ${e.bill.title}`, detail: `Inkrafttreten zu ${expectPct(e.p)} erwartet` });
     }
     return out;
   }

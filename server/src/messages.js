@@ -179,7 +179,7 @@ export class Messages {
     if (!m || m.deleted || m.recipient !== p.id) throw new Error('Diese Nachricht kannst du nicht melden');
     if (this.g.store.dmReported(m.id, p.id)) throw new Error('Diese Nachricht hast du schon gemeldet');
     const rid = this.g.store.addDmReport({ ts: Date.now(), msg: m.id, reporter: p.id, reason: cleanText(reason, 300) });
-    // KI-Vorprüfung (playerai.js): nur Hinweis in der Moderation, nie Sperre; ohne Sprachmodell kein Hinweis
+    // Vorprüfung (playerai.js): nur Hinweis in der Moderation, nie Sperre; ohne Sprachmodell aus der festen Musterprüfung
     try {
       let before = [];
       try { before = (this.g.store.dmContext(m.conv, m.id) ?? []).filter((c) => c.id < m.id && !c.deleted).map((c) => c.text); } catch { before = []; }
@@ -197,7 +197,7 @@ export class Messages {
       id: r.id, ts: r.ts, reason: r.reason, done: !!r.done, outcome: r.outcome, msg: r.msg,
       reporter: this.#nameOf(r.reporter), sender: r.sender ? this.#nameOf(r.sender) : null, recipient: r.recipient ? this.#nameOf(r.recipient) : null,
       senderMuted: !!(this.g.players.get(r.sender)?.mutedUntil > Date.now()),
-      ai: this.g.pai?.hint(r.id) ?? null,   // KI-Hinweis der Vorprüfung (playerai.js) – nur Hinweis, keine Entscheidung
+      ai: this.g.pai?.hint(r.id) ?? null,   // Hinweis der Vorprüfung (playerai.js; by: offline = feste Musterprüfung, ki = Sprachmodell) – keine Entscheidung
       context: r.conv ? this.g.store.dmContext(r.conv, r.msg).map((c) => ({ id: c.id, ts: c.ts, from: this.#nameOf(c.sender), text: c.text, deleted: !!c.deleted, reported: c.id === r.msg })) : [],
     }));
   }

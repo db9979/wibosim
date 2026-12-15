@@ -15,6 +15,10 @@ import { factActions, FACT_READ } from '../steckbrief.js';
 import { myTrades } from '../tradeoverlay.js';
 import { portfolioMsg } from './tick.js';
 import { clientCandles } from '../candlecap.js';
+import { geoView } from '../geo.js';
+import { sparkCloses } from '../sparks.js';
+import { marketStats } from '../mstats.js';
+import { setLook, lookView } from '../look.js';
 
 /**
  * Aktionen anlegen. guard = Bot-Erkennung (botguard.js).
@@ -25,7 +29,7 @@ export function createActions({ game, guard }) {
 
   /** Nur lesende Aktionen – alle anderen sind gegen doppelte Zustellung derselben reqId geschützt */
   const READ_ONLY = new Set(['portfolio', 'journal', 'company', 'chart', 'curve', 'candles', 'calendar', 'briefing', 'leaderboard', 'regulator',
-    'parliament', 'government', 'battles', 'liveBattles', 'quests', 'league', 'inbox', 'profile', 'friends', 'comments', 'clans', 'clan',
+    'parliament', 'government', 'battles', 'liveBattles', 'quests', 'league', 'inbox', 'profile', 'friends', 'comments', 'clans', 'clan', 'clanMarks',
     'tournaments', 'me', 'ipoList', 'formerList', 'chronicle', 'agmList', 'predictList', 'plan', 'analyses', 'population', 'todo', 'derivs', 'derivQuote', 'dmList', 'dmThread', 'seasonReview', 'rivalInterviews', 'coach', 'coachResult', 'paper', 'mktDoc', 'mktDocs', 'evtView', 'npcPress', 'npcPressList', 'npcCall', 'npcDesk']);
   READ_ONLY.add('tradeJournal');   // Trade-Auswertung (tradejournal.js)
   READ_ONLY.add('popAskLast');     // letztes Ergebnis von „Frag das Volk“ (popvoice.js)
@@ -34,9 +38,14 @@ export function createActions({ game, guard }) {
   READ_ONLY.add('unlView');        // Freischaltungen (unlocks.js)
   READ_ONLY.add('net');            // Delta-Takt/Sichtbarkeit (Team Netz)
   READ_ONLY.add('portrait');       // Firmenporträt (portrait.js)
+  READ_ONLY.add('geo');            // Karte von Wiborien (geo.js)
+  READ_ONLY.add('sparks');         // Mini-Kurven der Depot-Positionen (sparks.js)
+  READ_ONLY.add('mstats');         // Kennzahlen der Handelsansichten Liste, Terminal, Heatmap (mstats.js)
   READ_ONLY.add('career'); READ_ONLY.add('careerBoard');   // Karriere (career.js)
   READ_ONLY.add('myCerts');        // Urkunden (playerai.js)
   READ_ONLY.add('ipShare');        // Hinweis „gemeinsamer Anschluss“ (multiacct.js)
+  READ_ONLY.add('lookView');       // Spielerfigur und Vitrine (look.js)
+  READ_ONLY.add('marketWhy');      // Marktanalyse „Warum bewegt sich der Markt?“ (marketwhy.js)
   for (const a of FIRM_READ) READ_ONLY.add(a);   // Spielerfirmen: Ansicht, öffentliche Angaben (firm.js)
   for (const a of FACT_READ) READ_ONLY.add(a);   // Firmen-Steckbrief, Heute kompakt (steckbrief.js)
   /** Während der Wartung (Neuaufsetzen der Börse) erlaubt: nur lesen, dazu An-/Abmelden und Prüfungen der Bot-Erkennung */
@@ -87,9 +96,12 @@ export function createActions({ game, guard }) {
     tradeJournal: (p) => ({ tradeJournal: game.tradeJournal.view(need(p)) }),
     coachResult: (p, m) => ({ answer: game.coach.result(need(p), m.id) }),
     // Markt & Information
+    marketWhy: () => ({ marketWhy: game.mwhy?.view('spieler') ?? null }),   // ohne Kontonamen und Konzentration (marketwhy.js)
     company: (p, m) => { const c = game.company(String(m.symbol), p?.id ?? null); if (p) game.prog.event(p, 'company'); return { company: { ...c, causes: game.causes.view(String(m.symbol)) } }; },
     chart: (p, m) => ({ chart: game.chartRange(String(m.symbol ?? ''), String(m.range ?? '1M'), { fine: m.fine === true }) }),
     curve: () => ({ curve: game.assets.curveView() }),
+    sparks: (p, m) => ({ sparks: sparkCloses(game, m?.symbols, m?.days) }),   // letzte Tagesschlüsse je Wert (Depot-Sparklines)
+    mstats: () => ({ mstats: marketStats(game) }),   // Woche/Monat/Saison, RSI, Tagesverlauf je Wert (Handelsansichten)
     tender: (p, m) => ({ offer: game.corp.tender(need(p), String(m.symbol), m.qty, m.side === 'b' ? 'b' : 'a') }),   // side 'b': beim Gegenbieter (Bieterkampf)
     // Aktionärskampagnen (playeractivist.js): starten, anschließen/dagegenstellen
     campaignLaunch: (p, m) => ({ campaign: game.pAct.launch(need(p), { symbol: m.symbol, demand: m.demand, clan: m.clan === true, reason: m.reason }) }),
@@ -129,6 +141,7 @@ export function createActions({ game, guard }) {
     myTrades: (p, m) => ({ trades: myTrades(game, need(p), m.symbol) }),   // eigene Käufe/Verkäufe eines Werts für den Kurschart (tradeoverlay.js)
     alertDel: (p, m) => game.after.delAlert(need(p), m.id),
     population: () => ({ population: game.pop.view() }),
+    geo: () => ({ geo: geoView(game) }),   // Karte von Wiborien (geo.js), nur lesen
     analyses: (p, m) => ({ analyses: game.analyses.view(m.symbol ? String(m.symbol) : null, p) }),
     portrait: (p, m) => ({ portrait: game.portrait.view(String(m.symbol ?? '')) }),   // Firmenporträt (portrait.js), nur lesen
     analysisPost: (p, m) => ({ analysis: game.analyses.post(need(p), { symbol: String(m.symbol ?? ''), dir: m.dir, target: m.target, text: m.text }) }),
@@ -194,6 +207,9 @@ export function createActions({ game, guard }) {
     career: (p) => ({ career: game.career.view(need(p)) }),
     careerBoard: (p) => ({ board: game.career.board(p ?? null) }),
     careerStyle: (p, m) => ({ career: game.career.setStyle(need(p), { frame: m.frame, title: m.title }) }),
+    // Spielerfigur, Profilbanner und Vitrine (look.js): Teile nur, wenn Stufe oder Erfolg sie freigeschaltet haben
+    lookView: (p) => ({ look: lookView(need(p)) }),
+    setLook: (p, m) => ({ look: setLook(game, need(p), { look: m.look, show: m.show }) }),
     // Saisonthese (thesis.js): in den ersten Handelstagen abgeben, danach gesperrt
     thesisFile: (p, m) => { fileThesis(game, need(p), { symbols: m.symbols, sector: m.sector, dir: m.dir, conv: m.conv }); return { career: game.career.view(p) }; },
     friends: (p) => ({ friends: game.social.friends(need(p)) }),
@@ -219,5 +235,16 @@ export function createActions({ game, guard }) {
     ...firmActions(game, need),  // Spielerfirmen: Gründung, Vorstand, Börsengang, Eigengeschäfte (firm.js)
     ...factActions(game, need),  // Firmen-Steckbrief und Heute kompakt (steckbrief.js)
   };
+  // Daumen für Texte ohne Sprachmodell (public/js/textrate.js): In diesen Antworten bekommen Offline-Texte, zu denen die
+  // Text-Werkstatt eine Spur kennt, eine Kennung (offId, werkstatt.js markiere) – nur angemeldet, nur wenn eingeschaltet.
+  // Wert: Filter (nur diese Objekte markieren) oder null.
+  const OFF_MARK = {
+    coach: null, coachAsk: null, coachHelp: null, coachResult: null, tradeJournal: null, paper: null, npcPress: null,
+    briefing: null, parliament: null, government: null, population: null, inbox: (x) => x.kind === 'weekletter',
+  };
+  for (const [name, filter] of Object.entries(OFF_MARK)) {
+    const fn = ACTIONS[name];
+    if (fn) ACTIONS[name] = (p, m) => { const r = fn(p, m); return p && game.offwerk ? game.offwerk.markiereFuer(r, { filter }) : r; };
+  }
   return { ACTIONS, READ_ONLY, MAINT_OK, maintBlocked, runAction };
 }

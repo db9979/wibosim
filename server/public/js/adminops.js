@@ -6,6 +6,9 @@ import { toast, ask } from './ui.js';
 import { esc, $, int, num, when, ago, countdown, patch } from './util.js';
 import { icon } from './icons.js';
 import { art } from './art.js';
+import { A } from './adminbase.js';
+import { refreshHead } from './adminhead.js';
+import { marktSlotHtml, loadMarkt } from './adminmarkt.js';   // Karte „Marktanalyse“
 
 let ops = null;          // Antwort von GET /api/admin/ops
 let testRes = null;      // letzter Verbindungstest
@@ -17,6 +20,7 @@ let styleDirty = false;     // Formular „Ton und Länge“ bearbeitet, noch ni
 let kind = 'wartung';
 let pollT = 0, pollN = 0, tickT = 0;
 let active = () => false;
+let allP = false;           // alle Zwecke zeigen (sonst die auffälligen und meistgenutzten)
 
 const TONE = { alert: 'Alarm', warn: 'Achtung', info: 'Info', ok: 'in Ordnung' };
 const KIND_ICON = { wartung: 'wrench', saison: 'season', markt: 'market', neuerung: 'sparkles', frei: 'megaphone' };
@@ -32,18 +36,21 @@ export function opsHtml() {
   return `<div class="ops">
     <div class="card ops-status-card"><h2 class="card-h"><span class="ops-h-t">${icon('chip')} KI-Status</span><button type="button" class="btn ghost small" data-a="opsReload" aria-label="KI-Status aktualisieren">${icon('refresh')}<span>Aktualisieren</span></button></h2>
       <div class="body" id="opsStatus" aria-live="polite">${ops ? statusBody() : '<p class="muted">Lade …</p>'}</div></div>
+    ${marktSlotHtml()}
     <div class="ops-cols">
       <div class="card"><h2 class="card-h"><span class="ops-h-t">${icon('today')} Tageszusammenfassung</span></h2><div class="body" id="opsSummary">${ops ? summaryBody() : ''}</div></div>
       <div class="card"><h2 class="card-h"><span class="ops-h-t">${icon('megaphone')} Ankündigung entwerfen</span></h2><div class="body">${draftForm()}<div id="opsDrafts" class="ops-drafts"></div></div></div>
     </div>
     <div class="card ops-probe-card"><h2 class="card-h"><span class="ops-h-t">${icon('target')} Probelauf</span></h2>
       <div class="body" id="opsProbe">${ops ? probeBody() : ''}</div></div>
-    <div class="card ops-style-card"><h2 class="card-h"><span class="ops-h-t">${icon('wrench')} Ton und Länge</span></h2>
-      <div class="body" id="opsStyle"></div></div></div>`;
+    <details class="card ops-style-card ad-card-fold" data-fold="opsStyle"${A.folds.opsStyle ? ' open' : ''}><summary class="card-h"><span class="ops-h-t">${icon('wrench')} Ton und Länge</span><small class="muted">selten geändert · aufklappen</small></summary>
+      <div class="body" id="opsStyle"></div></details></div>`;
 }
 
 export async function loadOps() {
+  loadMarkt();
   try { ops = await api('/api/admin/ops'); } catch (e) { toast(e.message, 'err'); return; }
+  if (A.att) { A.att.ops = ops; if (active()) refreshHead(); }   // Statuskopf (adminhead.js) mit frischen Zahlen
   draw();
 }
 
@@ -70,6 +77,7 @@ function schedule() {
 
 // ---------------------------------------------------------------- Status
 function hero(st) {
+  if (st.offline) return { cls: 'off', pic: 'plug', title: 'Sprachmodell aus – nur Offline-Texte', text: 'Der Schalter unter Einstellungen (KI-Auswertung) ist an: Es gehen keine Anfragen ans Modell, alle Texte kommen aus dem Offline-Bestand. Je Zweck stehen unten Zahl und Wiederholungsquote der Offline-Texte.' };
   if (!st.configured) return { cls: 'off', pic: 'plug', title: 'Kein Sprachmodell eingerichtet', text: 'Alle KI-Funktionen laufen mit Vorlagen aus den Spieldaten. Einrichten unter <button type="button" class="link-btn" data-goto="settings" data-gocat="news">Einstellungen → KI-Auswertung</button>.' };
   if (st.breaker.open) return { cls: 'bad', pic: 'plug', title: 'Sicherung ausgelöst – Vorlagen aktiv', text: `Nach ${int(st.breaker.fails)} Fehlschlägen in Folge ist das Modell gesperrt. Nächste Probeanfrage in <b id="opsBreakerLeft" class="num">${countdown(st.breaker.until - Date.now())}</b>.${st.breaker.lastError ? ` Letzter Fehler: <span class="down">${esc(st.breaker.lastError)}</span>.` : ''}` };
   if (st.breaker.fails) return { cls: 'warn', pic: 'robot', title: `Modell ${ops.model ? `„${esc(ops.model)}“ ` : ''}antwortet unzuverlässig`, text: `${int(st.breaker.fails)} Fehlschlag${st.breaker.fails === 1 ? '' : 'e'} in Folge${st.breaker.lastError ? ` (${esc(st.breaker.lastError)})` : ''}. Die Sicherung löst bei weiteren Fehlern aus.` };
@@ -81,7 +89,14 @@ function statusBody() {
   const h = hero(st);
   const t = st.totals;
   const kpi = (label, v, sub = '') => `<div><small>${label}</small><b>${v}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
-  const rows = st.purposes.map((p) => {
+  // auffällige Zwecke zuerst (Fehler, ohne Text, viele Wiederholungen, Ablehnungen, Budget voll), dann die meistgenutzten
+  const flag = (p) => (p.failed ? 4 : 0) + (p.off?.fehlschlag ? 4 : 0) + ((p.off?.quote ?? 0) > 0.1 ? 2 : 0) + ((p.rejects ?? []).length ? 2 : 0) + (p.perHour && p.used >= p.perHour ? 1 : 0);
+  const sorted = [...st.purposes].map((p, i) => ({ p, i, f: flag(p), u: p.ok + p.fallback + (p.off?.n ?? 0) })).sort((a, b) => b.f - a.f || b.u - a.u || a.i - b.i);
+  const nFlag = sorted.filter((x) => x.f).length;
+  const limit = Math.max(10, nFlag);
+  const visible = allP || sorted.length <= limit + 1 ? sorted : sorted.slice(0, limit);
+  const moreBtn = sorted.length > limit + 1 ? `<button type="button" class="td-more ad-more" data-a="opsMoreP" aria-expanded="${allP}">${allP ? 'Weniger anzeigen' : `Alle ${int(sorted.length)} Zwecke anzeigen <span class="muted">(${int(sorted.length - visible.length)} weitere, unauffällig)</span>`}</button>` : '';
+  const rows = visible.map(({ p }) => {
     const share = p.perHour ? Math.min(1, p.used / p.perHour) : 0;
     const total = p.ok + p.fallback;
     return `<li class="ops-p${p.perHour ? '' : ' off'}">
@@ -89,6 +104,7 @@ function statusBody() {
       <div class="ops-bar${share >= 1 ? ' full' : share >= 0.8 ? ' near' : ''}" role="meter" aria-label="Budget ${esc(p.label)}" aria-valuemin="0" aria-valuemax="${int(p.perHour)}" aria-valuenow="${int(p.used)}"><i style="width:${(share * 100).toFixed(1)}%"></i></div>
       <div class="ops-p-s small"><span class="up">${int(p.ok)} KI</span><span>${int(p.fallback)} Vorlage</span><span class="${p.failed ? 'down' : 'muted'}">${int(p.failed)} Fehler</span>
         ${total ? `<span class="muted">${num((p.ok / total) * 100, 0)} % KI</span>` : ''}${p.repaired ? `<span class="muted" title="Satz mit echtem Ort, Geldzahl oder fremder Schrift entfernt statt die Antwort zu verwerfen">${int(p.repaired)} repariert</span>` : ''}${p.retried ? `<span class="muted" title="Nach einer Ablehnung einmal mit dem Grund als Hinweis neu gefragt">${int(p.retried)} zweiter Versuch</span>` : ''}${p.lastMs ? `<span class="muted">zuletzt ${num(p.lastMs / 1000, 1)} s${p.lastAt ? `, ${ago(p.lastAt)}` : ''}</span>` : ''}</div>
+      ${p.off?.n ? `<div class="ops-p-s small"><span class="muted" title="Texte aus dem Offline-Bestand; Wiederholung = Text enthielt einen Satz aus den letzten Texten desselben Zwecks">${int(p.off.n)} offline</span>${p.off.quote != null ? `<span class="${p.off.quote > 0.1 ? 'down' : 'muted'}">${num(p.off.quote * 100, 0)} % Wiederholung</span>` : ''}${p.off.fehlschlag ? `<span class="down">${int(p.off.fehlschlag)} ohne Text</span>` : ''}</div>` : ''}
       ${rejectsHtml(p)}
       <div class="ops-p-f"><button type="button" class="btn ghost small" data-a="opsProbe" data-purpose="${esc(p.name)}" ${p.probe && !probing ? '' : 'disabled'} title="${p.probe ? 'Beispielanfrage an das Modell schicken und Vorlage, Antwort und Prüfung vergleichen' : 'Noch keine Beispieldaten für diesen Zweck'}">${icon('target')}<span>${probing === p.name ? 'Prüfe …' : 'Probelauf'}</span></button></div></li>`;
   }).join('');
@@ -107,8 +123,8 @@ function statusBody() {
     </div>
     ${st.lastUnusable ? `<p class="small muted">Letzte unbrauchbare Antwort: ${esc(st.lastUnusable)}</p>` : ''}
     ${testHtml()}
-    <h3 class="h4">Zwecke <span class="muted small">(Budget je Stunde, seit Serverstart)</span></h3>
-    ${rows ? `<ul class="ops-plist">${rows}</ul>` : '<p class="muted small">Noch keine Zwecke angemeldet.</p>'}`;
+    <h3 class="h4">Zwecke <span class="muted small">(Budget je Stunde, seit Serverstart${nFlag ? ` · ${int(nFlag)} auffällig, oben` : ' · auffällige stehen oben'})</span></h3>
+    ${rows ? `<ul class="ops-plist">${rows}</ul>${moreBtn}` : '<p class="muted small">Noch keine Zwecke angemeldet.</p>'}`;
 }
 
 /** Ablehnungsstatistik eines Zwecks: Gründe mit Anzahl und letztem Beispiel (aufklappbar) */
@@ -228,7 +244,7 @@ function summaryBody() {
   return `<div class="ops-sum-h"><b class="ops-sum-t">${esc(s.title)}</b>${s.preview ? '' : byBadge(s.by, s.pending)}</div>
     <p class="muted small">${stamp}${ops.llm.summary ? '' : ' · Sprachmodell für die Zusammenfassung abgeschaltet'}</p>
     ${s.preview ? '' : `<p class="ops-sum-text${s.pending ? ' is-pending' : ''}">${esc(s.text)}</p>`}
-    <ul class="ops-points">${pts.map((p) => `<li class="t-${p.tone}"><span class="ops-dot" aria-hidden="true"></span><span class="sr">${TONE[p.tone]}: </span><b>${esc(p.area)}</b><span>${esc(p.text)}</span></li>`).join('')}</ul>
+    <ul class="ops-points">${pts.map((p) => `<li class="t-${p.tone}"><span class="ops-dot" aria-hidden="true"></span><span class="sr">${TONE[p.tone]}: </span><b>${esc(p.area)}</b><span>${esc(p.text)}${p.mw ? ' <button type="button" class="link-btn mw-det" data-goto="ki" data-goanchor="mwAdmin">Details</button>' : ''}</span></li>`).join('')}</ul>
     <div class="admin-actions"><button type="button" class="btn" data-a="opsSummary" ${s.pending ? 'disabled' : ''}>${icon('sparkles')}<span>${s.preview ? 'Zusammenfassung erstellen' : 'Neu erstellen'}</span></button>
       <span class="muted small">${ops.status.available && ops.llm.summary ? 'Kennzahlen sofort, Text vom Sprachmodell kommt nach.' : 'Ohne Sprachmodell: Kennzahlenliste.'}</span></div>`;
 }
@@ -288,6 +304,7 @@ async function runTest() {
 export async function opsClick(act, a) {
   if (act === 'opsReload') { testRes = null; await loadOps(); }
   else if (act === 'opsTest') runTest();
+  else if (act === 'opsMoreP') { allP = !allP; draw(); }
   else if (act === 'opsProbe') {
     if (probing) return;
     await runProbe(a.dataset.purpose);

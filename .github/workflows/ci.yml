@@ -13,7 +13,13 @@ concurrency:
 
 jobs:
   test:
+    # Tests in vier Teilen parallel (node --test-shard): die Wartezeit bis zum Image sinkt von etwa 13 auf etwa 4 Minuten
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        shard: [1, 2, 3, 4]
+    name: test (${{ matrix.shard }}/4)
     defaults:
       run:
         working-directory: server
@@ -25,7 +31,7 @@ jobs:
           cache: npm
           cache-dependency-path: server/package-lock.json
       - run: npm ci
-      - run: npm test
+      - run: node --disable-warning=ExperimentalWarning --test --test-shard=${{ matrix.shard }}/4 "src/**/*.test.js"
 
   smoke:
     # Browser-Smoketest (scripts/smoke.mjs): eigener Job, läuft parallel zu „test“ und bremst ihn nicht.

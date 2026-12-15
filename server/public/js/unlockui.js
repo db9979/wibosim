@@ -5,7 +5,7 @@
 import { S, sub, changed, loggedIn } from './state.js';
 import { request, on } from './net.js';
 import { toast, ask, closeAllModals } from './ui.js';
-import { esc, $, int, meter, dateY } from './util.js';
+import { esc, $, int, dateY } from './util.js';
 import { icon } from './icons.js';
 import { art } from './art.js';
 import { burstFrom } from './celebrate.js';
@@ -55,6 +55,12 @@ export function unlNoteHtml(id, { what } = {}) {
 }
 
 // ================================================================ Übersicht (Aufgaben & Ligen → Stufen)
+// Aufbau wie die anderen aufgeräumten Seiten: eine Zeile Stand (Stufe und XP stehen schon im Kopf über den Reitern),
+// „Als Nächstes“ mit der nächsten Freischaltung, darunter die Leiter als kompakte, aufklappbare Zeilen je Stufe
+// (gekürzt um die aktuelle Stufe, „Alle anzeigen“), Erklärungen und „alles sofort freischalten“ aufklappbar.
+let allStages = false;
+const STAGE_WIN = 5;   // sichtbare Stufen um die aktuelle (eine davor, drei danach)
+
 function rowHtml(x) {
   const f = UNL_BY_ID[x.id];
   if (!f) return '';
@@ -62,31 +68,53 @@ function rowHtml(x) {
   const state = x.open
     ? `<span class="unl-st on">${icon('check', { size: 14 })} ${x.at ? `frei seit ${esc(dateY(x.at))}` : 'frei'}</span>`
     : `<span class="unl-st off">${icon('lock', { size: 14 })} ${esc(left || 'gleich frei')}</span>`;
-  return `<li class="unl-row${x.open ? ' is-open' : ''}">
-    <span class="unl-fi" aria-hidden="true">${icon(f.icon, { size: 22 })}</span>
+  return `<li class="unl-row unl-r${x.open ? ' is-open' : ''}">
+    <span class="unl-fi" aria-hidden="true">${icon(f.icon, { size: 18 })}</span>
     <div class="unl-fb"><b>${esc(f.title)}</b><small class="unl-req">${esc(unlReqText(x.req))}${esc(altText(x.req))}</small><p class="unl-text">${esc(f.text)}</p></div>
     <div class="unl-fs">${state}${moreBtn(f, 'linkish small')}</div>
     <span class="sr">${x.open ? 'freigeschaltet' : 'gesperrt'}</span>
   </li>`;
 }
 
-/** Eine Stufe der Leiter 1–10: Kopf mit Nummer und XP, darunter, was sie freischaltet */
+/** Eine Stufe der Leiter 1–10 als aufklappbare Zeile: Kopf mit Nummer, XP und was sie bringt, innen die Funktionen */
 function stageHtml(stg, st, feats) {
   const lvl = st.level ?? 1;
   const reached = lvl >= stg.level;
   const cur = lvl === stg.level || (stg.level === UNL_MAX_LEVEL && lvl > UNL_MAX_LEVEL);
-  const cls = `unl-stage${reached ? ' is-done' : ''}${cur ? ' is-cur' : ''}${!reached && stg.level === lvl + 1 ? ' is-next' : ''}${stg.final ? ' is-final' : ''}`;
+  const next = !reached && stg.level === lvl + 1;
+  const cls = `unl-stage${reached ? ' is-done' : ''}${cur ? ' is-cur' : ''}${next ? ' is-next' : ''}${stg.final ? ' is-final' : ''}`;
   const xp = unlXpFor(stg.level);
-  const head = `<div class="unl-stage-h"><span class="unl-stage-n" aria-hidden="true">${reached ? icon('check', { size: 16 }) : int(stg.level)}</span>
-    <b>Stufe ${int(stg.level)}${stg.free ? ' · von Anfang an' : stg.final ? ' · Abschluss' : ''}</b>
-    <small class="muted">${stg.level === 1 ? 'Start' : `ab ${int(xp)} XP`}${cur ? ' · <b class="unl-here">du bist hier</b>' : ''}</small></div>`;
+  const rows = stg.features.map((id) => feats.find((x) => x.id === id)).filter(Boolean);
+  const nOpen = rows.filter((x) => x.open).length;
+  const what = stg.free ? `${int(UNL_FREE.length)} Grundfunktionen` : stg.final ? esc(UNL_FINAL.title) : rows.map((x) => esc(UNL_BY_ID[x.id]?.short ?? UNL_BY_ID[x.id]?.title ?? '')).join(', ');
+  const tag = cur ? '<b class="unl-here">du bist hier</b>' : next ? '<span class="unl-tag">als Nächstes</span>' : '';
+  const stat = rows.length && st.on ? `<span class="unl-cnt${nOpen === rows.length ? ' all' : ''}">${int(nOpen)}/${int(rows.length)} frei</span>` : '';
   let body = '';
   if (stg.free) body = `<ul class="unl-free">${UNL_FREE.map((x) => `<li>${icon(x.icon ?? 'check', { size: 15 })} <b>${esc(x.title)}</b> <small class="muted">${esc(x.text)}</small></li>`).join('')}</ul>`;
   else if (stg.final) body = `<div class="unl-final">${art('medal', { cls: 'unl-final-art', c1: '#fff1a8', c2: '#e3a21a', inner: '<text x="32" y="44" text-anchor="middle" font-size="17" font-weight="800" fill="#6b4708">10</text>' })}
       <div><b>${esc(UNL_FINAL.title)}</b><p class="unl-text">${esc(UNL_FINAL.text)}</p></div></div>`;
-  const rows = stg.features.map((id) => feats.find((x) => x.id === id)).filter(Boolean);
   if (rows.length) body += `<ul class="unl-list">${rows.map(rowHtml).join('')}</ul>`;
-  return `<li class="${cls}"${cur ? ' aria-current="step"' : ''}>${head}${body}</li>`;
+  // aktuelle und nächste Stufe offen, die anderen zugeklappt
+  return `<li class="${cls}"${cur ? ' aria-current="step"' : ''}><details class="unl-sd"${cur || next ? ' open' : ''}><summary>
+      <span class="unl-stage-n" aria-hidden="true">${reached ? icon('check', { size: 14 }) : int(stg.level)}</span>
+      <span class="unl-sh"><b>Stufe ${int(stg.level)}</b><small class="muted">${stg.level === 1 ? 'von Anfang an' : `ab ${int(xp)} XP`}</small>${tag}</span>
+      <span class="unl-sw">${what}</span>${stat}</summary>
+    <div class="unl-sb">${body}</div></details></li>`;
+}
+
+/** „Als Nächstes“: die nächste gesperrte Funktion (niedrigste Stufe zuerst) oder der Abschluss */
+function nextHtml(st, feats) {
+  const lvl = st.level ?? 1;
+  const toXp = Math.max(0, (st.nextXp ?? 0) - (st.xp ?? 0));
+  if (!st.on) return '';
+  const nx = feats.filter((x) => !x.open).sort((a, b) => (a.req?.level ?? 0) - (b.req?.level ?? 0))[0];
+  if (!nx) {
+    return lvl >= UNL_MAX_LEVEL ? '' : `<div class="td-next unl-next"><span class="td-next-k">${icon('check', { size: 14 })} Alles frei</span><span class="td-next-t"><b>Alle Funktionen sind freigeschaltet</b><small class="muted">Noch ${int(toXp)} XP bis Stufe ${int(lvl + 1)} – auf Stufe ${int(UNL_MAX_LEVEL)} wartet das Abzeichen „Börsenprofi“.</small></span></div>`;
+  }
+  const f = UNL_BY_ID[nx.id];
+  const left = unlMissText(nx.miss ?? {});
+  return `<div class="td-next unl-next"><span class="td-next-k">${icon('key', { size: 14 })} Als Nächstes</span>
+    <span class="td-next-t"><b>${esc(f.short ?? f.title)} <span class="unl-req">${esc(unlReqText(nx.req))}</span></b><small class="muted">${!left ? 'Gleich frei' : left.startsWith('noch ') ? `Dir fehlen ${esc(left.slice(5))}` : esc(left[0].toUpperCase() + left.slice(1))}${esc(altText(nx.req))}.</small></span>${moreBtn(f, 'btn small ghost')}</div>`;
 }
 
 export function unlocksHtml() {
@@ -96,26 +124,23 @@ export function unlocksHtml() {
   const feats = st.features ?? UNL_FEATURES.map((f) => ({ id: f.id, open: true, req: f, miss: {} }));
   const nOpen = feats.filter((x) => x.open).length;
   const lvl = st.level ?? 1;
-  const span = Math.max(1, (st.nextXp ?? 1) - (st.levelXp ?? 0));
-  const lvlBar = meter(((st.xp ?? 0) - (st.levelXp ?? 0)) / span, { label: `Fortschritt bis Stufe ${int(lvl + 1)}`, cls: 'unl-meter' });
   const stagesTop = Math.min(lvl, UNL_MAX_LEVEL);
-  const head = `<div class="unl-head">${art(st.on ? 'key' : 'sparkles', { cls: 'unl-art' })}
-    <div class="unl-hb"><h3 class="h4">Stufen und Freischaltungen <button type="button" class="help-q" data-help="freischaltungen" aria-label="Hilfe: Stufen und Freischaltungen" title="Hilfe: Stufen und Freischaltungen">?</button></h3>
-      <div class="unl-kpis" role="group" aria-label="Dein Stand">
-        <div class="unl-kpi"><small>Deine Stufe</small><b>${int(lvl)}<span class="muted"> / ${int(UNL_MAX_LEVEL)}</span></b></div>
-        <div class="unl-kpi"><small>Funktionen frei</small><b>${int(st.on ? nOpen : feats.length)}<span class="muted"> von ${int(feats.length)}</span></b></div>
-        <div class="unl-kpi"><small>Erfahrung</small><b>${int(st.xp)} XP</b></div>
-      </div>
-      ${lvlBar}<p class="small">${lvl >= UNL_MAX_LEVEL ? `Alle Stufen geschafft – noch ${int((st.nextXp ?? 0) - (st.xp ?? 0))} XP bis Stufe ${int(lvl + 1)}.` : `Noch <b>${int((st.nextXp ?? 0) - (st.xp ?? 0))} XP</b> bis Stufe ${int(lvl + 1)}.`}${st.on ? ` ${int(st.trades)} Trades · ${int(st.days)} Handelstage dabei.` : ''}</p>
-      ${st.on ? '<p class="muted small">Die Stufe misst deine Erfahrung; manche Funktionen brauchen zusätzlich ein paar Trades und Handelstage. Einmal frei bleibt frei.</p>'
-    : `<p class="small">${st.allOpen ? 'Auf diesem Server ist alles sofort freigeschaltet.' : st.legacy ? 'Du bist schon länger dabei – bei dir ist alles freigeschaltet.' : st.optOut ? 'Du hast alle Funktionen sofort freigeschaltet.' : 'Alles freigeschaltet.'}</p>
-        <p class="muted small">Neue Spieler bekommen die Funktionen Schritt für Schritt. Die Leiter zeigt, was auf welcher Stufe dazukommt.</p>`}
-    </div></div>`;
-  const stages = (st.stages ?? unlStages({})).map((x) => stageHtml(x, st, feats)).join('');
-  const list = `<h4 class="unl-sub">Stufe 1 bis ${int(UNL_MAX_LEVEL)}</h4><ol class="unl-stages" style="--unl-done:${int(stagesTop)}">${stages}</ol>`;
-  const foot = st.on ? `<div class="unl-foot"><p class="muted small">Du kennst dich schon aus? Dann schalte alles auf einmal frei – auch Leerverkauf, Hebelprodukte und die eigene Firma. Das lässt sich nicht rückgängig machen.</p>
-    <button type="button" class="btn ghost small" data-act="unlOptOut">Alle Funktionen sofort freischalten</button></div>` : '';
-  return `<div class="unl-page">${head}${list}${foot}</div>`;
+  // eine Zeile Stand: Stufe und XP stehen im Kopf über den Reitern, hier nur das, was dort fehlt
+  const line = st.on ? `<b>${int(nOpen)} von ${int(feats.length)}</b> Funktionen frei · ${int(st.trades)} Trades · ${int(st.days)} Handelstage dabei`
+    : esc(st.allOpen ? 'Auf diesem Server ist alles sofort freigeschaltet.' : st.legacy ? 'Du bist schon länger dabei – bei dir ist alles freigeschaltet.' : st.optOut ? 'Du hast alle Funktionen sofort freigeschaltet.' : 'Alles freigeschaltet.');
+  const head = `<div class="unl-head unl-h2"><h3 class="h4">Stufen und Freischaltungen <button type="button" class="help-q" data-help="freischaltungen" aria-label="Hilfe: Stufen und Freischaltungen" title="Hilfe: Stufen und Freischaltungen">?</button></h3>
+    <p class="small unl-line">${line}</p></div>`;
+  const all = st.stages ?? unlStages({});
+  // gekürzt: eine Stufe vor der aktuellen und drei danach
+  const lo = Math.max(0, Math.min(all.length - STAGE_WIN, stagesTop - 2));
+  const cut = !allStages && all.length > STAGE_WIN + 1;
+  const shown = cut ? all.slice(lo, lo + STAGE_WIN) : all;
+  const more = all.length > STAGE_WIN + 1 ? `<button type="button" class="td-more unl-more" data-act="unlAllStages" aria-expanded="${!cut}">${cut ? `Alle ${int(all.length)} Stufen anzeigen <span class="muted">(${int(all.length - shown.length)} weitere)</span>` : 'Weniger anzeigen'}</button>` : '';
+  const list = `<div class="unl-lbox"><ol class="unl-stages unl-ladder" aria-label="Stufe 1 bis ${int(UNL_MAX_LEVEL)}" style="--unl-done:${int(stagesTop)}">${shown.map((x) => stageHtml(x, st, feats)).join('')}</ol>${more}</div>`;
+  const how = `<details class="tm-fold unl-fold"><summary>So funktionieren Stufen</summary><div class="tm-fold-b"><p class="muted small">Die Stufe misst deine Erfahrung (XP aus Aufgaben, Erfolgen, Battles und Tipps); manche Funktionen brauchen zusätzlich ein paar Trades und Handelstage. Höchstens eine neue Funktion wird je Handelstag frei. Einmal frei bleibt frei.${st.on ? '' : ' Neue Spieler bekommen die Funktionen Schritt für Schritt – die Leiter zeigt, was auf welcher Stufe dazukommt.'}</p></div></details>`;
+  const foot = st.on ? `<details class="tm-fold unl-fold unl-foot2"><summary>Alles auf einmal freischalten</summary><div class="tm-fold-b"><p class="muted small">Du kennst dich schon aus? Dann schalte alles auf einmal frei – auch Leerverkauf, Hebelprodukte und die eigene Firma. Das lässt sich nicht rückgängig machen.</p>
+    <button type="button" class="btn ghost small" data-act="unlOptOut">Alle Funktionen sofort freischalten</button></div></details>` : '';
+  return `<div class="unl-page unl-pg">${head}${nextHtml(st, feats)}${list}<div class="unl-folds">${how}${foot}</div></div>`;
 }
 
 // ================================================================ Profil: alles sofort freischalten
@@ -269,8 +294,9 @@ export function levelUpCard(m, nav = go) {
 export function initUnlocks(nav) {
   go = nav;
   document.addEventListener('click', (e) => {
-    const a = e.target.closest('[data-act="unlOptOut"], [data-act="unlShow"]');
+    const a = e.target.closest('[data-act="unlOptOut"], [data-act="unlShow"], [data-act="unlAllStages"]');
     if (!a) return;
+    if (a.dataset.act === 'unlAllStages') { allStages = !allStages; changed('unlStages'); return; }
     if (a.dataset.act === 'unlShow') { if (a.closest('.modal-bg, .modal, dialog')) closeAllModals(); go('fortschritt', { tab: 'unlocks' }); return; }
     optOut(a);
   });

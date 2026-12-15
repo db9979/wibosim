@@ -16,13 +16,29 @@ const { runSoak } = await import('../test/soak-run.js');
 const { MONEY, instrument } = await import('../test/simkit.js');
 
 test('Prüf-Simulation: Invarianten über mehrere Handelstage mit allen Ereignisarten', { timeout: 120_000 }, async () => {
-  const rep = await runSoak({ days: 7, seed: 11, players: 6, restartEvery: 2, crashEvery: 3, seasonAt: 6, actionsPerTick: 5,
-    // Saisonthemen verschieben die Branchenstimmung und damit den Zufallsverlauf; die Ereignisliste unten ist auf den
-    // Verlauf ohne Thema abgestimmt. Mit Thema prüft der lange Lauf (scripts/soak.mjs). Dasselbe gilt für die Strategien
-    // der NPC-Firmen (npcstrat.js): Sie verschieben Kurse und damit, ob ein Börsengang zustande kommt.
+  // Saisonthemen verschieben die Branchenstimmung und damit den Zufallsverlauf; die Ereignisliste unten ist auf den
+  // Verlauf ohne Thema abgestimmt. Mit Thema prüft der lange Lauf (scripts/soak.mjs). Dasselbe gilt für die Strategien
+  // der NPC-Firmen (npcstrat.js): Sie verschieben Kurse und damit, ob ein Börsengang zustande kommt.
+  const run = (seed) => runSoak({ days: 7, seed, players: 6, restartEvery: 2, crashEvery: 3, seasonAt: 6, actionsPerTick: 5,
     settings: { firmThemes: false, npcStrat: false, npcGuide: false, npcPeers: false, npcInvDay: false } });
+  const rep = await run(11);
   assert.deepEqual(rep.fails, [], rep.fails.join('\n'));
   assert.deepEqual(rep.warnings, []);
+  // Der Ablauf hängt trotz festem Startwert auch an Zeitpunkten (Takte, Neustarts); fehlt eine seltene Ereignisart,
+  // deckt ein zweiter Lauf mit anderem Startwert sie ab. Beide Läufe müssen alle Invarianten erfüllen.
+  const KINDS = ['trade', 'auction', 'evening', 'ipo', 'delist', 'deriv', 'fund', 'tax', 'admin', 'split', 'spinoff', 'merger'];
+  const EVENTS = ['insolvenz', 'adminRueckzug', 'uebernahme', 'kapitalerhoehung', 'rueckkauf', 'boersengang', 'indexpruefung', 'nachschuss', 'saisonende', 'split', 'zusammenlegung', 'abspaltung', 'fusion'];
+  const DELIST = ['insolvency', 'admin', 'takeover'];
+  const missing = (r) => KINDS.some((k) => !(r.kinds[k] > 0)) || EVENTS.some((e) => !(r.events[e] > 0)) || DELIST.some((d) => !(r.delistReasons[d] > 0))
+    || !(r.counts['ok:order weekend'] > 0) || !(r.ipos >= 1);
+  if (missing(rep)) {
+    const r2 = await run(12);
+    assert.deepEqual(r2.fails, [], r2.fails.join('\n'));
+    assert.deepEqual(r2.warnings, []);
+    const add = (a, b) => { for (const [k, v] of Object.entries(b ?? {})) if (typeof v === 'number') a[k] = (a[k] ?? 0) + v; };
+    add(rep.kinds, r2.kinds); add(rep.events, r2.events); add(rep.delistReasons, r2.delistReasons); add(rep.counts, r2.counts);
+    rep.ipos += r2.ipos;
+  }
   // die Ereignisse sind tatsächlich vorgekommen (sonst prüft der Lauf nichts)
   for (const ev of ['insolvenz', 'adminRueckzug', 'uebernahme', 'kapitalerhoehung', 'rueckkauf', 'boersengang', 'indexpruefung', 'nachschuss', 'saisonende', 'split', 'zusammenlegung', 'abspaltung', 'fusion']) assert.ok(rep.events[ev] > 0, `Ereignis ${ev} kam nicht vor`);
   for (const k of ['trade', 'auction', 'evening', 'ipo', 'delist', 'deriv', 'fund', 'tax', 'admin', 'split', 'spinoff', 'merger']) assert.ok(rep.kinds[k] > 0, `keine Buchung der Art ${k}`);

@@ -110,7 +110,7 @@ registerTodo('parliament', (g, p, ctx) => {
       detail: `${nc.alt.parties.map((id) => g.gov.party(id)?.short ?? id).join('/')} wollen die Regierung ablösen.`, deadline: nc.endsAt, target: { view: 'parlament', tab: 'parteien', anchor: 'plNoConf' } });
   }
   const el = g.gov?.election;
-  if (el && !el.done && !(p.id in el.votes) && g.gov.inCampaign()) {
+  if (el && g.gov.electionOpen?.() && !(p.id in el.votes) && g.gov.inCampaign()) {
     const soon = el.at - ctx.now < ctx.dayLen;
     out.push({ id: `election-${g.season.n}`, group: soon ? 'today' : 'watch', icon: 'ballot', title: 'Parlamentswahl: noch nicht gewählt',
       detail: 'Der Wahlkampf läuft – deine Stimme verschiebt das Ergebnis und damit die Regierung.', deadline: el.at, target: { view: 'parlament', tab: 'parteien' } });
@@ -142,7 +142,7 @@ registerTodo('predict', (g, p, ctx) => {
 registerTodo('battles', (g, p, ctx) => [...(g.bat?.invites?.values() ?? [])]
   .filter((i) => i.to === p.id && ctx.wall < i.expiresAt)
   .map((i) => ({ id: `binv-${i.id}`, group: 'today', icon: 'swords', title: `Battle-Einladung von ${i.fromName}`,
-    detail: `${i.modeName}, ${i.durationMin} Minuten – annehmen oder ablehnen.`, deadline: i.expiresAt, target: { view: 'battles', anchor: 'btLists' } })));
+    detail: `${i.modeName}, ${i.durationMin > 0 ? `${i.durationMin} Minuten` : 'Wertung am nächsten Handelstag'} – annehmen oder ablehnen.`, deadline: i.expiresAt, target: { view: 'battles', anchor: 'btLists' } })));
 
 registerTodo('tournaments', (g, p, ctx) => (g.unl?.lockOf(p, 'battles') ? [] : g.tour?.list ?? [])   // Stufen: erst mit Battles
   .filter((t) => t.status === 'signup' && ctx.wall < t.signupEndsAt && t.signupEndsAt - ctx.wall < 2 * ctx.dayLen
@@ -159,6 +159,23 @@ registerTodo('clans', (g, p) => {
       detail: `Beitreten kannst du ab Stufe ${lk.req.level} – bis dahin kannst du ablehnen oder die Einladung liegen lassen.`, target: { view: 'clans', anchor: 'clMain' }, btn: 'Ansehen' }
     : { id: `clan-${i.clubId}`, group: 'today', icon: 'clan', title: `Clan-Einladung: [${i.tag}] ${i.name}`,
       detail: `${i.members} Mitglied${i.members === 1 ? '' : 'er'} – beitreten oder ablehnen.`, target: { view: 'clans', anchor: 'clMain' } }));
+});
+
+// Abstimmungen im Clan-Fonds: offen und noch ohne eigene Stimme (Anleger, auch nach dem Austritt aus dem Clan)
+registerTodo('fundVotes', (g, p) => {
+  if (!g.clubs) return [];
+  const out = [];
+  for (const c of g.clubs.clubs.values()) {
+    for (const v of c.votes ?? []) {
+      if (v.status !== 'open' || !(v.weights?.[p.id] > 0) || v.ballots?.[p.id]) continue;
+      if (!((g.clubs.fundAcc(c)?.units?.[p.id] ?? 0) > 0)) continue;
+      const member = c.members.some((m) => m.id === p.id);
+      out.push({ id: `fvote-${v.id}`, group: 'today', icon: 'clan', title: 'Abstimmung im Clan-Fonds offen',
+        detail: `[${c.tag}] ${v.question} Du stimmst mit ${fmt((Math.min(v.weights[p.id], g.clubs.fundAcc(c).units[p.id]) / v.total) * 100)} % der Anteile ab.`,
+        deadline: v.endsAt, target: { view: 'clans', anchor: member ? 'clVotes' : 'clHold' }, btn: 'Abstimmen' });
+    }
+  }
+  return out;
 });
 
 // ------------------------------------------------------------------ Abholen
@@ -196,13 +213,12 @@ registerTodo('recap', (g, p) => {
 });
 
 // ------------------------------------------------------------------ Im Blick behalten
-// Börsenzeitung: neueste Ausgabe direkt aus „Mein Tag“ öffnen; ungelesen unter „Heute“, gelesen unter „Im Blick“
+// Börsenzeitung: neue Ausgabe direkt aus „Mein Tag“ öffnen; einmal gelesen, verschwindet sie aus der Liste
 registerTodo('paper', (g, p) => {
   const x = g.press?.issues?.[0];
-  if (!x || g.press.cfg?.pressPaper === false) return [];
-  const seen = p.paperSeen === x.id;
-  return [{ id: `paper-${x.id}`, group: seen ? 'watch' : 'today', icon: 'news', title: `Die Schlussglocke Nr. ${x.nr}: ${x.lead?.title ?? 'Neue Ausgabe'}`,
-    detail: seen ? 'Aktuelle Ausgabe der Börsenzeitung – schon gelesen.' : 'Die neue Ausgabe der Börsenzeitung ist da.', target: { act: 'paper' }, btn: 'Lesen' }];
+  if (!x || g.press.cfg?.pressPaper === false || p.paperSeen === x.id) return [];
+  return [{ id: `paper-${x.id}`, group: 'today', icon: 'news', title: `Die Schlussglocke Nr. ${x.nr}: ${x.lead?.title ?? 'Neue Ausgabe'}`,
+    detail: 'Die neue Ausgabe der Börsenzeitung ist da.', target: { act: 'paper' }, btn: 'Lesen' }];
 });
 
 // Eigene Werte: Ad-hoc-Meldung, Zahlen, Ex-Tag → Entscheidungskarte „Halten, nachkaufen oder absichern?“ (decide.js);

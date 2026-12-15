@@ -19,6 +19,8 @@ export const KEY_MV_MAX = 3300, KEY_MIN_GAP = 100;
 /** wie in der Firmware: oberste Standardstufe von Leiter 1 (WIBO_BTN1_BANDS) – „frei ab“ ohne Tasten liegt darüber */
 export const DEFAULT_TOP_MV = 2270;
 
+import { KEY_POS_ORDER } from './keylabels.js';
+
 const isInt = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 
 /** nach Leiter, dann Zentrum sortieren (diese Reihenfolge gilt auch am Gerät: Nummer der Taste = Position) */
@@ -55,14 +57,19 @@ export function normTable(list, { free = null, idle = [] } = {}) {
     if (!isInt(mv, 0, KEY_MV_MAX)) throw new Error(`Zentrum in mV (0–${KEY_MV_MAX}, ganze Zahl)`);
     const act = x?.act === undefined ? null : String(x.act);
     if (act !== null && !KEY_ACTS[act]) throw new Error('Unbekannte Wirkung');
-    return { l, mv, raw: isInt(raw, -1, 4095) ? raw : -1, act };
+    // ab 1.6.0: Lage am Gehäuse (keylabels.js KEY_POS_ORDER), von der Einmessung gemeldet oder im Spiel gewählt
+    const pos = x?.pos === undefined || x?.pos === null || x?.pos === '' ? null : String(x.pos);
+    if (pos !== null && !KEY_POS_ORDER.includes(pos)) throw new Error('Unbekannte Lage');
+    return { l, mv, raw: isInt(raw, -1, 4095) ? raw : -1, act, pos };
   });
+  const ps = keys.map((k) => k.pos).filter(Boolean);
+  if (new Set(ps).size !== ps.length) throw new Error('Zwei Tasten mit derselben Lage');
   const sorted = sortKeys(keys);
   for (let i = 1; i < sorted.length; i++) {
     if (sorted[i].l === sorted[i - 1].l && sorted[i].mv - sorted[i - 1].mv < KEY_MIN_GAP) throw new Error(`Zwei Tasten an Leiter ${sorted[i].l} liegen näher als ${KEY_MIN_GAP} mV beieinander`);
   }
   const def = defaultActs(sorted);
-  const out = sorted.map((x, i) => ({ l: x.l, mv: x.mv, raw: x.raw, act: x.act ?? def[i] }));
+  const out = sorted.map((x, i) => ({ l: x.l, mv: x.mv, raw: x.raw, act: x.act ?? def[i], ...(x.pos ? { pos: x.pos } : {}) }));
   const auto = autoFree(out, idle);
   const f = [0, 1].map((i) => {
     const v = free?.[i] === undefined || free?.[i] === null || free?.[i] === '' ? 0 : Number(free[i]);

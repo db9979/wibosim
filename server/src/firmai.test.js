@@ -26,7 +26,7 @@ const dir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-firmai-'));
 const player = async (g, name, xp = 3000) => { const p = (await g.register({ name, password: 'geheim123' })).player; p.xp = xp; return p; };
 const day = (g, n = 1) => { for (let i = 0; i < n; i++) { g.day += 1; g.econ.newDay(); g.ipo.newDay(); g.firm.newDay(); } };
 const wait = (ms = 25) => new Promise((r) => setTimeout(r, ms));
-const FOUND = { legal: 'AG', hq: 'Rostock', desc: 'Wir bauen sparsame Steuerchips für Wärmepumpen in Wiborien.', capital: 25_000, levers: { price: 'premium', invest: 'normal', focus: 'ausgewogen', debt: 'niedrig' } };
+const FOUND = { legal: 'AG', hq: 'Kutterbrück', desc: 'Wir bauen sparsame Steuerchips für Wärmepumpen in Wiborien.', capital: 25_000, levers: { price: 'premium', invest: 'normal', focus: 'ausgewogen', debt: 'niedrig' } };
 let no = 0;
 const NAMES = ['Kiesel', 'Lindgrund', 'Moorfeld', 'Sandbach', 'Tannweg', 'Ulmenhof', 'Weidenau', 'Erlental', 'Fichtbach', 'Gerstrand'];
 async function startup(g, { sector = 'tech' } = {}) {
@@ -137,10 +137,10 @@ test('Ohne Sprachmodell: überall Vorlagen, Spiel läuft identisch', async () =>
   assert.equal(b.letter.by, 'vorlage');
   assert.match(b.letter.text, new RegExp(b.label.replace('/', '\\/')));
   assert.equal(b.pubLetter, undefined, 'Startup: kein öffentlicher Brief');
-  // 2. Coach: kein formulierter Satz, Vorlage bleibt
+  // 2. Coach: kein Modellsatz – höchstens der Satz der Offline-Textmaschine (aiBy offline), die Vorlage bleibt unter „Erklären“
   const v = g.firm.view(p).firm;
   assert.ok(v.info.coach.length > 0);
-  assert.ok(v.info.coach.every((c) => !c.ai));
+  assert.ok(v.info.coach.every((c) => !c.ai || c.aiBy === 'offline'));
   // 5. Lebensläufe
   assert.ok(v.depth.cands.length > 0 && v.depth.cands.every((c) => c.cv?.by === 'vorlage' && c.cv.text.includes(c.name) && !/\d/.test(c.cv.text)));
   // 6. Krise
@@ -158,7 +158,7 @@ test('Ohne Sprachmodell: überall Vorlagen, Spiel läuft identisch', async () =>
   const d = { tone: 'selbstkritisch', letter: 'Liebe Aktionäre, Gewinn je Aktie 1,20 €.', questions: [{ id: 'q1', name: 'Bernd', text: 'Wie geht es mit dem Werk weiter?', answer: null }, { id: 'q2', name: 'Clara', text: 'Was ist mit der Marke?', answer: 'Wir werben mehr.' }] };
   assert.equal(A.idayAnswers(g.firm, pf, d), 1, 'nur unbeantwortete Fragen');
   assert.equal(d.questions[0].auto.by, 'vorlage');
-  assert.match(d.questions[0].auto.text, /nicht alles gelungen/);
+  assert.match(d.questions[0].auto.text, /nicht alles gelungen|Fehler|hinter unserem Anspruch|nicht so, wie|zu spät/, 'selbstkritischer Ton');
   assert.equal(d.questions[1].auto, undefined, 'Gründer hat selbst geantwortet: keine Vorlage');
   // 3. und 8. Pressemitteilung: Artikel als Vorlage, keine Vorprüfung
   g.firm.view(p);
@@ -169,7 +169,10 @@ test('Ohne Sprachmodell: überall Vorlagen, Spiel läuft identisch', async () =>
   assert.equal(art.press.by, 'vorlage');
   assert.equal(art.sentiment, 0);
   await wait();
-  assert.equal(pf.press[0].ai, undefined, 'ohne Modell kein Hinweis');
+  assert.equal(pf.press[0].ai.by, 'offline', 'ohne Modell: Hinweis der Musterprüfung');
+  assert.equal(pf.press[0].ai.flag, 'ok');
+  assert.match(pf.press[0].ai.why, /unbedenklich|Bedenken|beanstanden|In Ordnung/i);
+  assert.ok(pf.press[0].ai.why.includes(pf.name), pf.press[0].ai.why);
   // Statistik: Rückfälle gezählt, Zwecke sichtbar
   const st = g.llm.status().purposes;
   for (const k of Object.values(A.P)) assert.ok(st.some((x) => x.name === k), `Zweck ${k} angemeldet`);
@@ -250,6 +253,7 @@ test('Mit Sprachmodell: Texte werden nachgereicht, geprüft, gespeichert und nic
   press(g.firm, p, { title: 'Neue Werkstatt eröffnet', text: 'Unsere Teams arbeiten ab sofort in einer hellen, neuen Werkstatt am Hafen.' });
   await wait();
   assert.equal(pf.press[0].ai.flag, 'kursaussage');
+  assert.equal(pf.press[0].ai.by, 'ki', 'Einschätzung des Modells ersetzt die Musterprüfung');
   assert.ok(g.news.some((n) => n.id === pf.press[0].nid), 'keine Sperre');
   const adm = g.firm.adminView().press.list.find((x) => x.id === pf.press[0].id);
   assert.equal(adm.ai.label, 'versteckte Kursaussage');

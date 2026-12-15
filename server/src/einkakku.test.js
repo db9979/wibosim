@@ -265,10 +265,14 @@ test('Nur bei echter Änderung neu zeichnen: 304 bei kleiner Änderung, Höchsta
   clk.t += 21_000;
   assert.ok(dv.frame(d, p, { page: 1, fmt: 'bw', etag: f4.etag }).body, 'Akkustufe');
   const f5 = dv.frame(d, p, { page: 1, fmt: 'bw' });
-  // Benachrichtigungsband
+  // Benachrichtigung: seit 0.133.1 kein Band mehr über den Seiten; eine eilige Meldung kommt einmal als eigene Seite
+  // (noteAuto), Seitenzahl und Seitenliste bleiben, danach ist die Seite wieder unverändert
   g.notify(p.id, { kind: 'alert', title: 'Kursalarm ABC', text: 'über 12 €' });
   clk.t += 1000;
-  assert.ok(dv.frame(d, p, { page: 1, fmt: 'bw', etag: f5.etag }).body, 'Band');
+  const fn = dv.frame(d, p, { page: 1, fmt: 'bw', etag: f5.etag });
+  assert.deepEqual([fn.pageId, fn.page, fn.pages, !!fn.body], ['benachrichtigungen', 1, 2, true]);
+  clk.t += 1000;
+  assert.equal(dv.frame(d, p, { page: 1, fmt: 'bw', etag: f5.etag }).body === null, true, 'kein Band');
   // andere Seite: eigenes ETag
   assert.ok(dv.frame(d, p, { page: 2, fmt: 'bw', etag: f5.etag }).body, 'andere Seite');
 });
@@ -320,7 +324,7 @@ test('Seiten-Zwischenspeicher: Vorausrendern, X-Prefetch gilt nicht als angezeig
 test('Neue Seiten: Morgen-Briefing und Abendbilanz rendern; zuschaltbar, nicht automatisch an', async () => {
   const { g, dv, p, clk, syms } = await setup();
   assert.ok(PAGE_IDS.includes('briefing') && PAGE_IDS.includes('abend'));
-  assert.deepEqual(OPTIONAL_PAGES.slice().sort(), ['abend', 'abendhandel', 'battle', 'bedienung', 'benachrichtigungen', 'boersennews', 'briefing', 'chef', 'depotdetail', 'gesten', 'gross', 'heute', 'kurse', 'rangliste', 'termine', 'woche']);
+  assert.deepEqual(OPTIONAL_PAGES.slice().sort(), ['abend', 'abendhandel', 'battle', 'bedienung', 'benachrichtigungen', 'boersennews', 'briefing', 'chef', 'depotdetail', 'gesten', 'gross', 'konjunktur', 'kurse', 'politik', 'rangliste', 'steckbrief', 'termine', 'woche', 'zeitung', 'abstimmung', 'berichtssaison', 'orders', 'kampagne', 'karte', 'saison', 'freunde', 'begriff', 'bilder', 'einladung', 'tipps', 'freigabe', 'countdown'].sort());
   for (const x of OPTIONAL_PAGES) assert.ok(!DEFAULT_PAGES.includes(x));
   g.news = [{ title: `${syms[0].name}: Ausblick angehoben`, ts: clk.t - H * 1000, symbol: syms[0].symbol, source: 'Ad-hoc' }];
   g.market.phase = 'closed';

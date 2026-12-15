@@ -235,7 +235,7 @@ test('Gas-Meldung bewegt GAS, Versorger und Stahl – Öl nur schwach, WiboCoin 
     Math.random = () => 0.5;
     try { g.addNews({ id: `gt${id++}`, title, source: 'Test', real: true, sentiment: a.sentiment, sectors: a.sectors, ts: Date.now(), analysis: a }); } finally { Math.random = rnd; }
     const mv = Object.fromEntries([...g.stocks.values()].map((s) => [s.symbol, Math.log(s.fair / f0.get(s.symbol))]));
-    const booked = g.causes.view('GAS')[0]?.items.find((x) => x.label === `Nachricht: ${title}`)?.pct ?? 0;
+    const booked = g.causes.view('GAS')[0]?.items.find((x) => x.label.startsWith('Nachricht: '))?.pct ?? 0;   // Ursache trägt die Wiborien-Fassung (wibonews.js)
     for (const s of g.stocks.values()) s.fair = f0.get(s.symbol);
     g.stocks.get('GAS').asset.supply = sup0; g.macro.sentiment = sent0; Object.assign(g.macro.sectorMood, mood0);
     g.news = [];

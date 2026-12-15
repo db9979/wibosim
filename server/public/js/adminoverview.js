@@ -5,6 +5,7 @@ import { dayLbl, setDayDates } from './days.js';
 import { sysWarnHtml } from './sysbackup.js';
 import { A, render } from './adminbase.js';
 import { inviteStatsHtml } from './adminplayers.js';
+import { areaHead, attentionItems, attentionListHtml } from './adminhead.js';
 
 const PHASE = { closed: 'Börse geschlossen', preopen: 'Vorbörse', opening: 'Eröffnungsauktion', continuous: 'Fortlaufender Handel', closing: 'Schlussauktion' };
 
@@ -32,7 +33,10 @@ export async function loadOverview() {
 export function overviewHtml() {
   const m = A.ov.macro;
   const online = A.ov.players.filter((p) => p.online).length;
-  return `${sysWarnHtml(A.ov.sysWarnings)}<div class="card"><h2 class="card-h">Server</h2><div class="body"><div class="kpis big">
+  // Statuskopf mit „Als Nächstes“, darunter alle Hinweise nach Ampel; die Kennzahlen des Servers sind Nachschlagewerk
+  return `${areaHead('overview')}${sysWarnHtml(A.ov.sysWarnings)}
+    <div class="card" id="ovAtt"><h2 class="card-h">Lage <span class="muted small">Warnungen zuerst</span></h2><div class="body">${attentionListHtml(attentionItems())}</div></div>
+    <div class="card"><h2 class="card-h">Server</h2><div class="body"><div class="kpis big">
       <div><small>Spieler</small><b>${int(A.ov.players.length)}</b></div>
       <div><small>Verbindungen</small><b>${int(A.ov.online)}</b><small>${int(online)} Spieler online</small></div>
       <div><small>Saison</small><b>${int(A.ov.season.n)}</b><small>endet ${when(A.ov.season.endsAt)}</small></div>
@@ -49,7 +53,7 @@ export function overviewHtml() {
         <dt>Leitzins</dt><dd>${num(m.rate, 2)} %</dd><dt>Inflation</dt><dd>${num(m.inflation, 1)} %</dd><dt>BIP</dt><dd>${num(m.gdp, 1)} %</dd>
         <dt>Arbeitslosigkeit</dt><dd>${num(m.unemployment, 1)} %</dd><dt>Stimmung</dt><dd>${num(m.sentiment * 100, 0)}</dd>
         <dt>Szenario</dt><dd>${esc(A.ov.scenario?.title ?? '–')}</dd><dt>Rating</dt><dd>${esc(A.ov.government?.budget?.rating ?? '–')}</dd></dl></div></div>
-      <div class="card"><h2 class="card-h">Letzte Aufsichtsfälle</h2><div class="body">${A.ov.cases.slice(0, 6).map((c) => `<p class="small">${when(c.ts)} – <b>${esc(c.name)}</b>: ${esc(c.text)} ${c.fine ? `(${eur(c.fine)})` : '(Verwarnung)'}</p>`).join('') || '<p class="muted">Keine.</p>'}</div></div>
+      <div class="card"><h2 class="card-h">Letzte Aufsichtsfälle <button type="button" class="btn ghost small" data-goto="moderation" data-goanchor="modCases">Alle</button></h2><div class="body">${A.ov.cases.slice(0, 6).map((c) => `<p class="small">${when(c.ts)} – <b>${esc(c.name)}</b>: ${esc(c.text)} ${c.fine ? `(${eur(c.fine)})` : '(Verwarnung)'}</p>`).join('') || '<p class="muted">Keine.</p>'}</div></div>
       ${inviteStatsHtml(A.ov.invites)}
       ${kiStatusHtml(A.ov.newsAnalysis?.hub)}
     </div>`;

@@ -57,7 +57,8 @@ test('Rückkehr nach langer Abwesenheit: einmalige Zusammenfassung aus vorhanden
   assert.equal(v.laws[0].title, 'Gesetz zur Stärkung der Kleinanleger');
   assert.equal(v.papers.length, 1, 'verpasste Ausgabe mit Verweis');
   assert.equal(v.line.by, 'vorlage');
-  assert.match(v.line.text, /Depot zugelegt/);
+  assert.match(v.line.text, /Depot/);   // Offline-Text (erlebnis.js expAway): wechselnde Fassungen, Zahlen aus den Daten
+  assert.match(v.line.text, /\+0,\d\d %/);
   // einmalig: bis zur Bestätigung dieselbe Ansicht, danach nichts mehr
   assert.equal(g.exp.away.arrive(p), v);
   g.exp.away.ack(p);

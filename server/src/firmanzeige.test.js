@@ -22,7 +22,7 @@ Object.assign(settings.game, { dayMs: 60_000, tickMs: 1000, rivalsEnabled: false
 settings.news.enabled = false;
 
 const PUB = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'public');
-const FOUND = { legal: 'AG', hq: 'Rostock', desc: 'Wir bauen sparsame Steuerchips für Wärmepumpen in Wiborien.', capital: 25_000, levers: { price: 'premium', invest: 'normal', focus: 'ausgewogen', debt: 'niedrig' } };
+const FOUND = { legal: 'AG', hq: 'Kutterbrück', desc: 'Wir bauen sparsame Steuerchips für Wärmepumpen in Wiborien.', capital: 25_000, levers: { price: 'premium', invest: 'normal', focus: 'ausgewogen', debt: 'niedrig' } };
 async function startup(sector) {
   const g = new Game({ store: new Store(fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-fa-'))) });
   const p = (await g.register({ name: `Chef${sector}`, password: 'geheim123' })).player;

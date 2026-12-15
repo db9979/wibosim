@@ -8,8 +8,10 @@
 // Das Sprachmodell liefert nur Einschätzung und Text – alle Zahlen sind begrenzt und werden mit den Regeln gemischt.
 import { noteLawCost } from './budget.js';
 import { TREND_GDP, SECTORS } from './world.js';
+import { CLIMATE_PERM } from './economy.js';
 import { clamp, rnd, uid } from './util.js';
 import { PopVoice } from './popvoice.js';
+import { offRender } from './offtext/index.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
@@ -64,7 +66,7 @@ const JOBS = {
   logistics: 0.8, health: 0.7, materials: 0.6, utilities: 0.4, telecom: 0.4, media: 0.3, realestate: 0.2,
 };
 
-export const CITIES = ['Wiborg', 'Nordhafen', 'Talheim', 'Brückstedt', 'Lindau am See', 'Oberwald', 'Kesselbach', 'Rotenmoor'];
+export const CITIES = ['Wiborg', 'Nordhafen', 'Talheim', 'Brückstedt', 'Schilfwangen am See', 'Oberwald', 'Kesselbach', 'Rotenmoor'];
 export const VOICES = {
   arbeit: { pos: ['Endlich denkt mal jemand an die, die jeden Morgen zur Schicht gehen.', 'Das sichert Jobs bei uns im Werk – gut so.', 'Am Ende des Monats bleibt hoffentlich mehr übrig.'],
     neg: ['Wir zahlen wieder die Zeche, nicht die da oben.', 'Bei uns im Betrieb wird schon von Kurzarbeit geredet.', 'Die Preise steigen, der Lohn nicht.'], who: ['Schichtarbeiterin', 'Lagerist', 'Pflegekraft', 'Busfahrer'] },
@@ -220,7 +222,7 @@ export class Population {
     const label = bill.repeals ? bill.title : `Gesetz: ${bill.title}`;
     for (const k of GROUP_IDS) if (rule[k]) this.impulses.push({ group: k, amt: rule[k] * (this.cfg.popStrength ?? 1), label, day: this.g.day });
     this.#trim();
-    this.lastLaw = { title: bill.title, groups: rule, reason: null, by: 'regeln', voices: this.#ruleVoices(rule), day: this.g.day };
+    this.lastLaw = { title: bill.title, groups: rule, reason: null, by: 'regeln', voices: this.#ruleVoices(rule, bill.title), day: this.g.day };
     this.#voicesNews(bill.title, this.lastLaw.voices);
     // Sprachmodell: bei Spielervorlagen Wirkung verfeinern, sonst nur Bürgerstimmen formulieren
     if (this.#take()) this.#askLaw(bill, rule).catch(() => {});
@@ -255,12 +257,16 @@ export class Population {
 
   #trim() { const min = this.g.day - HALF_LIFE * 5; this.impulses = this.impulses.filter((x) => x.day >= min).slice(-80); }
 
-  #ruleVoices(groups) {
+  #ruleVoices(groups, title = '') {
     const sorted = Object.entries(groups).filter(([, v]) => Math.abs(v) >= 0.05).sort((a, b) => b[1] - a[1]);
     const picks = [];
     if (sorted.length) picks.push(sorted[0]);
     if (sorted.length > 1 && sorted.at(-1)[1] < 0) picks.push(sorted.at(-1));
-    return picks.map(([k, v]) => ({ group: k, text: pick(VOICES[k][v >= 0 ? 'pos' : 'neg']), who: `${pick(VOICES[k].who)} aus ${pick(CITIES)}` }));
+    // Offline-Bestand (offtext/, Gebiet B): deterministisch und mit Wiederholungsschutz; die alte Liste bleibt Notfall
+    return picks.map(([k, v]) => {
+      const off = offRender(this.g, 'bevoelkerung.stimme', { gruppe: k, pos: v >= 0, titel: title }, { key: `${title}|${k}` });
+      return off ? { group: k, text: off.text, who: off.who } : { group: k, text: pick(VOICES[k][v >= 0 ? 'pos' : 'neg']), who: `${pick(VOICES[k].who)} aus ${pick(CITIES)}` };
+    });
   }
   #voicesNews(title, voices) {
     if (!voices?.length) return;
@@ -325,7 +331,8 @@ JSON: {"groups": {"arbeit": 0, "rente": 0, "unter": 0, "jung": 0, "land": 0}, "r
       const target = clamp(this.#econ(k) + this.#lawPart(k), -1, 1);
       this.mood[k] = Math.round(clamp(this.mood[k] + ADJUST * (target - this.mood[k]) + rnd(-0.015, 0.015), -1, 1) * 1000) / 1000;
     }
-    // Konsumklima: Veränderung wirkt auf die Gewinnerwartung von Konsum und Automobil
+    // Konsumklima: Veränderung wirkt auf die Gewinnerwartung von Konsum und Automobil – zur Hälfte dauerhaft im inneren Wert
+    // (CLIMATE_PERM, economy.addPermanent); vorher lief die ganze Wirkung über die Rückkehr zum inneren Wert wieder heraus
     const c = this.climateNow(), dc = c - this.climate;
     this.climate = c;
     if (Math.abs(dc) > 0.002) {
@@ -333,7 +340,10 @@ JSON: {"groups": {"arbeit": 0, "rente": 0, "unter": 0, "jung": 0, "land": 0}, "r
       for (const s of g.stocks.values()) {
         if (s.kind !== 'stock') continue;
         const beta = s.sector === 'consumer' ? 0.1 : s.sector === 'auto' ? 0.05 : 0;
-        if (beta) g.econ.shiftFair(s, Math.exp(beta * dc * (this.cfg.popStrength ?? 1)));
+        if (!beta) continue;
+        const lr = beta * dc * (this.cfg.popStrength ?? 1);
+        g.econ.shiftFair(s, Math.exp(lr));
+        g.econ.addPermanent?.(s, CLIMATE_PERM * lr);
       }
       g.causes?.set(null);
     }

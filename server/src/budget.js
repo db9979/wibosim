@@ -7,8 +7,10 @@
 // Energiepreisen und bucht die Kosten beschlossener Gesetze in den passenden Bereich (budgetcore.js). Der Posten
 // „Verwaltung & Sonstiges“ ist der Ausgleich – so ergibt Ausgaben − Einnahmen immer genau das Defizit.
 //
-// Gesetzeskosten klingen im Spiel ab (die Regierung finanziert gegen: strukturell → −1 % mit Rate 6 pro Jahr). Die
-// hier geführten Anteile je Bereich klingen mit genau derselben Rate ab, damit die Zuordnung stimmig bleibt.
+// Gesetzeskosten bauen sich nach dem Inkrafttreten über einige Wochen auf (LAW_PHASE_IN_RATE) und werden danach langsam
+// gegenfinanziert (strukturell → CONSOLIDATION_TARGET mit CONSOLIDATION_RATE, Halbwertszeit eine Legislatur). Die hier
+// geführten Anteile je Bereich laufen mit genau denselben Raten, damit die Zuordnung stimmig bleibt (docs/BALANCING.md,
+// Abschnitt 61; vorher sofort voll wirksam und nach 29 Handelstagen halbiert).
 //
 // Gespeichert wird sparsam im Haushaltsstand (gov.budget.hh): nominales BIP, Gesetzesanteile je Bereich, die
 // Bestandteile des letzten Tagesschritts, Jahressummen des laufenden Jahres und die letzten Jahresabschlüsse.
@@ -27,6 +29,26 @@ const CYC_SOCIAL = 0.4;
 /** Arbeitsmarktkomponente: halb weniger Einkommensteuer, halb mehr Arbeitslosengeld */
 const UN_INC = 0.5, UN_SOCIAL = 0.5;
 const KEEP_YEARS = 6;
+
+// ---------------------------------------------------------------- Zeitskalen des Haushalts (docs/BALANCING.md, Abschnitt 61)
+/** Aufbau der Gesetzeskosten nach dem Inkrafttreten (je Spieljahr): Hälfte nach ≈ 29 Handelstagen, fast voll nach zwei Saisons */
+export const LAW_PHASE_IN_RATE = 6;
+/** Gegenfinanzierung neuer Lasten (je Spieljahr): Halbwertszeit ein halbes Spieljahr ≈ eine Legislatur (zwei Saisons) */
+export const CONSOLIDATION_RATE = Math.LN2 / 0.5;
+/**
+ * Ziel der Gegenfinanzierung: strukturelles Defizit in % des BIP (Primärüberschuss). −2,5 statt −1: Weil neue Lasten jetzt
+ * gut viermal so lange wirken, läge das Defizit mit −1 im Mittel bei knapp 3 % (gemessen 2,7 % statt 1,3 %); mit −2,5
+ * bleibt es im Mittel nahe dem Wert, der die Schuldenquote hält (docs/BALANCING.md, Abschnitt 61).
+ */
+export const CONSOLIDATION_TARGET = -2.5;
+/** Konjunktur- und Arbeitsmarktkomponente folgen den veröffentlichten Daten verzögert (Steuern und Sozialausgaben laufen nach) */
+export const CYC_ADJUST_RATE = 4;
+/** Anteil, der in einem Haushaltsschritt der Länge dt (Spieljahre) bei Rate r übergeht */
+export const stepShare = (r, dt) => 1 - Math.exp(-r * Math.max(0, fin(dt)));
+/** Konjunkturkomponente (BIP-Lücke) und Arbeitsmarktkomponente des Defizits aus veröffentlichten Daten (Zielwerte) */
+export function cyclicalTargets(pub) {
+  return { cyc: 0.5 * (TREND_GDP - fin(pub?.gdp, TREND_GDP)), un: 0.25 * (fin(pub?.unemployment, 5.8) - 5.8) };
+}
 const fin = (x, d = 0) => (Number.isFinite(x) ? x : d);
 const r3 = (x) => Math.round(fin(x) * 1000) / 1000;
 const nf = (x, d = 1) => fin(x).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -51,12 +73,21 @@ export function hhOf(b, g) {
   return h;
 }
 
-/** Gesetz tritt in Kraft (government.applyCost): Kosten dem Bereich zuordnen */
+/** Zugeständnis o. Ä. wirkt sofort (population.js): Kosten dem Bereich zuordnen */
 export function noteLawCost(b, cost, area) {
   if (!Number.isFinite(cost) || !cost) return;
   const h = hhOf(b);
   const a = String(area ?? 'other');
   h.laws[a] = fin(h.laws[a]) + cost;
+}
+
+/** Gesetz tritt in Kraft (government.applyCost): Kosten kommen in den Aufbau (pending), je Bereich gemerkt */
+export function noteLawPending(b, cost, area) {
+  if (!Number.isFinite(cost) || !cost) return;
+  const h = hhOf(b);
+  h.pending ??= {};
+  const a = String(area ?? 'other');
+  h.pending[a] = fin(h.pending[a]) + cost;
 }
 
 /** Abgeltungsteuer der Spieler (tax.js, Einbehalt > 0, Erstattung < 0) – Summe über alle Saisons */
@@ -113,7 +144,7 @@ function estimateParts(gov) {
   const b = gov.budget, m = gov.g.macro ?? {}, pub = m.published ?? m;
   const y10 = fin(gov.g.assets?.curve?.().y10, 3);
   return {
-    s: fin(b.structural), cyc: 0.5 * (TREND_GDP - fin(pub.gdp, TREND_GDP)), un: 0.25 * (fin(pub.unemployment, 5.8) - 5.8),
+    s: fin(b.structural), cyc: fin(b.cycS?.cyc, cyclicalTargets(pub).cyc), un: fin(b.cycS?.un, cyclicalTargets(pub).un),
     i: fin(b.debt) * (0.7 * 2.4 + 0.3 * y10) / 100, oil: fin(m.ext?.oil), gas: fin(m.ext?.gasCpi), laws: { ...(b.hh?.laws ?? {}) },
   };
 }
@@ -146,9 +177,15 @@ export function afterStep(gov, ctx) {
   a.gdp += h.gdpNom;
   // nominales BIP wächst mit realem Wachstum + Inflation (dieselbe Rate wie die Schuldenquote in government.js)
   h.gdpNom = Math.min(1e6, Math.max(100, h.gdpNom * (1 + fin(ctx.nominal, 0.03) * fin(ctx.dt))));
-  // Gesetzesanteile klingen wie das strukturelle Defizit ab (Abstand zu −1 schrumpft je Schritt um den Faktor 1 − 6·dt)
-  const f = 1 - 6 * fin(ctx.dt);
+  // Gesetzesanteile laufen wie das strukturelle Defizit: Aufbau aus h.pending, Gegenfinanzierung mit CONSOLIDATION_RATE
+  const f = 1 - stepShare(CONSOLIDATION_RATE, ctx.dt), up = stepShare(LAW_PHASE_IN_RATE, ctx.dt);
   for (const k of Object.keys(h.laws)) { h.laws[k] *= f; if (!Number.isFinite(h.laws[k]) || Math.abs(h.laws[k]) < 1e-4) delete h.laws[k]; }
+  for (const k of Object.keys(h.pending ?? {})) {
+    const flow = fin(h.pending[k]) * up;
+    h.laws[k] = fin(h.laws[k]) + flow;
+    h.pending[k] = fin(h.pending[k]) - flow;
+    if (!Number.isFinite(h.pending[k]) || Math.abs(h.pending[k]) < 1e-4) delete h.pending[k];
+  }
   try { alerts(gov, h, dpy); } catch (e) { console.warn('[haushalt]', e.message); }
 }
 
@@ -244,7 +281,7 @@ export function budgetView(gov) {
     rev: REV.map((x) => row(x, 'rev')), exp: EXP.map((x) => row(x, 'exp')),
     totalRev: r3(bd.totalRev), totalExp: r3(bd.totalExp), deficit: r3(bd.deficit), deficitMrd: Math.round(toMrd(bd.deficit, gdp) * 10) / 10,
     debtMrd: Math.round(toMrd(b.debt, gdp)),
-    split: { structural: r3(parts.s), cyclical: r3(fin(parts.cyc) + fin(parts.un)), interest: r3(parts.i), primary: r3(bd.deficit - bd.exp.interest) },
+    split: { structural: r3(parts.s), cyclical: r3(fin(parts.cyc) + fin(parts.un)), interest: r3(parts.i), primary: r3(bd.deficit - bd.exp.interest), pending: r3(b.pending) },
     laws,
     playerTax: { season, total: Math.max(season, h.ptax), shareOfRevenue: revEur > 0 ? Math.max(season, h.ptax) / revEur * 100 : 0 },
     prev: prev ? { y: prev.y, totalRev: r3(sumObj(prev.rev)), totalExp: r3(sumObj(prev.exp)), deficit: prev.def, gdp: prev.gdp, debt: prev.debt, ptax: prev.ptax, interest: prev.exp?.interest ?? null } : null,

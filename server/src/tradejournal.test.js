@@ -197,7 +197,9 @@ test('Ansicht im Spiel: Kennzahlen aus dem Journal, abschaltbar', async () => {
   assert.equal(v.best.name, g.stocks.get(syms[0]).name);
   assert.equal(v.holdWin, '1 Handelstag', 'Turbo: Haltedauer in Handelstagen (dayMs = 1 min)');
   assert.ok(v.bySector.length >= 1);
-  assert.match(v.explain, /Trefferquote von 50 %/);
+  assert.match(v.explain, /50 %/, 'Erklärung (Offline-Korpus, wechselnde Fassung) nennt die Trefferquote');
+  assert.match(v.explain, /keine Anlageberatung/);
+  assert.equal(g.tradeJournal.view(p).explain, v.explain, 'gleiche Auswertung → gleicher Text');
   settings.game.journalEnabled = false;
   assert.deepEqual(g.tradeJournal.view(p), { enabled: false });
   settings.game.journalEnabled = true;
@@ -209,10 +211,10 @@ test('Coach erklärt die Auswertung: ohne Modell sofort die Vorlage', async () =
   assert.equal(r.answer.by, 'vorlage');
   assert.equal(r.answer.pending, false);
   assert.equal(r.answer.q, 'Auswertung deiner Trades');
-  assert.match(r.answer.text, /Trefferquote von 50 %/);
+  assert.match(r.answer.text, /50 %/);
   // freie Frage zum Thema landet ebenfalls bei der Auswertung
   const q = g.coach.ask(p, { q: 'Wie lange ist meine Haltedauer?' });
-  assert.match(q.answer.text, /hältst du eine Position/);
+  assert.match(q.answer.text, /Haltedauer|hältst du eine Position|bleibt eine Position|dauert ein Trade|liegt eine Position/);
 });
 
 test('Coach erklärt die Auswertung: mit Modell ersetzt der Text die Vorlage, die Daten stehen im Prompt', async () => {

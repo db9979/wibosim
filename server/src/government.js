@@ -1,9 +1,14 @@
 // Republik Wiborien (fiktiv): Parteien, Umfragen, Wahlen, Koalitionsbildung, Ministerien mit
 // Handelsbeschränkungen, Lobbyregister, Staatshaushalt mit Risikoaufschlag und Misstrauensvotum.
-// Die Legislatur entspricht einer Saison; gewählt wird zur Saisonmitte.
+// Eine Legislatur dauert zwei Saisons (TERM_SEASONS); gewählt wird zur Mitte jeder zweiten Saison (Wahlsaison). In der
+// Saison dazwischen läuft die Politik weiter (Gesetze, Umfragen, Misstrauensvoten), zu ihrem Beginn zieht der
+// Koalitionsausschuss Halbzeitbilanz (docs/BALANCING.md, Abschnitt 61).
 import { NPC_PARTIES, OTHERS_SHARE, SEATS, THRESHOLD, PARTY_COLORS, MINISTRIES, NPC_FIRST, NPC_LAST, SECTORS, BILLS, TREND_GDP, nudgeMood } from './world.js';
 import { rnd, gauss, clamp, fmt, uid, cleanText, normCdf } from './util.js';
-import { noteLawCost, notePlayerTax, afterStep, budgetView } from './budget.js';
+import { hhOf, noteLawCost, noteLawPending, notePlayerTax, afterStep, budgetView, stepShare, cyclicalTargets, LAW_PHASE_IN_RATE, CONSOLIDATION_RATE, CONSOLIDATION_TARGET, CYC_ADJUST_RATE } from './budget.js';
+import { ELECTION_K, ELECTION_PERM } from './economy.js';
+import { tzParts, zonedTs } from './calendar.js';
+import { seasonMs } from './game/consts.js';
 
 const AXES = ['markt', 'staat', 'oeko'];
 const INSTITUTES = ['Meinungsinstitut Nordlicht', 'Demoskop Wiborien', 'Institut Wahlpuls'];
@@ -12,6 +17,8 @@ const SHORT_RE = /^[A-ZÄÖÜ0-9]{2,5}$/u;
 export const LOBBY_MIN = 5000;
 export const FOUND_COST = 5000;
 export const MIN_MEMBERS_BALLOT = 3;
+/** Saisons je Legislatur: gewählt wird zur Mitte jeder zweiten Saison (vorher in jeder Saison – 16- bis 20-fach verdichtet) */
+export const TERM_SEASONS = 2;
 
 const RATINGS = [[0.05, 'AAA'], [0.3, 'AA'], [0.8, 'A'], [1.6, 'BBB'], [3, 'BB'], [Infinity, 'B']];
 const ratingOf = (rp) => (RATINGS.find(([lim]) => rp < lim) ?? RATINGS.at(-1))[1];
@@ -35,28 +42,32 @@ export class Government {
     this.parties = sv.parties ?? [];                 // Spielerparteien
     this.seats = sv.seats ?? null;                   // {partyId: Sitze}
     this.lastResult = sv.lastResult ?? null;
+    this.prevResult = sv.prevResult ?? null;        // Wahl davor (Gewinne und Verluste am Wahlabend)
     this.coalition = sv.coalition ?? null;           // {parties[], leader, head, agenda[], formedAt, approval}
     this.ministers = sv.ministers ?? [];             // [{ministry, partyId, pid?, name}]
     this.polls = sv.polls ?? [];                     // veröffentlichte Umfragen
     this.election = sv.election ?? null;             // {at, votes{pid: partyId}, done}
     this.lobby = sv.lobby ?? [];                     // Lobbyregister
     this.interest = sv.interest ?? {};               // {sector: Betrag mit Vorzeichen} – abklingend
-    this.budget = sv.budget ?? { debt: 62, deficit: 1.8, structural: 0.6, rating: 'AA', crisis: false, history: [] };
+    this.budget = sv.budget ?? { debt: 62, deficit: 1.8, structural: 0.6, pending: 0, rating: 'AA', crisis: false, history: [] };
     this.chamber = sv.chamber ?? null;               // Länderkammer: gewichtete Haltung
     this.noConf = sv.noConf ?? null;                 // laufendes Misstrauensvotum
     this.history = sv.history ?? [];                 // Wahlen & Regierungswechsel
+    this.termAnchor = Number.isFinite(sv.termAnchor) ? sv.termAnchor : null;   // eine Wahlsaison; Wahlsaisons im Abstand TERM_SEASONS
+    this.midterm = sv.midterm ?? null;               // Saison der letzten Halbzeitbilanz
     if (!this.seats) this.#initialParliament();
   }
   get cfg() { return this.g.cfg; }
   snapshot() {
     return {
-      npc: this.npc, parties: this.parties, seats: this.seats, lastResult: this.lastResult, coalition: this.coalition,
+      npc: this.npc, parties: this.parties, seats: this.seats, lastResult: this.lastResult, prevResult: this.prevResult, coalition: this.coalition,
       ministers: this.ministers, polls: this.polls.slice(0, 30), election: this.election, lobby: this.lobby.slice(0, 300),
       interest: this.interest, budget: this.budget, chamber: this.chamber, noConf: this.noConf, history: this.history.slice(0, 30),
+      termAnchor: this.termAnchor, midterm: this.midterm,
     };
   }
 
-  #push() { this.g.broadcast({ type: 'government', government: this.view() }); }
+  #push() { const v = this.view(); this.g.broadcast({ type: 'government', government: this.g.offwerk?.markiereFuer(v) ?? v }); }   // Daumen: werkstatt.js
 
   // ================================================================ Parteien
   allParties() {
@@ -213,20 +224,73 @@ export class Government {
     return poll;
   }
 
-  /** Wahltermin: Mitte der Saison */
+  /** Wahltermin: Mitte der Saison; in Echtzeit auf 18:00 Uhr Ortszeit an diesem Tag gelegt (Wahllokale schließen), sonst krumme Uhrzeiten wie 04:40 */
+  #electionAt(s) {
+    const mid = s.startedAt + (s.endsAt - s.startedAt) * 0.5;
+    if (this.g.clock?.turbo) return mid;
+    const tz = this.g.cfg?.timezone || 'Europe/Berlin';
+    const p = tzParts(mid, tz);
+    const at = zonedTs(p.y, p.m, p.d, 18, 0, tz);
+    return Number.isFinite(at) && at > s.startedAt && at < s.endsAt ? at : mid;
+  }
+
+  /** Saison der nächsten regulären Wahl ab Saison n (n selbst, wenn n eine Wahlsaison ist) */
+  electionSeasonFrom(n) {
+    const a = Number.isFinite(this.termAnchor) ? this.termAnchor : n;
+    return n + ((((a - n) % TERM_SEASONS) + TERM_SEASONS) % TERM_SEASONS);
+  }
+  /** Ist Saison n eine Wahlsaison? */
+  isElectionSeason(n = this.g.season?.n) { return Number.isFinite(n) && this.electionSeasonFrom(n) === n; }
+  /** Stimmabgabe möglich: Wahlsaison, Wahl noch nicht ausgezählt */
+  electionOpen() { const e = this.election; return !!e && !e.done && e.season === this.g.season?.n; }
+
+  /** Beginn und Ende der Saison n (laufende Saison oder vorausberechnet mit der eingestellten Saisonlänge) */
+  #seasonSpan(n) {
+    const s = this.g.season;
+    if (n <= s.n) return s;
+    const len = seasonMs(this.g.cfg);
+    const startedAt = s.endsAt + (n - s.n - 1) * len;
+    return { startedAt, endsAt: startedAt + len };
+  }
+
+  /**
+   * Wahlobjekt pflegen: in der Wahlsaison die Wahl dieser Saison (nach der Auszählung bis zum Saisonende „vorbei“), in der
+   * Saison dazwischen schon die nächste Wahl mit vorausberechnetem Termin (Stimmabgabe erst ab Beginn der Wahlsaison).
+   * Übergang bestehender Welten: Die Wahl der laufenden bzw. letzten Saison legt den Rhythmus fest, die Legislatur läuft
+   * also ohne Bruch weiter – nach einer Wahl in dieser Saison kommt die nächste in zwei Saisons.
+   */
   #ensureElection() {
     const s = this.g.season;
-    const at = s.startedAt + (s.endsAt - s.startedAt) * 0.5;
-    if (!this.election || (this.election.done && this.election.season !== s.n)) {
-      this.election = { season: s.n, at, votes: {}, done: this.g.clock.now() > at };
-      this.g.metaDirty = true;
+    if (!s) return;
+    const now = this.g.clock.now();
+    if (!Number.isFinite(this.termAnchor)) { this.termAnchor = Number.isFinite(this.election?.season) ? this.election.season : s.n; this.g.metaDirty = true; }
+    const e = this.election;
+    if (e && !e.done && e.season < s.n && now >= e.at) return;   // verpasste Wahl (Server war aus): tick zählt sie gleich aus
+    const target = this.electionSeasonFrom(s.n);
+    const at = this.#electionAt(this.#seasonSpan(target));
+    if (e && e.season === target) {
+      // Termin nachführen (Wahlzeit 18:00, tatsächlicher Beginn der Wahlsaison), solange beide Termine noch bevorstehen
+      if (!e.done && e.at !== at && now < Math.min(at, e.at)) { e.at = at; this.g.metaDirty = true; }
+      return;
     }
+    this.election = { season: target, at, votes: {}, done: target === s.n && now > at };
+    this.g.metaDirty = true;
+  }
+
+  /** Nächste reguläre Wahl (Saison, Zeitpunkt) – nach der Auszählung die übernächste Wahlsaison */
+  nextElection() {
+    this.#ensureElection();
+    const e = this.election, s = this.g.season;
+    if (!e.done) return { season: e.season, at: e.at };
+    const n = this.electionSeasonFrom(s.n + 1);
+    return { season: n, at: this.#electionAt(this.#seasonSpan(n)) };
   }
 
   vote(p, partyId) {
     this.#ensureElection();
     const e = this.election;
     if (e.done) throw new Error('Die Wahl dieser Legislatur ist bereits vorbei');
+    if (e.season !== this.g.season.n) throw new Error(`Die nächste Parlamentswahl ist in Saison ${e.season} – abstimmen kannst du ab Beginn der Wahlsaison`);
     const party = this.party(partyId);
     if (!party) throw new Error('Unbekannte Partei');
     if (!party.npc && party.members.length < MIN_MEMBERS_BALLOT) throw new Error(`Die Partei steht nicht auf dem Wahlzettel (mindestens ${MIN_MEMBERS_BALLOT} Mitglieder nötig)`);
@@ -280,6 +344,7 @@ export class Government {
     const shares = {};
     for (const [k, v] of Object.entries(proj.shares)) shares[k] = clamp(v + gauss() * 0.015, 0, 1);
     this.seats = Government.allocate(shares);
+    this.prevResult = this.lastResult ? { ts: this.lastResult.ts, shares: this.lastResult.shares, seats: this.lastResult.seats, initial: !!this.lastResult.initial } : null;
     this.lastResult = { ts: this.g.clock.now(), shares, seats: this.seats, turnout: proj.voters, weight: proj.weight, season: e.season };
     e.done = true;
     this.chamber = this.#chamberFrom(shares);
@@ -291,10 +356,31 @@ export class Government {
     const surprise = this.#marketFriendliness(this.coalition) - expectedMarkt;
     this.g.macro.sentiment = nudgeMood(this.g.macro.sentiment, surprise * 0.5);
     for (const s of this.g.stocks.values()) this.g.econ.bumpVol(s, 1.5);
+    this.#electionShift(surprise);
     this.history.unshift({ ts: this.g.clock.now(), kind: 'election', text: txt, seats: this.seats, before: before?.parties ?? [] });
-    for (const pid of Object.keys(e.votes)) this.g.notify(pid, { kind: 'politics', title: 'Wahlergebnis', text: `${top} Sitze. ${txt}` });
+    for (const [pid, partyId] of Object.entries(e.votes)) this.g.notify(pid, this.#electionMsg(partyId, { top, surprise, shares }));
     this.g.metaDirty = true;
     this.#push();
+  }
+
+  /**
+   * Kurswirkung der Wahlüberraschung: wirtschaftsfreundlicher als nach den Umfragen erwartet → Aktien steigen um
+   * ELECTION_K je Einheit (Zykliker etwas stärker), zur Hälfte dauerhaft im inneren Wert (economy.eventShift). Vorher wirkte
+   * die Wahl nur über die Stimmung (Halbwertszeit 2 Tage) – eine Überraschung von 0,5 bewegte den Index um ≈ 0,2 %
+   * (docs/BALANCING.md, Abschnitt 59).
+   */
+  #electionShift(surprise) {
+    const econ = this.g.econ;
+    if (!econ?.eventShift || !Number.isFinite(surprise) || Math.abs(surprise) < 0.02) return;
+    const run = () => {
+      for (const s of this.g.stocks.values()) {
+        if (s.kind !== 'stock' || s.delisted) continue;
+        const beta = 0.7 + 0.3 * (SECTORS[s.sector]?.gdpSens ?? 1);
+        econ.eventShift(s, clamp(ELECTION_K * surprise * beta, -0.05, 0.05), ELECTION_PERM, { closed: false });
+      }
+    };
+    const label = `Wahlergebnis: Regierung ${surprise > 0 ? 'wirtschaftsfreundlicher' : 'weniger wirtschaftsfreundlich'} als erwartet`;
+    if (this.g.causes) this.g.causes.with(label, run); else run();
   }
 
   #pollAverage() {
@@ -449,9 +535,27 @@ export class Government {
     return Math.max(0, (b.debt - 80) * 0.025) + Math.max(0, (b.deficit - 3) * 0.15) + (b.crisis ? 0.3 : 0);
   }
 
-  /** Gesetz tritt in Kraft: Haushaltswirkung (in % des BIP p. a.); area: Haushaltsbereich (budgetcore.js) nur für die Aufschlüsselung */
+  /**
+   * Gesetz tritt in Kraft: Haushaltswirkung (in % des BIP p. a.); area: Haushaltsbereich (budgetcore.js) nur für die
+   * Aufschlüsselung. Die Kosten kommen in den Aufbau (budget.pending) und erreichen das strukturelle Defizit über einige
+   * Wochen (LAW_PHASE_IN_RATE) – vorher sprang das Defizit am Tag des Inkrafttretens um die vollen Kosten.
+   */
   applyCost(cost, area = null) {
-    if (Number.isFinite(cost)) { this.budget.structural += cost; noteLawCost(this.budget, cost, area); }
+    if (Number.isFinite(cost)) { this.budget.pending = (Number.isFinite(this.budget.pending) ? this.budget.pending : 0) + cost; noteLawPending(this.budget, cost, area); }
+    this.g.metaDirty = true;
+  }
+
+  /**
+   * Einmalige Ausgabe (z. B. Firmenförderung, firmmarket.js): betrag in Mrd. W$ (negativ = Einnahme). Wirkt sofort im
+   * strukturellen Defizit und wird mit CONSOLIDATION_RATE gegenfinanziert; der Anstoß ist so bemessen, dass die Summe
+   * über die Zeit genau dem Betrag entspricht (Fläche = Anstoß / Rate). Kein Aufbau wie bei Gesetzen.
+   */
+  applyOneOff(bn, area = null) {
+    const gdp = hhOf(this.budget, this.g).gdpNom;
+    if (!Number.isFinite(bn) || !bn || !(gdp > 0)) return;
+    const cost = (bn / gdp) * 100 * CONSOLIDATION_RATE;
+    this.budget.structural = (Number.isFinite(this.budget.structural) ? this.budget.structural : 0.6) + cost;
+    noteLawCost(this.budget, cost, area);
     this.g.metaDirty = true;
   }
 
@@ -470,11 +574,25 @@ export class Government {
     b.history ??= [];
     const y10 = fin(this.g.assets?.curve().y10, 3);
     const interest = b.debt * (0.7 * 2.4 + 0.3 * y10) / 100;      // Altschulden mit Altzins, Neuschulden zu Marktzins
-    const s0 = b.structural, cyc = 0.5 * (TREND_GDP - pub.gdp), un = 0.25 * (pub.unemployment - 5.8);
+    // Gesetze im Aufbau: Anteil LAW_PHASE_IN_RATE · dt geht ins strukturelle Defizit über
+    b.pending = fin(b.pending, 0);
+    const flow = b.pending * stepShare(LAW_PHASE_IN_RATE, dtYears);
+    b.pending -= flow; b.structural += flow;
+    if (Math.abs(b.pending) < 1e-4) b.pending = 0;
+    // Konjunktur- und Arbeitsmarktkomponente laufen den veröffentlichten Daten verzögert nach (Steuern, Arbeitslosengeld):
+    // vorher sprang das Defizit mit jeder Veröffentlichung um bis zu 0,5 Pp.
+    const tgt = cyclicalTargets(pub);
+    b.cycS ??= { ...tgt };
+    const ka = stepShare(CYC_ADJUST_RATE, dtYears);
+    b.cycS.cyc = fin(b.cycS.cyc + (tgt.cyc - b.cycS.cyc) * ka, tgt.cyc);
+    b.cycS.un = fin(b.cycS.un + (tgt.un - b.cycS.un) * ka, tgt.un);
+    const s0 = b.structural, cyc = b.cycS.cyc, un = b.cycS.un;
     b.deficit = fin(s0 + cyc + un + interest, b.deficit);
     const nominal = fin((pub.gdp + pub.inflation) / 100, 0.03);
     b.debt = clamp(fin(b.debt + (b.deficit - b.debt * nominal) * dtYears, b.debt), 10, 250);
-    b.structural += (-1 - b.structural) * 6 * dtYears;              // Konsolidierung Richtung Primärüberschuss: neue Lasten werden binnen etwa einer Saison gegenfinanziert
+    // Konsolidierung Richtung Primärüberschuss: neue Lasten sind nach einer Legislatur (zwei Saisons) zur Hälfte gegenfinanziert
+    // (vorher Rate 6 je Jahr: nach 29 Handelstagen halbiert – das Defizit schwankte binnen 120 Tagen zwischen 0,7 und 4,8 %)
+    b.structural += (CONSOLIDATION_TARGET - b.structural) * stepShare(CONSOLIDATION_RATE, dtYears);
     const before = b.rating;
     const rp = this.riskPremium();
     b.rating = ratingOf(rp);
@@ -494,6 +612,27 @@ export class Government {
     if (b.history.length > 120) b.history.shift();
     // Aufschlüsselung (budget.js): nur mitschreiben, nichts von oben wird verändert
     try { afterStep(this, { s: s0, cyc, un, i: interest, dt: dtYears, nominal }); } catch (e) { console.warn('[haushalt]', e.message); }
+  }
+
+  /** Meldung „Wahlergebnis“ an einen Wähler: Sitze, Abschneiden der eigenen Partei, neue Regierung, Marktreaktion */
+  #electionMsg(partyId, { top, surprise, shares }) {
+    const c = this.coalition;
+    const my = this.party(partyId);
+    const seats = this.seats?.[partyId] ?? 0;
+    const share = `${(Number(shares?.[partyId] ?? 0) * 100).toLocaleString('de-DE', { maximumFractionDigits: 1 })} %`;
+    const role = !my ? null : !seats ? `nicht im Parlament (${share}, unter der Hürde)` : c?.parties.includes(partyId) ? `${seats} Sitze (${share}) – in der Regierung` : `${seats} Sitze (${share}) – in der Opposition`;
+    const names = c ? c.parties.map((id) => this.party(id)?.short ?? id).join('/') : null;
+    const mood = Math.abs(surprise) < 0.05 ? 'wie erwartet' : surprise > 0 ? 'wirtschaftsfreundlicher als erwartet – Rückenwind für die Kurse' : 'weniger wirtschaftsfreundlich als erwartet – Gegenwind für die Kurse';
+    const head = c ? `Neue Regierung: ${names}, Regierungschef/in ${c.head}.` : 'Keine Mehrheit – die Regierung bleibt geschäftsführend im Amt.';
+    const text = `${head}${my ? ` Deine Wahl ${my.short}: ${role}.` : ''} Für den Markt fällt das Ergebnis ${mood} aus. Sitze: ${top}.`;
+    const facts = [
+      ['Sitze', top],
+      my && ['Deine Partei', `${my.short}: ${role}`, seats && c?.parties.includes(partyId) ? 'pos' : null],
+      ['Regierung', c ? `${names}, Regierungschef/in ${c.head}` : 'keine Mehrheit, geschäftsführend'],
+      c?.agenda?.length && ['Koalitionsvertrag', c.agenda.map((id) => BILLS.find((b) => b.id === id)?.title ?? id).join('; ')],
+      ['Marktreaktion', mood.replace(/ –.*$/, '')],
+    ];
+    return { kind: 'politics', title: c ? `Wahlergebnis: Regierung ${names}`.slice(0, 45) : 'Wahlergebnis: keine Mehrheit', text, facts, action: { polTab: 'parteien', label: 'Parteien & Wahl' } };
   }
 
   // ================================================================ Misstrauensvotum
@@ -536,22 +675,80 @@ export class Government {
       this.history.unshift({ ts: this.g.clock.now(), kind: 'noConfidence', text: txt, seats: this.seats });
     } else txt = `Misstrauensvotum gescheitert (${Math.round(share * 100)} % Ja) – die Regierung bleibt im Amt`;
     this.g.addNews({ id: `mv-end-${this.g.clock.now()}`, title: txt, source: 'Parlament von Wiborien', real: false, sentiment: 0, sectors: [], ts: this.g.clock.now() }, false);
-    for (const pid of Object.keys(nc.votes)) this.g.notify(pid, { kind: 'politics', title: 'Misstrauensvotum beendet', text: txt });
+    const ok = share > 0.5, pct = Math.round(share * 100);
+    const alt = nc.alt.parties.map((id) => this.party(id)?.short ?? id).join('/');
+    const n = votes.length, yes = votes.filter(Boolean).length;
+    for (const [pid, mine] of Object.entries(nc.votes)) {
+      const right = mine === ok;
+      this.g.notify(pid, {
+        kind: 'politics', title: `Misstrauensvotum ${ok ? 'erfolgreich' : 'gescheitert'}: ${pct} % Ja`,
+        text: `${ok ? `${alt} lösen die Regierung ab. ${txt}.` : `${txt}.`} Du hast mit ${mine ? 'Ja' : 'Nein'} gestimmt und ${right ? 'richtig gelegen' : 'wurdest überstimmt'}.${ok ? ' Ein Regierungswechsel macht die Kurse vorübergehend schwankungsfreudiger.' : ''}`,
+        facts: [
+          ['Ergebnis', `Ja ${pct} % · Nein ${100 - pct} %`, ok ? 'pos' : 'neg'],
+          ['Spielerstimmen', `${yes} Ja · ${n - yes} Nein`],
+          ['Deine Stimme', `${mine ? 'Ja' : 'Nein'} – ${right ? 'richtig' : 'überstimmt'}`, right ? 'pos' : 'neg'],
+          ['Regierung', ok && this.coalition ? `${this.coalition.parties.map((id) => this.party(id)?.short ?? id).join('/')}, Regierungschef/in ${this.coalition.head}` : 'bleibt im Amt'],
+        ],
+        action: { polTab: 'parteien', label: 'Parteien & Wahl' },
+      });
+    }
     this.g.metaDirty = true;
     this.#push();
   }
 
-  /** Admin: Wahl sofort abhalten */
+  /** Admin: Wahl sofort abhalten (Neuwahl: beginnt eine neue Legislatur, die nächste reguläre Wahl ist in TERM_SEASONS Saisons) */
   holdNow() {
     this.#ensureElection();
-    if (this.election.done) this.election = { season: this.g.season.n, at: this.g.clock.now(), votes: {}, done: false };
+    const n = this.g.season.n;
+    if (this.election.done || this.election.season !== n) this.election = { season: n, at: this.g.clock.now(), votes: {}, done: false };
+    this.termAnchor = n;
     this.#hold();
+  }
+
+  /**
+   * Halbzeit der Legislatur (Beginn der Saison ohne Wahl): Der Koalitionsausschuss zieht Bilanz und ersetzt erledigte
+   * Vorhaben des Koalitionsvertrags durch neue. Ohne ein umgesetztes Vorhaben gibt es Streit (die Regierungsparteien
+   * verlieren in den Umfragen), bei guter Bilanz Rückenwind. So bleibt die Politik auch in der Saison ohne Wahl in Bewegung.
+   */
+  #midterm() {
+    const c = this.coalition;
+    if (!c) return;
+    const agenda = c.agenda ?? [];
+    const done = agenda.filter((id) => c.done?.includes(id));
+    const open = agenda.filter((id) => !c.done?.includes(id));
+    const avg = c.pos ?? {};
+    const inForce = (id) => !!this.g.pol?.inForceKey?.(id);
+    const fresh = [...BILLS].filter((b) => !agenda.includes(b.id) && !inForce(b.id))
+      .map((b) => ({ b, s: (avg[b.axis] ?? 0) + rnd(-0.2, 0.2) - 0.05 * Math.max(0, b.cost) * Math.max(0, avg.markt ?? 0) }))
+      .sort((x, y) => y.s - x.s).slice(0, Math.max(0, 3 - open.length)).map((x) => x.b.id);
+    c.agenda = [...open, ...fresh];
+    c.done = [];
+    const names = c.parties.map((id) => this.party(id)?.short ?? id).join('/');
+    const neu = fresh.map((id) => BILLS.find((b) => b.id === id)?.title).filter(Boolean);
+    const tone = done.length === 0 ? 'streit' : done.length >= 2 ? 'gut' : 'mittel';
+    const d = tone === 'streit' ? -0.03 : tone === 'gut' ? 0.02 : 0;
+    if (d) for (const id of c.parties) if (this.npc[id]) this.npc[id].latent += d;
+    c.midterm = { season: this.g.season.n, done: done.length, total: agenda.length, tone, ts: this.g.clock.now() };
+    const head = tone === 'streit'
+      ? `Halbzeit der Legislatur: Streit im Koalitionsausschuss – ${names} haben noch kein Vorhaben umgesetzt`
+      : `Halbzeitbilanz der Koalition ${names}: ${done.length} von ${agenda.length} Vorhaben umgesetzt`;
+    const txt = `${head}${neu.length ? `. Neu im Arbeitsprogramm: ${neu.join('; ')}` : ''}. Nächste Parlamentswahl in Saison ${this.electionSeasonFrom(this.g.season.n)}.`;
+    this.g.addNews({ id: `halbzeit-${this.g.clock.now()}`, title: txt, source: 'Parlament von Wiborien', real: false, sentiment: tone === 'streit' ? -0.2 : 0.1, sectors: [], ts: this.g.clock.now() }, false);
+    this.g.log('politics', txt);
+    this.history.unshift({ ts: this.g.clock.now(), kind: 'midterm', text: txt });
+    this.g.metaDirty = true;
   }
 
   // ================================================================ Takt
   newDay() {
     const dt = 1 / this.cfg.daysPerYear;
     this.#ensureElection();
+    // Halbzeitbilanz einmal zu Beginn jeder Saison ohne Wahl (nicht direkt nach einem Regierungswechsel in dieser Saison)
+    const sn = this.g.season.n;
+    if (this.coalition && this.midterm !== sn && !this.isElectionSeason(sn)) {
+      this.midterm = sn;
+      if (!(this.coalition.formedAt >= this.g.season.startedAt)) this.#midterm();
+    }
     this.#driftPolls(dt);
     this.#stepBudget(dt);
     for (const k of Object.keys(this.interest)) { this.interest[k] *= 0.97; if (Math.abs(this.interest[k]) < 100) delete this.interest[k]; }
@@ -619,17 +816,23 @@ export class Government {
 
   /** Erwarteter Ja-Anteil im Parlament (Fraktionen nach Sitzen) */
   baseline(bill) {
+    let yes = 0, tot = 0;
+    for (const [id, x] of Object.entries(this.partyStance(bill))) { yes += x.seats * x.yes; tot += x.seats; }
+    return tot ? yes / tot : 0.5;
+  }
+
+  /** Erwarteter Ja-Anteil je Fraktion (Grundlage von baseline; Halbrund der Abstimmung, viz/hemicycle.js) */
+  partyStance(bill) {
     const gov = new Set(this.coalition?.parties ?? []);
     const agenda = this.coalition?.agenda?.includes(bill.id);
-    let yes = 0, tot = 0;
+    const out = {};
     for (const [id, n] of Object.entries(this.seats ?? {})) {
       const party = this.party(id);
       if (!party) continue;
       const lobby = gov.has(id) ? clamp(this.lobbyWeight(bill) * 0.05, -0.05, 0.08) : 0;
-      yes += n * clamp(supportOf(party, bill, { gov: gov.has(id), agenda }) + lobby, 0, 1);
-      tot += n;
+      out[id] = { seats: n, yes: clamp(supportOf(party, bill, { gov: gov.has(id), agenda }) + lobby, 0, 1) };
     }
-    return tot ? yes / tot : 0.5;
+    return out;
   }
 
   #budgetViewSafe() { try { return budgetView(this); } catch (e) { console.warn('[haushalt]', e.message); return null; } }
@@ -655,11 +858,13 @@ export class Government {
         seats: this.coalition.parties.reduce((a, id) => a + (this.seats?.[id] ?? 0), 0),
         declaration: this.coalition.declaration ?? null,
         talks: this.coalition.talks ?? null,   // Koalitionsverhandlungen und -vertrag (polai.js)
+        midterm: this.coalition.midterm ?? null,   // Halbzeitbilanz der Legislatur
       } : null,
       ministers: this.ministers.map((m) => ({ ...MINISTRIES.find((x) => x.id === m.ministry), party: this.party(m.partyId)?.short, name: m.name, player: !!m.pid })),
       polls: this.polls.slice(0, 10).map((x) => ({ ts: x.ts, day: x.day, institute: x.institute, shares: x.shares })),
-      election: { at: e.at, done: e.done, voters: Object.keys(e.votes).length, myVote: p ? e.votes[p.id] ?? null : undefined, weight: proj.weight, pledges: e.done ? null : e.pledges ?? null },
+      election: { at: e.at, done: e.done, season: e.season, open: this.electionOpen(), termSeasons: TERM_SEASONS, next: this.nextElection(), voters: Object.keys(e.votes).length, myVote: p ? e.votes[p.id] ?? null : undefined, weight: proj.weight, pledges: e.done ? null : e.pledges ?? null },
       lastResult: this.lastResult,
+      prevResult: this.prevResult,
       chamber: this.chamber,
       budget: { ...this.budget, hh: undefined, history: this.budget.history.slice(-60), riskPremium: this.riskPremium(), breakdown: this.#budgetViewSafe() },
       lobby: this.lobby.slice(0, 50).map(({ pid, ...x }) => x),

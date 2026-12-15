@@ -14,9 +14,11 @@ import { TOPICS } from '../newsanalysis.js';
 import { SECTORS } from '../world.js';
 import { RATINGS, N_CCC } from '../ratings.js';
 import { KEY_ROLES, STAGES } from '../firmrules.js';
-import { badge } from './livepages.js';
+import { badge, outlineBadge } from './livepages.js';
+import { newsRef, sceneArtOn } from './sceneart.js';
+import { effSize } from './textstyle.js';
 import {
-  K, D, L, WH, PX, RX, CW, num, sgn, pct, when, sameDay, heldSet, T, R, Ln, delta, bar, marketStatus,
+  K, D, L, WH, PX, RX, CW, num, sgn, pct, when, sameDay, heldSet, T, R, Ln, delta, bar, marketStatus, lh,
 } from './pages.js';
 
 export const BIZ_PAGE_IDS = ['boersennews', 'chef'];
@@ -53,7 +55,7 @@ function symsOf(g, n) {
   return out;
 }
 /** Region echter Meldungen (newsanalysis.js toHome) → Schild */
-const REGION_TAG = { inland: 'Inland', europa: 'Europa', usa: 'USA', asien: 'Asien', welt: 'Weltmarkt' };
+const REGION_TAG = { inland: 'Inland', europa: 'Nachbarn', usa: 'Übersee', asien: 'Fernost', welt: 'Weltmarkt' };
 const realOf = (n) => n?.real === true;
 /** Wirkung einer echten Meldung auf Wiborien: Stimmung mal Übertragungsfaktor (fehlt er, voll) */
 const homeOf = (n) => (realOf(n) && Number.isFinite(n.analysis?.home) ? Math.max(0, Math.min(1, n.analysis.home)) : 1);
@@ -118,6 +120,8 @@ function newsBoardModel(g, p, now) {
       when: when(n.ts, now, tz), tag: realOf(n) ? REGION_TAG[n.analysis?.region] ?? 'Welt' : adhocOf(n) ? 'Ad-hoc' : BN_TAG[newsCat(n)] ?? 'Wiborien', title: String(n.title).slice(0, 160),
       syms: order.slice(0, 3).map((sym) => ({ sym, ch: p2(dayChangePct(g.stocks.get(sym))) })),
       effect: effectOf(n).slice(0, 120), mark: mine === 2 ? 'Depot' : mine === 1 ? 'Merkliste' : '',
+      // Szenenbild der Meldung für die Unterseite (sceneart.js; nur die Kennung des Plans, das Bild kommt erst dort)
+      ...(sceneArtOn() ? { scene: newsRef(g, n) } : {}),
     };
   });
   let idx = null;
@@ -154,10 +158,10 @@ function svgNewsBoard(d, B) {
   y += 64 + 14;
   if (!d.items.length) {
     const ls = wrap(`In den letzten ${BN_HOURS} Stunden gab es keine börsenrelevanten Meldungen. Hier erscheinen Unternehmensmeldungen, Ad-hoc, Konjunktur, Zinsen, Rohstoffe und Ereignisse mit Wirkung auf die Kurse – deine Werte zuerst.`, 18, CW - 40, 6);
-    const h = Math.min(B - y, 76 + ls.length * 24);
+    const h = Math.min(B - y, 76 + ls.length * lh(18, 24));
     o.push(R(PX + 1, y + 1, CW - 2, h, { stroke: D, sw: 2, r: 14 }));
     o.push(T(PX + 20, y + 46, 'Ruhige Lage', { size: 26, w: 700, fam: 'Inter Display' }));
-    ls.forEach((l, i) => { if (y + 80 + i * 24 < y + h - 6) o.push(T(PX + 20, y + 80 + i * 24, l, { size: 18, c: D })); });
+    ls.forEach((l, i) => { if (y + 80 + i * 24 < y + h - 6) o.push(T(PX + 20, y + 80 + i * lh(18, 24), l, { size: 18, c: D })); });
     return o.join('');
   }
   // Meldungen: so viele, wie ruhig hineinpassen; darunter „+N weitere“
@@ -165,7 +169,7 @@ function svgNewsBoard(d, B) {
   let shown = 0;
   for (const it of d.items) {
     const lines = wrap(it.title, 20, CW, 2, { weight: 700 });
-    const h = 12 + 22 + 8 + lines.length * 25 + (it.syms.length ? 26 : 0) + (it.effect ? 21 : 0) + 8;
+    const h = 12 + 22 + 8 + lines.length * lh(20, 25) + (it.syms.length ? 26 : 0) + (it.effect ? 21 : 0) + 8;
     const rest = d.total - shown - 1;
     if (y + h + (rest > 0 ? MORE_H : 0) > B) break;
     o.push(Ln(PX, y, RX, y, shown ? D : K, shown ? 1 : 2));
@@ -175,14 +179,11 @@ function svgNewsBoard(d, B) {
     o.push(T(PX, yy + 17, it.when, { size: 16, w: 700 }));
     o.push(badge(PX + tw + 10, yy, it.tag, 12).svg);
     if (it.mark) {
-      const lbl = it.mark.toUpperCase();
-      const mw = textWidth(lbl, 12, { weight: 700 }) + 1.2 * lbl.length + 12;
-      o.push(R(RX - mw + 1, yy + 1, mw - 2, 19, { stroke: K, sw: 2, r: 4 }));
-      o.push(T(RX - mw + 6, yy + 15, lbl, { size: 12, w: 700, ls: 1.2 }));
+      o.push(outlineBadge(RX, yy - 1, it.mark).svg);
     }
     yy += 22 + 8;
-    lines.forEach((l, i) => o.push(T(PX, yy + 18 + i * 25, l, { size: 20, w: 700 })));
-    yy += lines.length * 25;
+    lines.forEach((l, i) => o.push(T(PX, yy + 18 + i * lh(20, 25), l, { size: 20, w: 700 })));
+    yy += lines.length * lh(20, 25);
     if (it.syms.length) {
       let sx = PX;
       for (const s of it.syms) {
@@ -289,7 +290,7 @@ function chefModel(g, p) {
     const mood = pf.staff?.mood;
     tiles.push({ k: 'Mitarbeiter', v: num(s.employees, 0), s: Number.isFinite(mood) ? `Stimmung ${Math.round(mood)}` : `${plural((pf.sites ?? []).length || 1, 'Standort', 'Standorte')}`, d: 0 });
   }
-  if (Number.isFinite(pf.trust) && tiles.length < 6) tiles.push({ k: 'Glaubwürdigkeit', v: `${Math.round(pf.trust * 100)}/100`, s: pf.misses ? `${pf.misses}× verfehlt` : 'Prognosen gehalten', d: 0 });
+  if (Number.isFinite(pf.trust) && tiles.length < 6) tiles.push({ k: 'Vertrauen', v: `${Math.round(pf.trust * 100)}/100`, s: pf.misses ? `${pf.misses}× verfehlt` : 'nie verfehlt', d: 0 });
   // Projekte: Stufe, Fortschritt (Stufen und Zeit in der laufenden Stufe), Handelstage bis zur Entscheidung
   const projects = (pf.projects ?? []).slice(0, 3).map((x) => {
     const st = STAGES[x.kind] ?? [];
@@ -345,14 +346,14 @@ function svgChef(d, B) {
     if (n.cap && n.level) lines.push(...wrap(`– ${n.cap}`, 18, CW - 40, 3));
     if (!n.why.length && !n.level) lines.push(...wrap('Alle Voraussetzungen sind erfüllt. Gründe im Spiel unter „Meine Firma“ dein eigenes Unternehmen in Wiborien.', 18, CW - 40, 3));
     for (const v of n.invites) lines.push(...wrap(`Einladung als Mitgründer: ${v}`, 18, CW - 40, 2));
-    const h = Math.min(B - y, 112 + lines.length * 25);
+    const h = Math.min(B - y, 112 + lines.length * lh(20, 25));
     o.push(R(PX + 1, y + 1, CW - 2, h, { stroke: D, sw: 2, r: 14 }));
     o.push(T(PX + 20, y + 46, 'Noch keine Firma', { size: 28, w: 700, fam: 'Inter Display' }));
     o.push(T(PX + 20, y + 78, fit(head, 20, CW - 40, { weight: 700 }), { size: 20, w: 700 }));
-    lines.forEach((l, i) => { if (y + 110 + i * 25 < y + h) o.push(T(PX + 20, y + 110 + i * 25, l, { size: 18, c: D })); });
+    lines.forEach((l, i) => { if (y + 110 + i * 25 < y + h) o.push(T(PX + 20, y + 110 + i * lh(18, 25), l, { size: 18, c: D })); });
     y += h + 34;
     if (y + 60 <= B) wrap('Diese Seite zeigt dann Kurs, Kennzahlen, Projekte, Fristen und offene Entscheidungen deiner Firma. Auf dem Gerät erscheint sie erst, wenn du eine Firma führst.', 17, CW, 4)
-      .forEach((l, i) => { if (y + i * 23 <= B) o.push(T(PX, y + i * 23, l, { size: 17, c: D })); });
+      .forEach((l, i) => { if (y + i * 23 <= B) o.push(T(PX, y + i * lh(17, 23), l, { size: 17, c: D })); });
     return o.join('');
   }
   let y = 64;
@@ -391,16 +392,18 @@ function svgChef(d, B) {
     y += 76;
   } else y += 8;
   // Kennzahlen-Kacheln (3 je Reihe)
-  const cols = 3, gap = 10, tw = (CW - gap * (cols - 1)) / cols, th = 74;
+  // Grundlinien nach der gezeichneten Schrift (große Schrift: höhere Kacheln, nichts überlappt)
+  const ty1 = 4 + effSize(14), ty2 = ty1 + 4 + effSize(22), ty3 = ty2 + 2 + effSize(13);
+  const cols = 3, gap = 10, tw = (CW - gap * (cols - 1)) / cols, th = Math.max(74, ty3 + 8);
   const rows = Math.ceil(f.tiles.length / cols);
   for (let r = 0; r < rows; r++) {
     if (y + th > B) break;
     f.tiles.slice(r * cols, r * cols + cols).forEach((t, i) => {
       const x = PX + i * (tw + gap);
       o.push(R(x, y, tw, th, { fill: L, r: 10 }));
-      o.push(T(x + 10, y + 20, fit(t.k, 14, tw - 18, { weight: 600 }), { size: 14, w: 600 }));
-      o.push(T(x + 10, y + 46, fit(t.v, 22, tw - 18, { weight: 700 }), { size: 22, w: 700 }));
-      if (t.s) o.push(t.d ? delta(x + 10, y + 66, t.d, fit(t.s, 13, tw - 36), 13, { w: 600 }).svg : T(x + 10, y + 66, fit(t.s, 13, tw - 18), { size: 13, w: 600, c: K }));
+      o.push(T(x + 10, y + ty1, fit(t.k, 14, tw - 18, { weight: 600 }), { size: 14, w: 600 }));
+      o.push(T(x + 10, y + ty2, fit(t.v, 22, tw - 18, { weight: 700 }), { size: 22, w: 700 }));
+      if (t.s) o.push(t.d ? delta(x + 10, y + ty3, t.d, fit(t.s, 13, tw - 36), 13, { w: 600 }).svg : T(x + 10, y + ty3, fit(t.s, 13, tw - 18), { size: 13, w: 600, c: K }));
     });
     y += th + gap;
   }
@@ -448,9 +451,9 @@ function svgChef(d, B) {
     o.push(Ln(PX, y, RX, y, D, 1));
     const ppl = f.holders.map((h) => `${h.name} (${h.role}${h.pct !== null ? ` ${num(h.pct, 0)} %` : ''})`).join(', ');
     const ks = f.keys.length ? `Vorstand: ${f.keys.map((k) => `${k.role} ${k.name}`).join(', ')}` : `Vorstand: ${f.keyMax} Stellen offen`;
-    const l1 = fit(ppl, 15, CW);
+    const l1 = fit(ppl, 15, CW), lh2 = lh(15, 20);
     o.push(T(PX, y + 21, l1, { size: 15, c: D }));
-    if (y + 42 <= B) o.push(T(PX, y + 41, fit(ks, 15, CW), { size: 15, c: D }));
+    if (y + 22 + lh2 <= B) o.push(T(PX, y + 21 + lh2, fit(ks, 15, CW), { size: 15, c: D }));
   }
   return o.join('');
 }
@@ -465,7 +468,7 @@ export function bizModel(g, p, id, now) {
 }
 export const BIZ_RIGHT = {
   boersennews: (d) => (d.total ? `${d.total} Meldung${d.total === 1 ? '' : 'en'} · 24 Std.` : 'letzte 24 Std.'),
-  chef: (d) => (d.firm ? `${d.firm.role} · Handelstag ${d.day}` : `Handelstag ${d.day}`),
+  chef: (d) => (d.firm ? d.firm.role : `Handelstag ${d.day}`),   // Gründungstag bzw. Börsengang stehen unter dem Namen
 };
 /** Inhalt je Seite; B = untere Kante des freien Bereichs, höchstens CONTENT_BOTTOM (Platz für den Update-Hinweis der Fußzeile) */
 export const CONTENT_BOTTOM = 724;

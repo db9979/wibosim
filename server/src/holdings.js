@@ -245,7 +245,22 @@ export class Holdings {
     const title = `Pflichtangebot für ${s.name} beendet: ${n ? `${n} Aktionär${n === 1 ? '' : 'e'} haben angedient, ${bidder.name} zahlt ${fmt(paid)} €` : 'keine Aktien angedient'}${ratio < 1 ? ` (anteilig ${Math.round(ratio * 100)} % – dem Bieter fehlte Geld)` : ''}.`;
     g.addNews({ id: `mandend-${Date.now()}-${s.symbol}`, title, source: 'Pflichtangebot', real: false, sentiment: 0, sectors: [s.sector], symbol: s.symbol, affected: [s.symbol], ts: Date.now() }, false);
     g.corp.note(s, title, 'mandatory', `Pflichtangebot von ${bidder.name} beendet`);
-    if (!bidder.rival) g.notify(bidder.id, { kind: 'corporate', title: `Pflichtangebot ${o.target} beendet`, text: title, action: { symbol: o.target } });
+    if (!bidder.rival) {
+      const got = Math.round(paid / Math.max(1e-9, o.price));
+      const pct = s.shares > 0 ? (this.stake(bidder.id, s.symbol).qty / s.shares) * 100 : 0;
+      g.notify(bidder.id, {
+        kind: 'corporate', title: `Pflichtangebot ${o.target} beendet`,
+        text: n ? `${n} Aktionär${n === 1 ? '' : 'e'} ${n === 1 ? 'hat' : 'haben'} dir ${got.toLocaleString('de-DE')} Aktien zu ${fmt(o.price)} € angedient – du hast ${fmt(paid)} € gezahlt${ratio < 1 ? ` und wegen fehlender Kaufkraft nur ${Math.round(ratio * 100)} % übernommen` : ''}. Du hältst jetzt ${pctTxt(pct)} an ${s.name}.`
+          : `Niemand hat dir Aktien angedient – dein reserviertes Geld ist wieder frei. Du hältst weiter ${pctTxt(pct)} an ${s.name}.`,
+        facts: [
+          ['Angedient', n ? `${got.toLocaleString('de-DE')} Aktien von ${n} Aktionär${n === 1 ? '' : 'en'}` : 'keine Aktien'],
+          n && ['Gezahlt', `${fmt(paid)} € (${fmt(o.price)} € je Aktie)`],
+          ratio < 1 && ['Zuteilung', `anteilig ${Math.round(ratio * 100)} % – Kaufkraft reichte nicht`, 'neg'],
+          ['Dein Anteil jetzt', pctTxt(pct)],
+        ],
+        action: { symbol: o.target },
+      });
+    }
     return { paid, n, ratio };
   }
 

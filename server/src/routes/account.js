@@ -53,7 +53,7 @@ export function installAccount(app, ctx) {
   app.get('/api/info', wrap(() => ({
     version: { ...VERSION, label: versionLabel() }, rivals: game.rivals.names(),
     sectors: SECTORS, achievements: ACHIEVEMENTS, battleModes: BATTLE_MODES, violations: VIOLATIONS,
-    motd: settings.game.motd, startCash: settings.game.startCash, mailEnabled: mailEnabled(),
+    motd: settings.game.motd, startCash: settings.game.startCash, mailEnabled: mailEnabled(), offRate: settings.news.offRatePlayers !== false,
     invites: { enabled: settings.game.invitesEnabled, inviteOnly: settings.game.inviteOnly, registrationOpen: settings.game.registrationOpen, setupOpen: !!game.setupCode },
     fees: { taker: settings.game.feeRate, maker: settings.game.makerFeeRate, fixed: settings.game.fixedFee },
     assetClasses: ASSET_CLASSES, scenarios: scenarioList(), ministries: MINISTRIES,

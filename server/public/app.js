@@ -7,6 +7,7 @@ import { toast, closeAllModals, afterHistory } from './js/ui.js';
 import { initNavFit, navFitCurrent } from './js/navfit.js';
 import { esc, $, $$, num, int, eur, chg, countdown, now, when, time, store, setText, patch } from './js/util.js';
 import { initTrade, selectSymbol, tradeHooks } from './js/trade.js';
+import { initTradeViews, tvSync } from './js/tradeviews.js';   // Ansichten im Handel: Klassisch | Liste | Terminal | Heatmap
 import { initDepot, showDepot } from './js/depot.js';
 import { initInfo, showTermine, showNews, showIndex, showPaper } from './js/info.js';
 import { initNotifyPrefs } from './js/notifyprefs.js';
@@ -15,6 +16,7 @@ import { initBattles, showBattles, loadBattles } from './js/battles.js';
 import { initClans, showClans } from './js/clans.js';
 import { initProgress, showProgress } from './js/progress.js';
 import { initCareer } from './js/career.js';
+import { initLookUi } from './js/lookui.js';   // Spielerfigur, Banner, Vitrine
 import { initSeasonReview } from './js/seasonreview.js';
 import { initSocial, showCommunity, loadFriends, markRead } from './js/social.js';
 import { initInbox, showInbox } from './js/inbox.js';
@@ -24,14 +26,16 @@ import { startTour } from './js/tutorial.js';
 import { initTheme, setTheme } from './js/theme.js';
 import { initVersion, mountVersion } from './js/version.js';
 import { supportTile } from './js/support.js';
-import { initToday, showToday, paintCounts } from './js/today.js';
+import { initToday, showToday, paintCounts, flashAnchor } from './js/today.js';
+import { initMarketWhy } from './js/mktwhy.js';   // „Warum bewegt sich der Markt heute?“ (Mein Tag, Leiste im Handel)
 import { initExp } from './js/exp.js';
 import { initBug } from './js/bug.js';
 import { initHuman, announceClient } from './js/human.js';
 import { initHelp, showHandbook, hintsForView } from './js/help.js';
 import { initCoach } from './js/coach.js';
+import { initTextRate } from './js/textrate.js';
 import { initInvite, inviteLanding } from './js/invite.js';
-import { icon } from './js/icons.js';
+import { icon, NAV_ICONS } from './js/icons.js';
 import { setLogoSource } from './js/logos.js';
 import { initDerivs } from './js/derivs.js';
 import { initTicker } from './js/newsticker.js';
@@ -41,12 +45,15 @@ import { initTaby } from './js/taby.js';
 import { initUsage, mountPrivacyLink } from './js/privacy.js';
 import { initUnlocks } from './js/unlockui.js';
 import { initPortrait, portraitStart, afterPortrait } from './js/portrait.js';
+import { initKarte } from './js/karte.js';   // Karte von Wiborien, Firmensitz-Bilder
 import { wireMessages } from './js/appmessages.js';
 import { initFirm, showFirm, firmLogoSource } from './js/firm.js';
 import { initImgUpload } from './js/imgupload.js';   // eigene Bilder: Avatar, Firmenlogo
 import { initInfomonitor } from './js/infomonitor.js';   // E-Ink-Infomonitor (Xteink X3)
 import { initFacts } from './js/steckbrief.js';   // Firmen-Steckbrief: Watchlist, Einblendung an Kürzeln, Porträt
 import { showKompakt } from './js/kompakt.js';   // Heute kompakt (Kurzbefehl auf dem Home-Bildschirm)
+import { initMotion, paintRing } from './js/fx/motion.js';   // Zahlen blitzen und zählen, Ring an der Börsenuhr
+import { paintSky } from './js/fx/sky.js';   // Kopfzeile je Marktphase eingefärbt
 
 const PHASE_SHORT = { closed: 'Börse geschlossen', preopen: 'Vorbörse', opening: 'Eröffnungsauktion', continuous: 'Fortlaufender Handel', closing: 'Schlussauktion' };
 const VIEWS = ['heute', 'kompakt', 'markt', 'handeln', 'depot', 'termine', 'parlament', 'battles', 'clans', 'gruender', 'fortschritt', 'community', 'post', 'news', 'hilfe', 'mehr'];
@@ -54,6 +61,19 @@ const isMobile = () => matchMedia('(max-width: 760px)').matches;
 let tourRunning = false;
 
 // ================================================================ Navigation
+// Seitenwechsel: Die neue Ansicht blendet kurz ein (0,18 s, nur Deckkraft – kein Layoutsprung, kein Warten auf den
+// Wechsel). View Transitions sind bewusst nicht im Einsatz: Das Abbild der ganzen Seite kostet am Handy und auf
+// schwachen Rechnern spürbar Zeit und bremste Animationen danach. Bei „Bewegung reduzieren“ kein Übergang.
+const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const viewEl = (v) => document.getElementById(v === 'markt' || v === 'handeln' ? 'v-trade' : `v-${v}`);
+function fadeInView(view) {
+  const el = viewEl(view);
+  if (!el) return;
+  el.classList.remove('v-in');
+  void el.offsetWidth;   // Animation neu starten
+  el.classList.add('v-in');
+}
+
 function go(view, opt = {}) {
   if (view === 'login') { openAuth(); return; }
   if (!VIEWS.includes(view)) view = 'markt';
@@ -61,6 +81,8 @@ function go(view, opt = {}) {
   const prevView = S.view;
   S.view = view;
   document.body.dataset.view = view;
+  tvSync();
+  if (prevView && prevView !== view && !reduceMotion()) fadeInView(view);
   renderVhead(view);
   // Verlauf: jede Ansicht ein Eintrag (#ansicht) – „Zurück“ führt zur vorigen Ansicht statt aus der App
   if (!opt.fromPop) {
@@ -125,15 +147,16 @@ function renderVhead(view) {
 }
 
 function renderMore() {
+  // Symbole aus dem eigenen Satz (js/icons.js, NAV_ICONS) – dieselben wie in der Leiste am Rechner
   const items = [
-    ['termine', 'calendar', 'Termine & Morgenbriefing', 'Kalender, Briefing, Tippspiel'], ['parlament', 'parliament', 'Politik & Parlament', 'Gesetze, Wahlen, Stimmung'],
-    ['battles', 'swords', 'Battles & Turniere', 'Duelle gegen Mitspieler'], ['clans', 'clan', 'Clans & Fonds', 'Gemeinsam anlegen'],
-    ['gruender', 'rocket', 'Meine Firma', 'Gründen, führen, Börsengang'],
-    ['fortschritt', 'trophy', 'Aufgaben, Ligen & Ranglisten', 'XP, Ligen, Bestenlisten'], ['community', 'users', 'Freunde & Community', 'Folgen, Profile, Aktivität'],
-    ['news', 'news', 'Nachrichten & Konjunktur', 'Meldungen und Wirtschaftslage'], ['hilfe', 'book', 'Handbuch & Begriffe', 'Alles verständlich erklärt'],
-  ];
+    ['termine', 'Termine & Morgenbriefing', 'Kalender, Briefing, Tippspiel'], ['parlament', 'Politik & Parlament', 'Gesetze, Wahlen, Stimmung'],
+    ['battles', 'Battles & Turniere', 'Duelle gegen Mitspieler'], ['clans', 'Clans & Fonds', 'Gemeinsam anlegen'],
+    ['gruender', 'Meine Firma', 'Gründen, führen, Börsengang'],
+    ['fortschritt', 'Aufgaben, Ligen & Ranglisten', 'XP, Ligen, Bestenlisten'], ['community', 'Freunde & Community', 'Folgen, Profile, Aktivität'],
+    ['news', 'Nachrichten & Konjunktur', 'Meldungen und Wirtschaftslage'], ['hilfe', 'Handbuch & Begriffe', 'Alles verständlich erklärt'],
+  ].map(([v, t, sub]) => [v, NAV_ICONS[v], t, sub]);
   const n = (S.inbox.unread ?? 0) + (S.dms?.unread ?? 0);
-  const tile = (attrs, a, t, sub, cls = '') => `<button type="button" class="more-item${cls}" ${attrs}>${art(a, { cls: 'more-art' })}<span class="more-t">${t}</span>${sub ? `<small class="more-sub">${sub}</small>` : ''}</button>`;
+  const tile = (attrs, a, t, sub, cls = '') => `<button type="button" class="more-item${cls}" ${attrs}><span class="more-icw">${icon(a, { cls: 'more-ic' })}</span><span class="more-t">${t}</span>${sub ? `<small class="more-sub">${sub}</small>` : ''}</button>`;
   $('#v-mehr').innerHTML = `<div class="page"><div class="more-grid">
     ${items.map(([v, a, t, sub]) => tile(`data-act="view" data-view="${v}"`, a, esc(t), esc(sub))).join('')}
     ${loggedIn() ? `${tile('data-act="inbox"', 'inbox', 'Posteingang', n ? `${int(n)} ungelesen` : 'Meldungen und Nachrichten')}
@@ -143,7 +166,7 @@ function renderMore() {
       ${tile('data-act="logout"', 'logout', 'Abmelden', '', ' more-logout')}`
     : tile('data-act="login"', 'key', 'Anmelden / Registrieren', 'Kostenlos mitspielen')}
     ${tile('data-act="bug"', 'bug', 'Fehler melden', 'Direkt an den Entwickler')}
-    ${tile('data-act="privacy"', 'key', 'Datenschutz', 'Was gespeichert wird')}
+    ${tile('data-act="privacy"', 'lock', 'Datenschutz', 'Was gespeichert wird')}
     ${tile('data-act="changelog"', 'sparkles', 'Was ist neu?', S.version?.version ? `Version ${esc(S.version.version)}` : 'Neuerungen im Spiel')}
     ${supportTile()}
   </div></div>`;
@@ -156,6 +179,7 @@ function renderHeader() {
   if (!m) return;
   const ph = $('#phase');
   ph.dataset.phase = m.after ? 'evening' : m.phase;
+  paintSky(m, now());
   setText($('#phaseLabel'), m.after ? m.label : PHASE_SHORT[m.phase] ?? m.label);
   const idx = m.index;
   $('#hIndex').innerHTML = `${num(idx.value, 0)} ${chg(idx.change)}`;
@@ -253,6 +277,7 @@ function tickClock() {
     else if (m.phase === 'closing') sub = `endet in ca. ${countdown(left)} (zufällig)`;
     if (conn.state !== 'open') { sub = 'keine Verbindung – Kurse nicht aktuell'; full = ''; }
     $('#phase').classList.toggle('stale', conn.state !== 'open');
+    paintRing(conn.state === 'open' ? m : null, now());
     setText($('#phaseSub'), sub);
     $('#phase').setAttribute('aria-label', `${m.after ? m.label : PHASE_SHORT[m.phase]}, ${full || sub}`);
     if ($('#phase').title !== (full || sub)) $('#phase').title = full || sub;
@@ -360,7 +385,11 @@ document.addEventListener('click', (e) => {
   const a = e.target.closest('[data-act]');
   if (!a) return;
   const act = a.dataset.act;
-  if (act === 'view') { closeAllModals(); go(a.dataset.view, { ...(a.dataset.tab ? { tab: a.dataset.tab } : {}), ...(a.dataset.area ? { area: a.dataset.area } : {}) }); }
+  if (act === 'view') {
+    closeAllModals();
+    go(a.dataset.view, { ...(a.dataset.tab ? { tab: a.dataset.tab } : {}), ...(a.dataset.area ? { area: a.dataset.area } : {}) });
+    if (a.dataset.anchor) setTimeout(() => flashAnchor(a.dataset.anchor), 120);   // Karte auf der Seite (z. B. Aufgaben → Tippspiel)
+  }
   else if (act === 'indexView') { closeAllModals(); go('news'); showIndex(a.dataset.id || 'WIBOALL'); }
   else if (act === 'paperView') { closeAllModals(); a.closest('.toast')?.remove(); go('news'); showPaper(); }
   else if (act === 'sym') { closeAllModals(); selectSymbol(a.dataset.sym, { go: true }); }
@@ -381,6 +410,7 @@ document.addEventListener('click', (e) => {
 // ================================================================ Start
 async function main() {
   initTheme();
+  initMotion();
   // Börsenneulinge: Name (Monogramm), Branche und Pool-Marke aus Ticker bzw. laufendem Börsengang
   // Quelle für Logos von Börsenneulingen: Ticker, laufende Zeichnung oder angekündigte Abspaltung (Tochter noch nicht gelistet)
   const spinSrc = (sym) => { const x = S.company?.corporate?.spinoff; return x?.child === sym ? { name: x.childName, sector: x.sector, mark: x.mark } : null; };
@@ -393,8 +423,10 @@ async function main() {
   initUserMenu();
   initNotifyPrefs();
   initTrade(go);
+  initTradeViews();
   initDepot();
   initCoach();
+  initTextRate();   // Daumen an Texten ohne Sprachmodell (Text-Werkstatt)
   initDerivs();
   initInfo();
   initTicker();
@@ -406,14 +438,16 @@ async function main() {
   initInfomonitor();   // E-Ink-Infomonitor: Einstellungen › Infomonitor, Link /?infomonitor=CODE
   initProgress();
   initCareer();
+  initLookUi();
   initSeasonReview();
   initSocial(go);
   initInbox();
   initPlayerPick();   // Spielerauswahl für alle Namensfelder (Vorschläge und Suche)
-  // Kleine Bilder in der Hauptnavigation (Rechner)
-  const NAV_ART = { heute: 'check', markt: 'chart', depot: 'briefcase', termine: 'calendar', parlament: 'parliament', battles: 'swords', clans: 'clan', gruender: 'rocket', fortschritt: 'trophy', community: 'users', news: 'news', hilfe: 'book' };
-  for (const b of $$('#mainnav [data-view]')) if (NAV_ART[b.dataset.view] && !b.querySelector('.nav-art')) b.insertAdjacentHTML('afterbegin', art(NAV_ART[b.dataset.view], { cls: 'nav-art' }));
+  // Symbole der Hauptnavigation aus dem eigenen Satz (js/icons.js): Leiste am Rechner und untere Leiste am Handy
+  for (const b of $$('#mainnav [data-view]')) if (NAV_ICONS[b.dataset.view] && !b.querySelector('.nav-ic')) b.insertAdjacentHTML('afterbegin', icon(NAV_ICONS[b.dataset.view], { cls: 'nav-ic' }));
+  for (const b of $$('#bnav [data-view]')) { const ic = NAV_ICONS[b.dataset.view]; const old = b.querySelector('svg.ico'); if (ic && old) old.outerHTML = icon(ic, { cls: 'nav-ic' }); }
   initToday(go);
+  initMarketWhy();
   initExp(go);   // Rückkehr-Zusammenfassung, Leserbriefe, Saisonziele
   initBug();
   initHuman();
@@ -421,6 +455,7 @@ async function main() {
   initInvite();
   initTaby();
   initUnlocks(go);   // Stufen: Funktionen schrittweise freischalten (unlockui.js)
+  initKarte();       // Karte von Wiborien (karte.js): Ebenen, Regionen, Dialog
   initPortrait();    // Firmenporträt (portrait.js): Knöpfe data-prt, Adresse #firma/SYM
   initFacts();       // Firmen-Steckbrief (steckbrief.js)
   sub('tutorial', () => runTour());

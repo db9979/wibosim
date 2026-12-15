@@ -10,8 +10,9 @@ import { settings } from './settings.js';
 import { Clock } from './calendar.js';
 import { OrderBook } from './orderbook.js';
 import { COMPANIES, SECTORS, INDEX_SYMBOLS } from './world.js';
-import { TOPICS, REGIONS, fingerprint, similarity } from './newsanalysis.js';
+import { TOPICS, REGIONS, fingerprint, similarity, einordnung } from './newsanalysis.js';
 import { echoFactor } from './newsbudget.js';
+import { wiboId, applyWibo, enrichNews, STILL_LABEL } from './wibonews.js';
 import { styleFor } from './kistyle.js';
 import { ARCHETYPES } from './bots.js';
 import { equityOf, marginInfo } from './accounts.js';
@@ -49,6 +50,7 @@ function cleanAnalysis(a) {
   if (Number.isFinite(Number(a.strength))) out.strength = Math.max(0, Math.min(1, Number(a.strength)));
   out.reasons = [].concat(a.reasons ?? []).slice(0, 6).map((r) => cleanText(r, 160));
   if (a.relevant === false) out.relevant = false;
+  if (a.lead === true && out.reasons.length) out.lead = true;   // reasons[0] ist der Einordnungssatz (newsanalysis.js analyze)
   // Region und Übertragungsfaktor auf Wiborien (newsanalysis.js toHome) – nur echte Meldungen
   if (REGIONS[a.region]) {
     out.region = a.region;
@@ -73,7 +75,8 @@ export class Game {
     this.maintenance = null;
     /** Sprachmodell (llmhub.js): Warteschlange, Sicherung, Budgets. Ohne Modell liefert jede Anfrage null → Vorlage */
     this.llm = new LlmHub(() => settings.news, () => Date.now());
-    this.llm.styler = (purpose) => styleFor(settings.game, purpose);   // Ton und Länge je KI-Funktion (kistyle.js)
+    this.llm.styler = (purpose) => styleFor(settings.game, purpose);
+    this.llm.offStats = (purpose) => this.offtext?.stats(purpose) ?? null;   // Offline-Texte je Zweck (offtext/index.js)   // Ton und Länge je KI-Funktion (kistyle.js)
     this.llm.purpose('rivalen', { label: 'Rivalen (Lagebild, Notizen)', perHour: () => settings.game.rivalsLlmPerHour ?? 60 });
     this.llm.purpose('bevoelkerung', { label: 'Bevölkerung (Gesetzesreaktionen)', perHour: () => settings.game.popLlmPerHour ?? 20 });
     this.fine = new FineCandles();
@@ -202,10 +205,10 @@ export class Game {
       fair: sv?.fair ?? price, last: price, prevClose: sv?.prevClose ?? price, close: sv?.close ?? price,
       open: sv?.open ?? price, high: sv?.high ?? price, low: sv?.low ?? price,
       volume: sv?.volume ?? 0, turnover: sv?.turnover ?? 0, turnoverAvg: sv?.turnoverAvg ?? 1e6,
-      candles: sv?.candles ?? [], book: new OrderBook(c.symbol), tape: Array.isArray(sv?.tape) ? sv.tape : [],
+      candles: sv?.candles ?? [], book: new OrderBook(c.symbol), tape: Array.isArray(sv?.tape) ? sv.tape.map(({ player, ...t }) => t) : [],   // ältere Spielstände: Spielerkennzeichen entfernen
       // Orderfluss des laufenden Tags und letzte Umsätze (mitgespeichert, game/persist.js); fehlende Arten mit 0
       flow: Object.fromEntries(Object.keys(ARCHETYPES).map((k) => [k, Number(sv?.flow?.[k]) || 0])), playerFlow: Number(sv?.playerFlow) || 0, flowPrev: sv?.flowPrev ?? null,
-      instJob: null, mmInv: sv?.mmInv ?? 0, imp: sv?.imp ?? 0, toxic: 0, hDay: sv?.hDay ?? 1, mis: sv?.mis ?? 0,
+      instJob: null, mmInv: sv?.mmInv ?? 0, imp: sv?.imp ?? 0, toxic: 0, hDay: sv?.hDay ?? 1, ...(Number.isFinite(sv?.hx) ? { hx: sv.hx } : {}), mis: sv?.mis ?? 0,
       fv: null, fund: sv?.fund ?? null, refAuction: sv?.refAuction ?? price, volaEndsAt: sv?.volaEndsAt ?? 0, indicative: null,
       lastAuction: sv?.lastAuction ?? null, lend: sv?.lend ?? { recalled: 0 }, shortUsed: 0,
       shares: sv?.shares ?? c.shares, baseShares: c.shares * F, asset: sv?.asset ?? null, control: sv?.control ?? null, seeded: !!sv,
@@ -320,6 +323,12 @@ export class Game {
   allAccounts() { return [...this.players.values(), ...this.battleAccounts.values()]; }
   /** Depotwert; beim Hauptdepot zählen Clan-Fondsanteile mit (Ranglisten, Saisonrendite) – Margin nicht */
   equity(acc) { return equityOf(acc, this.priceOf) + (this.derivs?.value(acc) ?? 0) + (acc.owner ? 0 : (this.clubs?.unitsValue(acc.id) ?? 0) + (this.firm?.equityOf(acc.id) ?? 0)); }
+  /**
+   * Wertungs-Depotwert (Saisonrangliste, Ligen, Clan-Rangliste, klassische Battles): Depotwert minus latenter Steuer
+   * (tax.latent). Wer Gewinne realisiert, hat die Steuer schon bezahlt; wer sie liegen lässt, bekommt sie hier fiktiv
+   * abgezogen. Battle-Depots und Clan-Fonds sind steuerfrei (latent = 0), ebenso Saisons ohne Steuer.
+   */
+  rankEquity(acc) { return this.equity(acc) - (this.tax?.latent(acc) ?? 0); }
   /** Margin: Hebelprodukte zählen zum Eigenkapital (zum Geldkurs), aber nicht als Sicherheit für Leerverkäufe */
   margin(acc) {
     const m = marginInfo(acc, this.marginPriceOf, this.cfg);
@@ -421,6 +430,11 @@ export class Game {
     this.tickCount++;
     this.causes.set(null);
     dayFlow.phaseMachine(this, now);
+    // Meldungen aus Feeds und Admin kommen zwischen den Takten an: Ihre Kurswirkung gilt erst hier, am Taktanfang vor dem
+    // Handel der Market Maker (ex.tick) – so stellen sie ihre Quotes im selben Takt neu, und niemand kann zwischen
+    // Neubewertung und neuer Quote zum alten Kurs handeln (Latenzfenster). Gesendet wird die Meldung erst danach.
+    this.drainNews();
+    this.causes.set(null);
     try { this.press?.tick(now); } catch (e) { console.warn('[presse]', e.message); }   // Zeitung nach Kalender: Wochenende, Sonntag, Feiertag, Morgen (press.js)
     try { this.pw.tick(); } catch (e) { console.warn('[kurswächter]', e.message); }
     this.econ.step(dt, this.market.phase === 'continuous', this.afterHours());
@@ -429,12 +443,15 @@ export class Game {
     // Gasspeicher: echter Messwert, wenn vorhanden – das Spielmodell läuft im Handel schrittweise darauf zu (assets.js)
     if (this.market.phase === 'continuous') { try { this.assets.syncStorage(this.clock.dayFraction(dt)); } catch (e) { console.warn('[gasspeicher]', e.message); } }
     try { this.merger.tick(); } catch (e) { console.warn('[fusion]', e.message); }
-    this.ex.tick(dt);
-    try { this.derivs.tick(); } catch (e) { console.warn('[hebel]', e.message); }
+    // Abstimmungsende, gebündelte Neubewertung nach Spielerstimmen und Beschlüsse der Hauptversammlung verschieben faire
+    // Kurse: vor dem Handel der Market Maker, damit Quotes und Hebelprodukte im selben Takt folgen (früher einen Takt später)
     this.gov.tick();
     this.pol.tick();
-    this.bat.tick();
     this.agm.tick();
+    this.causes.set(null);
+    this.ex.tick(dt);
+    try { this.derivs.tick(); } catch (e) { console.warn('[hebel]', e.message); }
+    this.bat.tick();
     this.predict.tick();
     this.after.tick(dt);
     this.clubs.tick();
@@ -463,29 +480,93 @@ export class Game {
   resetAccountsForRestart() { return dayFlow.resetAccountsForRestart(this); }
 
   // ================================================================ Nachrichten & Ereignisse
+  /**
+   * Meldung von außerhalb des Takts (Nachrichtenfeed, simulierte Meldungen, Admin): vormerken, addNews läuft am Anfang des
+   * nächsten Takts (drainNews) – Kurswirkung und Versand also erst, wenn die Market Maker im selben Takt nachziehen.
+   */
+  queueNews(n) {
+    if (!n) return;
+    (this.newsQueue ??= []).push(n);
+    if (this.newsQueue.length > 300) this.newsQueue.splice(0, this.newsQueue.length - 300);
+  }
+  /** vorgemerkte Meldungen einspielen (game.tick, vor dem Handel der Market Maker) */
+  drainNews() {
+    const q = this.newsQueue;
+    if (!q?.length) return 0;
+    this.newsQueue = [];
+    for (const n of q) { try { this.addNews(n); } catch (e) { console.warn('[nachricht]', e.message); } }
+    return q.length;
+  }
+
   addNews(n, applyImpact = true) {
-    if (this.news.some((x) => x.id === n.id)) return;
+    // echte Meldungen: eigene Kennung ohne Link und Schlagzeile (wibonews.js) – das Original bleibt im Server
+    if (n.real) n.id = wiboId(n.id ?? n.title);
+    if (this.news.some((x) => x.id === n.id) || (n.real && this.wibo?.knows(n.id))) return;
     n.title = cleanText(n.title, 300);
     n.source = cleanText(n.source, 80);
     n.url = safeUrl(n.url);
     n.sectors = (n.sectors ?? []).filter((x) => SECTORS[x]);
     n.analysis = cleanAnalysis(n.analysis);
     // Dieselbe Geschichte aus mehreren Quellen: Folgemeldungen wirken deutlich schwächer
+    let storyId = null;
     if (n.real) {
       n.weight = Math.max(0.3, Math.min(1, Number(n.weight) || 1));
       if (this.cfg.newsBudget) {
         const st = this.newsBudget.story(n, Date.now());
+        storyId = st.first;
         if (st.echo > 0) { n.analysis.followUp = true; n.analysis.echo = st.echo; n.analysis.sources = st.sources; }
       } else {
         const fp = fingerprint(n.title);
         const since = Date.now() - 12 * 3_600_000;
-        if (this.news.some((x) => x.real && x.ts >= since && similarity(fp, fingerprint(x.title)) >= 0.45)) n.analysis.followUp = true;
+        const origOf = (x) => (x.wibo ? this.wibo?.log.find((l) => l.id === x.id)?.title ?? x.title : x.title);
+        const first = this.news.findLast((x) => x.real && x.ts >= since && similarity(fp, fingerprint(origOf(x))) >= 0.45);
+        if (first) n.analysis.followUp = true;
+        storyId = first ? first.id : n.id;
       }
     } else delete n.weight;
+    // Folgemeldung: nie mehr Werte und nie stärker als die erste Meldung, Richtung der Geschichte bleibt (#alignFollowUp)
+    const fx = this.storyFx ??= new Map();
+    const orig = n.real && n.analysis.followUp ? fx.get(storyId) ?? null : null;
+    if (n.real && n.analysis.followUp) this.#alignFollowUp(n, orig);
+    // klares Unterthema ohne Wirkung der Auswertung („Lufthansa streicht Flüge“): kleine Wirkung auf Stimmung und Branche (wibonews.js)
+    if (n.real && !n.analysis.followUp && this.wibo) enrichNews(n);
     const topical = Object.keys(n.analysis.topics ?? {}).length > 0;
     // Wirkungsbudget: je Thema, Branche und Börsenstimmung sättigt die Wirkung über 6 h (mehr Quellen ≠ mehr Ausschläge)
     if (applyImpact && n.real && this.cfg.newsBudget && (n.sentiment || topical)) n.analysis.damp = this.#newsDamp(n);
-    if (applyImpact && (n.sentiment || topical)) n.affected = this.causes.with(`Nachricht: ${n.title}`, () => this.econ.newsImpact(n));
+    const record = n.real && !n.analysis.followUp ? {} : null;
+    // Wiborien-Fassung (wibonews.js): übertragen, als Lagemeldung verallgemeinert oder unsichtbar („still“)
+    const raw = n.real ? { title: n.title, source: n.source, url: n.url } : null;
+    const wb = raw && this.wibo ? this.wibo.convert(n, { followUp: !!n.analysis.followUp }) : null;
+    delete n.wiboDraft;
+    if (applyImpact && (n.sentiment || topical)) {
+      const opts = { record, cap: n.real && n.analysis.followUp ? orig?.impacts ?? {} : null, reframed: !!n.analysis.reframed };
+      const cause = wb ? (wb.merged?.title ?? (wb.kind === 'still' ? STILL_LABEL : wb.title)) : n.title;
+      n.affected = this.causes.with(`Nachricht: ${cause}`, () => this.econ.newsImpact(n, opts));
+      if (opts.cap) n.affected = n.affected.filter((sym) => orig?.affected?.includes(sym));
+    }
+    if (record && storyId) {
+      const now = Date.now();
+      for (const [k, v] of fx) if (v.ts < now - 12 * 3_600_000) fx.delete(k);
+      if (fx.size > 500) fx.delete(fx.keys().next().value);
+      fx.set(storyId, { ts: now, sentiment: n.sentiment ?? 0, topics: { ...n.analysis.topics }, sectors: [...n.sectors], sectorImpact: { ...n.analysis.sectorImpact },
+        impacts: record, affected: [...(n.affected ?? [])] });
+    }
+    // Einordnungssatz: nur eine Branche nennen, deren Werte die Meldung tatsächlich bewegt hat
+    if (n.analysis.lead && n.analysis.by === 'regeln') this.#leadSentence(n);
+    if (wb) {
+      // Original nur für die Auswertung im Server (Firmenmeldungen, Börsengänge, Diagnose) und das Admin-Protokoll
+      this.wibo.note(n.id, raw, wb, n.ts ?? Date.now());
+      const rawView = { ...n, title: raw.title, source: raw.source, url: raw.url };
+      try { this.npcRss?.onNews(rawView); } catch (e) { console.warn('[firmenmeldung]', e.message); }   // echte Firmenmeldung → fiktive Firma (npcrss.js)
+      if (wb.kind === 'still') {
+        this.metaDirty = true;
+        this.ipo?.onNews(rawView, null);   // Börsengang nach echtem Vorbild auch ohne eigene Meldung (ohne Schlagzeile)
+        try { this.diag?.onNews({ ...n, title: STILL_LABEL, source: raw.source }); } catch (e) { console.warn('[diagnose]', e.message); }
+        return;
+      }
+      applyWibo(n, wb, raw);
+      this.ipo?.onNews(rawView, n.title);
+    }
     if (n.real) this.pol.noteNews(n.title);
     try { this.firmPress?.onNews?.(n); } catch (e) { console.warn('[firmenpresse]', e.message); }   // Verweis auf die Mitteilung der Firma (firmpress.js)
     this.news.unshift(n);
@@ -493,11 +574,67 @@ export class Game {
     this.metaDirty = true;
     this.broadcast({ type: 'news', news: n });
     this.rivals.onNews(n);
-    this.ipo?.onNews(n);
-    try { this.npcRss?.onNews(n); } catch (e) { console.warn('[firmenmeldung]', e.message); }   // echte Firmenmeldung → fiktive Firma (npcrss.js)
+    if (!wb) {
+      this.ipo?.onNews(n);
+      try { this.npcRss?.onNews(n); } catch (e) { console.warn('[firmenmeldung]', e.message); }   // echte Firmenmeldung → fiktive Firma (npcrss.js)
+    }
     try { this.press?.onNews(n); } catch (e) { console.warn('[presse]', e.message); }
-    try { this.diag?.onNews(n); } catch (e) { console.warn('[diagnose]', e.message); }   // Nachrichtenwirkung (diaglog.js)
+    try { this.diag?.onNews(raw ? { ...n, source: raw.source } : n); } catch (e) { console.warn('[diagnose]', e.message); }   // Nachrichtenwirkung (diaglog.js)
     try { noteNews(this, n); } catch (e) { console.warn('[infomonitor]', e.message); }   // Ad-hoc eigener Werte → Infomonitor (eink/notes.js)
+  }
+
+  /**
+   * Folgemeldung an die Geschichte anpassen (orig: Wirkung der ersten Meldung oder null, wenn sie nicht mehr bekannt ist):
+   * Branchen und Themen nur, soweit die erste Meldung sie hatte, und in deren Richtung. Widerspricht die Folgemeldung
+   * deutlich und eindeutig (starke Stimmung, keine widersprüchlichen Themen), bleibt ihre Richtung – schwach und
+   * gekennzeichnet („Folgemeldung mit anderer Einordnung“, a.reframed). Die Kursbewegung deckelt economy.newsImpact (cap).
+   */
+  #alignFollowUp(n, orig) {
+    const a = n.analysis;
+    const r2 = (x) => Math.round(x * 100) / 100;
+    if (!orig) return;   // erste Meldung nicht mehr bekannt: die Auswertung bleibt, bewegt wird nichts (cap leer)
+    const s0 = Math.sign(orig.sentiment), s1 = Math.sign(n.sentiment ?? 0);
+    const topicsAgainst = Object.entries(a.topics ?? {}).filter(([k, v]) => orig.topics[k] && Math.sign(orig.topics[k]) !== Math.sign(v));
+    const topicsWith = Object.entries(a.topics ?? {}).filter(([k, v]) => orig.topics[k] && Math.sign(orig.topics[k]) === Math.sign(v));
+    const clear = Math.abs(n.sentiment ?? 0) >= 0.35 && (a.strength ?? 0) >= 0.6 && !topicsWith.length;
+    const against = (s0 && s1 && s0 !== s1) || topicsAgainst.length > 0;
+    if (against && clear) {
+      a.reframed = true;
+      n.sentiment = r2((n.sentiment ?? 0) * 0.5);
+    } else if (against) {
+      a.aligned = true;
+      n.sentiment = r2(s0 * Math.min(Math.abs(n.sentiment ?? 0), Math.abs(orig.sentiment)));
+    } else if (Math.abs(n.sentiment ?? 0) > Math.abs(orig.sentiment)) n.sentiment = r2(orig.sentiment);
+    const topics = {};
+    for (const [k, v] of Object.entries(a.topics ?? {})) {
+      const o = orig.topics[k];
+      if (!o) continue;   // kein neues Thema durch eine Folgemeldung
+      if (Math.sign(o) === Math.sign(v)) topics[k] = Math.sign(v) * Math.min(Math.abs(v), Math.abs(o));
+      else if (a.reframed) topics[k] = r2(v * 0.5);
+      else topics[k] = Math.sign(o) * Math.min(Math.abs(v), Math.abs(o));
+    }
+    const dropped = Object.keys(a.topics ?? {}).filter((k) => !topics[k] || Math.sign(topics[k]) !== Math.sign(a.topics[k]));
+    a.topics = topics;
+    // Fundstellen zu weggefallenen oder umgedrehten Themen passen nicht mehr
+    if (dropped.length) a.reasons = a.reasons.filter((r, i) => (i === 0 && a.lead) || !dropped.some((k) => r.startsWith(`${TOPICS[k]} `)));
+    n.sectors = (n.sectors ?? []).filter((sec) => orig.sectors.includes(sec));
+    const si = {};
+    for (const sec of n.sectors) {
+      const v = a.sectorImpact?.[sec], o = orig.sectorImpact?.[sec];
+      if (v === undefined) continue;
+      if (o === undefined) si[sec] = Math.sign(n.sentiment || 0) * Math.min(Math.abs(v), Math.abs(n.sentiment ?? 0));
+      else si[sec] = a.reframed || Math.sign(o) === Math.sign(v) ? Math.sign(v) * Math.min(Math.abs(v), Math.abs(o)) : Math.sign(o) * Math.min(Math.abs(v), Math.abs(o));
+    }
+    a.sectorImpact = si;
+  }
+
+  /** Einordnungssatz neu bilden: Branche nur, wenn Werte dieser Branche bewegt wurden (sonst keine) */
+  #leadSentence(n) {
+    const a = n.analysis;
+    const moved = new Set((n.affected ?? []).map((sym) => this.stocks.get(sym)).filter((s) => s && s.kind === 'stock').map((s) => s.sector));
+    const sectors = (n.sectors ?? []).filter((sec) => moved.has(sec));
+    const satz = einordnung({ sentiment: n.sentiment ?? 0, topics: a.topics, sectors, moved: true, home: a.home, region: a.region }, n.title);
+    if (satz) a.reasons[0] = cleanText(satz, 160);
   }
 
   /** Last einer echten Meldung je Kanal buchen und Dämpfung bestimmen (newsbudget.js) */

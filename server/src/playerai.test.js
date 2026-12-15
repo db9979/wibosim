@@ -72,9 +72,10 @@ test('Ohne Sprachmodell: jeder Punkt hat eine Vorlage, das Spiel läuft gleich',
   trades(g, a, stock);
   const wl = g.pai.weekLetter(a, { pct: 1.25, index: 0.5, rank: 1, of: 5, week: 's1|w1' }, 0);
   assert.equal(wl.by, 'vorlage');
-  assert.match(wl.text, /^Deine Woche: Depot \+1,25 %/);
-  assert.match(wl.text, /Gebühren/);
-  assert.match(wl.text, /Risiko:/);
+  // Vorlage = Offline-Text (erlebnis.js spWochenbrief): wechselnde Fassungen, Zahlen genau aus den Daten
+  assert.match(wl.text, /\+1,25 %/);
+  assert.match(wl.text, /\+0,50 %/);
+  assert.match(wl.text, /1 von 5/);
   assert.ok(!A.ADVICE2_RE.test(wl.text), 'keine Empfehlung in der Vorlage');
   assert.equal(a.inbox[0].kind, 'weekletter');
   assert.equal(a.inbox[0].text, wl.text);
@@ -97,13 +98,17 @@ test('Ohne Sprachmodell: jeder Punkt hat eine Vorlage, das Spiel läuft gleich',
   g.bat.tick();
   assert.equal(bt.status, 'done');
   assert.equal(bt.report.by, 'vorlage');
-  assert.match(bt.report.text, /^Anna gewinnt das Battle/);
+  assert.match(bt.report.text, /Anna/);
+  assert.match(bt.report.text, /Bernd/);
   // Turnierbericht
   const t = { id: 'tx', name: 'Herbstpokal', modeName: 'Klassisch', totalRounds: 2, seeds: [{}, {}, {}, {}], winnerName: 'Clara', runnerUpName: 'Dora',
     rounds: [[{ aName: 'Clara', bName: 'Emil', winnerName: 'Clara', aReturn: 1.5, bReturn: -0.5 }, { aName: 'Dora', bName: 'Anna', winnerName: 'Dora', aReturn: 0.4, bReturn: 0.1 }], [{ aName: 'Clara', bName: 'Dora', winnerName: 'Clara', aReturn: 2, bReturn: 1 }]] };
   g.tour.hall.unshift({ id: 'tx', name: 'Herbstpokal', winner: 'Clara' });
   const tr = g.pai.tourReport(t);
-  assert.match(tr.text, /Clara gewinnt „Herbstpokal“.*Finale Dora mit \+2,00 % zu \+1,00 %/);
+  assert.match(tr.text, /Clara/);
+  assert.match(tr.text, /Herbstpokal/);
+  assert.match(tr.text, /Dora/);
+  assert.match(tr.text, /\+2,00 % zu \+1,00 %/);
   assert.match(tr.text, /Emil \(Halbfinale\)/);
   assert.equal(g.tour.hall[0].report, t.report, 'Bericht auch in der Ruhmeshalle der Turniere');
   // 10. Fondsbrief und Clan-Chronik
@@ -113,28 +118,33 @@ test('Ohne Sprachmodell: jeder Punkt hat eine Vorlage, das Spiel läuft gleich',
   g.clubs.invest(c, 5000);
   const fl = g.pai.fundLetter(club, 'quartal');
   assert.equal(fl.by, 'vorlage');
-  assert.match(fl.text, /^Liebe Anlegerinnen und Anleger/);
-  assert.match(fl.text, /Anteilswert steht bei 100,00 €/);
+  assert.match(fl.text, /^Liebe /);
+  assert.match(fl.text, /100,00 €/);
   assert.ok(c.inbox.some((i) => i.kind === 'fund' && /Fondsbrief/.test(i.title)));
   assert.equal(g.clubs.view(c).club.fundLetters.length, 1, 'Mitglieder sehen den Brief');
   assert.equal(g.clubs.view(d, club.id).club.fundLetters.length, 0, 'Fremde sehen ihn nicht');
   g.prog.refresh();
   const ch = g.pai.chronicle(club);
-  assert.match(ch.text, /^Saison 1: Nordlicht/);
+  assert.match(ch.text, /Saison 1\b/);
+  assert.match(ch.text, /Nordlicht/);
   assert.equal(g.clubs.view(d, club.id).club.chronicle.length, 1, 'Chronik ist öffentlich');
   assert.equal(g.pai.chronicle(club), null, 'eine Chronik je Saison');
   // 11. Laudatio
   const h = { season: 1, top: [{ name: 'Clara', returnPct: 12.5 }, { name: 'Anna', returnPct: 8 }, { name: 'Bernd', returnPct: 3.25 }] };
   g.pai.laudSeason(h, 5);
-  assert.match(h.laud.text, /Clara.*\+12,50 %.*Saison 1.*Anna \(\+8,00 %\)/);
+  assert.match(h.laud.text, /Clara/);
+  assert.match(h.laud.text, /\+12,50 %/);
+  assert.match(h.laud.text, /Anna.*\+8,00 %/);
   const y = { year: 1, from: 1, to: 4, top: [{ name: 'Dora', pts: 410 }, { name: 'Emil', pts: 300 }] };
   g.pai.laudYear(y);
-  assert.match(y.laud.text, /^Jahresmeister 1: Dora sammelt in den Saisons 1 bis 4 410 Karrierepunkte/);
+  assert.match(y.laud.text, /Dora/);
+  assert.match(y.laud.text, /410 Karrierepunkte/);
+  assert.match(y.laud.text, /Saisons 1 bis 4/);
   // 12. Urkunde: der Erste mit einem Erfolg (5 Spieler) – nur beim Spieler selbst
   g.unlock(e, 'tournament_win');
   assert.equal(e.certs?.length, 1);
   assert.equal(e.certs[0].by, 'vorlage');
-  assert.match(e.certs[0].text, /Erste in Wiborien/);
+  assert.match(e.certs[0].text, /Erste|niemand/i);
   assert.equal(g.pai.certs(d).certs.length, 0, 'fremde Urkunden nicht sichtbar');
   g.unlock(d, 'tournament_win');
   assert.ok(!d.certs?.length, 'zweiter von fünf (40 %) ist nicht selten');
@@ -145,12 +155,19 @@ test('Ohne Sprachmodell: jeder Punkt hat eine Vorlage, das Spiel läuft gleich',
   assert.equal(ex.pending, false, 'ohne Modell nichts offen');
   const kg = g.pai.example(a, { term: 'Kaufkraft' }).ex;
   assert.equal(kg.by, 'spiel');
-  assert.match(kg.text, /Deine Kaufkraft liegt gerade bei/);
+  assert.match(kg.text, /Kaufkraft/);
   assert.match(g.pai.example(a, { term: 'Abgeltungsteuer' }).ex.text, /26,375 %/, 'festes Beispiel aus dem Glossar');
   assert.throws(() => g.pai.example(a, { term: '<script>' }), /Unbekannter Begriff/);
-  // 14. Vorprüfung: ohne Modell kein Hinweis
-  assert.equal(g.pai.reportCheck(1, { text: 'Hallo' }), false);
-  assert.equal(g.pai.hint(1), null);
+  // 14. Vorprüfung ohne Modell: Hinweis der festen Musterprüfung (Wortlaut offline), nie „unbedenklich“
+  assert.equal(g.pai.reportCheck(1, { text: 'Hallo' }), true);
+  const h1 = g.pai.hint(1);
+  assert.equal(h1.flag, 'offen');
+  assert.equal(h1.by, 'offline');
+  assert.equal(h1.label, 'ohne festen Befund');
+  assert.ok(h1.why && !/unbedenklich/i.test(h1.why), h1.why);
+  assert.equal(g.pai.reportCheck(2, { text: 'Du Vollidiot, verpiss dich', reason: 'Beleidigung' }), true);
+  assert.equal(g.pai.hint(2).flag, 'anstoessig');
+  assert.match(g.pai.hint(2).why, /anstößig/);
 });
 
 test('Hinweis-Einstellung: abgeschalteter Wochenbrief entsteht nicht und fragt das Modell nicht', async () => {
@@ -290,4 +307,53 @@ test('Saisonende: Laudatio am Eintrag der Ruhmeshalle, Clan-Chronik und Abschlus
   assert.ok(h.laud?.text, 'Laudatio im Eintrag');
   assert.equal(club.chronicle[0].season, 1);
   assert.ok(club.fundLetters.some((l) => l.kind === 'abschluss'), 'Abschlussbrief vor der Auflösung');
+});
+
+test('Vorprüfung ohne Sprachmodell: feste Musterprüfung, Wortlaut passt immer zur Einordnung; abgeschaltet kein Hinweis', async () => {
+  const { msgScan, reasonKind } = A;
+  const { EINORDNUNG_RE } = await import('./offtext/corpus/c-spieler/meldung.js');
+  // Einordnung: Belästigung vor anstößig vor Spam; sonst „offen“
+  assert.equal(msgScan('Ich weiß wo du wohnst, du Idiot.').flag, 'belaestigung');
+  assert.equal(msgScan('Warum antwortest du nicht? Antworte endlich!').flag, 'belaestigung');
+  assert.equal(msgScan('Du Trottel, schau mal auf www.beispielseite.xyz').flag, 'anstoessig');
+  assert.equal(msgScan('Gratis Aktien unter www.beispielseite.xyz').flag, 'spam');
+  assert.equal(msgScan('kauf jetzt', '', ['kauf jetzt', 'hallo']).wiederholt, 1);
+  assert.equal(msgScan('kauf jetzt', '', ['kauf jetzt']).flag, 'spam');
+  assert.equal(msgScan('aaaaaaaaaaaaaaaa').flag, 'spam');
+  assert.equal(msgScan('Gutes Battle gestern, Glückwunsch!').flag, 'offen');
+  assert.equal(msgScan('DAS IST JA UNGLAUBLICH GUT GELAUFEN').laut, true);
+  assert.equal(reasonKind(''), null);
+  assert.equal(reasonKind('Er bedroht mich'), 'belaestigung');
+  assert.equal(reasonKind('Beschimpfung'), 'anstoessig');
+  assert.equal(reasonKind('Werbung mit Link'), 'spam');
+  assert.equal(reasonKind('nervt'), 'sonstig');
+  // Wortlaut je Befund: nennt genau die eigene Einordnung, keine andere, nie „unbedenklich“
+  const { g } = await world(['Lea', 'Max']);
+  const faelle = [
+    ['Ich mach dich fertig, warte nur ab.', 'Bedrohung'], ['Antworte sofort, ich höre nicht auf!', ''], ['Du Hohlkopf und Blödmann', 'Spam'],
+    ['Geheimtipp: www.schnellgeld.xyz kostenlos', 'Beleidigung'], ['Guten Morgen, wie läuft es?', 'Belästigung'], ['Hallo', ''], ['GEWONNEN!!! KLICK HIER www.a-b.xyz', 'Werbung'],
+  ];
+  let id = 100;
+  for (const [text, reason] of faelle) {
+    for (let k = 0; k < 6; k++) {
+      id++;
+      const before = k % 2 ? ['Hallo', text] : [];
+      g.pai.reportCheck(id, { text, reason, before });
+      const h = g.pai.hint(id);
+      const scan = msgScan(text, reason, before);
+      assert.equal(h.flag, scan.flag, text);
+      assert.equal(h.by, 'offline');
+      assert.ok(h.why, `${text}: Wortlaut`);
+      assert.match(h.why, EINORDNUNG_RE[scan.flag], `${text}: ${h.why}`);
+      for (const [f, re] of Object.entries(EINORDNUNG_RE)) if (f !== scan.flag && f !== 'offen') assert.doesNotMatch(h.why, re, `${text}: fremde Einordnung in „${h.why}“`);
+      assert.doesNotMatch(h.why, /unbedenklich/i);
+      assert.ok(!h.why.includes(text.slice(0, 12)), 'kein Zitat aus der Nachricht');
+    }
+  }
+  // abgeschaltet: kein Hinweis
+  settings.game.paiMsgCheck = false;
+  try {
+    assert.equal(g.pai.reportCheck(999, { text: 'Du Idiot' }), false);
+    assert.equal(g.pai.hint(999), null);
+  } finally { settings.game.paiMsgCheck = true; }
 });

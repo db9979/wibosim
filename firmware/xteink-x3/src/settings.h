@@ -31,6 +31,15 @@ struct Settings {
   uint8_t fav = 1;
   uint8_t homePage = 1;
   uint8_t fullMin = WIBO_PARTIAL_FULL_MIN;
+  // ab 1.7.0, kommen vom Server (X-Config ft, fn, fx, sp): schnelles Blättern, volles Bild nach so vielen schnellen Wechseln,
+  // Treiben der schnellen Wellenform tauschen, sicherer SPI-Takt fest; dazu am Gerät: Rückfall auf den sicheren Takt nach einer
+  // Störung (bleibt, bis im Spiel einmal „sicher“ und wieder „automatisch“ gewählt wird) und sein Grund (1 BUSY-Zeit, 2 kein BUSY)
+  bool fast = WIBO_FAST;
+  uint8_t fastEvery = WIBO_FAST_EVERY;
+  bool fastSwap = false;
+  bool spiSafe = false;
+  bool spiFall = false;
+  uint8_t spiWhy = 0;
   // ab 1.4.0: WLAN aus dem Spiel, noch nicht geprüft (wird beim nächsten Aufwachen versucht; scheitert es, bleibt alles beim Alten)
   WifiNet cand;
   String candId;
@@ -45,6 +54,8 @@ struct Settings {
   // Einstellungen aus der Kopfzeile X-Config („pu=1;pf=10;ss=2;bc=5;g=1“, ab 1.4.0 auch pm) übernehmen; true = geändert
   // (und gespeichert)
   bool applyConfig(const String &cfg);
+  // ab 1.7.0: Rückfall auf den sicheren SPI-Takt merken (NVS)
+  void setSpiFall(bool on, uint8_t why);
   // ab 1.4.0: Lieblingsseite und Seite für „zurück nach …“ übernehmen (0 = nicht gesendet); true = geändert (gespeichert)
   bool applyPages(int fav, int homePage);
   // ab 1.4.0: WLAN-Kandidat aus dem Spiel merken bzw. nach der Prüfung als Ergebnis ablegen (NVS)

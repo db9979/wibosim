@@ -178,7 +178,7 @@ function settle(F, pf, s, w, how, note = null) {
   F.logDecision(pf, { kind: 'tarif', text: `Tarifabschluss ${fmtP(w)} (${HOW[how]})` });
   if (pf.status === 'listed') {
     const n = news(F, pf, `Tarifabschluss bei ${pf.name}: Löhne steigen um ${fmtP(w)}`, 0, { source: 'Wiborien Aktuell', short: `Tarifabschluss ${fmtP(w)}` });
-    try { A.paper(F, pf, 'tarif', { headline: n.title, text: `${pf.name} und die Gewerkschaft haben sich geeinigt: ${HOW[how]}, Löhne +${fmtP(w)} bei einer Forderung von ${fmtP(r.demand)}.`, abschluss: fmtP(w), forderung: fmtP(r.demand) }, n); } catch (e) { console.warn('[firma/ki]', e.message); }
+    try { A.paper(F, pf, 'tarif', { headline: n.title, text: `${pf.name} und die Gewerkschaft haben sich geeinigt: ${HOW[how]}, Löhne +${fmtP(w)} bei einer Forderung von ${fmtP(r.demand)}.`, abschluss: fmtP(w), forderung: fmtP(r.demand), wie: HOW[how] }, n); } catch (e) { console.warn('[firma/ki]', e.message); }
   }
 }
 

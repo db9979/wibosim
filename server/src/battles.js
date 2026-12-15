@@ -225,8 +225,10 @@ export class Battles {
     if (slot) Object.assign(bt, { wkSlot: slot.key, wkKind, endsAt: this.wk.wall(this.wk.evalAt(slot, wkKind)), aStart: 1, bStart: 1, rules: {} });
     if (vsBot) { bt.botIndex = g.index().value; bt.botBeta = +(0.9 + Math.random() * 0.2).toFixed(2); }
     if (slot) { /* kein Depot: Abgabe statt Handel */ } else if (mode === 'classic') {
-      bt.aStart = g.equity(a);
-      bt.bStart = vsBot ? 1 : g.equity(b);
+      // Hauptdepot: Wertung nach latenter Steuer wie in der Saisonrangliste (game.rankEquity) – Realisieren im Duell
+      // kostet dann nicht mehr als Liegenlassen
+      bt.aStart = g.rankEquity(a);
+      bt.bStart = vsBot ? 1 : g.rankEquity(b);
     } else {
       const rules = {};
       const side = {};   // abweichende Regeln je Seite (Branchen-Duell)
@@ -280,7 +282,8 @@ export class Battles {
     const g = this.g;
     if (bt[side] === BOT_ID) return 1 + (((bt.botSym ? g.stocks.get(bt.botSym)?.last ?? bt.botIndex : g.index().value) / bt.botIndex) - 1) * bt.botBeta;
     const acc = bt.mode === 'classic' ? g.players.get(bt[side]) : g.battleAccounts.get(bt[`${side}Acc`]);
-    return acc ? g.equity(acc) : bt[`${side}Start`];
+    if (!acc) return bt[`${side}Start`];
+    return bt.mode === 'classic' ? g.rankEquity(acc) : g.equity(acc);   // Battle-Depots sind steuerfrei
   }
 
   /** Rendite (bzw. Wertung der Wochenend-Modi) beider Seiten */
@@ -386,7 +389,8 @@ export class Battles {
       active: active ? this.view(active, pid) : null,
       account: accId && g.battleAccounts.get(accId) ? g.portfolio(g.battleAccounts.get(accId)) : null,
       invites: [...this.invites.values()].filter((i) => i.to === pid || i.from === pid),
-      history: this.list.filter((x) => x.status !== 'running' && (x.a === pid || x.b === pid)).slice(0, 20).map(({ series, ...b }) => b),
+      // Verlauf ohne Kursreihe; nur das jüngste Battle bekommt eine verkürzte Reihe für den Ergebnis-Bildschirm
+      history: this.list.filter((x) => x.status !== 'running' && (x.a === pid || x.b === pid)).slice(0, 20).map(({ series, ...b }, i) => (i === 0 && series?.length > 1 ? { ...b, spark: sparkOf(series) } : b)),
       queue: q ? { ...q, waitingSec: Math.round((Date.now() - q.ts) / 1000) } : null,
       modes: BATTLE_MODES, durations: this.durations(), seasonEndsAt: g.season?.endsAt ?? null,
       clockPause: this.#pauseOn, projEnds: this.projByDuration(),
@@ -591,6 +595,8 @@ export class Battles {
       const ea = eloExpected(a.elo, b ? b.elo : a.elo);
       a.elo += k * (score - ea);
       if (b) b.elo += k * ((1 - score) - (1 - ea));
+      bt.aElo = +(a.elo - elo0.get(a.id)).toFixed(1);                 // Elo-Änderung für den Ergebnis-Bildschirm
+      if (b) bt.bElo = +(b.elo - elo0.get(b.id)).toFixed(1);
       for (const [pl, s] of [[a, score], [b, 1 - score]]) {
         if (!pl) continue;
         if (s === 0.5) pl.battleStats.d++;
@@ -617,6 +623,14 @@ export class Battles {
     g.log('battle', `Battle beendet (${bt.modeName}): ${bt.aName} (${pctDe(bt.aReturn)}) vs. ${bt.bName} (${pctDe(bt.bReturn)}) – ${bt.winner ? `Sieger: ${bt.winner}` : 'Unentschieden'}`);
     this.#emitEnd(bt);
   }
+}
+
+/** Kursreihe eines Battles auf höchstens 40 Punkte verkürzt (erster und letzter Punkt bleiben) */
+export function sparkOf(series, n = 40) {
+  if (!Array.isArray(series) || series.length <= n) return series ?? [];
+  const out = [];
+  for (let i = 0; i < n; i++) out.push(series[Math.round((i * (series.length - 1)) / (n - 1))]);
+  return out;
 }
 
 /** Handelbare Aktien des Segments „Nebenwerte“ (Small Caps); zu wenige → Mid Caps dazu */

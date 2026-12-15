@@ -12,6 +12,7 @@ import { cleanText } from './llmhub.js';   // nur für Modellantworten
 import { LINK_RE } from './messages.js';
 import { tzParts } from './calendar.js';
 import { uid, cleanText as plainText } from './util.js';   // Spielereingaben: nichts stillschweigend entfernen
+import { offRender } from './offtext/index.js';
 
 export const P_LETTERS = 'expLetters';
 export const LETTER_MAX = 400;
@@ -21,6 +22,24 @@ const KEEP = 120;   // höchstens so viele Briefe im Meta-Stand (älteste erledi
 export const RUDE_RE = /\b(arschl[oö]ch|vollidiot|idiot|wichser|wixer|hurens[oö]hn|huren?\b|fotze|schlampe|spast|spasti|missgeburt|penner|trottel|schwachk[oö]pf|bastard|drecks[a-zäöü]|mistkerl|pisser|nazi|kanake|schwuchtel)/i;
 const STATUS = new Set(['new', 'ok', 'no', 'printed']);
 const TOPIC_RE = /Börse|Aktie|Kurs|WIBO|Index|Depot|Dividend|Zins|Parlament|Gesetz|Regierung|Minister|Steuer|Zeitung|Schlussglocke|Firma|Unternehmen|Branche|Saison|Rivale|Clan|Turnier|Wiborien/gi;
+
+/** Themen-Stichworte für die Begründung der Vorauswahl (Reihenfolge des ersten Auftretens) */
+const TOPIC_LABEL = { börse: 'Börse', aktie: 'Aktien', kurs: 'Börse', wibo: 'Leitindex', index: 'Leitindex', depot: 'Depot', dividend: 'Dividenden', zins: 'Zinsen', parlament: 'Parlament', gesetz: 'Gesetze',
+  regierung: 'Regierung', minister: 'Ministerien', steuer: 'Steuern', zeitung: 'Zeitung', schlussglocke: 'Schlussglocke', firma: 'Firmen', unternehmen: 'Firmen', branche: 'Branchen', saison: 'Saison',
+  rivale: 'Rivalen', clan: 'Clans', turnier: 'Turnier', wiborien: 'Wiborien' };
+export const letterTopics = (t) => [...new Set((String(t).match(TOPIC_RE) ?? []).map((x) => TOPIC_LABEL[x.toLowerCase()]).filter(Boolean))];
+/** grobe Art der Zuschrift: Frage, Empörung, eigene Zahlen, Erfahrung, Lob oder sachlich */
+export function letterKind(t) {
+  const s = String(t);
+  const letters = s.match(/[a-zäöüßA-ZÄÖÜ]/g)?.length ?? 1;
+  if ((s.match(/\?/g)?.length ?? 0) >= 2) return 'frage';
+  if ((s.match(/!/g)?.length ?? 0) >= 2 || (s.match(/[A-ZÄÖÜ]/g)?.length ?? 0) / letters > 0.25 || /skandal|unverschämt|frechheit|empör|zumutung/i.test(s)) return 'empoert';
+  if (/danke|bravo|gelungen|gut gemacht|weiter so|großartig/i.test(s)) return 'lob';
+  if ((s.match(/\d+/g)?.length ?? 0) >= 2) return 'zahlen';
+  if ((s.match(/\b(ich|mein|meine|meinem|meinen|meiner|mir|mich)\b/gi)?.length ?? 0) >= 3) return 'persoenlich';
+  if (s.includes('?')) return 'frage';
+  return 'sachlich';
+}
 
 /** Prüft einen Brieftext; liefert den gesäuberten Text oder wirft mit verständlicher Meldung */
 export function checkLetter(text, max = LETTER_MAX) {
@@ -47,7 +66,8 @@ export function ruleSuggest(list, n = 3) {
   for (const l of [...list].map((x) => ({ x, s: score(x) })).sort((a, b) => b.s - a.s || a.x.ts - b.x.ts)) {
     if (out.length >= n || l.s < 1 || who.has(l.x.pid)) continue;
     who.add(l.x.pid);
-    out.push({ id: l.x.id, why: l.s >= 6 ? 'klarer Bezug zum Spielgeschehen' : 'passt zur Ausgabe' });
+    const why = offRender(null, 'expLetters.grund', { stark: l.s >= 6, lang: l.x.text.length >= 160, themen: letterTopics(l.x.text), typ: letterKind(l.x.text) }, { key: l.x.id })?.text;
+    out.push({ id: l.x.id, why: why ?? (l.s >= 6 ? 'klarer Bezug zum Spielgeschehen' : 'passt zur Ausgabe') });
   }
   return out;
 }

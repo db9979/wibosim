@@ -4,7 +4,7 @@
 #pragma once
 
 #ifndef WIBO_FW_VERSION
-#define WIBO_FW_VERSION "1.4.4"
+#define WIBO_FW_VERSION "1.9.0"
 #endif
 // Adresse des Spiels (z. B. https://boerse.example.org); leer = im Einrichtungs-WLAN eintragen
 #ifndef WIBO_SERVER_URL
@@ -31,12 +31,26 @@
 #ifndef WIBO_PIN_MOSI
 #define WIBO_PIN_MOSI 10
 #endif
-// Chip-Select der SD-Karte (teilt sich MOSI mit dem Display; wird hochgehalten). -1 = nicht vorhanden/unbekannt
+// Chip-Select der SD-Karte (teilt sich SCLK/MOSI mit dem Display, MISO gehört allein der Karte; wird hochgehalten, solange
+// das Display beschrieben wird). -1 = nicht vorhanden/unbekannt. Vorgabe bleibt -1: Beim X4 liegt der CS an GPIO 12, am X3 ist
+// das nicht nachgemessen, und GPIO 12 ist beim ESP32-C3 die HOLD-Leitung des Flash-Chips (SPIHD) – ein LOW dort könnte den
+// Flash anhalten. Erst nach Prüfung am Gerät mit -D WIBO_PIN_SD_CS=12 bauen; die Firmware bindet die Karte dann nur ein, wenn
+// sie gebraucht wird, und fällt bei Fehlern still auf den Flash zurück (WIBO_SD 0 = gar nicht).
 #ifndef WIBO_PIN_SD_CS
 #define WIBO_PIN_SD_CS -1
 #endif
+// ab 1.7.0: Schreibtakt 20 MHz (bis 1.6.0: 10 MHz). Das Display wird nur beschrieben (keine Lesezugriffe über SPI, BUSY ist ein
+// eigener Pin). Meldet sich das Display bei 20 MHz nicht (kein BUSY nach dem Zeichenbefehl oder BUSY-Zeitüberschreitung),
+// zeichnet die Firmware sofort mit WIBO_SPI_SAFE_HZ neu und bleibt dabei (NVS „spf“, X-Spi „10/k“ bzw. „10/b“). Im Spiel lässt
+// sich der sichere Takt fest einstellen (X-Config sp=10). WIBO_SPI_AUTO 0 = immer WIBO_SPI_SAFE_HZ. Am Gerät zu prüfen (README).
 #ifndef WIBO_SPI_HZ
-#define WIBO_SPI_HZ 10000000
+#define WIBO_SPI_HZ 20000000
+#endif
+#ifndef WIBO_SPI_SAFE_HZ
+#define WIBO_SPI_SAFE_HZ 10000000
+#endif
+#ifndef WIBO_SPI_AUTO
+#define WIBO_SPI_AUTO 1
 #endif
 // BUSY ist beim X3 aktiv-low (LOW = Display arbeitet)
 #ifndef WIBO_EPD_BUSY_LOW
@@ -154,6 +168,11 @@
 #ifndef WIBO_SELFTEST_HOLD_MS
 #define WIBO_SELFTEST_HOLD_MS 5000  // „Zurück“ so lange halten = Selbsttest (Diagnose, Tasten einmessen, Graustufen)
 #endif
+// Aktionen per Taste (ab 1.5.0): „Weiter“ bzw. „Zurück“ ab WIBO_LONG_MS = erste bzw. zweite Aktion der Seite (Tagestipp,
+// Abstimmung), „Zurück“ ab dieser Zeit (bis unter WIBO_SELFTEST_HOLD_MS) = dritte Aktion (Enthaltung)
+#ifndef WIBO_ACT_HOLD2_MS
+#define WIBO_ACT_HOLD2_MS 2500
+#endif
 #ifndef WIBO_SELFTEST_TIMEOUT_MS
 #define WIBO_SELFTEST_TIMEOUT_MS 180000  // Selbsttest bzw. Graustufen-Einmessen ohne Tastendruck so lange offen
 #endif
@@ -218,13 +237,45 @@
 #ifndef WIBO_CPU_WIFI_MHZ
 #define WIBO_CPU_WIFI_MHZ 160     // Takt mit WLAN (Verbinden, TLS, Laden)
 #endif
+// ab 1.7.0: ohne WLAN nur kurz auf vollen Takt – Lesen aus dem Flash, Vergleichen, Drehen und Senden ans Display; beim Warten
+// auf BUSY und auf Tasten WIBO_CPU_IDLE_MHZ (nicht tiefer: unter 80 MHz sinkt auch der Bustakt, aus dem der SPI-Takt kommt)
+#ifndef WIBO_CPU_FAST_MHZ
+#define WIBO_CPU_FAST_MHZ 160
+#endif
 // Seiten-Zwischenspeicher im Flash (LittleFS auf der Datenpartition „spiffs“ der Standard-Partitionstabelle): beim
 // planmäßigen Aufwachen alle Seiten holen, Tastendruck zeichnet die Nachbarseite ohne WLAN. Nur Schwarzweiß.
 #ifndef WIBO_PAGE_CACHE
 #define WIBO_PAGE_CACHE 1         // 0 = wie bis 1.1.2: jede Seite beim Blättern über das WLAN holen
 #endif
+// ab 1.8.0: 20 Plätze (alle gleichzeitig möglichen Seiten, Server MAX_ON_PAGES) – die Kopien sind gepackt (≈ 13–19 KB)
 #ifndef WIBO_CACHE_MAX_PAGES
-#define WIBO_CACHE_MAX_PAGES 12   // höchstens so viele Seiten speichern (eine Seite = 52 KB)
+#define WIBO_CACHE_MAX_PAGES 20   // höchstens so viele Seiten speichern (bis 1.7.0: 12)
+#endif
+// ab 1.8.0: im Flash mindestens so viel frei lassen (Hilfsdatei, /shown.bin); darunter kommen Seiten auf die SD-Karte
+#ifndef WIBO_FLASH_MIN_FREE
+#define WIBO_FLASH_MIN_FREE (64 * 1024)
+#endif
+// ab 1.8.0: SD-Karte als Überlauf des Zwischenspeichers (nur wenn der Flash voll ist; Ordner WIBO_SD_DIR, nie formatieren).
+// Nach WIBO_SD_FAIL_MAX misslungenen Versuchen am Stück WIBO_SD_PAUSE Aufwachen lang nicht mehr versuchen.
+#ifndef WIBO_SD
+#define WIBO_SD 1
+#endif
+#ifndef WIBO_SD_HZ
+#define WIBO_SD_HZ 20000000
+#endif
+#ifndef WIBO_SD_DIR
+#define WIBO_SD_DIR "/wibosim"
+#endif
+#ifndef WIBO_SD_FAIL_MAX
+#define WIBO_SD_FAIL_MAX 3
+#endif
+#ifndef WIBO_SD_PAUSE
+#define WIBO_SD_PAUSE 48
+#endif
+// ab 1.8.0: neben der nächsten auch die vorige Seite während des Zeichnens in den RAM vorladen (zweiter Puffer, 52 KB; nur mit
+// genug freiem Speicher, WIBO_PREFETCH_RESERVE)
+#ifndef WIBO_PREFETCH_PREV
+#define WIBO_PREFETCH_PREV 1
 #endif
 #ifndef WIBO_CACHE_MIN_AGE_S
 #define WIBO_CACHE_MIN_AGE_S 600  // Kopie gilt mindestens so lange als frisch, sonst 2 × Takt (X-Refresh außerhalb der Nachtruhe)
@@ -263,6 +314,11 @@
 #ifndef WIBO_WIFI_SCAN_MS
 #define WIBO_WIFI_SCAN_MS 120
 #endif
+// ab 1.6.0: Adresse aus dem DHCP so lange (Sekunden) fest weiterverwenden – nur für das zuletzt genutzte Netz und denselben
+// Zugangspunkt; geht keine Verbindung zum Server, einmal mit DHCP und die Adresse verwerfen. 0 = immer DHCP
+#ifndef WIBO_LEASE_S
+#define WIBO_LEASE_S (12 * 3600)
+#endif
 // ab 1.3.2: 1 = Funk ohne Stromsparpausen, solange das WLAN an ist (schnellere Antworten, kürzere WLAN-Zeit insgesamt)
 #ifndef WIBO_WIFI_NO_PS
 #define WIBO_WIFI_NO_PS 1
@@ -286,12 +342,19 @@
 
 // ---------------------------------------------------------------- Teilaktualisierung (ab 1.3.0, Versuch)
 // Nur Bereiche neu zeichnen, die sich geändert haben (Partial-Fenster 0x90/0x91/0x92 des UC81xx). Ob der X3-Controller das
-// so kann, ist nicht erprobt: deshalb im Spiel abschaltbar und ab Werk AUS (kommt mit jedem Bild, Kopfzeile X-Config).
-// 0 = gar nicht einbauen.
+// so kann, ist nicht erprobt: deshalb im Spiel abschaltbar; ab Firmware 1.6.0 ab Werk AN (kommt mit jedem Bild, Kopfzeile
+// X-Config). 0 = gar nicht einbauen.
 #ifndef WIBO_PARTIAL
 #define WIBO_PARTIAL 1
 #endif
 // geänderter Anteil der Fläche, ab dem doch voll gezeichnet wird (Prozent)
+// ab 1.6.0: Kälte (Temperatur des Akku-Messchips in Zehntel °C): darunter nur volle Bilder bzw. Stufe „Frost“
+#ifndef WIBO_COLD_C10
+#define WIBO_COLD_C10 100
+#endif
+#ifndef WIBO_FROST_C10
+#define WIBO_FROST_C10 0
+#endif
 #ifndef WIBO_PARTIAL_MAX_PCT
 #define WIBO_PARTIAL_MAX_PCT 60
 #endif
@@ -304,6 +367,55 @@
 #define WIBO_PARTIAL_FULL_MIN 30
 #endif
 
+// ---------------------------------------------------------------- ab 1.7.0
+// Schnelles Blättern: Seitenwechsel per Taste mit der schnellen Wellenform (nur geänderte Pixel, kein Flackern, src/epd.cpp).
+// Volles Bild nach WIBO_FAST_EVERY schnellen Wechseln (der Server schickt den eingestellten Wert, fn), wenn mehr als
+// WIBO_FAST_MAX_PCT Prozent der Pixel wechseln oder die Summe seit dem letzten vollen Bild WIBO_FAST_GHOST_PCT übersteigt
+// (Geisterbilder), außerdem wie bisher nach der Nachtruhe, bei Kälte, nach Hinweisbildern und nach pm Minuten. Graustufen nur
+// mit vollem Bild. 0 = nicht einbauen; im Spiel abschaltbar (X-Config ft=0).
+#ifndef WIBO_FAST
+#define WIBO_FAST 1
+#endif
+#ifndef WIBO_FAST_EVERY
+#define WIBO_FAST_EVERY 6
+#endif
+#ifndef WIBO_FAST_FRAMES
+#define WIBO_FAST_FRAMES 12       // Bilder der treibenden Phase der schnellen Wellenform (mehr = satter, langsamer)
+#endif
+#ifndef WIBO_FAST_MAX_PCT
+#define WIBO_FAST_MAX_PCT 40
+#endif
+#ifndef WIBO_FAST_GHOST_PCT
+#define WIBO_FAST_GHOST_PCT 150
+#endif
+// Fenster: geänderte Zeilen mit Lücken bis zu so vielen Zeilen bilden ein Band; höchstens so viele Fenster je Bild (src/diff.h)
+#ifndef WIBO_WIN_GAP_ROWS
+#define WIBO_WIN_GAP_ROWS 24
+#endif
+#ifndef WIBO_WIN_MAX
+#define WIBO_WIN_MAX 3
+#endif
+// Vorladen: während das Display zeichnet (BUSY), die nächste Seite aus dem Flash in einen zweiten Puffer lesen – „Weiter“
+// zeichnet dann ohne Lesen. Nur wenn danach noch WIBO_PREFETCH_RESERVE Byte am Stück frei bleiben. 0 = aus
+#ifndef WIBO_PREFETCH
+#define WIBO_PREFETCH 1
+#endif
+#ifndef WIBO_PREFETCH_RESERVE
+#define WIBO_PREFETCH_RESERVE (40 * 1024)
+#endif
+// planmäßig: angezeigte Seite und alle übrigen in EINER Anfrage (GET /api/device/bundle; ältere Server: 404 → wie bisher)
+#ifndef WIBO_BUNDLE
+#define WIBO_BUNDLE 1
+#endif
+// nach einem Tastendruck mit Bild aus dem Netz: Nachbarseiten holen, während das Display zeichnet (statt danach) – das WLAN
+// ist so um die Zeichendauer kürzer an. 0 = erst nach dem Zeichnen; nie unter WIBO_BUSY_NET_MIN_BATT Prozent Akku
+#ifndef WIBO_BUSY_NET
+#define WIBO_BUSY_NET 1
+#endif
+#ifndef WIBO_BUSY_NET_MIN_BATT
+#define WIBO_BUSY_NET_MIN_BATT 15
+#endif
+
 // ---------------------------------------------------------------- ab 1.4.0
 // Schnellwahl: zweiter Druck auf den Einschaltknopf binnen so vieler ms → Lieblingsseite (X-Fav). Nach dem Wecken aus dem
 // Tiefschlaf wartet das Gerät so lange nach dem Loslassen auf den zweiten Druck.
@@ -314,6 +426,7 @@
 #ifndef WIBO_SUB_MAX
 #define WIBO_SUB_MAX 5
 #endif
+// (ab 1.8.0 mit gepackten Kopien: Unterseiten in den Flash, solange so viel frei bleibt, sonst auf die SD-Karte)
 #ifndef WIBO_SUB_MIN_FREE
 #define WIBO_SUB_MIN_FREE (3 * 53 * 1024)
 #endif

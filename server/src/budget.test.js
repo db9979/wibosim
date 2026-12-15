@@ -76,12 +76,13 @@ test('Spielverlauf unverändert: Aufschlüsselung ändert weder Schulden noch De
   g.gov.view();
   g.gov.budgetView();
   assert.equal(JSON.stringify({ debt: b.debt, deficit: b.deficit, structural: b.structural, rating: b.rating, crisis: b.crisis, rp: g.gov.riskPremium() }), before);
-  // applyCost wirkt wie bisher genau mit den Kosten auf das strukturelle Defizit
-  const s0 = b.structural;
+  // applyCost: die Kosten kommen in den Aufbau (pending) und erreichen das strukturelle Defizit erst über die Zeit
+  const s0 = b.structural, p0 = b.pending ?? 0;
   g.gov.applyCost(0.9, areaOf('vat'));
-  assert.equal(b.structural, s0 + 0.9);
+  assert.equal(b.structural, s0);
+  assert.ok(Math.abs(b.pending - (p0 + 0.9)) < 1e-12);
   g.gov.applyCost(0.2);   // ohne Bereich (Altaufrufe) weiterhin erlaubt
-  assert.equal(b.structural, s0 + 0.9 + 0.2);
+  assert.ok(Math.abs(b.pending - (p0 + 1.1)) < 1e-12);
 });
 
 test('Haushalt über Spieljahre: Summe = Defizit, plausible Werte, Gesetzeskosten im richtigen Bereich, Jahresabschluss', () => {
@@ -92,10 +93,15 @@ test('Haushalt über Spieljahre: Summe = Defizit, plausible Werte, Gesetzeskoste
   for (let d = 0; d < 3; d++) { g.day++; gv.newDay(); }
   const vat0 = gv.budgetView().rev.find((x) => x.k === 'vat').pct;
   gv.applyCost(0.9, areaOf('vat'));
+  // Aufbau über einige Wochen (budget.js LAW_PHASE_IN_RATE): nach einem Tag kaum, nach einem Quartal größtenteils wirksam
   g.day++; gv.newDay();
+  const vatDay = gv.budgetView().rev.find((x) => x.k === 'vat').pct;
+  assert.ok(vat0 - vatDay < 0.1, `kein Sprung am ersten Tag (${vat0} → ${vatDay})`);
+  for (let d = 0; d < Math.round(dpy / 4); d++) { g.day++; gv.newDay(); }
   const v1 = gv.budgetView();
   const vat1 = v1.rev.find((x) => x.k === 'vat').pct;
-  assert.ok(vat0 - vat1 > 0.7, `Mehrwertsteuer-Senkung senkt die MwSt-Einnahmen (${vat0} → ${vat1})`);
+  assert.ok(vat0 - vat1 > 0.4, `Mehrwertsteuer-Senkung senkt die MwSt-Einnahmen (${vat0} → ${vat1})`);
+  assert.ok(v1.split.pending < 0.3, `Aufbau größtenteils abgeschlossen (${v1.split.pending})`);
   for (let d = 0; d < dpy * 2.2; d++) {
     g.day++;
     gv.newDay();
@@ -122,8 +128,8 @@ test('Haushalt über Spieljahre: Summe = Defizit, plausible Werte, Gesetzeskoste
   assert.ok(issue.budget === null || /Haushaltsabschluss/.test(issue.budget.title));
   // gespeicherter Stand bleibt klein
   assert.ok(JSON.stringify(h).length < 8000, `Haushaltsstand ${JSON.stringify(h).length} Zeichen`);
-  // Gesetzesanteile klingen wie das Strukturdefizit ab
-  assert.ok(!h.laws['r:vat'] || Math.abs(h.laws['r:vat']) < 0.05);
+  // Gesetzesanteile klingen wie das Strukturdefizit ab (Halbwertszeit eine Legislatur: nach gut zwei Jahren < 10 % übrig)
+  assert.ok(!h.laws['r:vat'] || Math.abs(h.laws['r:vat']) < 0.09);
 });
 
 test('Zeitung bringt den Haushaltsabschluss als Abschnitt', async () => {

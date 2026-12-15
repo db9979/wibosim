@@ -17,6 +17,7 @@ import { updateAnalysts } from '../fundamentals.js';
 import { upgradeRevenue } from '../margins.js';
 import { Corporate } from '../corporate.js';
 import { NewsBudget } from '../newsbudget.js';
+import { WiboNews, migrateGame as migrateWiboNews } from '../wibonews.js';
 import { Government } from '../government.js';
 import { SCENARIOS } from '../scenarios.js';
 import { Ipo } from '../ipo.js';
@@ -28,6 +29,9 @@ import { PlayerAi } from '../playerai.js';
 import { Stage } from '../stage.js';
 import { Coach } from '../coach.js';
 import { Onboarding } from '../onboarding.js';
+import { OffText } from '../offtext/index.js';
+import { Werkstatt } from '../offtext/werkstatt.js';
+import { settings } from '../settings.js';
 import { Unlocks } from '../unlocks.js';
 import { TradeJournal } from '../tradejournal.js';
 import { Portrait } from '../portrait.js';
@@ -35,6 +39,7 @@ import { Predict } from '../predict.js';
 import { AfterHours, repairWeekRecaps } from '../afterhours.js';
 import { Analyses } from '../analyses.js';
 import { Causes } from '../causes.js';
+import { MarketWhy } from '../marketwhy.js';
 import { Population } from '../population.js';
 import { Energy } from '../energy.js';
 import { Exchange } from '../exchange.js';
@@ -58,6 +63,7 @@ import { Derivs } from '../derivatives.js';
 import { Indices } from '../indices.js';
 import { ETFS, Etfs } from '../etf.js';
 import { Tax, repairTaxPots } from '../tax.js';
+import { Interest } from '../interest.js';
 import { Holdings } from '../holdings.js';
 import { Delist } from '../delist.js';
 import { Spinoff } from '../spinoff.js';
@@ -80,6 +86,7 @@ import { uid } from '../util.js';
 import { seasonMs } from './consts.js';
 import { migratePlayer } from './players.js';
 import { migrateTime } from './timemigrate.js';
+import { migratePlaces } from '../placemigrate.js';
 import { candleCap } from '../candlecap.js';
 
 /** Spielstand aus der Datenbank laden und alle Module neu erzeugen (Konstruktor und Game.reload) */
@@ -91,6 +98,10 @@ export function load(g) {
   // Turbo-Kalender: Anker und Tageslänge aus dem Spielstand (ältere Stände: nur turboEpoch, im Turbo gespeichert)
   g.clock.restore(core.clock ?? (core.turboEpoch ? { turboEpoch: core.turboEpoch, turbo: g.clock.turbo ? undefined : false } : null));
   g.day = core.day ?? 1;
+  // Offline-Texte (offtext/): Gedächtnis gegen Wiederholungen und Zähler je Zweck; vor allen Modulen, die Texte bauen
+  g.offtext = new OffText(meta.offtext);
+  // Text-Werkstatt (offtext/werkstatt.js): eigene und gelernte Bausteine, Bewertungen, Schattenmodus, Auswertung
+  g.offwerk = new Werkstatt(meta.offwerk, { cfg: () => settings.news, day: () => g.day }).attach(g);
   g.season = core.season ?? { n: 1, startedAt: Date.now(), endsAt: Date.now() + seasonMs(g.cfg) };
   g.events = core.events ?? [];
   g.news = core.news ?? [];
@@ -184,7 +195,9 @@ export function load(g) {
   g.after = new AfterHours(g, meta.after);
   g.analyses = new Analyses(g, meta.analyses);
   g.causes = new Causes(g, meta.causes);
+  g.wibo = new WiboNews(g, meta.wibo);   // Wiborien-Fassung echter Meldungen; Originale nur im Server (wibonews.js)
   g.diag = new DiagLog(g);   // Diagnose-Mitschrift (diaglog.js): eigene Meta-Einträge diag, diagNews, diagHist
+  g.mwhy = new MarketWhy(g);   // Marktanalyse „Warum bewegt sich der Markt?“ (marketwhy.js): eigener Meta-Eintrag marketWhy
   g.pop = new Population(g, meta.pop);
   g.press = new Press(g, meta.press);   // Firmenmeldungen und Börsenzeitung (press.js)
   g.firmPress = new FirmPress(g, meta.firmPress);   // Ad-hoc- und Pressemitteilungen der Computerfirmen (firmpress.js)
@@ -215,6 +228,9 @@ export function load(g) {
   try { g.npcStrat.ensureAll({ silent: true }); } catch (e) { console.warn('[strategie]', e.message); }
   try { g.npcGuide.ensureAll(); } catch (e) { console.warn('[prognose]', e.message); }   // Jahresprognose, Investorentag still anlegen (npcguide.js)
   g.econ.initOutlook();
+  // ältere Spielstände: Bewertung (Diskontsatz, neutraler Zins, Wachstumsprämie) ohne Sprung im inneren Wert umstellen
+  try { const n = g.econ.migrateValuation(); if (n && process.env.NODE_ENV !== 'test') console.log(`[bewertung] ${n} Aktien auf die neue Bewertung umgestellt`); } catch (e) { console.warn('[bewertung] Umstellung', e.message); }
+  try { const n = g.econ.migratePriceModel(); if (n && process.env.NODE_ENV !== 'test') console.log(`[kursverlauf] ${n} Aktien auf das neue Kursmodell umgestellt`); } catch (e) { console.warn('[kursverlauf] Umstellung', e.message); }
   g.econ.refreshFv();
   g.assets.seed();
   for (const s of g.stocks.values()) if (s.kind === 'stock' && !s.fund.analysts) updateAnalysts(s, s.fv);
@@ -235,6 +251,7 @@ export function load(g) {
   // Unternehmensanleihen mit fester Fälligkeit: neuer Spielstand oder ältere Stände bekommen die Plätze beim Laden
   try { g.mktBonds.init(); } catch (e) { console.warn('[anleihen]', e.message); }
   g.tax = new Tax(g);
+  g.interest = new Interest(g);   // Guthaben-, Soll- und Rebate-Zinsen (interest.js)
   g.holdings = new Holdings(g);
   g.portrait = new Portrait(g);   // Firmenporträt (portrait.js)
   g.story = new Story(g);         // Firmengeschichte (story.js): fehlende bekommen sofort eine Vorlage
@@ -257,6 +274,8 @@ export function load(g) {
       if (n >= g.ex.nextCondId) g.ex.nextCondId = n + 1;
     }
   }
+  // wartende Bracket-Beine ohne wiederhergestellte Mutter-Order (älterer Stand, Order beim Laden verworfen) entfallen
+  g.ex.condOrders = g.ex.condOrders.filter((c) => !(c.status === 'pending' && c.parent && !g.stocks.get(c.symbol)?.book.orders.has(c.parent)));
 
   // Volatilitätsunterbrechung bei einem Absturz verloren (Meta nicht gespeichert): Die in der Auktion gesammelten Orders
   // (Market-Orders, gekreuzte Limits) dürfen nicht im fortlaufenden Handel liegen bleiben – sie blockieren sonst das
@@ -281,6 +300,9 @@ export function load(g) {
   try { repairSeasonIndexStart(g); } catch (e) { console.warn('[rückblick] Reparatur', e.message); }
   try { repairTaxPots(g); } catch (e) { console.warn('[steuer] Reparatur', e.message); }
   try { repairWeekRecaps(g); } catch (e) { console.warn('[wochenrückblick] Reparatur', e.message); }   // nach dem Saisonstart-Index
+  try { migratePlaces(g); } catch (e) { console.warn('[sitze] Umstellung', e.message); }   // echte Städte → Sitze in Wiborien (placemigrate.js)
+  // ältere Stände: echte Meldungen mit Originalschlagzeile auf die Wiborien-Fassung umschreiben oder ausblenden (wibonews.js)
+  try { migrateWiboNews(g); } catch (e) { console.warn('[wibo-meldungen] Umstellung', e.message); }
   g.prog.refresh();
 }
 
@@ -327,6 +349,7 @@ export function metaSnapshot(g, { split = false } = {}) {
     stocks[s.symbol] = {
       fair: s.fair, last: s.last, prevClose: s.prevClose, close: s.close, open: s.open, high: s.high, low: s.low,
       volume: s.volume, turnover: s.turnover, turnoverAvg: s.turnoverAvg, hDay: s.hDay, mis: s.mis, imp: s.imp, mmInv: s.mmInv,
+      ...(Number.isFinite(s.hx) ? { hx: Math.round(s.hx * 1e6) / 1e6 } : {}),   // eigene Volatilität der Aktie (economy.js, Abschnitt 60)
       // eingestellte Werte: Intraday-Kerzen nicht mehr mitschleppen (Tageskerzen liegen in der DB)
       ...(split ? {} : { fund: s.fund, candles: s.delisted ? [] : s.candles.slice(-candleKeep(g)) }), refAuction: s.refAuction, lastAuction: s.lastAuction, lend: s.lend, flowPrev: s.flowPrev,
       shares: s.shares, asset: s.asset, control: s.control, delisted: s.delisted ?? null,
@@ -355,10 +378,12 @@ export function metaSnapshot(g, { split = false } = {}) {
     econ: { cbExpect: g.econ.cbExpect, cbAt: g.econ.cbAt, lastDecision: g.econ.lastDecision, cascades: g.econ.cascades },
     assets: { foreignRate: g.assets.foreignRate }, corp: g.corp.snapshot(), credit: g.credit.snapshot(), gov: g.gov.snapshot(),
     pol: g.pol.snapshot(), bat: g.bat.snapshot(), prog: g.prog.snapshot(),
-    clubs: g.clubs.snapshot(), tour: g.tour.snapshot(), evt: g.evt.snapshot(), rivals: g.rivals.snapshot(), ipo: g.ipo.snapshot(), firm: g.firm.snapshot(), delist: g.delist.snapshot(), splits: g.splits.snapshot(), chronicle: g.chronicle.snapshot(), spinoff: g.spinoff.snapshot(), merger: g.merger.snapshot(), npcProd: g.npcProd.snapshot(), npcRss: g.npcRss.snapshot(), marks: g.marks.snapshot(), agm: g.agm.snapshot(), review: g.review.snapshot(), predict: g.predict.snapshot(), after: g.after.snapshot(), analyses: g.analyses.snapshot(), causes: g.causes.snapshot(), pop: g.pop.snapshot(), energy: g.energy.snapshot(), press: g.press.snapshot(), firmPress: g.firmPress.snapshot(), watchAlerts: g.watchAlerts.snapshot(), mktai: g.mktai.snapshot(),
+    clubs: g.clubs.snapshot(), tour: g.tour.snapshot(), evt: g.evt.snapshot(), rivals: g.rivals.snapshot(), ipo: g.ipo.snapshot(), firm: g.firm.snapshot(), delist: g.delist.snapshot(), splits: g.splits.snapshot(), chronicle: g.chronicle.snapshot(), spinoff: g.spinoff.snapshot(), merger: g.merger.snapshot(), npcProd: g.npcProd.snapshot(), npcRss: g.npcRss.snapshot(), marks: g.marks.snapshot(), agm: g.agm.snapshot(), review: g.review.snapshot(), predict: g.predict.snapshot(), after: g.after.snapshot(), analyses: g.analyses.snapshot(), causes: g.causes.snapshot(), wibo: g.wibo?.snapshot(), pop: g.pop.snapshot(), energy: g.energy.snapshot(), press: g.press.snapshot(), firmPress: g.firmPress.snapshot(), watchAlerts: g.watchAlerts.snapshot(), mktai: g.mktai.snapshot(),
     ex: { nextCondId: g.ex.nextCondId, marketHaltLevel: g.ex.marketHaltLevel }, derivs: g.derivs.snapshot(), indices: g.indices.snapshot(),
     career: g.career?.snapshot() ?? null,   // Jahresmeister, Saisonende-Hinweis (career.js)
     exp: g.exp.snapshot(),   // Leserbriefe (letters.js)
+    offtext: g.offtext?.snapshot() ?? null,   // Gedächtnis und Zähler der Offline-Texte (offtext/index.js)
+    offwerk: g.offwerk?.snapshot() ?? null,   // Text-Werkstatt: Bausteine, Vorschläge, Bewertungen, Schattenpaare (offtext/werkstatt.js)
     mktBonds: g.mktBonds.snapshot(),
     npcStrat: g.npcStrat?.snapshot() ?? null,   // Salz, Ereignisliste (npcstrat.js)
     npcGuide: g.npcGuide?.snapshot() ?? null,   // Salz, Ereignisliste, Zähler (npcguide.js)

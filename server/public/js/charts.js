@@ -302,6 +302,22 @@ export class LineChart extends Base {
     }
     ctx.strokeStyle = col.text; ctx.beginPath(); ctx.moveTo(0, Math.round(y(0)) + 0.5); ctx.lineTo(plotW, Math.round(y(0)) + 0.5); ctx.stroke();
     const palette = [col.accent, col.gold, col.up, col.down];
+    // Verlaufsfläche unter der ersten Reihe (die eigene Kurve), läuft zur Nulllinie hin aus
+    const s0 = this.series[0];
+    if (s0?.points.length > 1) {
+      const c = paintColor(s0.color, palette[0]), y0 = y(0);
+      let top = y0, bot = y0;
+      for (const p of s0.points) { top = Math.min(top, y(p.v)); bot = Math.max(bot, y(p.v)); }
+      ctx.beginPath();
+      s0.points.forEach((p, j) => (j ? ctx.lineTo(x(p.t), y(p.v)) : ctx.moveTo(x(p.t), y(p.v))));
+      ctx.lineTo(x(s0.points[s0.points.length - 1].t), y0); ctx.lineTo(x(s0.points[0].t), y0); ctx.closePath();
+      const g = ctx.createLinearGradient(0, top, 0, bot);
+      const a = (k) => alpha(c, k);
+      if (top < y0 - 1) { g.addColorStop(0, a(0.26)); g.addColorStop(Math.max(0, Math.min(1, (y0 - top) / Math.max(1, bot - top))), a(0.02)); }
+      else g.addColorStop(0, a(0.02));
+      if (bot > y0 + 1) g.addColorStop(1, a(0.2));
+      ctx.fillStyle = g; ctx.fill();
+    }
     this.series.forEach((s, i) => {
       const c = paintColor(s.color, palette[i % palette.length]);
       ctx.strokeStyle = c; ctx.lineWidth = 2; ctx.setLineDash(i === 1 ? [6, 3] : []);
@@ -318,6 +334,33 @@ export class LineChart extends Base {
     ctx.fillStyle = col.text; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
     ctx.fillText(time(t0), 20, h - 3);
     ctx.fillText(time(t1), plotW - 20, h - 3);
+    // Fadenkreuz mit Tooltip: Zeit und Stand jeder Reihe am nächsten Messpunkt (Maus folgt, Finger tippt oder zieht)
+    const hv = this.hover;
+    if (hv && hv.x >= 0 && hv.x <= plotW && hv.y >= padT - 6 && hv.y <= padT + plotH + 6) {
+      const tAt = t0 + (t1 === t0 ? 0 : (hv.x / plotW) * (t1 - t0));
+      const near = (s) => { let b = null; for (const p of s.points) if (!b || Math.abs(p.t - tAt) < Math.abs(b.t - tAt)) b = p; return b; };
+      const hits = this.series.map((s, i) => ({ s, i, p: near(s) })).filter((h0) => h0.p);
+      if (hits.length) {
+        const tt = hits[0].p.t, cx = Math.round(x(tt)) + 0.5;
+        ctx.strokeStyle = col.text; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(cx, padT); ctx.lineTo(cx, padT + plotH); ctx.stroke(); ctx.setLineDash([]);
+        const rows = [{ t: `${time(tt)} Uhr`, c: col.fg, b: true }];
+        for (const h0 of hits) {
+          const c = paintColor(h0.s.color, palette[h0.i % palette.length]);
+          ctx.fillStyle = c; ctx.strokeStyle = col.bg; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x(h0.p.t), y(h0.p.v), 4, 0, 7); ctx.fill(); ctx.stroke(); ctx.lineWidth = 1;
+          rows.push({ t: `${h0.s.name} ${h0.p.v > 0 ? '+' : ''}${num(h0.p.v, 2)} %`, c });
+        }
+        if (hits.length === 2) { const d = hits[0].p.v - hits[1].p.v; rows.push({ t: `Abstand ${d > 0 ? '+' : ''}${num(d, 2)} Pp.`, c: col.text }); }
+        ctx.font = '600 12px system-ui, sans-serif';
+        const tw = Math.max(...rows.map((r) => ctx.measureText(r.t).width)) + 18, th = rows.length * 17 + 8;
+        let bx = cx + 12; if (bx + tw > plotW) bx = cx - 12 - tw; bx = Math.max(2, bx);
+        const by = Math.max(padT, Math.min(padT + plotH - th, hv.y - th - 10));
+        ctx.fillStyle = col.tip; ctx.globalAlpha = 0.96; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(bx, by, tw, th, 6); else ctx.rect(bx, by, tw, th); ctx.fill(); ctx.globalAlpha = 1;
+        ctx.strokeStyle = col.line; ctx.stroke();
+        ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        rows.forEach((r, j) => { ctx.font = `${r.b ? '700' : '500'} 12px system-ui, sans-serif`; ctx.fillStyle = r.c; ctx.fillText(r.t, bx + 9, by + 12 + j * 17); });
+        ctx.font = '12px system-ui, sans-serif';
+      }
+    }
   }
 }
 

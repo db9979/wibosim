@@ -195,7 +195,7 @@ export function newsItem(it, a, info, quiet = false) {
     id: String(it.key), title: it.title, source: String(info?.name || it.source || ''), url: typeof it.link === 'string' ? it.link : null,
     real: true, weight: info?.weight ?? CUSTOM_WEIGHT, sentiment: quiet ? 0 : a.sentiment, sectors: a.sectors, ts: Date.now(), ...(quiet ? { quiet: true } : {}),
     analysis: { by: a.by, topics: quiet ? {} : a.topics, sectorImpact: a.sectorImpact, strength: a.strength, reasons: a.reasons, relevant: a.relevant,
-      region: a.region, regionBy: a.regionBy, home: a.home },
+      region: a.region, regionBy: a.regionBy, home: a.home, ...(a.lead ? { lead: true } : {}) },
   };
 }
 

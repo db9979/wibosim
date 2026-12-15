@@ -109,7 +109,8 @@ test('Stop-Loss löst aus, Bracket-Order aktiviert Ausstiege erst nach Ausführu
   assert.equal(g.ex.condOrders.filter((x) => x.parent && x.status === 'pending').length, 2);
   // Kurs fällt → Stop-Loss
   s.fair *= 0.9; s.last = s.last * 0.95; s.mmState = null;
-  step(ctx, 3);
+  // der Sprung kann eine Volatilitätsunterbrechung auslösen (Stopps ruhen dann) – bis zu 40 Takte auf die Auslösung warten
+  for (let i = 0; i < 40 && (a.positions.MEDX?.qty ?? 0) >= 50; i++) step(ctx, 1);
   assert.ok((a.positions.MEDX?.qty ?? 0) < 50, 'Stop ausgelöst');
 });
 
@@ -546,8 +547,9 @@ test('Nachrichten: Themen wirken auf Öl, Gold, Anleihen; Folgemeldungen schwäc
   const fair = (s) => g.stocks.get(s).fair;
   const add = (id, title) => {
     const a = analyze(title);
-    g.addNews({ id, title, source: 'Test', real: true, sentiment: a.sentiment, sectors: a.sectors, ts: Date.now(), analysis: a });
-    return g.news[0];
+    const n = { id, title, source: 'Test', real: true, sentiment: a.sentiment, sectors: a.sectors, ts: Date.now(), analysis: a };
+    g.addNews(n);
+    return n;   // Folgemeldungen und Meldungen ohne Wirkung bleiben unsichtbar (wibonews.js) – Wirkung steht am Objekt
   };
   const o0 = fair('OEL'), b0 = fair('WIB10');
   const n1 = add('t1', 'Ölpreis steigt drastisch nach Förderkürzung');

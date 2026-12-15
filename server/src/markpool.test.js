@@ -103,7 +103,7 @@ test('Börsengang: Marke passend zur Branche, im Ticker, bleibt nach Neustart; A
   assert.equal(g.company(s.symbol).mark, k);
   assert.equal(g.tickers().find((t) => t.symbol === 'NVLT').mark, undefined, 'feste Startfirmen behalten ihre Marke');
   assert.equal(g.marks.of('NVLT'), null);
-  const s2 = listIpo(g, 'energy', 'Windpark Nordsee AG');
+  const s2 = listIpo(g, 'energy', 'Windpark Möwenhafen AG');
   assert.notEqual(g.marks.of(s2.symbol), k, 'zwei Firmen, zwei Marken');
   // Client: Pool-Marke über die Ticker-Quelle, Anleihen des Emittenten tragen dieselbe Marke
   const map = new Map(g.tickers().map((t) => [t.symbol, t]));

@@ -263,6 +263,8 @@ test('Marktliste: Suche (auch ohne Umlaute), Segment-/Branchen-/Merklistenfilter
   assert.deepEqual(f({ sector: 'telecom' }), ['WBTK']);
   assert.deepEqual(f({ seg: 'watch' }, { watch: ['GOLD', 'NVLT'] }), ['NVLT', 'GOLD']);
   assert.deepEqual(f({ seg: 'watch' }, { watch: new Set() }), []);
+  assert.deepEqual(f({ seg: 'held' }, { held: new Set(['WBTK', 'GOLD']) }), ['WBTK', 'GOLD'], 'Filter „Im Depot“');
+  assert.deepEqual(f({ seg: 'held' }), []);
   const s = (k) => sortTickers(list, k).map((t) => t.symbol);
   assert.deepEqual(s('std'), ['NVLT', 'WMNT', 'WBTK', 'GOLD']);
   assert.deepEqual(s('chgDesc'), ['GOLD', 'NVLT', 'WBTK', 'WMNT']);

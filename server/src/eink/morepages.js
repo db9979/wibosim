@@ -19,10 +19,13 @@ import { tzParts, isTradingDate, zonedTs } from '../calendar.js';
 import { textWidth, fit, wrap } from './fontmetrics.js';
 import { levelOf } from '../progress.js';
 import { analyzeTrades } from '../tradejournal.js';
-import { badge, viewPrefs } from './livepages.js';
+import { watchEvents } from '../steckbrief.js';
+import { badge, outlineBadge, viewPrefs } from './livepages.js';
+import { shadeDefs, areaPath, halo, shadeOf } from './shade.js';
 import {
-  K, D, L, WH, PX, RX, CW, num, sgn, pct, eur, hm, wd, sameDay, heldSet, LIVE_PHASES, T, R, Ln, delta, bar,
+  K, D, L, WH, PX, RX, CW, num, sgn, pct, eur, hm, wd, sameDay, heldSet, LIVE_PHASES, T, R, Ln, delta, bar, rowsFor, partOf, headPair, lh,
 } from './pages.js';
+import { minFont, effSize } from './textstyle.js';
 
 /** wählbare Seiten dieses Moduls (alle zuschaltbar) und die Sonderbilder */
 export const MORE_PAGE_IDS = ['termine', 'rangliste', 'depotdetail', 'woche'];
@@ -67,20 +70,20 @@ function rankRow(o, y, h, { rank, name, right, me = false, sub = '' }) {
   if (right) o.push(T(RX - 12, y + h / 2 + 6, right, { size: 17, w: 700, c, a: 'end' }));
 }
 /** kleine Überschrift über einem Abschnitt */
-const secHead = (o, y, text, right = '') => {
-  o.push(T(PX, y, text.toUpperCase(), { size: 14, w: 700, c: D, ls: 1.2 }));
-  if (right) o.push(T(RX, y, right, { size: 14, w: 600, c: D, a: 'end' }));
-};
+const secHead = (o, y, text, right = '') => headPair(o, y, text, right);
 /** Linie (Depotverlauf): Werte gleichmäßig über x, gestrichelte Bezugslinie ref, Punkt am Ende */
-function lineSvg(o, vals, x, y, w, h, { ref = null, lw = 3, dots = false } = {}) {
+function lineSvg(o, vals, x, y, w, h, { ref = null, lw = 3, dots = false, shade = null } = {}) {
   if (vals.length < 2) return false;
   const all = ref !== null ? [...vals, ref] : vals;
   let lo = Math.min(...all), hi = Math.max(...all);
   if (hi - lo < Math.abs(hi) * 0.002 || hi === lo) { const e = Math.abs(hi) * 0.001 || 1; lo -= e; hi += e; }
   const Y = (v) => y + 6 + (1 - (v - lo) / (hi - lo)) * (h - 12);
   const X = (i) => x + 6 + (i / (vals.length - 1)) * (w - 12);
+  const pts = vals.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`);
+  // Fläche unter der Depotlinie hell (eink/shade.js: Raster bzw. Hellgrau, abschaltbar)
+  if (shade) o.push(shadeDefs(shade), areaPath(pts, y + h, shade));
   if (ref !== null) o.push(Ln(x, Y(ref).toFixed(1), x + w, Y(ref).toFixed(1), D, 1.5, '5 6'));
-  o.push(`<polyline points="${vals.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(' ')}" fill="none" stroke="${K}" stroke-width="${lw}" stroke-linejoin="round" stroke-linecap="round"/>`);
+  o.push(`${halo(pts, lw, shade)}<polyline points="${pts.join(' ')}" fill="none" stroke="${K}" stroke-width="${lw}" stroke-linejoin="round" stroke-linecap="round"/>`);
   if (dots) vals.forEach((v, i) => o.push(disc(X(i), Y(v), i === vals.length - 1 ? 5.5 : 3.5)));
   else o.push(disc(X(vals.length - 1), Y(vals.at(-1)), 5));
   return true;
@@ -88,10 +91,10 @@ function lineSvg(o, vals, x, y, w, h, { ref = null, lw = 3, dots = false } = {})
 /** Rahmen-Hinweis ohne Daten (Überschrift, Erklärtext) */
 function emptyBox(o, y, B, title, text) {
   const ls = wrap(text, 18, CW - 40, 6);
-  const h = Math.min(B - y, 76 + ls.length * 24);
+  const h = Math.min(B - y, 76 + ls.length * lh(18, 24));
   o.push(R(PX + 1, y + 1, CW - 2, h, { stroke: D, sw: 2, r: 14 }));
   o.push(T(PX + 20, y + 46, fit(title, 26, CW - 40, { family: 'Inter Display', weight: 700 }), { size: 26, w: 700, fam: 'Inter Display' }));
-  ls.forEach((l, i) => { if (y + 80 + i * 24 < y + h - 6) o.push(T(PX + 20, y + 80 + i * 24, l, { size: 18, c: D })); });
+  ls.forEach((l, i) => { if (y + 80 + i * 24 < y + h - 6) o.push(T(PX + 20, y + 80 + i * lh(18, 24), l, { size: 18, c: D })); });
   return y + h;
 }
 
@@ -126,9 +129,12 @@ function weekLine(g, p, now, equity) {
 }
 
 // ================================================================ Termine
-const TAG = { earnings: 'Zahlen', exdiv: 'Dividende', agm: 'HV', split: 'Split', expiry: 'Fälligkeit', cb: 'Zinsen', election: 'Wahl', season: 'Saison', bill: 'Abstimmung', battle: 'Battle', firm: 'Firma' };
+const TAG = { earnings: 'Zahlen', exdiv: 'Dividende', agm: 'HV', split: 'Split', corporate: 'Firma', expiry: 'Fälligkeit', cb: 'Zinsen', election: 'Wahl', season: 'Saison', bill: 'Abstimmung', battle: 'Battle', firm: 'Firma' };
 /** Termine zu eigenen Werten (nur Depot und Merkliste) und allgemeine Termine, die jeden betreffen */
-const OWN_KINDS = new Set(['earnings', 'exdiv', 'agm', 'split']);
+// eigene Werte: auch Produkttermine und Investorentage (kind corporate, mit Kürzel) – früher nur auf der Seite „Heute“
+const OWN_KINDS = new Set(['earnings', 'exdiv', 'agm', 'split', 'corporate']);
+/** höchstens so viele Ereignisse zu eigenen Werten unter den Terminen (Watchlist-Alarme, Firmenmitteilungen) */
+const TERM_EVENTS = 4;
 const WORLD_KINDS = new Set(['cb', 'election', 'season', 'bill']);
 export const TERM_GROUPS = ['Heute', 'Morgen', 'Diese Woche'];
 const TERM_MAX = 8;
@@ -197,7 +203,12 @@ function termineModel(g, p, now) {
       }));
   }
   later.sort((a, b) => a.ts - b.ts);
-  return { day: dateTxt(now, tz), groups: groups.filter((x) => x.total), later: later.slice(0, 2).map(({ title, date }) => ({ title, date })) };
+  // Neues zu den eigenen Werten (wie das Widget „Heute kompakt“: Watchlist-Alarme des Tages, Mitteilungen der Firmen)
+  let events = [];
+  try {
+    events = watchEvents(g, p, { max: TERM_EVENTS }).map((e) => ({ tag: String(e.tag ?? ''), sym: String(e.symbol ?? ''), title: String(e.title ?? '').slice(0, 120), mark: held.has(e.symbol) ? 'Depot' : 'Merkliste' }));
+  } catch { events = []; }
+  return { day: dateTxt(now, tz), groups: groups.filter((x) => x.total), later: later.slice(0, 2).map(({ title, date }) => ({ title, date })), events };
 }
 
 function svgTermine(d, B) {
@@ -207,7 +218,7 @@ function svgTermine(d, B) {
   if (!d.groups.length) {
     y = emptyBox(o, y + 6, Math.min(B - laterH, y + 240), 'Keine Termine', 'In den nächsten sieben Tagen stehen keine Termine an. Hier erscheinen Hauptversammlungen, Quartalszahlen und Dividenden deiner Depot- und Merklistenwerte, Zinsentscheide, Wahlen, das Ende deines Battles und Fristen deiner Firma.') + 20;
   }
-  const rowH = 34;
+  const rowH = Math.max(36, effSize(17) + 16);
   let shownAll = 0, totalAll = d.groups.reduce((a, gr) => a + gr.total, 0);
   for (const gr of d.groups) {
     if (y + 30 + rowH > B - laterH) break;
@@ -220,18 +231,16 @@ function svgTermine(d, B) {
       const restAfter = totalAll - shownAll - 1;
       if (y + rowH + (restAfter > 0 ? 26 : 0) > B - laterH) break;
       o.push(Ln(PX, y, RX, y, n ? L : D, 1));
-      const by = y + 23;
+      const by = y + Math.round(rowH / 2 + effSize(17) * 0.36);
       let x = PX;
       if (it.warn) { o.push(R(PX, y + 9, 5, 18, { fill: K, r: 2 })); x += 11; }
       if (it.when) o.push(T(x, by, it.when, { size: 17, w: 700 }));
       x += tw;
       let rw = 0;
       if (it.mark) {
-        const lbl = it.mark.toUpperCase();
-        rw = textWidth(lbl, 12, { weight: 700 }) + 1.2 * lbl.length + 12;
-        o.push(R(RX - rw + 1, y + 8, rw - 2, 19, { stroke: K, sw: 2, r: 4 }));
-        o.push(T(RX - rw + 6, y + 22, lbl, { size: 12, w: 700, ls: 1.2 }));
-        rw += 10;
+        const ob = outlineBadge(RX, y + Math.round((rowH - effSize(12) - 4) / 2), it.mark);
+        o.push(ob.svg);
+        rw = ob.w + 10;
       } else if (it.tag) {
         rw = textWidth(it.tag, 15) + 10;
         o.push(T(RX, by, it.tag, { size: 15, c: D, a: 'end' }));
@@ -246,6 +255,23 @@ function svgTermine(d, B) {
     if (rest > 0 && y + 26 <= B - laterH) { o.push(T(PX, y + 21, `+${rest} weitere ${rest === 1 ? 'Termin' : 'Termine'} (im Spiel unter Termine)`, { size: 15, c: D })); y += 26; }
     shownAll += gr.total - n;
     y += 6;
+  }
+  // Neues zu deinen Werten: einzeilig, nur wenn mindestens zwei Zeilen Platz haben (Termine gehen vor)
+  const evH = Math.max(28, effSize(17) + 11);
+  const evs = d.events ?? [];
+  if (evs.length && y + 30 + 2 * evH <= B - laterH) {
+    y += 22;
+    secHead(o, y, 'Neu bei deinen Werten', '');
+    y += 8;
+    for (const e of evs) {
+      if (y + evH > B - laterH) break;
+      o.push(Ln(PX, y, RX, y, L, 1));
+      const by = y + Math.round(evH / 2 + effSize(17) * 0.36);
+      const sw = textWidth(e.sym, 17, { weight: 700 }) + 10;
+      o.push(T(PX, by, e.sym, { size: 17, w: 700 }));
+      o.push(T(PX + sw, by, fit(e.title, 17, CW - sw), { size: 17 }));
+      y += evH;
+    }
   }
   if (d.later.length && y + laterH <= B) {
     y = Math.max(y + 8, B - laterH + 4);
@@ -314,7 +340,7 @@ function svgRang(d, B) {
   if (d.rank) tile(PX, 'Gesamtwertung', `Platz ${d.rank}`, `von ${d.of} · Saison ${pct(d.ret, 1)}`);
   else tile(PX, 'Gesamtwertung', 'Kein Platz', `noch ${plural(d.need, 'Trade', 'Trades')} bis dahin`);
   const lg = d.league;
-  if (lg) tile(PX + tw + 12, `Liga ${lg.tier}${lg.group ? ` · Gruppe ${lg.group}` : ''}`, `Platz ${lg.pos}`, `von ${lg.n} · ${pct(lg.mine, 1)}`);
+  if (lg) tile(PX + tw + 12, `Liga ${lg.tier}`, `Platz ${lg.pos}`, `von ${lg.n}${lg.group ? ` · Gr. ${lg.group}` : ''} · ${pct(lg.mine, 1)}`);
   else tile(PX + tw + 12, 'Liga', '–', 'noch keine Gruppe');
   y += th + 12;
   // Liga-Zone (Aufstieg/Abstieg) als Zeile unter den Kacheln
@@ -338,7 +364,7 @@ function svgRang(d, B) {
   // Umfeld in der Liga – Abstand in Prozentpunkten der Saisonrendite
   if (lg && (lg.above || lg.below) && y + 26 + 3 * rowH <= B) {
     y += 26;
-    secHead(o, y, `Liga ${lg.tier}`, 'Abstand Rendite');
+    secHead(o, y, 'Dein Umfeld · Liga', 'Abstand Rendite');
     y += 8;
     const gap = (r) => num(Math.abs(r - lg.mine), 2);
     if (lg.above) rankRow(o, y, rowH, { rank: lg.above.pos, name: lg.above.name, right: `${gap(lg.above.ret)} Pp. vor dir` }), (y += rowH);
@@ -375,80 +401,93 @@ function svgRang(d, B) {
 }
 
 // ================================================================ Depot im Detail
-export const DEPOT_ROWS = 12;
-function depotModel(g, p) {
+/** Positionen je Seite (Groß und Sehr groß weniger, pages.js rowsFor); weitere auf Folgeseiten „2/3“ (subpages.js) */
+export const DEPOT_ROWS = 6;
+function depotModel(g, p, ctx = {}) {
   const pf = g.portfolio(p);
   const all = pf.positions.map((x) => {
     const s = g.stocks.get(x.symbol);
     return {
-      sym: x.symbol, name: String(s?.name ?? '').slice(0, 40), qty: x.qty, cost: r2(x.avgCost), px: r2(x.last), eur: Math.round(x.pnl), ch: r2(x.pnlPct),
+      sym: x.symbol, qty: x.qty, cost: r2(x.avgCost), px: r2(x.last), eur: Math.round(x.pnl), ch: r2(x.pnlPct),
       unit: s?.kind === 'bond' ? '' : '€', short: x.qty < 0, val: x.value,
     };
   }).sort((a, b) => Math.abs(b.val) - Math.abs(a.val) || a.sym.localeCompare(b.sym));
   const gross = all.reduce((a, x) => a + Math.abs(x.val), 0);
   const base = gross + Math.max(0, pf.cash);
-  const rows = all.slice(0, DEPOT_ROWS).map(({ val, ...x }) => ({ ...x, w: base > 0 ? Math.round((Math.abs(val) / base) * 100) / 100 : 0 }));
-  const tail = all.slice(DEPOT_ROWS);
+  const per = rowsFor(DEPOT_ROWS, ctx.font);
+  const pt = partOf(all, per, ctx.part);
+  const rows = pt.list.map(({ val, ...x }) => ({ ...x, w: base > 0 ? Math.round((Math.abs(val) / base) * 100) / 100 : 0 }));
+  const tail = pt.rest ? all.slice(all.length - pt.rest) : [];
   const extra = (pf.fundValue ?? 0) + (pf.firmValue ?? 0) + (pf.derivValue ?? 0);
   return {
     equity: Math.round(pf.equity), cash: Math.round(pf.cash), invest: Math.round(all.reduce((a, x) => a + x.val, 0)), ret: r2(pf.returnPct),
-    extra: Math.abs(extra) >= 1 ? Math.round(extra) : null, total: all.length, rows,
+    extra: Math.abs(extra) >= 1 ? Math.round(extra) : null, total: all.length, rows, part: pt.part, from: (pt.part.k - 1) * per + 1,
     tail: tail.length ? { n: tail.length, eur: Math.round(tail.reduce((a, x) => a + x.val, 0)) } : null,
     live: LIVE_PHASES.includes(g.market?.phase),
   };
 }
 
+/**
+ * Depot im Detail. Normal: je Position Kürzel und G/V in €, darunter Stück · Einstand → Kurs, Anteil am Depot und G/V in %.
+ * Groß/Sehr groß: ohne Einstand und Anteil, größere Zahlen. Folgeseiten ohne den Summenkasten.
+ */
 function svgDepot(d, B) {
   const o = [];
+  const big = minFont() >= 20;
   let y = 64;
-  // Summen: Depotwert, Bar, Positionen, Saison
-  const bh = 96;
-  o.push(R(PX, y, CW, bh, { fill: L, r: 12 }));
-  o.push(T(PX + 16, y + 26, 'Gesamt (Depotwert)', { size: 15, w: 600 }));
-  o.push(T(PX + 14, y + 72, fit(eur(d.equity), 38, 250, { family: 'Inter Display', weight: 700 }), { size: 38, w: 700, fam: 'Inter Display' }));
-  const lines = [`Bar ${eur(d.cash)}`, `Positionen ${eur(d.invest)}`, ...(d.extra !== null ? [`Fonds, Firma, Hebel ${eur(d.extra)}`] : []), `Saison ${pct(d.ret, 1)}`];
-  const ly = lines.length > 3 ? 20 : 26;
-  lines.forEach((l, i) => o.push(T(RX - 14, y + 26 + i * ly - (lines.length > 3 ? 2 : 0), fit(l, 15, 200, { weight: 600 }), { size: 15, w: 600, a: 'end' })));
-  y += bh + 10;
+  const first = !d.part || d.part.k === 1;
+  if (first) {
+    // Summen: Depotwert, Bar, Positionen, Saison
+    const lines = [`Bar ${eur(d.cash)}`, ...(big ? [] : [`Positionen ${eur(d.invest)}`]), ...(d.extra !== null && !big ? [`Sonstige Werte ${eur(d.extra)}`] : []), `Saison ${pct(d.ret, 1)}`];
+    const ly = minFont() + 6;
+    const bh = Math.max(100, 20 + lines.length * ly);
+    o.push(R(PX, y, CW, bh, { fill: L, r: 12 }));
+    o.push(T(PX + 16, y + 26, 'Depotwert', { size: 17, w: 700 }));
+    o.push(T(PX + 14, y + bh - 22, fit(eur(d.equity), 38, 250, { family: 'Inter Display', weight: 700 }), { size: 38, w: 700, fam: 'Inter Display' }));
+    lines.forEach((l, i) => o.push(T(RX - 14, y + 8 + ly * (i + 1) - 4, fit(l, 17, 210, { weight: 600 }), { size: 17, w: 600, a: 'end' })));
+    y += bh + 10;
+  } else {
+    y += 4;
+  }
   if (!d.rows.length) {
     emptyBox(o, y + 6, Math.min(B, y + 200), 'Keine Positionen', 'Dein Depot besteht gerade nur aus Bargeld. Kaufst du Werte, stehen sie hier mit Stückzahl, Einstand, Kurs, Gewinn oder Verlust und ihrem Anteil am Depot – die größten zuerst.');
     return o.join('');
   }
   // Spaltenköpfe
-  const BX = 300, BW = 70;   // Gewichtung als Balken
-  y += 18;
-  o.push(T(PX, y, 'WERT · STÜCK · EINSTAND · KURS', { size: 12, w: 700, c: D, ls: 1 }));
-  o.push(T(BX + BW / 2, y, 'ANTEIL', { size: 12, w: 700, c: D, ls: 1, a: 'middle' }));
-  o.push(T(RX, y, 'G/V', { size: 12, w: 700, c: D, ls: 1, a: 'end' }));
+  const AX = RX - 112;   // Anteil (rechtsbündig)
+  y += 22;
+  const last = (d.from ?? 1) + d.rows.length - 1;
+  o.push(T(PX, y, d.part?.n > 1 ? `POSITIONEN ${d.from}–${last} VON ${d.total}` : big ? 'WERT · STÜCK · KURS' : 'WERT · STÜCK · EINSTAND → KURS', { size: 17, w: 700, ls: 0.4 }));
+  if (!big && d.part?.n > 1) { /* Spaltenkopf Anteil entfällt neben der Seitenangabe */ } else if (!big) o.push(T(AX, y, 'ANTEIL', { size: 17, w: 700, ls: 0.4, a: 'end' }));
+  o.push(T(RX, y, 'G/V', { size: 17, w: 700, ls: 0.4, a: 'end' }));
   y += 8;
-  const rowH = 52;
-  const MORE_H = 30;
-  const rest = (k) => d.total - k;
+  const rowH = big ? (minFont() >= 24 ? 78 : 70) : 62;
+  const s1 = big ? (minFont() >= 24 ? 30 : 26) : 22, s2 = big ? minFont() : 18;
   let k = 0;
   for (const it of d.rows) {
-    if (y + rowH + (rest(k + 1) > 0 ? MORE_H : 0) > B) break;
-    o.push(Ln(PX, y, RX, y, k ? L : D, 1));
-    const sw = textWidth(it.sym, 18, { weight: 700 });
-    o.push(T(PX, y + 22, it.sym, { size: 18, w: 700 }));
-    let nx = PX + sw + 8;
-    if (it.short) { const b = badge(nx, y + 8, 'Short', 11); o.push(b.svg); nx += b.w + 6; }
-    if (BX - 12 - nx > 30) o.push(T(nx, y + 22, fit(it.name, 15, BX - 12 - nx), { size: 15, c: D }));
+    if (y + rowH > B) break;
+    o.push(Ln(PX, y, RX, y, k ? L : D, k ? 1.5 : 2));
+    const sw = textWidth(it.sym, s1, { weight: 700 });
+    const b1 = y + s1 + 6, b2 = y + rowH - 10;
+    o.push(T(PX, b1, it.sym, { size: s1, w: 700 }));
+    if (it.short) o.push(badge(PX + sw + 8, b1 - effSize(12) - 1, 'Short').svg);
     const unit = it.unit ? ` ${it.unit}` : '';
-    o.push(T(PX, y + 44, fit(`${num(Math.abs(it.qty), 0)} Stk. · ${num(it.cost, 2)} → ${num(it.px, 2)}${unit}`, 15, BX - 12 - PX), { size: 15 }));
-    // Anteil
-    o.push(bar(BX, y + 10, BW, 14, it.w));
-    o.push(T(BX + BW / 2, y + 44, `${num(it.w * 100, 0)} %`, { size: 15, w: 600, a: 'middle' }));
-    // G/V
-    o.push(T(RX, y + 22, `${sgn(it.eur, 0)} €`, { size: 17, w: 700, a: 'end' }));
-    o.push(it.ch === null ? T(RX, y + 44, '–', { size: 15, a: 'end' }) : delta(RX, y + 44, it.ch, pct(it.ch, 1), 15, { a: 'end', w: 600 }).svg);
+    const qty = `${num(Math.abs(it.qty), 0)} Stk.`;
+    const pos = big ? `${qty} · ${num(it.px, 2)}${unit}` : `${qty} · ${num(it.cost, 2)} → ${num(it.px, 2)}${unit}`;
+    const dl = it.ch === null ? { svg: T(RX, b2, '–', { size: s2, a: 'end' }), w: textWidth('–', s2) } : delta(RX, b2, it.ch, pct(it.ch, 1), s2, { a: 'end', w: 700 });
+    o.push(T(PX, b2, fit(pos, s2, (big ? RX - dl.w - 16 : AX - 60) - PX, { weight: 600 }), { size: s2, w: 600 }));
+    if (!big) o.push(T(AX, b2, `${num(it.w * 100, 0)} %`, { size: s2, w: 600, a: 'end' }));
+    o.push(T(RX, b1, `${sgn(it.eur, 0)} €`, { size: s1, w: 700, a: 'end' }));
+    o.push(dl.svg);
     y += rowH;
     k++;
   }
-  o.push(Ln(PX, y, RX, y, D, 1));
-  const n = d.total - k;
-  if (n > 0 && y + 26 <= B) {
-    const tailVal = (d.tail?.eur ?? 0) + d.rows.slice(k).reduce((a, x) => a + x.qty * x.px, 0);
-    o.push(T(PX, y + 22, fit(`+${n} weitere ${n === 1 ? 'Position' : 'Positionen'} · zusammen ${eur(Math.round(tailVal))}`, 16, CW, { weight: 600 }), { size: 16, w: 600, c: D }));
+  o.push(Ln(PX, y, RX, y, D, 2));
+  if (y + 30 <= B) {
+    let hint = '';
+    if (d.part && d.part.k < d.part.n) hint = `Weiter-Taste: Seite ${d.part.k + 1} von ${d.part.n}`;
+    else if (d.tail) hint = `+${d.tail.n} weitere ${d.tail.n === 1 ? 'Position' : 'Positionen'} · zusammen ${eur(d.tail.eur)}`;
+    if (hint) o.push(T(PX, y + 28, fit(hint, 18, CW, { weight: 600 }), { size: 18, w: 600 }));
   }
   return o.join('');
 }
@@ -550,7 +589,7 @@ function svgWoche(d, B) {
   let y = 196;
   // Depotverlauf der Woche (gestrichelt: Wochenbeginn)
   const ch = 96;
-  if (lineSvg(o, d.line, PX, y, CW, ch, { ref: d.start, lw: 3, dots: d.line.length <= 7 })) {
+  if (lineSvg(o, d.line, PX, y, CW, ch, { ref: d.start, lw: 3, dots: d.line.length <= 7, shade: shadeOf(d, null) })) {
     o.push(Ln(PX, y + ch, RX, y + ch, L, 2));
     o.push(T(PX, y + ch + 18, `Wochenbeginn ${eur(d.start)}`, { size: 14, c: D }));
     o.push(T(RX, y + ch + 18, `jetzt ${eur(d.equity)}`, { size: 14, c: D, a: 'end' }));
@@ -561,7 +600,7 @@ function svgWoche(d, B) {
     const tw = d.worst ? (CW - 12) / 2 : CW;
     const card = (x, head, v) => {
       o.push(R(x, y, tw, 70, { fill: L, r: 10 }));
-      o.push(T(x + 12, y + 20, head, { size: 13, w: 700, ls: 1 }));
+      o.push(T(x + 12, y + 20, fit(head, 13, tw - 24, { weight: 700 }), { size: 13, w: 700, ls: 0.6 }));
       const dl = delta(x + tw - 12, y + 52, v.ch, pct(v.ch, 1), 19, { a: 'end' });
       o.push(T(x + 12, y + 52, fit(v.sym, 20, tw - 36 - dl.w, { weight: 700 }), { size: 20, w: 700 }));
       o.push(dl.svg);
@@ -573,7 +612,7 @@ function svgWoche(d, B) {
   // Trades und Platz
   const t = d.trades;
   const stat = (x, w, head, big, sub) => {
-    o.push(T(x, y + 18, head.toUpperCase(), { size: 13, w: 700, c: D, ls: 1 }));
+    o.push(T(x, y + 18, fit(head.toUpperCase(), 13, w, { weight: 700 }), { size: 13, w: 700, ls: 0.6 }));
     o.push(T(x, y + 50, fit(big, 26, w, { weight: 700 }), { size: 26, w: 700 }));
     if (sub) o.push(T(x, y + 72, fit(sub, 15, w), { size: 15, c: D }));
   };
@@ -583,14 +622,14 @@ function svgWoche(d, B) {
     const half = (CW - 16) / 2;
     if (t) {
       const n = t.buys + t.sells;
-      stat(PX, half, 'Trades der Woche', n ? `${t.buys} Kauf${t.buys === 1 ? '' : 'e'} · ${t.sells} Verk.` : 'keine', t.closed ? `realisiert ${sgn(t.eur, 0)} €${t.best ? ` · bester ${t.best.sym}` : ''}` : n ? 'nichts geschlossen' : 'diese Woche nicht gehandelt');
+      stat(PX, half, 'Trades der Woche', n ? `${t.buys} Kauf${t.buys === 1 ? '' : 'e'} · ${t.sells} Verk.` : 'keine', t.closed ? `realisiert ${sgn(t.eur, 0)} €${t.best ? ` · bester ${t.best.sym}` : ''}` : n ? 'nichts geschlossen' : 'nicht gehandelt');
     }
     if (d.rank) {
       const x = PX + half + 16;
-      o.push(T(x, y + 18, 'PLATZ GESAMT', { size: 13, w: 700, c: D, ls: 1 }));
+      o.push(T(x, y + 18, fit('PLATZ GESAMT', 13, half, { weight: 700 }), { size: 13, w: 700, ls: 0.6 }));
       o.push(T(x, y + 50, `${d.rank.now}. von ${d.rank.of}`, { size: 26, w: 700 }));
       if (d.rank.change) o.push(delta(x, y + 72, d.rank.change, `${Math.abs(d.rank.change)} seit Montag`, 15, { w: 600 }).svg);
-      else o.push(T(x, y + 72, 'wie zu Wochenbeginn', { size: 15, c: D }));
+      else o.push(T(x, y + 72, fit('wie zu Wochenbeginn', 15, half), { size: 15, c: D }));
     }
     y += 84;
   }
@@ -656,14 +695,14 @@ function svgFazit(d, B) {
   y += 40;
   if (d.fazit) {
     const ls = wrap(d.fazit, 19, CW, 2, { weight: 600 });
-    ls.forEach((l, i) => o.push(T(PX, y + i * 25, l, { size: 19, w: 600 })));
-    y += ls.length * 25 + 18;
+    ls.forEach((l, i) => o.push(T(PX, y + i * lh(19, 25), l, { size: 19, w: 600 })));
+    y += ls.length * lh(18, 25) + 18;
   }
   // Depotverlauf der Woche: ruhige, dünne Linie
   const ch = 150;
   if (y + ch + 30 <= B - 110) {
     o.push(T(PX, y, 'Depot diese Woche', { size: 15, w: 600, c: D }));
-    if (lineSvg(o, d.line, PX, y + 10, CW, ch, { ref: d.start, lw: 2.5, dots: d.line.length <= 7 })) o.push(Ln(PX, y + 10 + ch, RX, y + 10 + ch, L, 2));
+    if (lineSvg(o, d.line, PX, y + 10, CW, ch, { ref: d.start, lw: 2.5, dots: d.line.length <= 7, shade: shadeOf(d, null) })) o.push(Ln(PX, y + 10 + ch, RX, y + 10 + ch, L, 2));
     else o.push(T(PX, y + 70, 'Noch kein Verlauf in dieser Woche', { size: 17, c: D }));
     y += ch + 30;
   }
@@ -781,7 +820,7 @@ function svgUrkunde(d, B) {
 export function moreModel(g, p, id, now, ctx = {}) {
   if (id === 'termine') return termineModel(g, p, now);
   if (id === 'rangliste') return rankModel(g, p, now);
-  if (id === 'depotdetail') return depotModel(g, p);
+  if (id === 'depotdetail') return depotModel(g, p, ctx);
   if (id === 'woche') return weekModel(g, p, now);
   if (id === FAZIT_PAGE) return fazitModel(g, p, now, ctx.rest);
   return awardModel(g, p, now);
@@ -789,7 +828,7 @@ export function moreModel(g, p, id, now, ctx = {}) {
 export const MORE_RIGHT = {
   termine: (d) => d.day,
   rangliste: (d) => (d.season ? `Saison ${d.season}` : ''),
-  depotdetail: (d) => `${d.total} ${d.total === 1 ? 'Position' : 'Positionen'}`,
+  depotdetail: (d) => `${d.total} ${d.total === 1 ? 'Position' : 'Positionen'}${d.part?.n > 1 ? ` · ${d.part.k}/${d.part.n}` : ''}`,
   woche: (d) => d.label,
   fazit: (d) => d.rest,
   urkunde: (d) => d.date,

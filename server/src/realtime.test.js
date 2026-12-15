@@ -27,7 +27,7 @@ const SRC = path.dirname(fileURLToPath(import.meta.url));
 
 const dir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-echt-'));
 const day = (g, n = 1) => { for (let i = 0; i < n; i++) { g.day += 1; g.econ.newDay(); g.ipo.newDay(); g.firm.newDay(); } };
-const FOUND = { legal: 'AG', hq: 'Rostock', desc: 'Wir bauen sparsame Steuerchips für Wärmepumpen in Wiborien.', capital: 25_000, levers: { price: 'premium', invest: 'normal', focus: 'ausgewogen', debt: 'niedrig' } };
+const FOUND = { legal: 'AG', hq: 'Kutterbrück', desc: 'Wir bauen sparsame Steuerchips für Wärmepumpen in Wiborien.', capital: 25_000, levers: { price: 'premium', invest: 'normal', focus: 'ausgewogen', debt: 'niedrig' } };
 let no = 0;
 async function startup(g, sector = 'tech') {
   no++;
@@ -224,7 +224,9 @@ test('Kurse: Grundrauschen des fairen Kurses im Echtzeit-Kalender wie im kalibri
   const measure = (over, seed) => {
     let a = seed;
     Math.random = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-    Object.assign(settings.game, { growthAccrual: false, ...over });
+    // U-Form im Tagesverlauf aus (Abschnitt 60): Die Uhr steht hier, alle 40 Schritte fielen auf dieselbe Tageszeit und trügen
+    // deren Gewicht statt des Tagesmittels 1
+    Object.assign(settings.game, { growthAccrual: false, intradayU: false, ...over });
     g.macro.sentiment = 0; g.macro.sectorMood = {};
     const lr = new Map(list.map((s) => [s, []]));
     for (const s of list) { s.mis = 0; s.hDay = 1; s.fair = g.econ.valueOf(s, g.econ.ctx()); s.prevL = Math.log(s.fair); }

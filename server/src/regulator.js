@@ -12,6 +12,7 @@ export const VIOLATIONS = {
   spoofing:     'Große marktnahe Orders, die kurz nach dem Einstellen wieder gelöscht werden (Spoofing)',
   multiaccount: 'Handel zwischen Konten vom selben Anschluss (Verdacht auf Mehrfachkonten)',
   politics:     'Handel in betroffenen Werten nach eigener Stimmabgabe in der Schlussphase einer Abstimmung',
+  prevote:      'Handel in betroffenen Werten kurz vor der eigenen Stimme im Parlament (Stimme ruht)',
   fund:         'Geschäft zwischen dem verwalteten Clan-Fonds und einem eigenen Depot des Fondsmanagers (Vermögensverschiebung zulasten der Anleger)',
 };
 
@@ -21,6 +22,47 @@ export class Regulator {
     this.transfers = new Map();  // "a|b|day" -> { sum, flagged }
     this.cancels = new Map();    // ownerId -> [ts]
     this.ipPairs = new Map();    // "a|b|day" -> count
+    this.recent = new Map();     // owner -> [{ ts, sym, sector, side, notional }] (eigene Ausführungen, Regel „vor der Stimme“)
+  }
+
+  /** Eigene Ausführung merken (politics.checkTrade; ts in Spielzeit) – höchstens 200 je Spieler, älter als 6 h fällt heraus */
+  noteTrade({ owner, sym, sector, side, notional = 0, ts }) {
+    if (!owner || !sym || (side !== 'buy' && side !== 'sell')) return;
+    const list = (this.recent.get(owner) ?? []).filter((t) => ts - t.ts < 6 * 3_600_000);
+    list.push({ ts, sym, sector, side, notional: Math.abs(Number(notional) || 0) });
+    if (list.length > 200) list.splice(0, list.length - 200);
+    this.recent.set(owner, list);
+  }
+
+  /**
+   * Handel in betroffenen Werten seit `since`, der von einer Ja- bzw. Nein-Stimme profitieren würde. effects: Branche →
+   * Gewinnwirkung des Gesetzes (nur |Wirkung| ≥ 2 % zählt). Jede Ausführung mit yes/no: Kauf nützt bei positiver Wirkung
+   * einer Ja-Stimme, Verkauf (auch Leerverkauf, Put, Turbo Short) bei negativer.
+   */
+  preVoteTrades(owner, effects, since) {
+    const out = [];
+    for (const t of this.recent.get(owner) ?? []) {
+      if (t.ts < since) continue;
+      const eff = Number(effects?.[t.sector]) || 0;
+      if (Math.abs(eff) < 0.02) continue;
+      const up = t.side === 'buy';
+      out.push({ ...t, yes: eff > 0 ? up : !up, no: eff > 0 ? !up : up });
+    }
+    return out;
+  }
+
+  /**
+   * Regel „Handel vor der eigenen Stimme“: Ausführungen in betroffenen Werten in den letzten Minuten vor der Stimme, die
+   * der Stimmrichtung nützen, zusammen mindestens 2.000 € Basiswert-Volumen → Befund (Stimme ruht, Verwarnung/Bußgeld).
+   * @returns {{ detail: string, notional: number } | null}
+   */
+  checkPreVote({ owner, effects, yes, since, minutes = 30 }) {
+    const hits = this.preVoteTrades(owner, effects, since).filter((t) => (yes ? t.yes : t.no));
+    const notional = hits.reduce((a, t) => a + t.notional, 0);
+    if (!hits.length || notional < 2_000) return null;
+    const syms = [...new Set(hits.map((t) => t.sym))];
+    const side = hits.every((t) => t.side === 'buy') ? 'Käufe' : hits.every((t) => t.side === 'sell') ? 'Verkäufe' : 'Käufe/Verkäufe';
+    return { notional, detail: `${side} in ${syms.slice(0, 4).join(', ')}${syms.length > 4 ? ' u. a.' : ''} über ≈ ${Math.round(notional).toLocaleString('de-DE')} € in den ${minutes} Handelsminuten vor der ${yes ? 'Ja' : 'Nein'}-Stimme` };
   }
 
   /**
@@ -86,6 +128,7 @@ export class Regulator {
     const today = new Date().toISOString().slice(0, 10);
     for (const [k, v] of this.pairTrades) if (!v.some((t) => now - t.ts < WINDOW)) this.pairTrades.delete(k);
     for (const [k, v] of this.cancels) if (!v.some((t) => now - t < 5 * 60_000)) this.cancels.delete(k);
+    if (this.recent.size > 2000) this.recent.clear();
     for (const m of [this.transfers, this.ipPairs]) for (const k of m.keys()) if (!k.endsWith(today)) m.delete(k);
   }
 }

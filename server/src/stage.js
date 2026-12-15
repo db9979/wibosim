@@ -7,9 +7,10 @@
 // Fällt das Modell aus, ist es nicht eingerichtet oder ist das Budget aufgebraucht, bleibt die Vorlage stehen.
 // Das Modell bekommt nur Spieldaten und entscheidet nie über Spielwerte – nur über Formulierungen.
 import { NPC_PARTIES } from './world.js';
-import { billDebate, billFacts, debateSpeeches, debateNewsText, declarationSpeaker, declarationTemplate, declarationFacts, pledgeSpeaker, pledgeTemplate, pledgeFacts } from './stagepolitics.js';
-import { reviewStoryTemplate, reviewFacts } from './stagereview.js';
+import { billDebate, billFacts, debateSpeeches, debateNewsText, declarationSpeaker, declarationTemplate, declarationFacts, pledgeSpeaker, pledgeTemplate, pledgeFacts, offDeclaration, offPledge } from './stagepolitics.js';
+import { reviewStoryTemplate, reviewFacts, reviewStoryData } from './stagereview.js';
 import { interviewTemplate, interviewFacts, topPosition } from './stageinterview.js';
+import { offRender } from './offtext/index.js';
 import { CHARACTERS } from './rivals.js';
 import { noticeAll } from './notifyprefs.js';
 import { BASE, NUMBER_WORDS, REAL, REAL_PARTIES, kiValidate } from './kicheck.js';
@@ -39,6 +40,7 @@ export class Stage {
     this.g = g;
     this.inflight = new Set();
     this.stories = new Map();          // Erzähltexte zum Zwischenstand: Schlüssel → {text, by}
+    this.offStories = new Map();       // Offline-Erzähltexte (Vorlage): Schlüssel → Text, damit die Ansicht beim Neuladen nicht springt
     const c = () => g.cfg;
     g.llm.purpose('stageReview', { label: 'Saisonrückblick (Erzähltext)', perHour: () => (c().stageReviewLlm ? c().stageReviewPerHour : 0) });
     g.llm.purpose('stagePolitics', { label: 'Politik-Texte (Reden, Erklärungen, Wahlkampf)', perHour: () => (c().stagePoliticsLlm ? c().stagePoliticsPerHour : 0) });
@@ -108,7 +110,7 @@ Schreib den Redebeitrag in der Ich- bzw. Wir-Form, zwei bis vier Sätze, höchst
     const c = gov?.coalition;
     if (c && !c.declaration) {
       const sp = declarationSpeaker(g);
-      c.declaration = { ...sp, text: declarationTemplate(g), by: 'vorlage', ts: g.clock.now() };
+      c.declaration = { ...sp, text: offDeclaration(g) ?? declarationTemplate(g), by: 'vorlage', ts: g.clock.now() };
       g.metaDirty = true;
       this.#broadcastGovernment();
       const decl = c.declaration;
@@ -127,7 +129,7 @@ Schreib die Regierungserklärung: drei bis fünf Sätze, höchstens 650 Zeichen,
       for (const party of NPC_PARTIES) {
         if (!gov.party(party.id)) continue;
         const sp = pledgeSpeaker(party, el.season ?? g.season?.n);
-        const pl = el.pledges[party.id] = { ...sp, text: pledgeTemplate(g, party), by: 'vorlage' };
+        const pl = el.pledges[party.id] = { ...sp, text: offPledge(g, party) ?? pledgeTemplate(g, party), by: 'vorlage' };
         this.ask('stagePolitics', `pledge|${el.season}|${el.at}|${party.id}`,
           `Du schreibst eine Wahlkampfaussage für die Parlamentswahl in Wiborien. Sprecher: ${sp.name}, ${sp.role}.`,
           `${pledgeFacts(g, party)}
@@ -184,9 +186,13 @@ Schreib eine knappe, einprägsame Wahlkampfaussage: zwei bis drei Sätze, höchs
     const id = `iv${g.clock.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
     const dir = pct >= 0 ? 'gain' : 'loss';
     const tpl = interviewTemplate({ id, char: p.rival?.char, name: p.name, title: c.title ?? '', dir, pct: Math.abs(pct), top });
+    // Frage und Antwort als Offline-Text (rivalen.js stageInterview.*) im Ton der Figur; feste Sätze als Rückfall
+    const od = { dir, pct: `${(Math.round(Math.abs(pct) * 10) / 10).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`, name: p.name, outlet: tpl.outlet, top: top?.name ?? null, char: p.rival?.char ?? 'ingrid' };
+    const q = offRender(g, 'stageInterview.frage', od, { key: `iv|${id}` })?.text ?? tpl.q;
+    const a = offRender(g, 'stageInterview.antwort', od, { key: `iv|${id}` })?.text ?? tpl.a;
     const it = {
       id, ts: g.clock.now(), day: g.day, name: p.name, char: p.rival?.char ?? null, title: c.title ?? '', dir, pct: Math.round(Math.abs(pct) * 10) / 10,
-      outlet: tpl.outlet, headline: tpl.headline, q: tpl.q, a: tpl.a, by: 'vorlage', symbol: top?.symbol ?? null,
+      outlet: tpl.outlet, headline: tpl.headline, q, a, aVorlage: a, by: 'vorlage', symbol: top?.symbol ?? null,
     };
     st.interviews.unshift(it);
     if (st.interviews.length > 30) st.interviews.length = 30;
@@ -200,7 +206,7 @@ Schreib eine knappe, einprägsame Wahlkampfaussage: zwei bis drei Sätze, höchs
         `${interviewFacts(g, p, it, top)}
 
 Beantworte die Frage im Ton deines Charakters: zwei bis drei Sätze, höchstens 300 Zeichen, in der Ich-Form. Keine Kauf- oder Verkaufsempfehlung an das Publikum.`,
-        { priority: 'niedrig', maxLen: 340, minLen: 25, temperature: 0.9, maxTokens: 220, template: it.a },
+        { priority: 'niedrig', maxLen: 340, minLen: 25, temperature: 0.9, maxTokens: 220, template: it.a, off: { id: 'stageInterview.antwort', data: od } },
         (text) => { it.a = text; it.by = 'ki'; g.metaDirty = true; g.broadcast({ type: 'rivalInterview', interview: it, update: true }); });
     }
     return it;
@@ -230,7 +236,19 @@ Beantworte die Frage im Ton deines Charakters: zwei bis drei Sätze, höchstens 
     const key = review.live ? `${p.id}|${review.season}|live|${g.day}` : `${p.id}|${review.season}|end`;
     const known = this.stories.get(key);
     if (known) { review.story = known; return review; }
-    review.story = { text: reviewStoryTemplate(review), by: 'vorlage' };
+    // Vorlage: Offline-Text (erlebnis.js stageReview, je Schlüssel fest), sonst der feste Text
+    // Saisonende: der beim Speichern erzeugte Offline-Text bleibt (sonst nach einem Neustart eine andere Fassung)
+    if (!review.live && review.story?.by === 'vorlage' && review.story.off && review.story.text) {
+      this.#askStory(p.id, review, key, 'niedrig');
+      return review;
+    }
+    let off = this.offStories.get(key);
+    if (off === undefined) {
+      off = offRender(g, 'stageReview', reviewStoryData(review), { key: `story|${key}` })?.text ?? null;
+      this.offStories.set(key, off);
+      if (this.offStories.size > 400) this.offStories.delete(this.offStories.keys().next().value);
+    }
+    review.story = { text: off ?? reviewStoryTemplate(review), by: 'vorlage' };
     this.#askStory(p.id, review, key, review.live ? 'normal' : 'niedrig');
     return review;
   }
@@ -242,7 +260,8 @@ Beantworte die Frage im Ton deines Charakters: zwei bis drei Sätze, höchstens 
       `${reviewFacts(review)}
 
 Schreib den Rückblick als zusammenhängenden Text: vier bis sechs Sätze, höchstens 700 Zeichen. Würdige Stärken, benenne Fehlgriffe freundlich, ${review.live ? 'die Saison läuft noch' : 'die Saison ist vorbei'}.`,
-      { priority, maxLen: 760, minLen: 80, temperature: 0.8, maxTokens: 500, template: review.story?.text, cacheKey: key, ttlMs: review.live ? 6 * HOUR : 48 * HOUR },
+      { priority, maxLen: 760, minLen: 80, temperature: 0.8, maxTokens: 500, template: review.story?.text, cacheKey: key, ttlMs: review.live ? 6 * HOUR : 48 * HOUR,
+        off: { id: 'stageReview', data: reviewStoryData(review) } },   // Werkstatt: auch nach einem Neustart (Saisonende) mit Daten
       (text) => {
         const story = { text, by: 'ki' };
         this.stories.set(key, story);

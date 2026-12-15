@@ -72,7 +72,7 @@ test('Börsenschlagzeilen: Richtung, Stocken/Verpuffen und Krypto nur bei echtem
     Math.random = () => 0.5;
     try { g.addNews({ id: `k${id++}`, title, source: 'Test', real: true, sentiment: a.sentiment, sectors: a.sectors, ts: Date.now(), analysis: a }); } finally { Math.random = rnd; }
     const wibc = Math.log(w.fair / f0.get('WIBC'));
-    const booked = g.causes.view('WIBC')[0]?.items.find((x) => x.label === `Nachricht: ${title}`)?.pct ?? 0;
+    const booked = g.causes.view('WIBC')[0]?.items.find((x) => x.label.startsWith('Nachricht: '))?.pct ?? 0;   // Ursache trägt die Wiborien-Fassung (wibonews.js)
     for (const s of g.stocks.values()) s.fair = f0.get(s.symbol);
     g.macro.sentiment = sent0; Object.assign(g.macro.sectorMood, mood0); w.asset.hype = hype0;
     g.news = [];

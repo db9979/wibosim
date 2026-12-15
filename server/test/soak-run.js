@@ -495,8 +495,16 @@ export async function runSoak(opts = {}) {
         if (x) tryDo('zeichnen', () => g.ipo.subscribe(p, x.id, pick([10, 100, 500])));
       } else if (a < 0.76) {
         tryDo('battle', () => g.bat.queueJoin(p, pick(['classic', 'arena', 'longonly', 'picks']), 5, true));
-      } else if (a < 0.8) {
+      } else if (a < 0.78) {
         if (g.clubs.clubOf(p.id)?.id === club.id) tryDo('invest', () => g.clubs.invest(p, pick([100, 500, 2500, 20_000])));
+      } else if (a < 0.8) {
+        // Abstimmungen im Clan-Fonds (clubs.js): beantragen (Mandat, große Order, Misstrauensvotum) und abstimmen
+        const open = (g.clubs.get(club.id)?.votes ?? []).filter((v) => v.status === 'open');
+        if (open.length && R() < 0.7) tryDo('fondsstimme', () => g.clubs.castVote(p, club.id, pick(open).id, R() < 0.55 ? 'yes' : 'no'));
+        else {
+          const sym = pick([...g.stocks.keys()]);
+          tryDo('fondsantrag', () => g.clubs.proposeVote(p, club.id, pick([{ type: 'mandate', mandate: pick(['frei', 'dividende', 'wachstum', 'defensiv']) }, { type: 'trade', symbol: sym, side: R() < 0.6 ? 'buy' : 'sell', pct: pick([25, 40, 60]) }, { type: 'manager', candidate: g.players.get(pick(club.members)?.id)?.name ?? '-' }])));
+        }
       } else if (a < 0.84) {
         if (g.clubs.fundAcc(club)?.units[p.id]) tryDo('redeem', () => g.clubs.redeem(p, club.id, R() < 0.3 ? 'all' : Math.round(R() * 30 * 1e4) / 1e4));
       } else if (a < 0.88) {

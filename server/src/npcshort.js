@@ -26,12 +26,13 @@ import { clamp, r2 } from './util.js';
 import { SECTORS } from './world.js';
 import { RATINGS } from './ratings.js';
 import { cleanText } from './llmhub.js';
+import { offRender } from './offtext/index.js';
 import { kiIssue, REAL } from './kicheck.js';
 import { pressCeo, triggerCeoChange, KINDS as STRAT_KINDS } from './npcstrat.js';
 
 export const P_SHORT = 'npcShort';
 /** erfundene Analysehäuser, die auf fallende Kurse setzen (keine echten Firmen) */
-export const HOUSES = ['Nebelhorn Research', 'Klippenblick Analytics', 'Schattenmoor Research', 'Sturmvogel Kapitalanalyse', 'Eisgang Research'];
+export const HOUSES = ['Nebelkamm Research', 'Klippenblick Analytics', 'Schattenmoor Research', 'Sturmvogel Kapitalanalyse', 'Eisgang Research'];
 export const THESES = {
   bilanz: { label: 'Zweifel an der Bilanz', short: 'Bilanz' },
   produkt: { label: 'Schwaches Produktgeschäft', short: 'Produkte' },
@@ -74,6 +75,9 @@ export function weakness(s, cred = null) {
   const kind = Object.entries(parts).sort((a, b) => b[1] - a[1])[0][1] > 0 ? Object.entries(parts).sort((a, b) => b[1] - a[1])[0][0] : 'bilanz';
   return { w: r2(w), parts, kind, n, lev, pe, spe, over };
 }
+
+/** Daten der Studie für die Offline-Textmaschine (npcShort.studie) – auch für die Werkstatt bei der Modellanfrage */
+const studyData = (r) => ({ house: r.house, name: r.name, kind: r.kind, these: THESES[r.kind].label, punkte: r.points.map((p) => ({ k: p.k, text: p.text })), abschlag: r.dropPct });
 
 export class NpcShort {
   constructor(g, saved) {
@@ -179,6 +183,9 @@ export class NpcShort {
     };
     r.title = `${house} veröffentlicht Leerverkäufer-Studie zu ${s.name}: ${THESES[kind].label}`;
     r.summary = this.template(r, s);
+    // Offline-Bestand (Gebiet A) statt der festen Vorlage – mit derselben Prüfung wie ein Modelltext
+    const off = offRender(g, 'npcShort.studie', studyData(r), { key: id })?.text;
+    if (off && this.request(r, s).o.validate(off, () => null) === off) r.summary = cleanText(off, 900);
     this.list.unshift(r);
     if (this.list.length > LIST_MAX) this.list.length = LIST_MAX;
     this.stats.studien++;
@@ -325,7 +332,7 @@ export class NpcShort {
     if (!this.llm.canAsk(P_SHORT) || this.pending.size >= PENDING_MAX) { this.llm.noteFallback?.(P_SHORT); return; }
     const q = this.request(r, s);
     this.pending.add(r.id);
-    this.ready = this.llm.askText(P_SHORT, q.system, q.user, q.o)
+    this.ready = this.llm.askText(P_SHORT, q.system, q.user, { ...q.o, off: { id: 'npcShort.studie', data: studyData(r) } })
       .then((t) => {
         this.pending.delete(r.id);
         const cur = this.list.find((x) => x.id === r.id);

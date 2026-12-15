@@ -137,6 +137,7 @@ export async function runSimulation(o) {
   const electionPhase = rand() < 0.5 ? 1 : 2;
   let phase = 0;
   const noElection = () => { g.gov.election = { season: g.season.n, at: g.season.startedAt, votes: {}, done: true }; };
+  g.gov.termAnchor = g.season.n + electionPhase;   // Wahlsaison (Legislatur zwei Saisons, government.js TERM_SEASONS)
   if (phase !== electionPhase) noElection();
   try { applyMoodStart(g, o.mood); } catch (e) { console.warn('[vorjahr]', e.message); }
   if (plan[0] !== 'normal') applyScenario(g, plan[0]);
@@ -501,7 +502,8 @@ export function mergeMeta(live, sim, { season, now, seasonDays, seasonLen = seas
   const out = { ...sim };
   carryFirms(live, sim, out, { keepStocks: keepFirms });
   for (const k of ['bat', 'prog', 'clubs', 'tour', 'rivals']) if (live[k] !== undefined) out[k] = live[k];
-  out.gov = { ...sim.gov, parties: live.gov?.parties ?? [] };
+  // die neue Welt beginnt mit einer Wahlsaison (Legislatur zwei Saisons, government.js TERM_SEASONS); Halbzeitbilanz der Vorwelt zählt nicht
+  out.gov = { ...sim.gov, parties: live.gov?.parties ?? [], election: null, termAnchor: season, midterm: null };
   out.analyses = { ...(live.analyses ?? {}), list: (live.analyses?.list ?? []).map((a) => (a.status === 'open' ? { ...a, status: 'void' } : a)) };
   out.predict = { ...(live.predict ?? {}), questions: [] };
   out.after = { ...(live.after ?? {}), weekKey: sim.after?.weekKey ?? null, weekStartIndex: sim.after?.weekStartIndex ?? null, lastWeekly: sim.after?.lastWeekly ?? null };

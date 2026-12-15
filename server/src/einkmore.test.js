@@ -60,7 +60,7 @@ test('Seitenliste: neue Seiten zuschaltbar, nicht ab Werk, Takt und QR-Ziele; Wo
     assert.ok(!DEFAULT_PAGES.includes(id), `${id} nicht ab Werk`);
     assert.ok(['live', 'mittel', 'ruhig'].includes(PAGE_PACE[id]), `${id} Takt`);
   }
-  assert.equal(PAGE_PACE.termine, 'ruhig');
+  assert.equal(PAGE_PACE.termine, 'mittel', 'mit den Ereignissen zu eigenen Werten (früher Seite „Heute“)');
   assert.equal(PAGE_PACE.depotdetail, 'live');
   assert.equal(PAGE_PACE[AWARD_PAGE], 'mittel');
   assert.equal(QR_HASH.termine, 'termine');
@@ -89,14 +89,19 @@ test('Alle neuen Seiten: voll, leer, mit Band und QR – passt über die Fußzei
   }
 });
 
-test('Depot im Detail: größte Positionen zuerst, Rest als „+N weitere“, Bargeld und Gesamt', async () => {
+test('Depot im Detail: größte Positionen zuerst, weitere auf Folgeseiten, Bargeld und Gesamt', async () => {
   const { g, p, e } = await setup();
   const d = buildModel(g, p, 'depotdetail', {}).data;
   assert.equal(d.total, 16);
-  assert.ok(d.rows.length <= DEPOT_ROWS && d.rows.length >= 6);
+  assert.equal(d.rows.length, DEPOT_ROWS);
+  assert.deepEqual(d.part, { k: 1, n: 3 }, '16 Positionen: drei Seiten zu je 6');
   const val = (r) => Math.abs(r.qty * r.px);
   for (let i = 1; i < d.rows.length; i++) assert.ok(val(d.rows[i - 1]) >= val(d.rows[i]) - 0.01, 'absteigend nach Wert');
-  assert.ok(d.tail && d.tail.n === d.total - d.rows.length, 'Rest gezählt');
+  assert.equal(d.tail, null, 'kein Rest: alles auf Folgeseiten erreichbar');
+  const p3 = buildModel(g, p, 'depotdetail', { part: 3 }).data;
+  assert.equal(p3.rows.length, 16 - 2 * DEPOT_ROWS);
+  assert.equal(p3.from, 2 * DEPOT_ROWS + 1);
+  assert.ok(val(d.rows.at(-1)) >= val(p3.rows[0]) - 0.01, 'Folgeseiten setzen die Reihenfolge fort');
   assert.equal(d.cash, Math.round(g.portfolio(p).cash));
   assert.equal(d.equity, Math.round(g.portfolio(p).equity));
   for (const r of d.rows) assert.ok(r.w > 0 && r.w <= 1, 'Anteil am Depot');
@@ -289,4 +294,33 @@ test('Akku im Spiel: Geräteansicht mit Kurve und Kostenanteilen nach Abrufen', 
   assert.ok(Math.abs(v.akku.perDay - 2) < 0.3, `etwa 2 %/Tag, war ${v.akku.perDay}`);
   assert.match(v.akku.costs.hint, /^Seite Markt & Depot im .*Takt: ca\. \d+ % des Verbrauchs$/);
   assert.ok(v.akku.costs.measured, 'gemeldete Zeiten genutzt');
+});
+
+test('Termine: Ereignisse zu eigenen Werten darunter; frühere Seite „Heute“ wird zu „Termine“ (Auswahl, Lieblingsseite, Profile, Vorschau)', async () => {
+  const { g, p, e, syms } = await setup();
+  const sym = Object.keys(p.positions)[0];
+  g.watchAlerts = { per: new Map([[p.id, { list: [{ sym, kind: 'move', title: 'Kurs bewegt sich stark' }] }]]) };
+  g.calendar = () => ({ items: [] });
+  const m = buildModel(g, p, 'termine', { now: Date.now() });
+  assert.equal(m.data.events.length, 1);
+  assert.equal(m.data.events[0].sym, sym);
+  assert.equal(m.data.events[0].mark, 'Depot');
+  const t = pageSvg(m, '10:00').replace(/<[^>]+>/g, ' ');
+  assert.match(t, /Neu bei deinen Werten/i);
+  assert.match(t, /Kurs bewegt sich stark/);
+  assertNoOverflow(pageSvg(m, '10:00'), 'Termine mit Ereignissen');
+  assert.deepEqual(buildModel(g, e, 'termine', { now: Date.now() }).data.events, []);
+  void syms;
+  // Umzug: „heute“ gibt es nicht mehr, gespeicherte Auswahlen zeigen „termine“ an ihrer Stelle
+  assert.ok(!PAGE_IDS.includes('heute'));
+  const dv = new Devices({ game: g, now: () => Date.now() });
+  const alt = { id: 'alt', eink: { pages: ['markt', 'heute', 'merkliste'], known: PAGE_IDS, fav: 'heute', prof: { on: true, morning: 'heute' } } };
+  const pr = dv.prefs(alt);
+  assert.deepEqual(pr.pages, ['markt', 'termine', 'merkliste']);
+  assert.equal(pr.fav, 'termine');
+  assert.equal(pr.prof.morning, 'termine');
+  const beide = { id: 'beide', eink: { pages: ['termine', 'markt', 'heute'], known: PAGE_IDS } };
+  assert.deepEqual(dv.prefs(beide).pages, ['termine', 'markt'], 'schon gewählt: bleibt an ihrem Platz, keine Doppelung');
+  assert.deepEqual(dv.setPrefs(p, { pages: ['markt', 'heute'] }).pages, ['markt', 'termine'], 'alte ID beim Speichern');
+  assert.ok(dv.preview(p, 'heute').png.length > 100, 'Vorschau der alten ID');
 });

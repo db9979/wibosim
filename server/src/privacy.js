@@ -162,6 +162,7 @@ export function scrubAfterDelete(game, { pid, name, placeholder = DELETED_NAME, 
     for (const v of Object.values(mod)) if (v instanceof Map && v.delete(pid)) n++;
   }
   game.coach?.saver?.mark?.();
+  if (game.offtext?.forgetPlayer?.(pid)) n++;   // Gedächtnis der Offline-Texte für persönliche Texte (offtext/index.js)
   for (const q of game.players.values()) {
     const c = scrubTree(q.inbox ?? [], { name, pid, placeholder }) + scrubTree(q.dm ?? {}, { name: null, pid }) + scrubTree(q.dms ?? {}, { name: null, pid });
     if (c) { n += c; game.markDirty(q); }

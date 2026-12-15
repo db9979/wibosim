@@ -84,6 +84,7 @@ export function portfolio(g, acc) {
     score: isMain ? g.prog.scoreOf?.(acc.id) ?? null : undefined,   // Wertungsrendite mit Aufschlüsselung (riskscore.js)
     watch: isMain ? acc.watch ?? [] : undefined, alerts: isMain ? acc.alerts ?? [] : undefined,
     derivs: g.derivs.positions(acc), derivValue: m.derivValue ?? 0, tax: g.tax.view(acc),
+    interest: g.interest?.view(acc) ?? null,   // Zinsen auf dem Verrechnungskonto (interest.js)
     crypto: cryptoView(g, acc),   // Krypto-Grenze (cryptocap.js): Anteil, Spielraum
     // Depotwert-Verlauf (ein Punkt je Handelsschluss) für die Kurve im Depot – nur Hauptdepot, gekürzt und auf Euro gerundet
     eqHist: isMain ? (acc.eqHist ?? []).slice(-EQ_HIST_SEND).map((v) => Math.round(v)) : undefined,
@@ -132,7 +133,7 @@ export function tickers(g) {
         allDay: !!s.allDay, noShort: !!s.noShort, close: s.close ?? null, eve: g.ex.eveningQuote(s),
         issuer: s.issuer ?? null, rating: s.issuer ? g.credit.ratingOf(s.issuer) : null,
         ...(s.matDay ? { matIn: info.matIn } : {}),   // feste Fälligkeit (mktbonds.js): Handelstage bis zur Rückzahlung
-        ...(s.kind === 'etf' ? { nav: rd(info.nav, 3), premium: rd(info.premium, 5), ter: info.ter, divYield: rd(info.distYield, 5), exDivIn: info.nextDistIn } : {}),
+        ...(s.kind === 'etf' ? { nav: rd(info.nav, 3), ...(info.inav ? { inav: rd(info.inav, 3) } : {}), premium: rd(info.premium, 5), ter: info.ter, divYield: rd(info.distYield, 5), exDivIn: info.nextDistIn } : {}),
         ...offFields(g, s),
       };
     }
@@ -436,7 +437,7 @@ export function calendar(g, p = null, opt = {}) {
     items.push({ ts: at(ki), dayIn: ki, kind: 'macro', title: 'Frühindikatoren (Einkaufsmanagerindex, Klimaindex)', detail: 'zur Vorbörse' });
   }
   const el = g.gov.election;
-  if (el && !el.done) items.push({ ts: el.at, kind: 'election', title: 'Parlamentswahl in Wiborien', detail: `${Object.keys(el.votes).length} Spielerstimmen abgegeben` });
+  if (el && !el.done) items.push({ ts: el.at, kind: 'election', title: 'Parlamentswahl in Wiborien', detail: el.season === g.season.n ? `${Object.keys(el.votes).length} Spielerstimmen abgegeben` : `Wahlsaison ${el.season} – Stimmabgabe ab Saisonbeginn` });
   if (g.gov.noConf) items.push({ ts: g.gov.noConf.endsAt, kind: 'bill', title: 'Abstimmung über das Misstrauensvotum' });
   for (const l of g.pol.laws.filter((x) => !x.applied)) items.push({ ts: at(Math.max(0, l.inForceDay - g.day)), dayIn: l.inForceDay - g.day, kind: 'law', title: `Inkrafttreten: ${l.title}` });
   if (['preopen', 'opening'].includes(g.market.phase)) items.push({ ts: st.openAt, kind: 'auction', title: 'Eröffnungsauktion' });

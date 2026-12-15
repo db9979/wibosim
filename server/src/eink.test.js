@@ -144,22 +144,26 @@ test('Merkliste: Kürzel, Kurs, Veränderung mit Pfeil, Tagesverlauf, Depot-Mark
   const p = { id: 'p1', name: 'Erna', watch: [...g.stocks.keys()].reverse(), positions: { W006: { qty: 10 }, W001: { qty: -5 } } };
   const m = buildModel(g, p, 'merkliste', { index: 5, count: 5 });
   assert.equal(m.head, 'Merkliste');
-  assert.equal(m.data.items.length, 7);
+  assert.equal(m.data.items.length, WATCH_ROWS, 'erste Seite');
+  assert.deepEqual(m.data.part, { k: 1, n: 2 }, 'der siebte Wert steht auf der Folgeseite');
   assert.equal(m.data.items[0].sym, 'W006', 'Reihenfolge des Spielers');
   assert.equal(m.data.items[0].held, 'Depot');
   assert.equal(m.data.items.find((x) => x.sym === 'W001').held, 'Short');
   assert.ok(m.data.items[0].line.length >= 2 && m.data.items[0].line.length <= 29, 'Tagesverlauf aus Minutenkerzen');
   assert.ok(m.data.items.every((x) => x.ch > 0 && x.tag === ''), 'im Handel: Tagesveränderung ohne Kennzeichnung');
   assert.equal(m.data.more, 0);
+  const p2 = buildModel(g, p, 'merkliste', { index: 5, count: 5, part: 2 });
+  assert.deepEqual(p2.data.items.map((x) => x.sym), ['W000'], 'Folgeseite 2/2');
+  assert.equal(p2.data.items.find((x) => x.sym === 'W001'), undefined);
   const svg = pageSvg(m, '10:00');
   assert.ok(svg.includes('WiBoSim · Merkliste') && svg.includes('W006') && svg.includes('DEPOT') && svg.includes('SHORT'));
-  assert.ok(svg.includes('+2,04 %'), 'Vorzeichen, nicht nur Farbe');
+  assert.match(svg, /\+2,00 %/, 'Vorzeichen, nicht nur Farbe');
   const r = renderAll(svg);
   assert.equal(r.gray2.length, FRAME_BYTES);
   assert.ok(r.levels.slice(W * 100, W * 600).some((v) => v === 0), 'Inhalt gezeichnet');
 });
 
-test('Merkliste: leer mit Hinweis, viele Werte mit „+N weitere“, außerhalb der Handelszeit gekennzeichnet', () => {
+test('Merkliste: leer mit Hinweis, viele Werte auf Folgeseiten, außerhalb der Handelszeit gekennzeichnet', () => {
   const g = watchGame(15, 'closed');
   const empty = buildModel(g, { id: 'p1', watch: [], positions: {} }, 'merkliste');
   assert.equal(empty.data.items.length, 0);
@@ -169,11 +173,14 @@ test('Merkliste: leer mit Hinweis, viele Werte mit „+N weitere“, außerhalb 
   const p = { id: 'p1', watch: [...g.stocks.keys(), 'GIBTSNICHT'], positions: {} };
   const m = buildModel(g, p, 'merkliste');
   assert.equal(m.data.total, 15, 'unbekannte Werte zählen nicht');
-  assert.equal(m.data.items.length, WATCH_ROWS - 1);
-  assert.equal(m.data.more, 15 - (WATCH_ROWS - 1));
-  assert.ok(pageSvg(m, '').includes(`+${m.data.more} weitere`));
+  assert.equal(m.data.items.length, WATCH_ROWS);
+  assert.deepEqual(m.data.part, { k: 1, n: 3 });
+  assert.equal(m.data.more, 0, 'alles auf Folgeseiten erreichbar');
+  assert.ok(pageSvg(m, '').includes('Seite 2 von 3'));
   const nine = buildModel(g, { id: 'p1', watch: [...g.stocks.keys()].slice(0, WATCH_ROWS), positions: {} }, 'merkliste');
   assert.equal(nine.data.items.length, WATCH_ROWS, 'bis WATCH_ROWS alle Werte ohne Hinweis');
+  assert.deepEqual(nine.data.part, { k: 1, n: 1 });
+  assert.ok(!pageSvg(nine, '').includes('Seite 2'));
   // geschlossen: vorbörsliche Indikation (fairer Wert) bzw. Schlusskurs, Anleihe ohne € (Kurs in % des Nennwerts)
   const st = m.data.items[0];
   assert.equal(st.tag, 'Ind.');
@@ -192,7 +199,7 @@ test('Merkliste: Seitenwahl ergänzt neue Seite einmal hinten, Abwahl bleibt, Bi
   const p = { id: 'p1', name: 'Erna', watch: [], positions: {}, eink: { pages: ['firma', 'markt'], mode: 'h1' } };
   assert.deepEqual(dv.prefs(p).pages, ['firma', 'markt', 'merkliste'], 'bestehende Auswahl: Merkliste eingeschaltet hinten an');
   assert.deepEqual(dv.prefs({ id: 'x', eink: { pages: ['merkliste', 'markt', 'merkliste'] } }).pages, ['merkliste', 'markt'], 'keine Doppelungen');
-  assert.deepEqual(dv.prefs({ id: 'y' }).pages, PAGE_IDS.filter((x) => !['benachrichtigungen', 'briefing', 'abend', 'kurse', 'gross', 'battle', 'abendhandel', 'bedienung', 'gesten', 'boersennews', 'chef', 'termine', 'rangliste', 'depotdetail', 'woche', 'heute'].includes(x)), 'ohne Auswahl alle Seiten außer den zuschaltbaren (Benachrichtigungen, Morgen-Briefing, Abendbilanz, Kurse, Großanzeige, Battle live, Abend- & Wochenendhandel, Bedienung (2 Seiten), Börsennachrichten, Chefbüro, Termine, Rangliste & Liga, Depot im Detail, Wochenrückblick, Heute)');
+  assert.deepEqual(dv.prefs({ id: 'y' }).pages, PAGE_IDS.filter((x) => !['benachrichtigungen', 'briefing', 'abend', 'kurse', 'gross', 'battle', 'abendhandel', 'bedienung', 'gesten', 'boersennews', 'chef', 'termine', 'rangliste', 'depotdetail', 'woche', 'heute', 'zeitung', 'steckbrief', 'politik', 'konjunktur', 'berichtssaison', 'orders', 'kampagne', 'abstimmung', 'karte', 'saison', 'freunde', 'begriff', 'bilder', 'einladung', 'tipps', 'freigabe', 'countdown'].includes(x)), 'ohne Auswahl alle Seiten außer den zuschaltbaren (Benachrichtigungen, Morgen-Briefing, Abendbilanz, Kurse, Großanzeige, Battle live, Abend- & Wochenendhandel, Bedienung (2 Seiten), Börsennachrichten, Chefbüro, Termine, Rangliste & Liga, Depot im Detail, Wochenrückblick, Heute, Zeitung, Steckbrief, Politik, Konjunktur, Berichtssaison, Orders & Risiko, Kampagne & HV live, Abstimmungen, Karte, Saisonkurve, Clan & Freunde, Begriff des Tages, Bilder des Tages, Battle-Einladungen, Tippspiel, Order freigeben, Countdown)');
   assert.ok(PAGE_IDS.includes('merkliste'));
   // Bedienung auf zwei Seiten: alte Auswahl mit „bedienung“ bekommt „gesten“ direkt dahinter, neue Auswahl entscheidet selbst
   assert.deepEqual(dv.prefs({ id: 'b', eink: { pages: ['markt', 'bedienung', 'firma'], known: ['markt', 'bedienung', 'firma', 'merkliste', 'meldungen', 'aufgaben'] } }).pages.slice(0, 4), ['markt', 'bedienung', 'gesten', 'firma']);
@@ -271,6 +278,13 @@ test('Server: Kopplung, Bilder in allen Formaten, ETag/304, Taktung, Seiten im K
   assert.equal(dev.player, 'Leserin', 'nur der Spielername geht ans Gerät');
   // Nachtruhe aus, damit der Test zu jeder Uhrzeit dieselben Seiten und Takte sieht (Nachtruhe: eigener Test)
   assert.equal((await req('/api/eink/prefs', { method: 'PUT', body: { night: 'aus' }, headers: bearer(token) })).status, 200);
+  // leere Seiten (Firma, Merkliste eines neuen Spielers) nicht überspringen – die Seitenzahl soll fest sein
+  const vw = await req('/api/eink/view', { method: 'PUT', body: { skip: false }, headers: bearer(token) });
+  assert.equal(vw.status, 200);
+  assert.equal(vw.json.view.skip, false);
+  assert.deepEqual(Object.keys(vw.json.fonts), ['normal', 'gross', 'sehrgross'], 'Auswahl Schriftgröße in der Antwort');
+  assert.ok(vw.json.lands.links, 'Auswahl Querformat in der Antwort');
+  assert.equal((await req('/api/eink/view', { method: 'PUT', body: { font: 'riesig' }, headers: bearer(token) })).status, 400);
   const h = { ...bearer(dev.key), 'x-battery': '77', 'x-rssi': '-61', 'x-firmware': '1.0.0' };
   const f1 = await req('/api/device/frame?page=1&fmt=planes', { headers: h });
   assert.equal(f1.status, 200);
@@ -288,13 +302,14 @@ test('Server: Kopplung, Bilder in allen Formaten, ETag/304, Taktung, Seiten im K
   const png = await req('/api/device/frame?page=4&fmt=png', { headers: h });
   assert.equal(png.headers.get('content-type'), 'image/png');
   assert.equal(png.buf.subarray(1, 4).toString(), 'PNG');
-  const f5 = await req('/api/device/frame?page=5&fmt=gray2', { headers: h });
+  // Standardreihenfolge: Markt, Merkliste, Meldungen, Aufgaben, Firma
+  const f5 = await req('/api/device/frame?page=2&fmt=gray2', { headers: h });
   assert.equal(f5.headers.get('x-page-id'), 'merkliste');
   assert.equal(f5.buf.length, FRAME_BYTES);
   // Merkliste ändern → neues Bild (ETag)
   const wr = await req('/api/action/watch', { method: 'POST', body: { symbol: 'NVLT' }, headers: bearer(token) });
   assert.equal(wr.status, 200, JSON.stringify(wr.json));
-  const f5b = await req('/api/device/frame?page=5&fmt=gray2', { headers: { ...h, 'if-none-match': f5.headers.get('etag') } });
+  const f5b = await req('/api/device/frame?page=2&fmt=gray2', { headers: { ...h, 'if-none-match': f5.headers.get('etag') } });
   assert.equal(f5b.status, 200, 'gemerkter Wert ändert die Seite sofort');
   assert.notEqual(f5b.headers.get('etag'), f5.headers.get('etag'));
   assert.equal((await req('/api/device/frame?page=6', { headers: h })).headers.get('x-page'), '1', 'Seiten laufen im Kreis');
@@ -473,7 +488,8 @@ test('Takt je Seite: ruhige Seiten seltener, am Netzteil öfter, feste Takte und
 });
 
 test('X-Have: Seite → ETag, Unsinn fällt weg', () => {
-  const h = parseHave('2="ab12-bw-cw", 3=W/x,4="c-d",13="zu-gross",x=1,5=,6="a b"');
+  // ab 1.8.0 Plätze bis 20 (MAX_ON_PAGES); frames() liest ohnehin nur die Plätze des Geräts
+  const h = parseHave('2="ab12-bw-cw", 3=W/x,4="c-d",21="zu-gross",x=1,5=,6="a b"');
   assert.deepEqual([...h], [[2, '"ab12-bw-cw"'], [4, '"c-d"']]);
   assert.equal(parseHave(undefined).size, 0);
 });

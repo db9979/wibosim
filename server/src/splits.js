@@ -25,6 +25,7 @@
 import { roundTick, MIN_TICK } from './orderbook.js';
 import { isBot } from './exchange.js';
 import { fmt, r2, rnd, uid } from './util.js';
+import { deInt } from './inboxtext.js';
 import { markPrice } from './offex.js';
 
 const r4 = (x) => Math.round(x * 1e4) / 1e4;
@@ -195,7 +196,16 @@ export class Splits {
     for (const p of g.players.values()) {
       if (p.rival || p.banned) continue;
       const q = this.#heldBy(p.id, s.symbol);
-      if (q) g.notify(p.id, { kind: 'corporate', title: `${rev ? 'Zusammenlegung' : 'Aktiensplit'} ${s.symbol} ${lbl} angekündigt`, text: `${s.name}: ${what}. Wirksam in ${days} Handelstag${days === 1 ? '' : 'en'} zum Handelsbeginn. Der Wert deiner Position ändert sich dadurch nicht; Stückzahl, Einstand, Orders und Kursalarme werden automatisch umgerechnet.`, action: { symbol: s.symbol } });
+      if (!q) continue;
+      const qAfter = rev ? Math.floor(Math.abs(q) / x.den) : Math.abs(q) * x.num;
+      g.notify(p.id, { kind: 'corporate', title: `${rev ? 'Zusammenlegung' : 'Aktiensplit'} ${s.symbol} ${lbl} angekündigt`, text: `${s.name}: ${what}. Wirksam in ${days} Handelstag${days === 1 ? '' : 'en'} zum Handelsbeginn – aus deinen ${deInt(Math.abs(q))} Aktien werden dann ${rev ? 'etwa ' : ''}${deInt(qAfter)}. Der Wert deiner Position ändert sich dadurch nicht; Stückzahl, Einstand, Orders und Kursalarme werden automatisch umgerechnet.${rev ? ' Bruchteile werden in bar ausgeglichen.' : ''}`,
+        facts: [
+          ['Verhältnis', `${lbl} (${what})`],
+          ['Wirksam', `Handelstag ${x.day}, zum Handelsbeginn`],
+          ['Deine Stückzahl', `${deInt(Math.abs(q))} → ${rev ? 'etwa ' : ''}${deInt(qAfter)}`],
+          ['Kurs danach etwa', `${fmt(s.last * x.den / x.num)} € (heute ${fmt(s.last)} €)`],
+        ],
+        action: { symbol: s.symbol } });
     }
     g.metaDirty = true;
     g.broadcast?.({ type: 'split', phase: 'announced', symbol: s.symbol, name: s.name, num: x.num, den: x.den, day: x.day });
@@ -315,7 +325,7 @@ export class Splits {
       accounts++;
       const where = acc.kind === 'fund' ? 'Clan-Fonds' : acc.owner ? 'Battle-Depot' : '';
       if (!owners.has(owner)) owners.set(owner, []);
-      owners.get(owner).push({ where, before, after: pos.qty ?? 0, avg, frac, short: before < 0 });
+      owners.get(owner).push({ where, before, after: pos.qty ?? 0, avg, frac, pay, short: before < 0 });
     }
 
     // ---- Orders: Buch (Spieler umrechnen, Bot-Quotes löschen) und bedingte Orders
@@ -424,7 +434,15 @@ export class Splits {
       if (long && !p.rival) g.achievements?.onEvent?.(owner, 'splitHeld', { symbol: sym, num: r.num, den: r.den });
       if (p.rival) continue;
       const parts = rows.map((x) => `${x.where ? `${x.where}: ` : ''}${x.short ? 'Leerverkauf ' : ''}${Math.abs(x.before).toLocaleString('de-DE')} → ${Math.abs(x.after).toLocaleString('de-DE')} Stück, Einstand ${fmt(x.avg)} €${x.frac > 1e-9 ? ` (Spitze ${fmt(x.frac)} Stück in bar ausgeglichen)` : ''}`);
-      g.notify(owner, { kind: 'corporate', title: `${rev ? 'Zusammenlegung' : 'Aktiensplit'} ${sym} ${lbl}`, text: `${s.name}: ${parts.join('; ')}. Der Wert deiner Position ist gleich geblieben${touchedOrders.has(owner) ? '; deine Orders wurden umgerechnet' : ''}.`, action: { symbol: sym } });
+      const cashBack = rows.reduce((a, x) => a + (x.pay ?? 0), 0);
+      const facts = [
+        ['Verhältnis', rev ? `${lbl} – je ${r.den} Aktien wurden zu einer` : `${lbl} – aus jeder Aktie wurden ${r.num}`],
+        ['Kurs jetzt', `${fmt(s.last)} €`],
+        ...rows.slice(0, 3).map((x) => [x.where ? `Stückzahl ${x.where}` : 'Deine Stückzahl', `${x.short ? 'Leerverkauf ' : ''}${deInt(Math.abs(x.before))} → ${deInt(Math.abs(x.after))}, Einstand ${fmt(x.avg)} €`]),
+        Math.abs(cashBack) > 0.005 && ['Spitzenausgleich', `${fmt(cashBack)} € in bar ${cashBack > 0 ? 'gutgeschrieben' : 'belastet'}`],
+        touchedOrders.has(owner) && ['Orders', `${touchedOrders.get(owner)} umgerechnet (Menge ${rev ? `÷ ${r.den}` : `× ${r.num}`}, Limit ${rev ? `× ${r.den}` : `÷ ${r.num}`})`],
+      ];
+      g.notify(owner, { kind: 'corporate', title: `${rev ? 'Zusammenlegung' : 'Aktiensplit'} ${sym} ${lbl}`, text: `${s.name}: ${parts.join('; ')}. Kurs jetzt ${fmt(s.last)} €. Der Wert deiner Position ist gleich geblieben${touchedOrders.has(owner) ? '; deine Orders wurden umgerechnet' : ''}.`, facts, action: { symbol: sym } });
     }
     for (const [pid, n] of touchedOrders) if (!owners.has(pid)) g.notify(pid, { kind: 'order', title: `Orders ${sym} umgerechnet`, text: `${s.name}: ${rev ? 'Zusammenlegung' : 'Aktiensplit'} ${lbl} – ${n} Order${n === 1 ? '' : 's'}: Menge ${rev ? `÷ ${r.den}` : `× ${r.num}`}, Limit und Auslöser ${rev ? `× ${r.den}` : `÷ ${r.num}`}.` });
     g.metaDirty = true;

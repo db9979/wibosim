@@ -230,7 +230,8 @@ test('Gelöschter Spieler: Fondsanteile werden beim Löschen zurückgenommen, ke
   g.clubs.invest(a, 10_000); g.clubs.invest(b, 30_000);
   const acc = g.clubs.fundAcc(c);
   // Fonds investiert fast alles: Auszahlung aus freier Liquidität nicht möglich → Anteile verfallen zugunsten der übrigen
-  g.placeOrder(mgr, { account: 'fund', symbol: 'RHBK', side: 'buy', type: 'market', qty: Math.floor(35_000 / g.stocks.get('RHBK').last) });
+  settings.game.fundVoteTradePct = 0;   // große Order ohne Abstimmung (siehe clanvotes.test.js)
+  try { g.placeOrder(mgr, { account: 'fund', symbol: 'RHBK', side: 'buy', type: 'market', qty: Math.floor(35_000 / g.stocks.get('RHBK').last) }); } finally { settings.game.fundVoteTradePct = 20; }
   const eq0 = g.equity(acc);
   g.adminAction(admin, 'delete', { id: b.id });
   assert.ok(!(b.id in acc.units), 'Anteile des gelöschten Kontos sind sofort weg');

@@ -13,6 +13,7 @@ import { hashPw } from './auth.js';
 import { rnd, clamp, uid } from './util.js';
 import { RivalMind } from './rivalmind.js';
 import { rivalMsg, pctTxt } from './inboxtext.js';
+import { offRender } from './offtext/index.js';
 
 const MIN = 60_000, HOUR = 3_600_000, DAY = 86_400_000;
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -141,7 +142,9 @@ export class Rivals {
   info(p) {
     const c = CHARACTERS[p?.rival?.char];
     if (!c) return null;
-    const v = this.mind.view(p);
+    // Lagebild: das des Sprachmodells, sonst das Offline-Lagebild (rivalmind.js lagebild, corpus/c-spieler/rivalen.js)
+    let v = null;
+    try { v = this.mind.lagebild(p); } catch { v = this.mind.view(p); }
     return { char: p.rival.char, title: c.title, desc: c.desc, style: c.style, active: !!p.rival.active, view: v ? { note: v.note, mood: v.mood, at: v.at } : null, interviews: this.g.stage?.interviewList(p.name, 3) ?? [] };
   }
 
@@ -284,6 +287,8 @@ export class Rivals {
     this.eveOk = after && !ctx.rules.allDay;
     try {
       this.#riskExits(p, c, ctx);
+      // Krypto-Battle: Aktien-Stile (Dividende, Analystenziel, Branche) finden hier nichts – eigener Krypto-Stil je Charakter
+      if (this.#cryptoOnly(ctx)) { this.#crypto(p, c, ctx); return; }
       const style = { momentum: this.#momentum, income: this.#income, news: this.#newsExits, contra: this.#contra, macro: this.#macro, politics: this.#politicsTrades, value: this.#value, index: this.#index }[c.style];
       style.call(this, p, c, ctx);
       if (c.style !== 'index' && Math.random() < 0.35) this.#conviction(p, c, ctx);
@@ -300,6 +305,31 @@ export class Rivals {
     ].filter(([s, x]) => s && Math.abs(x) >= 0.6 && (x > 0 || c.short) && !this.#posQty(ctx, s.symbol)).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
     const [s, x] = ideas[0] ?? [];
     if (s) this.#target(p, c, ctx, s, Math.sign(x) * this.#sizeFor(ctx, s, c.weight * Math.abs(x)), 'Lagebild');
+  }
+
+  #cryptoOnly(ctx) { const k = ctx.rules.kinds; return ctx.which === 'battle' && Array.isArray(k) && k.length > 0 && k.every((x) => x === 'crypto'); }
+
+  /**
+   * Krypto-Battle: ein Wert, rund um die Uhr. Trendfolger (Momentum, Nachrichten, Makro, Politik) laufen dem Trend nach,
+   * die Antizyklikerin handelt gegen die letzte Bewegung, Langfristige (Dividende, Bewertung, Index) bauen eine
+   * Grundposition auf und kaufen Rücksetzer nach. Größe nach Charakter (Gewicht), höchstens 90 % des Battle-Depots.
+   */
+  #crypto(p, c, ctx) {
+    const list = this.#universe(ctx, ['crypto']).map((s) => ({ s, r: this.#ret(s, 15) + rnd(-0.002, 0.002) }));
+    if (!list.length) return;
+    const { s, r } = list.sort((a, b) => Math.abs(b.r) - Math.abs(a.r))[0];
+    const w = clamp(c.weight * 3, 0.3, 0.9);
+    const full = this.#sizeFor(ctx, s, w);
+    const cur = this.#posQty(ctx, s.symbol);
+    const trend = ['momentum', 'news', 'macro', 'politics'].includes(c.style);
+    let want;
+    // WiboCoin ist nicht leihbar: statt Leerverkauf aussteigen bzw. die Position verkleinern
+    if (trend) want = r > 0.004 ? full : r < -0.004 ? 0 : cur;
+    else if (c.style === 'contra') want = r < -0.006 ? full : r > 0.006 ? Math.round(full * 0.2) : cur;
+    else want = r < -0.01 ? full : Math.max(cur, Math.round(full * 0.6));   // Grundposition, Rücksetzer nachkaufen
+    if (want === cur && !cur) want = Math.round(full * 0.5);
+    want = Math.max(want, Math.round(full * 0.15));   // nie ganz ohne Position im Duell, sonst steht es bei ±0,00 %
+    this.#target(p, c, ctx, s, want, 'Krypto');
   }
 
   /** handelbare Instrumente (im Battle ggf. eingeschränkt) */
@@ -346,14 +376,15 @@ export class Rivals {
     const side = diff > 0 ? 'buy' : 'sell';
     // nicht mehr kaufen, als die Kaufkraft hergibt (beim Eindecken von Shorts wird Sicherheit frei)
     if (side === 'buy' && cur >= 0) {
-      const afford = Math.floor((this.g.freeCash(ctx.acc) * 0.97) / (s.last * 1.004));
+      const afford = Math.floor((this.g.freeCash(ctx.acc) * 0.97) / (s.last * (s.kind === 'crypto' ? 1.01 : 1.004)));
       if (afford < 1) return false;
       diff = Math.min(diff, afford);
       // Krypto-Grenze (cryptocap.js): Rivalen kaufen höchstens, was noch erlaubt ist
       if (s.kind === 'crypto') { const room = cryptoMaxQty(this.g, ctx.acc, s, s.last * 1.004); if (room < 1) return false; diff = Math.min(diff, room); }
     }
     const qty = Math.min(Math.abs(diff), eve ? eve.maxQty : 1_000_000);
-    const price = roundTick(s.last * (side === 'buy' ? 1.004 : 0.996));
+    const slip = s.kind === 'crypto' ? 0.01 : 0.004;   // Krypto: breitere Spanne, nachts dünneres Buch
+    const price = roundTick(s.last * (side === 'buy' ? 1 + slip : 1 - slip));
     if (eve) this.g.placeOrder(p, { symbol: s.symbol, side, qty, type: 'market', venue: 'evening', account: ctx.which === 'battle' ? 'battle' : undefined });
     else this.g.placeOrder(p, { symbol: s.symbol, side, qty, type: 'limit', price, tif: 'ioc', account: ctx.which === 'battle' ? 'battle' : undefined });
     p.rival.mem.entry ??= {};
@@ -540,7 +571,7 @@ export class Rivals {
     }
     // Wahl
     const e = gov.election;
-    if (e && !e.done && !(p.id in (e.votes ?? {}))) {
+    if (e && gov.electionOpen?.() && !(p.id in (e.votes ?? {}))) {
       try { gov.vote(p, p.party); } catch { gov.vote(p, this.#nearestNpc(c).id); }
       return;
     }
@@ -553,14 +584,22 @@ export class Rivals {
         expo += (cur.bill.effects?.[s?.sector] ?? 0) * pos.qty * (s?.last ?? 0);
       }
       const yes = Math.abs(expo) > 100 ? expo > 0 : (c.pos[cur.bill.axis] ?? 0) + rnd(-0.4, 0.4) > 0;
-      if (!this.mind.on) { pol.vote(p, cur.id, yes); return; }
-      if (p.rival.mem.voting === cur.id) return;      // Entscheidung läuft schon
-      p.rival.mem.voting = cur.id;
       const bySec = {};
       for (const [sym, pos] of Object.entries(p.positions)) {
         const s = g.stocks.get(sym);
         if (s?.kind === 'stock' && cur.bill.effects?.[s.sector] && pos.qty) bySec[s.sector] = (bySec[s.sector] ?? 0) + pos.qty * s.last;
       }
+      if (!this.mind.on) {
+        try { pol.vote(p, cur.id, yes); } catch { return; }
+        // Debattenbeitrag ohne Sprachmodell (Offline-Bestand rivalen.abstimmung, feste Vorlage als Rückfall), gedrosselt wie mit Modell
+        if (this.cfg.rivalsChat && Math.random() < c.chat && this.mind.speechAllowed()) {
+          const reason = this.mind.voteReason(p, cur, yes, bySec);
+          if (reason && this.#post(p, `bill:${cur.id}`, reason)) this.mind.spoke();
+        }
+        return;
+      }
+      if (p.rival.mem.voting === cur.id) return;      // Entscheidung läuft schon
+      p.rival.mem.voting = cur.id;
       this.mind.decideVote(p, cur, yes, bySec, (y, reason) => {
         const e = pol.cur;
         if (!e || e.id !== cur.id || e.votes?.[p.id] || !this.g.players.has(p.id)) return;
@@ -575,7 +614,11 @@ export class Rivals {
       const author = g.players.get(x.by);
       if ((author?.party && author.party === p.party) || (c.pos[x.bill?.axis] ?? 0) > 0.3) {
         pol.cosign(p, x.id);
-        if (Math.random() < c.chat * 0.3) this.#comment(p, `bill:${x.id}`, pick(CHARACTERS[p.rival.char].say.bill ?? ['Sinnvolle Vorlage – unterschrieben.']));
+        if (Math.random() < c.chat * 0.3) {
+          // Offline-Text im Ton der Figur (offtext rivalen.vorlage), feste Sätze als Rückfall
+          const off = x.bill?.title ? offRender(g, 'rivalen.vorlage', { char: p.rival.char, titel: x.bill.title }, { key: `rv|${p.id}` })?.text : null;
+          this.#comment(p, `bill:${x.id}`, off ?? pick(CHARACTERS[p.rival.char].say.bill ?? ['Sinnvolle Vorlage – unterschrieben.']));
+        }
         return;
       }
     }
@@ -689,15 +732,17 @@ export class Rivals {
       const won = bt.winner === p.name;
       const other = bt[side === 'a' ? 'b' : 'a'];
       if (!this.g.players.get(other) || this.g.players.get(other).rival) continue;
-      const fallback = pick(won ? c.say.battleWin : c.say.battleLose);
       const mine = side === 'a' ? bt.aReturn : bt.bReturn, theirs = side === 'a' ? bt.bReturn : bt.aReturn;
+      // Spruch: Offline-Text im Ton der Figur (offtext rivalen.spruch), feste Sätze als letzte Rückfalllinie
+      const fallback = offRender(this.g, 'rivalen.spruch', { char: p.rival.char, won, gegner: this.g.players.get(other).name, rMine: pctTxt(mine), rTheirs: pctTxt(theirs), modus: bt.modeName ?? null }, { key: `rs|${p.id}` })?.text
+        ?? pick(won ? c.say.battleWin : c.say.battleLose);
       // Rahmen um den Spruch: Titel „<Name> schreibt dir“, Text = Zitat plus Ausgang aus Sicht des Empfängers (inboxtext.js)
       const send = (t) => {
         const m = rivalMsg({ name: p.name, quote: t, mine: theirs, theirs: mine, tip: bt.wkKind === 'tip' });
         this.g.notify?.(other, { kind: 'battle', title: m.title, text: m.text, action: { tab: 'battles', ...(bt.tournament ? {} : { rematch: bt.id }) } });
       };
       if (!this.mind.on) { send(fallback); continue; }
-      this.mind.say(p, `Dein Battle (${bt.modeName}, ${bt.durationMin} Minuten) gegen ${this.g.players.get(other).name} ist vorbei: Du hast ${won ? 'gewonnen' : 'verloren'}, ${pctTxt(mine)} gegen ${pctTxt(theirs)}. Schick deinem Gegner einen kurzen, fairen Spruch.`, send, fallback).catch(() => {});
+      this.mind.say(p, `Dein Battle (${bt.modeName}${bt.durationMin > 0 ? `, ${bt.durationMin} Minuten` : ''}) gegen ${this.g.players.get(other).name} ist vorbei: Du hast ${won ? 'gewonnen' : 'verloren'}, ${pctTxt(mine)} gegen ${pctTxt(theirs)}. Schick deinem Gegner einen kurzen, fairen Spruch.`, send, fallback).catch(() => {});
     }
   }
 
@@ -706,7 +751,10 @@ export class Rivals {
     if (!this.cfg.rivalsChat || Math.random() > c.chat * 0.35 || !this.#commentFree()) return;
     const lines = c.say[kind] ?? c.say.buy;
     if (!lines?.length) return;
-    const txt = pick(lines).replace('{s}', s.name ?? s.symbol).replace('{n}', String(n?.title ?? '').slice(0, 70));
+    // Offline-Text im Ton der Figur (offtext rivalen.kommentar), die festen Sätze oben bleiben Rückfall
+    const off = ['buy', 'sell', 'short'].includes(kind)
+      ? offRender(this.g, 'rivalen.kommentar', { char: p.rival.char, art: kind, s: s.name ?? s.symbol, n: n?.title ? String(n.title).slice(0, 70) : null }, { key: `rk|${p.id}|${kind}` })?.text : null;
+    const txt = off ?? pick(lines).replace('{s}', s.name ?? s.symbol).replace('{n}', String(n?.title ?? '').slice(0, 70));
     this.#reserveComment();
     if (!this.mind.on) { this.#post(p, `stock:${s.symbol}`, txt); return; }
     const what = { buy: 'gekauft', sell: 'verkauft', short: 'leerverkauft (short)' }[kind] ?? 'gehandelt';
@@ -734,7 +782,7 @@ export class Rivals {
         name: p.name, char: p.rival.char, title: CHARACTERS[p.rival.char]?.title, active: !!p.rival.active,
         equity: this.g.equity(p), returnPct: (this.g.equity(p) / this.g.cfg.startCash - 1) * 100, trades: p.trades ?? 0,
         party: p.party ? (this.g.gov.party(p.party)?.short ?? p.party) : null, inBattle: !!this.g.bat.active(p.id),
-        view: (() => { const v = this.mind.view(p); return v ? { note: v.note, mood: v.mood, risk: v.risk, sectors: v.sectors, assets: v.assets, at: v.at } : null; })(),
+        view: (() => { let v = null; try { v = this.mind.lagebild(p); } catch { v = this.mind.view(p); } return v ? { note: v.note, mood: v.mood, risk: v.risk, sectors: v.sectors, assets: v.assets, at: v.at, by: v.by ?? 'ki' } : null; })(),
       })),
       removed: this.state.removed, mind: this.mind.status(),
     };

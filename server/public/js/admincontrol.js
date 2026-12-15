@@ -10,6 +10,7 @@ import { evtAdminCard } from './adminevt.js';
 import { A, action, dl } from './adminbase.js';
 import { loadOverview } from './adminoverview.js';
 import { goSet } from './adminsettings.js';
+import { areaHead, dangerZone, refreshHead } from './adminhead.js';
 
 const T_STATUS = { signup: 'Anmeldung', running: 'läuft', done: 'beendet', cancelled: 'abgesagt' };
 
@@ -24,6 +25,12 @@ function newsStatusHtml(st) {
 // Region echter Meldungen (newsanalysis.js resolveRegion): Schlagwort > Sprachmodell > Standardregion der Quelle > Inland
 const NT_REGIONS = { inland: 'Inland', europa: 'Europa', usa: 'USA', asien: 'Asien', welt: 'Weltmarkt' };
 const NT_REGION_BY = { wort: 'Schlagwort', llm: 'Sprachmodell', quelle: 'Standardregion der Quelle', standard: 'kein Hinweis, Inland angenommen' };
+const WIBO_KIND = { wirtschaft: 'übertragen', lage: 'Lagemeldung', still: 'unsichtbar' };
+/** Wiborien-Fassung der Testschlagzeile (wibonews.js) */
+function wiboLine(w) {
+  if (!w) return '';
+  return `<p class="small"><b>Im Spiel:</b> ${w.title ? `„${esc(w.title)}“ <span class="muted">(${esc(w.source ?? '')})</span>` : '<span class="muted">unsichtbar – wirkt auf die Kurse, erscheint aber nicht als Meldung</span>'} <span class="muted">· ${esc(WIBO_KIND[w.kind] ?? w.kind)}: ${esc(w.why ?? '')}</span></p>${w.text ? `<p class="small muted">${esc(w.text)}</p>` : ''}`;
+}
 function analysisBox(label, r) {
   const topics = Object.entries(r.topics ?? {}).map(([k, v]) => `${esc(TOPIC_NAMES[k] ?? k)} ${v > 0 ? '▲' : '▼'} ${num(Math.abs(v) * 100, 0)} %`).join(', ') || '–';
   return `<div><h4 class="h4">${esc(label)}</h4><dl class="kv small">
@@ -56,13 +63,15 @@ export function setSubtab(group, id) {
 const CONTROL_TABS = [['events', 'Ereignisse & Meldungen', 'megaphone'], ['econ', 'Wirtschaft & Politik', 'scales'], ['rivals', 'Rivalen', 'swords'], ['tours', 'Turniere', 'trophy'], ['marks', 'Logos', 'image'], ['firms', 'Spielerfirmen', 'rocket'], ['reset', 'Neu aufsetzen', 'refresh']];
 export function controlHtml() {
   if (!CONTROL_TABS.some((t) => t[0] === subtab.control)) subtab.control = 'events';
-  return `${subtabsHtml('control', CONTROL_TABS)}${panel('control', 'events', eventsHtml())}
+  return `${areaHead('control')}${subtabsHtml('control', CONTROL_TABS)}${panel('control', 'events', eventsHtml())}
     ${panel('control', 'econ', econHtml())}
     ${panel('control', 'rivals', rivalsHtml() || '<p class="muted">Rivalen sind nicht verfügbar.</p>')}
     ${panel('control', 'tours', `<div class="card"><h2 class="card-h">Turniere (K.-o.-System)</h2><div class="body" id="tourAdmin"><p class="muted">Lade …</p></div></div>${evtAdminCard}`)}
     ${panel('control', 'marks', `<div class="card"><h2 class="card-h">${icon('image')} Logo-Pool für Börsenneulinge</h2><div class="body" id="marksAdmin"><p class="muted">Lade …</p></div></div>`)}
     ${panel('control', 'firms', `<div class="card"><h2 class="card-h">${icon('rocket')} Spielerfirmen</h2><div class="body" id="firmsAdmin"><p class="muted">Lade …</p></div></div>`)}
-    ${panel('control', 'reset', `<div class="card"><h2 class="card-h">${icon('refresh')} Börse neu aufsetzen (mit Vorgeschichte)</h2><div class="body" id="phAdmin">${phHtml()}</div></div>`)}`;
+    ${panel('control', 'reset', `<div class="card"><h2 class="card-h">${icon('refresh')} Börse neu aufsetzen (mit Vorgeschichte)</h2><div class="body">
+      <p class="small muted">Rechnet ein ganzes Vorjahr durch und startet danach alle Depots neu. Erst eine Vorschau, übernommen wird nur nach Bestätigung (vorher automatische Sicherung).</p>
+      ${dangerZone('ph', `<div id="phAdmin">${phHtml()}</div>`, { hint: 'setzt alle Depots zurück', open: ['running', 'applying', 'ready'].includes(ph?.state) })}</div></div>`)}`;
 }
 
 // ================================================================ Ereignisse & Meldungen
@@ -100,12 +109,17 @@ function eventsHtml() {
           <div class="adm-f"><label for="ntSource">Standardregion der Quelle (nur ohne Schlagwort und Modellregion)</label><select id="ntSource"><option value="">keine</option>${Object.entries(NT_REGIONS).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></div>
           <div class="adm-go"><button type="button" class="btn ghost" data-a="newsTest">Auswerten</button></div>
           <div id="ntOut" aria-live="polite"></div></div>
+        <div class="adm-tile wide"><h4>Echte Meldungen: Original und Wiborien-Fassung</h4>
+          <p class="muted small">Spieler sehen nur die Fassung (übertragen oder als Lagemeldung verallgemeinert). Unsichtbare Meldungen wirken auf die Kurse, erscheinen aber nicht als Text.</p>
+          <div class="adm-go"><button type="button" class="btn ghost" data-a="wiboNews">Letzte Meldungen laden</button></div>
+          <div id="wnOut" aria-live="polite"></div></div>
       </div></section>
-      <section class="adm-sec"><h3 class="adm-sec-h">Saison</h3><div class="adm-tiles">
-        <div class="adm-tile wide"><h4>Saison vorzeitig beenden</h4>
-          <p class="small">Saison ${int(A.ov.season.n)} endet regulär ${when(A.ov.season.endsAt)}. Vorzeitiges Beenden setzt alle Depots zurück und erstellt Rückblicke.</p>
-          <div class="adm-danger"><button type="button" class="btn sell" data-a="endSeason">Saison jetzt beenden …</button></div></div>
-      </div></section>
+      <section class="adm-sec"><h3 class="adm-sec-h">Saison</h3>
+        <p class="small">Saison ${int(A.ov.season.n)} endet regulär ${when(A.ov.season.endsAt)}.</p>
+        ${dangerZone('endSeason', `<div class="adm-tile wide"><h4>Saison vorzeitig beenden</h4>
+          <p class="small">Vorzeitiges Beenden setzt alle Depots zurück und erstellt Rückblicke.</p>
+          <div class="adm-danger"><button type="button" class="btn sell" data-a="endSeason">Saison jetzt beenden …</button></div></div>`, { hint: 'setzt alle Depots zurück' })}
+      </section>
     </div></div>
     <div class="card"><h2 class="card-h">Lage <span class="muted small">nur lesen</span></h2><div class="body"><dl class="kv">
       <dt>Saison</dt><dd>${int(A.ov.season.n)} · endet ${when(A.ov.season.endsAt)}</dd>
@@ -174,7 +188,7 @@ function econHtml() {
           <p class="muted small" id="scDesc">${esc(A.ov.scenarios?.[A.ov.scenario?.id]?.desc ?? scs[0]?.[1]?.desc ?? '')}</p>
           <div class="adm-go"><button type="button" class="btn ghost" data-a="scenario">Sofort anwenden …</button></div></div>
         <div class="adm-tile"><h4>Parlamentswahl</h4>
-          <p class="muted small">Regulär zur Saisonmitte${gv?.election && !gv.election.done ? ` (${when(gv.election.at)})` : ''}.</p>
+          <p class="muted small">Regulär zur Mitte jeder zweiten Saison${gv?.election && !gv.election.done ? ` (nächste: Saison ${gv.election.season ?? '–'}, ${when(gv.election.at)})` : ''}. Eine Wahl jetzt gilt als Neuwahl: Die nächste reguläre Wahl folgt zwei Saisons später.</p>
           <div class="adm-go"><button type="button" class="btn sell" data-a="election">Wahl jetzt abhalten …</button></div></div>
       </div></section>
       <section class="adm-sec"><h3 class="adm-sec-h">Unternehmen</h3>
@@ -251,6 +265,7 @@ const localInput = (ts) => { const d = new Date(ts - new Date(ts).getTimezoneOff
 
 export async function loadTours() {
   try { A.tours = (await api('/api/action/tournaments', { method: 'POST', body: {} })).tournaments; } catch (e) { toast(e.message, 'err'); return; }
+  if (A.sec === 'control') refreshHead();
   const el = $('#tourAdmin');
   if (!el) return;
   const modes = Object.entries(A.tours.modes ?? {});
@@ -485,6 +500,9 @@ const pctS = (x, d = 1) => (x === null || x === undefined ? '–' : `${x >= 0 ? 
 export async function loadPrehistory() {
   clearTimeout(phPoll);
   try { ph = await api('/api/admin/prehistory'); } catch (e) { toast(e.message, 'err'); return; }
+  const was = A.ph?.state;
+  A.ph = ph;   // für den Statuskopf der Spielsteuerung
+  if (A.sec === 'control' && was !== ph.state) refreshHead();
   const el = $('#phAdmin');
   if (!el) return;
   // Eingaben beim Neuzeichnen behalten (Polling während der Simulation)
@@ -687,8 +705,17 @@ export async function controlAction(a) {
     $('#ntOut').innerHTML = '<p class="muted small">Werte aus …</p>';
     try {
       const r = await api('/api/admin/newstest', { method: 'POST', body: { title, source: $('#ntSource')?.value || undefined } });
-      $('#ntOut').innerHTML = `<div class="grid2">${analysisBox('Regelwerk', r.rules)}${r.llm ? analysisBox(`Sprachmodell (${num(r.llmMs / 1000, 1)} s)`, r.llm) : r.llmError ? `<div><h4 class="h4">Sprachmodell</h4><p class="down small">Fehler: ${esc(r.llmError)} – im Spiel gilt dann das Regelwerk.</p></div>` : `<div><h4 class="h4">Sprachmodell</h4><p class="muted small">Nicht eingerichtet (${goSet('news', 'Einstellungen → KI-Auswertung')}).</p></div>`}</div>`;
+      $('#ntOut').innerHTML = `${wiboLine(r.wibo)}<div class="grid2">${analysisBox('Regelwerk', r.rules)}${r.llm ? analysisBox(`Sprachmodell (${num(r.llmMs / 1000, 1)} s)`, r.llm) : r.llmError ? `<div><h4 class="h4">Sprachmodell</h4><p class="down small">Fehler: ${esc(r.llmError)} – im Spiel gilt dann das Regelwerk.</p></div>` : `<div><h4 class="h4">Sprachmodell</h4><p class="muted small">Nicht eingerichtet (${goSet('news', 'Einstellungen → KI-Auswertung')}).</p></div>`}</div>`;
     } catch (e) { $('#ntOut').innerHTML = ''; toast(e.message, 'err'); }
+  } else if (a === 'wiboNews') {
+    $('#wnOut').innerHTML = '<p class="muted small">Lade …</p>';
+    try {
+      const r = await api('/api/admin/wibonews');
+      const st = r.stats ?? {};
+      const rows = (r.items ?? []).map((x) => `<tr><td class="small">${esc(when(x.ts))}</td><td class="small">${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a>` : esc(x.title)}<br><span class="muted">${esc(x.source)}</span></td><td class="small">${x.wibo ? `${esc(x.wibo)}${x.text ? `<br><span class="muted">${esc(x.text)}</span>` : ''}` : x.merged ? `<span class="muted">zusammengefasst mit „${esc(x.merged)}“</span>` : '<span class="muted">unsichtbar</span>'}<br><span class="muted">${esc(WIBO_KIND[x.kind] ?? x.kind)} · ${esc(x.why ?? '')}${x.by ? ` · ${x.by === 'llm' ? 'Sprachmodell' : 'Vorlage'}` : ''}</span></td></tr>`).join('');
+      $('#wnOut').innerHTML = `<p class="small">Bisher ${int(st.wirtschaft ?? 0)} übertragen, ${int(st.lage ?? 0)} als Lagemeldung, ${int(st.still ?? 0)} unsichtbar (davon ${int(st.zusammengefasst ?? 0)} mit einer früheren Meldung zusammengefasst), ${int(st.fortsetzung ?? 0)} als Fortsetzung · ${int(st.llm ?? 0)} Fassungen vom Sprachmodell, ${int(st.regel ?? 0)} aus Vorlagen, ${int(st.verworfen ?? 0)} Modellantworten verworfen${r.reject ? ` (zuletzt: „${esc(r.reject.text)}“ – ${esc(r.reject.why)})` : ''}.</p>
+        ${rows ? `<div style="overflow-x:auto"><table class="small"><thead><tr><th>Zeit</th><th>Original</th><th>Wiborien-Fassung</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted small">Noch keine echten Meldungen.</p>'}`;
+    } catch (e) { $('#wnOut').innerHTML = ''; toast(e.message, 'err'); }
   } else if (a === 'broadcast') {
     const text = $('#bcText').value.trim();
     if (!text) return;

@@ -6,6 +6,7 @@ import { toast, ask } from './ui.js';
 import { esc, int, num } from './util.js';
 import { icon } from './icons.js';
 import { paint, lineChart } from './charts.js';
+import { areaHead } from './adminhead.js';
 
 let tab = localStorage.getItem('wibo.admin.dat') || 'usage';
 let U = null, SV = null, INFO = null, err = '';
@@ -25,7 +26,7 @@ const FN_LABEL = {
   battles: 'Battles ansehen', challenge: 'Herausfordern', respond: 'Herausforderung beantworten', rematch: 'Revanche', queue: 'Battle-Warteschlange', queueLeave: 'Warteschlange verlassen',
   liveBattles: 'Live-Battles', tournaments: 'Turniere ansehen', tourJoin: 'Turnier beitreten', tourLeave: 'Turnier verlassen', evtView: 'Sonderereignisse',
   clans: 'Clans ansehen', clan: 'Clan ansehen', clanCreate: 'Clan gründen', clanJoin: 'Clan beitreten', clanDecline: 'Clan-Einladung ablehnen', clanLeave: 'Clan verlassen',
-  clanKick: 'Mitglied entfernen', clanInvite: 'In Clan einladen', clanSettings: 'Clan-Einstellungen', fundOpen: 'Fonds eröffnen', fundInvest: 'In Fonds einzahlen', fundRedeem: 'Fondsanteile zurückgeben',
+  clanKick: 'Mitglied entfernen', clanInvite: 'In Clan einladen', clanSettings: 'Clan-Einstellungen', clanEmblem: 'Clan-Wappen ändern', clanMarks: 'Clan-Wappen laden', fundOpen: 'Fonds eröffnen', fundInvest: 'In Fonds einzahlen', fundRedeem: 'Fondsanteile zurückgeben',
   coach: 'Coach ansehen', coachAsk: 'Coach fragen (KI)', coachHelp: 'Hilfe-Chat (KI)', coachResult: 'Coach-Antwort', tradeJournal: 'Trade-Auswertung', rivalInterviews: 'Rivalen-Interviews', seasonReview: 'Saisonrückblick',
   inbox: 'Posteingang', inboxAct: 'Posteingang verwalten', dmList: 'Nachrichten', dmThread: 'Unterhaltung lesen', dmSend: 'Nachricht senden', dmAct: 'Unterhaltung verwalten',
   dmBlock: 'Blockieren', dmUnblock: 'Blockade aufheben', dmPolicy: 'Nachrichten-Freigabe', dmReport: 'Nachricht melden', profile: 'Profil ansehen', friends: 'Freunde',
@@ -154,7 +155,7 @@ const TABS = [['usage', 'Nutzung', 'chart-up'], ['survey', 'Umfrage', 'chat'], [
 export function dataHtml() {
   if (!TABS.some((t) => t[0] === tab)) tab = 'usage';
   const body = err ? `<p class="err-line">${esc(err)}</p>` : tab === 'usage' ? usageHtml() : tab === 'survey' ? surveyHtml() : privacyHtml();
-  return `<div class="subtabs" role="tablist" aria-label="Daten">${TABS.map(([id, l, ic]) => `<button type="button" role="tab" data-dattab="${id}" aria-selected="${id === tab}">${icon(ic)} ${esc(l)}</button>`).join('')}</div>
+  return `${areaHead('data')}<div class="subtabs" role="tablist" aria-label="Daten">${TABS.map(([id, l, ic]) => `<button type="button" role="tab" data-dattab="${id}" aria-selected="${id === tab}">${icon(ic)} ${esc(l)}</button>`).join('')}</div>
     <div class="dat-admin" role="tabpanel">${body}</div>`;
 }
 function paintSec() {

@@ -57,6 +57,7 @@ Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr
 | `company` | `symbol` | `{company}` |
 | `candles` | `symbol` | `{candles}` – wie bei `subscribe`: mindestens die letzten 500 Minutenkerzen, dazu alles seit der gezeigten Sitzung (Krypto: 24 Stunden), höchstens 1.500 |
 | `chart` | `symbol, range ('1T'\|'1W'\|'1M'\|'1Q'\|'1J'\|'Max'), fine?` | `{chart}` – Kursverlauf für einen Zeitraum, siehe unten (nur lesend, ohne Anmeldung); `fine: true` (nur `1T`) liefert zusätzlich die 5-Sekunden-Kerzen |
+| `mstats` | – | `{mstats: {day, from: {w, m, s}, rows: {SYM: [Bezug Woche, Bezug Monat, Bezug Saison, RSI 14]}, sp: {SYM: [24 Werte]}}}` – Kennzahlen der Handelsansichten Liste, Terminal und Heatmap (nur lesend, ohne Anmeldung): Bezugskurse für die Veränderung über 5 Handelstage, einen Spielmonat und die laufende Saison (`from`: ab welchem Handelstag; junges Spiel: erster vorhandener Tag), RSI über 14 Tagesschlüsse (`null` bei weniger Daten) und der Tagesverlauf verdichtet auf 24 Punkte in Basispunkten zum Vortagesschluss. Tagesbalken werden je Handelstag einmal gelesen, die Antwort höchstens alle 5 s neu gerechnet |
 | `calendar` | – | `{calendar: {items[], day, reportingSeason, now}}` |
 | `briefing` | – | `{briefing}` |
 | `leaderboard` | – | `{leaderboard}` |
@@ -88,10 +89,12 @@ Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr
 | `clanInvite` | `name` (nur Mitglieder; 7 Tage gültig) | `{clan}` |
 | `clanSettings` | `open` (nur Gründer) | `{clan}` |
 | `fundOpen` | – (nur Gründer; legt das Fondskonto `f:<clanId>` an) | `{clan}` |
-| `fundInvest` | `amount` (€, aus dem Hauptdepot in den Fonds des eigenen Clans, zum aktuellen NAV) | `{result: {units, nav, amount}, clan}` |
-| `fundRedeem` | `clanId, units` oder `all: true` | `{result: {units, nav, amount}, clan}`; Fehler, wenn das freie Fondsguthaben nicht reicht |
-| `fundMandate` | `mandate` (`frei`, `dividende`, `wachstum`, `defensiv` = „Absicherung“; nur Clanleitung) | `{clan}`; neue Fondskäufe werden gegen Mandat und größte Einzelposition (`fundMaxPosPct`) geprüft |
+| `fundInvest` | `amount` (€, aus dem Hauptdepot in den Fonds des eigenen Clans, zum Ausgabepreis: im Börsen- und Abendhandel der NAV, nachts/Vorbörse/Eröffnungsauktion zu den vorbörslichen Indikationen) | `{result: {units, nav, amount}, clan}` – `nav` = angewandter Ausgabepreis |
+| `fundRedeem` | `clanId, units` oder `all: true` | `{result: {units, nav, amount}, clan}` (Rücknahmepreis wie bei `fundInvest`); Fehler, wenn das freie Fondsguthaben nicht reicht |
+| `fundMandate` | `mandate` (`frei`, `dividende`, `wachstum`, `defensiv` = „Absicherung“; nur Clanleitung, nur solange keine anderen Anleger Anteile halten – sonst per `fundVoteStart`) | `{clan}`; neue Fondskäufe werden gegen Mandat und größte Einzelposition (`fundMaxPosPct`) geprüft |
 | `fundAccess` | `access` (`leitung` oder `manager`), `managers[]` (Namen von Mitgliedern, höchstens `fundManagersMax`; nur Clanleitung) | `{clan}`; `clan.club.fund` enthält `mandate{kind, label, desc, maxPosPct}`, `mandates[]`, `access`, `managers[{name, lead}]`, `frontMin`, `perf{rate, cap, gain, fee, shares[{name, orders, share, fee, forfeited}]}`, `flags[{ts, season, name, symbol, side, ownQty, fundQty, mins}]`, `log[{ts, text}]` |
+| `fundVoteStart` | `type` (`mandate` mit `mandate`, `trade` mit `symbol, side ('buy'/'sell'), pct` (1–100 % des Fondsvermögens), `manager` mit `candidate` (Name eines Mitglieds)), `clanId?` | `{vote: {id}, clan}`; Rechte: Mandat nur Clanleitung, große Order nur Fondsmanager, Misstrauensvotum ab `fundVoteMinStakePct` % der Anteile; je Art eine offene Abstimmung, danach `fundVoteCooldownH` Spielstunden Pause |
+| `fundVote` | `voteId, choice ('yes'/'no'), clanId?` (nur Anleger, die beim Start Anteile hielten; änderbar bis zur Entscheidung) | `{vote: {id, status ('open'/'angenommen'/'abgelehnt'), result}, clan}`; `clan.club.fund.votes` = `{open[], past[], can{mandate, trade, manager} (null = darf starten, sonst Grund), types[{key, label, who}], candidates[], rules{tradePct, quorum, hours, coolH, minStake}, directMandate}`, je Abstimmung `{id, type, label, question, by, createdAt, endsAt, status, result, decidedAt, quorum, yes, no, voted (Anteil der stimmberechtigten Anteile), eligible, ballots, my, myWeight, canVote, params}`; `holdings[].votes` für Anleger ohne Mitgliedschaft |
 | `tournaments` | – | `{tournaments}` (siehe **tournaments**) |
 | `tourJoin` | `tournamentId` (bis Anmeldeschluss) | `{tournaments}` |
 | `tourLeave` | `tournamentId` (bis Anmeldeschluss) | `{tournaments}` |
@@ -105,7 +108,7 @@ Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr
 |---|---|
 | `hello` | `{market, news[], events[], parliament, leaderboard, motd, sectors, battleModes, achievements}` |
 | `market` | jede Taktung: `{market}` – `market.indices[{id, name, value, change}]` (WIBO-10, WIBO-Mid, WIBO-Small, WIBO-All-Share), Ticker mit `seg` (large/mid/small) und `turnover` (bis 0.24: zusätzlich `trades[]`, ungenutzt) |
-| `book` | `{symbol, depth: {bids[{price,qty,count}], asks[]}, tape[], candle, fc, indicative, status}` – `fc`: laufende 5-Sekunden-Kerze `{t, o, h, l, c, v}` (oder `null`) |
+| `book` | `{symbol, depth: {bids[{price,qty,count}], asks[]}, tape[], candle, fc, indicative, status}` – `tape[]`: `{symbol, price, qty, side, ts, auction, evening}`, ohne Kennzeichen, ob ein Spieler beteiligt war (eigene Abschlüsse erkennt der Client über `myTrades`: gleiche `ts`, `price`, `qty`) – `fc`: laufende 5-Sekunden-Kerze `{t, o, h, l, c, v}` (oder `null`) |
 | `px` | `{s, p}` – Zwischenkurs NUR für die Anzeige (Einstellung „Zwischenkurse für die Anzeige“, Standard alle 500 ms): nur an Clients im Vordergrund mit abonniertem Symbol `s`, nur bei Änderung, immer innerhalb von Geld/Brief. Kein Handelskurs – Orders, Stopps, Alarme, Hebelprodukte, Rangliste und Kerzen nutzen ihn nicht; der nächste echte Takt ersetzt ihn |
 | `portfolio` | `{portfolio, battlePortfolio, battle, fundPortfolio}` bei Änderungen bzw. alle 3 Takte |
 | `leaderboard` | alle 5 Takte |
@@ -118,6 +121,7 @@ Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr
 | `tournament` | `{text}` – neues Turnier angekündigt (an alle) |
 | `evt` | `{what: 'special'\|'finale', …}` – Sonderturnier angekündigt bzw. Saisonfinale-Woche beginnt (an alle) |
 | `dividend` | `{symbol, amount}` |
+| `impact` | `{symbol, permPct}` – dauerhafter Teil des Kursimpulses eigener Aufträge in diesem Wert seit dem letzten Takt (ab 0,05 %, exchange.js `#permImpact`) |
 | `condTriggered` | `{text, order?}` |
 | `marginWarning` / `marginCall` | `{usage}` / `{text}` |
 | `regulator` | `{case, text}` |
@@ -156,7 +160,7 @@ Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr
 - Das 120-Tage-Limit von `company.dailyBars` gilt hier nicht.
 - `1T` zusätzlich: `fineLevels` – feinere Kerzenlängen für den Zoom (ms, von grob nach fein; bei `candleMs` 60 000: 30 000, 15 000, 5 000; Turbo: 5 000). Mit `fine: true` außerdem `fine: {ms, t0, rows: [[k, o, h, l, c, v], …]}` – 5-Sekunden-Kerzen seit `since` aus dem Speicher des Servers (letzte Stunde Handel, nach einem Neustart leer), Zeit `t = t0 + k × ms`. Gröbere Stufen (15 s, 30 s) bildet der Client daraus.
 
-**parliament**: `{id, bill {id, title, effects, macro, axis}, endsAt, secretFrom, secret, yes, no (null in der verdeckten Phase), voters, quorum, weight, baseline, probability, register[{name, pct, yes}], myVote, myConflict, sectors, source, inForceDays, laws[], history[]}`
+**parliament**: `{id, bill {id, title, effects, macro, axis}, endsAt, secretFrom, secret, yes, no (null in der verdeckten Phase), voters, quorum, weight, baseline, probability, register[{name, pct, yes}], myVote, myConflict, myVoid, preVote, preVoteMin, sectors, source, inForceDays, laws[], history[]}` – `weight`: Gewicht der zählenden Spielerstimmen, stetig `playerWeight · n/(n+ref)` (`quorum` ist für das Parlament ohne Wirkung und bleibt nur aus Verträglichkeit); die Markterwartung (`probability`, `pParl`) folgt den Stimmen gebündelt, höchstens alle `polRepriceMin` Handelsminuten. `myVoid`: eigene Stimme ruht (Aufsicht: Handel vor der Stimme). `preVote` (nur persönlich): `{minutes, trades[] (Symbole), until?, yesRisk?, noRisk?}` – eigener Handel in betroffenen Werten der letzten `polPreVoteMin` Handelsminuten, mit dem eine Ja- bzw. Nein-Stimme jetzt ruhen würde.
 
 **battles**: `{active, account, invites[], history[], queue, modes, durations}`
 
@@ -164,13 +168,16 @@ Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr
 
 **league**: `{tier, tierIndex, group, tiers[], size, promote, relegate, table[{pos, name, returnPct, trades, me, level}]}`
 
-**leaderboard**: `{season, minTrades, equity[], unranked, day[], week[], sharpe[], elo[], hallOfFame[], clans[{id, name, tag, members, ranked, open, returnPct, nav, rank}], tournamentHall[] (wie tournaments.hall)}`
+**leaderboard**: Saisonwertung nach latenter Steuer – `equity[].equity`, `returnPct` und `scorePct` rechnen mit
+`game.rankEquity` (Depotwert minus `tax.latent`, Schwankungsabzug aus den Tagesschlüssen vor Steuer); `day[]`/`week[]`
+mit dem Depotwert vor latenter Steuer. Die latente Steuer anderer Spieler wird nicht ausgeliefert.
+`{season, minTrades, equity[], unranked, day[], week[], sharpe[], elo[], hallOfFame[], clans[{id, name, tag, members, ranked, open, returnPct, nav, rank}], tournamentHall[] (wie tournaments.hall)}`
 
 **liveBattles.live[]**: zusätzlich `tournament` (Turniername oder null).
 
 **fundPortfolio**: wie **portfolio** mit `kind: 'fund'`, dazu `nav, totalUnits, returnPct` (NAV-Rendite ggü. 100). Fondskonten: nur long (keine Leerverkäufe), kein Margin.
 
-**clan**: `{club: {id, name, tag, open, founder, isFounder, member, createdAt, rank, returnPct, ranked, maxMembers, minTrades, members[{name, joinedAt, founder, returnPct, trades, ranked, level, online}], invites[{name, ts}] (nur Gründer), wall ('clan:<id>' für Mitglieder, sonst null), fund: null | {id, nav, returnPct, totalUnits, equity, cash, free, openedAt, manager, isManager, trades, feeRate, feesPaid, maxInvest, minInvest, positions[{symbol, qty, avgCost, last, mark?, value, pnlPct, weight}] (value/pnlPct/weight zum Bewertungskurs `mark`, falls abweichend), holders[{name, units, value, share}], myUnits, myValue} (Nicht-Mitglieder ohne Anteile: nur {nav, returnPct, totalUnits, equity})} | null, invites[{clubId, name, tag, members, ts}], holdings[{clubId, name, tag, units, nav, value, free, member}], fundValue}` – mit `clanId` nur `{club}`.
+**clan**: `{club: {id, name, tag, open, founder, isFounder, member, createdAt, rank, returnPct, ranked, maxMembers, minTrades, members[{name, joinedAt, founder, returnPct, trades, ranked, level, online}], invites[{name, ts}] (nur Gründer), wall ('clan:<id>' für Mitglieder, sonst null), fund: null | {id, nav, tradeNav?, returnPct, totalUnits, equity, cash, free, openedAt, manager, isManager, trades, feeRate, feesPaid, maxInvest, minInvest, positions[{symbol, qty, avgCost, last, mark?, value, pnlPct, weight}] (value/pnlPct/weight zum Bewertungskurs `mark`, falls abweichend), holders[{name, units, value, share}], myUnits, myValue} (Nicht-Mitglieder ohne Anteile: nur {nav, returnPct, totalUnits, equity})} | null, invites[{clubId, name, tag, members, ts}], holdings[{clubId, name, tag, units, nav, tradeNav?, value, free, member}], fundValue}` – `tradeNav`: Ausgabe-/Rücknahmepreis, nur wenn er vom Anteilswert abweicht (nachts zu den Indikationen statt zu Schlusskursen) – mit `clanId` nur `{club}`.
 
 **tournaments**: `{list[{id, name, size, mode, modeName, durationMin, auto, special, evt, signupEndsAt, status ('signup'|'running'|'done'|'cancelled'), createdAt, reason, players[{name, seed, elo}], count, joined, round, totalRounds, startedAt, endedAt, winnerName, runnerUpName, rounds[{name, matches[{aName, bName, aSeed, bSeed, status ('pending'|'running'|'done'), battleId, note, winnerName, me, aReturn?, bReturn?, endsAt?}]}]}], hall[{id, name, winner, runnerUp, players, modeName, endedAt, season}], sizes, modes, durations}`
 
@@ -190,7 +197,7 @@ Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr
 | `government` | – | `{government}` |
 | `partyFound` | `name (3–32), short (2–5 Großbuchstaben/Ziffern), pos? {markt, staat, oeko} (−1…1)` | `{government}` – kostet 5.000 € |
 | `partyJoin` / `partyLeave` | `partyId` (bei join) | `{government}` |
-| `electionVote` | `partyId` | `{government}` – bis zur Wahl änderbar |
+| `electionVote` | `partyId` | `{government}` – nur in der Wahlsaison (`election.open`), bis zur Wahl änderbar |
 | `noConfidenceVote` | `yes` | `{government}` |
 | `lobby` | `partyId, amount (≥ 5.000), sector, direction ('plus'\|'minus')` | `{entry, government}` – öffentlicher Eintrag im Lobbyregister |
 | `propose` | `template, sector` (Bausteine siehe `info.billTemplates`) | `{parliament}` – nur Parteimitglieder, eine offene Vorlage je Spieler |
@@ -237,7 +244,7 @@ Preiseinheiten: Anleihen in € je 100 € Nennwert, `OEL` je Barrel, `GAS` je M
 `proposals[{id, title, by, party, cosigners (ohne Antragsteller), needed (inkl. Antragsteller), byGov, ts, effects, cost, axis, mine, signed}]`, `templates`, `stages`, `laws[{title, inForceDay, cost}]`, `history[{title, passed, reason, share (null möglich), expected, source, proposer, playerVotes, playerYes, conflicts, ts}]`.
 Hinweise: Ohne laufende Abstimmung ist `source` der Name des Parlaments, sonst der Herkunftsschlüssel der Vorlage. `mine`/`signed` und `myVote` stehen nur in persönlichen Antworten; Broadcasts enthalten sie nicht. `propose`, `cosign` und `withdrawBill` werden nicht an alle gesendet – Clients laden `parliament` bei Bedarf neu.
 
-**government**: `{parties[{id, name, short, color, pos, npc, members, founder, memberNames, funds, onBallot, seats, projected, poll}], seatsTotal, threshold, minMembers, foundCost, lobbyMin, coalition {parties[], leader, head, formedAt, agenda[{id, title, done}], seats}|null, ministers[{id (Ressort), name (Person), sectors[], party (Kürzel), player}] (Ressortname über `info.ministries` per `id`), polls[{ts, day, institute, shares{partyId: Anteil}}], election {at, done, voters, myVote, weight}, lastResult {shares, seats, turnout}, chamber {pos}, budget {debt, deficit, structural, rating, crisis, riskPremium, history[{day, debt, deficit, rp}]}, lobby[{ts, name, party, amount, sector, direction}], noConfidence {endsAt, alt[], voters, myVote}|null, history[], me {party, office {ministry, sectors}|null, mp}}` – `me`, `election.myVote` und `noConfidence.myVote` nur in persönlichen Antworten (Broadcast: `me: null`).
+**government**: `{parties[{id, name, short, color, pos, npc, members, founder, memberNames, funds, onBallot, seats, projected, poll}], seatsTotal, threshold, minMembers, foundCost, lobbyMin, coalition {parties[], leader, head, formedAt, agenda[{id, title, done}], seats, midterm {season, done, total, tone ('streit'|'mittel'|'gut')}|null}|null, ministers[{id (Ressort), name (Person), sectors[], party (Kürzel), player}] (Ressortname über `info.ministries` per `id`), polls[{ts, day, institute, shares{partyId: Anteil}}], election {at, done, season (Wahlsaison), open (Stimmabgabe möglich: nur in der Wahlsaison), termSeasons (Saisons je Legislatur, 2), next {season, at} (nächste reguläre Wahl, nach der Auszählung die übernächste Wahlsaison), voters, myVote, weight}, lastResult {shares, seats, turnout}, chamber {pos}, budget {debt, deficit, structural, pending (beschlossene Gesetzeskosten im Aufbau, % BIP p. a.), cycS {cyc, un} (Konjunktur- und Arbeitsmarktkomponente, verzögert), rating, crisis, riskPremium, history[{day, debt, deficit, rp}]}, lobby[{ts, name, party, amount, sector, direction}], noConfidence {endsAt, alt[], voters, myVote}|null, history[], me {party, office {ministry, sectors}|null, mp}}` – `me`, `election.myVote` und `noConfidence.myVote` nur in persönlichen Antworten (Broadcast: `me: null`).
 
 **briefing** (zusätzlich): `curve, assets[{symbol, name, kind, last, change, yield}], government {coalition, rating, election (Zeitpunkt oder null)}, scenario`.
 
@@ -347,7 +354,16 @@ Gruppe „KI-Auswertung“: `news.llmEnabled`, `news.llmUrl` (OpenAI-kompatibel,
     `weekendEnd`, `turboEvening` (`TURBO_EVENING`), `eveningSpread`, `eveningMaxOrder`, `eveningVol`.
 - **Hauptversammlungen**: `agmList` → `{agm: {open[], history[], advisor}}`; `agmVote {id, choices: {key: 'yes'|'no'|'abstain'}}`
   (nur Aktionäre, Hauptdepot). Server → Client `agm`. Admin-Aktion `agm` (`value`: Symbol). Einstellungen `agmEnabled`,
-  `agmMaxOpen`, `agmFundWeight`. Zustand `meta.agm`.
+  `agmMaxOpen`, `agmFundWeight`, `agmSpecialDivPerYear` (Sonderdividende im Mittel so oft je Aktie und Spieljahr, auf die
+  Saisonlänge umgerechnet; Betrag 0,5–1,5 % des Kurses; Standard 1). Punkt `key: 'auditor'` (Wahl des Abschlussprüfers,
+  ohne Kurswirkung) füllt Tagesordnungen mit nur einem Punkt auf. Am Ex-Tag einer Sonderdividende sinkt auch der innere
+  Wert um den Betrag (`s.fund.payLog`). Zustand `meta.agm`.
+- **Dauerhafter Kursimpuls** (exchange.js `#permImpact`): Aggressor-Ausführungen von Spielern (alle Konten) verschieben
+  den fairen Kurs um P(Q_neu) − P(Q_vorher) mit P(Q) = `impactPermShare` · `impactPerDepth` · min(x, √x), x = |Q| /
+  Markttiefe, Q = Summe der Ausführungen derselben Person im Wert (klingt mit `impactMetaHalfLifeDays` ab); höchstens
+  `impactPermMax` je Auftrag und `impactPermDayCap` je Wert und Tag; der abklingende Impuls (`s.imp`) bekommt nur den Rest
+  (1 − `impactPermShare`). Bots unverändert. Ursache „Orderfluss: große Aufträge …“ in `causes`; Nachricht `impact`;
+  `ex.metaActive(owner, symbol)` verlängert die Schutzfrist der Hebelprodukte. Schalter `playerPermImpact`.
 - **Tippspiel**: `predictList` → `{predict: {open[], waiting[], done[], board[], me, season, history}}`; `predictTip {id, choice}`.
   Server → Client `predict` (neue Fragen), `predictResult {ok, pts, streak}`. Einstellung `predictEnabled`. Zustand `meta.predict`.
 - **Plan & Watchlist**: `plan` → `{plan: {orders[], alerts[], watch[], events[], recap, clan}}`; `watch {symbol}` → `{watch[]}`
@@ -616,13 +632,57 @@ der Client fragt per `GET /api/admin/ops` nach. Entwürfe werden nie automatisch
   (Budget je Zweck und Stunde, 0 = nur Vorlagen; Vorbelegung `OPS_LLM_PER_HOUR`). Zwecke: `opsSummary`, `opsDraft`.
 - Die Admin-Übersicht enthält zusätzlich `newsAnalysis.hub` (= `status`).
 
+### Text-Werkstatt der Offline-Texte (Admin, `src/routes/werkstatt.js`)
+
+Alle Routen verlangen einen Admin (sonst 401/403); Fehler kommen als 400 mit deutscher Meldung. Regeltexte höchstens
+600 Zeichen, nur geparst (nie ausgeführt). Ausführlich: docs/OFFLINE-TEXTE.md, Abschnitt 11.
+
+| Methode | Pfad | Antwort |
+|---|---|---|
+| GET | `/api/admin/werkstatt` | `{zwecke[{id, gebiet, label, ki, eigene, kandidaten, aus, bewertet, proben, varianz}], varianz {laeuft, fortschritt, at, beispiele}, einstellungen {schatten, lernen, spieler, nurOffline}, summen}` |
+| GET | `/api/admin/werkstatt/zweck/:id` | Einzelansicht: `{regeln[{name, varianten[{key ('Zweck/Regel~Prüfsumme'), i, text, eigen, aus, hoch, runter, faktor}]}], weitere, eigene, kandidaten, lernen, proben, varianz, daten, lernbarStelle}` |
+| POST | `/api/admin/werkstatt/zweck/:id/vorschau` | Body `{n? (1–10), t?, regel?}` → `{texte[{text, titel}], baustein {regel, proben[{text, pruefung}]} \| null, quelle ('aktuell'\|'beispiel')}`; speichert nichts |
+| POST | `/api/admin/werkstatt/variante` | Body `{zweck, regel, t, w? (0,1–5)}` → `{eigen, detail}`; Syntax-, Längen-, Regel- und Prüffehler → 400 (Audit `werkVariante`) |
+| DELETE | `/api/admin/werkstatt/variante/:vid` | eigenen Baustein entfernen → `{detail}` |
+| POST | `/api/admin/werkstatt/kandidat/:kid` | Body `{aktion: 'frei'\|'weg', regel?, t?}` → `{kand, eigen?, detail}` (Audit `werkFreigabe`/`werkVerworfen`) |
+| POST | `/api/admin/werkstatt/aus` | Body `{key: 'Zweck/Regel~Prüfsumme', aus}` → `{key, aus}`; ein alter Schlüssel `Zweck/Stelle#i` wird auf die stabile Kennung umgestellt |
+| POST | `/api/admin/werkstatt/bewertung` | Body `{text, gut}` → Admin-Stimme (zählt dreifach), eine je Text |
+| POST | `/api/admin/werkstatt/varianz` | Body `{zwecke?, beispiele? (20–500)}` → `{laeuft, gesamt}`; Messung im Worker, eine gleichzeitig |
+| GET | `/api/admin/werkstatt/auswertung?tage=7` | Auswertung der echten Texte: `{tage, bisTag, modus, schatten, summen, zwecke[{art, zweck, ki, texte, saetze, neueSaetze, eroeffnungWdh, pruefFehler, ausfall, vorlageNotfall}], abgelehnt, ohneOffline}` |
+| GET | `/api/admin/werkstatt/export` | `{format: 'wibosim-offtext-werkstatt', formatVersion (2), erstellt, bausteine, aus, bewertungen}`; Import liest auch Version 1 (alte Index-Schlüssel werden umgestellt) |
+| POST | `/api/admin/werkstatt/import` | Body `{daten, ersetzen?}` (bis 1 MB) → `{neu, uebersprungen, fehler[], uebersicht}` |
+| POST | `/api/texte/bewertung` | Spieler (angemeldet): Body `{id?, text, gut}` → `{ok, varianten}`; `id` = Kennung aus `offId` (sonst wird der Text gesucht); eine Stimme je Text, 20 je Stunde; abgeschaltet über `offRatePlayers` |
+
+- `GET /api/info` enthält `offRate` (Bewertung durch Spieler an/aus).
+- Bewertbare Texte: In den Antworten der Aktionen `coach`, `coachAsk`, `coachHelp`, `coachResult`, `tradeJournal`, `paper`,
+  `npcPress`, `briefing`, `parliament`, `government`, `population` und `inbox` (nur Wochenbriefe) sowie in den Pushes
+  `parliament`/`government` tragen Objekte mit einem Offline-Text das Feld `offId: {text?, paras?, markt?, explain?}` –
+  je Textfeld die Kennung für `/api/texte/bewertung`. Nur angemeldet, nur bei eingeschalteter `offRatePlayers`, nie an
+  Modelltexten (`by: 'ki'`).
+- Einstellungen (Gruppe „KI-Auswertung“): `offShadow` (Offline-Schattenmodus, Standard aus), `offLearn` (Lernen aus
+  Modelltexten, Standard an), `offRatePlayers` (Standard an).
+
 ## Steuer, ETFs und Beteiligungen
 
 - `portfolio.tax`: `{on, enabled, nextSeason, rate, fullRate, allowance, stock, other, paid, withheld, refunded,
   allowanceLeft, allowanceUsed, stockLossPot, generalLossPot, taxable, latent}` bzw. `{on: false, exempt: 'battle'|'fund'}`.
+  `latent`: Steuer bei Glattstellung zum Bewertungskurs (Aktien, Anleihen, ETFs, Hebelprodukte zum Geldkurs, Clan-Fondsanteile
+  gegen Einstand) mit Töpfen und Freibetrag; negativ = Erstattung. Grundlage der Saisonwertung (`game.rankEquity`, auch
+  klassische Battles im Hauptdepot); `seasonRecap.recap` trägt dazu `grossEquity` und `latentTax`, der Saisonrückblick
+  `latentTax` und `returnAfterTaxPct`.
+- `portfolio.interest` (interest.js, Hauptdepot und Clan-Fonds): `{on, policyRate, creditRate, rebateRate, debitRate (Anteil
+  p. a.), creditBase, rebateBase, debitBase (€), accrued, accruedDebit (abgegrenzt, noch nicht gebucht), earned, paid
+  (gebucht in der Saison), bookDays, perYear}` bzw. `{on: false, exempt: 'battle'}`. Guthabenzins = max(0, Leitzins −
+  `cashRateSpread`) auf Bargeld ohne Leerverkaufserlöse, Zinsgutschrift auf Leerverkaufserlöse = max(0, Leitzins −
+  `shortRebateSpread`), Sollzins = Leitzins + `debitRateSpread` auf ein negatives freies Guthaben. Abgrenzung je Takt nach
+  Kalenderzeit, Buchung alle `interestBookDays` Handelstage zum Schluss und zum Saisonende. Journal: `kind: 'interest'`
+  (`side: 'interest'`, `realized` > 0, Kapitalertrag mit Abgeltungsteuer) bzw. `kind: 'debitInterest'` (`side:
+  'debitInterest'`, `realized` < 0, nicht abziehbar); `price` = Satz p. a. Einstellungen (Gruppe „Zinsen“):
+  `interestEnabled`, `cashRateSpread` (0,75 Pp.), `shortRebateSpread` (0,25 Pp.), `debitRateSpread` (4 Pp.),
+  `interestBookDays` (5).
 - `fill` und `dividend` (Server → Client) tragen `tax` (Einbehalt > 0, Erstattung < 0). Journal: `kind: 'tax'`,
   `side: 'tax' | 'taxrefund'`, `realized` = Wirkung aufs Geld.
-- Ticker mit `kind: 'etf'`: zusätzlich `nav, premium, ter, divYield, exDivIn`. `company` für ETFs: `etf {issuer, index,
+- Ticker mit `kind: 'etf'`: zusätzlich `nav, premium, ter, divYield, exDivIn`, außerhalb der Börsenzeit `inav` (indikativer NAV: Korb zu Abendquote bzw. vorbörslicher Indikation der Bestandteile; nur wenn er vom NAV zu Schlusskursen abweicht – der faire Kurs des ETF folgt ihm). `company` für ETFs: `etf {issuer, index,
   indexName, sectors[], nav, navPrev, premium, ter, accrued, lastDist, distYield, nextDistIn, distribution, dists[],
   members[{symbol, name, sector, units, weight, change}], sectorWeights[], sinceStart {day, etf, index}, nextReviewIn}`.
 - `company` für Aktien: `structure {shares, major[{name, rival, pct, qty, fundPct, level}], majorPct, playersPct,
@@ -749,7 +809,7 @@ stammen aus dem Spiel. Alle Aktionen nur angemeldet, über WebSocket oder `POST 
 - Kurschart: `myTrades {symbol}` → `{trades}` – eigene Käufe und Verkäufe des Werts in der laufenden Saison („Meine Trades“).
 - Einstieg und Journal: `onbSkip` → `{onb}`; `tradeJournal` → `{tradeJournal}`.
 - Indizes und Kalender: `indexDetail {id}` → `{index}`; `dayDates` → `{days}` (Handelstag → Datum).
-- Hebelprodukte: `derivs {symbol}` → `{derivs}`; `derivQuote {id}` → `{deriv}` (Optionsscheine und Turbos mit `event{add, pct, items[{kind, label, at, day, jumpPct, detail?}]}` – Ereignisaufschlag vor Terminen, bei Optionsscheinen zusätzlich `sigmaBase`, bei Turbos `askOnly: true`); `derivOrder {id, side, qty, account?, limit?, ack?, clientId?}` → `{order}`.
+- Hebelprodukte: `derivs {symbol}` → `{derivs}` (mit `spot` und `spotSrc`: `'last'` im Börsenhandel und nachts, `'evening'` im Abend-/Wochenendhandel – dann bepreist der Emittent an der Mitte des Market Makers im Basiswert, beim WIBO-10 am Stand aus diesen Mitten; Produkte ebenso mit `spotSrc`, fällige mit `settleRef{kind ('vwap' = Durchschnittskurs | 'close'), min, close}`); `derivKO` trägt `venue: 'evening'` bei einem Knock-out an der Abendmitte, `derivExpiry` `ref, refKind, guarded?` (Durchschnittskurs bzw. Schutz nach eigenem Handel); `derivQuote {id}` → `{deriv}` (Optionsscheine und Turbos mit `event{add, pct, items[{kind, label, at, day, jumpPct, detail?}]}` – Ereignisaufschlag vor Terminen, bei Optionsscheinen zusätzlich `sigmaBase`, bei Turbos `askOnly: true`; `sigma` eines Optionsscheins ist die implizite Vola seines Basispreises mit Put-Skew – tiefere Basispreise höher, BALANCING.md 59.7); `derivOrder {id, side, qty, account?, limit?, ack?, clientId?}` → `{order}`.
 - Direktnachrichten: `dmList` → `{dms}`; `dmThread {with}` → `{thread}`; `dmSend {to, text}` → `{…, dms}`;
   `dmAct {with, op: read|unread|star|unstar|archive|unarchive|delete}`, `dmBlock {with}`, `dmUnblock {with}`,
   `dmPolicy {policy: all|friends|none}` → `{dms}`; `dmReport {id, reason?}`.
@@ -1149,6 +1209,21 @@ vor dem Zurücksetzen der Depots) bekommt jeder Spieler, der gehandelt hat, eine
 ### Server → Client
 
 `hello.frames` und Rundruf `{type: 'frames', frames: {Spielername: Rahmen}}`, sobald sich gewählte Rahmen ändern.
+
+### Spielerfigur, Profilbanner und Vitrine (look.js)
+
+Eigene Figur aus Bausteinen (Katalog in `public/js/art/look.js`): `skin`, `face`, `hair`, `hc`, `eyes`, `brows`, `beard`, `glasses`, `ear`,
+`top`, `tc`, `ac`, `acc`, `mood`, `bg`, `banner`. Manche Teile sind erst ab einer Stufe oder mit einem Erfolg frei (der Server prüft beides).
+Wer keine Figur gewählt hat, behält Initialen bzw. Profilbild.
+
+| Typ | Daten | Antwort |
+|---|---|---|
+| `lookView` | – | `{look}`: `{look (gewählt oder null), suggest, level, showcase[], max, needs{Baustein: [{id, ok, need}]}}` (nur lesen) |
+| `setLook` | `{look?, show?}` – `look`: Objekt mit Kennungen (fehlende Bausteine bleiben), `null` = zurück zu Initialen/Profilbild; `show`: bis zu 6 freigeschaltete Erfolgs-IDs für die Vitrine | `{look}` wie `lookView`; Fehler bei unbekannten oder gesperrten Teilen |
+
+`hello.looks` ({Spielername: Code}) und Rundruf `{type: 'look', name, code}` (leerer Code = keine Figur). Der Code besteht aus den
+Listenplätzen je Baustein (Basis 36, durch Punkte getrennt, `lookDecode`). `profile` enthält zusätzlich `look` (Code oder `null`),
+`showcase[]` (Erfolgs-IDs der Vitrine) und `tierIndex` (Liga für den Liga-Rahmen).
 
 ### Admin
 
@@ -1557,6 +1632,9 @@ Fehler als `{error, code}`.
 | `GET /api/device/firmware` | OTA-Abbild (nur App) mit `X-Firmware-Version` und `X-Firmware-Sha256`; 404 ohne Firmware. Der Server merkt sich die Auslieferung und erwartet beim nächsten Abruf die neue Version. |
 | `POST /api/device/report` | ab Firmware 1.3.0: Selbsttest-Bericht (JSON, feste Felder, SSID wird nur gehasht gespeichert) → `{ok, at}` |
 | `POST /api/device/note/done` | ab Firmware 1.3.0: `{id}` Meldung im Band erledigt (auch im Posteingang gelesen) → `{ok, id, inbox}`; 404 `{code: "none"}` ohne offene Meldung |
+| `POST /api/device/act` | ab Firmware 1.5.0: Aktion per Taste `{page, act, nonce}` – `page` Seitennummer (wie beim Blättern) oder Seiten-ID, `act` aus `X-Act` (`up`/`dn` Tagestipp im Morgen-Briefing, `yes`/`no`/`abs` Abstimmung auf `abstimmung`, `acc`/`dec` Battle-Einladung auf `einladung`, `nx`/`ok`/`sk` Tippspiel auf `tipps`, `fr`/`ok`/`vw`/`ab` vorbereitete Order auf `freigabe`), `nonce` die 12 Hex-Zeichen aus `X-Act`. → 200 `{ok: true, text}` (Bestätigung, steht 3 Minuten im Band der Seite); 409 `{code: "stale"}` (Bild veraltet, fremdes Gerät) bzw. `{code: "same"}` (schon so abgegeben), 410 `{code: "expired"}` (Frist vorbei), 400 `invalid`, 422 `refused` (Spiel lehnt ab), 429 `rate` (mehr als 8 in 10 Minuten je Gerät; Blättern `nx`/`sk`/`fr`/`ab` getrennt, 40 in 10 Minuten). Keine freie Ordereingabe: nur die zweistufige Freigabe einer im Spiel vorbereiteten Order (Sicherheitsband, Prüfungen wie `order`, Audit-Log). Frame-Abruf: Kopf rein `X-Cap: act` (oder `X-Firmware` ≥ 1.5.0) → Kopf raus `X-Act: <nonce>/<n>/<p>/<e>` (Tasten „Weiter“ 1 s, „Zurück“ 1 s, „Zurück“ 3 s; `-` = keine; auch bei 304). Sammelabruf `GET /api/device/frames?…&acts=1`: je Zeile zusätzlich `<unterseiten> <aktionen|->`. Ab 1.5.0 hängt außerdem die Flächenfüllung der Kursbilder am Format (Raster bei `bw`, Hellgrau bei `planes`/`gray2`, `docs/INFOMONITOR.md`). |
+| Ab Firmware 1.6.0 | Kopf rein `X-Cap: act,rle,delta,clk`. Nur mit diesen Kennungen (sonst alles wie bisher): Format `bw` gepackt (`X-Enc: rle`, PackBits) oder als Differenz zur Kopie aus `If-None-Match` (`X-Enc: delta`, `X-Base: <etag>`; Kopf y0/n als u16 LE, dann PackBits von alt XOR neu über n Zeilen), dazu `X-Img-Crc` (CRC-32 wie zlib über die entpackte Ebene, 8 Hex-Ziffern). ETag gilt immer für das ungepackte Bild. Uhr-Felder `X-Field: k:x:y:w:h:s:f:t+…` (`wh` Wochentag und Uhrzeit, `t` = Zeitzonen-Versatz in s; `cd` Countdown, `t` = Ziel in s seit 1970; `ns` = kein Zustandsfeld; `-` = keine) und `X-Now` (Uhrzeit des Servers in s). Sammelabruf mit `z=1`: je Zeile zusätzlich `<enc|-> <crc|-> <felder|->`; Basis einer Differenz ist die Kopie aus `X-Have`. `X-Config` `pu=1` ab Werk (außer selbst ausgeschaltet), `X-Refresh` bei Akku unter 20 % ×2, unter 10 % ×4 (nicht am Netzteil, höchstens 4 h). `X-Diag` zusätzlich `wi` (0 DHCP, 1 gespeicherte Adresse, 2 Rückfall auf DHCP), `cl` (Kälte-Stufe), `zb` (Byte über die Leitung), `ze` (0 roh, 1 rle, 2 delta, 3 Differenz verworfen), `tk` (nachgezeichnete Uhr-Felder). `POST /api/device/keycal`: je Taste optional `pos` (`rl`, `rr`, `b1`…`b4`, Lage am Gehäuse) – Grundlage der Tastenschilder am Bildrand. Spieler: `PATCH /api/eink/devices/:id {keys: {pos: [...]}}` (Lage je Taste, `null` = unbekannt), `{opt: {labels: "aus"\|"aktionen"\|"wach"}}` (Tastenschilder). |
+| Ab Firmware 1.8.0 | Kopf rein `X-Cap: …,ttl,p20` (bzw. `X-Firmware` ≥ 1.8.0). `p20`: Sammelabruf (`/frames`), Abruf mit Bild (`/bundle`, ab 1.7.0: angezeigte Seite als erste Zeile, Kopfzeilen wie `/frame`), `X-Have` und Unterseiten gelten für die Plätze 1…20 statt 1…12, bis zu 16 Unterseiten je Abruf. `ttl`: Kopf raus `X-Ttl` (Sekunden, so lange gilt die Kopie im Gerät ohne Nachfrage; 0 = nicht zwischenspeichern) und mit `z=1&ttl=1` je Zeile ein 11. Feld `<ttl\|->`. Unveränderte Seiten (ETag aus `X-Have`) kommen wie bisher nur als Zeile mit 304; der Server rastert sie nicht einmal. `X-Diag` zusätzlich `sk` (SD-Karte: 0 nicht eingebaut, 1 eingebunden, 2 Fehler, 3 pausiert, 4 nicht gebraucht), `sn` (Kopien auf der Karte), `sm` (ms zum Einbinden), `fk` (freier Flash in KiB), `cb`/`cw` (Byte und ms der letzten gepackten Kopie), `ol`/`on` (Seitenwechsel per Taste ohne bzw. mit WLAN). |
 
 Grenzen: 120 Anfragen je 10 Minuten und Anschluss für Bilder, Status und OTA; 240 für Kopplungsabfragen. Alle anderen Pfade unter
 `/api/device/` antworten 404.
@@ -1565,9 +1643,11 @@ Grenzen: 120 Anfragen je 10 Minuten und Anschluss für Bilder, Status und OTA; 2
 
 | Route | Zweck |
 |---|---|
-| `GET /api/eink` | `{devices[{id, name, model, created, lastSeen, battery, rssi, fw, blocked, ready, fetches, orient, update, forecast{days, text}\|null}], max: 5, prefs{pages[], mode, home, night{from, to}\|null, nightKey}, pages[{id, title}], modes{}, homes{}, nights{}, firmware, view{qr, fill, range: tag\|woche\|monat, big: depot\|Kürzel}, viewChoices[{sym, name, held}], ranges{}}` |
-| `PUT /api/eink/view` | `{qr?: boolean, fill?: boolean, range?: tag\|woche\|monat, big?: depot\|Kürzel}` – Anzeige: QR-Codes (Vorgabe an), Kursbilder der Seite „Kurse“, Wert der Großanzeige (gelistetes Kürzel, sonst 400); Antwort `{view, viewChoices, ranges}` |
-| `PUT /api/eink/prefs` | `{pages?: [IDs in Reihenfolge], mode?: boerse\|akku\|m15\|h1, home?: m10\|h1\|nie, night?: aus\|22-7\|23-6\|{from, to}}` (mindestens eine Seite; Nachtruhe in vollen Stunden 0–23, Beginn ≠ Ende; sonst 400) |
+| `GET /api/eink` | `{devices[{id, name, model, created, lastSeen, battery, rssi, fw, blocked, ready, fetches, orient, update, forecast{days, text}\|null}], max: 5, prefs{pages[], mode, home, night{from, to}\|null, nightKey}, pages[{id, title}], modes{}, homes{}, nights{}, firmware, view{qr, fill, range: tag\|woche\|monat, big: depot\|Kürzel, card: auto\|Kürzel}, viewChoices[{sym, name, held}], ranges{}, maxOn: 20, cachePages: 12, risk{ko, margin}, riskChoices{}}` |
+| `PUT /api/eink/view` | `{qr?: boolean, fill?: boolean, range?: tag\|woche\|monat, big?: depot\|Kürzel, card?: auto\|Kürzel, font?: normal\|gross\|sehrgross, land?: aus\|links\|rechts, skip?: boolean}` – Anzeige: QR-Codes (Vorgabe an), Kursbilder der Seite „Kurse“, Wert der Großanzeige (gelistetes Kürzel, sonst 400), Firmen-Steckbrief (`auto` = reihum Depot und Merkliste, sonst ein gelistetes Kürzel), Schriftgröße (kleinste Schrift 17/20/24 px; groß und sehr groß mit weniger Zeilen und ohne Nebenspalten), Querformat für Depot im Detail, Kurse, Termine und Merkliste (Tasten links/rechts), leere Seiten überspringen (Vorgabe an); ungültige Werte 400. Jede Änderung macht die Bilder und ETags des Spielers ungültig. Antwort `{view, viewChoices, ranges, nightImages, fonts, lands}` (Auswahllisten Schlüssel → Text, auch in `GET /api/eink`) |
+| `PUT /api/eink/prep` | `{symbol, side, qty, type: "limit"\|"market", price?, tif?: "day"\|"gtc"}` legt die Order für die Infomonitor-Seite „Order freigeben“ an (nur Hauptdepot, ohne Bracket/OCO/Iceberg; ersetzt eine frühere), `{ttl: 15\|60\|240\|1440}` setzt, wie lange sie gilt (Minuten); `DELETE /api/eink/prep` verwirft sie. Antwort `{prep{sym, side, qty, type, price, tif, at, until}\|null, prepTtl, prepTtls[], prepBand}`, auch in `GET /api/eink` |
+| `PUT /api/eink/risk` | `{ko?: 1\|2\|3\|5\|8, margin?: 60\|70\|80\|90}` – Schwellen der Seite „Orders & Risiko“ (Vorgabe 3 % bzw. 80 %): Turbo näher an der Knock-out-Schwelle bzw. Margin-Auslastung ab diesem Wert lösen den Ereignis-Sprung auf die Seite aus (sonst 400); Antwort `{risk{ko, margin}, riskChoices{ko[], margin[]}}`, beides auch in `GET /api/eink` |
+| `PUT /api/eink/prefs` | `{pages?: [IDs in Reihenfolge], mode?: boerse\|akku\|m15\|h1, home?: m10\|h1\|nie, night?: aus\|22-7\|23-6\|{from, to}, noteAuto?: boolean}` (`noteAuto`: eilige Meldungen einmal als Seite „Benachrichtigungen“ einschieben, ab Werk an; mindestens eine Seite, höchstens `maxOn` = 20 gleichzeitig – eine ältere, längere Auswahl lässt sich weiter ordnen und verkleinern; Nachtruhe in vollen Stunden 0–23, Beginn ≠ Ende; sonst 400) |
 | `POST /api/eink/pair` | `{code}` – koppelt das Gerät mit diesem Code; 8 falsche Codes je 10 Minuten, höchstens 5 Geräte |
 | `PATCH /api/eink/devices/:id` · `DELETE /api/eink/devices/:id` | umbenennen `{name}`, Ausrichtung `{orient}`, Geräte-Einstellungen `{opt: {partial, fullEvery, slide, slideMin, lowBatt, gray}}` (fehlende Felder bleiben, 400 bei ungültigen Werten), Update erneut freigeben `{otaRetry: true}` · abmelden (Schlüssel sofort ungültig). Die Geräteansicht in `GET /api/eink` enthält `opt` und `diag` (Kennwerte, Tastendrücke, letzte Berichte, Ereignisse, `ota`). Dazu `wake` (Weckgründe 24 h/7 Tage `{t, b, k, r, ac, tb}`, letzter Weckgrund mit `rrText`, `warn` „wacht am Akku nicht von selbst auf“, `updHint`) und `otaErr` (Grund des letzten misslungenen Updates, ab Firmware 1.4.4); beides auch in `GET /api/admin/eink`. |
 | `GET /api/eink/preview/:page` · `GET /api/eink/preview-setup` | PNG-Vorschau (genau das Gerätebild); `:page` auch `nacht` (Nachtbild) |
@@ -1662,8 +1742,10 @@ Glossar-Beispiel) bekommen nur Daten der betroffenen Person und gehen nur an sie
 - Ruhmeshalle: `leaderboard.hallOfFame[].laud{text, by}` (Saisonsieger), `leaderboard.yearHall[].laud{text, by}` (Jahresmeister).
 - Urkunde: `{id, ach, title, icon, ts, day, season, holders, humans, text, by}` – bei einem seltenen Erfolg (mindestens fünf
   Spieler und Anteil höchstens `paiCertRarePct` % oder als Erste/r), dazu eine Benachrichtigung „Urkunde: …“.
-- Admin: `GET /api/admin/dmreports` liefert je Meldung `ai{flag ('ok'|'anstoessig'|'spam'|'belaestigung'), label, why, at}`
-  oder `null` – nur ein Hinweis, es wird nie automatisch gesperrt oder gelöscht; ohne Modell kein Hinweis.
+- Admin: `GET /api/admin/dmreports` liefert je Meldung `ai{flag ('ok'|'anstoessig'|'spam'|'belaestigung'|'offen'), label, why, at, by}`
+  oder `null` – nur ein Hinweis, es wird nie automatisch gesperrt oder gelöscht. Ohne Modell (oder bis es antwortet)
+  kommt der Hinweis aus der festen Musterprüfung (`by: 'offline'`, `offen` = ohne festen Befund); `by: 'ki'` vom
+  Sprachmodell; mit `paiMsgCheck` aus kein Hinweis.
 
 ### Einstellungen (Gruppe „Spieler: KI-Texte“)
 
@@ -1686,6 +1768,8 @@ Glossar-Beispiel) bekommen nur Daten der betroffenen Person und gehen nur an sie
 - Firmenporträt: `portrait.facts` = Karte wie oben (oben im Porträt), `null` bei Spielerfirmen oder ohne Schalter.
 - App: Ansicht `#kompakt` („Heute kompakt“, erste Verknüpfung im PWA-Manifest), Steckbrief in der Watchlist (aufklappbare Zeile),
   als Popover beim Überfahren von Kürzeln (Maus) bzw. als Blatt nach langem Tippen (Touch).
-- Infomonitor: zuschaltbare Seite `heute` („Heute: Termine & Watchlist“, `src/eink/widgetpage.js`).
+- Infomonitor: die Ereignisse eigener Werte stehen auf der Seite `termine` unter den Terminen (`src/eink/morepages.js`; die frühere
+  Seite `heute` ist darin aufgegangen, gespeicherte Auswahlen zeigen dort `termine`), dazu `steckbrief`
+  („Firmen-Steckbrief“, `src/eink/lesepages.js`: Kürzel aus `view.card` oder reihum Depot und Merkliste als Unterseiten).
 - Taby: Watchlist-Ereignisse (`inbox`/`notice` mit `item.kind = 'watch'` und `ch.taby`) → Erinnerung `reminders_create`; Weg „Taby“ in der
   Kategorie „Watchlist & Depot: Firmenereignisse“ (Vorgabe aus), Schalter „Watchlist-Ereignisse“ in den Taby-Einstellungen.

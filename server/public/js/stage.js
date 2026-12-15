@@ -7,8 +7,10 @@ import { openModal, toast } from './ui.js';
 import { esc, ago, patch } from './util.js';
 import { icon } from './icons.js';
 import { avatar } from './avatar.js';
-import { partyMark } from './partymark.js';
+import { partyLogo } from './art/partylogo.js';
 import { emptyArt } from './art.js';
+import { pplPic } from './art/pplui.js';   // Porträts der Rednerinnen und Redner
+import { rateHtml } from './textrate.js';   // Daumen an Reden und Erklärungen (nur Offline-Texte)
 
 /** kleines Kürzel für Texte vom Sprachmodell */
 export const kiTag = (by) => (by === 'ki' ? '<span class="stage-ki" title="Vom Sprachmodell formuliert – die Fakten stammen aus dem Spiel">KI</span>' : '');
@@ -17,15 +19,15 @@ export const kiTag = (by) => (by === 'ki' ? '<span class="stage-ki" title="Vom S
 export const paras = (t) => String(t ?? '').split(/\n{2,}/).map((x) => `<p>${esc(x.trim())}</p>`).join('');
 
 const partyOf = (id) => S.government?.parties?.find((p) => p.id === id || p.short === id);
-const pmark = (id, size = 22) => { const p = partyOf(id); return p ? partyMark({ short: p.short, color: /^#[0-9a-f]{3,8}$/i.test(p.color ?? '') ? p.color : '#888888' }, { size }) : ''; };
+const pmark = (id, size = 22) => { const p = partyOf(id); return p ? partyLogo({ id: p.id, short: p.short, color: /^#[0-9a-f]{3,8}$/i.test(p.color ?? '') ? p.color : '#888888' }, { size }) : ''; };
 
 /** Redebeitrag mit Sprecher (Fraktion/Ministerium) */
 export function speechHtml(sp, { side = '', cls = '' } = {}) {
   if (!sp?.text) return '';
   const lbl = side === 'pro' ? 'Dafür' : side === 'contra' ? 'Dagegen' : '';
   return `<figure class="stage-speech ${side ? `st-${side}` : ''} ${cls}">
-    <figcaption>${pmark(sp.party, 24)}<span class="stage-who"><b>${esc(sp.name)}</b><small>${esc(sp.role ?? '')}</small></span>${lbl ? `<span class="stage-side">${lbl}</span>` : ''}</figcaption>
-    <blockquote>${paras(sp.text)}</blockquote>${kiTag(sp.by)}</figure>`;
+    <figcaption>${pplPic(sp.name, { size: 40, role: 'politik', mood: side === 'pro' ? 'smile' : side === 'contra' ? 'serious' : 'neutral', cls: 'ppl-inl' })}${pmark(sp.party, 24)}<span class="stage-who"><b>${esc(sp.name)}</b><small>${esc(sp.role ?? '')}</small></span>${lbl ? `<span class="stage-side">${lbl}</span>` : ''}</figcaption>
+    <blockquote>${paras(sp.text)}</blockquote>${kiTag(sp.by)}${rateHtml(sp)}</figure>`;
 }
 
 /** Debatte zu einer Vorlage: Rede und Gegenrede nebeneinander (mobil untereinander) */
@@ -43,9 +45,9 @@ function moreHtml(more) {
 }
 
 /** Regierungserklärung (Karte „Regierung“) */
-export function declarationHtml(decl) {
+export function declarationHtml(decl, { open = true } = {}) {
   if (!decl?.text) return '';
-  return `<details class="stage-decl" open><summary>${icon('parliament', { size: 16 })} <b>Regierungserklärung</b></summary>${speechHtml(decl, { cls: 'flat' })}</details>`;
+  return `<details class="stage-decl"${open ? ' open' : ''}><summary>${icon('parliament', { size: 16 })} <b>Regierungserklärung</b></summary>${speechHtml(decl, { cls: 'flat' })}</details>`;
 }
 
 /** Wahlkampfaussagen der Spitzenkandidaten */
@@ -53,7 +55,7 @@ export function pledgesHtml(pledges) {
   const list = Object.values(pledges ?? {}).filter((x) => x?.text);
   if (!list.length) return '';
   return `<h3 class="h4">${icon('megaphone', { size: 16 })} Wahlkampf: Das sagen die Spitzenkandidaten</h3>
-    <ul class="stage-pledges">${list.map((x) => `<li>${pmark(x.party, 26)}<div><p class="stage-pl-who"><b>${esc(x.short ?? '')}</b> · ${esc(x.name)}</p><p class="stage-pl-t">„${esc(x.text)}“${kiTag(x.by)}</p></div></li>`).join('')}</ul>`;
+    <ul class="stage-pledges">${list.map((x) => `<li>${pplPic(x.name, { size: 44, role: 'politik', mood: 'smile' })}<div><p class="stage-pl-who">${pmark(x.party, 18)}<b>${esc(x.short ?? '')}</b> · ${esc(x.name)}</p><p class="stage-pl-t">„${esc(x.text)}“${kiTag(x.by)}${rateHtml(x)}</p></div></li>`).join('')}</ul>`;
 }
 
 // ================================================================ Rivalen-Interviews

@@ -156,7 +156,7 @@ test('Zuordnung je Taste, Fern-Schwellen und Zurücksetzen: geprüft, neuer Stan
   // Diagnose-Export: anonym, mit Zentren und Ruhewerten
   const x = dv.diagDevices().geraete[0];
   assert.equal(x.tastenTabelle.stand, 3);
-  assert.deepEqual(x.tastenTabelle.zentren[0], { leiter: 1, mv: 5, roh: -1, wirkung: 'N' });
+  assert.deepEqual(x.tastenTabelle.zentren[0], { leiter: 1, mv: 5, roh: -1, wirkung: 'N', lage: null });
   assert.deepEqual(x.ruhewerte, { l1: 2942, l2: 2940, roh1: 3650, roh2: 3648, freiAb1: 2692, freiAb2: 2690, lightSleep: 0 });
   assert.equal(x.tasten.at(-1).r1, 3660);
   assert.equal(x.einmessenAngefordert, false);

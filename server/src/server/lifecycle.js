@@ -30,7 +30,7 @@ export function installShutdown(ctx) {
     timers.clear();
     for (const f of [ctx.news?.feed, ctx.energyFeed, ctx.updateCheck]) { try { f?.stop?.(); } catch { /* egal */ } }
     // verzögert gespeicherte Texte (Firmengeschichte, Porträt) jetzt schreiben – ihr Zeitgeber käme nach dem Schließen
-    for (const sv of [game?.story?.saver, game?.portrait?.saver, game?.coach?.saver]) { try { sv?.saveNow(); } catch (e) { console.warn('[state]', e.message); } }
+    for (const sv of [game?.story?.saver, game?.portrait?.saver, game?.coach?.saver, game?.mwhy?.saver]) { try { sv?.saveNow(); } catch (e) { console.warn('[state]', e.message); } }
     try { keys.flush(); game.flush(true); store.close(); console.log('[state] gespeichert, beende.'); } catch (e) { console.error('[state] Speichern fehlgeschlagen', e); }
     // kurz warten, damit die Nachricht noch rausgeht (Spielstand ist bereits gespeichert)
     setTimeout(() => process.exit(code), 300);

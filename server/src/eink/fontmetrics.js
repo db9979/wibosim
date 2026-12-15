@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { effSize, effWeight } from './textstyle.js';
 
 export const FONT_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fonts');
 /** Schriftschnitte: Familie + Gewicht → Datei */
@@ -72,8 +73,9 @@ function face(family, weight) {
   return m;
 }
 
-/** Breite eines Texts in Pixeln */
-export function textWidth(str, size, { family = 'Inter', weight = 400, spacing = 0 } = {}) {
+/** Breite eines Texts in Pixeln – so, wie T() ihn zeichnet (Mindestgröße und halbfette kleine Schrift, textstyle.js) */
+export function textWidth(str, size0, { family = 'Inter', weight: w0 = 400, spacing = 0 } = {}) {
+  const size = effSize(size0), weight = family === 'Inter' ? effWeight(size0, w0) : w0;
   const f = face(family, weight);
   let w = 0, n = 0;
   for (const ch of String(str)) {
@@ -112,4 +114,30 @@ export function wrap(str, size, max, lines = 2, opt = {}) {
   }
   if (cur) out.push(cur);
   return out.slice(0, lines).map((l, i) => (i === lines - 1 || textWidth(l, size, opt) > max ? fit(l, size, max, opt) : l));
+}
+
+// Zeichen, die die mitgelieferten (verkleinerten) Schriften nicht kennen, würden auf dem Bild als Lücke erscheinen
+// (z. B. „Aydın“ → „Ayd n“). foldGlyphs ersetzt sie durch die nächste lesbare Form: erst feste Ersatzzeichen, dann
+// das Grundzeichen ohne Akzent (NFD), sonst „?“. Zeichen, die ein Schnitt kennt, bleiben unverändert.
+const FOLD = { 'ı': 'i', 'İ': 'I', 'ł': 'l', 'Ł': 'L', 'đ': 'd', 'Đ': 'D', 'ħ': 'h', 'Ħ': 'H', 'ø': 'o', 'Ø': 'O', 'œ': 'oe', 'Œ': 'OE', 'æ': 'ae', 'Æ': 'AE', 'þ': 'th', 'Þ': 'Th', 'ð': 'd', 'Ð': 'D', 'ŋ': 'ng' };
+const known = (c) => FONTS.some((x) => face(x.family, x.weight).map.has(c));
+const foldCache = new Map();
+function foldChar(ch) {
+  let r = foldCache.get(ch);
+  if (r !== undefined) return r;
+  const c = ch.codePointAt(0);
+  if (c < 0x80 || known(c) || /\s/u.test(ch)) r = ch;
+  else {
+    const base = FOLD[ch] ?? ch.normalize('NFD').replace(/\p{M}+/gu, '');
+    r = base && [...base].every((b) => known(b.codePointAt(0))) ? base : '?';
+  }
+  foldCache.set(ch, r);
+  return r;
+}
+/** Text (auch ganzes SVG) auf Zeichen der mitgelieferten Schriften abbilden */
+export function foldGlyphs(str) {
+  const s = String(str ?? '');
+  // schneller Weg: nur ASCII
+  if (!/[^\x00-\x7f]/.test(s)) return s;
+  return s.replace(/[^\x00-\x7f]/gu, foldChar);
 }

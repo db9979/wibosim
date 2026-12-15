@@ -76,18 +76,18 @@ export function profileOf(s) { return PROFILES[profileKeyOf(s)] ?? PROFILES.mach
 // Kupon beim Start ≈ Rendite der Staatsanleihe gleicher Laufzeit + Risikoaufschlag der Startnote.
 export const CORP_BONDS = [
   { symbol: 'NVLT5', issuer: 'NVLT', maturity: 5, coupon: 3.875, shares: 1.2e8, vol: 0.04, desc: 'Unternehmensanleihe der Novalith Systems AG, Restlaufzeit konstant 5 Jahre. Solide Bonität, geringer Aufschlag.' },
-  { symbol: 'RHBK5', issuer: 'RHBK', maturity: 5, coupon: 4.125, shares: 1.5e8, vol: 0.045, desc: 'Vorrangige Anleihe der Rheinbank Holding, Restlaufzeit konstant 5 Jahre. Hängt an der Eigenkapitalquote der Bank und an den Staatsfinanzen.' },
+  { symbol: 'RHBK5', issuer: 'RHBK', maturity: 5, coupon: 4.125, shares: 1.5e8, vol: 0.045, desc: 'Vorrangige Anleihe der Uferbank Holding, Restlaufzeit konstant 5 Jahre. Hängt an der Eigenkapitalquote der Bank und an den Staatsfinanzen.' },
   { symbol: 'HLIO10', issuer: 'HLIO', maturity: 10, coupon: 4.875, shares: 1.5e8, vol: 0.075, desc: 'Langlaufende Anleihe des Versorgers Helion Energie, Restlaufzeit konstant 10 Jahre. Stabile Erträge, hohe Schulden – reagiert stark auf Zinsen.' },
   { symbol: 'VOLT5', issuer: 'VOLT', maturity: 5, coupon: 4.375, shares: 1.2e8, vol: 0.05, desc: 'Unternehmensanleihe der Voltwerk Motoren AG, Restlaufzeit konstant 5 Jahre. Konjunkturabhängig.' },
   { symbol: 'BAUW6', issuer: 'BAUW', maturity: 6, coupon: 5.875, shares: 8e7, vol: 0.06, desc: 'Anleihe der Baukraft Werke AG, Restlaufzeit konstant 6 Jahre. Knapp unter „Investment Grade“ – reagiert auf Zinsen, Bauaufträge und das Rating.' },
   { symbol: 'RADL4', issuer: 'RADL', maturity: 4, coupon: 8.5, shares: 5e7, vol: 0.09, desc: 'Hochzinsanleihe der Radler Mobility SE, Restlaufzeit konstant 4 Jahre. Hoher Kupon für hohes Ausfallrisiko.', highYield: true },
-  { symbol: 'GRNH5', issuer: 'GRNH', maturity: 5, coupon: 9.0, shares: 5e7, vol: 0.1, desc: 'Hochzinsanleihe der Grünhain Wasserstoff, Restlaufzeit konstant 5 Jahre. Das Unternehmen ist noch kaum profitabel – hoher Kupon, hohes Risiko.', highYield: true },
+  { symbol: 'GRNH5', issuer: 'GRNH', maturity: 5, coupon: 9.0, shares: 5e7, vol: 0.1, desc: 'Hochzinsanleihe der Grünhafen Wasserstoff, Restlaufzeit konstant 5 Jahre. Das Unternehmen ist noch kaum profitabel – hoher Kupon, hohes Risiko.', highYield: true },
   // ab Version 0.25: Anleihen zweier Mid Caps
   { symbol: 'WOHN7', issuer: 'WOHN', maturity: 7, coupon: 5.25, shares: 8e7, vol: 0.07, desc: 'Anleihe der Wohnwerk Immobilien SE, Restlaufzeit konstant 7 Jahre. Hoch verschuldeter Vermieter – lange Laufzeit, stark zinsabhängig.' },
   { symbol: 'WBTK8', issuer: 'WBTK', maturity: 8, coupon: 4.5, shares: 1e8, vol: 0.06, desc: 'Anleihe der Weitblick Telekom AG, Restlaufzeit konstant 8 Jahre. Stabile Erträge aus dem Netz, hohe Schulden.' },
 ].map((b) => ({ kind: 'bond', price: 100, pullDays: 0.5, misSd: b.highYield ? 0.008 : 0.004, name: `${b.issuer}-Anleihe ${b.maturity} J.`, ...b }));
 // Anzeigenamen der Anleihen: „Novalith-Anleihe 5 J.“
-const ISSUER_SHORT = { NVLT: 'Novalith', RHBK: 'Rheinbank', HLIO: 'Helion', VOLT: 'Voltwerk', BAUW: 'Baukraft', RADL: 'Radler', GRNH: 'Grünhain', WOHN: 'Wohnwerk', WBTK: 'Weitblick' };
+const ISSUER_SHORT = { NVLT: 'Novalith', RHBK: 'Uferbank', HLIO: 'Helion', VOLT: 'Voltwerk', BAUW: 'Baukraft', RADL: 'Radler', GRNH: 'Grünhafen', WOHN: 'Wohnwerk', WBTK: 'Weitblick' };
 for (const b of CORP_BONDS) b.name = `${ISSUER_SHORT[b.issuer] ?? b.issuer}-Anleihe ${b.maturity} J.`;
 
 // ---------------------------------------------------------------- Bilanz anlegen
@@ -220,6 +220,16 @@ export function scoreNotch(s, f = s.fund) {
 // ---------------------------------------------------------------- Laufzeit
 const HIST_MAX = 80, DEFAULTS_MAX = 30;
 
+/** Rezessionssignal aus dem veröffentlichten Wachstum: 0 ab +0,5 %, 1 bei −1 %, höchstens 1,5 */
+export function recessionSignal(m) {
+  const gdp = m?.published?.gdp ?? m?.gdp ?? 1;
+  return clamp((0.5 - gdp) / 1.5, 0, 1.5);
+}
+/** Konjunkturfaktor der Kreditaufschläge: Stimmung und Rezessionssignal, Hochzins doppelt so empfindlich (0,7 … 3) */
+export function spreadCycle(m, hy) {
+  return clamp(1 - 0.35 * (m?.sentiment ?? 0) + (hy ? 1.2 : 0.6) * recessionSignal(m), 0.7, 3);
+}
+
 export class Credit {
   constructor(g, saved) {
     this.g = g;
@@ -256,14 +266,16 @@ export class Credit {
   notch(sym) { return this.g.stocks.get(sym)?.fund?.cr?.n ?? 8; }
   ratingOf(sym) { const c = this.g.stocks.get(sym)?.fund?.cr; return c ? RATINGS[c.n] : null; }
 
-  /** Risikoaufschlag einer Unternehmensanleihe (Pp.): Note des Emittenten, in schlechter Stimmung breiter */
+  /**
+   * Risikoaufschlag einer Unternehmensanleihe (Pp.): Note des Emittenten × Konjunkturfaktor (spreadCycle). In einer
+   * Rezession (veröffentlichtes Wachstum −1 %) weiten sich Hochzins-Aufschläge auf das ≈ 2,2-Fache, Investment Grade auf
+   * das ≈ 1,6-Fache, mit schlechter Stimmung bis zum Dreifachen (real 2,5–3× bzw. ≈ 2×; vorher höchstens 1,7×).
+   */
   spread(b) {
     const s = this.g.stocks.get(b.issuer);
     const n = s?.fund?.cr?.n ?? 8;
     if (n >= N_D) return spreadPp(N_C);
-    const m = this.g.macro;
-    const mood = clamp(1 - 0.35 * (m.sentiment ?? 0) + (isHighYield(n) ? 0.15 : 0.05) * Math.max(0, -(m.published?.gdp ?? 1)), 0.7, 1.7);
-    return spreadPp(n) * mood;
+    return spreadPp(n) * spreadCycle(this.g.macro, isHighYield(n));
   }
 
   /** Breite der Market-Maker-Quotes einer Anleihe (Faktor): je schlechter die Note, desto weiter */
@@ -459,7 +471,23 @@ export class Credit {
     this.#trim();
     for (const p of g.players.values()) {
       const held = (p.positions[s.symbol]?.qty ?? 0) !== 0 || this.bonds(s.symbol).some((b) => (p.positions[b.symbol]?.qty ?? 0) !== 0);
-      if (held && !p.rival) g.notify(p.id, { kind: 'corporate', title: `Rating ${s.symbol}: ${RATINGS[from]} → ${RATINGS[n]}`, text: title, action: { symbol: s.symbol } });
+      if (!held || p.rival) continue;
+      const qS = p.positions[s.symbol]?.qty ?? 0;
+      const qB = this.bonds(s.symbol).reduce((a, b) => a + Math.abs(p.positions[b.symbol]?.qty ?? 0), 0);
+      const mine = [qS ? `${Math.abs(qS).toLocaleString('de-DE')} Aktien${qS < 0 ? ' (Leerverkauf)' : ''}` : '', qB ? `${qB.toLocaleString('de-DE')} Anleihen` : ''].filter(Boolean).join(', ');
+      const mean = up ? 'Bessere Bonität senkt die Finanzierungskosten der Firma und stützt Anleihe- und Aktienkurse.' : 'Schlechtere Bonität verteuert die Finanzierung der Firma und drückt meist auf Anleihe- und Aktienkurse.';
+      g.notify(p.id, {
+        kind: 'corporate', title: `Rating ${s.symbol}: ${RATINGS[from]} → ${RATINGS[n]}`,
+        text: `${AGENCY} ${up ? 'hebt' : 'senkt'} die Bonitätsnote von ${s.name} von ${RATINGS[from]} auf ${RATINGS[n]}${extra}. ${mean} Die Kurse schwanken vorübergehend stärker. Du hältst ${mine}.`,
+        facts: [
+          ['Neue Note', `${RATINGS[n]} (vorher ${RATINGS[from]})${extra ? ` ${extra.replace(/^ – /, '– ')}` : ''}`, up ? 'pos' : 'neg'],
+          ['Begründung', why],
+          ['Anlass', reason],
+          ['Ausblick', c.outlook],
+          ['Dein Bestand', mine],
+        ],
+        action: { symbol: s.symbol },
+      });
     }
   }
 
@@ -558,7 +586,21 @@ export class Credit {
     g.firmPress?.release(s, { kind: 'default', level: 'pm', phase: 'krise', newsId: did, facts: { recoveryPct: Math.round(R * 100), creditorsPct: Math.round((1 - keep) * 100), rating: RATINGS[n] } });   // Mitteilung der Firma (firmpress.js)
     g.chronicle?.add?.(s.symbol, { kind: 'default', title: 'Zahlungsausfall – Rating D', text: `Anleihen zu ${nf(R * 100, 0)} % des Nennwerts abgewickelt`, data: { recovery: R } });
     g.chronicle?.add?.(s.symbol, { kind: 'restructure', title: `Sanierung: Schuldenschnitt, neues Rating ${RATINGS[n]}`, text: `Die Gläubiger übernehmen ${nf((1 - keep) * 100, 0)} % der Aktien, die Altaktionäre werden stark verwässert.`, data: { to: RATINGS[n] } });
-    for (const p of g.players.values()) if ((p.positions[s.symbol]?.qty ?? 0) !== 0 && !p.rival) g.notify(p.id, { kind: 'corporate', title: `Insolvenz ${s.symbol}`, text: 'Deine Aktien bleiben im Depot, sind aber stark verwässert: Die Gläubiger übernehmen die Mehrheit.', action: { symbol: s.symbol } });
+    for (const p of g.players.values()) {
+      const q = p.positions[s.symbol]?.qty ?? 0;
+      if (!q || p.rival) continue;
+      g.notify(p.id, {
+        kind: 'corporate', title: `Insolvenz ${s.symbol}`,
+        text: `${s.name} kann die Zinsen nicht mehr bedienen. Schuldenschnitt: Die Gläubiger übernehmen ${nf((1 - keep) * 100, 0)} % der Aktien. Deine ${Math.abs(q).toLocaleString('de-DE')} Aktien${q < 0 ? ' (Leerverkauf)' : ''} bleiben im Depot, stehen aber nur noch für ${nf(keep * 100, 0)} % des bisherigen Anteils an der Firma. Neue Note nach der Sanierung: ${RATINGS[n]}.`,
+        facts: [
+          ['Gläubiger übernehmen', `${nf((1 - keep) * 100, 0)} % der Aktien`, 'neg'],
+          ['Deine Aktien', `${Math.abs(q).toLocaleString('de-DE')} Stück${q < 0 ? ' (Leerverkauf)' : ''}, Anteil auf ${nf(keep * 100, 0)} % verwässert`],
+          ['Anleihen', `abgewickelt zu ${nf(R * 100, 0)} % des Nennwerts`],
+          ['Neue Note', `${RATINGS[n]} (vorher ${RATINGS[prevN]})`],
+        ],
+        action: { symbol: s.symbol },
+      });
+    }
     g.econ.cascade(s.sector, -0.01, `Insolvenz ${s.symbol}`);
     return { recovery: R, settled };
   }
@@ -614,7 +656,15 @@ export class Credit {
       g.recordFill({ ts: g.clock.now(), owner, account: acc.id, symbol: bond.symbol, side: q > 0 ? 'sell' : 'buy', qty: Math.abs(q), price: px, fee: 0, realized, kind: 'default' });
       g.markDirty(acc);
       n++; paid += q * px;
-      g.notify(owner, { kind: 'corporate', title: `Anleihe ${bond.symbol} ausgefallen`, text: `${Math.abs(q)} Stück zum Restwert von ${fmt(px)} € je 100 € Nennwert ${q > 0 ? 'ausgebucht' : 'eingedeckt'} (${fmt(Math.abs(q * px))} €).`, action: { symbol: bond.symbol } });
+      const res = `${realized >= 0 ? '+' : '−'}${fmt(Math.abs(realized))} €`;
+      g.notify(owner, { kind: 'corporate', title: `Anleihe ${bond.symbol} ausgefallen`, text: `Der Emittent ist zahlungsunfähig. ${Math.abs(q)} Stück zum Restwert von ${fmt(px)} € je 100 € Nennwert ${q > 0 ? 'ausgebucht' : 'eingedeckt'} (${fmt(Math.abs(q * px))} €); dein Ergebnis ${res}. Die Position ist damit abgeschlossen.`,
+        facts: [
+          ['Restwert', `${fmt(px)} € je 100 € Nennwert`, 'neg'],
+          ['Stückzahl', `${Math.abs(q).toLocaleString('de-DE')}${q < 0 ? ' (Leerverkauf)' : ''}`],
+          [q > 0 ? 'Gutschrift' : 'Belastung', `${fmt(Math.abs(q * px))} €`],
+          ['Dein Ergebnis', res, realized > 0 ? 'pos' : realized < 0 ? 'neg' : null],
+        ],
+        action: { symbol: bond.symbol } });
     }
     g.log('market', `${bond.symbol}: Ausfall – ${n} Depots zum Restwert ${fmt(px)} € abgewickelt`);
     return { symbol: bond.symbol, price: px, accounts: n, paid };

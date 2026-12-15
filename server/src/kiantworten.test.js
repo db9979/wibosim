@@ -25,7 +25,7 @@ const A = await import('./firmai.js');
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FIX = JSON.parse(fs.readFileSync(path.join(ROOT, 'test/fixtures/kiantworten.json'), 'utf8'));
 const YEAR = new Date().getFullYear();
-const CTX = { minYear: 2001, maxYear: YEAR, facts: JSON.stringify({ firma: 'Testwerk AG', sitz: 'Kassel', gruendungsjahr: 2001, mitarbeiter: '4.280' }), forbid: ['Novalith AG'] };
+const CTX = { minYear: 2001, maxYear: YEAR, facts: JSON.stringify({ firma: 'Testwerk AG', sitz: 'Mittelweiden', gruendungsjahr: 2001, mitarbeiter: '4.280' }), forbid: ['Novalith AG'] };
 
 /** Sprachmodell-Server nachstellen: fetch liefert den gespeicherten Rohtext als Chat-Antwort */
 function analyzerFor(raw, finish = 'stop') {
@@ -115,7 +115,7 @@ test('Firmengeschichte: echte Firma und zu viele Fehler bleiben abgelehnt; Kurzf
   assert.match(why[0], /Geld- oder Kurszahl/);
   // fremde Schrift überall: weiterhin abgelehnt (Sprachprüfung jetzt in checkStory)
   why.length = 0;
-  assert.equal(checkStory({ ...good, Kurzbeschreibung: '\u7a33\u56fa\u7a33\u56fa Firma \u7a33\u56fa aus Kassel für alle.', Geschäftsmodell: '\u7a33\u56fa Pumpen \u7a33\u56fa für Stadtwerke im ganzen Land.', Chancen: ['\u7a33\u56fa Chance für die Firma hier.', 'Noch eine \u7a33\u56fa Chance für alle.'] }, CTX, (x) => { why.push(x); return null; }), null);
+  assert.equal(checkStory({ ...good, Kurzbeschreibung: '\u7a33\u56fa\u7a33\u56fa Firma \u7a33\u56fa aus Mittelweiden für alle.', Geschäftsmodell: '\u7a33\u56fa Pumpen \u7a33\u56fa für Stadtwerke im ganzen Land.', Chancen: ['\u7a33\u56fa Chance für die Firma hier.', 'Noch eine \u7a33\u56fa Chance für alle.'] }, CTX, (x) => { why.push(x); return null; }), null);
   assert.match(why[0], /fremde Schrift/);
 });
 
@@ -243,10 +243,12 @@ test('Vorprüfung Pressemitteilungen: Kennwort robust gelesen, ohne Einschätzun
     const st = hub.status().purposes.find((p) => p.name === A.P.check);
     if (flag) {
       assert.equal(x.ai?.flag, flag, `${k}: ${JSON.stringify(st.rejects)}`);
+      assert.equal(x.ai.by, 'ki', `${k}: Einschätzung des Modells ersetzt die Musterprüfung`);
       assert.ok(x.ai.why && !/^[*:]/.test(x.ai.why), `${k}: Begründung sauber`);
       assert.equal(notes.length, flag === 'ok' ? 0 : 1);
     } else {
-      assert.equal(x.ai, undefined);
+      assert.equal(x.ai?.by, 'offline', 'ohne gültige Antwort bleibt der Hinweis der Musterprüfung');
+      assert.equal(x.ai.flag, 'ok');
       assert.equal(st.rejects[0].reason, 'Einschätzung fehlt');
     }
   }

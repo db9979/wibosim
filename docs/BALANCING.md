@@ -2884,7 +2884,7 @@ Clan-Fonds mit Regeln statt Vertrauen, und Optionsscheine, die Termine einpreise
 
 ### 40.2 Clan-Fonds mit Mandat (`clubs.js`)
 
-- **Mandat** (nur Clanleitung): frei, Dividende (≥ 2 % Rendite aus letzter Quartalsdividende × 4, Anleihen, ETFs),
+- **Mandat** (nur Clanleitung; mit weiteren Anlegern per Abstimmung, Abschnitt 55): frei, Dividende (≥ 2 % Rendite aus letzter Quartalsdividende × 4, Anleihen, ETFs),
   Wachstum (≥ 8 % erwartetes Gewinnwachstum, ETFs), Absicherung (Anleihen, Gold, ETFs, Pharma/Konsum/Versorger/Immobilien).
   Geprüft werden neue Käufe beim Platzieren (`exchange.place`, `placeEvening`); Verkäufe sind immer erlaubt.
 - **Größte Einzelposition** `fundMaxPosPct` = 25 % des Fondsvermögens (Absicherung: zwei Drittel, 16,7 %). Unter „frei“
@@ -3921,7 +3921,7 @@ am Tag gedrosselt (Abschnitt 47).
 
 Tests: `steckbrief.test.js` (Karten, Obergrenze, Spielerfirmen ohne Karte, Schalter, Termine, Heute kompakt, Aktionen über
 REST, Manifest), `firmweek.test.js` (Zeitfenster, Fortsetzung über zwei Wochen, „Was wurde aus …?“, Ausgabe in der Zeitung,
-Abo-Schlüssel, Mail), `einkwidget.test.js` (Modell stabil, SVG mit Terminen und Ereignissen, leere Seite).
+Abo-Schlüssel, Mail), `einkmore.test.js` (Ereignisse unter den Terminen; die frühere Seite „Heute“ ist in „Termine“ aufgegangen).
 
 ## 53. Bewertung außerhalb der Börsenzeit (2026-12-09)
 
@@ -4081,3 +4081,745 @@ sich nicht: dieselben Gewinnsprünge, nur gleichmäßig verteilt.
 Werts am Zahlentag ≈ 0, vorher deutlich positiv; gute Zahlen > +2 %, schwache < −1 %; drei Tage davor kein Rückgang;
 Vorzeichen von `expectedBeat` und `preEarningsLog`). Für das ganze Spiel: `scripts/zahlendrift.mjs` (Zeile „alle“,
 Gesamtrendite +1..+20 innerhalb von ±2 Standardfehlern um null).
+
+## 55. Abstimmungen im Clan-Fonds (2026-12-12)
+
+Bisher entschied die Clanleitung allein über Mandat und Handel des Fonds; die Anleger konnten nur zurückgeben. Jetzt
+stimmen die Anleger über die großen Entscheidungen ab (`clubs.js`, Ansicht im Clan-Fonds unter „Abstimmungen im
+Clan-Fonds“, Hilfe `clanFondsAbstimmung`).
+
+### 55.1 Arten
+
+| Art | Antrag | Wirkung bei Annahme |
+| --- | --- | --- |
+| Mandat ändern | Clanleitung | neues Mandat (Prüfung neuer Käufe wie in 40.2) |
+| Große Order | Fondsmanager (Clanleitung und benannte Manager) | Kauf oder Verkauf eines Werts bis X % des Fondsvermögens als Market-Order über den normalen Orderweg (Mandat, Kaufkraft, Leerverkaufsverbot gelten); außerhalb des fortlaufenden Handels wartet sie auf die nächste Auktion |
+| Misstrauensvotum | Anleger mit mindestens `fundVoteMinStakePct` = 10 % der Anteile | vorgeschlagenes Mitglied wird Clanleitung und Fondsmanager, offene Fondsorders werden gestrichen |
+
+Nicht umgesetzt: Abstimmung über Gebühren. Verwaltungs- und Erfolgsgebühr (`fundFeeRate`, `fundPerfFee`) sind
+Spieleinstellungen für alle Fonds, keine Regel eines einzelnen Fonds. Auch der Zugriff (benannte Manager) bleibt bei der
+Clanleitung – wer damit unzufrieden ist, hat das Misstrauensvotum.
+
+### 55.2 Regeln
+
+- **Stimmrecht und Gewicht**: alle, die beim Start Anteile halten (auch frühere Mitglieder), gewichtet nach Anteilen;
+  gezählt wird höchstens, was jemand noch hält. Wer erst danach einzahlt, stimmt nicht mit – so lässt sich eine laufende
+  Abstimmung nicht kaufen. Stimmen sind bis zur Entscheidung änderbar.
+- **Quorum und Mehrheit**: `fundVoteQuorum` = 50 % der stimmberechtigten Anteile müssen abgestimmt haben; angenommen bei
+  mehr Ja als Nein (Gleichstand = abgelehnt).
+- **Laufzeit**: `fundVoteHours` = 24 Spielstunden (Zeitraffer: ein Handelstag). Vorzeitig entschieden, sobald das Ergebnis
+  nicht mehr kippen kann (Ja schlägt Nein plus alle offenen Stimmen bei erreichtem Quorum, oder Ja plus offene Stimmen
+  erreichen Nein nicht, oder das Quorum ist nicht mehr erreichbar). Ausgezählt im Takt (`clubs.tick`, alle 10 Takte).
+- **Gegen Spam**: je Art eine offene Abstimmung; nach dem Ende `fundVoteCooldownH` = 12 Spielstunden Pause für diese Art.
+- **Große Orders**: Fondsorders (alle Ordertypen, auch Abendhandel) über `fundVoteTradePct` = 20 % des Fondsvermögens
+  lehnt die Börse ab, solange andere Anleger als der Ordernde Anteile halten: „Große Fondsorder: … starte im Clan-Fonds
+  eine Abstimmung „Große Order““. Kleinere Orders und Fonds mit nur einem Anleger bleiben wie bisher. 0 schaltet die
+  Sperre ab. Bewusst je Order: Wer in mehreren kleinen Orders umschichtet, bleibt unter Aufsicht des Vorlaufhandels und
+  des Protokolls; eine Summengrenze je Tag würde auch normale Umschichtungen bremsen.
+- **Mandat**: Mit weiteren Anlegern ändert die Clanleitung das Mandat nur noch per Abstimmung (`fundMandate` lehnt ab).
+- **Saisonende und Auflösung**: offene Abstimmungen werden abgebrochen, bevor der Fonds ausgezahlt wird.
+- **Protokoll und Meldungen**: Start und Ergebnis stehen im Protokoll der Fondsregeln (`c.fundLog`) und im Server-Log
+  (Kategorie `clan`); die Stimmberechtigten bekommen eine Meldung der Art `fund` (Kategorie „Clan & Fonds“). „Mein Tag“
+  zeigt „Abstimmung im Clan-Fonds offen“, solange die eigene Stimme fehlt.
+
+Warum so: Gewicht nach Anteilen entspricht dem Risiko, das jemand trägt. Hält die Clanleitung selbst die Mehrheit,
+entscheidet sie praktisch allein – das ist gewollt und steht in der Hilfe. Das Quorum von 50 % verhindert, dass ein
+kleiner Anleger in einem ruhigen Clan allein über eine große Order entscheidet.
+
+**Tests:** `clanvotes.test.js` (Rechte je Art, eine offene Abstimmung je Art, Gewicht und Stimmänderung, vorzeitige
+Annahme und Ablehnung, Ablauf mit und ohne Quorum, Gewicht nach Rückgabe, große Order gesperrt und per Abstimmung
+ausgeführt, alleiniger Anleger ohne Sperre, Misstrauensvotum samt gestrichener Orders, Kandidat ausgetreten, „Mein Tag“,
+Speicherung, Abbruch zum Saisonende). Browser: `scripts/smoke.mjs` startet im Clan-Block eine Abstimmung und prüft den
+Abschnitt.
+
+## 56. Lücken in der Bepreisung geschlossen (2026-12-13)
+
+Anlass: Code-Prüfung der Börsenlogik (Befunde F1–F5, F6 teilweise, F10, F21). Abgeleitete Werte rechneten außerhalb der
+Hauptsitzung mit stehenden Kursen, asynchrone Neubewertungen ließen ein Fenster mit veralteten Quotes, die dritte
+Spielerstimme sprang die Erwartung, und der Barausgleich hing an einem einzelnen Auktionskurs. Kursprozess, Bewertung,
+Zinsen und Zeitskalen bleiben unverändert (spätere Pakete).
+
+### 56.1 Hebelprodukte im Abend- und Wochenendhandel (`derivatives.js spot`)
+
+- Der Emittent bepreist im Abend-/Wochenendhandel an der **Mitte des Market Makers** im Basiswert (`offex.mmMid`, dieselbe
+  Mitte wie Abendquote, Indikation und Depotbewertung), den WIBO-10 am Stand aus diesen Mitten. Im Börsenhandel und
+  nachts bleibt es der letzte Kurs. Ansicht und Ticket nennen die Quelle (`spotSrc: 'evening'`, Kennzeichen „Mitte
+  Abendquote“).
+- **Knock-outs** je Handelsphase: Börsenhandel über die Umsätze (wie bisher), Abend-/Wochenendhandel an derselben Mitte
+  (einzelne Abendabschlüsse zu Geld oder Brief zählen nicht), nachts ohne Handel erst mit dem Eröffnungskurs. Die
+  Meldung nennt den Abendhandel (`derivKO.venue`).
+- Schutzfrist nach eigenem Handel (`touch`): Referenz ist der Kurs, an dem der Emittent gerade bepreist.
+
+Beleg (`evening_deriv.mjs`, Abendhandel, Meldung +3 % auf den fairen Wert von NVLT):
+
+| | vorher | nachher |
+| --- | --- | --- |
+| Basiswert für den Schein | 139,64 (Schluss, bleibt) | 143,31 (= Indikation 143,31) |
+| Call Brief | 1,559 → 1,559 | 1,475 → 1,809 (+23 %) |
+| Turbo Long (Hebel ≈ 34) Brief | 0,412 → 0,412 | 0,361 → 0,776 |
+
+Vorher ließ sich der Schein nach der Meldung zum alten Kurs kaufen und zur Eröffnung mit rund +80 % verkaufen.
+
+### 56.2 ETF-iNAV und Clan-Fonds außerhalb der Börsenzeit
+
+- `offex.fairPx(g, s)`: Kurs, zu dem ein Wert gerade handelbar wäre – Börsenhandel letzter Kurs, Abend-/Wochenendhandel
+  Mitte des Market Makers, nachts/Vorbörse/Eröffnungsauktion vorbörsliche Indikation.
+- **ETF:** `etfs.inav(s)` (Korb zu `fairPx`) ist außerhalb der Börsenzeit der innere Wert des ETF (`assets.value`); der faire
+  Kurs folgt ihm jeden Takt (`economy.#etfInav`, Ursache „Indikativer NAV: Bestandteile außerbörslich neu bewertet“),
+  Ticker mit `inav`. Beleg (`etf_eve.mjs`, +4 % auf alle Technologiewerte im Abendhandel): Brief ETECH vorher 49,435 →
+  49,435, nachher 49,735 → 51,69 (+3,9 %).
+- **Clan-Fonds:** Ein- und Auszahlung zum Ausgabe-/Rücknahmepreis `clubs.tradeNav` – nachts, in der Vorbörse und in der
+  Eröffnungsauktion zu den Indikationen statt zu den Schlusskursen (kein Late Trading), sonst gleich dem NAV. Anteilswert,
+  Rangliste und Depotwert bleiben bei `markPrice` (Abschnitt 53). Ansicht mit `tradeNav`, wenn abweichend.
+
+### 56.3 Asynchrone Neubewertungen im Takt vor dem Handel der Market Maker
+
+- Meldungen aus Feed, simulierten Meldungen und Admin kommen über `game.queueNews` und wirken am Taktanfang
+  (`drainNews`, nach dem Phasenwechsel, vor `econ.step`/`ex.tick`); veröffentlicht werden sie erst dann. Meldungen aus dem
+  Takt selbst (Zahlen, Zinsen, Firmen) laufen wie bisher sofort.
+- `gov.tick`, `pol.tick` und `agm.tick` laufen vor `ex.tick`: Abstimmungsende, gebündelte Stimmenbewertung und
+  HV-Beschlüsse verschieben den fairen Kurs, und die Market Maker quotieren im selben Takt neu (vorher einen Takt später).
+- Zwischen zwei Takten gibt es damit keinen Zeitpunkt mehr, an dem eine Neubewertung sichtbar ist, die Quotes aber noch
+  auf dem alten Stand stehen. Rest: Im fortlaufenden Handel rechnet der Schein weiter mit dem letzten Abschluss; die
+  Market Maker und Bots handeln im selben Takt, ein Rest bleibt bis zum ersten Abschluss.
+
+### 56.4 Politik: stetiges Gewicht, breitere Verteilung, gebündelt, Aufsicht
+
+- Gewicht der Spielerstimmen `playerWeight · n/(n + ref)`, `ref = max(10, 30 % der aktiven Spieler)` – ohne Quorum-Stufe
+  (`quorum` gilt nur noch für die Regierung, `government.js`). Streuung der Fraktionen `NPC_SD` 0,04 → 0,10 (vor der
+  Abstimmung × 1,5), für Markterwartung und Ausgang gleich.
+- Neubewertung nach Stimmen gebündelt im Takt, höchstens alle `polRepriceMin` = 15 Handelsminuten (zur verdeckten Phase
+  einmal mit dem Stand davor); Ursache „Abstimmung: … (Zwischenstand der Spielerstimmen)“.
+- Erwartung bei Grundhaltung 50 % nach 0…5 Ja-Stimmen (10 aktive Spieler): vorher 0,50 · 0,50 · 0,50 · **0,997** · … ,
+  nachher 0,50 · 0,57 · 0,63 · 0,68 · 0,72 · 0,75. Mit 4–7 % Branchenwirkung bewegt eine Stimme die Branche um
+  0,2–0,4 % statt 2–3 % auf einen Schlag.
+- **Aufsicht „Handel vor der eigenen Stimme“** (`regulator.checkPreVote`, `prevote`): Ausführungen in Werten der
+  betroffenen Branchen (|Wirkung| ≥ 2 %, auch Hebelprodukte auf diese Aktien) in den `polPreVoteMin` = 30 Handelsminuten
+  vor der Stimme, die der Stimmrichtung nützen, zusammen ≥ 2.000 € Basiswert-Volumen: Die **Stimme ruht** (wird
+  registriert, zählt nicht, bewegt die Erwartung nicht; bleibt für diese Vorlage ruhend), dazu Fall der Aufsicht
+  (erstes Mal Verwarnung, danach Bußgeld nach `fineRate`) und Meldung „Deine Stimme ruht“. Der Abstimmungsdialog warnt
+  vorher konkret (`parliament.preVote`). Wer gegen seine Position stimmt, fällt nicht auf. Warum „Stimme ruht“ statt
+  Gewinnabschöpfung: Es nimmt dem Muster „kaufen, dann abstimmen“ den Ertrag an der Wurzel und ist für Spieler leicht
+  zu verstehen.
+
+### 56.5 Barausgleich der Optionsscheine zum Durchschnittskurs
+
+- Referenzkurs am Fälligkeitstag: Mittel der Minutenkurse (VWAP je Zeitscheibe, Scheiben gleich gewichtet) der letzten
+  `derivSettleMin` = 30 Handelsminuten des fortlaufenden Handels plus Schlussauktion; ohne Umsatz der Schlusskurs; WIBO-10
+  aus den Durchschnittskursen der Indexwerte. Die Schlussauktion zählt als eine Scheibe von etwa 31 (Echtzeit), nicht mit
+  ihrem ganzen Volumen.
+- Schutz nach eigenem Handel: Wer den Basiswert im Abrechnungsfenster selbst gehandelt hat, bekommt den ungünstigeren von
+  Referenzkurs und Kurs vor seinem Handel (Meldung erklärt es, `derivExpiry.guarded`).
+- Beleg (`close_mark.mjs`: 250 k€ in der Schlussauktion verschieben den Schluss um +0,50 % NVLT bzw. +0,54 % WBTK;
+  `settle_mark.mjs`, Turbo-Takt mit groben Zeitscheiben): Schluss +0,45 % gegenüber dem Mittel davor, Referenzkurs
+  +0,15 % (2 Scheiben + Auktion); mit 8 Scheiben −0,50 % gegen +0,09 %.
+
+### 56.6 Umsatzband ohne Spielerkennzeichen
+
+- `tape[]` trägt kein `player` mehr (auch nicht aus alten Spielständen). Der Client markiert eigene Abschlüsse („Ich“)
+  über die eigenen Ausführungen (`myTrades`).
+
+Tests: `marktluecken.test.js` (iNAV und Ursache, Fonds-Rücknahme nachts, Meldung erst im Takt mit neuer MM-Quote,
+stetiges Gewicht/Bündelung/Quote im selben Takt, Aufsicht vor der Stimme samt Hebelprodukt, Barausgleich und Schutz,
+Umsatzband), `offex.test.js` (Abendbepreisung und Knock-out an der Mitte, nachts erst zur Eröffnung).
+
+## 57. Geld und Kosten: Zinsen, Wertung nach Steuer, Sonderdividende, Kursimpuls (2026-12-13)
+
+Anlass: Code- und Wirtschaftsprüfung (Befunde F6, F17, F18; Mathematik B10). Bargeld brachte keine Zinsen, die Rangliste
+belohnte das Liegenlassen von Buchgewinnen, Sonderdividenden hoben die Ausschüttungsrendite auf 6–8 % p. a., und
+Spieler konnten Kurse nur für Minuten bewegen. Kursprozess der Bots, Bewertung/Diskontierung und Zeitskalen bleiben
+unverändert (eigene Pakete).
+
+### 57.1 Zinsen auf dem Verrechnungskonto (`interest.js`)
+
+- Guthabenzins wie Tagesgeld: max(0, Leitzins − `cashRateSpread` 0,75 Pp.) auf Bargeld **ohne** die als Sicherheit
+  gebundenen Leerverkaufserlöse.
+- Zinsgutschrift auf Leerverkaufserlöse („Rebate“): max(0, Leitzins − `shortRebateSpread` 0,25 Pp.) auf min(Short, Bargeld);
+  die Leihgebühr (`lendRate`, ab 1 % p. a.) wird wie bisher getrennt belastet. Netto trägt ein leicht leihbarer
+  Leerverkauf ≈ Leitzins − 1,25 Pp., ein knapper kostet.
+- Sollzins Leitzins + `debitRateSpread` 4 Pp. auf ein negatives freies Guthaben (Zwangseindeckung, gestiegene Short-Kurse,
+  Steuer, Gebühren) – bisher kostenlos.
+- Abgrenzung je Takt nach Kalenderzeit (wie die Leihgebühr), Buchung alle `interestBookDays` = 5 Handelstage zum Schluss
+  und zum Saisonende vor der Wertung. Spielgerecht statt monatlich: Eine Saison ist ein Quartal, eine Monatsgutschrift
+  käme nur dreimal; wöchentlich sieht man die Wirkung.
+- Steuer: `kind: 'interest'` ist Kapitalertrag (Topf „sonstige“, Abgeltungsteuer über `tax.js`); Sollzinsen
+  (`debitInterest`) sind wie im echten Steuerrecht nicht abziehbar. Geldregeln in `invchecks.js` (Quelle bzw. Senke).
+- Konten: Hauptdepots (auch Rivalen) und Clan-Fonds; Battle-Depots nicht (kurze Duelle mit eigenem Kapital).
+- Anzeige: Depot-Karte „Zinsen“ (Ertrag und Sollzinsen der Saison, laufender Betrag p. a., Erklärung mit Leitzins und
+  Grundlagen), Hinweis bei belasteten Sollzinsen; Diagnose „Hebel und Risiko“ → `zinsenSaison`.
+
+| 100.000 € Bargeld, Leitzins 2,5 % | vorher | nachher |
+| --- | --- | --- |
+| Zins je Saison (91 Tage) | 0 € | ≈ 436 € (1,75 % p. a., +0,44 Pp. Saisonrendite) |
+| Short 20.000 €, Leitzins 3 % | Leihgebühr 1 % | Leihgebühr 1 %, Rebate 2,75 % |
+| Minus 10.000 €, Leitzins 3 % | 0 € | 700 € p. a. Sollzins |
+
+Bargeld ist damit nicht mehr strikt schlechter als WIB2 (≈ 2,7 % Rendite), bleibt aber darunter.
+
+### 57.2 Saisonwertung nach latenter Steuer (`tax.latent`, `game.rankEquity`, `progress.js`)
+
+- `tax.latent(acc)`: Steuer bei Glattstellung zum Bewertungskurs (`priceOf`) mit Töpfen und Freibetrag der Saison, jetzt
+  auch für Hebelprodukte (Geldkurs) und Clan-Fondsanteile (Anteilswert gegen Einstand); negativ = Erstattung.
+- Saisonrangliste, Ligen, Clan-Rangliste (Mittel der Mitglieder), Saisonrückblick und Karriere (über `recap.returnPct`)
+  sowie klassische Battles im Hauptdepot rechnen mit Depotwert − latenter Steuer. Der Schwankungsabzug bleibt aus den
+  Tagesschlüssen vor Steuer (sonst sähe der Abzug am letzten Punkt wie ein Kurssturz aus); Rangliste „Tag“ und „Woche“
+  bleiben beim Depotwert. Die latente Steuer anderer Spieler wird nicht ausgeliefert.
+- Unverändert: Battle-Depots und Clan-Fonds (steuerfrei, latent = 0), Saisons ohne Steuer, Saisonziele, Erfolge.
+- Titel „Gegen den Strom“ im Rückblick nur noch mit Handel (Guthabenzins allein reicht nicht).
+
+| Beispiel: 100.000 €, Aktie +30 % (Buchgewinn 30.000 €) | vorher | nachher |
+| --- | --- | --- |
+| Halterin (verkauft nicht) | +30,00 % | +22,35 % |
+| Realisierer (Steuer 7.648,75 € gezahlt) | +22,35 % | +22,35 % |
+
+### 57.3 Hauptversammlung: Sonderdividende selten und klein, innerer Wert sinkt mit (`agm.js`, `fundamentals.js`)
+
+- Die Hauptversammlung bleibt **einmal je Saison** (eine HV je Spieljahr hieße: jede Aktie nur jede vierte Saison). Die
+  Sonderdividende steht dafür nur mit Wahrscheinlichkeit `agmSpecialDivPerYear` (1) × Saisonlänge in Jahren auf der
+  Tagesordnung (Echtzeit 91/365 ≈ 0,25), Betrag 0,5–1,5 % statt 1–3 % des Kurses. Die reguläre Dividende läuft weiter
+  quartalsweise über den inneren Wert.
+- Ex-Tag: Neben Kurs, Stopps und fairem Kurs (`exDividend`) sinkt der innere Wert um den Betrag (`s.fund.payLog`, nur der
+  Teil, den der Buchwert-Anker nicht schon abbildet). Vorher zog der Preisprozess den Kurs zum alten inneren Wert zurück –
+  eine Gratisrendite in Höhe der Dividende.
+- Tagesordnungen mit nur einem Punkt bekommen den Routinepunkt „Wahl des Abschlussprüfers“ (ohne Kurswirkung).
+
+Messung (Zeitraffer wie Mathematik-Bericht: Echtzeit-Presets, Handelstag 60 s, Saison 65 Tage, 252 Handelstage, ohne
+Meldungen, Seeds 1 und 2; Skript im Arbeitsordner, Ausschüttung je Aktie / mittlerer Kurs):
+
+| | vorher (Seed 1 / 2) | nachher (Seed 1 / 2) | real |
+| --- | --- | --- | --- |
+| Ausschüttungsrendite gesamt, Median | 7,33 % / 8,17 % | 3,45 % / 3,59 % | 2–4 % |
+| davon regulär, Median | 2,79 % / 3,04 % | 2,76 % / 3,01 % | |
+| Sonderdividende, Mittel je Aktie | 3,89 % / 4,45 % p. a. | 0,82 % / 0,78 % p. a. | selten |
+| Sonderdividenden je Aktie und Jahr | 2,31 / 2,54 | 0,79 / 0,76 | |
+| mittlere Höhe | 1,71 % | 1,03 % | |
+| Änderung ln(fair/fv) am Ex-Tag je Dividende | −0,49 / −0,50 | +0,49 / +0,46 | 0 |
+
+Die letzte Zeile enthält im selben Takt die Kursreaktion auf die übrigen HV-Beschlüsse (Überraschung gegenüber der
+Erwartung, im Mittel positiv); der Unterschied vorher/nachher ist ≈ 1,0 × Dividende: Der Abstand zum inneren Wert, den
+der Preisprozess vorher als Gratisrendite zurückholte, entsteht nicht mehr.
+
+### 57.4 Dauerhafter Kursimpuls großer Spieleraufträge (`exchange.js #permImpact`)
+
+- Aggressor-Ausführungen von Spielern (Haupt-, Battle-Depot, Clan-Fonds) teilen den Impuls: (1 − φ) wie bisher in den
+  abklingenden Impuls `s.imp` (Halbwertszeit unverändert), dazu eine **dauerhafte** Verschiebung des fairen Kurses um
+  P(Q_neu) − P(Q_vorher), P(Q) = φ · `impactPerDepth` · min(x, √x), x = |Q| / Markttiefe, φ = `impactPermShare` 0,4.
+- Q ist der ganze Auftrag einer Person in einem Wert (Summe der Ausführungen, Abklingen `impactMetaHalfLifeDays` 0,5
+  Handelstage): Stückeln spart nichts, sofortiges Zurückhandeln hebt die Verschiebung auf (kein Gratisgewinn, nur
+  Spanne, Gebühren und abklingender Impuls kosten). Bis zur Markttiefe kostet ein Auftrag damit genau so viel wie früher,
+  darüber wächst der dauerhafte Teil nur mit der Wurzel.
+- Grenzen: `impactPermMax` 2 % je Auftrag, `impactPermDayCap` 3 % je Wert und Handelstag (alle Spieler zusammen). Der
+  verschobene faire Kurs läuft wie jede Neubewertung mit `pullHalfLifeDays` zum inneren Wert zurück – Spieler bewegen
+  Kurse für Tage bis Wochen, nicht für immer.
+- Sichtbar: Ursache „Orderfluss: große Aufträge (dauerhafter Teil des Kursimpulses)“ in „Warum bewegt sich der Kurs?“,
+  Hinweis `impact` an den Auftraggeber (ab 0,05 %). Bot-Impuls unverändert (rein temporär). Solange der eigene Auftrag
+  nachwirkt, bleibt die Schutzfrist der Hebelprodukte aktiv (`ex.metaActive`, Referenz = Kurs vor dem eigenen Handel).
+
+Rechnung mit den Standardwerten (Nebenwerte mit `smallCapImpact` 0,5):
+
+| Auftrag | vorher: Impuls (klingt in ~2,5 min ab) / dauerhaft | nachher: abklingend / dauerhaft |
+| --- | --- | --- |
+| 100.000 € NVLT (Tiefe 1,2 Mio. €) | 0,08 % / 0 | 0,05 % / 0,03 % |
+| 1 Mio. € NVLT | 0,84 % / 0 | 0,50 % / 0,33 % |
+| 1 Mio. € VOLT (Tiefe 0,96 Mio. €) | 1,04 % / 0 | 0,62 % / 0,41 % |
+| 1 Mio. € Nebenwert (Tiefe 0,1 Mio. €) | 7,07 % / 0 | 4,24 % / 0,89 % |
+
+Ziel aus der Code-Prüfung „1 Mio. € in einer Blue Chip ≈ 0,3–0,5 % dauerhaft“ ist erreicht. Rest: Mehrere Konten, die
+sich absprechen (einer drückt, der andere verkauft), gewinnen höchstens den dauerhaften Teil auf ihren Bestand; dafür
+gelten Mehrfachkonten-Erkennung und Aufsicht wie bisher. Der Merkzettel der Aufträge liegt nur im Speicher (Neustart
+setzt ihn zurück).
+
+## 58. Rohstoffe, Devisen und Anleihen: Kursmodell (2026-12-13)
+
+**Befund (Gold, Tageskerzen, ein Monat):** +27 % in einem Monat bei angezeigten 26 % Volatilität, über Nacht ein Sprung
+von rund 800 auf über 900, in der letzten Woche jeden Tag eine Lücke nach oben und danach Fallen im Tagesverlauf – rote
+Kerzen in einem Aufwärtstrend. Dazu ein Umsatzbalken nahe null.
+
+**Ursachen**
+
+1. *Meldungen waren Preisdruck statt Information.* `newsImpact` (Hilfsfunktion `inst`) verschob bei Rohstoffen, Devisen
+   und Anleihen nur den fairen Kurs, der innere Wert blieb. Die Rückkehr zum inneren Wert (`pullDays` 0,3–3 Handelstage)
+   holte jeden Sprung zurück – aber nur im Handel. Meldungen der Nacht wurden damit zur Eröffnungslücke, die der Tag
+   wieder abgab. Eine Flut gleichgerichteter Meldungen (Goldhausse in den Feeds) schob den Kurs jede Nacht neu nach oben,
+   jede Meldung hob zusätzlich `hDay` und damit die angezeigte Volatilität. Nachgestellt mit dem ganzen Spiel (60 Tage,
+   je Stunde eine Gold-Meldung): Gold 26 % Vol, Lücke im Median 2,9 %, 82 % rote Kerzen an Plustagen, Korrelation
+   Lücke→Tagesverlauf −0,41 – genau das Bild des Befunds.
+2. *Neue Daten der handelsfreien Zeit liefen als Tagestrend nach.* Was sich nachts am inneren Wert ändert, ohne dass
+   `revalue` läuft (Risikoaufschlag des Haushalts, Börsenstimmung, Energielage), kam erst am nächsten Tag über die
+   Rückkehr zum Wert in den Kurs. Der Risikoaufschlag wirkte zudem stark (Gold 0,1, Dollar 0,05 je Prozentpunkt): Beim
+   Neuaufsetzen der Börse stieg er in der Vorgeschichte an einem Wochenende von 0 auf 1,6 Punkte – Gold +16 % allein
+   darüber. Das ist der wahrscheinliche Weg zum Sprung von 800 auf über 900.
+3. *Lagerabschlag des Market Makers.* Der Market Maker quotiert um `mmMid` mit einem Abschlag für seinen Bestand
+   (`mmInv`/20 000, höchstens ±0,4 %). Der Bestand baut sich nie ab und steht deshalb meist am Anschlag; die
+   Eröffnungstaxe ohne Kreuzung (`exchange.uncross`) kannte den Abschlag nicht. Folge: Schluss rund 0,4 % neben dem
+   fairen Kurs, Eröffnung wieder darauf – jeden Tag eine Lücke von 0,4 % in derselben Richtung, die der Handel zurückgab.
+   Bei Anleihen (Tagesbewegung 0,1–0,4 %) beherrschte das die Kerzen: WIB2 Korrelation −0,82, WIB10 83 % rote Kerzen an
+   Plustagen.
+4. *Umsatzbalken nahe null:* in keiner Simulation. Wahrscheinlich ein verkürzter Handelstag: Die Vorgeschichte („Börse
+   neu aufsetzen“, eingebaut am 04.12.) endet gestern, beim Übernehmen am späten Nachmittag hatte der laufende Tag nur
+   noch Restumsatz. Ebenso nach einem Neustart oder einer Pause mitten am Tag. Kein Speicherfehler (`s.volume` wird
+   mitgespeichert).
+
+**Zielwerte** (annualisierte Vol aus Tagesrenditen, normale Nachrichtenlage):
+
+| Klasse | Vol p. a. | Lücke (Median) | Sprünge |
+|---|---|---|---|
+| Gold | 12–18 % | < 0,5 % | Meldungen höchstens 2 %/Tag, 6 % insgesamt |
+| Weizen | 20–30 % | < 0,8 % | Wetter, Ernte, Ausfuhrstopp (wheat.js) dürfen größer sein |
+| US-Dollar | 6–10 % | < 0,3 % | Meldungen höchstens 1 %/Tag, 3 % insgesamt |
+| Öl | 25–40 % | < 1 % | Kartellentscheid 4–10 % (vorher 8–22 %) |
+| Gas | 50–75 % (Modell vol 0,6) | – | Speicher, Lieferstopps (energy.js) |
+| Anleihen | WIB2 1–4 %, WIB10 3–8 % | < 0,2 % | Zinsentscheid über die Zinskurve |
+| WiboCoin | bleibt hoch (70–110 %) | – | unverändert |
+
+**Änderungen**
+
+- `assets.js`: Meldungen verschieben bei Rohstoffen, Devisen und Anleihen (`NEWS_KINDS`) den inneren Wert
+  (`asset.news`, log.; `value()` = Grundwert · e^news). Die Wirkung klingt mit `NEWS_HL_DAYS` = 10 Handelstagen ab
+  (Echtzeit: als Kalenderzeit, rund 14,5 Tage; fairer Kurs und innerer Wert wandern gemeinsam, auch nachts). Je Wert
+  höchstens `newsDay` je Tag und Richtung (gleitender Saldo, Halbwertszeit ein Kalendertag) und `newsCap` insgesamt;
+  Gegenbewegungen sind frei (`newsRoom`, `addNews`, `decayNews`). Werte: Öl 5 %/12 %, Gas 6 %/15 %, Gold 2 %/6 %,
+  Weizen 3 %/8 %, Dollar 1 %/3 %, WIB2 0,4 %/1 %, WIB10 1,2 %/3 %, übrige Anleihen 1 %/3 %. Die Begrenzung durch
+  `#closedNews` (Nacht ±3 %, Lücke ±6 %) und das Themenbudget gelten weiter davor.
+- `assets.js`: Koeffizienten Gold Stimmung −0,05 → −0,03, Risikoaufschlag 0,1 → 0,04; Dollar Risikoaufschlag
+  0,05 → 0,02; Öl Stimmung 0,06 → 0,04. Ölkartell 4–10 % statt 8–22 %.
+- `economy.js` (`#trackFv`): Bei geschlossener Börse folgt der faire Kurs von Rohstoffen und Devisen Änderungen des
+  inneren Werts sofort (Ursache im Kursverlauf: „Rohstoffe & Devisen: Marktlage (Börse geschlossen)“). Bezug `fvRef`
+  wird nicht gespeichert – nach einem Neustart beginnt die Verfolgung ohne Sprung.
+- `bots.js` (`mmSkew`) und `exchange.uncross`: Lagerabschlag bei Rohstoffen, Devisen und Anleihen höchstens
+  0,4 % · vol/0,3 (Gold 0,21 %, Dollar 0,11 %, WIB2 0,04 %, WIB10 0,09 %, Öl 0,4 %); die Eröffnungstaxe enthält ihn
+  wie der Handel. Aktien unverändert.
+- `game/day.js` (`barVolume`, `sessionShare`): Der Tagesbalken rechnet den Umsatz eines verkürzten Handelstags (Anteil
+  des regulären Handels ab `market.openedAt` unter 90 %) auf einen vollen Tag hoch, höchstens 20-fach – wie die
+  Vorgeschichte bei groben Tagen. `s.volume` selbst (Umsatzanzeige des Tages) bleibt der echte Umsatz.
+
+Spielstände: keine Migration. `asset.news` fehlt in alten Ständen und ist dann 0; `fvRef` und `market.session`
+entstehen beim ersten Takt bzw. Handelstag. Hebelprodukte, Turbos und Leerverkauf rechnen weiter mit dem gehandelten
+Kurs; durch kleinere Lücken lösen Knock-outs seltener zur Eröffnung aus. Battles werten Depots wie bisher mit dem gehandelten Kurs (Auswahl-Battles nur mit
+Aktien); Indizes sind nicht betroffen (nur Aktien). Der Spread des Market Makers hängt weiter an `volNow` und wird bei ruhigerem Gold
+und Dollar leicht enger.
+
+**Messung** (`scripts/rohstoffvol.mjs`, ganzes Spiel im Echtzeit-Kalender, Takt 6 s / 30 s, Serverwerte, Seed 1,
+60 Kalendertage; „Goldhausse“: zusätzlich je Stunde eine echte Gold-Meldung, alle zwei Stunden eine Dollar-Meldung):
+
+| Wert | Vol vorher → nachher | Lücke Median vorher → nachher | rot an Plustagen | Korr. Lücke→Tag |
+|---|---|---|---|---|
+| Gold | 13,0 % → 16,9 % | 0,50 % → 0,30 % | 60 % → 20 % | −0,07 → −0,01 |
+| Weizen | 19,4 % → 20,2 % | 0,33 % → 0,26 % | 33 % → 12 % | 0,04 → 0,10 |
+| Dollar | 8,6 % → 5,8 % | 0,34 % → 0,14 % | 50 % → 11 % | −0,06 → −0,05 |
+| Öl | 36,5 % → 30,4 % | 0,74 % → 0,35 % | 14 % → 16 % | −0,05 → −0,04 |
+| Gas | 61,2 % → 71,1 % | 1,15 % → 1,05 % | 40 % → 11 % | −0,05 → −0,13 |
+| WIB2 | 3,8 % → 2,5 % | 0,36 % → 0,06 % | 45 % → 25 % | −0,82 → 0,16 |
+| WIB10 | 5,8 % → 4,3 % | 0,33 % → 0,11 % | 83 % → 22 % | −0,41 → −0,20 |
+| WiboCoin | 83 % → 112 % | – | – | – (unverändert; andere Zufallsfolge) |
+
+Goldhausse (gleicher Seed):
+
+| Wert | Vol vorher → nachher | Lücke Median vorher → nachher | rot an Plustagen | Korr. Lücke→Tag | max 21 Tage |
+|---|---|---|---|---|---|
+| Gold | 26,4 % → 16,4 % | 2,90 % → 0,50 % | 82 % → 30 % | −0,41 → −0,19 | 11,0 % → 6,3 % |
+| Dollar | 12,8 % → 7,2 % | 0,35 % → 0,17 % | 54 % → 10 % | −0,25 → −0,29 | 5,4 % → 3,2 % |
+| Weizen | 29,4 % → 20,5 % | 0,36 % → 0,33 % | 35 % → 30 % | −0,14 → −0,01 | 12,3 % → 10,7 % |
+| Öl | 36,7 % → 34,4 % | 0,73 % → 0,70 % | 5 % → 11 % | 0,05 → −0,04 | 22,1 % → 19,0 % |
+| WIB2 / WIB10 | 2,7 / 4,6 % → 2,7 / 5,6 % | 0,37 / 0,41 % → 0,08 / 0,12 % | 0 / 0 % → 30 / 13 % | – | – |
+
+Ein Lauf je Fall ist eine Stichprobe (Gas und WiboCoin schwanken zwischen Seeds um ±15 Prozentpunkte); der Test prüft
+deshalb Bänder über zwei Seeds.
+
+**Werkzeug und Test:** `node scripts/rohstoffvol.mjs --days 60 --seed 1 --set '{"tickMs":6000,"tickClosedMs":30000}'`
+(`--news gold:0.7:60` für eine Meldungsflut, `--bars <datei>` für die Tagesbalken, `--json`).
+`rohstoffkurse.test.js` (rund 10 s) lässt nur das Kursmodell laufen: Vol-Bänder je Klasse, Lückengröße und Korrelation
+Lücke→Tag über 2 × 50 Tage, Goldhausse (30 Tage, stündliche Meldung: Vol < 24 %, Lücke < 0,8 %, höchstens 14 % in
+21 Tagen, weniger als 70 % rote Kerzen an Plustagen; der alte Stand fällt hier durch) und die Hochrechnung des Umsatzes.
+
+**Offen:** Der Lagerbestand des Market Makers baut sich bei keinem Wert ab; bei Aktien bleibt der feste Abschlag von
+0,4 % samt Lücke zur Taxe bestehen. Die Vorgeschichte (prehistory.js) wurde nicht neu vermessen.
+
+## 59. Bewertung und Konjunktur: Wachstums-KGV, Rezession, Diskontsatz, Zinspfad, dauerhafte Ereignisse (2026-12-13)
+
+Anlass: Wirtschafts- und Mathematikprüfung. Wachstumswerte stiegen planbar um bis zu 19 % im Jahr, eine Rezession traf
+Versorger härter als Autobauer, der Zinsschritt bewegte Aktien sechsmal so stark wie die zehnjährige Anleihe, jede sechste
+Zinsentscheidung überraschte um mehr als 10 Bp., der Start lief in einen planbaren Anhebungszyklus, und Ereignisse liefen
+vollständig zum inneren Wert zurück. Rauschen, Faktormodell, Makro-Tempo, Wahlrhythmus, Haushalt und Guthabenzins bleiben
+unverändert (eigene Pakete), Rohstoffpreise und -volatilität ebenso.
+
+Messung: `mess.mjs` (analytisch, Spiel in Echtzeit-Einstellung, ohne Nachrichten), Monte-Carlo der Zentralbank
+(2000 Fälle), Zeitraffer über 140–250 Handelstage mit den Seeds 3, 11, 5, 7 (Rezession erzwungen: 10 Quartalsstichtage).
+
+### 59.1 Wachstums-KGV ohne planbare Überrendite (`fundamentals.js growthPrem`)
+
+- Vorher: Wachstumsprämie linear im Wachstum, der Gewinn wuchs aber mit g und klang zum Trend ab. Das KGV schrumpfte
+  langsamer als der Gewinn wuchs – die Kursdrift war im Wachstum angelegt.
+- Neu: log. Prämie `premLog(d) = 2,48125·d − 0,16447·d²` (d = g − G*), normiert auf g = 5 %, Grenzen 0,5–2,6. Die
+  Koeffizienten gleichen den Barwert der abklingenden Wachstumsphase aus: Kursdrift ohne Überraschung bei jedem g gleich.
+
+| Kursdrift ohne Überraschung (p. a.) | vorher | nachher |
+| --- | --- | --- |
+| g = 40 % | 18,7 % | 3,1 % |
+| g = 25 % | 10,4 % | 3,0 % |
+| g = 3 % | 3,0 % | 3,0 % |
+| Spanne über alle g | 16 Pp. | 0,1 Pp. |
+| erwartete Drift WIBO-10 / alle Aktien | 6,08 % / 4,94 % | 3,05 % / 3,04 % |
+
+### 59.2 Rezession mit Branchenbeta (`fundamentals.js recessionHit`)
+
+- Vorher: Abschlag aus der Verschuldung, fast gleich für alle Branchen (Versorger −8,8 %, Technologie −4,1 % je Quartal).
+- Neu: −0,045 · gdpSens · (0,85 + 0,15 · Verschuldungsfaktor) je Rezessionsquartal (`s.sens.gdp` vor Branchenwert,
+  `s.sens.rec` als Firmenfaktor).
+
+| Abschlag je Rezessionsquartal | vorher | nachher |
+| --- | --- | --- |
+| Automobil / Industrie / Rohstoffe & Chemie | −7,2 / −5,9 / −6,0 % | −7,0 / −5,8 / −6,3 % |
+| Technologie / Logistik | −4,1 / −6,1 % | −6,0 / −5,9 % |
+| Versorger / Pharma / Gesundheit | −8,8 / −4,8 / −6,0 % | −1,4 / −1,3 / −1,35 % |
+| Verteidigung / Telekom / Immobilien | −5,9 / −7,6 / −9,6 % | −0,9 / −1,9 / −2,9 % |
+| Mittel aller Branchen / WIBO-10 | −6,37 / −6,07 % | −4,11 / −4,35 % |
+
+Zeitraffer mit erzwungener Rezession (Konjunkturanteil der Gewinne, Mittel über vier Seeds): Zykliker (Auto, Industrie,
+Rohstoffe, Technologie, Logistik) vorher −16,8 %, nachher −17,6 %; Defensive (Versorger, Pharma, Gesundheit, Verteidigung,
+Telekom) vorher −14,2 %, nachher −4,1 %. Die Kurse der einzelnen Branchen sind in diesen Läufen zu verrauscht für eine
+Aussage (Index −4,3 % gegen −3,3 %).
+
+### 59.3 Diskontsatz aus kurzem und langem Zins, Zinskurve (`world.js equityDiscount`, `yieldAt`)
+
+- Aktien zinsen mit `0,3 · kurzer Zins + 0,7 · 10-J.-Rendite` ab (vorher nur kurzer Zins); dazu 0,5 · Risikoaufschlag
+  wie bisher. Die 10-J.-Rendite kommt aus derselben Kurve wie die Anleihen (`yieldAt` liegt jetzt in world.js), ohne
+  Risiko und Stimmung; das lange Gleichgewicht folgt der veröffentlichten Inflation (`longNeutralOf`).
+- Kurve: Rückkehr des kurzen Endes mit k = 4 (CURVE_K), Duration im KGV mit Exponent 0,6 (DURATION_EXP, vorher stärker).
+
+| dauerhafter Zinsschritt +25 Bp. | vorher | nachher |
+| --- | --- | --- |
+| WIBO-10 | −2,12 % | −1,84 % |
+| WIB10 / WIB2 | −0,32 / −0,27 % | −0,79 / −0,38 % |
+| 10-J.- / 2-J.-Rendite | +3,7 / +13,8 Bp. | +9,2 / +19,7 Bp. |
+| Verhältnis Aktie / 10-J.-Anleihe | 6,6 | 2,3 |
+
+### 59.4 Zinspfad über vier Sitzungen, treffsicherere Forward Guidance (`world.js cbPath`, `economy.js #setExpect`)
+
+- Die Markterwartung der nächsten Sitzung rechnet exakt (Verteilung des Medians der sieben Stimmen statt Monte-Carlo).
+- Bewertet wird der Pfad über vier Sitzungen: `baseRate = Leitzins + Σ w_i · Pfad_i`, w = 0,1/0,2/0,3/0,4. Spätere
+  Sitzungen schreiten die Taylor-Regel mit dem erwarteten Zins fort, je Sitzung um CB_PATH_DECAY 0,5 gedämpft (eine
+  einzelne Inflationszahl verschob ungedämpft den ganzen Pfad, im Zeitraffer bis 4 % Index an einem Morgen).
+- Signal am Vortag: Der Markt glaubt ihm zu 90 % (vorher 50 %), der Rat folgt ihm zu 90 %. Ein Hinweis bleibt bis zur
+  Sitzung erhalten, auch wenn am selben Morgen neue Daten kommen.
+- Anleihen bewerten mit dem Pfad, Gold, Dollar und Rohstoffe wie bisher mit der nächsten Sitzung (`nextRate`).
+
+| Zinsentscheide | vorher | nachher |
+| --- | --- | --- |
+| Überraschung > 10 Bp. (Monte-Carlo) | 16,9 % | 1,6 % |
+| Signal falsch | 12,9 % | 1,6 % |
+| mittlere Überraschung | 4,6 Bp. | 0,9 Bp. |
+| im Spiel (Zeitraffer, 32 Entscheide) | 15 | 6 |
+| Sprünge der eingepreisten Zinsen an Sitzungstagen im Zyklus | 59,6 Bp. | 41 Bp. |
+| überraschende Anhebung +25 Bp.: WIBO-10 / WIB10 / WIB2 | – | −1,65 / −0,71 / −0,34 % |
+
+### 59.5 Neutralzins und Startzins (`world.js NEUTRAL_RATE`, `createMacro`)
+
+- Neutralzins 2,5 → 2,9 %, Start bei 2,9 % mit Inflation 2,2 %, Wachstum 1,2 %, Arbeitslosigkeit 5,7 %
+  (Gleichgewicht der Taylor-Regel). Vorher begann jede Welt mit einem Anhebungszyklus.
+
+| Start-Zinszyklus (600 Läufe, Makro ohne Politik) | alte Startwerte | neue Startwerte |
+| --- | --- | --- |
+| mittlere Zinsänderung nach 30 / 60 / 120 / 240 Tagen | +25 / +38 / +46 / +41 Bp. | +2 / +1 / +5 / +4 Bp. |
+| Anhebung in der ersten Sitzung | 78 % | 21,5 % |
+
+### 59.6 Ereignisse teilweise dauerhaft (`economy.js eventShift`, `addPermanent`)
+
+- Der dauerhafte Teil geht in `fund.evLog` (log., ±0,5) und klingt mit 252 Handelstagen Halbwertszeit ab; der Rest läuft
+  wie bisher mit `pullHalfLifeDays` zurück.
+- Firmen- und Branchenmeldungen: Der marktweite Teil bleibt vorübergehend, der spezifische zu 60 % (betroffene Firma) bzw.
+  50 % dauerhaft.
+- Konjunkturdaten: z = Wachstumsüberraschung / 0,2 − 0,5 · Arbeitsmarktüberraschung / 0,1, Wirkung 0,5 % je Einheit ×
+  Konjunkturbeta (höchstens ±2,5 %), Frühindikatoren 0,3 %, je zur Hälfte dauerhaft. Ursache „Konjunkturdaten: Wachstum
+  besser/schlechter als erwartet“ bzw. „Frühindikatoren: …“.
+- Wahlen: 4 % je Einheit Überraschung × (0,7 + 0,3 · gdpSens), höchstens ±5 %, zur Hälfte dauerhaft. Ursache
+  „Wahlergebnis: Regierung (weniger) wirtschaftsfreundlich als erwartet“.
+- Konsumklima: wie bisher, zur Hälfte dauerhaft.
+- Der Nachrichtendeckel der Eröffnungslücke gilt weiter nur für „Nachricht: …“; Konjunkturdaten und Wahlen laufen wie jede
+  andere Neubewertung ungedeckelt.
+
+### 59.7 Kreditaufschläge konjunkturabhängig, Put-Skew der Optionsscheine (`credit.js spreadCycle`, `derivatives.js skewFactor`)
+
+- Spread-Faktor = 1 − 0,35 · Stimmung + (Hochzins 1,2 / sonst 0,6) · Rezessionssignal, Signal = (0,5 − BIP) / 1,5 auf
+  0–1,5, Faktor 0,7–3. Bei BIP −1 % weiten sich Hochzinsaufschläge auf das 2,2-Fache.
+- Optionsscheine: implizite Vola × (1 − 0,15 · ln(K/S) / (σ√T)) auf 0,85–1,35. Tiefe Basispreise (Puts aus dem Geld) sind
+  teurer, hohe billiger; Gold und Öl ohne Skew.
+
+### 59.8 Umstellung alter Spielstände, Testdaten
+
+- Beim Laden rechnet `econ.migrateValuation()` (persist.js, nach dem Ausblick) den inneren Wert jeder Aktie mit alter und
+  neuer Formel und legt die Differenz in `fund.valLog` ab (`fund.valV` = 2): kein Kurssprung beim Update, die neue
+  Bewertung wirkt ab dann über Gewinne und Zinsen. Neue Firmen (Börsengang) starten direkt mit Version 2.
+- `test/fixtures/prt2-before.json`: Spielteil neu erzeugt, Unternehmenszahlen als `fundNow` ergänzt (Wachstumsprämie und
+  Rezessionsabschlag ändern Gewinne); `fund` bleibt der Stand 0.63.0 für die Margenprüfung (die prüft Margen gegen die
+  Ableitung, nicht gegen diese Änderung).
+
+Risiken und Rest:
+- Startzins 2,9 statt 2,5 %: Gold, Dollar und WIBC starten ≈ 1,6–2,4 % tiefer; die erwartete Indexrendite sinkt um rund
+  3 Pp. im Jahr (keine Wachstumsdrift mehr). Zeitraffer über 250 Tage: s3 +10,6 → +4,1 %, s11 +0,3 → −0,9 %,
+  s5 +31,8 → +14,3 % (stark verrauscht).
+- Im Zeitraffer (Konjunkturdaten alle 2 Tage) bewegen Daten und Zinserwartung den Index an einem Morgen bis ≈ 3 %
+  (vorher ≈ 1,8 %): 10-J.-Rendite im Diskontsatz und Pfad. In Echtzeit kommen Daten alle 21 Handelstage.
+- Die Zentralbank entscheidet weiter mit den wahren Daten; die Koalitionsagenda ist nicht eingepreist.
+
+## 60. Kursverlauf der Aktien: Faktoren, Vola-Cluster, dauerhafte Innovationen, Analysten, Lücken, Tagesverlauf (2026-12-13)
+
+Anlass: Mathematik- und Wirtschaftsprüfung (Paket 2). Die Aktien liefen fast unabhängig voneinander (Paarkorrelation
+0,13, real 0,2–0,35), ruhige und unruhige Phasen gab es nicht (Autokorrelation der Tagesbeträge ≈ 0), das Rauschen lief
+vollständig zum inneren Wert zurück, die Kursziele der Analysten verrieten die Fehlbewertung, und im Tagesverlauf war jede
+Minute gleich lebhaft – das Minutenrauschen kam vor allem aus dem abklingenden Kursimpuls der Bots. Rohstoffe, Devisen,
+Anleihen, Krypto und ETFs behalten ihren Prozess (Abschnitt 58); der dauerhafte Spielerimpuls (57) und die dauerhaften
+Ereignisanteile (`fund.evLog`, 59) bleiben, wie sie sind.
+
+Messung: `scripts/kursverlauf.mjs` (neu). Zeitraffer (`--mode fast`, Echtzeit-Einstellungen mit Turbo-Uhr, ein Handelstag
+je 60 s, Takt 1 s, mit Nachrichten) über 250 Handelstage mit den Seeds 1–6; Echtzeit-Kalender (`--mode real`, Takt 2 s)
+über 7 Kalendertage nach 12 Tagen Vorlauf mit den Seeds 1–3 (Minutenkurse und -umsätze, Tage mit Zahlen oder Warnung
+ausgenommen). „Planbarer Gewinn“: Long-Short der Quintile nach einem Signal, 5 Tage gehalten, Sharpe p. a. vor Kosten –
+`lsTarget` nach Abstand zum mittleren Kursziel (öffentlich), `rev20` gegen die 20-Tage-Rendite (öffentlich), `lsFv` nach
+Abstand zum inneren Wert (nicht öffentlich, Obergrenze für Insiderwissen). Varianzverhältnis nach Lo/MacKinlay
+(unverzerrt, 60 Tage). Die Sharpe-Werte über 250 Tage streuen je Seed um ±1; Tabellen zeigen das Mittel der Seeds.
+
+### 60.1 Faktormodell (`economy.js #drawFactors`, `#stepStock`, `stockBeta`)
+
+- Vorher: jedes Rauschen eigenständig; gemeinsam liefen die Aktien nur über Stimmung, Makro und Nachrichten.
+- Neu: z = β·√ρm·Zm + √ρs·Zs + Rest·ε je Takt. Marktfaktor `mktFactorRho` 0,4 (bei β = 1), Branchenfaktor
+  `sectorFactorRho` 0,12, β = 0,55 + 0,45 · Konjunkturbeta der Branche (0,5–1,3: Versorger ≈ 0,7, Automobil ≈ 1,2;
+  Spielerfirmen über `s.sens.gdp`). Var(z) bleibt 1, die Einzelvola ändert sich dadurch nicht.
+
+| Zeitraffer, 6 Seeds | vorher | nachher | real |
+| --- | --- | --- | --- |
+| Paarkorrelation (Tagesrenditen) | 0,135 | 0,205 | 0,2–0,35 |
+| gleiche / andere Branche | 0,23 / 0,13 | 0,35 / 0,20 | 0,35–0,55 / 0,15–0,3 |
+| erster Eigenwert (Anteil der Varianz) | 15,9 % | 23,4 % | 25–40 % |
+| R² gegen den Index (Median) | 0,15 | 0,21 | 0,2–0,35 |
+| Index-Vola / Median Aktienvola | 17,8 % / 37,8 % | 20,6 % / 37,3 % | 15–20 % / 25–35 % |
+
+### 60.2 Vola-Cluster und Leverage-Effekt (`stepLogVol`, `macro.volX`, `s.hx`)
+
+- Vorher: hDay (kurzer Aufschlag nach Zahlen und Meldungen) mit eigenem Rauschen, sonst konstante Vola.
+- Neu: Varianz = Ziel² × hDay × e^hx × e^volX. Markt-Vola `volX` log-OU mit Halbwertszeit `volMktHalfLifeDays` 30 und
+  Streuung `volMktVar` 0,4 (Mittel −v/2, also E[e^x] = 1, Grenzen ±3σ); ihr Rauschen ist mit dem Marktfaktor korreliert
+  (`volLeverage` 0,7: fällt der Markt, steigt die Vola – wie im Heston-Modell). Eigene Vola `hx` mit Halbwertszeit 20 und
+  Streuung 0,25, Leverage halb so stark. hDay klingt bei Aktien mit Halbwertszeit 2 Tagen ab (ohne eigenes Rauschen und
+  ohne Taktsprung). Nachrichten wirken mit √e^volX (0,5–2) – in unruhigen Phasen bewegen Meldungen mehr; die
+  Schätzungsänderungen (60.3) laufen ebenfalls mit der aktuellen Vola ein.
+- Eine Kopplung der Markt-Vola an die gesamte realisierte Marktbewegung (auch Nachrichten und Lücken) schaukelte sich auf
+  (log. Varianz zwischen den Grenzen); deshalb hängt der Leverage-Effekt am Marktfaktor des Takts.
+
+| Zeitraffer, 6 Seeds | vorher | nachher | real |
+| --- | --- | --- | --- |
+| Autokorrelation \|r\| Lag 1 / 5 / 20 (Aktien) | 0,01 / 0,00 / −0,02 | 0,08 / 0,05 / 0,02 | 0,1–0,25, langsam fallend |
+| Autokorrelation \|r\| Lag 1 / 5 (Index) | −0,01 / 0,02 | 0,02 / 0,02 | 0,15–0,3 |
+| Leverage corr(r_t, \|r_t+1\|) Index | −0,01 | +0,02 (Seeds −0,07 bis +0,15) | −0,1 bis −0,2 |
+| Vola-Spanne der Aktien q10–q90 | 29,4–47,6 % | 28,0–49,1 % | – |
+| Index-Kurtosis (Tagesrenditen) | 3,5 | 3,9 | 4–8 |
+
+Die Cluster sind schwächer als real, am Index kaum messbar, und der Leverage-Effekt ist in den Tagesrenditen nicht
+nachweisbar: Das Grundrauschen trägt nur etwa ein Drittel der Tagesvarianz (der Rest sind Nachrichten, Zahlen, Ereignisse
+und Lücken mit eigener Vola). Ein reiner Rauschlauf (Test, ohne Meldungen) zeigt 0,15 für die Beträge und −0,7 zwischen
+Indexrendite und Änderung der Markt-Vola. Die Vola-Regime (Halbwertszeit 30 Tage) machen die Jahreswerte je Seed
+unterschiedlicher (Median Aktienvola 29–43 %, Index 16–24 %); Mittel über die Seeds wie vorher.
+
+### 60.3 Dauerhafte Innovationen (`noisePermShare`, `fund.nLog`, `fund.rwLog`, `misSd`, `misHalfLifeDays`)
+
+- Vorher: das gesamte Rauschen lief mit `pullHalfLifeDays` (20) zum inneren Wert × e^Fehlbewertung zurück; die
+  Fehlbewertung (8 %, Halbwertszeit 45 Tage) baute sich planbar ab; die Schätzungsänderungen der Analysten (fundIdioSd)
+  kamen als Sprung um 08:00.
+- Neu: 90 % des Rauschens (`noisePermShare` 0,9) gehen zugleich in den inneren Wert (`fund.nLog`, Martingal mit −½φ²σ²)
+  und bleiben – ein Random Walk; nur 10 % laufen zurück. Die Schätzungsänderungen laufen im Handel je Takt ein
+  (`fund.rwLog`, zur Vorbörse in den Konsens übernommen: Wert unverändert). Fehlbewertung in Echtzeit 4 % mit
+  Halbwertszeit 100 Tagen (Hybrid und Turbo unverändert 8 %).
+- Grundrauschen der Aktien × 0,86 (`STOCK_CORE_K`): ohne Rückholung lag die Jahresvola sonst rund 15 % über dem Ziel.
+  `volCore` (0,58) gilt für Rohstoffe, Devisen und Anleihen unverändert.
+
+| Zeitraffer, 6 Seeds | vorher | nachher |
+| --- | --- | --- |
+| Varianzverhältnis 60 Tage Aktien / Index | 0,92 / 0,90 | 0,91 / 0,91 |
+| Long-Short nach Abstand zum inneren Wert (Insider), Sharpe / p. a. | 6,0 / 88 % | 1,9 / 28 % |
+| Long-Short gegen 20-Tage-Rendite (Umkehr), Sharpe | 2,2 | 0,4 (Seeds −1,5 bis +1,7) |
+| Long-Short nach Kurszielabstand (60.4), Sharpe / Top-Quintil p. a. | 2,8 / 17 % | 0,6 / 3,5 % |
+| Mittel hDay × Vola-Faktoren | 1,47 | 1,68 |
+
+Das Varianzverhältnis war schon vorher nahe 1, weil Nachrichten und Zahlen die Tagesvarianz dominieren; die Rückkehr des
+Rauschens zeigte sich vor allem darin, dass der Abstand zum inneren Wert die nächsten Tage vorhersagte (Insider-Sharpe 6).
+Der verbleibende Insider-Wert (≈ 2) kommt aus den vorübergehenden Anteilen von Nachrichten und Ereignissen (je zur Hälfte
+dauerhaft, Abschnitte 56 und 59), der Fehlbewertung und der Stimmungsdrift; der innere Wert ist nicht öffentlich. Die
+öffentlichen Signale (Kursziele, Umkehr) liegen im Mittel bei Sharpe 0,4–0,6 und wechseln je Seed das Vorzeichen.
+Im reinen Rauschlauf (Test) steigt das Varianzverhältnis über 20 Tage von ≈ 0,7 auf ≈ 0,9.
+
+### 60.4 Analysten (`fundamentals.js updateAnalysts`, `stepAnalystError`, `economy.js analystAnchor`)
+
+- Vorher: alle acht Häuser jeden Tag neu, 7 % Streuung um 0,35 · innerer Wert + 0,65 · Kurs (log.).
+- Neu: jedes Haus revidiert für sich, im Mittel alle 40 Handelstage, am Tag der Quartalszahlen mit 70 %; dazwischen bleibt
+  sein Ziel stehen. Anker 0,2 · innerer Wert + 0,8 · Kurs (log.), Optimismus +5 %, ein gemeinsamer Irrtum je Aktie
+  (5 %, Halbwertszeit 60 Tage), eigene Streuung 9 %, Herdenverhalten: 35 % Gewicht auf dem bisherigen Mittel der übrigen
+  Häuser. Schwellen für Kaufen/Halten/Verkaufen unverändert (+10 % / −5 %).
+
+| Zeitraffer, 6 Seeds | vorher | nachher | real |
+| --- | --- | --- | --- |
+| Tage ohne Änderung des mittleren Ziels | 80 % | 86 % | – |
+| Beta Zieländerung zu Kursänderung (Tag) | 0,59 | 0,12 | klein, folgt verzögert |
+| Anteil Kaufen | 27 % | 46 % | 45–55 % |
+| Streuung der Ziele (log.) | 0,075 | 0,072 | 0,05–0,15 |
+| mittleres Kursziel über Kurs | 3,4 % | 8,8 % | 10–15 % |
+| Long-Short nach Kurszielabstand, Sharpe | 2,8 | 0,6 (Seeds −0,6 bis +1,6) | ≈ 0 |
+
+### 60.5 Eröffnungslücken (`weekendStockVol`, `intradayConsensus`)
+
+- Vorher: Aktien bewegten sich samstags und sonntags je acht Stunden wie im Abendhandel; die Schätzungsänderungen des
+  Tages kamen um 08:00 als Sprung in den inneren Wert. Beides landete in der Eröffnungslücke.
+- Neu: am Wochenende nur `weekendStockVol` 0,15 der Abendbewegung (Nachrichten wirken unverändert, gedeckelt wie bisher);
+  die Schätzungsänderungen laufen im Handel ein (60.3). In Tests bleibt `weekendStockVol` 1.
+
+| Echtzeit-Kalender, 3 Seeds | vorher | nachher | real (Standardwerte) |
+| --- | --- | --- | --- |
+| Anteil der Lücke an der Tagesvarianz | 36,7 % | 21,9 % | 20–30 % |
+| Median \|Lücke\| Di–Fr / Montag | 0,87 / 1,12 % | 0,50 / 0,65 % | 0,3–0,6 % / ×1,1–1,3 |
+| Korrelation Lücke / folgender Handel | −0,10 | −0,08 | ≈ 0 |
+| Tagesvola (Schluss zu Schluss, Median) | 2,27 % | 1,71 % | 1,5–2 % |
+
+Im Zeitraffer (Turbo-Uhr, ohne Wochenende) sinkt der Lückenanteil von 41,5 auf 33,3 %.
+
+### 60.6 U-Form im Tagesverlauf (`intradayU`, `bots.js`)
+
+- Vorher: jede Handelsminute gleich (Varianz, Umsatz, Spanne).
+- Neu: Gewicht u(x) = (0,7 + 2,4·e^(−x/0,059) + 0,8·e^(−(1−x)/0,049)) / Norm, x = Anteil der Sitzung, Mittel 1. Die Varianz
+  des Rauschens (und der Schätzungsänderungen) je Takt wird damit gewichtet, die Tagesvarianz bleibt gleich. Rauschhändler
+  handeln Stückzahlen × u, der Market Maker quotiert mit Spanne × √u. Nur Aktien; Abend, Vorbörse und Auktionen unverändert.
+
+| Echtzeit-Kalender, 3 Seeds | vorher | nachher | real |
+| --- | --- | --- | --- |
+| Umsatz erste / letzte halbe Stunde zu 12–14 Uhr | 1,03 / 1,00 | 3,01 / 1,59 | 2–3 / 1,5–2,5 |
+| \|Minutenrendite\| erste / letzte halbe Stunde zu 12–14 Uhr | 1,05 / 1,00 | 2,34 / 1,38 | 2–3 / 1,2–1,5 |
+
+### 60.7 Kursimpuls der Bots (`botImpactScale`, `exchange.js`)
+
+- Befund: Der abklingende Kursimpuls der Bot-Orders (Abschnitt 57 hatte nur den dauerhaften Spieleranteil eingeführt)
+  war das Minutenrauschen der Aktien. Die realisierte Varianz aus Minutenkursen lag beim Vierfachen der Tagesvarianz –
+  Stopps und Limits wurden durch Rauschen ausgelöst, das am Tagesschluss verschwunden war.
+- Neu: der abklingende Impuls von Bot-Aggressoren × `botImpactScale` 0,35 (Server; in Tests 1). Spieler-Aggressoren
+  unverändert (dauerhafter und abklingender Anteil wie in Abschnitt 57), Krypto behält `cryptoImpactScale`.
+
+| Echtzeit-Kalender, 3 Seeds | vorher | nachher | real |
+| --- | --- | --- | --- |
+| realisierte Varianz aus Minutenkursen / Tagesvarianz | 4,10 | 2,26 (ohne Bot-Dämpfung: 6,95) | 1–1,5 |
+| mittlerer \|Impuls\| | 0,31 % | 0,076 % | – |
+
+Ohne die Dämpfung stieg der Wert mit der kleineren Tagesvola sogar (Lücken und Wochenende, 60.5); mit ihr bleibt ein Rest
+aus Kursraster, Quote-Gleiten und Auktionen. Weiter dämpfen ließe sich über `botImpactScale` (Einstellung, Gruppe Markt).
+
+### 60.8 Umstellung alter Spielstände, Tests, Risiken
+
+- `econ.migratePriceModel()` (persist.js, nach `migrateValuation`): Aktien mit `fund.kvV` < 1 legen ihre Fehlbewertung in
+  den dauerhaften Teil (`fund.nLog += mis`, `mis = 0`). Ziel des Preisprozesses und fairer Kurs bleiben gleich – kein
+  Kurssprung und keine monatelange Drift aus der alten, größeren Fehlbewertung. Neue Firmen (Start, Börsengang) starten mit
+  `kvV` = 1. Die eigene Vola (`s.hx`) wird mitgespeichert, die Markt-Vola (`macro.volX`) mit der Makrolage; ältere Stände beginnen
+  beim Mittel.
+- Test `src/kursverlauf.test.js` (Rauschlauf, ein Schritt je Handelstag, Seeds 1–3, Median; Kontrollläufe mit abgeschaltetem
+  Teil): Paarkorrelation und Index-Vola, Vola-Cluster und Leverage, Varianzverhältnis mit und ohne dauerhaften Anteil, U-Form,
+  Analysten (Staffelung, Trägheit, Herde, Streuung), Umstellung ohne Sprung, Beta je Branche.
+- `src/realtime.test.js` (Grundrauschen im Echtzeit-Kalender): misst mit stehender Uhr – dort jetzt ohne U-Form, sonst trüge
+  jeder Schritt das Gewicht derselben Tageszeit.
+- `test/fixtures/prt2-before.json`: Spielteil neu erzeugt (Preisprozess der Aktien geändert).
+
+Risiken und Rest:
+- Vola-Regime: In einem unruhigen Jahr liegt die Index-Vola bei 24 %, in einem ruhigen bei 16 %; einzelne Monate können
+  doppelt so unruhig sein wie der Schnitt (Grenze der log. Varianz ±3σ). Stellschrauben `volMktVar`, `volMktHalfLifeDays`.
+- Index-Cluster, Leverage-Effekt und Kurtosis bleiben unter den realen Werten (Nachrichten und Lücken haben keine eigene
+  stochastische Vola, nur √e^volX bei Meldungen).
+- Der Insider-Vorteil aus dem (nicht öffentlichen) inneren Wert sinkt von Sharpe 6 auf ≈ 2; der Rest liegt in den
+  vorübergehenden Anteilen von Nachrichten und Ereignissen (Abschnitte 56, 59) und der Stimmungsdrift.
+- Analysten: der Anteil „Kaufen“ steigt von 27 auf 46 % (Optimismus), Hoch- und Abstufungen kommen gestaffelt statt
+  täglich im Block; nach Quartalszahlen revidieren die meisten Häuser am selben Tag.
+
+## 61. Zeitskalen: Konjunktur im Zeitraffer, Legislatur über zwei Saisons, Haushalt mit Gedächtnis (2026-12-13)
+
+Anlass: Realismus-Analyse (Paket 5). Die Makrodaten liefen im Kalender und standen über eine Saison fast still
+(Rezessionsbeginn in rund 4 % der Saisons), die Politik war dagegen 16- bis 20-fach verdichtet (eine Wahl je Saison).
+Gesetzeskosten waren nach 29 Handelstagen halbiert, das Defizit sprang mit jedem Inkrafttreten und jeder
+Konjunkturveröffentlichung (0,7 bis 4,8 % binnen 120 Tagen). Das Okun-Gesetz stand in Niveaus: Jede Datenschwankung des
+BIP sprang sofort in die Arbeitslosenquote, eine lange Schwächephase baute aber keine Arbeitslosigkeit auf.
+
+Messung: `scripts/zeitskalen.mjs` (neu). Teil 1 rechnet das Makromodell allein (world.js: `stepMacro`, `releaseMacro`,
+`councilVote` im Takt von economy.js, Saison = 65 Handelstage, 4000 Saisons). Teil 2 spielt das ganze Spiel im Zeitraffer
+wie `balance-years.mjs` (Echtzeit-Kalender, Handelstag = 60 s, Abstimmungen 2 Kalendertage ≈ 1,43 Handelstage),
+Seeds 1–3 × 4 Saisons. „Vorher“ ist derselbe Messlauf auf dem Stand 0.173.0. Spannen sind Median (p10–p90) je Saison.
+
+### 61.1 Makro-Zeitraffer ×2 (`world.js MACRO_SPEED`, `stepMacro`)
+
+- Konjunktur, Inflation, Arbeitsmarkt und Konjunkturregime laufen doppelt so schnell wie der Kalender: Eine Saison
+  entspricht etwa einem halben Konjunkturjahr. Gleichgewichte, Anpassungsraten je Makrojahr und die stationären
+  Streuungen bleiben gleich; die Verteilungen der Niveaus über viele Jahre ändern sich kaum (BIP p10–p90 −0,4 bis 1,7 %,
+  Inflation 1,8–2,5 %, Leitzins 1,7–3,4 %).
+- Rezession (Markov in Makrozeit): Aufschwung im Mittel 3 Spieljahre, Rezession etwa 2,5 Saisons; Anteil der
+  Rezessionstage unverändert rund 18 %.
+- Inflationsrauschen 0,4 statt 0,5 je √Makrojahr: Zwischen zwei Veröffentlichungen zappelt die Inflation im Kalender kaum
+  mehr als vorher (Spanne je Saison unverändert 0,3 Pp.).
+- Bleiben im Kalender: Quartale, Dividenden, Konjunkturdaten (alle 21 Handelstage), Zentralbank (alle 30, etwa 8 Sitzungen
+  je Jahr), Marktstimmung (Halbwertszeit 2 Tage). Die Zinsglättung (ρ = 0,5) bleibt; der Rat reagiert auf die schnellere
+  Konjunktur mit etwas mehr Schritten.
+- Politikeffekte auf die Gleichgewichte (`eqShift`) klingen in Echtzeit mit `POLICY_HALF_LIFE_YEARS` = 0,5 ab (eine
+  Legislatur); dieselbe Konstante nutzt die Aufhebung (`politics.js #repealOf`). In Makrozeit wirken Gesetze damit doppelt
+  so lange wie vorher – Spieler sehen sie im BIP.
+
+### 61.2 Okun-Gesetz in Veränderungen (`world.js OKUN`, `NAIRU`, `U_REVERT`)
+
+- Vorher: u → 5,8 − 0,5 · (Wachstum − Trend) + Politik (Niveau, Rate 0,8).
+- Neu: du/dt = −0,4 · (Wachstum − Trend) + 0,5 · (5,8 + Politik − u) je Makrojahr, eigenes Rauschen 0,12. Eine einzelne
+  BIP-Zahl bewegt die Quote kaum, eine Rezession baut Arbeitslosigkeit auf (Anstieg über eine Rezession Median 0,2 Pp.,
+  p90 1,0 Pp.; Spanne der Quote über viele Jahre 5,0–7,4 % statt 5,1–6,9 %), im Aufschwung kehrt sie über etwa ein Jahr
+  zur strukturellen Quote zurück.
+
+### 61.3 Haushalt (`budget.js`, `government.js #stepBudget`)
+
+- Gesetzeskosten kommen beim Inkrafttreten in den Aufbau (`budget.pending`) und gehen mit `LAW_PHASE_IN_RATE` 6 je
+  Spieljahr ins strukturelle Defizit über (Hälfte nach etwa 29 Handelstagen). Die Haushaltsübersicht zeigt „beschlossen,
+  noch im Aufbau“. Zugeständnisse an Protestierende (population.js) wirken weiter sofort.
+- Gegenfinanzierung: strukturell → `CONSOLIDATION_TARGET` −2,5 mit `CONSOLIDATION_RATE` ln 2 / 0,5 (Halbwertszeit eine
+  Legislatur; vorher Rate 6, Halbwertszeit 29 Handelstage). Eine Last von 1 % des BIP erreicht nach etwa 80 Handelstagen
+  ihre Spitze von 0,64 Pp. und wirkt gut viermal so lange wie vorher. Das Ziel liegt deshalb tiefer als vorher (−1): Mit −1
+  lag das Defizit im Mittel bei 2,7 % statt 1,3 %, mit −2,5 bei 2,2 % – nahe dem Wert, der die Schuldenquote hält.
+- Konjunktur- und Arbeitsmarktkomponente folgen den veröffentlichten Daten verzögert (`CYC_ADJUST_RATE` 4 je Spieljahr,
+  `budget.cycS`); vorher sprang das Defizit mit jeder Veröffentlichung um bis zu 0,5 Pp.
+- Die Anteile je Haushaltsbereich (`hh.laws`, `hh.pending`) laufen mit denselben Raten, Summe = Defizit bleibt exakt.
+- Szenario „Schuldenkrise“: Das hohe strukturelle Defizit (2,6 %) hält sich jetzt bis zum Sparpaket, statt binnen eines
+  Monats von selbst zu verschwinden.
+
+### 61.4 Legislatur über zwei Saisons (`government.js TERM_SEASONS`)
+
+- Gewählt wird zur Mitte jeder zweiten Saison (Wahlsaison, 18:00 Uhr Ortszeit). In der Saison dazwischen kündigt das
+  Wahlobjekt schon die nächste Wahl an (`election.season`, Termin vorausberechnet und zum Beginn der Wahlsaison
+  nachgeführt); der Stimmzettel öffnet erst mit der Wahlsaison (`election.open`). Wahlkampf, Umfragen im Wahlkampftakt,
+  TV-Duell, Wahlkampfaussagen und „noch nicht gewählt“ hängen am letzten Viertel vor der Wahl und kommen damit nur in der
+  Wahlsaison.
+- Saison ohne Wahl: Gesetze, Umfragen (alle drei Tage), Misstrauensvoten laufen weiter. Zu ihrem Beginn zieht der
+  Koalitionsausschuss Halbzeitbilanz: Erledigte Vorhaben des Koalitionsvertrags werden durch neue ersetzt; ohne ein
+  umgesetztes Vorhaben gibt es Streit (Regierungsparteien −0,03 in den Umfragen), ab zwei Vorhaben Rückenwind (+0,02).
+  Meldung mit dem Termin der nächsten Wahl. Nicht direkt nach einem Regierungswechsel in derselben Saison.
+- Anzeige: Politik-Seite (Kennzahl „Nächste Wahl“ bzw. „vorbei – nächste in Saison …“, Wahlkarte mit Datum und Hinweis
+  auf die Legislatur), Termine, Infomonitor und Lagezeile zeigen den Termin der nächsten Wahl. Handbuch und Admin-Text
+  angepasst.
+- Übergang laufender Welten ohne Bruch: Ohne gespeicherten Rhythmus (`termAnchor`) legt die Wahl der laufenden bzw.
+  letzten Saison ihn fest. War sie schon, läuft die Legislatur noch eine Saison weiter; steht sie noch aus, bleibt sie mit
+  allen Stimmen. Admin „Wahl jetzt abhalten“ gilt als Neuwahl und beginnt eine neue Legislatur. Neu aufgesetzte Börse
+  (prehistory.js): Das Vorjahr hat weiter genau eine Wahl, die neue Welt beginnt mit einer Wahlsaison.
+
+### 61.5 Ergebnis
+
+| je Saison | vorher | nachher |
+| --- | --- | --- |
+| Spanne BIP-Wachstum, Modell (wahr) | 0,63 (0,42–0,97) | 0,88 (0,60–1,38) |
+| Spanne BIP-Wachstum, ganzes Spiel (veröffentlicht) | 0,50 (0,40–0,79) | 0,60 (0,30–0,99) |
+| Spanne Arbeitslosigkeit, Modell (wahr) | 0,14 (0,09–0,22) | 0,15 (0,09–0,26) |
+| Spanne Inflation, veröffentlicht | 0,30 (0,10–0,50) | 0,30 (0,10–0,50) |
+| Saisons mit Rezessionsbeginn (Modell) | 3,9 % | 7,0 % |
+| Zinsschritte, Modell / ganzes Spiel | 1 (0–2) / 0 (0–2) | 1 (0–2) / 1 (0,1–2) |
+| Zinsbewegung (Summe), Modell p90 | 0,50 Pp. | 0,75 Pp. |
+| Spanne Defizit (ganzes Spiel) | 1,49 (0,80–2,10) Pp. | 0,55 (0,37–0,69) Pp. |
+| mittleres Defizit / Schuldenquote am Saisonende | 1,3 % / 61,7 % | 2,2 % / 62,0 % |
+| Wahlen | 1 je Saison | 0,5 je Saison (1 0 1 0 …) |
+
+Die Konjunktur bewegt sich innerhalb einer Saison spürbar (eine Rezession beginnt etwa jede 14. Saison statt jede 26.),
+ohne dass Inflation oder Leitzins zappeln. Das Defizit läuft glatt und folgt Gesetzen und Konjunktur mit Verzögerung.
+Kurswirkungen (Zinserwartung, Rezessionsabschlag, Wahlüberraschung) sind unverändert parametriert; sie treten nur
+häufiger bzw. seltener auf. Fixture `test/fixtures/prt2-before.json`: Spielteil neu erzeugt (Konjunktur ändert die Kurse).

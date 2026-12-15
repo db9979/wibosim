@@ -146,8 +146,11 @@ test('Obergrenze je Minutenkerze: Modellsprung verteilt sich, Meldungen und echt
     w.step();
     const ask = s.book.bestAsk(), imp0 = s.imp ?? 0, q1 = quoteFair(s), n0 = s.tape.length ? s.tape[0] : null;
     w.g.ex.botOrder(s, 'noise', 'buy', 40);
-    const t = s.tape[0];
-    assert.ok(t && t !== n0 && Math.abs(t.price - ask) < 1e-9, `Ausführung zum Brief im Buch (${t?.price} / ${ask})`);
+    // die Order kann mehrere Stufen im Buch abräumen: die erste (günstigste) Ausführung liegt genau beim besten Brief
+    const fresh = s.tape.slice(0, Math.max(0, s.tape.indexOf(n0) < 0 ? s.tape.length : s.tape.indexOf(n0)));
+    const t = fresh.at(-1);
+    assert.ok(t && Math.abs(t.price - ask) < 1e-9, `Ausführung zum Brief im Buch (${t?.price} / ${ask})`);
+    assert.ok(fresh.every((x) => x.price >= ask - 1e-9), 'keine Ausführung unter dem Brief');
     assert.ok((s.imp ?? 0) > imp0, 'Market Impact der Order wirkt');
     assert.equal(quoteFair(s), q1, 'die Quote-Basis berührt die Ausführung nicht');
   } finally { w.done(); }

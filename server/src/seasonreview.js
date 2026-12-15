@@ -12,7 +12,8 @@
 // Offene Positionen (zum Saisonende auf das Startkapital zurückgesetzt, ihr Buchgewinn zählt in der Wertung) stehen
 // getrennt als größter Buchgewinn/-verlust (bestOpen/worstOpen) – so stimmen Depot, Journal und Rückblick überein.
 import { ACHIEVEMENTS } from './achievements.js';
-import { reviewStoryTemplate } from './stagereview.js';
+import { reviewStoryTemplate, reviewStoryData } from './stagereview.js';
+import { offRender } from './offtext/index.js';
 import { analyzeTrades } from './tradejournal.js';
 
 const TRACK_MAX = 400;
@@ -28,7 +29,7 @@ export const INDEX_NAME = 'WIBO-10';
 const TITLES = [
   ['zuschauer', 'Logenplatz', 'Die ganze Saison von der Tribüne verfolgt – kein einziger Trade, aber auch kein einziger Fehler.', 'eye', (k) => k.orders === 0 && k.fills === 0],
   ['rakete', 'Raketenpilot', 'Mehr als ein Viertel Rendite in einer Saison. Bitte anschnallen.', 'rocket', (k) => k.returnPct >= 25],
-  ['strom', 'Gegen den Strom', 'Der Markt fiel, dein Depot stieg. Manche nennen es Glück, du nennst es Plan.', 'exchange', (k) => k.returnPct > 0 && k.indexPct < 0],
+  ['strom', 'Gegen den Strom', 'Der Markt fiel, dein Depot stieg. Manche nennen es Glück, du nennst es Plan.', 'exchange', (k) => k.fills > 0 && k.returnPct > 0 && k.indexPct < 0],   // nur mit Handel: Guthabenzins allein ist kein Plan
   ['bezwinger', 'Indexbezwinger', `Mindestens fünf Prozentpunkte vor dem ${INDEX_NAME} – der Leitindex schaut zu dir auf.`, 'trophy', (k) => k.fills > 0 && k.returnPct - k.indexPct >= 5],
   ['daytrader', 'Daytrader', 'Im Schnitt fünf Orders und mehr pro Handelstag. Die Maus braucht Urlaub.', 'bolt', (k) => k.orders >= 100 || (k.days > 0 && k.orders / k.days >= 5)],
   ['ruhig', 'Ruhige Hand', 'Wenige Orders, kein Plus verschenkt: Abwarten ist auch eine Strategie.', 'hourglass', (k) => k.orders > 0 && k.orders <= Math.max(4, k.days * 0.3) && k.returnPct >= 0],
@@ -156,6 +157,9 @@ export function repairSeasonIndexStart(g) {
   return true;
 }
 
+/** latente Steuer des Hauptdepots (tax.latent), 0 ohne Steuer */
+function safeLatent(g, p) { try { return g.tax?.latent(p) ?? 0; } catch { return 0; } }
+
 export class SeasonReview {
   constructor(g, saved) {
     this.g = g;
@@ -190,7 +194,8 @@ export class SeasonReview {
       this.state.i0 = r2(prev); this.state.d0 = g.day;
     }
     const last = this.state.pts.at(-1);
-    if (last?.d === g.day) last.v = v; else this.state.pts.push({ d: g.day, v: r2(v) });
+    // t: Zeitpunkt des Schlusses – ordnet im Depot-Chart (viz/perf.js) eigene Trades dem Handelstag zu
+    if (last?.d === g.day) { last.v = v; last.t = (g.clock?.now?.() ?? Date.now()); } else this.state.pts.push({ d: g.day, v: r2(v), t: (g.clock?.now?.() ?? Date.now()) });
     if (this.state.pts.length > TRACK_MAX) this.state.pts.shift();
     g.metaDirty = true;
     for (const p of g.players.values()) {
@@ -235,10 +240,11 @@ export class SeasonReview {
     const firstDay = track[0]?.d ?? g.day;
     const i0 = track.length && track[0].d > (this.state.d0 ?? 0) + 1 ? this.#idxBefore(firstDay) : this.state.i0;
     const idxAt = new Map(this.state.pts.map((x) => [x.d, x.v]));
+    const tAt = new Map(this.state.pts.filter((x) => x.t).map((x) => [x.d, x.t]));
     const series = [{ d: (track[0]?.d ?? g.day) - 1, e: startCash, i: i0 ?? idxNow, r: null, start: true }];
-    for (const t of track) series.push({ d: t.d, e: t.e, i: idxAt.get(t.d) ?? null, r: t.r });
+    for (const t of track) series.push({ d: t.d, e: t.e, i: idxAt.get(t.d) ?? null, r: t.r, t: tAt.get(t.d) ?? null });
     const lastD = track.at(-1)?.d;
-    if (lastD !== g.day || g.market?.phase !== 'closed') series.push({ d: g.day, e: r2(equity), i: idxNow, r: recap?.rank ?? g.prog.rankOf(p.id)?.rank ?? null, now: true });
+    if (lastD !== g.day || g.market?.phase !== 'closed') series.push({ d: g.day, e: r2(equity), i: idxNow, r: recap?.rank ?? g.prog.rankOf(p.id)?.rank ?? null, t: (g.clock?.now?.() ?? Date.now()), now: true });
     else series[series.length - 1].e = r2(equity);
     const base = series[0].i;
     const lastI = series.at(-1).i ?? idxNow;
@@ -258,11 +264,13 @@ export class SeasonReview {
     return {
       v: 1, season: n, live, ts: Date.now(), name: p.name, scenario: g.season.scenario?.title ?? null,
       startedAt: g.season.startedAt, endsAt: g.season.endsAt,
-      startCash, equity: r2(equity), returnPct: r2(returnPct), indexName: INDEX_NAME, indexPct: r2(indexPct), alpha: r2(returnPct - indexPct),
+      startCash, equity: r2(equity), returnPct: r2(returnPct), indexName: INDEX_NAME,
+      // Saisonwertung nach latenter Steuer (progress.js): Rendite der Wertung und der fiktive Steuerabzug auf Buchgewinne
+      latentTax: r2(recap?.latentTax ?? (live ? safeLatent(g, p) : 0)), returnAfterTaxPct: r2(recap ? recap.returnPct : ((equity - (live ? safeLatent(g, p) : 0)) / startCash - 1) * 100), indexPct: r2(indexPct), alpha: r2(returnPct - indexPct),
       rank: r.rank ?? null, of: r.of ?? g.prog.ranks?.size ?? 0, percentile: r.percentile ?? (r.rank && r.of ? Math.round((1 - (r.rank - 1) / Math.max(1, r.of)) * 100) : null),
       bestRank: ranks.length ? Math.min(...ranks) : null, tier: recap?.tier ?? null, newTier: recap?.newTier ?? null, leagueChange: recap?.leagueChange ?? null,
       minTrades: cfg.minTradesRanked, trades: p.trades ?? 0,
-      series: series.map((x) => ({ d: x.d, e: Math.round(x.e), i: x.i === null || x.i === undefined ? null : r2(x.i), r: x.r, ...(x.now ? { now: true } : {}) })),
+      series: series.map((x) => ({ d: x.d, e: Math.round(x.e), i: x.i === null || x.i === undefined ? null : r2(x.i), r: x.r, ...(x.t ? { t: x.t } : {}), ...(x.now ? { now: true } : {}) })),
       best: fig.best, worst: fig.worst, bestOpen: fig.bestOpen, worstOpen: fig.worstOpen, top: fig.top, orders, fills: fig.fills, closed: fig.closed, winRate: r2(fig.winRate),
       fees: fig.fees, taxes, dividends: fig.dividends, divCount: fig.divCount, turnover: fig.turnover, maxDrawdown: r2(k.maxDrawdown), days,
       achievements: ach, titles: pickTitles(k),
@@ -278,7 +286,10 @@ export class SeasonReview {
       if (p.banned || p.rival) continue;
       try {
         const data = this.build(p, { recap: recaps.get(p.id) ?? null, live: false });
-        data.story = { text: reviewStoryTemplate(data), by: 'vorlage' };   // Erzähltext (stage.js tauscht ihn ggf. aus)
+        // Erzähltext: Offline-Text (erlebnis.js stageReview), sonst feste Vorlage; gespeichert, damit er nach einem
+        // Neustart gleich bleibt (stage.js tauscht ihn ggf. gegen den Modelltext aus)
+        const off = offRender(g, 'stageReview', reviewStoryData(data), { key: `story|${p.id}|${g.season.n}|end`, player: p.id })?.text;
+        data.story = off ? { text: off, by: 'vorlage', off: true } : { text: reviewStoryTemplate(data), by: 'vorlage' };
         rows.push({ player: p.id, season: g.season.n, data });
       }
       catch (e) { console.warn('[saisonrückblick]', p.name, e.message); }

@@ -9,9 +9,14 @@
 //  – Erstnotiz in der Eröffnungsauktion des Listing-Tags. Der „faire“ Wert des Unternehmens ist nicht bekannt –
 //    erste Kurse können deutlich über oder unter dem Ausgabepreis liegen.
 import { SECTORS, SECTOR_OF } from './world.js';
-import { updateAnalysts } from './fundamentals.js';
+import { updateAnalysts, VAL_VERSION, KV_VERSION } from './fundamentals.js';
 import { analyze } from './newsanalysis.js';
 import { rnd, clamp, uid, gauss, fmt, cleanText } from './util.js';
+import { deNum, deInt } from './inboxtext.js';
+import { NEULING_SITZE } from '../public/js/art/places.js';
+
+/** Nachfrage beim Börsengang: „2,4-fach gezeichnet“ bzw. „80 % des Angebots gezeichnet“ */
+const demandTxt = (ratio) => (ratio >= 1 ? `${deNum(ratio, 1)}-fach gezeichnet` : `${deInt(ratio * 100)} % des Angebots gezeichnet`);
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const r2 = (x) => Math.round(x * 100) / 100;
@@ -21,19 +26,19 @@ export const liqFor = (mcap) => r2(Math.min(1, Math.max(0.45, (mcap / 1e10) ** 0
 // Namensbausteine je Branche (fiktiv)
 const NAMES = {
   tech: [['Datalux', 'Cloudberg', 'Quantor', 'Bitwerk', 'Synapta', 'Neuronix', 'Codehain', 'Lumetra'], ['AG', 'SE', 'Systems AG', 'Technologies SE']],
-  energy: [['Solaris Nord', 'Gezeitenkraft', 'Erdwärme Süd', 'Batteriewerk Lausitz', 'Sonnenfeld', 'Netzbau Mitte'], ['AG', 'Energie AG', 'SE']],
-  auto: [['Elektra Mobil', 'Akkuwerk', 'Fahrwerk Hessen', 'Ladepunkt', 'Autonova'], ['AG', 'SE', 'Motoren AG']],
+  energy: [['Solaris Nord', 'Gezeitenkraft', 'Erdwärme Süd', 'Batteriewerk Moorland', 'Sonnenfeld', 'Netzbau Mitte'], ['AG', 'Energie AG', 'SE']],
+  auto: [['Elektra Mobil', 'Akkuwerk', 'Fahrwerk Mitte', 'Ladepunkt', 'Autonova'], ['AG', 'SE', 'Motoren AG']],
   banks: [['Neobank Wiborien', 'Zinshaus', 'Kreditwerk', 'Depotfix', 'Versicherungsring'], ['AG', 'SE', 'Holding']],
   pharma: [['Genovia', 'Zellkraft', 'Medicura', 'Immunexa', 'Pharmalind'], ['Therapeutics', 'AG', 'Biotech SE']],
   consumer: [['Feinkost Lindner', 'Modehaus Weber', 'Frischkiste', 'Spielwaren Kranich', 'Kaffeerösterei Ahorn'], ['AG', 'SE', 'Gruppe AG']],
-  industry: [['Präzisionswerk', 'Drohnenbau Ost', 'Lasertechnik Rhein', 'Kranbau Nord', 'Pumpenwerk Saar'], ['AG', 'SE', 'Industrie AG']],
-  defense: [['Schutzsysteme Nord', 'Satcom Alpen', 'Radarwerk', 'Cyberwehr'], ['AG', 'SE', 'Defence AG']],
+  industry: [['Präzisionswerk', 'Drohnenbau Ost', 'Lasertechnik Kessel', 'Kranbau Nord', 'Pumpenwerk Talgrund'], ['AG', 'SE', 'Industrie AG']],
+  defense: [['Schutzsysteme Nord', 'Satcom Bergland', 'Radarwerk', 'Cyberwehr'], ['AG', 'SE', 'Defence AG']],
   realestate: [['Wohnhof', 'Stadtquartier Ost', 'Hausgrund', 'Ziegelwert', 'Campuswohnen'], ['Immobilien AG', 'SE', 'Wohnen AG']],
   utilities: [['Stadtwerke Talheim', 'Quellwasser Nord', 'Wärmering', 'Netzwerk Süd'], ['AG', 'Versorgung AG']],
   telecom: [['Funkturm Mitte', 'Faserland', 'Netzfunk', 'Signalwerk'], ['AG', 'Telekom AG', 'SE']],
   logistics: [['Frachtkontor', 'Hafenring', 'Kurierwerk', 'Lagerblick', 'Schienenfracht'], ['AG', 'Logistik AG', 'SE']],
   media: [['Bildfunk', 'Serienwerk', 'Klangkiste', 'Tagblatt-Verlag'], ['AG', 'Medien AG', 'SE']],
-  materials: [['Kunststoffwerk Lahn', 'Mineralis', 'Erzhütte', 'Polymerwerk'], ['AG', 'Chemie AG', 'SE']],
+  materials: [['Kunststoffwerk Mühlhagen', 'Mineralis', 'Erzhütte', 'Polymerwerk'], ['AG', 'Chemie AG', 'SE']],
   health: [['Praxisverbund', 'Reha-Kliniken Bergland', 'Pflegestift', 'Medilabor'], ['AG', 'SE', 'Gesundheit AG']],
 };
 const DESC = {
@@ -53,7 +58,7 @@ const DESC = {
   materials: 'Hersteller von Spezialchemie und Werkstoffen für Industrie und Bau.',
   health: 'Betreibt Praxen, Labore und Reha-Kliniken.',
 };
-const HQ = ['Kassel', 'Rostock', 'Potsdam', 'Würzburg', 'Regensburg', 'Kiel', 'Magdeburg', 'Erfurt', 'Saarbrücken', 'Osnabrück', 'Heilbronn', 'Paderborn'];
+const HQ = NEULING_SITZE;   // Sitze der Börsenneulinge (places.js)
 // Kennzahlen je Branche: [Volatilität, Wachstum, Ausschüttung]
 export const PROFILE = {
   tech: [0.5, 0.25, 0], energy: [0.38, 0.12, 0.2], auto: [0.45, 0.18, 0], banks: [0.4, 0.15, 0.2],
@@ -189,14 +194,15 @@ export class Ipo {
   }
 
   /** echte Meldung über einen Börsengang? → fiktiver Börsengang derselben Branche (höchstens einer je 12 Stunden) */
-  onNews(n) {
+  /** Echte Meldung: n mit Originalschlagzeile (nur zur Erkennung), shown = Wiborien-Fassung für die Anzeige (wibonews.js) */
+  onNews(n, shown = null) {
     if (!this.cfg.ipoFromNews || !n?.real) return;
     const text = `${n.title} ${n.desc ?? ''}`;
     if (!IPO_RE.test(text)) return;
     if (Date.now() - this.state.lastNewsAt < 12 * 3_600_000) return;
     const sector = n.sectors?.[0] ?? analyze(n.title, n.desc ?? '').sectors?.[0];
     try {
-      this.announce({ sector, source: 'news', news: n.title });
+      this.announce({ sector, source: 'news', news: shown });
       this.state.lastNewsAt = Date.now();
     } catch { /* gerade nicht möglich */ }
   }
@@ -277,6 +283,7 @@ export class Ipo {
     const g = this.g, cfg = this.cfg;
     // Nachfrage: Spieler (nur, was sie noch bezahlen können) + Institutionelle (abhängig von Branchenstimmung und Markt)
     const want = {};
+    const ordered = { ...x.orders };   // gezeichnete Stückzahl (für die Meldung; want ist auf die Kaufkraft begrenzt)
     for (const [pid, q] of Object.entries(x.orders)) {
       const acc = g.players.get(pid);
       if (!acc) continue;
@@ -297,7 +304,8 @@ export class Ipo {
       const txt = `Börsengang von ${x.name} abgesagt – zu wenig Nachfrage (${Math.round(ratio * 100)} % des Angebots gezeichnet)`;
       g.addNews({ id: `ipo-c-${x.id}`, title: txt, source: 'Börse', real: false, sentiment: -0.1, sectors: [x.sector], ts: Date.now() }, false);
       g.log('market', txt);
-      for (const pid of Object.keys(want)) g.notify(pid, { kind: 'ipo', title: `Börsengang ${x.name} abgesagt`, text: 'Deine Zeichnung ist hinfällig, die reservierte Kaufkraft ist wieder frei.' });
+      for (const pid of Object.keys(want)) g.notify(pid, { kind: 'ipo', title: `Börsengang ${x.name} abgesagt`, text: `Zu wenig Nachfrage: Nur ${deInt(ratio * 100)} % der angebotenen Aktien wurden gezeichnet, nötig sind mindestens 60 %. Deine Zeichnung über ${deInt(ordered[pid] ?? want[pid])} Aktien ist hinfällig, die reservierte Kaufkraft ist wieder frei.`,
+        facts: [['Nachfrage', `${deInt(ratio * 100)} % des Angebots (mindestens 60 % nötig)`, 'neg'], ['Deine Zeichnung', `${deInt(ordered[pid] ?? want[pid])} Aktien – entfällt`], ['Preisspanne', `${fmt(x.lo)} bis ${fmt(x.hi)} €`]] });
       this.state.history.unshift({ ...this.#summary(x), ts: Date.now() });
       this.state.history = this.state.history.slice(0, 20);
       g.broadcast({ type: 'ipo', ipo: this.publicView(x) });
@@ -326,9 +334,28 @@ export class Ipo {
       g.markDirty(acc);
       x.allocated[pid] = got;
       g.achievements?.onEvent?.(acc, 'ipoSubscribed', { id: x.id, symbol: x.symbol, qty: got, price: x.price });
-      g.notify(pid, { kind: 'ipo', title: `Zuteilung ${x.name}: ${got} Aktien`, text: `${got} von ${q} gezeichneten Aktien zu ${fmt(x.price)} € (${Math.round(quota * 100)} %). Erster Handel heute in der Eröffnungsauktion.` });
+      const asked = ordered[pid] ?? q;
+      const cut = got < asked ? (got < Math.floor(q * quota) || q < asked ? ' Gekürzt, weil deine Kaufkraft nicht für alle reichte.' : ` Gekürzt, weil die Kleinanleger-Tranche ${deNum(retail / Math.max(1, tranche), 1)}-fach überzeichnet war.`) : '';
+      g.notify(pid, {
+        kind: 'ipo', title: `Zuteilung ${x.name}: ${deInt(got)} Aktien`,
+        text: `Du hast ${deInt(got)} von ${deInt(asked)} gezeichneten Aktien zu ${fmt(x.price)} € bekommen, zusammen ${fmt(cost + fee)} € inklusive Gebühr.${cut} Erster Handel heute in der Eröffnungsauktion – dort zeigt sich, ob der Ausgabepreis hält.`,
+        facts: [
+          ['Zuteilung', `${deInt(got)} von ${deInt(asked)} Aktien (${deInt((got / Math.max(1, asked)) * 100)} %)`, 'pos'],
+          ['Ausgabepreis', `${fmt(x.price)} € (Spanne ${fmt(x.lo)} bis ${fmt(x.hi)} €)`],
+          ['Bezahlt', `${fmt(cost + fee)} € (davon Gebühr ${fmt(fee)} €)`],
+          ['Nachfrage', demandTxt(ratio)],
+        ],
+        action: { symbol: x.symbol },
+      });
     }
-    for (const pid of Object.keys(want)) if (!x.allocated[pid]) g.notify(pid, { kind: 'ipo', title: `Keine Zuteilung bei ${x.name}`, text: 'Der Börsengang war stark überzeichnet oder dein Guthaben reichte nicht.' });
+    for (const pid of Object.keys(want)) {
+      if (x.allocated[pid]) continue;
+      // Ohne Zuteilung bleibt nur, wer zum Ausgabepreis nicht einmal eine Aktie bezahlen konnte (sonst mindestens 1 Stück)
+      g.notify(pid, { kind: 'ipo', title: `Keine Zuteilung bei ${x.name}`,
+        text: `Dein Guthaben reichte zum Ausgabepreis von ${fmt(x.price)} € nicht für eine Aktie. Die reservierte Kaufkraft ist wieder frei; ab heute kannst du ${x.symbol} normal an der Börse kaufen.`,
+        facts: [['Ausgabepreis', `${fmt(x.price)} €`], ['Nachfrage', demandTxt(ratio)], ['Deine Zeichnung', `${deInt(ordered[pid] ?? want[pid])} Aktien – keine zugeteilt`, 'neg']],
+        action: { symbol: x.symbol } });
+    }
     this.#list(x);
   }
 
@@ -370,6 +397,8 @@ export class Ipo {
     const s = g.makeStock({ kind: 'stock', ...def });
     g.marks?.assign(def.symbol, def.sector);   // Logo-Pool: Marke der Branche (meist schon bei der Ankündigung reserviert)
     s.fund = fund ?? g.econ.init(s, g.stocks.size);
+    s.fund.valV ??= VAL_VERSION;   // ab jetzt nach der aktuellen Bewertung (keine Umstellung beim nächsten Laden)
+    s.fund.kvV ??= KV_VERSION;     // ebenso nach dem aktuellen Kursmodell (economy.migratePriceModel)
     Object.assign(s, { last: price, prevClose: price, close: price, open: price, high: price, low: price, refAuction: price, seeded: true });
     g.stocks.set(s.symbol, s);
     SECTOR_OF[s.symbol] = s.sector;

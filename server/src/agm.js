@@ -16,15 +16,45 @@
 import { rnd, clamp, uid, fmt, r2 } from './util.js';
 import * as S from './agmsocial.js';
 import { hashUnit } from './margins.js';
+import { deNum, deInt, TITLE_MAX, fitText } from './inboxtext.js';
+import { seasonMs } from './game/consts.js';
+import { accruedDividend } from './fundamentals.js';
 
 const ITEMS = {
   dividend: { title: 'Sonderdividende', icon: 'euro' },
   buyback: { title: 'Ermächtigung zum Aktienrückkauf', icon: 'repeat' },
   capital: { title: 'Kapitalerhöhung', icon: 'plus' },
   pay: { title: 'Neues Vergütungssystem für den Vorstand', icon: 'briefcase' },
+  auditor: { title: 'Wahl des Abschlussprüfers', icon: 'check' },   // Routinepunkt, ohne Kurswirkung
 };
-const ADVISOR = 'Stimmrechtsberatung Glass & Lewitz';   // fiktiv
+const ADVISOR = 'Stimmrechtsberatung Brennecke & Oltrup';   // fiktiv
+const AUDITOR = 'Hollweg & Sanders Wirtschaftsprüfung';     // fiktiv
 const CHOICE = { yes: 'Ja', no: 'Nein', abstain: 'Enthaltung' };
+
+/**
+ * Meldung „Ergebnis der Hauptversammlung“ an einen Aktionär: was beschlossen wurde (mit Zustimmung), wie die eigene
+ * Stimme ausging, gebuchte Sonderdividende für die eigenen Aktien. Reine Funktion (Tests: agm.test.js).
+ * @param {{name:string, symbol:string, results:object[], choices:object, qty:number, divPer?:number}} o
+ */
+export function agmResultMsg({ name, symbol, results, choices, qty, divPer = 0 }) {
+  const voted = results.filter((r) => choices[r.key] === 'yes' || choices[r.key] === 'no');
+  const won = voted.filter((r) => (choices[r.key] === 'yes') === r.ok).length;
+  const okT = results.filter((r) => r.ok).map((r) => r.title), noT = results.filter((r) => !r.ok).map((r) => r.title);
+  const swung = results.filter((r) => r.advice && (r.ok ? 'yes' : 'no') !== r.advice).map((r) => r.title);
+  const pay = qty > 0 && divPer > 0 ? qty * divPer : 0;
+  const head = [okT.length ? `Beschlossen: ${okT.join(', ')}.` : 'Alle Vorschläge wurden abgelehnt.', okT.length && noT.length ? `Abgelehnt: ${noT.join(', ')}.` : ''].filter(Boolean).join(' ');
+  const mine = voted.length ? `${won} von ${voted.length} Punkten, über die du abgestimmt hast, gingen so aus, wie du gestimmt hast.` : 'Du hast dich bei allen Punkten enthalten.';
+  const text = fitText(head, mine, pay ? `Für deine ${deInt(qty)} Aktien wurden ${fmt(pay)} € Sonderdividende gutgeschrieben.` : '', swung.length ? `Gegen die Empfehlung der Stimmrechtsberatung: ${swung.join(', ')}.` : '');
+  const fits = (t) => t.length <= TITLE_MAX;
+  const title = [`Hauptversammlung ${name}: Ergebnis`, `HV ${name}: ${okT.length} von ${results.length} angenommen`, `HV ${name}: Ergebnis`].find(fits) ?? `HV ${symbol}: Ergebnis`;
+  const facts = results.slice(0, 6).map((r) => {
+    const c = choices[r.key];
+    const you = c === 'yes' || c === 'no' ? ` – du: ${CHOICE[c]}, ${(c === 'yes') === r.ok ? 'wie gewünscht' : 'überstimmt'}` : c === 'abstain' ? ' – du: Enthaltung' : '';
+    return [r.title, `${r.ok ? 'angenommen' : 'abgelehnt'} (${deNum(r.share ?? 0, 0, 1)} % Ja)${you}`, r.ok ? 'pos' : 'neg'];
+  });
+  if (pay) facts.push(['Deine Sonderdividende', `${fmt(pay)} € (${deInt(qty)} × ${fmt(divPer)} €)`, 'pos']);
+  return { kind: 'agm', title, text, facts, action: { view: 'termine', label: 'Zu den Terminen', symbol } };
+}
 const stamp = (A, t) => new Date(t).toLocaleString('de-DE', { timeZone: A.cfg.timezone, weekday: 'short', hour: '2-digit', minute: '2-digit' });
 
 export class Agm {
@@ -109,6 +139,42 @@ export class Agm {
     return m;
   }
 
+  /**
+   * Wahrscheinlichkeit einer Sonderdividende auf der Tagesordnung: agmSpecialDivPerYear × Saisonlänge in Spieljahren
+   * (Echtzeit: 91 Kalendertage ≈ 0,25 Jahre). Die Hauptversammlung bleibt je Saison – sonst sähe ein Spieler die HV einer
+   * Aktie nur jede vierte Saison –, ihre Ausschüttung ist aber auf ein Spieljahr gerechnet realistisch.
+   */
+  specialDivChance() {
+    const c = this.g.clock;
+    const yrs = c?.calendarYears ? c.calendarYears(seasonMs(this.cfg)) : 0.25;
+    return clamp((this.cfg.agmSpecialDivPerYear ?? 1) * yrs, 0, 1);
+  }
+
+  /**
+   * Sonderdividende buchen: Kurs, Stopps und fairer Kurs fallen am Ex-Tag um den Betrag (exchange.exDividend), die Kasse
+   * der Firma sinkt (credit.onPayout). Damit der Kurs nicht anschließend zum alten inneren Wert zurückgezogen wird (eine
+   * Gratisrendite in Höhe der Dividende), sinkt auch der innere Wert um den Betrag: Den Teil, den der Buchwert-Anker nicht
+   * schon abbildet, trägt der Abschlag f.payLog (fundamentals.fundamentalValue).
+   */
+  #payExtra(s, amount, label) {
+    const g = this.g;
+    let fv0 = null;
+    try { fv0 = g.econ.fv(s); } catch { fv0 = null; }
+    g.ex.exDividend(s, amount, label);
+    g.credit?.onPayout(s, amount * s.shares);
+    if (!(fv0 > 0) || !s.fund) return;
+    try {
+      const fv1 = g.econ.fv(s);
+      const target = Math.max(0.5, fv0 - amount);
+      if (fv1 > target) {
+        // der Abschlag wirkt auf den Ertragswert; die aufgelaufene reguläre Dividende bleibt unberührt
+        const core = Math.max(1e-6, fv1 - (s.fund.consensus !== undefined ? accruedDividend(s, g.day, this.cfg.quarterDays) : 0));
+        s.fund.payLog = (s.fund.payLog ?? 0) + Math.log(clamp((core - (fv1 - target)) / core, 0.5, 1));
+      }
+      s.fv = g.econ.fv(s);
+    } catch (e) { console.warn('[hv] innerer Wert', e.message); }
+  }
+
   #agenda(s) {
     if (s.firm && this.g.firm?.bySymbol?.(s.symbol)) { const fi = this.g.firm.agmItems(s); if (fi?.length) return fi; }
     const f = s.fund, items = [];
@@ -124,8 +190,12 @@ export class Agm {
     };
     // Ausschüttungen und Rückkäufe nur, soweit die Bilanz sie trägt (credit.js: Gewinn, überschüssige Kasse bzw. Eigenkapital)
     const cap = this.g.credit?.payoutCapacity(s) ?? 0.05;
-    if (payout > 0 && cap >= 0.01) {
-      const amount = r2(Math.max(0.05, s.last * Math.min(cap, rnd(0.01, 0.03))));
+    // Sonderdividende selten und klein (BALANCING.md, Abschnitt „Geld und Kosten“): Die reguläre Dividende läuft quartalsweise
+    // über den inneren Wert (fundamentals.accruedDividend). Früher stand auf jeder Hauptversammlung – einmal je Saison, also
+    // viermal im Spieljahr – eine Sonderdividende von 1–3 % des Kurses; die Ausschüttungsrendite lag damit bei 6–8 % p. a.
+    // Jetzt im Mittel agmSpecialDivPerYear Vorschläge je Aktie und Spieljahr (auf die Saisonlänge umgerechnet), 0,5–1,5 %.
+    if (payout > 0 && cap >= 0.01 && Math.random() < this.specialDivChance()) {
+      const amount = r2(Math.max(0.05, s.last * Math.min(cap, rnd(0.005, 0.015))));
       add('dividend', { amount, desc: `Einmalige Ausschüttung von ${fmt(amount)} € je Aktie aus den Rücklagen (zahlbar bei Annahme sofort).`, good: growth < 0.15 ? 1 : -0.2, impact: 0.004 });
     }
     if (Math.random() < 0.3 && cap >= 0.015) {   // seltener als früher (0,55): sonst ≈ 50 Rückkäufe je Spieljahr (BALANCING.md Abschn. 14)
@@ -140,6 +210,9 @@ export class Agm {
       const rich = Math.random() < 0.5;
       add('pay', { rich, desc: rich ? 'Höhere Boni, die sich am Aktienkurs orientieren – Kritiker sprechen von Selbstbedienung.' : 'Vergütung stärker an langfristige Ziele (Gewinn, Klimaziele) gekoppelt.', good: rich ? -1 : 1, impact: rich ? -0.004 : 0.003 });
     }
+    // Routinepunkt, damit jede Versammlung mindestens zwei Punkte hat (früher sorgte die fast immer vorgeschlagene
+    // Sonderdividende dafür): Wahl des Abschlussprüfers, ohne Kurswirkung
+    if (items.length < 2) add('auditor', { desc: `Der Aufsichtsrat schlägt die Prüfungsgesellschaft ${AUDITOR} für das laufende Geschäftsjahr vor.`, good: 1, impact: 0 });
     return items;
   }
 
@@ -327,7 +400,7 @@ export class Agm {
       // Überraschung gegenüber der Erwartung
       factor *= Math.exp(it.impact * ((r.ok ? 1 : 0) - it.p));
       if (!s || it.firm || it.counter) return;
-      if (r.ok && it.key === 'dividend' && !r.replaced) { g.ex.exDividend(s, it.amount, 'Sonderdividende'); g.credit?.onPayout(s, it.amount * s.shares); }
+      if (r.ok && it.key === 'dividend' && !r.replaced) this.#payExtra(s, it.amount, 'Sonderdividende');
       if (r.ok && it.key === 'buyback') g.corp.buyback(s, it.k);
       if (r.ok && it.key === 'capital') g.corp.capitalIncrease(s, it.k);
     };
@@ -361,7 +434,7 @@ export class Agm {
     const fx = this.#counterEffects(m, s, results, fw);
     factor *= fx.factor;
     if (defer) for (const it of m.items) apply(it, results.find((x) => x.key === it.key));
-    if (s && !fw && fx.div > 0) { g.ex.exDividend(s, fx.div, 'Sonderdividende (Gegenantrag)'); g.credit?.onPayout(s, fx.div * s.shares); }
+    if (s && !fw && fx.div > 0) this.#payExtra(s, fx.div, 'Sonderdividende (Gegenantrag)');
     g.causes?.set('Beschlüsse der Hauptversammlung');
     if (s) g.econ.shiftFair(s, factor);
     if (s && fw) { try { g.firm.agmApply(m, s, results); } catch (e) { console.warn('[hv/firma]', e.message); } }
@@ -377,12 +450,13 @@ export class Agm {
     try { g.mktai?.agm(m, s, results, hvNews); } catch (e) { console.warn('[märkte/ki] hv', e.message); }   // Rede, Fragen, Antworten (mktai.js), nur Text
     g.addNews(hvNews, false);
     g.log('corporate', txt, { symbol: m.symbol });
+    // Sonderdividende je Aktie, die jetzt gebucht wurde (Vorschlag des Vorstands bzw. angenommener Gegenantrag); Spielerfirma: firm.agmApply
+    const divIt = m.items.find((x) => x.key === 'dividend'), divRes = results.find((x) => x.key === 'dividend');
+    const divPer = s && !fw ? (divRes?.ok && !divRes.replaced ? divIt?.amount ?? 0 : 0) + fx.div : 0;
     for (const pid of Object.keys(m.votes)) {
       const p = g.players.get(pid);
       if (!p || p.rival) continue;
-      const mine = m.votes[pid].choices;
-      const won = results.filter((r) => mine[r.key] && mine[r.key] !== 'abstain' && (mine[r.key] === 'yes') === r.ok).length;
-      g.notify(pid, { kind: 'agm', title: `Ergebnis der Hauptversammlung ${m.name}`, text: `${won} von ${results.length} Punkten wie von dir gewünscht entschieden.${swung.length ? ' Die Aktionäre haben gegen die Empfehlung der Stimmrechtsberatung gestimmt!' : ''}`, action: { view: 'termine' } });
+      g.notify(pid, agmResultMsg({ name: m.name, symbol: m.symbol, results, choices: m.votes[pid].choices ?? {}, qty: p.positions?.[m.symbol]?.qty ?? 0, divPer }));
     }
     const proxyVotes = uses.reduce((a, u) => a + u.w, 0);
     this.state.history.unshift({ id: m.id, symbol: m.symbol, name: m.name, endsAt: m.endsAt, results, playerVotes, instVotes: inst, voters: Object.keys(m.votes).length, ...(proxyVotes ? { proxyVotes } : {}), ...(m.counter?.length ? { counter: m.counter.filter((c) => ['angenommen', 'abgelehnt'].includes(c.status)).length } : {}) });

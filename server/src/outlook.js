@@ -35,9 +35,10 @@ export function stepMoodAvg(m) {
 
 /**
  * Ausblick aller Branchen. ext: Öl/Gas/Dollar (log. Abweichungen), rateEff: Leitzins inkl. erwarteter Änderung,
- * policy: {Branche: log. Wirkung erwarteter/neuer Gesetze}, normal: {Branche: Normalwachstum p. a.}
+ * policy: {Branche: log. Wirkung erwarteter/neuer Gesetze}, normal: {Branche: Normalwachstum p. a.},
+ * neutral: neutraler Leitzins (nur die Umstellung älterer Spielstände rechnet mit dem früheren Wert)
  */
-export function computeOutlook({ macro, rateEff, ext = {}, policy = {}, normal = {} }) {
+export function computeOutlook({ macro, rateEff, ext = {}, policy = {}, normal = {}, neutral = NEUTRAL_RATE }) {
   const pub = macro.published ?? macro;
   const mood = macro.moodAvg ?? macro.sectorMood ?? {};
   const out = {};
@@ -45,7 +46,7 @@ export function computeOutlook({ macro, rateEff, ext = {}, policy = {}, normal =
     const parts = [
       { key: 'gdp', label: 'Konjunktur', pp: sec.gdpSens * ((pub.gdp ?? TREND_GDP) - TREND_GDP), priced: true, w: GDP_PRICED },
       { key: 'infl', label: 'Inflation', pp: (sec.pricing - sec.cost) * ((pub.inflation ?? INFL_TARGET) - INFL_TARGET) * 0.6, priced: true },
-      { key: 'rate', label: `Zinsen${RATE_WHY[k] ? ` (${RATE_WHY[k]})` : ''}`, pp: (RATE_DEMAND[k] ?? 0) * (rateEff - NEUTRAL_RATE), priced: true },
+      { key: 'rate', label: `Zinsen${RATE_WHY[k] ? ` (${RATE_WHY[k]})` : ''}`, pp: (RATE_DEMAND[k] ?? 0) * (rateEff - neutral), priced: true },
       { key: 'mood', label: 'Branchenstimmung', pp: 2.5 * (mood[k] ?? 0), priced: true },
       { key: 'oil', label: 'Ölpreis', pp: 10 * (sec.oil ?? 0) * (ext.oil ?? 0) },
       { key: 'gas', label: 'Gaspreis', pp: 10 * (sec.gas ?? 0) * (ext.gas ?? 0) },

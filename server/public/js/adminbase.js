@@ -8,8 +8,13 @@ import { loadOverview } from './adminoverview.js';
 
 /** Zustand, den mehrere Bereiche lesen oder setzen (früher Modulvariablen in admin.js) */
 export const A = {
+  att: null,   // Lage für die Statusköpfe (adminhead.js → loadAttention)
   dmReports: null,   // aus adminmod.js
   filter: '',
+  folds: {},   // gemerkter Zustand der Faltbereiche (data-fold), solange die Seite offen ist
+  more: {},   // gekürzte Listen, die ganz angezeigt werden („Alle anzeigen“)
+  ph: null,   // Neu aufsetzen: Status (admincontrol.js)
+  pView: 'all',   // Spielerliste: Auswahl (Alle, Menschen, Online …)
   inv: null,   // Einladungen: {stats, codes}
   ov: null,   // Übersicht
   sec: 'overview',

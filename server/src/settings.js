@@ -22,9 +22,9 @@ const FILE = path.join(DATA_DIR, 'settings.json');
  * einem Spieljahr ≠ 252 Handelstagen rechnen.
  */
 export const TIME_PRESETS = {
-  realtime: { tickMs: 2000, candleMs: 60_000, daysPerYear: 252, quarterDays: 63, cbEveryDays: 30, macroEveryDays: 21, billVoteMin: 2880, seasonDays: 91, volAuctionSec: 120, impactHalfLifeDays: 0.005, pullHalfLifeDays: 20, misHalfLifeDays: 45, volCore: 0.58, battleInviteMin: 1440 },
-  hybrid:   { tickMs: 2000, candleMs: 60_000, daysPerYear: 84,  quarterDays: 21, cbEveryDays: 10, macroEveryDays: 5,  billVoteMin: 1440, seasonDays: 28, volAuctionSec: 120, impactHalfLifeDays: 0.005, pullHalfLifeDays: 10, misHalfLifeDays: 15, volCore: 1, battleInviteMin: 1440 },
-  turbo:    { tickMs: 1000, candleMs: 10_000, daysPerYear: 32,  quarterDays: 8,  cbEveryDays: 4,  macroEveryDays: 2,  billVoteMin: 5,    seasonDays: 20, volAuctionSec: 60,  impactHalfLifeDays: 0.1,  pullHalfLifeDays: 10, misHalfLifeDays: 15, volCore: 1, battleInviteMin: 1440 },
+  realtime: { tickMs: 2000, candleMs: 60_000, daysPerYear: 252, quarterDays: 63, cbEveryDays: 30, macroEveryDays: 21, billVoteMin: 2880, seasonDays: 91, volAuctionSec: 120, impactHalfLifeDays: 0.005, pullHalfLifeDays: 20, misHalfLifeDays: 100, misSd: 0.04, volCore: 0.58, battleInviteMin: 1440 },
+  hybrid:   { tickMs: 2000, candleMs: 60_000, daysPerYear: 84,  quarterDays: 21, cbEveryDays: 10, macroEveryDays: 5,  billVoteMin: 1440, seasonDays: 28, volAuctionSec: 120, impactHalfLifeDays: 0.005, pullHalfLifeDays: 10, misHalfLifeDays: 15, misSd: 0.08, volCore: 1, battleInviteMin: 1440 },
+  turbo:    { tickMs: 1000, candleMs: 10_000, daysPerYear: 32,  quarterDays: 8,  cbEveryDays: 4,  macroEveryDays: 2,  billVoteMin: 5,    seasonDays: 20, volAuctionSec: 60,  impactHalfLifeDays: 0.1,  pullHalfLifeDays: 10, misHalfLifeDays: 15, misSd: 0.08, volCore: 1, battleInviteMin: 1440 },
 };
 /** Bezeichnungen (Log, Admin-Diagnose); Spieler sehen keinen Zeitmodus mehr */
 export const TIME_MODES = { realtime: 'Echtzeit', hybrid: 'Hybrid (intern)', turbo: 'Turbo (intern)' };
@@ -87,19 +87,41 @@ const GAME_SCHEMA = {
   pullHalfLifeDays:[P.pullHalfLifeDays, { group: 'Markt', label: 'Halbwertszeit Rückkehr zum Fundamentalwert', unit: 'Handelstage', min: 1, max: 120 }],
   fundIdioSd:           [process.env.NODE_ENV === 'test' ? 0 : 0.15, { group: 'Markt', label: 'Firmeneigene Gewinnentwicklung: Streuung der Schätzungsänderungen je Spieljahr (Zufallspfad; mehr Gewinner und Verlierer, Splits und Insolvenzen)', unit: 'Anteil', min: 0, max: 0.5 }],
   growthAccrual:   [process.env.NODE_ENV !== 'test', { group: 'Markt', label: 'Erwartetes Gewinnwachstum fließt zwischen den Quartalszahlen täglich in den Wert ein (keine planbare Kurslücke am Zahlentag)' }],
-  misSd:           [0.08, { group: 'Markt', label: 'Streuung der Fehlbewertung', unit: 'Anteil', min: 0, max: 0.5 }],
+  // Echtzeit (Abschnitt 60): kleinere, langsamere Fehlbewertung – mit 8 % und 45 Tagen Halbwertszeit war die Rückkehr zum
+  // inneren Wert über die Kursziele der Analysten planbar ausnutzbar (Long-Short-Sharpe 2–4 vor Kosten)
+  misSd:           [P.misSd, { group: 'Markt', label: 'Streuung der Fehlbewertung', unit: 'Anteil', min: 0, max: 0.5 }],
   // Kalibriert wurde die Kursbewegung im Hybrid-Kalender (Spieljahr 84 Tage): Dort trug das Grundrauschen (je 252 Tage gerechnet)
   // nur etwa 0,6 der Jahresvola, den Rest die Fehlbewertung mit 15 Tagen Halbwertszeit. Im Echtzeit-Kalender (252 Tage) lag die
   // Ist-Vola so beim 1,6- bis 1,9-Fachen des Ziels (BALANCING.md 22). Beide Werte bilden die Hybrid-Kalibrierung auf das
   // dreimal längere Spieljahr ab: Halbwertszeit ×3, Grundrauschen × √(84/252).
   misHalfLifeDays: [P.misHalfLifeDays, { group: 'Markt', label: 'Fehlbewertung: Halbwertszeit der Rückkehr', unit: 'Handelstage', min: 3, max: 120 }],
   volCore:         [P.volCore, { group: 'Markt', label: 'Grundrauschen der Kurse (Anteil der eingestellten Volatilität; den Rest liefern Fehlbewertung, Nachrichten und Zahlen)', unit: 'Anteil', min: 0.2, max: 1.5 }],
+  // Kursverlauf der Aktien (economy.js #stepStock, docs/BALANCING.md Abschnitt 60)
+  noisePermShare:  [0.9, { group: 'Markt', label: 'Aktien: dauerhafter Anteil des Kursrauschens (geht in den inneren Wert; der Rest läuft zum inneren Wert zurück)', unit: 'Anteil', min: 0, max: 1 }],
+  mktFactorRho:    [0.4, { group: 'Markt', label: 'Aktien: Anteil des Marktfaktors am Kursrauschen (bei Beta 1; Gleichlauf aller Aktien)', unit: 'Anteil', min: 0, max: 0.45 }],
+  sectorFactorRho: [0.12, { group: 'Markt', label: 'Aktien: Anteil des Branchenfaktors am Kursrauschen', unit: 'Anteil', min: 0, max: 0.3 }],
+  volMktHalfLifeDays: [30, { group: 'Markt', label: 'Aktien: Markt-Volatilität kehrt mit dieser Halbwertszeit zum Mittel zurück (Volatilitäts-Cluster)', unit: 'Handelstage', min: 1, max: 500 }],
+  volMktVar:       [0.4, { group: 'Markt', label: 'Aktien: Schwankung der Markt-Volatilität (Varianz der log. Varianz; 0 = konstant)', unit: 'Anteil', min: 0, max: 1.5 }],
+  volIdioHalfLifeDays: [20, { group: 'Markt', label: 'Aktien: eigene Volatilität kehrt mit dieser Halbwertszeit zum Mittel zurück', unit: 'Handelstage', min: 1, max: 500 }],
+  volIdioVar:      [0.25, { group: 'Markt', label: 'Aktien: Schwankung der eigenen Volatilität (Varianz der log. Varianz; 0 = konstant)', unit: 'Anteil', min: 0, max: 1.5 }],
+  volLeverage:     [0.7, { group: 'Markt', label: 'Aktien: fallende Kurse erhöhen die Volatilität (Korrelation mit dem Marktfaktor; eigene Vola halb so stark)', unit: 'Anteil', min: 0, max: 0.95 }],
+  intradayU:       [true, { group: 'Markt', label: 'Aktien: Schwankung und Umsatz U-förmig über den Handelstag (Eröffnung und Schluss lebhafter, Mittag ruhiger)' }],
+  intradayConsensus: [true, { group: 'Markt', label: 'Schätzungsänderungen der Analysten laufen während des Handels ein (statt als Sprung zur Vorbörse)' }],
+  weekendStockVol: [process.env.NODE_ENV === 'test' ? 1 : 0.15, { group: 'Abend & Wochenende', label: 'Aktien am Wochenende: Modellbewegung im Verhältnis zum Abendhandel (Nachrichten wirken unabhängig davon)', unit: 'Anteil', min: 0, max: 1 }],
+  botImpactScale:  [process.env.NODE_ENV === 'test' ? 1 : 0.35, { group: 'Markt', label: 'Kursimpuls der Bot-Orders im Verhältnis zu Spielerorders (abklingend; Krypto ausgenommen)', unit: '×', min: 0, max: 1 }],
   impactHalfLifeDays: [P.impactHalfLifeDays, { group: 'Markt', label: 'Abklingen des Market Impact', unit: 'Handelstage', min: 0.005, max: 2 }],
   impactPerDepth:  [0.01, { group: 'Markt', label: 'Kursimpuls je Markttiefe-Einheit', unit: 'Anteil', min: 0, max: 0.1 }],
+  // Dauerhafter Kursimpuls großer Spieleraufträge (exchange.js #permImpact, BALANCING.md Abschnitt „Geld und Kosten“)
+  playerPermImpact: [true, { group: 'Markt', label: 'Spieleraufträge: ein Teil des Kursimpulses ist dauerhaft (Wurzelgesetz über den ganzen Auftrag); Bots unverändert' }],
+  impactPermShare: [0.4, { group: 'Markt', label: 'Dauerhafter Anteil des Kursimpulses bei einem Auftrag in Höhe der Markttiefe', unit: 'Anteil', min: 0, max: 0.9 }],
+  impactPermMax:   [0.02, { group: 'Markt', label: 'Dauerhafter Kursimpuls: höchstens je Auftrag', unit: 'Anteil', min: 0, max: 0.2 }],
+  impactPermDayCap: [0.03, { group: 'Markt', label: 'Dauerhafter Kursimpuls: höchstens je Wert und Handelstag (alle Spieler zusammen)', unit: 'Anteil', min: 0, max: 0.3 }],
+  impactMetaHalfLifeDays: [0.5, { group: 'Markt', label: 'Dauerhafter Kursimpuls: Ausführungen derselben Person zählen als ein Auftrag (Abklingen)', unit: 'Handelstage', min: 0.01, max: 5 }],
   // Panik-/FOMO-Bots (bots.js): handelten im echten 2-s-Takt in jedem Takt, bis der Impulsdeckel erreicht war
   panicDayDepth:   [process.env.NODE_ENV === 'test' ? 0 : 1, { group: 'Markt', label: 'Panik- und FOMO-Händler: höchstens so viel Ordervolumen je Wert und Handelstag (Vielfaches der Markttiefe; 0 = ohne Grenze)', unit: '×', min: 0, max: 20 }],
   smallCapImpact:  [process.env.NODE_ENV === 'test' ? 0 : 0.5, { group: 'Markt', label: 'Nebenwerte: Dämpfung des Kursimpulses (Exponent auf die Liquidität; 0 = volle Wirkung der dünnen Markttiefe, 1 = wie ein Standardwert)', unit: 'Exponent', min: 0, max: 1 }],
   derivDepthMult:  [5, { group: 'Markt', label: 'Hebelprodukte: Emissionsvolumen je Basiswert und Spieler (Vielfaches der Markttiefe)', unit: '×', min: 0.5, max: 50 }],
+  derivSettleMin:  [30, { group: 'Markt', label: 'Optionsscheine: Barausgleich zum Durchschnittskurs (Mittel der Minutenkurse) der letzten Handelsminuten samt Schlussauktion (0 = Schlusskurs)', unit: 'min', min: 0, max: 240 }],
   derivSelfWindow: [3, { group: 'Markt', label: 'Hebelprodukte: Schutzfrist nach eigenem Handel im Basiswert (Vielfaches des Abklingens des Market Impact; 0 = aus)', unit: '×', min: 0, max: 20 }],
   // Ereignisaufschlag (derivatives.js, BALANCING.md Abschnitt 40): bekannte Termine als Kurssprung in der Volatilität
   derivEventOn:    [true, { group: 'Markt', label: 'Hebelprodukte: Ereignisaufschlag vor Zahlen, Hauptversammlung, Ex-Tag, Parlamentsabstimmung und Zinsentscheid (Vola-Crush danach)' }],
@@ -110,6 +132,14 @@ const GAME_SCHEMA = {
   dynamicCorridor: [0.03, { group: 'Markt', label: 'Dynamischer Preiskorridor (ggü. letztem Trade)', unit: 'Anteil', min: 0.005, max: 0.3 }],
   volAuctionSec:   [P.volAuctionSec, { group: 'Markt', label: 'Dauer Volatilitätsunterbrechung (Auktion)', unit: 's', min: 10, max: 1800 }],
   marketHaltPct:   [num('MARKET_HALT_PCT', 0.07), { group: 'Markt', label: 'Marktweite Unterbrechung ab Indexminus', unit: 'Anteil', min: 0.01, max: 0.5 }],
+  // Marktanalyse „Warum bewegt sich der Markt?“ (marketwhy.js): Ampel nach Erklärbarkeit, Konzentration je Konto
+  mwIndexPct:      [3, { group: 'Markt', label: 'Marktanalyse: Leitindex-Bewegung, ab der die Ampel die Erklärbarkeit bewertet (darunter: ruhiger Markt)', unit: '%', min: 0.5, max: 20 }],
+  mwExplainedPct:  [50, { group: 'Markt', label: 'Marktanalyse: Ampel gelb, wenn weniger als so viel der Bewegung durch erfasste Ereignisse erklärt ist', unit: '%', min: 5, max: 95 }],
+  mwRedPct:        [10, { group: 'Markt', label: 'Marktanalyse: Ampel rot, wenn sich eine Aktie um mehr als so viel ohne jedes erfasste Ereignis bewegt (Fehler- oder Manipulationsverdacht)', unit: '%', min: 2, max: 50 }],
+  mwStockPct:      [5, { group: 'Markt', label: 'Marktanalyse: einzelne Aktie gelb ab dieser Bewegung, wenn sie zu wenig erklärt ist', unit: '%', min: 1, max: 30 }],
+  mwConcPct:       [35, { group: 'Markt', label: 'Marktanalyse: Konzentration markieren, wenn ein Konto mehr als so viel des Kauf- oder Verkaufsvolumens eines Werts stellt', unit: '%', min: 10, max: 100 }],
+  mwConcMinEur:    [20_000, { group: 'Markt', label: 'Marktanalyse: Konzentration erst ab diesem Tagesumsatz des Werts prüfen', unit: '€', min: 0, max: 100_000_000 }],
+  mwEverySec:      [20, { group: 'Markt', label: 'Marktanalyse: höchstens so oft neu berechnen', unit: 's', min: 5, max: 600 }],
   // Gebühren & Orders
   feeRate:         [num('FEE_RATE', 0.0005), { group: 'Gebühren & Orders', label: 'Taker-Gebühr', unit: 'Anteil', min: 0, max: 0.01 }],
   makerFeeRate:    [0.0004, { group: 'Gebühren & Orders', label: 'Maker-Gebühr (Limit im Buch)', unit: 'Anteil', min: -0.001, max: 0.01 }],
@@ -131,6 +161,12 @@ const GAME_SCHEMA = {
   borrowBase:      [num('BORROW_RATE', 0.01), { group: 'Leerverkauf & Margin', label: 'Basis-Leihgebühr p. a.', unit: 'Anteil', min: 0, max: 1 }],
   lendNotional:    [3_000_000, { group: 'Leerverkauf & Margin', label: 'Leihpool je Aktie (Basis)', unit: '€', min: 10_000, max: 1e9 }],
   recallsEnabled:  [true, { group: 'Leerverkauf & Margin', label: 'Wertpapier-Rückrufe' }],
+  // Zinsen auf dem Verrechnungskonto (interest.js, BALANCING.md Abschnitt „Geld und Kosten“)
+  interestEnabled: [true, { group: 'Zinsen', label: 'Zinsen auf dem Verrechnungskonto: Guthabenzins, Zinsgutschrift auf Leerverkaufserlöse, Sollzins' }],
+  cashRateSpread:  [0.75, { group: 'Zinsen', label: 'Guthabenzins: Abschlag zum Leitzins (nie unter 0 %)', unit: 'Pp.', min: 0, max: 5 }],
+  shortRebateSpread: [0.25, { group: 'Zinsen', label: 'Zinsgutschrift auf Leerverkaufserlöse: Abschlag zum Leitzins (Leihgebühr wird getrennt belastet)', unit: 'Pp.', min: 0, max: 5 }],
+  debitRateSpread: [4, { group: 'Zinsen', label: 'Sollzins auf negatives freies Guthaben: Aufschlag auf den Leitzins', unit: 'Pp.', min: 0, max: 20 }],
+  interestBookDays: [5, { group: 'Zinsen', label: 'Zinsen gutschreiben bzw. belasten alle … Handelstage (und immer zum Saisonende)', unit: 'Handelstage', min: 1, max: 63 }],
   // Aufsicht
   regulatorEnabled:[true, { group: 'Börsenaufsicht', label: 'Börsenaufsicht aktiv' }],
   botDetect:       [process.env.BOT_DETECT !== 'off', { group: 'Bot-Erkennung', label: 'Bot- und Skript-Erkennung für Spielerkonten' }],
@@ -150,7 +186,9 @@ const GAME_SCHEMA = {
   fineRate:        [num('FINE_RATE', 0.02), { group: 'Börsenaufsicht', label: 'Bußgeld je Verstoß (ab 2.)', unit: 'Anteil Depot', min: 0, max: 0.5 }],
   // Politik
   quorum:          [3, { group: 'Politik', label: 'Quorum: Mindestzahl Spielerstimmen', unit: 'Stimmen', min: 1, max: 1000 }],
-  playerWeight:    [0.4, { group: 'Politik', label: 'Max. Gewicht der Spielerstimmen', unit: 'Anteil', min: 0, max: 1 }],
+  playerWeight:    [0.4, { group: 'Politik', label: 'Max. Gewicht der Spielerstimmen (Parlament: stetig n/(n+ref), ohne Quorum-Stufe)', unit: 'Anteil', min: 0, max: 1 }],
+  polRepriceMin:   [15, { group: 'Politik', label: 'Neubewertung nach Spielerstimmen gebündelt, höchstens alle', unit: 'Handelsminuten', min: 0, max: 240 }],
+  polPreVoteMin:   [30, { group: 'Politik', label: 'Aufsicht: Handel in betroffenen Werten so kurz vor der eigenen Stimme lässt die Stimme ruhen (0 = aus)', unit: 'Handelsminuten', min: 0, max: 240 }],
   secretPhasePct:  [0.1, { group: 'Politik', label: 'Verdeckte Schlussphase', unit: 'Anteil der Abstimmungszeit', min: 0, max: 0.5 }],
   inForceDays:     [2, { group: 'Politik', label: 'Inkrafttreten nach', unit: 'Handelstage', min: 0, max: 30 }],
   billCosigners:   [3, { group: 'Politik', label: 'Spielervorlagen: nötige Unterstützer (inkl. Antragsteller)', unit: 'Spieler', min: 1, max: 100 }],
@@ -266,6 +304,12 @@ const GAME_SCHEMA = {
   fundMaxPosPct:   [25, { group: 'Clans & Fonds', label: 'Mandat: größte Einzelposition in Prozent des Fondsvermögens (gilt für Dividende und Wachstum; „Absicherung“: zwei Drittel davon; „frei“ ohne Grenze)', unit: '%', min: 5, max: 100 }],
   fundManagersMax: [3, { group: 'Clans & Fonds', label: 'Höchstens so viele benannte Fondsmanager neben der Clanleitung', unit: 'Spieler', min: 0, max: 10 }],
   fundFrontMin:    [30, { group: 'Clans & Fonds', label: 'Vorlaufhandel: eigener Handel eines Managers im selben Wert und in dieselbe Richtung so kurz vor einer Fondsorder wird gemeldet (Handelsminuten; 0 = aus)', unit: 'min', min: 0, max: 600 }],
+  // Abstimmungen im Clan-Fonds (clubs.js, BALANCING.md Abschnitt 55)
+  fundVoteTradePct:   [20, { group: 'Clans & Fonds', label: 'Große Fondsorder: Orders über diesem Anteil am Fondsvermögen brauchen eine angenommene Abstimmung der Anleger (nur wenn andere Anleger Anteile halten; 0 = aus)', unit: '%', min: 0, max: 100 }],
+  fundVoteQuorum:     [50, { group: 'Clans & Fonds', label: 'Abstimmung im Fonds: so viel Prozent der Anteile müssen abgestimmt haben (Quorum)', unit: '%', min: 1, max: 100 }],
+  fundVoteHours:      [24, { group: 'Clans & Fonds', label: 'Abstimmung im Fonds: Laufzeit in Spielstunden (Zeitraffer: Anteil am Handelstag)', unit: 'h', min: 1, max: 168 }],
+  fundVoteCooldownH:  [12, { group: 'Clans & Fonds', label: 'Abstimmung im Fonds: Wartezeit nach dem Ende, bevor dieselbe Art neu gestartet werden kann', unit: 'h', min: 0, max: 168 }],
+  fundVoteMinStakePct: [10, { group: 'Clans & Fonds', label: 'Misstrauensvotum: Mindestanteil an den Fondsanteilen für den Antrag', unit: '%', min: 0, max: 100 }],
   // Turniere
   tournamentWeekly:      [false, { group: 'Turniere', label: 'Wöchentliches Turnier automatisch anlegen' }],
   tournamentWeeklySize:  [8, { group: 'Turniere', label: 'Teilnehmer Wochenturnier (4, 8 oder 16)', unit: 'Spieler', min: 4, max: 16 }],
@@ -290,6 +334,7 @@ const GAME_SCHEMA = {
   cryptoSpreadScale: [process.env.NODE_ENV === 'test' ? 1 : 0.5, { group: 'Märkte', label: 'Krypto: Spanne des Market Makers im Verhältnis zur Regel für Aktien (kleiner = weniger Geld/Brief-Springen in den Minutenkerzen)', unit: 'Faktor', min: 0.2, max: 2 }],
   predictEnabled:  [true, { group: 'Analysen & Tippspiel', label: 'Prognose-Tippspiel (Tipps nach Handelsschluss für den nächsten Handelstag)' }],
   agmEnabled:      [true, { group: 'Hauptversammlungen', label: 'Hauptversammlungen (einmal je Aktie und Saison, Abstimmung abends/am Wochenende)' }],
+  agmSpecialDivPerYear: [1, { group: 'Hauptversammlungen', label: 'Sonderdividende auf der Tagesordnung: im Mittel so oft je Aktie und Spieljahr (auf die Saisonlänge umgerechnet; 0,5–1,5 % des Kurses)', unit: 'je Jahr', min: 0, max: 4 }],
   agmMaxOpen:      [4, { group: 'Hauptversammlungen', label: 'Höchstens gleichzeitig laufende Hauptversammlungen', unit: 'HV', min: 1, max: 20 }],
   agmFundWeight:   [1.5, { group: 'Hauptversammlungen', label: 'Stimmen der Fonds im Verhältnis zu allen Spielerstimmen', unit: '×', min: 0, max: 20 }],
   // Spieltiefe Runde 2, Teil B (agmsocial.js, BALANCING.md Abschn. 41)
@@ -590,6 +635,8 @@ const GAME_SCHEMA = {
   opsAutoSummary:  [true, { group: 'KI-Funktionen', label: 'Admin: Tageszusammenfassung nach Handelsschluss automatisch vorbereiten' }],
   opsDraftLlm:     [true, { group: 'KI-Funktionen', label: 'Admin: Entwürfe für Ankündigungen vom Sprachmodell formulieren lassen (sonst Vorlage)' }],
   opsLlmPerHour:   [num('OPS_LLM_PER_HOUR', 20), { group: 'KI-Funktionen', label: 'Admin-Helfer: höchstens so viele Anfragen je Zweck', unit: 'je Std.', min: 0, max: 200 }],
+  mwLlm:           [true, { group: 'KI-Funktionen', label: 'Marktanalyse: kurze Einschätzung vom Sprachmodell formulieren lassen (sonst Offline-Text)' }],
+  mwLlmPerHour:    [6, { group: 'KI-Funktionen', label: 'Marktanalyse: höchstens so viele Anfragen je Zweck (Admin, Spieler)', unit: 'je Std.', min: 0, max: 60 }],
   // Team Bühne (stage.js): ohne Sprachmodell gelten immer die regelbasierten Vorlagen
   stageReviewLlm:        [true, { group: 'KI-Funktionen', label: 'Saisonrückblick: persönlichen Erzähltext vom Sprachmodell formulieren lassen' }],
   stageReviewPerHour:    [num('STAGE_REVIEW_PER_HOUR', 30), { group: 'KI-Funktionen', label: 'Saisonrückblick: höchstens so viele Anfragen', unit: 'je Std.', min: 0, max: 1000 }],
@@ -751,6 +798,9 @@ const GAME_SCHEMA = {
   displayTicks:       [process.env.DISPLAY_TICKS !== 'off', { group: 'Zwischenkurse für die Anzeige', label: 'Zwischenkurse zwischen den Spieltakten an den Kurschart schicken (kleine Bewegungen innerhalb von Geld und Brief; nur Anzeige – ohne Wirkung auf Orders, Ausführungen, Stopps, Kursalarme, Hebelprodukte, Rangliste und Kurshistorie; aus = nur echte Kurse)' }],
   displayTickMs:      [num('DISPLAY_TICK_MS', 500), { group: 'Zwischenkurse für die Anzeige', label: 'Takt der Zwischenkurse (nur für Werte, die gerade jemand im Chart offen hat)', unit: 'ms', min: 200, max: 5000 }],
   netDeflate:         [num('NET_DEFLATE', 0), { group: 'Netz', label: 'WebSocket-Kompression (permessage-deflate) für Nachrichten ab … Bytes (0 = aus; kostet CPU, wirkt nach Neustart)', unit: 'Bytes', min: 0, max: 1_000_000 }],
+  // Wiborien-Fassung echter Meldungen (wibonews.js): ohne Modell oder bei verworfener Antwort gilt die Vorlage
+  wiboNewsLlm:        [true, { group: 'KI-Funktionen', label: 'Echte Meldungen: Wiborien-Fassung vom Sprachmodell schreiben lassen (sonst Vorlage je Thema und Region)' }],
+  wiboNewsPerHour:    [num('WIBO_NEWS_PER_HOUR', 30), { group: 'KI-Funktionen', label: 'Echte Meldungen: höchstens so viele Anfragen ans Sprachmodell', unit: 'je Std.', min: 0, max: 500 }],
   // Team Porträt: Firmenporträt (portrait.js, Präfix prt…)
   prtFazit:           [true, { group: 'KI-Funktionen', label: 'Firmenporträt: Analystenfazit zeigen (aus = Abschnitt entfällt)' }],
   prtFazitLlm:        [true, { group: 'KI-Funktionen', label: 'Firmenporträt: Analystenfazit vom Sprachmodell formulieren lassen (sonst Vorlage aus den Zahlen)' }],
@@ -783,6 +833,11 @@ const NEWS_SCHEMA = {
   llmTimeoutSec:     [num('LLM_TIMEOUT_SEC', 25), { group: 'KI-Auswertung', label: 'Zeitlimit je Anfrage', unit: 's', min: 3, max: 180 }],
   llmNoThink:        [process.env.LLM_NO_THINK !== 'off', { group: 'KI-Auswertung', label: 'Denkmodus abschalten (z. B. Qwen3: schneller, Antwort passt ins Tokenlimit)' }],
   llmMinTokens:      [num('LLM_MIN_TOKENS', 600), { group: 'KI-Auswertung', label: 'Mindestens so viele Antwort-Token erlauben', min: 100, max: 8000 }],
+  llmOffline:        [false, { group: 'KI-Auswertung', label: 'Sprachmodell aus – nur Offline-Texte (keine Anfragen ans Modell, alle Texte aus dem Offline-Bestand)' }],
+  // Text-Werkstatt der Offline-Texte (offtext/werkstatt.js, Admin „Text-Werkstatt“)
+  offShadow:         [false, { group: 'KI-Auswertung', label: 'Offline-Schattenmodus: zu jedem Modelltext den passenden Offline-Text mit denselben Daten erzeugen und zum Vergleich ablegen' }],
+  offLearn:          [true, { group: 'KI-Auswertung', label: 'Bausteine aus Modelltexten lernen (nur Vorschläge – live erst nach Freigabe in der Text-Werkstatt)' }],
+  offRatePlayers:    [true, { group: 'KI-Auswertung', label: 'Spieler dürfen Texte ohne Sprachmodell mit Daumen hoch/runter bewerten' }],
   llmMaxParallel:    [num('LLM_MAX_PARALLEL', 1), { group: 'KI-Auswertung', label: 'Gleichzeitige Anfragen ans Modell', min: 1, max: 8 }],
   llmQueueMax:       [num('LLM_QUEUE_MAX', 40), { group: 'KI-Auswertung', label: 'Warteschlange höchstens', unit: 'Anfragen', min: 1, max: 500 }],
   llmBreakerFails:   [num('LLM_BREAKER_FAILS', 3), { group: 'KI-Auswertung', label: 'Sicherung löst aus nach Fehlschlägen in Folge', min: 1, max: 20 }],

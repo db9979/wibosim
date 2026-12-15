@@ -79,6 +79,7 @@ function newDay(g, st) {
   if (m.date) g.day++;
   m.date = st.date;
   m.openUncrossAt = st.openAt + rnd(0, g.clock.turbo ? 3000 : 30_000);
+  m.session = { openAt: st.openAt, closeAt: st.closeAt };   // regulärer Handel des Tages (barVolume)
   for (const s of g.stocks.values()) {
     s.prevClose = s.close ?? s.last;
     s.open = s.high = s.low = s.last;
@@ -134,6 +135,31 @@ function openMarket(g) {
   g.log('market', `Eröffnungsauktion beendet – fortlaufender Handel (${vol.toLocaleString('de-DE')} Stück in der Auktion)`);
 }
 
+/**
+ * Anteil des regulären Handels, den der Tag tatsächlich hatte (1 = voll). Begann der Handel erst spät – Server-Neustart
+ * oder Ausfall am Vormittag, Neuaufsetzen der Börse mitten am Tag (prehistory.js: die Vorgeschichte endet gestern, der
+ * laufende Tag beginnt mit dem Übernehmen) –, ist es weniger. Nur Echtzeit; im Zeitraffer immer 1.
+ */
+export function sessionShare(g, now) {
+  const m = g.market, ses = m.session;
+  if (g.clock.turbo || !ses?.openAt || !(ses.closeAt > ses.openAt) || !m.openedAt) return 1;
+  const full = ses.closeAt - ses.openAt;
+  const had = Math.min(now, ses.closeAt) - Math.max(m.openedAt, ses.openAt);
+  return Math.min(1, Math.max(0, had / full));
+}
+
+/**
+ * Umsatz für den Tagesbalken: Ein Tag mit nur wenigen Minuten Handel hatte im Tageschart einen Umsatzbalken nahe null
+ * (Live-Befund 04.12.: Neuaufsetzen am späten Nachmittag). Wie bei den groben Tagen der Vorgeschichte wird der Umsatz auf
+ * einen vollen Handelstag hochgerechnet – höchstens 20-fach; ab 90 % Handelszeit bleibt er, wie er ist. s.volume selbst
+ * (Anzeige „heute“, Kennzahlen) bleibt unverändert.
+ */
+export function barVolume(g, volume, now) {
+  const share = sessionShare(g, now);
+  if (!(volume > 0) || share >= 0.9) return volume;
+  return Math.round(volume / Math.max(0.05, share));
+}
+
 function closeDay(g) {
   const now = g.clock.now();
   if (g.market.phase !== 'closing') setPhase(g, 'closing');
@@ -144,7 +170,7 @@ function closeDay(g) {
     s.ah = null;   // außerbörslicher Kurs (offex.js) gilt nur bis zum nächsten Schluss bzw. zur Eröffnung
     s.turnoverAvg = 0.8 * (s.turnoverAvg ?? s.turnover) + 0.2 * s.turnover;
     s.flowPrev = { ...s.flow, players: s.playerFlow, day: g.day };
-    try { g.store.recordBar({ symbol: s.symbol, day: g.day, ts: now, o: s.open, h: s.high, l: s.low, c: s.close, v: s.volume }); } catch (e) { console.warn('[store]', e.message); }
+    try { g.store.recordBar({ symbol: s.symbol, day: g.day, ts: now, o: s.open, h: s.high, l: s.low, c: s.close, v: barVolume(g, s.volume, now) }); } catch (e) { console.warn('[store]', e.message); }
   }
   g.ex.onDayClose();
   try { g.indices.onClose(); } catch (e) { console.warn('[indizes]', e.message); }
@@ -164,6 +190,7 @@ function closeDayRest(g, now) {
     if (p.banned) continue;
     try { for (const id of checkAchievements(p, g.equity(p), g.cfg.startCash, { atClose: true })) g.unlock(p, id); } catch (e) { console.warn('[erfolge]', e.message); }
   }
+  try { g.offtext?.kontext?.tagesschluss(g); } catch (e) { console.warn('[offtext/kontext]', e.message); }   // nur beobachten: Index, Serien, Ereignisse (offtext/kontext.js)
   g.prog.dayClose();
   try { g.review.dayClose(); } catch (e) { console.warn('[saisonrückblick]', e.message); }
   try { g.career?.dayClose(); } catch (e) { console.warn('[karriere]', e.message); }   // Hinweis vor Saisonende (career.js)
@@ -214,6 +241,7 @@ export function resetAccountsForRestart(g) {
 function closeSeasonAccounts(g, ranked, reason = null) {
   // Saisonfinale-Woche werten (vor dem Ausbuchen; Depotwerte sind gleich) bzw. beim Neuaufsetzen verwerfen
   try { if (ranked) g.evt.seasonEnd(); else if (g.evt.finaleActive()) g.evt.finale = null; } catch (e) { console.warn('[saisonfinale]', e.message); }
+  try { g.interest?.book(true); } catch (e) { console.warn('[zinsen]', e.message); }   // abgegrenzte Zinsen vor Wertung und Fondsauflösung buchen
   g.derivs.liquidateAll('season');   // Hebelprodukte zum Geldkurs ausbuchen, bevor Depotwerte gewertet werden
   g.clubs.seasonEnd(reason);   // Fonds auflösen und auszahlen, bevor Rückblicke erstellt und Depots zurückgesetzt werden
   g.ipo.dropOrders(reason ?? 'Saisonende');   // Zeichnungen reservieren Kaufkraft des alten Depots
@@ -239,8 +267,15 @@ function closeSeasonAccounts(g, ranked, reason = null) {
       try { hasFirm = !!g.firm?.firmOf(p.id); } catch { hasFirm = false; }
       const car = rc.career ? ` · +${rc.career.pts} Karrierepunkte (gesamt ${rc.career.total}, ${rc.career.title})` : '';
       g.social.notify(p.id, {
-        kind: 'season', title: `Saison ${rc.season} beendet: ${rc.returnPct >= 0 ? '+' : ''}${rc.returnPct.toFixed(2)} %`,
+        kind: 'season', title: `Saison ${rc.season} beendet: ${pctDe(rc.returnPct)}`,
         text: `${rc.rank ? `Rang ${rc.rank} von ${rc.of} (${rankWords(rc.rank, rc.of)})` : 'Nicht in der Wertung'} · Liga: ${rc.leagueChange ?? '–'} (${rc.newTier ?? rc.tier})${car}. Neue Saison: alle starten mit ${fmt(g.cfg.startCash)} €.${hasFirm ? ' Deine Firma und deine Gründerbeteiligung bleiben.' : ''}`,
+        facts: [
+          ['Rendite der Saison', pctDe(rc.returnPct), rc.returnPct > 0 ? 'pos' : rc.returnPct < 0 ? 'neg' : null],
+          ['Rang', rc.rank ? `${rc.rank} von ${rc.of} (${rankWords(rc.rank, rc.of)})` : 'nicht in der Wertung'],
+          ['Liga', `${rc.leagueChange ?? '–'} (${rc.newTier ?? rc.tier})`],
+          rc.career && ['Karriere', `+${rc.career.pts} Punkte, gesamt ${rc.career.total} (${rc.career.title})`, 'pos'],
+          ['Neue Saison', `Start mit ${fmt(g.cfg.startCash)} €${hasFirm ? ', Firma bleibt' : ''}`],
+        ],
         email: 'season', action: { recap: true },
       });
     }

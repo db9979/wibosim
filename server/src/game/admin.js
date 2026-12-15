@@ -28,7 +28,8 @@ export function adminAction(g, actor, action, { id, value } = {}) {
       p.cash += v; detail.value = v;
       g.evt.adjust(p.id, v);   // Saisonfinale-Woche: Nachschuss zählt nicht als Rendite
       g.recordFill({ ts: Date.now(), owner: p.id, account: p.id, symbol: '-', side: v >= 0 ? 'deposit' : 'withdraw', qty: 0, price: Math.abs(v), fee: 0, realized: 0, kind: 'admin' });   // Betrag im Feld price (Journal, Prüf-Simulation)
-      g.social.notify(p.id, { kind: 'admin', title: v >= 0 ? 'Nachschuss gutgeschrieben' : 'Belastung durch die Spielleitung', text: `${fmt(v)} €` });
+      g.social.notify(p.id, { kind: 'admin', title: v >= 0 ? 'Nachschuss gutgeschrieben' : 'Belastung durch die Spielleitung', text: `Die Spielleitung hat deinem Hauptdepot ${fmt(Math.abs(v))} € ${v >= 0 ? 'gutgeschrieben' : 'belastet'}. Dein Bargeld beträgt jetzt ${fmt(p.cash)} €. In der Saisonfinale-Woche zählt das nicht als Rendite.`,
+        facts: [[v >= 0 ? 'Gutschrift' : 'Belastung', `${fmt(Math.abs(v))} €`, v >= 0 ? 'pos' : 'neg'], ['Bargeld jetzt', `${fmt(p.cash)} €`]] });
       break;
     }
     case 'clearCompliance': p.compliance = { cases: 0, warnings: 0, fines: 0, finedTotal: 0 }; break;
@@ -74,7 +75,7 @@ export function adminAction(g, actor, action, { id, value } = {}) {
       const title = cleanText(v.title, 200);
       if (title.length < 5) throw new Error('Titel zu kurz');
       const an = analyzeNews(title);   // Themen (Öl, Zinsen, …) aus dem Text; Stimmung und Branchen bestimmt der Admin
-      g.addNews({ id: `admin-${Date.now()}`, title, source: 'Redaktion (Admin)', real: false, sentiment: clamp(Number(v.sentiment) || 0, -1, 1), sectors: [].concat(v.sectors ?? []), ts: Date.now(),
+      g.queueNews({ id: `admin-${Date.now()}`, title, source: 'Redaktion (Admin)', real: false, sentiment: clamp(Number(v.sentiment) || 0, -1, 1), sectors: [].concat(v.sectors ?? []), ts: Date.now(),
         analysis: { by: 'regeln', topics: an.topics, strength: 0.8, reasons: an.reasons } });
       detail = { title };
       break;

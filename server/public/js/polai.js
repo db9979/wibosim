@@ -8,14 +8,15 @@ import { toast, ask } from './ui.js';
 import { esc, $, int, patch } from './util.js';
 import { icon } from './icons.js';
 import { kiTag, paras, speechHtml } from './stage.js';
+import { rateHtml } from './textrate.js';   // Daumen an der politischen Lage (nur Offline-Text)
 import { emptyArt } from './art.js';
 import { dayLbl } from './days.js';
-import { partyMark } from './partymark.js';
+import { partyLogo } from './art/partylogo.js';
 
 const ANSWER_LEN = [30, 600];
 const PROGRAM_LEN = [40, 700];
 const color = (c) => (/^#[0-9a-f]{3,8}$/i.test(String(c ?? '')) ? c : '#888888');
-const pmark = (p, size = 20) => partyMark(p ? { short: p.short, color: color(p.color) } : null, { size });
+const pmark = (p, size = 20) => partyLogo(p ? { id: p.id, short: p.short, color: color(p.color) } : null, { size });
 
 // ================================================================ Gesetzgebung
 /** Begründung einer Vorlage aus den Nachrichten (Wirkung aus festen Bausteinen) */
@@ -117,7 +118,7 @@ export function renderQuestions(el, pa, gv) {
 // ================================================================ Morgenbriefing
 export function polBriefHtml(b) {
   if (!b?.text) return '';
-  return `<h3 class="h4">Politische Lage</h3><p class="small">${esc(b.text)}${kiTag(b.by)}</p>
+  return `<h3 class="h4">Politische Lage</h3><p class="small">${esc(b.text)}${kiTag(b.by)}${rateHtml(b)}</p>
     <p class="muted small">Was ansteht und wen es betreffen könnte – keine Prognose für Kurse. <button type="button" class="linkish" data-act="view" data-view="parlament">Zur Gesetzgebung</button></p>`;
 }
 

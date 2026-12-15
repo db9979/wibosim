@@ -14,7 +14,7 @@
 //   png    Vorschau für den Browser (PNG, 2 Bit Graustufen).
 import zlib from 'node:zlib';
 import { createRequire } from 'node:module';
-import { fontFiles } from './fontmetrics.js';
+import { fontFiles, foldGlyphs } from './fontmetrics.js';
 
 const require = createRequire(import.meta.url);
 let Resvg = null;
@@ -33,7 +33,7 @@ export const ROTATIONS = ['cw', 'ccw', 'none'];
 /** SVG → Grauwerte 0..3 je Pixel (Uint8Array W*H) */
 export function rasterize(svg) {
   const R = resvg();
-  const img = new R(svg, {
+  const img = new R(foldGlyphs(svg), {
     fitTo: { mode: 'original' }, background: '#ffffff', shapeRendering: 2, textRendering: 1,
     font: { fontFiles: fontFiles(), loadSystemFonts: false, defaultFontFamily: 'Inter', sansSerifFamily: 'Inter' },
   }).render();
