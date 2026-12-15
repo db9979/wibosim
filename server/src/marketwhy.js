@@ -198,7 +198,7 @@ export function recommend(a, cfg = MW_DEFAULTS) {
   if (lead && (amp.level !== 'gruen' || (amp.big && Math.abs(a.index.change) >= 2 * cfg.mwIndexPct && Math.abs(lead.share) >= 0.7))) {
     const lv = MW_LEVERS[lead.group] ?? MW_LEVERS.sonstige;
     out.push({ kind: 'balancing', group: lead.group, param: { key: lv.key, label: lv.label, cat: lv.cat },
-      title: 'Balancing prüfen', text: `${MW_GROUPS[lead.group]} trägt ${ppDe(lead.contrib)} der Indexbewegung (${de(Math.abs(lead.share) * 100, 0)} %) – ${lv.why}. Einstellung prüfen: „${lv.label}“.` });
+      title: 'Balancing prüfen', text: `Auf „${MW_GROUPS[lead.group]}“ entfallen ${ppDe(lead.contrib)} der Indexbewegung (${de(Math.abs(lead.share) * 100, 0)} %) – ${lv.why}. Einstellung prüfen: „${lv.label}“.` });
   }
   // Durchsage bei großer Bewegung (Stichpunkte aus den Ursachen)
   if (amp.big) out.push({ kind: 'durchsage', note: draftNote(a), title: 'Durchsage Marktlage', text: 'Entwurf „Marktlage“ mit den Ursachen vorbereiten – wird nicht automatisch verschickt.' });
@@ -273,7 +273,7 @@ export class MarketWhy {
   // ---------------------------------------------------------------- Mitschrift des Handels (exchange.js #settle)
   /** jede Ausführung: Umsatz je Teilnehmerart und Konto (nur Börsenhandel – der Abendhandel bewegt den Tageskurs nicht) */
   onTrade(s, t, buyer, seller) {
-    if (!s || !t || t.evening || s.kind === 'bond') return;
+    if (!s || !t || t.evening || s.kind !== 'stock') return;   // nur Aktien: Anleihen, Rohstoffe, Devisen und Fonds bewegen den Leitindex nicht
     this.#day();
     const eur = t.qty * t.price;
     if (!(eur > 0)) return;
@@ -392,7 +392,7 @@ export class MarketWhy {
       const tot2 = 2 * sy.tot;
       for (const [k, v] of Object.entries(sy.by)) { who[k] = (who[k] ?? 0) + v; whoTot += v; }
       if (pickSyms.has(sym) || INDEX_SYMBOLS.has(sym)) whoSym[sym] = { eur: Math.round(sy.tot), n: sy.n, by: Object.fromEntries(Object.keys(MW_WHO).map((k) => [k, tot2 ? r2((sy.by[k] ?? 0) / tot2) : 0])) };
-      for (const r of concentration(sy, cfg).slice(0, 3)) {
+      for (const r of concentration(sy, cfg).filter((x) => x.flagged || Math.max(x.buy, x.sell) >= 0.05).slice(0, 3)) {
         const p = this.g.players.get(r.id);
         const st = this.g.stocks.get(sym);
         conc.push({ symbol: sym, stockName: st?.name ?? sym, id: r.id, name: p?.name ?? '?', kind: r.kind, buy: r2(r.buy), sell: r2(r.sell), share: r2(r.share), eur: Math.round(r.eur), flagged: r.flagged, stockEur: Math.round(sy.tot) });
@@ -453,9 +453,14 @@ export class MarketWhy {
     for (const aud of ['admin', 'spieler']) {
       const key = this.#textKey(a, aud);
       const cur = this.txt[aud];
-      if (cur?.key === key) continue;
       const d = textData(a, aud);
-      const t = { key, text: this.#offline(d, aud), by: 'vorlage', at: a.at, pending: false };
+      const sig = `${d.idxCh}|${d.erklaert}|${d.werte[0]?.name ?? ''}`;
+      if (cur?.key === key) {
+        // gleiche Lage: der Offline-Text folgt den Zahlen (kostet nichts), die Einschätzung des Modells bleibt bis zum nächsten Lagewechsel
+        if (cur.by !== 'ki' && !cur.pending && cur.sig !== sig) { cur.text = this.#offline(d, aud); cur.sig = sig; cur.at = a.at; this.saver.mark(); }
+        continue;
+      }
+      const t = { key, sig, text: this.#offline(d, aud), by: 'vorlage', at: a.at, pending: false };
       this.txt[aud] = t;
       this.saver.mark();
       const purpose = aud === 'admin' ? 'marktAnalyse' : 'marktWarum';

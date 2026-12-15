@@ -71,10 +71,11 @@ function stripHtml(a) {
 
 // ---------------------------------------------------------------- Einbindung
 /** Inhalt ersetzen, aufgeklappte Abschnitte bleiben aufgeklappt */
+let opened = null;   // aufgeklappte Abschnitte der Karte auf „Mein Tag“ (bleiben über Neuaufbau erhalten)
 function swap(el, html) {
-  const open = [...el.querySelectorAll('details')].map((d) => d.open);
+  const open = el.querySelector('details') ? [...el.querySelectorAll('details')].map((d) => d.open) : opened;
   el.innerHTML = html;
-  if (open.length) el.querySelectorAll('details').forEach((d, k) => { if (k < open.length) d.open = open[k]; });
+  if (open?.length) el.querySelectorAll('details').forEach((d, k) => { if (k < open.length) d.open = open[k]; });
 }
 
 /** Mein Tag: Platz vor der Marktkarte anlegen (today.js baut den Bereich bei jedem render() neu) */
@@ -82,7 +83,7 @@ export function mountWhyCard(mapEl) {
   if (!mapEl?.parentNode) return;
   let el = document.getElementById('tdWhy');
   if (!el) { el = document.createElement('div'); el.id = 'tdWhy'; mapEl.parentNode.insertBefore(el, mapEl); }
-  el.innerHTML = whyCardHtml(data, { compact: true });
+  swap(el, whyCardHtml(data, { compact: true }));
   loadWhy().then((a) => { const x = document.getElementById('tdWhy'); if (x && a) swap(x, whyCardHtml(a, { compact: true })); });
 }
 
@@ -106,6 +107,10 @@ function pickMarker(k) {
 }
 
 export function initMarketWhy() {
+  document.addEventListener('toggle', (e) => {
+    const w = e.target.closest?.('#tdWhy');
+    if (w) opened = [...w.querySelectorAll('details')].map((d) => d.open);
+  }, true);
   document.addEventListener('click', (e) => {
     const s = e.target.closest('[data-mw-sym]');
     if (s) { e.preventDefault(); selectSymbol(s.dataset.mwSym, { go: true }); return; }

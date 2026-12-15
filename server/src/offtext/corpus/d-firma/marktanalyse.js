@@ -58,7 +58,7 @@ const RULES = {
   ],
   // ------------------------------------------------------------------ Ampel und Indexbewegung
   bewegung: [
-    { if: 'hoch', t: ['[steigt|klettert|legt] um {idxAbs}[ zu|]', '[gewinnt|schafft] {idxAbs}', 'liegt mit {idxCh} im Plus', 'steht {idxAbs} höher', 'zieht um {idxAbs} an'] },
+    { if: 'hoch', t: ['[steigt|klettert] um {idxAbs}', 'legt um {idxAbs} zu', '[gewinnt|schafft] {idxAbs}', 'liegt mit {idxCh} im Plus', 'steht {idxAbs} höher', 'zieht um {idxAbs} an'] },
     { if: 'runter', t: ['[fällt|sinkt|rutscht] um {idxAbs}', '[verliert|büßt] {idxAbs}[ ein|]', 'liegt mit {idxCh} im Minus', 'steht {idxAbs} tiefer', 'gibt um {idxAbs} nach'] },
     { if: 'flach', t: ['tritt auf der Stelle', 'bewegt sich kaum', 'kommt nicht vom Fleck'] },
   ],
