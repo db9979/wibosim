@@ -742,6 +742,12 @@ try {
         await page.evaluate(() => document.querySelector('.ill-thumb')?.click());
         const hero = await illDrawn('.ill-read .ill-hero .ill');
         if (!hero) errors.push(`[${where}] Lesemodus zeigt kein Titelbild`);
+        // Foto-Nachbearbeitung der Stufe-3-Bilder (art/v3/foto.js): darf nicht scheitern; ohne Canvas oder wenn zu
+        // langsam ist sie abgeschaltet (off), die Bilder kommen dann als einfach gerastertes SVG
+        await page.waitForFunction(() => { const f = window.__wiboArt?.foto; return !f || f.n > 0 || f.off; }, null, { timeout: 8_000 }).catch(() => {});
+        const fo = await page.evaluate(() => window.__wiboArt?.foto ?? null);
+        if (fo?.fail) errors.push(`[${where}] Foto-Nachbearbeitung scheitert (${fo.fail}×)`);
+        if (fo) log(`${dk}: Foto-Nachbearbeitung – ${fo.n} Bilder, ${fo.ms.length ? `Median ${[...fo.ms].sort((a, b) => a - b)[fo.ms.length >> 1]} ms` : 'noch keine Zeit'}${fo.off ? `, aus (${fo.off})` : ''}`);
         await clean();
       }
       // Titelseite der Zeitung: Aufmacher mit großem Bild, Nebengeschichten mit kleinen Bildern

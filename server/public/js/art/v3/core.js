@@ -363,6 +363,8 @@ export function postLayer(c) {
   if (c.mood > 0.15 && !T.night) s += R(0, 0, W, H, c.rgu([[0, '#ffd890', 0.16 * c.mood], [1, '#ffd890', 0]], c.side > 0 ? W : 0, 0, W, 0.7));
   if (c.mood < -0.15) s += R(0, 0, W, H, c.lgu([[0, '#1c2440', 0.22 * -c.mood], [0.6, '#1c2440', 0.04], [1, '#1c2440', 0.14 * -c.mood]], 0, 0, 0, H));
   if (T.wx === 'storm') s += R(0, 0, W, H, '#101828', O(0.12));
+  // mit Foto-Nachbearbeitung (foto.js) kommen Vignette und Filmkorn aus dem Canvas
+  if (c.foto) return s;
   s += vignette(c, '#0a0e1a', T.night ? 0.5 : 0.32);
   if (c.lite) {
     // Listenbild: Körnung als kleine Kachel statt Rauschfilter (rastert viel schneller)
