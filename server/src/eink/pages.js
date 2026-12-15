@@ -19,8 +19,9 @@ import { moreModel, MORE_PAGE_IDS, MORE_HEAD, MORE_RIGHT, MORE_BODY, FAZIT_PAGE,
 import { LESE_PAGES } from './lesepages.js';
 import { LAGE_PAGES } from './lagepages.js';
 import { ZUSATZ_PAGES } from './zusatzpages.js';
-/** Lese-, Lage- und Zusatzseiten (lesepages.js, lagepages.js, zusatzpages.js): je Seite {title, head, model, right, body}; erst beim Aufruf nachschlagen (Kreisimport) */
-const readPage = (id) => (Object.hasOwn(LESE_PAGES, id) ? LESE_PAGES[id] : Object.hasOwn(LAGE_PAGES, id) ? LAGE_PAGES[id] : Object.hasOwn(ZUSATZ_PAGES, id) ? ZUSATZ_PAGES[id] : null);
+import { AKT_PAGES } from './actpages.js';
+/** Lese-, Lage-, Zusatz- und Aktionsseiten (lesepages.js, lagepages.js, zusatzpages.js, actpages.js): je Seite {title, head, model, right, body}; erst beim Aufruf nachschlagen (Kreisimport) */
+const readPage = (id) => (Object.hasOwn(LESE_PAGES, id) ? LESE_PAGES[id] : Object.hasOwn(LAGE_PAGES, id) ? LAGE_PAGES[id] : Object.hasOwn(ZUSATZ_PAGES, id) ? ZUSATZ_PAGES[id] : Object.hasOwn(AKT_PAGES, id) ? AKT_PAGES[id] : null);
 import { eventModel, EVENT_PAGE_IDS, EVENT_HEAD, EVENT_RIGHT, EVENT_BODY } from './eventpages.js';
 import { actState, actHints, tipSvg, votesBody, votesRight, ACT_PAGE, ACT_HEAD } from './actions.js';
 import { shadeDefs, areaPath, halo, shadeOf } from './shade.js';
@@ -62,6 +63,10 @@ export const PAGES = [
   { id: 'freunde', title: 'Clan & Freunde' },                 // Clan-Pinnwand und eigene Nachrichten, nur lesen (zusatzpages.js)
   { id: 'kampagne', title: 'Kampagne & HV live' },            // nur solange Kampagne oder Bieterkampf läuft (eventpages.js)
   { id: 'abstimmung', title: 'Abstimmungen (HV, Kampagnen)' }, // offene Abstimmungen, ab Firmware 1.5.0 per Taste (actions.js)
+  { id: 'einladung', title: 'Battle-Einladungen' },           // annehmen/ablehnen per Taste (actpages.js)
+  { id: 'tipps', title: 'Tippspiel' },                        // Prognose-Tippspiel und Montags-Tipp per Taste (actpages.js)
+  { id: 'freigabe', title: 'Order freigeben' },               // im Spiel vorbereitete Order mit doppeltem Druck senden (actpages.js)
+  { id: 'countdown', title: 'Countdown' },                    // nächste Eröffnung, Schlussauktion, Battle-Ende groß (actpages.js)
   // Wiborien
   { id: 'politik', title: 'Politik & Volk' },                 // Regierung, Umfragen, Abstimmungen, Volksstimmung (lagepages.js)
   { id: 'konjunktur', title: 'Konjunktur & Energie' },        // Leitzins, Inflation, Strom/Gas, Rohstoffe (lagepages.js)
@@ -75,7 +80,7 @@ export const PAGE_IDS = PAGES.map((p) => p.id);
 export const NOTE_PAGE = 'benachrichtigungen';
 /** Seiten, die man selbst zuschaltet (ab Werk aus, kommen auch zu bestehenden Auswahlen nicht von selbst dazu) */
 export const OPTIONAL_PAGES = [NOTE_PAGE, 'briefing', 'abend', 'kurse', 'gross', 'battle', 'abendhandel', 'bedienung', 'gesten', 'boersennews', 'chef', 'termine', 'rangliste', 'depotdetail', 'woche',
-  'zeitung', 'steckbrief', 'politik', 'konjunktur', 'berichtssaison', 'orders', 'kampagne', 'abstimmung', 'karte', 'saison', 'freunde', 'begriff', 'bilder'];
+  'zeitung', 'steckbrief', 'politik', 'konjunktur', 'berichtssaison', 'orders', 'kampagne', 'abstimmung', 'karte', 'saison', 'freunde', 'begriff', 'bilder', 'einladung', 'tipps', 'freigabe', 'countdown'];
 /** Nachtbild in der Nachtruhe (Tagesfazit oder Morgen-Briefing mit „Nachtruhe bis …“, morepages.js nightPageOf); keine wählbare Seite */
 export const NIGHT_PAGE = 'nacht';
 const HEAD = { markt: 'Markt & Depot', meldungen: 'Meldungen', firma: 'Meine Firma', aufgaben: 'Aufgaben & Ligen', merkliste: 'Merkliste', briefing: 'Morgen-Briefing', abend: 'Abendbilanz', kurse: 'Kurse', gross: 'Großanzeige', battle: 'Battle live', abendhandel: 'Außerbörslich', bedienung: 'Bedienung', gesten: 'Bedienung', boersennews: 'Börsennachrichten', chef: 'Chefbüro' };
@@ -566,6 +571,7 @@ export function fieldsOf(m, now, tzOffsetS) {
     const w = Math.max(132, Math.ceil(textWidth(o.countdown, 18, { weight: 600 })) + 4);
     out.push({ k: 'cd', x: RX - 12 - w, y: 82, w, h: 34, s: 2, f: 3, t: Math.floor(o.at / 1000) });
   }
+  if (readPage(m.id)?.fields) out.push(...readPage(m.id).fields(m, now));   // Countdown (actpages.js): Feld „cg“ ab Firmware 1.8.0
   return out;
 }
 /** X-Field: Felder als „k:x:y:w:h:s:f:t“, mehrere mit „+“ verbunden (leer = keine) */

@@ -47,7 +47,8 @@
 //        Ab Firmware 1.8.0 (X-Cap ttl, p20): X-Ttl (Sekunden, so lange gilt die Kopie im Gerät ohne Nachfrage; 0 = nicht
 //        speichern; devices.js copyTtl) und mit z=1&ttl=1 je Zeile ein 11. Feld <ttl> („-“ = unbekannt). Mit p20 gelten
 //        Sammelabruf, X-Have und Unterseiten für die Plätze 1…20 (sonst 1…12), bis zu 16 Unterseiten je Abruf.
-//   POST /api/device/act           {page, act, nonce} Aktion per Taste (ab 1.5.0): Tagestipp, Abstimmung – nie Orders.
+//   POST /api/device/act           {page, act, nonce} Aktion per Taste (ab 1.5.0): Tagestipp, Abstimmung, Battle-Einladung,
+//                                  Tippspiel, Freigabe einer im Spiel vorbereiteten Order (nie freie Ordereingabe).
 //                                  → 200 {ok, text} | 409 {code: stale|same} | 410 {code: expired} | 429 {code: rate} | 400/422
 //   GET  /api/device/wifi          WLAN-Aufträge aus dem Spiel (ab 1.4.0, NUR über HTTPS; Passwort AES-256-GCM mit dem
 //                                  Übertragungsschlüssel des Geräts, eink/devices.js wifiFetch)
@@ -66,6 +67,8 @@
 //            /api/eink/view {qr, fill, range, big, font, land, skip}: Anzeige (QR-Codes, Kursbilder, Großanzeige,
 //            Schriftgröße, Querformat, leere Seiten überspringen; eink/livepages.js)
 //            PUT /api/eink/risk {ko, margin}: Schwellen der Seite „Orders & Risiko“ für den Ereignis-Sprung (eink/eventpages.js)
+//            PUT /api/eink/prep {symbol, side, qty, type, price, tif} | {ttl}: Order zur Freigabe am Gerät vorbereiten bzw.
+//            Freigabe-Fenster (Minuten); DELETE /api/eink/prep verwirft sie (Seite „Order freigeben“, eink/actpages.js)
 // Admin:     GET /api/admin/eink · POST /api/admin/eink/:id {op: block|unblock|revoke|force|unforce} (force: Update erzwingen, ab 1.4.0)
 // Öffentlich: GET /firmware/xteink-x3/manifest.json und die darin genannten .bin (Web-Flasher), /vendor/esptool.js
 import path from 'node:path';
@@ -76,6 +79,7 @@ import { Firmware } from '../eink/firmware.js';
 import { markDone } from '../eink/notes.js';
 import { rememberBase, viewPrefs, setViewPrefs, viewChoices, CHART_RANGES, NIGHT_IMAGES, FONT_CHOICES, LAND_CHOICES } from '../eink/livepages.js';
 import { riskPrefs, setRiskPrefs, RISK_KO_CHOICES, RISK_MARGIN_CHOICES } from '../eink/eventpages.js';
+import { setPrep, prepView } from '../eink/actpages.js';
 import { DATA_DIR } from '../settings.js';
 import { wrap, publicError } from '../server/security.js';
 import { warmScenes } from '../eink/scenewarm.js';
@@ -256,7 +260,19 @@ export function installEink(app, ctx) {
   const viewState = (p) => ({ view: viewPrefs(p), viewChoices: viewChoices(game, p), ranges: CHART_RANGES, nightImages: NIGHT_IMAGES, fonts: FONT_CHOICES, lands: LAND_CHOICES });
   // Schwellen der Seite „Orders & Risiko“ für den Ereignis-Sprung (eink/eventpages.js)
   const riskState = (p) => ({ risk: riskPrefs(p), riskChoices: { ko: RISK_KO_CHOICES, margin: RISK_MARGIN_CHOICES } });
-  app.get('/api/eink', auth, wrap((req) => ({ ...devices.state(req.player), ...viewState(req.player), ...riskState(req.player) })));
+  app.get('/api/eink', auth, wrap((req) => ({ ...devices.state(req.player), ...viewState(req.player), ...riskState(req.player), ...prepView(game, req.player) })));
+  // vorbereitete Order für „Order freigeben“: nur im Spiel anzulegen, am Gerät nur freizugeben oder zu verwerfen
+  app.put('/api/eink/prep', ctx.limits.apiLimit, auth, wrap((req) => {
+    const b = req.body ?? {};
+    const out = setPrep(game, req.player, b.symbol ? { symbol: b.symbol, side: b.side, qty: b.qty, type: b.type ?? b.orderType, price: b.price, tif: b.tif, account: b.account, venue: b.venue, bracket: b.bracket, oco: b.oco, peak: b.peak, trigger: b.trigger } : { ttl: b.ttl });
+    devices.invalidate(req.player.id);
+    return out;
+  }));
+  app.delete('/api/eink/prep', ctx.limits.apiLimit, auth, wrap((req) => {
+    setPrep(game, req.player, null);
+    devices.invalidate(req.player.id);
+    return prepView(game, req.player);
+  }));
   app.put('/api/eink/view', ctx.limits.apiLimit, auth, wrap((req) => {
     setViewPrefs(game, req.player, { qr: req.body?.qr, fill: req.body?.fill, range: req.body?.range, big: req.body?.big, night: req.body?.night, award: req.body?.award, card: req.body?.card, font: req.body?.font, land: req.body?.land, skip: req.body?.skip });
     devices.invalidate(req.player.id);   // Bilder neu zeichnen (Zwischenspeicher je Spieler)

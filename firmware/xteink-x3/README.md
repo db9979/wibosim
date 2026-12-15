@@ -69,7 +69,8 @@ erneut senden; Einschaltknopf kurz oder 3 Minuten nichts → zurück. Seitentast
 - Auf Seiten mit Aktionen (Server schickt `X-Act: <nonce>/<n>/<p>/<e>`) löst ein langer Druck auf eine Seitentaste die
   Aktion aus statt neu zu laden: „Weiter“ 1 s = `n`, „Zurück“ 1 s = `p`, „Zurück“ 3 s (2,5 bis unter 5 s,
   `WIBO_ACT_HOLD2_MS`) = `e` (fehlt `e`, dann `p`). Morgen-Briefing: Tagestipp steigt/fällt; Seite „Abstimmungen“:
-  dafür/dagegen/Enthaltung. Bewusst keine Orders.
+  dafür/dagegen/Enthaltung. Keine freie Ordereingabe (später nur die Freigabe einer im Spiel vorbereiteten Order, rein
+  serverseitig, siehe docs/INFOMONITOR.md).
 - Das Gerät schickt `POST /api/device/act {page, act, nonce}` und holt die Seite danach neu (Bestätigung im Band, z. B.
   „Tipp: steigt – gespeichert“). Der Einschaltknopf löst nie eine Aktion aus (1 s = neu laden).
 - `X-Act` je Seite im RTC-Speicher, auch aus dem Sammelabruf (`acts=1`, 7. Feld); `X-Cap: act` bei jedem Seitenabruf.
@@ -95,6 +96,25 @@ erneut senden; Einschaltknopf kurz oder 3 Minuten nichts → zurück. Seitentast
 - Einmessung fragt die Tasten nach Lage ab (links am Rand, rechts am Rand, unten von links nach rechts) und meldet `pos`
   mit – Grundlage der Tastenschilder, die der Server neben die Knöpfe zeichnet.
 - Neue RTC-Kennung „WB06“: nach dem Aufspielen beginnt das Gerät einmal ohne gemerkte Werte.
+
+## Neu in 1.9.0
+
+Großer Countdown ohne WLAN für die Seite „Countdown“ (docs/INFOMONITOR.md „Ab Firmware 1.9.0: großer Countdown ohne WLAN“):
+
+- Neues Uhr-Feld `cg` in `X-Field` (`k` = 3): Text „H:MM“ bis zum Ziel `t` (Sekunden seit 1970), Minuten aufgerundet wie
+  beim Server; ab 100 Stunden bleibt der Text des Servers. Schriftgröße bis 16 (bisher 3), Flag 4 = waagrecht mittig
+  (`screens::stampText`, Parameter `center`). Gezeichnet wie die Uhr-Felder aus 1.6.0 (Teilaktualisierung, wach jede
+  Minute, am Netzteil jede Minute ohne WLAN).
+- `X-Cap` zusätzlich `cg`. Kein neues RTC-Format (das Feld passt in die bestehende Struktur), keine neuen Einstellungen.
+- Ältere Firmware übergeht `cg`; neuere Firmware mit älterem Server bekommt einfach kein solches Feld.
+- Gebaut mit `pio run -e x3`: Flash 90,5 % (1 185 702 Byte), RAM 16,8 %.
+
+### Am Gerät prüfen (1.9.0 ist am X3 noch nicht erprobt)
+
+1. Seite „Countdown“ einschalten, Einschaltknopf: Die großen Ziffern springen zum Minutenwechsel um (Teilbild), ohne dass
+   das übrige Bild flackert; `X-Diag tk` zählt mit.
+2. Am Netzteil: jede Minute ein Teilbild ohne WLAN; auf Akku nur beim planmäßigen Aufwachen.
+3. Lesbarkeit aus 2–3 m, Geisterbilder nach vielen Teilbildern (volles Bild nach N Teilbildern greift wie bisher).
 
 ## Neu in 1.8.0
 

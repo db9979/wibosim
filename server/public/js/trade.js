@@ -1,6 +1,6 @@
 // Handel: Marktliste, Aktienansicht (Kopf, Chart, Detail-Tabs), Orderticket, Orderbuch und Umsätze.
 import { S, sub, changed, loggedIn, activePortfolio } from './state.js';
-import { request, on } from './net.js';
+import { request, on, api } from './net.js';
 import { paint, curveChart, lineChart } from './charts.js';
 import { CandleChart, fullscreen } from './candlechart.js';   // interaktiver Kurschart (Zoom, Fadenkreuz, Indikatoren)
 import { cleanInd, bucketBars, RES_MIN, BUNDLE_MAX, bundleLevels, bundleFor, levelNote } from './chartview.js';   // levelNote: Linie und Fläche zeigen Schlusskurse
@@ -1434,6 +1434,7 @@ function ticketHtml() {
         <div><dt id="eAvailLbl">${gl('Kaufkraft')}</dt><dd id="eAvail">–</dd></div>
       </dl>
       <button type="submit" class="btn buy wide" id="oSubmit" aria-describedby="oSummary">Kaufen</button>
+      <button type="button" class="btn ghost small wide" id="oPrep" hidden title="Order nur vorbereiten und später am Infomonitor mit doppeltem Tastendruck senden">Am Infomonitor freigeben …</button>
       <p class="sr" id="oSummary"></p>
       <!-- Hinweise stehen unter dem Knopf: ihre Länge ändert sich mit jedem Kurs, der Knopf soll nicht springen -->
       <div class="hint after-submit" id="oHint" aria-live="polite"></div>
@@ -1725,6 +1726,9 @@ function updateTicket() {
   try { sum = `${describe(buildOrder())}.${notional && !noExec ? ` ${side === 'buy' ? 'Gesamt' : 'Erlös'} ca. ${eur(side === 'buy' ? notional + fee : notional - fee)}.` : ''}`; } catch (e) { sum = `Noch nicht vollständig: ${e.message}.`; }
   setText(v('oSummary'), S.symbol ? sum : '');
   if (btn.getAttribute('aria-busy') !== 'true') btn.disabled = !loggedIn() || limOut !== null || overEve || lost || pick;
+  // Vorbereiten für den Infomonitor (Seite „Order freigeben“): nur mit gekoppeltem Gerät, Hauptdepot, Market oder Limit an der Börse
+  const prep = v('oPrep');
+  if (prep) prep.hidden = !loggedIn() || !((S.profile?.einkDevices ?? 0) > 0) || accK !== 'main' || eveOn(t) || !['market', 'limit'].includes(type);
   v('oLogin').hidden = loggedIn();
   renderMyOrders();
   psRefresh(type, t, p, pos);
@@ -1959,6 +1963,23 @@ async function submitOrder(e) {
   }
 }
 
+/** Order für den Infomonitor vorbereiten (PUT /api/eink/prep): am Gerät mit doppeltem Druck freigeben, nicht sofort senden */
+async function prepOrder() {
+  let o;
+  try { o = buildOrder(); } catch (err) { toast(err.message, 'err'); return; }
+  if (o.bracket || o.oco || o.peak) { toast('Am Infomonitor nur einfache Orders (ohne Bracket, OCO, Iceberg)', 'err'); return; }
+  const pos = position();
+  const shortQty = o.side === 'sell' ? Math.max(0, o.qty - Math.max(0, pos)) : 0;
+  const warn = shortQty > 0 ? `<p class="warn">Das wäre ein <b>Leerverkauf</b> über ${int(shortQty)} Stück.</p>` : '';
+  const ok = await ask({ title: 'Am Infomonitor freigeben?', html: `<p>${esc(describe(o))}</p>${warn}<p>Die Order geht <b>noch nicht</b> an die Börse. Sie wartet auf der Infomonitor-Seite „Order freigeben“ und wird erst mit zweimal „Weiter“ (je 1 s) gesendet – mit denselben Prüfungen wie hier. Hat sich der Kurs bis dahin zu weit bewegt, lehnt der Server ab.</p><p class="muted small">Eine neue Vorbereitung ersetzt die alte. Wie lange sie gilt, stellst du unter Einstellungen › Infomonitor › Seiten ein.</p>`, ok: 'Vorbereiten' });
+  if (!ok) return;
+  try {
+    const r = await api('/api/eink/prep', { method: 'PUT', body: { symbol: o.symbol, side: o.side, qty: o.qty, type: o.orderType, price: o.price, tif: o.tif ?? 'day', account: o.account ?? 'main' } });
+    const until = r.prep ? time(r.prep.until) : '';
+    toast(`Vorbereitet – am Infomonitor freigeben${until ? ` (bis ${until} Uhr)` : ''}`, 'ok');
+  } catch (err) { toast(err.message, 'err'); }
+}
+
 // ---------------------------------------------------------------- Order-Rückmeldung
 let unsure = null;      // {key, cid, ts}: zuletzt gesendete Order ohne sichere Antwort
 let inflight = null;    // {symbol, side, account, fills[]}: Ausführungen der gerade gesendeten Order sammeln
@@ -2174,6 +2195,7 @@ export function initTrade(nav) {
   loadChart();
   const form = v('ticket');
   form.addEventListener('submit', submitOrder);
+  v('oPrep')?.addEventListener('click', prepOrder);
   $('#sTabBody').addEventListener('submit', async (e) => {
     const f = e.target.closest('.ana-form');
     if (!f) return;

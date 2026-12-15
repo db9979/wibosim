@@ -169,7 +169,7 @@ function pagesTabHtml() {
       <p class="muted small">Haken = auf dem Gerät. Mit den Pfeilen die Reihenfolge ändern.</p>
       ${pagesHtml()}
       ${why('Mit den Tasten blätterst du am Gerät vor und zurück (ab Firmware 1.2.0 sofort aus dem Speicher des Geräts); lang drücken lädt alle Seiten neu (ab Firmware 1.3.0: „Weiter“ 3 s halten = Meldung erledigt, „Zurück“ 5 s = Selbsttest). Ab Firmware 1.4.0 blättert ein kurzer Druck auf Seiten mit Unterseiten Eintrag für Eintrag, ein langer wechselt die Seite. „Battle live“ erscheint nur während eines laufenden Battles, „Abend- &amp; Wochenendhandel“ nur außerhalb der Börsenzeit.', 'Tasten am Gerät')}</section>
-    ${subsHtml()}${jumpHtml()}${riskHtml()}</div>
+    ${subsHtml()}${jumpHtml()}${riskHtml()}${prepHtml()}</div>
     <section class="eink-card soft eink-prev-card"><div class="ek-prev-h"><h3>Vorschau <small class="muted">so sieht es auf dem Gerät aus (4 Graustufen)</small></h3>${fsBtn()}</div>${previewHtml()}</section>
   </div>`;
 }
@@ -214,6 +214,25 @@ function riskHtml() {
     <div class="ek-opt"><label class="ek-field">Turbo nahe am Knock-out unter <select id="ekRiskKo">${opts(c.ko, r.ko, '%')}</select></label>
       <label class="ek-field">Margin-Auslastung ab <select id="ekRiskMargin">${opts(c.margin, r.margin, '%')}</select></label>
       ${why('Ist die Seite „Orders &amp; Risiko“ eingeschaltet, springt das Gerät beim nächsten planmäßigen Abruf einmal dorthin, wenn ein Turbo näher als diese Schwelle an seiner Knock-out-Schwelle steht oder deine Margin so weit ausgelastet ist – je Turbo bzw. Margin höchstens einmal am Tag, nur mit eingeschaltetem Ereignis-Sprung. „Berichtssaison“ erscheint nur in der Woche der Quartalszahlen, „Kampagne &amp; HV live“ nur, solange deine Kampagne oder ein Bieterkampf um einen deiner Werte läuft.', 'Risiko-Sprung')}</div></section>`;
+}
+
+/** Seite „Order freigeben“: vorbereitete Order und wie lange sie gilt (PUT/DELETE /api/eink/prep) */
+function prepHtml() {
+  if (!st.prepTtls) return '';
+  const x = st.prep;
+  const ttl = (m) => (m >= 60 ? `${m / 60} Std.` : `${m} Min.`);
+  const desc = x ? `${x.side === 'buy' ? 'Kauf' : 'Verkauf'} ${int(x.qty)} × ${esc(x.sym)} · ${x.type === 'limit' ? `Limit ${esc(String(x.price).replace('.', ','))} €` : 'Market'} · gilt bis ${new Date(x.until).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr` : '';
+  return `<section class="eink-card soft"><h3>Order freigeben</h3>
+    ${x ? `<p class="small">Vorbereitet: <b>${desc}</b></p><div class="eink-row"><button type="button" class="btn ghost small" data-ek="prepDrop">Verwerfen</button></div>` : '<p class="muted small">Keine vorbereitete Order. Im Orderformular „Am Infomonitor freigeben …“ wählen.</p>'}
+    <div class="ek-opt"><label class="ek-field">Vorbereitete Order gilt <select id="ekPrepTtl">${st.prepTtls.map((m) => `<option value="${m}" ${m === st.prepTtl ? 'selected' : ''}>${ttl(m)}</option>`).join('')}</select></label>
+      ${why(`Am Gerät lässt sich nur eine im Spiel vorbereitete Order senden: auf der Seite „Order freigeben“ zweimal „Weiter“ 1 s (der zweite Druck binnen 2 Minuten). Neue Orders lassen sich am Gerät nicht eingeben. Beim Senden prüft die Börse wie bei jeder Order; hat sich der Kurs seit der Vorbereitung um mehr als ${int(st.prepBand ?? 5)} % bewegt oder liegt das Limit weiter vom Kurs weg, lehnt der Server ab. Jede Freigabe steht im Protokoll und kommt als Benachrichtigung.`, 'Wie funktioniert das?')}</div></section>`;
+}
+async function savePrep(method, body) {
+  try {
+    Object.assign(st, await api('/api/eink/prep', { method, body }));
+    render();
+    loadPreviews();
+  } catch (e) { toast(e.message, 'err'); render(); }
 }
 
 async function saveRisk(body) {
@@ -534,6 +553,7 @@ async function onClick(e) {
   if (k === 'zoom') { zoom(id); return; }
   if (k === 'fs') { openFs(id); return; }
   if (k === 'help') { closeAllModals(); openBook('infomonitor'); return; }
+  if (k === 'prepDrop') { await savePrep('DELETE'); return; }
   if (await onDevDiagClick(b, load)) return;
   if (k === 'up' || k === 'down') {
     const on = [...st.prefs.pages];
@@ -591,6 +611,7 @@ export function openInfomonitor(code = '') {
     if (e.target.id === 'ekFav') { savePrefs(undefined, undefined, undefined, undefined, { fav: e.target.value }); return; }
     if (e.target.id === 'ekNoteAuto') { savePrefs(undefined, undefined, undefined, undefined, { noteAuto: e.target.checked }); return; }
     if (e.target.id === 'ekEv') { savePrefs(undefined, undefined, undefined, undefined, { ev: e.target.checked }); return; }
+    if (e.target.id === 'ekPrepTtl') { savePrep('PUT', { ttl: Number(e.target.value) }); return; }
     if (e.target.id === 'ekRiskKo' || e.target.id === 'ekRiskMargin') { saveRisk({ [e.target.id === 'ekRiskKo' ? 'ko' : 'margin']: Number(e.target.value) }); return; }
     if (e.target.id === 'ekProfOn') { savePrefs(undefined, undefined, undefined, undefined, { prof: { on: e.target.checked } }); return; }
     const pf = e.target.closest('[data-ek-prof]');

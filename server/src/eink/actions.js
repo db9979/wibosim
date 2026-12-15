@@ -6,7 +6,8 @@
 //   – Morgen-Briefing: WIBO-10-Tagestipp des Prognose-Tippspiels (predict.js): steigt (up) / fällt (dn)
 //   – Seite „Abstimmungen“ (abstimmung): offene Hauptversammlungen (agm.js, auch Aktionärsanträge) und laufende
 //     Aktionärskampagnen (playeractivist.js) des Spielers – dafür (yes) / dagegen (no) / Enthaltung (abs)
-// Bewusst KEINE Orders vom Gerät.
+//   – Battle-Einladungen, Tippspiel und „Order freigeben“ (actpages.js)
+// Keine freie Ordereingabe vom Gerät: nur eine im Spiel vorbereitete Order lässt sich mit doppeltem Druck freigeben.
 //
 // Sicherheit: Die nonce hängt am Gerät, an der Seite und am Zustand, den das Bild zeigt (Frage bzw. Punkt und eigene
 // Stimme). Ändert sich etwas (Tipp im Spiel abgegeben, Punkt erledigt, anderes Gerät), passt sie nicht mehr: Eine veraltete
@@ -17,6 +18,7 @@ import { createHash } from 'node:crypto';
 import { cmpVersion } from './firmware.js';
 import { fit, wrap, textWidth } from './fontmetrics.js';
 import { K, D, L, WH, PX, RX, CW, hm, wd, sameDay, T, R, Ln, lh } from './pages.js';
+import { ACT2_PAGES, ACT2_CHOICE, NAV_ACTS, act2State, act2Apply, act2Text } from './actpages.js';
 
 export const ACT_FW = '1.5.0';
 export const ACT_PAGE = 'abstimmung';
@@ -118,6 +120,7 @@ function voteState(g, p, now) {
 export function actState(g, p, id, now) {
   if (id === 'briefing') return tipState(g, p, now);
   if (id === ACT_PAGE) return voteState(g, p, now);
+  if (ACT2_PAGES.includes(id)) return act2State(g, p, id, now);
   return null;
 }
 /** Hinweise im Bild (nur für fähige Geräte): [{key: 'Weiter 1 s', label: 'steigt'}] */
@@ -135,9 +138,11 @@ export function actToken(d, id, st) {
 
 /**
  * Aktion ausführen (nach geprüfter nonce). Wirft mit deutscher Meldung, wenn das Spiel ablehnt.
+ * ctx.device = Gerät (Audit-Log der Orderfreigabe).
  * @returns {string} Bestätigung für das Band
  */
-export function applyAct(g, p, st, act) {
+export function applyAct(g, p, st, act, ctx = {}) {
+  if (st.page2) return act2Apply(g, p, st, act, ctx);
   const choice = ACT_CHOICE[act];
   if (st.kind === 'tipp') {
     g.predict.tip(p, st.ref, choice, 2);
@@ -159,8 +164,11 @@ export function applyAct(g, p, st, act) {
   return `Kampagne ${it.sym}: ${VOTE_LABEL[choice]} – gespeichert`;
 }
 /** Text der Wahl (für „schon abgegeben“) */
-export const choiceText = (act) => TIP_LABEL[ACT_CHOICE[act]] ?? VOTE_LABEL[ACT_CHOICE[act]] ?? act;
-export const choiceOf = (act) => ACT_CHOICE[act] ?? null;
+export const choiceText = (act) => TIP_LABEL[ACT_CHOICE[act]] ?? VOTE_LABEL[ACT_CHOICE[act]] ?? (ACT2_CHOICE[act] ? act2Text(ACT2_CHOICE[act]) : act);
+export const choiceOf = (act) => ACT_CHOICE[act] ?? ACT2_CHOICE[act] ?? null;
+/** Blättern innerhalb einer Seite (Auswahl, nächste Frage, Freigabe vorbereiten/abbrechen): eigene Grenze ACT_NAV_RATE */
+export const isNavAct = (act) => NAV_ACTS.has(act);
+export const ACT_NAV_RATE = Object.freeze({ n: 40, ms: 10 * 60_000 });
 
 // ---------------------------------------------------------------- Zeichnen
 /** Kasten mit Tastenhinweisen (zwei Spalten bzw. eine Zeile je Taste); liefert die Höhe */

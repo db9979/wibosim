@@ -53,7 +53,8 @@ struct Frame {
 
 // ab 1.6.0: Uhr-Feld einer Seite (X-Field „k:x:y:w:h:s:f:t“, mehrere mit „+“): k 1 = Wochentag und Uhrzeit (t = Versatz der
 // Zeitzone in s), 2 = Countdown (t = Ziel in s seit 1970); Lage im Hochformat; s Schriftgröße, f Bits (1 weiß auf Schwarz,
-// 2 rechtsbündig); ns = kein Zustandsfeld auf diesem Bild (Tastenschild unten links)
+// 2 rechtsbündig, ab 1.9.0 4 mittig); ns = kein Zustandsfeld auf diesem Bild (Tastenschild unten links);
+// ab 1.9.0: k 3 = großer Countdown „H:MM“ (Kennung „cg“, Seite Countdown; Schrift bis Größe 16)
 struct Field {
   uint8_t k = 0, ns = 0, s = 2, f = 0;
   int16_t x = 0, y = 0, w = 0, h = 0;
@@ -65,7 +66,8 @@ Field parseField(const char *s);
 // ab 1.6.0: Fähigkeiten dieser Firmware (Kopfzeile X-Cap): Aktionen, gepackte Bilder, Differenzbilder, Uhr-Felder;
 // ab 1.7.0: schnelle Wellenform (fast, X-Config ft/fn/fx), Abruf mit Bild und Sammelteil (bundle), SPI-Takt (spi, X-Config sp);
 // ab 1.8.0: Gültigkeit je Seite (ttl: X-Ttl, 11. Feld im Sammelteil mit ttl=1), Zwischenspeicher für 20 Plätze (p20)
-#define WIBO_CAPS "act,rle,delta,clk,fast,bundle,spi,ttl,p20"
+// ab 1.9.0: großer Countdown (cg, Uhr-Feld „cg“)
+#define WIBO_CAPS "act,rle,delta,clk,fast,bundle,spi,ttl,p20,cg"
 
 // Graustufen nur, wenn am Gerät eine Wellenform gewählt und vom Server erlaubt ist; sonst „bw“
 bool grayMode();

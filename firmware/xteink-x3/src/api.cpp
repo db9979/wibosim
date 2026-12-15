@@ -216,10 +216,12 @@ Field parseField(const char *s) {
     long t;
     if (sscanf(s, "%3[a-z]:%d:%d:%d:%d:%d:%d:%ld", k, &x, &y, &w, &h, &sz, &fl, &t) == 8) {
       if (!strcmp(k, "ns")) out.ns = 1;
-      else if (!out.k && (!strcmp(k, "wh") || !strcmp(k, "cd")) && w > 0 && h > 0 && x >= 0 && y >= 0 && x + w <= 528 && y + h <= 792) {
-        out.k = k[0] == 'w' ? 1 : 2;
+      else if (!out.k && (!strcmp(k, "wh") || !strcmp(k, "cd") || !strcmp(k, "cg")) && w > 0 && h > 0 && x >= 0 && y >= 0 && x + w <= 528 && y + h <= 792) {
+        // ab 1.9.0: „cg“ = großer Countdown „H:MM“ (Seite Countdown), Schrift bis Größe 16, Flag 4 = mittig
+        const bool big = !strcmp(k, "cg");
+        out.k = k[0] == 'w' ? 1 : big ? 3 : 2;
         out.x = (int16_t)x; out.y = (int16_t)y; out.w = (int16_t)w; out.h = (int16_t)h;
-        out.s = (uint8_t)constrain(sz, 1, 3); out.f = (uint8_t)(fl & 3); out.t = (int32_t)t;
+        out.s = (uint8_t)constrain(sz, 1, big ? 16 : 3); out.f = (uint8_t)(fl & 7); out.t = (int32_t)t;
       }
     }
     s = strchr(s, '+');
@@ -332,7 +334,7 @@ void stdHeaders(Conn *c, const Settings &s) {
   c->http.collectHeaders(kHeaders, sizeof(kHeaders) / sizeof(kHeaders[0]));
   c->http.addHeader("Authorization", "Bearer " + s.key);
   c->http.addHeader("X-Firmware", WIBO_FW_VERSION);
-  c->http.addHeader("X-Cap", WIBO_CAPS);  // ab 1.5.0: Aktionen per Taste (X-Act); ab 1.6.0: gepackt, Differenz, Uhr-Felder; ab 1.7.0 s. api.h
+  c->http.addHeader("X-Cap", WIBO_CAPS);  // ab 1.5.0: Aktionen per Taste (X-Act); ab 1.6.0: gepackt, Differenz, Uhr-Felder; ab 1.7.0/1.8.0/1.9.0 s. api.h
   if (extraSpi.length()) c->http.addHeader("X-Spi", extraSpi);  // ab 1.7.0
 }
 // Kopfzeilen einer angezeigten Seite (frame und bundle)

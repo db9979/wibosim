@@ -18,6 +18,7 @@ import { indication, afterView, dayChangePct, sessionChangePct } from '../offex.
 import { weekVisible } from './morepages.js';
 import { eventVisible, EVENT_CONDITIONAL, ordersEmpty } from './eventpages.js';
 import { actState } from './actions.js';
+import { act2Empty } from './actpages.js';
 import { LESE_PAGES } from './lesepages.js';
 import { noteState } from './notes.js';
 import { shadeDefs, areaPath, zoneFill, halo, shadeOf } from './shade.js';
@@ -144,7 +145,7 @@ export function pageVisible(g, p, id, now = g?.clock?.now?.() ?? Date.now()) {
  * Seiten, die ohne Inhalt nur einen Platzhalter zeigen würden; mit „Leere Seiten überspringen“ (Vorgabe an, viewPrefs skip)
  * fallen sie weg, solange sie leer sind – wer sie trotzdem sehen will, schaltet die Einstellung aus
  */
-export const EMPTY_SKIP = ['merkliste', 'depotdetail', 'kurse', 'steckbrief', 'zeitung', 'orders', 'abstimmung', 'firma', NOTE_PAGE_ID];
+export const EMPTY_SKIP = ['merkliste', 'depotdetail', 'kurse', 'steckbrief', 'zeitung', 'orders', 'abstimmung', 'firma', NOTE_PAGE_ID, 'einladung', 'tipps', 'freigabe'];
 const okWatch = (g, p) => (p.watch ?? []).some((x) => okSym(g, x));
 const hasPos = (p) => Object.values(p.positions ?? {}).some((x) => x && x.qty !== 0);
 /** Seite gerade ohne Inhalt? (günstige Prüfungen, ohne das Modell zu bauen; Zeitung über ihr Modell) */
@@ -159,6 +160,7 @@ export function pageEmpty(g, p, id, now = Date.now()) {
       case 'abstimmung': return !(actState(g, p, 'abstimmung', now)?.view?.n > 0);
       case 'firma': { let f = null; try { f = g.firm?.firmOf?.(p.id); } catch { f = null; } return !f && !g.clubs?.clubOf?.(p.id); }
       case NOTE_PAGE_ID: return !noteState(p, now).live.length;
+      case 'einladung': case 'tipps': case 'freigabe': return act2Empty(g, p, id, now);
       default: return false;
     }
   } catch { return false; }
@@ -178,6 +180,7 @@ export const QR_HASH = {
   zeitung: 'news', steckbrief: 'markt', politik: 'parlament', konjunktur: 'markt',
   berichtssaison: 'termine', orders: 'depot', kampagne: 'depot',
   karte: 'parlament', saison: 'fortschritt', freunde: 'post', begriff: 'hilfe',
+  einladung: 'battles', tipps: 'heute', freigabe: 'handeln', countdown: 'markt',
 };
 // Adresse des Spiels je Spieler: so, wie das Gerät den Server erreicht (Host seiner Anfrage, routes/eink.js) – nur im Speicher
 const BASES = new Map();

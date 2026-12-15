@@ -260,7 +260,8 @@ bool clockOn(int key) {
   const api::Field *f = fieldOf(key);
   return f && f->k && rtcEpochOk && partialOk();
 }
-// Text des Uhr-Felds jetzt; false = nichts zu zeichnen (Countdown ab einer Stunde: Text des Servers bleibt)
+// Text des Uhr-Felds jetzt; false = nichts zu zeichnen (Countdown ab einer Stunde, großer Countdown ab 100 Stunden: Text des
+// Servers bleibt)
 bool clockText(const api::Field &f, char *out, size_t n) {
   static const char *kDays[] = {"So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"};
   const int64_t now = epochNow();
@@ -271,6 +272,12 @@ bool clockText(const api::Field &f, char *out, size_t n) {
     return true;
   }
   const int64_t rem = (int64_t)f.t - now;
+  if (f.k == 3) {  // ab 1.9.0: großer Countdown „H:MM“ (Minuten aufgerundet wie beim Server, eink/actpages.js cgText)
+    const int64_t mins = rem <= 0 ? 0 : (rem + 59) / 60;
+    if (mins > 99 * 60 + 59) return false;
+    snprintf(out, n, "%d:%02d", (int)(mins / 60), (int)(mins % 60));
+    return true;
+  }
   if (rem <= 0) {  // vorbei: Feld leeren (der Server zeichnet es dann auch nicht mehr)
     out[0] = 0;
     return true;
@@ -286,7 +293,7 @@ void stampClock(uint8_t *plane, int key) {
   const api::Field &f = *fieldOf(key);
   char t[16];
   if (!clockText(f, t, sizeof(t))) return;
-  screens::stampText(plane, f.x, f.y, f.w, f.h, f.s, f.f & 1, f.f & 2, t);
+  screens::stampText(plane, f.x, f.y, f.w, f.h, f.s, f.f & 1, f.f & 2, t, f.f & 4);
   strlcpy(rtcClockTxt, t, sizeof(rtcClockTxt));
 }
 // ms bis zum nächsten Minutenwechsel (nach der Uhr des Servers)

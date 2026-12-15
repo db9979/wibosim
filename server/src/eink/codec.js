@@ -94,9 +94,10 @@ export function deltaApply(oldPlane, delta, rowBytes = ROW_BYTES) {
 export function capsOf(cap) {
   const s = new Set(String(cap ?? '').toLowerCase().split(/[\s,;]+/).filter(Boolean));
   // ab 1.7.0: fast (schnelles Blättern), bundle (Abruf mit Bild), spi (X-Spi) – nur Kennungen, ändern das Bild nicht;
-  // nur vorhanden, wenn angekündigt
+  // nur vorhanden, wenn angekündigt; ab 1.9.0: cg (großer Countdown, Uhr-Feld „cg“ – der Server schickt es immer mit,
+  // ältere Firmware übergeht die Kennung)
   const o = { rle: s.has('rle'), delta: s.has('delta') && s.has('rle'), clk: s.has('clk') };
-  for (const k of ['fast', 'bundle', 'spi']) if (s.has(k)) o[k] = true;
+  for (const k of ['fast', 'bundle', 'spi', 'cg']) if (s.has(k)) o[k] = true;
   // ab 1.8.0: ttl (Gültigkeit je Seite im Abruf, X-Ttl und 11. Feld), p20 (Zwischenspeicher für 20 Plätze samt Unterseiten)
   for (const k of ['ttl', 'p20']) if (s.has(k)) o[k] = true;
   return o;

@@ -52,7 +52,7 @@ import { VERSION_RE } from './firmware.js';
 import { renderAll, encode, unpack2 } from './render.js';
 import { cmpVersion } from './firmware.js';
 import { normTable, keyTabHeader, nextRev, KEY_ACTS, KEYCAL_REQ_MS } from './keys.js';
-import { actCapable, actState, actToken, actNonce, applyAct, choiceOf, choiceText, ACT_RATE, ACK_MS, ACT_RE } from './actions.js';
+import { actCapable, actState, actToken, actNonce, applyAct, choiceOf, choiceText, isNavAct, ACT_RATE, ACT_NAV_RATE, ACK_MS, ACT_RE } from './actions.js';
 
 export const KEY_PREFIX = 'wbd_';
 export const KEY_RE = /^wbd_[A-Za-z0-9_-]{40}$/;
@@ -452,6 +452,7 @@ export const PAGE_PACE = Object.freeze({
   zeitung: 'ruhig', steckbrief: 'mittel', politik: 'ruhig', konjunktur: 'mittel',
   berichtssaison: 'mittel', orders: 'live', kampagne: 'mittel',
   karte: 'ruhig', saison: 'mittel', freunde: 'mittel', begriff: 'ruhig', bilder: 'mittel',
+  einladung: 'live', tipps: 'mittel', freigabe: 'live', countdown: 'live',
 });
 export const PACE_MIN_SECS = Object.freeze({ live: 0, mittel: 900, ruhig: 1800 });
 export const CHARGE_SECS = Object.freeze({ live: 90, mittel: 300, ruhig: 900 });
@@ -1912,11 +1913,13 @@ export class Devices {
       if (id) this.#ack(p, id, text, false);
       return { status, body: { ok: false, code, text } };
     };
-    const hits = (this.actHits.get(d.id) ?? []).filter((t) => now - t < ACT_RATE.ms);
-    if (hits.length >= ACT_RATE.n) { this.actHits.set(d.id, hits); return no(429, 'rate', 'Zu viele Aktionen – bitte kurz warten'); }
-    hits.push(now);
-    this.actHits.set(d.id, hits);
     const a = String(act ?? ''), n = String(nonce ?? '');
+    // Blättern in einer Seite (Auswahl im Tippspiel, Freigabe vorbereiten) zählt getrennt und großzügiger
+    const nav = isNavAct(a), rate = nav ? ACT_NAV_RATE : ACT_RATE, hk = nav ? `${d.id}|nav` : d.id;
+    const hits = (this.actHits.get(hk) ?? []).filter((t) => now - t < rate.ms);
+    if (hits.length >= rate.n) { this.actHits.set(hk, hits); return no(429, 'rate', 'Zu viele Aktionen – bitte kurz warten'); }
+    hits.push(now);
+    this.actHits.set(hk, hits);
     if (!ACT_RE.test(a) || !choiceOf(a) || !/^[0-9a-f]{12}$/.test(n)) return no(400, 'invalid', 'Unbekannte Aktion');
     const pages = visiblePages(this.g, p, this.prefs(p).pages);
     const id = typeof page === 'string' && !/^\d+$/.test(page) ? page : pages[(Math.max(1, Math.floor(Number(page) || 1)) - 1) % pages.length];
@@ -1937,8 +1940,9 @@ export class Devices {
       return no(400, 'invalid', 'Diese Aktion gibt es hier nicht', id);
     }
     let text;
-    try { text = applyAct(this.g, p, st, a); } catch (e) {
+    try { text = applyAct(this.g, p, st, a, { device: d.id }); } catch (e) {
       const msg = String(e?.message ?? 'Abgelehnt');
+      if (e?.einkRefuse) return no(422, 'refused', msg.slice(0, 110), id);
       if (/geschlossen|beendet|Frist/.test(msg)) return no(410, 'expired', 'Frist abgelaufen – nicht gespeichert', id);
       return no(422, 'refused', msg.slice(0, 110), id);
     }

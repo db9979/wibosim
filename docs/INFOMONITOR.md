@@ -38,6 +38,11 @@ Seiten des Spielers gleichzeitig (Auswahl aus allen Seiten unten, siehe „Seite
 | Clan & Freunde (zuschaltbar, `freunde`) | die neuesten Beiträge der Clan-Pinnwand (bis 3) und die letzten Direktnachrichten (bis 4, „NEU“ bei Ungelesenem, „Du:“ vor eigenen) mit Absender, Zeit und kurzem Auszug. Nur lesen: Die Anzeige markiert nichts als gelesen. Nur die eigenen Unterhaltungen des Gerätebesitzers; Beiträge und Nachrichten blockierter, gesperrter und stummgeschalteter Spieler fehlen, ebenso archivierte und gelöschte Unterhaltungen. Unterseiten: die Pinnwand ausführlicher, dann je Unterhaltung die letzten Nachrichten (`eink/zusatzpages.js`) |
 | Begriff des Tages (zuschaltbar, `begriff`) | jeden Tag ein Begriff aus dem Glossar (`public/js/helptext.js` `TERMS`, Auswahl aus Handel, Kennzahlen, Firmen und Wirtschaft) – reihum, fest je Tag und Spieler, kein Zufall: Kurzfassung, Anfang der ausführlichen Erklärung, ein Beispiel **an deinem Depot**, wenn es passt (KGV, Dividende, Klumpenrisiko, Meldeschwelle, Kaufkraft, Rendite, Rating, Quartalszahlen …, gerundet), sonst das Beispiel des Glossars, „Im Spiel“ und verwandte Begriffe. Unterseiten: ausführliche Erklärung und bis zu zwei verwandte Begriffe (`eink/zusatzpages.js`) |
 
+| Battle-Einladungen (zuschaltbar, `einladung`) | offene Einladungen zum Battle: Gegner groß, Modus mit Beschreibung, Dauer („60 Min. Battle-Zeit“, bei Wochenend-Modi „Wertung am nächsten Handelstag“), Elo beider Seiten, Frist; darunter bis zu drei weitere Einladungen. Ab Firmware 1.5.0 per Taste annehmen oder ablehnen (siehe „Battle-Einladungen, Tippspiel, Order freigeben“); läuft schon ein Battle, nur ablehnen |
+| Tippspiel (zuschaltbar, `tipps`) | offene Fragen des Prognose-Tippspiels (alle Arten: WIBO-10, Zinsentscheid, Zahlen, Börsengang, WiboCoin, beste Branche) mit Antworten als Liste und Punkten bei Treffer/Fehltipp (Sicherheit „normal“), dazu im laufenden Montags-Tipp-Battle die Eröffnungskurse: tiefer / gleich / höher als der Schluss (±1 %). Tippschluss oben rechts. Ab Firmware 1.5.0 per Taste: Auswahl wechseln, abgeben, nächste Frage |
+| Order freigeben (zuschaltbar, `freigabe`) | eine im Spiel vorbereitete Order („Am Infomonitor freigeben …“ im Orderformular): Kauf/Verkauf, Stück, Wert, Ordertyp (Limit bzw. Market), Gültigkeit, Kurs jetzt mit Bewegung seit der Vorbereitung, Gegenwert, Börsenstatus, Ablauf der Freigabe. Ab Firmware 1.5.0 mit doppeltem Druck senden. **Nie freie Ordereingabe am Gerät** |
+| Countdown (zuschaltbar, `countdown`) | der nächste Termin groß, lesbar aus einigen Metern: Eröffnung, Schlussauktion, Handelsschluss, Ende des Abend-/Wochenendhandels, Battle-Ende bzw. Abgabeschluss und Wertung eines Wochenend-Battles, die Parlamentswahl in der Woche davor – der früheste zuerst, als „H:MM“ in der eingebauten Schrift der Firmware. Darunter die folgenden Termine mit Uhrzeit. Ab Firmware 1.9.0 zählt das Gerät die großen Ziffern ohne WLAN weiter (Uhr-Feld `cg`), ältere zeigen den Stand des letzten Abrufs |
+
 ### Seitenaufbau und Reihenfolge
 
 **Reihenfolge** (`PAGES` in `eink/pages.js`): ab Werk eingeschaltet sind Markt & Depot, Merkliste, Meldungen & Termine,
@@ -46,7 +51,7 @@ fast leer ist, zuletzt). Die zuschaltbaren Seiten stehen in der Liste im Spiel n
 Depot im Detail, Orders & Risiko, Morgen-Briefing, Abend- & Wochenendhandel, Abendbilanz, Wochenrückblick, Saisonkurve),
 Nachrichten & Termine (Benachrichtigungen, Börsennachrichten, Termine, Berichtssaison, Zeitung, Bilder des Tages,
 Steckbrief), Spiel & Gemeinschaft (Rangliste & Liga, Battle live, Chefbüro, Clan & Freunde, Kampagne & HV live,
-Abstimmungen), Wiborien (Politik & Volk, Konjunktur & Energie, Karte) und Wissen & Gerät (Begriff des Tages, Bedienung).
+Abstimmungen, Battle-Einladungen, Tippspiel, Order freigeben, Countdown), Wiborien (Politik & Volk, Konjunktur & Energie, Karte) und Wissen & Gerät (Begriff des Tages, Bedienung).
 Gespeicherte Auswahlen behalten ihre Reihenfolge; nur Spieler ohne eigene Auswahl bekommen die neue.
 
 **Aufbau jeder Seite:** Kopfzeile „WiBoSim · Titel“ und rechts die Lage (Börsenstatus, Datum, Platz, Stelle in der Reihe),
@@ -670,7 +675,7 @@ GET  /api/device/frames|bundle?…&ttl=1          → Zeilen mit 11. Feld „<tt
   | `X-Rollback` | Gerät → Server | ab 1.3.0: Version, von der das Gerät nach Fehlstarts zurückgefallen ist; bis zum nächsten erfolgreichen Abruf |
   | `X-Acts` | Gerät → Server | ab 1.3.2: Wirkung der Tastendrücke seit dem letzten Abruf, je Eintrag `A/H/Q/ms/l1/l2`: Aktion (`N` Weiter, `P` Zurück, `R` neu laden, `W` Wecken per Einschaltknopf, `O` anderes), Übernahme (`S` kurz, `L` lang, `Q` während Laden/Zeichnen gemerkt, `W` Wecken; verworfen `D` Warteschlange voll, `B` Entprellen – dann ms = Anzahl), Bildquelle (`F` Flash, `A` ältere Kopie, dann Netz, `N` Netz, `U` unverändert, `Z` übersprungen, `X` Fehler, `-` ohne Bild), ms vom Druck bis zum Bild, Spannungen des Drucks. Der Server hängt den Text als „Wirkung“ an die Rohdaten mit denselben Spannungen. `X-Diag` ab 1.3.2 dazu `fi`, `sb`, `cv`, `zf` |
   | `X-Have` | Gerät → Server | ab 1.3.2, nur beim Sammelabruf: ETags der Kopien im Flash je Seite (`2="…",3="…"`) |
-  | `X-Cap` | Gerät → Server | ab 1.5.0: Fähigkeiten, `act` = Aktionen per Taste. Der Server schaltet sie auch über `X-Firmware` ≥ 1.5.0 frei; `X-Cap` erlaubt es eigenen Builds mit anderer Versionsnummer |
+  | `X-Cap` | Gerät → Server | ab 1.5.0: Fähigkeiten, `act` = Aktionen per Taste (ab 1.8.0 zusätzlich `ttl`, `p20`; ab 1.9.0 `cg`, großer Countdown). Der Server schaltet sie auch über `X-Firmware` ≥ 1.5.0 frei; `X-Cap` erlaubt es eigenen Builds mit anderer Versionsnummer |
   | `X-Act` | Server → Gerät | ab 1.5.0, nur für fähige Geräte: `<nonce>/<n>/<p>/<e>` – nonce (12 Hex-Zeichen) und je Taste eine kurze Aktions-ID oder `-` (`n` = „Weiter“ 1 s, `p` = „Zurück“ 1 s, `e` = „Zurück“ 3 s). Fehlt auf Seiten ohne Aktion, auf dem Nachtbild, der Urkunde und Unterseiten; kommt auch mit 304 |
 
 - Fehler: 401 `{code: "unknown"|"revoked"}` → Gerät löscht den Schlüssel und koppelt neu; 403 `{code: "blocked"}` → Hinweis,
@@ -680,7 +685,8 @@ GET  /api/device/frames|bundle?…&ttl=1          → Zeilen mit 11. Feld „<tt
 
 - **Lese-Schlüssel**: `wbd_` + 40 Zeichen (240 Bit Zufall). Gespeichert wird nur der SHA-256-Hash (wie bei Sitzungen und
   MCP-Schlüsseln). Er gilt **nur** für `/api/device/*`; Spiel-API, WebSocket, MCP und Admin lehnen ihn ab (Test
-  `eink.test.js`). Er kann nichts verändern und sieht nur die eigenen Seiten. Abmelden im Spiel oder durch die Spielleitung
+  `eink.test.js`). Er sieht nur die eigenen Seiten und kann nur die Aktionen der Seiten auslösen (Tipp, Stimme, Einladung,
+  Freigabe einer im Spiel vorbereiteten Order – nie eine eigene Order anlegen; jede Freigabe steht im Audit-Log). Abmelden im Spiel oder durch die Spielleitung
   wirkt sofort.
 - **Kopplung**: Code 6 Ziffern, 10 Minuten, einmal verwendbar; dazu ein Geräte-Geheimnis (256 Bit), ohne das niemand den
   Schlüssel abholen kann – ein abgelesener Code allein hilft also nur dem, der ihn im eigenen Konto eingibt. Grenzen: 8 falsche
@@ -942,7 +948,9 @@ Priorität: Die Firmware probiert die Netze in der gespeicherten Reihenfolge, so
 
 Zwei Dinge lassen sich am Gerät erledigen, ohne das Spiel zu öffnen: der **Tagestipp** des Prognose-Tippspiels (WIBO-10) im
 Morgen-Briefing und **Abstimmungen** (Hauptversammlung samt Aktionärsanträgen, Aktionärskampagnen) auf der Seite
-„Abstimmungen“. **Bewusst keine Orders vom Gerät** – kein Kauf, kein Verkauf, keine Limits.
+„Abstimmungen“. Dazu kamen später Battle-Einladungen, das Tippspiel und das Freigeben einer im Spiel vorbereiteten Order
+(siehe „Battle-Einladungen, Tippspiel, Order freigeben“). **Keine freie Ordereingabe am Gerät** – kein Kauf, kein Verkauf,
+kein Limit, das nicht vorher im Spiel angelegt wurde.
 
 ### Tasten
 
@@ -983,6 +991,43 @@ Druck lädt wie bisher neu). Die Zählung der Tastendrücke (`X-Acts`) kennt daf
 eine neue Kennung („WB05“): Nach dem Update startet das Gerät einmal mit leerem RTC-Stand (wie bei jedem Format-Wechsel).
 
 Statistik: `stats.acts` (gespeichert) und `stats.actsRejected` (abgelehnt) im Admin-Bereich des Infomonitors.
+
+### Battle-Einladungen, Tippspiel, Order freigeben
+
+Drei weitere zuschaltbare Seiten nutzen dieselben Aktionen (`X-Act`, `POST /api/device/act`, nonce, Frist, Bestätigung im
+Band; `eink/actpages.js`). Nur Server – jede Firmware ab 1.5.0 kann sie, ältere zeigen den Hinweis aufs Spiel.
+
+| Seite | „Weiter“ 1 s | „Zurück“ 1 s | „Zurück“ 3 s |
+|---|---|---|---|
+| Battle-Einladungen | annehmen (`acc`) | ablehnen (`dec`) | – |
+| Tippspiel | Auswahl wechseln (`nx`) | gewählte Antwort abgeben (`ok`) | nächste Frage (`sk`) |
+| Order freigeben | freigeben (`fr`), danach: jetzt senden (`ok`) | verwerfen (`vw`), danach: abbrechen (`ab`) | – |
+
+- **Battle-Einladungen**: die älteste offene Einladung an den Spieler (`g.bat.invites`), angenommen bzw. abgelehnt über
+  `battles.js respond` wie im Spiel. Läuft schon ein Battle (oder ein Turnier), gibt es nur „ablehnen“ und einen Hinweis.
+  Frist = Ablauf der Einladung. Wochenend-Modi (Montags-Tipp, Wochenend-Portfolio) haben keine Dauer: „Wertung am nächsten
+  Handelstag“.
+- **Tippspiel**: Fragen nach Tippschluss sortiert, die erste ohne eigenen Tipp ist dran. Die Auswahl merkt sich der Server
+  (`p.eink.tsel`), übersprungene Fragen `p.eink.tskip` (sind alle übersprungen, geht es von vorn los). Abgegeben wird mit
+  Sicherheit „normal“ über `predict.tip` bzw. beim Montags-Tipp über `bat.wkEntry` – dort ergänzt der Tipp die bisherige
+  Abgabe (andere Werte bleiben). Am Gerät gibt es für den Montags-Tipp nur tiefer / gleich / höher (Schluss −1 %, Schluss,
+  +1 %, `MON_STEP_PCT`); genauere Kurse im Spiel. Lange Antwortlisten (beste Branche) zeigen einen Ausschnitt um die Auswahl.
+- **Order freigeben**: Die Order entsteht **nur im Spiel**: im Orderformular „Am Infomonitor freigeben …“ (nur mit gekoppeltem
+  Gerät, Hauptdepot, Limit- oder Market-Order an der Börse, gültig bis Handelsschluss oder auf Widerruf, ohne Bracket/OCO/
+  Iceberg) → `PUT /api/eink/prep`. Eine neue Vorbereitung ersetzt die alte. Sie gilt 15 Minuten, 1, 4 oder 24 Stunden
+  (Einstellungen › Infomonitor › Seiten, „Vorbereitete Order gilt“, Vorgabe 1 Stunde) und lässt sich dort auch verwerfen
+  (`DELETE /api/eink/prep`). Am Gerät: „Weiter“ 1 s = freigeben, dann binnen **2 Minuten** (`ARM_MS`) „Weiter“ 1 s noch einmal =
+  senden (das Bild zeigt dazwischen „Wirklich senden?“). Beim Senden:
+  1. **Sicherheitsband** (`PREP_BAND_PCT` 5 %, Einstellung `einkPrepBandPct`): Hat sich der Kurs seit der Vorbereitung um mehr
+     bewegt oder liegt ein Limit weiter vom aktuellen Kurs weg, lehnt der Server mit Grund ab („Kurs hat sich seit der
+     Vorbereitung um +8,0 % bewegt (erlaubt ±5 %) – nicht gesendet“, 422). Die Seite zeigt den Grund schon vorher an.
+  2. **Dieselben Prüfungen wie im Spiel**: `g.placeOrder` (Kaufkraft, Kursraster, ±20 %, Sperren, Insiderregeln,
+     Meldeschwellen/Pflichtangebot, höchstens offene Orders …). Die Kennung der Vorbereitung ist die `clientId` – ein doppelter
+     Druck kann keine zweite Order erzeugen.
+  3. **Protokoll**: Audit-Log `einkPrep`, `einkOrder` (mit Geräte-ID, Kurs bei Vorbereitung und beim Senden), `einkOrderRefused`,
+     `einkPrepDrop`; dazu eine Benachrichtigung „Order am Infomonitor freigegeben“.
+- **Grenzen**: Wechseln der Auswahl, nächste Frage, freigeben und abbrechen zählen getrennt (40 in 10 Minuten,
+  `ACT_NAV_RATE`); alles, was etwas speichert oder sendet, wie bisher 8 in 10 Minuten.
 
 ### Am Gerät noch zu prüfen
 
@@ -1216,6 +1261,31 @@ Die Zeichenzeit des Displays (schnell ≈ 0,5 s, voll ≈ 3 s) bleibt der größ
 Bus Display-Bilder stört (Streifen nach Einbinden der Karte); Strom im Tiefschlaf mit eingesteckter Karte; Lese- und
 Schreibzeiten (`cb`, `cw`, `[zeit]`-Meldungen).
 
+## Ab Firmware 1.9.0: großer Countdown ohne WLAN
+
+Die Seite **Countdown** (`countdown`) zeigt die Zeit bis zum nächsten Termin als „H:MM“ in der eingebauten 5×7-Schrift der
+Firmware (Größe 14: Ziffern 70 × 98 Pixel, `eink/actpages.js` `CG_BOX`, `pixelText`). Der Server zeichnet die Ziffern Pixel
+für Pixel genauso wie die Firmware (Lage, Größe, Mitte), damit sich Bild und nachgezeichnetes Feld nicht unterscheiden.
+
+- **Feld `cg`** in `X-Field` (bzw. im Sammelabruf): `cg:26:150:476:124:14:4:<ziel>` – Lage im Hochformat, Schriftgröße 14,
+  Flag 4 = waagrecht mittig, Ziel in Sekunden seit 1970. Die Firmware ab 1.9.0 rechnet wie der Server (Minuten aufgerundet)
+  und zeichnet das Feld wie die Uhr-Felder aus 1.6.0 per Teilaktualisierung: wach zu jedem Minutenwechsel, am Netzteil jede
+  Minute ohne WLAN, auf Akku beim nächsten planmäßigen Aufwachen. Ab 100 Stunden bleibt der Text des Servers („4 Tage“).
+- **Ältere Firmware** (1.6.0 bis 1.8.0) übergeht die unbekannte Kennung (`parseField` nimmt nur `wh`/`cd`) und zeigt das Bild des
+  letzten Abrufs. Der Countdown-Text ist im Modell „weich“ (Schlüssel `countdown`); eine grobe Stufe (`step`: unter 2 Stunden
+  alle 5 Minuten, unter einem Tag alle 30 Minuten, sonst alle 6 Stunden) sorgt dafür, dass auch ältere Geräte beim Abruf ab
+  und zu ein frisches Bild bekommen. Bis 1.4.x gibt es keine Felder – das Bild bleibt wie gezeichnet.
+- **X-Cap** dazu `cg` (`act,rle,delta,clk,fast,bundle,spi,ttl,p20,cg`); der Server schickt das Feld unabhängig davon immer mit.
+- RTC-Format unverändert („WB08“): das Feld hat in der bestehenden Struktur Platz (`k` = 3, Größe bis 16).
+- Termine (Spieluhr, frühester zuerst): geschlossen → Vorbörse, Eröffnung; Vorbörse/Eröffnungsauktion → Eröffnung; Handel →
+  Schlussauktion; Schlussauktion → Handelsschluss (ungefähr, das Ende ist zufällig); Abend-/Wochenendhandel → sein Ende;
+  laufendes Battle → Battle-Ende (ruht die Battle-Uhr, steht „Battle-Uhr ruht bis …“ statt eines Termins), bei Wochenend-Battles
+  Abgabeschluss und Wertung; die nächste Parlamentswahl (nur alle zwei Saisons), sobald sie weniger als eine Woche entfernt
+  ist (`g.gov.election`, nur gelesen).
+
+Am Gerät noch zu prüfen: Lesbarkeit der großen Ziffern aus 2–3 m, Dauer des Teilbilds (476 × 124 Pixel) und Geisterbilder nach
+vielen Minutenwechseln.
+
 ## Bildformat
 
 Der Server zeichnet jede Seite als SVG im **Hochformat 528 × 792** (`eink/pages.js`), rastert mit resvg und den mitgelieferten
@@ -1259,7 +1329,7 @@ Speichern gab (`p.eink.known`). Kommt später eine Seite aus `DEFAULT_PAGES` daz
 Auswahlen eingeschaltet und steht hinten; Auswahlen ohne `known` (vor der Merkliste gespeichert) gelten als Auswahl aus den ersten
 vier Seiten. Eine bewusst ausgeschaltete Seite bleibt aus. Die zuschaltbaren Seiten (`OPTIONAL_PAGES`: Benachrichtigungen,
 Morgen-Briefing, Abendbilanz, Kurse, Großanzeige, Battle live, Abend- & Wochenendhandel und alle später dazugekommenen wie Zeitung,
-Steckbrief, Politik, Konjunktur, Berichtssaison, Orders & Risiko, Kampagne und Abstimmungen) sind ab Werk aus und kommen auch zu bestehenden Auswahlen nicht von selbst dazu – der Spieler
+Steckbrief, Politik, Konjunktur, Berichtssaison, Orders & Risiko, Kampagne, Abstimmungen, Battle-Einladungen, Tippspiel, Order freigeben und Countdown) sind ab Werk aus und kommen auch zu bestehenden Auswahlen nicht von selbst dazu – der Spieler
 schaltet sie in der Seitenliste ein.
 
 **Seitenzahl.** Die Firmware kennt keine feste Obergrenze für die Zahl der Seiten (`X-Pages` als Zahl, Blättern im Kreis), aber
