@@ -11,6 +11,8 @@
 //   node scripts/offtext-check.mjs --beispiele 200       Zahl der Beispiele
 //   node scripts/offtext-check.mjs --zeigen 5            die ersten 5 Texte je Zweck ausgeben
 //   node scripts/offtext-check.mjs --streng              Exitcode 1, wenn ein Zielwert verfehlt ist
+//   node scripts/offtext-check.mjs --md datei.md         Messwerte und Beispieltexte je Zweck als Markdown (mit --zeigen,
+//                                                        Standard 6 Beispiele je Zweck), gruppiert nach Gebiet
 // Zielwerte (docs/OFFLINE-TEXTE.md): ≥ 90 % verschiedene Sätze, 0 Wiederholungen in Folge, 0 Ausfälle; Satzbau:
 // Eröffnung (erste 3 Wörter wie in einem der 10 vorigen Texte) ≤ 30 %, verschiedene Satzanfänge ≥ 40 % (struktur.js).
 // Dazu gemeldet: Streuung der Satzlängen, Gleichtakt, Wortwiederholung im Text, doppelter Satzanfang, Grammatik-Treffer.
@@ -19,13 +21,15 @@ import { saetze, norm } from '../src/offtext/engine.js';
 import { textIssue, grammarIssue, STIL_MARKE_RE } from '../src/offtext/check.js';
 import { struktur, strukturOk, ZIEL_STRUKTUR, EROEFFNUNG_FREI } from '../src/offtext/struktur.js';
 import { KONTEXT_ZWECKE } from '../src/offtext/kontext.js';
-import { SHARED } from '../src/offtext/corpus/index.js';
+import { SHARED, AREAS } from '../src/offtext/corpus/index.js';
+import fs from 'node:fs';
 
 const args = process.argv.slice(2);
 const opt = (k, d = null) => { const i = args.indexOf(`--${k}`); return i < 0 ? d : args[i + 1]; };
 const flag = (k) => args.includes(`--${k}`);
 const N = Math.max(1, Number(opt('beispiele', 500)) || 500);
-const SHOW = Math.max(0, Number(opt('zeigen', 0)) || 0);
+const MD = opt('md');
+const SHOW = Math.max(0, Number(opt('zeigen', MD ? 6 : 0)) || 0);
 const only = args.flatMap((a, i) => (args[i - 1] === '--zweck' ? a.split(',') : [])).filter(Boolean);
 const area = opt('gebiet');
 // anfang: Kurzname des Eröffnungs-Ziels (Coach-Tests); gemessen wird es einmal, in struktur.js (r.anfang = r.struktur.eroeffnung)
@@ -109,9 +113,10 @@ if (isMain) {
   const schwach = [];
   const proGebiet = new Map();
   const t0 = performance.now();
+  const md = [];   // --md: Abschnitte je Zweck
   console.log(`Offline-Texte: ${ids.length} Zwecke, je ${N} Beispiele\n`);
   for (const id of ids) {
-    const r = checkPurpose(id, N, { show: SHOW });
+    const r = checkPurpose(id, MD ? Math.max(N, SHOW) : N, { show: SHOW });
     const s = r.struktur;
     const frei = EROEFFNUNG_FREI.has(id);
     const sOk = strukturOk(s, frei ? { ...ZIEL_STRUKTUR, eroeffnung: 1 } : ZIEL_STRUKTUR);
@@ -134,8 +139,10 @@ if (isMain) {
     if (r.stats?.issues && Object.keys(r.stats.issues).length) console.log(`     verworfene Versuche: ${Object.entries(r.stats.issues).map(([k, v]) => `${k} ${v}×`).join(', ')}`);
     for (const [s, c] of r.top) console.log(`     ${c}× „${s.slice(0, 110)}“`);
     for (const [why, t] of r.issueEx) console.log(`     Prüfung: ${why} – ${t.slice(0, 160)}`);
-    for (const s of r.samples) console.log(`   › ${s.title ? `[${s.title}] ` : ''}${s.text}${s.wer ? `  (${s.wer})` : ''}`);
+    if (!MD) for (const s of r.samples) console.log(`   › ${s.title ? `[${s.title}] ` : ''}${s.text}${s.wer ? `  (${s.wer})` : ''}`);
+    if (MD) md.push({ id, g, r, ok, sOk, frei });
   }
+  if (MD) fs.writeFileSync(MD, mdBericht(md));
   const ms = performance.now() - t0;
   console.log(`\nSatzbau je Gebiet (Mittel): ${[...proGebiet].sort().map(([g, x]) => `${g.toUpperCase()}: Eröffnung ${(x.er / x.n * 100).toFixed(1)} %, Satzanfänge ${(x.an / x.n * 100).toFixed(1)} %, Streuung ${(x.st / x.n).toFixed(2)}, Gleichtakt ${(x.gt / x.n * 100).toFixed(1)} %`).join(' · ')}`);
   if (schwach.length) {
@@ -143,6 +150,27 @@ if (isMain) {
     for (const [id, s] of schwach.sort((a, b) => b[1].eroeffnung - a[1].eroeffnung)) console.log(`  ${id.padEnd(28)} Eröffnung ${(s.eroeffnung * 100).toFixed(0)} %  Satzanfänge ${(s.anfaenge * 100).toFixed(0)} %`);
   }
   console.log(`Zeit: ${(ms / 1000).toFixed(1)} s für ${ids.length * N} Texte (${(ms / ids.length / N).toFixed(2)} ms je Text)`);
+  if (MD) console.log(`Beispiele: ${MD}`);
   console.log(`\n${miss ? `${miss} Zweck(e) verfehlen die Zielwerte` : 'Alle Zielwerte erreicht.'}`);
   if (flag('streng') && miss) process.exit(1);
+}
+
+/** Markdown-Bericht (--md): je Gebiet eine Übersicht, je Zweck Messwerte, häufigste Sätze und Beispieltexte */
+function mdBericht(rows) {
+  const P = (x) => `${(x * 100).toFixed(1)} %`;
+  const out = [`# Offline-Texte: Beispiele und Messwerte`, '', `${rows.length} Zwecke, je ${N} Beispiele für die Messung, ${SHOW} Beispieltexte je Zweck. `
+    + `Ziel: verschiedene Sätze ≥ ${ZIEL.distinct * 100} %, Eröffnung wiederholt ≤ ${ZIEL.eroeffnung * 100} %, Satzanfänge ≥ ${ZIEL.anfaenge * 100} %, 0 Ausfälle, 0 Prüfungsfehler.`, ''];
+  for (const g of [...new Set(rows.map((x) => x.g))].sort()) {
+    const rs = rows.filter((x) => x.g === g);
+    out.push(`## Gebiet ${g.toUpperCase()} – ${AREAS[g]?.name ?? g}`, '', '| Zweck | verschieden | Eröffnung wdh. | Satzanfänge | Ausfall | Prüfung | Grammatik | Länge | Ziel |', '|---|---|---|---|---|---|---|---|---|');
+    for (const { id, r, ok } of rs) out.push(`| ${id} | ${P(r.distinct)} | ${P(r.struktur.eroeffnung)} | ${P(r.struktur.anfaenge)} | ${r.ausfall} | ${r.pruefung} | ${r.grammatik} | ${r.len ? `${r.len.min}/${r.len.mittel}/${r.len.max}` : '–'} | ${ok ? 'ok' : '**verfehlt**'} |`);
+    out.push('');
+    for (const { id, r } of rs) {
+      out.push(`### ${id}${REGISTRY.get(id).def.label ? ` – ${REGISTRY.get(id).def.label}` : ''}`, '');
+      if (r.top.length) out.push(`Häufigste Sätze: ${r.top.map(([t, c]) => `${c}× „${t.slice(0, 90)}“`).join(' · ')}`, '');
+      for (const x of r.samples) out.push(`- ${x.title ? `**${x.title}** – ` : ''}${x.text.replace(/\n+/g, ' ¶ ')}${x.wer ? ` _(${x.wer})_` : ''}`);
+      out.push('');
+    }
+  }
+  return out.join('\n');
 }

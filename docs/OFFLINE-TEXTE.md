@@ -26,6 +26,7 @@ liefert. Der Client sieht weiter `by: 'vorlage'` bzw. `by: 'ki'`.
 12. [Kontext: Gedächtnis, Figuren, Stimmung, Lokales](#12-kontext-gedächtnis-figuren-stimmung-lokales)
 13. [Grammatik und Zahlen](#13-grammatik-und-zahlen)
 14. [Satzbau und Gedächtnis je Spieler](#14-satzbau-und-gedächtnis-je-spieler)
+15. [Durchsicht von Hand (Dezember 2026)](#15-durchsicht-von-hand-dezember-2026)
 
 ---
 
@@ -69,27 +70,97 @@ nur aus dem geprüften Baustein (world.js `BILL_TEMPLATES`, gedeckelt in `draftB
 Thema, nie die echte Schlagzeile, keine Ziffern). Der Entwurf trägt `by: 'offline'`, die Vorlage `ki: false` (kein
 KI-Abzeichen, die Begründung erscheint trotzdem unter „Warum jetzt?“). Mit Modell bleibt alles wie bisher (`by: 'ki'`).
 
-### Gebiete A, C, D (A und D noch nicht umgestellt; Stand C in Abschnitt 8)
+### Gesamtbestand: jede Stelle, an der ein Text vom Sprachmodell kommt (Stand Version 0.191, 15.12.2026)
 
-Rückfall heute jeweils: feste Vorlage aus den Spieldaten im Modul (meist ein Satzbau je Text, teils mit kleiner Auswahl);
-Umfang und Varianten beim Umstellen mit dem Prüfwerkzeug messen (Abschnitt 5, „vorher“-Messung wie in Abschnitt 7).
+Gesucht wurde nach allen Aufrufen der Anbindung (`llm.ask`, `askText`, `chat`, `analyze`, Hüllen wie `A.ask` in
+firmai.js) und allen angemeldeten Modell-Zwecken (`llm.purpose`). **Ergebnis: Jeder Modell-Zweck hat einen Offline-Weg
+über die Textmaschine** – keine Stelle fällt mehr auf einen kargen Platzhalter zurück. Die alte Vorlage im Modul bleibt
+nur als Notfall, falls ein Offline-Text ausnahmsweise jede Prüfung reißt (Werkstatt-Auswertung „Ausfälle“, im Langlauf 0).
+Sonderfälle ohne Textmaschine: `wiboNews` (echte Meldungen nach Wiborien übertragen) hat eigene Satzbausteine mit eigenem
+Gedächtnis (wibonews/compose.js, memory.js); die Nachrichtenbewertung (`news.js` `analyze`) arbeitet ohne Modell
+regelbasiert (`newsanalysis.js`, Einordnung über `newsAnalyse.einordnung`).
 
-| Gebiet | Modul | Modell-Zweck(e) | Zweck |
-|---|---|---|---|
-| A | press.js, firmpress.js, firmweek.js, analystreact.js, npcrss.js, npccall.js, npcshort.js, npcreview.js, story.js, newsanalysis.js | – | **umgestellt**, siehe Abschnitt 8 |
-| C | coach.js | coach, coachHilfe | Coach-Hinweise, Hilfe |
-| C | away.js | expAway | Rückkehr-Zusammenfassung |
-| C | playerai.js | spBeispiel, spClanchronik, spFondsbrief, spKommentator, spLaudatio, spMeldungscheck, spSpielbericht, spUrkunde, spWochenbrief | Spielertexte |
-| C | portrait.js | prtFazit | Porträt-Fazit |
-| C | mktai.js | mktAnalysten, mktAufsicht, mktHauptversammlung, mktKonzern, mktProtokoll, mktRohstoffe, mktTelefonkonferenz, mktZentralbank | Marktkommentare |
-| C | stage.js | stageReview, stageInterview | Rückblick, Interview |
-| C | rivalmind.js | rivalen (Teile view, comment, politics) | Lagebild und Notizen der Rivalen |
-| D | firmai.js | firmbrief, firmcoach, firmzeitung, firmantwort, firmlebenslauf, firmkrise, firmproduktname, firmpressecheck, firmpresseentwurf, firmgewerkschaft (auch genutzt von firmcall.js, firmip.js) | Spielerfirma |
-| D | firmops.js, firmnet.js, firmlegacy.js, firmleague.js | firmprojekt, firminvestor, wirtschaftsrat, firmrueckblick, firmliga | Projekte, Investoren, Wirtschaftsrat, Rückblick, Liga |
-| D | opsdesk.js | opsSummary, opsDraft | Admin-Leitstand |
-| C, D | marketwhy.js | marktWarum (C), marktAnalyse (D) | „Warum bewegt sich der Markt heute?“ (Spieler), Marktanalyse im KI-Leitstand (Admin) |
+Spalte „Qualität“: kleinster und größter Anteil verschiedener Sätze über die Offline-Zwecke des Modell-Zwecks und die
+höchste Eröffnungs-Wiederholung, je 500 Beispiele (`node scripts/offtext-check.mjs --beispiele 500`; Ziel ≥ 90 % bzw.
+≤ 30 %). Alle 161 Offline-Zwecke erreichen die Ziele (0 Ausfälle, 0 Prüfungsfehler, 0 Grammatik-Treffer, 0 Wiederholungen
+in Folge).
 
-Zählung: A 4 Modulgruppen (≈ 10 Zwecke), B 15 Modell-Zwecke (29 Offline-Zwecke), C ≈ 25 Zwecke, D ≈ 17 Zwecke.
+| Bereich | Modell-Zweck | Zweck | Modul | Offline-Weg | Qualität (500 Beispiele) |
+|---|---|---|---|---|---|
+| A · Presse & Firmen-Nachrichten | `analystReact` | Analystenreaktionen (Firmen) | firmpress.js | ja: `analystReact` | 95.8–95.8 % versch., Eröffnung ≤ 4 % |
+| A · Presse & Firmen-Nachrichten | `firmPress` | Pressemitteilungen (Firmen) | firmpress.js | ja: `firmPress.pm`, `firmPress.adhoc` | 90.4–94.3 % versch., Eröffnung ≤ 16 % |
+| A · Presse & Firmen-Nachrichten | `npcCall` | Telefonkonferenz (Firmen) | npccall.js | ja: `npcCall.eroeffnung`, `npcCall.frage`, `npcCall.antwort` | 91.4–96.6 % versch., Eröffnung ≤ 10 % |
+| A · Presse & Firmen-Nachrichten | `npcReview` | Vorstandszeugnisse (Firmen) | npcreview.js | ja: `npcReview` | 93.3–93.3 % versch., Eröffnung ≤ 0 % |
+| A · Presse & Firmen-Nachrichten | `npcRssCheck` | Firmenmeldungen: Prüfung echter Schlagzeilen | npcrss.js | ja: `npcRssCheck.gegenprobe` | 92.8–92.8 % versch., Eröffnung ≤ 4 % |
+| A · Presse & Firmen-Nachrichten | `npcShort` | Leerverkäufer-Studien (Firmen) | npcshort.js | ja: `npcShort.studie` | 96.5–96.5 % versch., Eröffnung ≤ 20 % |
+| A · Presse & Firmen-Nachrichten | `pressNews` | Firmenmeldungen (Presse) | press.js | ja: `pressNews` | 93.5–93.5 % versch., Eröffnung ≤ 6 % |
+| A · Presse & Firmen-Nachrichten | `pressPaper` | Börsenzeitung (Presse) | press.js, specialevents.js | ja: `pressPaper.aufmacher`, `pressPaper.aufmacherFirma`, `pressPaper.markt` … (16) | 90.2–100.0 % versch., Eröffnung ≤ 19 % |
+| A · Presse & Firmen-Nachrichten | `story` | Firmengeschichten | story.js | ja: `story.gruendung` | 93.2–93.2 % versch., Eröffnung ≤ 1 % |
+| A · Presse & Firmen-Nachrichten | `wiboNews` | Echte Meldungen auf Wiborien übertragen | wibonews.js | ja, eigene Satzbausteine (wibonews/compose.js, eigenes Gedächtnis) | regelbasiert, eigenes Satzgedächtnis |
+| B · Politik & Volk | `bevoelkerung` | Bevölkerung (Gesetzesreaktionen) | population.js, popvoice.js | ja: `bevoelkerung.stimme` | 93.6–93.6 % versch., Eröffnung ≤ 1 % |
+| B · Politik & Volk | `expLetters` | Leserbriefe: Vorauswahl (Erlebnis) | letters.js | ja: `expLetters.grund` | 99.8–99.8 % versch., Eröffnung ≤ 0 % |
+| B · Politik & Volk | `polAusschuss` | Politik: Ausschussbericht | polai.js | ja: `polAusschuss` | 96.5–96.5 % versch., Eröffnung ≤ 1 % |
+| B · Politik & Volk | `polBriefing` | Politik: Politische Lage im Morgenbriefing | polai.js | ja: `polBriefing` | 96.2–96.2 % versch., Eröffnung ≤ 0 % |
+| B · Politik & Volk | `polBuergerfrage` | Politik: Bürgerfragen an Amtsträger | polai.js | ja: `polBuergerfrage.frage`, `polBuergerfrage.buero` | 91.1–95.8 % versch., Eröffnung ≤ 1 %, feste Anrede vom Ziel ausgenommen |
+| B · Politik & Volk | `polEnthuellung` | Politik: Enthüllungen der Börsenzeitung | polai.js | ja: `polEnthuellung.lobby`, `polEnthuellung.spende` | 93.4–93.7 % versch., Eröffnung ≤ 12 % |
+| B · Politik & Volk | `polKoalition` | Politik: Koalitionsverhandlungen und Koalitionsvertrag | polai.js | ja: `polKoalition.sondierung`, `polKoalition.streit`, `polKoalition.ressorts` … (6) | 92.1–100.0 % versch., Eröffnung ≤ 22 % |
+| B · Politik & Volk | `polProgramm` | Politik: Wahlprogramme | polai.js | ja: `polProgramm` | 93.0–93.0 % versch., Eröffnung ≤ 2 % |
+| B · Politik & Volk | `polVorlage` | Politik: Vorlagen aus den Nachrichten | polai.js | ja: `polVorlage.entwurf` | 91.3–91.3 % versch., Eröffnung ≤ 1 % |
+| B · Politik & Volk | `polWahlkampf` | Politik: TV-Duell und Wahlkampf-Szenen | polai.js | ja: `polWahlkampf.kundgebung`, `polWahlkampf.patzer`, `polWahlkampf.fazit` | 95.2–100.0 % versch., Eröffnung ≤ 13 % |
+| B · Politik & Volk | `popAsk` | Bevölkerung: Frag das Volk | popvoice.js | ja: `popAsk` | 91.8–91.8 % versch., Eröffnung ≤ 2 % |
+| B · Politik & Volk | `popPolls` | Bevölkerung: Umfrage-Kommentar im Wahlkampf | popvoice.js | ja: `popPolls` | 93.5–93.5 % versch., Eröffnung ≤ 3 % |
+| B · Politik & Volk | `popProtest` | Bevölkerung: Protest- und Streikmeldungen | popvoice.js | ja: `popProtest.meldung`, `popProtest.ausgang` | 97.7–100.0 % versch., Eröffnung ≤ 13 % |
+| B · Politik & Volk | `popReport` | Bevölkerung: Reportage „Stimmung in Wiborien“ | popvoice.js | ja: `popReport.absatz` | 93.2–93.2 % versch., Eröffnung ≤ 0 % |
+| B · Politik & Volk | `popVoices` | Bevölkerung: Bürgerstimmen zur Konjunktur | popvoice.js | ja: `popVoices.stimme` | 94.8–94.8 % versch., Eröffnung ≤ 2 % |
+| B · Politik & Volk | `popWeek` | Bevölkerung: Stimmungsbericht der Woche | popvoice.js | ja: `popWeek` | 92.6–92.6 % versch., Eröffnung ≤ 11 % |
+| B · Politik & Volk | `stagePolitics` | Politik-Texte (Reden, Erklärungen, Wahlkampf) | stage.js, stagepolitics.js, polai.js | ja: `stagePolitics.rede`, `stagePolitics.erklaerung`, `stagePolitics.wahlaufruf` … (5) | 91.3–94.9 % versch., Eröffnung ≤ 16 % |
+| C · Spieler, Coach, Erlebnis, Märkte, Rivalen | `coach` | Börsencoach | coach.js, tradejournal.js | ja: `mktBericht`, `coach.notiz`, `journal.erklaerung` … (40) | 90.1–98.7 % versch., Eröffnung ≤ 3 % |
+| C · Spieler, Coach, Erlebnis, Märkte, Rivalen | `coachHilfe` | Hilfe-Chat | coach.js | ja: `coachHilfe.antwort`, `coachHilfe.keinTreffer` | 92.5–100.0 % versch., Eröffnung ≤ 3 %, feste Anrede vom Ziel ausgenommen |
+| C · Spieler, Coach, Erlebnis, Märkte, Rivalen | `expAway` | Rückkehr-Zusammenfassung (Erlebnis) | away.js | ja: `expAway` | 94.5–94.5 % versch., Eröffnung ≤ 1 % |
+| C · Spieler, Coach, Erlebnis, Märkte, Rivalen | `firmpresseentwurf` | Spielerfirmen: Entwurf für Pressemitteilungen | firminfo.js | ja: `firmpresseentwurf.bausteine` | 95.6–95.6 % versch., Eröffnung ≤ 15 % |
+| C · Spieler, Coach, Erlebnis, Märkte, Rivalen | `marktWarum` | Spieler: Warum bewegt sich der Markt? | marketwhy.js | ja: `marktWarum` | 92.7–92.7 % versch., Eröffnung ≤ 13 % |
+| C · Spieler, Coach, Erlebnis, Märkte, Rivalen | `mktAnalysten` | Märkte: Analystenkommentare | mktai.js | ja: `mktAnalysten` | 99.7–99.7 % versch., Eröffnung ≤ 21 % |
+| C · Spieler, Coach, Erlebnis, Märkte, Rivalen | `mktAufsicht` | Märkte: Bescheide der Börsenaufsicht | mktai.js | ja: `mktAufsicht` | 96.0–96.0 % versch., Eröffnung ≤ 10 % |
+| C · Spieler, Coach, Erlebnis, Märkte, Rivalen | `mktHauptversammlung` | Märkte: Hauptversammlungen | mktai.js | ja: `mktHauptversammlung` | 93.6–93.6 % versch., Eröffnung ≤ 0 %, feste Anrede vom Ziel ausgenommen |
+| C · Spieler, Coach, Erlebnis, Märkte, Rivalen | `mktKonzern` | Märkte: Konzernereignisse | mktai.js | ja: `mktKonzern` | 99.8–99.8 % versch., Eröffnung ≤ 0 % |
+| C · Spieler, Coach, Erlebnis, Märkte, Rivalen | `mktProtokoll` | Märkte: Protokoll der Zinssitzung | mktai.js | ja: `mktProtokoll` | 94.1–94.1 % versch., Eröffnung ≤ 2 % |
+| C · Spieler, Coach, Erlebnis, Märkte, Rivalen | `mktRohstoffe` | Märkte: Rohstoff- und Energiebericht | mktai.js | ja: `mktRohstoffe` | 90.5–90.5 % versch., Eröffnung ≤ 0 % |
+| C · Spieler, Coach, Erlebnis, Märkte, Rivalen | `mktTelefonkonferenz` | Märkte: Telefonkonferenz zu Quartalszahlen | mktai.js | ja: `mktTelefonkonferenz` | 91.6–91.6 % versch., Eröffnung ≤ 7 % |
+| C · Spieler, Coach, Erlebnis, Märkte, Rivalen | `mktZentralbank` | Märkte: Pressekonferenz der Zentralbank | mktai.js | ja: `mktZentralbank` | 91.7–91.7 % versch., Eröffnung ≤ 0 % |
+| C · Spieler, Coach, Erlebnis, Märkte, Rivalen | `prtFazit` | Firmenporträt: Analystenfazit | portrait.js | ja: `prtFazit` | 90.7–90.7 % versch., Eröffnung ≤ 7 % |
+| C · Spieler, Coach, Erlebnis, Märkte, Rivalen | `rivalen` | Rivalen (Lagebild, Notizen) | rivalmind.js, rivals.js | ja: `rivalen.lagebild`, `rivalen.abstimmung` | 93.9–95.9 % versch., Eröffnung ≤ 2 % |
+| C · Spieler, Coach, Erlebnis, Märkte, Rivalen | `spBeispiel` | Spieler: Glossar-Beispiel aus der Spielsituation | playerai.js | ja: `spBeispiel.lage` | 96.9–96.9 % versch., Eröffnung ≤ 0 % |
+| C · Spieler, Coach, Erlebnis, Märkte, Rivalen | `spClanchronik` | Spieler: Clan-Chronik | playerai.js | ja: `spClanchronik` | 92.3–92.3 % versch., Eröffnung ≤ 4 % |
+| C · Spieler, Coach, Erlebnis, Märkte, Rivalen | `spFondsbrief` | Spieler: Quartalsbrief des Fondsmanagers | playerai.js | ja: `spFondsbrief` | 92.8–92.8 % versch., Eröffnung ≤ 0 %, feste Anrede vom Ziel ausgenommen |
+| C · Spieler, Coach, Erlebnis, Märkte, Rivalen | `spKommentator` | Spieler: Kommentator bei Battles und Turnieren | playerai.js | ja: `spKommentator.wechsel`, `spKommentator.schluss` | 99.0–99.4 % versch., Eröffnung ≤ 3 % |
+| C · Spieler, Coach, Erlebnis, Märkte, Rivalen | `spLaudatio` | Spieler: Laudatio in der Ruhmeshalle | playerai.js | ja: `spLaudatio.saison`, `spLaudatio.jahr` | 97.4–99.2 % versch., Eröffnung ≤ 14 % |
+| C · Spieler, Coach, Erlebnis, Märkte, Rivalen | `spMeldungscheck` | Spieler: Vorprüfung gemeldeter Nachrichten | playerai.js | ja: `spMeldungscheck` | 96.1–96.1 % versch., Eröffnung ≤ 0 % |
+| C · Spieler, Coach, Erlebnis, Märkte, Rivalen | `spSpielbericht` | Spieler: Spielbericht nach Battle und Turnier | playerai.js | ja: `spSpielbericht.battle`, `spSpielbericht.turnier` | 98.7–99.5 % versch., Eröffnung ≤ 10 % |
+| C · Spieler, Coach, Erlebnis, Märkte, Rivalen | `spUrkunde` | Spieler: Urkunde für seltene Erfolge | playerai.js | ja: `spUrkunde` | 91.5–91.5 % versch., Eröffnung ≤ 4 % |
+| C · Spieler, Coach, Erlebnis, Märkte, Rivalen | `spWochenbrief` | Spieler: Wochenbrief „Dein Depot diese Woche“ | playerai.js | ja: `spWochenbrief` | 94.2–94.2 % versch., Eröffnung ≤ 4 % |
+| C · Spieler, Coach, Erlebnis, Märkte, Rivalen | `stageInterview` | Rivalen-Interviews | stage.js | ja: `stageInterview.frage`, `stageInterview.antwort` | 100.0–100.0 % versch., Eröffnung ≤ 9 % |
+| C · Spieler, Coach, Erlebnis, Märkte, Rivalen | `stageReview` | Saisonrückblick (Erzähltext) | stage.js, seasonreview.js | ja: `stageReview` | 93.9–93.9 % versch., Eröffnung ≤ 1 % |
+| D · Spielerfirma & Admin | `firmantwort` | Spielerfirmen: Antworten am Investorentag | firmai.js | ja: `firmantwort` | 94.9–94.9 % versch., Eröffnung ≤ 12 % |
+| D · Spielerfirma & Admin | `firmbrief` | Spielerfirmen: Vorstandsbrief | firmai.js | ja: `firmbrief`, `firmbrief.oeffentlich` | 91.3–94.8 % versch., Eröffnung ≤ 11 % |
+| D · Spielerfirma & Admin | `firmcallfragen` | Spielerfirmen: Fragen der Telefonkonferenz | firmcall.js | ja: `firmcallfragen` | 95.0–95.0 % versch., Eröffnung ≤ 2 % |
+| D · Spielerfirma & Admin | `firmcoach` | Spielerfirmen: Gründer-Coach | firmai.js | ja: `firmcoach` | 100.0–100.0 % versch., Eröffnung ≤ 2 % |
+| D · Spielerfirma & Admin | `firmgewerkschaft` | Spielerfirmen: Erklärung der Gewerkschaft | firmai.js | ja: `firmgewerkschaft` | 95.3–95.3 % versch., Eröffnung ≤ 2 % |
+| D · Spielerfirma & Admin | `firminvestor` | Spielerfirmen: Investorentag | firmops.js | ja: `firminvestor.brief`, `firminvestor` | 90.4–92.2 % versch., Eröffnung ≤ 16 %, feste Anrede vom Ziel ausgenommen |
+| D · Spielerfirma & Admin | `firmkrise` | Spielerfirmen: Krisenlage | firmai.js | ja: `firmkrise` | 92.6–92.6 % versch., Eröffnung ≤ 3 % |
+| D · Spielerfirma & Admin | `firmlebenslauf` | Spielerfirmen: Lebensläufe | firmai.js | ja: `firmlebenslauf` | 99.3–99.3 % versch., Eröffnung ≤ 1 % |
+| D · Spielerfirma & Admin | `firmliga` | Spielerfirmen: Laudatio Unternehmer des Jahres | firmleague.js | ja: `firmliga`, `firmliga.saison` | 94.5–97.3 % versch., Eröffnung ≤ 21 % |
+| D · Spielerfirma & Admin | `firmpatentname` | Spielerfirmen: Patentnamen | firmip.js | ja: `firmpatentname` | 98.2–98.2 % versch., Eröffnung ≤ 1 % |
+| D · Spielerfirma & Admin | `firmpressecheck` | Spielerfirmen: Vorprüfung Pressemitteilungen | firmai.js | ja: `firmpressecheck.befund` | 100.0–100.0 % versch., Eröffnung ≤ 1 % |
+| D · Spielerfirma & Admin | `firmproduktname` | Spielerfirmen: Produktnamen | firmai.js | ja: `firmproduktname` | 100.0–100.0 % versch., Eröffnung ≤ 3 % |
+| D · Spielerfirma & Admin | `firmprojekt` | Spielerfirmen: Projekte | firmops.js | ja: `firmprojekt` | 100.0–100.0 % versch., Eröffnung ≤ 13 % |
+| D · Spielerfirma & Admin | `firmrueckblick` | Spielerfirmen: Saisonrückblick „Was aus deiner Firma wurde“ | firmlegacy.js | ja: `firmrueckblick` | 91.6–91.6 % versch., Eröffnung ≤ 4 % |
+| D · Spielerfirma & Admin | `firmzeitung` | Spielerfirmen: Börsenzeitung | firmai.js | ja: `firmzeitung` | 90.5–90.5 % versch., Eröffnung ≤ 0 % |
+| D · Spielerfirma & Admin | `marktAnalyse` | Admin: Marktanalyse (Einschätzung) | marketwhy.js | ja: `marktAnalyse` | 97.1–97.1 % versch., Eröffnung ≤ 0 % |
+| D · Spielerfirma & Admin | `opsDraft` | Admin: Ankündigungsentwürfe | opsdesk.js | ja: `opsDraft` | 94.5–94.5 % versch., Eröffnung ≤ 0 % |
+| D · Spielerfirma & Admin | `opsSummary` | Admin: Tageszusammenfassung | opsdesk.js | ja: `opsSummary` | 94.6–94.6 % versch., Eröffnung ≤ 3 % |
+| D · Spielerfirma & Admin | `wirtschaftsrat` | Wirtschaftsrat: Sitzungsprotokoll | firmnet.js | ja: `wirtschaftsrat` | 96.3–96.3 % versch., Eröffnung ≤ 7 % |
+
+Offline-Zwecke ohne eigenen Modell-Zweck (Texte, die nie ein Modell schreibt, aber aus demselben Bestand kommen): npcRss, newsAnalyse, rivalSay, watchProdukt, watchAktivist, firmanlass, firmmentor.
 
 ---
 
@@ -239,7 +310,12 @@ node scripts/offtext-check.mjs                       # alle Zwecke, 300 Beispiel
 node scripts/offtext-check.mjs --gebiet b --beispiele 500
 node scripts/offtext-check.mjs --zweck popWeek,popAsk --zeigen 5
 OFFTEXT_TOP=20 node scripts/offtext-check.mjs --zweck polAusschuss   # die 20 häufigsten Sätze
+node scripts/offtext-check.mjs --md /tmp/beispiele.md                # Messwerte und je Zweck 6 Beispieltexte als Markdown
 ```
+
+`--md datei` schreibt je Gebiet eine Übersichtstabelle (verschiedene Sätze, Eröffnung wiederholt, Satzanfänge, Ausfälle,
+Prüfung, Grammatik, Länge, Ziel erreicht) und je Zweck die häufigsten Sätze und Beispieltexte (`--zeigen n`, Standard 6).
+Das ist die Lesefassung für die Durchsicht von Hand: Zahlen allein zeigen nicht, ob ein Text nach Bausteinen klingt.
 
 Ausgabe je Zweck: Anteil verschiedener Sätze (normalisiert: klein, Zahlen → `#`, nur Sätze ab 12 Zeichen), Zahl der
 Sätze, Wiederholungen in Folge (derselbe Satz in zwei aufeinanderfolgenden Texten), Ausfälle (kein gültiger Text),
@@ -272,7 +348,12 @@ Zusätzlich gilt als verfehlt:
 - **Leitstand (Admin, KI)**: Hinweis oben, wenn der Schalter an ist; je Modell-Zweck „N offline“ und die
   Wiederholungsquote der Offline-Texte.
 - **Diagnose `ki`**: `nurOffline`, je Zweck `offline: {texte, wiederholt, quote, fehlschlag}` und `offlineTexte` (je
-  Offline-Zweck mit den häufigsten Prüfgründen).
+  Offline-Zweck mit den häufigsten Prüfgründen); dazu `ersatzJeBereich`: je Gebiet (A–D, „ohne Offline-Bestand“)
+  Rückfälle und Fehler des Modells (`ersatz`) gegen Modelltexte (`modell`) seit dem Start und `anteilErsatz`.
+- **Text-Werkstatt → Auswertung** (Diagnose `offlineWerkstatt.auswertung.gebiete`): Tabelle „Ersatztexte je Bereich“ –
+  je Gebiet die tatsächlich ausgelieferten Offline-Texte gegen die Modelltexte der letzten Tage und der Anteil der
+  Ersatztexte. Zuordnung: `gebietVon(zweck)` in `offtext/index.js` (Offline-Zweck → Gebiet; Modell-Zweck → Gebiet seines
+  ersten Offline-Zwecks), Summen über `jeGebiet(rows)`.
 
 ---
 
@@ -1186,4 +1267,49 @@ zuerst heraus. Gespeichert wird kompakt (base36, kommagetrennt) unter `pl` im St
 `meta.offtext` des Spielstands; beim Löschen eines Kontos entfernt `privacy.js` (`scrubAfterDelete`) den Eintrag über
 `g.offtext.forgetPlayer(id)`. Bei der Auswahl zählt ein schon gelesener Satz 4 Strafpunkte, eine schon gelesene
 Eröffnung geht in den Eröffnungs-Malus ein.
+
+---
+
+## 15. Durchsicht von Hand (Dezember 2026)
+
+Live lag der Anteil der Ersatztexte zuletzt bei etwa der Hälfte aller Texte – die Offline-Texte prägen das Spiel also
+stark. Die Messwerte erreichten schon alle Ziele; gelesen (je Zweck die Beispiele aus `--md`) fielen aber Stellen auf,
+die nach Bausteinen klingen oder inhaltlich nicht stimmen. Behoben, nach Wirkung geordnet:
+
+**Kern und Märkte**
+- Marktbericht (`mktBericht`): „Beste Branche ist … mit ±0 %“ bzw. „Konsum vorn (−0,1 %)“ – vorn steht eine Branche nur
+  mit Plus, sonst „Keine Branche schafft es ins Plus: Am besten hält sich …“; dazu „Alle Branchen halten sich“. Der
+  Nachsatz zum Rohstoff passt zur Art (Energie, Agrar, sonstige) und steht nur, wenn ein einziger Rohstoff genannt ist
+  (vorher „Gold fällt – Versorger und Industrie atmen auf“).
+- Rohstoffbericht (`mktRohstoffe`): Den Überblick führt der stärkste Rohstoff an, der WiboCoin nur ohne Rohstoffkurse
+  (vorher „Beim Blick auf die Rohstoffe fällt sofort WiboCoin auf“). Der Spitzenreiter erscheint weiter unten nicht noch
+  einmal mit denselben Zahlen, sondern mit den Folgen für die Abnehmer (`topnach`). Verb und Zeitangabe kommen zusammen
+  (`notiert_zuletzt`): kein „schloss zum Schluss“, „endete am Ende“ mehr.
+- Analystenkommentar (`mktAnalysten`): Freundliche Branchenstimmung wird bei einer Heraufstufung als Rückenwind erzählt,
+  nicht als „Risiko“ („Unsicher bleibt die Branche Automobil, deren Stimmung gerade freundlich ist“).
+- Zentralbank (`mktZentralbank`): „der Rat entscheiden“ → Verb stimmt mit dem Subjekt überein.
+- Gemeinsame Haltung der Kolumnisten (`kx_haltung`): höchstens zwei Teile je Satz (Bild und Marotte oder Bild und
+  Haltung), kein „Bild des Tages“ in Wochenberichten.
+
+**Politik und Volk**
+- Stimmungsbericht (`popWeek`, Hintergrund): Aufzählungen in einer Bauart (`hg_liste`, alle mit Artikel oder alle ohne);
+  vorher „die Inflation bei …, die Arbeitslosigkeit bei … und Konsumklima bei …“.
+- Protestmeldung: „Auf den Zufahrtsstraßen … rollten Traktorkolonnen über die Zufahrtsstraßen“, „standen die Bänder
+  still“ in Branchen ohne Fließband, „Ganz oben auf der Liste …: Man will … durchsetzen“ (wurde zu einem halben Satz).
+- Bürgerstimme: „nicht so schnell als die Preise“ → „wie“.
+
+**Spieler und Coach**
+- Nachsätze der Coach-Antworten (`coachfrage.js` `schmuck`): Füllsel wie „und zwar für jedes Depot“, „gerechnet für dein
+  Depot“, „gemessen an deinen eigenen Zahlen“, „so ist es im Spiel eingebaut“, „mit den Zahlen von heute“ (an
+  vergangenen Ereignissen) ersetzt; „Die allgemeine Erklärung erklärt dir …“ behoben. Die Varianz tragen stattdessen
+  neue inhaltliche Sätze (`coachTipp.start`: Streuung, Limit, Gebühren, Rangliste; `coachTipp.trefferquote`: Hoffnung beim
+  Halten von Verlierern, zwei Stellschrauben, vorab gesetzter Stopp).
+- Hilfe-Chat (`coachHilfe.antwort`): Die Beispiele wählen die Hilfestellen aus einer vorab geprüften Liste; der Satz
+  „Wirkung im Spiel: nur Prestige“ steht in mehreren Hilfetexten und kam so zweimal hintereinander (Ziel „in Folge 0“).
+
+**Firma**
+- „Im Team im Lager“ (Ort mit Präposition hinter „Im Team“) → „Bei den Kollegen im Lager“.
+
+Neu für die Messung: `offtext-check.mjs --md` (Abschnitt 5) und „Ersatztexte je Bereich“ in Diagnose und Werkstatt
+(Abschnitt 6).
 

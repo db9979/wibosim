@@ -24,7 +24,9 @@ export const MAERKTE = {
     vars(d) {
       const i = d.index ?? { name: 'WIBO-10', wert: 10000, chg: 0 };
       const roh = [...(d.rohstoffe ?? [])].filter((x) => Number.isFinite(x?.chg)).sort((a, b) => Math.abs(b.chg) - Math.abs(a.chg));
-      const r0 = roh[0] ? { ...roh[0], ...richtung(roh[0].chg, 0.3, 2) } : null;
+      // Art des Rohstoffs: Energie (Öl, Gas), Agrar (Weizen) – die Folgen im Nachsatz passen dann zum Rohstoff
+      const art = (n) => (/öl|gas|strom/i.test(n) ? { energie: true } : /weizen|getreide|mais/i.test(n) ? { agrar: true } : { sonst: true });
+      const r0 = roh[0] ? { ...roh[0], ...richtung(roh[0].chg, 0.3, 2), ...art(roh[0].name) } : null;
       const r1 = roh[1] ? { ...roh[1], ...richtung(roh[1].chg, 0.3, 2) } : null;
       const ph = PHASEN.includes(d.phase) ? d.phase : 'schluss';
       return {
@@ -32,7 +34,8 @@ export const MAERKTE = {
         kr: d.krypto && Number.isFinite(d.krypto.chg) ? { ...d.krypto, ...richtung(d.krypto.chg, 0.5, 4) } : null,
         breite: (d.up ?? 0) + (d.down ?? 0) > 0, mehrUp: (d.up ?? 0) > (d.down ?? 0), mehrDown: (d.down ?? 0) > (d.up ?? 0),
         best: d.beste && d.beste.chg > 0 ? d.beste : null, worst: d.schlechteste && d.schlechteste.chg < 0 ? d.schlechteste : null,
-        bt: d.bTop && d.bFlop && d.bTop.name !== d.bFlop.name ? { top: d.bTop, flop: d.bFlop } : null,
+        // Branchen: „vorn“ nur mit Plus, „hinten“ nur mit Minus – sonst „hält sich am besten“ bzw. „bleibt zurück“
+        bt: d.bTop && d.bFlop && d.bTop.name !== d.bFlop.name && d.bTop.chg > d.bFlop.chg ? { top: d.bTop, flop: d.bFlop, plus: d.bTop.chg > 0.05, minus: d.bFlop.chg < -0.05 } : null,
         zins: Number.isFinite(d.leitzins), [`ph_${ph}`]: true, zu: ph === 'abend' || ph === 'wochenende',
       };
     },
@@ -96,9 +99,19 @@ export const MAERKTE = {
         { if: '!best & worst', t: ['[Größter Verlierer|Am schwächsten|Schlusslicht] ist {worst.name} mit {worst.chg|signed:1} %[; Gewinner sind rar|].', '{worst.name} [steht am Ende|liegt hinten|ist das Schlusslicht|wird abgestraft] ({worst.chg|signed:1} %)[, <breitezus_down>|].'] },
       ],
       branchen: [
-        '[Unter den Branchen|Bei den Branchen|Im Branchenvergleich|Nach Branchen] [liegt|steht] {bt.top.name} vorn ({bt.top.chg|signed:1} %), {bt.flop.name} [hinten|am Ende|zurück] ({bt.flop.chg|signed:1} %)[ – <branchenzus>|].',
-        '[Stärkste|Beste|Führende] Branche ist {bt.top.name} mit {bt.top.chg|signed:1} %, [schwächste ist|am schwächsten zeigt sich|zurück bleibt] {bt.flop.name} mit {bt.flop.chg|signed:1} %[; <branchenzus>|].',
-        'Im Branchenbild [ist {bt.top.name} gefragt|steht {bt.top.name} vorn|liegt {bt.top.name} obenauf] ({bt.top.chg|signed:1} %), {bt.flop.name} [gemieden|schwach|unter Druck] ({bt.flop.chg|signed:1} %)[ – <branchenzus>|].',
+        { if: 'bt.plus & bt.minus', t: [
+          '[Unter den Branchen|Bei den Branchen|Im Branchenvergleich|Nach Branchen] [liegt|steht] {bt.top.name} vorn ({bt.top.chg|signed:1} %), {bt.flop.name} [hinten|am Ende|zurück] ({bt.flop.chg|signed:1} %)[ – <branchenzus>|].',
+          '[Stärkste|Beste|Führende] Branche ist {bt.top.name} mit {bt.top.chg|signed:1} %, [schwächste ist|am schwächsten zeigt sich|zurück bleibt] {bt.flop.name} mit {bt.flop.chg|signed:1} %[; <branchenzus>|].',
+          'Im Branchenbild [ist {bt.top.name} gefragt|steht {bt.top.name} vorn|liegt {bt.top.name} obenauf] ({bt.top.chg|signed:1} %), {bt.flop.name} [gemieden|schwach|unter Druck] ({bt.flop.chg|signed:1} %)[ – <branchenzus>|].',
+        ] },
+        { if: '!bt.plus', t: [
+          '[Keine Branche schafft es ins Plus|Im Plus liegt keine Branche|Unter den Branchen gibt es keinen Gewinner]: [Am besten hält sich|Noch am stabilsten ist|Am wenigsten verliert] {bt.top.name} ({bt.top.chg|signed:1} %), [am schwächsten ist|am meisten verliert|deutlich zurück liegt] {bt.flop.name} ({bt.flop.chg|signed:1} %).',
+          '[Selbst die beste Branche|Auch die stärkste Branche] [kommt nicht ins Plus|bleibt ohne Gewinn]: {bt.top.name} mit {bt.top.chg|signed:1} %; {bt.flop.name} [trifft es am härtesten|ist am schwächsten] ({bt.flop.chg|signed:1} %).',
+        ] },
+        { if: 'bt.plus & !bt.minus', t: [
+          '[Alle Branchen halten sich|Keine Branche rutscht nennenswert ins Minus|Die Branchen stehen geschlossen]: {bt.top.name} [führt|liegt vorn] mit {bt.top.chg|signed:1} %, [am wenigsten gewinnt|selbst das Schlusslicht|am Ende steht] {bt.flop.name} ({bt.flop.chg|signed:1} %).',
+          '[Breite Zustimmung über die Branchen|Ein Tag ohne klare Verlierer bei den Branchen]: {bt.top.name} [mit|bei] {bt.top.chg|signed:1} % vorn, {bt.flop.name} [mit|bei] {bt.flop.chg|signed:1} % [hinten|am Ende|zuletzt][ – <branchenzus>|].',
+        ] },
       ],
       branchenzus: ['ein Muster, das oft an Zinsen und Rohstoffen hängt', 'solche Unterschiede gleichen sich in einem gestreuten Depot aus', 'wer beide Branchen hält, merkt davon wenig', 'ein Blick auf die Gewichte im eigenen Depot lohnt', 'Branchen bewegen sich oft gemeinsam', 'das zeigt, wie wichtig Streuung ist'],
       rohwo: ['Bei den Rohstoffen', 'An den Rohstoffmärkten', 'Unter den Rohstoffen', 'Am Rohstoffmarkt', 'Im Rohstoffhandel'],
@@ -106,23 +119,31 @@ export const MAERKTE = {
       rohstoff: [
         { if: 'r0.up', t: [
           '<rohwo> [zieht {r0.name} <deutlich> an|klettert {r0.name} <deutlich>] ({r0.chg|signed:1} %)[?zwei:, <roh2>].',
-          '{r0.name} [verteuert sich|wird teurer|zieht an] um {r0.chg|abs|zahl:1} %[?zwei:, <roh2>][; <rohzus_up>|].',
-          '<rohwo> fällt {r0.name} auf: [ein Plus von|ein Aufschlag von] {r0.chg|abs|zahl:1} %[?zwei:, <roh2>][ – <rohzus_up>|].',
+          '{r0.name} [verteuert sich|wird teurer|zieht an] um {r0.chg|abs|zahl:1} %[?zwei:, <roh2>][?!zwei:[; <rohzus_up>|]].',
+          '<rohwo> fällt {r0.name} auf: [ein Plus von|ein Aufschlag von] {r0.chg|abs|zahl:1} %[?zwei:, <roh2>][?!zwei:[ – <rohzus_up>|]].',
         ] },
         { if: 'r0.down', t: [
           '<rohwo> [gibt|bröckelt] {r0.name} [spürbar|merklich|deutlich] ab ({r0.chg|signed:1} %)[?zwei:, <roh2>].',
-          '{r0.name} [verbilligt sich|wird günstiger|gibt nach] um {r0.chg|abs|zahl:1} %[?zwei:, <roh2>][; <rohzus_down>|].',
-          '<rohwo> fällt {r0.name} auf: [ein Minus von|ein Abschlag von] {r0.chg|abs|zahl:1} %[?zwei:, <roh2>][ – <rohzus_down>|].',
+          '{r0.name} [verbilligt sich|wird günstiger|gibt nach] um {r0.chg|abs|zahl:1} %[?zwei:, <roh2>][?!zwei:[; <rohzus_down>|]].',
+          '<rohwo> fällt {r0.name} auf: [ein Minus von|ein Abschlag von] {r0.chg|abs|zahl:1} %[?zwei:, <roh2>][?!zwei:[ – <rohzus_down>|]].',
         ] },
         { if: 'r0.flat', t: ['[Die Rohstoffe|Rohstoffe] [bewegen sich kaum|treten auf der Stelle|bleiben ruhig|zeigen wenig Bewegung]: {r0.name} {r0.chg|signed:1} %[?zwei:, <roh2>][ – <rohzus_flat>|].'] },
       ],
-      rohzus_up: ['das spüren energiehungrige Branchen', 'das bewegt Energie- und Chemiewerte', 'Industrie und Logistik zahlen mehr', 'Förderer und Händler profitieren eher'],
-      rohzus_down: ['das entlastet Verbraucher von Energie', 'Versorger und Industrie atmen auf', 'gut für alle, die Rohstoffe einkaufen', 'Produzenten verdienen etwas weniger'],
+      rohzus_up: [
+        { if: 'r0.energie', t: ['das spüren energiehungrige Branchen', 'das bewegt Energie- und Chemiewerte', 'Industrie und Logistik zahlen mehr', 'Förderer und Händler profitieren eher'] },
+        { if: 'r0.agrar', t: ['Mühlen und Lebensmittelhersteller zahlen mehr', 'für Landwirte eine gute Nachricht', 'das landet irgendwann im Brotpreis'] },
+        { if: 'r0.sonst', t: ['Produzenten profitieren eher', 'wer einkauft, zahlt mehr'] },
+      ],
+      rohzus_down: [
+        { if: 'r0.energie', t: ['das entlastet Verbraucher von Energie', 'Versorger und Industrie atmen auf', 'Fluglinien und Logistiker rechnen mit Entlastung', 'Förderer verdienen etwas weniger'] },
+        { if: 'r0.agrar', t: ['Mühlen und Bäcker atmen auf', 'Landwirte bekommen weniger für die Ernte', 'gut für Lebensmittelhersteller'] },
+        { if: 'r0.sonst', t: ['gut für alle, die Rohstoffe einkaufen', 'Produzenten verdienen etwas weniger'] },
+      ],
       rohzus_flat: ['wenig Impulse von dieser Seite', 'kein Thema für den Gesamtmarkt', 'die Rohstoffe liefern keine Schlagzeilen'],
       krwer: ['Der {kr.name}', 'Der {kr.name}, rund um die Uhr gehandelt,', 'Der {kr.name}, der auch nachts handelt,', 'Der {kr.name}, der nie schließt,', 'Der {kr.name} als einziger Wert ohne Handelsschluss'],
       krypto: [
-        { if: 'kr.up', t: ['<krwer> [steigt|legt zu|klettert] um {kr.chg|abs|zahl:1} %[ – <kryptozus>|].', '[Krypto|Beim Krypto-Handel|Im Kryptohandel|Abseits der Aktien]: {kr.name} [mit|bei] {kr.chg|signed:1} % [<derzeit>|<heute>|seit dem Vorabend|auf Tagessicht], [<kryptozus>|ein Plus für Krypto-Besitzer|die Nachfrage zieht an].'] },
-        { if: 'kr.down', t: ['<krwer> [fällt|gibt nach|rutscht ab] um {kr.chg|abs|zahl:1} %[ – <kryptozus>|].', '[Krypto|Beim Krypto-Handel|Im Kryptohandel|Abseits der Aktien]: {kr.name} [mit|bei] {kr.chg|signed:1} % [<derzeit>|<heute>|seit dem Vorabend|auf Tagessicht], [<kryptozus>|ein Rücksetzer für Krypto-Besitzer|die Verkäufer sind am Zug].'] },
+        { if: 'kr.up', t: ['<krwer> [steigt um {kr.chg|abs|zahl:1} %|legt um {kr.chg|abs|zahl:1} % zu|klettert um {kr.chg|abs|zahl:1} %][ – <kryptozus>|].', '[Krypto|Beim Krypto-Handel|Im Kryptohandel|Abseits der Aktien]: {kr.name} [mit|bei] {kr.chg|signed:1} % [<derzeit>|<heute>|seit dem Vorabend|auf Tagessicht], [<kryptozus>|ein Plus für Krypto-Besitzer|die Nachfrage zieht an].'] },
+        { if: 'kr.down', t: ['<krwer> [fällt um {kr.chg|abs|zahl:1} %|gibt um {kr.chg|abs|zahl:1} % nach|rutscht um {kr.chg|abs|zahl:1} % ab][ – <kryptozus>|].', '[Krypto|Beim Krypto-Handel|Im Kryptohandel|Abseits der Aktien]: {kr.name} [mit|bei] {kr.chg|signed:1} % [<derzeit>|<heute>|seit dem Vorabend|auf Tagessicht], [<kryptozus>|ein Rücksetzer für Krypto-Besitzer|die Verkäufer sind am Zug].'] },
         { if: 'kr.flat', t: ['<krwer> [bleibt ruhig|bewegt sich kaum|tritt auf der Stelle] ({kr.chg|signed:1} %)[, <kryptozus>|].'] },
       ],
       kryptozus: ['wie so oft mit großen Ausschlägen', 'die Krypto-Grenze im Depot bleibt zu beachten', 'Schwankungen sind dort normal', 'ein Markt mit eigenem Rhythmus', 'kein Vergleich zur Ruhe am Aktienmarkt', 'auch außerhalb der Börsenzeiten'],

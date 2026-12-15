@@ -213,7 +213,7 @@ export const REGELN = {
   // ------------------------------------------------------------ Bürgerstimmen zu Konjunktur-Anlässen
   stimme_inflation_rente: [
     '[Beim Einkaufen|An der Kasse|Auf dem Wochenmarkt] [rechne ich inzwischen jeden Cent nach|lege ich die Hälfte wieder zurück|erschrecke ich jedes Mal]',
-    'Meine Rente steigt [nicht so schnell|viel langsamer] als die Preise [im Laden|beim Bäcker|in der Apotheke][, das merkt man|, so einfach ist das|]',
+    'Meine Rente steigt [nicht so schnell wie|viel langsamer als|kaum halb so schnell wie] die Preise [im Laden|beim Bäcker|in der Apotheke][, das merkt man|, so einfach ist das|]',
     '[Butter|Kaffee|Brot] [kostet|ist] [inzwischen|schon wieder] [ein kleines Vermögen|viel teurer als im Frühjahr] – [wo soll das enden|ich kaufe weniger]',
   ],
   stimme_inflation_land: [

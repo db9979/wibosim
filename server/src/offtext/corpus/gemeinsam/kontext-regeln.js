@@ -113,9 +113,11 @@ export const KONTEXT_REGELN = {
   ],
 
   // ==================================================================== Haltung und Bildwelt der Figur (Kommentare, Berichte)
+  // Höchstens zwei Teile je Satz: Bild und Marotte oder Bild und Haltung – drei lose Teile („der Himmel ist blau – Vorräte
+  // sind die halbe Ruhe; Gewissheiten sind Mangelware“) klingen nach Bausteinen. Kein „Bild des Tages“ (auch Wochentexte).
   kx_haltung: [
     '<kx_haltung_kern>: <kx_bild>[?kx.marotte: – {kx.marotte}].',
-    '[Im Bild gesprochen|Mein Eindruck|Das Bild des Tages]: <kx_bild>[?kx.marotte: – {kx.marotte}]; <kx_haltung_nach>.',
+    '[Im Bild gesprochen|Mein Eindruck|Bildlich gesprochen]: <kx_bild>[?kx.marotte: – {kx.marotte}][?!kx.marotte:; <kx_haltung_nach>].',
   ],
   kx_haltung_kern: [
     '@skeptisch Ich bleibe skeptisch', '@skeptisch Mir ist das alles zu glatt', '@skeptisch Misstrauen schadet an solchen Tagen selten', '@skeptisch Ich traue dem Bild noch nicht',

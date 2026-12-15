@@ -58,6 +58,9 @@ const DOKREGELN = {
   woche: ['in dieser Woche', 'in der abgelaufenen Woche', 'binnen einer Woche', 'auf Wochensicht', 'seit dem letzten Bericht', 'innerhalb von fünf Handelstagen'],
   zuletzt: ['zuletzt', 'am Ende', 'zum Wochenschluss', 'am Freitag', 'zum Schluss'],
   notierte: ['notierte', 'stand', 'lag', 'schloss', 'endete'],
+  // Verb und Zeitangabe zusammen: keine Doppelungen wie „schloss zum Schluss“ oder „endete am Ende“
+  notiert_zuletzt: ['notierte zuletzt', 'stand zuletzt', 'lag zuletzt', 'notierte am Ende', 'stand am Ende der Woche', 'lag zum Wochenschluss',
+    'notierte zum Wochenschluss', 'stand am Freitag', 'schloss am Freitag', 'endete zuletzt', 'schloss die Woche'],
   bericht: ['Der Bericht', 'Der Wochenbericht', 'Die Übersicht', 'Unsere Auswertung', 'Der Rohstoffbericht'],
   ruhig: ['ruhig', 'unaufgeregt', 'gemächlich', 'träge', 'still'],
   analysten: ['Die Analysten', 'Das Haus', 'Die Studie', 'Die Experten des Hauses', 'Das Research-Team', 'Die Autoren der Studie'],
@@ -131,7 +134,7 @@ export const MAERKTE_DOKS = {
         { if: 'zielFaktor<=0.6', t: ['Die Teuerung erreicht {zielFaktor|faktor:so viel} wie unser Inflationsziel.', 'Gemessen an der Zielmarke ist die Inflation {zielFaktor|faktor:so hoch}.'] },
       ],
       erklaerung: [
-        '<eroeffnung>, <vorweg>: Der Zentralbankrat <schritt>.[?inflFakt: <inflfakt>] <inflsatz>, <gdpsatz>; [wir|der Rat|das Gremium|der Zentralbankrat] [entscheiden|bleiben dabei und entscheiden|urteilen] [weiter|auch künftig|wie bisher] von Sitzung zu Sitzung <daten>.',
+        '<eroeffnung>, <vorweg>: Der Zentralbankrat <schritt>.[?inflFakt: <inflfakt>] <inflsatz>, <gdpsatz>; [wir [entscheiden|bleiben dabei und entscheiden|urteilen]|[der Rat|das Gremium|der Zentralbankrat] [entscheidet|bleibt dabei und entscheidet|urteilt]] [weiter|auch künftig|wie bisher] von Sitzung zu Sitzung <daten>.',
         '<eroeffnung>, <vorweg>: Der Zentralbankrat <schritt>.[?zielWeit: <zielsatz>] [Den Ausschlag gaben die Daten|Grundlage sind die jüngsten Zahlen|Maßgeblich war die Lage|Die Begründung liegt in den Zahlen]: <inflsatz>, <gdpsatz> – [wir prüfen|der Rat prüft|das Gremium prüft] [weiter|auch künftig|wie bisher] jede Sitzung neu, <daten>.',
         'Der Zentralbankrat <schritt> – [das ist die Nachricht des Tages|so lautet der Beschluss|das ist das Ergebnis der Sitzung].[?inflFakt: <inflfakt>] <inflsatz>, <gdpsatz>; [wir entscheiden|der Rat entscheidet] [weiter|auch künftig] von Sitzung zu Sitzung <daten>.',
         '[Zum Beschluss|Zur Entscheidung|Zum Ergebnis unserer Sitzung]: Der Zentralbankrat <schritt>.[?zielWeit: <zielsatz>] [Die Gründe|Zur Begründung|Der Hintergrund]: <inflsatz>, <gdpsatz>.',
@@ -299,7 +302,8 @@ export const MAERKTE_DOKS = {
   mktAnalysten: {
     label: 'Analystenkommentar', llm: 'mktAnalysten', len: [100, 900],
     check: { facts: (d) => J(d), forbid: [FORBID[1]] },
-    vars: (d) => ({ up: !!d.up, down: !d.up, [`g_${d.grund}`]: true }),
+    // Stimmung der Branche: gedrückt ist für eine Heraufstufung ein Risiko, freundlich ein Rückenwind (kein „Risiko“)
+    vars: (d) => ({ up: !!d.up, down: !d.up, [`g_${d.grund}`]: true, brGut: d.stimmungBranche === 'freundlich', brSchlecht: d.stimmungBranche === 'gedrückt' }),
     rules: {
       ...DOKREGELN,
       text: ['<schritt>\n\n<risiko>'],
@@ -318,7 +322,16 @@ export const MAERKTE_DOKS = {
         '[Bei|Für] {firma} [ändert|dreht] {haus} [die Einstufung|das Votum] von „{vorher}“ auf „{neu}“; [begründet wird das vor allem mit|die Analysten argumentieren vor allem mit|das Haus begründet das mit] <grund>[, [so die Studie|heißt es dort|schreibt das Haus|so {haus}|heißt es im Kommentar]|].',
       ],
       risiko: [
-        { if: 'up', t: ['Als [Risiko|größtes Risiko|Unsicherheit] für {firma} [nennt|sieht|benennt] {haus} [die Stimmung|das Umfeld|die Laune der Anleger] in der Branche {branche}, die <derzeit> {stimmungBranche} [ist|wirkt|ausfällt].', '[Vorsicht mahnt die Studie|Zurückhaltung empfiehlt sich laut Studie nur] mit Blick auf die Branche {branche}: Die Stimmung dort [gilt als|ist] {stimmungBranche}.', '[Ein Risiko bleibt|Unsicher bleibt] die Branche {branche}, [deren Stimmung|wo die Stimmung] <derzeit> {stimmungBranche} [ist|wirkt].'] },
+        { if: 'up & !brGut', t: [
+          'Als [Risiko|größtes Risiko|Unsicherheit] für {firma} [nennt|sieht|benennt] {haus} [die Stimmung|die Laune der Anleger] in der Branche {branche}, die <derzeit> {stimmungBranche} [ist|wirkt|ausfällt].',
+          '[Vorsicht mahnt die Studie|Zurückhaltung empfiehlt die Studie] [nur|allein|vor allem] mit Blick auf die Branche {branche}: Die Stimmung dort [gilt als|ist] {stimmungBranche}.',
+          '[Ein Risiko bleibt|Unsicher bleibt] die Branche {branche}, [deren Stimmung|wo die Stimmung] <derzeit> {stimmungBranche} [ist|wirkt][?brSchlecht: – [ein Rückschlag dort träfe auch {firma}|davon kann sich {firma} nicht ganz lösen]|].',
+        ] },
+        { if: 'up & brGut', t: [
+          '[Rückenwind|Zusätzlichen Schub] [sieht|erwartet] {haus} aus der Branche {branche}, wo die Stimmung <derzeit> freundlich ist; [ein Risiko bleibe|als Risiko gilt|offen bleibt] [die hohe Erwartung der Anleger|die Frage, wie lange die gute Laune hält|ein Stimmungsumschwung in der Branche].',
+          'Das Umfeld spielt mit: In der Branche {branche} ist die Stimmung <derzeit> freundlich[, [so die Studie|heißt es dort|schreibt das Haus]|]; [kippt sie, wäre auch {firma} betroffen|ein Umschwung dort wäre das größte Risiko|zu viel Vorschusslorbeer gilt als Risiko].',
+          '[Ein Risiko sieht {haus} vor allem darin|Vorsichtig bleibt {haus} nur in einem Punkt], dass die <derzeit> freundliche Stimmung in der Branche {branche} [schon viel vorwegnimmt|nicht ewig hält|schnell drehen kann].',
+        ] },
         { if: 'down', t: ['[[Wieder positiver|Freundlicher|Zuversichtlicher] würde [das Haus|{haus}]|[Wieder positiver|Zuversichtlicher] würden die Analysten], wenn {firma} [im nächsten Quartal|bei den nächsten Zahlen|beim nächsten Bericht] die Erwartungen [klar|deutlich|spürbar] übertrifft; die Stimmung in der Branche {branche} [gilt als|ist|wirkt] <derzeit> {stimmungBranche}.', '[Umdenken würde|Neu bewerten würde|Die Einstufung überprüfen würde] {haus} [bei klar besseren Zahlen von {firma}|erst nach überzeugenden Zahlen von {firma}|wenn {firma} positiv überrascht]; in der Branche {branche} ist die Stimmung <derzeit> {stimmungBranche}[, [so die Studie|heißt es dort|schreibt das Haus]|].', '[Die Sicht auf {firma} ändern könnten [deutlich bessere Zahlen im nächsten Quartal|überraschend starke Quartalszahlen]|Ein Gegenargument zur Einstufung von {firma} wäre [ein klarer Gewinnsprung|ein deutlich besseres Quartal]|Für eine bessere Note bräuchte {firma} [deutlich bessere Zahlen im nächsten Quartal|überraschend starke Quartalszahlen|einen klaren Gewinnsprung]] – [zumal|gerade weil|während] die Branche {branche} <derzeit> als {stimmungBranche} [gilt|eingeschätzt wird].'] },
       ],
     },
@@ -443,34 +456,71 @@ export const MAERKTE_DOKS = {
         const f = d.reihen?.[s]?.length >= 5 ? reihenFakten(d.reihen[s]) : null;
         return f && (f.hochTage >= 8 || f.tiefTage >= 8 || Math.abs(f.serie) >= 4) ? f : null;
       };
-      const it = (s) => (d[s] && Number.isFinite(d.chg?.[s]) ? { ...d[s], betrag: String(d[s].woche ?? '').replace(/^[+−-]\s*/, ''), up: d.chg[s] > 2, down: d.chg[s] < -2, flat: Math.abs(d.chg[s]) <= 2, f: fk(s) } : null);
-      const syms = ['OEL', 'GAS', 'WEIZ', 'WIBC'].filter((s) => d[s] && Number.isFinite(d.chg?.[s]));
-      const topSym = syms.sort((a, b) => Math.abs(d.chg[b]) - Math.abs(d.chg[a]))[0];
-      return { oel: it('OEL'), gas: it('GAS'), weiz: it('WEIZ'), coin: it('WIBC'), top: topSym ? { ...d[topSym], up: d.chg[topSym] >= 0 } : null, ow: !!(d.OEL || d.WEIZ), news: d.meldungen?.[0] ?? null, ow2: !!(d.OEL && d.WEIZ) };
+      // Wer den Preis zu spüren bekommt (Nominativ, Dativ) – für den zweiten Satz über den Spitzenreiter der Woche
+      const WER = { OEL: ['Fluglinien und Logistiker', 'Fluglinien und Logistikern', 'Kerosin und Diesel'], GAS: ['Versorger und Industrie', 'Versorgern und Industrie', 'Wärme und Strom'],
+        WEIZ: ['Mühlen und Bäcker', 'Mühlen und Bäckern', 'Mehl und Brot'], WIBC: ['Krypto-Anleger', 'Krypto-Anlegern', 'das Krypto-Depot'] };
+      const it = (s) => (d[s] && Number.isFinite(d.chg?.[s]) ? { ...d[s], betrag: String(d[s].woche ?? '').replace(/^[+−-]\s*/, ''), up: d.chg[s] > 2, down: d.chg[s] < -2, flat: Math.abs(d.chg[s]) <= 2, f: fk(s), wer: WER[s][0], werDat: WER[s][1], was: WER[s][2] } : null);
+      // größte Bewegung unter den Rohstoffen; der WiboCoin (Kryptowährung) führt den Bericht nur an, wenn kein Rohstoff dabei ist
+      const syms = ['OEL', 'GAS', 'WEIZ'].filter((s) => d[s] && Number.isFinite(d.chg?.[s]));
+      const topSym = syms.sort((a, b) => Math.abs(d.chg[b]) - Math.abs(d.chg[a]))[0] ?? (d.WIBC && Number.isFinite(d.chg?.WIBC) ? 'WIBC' : null);
+      // der Spitzenreiter steht schon im Überblick: sein eigener Satz weiter unten nennt die Zahlen nicht noch einmal (top: true)
+      const mark = (x, s) => (x && s === topSym ? { ...x, top: true } : x);
+      return { oel: mark(it('OEL'), 'OEL'), gas: mark(it('GAS'), 'GAS'), weiz: mark(it('WEIZ'), 'WEIZ'), coin: mark(it('WIBC'), 'WIBC'), top: topSym ? { ...d[topSym], up: d.chg[topSym] >= 0, roh: topSym !== 'WIBC', betrag: String(d[topSym].woche ?? '').replace(/^[+−-]\s*/, '') } : null, ow: !!(d.OEL || d.WEIZ), news: d.meldungen?.[0] ?? null, ow2: !!(d.OEL && d.WEIZ) };
     },
     rules: {
       ...DOKREGELN,
       text: [
-        '<ueberblick>\n\n<energie>[?ow:\n\n<oelweizen>][?coin:\n\n<coinsatz>][?coin.f:[?50: <rohfakt@coin>]]',
+        '<ueberblick>\n\n<energie>[?ow:\n\n<oelweizen>][?coin & !coin.top:\n\n<coinsatz>][?coin.f:[?50: <rohfakt@coin>]]',
         // Kontext: Rückbezug auf Energiemeldungen, Haltung und Bildwelt des Rohstoffreporters
-        { if: 'kx.autor | kx.bezug', w: 2, t: '<ueberblick>[?kx.bezug: <kx_bezug>]\n\n<energie>[?ow:\n\n<oelweizen>][?coin:\n\n<coinsatz>][?coin.f:[?50: <rohfakt@coin>]][?kx.autor:\n\n<kx_haltung>]' },
+        { if: 'kx.autor | kx.bezug', w: 2, t: '<ueberblick>[?kx.bezug: <kx_bezug>]\n\n<energie>[?ow:\n\n<oelweizen>][?coin & !coin.top:\n\n<coinsatz>][?coin.f:[?50: <rohfakt@coin>]][?kx.autor:\n\n<kx_haltung>]' },
       ],
       ueberblick: [
-        { if: 'top', t: ['Die [stärkste|größte|auffälligste] Bewegung <woche> zeigte {top.name}: {top.woche} auf {top.preis}[?news:; [für Gesprächsstoff sorgte|Gesprächsthema war|viel diskutiert wurde|auf dem Parkett sprach man über|Händler beschäftigte] [<woche>|vor allem|außerdem] die Meldung {news|zitat}].', '[Am meisten bewegte sich|Herausragend war|Im Mittelpunkt stand|Vorn im Bericht steht] <woche> {top.name} mit {top.woche}, <zuletzt> [bei|zu] {top.preis}[?news: – [Gesprächsthema war|viel diskutiert wurde|für Gesprächsstoff sorgte|Händler beschäftigte] [<woche>|vor allem|außerdem] die Meldung {news|zitat}].', '[Wer auf die Rohstoffe schaut, sieht vor allem {top.name}|Beim Blick auf die Rohstoffe fällt sofort {top.name} auf|Auf dem Rohstoffzettel sticht {top.name} heraus|Wer den Rohstoffzettel liest, bemerkt zuerst {top.name}]: {top.woche} <woche>, Schluss bei {top.preis}[?news:; [daneben beschäftigte die Händler|hinzu kam|für Gesprächsstoff sorgte] [<woche>|vor allem|außerdem] die Meldung {news|zitat}].'] },
+        { if: 'top & top.up', t: [
+          '[Teurer wurde vor allem|Kräftig zugelegt hat|Nach oben ging es vor allem für|Den größten Sprung machte] {top.name}: {top.woche} <woche>[, [Schluss|zuletzt|am Ende] bei {top.preis}| auf {top.preis}][?news:; [im Hintergrund stand|dazu passte|Händler verwiesen auf] die Meldung {news|zitat}].',
+          '{top.name} [führt die Liste der Woche an|steht ganz oben im Wochenvergleich|setzt sich <woche> an die Spitze]: [ein Plus von|ein Aufschlag von] {top.betrag} [auf|bis] {top.preis}[?news: – [für Gesprächsstoff sorgte|viel diskutiert wurde] die Meldung {news|zitat}].',
+        ] },
+        { if: 'top & !top.up', t: [
+          '[Günstiger wurde vor allem|Deutlich nachgegeben hat|Abwärts ging es vor allem für|Den stärksten Rückgang verzeichnete] {top.name}: {top.woche} <woche>[, [Schluss|zuletzt|am Ende] bei {top.preis}| auf {top.preis}][?news:; [im Hintergrund stand|dazu passte|Händler verwiesen auf] die Meldung {news|zitat}].',
+          '{top.name} [führt die Verliererliste der Woche an|steht im Wochenvergleich ganz unten|rutscht <woche> ans Ende der Liste]: [ein Minus von|ein Abschlag von] {top.betrag} [auf|bis] {top.preis}[?news: – [für Gesprächsstoff sorgte|viel diskutiert wurde] die Meldung {news|zitat}].',
+        ] },
+        { if: 'top', t: ['Die [stärkste|größte|auffälligste] Bewegung <woche> zeigte {top.name}: {top.woche} auf {top.preis}[?news:; [für Gesprächsstoff sorgte|Gesprächsthema war|viel diskutiert wurde|auf dem Parkett sprach man über|Händler beschäftigte] [<woche>|vor allem|außerdem] die Meldung {news|zitat}].', '[Am meisten bewegte sich|Herausragend war|Im Mittelpunkt stand|Vorn im Bericht steht] <woche> {top.name} mit {top.woche}, <zuletzt> [bei|zu] {top.preis}[?news: – [Gesprächsthema war|viel diskutiert wurde|für Gesprächsstoff sorgte|Händler beschäftigte] [<woche>|vor allem|außerdem] die Meldung {news|zitat}].', '[?top.roh:[Wer auf die Rohstoffe schaut, sieht vor allem {top.name}|Beim Blick auf die Rohstoffe fällt sofort {top.name} auf|Auf dem Rohstoffzettel sticht {top.name} heraus|Wer den Rohstoffzettel liest, bemerkt zuerst {top.name}]][?!top.roh:[Ohne frische Rohstoffkurse richtet sich der Blick auf {top.name}|Mangels Rohstoffkursen steht {top.name} vorn]]: {top.woche} <woche>, Schluss bei {top.preis}[?news:; [daneben beschäftigte die Händler|hinzu kam|für Gesprächsstoff sorgte] [<woche>|vor allem|außerdem] die Meldung {news|zitat}].'] },
         { if: '!top', t: ['[Eine [ruhige|unaufgeregte|ereignisarme|stille] Woche an den Rohstoffmärkten|An den Rohstoffmärkten war es <woche> [ruhig|still|unaufgeregt]][; große Ausschläge blieben aus|; nennenswerte Bewegungen fehlten|, <rohZus>|].'] },
       ],
       lagewort: ['die Lage gilt als {strom.lage}', 'die Versorgung gilt als {strom.lage}', 'die Netzbetreiber nennen die Lage {strom.lage}', 'die Lage beschreiben Händler als {strom.lage}', 'die Stromlage ist {strom.lage}', 'die Netze melden eine {strom.lage}e Lage', 'im Stromnetz ist die Lage {strom.lage}', 'die Stromversorgung wirkt {strom.lage}', 'für die Versorger ist die Lage {strom.lage}', 'beim Netzbetreiber heißt die Lage {strom.lage}'],
       indexwort: ['Der Energieindex Wiborien steht bei {strom.energieindex}', 'Der Energieindex Wiborien liegt bei {strom.energieindex}', 'Beim Energieindex Wiborien stehen {strom.energieindex} Punkte', 'Der Energieindex Wiborien zeigt {strom.energieindex}', 'Auf {strom.energieindex} steht der Energieindex Wiborien', 'Der Energieindex Wiborien kommt <woche> auf {strom.energieindex} Punkte', 'Mit {strom.energieindex} Punkten schließt der Energieindex Wiborien <woche>', 'Für den Energieindex Wiborien weist die Übersicht {strom.energieindex} Punkte aus', 'Der Energieindex Wiborien, Maßstab für Strom und Wärme, steht bei {strom.energieindex}', 'Zum Wochenschluss meldet der Energieindex Wiborien {strom.energieindex} Punkte'],
       stromwort: ['Strom kostete <zuletzt> {strom.strompreis}', 'die Megawattstunde Strom kostete <zuletzt> {strom.strompreis}', 'für Strom wurden <zuletzt> {strom.strompreis} fällig', 'Strom wurde <zuletzt> zu {strom.strompreis} gehandelt', 'der Strompreis lag <zuletzt> bei {strom.strompreis}'],
       energie: [
-        '[?strom:<indexwort> – <lagewort>[, <rohZus>|]][?strom.strompreis:; <stromwort>][?strom:.][?!strom:[Aktuelle|Neue|Frische|Verlässliche] Stromdaten [liegen <woche> nicht vor|fehlen <woche>|gibt es <woche> nicht][ – der Energieindex folgt im nächsten Bericht|; der Netzbetreiber liefert später nach|, der Bericht bleibt beim Strom deshalb kurz|, die Übersicht wird ergänzt|].][?gas: <gassatz>]',
+        '[?strom:<indexwort> – <lagewort>[, <rohZus>|]][?strom.strompreis:; <stromwort>][?strom:.][?!strom:[Aktuelle|Neue|Frische|Verlässliche] Stromdaten [liegen <woche> nicht vor|fehlen <woche>|gibt es <woche> nicht][ – der Energieindex folgt im nächsten Bericht|; der Netzbetreiber liefert später nach|, der Bericht bleibt beim Strom deshalb kurz|, die Übersicht wird ergänzt|].][?gas & !gas.top: <gassatz>][?gas.top: <topnach@gas>]',
       ],
       gassatz: [
-        { if: 'gas.up', t: ['Erdgas [zog um {gas.betrag} an|verteuerte sich um {gas.betrag}|legte um {gas.betrag} zu] und <notierte> <zuletzt> bei {gas.preis}[, <rohZus>|][ – Versorger und Industrie spüren das|].', '[Beim Erdgas|Am Gasmarkt|Für Erdgas] ging es <woche> [nach oben|aufwärts|bergauf] ({gas.woche}, [Schluss|zuletzt|Wochenschluss] {gas.preis})[, <rohZus>|].'] },
-        { if: 'gas.down', t: ['Erdgas [gab um {gas.betrag} nach|verbilligte sich um {gas.betrag}|verlor {gas.betrag}] und <notierte> <zuletzt> bei {gas.preis}[, <rohZus>|][ – Versorger und Industrie atmen auf|].', '[Beim Erdgas|Am Gasmarkt|Für Erdgas] ging es <woche> [nach unten|abwärts|bergab] ({gas.woche}, [Schluss|zuletzt|Wochenschluss] {gas.preis})[, <rohZus>|].'] },
-        { if: 'gas.flat', t: ['Erdgas [bewegte sich nur wenig|schwankte nur leicht|veränderte sich nur leicht] <woche> ({gas.woche}) und <notierte> <zuletzt> bei {gas.preis}[, <rohZus>|].', '[Beim Erdgas|Am Gasmarkt|Für Erdgas] [blieb es <ruhig>|tat sich wenig|war es <ruhig>] <woche> ({gas.woche}, [Schluss|zuletzt|Wochenschluss] {gas.preis})[, <rohZus>|].'] },
+        { if: 'gas.up', t: ['Erdgas [zog um {gas.betrag} an|verteuerte sich um {gas.betrag}|legte um {gas.betrag} zu] und <notiert_zuletzt> bei {gas.preis}[, <rohZus>|][ – Versorger und Industrie spüren das|].', '[Beim Erdgas|Am Gasmarkt|Für Erdgas] ging es <woche> [nach oben|aufwärts|bergauf] ({gas.woche}, [Schluss|zuletzt|Wochenschluss] {gas.preis})[, <rohZus>|].'] },
+        { if: 'gas.down', t: ['Erdgas [gab um {gas.betrag} nach|verbilligte sich um {gas.betrag}|verlor {gas.betrag}] und <notiert_zuletzt> bei {gas.preis}[, <rohZus>|][ – Versorger und Industrie atmen auf|].', '[Beim Erdgas|Am Gasmarkt|Für Erdgas] ging es <woche> [nach unten|abwärts|bergab] ({gas.woche}, [Schluss|zuletzt|Wochenschluss] {gas.preis})[, <rohZus>|].'] },
+        { if: 'gas.flat', t: ['Erdgas [bewegte sich nur wenig|schwankte nur leicht|veränderte sich nur leicht] <woche> ({gas.woche}) und <notiert_zuletzt> bei {gas.preis}[, <rohZus>|].', '[Beim Erdgas|Am Gasmarkt|Für Erdgas] [blieb es <ruhig>|tat sich wenig|war es <ruhig>] <woche> ({gas.woche}, [Schluss|zuletzt|Wochenschluss] {gas.preis})[, <rohZus>|].'] },
       ],
-      oelweizen: ['[?oel:<oelsatz>][?oel.f:[?60: <rohfakt@oel>]][?ow2: ][?weiz:<weizsatz>][?weiz.f:[?60: <rohfakt@weiz>]]'],
+      oelweizen: ['[?oel & !oel.top:<oelsatz>][?oel.top:<topnach@oel>][?oel.f:[?60: <rohfakt@oel>]][?ow2: ][?weiz & !weiz.top:<weizsatz>][?weiz.top:<topnach@weiz>][?weiz.f:[?60: <rohfakt@weiz>]]'],
+      // Spitzenreiter der Woche, zweite Erwähnung: Folgen statt Zahlen
+      topnach: [
+        { if: 'x.up', t: [
+          '[Den Anstieg|Den Preissprung|Das Plus|Den Aufschlag] [spüren vor allem|merken zuerst|bekommen vor allem|zahlen am Ende] {x.wer}[, <rohZus>|, <topaus>|].',
+          '[Bei {x.werDat}|Für {x.wer}] [ist|wird] der teurere Einkauf [das Thema der Woche|ein Thema in den Planungen|schon Gesprächsstoff|zur Rechenaufgabe][, <rohZus>|, <topaus>|].',
+          '{x.wer} [rechnen deshalb neu|kalkulieren schon neu|schauen genau auf die nächsten Tage|prüfen ihre Einkaufspläne][, <rohZus>|, <topaus>|].',
+          '[Teurer werden damit auch|Das schlägt durch auf|Mittelbar betrifft das] {x.was}[ – {x.wer} [rechnen nach|merken es zuerst]|][, <topaus>|].',
+          '[Ob der Anstieg hält|Ob das Plus Bestand hat|Wie lange der höhere Preis bleibt], [beschäftigt vor allem {x.wer}|ist die Frage für {x.wer}|wollen {x.wer} bald wissen][, <topaus>|].',
+        ] },
+        { if: 'x.down', t: [
+          '[Den Rückgang|Den Preisrutsch|Das Minus|Den Abschlag] [spüren vor allem|merken zuerst|begrüßen vor allem|nehmen gern mit] {x.wer}[, <rohZus>|, <topaus>|].',
+          '[Bei {x.werDat}|Für {x.wer}] ist der günstigere Einkauf [eine willkommene Entlastung|ein Lichtblick der Woche|eine gute Nachricht|ein kleiner Vorteil][, <rohZus>|, <topaus>|].',
+          '{x.wer} [atmen etwas auf|rechnen mit Entlastung|hoffen, dass es so bleibt|planen wieder etwas freier][, <rohZus>|, <topaus>|].',
+          '[Günstiger werden damit auch|Das entlastet mittelbar|Spürbar wird das bei] {x.was}[ – {x.wer} [freut das|merken es zuerst]|][, <topaus>|].',
+          '[Ob der Rückgang hält|Ob das Minus Bestand hat|Wie lange der niedrigere Preis bleibt], [beschäftigt vor allem {x.wer}|ist die Frage für {x.wer}|wollen {x.wer} bald wissen][, <topaus>|].',
+        ] },
+        { if: 'x.flat', t: [
+          '{x.wer} [können entspannt planen|rechnen mit stabilen Preisen|haben eine ruhige Woche hinter sich|bleiben gelassen][, <rohZus>|, <topaus>|].',
+          '[Bei {x.werDat}|Für {x.wer}] [bleibt es ruhig|ändert sich wenig|gibt es keinen Grund zur Eile][, <rohZus>|, <topaus>|].',
+        ] },
+      ],
+      topaus: ['zumindest bis zum nächsten Bericht', 'auch wenn eine Woche noch keinen Trend macht', 'solange der Preis nicht wieder dreht', 'so der Eindruck am Terminmarkt',
+        'und das nicht zum ersten Mal in diesem Jahr', 'mit Blick auf die kommenden Wochen', 'wobei Wochenwerte oft schwanken'],
       rf_vor: [{ w: 2, t: '' }, 'Damit gilt:', 'Unterm Strich:', 'Zum Wochenschluss heißt das:', 'Ein Blick in die Kursreihe zeigt:', 'Für die Statistik:', 'Bemerkenswert:', 'Auffällig:'],
       rf_nach: [{ w: 2, t: '' }, ', <rohZus>', ' – ein Wert, den der Handel genau beobachtet', ' – das fällt in der Statistik auf', ' – eine Marke, über die am Terminmarkt gesprochen wird', ' – so steht es in den Kurslisten'],
       // Zahlen erzählen aus der Kursreihe (Schlusskurse der Handelstage): Hoch/Tief seit …, Serie
@@ -483,9 +533,9 @@ export const MAERKTE_DOKS = {
       ],
       rohZus: ['wie Händler berichten', 'so die Händler', 'meldet der Handel', 'heißt es am Terminmarkt', 'nach Angaben aus dem Handel', 'wie es auf dem Parkett heißt'],
       oelsatz: [
-        { if: 'oel.up', t: ['Rohöl [zog um {oel.betrag} an|stieg um {oel.betrag}|legte um {oel.betrag} zu] und <notierte> <zuletzt> bei {oel.preis}[, <rohZus>|].', '[Rohöl verteuerte sich|Rohöl wurde teurer|Beim Rohöl ging es aufwärts|Am Ölmarkt zogen die Preise an] <woche> ({oel.woche}, [zuletzt|Schluss|Wochenschluss] {oel.preis})[, <rohZus>|][ – ein Thema für Raffinerien und Fluglinien| – Logistiker rechnen nach| – Chemiefirmen spüren das|].'] },
-        { if: 'oel.down', t: ['Rohöl [gab um {oel.betrag} nach|fiel um {oel.betrag}|verlor {oel.betrag}] und <notierte> <zuletzt> bei {oel.preis}[, <rohZus>|].', '[Rohöl verbilligte sich|Rohöl wurde günstiger|Beim Rohöl ging es abwärts|Am Ölmarkt gaben die Preise nach] <woche> ({oel.woche}, [zuletzt|Schluss|Wochenschluss] {oel.preis})[, <rohZus>|][ – Fluglinien und Logistiker atmen auf| – ein Thema für Raffinerien| – Chemiefirmen spüren das|].'] },
-        { if: 'oel.flat', t: ['Rohöl [bewegte sich nur wenig|schwankte nur leicht|veränderte sich nur leicht] <woche> ({oel.woche}) und <notierte> <zuletzt> bei {oel.preis}[, <rohZus>|].', '[Beim Rohöl|Am Ölmarkt|Für Rohöl] [blieb es <ruhig>|tat sich wenig|war es <ruhig>] <woche> ({oel.woche}, [zuletzt|Schluss|Wochenschluss] {oel.preis})[, <rohZus>|].'] },
+        { if: 'oel.up', t: ['Rohöl [zog um {oel.betrag} an|stieg um {oel.betrag}|legte um {oel.betrag} zu] und <notiert_zuletzt> bei {oel.preis}[, <rohZus>|].', '[Rohöl verteuerte sich|Rohöl wurde teurer|Beim Rohöl ging es aufwärts|Am Ölmarkt zogen die Preise an] <woche> ({oel.woche}, [zuletzt|Schluss|Wochenschluss] {oel.preis})[, <rohZus>|][ – ein Thema für Raffinerien und Fluglinien| – Logistiker rechnen nach| – Chemiefirmen spüren das|].'] },
+        { if: 'oel.down', t: ['Rohöl [gab um {oel.betrag} nach|fiel um {oel.betrag}|verlor {oel.betrag}] und <notiert_zuletzt> bei {oel.preis}[, <rohZus>|].', '[Rohöl verbilligte sich|Rohöl wurde günstiger|Beim Rohöl ging es abwärts|Am Ölmarkt gaben die Preise nach] <woche> ({oel.woche}, [zuletzt|Schluss|Wochenschluss] {oel.preis})[, <rohZus>|][ – Fluglinien und Logistiker atmen auf| – ein Thema für Raffinerien| – Chemiefirmen spüren das|].'] },
+        { if: 'oel.flat', t: ['Rohöl [bewegte sich nur wenig|schwankte nur leicht|veränderte sich nur leicht] <woche> ({oel.woche}) und <notiert_zuletzt> bei {oel.preis}[, <rohZus>|].', '[Beim Rohöl|Am Ölmarkt|Für Rohöl] [blieb es <ruhig>|tat sich wenig|war es <ruhig>] <woche> ({oel.woche}, [zuletzt|Schluss|Wochenschluss] {oel.preis})[, <rohZus>|].'] },
       ],
       weizsatz: [
         { if: 'weiz.up', t: ['Weizen [zog um {weiz.betrag} an|stieg um {weiz.betrag}|legte um {weiz.betrag} zu] [auf|und kostet nun|und steht bei] {weiz.preis} je Tonne[ <woche>|][, wie Händler berichten|; die Ernte bestimmt den Takt|, ein Thema für Mühlen und Bäcker|].', '[Weizen verteuerte sich|Weizen wurde teurer|Beim Weizen ging es aufwärts|Am Getreidemarkt zogen die Preise an] <woche>: {weiz.preis} je Tonne ({weiz.woche})[ – Mühlen und Bäcker spüren das|; die Ernte bestimmt den Takt|, wie Händler berichten|, ein Thema für Lebensmittelfirmen|].'] },
@@ -494,7 +544,7 @@ export const MAERKTE_DOKS = {
       ],
       coinwer: ['Der WiboCoin, der als einziger Wert rund um die Uhr gehandelt wird,', 'Der WiboCoin, der auch nachts und am Wochenende handelt,', 'Der WiboCoin, für den es keinen Handelsschluss gibt,', 'Der WiboCoin als Wert ohne Börsenschluss', 'Der rund um die Uhr gehandelte WiboCoin'],
       coinsatz: [
-        '<coinwer> [?coin.up:[legte um {coin.betrag} zu|stieg um {coin.betrag}|zog um {coin.betrag} an]][?coin.down:[gab um {coin.betrag} nach|fiel um {coin.betrag}|verlor {coin.betrag}]][?coin.flat:[bewegte sich nur wenig|schwankte nur leicht|veränderte sich nur leicht] ({coin.woche})] und <notierte> <zuletzt> bei {coin.preis}[, <rohZus>|].',
+        '<coinwer> [?coin.up:[legte um {coin.betrag} zu|stieg um {coin.betrag}|zog um {coin.betrag} an]][?coin.down:[gab um {coin.betrag} nach|fiel um {coin.betrag}|verlor {coin.betrag}]][?coin.flat:[bewegte sich nur wenig|schwankte nur leicht|veränderte sich nur leicht] ({coin.woche})] und <notiert_zuletzt> bei {coin.preis}[, <rohZus>|].',
         '[Beim WiboCoin|Im Kryptohandel|Bei der Kryptowährung WiboCoin] [ging es|lief es] [?coin.up:[nach oben|aufwärts|bergauf]][?coin.down:[nach unten|abwärts|bergab]][?coin.flat:[seitwärts|kaum voran|ruhig]]: {coin.woche} <woche>, <zuletzt> {coin.preis}[ – <rohZus>|][, auch nachts und am Wochenende|].',
       ],
     },

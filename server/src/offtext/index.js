@@ -35,6 +35,29 @@ for (const [key, area] of Object.entries(AREAS)) {
 /** Zweck des Sprachmodells zu einem Offline-Zweck („stagePolitics.rede“ → „stagePolitics“, oder def.llm) */
 export const llmPurposeOf = (id) => REGISTRY.get(id)?.def.llm ?? String(id).split('.')[0];
 export const purposes = () => [...REGISTRY.keys()];
+/** Modell-Zweck → Gebiet (Buchstabe a–d) des ersten Offline-Zwecks dazu */
+const GEBIET_VON_LLM = new Map();
+for (const [id, r] of REGISTRY) if (!GEBIET_VON_LLM.has(llmPurposeOf(id))) GEBIET_VON_LLM.set(llmPurposeOf(id), r.areaKey);
+/** Gebiet eines Offline-Zwecks oder Modell-Zwecks: {key: 'a'…'d' | 'ohne', name} (Diagnose „Ersatztexte je Bereich“) */
+export function gebietVon(zweck) {
+  const k = REGISTRY.get(zweck)?.areaKey ?? GEBIET_VON_LLM.get(zweck) ?? GEBIET_VON_LLM.get(String(zweck).split('.')[0]) ?? 'ohne';
+  return { key: k, name: k === 'ohne' ? 'ohne Offline-Bestand' : AREAS[k]?.name ?? k };
+}
+/**
+ * Ersatztexte je Bereich aus Zeilen {zweck, ersatz, modell, rueckfall?} (zweck: Offline- oder Modell-Zweck): Summen je
+ * Gebiet mit Anteil der Ersatztexte (ersatz / (ersatz + modell)), sortiert nach Gebiet.
+ */
+export function jeGebiet(rows) {
+  const m = new Map();
+  for (const r of rows) {
+    const g = gebietVon(r.zweck);
+    const x = m.get(g.key) ?? { gebiet: g.key, name: g.name, ersatz: 0, modell: 0, rueckfall: 0 };
+    x.ersatz += r.ersatz ?? 0; x.modell += r.modell ?? 0; x.rueckfall += r.rueckfall ?? 0;
+    m.set(g.key, x);
+  }
+  return [...m.values()].map((x) => ({ ...x, anteilErsatz: x.ersatz + x.modell ? Math.round((x.ersatz / (x.ersatz + x.modell)) * 1000) / 1000 : null }))
+    .sort((a, b) => a.gebiet.localeCompare(b.gebiet));
+}
 
 /** Tageszeit-Merkmale aus der Uhrzeit (Zeitzone des Spiels) */
 const STUNDE_FMT = new Map();   // Zeitzone → Formatierer (das Anlegen ist teuer)
