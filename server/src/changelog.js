@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.183.0', date: '2026-12-15', title: 'Kursfix: keine Abwärtsspirale mehr bei schlechter Nachrichtenlage', items: [
+    { type: 'fix', text: 'Die Börse rutscht nicht mehr in eine Abwärtsspirale, wenn die Nachrichtenlage dauerhaft negativ ist: Ein Dauerton wird eingepreist, eine neue Lage wirkt weiter voll, und die Kurse kehren allmählich zum inneren Wert zurück.' },
+    { type: 'fix', text: 'Der Market Maker baut seinen Lagerbestand über den Tag ab; sein Lagerabschlag springt nicht mehr hin und her.' },
+    { type: 'besser', text: 'Ruhigere Kurse im Minutenverlauf, weniger Zappeln durch Bot-Orders. Tages- und Wochenschwankung liegen in den Zielwerten.' },
+    { type: 'besser', text: 'In den Terminen stehen die nächste Wahl und das Saisonende immer, auch wenn die Liste gekürzt ist.' },
+    { type: 'neu', text: 'Admin-Einstellungen „Grundton echter Nachrichten“ (Tage) und „Lagerabbau des Market Makers“ (Handelstage).' },
+  ] },
   { version: '0.182.0', date: '2026-12-15', title: 'Nachrichtenbilder mit echten Oberflächen', items: [
     { type: 'besser', text: 'Asphalt mit Flicken, Rissen und Reifenspuren, Sichtbeton mit Schalungsfugen, Ziegel mit Fugen, leicht fleckiger Putz, Gras mit Halmen, Wasser mit Wellen und Metall mit Glanzkante.' },
     { type: 'besser', text: 'Glasfassaden spiegeln Himmel und Gegenüber.' },
