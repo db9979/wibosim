@@ -14,7 +14,9 @@ export const MOTIFS = {
 // planScene wählt sie nur, wenn sie ausdrücklich verlangt werden); der alte Renderer zeichnet als Rückfall das Bürohaus
 {
   const base = MOTIFS.firmen.find((x) => x.k === 'handelshaus');
-  MOTIFS.firmen.push({ k: 'garage', hidden: true, label: 'Firmensitz in einer Garage', f: base.f }, { k: 'kleinbuero', hidden: true, label: 'Firmensitz in einem kleinen Bürohaus', f: base.f });
+  const SITZ_LAND = ['vorstadt', 'altstadt', 'huegel', 'felder', 'industrie', 'berge', 'seewald', 'moor'];
+  // Garage und kleines Bürohaus stehen nur an Land (keine Kaimauer, kein Ufer)
+  MOTIFS.firmen.push({ k: 'garage', hidden: true, only: SITZ_LAND, label: 'Firmensitz in einer Garage', f: base.f }, { k: 'kleinbuero', hidden: true, only: SITZ_LAND, label: 'Firmensitz in einem kleinen Bürohaus', f: base.f });
 }
 export const CATEGORIES = Object.keys(MOTIFS);
 export const CAT_LABEL = {
