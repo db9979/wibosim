@@ -2,6 +2,16 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  {
+    version: '0.193.0',
+    date: '2026-12-15',
+    title: 'Natürlichere Texte auch ohne Sprachmodell',
+    items: [
+      { type: 'besser', text: 'Ersatztexte klingen natürlicher, wenn das Sprachmodell nicht antwortet: Marktbericht, Rohstoffbericht, Analystenkommentar, Zentralbank, Stimmungsbericht, Proteste und Coach.' },
+      { type: 'neu', text: 'Die Verwaltung zeigt je Bereich, wie oft Ersatztexte statt Texte des Sprachmodells erscheinen.' },
+      { type: 'fix', text: 'Eine Vergleichsprüfung mit festen Schlusskursen hielt die Auslieferung des ruhigeren Marktes (0.192.0) auf; die Vergleichswerte sind neu erzeugt.' },
+    ],
+  },
   { version: '0.192.0', date: '2026-12-15', title: 'Ruhigerer, glaubwürdigerer Markt', items: [
     { type: 'besser', text: 'Weniger Volatilitätsunterbrechungen ohne Anlass: Der Preiskorridor richtet sich nach der Volatilität (ruhige Werte enger, unruhige Phasen weiter) und ist nie enger als die Spanne zwischen Geld und Brief. Echte Nachrichtensprünge lösen weiter eine Unterbrechung aus.' },
     { type: 'besser', text: 'Ruhigere Kurse bei Rohstoffen, Devisen, Anleihen und ETFs: Der Market Maker verschiebt seine Kurse mit dem Bestand gleichmäßig statt sprunghaft.' },
