@@ -72,6 +72,37 @@ test('Ampel: grün erklärt oder ruhig, gelb unter 50 % erklärt, rot bei Aktie 
   assert.equal(MW.stockAmpel(12, MW.decompose(12, { 'Quartalszahlen & Unternehmensdaten': { lr: Math.log(1.1) } }), CFG), 'gruen');
 });
 
+test('Faktormodell: Marktschwung und Branche aus öffentlichen Kursen, Orderfluss bleibt Rest, Rot nur bei Einzelbewegung', () => {
+  // Alle Werte fallen gleichmäßig nach Beta: fast alles ist Marktschwung, kaum Einzelbewegung
+  const xs = [['A', 'bank', 1], ['B', 'bank', 1.2], ['C', 'tech', 0.8], ['D', 'tech', 1.1], ['E', 'energie', 0.9], ['F', 'energie', 1]]
+    .map(([symbol, sector, beta]) => ({ symbol, sector, beta, rest: beta * Math.log(0.97) }));
+  const f = MW.factorSplit(xs);
+  assert.ok(Math.abs(f.M + 3) < 1e-9, 'Marktfaktor wird aus den Kursen geschätzt');
+  for (const x of f.per.values()) { assert.ok(Math.abs(x.idio) < 1e-9); assert.ok(Math.abs(x.branche) < 1e-9); }
+  // Eine Branche steigt zusätzlich: Branchenanteil positiv, Bankwerte mit Branchenbewegung
+  const ys = xs.map((x) => ({ ...x, rest: x.rest + (x.sector === 'bank' ? Math.log(1.05) : 0) }));
+  const g = MW.factorSplit(ys);
+  assert.ok(g.sec.bank > 1, 'Branchenbewegung erkannt');
+  assert.ok(g.per.get('A').branche > 1 && Math.abs(g.per.get('C').branche) < g.per.get('A').branche);
+  // zu wenige Werte: kein Marktfaktor
+  assert.equal(MW.factorSplit(xs.slice(0, 3)).M, 0);
+  // Orderfluss-Ursachen (exchange.js) bleiben im Rest und gelten nicht als Erklärung
+  assert.equal(MW.mwGroup('Orderfluss: große Aufträge (dauerhafter Teil des Kursimpulses)'), 'handel');
+  const d = MW.decompose(5, { 'Orderfluss: große Aufträge (dauerhafter Teil des Kursimpulses)': { lr: Math.log(1.04) } });
+  assert.equal(d.events, 0);
+  assert.equal(d.explained, 0);
+  // Rot nur, wenn der Wert sich selbst stark bewegt (nicht bei einem allgemeinen Marktschwung)
+  assert.equal(MW.stockAmpel(12, MW.decompose(12, {}), CFG, 11), 'rot');
+  assert.notEqual(MW.stockAmpel(12, MW.decompose(12, {}), CFG, 2), 'rot');
+  // Unruhige oder ruhige Phase aus der Tagesreihe des Leitindex
+  const calm = Array.from({ length: 50 }, (_, i) => ({ day: i, ch: i % 2 ? 1 : -1 }));
+  const hot = [...calm, ...Array.from({ length: 10 }, (_, i) => ({ day: 50 + i, ch: i % 2 ? 3 : -3 }))];
+  assert.equal(MW.volRegime(hot, 3).level, 'unruhig');
+  const quiet = [...calm, ...Array.from({ length: 10 }, (_, i) => ({ day: 50 + i, ch: i % 2 ? 0.2 : -0.2 }))];
+  assert.equal(MW.volRegime(quiet, 0.1).level, 'ruhig');
+  assert.equal(MW.volRegime(calm.slice(0, 10), 1).level, 'normal', 'zu kurze Reihe');
+});
+
 test('Konzentration: Konto über 35 % des Kauf- oder Verkaufsvolumens markiert, erst ab Mindestumsatz', () => {
   const sym = { n: 10, tot: 100_000, acc: { p1: { b: 40_000, s: 0, k: 'spieler' }, p2: { b: 5_000, s: 30_000, k: 'rivale' }, p3: { b: 1_000, s: 1_000, k: 'spieler' } } };
   const r = MW.concentration(sym, CFG);
@@ -157,6 +188,9 @@ test('Spiel: Ursachen aus dem Tagesfenster, Rot ohne Ereignis, Konzentration, Sp
   const js = JSON.stringify(pv);
   for (const bad of ['Grossorder', 'Kleinanlegerin', p.id, q.id]) assert.ok(!js.includes(bad), `Spielerfassung ohne ${bad}`);
   assert.equal(pv.conc, undefined);
+  assert.ok(!/"(fair|fairValue|volX|intrinsic|mktZ)"/.test(js), 'Spielerfassung ohne inneren Wert oder Marktvola');
+  assert.ok(pv.regime && ['ruhig', 'normal', 'unruhig'].includes(pv.regime.level));
+  for (const x of pv.stocks) assert.ok(Number.isFinite(x.markt ?? 0) && Number.isFinite(x.idio ?? 0));
   assert.equal(pv.recs, undefined);
   assert.equal(pv.cases, undefined);
   assert.ok(pv.text?.text?.length > 40, 'Offline-Text für Spieler');

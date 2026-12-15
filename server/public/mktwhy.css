@@ -1,6 +1,7 @@
 /* Marktanalyse: „Warum bewegt sich der Markt heute?“ (js/mktwhy.js) und Karte im KI-Leitstand (js/adminmarkt.js).
    Gemeinsame Darstellung aus js/mktwhyviz.js: Ampel, Zerlegung, Handelsanteile, Zeitleiste. */
-.mw-card .body { display: grid; gap: 10px; }
+.mw-card .body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.mw-card .body > * { min-width: 0; }
 .mw-h { display: flex; align-items: center; gap: 6px; }
 .mw-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .mw-idx { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
@@ -92,7 +93,8 @@ button.mw-bl { background: none; border: 0; padding: 0; font: inherit; color: va
 .mw-strip-w { grid-column: 1 / -1; grid-row: 2; font-size: var(--fs-xs, 12px); }
 .mw-dlg .mw-card { box-shadow: none; border: 0; margin: 0; }
 /* Admin: Karte im KI-Leitstand */
-.mw-admin .body { display: grid; gap: 12px; }
+.mw-admin .body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.mw-admin .body > * { min-width: 0; }
 .mw-recs { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .mw-rec { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: center; padding: 8px 10px; border-radius: var(--r-md, 8px); border: 1px solid var(--line, rgba(127,127,127,.25)); border-left-width: 4px; }
 .mw-rec.t-ok { border-left-color: #1f9d55; }
@@ -115,3 +117,13 @@ button.mw-bl { background: none; border: 0; padding: 0; font: inherit; color: va
 .mw-sdot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; }
 .mw-sdot.s-gruen { background: #1f9d55; } .mw-sdot.s-gelb { background: #d69e2e; } .mw-sdot.s-rot { background: #e53e3e; }
 .ops-points .mw-det { margin-left: 6px; }
+.mw-reg { font-size: var(--fs-xs, 12px); padding: 2px 8px; border-radius: var(--r-pill, 999px); background: var(--panel3, rgba(127,127,127,.15)); color: var(--muted); }
+.mw-reg.is-hot { background: rgba(214,158,46,.18); color: var(--text); }
+.mw-admin.card > .card-h { flex-wrap: wrap; row-gap: 4px; }
+.mw-admin.card > .card-h .ops-h-t { flex: 1 0 auto; }
+@media (max-width: 600px) {
+  .mw-stk tr { display: grid; grid-template-columns: 1fr 1fr; }
+  .mw-stk td { border-bottom: 0; }
+  .mw-stk td:first-child { grid-column: 1 / -1; }
+  .mw-stk tr { border-bottom: 1px solid var(--row-line, rgba(127,127,127,.18)); }
+}

@@ -45,7 +45,7 @@ export function whyCardHtml(a, { compact = false } = {}) {
     ${textHtml(a)}
     <div class="mw-cols">
       <div><h4 class="mw-sh">Was bewegt den ${esc(a.index.name)}? ${help('Orderfluss')}</h4>${driversHtml(a)}
-        <p class="small muted">In Prozentpunkten (Pp.) der Indexbewegung. „Handel/Orderfluss“ ist der Teil ohne erfasstes Ereignis.</p></div>
+        <p class="small muted">In Prozentpunkten (Pp.) der Indexbewegung. Kursiv: ohne erfasstes Ereignis – „Marktschwung“ ist der Gleichlauf aller Aktien, „Branchenbewegung“ der einer Branche, „Handel/Orderfluss“ der Rest.</p></div>
       <div><h4 class="mw-sh">Stärkste Beiträge</h4>${contribHtml(a, { n: compact ? 4 : 6 })}
         <p class="small muted">Gewicht im Index mal Veränderung. Antippen öffnet die Kursursachen.</p></div>
     </div>

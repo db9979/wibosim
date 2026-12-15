@@ -26,6 +26,7 @@ export function headHtml(a, { amp = true } = {}) {
     <div class="mw-idx"><span class="mw-idx-n">${esc(i.name)}</span><b class="num">${de(i.value, 0)}</b><span class="num ${dir(i.change)}">${pctS(i.change, 2)}</span><small class="muted num">${i.points > 0 ? '+' : i.points < 0 ? MINUS : '±'}${de(Math.abs(i.points), 0)} Punkte</small></div>
     <div class="mw-expl" title="Anteil der Indexbewegung, den erfasste Ereignisse (Meldungen, Zahlen, Szenario, Zentralbank, Politik) erklären">
       <span class="mw-expl-bar" aria-hidden="true"><i style="width:${Math.round(a.explained * 100)}%"></i></span><small><b class="num">${de(a.explained * 100, 0)} %</b> durch Ereignisse erklärt</small></div>
+    ${a.regime?.level === 'unruhig' ? '<span class="mw-reg is-hot" title="Die Tagesbewegungen des Leitindex der letzten zwei Wochen sind deutlich größer als im Schnitt der letzten Monate">Unruhige Phase</span>' : a.regime?.level === 'ruhig' ? '<span class="mw-reg" title="Die Tagesbewegungen des Leitindex der letzten zwei Wochen sind deutlich kleiner als im Schnitt der letzten Monate">Ruhige Phase</span>' : ''}
     ${amp ? ampelHtml(a.ampel.level) : ''}</div>`;
 }
 
@@ -40,7 +41,9 @@ export function driversHtml(a) {
   const ds = a.drivers ?? [];
   if (!ds.length) return '<p class="muted small">Noch keine Bewegung im Index.</p>';
   const max = Math.max(...ds.map((d) => Math.abs(d.contrib)), 0.01);
-  return `<ul class="mw-bars">${ds.map((d) => `<li class="${d.group === 'handel' ? 'is-rest' : ''}"><span class="mw-bl">${esc(d.group === 'nachrichten' && d.top ? `Meldung „${d.top}“` : d.group === 'szenario' && a.scenario ? `Szenario „${a.scenario}“` : d.label)}</span>${divBar(d.contrib, max)}<span class="mw-bv num ${dir(d.contrib)}">${ppS(d.contrib)}</span></li>`).join('')}</ul>`;
+  const REST = new Set(['markt', 'branche', 'handel']);
+  const lbl = (d) => (d.group === 'nachrichten' && d.top ? `Meldung „${d.top}“` : d.group === 'szenario' && a.scenario ? `Szenario „${a.scenario}“` : d.group === 'branche' && d.top ? `Branchenbewegung (vor allem ${d.top})` : d.label);
+  return `<ul class="mw-bars">${ds.map((d) => `<li class="${REST.has(d.group) ? 'is-rest' : ''}"><span class="mw-bl" title="${esc(lbl(d))}">${esc(lbl(d))}</span>${divBar(d.contrib, max)}<span class="mw-bv num ${dir(d.contrib)}">${ppS(d.contrib)}</span></li>`).join('')}</ul>`;
 }
 
 /** Beiträge der Indexwerte (Gewicht × Veränderung); sym: Knopf zum Wert (data-mw-sym) */
@@ -63,7 +66,11 @@ export function whoHtml(by, { title = '' } = {}) {
 /** Ursachen eines Werts als kurze Zeile */
 export function causesLine(s) {
   const c = (s.causes ?? []).map((x) => `${esc(x.label)} <span class="num ${dir(x.pct)}">${pctS(x.pct)}</span>`);
-  if (Math.abs(s.rest) >= 0.05 || !c.length) c.push(`Handel/Orderfluss <span class="num ${dir(s.rest)}">${pctS(s.rest)}</span>`);
+  // Rest ohne Ereignis: Marktschwung (alle Aktien), Branche, Einzelwert/Orderfluss – aus den Kursen geschätzt
+  if (Number.isFinite(s.markt) && Math.abs(s.markt) >= 0.05) c.push(`Marktschwung <span class="num ${dir(s.markt)}">${pctS(s.markt)}</span>`);
+  if (Number.isFinite(s.branche) && Math.abs(s.branche) >= 0.05) c.push(`Branche <span class="num ${dir(s.branche)}">${pctS(s.branche)}</span>`);
+  const own = Number.isFinite(s.idio) ? s.idio : s.rest;
+  if (Math.abs(own) >= 0.05 || !c.length) c.push(`Handel/Orderfluss <span class="num ${dir(own)}">${pctS(own)}</span>`);
   return c.join(' · ');
 }
 

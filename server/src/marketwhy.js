@@ -4,6 +4,10 @@
 //   - causes.js: je Wert alle benannten Verschiebungen des inneren Werts seit dem letzten Handelsschluss (dayLedger) –
 //     Nachrichten, Quartalszahlen, Zentralbank, Politik, Szenario, Rohstoffe. Was keiner Ursache zugeordnet ist, ist
 //     Handel/Orderfluss (große Orders, Rivalen, Bots, Market Maker, Rauschen, Rückkehr zum inneren Wert).
+//   - der Gleichlauf der Aktien (Faktormodell, docs/BALANCING.md Abschnitt 60): Was nach den Ereignissen übrig bleibt, wird
+//     aus den beobachteten Kursen in Marktschwung (gemeinsame Bewegung aller Aktien, nach Beta der Branche), Branchenbewegung
+//     und Einzelwert/Orderfluss zerlegt – nur aus öffentlichen Kursen, ohne inneren Wert oder interne Zustände,
+//   - eigene Tagesreihe des Leitindex (Schluss zu Schluss): unruhige oder ruhige Phase im Vergleich zu den letzten Wochen,
 //   - die Gewichte des WIBO-10 (Vortagesschluss × Ausgangszahl der Aktien, wie game.index()),
 //   - jede Börsen-Ausführung (exchange.js → onTrade): Umsatz je Teilnehmerart und je Konto, große Orders,
 //   - Minutenkerzen der Indexwerte (Tagesverlauf), Meldungen (Zeitpunkte für die Zeitleiste).
@@ -18,7 +22,8 @@
 //
 // Datenschutz: Die Spielerfassung (view('spieler')) enthält keine Kontonamen oder Kennungen anderer – nur Anteile je
 // Teilnehmerart. Konzentration je Konto, Prüffälle und Empfehlungen gibt es nur für den Admin.
-import { INDEX_SYMBOLS } from './world.js';
+import { INDEX_SYMBOLS, SECTORS } from './world.js';
+import { stockBeta } from './economy.js';
 import { causeGroup } from './diaglog.js';
 import { SCENARIOS } from './scenarios.js';
 import { KiSaver } from './kisave.js';
@@ -32,8 +37,11 @@ export const MW_DEFAULTS = { mwIndexPct: 3, mwExplainedPct: 50, mwRedPct: 10, mw
 /** Ursachengruppen der Zerlegung (Reihenfolge = Anzeige) */
 export const MW_GROUPS = {
   szenario: 'Szenario', zentralbank: 'Zentralbank', konjunktur: 'Konjunktur', politik: 'Politik', nachrichten: 'Nachrichten',
-  unternehmen: 'Quartalszahlen & Unternehmen', rohstoffe: 'Rohstoffe & Energie', sonstige: 'Sonstige Ereignisse', handel: 'Handel/Orderfluss',
+  unternehmen: 'Quartalszahlen & Unternehmen', rohstoffe: 'Rohstoffe & Energie', sonstige: 'Sonstige Ereignisse',
+  markt: 'Marktschwung (alle Aktien)', branche: 'Branchenbewegung', handel: 'Handel/Orderfluss',
 };
+/** Gruppen ohne erfasstes Ereignis: zählen nicht als „erklärt“ (Ampel), beschreiben aber, wie die Bewegung zustande kam */
+export const MW_REST = new Set(['markt', 'branche', 'handel']);
 /** Teilnehmerarten im Handel */
 export const MW_WHO = { spieler: 'Spieler', rivale: 'KI-Rivalen', bot: 'Bots', mm: 'Market Maker' };
 export const AMPEL_DE = { gruen: 'Grün', gelb: 'Gelb', rot: 'Rot' };
@@ -52,6 +60,8 @@ export const MW_LEVERS = {
   politik: { key: null, label: 'Politik', cat: 'politics', why: 'Gesetze und Abstimmungen dominieren' },
   rohstoffe: { key: null, label: 'Rohstoffe', cat: 'market', why: 'Rohstoffpreise dominieren' },
   sonstige: { key: 'newsImpact', label: 'Wirkung von Nachrichten', cat: 'market', why: 'sonstige Ereignisse dominieren' },
+  markt: { key: 'mktFactorRho', label: 'Aktien: Anteil des Marktfaktors am Kursrauschen', cat: 'market', why: 'ein breiter Marktschwung ohne Meldung trägt die Bewegung' },
+  branche: { key: 'sectorFactorRho', label: 'Aktien: Anteil des Branchenfaktors am Kursrauschen', cat: 'market', why: 'eine Branche bewegt sich geschlossen ohne Meldung' },
 };
 
 const MINUS = '−';
@@ -77,6 +87,7 @@ const clip = (s, n) => {
 /** Ursache (Bezeichnung aus causes.js) → Gruppe der Zerlegung; scn: Titel der Szenario-Meldungen dieser Saison */
 export function mwGroup(label, scn = null) {
   const l = String(label ?? '');
+  if (/^Orderfluss/.test(l)) return 'handel';   // dauerhafter Teil großer Aufträge (exchange.js): Handel, kein Ereignis
   if (/^Szenario/.test(l)) return 'szenario';
   if (/^Nachricht: /.test(l) && scn?.has(l.slice(11))) return 'szenario';
   if (/Zinsentscheid|Zinssignal|Zentralbank|Leitzins/.test(l)) return 'zentralbank';
@@ -123,6 +134,7 @@ export function decompose(change, items = {}, scn = null) {
   const m = Math.log1p(change / 100);
   const list = Object.entries(items ?? {}).filter(([, x]) => Number.isFinite(x?.lr) && x.lr !== 0)
     .map(([label, x]) => ({ label, group: mwGroup(label, scn), lr: x.lr, pct: Math.expm1(x.lr) * 100, ts: x.ts ?? 0 }))
+    .filter((x) => x.group !== 'handel')   // Orderfluss bleibt im Rest
     .sort((a, b) => Math.abs(b.lr) - Math.abs(a.lr));
   const ev = list.reduce((a, x) => a + x.lr, 0);
   const rest = Math.expm1(m - ev) * 100;
@@ -134,14 +146,46 @@ export function decompose(change, items = {}, scn = null) {
 }
 
 /**
- * Ampel eines Werts nach Erklärbarkeit: rot = mehr als redPct % ohne jedes Ereignis; gelb = ab stockPct % und weniger als
- * explainedPct % erklärt; sonst grün.
+ * Ampel eines Werts nach Erklärbarkeit: rot = mehr als redPct % ohne jedes Ereignis, und zwar überwiegend als Einzelwert
+ * (idio: Bewegung ohne Marktschwung und Branchenbewegung; zieht der ganze Markt mit, ist es kein Einzelfall); gelb = ab
+ * stockPct % und weniger als explainedPct % erklärt; sonst grün.
  */
-export function stockAmpel(change, d, cfg = MW_DEFAULTS) {
+export function stockAmpel(change, d, cfg = MW_DEFAULTS, idio = change) {
   const a = Math.abs(change);
-  if (a > cfg.mwRedPct && d.events === 0) return 'rot';
+  if (a > cfg.mwRedPct && d.events === 0 && Math.abs(idio) >= 0.5 * a) return 'rot';
   if (a >= cfg.mwStockPct && d.explained * 100 < cfg.mwExplainedPct) return 'gelb';
   return 'gruen';
+}
+
+/**
+ * Gleichlauf aus beobachteten Kursen (öffentlich): Rest je Aktie (log., nach Ereignissen) = Beta · M + Branche + Einzelwert.
+ * M per kleinster Quadrate über alle Aktien (Beta nach Branche wie im Kursmodell), Branchenanteil als geschrumpftes Mittel
+ * der übrigen Reste je Branche (n/(n+2), Einzelwerte sollen nicht als Branche gelten). Ergebnis in Prozent je Aktie.
+ * @param {{symbol: string, sector: string, beta: number, rest: number}[]} xs rest: log. Rest der Aktie
+ */
+export function factorSplit(xs) {
+  const ok = xs.filter((x) => Number.isFinite(x.rest) && x.beta > 0);
+  const sbb = ok.reduce((a, x) => a + x.beta * x.beta, 0);
+  const M = ok.length >= 5 && sbb > 0 ? ok.reduce((a, x) => a + x.beta * x.rest, 0) / sbb : 0;
+  const by = {};
+  for (const x of ok) { const b = (by[x.sector] ??= { n: 0, sum: 0 }); b.n++; b.sum += x.rest - x.beta * M; }
+  const sec = Object.fromEntries(Object.entries(by).map(([k, b]) => [k, b.n >= 2 ? (b.sum / b.n) * (b.n / (b.n + 2)) : 0]));
+  const out = new Map();
+  for (const x of ok) {
+    const mk = x.beta * M, sc = sec[x.sector] ?? 0;
+    out.set(x.symbol, { markt: Math.expm1(mk) * 100, branche: Math.expm1(sc) * 100, idio: Math.expm1(x.rest - mk - sc) * 100 });
+  }
+  return { M: Math.expm1(M) * 100, sec: Object.fromEntries(Object.entries(sec).map(([k, v]) => [k, Math.expm1(v) * 100])), per: out };
+}
+
+/** Unruhige oder ruhige Phase: Tagesbewegungen des Leitindex der letzten 10 gegen die letzten 60 Handelstage (öffentlich) */
+export function volRegime(hist = [], today = 0) {
+  const xs = hist.map((h) => h.ch).filter(Number.isFinite);
+  const sd = (a) => (a.length ? Math.sqrt(a.reduce((s, x) => s + x * x, 0) / a.length) : 0);
+  const long = sd(xs.slice(-60)), short = sd(xs.slice(-10));
+  if (xs.length < 15 || !(long > 0)) return { level: 'normal', ratio: 1, sigma: null, days: xs.length };
+  const ratio = short / long;
+  return { level: ratio >= 1.35 ? 'unruhig' : ratio <= 0.7 ? 'ruhig' : 'normal', ratio: r2(ratio), sigma: r2(Math.abs(today) / long), days: xs.length };
 }
 
 /**
@@ -205,10 +249,12 @@ export function recommend(a, cfg = MW_DEFAULTS) {
   // keine Aktion nötig
   if (amp.level === 'gruen' && !out.some((x) => x.kind === 'aufsicht' || x.kind === 'balancing')) {
     let title;
+    const ev = a.drivers?.find((d) => !MW_REST.has(d.group) && Math.sign(d.contrib) === Math.sign(a.index?.change ?? 0)) ?? null;
     if (!amp.big) title = 'Keine Aktion nötig – ruhiger Markt';
-    else if (lead?.group === 'szenario' && a.scenario) title = `Keine Aktion nötig – Szenario „${a.scenario}“ wirkt wie geplant`;
-    else if (lead?.group === 'zentralbank') title = 'Keine Aktion nötig – der Zinsentscheid erklärt die Bewegung';
-    else title = `Keine Aktion nötig – ${lead ? MW_GROUPS[lead.group] : 'Ereignisse'} erklären die Bewegung`;
+    else if (ev?.group === 'szenario' && a.scenario) title = `Keine Aktion nötig – Szenario „${a.scenario}“ wirkt wie geplant`;
+    else if (ev?.group === 'zentralbank') title = 'Keine Aktion nötig – der Zinsentscheid erklärt die Bewegung';
+    else if (ev?.group === 'nachrichten' && ev.top) title = `Keine Aktion nötig – vor allem die Meldung „${clip(ev.top, 60)}“ erklärt die Bewegung`;
+    else title = `Keine Aktion nötig – die Bewegung ist durch ${ev ? `„${MW_GROUPS[ev.group]}“` : 'erfasste Ereignisse'} erklärt`;
     out.unshift({ kind: 'ok', title, text: amp.big ? `Zu ${de(a.explained * 100, 0)} % durch erfasste Ereignisse erklärt.` : `Der Leitindex bewegt sich um weniger als ${de(cfg.mwIndexPct, 0)} %.` });
   }
   return out;
@@ -217,7 +263,7 @@ export function recommend(a, cfg = MW_DEFAULTS) {
 /** Stichpunkte für den Entwurf „Marktlage“ (höchstens 110 Zeichen, damit die Durchsage unter 300 Zeichen bleibt) */
 export function draftNote(a) {
   const parts = [];
-  for (const d of (a.drivers ?? []).filter((x) => x.group !== 'handel').slice(0, 2)) {
+  for (const d of (a.drivers ?? []).filter((x) => !MW_REST.has(x.group)).slice(0, 2)) {
     const t = d.group === 'szenario' && a.scenario ? `Szenario „${a.scenario}“` : d.group === 'nachrichten' && d.top ? `Meldung „${clip(d.top, 56)}“` : MW_GROUPS[d.group];
     parts.push(`${t} ${ppDe(d.contrib)}`);
   }
@@ -254,6 +300,7 @@ export class MarketWhy {
     this.saver = new KiSaver({ store: g.store, key: 'marketWhy', snapshot: () => this.snapshot(), delayMs: 5 * 60_000, alive: () => g.mwhy === this });
     const sv = this.saver.load();
     this.st = sv?.v === 1 && sv.st?.day === g.day ? { ...fresh(g.day), ...sv.st } : fresh(g.day);
+    this.hist = Array.isArray(sv?.hist) ? sv.hist.filter((x) => Number.isFinite(x?.ch)).slice(-60) : [];
     if (Array.isArray(sv?.cases)) this.cases = sv.cases.filter((c) => c?.id).slice(0, 50);
     if (sv?.txt) for (const k of ['admin', 'spieler']) if (sv.txt[k]?.text) this.txt[k] = { ...sv.txt[k], pending: false };
     const hub = g.llm;
@@ -265,7 +312,7 @@ export class MarketWhy {
   }
 
   cfg() { return { ...MW_DEFAULTS, ...(this.g.cfg ?? {}) }; }
-  snapshot() { return { v: 1, st: this.st, cases: this.cases, txt: { admin: this.txt.admin ? { ...this.txt.admin, pending: false } : null, spieler: this.txt.spieler ? { ...this.txt.spieler, pending: false } : null } }; }
+  snapshot() { return { v: 1, st: this.st, hist: this.hist ?? [], cases: this.cases, txt: { admin: this.txt.admin ? { ...this.txt.admin, pending: false } : null, spieler: this.txt.spieler ? { ...this.txt.spieler, pending: false } : null } }; }
   saveNow() { return this.saver.saveNow(); }
 
   #day() { if (this.st.day !== this.g.day) { this.st = fresh(this.g.day); this.saver.mark(); } }
@@ -345,9 +392,16 @@ export class MarketWhy {
     for (const s of all) {
       const ch = (exLast(s) / s.prevClose - 1) * 100;
       const d = decompose(ch, ledger[s.symbol], scn);
-      per.set(s.symbol, { s, ch, d, ampel: stockAmpel(ch, d, cfg) });
+      per.set(s.symbol, { s, ch, d });
+    }
+    // Rest nach Ereignissen: Marktschwung, Branche, Einzelwert (Faktormodell, nur aus Kursen)
+    const fs = factorSplit([...per.values()].map((x) => ({ symbol: x.s.symbol, sector: x.s.sector, beta: stockBeta(x.s), rest: Math.log1p(x.d.rest / 100) })));
+    for (const x of per.values()) {
+      x.f = fs.per.get(x.s.symbol) ?? { markt: 0, branche: 0, idio: x.d.rest };
+      x.ampel = stockAmpel(x.ch, x.d, cfg, x.f.idio);
     }
     const groups = Object.fromEntries(Object.keys(MW_GROUPS).map((k) => [k, 0]));
+    const secContrib = {};
     const topOf = {};
     const labels = new Map();   // Ursache → Beitrag zum Index (Pp.) und letzter Zeitpunkt
     for (const r of ic.rows) {
@@ -361,12 +415,16 @@ export class MarketWhy {
         labels.set(cz.label, L);
         if (cz.group === 'nachrichten' && (!topOf.nachrichten || Math.abs(c) > Math.abs(topOf.nachrichten.c))) topOf.nachrichten = { c, t: cz.label.slice(11) };
       }
+      groups.markt += r.weight * x.f.markt;
+      groups.branche += r.weight * x.f.branche;
+      secContrib[x.s.sector] = (secContrib[x.s.sector] ?? 0) + r.weight * x.f.branche;
     }
-    const evSum = Object.entries(groups).reduce((a, [k, v]) => a + (k === 'handel' ? 0 : v), 0);
-    groups.handel = move - evSum;
+    const evSum = Object.entries(groups).reduce((a, [k, v]) => a + (MW_REST.has(k) ? 0 : v), 0);
+    groups.handel = move - evSum - groups.markt - groups.branche;
+    const topSec = Object.entries(secContrib).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];
     const explained = Math.abs(move) < 0.05 ? 1 : Math.max(0, Math.min(1, evSum / move));
     const drivers = Object.entries(groups).filter(([, v]) => Math.abs(v) >= 0.005)
-      .map(([group, contrib]) => ({ group, label: MW_GROUPS[group], contrib: r2(contrib), share: Math.abs(move) > 1e-9 ? r2(contrib / move) : 0, top: group === 'nachrichten' ? topOf.nachrichten?.t ?? null : null }))
+      .map(([group, contrib]) => ({ group, label: MW_GROUPS[group], contrib: r2(contrib), share: Math.abs(move) > 1e-9 ? r2(contrib / move) : 0, top: group === 'nachrichten' ? topOf.nachrichten?.t ?? null : group === 'branche' && topSec ? SECTORS[topSec[0]]?.name ?? topSec[0] : null }))
       .sort((a, b) => Math.abs(b.contrib) - Math.abs(a.contrib));
     // relevante Werte: stärkste Indexbeiträge, Gewinner, Verlierer, rote und gelbe Werte
     const sorted = [...per.values()].sort((a, b) => b.ch - a.ch);
@@ -378,7 +436,7 @@ export class MarketWhy {
       return {
         symbol: x.s.symbol, name: x.s.name, sector: x.s.sector, change: r2(x.ch), inIndex: !!r, contrib: r ? r2(r.contrib) : null, points: r ? r1(r.points) : null,
         causes: x.d.causes.slice(0, 4).map((c) => ({ label: causeLabel(c.label), group: c.group, pct: r2(c.pct), news: c.label.startsWith('Nachricht: ') ? this.#newsId(c.label.slice(11)) : null })),
-        rest: r2(x.d.rest), explained: r2(x.d.explained), events: x.d.events, ampel: x.ampel,
+        rest: r2(x.d.rest), markt: r2(x.f.markt), branche: r2(x.f.branche), idio: r2(x.f.idio), explained: r2(x.d.explained), events: x.d.events, ampel: x.ampel,
       };
     }).sort((a, b) => (b.ampel === 'rot') - (a.ampel === 'rot') || Math.abs(b.contrib ?? 0) - Math.abs(a.contrib ?? 0) || Math.abs(b.change) - Math.abs(a.change)).slice(0, 8);
     const reds = [...per.values()].filter((x) => x.ampel === 'rot').map((x) => ({ symbol: x.s.symbol, name: x.s.name, change: r2(x.ch) }));
@@ -399,11 +457,19 @@ export class MarketWhy {
       }
     }
     conc.sort((a, b) => b.flagged - a.flagged || Math.max(b.buy, b.sell) - Math.max(a.buy, a.sell));
+    // Tagesreihe des Leitindex (Schluss zu Schluss) für die Einordnung: unruhige oder ruhige Phase
+    const closedToday = m.phase === 'closed' && (m.lastCloseAt || 0) >= (m.openedAt || 0) && m.lastCloseAt > 0;
+    if (closedToday && Number.isFinite(move)) {
+      const h = (this.hist ??= []);
+      const e = h.find((x) => x.day === g.day);
+      if (e) e.ch = r2(move); else { h.push({ day: g.day, ch: r2(move) }); while (h.length > 60) h.shift(); this.saver.mark(); }
+    }
+    const regime = volRegime((this.hist ?? []).filter((x) => x.day !== g.day), move);
     const whoAll = Object.fromEntries(Object.keys(MW_WHO).map((k) => [k, whoTot ? r2((who[k] ?? 0) / whoTot) : 0]));
     const full = {
       at: now, day: g.day, phase: m.phase ?? 'closed', scenario,
       index: { name: 'WIBO-10', value: r1(idx?.value ?? prevValue), change: r2(move), points: r1((move / 100) * prevValue), prev: r1(prevValue) },
-      ampel, explained: r2(explained),
+      ampel, explained: r2(explained), regime,
       contrib: ic.rows.map((r) => ({ symbol: r.symbol, name: r.name, weight: r2(r.weight * 100), change: r2(r.change), contrib: r2(r.contrib), points: r1(r.points), share: r2(r.share) })),
       drivers, stocks, reds,
       who: { all: whoAll, eur: Math.round(whoTot / 2), bySym: whoSym },
@@ -563,6 +629,7 @@ function pick(s) { return { symbol: s.symbol, name: s.name, prevClose: s.prevClo
 export function playerView(a, text = null) {
   return {
     at: a.at, day: a.day, phase: a.phase, scenario: a.scenario, index: a.index, ampel: { level: a.ampel.level, big: a.ampel.big, why: a.ampel.why }, explained: a.explained,
+    regime: a.regime ? { level: a.regime.level, ratio: a.regime.ratio } : null,
     contrib: a.contrib.slice(0, 10), drivers: a.drivers, stocks: a.stocks, line: a.line,
     who: { all: a.who.all, eur: a.who.eur, bySym: a.who.bySym },
     timeline: { from: a.timeline.from, to: a.timeline.to, open: a.timeline.open, prev: a.timeline.prev, pts: a.timeline.pts,
@@ -574,14 +641,17 @@ export function playerView(a, text = null) {
 /** Eine Zeile für den Leitstand: Ampel-Begründung mit den wichtigsten Zahlen */
 export function briefLine(a) {
   const i = a.index;
-  const lead = a.drivers.find((d) => d.group !== 'handel') ?? null;
+  const lead = a.drivers.find((d) => !MW_REST.has(d.group)) ?? null;
   const top = a.contrib[0];
   if (a.ampel.level === 'rot') {
     const r = a.reds[0];
     return `${r.name} ${pctDe(r.change)} ohne erfasstes Ereignis${a.reds.length > 1 ? ` (dazu ${a.reds.length - 1} weitere)` : ''} – Fehler oder Manipulation prüfen; ${i.name} ${pctDe(i.change)}`;
   }
   const lt = lead ? (lead.group === 'szenario' && a.scenario ? `Szenario „${a.scenario}“` : lead.group === 'nachrichten' && lead.top ? `Meldung „${clip(lead.top, 60)}“` : lead.label) : null;
-  if (a.ampel.level === 'gelb') return `${i.name} ${pctDe(i.change)} – nur ${de(a.explained * 100, 0)} % durch Ereignisse erklärt, der Rest ist Handel/Orderfluss${top ? `; stärkster Beitrag ${top.name} (${ppDe(top.contrib)})` : ''}`;
+  const mk = a.drivers.find((d) => d.group === 'markt');
+  const restTxt = mk && Math.sign(mk.contrib) === Math.sign(i.change) && Math.abs(mk.contrib) >= 0.5 * Math.abs(i.change)
+    ? `der Rest ist vor allem Marktschwung (alle Aktien, ${ppDe(mk.contrib)})` : 'der Rest ist Handel/Orderfluss';
+  if (a.ampel.level === 'gelb') return `${i.name} ${pctDe(i.change)} – nur ${de(a.explained * 100, 0)} % durch Ereignisse erklärt, ${restTxt}${top ? `; stärkster Beitrag ${top.name} (${ppDe(top.contrib)})` : ''}`;
   if (!a.ampel.big) return `${i.name} ${pctDe(i.change)} – ruhiger Markt${lt ? `, größter Einfluss ${lt} (${ppDe(lead.contrib)})` : ''}`;
   return `${i.name} ${pctDe(i.change)} – zu ${de(a.explained * 100, 0)} % erklärt${lt ? `, vor allem ${lt} (${ppDe(lead.contrib)})` : ''}${top ? `; stärkster Beitrag ${top.name} (${ppDe(top.contrib)})` : ''}`;
 }
@@ -593,7 +663,7 @@ export function briefLine(a) {
 export function textData(a, aud = 'spieler') {
   const i = a.index;
   const ppDe = ppTxt;   // im Fließtext ausgeschrieben: „Pp.“ würde die Satztrennung der Textmaschine stören
-  const lead = a.drivers.find((d) => d.group !== 'handel') ?? null;
+  const lead = a.drivers.find((d) => !MW_REST.has(d.group)) ?? null;
   const handel = a.drivers.find((d) => d.group === 'handel') ?? null;
   const ix = a.contrib.slice(0, 3).map((r) => ({ name: r.name, ch: pctDe(r.change), pp: ppDe(r.contrib), up: r.contrib > 0 }));
   const sameDir = (x) => Math.sign(x) === Math.sign(i.change);
@@ -613,6 +683,11 @@ export function textData(a, aud = 'spieler') {
     einzelwert: !!top1 && Math.abs(top1.share) > 0.5 && Math.abs(i.change) >= 0.5,
     rot: reds, wert: st ? { name: st.name, ch: pctDe(st.change), ursache: st.causes[0].label, upct: pctDe(st.causes[0].pct), rest: pctDe(st.rest) } : null,
     hyp: hypothesis(a),
+    ...(() => {
+      const mk = a.drivers.find((x) => x.group === 'markt'), br = a.drivers.find((x) => x.group === 'branche');
+      const rg = a.regime?.level;
+      return { marktPp: mk ? ppDe(mk.contrib) : '', branchePp: br ? ppDe(br.contrib) : '', brancheName: br?.top ?? '', unruhig: rg === 'unruhig', ruhigePhase: rg === 'ruhig' };
+    })(),
   };
   if (aud === 'admin') {
     const fl = a.conc.filter((x) => x.flagged);
@@ -625,11 +700,15 @@ export function textData(a, aud = 'spieler') {
 /** Vermutung aus den Fakten: welches Muster passt am besten? */
 export function hypothesis(a) {
   const i = a.index.change;
-  const lead = a.drivers.find((d) => d.group !== 'handel') ?? null;
+  const lead = a.drivers.find((d) => !MW_REST.has(d.group)) ?? null;
   const handel = a.drivers.find((d) => d.group === 'handel');
   if (a.ampel.level === 'rot') return 'ohneEreignis';
   if (Math.abs(i) < 0.3) return 'seitwaerts';
   if (lead && Math.sign(lead.contrib) !== Math.sign(i) && Math.abs(lead.contrib) >= 0.2) return 'gegenlaeufig';
+  // ohne Meldung, aber im Gleichlauf: breiter Marktschwung oder eine ganze Branche (Faktormodell, aus den Kursen geschätzt)
+  const mk = a.drivers.find((d) => d.group === 'markt'), br = a.drivers.find((d) => d.group === 'branche');
+  if (a.explained < 0.5 && mk && mk.share >= 0.5) return 'marktschwung';
+  if (a.explained < 0.5 && br && br.share >= 0.4 && br.top) return 'branche';
   if (lead && Math.sign(lead.contrib) === Math.sign(i) && handel && Math.sign(handel.contrib) === Math.sign(i) && Math.abs(handel.share) >= 0.5 && a.explained >= 0.1) return 'ueberreaktion';
   if (a.explained < 0.2) return 'orderfluss';
   const t = a.contrib[0];
@@ -650,6 +729,8 @@ function promptFacts(d) {
     handelstag: d.tag, ampel: AMPEL_DE[d.ampel], grosseBewegung: d.gross, leitindex: { name: 'WIBO-10', stand: d.idx, veraenderung: d.idxCh, punkte: d.idxPkt },
     erklaertDurchEreignisse: d.erklaert, hauptgrund: d.grund || null, hauptgrundBeitrag: d.grundPp || null, handelOrderflussBeitrag: d.handelPp || null,
     szenario: d.szenario || null, staerksteBeitraege: d.werte.map((w) => ({ name: w.name, veraenderung: w.ch, beitragZumIndex: w.pp })),
+    marktschwungBeitrag: d.marktPp || null, branchenbewegung: d.branchePp ? { branche: d.brancheName || null, beitrag: d.branchePp } : null,
+    phase: d.unruhig ? 'unruhige Wochen am Markt' : d.ruhigePhase ? 'ruhige Wochen am Markt' : null,
     ohneEreignis: d.rot, beispielWert: d.wert, muster: d.hyp,
     ...(d.konz !== undefined ? { auffaelligeKonzentration: d.konz ? { werte: d.konz, wert: d.konzWert, anteil: d.konzAnteil } : null } : {}),
   };

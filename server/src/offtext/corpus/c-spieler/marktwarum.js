@@ -9,9 +9,13 @@ const J = (x) => JSON.stringify(x);
 
 const RULES = {
   text: [
-    '<lage> <grund> <lehre>',
+    '<lage> <grund> <lehre>[?unruhig: <phase>]',
     '<lage> <grund> <lehre> <hinweis>',
     '<frage> <lage> <grund> <lehre>',
+  ],
+  phase: [
+    { if: 'w0', t: ['[Gerade ist der Markt unruhiger als sonst|Die letzten zwei Wochen waren besonders bewegt|Der Markt schwankt seit einigen Tagen stärker]; [dann fallen auch Ausschläge wie bei {w0.name} größer aus|in solchen Phasen sind größere Tagesbewegungen normal, auch bei {w0.name}].'] },
+    { if: '!w0', t: ['Gerade ist der Markt unruhiger als sonst, größere Tagesbewegungen im {ix} sind dann normal.'] },
   ],
   frage: [
     { if: 'w0', t: [
@@ -89,6 +93,14 @@ const RULES = {
     { if: 'H_gegenlaeufig', t: [
       '[Spannend|Interessant|Bemerkenswert] ist, dass {g.nom} eigentlich in die andere Richtung {g|num:zieht:ziehen}, der Handel sich aber durchsetzt[?w0:, etwa bei {w0.name}][?!w0: im {ix}].',
       'Anlass und Kurs laufen heute auseinander[?w0:, auch bei {w0.name}][?!w0: im {ix}]; [das kommt vor, wenn viele Anleger anders denken|das passiert, wenn der Handel stärker ist als die Nachricht|manchmal überwiegt eben der Orderfluss].',
+    ] },
+    { if: 'H_marktschwung', t: [
+      '[Heute bewegen sich fast alle Aktien gemeinsam|Der ganze Markt zieht heute in eine Richtung|Heute schwingt der ganze Markt mit] ({marktPp} im {ix}), auch ohne eine bestimmte Nachricht[?w0:; {w0.name} macht das mit].',
+      'Aktien hängen zum Teil von der Stimmung am ganzen Markt ab, konjunkturempfindliche Firmen stärker als etwa Versorger[?w0:, das sieht man heute an {w0.name}][?!w0:, das sieht man heute am {ix}].',
+    ] },
+    { if: 'H_branche', t: [
+      'Heute bewegt sich die Branche {brancheName} fast geschlossen ({branchePp} im {ix})[?w0:, {w0.name} ist ein gutes Beispiel]; Firmen einer Branche hängen oft von denselben Einflüssen ab.',
+      '[Firmen einer Branche laufen oft gemeinsam|Branchen bewegen sich häufig als Block|Innerhalb einer Branche gibt es viel Gleichlauf], heute deutlich bei {brancheName}[?w0:, etwa bei {w0.name}].',
     ] },
     { if: 'H_seitwaerts', t: [
       '[Ruhige Tage gehören zur Börse dazu|Nicht jeder Tag bringt große Ausschläge|Seitwärtstage sind ganz normal][?w0:, selbst {w0.name} bewegt den {ix} nur wenig][?!w0: im {ix}].',

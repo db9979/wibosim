@@ -45,16 +45,25 @@ export function marktVars(d) {
   v.grundPpd = dat(d.grundPp); v.handelPpd = dat(d.handelPp);
   // Muster, die einen Anlass nennen, brauchen einen Hauptgrund; sonst Orderfluss
   const hyp = d.hyp ?? 'orderfluss';
-  v[`H_${!g && !['szenario', 'unternehmen', 'zentralbank', 'einzelwert', 'seitwaerts', 'ohneEreignis'].includes(hyp) ? 'orderfluss' : hyp}`] = true;
+  v[`H_${!g && !['szenario', 'unternehmen', 'zentralbank', 'einzelwert', 'seitwaerts', 'ohneEreignis', 'marktschwung', 'branche'].includes(hyp) ? 'orderfluss' : hyp}`] = true;
   v.grundWirkt = v.hatGrund && !!d.grundPp;
+  // Faktormodell (aus den Kursen geschätzt): Marktschwung, Branche; Phase aus der Tagesreihe des Leitindex
+  v.mkt = !!d.marktPp; v.br = !!(d.branchePp && d.brancheName); v.unruhig = !!d.unruhig; v.ruhigePhase = !!d.ruhigePhase;
+  if (v.H_branche && !v.br) { v.H_branche = false; v.H_orderfluss = true; }
+  if (v.H_marktschwung && !v.mkt) { v.H_marktschwung = false; v.H_orderfluss = true; }
   return v;
 }
 
 const RULES = {
   text: [
-    '<lage> <grund> <hyp>[?hatKonz: <konz>]',
-    '<lage> <grund> <hyp>[?hatKonz: <konz>]',
+    '<lage> <grund> <hyp>[?unruhig: <phase>][?hatKonz: <konz>]',
+    '<lage> <grund> <hyp>[?hatKonz: <konz>][?unruhig: <phase>]',
     { if: '!A_rot', t: ['<lage_kurz> <grund_lang> <hyp>[?hatKonz: <konz>]'] },
+  ],
+  // unruhige Phase: Tagesbewegungen der letzten zwei Wochen deutlich größer als im Schnitt der letzten Monate
+  phase: [
+    '[Einordnung|Zur Einordnung|Hintergrund]: Die letzten zwei Wochen waren deutlich unruhiger als der Schnitt[?w0:, auch {w0.name} schwankt entsprechend stärker][?!w0: im {ix}].',
+    '[Der Markt ist seit Tagen unruhig|Die Schwankungen im {ix} sind seit Tagen erhöht|Es ist eine unruhige Phase][?w0:, Ausschläge wie bei {w0.name} sind dann häufiger][?!w0:, größere Ausschläge sind dann normal].',
   ],
   // ------------------------------------------------------------------ Ampel und Indexbewegung
   bewegung: [
@@ -94,9 +103,9 @@ const RULES = {
     { if: '!w0', t: ['<ampelkopf>: Der {ix} <bewegung> und steht bei {idx} Punkten.'] },
   ],
   ampel_satz: [
-    { if: 'A_gruen & gross', t: ['die Ampel bleibt grün, weil {erklaert} durch Ereignisse erklärt sind', 'zu {erklaert} erklärt, also grün', 'erklärt sind {erklaert} – grün', 'Ereignisse decken {erklaert} der Bewegung, daher grün'] },
+    { if: 'A_gruen & gross', t: ['die Ampel bleibt grün, weil {erklaert} durch Ereignisse erklärt sind', 'zu {erklaert} erklärt, also grün', 'erklärt sind {erklaert}, also grün', 'Ereignisse decken {erklaert} der Bewegung, daher grün'] },
     { if: 'A_gruen & !gross', t: ['ein ruhiger Tag mit grüner Ampel', 'grün, die Bewegung bleibt klein', 'kein Anlass zur Sorge, die Ampel ist grün', 'grün bei kleiner Bewegung'] },
-    { if: 'A_gelb', t: ['gelb, denn nur {erklaert} sind durch Ereignisse erklärt', 'nur {erklaert} erklärt, daher gelb', 'die Ampel steht auf Gelb – erklärt sind nur {erklaert}', 'gelb, weil Ereignisse nur {erklaert} decken'] },
+    { if: 'A_gelb', t: ['gelb, denn nur {erklaert} sind durch Ereignisse erklärt', 'nur {erklaert} erklärt, daher gelb', 'die Ampel steht auf Gelb, erklärt sind nur {erklaert}', 'gelb, weil Ereignisse nur {erklaert} decken'] },
   ],
   // ------------------------------------------------------------------ Hauptgrund
   grund: [
@@ -161,6 +170,14 @@ const RULES = {
       '[Auffällig|Bemerkenswert|Eigenartig]: {g.nom} {g|num:zieht:ziehen} mit {grundPpd} in die Gegenrichtung, [doch der Handel überstimmt das|der Orderfluss setzt sich durch|die Orders laufen dagegen] ({handelPp})[?w0:, [am deutlichsten|sichtbar] bei {w0.name}][?!w0: im {ix}].',
       '<vermutung> [übertönt der Orderfluss|überstimmt der Handel|überlagert der Handel] {g.akk} im {ix}: {grundPp} [gegen|entgegen] {handelPp} aus dem Orderfluss[?w0:, sichtbar bei {w0.name}].',
     ] },
+    { if: 'H_marktschwung', t: [
+      '<vermutung> ein breiter Marktschwung ohne einzelne Meldung: {marktPp} entfallen auf den Gleichlauf aller Aktien[?w0:, {w0.name} zieht nach seinem Beta mit][?!w0: im {ix}].',
+      '[Fast alle Aktien laufen in dieselbe Richtung|Der ganze Markt bewegt sich gemeinsam|Hier wirkt der Marktfaktor] ({marktPp} im {ix})[?w0:, auch {w0.name}]; [ein Ereignis steckt nicht dahinter|eine Meldung fehlt|das ist Stimmung, kein Anlass] – [im Modell vorgesehen, solange es nicht täglich passiert|kein Fehler, solange es selten bleibt|kein Eingriff nötig, solange es selten bleibt].',
+    ] },
+    { if: 'H_branche', t: [
+      '<vermutung> bewegt sich die Branche {brancheName} geschlossen ({branchePp} im {ix}), ohne dass eine Meldung dahintersteht[?w0:; {w0.name} gehört zu den sichtbarsten Werten].',
+      '[Auffällig ist der Gleichlauf in der Branche {brancheName}|Die Branche {brancheName} zieht geschlossen|Hier bewegt sich die Branche {brancheName} als Block] ({branchePp})[?w0:, sichtbar bei {w0.name}]; [ein Branchenfaktor ohne Anlass|Stimmung in der Branche, keine Meldung|das kommt aus dem Branchenfaktor des Kursmodells].',
+    ] },
     { if: 'H_seitwaerts', t: [
       '<vermutung_np> ein [ganz normaler|unspektakulärer|gewöhnlicher] Handelstag[?w0:; selbst {w0.name} bewegt den {ix} nur um {w0.pp}][?!w0: im {ix}].',
       '[Ein Seitwärtstag im {ix}|Ruhe im {ix}|Kaum Bewegung im {ix}][?w0:, und {w0.name} bleibt mit {w0.ppd} der größte Einfluss][?!w0: ohne nennenswerten Anlass]; [für die Spielleitung gibt es nichts zu tun|ein Eingriff ist nicht nötig|das liegt im Rahmen].',
@@ -184,7 +201,8 @@ const MELDUNGEN = ['Hafen Wiborg meldet Rekordumschlag', 'Stromnetz im Norden ü
   'Chipfabrik in Brückstedt eröffnet', 'Kliniken klagen über Fachkräftemangel', 'Exportkammer senkt Prognose', 'Windpark vor Möwenhafen genehmigt', 'Containerstau vor der Küste'];
 const SZENARIEN = ['Ölkrise', 'Zinswende', 'Bauboom', 'Techblase', 'Rezession', 'Aufschwung'];
 const GRUPPEN = ['szenario', 'zentralbank', 'konjunktur', 'politik', 'nachrichten', 'nachrichten', 'unternehmen', 'rohstoffe', 'sonstige'];
-const HYP = ['ueberreaktion', 'szenario', 'zentralbank', 'nachrichten', 'unternehmen', 'orderfluss', 'einzelwert', 'gegenlaeufig', 'politik', 'rohstoffe', 'konjunktur'];
+const HYP = ['ueberreaktion', 'szenario', 'zentralbank', 'nachrichten', 'unternehmen', 'orderfluss', 'einzelwert', 'gegenlaeufig', 'politik', 'rohstoffe', 'konjunktur', 'marktschwung', 'branche'];
+const BRANCHEN_BSP = ['Technologie', 'Banken', 'Energie', 'Automobil', 'Pharma', 'Konsum', 'Industrie', 'Immobilien', 'Versorger', 'Logistik', 'Chemie & Rohstoffe'];
 
 /** Beispieldaten wie aus marketwhy.textData (Admin) */
 export function marktBeispiel(d, { admin = true, namen = () => firmName(d).replace(/ (AG|SE)$/, '') } = {}) {
@@ -198,7 +216,9 @@ export function marktBeispiel(d, { admin = true, namen = () => firmName(d).repla
   while (names.length < 5) { const n = namen(); if (!names.includes(n)) names.push(n); }
   const nw = d.int(1, 3);
   const werte = names.slice(0, nw).map((name, k) => { const pp = (ch / (k + 1.6)) * (d.r() < 0.85 ? 1 : -1); return { name, ch: sg(pp * d.int(5, 14) / 1.4), pp: sg(pp, 1, ' Prozentpunkte'), up: pp > 0 }; });
-  const hasG = d.r() < 0.88 && hyp !== 'orderfluss';
+  const hasG = d.r() < 0.88 && !['orderfluss', 'marktschwung', 'branche'].includes(hyp);
+  const mpp = hyp === 'marktschwung' || d.r() < 0.5 ? Math.sign(ch || 1) * d.int(4, 40) / 10 : 0;
+  const bpp = hyp === 'branche' || d.r() < 0.3 ? Math.sign(ch || 1) * d.int(2, 25) / 10 : 0;
   const ew = !hasG ? d.int(0, 18) : ampel === 'gelb' ? d.int(5, 45) : ampel === 'rot' ? d.int(0, 60) : d.int(52, 100);
   const gpp = hasG ? (hyp === 'gegenlaeufig' ? -1 : 1) * Math.sign(ch || 1) * d.int(3, 30) / 10 : 0;
   const out = {
@@ -208,7 +228,8 @@ export function marktBeispiel(d, { admin = true, namen = () => firmName(d).repla
     handelPp: sg((ch - gpp) || 0.1, 1, ' Prozentpunkte'), handelGleich: (ch - gpp) * ch > 0, werte, top: werte[0] ? { name: werte[0].name, ch: werte[0].ch, pp: werte[0].pp } : null,
     einzelwert: hyp === 'einzelwert', rot: ampel === 'rot' ? names.slice(3, 3 + d.int(1, 2)).map((name) => ({ name, ch: sg((d.r() < 0.5 ? -1 : 1) * d.int(105, 240) / 10) })) : [],
     wert: d.r() < 0.6 ? { name: names[0], ch: werte[0]?.ch ?? '+1,0 %', ursache: hasG && gruppe === 'nachrichten' ? `Meldung „${d.one(MELDUNGEN)}“` : 'Quartalszahlen & Unternehmensdaten', upct: sg(d.int(5, 60) / 10), rest: sg(d.int(-30, 30) / 10) } : null,
-    hyp,
+    hyp, marktPp: mpp ? sg(mpp, 1, ' Prozentpunkte') : '', branchePp: bpp ? sg(bpp, 1, ' Prozentpunkte') : '', brancheName: bpp ? d.one(BRANCHEN_BSP) : '',
+    unruhig: d.r() < 0.2, ruhigePhase: false,
   };
   if (admin) {
     const k = d.r() < 0.25 ? d.int(1, 3) : 0;
