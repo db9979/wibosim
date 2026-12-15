@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.188.0', date: '2026-12-15', title: 'reMarkable: Morgenausgabe aufs Tablet', items: [
+    { type: 'neu', text: 'reMarkable-Anbindung: Unter Einstellungen › reMarkable koppeln verbindest du dein Tablet per Einmalcode mit WiBoSim. Der Zugang wird verschlüsselt gespeichert und lässt sich jederzeit wieder trennen.' },
+    { type: 'neu', text: 'Morgenausgabe „Wiborischer Kurier“: Jeden Handelstag kommt vor Börsenstart deine persönliche Zeitung als PDF in den Ordner „WiBoSim“, mit Depot, Merkliste, Top-Meldungen samt Bildern, Kursursachen, Terminen und Coach-Tipp. Passend für Paper Pro Move, Paper Pro und reMarkable 2; auch als Vorschau im Browser.' },
+    { type: 'neu', text: 'Montags auf Wunsch ein Wochenplan mit deinen Terminen und Platz für Notizen. Alte Ausgaben räumt WiBoSim selbst auf.' },
+    { type: 'besser', text: 'Das Kalender-Abo enthält jetzt auch die Battle-Wertungen.' },
+  ] },
   { version: '0.187.1', date: '2026-12-15', title: 'Prüfung der Tagesreihen robuster', items: [
     { type: 'fix', text: 'Eine automatische Prüfung der Tagesreihen im Diagnose-Export schlug fehl, wenn der simulierte Handel zufällig eine zusätzliche Volatilitätsunterbrechung auslöste; das hielt die Auslieferung des Bewegtbilds auf.' },
   ] },
