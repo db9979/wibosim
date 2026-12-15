@@ -2,6 +2,14 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.178.0', date: '2026-12-15', title: 'Infomonitor: Einladungen, Tipps und Orders am Gerät, großer Countdown', items: [
+    { type: 'neu', text: 'Battle-Einladungen lassen sich am Infomonitor per Taste annehmen oder ablehnen.' },
+    { type: 'neu', text: 'Tippspiel und Montags-Tipp am Gerät: Tipp per Taste abgeben.' },
+    { type: 'neu', text: 'Orders am Infomonitor freigeben: im Spiel vorbereiten („Am Infomonitor freigeben …“), am Gerät mit zwei Tastendrücken binnen 2 Minuten senden. Gültig 15 Minuten bis 1 Tag, verfällt bei mehr als ±5 % Kursabstand, dieselben Prüfungen wie im Spiel, Protokoll und Mitteilung. Freie Ordereingabe am Gerät gibt es bewusst nicht.' },
+    { type: 'neu', text: 'Countdown-Seite für das nächste große Ereignis, auch die Wahl, wenn sie weniger als eine Woche entfernt ist. Ab Firmware 1.9.0 zählt sie auch ohne WLAN weiter.' },
+    { type: 'besser', text: 'Kursblitz länger sichtbar: geänderte Kurse leuchten jetzt 1,8 Sekunden statt 0,6 auf.' },
+    { type: 'besser', text: 'Handbuch-Kapitel „Infomonitor (E-Ink)“ um Tasten-Aktionen ergänzt.' },
+  ] },
   { version: '0.177.0', date: '2026-12-15', title: 'Handel: neue Ansichten Liste, Terminal und Heatmap', items: [
     { type: 'neu', text: 'Über dem Handel lässt sich zwischen Klassisch, Liste, Terminal und Heatmap umschalten; die Wahl merkt sich das Spiel pro Spieler.' },
     { type: 'neu', text: 'Liste: alle Werte als dichte, sortierbare Tabelle mit Geld/Brief, Spread, Tagesspanne, Umsatz, Tageskurve, KGV, Dividende, RSI und eigener Position; Filter, Gruppen nach Branche, Spaltenwahl und Tastenkürzel (/, Pfeiltasten, K, V, Enter, M).' },
