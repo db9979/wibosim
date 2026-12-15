@@ -2,6 +2,7 @@
 // Glastürme, Hallen, Autos, ferne Stadtsilhouetten. Jedes Ding meldet seinen Fußpunkt (Bodenkontakt-Prüfung) und
 // wirft seinen Schatten in die gemeinsame Schattenrichtung.
 import { castBox, contact, aoFoot, faceLight, windows, mix, lighten, darken, n, dq, P, R, C, E, Ln, G, O, circ, glow } from './core.js';
+import { texOn, texBig, glassFace } from './material.js';
 
 const FAC = ['#e9d8b4', '#dcb08a', '#cf9478', '#e6d09a', '#bcc8c2', '#d9c6b0', '#c9a37c', '#efe3c9', '#d8bfa0', '#b7bfcc'];
 const BRICK = ['#9a4a3a', '#8a4434', '#a85a42', '#7a3e30'];
@@ -22,12 +23,20 @@ export function building(c, b, r) {
   const glass = b.kind === 'glas';
   const base = b.col ?? (b.kind === 'speicher' ? r.pick(BRICK) : r.pick(FAC));
   const gh = b.gable ?? 0;
+  // Material der Fassade (material.js): Speicher und manche Altbauten aus Ziegel, Bürobauten aus Sichtbeton mit
+  // Schalungsfugen, sonst Putz; eigener Zufallszweig, damit das übrige Bild gleich bleibt
+  const mr = r.fork('mat');
+  const fac = b.mat ?? (b.kind === 'speicher' ? 'ziegel' : b.kind === 'buero' ? (mr.chance(0.6) ? 'sichtbeton' : 'putz') : b.kind === 'halle' ? 'beton' : 'putz');
   s += c.box(b.x0, b.x1, Y, Y + b.h, b.z0, b.z1, (name, F, w, h, nv) => {
     const Z = name === 'front' ? b.z0 : zm;
     if (name === 'top') return P(F.q(0, 0, w, h), c.air(snow ? '#eef2f6' : c.shade(darken(base, 0.35), nv), Z));
     let col = c.air(c.shade(glass ? mix('#6f8aa6', T.sky[1], 0.4) : base, nv), Z);
     let f = P(F.q(0, 0, w, h), col);
-    if (glass) {
+    if (glass && name === 'front') {
+      // Vorhangfassade wie fotografiert: Himmel und Gegenüber spiegeln sich, Scheiben verschieden hell, Rahmen
+      f = glassFace(c, F, w, h, Z, { col: '#6f8aa6', dx: 3, dy: 3.6, r: mr.fork('glas') });
+      if (T.night || T.win > 0.2) f += windows(c, F, w, h, Z, r, { dx: 3, dy: 3.6, ww: 2.6, wh: 3, y0: 0.4, glass: 'none' });
+    } else if (glass) {
       // Glas spiegelt den Himmel: Verlauf von hell (oben) nach dunkel, Pfosten und Riegel
       const p0 = F.pt(0, h), p1 = F.pt(0, 0);
       f += P(F.q(0, 0, w, h), c.lgu([[0, lighten(T.sky[2], 0.1), T.night ? 0.15 : 0.55], [1, darken(T.sky[0], 0.2), 0.4]], 0, p0[1], 0, p1[1]));
@@ -41,6 +50,13 @@ export function building(c, b, r) {
       if (T.night || T.win > 0.2) f += windows(c, F, w, h, Z, r, { dx: 3, dy: 3.6, ww: 2.6, wh: 3, y0: 0.4, glass: 'none' });
       // Lichtkante auf der Sonnenseite
       if (!T.diffuse && name !== 'front') f += P(F.q(0, 0, w * 0.12, h), '#ffffff', O(0.08));
+    } else {
+      // Struktur über der Grundfarbe, unter Fenstern und Gesims: Seitenflächen (verkürzt) nur mit Putzflecken
+      const fm = name === 'front' ? fac : 'putz';
+      if (texBig(c, F, w, h)) f += texOn(c, fm, F.q(0, 0, w, h), Z, 1, ...(fm === 'ziegel' || fm === 'sichtbeton' ? F.pt(0, 0) : [0, 0]));
+    }
+    if (glass) {
+      // (oben gezeichnet)
     } else if (b.plainFront && name === 'front') {
       // Stirnseite, die das Haus davor verdeckt (Häuserzeile in Fluchtrichtung): ohne Fenster, spart viel Text
       f += P(F.q(0, h - 0.5, w, h), c.air(darken(col, 0.18), Z));
@@ -97,8 +113,7 @@ export function building(c, b, r) {
     s += C(pt[0], pt[1], Math.max(1.2, c.sx(0.4, b.z0)), '#ff4a3a') + glow({ ...c, L: 3 }, pt[0], pt[1], Math.max(6, c.sx(3, b.z0)), '#ff5a40', '#ffd0c0', 0.8);
     c.hooks.push({ t: 'warn', x: pt[0], y: pt[1], r: Math.max(1, c.sx(0.4, b.z0)) });
   }
-  // Putzstruktur nur auf dem Bau (große Bilder; Filterbereich = Umriss des Baus, rastert daher günstig)
-  if (!c.lite && c.mirror == null && c.sx(b.x1 - b.x0, b.z0) > 40) s = `<g filter="${c.filter('btex', '<feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="3" seed="5" result="t"/><feColorMatrix in="t" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0.16 0 0 0 -0.077" result="m"/><feComposite in="m" in2="SourceGraphic" operator="in" result="d"/><feColorMatrix in="t" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 0.95  -0.13 0 0 0 0.05" result="l"/><feComposite in="l" in2="SourceGraphic" operator="in" result="lk"/><feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="d"/><feMergeNode in="lk"/></feMerge>', 'x="-2%" y="-2%" width="104%" height="104%"')}">${s}</g>`;
+  // Putzstruktur: früher ein Rauschfilter über dem ganzen Bau, jetzt Materialmuster je Fläche (material.js)
   return s;
 }
 
@@ -146,11 +161,12 @@ export function farCity(c, r, Z, stil, x0 = -1.1, x1 = 1.1, Y = 0) {
     d += `M${n(a[0])} ${n(y0)}V${n(b[1])}H${n(b[0])}V${n(y0)}z`;
     if (stil === 'alt' && r.chance(0.5)) { const m = (a[0] + b[0]) / 2; d += `M${n(a[0])} ${n(b[1])}L${n(m)} ${n(b[1] - c.sx(7, Z))}L${n(b[0])} ${n(b[1])}z`; }
     if (stil === 'alt' && r.chance(0.06)) { const m = (a[0] + b[0]) / 2, tp = c.p(0, Y + 62, Z)[1]; d += `M${n(m - c.sx(2.5, Z))} ${n(b[1])}L${n(m)} ${n(tp)}L${n(m + c.sx(2.5, Z))} ${n(b[1])}z`; }
-    if (T.win > 0.1) for (let i = 0; i < h / 9; i++) if (r() < T.win) lights += `M${n(a[0] + r.range(0.6, b[0] - a[0] - 0.6))} ${n(y0 - r.range(1, (y0 - b[1]) * 0.92))}h1.4v1.4h-1.4z`; // ferne Fenster als Lichtpunkte (kleine Quadrate: kürzer als Kreise)
+    if (T.win > 0.1) for (let i = 0; i < h / 9; i++) if (r() < T.win) lights += `M${n(a[0] + r.range(0.6, b[0] - a[0] - 0.6))} ${n(y0 - r.range(1, (y0 - b[1]) * 0.92) + 0.7)}h1.4`; // ferne Fenster als Lichtpunkte (kleine Quadrate: kürzer als Kreise)
     x += w + r.range(0, 8);
   }
   let s = P(d, col);
-  if (lights) s += P(lights, '#ffd9a0', O(0.75));
+  // ferne Fenster als kurze Striche (1,4 px breit): ein Quadrat mit halb so viel Text
+  if (lights) s += Ln(lights, '#ffd9a0', 1.4, O(0.75));
   return s;
 }
 

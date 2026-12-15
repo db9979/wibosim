@@ -6,6 +6,7 @@ import { streetTree, lamp, bench, contact, castBox, castPole, mix, lighten, dark
 import { building, farCity, tvTower, facadeCol } from './bauten.js';
 import { strip, planter } from './stadt.js';
 import { plazaGround, dappled, adColumn, bikes, kiosk, pigeons, alley, fountain } from './platz.js';
+import { groundTex, texK, stains } from './material.js';
 
 export const BGS = ['hafen', 'werft', 'kanal', 'bucht', 'promenade', 'fluss', 'kueste'];
 const QY = 1.3;   // Höhe der Kaikante über dem Wasser (m)
@@ -143,6 +144,9 @@ export function build(c, p, r, pl) {
     ground += Ln(d, darken(quayC, 0.22), 0.7, O(snow ? 0.2 : 0.4));
   }
   ground += plazaGround(c, r.fork('platz'), zq - 0.6, quayC, QY);
+  // Material: Promenade mit Plattenbelag, Kai aus Beton mit Flecken, Ölflecken und Rissen; im Schnee Trittspuren
+  ground += groundTex(c, snow ? 'schnee' : bg === 'promenade' || bg === 'fluss' ? 'pflaster' : 'beton', 1, zq - 0.5, QY);
+  if (!snow) ground += stains(c, r.fork('flecken'), 2, zq - 0.6, QY, { k: bg === 'promenade' || bg === 'fluss' ? 5 : 8, r1: bg === 'promenade' || bg === 'fluss' ? 2.5 : 4.5 });
   if (wet) ground += strip(c, 1, zq, c.lgu([[0, T.sky[3], 0.3], [1, T.sky[3], 0.04]], 0, c.p(0, QY, zq)[1], 0, c.H), QY);
   // Kaikante: Poller (Hafen) oder Geländer (Promenade), Laternen
   const or = r.fork('kai');
@@ -225,17 +229,12 @@ function waterLayer(c, zq, zf, refl, bg) {
   const f = c.lite ? c.filter('wr', '<feGaussianBlur stdDeviation="0.8 2.4"/>')
     : c.filter('wr3', '<feTurbulence type="fractalNoise" baseFrequency="0.004 0.09" numOctaves="2" seed="8" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="12" xChannelSelector="R" yChannelSelector="G" result="d"/><feGaussianBlur in="d" stdDeviation="0.5 1.5"/>', 'x="0" y="0" width="100%" height="100%" filterUnits="userSpaceOnUse"');
   s += G(G(m, `filter="${f}"`), `clip-path="${cl}" opacity="0.55"`);
-  // Wellenlinien: helle Kämme, dunkle Täler (dichter in der Ferne)
-  const r = c.r.fork('wellen');
-  let hi = '', lo = '';
-  const k = c.lite ? 90 : 170;
-  for (let i = 0; i < k; i++) {
-    const y = top + Math.pow(r(), 1.7) * (bot - top), sc = (y - c.hz) / (H - c.hz);
-    const x = r.range(-20, W), w = 6 + sc * r.range(20, 80);
-    const seg = `M${n(x)} ${n(y)}q${n(w / 2)} ${n(-1 - sc * 3)} ${n(w)} 0`;
-    if (r.chance(0.5)) hi += seg; else lo += seg;
-  }
-  s += Ln(hi, lighten(T.sky[2], 0.3), 0.9, O(0.35)) + Ln(lo, darken(wc, 0.4), 1.1, O(0.3));
+  // Wasser wie im Foto (Fresnel): nah sieht man ins dunkle Wasser, weiter weg spiegelt es stärker den Himmel
+  s += R(0, top, W, bot - top, c.lgu([[0, darken(wc, 0.2), 0], [0.55, darken(wc, 0.2), 0.08], [1, darken(wc, T.night ? 0.4 : 0.25), 0.4]], 0, top, 0, bot));
+  // Wellen (material.js): Kacheln mit hellen Kämmen und dunklen Tälern, je Tiefenband verkürzt (Fluchtperspektive);
+  // in der Ferne schmal und dicht, vorn breit. Bei Wind und Sturm kräftiger.
+  const wk = (T.wx === 'storm' ? 1.5 : T.wet ? 1.2 : 1) * (0.8 + Math.abs(c.wind) * 0.4);
+  s += groundTex(c, 'wasser', zq, zf || 3000, 0, { a: Math.min(1.3, wk) / texK(c) * (T.night ? 0.7 : 1), ratio: 1.5 });
   // Glitzerbahn unter der tiefstehenden Sonne bzw. dem Mond (senkrecht darunter)
   const sp = c.sunScreen;
   if (!T.diffuse && sp[0] > -100 && sp[0] < W + 100 && sp[1] < c.hz) s += R(0, top, W, bot - top, c.rgu([[0, T.sunCol, T.night ? 0.3 : 0.5], [1, T.sunCol, 0]], sp[0], top, 220, 2.6));

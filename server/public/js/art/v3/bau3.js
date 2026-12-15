@@ -5,6 +5,7 @@
 // wirklicher Größe (Tür, Einkaufswagen, Pult …) zusätzlich ihre Höhe (c.dim) für die Größenprüfung.
 import { mix, lighten, darken, n, dq, P, R, C, E, Ln, O, clamp, glow, contact, castBox, castPole, aoFoot, faceLight } from './core.js';
 import { FONT } from '../cue.js';
+import { glassFace, texOn, texBig } from './material.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
@@ -38,6 +39,8 @@ export function solid(c, x0, x1, y0, y1, z0, z1, col, o = {}) {
     const Z = nm === 'front' ? z0 : zm;
     const base = nm === 'top' ? (c.T.snow && o.snow !== false && y1 > c.camY - 40 ? '#eef2f6' : o.top ?? darken(col, 0.2)) : col;
     let f = P(F.q(0, 0, w, h), c.air(c.shade(base, nv, o.k ?? 1), Z, o.air ?? 1));
+    // Material (material.js) über der Grundfarbe: Vorderseite o.mat (an der Ecke ausgerichtet), Seiten Putzflecken
+    if (o.mat && nm !== 'top' && texBig(c, F, w, h)) { const fm = nm === 'front' ? o.mat : o.side ?? 'putz'; f += texOn(c, fm, F.q(0, 0, w, h), Z, o.matA ?? 1, ...(fm === 'ziegel' || fm === 'sichtbeton' ? F.pt(0, 0) : [0, 0])); }
     if (o.face) f += o.face(nm, F, w, h, nv, Z) ?? '';
     // Licht wie im Foto: Himmelslicht oben, Verdeckung am Fuß (steht der Quader auf dem Boden), Gegenlichtkante
     if (o.light !== false) f += faceLight(c, nm, F, w, h, Z, y0 - (c.ground ? c.ground((x0 + x1) / 2, z0) : 0) < 0.25);
@@ -116,7 +119,10 @@ export function grid(c, x0, x1, y0, y1, Z, r, o = {}) {
 /** Glasfassade (Vorhangfassade) auf einer Fläche F (Breite w, Höhe h) mit Himmelsspiegelung und Pfosten */
 export function curtain(c, F, w, h, Z, o = {}) {
   const T = c.T, p0 = F.pt(0, h), p1 = F.pt(0, 0);
-  let s = P(F.q(0, 0, w, h), c.air(mix(o.col ?? '#5f7f9c', T.sky[1], 0.35), Z));
+  // Vorderseite (parallel zur Bildebene): Glas wie fotografiert (material.js: Himmel, Gegenüber, Scheiben, Rahmen)
+  const front = Math.abs(F.pt(w, 0)[1] - p1[1]) < 0.5;
+  let s = front ? glassFace(c, F, w, h, Z, { col: o.col ?? '#5f7f9c', dx: o.dx ?? 1.5, dy: o.dy ?? 3.6, r: o.r?.fork?.('glas') }) : P(F.q(0, 0, w, h), c.air(mix(o.col ?? '#5f7f9c', T.sky[1], 0.35), Z));
+  if (front) return s + curtainLights(c, F, w, h, Z, o);
   s += P(F.q(0, 0, w, h), c.lgu([[0, lighten(T.sky[2], 0.12), T.night ? 0.12 : 0.6], [0.6, T.sky[1], 0.2], [1, darken(T.sky[0], 0.25), 0.45]], 0, p0[1], 0, p1[1]));
   const kx = Math.max(2, Math.round(w / (o.dx ?? 1.5))), ky = Math.max(2, Math.round(h / (o.dy ?? 3.6)));
   if (c.sx(o.dx ?? 1.5, Z) > 2.2) {
@@ -125,6 +131,12 @@ export function curtain(c, F, w, h, Z, o = {}) {
     for (let j = 1; j < ky; j++) { const a = F.pt(0, (h * j) / ky), b = F.pt(w, (h * j) / ky); m += `M${n(a[0])} ${n(a[1])}L${n(b[0])} ${n(b[1])}`; }
     s += Ln(m, c.air('#2a3440', Z, 0.7), Math.max(0.5, c.sx(0.08, Z)), O(0.75));
   }
+  return s + curtainLights(c, F, w, h, Z, o);
+}
+/** erleuchtete Büros hinter der Glasfassade: einzelne Felder hell */
+function curtainLights(c, F, w, h, Z, o) {
+  const T = c.T, kx = Math.max(2, Math.round(w / (o.dx ?? 1.5))), ky = Math.max(2, Math.round(h / (o.dy ?? 3.6)));
+  let s = '';
   if (T.night || T.win > 0.15) {
     // erleuchtete Büros: einzelne Felder hell
     let on = '';

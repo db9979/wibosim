@@ -5,6 +5,7 @@
 // tragen Klassen (wrt, wcr, wbo); fahrende Fahrzeuge (wdv) und gehende Passanten (wwk) bewegen sich samt ihrem Schatten
 // im stehenden Bild, so bleibt die Verdeckung richtig. Die Klassen wirken nur, wenn die volle Animationsebene da ist
 // (style.css: .wfx[data-l="2"] ~ svg). Kein Bild nennt echte Firmen, Marken oder Orte.
+import { groundTex, roadWear, stains } from './material.js';
 import { mix, lighten, darken, n, dq, P, R, C, E, Ln, G, O, glow, contact, castBox, castPole, lamp, streetTree, bumpy, human, windows, winterTree } from './core.js';
 import { car, building } from './bauten.js';
 import { solid, shadowBox, rq, rqd, textAt, fence, mark, door, awning, column, steps, mastFlag, barrier, logoFront } from './bau3.js';
@@ -1007,7 +1008,9 @@ const SHOPS = [['BÄCKEREI KORN', '#8a5a2a'], ['OPTIK KLAR', '#2f4a6a'], ['BLUME
  */
 function townhouse(c, x0, x1, Z, h, col, r, o = {}) {
   const T = c.T;
-  return solid(c, x0, x1, 0, h, Z, Z + 10, col, { face: (nm, F, w, hh, nv, ZZ) => {
+  // Material: Putz, rote Häuser aus Ziegel (material.js)
+  const red = col === '#a8583e' || o.mat === 'ziegel';
+  return solid(c, x0, x1, 0, h, Z, Z + 10, col, { mat: o.mat ?? (red ? 'ziegel' : 'putz'), face: (nm, F, w, hh, nv, ZZ) => {
     if (nm === 'top') return '';
     const wl = c.air(c.shade(col, nv, 1), ZZ, 1);
     let t = P(F.q(0, 0, w, 0.55), c.air(darken(col, 0.3), ZZ, 0.9));
@@ -1187,7 +1190,8 @@ function streetItems(c, p, pl, r, sc, kind, o = {}) {
     for (let i = 0; i < 6 && Math.abs(xa - X) < hw; i++) {
       const w = hr.range(8, 13), h = hr.range(11, 19), col = hr.pick(WALLS), x0 = sd > 0 ? xa : xa - w, x1 = x0 + w, rr = hr.fork(`h${sd}${i}`), sh = rr.chance(0.85) ? rr.pick(SHOPS) : null;
       const Zh = Z0 + (i % 2) * 0.4;
-      items.push({ z: Zh + 0.01, f: () => townhouse(c, x0, x1, Zh, h, col, rr, { shop: sh }) });
+      const mz = rr.fork('mat').chance(0.3) ? 'ziegel' : undefined;
+      items.push({ z: Zh + 0.01, f: () => townhouse(c, x0, x1, Zh, h, col, rr, { shop: sh, mat: mz }) });
       xa = sd > 0 ? x1 : x0;
     }
   }
@@ -1332,6 +1336,9 @@ function streetItems(c, p, pl, r, sc, kind, o = {}) {
   // auf dem Börsenplatz liegt Pflaster der Kulisse statt Fahrbahn
   if (o.plaza) return { items, ground: '', people: 2, keep: (Xp, Zp) => Zp < zNear(c, 0, 4) };
   let g = flat(c, [[-A(zR0) + X, zR0], [A(zR0) + X, zR0], [A(zR1) + X, zR1], [-A(zR1) + X, zR1]], 0.01, c.air(T.snow ? '#d8dde2' : '#4a4c50', Z0, 0.8));
+  // Material (material.js): Asphalt mit Splitt, Flicken und Rissen, Reifenspuren je Spur, Ölflecken; im Schnee Matsch
+  g += groundTex(c, T.snow ? 'schnee' : 'asphalt', zR0, zR1, 0.01, { a: T.snow ? 0.6 : 1 }) + roadWear(c, zR0, zR1, [zR0 + 1.6, zR1 - 2.4], 0.01);
+  if (!T.snow) g += stains(c, r.fork('oel'), zR0 + 0.5, zR1 - 0.3, 0.01, { k: 4, r0: 0.4, r1: 1.2, light: 0, dark: 1.4 });
   for (const [za, zb] of [[zR0 - 0.25, zR0], [zR1, zR1 + 0.25]]) g += flat(c, [[-A(za) + X, za], [A(za) + X, za], [A(zb) + X, zb], [-A(zb) + X, zb]], 0.02, c.air('#b8b4ac', Z0, 0.8));
   let dash = '';
   const zm = (zR0 + zR1) / 2;

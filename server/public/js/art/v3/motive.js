@@ -4,6 +4,7 @@
 // alles steht auf dem Boden der Kulisse, hat wirkliche Größe (Mensch 1,75 m, Tür 2,1 m, Einkaufswagen 1 m, Auto 1,5 m)
 // und wirft Schatten in die gemeinsame Richtung. Weitere Einträge: moebel.js (Innenräume), anlagen.js (Motive mit
 // eigener Umgebung), wetter.js (Wetterszenen).
+import { texOn, texBig } from './material.js';
 import { mix, lighten, darken, n, dq, P, R, C, E, Ln, O, clamp, glow, contact, castBox, castPole, human, windows, lamp } from './core.js';
 import { car } from './bauten.js';
 import { solid, shadowBox, column, steps, door, grid, curtain, awning, logoFront, mark, mastFlag, fence, barrier, cart, crate, fireBarrel, warnTri, tapeLine, rq, rqd, textAt, lit, truck } from './bau3.js';
@@ -154,6 +155,8 @@ function office(c, b, r, o = {}) {
   let s = solid(c, x0, x1, Y, Y + h, z0, z1, col, { face: (nm, F, fw, fh, nv, Z) => {
     if (nm === 'top') return '';
     let f = '';
+    // Material (material.js): Fensterbänder aus Sichtbeton, Lochfassade aus Naturstein; Seiten nur mit Putzflecken
+    if (kind !== 'glas' && texBig(c, F, fw, fh)) f += texOn(c, nm === 'front' ? (kind === 'band' ? 'sichtbeton' : 'stein') : 'putz', F.q(0, 0, fw, fh), Z, kind === 'band' ? 1 : 0.8, ...(nm === 'front' && kind === 'band' ? F.pt(0, 0) : [0, 0]));
     if (kind === 'glas') f += curtain(c, F, fw, fh, Z, { r: wr });
     else if (kind === 'band') {
       // Fensterbänder je Geschoss

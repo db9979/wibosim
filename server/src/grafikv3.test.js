@@ -372,3 +372,54 @@ test('Licht: E-Ink-Weg ohne Foto-Nachbearbeitung unverändert nutzbar (Listenbil
     assert.doesNotMatch(a, /feComposite[^>]*arithmetic/);
   }
 });
+
+// ------------------------------------------------------------------------------------------------ Materialien
+test('Material: Bodenstruktur als eine Kachel je Szene (Größenstufen per href), deterministisch, ohne Filter; nachts gedämpft', async () => {
+  const M = await import('../public/js/art/v3/material.js');
+  const run = async (tod) => {
+    const { c } = await lightCtx(tod);
+    const s = M.groundTex(c, 'asphalt', 2, 80) + M.groundTex(c, 'asphalt', 3, 40);
+    return { c, s, defs: c.defs.join('') };
+  };
+  const a = await run('day'), b = await run('day');
+  assert.ok(a.s.length > 0, 'Asphalt hat Struktur');
+  assert.equal(a.s + a.defs, b.s + b.defs, 'deterministisch');
+  assert.equal((a.defs.match(/<pattern id="h\w+" width="60" height="60"/g) ?? []).length, 1, 'eine Grundkachel, mehrfach genutzt');
+  assert.match(a.defs, /<pattern id="h\w+" href="#h\w+" patternTransform="scale\(/, 'Bänder verweisen auf die Kachel');
+  for (const [, ref] of (a.s + a.defs).matchAll(/(?:url\(#|href="#)([^)"]+)/g)) assert.ok(a.defs.includes(`id="${ref}"`), `Verweis ins Leere: ${ref}`);
+  assert.doesNotMatch(a.defs, /<filter|feTurbulence|feComposite/);
+  // nachts schwächer (Deckkraft der Bänder)
+  const k = (s) => Math.max(...[...s.matchAll(/opacity="([\d.]+)"/g)].map((m) => +m[1]), 0);
+  const nt = await run('night');
+  assert.ok(nt.s.length > 0 && k(nt.s) > 0 && k(nt.s) < 0.7, 'nachts gedämpft');
+});
+
+test('Material: Wetter – nass dunkler mit Lichtbahnen, Schnee deckt waagerechte Flächen, Wände bleiben', async () => {
+  const M = await import('../public/js/art/v3/material.js');
+  const { lum } = await import('../public/js/art/color.js').catch(() => ({}));
+  const L = (h) => (lum ? lum(h) : parseInt(h.slice(1, 3), 16) + parseInt(h.slice(3, 5), 16) + parseInt(h.slice(5, 7), 16));
+  const day = (await lightCtx('day')).c, rain = (await lightCtx('rain')).c, snow = (await lightCtx('snow')).c;
+  assert.ok(L(M.mat(rain, 'asphalt', { up: true })) < L(M.mat(day, 'asphalt', { up: true })), 'nasser Asphalt dunkler');
+  assert.ok(L(M.mat(snow, 'beton', { up: true })) > L(M.mat(day, 'beton', { up: true })), 'Schnee auf dem Boden');
+  assert.equal(M.mat(snow, 'ziegel'), M.mat(day, 'ziegel'), 'Wand ohne Schnee');
+  for (const c of [day, rain]) c.lights.push([640, 500, 560, '#ffd9a0']);
+  assert.equal(M.wetSheen(day, day.hz, 720), '', 'trocken kein Glanz');
+  assert.match(M.wetSheen(rain, rain.hz, 720), /<rect/, 'nass: Lichtbahn unter der Laterne');
+  // Fahrbahn: im Schnee dunkle Spuren (Matsch), trocken dunkle Reifenspuren
+  assert.match(M.roadWear(snow, 3, 30, [6]), /#6a717c|fill="url|fill="#/);
+});
+
+test('Material: E-Ink-Listenbild mit Asphalt, Ziegel, Glas und Wasser rastert in resvg (Auftrag wie am Gerät), ohne Rauschfilter', async () => {
+  const { runJob } = await import('./eink/scenejob.js');
+  for (const [motif, category, bg] of [['ladenzeile', 'konsum', 'altstadt'], ['glasturm', 'firmen', 'skyline'], ['hafen', 'handel', 'kanal']]) {
+    for (const tod of ['day', 'rain', 'snow', 'night']) {
+      const p = planScene({ seed: 'mat', category, motif, tod, bg, w: 320, h: 180 });
+      if (!v3Supports(p)) continue;
+      const svg = renderV3(p, { detail: 'list', idp: 'e', label: false });
+      assert.doesNotMatch(svg, /feTurbulence|feComposite[^>]*arithmetic/, `${motif} ${tod}`);
+      if (tod === 'day' && motif !== 'hafen') assert.match(svg, /<pattern id="e\w+" href="#e\w+"/, `${motif}: Materialmuster`);
+      const out = await runJob({ plan: p, w: 200, h: 120, mode: 'bw' });
+      assert.ok(out.data.length > 0, `${motif} ${tod}: E-Ink-Bild`);
+    }
+  }
+});

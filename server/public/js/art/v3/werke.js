@@ -3,6 +3,7 @@
 // Rechencontainer im Gewerbegebiet. Jede Szene hat Vorder-, Mittel- und Hintergrund, Menschen in Arbeitskleidung mit
 // Handlung, Fahrzeuge in echten Maßen; alles steht auf dem Boden (Fußpunkt gemeldet), Schatten fallen in die
 // gemeinsame Richtung. Nur fiktive Namen.
+import { metalStops, metalSphere } from './material.js';
 import { mix, lighten, darken, n, dq, P, R, C, E, Ln, O, glow, castPole } from './core.js';
 import { solid, shadowBox, rq, rqd, textAt } from './bau3.js';
 import { standing } from './figur.js';
@@ -88,7 +89,7 @@ export function tankV(c, X, Z, Rm, Hm, col, r, label = '') {
   shadowBox(c, X - Rm, X + Rm, Z - Rm * 0.6, Z + Rm * 0.6, Hm, Y, 0.4);
   const a = c.p(X - Rm, Y, Z), b = c.p(X + Rm, Y + Hm, Z), rx = (b[0] - a[0]) / 2, ry = Math.max(1, rx * 0.12);
   const lit = c.side ?? 1, base = shaded(c, col, Z);
-  const g = c.lgu([[0, darken(base, lit > 0 ? 0.32 : 0.05)], [lit > 0 ? 0.72 : 0.28, lighten(base, 0.12)], [1, darken(base, lit > 0 ? 0.05 : 0.32)]], a[0], 0, b[0], 0);
+  const g = c.lgu(metalStops(c, base, lit > 0, 0.7), a[0], 0, b[0], 0);
   let s = P(`M${n(a[0])} ${n(b[1])}L${n(a[0])} ${n(a[1])}A${n(rx)} ${n(ry)} 0 0 0 ${n(b[0])} ${n(a[1])}L${n(b[0])} ${n(b[1])}z`, g);
   s += E((a[0] + b[0]) / 2, b[1], rx, ry, c.air(darken(col, 0.12), Z, 0.85));
   // Ringe (Schweißnähte) und Schrift
@@ -168,8 +169,7 @@ function sphereTank(c, X, Z, Rm, r) {
   for (const k of [-0.95, -0.55]) s += strut(c, [X + k * Rm, Y + 0.3], [X + (k + 0.4) * Rm, yc - Rm * 0.25], 0.1, Z - Rm * 0.32, legs) + strut(c, [X - k * Rm, Y + 0.3], [X - (k + 0.4) * Rm, yc - Rm * 0.25], 0.1, Z - Rm * 0.32, legs);
   const q = c.p(X, yc, Z - Rm * 0.2), rad = c.sx(Rm, Z), lit = c.side ?? 1;
   const sh = (col) => c.air(c.shade(col, [0, 0, -1], 0.95), Z, 0.85);
-  const g = c.rgu([[0, sh('#ffffff')], [0.35, sh('#eef0f2')], [0.8, sh('#c4c8cc')], [1, sh('#9aa0a6')]], q[0] + lit * rad * 0.35, q[1] - rad * 0.4, rad * 1.5);
-  s += C(q[0], q[1], rad, g);
+  s += metalSphere(c, q[0], q[1], rad, sh('#e4e7ea'), Z);
   s += E(q[0], q[1], rad, rad * 0.08, 'none', ` stroke="${c.air('#b0b4b8', Z, 0.85)}" stroke-width="${n(Math.max(0.5, c.sx(0.05, Z)))}"`);
   // Wendeltreppe als Schräge mit Geländer, Plattform oben
   const t0 = c.p(X - lit * Rm * 1.05, Y, Z - Rm * 0.5), t1 = c.p(X - lit * Rm * 0.2, yc + Rm * 0.96, Z - Rm * 0.5);

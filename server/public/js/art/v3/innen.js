@@ -6,6 +6,7 @@
 // Kantenschatten in allen Ecken, Seitenwand mit Bildern, Tür mit Notausgangsschild, Feuerlöscher, Uhr, Pflanzen in
 // den Ecken und eine Pflanze am Bildrand vorn (Tiefe). Stimmung: bei Krisen rotes Alarmlicht, bei guten Nachrichten
 // warmes Licht. Raumstil und Stimmung: raum.js. Nachts warmes Licht innen, draußen Stadtlichter.
+import { groundTex } from './material.js';
 import { mix, lighten, darken, n, dq, P, R, C, E, Ln, G, O, circ, glow } from './core.js';
 import { farCity } from './bauten.js';
 import { STYLE, moodOf, hook, plant, sidePicture, sideDoor, sideShelf, extinguisher, sideQ, lightPool, beacon, clocks } from './raum.js';
@@ -179,6 +180,9 @@ export function build(c, p, r, pl) {
   const fl = dq([c.p(-half, 0, 0.6), c.p(half, 0, 0.6), c.p(half, 0, Zw), c.p(-half, 0, Zw)]);
   s += P(fl, c.lgu([[0, c.shade(darken(floorC, 0.15), [0, 1, 0])], [1, c.shade(floorC, [0, 1, 0])]], 0, c.p(0, 0, Zw)[1], 0, c.H));
   s += floorFinish(c, st.floor, floorC, half, Zw, dr, st.tile);
+  // Material (material.js): Maserung im Parkett, Wolken und Körnung im Stein, leicht im Linoleum
+  const fm = { parquet: 'holz', runner: 'holz', stone: 'stein', vinyl: 'stein' }[st.floor];
+  if (fm) s += groundTex(c, fm, 0.6, Zw, 0, { half, a: st.floor === 'vinyl' ? 0.5 : 1 });
   const glossy = st.floor === 'parquet' || st.floor === 'vinyl' || st.floor === 'stone' || st.floor === 'runner';
   // Spiegelung der Rückwandfenster im Boden: senkrecht darunter (an der Bodenfläche gespiegelt)
   c.mirror = 0;

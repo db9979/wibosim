@@ -16,6 +16,7 @@ import * as innen from './innen.js';
 import { V3M } from './motive.js';
 import { protest } from './figur.js';
 import { tickerItems } from './szenen.js';
+import { wetSheen } from './material.js';
 
 const FAMILIES = [stadt, wasser, land];
 const FAM = { stadt, wasser, land, innen };
@@ -211,7 +212,11 @@ export function renderV3(p, o = {}) {
   const wx = sc.room ? '' : T.wx === 'rain' || T.wx === 'storm' ? rainLayer(c) : T.wx === 'snow' ? snowLayer(c) : '';
   // Foto-Nachbearbeitung (foto.js): Vignette und Korn macht dann das Canvas, nicht das SVG
   if (o.foto) c.foto = true;
-  const back = skyLayer(c) + cloudLayer(c) + (mres?.sky ?? '') + (sc.room ? '' : boltLayer(c)) + (sc.far ?? '') + (sc.ground ?? '') + (mres?.ground ?? '') + (sc.water ? sc.water() : '') + fogS + shadows;
+  // nasser Boden: Lichtbahnen unter Laternen, Fenstern und Scheinwerfern (Wasserflächen spiegeln selbst)
+  const back0 = skyLayer(c) + cloudLayer(c) + (mres?.sky ?? '') + (sc.room ? '' : boltLayer(c)) + (sc.far ?? '') + (sc.ground ?? '') + (mres?.ground ?? '') + (sc.water ? sc.water() : '');
+  const waterY = c.hooks.filter((h) => h.t === 'water');
+  const sheen = sc.room ? '' : wetSheen(c, c.hz, H, (x, y) => waterY.some((h) => y >= h.y0 - 2 && y <= h.y1 + 2));
+  const back = back0 + sheen + fogS + shadows;
   const post = wx + postLayer(c);
   const out = back + body + (sc.front ?? '') + (mres?.front ?? '') + post
     + (lm.badge && sc.room ? `<g transform="scale(${k})">${lm.badge}</g>` : '');

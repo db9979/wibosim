@@ -4,6 +4,7 @@
 import { streetTree, lamp, bench, flag, contact, mix, lighten, darken, n, dq, P, R, Ln, O } from './core.js';
 import { building, car, farCity, tvTower, facadeCol } from './bauten.js';
 import { plazaGround, dappled, adColumn, bikes, kiosk, pigeons, alley, fountain } from './platz.js';
+import { groundTex, roadWear, stains } from './material.js';
 
 export const BGS = ['skyline', 'bankenviertel', 'altstadt', 'vorstadt'];
 const CARS = ['#2f5d8a', '#e2e0d8', '#8c2f2f', '#3a3a40', '#c8a040', '#4f6d4f', '#9aa2ac'];
@@ -57,6 +58,11 @@ export function build(c, p, r, pl) {
     ground += Ln(d, darken(paveC, 0.22), c.lite ? 0.8 : 0.7, O(snow ? 0.2 : 0.45));
   }
   ground += plazaGround(c, r.fork('platz'), zr0, paveC);
+  // Materialien (material.js): Platten mit Körnung und Flecken, Asphalt mit Splitt, Flicken, Rissen und Fahrspuren;
+  // im Schnee Verwehungen und Trittspuren, auf der Fahrbahn dunkle Reifenspuren
+  ground += groundTex(c, snow ? 'schnee' : 'pflaster', 1, zr0) + groundTex(c, snow ? 'schnee' : 'asphalt', zr0 + 0.25, zr1, 0, { a: snow ? 0.6 : 1 });
+  ground += roadWear(c, zr0 + 0.25, zr1, [zr0 + 1.2, zr0 + 5]);
+  if (!snow) ground += stains(c, r.fork('flecken'), 2, zr0 - 0.5, 0, { k: 7 }) + stains(c, r.fork('oel'), zr0 + 0.6, zr1 - 0.4, 0, { k: 3, r0: 0.4, r1: 1.1, light: 0, dark: 1.4 });
   if (wet) {
     // nasser Platz spiegelt den hellen Himmel; Pfützen
     ground += strip(c, 1, zr0, c.lgu([[0, T.sky[3], 0.35], [1, T.sky[3], 0.05]], 0, c.p(0, 0, zr0)[1], 0, c.H));

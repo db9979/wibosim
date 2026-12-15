@@ -75,10 +75,15 @@ export function skyLayer(c) {
     // heller Fleck hinter der Wolkendecke auf der Lichtseite
     s += R(0, 0, W, bottom, c.rgu([[0, lighten(T.sky[3], 0.35), 0.5], [1, T.sky[3], 0]], c.side > 0 ? W * 0.82 : W * 0.18, c.hz * 0.15, W * 0.55, 0.6));
   } else if (T.moon) {
+    // Sterne als Punkte (runde Strichenden), nach Helligkeit und Größe gebündelt: ein Pfad je Stufe statt eines
+    // Kreises je Stern (ein Fünftel des Textes)
+    const lv = new Map();
     for (let i = 0; i < (c.lite ? 70 : 140); i++) {
-      const x = r.range(0, W), y = Math.pow(r(), 1.5) * (c.hz - 40), a = r.range(0.3, 0.95);
-      s += C(x, y, r.range(0.6, 1.6), '#ffffff', O(a * (1 - y / c.hz)));
+      const x = r.range(0, W), y = Math.pow(r(), 1.5) * (c.hz - 40), a = r.range(0.3, 0.95), rad = r.range(0.6, 1.6);
+      const k = `${Math.round(a * (1 - y / c.hz) * 5)}|${rad > 1.1 ? 1 : 0}`;
+      lv.set(k, (lv.get(k) ?? '') + `M${Math.round(x)} ${Math.round(y)}h.01`);
     }
+    for (const [k, d] of lv) { const [a, b] = k.split('|'); if (+a) s += Ln(d, '#ffffff', b === '1' ? 2.7 : 1.7, O(a / 5) + ' stroke-linecap="round"'); }
     // Mond mit Hof (Streulicht in der Luft) und angedeuteten Flecken
     s += C(sp[0], sp[1], 170, c.rg([[0, '#c8d4ff', 0.22], [0.35, '#c8d4ff', 0.08], [1, '#c8d4ff', 0]])) + C(sp[0], sp[1], 46, c.rg([[0, '#e8eeff', 0.35], [1, '#e8eeff', 0]]));
     s += C(sp[0], sp[1], 17, '#eef0f8') + C(sp[0] + 5, sp[1] - 3, 15, T.sky[1], O(0.18)) + (c.lite ? '' : C(sp[0] - 5, sp[1] + 4, 4, '#cfd4e2', O(0.6)) + C(sp[0] + 2, sp[1] - 6, 3, '#d6dae6', O(0.5)));
@@ -413,28 +418,46 @@ export function flag(c, X, Z, hm, col, r) {
 }
 
 // ---------------------------------------------------------------------------------------------- Wetter
-/** Regen: schräge Striche im Wind; Neigung wie die Animationsebene (rainSlant) */
+/**
+ * Regen: schräge Striche im Wind; Neigung wie die Animationsebene (rainSlant). Als Muster (Kachel 427 × 360, dreimal
+ * nebeneinander, zweimal untereinander) statt einzelner Striche über das ganze Bild: gleiche Dichte, ein Achtel des
+ * Textes (Platz für die Materialien); die Wiederholung fällt im Regen nicht auf.
+ */
 export function rainLayer(c) {
   const r = c.r.fork('regen'), sl = c.rainSlant;
+  const TW = 427, TH = 360;
   let far = '', near = '';
-  const k = c.T.wx === 'storm' ? 520 : 360;
+  const k = Math.round((c.T.wx === 'storm' ? 520 : 360) / 6);
   for (let i = 0; i < k; i++) {
-    const x = r.range(-80, W + 80), y = r.range(-20, H), l = r.range(14, 34);
-    const seg = `M${n(x)} ${n(y)}l${n(sl * l)} ${n(l)}`;
+    const x = r.range(0, TW), y = r.range(0, TH), l = r.range(14, 34), dx = Math.round(sl * l), dy = Math.round(l);
+    // Striche über den Kachelrand werden auf der anderen Seite fortgesetzt (keine Kanten im Muster)
+    let seg = '';
+    for (const ox of [0, -TW, TW]) for (const oy of [0, -TH]) {
+      const x0 = Math.round(x + ox), y0 = Math.round(y + oy);
+      if (Math.max(x0, x0 + dx) < 0 || Math.min(x0, x0 + dx) > TW || y0 + dy < 0 || y0 > TH) continue;
+      seg += `M${x0} ${y0}l${dx} ${dy}`;
+    }
     if (r.chance(0.3)) near += seg; else far += seg;
   }
   const col = c.T.night ? '#9aa8c8' : '#dfe6ee';
-  return Ln(far, col, 0.8, O(0.34) + ' stroke-linecap="round"') + Ln(near, col, 1.7, O(0.32) + ' stroke-linecap="round"' + (c.lite ? '' : ` filter="${c.blur(0.9)}"`));
+  const id = c.def('regen', (id) => `<pattern id="${id}" width="${TW}" height="${TH}" patternUnits="userSpaceOnUse">${Ln(far, col, 0.8, O(0.34) + ' stroke-linecap="round"')}${Ln(near, col, 1.7, O(0.32) + ' stroke-linecap="round"')}</pattern>`);
+  return R(0, 0, W, H, `url(#${id})`);
 }
 /** Schnee: Flocken in zwei Lagen, im Wind leicht versetzt */
 export function snowLayer(c) {
   const r = c.r.fork('schnee');
-  let a = '', b = '';
+  const aw = [], bw = [];
   for (let i = 0; i < 260; i++) {
-    const x = r.range(0, W), y = r.range(0, H), big = r.chance(0.25);
-    if (big) b += circ(x, y, r.range(2.2, 3.6)); else a += circ(x, y, r.range(0.9, 1.8));
+    const x = Math.round(r.range(0, W)), y = Math.round(r.range(0, H)), big = r.chance(0.25);
+    (big ? bw : aw).push([`M${x} ${y}h.01`, big ? r.range(2.2, 3.6) : r.range(0.9, 1.8)]);
   }
-  return P(a, '#ffffff', O(0.8)) + P(b, '#ffffff', O(0.75) + (c.lite ? '' : ` filter="${c.blur(0.8)}"`));
+  // Flocken als Punkte (runde Strichenden, Breite = Durchmesser), nach Größe in drei Stufen gebündelt: halb so viel
+  // Text wie Kreise (Platz für die Materialien)
+  const grp = (L, lo, hi) => [0, 1, 2].map((i) => {
+    const d = L.filter(([, rr]) => Math.min(2, Math.floor(((rr - lo) / (hi - lo)) * 3)) === i).map(([sg]) => sg).join('');
+    return d ? `<path d="${d}" stroke-width="${n(2 * (lo + ((hi - lo) * (i + 0.5)) / 3))}"/>` : '';
+  }).join('');
+  return `<g fill="none" stroke="#fff" stroke-linecap="round" opacity=".8">${grp(aw, 0.9, 1.8)}</g><g fill="none" stroke="#fff" stroke-linecap="round" opacity=".75"${c.lite ? '' : ` filter="${c.blur(0.8)}"`}>${grp(bw, 2.2, 3.6)}</g>`;
 }
 /** Nebel liegt unten: dicht über dem Boden in der Ferne, nach oben dünn; vorn klar */
 export function fogLayer(c) {

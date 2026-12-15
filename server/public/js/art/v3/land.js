@@ -4,6 +4,7 @@
 // Windräder (Rotor gegen den Wind gedreht), eine Stromtrasse (Leiterseile hängen durch) oder ein Solarfeld.
 import { streetTree, contact, castBox, castPole, mix, lighten, darken, n, dq, P, R, C, E, Ln, G, O, circ, bumpy, glow } from './core.js';
 import { building } from './bauten.js';
+import { groundTex, metalStops, metalSphere } from './material.js';
 
 export const BGS = ['industrie', 'felder', 'huegel', 'moor', 'weinberge', 'duenen', 'steinbruch', 'berge', 'seewald'];
 
@@ -110,6 +111,9 @@ export function build(c, p, r, pl) {
     }
     zA = zB;
   }
+  // Material (material.js): Halme über Wiesen und Feldern (stehen senkrecht, deshalb nicht verkürzt), im Schnee
+  // Verwehungen und Trittspuren; Dünen und Steinbruch bleiben glatt bzw. steinig
+  ground += groundTex(c, snow ? 'schnee' : bg === 'duenen' ? 'beton' : bg === 'steinbruch' ? 'stein' : 'gras', 1, 600, 0, { up: !snow && bg !== 'duenen' && bg !== 'steinbruch', a: bg === 'duenen' ? 0.5 : 1 });
   if (c.lakeS) { ground += c.lakeS; c.lakeS = ''; }
   // Moor: Wasserlöcher spiegeln den Himmel
   if (bg === 'moor') for (let i = 0; i < 6; i++) { const X = gr.range(-40, 40), Z = gr.range(12, 120), [x, y] = c.p(X, 0, Z), rx = c.sx(gr.range(3, 8), Z); ground += E(x, y, rx, Math.max(1.5, rx * 0.12), mix(T.sky[2], '#3a4a50', 0.3), O(0.85)); }
@@ -194,7 +198,7 @@ function cylinder(c, X, Z, rad, h, col) {
   c.shadowOn(castBox(c, X - rad, X + rad, Z, Z + 2 * rad, h, 0) + contact(c, X, 0, Z + rad, 2 * rad + 1, 2 * rad, 0.35));
   const a = c.p(X - rad, 0, Z), b = c.p(X + rad, h, Z), ry = Math.max(1, (c.p(X, h, Z)[1] - c.p(X, h, Z + 2 * rad)[1]) / 2);
   const lit = c.side > 0;
-  const fill = c.lgu([[0, c.air(c.shade(col, [lit ? -1 : 1, 0, -0.3]), Z)], [0.65, c.air(c.shade(col, [0, 0, -1]), Z)], [1, c.air(c.shade(col, [lit ? 1 : -1, 0, -0.3]), Z)]], a[0], 0, b[0], 0);
+  const fill = c.lgu(metalStops(c, c.air(c.shade(col, [0, 0, -1]), Z), lit, 0.8), a[0], 0, b[0], 0);
   let s = R(a[0], b[1], b[0] - a[0], a[1] - b[1], fill) + E((a[0] + b[0]) / 2, a[1], (b[0] - a[0]) / 2, ry, fill);
   s += E((a[0] + b[0]) / 2, b[1], (b[0] - a[0]) / 2, ry, c.air(c.T.snow ? '#f2f5f8' : lighten(col, 0.1), Z));
   return s;
@@ -209,8 +213,7 @@ function sphere(c, X, Z, rad) {
   for (const dx of [-0.7, -0.25, 0.25, 0.7]) { const a = c.p(X + dx * rad, 0, Z + rad * 0.4), b = c.p(X + dx * rad * 0.9, Y - rad * 0.3, Z + rad * 0.4); legs += `M${n(a[0])} ${n(a[1])}L${n(b[0])} ${n(b[1])}`; }
   s += Ln(legs, c.air('#6a6e76', Z), Math.max(1, c.sx(0.5, Z)));
   const [x, y] = c.p(X, Y, Z + rad), rr = c.sx(rad, Z + rad);
-  const lx = c.side;
-  s += C(x, y, rr, c.rgu([[0, c.air('#ffffff', Z)], [0.6, c.air('#d8dce2', Z)], [1, c.air(c.shade('#9aa2ac', [0, 0, -1]), Z)]], x + lx * rr * 0.35, y - rr * 0.4, rr * 1.4));
+  s += metalSphere(c, x, y, rr, c.air(c.shade('#e2e6ea', [0, 0, -1], 0.95), Z), Z);
   s += Ln(`M${n(x - rr)} ${n(y)}Q${n(x)} ${n(y + rr * 0.25)} ${n(x + rr)} ${n(y)}`, c.air('#8a929c', Z), Math.max(0.5, c.sx(0.2, Z)), O(0.6));
   return s;
 }

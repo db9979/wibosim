@@ -3,6 +3,7 @@
 // Waage vor dem Gericht, Gewächshaus, gesperrter Grenzübergang, Kontrollpunkt mit Schranke und Straßensperre mit
 // Warnleuchten. Alles in Metern, auf dem Boden (Fußpunkt gemeldet), mit Licht aus einer Richtung, Kontakt- und
 // Schlagschatten, nachts mit echten Lichtquellen. Nur erfundene Namen.
+import { metalStops } from './material.js';
 import { mix, lighten, darken, n, dq, P, R, C, E, Ln, G, O, clamp, glow, castPole, contact, castBox, lamp } from './core.js';
 import { solid, shadowBox, rq, rqd, textAt, door, grid } from './bau3.js';
 import { standing } from './figur.js';
@@ -26,7 +27,9 @@ export function cylV(c, X, Z, Y0, Y1, rad, col, o = {}) {
   const a = c.p(X - rad, Y1, Z), b = c.p(X + rad, Y0, Z), w = Math.max(0.6, b[0] - a[0]);
   const L = (c.side ?? 1) > 0, base = c.air(c.shade(col, [0, 0, -1], 0.95), Z, o.air ?? 0.85);
   const dk = darken(base, 0.3), hi = lighten(base, o.gloss ?? 0.14);
-  const fill = w < 2 ? base : c.lgu([[0, L ? dk : hi], [L ? 0.66 : 0.34, L ? hi : mix(hi, base, 0.4)], [1, L ? mix(base, dk, 0.3) : dk]], a[0], 0, a[0] + w, 0);
+  // Metall (material.js): Glanzkante zur Lichtseite, Kernschatten, Reflexlicht am Rand; o.metal === false: matt
+  const fill = w < 2 ? base : o.metal === false ? c.lgu([[0, L ? dk : hi], [L ? 0.66 : 0.34, L ? hi : mix(hi, base, 0.4)], [1, L ? mix(base, dk, 0.3) : dk]], a[0], 0, a[0] + w, 0)
+    : c.lgu(metalStops(c, base, L, (o.gloss ?? 0.14) / 0.14 * 0.8), a[0], 0, a[0] + w, 0);
   const ry = Math.max(0.3, w * 0.16);
   let s = P(`M${n(a[0])} ${n(a[1])}V${n(b[1])}A${n(w / 2)} ${n(ry)} 0 0 0 ${n(a[0] + w)} ${n(b[1])}V${n(a[1])}z`, fill);
   if (Y1 < c.camY && w > 3) s += E(a[0] + w / 2, a[1], w / 2, ry, lighten(base, 0.06));

@@ -157,6 +157,7 @@ Palette, Ausschnitt, Bildzeichen) und ist je Plan deterministisch; Listen- und G
 | `v3/sport.js` | Sport (`SPORT_M`): Stadion mit Tribüne, Flutlicht und Bandenwerbung erfundener Sponsoren, Anzeigetafel, Pokalübergabe mit Konfetti, Siegerpodest, Zieleinlauf mit Zielbogen und Uhr, Vereinsfest mit Wimpeln; Vereine sind erfunden (Nordhafen, Seefeld, Kantenburg, Wiborg, Holmstedt, Altmarkt) |
 | `v3/kueste.js` | Küste (`KUESTE_M`, Familie `wasser`): Reede (wartende Frachter weit draußen, Lotsenboot, Tonnen, Fernrohr am Kai), Leuchtturm auf der Mole (Steinschüttung, Gischt, nachts Lichtkegel), Bogenbrücke über den Fluss (Pfeiler, Fahrbahn mit Verkehr, Laternen) |
 | `v3/saison.js` | Jahreszeiten auf dem Land (`SAISON_M`): Schneesturm (Räumfahrzeug mit schrägem Schild und Rundumleuchten, Schneestangen, Auto im Graben mit Warnblinker, Schneetreiben in Böen; Tageszeit immer Schnee oder Nacht), Weinlese (Rebzeilen quer zum Blick, Leserinnen in den Gassen, Kisten, Traktor mit Traubenwagen am Wirtschaftsweg) |
+| `v3/material.js` | Materialbibliothek: Grundfarben (`MAT`, `mat()` nach Wetter), Oberflächen als SVG-Muster (Asphalt, Beton, Sichtbeton, Ziegel, Putz, Pflaster, Gras, Wasser, Holz, Stein, Schnee), Bodenbänder in Fluchtperspektive (`groundTex`), Flecken (`stains`), Fahrbahnverschleiß (`roadWear`), Nässeglanz (`wetSheen`), Glasfassade (`glassFace`), Metall mit Glanzkante (`metalStops`, `metalSphere`) |
 | `v3/index.js` | Weiche `v3Supports(plan)`, `renderV3(plan, { detail, idp, label, fx, feet, dims, sizes })` |
 | `v3/raster.js` | Rasterzwischenspeicher (siehe unten) |
 
@@ -349,6 +350,59 @@ beide unter den Budgets. Der E-Ink-Weg (resvg, Listenbild ohne Foto) ist unverä
 Tageszeit, Himmel mit Dunst, Sonne, Mond und Wolkenunterseite, E-Ink-Listenbild ohne gemischten Weichzeichner),
 `grafikqual.test.js` (Innenräume nachts mindestens 75 % der Tageshelligkeit, gerastert mit resvg; Inschriften nachts
 hell mit Schatten, tagsüber dunkel; Preismast in allen Ausschnitten ganz im Bild).
+
+### Oberflächen und Materialien (material.js)
+
+Vierter Schritt Richtung Pressefoto: Flächen sind nicht mehr einfarbig, sondern haben die Oberfläche ihres Materials.
+Ein Material ist eine **Grundfarbe** (`MAT`, über `mat(c, name, { up })` nach Wetter) plus eine **Struktur** als
+SVG-Muster. Die Struktur ist eine Kachel in Metern aus Schwarz und Weiß mit geringer Deckkraft; sie liegt über der
+beleuchteten Grundfarbe und passt deshalb zu jeder Farbe, jedem Licht und jeder Tageszeit.
+
+| Material | Kachel | Inhalt |
+|---|---|---|
+| `asphalt` | 6 × 6 m | Splitt (Punkte), ausgebesserte Flicken mit Kante, Risse |
+| `beton` | 8 × 8 m | Körnung, kleine Ölflecken, Risse |
+| `sichtbeton` | 5 × 2,5 m | Schalungsfugen, Ankerlöcher, Tafeln in leicht verschiedenen Tönen, Wasserfahnen |
+| `ziegel` | 1,5 × 0,48 m | Läuferverband, drei Brenntöne, helle Fugen |
+| `putz` | 7 × 7 m | leichte Fleckigkeit (weiche Kapseln), Sand |
+| `pflaster` | 5 × 5 m | Körnung, Kaugummiflecken |
+| `gras` | 1,6 × 0,6 m | Halme (stehen, werden in der Tiefe nicht verkürzt) |
+| `wasser` | 7,2 × 2,4 m | unregelmäßige Wellen, hell (Himmel) und dunkel |
+| `holz`, `stein`, `schnee` | – | Maserung (Parkett), Steinplatten, Verwehungen mit Trittspuren |
+
+- **Eine Kachel je Szene.** Die Kachel entsteht einmal je Szene und Material aus dem Szenen-Seed
+  (`c.r.fork('mat' + name)`, deterministisch). Größen sind Verweise darauf (`<pattern href="#…" patternTransform>`) in
+  Stufen von 2^(1/4); das kostet wenige Byte je Stufe. Körner sind Striche der Länge 0,1 mit runden Enden (Punkte),
+  Flecken kurze dicke Striche (Kapseln).
+- **Boden** (`groundTex`): in Tiefenbändern (Verhältnis 1,6) mit der Verkürzung der Fluchtperspektive; weiter hinten,
+  wo das kleinste Merkmal unter 0,9 px fällt, bleibt die Fläche glatt (wie im Foto). Flecken (`stains`) sind in der
+  Welt verteilt (keine sichtbare Wiederholung), weiche radiale Verläufe. Straßen bekommen Reifenspuren und
+  Ölstreifen je Fahrspur (`roadWear`).
+- **Wände** (`texOn`, `texBig`): nur Flächen, die im Bild groß genug sind (Liste ab 9000 px², Großbild ab 4000 px²);
+  Ziegel und Sichtbeton an der Fassadenecke ausgerichtet. Speicher → Ziegel, Büro → Sichtbeton oder Putz, Halle →
+  Beton, Altbau → Putz, Stadthäuser teils Ziegel.
+- **Glas** (`glassFace`): Grundglas, Himmel oben hell mit schrägem Lichtstreif, bei Tag unten das Gegenüber als
+  dunkle Silhouette mit Fensterreihen, Scheiben in leicht verschiedener Helligkeit (Neigung) und Rahmen als Raster an
+  der Fassade ausgerichtet; nachts erleuchtete Felder (`curtainLights`).
+- **Wasser**: Fresnel-Verlauf (zum Horizont heller) plus Wellenkachel (statt 170 Einzellinien); nachts schwächer.
+- **Metall** (`metalStops`, `metalSphere`): Zylinder mit schmaler Glanzkante, Kugeln mit Horizontband, Bodenreflex
+  und Glanzpunkt (Tanks, Silos, Kugeltanks).
+- **Wetter und Tageszeit.** Nass: Boden dunkler, in den Reifenspuren helle Wasserfilme, unter Laternen, Fenstern und
+  Scheinwerfern senkrechte Lichtbahnen (`wetSheen`, nicht auf Wasser und nicht innen). Schnee: waagerechte Flächen
+  weiß mit Verwehungen, Fahrspuren als dunkler Matsch, Wände behalten ihr Material. Nachts ist die Struktur auf 55 %
+  gedämpft, bei bedecktem Himmel auf 85 %.
+- **Keine Rauschfilter.** Der frühere feTurbulence-Filter auf Fassaden (`btex`) ist entfernt; kein feComposite
+  (resvg im E-Ink-Weg). Zum Ausgleich der Größe sind Regen ein Muster (Kachel 427 × 360 statt Einzelstriche),
+  Schneeflocken und Sterne Punktpfade, Fensterlichter der fernen Stadt kurze Striche.
+
+**Kosten** (Messung wie oben, 4× gedrosselt, je 88 Läufe abwechselnd vorher/nachher, zwei Durchgänge bei
+Rechnerlast um 5,5–6): Großbild Median 419 → 477 ms und 445 → 421 ms (Mittel +4 %), Liste 143 → 158 ms und
+136 → 140 ms (Mittel +7 %); die Streuung liegt bei ±10 %. Größen: Liste im Mittel 78,4 KB (vorher 77,4), Großbild
+108,9 KB (vorher 109,5), alle Höchstwerte und gzip-Größen unter den Budgets.
+
+**Prüfungen:** `grafikv3.test.js` – Bodenstruktur als eine Kachel je Szene mit Verweisen (deterministisch, keine
+Filter, nachts gedämpft), Wetter (nass dunkler mit Lichtbahn, Schnee nur auf waagerechten Flächen), E-Ink-Auftrag
+(`runJob`) mit Asphalt, Ziegel, Glas und Wasser bei Tag, Regen, Schnee und Nacht ohne Rauschfilter.
 
 ## Qualitätsstandard
 
