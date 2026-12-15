@@ -123,7 +123,12 @@ function fillNow(el) {
   watch(el);
 }
 /** fertiges Bild an die Wetter-Animation melden (sie entscheidet selbst, ob und wie stark es sich bewegt) */
-function watch(el) { el.setAttribute('data-wfx-w', ''); wfxWatch(el, () => metaOf(el.dataset.ill)); }
+function watch(el) {
+  el.setAttribute('data-wfx-w', '');
+  // Stufe 3: großes Bild darf zum Bewegtbild werden (Plan für art/v3/filmraster.js)
+  const film = el.hasAttribute('data-v3') ? () => { const k = el.dataset.ill; return { key: k, plan: plans.get(k) }; } : null;
+  wfxWatch(el, () => metaOf(el.dataset.ill), film);
+}
 /** höchstens ~8 ms je Bild-Takt zeichnen, den Rest im nächsten */
 function pump() {
   const t0 = performance.now();

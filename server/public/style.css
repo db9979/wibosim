@@ -9329,6 +9329,22 @@ html[data-motion="reduce"] svg :is(.wrt, .wcr, .wbo, .wdv, .wwk) { animation: no
 html[data-wfx-pause] .ill *, html[data-wfx-pause] .map-wxl * { animation-play-state: paused !important; }
 html[data-motion="reduce"] .wfx { display: none; }
 .wfx-pref select { min-height: 36px; }
+/* Bewegtbild (art/v3/film.js, filmraster.js): Grundbild ohne Akteure, darüber je Tiefenstaffel die Akteure und eine
+   Vorderplatte; Kamera (Fahrt, Handkamera), Belichtung und Korn. Nur transform und opacity werden animiert. */
+.wmv { position: absolute; left: 50%; top: 50%; width: 100%; height: 100%; transform: translate(-50%, -50%); overflow: hidden; pointer-events: none; z-index: 1; contain: layout paint style; opacity: 0; transition: opacity .7s ease-out; }
+.wmv.on { opacity: 1; }
+.wmv i, .wmv canvas { position: absolute; display: block; }
+.wmv-cam, .wmv-hh, .wmv-wx { inset: 0; }
+.wmv-cam, .wmv-hh { will-change: transform; }
+.wmv-b { inset: 0; width: 100%; height: 100%; }
+.wmv-w { overflow: hidden; will-change: transform; }
+.wmv-f { left: 0; top: 0; width: 100%; height: 100%; will-change: transform; }
+.wmv-ex { inset: 0; background: #000; opacity: 0; will-change: opacity; }
+.wmv-gr { inset: -200px; opacity: .06; background-repeat: repeat; will-change: transform; }
+.wmv-wx > .wfx { left: 0 !important; top: 0 !important; width: 100% !important; height: 100% !important; transform: none; }
+html[data-motion="reduce"] .wmv { display: none; }
+@keyframes wmv-st { from { transform: translateX(0); } to { transform: translateX(-100%); } }
+@keyframes wmv-gr { 0% { transform: translate(0, 0); } 20% { transform: translate(-83px, -41px); } 40% { transform: translate(-29px, -127px); } 60% { transform: translate(-151px, -17px); } 80% { transform: translate(-61px, -97px); } 100% { transform: translate(0, 0); } }
 
 /* Wetterebene der Karte: Kartenkoordinaten, mapzoom.js setzt transform (Ausschnitt) */
 .map-wxl { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; z-index: 0; contain: layout style; }

@@ -5,6 +5,7 @@ import { streetTree, lamp, bench, flag, contact, mix, lighten, darken, n, dq, P,
 import { building, car, farCity, tvTower, facadeCol } from './bauten.js';
 import { plazaGround, dappled, adColumn, bikes, kiosk, pigeons, alley, fountain } from './platz.js';
 import { groundTex, roadWear, stains } from './material.js';
+import { driveBy } from './film.js';
 
 export const BGS = ['skyline', 'bankenviertel', 'altstadt', 'vorstadt'];
 const CARS = ['#2f5d8a', '#e2e0d8', '#8c2f2f', '#3a3a40', '#c8a040', '#4f6d4f', '#9aa2ac'];
@@ -126,7 +127,7 @@ export function build(c, p, r, pl) {
   const nc = or.int(1, 3);
   for (let i = 0; i < nc; i++) {
     const lane = or.chance(0.5), Z = lane ? zr0 + 1.2 : zr0 + 5, dir = lane ? -1 : 1, X = or.range(-span * 0.8, span * 0.8), col = or.pick([...CARS, c.pal.a1]);
-    add(Z, () => car(c, X, Z, dir, col, or));
+    add(Z, () => driveBy(c, X, c.ground(X, Z), Z, dir, 9, 2.15, 1.42, () => car(c, X, Z, dir, col, or), `sc${i}`));
   }
   // Vordergrund: Bäume und Bänke am Rand, abseits des Motivs
   for (const sd of [-1, 1]) {

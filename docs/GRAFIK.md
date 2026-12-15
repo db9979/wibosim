@@ -613,3 +613,54 @@ abschaltbaren HTML-Ebene:
   Knopf „Wetter“ schaltet sie ein und aus (`wibo.mapWx`).
 
 Es werden nur `transform` und `opacity` animiert, keine Filter, keine `var()` in Keyframes.
+
+## Bewegtbild
+
+Das große Nachrichtenbild (Lesemodus, Aufmacher; Stufe 2 der Wetteranimation) wirkt wie ein Ausschnitt aus einer
+Fernsehaufnahme. Listenbilder bleiben wie bisher dezent; bei „Animationen reduzieren“ (Spieleinstellung oder
+`prefers-reduced-motion`), „Wetter animieren: aus/dezent“ und verstecktem Tab gibt es keine Ebene bzw. sie steht still –
+es bleibt das heutige stehende Bild. Server, E-Ink-Infomonitor und Listen rufen `renderV3` ohne `film` auf: Byte für
+Byte unverändert.
+
+**Aufbau.** `renderV3(p, { detail: 'big', foto: {}, film: {} })` (art/v3/film.js) zeichnet das Grundbild **ohne** die
+Akteure und liefert sie getrennt:
+- `mover(c, spec, fn)` meldet einen Akteur an (Budget: `FILM.maxEl` = 25 bewegte Elemente samt Kamera, Handkamera,
+  Belichtung und Korn; Höchstzahl je Art in `FILM.cap`). Ohne Film, im Spiegelbild oder ohne Budget zeichnet `fn` wie
+  immer. Akteure: gehende Menschen (`paceFig`: eine im stehenden Bild gehende Figur geht im Film im Profil hin und her,
+  mit Größe und Kleidung der stehenden Fassung; `crossers`: Passanten nah an der Kamera, die quer durchs ganze Bild
+  gehen, nur wo ihr Tempo 0,95 bis 1,7 m/s zur Schleife passt), Stehende verlagern das Gewicht (`swayFig`, Wiegen um
+  die Füße), Autos und Busse fahren durch (`driveBy`, Periode T/k), Fahnentücher wehen (`waveFlag`, 10 Posen einer Welle,
+  Mast bleibt im Grundbild), Schiffe schaukeln (`rockShip`, Spiegelung bleibt), Kranseile und -lasten heben und senken
+  sich (`hoist`). Rauch, Wasserglitzern, Fenster und Wetter kommen weiter aus weatherfx.js; diese Ebene fährt mit der
+  Kamera mit (`.wmv-wx`).
+- Gang (art/v3/gang.js): Profilfigur mit echtem Schrittzyklus (Ferse setzt auf, Fuß rollt ab, Schwungphase, Becken hebt
+  sich in der Standphase, Arme gegengleich). Je Doppelschritt 12/16/20 Posen; die Figur rückt mit jeder Pose um genau
+  Doppelschritt / Posen weiter (gestufte Bewegung `steps()`): der Fuß am Boden steht still.
+- **Verdeckung:** jede Stelle, an der ein Akteur gezeichnet worden wäre, trägt eine Marke; `filmSplit` merkt sich, was
+  im selben Auftrag danach kommt (z. B. die Hauswand vor der Fahne). Akteure, zwischen denen nichts gezeichnet wird,
+  bilden eine Staffel (höchstens `FILM.bands` = 5); über jeder Staffel liegt eine **Vorderplatte** – das entwickelte
+  Grundbild, ausgeschnitten auf alles, was danach gezeichnet wird. Keine Masken auf Figuren, keine Löcher im Grundbild.
+- **Look:** Atlas der Posen (SVG mit Zellen), Licht- und Farbstimmung (`postLayer`, je Mischmodus), Nebelschleier vor
+  dem Akteur, Tonwerte und Vignette an seinem Platz im Bild; Tiefenunschärfe nach seiner Tiefe wie im Grundbild. Lange
+  Schatten am Morgen und Abend laufen nach 1,5 Körperhöhen weich aus (Speicher).
+- **Kamera:** langsame Fahrt (heranfahren oder schwenken und zurück, Maßstab 1,045 bis etwa 1,09); Reportage (Protest,
+  Krise, Verkehr, Straße, Hafen, Werft, Altstadt …) aus der Hand mit weichem Zittern (8 Stützpunkte, Periode T/2),
+  sonst vom Stativ ruhig; Belichtung atmet (schwarze Ebene, Deckkraft bis 0,055); Korn springt fünfmal je 0,5 s.
+
+**Schleife:** T = 8 bis 12 s (Schritte von 0,5 s) aus dem Meldungsschlüssel (eigener Zufallszweig `|film`); alle
+Perioden sind T/k, wer rechts hinausgeht, kommt links wieder herein (Start außerhalb des Bildes), Gehende wenden genau
+zwischen zwei Doppelschritten. Gleiche Meldung → gleicher Film.
+
+**Browser** (art/v3/filmraster.js, fx/wxanim.js): erst wenn ein großes Bild sich bewegen darf, wird filmraster.js
+nachgeladen und der Film einmal je Meldung gerechnet (Grundbild über foto.js, Posenstreifen, Vorderplatten; in
+Leerlaufschritten; höchstens zwei Filme gemerkt), dann als `span.wmv` über das `<img>` gelegt und eingeblendet. Animiert
+werden nur `transform` und `opacity` (Keyframes inline je Bild, gezählt über „animation:“).
+
+**Prüfungen:** src/grafikfilm.test.js (Determinismus, Perioden teilen T, ≤ 25 Elemente, keine Ebene bei reduzierter
+Bewegung, kein Akteur doppelt, Vorderplatten über ihrer Staffel, gültiges SVG).
+
+**Messung** (Playwright, Chromium ohne GPU, Telefon 390 px mit Pixeldichte 2, Raster 800 × 450, CPU 4× gedrosselt,
+8 Prüfszenen): 60 Bilder/s in allen Szenen, keine langen Aufgaben während der Wiedergabe; laut Tracing kostet die
+laufende Ebene den Hauptthread etwa 0,2 % (alle Animationen laufen im Compositor, kein Neuzeichnen). Einmaliges Bauen
+des Films 0,6 bis 2 s (gedrosselt, in Leerlaufschritten; längster Schritt etwa 250 ms gedrosselt). 7 bis 16 bewegte
+Elemente je Bild, Ebene 2 bis 5 KB HTML; Posenstreifen höchstens `FILM.strip` = 8192 px breit.

@@ -7,6 +7,7 @@ import { building, farCity, tvTower, facadeCol } from './bauten.js';
 import { strip, planter } from './stadt.js';
 import { plazaGround, dappled, adColumn, bikes, kiosk, pigeons, alley, fountain } from './platz.js';
 import { groundTex, texK, stains } from './material.js';
+import { rockShip, hoist } from './film.js';
 
 export const BGS = ['hafen', 'werft', 'kanal', 'bucht', 'promenade', 'fluss', 'kueste'];
 const QY = 1.3;   // Höhe der Kaikante über dem Wasser (m)
@@ -279,9 +280,18 @@ function crane(c, xs, z, side, r) {
   s += R(Math.min(g0[0], g1[0]), g1[1], Math.abs(g1[0] - g0[0]), g0[1] - g1[1], c.air('#4a4c52', zb, 0.8));
   // Laufkatze mit senkrecht hängender Last (Container) über dem Schiff
   const tx = legX0 - side * r.range(12, 30), t = c.p(tx, yb, zb), hookY = Y + r.range(8, 22), h = c.p(tx, hookY, zb);
-  s += R(t[0] - c.sx(1.5, zb), t[1] - c.sx(0.5, zb), c.sx(3, zb), c.sx(1.4, zb), dk) + Ln(`M${n(t[0] - c.sx(0.6, zb))} ${n(t[1])}V${n(h[1])}M${n(t[0] + c.sx(0.6, zb))} ${n(t[1])}V${n(h[1])}`, '#2a2a2e', Math.max(0.5, lw * 0.25));
-  const cw = c.sx(6, zb), ch = c.sx(2.6, zb);
-  s += R(h[0] - cw / 2, h[1], cw, ch, c.air(r.pick(BOX), zb, 0.8));
+  const cw = c.sx(6, zb), ch = c.sx(2.6, zb), boxCol = c.air(r.pick(BOX), zb, 0.8);
+  const ropes = () => Ln(`M${n(t[0] - c.sx(0.6, zb))} ${n(t[1])}V${n(h[1])}M${n(t[0] + c.sx(0.6, zb))} ${n(t[1])}V${n(h[1])}`, '#2a2a2e', Math.max(0.5, lw * 0.25));
+  const load = () => R(h[0] - cw / 2, h[1], cw, ch, boxCol);
+  if (c.film && c.mirror == null) {
+    // Bewegtbild: die Last hebt sich und senkt sich wieder (Seile kürzer und länger); Laufkatze und Ausleger stehen
+    const lift = -c.sx(Math.min(5, (hookY - Y) * 0.4), zb);
+    s += R(t[0] - c.sx(1.5, zb), t[1] - c.sx(0.5, zb), c.sx(3, zb), c.sx(1.4, zb), dk);
+    s += hoist(c, z, [t[0] - c.sx(0.8, zb), t[1], t[0] + c.sx(0.8, zb), h[1]], [h[0] - cw / 2 - 1, h[1] - 1, h[0] + cw / 2 + 1, h[1] + ch + 1], lift, ropes, load, `kran${n(z)}`);
+  } else {
+    s += R(t[0] - c.sx(1.5, zb), t[1] - c.sx(0.5, zb), c.sx(3, zb), c.sx(1.4, zb), dk) + ropes();
+    s += load();
+  }
   if (c.T.night || c.T.lamps) { s += glow({ ...c, L: 3 }, t[0], t[1] + c.sx(1, zb), Math.max(6, c.sx(5, zb)), '#ffe0a0', '#fff8e0', 0.9); c.lights.push([t[0], t[1], c.p(tx, 0, zb)[1], '#ffe0a0']); }
   return s;
 }
@@ -327,6 +337,10 @@ function freighter(c, x0, x1, z0, z1, r, side) {
 
 /** Segelboot auf dem Wasser, Mast senkrecht, Segel im Wind */
 function sailboat(c, X, Z, r) {
+  if (c.film && c.mirror == null) { const a = c.p(X - 5, 13, Z), b = c.p(X + 5.5, -0.6, Z); return rockShip(c, Z, [a[0], a[1], b[0], b[1]], c.sx(0.18, Z), 1.4, () => sailboatRaw(c, X, Z, r), `boot${n(X)}`); }
+  return sailboatRaw(c, X, Z, r);
+}
+function sailboatRaw(c, X, Z, r) {
   c.foot('Boot', X, 0, Z);
   c.ship('Segelboot', X - 4, X + 4, Z, Z + 1.5);
   const a = c.p(X - 4, 0, Z), b = c.p(X + 4, 0, Z), d = c.p(X + 3.3, 1.2, Z), e = c.p(X - 3.6, 1.2, Z), m = c.p(X, 12, Z), mb = c.p(X, 1.2, Z);
@@ -337,6 +351,10 @@ function sailboat(c, X, Z, r) {
 }
 /** Lastkahn auf dem Fluss */
 function barge(c, X, Z, r) {
+  if (c.film && c.mirror == null) { const a = c.p(X - 21, 7.5, Z), b = c.p(X + 21, -0.6, Z); return rockShip(c, Z, [a[0], a[1], b[0], b[1]], c.sx(0.1, Z), 0.35, () => bargeRaw(c, X, Z, r), `kahn${n(X)}`); }
+  return bargeRaw(c, X, Z, r);
+}
+function bargeRaw(c, X, Z, r) {
   c.foot('Kahn', X, 0, Z);
   c.ship('Lastkahn', X - 20, X + 20, Z, Z + 9);
   return c.box(X - 20, X + 20, 0, 2.6, Z, Z + 9, (nm, F, w, h, nv) => P(F.q(0, 0, w, h), c.air(c.shade(nm === 'top' ? '#5a4a3a' : '#3a3e46', nv), Z, 0.9)))
