@@ -8,6 +8,8 @@
 // Straßen, weitere Orte und Dörfer (geodata.js DOERFER) erscheinen erst ab Detailstufe 2 bzw. 3.
 import { VIEW, REGION_D, OUTLINE_D, COAST_D, SEA_D, LAKE_D, RIVER_D, ISLANDS_D, NEIGHBOR_D, CITIES, LABEL_AT, DECO, SLOTS } from './geopaths.js';
 import { REGIONS, REGION_IDS, ORTE, DOERFER } from './geodata.js';
+import { reliefUrl, orderRelief } from './relief.js';
+import { ROAD_MW, ROAD_MAIN, ROAD_MINOR, BRIDGES } from './roadpaths.js';   // Straßennetz (scripts/roadgen.mjs)   // Gelände als Rasterbild (Schummerung, Wald, Felder, Städte)
 import { mapWxHtml } from './mapwx.js';   // Wetterebene (ziehende Wolken, Regen, Schnee, Gewitter, Nebel, Wind)
 
 export const LAYERS = { firmen: 'Firmensitze', stimmung: 'Stimmung & Proteste', wahl: 'Wahl', energie: 'Energie & Wetter' };
@@ -102,45 +104,6 @@ export const lodCls = (z) => { const l = lodOf(z); return `${l >= 2 ? ' l2' : ''
 export const regionView = (k, z = 2) => (LABEL_AT[k] ? clampView({ z, cx: LABEL_AT[k][0], cy: LABEL_AT[k][1] }) : clampView(null));
 /** Gruppe, die beim Zoomen gegen die Vergrößerung gehalten wird (Punkt x,y bleibt fest): CSS skaliert mit --iz */
 const mk = (x, y) => `style="transform-origin:${x}px ${y}px"`;
-/** Kleine feste Zahl in [-1, 1] aus zwei Punkten (gleiche Strecke, gleicher Schwung, unabhängig von der Richtung) */
-function wobble(a, b, salt) {
-  const [p, q] = a.x < b.x || (a.x === b.x && a.y <= b.y) ? [a, b] : [b, a];
-  let h = 2166136261;
-  for (const ch of `${p.x},${p.y},${q.x},${q.y},${salt}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
-  return ((h >>> 0) % 2001) / 1000 - 1;
-}
-/** Geschwungene Verbindung als kubische Kurve: zwei Stützpunkte seitlich versetzt, mal als Bogen, mal als S-Kurve */
-function curve(a, b, amt) {
-  const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
-  const nx = -dy / len, ny = dx / len;
-  const off = len * amt;
-  const w1 = wobble(a, b, 1), w2 = wobble(a, b, 2);
-  const s1 = (0.55 + 0.45 * Math.abs(w1)) * Math.sign(w1 || 1);
-  const s2 = Math.abs(w2) > 0.4 ? -s1 * 0.8 : s1 * (0.6 + 0.3 * Math.abs(w2));   // S-Kurve oder Bogen
-  const r = (v) => Math.round(v * 10) / 10;
-  const c1x = a.x + dx * 0.3 + nx * off * s1, c1y = a.y + dy * 0.3 + ny * off * s1;
-  const c2x = a.x + dx * 0.7 + nx * off * s2, c2y = a.y + dy * 0.7 + ny * off * s2;
-  return `M${a.x} ${a.y}C${r(c1x)} ${r(c1y)} ${r(c2x)} ${r(c2y)} ${b.x} ${b.y}`;
-}
-/** Straßen: kleine Städte zur größten Stadt ihrer Region, große Städte zur Hauptstadt */
-function roadsD() {
-  const cap = CITIES.find((c) => c.size === 3);
-  const seg = [];
-  for (const c of CITIES) {
-    if (c.size === 3) continue;
-    const hub = c.size === 2 ? cap : (CITIES.find((x) => x.region === c.region && x.size >= 2) ?? cap);
-    if (hub && hub !== c) seg.push(curve(c, hub, 0.16));
-  }
-  return seg.join('');
-}
-/** Feldwege von den Dörfern zur nächsten Stadt ihrer Region */
-function tracksD() {
-  return DOERFER.map((d) => {
-    const near = CITIES.filter((c) => c.region === d.region).sort((a, b) => Math.hypot(a.x - d.x, a.y - d.y) - Math.hypot(b.x - d.x, b.y - d.y))[0];
-    return near ? curve(d, near, 0.24) : '';
-  }).join('');
-}
-
 /**
  * Karte als SVG. opts: {id, layer, compact, focus (Kürzel), sites ([Regionen]), sel (Region), title, view ({z, cx, cy})}.
  * Die große Karte ist zoombar (Klasse zoomable): Städte, Beschriftungen, Firmen und Werte stehen in Gruppen (mk), die
@@ -160,23 +123,34 @@ export function wiboMapSvg(data, opts = {}) {
   o.push(`<defs><linearGradient id="${id}-sea" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="320"><stop offset="0" stop-color="#8fc0de"/><stop offset="1" stop-color="#b9dcef"/></linearGradient>`
     + `<filter id="${id}-sh" x="-5%" y="-5%" width="110%" height="115%"><feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#2d3b48" flood-opacity=".18"/></filter></defs>`);
   // Hintergrund über den Kartenrand hinaus (breitere Rahmen zeigen Nachbarland und Meer statt leerer Flächen)
+  // Gelände (relief.js): fertiges Rasterbild mit Meer, Schummerung und Bodenbedeckung; bis es da ist, die flache Karte
+  const rel = reliefUrl();
+  if (!rel) orderRelief();
   if (compact) o.push(`<rect width="${VIEW[0]}" height="${VIEW[1]}" fill="#ebe7da"/>`);
   else o.push(`<rect x="-3000" y="-3000" width="${VIEW[0] + 6000}" height="${VIEW[1] + 6000}" fill="#ebe7da"/><path d="M-3000 -3000H${VIEW[0] + 3000}V282H${VIEW[0]}V0H0V300H-3000Z" fill="url(#${id}-sea)"/>`);
-  o.push(`<path d="${SEA_D}" fill="url(#${id}-sea)"/>`);
+  if (rel) o.push(`<image class="map-relief" href="${rel}" x="0" y="0" width="${VIEW[0]}" height="${VIEW[1]}" preserveAspectRatio="none"/>`);
+  else o.push(`<path d="${SEA_D}" fill="url(#${id}-sea)"/>`);
   for (const nd of NEIGHBOR_D) o.push(`<path class="map-nb" d="${nd}" fill="none" stroke="#b9b3a2" stroke-width="2" stroke-dasharray="7 6"/>`);
   if (!compact) o.push(`<text x="70" y="40" class="map-sea-t">Nordmeer</text><text x="40" y="740" class="map-nb-t">Nachbarland</text><text x="960" y="560" class="map-nb-t" text-anchor="end">Nachbarland</text>`);
-  for (const isl of ISLANDS_D) o.push(`<path d="${isl}" fill="#d9e3c4" stroke="#fff" stroke-width="2"/>`);
-  o.push(`<path d="${OUTLINE_D}" fill="#f4efe0" filter="url(#${id}-sh)"/>`);
+  if (!rel) {
+    for (const isl of ISLANDS_D) o.push(`<path d="${isl}" fill="#d9e3c4" stroke="#fff" stroke-width="2"/>`);
+    o.push(`<path d="${OUTLINE_D}" fill="#f4efe0" filter="url(#${id}-sh)"/>`);
+  } else for (const isl of ISLANDS_D) o.push(`<path d="${isl}" fill="none" stroke="#5f8fae" stroke-width="1.6"/>`);
+  // Deckkraft der Regionsfarbe über dem Gelände: Grundkarte nur ein Hauch, Datenebenen deutlich, ohne Gelände voll
+  const fo = (lay, on) => (!rel ? '' : ` fill-opacity="${on ? 0.42 : lay === 'firmen' ? 0.14 : 0.62}"`);
   for (const k of REGION_IDS) {
     const lab = `${REGIONS[k].label}${layer === 'stimmung' && d.mood ? `, Stimmung ${d.mood[k]} (${moodWord(d.mood[k])})` : ''}${layer === 'firmen' ? `, ${placed.filter((f) => f.region === k).length} Firmensitze` : ''}`;
     const cls = `map-reg${sel === k ? ' sel' : ''}${sites.has(k) ? ' site' : ''}`;
-    o.push(compact ? `<path class="${cls}" d="${REGION_D[k]}" fill="${sites.has(k) ? mix(REGIONS[k].hue, '#ffffff', 0.25) : regionFill(d, 'firmen', k)}"/>`
-      : `<path class="${cls}" d="${REGION_D[k]}" fill="${regionFill(d, layer, k)}" data-act="mapReg" data-map="${id}" data-reg="${k}" tabindex="0" role="button" aria-pressed="${sel === k}" aria-label="${esc(lab)}"><title>${esc(REGIONS[k].label)}</title></path>`);
+    o.push(compact ? `<path class="${cls}" d="${REGION_D[k]}" fill="${sites.has(k) ? mix(REGIONS[k].hue, '#ffffff', 0.25) : regionFill(d, 'firmen', k)}"${fo('firmen', sites.has(k))}/>`
+      : `<path class="${cls}" d="${REGION_D[k]}" fill="${regionFill(d, layer, k)}"${fo(layer, false)} data-act="mapReg" data-map="${id}" data-reg="${k}" tabindex="0" role="button" aria-pressed="${sel === k}" aria-label="${esc(lab)}"><title>${esc(REGIONS[k].label)}</title></path>`);
   }
   o.push(`<path class="map-coast" d="${COAST_D}" fill="none" stroke="#5f8fae" stroke-width="2.2" stroke-linejoin="round"/>`);
   o.push(`<path d="${RIVER_D}" fill="none" stroke="#79aed2" stroke-width="${compact ? 5 : 3.2}" stroke-linecap="round" stroke-linejoin="round"/><path d="${LAKE_D}" fill="#9dcbe6" stroke="#79aed2" stroke-width="1.5"/>`);
-  o.push(`<g class="map-deco" aria-hidden="true">${decoSvg(compact)}</g>`);
-  if (!compact) o.push(`<g class="map-roads" aria-hidden="true"><path class="map-road lod2" d="${roadsD()}"/><path class="map-track lod3" d="${tracksD()}"/></g>`);
+  if (!rel) o.push(`<g class="map-deco" aria-hidden="true">${decoSvg(compact)}</g>`);
+  // Straßennetz: Kreisstraßen erst beim Zoomen, Land- und Autobahnen immer (mit heller Einfassung), Brücken als Querstriche
+  if (!compact) o.push(`<g class="map-roads" aria-hidden="true"><path class="map-rd minor lod2" d="${ROAD_MINOR}"/><path class="map-rd main-c" d="${ROAD_MAIN}"/><path class="map-rd main" d="${ROAD_MAIN}"/>`
+    + `<path class="map-rd mw-c" d="${ROAD_MW}"/><path class="map-rd mw" d="${ROAD_MW}"/>${BRIDGES.map(([x, y]) => `<circle class="map-br" cx="${x}" cy="${y}" r="2.2"/>`).join('')}</g>`);
+  else o.push(`<g class="map-roads" aria-hidden="true"><path class="map-rd main-s" d="${ROAD_MAIN}"/><path class="map-rd mw-s" d="${ROAD_MW}"/></g>`);
   // Ebenen
   if (!compact && layer === 'firmen') {
     const max = Math.max(1, ...placed.map((f) => f.mcap ?? 0));

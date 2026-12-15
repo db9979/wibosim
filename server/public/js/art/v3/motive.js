@@ -144,7 +144,7 @@ function portalItems(c, p, pl, r, sc, o) {
  * Bürohaus x0…x1, Tiefe z0…z1, Höhe h; kind 'glas' (Vorhangfassade), 'band' (Fensterbänder), 'stein' (Lochfassade).
  * o: { lobby (Höhe der verglasten Eingangshalle), doorX, canopy, logo (Lage des Logos: 'top'|'lobby'|null), cue, col }
  */
-function office(c, b, r, o = {}) {
+export function office(c, b, r, o = {}) {
   const { x0, x1, z0, z1, h } = b, Y = b.Y ?? 0, w = x1 - x0, kind = b.kind;
   const col = o.col ?? (kind === 'glas' ? '#6f8aa6' : kind === 'band' ? r.pick(['#d8d4cc', '#c8ccd0', '#e2dccf', '#b8c0c8']) : r.pick(STONE));
   c.foot('Bürohaus', (x0 + x1) / 2, Y, z0);

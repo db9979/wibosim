@@ -8190,9 +8190,16 @@ body.has-ticker .map-frame { --map-max-h: max(300px, calc(100dvh - var(--top-h, 
 .map-svg.zoomable .map-reg { stroke-width: 2px; }
 .map-svg.zoomable .map-reg:hover, .map-svg.zoomable .map-reg:focus-visible, .map-svg.zoomable .map-reg.sel { stroke-width: 3.5px; }
 .map-svg.zoomable .map-coast { stroke-width: 1.8px; }
-.map-road, .map-track { fill: none; stroke: #b9a77a; stroke-linecap: round; vector-effect: non-scaling-stroke; }
-.map-road { stroke-width: 1.6px; opacity: .8; }
-.map-track { stroke-width: 1px; stroke-dasharray: 3 3; opacity: .7; }
+/* Straßennetz (art/roadpaths.js): Autobahn orange mit Einfassung, Landstraße gelb, Kreisstraße hell; Breite in Bildpunkten */
+.map-rd { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.map-rd.minor { stroke: #fbf7ec; stroke-width: 1.3px; opacity: .9; }
+.map-rd.main-c { stroke: #8a7a5a; stroke-width: 3.6px; opacity: .55; }
+.map-rd.main { stroke: #f6dc8c; stroke-width: 2.1px; }
+.map-rd.mw-c { stroke: #7a4e22; stroke-width: 5px; opacity: .6; }
+.map-rd.mw { stroke: #f0a23c; stroke-width: 3px; }
+.map-rd.main-s { stroke: #fff6dc; stroke-width: 1.2px; opacity: .9; }
+.map-rd.mw-s { stroke: #f0a23c; stroke-width: 2px; }
+.map-br { fill: #fff; stroke: #5a5048; stroke-width: 1px; vector-effect: non-scaling-stroke; }
 .map-svg:not(.l2) .lod2, .map-svg:not(.l3) .lod3 { display: none; }
 .map-ct { font: 600 17px system-ui, sans-serif; fill: #2d3640; paint-order: stroke; stroke: #fbf8ef; stroke-width: 4px; stroke-linejoin: round; }
 .map-ct.cap { font-size: 21px; font-weight: 800; }
@@ -8320,6 +8327,8 @@ html[data-motion="reduce"] .map-pulse, html[data-motion="reduce"] .map-rot { ani
 .hq-pic { grid-row: 1 / span 2; min-width: 0; border-radius: var(--r-md, 10px); overflow: hidden; line-height: 0; box-shadow: 0 1px 4px rgba(0,0,0,.12); }
 .hq-svg { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; }
 .hq-fig > .hq-pic .hq-svg { height: var(--hqh); width: auto; max-width: 100%; }
+/* Firmensitz als 3D-Illustration (art/v3/sitz.js über ill.js): 16 : 9, gleiche Höhe wie der Lageplan daneben */
+.hq-fig > .hq-pic .hq-ill { height: var(--hqh); width: auto; aspect-ratio: 16 / 9; max-width: 100%; border-radius: 0; }
 .hq-side { display: contents; }
 .hq-loc { grid-row: 1 / span 2; line-height: 0; min-width: 0; }
 .hq-loc .map-svg { width: 100%; }
@@ -8339,6 +8348,7 @@ html[data-motion="reduce"] .map-pulse, html[data-motion="reduce"] .map-rot { ani
   .hq-fig { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
   .hq-pic { grid-row: auto; }
   .hq-fig > .hq-pic .hq-svg { width: 100%; height: auto; }
+  .hq-fig > .hq-pic .hq-ill { width: 100%; height: auto; }
   .hq-side { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 8px 10px; align-items: center; }
   .hq-fig > .hq-side .hq-loc .map-svg { width: 100%; height: auto; }
   .hq-info { grid-column: 2; grid-row: auto; gap: 8px; }
@@ -8680,6 +8690,7 @@ html[data-motion="reduce"] .map-pulse, html[data-motion="reduce"] .map-rot { ani
 /* Großansicht im Firmenporträt: Kopfbild aus dem Firmensitz mit Logo */
 .lk-hero { position: relative; margin: 0 0 14px; border-radius: var(--r-lg); overflow: hidden; border: 1px solid var(--line); background: var(--panel2); aspect-ratio: 16 / 5.4; min-height: 150px; max-height: 270px; width: 100%; }
 .lk-hero-art, .lk-hero-art svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.lk-hero-art > .ill { position: absolute; inset: 0; width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; }
 .lk-hero::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--panel) 92%, transparent) 0%, color-mix(in srgb, var(--panel) 55%, transparent) 42%, transparent 75%); pointer-events: none; }
 .lk-hero-in { position: relative; z-index: 1; height: 100%; display: flex; align-items: center; gap: 16px; padding: 14px 18px; }
 .lk-hero-in .lg-big { width: 96px; height: auto; }

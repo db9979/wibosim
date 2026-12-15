@@ -11,7 +11,13 @@ import { markSvg, markColor } from './logos.js';
 import { wiboMapHtml, wiboMapSvg, regionView } from './art/map.js';
 import { setMapView } from './mapzoom.js';   // Zoom und Verschieben (Element wibo-karte)
 import { hq, todOf, hqStage, tierIdx } from './art/hq.js';
+import { illHtml } from './art/ill.js';   // Stufe 3: Firmensitz als gerastertes Foto-Bild (wie Nachrichtenbilder)
+import { rasterOk } from './art/v3/raster.js';
+import { planScene } from './art/scene.js';
+import { MOTIFS } from './art/motifs/index.js';
+import { sitzPlan } from './art/v3/sitz.js';
 import { REGIONS, regionOfHq, regionOfLabel } from './art/geodata.js';
+import { onRelief } from './art/relief.js';   // Gelände der Karte: sobald gerechnet, Karten neu zeichnen
 import { store } from './util.js';
 
 let geo = null, at = 0, pending = null;
@@ -36,6 +42,7 @@ function refresh() {
     if (fn) el.outerHTML = fn();
   }
 }
+onRelief(() => refresh());
 const frag = (key, fn) => { frags.set(key, fn); if (!geo || Date.now() - at > MAX_AGE) loadGeo(); return fn(); };
 
 // ---------------------------------------------------------------- große Karte
@@ -98,8 +105,10 @@ export function hqFigHtml(o) {
     const logo = o.sym ? markSvg(o.sym, o.name ?? '', o.mark !== undefined || o.sector ? { mark: o.mark ?? null, sector: o.sector } : {}) : null;
     let brand = null;
     try { brand = markColor(o.sym, o.name ?? '', o.mark !== undefined || o.sector ? { mark: o.mark ?? null, sector: o.sector } : {}); } catch { /* egal */ }
-    const svg = hq({ seed: o.seed ?? o.sym, stage, sector: o.sector, crisis: o.crisis ?? f?.crisis ?? false, build: o.build ?? f?.build ?? false,
-      phase: hqTod(), after: null, weather: geo?.weather?.[region]?.art ?? null, brand, logo, label: o.sym, name: o.name });
+    const crisis = o.crisis ?? f?.crisis ?? false, build = o.build ?? f?.build ?? false, weather = geo?.weather?.[region]?.art ?? null, phase = hqTod();
+    const svg = rasterOk
+      ? sitzIll({ sym: o.sym, name: o.name, seed: o.seed ?? o.sym, stage, sector: o.sector, region, crisis, build, weather, phase, mark: o.mark })
+      : hq({ seed: o.seed ?? o.sym, stage, sector: o.sector, crisis, build, phase, after: null, weather, brand, logo, label: o.sym, name: o.name });
     const R = REGIONS[region];
     const sites = (f?.sites ?? []).length > 1 ? f.sites.filter((x) => !x.main).map((x) => REGIONS[x.region]?.short).filter(Boolean) : (o.sites ?? []).slice(1);
     return `<figure class="hq-fig ${o.cls ?? ''}" data-geo-frag="${key}"><div class="hq-pic">${svg}</div>
@@ -107,6 +116,19 @@ export function hqFigHtml(o) {
       <div class="hq-info"><figcaption class="small"><b>${esc(['Garage', 'Kleines Büro', 'Bürohaus', 'Hochhaus', 'Campus'][stage])}</b>${R ? ` ${esc(R.dat)}` : ''}${sites.length ? `<span class="muted"> · weitere Standorte: ${esc(sites.join(', '))}</span>` : ''}${(o.crisis ?? f?.crisis) ? '<span class="down"> · in der Krise</span>' : ''}${(o.build ?? f?.build) ? '<span class="muted"> · Baustelle</span>' : ''}</figcaption>${factsHtml(o, f, sites)}
       <button type="button" class="btn ghost small hq-mapbtn" data-act="wiboMapOpen" data-reg="${esc(region ?? '')}" data-sym="${esc(o.sym ?? '')}" aria-label="Karte von Wiborien groß öffnen">Karte groß</button></div></div></figure>`;
   });
+}
+const STAGE_TXT = ['Garage', 'kleines Bürohaus', 'Bürohaus', 'Hochhaus', 'Campus'];
+/**
+ * Firmensitz in der 3D-Illustration (art/v3/sitz.js, gerastert und wie ein Foto entwickelt, siehe ill.js): Stufe,
+ * Branche, Kulisse der Region, echte Tageszeit, Wetter der Region, Baukran bei laufenden Projekten, Logo und Kürzel
+ */
+function sitzIll(o) {
+  let logo = null;
+  try { logo = o.sym ? markSvg(o.sym, o.name ?? '', o.mark !== undefined || o.sector ? { noImg: true, mark: o.mark ?? null, sector: o.sector } : { noImg: true }) : null; } catch { /* ohne Logo */ }
+  const p = sitzPlan(planScene, MOTIFS, { seed: o.seed, stage: o.stage, sector: o.sector, region: o.region, phase: o.phase, weather: o.weather, crisis: o.crisis, build: o.build, logo, ticker: o.sym || null });
+  const R = REGIONS[o.region];
+  const label = `Firmensitz von ${o.name ?? o.sym}: ${STAGE_TXT[p.sitz.stage]}${R ? ` ${R.dat}` : ''}${o.build ? ', mit Baukran' : ''}`;
+  return illHtml(p, { cls: 'hq-ill', label });
 }
 /** kurze Eckdaten neben dem Bild (nur breit sichtbar) */
 function factsHtml(o, f, sites) {

@@ -448,7 +448,7 @@ function truss(c, a, b, h, k, col, lw) {
   return Ln(d, col, lw);
 }
 /** Turmdrehkran: Gittermast, Ausleger mit Laufkatze und Last, Gegenausleger mit Ballast; der Ausleger schwenkt */
-function towerCrane(c, X, Z, Hm, jib, dir, r, o = {}) {
+export function towerCrane(c, X, Z, Hm, jib, dir, r, o = {}) {
   c.foot('Turmdrehkran', X, 0, Z);
   const col = o.col ?? '#e8b52a', dk = c.air(darken(col, 0.25), Z, 0.9), lc = c.air(col, Z, 0.9), lw = Math.max(0.6, c.sx(0.14, Z));
   c.shadowOn(castPole(c, X, Z, Hm * 0.7, 1.6, 0));

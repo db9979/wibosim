@@ -247,6 +247,13 @@ Als echte Szenen bereits früher neu (werke.js, szenen.js): Ölfeld, Gaslager, Z
 (Kryptowährung), Stromtrasse, Mobilfunkmast, Bodenstation (Antennen), Wochenmarkt, Börsengang (Glocke), Bankfiliale
 mit Geldautomat (Münzen).
 
+**Firmensitz (v3/sitz.js).** Das Bild auf der Firmenseite („Übersicht“) ist eine echte Stufe-3-Szene: `sitzPlan()`
+wählt nach Unternehmensstufe das Motiv (0 Garage am Wohnhaus, 1 kleines Bürohaus mit Anbau, ab 2 Werk/Turm/Campus
+je Sektor), den Hintergrund nach Region (`REG_BG`, beim Bau ohne Wasserkulisse), Tageszeit und Wetter aus dem
+Spielstand; Logo und Ticker stehen auf dem Schild. Ein laufender Ausbau setzt Kran, Bauzaun und Container
+(`siteItems`). Die Motive `garage`/`kleinbuero` sind `hidden` und nur explizit wählbar. Ohne Rasterpfad bleibt das
+alte SVG aus `art/hq.js`.
+
 **Offen:** Gesichter der Porträts auf Leinwänden sind noch die alten flachen Porträts; Medaillen und Festhalle sind
 weiter Innenraum-Motive ohne eigene Szene; die Reede in Nacht und Nahaufnahme liegt nahe am Großbild-Budget. (Seit
 „Licht wie im Foto“ behoben: Fertigungshalle nachts zu dunkel, Inschriften von Staatskanzlei und Landgericht nachts
@@ -522,3 +529,18 @@ abschaltbaren HTML-Ebene:
   Knopf „Wetter“ schaltet sie ein und aus (`wibo.mapWx`).
 
 Es werden nur `transform` und `opacity` animiert, keine Filter, keine `var()` in Keyframes.
+
+## Kartengrund und Straßennetz
+
+- `art/relief.js`: Geländebild der Karte (1250 × 950 px, Blob-URL, `.map-relief`), im Browser in Zeitscheiben von
+  10 ms erzeugt (requestIdleCallback): Höhenfeld aus fbm/ridged je Region, Atlasfarben, Felder in gedrehten
+  Blöcken, Weinberge, Moor, Wald, Siedlungsflächen, Hangschattierung von Nordwest, gedämpftes Ausland. Bis es fertig
+  ist, zeichnet die Karte die flachen Flächen; `onRelief()` meldet die Fertigstellung. Ausschalten:
+  `localStorage.wiboRelief = '0'`. Messwerte in `window.__wiboRelief` (rund 1 s Rechenzeit am Desktop).
+- `scripts/roadgen.mjs` → `art/roadpaths.js` (erzeugt, nicht von Hand bearbeiten): Straßennetz per A* über ein
+  Kostenraster aus demselben Gelände (Steigung teuer, Meer/See/Ausland gesperrt, Fluss nur über Brücken, vorhandene
+  Straßen billiger, damit sich Trassen bündeln). Autobahnen im Gabriel-Graph der großen Städte, Landstraßen im
+  Nachbarschaftsgraph aller Städte, Kreisstraßen von jedem Dorf zur nächsten Straße plus Querverbindung. Danach
+  geglättet, vereinfacht und als Bézierkurven ausgegeben; Abschnitte, die eine höhere Klasse schon befährt, fallen
+  weg. Darstellung `.map-rd` (minor/main/mw mit Randlinie, Brücken `.map-br`). Nach Änderungen an Regionen, Orten oder
+  Gelände neu erzeugen: `node scripts/roadgen.mjs`.

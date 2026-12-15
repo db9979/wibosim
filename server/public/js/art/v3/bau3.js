@@ -160,7 +160,7 @@ export function logoFront(c, cue, X, Y, Z, size, o = {}) {
   s += `<svg x="${n(x - sz / 2)}" y="${n(y - sz / 2)}" width="${n(sz)}" height="${n(sz)}" viewBox="0 0 40 40">${cue.logo}</svg>`;
   if (cue.ticker && o.ticker !== false) {
     const fs = sz * 0.36;
-    s += `<text x="${n(x)}" y="${n(y + sz * 0.5 + fs * 1.05)}" text-anchor="middle" font-size="${n(fs)}" font-weight="800" ${FONT} fill="${o.tcol ?? '#ffffff'}" letter-spacing=".04em">${esc(cue.ticker)}</text>`;
+    s += `<text x="${n(x)}" y="${n(y + sz * 0.5 + fs * 1.05)}" text-anchor="middle" font-size="${n(fs)}" font-weight="800" ${FONT} fill="${o.tcol ?? (o.plate ? '#23262c' : '#ffffff')}" letter-spacing=".04em">${esc(cue.ticker)}</text>`;
   }
   return s;
 }

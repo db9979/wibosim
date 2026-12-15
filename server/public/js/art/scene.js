@@ -48,7 +48,7 @@ function candidates(refs) {
   for (const ref of refs ?? []) {
     const [c, k] = String(ref).split(':');
     if (!MOTIFS[c]) continue;
-    if (k === '*') { for (const m of MOTIFS[c]) out.push([c, m]); continue; }
+    if (k === '*') { for (const m of MOTIFS[c]) if (!m.hidden) out.push([c, m]); continue; }
     const m = MOTIFS[c].find((x) => x.k === k);
     if (m && !out.some(([cc, mm]) => cc === c && mm === m)) out.push([c, m]);
   }
@@ -75,8 +75,8 @@ export function planScene(o = {}) {
     cat = MOTIFS[o.category] ? o.category : 'generic';
     key = `${o.seed ?? ''}|${cat}|${mk}|${variant}`;
     r = rng(key);
-    const list = MOTIFS[cat];
-    m = list.find((x) => x.k === o.motif);
+    const list = MOTIFS[cat].filter((x) => !x.hidden);
+    m = MOTIFS[cat].find((x) => x.k === o.motif);
     if (!m) {
       // Vorlieben je Kategorie (z. B. Firmensitz nach Branche): gewichtete Auswahl
       const pref = o.prefer ? list.filter((x) => o.prefer.includes(x.k)) : [];

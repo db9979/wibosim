@@ -10,6 +10,12 @@ export const MOTIFS = {
   energie: [...energie, ...energieX], politik: [...politik, ...politikX], krise, technik: [...technik, ...technikX], boerse: [...boerse, ...boerseX], wetter, handel, gesundheit,
   konsum, bau, agrar, verkehr: [...verkehr, ...verkehrX], firmen: [...firmen, ...firmenX], sport, proteste, generic,
 };
+// Firmensitz im Firmenporträt (v3/sitz.js): kleine Bauten der ersten Firmenstufen, nie in Nachrichtenbildern (hidden:
+// planScene wählt sie nur, wenn sie ausdrücklich verlangt werden); der alte Renderer zeichnet als Rückfall das Bürohaus
+{
+  const base = MOTIFS.firmen.find((x) => x.k === 'handelshaus');
+  MOTIFS.firmen.push({ k: 'garage', hidden: true, label: 'Firmensitz in einer Garage', f: base.f }, { k: 'kleinbuero', hidden: true, label: 'Firmensitz in einem kleinen Bürohaus', f: base.f });
+}
 export const CATEGORIES = Object.keys(MOTIFS);
 export const CAT_LABEL = {
   energie: 'Energie', politik: 'Politik', krise: 'Krise und Konflikt', technik: 'Technik', boerse: 'Börse und Finanzen', wetter: 'Wetter und Klima',

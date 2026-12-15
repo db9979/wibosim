@@ -16,6 +16,9 @@ import * as innen from './innen.js';
 import { V3M } from './motive.js';
 import { protest } from './figur.js';
 import { tickerItems } from './szenen.js';
+import { SITZ_M, siteItems } from './sitz.js';   // Firmensitz im Firmenporträt (kleine Stufen, Baustelle)
+
+Object.assign(V3M, SITZ_M);
 
 const FAMILIES = [stadt, wasser, land];
 const FAM = { stadt, wasser, land, innen };
@@ -146,6 +149,8 @@ export function renderV3(p, o = {}) {
   const dims = vm ? (typeof vm.dims === 'function' ? vm.dims(p, mr.fork('mass')) : vm.dims) : null;
   const pl = vm ? place3(c, p, vm, dims, mr, fd) : placeMotif(c, p, m, mr, fd);
   if (vm?.pre) vm.pre(c, p, pl, mr.fork('vor'));
+  // Firmensitz: freier Blick auf das Haus (kein Kiosk, keine Litfaßsäule, kein Brunnen davor)
+  if (p.sitz) { pl.noPlaza = true; pl.noProps = true; }
   if (o.figs) c.figs = [];   // Prüfdaten der Figuren (Ausrichtung von Kopf und Rumpf), nur für Tests
   if (o.mark) { c.markFig = []; c.occ = []; }   // Prüfmodus: Figuren markiert, Verdecker (Skulpturen) gemeldet
   const sc = fam.build(c, p, r.fork('kulisse'), pl);
@@ -157,6 +162,8 @@ export function renderV3(p, o = {}) {
     // 3D-Hauptmotiv (motive.js): eigene Zeichenaufträge in der Tiefe, Logo auf der Fassade, Transparent bei Protesten
     mres = vm.build(c, p, pl, mr.fork('bau'), sc) ?? {};
     for (const it of mres.items ?? []) items.push(it);
+    // Firmensitz mit laufenden Projekten: Turmdrehkran, Bauzaun und Container neben dem Sitz
+    if (p.sitz?.build) for (const it of siteItems(c, p, pl, mr.fork('baustelle'))) items.push(it);
     let sign = null;
     if (p.cue?.ticker && p.cue?.logo && !mres.logo) sign = groundSign(c, p, pl, fd, k);
     if (p.cue?.slogan && !mres.slogan) {
