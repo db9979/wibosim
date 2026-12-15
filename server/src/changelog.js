@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.191.0', date: '2026-12-15', title: 'reMarkable: Ankreuzen und Tagebuch', items: [
+    { type: 'neu', text: 'reMarkable: Rückkanal vom Stift ins Spiel. Im neuen Bereich „Vom reMarkable“ schickst du Ordermappe, Zeichnungsschein, Tipp-Bogen und Stimmzettel zum Ankreuzen aufs Gerät und holst sie ausgefüllt wieder ab, per Knopf oder automatisch.' },
+    { type: 'neu', text: 'Aus den Kreuzen werden Vorschläge mit aktuellem Kurs, Kosten und Warnungen. Gehandelt wird erst, wenn du im Spiel bestätigst; unklare Kreuze entscheidest du selbst. Formulare gelten 3 Handelstage.' },
+    { type: 'neu', text: 'Handelstagebuch: Seiten aus der Tagebuch-Vorlage oder aus eigenen Notizbüchern im Ordner „WiBoSim/Tagebuch“ erscheinen im Spiel als Bild, mit Suche nach Datum.' },
+  ] },
   { version: '0.190.0', date: '2026-12-15', title: 'reMarkable: Berichte, Mappen und Handbuch', items: [
     { type: 'neu', text: 'reMarkable: Abendbericht nach Handelsschluss (wahlweise) und Wochenbericht am Samstag mit Diagrammen, Rangliste und Lernimpuls.' },
     { type: 'neu', text: 'reMarkable: Analystenmappe je Aktie mit breitem Notizrand – „Auf reMarkable senden“ auf der Wertpapier-Seite, auf Wunsch automatisch vor Quartalszahlen.' },
