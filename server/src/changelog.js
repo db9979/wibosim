@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.177.0', date: '2026-12-15', title: 'Handel: neue Ansichten Liste, Terminal und Heatmap', items: [
+    { type: 'neu', text: 'Über dem Handel lässt sich zwischen Klassisch, Liste, Terminal und Heatmap umschalten; die Wahl merkt sich das Spiel pro Spieler.' },
+    { type: 'neu', text: 'Liste: alle Werte als dichte, sortierbare Tabelle mit Geld/Brief, Spread, Tagesspanne, Umsatz, Tageskurve, KGV, Dividende, RSI und eigener Position; Filter, Gruppen nach Branche, Spaltenwahl und Tastenkürzel (/, Pfeiltasten, K, V, Enter, M).' },
+    { type: 'neu', text: 'Terminal: Merkliste, Chart, Orderbuch, Depot, offene Orders und Nachrichten nebeneinander; Felder lassen sich in der Größe ziehen, umordnen und ausblenden.' },
+    { type: 'neu', text: 'Heatmap: der ganze Markt als Kacheln nach Branchen, Fläche nach Börsenwert, Umsatz oder Position, Farbe nach Tag, Woche, Monat oder Saison; mit Blau/Orange-Variante.' },
+    { type: 'neu', text: 'Am Handy: kompakte Liste und Heatmap mit Kaufen/Verkaufen-Leiste unten. Hilfe und Handbuch erklären die neuen Ansichten.' },
+  ] },
   { version: '0.176.0', date: '2026-12-15', title: 'Marktanalyse: Warum bewegt sich der Markt heute?', items: [
     { type: 'neu', text: 'Die Bewegung des WIBO-10 wird in Ursachen zerlegt: Meldungen, Zentralbank, Politik, Firmenzahlen, Rohstoffe. Was ohne Ereignis bleibt, wird in Marktschwung, Branchenbewegung und Handel/Orderfluss aufgeteilt.' },
     { type: 'neu', text: 'Zeitleiste des Tages mit Meldungen, Zinsentscheiden und großen Aufträgen; ein Klick öffnet die Kursursachen der betroffenen Aktie.' },
