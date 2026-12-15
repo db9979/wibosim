@@ -2,6 +2,10 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.179.0', date: '2026-12-15', title: 'Nachrichtenbilder im Pressefoto-Look', items: [
+    { type: 'besser', text: 'Nachrichtenbilder wirken jetzt wie Pressefotos: Der Hintergrund wird hinter dem Hauptmotiv weich, Fenster und Laternen leuchten nachts sanft, dazu natürliche Tonwerte, eine leichte Vignette und feines Filmkorn.' },
+    { type: 'besser', text: 'Die Bilder werden dafür einmal berechnet und dann zwischengespeichert; auf langsamen Geräten bleibt es automatisch bei der bisherigen Darstellung.' },
+  ] },
   { version: '0.178.0', date: '2026-12-15', title: 'Infomonitor: Einladungen, Tipps und Orders am Gerät, großer Countdown', items: [
     { type: 'neu', text: 'Battle-Einladungen lassen sich am Infomonitor per Taste annehmen oder ablehnen.' },
     { type: 'neu', text: 'Tippspiel und Montags-Tipp am Gerät: Tipp per Taste abgeben.' },
