@@ -27,6 +27,7 @@ import { akkuDiag } from './eink/akku.js';
 import { diag as legacyDiag } from './firmlegacy.js';
 import { diag as diagNet } from './firmnet.js';
 import { hasStrategyModule } from './npchooks.js';
+import { jeGebiet } from './offtext/index.js';
 
 const DAY = 86_400_000;
 const humansOf = (g) => [...g.players.values()].filter((p) => !p.rival);
@@ -685,6 +686,8 @@ registerDiagnose('ki', (c) => {
     warteschlange: st.queue, summen: st.totals, rueckfallQuote: tot.ok + tot.f ? rd(tot.f / (tot.ok + tot.f), 3) : null, zwecke: purposes,
     // Offline-Texte (offtext/): je Offline-Zweck Zahl, Wiederholungsquote, Prüfgründe; nurOffline = Admin-Schalter llmOffline
     nurOffline: !!st.offline, offlineTexte: safe(() => c.g.offtext?.diag() ?? [], []),
+    // Ersatztexte je Bereich (Gebiet A–D der Offline-Texte): Rückfälle und Fehler des Modells gegen Modelltexte seit dem Start
+    ersatzJeBereich: safe(() => jeGebiet(purposes.map((p) => ({ zweck: p.zweck, ersatz: (p.rueckfall ?? 0) + (p.fehler ?? 0), modell: p.ok ?? 0 }))), []),
   };
 }, { label: 'Sprachmodell: Zwecke, Aufrufe, Fehler, Rückfälle', covers: ['modul:llm', 'meta:offtext', 'modul:offtext', 'kv:kiOps', 'kv:kiCoach', 'kv:story', 'kv:prtFazit', 'kv:portrait', 'modul:coach', 'modul:story', 'modul:portrait', 'modul:stage'] });
 

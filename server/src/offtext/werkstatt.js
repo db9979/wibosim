@@ -17,7 +17,7 @@
 // Haken ins Sprachmodell (llmhub.js): offCtx(purpose) liefert die Daten des passenden Offline-Texts, onText(…) bekommt
 // jeden geprüften Modelltext (Lernen, Schattenmodus, Auswertung).
 import { Worker } from 'node:worker_threads';
-import { REGISTRY, llmPurposeOf, OffText, shared, offDaten } from './index.js';
+import { REGISTRY, llmPurposeOf, OffText, shared, offDaten, jeGebiet } from './index.js';
 import { AREAS, SHARED } from './corpus/index.js';
 import { Session, compile, rng, fnv, norm, variantKey, altHash, inlineHash } from './engine.js';
 import { stilAlts } from './kontext.js';
@@ -636,6 +636,9 @@ export class Werkstatt {
     return {
       tage: days, bisTag: today, modus: hub?.offline ? 'nur-offline' : 'mit-sprachmodell', schatten: !!this.cfg()?.offShadow,
       summen: { offlineTexte: sum('texte', 'offline'), modellTexte: sum('texte', 'sprachmodell'), vorlageNotfall: sum('ausfall', 'offline'), pruefFehlerModell: sum('pruefFehler', 'sprachmodell') },
+      // Ersatztexte je Bereich (Gebiet A–D): Offline-Texte gegen Modelltexte im Zeitraum
+      gebiete: jeGebiet([...rows.map((r) => ({ zweck: r.zweck, ersatz: r.art === 'offline' ? r.texte : 0, modell: r.art === 'offline' ? 0 : r.texte })),
+        ...ohneOffline.map((x) => ({ zweck: x.zweck, rueckfall: x.rueckfall }))]),
       zwecke: rows, abgelehnt: rows.filter((r) => r.art === 'offline' && r.ausfall > 0).map((r) => ({ zweck: r.zweck, ausfall: r.ausfall })), ohneOffline,
     };
   }

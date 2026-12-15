@@ -7,6 +7,8 @@ import { dice, FIRMEN } from './beispiele.js';
 import { hilfeIndex, auszug } from './hilfe.js';
 import { textIssue } from '../../check.js';
 import { amtForm } from '../../de.js';
+/** Hilfestellen für die Beispiele des Hilfe-Chats (ohne Auszüge, die schon allein die Prüfung reißen) */
+let HILFE_OK = null;
 
 const J = (x) => JSON.stringify(x);
 const eurT = (x) => `${Math.round(x).toLocaleString('de-DE')} €`;
@@ -126,11 +128,11 @@ export const COACH = {
     beispiel(i) {
       const d = dice(i, 'hilfe');
       const T = [['Stop-Loss', 'Ein Stop-Loss ruht unsichtbar, bis der Kurs den Auslösekurs erreicht. Dann wird eine Market-Order ausgelöst.'], ['Leerverkauf', 'Beim Leerverkauf verkaufst du Aktien, die du dir leihst. Fällt der Kurs, kaufst du günstiger zurück.'], ['Battle', 'In einem Battle trittst du mit einem eigenen Depot gegen einen anderen Spieler an. Es zählt die Rendite.'], ['Dividende', 'Firmen schütten einen Teil des Gewinns aus. Am Ex-Tag sinkt der Kurs um die Dividende.']];
-      const docs = hilfeIndex().docs; let k = (i * 7919) % docs.length;
       // Auszüge, die schon allein eine Prüfung reißen (echte Namen in Abo-Anleitungen, Formeln), fallen im Spiel auf die
-      // feste Vorlage zurück; sie sagen über den Korpus nichts aus und werden hier übersprungen
-      while (textIssue(auszug(docs[k].title, docs[k]), { max: 900 })) k = (k + 1) % docs.length;
-      const doc = docs[k];
+      // feste Vorlage zurück; sie sagen über den Korpus nichts aus und werden hier übersprungen (einmal vorab gefiltert,
+      // damit zwei Beispiele hintereinander nie auf dieselbe Stelle rutschen)
+      const docs = (HILFE_OK ??= hilfeIndex().docs.filter((x) => !textIssue(auszug(x.title, x), { max: 900 })));
+      const doc = docs[(i * 6007) % docs.length];
       const [titel, kern] = i % 10 !== 9 ? [doc.title, auszug(doc.title, doc)] : T[Math.floor(i / 10) % T.length];
       const art = d.one(['margin', 'orders', 'stufe', 'depot', null, null]);
       const z = art === 'margin' ? { art, auslastungT: `${d.int(0, 90)} %`, kaufkraftT: eurT(d.int(0, 80000)) } : art === 'orders' ? { art, offen: d.int(0, 6), bedingt: d.int(0, 4) } : art === 'stufe' ? { art, stufe: d.int(1, 40), xpT: `${d.int(100, 90000).toLocaleString('de-DE')} XP` } : art === 'depot' ? { art, equityT: eurT(d.int(20000, 200000)), cashT: eurT(d.int(0, 50000)), posN: d.int(0, 12) } : null;

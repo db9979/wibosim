@@ -1491,7 +1491,8 @@ try {
           tiles: document.querySelectorAll('#tdHead .td-k .td-k-ic').length, ow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
       });
       if (!t.drawn || !/^Illustration: /.test(t.lbl)) errors.push(`[${where}] Kopfbild nicht gezeichnet oder ohne Bildbeschreibung`);
-      if (!/^Guten (Morgen|Tag|Abend)/.test(t.g)) errors.push(`[${where}] Kopfbild ohne Gruß (${t.g.slice(0, 30)})`);
+      // Gruß nach Tageszeit (public/js/daytime.js): zwischen 0 und 5 Uhr „Hallo“ – sonst schlug der Smoke-Test nachts fehl
+      if (!/^(Guten (Morgen|Tag|Abend)|Hallo)\b/.test(t.g)) errors.push(`[${where}] Kopfbild ohne Gruß (${t.g.slice(0, 30)})`);
       if (t.tiles < 3) errors.push(`[${where}] Kacheln ohne Symbole (${t.tiles})`);
       if (t.ow > 1) errors.push(`[${where}] Mein Tag scrollt quer (${t.ow} px)`);
       // erledigte Aufgabe: Eintrag verschwindet aus der Liste → Haken an „Zu tun“; mit „Animationen reduzieren“ nicht

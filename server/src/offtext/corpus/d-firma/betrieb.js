@@ -77,7 +77,7 @@ export const BETRIEB = {
         '[Der Großkunde {kunde}|Mit {kunde} ein wichtiger Abnehmer] [springt ab|will nicht mehr|zieht sich zurück]: [der Rahmenvertrag ist zum Quartalsende gekündigt|ab dem nächsten Quartal bestellt er woanders][ – ein harter Schlag für den Vertrieb|].',
       ],
       folge_grosskunde: [
-        '[Im Vertrieb|In der Verkaufsabteilung|Im Team {ort}] [ist die Enttäuschung groß|wird nach Gründen gesucht|rechnet man bereits nach][ – gefragt wird, ob ein Wettbewerber billiger geliefert hat|; ein Gespräch auf Vorstandsebene steht noch aus|].',
+        '[Im Vertrieb|In der Verkaufsabteilung|Bei den Kollegen {ort}] [ist die Enttäuschung groß|wird nach Gründen gesucht|rechnet man bereits nach][ – gefragt wird, ob ein Wettbewerber billiger geliefert hat|; ein Gespräch auf Vorstandsebene steht noch aus|].',
         '[Ob sich {kunde} noch umstimmen lässt|Ob ein Angebot den Kunden hält|Ob andere Abnehmer nachziehen], [ist offen|muss der Vorstand jetzt klären|wird sich in den nächsten Tagen zeigen][ – {kunden} beobachten das genau|].',
       ],
       lage_abwerbung: [
@@ -86,7 +86,7 @@ export const BETRIEB = {
       ],
       folge_abwerbung: [
         '[Ohne dieses Team|Fehlt dieses Wissen,|Gehen diese Leute,] [geraten laufende Projekte ins Stocken|wird die nächste Projektstufe schwerer|bleibt viel Arbeit {ort} liegen][ – und {kunden} merken es irgendwann|].',
-        '[Noch ist nichts unterschrieben|Noch kann der Vorstand {f|gen} reagieren|Noch zögern einige im Team {ort}], [aber die Frist ist kurz|doch das Angebot steht|und die Konkurrenz wartet nicht][ – {wer.ein} hofft auf ein Gegenangebot| – die Projekte für {kunden} hängen daran|].',
+        '[Noch ist nichts unterschrieben|Noch kann der Vorstand {f|gen} reagieren|Noch zögern einige Kollegen {ort}], [aber die Frist ist kurz|doch das Angebot steht|und die Konkurrenz wartet nicht][ – {wer.ein} hofft auf ein Gegenangebot| – die Projekte für {kunden} hängen daran|].',
       ],
       lage_lieferengpass: [
         '{lieferant} kann [wichtige Teile|{stoff}|die bestellten Mengen {stoff}] nicht rechtzeitig liefern[ – die Lager {ort} leeren sich| – ein Ersatz ist auf die Schnelle nicht zu finden|].',
@@ -194,7 +194,7 @@ export const BETRIEB = {
         '{name}, [eine der erfahrensten Kräfte|eine tragende Stütze|eine der wichtigsten Kräfte] {ort}, hat ein Angebot der Konkurrenz und will kündigen.',
         '[Kündigung in Sicht|Ein Abschied droht|Unruhe im Team]: {name} [hat ein Angebot von der Konkurrenz|wird von einem Wettbewerber umworben] und [denkt ans Gehen|will die Firma verlassen][ – mit viel Wissen über {prod|akk}|].',
       ],
-      zusatz_kraft: ['[Fehlt dieses Wissen|Geht {name}|Ohne diese Erfahrung], [verzögert sich die Arbeit|stockt die Entwicklung|wird es {ort} eng][ – das Team hofft auf ein Signal des Vorstands| – {prod|nom} hängt stark daran|].', '[Im Team {ort}|Unter den Kolleginnen und Kollegen von {name}|In der Belegschaft {f|gen}] [wird genau beobachtet|schaut man gespannt darauf|fragt man sich], wie der Vorstand [reagiert|antwortet|sich entscheidet].'],
+      zusatz_kraft: ['[Fehlt dieses Wissen|Geht {name}|Ohne diese Erfahrung], [verzögert sich die Arbeit|stockt die Entwicklung|wird es {ort} eng][ – das Team hofft auf ein Signal des Vorstands| – {prod|nom} hängt stark daran|].', '[Bei den Kollegen {ort}|Unter den Kolleginnen und Kollegen von {name}|In der Belegschaft {f|gen}] [wird genau beobachtet|schaut man gespannt darauf|fragt man sich], wie der Vorstand [reagiert|antwortet|sich entscheidet].'],
       lage_gelegenheit: [
         '{name} [gibt|verkauft|räumt] eine Fertigungslinie [samt Restbeständen|mit Lagerbestand|samt Werkzeugen] [ab|], [schnell und unter Preis|günstig und sofort|eilig und billig], aber ohne Gewähr[ – passend für {prod|akk}| – {wer.ein} hat das Angebot entdeckt|].',
         '[Eine Gelegenheit|Ein Schnäppchen mit Haken|Ein Angebot, das nicht lange gilt]: {name} [verkauft|räumt] eine Fertigungslinie [samt Restbeständen|mit allem Zubehör][ – unter Preis, aber ohne Gewähr| zu einem auffallend niedrigen Preis, ohne Gewähr].',

@@ -14,7 +14,7 @@ process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-werk-'));
 const { settings } = await import('../settings.js');
 const { Store } = await import('../store.js');
 const { Game } = await import('../game.js');
-const { OffText, REGISTRY } = await import('./index.js');
+const { OffText, REGISTRY, gebietVon, jeGebiet } = await import('./index.js');
 const { Session, rng } = await import('./engine.js');
 const { Werkstatt, voteFactor, LIMITS, ADMIN_VOTE } = await import('./werkstatt.js');
 const { extract, templateSentence, valueIndex } = await import('./lernen.js');
@@ -407,6 +407,11 @@ test('Schattenmodus: Paare Modelltext/Offline-Text je Zweck, Ringpuffer mit Gren
   assert.equal(w.report(7).zwecke.find((r) => r.art === 'sprachmodell' && r.zweck === 'popWeek').pruefFehler, 1, 'Prüffehler im Modelltext gezählt');
   assert.ok(rep.ohneOffline.some((x) => x.zweck === 'nurModell'));
   assert.deepEqual(rep.ohneOffline.map((x) => x.zweck), ['nurModell'], 'jeder Zweck des Spiels hat einen Offline-Text (auch firmpressecheck, npcRssCheck, polVorlage)');
+  // Ersatztexte je Bereich: popWeek gehört zu Gebiet B, „nurModell“ zu keinem Bestand
+  const gb = rep.gebiete.find((x) => x.gebiet === 'b');
+  assert.ok(gb && gb.ersatz >= LIMITS.proben && gb.modell >= LIMITS.proben && gb.anteilErsatz > 0 && gb.anteilErsatz < 1, JSON.stringify(rep.gebiete));
+  assert.match(gb.name, /Politik/);
+  assert.ok(rep.gebiete.some((x) => x.gebiet === 'ohne'));
   // Diagnose-Abschnitt
   const d = w.diag();
   assert.ok(d.auswertung.zwecke.length && d.schatten.some((x) => x.zweck === 'popWeek'));
@@ -425,6 +430,18 @@ test('Auswertung im Modus „nur Offline-Texte“: gezählt werden die tatsächl
   assert.equal(row.vorlageNotfall, 1);
   assert.ok(row.neueSaetze > 0.5);
   assert.deepEqual(r.abgelehnt, [{ zweck: ID, ausfall: 1 }]);
+  assert.deepEqual(r.gebiete.map((x) => [x.gebiet, x.ersatz, x.anteilErsatz]), [[REGISTRY.get(ID).areaKey, 6, 1]], 'nur Offline: Anteil Ersatz 100 %');
+});
+
+test('Ersatztexte je Bereich: Zuordnung von Offline- und Modell-Zwecken zu den Gebieten', () => {
+  assert.equal(gebietVon('popWeek').key, 'b');
+  assert.equal(gebietVon('stagePolitics.rede').key, 'b');
+  assert.equal(gebietVon('coach').key, 'c');
+  assert.equal(gebietVon('pressNews').key, 'a');
+  assert.equal(gebietVon('firmbrief').key, 'd');
+  assert.equal(gebietVon('gibtEsNicht').key, 'ohne');
+  const r = jeGebiet([{ zweck: 'popWeek', ersatz: 3, modell: 1 }, { zweck: 'popAsk', ersatz: 1, modell: 3 }, { zweck: 'coach', ersatz: 0, modell: 2 }]);
+  assert.deepEqual(r.map((x) => [x.gebiet, x.ersatz, x.modell, x.anteilErsatz]), [['b', 4, 4, 0.5], ['c', 0, 2, 0]]);
 });
 
 test('Varianz-Messung läuft im Worker mit den Bausteinen der Werkstatt', { timeout: 60_000 }, async () => {
