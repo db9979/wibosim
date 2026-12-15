@@ -248,10 +248,47 @@ Als echte Szenen bereits früher neu (werke.js, szenen.js): Ölfeld, Gaslager, Z
 (Kryptowährung), Stromtrasse, Mobilfunkmast, Bodenstation (Antennen), Wochenmarkt, Börsengang (Glocke), Bankfiliale
 mit Geldautomat (Münzen).
 
-**Offen:** Gesichter der Porträts auf Leinwänden sind noch die alten flachen Porträts; Medaillen und Festhalle sind
-weiter Innenraum-Motive ohne eigene Szene; die Reede in Nacht und Nahaufnahme liegt nahe am Großbild-Budget. (Seit
+**Offen:** Die Reede in Nacht und Nahaufnahme liegt nahe am Großbild-Budget; der Mittelwert der Großbilder hat nach
+„Menschen glaubwürdiger“ nur noch etwa 0,4 KB Luft (Festhalle mit Publikum ist das schwerste Innenraum-Motiv). (Seit
 „Licht wie im Foto“ behoben: Fertigungshalle nachts zu dunkel, Inschriften von Staatskanzlei und Landgericht nachts
-schwach lesbar, Preismast der Tankstelle bei enger Bildwahl abgeschnitten.)
+schwach lesbar, Preismast der Tankstelle bei enger Bildwahl abgeschnitten; seit „Menschen glaubwürdiger“: flache
+Porträts auf Leinwänden und im Fernsehen, Medaillen und Festhalle ohne eigene Szene.)
+
+### Menschen glaubwürdiger (koerper.js, kopf.js, pfad.js, ehrung.js)
+
+- **Proportionen:** Kopf (Schädel) 13,3 % der Körpergröße, also etwa 7,5 Kopfhöhen; Scheitel genau auf Körperhöhe.
+  Hände etwa 1/10 der Körpergröße mit Daumen (ab 240 px), Schuhe mit Kappe, Sohle und Glanz (ab 300 px). Test
+  `grafikqual` „Proportionen“.
+- **Haltung:** Stehende ohne vorgegebene Haltung bekommen aus dem Figurenschlüssel (`restPose(figKey(…).var)`)
+  hängende Hände, beide oder eine Hand in der Hosentasche, vorn gefaltete Hände oder eine Hand an der Hüfte; dazu
+  Standbein (Kontrapost: Hüfte und Schulter gegeneinander geneigt) und leichte Kopfneigung. Verschränkte Arme stecken
+  die Hände unter den Oberarm (`hold: 'tuck'`). Gruppen im Vordergrund (`foreGroup`, Stimmung „reden“) wenden sich
+  einander zu. Test „Haltungen“.
+- **Kleidung:** Falten am Schritt, am Knie, über dem Schuh, in der Armbeuge und am Rumpf (ab 200 px, feinere ab
+  280 px) als kurze relative Bögen; Stofflicht auf der Lichtseite. Umriss der Arme außen über `paint-order="stroke"`.
+- **Köpfe (kopf.js):** Ein Kopf ist eine Gruppe mit Hautfarbe (`fill`) und Haarfarbe (`color`) und Verweisen auf
+  farblose Vorlagen in den defs: Haar hinten, Gesicht, Bart, Haar. Gleiche Teile (Ansicht, Drehstufe, Detailstufe)
+  teilen sich die Vorlage über alle Figuren des Bildes; Licht von links spiegelt den Kopf. Detailstufen nach Radius:
+  unter 3,5 px kein Gesicht, bis 6 px Augen, Brauen und Mund, ab 6 px schattiert (Augenhöhlen, Nasenrücken mit
+  Schattenseite, Lippen, Kinnschatten), ab 16 px zusätzlich Augenweiß mit Iris und Glanz, Wangen, Nasenflügel.
+  Haar mit Volumen (Verlauf) und Strähnenlicht, ab 9 px zwei dunkle Strähnenlinien. Gesichter bleiben neutral und
+  erfunden; Hauttöne, Alter (graues Haar, Falten) und Frisuren wie bisher gemischt.
+- **Porträts:** Leinwand der Führungswechsel-Szene (`moebel.js`, Inhalt `portrait`) und Nachrichtensprecherin im
+  Fernseher (`handel.js`, `tv`) sind Brustbilder `bust3` im selben Kopfstil (Sakko, Hemd, Krawatte aus dem Schlüssel)
+  vor Studiohintergrund.
+- **Bewegungsunschärfe:** Gehende Figuren melden Schwungfuß und Hand (`c.moves`: x, y, Radius, Weg), nur wenn
+  `renderV3` mit `foto` läuft (`info.moves`, höchstens 48). `foto.js` verwischt die 24 größten Stellen auf der
+  Leinwand (vier versetzte Kopien, weiche runde Maske). Das SVG selbst und der E-Ink-Weg bleiben scharf.
+- **Kürzere Pfade (pfad.js):** `relPath` schreibt jeden Befehl absolut oder relativ, je nachdem was kürzer ist, auf
+  dem Raster 0,1; relative Eingaben werden vom genauen Punkt aus gelesen, Rundungen summieren sich nicht. Angewendet
+  auf Körper und Kopf-Vorlagen. `kit.svg()` kürzt zusätzlich Deckkraft (`.5` statt `0.5`), `offset="0"` und
+  Leerzeichen vor Minuszeichen in Pfaden. Test „relPath“.
+- **Siegerehrung (ehrung.js):** `sport:medaillen` – drei Sportlerinnen mit Medaillen vor einer Pressewand mit
+  erfundenen Sponsoren (Nordkamm, Veltra, Holm Getränke, Seefeld, Kanten Energie, Osthafen Bank, Wibo Mobil,
+  Lindqvist), Blitzlicht auf der Wand. `sport:festhalle` – Bühne (0,8 m) mit Banner in Vereinsfarben, Mannschaft mit
+  Pokal (Kapitänin in der Mitte), Wimpelkette, Aufsteller, Bühnenlicht, Konfetti, eine Reihe Publikum von hinten
+  (vereinfachte Figuren, damit das Bild im Budget bleibt). Neue Motive stehen in `V3M` ganz hinten, damit die
+  Reihenfolge älterer Motive (Testpläne nach Index) gleich bleibt. Test „Siegerehrung“ (Füße auf Boden bzw. Bühne).
 
 ### Foto-Nachbearbeitung (art/v3/foto.js)
 

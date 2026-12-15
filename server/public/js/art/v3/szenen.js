@@ -1117,7 +1117,7 @@ export function foreGroup(c, items, r, o = {}) {
     const rr = r.fork(`v${i}`), Xi = X0 + (i - (k - 1) / 2) * rr.range(0.6, 0.75) * -side, Zi = Z + i * rr.range(0.25, 0.45), hm = rr.range(1.64, 1.86);
     // Haltung: Hände in Figureinheiten (Fuß 0, Scheitel 100, ux nach rechts im Bild)
     const face = i === 0 ? side : -side, fr = face;
-    let hands = [[-10, 50], [10, 50]], prop = null;
+    let hands = null, prop = null;   // ohne Gegenstand: Haltung aus dem Schlüssel der Figur (Taschen, gefaltet, hängend)
     if (i === umb) hands = null;
     else if (mood === 'jubel' && i === 0) hands = [[-10, 52], [9 * fr, 118]];
     else if (mood === 'sorge' && i !== 1) hands = [[-6, 96], [7, 95]];
@@ -1127,7 +1127,8 @@ export function foreGroup(c, items, r, o = {}) {
     else if (o.office && i % 2 === 0) { hands = [[-11, 46], [9, 80]]; prop = 'tasse'; }
     else if (o.office) { hands = [[-11, 44], [11, 46]]; prop = 'tasche'; }
     else if (i === 2) { hands = [[-8, 60], [9, 58]]; prop = 'tel'; }
-    const opt = { hm, back: i === 1 && mood !== 'schauen', dir: face, hands: hands ?? undefined };
+    // im Gespräch einander zugewandt: Kopf zum Gegenüber gedreht und leicht geneigt
+    const opt = { hm, back: i === 1 && mood !== 'schauen', dir: face, hands: hands ?? undefined, talk: mood === 'reden', t3: mood === 'reden' ? 0.3 : undefined };
     if (i === umb) opt.umbrella = rr.pick(['#2a3550', '#7a2f2f', '#2f5a4a', '#e8e4dc']);
     if (o.office) opt.coat = rr.pick(['#2a2e3a', '#3a3a40', '#4a4e58', '#6a6a70', '#c8c0b0', '#7a3b3b']);
     if (o.vest) { opt.vest = rr.pick(['#f2c230', '#ff8a2a', '#c6e03a']); opt.cap = rr.pick(['#f4f1e8', '#f2c230', '#e8e4dc']); }

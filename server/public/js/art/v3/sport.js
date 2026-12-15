@@ -201,7 +201,7 @@ function sideline(c, items, r, club) {
 }
 
 // ------------------------------------------------------------------------------------------------ Stadion
-function clubs(r) { const a = r.pick(CLUBS); let b = r.pick(CLUBS); while (b === a) b = r.pick(CLUBS); return [a, b]; }
+export function clubs(r) { const a = r.pick(CLUBS); let b = r.pick(CLUBS); while (b === a) b = r.pick(CLUBS); return [a, b]; }
 /** Stadion: Rasen, Banden, Tribüne gegenüber; Spieler auf dem Feld; Fans vorn; optional Anzeigetafel unter dem Dach */
 function arenaItems(c, p, pl, r, o = {}) {
   const items = [], Z0 = pl.Z, X = pl.X, [home, away] = clubs(r.fork('vereine'));
@@ -241,7 +241,7 @@ function arenaItems(c, p, pl, r, o = {}) {
 
 // ------------------------------------------------------------------------------------------------ Siegerpodest
 /** Medaille am Band auf der Brust (Bildpunkte der Figur bei (X, Z), Größe hm) */
-function medal(c, X, Z, Y, hm, col) {
+export function medal(c, X, Z, Y, hm, col) {
   const [x, y] = c.p(X, Y, Z), u = c.sx(hm, Z) / 100;
   if (u < 0.25) return '';
   return Ln(`M${n(x - u * 4)} ${n(y - u * 84)}L${n(x)} ${n(y - u * 70)}L${n(x + u * 4)} ${n(y - u * 84)}`, '#1f5f9a', Math.max(0.6, u * 1.6)) + C(x, y - u * 68, u * 3, col) + C(x - u * 0.8, y - u * 68.8, u * 1.4, lighten(col, 0.3));
@@ -302,7 +302,7 @@ function podiumItems(c, p, pl, r) {
 
 // ------------------------------------------------------------------------------------------------ Pokal
 /** Pokal in Bildpunkten: Fuß bei (x, y), Höhe h px (Schale mit Henkeln, Stiel, zweistufiger Sockel) */
-function cup(c, x, y, h) {
+export function cup(c, x, y, h) {
   const g = c.lgu([[0, '#a8781e'], [0.35, '#ffe08a'], [0.6, '#e8b23a'], [1, '#8a5a12']], x - h * 0.3, 0, x + h * 0.3, 0);
   const w = h * 0.36;
   let s = R(x - h * 0.2, y - h * 0.12, h * 0.4, h * 0.12, '#2a2422') + R(x - h * 0.15, y - h * 0.2, h * 0.3, h * 0.08, g);
@@ -313,7 +313,7 @@ function cup(c, x, y, h) {
   return s;
 }
 /** Konfetti über dem Bild (Gold, Weiß, Vereinsfarbe), kleine gedrehte Rechtecke */
-function confetti(c, r, cols, y0, y1, k) {
+export function confetti(c, r, cols, y0, y1, k) {
   const ds = cols.map(() => '');
   for (let i = 0; i < k; i++) {
     const x = r.range(0, c.W), y = r.range(y0, y1), a = r.range(0, Math.PI), l = r.range(3, 7), w = l * 0.5, j = i % cols.length;
@@ -435,7 +435,7 @@ function finishItems(c, p, pl, r) {
 
 // ------------------------------------------------------------------------------------------------ Sportfest mit Wimpeln
 /** Wimpelkette zwischen zwei Weltpunkten (durchhängend), bunte Dreiecke */
-function bunting(c, a, b, sag, r) {
+export function bunting(c, a, b, sag, r) {
   const k = Math.max(4, Math.round(Math.hypot(b[0] - a[0], b[2] - a[2]) / 0.6)), cols = ['#e8302a', '#e8c23a', '#1f6f8b', '#2e7d4f', '#f2f2ee', '#f07a28'];
   const pt = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t];
   let line = '';

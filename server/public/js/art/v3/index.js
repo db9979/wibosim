@@ -204,6 +204,8 @@ export function renderV3(p, o = {}) {
     }
   }
   items.sort((a, b) => b.z - a.z);
+  // Foto: Bewegungsunschärfe an Gehenden (Füße, schwingende Hände) – die Körper melden die Stellen in c.moves
+  if (o.foto) c.moves = [];
   const strs = items.map((it) => it.f());
   const body = strs.join('');
   const shadows = shadowLayer(c);
@@ -230,6 +232,7 @@ export function renderV3(p, o = {}) {
     Object.assign(o.foto, {
       near: kitSvg(c, `<style>*:not([fill=none]){fill:#fff!important}[stroke]:not([stroke=none]){stroke:#fff!important}*{filter:none!important;mask:none!important}</style>${near}`, false), Zf, cut, hz: c.hz, f: c.f, camY: c.camY, standY: fd.standY ?? 0,
       night: !!T.night, tod: p.tod, wx: T.wx ?? null, room: !!sc.room, diffuse: !!T.diffuse, key: p.key,
+      W, moves: c.moves.slice(0, 48),
     });
   }
   if (o.fx) {

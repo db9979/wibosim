@@ -13,7 +13,7 @@ import { lighten, darken, n, P, R, C, E, Ln, O, clamp } from './core.js';
 import { solid, shadowBox, rq, textAt } from './bau3.js';
 import { seatedBack, standing, figure } from './figur.js';
 import { body, officeChair, pickPose } from './koerper.js';
-import { head3, headStyle, SKIN3, HAIR3 } from './kopf.js';
+import { head3, headStyle, bust3, SKIN3, HAIR3 } from './kopf.js';
 import { moodOf, worldy, content, panel, tickerBand, hook, cup, papers } from './raum.js';
 import { FONT } from '../cue.js';
 
@@ -467,11 +467,9 @@ function tv(c, mood, r) {
   return (x, y, w, h) => {
     let s = R(x, y, w, h, c.lgu([[0, '#28508a'], [1, '#0f2448']], x, y, x, y + h));
     s += R(x, y + h * 0.62, w, h * 0.38, '#0d1d3a', O(0.8));
-    // Sprecher (Kopf und Schultern) leicht links, Grafik rechts
-    const cx = x + w * 0.34, sc = h / 100;
-    s += P(`M${n(cx - 26 * sc)} ${n(y + h)}Q${n(cx - 24 * sc)} ${n(y + h * 0.62)} ${n(cx)} ${n(y + h * 0.6)}Q${n(cx + 24 * sc)} ${n(y + h * 0.62)} ${n(cx + 26 * sc)} ${n(y + h)}z`, '#232a3a');
-    s += P(`M${n(cx - 4 * sc)} ${n(y + h * 0.6)}l${n(4 * sc)} ${n(12 * sc)}l${n(4 * sc)} ${n(-12 * sc)}z`, '#e8ecf2');
-    s += C(cx, y + h * 0.42, 13 * sc, r.pick(['#e0b090', '#c99470', '#8e5c40', '#f0c8a8'])) + P(`M${n(cx - 13.5 * sc)} ${n(y + h * 0.42)}Q${n(cx - 14 * sc)} ${n(y + h * 0.24)} ${n(cx)} ${n(y + h * 0.26)}Q${n(cx + 14 * sc)} ${n(y + h * 0.24)} ${n(cx + 13.5 * sc)} ${n(y + h * 0.4)}Q${n(cx)} ${n(y + h * 0.31)} ${n(cx - 13.5 * sc)} ${n(y + h * 0.42)}z`, r.pick(['#2a2018', '#5a4030', '#8a6a48', '#1a1614']));
+    // Sprecherin bzw. Sprecher (Brustbild im Stil der Szenenköpfe, erfunden) leicht links, Grafik rechts
+    const k1 = r.pick(['a', 'b', 'c', 'd']), k2 = r.pick(['e', 'f', 'g', 'h']);
+    s += bust3(x + w * 0.34, y + h, h * 0.82, `tv${k1}${k2}${Math.round(x)}`, { def: c.def, lit: c.side ?? 1 });
     s += R(x + w * 0.58, y + h * 0.16, w * 0.36, h * 0.4, '#0b1322', O(0.85));
     s += Ln(`M${n(x + w * 0.6)} ${n(y + h * (alarm ? 0.24 : 0.48))}l${n(w * 0.1)} ${n(h * 0.06)}l${n(w * 0.08)} ${n(alarm ? h * 0.12 : -h * 0.1)}l${n(w * 0.1)} ${n(alarm ? h * 0.1 : -h * 0.12)}`, alarm || mood === 'schlecht' ? '#ff5a52' : '#3fd18a', Math.max(0.7, h * 0.025));
     // Bauchbinde und Senderkennung

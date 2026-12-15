@@ -423,3 +423,17 @@ test('Material: E-Ink-Listenbild mit Asphalt, Ziegel, Glas und Wasser rastert in
     }
   }
 });
+
+test('Porträt auf der Leinwand (Führungswechsel) im Kopfstil der Figuren: großer schattierter Kopf aus Vorlagen, kein flaches Porträt', () => {
+  let n = 0;
+  for (const framing of ['wide', 'close', 'low', 'high']) for (const tod of ['day', 'night']) {
+    const p = planScene({ seed: `ceo-${framing}`, category: 'firmen', motif: 'chefwechsel', tod, framing, w: 320, h: 180 });
+    if (!v3Supports(p)) continue;
+    const svg = renderV3(p, { detail: 'big', label: false });
+    // Köpfe: <g transform="translate(x y)…scale(±k k)" fill="Haut" color="Haar"><use …/></g>; Radius = k · 100
+    const r = [...svg.matchAll(/<g transform="translate\([\d.-]+ [\d.-]+\)(?:rotate\([^)]*\))?scale\(-?([\d.]+)[^"]*" fill="#[0-9a-f]{6}" color="#[0-9a-f]{6}"><use /g)].map((m) => Number(m[1]) * 100);
+    assert.ok(r.length && Math.max(...r) >= 16, `${framing}/${tod}: kein großer Kopf auf der Leinwand (größter Radius ${Math.max(0, ...r).toFixed(1)})`);
+    n++;
+  }
+  assert.ok(n >= 6, `nur ${n} Bilder geprüft`);
+});

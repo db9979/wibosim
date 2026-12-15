@@ -7,11 +7,12 @@
 import { mix, lighten, darken, n, dq, P, R, C, E, Ln, O, glow } from './core.js';
 import { solid, shadowBox, rq, rqd, lit, logoFront, mark } from './bau3.js';
 import { standing, seatedBack, figure, outfit } from './figur.js';
+import { bust3 } from './kopf.js';
 import { handel, handelPre } from './handel.js';
 import { presse, pressePre, plenar, plenarPre } from './saal.js';
 import { labor, laborPre, reinPre } from './labor.js';
 import { tresor, tresorPre } from './tresor.js';
-import { trend, arrowDisc, portraitAt, product, dirCol, FONT } from '../cue.js';
+import { trend, arrowDisc, product, dirCol, FONT } from '../cue.js';
 import { candles, chartGrid } from '../parts/stage.js';
 import { panel, papers, plant, lightPool, leds } from './raum.js';
 
@@ -37,7 +38,7 @@ export function screen(c, x0, x1, y0, y1, Z, fill) {
 }
 
 /** Bühne (Podest) x0…x1, z0…z1, Höhe h mit heller Vorderkante; hebt den Boden für die Bodenprüfung */
-function stage(c, x0, x1, z0, z1, h, col) {
+export function stage(c, x0, x1, z0, z1, h, col) {
   const g0 = c.ground;
   c.ground = (X, Z) => (X >= x0 && X <= x1 && Z >= z0 && Z <= z1 ? h : g0(X, Z));
   c.foot('Bühne', (x0 + x1) / 2, 0, z0 - 0.02);
@@ -66,7 +67,7 @@ function lectern(c, p, X, Y, Z, r, col = '#3a4a6a') {
 }
 
 /** Stuhlreihe mit Sitzenden von hinten (Publikum): Reihe bei Tiefe Z, x0…x1, Platz 0,6 m, Anteil besetzt */
-function audienceRow(c, x0, x1, Z, r, full = 0.85, aisle = 0) {
+export function audienceRow(c, x0, x1, Z, r, full = 0.85, aisle = 0) {
   let s = '';
   for (let x = x0; x <= x1; x += 0.62) {
     if (Math.abs(x) < aisle) continue;
@@ -153,10 +154,11 @@ export function fillChart(c, p, q, kind) {
       const bias = p.mood > 0.15 ? -0.05 : p.mood < -0.15 ? 0.05 : 0;
       s += chartGrid(q, x + w * 0.06, y + h * 0.1, w * 0.84, h * 0.8) + candles(q, x + w * 0.07, y + h * 0.12, w * 0.8, h * 0.76, q.r.int(16, 24), bias);
     } else if (kind === 'portrait') {
-      const sz = h * 0.82;
-      let t = portraitAt(q, x + w * 0.36, y + h / 2, sz);
-      t = t.replaceAll('§', q.pre);
-      s += t;
+      // Porträt der neuen Führung: Brustbild im Stil der Szenenköpfe (erfunden, neutral) vor Studiohintergrund
+      const sz = h * 0.82, px = x + w * 0.36 - sz / 2, py = y + h / 2 - sz / 2;
+      s += R(px - 2, py - 2, sz + 4, sz + 4, '#0b111d') + R(px, py, sz, sz, c.rgu([[0, '#8296b2'], [0.7, '#43577a'], [1, '#2c3a52']], px + sz * 0.5, py + sz * 0.4, sz * 0.75));
+      const pk = p.cue?.portrait?.seed ?? q.r.seed;
+      s += bust3(px + sz / 2, py + sz, sz * 0.86, `ceo${pk}`, { def: c.def, lit: c.side ?? 1 });
       if (p.cue?.logo) s += `<svg x="${n(x + w * 0.66)}" y="${n(y + h * 0.2)}" width="${n(h * 0.3)}" height="${n(h * 0.3)}" viewBox="0 0 40 40">${p.cue.logo}</svg>`;
       s += Ln(`M${n(x + w * 0.63)} ${n(y + h * 0.66)}h${n(w * 0.26)}M${n(x + w * 0.63)} ${n(y + h * 0.76)}h${n(w * 0.18)}`, '#b9cbe6', Math.max(0.7, h * 0.03), O(0.6));
     } else if (kind === 'produkt') {
@@ -193,7 +195,7 @@ export function fillChart(c, p, q, kind) {
 
 // ------------------------------------------------------------------------------------------- Raumbauten
 /** Wandfläche der Leinwand vorab festlegen (innen.js lässt dort keine Fenster) */
-const wallPre = (w, y0, y1, dx = 0) => (c, p, pl) => { pl.wall = { x0: pl.X + dx - w / 2, x1: pl.X + dx + w / 2, y0, y1 }; };
+export const wallPre = (w, y0, y1, dx = 0) => (c, p, pl) => { pl.wall = { x0: pl.X + dx - w / 2, x1: pl.X + dx + w / 2, y0, y1 }; };
 
 /** Vortrag: Bühne mit Pult und Rednerin/Redner, Leinwand an der Rückwand, Publikum in Reihen vorn */
 function talk(kind, o = {}) {
@@ -244,7 +246,7 @@ function talk(kind, o = {}) {
  * Bühnenausstattung: Lichttraverse mit Scheinwerfern und Lichtkegeln, Aufsteller mit Logo an den Bühnenseiten,
  * Pflanzen, LED-Kante, Wasserglas am Pult, bei Pressekonferenzen eine Logowand und Seitenbildschirme
  */
-function stageDressing(c, p, items, r, o) {
+export function stageDressing(c, p, items, r, o) {
   const { sx0, sx1, sz0, Zw, sh, wl, Yc, half, X0 } = o;
   const acc = c.pal.a1;
   // Logowand: kleine Marken im Raster um die Leinwand (Pressekonferenz)
@@ -454,7 +456,7 @@ export function flask(c, X, Y, Z, col, k = 1) {
   return P(`M${n(b[0] - w * 0.15)} ${n(b[1] - h)}h${n(w * 0.3)}v${n(h * 0.35)}l${n(w * 0.35)} ${n(h * 0.65)}h${n(-w)}l${n(w * 0.35)} ${n(-h * 0.65)}z`, '#dfeaf2', O(0.6)) + P(`M${n(b[0] - w * 0.38)} ${n(b[1] - h * 0.3)}h${n(w * 0.76)}l${n(w * 0.12)} ${n(h * 0.3)}h${n(-w)}z`, col, O(0.85));
 }
 
-const ROOM = (w, h, wall, build, style = 'halle', extra = {}) => ({ dims: { w, h, d: 4 }, room: true, center: true, fit: false, frac: 1.68, zMin: 3.5, eye: { wide: 1.75, close: 1.65, low: 1.4, high: 2.7 }, pre: (c, p, pl, r) => { wall(c, p, pl, r); pl.style = style; }, build: (c, p, pl, r) => ({ ...build(c, p, pl, r), people: 0 }), ...extra });
+export const ROOM = (w, h, wall, build, style = 'halle', extra = {}) => ({ dims: { w, h, d: 4 }, room: true, center: true, fit: false, frac: 1.68, zMin: 3.5, eye: { wide: 1.75, close: 1.65, low: 1.4, high: 2.7 }, pre: (c, p, pl, r) => { wall(c, p, pl, r); pl.style = style; }, build: (c, p, pl, r) => ({ ...build(c, p, pl, r), people: 0 }), ...extra });
 /** Verzeichnis der Innenraum-Motive (Breite der Szene, Leinwandlage relativ zur Mitte) */
 export const ROOM_M = {
   'firmen:bilanz': ROOM(8, 4, wallPre(5.6, 1.5, 4.3, 0.6), talk('bilanz'), 'buehne'),
