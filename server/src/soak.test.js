@@ -20,7 +20,8 @@ test('Prüf-Simulation: Invarianten über mehrere Handelstage mit allen Ereignis
   // Verlauf ohne Thema abgestimmt. Mit Thema prüft der lange Lauf (scripts/soak.mjs). Dasselbe gilt für die Strategien
   // der NPC-Firmen (npcstrat.js): Sie verschieben Kurse und damit, ob ein Börsengang zustande kommt.
   const run = (seed) => runSoak({ days: 7, seed, players: 6, restartEvery: 2, crashEvery: 3, seasonAt: 6, actionsPerTick: 5,
-    settings: { firmThemes: false, npcStrat: false, npcGuide: false, npcPeers: false, npcInvDay: false } });
+    settings: { firmThemes: false, npcStrat: false, npcGuide: false, npcPeers: false, npcInvDay: false },
+    market: false });   // 7 Tage Stresslauf (Nachrichtenfluten, Pleiten): Marktprüfungen nur im langen Lauf (scripts/soak.mjs)
   const rep = await run(11);
   assert.deepEqual(rep.fails, [], rep.fails.join('\n'));
   assert.deepEqual(rep.warnings, []);

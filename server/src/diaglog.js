@@ -1,16 +1,24 @@
 // Diagnose-Mitschrift (g.diag): kleine Zähler, die der Diagnose-Export (diagnose.js) braucht und die es sonst nirgends
 // gibt – Geldströme je Buchungsart, Handelsanteile und Slippage, Order-Ergebnisse mit Ablehnungsgrund, Nachrichten und
 // ihre Wirkung (Stichprobe der letzten 200), Feed-Statistik, Kursursachen über die Saison, Client-Fehler,
-// Antwortzeiten je Endpunkt, Spieltakt – und je Handelstag ein kleiner Schnappschuss (Verlauf der letzten 120 Tage).
+// Antwortzeiten je Endpunkt, Spieltakt – und je Handelstag ein kleiner Schnappschuss (Verlauf der letzten 180 Tage)
+// sowie eine Tageszeile in der Tabelle diag_days (diagseries.js: je Aktie Schluss, innerer Wert, Market-Maker-Bestand,
+// Unterbrechungen, Schwankung, Umsatz; Nachrichtenbilanz nach Gruppen; Konjunktur; Kennzahlen). Beim Laden merkt
+// sich die Mitschrift Version und Commit des Servers („diagVersions“), damit sich Brüche einer Version zuordnen lassen.
 //
 // Speichern sparsam (SD-Karte): Zähler gebündelt höchstens alle 5 Minuten (Meta-Eintrag „diag“), Stichprobe der
-// Meldungen alle 15 Minuten („diagNews“), Tagesverlauf nur beim Handelsschluss („diagHist“). Nichts davon ist
+// Meldungen alle 15 Minuten („diagNews“), Tagesverlauf und Tageszeile nur beim Handelsschluss („diagHist“, diag_days). Nichts davon ist
 // personenbezogen: Spieler erscheinen nur als Summen (Spieler/Rivale/Bot), Fehlermeldungen ohne Namen (der Export
 // anonymisiert zusätzlich alles, was trotzdem durchrutscht).
 import { KiSaver } from './kisave.js';
 import { MONEY } from './invchecks.js';
+import { VERSION } from './version.js';
+import { buildDayRow, saveDay, kpis, newsGroup, causeBucket } from './diagseries.js';
 
-export const HIST_DAYS = 120;
+export const HIST_DAYS = 180;
+/** Versionsverlauf: so viele Versionswechsel und Starts bleiben */
+export const VERSIONS_KEEP = 40;
+export const STARTS_KEEP = 20;
 export const NEWS_SAMPLE = 200;
 const KEEP_SEASONS = 4;
 const r2 = (x) => Math.round(x * 100) / 100;
@@ -45,7 +53,10 @@ const fresh = (season) => ({
   clientErr: {},      // Signatur → {n, at, where}
   tick: { n: 0, sum: 0, max: 0 },
   lastHistDay: 0, idxStart: null,
+  cur: freshCur(),    // Zähler des laufenden Handelstags für die Tageszeile (diag_days), übersteht einen Neustart
 });
+/** Tageszähler: halts Symbol → n, nb Gruppe → [Σ positive, Σ negative Log-Verschiebung], nn Gruppe → [Meldungen, negativ] */
+const freshCur = () => ({ halts: {}, nb: {}, nn: {}, since: 0 });
 
 export class DiagLog {
   constructor(g) {
@@ -63,6 +74,37 @@ export class DiagLog {
     this.feedStats = saved?.feeds ?? {};   // url → Statistik (NewsFeed meldet über feedStat)
     this.st.feeds = this.feedStats;
     this.day = { cnt: {}, flows: {}, tick: { n: 0, sum: 0, max: 0 }, vol: {}, news: 0, newsMoved: 0 };
+    this.st.cur ??= freshCur();
+    this.pend = [0, 0];   // Verschiebungen „Nachricht: …“ bis onNews die Meldung einer Gruppe zuordnet
+    this.noteStart();
+  }
+
+  /** Versionsverlauf: Version und Commit dieses Prozesses mit Zeitpunkt und Spieltag (einmal je Prozessstart) */
+  noteStart() {
+    const store = this.g.store;
+    if (!store?.metaGet || store.closed) return;
+    let v = null;
+    try { v = store.metaGet('diagVersions'); } catch { v = null; }
+    const list = Array.isArray(v?.list) ? v.list : [], starts = Array.isArray(v?.starts) ? v.starts : [];
+    if (starts.at(-1)?.p === VERSION.startedAt) return;   // dasselbe Spiel neu geladen (Wiederherstellung): kein neuer Start
+    const now = Date.now(), day = this.g.day ?? null, season = this.g.season?.n ?? null;
+    const last = list.at(-1);
+    if (last && last.version === VERSION.version && last.build === VERSION.build) { last.starts = (last.starts ?? 1) + 1; last.lastTs = now; } else list.push({ version: VERSION.version, build: VERSION.build, ts: now, day, season, starts: 1, lastTs: now });
+    starts.push({ p: VERSION.startedAt, ts: now, day, version: VERSION.version, build: VERSION.build });
+    try { store.metaPut('diagVersions', { list: list.slice(-VERSIONS_KEEP), starts: starts.slice(-STARTS_KEEP) }); } catch (e) { console.warn('[diagnose] versionen', e.message); }
+  }
+
+  /** Versionsverlauf lesen (Export) */
+  versions() {
+    try { return this.g.store?.metaGet?.('diagVersions') ?? null; } catch { return null; }
+  }
+
+  /** jede Verschiebung des inneren Werts mit Ursache (causes.js record): Nachrichtenbilanz des Tags */
+  onCause(s, label, lr) {
+    if (!s || s.kind !== 'stock' || !Number.isFinite(lr) || lr === 0) return;
+    if (/^Nachricht/.test(label)) { this.pend[lr > 0 ? 0 : 1] += lr; return; }
+    const b = (this.st.cur.nb[causeBucket(causeGroup(label))] ??= [0, 0]);
+    b[lr > 0 ? 0 : 1] += lr;
   }
 
   #bump(obj, key, n = 1) { obj[key] = (obj[key] ?? 0) + n; }
@@ -147,6 +189,12 @@ export class DiagLog {
   onNews(n) {
     const N = this.st.news, a = n.analysis ?? {};
     N.n++; this.day.news++;
+    // Tageszeile: Meldungen und Kurswirkung je Gruppe, Volatilitätsunterbrechungen je Wert
+    const C = this.st.cur, grp = newsGroup(n);
+    const nn = (C.nn[grp] ??= [0, 0]);
+    nn[0]++; if ((Number(n.sentiment) || 0) < -0.1) nn[1]++;
+    if (this.pend[0] || this.pend[1]) { const b = (C.nb[grp] ??= [0, 0]); b[0] += this.pend[0]; b[1] += this.pend[1]; this.pend = [0, 0]; }
+    if (String(n.id ?? '').startsWith('halt-') && n.symbol) C.halts[n.symbol] = (C.halts[n.symbol] ?? 0) + 1;
     if (n.real) N.real++;
     const id = String(n.id ?? '');
     const by = n.real ? (a.by ?? 'regeln') : id.startsWith('pm-') || id.startsWith('firmz-') ? 'presse' : id.startsWith('halt-') ? 'boerse' : 'simuliert';
@@ -269,11 +317,23 @@ export class DiagLog {
     };
     this.hist.push(snap);
     if (this.hist.length > HIST_DAYS) this.hist.splice(0, this.hist.length - HIST_DAYS);
+    try { this.#seriesRow(); } catch (e) { console.warn('[diagnose] tagesreihe', e.message); }
     this.day = { cnt: {}, flows: {}, tick: { n: 0, sum: 0, max: 0 }, vol: {}, news: 0, newsMoved: 0 };
     this.st.lastHistDay = g.day;
     this.saveHist();
     this.saver.mark(); this.saver.saveNow(); this.newsSaver.saveNow();
     return snap;
+  }
+
+  /** Tageszeile (diagseries.js) in diag_days schreiben, Tageszähler neu */
+  #seriesRow() {
+    const g = this.g, C = this.st.cur;
+    const now = g.clock?.now?.() ?? Date.now();
+    if (this.pend[0] || this.pend[1]) { const b = (C.nb.sonstige ??= [0, 0]); b[0] += this.pend[0]; b[1] += this.pend[1]; this.pend = [0, 0]; }
+    let kpi = null;
+    try { const r = kpis({ g, now }); kpi = { v: r.k, sf: Math.round(r.seasonFrac * 1000) / 1000 }; } catch (e) { console.warn('[diagnose] kennzahlen', e.message); }
+    saveDay(g, buildDayRow(g, C, { now, since: g.market?.openedAt || C.since || 0, kpi }));
+    this.st.cur = { ...freshCur(), since: now };
   }
 
   saveHist() {
@@ -285,7 +345,7 @@ export class DiagLog {
     const old = this.st;
     this.seasons.unshift({ season: old.season, since: old.since, until: Date.now(), idxStart: old.idxStart, idxEnd: this.g.index?.()?.value ?? null, cnt: old.cnt, flows: old.flows, orders: old.orders, news: { n: old.news.n, moved: old.news.moved }, ...summary });
     this.seasons.length = Math.min(this.seasons.length, KEEP_SEASONS);
-    this.st = { ...fresh(this.g.season?.n ?? old.season + 1), feeds: this.feedStats, http: old.http, clientErr: old.clientErr, tick: old.tick };
+    this.st = { ...fresh(this.g.season?.n ?? old.season + 1), feeds: this.feedStats, http: old.http, clientErr: old.clientErr, tick: old.tick, cur: old.cur ?? freshCur() };
     this.st.idxStart = this.g.index?.()?.value ?? null;
     this.saveHist();
     this.saver.mark();

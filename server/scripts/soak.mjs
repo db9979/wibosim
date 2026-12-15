@@ -1,6 +1,8 @@
 // Langlauf der Prüf-Simulation (Invarianten): `npm run soak -- --days 60 --seed 7 [--players 12] [--check day|tick]`
 // Läuft ein Spiel im Zeitraffer mit allen Ereignisarten (siehe test/soak-run.js) und prüft nach jedem Takt bzw. Tag
-// Geldmenge, Stückzahlen, Orderbuch, Verweise auf eingestellte Aktien, Indizes, Logo-Pool und Neustarts.
+// Geldmenge, Stückzahlen, Orderbuch, Verweise auf eingestellte Aktien, Indizes, Logo-Pool und Neustarts. Dazu
+// Marktprüfungen (test/soak-run.js MARKET_LIMITS): Indexrendite, Index-Tagesschwankung, Unterbrechungen je Tag, Abstand
+// zum inneren Wert, Bestand des Market Makers – Warnung außerhalb des Rahmens, Verstoß bei grobem Ausreißer.
 // Exit-Code 1 bei Verstößen.
 import { parseArgs } from 'node:util';
 
@@ -35,6 +37,7 @@ else {
   const last = rep.meta.at(-1);
   console.log(`Meta-Snapshot zuletzt ${(last.bytes / 1024).toFixed(0)} kB, Wachstum ${rep.metaGrowthPerDay ? `${(rep.metaGrowthPerDay / 1024).toFixed(1)} kB/Tag` : '–'}, größter Spieler ${(last.maxPlayer / 1024).toFixed(0)} kB`);
   console.log('Meta-Snapshot nach Teilen (kB):', rep.metaParts);
+  if (rep.market) { console.log('Marktprüfungen:'); for (const b of rep.market.befunde) console.log(`  [${b.stufe === 'ok' ? 'OK' : b.stufe === 'warn' ? 'WARNUNG' : 'VERSTOSS'}] ${b.name}: ${b.text}`); }
   if (rep.gap) console.log(`Eröffnungslücken geprüft: ${rep.gap.n}, größte WIBO-10-Lücke ${rep.gap.maxGap.toFixed(2)} %, größter Nachrichtenanteil ${rep.gap.maxNews.toFixed(2)} % (Grenze ${rep.gap.limit.toFixed(2)} %)`);
   console.log(`${rep.steps} Takte, ${rep.fills} Buchungen, ${rep.restarts} Neustarts, ${rep.crashes} Abstürze, ${rep.ipos} Börsengänge, ${rep.delisted} Rückzüge, ${rep.listed} gelistete Aktien, ${rep.rivals} Rivalen, ${rep.seconds.toFixed(1)} s`);
 }

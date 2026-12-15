@@ -27,7 +27,7 @@ export const SELL_WHY = ['Streuung des privaten Vermögens', 'Steuerzahlung', 'K
 // erfundene Namen (keine echten Personen)
 const FIRST = ['Annelie', 'Bertram', 'Cordula', 'Detlef', 'Eske', 'Frauke', 'Gernot', 'Hedda', 'Ingmar', 'Jutta', 'Kilian', 'Lorna', 'Magnus', 'Nele', 'Oswin', 'Petra', 'Quirin', 'Rieke', 'Silas', 'Thea'];
 const LAST = ['Amelung', 'Bödeker', 'Christiansen-Hoop', 'Deppermann', 'Eilers-Kamp', 'Fockenbrock', 'Gerdemann', 'Hasselhorst', 'Iwersen', 'Janßen-Ulm', 'Kordewan', 'Lütjeharms', 'Meinertz', 'Nordhues', 'Ohlrogge', 'Pötschke', 'Rademaker', 'Stuckenbrok', 'Tönjes', 'Vierkötter'];
-const LIST_MAX = 400, PER_SYM_VIEW = 12;
+const LIST_MAX = 300, PER_SYM_VIEW = 12;   // früher 400 (Meta-Stand im Langlauf)
 const isNpc = (s) => !!s && s.kind === 'stock' && !s.firm && !s.delisted && !!s.fund && s.last > 0 && s.shares > 0;
 const nf = (x, d = 2) => Number(x).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
 

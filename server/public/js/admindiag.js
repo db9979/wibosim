@@ -7,6 +7,9 @@ import { esc, $ } from './util.js';
 import { icon } from './icons.js';
 
 let busy = null;   // 'datei' | 'kurz'
+/** Zeitraum der Abschnitte mit Verlauf (Tagesreihen, Tagesschnappschüsse, Zeitreihen): '7' | '30' | 'saison' */
+let zeitraum = 'saison';
+const ZEITRAEUME = [['7', 'letzte 7 Handelstage'], ['30', 'letzte 30 Handelstage'], ['saison', 'ganze Saison']];
 
 export function diagHtml() {
   return `<div class="diag-card" id="diagCard">${diagBody()}</div>`;
@@ -15,7 +18,8 @@ export function diagHtml() {
 function diagBody() {
   const b = (act, ic, label, what) => `<button type="button" class="btn ${act === 'diagDownload' ? '' : 'ghost'} small" data-a="${act}" ${busy ? 'disabled' : ''} ${busy === what ? 'aria-busy="true"' : ''}>${icon(ic)} ${busy === what ? 'Wird erstellt …' : label}</button>`;
   return `<p class="small">Eine Datei für die Entwicklung: Sie zeigt, ob die laufende Saison im Gleichgewicht ist und ob Fehler auftreten. Erstellt in wenigen Sekunden, typisch unter 1 MB.</p>
-    <div class="admin-actions">${b('diagDownload', 'archive', 'Herunterladen', 'datei')}${b('diagShort', 'doc', 'Kurzfassung kopieren', 'kurz')}</div>
+    <div class="admin-actions"><label class="small" for="diagZeitraum">Zeitraum</label> <select id="diagZeitraum" ${busy ? 'disabled' : ''}>${ZEITRAEUME.map(([v, l]) => `<option value="${v}" ${v === zeitraum ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+      ${b('diagDownload', 'archive', 'Herunterladen', 'datei')}${b('diagShort', 'doc', 'Kurzfassung kopieren', 'kurz')}</div>
     <details class="diag-more"><summary>Was ist enthalten – und was nicht?</summary>
       <div class="diag-cols">
         <div><b class="up-t">${icon('check')} Enthalten</b><ul class="small">
@@ -25,7 +29,9 @@ function diagBody() {
           <li>Geldströme, Handel, Hebel, Kursursachen, Ereignisse der Saison</li>
           <li>Spieler als Verteilungen und Kürzel (S01 …), Firmen, Rivalen</li>
           <li>RSS-Feeds, Nachrichtenwirkung, Stichprobe der letzten 200 Meldungen</li>
-          <li>Betrieb: Spieltakt, Speicher, Fehlerprotokoll, Antwortzeiten, Tagesverlauf (120 Tage)</li>
+          <li>Kurzbefund oben: rote und gelbe Kennzahlen mit „seit Tag …“</li>
+          <li>Tagesreihen im gewählten Zeitraum: je Aktie Schluss, innerer Wert, Market-Maker-Bestand, Unterbrechungen, Schwankung, Umsatz; Nachrichtenbilanz; Konjunktur</li>
+          <li>Betrieb: Spieltakt, Speicher, Sicherungen, Versionsverlauf, Fehlerprotokoll, Antwortzeiten</li>
         </ul></div>
         <div><b class="down-t">${icon('lock')} Nicht enthalten</b><ul class="small">
           <li>Namen, E-Mail-Adressen, Passwörter, Anmeldungen, IP-Adressen</li>
@@ -40,13 +46,16 @@ function diagBody() {
 function paint() { const el = $('#diagCard'); if (el) el.innerHTML = diagBody(); }
 
 async function fetchDiag(kurz) {
-  const res = await fetch(`/api/admin/diagnose${kurz ? '?format=kurz' : ''}`, { headers: { authorization: `Bearer ${getToken()}` } });
+  const q = new URLSearchParams({ zeitraum, ...(kurz ? { format: 'kurz' } : {}) });
+  const res = await fetch(`/api/admin/diagnose?${q}`, { headers: { authorization: `Bearer ${getToken()}` } });
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? 'Export fehlgeschlagen');
   return res;
 }
 
 export async function diagAction(act) {
   if (busy) return;
+  const sel = $('#diagZeitraum')?.value;
+  if (ZEITRAEUME.some(([v]) => v === sel)) zeitraum = sel;
   if (act === 'diagDownload') {
     busy = 'datei'; paint();
     try {

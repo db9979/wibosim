@@ -31,7 +31,7 @@ const KASUS_RE = /:(nom|gen|dat|akk)$/;
 const ERZAEHLT = new Set(['rund', 'anteil', 'faktor', 'ordnung']);
 
 export const MAX_SITES = 8000;
-export const SENT_KEEP = 48;
+export const SENT_KEEP = 32;   // früher 48 (Meta-Stand im Langlauf; HIST_KEEP prüft weiter 400 Sätze)
 export const SENT_DAYS = 12;
 export const SIMILAR = 0.82;
 export const HIST_KEEP = 400;

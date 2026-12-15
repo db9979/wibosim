@@ -354,9 +354,110 @@ function checkSeasonReset(g, where) {
   for (const a of g.battleAccounts.values()) if (a.kind === 'fund' && (Math.abs(a.cash) > 0.005 || Object.keys(a.positions).length || a.totalUnits > 0)) throw new Error(`${where}: Fonds ${a.id} nach dem Saisonende nicht leer`);
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// Marktprüfungen: Die Invarianten oben prüfen die Buchhaltung; ein Kursabsturz ohne Buchungsfehler fiel nicht auf
+// (Live 12/2026: WIBO-10 −28 % in drei Wochen). Je Handelstag eine Probe (Index, Abstand zum inneren Wert, Bestand des
+// Market Makers), Unterbrechungen gezählt; am Ende gegen großzügige Grenzen nach docs/BALANCING.md (diagtargets.js).
+// Jahreswerte werden auf den Kalender des Laufs umgerechnet (Turbo: 32 Handelstage je Spieljahr). stufe 'warn' =
+// WARNUNG, 'fail' = Verstoß mit Exit-Code 1 (nur grobe Ausreißer; MARKET_LIMITS.hard = false macht alles zur Warnung).
+// ---------------------------------------------------------------------------------------------------------------
+export const MARKET_LIMITS = {
+  hard: true,
+  // vorerst nur Warnung, auch bei grobem Ausreißer: Auf dem Stand 0.182.0 schlagen diese Prüfungen schon an (Seed 11,
+  // 60 Tage: WIBO-10 −68 %, Abstand zum inneren Wert im Median 32 %; Kursproblem, BALANCING.md). Nach der Korrektur des
+  // Preismodells aus dieser Liste nehmen, dann bricht ein grober Ausreißer den Lauf ab.
+  soft: ['Indexrendite', 'Indexrendite (Fenster)', 'Abstand zum inneren Wert'],
+  // Index: erwartetes Wachstum 9–13 % je Spieljahr (BALANCING.md 22); Streuung aus 0,9 % Tagesschwankung bei 252 Tagen
+  // (≈ 14 % p. a.). Warnung außerhalb Erwartung ± 3 σ, Verstoß außerhalb ± 5 σ – je Lauf und je Fenster von 15 Tagen
+  idxDriftPa: 0.11, idxSigmaPa: 0.009 * Math.sqrt(252), idxWarnSigma: 3, idxFailSigma: 5, idxWindow: 15,
+  // Tagesschwankung des WIBO-10, auf ein Jahr gerechnet (Ziel 0,4–1,3 %, gelb 0,2–2,0 % je Tag bei 252 Tagen)
+  sdPaWarn: [0.002 * Math.sqrt(252), 0.02 * Math.sqrt(252)], sdPaFail: [0.0005 * Math.sqrt(252), 0.035 * Math.sqrt(252)],
+  // Volatilitätsunterbrechungen je Handelstag (Ziel ≤ 1,5, gelb ≤ 4)
+  haltsWarn: 4, haltsFail: 12,
+  // Median von |Kurs ÷ innerer Wert − 1| über alle Aktien und Tage, und größter Tagesmedian
+  misWarn: 0.15, misFail: 0.3,
+  // Bestand des Market Makers ÷ Aktienzahl: Median der Aktien (größter Tageswert) und größter Einzelwert
+  mmMedWarn: 0.02, mmMedFail: 0.08, mmMaxWarn: 0.1, mmMaxFail: 0.3,
+};
+
+/** Unterbrechungen zählen (auch nach Neustarts: jede neue Spielinstanz wird umwickelt) */
+function watchMarket(g, mk) {
+  const sv = g.ex.startVola.bind(g.ex);
+  g.ex.startVola = (s, ...a) => {
+    const was = s.volaEndsAt;
+    const r = sv(s, ...a);
+    if (!was && s.volaEndsAt) mk.halts++;
+    return r;
+  };
+}
+
+const medianOf = (arr) => { const a = arr.filter(Number.isFinite).sort((x, y) => x - y); return a.length ? (a.length % 2 ? a[(a.length - 1) / 2] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2) : null; };
+
+/** Probe eines Handelstags (beim Tageswechsel) */
+function sampleMarket(g, mk) {
+  const stocks = [...g.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted && s.last > 0);
+  const mis = stocks.filter((s) => s.fv > 0).map((s) => Math.abs(s.last / s.fv - 1));
+  const mm = stocks.filter((s) => s.shares > 0).map((s) => Math.abs(s.mmInv ?? 0) / s.shares);
+  mk.days.push({ day: g.day, idx: g.index().value, halts: mk.halts - mk.haltsAt, misMed: medianOf(mis), mis, mmMed: medianOf(mm), mmMax: mm.length ? Math.max(...mm) : 0 });
+  mk.haltsAt = mk.halts;
+}
+
+/**
+ * Auswertung der Proben → {werte, befunde: [{name, stufe: 'ok'|'warn'|'fail', text}]}
+ * @param {{days: any[], idx0: number}} mk
+ * @param {{daysPerYear: number, limits?: typeof MARKET_LIMITS}} o
+ */
+export function marketChecks(mk, { daysPerYear, limits = MARKET_LIMITS }) {
+  const L = limits, D = mk.days, out = [];
+  const pct = (x, d = 1) => `${(x * 100).toFixed(d)} %`;
+  const add = (name, stufe, text) => {
+    const soft = stufe === 'fail' && (!L.hard || (L.soft ?? []).includes(name));
+    out.push({ name, stufe: soft ? 'warn' : stufe, text: soft ? `${text} – GROBER AUSREISSER (vorerst nur Warnung)` : text, ...(soft ? { grob: true } : {}) });
+  };
+  const idx = [mk.idx0, ...D.map((d) => d.idx)].filter((x) => x > 0);
+  // Indexrendite je Lauf und schlechtestes/bestes Fenster
+  const band = (n) => { const t = n / daysPerYear; return { mu: L.idxDriftPa * t, sd: L.idxSigmaPa * Math.sqrt(t) }; };
+  const judge = (r, n) => { const { mu, sd } = band(n); const z = (Math.log(1 + r) - mu) / sd; return { z, stufe: Math.abs(z) > L.idxFailSigma ? 'fail' : Math.abs(z) > L.idxWarnSigma ? 'warn' : 'ok', mu, sd }; };
+  const werte = {};
+  if (idx.length >= 3) {
+    const n = idx.length - 1, r = idx[n] / idx[0] - 1, j = judge(r, n);
+    werte.indexRendite = r;
+    add('Indexrendite', j.stufe, `WIBO-10 über ${n} Handelstage ${pct(r)} (erwartet ${pct(Math.exp(j.mu) - 1)} ± ${pct(L.idxWarnSigma * j.sd, 0)}, z = ${j.z.toFixed(1)})`);
+    const w = Math.min(L.idxWindow, n);
+    if (w < n) {
+      let worst = null;
+      for (let i = 0; i + w < idx.length; i++) { const rr = idx[i + w] / idx[i] - 1, jj = judge(rr, w); if (!worst || Math.abs(jj.z) > Math.abs(worst.z)) worst = { ...jj, r: rr, from: D[i - 1]?.day ?? D[0].day - 1, to: D[i + w - 1].day }; }
+      werte.indexFensterExtrem = worst.r;
+      add('Indexrendite (Fenster)', worst.stufe, `stärkstes Fenster von ${w} Tagen (Tag ${worst.from}–${worst.to}): ${pct(worst.r)} (z = ${worst.z.toFixed(1)})`);
+    }
+    // Tagesschwankung, auf ein Jahr gerechnet
+    const lr = []; for (let i = 1; i < idx.length; i++) lr.push(Math.log(idx[i] / idx[i - 1]));
+    const m = lr.reduce((a, b) => a + b, 0) / lr.length;
+    const sd = Math.sqrt(lr.reduce((a, b) => a + (b - m) ** 2, 0) / Math.max(1, lr.length - 1));
+    const pa = sd * Math.sqrt(daysPerYear);
+    werte.indexTagesSd = sd; werte.indexVolPa = pa;
+    const st = pa < L.sdPaFail[0] || pa > L.sdPaFail[1] ? 'fail' : pa < L.sdPaWarn[0] || pa > L.sdPaWarn[1] ? 'warn' : 'ok';
+    add('Index-Tagesschwankung', st, `WIBO-10 Tagesschwankung ${pct(sd, 2)} (${pct(pa, 0)} p. a.; Rahmen ${pct(L.sdPaWarn[0], 0)}–${pct(L.sdPaWarn[1], 0)} p. a.)`);
+  }
+  if (D.length) {
+    const hpd = D.reduce((a, d) => a + d.halts, 0) / D.length, hmax = Math.max(...D.map((d) => d.halts));
+    werte.haltsJeTag = hpd;
+    add('Halts je Tag', hpd > L.haltsFail ? 'fail' : hpd > L.haltsWarn ? 'warn' : 'ok', `Volatilitätsunterbrechungen ${hpd.toFixed(2)} je Tag (höchstens ${hmax} an einem Tag; Rahmen ≤ ${L.haltsWarn})`);
+    const all = medianOf(D.flatMap((d) => d.mis)), worst = Math.max(...D.map((d) => d.misMed ?? 0));
+    werte.abstandFvMedian = all; werte.abstandFvTagMax = worst;
+    add('Abstand zum inneren Wert', Math.max(all ?? 0, worst / 1.5) > L.misFail ? 'fail' : Math.max(all ?? 0, worst / 1.5) > L.misWarn ? 'warn' : 'ok', `Median |Kurs ÷ innerer Wert − 1| ${pct(all ?? 0)} (größter Tagesmedian ${pct(worst)}; Rahmen ≤ ${pct(L.misWarn, 0)})`);
+    const med = Math.max(...D.map((d) => d.mmMed ?? 0)), top = Math.max(...D.map((d) => d.mmMax ?? 0));
+    werte.mmMedianMax = med; werte.mmEinzelMax = top;
+    const sm = med > L.mmMedFail || top > L.mmMaxFail ? 'fail' : med > L.mmMedWarn || top > L.mmMaxWarn ? 'warn' : 'ok';
+    add('Market-Maker-Bestand', sm, `Bestand ÷ Aktienzahl: Median höchstens ${pct(med, 2)}, größter Einzelwert ${pct(top, 1)} (Rahmen ${pct(L.mmMedWarn, 0)} / ${pct(L.mmMaxWarn, 0)})`);
+  }
+  return { werte, befunde: out };
+}
+
 /**
  * Lauf starten. opts: days, seed, players, restartEvery (Handelstage), crashEvery, checkEvery ('tick'|'day'),
- * seasonAt (Handelstag für ein Saisonende, 0 = keins), metaWarnMb, log (Funktion), dir.
+ * seasonAt (Handelstag für ein Saisonende, 0 = keins), metaWarnMb, log (Funktion), dir, market (false = ohne
+ * Marktprüfungen), marketLimits (Grenzen überschreiben, siehe MARKET_LIMITS).
  * Liefert einen Bericht (Zähler, Geldflüsse, Größen, Fehler).
  */
 export async function runSoak(opts = {}) {
@@ -382,6 +483,8 @@ export async function runSoak(opts = {}) {
   admin.isAdmin = true;
   let L = instrument(g);
   watchStructural(g, report);
+  const mk = { days: [], halts: 0, haltsAt: 0, idx0: g.index().value };
+  watchMarket(g, mk);
   await g.rivals.ensure();
 
   // Wochenende im Turbo-Modus: jeder 5. Abend gilt als Wochenendhandel (der Turbo-Kalender kennt keine Wochenenden)
@@ -425,6 +528,7 @@ export async function runSoak(opts = {}) {
     if (d) report.fail(`${where}: Zustand nach dem Laden weicht ab – ${d}`);
     L.attach(g);
     watchStructural(g, report);
+    watchMarket(g, mk);
     weekend(g);
     for (let i = 0; i < players.length; i++) players[i] = g.players.get(players[i].id) ?? players[i];
     ctx.g = g; ctx.admin = g.players.get(admin.id);
@@ -537,7 +641,9 @@ export async function runSoak(opts = {}) {
       lastDay = g.day;
       const d = g.day - startDay;
       if (o.checkEvery !== 'tick') checkAll(g, L, `Tag ${g.day}`, EXTRA_CHECKS);
-      const size = JSON.stringify(g.metaSnapshot()).length;
+      sampleMarket(g, mk);
+      // gemessen wie gespeichert (flush: split – Kerzen stehen in der Tabelle candles, nicht im Meta-Stand)
+      const size = JSON.stringify(g.metaSnapshot({ split: true })).length;
       const maxPlayer = Math.max(...[...g.players.values()].map((p) => JSON.stringify(p).length));
       report.meta.push({ day: g.day, bytes: size, maxPlayer });
       if (size > o.metaWarnMb * MB) report.warnings.push(`Tag ${g.day}: Meta-Snapshot ${(size / MB).toFixed(2)} MB > ${o.metaWarnMb} MB`);
@@ -552,9 +658,9 @@ export async function runSoak(opts = {}) {
   checkAll(g, L, 'Ende', EXTRA_CHECKS);
   // Größe des Meta-Snapshots nach Teilen (kB) – zeigt, was mit der Zeit wächst
   {
-    const snap = g.metaSnapshot();
+    const snap = g.metaSnapshot({ split: true });
     report.metaParts = Object.fromEntries(Object.entries(snap).map(([k, v]) => [k, Math.round(JSON.stringify(v ?? null).length / 1024)]).sort((x, y) => y[1] - x[1]));
-    const dead = Object.entries(snap.stocks).filter(([sym]) => g.stocks.get(sym)?.delisted);
+    const dead = Object.entries(snap.stocks).filter(([sym]) => g.stocks.get(sym)?.delisted).map(([sym, v]) => [sym, { ...v, fund: snap.stockFund?.[sym] }]);
     report.metaParts.delistedStocks = Math.round(JSON.stringify(Object.fromEntries(dead)).length / 1024);
   }
   Math.random = realRandom;
@@ -566,6 +672,12 @@ export async function runSoak(opts = {}) {
     const h = Math.floor(m.length / 2);
     const avg = (a) => a.reduce((x, y) => x + y.bytes, 0) / a.length;
     report.metaGrowthPerDay = (avg(m.slice(h)) - avg(m.slice(0, h))) / h;
+  }
+  // Marktprüfungen (MARKET_LIMITS): Warnung bzw. Verstoß mit klarer Meldung
+  if (o.market !== false) report.market = marketChecks(mk, { daysPerYear: Number(settings.game.daysPerYear) || 32, limits: { ...MARKET_LIMITS, ...(o.marketLimits ?? {}) } });
+  for (const b of report.market?.befunde ?? []) {
+    if (b.stufe === 'warn') report.warnings.push(`MARKT ${b.name}: ${b.text}`);
+    else if (b.stufe === 'fail') report.fail(`MARKT ${b.name} grob außerhalb des Rahmens: ${b.text}`);
   }
   report.steps = steps;
   report.fills = L.nFills;

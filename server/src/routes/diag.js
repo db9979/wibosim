@@ -1,6 +1,7 @@
 // Diagnose-Export (diagnose.js, diagsections.js): Download für die Spielleitung, Kurzfassung für den Chat, schlanke
 // Meldung von Browser-Fehlern und Antwortzeiten je Endpunkt (Middleware vor allen Routen).
 //   GET  /api/admin/diagnose               anonymisierter Export als .json.gz (Admin, rate-begrenzt, Audit „diagnose“)
+//        ?zeitraum=7|30|saison              Zeitraum der Abschnitte mit Verlauf (Standard: ganze Saison)
 //   GET  /api/admin/diagnose?format=kurz   Prüfbericht als Text (≤ 15 KB) zum Kopieren
 //   POST /api/clienterr                    {msg, where} – window.onerror/unhandledrejection, gedrosselt, ohne Personenbezug
 import { settings } from '../settings.js';
@@ -32,15 +33,16 @@ export function installDiag(app, ctx) {
   app.get('/api/admin/diagnose', diagLimit, admin, (req, res) => {
     const t0 = Date.now();
     try {
-      const { data } = buildDiagnose({ g: game, ctx, settings });
+      const zeitraum = ['7', '30', 'saison'].includes(String(req.query.zeitraum)) ? String(req.query.zeitraum) : 'saison';
+      const { data } = buildDiagnose({ g: game, ctx, settings, zeitraum });
       const kurz = req.query.format === 'kurz';
       if (kurz) {
         const txt = shortText(data);
-        store.audit(req.player.name, 'diagnose', { format: 'kurz', bytes: Buffer.byteLength(txt), ms: Date.now() - t0 });
+        store.audit(req.player.name, 'diagnose', { format: 'kurz', zeitraum, bytes: Buffer.byteLength(txt), ms: Date.now() - t0 });
         return res.type('text/plain; charset=utf-8').set('cache-control', 'no-store').send(txt);
       }
       const buf = gzipExport(data);
-      store.audit(req.player.name, 'diagnose', { format: 'gzip', bytes: buf.length, ms: Date.now() - t0 });
+      store.audit(req.player.name, 'diagnose', { format: 'gzip', zeitraum, bytes: buf.length, ms: Date.now() - t0 });
       res.set({ 'content-type': 'application/gzip', 'content-disposition': `attachment; filename="${exportName(VERSION.version)}"`, 'cache-control': 'no-store' });
       res.send(buf);
     } catch (e) {

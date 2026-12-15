@@ -186,6 +186,15 @@ Pi muss. Typisch sind 20–200 KB gzip (Ziel: deutlich unter 5 MB, ein Test prü
 „Kurzfassung kopieren“ legt den Prüfbericht als Text (höchstens 15 KB) in die Zwischenablage, damit er direkt in einen
 Chat passt. Jeder Abruf steht im Audit-Log (`diagnose`). Höchstens 4 Abrufe in 10 Minuten sind möglich.
 
+**Zeitraum:** Neben den Knöpfen wählt man „letzte 7 Handelstage“, „letzte 30 Handelstage“ oder „ganze Saison“
+(Standard). Danach richten sich die Abschnitte mit Verlauf (`tagesreihen`, `verlauf.tage`, `zeitreihen`,
+`geldstroeme.jeTag`); der gewählte Zeitraum steht oben unter `zeitraum` (`wahl`, `vonTag`, `bisTag`). Weniger Tage als
+gewählt bedeuten: Die Aufzeichnung ist jünger (`aufzeichnungAb`), etwa weil sie erst mit einem Update begann.
+
+**Kurzbefund** (`kurzbefund`, ganz oben): alle roten und gelben Punkte – die Kennzahlen aus `ziele.kennzahlen` mit
+`seitTag` (erster Handelstag der laufenden Strecke mit dieser Ampel, aus der täglich mitgeschriebenen Kennzahlenreihe;
+`seitMindestens`: Die Strecke beginnt vor der Aufzeichnung) und die übrigen roten und gelben Punkte des Prüfberichts.
+
 **Inhalt** (je Abschnitt ein Eintrag im Register, `server/src/diagsections.js`):
 
 | Abschnitt | Inhalt |
@@ -204,9 +213,11 @@ Chat passt. Jeder Abruf steht im Audit-Log (`diagnose`). Höchstens 4 Abrufe in 
 | `firmen`, `rivalen` | Spielerfirmen (Takt: Entscheidungen, Zwischenberichte, Krisen), Rivalen mit Spielnamen |
 | `nachrichten` | RSS-Feeds (Abrufe, Fehler, Dubletten, Verzögerung), Wirkung nach Quelle, Stimmung, Branche, Thema und Region (mit Herkunft der Region und Standardregion je Feed), Stichprobe der letzten 200 Meldungen |
 | `ki` | Sprachmodell eingerichtet?, Aufrufe, Rückfälle auf Regelwerk oder Vorlage |
-| `betrieb` | Spieltakt, Speicher, Datenbankgröße, Warn- und Fehlerprotokoll (Ringpuffer), Antwortzeiten je Route, Fehler aus den Browsern |
+| `betrieb` | Spieltakt, Speicher, Datenbankgröße, Warn- und Fehlerprotokoll (Ringpuffer), Antwortzeiten je Route, Fehler aus den Browsern; `sicherung`: je Art (`taeglich`, `ausserHaus`) letzter Lauf mit Zeitpunkt, Ergebnis, Dauer und Fehlermeldung, Ziel (ohne Pfad) und `grund`, wenn sie nie lief oder nicht laufen kann (nicht eingerichtet, abgeschaltet, Zielordner nicht erreichbar …) |
 | `missbrauch`, `spielerlebnis`, `eingriffe` | Mehrfachkonten- und Bot-Hinweise, Spielerpaare; Aktivität, Rückkehr; Eingriffe der Spielleitung (Audit-Log, nur Art und Anzahl) |
-| `verlauf`, `zeitreihen` | Tagesschnappschuss der letzten 120 Handelstage; ausgedünnte Zeitreihen der Saison |
+| `verlauf`, `zeitreihen` | Tagesschnappschüsse (aufbewahrt 180 Handelstage) und ausgedünnte Zeitreihen im gewählten Zeitraum |
+| `tagesreihen` | je Handelstag (Tabelle `diag_days`, 200 Handelstage): je Aktie Schlusskurs, innerer Wert, Abstand Kurs ÷ innerer Wert − 1, Bestand des Market Makers, Volatilitätsunterbrechungen, Tagesrendite, realisierte Schwankung im Tagesverlauf, Umsatz (Spaltenlisten, Achse `tage`); WIBO-10; Nachrichtenbilanz (Summe der positiven und negativen Verschiebung des inneren Werts in Prozentpunkten aus `causes.js`, Zahl der Meldungen, Anteil negativer Meldungen) je Gruppe Weltgeschehen, Firmen, Konjunktur, Politik, Rohstoffe, Börse, Spielwelt, Sonstige; Konjunktur und Stimmung (BIP, Inflation, Zins, Arbeitslosigkeit, Börsen- und Branchenstimmung, `volX`); Kennzahlen aus `ziele` |
+| `versionen` | Versionsverlauf: jeder Versionswechsel mit Commit, Zeitpunkt, Spieltag und Zahl der Starts; die letzten 20 Starts |
 | `ziele` | Kennzahlen mit Ampel gegen die Zielwerte aus `server/src/diagtargets.js` |
 
 **Nicht enthalten**, und zwar mit Begründung im Export unter `ausgenommen`: Namen, E-Mail-Adressen, Passwörter,
@@ -235,6 +246,10 @@ Kurzfassung lesen dieselbe Tabelle. Wer ein Ziel ändert, ändert es dort und be
 **Gespeichert** wird das Diagnose-Protokoll (Zähler der Saison, Feed-Statistik, Antwortzeiten, Browser-Fehler) gebündelt
 mit dem Spielstand: alle 5 Minuten, Nachrichten alle 15 Minuten, der Tagesverlauf einmal je Handelsschluss. Das schont
 die SD-Karte. Die Zähler beginnen mit jeder Saison neu; die letzten 4 Saisons bleiben als Zusammenfassung erhalten.
+Die Tagesreihen stehen in einer eigenen Tabelle `diag_days` (eine Zeile je Handelstag, etwa 5–8 KB, die ältesten über
+200 Handelstage werden gelöscht) und nicht im Meta-Schnappschuss, der bei jedem Speichern ganz geschrieben wird. Der
+Versionsverlauf (`diagVersions`) wird einmal je Serverstart geschrieben, der letzte Lauf der täglichen Sicherung
+(`sysDailyBackup`) nach jeder Sicherung.
 
 ## Hinter einem Proxy (TRUST_PROXY)
 
@@ -817,6 +832,45 @@ Der Rest stammt vor allem aus den Depots und Orders je Takt und aus den Einträg
 
 Gegenprobe am echten Server (`node src/index.js`, Turbo, 1-Minuten-Handelstage, frische Datenbank, 220 s nach 20 s
 Anlauf): 5,4 MB je Minute `write_bytes`.
+
+## Dauerlauf: Marktprüfungen und Größe des Meta-Stands (Dezember 2026)
+
+`node scripts/soak.mjs` prüft neben den Invarianten jetzt auch den Markt über den ganzen Lauf (`MARKET_LIMITS` in
+`server/test/soak-run.js`, Rahmen aus BALANCING.md, bewusst großzügig):
+
+| Prüfung | Warnung | Verstoß (Exit-Code) |
+|---|---|---|
+| Indexrendite WIBO-10 je Lauf und je Fenster von 15 Tagen | außerhalb 11 % p. a. ± 3 σ | ± 5 σ (σ aus 0,9 % je Tag) |
+| Tagesschwankung des Index (auf ein Jahr gerechnet) | außerhalb 0,2–2,0 % je Tag | außerhalb 0,05–3,5 % je Tag |
+| Volatilitätsunterbrechungen je Handelstag | über 4 | über 12 |
+| Median \|Kurs ÷ innerer Wert − 1\| (Lauf, größter Tag) | über 15 % | über 30 % |
+| Bestand des Market Makers ÷ Aktienzahl (Median, größter Einzelwert) | 2 % bzw. 10 % | 8 % bzw. 30 % |
+
+Die Ausgabe steht unter „Marktprüfungen:“ mit `[OK]`, `[WARNUNG]` oder `[VERSTOSS]`. Indexrendite und Abstand zum
+inneren Wert sind vorerst nur Warnungen (Liste `soft`), auch bei grobem Ausreißer („GROBER AUSREISSER (vorerst nur
+Warnung)“): Auf dem Stand 0.182.0 schlagen sie wegen des Kursproblems schon an. Nach der Korrektur des Preismodells
+aus `soft` nehmen. Hinweis: Der Dauerlauf schickt jeden Abend absichtlich Fluten negativer Nachrichten und Kursschocks
+(Prüfung der Eröffnungslücke); der Index ist dort also nach unten verzerrt.
+
+Der **Meta-Stand** wird gemessen, wie er gespeichert wird (`metaSnapshot({ split: true })`, Kerzen in der Tabelle
+`candles`). Über eine ganze Saison (91 Tage, rund 100 Rückzüge im Dauerlauf) wuchs er auf rund 6 MB. Gekürzt wird jetzt:
+
+- **Eingestellte Aktien** (`slimDelisted`, `game/persist.js`): ohne Umsatzband, Bilanzverlauf, Strategie, Ratingverlauf,
+  Analystenliste und alte Quartale; Bilanzwerte auf 6 gültige Stellen. Gut 13 KB → rund 2 KB je Wert. „Ehemalige
+  Firmen“ zeigt weiter Grund, Kurse, Tagesbalken und Chronik.
+- **Chronik** (`chronicle.js`): eingestellte Firmen behalten die 4 neuesten Einträge, „Produkte & Forschung“ je Firma
+  die 6 neuesten.
+- **Ursachen der Kursbewegung** (`causes.js`): je Wert und Tag 8 statt 30 Ursachen (gezeigt werden 6), im Fenster seit
+  Handelsschluss 16 statt 24; eingestellte Werte fallen heraus.
+- **Archive**: Telefonkonferenzen 100 statt 160, Firmenmitteilungen 240 statt 300, Direktorengeschäfte 300 statt 400,
+  Satzgedächtnis der Offline-Texte 32 statt 48 Sätze je Zweck.
+
+Ergebnis `soak.mjs --days 91 --seed 11`: höchstens 3,98 MB (vorher 5,98 MB, Warnungen ab Tag 38), Wachstum zuletzt
+rund 19 KB je Tag. Die Tagesreihen des Diagnose-Exports stehen in der eigenen Tabelle `diag_days`, nicht im Meta-Stand.
+
+Dabei gefunden: Kommt ein neuer Wert hinzu (Börsengang, Abspaltung, Anleihe), schreibt `flush` den Meta-Stand jetzt
+sofort mit. Vorher konnte die Drossel (5 s) dazwischenliegen; nach einem Absturz stand dann eine zugeteilte Position in
+einem Wert, den der geladene Stand nicht kannte (Dauerlauf: „unbekanntes Symbol“ nach Absturz).
 
 ## Tägliche Sicherung ohne Stillstand
 

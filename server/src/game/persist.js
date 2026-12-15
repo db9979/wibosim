@@ -342,9 +342,39 @@ export const candleKeep = (g) => candleCap(g.cfg?.candleMs);
  * flush je Wert in die Tabelle candles, die selten geänderten Bilanzdaten stehen im eigenen Eintrag „stockFund“ (der
  * Store schreibt unveränderte Einträge nicht neu). Ohne split (Neuaufsetzen, Datenschutz): alles im Eintrag „stocks“.
  */
+/**
+ * Eingestellte Aktie verschlanken (im Speicher, damit gespeicherter und laufender Stand gleich bleiben; mehrfach aufrufbar):
+ * Umsätze, Bilanzverlauf, Strategie und alte Quartale braucht niemand mehr – „Ehemalige Firmen“ zeigt Grund, Kurse, Tagesbalken und Chronik.
+ * Im Langlauf (91 Tage, 100 Rückzüge) waren eingestellte Werte 840 KB des Meta-Stands, je Wert gut 13 KB.
+ */
+const roundDeep = (o) => {
+  for (const [k, v] of Object.entries(o)) {
+    if (typeof v === 'number' && Number.isFinite(v) && !Number.isInteger(v)) o[k] = Number(v.toPrecision(6));
+    else if (v && typeof v === 'object') roundDeep(v);
+  }
+};
+
+export function slimDelisted(s) {
+  if (!s.delisted) return;
+  const arr = (o, k, n = 0) => { if (o && Array.isArray(o[k]) && o[k].length > n) o[k] = n ? o[k].slice(-n) : []; };
+  if (s.tape?.length) s.tape = [];
+  if (s.flowPrev) s.flowPrev = null;
+  if (s.closedNews) delete s.closedNews;
+  const f = s.fund;
+  if (f) {
+    arr(f, 'bsHist'); arr(f, 'quarters', 1); arr(f, 'policy', 1);
+    arr(f.cred, 'last'); arr(f.analysts, 'ratings'); arr(f.cr, 'hist'); arr(f.gd, 'hist');
+    if (f.inv?.res && Object.keys(f.inv.res).length) f.inv.res = {};
+    if (!f.slim) { roundDeep(f); f.slim = 1; }   // Bilanzwerte einer eingestellten Firma: 6 gültige Stellen genügen
+  }
+  // Strategie und Vorstand (npcstrat.js) wirken nur auf gelistete Firmen; „Ehemalige Firmen“ zeigt sie nicht
+  if (s.strat) delete s.strat;
+}
+
 export function metaSnapshot(g, { split = false } = {}) {
   const stocks = {}, stockFund = {};
   for (const s of g.stocks.values()) {
+    if (s.delisted) slimDelisted(s);
     if (split) stockFund[s.symbol] = s.fund;
     stocks[s.symbol] = {
       fair: s.fair, last: s.last, prevClose: s.prevClose, close: s.close, open: s.open, high: s.high, low: s.low,
@@ -419,7 +449,10 @@ export function flush(g, force = false) {
   // dann sofort mitschreiben, sonst stünde nach einem Absturz ein Depot ohne Battle da (oder umgekehrt)
   const linked = w.deletedAccounts.length > 0 || w.deletedPlayers.length > 0 || w.accounts.some((a) => !g.persistedAccounts?.has(a.id))
     || w.players.some((p) => !g.persistedPlayers?.has(p.id));
-  const withMeta = force || w.barScales.length > 0 || (g.metaDirty && (linked || now - g.lastMetaAt >= (g.metaMinMs ?? META_MIN_MS))) || now - g.lastMetaAt > 60_000;
+  // Neuer Wert (Börsengang, Abspaltung, Anleihe): sofort mitschreiben – Zuteilungen landen im selben Takt in den Depots,
+  // nach einem Absturz stünde sonst eine Position in einem Wert da, den der geladene Meta-Stand nicht kennt
+  const newSym = g.stocks.size !== g.metaStocksN;
+  const withMeta = force || newSym || w.barScales.length > 0 || (g.metaDirty && (linked || now - g.lastMetaAt >= (g.metaMinMs ?? META_MIN_MS))) || now - g.lastMetaAt > 60_000;
   if (withMeta) {
     w.meta = g.metaSnapshot({ split: true });
     w.candles = [...g.stocks.values()].map((s) => [s.symbol, s.candles]);
@@ -435,7 +468,7 @@ export function flush(g, force = false) {
     if (withMeta) g.metaDirty = true;
     throw e;
   }
-  if (withMeta) { g.metaDirty = false; g.lastMetaAt = now; }
+  if (withMeta) { g.metaDirty = false; g.lastMetaAt = now; g.metaStocksN = g.stocks.size; }
   for (const a of w.accounts) g.persistedAccounts?.add(a.id);
   for (const p of w.players) g.persistedPlayers?.add(p.id);
   for (const id of w.deletedAccounts) g.persistedAccounts?.delete(id);

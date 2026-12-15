@@ -55,7 +55,7 @@ const TOPIC_RE = {
 };
 // erfundene Analystinnen und Analysten (keine echten Personen), je Haus fest per Hash
 const ANALYSTS = ['Jorinde Halbach', 'Malte Riekhoff', 'Svea Brandtner', 'Levin Ochsenfeld', 'Ilka Morgenroth', 'Ansgar Tewes', 'Fenja Lütkemeyer', 'Corvin Haldenwang', 'Merle Kastendiek', 'Tilmann Overbeck', 'Wiebke Sanderhoff', 'Jasper Kühlwetter'];
-const KEEP_TOTAL = 160, PENDING_MAX = 4, Q_MIN = 10, Q_MAX = 200, ASKS_MAX = 40;
+const KEEP_TOTAL = 100, PENDING_MAX = 4, Q_MIN = 10, Q_MAX = 200, ASKS_MAX = 40;
 const REAL_WORLD = [...REAL, /\bFrankfurt\b/i];
 const DOMAIN_RE = /\b[a-z0-9-]{2,}\.(?:de|com|net|org|io|eu|info)\b/i;
 const PERSON_RE = /(?:Herrn?|Frau|Dr\.|Prof\.)\s+([A-ZÄÖÜ][\p{L}-]+)/gu;

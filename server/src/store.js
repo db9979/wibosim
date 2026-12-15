@@ -460,7 +460,7 @@ export class Store {
     try {
       if (now - fs.statSync(target).mtimeMs < DAILY_BACKUP_MIN_AGE_MS) return Promise.resolve({ skipped: true, name });
     } catch { /* noch keine Sicherung von heute */ }
-    if (this.busy) return Promise.resolve({ skipped: true, name, error: `Datenbank beschäftigt (${this.busy})` });
+    if (this.busy) { this.lastDailySkip = { ts: Date.now(), error: `Datenbank beschäftigt (${this.busy})` }; return Promise.resolve({ skipped: true, name, error: this.lastDailySkip.error }); }
     if (this.dailyRunning) return Promise.resolve({ skipped: true, name, error: 'Sicherung läuft bereits' });
     // eigene Zwischendatei je Aufruf: ein zweiter Store auf demselben Verzeichnis (Neustart, Prüflauf) löscht sie nicht
     const tmp = `${target}.${process.pid}-${++dailySeq}.tmp`;
@@ -484,6 +484,8 @@ export class Store {
       }
       if (!res.ok) { fs.rmSync(tmp, { force: true }); console.error(`[backup] Tägliche Sicherung fehlgeschlagen: ${res.error}`); }
       this.lastDaily = { ts: Date.now(), name, ok: !!res.ok, ms: res.ms ?? null, error: res.ok ? null : res.error };
+      // übersteht einen Neustart (Diagnose-Export „betrieb.sicherung“: letzter Lauf mit Ergebnis und Fehler)
+      try { this.metaPut('sysDailyBackup', this.lastDaily); } catch { /* nur Anzeige */ }
       return { name, ms: res.ms, ...(res.ok ? {} : { error: res.error }) };
     };
     this.dailyRunning = new Promise((resolve) => {
