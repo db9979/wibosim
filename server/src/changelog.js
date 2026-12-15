@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.186.1', date: '2026-12-15', title: 'Abwechslungsreiche Offline-Texte bleiben', items: [
+    { type: 'fix', text: 'Das Satzgedächtnis der Texte ohne Sprachmodell merkt sich wieder 48 statt 32 Sätze je Zweck, damit sich Coach-Tipps nicht häufiger wiederholen.' },
+  ] },
   { version: '0.186.0', date: '2026-12-15', title: 'Ausführlicherer Diagnose-Export', items: [
     { type: 'neu', text: 'Diagnose-Export: Zeitraum wählbar (letzte 7 Tage, 30 Tage oder ganze Saison); der Verlauf wird 180 statt 120 Tage aufbewahrt.' },
     { type: 'neu', text: 'Diagnose-Export: neue Tagesreihen je Aktie (Schluss, innerer Wert, Abstand, Market-Maker-Bestand, Volatilitätsunterbrechungen, Tagesvolatilität, Umsatz), Nachrichtenbilanz je Gruppe sowie Konjunktur und Stimmung je Tag.' },

@@ -862,8 +862,8 @@ Der **Meta-Stand** wird gemessen, wie er gespeichert wird (`metaSnapshot({ split
   die 6 neuesten.
 - **Ursachen der Kursbewegung** (`causes.js`): je Wert und Tag 8 statt 30 Ursachen (gezeigt werden 6), im Fenster seit
   Handelsschluss 16 statt 24; eingestellte Werte fallen heraus.
-- **Archive**: Telefonkonferenzen 100 statt 160, Firmenmitteilungen 240 statt 300, Direktorengeschäfte 300 statt 400,
-  Satzgedächtnis der Offline-Texte 32 statt 48 Sätze je Zweck.
+- **Archive**: Telefonkonferenzen 100 statt 160, Firmenmitteilungen 240 statt 300, Direktorengeschäfte 300 statt 400.
+  Das Satzgedächtnis der Offline-Texte bleibt bei 48 Sätzen je Zweck (32 senkte die Satzvielfalt zu stark).
 
 Ergebnis `soak.mjs --days 91 --seed 11`: höchstens 3,98 MB (vorher 5,98 MB, Warnungen ab Tag 38), Wachstum zuletzt
 rund 19 KB je Tag. Die Tagesreihen des Diagnose-Exports stehen in der eigenen Tabelle `diag_days`, nicht im Meta-Stand.
