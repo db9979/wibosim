@@ -121,7 +121,17 @@ export class Etfs {
     let raw = 0;
     for (const sym in units) raw += units[sym] * (this.g.stocks.get(sym)?.last ?? 0);
     const invested = nav - (a.accrued ?? 0);
-    if (!(raw > 0) || !(invested > 0)) return;
+    if (!(raw > 0) || !(invested > 0)) {
+      // kein neuer Korb möglich (Branche ohne handelbare Aktie oder Korb wertlos): eingestellte Werte trotzdem
+      // herausnehmen, ihr eingefrorener Wert (Abfindung, bei Insolvenz 0) wird Barbestand – der NAV bleibt gleich
+      for (const sym in a.basket ?? {}) {
+        const x = this.g.stocks.get(sym);
+        if (x && !x.delisted) continue;
+        a.accrued = (a.accrued ?? 0) + a.basket[sym] * (x?.last ?? 0);
+        delete a.basket[sym];
+      }
+      return;
+    }
     const k = invested / raw;
     a.basket = {};
     for (const sym in units) if (units[sym] > 0) a.basket[sym] = units[sym] * k;

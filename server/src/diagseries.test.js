@@ -169,11 +169,16 @@ test('Marktprüfungen des Langlaufs: im Rahmen grün, Absturz und Halts-Flut fal
   const bad = marketChecks(crash, { daysPerYear: 252 });
   const st = Object.fromEntries(bad.befunde.map((b) => [b.name, b.stufe]));
   assert.equal(st['Halts je Tag'], 'fail');
-  // Indexrendite vorerst nur Warnung (MARKET_LIMITS.soft), aber als grober Ausreißer gekennzeichnet
-  assert.equal(st.Indexrendite, 'warn');
-  assert.match(bad.befunde.find((b) => b.name === 'Indexrendite').text, /GROBER AUSREISSER/);
+  // Indexrendite unter der Meldungsflut (MARKET_LIMITS.soft) nur ein Hinweis, als grober Ausreißer gekennzeichnet; im normalen
+  // Nachrichtenmix (soft leer) ein Verstoß
+  assert.equal(st.Indexrendite, 'hinweis');
+  assert.ok(bad.befunde.find((b) => b.name === 'Indexrendite').grob);
+  assert.match(bad.befunde.find((b) => b.name === 'Indexrendite').text, /Meldungsflut/);
   const hard = marketChecks(crash, { daysPerYear: 252, limits: { ...MARKET_LIMITS, soft: [] } });
   assert.equal(hard.befunde.find((b) => b.name === 'Indexrendite').stufe, 'fail');
+  // Abstand zum inneren Wert: seit Abschnitt 63 auch unter der Flut hart
+  const far = { idx0: 10000, days: Array.from({ length: 20 }, (_, i) => day(i + 1, 10000, { misMed: 0.35, mis: [0.3, 0.35, 0.4] })) };
+  assert.equal(marketChecks(far, { daysPerYear: 32 }).befunde.find((b) => b.name === 'Abstand zum inneren Wert').stufe, 'fail');
   const soft = marketChecks(crash, { daysPerYear: 252, limits: { ...MARKET_LIMITS, hard: false } });
   assert.ok(soft.befunde.every((b) => b.stufe !== 'fail'), 'nur Warnungen, wenn hard aus');
 });

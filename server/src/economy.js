@@ -56,6 +56,20 @@ export function decayMmInv(s, dtDays, halfLifeDays) {
   if (Math.abs(s.mmInv) < 0.5) s.mmInv = 0;
 }
 
+/**
+ * Rückkehr zum inneren Wert × e^Fehlbewertung bei großem Abstand stärker (docs/BALANCING.md, Abschnitt 63): Je weiter der Kurs
+ * aus Nachrichtenwirkung (nicht aus der Fehlbewertung `mis` – die steckt im Ziel) vom Ziel liegt, desto mehr Kapital setzt
+ * auf die Rückkehr. Abstand x (log.) wirkt wie x · (1 + min(PULL_GAP_MAX − 1, (x / ref)²)), mit ref = 0,12: 5 % → ×1,2,
+ * 10 % → ×1,7, 15 % → ×2,6, 20 % → ×3,8, ab 27 % → ×6. Vorher linear: Ein einseitiger Strom von Meldungen schob den Kurs bis
+ * zum Gleichgewicht aus Druck und Rückkehr – im Dauerlauf mit nächtlichen Meldungsfluten über 30 % unter den inneren Wert.
+ * ref = 0: linear (bisher).
+ */
+export const PULL_GAP_MAX = 6;
+export function pullGap(x, ref) {
+  if (!(ref > 0) || !Number.isFinite(x)) return x;
+  return x * (1 + Math.min(PULL_GAP_MAX - 1, (x / ref) ** 2));
+}
+
 export function bumpVol(s, f) { s.hDay = clamp((s.hDay ?? 1) * f, VOL_MIN, VOL_MAX); }
 
 // ---------------------------------------------------------------- Kursverlauf der Aktien (docs/BALANCING.md, Abschnitt 60)
@@ -500,7 +514,7 @@ export class Economy {
     s.mis = (s.mis ?? 0) * (1 - misK) + (s.misSd ?? cfg.misSd) * Math.sqrt(2 * misK) * gauss();
     s.fv = this.valueOf(s, ctx);
     const target = s.fv * Math.exp(s.mis);
-    const pull = ((Math.LN2 / (s.pullDays ?? cfg.pullHalfLifeDays)) * dtDays) * Math.log(target / s.fair);
+    const pull = ((Math.LN2 / (s.pullDays ?? cfg.pullHalfLifeDays)) * dtDays) * pullGap(Math.log(target / s.fair), cfg.pullGapRef);
     // Erwartetes Gewinnwachstum (fundamentals.growthAccrual): der innere Wert wächst je Handelstag um diesen Schritt, der faire
     // Kurs während der Handelszeit gleichmäßig mit – sonst liefe er mit der Halbwertszeit der Rückkehr hinterher
     const gAcc = grow && ctx.growthAccrual ? this.#growthStep(s, ctx) * dtDays : 0;
@@ -972,7 +986,11 @@ export class Economy {
       if (!impact) continue;
       this.shiftFair(s, 1 + impact);
       if (spec && raw) this.addPermanent(s, (n.symbol === s.symbol ? NEWS_PERM_OWN : NEWS_PERM) * Math.log(1 + clamp(spec * scale * (impact / raw), -0.5, 0.5)));
-      bumpVol(s, 1 + Math.min(1, impact * impact * 1500));
+      // Vola-Aufschlag nur aus dem Teil, der diese Aktie (Branche, Thema, Firma) betrifft: Der Stimmungsanteil (sent × 0,004)
+      // trifft jede Meldung alle Aktien – bei 25 Meldungen je Tag hielt allein er hDay dauerhaft bei 4–5 (doppelte Vola, mehr
+      // Unterbrechungen; BALANCING.md 63). Die Unruhe des Gesamtmarkts trägt die Markt-Vola (volX).
+      const own = raw ? impact * (spec * scale * newsVolK) / raw : 0;
+      bumpVol(s, 1 + Math.min(1, own * own * 1500));
       if (Math.abs(impact) > 0.005) affected.add(s.symbol);
       if (Math.abs(impact) > 0.015 && Math.random() < 0.5) startInstitutional(s, impact > 0 ? 'buy' : 'sell', Math.abs(impact) * 40);
     }

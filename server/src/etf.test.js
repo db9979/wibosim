@@ -159,3 +159,22 @@ test('Alter Spielstand ohne ETFs: werden beim Laden angelegt; Korb und NAV über
     assert.ok(Math.abs(g3.etfs.nav(s) / s.last - 1) < 1e-6, `${s.symbol} startet beim NAV`);
   }
 });
+
+test('Branchen-ETF: fällt die letzte Aktie der Branche weg, bleibt kein eingestellter Wert im Korb (NAV bleibt)', () => {
+  // zuletzt Insolvenz (Abfindung 0, Korb danach wertlos) bzw. Übernahme (Abfindung wird Barbestand)
+  for (const insolvent of [true, false]) {
+    const { g } = setup();
+    const e = g.stocks.get('ETECH');
+    const tech = [...g.stocks.values()].filter((s) => s.kind === 'stock' && s.sector === 'tech');
+    assert.ok(tech.length >= 2);
+    for (const [i, s] of tech.entries()) {
+      const nav = g.etfs.nav(e);
+      const last = insolvent && i === tech.length - 1, loss = last ? (e.asset.basket[s.symbol] ?? 0) * s.last : 0;
+      g.delist.delist(s, last ? { reason: 'insolvency', price: 0 } : { reason: 'takeover', price: s.last });
+      assert.ok(!Object.keys(e.asset.basket).some((sym) => g.stocks.get(sym)?.delisted), `nach ${s.symbol}: ${JSON.stringify(e.asset.basket)}`);
+      assert.ok(Math.abs(g.etfs.nav(e) - (nav - loss)) < 1e-6 * nav, `NAV nach ${s.symbol}`);
+    }
+    assert.deepEqual(e.asset.basket, {});
+    if (!insolvent) assert.ok(e.asset.accrued > 0 && Math.abs(g.etfs.nav(e) - e.asset.accrued) < 1e-9, 'Abfindungen als Barbestand');
+  }
+});

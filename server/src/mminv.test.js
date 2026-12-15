@@ -85,7 +85,7 @@ test('im Handel: Bestand baut sich ab (Halbwertszeit), ohne Abbau bleibt er steh
   assert.ok(a.inv / b.inv > 0.4 && a.inv / b.inv < 0.6, `nach einer Halbwertszeit ${a.inv} (ohne Abbau ${b.inv})`);
 });
 
-test('Lagerabschlag Aktien: linear im Bestand (Losgrößen), kein Sprung beim Vorzeichenwechsel; übrige Werte unverändert', () => {
+test('Lagerabschlag: linear im Bestand (Losgrößen), kein Sprung beim Vorzeichenwechsel; Grenze je Klasse', () => {
   const st = (mmInv, last = 100) => ({ kind: 'stock', mmInv, last });
   // vorher: Bestand / 20 000 als Anteil – schon 80 Stück erreichten die Grenze 0,4 %, ein Wechsel von +100 auf −100 Stück sprang um 0,8 %
   assert.ok(Math.abs(mmSkew(st(100)) - mmSkew(st(-100))) < 0.0001, 'Vorzeichenwechsel ohne Sprung');
@@ -96,7 +96,16 @@ test('Lagerabschlag Aktien: linear im Bestand (Losgrößen), kein Sprung beim Vo
   assert.ok(Math.abs(mmSkew(st(2 * 10_000, 25)) - mmSkew(st(10_000, 100))) < 1e-12);
   // ein großer Minutenumsatz des Market Makers (p99 ≈ 5 000 Stück) bewegt den Abschlag um höchstens 0,01 %
   assert.ok(mmSkew(st(5000)) <= 0.0001 + 1e-12);
-  // Rohstoffe, Devisen, Anleihen: wie in Abschnitt 58
-  assert.equal(mmSkew({ kind: 'commodity', mmInv: 1000, vol: 0.3 }), 0.004);
-  assert.equal(mmSkew({ kind: 'bond', mmInv: -1000, vol: 0.03 }), -0.0004);
+  // Rohstoffe, Devisen, Anleihen, Indexfonds (Abschnitt 63): ebenfalls linear, Grenze wie in Abschnitt 58 (0,4 % · vol/0,3).
+  // Vorher Bestand / 20 000: 1 000 Stück standen schon an der Grenze, ein Wechsel auf −1 000 sprang um die doppelte Grenze
+  const ot = (kind, mmInv, vol, last = 100) => ({ kind, mmInv, vol, last });
+  for (const [kind, vol] of [['commodity', 0.3], ['fx', 0.08], ['bond', 0.03], ['etf', 0.2]]) {
+    assert.ok(Math.abs(mmSkew(ot(kind, 1000, vol)) - mmSkew(ot(kind, -1000, vol))) < 1e-4, `${kind}: Vorzeichenwechsel ohne Sprung`);
+    assert.ok(mmSkew(ot(kind, 5000, vol)) > 0 && mmSkew(ot(kind, -5000, vol)) < 0, `${kind}: Richtung`);
+  }
+  assert.equal(mmSkew(ot('commodity', 10 * MM_SKEW_LOTS_STOCK, 0.3)), 0.004);
+  assert.equal(mmSkew(ot('bond', -10 * MM_SKEW_LOTS_STOCK, 0.03)), -0.0004);
+  assert.ok(Math.abs(mmSkew(ot('commodity', MM_SKEW_LOTS_STOCK / 2, 0.15)) - 0.001) < 1e-12, 'Gold: halbe Grenze bei halbem Bestand');
+  // Krypto unverändert (Abschnitt 27)
+  assert.equal(mmSkew({ kind: 'crypto', mmInv: 50, vol: 0.85 }), 50 / 20_000);
 });

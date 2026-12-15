@@ -20,6 +20,13 @@ const DAY = 86_400_000;
 // Standardwerte des Servers, die NODE_ENV=test sonst abschaltet (wie scripts/balance.mjs --server)
 export const SERVER_DEFAULTS = { fundIdioSd: 0.15, growthAccrual: true, smallCapImpact: 0.5, cryptoEventScale: 0.5, cryptoHypeCap: 0.12, cryptoHypeVol: 4, cryptoDriftSd: 0.2, creditDefaultScale: 1, splitProb: 0.3, delistInsolvencyProb: 0.15, spinoffEnabled: true, mergerEnabled: true, delistTakeover: true, panicDayDepth: 1, cryptoImpactScale: 0.45, cryptoSpreadScale: 0.5,
   closedNewsImpact: 0.5, closedNewsCap: 0.03, weekendFxVol: 0, quoteCapSigma: 6, quoteGlideMin: 3, weekendCryptoScale: 0.35, weekendCryptoPace: 0.5 };
+/**
+ * Alle Werte, die unter NODE_ENV=test vom Server abweichen (settings.js `NODE_ENV === 'test' ?`), mit dem Wert des Servers –
+ * für Messläufe, die den Live-Betrieb nachstellen (scripts/abwaertsspirale.mjs). SERVER_DEFAULTS bleibt für die Tests, deren
+ * Grenzwerte damit erzeugt wurden; settings-defaults.test.js prüft, dass hier keiner fehlt.
+ */
+export const LIVE_DEFAULTS = { ...SERVER_DEFAULTS, botImpactScale: 0.1, corridorVolRef: 0.2, openGapNewsCap: 0.06, weekendStockVol: 0.15, turboEvening: 0.15,
+  delistInsolvencyProb: 0.15, firmIpoMinQuarters: 1, firmRivalMax: 1, firmCrisisRate: 0.5 };
 
 function mulberry32(a) {
   return function () {
