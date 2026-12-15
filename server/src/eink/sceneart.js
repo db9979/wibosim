@@ -266,6 +266,87 @@ export function sceneImage(ref, x, y) {
   return `<image x="${Math.round(x)}" y="${Math.round(y)}" width="${e.w}" height="${e.h}" image-rendering="optimizeSpeed" preserveAspectRatio="none" href="${e.uri}"/>`;
 }
 
+// ---------------------------------------------------------------- Farbbilder (JPEG) für Papier-Ausgaben
+// Die reMarkable-Ausgaben (remarkable/pdf.js) brauchen dieselben Szenen in Farbe und größer. Gezeichnet wird im selben
+// Kindprozess und in derselben Warteschlange (Modus 'jpeg', scenejob.js → colorjob.js); das Ergebnis ist ein fertiges JPEG.
+// Zwischenspeicher: im Speicher (höchstens 8 MB) und auf der Platte (DATA_DIR/papier-bilder, höchstens 200 Bilder bzw.
+// 40 MB) – die Morgenausgaben aller Spieler teilen sich meist dieselben Bilder.
+export const JPG_MEM_MAX = 8 * 1024 * 1024, JPG_DISK_FILES = 200, JPG_DISK_BYTES = 40 * 1024 * 1024, JPG_MAX_SIDE = 1600;
+const jpgMem = new Map();
+let jpgBytes = 0, jpgWrites = 0;
+const waiters = new Map();   // Kennung → [resolve]
+function settle(id, data) {
+  const list = waiters.get(id);
+  if (!list) return;
+  waiters.delete(id);
+  for (const fn of list) { try { fn(data); } catch { /* egal */ } }
+}
+function jpgDir() {
+  const base = diskDir();
+  if (!base) return null;
+  const dir = path.join(path.dirname(base), 'papier-bilder');
+  try { fs.mkdirSync(dir, { recursive: true }); return dir; } catch { return null; }
+}
+function jpgPut(id, data) {
+  const old = jpgMem.get(id);
+  if (old) { jpgBytes -= old.length; jpgMem.delete(id); }
+  jpgMem.set(id, data);
+  jpgBytes += data.length;
+  while (jpgBytes > JPG_MEM_MAX && jpgMem.size > 1) {
+    const [k, v] = jpgMem.entries().next().value;
+    jpgMem.delete(k); jpgBytes -= v.length;
+  }
+  const dir = jpgDir();
+  if (!dir) return;
+  const f = path.join(dir, `${id}.jpg`), tmp = `${f}.${process.pid}.tmp`;
+  try { fs.writeFileSync(tmp, data); fs.renameSync(tmp, f); } catch { try { fs.rmSync(tmp, { force: true }); } catch { /* egal */ } return; }
+  if (++jpgWrites % 20 === 1) {
+    try {
+      const list = fs.readdirSync(dir).filter((n) => n.endsWith('.jpg')).map((n) => { const st = fs.statSync(path.join(dir, n)); return { n, t: st.mtimeMs, s: st.size }; }).sort((a, b) => b.t - a.t);
+      let bytes = 0;
+      list.forEach((x, i) => { bytes += x.s; if (i >= JPG_DISK_FILES || bytes > JPG_DISK_BYTES) { try { fs.rmSync(path.join(dir, x.n), { force: true }); } catch { /* egal */ } } });
+    } catch { /* egal */ }
+  }
+}
+function jpgGet(id) {
+  const e = jpgMem.get(id);
+  if (e) { jpgMem.delete(id); jpgMem.set(id, e); return e; }
+  const dir = jpgDir();
+  if (!dir) return null;
+  try {
+    const b = fs.readFileSync(path.join(dir, `${id}.jpg`));
+    if (b.length > 4 && b[0] === 0xff && b[1] === 0xd8) { jpgMem.set(id, b); jpgBytes += b.length; return b; }
+  } catch { /* nicht da */ }
+  return null;
+}
+
+/**
+ * Farbiges Szenenbild als JPEG (w × h Pixel, Ausschnitt mittig) – wartet auf den Zeichner, höchstens waitMs.
+ * null, wenn Szenenbilder aus sind, der Plan fehlt, das Zeichnen scheitert oder zu lange dauert (die Ausgabe erscheint
+ * dann ohne dieses Bild).
+ * @returns {Promise<Buffer|null>}
+ */
+export function sceneJpeg(plan, w, h, { waitMs = 45_000 } = {}) {
+  if (!cfg.enabled || !plan?.key) return Promise.resolve(null);
+  w = Math.max(32, Math.min(JPG_MAX_SIDE, Math.round(w)));
+  h = Math.max(32, Math.min(JPG_MAX_SIDE, Math.round(h)));
+  const id = idOf(plan, w, h, 'jpeg');
+  const hit = jpgGet(id);
+  if (hit) { stats.hits++; return Promise.resolve(hit); }
+  const f = failed.get(id);
+  if (f && Date.now() - f < FAIL_MS) return Promise.resolve(null);
+  stats.misses++;
+  return new Promise((resolve) => {
+    let done = false;
+    const fin = (d) => { if (done) return; done = true; clearTimeout(t); resolve(d ?? null); };
+    const t = setTimeout(() => fin(null), waitMs);
+    t.unref?.();
+    if (!waiters.has(id)) waiters.set(id, []);
+    waiters.get(id).push(fin);
+    order(id, plan, w, h, 'jpeg', true);
+  });
+}
+
 // ---------------------------------------------------------------- Warteschlange und Kindprozess
 const queue = [];          // { id, plan, w, h, mode, prio }
 const queued = new Set();
@@ -286,6 +367,7 @@ function order(id, plan, w, h, mode, prio) {
     const k = queue.findLastIndex((q) => !q.prio);
     const [x] = queue.splice(k >= 0 ? k : queue.length - 1, 1);
     queued.delete(x.id);
+    settle(x.id, null);
     stats.dropped++;
   }
   setImmediate(pump);
@@ -313,7 +395,7 @@ function pump() {
   if (busy || !queue.length || !cfg.enabled) return;
   const job = queue.shift();
   queued.delete(job.id);
-  if (memGet(job.id)) { setImmediate(pump); return; }
+  if (job.mode === 'jpeg' ? jpgMem.has(job.id) : memGet(job.id)) { if (job.mode === 'jpeg') settle(job.id, jpgMem.get(job.id)); setImmediate(pump); return; }
   if (!child || childJobs >= RECYCLE_JOBS) {
     if (child) { const old = child; child = null; try { old.disconnect(); } catch { /* schon weg */ } }
     child = spawn();
@@ -330,6 +412,7 @@ function finish(ok, err) {
   if (!busy) return;
   clearTimeout(busy.timer);
   if (!ok) {
+    settle(busy.id, null);
     stats.failed++;
     failed.set(busy.id, Date.now());
     if (failed.size > 500) failed.delete(failed.keys().next().value);
@@ -343,6 +426,21 @@ function onMessage(c, msg) {
   if (!busy || msg.id !== busy.id) return;
   if (msg.ok && msg.data) {
     const data = Buffer.from(msg.data.buffer ?? msg.data, msg.data.byteOffset ?? 0, msg.data.byteLength ?? msg.data.length);
+    if (busy.mode === 'jpeg') {
+      // Farbbild für Papier-Ausgaben: JPEG (beginnt mit FF D8), eigener Zwischenspeicher
+      if (data.length > 4 && data[0] === 0xff && data[1] === 0xd8) {
+        jpgPut(busy.id, data);
+        stats.done++;
+        const ms = Date.now() - busy.at;
+        stats.ms += ms; stats.maxMs = Math.max(stats.maxMs, ms);
+        if (Number.isFinite(msg.rss)) stats.childRss = Math.max(stats.childRss, msg.rss);
+        settle(busy.id, data);
+        finish(true);
+        return;
+      }
+      finish(false, 'kein JPEG');
+      return;
+    }
     if (data.length === Math.ceil(busy.w / 4) * busy.h) {
       memPut(busy.id, { w: busy.w, h: busy.h, mode: busy.mode, data, uri: null });
       diskPut(busy.id, busy.w, busy.h, busy.mode, data);
@@ -384,9 +482,10 @@ export function sceneReset({ keepDisk = true } = {}) {
   queue.length = 0; queued.clear(); failed.clear();
   if (busy) { clearTimeout(busy.timer); busy = null; }
   if (child) { const c = child; child = null; try { c.kill(); } catch { /* egal */ } }
-  mem.clear(); memBytes = 0; plans.clear(); newsRefs.clear();
+  mem.clear(); memBytes = 0; plans.clear(); newsRefs.clear(); jpgMem.clear(); jpgBytes = 0;
+  for (const id of [...waiters.keys()]) settle(id, null);
   if (!keepDisk) { const d = diskDir(); if (d) try { fs.rmSync(d, { recursive: true, force: true }); diskOk = null; } catch { /* egal */ } }
   for (const k of Object.keys(stats)) stats[k] = 0;
 }
 /** Zustand für Diagnose und Spielleitung */
-export const sceneUsage = () => ({ on: cfg.enabled, mem: mem.size, memBytes, queue: queue.length, busy: !!busy, child: !!child, pid: child?.pid ?? null, failed: failed.size, ...stats });
+export const sceneUsage = () => ({ on: cfg.enabled, mem: mem.size, memBytes, jpg: jpgMem.size, jpgBytes, queue: queue.length, busy: !!busy, child: !!child, pid: child?.pid ?? null, failed: failed.size, ...stats });

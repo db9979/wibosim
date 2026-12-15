@@ -1680,7 +1680,7 @@ wird je Spieler und Filter 60 Sekunden zwischengespeichert.
 | Parameter | Bedeutung |
 |---|---|
 | `nur=depot,watchlist` | Termine mit Kürzel nur zu Werten im Depot (Haupt- und Battle-Depots, Basiswerte eigener Optionsscheine) bzw. auf der Watchlist; Termine ohne Kürzel (Zinsentscheid, Politik, Saison, Konjunktur) steuert nur `arten` |
-| `arten=<gruppen>` | Kommaliste aus `zahlen` (earnings), `dividende` (exdiv), `hv` (agm), `unternehmen` (corporate, split, rating, ipo), `faellig` (expiry), `konjunktur` (macro), `zins` (cb), `politik` (bill, law, election), `saison` (season), `auktion` (auction), `sonstige` (neue Arten). Ohne Parameter: alle außer `auktion`; leer = keine |
+| `arten=<gruppen>` | Kommaliste aus `zahlen` (earnings), `dividende` (exdiv), `hv` (agm), `unternehmen` (corporate, split, rating, ipo), `faellig` (expiry), `battle` (Wertung eigener laufender Battles, Ende nach der Battle-Uhr), `konjunktur` (macro), `zins` (cb), `politik` (bill, law, election), `saison` (season), `auktion` (auction), `sonstige` (neue Arten). Ohne Parameter: alle außer `auktion`; leer = keine |
 | `alarm=<minuten>` | `VALARM` (`ACTION:DISPLAY`, `TRIGGER:-PT<n>M`) vor jedem Termin außer Routine (Auktion, Konjunktur, Ex-Tag); höchstens 2880 |
 | `routine=1` | Erinnerung auch bei Routineterminen |
 
@@ -1688,8 +1688,8 @@ Inhalt: `X-WR-CALNAME:WiBoSim Termine`, `X-WR-TIMEZONE` (Einstellung `timezone`)
 `X-PUBLISHED-TTL:PT1H`. Je Termin (2 Tage zurück bis 30 Tage voraus, höchstens 300) ein `VEVENT` mit `UID`
 `<art>-<kürzel|alle>-<JJJJMMTT in Spielzeitzone>-<hash des Titels ohne Ziffern>@wibosim` (Aktualisierungen ersetzen den
 Termin), `DTSTART`/`DTEND` in UTC (15 Minuten für Auktion, Konjunktur, Ex-Tag; 60 für Saisonende und Wahl; sonst 30),
-`SUMMARY` `WiBoSim: <Titel>`, `DESCRIPTION` (Detail, Art, Link ins Spiel), `URL` (`/firma/<SYM>` für Aktien, sonst
-`/#termine`), `CATEGORIES:WiBoSim,<Art>`, `TRANSP:TRANSPARENT`. CRLF, Zeilen auf 75 Oktette gefaltet, TEXT maskiert.
+`SUMMARY` `WiBoSim: <Titel>`, `DESCRIPTION` (Detail, Art, Link ins Spiel), `URL` (`/firma/<SYM>` für Aktien, `/#battles`
+für Battles, sonst `/#termine`), `CATEGORIES:WiBoSim,<Art>`, `TRANSP:TRANSPARENT`. CRLF, Zeilen auf 75 Oktette gefaltet, TEXT maskiert.
 Datenschutz: nur öffentliche Termine; eigene Optionsscheine nur mit Produktname (keine Stückzahl), keine Kontostände,
 keine Bestände.
 
@@ -1708,6 +1708,28 @@ Kein Protokoll schreibt den Pfad (der Antwortzeit-Zähler erfasst nur `/api/` un
 Zugriffsprotokoll betreibt, sollte `/cal/` dort ausnehmen. Diagnose-Export: Abschnitt `kalenderAbo` nur mit Zahlen (aktive
 Schlüssel, Abrufe 24 h/7 Tage, seit Start abgerufen, zwischengespeichert, gebremst, nicht gefunden). Audit: `calFeedCreate`,
 `calFeedRenew`, `calFeedRevoke` (ohne Schlüssel).
+
+## reMarkable (`src/remarkable/`, `src/routes/remarkable.js`, Client `public/js/remarkable.js`)
+
+Morgenausgabe „Wiborischer Kurier“ und Wochenplan als PDF über die reMarkable-Cloud (rmapi, inoffizielle Schnittstelle).
+Aufbau, Datenschutz und Grenzen: `docs/REMARKABLE.md`. Einstellung `remarkable` (Gruppe „reMarkable“, Standard an;
+`REMARKABLE=off`); nutzbar nur mit `WIBOSIM_SECRET_KEY` und rmapi (`RMAPI_BIN`).
+
+| Route | Zweck |
+|---|---|
+| `GET /api/remarkable` | `{available, reason, paired, pairedAt, state: frei\|ok\|fehler\|abgelaufen, stateText, prefs, folder, keepMax, devices[{id, label}], last{kurier, woche}, sent{kind, at, name, test}, lastError{kind, at, text}, pending[{kind, test, tries, at, running}], connectUrl, openTime, tz}` – nie Token oder Texte von rmapi |
+| `POST /api/remarkable/pair` `{code}` | Einmalcode (8 Zeichen) gegen Geräte-Token tauschen; 5 Versuche je Stunde → wie `GET` |
+| `DELETE /api/remarkable` | Entkoppeln: Token, Einstellungen, Aufträge gelöscht → wie `GET` |
+| `PUT /api/remarkable/prefs` | `{kurier: {on, time: "HH:MM"}, woche: {on, time}, dev: move\|pro\|rm2, keep: 1…30}` (Uhrzeit der Börse) → wie `GET` |
+| `POST /api/remarkable/test` | aktuelle Morgenausgabe sofort senden (höchstens 3 je Stunde, 1 je Minute) → wie `GET` |
+| `POST /api/remarkable/preview` `{kind: kurier\|woche, dev?}` | `{url}`: einmalige Adresse `/rm/vorschau/<schlüssel>.pdf`, 2 Minuten gültig |
+| `GET /rm/vorschau/<schlüssel>.pdf` | ohne Sitzung: PDF inline (`Content-Disposition: inline`, `no-store`, ohne Seiten-CSP), danach 404; 10 Vorschauen je 10 Minuten und Spieler |
+| `GET /api/admin/remarkable` | nur Admin: `{enabled, secretReady, program, keyMatches, kopplungen, aktiv, abgelaufen, mitFehler, morgenausgabe, wochenplan, geraete{}, warteschlange, laeuft, seitStart{versendet, fehler, wiederholt, aufgegeben, abgelaufen, vorschau, aufrufe, aufraeumen, kopplungen, entkoppelt, fehlerArten{}}}` |
+
+Tabelle `remarkable (player, data JSON, updated)`: `box` (verschlüsselte rmapi-Konfiguration, `secretbox.js`), `key`
+(Fingerabdruck des Schlüssels), `pairedAt`, `state`, `prefs`, `last` (zuletzt zugestellte Ausgabe je Art), `sent`, `err`
+(nur Art und Zeit), `n`. Diagnose-Export: Abschnitt `remarkable` (wie die Admin-Ansicht). Audit: `remarkablePair`,
+`remarkableUnpair`. Posteingang: „reMarkable: Kopplung abgelaufen“ (Art `info`, einmal je Ablauf).
 
 ## Spieler: KI-Texte (`playerai.js`)
 

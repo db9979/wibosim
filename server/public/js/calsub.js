@@ -40,7 +40,7 @@ export function bindCalSub(root) {
   const render = () => {
     if (!st) return;
     if (!st.enabled) { box.innerHTML = `<p class="muted small">${icon('lock')} Die Spielleitung hat das Kalender-Abo auf diesem Server abgeschaltet.</p>`; return; }
-    const intro = `<p class="muted small">Die Termine aus WiBoSim – Quartalszahlen, Hauptversammlungen, Zinsentscheid, Abstimmungen, Saisonende – erscheinen in deiner Kalender-App (iPhone, Mac, Google, Outlook, Thunderbird) und aktualisieren sich von selbst. Nur lesbar: Im Abo stehen öffentliche Termine, keine Kontostände und keine Stückzahlen. Die Adresse ist persönlich – wer sie kennt, sieht deine gewählten Termine.</p>`;
+    const intro = `<p class="muted small">Die Termine aus WiBoSim – Quartalszahlen, Hauptversammlungen, Zinsentscheid, Abstimmungen und Wahlen, die Wertung deiner Battles, Saisonende – erscheinen in deiner Kalender-App (iPhone, Mac, Google, Outlook, Thunderbird) und aktualisieren sich von selbst. Nur lesbar: Im Abo stehen öffentliche Termine, keine Kontostände und keine Stückzahlen. Die Adresse ist persönlich – wer sie kennt, sieht deine gewählten Termine.</p>`;
     if (!st.active) {
       box.innerHTML = `${intro}<button type="button" class="btn small" data-cs="create">${icon('calendar')} Kalender-Adresse erzeugen</button>`;
       return;

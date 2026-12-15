@@ -12,6 +12,7 @@
 import { createRequire } from 'node:module';
 import { ditherScene, pack } from './dither.js';
 import { fontFiles } from './fontmetrics.js';
+import { colorJpeg } from './colorjob.js';
 
 const require = createRequire(import.meta.url);
 
@@ -153,17 +154,20 @@ async function load() {
 }
 const FONT = () => ({ fontFiles: fontFiles(), loadSystemFonts: false, defaultFontFamily: 'Inter', sansSerifFamily: 'Inter' });
 
-/** SVG der Szene zu einem Plan (Stufe 3, sonst die ältere Szene) */
-export async function sceneSvg(plan) {
+/** SVG der Szene zu einem Plan (Stufe 3, sonst die ältere Szene); detail 'big' für große Farbbilder (Papier-Ausgaben) */
+export async function sceneSvg(plan, detail = 'list') {
   const a = await load();
-  const v3 = a.v3Supports(plan) ? a.renderV3(plan, { detail: 'list', idp: 'e', label: false }) : null;
+  const v3 = a.v3Supports(plan) ? a.renderV3(plan, { detail, idp: 'e', label: false }) : null;
   return v3 ?? a.renderScene(plan, { idp: 'e', label: false });
 }
 
-/** Auftrag ausführen: Plan → Stufen (2 Bit gepackt) */
+/**
+ * Auftrag ausführen: Plan → Stufen (2 Bit gepackt) für den Infomonitor, bzw. mit mode 'jpeg' ein farbiges JPEG für
+ * Papier-Ausgaben (reMarkable: Szene in voller Detailstufe, Druck-Entwicklung in colorjob.js).
+ */
 export async function runJob({ plan, w, h, mode }) {
   const t0 = performance.now();
-  const svg = await sceneSvg(plan);
+  const svg = await sceneSvg(plan, mode === 'jpeg' ? 'big' : 'list');
   const t1 = performance.now();
   const opts = { fitTo: { mode: 'original' }, background: '#ffffff', shapeRendering: 2, textRendering: 2, font: FONT() };
   const norm = new Resvg(sized(svg, w, h), opts).toString();
@@ -173,6 +177,11 @@ export async function runJob({ plan, w, h, mode }) {
   const img = new Resvg(sized(clean, w, h), opts).render();
   if (img.width !== w || img.height !== h) throw new Error(`Szenenbild hat die falsche Größe (${img.width}×${img.height})`);
   const t3 = performance.now();
+  if (mode === 'jpeg') {
+    const data = colorJpeg(img.pixels, w, h);
+    const t4 = performance.now();
+    return { data, ms: { svg: t1 - t0, prep: t2 - t1, raster: t3 - t2, dither: t4 - t3, all: t4 - t0 } };
+  }
   const lv = ditherScene(img.pixels, w, h, mode);
   const t4 = performance.now();
   return { data: pack(lv, w, h), ms: { svg: t1 - t0, prep: t2 - t1, raster: t3 - t2, dither: t4 - t3, all: t4 - t0 } };

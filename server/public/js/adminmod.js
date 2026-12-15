@@ -12,6 +12,7 @@ import { A } from './adminbase.js';
 import { loadOverview } from './adminoverview.js';
 import { diffSettings, goSet, upkeepHtml } from './adminsettings.js';
 import { pushAdminHtml } from './adminpush.js';
+import { remarkableAdminHtml } from './adminremarkable.js';   // reMarkable: Kopplungen, Versand, Fehler (Betrieb)
 import { panel, subtabsHtml } from './admincontrol.js';
 import { einkAdminCard } from './admineink.js';   // E-Ink-Infomonitore (Betrieb)
 import { diagHtml } from './admindiag.js';   // Diagnose-Export (Betrieb)
@@ -103,6 +104,7 @@ export async function logHtml() {
     <div class="card"><h2 class="card-h">Diagnose-Export</h2><div class="body">${diagHtml()}</div></div>
     <div class="card"><h2 class="card-h">Datenpflege ${goSet('upkeep', 'Einstellungen')}</h2><div class="body">${upkeepHtml()}</div></div>
     ${einkAdminCard()}
+    <div class="card"><h2 class="card-h">reMarkable ${goSet('upkeep', 'Einstellungen')}</h2><div class="body">${remarkableAdminHtml()}</div></div>
     <div class="grid2">
       <div class="card"><h2 class="card-h">Push-Benachrichtigungen ${goSet('upkeep', 'Einstellungen')}</h2><div class="body">${pushAdminHtml() /* Team App */}</div></div>
       <div class="card"><h2 class="card-h">Testmail</h2><div class="body"><div class="inline-form"><label class="sr" for="testTo2">Empfänger</label><input id="testTo2" type="email" placeholder="Empfänger (leer = eigene Adresse)"><button type="button" class="btn ghost" data-a="testmail2">Senden</button></div>

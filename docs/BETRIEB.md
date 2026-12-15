@@ -475,6 +475,29 @@ alles wie bisher frisch vom Server; eine neue `sw.js` übernimmt sofort (skipWai
   keine Verbindung: Pi erreicht den Push-Dienst nicht (Firewall, DNS). Auf dem Gerät: Mitteilungen für WiBoSim erlaubt?
   Fokus/Nicht stören aus?
 
+## reMarkable (Morgenausgabe als PDF)
+
+Spieler können ihr reMarkable koppeln und bekommen morgens den „Wiborischen Kurier“ und montags den Wochenplan als PDF
+(Einzelheiten: `docs/REMARKABLE.md`). Einmalig auf dem Pi:
+
+- **Schlüssel** in `.env` eintragen und neu starten:
+  `echo "WIBOSIM_SECRET_KEY=$(openssl rand -hex 32)" >> .env && docker compose up -d`.
+  Er verschlüsselt die Zugangsdaten zur reMarkable-Cloud in der Datenbank und steht bewusst nicht im Datenverzeichnis.
+  **Mit sichern** (z. B. im Passwort-Manager): Ohne ihn lassen sich die gespeicherten Kopplungen nicht mehr öffnen; nach
+  einem Wechsel müssen alle Spieler neu koppeln (die Admin-Karte zeigt, wie viele betroffen sind).
+- **Netz:** ausgehend HTTPS zu `webapp-prod.cloud.remarkable.engineering`, `internal.cloud.remarkable.com` und
+  `document-storage-production-dot-remarkable-production.appspot.com`. Eine Firewall-Freigabe für diese Namen genügt.
+- **Programm:** rmapi ist im Image (`/usr/local/bin/rmapi`, Version und Prüfsumme im `Dockerfile`). Beim Selbstbauen
+  lädt der Build es von GitHub; die Prüfsumme muss stimmen, sonst bricht der Build ab.
+- **Prüfen:** Admin → Betrieb → Karte „reMarkable“ zeigt „Schlüssel eingerichtet“ und „Programm vorhanden“. Im eigenen
+  Profil → Selten gebraucht → „reMarkable koppeln“ → „Jetzt testweise senden“.
+- **Abschalten:** Admin → Einstellungen → Datenpflege & Betrieb → reMarkable, oder `REMARKABLE=off` in `.env`. Die
+  Test-Instanz sendet nie.
+- **Wenn es hakt:** Die Schnittstelle ist inoffiziell. Fehler stehen nur als Zahl je Art in der Admin-Karte
+  („Cloud nicht erreichbar“, „Zeitüberschreitung“, „Kopplung abgelaufen“ …); im Protokoll erscheint höchstens
+  `[remarkable] Morgenausgabe nicht übertragen (netz)` – ohne Zugangsdaten. Das Spiel läuft in jedem Fall weiter.
+  Fällt der Versand für alle aus, ist meist eine neue rmapi-Version nötig (Dockerfile: `RMAPI_VERSION` und Prüfsummen).
+
 ## Test-Instanz auf dem Pi
 
 Eine zweite, unabhängige Instanz zum Ausprobieren einer neuen Version mit echten Daten – während die Live-Instanz noch
