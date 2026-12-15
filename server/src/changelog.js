@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.180.0', date: '2026-12-15', title: 'Firmensitze in Wiborien', items: [
+    { type: 'besser', text: 'Alle Firmen haben ihren Sitz jetzt in erfundenen Orten von Wiborien statt in echten Städten. Jeder Sitz liegt in einer passenden Region: Häfen und Versicherer an der Küste, Stahl und Chemie im Kesselbacher Industriegürtel, Feinmechanik und Holz im Oberwälder Bergland.' },
+    { type: 'besser', text: 'Die Karte zeigt jede Firma in der Region ihres Sitzes; neue Spielerfirmen bekommen ihren Hauptstandort aus dem gewählten Sitz.' },
+    { type: 'besser', text: 'Firmennamen mit echten Landschaften heißen jetzt anders, etwa Uferbank Holding, Chemiepark Laugenhafen und Solarfeld Rotenmoor. Kürzel und Kurse bleiben gleich.' },
+    { type: 'neu', text: 'Beim Gründen stehen 53 Sitze in Wiborien zur Auswahl.' },
+    { type: 'fix', text: 'Bestehende Spielerfirmen, Börsengänge und Firmengeschichten werden beim ersten Start einmal auf die neuen Sitze umgestellt; alte Meldungen bleiben, wie sie sind. Der Ort „Lindau am See“ heißt jetzt „Schilfwangen am See“.' },
+  ] },
   { version: '0.179.0', date: '2026-12-15', title: 'Nachrichtenbilder im Pressefoto-Look', items: [
     { type: 'besser', text: 'Nachrichtenbilder wirken jetzt wie Pressefotos: Der Hintergrund wird hinter dem Hauptmotiv weich, Fenster und Laternen leuchten nachts sanft, dazu natürliche Tonwerte, eine leichte Vignette und feines Filmkorn.' },
     { type: 'besser', text: 'Die Bilder werden dafür einmal berechnet und dann zwischengespeichert; auf langsamen Geräten bleibt es automatisch bei der bisherigen Darstellung.' },
