@@ -191,7 +191,8 @@ test('HTTP: X-Ttl und 11. Feld nur mit ttl=1; 1.7.0 bekommt 10 Felder', async ()
   assert.equal(parts[0].page, 3);
   assert.equal(parts[0].id, 'begriff');
   assert.equal(r.headers.get('x-ttl'), parts[0].ttl, 'X-Ttl = Feld der angezeigten Seite');
-  assert.ok(Number(parts[0].ttl) > 600, 'Begriff des Tages gilt länger');
+  // bis kurz nach Mitternacht (Spielzeitzone); in den letzten Minuten vor Mitternacht greift das Minimum von 600 s
+  assert.ok(Number(parts[0].ttl) >= 600, 'Begriff des Tages gilt mindestens bis kurz nach Mitternacht');
   assert.equal(parts.find((x) => x.id === 'markt').ttl, '600', 'Markt: 2 × 5 Minuten im Handel');
   // ohne ttl=1: zehn Felder wie bisher (Kopfzeile X-Ttl kommt trotzdem, ältere Firmware ignoriert sie)
   const r2 = await fetch(`${base}/api/device/bundle?page=1&subs=1&acts=1&z=1&fmt=bw&rot=cw`, { headers: h });

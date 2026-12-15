@@ -2,6 +2,14 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.192.0', date: '2026-12-15', title: 'Ruhigerer, glaubwürdigerer Markt', items: [
+    { type: 'besser', text: 'Weniger Volatilitätsunterbrechungen ohne Anlass: Der Preiskorridor richtet sich nach der Volatilität (ruhige Werte enger, unruhige Phasen weiter) und ist nie enger als die Spanne zwischen Geld und Brief. Echte Nachrichtensprünge lösen weiter eine Unterbrechung aus.' },
+    { type: 'besser', text: 'Ruhigere Kurse bei Rohstoffen, Devisen, Anleihen und ETFs: Der Market Maker verschiebt seine Kurse mit dem Bestand gleichmäßig statt sprunghaft.' },
+    { type: 'besser', text: 'Kurse finden nach einer Nachrichtenwelle schneller zum inneren Wert zurück, je größer der Abstand, desto schneller. Echte Fehlbewertungen bleiben möglich.' },
+    { type: 'fix', text: 'Branchen-ETFs: Geht die letzte Aktie einer Branche von der Börse, wird ihr Wert zu Barbestand im Fonds, statt im Korb zu bleiben.' },
+    { type: 'besser', text: 'Technik: Der Spielstand wird kompakter gespeichert (rund 15 % kleiner). Die Prüf-Simulation ist reproduzierbar und prüft den Markt in einem normalen Nachrichtenmix hart.' },
+    { type: 'fix', text: 'Zwei Prüfungen (Infomonitor kurz vor Mitternacht, Begrüßung nachts) schlugen je nach Uhrzeit fehl und hielten die Auslieferung auf.' },
+  ] },
   { version: '0.191.1', date: '2026-12-15', title: 'Diagnose kennt die reMarkable-Formulare', items: [
     { type: 'fix', text: 'Die Prüfung des Diagnose-Exports kannte die neuen Tabellen für reMarkable-Formulare und -Tagebuch noch nicht und hielt die Auslieferung des Rückkanals auf. Beide sind als personenbezogen vom Export ausgenommen.' },
   ] },
