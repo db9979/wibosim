@@ -7,7 +7,8 @@ import { Resvg } from '@resvg/resvg-js';
 import { planScene, MOTIFS } from '../public/js/art/index.js';
 import { renderV3, v3Supports, V3M } from '../public/js/art/v3/index.js';
 import { scene as kitScene } from '../public/js/art/v3/kit.js';
-import { body, dress } from '../public/js/art/v3/koerper.js';
+import { body, dress, restPose, figKey } from '../public/js/art/v3/koerper.js';
+import { relPath } from '../public/js/art/v3/pfad.js';
 
 /** Deckkraft aus einem Attributtext (opacity bzw. fill-opacity), 1 wenn nicht gesetzt */
 const op = (attrs, name) => { const m = attrs.match(new RegExp(`\\s${name}="([\\d.]+)"`)); return m ? Number(m[1]) : 1; };
@@ -175,4 +176,106 @@ test('Tankstelle: der Preismast steht in jedem Ausschnitt ganz im Bild (Marke ob
     n++;
   }
   assert.equal(n, 192);
+});
+
+// ------------------------------------------------------------------------ Menschen glaubwürdig (Proportionen, Haltung)
+/** Prüfkulisse wie oben (Vorlagen und Verläufe in c.defs) */
+const testScene = () => { const c = kitScene({ W: 900, H: 420, L: 3, seed: 'prop', hz: 200, f: 860, camY: 1.6, sun: [0.5, 0.7, -0.4], haze: '#ccd', hazeZ: 500 }); c.side = 1; return c; };
+
+test('Proportionen: Kopf etwa 1/7,5 der Körpergröße, Scheitel auf Körperhöhe (vorn, hinten, alle Größen mit Gesicht)', () => {
+  const c = testScene();
+  let n = 0;
+  for (const h of [130, 220, 400, 640]) for (const view of ['front', 'back']) for (let i = 0; i < 6; i++) {
+    const y = 600, svg = body(c, 100 + i * 37, y, h, { skin: '#c89070', hair: ['#2a1c14', '#b08a50', '#6a3a20'][i % 3], top: '#4a5568', kind: i % 2 ? 'sakko' : 'hemd', view });
+    // Kopf: <g transform="translate(x cy)[rotate(…)]scale(±k k)">, Vorlagenmaß 100 (ab Radius 6 px)
+    const m = svg.match(/<g transform="translate\(([\d.-]+) ([\d.-]+)\)(?:rotate\([^)]*\))?scale\(-?([\d.]+)/);
+    assert.ok(m, `${h}/${view}: kein Kopf`);
+    const cy = Number(m[2]), rad = Number(m[3]) * 100;
+    assert.ok(Math.abs(2 * rad / h - 1 / 7.5) < 0.008, `${h}/${view}: Kopfhöhe ${(h / (2 * rad)).toFixed(2)} Köpfe statt 7,5`);
+    assert.ok(Math.abs((y - (cy - rad)) / h - 1) < 0.03, `${h}/${view}: Scheitel bei ${((y - (cy - rad)) / h).toFixed(3)} h`);
+    n++;
+  }
+  assert.equal(n, 48);
+});
+
+test('Haltungen: Stehende ohne Vorgabe sind verschieden (Hände hängend, in den Taschen, gefaltet, an der Hüfte; Standbein wechselt)', () => {
+  const count = {}, stance = {};
+  for (let i = 0; i < 400; i++) {
+    const k = figKey(40 + i * 3.7, 300 + (i % 7) * 11, { skin: '#c89070', hair: '#2a1c14' });
+    const p = restPose(k.var);
+    count[p] = (count[p] ?? 0) + 1;
+    stance[k.stance] = (stance[k.stance] ?? 0) + 1;
+  }
+  assert.deepEqual(Object.keys(count).sort(), ['gefaltet', 'haengen', 'huefte1', 'tasche', 'tasche1']);
+  for (const [p, v] of Object.entries(count)) assert.ok(v > 20 && v < 190, `${p}: ${v} von 400`);
+  assert.ok(stance['1'] > 60 && stance['-1'] > 60 && stance['0'] > 30, `Standbein: ${JSON.stringify(stance)}`);
+  // im Bild: Hände in den Taschen fehlen, sonst sind beide zu sehen – in einer Reihe gleich gekleideter Menschen
+  // schwankt die Zahl der sichtbaren Hände (Hautflächen außer dem Kopf)
+  const c = testScene(), hands = new Set();
+  for (let i = 0; i < 30; i++) hands.add(body(c, 30 + i * 29, 400, 300, { skin: '#c89070', hair: '#2a1c14', top: '#4a5568', kind: 'sakko', view: 'front' }).split('fill="#c89070"').length);
+  assert.ok(hands.size >= 2, `nur ${hands.size} verschiedene Handbilder`);
+});
+
+test('Siegerehrung (Medaillen, Festhalle): Menschen stehen auf Boden bzw. Bühne, genug Figuren, keine Figur durchsichtig', () => {
+  for (const motif of ['medaillen', 'festhalle']) for (const framing of ['wide', 'close', 'low', 'high']) for (const seed of ['e1', 'e2', 'e3']) {
+    const p = planScene({ seed, category: 'sport', motif, framing, tod: seed === 'e2' ? 'night' : 'day', w: 320, h: 180 });
+    assert.ok(v3Supports(p), `${motif}: Stufe 3`);
+    const feet = [], mark = [];
+    const svg = renderV3(p, { detail: 'big', label: false, feet, mark });
+    assert.deepEqual(feet[0].bad.slice(0, 3), [], `${motif}/${framing}/${seed}: schwebende Füße`);
+    assert.ok(mark[0].figs.length >= (motif === 'medaillen' ? 3 : 10), `${motif}/${framing}: nur ${mark[0].figs.length} Figuren`);
+    assert.deepEqual(figAncestors(svg).bad, [], `${motif}/${framing}: Figur unter Deckkraft`);
+  }
+});
+
+test('Bewegungsunschärfe: gehende Figuren melden ihre Hände und Füße (nur mit foto)', () => {
+  let moves = 0;
+  for (const [category, motif] of [['proteste', 'zug'], ['konsum', 'ladenzeile'], ['verkehr', 'bushaltestelle']]) for (const seed of ['b1', 'b2']) {
+    const p = planScene({ seed, category, motif, tod: 'day', w: 320, h: 180 });
+    if (!v3Supports(p)) continue;
+    const info = {};
+    renderV3(p, { detail: 'big', label: false, foto: info });
+    assert.ok(Array.isArray(info.moves) && info.W === 1280, 'Bewegungsdaten im foto-Objekt');
+    for (const mv of info.moves) assert.ok(mv.length === 5 && mv.every(Number.isFinite) && mv[2] > 0, `Eintrag ${mv}`);
+    assert.ok(info.moves.length <= 48);
+    moves += info.moves.length;
+  }
+  assert.ok(moves > 10, `nur ${moves} Bewegungen gemeldet`);
+});
+
+/** Pfad in absolute Endpunkte (je Befehl der Endpunkt) zerlegen – zum Vergleich zweier Schreibweisen */
+function absPoints(d) {
+  const N = { M: 2, L: 2, T: 2, H: 1, V: 1, Q: 4, S: 4, C: 6, A: 7, Z: 0 }, out = [];
+  const tok = d.match(/[a-zA-Z]|-?(?:\d+\.?\d*|\.\d+)/g);
+  let x = 0, y = 0, sx = 0, sy = 0, cmd = '', i = 0;
+  while (i < tok.length) {
+    if (/[a-zA-Z]/.test(tok[i])) { cmd = tok[i++]; if (/z/i.test(cmd)) { x = sx; y = sy; out.push([x, y]); continue; } }
+    const U = cmd.toUpperCase(), rel = cmd !== U, k = N[U], v = tok.slice(i, i + k).map(Number); i += k;
+    if (U === 'H') x = (rel ? x : 0) + v[0];
+    else if (U === 'V') y = (rel ? y : 0) + v[0];
+    else { x = (rel ? x : 0) + v[k - 2]; y = (rel ? y : 0) + v[k - 1]; }
+    if (U === 'M') { sx = x; sy = y; cmd = rel ? 'l' : 'L'; }
+    out.push([x, y]);
+  }
+  return out;
+}
+
+test('relPath: kürzere Pfadschrift, gleiche Form (Endpunkte bis auf das Raster 0,1 gleich, auch über lange Pfade)', () => {
+  let x = 11;
+  const r = () => (x = (x * 16807) % 2147483647) / 2147483647, v = () => (r() * 600 - 100).toFixed(r() < 0.5 ? 0 : 2);
+  let saved = 0, total = 0;
+  for (let t = 0; t < 300; t++) {
+    let d = `M${v()} ${v()}`;
+    for (let k = 0; k < 30; k++) {
+      const c = 'LQCAHVlqchvz'[Math.floor(r() * 12)];
+      d += c === 'A' ? `A${(r() * 20).toFixed(1)} ${(r() * 20).toFixed(1)} 0 ${r() < 0.5 ? 1 : 0} 1 ${v()} ${v()}` : c === 'z' ? `z M${v()} ${v()}` : c + Array.from({ length: { L: 2, Q: 4, C: 6, H: 1, V: 1 }[c.toUpperCase()] }, v).join(' ');
+    }
+    const e = relPath(d), A = absPoints(d), B = absPoints(e);
+    assert.equal(A.length, B.length, `Befehle: ${d} -> ${e}`);
+    // Rundung je Schritt auf 0,1: Abweichung bleibt klein, weil relativ geschriebene Punkte vom gerundeten Vorgänger ausgehen
+    for (let i = 0; i < A.length; i++) assert.ok(Math.abs(A[i][0] - B[i][0]) < 0.11 && Math.abs(A[i][1] - B[i][1]) < 0.11, `Punkt ${i}: ${A[i]} vs ${B[i]}`);
+    saved += d.length - e.length; total += d.length;
+  }
+  assert.ok(saved / total > 0.1, `nur ${(100 * saved / total).toFixed(0)} % kürzer`);
+  assert.equal(relPath('M1e3 2L3 4'), 'M1e3 2L3 4', 'unbekannte Schreibweise bleibt unverändert');
 });

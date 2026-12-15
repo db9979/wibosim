@@ -406,5 +406,8 @@ export function painterly(c, inner, scaleK = 2.5) {
 /** Gesamtbild zusammensetzen */
 export function svg(c, body, label) {
   const a = label === false ? ' aria-hidden="true" focusable="false"' : ` role="img" aria-label="${String(label).replace(/"/g, '&quot;')}"`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${c.W} ${c.H}" preserveAspectRatio="xMidYMid slice"${a}><defs>${c.defs.join('')}</defs>${body}</svg>`;
+  // kürzer schreiben, gleichbedeutend: Deckkraft ohne führende Null, Verlaufsstopp 0 ohne offset (Vorgabe),
+  // Pfadzahlen ohne Leerzeichen vor dem Minus
+  const out = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${c.W} ${c.H}" preserveAspectRatio="xMidYMid slice"${a}><defs>${c.defs.join('')}</defs>${body}</svg>`;
+  return out.replace(/(opacity=")0\./g, '$1.').replace(/<stop offset="0" /g, '<stop ').replace(/ d="[^"]*"/g, (m) => m.replace(/ -/g, '-'));
 }

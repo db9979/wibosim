@@ -197,6 +197,7 @@ export function fotoCanvas(img, silImg, w, h, info, detail = 'big', tm = null) {
   const cv = canvas(w, h), x = ctx2(cv);
   x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
   x.drawImage(img, 0, 0, w, h);
+  if (info.moves?.length) motion(x, cv, w, info);
   tm?.('bild', x);
   const hb = half(cv, w, h, 'halb'), mw = hb.width, mh = hb.height;   // halbe Größe: Quelle für Tiefe, Rand und Glanz
   // 1. weiche Ebene in halber Größe: Tiefenunschärfe (Hintergrund ohne das Nahe, Löcher mit der Umgebung gefüllt,
@@ -270,6 +271,30 @@ export function fotoCanvas(img, silImg, w, h, info, detail = 'big', tm = null) {
   x.restore();
   tm?.('korn', x);
   return cv;
+}
+
+/**
+ * Bewegungsunschärfe wie bei 1/60 s: an den Stellen, die gehende Figuren melden (Fuß des Schwungbeins, schwingende
+ * Hand; [x, y, Radius, dx, dy] im Bildmaß W), wird der Ausschnitt mehrfach entlang der Bewegung versetzt und mit
+ * weichem Rand zurückgelegt. Nur im Foto (Canvas) – im SVG liegt kein Filter auf Figuren.
+ */
+function motion(x, cv, w, info) {
+  const k = w / (info.W ?? 1280);
+  // die größten 24 Stellen; Hilfsleinwand in Stufen von 16 px (wird wiederverwendet statt je Stelle neu angelegt)
+  const list = info.moves.filter((m) => m[2] * k >= 2 && Math.hypot(m[3], m[4]) * k >= 0.5).sort((a, b) => b[2] - a[2]).slice(0, 24);
+  for (const [mx, my, r0, dx0, dy0] of list) {
+    const r = Math.ceil(r0 * k), dx = dx0 * k, dy = dy0 * k;
+    const s = (((2 * r + 2) >> 4) + 1) << 4, sx = Math.round(mx * k) - (s >> 1), sy = Math.round(my * k) - (s >> 1);
+    const t = tmp('bewegung', s, s), tx = ctx2(t);
+    tx.drawImage(cv, sx, sy, s, s, 0, 0, s, s);
+    tx.globalAlpha = 0.28;
+    for (const f of [-0.5, -0.25, 0.25, 0.5]) tx.drawImage(cv, sx, sy, s, s, f * dx, f * dy, s, s);
+    tx.globalAlpha = 1; tx.globalCompositeOperation = 'destination-in';
+    const g = tx.createRadialGradient(s / 2, s / 2, r * 0.35, s / 2, s / 2, r);
+    g.addColorStop(0, '#000'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    tx.fillStyle = g; tx.fillRect(0, 0, s, s);
+    x.drawImage(t, sx, sy);
+  }
 }
 
 /**

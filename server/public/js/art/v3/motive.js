@@ -32,6 +32,7 @@ import { WERKE_M } from './werke.js';
 import { ORTE_M } from './orte.js';
 import { FABRIK_M } from './fabrik.js';
 import { SPORT_M } from './sport.js';
+import { EHRUNG_M } from './ehrung.js';
 import { KUESTE_M } from './kueste.js';
 import { SAISON_M } from './saison.js';
 
@@ -864,4 +865,6 @@ export const V3M = {
   ...SPORT_M,
   ...KUESTE_M,
   ...SAISON_M,
+  // zuletzt: neue Motive hinten anhängen, damit die Reihenfolge (Testpläne nach Index) der älteren gleich bleibt
+  ...EHRUNG_M,
 };
