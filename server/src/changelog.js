@@ -2,6 +2,14 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.181.0', date: '2026-12-15', title: 'Nachrichtenbilder: Licht wie im Foto', items: [
+    { type: 'besser', text: 'Weiche Schatten mit Halbschatten, Umgebungsverdeckung an Wandfüßen und unter Dingen, Himmelslicht und Gegenlicht-Kanten an Figuren und Gebäuden.' },
+    { type: 'besser', text: 'Himmel mit Dunst am Horizont, Sonne mit Streulicht, Mond mit Hof und Wolken mit Volumen und dunklerer Unterseite.' },
+    { type: 'fix', text: 'Fertigungshalle und andere Innenräume nachts im Kunstlicht statt dunkel.' },
+    { type: 'fix', text: 'Inschriften von Staatskanzlei und Landgericht sind nachts lesbar.' },
+    { type: 'fix', text: 'Der Preismast der Tankstelle wird in naher Einstellung nicht mehr abgeschnitten.' },
+    { type: 'fix', text: 'Ein vom Zufall abhängiger Test zum Market Maker läuft jetzt zuverlässig.' },
+  ] },
   { version: '0.180.0', date: '2026-12-15', title: 'Firmensitze in Wiborien', items: [
     { type: 'besser', text: 'Alle Firmen haben ihren Sitz jetzt in erfundenen Orten von Wiborien statt in echten Städten. Jeder Sitz liegt in einer passenden Region: Häfen und Versicherer an der Küste, Stahl und Chemie im Kesselbacher Industriegürtel, Feinmechanik und Holz im Oberwälder Bergland.' },
     { type: 'besser', text: 'Die Karte zeigt jede Firma in der Region ihres Sitzes; neue Spielerfirmen bekommen ihren Hauptstandort aus dem gewählten Sitz.' },
