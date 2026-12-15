@@ -1,5 +1,7 @@
-// reMarkable-Dienst: Kopplung, Einstellungen, Zeitplan und Versand von Morgenausgabe („Wiborischer Kurier“) und Wochenplan
-// als PDF über die reMarkable-Cloud (rmapi.js). Inoffizielle Schnittstelle: Jeder Fehler bleibt hier – das Spiel läuft weiter.
+// reMarkable-Dienst: Kopplung, Einstellungen, Zeitplan und Versand von Morgenausgabe („Wiborischer Kurier“), Wochenplan und
+// den weiteren Unterlagen (Abendbericht, Wochenbericht, Analystenmappe, Börsenprospekt, HV-Einladung, Vorstandsmappe als PDF,
+// Handbuch als EPUB) über die reMarkable-Cloud (rmapi.js). Inoffizielle Schnittstelle: Jeder Fehler bleibt hier – das Spiel
+// läuft weiter.
 //
 // Speicher: eigene Tabelle remarkable (je Spieler eine Zeile, JSON). Das Geräte-Token steht NUR verschlüsselt darin (box,
 // secretbox.js, Zweck 'remarkable', Besitzer = Spieler-ID). Klartext gibt es nur im Arbeitsspeicher während eines Aufrufs
@@ -11,20 +13,42 @@
 // Spielers sofort, setzt den Zustand und schreibt einmal in den Posteingang.
 //
 // Zeitplan (tick, jede Minute): Morgenausgabe an Handelstagen zur gewählten Uhrzeit (Spielzeit = Echtzeit in der Zeitzone
-// der Börse; Vorgabe 30 Minuten vor der Eröffnung), Wochenplan montags. Ein verpasster Termin (Server aus) wird bis zu
-// CATCHUP_MS später nachgeholt, sonst ausgelassen. Nach Handelsschluss merkt sich der Dienst die Kursursachen des Tages
-// (whySnapshot) für die Ausgabe am nächsten Morgen.
+// der Börse; Vorgabe 30 Minuten vor der Eröffnung), Wochenplan montags, Abendbericht an Handelstagen (Vorgabe 30 Minuten
+// nach Handelsschluss, aus), Wochenbericht samstags. Ein verpasster Termin (Server aus) wird bis zu CATCHUP_MS später
+// nachgeholt, sonst ausgelassen. Nach Handelsschluss merkt sich der Dienst die Kursursachen des Tages (whySnapshot) für die
+// Ausgabe am nächsten Morgen.
+// Ereignisse (ebenfalls im Takt, je Ereignis einmal, rec.seen): Börsenprospekt bei neuem Börsengang (eingeschaltet oder
+// Aktie auf der Merkliste), HV-Einladung an Aktionäre, Analystenmappe für Depotwerte am Vortag der Quartalszahlen (aus),
+// Vorstandsmappe nach dem Bericht der eigenen Firma (aus). Analystenmappe und Handbuch zusätzlich auf Knopfdruck (send).
+//
+// Drosselung: höchstens N Sendungen je Spieler und Tag (Spielleitung remarkableDailyMax, Vorgabe 6; der Spieler kann
+// weniger wählen). Es zählt jeder eingereihte Auftrag außer dem Testversand – auch die Mappe auf Knopfdruck.
+// PDF-Satz im Worker-Thread (pdfjob.js): Der Hauptthread baut nur das Modell (wenige Millisekunden).
 import { seal, open, secretReady, keyId } from '../secretbox.js';
 import { tzParts, isTradingDate } from '../calendar.js';
 import { exchangeCode, runRmapi, withRmapiDir, cleanStale, rmapiBin, configText, parseConfig, RmError, kindText, CONNECT_URL, CALL_TIMEOUT_MS } from './rmapi.js';
 import { kurierModel, wochenplanModel, whySnapshot, isoWeek } from './kurier.js';
-import { DEVICES, DEVICE_IDS, kurierImages, kurierPdf, wochenplanPdf, pdfReady } from './pdf.js';
+import { DEVICES, DEVICE_IDS, kurierImages, pdfReady } from './pdf.js';
+import { abendModel, wochenberichtModel, mappeModel, prospektModel, hvModel, vorstandModel } from './docs.js';
+import { renderPdf } from './pdfjob.js';
+import { handbuchEpub } from './epub.js';
+import { VERSION } from '../version.js';
 import { sceneJpeg } from '../eink/sceneart.js';
 import fs from 'node:fs';
 
 export const FOLDER = 'WiBoSim';
-export const KINDS = ['kurier', 'woche'];
-export const KIND_NAME = { kurier: 'Morgenausgabe', woche: 'Wochenplan' };
+export const KINDS = ['kurier', 'woche', 'abend', 'wochenbericht', 'mappe', 'prospekt', 'hv', 'vorstand', 'handbuch'];
+export const KIND_NAME = {
+  kurier: 'Morgenausgabe', woche: 'Wochenplan', abend: 'Abendbericht', wochenbericht: 'Wochenbericht', mappe: 'Analystenmappe',
+  prospekt: 'Börsenprospekt', hv: 'HV-Einladung', vorstand: 'Vorstandsmappe', handbuch: 'Handbuch',
+};
+/** Arten mit festem Termin (Uhrzeit) bzw. mit Bezug (Aktie, Börsengang, Versammlung) */
+export const TIMED = ['kurier', 'woche', 'abend', 'wochenbericht'];
+const WITH_REF = new Set(['mappe', 'prospekt', 'hv', 'vorstand']);
+/** auf Knopfdruck erlaubt (zählen zur Tagesgrenze) */
+export const ON_DEMAND = ['mappe', 'handbuch'];
+export const DAILY_DEFAULT = 6;
+const SEEN_MAX = 60;
 export const BACKOFF_MS = [2 * 60_000, 10 * 60_000, 30 * 60_000];
 export const CATCHUP_MS = 3 * 3_600_000;
 export const KEEP_DEFAULT = 7;
@@ -50,11 +74,27 @@ const ymd = (p) => `${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStar
 /** Vorgaben je Spieler (Uhrzeiten in der Zeitzone der Börse) */
 export function defaultPrefs(cfg = {}) {
   const open = hhmm(cfg.openTime) ?? 9 * 60;
+  const close = hhmm(cfg.closeTime) ?? 17 * 60 + 30;
   return {
     kurier: { on: true, time: fmtMin(Math.max(0, open - 30)) },
     woche: { on: true, time: '07:00' },
-    dev: 'move', keep: KEEP_DEFAULT,
+    abend: { on: false, time: fmtMin(Math.min(23 * 60 + 59, close + 30)) },
+    wochenbericht: { on: true, time: '09:00' },
+    mappe: { auto: false },
+    prospekt: { on: false },
+    hv: { on: true },
+    vorstand: { on: false, monthly: false },
+    dev: 'move', keep: KEEP_DEFAULT, limit: null,
   };
+}
+
+/** gespeicherte Einstellungen mit den Vorgaben ergänzen (ältere Einträge kennen nur Kurier und Wochenplan) */
+export function mergePrefs(stored, cfg = {}) {
+  const d = defaultPrefs(cfg);
+  const s = stored && typeof stored === 'object' ? stored : {};
+  const out = { ...d, ...s };
+  for (const k of Object.keys(d)) if (d[k] && typeof d[k] === 'object') out[k] = { ...d[k], ...(s[k] && typeof s[k] === 'object' ? s[k] : {}) };
+  return out;
 }
 
 /** Einstellungen aus der Anfrage prüfen (unbekanntes bleibt wie es war) */
@@ -63,9 +103,9 @@ export function cleanPrefs(body, cur) {
   const b = body && typeof body === 'object' ? body : {};
   for (const k of KINDS) {
     const x = b[k];
-    if (!x || typeof x !== 'object') continue;
-    if (typeof x.on === 'boolean') out[k].on = x.on;
-    if (x.time !== undefined) {
+    if (!x || typeof x !== 'object' || !out[k]) continue;
+    for (const f of ['on', 'auto', 'monthly']) if (f in out[k] && typeof x[f] === 'boolean') out[k][f] = x[f];
+    if (x.time !== undefined && 'time' in out[k]) {
       if (hhmm(x.time) === null) throw Object.assign(new Error('Uhrzeit bitte als HH:MM'), { status: 400 });
       out[k].time = String(x.time);
     }
@@ -79,6 +119,14 @@ export function cleanPrefs(body, cur) {
     if (!Number.isInteger(n) || n < 1 || n > KEEP_MAX) throw Object.assign(new Error(`Aufbewahren: 1 bis ${KEEP_MAX} Ausgaben`), { status: 400 });
     out.keep = n;
   }
+  if (b.limit !== undefined) {
+    if (b.limit === null || b.limit === '') out.limit = null;
+    else {
+      const n = Number(b.limit);
+      if (!Number.isInteger(n) || n < 1 || n > 50) throw Object.assign(new Error('Tagesgrenze: 1 bis 50 Sendungen'), { status: 400 });
+      out.limit = n;
+    }
+  }
   return out;
 }
 
@@ -86,8 +134,26 @@ export function cleanPrefs(body, cur) {
 export const docName = {
   kurier: (key) => `Wiborischer Kurier ${key}`,
   woche: (key) => `Wochenplan ${key}`,
+  abend: (key) => `Abendbericht ${key}`,
+  wochenbericht: (key) => `Wochenbericht ${key}`,
+  mappe: (key) => `Analystenmappe ${key}`,          // key: "SYM JJJJ-MM-TT"
+  prospekt: (key) => `Börsenprospekt ${key}`,
+  hv: (key) => `HV-Einladung ${key}`,
+  vorstand: (key) => `Vorstandsmappe ${key}`,
+  handbuch: () => 'WiBoSim Handbuch',
 };
-const OWN_RE = { kurier: /^Wiborischer Kurier \d{4}-\d{2}-\d{2}$/, woche: /^Wochenplan \d{4}-KW\d{2}$/ };
+const D = '\\d{4}-\\d{2}-\\d{2}', SYM = '[A-Z0-9.]{1,16}';
+export const OWN_RE = {
+  kurier: new RegExp(`^Wiborischer Kurier ${D}$`), woche: /^Wochenplan \d{4}-KW\d{2}$/,
+  abend: new RegExp(`^Abendbericht ${D}$`), wochenbericht: /^Wochenbericht \d{4}-KW\d{2}$/,
+  mappe: new RegExp(`^Analystenmappe ${SYM} ${D}$`), prospekt: new RegExp(`^Börsenprospekt ${SYM} ${D}$`),
+  hv: new RegExp(`^HV-Einladung ${SYM} ${D}$`), vorstand: new RegExp(`^Vorstandsmappe ${SYM} ${D}$`),
+  handbuch: /^WiBoSim Handbuch$/,
+};
+/** Datumsstempel am Ende des Namens (zum Sortieren beim Aufräumen; Aktienkürzel zählen nicht) */
+const stampOf = (name) => /(\d{4}-(?:\d{2}-\d{2}|KW\d{2}))$/.exec(name)?.[1] ?? '';
+const byStamp = (a, b) => (stampOf(a) < stampOf(b) ? -1 : stampOf(a) > stampOf(b) ? 1 : a < b ? -1 : a > b ? 1 : 0);
+export { byStamp };
 
 export class Remarkable {
   /**
@@ -95,7 +161,7 @@ export class Remarkable {
    * @param {{store: any, env?: any, enabled?: () => boolean, cfg?: () => any, fetch?: any, tmpBase?: string,
    *          timeoutMs?: number, render?: (p: any, kind: string, dev: string) => Promise<{pdf: Buffer, name: string}>}} o
    */
-  constructor(g, { store, env = process.env, enabled = () => true, cfg = () => g.cfg ?? {}, fetch, tmpBase, timeoutMs = CALL_TIMEOUT_MS, render, playerGapMs = 30_000 } = {}) {
+  constructor(g, { store, env = process.env, enabled = () => true, cfg = () => g.cfg ?? {}, fetch, tmpBase, timeoutMs = CALL_TIMEOUT_MS, render, playerGapMs = 30_000, inlinePdf = false } = {}) {
     this.g = g;
     this.env = env;
     this.enabled = enabled;
@@ -105,6 +171,7 @@ export class Remarkable {
     this.timeoutMs = timeoutMs;
     this.renderFn = render ?? null;
     this.playerGapMs = playerGapMs;   // Drosselung: Abstand zwischen zwei Aufträgen desselben Spielers
+    this.inlinePdf = inlinePdf;       // true: Satz im Hauptthread (Tests); sonst Worker-Thread
     this.db = store.db;
     this.db.exec(SCHEMA);
     this.q = {
@@ -123,7 +190,7 @@ export class Remarkable {
     this.lastJob = new Map();      // pid → Ende des letzten Auftrags
     this.previews = new Map();     // `${pid}:${kind}:${dev}` → {at, pdf, name}
     this.snap = null;              // Kursursachen vom letzten Handelsschluss
-    this.stats = { kopplungen: 0, entkoppelt: 0, versendet: 0, fehler: 0, abgelaufen: 0, wiederholt: 0, aufgegeben: 0, vorschau: 0, aufrufe: 0, aufraeumen: 0, fehlerArten: {} };
+    this.stats = { kopplungen: 0, entkoppelt: 0, versendet: 0, fehler: 0, abgelaufen: 0, wiederholt: 0, aufgegeben: 0, vorschau: 0, aufrufe: 0, aufraeumen: 0, gedrosselt: 0, fehlerArten: {}, jeArt: {}, satzMs: 0, satzMaxMs: 0 };
     this.binOk = null;             // Programm vorhanden? (zwischengespeichert)
     cleanStale(tmpBase);           // Arbeitsordner eines abgestürzten Laufs
     this.autoPump = false;         // routes/remarkable.js schaltet es ein
@@ -159,14 +226,29 @@ export class Remarkable {
     return '';
   }
 
+  /** Einstellungen eines Eintrags (mit Vorgaben ergänzt) */
+  prefsOf(rec) { return mergePrefs(rec?.prefs, this.cfg()); }
+  /** Tagesgrenze für einen Spieler: Wahl des Spielers, höchstens der Wert der Spielleitung */
+  dailyMax(rec) {
+    const adm = Number(this.cfg().remarkableDailyMax);
+    const max = Number.isInteger(adm) && adm >= 1 ? adm : DAILY_DEFAULT;
+    const own = rec?.prefs?.limit;
+    return Number.isInteger(own) && own >= 1 ? Math.min(own, max) : max;
+  }
+  /** heute (Zeitzone der Börse) bereits eingereihte Sendungen */
+  dailyUsed(rec, ts = this.now()) {
+    const day = ymd(tzParts(ts, this.cfg().timezone ?? 'Europe/Berlin'));
+    return rec?.daily?.day === day ? rec.daily.n : 0;
+  }
+
   // ---------------------------------------------------------------- Ansicht
   /** Sicht für den Spieler: nie Token, nie Fehlertexte von rmapi */
   view(p) {
     const r = this.recs.get(p.id);
     const cfg = this.cfg();
-    const prefs = r?.prefs ?? defaultPrefs(cfg);
-    const pending = this.queue.filter((j) => j.pid === p.id).map((j) => ({ kind: j.kind, test: !!j.test, tries: j.tries, at: j.notBefore }));
-    if (this.busy?.pid === p.id) pending.unshift({ kind: this.busy.kind, test: !!this.busy.test, tries: this.busy.tries, at: 0, running: true });
+    const prefs = this.prefsOf(r);
+    const pending = this.queue.filter((j) => j.pid === p.id).map((j) => ({ kind: j.kind, name: KIND_NAME[j.kind], test: !!j.test, tries: j.tries, at: j.notBefore }));
+    if (this.busy?.pid === p.id) pending.unshift({ kind: this.busy.kind, name: KIND_NAME[this.busy.kind], test: !!this.busy.test, tries: this.busy.tries, at: 0, running: true });
     return {
       available: !this.unavailable(), reason: this.unavailable(),
       paired: !!r?.box, pairedAt: r?.pairedAt ?? null,
@@ -175,7 +257,9 @@ export class Remarkable {
       prefs, folder: FOLDER, keepMax: KEEP_MAX,
       devices: DEVICE_IDS.map((id) => ({ id, label: DEVICES[id].label })),
       last: r?.last ?? {}, sent: r?.sent ?? null, lastError: r?.err ? { kind: r.err.kind, at: r.err.at, text: kindText(r.err.kind) } : null,
-      pending, connectUrl: CONNECT_URL, openTime: cfg.openTime ?? '09:00', tz: cfg.timezone ?? 'Europe/Berlin',
+      pending, connectUrl: CONNECT_URL, openTime: cfg.openTime ?? '09:00', closeTime: cfg.closeTime ?? '17:30', tz: cfg.timezone ?? 'Europe/Berlin',
+      kinds: KINDS.map((k) => ({ id: k, label: KIND_NAME[k] })),
+      daily: { used: this.dailyUsed(r), max: this.dailyMax(r), adminMax: this.dailyMax(null) },
     };
   }
 
@@ -219,7 +303,7 @@ export class Remarkable {
   setPrefs(p, body) {
     const r = this.recs.get(p.id);
     if (!r) throw Object.assign(new Error('Erst koppeln'), { status: 409 });
-    r.prefs = cleanPrefs(body, r.prefs ?? defaultPrefs(this.cfg()));
+    r.prefs = cleanPrefs(body, this.prefsOf(r));
     this.#save(p.id);
     return this.view(p);
   }
@@ -238,46 +322,127 @@ export class Remarkable {
     return ymd(t);
   }
 
-  /** PDF für einen Spieler bauen */
-  async render(p, kind, dev, key = this.editionKey(kind)) {
-    if (this.renderFn) return this.renderFn(p, kind, dev, key);
+  /**
+   * Unterlage für einen Spieler bauen: Modell im Hauptthread, Satz im Worker (pdfjob.js); Handbuch als EPUB.
+   * @returns {Promise<{pdf: Buffer, name: string, ext: 'pdf'|'epub', pages: number}>}
+   */
+  async render(p, kind, dev, key = this.editionKey(kind), ref = null) {
+    if (this.renderFn) return { ext: kind === 'handbuch' ? 'epub' : 'pdf', ...(await this.renderFn(p, kind, dev, key, ref)) };
+    const now = this.now();
+    if (kind === 'handbuch') {
+      const r = handbuchEpub({ version: VERSION.version, now });
+      return { pdf: r.epub, name: docName.handbuch(key), ext: 'epub', pages: r.chapters };
+    }
     if (!(await pdfReady())) throw new RmError('fehler', 'PDF-Erzeugung auf dem Server nicht verfügbar.');
-    if (kind === 'woche') {
-      const m = wochenplanModel(this.g, p, { now: this.now() });
-      const r = await wochenplanPdf(m, { dev });
-      return { pdf: r.pdf, name: docName.woche(key), pages: r.pages };
-    }
-    const m = kurierModel(this.g, p, { now: this.now(), snap: this.snap });
+    const g = this.g;
+    let m;
     const imgs = {};
-    for (const x of kurierImages(m, dev)) {
-      try { imgs[x.key] = await sceneJpeg(x.plan, x.w, x.h); } catch { imgs[x.key] = null; }
+    switch (kind) {
+      case 'kurier':
+        m = kurierModel(g, p, { now, snap: this.snap });
+        for (const x of kurierImages(m, dev)) {
+          try { imgs[x.key] = await sceneJpeg(x.plan, x.w, x.h); } catch { imgs[x.key] = null; }
+        }
+        break;
+      case 'woche': m = wochenplanModel(g, p, { now }); break;
+      case 'abend': m = abendModel(g, p, { now }); break;
+      case 'wochenbericht': m = wochenberichtModel(g, p, { now }); break;
+      case 'mappe': m = mappeModel(g, ref, p, { now }); break;
+      case 'prospekt': m = prospektModel(g, ref, p, { now }); break;
+      case 'hv': m = hvModel(g, ref, p, { now }); break;
+      case 'vorstand': m = vorstandModel(g, p, { now }); break;
+      default: throw Object.assign(new Error('Unbekannte Unterlage'), { status: 400 });
     }
-    const r = await kurierPdf(m, { dev, imgs });
-    return { pdf: r.pdf, name: docName.kurier(key), pages: r.pages };
+    const t = performance.now();
+    const r = await renderPdf(kind, m, { dev, imgs, inline: this.inlinePdf });
+    const ms = Math.round(performance.now() - t);
+    this.stats.satzMs += ms; this.stats.satzMaxMs = Math.max(this.stats.satzMaxMs, ms);
+    return { pdf: r.pdf, name: docName[kind](key), ext: 'pdf', pages: r.pages };
   }
 
-  /** Vorschau (gedrosselt, kurz zwischengespeichert) */
-  async preview(p, kind = 'kurier', dev) {
+  /** Bezug für die Vorschau, wenn keiner angegeben ist (eigene Werte zuerst) */
+  #previewRef(p, kind, ref) {
+    const g = this.g;
+    if (kind === 'mappe') {
+      const sym = String(ref ?? '').trim().toUpperCase();
+      if (sym) return sym;
+      const held = Object.entries(p.positions ?? {}).find(([sy, x]) => x?.qty > 0 && g.stocks?.get(sy)?.kind === 'stock')?.[0];
+      return held ?? (p.watch ?? []).find((sy) => g.stocks?.get(sy)?.kind === 'stock') ?? [...(g.stocks?.values?.() ?? [])].find((x) => x.kind === 'stock' && !x.delisted)?.symbol ?? '';
+    }
+    if (kind === 'prospekt') return ref ?? g.ipo?.pending?.[0]?.id ?? null;
+    if (kind === 'hv') {
+      if (ref) return ref;
+      const open = g.agm?.open ?? [];
+      return (open.find((m) => p.positions?.[m.symbol]?.qty > 0) ?? open[0])?.id ?? null;
+    }
+    return ref;
+  }
+
+  /** Schlüssel (Teil des Dateinamens) einer Unterlage mit Bezug: "SYM JJJJ-MM-TT" */
+  refKey(symbol, ts = this.now()) { return `${String(symbol ?? '').toUpperCase().replace(/[^A-Z0-9.]/g, '').slice(0, 16) || 'X'} ${this.editionKey('kurier', ts)}`; }
+
+  /** Vorschau (gedrosselt, kurz zwischengespeichert). Handbuch: EPUB zum Herunterladen. */
+  async preview(p, kind = 'kurier', dev, ref = null) {
     if (!KINDS.includes(kind)) throw Object.assign(new Error('Unbekannte Ausgabe'), { status: 400 });
     const d = DEVICE_IDS.includes(dev) ? dev : (this.recs.get(p.id)?.prefs?.dev ?? 'move');
-    const key = `${p.id}:${kind}:${d}`;
+    const rf = this.#previewRef(p, kind, ref);
+    if (WITH_REF.has(kind) && kind !== 'vorstand' && !rf) {
+      throw Object.assign(new Error(kind === 'prospekt' ? 'Gerade läuft kein Börsengang.' : kind === 'hv' ? 'Gerade ist keine Hauptversammlung offen.' : 'Keine Aktie gewählt.'), { status: 404 });
+    }
+    const key = `${p.id}:${kind}:${d}:${rf ?? ''}`;
     const hit = this.previews.get(key);
     if (hit && Date.now() - hit.at < PREVIEW_CACHE_MS) return hit;
     if (!this.#limit('preview', p.id, PREVIEW_MAX, PREVIEW_WINDOW)) throw Object.assign(new Error('Zu viele Vorschauen – bitte kurz warten.'), { status: 429 });
-    const r = await this.render(p, kind, d);
-    const out = { at: Date.now(), pdf: r.pdf, name: r.name };
+    const sym = kind === 'mappe' ? rf : kind === 'prospekt' ? this.g.ipo?.pending?.find((x) => x.id === rf)?.symbol : kind === 'hv' ? this.g.agm?.open?.find((x) => x.id === rf)?.symbol : kind === 'vorstand' ? this.g.firm?.firmOf?.(p.id)?.symbol : null;
+    const r = await this.render(p, kind, d, WITH_REF.has(kind) ? this.refKey(sym) : this.editionKey(kind), rf);
+    const out = { at: Date.now(), pdf: r.pdf, name: r.name, ext: r.ext ?? 'pdf' };
+    for (const [k, x] of this.previews) if (Date.now() - x.at >= PREVIEW_CACHE_MS) this.previews.delete(k);
     this.previews.set(key, out);
     this.stats.vorschau++;
     return out;
   }
 
   // ---------------------------------------------------------------- Warteschlange
-  /** Auftrag einreihen (je Spieler und Art höchstens einer) */
-  enqueue(pid, kind, { test = false, key = this.editionKey(kind) } = {}) {
-    if (!this.recs.get(pid)?.box) return false;
-    if (this.queue.some((j) => j.pid === pid && j.kind === kind) || (this.busy?.pid === pid && this.busy.kind === kind)) return false;
-    this.queue.push({ pid, kind, key, test, tries: 0, notBefore: 0, at: Date.now() });
+  /**
+   * Auftrag einreihen (je Spieler, Art und Bezug höchstens einer). Zählt zur Tagesgrenze (außer Testversand).
+   * @returns {true|false|'limit'} false = schon unterwegs bzw. nicht gekoppelt, 'limit' = Tagesgrenze erreicht
+   */
+  enqueue(pid, kind, { test = false, key = this.editionKey(kind), ref = null } = {}) {
+    const rec = this.recs.get(pid);
+    if (!rec?.box) return false;
+    const same = (j) => j.pid === pid && j.kind === kind && (j.ref ?? null) === (ref ?? null);
+    if (this.queue.some(same) || (this.busy && same(this.busy))) return false;
+    if (!test) {
+      const day = ymd(tzParts(this.now(), this.cfg().timezone ?? 'Europe/Berlin'));
+      if (rec.daily?.day !== day) rec.daily = { day, n: 0 };
+      if (rec.daily.n >= this.dailyMax(rec)) { this.stats.gedrosselt++; return 'limit'; }
+      rec.daily.n++;
+      this.#save(pid);
+    }
+    this.queue.push({ pid, kind, key, ref, test, tries: 0, notBefore: 0, at: Date.now() });
     return true;
+  }
+
+  /** Versand auf Knopfdruck: Analystenmappe einer Aktie oder Handbuch (zählt zur Tagesgrenze) */
+  send(p, { kind, symbol } = {}) {
+    const why = this.unavailable();
+    if (why) throw Object.assign(new Error(why), { status: 503 });
+    const r = this.recs.get(p.id);
+    if (!r?.box) throw Object.assign(new Error('Erst unter Einstellungen das reMarkable koppeln.'), { status: 409 });
+    if (r.state === 'abgelaufen') throw Object.assign(new Error('Die Kopplung ist abgelaufen – bitte neu koppeln.'), { status: 409 });
+    if (!ON_DEMAND.includes(kind)) throw Object.assign(new Error('Diese Unterlage gibt es nicht auf Knopfdruck.'), { status: 400 });
+    let key, ref = null;
+    if (kind === 'mappe') {
+      const sym = String(symbol ?? '').trim().toUpperCase().slice(0, 16);
+      const s = this.g.stocks?.get(sym);
+      if (!s || s.kind !== 'stock' || s.delisted) throw Object.assign(new Error('Analystenmappen gibt es nur für notierte Aktien.'), { status: 400 });
+      ref = sym;
+      key = this.refKey(sym);
+    } else key = VERSION.version;
+    const ok = this.enqueue(p.id, kind, { key, ref });
+    if (ok === 'limit') throw Object.assign(new Error(`Heute sind schon ${this.dailyMax(r)} Sendungen unterwegs gewesen – morgen geht es weiter.`), { status: 429 });
+    if (!ok) throw Object.assign(new Error('Diese Unterlage ist schon unterwegs.'), { status: 409 });
+    return this.view(p);
   }
 
   /** Testversand: aktuelle Morgenausgabe sofort (gedrosselt) */
@@ -344,18 +509,19 @@ export class Remarkable {
     const conf = { text, dir: '' };
     const before = text;
     try {
-      const r = await this.render(p, job.kind, rec.prefs?.dev ?? 'move', job.key);
+      const r = await this.render(p, job.kind, rec.prefs?.dev ?? 'move', job.key, job.ref ?? null);
       await withRmapiDir(async (dir) => {
         conf.dir = dir;
-        const file = `${r.name}.pdf`;
+        const file = `${r.name}.${r.ext === 'epub' ? 'epub' : 'pdf'}`;
         await this.#call(conf, ['mkdir', `/${FOLDER}`]);
         await this.#call(conf, ['put', '--force', `@${file}`, `/${FOLDER}`], { [file]: r.pdf });
         // alte eigene Ausgaben dieser Art aufräumen (nur Dokumente mit unserem Namensmuster, nie fremde)
         try {
           const out = await this.#call(conf, ['-json', 'ls', `/${FOLDER}`]);
           const list = JSON.parse(out.slice(out.indexOf('[')));
+          // je Art nach Datumsstempel (bei Mappen über alle Aktien hinweg), das Handbuch gibt es nur einmal (put --force)
           const own = (Array.isArray(list) ? list : []).filter((x) => x && x.type !== 'CollectionType' && OWN_RE[job.kind].test(String(x.name ?? '')))
-            .map((x) => String(x.name)).sort();
+            .map((x) => String(x.name)).sort(byStamp);
           const keep = rec.prefs?.keep ?? KEEP_DEFAULT;
           for (const name of own.slice(0, Math.max(0, own.length - keep))) {
             await this.#call(conf, ['rm', `/${FOLDER}/${name}`]);
@@ -376,6 +542,7 @@ export class Remarkable {
       cur.n = (cur.n ?? 0) + 1;
       this.#save(job.pid);
       this.stats.versendet++;
+      this.stats.jeArt[job.kind] = (this.stats.jeArt[job.kind] ?? 0) + 1;
     } catch (e) {
       const cur = this.recs.get(job.pid);
       if (cur && conf.text !== before && parseConfig(conf.text).devicetoken) { cur.box = seal('remarkable', job.pid, conf.text, this.env); this.#save(job.pid); }
@@ -411,7 +578,8 @@ export class Remarkable {
       console.warn(`[remarkable] Kopplung abgelaufen (${KIND_NAME[job.kind]})`);
       return;
     }
-    if (kind !== 'fehlt' && job.tries < BACKOFF_MS.length) {
+    // Daten fehlen (Börsengang vorbei, Versammlung geschlossen, Firma aufgelöst): kein neuer Versuch
+    if (kind !== 'fehlt' && !e?.status && job.tries < BACKOFF_MS.length) {
       job.notBefore = Date.now() + BACKOFF_MS[job.tries];
       job.tries++;
       this.queue.push(job);
@@ -436,26 +604,78 @@ export class Remarkable {
       const t = tzParts(now, tz);
       const min = t.hh * 60 + t.mm;
       const trading = isTradingDate(t.y, t.m, t.d);
-      const monday = wdOf(t) === 1;
+      const wd = wdOf(t);
       for (const [pid, rec] of this.recs) {
         if (!this.g.players.has(pid)) { this.recs.delete(pid); this.#save(pid); continue; }   // Konto gelöscht
         if (!rec.box || rec.state === 'abgelaufen') continue;
-        for (const kind of KINDS) {
-          const pr = rec.prefs?.[kind];
+        const prefs = this.prefsOf(rec);
+        for (const kind of TIMED) {
+          const pr = prefs[kind];
           if (!pr?.on) continue;
-          if (kind === 'kurier' && !trading) continue;
-          if (kind === 'woche' && !monday) continue;
+          if ((kind === 'kurier' || kind === 'abend') && !trading) continue;
+          if (kind === 'woche' && wd !== 1) continue;
+          if (kind === 'wochenbericht' && wd !== 6) continue;
           const at = hhmm(pr.time);
           if (at === null || min < at || (min - at) * 60_000 > CATCHUP_MS) continue;
           const key = this.editionKey(kind, now);
           if (rec.last?.[kind] === key) continue;
-          this.enqueue(pid, kind, { key });
+          // Tagesgrenze erreicht: Termin gilt als erledigt (sonst jede Minute ein neuer Versuch)
+          if (this.enqueue(pid, kind, { key }) === 'limit') { rec.last = { ...(rec.last ?? {}), [kind]: key }; this.#save(pid); }
         }
+        try { this.#events(pid, rec, prefs, now); } catch (e) { console.warn('[remarkable] Ereignisse:', e?.message); }
       }
     } catch (e) {
       console.warn('[remarkable] Zeitplan:', e?.message);
     }
     try { this.pump(); } catch (e) { console.warn('[remarkable] Warteschlange:', e?.message); }
+  }
+
+  /** Ereignis-Unterlagen eines Spielers einreihen (je Ereignis einmal; rec.seen merkt sich die letzten SEEN_MAX je Art) */
+  #events(pid, rec, prefs, now) {
+    const g = this.g, p = g.players.get(pid);
+    if (!p) return;
+    let dirty = false;
+    const seen = (rec.seen ??= {});
+    const fresh = (kind, id) => {
+      const a = (seen[kind] ??= []);
+      if (a.includes(id)) return false;
+      a.push(id);
+      if (a.length > SEEN_MAX) a.splice(0, a.length - SEEN_MAX);
+      dirty = true;
+      return true;
+    };
+    const watch = new Set(p.watch ?? []);
+    // Börsenprospekt: neuer Börsengang in der Zeichnungsfrist – eingeschaltet oder Aktie auf der Merkliste
+    for (const x of g.ipo?.pending ?? []) {
+      if (!x?.id || (x.status && x.status !== 'signup') || x.closeDay < g.day) continue;
+      if (!prefs.prospekt.on && !watch.has(x.symbol)) continue;
+      if (fresh('prospekt', x.id)) this.enqueue(pid, 'prospekt', { key: this.refKey(x.symbol, now), ref: x.id });
+    }
+    // HV-Einladung: offene Versammlung, Spieler hält Aktien
+    if (prefs.hv.on) {
+      for (const m of g.agm?.open ?? []) {
+        if (!m?.id || (m.endsAt && m.endsAt <= this.now()) || !(p.positions?.[m.symbol]?.qty > 0)) continue;
+        if (fresh('hv', m.id)) this.enqueue(pid, 'hv', { key: this.refKey(m.symbol, now), ref: m.id });
+      }
+    }
+    // Analystenmappe: Depotwerte am Vortag der Quartalszahlen
+    if (prefs.mappe.auto) {
+      for (const [sym, pos] of Object.entries(p.positions ?? {})) {
+        const s = g.stocks?.get(sym);
+        const day = s?.fund?.nextEarningsDay;
+        if (!(pos?.qty > 0) || s?.kind !== 'stock' || s.delisted || !Number.isFinite(day) || day - g.day !== 1) continue;
+        if (fresh('mappe', `${sym}:${day}`)) this.enqueue(pid, 'mappe', { key: this.refKey(sym, now), ref: sym });
+      }
+    }
+    // Vorstandsmappe: neuer Quartalsbericht (wahlweise auch Monatszwischenstand) der eigenen Firma
+    if (prefs.vorstand.on) {
+      const pf = g.firm?.firmOf?.(pid);
+      const last = pf && pf.status !== 'closed' ? (pf.monthly ?? []).at(-1) : null;
+      if (last && (last.kind === 'q' || prefs.vorstand.monthly) && Number.isFinite(last.day) && last.day >= g.day - 3) {
+        if (fresh('vorstand', `${pf.symbol}:${last.report}:${last.kind}:${last.day}`)) this.enqueue(pid, 'vorstand', { key: this.refKey(pf.symbol, now), ref: pf.symbol });
+      }
+    }
+    if (dirty) this.#save(pid);
   }
 
   /** nach Handelsschluss die Kursursachen des Tages für die Morgenausgabe merken (einmal je Handelstag) */
@@ -483,9 +703,11 @@ export class Remarkable {
       enabled: this.enabled(), secretReady: secretReady(this.env), program: this.binReady(), keyMatches: by((r) => r.key === keyId(this.env)),
       kopplungen: by((r) => r.box), aktiv: by((r) => r.box && (r.state ?? 'ok') === 'ok'), abgelaufen: by((r) => r.state === 'abgelaufen'), mitFehler: by((r) => r.state === 'fehler'),
       morgenausgabe: by((r) => r.box && r.prefs?.kurier?.on), wochenplan: by((r) => r.box && r.prefs?.woche?.on),
+      eingeschaltet: Object.fromEntries(['abend', 'wochenbericht', 'prospekt', 'hv', 'vorstand'].map((k) => [k, by((r) => r.box && this.prefsOf(r)[k].on)]).concat([['mappeAuto', by((r) => r.box && this.prefsOf(r).mappe.auto)]])),
+      tagesgrenze: this.dailyMax(null),
       geraete: Object.fromEntries(DEVICE_IDS.map((d) => [d, by((r) => r.box && (r.prefs?.dev ?? 'move') === d)])),
       warteschlange: this.queue.length, laeuft: !!this.busy,
-      seitStart: { ...this.stats, fehlerArten: { ...this.stats.fehlerArten } },
+      seitStart: { ...this.stats, fehlerArten: { ...this.stats.fehlerArten }, jeArt: { ...this.stats.jeArt } },
     };
   }
   diag() { return this.adminView(); }

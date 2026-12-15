@@ -6,6 +6,7 @@ import { art } from './art.js';
 import { badge, logoBadge } from './badges.js';
 import { logError } from './net.js';
 import { armedButton, rearm } from './feedback.js';
+import { GLOSSARY } from './glossary.js';   // Glossar-Kurztexte (reine Daten, auch für den Server)
 
 // ---------------------------------------------------------------- Toasts
 const MAX_TOASTS = 3;
@@ -179,54 +180,7 @@ export function ask(o) {
 }
 
 // ---------------------------------------------------------------- Glossar
-export const GLOSSARY = {
-  Profilbild: 'Profilbild (Avatar): eigenes Bild in Ranglisten, Battles, Nachrichten, Clans und im Profil. Ohne eigenes Bild zeigt das Spiel ein erzeugtes Bild mit deinen Initialen. Hochladen unter Profil & Einstellungen.',
-  Firmenlogo: 'Firmenlogo: Bildmarke einer Spielerfirma – aus dem Logo-Pool oder, nach Freigabe durch die Spielleitung, ein eigenes Logo des Gründers.',
-  Energieindex: 'Energieindex Wiborien: zeigt, ob Strom und Gas gerade knapper oder teurer sind als jahreszeitlich üblich. 100 = üblich, darüber angespannt, darunter entspannt. Bewegt Versorger, Industrie und Haushaltsstimmung sanft.',
-  Limit: 'Limit-Order: Du legst den schlechtesten Preis fest, zu dem gekauft bzw. verkauft werden darf. Wird nur zu diesem Preis oder besser ausgeführt und liegt sonst im Orderbuch.',
-  Market: 'Market-Order: wird sofort zum besten verfügbaren Preis ausgeführt – schnell, aber ohne Preisgarantie.',
-  Spread: 'Spread: Abstand zwischen dem besten Kaufgebot (Geld) und dem besten Verkaufsangebot (Brief). Je kleiner, desto günstiger der Handel.',
-  Leerverkauf: 'Leerverkauf (Short): Du verkaufst geliehene Aktien und kaufst sie später zurück. Du gewinnst, wenn der Kurs fällt. Dafür fallen Leihgebühren an, und der Verlust ist nach oben offen.',
-  Margin: 'Margin: Sicherheitsleistung für Leerverkäufe. Steigt die Auslastung zu stark, droht ein Margin Call mit Zwangsglattstellung.',
-  Auktion: 'Auktion: Orders werden gesammelt und zu einem einzigen Preis ausgeführt, bei dem die meisten Stücke den Besitzer wechseln. Eröffnung und Schluss jedes Handelstags sind Auktionen; ihr Ende ist leicht zufällig.',
-  Volatilitätsunterbrechung: 'Volatilitätsunterbrechung: Würde ein Trade den Preiskorridor verlassen, wird der fortlaufende Handel kurz unterbrochen und eine Auktion gestartet. So werden Kurssprünge geordnet abgewickelt.',
-  KGV: 'KGV (Kurs-Gewinn-Verhältnis): Aktienkurs geteilt durch den Gewinn je Aktie der letzten 12 Monate. Ein hohes KGV heißt: Der Markt erwartet viel Wachstum.',
-  Dividende: 'Dividende: Gewinnausschüttung an die Aktionäre. Wer die Aktie vor dem Ex-Tag hält, bekommt sie.',
-  'Ex-Tag': 'Ex-Tag: Ab diesem Handelstag wird die Aktie ohne Anspruch auf die nächste Dividende gehandelt – der Kurs sinkt meist um etwa den Dividendenbetrag.',
-  Iceberg: 'Iceberg-Order: Eine große Limit-Order, von der nur die „Spitze“ im Orderbuch sichtbar ist. Ist die Spitze ausgeführt, wird automatisch nachgelegt.',
-  OCO: 'OCO (One-Cancels-Other): zwei bedingte Orders – meist Stop-Loss und Take-Profit. Wird eine ausgelöst, wird die andere automatisch gestrichen.',
-  Bracket: 'Bracket-Order: Eine Einstiegsorder mit automatisch angehängtem Stop-Loss (oder Trailing-Stop) und Take-Profit, die nach der Ausführung als OCO aktiv werden.',
-  TIF: 'Gültigkeit (Time in Force): „Tag“ verfällt zum Handelsschluss, „GTC“ gilt bis auf Widerruf, „GTD“ bis zu einem Datum, „IOC“ sofort ausführen und Rest streichen, „FOK“ ganz oder gar nicht.',
-  'Stop-Loss': 'Stop-Loss: Fällt (bzw. steigt) der Kurs auf den Auslösekurs, wird eine Market-Order ausgelöst. Begrenzt Verluste, garantiert aber keinen Preis.',
-  'Stop-Limit': 'Stop-Limit: Wie Stop-Loss, löst aber eine Limit-Order aus – Preisgarantie, dafür evtl. keine Ausführung.',
-  'Take-Profit': 'Take-Profit: Sichert Gewinne – erreicht der Kurs den Zielkurs, wird verkauft (bzw. eingedeckt).',
-  'Trailing-Stop': 'Trailing-Stop: Ein Stop, der dem Kurs im festen Prozentabstand folgt, wenn er sich zu deinen Gunsten bewegt.',
-  HTB: 'Hard to borrow: Der Leihpool ist fast ausgeschöpft. Leerverkäufe sind teuer oder nicht mehr möglich, Rückrufe werden wahrscheinlicher.',
-  'Maker/Taker': 'Maker/Taker: Wer mit einer Limit-Order Liquidität ins Buch stellt (Maker), zahlt weniger Gebühr als wer eine bestehende Order sofort ausführt (Taker).',
-  Orderbuch: 'Orderbuch: alle offenen Kauf- (Geld) und Verkaufsorders (Brief) mit Preis und Menge.',
-  Kaufkraft: 'Kaufkraft: Betrag, den du nach Abzug offener Orders und gebundener Sicherheiten noch für Käufe einsetzen kannst.',
-  Rendite: 'Rendite: Verzinsung einer Anleihe pro Jahr, wenn du sie zum aktuellen Kurs kaufst und bis zum Ende hältst. Steigt der Kurs, sinkt die Rendite – und umgekehrt.',
-  Duration: 'Duration: Zinsempfindlichkeit einer Anleihe in Jahren. Faustregel: Steigt die Rendite um 1 Prozentpunkt, fällt der Kurs um etwa „Duration“ Prozent.',
-  Kupon: 'Kupon: fester Zins einer Anleihe in % des Nennwerts pro Jahr. Hier wird er vierteljährlich ausgezahlt; bis dahin laufen Stückzinsen auf, die im Kurs enthalten sind.',
-  Zinskurve: 'Zinskurve: Renditen nach Laufzeit. Normal steigt sie an (lange Laufzeiten bringen mehr). Liegt die 2-jährige Rendite über der 10-jährigen („invertiert“), gilt das als Rezessionssignal.',
-  Risikoaufschlag: 'Risikoaufschlag: Zusätzliche Rendite über einer sicheren Anleihe, die Anleger für das Ausfallrisiko verlangen – beim Staat für Zweifel an den Staatsfinanzen, bei Unternehmen je nach Rating (AAA wenige Basispunkte, Hochzins mehrere Prozentpunkte).',
-  Rating: 'Rating: Bonitätsnote der Ratingagentur Meridian für Staat und Unternehmen – von AAA (beste) über BBB− (letzte Note im Investment Grade) bis C; D heißt Zahlungsausfall. Eine Herabstufung lässt Anleihe- und Aktienkurse fallen.',
-  Einkaufsmanagerindex: 'Einkaufsmanagerindex (PMI): Umfrage unter Einkaufsleitern. Über 50 = Wachstum, unter 50 = Schrumpfung. Läuft der Konjunktur voraus; entscheidend ist die Abweichung von der Erwartung (Konsens).',
-  Andienung: 'Andienung: Du bietest deine Aktien im Rahmen eines Übernahmeangebots dem Bieter an. Gelingt die Übernahme, erhältst du den Angebotspreis; scheitert sie, bleiben die Aktien im Depot. Bis zum Fristende kannst du die Andienung ändern oder zurückziehen.',
-  Übernahmeangebot: 'Übernahmeangebot: Ein Unternehmen bietet allen Aktionären einen festen Preis je Aktie – meist mit Aufschlag. Der Kurs liegt bis zur Entscheidung zwischen altem Kurs und Angebotspreis, je nach Erfolgswahrscheinlichkeit.',
-  Bezugsverhältnis: 'Bezugsverhältnis: Bei einer Abspaltung gibt es je N alte Aktien 1 Aktie der neuen Gesellschaft. Bruchteile werden bar ausgeglichen. Der Kurs der Mutter sinkt am Stichtag um den Wert der Tochter – zusammen bleibt der Wert gleich.',
-  Spanne: 'Spanne bei einer Fusion: Abstand zwischen dem Kurs des Übernahmeziels und dem Umtauschwert (Umtauschverhältnis × Kurs des Käufers). Sie ist die Prämie für das Risiko, dass die Fusion scheitert. Wer das Ziel kauft und den Käufer leer verkauft, verdient sie bei Vollzug („Fusions-Arbitrage“).',
-  Kapitalerhöhung: 'Kapitalerhöhung: Das Unternehmen gibt neue Aktien (meist mit Abschlag) aus. Es bekommt frisches Geld, der Gewinn verteilt sich aber auf mehr Aktien (Verwässerung).',
-  'Squeeze-out': 'Squeeze-out: Wer nach seinem Pflichtangebot fast alle Aktien (Standard 90 %) im Hauptdepot hält, kann die übrigen Aktionäre gegen eine Abfindung hinausdrängen. Die Abfindung ist mindestens der Angebotspreis und der Durchschnittskurs; danach wird die Aktie von der Börse genommen. Der Hauptaktionär zahlt die Abfindung und bekommt das ganze Unternehmen zum fairen Kurs gutgeschrieben.',
-  Aktienrückkauf: 'Aktienrückkauf: Das Unternehmen kauft eigene Aktien zurück. Weniger Aktien bedeuten mehr Gewinn je Aktie – meist ein positives Signal.',
-  Koalition: 'Koalition: Bündnis mehrerer Parteien, die zusammen die Mehrheit der Sitze haben und die Regierung stellen. Was im Koalitionsvertrag steht, hat im Parlament gute Chancen.',
-  Sperrklausel: 'Sperrklausel (5-%-Hürde): Nur Parteien mit mindestens 5 % der Stimmen bekommen Sitze im Parlament.',
-  Länderkammer: 'Länderkammer: Vertretung der Regionen. Jedes beschlossene Gesetz braucht ihre Zustimmung; sie kann es mit einem Einspruch stoppen.',
-  Normenkontrolle: 'Normenkontrolle: Die Opposition kann ein rechtlich umstrittenes Gesetz vom Verfassungsgericht prüfen lassen. Wird es für verfassungswidrig erklärt, tritt es nicht in Kraft.',
-  Lobbyregister: 'Lobbyregister: Öffentliches Verzeichnis aller Parteispenden ab 5.000 € mit Spender, Partei, Betrag und Interessengebiet. Spenden beeinflussen, welche Vorlagen auf die Tagesordnung kommen.',
-  Misstrauensvotum: 'Konstruktives Misstrauensvotum: Das Parlament kann die Regierung nur stürzen, indem es zugleich eine neue Mehrheit wählt. Gelingt es, übernimmt die neue Koalition.',
-  Szenario: 'Szenario: Ausgangslage und Drehbuch einer Saison (z. B. Zinswende oder Energiekrise). Es setzt Anstöße – die Kurse entstehen weiterhin im Orderbuch durch Angebot und Nachfrage.',
-};
+export { GLOSSARY };
 
 /** Begriff mit Glossar-Tooltip */
 export const gl = (term, label = term) => `<span class="gl" tabindex="0" data-gl="${esc(term)}">${esc(label)}</span>`;

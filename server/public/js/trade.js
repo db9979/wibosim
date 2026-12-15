@@ -31,6 +31,7 @@ import { guideHtml } from './npcguide.js';   // Jahresprognose, Glaubwürdigkeit
 import { deskHtml } from './npcdesk.js';   // Telefonkonferenz, Directors' Dealings, Leerverkäufer-Studien
 import { mktListHtml } from './mktai.js';   // Telefonkonferenz, Analysten, HV, Konzernereignisse (Märkte: KI-Texte)
 import { portraitBtn } from './portrait.js';
+import { rmSendBtn } from './remarkable.js';
 import { art, emptyArt } from './art.js';
 import { newsTextHtml } from './press.js';
 import { illHtml, newsPlans } from './art/ill.js';   // Bilder zu Meldungen (Illustrationen)
@@ -657,7 +658,7 @@ function renderStock() {
       <div class="px-big"><span class="num">${kurs(t.last)} €</span> ${chg(t.change)}${pxSubHtml(t)}</div>
       <div class="badges">${statusBadges(t, { long: true })}</div>
       <button type="button" class="help-q" data-help="aktie" aria-label="Hilfe: Wertpapier-Seite" title="Hilfe: Wertpapier-Seite">?</button>
-      ${kind === 'stock' ? `<div class="sh-prt">${portraitBtn(t.symbol)}</div>` : ''}
+      ${kind === 'stock' ? `<div class="sh-prt">${portraitBtn(t.symbol)}${loggedIn() && !t.delisted ? ` ${rmSendBtn(t.symbol)}` : ''}</div>` : ''}
       ${loggedIn() ? `<div class="sh-act"><button type="button" class="btn ghost small" data-act="watch" aria-pressed="${watching(t.symbol)}" title="${watching(t.symbol) ? 'Gemerkt' : 'Merken'}">${icon('star', { cls: `ico-star${watching(t.symbol) ? ' star-on' : ''}` })}<span class="sh-act-l">${watching(t.symbol) ? 'Gemerkt' : 'Merken'}</span></button>
         <button type="button" class="btn ghost small" data-act="alert" title="Kursalarm">${icon('bell', { cls: `ico-bell${alertsOf(t.symbol).length ? ' bell-on' : ''}` })}<span class="sh-act-l">Kursalarm</span>${alertsOf(t.symbol).length ? `<span class="sh-act-n">(${alertsOf(t.symbol).length})</span>` : ''}</button></div>` : ''}
     </div>

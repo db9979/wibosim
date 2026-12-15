@@ -42,7 +42,7 @@ const throwsLock = (fn, re = /freigeschaltet/) => assert.throws(fn, re);
 
 test('Tabelle: vollständig, Einstellungen im Admin-Schema, Hilfe-Verweise und Icons vorhanden', () => {
   const ids = new Set();
-  const glossary = fs.readFileSync(new URL('../public/js/ui.js', import.meta.url), 'utf8');
+  const glossary = fs.readFileSync(new URL('../public/js/glossary.js', import.meta.url), 'utf8');
   for (const f of UNL_FEATURES) {
     assert.ok(!ids.has(f.id), f.id); ids.add(f.id);
     assert.ok(f.title && f.text.length > 40, f.id);

@@ -30,6 +30,8 @@ function body() {
     <dl class="kv">
       <dt>Zustand</dt><dd>${ok(st.enabled, 'eingeschaltet', 'abgeschaltet')} · Schlüssel ${ok(st.secretReady, 'eingerichtet', 'fehlt (WIBOSIM_SECRET_KEY in .env)')} · Programm ${ok(st.program, 'vorhanden', 'fehlt (rmapi)')}</dd>
       <dt>Ausgaben</dt><dd>Morgenausgabe ${int(st.morgenausgabe)} · Wochenplan ${int(st.wochenplan)} · Geräte: ${Object.entries(st.geraete ?? {}).map(([k, n]) => `${esc(k)} ${int(n)}`).join(', ')}</dd>
+      ${st.eingeschaltet ? `<dt>Weitere Unterlagen</dt><dd>Abendbericht ${int(st.eingeschaltet.abend)} · Wochenbericht ${int(st.eingeschaltet.wochenbericht)} · Prospekt ${int(st.eingeschaltet.prospekt)} · HV ${int(st.eingeschaltet.hv)} · Vorstand ${int(st.eingeschaltet.vorstand)} · Mappe automatisch ${int(st.eingeschaltet.mappeAuto)}</dd>
+      <dt>Tagesgrenze</dt><dd>${int(st.tagesgrenze)} Sendungen je Spieler · ${int(s.gedrosselt)} gedrosselt seit Start · PDF-Satz max. ${int(s.satzMaxMs)} ms</dd>` : ''}
       ${st.kopplungen && st.keyMatches < st.kopplungen ? `<dt>Schlüssel gewechselt</dt><dd class="down">${int(st.kopplungen - st.keyMatches)} Kopplungen passen nicht zum aktuellen Schlüssel – diese Spieler müssen neu koppeln.</dd>` : ''}
       ${kinds ? `<dt>Fehler nach Art</dt><dd class="small">${kinds}</dd>` : ''}
     </dl>

@@ -2,6 +2,7 @@
 // Ersatz für rmapi in Tests (RMAPI_BIN=…/fake-rmapi.mjs): keine Netzverbindung, kein Konto.
 // Liest die Konfiguration wie rmapi (RMAPI_CONFIG, YAML devicetoken/usertoken), schreibt je Aufruf eine Zeile JSON in
 // RMAPI_FAKE_LOG – ohne Token, nur ob eines da war – und hält die „Cloud“ in RMAPI_FAKE_LOG.cloud.json.
+// put nimmt PDF und EPUB (wie rmapi; Prüfung der Dateikennung).
 // RMAPI_FAKE_MODE: ok (Vorgabe) | expired (wie rmapi bei ungültigem Geräte-Token: Token leeren, „missing token“, Exit 1)
 //                  | netz (DNS-Fehler, Exit 1) | slow (hängt 30 s) | putfail (nur put scheitert)
 import fs from 'node:fs';
@@ -48,14 +49,15 @@ else {
     if (mode === 'putfail') fail('Error: upload failed: request failed with status 400');
     const files = rest.filter((a) => !a.startsWith('--'));
     const [src, dir] = files;
-    const name = src.replace(/^.*\//, '').replace(/\.pdf$/, '');
+    const epub = /\.epub$/.test(src);
+    const name = src.replace(/^.*\//, '').replace(/\.(pdf|epub)$/, '');
     const buf = fs.readFileSync(src);
-    if (buf.subarray(0, 5).toString() !== '%PDF-') fail('Error: kein PDF');
+    if (epub ? buf.subarray(0, 4).toString('latin1') !== 'PK\x03\x04' : buf.subarray(0, 5).toString() !== '%PDF-') fail(`Error: kein ${epub ? 'EPUB' : 'PDF'}`);
     const p = `${dir}/${name}`;
     const had = cloud.docs.findIndex((d) => d.path === p);
     if (had >= 0 && !rest.includes('--force')) fail('Error: entry already exists (use --force to recreate, --content-only to replace content)');
     if (had >= 0) cloud.docs.splice(had, 1);
-    cloud.docs.push({ path: p, type: 'DocumentType', size: buf.length, t: Date.now() });
+    cloud.docs.push({ path: p, type: 'DocumentType', size: buf.length, t: Date.now(), fmt: epub ? 'epub' : 'pdf' });
     save();
     out(`uploading: [${src}]...`);
   } else if (cmd === 'ls') {

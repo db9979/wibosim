@@ -185,8 +185,9 @@ const GAME_SCHEMA = {
   mcpOrigins:      [process.env.MCP_ORIGINS ? process.env.MCP_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean) : [], { group: 'KI-Agenten (MCP)', label: 'Erlaubte Browser-Origins für /mcp (CORS; leer = nur Programme und Kommandozeile, z. B. https://inspector.example)', list: true, url: true, maxItems: 20 }],
   // Kalender-Abo (calfeed.js, routes/calfeed.js): Termine als iCal-Adresse für Kalender-Apps
   calFeed:         [process.env.CAL_FEED !== 'off', { group: 'Kalender-Abo', label: 'Spieler dürfen die Termine als Kalender abonnieren (iCal-Adresse /cal/…, nur lesbar)' }],
-  // reMarkable (remarkable/service.js, routes/remarkable.js): Morgenausgabe und Wochenplan als PDF über die reMarkable-Cloud
+  // reMarkable (remarkable/service.js, routes/remarkable.js): Morgenausgabe, Wochenplan und weitere Unterlagen als PDF bzw. EPUB über die reMarkable-Cloud
   remarkable:      [process.env.REMARKABLE !== 'off', { group: 'reMarkable', label: 'Spieler dürfen ihr reMarkable koppeln (PDF-Ausgaben über die reMarkable-Cloud, inoffizielle Schnittstelle; braucht WIBOSIM_SECRET_KEY)' }],
+  remarkableDailyMax: [num('REMARKABLE_DAILY_MAX', 6), { group: 'reMarkable', label: 'Höchstens so viele Sendungen je Spieler und Tag (alle Unterlagen, auch auf Knopfdruck; ohne Testversand)', unit: 'Sendungen', min: 1, max: 50 }],
   fineRate:        [num('FINE_RATE', 0.02), { group: 'Börsenaufsicht', label: 'Bußgeld je Verstoß (ab 2.)', unit: 'Anteil Depot', min: 0, max: 0.5 }],
   // Politik
   quorum:          [3, { group: 'Politik', label: 'Quorum: Mindestzahl Spielerstimmen', unit: 'Stimmen', min: 1, max: 1000 }],
