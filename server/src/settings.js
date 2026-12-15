@@ -971,9 +971,9 @@ export const TIME_MIGRATION = { from: null };
 /**
  * Standardwerte, die sich geändert haben: Abschnitt → Schlüssel → alter Standard. Ein gespeicherter Wert, der genau dem alten
  * Standard entspricht, wurde nie bewusst gewählt (das Admin-Menü speichert immer alle Werte) und weicht dem neuen.
- * botImpactScale 0,35 → 0,1 (docs/BALANCING.md, Abschnitt 62).
+ * botImpactScale 0,35 → 0,1 (docs/BALANCING.md, Abschnitt 62); misSd 0,08 → 0,04 und misHalfLifeDays 45 → 100 (alte Echtzeit-Vorgaben vor Abschnitt 60.3).
  */
-export const DEFAULT_MOVES = { game: { botImpactScale: 0.35 } };
+export const DEFAULT_MOVES = { game: { botImpactScale: 0.35, misSd: 0.08, misHalfLifeDays: 45 } };
 
 // gespeicherte Werte laden (unbekannte/ungültige Einträge werden ignoriert)
 // Bestehende Installation ohne gespeicherte Feed-Liste: die bisherige Standardauswahl bleibt aktiv (der neue Katalog

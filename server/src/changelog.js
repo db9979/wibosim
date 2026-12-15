@@ -8,6 +8,7 @@ export const CHANGELOG = [
     { type: 'besser', text: 'Ruhigere Kurse im Minutenverlauf, weniger Zappeln durch Bot-Orders. Tages- und Wochenschwankung liegen in den Zielwerten.' },
     { type: 'besser', text: 'In den Terminen stehen die nächste Wahl und das Saisonende immer, auch wenn die Liste gekürzt ist.' },
     { type: 'neu', text: 'Admin-Einstellungen „Grundton echter Nachrichten“ (Tage) und „Lagerabbau des Market Makers“ (Handelstage).' },
+    { type: 'besser', text: 'Gespeicherte alte Standardwerte der Fehlbewertung (Streuung 0,08, Halbwertszeit 45 Tage) werden automatisch auf die Werte des neuen Kursmodells umgestellt (0,04 und 100 Tage); selbst gewählte Werte bleiben.' },
   ] },
   { version: '0.182.0', date: '2026-12-15', title: 'Nachrichtenbilder mit echten Oberflächen', items: [
     { type: 'besser', text: 'Asphalt mit Flicken, Rissen und Reifenspuren, Sichtbeton mit Schalungsfugen, Ziegel mit Fugen, leicht fleckiger Putz, Gras mit Halmen, Wasser mit Wellen und Metall mit Glanzkante.' },
