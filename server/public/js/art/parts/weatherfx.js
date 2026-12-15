@@ -27,6 +27,21 @@ function al(col, a) {
   if (/^#[0-9a-f]{3}$/i.test(h)) return `#${h[1]}${h[1]}${h[2]}${h[2]}${h[3]}${h[3]}${x}`;
   return `rgba(255,255,255,${a})`;
 }
+/** Lichtfarben erleuchteter Fenster: Glühlampe, Halogen, warmweiße und kalte Leuchten, Fernseher */
+const WINLIGHT = [['#ffc874', '#e89a3c'], ['#ffdca0', '#f0b464'], ['#ffe9c4', '#e8c088'], ['#e6eeff', '#a8bce0'], ['#cfe0ff', '#7c98d8']];
+/**
+ * Erleuchtetes Fenster (Stil): Licht von oben innen nach unten dunkler (Verlauf), manchmal Vorhänge an den Seiten,
+ * unten ein dunkles Möbelstück im Raum, warmer bis kalter Ton, leichter Schein um das Fenster. wpx: Breite im Großbild.
+ */
+function winLit(r, P, wpx) {
+  const [a, b] = r.weighted ? r.weighted([[WINLIGHT[0], 3], [WINLIGHT[1], 3], [WINLIGHT[2], 2], [WINLIGHT[3], 1], [WINLIGHT[4], 0.6]]) : WINLIGHT[0];
+  const lay = [];
+  if (r.chance(0.55)) { const cw = r.range(14, 26).toFixed(0), cc = al(r.pick(['#7a2f2a', '#c8b08a', '#5a6a7a', '#e8dcc4']), 0.55); lay.push(`linear-gradient(90deg,${cc} 0 ${cw}%,transparent ${cw}% ${100 - cw}%,${cc} ${100 - cw}%)`); }
+  if (r.chance(0.6)) { const fh = r.range(14, 30).toFixed(0); lay.push(`linear-gradient(0deg,${al('#2a1c10', 0.45)} 0 ${fh}%,transparent ${fh}%)`); }
+  lay.push(`radial-gradient(ellipse at 50% 18%,${a},${b} 95%)`);
+  const g = Math.max(1.5, wpx * 0.6).toFixed(1);
+  return `background:${lay.join(',')};box-shadow:0 0 ${g}px ${al(a, 0.55)}`;
+}
 const blob = (col, a, at = '50% 50%', size = '100% 100%') => `radial-gradient(closest-side,${al(col, a)},${al(col, 0)}) ${at}/${size} no-repeat`;
 
 /**
@@ -150,10 +165,11 @@ export function weatherFxHtml(m, o = {}) {
     }
     for (const w of lit) wins.push({ ...w, on: r.chance(0.5) });
     const pick = r.shuffle ? r.shuffle(wins) : wins;
-    for (const w of pick.slice(0, L === 2 ? 7 : 3)) {
-      const du = r.range(8, 19);
-      out.push(`<i class="wfx-wn${w.on ? '' : ' off'}" style="${box(w.x - 0.2, w.y - 0.2, w.w + 0.4, w.h + 0.4)};background:${w.on ? P.lamp ?? '#ffd27a' : P.winOff ?? '#283152'};animation-duration:${du.toFixed(1)}s;${del(du)}"></i>`);
-    }
+    pick.slice(0, L === 2 ? 7 : 3).forEach((w, k) => {
+      // selten: nur zwei Fenster schalten, je eine halbe bis anderthalb Minuten an bzw. aus; die übrigen leuchten still
+      const du = r.range(45, 95), st = k >= 2 && w.on;
+      out.push(`<i class="wfx-wn${w.on ? '' : ' off'}${st ? ' st' : ''}" style="${box(w.x - 0.2, w.y - 0.2, w.w + 0.4, w.h + 0.4)};${w.on ? winLit(r, P, (w.w / W) * 1280) : `background:${P.winOff ?? '#283152'}`};animation-duration:${du.toFixed(1)}s;${del(du)}"></i>`);
+    });
   }
   for (const w of of('warn').slice(0, 3)) {
     const R = Math.max(2.5, w.r * 3.2);

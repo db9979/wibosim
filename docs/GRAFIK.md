@@ -262,7 +262,10 @@ Porträts auf Leinwänden und im Fernsehen, Medaillen und Festhalle ohne eigene 
 - **Haltung:** Stehende ohne vorgegebene Haltung bekommen aus dem Figurenschlüssel (`restPose(figKey(…).var)`)
   hängende Hände, beide oder eine Hand in der Hosentasche, vorn gefaltete Hände oder eine Hand an der Hüfte; dazu
   Standbein (Kontrapost: Hüfte und Schulter gegeneinander geneigt) und leichte Kopfneigung. Verschränkte Arme stecken
-  die Hände unter den Oberarm (`hold: 'tuck'`). Gruppen im Vordergrund (`foreGroup`, Stimmung „reden“) wenden sich
+  die Hände unter den Oberarm (`hold: 'tuck'`); von hinten hängen die Oberarme seitlich am Rücken, die Ellbogen in
+  Taillenhöhe etwas abgespreizt, die Unterarme gehen verkürzt nach vorn. Allgemein gilt von hinten: Hände vor dem Körper
+  (Ebene `back`) sind verdeckt (`POSE` setzt `tuck`), keine Hand schaut seitlich hervor; gefaltete Hände enden unter der
+  Jacke. Gruppen im Vordergrund (`foreGroup`, Stimmung „reden“) wenden sich
   einander zu. Test „Haltungen“.
 - **Kleidung:** Falten am Schritt, am Knie, über dem Schuh, in der Armbeuge und am Rumpf (ab 200 px, feinere ab
   280 px) als kurze relative Bögen; Stofflicht auf der Lichtseite. Umriss der Arme außen über `paint-order="stroke"`.
@@ -275,7 +278,8 @@ Porträts auf Leinwänden und im Fernsehen, Medaillen und Festhalle ohne eigene 
   erfunden; Hauttöne, Alter (graues Haar, Falten) und Frisuren wie bisher gemischt.
 - **Porträts:** Leinwand der Führungswechsel-Szene (`moebel.js`, Inhalt `portrait`) und Nachrichtensprecherin im
   Fernseher (`handel.js`, `tv`) sind Brustbilder `bust3` im selben Kopfstil (Sakko, Hemd, Krawatte aus dem Schlüssel)
-  vor Studiohintergrund.
+  vor Studiohintergrund. Im Fernsehbild sitzt die Sprecherin wie in der Sendung: links, Augen auf etwa einem Drittel der
+  Höhe, Kopf gut ein Drittel hoch, Schultern unter der Bauchbinde (vorher Kopf ein Viertel, zu tief).
 - **Bewegungsunschärfe:** Gehende Figuren melden Schwungfuß und Hand (`c.moves`: x, y, Radius, Weg), nur wenn
   `renderV3` mit `foto` läuft (`info.moves`, höchstens 48). `foto.js` verwischt die 24 größten Stellen auf der
   Leinwand (vier versetzte Kopien, weiche runde Maske). Das SVG selbst und der E-Ink-Weg bleiben scharf.
@@ -415,6 +419,11 @@ beleuchteten Grundfarbe und passt deshalb zu jeder Farbe, jedem Licht und jeder 
   wo das kleinste Merkmal unter 0,9 px fällt, bleibt die Fläche glatt (wie im Foto). Flecken (`stains`) sind in der
   Welt verteilt (keine sichtbare Wiederholung), weiche radiale Verläufe. Straßen bekommen Reifenspuren und
   Ölstreifen je Fahrspur (`roadWear`).
+- **Eigene Böden der Motive** (seit 0.188): Tankstelle (Beton mit Ölflecken an den Zapfinseln), Ladesäulen,
+  Grenzübergang und Kontrollpunkt (Asphalt) in orte.js; Stadion, Siegerpodest und Vereinsplatz (Rasen mit
+  abgetretenen Stellen), Zieleinlauf (Asphalt) in sport.js; Vorfeld (Beton, Gummiabrieb, Ölflecken) und Autobahn
+  (Asphalt, Reifenspuren) in anlagen.js; Ölpumpe und Kryptomine (Schotter), Gastanklager und Logistikhof (Beton),
+  Zollstation (Asphalt) in werke.js. Im Schnee bleibt es bei der glatten Fläche.
 - **Wände** (`texOn`, `texBig`): nur Flächen, die im Bild groß genug sind (Liste ab 9000 px², Großbild ab 4000 px²);
   Ziegel und Sichtbeton an der Fassadenecke ausgerichtet. Speicher → Ziegel, Büro → Sichtbeton oder Putz, Halle →
   Beton, Altbau → Putz, Stadthäuser teils Ziegel.
@@ -633,9 +642,35 @@ Akteure und liefert sie getrennt:
   Mast bleibt im Grundbild), Schiffe schaukeln (`rockShip`, Spiegelung bleibt), Kranseile und -lasten heben und senken
   sich (`hoist`). Rauch, Wasserglitzern, Fenster und Wetter kommen weiter aus weatherfx.js; diese Ebene fährt mit der
   Kamera mit (`.wmv-wx`).
+- **Menschen auf Straße, Markt und Platz** (seit 0.188): Gehwege und Fußgängerflächen sind die Bahnen (`walk(X, Z)` der
+  Kulisse bzw. des Motivs: stadt.js beide Gehwege ohne die Grundrisse der Seitenhäuser, szenen.js Gehwege der Straßen-
+  und Ladenszenen; Motive mit eigenem Boden: der Streifen vor allem, was das Motiv aufstellt). Drei Arten, durchs Bild zu
+  kommen: (1) `crossers` ganz quer, nah an der Kamera auch angeschnitten (Füße unter dem Bildrand); ist der Weg für eine
+  Schleife zu kurz, geht die Person zügig durch und die Bahn bleibt danach leer (`walk`: Anteil der Schleife, Takt nahe
+  1 s). (2) **Teilquerung** (`pass`, `passLane`): tritt hinter einem Verdecker hervor, geht ein Stück sichtbar und
+  verschwindet hinter dem nächsten (Hauptmotiv, Seitenhäuser – `occluder(c, z, x0, x1, top, bot)` meldet sie vor dem
+  Zeichnen an; die Seitenhäuser je Meter Tiefe bis zur Hauskante). Verdeckt darf der Weg aus einer Seitenstraße kommen;
+  sichtbar muss er begehbar und eben sein. (3) **Radfahrer** (`cyclists`, `gang.js: rider`) auf den Fahrspuren, die die
+  Kulisse in `c.film.roads` anmeldet: Profil mit Stadtrad (Schutzbleche, Korb) oder Sportrad (Helm, tiefer), Beine per
+  Gelenkrechnung an den Pedalen, Kurbel dreht sich, 3 bis 8,5 m/s, Periode T/k; nur wenn die Spur zu mindestens 30 %
+  frei liegt, nicht im Schnee. Bilanz (10 Seeds je Kategorie, Straßen-, Markt- und Platzszenen samt Stadtkulisse im
+  Großbild): vorher 44 %, jetzt 79 % mit sichtbarer Menschenbewegung (Rest: Stadion- und Baustellenmotive mit hoher
+  Kamera, wo kein Weg in eine Schleife passt – dort fahren Autos).
+- **Gebärden** (`poseLoop`): Posen in fester Folge je Schlag (`anim.seq`, Sprung statt Gleiten, `step-end`). Die
+  Rednerin am Podium der Pressekonferenz hebt und senkt die offene Hand (saal.js `SPEAK`), Fotografen nehmen die Kamera
+  ab und wieder ans Auge (`FOTO`), der Blitz kommt aus den `flash`-Merkpunkten (nur Deckkraft); Händler im Handelssaal
+  telefonieren und reden dabei mit der freien Hand, geben Handzeichen (offene Hand, Faust, Zeigen) oder jubeln
+  (handel.js `gestOf`); das Laufband der Kurse zieht durch (leben.js). Maße und Fußpunkte meldet nur die stehende Fassung.
+- **Hafen:** der Frachter am Kai hebt sich kaum merklich (`moored`, 0,1 m, 0,05°, Periode etwa 6 s), am Bug kräuselt
+  sich das Wasser (`ripple`, drei Posen eines Schaumstreifens), die Laufkatze der vorderen Containerbrücke fährt mit
+  dem Container bis 16 m den Ausleger entlang und steht an beiden Enden (`trolley`, `lift` mit `dx` und `hold`); die
+  zweite Brücke hebt und senkt weiter ihre Last (`hoist`).
 - Gang (art/v3/gang.js): Profilfigur mit echtem Schrittzyklus (Ferse setzt auf, Fuß rollt ab, Schwungphase, Becken hebt
   sich in der Standphase, Arme gegengleich). Je Doppelschritt 12/16/20 Posen; die Figur rückt mit jeder Pose um genau
-  Doppelschritt / Posen weiter (gestufte Bewegung `steps()`): der Fuß am Boden steht still.
+  Doppelschritt / Posen weiter (gestufte Bewegung `steps()`): der Fuß am Boden steht still. Nah an der Kamera
+  (`profileKit`): Becken dreht mit (Hüfte je Bein vor und zurück), Schultern gegengleich, Unterarm schwingt nach, Kopf
+  ruhiger als der Rumpf; Schuh mit Sohle, Absatz, Fersenkappe und Kappe, Hosensaum über dem Knöchel, Kniefalte; Haar als
+  weiche Form mit Verlauf, Scheitel- und Schläfenlinie, Glanz und Strähnen (keine Kappe), Ohr vor dem Haar.
 - **Verdeckung:** jede Stelle, an der ein Akteur gezeichnet worden wäre, trägt eine Marke; `filmSplit` merkt sich, was
   im selben Auftrag danach kommt (z. B. die Hauswand vor der Fahne). Akteure, zwischen denen nichts gezeichnet wird,
   bilden eine Staffel (höchstens `FILM.bands` = 5); über jeder Staffel liegt eine **Vorderplatte** – das entwickelte
@@ -657,10 +692,23 @@ Leerlaufschritten; höchstens zwei Filme gemerkt), dann als `span.wmv` über das
 werden nur `transform` und `opacity` (Keyframes inline je Bild, gezählt über „animation:“).
 
 **Prüfungen:** src/grafikfilm.test.js (Determinismus, Perioden teilen T, ≤ 25 Elemente, keine Ebene bei reduzierter
-Bewegung, kein Akteur doppelt, Vorderplatten über ihrer Staffel, gültiges SVG).
+Bewegung, kein Akteur doppelt, Vorderplatten über ihrer Staffel, gültiges SVG; Straßen-, Markt- und Platzszenen mit
+Menschenbewegung, Teilquerung mit Schritten im Takt der Posen, Radfahrer, Gebärden in Pressekonferenz und Handelssaal,
+Hafen mit Schiff, Bugwelle und Laufkatze).
+
+**Fenster der Nachtebene** (weatherfx.js `winLit`): erleuchtete Fenster mit Licht von oben innen (Verlauf), oft
+Vorhängen an den Seiten und einem dunklen Möbelstück im Raum, in Lichtfarben von Glühlampe bis kaltem Bildschirmlicht,
+mit leichtem Schein (`box-shadow`). Nur zwei Fenster schalten, selten (Periode 45 bis 95 s), die übrigen leuchten still.
+Dasselbe gilt im Grundbild (`core.js: litRooms`, genutzt von `windows`, `grid` und den Stadthäusern in szenen.js): nachts
+je Raum eine Lichtfarbe (Glühlampe 60 %, warmweiß 26 %, kaltes Bildschirmlicht 14 %); ab etwa 7 px Fensterbreite hellere
+Decke, dunkler Raum unten (Möbel, Brüstung) und meist Vorhänge an beiden Seiten. Eigener Zufallszweig je Fassade, der
+Rest der Szene bleibt gleich; Großbild nachts etwa +10 bis 15 % Bytes, innerhalb der Budgets.
 
 **Messung** (Playwright, Chromium ohne GPU, Telefon 390 px mit Pixeldichte 2, Raster 800 × 450, CPU 4× gedrosselt,
 8 Prüfszenen): 60 Bilder/s in allen Szenen, keine langen Aufgaben während der Wiedergabe; laut Tracing kostet die
 laufende Ebene den Hauptthread etwa 0,2 % (alle Animationen laufen im Compositor, kein Neuzeichnen). Einmaliges Bauen
 des Films 0,6 bis 2 s (gedrosselt, in Leerlaufschritten; längster Schritt etwa 250 ms gedrosselt). 7 bis 16 bewegte
-Elemente je Bild, Ebene 2 bis 5 KB HTML; Posenstreifen höchstens `FILM.strip` = 8192 px breit.
+Elemente je Bild, Ebene 2 bis 5 KB HTML; Posenstreifen höchstens `FILM.strip` = 8192 px breit. Nachmessung mit Gebärden,
+Teilquerungen, Radfahrern und Hafen (5 Prüfszenen, gleiche Bedingungen): weiterhin 60 Bilder/s, keine langen Aufgaben
+während der Wiedergabe, Hauptthread 0,1 bis 0,2 %; Bauen 0,7 bis 1,9 s (vorher 0,7 bis 1,6 s; Nachtstraße mit 18
+statt 10 Elementen 0,8 → 1,9 s), längster Schritt höchstens 400 ms gedrosselt wie vorher.

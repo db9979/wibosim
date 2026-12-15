@@ -3,6 +3,7 @@
 // Konfetti, Zieleinlauf beim Stadtlauf und Sportfest mit Wimpelketten. Vereine, Städte und Werbung sind erfunden.
 import { lighten, darken, mix, n, dq, P, R, C, E, Ln, O, glow, castPole, contact } from './core.js';
 import { solid, shadowBox, rq, textAt } from './bau3.js';
+import { groundTex, stains } from './material.js';
 import { standing } from './figur.js';
 import { zNear, halfW, flat, seg, realTree, withFore } from './szenen.js';
 import { cylV, handAt, quad, PLATZ } from './orte.js';
@@ -30,6 +31,8 @@ function pitch(c, hw, za, zt, Xm, r) {
   let s = '', d0 = '', d1 = '';
   for (let z = za, i = 0; z < zt + 3; z += 5.5, i++) { const q = dq([c.p(-hw, 0, z), c.p(hw, 0, z), c.p(hw, 0, Math.min(zt + 3, z + 5.5)), c.p(-hw, 0, Math.min(zt + 3, z + 5.5))]); if (i % 2) d1 += q; else d0 += q; }
   s += P(d0, c.air(c.shade(g0, [0, 1, 0]), zt * 0.6, 0.8)) + P(d1, c.air(c.shade(g1, [0, 1, 0]), zt * 0.6, 0.8));
+  // Rasen (material.js): Halme vorn, weiter hinten glatt; dazu abgetretene Stellen vor dem Tor und an der Seitenlinie
+  if (!T.snow) s += groundTex(c, 'gras', za, zt + 3, 0, { up: true, half: hw }) + stains(c, r.fork('tritt'), za, zt, 0, { k: 5, xr: hw * 0.8, light: 0.6, dark: 0.7, r0: 1.5, r1: 4 });
   // Linien (Breite 12 cm): Seitenlinie, Mittellinie, Mittelkreis und Anstoßpunkt
   const lc = c.air('#f4f6f2', zt * 0.6, 0.6);
   let ln = dq([c.p(-hw, 0.01, zt), c.p(hw, 0.01, zt), c.p(hw, 0.01, zt + 0.12), c.p(-hw, 0.01, zt + 0.12)]);
@@ -261,6 +264,7 @@ function podiumItems(c, p, pl, r) {
   const za = Math.max(zNear(c, 0, 0), 1.5), hw = halfW(c, Z0 + 60, 1.3) + 10, zs = Z0 + 34;
   // Laufbahn vorn bis kurz vor das Podest, dahinter Rasen (Innenraum), hinten Bahn und Tribüne
   let ground = flat(c, [[-hw, za], [hw, za], [hw, zs], [-hw, zs]], 0.002, c.air(c.shade(c.T.snow ? '#e8eef2' : '#4f8a3a', [0, 1, 0]), Z0 + 10, 0.85));
+  if (!c.T.snow) ground += groundTex(c, 'gras', Z0 - 2.5, zs - 7, 0, { up: true, half: hw });
   ground += track(c, hw, za, Z0 - 2.5, Math.max(3, Math.round((Z0 - 2.5 - za) / 1.22)));
   ground += track(c, hw, zs - 7, zs - 0.5, 6);
   const st = stand(c, -hw, hw, zs, 16, home, away, r.fork('tribuene'), { roofIn: 3 });
@@ -399,6 +403,7 @@ function finishItems(c, p, pl, r) {
   const za = Math.max(zNear(c, 0, 0) * 1.02, 2), hw = halfW(c, Z0 + 40, 1.3) + 6;
   let ground = flat(c, [[X - rw / 2, za], [X + rw / 2, za], [X + rw / 2, Z0 + 160], [X - rw / 2, Z0 + 160]], 0.006, c.air(c.shade(T.snow ? '#dfe4ea' : '#5a5d62', [0, 1, 0]), Z0, 0.85));
   // blaue Ideallinie, Zielmatte quer
+  if (!T.snow) ground += groundTex(c, 'asphalt', za, Z0 + 160, 0.006, { x: X, half: rw / 2 }) + stains(c, r.fork('oel'), za, Z0 + 60, 0.006, { k: 4, x: X, xr: rw / 2 - 0.8, r0: 0.4, r1: 1.1, light: 0, dark: 1.2 });
   ground += flat(c, [[X - 0.08, za], [X + 0.08, za], [X + 0.08, Z0 + 150], [X - 0.08, Z0 + 150]], 0.01, c.air('#2a7ac8', Z0, 0.8));
   ground += flat(c, [[X - rw / 2, Z0 - 0.4], [X + rw / 2, Z0 - 0.4], [X + rw / 2, Z0 + 0.6], [X - rw / 2, Z0 + 0.6]], 0.012, c.air('#1e2024', Z0, 0.8));
   for (const sd of [-1, 1]) ground += flat(c, [[X + sd * rw / 2, za], [X + sd * (rw / 2 + 4), za], [X + sd * (rw / 2 + 4), Z0 + 160], [X + sd * rw / 2, Z0 + 160]], 0.012, c.air(c.shade(T.snow ? '#e8ecf0' : '#a8a49c', [0, 1, 0]), Z0, 0.85));
@@ -482,6 +487,7 @@ function festItems(c, p, pl, r) {
   const items = [], X = pl.X, Z0 = pl.Z, T = c.T, club = r.pick(CLUBS);
   const za = Math.max(zNear(c, 0, 0) * 1.02, 2), hw = halfW(c, Z0 + 30, 1.3) + 6;
   let ground = flat(c, [[-hw, za], [hw, za], [hw, Z0 + 40], [-hw, Z0 + 40]], 0.003, c.air(c.shade(T.snow ? '#e8eef2' : '#5f9a44', [0, 1, 0]), Z0, 0.85));
+  if (!T.snow) ground += groundTex(c, 'gras', za, Z0 + 40, 0, { up: true, half: hw }) + stains(c, r.fork('tritt'), za, Z0 + 20, 0, { k: 4, light: 0.6, dark: 0.7, r0: 1.2, r1: 3.5 });
   ground += flat(c, [[-hw, Z0 + 2], [hw, Z0 + 2], [hw, Z0 + 2.15], [-hw, Z0 + 2.15]], 0.006, c.air('#f4f4f0', Z0, 0.8), O(0.8));
   // Vereinsheim hinten
   const xh = X + r.range(-6, 6), zh = Z0 + 14;

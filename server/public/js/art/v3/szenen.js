@@ -6,7 +6,7 @@
 // im stehenden Bild, so bleibt die Verdeckung richtig. Die Klassen wirken nur, wenn die volle Animationsebene da ist
 // (style.css: .wfx[data-l="2"] ~ svg). Kein Bild nennt echte Firmen, Marken oder Orte.
 import { groundTex, roadWear, stains } from './material.js';
-import { mix, lighten, darken, n, dq, P, R, C, E, Ln, G, O, glow, contact, castBox, castPole, lamp, streetTree, bumpy, human, windows, winterTree } from './core.js';
+import { mix, lighten, darken, n, dq, P, R, C, E, Ln, G, O, glow, contact, castBox, castPole, lamp, streetTree, bumpy, human, windows, winterTree, litRooms } from './core.js';
 import { car, building } from './bauten.js';
 import { solid, shadowBox, rq, rqd, textAt, fence, mark, door, awning, column, steps, mastFlag, barrier, logoFront } from './bau3.js';
 import { standing, seatedBack } from './figur.js';
@@ -1019,16 +1019,16 @@ function townhouse(c, x0, x1, Z, h, col, r, o = {}) {
     const wl = c.air(c.shade(col, nv, 1), ZZ, 1);
     let t = P(F.q(0, 0, w, 0.55), c.air(darken(col, 0.3), ZZ, 0.9));
     const gf = 4.2, fh = 3.2, rows = Math.max(1, Math.floor((hh - gf - 1) / fh)), cols = Math.max(1, Math.floor(w / 2.6)), dx = w / cols;
-    let rev = '', gl = '', on = '', sill = '';
-    const lit = T.win ?? 0;
+    let rev = '', gl = '', sill = '';
+    const on = [], lit = T.win ?? 0, rw = T.night && r.fork ? r.fork(`licht${F.pt(0, 0).map(Math.round)}`) : null;
     for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
       const a = dx * i + (dx - 1.25) / 2, b = gf + 0.8 + j * fh;
       if (c.sx(1.25, ZZ) > 5) rev += F.q(a - 0.14, b - 0.1, a + 1.39, b + 1.75);
-      (r() < lit ? (on += F.q(a, b, a + 1.25, b + 1.65)) : (gl += F.q(a, b, a + 1.25, b + 1.65)));
+      (r() < lit ? on.push([a, b, 1.25, 1.65]) : (gl += F.q(a, b, a + 1.25, b + 1.65)));
       if (c.sx(1.25, ZZ) > 14) sill += F.q(a - 0.2, b - 0.22, a + 1.45, b - 0.08);
     }
     if (nm === 'front') {
-      t += P(rev, mix(wl, '#1a1a1a', 0.35)) + P(gl, c.air(T.night ? '#1a2240' : mix(T.sky[2] ?? '#9ab', '#2a3550', 0.5), ZZ, 0.85)) + P(on, c.air(T.night ? '#ffcf7a' : '#ffe2a6', ZZ, 0.5)) + P(sill, c.air(lighten(col, 0.25), ZZ, 0.9));
+      t += P(rev, mix(wl, '#1a1a1a', 0.35)) + P(gl, c.air(T.night ? '#1a2240' : mix(T.sky[2] ?? '#9ab', '#2a3550', 0.5), ZZ, 0.85)) + litRooms(c, on, F.q, ZZ, c.sx(1.25, ZZ), rw, 0.5) + P(sill, c.air(lighten(col, 0.25), ZZ, 0.9));
       if (o.shop !== null) {
         const [name, sc] = o.shop ?? r.pick(SHOPS);
         const sg = c.air(T.night || T.lamps ? '#ffd690' : mix(T.sky[2] ?? '#9ab', '#1e2838', 0.6), ZZ, 0.8);
@@ -1332,6 +1332,8 @@ function streetItems(c, p, pl, r, sc, kind, o = {}) {
   // vorderer Gehweg: Bäume, Litfaßsäule, Passanten in Gruppen
   if (!o.plaza) for (const sd of [-1, 1]) { const Xt = X + sd * cr.range(8, 13), Zt = zR0 - 1.6; items.push({ z: Zt, f: () => realTree(c, Xt, Zt, tr.fork(`v${sd}`), 9) }); }
   if (!o.plaza) passers(c, items, zNear(c, 0, 4) * 1.1, zR0 - 0.8, r.fork('passanten'), 4);
+  // Bewegtbild: Radfahrer auf der Fahrbahn (rechts am Bordstein beider Richtungen)
+  if (!o.plaza) c.film?.roads.push({ z: zR0 + 0.6, dir: 1 }, { z: zR1 - 0.6, dir: -1 });
   const gp = r.fork('paar'), Zg = Math.max(zNear(c, 0, 4) * 1.2, zR0 - 3);
   if (!o.plaza) group(c, items, X - 7, Zg, 2, gp, { back: false });
   // große Gruppe vorn am Bildrand (ganz im Bild)
@@ -1339,7 +1341,7 @@ function streetItems(c, p, pl, r, sc, kind, o = {}) {
   // Boden: Asphalt, Bordsteine, Mittellinie, Zebrastreifen
   const A = (z) => halfW(c, z, 1.3) + 2;
   // auf dem Börsenplatz liegt Pflaster der Kulisse statt Fahrbahn
-  if (o.plaza) return { items, ground: '', people: 2, keep: (Xp, Zp) => Zp < zNear(c, 0, 4) };
+  if (o.plaza) return { items, ground: '', people: 2, keep: (Xp, Zp) => Zp < zNear(c, 0, 4), walk: (Xp, Zp) => Zp > zNear(c, 0, 4) && Zp < Z0 - 2.5 };
   let g = flat(c, [[-A(zR0) + X, zR0], [A(zR0) + X, zR0], [A(zR1) + X, zR1], [-A(zR1) + X, zR1]], 0.01, c.air(T.snow ? '#d8dde2' : '#4a4c50', Z0, 0.8));
   // Material (material.js): Asphalt mit Splitt, Flicken und Rissen, Reifenspuren je Spur, Ölflecken; im Schnee Matsch
   g += groundTex(c, T.snow ? 'schnee' : 'asphalt', zR0, zR1, 0.01, { a: T.snow ? 0.6 : 1 }) + roadWear(c, zR0, zR1, [zR0 + 1.6, zR1 - 2.4], 0.01);
@@ -1357,7 +1359,8 @@ function streetItems(c, p, pl, r, sc, kind, o = {}) {
     g += P(zb, c.air('#ecebe4', Z0, 0.8), O(0.9));
   }
   if (T.wx === 'rain' || T.wx === 'storm') hook(c, { t: 'pud', ...(() => { const q = c.p(X + 3, 0, zR0 + 2); return { x: q[0], y: q[1], rx: c.sx(1.5, zR0 + 2), ry: c.sx(0.3, zR0 + 2) }; })() });
-  return { items, ground: g, people: 2, keep: (Xp, Zp) => Zp < zNear(c, 0, 4) };
+  // im Film gehen Passanten auf beiden Gehwegen (vorn und an den Schaufenstern)
+  return { items, ground: g, people: 2, keep: (Xp, Zp) => Zp < zNear(c, 0, 4), walk: (Xp, Zp) => (Zp > zNear(c, 0, 4) && Zp < zR0 - 0.3) || (Zp > zR1 + 0.4 && Zp < Z0 - 0.8) };
 }
 function streetPre(c, p, pl) {
   pl.noPlaza = true; pl.noFlags = true; pl.noTrees = true; pl.noProps = true;
@@ -1606,7 +1609,7 @@ function shopNear(c, p, pl, r, sc, kind) {
     items.push({ z: Z0 - 3.0, f: () => standing(c, Xe - s * 3, Z0 - 3.0, r.fork('kellner'), { coat: '#f2f0ea', pants: '#1a1c20', hands: [[-8, 55], [14, 92]] }) });
   }
   foreGroup(c, items, r.fork('vorn'), { side: s, mood: kind === 'reise' ? 'zeigen' : kind === 'cafe' ? 'reden' : undefined, k: kind === 'cafe' ? 2 : undefined });
-  return { items, ground: '', people: 3, keep: (Xp, Zp) => Zp > Z0 + 2 };
+  return { items, ground: '', people: 3, keep: (Xp, Zp) => Zp > Z0 + 2, walk: (Xp, Zp) => (Zp > zNear(c, 0, 4) && Zp < Z0 - 1) || Zp > Z0 + 2 };
 }
 const SHOP = (kind) => ({ fam: 'stadt', dims: { w: 30, h: 13, d: 10 }, frac: 2.7, fit: false, center: true, cam: { wide: 1.7, close: 1.62, low: 0.95, high: 4.5 }, eye: null, pre: shopPre(kind), build: (c, p, pl, r, sc) => shopNear(c, p, pl, r, sc, kind) });
 
@@ -1859,6 +1862,8 @@ function boerseItems(c, p, pl, r, sc, kind) {
   // weitere Passanten (renderV3) weder hinter noch im Sockel
   const keep0 = res.keep;
   res.keep = (Xi, Zi) => (!keep0 || keep0(Xi, Zi)) && !behind(Xi, Zi) && !(Math.abs(Xi - Xb) < pw + 0.8 && Zi > Zb - 0.8 && Zi < Zb + 3.4);
+  const walk0 = res.walk;
+  res.walk = (Xi, Zi) => walk0(Xi, Zi) && !(Math.abs(Xi - Xb) < pw + 0.8 && Zi > Zb - 0.8 && Zi < Zb + 3.4);
   return res;
 }
 
@@ -2711,7 +2716,9 @@ export const withFore = (e, { cam, g, ...o } = {}) => ({ ...e, ...o, ...(cam ? {
   const res = e.build(c, p, pl, r, sc) ?? {};
   res.items ??= [];
   const go = typeof g === 'function' ? g(c, p, pl, res) : g;
+  const n0 = res.items.length;
   if (go !== false) foreGroup(c, res.items, r.fork('vorn'), go ?? {});
+  for (let i = n0; i < res.items.length; i++) res.items[i].fore = true;   // Vordergrundgruppe am Bildrand (Bewegtbild: darf passiert werden)
   return res;
 } });
 export const SZENEN_M = {

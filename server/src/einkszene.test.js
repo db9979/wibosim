@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import '../test/tmpclean.js';
 
 process.env.NODE_ENV = 'test';
@@ -19,7 +20,7 @@ const { withNotes, pageSvg, PAGE_IDS, OPTIONAL_PAGES } = await import('./eink/pa
 const { subModel, subSvg } = await import('./eink/subpages.js');
 const { rasterize, W, H } = await import('./eink/render.js');
 const D = await import('./eink/dither.js');
-const { sanitize, visible } = await import('./eink/scenejob.js');
+const { sanitize, visible, clampPath } = await import('./eink/scenejob.js');
 const SA = await import('./eink/sceneart.js');
 const { LEAD_ART, leadPlan } = await import('./eink/lesepages.js');
 const { BILD_PORTRAIT, BILD_LAND, dayScenes, ROT_MIN } = await import('./eink/bildpages.js');
@@ -87,6 +88,40 @@ test('Bereinigung: halbtransparente Gruppe außerhalb des Bildes fällt weg, rie
   // Ausschnitt bei anderem Seitenverhältnis: mittig wie preserveAspectRatio slice
   const v2 = visible(norm, 476, 436).vis;
   assert.ok(v2[0] > 200 && v2[2] < 1080 && v2[1] === 0 && v2[3] === 720, 'Hochformat schneidet links und rechts ab');
+});
+
+// resvg-Absturz (geom.rs, unwrap auf leerem Rechteck) bei flachen und hohen Ausschnitten: eine Ebene (Deckkraft) in einer
+// Gruppe mit Ausschnitt, deren Inhalt weit über das Bild hinausragt (Hochhaus über dem oberen Rand). Der Panic beendet den
+// Prozess, darum läuft resvg hier im Kindprozess.
+const resvgChild = (code) => spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', cwd: path.resolve('.'), timeout: 120_000 });
+test('Bereinigung: Ebene in weit überstehender Gruppe (Ausschnitt 1280 × 380) – Pfade geklemmt, einfache Deckkraft ohne Ebene, kein Absturz', () => {
+  const svg = '<svg viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" width="1280" height="380"><defs><clipPath id="c"><path d="M 106 527 L 280 527 L 280 153 L 106 153 Z"/></clipPath></defs>'
+    + '<g clip-path="url(#c)"><g opacity="0.75"><path fill="none" stroke="#fd0" stroke-width="1.4" d="M 150 479 L 160 479"/></g><path fill="#123" stroke="none" d="M -146 505 L -146 -652 L 12 -652 L 12 505 Z"/></g></svg>';
+  const { vis, px } = visible(svg, 1280, 380);
+  const out = sanitize(svg, vis, px);
+  assert.ok(!/<g opacity/.test(out), 'Deckkraft sitzt im Pfad');
+  assert.match(out, /stroke-opacity="0.75"/);
+  const top = Math.min(...out.match(/d="M -146[^"]*"/)[0].match(/-?\d+(\.\d+)?/g).map(Number));
+  assert.ok(top > -400, `Hochhaus oben geklemmt: ${top}`);
+  const run = (s) => resvgChild(`import { createRequire } from 'node:module'; const { Resvg } = createRequire(process.cwd() + '/x.js')('@resvg/resvg-js'); new Resvg(${JSON.stringify(s)}).render(); console.log('OK');`);
+  assert.notEqual(run(svg).stdout.trim(), 'OK', 'Selbsttest: ohne Bereinigung stürzt resvg ab');
+  assert.equal(run(out).stdout.trim(), 'OK');
+  // Klemmen ändert das Innere nicht: schräge Kante über den Rand bleibt unverändert
+  assert.equal(clampPath('M 0 0 L 100 -900 L 200 0 Z', [-100, -100, 400, 400]), null);
+  assert.equal(clampPath('M 0 0 L 0 -900 L 200 -900 L 200 0 Z', [-100, -100, 400, 400]), 'M 0 0 L 0 -100 L 200 -100 L 200 0 Z');
+});
+
+test('Zeichnen: auslösende Szenen (Zinsentscheid 1280 × 380, Gericht 1280 × 1700) laufen durch runJob', { timeout: 240_000 }, () => {
+  const plans = [
+    [{ seed: 'n0', category: 'boerse', mood: 0, motifs: ['boerse:zinsentscheid', 'boerse:bankfassade'], bgs: ['bankenviertel', 'skyline', 'fluss'], cue: { arrow: 'down', tag: '%' }, topic: 'zinsen', fam: 'zentralbank', variant: 2 }, 1280, 380],
+    [{ seed: 'n40', category: 'politik', mood: 0, motifs: ['politik:gericht', 'krise:waage'], bgs: ['altstadt', 'skyline', 'fluss'], cue: {}, topic: 'justiz', fam: 'gericht', variant: 0 }, 1280, 1700],
+  ];
+  const r = resvgChild(`const { planScene } = await import('./public/js/art/index.js'); const { runJob } = await import('./src/eink/scenejob.js');
+    for (const [sp, w, h] of ${JSON.stringify(plans)}) { const plan = planScene({ ...sp, w: 320, h: 180 }); const j = await runJob({ plan, w, h, mode: 'gray' }); if (!j.data?.length) throw new Error('leer'); console.log(plan.key, plan.motif); }
+    console.log('OK');`);
+  assert.equal(r.stdout.trim().split('\n').at(-1), 'OK', r.stderr.slice(0, 400));
+  assert.match(r.stdout, /zinsentscheid/);
+  assert.match(r.stdout, /gericht/);
 });
 
 test('Ab Werk in Tests aus: kein Bild, kein Zeichner, Seiten unverändert', async () => {

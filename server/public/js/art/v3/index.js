@@ -17,7 +17,7 @@ import { V3M } from './motive.js';
 import { protest } from './figur.js';
 import { tickerItems } from './szenen.js';
 import { wetSheen } from './material.js';
-import { filmSetup, filmFinish, filmSplit, crossers, usedDefs } from './film.js';
+import { filmSetup, filmFinish, filmSplit, crossers, cyclists, occluder, usedDefs } from './film.js';
 
 const FAMILIES = [stadt, wasser, land];
 const FAM = { stadt, wasser, land, innen };
@@ -197,11 +197,27 @@ export function renderV3(p, o = {}) {
   }
   // Bewegtbild: begehbarer Boden für gehende Menschen; draußen gehen im Vordergrund Passanten quer durchs Bild
   if (c.film) {
-    const walkOk = (X, Z) => (!sc.walk || sc.walk(X, Z)) && (!mres?.keep || mres.keep(X, Z)) && !(pl.v3m && Z > pl.Z - 1.5 && Z < pl.Z + (pl.d ?? 0) + 1 && Math.abs(X - pl.X) < pl.hw + 0.8);
+    // mres.walk: wo im Film gegangen werden darf (Gehwege), sonst wo die Kulisse Menschen aufstellen darf (keep);
+    // Motive mit eigenem Boden ohne Angabe: frei ist der Streifen vor allem, was das Motiv aufstellt (die
+    // Vordergrundgruppe am Bildrand darf passiert werden)
+    if (mres && !mres.walk && mres.keep && !mres.keep(pl.X, 1e3) && !sc.room) {
+      const zs = (mres.items ?? []).filter((it) => !it.fore && !it.veil && it.z > 0.5).map((it) => it.z);
+      const zFree = zs.length ? Math.min(...zs) - 1 : pl.Z - 2;
+      mres.walk = (X, Z) => Z < zFree;
+    }
+    const walkOk = (X, Z) => (!sc.walk || sc.walk(X, Z)) && (mres?.walk ? mres.walk(X, Z) : (!mres?.keep || mres.keep(X, Z)))
+      && !(pl.v3m && Z > pl.Z - 1.5 && Z < pl.Z + (pl.d ?? 0) + 1 && Math.abs(X - pl.X) < pl.hw + 0.8)
+      && !(!pl.v3m && Math.abs(Z - pl.Z) < 2.5 && Math.abs(X - pl.X) < (pl.hw ?? 2) + 0.8);
     c.filmWalk = walkOk;
     if (!sc.room) {
-      const zMin = Math.max(4.5, (c.f * c.camY) / (H - 8 - c.hz)) + 0.4, zMax = Math.min(pl.Z - 1.5, sc.zFront ?? 60, 30);
-      for (const it of crossers(c, p, walkOk, zMin, zMax)) items.push(it);
+      // Hauptmotiv als Verdecker für Teilquerungen (Gebäude: undurchsichtig bis knapp unter die Traufe)
+      if (pl.v3m && pl.dims) {
+        const Yb = pl.Y ?? 0, a = c.p(pl.hide?.[0] ?? pl.X - pl.hw, Yb, pl.Z), b = c.p(pl.hide?.[1] ?? pl.X + pl.hw, Yb + pl.dims.h * 0.85, pl.Z);
+        occluder(c, pl.Z, Math.min(a[0], b[0]) + 2, Math.max(a[0], b[0]) - 2, b[1], a[1]);
+      }
+      const zMin = Math.max(4.5, (c.f * c.camY) / (H - 8 - c.hz)) + 0.4, zMax = Math.min(sc.zFront ?? 60, 30), zFar = Math.min(sc.zFront ?? 60, 70);
+      for (const it of crossers(c, p, walkOk, zMin, zMax, zFar)) items.push(it);
+      if (T.wx !== 'snow') for (const it of cyclists(c, p)) items.push(it);
     }
   }
   // Kursrichtung draußen als Infostele im Bild statt als schwebende Karte (Innenräume behalten die Karte)

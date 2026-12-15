@@ -3,7 +3,7 @@
 // Die Kamera blickt waagerecht in die Tiefe (ein Fluchtpunkt): Vorderseiten liegen parallel zur Bildebene, Schrift und
 // Logos darauf werden nur skaliert. Jedes stehende Ding meldet seinen Fußpunkt (c.foot), Dinge mit bekannter
 // wirklicher Größe (Tür, Einkaufswagen, Pult …) zusätzlich ihre Höhe (c.dim) für die Größenprüfung.
-import { mix, lighten, darken, n, dq, P, R, C, E, Ln, O, clamp, glow, contact, castBox, castPole, aoFoot, faceLight } from './core.js';
+import { mix, lighten, darken, n, dq, P, R, C, E, Ln, O, clamp, glow, contact, castBox, castPole, aoFoot, faceLight, litRooms } from './core.js';
 import { FONT } from '../cue.js';
 import { glassFace, texOn, texBig } from './material.js';
 
@@ -103,17 +103,16 @@ export function grid(c, x0, x1, y0, y1, Z, r, o = {}) {
   const cols = Math.max(1, Math.floor((x1 - x0) / dx)), rows = Math.max(1, Math.floor((y1 - y0) / dy));
   const sx = (x1 - x0 - cols * dx) / 2;
   if (c.sx(ww, Z) < 1) return '';
-  let on = '', off = '', sill = '';
-  const lit2 = o.lit ?? c.T.win;
+  let off = '', sill = '';
+  const on = [], lit2 = o.lit ?? c.T.win, rw = c.T.night && r.fork ? r.fork(`licht${x0}|${y0}|${Z}`) : null;
   for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
     const a = x0 + sx + i * dx + (dx - ww) / 2, b = y0 + j * dy;
     if (o.skip?.(a, b, ww, wh)) continue;
-    const q = rqd(c, a, b, a + ww, b + wh, Z);
-    if (r() < lit2) on += q; else off += q;
+    if (r() < lit2) on.push([a, b, ww, wh]); else off += rqd(c, a, b, a + ww, b + wh, Z);
     if (!c.lite || c.sx(ww, Z) > 4) sill += rqd(c, a - 0.08, b - 0.14, a + ww + 0.08, b, Z);
   }
   const glass = o.glass ?? (c.T.night ? '#1a2240' : mix(c.T.sky[2], '#2a3550', 0.45));
-  return P(off, c.air(glass, Z, 0.85)) + P(on, c.air(c.T.night ? '#ffcf7a' : '#ffe2a6', Z, 0.4)) + (sill ? P(sill, c.air(o.sill ?? '#e8e2d6', Z, 0.85), O(0.8)) : '');
+  return P(off, c.air(glass, Z, 0.85)) + litRooms(c, on, (a, b, a2, b2) => rqd(c, a, b, a2, b2, Z), Z, c.sx(ww, Z), rw) + (sill ? P(sill, c.air(o.sill ?? '#e8e2d6', Z, 0.85), O(0.8)) : '');
 }
 
 /** Glasfassade (Vorhangfassade) auf einer Fläche F (Breite w, Höhe h) mit Himmelsspiegelung und Pfosten */

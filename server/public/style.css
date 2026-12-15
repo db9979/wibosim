@@ -9240,7 +9240,8 @@ li > .empty-art.ea-sm, td > .empty-art.ea-sm { margin: 4px 0; }
 .wfx-gl { height: 1px; opacity: 0; animation: wfx-glint 3.5s ease-in-out infinite; }
 .wfx-rg { border: 1px solid rgba(226, 234, 244, .85); border-radius: 50%; opacity: 0; animation: wfx-ring 1.25s ease-out infinite; }
 .wfx-pf { border-radius: 50%; opacity: 0; animation: wfx-puff 6.6s linear infinite; }
-.wfx-wn { opacity: 0; animation: wfx-win 12s linear infinite; }
+.wfx-wn { opacity: 0; border-radius: 1px; animation: wfx-win 60s linear infinite; }
+.wfx-wn.st { animation: none; opacity: .95; }
 .wfx-wl { border-radius: 50%; background: radial-gradient(closest-side, #ff5a46, rgba(255, 74, 58, .35) 45%, rgba(255, 74, 58, 0)); opacity: .15; animation: wfx-blink 2.4s ease-in-out infinite; }
 /* Sturm: Bäume, Kronen, Fahnen und Banner im statischen Bild wiegen sich (nur in der vollen Stufe) */
 .wfx[data-l="2"] ~ svg .ws, .wfx[data-l="2"] ~ svg .wsb, .wfx[data-l="2"] ~ svg .wf, .wfx[data-l="2"] ~ svg .wfb { transform-box: fill-box; }
@@ -9286,7 +9287,7 @@ html[data-motion="reduce"] svg :is(.wrt, .wcr, .wbo, .wdv, .wwk) { animation: no
 @keyframes wfx-puff { 0% { opacity: 0; transform: translate(0, 0) scale(.45); } 12% { opacity: .75; } 100% { opacity: 0; transform: translate(0, -260%) scale(1.9); } }
 @keyframes wfx-puffr { 0% { opacity: 0; transform: translate(0, 0) scale(.45); } 12% { opacity: .75; } 100% { opacity: 0; transform: translate(140%, -230%) scale(1.9); } }
 @keyframes wfx-puffl { 0% { opacity: 0; transform: translate(0, 0) scale(.45); } 12% { opacity: .75; } 100% { opacity: 0; transform: translate(-140%, -230%) scale(1.9); } }
-@keyframes wfx-win { 0%, 46% { opacity: 0; } 47%, 88% { opacity: .95; } 89%, 100% { opacity: 0; } }
+@keyframes wfx-win { 0%, 44% { opacity: 0; } 45%, 99% { opacity: .95; } 100% { opacity: 0; } }
 @keyframes wfx-blink { 0%, 100% { opacity: .12; } 10% { opacity: 1; } 35% { opacity: .15; } }
 @keyframes wfx-tree { from { transform: rotate(-1.4deg); } to { transform: rotate(2deg); } }
 @keyframes wfx-crown { from { transform: rotate(-1deg) translateX(-1%); } to { transform: rotate(1.6deg) translateX(1%); } }

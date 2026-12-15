@@ -9,7 +9,8 @@ import { lighten, darken, n, dq, P, R, C, E, Ln, O, glow } from './core.js';
 import { solid, shadowBox, rq, mark } from './bau3.js';
 import { seatedBack, standing } from './figur.js';
 import { head3, headStyle, SKIN3, HAIR3 } from './kopf.js';
-import { body, dress, hallChair, pickPose } from './koerper.js';
+import { body, dress, hallChair, pickPose, POSE } from './koerper.js';
+import { poseLoop } from './film.js';
 import { moodOf, panel, hook } from './raum.js';
 
 const SUITS = ['#2b3550', '#33373f', '#4a505c', '#1f2633', '#5a4a44', '#3a4a5a', '#6a6f78'];
@@ -143,6 +144,31 @@ function panelist(c, X, Y, Z, r, o = {}) {
   return t;
 }
 
+/** Bildrechteck einer sitzenden Person am Podium (alle Gebärden) */
+function panelBox(c, X, Y, Z) {
+  const [x, y] = c.p(X, Y + 0.46, Z), h = c.sx(1.84, Z);
+  return [x - 0.42 * h, y - 0.66 * h, x + 0.42 * h, y + 0.08 * h];
+}
+/** Gebärden der Rednerin am Podium: offene Hand in drei Höhen, dazu die Hand am Pult (Posen als Gelenkziele) */
+function speakPoses(m) {
+  const g = POSE('geste', m, 'front'), k = g.arms.findIndex((a) => a.hold === 'open');
+  const at = (u, v, o = {}) => ({ ...g, arms: g.arms.map((a, j) => (j === k ? { ...a, w: [m * u, v], ...o } : a)) });
+  return ['geste', at(19, 89), at(13.5, 76), POSE('pult', m, 'front')];
+}
+/** Folge der Redner-Gebärden je Schlag (gleich lange Schläge): Hand sinkt, hebt sich zum Satzende, hält */
+const SPEAK = [0, 0, 1, 1, 0, 2, 3, 3, 3, 2, 0, 1, 1, 1, 0, 0];
+/** Fotografen: 0 Kamera am Auge, 1 halb gesenkt, 2 vor der Brust (Display prüfen) */
+const FOTO = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 2, 2, 2, 1, 0, 0, 0, 0, 0, 0, 0];
+/** Kamera gesenkt (Ansicht von hinten): t = -1 vor der Brust, -0,5 auf halber Höhe */
+function camPose(t) {
+  const u = -t;
+  const layer = u > 0.7 ? 'back' : 'mid';   // vor der Brust: Hände und Kamera vom Rücken verdeckt
+  return { arms: [
+    { w: [-8.4 + u * 2.4, 93.5 - u * 21], e: [-17.5 + u * 5, 85 - u * 18], el: 'out', layer, k1: 1, k2: 0.5 + u * 0.1, hold: 'camera' },
+    { w: [8.4 - u * 2.4, 93.5 - u * 21], e: [17.5 - u * 5, 85 - u * 18], el: 'out', layer, k1: 1, k2: 0.5 + u * 0.1 },
+  ] };
+}
+
 /** Pressekonferenz (kind 'logo'): siehe Kopf der Datei */
 export function presse() {
   return (c, p, pl, r) => {
@@ -177,7 +203,12 @@ export function presse() {
       const pose = mid ? 'geste' : i === 0 ? pr.pick(['tisch', 'notiz', 'kinn']) : 'tisch';
       const pose2 = !mid && i === 2 ? ['notiz', 'kinn', 'tisch'].find((q) => q !== 'tisch') : pose;
       const m = X > 0 ? -1 : 1;
-      items.push({ z: tz + 0.55, f: ((X, rr, pose, m) => () => panelist(c, X, sh, tz + 0.55, rr, { pose, m, dir: X > 0 ? -1 : X < 0 ? 1 : (rr() < 0.5 ? -1 : 1) }))(X, pr.fork(`p${i}`), i === 2 ? pose2 : pose, mid ? pr.sign() : m) });
+      items.push({ z: tz + 0.55, f: ((X, key, pose, m) => () => {
+        const draw = (pz) => { const rr = pr.fork(key); return panelist(c, X, sh, tz + 0.55, rr, { pose: pz, m, dir: X > 0 ? -1 : X < 0 ? 1 : (rr() < 0.5 ? -1 : 1) }); };
+        if (!mid || !c.film) return draw(pose);
+        // Bewegtbild: die Rednerin bzw. der Redner unterstreicht Sätze mit der offenen Hand (heben, halten, senken)
+        return poseLoop(c, 'gest', tz + 0.55, panelBox(c, X, sh, tz + 0.55), speakPoses(m).map((pz) => () => draw(pz)), SPEAK, c.film.T / Math.max(1, Math.round(c.film.T / 4.6)), () => draw(pose));
+      })(X, `p${i}`, i === 2 ? pose2 : pose, mid ? pr.sign() : m) });
     }
     items.push({ z: tz, f: () => {
       shadowBox(c, -tw / 2 - 0.2, tw / 2 + 0.2, tz, tz + 0.75, 0.75, sh, 0.3);
@@ -222,20 +253,28 @@ export function presse() {
     const fr = r.fork('fotos'), nF = mood === 'alarm' ? 4 : 3;
     for (let i = 0; i < nF; i++) {
       const sd = i % 2 ? 1 : -1, X = sd * fr.range(1.6, half - 1.6), Z = sz0 - fr.range(0.4, 0.9);
-      items.push({ z: Z, f: ((X, Z, rr) => () => {
+      items.push({ z: Z, f: ((X, Z, key) => () => {
+        let rr = fr.fork(key);
         const hm = rr.range(1.68, 1.84);
         // kniend oder stehend, von hinten; Kamera vor dem Gesicht (Gelenk-Pose „foto“)
         const kneel = rr() < 0.4;
         const nd = c.dims?.length ?? 0;
         const m = rr.sign();
-        let s = standing(c, X, Z, rr, { hm, ...dress(rr, 'presse'), back: true, kneel, pose: 'foto', m, shadow: false });
+        let s;
+        if (c.film && c.mirror == null) {
+          // Bewegtbild: Kamera meist am Auge, ab und zu gesenkt (Bild auf dem Display prüfen) und wieder gehoben
+          const draw = (pz) => () => { const q = fr.fork(key); q.range(1, 2); q(); q.sign(); return standing(c, X, Z, q, { hm, ...dress(q, 'presse'), back: true, kneel, pose: pz, m, shadow: false, noFilm: true }); };
+          const [fx, fy] = c.p(X, c.ground(X, Z), Z), h = c.sx(hm, Z);
+          const ph = (i * 5) % FOTO.length, seq = FOTO.map((_, j) => FOTO[(j + ph) % FOTO.length]);
+          s = poseLoop(c, 'foto', Z, [fx - 0.6 * h, fy - 1.1 * h, fx + 0.6 * h, fy + 0.08 * h], [draw('foto'), draw(camPose(-0.5)), draw(camPose(-1))], seq, c.film.T, draw('foto'));
+        } else s = standing(c, X, Z, rr, { hm, ...dress(rr, 'presse'), back: true, kneel, pose: 'foto', m, shadow: false });
         // Kniende nicht als stehende Menschen melden (sonst verschiebt sich der Maßstab der Größenprüfung)
         if (kneel && c.dims && c.dims.length > nd) c.dims[c.dims.length - 1][0] = 'Mensch kniend';
         // Blitzkopf sitzt auf der Kamera (von koerper.js gezeichnet): nur der Merkpunkt für die Animationsebene
         const [fx, fy] = c.p(X, c.ground(X, Z), Z), sc = c.sx(hm, Z) / 100, cy = fy - (93.6 - (kneel ? 21 : 0)) * sc;
         hook(c, { t: 'flash', x: fx + m * 7.6 * sc, y: cy - 12.5 * sc, r: Math.max(6, 18 * sc) });
         return s;
-      })(X, Z, fr.fork(`f${i}`)) });
+      })(X, Z, `f${i}`) });
     }
     // ------------------------------------------------ Stuhlreihen der Presse: Mittelgang, Rücken, gehobene Hände
     const ar = r.fork('presse');
