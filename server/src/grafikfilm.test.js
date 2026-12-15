@@ -1,0 +1,123 @@
+// Bewegtbild (public/js/art/v3/film.js): renderV3(p, { film: {} }) zeichnet das Grundbild ohne die Akteure und liefert
+// sie getrennt (Atlas der Posen, Staffeln mit Vorderplatten, Kamera). Geprüft: gleiche Meldung → gleicher Film, nahtlose
+// Schleife (alle Perioden teilen die Schleifendauer), höchstens FILM.maxEl bewegte Elemente, keine Ebene bei reduzierter
+// Bewegung, kein Akteur doppelt (im Grundbild und in der Ebene), Verdeckung (Vorderplatten) und gültiges SVG.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { XMLValidator } from 'fast-xml-parser';
+import { planScene, CATEGORIES } from '../public/js/art/index.js';
+import { renderV3, v3Supports } from '../public/js/art/v3/index.js';
+import { FILM, filmOn, filmHtml, filmCount, filmSplit } from '../public/js/art/v3/film.js';
+
+const CASES = [
+  { seed: 'bw3', category: 'politik', motif: 'platz' },        // Gehende, Autos, Fahnen
+  { seed: 'bw2', category: 'handel', motif: 'hafen' },         // Schiff, Kran
+  { seed: 'bw6', category: 'proteste', motif: 'demo' },        // Passanten quer durchs Bild, Handkamera
+  { seed: 'bw4', category: 'politik', motif: 'presse' },       // Stativ, Stehende
+  { seed: 'bw4', category: 'politik', motif: 'fahnen' },
+  { seed: 'bw6', category: 'konsum', motif: 'ladenzeile' },    // Regen
+];
+const plans = CASES.map((o) => planScene({ w: 1280, h: 720, ...o }));
+const film = (p) => { const fm = {}; const svg = renderV3(p, { detail: 'big', idp: 'v', label: false, foto: {}, film: fm }); return { svg, fm }; };
+const near = (a, b) => Math.abs(a - b) < 1e-6;
+const divides = (T, per) => per > 0 && near(T / per, Math.round(T / per));
+
+test('Bewegung nur im großen Bild, nicht bei reduzierter Bewegung oder verstecktem Tab', () => {
+  assert.equal(filmOn({ level: 2 }), true);
+  assert.equal(filmOn({ level: 1 }), false, 'Listen bleiben dezent');
+  assert.equal(filmOn({ level: 0 }), false);
+  assert.equal(filmOn({ level: 2, reduced: true }), false, 'Animationen reduzieren');
+  assert.equal(filmOn({ level: 2, hidden: true }), false, 'versteckter Tab');
+  assert.equal(filmOn({ level: 2, v3: false }), false, 'nur Stufe 3');
+  assert.equal(filmHtml(null), '', 'ohne Film keine Ebene');
+});
+
+test('gleiche Meldung → gleicher Film; Schleife 8 bis 12 s, alle Perioden teilen sie', () => {
+  for (const p of plans) {
+    const a = film(p), b = film(p);
+    assert.equal(a.svg, b.svg, `${p.key}: Grundbild deterministisch`);
+    assert.equal(JSON.stringify(a.fm), JSON.stringify(b.fm), `${p.key}: Merkdaten deterministisch`);
+    assert.equal(filmHtml(a.fm, { grain: 'k' }), filmHtml(b.fm, { grain: 'k' }));
+    const T = a.fm.T;
+    assert.ok(T >= FILM.tMin && T <= FILM.tMax && near(T * 2, Math.round(T * 2)), `${p.key}: T = ${T}`);
+    assert.ok(divides(T, FILM.grain), 'Korn läuft in der Schleife');
+    if (a.fm.cam.shake) assert.ok(divides(T, a.fm.cam.shake.per));
+    for (const m of a.fm.movers) {
+      const an = m.anim;
+      if (an.per) assert.ok(divides(T, an.per), `${p.key} ${m.kind}: Periode ${an.per}`);
+      if (an.cyc && m.n > 1) assert.ok(divides(T, an.cyc), `${p.key} ${m.kind}: Posen ${an.cyc}`);
+      // Gehende rücken je Pose um genau ein Schrittstück weiter (Takt der Posen = Takt der Bewegung)
+      if (an.t === 'pace' || (an.t === 'cross' && an.steps)) assert.ok(near(an.steps / m.n, Math.round(an.steps / m.n)), `${p.key}: Schritte passen zu den Posen`);
+      if (an.t === 'pace') assert.equal((an.steps / m.n) % 2, 0, 'Wende zwischen zwei Doppelschritten');
+    }
+  }
+  // andere Meldung → anderer Film
+  const q = planScene({ w: 1280, h: 720, ...CASES[0], seed: 'anders' });
+  assert.notEqual(JSON.stringify(film(q).fm.cam), JSON.stringify(film(plans[0]).fm.cam));
+});
+
+test('höchstens FILM.maxEl bewegte Elemente je Bild, gültiges SVG, kompakte Ebene', () => {
+  let n = 0, kinds = new Set();
+  for (let s = 0; s < 70; s++) {
+    const p = planScene({ seed: `fm${s}`, category: CATEGORIES[s % CATEGORIES.length], w: 320, h: 180 });
+    if (!v3Supports(p)) continue;
+    const { svg, fm } = film(p);
+    const html = filmHtml(fm, { grain: 'blob:x' });
+    const k = filmCount(html);
+    assert.ok(k <= FILM.maxEl, `${p.key}: ${k} Elemente`);
+    assert.ok(html.length < 9000, `${p.key}: Ebene ${html.length} Zeichen`);
+    assert.ok(!svg.includes('<!--mv'), `${p.key}: keine Marken im Grundbild`);
+    assert.equal(XMLValidator.validate(svg), true, `${p.key}: Grundbild gültig`);
+    if (fm.atlas) assert.equal(XMLValidator.validate(fm.atlas.svg), true, `${p.key}: Atlas gültig`);
+    for (const b of fm.bands) if (b.svg) assert.equal(XMLValidator.validate(b.svg), true, `${p.key}: Vorderplatte gültig`);
+    for (const m of fm.movers) { kinds.add(m.kind); assert.ok(m.n * (m.cell[2] + 4) <= FILM.strip + 8 || m.n === 1, `${p.key}: Streifen ${m.n} × ${m.cell[2]}`); }
+    n++;
+  }
+  assert.ok(n > 30);
+  for (const k of ['walk', 'car', 'sway']) assert.ok(kinds.has(k), `kommt vor: ${k}`);
+});
+
+test('kein Akteur doppelt: nicht im Grundbild, Figuren des stehenden Bildes genau einmal', () => {
+  for (const p of plans) {
+    const mk = [], mk2 = [];
+    const still = renderV3(p, { detail: 'big', idp: 'v', label: false, foto: {}, mark: mk });
+    const fm = {}, base = renderV3(p, { detail: 'big', idp: 'v', label: false, foto: {}, film: fm, mark: mk2 });
+    assert.ok(fm.movers.length > 0, `${p.key}: es bewegt sich etwas`);
+    // Posen stehen nicht im Grundbild
+    for (const fr of fm.frames) for (const f of fr) if (f.length > 80) assert.ok(!base.includes(f), `${p.key}: Pose im Grundbild`);
+    // jede Figur des stehenden Bildes: im Grundbild oder als Akteur (src 'fig'), nicht beides, nicht keins
+    const figs = fm.movers.filter((m) => m.src === 'fig').length;
+    assert.equal(mk2[0].figs.length + figs, mk[0].figs.length, `${p.key}: Figuren ${mk2[0].figs.length} + ${figs} ≠ ${mk[0].figs.length}`);
+    const plain = renderV3(p, { detail: 'big', idp: 'v', label: false, foto: {} }), plainF = renderV3(p, { detail: 'big', idp: 'v', label: false, foto: {}, film: {} });
+    assert.ok(plainF.length < plain.length, `${p.key}: Grundbild ohne Akteure kleiner`);
+    assert.ok(still && base);
+  }
+});
+
+test('Verdeckung: Vorderplatte über ihrer Staffel, Rest des Auftrags hinter einem Akteur verdeckt ihn', () => {
+  // filmSplit: was im selben Auftrag nach dem Akteur kommt (samt offenen Gruppen), wird seine Verdeckung
+  const c = { film: { } };
+  const out = filmSplit(c, ['<g transform="t"><path d="hinten"/><!--mv0--><path d="davor"/></g>', '<rect/>', '<g><!--mv1--></g>']);
+  assert.deepEqual(out, ['<g transform="t"><path d="hinten"/><path d="davor"/></g>', '<rect/>', '<g></g>']);
+  assert.equal(c.film.rest.get(0), '<g transform="t"><path d="davor"/></g>');
+  assert.equal(c.film.rest.has(1), false, 'nichts danach: keine Verdeckung');
+  assert.equal(c.film.pre.get(0), true);
+  assert.equal(c.film.post.get(1), false);
+  for (const p of plans) {
+    const { fm } = film(p);
+    const html = filmHtml(fm, { grain: 'k' });
+    fm.bands.forEach((b, bi) => {
+      const at = html.indexOf(`data-c="p${bi}"`);
+      if (!b.svg) { assert.equal(at, -1); return; }
+      fm.movers.forEach((m, i) => {
+        const mi = html.indexOf(`data-c="s${i}"`);
+        if (m.band === bi) assert.ok(mi < at, `${p.key}: Akteur ${i} unter seiner Platte`);
+        else if (m.band > bi) assert.ok(mi > at, `${p.key}: Akteur ${i} einer näheren Staffel über der Platte ${bi}`);
+      });
+      assert.ok(b.rect[2] > b.rect[0] && b.rect[3] > b.rect[1]);
+    });
+  }
+  // Platz: die Fahne hinter dem Haus steht in einer eigenen Staffel, jede Staffel hat ihre Vorderplatte
+  const { fm } = film(plans[0]);
+  assert.ok(fm.bands.length >= 2 && fm.bands.every((b) => b.svg), 'Staffeln mit Vorderplatten');
+});

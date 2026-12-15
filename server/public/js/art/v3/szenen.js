@@ -16,6 +16,7 @@ import { chimney } from './land.js';
 import { funnel, bentTree, stormScene, rainbowScene } from './wetter.js';
 import { bikes } from './platz.js';
 import { hqItems } from './motive.js';
+import { driveBy } from './film.js';
 
 const VEST = ['#f2c230', '#f07a28', '#d8e840'];
 /** Strecke zwischen zwei Weltpunkten */
@@ -58,12 +59,15 @@ function moving(c, cls, vars, fn) {
 }
 /** Fahrzeug fährt einmal quer durchs Bild (von außerhalb nach außerhalb), Mittelpunkt X, halbe Länge hl in m, v in m/s */
 function driving(c, X, Y, Z, hl, dir, v, i, fn) {
+  // Bewegtbild (film.js): fährt als eigener Akteur, abgestimmt auf die Schleife
+  if (c.film) return driveBy(c, X, Y, Z, dir, v, hl, hl > 3 ? 3.4 : 1.5, fn, `dv${i}|${n(Z)}`);
   const xs = c.p(X, Y, Z)[0], h = c.sx(hl, Z) * 1.1, a = -(xs + h), b = c.W - xs + h;
   const dur = (b - a) / Math.max(1, c.sx(v, Z)) / 0.7;
   return moving(c, `wdv${dir < 0 ? ' rev' : ''}`, `--a:${n(a)}px;--b:${n(b)}px;animation-duration:${n(dur)}s;animation-delay:-${n((i * 0.37 % 1) * dur)}s`, fn);
 }
 /** Passant geht ein paar Schritte hin und her (Weg d in m), Tiefe Z */
 function strolling(c, Z, d, i, fn) {
+  if (c.film) return fn();   // im Film geht die Figur selbst (figur.js → film.js)
   const dd = c.sx(d, Z) / 2, dur = (2 * dd) / Math.max(0.5, c.sx(1.3, Z));
   return moving(c, `wwk${i % 2 ? ' rev' : ''}`, `--d:${n(dd)}px;animation-duration:${n(dur)}s;animation-delay:-${n((i * 0.61 % 1) * dur)}s`, fn);
 }

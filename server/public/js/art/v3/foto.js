@@ -309,7 +309,7 @@ export function toneStops(vig) {
     return [t, Math.round(lift / a), a];
   });
 }
-function toneGradient(x, w, h, vig) {
+export function toneGradient(x, w, h, vig) {
   const g = x.createRadialGradient(w / 2, h * 0.52, Math.min(w, h) * 0.3, w / 2, h * 0.52, Math.hypot(w, h) * 0.56);
   for (const [t, c, a] of toneStops(vig)) g.addColorStop(t, `rgba(${c},${c},${c},${a.toFixed(3)})`);
   return g;

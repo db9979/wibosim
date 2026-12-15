@@ -224,7 +224,7 @@ try {
         const cards = ['briefCard', 'calCard', 'tipCard', 'agmCard', 'ipoCard'].filter((id) => !document.getElementById(id));
         const wide = [];
         for (const el of document.querySelectorAll('#v-termine *')) {
-          if (el.closest('.scroll-x, .tm-jump, .tm-filter, .ill svg, .wfx')) continue;
+          if (el.closest('.scroll-x, .tm-jump, .tm-filter, .ill svg, .wfx, .wmv')) continue;
           const r = el.getBoundingClientRect();
           if (r.width && r.right > W + 1) wide.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}`);
         }
@@ -399,7 +399,7 @@ try {
           const wide = [];
           for (const el of document.querySelectorAll('#v-parlament *')) {
             // .map-frame schneidet die Karte ab (overflow: hidden): Hintergrund über den Kartenrand hinaus zählt nicht; ebenso die Bewegungsebene .wfx der Bilder
-            if (el.closest('.scroll-x, .map-frame, .wfx') || el.offsetParent === null || (el.closest('svg') && el.tagName.toLowerCase() !== 'svg')) continue;
+            if (el.closest('.scroll-x, .map-frame, .wfx, .wmv') || el.offsetParent === null || (el.closest('svg') && el.tagName.toLowerCase() !== 'svg')) continue;
             const r = el.getBoundingClientRect();
             if (r.width && r.right > W + 1) wide.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}`);
           }
@@ -480,7 +480,7 @@ try {
           const W = document.documentElement.clientWidth;
           const wide = [];
           for (const el of document.querySelectorAll(`#v-${v} *`)) {
-            if (el.closest('.scroll-x, .nw-filter, .ib-folders, .tabs, .ill svg, .wfx') || el.offsetParent === null || (el.closest('svg') && el.tagName.toLowerCase() !== 'svg')) continue; // Bildinhalt schneidet das SVG selbst ab
+            if (el.closest('.scroll-x, .nw-filter, .ib-folders, .tabs, .ill svg, .wfx, .wmv') || el.offsetParent === null || (el.closest('svg') && el.tagName.toLowerCase() !== 'svg')) continue; // Bildinhalt schneidet das SVG selbst ab
             const r = el.getBoundingClientRect();
             if (r.width && r.right > W + 1) wide.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}`);
           }
@@ -1583,12 +1583,27 @@ try {
       if (rd.has && (rd.l !== '2' || rd.hidden !== 'true')) errors.push(`[${where}] Animationsebene im Lesemodus falsch (Stufe ${rd.l}, aria-hidden ${rd.hidden})`);
       if (!rd.svg || !/^Illustration: /.test(rd.lbl)) errors.push(`[${where}] Titelbild im Lesemodus fehlt neben der Animationsebene`);
       if (rd.bad) errors.push(`[${where}] Animationsebene nutzt Filter`);
+      // Bewegtbild (art/v3/film.js): großes Stufe-3-Bild bekommt Akteure, Kamera und Korn als eigene Ebene
+      const v3hero = await page.evaluate(() => !!document.querySelector('.ill-hero .ill[data-v3]') && !window.__wiboArt?.foto?.off);
+      if (v3hero) {
+        const mv = await page.waitForSelector('.ill-hero .ill > .wmv.on', { state: 'attached', timeout: 15_000 }).then(() => true).catch(() => false);
+        if (!mv) errors.push(`[${where}] Bewegtbild im Lesemodus fehlt`);
+        else {
+          const m = await page.evaluate(() => { const x = document.querySelector('.ill-hero .ill > .wmv'); return { n: (x.innerHTML.match(/animation:/g) ?? []).length, bad: [...x.querySelectorAll('*')].filter((e) => getComputedStyle(e).filter !== 'none').length, cv: x.querySelectorAll('canvas[data-c]').length, empty: [...x.querySelectorAll('canvas')].filter((c) => !c.width || !c.height).length }; });
+          if (m.n > 25) errors.push(`[${where}] Bewegtbild mit ${m.n} bewegten Elementen (höchstens 25)`);
+          if (m.bad) errors.push(`[${where}] Bewegtbild nutzt Filter`);
+          if (!m.cv || m.empty) errors.push(`[${where}] Bewegtbild ohne Bilder (${m.cv} Flächen, ${m.empty} leer)`);
+          log(`${where}: Bewegtbild – ${m.n} bewegte Elemente, ${m.cv} Flächen`);
+        }
+      }
       await page.evaluate(() => { localStorage.setItem('wibo.wxAnim', '"aus"'); document.dispatchEvent(new CustomEvent('wibo:wxanim')); });
       await page.waitForTimeout(300);
       if (await page.evaluate(() => document.querySelectorAll('.wfx').length)) errors.push(`[${where}] „Wetter animieren: aus“ lässt Bilder weiterlaufen`);
+      if (await page.evaluate(() => document.querySelectorAll('.wmv').length)) errors.push(`[${where}] „Wetter animieren: aus“ lässt das Bewegtbild laufen`);
       await page.evaluate(() => { localStorage.setItem('wibo.wxAnim', '"an"'); localStorage.setItem('wibo.reduceMotion', 'true'); document.dispatchEvent(new CustomEvent('wibo:motion')); });
       await page.waitForTimeout(300);
       if (await page.evaluate(() => document.querySelectorAll('.wfx').length)) errors.push(`[${where}] „Animationen reduzieren“ lässt Wetter weiterlaufen`);
+      if (await page.evaluate(() => document.querySelectorAll('.wmv').length)) errors.push(`[${where}] „Animationen reduzieren“ lässt das Bewegtbild laufen`);
       await page.evaluate(() => { localStorage.removeItem('wibo.reduceMotion'); document.dispatchEvent(new CustomEvent('wibo:motion')); });
       await page.keyboard.press('Escape');
       await clean();

@@ -7,6 +7,7 @@ import { mix, lighten, darken, n, dq, P, R, C, E, Ln, G, O, glow, contact, castB
 import { car } from './bauten.js';
 import { solid, shadowBox, rq, rqd, lit, truck, fence, mark, textAt } from './bau3.js';
 import { standing, figure, outfit } from './figur.js';
+import { hoist } from './film.js';
 
 const BOX = ['#b8432f', '#2d5d8c', '#c99a2e', '#3f7a52', '#8a8f96', '#7a3b5e', '#d06a2a', '#2f4a6a', '#a8b0b6'];
 const VEST = ['#f2c230', '#f07a28'];
@@ -126,9 +127,14 @@ function quayCrane(c, X, Y, Z0, G, zEnd, r, o = {}) {
     // Laufkatze, Führerhaus darunter, Seile senkrecht, Spreader mit Container (längs zum Schiff)
     s += solid(c, X - 2.1, X + 2.1, yb - 1.4, yb, zt - 2, zt + 2, dk, { snow: false });
     s += solid(c, X + 0.6, X + 2.6, yb - 4.2, yb - 1.4, zt - 1.2, zt + 0.8, '#e8e4dc', { snow: false, face: (nm, F, w, h) => (nm === 'front' ? P(F.q(0.2, 0.9, w - 0.2, h - 0.4), c.air(c.T.night ? '#ffd690' : '#2a3550', zt, 0.8)) : '') });
-    s += Ln(seg(c, [X - 1.5, yb - 1.4, zt], [X - 1.5, yh + 3.0, zt]) + seg(c, [X + 1.5, yb - 1.4, zt], [X + 1.5, yh + 3.0, zt]), '#25262a', Math.max(0.5, c.sx(0.06, zt)));
-    s += solid(c, X - 6.2, X + 6.2, yh + 2.6, yh + 3.0, zt - 1.3, zt + 1.3, '#f2c230', { snow: false });
-    s += boxStack(c, X - 6.1, X + 6.1, yh, zt - 1.25, zt + 1.25, 1, { pick: () => boxC });
+    const ropes = () => Ln(seg(c, [X - 1.5, yb - 1.4, zt], [X - 1.5, yh + 3.0, zt]) + seg(c, [X + 1.5, yb - 1.4, zt], [X + 1.5, yh + 3.0, zt]), '#25262a', Math.max(0.5, c.sx(0.06, zt)));
+    const load = () => solid(c, X - 6.2, X + 6.2, yh + 2.6, yh + 3.0, zt - 1.3, zt + 1.3, '#f2c230', { snow: false }) + boxStack(c, X - 6.1, X + 6.1, yh, zt - 1.25, zt + 1.25, 1, { pick: () => boxC });
+    if (c.film && c.mirror == null) {
+      // Bewegtbild: der Container hebt sich ein Stück und senkt sich wieder ab (Seile werden kürzer und länger)
+      const a = c.p(X - 1.7, yb - 1.4, zt), b = c.p(X + 1.7, yh + 3.0, zt), q0 = c.p(X - 6.4, yh + 3.2, zt - 1.4), q1 = c.p(X + 6.4, yh - 0.2, zt - 1.4), q2 = c.p(X - 6.4, yh + 3.2, zt + 1.4), q3 = c.p(X + 6.4, yh - 0.2, zt + 1.4);
+      const lb = [Math.min(q0[0], q2[0]) - 1, Math.min(q0[1], q2[1]) - 1, Math.max(q1[0], q3[0]) + 1, Math.max(q1[1], q3[1]) + 1];
+      s += hoist(c, Z0 + 0.05, [Math.min(a[0], b[0]) - 1, a[1], Math.max(a[0], b[0]) + 1, b[1]], lb, -c.sx(Math.min(4.5, (yh - Y) * 0.35), zt), ropes, load, `qk${n(zt)}`);
+    } else s += ropes() + load();
     if (c.T.night || c.T.lamps) {
       for (const z of [Z0 + 2, Z0 + G - 2, zt]) {
         const q = c.p(X, yb - 0.2, z);

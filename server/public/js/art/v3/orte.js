@@ -11,6 +11,7 @@ import { car } from './bauten.js';
 import { portal } from './motive.js';
 import { worker, zNear, flat, seg, realTree, van, mesh, cone, withFore, halfW, boxTruck } from './szenen.js';
 import { SH, SY, UA, FA } from './koerper.js';
+import { waveFlag } from './film.js';
 
 const lit = (c) => !!(c.T.night || c.T.lamps);
 const hook = (c, o) => { if (c.mirror == null && c.hooks && c.hooks.length < 150) c.hooks.push(o); };
@@ -152,7 +153,9 @@ export function flagPole(c, X, Z, hm, cols, o = {}) {
   const t = c.p(X, Y + hm + 0.12, Z);
   s += C(t[0], t[1], Math.max(0.8, c.sx(0.12, Z)), c.air('#e0b44c', Z, 0.7));
   const fw = o.fw ?? 2.6, fh = o.fh ?? fw * 0.62;
-  s += cloth(c, X, Y + hm - 0.15, Z, fw, fh, cols, o);
+  // Bewegtbild: das Tuch weht (Phase läuft vom Mast weg), Mast und Strahler bleiben im Grundbild
+  const dirW = c.wind >= 0 ? 1 : -1, ca = c.p(X - dirW * 0.4, Y + hm + 0.6, Z), cb = c.p(X + dirW * (fw * 1.15 + 0.4), Y + hm - 0.15 - fh * 1.9, Z);
+  s += waveFlag(c, Z, [Math.min(ca[0], cb[0]), Math.min(ca[1], cb[1]), Math.max(ca[0], cb[0]), Math.max(ca[1], cb[1])], (ph) => cloth(c, X, Y + hm - 0.15, Z, fw, fh, cols, { ...o, ph: (o.ph ?? 0) - ph }), () => cloth(c, X, Y + hm - 0.15, Z, fw, fh, cols, o));
   // nachts: Bodenstrahler am Fuß, Lichtkegel nach oben aufs Tuch
   if (o.up && lit(c)) {
     const g = c.p(X, Y + 0.05, Z), tp = c.p(X, Y + hm, Z), wq = c.sx(fw * 0.9, Z), dx = c.wind * c.sx(fw * 0.5, Z);

@@ -8,6 +8,7 @@ import { contact, castBox } from './core.js';
 import { FONT } from '../cue.js';
 import { SKIN3, HAIR3 } from './kopf.js';
 import { body, officeChair } from './koerper.js';
+import { paceFig, swayFig } from './film.js';
 
 export const COATS = ['#3b4a6b', '#8c3b3b', '#c79a48', '#4f6d4f', '#6b4f7a', '#2f2f35', '#b56d4a', '#5d7f9a', '#d8cfc0', '#8a8f96', '#2d5d8c', '#7a3b5e'];
 export const SKIN = SKIN3;
@@ -44,6 +45,20 @@ export function figure(c, x, y, h, o) {
  * Liefert SVG; Schatten gehen in die Schattenebene.
  */
 export function standing(c, X, Z, r, o = {}) {
+  // Bewegtbild (film.js): Gehende gehen wirklich (im Profil hin und her), Stehende verlagern das Gewicht; im Grundbild
+  // fehlen sie dann. Ohne Film wie immer.
+  if (c.film && c.mirror == null && !o.noFilm) {
+    if (o.walk || o.pose === 'gehen') {
+      // die stehende Fassung meldet Größe und Kleidung: die gehende Figur sieht genauso aus
+      let look = null;
+      const still = () => standingRaw(c, X, Z, r, { ...o, walk: false, pose: o.pose === 'gehen' ? undefined : o.pose, peek: (v) => { look = v; } });
+      return paceFig(c, X, Z, r, { Y: o.Y, dir: o.dir, umbrella: o.umbrella, look: () => look }, still, c.filmWalk ?? (() => true));
+    }
+    return swayFig(c, X, o.Y ?? c.ground(X, Z), Z, c.sx(o.hm ?? 1.75, Z), () => standingRaw(c, X, Z, r, o));
+  }
+  return standingRaw(c, X, Z, r, o);
+}
+function standingRaw(c, X, Z, r, o) {
   const Y = o.Y ?? c.ground(X, Z);
   c.foot(o.name ?? 'Mensch', X, Y, Z);
   const hm = o.hm ?? r.range(1.64, 1.84);
@@ -52,6 +67,7 @@ export function standing(c, X, Z, r, o = {}) {
   if (h < 3) return '';
   if (o.shadow !== false) c.shadowOn(contact(c, X, Y, Z, 0.7, 0.5, 0.36) + castBox(c, X - 0.25, X + 0.25, Z - 0.15, Z + 0.15, hm, Y));
   const f = outfit(c, r, Z, o);
+  o.peek?.({ hm, coat: f.coat, pants: o.pants ? c.air(o.pants, Z, 0.8) : f.pants, skin: o.skin ?? f.skin, hair: o.hair ?? f.hair });
   // Schirm: die vordere Hand hält den Stock vor der Brust, das Dach sitzt über dem Kopf (hängt an der Hand)
   const um = o.umbrella ? (o.dir ?? 1) : 0;
   const oo = um ? { ...o, pose: undefined, hands: [[-11.4, 46.5], [um * 7, 70]] } : o;

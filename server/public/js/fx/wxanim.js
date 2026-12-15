@@ -6,6 +6,7 @@
 import { store } from '../util.js';
 import { reducedMotion } from './motion.js';
 import { weatherFxHtml } from '../art/parts/weatherfx.js';
+import { filmOn } from '../art/v3/film.js';
 
 const KEY = 'wxAnim';
 export const WX_MODES = { an: 'An', dezent: 'Dezent', aus: 'Aus' };
@@ -24,15 +25,20 @@ const hasDom = typeof document !== 'undefined';
 const LIST_MAX = 3;
 const BIG = '.ill-hero, .zt-hero, .ill-brief';
 const getters = new WeakMap();   // Bild → () => Merkdaten
+const films = new WeakMap();     // Bild → () => { key, plan } (Bewegtbild, nur Stufe 3)
 const seen = new Map();          // Bild → {ratio, top, w, h} (letzte Meldung des Beobachters)
 const active = new Set();        // Bilder mit Animationsebene
 let io = null, raf = 0;
 
-/** Bild beobachten; meta() liefert die Merkdaten der Szene (renderScene(p, { fx })) */
-export function wfxWatch(el, meta) {
+/**
+ * Bild beobachten; meta() liefert die Merkdaten der Szene (renderScene(p, { fx })), film() (nur Stufe 3) den Plan für
+ * das Bewegtbild ({ key, plan })
+ */
+export function wfxWatch(el, meta, film = null) {
   if (!hasDom || typeof IntersectionObserver !== 'function') return;
   init();
   getters.set(el, meta);
+  if (film) films.set(el, film);
   io.observe(el);
 }
 function init() {
@@ -80,29 +86,54 @@ function update() {
 }
 function detach(el) {
   active.delete(el);
-  for (const x of el.querySelectorAll(':scope > .wfx')) x.remove();
+  for (const x of el.querySelectorAll(':scope > .wfx, :scope > .wmv')) x.remove();
 }
 function attach(el) {
   const lv = wxLevel(isBig(el));
-  const cur = el.querySelector(':scope > .wfx');
-  if (cur && Number(cur.dataset.l) === lv) return;
+  const cur = el.querySelector(':scope > .wfx') ?? el.querySelector(':scope > .wmv .wfx');
+  if (active.has(el) && (cur ? Number(cur.dataset.l) === lv : lv === 2 && el.querySelector(':scope > .wmv'))) return;
   if (cur) cur.remove();
+  if (lv !== 2) el.querySelector(':scope > .wmv')?.remove();
   if (!lv) { active.delete(el); return; }
   let html = '';
   try { html = weatherFxHtml(getters.get(el)?.(), { level: lv }); } catch { html = ''; }
-  if (!html) { active.delete(el); return; }
-  el.insertAdjacentHTML('afterbegin', html);
+  const mv = filmOn({ level: lv, hidden: document.hidden }) && isBig(el) && films.has(el);
+  if (!html && !mv) { active.delete(el); return; }
+  if (html) el.insertAdjacentHTML('afterbegin', html);
   active.add(el);
   fit(el, seen.get(el));
+  if (mv && !el.querySelector(':scope > .wmv')) film(el, lv);
+}
+/**
+ * Bewegtbild (Stufe 2, großes Bild): Akteure, Kamera und Korn als eigene Ebene (art/v3/filmraster.js). Gebaut wird
+ * einmal je Meldung, nachgeladen erst hier (das Spiel lädt den Code nur, wenn sich ein großes Bild bewegen darf).
+ * Die Wetterebene wandert in die Kamera, damit beides zusammen fährt.
+ */
+async function film(el, lv) {
+  const src = films.get(el)?.();
+  if (!src?.plan) return;
+  let f = null;
+  try {
+    const m = await import('../art/v3/filmraster.js');
+    const b = el.getBoundingClientRect(), dpr = Math.min(2, globalThis.devicePixelRatio || 1);
+    f = await m.filmBuild(src.key, src.plan, Math.ceil((b.width * dpr) / 160) * 160);
+    if (!f || !el.isConnected || !active.has(el) || wxLevel(isBig(el)) !== lv || el.querySelector(':scope > .wmv')) return;
+    const x = m.filmMount(el, f);
+    const wx = el.querySelector(':scope > .wfx');
+    if (wx) x.querySelector('.wmv-wx')?.append(wx);
+    fit(el, seen.get(el));
+    requestAnimationFrame(() => x.classList.add('on'));
+  } catch { /* bleibt das stehende Bild */ }
 }
 /** Ebene wie das SVG (preserveAspectRatio slice) über den Rahmen legen */
 function fit(el, s) {
-  const x = el.querySelector(':scope > .wfx');
-  if (!x || !s?.w || !s?.h) return;
-  const ar = Number(x.dataset.ar) || 16 / 9;
-  const w = Math.max(s.w, s.h * ar), h = w / ar;
-  x.style.width = `${Math.ceil(w)}px`;
-  x.style.height = `${Math.ceil(h)}px`;
+  if (!s?.w || !s?.h) return;
+  for (const x of el.querySelectorAll(':scope > .wfx, :scope > .wmv')) {
+    const ar = Number(x.dataset.ar) || 16 / 9;
+    const w = Math.max(s.w, s.h * ar), h = w / ar;
+    x.style.width = `${Math.ceil(w)}px`;
+    x.style.height = `${Math.ceil(h)}px`;
+  }
 }
 function resize() {
   for (const el of active) {

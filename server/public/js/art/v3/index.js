@@ -17,6 +17,7 @@ import { V3M } from './motive.js';
 import { protest } from './figur.js';
 import { tickerItems } from './szenen.js';
 import { wetSheen } from './material.js';
+import { filmSetup, filmFinish, filmSplit, crossers, usedDefs } from './film.js';
 
 const FAMILIES = [stadt, wasser, land];
 const FAM = { stadt, wasser, land, innen };
@@ -141,6 +142,8 @@ export function renderV3(p, o = {}) {
   const T = S.T;
   const c = kitScene({ W, H, L: 3, seed: `${p.key}|v3k`, hz: S.hz, f: S.cam.f, camY: S.cam.camY, camX: 0, sun: S.sun, sunCol: T.sunCol, skyCol: T.skyCol, amb: T.amb, lk: T.lk, cool: T.diffuse ? 0.05 : 0.12, haze: T.haze, hazeZ: T.hazeZ, prec: lite ? 1 : 10, idp });
   enrich(c, S, p, lite);
+  // Bewegtbild (film.js): Akteure getrennt vom Grundbild; nur im Großbild und nur auf Wunsch (o.film)
+  if (o.film && !lite) { filmSetup(c, p); c.planInfo = { cat: p.cat, bg: p.bg, room: !!m.room, street: p.motif === 'strasse' }; }
   const fd = fam.prep(c, p, r.fork('prep'));
   const vm = V3M[`${p.cat}:${p.motif}`];
   const mr = r.fork('motiv');
@@ -192,6 +195,15 @@ export function renderV3(p, o = {}) {
     items.push({ z: Z, f: ((X, Z, rr) => () => human(c, X, Z, rr))(X, Z, hr.fork(`m${i}`)) });
     i++;
   }
+  // Bewegtbild: begehbarer Boden für gehende Menschen; draußen gehen im Vordergrund Passanten quer durchs Bild
+  if (c.film) {
+    const walkOk = (X, Z) => (!sc.walk || sc.walk(X, Z)) && (!mres?.keep || mres.keep(X, Z)) && !(pl.v3m && Z > pl.Z - 1.5 && Z < pl.Z + (pl.d ?? 0) + 1 && Math.abs(X - pl.X) < pl.hw + 0.8);
+    c.filmWalk = walkOk;
+    if (!sc.room) {
+      const zMin = Math.max(4.5, (c.f * c.camY) / (H - 8 - c.hz)) + 0.4, zMax = Math.min(pl.Z - 1.5, sc.zFront ?? 60, 30);
+      for (const it of crossers(c, p, walkOk, zMin, zMax)) items.push(it);
+    }
+  }
   // Kursrichtung draußen als Infostele im Bild statt als schwebende Karte (Innenräume behalten die Karte)
   if (p.cue?.arrow && !sc.room) for (const it of tickerItems(c, p, pl, r.fork('kurstafel'))) items.push(it);
   // Nebel mit Tiefenstaffelung: Nebelschleier als senkrechte Ebenen in mehreren Tiefen; alles dahinter liegt hinter
@@ -206,7 +218,8 @@ export function renderV3(p, o = {}) {
   items.sort((a, b) => b.z - a.z);
   // Foto: Bewegungsunschärfe an Gehenden (Füße, schwingende Hände) – die Körper melden die Stellen in c.moves
   if (o.foto) c.moves = [];
-  const strs = items.map((it) => it.f());
+  let strs = items.map((it, i) => { if (c.film) c.film.item = i; return it.f(); });
+  if (c.film) strs = filmSplit(c, strs);
   const body = strs.join('');
   const shadows = shadowLayer(c);
   // im Innenraum fällt kein Regen und liegt kein Nebel: Wetter nur draußen vor dem Fenster (innen.js)
@@ -215,15 +228,26 @@ export function renderV3(p, o = {}) {
   // Foto-Nachbearbeitung (foto.js): Vignette und Korn macht dann das Canvas, nicht das SVG
   if (o.foto) c.foto = true;
   // nasser Boden: Lichtbahnen unter Laternen, Fenstern und Scheinwerfern (Wasserflächen spiegeln selbst)
+  if (c.film) c.film.item = -1;   // Akteure im Hintergrund (Wasser, Ferne): alle Aufträge liegen davor
   const back0 = skyLayer(c) + cloudLayer(c) + (mres?.sky ?? '') + (sc.room ? '' : boltLayer(c)) + (sc.far ?? '') + (sc.ground ?? '') + (mres?.ground ?? '') + (sc.water ? sc.water() : '');
   const waterY = c.hooks.filter((h) => h.t === 'water');
   const sheen = sc.room ? '' : wetSheen(c, c.hz, H, (x, y) => waterY.some((h) => y >= h.y0 - 2 && y <= h.y1 + 2));
   const back = back0 + sheen + fogS + shadows;
-  const post = wx + postLayer(c);
-  const out = back + body + (sc.front ?? '') + (mres?.front ?? '') + post
+  const postL = postLayer(c), post = wx + postL;
+  let out = back + body + (sc.front ?? '') + (mres?.front ?? '') + post
     + (lm.badge && sc.room ? `<g transform="scale(${k})">${lm.badge}</g>` : '');
+  if (c.film) out = out.replace(/<!--mv\d+-->/g, '');
   const label = o.label === false ? false : (o.label ?? sceneLabel(p));
-  const svg = kitSvg(c, out, label);
+  // Bewegtbild: Atlas der Akteure, Tiefenstaffeln mit Vorderplatten, Licht- und Farbstimmung für die Akteure
+  if (c.film) {
+    const Zf = pl.Z, cut = Zf + Math.max(pl.d ?? 0, 6) + Zf * 0.5;
+    // Innenräume: der Vordergrund ist Licht und Stimmung über dem ganzen Bild (gehört zum Look, verdeckt nichts)
+    const fr = (sc.front ?? '') + (mres?.front ?? '');
+    const fd = filmFinish(c, items, strs, sc.room ? '' : fr, sc.room ? fr + postL : postL, (body, w = W, h = H) => kitSvg({ ...c, W: w, H: h, defs: usedDefs(c.defs, body) }, body, false), { cut });
+    Object.assign(o.film, fd);
+    Object.defineProperty(o.film, 'frames', { value: fd.frames, enumerable: false, configurable: true });
+  }
+  const svg = kitSvg(c.film ? { ...c, defs: usedDefs(c.defs, out) } : c, out, label);
   if (o.foto) {
     // grobe Tiefe für die Tiefenunschärfe: Umriss von allem, was bis kurz hinter der Schärfeebene (Hauptmotiv) steht,
     // als weiße Fläche ohne Verläufe und Filter (rastert sehr schnell); was nicht darin liegt, ist fern (weich)

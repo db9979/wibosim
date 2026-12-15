@@ -7,6 +7,7 @@ import { mix, lighten, darken, rgb } from '../color.js';
 import { SKIN3, HAIR3 } from './kopf.js';
 import { PALETTES } from '../palette.js';
 import { standing } from './figur.js';
+import { waveFlag } from './film.js';
 import { glow, person, tree, grain, vignette, grade as kitGrade, n, dq, P, R, C, E, Ln, G, O, clamp, circ, bumpy } from './kit.js';
 
 export const W = 1280, H = 720;
@@ -414,7 +415,22 @@ export function flag(c, X, Z, hm, col, r) {
   const fw = c.sx(1.8, Z) * (0.6 + Math.abs(c.wind) * 0.5), fh = c.sx(1.1, Z), dir = c.wind >= 0 ? 1 : -1;
   const wv = fh * 0.18 * (0.4 + Math.abs(c.wind));
   const d = `M${n(x)} ${n(top[1] + 2)}q${n(dir * fw / 2)} ${n(-wv)} ${n(dir * fw)} ${n(wv * 0.4)}v${n(fh)}q${n(-dir * fw / 2)} ${n(-wv)} ${n(-dir * fw)} ${n(-wv * 0.4)}z`;
-  return c.shadowOn(castPole(c, X, Z, hm, 0.12, Y)) + R(x - w / 2, top[1], w, y - top[1], c.air('#c8ccd2', Z, 0.6)) + P(d, c.air(col, Z, 0.7)) + P(d, c.lgu([[0, '#000', 0.12], [0.5, '#fff', 0.1], [1, '#000', 0.15]], x, 0, x + dir * fw, 0));
+  const pole = c.shadowOn(castPole(c, X, Z, hm, 0.12, Y)) + R(x - w / 2, top[1], w, y - top[1], c.air('#c8ccd2', Z, 0.6));
+  const cloth = (dd) => P(dd, c.air(col, Z, 0.7)) + P(dd, c.lgu([[0, '#000', 0.12], [0.5, '#fff', 0.1], [1, '#000', 0.15]], x, 0, x + dir * fw, 0));
+  if (!c.film) return pole + cloth(d);
+  // Bewegtbild: das Tuch weht (Welle läuft vom Mast zum freien Ende), der Mast steht im Grundbild
+  const amp = wv * 1.6 + fh * 0.06, y0 = top[1] + 2;
+  const wave = (ph) => {
+    let a = `M${n(x)} ${n(y0)}`, b = '';
+    for (let i = 1; i <= 8; i++) {
+      const u = i / 8, dy = Math.sin((u * 1.3 - ph) * Math.PI * 2) * amp * u, xx = x + dir * fw * u * (1 - 0.04 * Math.cos((u * 1.3 - ph) * Math.PI * 4));
+      a += `L${n(xx)} ${n(y0 + dy + wv * 0.4 * u)}`;
+      b = `L${n(xx)} ${n(y0 + fh + dy * 0.9 + wv * 0.4 * u)}` + b;
+    }
+    return cloth(`${a}${b.replace(/^L/, 'L')}L${n(x)} ${n(y0 + fh)}z`);
+  };
+  const box = [Math.min(x, x + dir * fw * 1.08) - 3, y0 - amp - 3, Math.max(x, x + dir * fw * 1.08) + 3, y0 + fh + amp + 3];
+  return pole + waveFlag(c, Z, box, wave, () => cloth(d));
 }
 
 // ---------------------------------------------------------------------------------------------- Wetter
