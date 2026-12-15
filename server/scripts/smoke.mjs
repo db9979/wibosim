@@ -1222,6 +1222,40 @@ try {
       if (bat.over) errors.push(`[${where}] Seite scrollt quer`);
       log(`${dk}: Battle-Grafik – Arena mit ${bat.fans} Zuschauern, Podest ${bat.places}`);
     } catch (e) { errors.push(`[${where}] ${e.message}`); }
+    // ---------------------------------------------------------------- Handel: Ansichten Liste, Terminal (nur Desktop), Heatmap, zurück zu Klassisch
+    where = `${dk}/handelsansichten`;
+    try {
+      await clean();
+      await page.evaluate(() => ([...document.querySelectorAll('[data-act="view"][data-view="markt"]')].find((x) => x.offsetParent !== null))?.click());
+      await page.waitForTimeout(700);
+      const modes = dk === 'phone' ? ['list', 'heat'] : ['list', 'terminal', 'heat'];
+      const seen = [];
+      for (const m of modes) {
+        await page.evaluate((m) => document.querySelector(`#tvBar [data-tvmode="${m}"]`)?.click(), m);
+        const sel = { list: '#tvHost .tvl-t tr.tvl-r', terminal: '#tvHost .tvt-p #book', heat: '#tvHost .tvh-tile' }[m];
+        if (!await page.waitForSelector(sel, { timeout: 8000 }).then(() => true).catch(() => false)) { errors.push(`[${where}] Ansicht ${m}: Inhalt fehlt (${sel})`); continue; }
+        await page.waitForTimeout(500);
+        const r = await page.evaluate((sel) => {
+          const W = document.documentElement.clientWidth, wide = [];
+          for (const el of document.querySelectorAll('body *')) {
+            const b = el.getBoundingClientRect();
+            if (!b.width || b.right <= W + 1) continue;
+            let a = el.parentElement, clip = false;
+            for (; a && a !== document.body; a = a.parentElement) if (getComputedStyle(a).overflowX !== 'visible') { clip = true; break; }
+            if (!clip) wide.push(`${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}.${String(el.className?.baseVal ?? el.className).split(' ')[0]}`);
+          }
+          return { n: document.querySelectorAll(sel).length, tv: document.body.dataset.tv, ow: document.documentElement.scrollWidth - W, wide: wide.slice(0, 4) };
+        }, sel);
+        if (r.tv !== m) errors.push(`[${where}] Ansicht ${m} nicht aktiv (${r.tv})`);
+        if (r.ow > 1) errors.push(`[${where}] Ansicht ${m}: Seite scrollt quer (${r.ow} px: ${r.wide.join(', ') || 'unbekannt'})`);
+        seen.push(`${m} ${r.n}`);
+      }
+      if (dk === 'phone' && await page.evaluate(() => document.querySelector('#tvBar [data-tvmode="terminal"]')?.offsetParent !== null)) errors.push(`[${where}] Terminal am Handy sichtbar`);
+      await page.evaluate(() => document.querySelector('#tvBar [data-tvmode="classic"]')?.click());
+      await page.waitForTimeout(500);
+      if (await page.evaluate(() => document.body.dataset.tv !== 'classic' || !document.querySelector('#ticketCard')?.closest('#v-trade'))) errors.push(`[${where}] Zurück zu Klassisch: Ticket nicht an seinem Platz`);
+      log(`${dk}: Handelsansichten – ${seen.join(', ')}`);
+    } catch (e) { errors.push(`[${where}] ${e.message}`); }
     // ---------------------------------------------------------------- Grafik 2/3/9: Logos, Spielerfigur, Vitrine, Firmen-Großansicht
     where = `${dk}/figur`;
     try {

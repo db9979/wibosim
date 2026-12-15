@@ -151,3 +151,35 @@ export function luminance(hex) {
 export const contrast = (a, b) => { const x = luminance(a), y = luminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 /** Schriftfarbe auf einer Kachel: die mit dem höheren Kontrast */
 export const textOn = (bg) => (contrast(bg, '#ffffff') >= contrast(bg, '#111827') ? '#ffffff' : '#111827');
+
+/**
+ * Heatmap der Handelsansicht: Gruppen (Branchen) als Blöcke, darin je Wert eine Kachel – beides squarified, Fläche ∝ Wert.
+ * Anders als heatLayout ohne Sammelblock „Weitere“: jede Kachel bleibt maßstäblich (sehr kleine bekommen nur keine Schrift).
+ * @param {{key: string, group: string, v: number}[]} items v ≥ 0 (0 = weggelassen)
+ * @param {{w: number, h: number, gap?: number, head?: number, minHeadH?: number}} opt head: Höhe der Gruppenzeile
+ * @returns {{groups: {key: string, v: number, x: number, y: number, w: number, h: number, head: boolean, tiles: {key: string, v: number, x: number, y: number, w: number, h: number}[]}[]}}
+ */
+export function groupedTreemap(items, { w, h, gap = 2, head = 18, minHeadH = 54 } = {}) {
+  const by = new Map();
+  for (const it of items) {
+    if (!it || !(it.v > 0) || !it.key) continue;
+    if (!by.has(it.group)) by.set(it.group, []);
+    by.get(it.group).push(it);
+  }
+  const groups = [...by].map(([key, arr]) => ({ key, v: arr.reduce((a, x) => a + x.v, 0), items: arr.sort((a, b) => b.v - a.v || a.key.localeCompare(b.key)) }))
+    .sort((a, b) => b.v - a.v || a.key.localeCompare(b.key));
+  const rects = squarify(groups.map((g) => g.v), { x: 0, y: 0, w, h });
+  const half = gap / 2;
+  return {
+    groups: groups.map((g, i) => {
+      const r = rects[i];
+      const withHead = r.h >= minHeadH && r.w >= 60;
+      const inner = { x: r.x + half, y: r.y + half + (withHead ? head : 0), w: Math.max(0, r.w - gap), h: Math.max(0, r.h - gap - (withHead ? head : 0)) };
+      const tr = squarify(g.items.map((x) => x.v), inner);
+      return {
+        key: g.key, v: g.v, x: r.x, y: r.y, w: r.w, h: r.h, head: withHead,
+        tiles: g.items.map((x, k) => ({ key: x.key, v: x.v, x: tr[k].x + half, y: tr[k].y + half, w: Math.max(0, tr[k].w - gap), h: Math.max(0, tr[k].h - gap) })),
+      };
+    }),
+  };
+}

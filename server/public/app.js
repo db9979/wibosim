@@ -7,6 +7,7 @@ import { toast, closeAllModals, afterHistory } from './js/ui.js';
 import { initNavFit, navFitCurrent } from './js/navfit.js';
 import { esc, $, $$, num, int, eur, chg, countdown, now, when, time, store, setText, patch } from './js/util.js';
 import { initTrade, selectSymbol, tradeHooks } from './js/trade.js';
+import { initTradeViews, tvSync } from './js/tradeviews.js';   // Ansichten im Handel: Klassisch | Liste | Terminal | Heatmap
 import { initDepot, showDepot } from './js/depot.js';
 import { initInfo, showTermine, showNews, showIndex, showPaper } from './js/info.js';
 import { initNotifyPrefs } from './js/notifyprefs.js';
@@ -80,6 +81,7 @@ function go(view, opt = {}) {
   const prevView = S.view;
   S.view = view;
   document.body.dataset.view = view;
+  tvSync();
   if (prevView && prevView !== view && !reduceMotion()) fadeInView(view);
   renderVhead(view);
   // Verlauf: jede Ansicht ein Eintrag (#ansicht) – „Zurück“ führt zur vorigen Ansicht statt aus der App
@@ -421,6 +423,7 @@ async function main() {
   initUserMenu();
   initNotifyPrefs();
   initTrade(go);
+  initTradeViews();
   initDepot();
   initCoach();
   initTextRate();   // Daumen an Texten ohne Sprachmodell (Text-Werkstatt)

@@ -26,6 +26,14 @@ export const CARD_HELP = {
     effect: 'Teurer Weizen erhöht die Lebensmittelpreise und damit die Inflation, belastet Konsumwerte leicht und freut die Landbevölkerung. Ein Exportstopp senkt den Inlandspreis, eine Getreidereserve dämpft Schocks.',
     tip: 'Die Ernte kommt jedes Jahr – Wetter-Meldungen in der Wachstumszeit sind die besten Hinweise auf den Erntebericht.',
   },
+  // Team Handel: Umschalter über dem Handel (Klassisch | Liste | Terminal | Heatmap)
+  tvAnsichten: {
+    match: ['Ansichten im Handel'], title: 'Ansichten im Handel', chapter: 'handeln', terms: ['Watchlist', 'Spread', 'Orderbuch', 'Marktsegment'],
+    what: 'Derselbe Handel, vier Blickwinkel: „Klassisch“ ist die gewohnte Seite mit Marktliste, Chart und Ticket. „Liste“ zeigt alle handelbaren Werte als dichte Tabelle, „Terminal“ legt Merkliste, Chart, Orderbuch, Depot, Orders und Nachrichten nebeneinander, „Heatmap“ zeigt den ganzen Markt als Kacheln nach Branchen. Gekauft und verkauft wird überall mit demselben Orderticket.',
+    how: ['Liste: Spaltenköpfe sortieren (nochmal klicken dreht die Richtung), Chips filtern (Depot, Merkliste, Aktien, ETFs, Krypto, Hebel, Gewinner, Verlierer), „Gruppieren“ fasst nach Branche oder Anlageklasse zusammen – mit der durchschnittlichen Veränderung der Gruppe. „Spalten anpassen“ blendet Spalten ein und aus, „Dichte“ macht die Zeilen enger.', 'Tasten in der Liste: / sucht, ↑ ↓ wählen eine Zeile, K kauft, V verkauft, Enter öffnet die Details, M setzt oder entfernt den Wert auf der Merkliste.', 'Terminal: Ein Klick auf einen Wert stellt alle Felder auf ihn um. Die Trennlinien zwischen Spalten und Feldern lassen sich ziehen (oder mit den Pfeiltasten verschieben), die Pfeile im Feldkopf ordnen um, × blendet aus; „Felder“ holt Ausgeblendetes zurück, „Layout zurücksetzen“ stellt alles wieder her.', 'Heatmap: Die Fläche zeigt den Börsenwert, den Umsatz oder deine Position, die Farbe die Veränderung heute, seit einer Woche, einem Monat oder seit Saisonbeginn. Die Skala nennt die Werte; „Blau/Orange“ ist eine Farbvariante, die auch bei Rot-Grün-Schwäche gut lesbar ist. Klick öffnet den Wert, Doppelklick öffnet das Ticket zum Kaufen.', 'Deine Wahl wird pro Spieler auf diesem Gerät gemerkt – Ansicht, Filter, Spalten und Terminal-Layout. Am Handy gibt es Liste und Heatmap; Kaufen und Verkaufen öffnen das Ticket als Blatt von unten.'],
+    effect: 'Die Ansichten ändern nichts am Markt: Kurse, Orderbuch und Gebühren sind dieselben wie in der klassischen Seite. Kurse laufen live mit; geänderte Werte blinken kurz (nicht bei reduzierter Bewegung). RSI, Wochen-, Monats- und Saisonveränderung beruhen auf den Tagesschlusskursen und sind ab dem zweiten Handelstag gefüllt.',
+    tip: 'Die Liste mit dem Chip „Gewinner“ oder „Verlierer“ und sortiert nach Umsatz zeigt schnell, wo heute etwas los ist – die Heatmap auf „Woche“ zeigt, welche Branche gerade läuft.',
+  },
   markt: {
     match: ['Markt'], title: 'Marktliste', chapter: 'handeln', terms: ['Aktienindex', 'Marktsegment', 'Watchlist', 'Auktion', 'Abendhandel', 'außerbörslich', 'Indikation', 'Kryptowährung', 'Erdgas'],
     what: 'Alle handelbaren Werte auf einen Blick: Aktien, Anleihen, Rohstoffe, Devisen und WiboCoin – mit Kurs und Veränderung seit dem letzten Schluss. Rund 60 Aktien in drei Segmenten: Leitindex (WIBO-10), Mid Caps (WIBO-Mid) und Small Caps (WIBO-Small).',
@@ -1012,6 +1020,12 @@ export const MANUAL = [
         'Filter nach Segment, Branche und Merkliste',
         'Sortierung nach Veränderung, Umsatz oder Börsenwert',
         'Der Stern merkt einen Wert.',
+      ] },
+      { h: 'Ansichten: Liste, Terminal, Heatmap', text: 'Über dem Handel schaltest du zwischen vier Ansichten um. Alle nutzen dasselbe Orderticket; die Wahl merkt sich das Spiel pro Spieler.', defs: [
+        ['Klassisch', 'Marktliste, Chart, Orderbuch und Ticket wie gewohnt'],
+        ['Liste', 'alle Werte als sortierbare Tabelle mit Geld, Brief, Spread, Tagesspanne, Umsatz, Tageskurve, KGV, Dividende, RSI und deiner Position. Tasten: / Suche, ↑ ↓ Auswahl, K Kaufen, V Verkaufen, Enter Details, M Merkliste'],
+        ['Terminal', 'Merkliste, Chart, Orderbuch, Depot, offene Orders und Nachrichten nebeneinander. Felder lassen sich in der Größe ziehen, umordnen und ausblenden (nur ab Tablet-Breite)'],
+        ['Heatmap', 'Kacheln nach Branchen. Fläche: Börsenwert, Umsatz oder Position. Farbe: Veränderung heute, Woche, Monat oder Saison. Klick öffnet den Wert, Doppelklick das Ticket'],
       ] },
       { h: 'Börsenaufsicht', text: 'Die fiktive WiBaFin prüft auffälliges Verhalten. Beispiele: Scheingeschäfte zwischen eigenen Depots oder Handeln mit Insiderwissen aus der Politik.', warn: 'Wiederholte Verstöße kosten Bußgelder.' },
     ],

@@ -76,7 +76,9 @@ export const ticker = (sym = S.symbol) => S.tickerMap.get(sym);
 const narrow = () => matchMedia('(max-width: 760px)').matches;
 const tradeView = () => S.view === 'markt' || S.view === 'handeln';
 /** Marktliste bzw. Aktie/Ticket gerade sichtbar? (gleiche Regeln wie style.css: body[data-view] und Handy-Breite) */
-const listShown = () => tradeView() && !(S.view === 'handeln' && narrow());
+// Handelsansichten Liste/Terminal/Heatmap (tradeviews.js) ersetzen die Marktspalte: dann zeichnet sie nicht mit
+const altView = () => ['list', 'terminal', 'heat'].includes(document.body.dataset.tv);
+const listShown = () => tradeView() && !(S.view === 'handeln' && narrow()) && !altView();
 const stockShown = () => tradeView() && !(S.view === 'markt' && narrow());
 
 // ================================================================ Marktliste
@@ -209,7 +211,7 @@ const mf = cleanFilter({ ...store.get('mfilter', {}), q: '' });
 const saveFilter = () => store.set('mfilter', { seg: mf.seg, sector: mf.sector, sort: mf.sort });
 /** Merkliste: angemeldet auf dem Server (Depot), sonst lokal im Browser */
 const localWatch = () => new Set(store.get('watchLocal', []));
-const watchSet = () => (loggedIn() && S.portfolio ? new Set(S.portfolio.watch ?? []) : localWatch());
+export const watchSet = () => (loggedIn() && S.portfolio ? new Set(S.portfolio.watch ?? []) : localWatch());
 const IDX_SEG = { WIBO10: 'large', WIBOMID: 'mid', WIBOSMALL: 'small', WIBOALL: 'stocks' };
 
 /** Mini-Verlauf (Fläche + Linie) am unteren Rand einer Index-Kachel */
@@ -261,7 +263,7 @@ function setFilter(patchObj) {
   if (body) body.scrollTop = 0;
 }
 
-async function toggleWatchSym(sym) {
+export async function toggleWatchSym(sym) {
   if (!sym) return;
   if (!loggedIn()) {
     const w = localWatch();
@@ -301,6 +303,7 @@ export function selectSymbol(sym, { go = false } = {}) {
     renderStock();
     renderBook();
     syncTicketDefaults(true);
+    changed('symbol');   // Handelsansichten (tradeviews.js): Auswahl in allen Feldern nachziehen
   }
   if (go) navigate('handeln');
 }
@@ -2064,6 +2067,12 @@ export function prefill({ symbol, side: sd, qty, type, price, account, tif, why 
   setSide(sd ?? side);
   navigate('handeln');
   setTimeout(() => { v('ticket')?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); if (!coarse()) v('oQty')?.focus(); }, 50);
+}
+
+/** Seite im Ticket wählen (Handelsansichten: Knöpfe K/V, Kaufen/Verkaufen im Orderbuch und in der Heatmap) */
+export function ticketSide(sd) {
+  setSide(sd === 'sell' ? 'sell' : 'buy');
+  if (!coarse()) v('oQty')?.focus({ preventScroll: true });
 }
 
 function quickQty(f) {

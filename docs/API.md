@@ -57,6 +57,7 @@ Schlüssel `__proto__`, `constructor` oder `prototype` (in jeder Tiefe) und mehr
 | `company` | `symbol` | `{company}` |
 | `candles` | `symbol` | `{candles}` – wie bei `subscribe`: mindestens die letzten 500 Minutenkerzen, dazu alles seit der gezeigten Sitzung (Krypto: 24 Stunden), höchstens 1.500 |
 | `chart` | `symbol, range ('1T'\|'1W'\|'1M'\|'1Q'\|'1J'\|'Max'), fine?` | `{chart}` – Kursverlauf für einen Zeitraum, siehe unten (nur lesend, ohne Anmeldung); `fine: true` (nur `1T`) liefert zusätzlich die 5-Sekunden-Kerzen |
+| `mstats` | – | `{mstats: {day, from: {w, m, s}, rows: {SYM: [Bezug Woche, Bezug Monat, Bezug Saison, RSI 14]}, sp: {SYM: [24 Werte]}}}` – Kennzahlen der Handelsansichten Liste, Terminal und Heatmap (nur lesend, ohne Anmeldung): Bezugskurse für die Veränderung über 5 Handelstage, einen Spielmonat und die laufende Saison (`from`: ab welchem Handelstag; junges Spiel: erster vorhandener Tag), RSI über 14 Tagesschlüsse (`null` bei weniger Daten) und der Tagesverlauf verdichtet auf 24 Punkte in Basispunkten zum Vortagesschluss. Tagesbalken werden je Handelstag einmal gelesen, die Antwort höchstens alle 5 s neu gerechnet |
 | `calendar` | – | `{calendar: {items[], day, reportingSeason, now}}` |
 | `briefing` | – | `{briefing}` |
 | `leaderboard` | – | `{leaderboard}` |
