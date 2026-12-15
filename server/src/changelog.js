@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.187.1', date: '2026-12-15', title: 'Prüfung der Tagesreihen robuster', items: [
+    { type: 'fix', text: 'Eine automatische Prüfung der Tagesreihen im Diagnose-Export schlug fehl, wenn der simulierte Handel zufällig eine zusätzliche Volatilitätsunterbrechung auslöste; das hielt die Auslieferung des Bewegtbilds auf.' },
+  ] },
   { version: '0.187.0', date: '2026-12-15', title: 'Nachrichtenbilder als Bewegtbild', items: [
     { type: 'neu', text: 'Bewegtbild: Im Lesemodus wirkt das große Nachrichtenbild jetzt wie ein Ausschnitt aus einer Fernsehaufnahme. Menschen gehen mit echtem Schritt, Passanten laufen durchs Bild, Autos fahren, Fahnen wehen und Kranlasten heben sich.' },
     { type: 'neu', text: 'Langsame Kamerafahrt, bei Reportagen aus der Hand, dazu atmende Belichtung und laufendes Filmkorn. Die Szene läuft als nahtlose Schleife von 8 bis 12 Sekunden, bei jeder Meldung gleich.' },
