@@ -869,11 +869,25 @@ Anlauf): 5,4 MB je Minute `write_bytes`.
 | Median \|Kurs ÷ innerer Wert − 1\| (Lauf, größter Tag) | über 15 % | über 30 % |
 | Bestand des Market Makers ÷ Aktienzahl (Median, größter Einzelwert) | 2 % bzw. 10 % | 8 % bzw. 30 % |
 
-Die Ausgabe steht unter „Marktprüfungen:“ mit `[OK]`, `[WARNUNG]` oder `[VERSTOSS]`. Indexrendite und Abstand zum
-inneren Wert sind vorerst nur Warnungen (Liste `soft`), auch bei grobem Ausreißer („GROBER AUSREISSER (vorerst nur
-Warnung)“): Auf dem Stand 0.182.0 schlagen sie wegen des Kursproblems schon an. Nach der Korrektur des Preismodells
-aus `soft` nehmen. Hinweis: Der Dauerlauf schickt jeden Abend absichtlich Fluten negativer Nachrichten und Kursschocks
-(Prüfung der Eröffnungslücke); der Index ist dort also nach unten verzerrt.
+Die Ausgabe steht unter „Marktprüfungen:“ mit `[OK]`, `[HINWEIS]`, `[WARNUNG]` oder `[VERSTOSS]`. Seit Abschnitt 63
+(BALANCING.md) sind alle Prüfungen hart – bis auf die Indexrendite unter der Stressprobe: Der Dauerlauf schickt jeden
+Abend absichtlich 25 negative Meldungen, jeden zweiten Morgen 10 weitere und eine Lieferkettenfolge (Prüfung der
+Eröffnungslücke); dort fällt der Index also erwartbar. Die Indexrendite steht dann als `[HINWEIS]` da („unter der
+Meldungsflut erwartet“), ohne Exit-Code. Hart geprüft wird sie im **normalen Nachrichtenmix**:
+
+    node scripts/soak.mjs --days 20 --seed 7 --news mix
+
+Dort sind gute und schlechte Meldungen gleich häufig und gleich stark, die Lieferkettenfolge hat ein zufälliges
+Vorzeichen, und die erzwungene Insolvenz oder Sanierung trifft keinen WIBO-10-Wert (sonst kostet sie den Index auf
+einen Schlag 10–25 %). Jeder Verstoß (auch die Indexrendite) beendet den Lauf mit Exit-Code 1. Der Test `src/soakmarkt.test.js`
+prüft das in vier kurzen Läufen bei jedem Testlauf. Der Abstand zum inneren Wert ist auch unter der Flut hart.
+
+**Reproduzierbar:** Derselbe Startwert liefert dasselbe Ergebnis. Vorher hing der Lauf an der Wanduhr (`Date.now`: Drossel
+des Meta-Stands, Wirkungsbudget der Nachrichten, Zeitstempel) – je nach Rechnerlast fiel ein Absturz vor oder nach dem
+letzten gesicherten Meta-Stand, und `--days 20 --seed 7` endete bei −42,7 % oder −52,7 %. Jetzt läuft `Date.now` im Lauf auf
+der Uhr der Simulation (`test/soak-run.js`) und wird danach zurückgesetzt; ebenso kommen die Kennungen (`uid`) aus dem
+Startwert statt aus `crypto` (`util.js setUidSource`, nur im Prüflauf). Gemessen: zwei gleichzeitige Läufe
+`--days 20 --seed 7` liefern dieselbe Ausgabe bis auf die Laufzeit.
 
 Der **Meta-Stand** wird gemessen, wie er gespeichert wird (`metaSnapshot({ split: true })`, Kerzen in der Tabelle
 `candles`). Über eine ganze Saison (91 Tage, rund 100 Rückzüge im Dauerlauf) wuchs er auf rund 6 MB. Gekürzt wird jetzt:
@@ -890,6 +904,15 @@ Der **Meta-Stand** wird gemessen, wie er gespeichert wird (`metaSnapshot({ split
 
 Ergebnis `soak.mjs --days 91 --seed 11`: höchstens 3,98 MB (vorher 5,98 MB, Warnungen ab Tag 38), Wachstum zuletzt
 rund 19 KB je Tag. Die Tagesreihen des Diagnose-Exports stehen in der eigenen Tabelle `diag_days`, nicht im Meta-Stand.
+
+**Kompakte Form (Dezember 2026, BALANCING.md 63.6):** Die Meta-Einträge in der Datenbank stehen jetzt in Spaltenform
+(`server/src/metapack.js`): Listen gleichartiger Objekte mit den Schlüsseln einmal je Liste (`"$k$"`), den Werten je
+Eintrag (`"$r$"`) und Zeitstempeln als Abstand zum vorigen Eintrag (`"$t$"`). Verlustfrei; die Ursachen der Kursbewegung
+werden mit 7 Nachkommastellen gespeichert. Ergebnis `soak.mjs --days 91 --seed 11`: höchstens 3 518 kB (vorher 4 131 kB),
+also 578 kB Reserve unter 4 MB, Wachstum 19,3 kB je Tag. Ältere, ungepackte Einträge lädt der Server unverändert
+und schreibt sie beim nächsten Speichern gepackt. **Rückweg:** Eine ältere Server-Version kann den gepackten Stand nicht
+lesen (die Listen kämen als Objekte an). Wer zurück muss, spielt die Sicherung von vor dem Update ein
+(`/data/backups`, `./scripts/rollback.sh --restore <datei>`).
 
 Dabei gefunden: Kommt ein neuer Wert hinzu (Börsengang, Abspaltung, Anleihe), schreibt `flush` den Meta-Stand jetzt
 sofort mit. Vorher konnte die Drossel (5 s) dazwischenliegen; nach einem Absturz stand dann eine zugeteilte Position in

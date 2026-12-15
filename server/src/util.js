@@ -24,8 +24,15 @@ export const pctDe = (x) => {
   const s = FMT2.format(Math.abs(v));
   return `${s === '0,00' ? '' : v > 0 ? '+' : '−'}${s} %`;
 };
+let uidBytes = randomBytes;
+/**
+ * Nur für reproduzierbare Prüfläufe (test/soak-run.js): Quelle der Zufallsbytes für uid; null = wieder crypto. Kennungen aus
+ * lauter Ziffern stehen in Objekten vorn (Schlüsselreihenfolge) – mit echtem Zufall lief derselbe Startwert sonst auseinander.
+ * @param {((n: number) => Buffer) | null} fn
+ */
+export function setUidSource(fn) { uidBytes = fn ?? randomBytes; }
 /** @param {number} [n] */
-export const uid = (n = 6) => randomBytes(n).toString('hex');
+export const uid = (n = 6) => uidBytes(n).toString('hex');
 /** Normalverteilungsfunktion Φ(x) @param {number} x */
 export function normCdf(x) {
   const t = 1 / (1 + 0.2316419 * Math.abs(x));

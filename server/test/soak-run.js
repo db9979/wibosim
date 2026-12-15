@@ -10,6 +10,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { INDEX_SYMBOLS } from '../src/world.js';
+import { setUidSource } from '../src/util.js';
 import { rng, instrument, checkAll, accountsState, gameState, firstDiff, sameState } from './simkit.js';
 
 process.env.NODE_ENV ??= 'test';
@@ -19,6 +21,7 @@ process.env.DATA_DIR ??= fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-soak-'))
 const { settings } = await import('../src/settings.js');
 const { Store } = await import('../src/store.js');
 const { Game } = await import('../src/game.js');
+const { packedJson } = await import('../src/metapack.js');
 
 const DAY_MS = 60_000;
 const MB = 1024 * 1024;
@@ -87,28 +90,51 @@ const FLOOD = [
   { title: 'Großbank in Schieflage', topics: { risk: 0.9 }, sectors: ['banks'] },
   { title: 'Chipmangel nach Werksbrand', topics: { supply: 0.85 }, sectors: ['tech', 'auto'] },
 ];
+// Gegenstücke für den normalen Nachrichtenmix (opts.news = 'mix'): gute Meldungen mit genau umgekehrter Wirkung
+const GOOD = [
+  { title: 'Waffenruhe hält: Ölpreis gibt deutlich nach', topics: { oil: -0.95, risk: -0.7 }, sectors: ['logistics', 'consumer'] },
+  { title: 'Neue Gasleitung in Betrieb – Versorger entspannt', topics: { gas: -0.95, risk: -0.5 }, sectors: ['industry', 'materials'] },
+  { title: 'Häfen arbeiten Stau ab: Lieferketten wieder stabil', topics: { supply: -0.9 }, sectors: ['auto', 'industry'] },
+  { title: 'Handelsabkommen senkt Zölle auf Industriegüter', topics: { tariffs: -0.9 }, sectors: ['industry', 'auto'] },
+  { title: 'Bankenaufsicht: Kapitalpolster so hoch wie nie', topics: { risk: -0.9 }, sectors: ['banks'] },
+  { title: 'Neues Chipwerk liefert früher als geplant', topics: { supply: -0.85 }, sectors: ['tech', 'auto'] },
+];
+/**
+ * Nachrichten zwischen Handelsschluss und Eröffnung. Stressprobe (Standard, opts.news = 'flut'): nur schlechte Meldungen –
+ * prüft Eröffnungslücke und Deckel, drückt den Index aber absichtlich. Normaler Mix (opts.news = 'mix'): je Meldung gut oder
+ * schlecht zu gleichen Teilen, gleiche Stärke – für die harte Prüfung der Indexrendite (ein normaler Lauf soll nicht fallen).
+ */
 function floodNews(ctx, n) {
   const { g, R } = ctx;
+  const mix = ctx.opts.news === 'mix';
   for (let i = 0; i < n; i++) {
-    const st = FLOOD[Math.floor(R() * FLOOD.length)];
+    const good = mix && R() < 0.5, list = good ? GOOD : FLOOD, sign = good ? 1 : -1;
+    const st = list[Math.floor(R() * list.length)];
     const real = R() < 0.5;
-    g.addNews({ id: `flut-${g.day}-${g.market.phase}-${i}`, title: `${st.title} (${g.day}/${i})`, source: 'Prüflauf', real, weight: 1, sentiment: -0.9, sectors: st.sectors, ts: Date.now(),
-      analysis: { strength: 0.9, topics: st.topics, sectorImpact: Object.fromEntries(st.sectors.map((x) => [x, -0.9])) } });
+    g.addNews({ id: `flut-${g.day}-${g.market.phase}-${i}`, title: `${st.title} (${g.day}/${i})`, source: 'Prüflauf', real, weight: 1, sentiment: 0.9 * sign, sectors: st.sectors, ts: Date.now(),
+      analysis: { strength: 0.9, topics: st.topics, sectorImpact: Object.fromEntries(st.sectors.map((x) => [x, 0.9 * sign])) } });
   }
-  return `${n} Meldungen`;
+  return `${n} Meldungen${mix ? ' (Mix)' : ''}`;
 }
+
+/**
+ * Erzwungene Insolvenz bzw. Sanierung eines gesunden Werts: Im normalen Mix (opts.news = 'mix') nie ein Wert des WIBO-10 –
+ * Abwicklung (Kurs 0) oder Kapitalschnitt eines Standardwerts kosten den Index auf einen Schlag 10–25 %. Das ist eine
+ * Stressprobe, kein normaler Verlauf (geprüft im Standardlauf unter der Meldungsflut).
+ */
+const stressOk = (ctx, x) => ctx.opts.news !== 'mix' || !INDEX_SYMBOLS.has(x.symbol);
 
 export const EVENTS = [
   { name: 'insolvenz', every: 4, from: 3, phase: 'continuous', run(ctx) {
     // Abwicklung (delistInsolvencyProb = 1) – die Listenaktie bleibt erhalten, wenn zu wenige übrig sind; nicht das Ziel
     // eines laufenden Übernahmeangebots (sonst prüft der Lauf je nach Zufall keinen Rückzug nach Übernahme)
-    const s = heldStock(ctx, (x) => !ctx.g.corp.offers.some((o) => o.target === x.symbol));
+    const s = heldStock(ctx, (x) => !ctx.g.corp.offers.some((o) => o.target === x.symbol) && stressOk(ctx, x));
     if (!s || listedStocks(ctx.g).length < 25) return null;
     const r = ctx.g.credit.default(s);
     return `${s.symbol} ${r?.delisted ? 'abgewickelt' : 'saniert'}`;
   } },
   { name: 'sanierung', every: 7, from: 5, phase: 'continuous', run(ctx) {
-    const s = heldStock(ctx);
+    const s = heldStock(ctx, (x) => stressOk(ctx, x));
     if (!s) return null;
     ctx.g.credit.default(s, null, { liquidate: false });
     return `${s.symbol} saniert`;
@@ -225,7 +251,8 @@ export const EVENTS = [
   } },
   // Eröffnungslücke (opengap.js): Flut negativer Meldungen am Abend bzw. in der Eröffnungsauktion, dazu eine Lieferketten-Folge
   { name: 'nachrichtenflut', every: 1, from: 1, phase: 'closed', run(ctx) {
-    ctx.g.econ.cascade('tech', -0.1, 'Prüflauf: Chipmangel');
+    if (ctx.opts.news === 'mix' && ctx.R() < 0.5) ctx.g.econ.cascade('tech', 0.1, 'Prüflauf: Chipschwemme');
+    else ctx.g.econ.cascade('tech', -0.1, 'Prüflauf: Chipmangel');
     return floodNews(ctx, 25);
   } },
   { name: 'vorboersenflut', every: 2, from: 1, phase: 'opening', run(ctx) { return floodNews(ctx, 10); } },
@@ -363,10 +390,11 @@ function checkSeasonReset(g, where) {
 // ---------------------------------------------------------------------------------------------------------------
 export const MARKET_LIMITS = {
   hard: true,
-  // vorerst nur Warnung, auch bei grobem Ausreißer: Auf dem Stand 0.182.0 schlagen diese Prüfungen schon an (Seed 11,
-  // 60 Tage: WIBO-10 −68 %, Abstand zum inneren Wert im Median 32 %; Kursproblem, BALANCING.md). Nach der Korrektur des
-  // Preismodells aus dieser Liste nehmen, dann bricht ein grober Ausreißer den Lauf ab.
-  soft: ['Indexrendite', 'Indexrendite (Fenster)', 'Abstand zum inneren Wert'],
+  // Stressprobe (opts.news = 'flut', Standard): Jeden Abend kommen 25 schlechte Meldungen, jeden zweiten Morgen 10 weitere und
+  // eine Lieferkettenfolge – ein Teil davon ist dauerhaft (innerer Wert), der Index fällt also absichtlich. Die Indexrendite
+  // ist dort nur ein Hinweis; hart geprüft wird sie im normalen Nachrichtenmix (opts.news = 'mix', scripts/soak.mjs --news mix,
+  // src/soakmarkt.test.js). Der Abstand zum inneren Wert ist seit Abschnitt 63 (BALANCING.md) auch unter der Flut hart.
+  soft: ['Indexrendite', 'Indexrendite (Fenster)'],
   // Index: erwartetes Wachstum 9–13 % je Spieljahr (BALANCING.md 22); Streuung aus 0,9 % Tagesschwankung bei 252 Tagen
   // (≈ 14 % p. a.). Warnung außerhalb Erwartung ± 3 σ, Verstoß außerhalb ± 5 σ – je Lauf und je Fenster von 15 Tagen
   idxDriftPa: 0.11, idxSigmaPa: 0.009 * Math.sqrt(252), idxWarnSigma: 3, idxFailSigma: 5, idxWindow: 15,
@@ -411,8 +439,10 @@ export function marketChecks(mk, { daysPerYear, limits = MARKET_LIMITS }) {
   const L = limits, D = mk.days, out = [];
   const pct = (x, d = 1) => `${(x * 100).toFixed(d)} %`;
   const add = (name, stufe, text) => {
-    const soft = stufe === 'fail' && (!L.hard || (L.soft ?? []).includes(name));
-    out.push({ name, stufe: soft ? 'warn' : stufe, text: soft ? `${text} – GROBER AUSREISSER (vorerst nur Warnung)` : text, ...(soft ? { grob: true } : {}) });
+    // soft: unter der Stressprobe erwartet (nur Hinweis, keine Warnung); hard = false: alles höchstens Warnung
+    if ((L.soft ?? []).includes(name) && stufe !== 'ok') { out.push({ name, stufe: 'hinweis', text: `${text} – unter der Meldungsflut erwartet (hart geprüft im normalen Mix)`, ...(stufe === 'fail' ? { grob: true } : {}) }); return; }
+    const soft = stufe === 'fail' && !L.hard;
+    out.push({ name, stufe: soft ? 'warn' : stufe, text: soft ? `${text} – GROBER AUSREISSER (nur Warnung)` : text, ...(soft ? { grob: true } : {}) });
   };
   const idx = [mk.idx0, ...D.map((d) => d.idx)].filter((x) => x > 0);
   // Indexrendite je Lauf und schlechtestes/bestes Fenster
@@ -461,15 +491,27 @@ export function marketChecks(mk, { daysPerYear, limits = MARKET_LIMITS }) {
  * Liefert einen Bericht (Zähler, Geldflüsse, Größen, Fehler).
  */
 export async function runSoak(opts = {}) {
-  const o = { days: 8, seed: 1, players: 8, restartEvery: 3, crashEvery: 5, checkEvery: 'tick', seasonAt: 0, metaWarnMb: 4, actionsPerTick: 6, log: () => {}, ...opts };
+  // Zufall und Uhr gehören dem Lauf (siehe soakBody) und werden auch bei einem Abbruch zurückgegeben
+  const realRandom = Math.random, realNow = Date.now;
+  try { return await soakBody(opts); } finally { Math.random = realRandom; Date.now = realNow; setUidSource(null); }
+}
+
+async function soakBody(opts) {
+  const o = { days: 8, seed: 1, players: 8, news: 'flut', restartEvery: 3, crashEvery: 5, checkEvery: 'tick', seasonAt: 0, metaWarnMb: 4, actionsPerTick: 6, log: () => {}, ...opts };
   soakSettings();
   if (o.settings) Object.assign(settings.game, o.settings);
-  const realRandom = Math.random;
   Math.random = rng(o.seed * 7919 + 17);
+  // Kennungen (uid: Orders, Meldungen, Spieler …) ebenfalls aus dem Startwert
+  const idR = rng(o.seed * 104729 + 3);
+  setUidSource((n) => Buffer.from(Array.from({ length: n }, () => Math.floor(idR() * 256))));
   const R = rng(o.seed);
   const pick = (arr) => arr[Math.floor(R() * arr.length)];
   const dir = o.dir ?? fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-soak-g-'));
   const clock = { t: Date.UTC(2026, 0, 5, 7, 0) };
+  // Auch Date.now läuft auf der Uhr des Laufs: Die Drossel des Meta-Stands (persist.js, 5 s), das Wirkungsbudget der Nachrichten,
+  // Zeitstempel und Fristen hingen sonst an der Wanduhr – je nach Rechnerlast fiel ein Absturz vor oder nach dem letzten
+  // Meta-Stand, und derselbe Startwert lieferte andere Kurse (gemessen: Indexrendite über 20 Tage −42,7 % und −52,7 % bei Startwert 7).
+  Date.now = () => clock.t;
   const report = {
     seed: o.seed, days: o.days, counts: {}, events: {}, errors: {}, fails: [], restarts: 0, crashes: 0, meta: [], warnings: [],
     count(k, n = 1) { this.counts[k] = (this.counts[k] ?? 0) + n; },
@@ -642,8 +684,10 @@ export async function runSoak(opts = {}) {
       const d = g.day - startDay;
       if (o.checkEvery !== 'tick') checkAll(g, L, `Tag ${g.day}`, EXTRA_CHECKS);
       sampleMarket(g, mk);
-      // gemessen wie gespeichert (flush: split – Kerzen stehen in der Tabelle candles, nicht im Meta-Stand)
-      const size = JSON.stringify(g.metaSnapshot({ split: true })).length;
+      o.onDay?.(g);
+      // gemessen wie gespeichert (flush: split – Kerzen stehen in der Tabelle candles, nicht im Meta-Stand; Store: Listen
+      // gleichartiger Objekte spaltenweise, metapack.js)
+      const size = packedJson(g.metaSnapshot({ split: true })).length;
       const maxPlayer = Math.max(...[...g.players.values()].map((p) => JSON.stringify(p).length));
       report.meta.push({ day: g.day, bytes: size, maxPlayer });
       if (size > o.metaWarnMb * MB) report.warnings.push(`Tag ${g.day}: Meta-Snapshot ${(size / MB).toFixed(2)} MB > ${o.metaWarnMb} MB`);
@@ -659,11 +703,10 @@ export async function runSoak(opts = {}) {
   // Größe des Meta-Snapshots nach Teilen (kB) – zeigt, was mit der Zeit wächst
   {
     const snap = g.metaSnapshot({ split: true });
-    report.metaParts = Object.fromEntries(Object.entries(snap).map(([k, v]) => [k, Math.round(JSON.stringify(v ?? null).length / 1024)]).sort((x, y) => y[1] - x[1]));
+    report.metaParts = Object.fromEntries(Object.entries(snap).map(([k, v]) => [k, Math.round(packedJson(v ?? null).length / 1024)]).sort((x, y) => y[1] - x[1]));
     const dead = Object.entries(snap.stocks).filter(([sym]) => g.stocks.get(sym)?.delisted).map(([sym, v]) => [sym, { ...v, fund: snap.stockFund?.[sym] }]);
-    report.metaParts.delistedStocks = Math.round(JSON.stringify(Object.fromEntries(dead)).length / 1024);
+    report.metaParts.delistedStocks = Math.round(packedJson(Object.fromEntries(dead)).length / 1024);
   }
-  Math.random = realRandom;
   store.close();
 
   // Wachstum des Meta-Snapshots: zweite Hälfte gegen erste Hälfte
@@ -674,9 +717,10 @@ export async function runSoak(opts = {}) {
     report.metaGrowthPerDay = (avg(m.slice(h)) - avg(m.slice(0, h))) / h;
   }
   // Marktprüfungen (MARKET_LIMITS): Warnung bzw. Verstoß mit klarer Meldung
-  if (o.market !== false) report.market = marketChecks(mk, { daysPerYear: Number(settings.game.daysPerYear) || 32, limits: { ...MARKET_LIMITS, ...(o.marketLimits ?? {}) } });
+  if (o.market !== false) report.market = marketChecks(mk, { daysPerYear: Number(settings.game.daysPerYear) || 32, limits: { ...MARKET_LIMITS, ...(o.news === 'mix' ? { soft: [] } : {}), ...(o.marketLimits ?? {}) } });
   for (const b of report.market?.befunde ?? []) {
-    if (b.stufe === 'warn') report.warnings.push(`MARKT ${b.name}: ${b.text}`);
+    if (b.stufe === 'hinweis') (report.notes ??= []).push(`MARKT ${b.name}: ${b.text}`);
+    else if (b.stufe === 'warn') report.warnings.push(`MARKT ${b.name}: ${b.text}`);
     else if (b.stufe === 'fail') report.fail(`MARKT ${b.name} grob außerhalb des Rahmens: ${b.text}`);
   }
   report.steps = steps;

@@ -34,11 +34,14 @@ const SKEW_BY_VOL = new Set(['commodity', 'fx', 'bond']);
  */
 export function mmSkew(s) {
   const cap = SKEW_BY_VOL.has(s.kind) ? 0.004 * clamp((s.vol ?? 0.3) / 0.3, 0.1, 1) : 0.004;
-  if (s.kind !== 'stock') return clamp((s.mmInv ?? 0) / 20_000, -cap, cap);
-  // Aktien: Abschlag wächst linear mit dem Bestand in Losgrößen (lot: Stückzahlen der Bots wachsen bei billigen Aktien mit
-  // √(100/Kurs)) und erreicht die Grenze bei MM_SKEW_LOTS_STOCK Losen
+  if (s.kind === 'crypto') return clamp((s.mmInv ?? 0) / 20_000, -cap, cap);
+  // Abschlag wächst linear mit dem Bestand in Losgrößen (lot: Stückzahlen der Bots wachsen bei billigen Werten mit
+  // √(100/Kurs)) und erreicht die Grenze bei MM_SKEW_LOTS_STOCK Losen. Seit Abschnitt 63 auch bei Rohstoffen, Devisen,
+  // Anleihen und Indexfonds: Bestand / 20 000 als Anteil erreichte die Grenze schon bei wenigen Dutzend Stück, der Abschlag
+  // sprang bei jedem Vorzeichenwechsel des Bestands um die doppelte Grenze (Gold 0,8 %, Anleihen 0,27 % in einer Minute).
+  // Grenze (cap) je Klasse unverändert.
   const px = s.last > 0 ? s.last : s.fair > 0 ? s.fair : 100;
-  return clamp((0.004 * (s.mmInv ?? 0)) / Math.sqrt(100 / Math.max(5, px)) / MM_SKEW_LOTS_STOCK, -cap, cap);
+  return clamp((cap * (s.mmInv ?? 0)) / Math.sqrt(100 / Math.max(5, px)) / MM_SKEW_LOTS_STOCK, -cap, cap);
 }
 
 /**

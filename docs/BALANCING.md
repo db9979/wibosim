@@ -4980,3 +4980,157 @@ Sie passen nicht zum neuen Modell (90 % des Rauschens bleiben dauerhaft; die Feh
 und verdoppeln die verborgene Fehlbewertung. Empfehlung: im Admin-Menü auf 0,04 / 100 setzen oder beide als
 `DEFAULT_MOVES` (`game: { misSd: 0.08, misHalfLifeDays: 45 }`) aufnehmen. Wirkung: Die Rückkehrziele bewegen sich
 allmählich (Ornstein-Uhlenbeck), kein Kurssprung. Für die Spirale sind sie nicht ursächlich (`mis` im Median nahe 0).
+
+## 63. Stabiler Markt: Unterbrechungen, Lagerabschlag, Abstand zum inneren Wert, reproduzierbarer Dauerlauf (2026-12-15)
+
+Gemessen mit `scripts/abwaertsspirale.mjs` (Echtzeit-Kalender, Nachrichtenlage wie live, 21 Kalendertage = 15
+Handelstage, Seeds 1–2) und `scripts/soak.mjs`. „Vorher“ ist der Stand vor diesem Abschnitt, mit denselben Einstellungen.
+
+### 63.1 Messfehler im Reproduktionsskript
+
+`abwaertsspirale.mjs` lief mit `NODE_ENV=test` und `SERVER_DEFAULTS` (cryptovol.mjs). Dort fehlt `botImpactScale` (live
+0,1, im Test 1): Die Bots drückten im Skript zehnmal so stark auf die Kurse wie live. Die 5,8 Unterbrechungen je Tag aus
+62.6 sind daher zu hoch; mit den Live-Werten sind es 3,1. Neu: `LIVE_DEFAULTS` in `scripts/cryptovol.mjs` (alle Werte, die
+sich zwischen Test und Server unterscheiden). Der Test `settings-defaults.test.js` startet die Einstellungen in einem
+eigenen Prozess mit `NODE_ENV=production` und vergleicht sie mit `LIVE_DEFAULTS`. Fehlt dort künftig ein Wert, schlägt er fehl.
+
+### 63.2 Unterbrechungen: Ursachen und dynamischer Korridor (`exchange.js corridor`, `corridorVolRef`)
+
+Das Skript zeichnet jetzt jede Unterbrechung auf (alle Werte, nicht nur Aktien): Klasse, Art (statisch/dynamisch/marktweit),
+auslösender Bot, ob der innere Wert in den 5 Minuten davor um mindestens 1 % gesprungen ist (`--dump datei` schreibt die
+Einzelheiten). Befund vorher (3,1 je Tag):
+
+- **Nur 0,07–0,27 je Tag folgten einer Nachricht.** Der Rest kam aus dem Handel selbst: 70 % dynamisch (3 % gegen den
+  letzten Kurs), ausgelöst meist von Rausch-Bots (`noise`).
+- **Sprung zwischen Geld und Brief:** Bei unruhigen Nebenwerten (Vola-Faktor hDay × eigene × Markt bis 8–16) und
+  Unternehmensanleihen mit hohem Risikoaufschlag ist die Spanne des Market Makers so breit, dass ein Kauf nach einem
+  Verkauf am Geld schon 3 % über dem letzten Kurs liegt – ohne jede Nachricht.
+- **Vola-Cluster aus der Börsenstimmung:** `newsImpact` hob die Vola jeder Aktie bei jeder Meldung auch für den
+  marktweiten Anteil (Stimmung × 0,004 auf alle Aktien). Bei einem dichten Nachrichtenstrom blieb hDay dauerhaft hoch.
+- Selten: statische 8 % innerhalb eines Tages bei sehr hohem Vola-Faktor.
+
+Änderungen:
+
+1. **Vola-Anstoß nur aus dem eigenen Anteil** einer Meldung (Firma/Branche), nicht aus der Börsenstimmung (`economy.js`).
+2. **Korridor nie enger als die Spanne:** dynamischer und statischer Korridor mindestens 2 × Spanne des Market Makers
+   + 1 % Preisschutz der Bots (`BOT_PRICE_PROTECT`). Ein Wechsel von Geld zu Brief löst keinen Halt mehr aus.
+3. **Korridor nach Volatilität** (`corridorScale`, neue Einstellung `corridorVolRef` = 0,2, 0 = aus):
+   ruhige Werte enger (Faktor Jahresvola ÷ 0,2, mindestens 0,5 – Anleihen und Devisen), Werte in einer unruhigen Phase
+   weiter (aktuelle Vola ÷ 2 × Grundvola, 1 bis höchstens 2). Krypto behält den eigenen Faktor (`corridorMult`).
+   Eine echte Nachricht über den Korridor löst weiter eine Unterbrechung aus (Test `korridor.test.js`: 6 % Sprung des
+   inneren Werts → Halt; 60 Takte ohne Nachricht → keiner).
+
+Verworfene Varianten (15 Handelstage, Seeds 1–2): Korridor voll mit der Vola skaliert (linear oder Wurzel) → 0,05 je Tag,
+auch Nachrichten lösten fast nie mehr aus. Fester Korridor + Untergrenze aus der Spanne → 1,35 je Tag, aber 2,2 bzw. 0,5 je
+Seed (Rausch-Halts in Vola-Clustern bleiben).
+
+| Unterbrechungen je Handelstag (alle Werte) | vorher | nachher |
+| --- | --- | --- |
+| Start neutral (Seeds 1 / 2, Mittel) | 1,67 / 4,53 → 3,10 | 0,47 / 0,47 → 0,47 |
+| Start wie live (Kurse 19 % unter dem inneren Wert) | 1,27 / 4,27 → 2,77 | 1,67 / 1,60 → 1,63 |
+| davon nach einer Nachricht (neutral) | 0,27 / 0,07 | 0 / 0,07 |
+| Dauerlauf 20 Tage, Seed 7 (Meldungsflut) | 0,15 | 0,15 |
+
+Live kamen zuletzt 16 je Tag zusammen (davon eine marktweite Unterbrechung mit allen Werten); dort wirken mehr Spieler und
+echte Meldungen. Erwartung nach den Messungen: etwa 1–2 je Tag, je nach Lage. Weniger Rausch-Halts in Vola-Clustern,
+Nachrichten-Halts bleiben möglich.
+
+### 63.3 Lagerabschlag des Market Makers ohne Sprünge (`bots.js mmSkew`)
+
+Für Rohstoffe, Devisen, Anleihen und ETFs war der Abschlag `Bestand / 20 000`, gekappt je Klasse
+(0,4 % × Vola-Anteil). Die Kappung war schon bei einigen Dutzend Stück erreicht: Jeder Vorzeichenwechsel des Bestands
+kippte den Abschlag um die doppelte Kappung – Rohstoffe und ETFs 0,8 %, Devisen 0,21 %, Anleihen 0,27 % in einer Minute.
+Jetzt wie bei Aktien linear über die Lotgröße des Werts (`MM_SKEW_LOTS_STOCK`), dieselbe Kappung. Krypto unverändert.
+
+| größter Sprung des Abschlags je Minute | vorher | nachher |
+| --- | --- | --- |
+| Aktien | 0,006 % | 0,006 % |
+| Anleihen | 0,267 % | 0,001 % |
+| Rohstoffe | 0,800 % | 0,002 % |
+| Devisen | 0,213 % | 0,000 % |
+| ETFs | 0,800 % | 0,002 % |
+
+| Minutenrenditen der Mitte (Std. / 99,9 % / größte), Start neutral | vorher | nachher |
+| --- | --- | --- |
+| Aktien | 0,107 / 0,67 / 2,21 % | 0,087 / 0,56 / 2,11 % |
+| Anleihen | 0,053 / 0,29 / 0,98 % | 0,050 / 0,27 / 0,96 % |
+| Rohstoffe | 0,100 / 0,74 / 3,20 % | 0,081 / 0,42 / 3,02 % |
+| Devisen | 0,027 / 0,23 / 0,30 % | 0,019 / 0,08 / 0,29 % |
+| ETFs | 0,095 / 0,82 / 1,11 % | 0,069 / 0,40 / 0,94 % |
+
+Die größten Minutenrenditen bei Rohstoffen (3 %) sind Nachrichtensprünge (Erdgas), keine Quotes. Der Bestand des
+Market Makers bleibt klein (Median je Aktie 0,005 % der Stückzahl; Start wie live −0,15 Mio. → −0,03 Mio. Stück).
+
+### 63.4 Abstand zum inneren Wert (`economy.js pullGap`, `pullGapRef`)
+
+Der Abstand entsteht fast ganz zwischen fairem Kurs und Ziel der Rückkehr (innerer Wert × e^Fehlbewertung), wie in 62.6.
+Im Dauerlauf kommt er aus der Meldungsflut: jeden Abend 25 negative Meldungen, jeden zweiten Morgen 10 weitere,
+täglich eine Lieferkettenfolge von −10 % auf Technik. Die Hälfte davon sind keine echten Meldungen und gehen am Budget
+und am Grundton vorbei. Der vorübergehende Teil klingt mit `pullHalfLifeDays` (10 Turbo-Tage) ab; bei diesem Tempo
+der Meldungen häuft er sich an (20 Tage: Median 20 %, 91 Tage: 35 %). Fehlbewertung `mis` und Kurs/fair sind
+klein (|mis| ≈ 5 %, Kurs/fair < 1 %).
+
+Neu: Die Rückkehr wird bei großem Abstand schneller – Faktor 1 + (Abstand ÷ `pullGapRef`)², höchstens 6 (nur Aktien,
+nur der Abstand fair ↔ Ziel; die Fehlbewertung selbst bleibt). `pullGapRef` = 0,12: bei 12 % doppelt so schnell, bei 24 %
+fünfmal. Kleine Abstände (≤ 4 %) ändern sich kaum (≤ 11 % schneller). Echte Fehlbewertungen bleiben möglich: `mis` wird nicht
+angefasst, und eine einzelne Nachricht wirkt wie bisher – sie klingt nur bei großem Abstand rascher ab.
+
+| Abstand Median \|Kurs ÷ innerer Wert − 1\| | vorher | nachher |
+| --- | --- | --- |
+| Dauerlauf 20 Tage, Seed 7 (größter Tagesmedian) | 20,3 / 20,6 / 18,2 % (34 / 32 / 30 %), je nach Lauf | 12,9 % (19,3 %) |
+| Dauerlauf 91 Tage, Seed 11 | 35,3 % (48,7 %) | 12,4 % (17,5 %) |
+| normaler Mix 20 Tage, Seed 7 | – | 3,3 % (5,3 %) |
+| Spirale Start neutral | −1,6 → −3,1 % (Median \|…\| 3,0 %) | −1,6 → 0,0 % (1,2 %) |
+| Spirale Start wie live | −18,9 → −13,9 % | −18,9 → −6,7 % |
+
+Index und Tagesschwankung: Spirale neutral WIBO-10 −0,4 % → +6,4 %, Tagesvola 1,30 % → 1,20 %; Start wie live
++3,2 % → +9,7 %, 1,26 % → 1,48 %. Dauerlauf 20/7 unter der Flut −42,7…−52,7 % → −28,9 %.
+
+### 63.5 Dauerlauf reproduzierbar, Marktprüfungen hart (`test/soak-run.js`, `scripts/soak.mjs --news mix`)
+
+`Date.now` lief im Dauerlauf auf der Wanduhr (Drossel des Meta-Stands, Wirkungsbudget, Zeitstempel). Je nach Rechnerlast
+fiel ein Absturz vor oder nach dem letzten gesicherten Meta-Stand; derselbe Startwert ergab −42,7 % oder −52,7 %. Jetzt läuft
+`Date.now` auf der Uhr des Laufs. Zwei gleichzeitige Läufe `--days 20 --seed 7` liefern dieselbe Ausgabe (bis auf die Laufzeit).
+
+Zweite Quelle: Kennungen (`uid`: Spieler, Orders, Meldungen) kamen aus `crypto.randomBytes`. Kennungen aus lauter Ziffern
+stehen in Objekten vorn, die Reihenfolge änderte sich je Lauf; derselbe Startwert lief so nach 19 Tagen auseinander. Im
+Dauerlauf kommen sie jetzt aus dem Startwert (`util.js setUidSource`, nur dort; der Server nutzt weiter `crypto`).
+
+Prüfungen: Der Abstand zum inneren Wert ist jetzt hart (Verstoß ab 30 %). Die Indexrendite bleibt unter der Meldungsflut
+ein Hinweis – dort fällt der Index absichtlich. Hart geprüft wird sie in einem neuen Szenario mit normalem Nachrichtenmix
+(`--news mix`): gute und schlechte Meldungen gleich häufig und gleich stark, Lieferkettenfolge mit zufälligem Vorzeichen,
+keine erzwungene Insolvenz oder Sanierung eines WIBO-10-Werts. Beides kostete den Index auf einen Schlag 10–25 %
+(gemessen: Abwicklung eines Standardwerts −24,8 % an einem Tag, Kapitalschnitt mit anschließender Fusion −21,7 %).
+
+| normaler Mix | Indexrendite | Tagesschwankung | Abstand |
+| --- | --- | --- | --- |
+| 20 Tage, Seed 7 | −4,3 % (z = −1,0) | 2,44 % (14 % p. a.) | 3,3 % |
+| 10 Tage, Seeds 1–8 | −0,4 / +24,6 / +5,7 / +3,4 / −4,8 / +5,7 / −6,4 / +3,8 %, Mittel +4,0 % (erwartet +3,4 %) | 2,0–4,0 % | 2,6–4,6 % |
+
+Ein Lauf im normalen Mix fällt also nicht systematisch. Test `src/soakmarkt.test.js` (vier Läufe à 10 Tage, alle
+Prüfungen hart, mittlere Rendite über −5 %, Wiederholung mit gleichem Startwert gleich).
+
+Dabei gefunden: Fiel die letzte Aktie einer Branche weg (Insolvenz zu 0 € oder Rückzug), blieb sie im Korb des
+Branchen-ETF – der neue Korb war leer, `#rebuild` brach ab (Dauerlauf 91/11: „ETF ETECH enthält eingestellte Aktie“). Jetzt
+gehen eingestellte Werte trotzdem aus dem Korb, ihr eingefrorener Wert wird Barbestand (NAV bleibt; `etf.test.js`).
+
+### 63.6 Meta-Stand mit Reserve (`metapack.js`, `causes.js snapshot`)
+
+Über 91 Tage erreichte der Meta-Stand 4 131 kB (über 4 MB an Tag 86). Ohne Kürzung von Sichtbarem:
+
+- **Spaltenform** für Listen gleichartiger Objekte (Umsätze, Chronik, Battles, Pressemitteilungen …): Schlüssel einmal je
+  Liste, je Eintrag nur die Werte; Zeitstempel als Abstand zum vorigen Eintrag. Verlustfrei, gleiche Schlüsselreihenfolge.
+- **Ursachen der Kursbewegung** gespeichert mit 7 Nachkommastellen (log.) statt 17; angezeigt werden Prozent mit zwei Stellen.
+
+Am Abzug des alten Stands von Tag 91 (einfaches JSON 4 317 kB): Spaltenform 3 569 kB, Ursachen weitere 48 kB weniger.
+Das Packen kostet je vollem Stand rund 32 ms statt 25 ms für einfaches JSON (Messrechner, warm).
+
+| Dauerlauf 91 Tage, Seed 11 | vorher | nachher |
+| --- | --- | --- |
+| größter Meta-Stand | 4 131 kB (Warnung an Tag 86) | 3 518 kB (Reserve 578 kB unter 4 MB) |
+| Wachstum zuletzt | 21,9 kB/Tag | 19,3 kB/Tag |
+| Index (unter der Flut) / Abstand / Unterbrechungen | −49,1 % / 35,3 % / 0,23 je Tag | −33,2 % / 12,4 % / 0,16 je Tag |
+
+Einstellungen: `corridorVolRef` und `pullGapRef` sind neu – gespeicherte Einstellungen kennen sie nicht, es gelten die
+neuen Standardwerte; kein `DEFAULT_MOVES` nötig. Im Test (`NODE_ENV=test`) ist `corridorVolRef` 0 (feste Korridore wie
+bisher), damit bestehende Tests ihre Korridore behalten.

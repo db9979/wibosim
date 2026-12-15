@@ -15,6 +15,8 @@ const GAP_KEEP = 120;
 const WIN_KEEP = 16;   // früher 24 (Meta-Stand im Langlauf); die Erklärung nennt ohnehin nur die größten
 /** Ursachen je Wert und Tag (view zeigt die 6 größten; mehr hielt nur den Meta-Stand groß – früher 30) */
 const DAY_KEEP = 8;
+/** Beitrag (log.) zum Speichern runden */
+const rnd = (x) => (Number.isFinite(x) ? Math.round(x * 1e7) / 1e7 : x);
 
 export class Causes {
   constructor(g, saved) {
@@ -22,7 +24,21 @@ export class Causes {
     this.label = null;
     this.state = { bySym: {}, ...(saved ?? {}) };
   }
-  snapshot() { return this.state; }
+  /**
+   * Gespeicherter Stand: Beiträge auf 7 Nachkommastellen (log.) gerundet – angezeigt werden Prozent mit zwei Stellen, die
+   * vollen 17 Stellen machten rund ein Zehntel des Meta-Stands aus (docs/BETRIEB.md). Der laufende Stand bleibt ungerundet.
+   */
+  snapshot() {
+    const st = this.state, items = (o) => Object.fromEntries(Object.entries(o).map(([k, x]) => [k, { ...x, lr: rnd(x.lr) }]));
+    const win = (w) => w && { ...w, bySym: Object.fromEntries(Object.entries(w.bySym).map(([sym, o]) => [sym, items(o)])) };
+    return {
+      ...st,
+      bySym: Object.fromEntries(Object.entries(st.bySym).map(([sym, list]) => [sym, list.map((d) => ({ ...d, items: items(d.items) }))])),
+      ...(st.win ? { win: win(st.win) } : {}),
+      ...(st.winPrev ? { winPrev: win(st.winPrev) } : {}),
+      ...(st.gap ? { gap: { ...st.gap, items: Object.fromEntries(Object.entries(st.gap.items).map(([k, o]) => [k, Object.fromEntries(Object.entries(o).map(([sym, x]) => [sym, rnd(x)]))])) } } : {}),
+    };
+  }
 
   set(label) { this.label = label ? String(label).slice(0, 140) : null; }
   /** fn mit Ursache ausführen, danach die vorige Ursache wiederherstellen */

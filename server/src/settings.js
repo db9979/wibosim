@@ -85,6 +85,7 @@ const GAME_SCHEMA = {
   newsImpact:      [num('NEWS_IMPACT', 1), { group: 'Markt', label: 'Wirkung von Nachrichten', unit: '×', min: 0, max: 5 }],
   newsBudget:      [process.env.NEWS_BUDGET !== 'off', { group: 'Markt', label: 'Wirkungsbudget für echte Nachrichten (dieselbe Geschichte aus vielen Quellen wirkt nur einmal voll, je Thema sättigend)' }],
   newsToneDays:    [14, { group: 'Markt', label: 'Grundton echter Nachrichten wird eingepreist: Ein Dauerton (viel mehr schlechte als gute Meldungen) wirkt nach einer vollen Budgetgrenze je Kanal gedämpft; Halbwertszeit des Gedächtnisses (0 = aus)', unit: 'Tage', min: 0, max: 60 }],
+  pullGapRef:      [0.12, { group: 'Markt', label: 'Aktien: Rückkehr zum inneren Wert wird bei großem Abstand (aus Nachrichten, nicht aus der Fehlbewertung) stärker – bei diesem Abstand doppelt so schnell, höchstens 6-fach; 0 = gleich schnell', unit: 'Anteil', min: 0, max: 1 }],
   pullHalfLifeDays:[P.pullHalfLifeDays, { group: 'Markt', label: 'Halbwertszeit Rückkehr zum Fundamentalwert', unit: 'Handelstage', min: 1, max: 120 }],
   fundIdioSd:           [process.env.NODE_ENV === 'test' ? 0 : 0.15, { group: 'Markt', label: 'Firmeneigene Gewinnentwicklung: Streuung der Schätzungsänderungen je Spieljahr (Zufallspfad; mehr Gewinner und Verlierer, Splits und Insolvenzen)', unit: 'Anteil', min: 0, max: 0.5 }],
   growthAccrual:   [process.env.NODE_ENV !== 'test', { group: 'Markt', label: 'Erwartetes Gewinnwachstum fließt zwischen den Quartalszahlen täglich in den Wert ein (keine planbare Kurslücke am Zahlentag)' }],
@@ -132,6 +133,7 @@ const GAME_SCHEMA = {
   derivEventTurboDays: [1, { group: 'Markt', label: 'Hebelprodukte: Turbos – Lückenaufschlag im Briefkurs für Termine bis so viele Handelstage voraus (0 = aus)', unit: 'Handelstage', min: 0, max: 5 }],
   staticCorridor:  [0.08, { group: 'Markt', label: 'Statischer Preiskorridor (ggü. letzter Auktion)', unit: 'Anteil', min: 0.01, max: 0.5 }],
   dynamicCorridor: [0.03, { group: 'Markt', label: 'Dynamischer Preiskorridor (ggü. letztem Trade)', unit: 'Anteil', min: 0.005, max: 0.3 }],
+  corridorVolRef:  [process.env.NODE_ENV === 'test' ? 0 : 0.2, { group: 'Markt', label: 'Preiskorridore nach Volatilität: Bei dieser Jahresvola gelten die eingestellten Korridore, ruhigere Werte (Anleihen, Devisen) bekommen engere (bis halb so weit), Werte in einer unruhigen Phase (mehr als doppelte Grundvola) weitere (bis doppelt so weit); nie enger als die doppelte Spanne des Marktmachers plus Preisschutz; 0 = für alle gleich (nur Krypto weiter)', unit: 'Anteil', min: 0, max: 2 }],
   volAuctionSec:   [P.volAuctionSec, { group: 'Markt', label: 'Dauer Volatilitätsunterbrechung (Auktion)', unit: 's', min: 10, max: 1800 }],
   marketHaltPct:   [num('MARKET_HALT_PCT', 0.07), { group: 'Markt', label: 'Marktweite Unterbrechung ab Indexminus', unit: 'Anteil', min: 0.01, max: 0.5 }],
   // Marktanalyse „Warum bewegt sich der Markt?“ (marketwhy.js): Ampel nach Erklärbarkeit, Konzentration je Konto

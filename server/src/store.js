@@ -7,6 +7,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { Worker } from 'node:worker_threads';
 import { candleCap } from './candlecap.js';
+import { packedJson, unpackRows } from './metapack.js';
 
 /** Sicherung in einem eigenen Thread (eigene Leseverbindung, VACUUM INTO): blockiert den Spieltakt nicht */
 const BACKUP_WORKER = `
@@ -170,7 +171,8 @@ export class Store {
   load() {
     const parse = (rows) => rows.map((r) => JSON.parse(r.data));
     const meta = {};
-    for (const r of this.db.prepare('SELECT key, value FROM meta').all()) meta[r.key] = JSON.parse(r.value);
+    // Meta-Einträge stehen kompakt (metapack.js: Listen gleichartiger Objekte spaltenweise); ältere ungepackte lädt unpackRows unverändert
+    for (const r of this.db.prepare('SELECT key, value FROM meta').all()) meta[r.key] = unpackRows(JSON.parse(r.value));
     // Laufend gespeichert stehen Bilanzdaten („stockFund“) und Kerzen (Tabelle candles) getrennt vom Eintrag „stocks“
     // (schont die SD-Karte). Hier wieder zusammengeführt: Aufrufer sehen wie früher alles unter meta.stocks. Ältere
     // Spielstände und neu aufgesetzte Welten tragen beides noch im Eintrag „stocks“ – das hat Vorrang.
@@ -230,7 +232,7 @@ export class Store {
     try {
       const metaNow = [];
       for (const [k, v] of Object.entries(w.meta ?? {})) {
-        const str = JSON.stringify(v);
+        const str = packedJson(v);
         if (this.metaWritten.get(k) === str) continue;
         q.metaSet.run(k, str);
         metaNow.push([k, str]);
@@ -260,8 +262,8 @@ export class Store {
   }
 
   /** Meta-Eintrag direkt schreiben bzw. lesen (eigene kleine Zustände, z. B. Datenpflege) */
-  metaPut(key, value) { const str = JSON.stringify(value); this.q.metaSet.run(key, str); this.metaWritten.set(key, str); }
-  metaGet(key) { const r = this.db.prepare('SELECT value FROM meta WHERE key = ?').get(key); return r ? JSON.parse(r.value) : null; }
+  metaPut(key, value) { const str = packedJson(value); this.q.metaSet.run(key, str); this.metaWritten.set(key, str); }
+  metaGet(key) { const r = this.db.prepare('SELECT value FROM meta WHERE key = ?').get(key); return r ? unpackRows(JSON.parse(r.value)) : null; }
 
   expireSessions() { this.q.sessExpire.run(Date.now()); }
 
@@ -548,7 +550,7 @@ export class Store {
     try {
       this.metaWritten.clear();
       this.candlesWritten.clear();
-      for (const [k, v] of Object.entries(meta)) q.metaSet.run(k, JSON.stringify(v));
+      for (const [k, v] of Object.entries(meta)) q.metaSet.run(k, packedJson(v));
       this.db.exec('DELETE FROM candles');   // die neue Welt bringt ihre Kerzen im Meta-Eintrag „stocks“ mit
       this.db.exec('DELETE FROM daily_bars');
       for (const b of bars) q.bar.run(b.symbol, b.day, b.ts, b.o, b.h, b.l, b.c, b.v);

@@ -54,12 +54,12 @@ export class OrderBook {
    * Fortlaufender Handel.
    * @param {any} o
    * @param {{canFill?: CanFill, lo?: number, hi?: number}} [opt] lo/hi: Preiskorridor – außerhalb wird nicht gehandelt
-   * @returns {{order: Order, trades: Trade[], stopped: boolean}}
+   * @returns {{order: Order, trades: Trade[], stopped: boolean, stopPx: number|null}} stopPx: Preis, an dem der Korridor griff
    */
   submit(o, { canFill = () => true, lo = 0, hi = Infinity } = {}) {
     const order = OrderBook.make({ ...o, symbol: this.symbol });
     const trades = [];
-    let stopped = false, uncovered = false;
+    let stopped = false, uncovered = false, stopPx = null;
     const book = order.side === 'buy' ? this.asks : this.bids;
     const crosses = (r) => r.type === 'limit' && (order.type === 'market' || (order.side === 'buy' ? r.price <= order.price : r.price >= order.price));
 
@@ -80,7 +80,7 @@ export class OrderBook {
 
     while (order.filled < order.qty && book.length && crosses(book[0])) {
       const resting = book[0];
-      if (resting.price < lo || resting.price > hi) { stopped = true; break; }
+      if (resting.price < lo || resting.price > hi) { stopped = true; stopPx = resting.price; break; }
       if (resting.group === order.group) { this.#remove(resting, 'cancelled'); continue; } // Self-Trade-Prevention
       const avail = resting.peak ? resting.show : resting.qty - resting.filled;
       const qty = Math.min(order.qty - order.filled, avail);
@@ -98,7 +98,7 @@ export class OrderBook {
     if (order.filled >= order.qty) order.status = 'filled';
     else if (order.type === 'market' || order.tif === 'ioc' || order.tif === 'fok' || uncovered) order.status = order.filled ? 'partial-cancelled' : 'cancelled';
     else this.#rest(order);
-    return { order, trades, stopped };
+    return { order, trades, stopped, stopPx };
   }
 
   /** Order ohne Ausführung ins Buch legen (Auktions-Aufrufphase, Wiederherstellung nach Neustart) */

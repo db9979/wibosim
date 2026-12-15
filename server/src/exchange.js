@@ -7,7 +7,7 @@ import { applyFill } from './accounts.js';
 import { rnd, clamp, fmt, pushFront } from './util.js';
 import { runBots, auctionLadder, mmSkew } from './bots.js';
 /** Wertarten, deren Eröffnungstaxe ohne Umsatz den Lagerabschlag des Market Makers enthält (wie seine Quotes im Handel) */
-const SKEW_TAXE = new Set(['commodity', 'fx', 'bond', 'stock']);
+const SKEW_TAXE = new Set(['commodity', 'fx', 'bond', 'stock', 'etf']);
 import { VIOLATIONS } from './regulator.js';
 import { checkCryptoBuy, cryptoFillOk } from './cryptocap.js';
 import { gapPct, quoteFair, mmMid } from './offex.js';
@@ -18,6 +18,12 @@ const ORDER_TYPES = new Set(['limit', 'market', 'stop', 'stoplimit', 'takeprofit
 const COND_TYPES = new Set(['stop', 'stoplimit', 'takeprofit', 'trailing']);
 const TIFS = new Set(['day', 'gtc', 'gtd', 'ioc', 'fok']);
 export const COND_LABEL = { stop: 'Stop-Loss', stoplimit: 'Stop-Limit', takeprofit: 'Take-Profit', trailing: 'Trailing-Stop' };
+/** Grenzen des Korridorfaktors nach Volatilität (corridorScale): ruhige Werte höchstens halb so eng, unruhige Phasen höchstens doppelt so weit */
+export const CORRIDOR_SCALE = [0.5, 2];
+/** Preisschutz der Bot-Orders (marketable Limit, IOC): höchstens so weit über den besten Briefkurs bzw. unter den Geldkurs */
+export const BOT_PRICE_PROTECT = 0.01;
+/** aktuelle Spanne des Market Makers (Anteil der Mitte), 0 ohne Quotes */
+const mmSpread = (s) => (s.mmState?.mid > 0 && s.mmState.half > 0 ? (2 * s.mmState.half) / s.mmState.mid : 0);
 export const isBot = (id) => typeof id === 'string' && id.startsWith('bot:');
 /** Markttiefe in € als Maßstab für den Kursimpuls */
 // Markttiefe (€) für den Market Impact; Small Caps (s.liq < 1) sind dünner – dieselbe Order bewegt den Kurs stärker
@@ -308,20 +314,46 @@ export class Exchange {
     return this.#submitContinuous(s, base, force).order;
   }
 
-  #corridor(s) {
+  /**
+   * Breite des Preiskorridors eines Werts im Verhältnis zu den eingestellten Korridoren (docs/BALANCING.md, Abschnitt 63),
+   * mit corridorVolRef > 0 aus drei Teilen:
+   *  – ruhige Werte enger: Grundvola × Markt-Vola unter corridorVolRef → bis zur Hälfte (Anleihen, Dollar, ruhige Versorger);
+   *  – unruhige Phase weiter: liegt die aktuelle Vola über dem Doppelten der eigenen Grundvola (Vola-Cluster nach Nachrichten,
+   *    Zahlen, Krisen), wächst der Korridor mit, höchstens auf das Doppelte;
+   *  – Krypto wie bisher mit corridorMult (2,5).
+   * Bewusst nicht weiter für normal unruhige Nebenwerte: Ein Korridor nach der vollen Vola nahm alle Unterbrechungen weg, auch
+   * die nach echten Nachrichtensprüngen (Messung 0,05 je Tag). Zusätzlich hält der dynamische Korridor Abstand zur Spanne des
+   * Market Makers (corridor). corridorVolRef = 0: feste Korridore, nur Krypto mit corridorMult (bisheriges Verhalten).
+   */
+  corridorScale(s) {
+    const mult = s.corridorMult ?? 1, ref = Number(this.cfg.corridorVolRef) || 0;
+    if (!(ref > 0)) return mult;
+    const v = this.g.econ?.volNow?.(s) ?? s.vol;
+    if (!(v > 0) || !(s.vol > 0)) return mult;
+    const calm = clamp(v / ref, CORRIDOR_SCALE[0], 1), wild = clamp(v / (2 * s.vol), 1, CORRIDOR_SCALE[1]);
+    return mult * calm * wild;
+  }
+
+  /** Preiskorridor {lo, hi} (dazu statische Grenzen sLo/sHi und Bezug ref) für den fortlaufenden Handel */
+  corridor(s) {
     // Folgeunterbrechungen kurz hintereinander: Korridor schrittweise weiter (bis 4-fach), damit der Kurs zum fairen Wert
     // aufschließen kann, statt nach jeder Auktion sofort wieder anzuschlagen
-    const c = this.cfg, k = (s.corridorMult ?? 1) * Math.min(4, 1 + 0.75 * (s.volaStreak ?? 0));
+    const c = this.cfg, k = this.corridorScale(s) * Math.min(4, 1 + 0.75 * (s.volaStreak ?? 0));
     const ref = s.refAuction ?? s.last;
-    return {
-      lo: Math.max(ref * (1 - c.staticCorridor * k), s.last * (1 - c.dynamicCorridor * k)),
-      hi: Math.min(ref * (1 + c.staticCorridor * k), s.last * (1 + c.dynamicCorridor * k)),
-    };
+    // dynamischer Korridor mindestens so weit, dass ein Kauf nach einem Verkauf zum Geldkurs (Spanne) samt Preisschutz der
+    // Bot-Orders (1 %) ihn nicht reißt: Unternehmensanleihen mit hohem Risikoaufschlag quotieren 1–2 % breit (credit.mmWiden);
+    // der statische nie enger als der dynamische
+    const floor = Number(c.corridorVolRef) > 0 ? 2 * mmSpread(s) + BOT_PRICE_PROTECT : 0;
+    const dyn = Math.max(c.dynamicCorridor * k, floor), stat = Math.max(c.staticCorridor * k, floor);
+    const sLo = ref * (1 - stat), sHi = ref * (1 + stat);
+    const dLo = s.last * (1 - dyn), dHi = s.last * (1 + dyn);
+    return { lo: Math.max(sLo, dLo), hi: Math.min(sHi, dHi), sLo, sHi, ref };
   }
 
   #submitContinuous(s, o, force = false) {
-    const { lo, hi } = this.#corridor(s);
+    const { lo, hi, sLo, sHi, ref } = this.corridor(s);
     s.midBefore = s.book.mid() ?? s.last;
+    const last0 = s.last;
     const r = s.book.submit(o, { canFill: this.#canFill(s, force), lo, hi });
     for (const t of r.trades) this.#settle(s, t);
     // Das Buch kann ruhende Spielerorders streichen (Selbsthandel, nicht mehr gedeckt): wartende Bracket-Beine mitnehmen
@@ -332,7 +364,10 @@ export class Exchange {
       if (ord.status !== 'filled' && ord.type === 'market' && ord.tif !== 'ioc' && ord.tif !== 'fok' && !isBot(ord.ownerId)) {
         r.order = s.book.addResting({ ...ord });
       }
-      this.startVola(s, `Preiskorridor verletzt (${fmt(lo)}–${fmt(hi)} €)`);
+      // Art: statischer Korridor (gegenüber der letzten Auktion) oder dynamischer (gegenüber dem letzten Trade) – für Diagnose und Messung
+      const px = r.stopPx;
+      const kind = px != null && (px < sLo || px > sHi) ? 'statisch' : 'dynamisch';
+      this.startVola(s, `Preiskorridor verletzt (${fmt(lo)}–${fmt(hi)} €)`, 1, { kind, px, last: last0, ref, mid: s.midBefore, bot: isBot(ord.ownerId) ? String(ord.ownerId).split(':')[1] : 'spieler' });
     }
     return r;
   }
@@ -411,7 +446,7 @@ export class Exchange {
   botOrder(s, arche, side, qty, limit = null) {
     if (qty < 1 || !this.isContinuous(s)) return;
     const ref = side === 'buy' ? (s.book.bestAsk() ?? s.last) : (s.book.bestBid() ?? s.last);
-    const price = limit ?? roundTick(ref * (side === 'buy' ? 1.01 : 0.99));
+    const price = limit ?? roundTick(ref * (side === 'buy' ? 1 + BOT_PRICE_PROTECT : 1 - BOT_PRICE_PROTECT));
     this.#submitContinuous(s, { ownerId: `bot:${arche}:${s.symbol}`, side, type: 'limit', price, qty: Math.floor(qty), tif: 'ioc' });
   }
 
@@ -869,7 +904,8 @@ export class Exchange {
     return r;
   }
 
-  startVola(s, reason, mult = 1) {
+  /** info (optional): Art der Unterbrechung für Diagnose und Messung ({kind: 'statisch'|'dynamisch'|'marktweit', px, last, ref, bot}) */
+  startVola(s, reason, mult = 1, info = null) {
     if (s.volaEndsAt || s.delisted) return;
     const turbo = this.g.clock.turbo, now = this.now();
     // Folge-Unterbrechung (kurz nach dem Ende der letzten): Zähler für den breiteren Korridor
@@ -885,6 +921,7 @@ export class Exchange {
     const txt = `Volatilitätsunterbrechung ${s.symbol}: ${reason} – Auktion bis ca. ${new Date(s.volaEndsAt).toLocaleTimeString('de-DE', { timeZone: this.cfg.timezone })}`;
     this.g.log('halt', txt);
     this.g.diag?.count('handel', 'volaUnterbrechung');
+    if (info?.kind === 'statisch' || info?.kind === 'dynamisch') this.g.diag?.count('handel', info.kind === 'statisch' ? 'volaKorridorStatisch' : 'volaKorridorDynamisch');
     this.g.addNews({ id: `halt-${this.now()}-${s.symbol}`, title: txt, source: 'Börse', real: false, sentiment: 0, sectors: [], symbol: s.symbol, ts: this.now() }, false);
   }
 
@@ -904,7 +941,7 @@ export class Exchange {
     const lvl = levels.filter((l) => ch <= -l).length;
     if (lvl <= this.marketHaltLevel) return;
     this.marketHaltLevel = lvl;
-    for (const s of this.g.stocks.values()) { if (s.allDay) continue; s.volaEndsAt = 0; this.startVola(s, `marktweite Unterbrechung Stufe ${lvl}`, lvl === 1 ? 3 : 6); }
+    for (const s of this.g.stocks.values()) { if (s.allDay) continue; s.volaEndsAt = 0; this.startVola(s, `marktweite Unterbrechung Stufe ${lvl}`, lvl === 1 ? 3 : 6, { kind: 'marktweit' }); }
     const txt = `Marktweite Handelsunterbrechung (Stufe ${lvl}): WIBO-10 ${(ch * 100).toFixed(1)} %`;
     this.g.log('halt', txt);
     this.g.diag?.count('handel', 'marktweiteUnterbrechung');
