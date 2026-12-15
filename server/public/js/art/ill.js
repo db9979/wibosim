@@ -38,15 +38,17 @@ function metaOf(k) {
 
 // ---------------------------------------------------------------- Weiche: Stufe 3 oder alter Renderer
 // Umgebaute Kulissen zeichnet die Stufe 3 (art/v3/). Ihre Bilder kommen als fertig gerastertes Bild (<img>, Blob-URL)
-// aus dem Zwischenspeicher in raster.js: einmal zeichnen und rastern, danach nur noch anzeigen. Kennungen im SVG
-// können so auch mit mehreren Bildern auf einer Seite nicht kollidieren (jedes Bild ist ein eigenes Dokument).
+// aus dem Zwischenspeicher in raster.js: einmal zeichnen, rastern und wie ein Foto nachbearbeiten (v3/foto.js), danach
+// nur noch anzeigen. Kennungen im SVG können so auch mit mehreren Bildern auf einer Seite nicht kollidieren (jedes Bild
+// ist ein eigenes Dokument).
 const useV3 = (p) => rasterOk && v3Supports(p);
 /** Stufe-3-SVG zeichnen und die Merkdaten der Animationsebene mitnehmen */
-function drawV3(k, p, detail) {
-  const fx = {}, t = renderV3(p, { detail, idp: 'v', label: false, fx });
+function drawV3(k, p, detail, foto = false) {
+  const fx = {}, fo = foto ? {} : null, t = renderV3(p, { detail, idp: 'v', label: false, fx, foto: fo });
   metas.set(k, fx);
   if (metas.size > 400) metas.delete(metas.keys().next().value);
-  return t;
+  // mit Foto-Nachbearbeitung (v3/foto.js) zusätzlich die Merkdaten für Tiefe und Licht
+  return fo ? { svg: t, foto: fo } : t;
 }
 const imgTag = (url) => `<img class="ill-img" src="${url}" alt="" decoding="async" draggable="false">`;
 /**
@@ -62,7 +64,7 @@ function v3Size(el) {
 /** Platzhalter füllen: Bild bestellen (Warteschlange in raster.js), dann einsetzen */
 function fillV3(el, p, prio = false) {
   const k = el.dataset.ill, { detail, w, h } = v3Size(el);
-  v3Order(`${k}|${detail}`, () => drawV3(k, p, detail), w, h, (url) => {
+  v3Order(`${k}|${detail}`, (foto) => drawV3(k, p, detail, foto), w, h, (url) => {
     if (!el.isConnected) return;
     const cur = el.querySelector(':scope > img.ill-img');
     if (cur) {
@@ -75,7 +77,7 @@ function fillV3(el, p, prio = false) {
     el.insertAdjacentHTML('beforeend', imgTag(url));
     el.classList.add('ill-on');
     watch(el);
-  }, prio || detail === 'big');
+  }, prio || detail === 'big', detail);
 }
 
 /** fertiges SVG zu einem Plan (aus dem Zwischenspeicher oder neu gezeichnet) */

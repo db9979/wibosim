@@ -199,19 +199,34 @@ export function renderV3(p, o = {}) {
     for (const Zs of [14, 34, 80, 190]) {
       const y = c.p(0, fd.standY ?? 0, Zs)[1];
       if (y > H + 40 || y < c.hz + 2) continue;
-      items.push({ z: Zs, f: ((y) => () => `<rect x="0" y="0" width="${W}" height="${n(y + 1)}" fill="${c.lgu([[0, T.haze, 0], [0.55, T.haze, 0.1], [1, T.haze, 0.26]], 0, c.hz - 180, 0, y)}"/>`)(y) });
+      items.push({ z: Zs, veil: true, f: ((y) => () => `<rect x="0" y="0" width="${W}" height="${n(y + 1)}" fill="${c.lgu([[0, T.haze, 0], [0.55, T.haze, 0.1], [1, T.haze, 0.26]], 0, c.hz - 180, 0, y)}"/>`)(y) });
     }
   }
   items.sort((a, b) => b.z - a.z);
-  let body = items.map((it) => it.f()).join('');
+  const strs = items.map((it) => it.f());
+  const body = strs.join('');
   const shadows = shadowLayer(c);
   // im Innenraum fällt kein Regen und liegt kein Nebel: Wetter nur draußen vor dem Fenster (innen.js)
   const fogS = sc.room ? '' : fogLayer(c);
   const wx = sc.room ? '' : T.wx === 'rain' || T.wx === 'storm' ? rainLayer(c) : T.wx === 'snow' ? snowLayer(c) : '';
-  const out = skyLayer(c) + cloudLayer(c) + (mres?.sky ?? '') + (sc.room ? '' : boltLayer(c)) + (sc.far ?? '') + (sc.ground ?? '') + (mres?.ground ?? '') + (sc.water ? sc.water() : '') + fogS + shadows + body + (sc.front ?? '') + (mres?.front ?? '') + wx + postLayer(c)
+  // Foto-Nachbearbeitung (foto.js): Vignette und Korn macht dann das Canvas, nicht das SVG
+  if (o.foto) c.foto = true;
+  const back = skyLayer(c) + cloudLayer(c) + (mres?.sky ?? '') + (sc.room ? '' : boltLayer(c)) + (sc.far ?? '') + (sc.ground ?? '') + (mres?.ground ?? '') + (sc.water ? sc.water() : '') + fogS + shadows;
+  const post = wx + postLayer(c);
+  const out = back + body + (sc.front ?? '') + (mres?.front ?? '') + post
     + (lm.badge && sc.room ? `<g transform="scale(${k})">${lm.badge}</g>` : '');
   const label = o.label === false ? false : (o.label ?? sceneLabel(p));
   const svg = kitSvg(c, out, label);
+  if (o.foto) {
+    // grobe Tiefe für die Tiefenunschärfe: Umriss von allem, was bis kurz hinter der Schärfeebene (Hauptmotiv) steht,
+    // als weiße Fläche ohne Verläufe und Filter (rastert sehr schnell); was nicht darin liegt, ist fern (weich)
+    const Zf = pl.Z, cut = Zf + Math.max(pl.d ?? 0, 6) + Zf * 0.5;
+    const near = strs.filter((_, i) => items[i].z <= cut && !items[i].veil).join('') + (sc.front ?? '') + (mres?.front ?? '');
+    Object.assign(o.foto, {
+      near: kitSvg(c, `<style>*:not([fill=none]){fill:#fff!important}[stroke]:not([stroke=none]){stroke:#fff!important}*{filter:none!important;mask:none!important}</style>${near}`, false), Zf, cut, hz: c.hz, f: c.f, camY: c.camY, standY: fd.standY ?? 0,
+      night: !!T.night, tod: p.tod, wx: T.wx ?? null, room: !!sc.room, diffuse: !!T.diffuse, key: p.key,
+    });
+  }
   if (o.fx) {
     const sp = c.sunScreen, hooks = c.hooks.slice(0, 160);
     if (!sc.room && !T.diffuse && !T.moon && sp[1] < c.hz && sp[0] > 0 && sp[0] < W) hooks.unshift({ t: 'sun', x: sp[0], y: sp[1], r: 21, rays: true });

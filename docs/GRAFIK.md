@@ -252,6 +252,54 @@ weiter Innenraum-Motive ohne eigene Szene; die Fertigungshalle ist nachts recht 
 Staatskanzlei und Justizgebäude sind nachts schwach lesbar; die Reede in Nacht und Nahaufnahme liegt nahe am
 Großbild-Budget.
 
+### Foto-Nachbearbeitung (art/v3/foto.js)
+
+Ziel ist der Eindruck eines Pressefotos, ohne das Zeichensystem zu wechseln: Das fertige Stufe-3-SVG wird beim Rastern
+(raster.js) einmal in ein Canvas gezeichnet und dort wie ein Foto entwickelt. Das Ergebnis (WebP, sonst JPEG) liegt
+als Blob-URL im Zwischenspeicher von raster.js je Meldungsschlüssel und Detailstufe; gerechnet wird also einmal je Bild.
+Großbild höchstens 1280 × 720 (breitere Bestellungen werden darauf begrenzt), Listenbild höchstens 640 × 360.
+
+Schritte (alles Zeichenoperationen des Canvas; nur der Lichterauszug liest ein Achtel-Bild aus):
+1. **Tiefenunschärfe** (nur Großbild): `renderV3(p, { foto: {} })` liefert zusätzlich `foto.near`, den Umriss von
+   allem bis kurz hinter das Hauptmotiv (`cut = Zf + max(Tiefe, 6 m) + Zf / 2`; Bodenebene, Himmel, ferne Kulisse
+   und Nebelschleier gehören nicht dazu) als SVG mit weißen Flächen ohne Verläufe und Filter, dazu Schärfeebene `Zf`
+   (Tiefe des Hauptmotivs), Horizont, Brennweite und Augenhöhe. Das Nahe bleibt scharf; der Rest wird weichgezeichnet,
+   je Bildzeile gewichtet nach dem Zerstreuungskreis des Bodens in dieser Tiefe (~ |1 − Zf / Z|, über dem Horizont
+   voll, vor der Schärfeebene gedämpft). Der weiche Hintergrund entsteht ohne das Nahe (Löcher mit der Umgebung
+   gefüllt), damit kein Farbsaum um Menschen und Motiv entsteht; der Umriss ist um ein Pixel erweitert.
+2. **Randunschärfe** des Objektivs zu den Ecken hin (in derselben weichen Ebene).
+3. **Glanz** um helle Lichter (Fenster, Lampen, Scheinwerfer) nachts, in der Dämmerung und bei Regen/Gewitter:
+   Lichterauszug in Achtelgröße, zwei Weiten, „Aufhellen“.
+4. **Tonwerte**: Kontrast in den Mitten („weiches Licht“ des Bildes über sich selbst), angehobenes Schwarz, weichere
+   Lichter (Weißpunkt) und Vignette in einem Verlauf.
+5. **Filmkorn**: Kachel 192 × 192 aus dem Meldungsschlüssel (`grainTile`, deterministisch), überlagert, versetzt.
+
+Vignette und Korn des SVG entfallen mit der Nachbearbeitung (`postLayer`, `c.foto`); das spart beim Rastern des
+Großbilds den teuren Rauschfilter. Ohne `o.foto` ist das SVG Byte für Byte wie vorher.
+
+**Stellschrauben** (`FOTO` in foto.js): `dofK` (Unschärfe in Pixeln bei 1280 Breite = dofK / Zf, Vorgabe 46),
+`dofMax` (6 px), `dofMin` (0,9 px; darunter keine Tiefenunschärfe, z. B. weite Totale), `dofNear` (Vordergrund 0,45),
+`contrast` (0,3), `lift` (Schwarz 0,022), `white` (Weiß 248), `desat` (Sättigung zurück, 0 = aus; kostet einen
+Durchgang), `vig` (0,22, nachts × 1,3), `grain` (0,045, nachts × 1,25, Liste × 0,6), `edge` (Randunschärfe 0,6),
+`bloomNight` (0,8), `bloomDusk` (0,4), `bloomThr` (0,62), `bigMax`/`listMax`, `budgetMs` (650). Innenräume bekommen
+80 %, Nebel 60 % der Tiefenunschärfe.
+
+**Fallback:** ohne Canvas/OffscreenCanvas, nach drei Fehlern (`fotoStats.fail`), wenn ein Bild zweimal hintereinander
+länger als `budgetMs` (oder einmal länger als das Dreifache) braucht, oder mit `localStorage.wiboFoto = '0'` zeigt das
+Spiel das einfach gerasterte SVG wie bisher (`fotoStats.off` nennt den Grund). Der E-Ink-Infomonitor rastert auf dem
+Server mit resvg und ruft `renderV3` ohne `foto` auf: unverändert. Wetteranimation und Overlays liegen weiter über dem
+`<img>` (Merkdaten aus `drawV3`).
+
+**Messung** (Playwright, Chromium ohne GPU, CPU 4× gedrosselt, 10 Prüfszenen): Nachbearbeitung im Großbild auf dem Handy
+(800 × 450, so groß bestellt ein Telefon mit Pixeldichte 2 das Lesemodus-Bild) im Median etwa 140 ms (Umriss-SVG etwa
+50 ms, Canvas etwa 90 ms), Listenbild etwa 10 ms; Großbild 1280 × 720 etwa 270 ms. Weil das SVG-Korn entfällt, ist der
+ganze Weg (Zeichnen, Rastern, Nachbearbeiten, Kodieren) kaum langsamer als vorher. Mit Grafikkarte (echtes Handy) sind
+die Canvas-Schritte deutlich billiger. Werte stehen im Browser unter `window.__wiboArt.foto`.
+
+**Grenzen:** Regen- und Schneestriche im weichen Hintergrund werden mit weichgezeichnet (die Wetteranimation darüber
+bleibt scharf); Dinge vor der Schärfeebene bleiben scharf (kein Vordergrund-Bokeh), damit Gesichter lesbar bleiben;
+das Ergebnis liegt nur im Speicher der Sitzung (nach dem Neuladen wird neu gerechnet).
+
 ## Qualitätsstandard
 
 Maßstab ist ein gutes Pressefoto, nachgezeichnet: der Betrachter erkennt in einer Sekunde, *was* und *wo*. Jedes
