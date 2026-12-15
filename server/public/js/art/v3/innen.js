@@ -33,8 +33,22 @@ export function build(c, p, r, pl) {
   const wall = (nv) => c.shade(wallC, nv);
   const items = [];
   let s = '';
+  // Kunstlicht: nachts, in der Dämmerung und bei Gewitter erhellen die Deckenleuchten den Raum (warm, von oben); ohne
+  // das wäre ein Innenraum so dunkel wie die Straße draußen. Draußen vor dem Fenster bleibt das Licht der Tageszeit.
+  const outdoor = { amb: c.amb, lk: c.lk, sunCol: c.sunCol, skyCol: c.skyCol };
+  const art = T.night || c.tod === 'dusk' || T.wx === 'storm';
+  if (art) Object.assign(c, { amb: T.night ? 0.7 : 0.66, lk: 0.5, sunCol: '#ffe0b0', skyCol: '#5a5450' });
+  // innen: Kantenlicht nur schwach (Fenster, Leuchten), Licht von oben aus den Deckenleuchten, Verdeckung wie bei Tag
+  Object.assign(c, { rimK: Math.min(c.rimK ?? 0, 0.34), rimCol: art ? '#fff0d0' : c.rimCol, skyK: 0.06, aoK: 1 });
   // ------------------------------------------------ Draußen (hinter den Fenstern): Himmel ist schon gezeichnet
   const outside = () => {
+    const inner = { amb: c.amb, lk: c.lk, sunCol: c.sunCol, skyCol: c.skyCol };
+    Object.assign(c, outdoor);
+    const o = outside0();
+    Object.assign(c, inner);
+    return o;
+  };
+  const outside0 = () => {
     let o = '';
     if (URBAN.has(p.bg)) o += farCity(c, r.fork('draussen'), 900, p.bg === 'altstadt' ? 'alt' : 'tuerme', -1.2, 1.2, 0) + farCity(c, r.fork('draussen2'), 400, 'buero', -1.2, 1.2, 0) + farCity(c, r.fork('draussen3'), 140, p.bg === 'altstadt' || p.bg === 'vorstadt' ? 'alt' : 'buero', -1.6, 1.6, -2);
     else {

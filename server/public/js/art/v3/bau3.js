@@ -3,7 +3,7 @@
 // Die Kamera blickt waagerecht in die Tiefe (ein Fluchtpunkt): Vorderseiten liegen parallel zur Bildebene, Schrift und
 // Logos darauf werden nur skaliert. Jedes stehende Ding meldet seinen Fußpunkt (c.foot), Dinge mit bekannter
 // wirklicher Größe (Tür, Einkaufswagen, Pult …) zusätzlich ihre Höhe (c.dim) für die Größenprüfung.
-import { mix, lighten, darken, n, dq, P, R, C, E, Ln, O, clamp, glow, contact, castBox, castPole } from './core.js';
+import { mix, lighten, darken, n, dq, P, R, C, E, Ln, O, clamp, glow, contact, castBox, castPole, aoFoot, faceLight } from './core.js';
 import { FONT } from '../cue.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -39,12 +39,14 @@ export function solid(c, x0, x1, y0, y1, z0, z1, col, o = {}) {
     const base = nm === 'top' ? (c.T.snow && o.snow !== false && y1 > c.camY - 40 ? '#eef2f6' : o.top ?? darken(col, 0.2)) : col;
     let f = P(F.q(0, 0, w, h), c.air(c.shade(base, nv, o.k ?? 1), Z, o.air ?? 1));
     if (o.face) f += o.face(nm, F, w, h, nv, Z) ?? '';
+    // Licht wie im Foto: Himmelslicht oben, Verdeckung am Fuß (steht der Quader auf dem Boden), Gegenlichtkante
+    if (o.light !== false) f += faceLight(c, nm, F, w, h, Z, y0 - (c.ground ? c.ground((x0 + x1) / 2, z0) : 0) < 0.25);
     return f;
   });
 }
 /** Schatten eines Quaders auf den Boden (Schlag- und Kontaktschatten) */
 export function shadowBox(c, x0, x1, z0, z1, h, Y = 0, a = 0.4) {
-  c.shadowOn(castBox(c, x0, x1, z0, z1, h, Y) + contact(c, (x0 + x1) / 2, Y, (z0 + z1) / 2, (x1 - x0) * 1.05, z1 - z0, a));
+  c.shadowOn(castBox(c, x0, x1, z0, z1, h, Y) + contact(c, (x0 + x1) / 2, Y, (z0 + z1) / 2, (x1 - x0) * 1.05, z1 - z0, a) + (h > 1.8 ? aoFoot(c, x0, x1, z0, Y, a, Math.min(1.2, 0.35 + h * 0.12)) : ''));
 }
 
 /** Säule (Zylinder) von Y0 bis Y1 bei (X, Z), Durchmesser d: Rundung nach Lichtseite, Basis und Kapitell */

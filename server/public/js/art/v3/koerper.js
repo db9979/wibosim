@@ -196,7 +196,7 @@ function bodyRaw(c, x, y, h, o) {
       }
     }
     // Lichtkante auf der Lichtseite
-    if (o.rim) torso += ln(`M${pt(lit * 12.1, 77)}L${pt(lit * 10.4, 71.5)}Q${pt(lit * 9.6, 66.5)} ${pt(lit * 7.9, 62)}`, o.rim, 0.9, ' opacity=".5"');
+    if (o.rim && (c.rimK ?? 0.5) > 0.05) torso += ln(`M${pt(lit * 12.1, 77)}L${pt(lit * 10.4, 71.5)}Q${pt(lit * 9.6, 66.5)} ${pt(lit * 7.9, 62)}`, o.rim, 0.9 + (c.rimK ?? 0) * 0.6, ` opacity="${Math.min(0.8, 0.3 + (c.rimK ?? 0.5) * 0.5).toFixed(2)}"`);
   }
   if (o.scarf && lod > 0) torso += P(`M${pt(-4.4, 86)}Q${pt(0, 83.5)} ${pt(4.4, 86)}L${pt(4.2, 82.5)}Q${pt(0, 80.5)} ${pt(-4.2, 82.5)}z`, o.scarf);
   // ------------------------------------------------ Arme
@@ -280,8 +280,22 @@ function bodyRaw(c, x, y, h, o) {
   if (cam && back) head = camS + head;
   else if (cam) armsT = camS + armsT;
   // Brustbild (hinter Bildschirmen): Arme unterhalb der Schultern sind ohnehin verdeckt
-  if (o.bust) return torso + head + armsT;
-  return legs + armsB + torso + armsM + head + armsT;
+  // Gegenlicht: Kopf und Schulterlinie (der Rumpf hat seine Lichtkante oben)
+  const rimH = !o.cap ? rimEdge(c, o, lit, cx, cy, rad, `M${pt(lit * 10.6, 83.2)}Q${pt(lit * 12.6, 81.6)} ${pt(lit * 12.2, 76.5)}`, s) : '';
+  if (o.bust) return torso + head + armsT + rimH;
+  return legs + armsB + torso + armsM + head + armsT + rimH;
+}
+
+/**
+ * Gegenlicht-Kante einer Figur (Kopf und Schulter auf der Lichtseite): bei tiefer Sonne hinter der Szene kräftig, sonst
+ * schwach, bei bedecktem Himmel keine (Stärke c.rimK aus core.js). Kopfmitte (cx, cy), Radius rad.
+ */
+function rimEdge(c, o, lit, cx, cy, rad, sh, s) {
+  const rk = c.rimK ?? 0, col = o.rim ?? c.rimCol;
+  if (!col || rk < 0.3 || rad < (c.lite ? 6 : 4)) return '';
+  const a = Math.min(0.85, rk * 0.8);
+  const d = `M${F(cx + lit * rad * 0.15)} ${F(cy - rad * 1.0)}A${F(rad * 1.02)} ${F(rad * 1.02)} 0 0 ${lit > 0 ? 1 : 0} ${F(cx + lit * rad * 1.0)} ${F(cy + rad * 0.2)}` + sh;
+  return `<path d="${d}" stroke="${col}" stroke-width="${F(Math.max(0.6, 1.4 * s))}" fill="none" stroke-linecap="round" opacity="${a.toFixed(2)}"/>`;
 }
 
 /** vereinfachter Körper für kleine Figuren: Beine und Arme als Striche, Rumpf als Vieleck, Kopf ohne Gesicht */
@@ -331,6 +345,7 @@ function bodyLite(c, x, y, s, o, k) {
   t += armP(over.filter((q) => q.a.layer === 'top'));
   if (hold) t += R(X(hold.w[0], hold.w[1]) - 2 * s, Y(hold.w[1]) - 8 * s, 4 * s, 7 * s, back ? '#3a5a8a' : '#16181d');
   if (!back) t += cam;
+  if (lod > 0 && !o.cap) t += rimEdge(c, o, lit, cx, cy, rad, `M${pt(lit * 10.5, 83)}L${pt(lit * 12, 77)}L${pt(lit * 8, 62)}`, s);
   return t;
 }
 

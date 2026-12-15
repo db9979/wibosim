@@ -7,7 +7,7 @@ import { mix, lighten, darken, rgb } from '../color.js';
 import { SKIN3, HAIR3 } from './kopf.js';
 import { PALETTES } from '../palette.js';
 import { standing } from './figur.js';
-import { cloud, glow, person, tree, grain, vignette, grade as kitGrade, n, dq, P, R, C, E, Ln, G, O, clamp, circ, bumpy } from './kit.js';
+import { glow, person, tree, grain, vignette, grade as kitGrade, n, dq, P, R, C, E, Ln, G, O, clamp, circ, bumpy } from './kit.js';
 
 export const W = 1280, H = 720;
 
@@ -55,11 +55,21 @@ export function setup(p, r) {
 }
 
 // ---------------------------------------------------------------------------------------------- Himmel
-/** Himmel: Verlauf, Lichthof der Sonne (oder des Mondes), Sterne; Sonnen-/Mondscheibe nur, wenn sie im Bild steht */
+/**
+ * Himmel wie im Foto: Verlauf vom tiefen Zenit zum hellen Dunst am Horizont (Luft streut dort am meisten), Lichthof
+ * der Sonne bzw. des Mondes, Sterne; Sonnenscheibe nur, wenn sie im Bild steht, dann mit Streulicht in drei Weiten
+ * (Hof, Glanz, Scheibe mit hellem Kern) und einem flachen, warmen Lichtband am Horizont unter ihr.
+ */
 export function skyLayer(c) {
   const T = c.T, r = c.r.fork('himmel');
   const bottom = c.hz + 6;
-  let s = R(0, 0, W, bottom, c.lgu(T.sky.map((col, i) => [n(i / (T.sky.length - 1)), col]), 0, 0, 0, bottom));
+  // Dunst am Horizont (im Verlauf selbst): zum Horizont heller und weniger gesättigt; nachts Streulicht der Stadt,
+  // bei Nebel und Regen dicht
+  const hzA = T.wx === 'fog' ? 0.7 : T.diffuse ? 0.45 : T.night ? 0.3 : 0.5;
+  const hzCol = T.night ? mix(T.haze, '#7a6070', 0.35) : lighten(T.haze, T.diffuse ? 0.05 : 0.12);
+  const k = T.sky.length - 1, at = (t) => { const i = Math.min(k - 1, Math.floor(t * k)); return mix(T.sky[i], T.sky[i + 1], t * k - i); };
+  const ts = [...new Set([...T.sky.map((_, i) => i / k), 0.7, 0.86, 0.96])].sort((a, b) => a - b);
+  let s = R(0, 0, W, bottom, c.lgu(ts.map((t) => [n(t), mix(at(t), hzCol, hzA * Math.pow(Math.max(0, (t - 0.45) / 0.55), 1.6))]), 0, 0, 0, bottom));
   const sp = c.sunScreen;
   if (T.diffuse) {
     // heller Fleck hinter der Wolkendecke auf der Lichtseite
@@ -69,15 +79,50 @@ export function skyLayer(c) {
       const x = r.range(0, W), y = Math.pow(r(), 1.5) * (c.hz - 40), a = r.range(0.3, 0.95);
       s += C(x, y, r.range(0.6, 1.6), '#ffffff', O(a * (1 - y / c.hz)));
     }
-    s += C(sp[0], sp[1], 120, c.rg([[0, '#c8d4ff', 0.35], [1, '#c8d4ff', 0]])) + C(sp[0], sp[1], 17, '#eef0f8') + C(sp[0] + 5, sp[1] - 3, 15, T.sky[1], O(0.18));
+    // Mond mit Hof (Streulicht in der Luft) und angedeuteten Flecken
+    s += C(sp[0], sp[1], 170, c.rg([[0, '#c8d4ff', 0.22], [0.35, '#c8d4ff', 0.08], [1, '#c8d4ff', 0]])) + C(sp[0], sp[1], 46, c.rg([[0, '#e8eeff', 0.35], [1, '#e8eeff', 0]]));
+    s += C(sp[0], sp[1], 17, '#eef0f8') + C(sp[0] + 5, sp[1] - 3, 15, T.sky[1], O(0.18)) + (c.lite ? '' : C(sp[0] - 5, sp[1] + 4, 4, '#cfd4e2', O(0.6)) + C(sp[0] + 2, sp[1] - 6, 3, '#d6dae6', O(0.5)));
   } else if (sp[1] < c.hz && sp[0] > -200 && sp[0] < W + 200 && T.disk) {
+    // Streulicht: weiter Hof über den halben Himmel, Glanz um die Scheibe, warmes Band am Horizont unter der Sonne
     s += R(0, 0, W, bottom, c.rgu([[0, T.sunCol, 0.8], [0.25, T.sunCol, 0.3], [1, T.sunCol, 0]], sp[0], sp[1], 640, 0.62));
-    s += C(sp[0], sp[1], 90, c.rg([[0, '#fff4d8', 0.9], [0.3, T.sunCol, 0.45], [1, T.sunCol, 0]])) + C(sp[0], sp[1], 21, T.disk);
+    s += R(0, c.hz - 120, W, 126, c.rgu([[0, lighten(T.sunCol, 0.2), 0.55], [0.4, T.sunCol, 0.2], [1, T.sunCol, 0]], sp[0], c.hz, 620, 0.16));
+    s += C(sp[0], sp[1], 110, c.rg([[0, '#fff4d8', 0.95], [0.18, '#fff0cc', 0.6], [0.45, T.sunCol, 0.22], [1, T.sunCol, 0]]));
+    s += C(sp[0], sp[1], 22, c.rg([[0, '#fffdf4'], [0.7, T.disk], [1, mix(T.disk, T.sunCol, 0.5)]]));
   } else {
     // Sonne hinter der Kamera: heller Himmel auf der Lichtseite
     s += R(0, 0, W, bottom, c.rgu([[0, '#fff6dc', 0.55], [1, '#fff6dc', 0]], c.side > 0 ? W * 1.05 : -W * 0.05, -120, 900, 0.8));
   }
   return s;
+}
+
+/**
+ * Haufenwolke mit Volumen: Grundkörper im Schatten, darüber die beleuchteten Ballen (zur Lichtseite versetzt), oben
+ * helle Kuppen (in der Dämmerung warm von der tiefen Sonne), unten eine flache, dunklere Unterseite. Großbild weich
+ * gezeichnet; das Listenbild bekommt dieselben Lagen ohne Weichzeichner.
+ */
+function cloud3(c, x, y, w, T, lit, r) {
+  const blobs = [];
+  const k = 7;
+  for (let i = 0; i < k; i++) {
+    const t = i / (k - 1), hump = Math.sin(Math.PI * t);
+    const br = w * (0.09 + 0.15 * hump) * r.range(0.8, 1.15);
+    blobs.push([x - w / 2 + w * t + r.range(-w * 0.04, w * 0.04), y - br * 0.35 - hump * w * 0.08, br]);
+  }
+  // Kuppen: zwei, drei Türmchen oben auf der Wolke
+  for (let i = 0, m = r.int(2, 3); i < m; i++) { const bx = x + r.range(-0.22, 0.22) * w, br = w * r.range(0.08, 0.13); blobs.push([bx, y - w * 0.17 - br * 0.6, br]); }
+  const base = y + w * 0.02;
+  const ring = (bx, by, br) => circ(bx, by, br);
+  const body = blobs.map(([bx, by, br]) => ring(bx, by, br)).join('') + `M${n(x - w / 2)} ${n(base - w * 0.1)}h${n(w)}v${n(w * 0.1)}h${n(-w)}z`;
+  const sh = mix(T.cloudSh, T.cloud, 0.1), top = T.disk && T.sunCol ? mix(lighten(T.cloud, 0.1), T.sunCol, 0.4) : lighten(T.cloud, 0.12);
+  // beleuchtete Ballen kleiner und zur Licht- und Oberseite versetzt: der Schattenkörper bleibt unten und auf der
+  // abgewandten Seite sichtbar (Volumen statt flacher Fläche)
+  const lb = blobs.map(([bx, by, br]) => ring(bx + lit * br * 0.2, by - br * 0.26, br * 0.74)).join('');
+  const hi = blobs.filter(([, by]) => by < y - w * 0.05).slice(-5).map(([bx, by, br]) => ring(bx + lit * br * 0.32, by - br * 0.46, br * 0.46)).join('');
+  let inner = P(body, sh) + P(lb, c.lg([[0, T.cloud], [0.7, mix(T.cloud, T.cloudSh, 0.3)], [1, mix(T.cloud, T.cloudSh, 0.55)]])) + P(hi, top, O(0.85));
+  // Unterseite: dunkler, flach, nach oben weich in die Wolke übergehend
+  inner += G(R(x - w, base - w * 0.2, w * 2, w * 0.2, c.lgu([[0, T.cloudSh, 0], [0.6, T.cloudSh, 0.6], [1, darken(T.cloudSh, 0.12), 0.95]], 0, base - w * 0.2, 0, base)), `clip-path="${c.clip(body)}"`);
+  const flat = c.clip(`M${n(x - w)} ${n(base)}V${n(y - w)}H${n(x + w)}V${n(base)}z`);
+  return G(c.lite ? inner : G(inner, `filter="${c.blur(2.2)}"`), `clip-path="${flat}"`);
 }
 
 /** Wolken liegen hinter allem und enden mindestens 40 px über dem Horizont (nie unter Dächern oder vor Häusern) */
@@ -86,20 +131,21 @@ export function cloudLayer(c) {
   const top = c.hz - 40;
   let s = '';
   if (T.diffuse || c.tod === 'overcast') {
-    // geschlossene Decke aus flachen Bändern
+    // geschlossene Decke aus flachen Bändern: oben dunkler und schwerer, zum Horizont heller und dünner; jedes Band
+    // mit heller Oberkante und dunklerer Unterseite (Volumen)
     const k = T.wx === 'storm' ? 9 : 7;
     for (let i = 0; i < k; i++) {
       const t = i / (k - 1), y = 20 + t * (top - 60), w = r.range(420, 900), x = r.range(-300, W - 100), h = r.range(18, 40) * (1 - t * 0.4);
       const col = mix(T.cloudSh, T.cloud, t * 0.8);
       const d = `M${n(x)} ${n(y)}q${n(w * 0.25)} ${n(-h * 1.6)} ${n(w * 0.5)} ${n(-h * 0.4)}q${n(w * 0.2)} ${n(-h * 1.2)} ${n(w * 0.5)} ${n(h * 0.4)}q${n(-w * 0.5)} ${n(h * 0.9)} ${n(-w)} 0z`;
-      s += P(d, c.lg([[0, lighten(col, 0.08)], [1, darken(col, 0.12)]]), c.lite ? O(0.85) : ` filter="${c.blur(3)}" opacity=".9"`);
+      s += P(d, c.lg([[0, lighten(col, 0.12)], [0.5, col], [1, darken(col, 0.2)]]), c.lite ? O(0.85) : ` filter="${c.blur(3)}" opacity=".9"`);
     }
     return s;
   }
   const k = T.moon ? r.int(1, 3) : r.int(2, 5);
   for (let i = 0; i < k; i++) {
     const w = r.range(120, 260), x = r.range(60, W - 60), y = r.range(70, Math.max(90, top - w * 0.15));
-    s += cloud({ ...c, L: c.lite ? 2 : 3 }, x, y, w, T.cloud, T.cloudSh, lit, r.fork(`w${i}`));
+    s += cloud3(c, x, y, w, T, lit, r.fork(`w${i}`));
   }
   // flache Schleier am Horizont (Dämmerung)
   if (c.tod === 'dusk' || c.tod === 'dawn') {
@@ -112,13 +158,38 @@ export function cloudLayer(c) {
 }
 
 // ---------------------------------------------------------------------------------------------- Schatten
-/** Kontaktschatten (Umgebungsverdeckung) unter einem Fußpunkt: Breite w, Tiefe d in m */
+/** Abfall der Umgebungsverdeckung: dunkel am Fußpunkt, nach außen weich auslaufend (kein harter Rand) */
+const aoStops = (a) => [[0, '#0a0f1e', a], [0.3, '#0a0f1e', q2(a * 0.66)], [0.65, '#0a0f1e', q2(a * 0.2)], [1, '#0a0f1e', 0]];
+// Deckkraft in Stufen von 0,04: wenige gemeinsame Verläufe statt vieler fast gleicher
+const q2 = (v) => Math.round(v * 25) / 25;
+/**
+ * Kontaktschatten (Umgebungsverdeckung) unter einem Fußpunkt: Breite w, Tiefe d in m. Wie im Foto ein dunkler Kern
+ * direkt unter dem Ding, der in einem weiten, weichen Hof ausläuft (Himmelslicht wird ringsum abgeschattet).
+ * Stärke nach Licht (c.aoK): bei bedecktem Himmel kräftig (das einzige Licht kommt von oben), nachts schwächer.
+ */
 export function contact(c, X, Y, Z, w, d = w * 0.6, a = 0.42) {
   const [x, y] = c.p(X, Y, Z);
   const rx = c.sx(w / 2, Z), ry = Math.max(1, rx * (c.p(X, Y, Z - d / 2)[1] - c.p(X, Y, Z + d / 2)[1]) / Math.max(1, 2 * rx));
-  return E(x, y, rx * 1.1, ry * 1.2, c.rg([[0, '#0a0f1e', a], [0.6, '#0a0f1e', a * 0.45], [1, '#0a0f1e', 0]]));
+  const A = q2(a * (c.aoK ?? 1));
+  if (A <= 0) return '';
+  return E(x, y, rx * 1.4, ry * 1.5, c.rg(aoStops(A)));
 }
-/** Schlagschatten eines Quaders (Grundfläche x0…x1, z0…z1, Höhe h über dem Boden Y) auf den Boden */
+/**
+ * Umgebungsverdeckung am Wandfuß: dunkler Streifen auf dem Boden vor einer Wand (x0…x1 bei Tiefe z, Boden Y), weich
+ * zur Kamera hin auslaufend (Tiefe dm in m). Liegt in der Schattenebene (wird dort weich gezeichnet).
+ */
+export function aoFoot(c, x0, x1, z, Y = 0, a = 0.3, dm = 0.9) {
+  const A = q2(a * (c.aoK ?? 1));
+  if (A <= 0 || z - dm < 1.2) return '';
+  const pts = [c.p(x0 - 0.15, Y, z), c.p(x1 + 0.15, Y, z), c.p(x1 + 0.15, Y, z - dm), c.p(x0 - 0.15, Y, z - dm)];
+  if (Math.abs(pts[2][1] - pts[1][1]) < 0.6) return '';
+  return P(dq(pts), c.lg([[0, '#0a0f1e', A], [0.45, '#0a0f1e', q2(A * 0.35)], [1, '#0a0f1e', 0]], 0, 0, 0, 1));
+}
+/**
+ * Schlagschatten eines Quaders (Grundfläche x0…x1, z0…z1, Höhe h über dem Boden Y) auf den Boden. Halbschatten: der
+ * Schatten ist am Fuß des Dings dunkel und läuft zur Spitze hin heller aus (das Licht der Sonnenscheibe und des
+ * Himmels greift dort um die Kante); weich gezeichnet wird er in der Schattenebene.
+ */
 export function castBox(c, x0, x1, z0, z1, h, Y = 0) {
   if (!c.shA) return '';
   const [dx, dz] = c.shadowV;
@@ -128,7 +199,46 @@ export function castBox(c, x0, x1, z0, z1, h, Y = 0) {
     pts.push([x + dx * h, z + dz * h]);
   }
   const img = pts.map(([x, z]) => c.p(x, Y, Math.max(1.2, z)));
-  return P(dq(hull(img)), c.shCol);
+  // Richtung Fuß → Spitze im Bild, in 8 Stufen (gemeinsame Verläufe statt einem je Schatten)
+  const xm = (x0 + x1) / 2, zm = (z0 + z1) / 2, b = c.p(xm, Y, Math.max(1.2, zm)), t = c.p(xm + dx * h, Y, Math.max(1.2, zm + dz * h));
+  const ang = Math.round((Math.atan2(t[1] - b[1], t[0] - b[0]) / (Math.PI * 2)) * 8) / 8 * Math.PI * 2;
+  const long = Math.hypot(t[0] - b[0], t[1] - b[1]) > c.sx(Math.max(x1 - x0, z1 - z0), Math.max(1.2, zm)) * 1.2;
+  if (!long) return P(dq(hull(img)), c.shCol);
+  const ux = Math.round(Math.cos(ang) * 50) / 100, uy = Math.round(Math.sin(ang) * 50) / 100;
+  return P(dq(hull(img)), c.lg([[0.2, c.shCol], [1, c.shCol, 0.42]], n2(0.5 - ux), n2(0.5 - uy), n2(0.5 + ux), n2(0.5 + uy)));
+}
+const n2 = (v) => Math.round(v * 100) / 100;
+/**
+ * Licht einer senkrechten Fläche wie im Foto (über die Grundfarbe gelegt): oben etwas Himmelslicht, am Fuß
+ * Umgebungsverdeckung (nur wenn die Fläche auf dem Boden steht: ground), dazu bei Gegenlicht eine helle Kante oben
+ * und auf der Sonnenseite. nm: Name der Fläche aus c.box, F: Fläche, w × h in m. Kleine Flächen bleiben unberührt.
+ */
+export function faceLight(c, nm, F, w, h, Z, ground = true) {
+  if (nm === 'top' || c.mirror != null) return '';
+  const a = F.pt(0, 0), b = F.pt(w, h), px = Math.abs(a[1] - b[1]);
+  if (px < (c.lite ? 90 : 56) || Math.abs(a[0] - b[0]) < 24) return '';
+  const st = [];
+  const sky = c.skyK ?? 0;
+  let ao = ground ? q2(0.36 * (c.aoK ?? 1)) : 0;
+  if (sky > 0) st.push([0, lighten(c.T.skyCol, 0.25), sky], [0.3, lighten(c.T.skyCol, 0.25), 0]);
+  if (ao > 0) {
+    // niedrige Flächen (Stufen, Sockel) nur schwach: die Verdeckung reicht etwa einen Meter hoch
+    ao = q2(ao * clamp(h / 2.2, 0.35, 1));
+    const f = Math.round(clamp(1.1 / Math.max(0.5, h), 0.1, 0.4) * 10) / 10;
+    st.push([n2(1 - f), '#0a0f1e', 0], [n2(1 - f * 0.4), '#0a0f1e', q2(ao * 0.4)], [1, '#0a0f1e', ao]);
+  }
+  let s = st.length ? P(F.q(0, 0, w, h), c.lg(st, 0, 0, 0, 1)) : '';
+  // Gegenlicht- bzw. Lichtkante: Oberkante und die Kante zur Sonne hin
+  const rk = c.rimK ?? 0;
+  if (rk > 0.15 && !c.lite && px > 110) {
+    const lw = Math.max(0.7, Math.min(2.4, c.sx(0.07, Z)));
+    let d = `M${n(F.pt(0, h)[0])} ${n(F.pt(0, h)[1])}L${n(F.pt(w, h)[0])} ${n(F.pt(w, h)[1])}`;
+    // Vorderseite: senkrechte Kante auf der Sonnenseite; Seitenflächen: ihre äußere Kante, wenn sie zur Sonne zeigen
+    if (nm === 'front') { const u = c.side > 0 ? w : 0; d += `M${n(F.pt(u, 0)[0])} ${n(F.pt(u, 0)[1])}L${n(F.pt(u, h)[0])} ${n(F.pt(u, h)[1])}`; }
+    else if ((nm === 'left' && c.side < 0) || (nm === 'right' && c.side > 0)) d += `M${n(F.pt(0, 0)[0])} ${n(F.pt(0, 0)[1])}L${n(F.pt(0, h)[0])} ${n(F.pt(0, h)[1])}`;
+    s += Ln(d, c.air(c.rimCol, Z, 0.6), lw, O(Math.min(0.75, rk * 0.6)) + ' stroke-linecap="round"');
+  }
+  return s;
 }
 /** Schlagschatten eines senkrechten Stabs (Mast, Stamm) mit Breite w */
 export function castPole(c, X, Z, h, w, Y = 0) { return castBox(c, X - w / 2, X + w / 2, Z - w / 2, Z + w / 2, h, Y); }
@@ -167,7 +277,8 @@ export function streetTree(c, X, Z, r, hm = 7, lod = 0) {
   if (c.tod === 'dusk' || c.tod === 'dawn') leaf = mix(leaf, '#a07040', 0.25);
   // Kronenschatten: fällt er bei tiefer Sonne zur Kamera hin hinter die Bildebene, entfällt er (sonst stünde er gespiegelt am Himmel)
   const zS = Z + c.shadowV[1] * hm * 0.62;
-  let s = c.shadowOn(contact(c, X, Y, Z, 1.6, 1.2, 0.3) + (c.shA && zS > Math.max(1.2, Z * 0.5) ? E(...c.p(X + c.shadowV[0] * hm * 0.62, Y, zS), c.sx(hm * 0.32, Z), Math.max(2, c.sx(hm * 0.32, Z) * 0.25), c.shCol) : ''));
+  // Kronenschatten mit weichem Rand (Halbschatten: Licht fällt durch das Laub am Rand der Krone)
+  let s = c.shadowOn(contact(c, X, Y, Z, 1.6, 1.2, 0.3) + (c.shA && zS > Math.max(1.2, Z * 0.5) ? E(...c.p(X + c.shadowV[0] * hm * 0.62, Y, zS), c.sx(hm * 0.36, Z), Math.max(2, c.sx(hm * 0.36, Z) * 0.25), c.rg([[0, c.shCol], [0.55, c.shCol, 0.9], [1, c.shCol, 0]])) : ''));
   const o = { leaf, lit: c.side, r, rim: c.T.sunCol ? lighten(c.T.sunCol, 0.3) : null, shadow: false, trunk: c.air('#5a4636', Z, 0.8) };
   const L = lod || (c.lite || h < 70 ? 2 : 3);
   // Winter: Laubbäume kahl mit Schnee auf den Ästen, auf dem Land auch Nadelbäume mit Schnee auf den Etagen
@@ -392,16 +503,29 @@ export function enrich(c, S, p, lite) {
   const d = S.sun;
   c.sunScreen = d[2] > 0.05 ? [c.cx + (c.f * d[0]) / d[2], c.hz - (c.f * d[1]) / d[2]] : [S.side > 0 ? W * 1.2 : -W * 0.2, -200];
   // Regen- und Schneeneigung (dx je dy) folgt dem Wind; dieselbe Neigung nutzt die Animationsebene
+  // Licht wie im Foto: Umgebungsverdeckung (aoK), Himmelslicht von oben (skyK), Gegenlicht-Kanten (rimK, rimCol).
+  // Steht die Sonne hinter der Szene (Dämmerung), leuchten Kanten kräftig; bei bedecktem Himmel gibt es keine
+  // Lichtkante, dafür kräftigere Verdeckung in Ecken und unter Dingen; nachts kommt das Kantenlicht von Laternen.
+  const back = Math.max(0, d[2]) / (Math.hypot(...d) || 1);
+  c.aoK = T.diffuse ? 1.15 : T.night ? 0.8 : 0.9;
+  c.skyK = T.night ? 0 : T.diffuse ? 0.16 : 0.1;
+  c.rimK = T.diffuse ? 0 : T.night ? 0.3 : clamp(0.22 + back * 0.85, 0, 1);
+  c.rimCol = T.night ? '#ffd9a0' : lighten(T.sunCol ?? '#fff4dc', 0.35);
   c.rainSlant = c.wind * (T.wx === 'storm' ? 0.62 : 0.4);
   c.snowSlant = c.wind * 0.3;
   return c;
 }
 
-/** Schattenebene (gesammelt), auf großen Bildern weich gezeichnet */
+/**
+ * Schattenebene (gesammelt): im Großbild mit einem Weichzeichner (2,6). Den Halbschatten tragen die Schatten selbst
+ * (Verlauf vom Fuß zur Spitze, Kronenschatten mit weichem Rand, Kontaktschatten mit weitem Hof); das Listenbild bleibt
+ * deshalb ohne Filter (rastert schneller), ein zweiter, gemischter Weichzeichner wäre teurer und rastert in resvg nicht
+ * sicher.
+ */
 export function shadowLayer(c) {
   if (!c.shadows.length) return '';
   const body = c.shadows.join('');
-  return G(body, `opacity="${n(c.shA ? 0.35 + c.shA : 0.85)}"` + (c.lite ? '' : ` filter="${c.blur(1.4)}"`));
+  return G(body, `opacity="${n(c.shA ? 0.35 + c.shA : 0.85)}"` + (c.lite ? '' : ` filter="${c.blur(2.6)}"`));
 }
 
 /** Fenster einer Fassade: Raster auf der Fläche F (Breite bw, Höhe bh in m); nachts teils erleuchtet */

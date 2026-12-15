@@ -106,7 +106,15 @@ export function portal(c, p, pl, r, o = {}) {
     const ze = zc - 0.8, ye = Y + Hc, gx0 = X0 - Wp / 2 - 0.8, gx1 = X0 + Wp / 2 + 0.8;
     s += solid(c, gx0, gx1, ye, ye + 2.0, ze, zw, lighten(stone, 0.03));
     s += rq(c, gx0, ye + 1.55, gx1, ye + 2.0, ze, lit(c, lighten(stone, 0.1), [0, 0, -1], ze)) + rq(c, gx0, ye, gx1, ye + 0.25, ze, c.air(dark, ze), O(0.4));
-    if (o.text) s += textAt(c, X0, ye + 0.62, ze, 0.85, o.text, c.air('#3a3328', ze, 0.7), { ls: '.12em' });
+    // Inschrift: tagsüber dunkle, eingetiefte Buchstaben; nachts, in der Dämmerung und bei Gewitter strahlt ein
+    // Scheinwerfer das Gebälk von unten an, die Buchstaben (Bronze) heben sich hell vom Stein ab (lesbar)
+    const dim = c.T.night || c.tod === 'dusk' || c.T.wx === 'storm';
+    if (dim) {
+      const b0 = c.p(gx0, ye, ze), b1 = c.p(gx1, ye + 2.0, ze);
+      s += R(b0[0], b1[1], b1[0] - b0[0], b0[1] - b1[1], c.lgu([[0, '#ffe2a8', 0.12], [1, '#ffe2a8', c.T.night ? 0.42 : 0.3]], 0, b1[1], 0, b0[1]));
+    }
+    if (o.text) s += (dim ? textAt(c, X0 + 0.04, ye + 0.58, ze, 0.85, o.text, '#1a140c', { ls: '.12em' }) : '')
+      + textAt(c, X0, ye + 0.62, ze, 0.85, o.text, dim ? '#f2dca2' : c.air('#3a3328', ze, 0.7), { ls: '.12em' });
     const ap = c.p(X0, ye + 2.0 + Wp * 0.13, ze), g0 = c.p(gx0 - 0.3, ye + 2.0, ze), g1 = c.p(gx1 + 0.3, ye + 2.0, ze);
     s += P(`M${n(g0[0])} ${n(g0[1])}L${n(ap[0])} ${n(ap[1])}L${n(g1[0])} ${n(g1[1])}z`, lit(c, lighten(stone, 0.06), [0, 0, -1], ze));
     const ip = 0.14;
