@@ -15,8 +15,8 @@ test('Köpfe: alle Frisuren von vorn, von hinten und halb gedreht gültig, ohne 
     assert.equal(XMLValidator.validate(wrap(s)), true, `${style}/${back}/${rad}`);
     assert.doesNotMatch(s, /NaN|undefined|Infinity/);
   }
-  // Gesicht erst ab etwa 3,5 px Kopfradius
-  assert.equal((head3(0, 0, 2.5, { skin: SKIN3[0], hair: HAIR3[0] }).match(/<ellipse/g) ?? []).length, 2, 'nur Ohren');
+  // Gesicht erst ab etwa 3,5 px Kopfradius (Ohren sind seit 0.185.0 ein Pfad, die eine Ellipse ist der Kopf)
+  assert.equal((head3(0, 0, 2.5, { skin: SKIN3[0], hair: HAIR3[0] }).match(/<ellipse/g) ?? []).length, 1, 'nur Kopfform, kein Gesicht');
   assert.ok((head3(0, 0, 6, { skin: SKIN3[0], hair: HAIR3[0] }).match(/<ellipse/g) ?? []).length >= 4, 'Augen');
 });
 

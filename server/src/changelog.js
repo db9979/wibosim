@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.185.1', date: '2026-12-15', title: 'Prüfung der Köpfe angepasst', items: [
+    { type: 'fix', text: 'Eine automatische Prüfung der Köpfe kannte die neuen Ohren noch nicht und hielt die Auslieferung der glaubwürdigeren Menschen auf.' },
+  ] },
   { version: '0.185.0', date: '2026-12-15', title: 'Nachrichtenbilder: glaubwürdigere Menschen', items: [
     { type: 'besser', text: 'Menschen wirken glaubwürdiger: echte Proportionen, Hände und Schuhe, Kleiderfalten, Haar mit Volumen und schattierte Gesichter in der Großansicht.' },
     { type: 'besser', text: 'Wartende stehen nicht mehr alle gleich da – Hände in den Taschen, gefaltet oder an der Hüfte, Gewicht auf einem Bein. Gehende zeigen leichte Bewegungsunschärfe.' },
