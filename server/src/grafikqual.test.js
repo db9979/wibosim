@@ -128,3 +128,51 @@ test('Animationsebene: jeder Keyframe-Name nur einmal (ein doppelter Name übers
   const leben = fs.readFileSync(new URL('../public/js/art/v3/leben.js', import.meta.url), 'utf8');
   assert.ok(!/of\('walk'\)/.test(leben), 'keine gehende Figurenkopie über dem stehenden Bild');
 });
+
+// ------------------------------------------------------------------------ Licht wie im Foto: bekannte Mängel
+/** mittlere Helligkeit (0…1) eines SVG, gerastert mit resvg (wie der E-Ink-Weg, ohne Foto-Nachbearbeitung) */
+function meanLum(svg, w = 320) {
+  const px = new Resvg(svg, { fitTo: { mode: 'width', value: w } }).render().pixels;
+  let s = 0;
+  for (let i = 0; i < px.length; i += 4) s += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
+  return s / (px.length / 4) / 255;
+}
+
+test('Innenräume nachts im Kunstlicht: Fertigungshalle, Plenarsaal und Handelssaal nicht viel dunkler als am Tag', () => {
+  // vorher (0.179): Fertigungshalle nachts 59 % der Tageshelligkeit, Handelssaal 70 %; jetzt Deckenlicht wie am Tag
+  for (const [cat, motif] of [['technik', 'roboter'], ['politik', 'plenarsaal'], ['boerse', 'parkett']]) for (const seed of ['a', 'b']) {
+    const L = {};
+    for (const tod of ['day', 'night']) L[tod] = meanLum(renderV3(planScene({ seed, category: cat, motif, tod, w: 320, h: 180 }), { detail: 'list', label: false }));
+    assert.ok(L.night / L.day > 0.75, `${cat}:${motif}/${seed}: nachts ${(L.night / L.day * 100).toFixed(0)} % der Tageshelligkeit`);
+    assert.ok(L.night > 0.33, `${cat}:${motif}/${seed}: nachts zu dunkel (${L.night.toFixed(2)})`);
+  }
+});
+
+test('Inschriften von Staatskanzlei und Landgericht sind nachts hell auf angestrahltem Gebälk (lesbar), tagsüber dunkel eingetieft', () => {
+  const lum = (hex) => { const v = parseInt(hex.slice(1), 16); return (0.2126 * (v >> 16) + 0.7152 * ((v >> 8) & 255) + 0.0722 * (v & 255)) / 255; };
+  for (const [cat, motif, word] of [['politik', 'fahnen', 'STAATSKANZLEI'], ['krise', 'waage', 'LANDGERICHT']]) for (const framing of ['wide', 'close', 'low', 'high']) {
+    for (const tod of ['night', 'dusk', 'storm', 'day']) {
+      const svg = renderV3(planScene({ seed: 'schrift', category: cat, motif, tod, framing, w: 320, h: 180 }), { detail: 'big', label: false });
+      const fills = [...svg.matchAll(new RegExp(`<text [^>]*fill="(#[0-9a-f]{6})"[^>]*>${word}<`, 'g'))].map((m) => m[1]);
+      if (!fills.length) continue;   // zu klein zum Schreiben (weite Totale)
+      const top = fills[fills.length - 1];
+      if (tod === 'day') assert.ok(lum(top) < 0.4, `${word}/${framing}/Tag: Schrift nicht dunkel`);
+      else {
+        assert.ok(lum(top) > 0.7, `${word}/${framing}/${tod}: Schrift nicht hell (${top})`);
+        assert.ok(fills.length >= 2 && lum(fills[0]) < 0.15, `${word}/${framing}/${tod}: Schrift ohne dunklen Schatten`);
+      }
+    }
+  }
+});
+
+test('Tankstelle: der Preismast steht in jedem Ausschnitt ganz im Bild (Marke oben nicht abgeschnitten)', () => {
+  let n = 0;
+  for (const framing of ['wide', 'close', 'low', 'high']) for (let i = 0; i < 24; i++) for (const tod of ['day', 'night']) {
+    const svg = renderV3(planScene({ seed: `mast${i}`, category: 'verkehr', motif: 'tankstelle', tod, framing, w: 320, h: 180 }), { detail: 'big', label: false });
+    const tops = [...svg.matchAll(/<text x="[\d.]+" y="([\d.-]+)"[^>]*font-size="([\d.]+)"[^>]*>WIBOTANK</g)].map((m) => Number(m[1]) - Number(m[2]));
+    assert.ok(tops.length >= 1, 'keine Marke im Bild');
+    assert.ok(Math.min(...tops) >= 0, `mast${i}/${framing}/${tod}: Marke oben abgeschnitten (${Math.min(...tops).toFixed(0)} px)`);
+    n++;
+  }
+  assert.equal(n, 192);
+});

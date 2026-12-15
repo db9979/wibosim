@@ -3,7 +3,7 @@
 // Waage vor dem Gericht, Gewächshaus, gesperrter Grenzübergang, Kontrollpunkt mit Schranke und Straßensperre mit
 // Warnleuchten. Alles in Metern, auf dem Boden (Fußpunkt gemeldet), mit Licht aus einer Richtung, Kontakt- und
 // Schlagschatten, nachts mit echten Lichtquellen. Nur erfundene Namen.
-import { mix, lighten, darken, n, dq, P, R, C, E, Ln, G, O, glow, castPole, contact, castBox, lamp } from './core.js';
+import { mix, lighten, darken, n, dq, P, R, C, E, Ln, G, O, clamp, glow, castPole, contact, castBox, lamp } from './core.js';
 import { solid, shadowBox, rq, rqd, textAt, door, grid } from './bau3.js';
 import { standing } from './figur.js';
 import { car } from './bauten.js';
@@ -201,28 +201,31 @@ function pump(c, X, Z, col, on) {
   if (on) { const q = c.p(X, Y + 1.31, Z); hook(c, { t: 'led', x: q[0], y: q[1], r: c.sx(0.4, Z), col: '#8af0b0' }); }
   return s;
 }
-/** Preismast an der Einfahrt: Marke oben, drei Preise mit Ziffern (nachts leuchtend) */
-function pricePylon(c, X, Z, r, brand) {
-  const Y = c.ground(X, Z), on = lit(c), w = 1.9, h = 6.6;
+/**
+ * Preismast an der Einfahrt: Marke oben, drei Preise mit Ziffern (nachts leuchtend). Höhe h (m): bis 6,2 m wird nur
+ * der Stiel kürzer, darunter auch der Kasten (kleinere Preistafel, wie an engen Einfahrten).
+ */
+function pricePylon(c, X, Z, r, brand, h = 6.6) {
+  const k = clamp((h - 1.0) / 4.4, 0.6, 1), Y = c.ground(X, Z), on = lit(c), w = 1.9 * k, pole = h - 4.4 * k;
   c.foot('Preismast', X, Y, Z);
   shadowBox(c, X - w / 2, X + w / 2, Z, Z + 0.45, h, Y, 0.4);
   const base = r.range(1.62, 1.98);
   const rows = [['SUPER', base], ['SUPER E10', base - 0.06], ['DIESEL', base - r.range(0.04, 0.14)]];
-  let s = solid(c, X - 0.18, X + 0.18, Y, Y + 2.2, Z + 0.1, Z + 0.35, '#7a7e84', { snow: true });
-  s += solid(c, X - w / 2, X + w / 2, Y + 2.2, Y + h, Z, Z + 0.45, '#2a2e36', { snow: true, face: (nm, F, fw, fh, nv, ZZ) => {
+  let s = solid(c, X - 0.18, X + 0.18, Y, Y + pole, Z + 0.1, Z + 0.35, '#7a7e84', { snow: true });
+  s += solid(c, X - w / 2, X + w / 2, Y + pole, Y + h, Z, Z + 0.45, '#2a2e36', { snow: true, light: false, face: (nm, F, fw, fh, nv, ZZ) => {
     if (nm !== 'front') return '';
-    let t = P(F.q(0.08, fh - 0.95, fw - 0.08, fh - 0.08), on ? '#f4f2ec' : c.air('#f4f2ec', ZZ, 0.7)) + P(F.q(0.08, fh - 1.0, fw - 0.08, fh - 0.9), c.air(brand, ZZ, 0.7));
-    for (let i = 0; i < 3; i++) t += P(F.q(0.1, 0.25 + i * 1.05, fw - 0.1, 1.15 + i * 1.05), on ? '#0c0e12' : c.air('#14161a', ZZ, 0.8));
+    let t = P(F.q(0.08 * k, fh - 0.95 * k, fw - 0.08 * k, fh - 0.08 * k), on ? '#f4f2ec' : c.air('#f4f2ec', ZZ, 0.7)) + P(F.q(0.08 * k, fh - 1.0 * k, fw - 0.08 * k, fh - 0.9 * k), c.air(brand, ZZ, 0.7));
+    for (let i = 0; i < 3; i++) t += P(F.q(0.1 * k, (0.25 + i * 1.05) * k, fw - 0.1 * k, (1.15 + i * 1.05) * k), on ? '#0c0e12' : c.air('#14161a', ZZ, 0.8));
     return t;
   } });
   const ZZ = Z - 0.01;
-  s += textAt(c, X, Y + h - 0.65, ZZ, 0.3, 'WIBOTANK', on ? brand : c.air(brand, Z, 0.7), { weight: 800 });
+  s += textAt(c, X, Y + h - 0.65 * k, ZZ, 0.3 * k, 'WIBOTANK', on ? brand : c.air(brand, Z, 0.7), { weight: 800 });
   rows.forEach(([lab, pr], i) => {
-    const yb = Y + 2.2 + 0.25 + (2 - i) * 1.05;
-    s += textAt(c, X - w / 2 + 0.16, yb + 0.62, ZZ, 0.2, lab, on ? '#f4f2ec' : c.air('#e8e4dc', Z, 0.7), { anchor: 'start', weight: 700 });
-    s += textAt(c, X + w / 2 - 0.14, yb + 0.16, ZZ, 0.52, pr.toFixed(2).replace('.', ','), on ? '#ffcf4a' : c.air('#f2c230', Z, 0.6), { anchor: 'end', weight: 800 });
+    const yb = Y + pole + (0.25 + (2 - i) * 1.05) * k;
+    s += textAt(c, X - w / 2 + 0.16 * k, yb + 0.62 * k, ZZ, 0.2 * k, lab, on ? '#f4f2ec' : c.air('#e8e4dc', Z, 0.7), { anchor: 'start', weight: 700 });
+    s += textAt(c, X + w / 2 - 0.14 * k, yb + 0.16 * k, ZZ, 0.52 * k, pr.toFixed(2).replace('.', ','), on ? '#ffcf4a' : c.air('#f2c230', Z, 0.6), { anchor: 'end', weight: 800 });
   });
-  if (on) { const q = c.p(X, Y + h - 0.5, Z); s = glow({ ...c, L: 3 }, q[0], q[1], c.sx(2.4, Z), '#fff4e0', '#ffffff', 0.5) + s; hook(c, { t: 'led', x: q[0], y: c.p(X, Y + 3.4, Z)[1], r: c.sx(0.8, Z), col: '#ffcf4a' }); }
+  if (on) { const q = c.p(X, Y + h - 0.5 * k, Z); s = glow({ ...c, L: 3 }, q[0], q[1], c.sx(2.4 * k, Z), '#fff4e0', '#ffffff', 0.5) + s; hook(c, { t: 'led', x: q[0], y: c.p(X, Y + pole + 1.2 * k, Z)[1], r: c.sx(0.8 * k, Z), col: '#ffcf4a' }); }
   return s;
 }
 /** Tankstelle: Dach auf Stützen über zwei Zapfinseln, Autos an den Säulen, eine Kundin tankt, Shop mit Glasfront, Preismast */
@@ -297,8 +300,11 @@ function fuelItems(c, p, pl, r) {
     return s;
   } });
   // Preismast vorn an der Einfahrt, Mülleimer und Luftsäule
-  const Zm = Z0 - 4.2, Xm = X - sd * Math.min(10.5, halfW(c, Zm, 1) * 0.82 - 1);
-  items.push({ z: Zm, f: () => pricePylon(c, Xm, Zm, r.fork('preise'), brand) });
+  // Der Mast steht ganz im Bild: bei enger Bildwahl oder tiefer Kamera wird er kürzer (erst der Stiel, dann auch die
+  // Preistafel); er bleibt vor dem Tankstellendach, damit ihn das Dach nicht verdeckt
+  const top = c.H * 0.04, Zm = Z0 - 4.2;
+  const hm = clamp(c.camY + ((c.hz - top) * Zm) / c.f, 3.6, 6.6), Xm = X - sd * Math.min(10.5, halfW(c, Zm, 1) * 0.82 - 1);
+  items.push({ z: Zm, f: () => pricePylon(c, Xm, Zm, r.fork('preise'), brand, hm) });
   items.push({ z: zi + 0.3, f: () => { const xb = X + 7.6; c.foot('Eimer', xb, 0, zi + 0.3); return cylV(c, xb, zi + 0.3, 0, 0.9, 0.25, '#4a5058'); } });
   // Kundschaft zum Shop
   const kr = r.fork('kunden');

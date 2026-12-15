@@ -1,7 +1,7 @@
 // Stufe 3: Bauten und Fahrzeuge im Raum, die mehrere Kulissen nutzen – Häuser mit Fenstern, Giebeln und Läden,
 // Glastürme, Hallen, Autos, ferne Stadtsilhouetten. Jedes Ding meldet seinen Fußpunkt (Bodenkontakt-Prüfung) und
 // wirft seinen Schatten in die gemeinsame Schattenrichtung.
-import { castBox, contact, windows, mix, lighten, darken, n, dq, P, R, C, E, Ln, G, O, circ, glow } from './core.js';
+import { castBox, contact, aoFoot, faceLight, windows, mix, lighten, darken, n, dq, P, R, C, E, Ln, G, O, circ, glow } from './core.js';
 
 const FAC = ['#e9d8b4', '#dcb08a', '#cf9478', '#e6d09a', '#bcc8c2', '#d9c6b0', '#c9a37c', '#efe3c9', '#d8bfa0', '#b7bfcc'];
 const BRICK = ['#9a4a3a', '#8a4434', '#a85a42', '#7a3e30'];
@@ -16,7 +16,7 @@ export const facadeCol = (r) => r.pick(FAC);
 export function building(c, b, r) {
   const Y = b.Y ?? 0, zm = (b.z0 + b.z1) / 2;
   c.foot('Gebäude', (b.x0 + b.x1) / 2, Y, b.z0);
-  c.shadowOn(castBox(c, b.x0, b.x1, b.z0, b.z1, b.h + (b.gable ?? 0) * 0.6, Y));
+  c.shadowOn(castBox(c, b.x0, b.x1, b.z0, b.z1, b.h + (b.gable ?? 0) * 0.6, Y) + aoFoot(c, b.x0, b.x1, b.z0, Y, 0.4, 1.4));
   const T = c.T, snow = T.snow;
   let s = '';
   const glass = b.kind === 'glas';
@@ -70,6 +70,8 @@ export function building(c, b, r) {
     }
     // Schattenseite etwas kühler, Kante zur Sonne hell
     if (!T.diffuse && c.light(nv) < 0.1) f += P(F.q(0, 0, w, h), c.T.cool, O(0.12));
+    // Himmelslicht oben, Verdeckung am Fuß, Gegenlichtkante (core.js)
+    f += faceLight(c, name, F, w, h, Z);
     return f;
   });
   if (gh) {

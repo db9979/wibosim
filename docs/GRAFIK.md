@@ -139,7 +139,7 @@ Palette, Ausschnitt, Bildzeichen) und ist je Plan deterministisch; Listen- und G
 | Datei | Inhalt |
 |---|---|
 | `v3/kit.js` | 3D-Grundlage (aus dem Prototyp): Projektion `c.p(X, Y, Z)` mit einem Horizont und einem Fluchtpunkt, Quader, Flächen, Licht `c.shade`, Luftperspektive `c.air`, Verläufe und Filter mit Präfix-Kennungen, Bodenprüfung `c.foot` / `c.checkFeet` |
-| `v3/core.js` | Licht je Tageszeit (eine Sonnenrichtung, Farbe, Dunst, Schattenstärke), Kamera je Ausschnitt, Himmel, Wolken (immer über den Dächern), Kontakt- und Schlagschatten, Menschen, Bäume, Laternen, Bänke, Fahnen, Regen, Schnee, Bodennebel, Blitz, Nachbearbeitung |
+| `v3/core.js` | Licht je Tageszeit (eine Sonnenrichtung, Farbe, Dunst, Schattenstärke, Verdeckung, Himmelslicht, Gegenlicht), Kamera je Ausschnitt, Himmel mit Dunst am Horizont und Streulicht der Sonne, Wolken mit Volumen (immer über den Dächern), Kontakt- und Schlagschatten mit Halbschatten, Verdeckung am Wandfuß (`aoFoot`), Licht einer Fläche (`faceLight`), Menschen, Bäume, Laternen, Bänke, Fahnen, Regen, Schnee, Bodennebel, Blitz, Nachbearbeitung |
 | `v3/bauten.js` | Gebäude (Altbau, Büro, Glas, Bank, Haus, Halle, Speicher), Autos, ferne Stadt, Fernsehturm |
 | `v3/stadt.js` | Kulissen skyline, bankenviertel, altstadt, vorstadt (Platz mit Fugen, Querstraße, Häuserzeilen) |
 | `v3/wasser.js` | hafen, werft, kanal, bucht, promenade, fluss, kueste (Kai, Wasser mit senkrechter Spiegelung, Kräne, Schiffe) |
@@ -248,9 +248,9 @@ Als echte Szenen bereits früher neu (werke.js, szenen.js): Ölfeld, Gaslager, Z
 mit Geldautomat (Münzen).
 
 **Offen:** Gesichter der Porträts auf Leinwänden sind noch die alten flachen Porträts; Medaillen und Festhalle sind
-weiter Innenraum-Motive ohne eigene Szene; die Fertigungshalle ist nachts recht dunkel; die Inschriften von
-Staatskanzlei und Justizgebäude sind nachts schwach lesbar; die Reede in Nacht und Nahaufnahme liegt nahe am
-Großbild-Budget.
+weiter Innenraum-Motive ohne eigene Szene; die Reede in Nacht und Nahaufnahme liegt nahe am Großbild-Budget. (Seit
+„Licht wie im Foto“ behoben: Fertigungshalle nachts zu dunkel, Inschriften von Staatskanzlei und Landgericht nachts
+schwach lesbar, Preismast der Tankstelle bei enger Bildwahl abgeschnitten.)
 
 ### Foto-Nachbearbeitung (art/v3/foto.js)
 
@@ -299,6 +299,56 @@ die Canvas-Schritte deutlich billiger. Werte stehen im Browser unter `window.__w
 **Grenzen:** Regen- und Schneestriche im weichen Hintergrund werden mit weichgezeichnet (die Wetteranimation darüber
 bleibt scharf); Dinge vor der Schärfeebene bleiben scharf (kein Vordergrund-Bokeh), damit Gesichter lesbar bleiben;
 das Ergebnis liegt nur im Speicher der Sitzung (nach dem Neuladen wird neu gerechnet).
+
+### Licht wie im Foto (core.js)
+
+Dritter Schritt Richtung Pressefoto (nach der Foto-Nachbearbeitung): Licht und Schatten verhalten sich wie im Foto,
+ohne teure Filter. Alles hängt am Zeichenkontext, den `enrich` je Tageszeit setzt:
+
+| Kennzahl | Bedeutung | Tag | Dämmerung | Nacht | bedeckt, Regen, Schnee, Nebel |
+|---|---|---|---|---|---|
+| `c.aoK` | Stärke der Umgebungsverdeckung | 0,9 | 0,9 | 0,8 | 1,15 |
+| `c.skyK` | Himmelslicht oben auf senkrechten Flächen | 0,1 | 0,1 | 0 | 0,16 |
+| `c.rimK` | Gegenlicht- bzw. Lichtkante (0,22 + 0,85 × Anteil der Sonne hinter der Szene) | ≈ 0,3 | ≈ 1 | 0,3 (Laternen) | 0 |
+| `c.rimCol` | Farbe der Kante | Sonnenfarbe aufgehellt | warm | `#ffd9a0` | – |
+
+- **Halbschatten.** Lange Schlagschatten (`castBox`) laufen vom Fuß (deckend) zur Spitze (42 %) aus; der Verlauf
+  folgt der Schattenrichtung im Bild in 8 Stufen (gemeinsame Verläufe). Kronenschatten der Bäume haben einen weichen
+  Rand. Die Schattenebene wird im Großbild mit einem Weichzeichner (2,6) gerastert, das Listenbild ohne Filter. Ein
+  zweiter, gemischter Weichzeichner (feComposite) war teurer und bringt resvg (E-Ink) zum Absturz; ein Test verbietet ihn.
+- **Umgebungsverdeckung.** `contact()` ist ein radialer Verlauf mit dunklem Kern und weitem Hof (vier Stufen,
+  Deckkraft in Schritten von 0,04); `aoFoot()` legt einen nach vorn auslaufenden Streifen vor den Fuß von Gebäuden und
+  hohen Quadern (Schattenebene); `faceLight()` dunkelt senkrechte Flächen, die auf dem Boden stehen, im untersten
+  Meter ab (niedrige Stufen und Sockel nur schwach). Innenräume hatten Kantenschatten in allen Ecken schon vorher.
+- **Himmelslicht von oben.** `faceLight()` hellt große senkrechte Flächen (Großbild ab 56 px, Liste ab 90 px hoch) oben
+  mit dem Himmelston auf. Aufgerufen von `solid()` (bau3.js, abschaltbar mit `light: false`) und `building()`.
+- **Gegenlicht-Kanten.** Gebäude: helle Oberkante und Kante zur Sonnenseite (nur Großbild, Flächen ab 110 px).
+  Figuren (`koerper.js`): Bogen um Kopf und Schulter auf der Lichtseite (Kopfradius ab 4 px, Liste ab 6 px), die
+  vorhandene Rumpfkante richtet sich nach `rimK`.
+- **Himmel.** Dunst am Horizont steckt im Himmelsverlauf selbst (drei zusätzliche Stufen, heller und weniger
+  gesättigt, nachts Streulicht der Stadt). Steht die Sonne im Bild: weiter Hof, flaches warmes Band am Horizont unter
+  ihr, Glanz und Scheibe mit hellem Kern. Mond mit weitem Hof und angedeuteten Flecken.
+- **Wolken mit Volumen** (`cloud3`): Schattenkörper, darüber kleinere, zur Licht- und Oberseite versetzte Ballen,
+  helle Kuppen (in der Dämmerung warm), flache dunklere Unterseite; Großbild weich gezeichnet. Die geschlossene
+  Wolkendecke hat dreistufige Bänder (helle Oberkante, dunklere Unterseite).
+- **Innenräume im Kunstlicht.** Nachts, in der Dämmerung und bei Gewitter rechnet `innen.js` mit dem Licht der
+  Deckenleuchten (Grundhelligkeit 0,7, warmes Licht von oben, warmgraue Schatten); die Aussicht im Fenster behält das
+  Licht der Tageszeit. Gegenlicht innen höchstens 0,34.
+- **Inschriften** am Säulenportal (Zentralbank, Staatskanzlei, Landgericht): nachts, in der Dämmerung und bei
+  Gewitter strahlt ein Scheinwerfer das Gebälk an, die Buchstaben sind hell (Bronze) mit dunklem Schatten.
+- **Preismast** der Tankstelle: wird bei enger Bildwahl kürzer (erst der Stiel, unter 6,2 m auch die Preistafel,
+  mindestens 3,6 m), statt nach hinten unter das Dach zu rücken.
+
+**Kosten** (Messung mit Playwright, Chromium ohne Grafikkarte, CPU 4× gedrosselt, 44 Pläne aus allen Kulissen und
+Tageszeiten, Großbild 800 × 450 und Liste 400 × 225, Zeichnen + Rastern + Nachbearbeiten, je 88 Läufe abwechselnd vorher/nachher): Großbild Median 494 → 451 ms
+(p90 705 → 658), Liste Median 146 → 143 ms (p90 227 → 211) – also nicht langsamer; die Streuung der Messung liegt
+bei etwa ±10 %. Größen über die Prüfkorpora: Liste im Mittel 77,6 KB (vorher 72,6), Großbild 109,5 KB (vorher 105,8),
+beide unter den Budgets. Der E-Ink-Weg (resvg, Listenbild ohne Foto) ist unverändert nutzbar.
+
+**Prüfungen:** `grafikv3.test.js` (Kontakt-, Schlag- und Wandfußschatten, Licht einer Fläche, Kennzahlen je
+Tageszeit, Himmel mit Dunst, Sonne, Mond und Wolkenunterseite, E-Ink-Listenbild ohne gemischten Weichzeichner),
+`grafikqual.test.js` (Innenräume nachts mindestens 75 % der Tageshelligkeit, gerastert mit resvg; Inschriften nachts
+hell mit Schatten, tagsüber dunkel; Preismast in allen Ausschnitten ganz im Bild).
 
 ## Qualitätsstandard
 

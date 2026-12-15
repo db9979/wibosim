@@ -282,3 +282,93 @@ test('Stufe 3: Merkdaten für die Wetter-Animation – Regen schräg mit dem Win
   assert.equal(fx.hooks.filter((h) => h.t === 'bolt' || h.t === 'sun').length, 0);
   assert.ok(svg);
 });
+
+// ------------------------------------------------------------------------ Licht wie im Foto (Plan-Schritt 3)
+test('Licht: Kontaktschatten mit weichem Hof, Schlagschatten mit Halbschatten, Verdeckung am Wandfuß', async () => {
+  const { contact, castBox, aoFoot, faceLight } = await import('../public/js/art/v3/core.js');
+  const p = planScene({ seed: 'licht', category: 'boerse', motif: 'bankfassade', tod: 'day', bg: 'bankenviertel', framing: 'wide', w: 320, h: 180 });
+  const c = kitScene({ W: 1280, H: 720, L: 3, seed: 'licht', hz: 400, f: 900, camY: 3, sun: [0.5, 0.6, -0.4], haze: '#cddcea', hazeZ: 560, idp: 't' });
+  Object.assign(c, { T: { skyCol: '#9cc4e8', sky: ['#3d7cc2', '#d6e6f1'] }, shA: 0.34, shadowV: [-0.8, 0.6], shCol: '#1c2448', side: 1, aoK: 0.9, skyK: 0.1, rimK: 0.6, rimCol: '#fff8ea', ground: () => 0 });
+  // Kontaktschatten: ein radialer Verlauf, der dunkel beginnt und in mehreren Stufen weich ausläuft (kein harter Rand)
+  const k = contact(c, 0, 0, 20, 1, 0.6, 0.4);
+  assert.match(k, /<ellipse [^>]*fill="url\(#t\w+\)"/);
+  const stops = (id) => (c.defs.join('').match(new RegExp(`id="${id}"[^]*?</(?:radial|linear)Gradient>`))[0].match(/<stop/g) ?? []).length;
+  assert.ok(stops(k.match(/url\(#(t\w+)\)/)[1]) >= 4, 'Kontaktschatten ohne weichen Hof');
+  // langer Schlagschatten: Verlauf vom Fuß (deckend) zur Spitze (heller); kurzer: einfarbig
+  assert.match(castBox(c, -1, 1, 20, 21, 12), /fill="url\(#t\w+\)"/);
+  assert.match(castBox(c, -1, 1, 20, 21, 0.2), new RegExp(`fill="${c.shCol}"`));
+  assert.equal(castBox({ ...c, shA: 0 }, -1, 1, 20, 21, 12), '', 'bei bedecktem Himmel kein Schlagschatten');
+  // Wandfuß: Streifen vor der Wand, nach vorn auslaufend; ohne Verdeckung (aoK 0) nichts
+  assert.match(aoFoot(c, -5, 5, 20, 0, 0.4, 1.2), /<path d="M[^"]+" fill="url\(#t\w+\)"/);
+  assert.equal(aoFoot({ ...c, aoK: 0 }, -5, 5, 20), '');
+  // Fläche: Himmelslicht oben und Verdeckung am Fuß nur, wenn sie auf dem Boden steht; Gegenlichtkante bei rimK
+  const F = c.face([-6, 0, 20], [1, 0, 0]);
+  const onGround = faceLight(c, 'front', F, 12, 14, 20, true), lifted = faceLight(c, 'front', F, 12, 14, 20, false);
+  const lastStop = (s) => { const id = s.match(/url\(#(t\w+)\)/)[1]; return c.defs.join('').match(new RegExp(`id="${id}"[^]*?</linearGradient>`))[0].match(/<stop[^>]*>/g).pop(); };
+  assert.match(lastStop(onGround), /stop-color="#0a0f1e"/, 'Fuß der Wand nicht abgedunkelt');
+  assert.doesNotMatch(lastStop(lifted), /#0a0f1e/, 'schwebende Fläche bekommt keine Bodenverdeckung');
+  assert.match(onGround, /stroke="[^"]+"[^>]*stroke-linecap="round"/, 'keine Gegenlichtkante');
+  assert.doesNotMatch(faceLight({ ...c, rimK: 0 }, 'front', F, 12, 14, 20), /stroke=/, 'bei bedecktem Himmel keine Lichtkante');
+  assert.equal(faceLight(c, 'front', c.face([0, 0, 200], [1, 0, 0]), 1, 1, 200), '', 'kleine Flächen bleiben unberührt');
+  assert.ok(p);
+});
+
+/** Zeichenkontext mit Licht wie in renderV3 (ohne zu zeichnen) */
+async function lightCtx(tod, o = {}) {
+  const core = await import('../public/js/art/v3/core.js');
+  const { rng } = await import('../public/js/art/rng.js');
+  const p = planScene({ seed: o.seed ?? 'licht', category: 'firmen', motif: 'glasturm', tod, bg: 'skyline', framing: o.framing ?? 'wide', w: 320, h: 180 });
+  const S = core.setup(p, rng(`${p.key}|v3`).fork('licht'));
+  const c = kitScene({ W: 1280, H: 720, L: 3, seed: 'k', hz: S.hz, f: S.cam.f, camY: S.cam.camY, sun: S.sun, sunCol: S.T.sunCol, skyCol: S.T.skyCol, amb: S.T.amb, haze: S.T.haze, hazeZ: S.T.hazeZ, idp: 'h' });
+  core.enrich(c, S, p, !!o.lite);
+  return { c, core, T: S.T };
+}
+
+test('Licht je Tageszeit: Gegenlicht in der Dämmerung, keine Lichtkante bei bedecktem Himmel, Verdeckung bei Wolken am stärksten', async () => {
+  const L = {};
+  for (const tod of TOD_KEYS) L[tod] = (await lightCtx(tod)).c;
+  assert.ok(L.dusk.rimK > 0.8 && L.dawn.rimK > 0.8, 'tiefe Sonne hinter der Szene: kräftige Gegenlichtkante');
+  assert.ok(L.day.rimK > 0 && L.day.rimK < 0.5, 'Tag: Sonne im Rücken, schwache Kante');
+  for (const tod of ['overcast', 'rain', 'storm', 'snow', 'fog']) {
+    assert.equal(L[tod].rimK, 0, `${tod}: keine Lichtkante`);
+    assert.ok(L[tod].aoK > L.day.aoK, `${tod}: Verdeckung kräftiger als bei Sonne`);
+  }
+  assert.equal(L.night.skyK, 0, 'nachts kein Himmelslicht');
+  assert.ok(L.night.rimK > 0 && L.night.rimK < 0.5, 'nachts nur schwaches Kantenlicht (Laternen)');
+});
+
+test('Himmel: Dunst am Horizont im Verlauf, Sonnenscheibe mit Streulicht, Mond mit Hof, Wolken mit dunklerer Unterseite', async () => {
+  // Dämmerung (Sonne steht im Bild): Verlauf mit zusätzlichen Dunst-Stufen, Hof, Band am Horizont, Scheibe mit hellem Kern
+  let seen = 0;
+  for (const seed of ['a', 'b', 'c', 'd', 'e', 'f']) {
+    const { c, core, T } = await lightCtx('dusk', { seed });
+    const sky = core.skyLayer(c), defs = c.defs.join('');
+    const first = defs.match(/<linearGradient[^>]*>(.*?)<\/linearGradient>/)[1];
+    assert.ok((first.match(/<stop/g) ?? []).length >= T.sky.length + 2, 'kein Dunst im Himmelsverlauf');
+    if (c.sunScreen[1] < c.hz && c.sunScreen[0] > -200 && c.sunScreen[0] < 1480) {
+      seen++;
+      assert.match(defs, /#fffdf4/, 'Sonnenscheibe ohne hellen Kern');
+      assert.ok((sky.match(/<rect /g) ?? []).length >= 3, 'Streulicht fehlt (Hof und Band am Horizont)');
+    }
+  }
+  assert.ok(seen >= 2, 'Prüfung hat keine Sonne im Bild gesehen');
+  // Nacht: Mond mit weitem Hof
+  const n = await lightCtx('night');
+  assert.match(n.core.skyLayer(n.c), /<circle [^>]*r="170"/);
+  // Wolken: jede Haufenwolke hat eine Unterseite im Schattenton (Verlauf zu cloudSh), auf die Wolkenform beschnitten
+  const d = await lightCtx('day', { seed: 'wolke' });
+  const cl = d.core.cloudLayer(d.c);
+  assert.match(cl, /clip-path="url\(#h\w+\)"/);
+  assert.ok(d.c.defs.join('').includes(`stop-color="${d.T.cloudSh}"`), 'Wolkenunterseite fehlt');
+});
+
+test('Licht: E-Ink-Weg ohne Foto-Nachbearbeitung unverändert nutzbar (Listenbild, deterministisch, gültig)', () => {
+  for (const tod of ['day', 'dusk', 'night', 'rain', 'snow', 'fog']) {
+    const p = planScene({ seed: 'eink', category: 'politik', motif: 'fahnen', tod, w: 320, h: 180 });
+    const a = renderV3(p, { detail: 'list', idp: 'e', label: false }), b = renderV3(p, { detail: 'list', idp: 'e', label: false });
+    assert.equal(a, b);
+    assert.equal(XMLValidator.validate(a), true, tod);
+    // keine gemischten Weichzeichner (feComposite) in der Schattenebene: resvg rastert das nicht sicher
+    assert.doesNotMatch(a, /feComposite[^>]*arithmetic/);
+  }
+});
