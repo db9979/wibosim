@@ -216,8 +216,8 @@ body[data-view="news"] #v-news, body[data-view="hilfe"] #v-hilfe, body[data-view
 .badge-s.battle { background: color-mix(in srgb, var(--gold) 18%, transparent); color: var(--gold); }
 .badge-s .gl { border: 0; }
 /* Kursblitz: nur die Ziffern kurz einfärben (kein Farbblock) */
-.flash-up { animation: fu .6s ease-out; } .flash-down { animation: fd .6s ease-out; }
-@keyframes fu { from { color: var(--up); } } @keyframes fd { from { color: var(--down); } }
+.flash-up { animation: fu 1.8s ease-out; } .flash-down { animation: fd 1.8s ease-out; }
+@keyframes fu { 0%, 30% { color: var(--up); } } @keyframes fd { 0%, 30% { color: var(--down); } }
 
 /* Aktienkopf & Chart */
 .stock-head { padding: 12px 14px 6px; }
@@ -9396,11 +9396,11 @@ body:is([data-tv="list"], [data-tv="terminal"], [data-tv="heat"]) .tv-host { dis
 .tv-host { --tv-h: calc(100dvh - var(--top-h, 104px) - 70px); }
 body.has-ticker .tv-host { --tv-h: calc(100dvh - var(--top-h, 104px) - 106px); }
 /* Flackern bei Kursänderung: zwei gleiche Animationen im Wechsel – Neustart ohne erzwungenes Layout */
-@keyframes tvFu1 { from { background-color: var(--gain-soft); color: var(--gain); } }
-@keyframes tvFu2 { from { background-color: var(--gain-soft); color: var(--gain); } }
-@keyframes tvFd1 { from { background-color: var(--loss-soft); color: var(--loss); } }
-@keyframes tvFd2 { from { background-color: var(--loss-soft); color: var(--loss); } }
-.fu1 { animation: tvFu1 .6s ease-out; } .fu2 { animation: tvFu2 .6s ease-out; } .fd1 { animation: tvFd1 .6s ease-out; } .fd2 { animation: tvFd2 .6s ease-out; }
+@keyframes tvFu1 { 0%, 30% { background-color: var(--gain-soft); color: var(--gain); } }
+@keyframes tvFu2 { 0%, 30% { background-color: var(--gain-soft); color: var(--gain); } }
+@keyframes tvFd1 { 0%, 30% { background-color: var(--loss-soft); color: var(--loss); } }
+@keyframes tvFd2 { 0%, 30% { background-color: var(--loss-soft); color: var(--loss); } }
+.fu1 { animation: tvFu1 1.8s ease-out; } .fu2 { animation: tvFu2 1.8s ease-out; } .fd1 { animation: tvFd1 1.8s ease-out; } .fd2 { animation: tvFd2 1.8s ease-out; }
 @media (prefers-reduced-motion: reduce) { .fu1, .fu2, .fd1, .fd2 { animation: none; } }
 
 /* ---- Liste */
