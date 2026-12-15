@@ -127,3 +127,62 @@ button.mw-bl { background: none; border: 0; padding: 0; font: inherit; color: va
   .mw-stk td:first-child { grid-column: 1 / -1; }
   .mw-stk tr { border-bottom: 1px solid var(--row-line, rgba(127,127,127,.18)); }
 }
+/* Klartext je Aktie (Mein Tag, Handel „Warum bewegt sich der Kurs?“): Satz, Balken, „Was heißt das für mich?“, Wirkungskette */
+.mw-fazit { margin: 0; padding: 8px 10px; border-radius: var(--r-md, 8px); background: var(--panel2, rgba(127,127,127,.08)); border-left: 3px solid var(--accent, #3b82f6); line-height: 1.5; }
+.mw-stocks > li { padding: 8px 0; border-bottom: 1px solid var(--row-line, rgba(127,127,127,.18)); }
+.mw-stocks > li:last-child { border-bottom: 0; }
+.mw-st { display: grid; gap: 6px; min-width: 0; }
+.mw-st-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-weight: 600; }
+.mw-st-h .num { font-variant-numeric: tabular-nums; }
+.mw-st-t { margin: 0; line-height: 1.5; font-size: var(--fs-base, 14px); }
+.mw-pb { display: grid; gap: 2px; }
+.mw-pb-ends { display: flex; justify-content: space-between; font-size: var(--fs-xs, 11px); }
+.mw-pb-bar { position: relative; display: block; height: 14px; border-radius: 4px; background: var(--panel3, rgba(127,127,127,.15)); overflow: hidden; }
+.mw-pb-bar::after { content: ''; position: absolute; left: calc(50% - .5px); top: 0; bottom: 0; width: 1px; background: var(--muted); opacity: .6; }
+.mw-pb-s { position: absolute; top: 0; bottom: 0; }
+.mw-pb-s.pos, .mw-pb-sw.pos { background: var(--gain-fill, var(--gain)); }
+.mw-pb-s.neg, .mw-pb-sw.neg { background: var(--loss-fill, var(--loss)); }
+/* Ursachen unterscheiden sich in der Helligkeit (und beim Handel ohne Nachricht im Muster), die Richtung in der Farbe */
+.mw-pb-s.p-markt, .mw-pb-sw.p-markt { opacity: .72; }
+.mw-pb-s.p-branche, .mw-pb-sw.p-branche { opacity: .5; }
+.mw-pb-s.p-handel, .mw-pb-sw.p-handel { opacity: .6; background-image: repeating-linear-gradient(135deg, transparent 0 3px, rgba(255,255,255,.35) 3px 5px); }
+.mw-pb-s + .mw-pb-s { box-shadow: inset 1px 0 0 var(--panel, #fff); }
+.mw-pb-net { position: absolute; top: -1px; bottom: -1px; width: 3px; margin-left: -1.5px; background: var(--text); border-radius: 2px; z-index: 1; }
+.mw-pb-leg { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 12px; color: var(--muted); }
+.mw-pb-leg li { display: inline-flex; align-items: center; gap: 4px; }
+.mw-pb-sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+.mw-me { padding: 6px 10px; border-radius: var(--r-md, 8px); background: var(--panel2, rgba(127,127,127,.08)); border: 1px solid var(--line, rgba(127,127,127,.25)); }
+.mw-me p { margin: 2px 0 0; line-height: 1.45; }
+.mw-st-d > summary, .mw-cz > summary { cursor: pointer; font-size: var(--fs-sm, 13px); color: var(--link, inherit); padding: 4px 0; }
+.mw-st-l { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 2px; font-size: var(--fs-sm, 13px); }
+.mw-st-r, .mw-cz > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.mw-st-r { padding: 4px 0 4px 16px; }
+.mw-st-r > span:first-child { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 2px; }
+.mw-cz > summary { color: var(--text); grid-template-columns: 12px minmax(0, 1fr) auto; list-style: none; }
+.mw-cz > summary::-webkit-details-marker { display: none; }
+.mw-cz > summary::before { content: '▸'; color: var(--muted); transition: transform .15s; }
+.mw-cz[open] > summary::before { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .mw-cz > summary::before { transition: none; } }
+.mw-cz-l { overflow-wrap: anywhere; }
+.mw-st-l .num, .mw-cz .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mw-chain { list-style: none; margin: 6px 0 8px; padding: 0; display: flex; flex-wrap: wrap; align-items: stretch; gap: 4px 0; font-size: var(--fs-sm, 13px); }
+.mw-chain li { position: relative; display: grid; gap: 1px; align-content: start; flex: 1 1 140px; min-width: 0; padding: 6px 8px; margin-right: 18px; border-radius: var(--r-sm, 6px); background: var(--panel2, rgba(127,127,127,.08)); border: 1px solid var(--line, rgba(127,127,127,.2)); overflow-wrap: anywhere; }
+.mw-chain li:not(:last-child)::after { content: '→'; position: absolute; right: -15px; top: 50%; transform: translateY(-50%); color: var(--muted); font-weight: 700; }
+.mw-chain li:last-child { margin-right: 0; }
+.mw-chain li { color: var(--text); }
+.mw-chain li.c-kurs { font-weight: 600; }
+.mw-card .mw-bars li.is-rest .mw-bl { white-space: normal; }
+.mw-chain-h { margin: 8px 0 0; display: flex; align-items: center; gap: 2px; }
+@media (max-width: 760px) {
+  .mw-chain { flex-direction: column; gap: 14px; }
+  .mw-chain li { flex: none; margin-right: 0; }
+  .mw-chain li:not(:last-child)::after { content: '↓'; right: auto; left: 14px; top: auto; bottom: -15px; transform: none; }
+}
+/* Am Finger: Tippziele der Marktanalyse mindestens 32 px hoch */
+@media (pointer: coarse), (max-width: 760px) {
+  .mw-card summary, .mw-st summary { min-height: 32px; padding-top: 6px; padding-bottom: 6px; line-height: 20px; box-sizing: border-box; }
+  .mw-card .help-q, .mw-st .help-q { width: 32px; height: 32px; }
+  .mw-mki { min-height: 32px; }
+  .mw-st-n.linkish, .mw-bl.linkish { min-height: 32px; display: inline-flex; align-items: center; }
+  .mw-card .btn.small { min-height: 32px; }
+}

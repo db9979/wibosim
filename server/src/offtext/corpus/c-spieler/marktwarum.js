@@ -52,7 +52,7 @@ const RULES = {
       '{g.nom|cap} {g|num:erklärt:erklären} {grundPp} der Indexbewegung[?zwei:, unter den Firmen folgt {w1.name} ({w1.ch})][?!zwei:, der Rest kommt aus dem Handel].',
     ] },
     { if: '!A_rot & !grundWirkt', t: [
-      '[Meldungen oder neue Zahlen gibt es kaum|Ein klarer Anlass fehlt|Die Kursursachen nennen kaum Ereignisse], [die Bewegung kommt vor allem aus dem Handel|fast alles ist Orderfluss|den Großteil machen Aufträge ohne Anlass][?zwei: bei {w0.name} und {w1.name}][?!zwei: im {ix}].',
+      '[Meldungen oder neue Zahlen gibt es kaum|Ein klarer Anlass fehlt|Die Kursursachen nennen kaum Ereignisse], [die Bewegung kommt vor allem aus dem Handel|fast alles ist Kaufen und Verkaufen ohne Nachricht|den Großteil machen Aufträge ohne Anlass][?zwei: bei {w0.name} und {w1.name}][?!zwei: im {ix}].',
       '[Nur {erklaert} der Bewegung erklären Ereignisse|Erklärt sind nur {erklaert} der Bewegung|Gerade {erklaert} gehen auf Ereignisse zurück], [der Rest von {handelPpd} kommt aus dem Handel|den Rest von {handelPpd} tragen Orders ohne Anlass][?zwei:; auch {w1.name} ({w1.ch}) spielt mit].',
     ] },
   ],
@@ -63,7 +63,7 @@ const RULES = {
       '[Ein solcher Sprung ohne Anlass ist ungewöhnlich|Ohne Anlass ist so ein Ausschlag selten|Nicht jede Bewegung hat einen Grund in den Nachrichten], [wie es bei {r0.name} dazu kam, wird gerade geprüft|bei {r0.name} lohnt deshalb ein Blick auf den Kursverlauf|den Fall {r0.name} prüft die Börsenaufsicht].',
     ] },
     { if: 'H_ueberreaktion', t: [
-      '[Anleger reagieren manchmal stärker als der Anlass selbst|Der Handel legt oft noch etwas drauf|Auf eine Nachricht folgt nicht selten eine Übertreibung]; hier [kommen|legt der Orderfluss] noch {handelPp} [aus dem Handel dazu|obendrauf][?w0:, gut sichtbar bei {w0.name}].',
+      '[Anleger reagieren manchmal stärker als der Anlass selbst|Der Handel legt oft noch etwas drauf|Auf eine Nachricht folgt nicht selten eine Übertreibung]; hier [kommen|legen Käufer und Verkäufer] noch {handelPp} [aus dem Handel dazu|obendrauf][?w0:, gut sichtbar bei {w0.name}].',
       '[Hier sieht man eine typische Überreaktion|Das sieht nach einer Überreaktion aus|So etwas nennt man eine Überreaktion]: Der Anlass bringt {grundPp}, der Handel legt {handelPp} [dazu|obendrauf][?w0:, [etwa|besonders] bei {w0.name}][?!w0: im {ix}].',
     ] },
     { if: 'H_szenario', t: [
@@ -92,7 +92,7 @@ const RULES = {
     ] },
     { if: 'H_gegenlaeufig', t: [
       '[Spannend|Interessant|Bemerkenswert] ist, dass {g.nom} eigentlich in die andere Richtung {g|num:zieht:ziehen}, der Handel sich aber durchsetzt[?w0:, etwa bei {w0.name}][?!w0: im {ix}].',
-      'Anlass und Kurs laufen heute auseinander[?w0:, auch bei {w0.name}][?!w0: im {ix}]; [das kommt vor, wenn viele Anleger anders denken|das passiert, wenn der Handel stärker ist als die Nachricht|manchmal überwiegt eben der Orderfluss].',
+      'Anlass und Kurs laufen heute auseinander[?w0:, auch bei {w0.name}][?!w0: im {ix}]; [das kommt vor, wenn viele Anleger anders denken|das passiert, wenn der Handel stärker ist als die Nachricht|manchmal überwiegen eben Käufe und Verkäufe ohne neue Nachricht].',
     ] },
     { if: 'H_marktschwung', t: [
       '[Heute bewegen sich fast alle Aktien gemeinsam|Der ganze Markt zieht heute in eine Richtung|Heute schwingt der ganze Markt mit] ({marktPp} im {ix}), auch ohne eine bestimmte Nachricht[?w0:; {w0.name} macht das mit].',

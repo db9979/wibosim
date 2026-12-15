@@ -30,6 +30,7 @@ import { KiSaver } from './kisave.js';
 import { offRender } from './offtext/index.js';
 import { kiValidate, DIGITS_HINT } from './kicheck.js';
 import { exLast } from './offex.js';
+import { themeOf, stockText, stockParts, chainSteps, dayFazit, typicalDay, usualMove } from './marketwhytext.js';
 
 /** Grenzwerte (Einstellungen unter Markt, hier die Vorgaben) */
 export const MW_DEFAULTS = { mwIndexPct: 3, mwExplainedPct: 50, mwRedPct: 10, mwStockPct: 5, mwConcPct: 35, mwConcMinEur: 20_000, mwEverySec: 20 };
@@ -431,14 +432,19 @@ export class MarketWhy {
     const pickSyms = new Set([...ic.rows.slice(0, 3).map((r) => r.symbol), ...sorted.slice(0, 2).map((x) => x.s.symbol), ...sorted.slice(-2).map((x) => x.s.symbol),
       ...[...per.values()].filter((x) => x.ampel !== 'gruen').sort((a, b) => Math.abs(b.ch) - Math.abs(a.ch)).slice(0, 3).map((x) => x.s.symbol)]);
     const contribOf = new Map(ic.rows.map((r) => [r.symbol, r]));
-    const stocks = [...pickSyms].map((sym) => per.get(sym)).filter(Boolean).map((x) => {
-      const r = contribOf.get(x.s.symbol);
-      return {
-        symbol: x.s.symbol, name: x.s.name, sector: x.s.sector, change: r2(x.ch), inIndex: !!r, contrib: r ? r2(r.contrib) : null, points: r ? r1(r.points) : null,
-        causes: x.d.causes.slice(0, 4).map((c) => ({ label: causeLabel(c.label), group: c.group, pct: r2(c.pct), news: c.label.startsWith('Nachricht: ') ? this.#newsId(c.label.slice(11)) : null })),
-        rest: r2(x.d.rest), markt: r2(x.f.markt), branche: r2(x.f.branche), idio: r2(x.f.idio), explained: r2(x.d.explained), events: x.d.events, ampel: x.ampel,
-      };
-    }).sort((a, b) => (b.ampel === 'rot') - (a.ampel === 'rot') || Math.abs(b.contrib ?? 0) - Math.abs(a.contrib ?? 0) || Math.abs(b.change) - Math.abs(a.change)).slice(0, 8);
+    // Klartext (marketwhytext.js): Thema je Ursache, betroffene Werte je Ursache (Wirkungskette), Tagesfazit
+    const newsBy = new Map((Array.isArray(g.news) ? g.news : []).map((n) => [n.title, n]));
+    const hits = new Map();   // Ursache → [{symbol, name, pct}]
+    for (const x of per.values()) {
+      for (const c of x.d.causes) {
+        const n = c.label.startsWith('Nachricht: ') ? newsBy.get(c.label.slice(11)) ?? null : null;
+        Object.assign(c, themeOf(c.label, n, c.group), { newsObj: n });
+        if (Math.abs(c.pct) >= 0.05) { const h = hits.get(c.label) ?? []; h.push({ symbol: x.s.symbol, name: x.s.name, pct: c.pct }); hits.set(c.label, h); }
+      }
+    }
+    for (const h of hits.values()) h.sort((p, q) => Math.abs(q.pct) - Math.abs(p.pct));
+    this.per = { day: g.day, per, contribOf, hits };
+    const stocks = [...pickSyms].map((sym) => per.get(sym)).filter(Boolean).map((x) => this.#entry(x)).sort((a, b) => (b.ampel === 'rot') - (a.ampel === 'rot') || Math.abs(b.contrib ?? 0) - Math.abs(a.contrib ?? 0) || Math.abs(b.change) - Math.abs(a.change)).slice(0, 8);
     const reds = [...per.values()].filter((x) => x.ampel === 'rot').map((x) => ({ symbol: x.s.symbol, name: x.s.name, change: r2(x.ch) }));
     const ampel = marketAmpel({ move, explained, reds }, cfg);
     // Handel: Anteile je Teilnehmerart (gesamt und je relevantem Wert), Konzentration je Konto
@@ -476,6 +482,7 @@ export class MarketWhy {
       conc: conc.slice(0, 12),
       cfg: { indexPct: cfg.mwIndexPct, explainedPct: cfg.mwExplainedPct, redPct: cfg.mwRedPct, stockPct: cfg.mwStockPct, concPct: cfg.mwConcPct },
     };
+    full.fazit = dayFazit(full.index, [...per.values()].map((x) => ({ name: x.s.name, sector: x.s.sector, change: x.ch, causes: x.d.causes })));
     full.timeline = this.#timeline(members, base, labels, now);
     full.recs = recommend(full, cfg);
     full.line = briefLine(full);
@@ -483,6 +490,87 @@ export class MarketWhy {
   }
 
   #newsId(title) { return this.g.news?.find?.((n) => n.title === title)?.id ?? null; }
+
+  /** Wirkungskette einer Ursache (marketwhytext.chainSteps) mit den am stärksten betroffenen Werten; stock: nur dieser Wert */
+  #chain(label, stock = null) {
+    const ctx = this.per;
+    if (!ctx) return null;
+    const all = ctx.hits.get(label) ?? [];
+    const hit = stock ? all.filter((h) => h.symbol === stock) : all;
+    if (!hit.length) return null;
+    const x = ctx.per.get(hit[0].symbol);
+    const c = x?.d.causes.find((y) => y.label === label);
+    if (!c) return null;
+    const n = c.newsObj;
+    return chainSteps({ label, theme: c.theme, ev: c.ev, news: n ? { title: n.title, symbol: n.symbol ?? null, sectors: n.sectors ?? [] } : null }, hit.slice(0, 3),
+      { nameOf: (sym) => this.g.stocks.get(sym)?.name ?? sym });
+  }
+
+  /** übliche Tagesbewegung eines Werts (aus den letzten Tagesschlüssen, je Handelstag zwischengespeichert) */
+  #typical(s) {
+    if (this.tyDay !== this.g.day) { this.tyDay = this.g.day; this.ty = new Map(); }
+    let v = this.ty.get(s.symbol);
+    if (v === undefined) {
+      let closes = [];
+      try { closes = (this.g.store?.dailyBars?.(s.symbol, 21) ?? []).filter((b) => b.day < this.g.day).map((b) => b.c); } catch { closes = []; }
+      v = typicalDay(closes, s.vol ?? 0.3, this.g.cfg?.daysPerYear ?? 252);
+      this.ty.set(s.symbol, v);
+    }
+    return v;
+  }
+
+  /** Eintrag je Wert für die Anzeige: Ursachen (mit Thema und Wirkungskette), Zerlegung, Klartext, übliche Schwankung */
+  #entry(x) {
+    const ctx = this.per;
+    const r = ctx?.contribOf.get(x.s.symbol);
+    const e = {
+      symbol: x.s.symbol, name: x.s.name, sector: x.s.sector, sectorName: SECTORS[x.s.sector]?.name ?? x.s.sector, change: r2(x.ch), inIndex: !!r, contrib: r ? r2(r.contrib) : null, points: r ? r1(r.points) : null,
+      causes: x.d.causes.slice(0, 4).map((c) => ({ label: causeLabel(c.label), group: c.group, pct: r2(c.pct), news: c.label.startsWith('Nachricht: ') ? this.#newsId(c.label.slice(11)) : null,
+        theme: c.theme, ev: c.ev, isNews: c.label.startsWith('Nachricht: '), chain: this.#chain(c.label, x.s.symbol) })),
+      rest: r2(x.d.rest), markt: r2(x.f.markt), branche: r2(x.f.branche), idio: r2(x.f.idio), explained: r2(x.d.explained), events: x.d.events, ampel: x.ampel,
+    };
+    // weitere Ursachen (über die vier gezeigten hinaus) zählen im Balken unter „Meldungen und Ereignisse“ mit
+    e.eventPct = r2(x.d.eventPct);
+    e.parts = stockParts(e);
+    e.text = stockText({ ...e, causes: x.d.causes.map((c) => ({ label: c.label, pct: c.pct, theme: c.theme, ev: c.ev, isNews: c.label.startsWith('Nachricht: ') })) }, { seed: String(this.g.day) });
+    const ty = this.#typical(x.s);
+    e.typical = r2(ty);
+    e.usual = usualMove(x.ch, ty);
+    return e;
+  }
+
+  /**
+   * Werte im eigenen Depot (Hauptkonto): Klartext, Zerlegung und „Was heißt das für mich?“ – Betrag heute in Euro und
+   * Einordnung gegen die übliche Schwankung. Nur eigene Positionen, keine Daten anderer Konten.
+   */
+  mine(p) {
+    if (!p?.positions) return [];
+    if (!this.per || this.per.day !== this.g.day) this.analysis();
+    const ctx = this.per;
+    if (!ctx) return [];
+    const out = [];
+    for (const [sym, pos] of Object.entries(p.positions)) {
+      const qty = Number(pos?.qty) || 0;
+      const x = ctx.per.get(sym);
+      if (!qty || !x) continue;
+      const e = this.#entry(x);
+      e.qty = qty;
+      e.eur = Math.round(qty * (exLast(x.s) - x.s.prevClose) * 100) / 100;
+      out.push(e);
+    }
+    return out.sort((a, b) => Math.abs(b.eur) - Math.abs(a.eur)).slice(0, 12);
+  }
+
+  /** Klartext eines einzelnen Werts (Handel „Warum bewegt sich der Kurs?“); mit Konto: eigener Betrag heute */
+  stockWhy(symbol, p = null) {
+    this.analysis();
+    const x = this.per?.per.get(String(symbol ?? ''));
+    if (!x) return null;
+    const e = this.#entry(x);
+    const qty = Number(p?.positions?.[x.s.symbol]?.qty) || 0;
+    if (qty) { e.qty = qty; e.eur = Math.round(qty * (exLast(x.s) - x.s.prevClose) * 100) / 100; }
+    return e;
+  }
 
   /** Zeitleiste: Indexkurve des Tages und Marker (Meldungen, Szenario, Zentralbank, Politik, große Orders) */
   #timeline(members, base, labels, now) {
@@ -497,7 +585,7 @@ export class MarketWhy {
     const kindOf = (L) => (L.group === 'szenario' ? 'szenario' : L.group === 'zentralbank' ? 'zins' : L.group === 'politik' ? 'politik' : L.group === 'nachrichten' ? 'news' : L.group === 'unternehmen' ? 'firma' : 'ereignis');
     for (const L of [...labels.values()].filter((x) => Math.abs(x.contrib) >= 0.08).sort((a, b) => Math.abs(b.contrib) - Math.abs(a.contrib)).slice(0, 10)) {
       const isNews = L.label.startsWith('Nachricht: ');
-      mk.push({ ts: Math.max(from, Math.min(to, L.ts || from)), pre: (L.ts || 0) < from, kind: kindOf(L), label: causeLabel(L.label), contrib: r2(L.contrib), symbol: L.symbols[0] ?? null, news: isNews ? this.#newsId(L.label.slice(11)) : null });
+      mk.push({ ts: Math.max(from, Math.min(to, L.ts || from)), pre: (L.ts || 0) < from, kind: kindOf(L), label: causeLabel(L.label), contrib: r2(L.contrib), symbol: L.symbols[0] ?? null, news: isNews ? this.#newsId(L.label.slice(11)) : null, chain: this.#chain(L.label) });
     }
     for (const b of [...this.st.big].filter((x) => x.ts >= from && x.ts <= to).sort((x, y) => y.rel - x.rel).slice(0, 5)) {
       mk.push({ ts: b.ts, kind: 'order', label: `Große ${b.side === 'buy' ? 'Kauf' : 'Verkaufs'}order ${b.symbol}: ${eurDe(b.eur)} (${MW_WHO[b.kind] ?? b.kind})`, symbol: b.symbol, eur: b.eur, who: b.kind, side: b.side, acc: b.id });
@@ -560,13 +648,15 @@ export class MarketWhy {
    * Ansicht für Admin oder Spieler. Spieler: keine Konten, keine Konzentration, keine Empfehlungen, keine Kennungen.
    * @param {'admin'|'spieler'} aud
    */
-  view(aud = 'spieler') {
+  view(aud = 'spieler', p = null) {
     const a = this.analysis();
     if (!a) return null;
     const t = this.txt[aud] ?? null;
     const text = t ? { text: t.text, by: t.by, pending: !!t.pending } : null;
     if (aud === 'admin') return { ...a, text, cases: this.cases.slice(0, 20) };
-    return playerView(a, text);
+    const v = playerView(a, text);
+    if (p) v.mine = this.mine(p);
+    return v;
   }
 
   /** Kurzfassung für die Leitstand-Zeile (opsdesk.js): Ampel, Text, Kennzahlen */
@@ -630,7 +720,7 @@ export function playerView(a, text = null) {
   return {
     at: a.at, day: a.day, phase: a.phase, scenario: a.scenario, index: a.index, ampel: { level: a.ampel.level, big: a.ampel.big, why: a.ampel.why }, explained: a.explained,
     regime: a.regime ? { level: a.regime.level, ratio: a.regime.ratio } : null,
-    contrib: a.contrib.slice(0, 10), drivers: a.drivers, stocks: a.stocks, line: a.line,
+    contrib: a.contrib.slice(0, 10), drivers: a.drivers, stocks: a.stocks, line: a.line, fazit: a.fazit ?? null,
     who: { all: a.who.all, eur: a.who.eur, bySym: a.who.bySym },
     timeline: { from: a.timeline.from, to: a.timeline.to, open: a.timeline.open, prev: a.timeline.prev, pts: a.timeline.pts,
       markers: a.timeline.markers.map(({ acc, ...x }) => x) },

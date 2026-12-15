@@ -24,6 +24,12 @@ import { setLook, lookView } from '../look.js';
  * Aktionen anlegen. guard = Bot-Erkennung (botguard.js).
  * @returns {{ACTIONS: Record<string, (p: any, m: any) => any>, READ_ONLY: Set<string>, MAINT_OK: Set<string>, maintBlocked: (name: string) => boolean, runAction: Function}}
  */
+/** Klartext zu „Warum bewegt sich der Kurs?“ (marketwhy.js stockWhy); nur Aktien, Fehler brechen die Wertpapierseite nicht */
+function safeWhy(game, sym, p) {
+  if (game.stocks.get(sym)?.kind !== 'stock') return null;
+  try { return game.mwhy?.stockWhy(sym, p ?? null) ?? null; } catch { return null; }
+}
+
 export function createActions({ game, guard }) {
   const need = (p) => { if (!p) throw new Error('Bitte anmelden'); return p; };
 
@@ -96,8 +102,8 @@ export function createActions({ game, guard }) {
     tradeJournal: (p) => ({ tradeJournal: game.tradeJournal.view(need(p)) }),
     coachResult: (p, m) => ({ answer: game.coach.result(need(p), m.id) }),
     // Markt & Information
-    marketWhy: () => ({ marketWhy: game.mwhy?.view('spieler') ?? null }),   // ohne Kontonamen und Konzentration (marketwhy.js)
-    company: (p, m) => { const c = game.company(String(m.symbol), p?.id ?? null); if (p) game.prog.event(p, 'company'); return { company: { ...c, causes: game.causes.view(String(m.symbol)) } }; },
+    marketWhy: (p) => ({ marketWhy: game.mwhy?.view('spieler', p ?? null) ?? null }),   // ohne Kontonamen und Konzentration (marketwhy.js); mine: nur eigene Positionen
+    company: (p, m) => { const c = game.company(String(m.symbol), p?.id ?? null); if (p) game.prog.event(p, 'company'); return { company: { ...c, causes: game.causes.view(String(m.symbol)), why: safeWhy(game, String(m.symbol), p) } }; },
     chart: (p, m) => ({ chart: game.chartRange(String(m.symbol ?? ''), String(m.range ?? '1M'), { fine: m.fine === true }) }),
     curve: () => ({ curve: game.assets.curveView() }),
     sparks: (p, m) => ({ sparks: sparkCloses(game, m?.symbols, m?.days) }),   // letzte Tagesschlüsse je Wert (Depot-Sparklines)

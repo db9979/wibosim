@@ -42,6 +42,7 @@ import { unlTicket } from './unlockui.js';
 import { isCorpBond, CORP_GROUP, CORP_GROUP_NAME, maturityHtml, fixedBondHtml, wheatHtml, cryptoHint } from './mkt.js';   // Team Märkte
 import { accBandHtml, accPortfolio, accShort, accLong, accCls, multiAcc, ACC_KINDS } from './acct.js';   // Kontoband: in welchem Depot gehandelt wird
 import { indSmall, ahMark, pxSubHtml, closedBannerHtml, hasInd } from './offex.js';
+import { stockWhyHtml, helpQ, handelLabel } from './mktwhyviz.js';   // Klartext zu „Warum bewegt sich der Kurs?“
 import { klartextRows, klartextHtml, cryptoRoom, flowEmptyText, tapeEmptyText } from './klartext.js';   // Klartext im Orderticket (reine Rechnung)
 import { initMarketMap } from './viz/marketmap.js';   // Marktkarte (Umschalter „Liste | Karte“)
 import { eveFill } from './evefill.js';   // Abend-/Wochenendhandel: sofort ausgeführt oder nicht   // Indikation, außerbörslich
@@ -807,19 +808,23 @@ function causesHtml(c) {
     return items.map((x) => `<li><span class="cz-lbl">${esc(x.label)}</span><span class="cz-val ${x.pct >= 0 ? 'up' : 'down'}">${x.pct >= 0 ? '+' : ''}${num(x.pct, 2)} %</span>${bar(x.pct, max)}</li>`).join('');
   };
   let body;
-  if (today && t) {
+  // Klartext aus der Marktanalyse (marketwhy.js stockWhy): Satz, Balken, „Was heißt das für mich?“, Zahlen mit Wirkungsketten
+  const w = c.why;
+  if (w && Number.isFinite(w.change) && (w.causes?.length || Math.abs(w.change) >= 0.05)) {
+    body = stockWhyHtml(w, { link: false, kp: 'trd' });
+  } else if (today && t) {
     const sum = today.items.reduce((a, x) => a + x.pct, 0);
     const rest = (t.change ?? 0) - sum;
-    const items = [...today.items, ...(Math.abs(rest) >= 0.05 ? [{ label: 'Handel & Orderfluss (Rest)', pct: rest }] : [])];
+    const items = [...today.items, ...(Math.abs(rest) >= 0.05 ? [{ label: `${handelLabel(rest)} (Rest)`, pct: rest }] : [])];
     body = `<p class="small">Heute ${t.change >= 0 ? '+' : ''}${num(t.change ?? 0, 2)} % – davon:</p><ul class="plain cz">${rows(items, t.change)}</ul>`;
   } else body = '<p class="muted small">Heute gab es noch kein Ereignis, das den inneren Wert verschoben hat – Bewegungen kommen aus Angebot und Nachfrage im Orderbuch.</p>';
   const older = days.filter((d) => d !== today).slice(0, 2);
   // Hilfeknopf neben (nicht in) der Zusammenfassung: Bedienelemente innerhalb von <summary> sind per Tastatur/Screenreader nicht erreichbar
-  return `<div class="ui-causes-w"><details class="causes" data-k="causes" ${today ? 'open' : ''}><summary><b>Warum bewegt sich der Kurs?</b></summary>
+  return `<div class="ui-causes-w"><details class="causes" data-k="causes" ${today || w ? 'open' : ''}><summary><b>Warum bewegt sich der Kurs?</b></summary>
     ${body}
     ${older.length ? `<details class="tm-fold" data-k="causes-older"><summary>Frühere Tage <small class="muted">${older.map((d) => dayLbl(d.day, { wd: true })).join(' · ')}</small></summary><div class="tm-fold-b">
       ${older.map((d) => `<p class="small muted">${dayLbl(d.day, { wd: true })}:</p><ul class="plain cz">${rows(d.items)}</ul>`).join('')}</div></details>` : ''}
-    <p class="muted small">Ungefähre Beiträge zur Veränderung des inneren Werts. Der Kurs folgt mit Verzögerung; Überreaktionen durch große Orders laufen zurück.</p></details><button type="button" class="help-q ui-causes-q" data-term="Innerer Wert" aria-label="Erklärung: innerer Wert">?</button></div>`;
+    <p class="muted small">${w ? 'Die Meldungen verschieben den inneren Wert; der Kurs folgt mit Verzögerung, Überreaktionen durch große Orders laufen zurück. Begriffe:' : 'Ungefähre Beiträge zur Veränderung des inneren Werts. Der Kurs folgt mit Verzögerung; Überreaktionen durch große Orders laufen zurück.'}${w ? ` ${helpQ('Ganzer Markt')} ganzer Markt · ${helpQ('Branchenbewegung')} Branche · ${helpQ('Handel ohne Nachricht')} ohne Nachricht` : ''}</p></details><button type="button" class="help-q ui-causes-q" data-term="Innerer Wert" aria-label="Erklärung: innerer Wert">?</button></div>`;
 }
 
 function companyHtml(c) {

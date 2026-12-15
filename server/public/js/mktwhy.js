@@ -8,7 +8,7 @@ import { request } from './net.js';
 import { esc, $ } from './util.js';
 import { openModal } from './ui.js';
 import { selectSymbol } from './trade.js';
-import { headHtml, driversHtml, contribHtml, whoHtml, timelineHtml, markerDetail, causesLine, pctS } from './mktwhyviz.js';
+import { headHtml, driversHtml, contribHtml, whoHtml, timelineHtml, markerDetail, pctS, stockWhyHtml, helpQ, nbsp } from './mktwhyviz.js';
 
 let data = null, at = 0, busy = null, sel = -1;
 const MAX_AGE = 30_000;
@@ -28,11 +28,22 @@ function textHtml(a) {
   return `<p class="mw-text${t.pending ? ' is-pending' : ''}">${esc(t.text)}${t.by === 'ki' ? ' <span class="ki-badge" title="Vom Sprachmodell formuliert, Zahlen aus der Marktanalyse">KI</span>' : ''}</p>`;
 }
 
-/** Werte mit eigener Ursachenzeile (bis zu vier), damit man sieht, was hinter einer Bewegung steckt */
+/**
+ * Werte mit Klartext, Balken und aufklappbaren Zahlen (bis zu vier, ohne die eigenen Depotwerte – die stehen darüber).
+ * Ist ein Wert auch im Depot, kommen Betrag und Einordnung aus der Depotliste (mine).
+ */
 function stocksHtml(a, n = 4) {
-  const ss = (a.stocks ?? []).filter((s) => Math.abs(s.change) >= 0.3).slice(0, n);
+  const mine = new Set((a.mine ?? []).map((m) => m.symbol));
+  const ss = (a.stocks ?? []).filter((s) => Math.abs(s.change) >= 0.3 && !mine.has(s.symbol)).slice(0, n);
   if (!ss.length) return '';
-  return `<ul class="mw-stocks">${ss.map((s) => `<li><button type="button" class="linkish" data-mw-sym="${esc(s.symbol)}">${esc(s.name)}</button> <span class="num ${s.change > 0 ? 'up' : s.change < 0 ? 'down' : ''}">${pctS(s.change, 2)}</span><br><small class="muted">${causesLine(s)}</small></li>`).join('')}</ul>`;
+  return `<ul class="mw-stocks">${ss.map((s) => `<li>${stockWhyHtml(s)}</li>`).join('')}</ul>`;
+}
+
+/** Werte im eigenen Depot: „Was heißt das für mich?“ */
+function mineHtml(a) {
+  const ms = a.mine ?? [];
+  if (!ms.length) return '';
+  return `<details class="mw-fold mw-mine" data-k="mine" open><summary>Deine Werte heute <small class="muted">${ms.length === 1 ? 'eine Aktie' : `${ms.length} Aktien`} im Depot</small></summary><ul class="mw-stocks">${ms.map((s) => `<li>${stockWhyHtml(s)}</li>`).join('')}</ul></details>`;
 }
 
 /** Vollständige Karte (Mein Tag, Fenster aus dem Handel) */
@@ -41,19 +52,21 @@ export function whyCardHtml(a, { compact = false } = {}) {
   if (!a) return `<section class="card mw-card" aria-label="Warum bewegt sich der Markt heute?">${head}<div class="body"><p class="muted small">Die Marktanalyse lädt …</p></div></section>`;
   const tl = a.timeline;
   return `<section class="card mw-card" aria-label="Warum bewegt sich der Markt heute?">${head}<div class="body">
+    ${a.fazit ? `<p class="mw-fazit"><b>Heute in Kürze:</b> ${nbsp(esc(a.fazit))}</p>` : ''}
     ${headHtml(a, { amp: false })}
     ${textHtml(a)}
     <div class="mw-cols">
-      <div><h4 class="mw-sh">Was bewegt den ${esc(a.index.name)}? ${help('Orderfluss')}</h4>${driversHtml(a)}
-        <p class="small muted">In Prozentpunkten (Pp.) der Indexbewegung. Kursiv: ohne erfasstes Ereignis – „Marktschwung“ ist der Gleichlauf aller Aktien, „Branchenbewegung“ der einer Branche, „Handel/Orderfluss“ der Rest.</p></div>
+      <div><h4 class="mw-sh">Was bewegt den ${esc(a.index.name)}? ${helpQ('Handel ohne Nachricht')}</h4>${driversHtml(a, { plain: true })}
+        <p class="small muted">In Prozentpunkten (Pp.) der Indexbewegung. Kursiv: Teile ohne neue Meldung – „der ganze Markt bewegt sich mit“ heißt, fast alle Aktien laufen gemeinsam; „alle Firmen einer Branche“, eine Branche bewegt sich geschlossen; der Rest ist Kaufen und Verkaufen ohne neue Nachricht.</p></div>
       <div><h4 class="mw-sh">Stärkste Beiträge</h4>${contribHtml(a, { n: compact ? 4 : 6 })}
         <p class="small muted">Gewicht im Index mal Veränderung. Antippen öffnet die Kursursachen.</p></div>
     </div>
-    <details class="mw-fold" ${compact ? '' : 'open'}><summary>Zeitleiste des Tages</summary><div class="mw-tlw" data-mw-tl>${timelineHtml(tl, { sel })}</div><div class="mw-mkd-slot" data-mw-mkd>${sel >= 0 ? markerDetail(a, sel) : ''}</div></details>
-    <details class="mw-fold"${compact ? '' : ' open'}><summary>Was steckt hinter den einzelnen Werten?</summary>${stocksHtml(a) || '<p class="muted small">Heute keine größeren Bewegungen.</p>'}</details>
-    <details class="mw-fold"><summary>Wer handelt heute? ${help('Market Maker')}</summary>${whoHtml(a.who?.all, { title: 'Umsatzanteile je Teilnehmerart' })}
+    <details class="mw-fold" data-k="tl" ${compact ? '' : 'open'}><summary>Zeitleiste des Tages – Meldung antippen zeigt, wie sie wirkt</summary><div class="mw-tlw" data-mw-tl>${timelineHtml(tl, { sel })}</div><div class="mw-mkd-slot" data-mw-mkd>${sel >= 0 ? markerDetail(a, sel) : ''}</div></details>
+    ${mineHtml(a)}
+    <details class="mw-fold" data-k="werte"${compact ? '' : ' open'}><summary>Was steckt hinter den einzelnen Werten?</summary>${stocksHtml(a) || '<p class="muted small">Heute keine größeren Bewegungen.</p>'}</details>
+    <details class="mw-fold" data-k="who"><summary>Wer handelt heute? ${help('Market Maker')}</summary>${whoHtml(a.who?.all, { title: 'Umsatzanteile je Teilnehmerart' })}
       <p class="small muted">Anteile am Umsatz des Tages: Spieler, KI-Rivalen, Bots und Market Maker. Einzelne Konten zeigt die Analyse nicht.</p></details>
-    <p class="small muted mw-foot">Mehr dazu: ${help('Innerer Wert')} Innerer Wert · Kursursachen jeder Aktie stehen im Handel unter „Warum bewegt sich der Kurs?“.</p>
+    <p class="small muted mw-foot">Mehr dazu: ${help('Wirkungskette')} Wirkungskette · ${help('Innerer Wert')} Innerer Wert · Kursursachen jeder Aktie stehen im Handel unter „Warum bewegt sich der Kurs?“.</p>
   </div></section>`;
 }
 
@@ -72,10 +85,13 @@ function stripHtml(a) {
 // ---------------------------------------------------------------- Einbindung
 /** Inhalt ersetzen, aufgeklappte Abschnitte bleiben aufgeklappt */
 let opened = null;   // aufgeklappte Abschnitte der Karte auf „Mein Tag“ (bleiben über Neuaufbau erhalten)
+/** Zustand der Abschnitte: Schlüssel (data-k, sonst Stelle in der Karte) → offen */
+const keyOf = (d, k) => d.dataset.k ?? `#${k}`;
+const openMap = (el) => new Map([...el.querySelectorAll('details')].map((d, k) => [keyOf(d, k), d.open]));
 function swap(el, html) {
-  const open = el.querySelector('details') ? [...el.querySelectorAll('details')].map((d) => d.open) : opened;
+  const open = el.querySelector('details') ? openMap(el) : opened;
   el.innerHTML = html;
-  if (open?.length) el.querySelectorAll('details').forEach((d, k) => { if (k < open.length) d.open = open[k]; });
+  if (open?.size) el.querySelectorAll('details').forEach((d, k) => { const v = open.get(keyOf(d, k)); if (v !== undefined) d.open = v; });
 }
 
 /** Mein Tag: Platz vor der Marktkarte anlegen (today.js baut den Bereich bei jedem render() neu) */
@@ -109,7 +125,7 @@ function pickMarker(k) {
 export function initMarketWhy() {
   document.addEventListener('toggle', (e) => {
     const w = e.target.closest?.('#tdWhy');
-    if (w) opened = [...w.querySelectorAll('details')].map((d) => d.open);
+    if (w) opened = openMap(w);
   }, true);
   document.addEventListener('click', (e) => {
     const s = e.target.closest('[data-mw-sym]');

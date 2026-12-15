@@ -37,12 +37,14 @@ function divBar(v, max) {
 }
 
 /** Beiträge der Ursachengruppen zur Indexbewegung (Pp.), Handel/Orderfluss als Rest */
-export function driversHtml(a) {
+export function driversHtml(a, { plain = false } = {}) {
   const ds = a.drivers ?? [];
   if (!ds.length) return '<p class="muted small">Noch keine Bewegung im Index.</p>';
   const max = Math.max(...ds.map((d) => Math.abs(d.contrib)), 0.01);
   const REST = new Set(['markt', 'branche', 'handel']);
-  const lbl = (d) => (d.group === 'nachrichten' && d.top ? `Meldung „${d.top}“` : d.group === 'szenario' && a.scenario ? `Szenario „${a.scenario}“` : d.group === 'branche' && d.top ? `Branchenbewegung (vor allem ${d.top})` : d.label);
+  // plain: Begriffe in Alltagssprache (Spieler), sonst die Fachbegriffe der Spielleitung
+  const restLbl = (d) => (!plain ? null : d.group === 'markt' ? 'Der ganze Markt bewegt sich mit' : d.group === 'branche' ? `Alle Firmen einer Branche${d.top ? ` (vor allem ${d.top})` : ''}` : d.group === 'handel' ? handelLabel(d.contrib) : null);
+  const lbl = (d) => restLbl(d) ?? (d.group === 'nachrichten' && d.top ? `Meldung „${d.top}“` : d.group === 'szenario' && a.scenario ? `Szenario „${a.scenario}“` : d.group === 'branche' && d.top ? `Branchenbewegung (vor allem ${d.top})` : d.label);
   return `<ul class="mw-bars">${ds.map((d) => `<li class="${REST.has(d.group) ? 'is-rest' : ''}"><span class="mw-bl" title="${esc(lbl(d))}">${esc(lbl(d))}</span>${divBar(d.contrib, max)}<span class="mw-bv num ${dir(d.contrib)}">${ppS(d.contrib)}</span></li>`).join('')}</ul>`;
 }
 
@@ -124,5 +126,75 @@ export function markerDetail(a, k, { admin = false } = {}) {
   const what = m.kind === 'order'
     ? `${esc(m.label)}.`
     : `${esc(m.label)} ${m.contrib != null ? `trägt <b class="num ${dir(m.contrib)}">${ppS(m.contrib)}</b> zur Indexbewegung bei` : ''}${st ? `, am stärksten bei ${esc(st.name)}` : ''}.`;
-  return `<div class="mw-mkd k-${esc(m.kind)}" role="status"><b>${esc(KIND[m.kind] ?? 'Ereignis')} · ${esc(m.pre ? 'vorbörslich' : hm(m.ts))}</b><p class="small">${what}</p>${acts.length ? `<div class="mw-acts">${acts.join('')}</div>` : ''}</div>`;
+  const chain = !admin && m.chain?.length ? `<p class="small mw-chain-h"><b>So wirkt es:</b> ${helpQ('Wirkungskette')}</p>${chainHtml(m.chain)}` : '';
+  return `<div class="mw-mkd k-${esc(m.kind)}" role="status"><b>${esc(KIND[m.kind] ?? 'Ereignis')} · ${esc(m.pre ? 'vorbörslich' : hm(m.ts))}</b><p class="small">${what}</p>${chain}${acts.length ? `<div class="mw-acts">${acts.join('')}</div>` : ''}</div>`;
+}
+
+// ---------------------------------------------------------------- Klartext je Aktie (Mein Tag, Handel)
+// Sätze, Zerlegung und Wirkungsketten rechnet der Server (src/marketwhytext.js); hier nur die Darstellung.
+
+/** „−0,3 %“ nicht zwischen Zahl und Prozentzeichen umbrechen */
+export const nbsp = (t) => String(t).replace(/ %/g, '\u00a0%');
+
+/** ?-Knopf zum Glossar */
+export const helpQ = (term, label = term) => `<button type="button" class="help-q" data-term="${esc(term)}" aria-label="Erklärung: ${esc(label)}">?</button>`;
+
+/** Begriffe in Alltagssprache je Teil der Zerlegung (Glossar-Begriff für die ?-Hilfe) */
+export const handelLabel = (v) => (v < 0 ? 'Mehr Verkäufer als Käufer, ohne neue Nachricht' : v > 0 ? 'Mehr Käufer als Verkäufer, ohne neue Nachricht' : 'Käufer und Verkäufer halten sich die Waage');
+export const PARTS = {
+  meldungen: { label: () => 'Meldungen und Ereignisse', short: 'Meldungen', term: 'Wirkungskette' },
+  markt: { label: () => 'Der ganze Markt bewegt sich mit', short: 'ganzer Markt', term: 'Ganzer Markt' },
+  branche: { label: (s) => `Alle Firmen dieser Branche${s?.sectorName ? ` (${s.sectorName})` : ''}`, short: 'Branche', term: 'Branchenbewegung' },
+  handel: { label: (s, v) => handelLabel(v), short: 'ohne Nachricht', term: 'Handel ohne Nachricht' },
+};
+
+/**
+ * Balken je Aktie: grüne Teile ziehen nach oben (rechts der Mitte), rote nach unten (links), gestapelt nach Ursache.
+ * Der Strich zeigt die Veränderung insgesamt. Textalternative als aria-label und Legende darunter.
+ */
+export function partsBarHtml(s) {
+  const ps = (s.parts ?? []).filter((p) => Math.abs(p.v) >= 0.05);
+  if (!ps.length) return '';
+  const pos = ps.filter((p) => p.v > 0), neg = ps.filter((p) => p.v < 0);
+  const S = Math.max(pos.reduce((a, p) => a + p.v, 0), -neg.reduce((a, p) => a + p.v, 0), Math.abs(s.change ?? 0), 0.05);
+  const seg = (list, side) => { let at = 0; return list.map((p) => { const w = (Math.abs(p.v) / S) * 50; const st = `${side}:${(50 + at).toFixed(2)}%;width:${w.toFixed(2)}%`; at += w; return `<i class="mw-pb-s p-${esc(p.k)} ${side === 'left' ? 'pos' : 'neg'}" style="${side === 'left' ? st : `right:${(50 + at - w).toFixed(2)}%;width:${w.toFixed(2)}%`}"></i>`; }).join(''); };
+  const net = Math.max(0, Math.min(100, 50 + ((s.change ?? 0) / S) * 50));
+  const lbl = ps.map((p) => `${PARTS[p.k]?.short ?? p.k} ${pctS(p.v)}`).join(', ');
+  return `<div class="mw-pb"><div class="mw-pb-ends small muted" aria-hidden="true"><span>zieht nach unten</span><span>zieht nach oben</span></div>
+    <div class="mw-pb-bar" role="img" aria-label="Zerlegung der Veränderung von ${esc(s.name)} (${esc(pctS(s.change ?? 0, 2))}): ${esc(lbl)}">${seg(pos, 'left')}${seg(neg, 'right')}<b class="mw-pb-net" style="left:${net.toFixed(2)}%" title="insgesamt ${esc(pctS(s.change ?? 0, 2))}"></b></div>
+    <ul class="mw-pb-leg small" aria-hidden="true">${ps.map((p) => `<li><span class="mw-pb-sw p-${esc(p.k)} ${p.v > 0 ? 'pos' : 'neg'}"></span>${esc(PARTS[p.k]?.short ?? p.k)} <span class="num ${dir(p.v)}">${pctS(p.v)}</span></li>`).join('')}</ul></div>`;
+}
+
+/** Wirkungskette: Meldung → betroffen → Erwartung → mehr Käufer/Verkäufer → Kurs (die Schritte beschreiben sich selbst) */
+export function chainHtml(steps) {
+  if (!steps?.length) return '';
+  return `<ol class="mw-chain" aria-label="Wirkungskette">${steps.map((x) => `<li class="c-${esc(x.k)}">${nbsp(esc(x.t))}</li>`).join('')}</ol>`;
+}
+
+/** „Was heißt das für mich?“ – nur für Werte im eigenen Depot (qty, eur vom Server) */
+export function forMeHtml(e) {
+  if (!e?.qty) return '';
+  const n = Math.abs(e.qty).toLocaleString('de-DE');
+  const eur = `${e.eur > 0 ? '+' : e.eur < 0 ? MINUS : '±'}${Math.abs(Math.round(e.eur)).toLocaleString('de-DE')} €`;
+  const who = e.qty > 0 ? `Du hältst ${n} Aktien` : `Du bist mit ${n} Aktien short (auf fallende Kurse gesetzt)`;
+  return `<div class="mw-me"><b>Was heißt das für mich?</b>
+    <p>${who}: Das macht heute <b class="num ${dir(e.eur)}">${eur}</b>. ${esc(e.usual?.satz ?? '')}${e.typical ? ` <span class="muted">(Üblich sind bei dieser Aktie etwa ±${de(e.typical, 1)} % am Tag.)</span>` : ''}</p></div>`;
+}
+
+/** Ein Wert: Satz, Balken, „Was heißt das für mich?“ und aufklappbare Zahlen mit Wirkungsketten */
+export function stockWhyHtml(s, { link = true, kp = s.symbol } = {}) {
+  const name = link ? `<button type="button" class="linkish mw-st-n" data-mw-sym="${esc(s.symbol)}">${esc(s.name)}</button>` : `<b class="mw-st-n">${esc(s.name)}</b>`;
+  const shown = (s.causes ?? []).reduce((a, c) => a + c.pct, 0);
+  const other = Number.isFinite(s.eventPct) ? s.eventPct - shown : 0;
+  const cz = (s.causes ?? []).map((c, i) => `<li><details class="mw-cz" data-k="cz-${esc(kp)}-${i}"><summary><span class="mw-cz-l">${esc(c.label)}</span><span class="num ${dir(c.pct)}">${pctS(c.pct)}</span></summary>${chainHtml(c.chain) || '<p class="small muted">Keine Einzelheiten.</p>'}</details></li>`);
+  if (Math.abs(other) >= 0.05) cz.push(`<li class="mw-st-r"><span>Weitere kleine Anlässe</span><span class="num ${dir(other)}">${pctS(other)}</span></li>`);
+  const rest = (s.parts ?? []).filter((p) => p.k !== 'meldungen' && Math.abs(p.v) >= 0.05).map((p) => `<li class="mw-st-r"><span>${esc(PARTS[p.k].label(s, p.v))} ${helpQ(PARTS[p.k].term)}</span><span class="num ${dir(p.v)}">${pctS(p.v)}</span></li>`);
+  return `<div class="mw-st">
+    <div class="mw-st-h">${name} <span class="num ${dir(s.change)}">${pctS(s.change, 2)}</span></div>
+    <p class="mw-st-t">${nbsp(esc(s.text ?? ''))}</p>
+    ${partsBarHtml(s)}
+    ${forMeHtml(s)}
+    <details class="mw-st-d" data-k="st-${esc(kp)}"><summary>Zahlen im Detail${cz.length ? ' – Eintrag antippen zeigt die Wirkungskette' : ''}</summary>
+      <ul class="mw-st-l">${cz.join('')}${rest.join('')}</ul>
+      <p class="small muted">Ungefähre Beiträge zur Veränderung heute in Prozent. Die Teile ohne Meldung schätzt die Analyse aus den Kursen aller Aktien.</p></details></div>`;
 }
