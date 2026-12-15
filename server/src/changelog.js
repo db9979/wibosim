@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.185.0', date: '2026-12-15', title: 'Nachrichtenbilder: glaubwürdigere Menschen', items: [
+    { type: 'besser', text: 'Menschen wirken glaubwürdiger: echte Proportionen, Hände und Schuhe, Kleiderfalten, Haar mit Volumen und schattierte Gesichter in der Großansicht.' },
+    { type: 'besser', text: 'Wartende stehen nicht mehr alle gleich da – Hände in den Taschen, gefaltet oder an der Hüfte, Gewicht auf einem Bein. Gehende zeigen leichte Bewegungsunschärfe.' },
+    { type: 'besser', text: 'Porträts auf Leinwänden und die Nachrichtensprecherin im Fernsehen passen zum neuen Stil.' },
+    { type: 'neu', text: 'Siegerehrungen sind jetzt eigene Szenen: Medaillengewinnerinnen vor der Pressewand und die Mannschaft mit Pokal auf der Bühne der Festhalle.' },
+  ] },
   { version: '0.184.0', date: '2026-12-15', title: 'Kursursachen in Klartext', items: [
     { type: 'neu', text: 'Mein Tag erklärt jede Aktie in einem Satz: was sie heute vor allem bewegt, was mitzieht und was dagegenhält. Die Prozentzahlen stehen aufklappbar darunter.' },
     { type: 'neu', text: 'Wirkungskette: Ein Tipp auf eine Meldung zeigt ihren Weg zur betroffenen Branche oder Firma, zu dem, was Anleger erwarten, zu mehr Käufern oder Verkäufern und schließlich zum Kurs.' },
