@@ -75,6 +75,10 @@ test('Legislatur: zwei Saisons, Wahl nur in jeder zweiten Saison', async () => {
     assert.equal(g.gov.coalition.agenda.length, 3, 'Koalitionsvertrag wieder mit drei Vorhaben');
     const cal = g.calendar(null, { limit: 10_000 }).items.find((i) => i.kind === 'election');
     assert.ok(cal && /Wahlsaison/.test(cal.detail), 'Termin im Kalender');
+    for (const lim of [undefined, 5]) {
+      const kinds = g.calendar(null, lim ? { limit: lim } : {}).items.map((i) => i.kind);
+      assert.ok(kinds.includes('election') && kinds.includes('season'), `ferne Wahl und Saisonende auch in gekappter Liste (${lim ?? 60})`);
+    }
     // Zeit vergeht in der Saison ohne Wahl: keine Wahl
     ctx.clock.t = g.season.endsAt - 1000;
     g.gov.tick();

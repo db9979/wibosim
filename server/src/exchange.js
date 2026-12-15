@@ -6,6 +6,8 @@ import { onTick, tickError } from '../public/js/ticksize.js';
 import { applyFill } from './accounts.js';
 import { rnd, clamp, fmt, pushFront } from './util.js';
 import { runBots, auctionLadder, mmSkew } from './bots.js';
+/** Wertarten, deren Eröffnungstaxe ohne Umsatz den Lagerabschlag des Market Makers enthält (wie seine Quotes im Handel) */
+const SKEW_TAXE = new Set(['commodity', 'fx', 'bond', 'stock']);
 import { VIOLATIONS } from './regulator.js';
 import { checkCryptoBuy, cryptoFillOk } from './cryptocap.js';
 import { gapPct, quoteFair, mmMid } from './offex.js';
@@ -856,9 +858,9 @@ export class Exchange {
     this.#dropOrphans(s);
     if (!r.price && kind !== 'close') {
       // keine Umsätze: Taxe (Mitte des Market Makers) wird Referenz- und Eröffnungskurs, ohne Umsatz
-      // Rohstoffe, Devisen, Anleihen: mit dem Lagerabschlag des Market Makers wie im Handel – sonst öffnet der Wert
-      // jeden Tag um diesen Abschlag neben dem Schlusskurs (BALANCING.md 58)
-      const taxe = quoteFair(s) * Math.exp(s.imp ?? 0) * (s.kind === 'commodity' || s.kind === 'fx' || s.kind === 'bond' ? 1 - mmSkew(s) : 1);
+      // Rohstoffe, Devisen, Anleihen, Aktien: mit dem Lagerabschlag des Market Makers wie im Handel – sonst öffnet der Wert
+      // jeden Tag um diesen Abschlag neben dem Schlusskurs (BALANCING.md 58; Aktien seit dem stetigen Abschlag, Abschnitt 62)
+      const taxe = quoteFair(s) * Math.exp(s.imp ?? 0) * (SKEW_TAXE.has(s.kind) ? 1 - mmSkew(s) : 1);
       if (Number.isFinite(taxe) && taxe > 0) { s.last = roundTick(taxe); s.high = Math.max(s.high, s.last); s.low = Math.min(s.low, s.last); }
     }
     s.refAuction = r.price ?? s.last;

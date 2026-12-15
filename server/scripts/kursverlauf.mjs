@@ -39,6 +39,11 @@ export const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length :
 export const sd = (a) => { if (a.length < 2) return NaN; const m = mean(a); return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / (a.length - 1)); };
 export const quant = (a, q) => { const s = a.filter(Number.isFinite).sort((x, y) => x - y); if (!s.length) return NaN; const i = (s.length - 1) * q; const lo = Math.floor(i); return s[lo] + (s[Math.min(s.length - 1, lo + 1)] - s[lo]) * (i - lo); };
 export const median = (a) => quant(a, 0.5);
+/** Lagerabschlag des Market Makers über alle Aktien am Ende eines Laufs: Mittel |Abschlag| und Anteil an der Grenze (0,4 %) */
+function mmState(g, mmSkew) {
+  const sk = [...g.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted).map((s) => Math.abs(mmSkew(s)));
+  return { mmSkewMean: mean(sk), mmCapShare: sk.filter((x) => x >= 0.004 - 1e-9).length / Math.max(1, sk.length) };
+}
 export function corr(a, b) {
   const n = Math.min(a.length, b.length); let sa = 0, sb = 0, k = 0;
   for (let i = 0; i < n; i++) if (Number.isFinite(a[i]) && Number.isFinite(b[i])) { sa += a[i]; sb += b[i]; k++; }
@@ -106,7 +111,7 @@ async function setup(job, mode) {
     turboEvening: 0, openGapNewsCap: 0.06,
   });
   // Kursverlauf (Abschnitt 60): Werte des Servers, die in Tests sonst neutral stehen (auf dem alten Stand wirkungslos)
-  Object.assign(settings.game, { botImpactScale: 0.35, weekendStockVol: 0.15 });
+  Object.assign(settings.game, { botImpactScale: 0.1, weekendStockVol: 0.15 });   // Abschnitt 62: 0,1 (vorher 0,35)
   if (mode === 'fast') {
     const dayMs = 60_000;
     Object.assign(settings.game, { timeMode: 'turbo', dayMs, tickMs: 1000, candleMs: 2000, volAuctionSec: 3, billVoteMin: dayMs / 60_000 / 1.4, seasonDays: 65 });
@@ -119,13 +124,14 @@ async function setup(job, mode) {
   const { simulatedNews } = await import('../src/news.js');
   const { INDEX_SYMBOLS } = await import('../src/world.js');
   const { zonedTs } = await import('../src/calendar.js');
-  return { settings, Store, Game, simulatedNews, INDEX_SYMBOLS, zonedTs };
+  const { mmSkew } = await import('../src/bots.js');
+  return { settings, Store, Game, simulatedNews, INDEX_SYMBOLS, zonedTs, mmSkew };
 }
 
 async function fastJob(job) {
   const clock = { t: Date.UTC(2027, 0, 4, 8, 0) };
   Date.now = () => clock.t;
-  const { settings, Store, Game, simulatedNews, INDEX_SYMBOLS } = await setup(job, 'fast');
+  const { settings, Store, Game, simulatedNews, INDEX_SYMBOLS, mmSkew } = await setup(job, 'fast');
   const store = new Store(process.env.DATA_DIR);
   store.backup = () => null;
   const g = new Game({ store, now: () => clock.t });
@@ -175,13 +181,14 @@ async function fastJob(job) {
       opens = null; snap = null;
     }
   }
+  const mm = mmState(g, mmSkew);
   try { store.close(); } catch { /* egal */ }
   fs.rmSync(process.env.DATA_DIR, { recursive: true, force: true });
-  return { seed: job.seed, rows, meta, hMean: hSum / Math.max(1, hN), ...(job.raw ? { dbg } : {}) };
+  return { seed: job.seed, rows, meta, hMean: hSum / Math.max(1, hN), mm, ...(job.raw ? { dbg } : {}) };
 }
 
 /** Kennzahlen eines Zeitraffer-Laufs */
-export function analyzeFast({ rows, meta, hMean }) {
+export function analyzeFast({ rows, meta, hMean, mm }) {
   const syms = Object.keys(meta);
   const D = rows.length;
   // Eintrag d: px = [Eröffnung, Schluss, Vortagesschluss (bereinigt um die Dividende von d), innerer Wert, fairer Kurs, Kursziel,
@@ -211,6 +218,10 @@ export function analyzeFast({ rows, meta, hMean }) {
   }
   const idxR = rows.map((r, d) => (d ? Math.log(r.idx / rows[d - 1].idx) : NaN)).slice(1);
   const vols = syms.map((k) => sd(R[k].filter(Number.isFinite)) * Math.sqrt(252)).filter(Number.isFinite);
+  // Wochenschwankung: nicht überlappende 5-Tage-Summen, annualisiert (Median der Einzelwerte, Index)
+  const wk = (r) => { const o = []; for (let d = 1; d + 5 <= r.length; d += 5) { const x = r.slice(d, d + 5); if (x.every(Number.isFinite)) o.push(x.reduce((a, y) => a + y, 0)); } return o; };
+  const wkVols = syms.map((k) => sd(wk(R[k])) * Math.sqrt(252 / 5)).filter(Number.isFinite);
+  const idxWk = []; for (let d = 0; d + 5 <= idxR.length; d += 5) idxWk.push(idxR.slice(d, d + 5).reduce((a, y) => a + y, 0));
   // vollständige Reihen für Korrelationen
   const full = syms.filter((k) => R[k].slice(1).every(Number.isFinite));
   const n = full.length, Rm = [];
@@ -258,7 +269,10 @@ export function analyzeFast({ rows, meta, hMean }) {
   for (const k of syms) for (let d = 1; d < D; d++) if (Number.isFinite(G[k][d]) && Number.isFinite(R[k][d])) { gapsVar.push(G[k][d]); intraVar.push(R[k][d] - G[k][d]); }
   return {
     days: D, nStocks: syms.length, nFull: n,
-    volMed: median(vols), vol10: quant(vols, 0.1), vol90: quant(vols, 0.9),
+    // Jahresrendite (Kurs, log.): WIBO-10 und Median der Aktien mit vollständiger Reihe; größter Rückschlag des WIBO-10
+    idxRet: Math.log(rows[D - 1].idx / rows[0].idx), retMed: median(full.map((k) => R[k].slice(1).reduce((a, x) => a + x, 0))),
+    idxDd: (() => { let pk = -Infinity, dd = 0; for (const r of rows) { pk = Math.max(pk, r.idx); dd = Math.min(dd, r.idx / pk - 1); } return dd; })(),
+    volMed: median(vols), vol10: quant(vols, 0.1), vol90: quant(vols, 0.9), wkVolMed: median(wkVols), idxWkVol: sd(idxWk) * Math.sqrt(252 / 5),
     idxVol: sd(idxR) * Math.sqrt(252), idxSkew: im.skew, idxKurt: im.kurt,
     pairCorr: mean([...same, ...other]), pairSame: mean(same), pairOther: mean(other), eig1: n > 5 ? firstEigenShare(Rm) : NaN, r2Med: median(r2),
     acfAbs1: median(acf1), acfAbs5: median(acf5), acfAbs20: median(acf20), idxAcfAbs1: acf(iab, 1), idxAcfAbs5: acf(iab, 5),
@@ -266,7 +280,7 @@ export function analyzeFast({ rows, meta, hMean }) {
     vr60: mean(vrRaw.filter(Number.isFinite)), vr60Idio: mean(vrIdio.filter(Number.isFinite)), hMean,
     lsFv: quintileLS(D, sig(FV), F5), lsTarget: quintileLS(D, sig(TG), F5), rev20: quintileLS(D, sig(P20), F5),
     tgtBeta: median(tgtBeta), tgtUnchanged: median(unchanged), tgtBuy: mean(buy), tgtDisp: median(disp), tgtPrem: median(prem),
-    gapShare: sd(gapsVar) ** 2 / (sd(gapsVar) ** 2 + sd(intraVar) ** 2),
+    gapShare: sd(gapsVar) ** 2 / (sd(gapsVar) ** 2 + sd(intraVar) ** 2), ...mm,
   };
 }
 
@@ -274,7 +288,7 @@ export function analyzeFast({ rows, meta, hMean }) {
 async function realJob(job) {
   const clock = { t: 0 };
   Date.now = () => clock.t;
-  const { settings, Store, Game, simulatedNews, zonedTs } = await setup(job, 'real');
+  const { settings, Store, Game, simulatedNews, zonedTs, mmSkew } = await setup(job, 'real');
   const cfg = settings.game, TZ = cfg.timezone;
   clock.t = zonedTs(2027, 1, 4, 7, 0, TZ);
   const store = new Store(process.env.DATA_DIR);
@@ -315,14 +329,14 @@ async function realJob(job) {
       const m = Math.floor((clock.t - cur.openAt) / 60_000);
       if (m !== curMin) {
         curMin = m;
-        const mid = {}, vol = {};
+        const mid = {}, vol = {}, lst = {}, fr = {};
         for (const k of syms) {
           const s = g.stocks.get(k); if (s.delisted) continue;
           const b = s.book.bestBid(), a = s.book.bestAsk();
-          mid[k] = b && a ? (a + b) / 2 : s.last; vol[k] = s.volume ?? 0;
+          mid[k] = b && a ? (a + b) / 2 : s.last; vol[k] = s.volume ?? 0; lst[k] = s.last; fr[k] = s.fair;
           impSum += Math.abs(s.imp ?? 0); impN++;
         }
-        cur.mins.push({ tau: m, mid, vol });
+        cur.mins.push({ tau: m, mid, vol, lst, fr });
       }
     }
     if (prevPhase !== 'closed' && ph === 'closed' && cur) {
@@ -332,14 +346,15 @@ async function realJob(job) {
     }
     prevPhase = ph;
   }
+  const mm = mmState(g, mmSkew);
   try { store.close(); } catch { /* egal */ }
   fs.rmSync(process.env.DATA_DIR, { recursive: true, force: true });
-  return { seed: job.seed, days, syms, impMean: impSum / Math.max(1, impN), sessionMin: (cfg.closeTime && 510) };
+  return { seed: job.seed, days, syms, impMean: impSum / Math.max(1, impN), sessionMin: (cfg.closeTime && 510), mm };
 }
 
 /** Kennzahlen eines Echtzeit-Laufs */
-export function analyzeReal({ days, syms, impMean }) {
-  const gaps = [], intra = [], gapsMon = [], gapsWk = [], rvRatio = [];
+export function analyzeReal({ days, syms, impMean, mm }) {
+  const gaps = [], intra = [], gapsMon = [], gapsWk = [], rvRatio = [], minR = [], minByStock = {}, minLast = [], minNoise = [], minFair = [];
   const B = 17, absB = Array.from({ length: B }, () => []), volB = Array.from({ length: B }, () => []);   // 30-min-Abschnitte
   for (const d of days) {
     const earn = new Set(d.earn ?? []);
@@ -357,6 +372,12 @@ export function analyzeReal({ days, syms, impMean }) {
         const a = d.mins[i - 1].mid[k], b = d.mins[i].mid[k];
         if (a > 0 && b > 0) {
           const r = Math.log(b / a); rv += r * r;
+          minR.push(r); (minByStock[k] ??= []).push(r);
+          const la = d.mins[i - 1].lst?.[k], lb = d.mins[i].lst?.[k];
+          if (la > 0 && lb > 0) minLast.push(Math.log(lb / la));
+          // Rauschen gegenüber dem Modellkurs: Minutenrendite der Mitte minus Minutenrendite des fairen Kurses
+          const fa = d.mins[i - 1].fr?.[k], fb = d.mins[i].fr?.[k];
+          if (fa > 0 && fb > 0) { minNoise.push(r - Math.log(fb / fa)); minFair.push(Math.log(fb / fa)); }
           const bk = Math.min(B - 1, Math.floor(d.mins[i].tau / 30));
           absB[bk].push(Math.abs(r));
           volB[bk].push(Math.max(0, (d.mins[i].vol[k] ?? 0) - (d.mins[i - 1].vol[k] ?? 0)));
@@ -373,6 +394,9 @@ export function analyzeReal({ days, syms, impMean }) {
     gapCorr: corr(gaps, intra),
     uVolOpen: bm[0] / mid(bm), uVolClose: bm[B - 1] / mid(bm), uAmtOpen: vm[0] / mid(vm), uAmtClose: vm[B - 1] / mid(vm),
     rvOverDay: mean(rvRatio) / (vi), impMean, absBuckets: bm, volBuckets: vm,
+    // Minuten-Volatilität: Std. der 1-Minuten-Log-Renditen der Mitte im fortlaufenden Handel (gepoolt / Median je Aktie)
+    // und der Wert, den die Tagesvarianz des Handels bei gleichmäßiger Verteilung hätte (√(Var Handel / Minuten je Tag))
+    ...mm, minSd: sd(minR), minSdLast: sd(minLast), minSdFair: sd(minFair), minNoise: sd(minNoise), minSdMed: median(Object.values(minByStock).map(sd)), minSdIdeal: Math.sqrt(vi / Math.max(1, mean(days.map((d) => d.mins.length - 1)))),
   };
 }
 
@@ -408,10 +432,10 @@ if (process.env.KV_JOB) {
   const f = (x, d = 2) => (Number.isFinite(x) ? x.toFixed(d) : '–');
   const p = (x, d = 1) => (Number.isFinite(x) ? `${(x * 100).toFixed(d)} %` : '–');
   const keys = mode === 'real'
-    ? [['gapShare', p], ['gapMedWk', (x) => p(x, 2)], ['gapMedMon', (x) => p(x, 2)], ['gapCorr', f], ['uVolOpen', f], ['uVolClose', f], ['uAmtOpen', f], ['uAmtClose', f], ['rvOverDay', f], ['impMean', (x) => p(x, 3)], ['daySd', (x) => p(x, 2)]]
-    : [['volMed', p], ['vol10', p], ['vol90', p], ['idxVol', p], ['idxSkew', f], ['idxKurt', f], ['pairCorr', f], ['pairSame', f], ['pairOther', f], ['eig1', p], ['r2Med', f],
+    ? [['gapShare', p], ['gapMedWk', (x) => p(x, 2)], ['gapMedMon', (x) => p(x, 2)], ['gapCorr', f], ['uVolOpen', f], ['uVolClose', f], ['uAmtOpen', f], ['uAmtClose', f], ['rvOverDay', f], ['impMean', (x) => p(x, 3)], ['daySd', (x) => p(x, 2)], ['minSd', (x) => p(x, 3)], ['minSdMed', (x) => p(x, 3)], ['minSdIdeal', (x) => p(x, 3)], ['minSdLast', (x) => p(x, 3)], ['minSdFair', (x) => p(x, 3)], ['minNoise', (x) => p(x, 3)], ['mmSkewMean', (x) => p(x, 3)], ['mmCapShare', p]]
+    : [['idxRet', p], ['retMed', p], ['idxDd', p], ['volMed', p], ['vol10', p], ['vol90', p], ['wkVolMed', p], ['idxVol', p], ['idxWkVol', p], ['idxSkew', f], ['idxKurt', f], ['pairCorr', f], ['pairSame', f], ['pairOther', f], ['eig1', p], ['r2Med', f],
       ['acfAbs1', f], ['acfAbs5', f], ['acfAbs20', f], ['idxAcfAbs1', f], ['idxAcfAbs5', f], ['levStock', f], ['levIdx', f], ['idxAcf1', f], ['vr60', f], ['vr60Idio', f], ['hMean', f],
-      ['lsFv.sharpe', f], ['lsFv.lsPa', p], ['lsTarget.sharpe', f], ['lsTarget.topPa', p], ['rev20.sharpe', f], ['tgtBeta', f], ['tgtUnchanged', f], ['tgtBuy', f], ['tgtDisp', (x) => f(x, 3)], ['tgtPrem', p], ['gapShare', p]];
+      ['lsFv.sharpe', f], ['lsFv.lsPa', p], ['lsTarget.sharpe', f], ['lsTarget.topPa', p], ['rev20.sharpe', f], ['tgtBeta', f], ['tgtUnchanged', f], ['tgtBuy', f], ['tgtDisp', (x) => f(x, 3)], ['tgtPrem', p], ['gapShare', p], ['mmSkewMean', (x) => p(x, 3)], ['mmCapShare', p]];
   const val = (r, k) => k.split('.').reduce((o, x) => o?.[x], r);
   console.log(`Kursverlauf (${mode}), ${days} ${mode === 'real' ? 'Kalendertage' : 'Handelstage'}, Seeds ${jobs.map((j) => j.seed).join(', ')}, ${((performance.now() - t0) / 1000).toFixed(0)} s`);
   console.log(['Kennzahl'.padEnd(18), ...res.map((r) => `Seed ${r.seed}`.padStart(10)), 'Mittel'.padStart(10)].join(''));

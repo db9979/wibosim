@@ -644,6 +644,7 @@ export class Game {
     const loads = { mood: (n.sentiment ?? 0) * base };
     for (const [k, v] of Object.entries(a.topics ?? {})) loads[`topic:${k}`] = v * base;
     for (const sec of n.sectors) loads[`sector:${sec}`] = (a.sectorImpact?.[sec] ?? n.sentiment ?? 0) * base;
+    this.newsBudget.toneHalfLifeMs = Math.max(0, Number(this.cfg.newsToneDays ?? 14)) * 86_400_000;   // Grundton (newsbudget.js)
     const f = this.newsBudget.take(loads, Date.now());
     const r2 = (x) => Math.round(x * 100) / 100;
     const damp = { mood: r2(f.mood ?? 1), topics: {}, sectors: {}, min: 1 };

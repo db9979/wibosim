@@ -457,7 +457,27 @@ export function calendar(g, p = null, opt = {}) {
   }
   items.sort((a, b) => a.ts - b.ts);
   const from = now - (opt.pastMs ?? 3_600_000), to = now + (opt.aheadMs ?? Infinity);
-  return { items: items.filter((i) => i.ts >= from && i.ts <= to).slice(0, opt.limit ?? 60), day: g.day, reportingSeason: g.reportingSeason(), now };
+  return { items: capCalendar(items.filter((i) => i.ts >= from && i.ts <= to), opt.limit ?? 60), day: g.day, reportingSeason: g.reportingSeason(), now };
+}
+
+/** Termine, die auch eine gekappte Liste immer enthält (ferne Wahl, Saisonende) */
+export const CAL_PINNED = new Set(['election', 'season']);
+
+/**
+ * Liste (nach Zeit sortiert) auf höchstens `limit` Termine kappen. Wichtige ferne Termine (CAL_PINNED) bleiben drin: Sie
+ * ersetzen die spätesten übrigen Termine der Liste (vorher fiel z. B. die Wahl der nächsten Saison bei vielen Terminen
+ * heraus). Reihenfolge bleibt zeitlich.
+ */
+export function capCalendar(items, limit = 60) {
+  const n = Math.max(0, Math.floor(Number(limit) || 0));
+  if (items.length <= n) return items;
+  const head = items.slice(0, n);
+  const late = items.slice(n).filter((i) => CAL_PINNED.has(i.kind));
+  if (!late.length) return head;
+  const keep = late.slice(0, n);
+  let drop = keep.length;
+  for (let k = head.length - 1; k >= 0 && drop > 0; k--) if (!CAL_PINNED.has(head[k].kind)) { head.splice(k, 1); drop--; }
+  return [...head, ...keep].sort((a, b) => a.ts - b.ts).slice(0, n);
 }
 
 /** Morgenbriefing: Nachrichten seit Handelsschluss, Termine des Tages, Lage der eigenen Positionen */

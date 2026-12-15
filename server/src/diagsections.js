@@ -127,7 +127,7 @@ registerDiagnose('maerkte', (c) => {
       volVerh: rv[s.symbol] !== undefined && s.vol > 0 ? rd(rv[s.symbol] / s.vol, 3) : null,
       fehlbewertung: s.fv > 0 ? rd(s.last / s.fv - 1, 4) : null, mis: Number.isFinite(s.mis) ? rd(s.mis, 4) : null,
       spreadBp: mid ? rd(((ba - bb) / mid) * 1e4, 1) : null, umsatz: Math.round(s.turnover ?? 0), stueck: s.volume ?? 0, umsatzSchnitt: Math.round(s.turnoverAvg ?? 0),
-      mmBestand: s.mmInv ?? 0, impuls: rd(s.imp ?? 0, 4),
+      mmBestand: Math.round(s.mmInv ?? 0), impuls: rd(s.imp ?? 0, 4),
       // Quote-Basis (economy.stepQuotes): noch nicht in die Quote übernommene Modellbewegung, gleitender Übergang nach Neustart/Pause
       quoteRest: s.qd ? rd(s.qd, 5) : 0, gleitet: s.glideUntil > c.now ? true : false, rating: s.fund?.cr ? s.fund.cr.n : null, halt: s.volaEndsAt ? true : false, firma: s.firm ? true : false,
       anteil: sy?.tot ? { spieler: rd(sy.pl / sy.tot, 3), rivalen: rd(sy.rv / sy.tot, 3), marketMaker: rd(sy.mm / sy.tot, 3) } : null,
@@ -349,7 +349,7 @@ registerDiagnose('handel', (c) => {
   const share = Object.fromEntries(Object.entries(T.vol ?? {}).map(([k, v]) => [k, total ? rd(v / total, 4) : null]));
   const cont = T.cont ?? 0, all = cont + (T.auction ?? 0) + (T.evening ?? 0) + (T.weekend ?? 0);
   const aktionen = Object.fromEntries(Object.entries(D.actions ?? {}).sort((a, b) => b[1].ok + b[1].err - a[1].ok - a[1].err).slice(0, 60).map(([k, v]) => [k, { ok: v.ok, abgelehnt: v.err, gruende: v.reasons }]));
-  const mm = [...g.stocks.values()].filter((s) => !s.delisted && s.mmInv).map((s) => ({ sym: s.symbol, bestand: s.mmInv, wert: Math.round(s.mmInv * s.last) }));
+  const mm = [...g.stocks.values()].filter((s) => !s.delisted && s.mmInv).map((s) => ({ sym: s.symbol, bestand: Math.round(s.mmInv), wert: Math.round(s.mmInv * s.last) }));
   const books = [...g.stocks.values()].reduce((a, s) => a + (s.book?.orders?.size ?? 0), 0);
   return {
     orders: { ...D.orders, ...(D.cnt?.orders ?? {}) }, aktionen,

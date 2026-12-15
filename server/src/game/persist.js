@@ -150,6 +150,8 @@ export function load(g) {
   // Energielage aus echten Strom- und Gasdaten (energy.js); vor dem Bewerten anlegen – der innere Wert enthält ihre Wirkung
   g.energy = new Energy(g, meta.energy);
   g.newsBudget = new NewsBudget();   // Bündelung und Sättigung echter Meldungen (nur im Speicher, 6–12 h Gedächtnis)
+  // Grundton je Kanal (14 Tage Gedächtnis) übersteht Neustarts – sonst wirkte nach jedem Update der Dauerton wieder voll
+  for (const [k, t] of Object.entries(meta.econ?.newsTone ?? {})) if (Number.isFinite(t?.net) && Number.isFinite(t?.ts)) g.newsBudget.tone[k] = { net: t.net, ts: t.ts };
   Object.assign(g.econ, { cbExpect: meta.econ?.cbExpect ?? null, cbAt: meta.econ?.cbAt ?? 0, lastDecision: meta.econ?.lastDecision ?? null, cascades: meta.econ?.cascades ?? [] });
   g.corp = new Corporate(g, meta.corp);
   g.credit = new Credit(g, meta.credit);
@@ -373,7 +375,7 @@ export function metaSnapshot(g, { split = false } = {}) {
       cases: g.cases.slice(0, 300), market: g.market, turboEpoch: g.clock.turboEpoch, clock: g.clock.snapshot(), repairs: g.repairs ?? {},
     },
     macro: g.macro, stocks, ...(split ? { stockFund } : {}),
-    econ: { cbExpect: g.econ.cbExpect, cbAt: g.econ.cbAt, lastDecision: g.econ.lastDecision, cascades: g.econ.cascades },
+    econ: { cbExpect: g.econ.cbExpect, cbAt: g.econ.cbAt, lastDecision: g.econ.lastDecision, cascades: g.econ.cascades, newsTone: g.newsBudget?.tone ?? {} },
     assets: { foreignRate: g.assets.foreignRate }, corp: g.corp.snapshot(), credit: g.credit.snapshot(), gov: g.gov.snapshot(),
     pol: g.pol.snapshot(), bat: g.bat.snapshot(), prog: g.prog.snapshot(),
     clubs: g.clubs.snapshot(), tour: g.tour.snapshot(), evt: g.evt.snapshot(), rivals: g.rivals.snapshot(), ipo: g.ipo.snapshot(), firm: g.firm.snapshot(), delist: g.delist.snapshot(), splits: g.splits.snapshot(), chronicle: g.chronicle.snapshot(), spinoff: g.spinoff.snapshot(), merger: g.merger.snapshot(), npcProd: g.npcProd.snapshot(), npcRss: g.npcRss.snapshot(), marks: g.marks.snapshot(), agm: g.agm.snapshot(), review: g.review.snapshot(), predict: g.predict.snapshot(), after: g.after.snapshot(), analyses: g.analyses.snapshot(), causes: g.causes.snapshot(), wibo: g.wibo?.snapshot(), pop: g.pop.snapshot(), energy: g.energy.snapshot(), press: g.press.snapshot(), firmPress: g.firmPress.snapshot(), watchAlerts: g.watchAlerts.snapshot(), mktai: g.mktai.snapshot(),

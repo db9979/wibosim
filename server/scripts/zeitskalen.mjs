@@ -207,6 +207,12 @@ if (process.env.ZEIT_JOB) {
     out.game = raw.flatMap((r) => seasonStats(r.days));
     report('Ganzes Spiel', out.game);
     for (const r of raw.sort((x, y) => x.seed - y.seed)) console.log(`  Seed ${r.seed}: Defizit ${r.days.filter((_, i) => i % 13 === 0).map((d) => f(d.deficit, 1)).join(' ')}`);
+    // Haushalt gegen das Zielbild (Abschnitt 61/62): Defizit, das die Schuldenquote hält = Schuldenquote × nominales Wachstum
+    const hold = (d) => (d.debt * (d.pgdp + d.pinfl)) / 100;
+    const all = raw.flatMap((r) => r.days);
+    const yrs = (n) => n / DPY;
+    const drift = raw.map((r) => (r.days.at(-1).debt - r.days[0].debt) / yrs(r.days.length));
+    console.log(`  Haushalt: mittleres Defizit ${f(mean(all.map((d) => d.deficit)))} %, haltendes Defizit ${f(mean(all.map(hold)))} %, strukturell ${f(mean(all.map((d) => d.structural)))} %, Schuldenquote ${raw.map((r) => `${f(r.days[0].debt, 1)}→${f(r.days.at(-1).debt, 1)}`).join(' ')} (Drift ${f(mean(drift))} Pp. je Spieljahr)`);
   }
   console.log(`\nDauer ${f((Date.now() - t0) / 60_000, 1)} min`);
   if (A.json) fs.writeFileSync(A.json, JSON.stringify(out, null, 1));
