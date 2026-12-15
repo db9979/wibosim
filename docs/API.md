@@ -1728,12 +1728,26 @@ Aufbau, Datenschutz und Grenzen: `docs/REMARKABLE.md`. Einstellung `remarkable` 
 | `POST /api/remarkable/send` `{kind: mappe, symbol}` \| `{kind: handbuch}` | auf Knopfdruck senden → wie `GET`; `409` nicht gekoppelt/abgelaufen/schon unterwegs, `400` keine notierte Aktie bzw. andere Art, `429` Tagesgrenze erreicht |
 | `POST /api/remarkable/preview` `{kind, dev?, symbol?}` | `{url}`: einmalige Adresse `/rm/vorschau/<schlüssel>.pdf` (Handbuch: `.epub`), 2 Minuten gültig; `symbol` wählt die Aktie der Analystenmappe (sonst erster Depotwert); Prospekt/HV: erster laufender Börsengang bzw. erste offene Versammlung (eigene zuerst) |
 | `GET /rm/vorschau/<schlüssel>.pdf\|.epub` | ohne Sitzung: PDF inline (`Content-Disposition: inline`, `no-store`, ohne Seiten-CSP) bzw. EPUB als Download (`application/epub+zip`), danach 404; 404 mit Hinweis, wenn es für die Art gerade keine Daten gibt; 10 Vorschauen je 10 Minuten und Spieler |
+| `POST /api/remarkable/formular` `{kind: ordermappe\|zeichnung\|tippbogen\|stimmzettel\|tagebuch}` | Formular anlegen (Inhalt und Lage der Kästchen gespeichert) und senden; zählt zur Tagesgrenze → wie `GET /vorschlaege`; `409` nicht gekoppelt/abgelaufen/Tagebuch von heute schon da, `404` nichts zum Ausfüllen (z. B. kein Börsengang), `429` Tagesgrenze |
+| `POST /api/remarkable/abholen` | ausgefüllte Formulare jetzt abholen (höchstens 6 je Stunde, 1 je Minute; zählt nicht zur Tagesgrenze) → wie `GET /vorschlaege` |
+| `GET /api/remarkable/vorschlaege` | `{available, reason, paired, state, forms[{id, kind, title, name, created, expires, state: wartet\|offen\|verfallen\|fehler, sentAt, fetchedAt, missing, err, grid, alt, open}], proposals[{id, form, formKind, row, rev, type: order\|ipo\|tip\|agm, status: offen\|unklar\|bestaetigt\|verworfen\|verfallen, note, text, values, open[{field, label, cands[], why}], result, created, updated, decided, live{text, price, limit, cost, warn[], err}}], openCount, fetch{at, queued, next, last{at, added, changed, pages}}, diary, kinds[{id, label}], daily{used, max}, now}` |
+| `POST /api/remarkable/vorschlaege/:id/ok` `{values?: {side?, qty?, limit?, valid?, choice?, conf?, "vote.<punkt>"?}}` | **einen** Vorschlag bestätigen – erst jetzt Order/Zeichnung/Tipp/Stimme; `values` füllt unklare Teile (nur erlaubte Werte) → `{ok, text, view}`; `400` Angabe fehlt/ungültig oder Spielregel verletzt (Vorschlag bleibt offen), `404` fremd/unbekannt, `409` schon entschieden oder verfallen. Audit `remarkableConfirm` |
+| `POST /api/remarkable/vorschlaege/alle` | alle **klaren** offenen Vorschläge bestätigen, unklare bleiben → `{results[{id, ok, text}], view}`. Audit `remarkableConfirm` |
+| `POST /api/remarkable/vorschlaege/:id/nein` | verwerfen → wie `GET /vorschlaege` |
+| `GET /api/remarkable/tagebuch?q=JJJJ[-MM[-TT]]&n=1…60` | `{q, pages[{id, date, doc, page, label, svg, w, h, changed}]}` (neueste zuerst; anderes `q` wird ignoriert) |
 | `GET /api/admin/remarkable` | nur Admin: `{enabled, secretReady, program, keyMatches, kopplungen, aktiv, abgelaufen, mitFehler, morgenausgabe, wochenplan, eingeschaltet{abend, wochenbericht, prospekt, hv, vorstand, mappeAuto}, tagesgrenze, geraete{}, warteschlange, laeuft, seitStart{versendet, jeArt{}, gedrosselt, satzMs, satzMaxMs, fehler, wiederholt, aufgegeben, abgelaufen, vorschau, aufrufe, aufraeumen, kopplungen, entkoppelt, fehlerArten{}}}` |
 
 Tabelle `remarkable (player, data JSON, updated)`: `box` (verschlüsselte rmapi-Konfiguration, `secretbox.js`), `key`
 (Fingerabdruck des Schlüssels), `pairedAt`, `state`, `prefs`, `last` (zuletzt zugestellte Ausgabe je Art), `sent`, `err`
 (nur Art und Zeit), `n`, `daily {day, n}` (Tagesgrenze), `seen {art: [kennung]}` (bereits versandte Ereignisse). Diagnose-Export: Abschnitt `remarkable` (wie die Admin-Ansicht). Audit: `remarkablePair`,
 `remarkableUnpair`. Posteingang: „reMarkable: Kopplung abgelaufen“ (Art `info`, einmal je Ablauf).
+Rückkanal: Tabellen `rm_forms (id, player, data JSON, updated)` (Modell, Lage der Kästchen, Zustand, Kalibrierung,
+Vorschläge; höchstens 40 je Spieler) und `rm_diary (id, player, date, data JSON, updated)` (SVG je Seite, höchstens 120
+je Spieler); beide werden beim Entkoppeln und Löschen des Kontos geleert. Posteingang: „Vom reMarkable: n Vorschläge
+zum Bestätigen“ und „reMarkable: <Formular> verfallen“ (Art `info`, `action.rmBack` → Knopf „Vom reMarkable öffnen“).
+Admin-Ansicht zusätzlich `formulare{<zustand>: n}`, `vorschlaegeOffen` und in `seitStart` `abgeholt, heruntergeladen,
+unveraendert, vorschlaege, bestaetigt, verworfen, verfallen, tagebuchSeiten, dokFehler`. Aufbau: `docs/REMARKABLE.md`
+→ „Rückkanal“.
 
 ## Spieler: KI-Texte (`playerai.js`)
 

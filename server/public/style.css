@@ -890,6 +890,34 @@ h2 .ki-badge { font-size: var(--fs-xs); vertical-align: 3px; }
 .calsub-howto { margin: 6px 0; padding-left: 18px; }
 .calsub-howto li { margin: 4px 0; }
 .calsub-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+/* Vom reMarkable: Vorschläge, Formulare, Tagebuch (js/rmback.js) */
+.rmb-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin: 4px 0 8px; }
+.rmb-bar p { margin: 0; }
+.rmb-tabs { padding: 0; margin-bottom: 10px; }
+.rmb-body > p:first-child { margin-top: 0; }
+.rmb-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px; }
+.rmb-prop { border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: var(--r-md); padding: 8px 12px; background: var(--panel2); }
+.rmb-prop.rmb-unklar { border-left-color: var(--gold); }
+.rmb-prop.rmb-bestaetigt { border-left-color: var(--gain); opacity: .85; }
+.rmb-prop.rmb-verworfen, .rmb-prop.rmb-verfallen { border-left-color: var(--line); opacity: .7; }
+.rmb-prop p { margin: 4px 0; }
+.rmb-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; align-items: baseline; }
+.rmb-st { color: var(--muted); }
+.rmb-unklar .rmb-st { color: var(--gold); font-weight: 600; }
+.rmb-votes { margin: 4px 0; padding-left: 18px; }
+.rmb-open { border: 1px dashed var(--gold); border-radius: var(--r-sm); padding: 6px 10px; margin: 6px 0; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+.rmb-open legend { padding: 0 4px; }
+.rmb-open > label:first-child, .rmb-open legend { font-size: 13px; }
+.rmb-open input[type="number"] { width: 7em; }
+.rmb-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.rmb-done summary { cursor: pointer; color: var(--muted); margin-top: 8px; }
+.rmb-send { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 6px; }
+.rmb-forms { width: 100%; border-collapse: collapse; margin-top: 8px; }
+.rmb-forms th, .rmb-forms td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--row-line); vertical-align: top; }
+.rmb-diary { list-style: none; padding: 0; margin: 10px 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+.rmb-diary figure { margin: 0; }
+.rmb-diary img { width: 100%; height: auto; background: #fff; border: 1px solid var(--line); border-radius: var(--r-sm); display: block; }
+.rmb-diary figcaption { margin-top: 4px; }
 /* reMarkable koppeln (js/remarkable.js) */
 .rm-steps { margin: 6px 0; padding-left: 20px; }
 .rm-steps li { margin: 4px 0; }

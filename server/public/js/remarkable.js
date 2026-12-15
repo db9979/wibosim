@@ -7,6 +7,7 @@ import { api } from './net.js';
 import { toast, ask } from './ui.js';
 import { esc, $, ago } from './util.js';
 import { icon } from './icons.js';
+import './rmback.js';   // „Vom reMarkable“: Formulare zum Ankreuzen, Vorschläge bestätigen, Tagebuch (data-act="rmBack")
 
 /** Platzhalter im Profil-Dialog; der Inhalt wird nachgeladen (bindRemarkable) */
 export function remarkableFieldsetHtml() {
@@ -99,11 +100,13 @@ export function bindRemarkable(root) {
         <p class="muted small">Heute: ${lim.used} von ${lim.max} Sendungen (Testversand zählt nicht). Ordner auf dem Gerät: „${esc(st.folder)}“. Ältere Ausgaben räumt WiBoSim je Art selbst weg – nur eigene, andere Dokumente im Ordner bleiben unberührt.</p>
       </div>
       <div class="calsub-actions">
-        <button type="button" class="btn small" data-rm="test" ${st.state === 'abgelaufen' ? 'disabled' : ''}>${icon('go')} Jetzt testweise senden</button>
+        <button type="button" class="btn small" data-act="rmBack">${icon('reader')} Vom reMarkable</button>
+        <button type="button" class="btn ghost small" data-rm="test" ${st.state === 'abgelaufen' ? 'disabled' : ''}>${icon('go')} Jetzt testweise senden</button>
         <button type="button" class="btn ghost small" data-rm="handbuch" ${st.state === 'abgelaufen' ? 'disabled' : ''}>${icon('book')} Handbuch senden</button>
         <button type="button" class="btn sell small" data-rm="unpair">Entkoppeln</button>
       </div>
       ${preview}
+      <p class="muted small">„Vom reMarkable“: Ordermappe, Zeichnungsschein, Tipp-Bogen und Stimmzettel zum Ankreuzen aufs Gerät schicken, ausgefüllt abholen und hier bestätigen – ohne Bestätigung wird nichts gehandelt. Dazu das Handelstagebuch als Bilder.</p>
       <p class="muted small">Die Analystenmappe einer Aktie schickst du auf der Wertpapier-Seite mit „Auf reMarkable senden“. Das Handbuch kommt als E-Book (EPUB) mit Inhaltsverzeichnis und Glossar.</p>
       <p class="muted small">Termine im Kalender des Handys: unter „Kalender abonnieren“ (der Paper Pro Move kann über die reMarkable-Cloud keine Kalender abonnieren – dafür gibt es den Wochenplan).</p>`;
   };

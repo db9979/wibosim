@@ -3,9 +3,14 @@
 // Liest die Konfiguration wie rmapi (RMAPI_CONFIG, YAML devicetoken/usertoken), schreibt je Aufruf eine Zeile JSON in
 // RMAPI_FAKE_LOG – ohne Token, nur ob eines da war – und hält die „Cloud“ in RMAPI_FAKE_LOG.cloud.json.
 // put nimmt PDF und EPUB (wie rmapi; Prüfung der Dateikennung).
+// get <pfad> legt wie rmapi „<Name>.rmdoc“ ins aktuelle Verzeichnis: liegt unter RMAPI_FAKE_LOG.docs/<Name>.rmdoc ein
+// vorbereitetes (annotiertes) Dokument, kommt dieses, sonst ein Dokument ohne Striche (.content, .metadata, .pdf).
+// ls listet nur direkte Einträge (wie rmapi) mit version und modifiedClient (Feld v bzw. t im Cloud-Eintrag).
 // RMAPI_FAKE_MODE: ok (Vorgabe) | expired (wie rmapi bei ungültigem Geräte-Token: Token leeren, „missing token“, Exit 1)
-//                  | netz (DNS-Fehler, Exit 1) | slow (hängt 30 s) | putfail (nur put scheitert)
+//                  | netz (DNS-Fehler, Exit 1) | slow (hängt 30 s) | putfail (nur put scheitert) | getfail (nur get scheitert)
 import fs from 'node:fs';
+import path from 'node:path';
+import { zipStore } from '../src/remarkable/epub.js';
 
 const log = process.env.RMAPI_FAKE_LOG;
 const mode = process.env.RMAPI_FAKE_MODE || 'ok';
@@ -62,8 +67,24 @@ else {
     out(`uploading: [${src}]...`);
   } else if (cmd === 'ls') {
     const dir = rest[0];
-    const list = cloud.docs.filter((d) => d.path.startsWith(`${dir}/`)).map((d, i) => ({ id: `id-${i}`, name: d.path.slice(dir.length + 1), type: d.type, modifiedClient: new Date(d.t ?? 0).toISOString() }));
+    const list = cloud.docs.map((d, i) => ({ d, i })).filter(({ d }) => d.path.startsWith(`${dir}/`) && !d.path.slice(dir.length + 1).includes('/'))
+      .map(({ d, i }) => ({ id: d.id ?? `id-${i}`, name: d.path.slice(dir.length + 1), type: d.type, version: d.v ?? 1, modifiedClient: new Date(d.t ?? 0).toISOString() }));
     out(JSON.stringify(list));
+  } else if (cmd === 'get') {
+    if (mode === 'getfail') fail('Error: Get "https://internal.cloud.remarkable.com/sync/v3/files/x": dial tcp: lookup internal.cloud.remarkable.com: no such host');
+    const src = rest.filter((a) => !a.startsWith('--'))[0];
+    const doc = cloud.docs.find((d) => d.path === src && d.type === 'DocumentType');
+    if (!doc) fail('Error: file doesn\'t exist');
+    const name = src.replace(/^.*\//, '');
+    const ready = log ? path.join(`${log}.docs`, `${name}.rmdoc`) : null;
+    out(`downloading: [${name}]...`);
+    if (ready && fs.existsSync(ready)) fs.copyFileSync(ready, path.join(process.cwd(), `${name}.rmdoc`));
+    else {
+      const id = 'f0e1d2c3-0000-4000-8000-000000000001';
+      const content = { cPages: { pages: [{ id: 'p-0', idx: { timestamp: '1:2', value: 'ba' }, redir: { timestamp: '1:2', value: 0 } }] }, fileType: doc.fmt ?? 'pdf', formatVersion: 2, orientation: 'portrait', pageCount: 1 };
+      fs.writeFileSync(path.join(process.cwd(), `${name}.rmdoc`), zipStore([{ name: `${id}.content`, data: JSON.stringify(content) }, { name: `${id}.metadata`, data: JSON.stringify({ visibleName: name, type: 'DocumentType' }) }, { name: `${id}.pdf`, data: '%PDF-1.4\n%%EOF\n', store: true }]));
+    }
+    out('OK');
   } else if (cmd === 'rm') {
     const i = cloud.docs.findIndex((d) => d.path === rest[0]);
     if (i < 0) fail('Error: entry doesn\'t exist');

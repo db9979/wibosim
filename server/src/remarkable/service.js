@@ -34,14 +34,31 @@ import { renderPdf } from './pdfjob.js';
 import { handbuchEpub } from './epub.js';
 import { VERSION } from '../version.js';
 import { sceneJpeg } from '../eink/sceneart.js';
+import { FORM_KINDS, CHECK_KINDS, FORM_ID_RE, formModel, formLayout, formDocName, newFormId, diaryGuides } from './formulare.js';
+import { readDoc, evaluate, pageSvg, diaryMapping } from './rueck.js';
+import { build as buildProps, merge as mergeProps, live as liveProp, execute as execProp, summary as propSummary, OPEN_STATES } from './vorschlaege.js';
 import fs from 'node:fs';
+import path from 'node:path';
 
 export const FOLDER = 'WiBoSim';
 export const KINDS = ['kurier', 'woche', 'abend', 'wochenbericht', 'mappe', 'prospekt', 'hv', 'vorstand', 'handbuch'];
+/** Formulare zum Ankreuzen und die Tagebuch-Vorlage (Schritt 3, Rückkanal) – eigene Aufträge, zählen zur Tagesgrenze */
+export const FORMS = ['ordermappe', 'zeichnung', 'tippbogen', 'stimmzettel', 'tagebuch'];
 export const KIND_NAME = {
   kurier: 'Morgenausgabe', woche: 'Wochenplan', abend: 'Abendbericht', wochenbericht: 'Wochenbericht', mappe: 'Analystenmappe',
   prospekt: 'Börsenprospekt', hv: 'HV-Einladung', vorstand: 'Vorstandsmappe', handbuch: 'Handbuch',
+  ordermappe: 'Ordermappe', zeichnung: 'Zeichnungsschein', tippbogen: 'Tipp-Bogen', stimmzettel: 'Stimmzettel', tagebuch: 'Tagebuch-Vorlage',
+  abholen: 'Formulare abholen',
 };
+/** Rückkanal: Abholen höchstens alle FETCH_MIN_MS (zyklisch), nach Leerlauf bis FETCH_MAX_MS; Knopf gedrosselt */
+export const FETCH_MIN_MS = 15 * 60_000;
+export const FETCH_MAX_MS = 2 * 3_600_000;
+const FETCH_BTN_MAX = 6, FETCH_BTN_WINDOW = 3_600_000, FETCH_BTN_GAP = 60_000;
+/** Größe eines heruntergeladenen Dokuments höchstens (Byte) */
+export const DOC_MAX_BYTES = 20 * 1024 * 1024;
+const FORMS_KEEP = 40;            // je Spieler höchstens so viele Formulare (älteste abgeschlossene zuerst weg)
+const DIARY_KEEP = 120;           // Tagebuchseiten je Spieler
+const DIARY_FOLDER = 'Tagebuch';  // Unterordner im Ordner WiBoSim für eigene Notizbücher
 /** Arten mit festem Termin (Uhrzeit) bzw. mit Bezug (Aktie, Börsengang, Versammlung) */
 export const TIMED = ['kurier', 'woche', 'abend', 'wochenbericht'];
 const WITH_REF = new Set(['mappe', 'prospekt', 'hv', 'vorstand']);
@@ -62,6 +79,20 @@ const DAY = 86_400_000;
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS remarkable (
   player TEXT PRIMARY KEY,
+  data TEXT NOT NULL,
+  updated INTEGER NOT NULL
+)`;
+// Formulare (mit Lage der Kästchen, Erkennung und Vorschlägen) und Tagebuchseiten (SVG der Striche) – keine Geheimnisse
+const SCHEMA_FORMS = `CREATE TABLE IF NOT EXISTS rm_forms (
+  id TEXT PRIMARY KEY,
+  player TEXT NOT NULL,
+  data TEXT NOT NULL,
+  updated INTEGER NOT NULL
+)`;
+const SCHEMA_DIARY = `CREATE TABLE IF NOT EXISTS rm_diary (
+  id TEXT PRIMARY KEY,
+  player TEXT NOT NULL,
+  date TEXT,
   data TEXT NOT NULL,
   updated INTEGER NOT NULL
 )`;
@@ -141,6 +172,8 @@ export const docName = {
   hv: (key) => `HV-Einladung ${key}`,
   vorstand: (key) => `Vorstandsmappe ${key}`,
   handbuch: () => 'WiBoSim Handbuch',
+  // Formulare: der Schlüssel ist schon der ganze Name (formulare.js formDocName)
+  ordermappe: (key) => key, zeichnung: (key) => key, tippbogen: (key) => key, stimmzettel: (key) => key, tagebuch: (key) => key,
 };
 const D = '\\d{4}-\\d{2}-\\d{2}', SYM = '[A-Z0-9.]{1,16}';
 export const OWN_RE = {
@@ -149,6 +182,7 @@ export const OWN_RE = {
   mappe: new RegExp(`^Analystenmappe ${SYM} ${D}$`), prospekt: new RegExp(`^Börsenprospekt ${SYM} ${D}$`),
   hv: new RegExp(`^HV-Einladung ${SYM} ${D}$`), vorstand: new RegExp(`^Vorstandsmappe ${SYM} ${D}$`),
   handbuch: /^WiBoSim Handbuch$/,
+  // Formulare und Tagebuch räumt der Versand nie weg – darin stehen die Eintragungen des Spielers
 };
 /** Datumsstempel am Ende des Namens (zum Sortieren beim Aufräumen; Aktienkürzel zählen nicht) */
 const stampOf = (name) => /(\d{4}-(?:\d{2}-\d{2}|KW\d{2}))$/.exec(name)?.[1] ?? '';
@@ -174,11 +208,27 @@ export class Remarkable {
     this.inlinePdf = inlinePdf;       // true: Satz im Hauptthread (Tests); sonst Worker-Thread
     this.db = store.db;
     this.db.exec(SCHEMA);
+    this.db.exec(SCHEMA_FORMS);
+    this.db.exec(SCHEMA_DIARY);
+    this.db.exec('CREATE INDEX IF NOT EXISTS rm_diary_player ON rm_diary (player, date)');
     this.q = {
       all: this.db.prepare('SELECT player, data FROM remarkable'),
       put: this.db.prepare('INSERT INTO remarkable (player, data, updated) VALUES (?, ?, ?) ON CONFLICT(player) DO UPDATE SET data = excluded.data, updated = excluded.updated'),
       del: this.db.prepare('DELETE FROM remarkable WHERE player = ?'),
+      fAll: this.db.prepare('SELECT id, data FROM rm_forms'),
+      fPut: this.db.prepare('INSERT INTO rm_forms (id, player, data, updated) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated = excluded.updated'),
+      fDel: this.db.prepare('DELETE FROM rm_forms WHERE id = ?'),
+      fDelP: this.db.prepare('DELETE FROM rm_forms WHERE player = ?'),
+      dPut: this.db.prepare('INSERT INTO rm_diary (id, player, date, data, updated) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET date = excluded.date, data = excluded.data, updated = excluded.updated'),
+      dList: this.db.prepare('SELECT id, date, data, updated FROM rm_diary WHERE player = ? AND (? = \'\' OR date LIKE ? || \'%\') ORDER BY date DESC, updated DESC LIMIT ?'),
+      dCount: this.db.prepare('SELECT COUNT(*) AS n FROM rm_diary WHERE player = ?'),
+      dTrim: this.db.prepare('DELETE FROM rm_diary WHERE player = ? AND id NOT IN (SELECT id FROM rm_diary WHERE player = ? ORDER BY updated DESC LIMIT ?)'),
+      dDelP: this.db.prepare('DELETE FROM rm_diary WHERE player = ?'),
+      dGet: this.db.prepare('SELECT data FROM rm_diary WHERE id = ? AND player = ?'),
     };
+    /** @type {Map<string, any>} Formulare (id → Datensatz) */
+    this.forms = new Map();
+    for (const r of this.q.fAll.all()) { try { const f = JSON.parse(r.data); if (f?.id) this.forms.set(f.id, f); } catch { /* beschädigt */ } }
     /** @type {Map<string, any>} */
     this.recs = new Map();
     for (const r of this.q.all.all()) { try { this.recs.set(r.player, JSON.parse(r.data)); } catch { /* beschädigt: Spieler koppelt neu */ } }
@@ -190,7 +240,8 @@ export class Remarkable {
     this.lastJob = new Map();      // pid → Ende des letzten Auftrags
     this.previews = new Map();     // `${pid}:${kind}:${dev}` → {at, pdf, name}
     this.snap = null;              // Kursursachen vom letzten Handelsschluss
-    this.stats = { kopplungen: 0, entkoppelt: 0, versendet: 0, fehler: 0, abgelaufen: 0, wiederholt: 0, aufgegeben: 0, vorschau: 0, aufrufe: 0, aufraeumen: 0, gedrosselt: 0, fehlerArten: {}, jeArt: {}, satzMs: 0, satzMaxMs: 0 };
+    this.stats = { kopplungen: 0, entkoppelt: 0, versendet: 0, fehler: 0, abgelaufen: 0, wiederholt: 0, aufgegeben: 0, vorschau: 0, aufrufe: 0, aufraeumen: 0, gedrosselt: 0, fehlerArten: {}, jeArt: {}, satzMs: 0, satzMaxMs: 0,
+      abgeholt: 0, heruntergeladen: 0, unveraendert: 0, vorschlaege: 0, bestaetigt: 0, verworfen: 0, verfallen: 0, tagebuchSeiten: 0, dokFehler: 0 };
     this.binOk = null;             // Programm vorhanden? (zwischengespeichert)
     cleanStale(tmpBase);           // Arbeitsordner eines abgestürzten Laufs
     this.autoPump = false;         // routes/remarkable.js schaltet es ein
@@ -296,6 +347,7 @@ export class Remarkable {
     this.queue = this.queue.filter((j) => j.pid !== p.id);
     for (const k of [...this.previews.keys()]) if (k.startsWith(`${p.id}:`)) this.previews.delete(k);
     this.#save(p.id);
+    this.#dropPlayerData(p.id);
     if (had) this.stats.entkoppelt++;
     return had;
   }
@@ -328,6 +380,14 @@ export class Remarkable {
    */
   async render(p, kind, dev, key = this.editionKey(kind), ref = null) {
     if (this.renderFn) return { ext: kind === 'handbuch' ? 'epub' : 'pdf', ...(await this.renderFn(p, kind, dev, key, ref)) };
+    if (FORMS.includes(kind)) {
+      // Formular: Inhalt und Lage der Kästchen stehen fest (beim Anlegen gespeichert) – ein neuer Versuch ergibt dasselbe PDF
+      const f = this.forms.get(ref);
+      if (!f) throw Object.assign(new Error('Formular nicht mehr vorhanden'), { status: 404 });
+      if (!(await pdfReady())) throw new RmError('fehler', 'PDF-Erzeugung auf dem Server nicht verfügbar.');
+      const r = await renderPdf(kind, { ...f.model, layout: f.layout }, { dev: f.dev, inline: this.inlinePdf });
+      return { pdf: r.pdf, name: f.name, ext: 'pdf', pages: r.pages };
+    }
     const now = this.now();
     if (kind === 'handbuch') {
       const r = handbuchEpub({ version: VERSION.version, now });
@@ -407,19 +467,19 @@ export class Remarkable {
    * Auftrag einreihen (je Spieler, Art und Bezug höchstens einer). Zählt zur Tagesgrenze (außer Testversand).
    * @returns {true|false|'limit'} false = schon unterwegs bzw. nicht gekoppelt, 'limit' = Tagesgrenze erreicht
    */
-  enqueue(pid, kind, { test = false, key = this.editionKey(kind), ref = null } = {}) {
+  enqueue(pid, kind, { test = false, free = false, key = kind === 'abholen' ? '' : this.editionKey(kind), ref = null, manual = false } = {}) {
     const rec = this.recs.get(pid);
     if (!rec?.box) return false;
     const same = (j) => j.pid === pid && j.kind === kind && (j.ref ?? null) === (ref ?? null);
     if (this.queue.some(same) || (this.busy && same(this.busy))) return false;
-    if (!test) {
+    if (!test && !free) {
       const day = ymd(tzParts(this.now(), this.cfg().timezone ?? 'Europe/Berlin'));
       if (rec.daily?.day !== day) rec.daily = { day, n: 0 };
       if (rec.daily.n >= this.dailyMax(rec)) { this.stats.gedrosselt++; return 'limit'; }
       rec.daily.n++;
       this.#save(pid);
     }
-    this.queue.push({ pid, kind, key, ref, test, tries: 0, notBefore: 0, at: Date.now() });
+    this.queue.push({ pid, kind, key, ref, test, free, manual, tries: 0, notBefore: 0, at: Date.now() });
     return true;
   }
 
@@ -509,12 +569,32 @@ export class Remarkable {
     const conf = { text, dir: '' };
     const before = text;
     try {
+      if (job.kind === 'abholen') {
+        // Rückkanal: ausgefüllte Formulare und Tagebuch herunterladen und auswerten (nichts wird gehandelt)
+        await withRmapiDir(async (dir) => { conf.dir = dir; await this.#fetch(job, p, conf, dir); }, this.tmpBase);
+        const cur = this.recs.get(job.pid);
+        if (!cur) return;
+        if (conf.text !== before) cur.box = seal('remarkable', job.pid, conf.text, this.env);
+        cur.state = 'ok';
+        cur.err = null;
+        this.#save(job.pid);
+        return;
+      }
+      const form = FORMS.includes(job.kind) ? this.forms.get(job.ref) : null;
+      if (FORMS.includes(job.kind) && !form) return;   // Formular inzwischen gelöscht (entkoppelt)
       const r = await this.render(p, job.kind, rec.prefs?.dev ?? 'move', job.key, job.ref ?? null);
       await withRmapiDir(async (dir) => {
         conf.dir = dir;
         const file = `${r.name}.${r.ext === 'epub' ? 'epub' : 'pdf'}`;
         await this.#call(conf, ['mkdir', `/${FOLDER}`]);
+        if (job.kind === 'tagebuch') {
+          // Tagebuch nie überschreiben: Liegt der Band schon auf dem Gerät, stehen darin die Einträge des Spielers
+          const have = listOf(await this.#call(conf, ['-json', 'ls', `/${FOLDER}`])).some((x) => x.type !== 'CollectionType' && x.name === r.name);
+          if (!have) await this.#call(conf, ['put', `@${file}`, `/${FOLDER}`], { [file]: r.pdf });
+          return;
+        }
         await this.#call(conf, ['put', '--force', `@${file}`, `/${FOLDER}`], { [file]: r.pdf });
+        if (form) return;   // Formulare räumt der Versand nie weg
         // alte eigene Ausgaben dieser Art aufräumen (nur Dokumente mit unserem Namensmuster, nie fremde)
         try {
           const out = await this.#call(conf, ['-json', 'ls', `/${FOLDER}`]);
@@ -540,6 +620,13 @@ export class Remarkable {
       if (!job.test) cur.last = { ...(cur.last ?? {}), [job.kind]: job.key };
       cur.sent = { kind: job.kind, at: this.now(), name: r.name, test: !!job.test };
       cur.n = (cur.n ?? 0) + 1;
+      if (form) {
+        form.state = 'offen';
+        form.sentAt = this.now();
+        this.#saveForm(form);
+        // neues Formular: Abholen wieder im kürzesten Abstand
+        cur.back = { ...(cur.back ?? {}), gap: FETCH_MIN_MS, at: this.now() };
+      }
       this.#save(job.pid);
       this.stats.versendet++;
       this.stats.jeArt[job.kind] = (this.stats.jeArt[job.kind] ?? 0) + 1;
@@ -587,7 +674,10 @@ export class Remarkable {
     } else {
       this.stats.aufgegeben++;
       // Termin gilt als erledigt, sonst versucht der Zeitplan es sofort erneut
-      if (!job.test) rec.last = { ...(rec.last ?? {}), [job.kind]: job.key };
+      if (!job.test && job.kind !== 'abholen') rec.last = { ...(rec.last ?? {}), [job.kind]: job.key };
+      if (job.kind === 'abholen') rec.back = { ...(rec.back ?? {}), at: this.now() };
+      const f = FORMS.includes(job.kind) ? this.forms.get(job.ref) : null;
+      if (f && f.state === 'wartet') { f.state = 'fehler'; this.#saveForm(f); }
       rec.state = 'fehler';
     }
     this.#save(job.pid);
@@ -597,6 +687,8 @@ export class Remarkable {
   // ---------------------------------------------------------------- Zeitplan
   /** jede Minute: fällige Ausgaben einreihen, Kursursachen merken, Warteschlange anstoßen. Wirft nie. */
   tick(now = this.now()) {
+    // Verfall der Formulare läuft auch, wenn die Anbindung gerade aus ist
+    try { this.#expire(now); } catch (e) { console.warn('[remarkable] Verfall:', e?.message); }
     try {
       if (!this.recs.size || this.unavailable()) return;   // aus, kein Schlüssel oder kein Programm: nichts versuchen
       this.#snapshot();
@@ -606,7 +698,7 @@ export class Remarkable {
       const trading = isTradingDate(t.y, t.m, t.d);
       const wd = wdOf(t);
       for (const [pid, rec] of this.recs) {
-        if (!this.g.players.has(pid)) { this.recs.delete(pid); this.#save(pid); continue; }   // Konto gelöscht
+        if (!this.g.players.has(pid)) { this.recs.delete(pid); this.#save(pid); this.#dropPlayerData(pid); continue; }   // Konto gelöscht
         if (!rec.box || rec.state === 'abgelaufen') continue;
         const prefs = this.prefsOf(rec);
         for (const kind of TIMED) {
@@ -623,6 +715,7 @@ export class Remarkable {
           if (this.enqueue(pid, kind, { key }) === 'limit') { rec.last = { ...(rec.last ?? {}), [kind]: key }; this.#save(pid); }
         }
         try { this.#events(pid, rec, prefs, now); } catch (e) { console.warn('[remarkable] Ereignisse:', e?.message); }
+        try { this.#backTick(pid, rec, now); } catch (e) { console.warn('[remarkable] Rückkanal:', e?.message); }
       }
     } catch (e) {
       console.warn('[remarkable] Zeitplan:', e?.message);
@@ -694,6 +787,322 @@ export class Remarkable {
     if (this.snap) this.snap.day = this.g.day;
   }
 
+  // ---------------------------------------------------------------- Rückkanal (Schritt 3): Formulare, Vorschläge, Tagebuch
+  #saveForm(f) { this.q.fPut.run(f.id, f.pid, JSON.stringify(f), Date.now()); }
+  #formsOf(pid) { return [...this.forms.values()].filter((f) => f.pid === pid); }
+  /** Formulare, Vorschläge und Tagebuchseiten eines Spielers löschen (Entkoppeln, Konto gelöscht) */
+  #dropPlayerData(pid) {
+    for (const f of this.#formsOf(pid)) this.forms.delete(f.id);
+    try { this.q.fDelP.run(pid); this.q.dDelP.run(pid); } catch { /* Datenbank zu */ }
+  }
+
+  /**
+   * Formular zum Ankreuzen (oder die Tagebuch-Vorlage) anlegen und senden. Zählt zur Tagesgrenze.
+   * Inhalt und Lage der Kästchen werden jetzt festgelegt und gespeichert.
+   */
+  sendForm(p, kind) {
+    const why = this.unavailable();
+    if (why) throw Object.assign(new Error(why), { status: 503 });
+    const r = this.recs.get(p.id);
+    if (!r?.box) throw Object.assign(new Error('Erst unter Einstellungen das reMarkable koppeln.'), { status: 409 });
+    if (r.state === 'abgelaufen') throw Object.assign(new Error('Die Kopplung ist abgelaufen – bitte neu koppeln.'), { status: 409 });
+    if (!FORMS.includes(kind)) throw Object.assign(new Error('Unbekanntes Formular'), { status: 400 });
+    const now = this.now();
+    const dev = this.prefsOf(r).dev;
+    const model = formModel(this.g, p, kind, { id: newFormId(kind), now });
+    const name = formDocName(model);
+    if (kind === 'tagebuch' && this.#formsOf(p.id).some((f) => f.kind === 'tagebuch' && f.name === name && f.state !== 'fehler')) {
+      throw Object.assign(new Error('Die Tagebuch-Vorlage von heute ist schon unterwegs bzw. auf dem Gerät.'), { status: 409 });
+    }
+    const f = { id: model.id, pid: p.id, kind, name, dev, created: now, expires: model.expires, state: 'wartet', model, layout: kind === 'tagebuch' ? null : formLayout(model, dev), proposals: [] };
+    this.forms.set(f.id, f);
+    const ok = this.enqueue(p.id, kind, { key: name, ref: f.id });
+    if (ok !== true) {
+      this.forms.delete(f.id);
+      if (ok === 'limit') throw Object.assign(new Error(`Heute sind schon ${this.dailyMax(r)} Sendungen unterwegs gewesen – morgen geht es weiter.`), { status: 429 });
+      throw Object.assign(new Error('Dieses Formular ist schon unterwegs.'), { status: 409 });
+    }
+    this.#saveForm(f);
+    // höchstens FORMS_KEEP je Spieler: älteste abgeschlossene zuerst
+    const mine = this.#formsOf(p.id).sort((a, b) => a.created - b.created);
+    let extra = mine.length - FORMS_KEEP;
+    for (const old of mine) {
+      if (extra <= 0) break;
+      if (old.state === 'offen' || old.state === 'wartet') continue;
+      this.forms.delete(old.id);
+      this.q.fDel.run(old.id);
+      extra--;
+    }
+    this.stats.jeArt[`form_${kind}`] = (this.stats.jeArt[`form_${kind}`] ?? 0) + 1;
+    return this.backView(p);
+  }
+
+  /** Knopf „Formulare abholen“ (gedrosselt): Auftrag einreihen, nichts zählt zur Tagesgrenze */
+  fetchNow(p) {
+    const why = this.unavailable();
+    if (why) throw Object.assign(new Error(why), { status: 503 });
+    const r = this.recs.get(p.id);
+    if (!r?.box) throw Object.assign(new Error('Erst unter Einstellungen das reMarkable koppeln.'), { status: 409 });
+    if (r.state === 'abgelaufen') throw Object.assign(new Error('Die Kopplung ist abgelaufen – bitte neu koppeln.'), { status: 409 });
+    const last = (this.lastFetchBtn ??= new Map()).get(p.id) ?? 0;
+    if (Date.now() - last < FETCH_BTN_GAP) throw Object.assign(new Error('Bitte eine Minute warten – gerade erst abgeholt.'), { status: 429 });
+    if (!this.#limit('fetch', p.id, FETCH_BTN_MAX, FETCH_BTN_WINDOW)) throw Object.assign(new Error('Höchstens sechsmal je Stunde abholen.'), { status: 429 });
+    this.lastFetchBtn.set(p.id, Date.now());
+    this.enqueue(p.id, 'abholen', { free: true, manual: true });
+    return this.backView(p);
+  }
+
+  /** zyklisch: offene Formulare abholen – höchstens alle 15 Minuten, ohne Änderung seltener (bis 2 Stunden) */
+  #backTick(pid, rec, now) {
+    const open = this.#formsOf(pid).some((f) => f.state === 'offen');
+    if (!open) return;
+    const back = rec.back ?? {};
+    const gap = Math.max(FETCH_MIN_MS, Math.min(FETCH_MAX_MS, back.gap ?? FETCH_MIN_MS));
+    if (now - (back.at ?? 0) < gap) return;
+    this.enqueue(pid, 'abholen', { free: true });
+  }
+
+  /** Formulare nach 3 Handelstagen verfallen lassen (mit Hinweis), Tagebuchbände still schließen */
+  #expire(now) {
+    for (const f of this.forms.values()) {
+      if (!(f.state === 'offen' || f.state === 'wartet') || !(now > f.expires)) continue;
+      f.state = 'verfallen';
+      let n = 0;
+      for (const pr of f.proposals ?? []) if (OPEN_STATES.has(pr.status)) { pr.status = 'verfallen'; pr.updated = now; n++; }
+      this.#saveForm(f);
+      if (f.kind === 'tagebuch') continue;
+      this.stats.verfallen++;
+      try {
+        this.g.notify(f.pid, {
+          kind: 'info', title: `reMarkable: ${KIND_NAME[f.kind]} ${f.model?.id ?? ''} verfallen`,
+          text: `Das Formular „${f.name}“ galt ${3} Handelstage und ist jetzt verfallen.${n ? ` ${n} nicht bestätigte${n === 1 ? 'r Vorschlag ist' : ' Vorschläge sind'} damit hinfällig – ausgeführt wurde nichts.` : ''} Für neue Aufträge ein neues Formular senden.`,
+          action: { rmBack: true },
+        });
+      } catch { /* Posteingang nicht erreichbar */ }
+    }
+  }
+
+  /** Datei von rmapi get im Arbeitsordner lesen (Größenlimit, nur reguläre Datei) und löschen */
+  async #download(conf, dir, remote, name) {
+    await this.#call(conf, ['get', remote]);
+    for (const ext of ['rmdoc', 'zip']) {
+      const fp = path.join(dir, `${name}.${ext}`);
+      let st;
+      try { st = fs.lstatSync(fp); } catch { continue; }
+      try {
+        if (!st.isFile()) throw Object.assign(new Error('Kein Dokument'), { kind: 'doc' });
+        if (st.size > DOC_MAX_BYTES) throw Object.assign(new Error('Dokument zu groß (über 20 MB)'), { kind: 'doc' });
+        return fs.readFileSync(fp);
+      } finally { try { fs.rmSync(fp, { force: true }); } catch { /* Ordner wird ohnehin gelöscht */ } }
+    }
+    throw Object.assign(new Error('Download nicht gefunden'), { kind: 'doc' });
+  }
+
+  /** Abholen: Liste lesen, geänderte Formulare herunterladen, auswerten; Tagebuch übernehmen */
+  async #fetch(job, p, conf, dir) {
+    const pid = job.pid, now = this.now();
+    const rec = this.recs.get(pid);
+    if (!rec) return;
+    const back = (rec.back ??= { gap: FETCH_MIN_MS, at: 0 });
+    back.docs ??= {};
+    this.stats.abgeholt++;
+    const list = listOf(await this.#call(conf, ['-json', 'ls', `/${FOLDER}`]));
+    let added = 0, changed = 0, pages = 0;
+    const touched = [];
+    for (const f of this.#formsOf(pid).filter((x) => x.state === 'offen')) {
+      const e = list.find((x) => x.type !== 'CollectionType' && x.name === f.name);
+      f.missing = !e;
+      if (!e) { this.#saveForm(f); continue; }
+      const sig = `${e.version ?? ''}|${e.modifiedClient ?? ''}`;
+      if (sig === f.sig && !f.err) { this.stats.unveraendert++; continue; }
+      let buf;
+      try { buf = await this.#download(conf, dir, `/${FOLDER}/${f.name}`, f.name); } catch (err) {
+        if (err instanceof RmError) throw err;
+        f.err = { at: now, text: String(err.message).slice(0, 120) }; this.stats.dokFehler++; this.#saveForm(f); continue;
+      }
+      this.stats.heruntergeladen++;
+      try {
+        const doc = readDoc(buf, { maxPages: f.kind === 'tagebuch' ? 200 : 40 });
+        if (f.kind === 'tagebuch') pages += this.#diaryFromDoc(pid, { id: f.id, name: f.name, dev: f.dev, rows: f.model.rows }, doc, now);
+        else {
+          const ev = evaluate(doc, f.layout, { dev: f.dev });
+          const r = mergeProps(f, buildProps({ rows: f.model.rows }, ev.decisions), now);
+          f.cal = ev.cal;
+          f.decisions = ev.decisions;
+          added += r.added; changed += r.changed;
+          if (r.added || r.changed) touched.push(f);
+          this.stats.vorschlaege += r.added;
+        }
+        f.sig = sig; f.err = null; f.fetchedAt = now;
+      } catch (err) {
+        f.err = { at: now, text: `Dokument nicht lesbar: ${String(err?.message ?? '').slice(0, 100)}` };
+        this.stats.dokFehler++;
+      }
+      this.#saveForm(f);
+    }
+    // eigene Notizbücher im Unterordner WiBoSim/Tagebuch (höchstens zehn je Abholung)
+    if (list.some((x) => x.type === 'CollectionType' && x.name === DIARY_FOLDER)) {
+      const sub = listOf(await this.#call(conf, ['-json', 'ls', `/${FOLDER}/${DIARY_FOLDER}`])).filter((x) => x.type !== 'CollectionType' && SAFE_DOC.test(String(x.name ?? '')) && !String(x.name).includes('..'));
+      let n = 0;
+      for (const e of sub) {
+        const key = String(e.id ?? e.name).slice(0, 80);
+        const sig = `${e.version ?? ''}|${e.modifiedClient ?? ''}`;
+        if (back.docs[key] === sig) continue;
+        if (++n > 10) break;
+        try {
+          const buf = await this.#download(conf, dir, `/${FOLDER}/${DIARY_FOLDER}/${e.name}`, e.name);
+          const doc = readDoc(buf, { maxPages: 200 });
+          pages += this.#diaryFromDoc(pid, { id: key, name: String(e.name), dev: this.prefsOf(rec).dev, rows: null }, doc, now);
+          back.docs[key] = sig;
+          this.stats.heruntergeladen++;
+        } catch (err) {
+          if (err instanceof RmError) throw err;
+          this.stats.dokFehler++;
+          back.docs[key] = sig;   // nicht lesbar: nicht bei jedem Abholen erneut
+        }
+      }
+      const keys = Object.keys(back.docs);
+      if (keys.length > 60) for (const k of keys.slice(0, keys.length - 60)) delete back.docs[k];
+    }
+    back.at = now;
+    back.gap = added || changed || pages ? FETCH_MIN_MS : Math.min(FETCH_MAX_MS, Math.max(FETCH_MIN_MS, (back.gap ?? FETCH_MIN_MS) * 2));
+    back.last = { at: now, added, changed, pages };
+    this.stats.tagebuchSeiten += pages;
+    if (added || changed) {
+      const n = added + changed;
+      try {
+        this.g.notify(pid, {
+          kind: 'info', title: `Vom reMarkable: ${n} ${n === 1 ? 'Vorschlag' : 'Vorschläge'} zum Bestätigen`,
+          text: `Aus ${touched.map((f) => `„${KIND_NAME[f.kind]} ${f.model.id}“`).join(', ')}: ${touched.flatMap((f) => (f.proposals ?? []).filter((x) => OPEN_STATES.has(x.status))).slice(0, 4).map((x) => propSummary(x)).join(' · ')}. Ausgeführt wird erst, wenn du im Spiel bestätigst.`,
+          action: { rmBack: true },
+        });
+      } catch { /* Posteingang nicht erreichbar */ }
+    }
+  }
+
+  /** Seiten eines Tagebuchs (Vorlage oder eigenes Notizbuch) als SVG übernehmen; neue bzw. geänderte Seiten zählen */
+  #diaryFromDoc(pid, src, doc, now) {
+    const tz = this.cfg().timezone ?? 'Europe/Berlin';
+    const today = ymd(tzParts(now, tz));
+    let n = 0;
+    for (const pg of doc.pages) {
+      if (!pg.hash || !pg.lines.some((l) => l.n > 0)) continue;
+      const id = `${pid}:${src.id}:${pg.id}`.slice(0, 200);
+      let old = null;
+      try { const r = this.q.dGet.get(id, pid); old = r ? JSON.parse(r.data) : null; } catch { old = null; }
+      if (old?.hash === pg.hash) continue;
+      const row = src.rows && pg.pdf !== null ? src.rows[pg.pdf] : null;
+      let svg, w, h;
+      if (src.rows) {
+        const gd = diaryGuides(src.dev);
+        const c = diaryMapping(pg, { pdfW: gd.W, dev: src.dev });
+        svg = pageSvg(pg.lines, { w: gd.W, h: gd.H, c, guides: gd, title: row?.label ?? 'Eingefügte Seite' });
+        w = gd.W; h = gd.H;
+      } else {
+        const c = diaryMapping(pg, { dev: src.dev });
+        svg = pageSvg(pg.lines, { w: c.w, h: c.h, c });
+        w = c.w; h = c.h;
+      }
+      const date = row?.date ?? old?.date ?? today;
+      const data = { doc: src.name, page: pg.i + 1, label: row?.label ?? '', hash: pg.hash, svg, w: Math.round(w), h: Math.round(h), first: old?.first ?? now, changed: now };
+      this.q.dPut.run(id, pid, date, JSON.stringify(data), now);
+      n++;
+    }
+    if (n) try { this.q.dTrim.run(pid, pid, DIARY_KEEP); } catch { /* bleibt */ }
+    return n;
+  }
+
+  /** Ansicht „Vom reMarkable“: Formulare, Vorschläge mit Kurs, Kosten und Warnungen, Abholen */
+  backView(p) {
+    const r = this.recs.get(p.id);
+    const now = this.now();
+    const forms = this.#formsOf(p.id).sort((a, b) => b.created - a.created);
+    const props = [];
+    for (const f of forms) {
+      for (const pr of f.proposals ?? []) {
+        const open = OPEN_STATES.has(pr.status) && f.state === 'offen';
+        props.push({
+          id: pr.id, form: f.model?.id ?? f.id, formKind: f.kind, row: pr.row, rev: pr.rev, type: pr.type, status: pr.status, note: pr.note ?? '',
+          text: propSummary(pr), values: pr.values, open: pr.open ?? [], result: pr.result ?? '', created: pr.created, updated: pr.updated, decided: pr.decided ?? null,
+          live: open ? liveProp(this.g, p, pr) : null,
+        });
+      }
+    }
+    props.sort((a, b) => (OPEN_STATES.has(b.status) - OPEN_STATES.has(a.status)) || (b.updated - a.updated));
+    const queued = this.queue.some((j) => j.pid === p.id && j.kind === 'abholen') || (this.busy?.pid === p.id && this.busy.kind === 'abholen');
+    const back = r?.back ?? {};
+    const hasOpen = forms.some((f) => f.state === 'offen');
+    let diary = 0;
+    try { diary = this.q.dCount.get(p.id)?.n ?? 0; } catch { diary = 0; }
+    return {
+      available: !this.unavailable(), reason: this.unavailable(), paired: !!r?.box, state: r?.box ? (r.state ?? 'ok') : 'frei',
+      forms: forms.slice(0, 20).map((f) => ({
+        id: f.model?.id ?? f.id, kind: f.kind, title: KIND_NAME[f.kind], name: f.name, created: f.created, expires: f.expires, state: f.state,
+        sentAt: f.sentAt ?? null, fetchedAt: f.fetchedAt ?? null, missing: !!f.missing, err: f.err?.text ?? '', grid: f.cal?.grid ?? null, alt: f.cal?.alt ?? null,
+        open: (f.proposals ?? []).filter((x) => OPEN_STATES.has(x.status)).length,
+      })),
+      proposals: props.slice(0, 80),
+      openCount: props.filter((x) => OPEN_STATES.has(x.status) && x.live).length,
+      fetch: { at: back.at ?? null, queued, next: hasOpen ? (back.at ?? 0) + Math.max(FETCH_MIN_MS, back.gap ?? FETCH_MIN_MS) : null, last: back.last ?? null },
+      diary, kinds: FORMS.map((k) => ({ id: k, label: KIND_NAME[k] })), daily: { used: this.dailyUsed(r), max: this.dailyMax(r) }, now,
+    };
+  }
+
+  #prop(p, id) {
+    const fid = String(id ?? '').split('.')[0];
+    const f = this.forms.get(fid);
+    const pr = f?.pid === p.id ? (f.proposals ?? []).find((x) => x.id === id) : null;
+    if (!pr) throw Object.assign(new Error('Vorschlag nicht gefunden'), { status: 404 });
+    return { f, pr };
+  }
+
+  /** Vorschlag bestätigen – erst jetzt wird gehandelt. input: Angaben für unklare Teile. */
+  confirm(p, id, input = {}) {
+    const { f, pr } = this.#prop(p, id);
+    if (!OPEN_STATES.has(pr.status)) throw Object.assign(new Error('Über diesen Vorschlag ist schon entschieden.'), { status: 409 });
+    if (f.state !== 'offen' || this.now() > f.expires) throw Object.assign(new Error('Das Formular ist verfallen – bitte ein neues senden.'), { status: 409 });
+    const r = execProp(this.g, p, pr, input);   // wirft bei Fehlern: Vorschlag bleibt offen
+    Object.assign(pr, { status: 'bestaetigt', values: r.values, open: [], result: r.text, decided: this.now(), updated: this.now() });
+    this.#saveForm(f);
+    this.stats.bestaetigt++;
+    return { ok: true, text: r.text };
+  }
+
+  /** alle klaren Vorschläge bestätigen (unklare bleiben stehen); Ergebnis je Vorschlag */
+  confirmAll(p) {
+    const out = [];
+    for (const f of this.#formsOf(p.id)) {
+      if (f.state !== 'offen' || this.now() > f.expires) continue;
+      for (const pr of f.proposals ?? []) {
+        if (pr.status !== 'offen') continue;
+        try { out.push({ id: pr.id, ok: true, text: this.confirm(p, pr.id).text }); } catch (e) { out.push({ id: pr.id, ok: false, text: String(e?.message ?? 'Fehler').slice(0, 200) }); }
+      }
+    }
+    return { results: out, view: this.backView(p) };
+  }
+
+  /** Vorschlag verwerfen */
+  reject(p, id) {
+    const { f, pr } = this.#prop(p, id);
+    if (!OPEN_STATES.has(pr.status)) throw Object.assign(new Error('Über diesen Vorschlag ist schon entschieden.'), { status: 409 });
+    Object.assign(pr, { status: 'verworfen', decided: this.now(), updated: this.now() });
+    this.#saveForm(f);
+    this.stats.verworfen++;
+    return this.backView(p);
+  }
+
+  /** Tagebuchseiten (neueste zuerst), Suche nach Datum „JJJJ“, „JJJJ-MM“ oder „JJJJ-MM-TT“ */
+  diary(p, { q = '', limit = 24 } = {}) {
+    const qq = /^\d{4}(-\d{2}(-\d{2})?)?$/.test(String(q ?? '')) ? String(q) : '';
+    const n = Math.max(1, Math.min(60, Number(limit) || 24));
+    let rows = [];
+    try { rows = this.q.dList.all(p.id, qq, qq, n); } catch { rows = []; }
+    return {
+      q: qq,
+      pages: rows.map((r) => { let d = {}; try { d = JSON.parse(r.data); } catch { d = {}; } return { id: r.id.split(':').slice(1).join(':'), date: r.date, doc: d.doc ?? '', page: d.page ?? null, label: d.label ?? '', svg: d.svg ?? '', w: d.w, h: d.h, changed: d.changed ?? r.updated }; }),
+    };
+  }
+
   // ---------------------------------------------------------------- Spielleitung und Diagnose
   /** Übersicht für die Spielleitung: Zahlen, keine Spieler, keine Geheimnisse */
   adminView() {
@@ -707,11 +1116,21 @@ export class Remarkable {
       tagesgrenze: this.dailyMax(null),
       geraete: Object.fromEntries(DEVICE_IDS.map((d) => [d, by((r) => r.box && (r.prefs?.dev ?? 'move') === d)])),
       warteschlange: this.queue.length, laeuft: !!this.busy,
+      // Rückkanal: nur Zahlen (keine Namen, keine Inhalte)
+      formulare: [...this.forms.values()].reduce((a, f) => { a[f.state] = (a[f.state] ?? 0) + 1; return a; }, {}),
+      vorschlaegeOffen: [...this.forms.values()].reduce((a, f) => a + (f.state === 'offen' ? (f.proposals ?? []).filter((x) => OPEN_STATES.has(x.status)).length : 0), 0),
       seitStart: { ...this.stats, fehlerArten: { ...this.stats.fehlerArten }, jeArt: { ...this.stats.jeArt } },
     };
   }
   diag() { return this.adminView(); }
 }
+
+/** Ausgabe von `rmapi -json ls` → Liste (leer, wenn nicht lesbar) */
+function listOf(out) {
+  try { const a = JSON.parse(String(out).slice(String(out).indexOf('['))); return Array.isArray(a) ? a.filter((x) => x && typeof x === 'object') : []; } catch { return []; }
+}
+/** Namen eigener Notizbücher, die abgeholt werden (keine Pfadzeichen – rmapi schreibt die Datei unter diesem Namen) */
+const SAFE_DOC = /^[\w äöüÄÖÜß.,()+&-]{1,80}$/;
 
 function stateText(r) {
   if (r.state === 'abgelaufen') return 'Kopplung abgelaufen – bitte neu koppeln.';

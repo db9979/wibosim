@@ -213,6 +213,7 @@ function actionButtons(i) {
   if (a.recap) out.push('<button type="button" class="btn small" data-act="recap">Rückblick</button>');
   if (a.interview) out.push(`<button type="button" class="btn small" data-act="stageInterview" data-id="${esc(a.interview)}">Interview lesen</button>`);
   if (a.paper) out.push('<button type="button" class="btn small" data-act="paperView">Zeitung lesen</button>');
+  if (a.rmBack) out.push('<button type="button" class="btn small" data-act="rmBack">Vom reMarkable öffnen</button>');   // Vorschläge aus Formularen (rmback.js)
   if (a.symbol) {
     out.push(`<button type="button" class="btn small" data-act="sym" data-sym="${esc(a.symbol)}">Zu ${esc(a.symbol)}</button>`);
     if (i.kind === 'alert') out.push(`<button type="button" class="btn ghost small" data-ib="alerts" data-sym="${esc(a.symbol)}">Kursalarme ${esc(a.symbol)}</button>`);

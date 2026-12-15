@@ -11,6 +11,14 @@
 //   POST   /api/remarkable/send {kind: mappe, symbol} | {kind: handbuch}   auf Knopfdruck (zählt zur Tagesgrenze; 429 darüber)
 //   POST   /api/remarkable/preview {kind, dev?, symbol?} → {url}: einmalige Adresse (2 Minuten) für die Vorschau im Browser
 //                                     (symbol: Aktie der Analystenmappe; Handbuch: EPUB zum Herunterladen)
+// Rückkanal (Schritt 3): Formulare zum Ankreuzen, Vorschläge, Tagebuch – gehandelt wird nur nach Bestätigung
+//   POST   /api/remarkable/formular {kind: ordermappe|zeichnung|tippbogen|stimmzettel|tagebuch}   senden (Tagesgrenze)
+//   POST   /api/remarkable/abholen         ausgefüllte Formulare jetzt abholen (gedrosselt; sonst zyklisch ab 15 min)
+//   GET    /api/remarkable/vorschlaege     Formulare und Vorschläge mit aktuellem Kurs, Kosten, Warnungen
+//   POST   /api/remarkable/vorschlaege/:id/ok {values?}   EINEN Vorschlag bestätigen (erst jetzt Order/Zeichnung/Tipp/Stimme)
+//   POST   /api/remarkable/vorschlaege/:id/nein           verwerfen
+//   POST   /api/remarkable/vorschlaege/alle                alle klaren Vorschläge bestätigen (unklare bleiben)
+//   GET    /api/remarkable/tagebuch?q=JJJJ-MM            Tagebuchseiten (SVG), Suche nach Datum
 // Ohne Sitzung, nur mit der einmaligen Adresse:
 //   GET    /rm/vorschau/<schlüssel>.pdf    PDF inline (einmal abrufbar); .epub als Download
 // Spielleitung:
@@ -50,6 +58,21 @@ export function installRemarkable(app, ctx) {
     rm.pump();
     return v;
   }));
+  app.post('/api/remarkable/formular', authLimit, auth, wrap((req) => { const v = rm.sendForm(req.player, String(req.body?.kind ?? '')); rm.pump(); return v; }));
+  app.post('/api/remarkable/abholen', authLimit, auth, wrap((req) => { const v = rm.fetchNow(req.player); rm.pump(); return v; }));
+  app.get('/api/remarkable/vorschlaege', apiLimit, auth, wrap((req) => rm.backView(req.player)));
+  app.post('/api/remarkable/vorschlaege/alle', authLimit, auth, wrap((req) => {
+    const r = rm.confirmAll(req.player);
+    if (r.results.some((x) => x.ok)) store.audit(req.player.name, 'remarkableConfirm', { n: r.results.filter((x) => x.ok).length });
+    return r;
+  }));
+  app.post('/api/remarkable/vorschlaege/:id/ok', authLimit, auth, wrap((req) => {
+    const r = rm.confirm(req.player, String(req.params.id ?? '').slice(0, 60), req.body?.values ?? {});
+    store.audit(req.player.name, 'remarkableConfirm', { n: 1 });
+    return { ...r, view: rm.backView(req.player) };
+  }));
+  app.post('/api/remarkable/vorschlaege/:id/nein', apiLimit, auth, wrap((req) => rm.reject(req.player, String(req.params.id ?? '').slice(0, 60))));
+  app.get('/api/remarkable/tagebuch', apiLimit, auth, wrap((req) => rm.diary(req.player, { q: String(req.query?.q ?? '').slice(0, 10), limit: Number(req.query?.n ?? 24) })));
   app.post('/api/remarkable/preview', authLimit, auth, wrap((req) => {
     if (!rm.enabled()) throw new Error(rm.unavailable());
     const kind = KINDS.includes(req.body?.kind) ? req.body.kind : 'kurier';

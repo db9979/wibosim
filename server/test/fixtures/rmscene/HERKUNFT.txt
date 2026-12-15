@@ -1,0 +1,4 @@
+Testdateien im reMarkable-Format .lines Version 6 aus rmscene (https://github.com/ricklupton/rmscene, tests/data,
+Stand d7d86ca3a8ca4965d911886a1660bc8acf654c1a), MIT-Lizenz (siehe LICENSE in diesem Ordner, Copyright (c) 2023 Rick Lupton).
+Genutzt von server/src/remarkable3.test.js: Der Leser in src/remarkable/rmlines.js muss dieselben Striche und Punkte finden
+wie rmscene (Zahlen im Test).

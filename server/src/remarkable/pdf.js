@@ -467,7 +467,7 @@ export async function pdfReady() {
   try { PDFDocument = (await import('pdfkit')).default; return true; } catch { return false; }
 }
 
-function newDoc(info) {
+export function newDoc(info) {
   const doc = new PDFDocument({ autoFirstPage: false, compress: true, pdfVersion: '1.7', lang: 'de-DE', displayTitle: true, info: { Creator: 'WiBoSim', Producer: 'WiBoSim', ...info } });
   for (const [k, buf] of Object.entries(fonts())) doc.registerFont(k, buf);
   const chunks = [];

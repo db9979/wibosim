@@ -78,6 +78,12 @@ dabei höchstens 6–14 ms am Stück statt 0,17–0,84 s. Größen (Move): 28–
 | Dienst | `server/src/remarkable/service.js` | Tabelle `remarkable`, Zeitplan, Warteschlange, Drosselung, Posteingang, Admin- und Diagnosezahlen |
 | HTTP | `server/src/routes/remarkable.js` | `/api/remarkable…`, `/rm/vorschau/<schlüssel>.pdf\|.epub`, `/api/admin/remarkable` |
 | Oberfläche | `server/public/js/remarkable.js`, `adminremarkable.js` | Profil → Selten gebraucht → „reMarkable koppeln“ (alle Arten, Tagesgrenze, Vorschau-Auswahl, „Handbuch senden“); Wertpapier-Seite → „Auf reMarkable senden“; Admin → Betrieb → Karte „reMarkable“ |
+| Rückkanal: ZIP | `server/src/remarkable/rmzip.js` | `.rmdoc` sicher lesen (nur zlib): Größen-, Anzahl-, Verhältnis- und Zeitgrenzen, keine Pfade mit `..`, CRC |
+| Rückkanal: Striche | `server/src/remarkable/rmlines.js` | Parser für das Format v6 (`.rm`) ohne Python; Schreiber für Tests |
+| Rückkanal: Formulare | `server/src/remarkable/formulare.js` | Ordermappe, Zeichnungsschein, Tipp-Bogen, Stimmzettel (Kästchen und ihre Lage), Tagebuch-Vorlage |
+| Rückkanal: Auswertung | `server/src/remarkable/rueck.js` | Dokument lesen, Abbildung je Gerät finden, Tinte je Kästchen messen, entscheiden; Tagebuchseite als SVG |
+| Rückkanal: Vorschläge | `server/src/remarkable/vorschlaege.js` | Vorschläge bilden, ohne Dubletten zusammenführen, Kurs/Kosten/Warnungen, Ausführen nur nach Bestätigung |
+| Oberfläche Rückkanal | `server/public/js/rmback.js` | Dialog „Vom reMarkable“ (Vorschläge, Formulare, Tagebuch); geöffnet aus dem Posteingang und den Einstellungen |
 
 ### Kopplung
 
@@ -138,6 +144,129 @@ aus Pixeln und ppi des Geräts. Sparsame Farbe (Dunkelrot für Rubriken, Grün/R
 Spaltenbreite bei Geräteauflösung (Aufmacher ca. 860 × 490, Meldungen ca. 410 × 260 Pixel beim Move), typisch
 200–400 KB je Ausgabe (Ziel: unter 3 MB).
 
+## Rückkanal: vom Stift ins Spiel (Schritt 3)
+
+Der Spieler lässt sich Formulare zum Ankreuzen aufs Gerät schicken, füllt sie mit dem Stift aus und holt sie im Spiel
+ab. Daraus werden **Vorschläge** – gehandelt, gezeichnet, getippt oder abgestimmt wird **erst nach Bestätigung im
+Spiel** (einzeln oder „Alle klaren bestätigen“). Ohne Bestätigung passiert nichts.
+
+| Formular | Inhalt je Block | Kästchen |
+|---|---|---|
+| **Ordermappe** (`OM-xxxxx`) | Wertpapier vorgedruckt: erst Depot (nach Wert), dann Merkliste, höchstens 8 | Kauf / Verkauf · Stückzahl als Ziffern T/H/Z/E (je 0–9) · Limit Markt / 1 % / 2 % / 5 % · gültig heute / 1 Woche |
+| **Zeichnungsschein** (`ZS-…`) | laufende Börsengänge (Spanne, Restfrist, bisherige Zeichnung), höchstens 4 | Stückzahl T/H/Z/E · „Zeichnung streichen (0 Stück)“ |
+| **Tipp-Bogen** (`TB-…`) | offene Fragen des Prognose-Tippspiels, höchstens 8 | eine Antwort · Sicherheit vorsichtig / normal / sicher |
+| **Stimmzettel** (`SZ-…`) | offene Hauptversammlungen von Depotwerten, höchstens 4 | je Tagesordnungspunkt Ja / Nein / Enthaltung |
+| **Tagebuch-Vorlage** (`TG-…`) | je Seite ein Handelstag (20) mit Linien, dazu 2 freie Seiten | – (Handschrift) |
+
+- Im Kopf jedes Formulars steht die **Formular-ID** (`OM-7K3QX`, 5 Zeichen ohne 0/O/1/I), auch im Dokumentnamen
+  („Ordermappe 2026-12-16 OM-7K3QX“) und in der Fußzeile jeder Seite. Inhalt (Zeilen) und **Lage jedes Kästchens in pt**
+  werden beim Senden in der Tabelle `rm_forms` gespeichert; ausgewertet wird immer gegen diese gespeicherte Lage, nie
+  gegen ein neu berechnetes Layout.
+- **Passermarken** (Fadenkreuze) in allen vier Ecken; Kästchen 14–24 pt (Move: 17 pt ≈ 6 mm), Abstand zwischen Kästchen
+  mindestens 4 pt, Beschriftung neben dem Kästchen, nicht darin.
+- Formulare zählen zur Tagesgrenze, Abholen nicht. Ein Formular gilt **3 Handelstage** (bis 23:59:59 Uhr Börsenzeit des
+  dritten Handelstags, Wochenenden und Feiertage zählen nicht). Danach „verfallen“: offene Vorschläge sind hinfällig,
+  Hinweis im Posteingang („… ausgeführt wurde nichts“). Die Tagebuch-Vorlage läuft 25 Handelstage und verfällt still.
+
+### Abholen
+
+- Knopf **„Formulare abholen“** (höchstens 6 je Stunde, 1 je Minute) oder **zyklisch**: nur solange ein Formular
+  offen ist, frühestens alle 15 Minuten; ohne Änderung verdoppelt sich der Abstand bis 2 Stunden, nach einer Änderung
+  wieder 15 Minuten.
+- Ablauf: `rmapi -json ls /WiBoSim` → je offenem Formular Vergleich von `version` und `modifiedClient` mit dem letzten
+  Stand (unverändert: kein Download) → `rmapi get` lädt `<Name>.rmdoc` in den privaten Arbeitsordner → nur reguläre
+  Datei, höchstens 20 MB, sofort gelöscht → auswerten → Vorschläge zusammenführen → Posteingang „Vom reMarkable:
+  n Vorschläge zum Bestätigen“ mit Knopf „Vom reMarkable öffnen“.
+- Tagebuch: die Vorlage und **eigene Notizbücher im Unterordner `WiBoSim/Tagebuch`** (höchstens 10 je Abholung, Namen
+  nur aus Buchstaben, Ziffern und `äöüß .,()+&-`). Neue oder geänderte Seiten (Prüfsumme der `.rm`-Datei) werden als SVG
+  gespeichert (Tabelle `rm_diary`, höchstens 120 Seiten je Spieler), Datum aus der Vorlage bzw. Tag des Abholens.
+  Suche nach Datum (`JJJJ`, `JJJJ-MM`, `JJJJ-MM-TT`). **Keine Texterkennung:** Die angebundenen Sprachmodelle sind
+  reine Text-Schnittstellen (OpenAI-kompatibel, ohne Bildeingang); Handschrift bleibt Bild.
+
+### Format und Koordinaten (Annahmen)
+
+- `.rmdoc` = ZIP mit `<id>.content` (JSON: `cPages.pages[]` mit `id`, `idx.value` zur Sortierung, `redir.value` =
+  Seite im PDF, `deleted`; ältere Dateien: `pages[]` plus `redirectionPageMap`), `<id>.metadata`, `<id>.pdf` (nicht
+  gelesen) und je beschriebener Seite `<id>/<seiten-id>.rm` (Format v6). Eingefügte leere Seiten haben kein `redir`
+  und werden bei Formularen übergangen.
+- v6: 43 Byte Kopf, dann Blöcke (Länge u32, 0, Mindest- und aktuelle Version, Typ). Gelesen werden Strich (`0x05`),
+  Grabstein (`0x08`) und Szene (`0x0D`, Papiergröße); alles andere wird übersprungen. Punkte: Version 2 = 14 Byte
+  (x, y f32, Geschwindigkeit, Breite u16, Richtung, Druck u8), Version 1 = 24 Byte. Radierer und Textmarker zählen nicht
+  als Tinte.
+- **Koordinaten:** x = 0 in der Seitenmitte, y = 0 oben, Einheit = Bildschirmpixel des Geräts; pt = Einheit × 72 / dpi.
+  Raster: **Move** 954 × 1696 bei 264 dpi, **Paper Pro** 1620 × 2160 bei 229 dpi, **reMarkable 2** 1404 × 1872 bei
+  226 dpi. Die Formular-PDFs sind genau so groß wie der Bildschirm des gewählten Geräts (Seite = Bildschirm, keine
+  Ränder durch Einpassen).
+- Annahme: **Zoom und Drehen ändern nur die Ansicht**, nicht die gespeicherten Koordinaten. Querformat wird nicht
+  unterstützt (Formulare sind Hochformat).
+- **Kalibrierung:** Vorgabe ist das Raster aus der Papiergröße der Datei (sonst das in den Einstellungen gewählte
+  Gerät) ohne Skalierung. Probiert werden alle drei Raster mit ±0,5…2 % Skalierung; Wert = Tinte mittig in Kästchen
+  minus Tinte auf Rändern. Eine andere Abbildung gewinnt nur deutlich (> 3 pt und > 15 %) und mit positivem Wert – sonst
+  ginge z. B. ein einzelnes Kreuz auf dem Rand verloren. Liefert das zweitbeste Raster fast denselben Wert (≥ 85 %) und
+  eine andere Entscheidung, wird die Gruppe „unklar – Lage auf der Seite nicht eindeutig“.
+
+### Erkennung
+
+Je Kästchen wird die Länge der Tinte gemessen (Strecken in Stücken ≤ 1 pt): im Inneren (12 % Abstand vom Rand), im
+ganzen Kästchen und im Ring bis 30 % außerhalb. Größe s = Kantenlänge.
+
+| Zustand | Regel |
+|---|---|
+| **angekreuzt** | Tinte innen ≥ 0,9 s und Ring ≤ 1,2 × innen (Kreuz, Haken, Schrägstrich) |
+| **korrigiert** | Tinte im Kästchen ≥ 5,5 s (ausgemalt) – zählt nicht, wird beim Vorschlag vermerkt |
+| **unklar** | Tinte innen ≥ 0,3 s oder Ring ≥ 0,9 s, ohne klar angekreuzt zu sein (Kreuz auf dem Rand, zu klein, verrutscht) |
+| leer | sonst |
+
+Je Gruppe: genau ein Kreuz → Wert; keins → leer; mehrere Kreuze oder ein unklares → **unklar** mit Kandidaten, der
+Spieler entscheidet im Spiel (Auswahl bzw. Stückzahl eintippen). Einfache Korrektur: verschrieben → Kästchen ausmalen
+und das richtige ankreuzen. Vorgaben der Ordermappe: Limit leer = Markt, Gültigkeit leer = heute; fehlt Kauf/Verkauf oder
+die Stückzahl, ist der Vorschlag unklar. Stückzahl: Ziffern T/H/Z/E, leere Stellen zählen als 0 (105 = H 1, Z leer
+oder 0, E 5); eine unklare Ziffer macht die Stückzahl unklar.
+
+### Vorschläge
+
+- Kennung `<Formular-ID>.<Zeile>.<Fassung>`, Zustände `offen`, `unklar`, `bestaetigt`, `verworfen`, `verfallen`.
+- **Keine Dubletten:** Prüfsumme über Art und Werte je Zeile. Gleiches Ergebnis beim nächsten Abholen → nichts Neues.
+  Anderes Ergebnis bei offenem Vorschlag → derselbe Vorschlag wird aktualisiert („Auf dem Gerät geändert“). Nach einer
+  Entscheidung → neue Fassung. Auf dem Gerät wieder gelöscht → verworfen.
+- Vor der Bestätigung zeigt die Karte: aktuellen Kurs, Limitpreis (Kauf unter, Verkauf über dem Kurs), Kosten bzw. Erlös
+  mit Gebühr, Warnungen (zu wenig Geld, große Order > 30 % des Depotwerts, Limit weit weg, Kurs seit dem Formular um
+  > 3 % bewegt, Leerverkauf, Börse nicht fortlaufend, bisherige Zeichnung/Tipp wird ersetzt, keine Aktien der Firma).
+- Bestätigen ruft die normalen Spielfunktionen auf (`placeOrder` mit fester `clientId` je Vorschlag, `ipo.subscribe`,
+  `predict.tip`, `agm.vote`); deren Prüfungen gelten unverändert. Scheitert etwas, bleibt der Vorschlag offen.
+
+### Sicherheit (heruntergeladene Dateien sind nicht vertrauenswürdig)
+
+| Grenze | Wert |
+|---|---|
+| Dokument (Download) | 20 MB, nur reguläre Datei (kein Link), danach gelöscht |
+| ZIP | 2000 Einträge, je Eintrag 25 MB entpackt, zusammen 60 MB, Verhältnis höchstens 200 : 1, 5 s; nur Methoden 0 und 8, keine Verschlüsselung, kein ZIP64, CRC geprüft; Namen ohne `..`, ohne absolute Pfade, Laufwerke, `\` und Steuerzeichen; nicht benötigte Einträge (PDF) werden nicht entpackt |
+| Seiten | Formular 40, Tagebuch 200; Seiten-IDs nur `[A-Za-z0-9_-]` |
+| `.rm`-Seite | 8 MB, 200 000 Blöcke, 20 000 Striche, 20 000 Punkte je Strich, 1 Mio. Punkte, 2 s |
+| Dokument gesamt | 8 s |
+| SVG | 400 KB je Seite, nur Zahlen und feste Farben (kein Text aus der Datei) |
+
+Der Parser liest jeden Block nur innerhalb seiner Länge, jede Schleife rückt vor; kaputte Blöcke werden übersprungen,
+kaputte Seiten bleiben ohne Striche. Fuzz-Test: 4000 Dateien aus Zufallsbytes und Mutationen der Vorlagen.
+Token und Geheimnisse stehen in keiner Ansicht, keinem Export und keinem Protokoll; die Admin-Ansicht zeigt nur Zahlen.
+
+### Test auf dem echten Gerät
+
+1. Einstellungen → reMarkable: Gerät wählen (Move / Paper Pro / reMarkable 2), dann „Vom reMarkable“ → Reiter
+   „Formulare“ → „Ordermappe senden“. Auf dem Gerät erscheint „Ordermappe <Datum> <ID>“ im Ordner „WiBoSim“.
+2. Prüfen: Formular füllt den Bildschirm ohne Rand, alle vier Passermarken sichtbar.
+3. Mit dem Fineliner ankreuzen: Zeile 1 Kauf, Stückzahl 25 (Z = 2, E = 5), Limit 2 %; Zeile 2 Verkauf, 1 Stück, ein
+   Kästchen bewusst ausmalen (Korrektur); Zeile 3 zwei Kreuze bei Kauf und Verkauf. Eine Zeile gezoomt
+   ankreuzen (prüft die Annahme, dass Zoom die Koordinaten nicht ändert).
+4. Synchronisieren lassen (WLAN), im Spiel „Formulare abholen“. Erwartet: zwei klare Vorschläge, einer „unklar“ mit
+   Auswahl Kauf/Verkauf; im Reiter „Formulare“ kein Hinweis „Lage nicht eindeutig“.
+5. Nichts bestätigen und Depot prüfen: keine Order. Dann einzeln bestätigen → Order im Orderbuch.
+6. Gleich noch einmal abholen: keine neuen Vorschläge. Auf dem Gerät eine Stückzahl ändern, abholen: Vorschlag
+   aktualisiert bzw. neue Fassung.
+7. Tagebuch-Vorlage senden, auf die erste Seite schreiben, abholen → Reiter „Tagebuch“ zeigt die Seite mit Datum.
+8. Bei Abweichungen: Admin → Betrieb → reMarkable (Zahlen) und im Reiter „Formulare“ den Zustand; die erkannte
+   Abbildung (`grid`, Skalierung) steht im gespeicherten Formular (`rm_forms.data.cal`).
+
 ## Datenschutz
 
 - Das Geräte-Token und die rmapi-Konfiguration liegen nur verschlüsselt in der Datenbank (Feld `box`). Klartext gibt es
@@ -180,6 +309,7 @@ Spaltenbreite bei Geräteauflösung (Aufmacher ca. 860 × 490, Meldungen ca. 410
   `rmapi-linux-<arch>.tar.gz` aus dem GitHub-Release).
 - Abhängigkeiten: `pdfkit` (PDF) und `jpeg-js` (JPEG der Szenenbilder); beide werden erst bei Bedarf geladen. Fehlen
   sie, sind nur Vorschau und Versand aus.
+- Tests Rückkanal: `server/src/remarkable3.test.js` (Parser mit Vorlagen aus rmscene, MIT, `server/test/fixtures/rmscene/`; Fuzz; ZIP-Schutz; Koordinaten je Gerät; Erkennung; Vorschläge; Ende zu Ende mit `fake-rmapi.mjs get`, das vorbereitete Dokumente aus `<RMAPI_FAKE_LOG>.docs/<Name>.rmdoc` liefert; synthetische Dokumente: `server/test/rmsynth.js`).
 - Tests: `server/src/remarkable.test.js` und `server/src/remarkable2.test.js` (alle Unterlagen auf allen Geräten,
   Worker, EPUB-Aufbau, Einstellungen, Tagesgrenze, Auslöser Börsengang/HV/Quartalszahlen/Firmenbericht, Aufräumen) mit dem Ersatzprogramm `server/test/fake-rmapi.mjs` (protokolliert Aufrufe
   ohne Token, simuliert Cloud, abgelaufene Kopplung, Netzfehler, Zeitüberschreitung) und einem nachgebauten
