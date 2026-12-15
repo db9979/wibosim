@@ -82,7 +82,7 @@ test('Förderung: laufendes Programm steht nicht noch einmal als Angebot (Anzeig
 });
 
 test('Glossar: jeder Begriff hat einen Kurztext (sonst stünde er in „Begriffe A–Z“ leer)', () => {
-  const ui = fs.readFileSync(path.join(PUB, 'js', 'ui.js'), 'utf8');
+  const ui = fs.readFileSync(path.join(PUB, 'js', 'glossary.js'), 'utf8');
   const gl = ui.slice(ui.indexOf('export const GLOSSARY'), ui.indexOf('\n};', ui.indexOf('export const GLOSSARY')));
   const inGlossary = (k) => new RegExp(`\\n\\s*(?:'${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}'|${/^[\wÄÖÜäöüß]+$/.test(k) ? k : '\\0'}):`).test(gl);
   const empty = Object.entries(TERMS).filter(([k, v]) => !v.short && !inGlossary(k)).map(([k]) => k);

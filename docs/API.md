@@ -1711,24 +1711,28 @@ Schlüssel, Abrufe 24 h/7 Tage, seit Start abgerufen, zwischengespeichert, gebre
 
 ## reMarkable (`src/remarkable/`, `src/routes/remarkable.js`, Client `public/js/remarkable.js`)
 
-Morgenausgabe „Wiborischer Kurier“ und Wochenplan als PDF über die reMarkable-Cloud (rmapi, inoffizielle Schnittstelle).
+Morgenausgabe „Wiborischer Kurier“, Wochenplan und weitere Unterlagen (Abendbericht, Wochenbericht, Analystenmappe,
+Börsenprospekt, HV-Einladung, Vorstandsmappe als PDF, Handbuch als EPUB) über die reMarkable-Cloud (rmapi, inoffizielle
+Schnittstelle). Arten (`kind`): `kurier woche abend wochenbericht mappe prospekt hv vorstand handbuch`. Tagesgrenze:
+Einstellung `remarkableDailyMax` (Standard 6, `REMARKABLE_DAILY_MAX`).
 Aufbau, Datenschutz und Grenzen: `docs/REMARKABLE.md`. Einstellung `remarkable` (Gruppe „reMarkable“, Standard an;
 `REMARKABLE=off`); nutzbar nur mit `WIBOSIM_SECRET_KEY` und rmapi (`RMAPI_BIN`).
 
 | Route | Zweck |
 |---|---|
-| `GET /api/remarkable` | `{available, reason, paired, pairedAt, state: frei\|ok\|fehler\|abgelaufen, stateText, prefs, folder, keepMax, devices[{id, label}], last{kurier, woche}, sent{kind, at, name, test}, lastError{kind, at, text}, pending[{kind, test, tries, at, running}], connectUrl, openTime, tz}` – nie Token oder Texte von rmapi |
+| `GET /api/remarkable` | `{available, reason, paired, pairedAt, state: frei\|ok\|fehler\|abgelaufen, stateText, prefs, folder, keepMax, devices[{id, label}], last{<art>: schlüssel}, sent{kind, at, name, test}, lastError{kind, at, text}, pending[{kind, name, test, tries, at, running}], connectUrl, openTime, closeTime, tz, kinds[{id, label}], daily{used, max, adminMax}}` – nie Token oder Texte von rmapi |
 | `POST /api/remarkable/pair` `{code}` | Einmalcode (8 Zeichen) gegen Geräte-Token tauschen; 5 Versuche je Stunde → wie `GET` |
 | `DELETE /api/remarkable` | Entkoppeln: Token, Einstellungen, Aufträge gelöscht → wie `GET` |
-| `PUT /api/remarkable/prefs` | `{kurier: {on, time: "HH:MM"}, woche: {on, time}, dev: move\|pro\|rm2, keep: 1…30}` (Uhrzeit der Börse) → wie `GET` |
-| `POST /api/remarkable/test` | aktuelle Morgenausgabe sofort senden (höchstens 3 je Stunde, 1 je Minute) → wie `GET` |
-| `POST /api/remarkable/preview` `{kind: kurier\|woche, dev?}` | `{url}`: einmalige Adresse `/rm/vorschau/<schlüssel>.pdf`, 2 Minuten gültig |
-| `GET /rm/vorschau/<schlüssel>.pdf` | ohne Sitzung: PDF inline (`Content-Disposition: inline`, `no-store`, ohne Seiten-CSP), danach 404; 10 Vorschauen je 10 Minuten und Spieler |
-| `GET /api/admin/remarkable` | nur Admin: `{enabled, secretReady, program, keyMatches, kopplungen, aktiv, abgelaufen, mitFehler, morgenausgabe, wochenplan, geraete{}, warteschlange, laeuft, seitStart{versendet, fehler, wiederholt, aufgegeben, abgelaufen, vorschau, aufrufe, aufraeumen, kopplungen, entkoppelt, fehlerArten{}}}` |
+| `PUT /api/remarkable/prefs` | `{kurier\|woche\|abend\|wochenbericht: {on, time: "HH:MM"}, mappe: {auto}, prospekt: {on}, hv: {on}, vorstand: {on, monthly}, dev: move\|pro\|rm2, keep: 1…30, limit: 1…50\|null}` (Uhrzeit der Börse; `limit` höchstens die Grenze der Spielleitung, `null` = deren Wert) → wie `GET` |
+| `POST /api/remarkable/test` | aktuelle Morgenausgabe sofort senden (höchstens 3 je Stunde, 1 je Minute; zählt nicht zur Tagesgrenze) → wie `GET` |
+| `POST /api/remarkable/send` `{kind: mappe, symbol}` \| `{kind: handbuch}` | auf Knopfdruck senden → wie `GET`; `409` nicht gekoppelt/abgelaufen/schon unterwegs, `400` keine notierte Aktie bzw. andere Art, `429` Tagesgrenze erreicht |
+| `POST /api/remarkable/preview` `{kind, dev?, symbol?}` | `{url}`: einmalige Adresse `/rm/vorschau/<schlüssel>.pdf` (Handbuch: `.epub`), 2 Minuten gültig; `symbol` wählt die Aktie der Analystenmappe (sonst erster Depotwert); Prospekt/HV: erster laufender Börsengang bzw. erste offene Versammlung (eigene zuerst) |
+| `GET /rm/vorschau/<schlüssel>.pdf\|.epub` | ohne Sitzung: PDF inline (`Content-Disposition: inline`, `no-store`, ohne Seiten-CSP) bzw. EPUB als Download (`application/epub+zip`), danach 404; 404 mit Hinweis, wenn es für die Art gerade keine Daten gibt; 10 Vorschauen je 10 Minuten und Spieler |
+| `GET /api/admin/remarkable` | nur Admin: `{enabled, secretReady, program, keyMatches, kopplungen, aktiv, abgelaufen, mitFehler, morgenausgabe, wochenplan, eingeschaltet{abend, wochenbericht, prospekt, hv, vorstand, mappeAuto}, tagesgrenze, geraete{}, warteschlange, laeuft, seitStart{versendet, jeArt{}, gedrosselt, satzMs, satzMaxMs, fehler, wiederholt, aufgegeben, abgelaufen, vorschau, aufrufe, aufraeumen, kopplungen, entkoppelt, fehlerArten{}}}` |
 
 Tabelle `remarkable (player, data JSON, updated)`: `box` (verschlüsselte rmapi-Konfiguration, `secretbox.js`), `key`
 (Fingerabdruck des Schlüssels), `pairedAt`, `state`, `prefs`, `last` (zuletzt zugestellte Ausgabe je Art), `sent`, `err`
-(nur Art und Zeit), `n`. Diagnose-Export: Abschnitt `remarkable` (wie die Admin-Ansicht). Audit: `remarkablePair`,
+(nur Art und Zeit), `n`, `daily {day, n}` (Tagesgrenze), `seen {art: [kennung]}` (bereits versandte Ereignisse). Diagnose-Export: Abschnitt `remarkable` (wie die Admin-Ansicht). Audit: `remarkablePair`,
 `remarkableUnpair`. Posteingang: „reMarkable: Kopplung abgelaufen“ (Art `info`, einmal je Ablauf).
 
 ## Spieler: KI-Texte (`playerai.js`)

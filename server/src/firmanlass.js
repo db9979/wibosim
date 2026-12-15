@@ -101,7 +101,7 @@ export function open(F, pf, kind = null) {
   const keys = Object.keys(KINDS).filter((k) => k !== a.lastKind);
   const k = kind && KINDS[kind] ? kind : keys[Math.floor(Math.random() * keys.length)];
   const K = KINDS[k];
-  const name = K.person ? R.keyName() : K.names[Math.floor(Math.random() * K.names.length)];
+  const name = K.person ? R.keyName().name : K.names[Math.floor(Math.random() * K.names.length)];
   // Lage in Worten aus der Offline-Textmaschine (nennt den Namen); feste Vorlage als Notweg
   const off = offRender(F.g, 'firmanlass', { kind: k, name, firma: pf.name, branche: pf.sector }, { key: `anlass|${pf.id}|${a.n ?? 0}` })?.text;
   const text = off?.includes(name) ? off : K.text.replaceAll('{name}', name).replaceAll('{firm}', pf.name);

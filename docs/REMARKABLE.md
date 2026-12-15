@@ -1,10 +1,66 @@
-# reMarkable: Morgenausgabe und Wochenplan als PDF
+# reMarkable: Morgenausgabe, Wochenplan und weitere Unterlagen
 
 Spieler koppeln ihr reMarkable (Hauptziel: **Paper Pro Move**, 7,3″ Farb-E-Ink, 954 × 1696 Pixel bei 264 ppi; lesbar
 auch auf reMarkable 2 und Paper Pro) über die reMarkable-Cloud. Jeden Handelstag morgens liegt der **Wiborische Kurier**
 im Ordner „WiBoSim“ auf dem Gerät, montags zusätzlich der **Wochenplan** mit Notizfeldern. Termine fürs Handy gibt es
 weiterhin über das Kalender-Abo (iCal, `docs/API.md` → „Kalender-Abo“) – der Move kann über die Cloud keine Kalender
 abonnieren, dafür ist der Wochenplan da.
+
+Dazu kommen (Schritt 2) weitere Unterlagen in derselben Bauweise – gleiche Typografie, Gerätewahl, Vorschau im Browser,
+Warteschlange, je Art ein- und ausschaltbar, Aufräumen je Art:
+
+| Unterlage | Wann | Vorgabe | Name auf dem Gerät |
+|---|---|---|---|
+| Abendbericht | Handelstage, 30 min nach Handelsschluss (18:00) | aus | `Abendbericht JJJJ-MM-TT` |
+| Wochenbericht | samstags 09:00 | an | `Wochenbericht JJJJ-KWnn` |
+| Analystenmappe | Knopf „Auf reMarkable senden“ auf der Wertpapier-Seite; automatisch für Depotwerte am Vortag der Quartalszahlen | Automatik aus | `Analystenmappe SYM JJJJ-MM-TT` |
+| Börsenprospekt | neuer Börsengang in der Zeichnungsfrist: für alle, die es einschalten, sonst wenn die Aktie auf der Merkliste steht | aus (Merkliste immer) | `Börsenprospekt SYM JJJJ-MM-TT` |
+| HV-Einladung | offene Hauptversammlung einer Aktie im Depot | an | `HV-Einladung SYM JJJJ-MM-TT` |
+| Vorstandsmappe | nach dem Quartalsbericht der eigenen Spielerfirma (wahlweise auch Monats-Zwischenstand) | aus | `Vorstandsmappe SYM JJJJ-MM-TT` |
+| Handbuch (EPUB) | Knopf „Handbuch senden“ | – | `WiBoSim Handbuch` (ersetzt die vorige Fassung) |
+
+Inhalte:
+
+- **Abendbericht:** Tagesbilanz des Depots (Wert, Tagesveränderung, Balken je Wert, Gewinner und Verlierer), Orders des
+  Tages, WIBO-10 und Branchen (Balken), wichtigste Kursursachen (`marketwhy`, eigene Werte zuerst), Termine des nächsten
+  Handelstags, Notizlinien.
+- **Wochenbericht:** Woche gegen den Index (Linien Depot/WIBO-10 seit Wochenstart und über 20 Handelstage), Werte im Depot
+  (Balken), Rangliste der Woche, beste und schlechteste Entscheidungen (geschlossene Trades, `tradejournal.js`),
+  Lernimpuls aus der Trade-Auswertung bzw. vom Coach, Vorsätze.
+- **Analystenmappe:** Firmenporträt, Geschäftsmodell, Produkte, Geschichte, Chancen und Risiken, Kursverlauf (Linien
+  Aktie/Index/Branche, auf 100 gesetzt) mit Zeiträumen, Bilanzverlauf (Quartale, Geschäftsjahr), Kennzahlen,
+  Analystenstimmen (fiktive Häuser), Fazit, Wettbewerber, Chronik und Meldungen (nur Spielinhalte). Auf jeder Seite ein
+  breiter **Notizrand** rechts (Move 32 %, große Geräte 30 % der Satzbreite) mit Linien.
+- **Börsenprospekt:** Angebot (Spanne, Aktien, Streubesitz, Volumen, Zeichnungsfrist), Geschäftsmodell, Geschichte,
+  Mittelverwendung, Chancen und Risiken, „So zeichnest du“.
+- **HV-Einladung:** Anschreiben, Tagesordnung mit Empfehlungen (Stimmrechtsberatung, Aktionärsvereinigung,
+  Markterwartung), Stimmzettel zum Ankreuzen, Ablauf.
+- **Vorstandsmappe:** Zahlen des letzten Berichts, Ergebnis je Quartal, Bilanz, Gewinnbrücke mit Brief des Vorstands,
+  Kasse, Termine und offene Aufgaben, Gründergruppe, letzte Beschlüsse, Notizen. „Vertraulich“: nur für Beteiligte.
+- **Handbuch:** EPUB 3 aus den vorhandenen Hilfetexten (`helptext.js`), Handbuchkapiteln (`handbook.js`) und dem Glossar
+  (`public/js/glossary.js` und Fachbegriffe), mit Inhaltsverzeichnis (`nav.xhtml`, dazu `toc.ncx`), Titelseite und
+  Glossar von A bis Z. Das ZIP schreibt `epub.js` selbst (`zlib`, keine neue Abhängigkeit): `mimetype` als erster
+  Eintrag unkomprimiert, `META-INF/container.xml`, `OEBPS/content.opf` (stabile `urn:uuid` je Version), XHTML
+  wohlgeformt (erlaubt: `b i em strong code kbd sub sup small`). Etwa 170 KB.
+
+Diagramme sind Vektorgrafik (pdfkit): farbige Linien mit Strichmustern (Depot durchgezogen, Index gestrichelt, Branche
+gepunktet), Balken grün/rot – auf dem reMarkable 2 in Grautönen. Satz je Gerät: Move eine Spalte, Paper Pro und
+reMarkable 2 zwei Spalten (Analystenmappe überall eine Spalte plus Notizrand).
+
+**Tagesgrenze:** höchstens 6 Sendungen je Spieler und Tag (Admin-Einstellung `remarkableDailyMax`, 1–50, bzw.
+`REMARKABLE_DAILY_MAX`; der Spieler kann weniger wählen). Es zählt jeder eingereihte Auftrag aller Arten – auch die
+Analystenmappe und das Handbuch auf Knopfdruck (darüber `429`) –, nur der Testversand nicht. Eine geplante Ausgabe über
+der Grenze wird für diesen Termin ausgelassen. Zähler je Spieler im Datensatz (`daily {day, n}`), Tag in der Zeitzone
+der Börse.
+
+**Ereignisse** prüft der Minutentakt (`#events`): je Ereignis nur einmal (`seen[art]`, die letzten 60 Kennungen je
+Art). Fehlen beim Satz die Daten (Börsengang vorbei, Versammlung geschlossen), gibt der Auftrag ohne neuen Versuch auf.
+
+**Satz im Worker:** Der Hauptthread baut nur das Modell (reines JSON, 1–40 ms) und schickt es an einen Worker-Thread
+(`pdfjob.js` → `pdfworker.js`), der alle Unterlagen nacheinander setzt; nach 60 s ohne Arbeit endet er, je Auftrag 60 s
+Zeitlimit, bei Absturz setzt der nächste Auftrag einen neuen auf; geht kein Worker, wird im Hauptthread gesetzt
+(`RM_PDF_INLINE=1` erzwingt das). Gemessen (Laptop, Move): Satz 0,14–0,84 s je Unterlage; der Hauptthread blockiert
+dabei höchstens 6–14 ms am Stück statt 0,17–0,84 s. Größen (Move): 28–43 KB, 2–5 Seiten.
 
 ## Aufbau
 
@@ -13,11 +69,15 @@ abonnieren, dafür ist der Wochenplan da.
 | Verschlüsselung | `server/src/secretbox.js` | AES-256-GCM, Schlüssel aus `WIBOSIM_SECRET_KEY`, je Zweck eigener Unterschlüssel (HKDF), Spieler-ID als AAD |
 | Cloud-Anbindung | `server/src/remarkable/rmapi.js` | Einmalcode → Geräte-Token (eigener HTTP-Aufruf), Aufruf von rmapi mit Zeitlimit in privatem Ordner, Fehlerarten |
 | Inhalt | `server/src/remarkable/kurier.js` | Modelle von Kurier und Wochenplan aus vorhandenen Daten (Schlussglocke, Szenenbilder, Depot, Merkliste, Kursursachen, Termine, Coach, Konjunktur, Battles) |
-| Satz | `server/src/remarkable/pdf.js` | PDF mit pdfkit: Spalten, Inter aus `src/eink/fonts`, echte Schrift (durchsuchbar), Lesezeichen, Seitenzahlen |
+| Inhalt (Schritt 2) | `server/src/remarkable/docs.js` | Modelle von Abendbericht, Wochenbericht, Analystenmappe, Börsenprospekt, HV-Einladung, Vorstandsmappe |
+| Satz | `server/src/remarkable/pdf.js` | PDF mit pdfkit: Spalten, Notizrand, Linien- und Balkendiagramme, Inter aus `src/eink/fonts`, echte Schrift (durchsuchbar), Lesezeichen, Seitenzahlen |
+| Satz (Schritt 2) | `server/src/remarkable/mappen.js` | Satz der weiteren Unterlagen (`DRAW`) |
+| Worker | `server/src/remarkable/pdfjob.js`, `pdfworker.js` | PDF-Satz in einem Worker-Thread, Rückfall in den Hauptthread |
+| Handbuch | `server/src/remarkable/epub.js` | EPUB 3 aus Hilfe, Handbuch und Glossar; ZIP ohne Abhängigkeit |
 | Bilder | `server/src/eink/sceneart.js` `sceneJpeg`, `scenejob.js`, `colorjob.js` | Szenenbilder im Worker (resvg wie beim Infomonitor), in Farbe als JPEG, Tonwerte für E-Ink, Zwischenspeicher im Speicher und unter `DATA_DIR/papier-bilder` |
 | Dienst | `server/src/remarkable/service.js` | Tabelle `remarkable`, Zeitplan, Warteschlange, Drosselung, Posteingang, Admin- und Diagnosezahlen |
-| HTTP | `server/src/routes/remarkable.js` | `/api/remarkable…`, `/rm/vorschau/<schlüssel>.pdf`, `/api/admin/remarkable` |
-| Oberfläche | `server/public/js/remarkable.js`, `adminremarkable.js` | Profil → Selten gebraucht → „reMarkable koppeln“; Admin → Betrieb → Karte „reMarkable“ |
+| HTTP | `server/src/routes/remarkable.js` | `/api/remarkable…`, `/rm/vorschau/<schlüssel>.pdf\|.epub`, `/api/admin/remarkable` |
+| Oberfläche | `server/public/js/remarkable.js`, `adminremarkable.js` | Profil → Selten gebraucht → „reMarkable koppeln“ (alle Arten, Tagesgrenze, Vorschau-Auswahl, „Handbuch senden“); Wertpapier-Seite → „Auf reMarkable senden“; Admin → Betrieb → Karte „reMarkable“ |
 
 ### Kopplung
 
@@ -40,14 +100,17 @@ Konfiguration (0600), das PDF und der Zwischenspeicher des Dokumentbaums von rma
 `WIBOSIM_SECRET_KEY`. Aufrufe (`rmapi -ni …`, je 90 s Zeitlimit, danach SIGKILL):
 
 1. `mkdir /WiBoSim` (existiert schon: in Ordnung)
-2. `put --force "<Name>.pdf" /WiBoSim` – Namen `Wiborischer Kurier JJJJ-MM-TT`, `Wochenplan JJJJ-KWnn`
-3. `-json ls /WiBoSim` und `rm` für die ältesten eigenen Ausgaben über „Aufbewahren“ hinaus (Vorgabe 7; nur Dokumente
-   mit genau diesem Namensmuster – andere Dateien im Ordner bleiben)
+2. `put --force "<Name>.pdf" /WiBoSim` – Namen `Wiborischer Kurier JJJJ-MM-TT`, `Wochenplan JJJJ-KWnn` und die Namen
+   der weiteren Unterlagen (Tabelle oben); das Handbuch als `WiBoSim Handbuch.epub`
+3. `-json ls /WiBoSim` und `rm` für die ältesten eigenen Ausgaben **dieser Art** über „Aufbewahren“ hinaus (Vorgabe 7;
+   sortiert nach dem Datumsstempel am Namensende, Mappen aller Aktien zusammen; nur Dokumente mit genau dem
+   Namensmuster der Art – andere Dateien im Ordner bleiben)
 
 Danach wird der Ordner gelöscht, auch bei Fehlern und Zeitüberschreitung. Ordner eines abgestürzten Laufs (älter als
 eine Stunde, eigener Benutzer, Muster `wibo-rm-xxxxxx`) räumt der nächste Start weg.
 
-**Warteschlange:** höchstens ein rmapi-Auftrag zugleich im ganzen Server, je Spieler und Art höchstens einer, 30 s
+**Warteschlange:** höchstens ein rmapi-Auftrag zugleich im ganzen Server, je Spieler, Art und Bezug (Aktie,
+Börsengang, Versammlung) höchstens einer, 30 s
 Abstand zwischen zwei Aufträgen desselben Spielers. Fehler (Cloud nicht erreichbar, Zeitlimit, Ablehnung): neuer Versuch
 nach 2, 10 und 30 Minuten, danach aufgegeben (der Termin gilt als erledigt). **Kopplung abgelaufen** (rmapi leert bei 401
 selbst das Geräte-Token, „missing token“) oder Schlüssel gewechselt: Zustand „abgelaufen“, alle Aufträge des Spielers
@@ -55,7 +118,9 @@ gestrichen, einmal eine Meldung im Posteingang (Art `info`). Kein Fehler dieses 
 Warteschlange fangen alles ab.
 
 **Zeitplan** (jede Minute, Uhrzeit in der Zeitzone der Börse = Spielzeit, Echtzeit): Morgenausgabe an Handelstagen zur
-gewählten Zeit (Vorgabe: 30 Minuten vor der Eröffnung, also 08:30), Wochenplan montags (Vorgabe 07:00). Verpasst (Server
+gewählten Zeit (Vorgabe: 30 Minuten vor der Eröffnung, also 08:30), Wochenplan montags (Vorgabe 07:00), Abendbericht an
+Handelstagen (Vorgabe 18:00, aus), Wochenbericht samstags (Vorgabe 09:00). Ältere Datensätze bekommen die Vorgaben der
+neuen Arten beim Lesen ergänzt (`mergePrefs`). Verpasst (Server
 aus): bis zu drei Stunden später nachgeholt, sonst ausgelassen. Nach Handelsschluss merkt sich der Dienst die
 Kursursachen des Tages (nur im Speicher) – vor der Eröffnung zeigt die Analyse sonst noch keine Bewegung.
 
@@ -98,7 +163,7 @@ Spaltenbreite bei Geräteauflösung (Aufmacher ca. 860 × 490, Meldungen ca. 410
   `internal.cloud.remarkable.com` (Dokumente, Sync 1.5) und – für ältere Konten – `document-storage-production-dot-remarkable-production.appspot.com`
   (Hosts von rmapi v0.0.35, `config/url.go`). Der Spieler selbst braucht `my.remarkable.com` für den Einmalcode.
 - Eigene Cloud (rmfakecloud): `RMAPI_HOST=https://…` in `.env` setzt alle Hosts (wie bei rmapi).
-- Laufzeit: Ein PDF entsteht in etwa 0,3–0,6 s auf einem Laptop (Pi: grob das Drei- bis Vierfache) im Hauptprozess;
+- Laufzeit: Ein PDF entsteht in etwa 0,15–0,85 s auf einem Laptop (Pi: grob das Drei- bis Vierfache) im PDF-Worker;
   die Bilder rechnet der Szenen-Worker. Aufträge laufen nacheinander.
 
 ## Betrieb
@@ -115,6 +180,7 @@ Spaltenbreite bei Geräteauflösung (Aufmacher ca. 860 × 490, Meldungen ca. 410
   `rmapi-linux-<arch>.tar.gz` aus dem GitHub-Release).
 - Abhängigkeiten: `pdfkit` (PDF) und `jpeg-js` (JPEG der Szenenbilder); beide werden erst bei Bedarf geladen. Fehlen
   sie, sind nur Vorschau und Versand aus.
-- Tests: `server/src/remarkable.test.js` mit dem Ersatzprogramm `server/test/fake-rmapi.mjs` (protokolliert Aufrufe
+- Tests: `server/src/remarkable.test.js` und `server/src/remarkable2.test.js` (alle Unterlagen auf allen Geräten,
+  Worker, EPUB-Aufbau, Einstellungen, Tagesgrenze, Auslöser Börsengang/HV/Quartalszahlen/Firmenbericht, Aufräumen) mit dem Ersatzprogramm `server/test/fake-rmapi.mjs` (protokolliert Aufrufe
   ohne Token, simuliert Cloud, abgelaufene Kopplung, Netzfehler, Zeitüberschreitung) und einem nachgebauten
   Anmeldedienst – ohne Konto und ohne Netz zu reMarkable.

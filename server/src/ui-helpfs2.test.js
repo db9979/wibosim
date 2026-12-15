@@ -18,7 +18,7 @@ test('Glossar: neue Begriffe mit Langtext, deutsch, ohne Emojis', () => {
   // bestehende Anleihen-, Weizen- und Krypto-Begriffe bleiben vorhanden
   for (const k of ['Rendite', 'Risikoaufschlag', 'Fälligkeit', 'Rückzahlungsquote', 'Unternehmensanleihe', 'Weizen', 'Krypto-Grenze']) assert.ok(TERMS[k], k);
   // Verweise zeigen auf vorhandene Begriffe (Glossar oder Kurzglossar)
-  const ui = fs.readFileSync(new URL('../public/js/ui.js', import.meta.url), 'utf8');
+  const ui = fs.readFileSync(new URL('../public/js/glossary.js', import.meta.url), 'utf8');
   for (const k of NEW) for (const s of TERMS[k].see ?? []) assert.ok(TERMS[s] || new RegExp(`^  '?${s}'?: '`, 'm').test(ui), `${k} → ${s}`);
 });
 

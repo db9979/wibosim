@@ -17,29 +17,29 @@ import { battleItems } from '../calfeed.js';
 
 const DAY = 86_400_000;
 const LIVE = new Set(['opening', 'continuous', 'closing', 'vola']);
-const plain = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
-const clip = (s, n) => { const t = plain(s); return t.length > n ? `${t.slice(0, n - 1).replace(/\s+\S*$/, '')} …` : t; };
-const r2 = (x) => Math.round(x * 100) / 100;
-function safe(fn, dflt = null) { try { const v = fn(); return v === undefined ? dflt : v; } catch { return dflt; } }
+export const plain = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+export const clip = (s, n) => { const t = plain(s); return t.length > n ? `${t.slice(0, n - 1).replace(/\s+\S*$/, '')} …` : t; };
+export const r2 = (x) => Math.round(x * 100) / 100;
+export function safe(fn, dflt = null) { try { const v = fn(); return v === undefined ? dflt : v; } catch { return dflt; } }
 
-const WD_LONG = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+export const WD_LONG = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
 const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
-const MON = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
-const wdOf = (p) => new Date(Date.UTC(p.y, p.m - 1, p.d)).getUTCDay();
+export const MON = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+export const wdOf = (p) => new Date(Date.UTC(p.y, p.m - 1, p.d)).getUTCDay();
 export const dateLong = (ts, tz) => { const p = tzParts(ts, tz); return `${WD_LONG[wdOf(p)]}, ${p.d}. ${MON[p.m - 1]} ${p.y}`; };
 export const dateKey = (ts, tz) => { const p = tzParts(ts, tz); return `${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`; };
-const hm = (ts, tz) => { const p = tzParts(ts, tz); return `${String(p.hh).padStart(2, '0')}:${String(p.mm).padStart(2, '0')}`; };
+export const hm = (ts, tz) => { const p = tzParts(ts, tz); return `${String(p.hh).padStart(2, '0')}:${String(p.mm).padStart(2, '0')}`; };
 
 /** Titel echter Feed-Meldungen (für den Ausschluss aus Kursursachen) */
-function realTitles(g) {
+export function realTitles(g) {
   const out = [];
   for (const n of g.news ?? []) if (n?.real === true && n.title) out.push(plain(n.title).slice(0, 60));
   return out;
 }
-const mentionsReal = (text, reals) => { const t = String(text ?? ''); return reals.some((r) => r.length > 12 && t.includes(r.slice(0, 40))); };
+export const mentionsReal = (text, reals) => { const t = String(text ?? ''); return reals.some((r) => r.length > 12 && t.includes(r.slice(0, 40))); };
 
 /** Kurs, Veränderung und Kennzeichen eines Werts: im Handel aktuell, sonst vorbörsliche Indikation bzw. Schlusskurs */
-function quote(g, s, live) {
+export function quote(g, s, live) {
   let px = s.last, ch = s.prevClose > 0 ? (s.last / s.prevClose - 1) * 100 : null, tag = '';
   if (!live && !s.allDay) {
     const ind = safe(() => indication(g, s));
@@ -179,7 +179,7 @@ export function kurierModel(g, p, { now = g.clock?.now?.() ?? Date.now(), snap =
 }
 
 // ---------------------------------------------------------------- Wochenplan
-const KIND_LABEL = {
+export const KIND_LABEL = {
   earnings: 'Quartalszahlen', exdiv: 'Dividende', macro: 'Konjunktur', cb: 'Zinsentscheid', bill: 'Abstimmung', law: 'Gesetz', season: 'Saison',
   corporate: 'Unternehmen', election: 'Wahl', agm: 'Hauptversammlung', ipo: 'Börsengang', rating: 'Rating', split: 'Split', expiry: 'Fälligkeit', politics: 'Politik', battle: 'Battle',
 };

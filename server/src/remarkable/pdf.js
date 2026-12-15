@@ -26,16 +26,16 @@ export const pageSize = (dev) => { const d = DEVICES[dev] ?? DEVICES.move; retur
 /** Bildpixel für eine Breite in pt auf dem Gerät */
 export const pxFor = (dev, pt) => Math.round(pt * (DEVICES[dev] ?? DEVICES.move).ppi / 72);
 
-const C = { ink: '#141414', grey: '#585858', light: '#8a8a8a', rule: '#9a9a9a', tint: '#ececec', accent: '#9e1b1b', up: '#1d6a34', down: '#9e1b1b' };
-const F = { r: 'Inter', sb: 'InterSemi', b: 'InterBold', d: 'InterDisplay' };
+export const C = { ink: '#141414', grey: '#585858', light: '#8a8a8a', rule: '#9a9a9a', tint: '#ececec', accent: '#9e1b1b', up: '#1d6a34', down: '#9e1b1b' };
+export const F = { r: 'Inter', sb: 'InterSemi', b: 'InterBold', d: 'InterDisplay' };
 const MINUS = '−', NBSP = ' ', THIN = ' ';
 
 // ---------------------------------------------------------------- Zahlen
-const de = (x, d = 0) => Number(x ?? 0).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
+export const de = (x, d = 0) => Number(x ?? 0).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
 export const eur = (x, d = 0) => `${x < 0 ? MINUS : ''}${de(Math.abs(x), d)}${NBSP}€`;
 export const pct = (x, d = 2) => (Number.isFinite(x) ? `${x > 0 ? '+' : x < 0 ? MINUS : '±'}${de(Math.abs(x), d)}${THIN}%` : '–');
-const sgnEur = (x) => `${x > 0 ? '+' : x < 0 ? MINUS : '±'}${de(Math.abs(x), 0)}${NBSP}€`;
-const dirColor = (x) => (x > 0.004 ? C.up : x < -0.004 ? C.down : C.grey);
+export const sgnEur = (x) => `${x > 0 ? '+' : x < 0 ? MINUS : '±'}${de(Math.abs(x), 0)}${NBSP}€`;
+export const dirColor = (x) => (x > 0.004 ? C.up : x < -0.004 ? C.down : C.grey);
 
 // ---------------------------------------------------------------- Silbentrennung (einfach, nur für lange Wörter)
 const VOW = /[aeiouäöüyAEIOUÄÖÜY]/;
@@ -92,18 +92,20 @@ function fonts() {
 /**
  * Seiten mit Spalten füllen. dry = nur messen (Seitenzahlen der Rubriken). Koordinaten in pt, y = Oberkante.
  */
-class Layout {
-  constructor(doc, dev, { dry = false, head = '', foot = '' } = {}) {
+export class Layout {
+  constructor(doc, dev, { dry = false, head = '', foot = '', cols = null, rail = 0 } = {}) {
     const d = DEVICES[dev] ?? DEVICES.move;
     this.doc = doc; this.d = d; this.dev = DEVICES[dev] ? dev : 'move'; this.dry = dry; this.head = head; this.foot = foot;
     [this.W, this.H] = pageSize(dev);
     this.s = d.s;
     this.M = d.m;
-    this.cols = d.cols; this.gap = d.gap;
-    this.colW = (this.W - 2 * this.M - (this.cols - 1) * this.gap) / this.cols;
+    this.cols = cols ?? d.cols; this.gap = d.gap;
+    // Notizrand rechts (Analystenmappe): Anteil der Satzbreite, der jeder Seite als linierte Fläche bleibt
+    this.railW = rail > 0 ? Math.round((this.W - 2 * this.M) * rail) : 0;
+    this.fullW = this.W - 2 * this.M - (this.railW ? this.railW + this.gap : 0);
+    this.colW = (this.fullW - (this.cols - 1) * this.gap) / this.cols;
     this.pitch = this.colW + this.gap;   // Abstand der Spalten (bleibt, wenn ein Kasten die Breite verringert)
     this.dx = 0;                         // Einzug im Kasten
-    this.fullW = this.W - 2 * this.M;
     this.bottom = this.H - this.M - 11 * this.s;
     this.pageNo = 0;
     this.marks = {};          // Rubrik → Seite
@@ -143,15 +145,25 @@ class Layout {
       this.rule(this.M, this.M + s + 3, this.W - this.M, 0.8, C.ink);
       this.top = this.M + s + 9;
     }
+    if (this.railW) this.drawRail();
     if (this.foot) {
       const s = this.z(5.6);
       const y = this.H - this.M - s + 2;
       const r = this.pageNo === 1 ? 'Seite 1' : '';
       const rw = r ? this.width(r, F.r, s) + this.z(6) : 0;
-      this.text(fitText(this, this.foot, F.r, s, this.fullW - rw), this.M, y, F.r, s, C.light);
+      this.text(fitText(this, this.foot, F.r, s, this.W - 2 * this.M - rw), this.M, y, F.r, s, C.light);
       if (r) this.text(r, this.W - this.M - this.width(r, F.r, s), y, F.r, s, C.light);
     }
     this.y = this.top;
+  }
+  /** Notizrand: senkrechte Linie, Überschrift, feine Linien bis zur Fußzeile (auf jeder Seite gleich) */
+  drawRail() {
+    if (this.dry) return;
+    const x0 = this.W - this.M - this.railW, x1 = this.W - this.M;
+    const top = this.top, step = this.z(17);
+    this.doc.save().moveTo(x0 - this.gap / 2, top).lineTo(x0 - this.gap / 2, this.bottom).lineWidth(0.5).strokeColor('#b4b4b4').stroke().restore();
+    this.text('NOTIZEN', x0, top, F.b, this.z(5.6), C.light, { characterSpacing: 0.45 });
+    for (let y = top + this.z(8) + step; y <= this.bottom; y += step) this.rule(x0, y, x1, 0.35, '#c4c4c4');
   }
   nextCol() {
     if (this.col + 1 < this.cols) { this.col++; this.y = this.top; return; }
@@ -323,6 +335,119 @@ class Layout {
     Object.assign(this, { dx: dx0, colW: colW0, bottom });
     this.y += pad + this.z(4);
   }
+  // --- Diagramme (Vektor: Linien und Balken, E-Ink-tauglich – kräftige Striche, Farbe plus Strichart für Graustufen)
+  /**
+   * Liniendiagramm in Spaltenbreite (atomar). series: [{label, pts: [[x, y]…], color, dash?, width?}], o: {h, title,
+   * yFmt, xLabels: [links, rechts], zero (Nulllinie bei y = 0), note}. Achsen aus allen Punkten, 4 Hilfslinien.
+   */
+  lineChart(series, o = {}) {
+    const ser = (series ?? []).map((x) => ({ ...x, pts: (x.pts ?? []).filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1])) })).filter((x) => x.pts.length >= 2);
+    if (!ser.length) return false;
+    const z = (v) => this.z(v);
+    const ts = z(6.2), ls = z(5.6);
+    const h = o.h ?? Math.min(this.colW * 0.5, z(130));
+    const legendRows = Math.ceil(ser.length / 2);
+    const total = (o.title ? ts * 1.6 : 0) + h + ls * 1.6 + legendRows * ls * 1.5 + z(6);
+    this.need(total);
+    let y = this.y;
+    const x = this.x(), w = this.colW;
+    if (o.title) { this.text(String(o.title).toUpperCase(), x, y, F.b, ts, C.ink, { characterSpacing: 0.4 }); y += ts * 1.6; }
+    const all = ser.flatMap((s) => s.pts);
+    let x0 = Math.min(...all.map((p) => p[0])), x1 = Math.max(...all.map((p) => p[0]));
+    let y0 = Math.min(...all.map((p) => p[1])), y1 = Math.max(...all.map((p) => p[1]));
+    if (o.zero) { y0 = Math.min(y0, 0); y1 = Math.max(y1, 0); }
+    if (x1 === x0) x1 = x0 + 1;
+    if (y1 - y0 < 1e-9) { y1 += 1; y0 -= 1; }
+    const pad = (y1 - y0) * 0.08; y0 -= pad; y1 += pad;
+    const fmt = o.yFmt ?? ((v) => de(v, Math.abs(y1 - y0) < 10 ? 1 : 0));
+    const labW = Math.max(...[0, 1, 2, 3].map((k) => this.width(fmt(y0 + (y1 - y0) * k / 3), F.r, ls))) + z(3);
+    const px = x + labW, pw = w - labW, py = y + ls * 0.6, ph = h - ls * 0.6;
+    const X = (v) => px + (v - x0) / (x1 - x0) * pw, Y = (v) => py + ph - (v - y0) / (y1 - y0) * ph;
+    if (!this.dry) {
+      const d = this.doc;
+      for (let k = 0; k <= 3; k++) {
+        const v = y0 + (y1 - y0) * k / 3, yy = Y(v);
+        d.save().moveTo(px, yy).lineTo(px + pw, yy).lineWidth(0.3).strokeColor('#c8c8c8').stroke().restore();
+        this.text(fmt(v), x, yy - ls * 0.55, F.r, ls, C.grey, { features: ['tnum'] });
+      }
+      if (o.zero && y0 < 0 && y1 > 0) d.save().moveTo(px, Y(0)).lineTo(px + pw, Y(0)).lineWidth(0.7).strokeColor(C.grey).stroke().restore();
+      d.save().moveTo(px, py + ph).lineTo(px + pw, py + ph).lineWidth(0.6).strokeColor(C.ink).stroke().restore();
+      for (const s of ser) {
+        d.save();
+        s.pts.forEach((p, i) => (i ? d.lineTo(X(p[0]), Y(p[1])) : d.moveTo(X(p[0]), Y(p[1]))));
+        d.lineWidth(s.width ?? 1.4).lineJoin('round').lineCap('round').strokeColor(this.d.color ? s.color ?? C.ink : s.grey ?? s.color ?? C.ink);
+        if (s.dash) d.dash(s.dash[0], { space: s.dash[1] });
+        d.stroke().undash().restore();
+        const last = s.pts.at(-1);
+        d.save().circle(X(last[0]), Y(last[1]), 1.6).fillColor(this.d.color ? s.color ?? C.ink : s.grey ?? s.color ?? C.ink).fill().restore();
+      }
+    }
+    y = py + ph + z(2);
+    if (o.xLabels) {
+      const [a, b] = o.xLabels;
+      if (a) this.text(a, px, y, F.r, ls, C.grey);
+      if (b) this.text(b, px + pw - this.width(b, F.r, ls), y, F.r, ls, C.grey);
+      y += ls * 1.6;
+    }
+    // Legende: Strichprobe in Farbe und Strichart, je Zeile zwei Einträge
+    const colW2 = w / 2;
+    ser.forEach((s, i) => {
+      const lx = x + (i % 2) * colW2, ly = y + Math.floor(i / 2) * ls * 1.5;
+      if (!this.dry) {
+        const d = this.doc;
+        d.save().moveTo(lx, ly + ls * 0.5).lineTo(lx + z(12), ly + ls * 0.5).lineWidth(s.width ?? 1.4).strokeColor(this.d.color ? s.color ?? C.ink : s.grey ?? s.color ?? C.ink);
+        if (s.dash) d.dash(s.dash[0], { space: s.dash[1] });
+        d.stroke().undash().restore();
+      }
+      this.text(fitText(this, s.label, F.r, ls, colW2 - z(16)), lx + z(15), ly, F.r, ls, C.ink);
+    });
+    this.y = y + legendRows * ls * 1.5 + z(4);
+    return true;
+  }
+
+  /**
+   * Waagerechte Balken um eine Nulllinie (atomar je Diagramm): rows [{label, v, text?, mark?}], o: {title, fmt}. Grün
+   * für positive, Rot für negative Werte; auf Graustufen-Geräten negative Balken schraffiert.
+   */
+  barChart(rows, o = {}) {
+    const list = (rows ?? []).filter((r) => Number.isFinite(r.v));
+    if (!list.length) return false;
+    const z = (v) => this.z(v);
+    const ts = z(6.2), ls = z(6.2), bh = z(7.4), rowH = z(11.5);
+    const fmt = o.fmt ?? ((v) => pct(v, 1));
+    const title = o.title ? ts * 1.6 : 0;
+    // ganz in einer Spalte, wenn es hineinpasst (sonst wenigstens drei Balken mit der Überschrift)
+    const whole = title + list.length * rowH + z(4);
+    this.need(whole <= this.bottom - this.top ? whole : title + Math.min(list.length, 3) * rowH + z(4));
+    if (o.title) { this.text(String(o.title).toUpperCase(), this.x(), this.y, F.b, ts, C.ink, { characterSpacing: 0.4 }); this.y += title; }
+    const max = Math.max(...list.map((r) => Math.abs(r.v)), 1e-9);
+    const anyNeg = list.some((r) => r.v < 0), anyPos = list.some((r) => r.v > 0);
+    for (const r of list) {
+      this.need(rowH);
+      const x = this.x(), w = this.colW;
+      const labW = Math.min(w * 0.42, Math.max(...list.map((q) => this.width(q.label, F.r, ls))) + z(4));
+      const valW = Math.max(...list.map((q) => this.width(q.text ?? fmt(q.v), F.sb, ls, ['tnum']))) + z(3);
+      const bx = x + labW, bw = w - labW - valW;
+      const zero = anyNeg && anyPos ? bx + bw / 2 : anyNeg ? bx + bw : bx;
+      const span = anyNeg && anyPos ? bw / 2 : bw;
+      const len = Math.max(0.8, Math.abs(r.v) / max * span);
+      const y = this.y;
+      this.text(fitText(this, r.label, r.mark ? F.sb : F.r, ls, labW - z(3)), x, y + (bh - ls) / 2, r.mark ? F.sb : F.r, ls, C.ink);
+      if (!this.dry) {
+        const d = this.doc;
+        const bx0 = r.v >= 0 ? zero : zero - len;
+        const col = this.d.color ? (r.v >= 0 ? C.up : C.down) : (r.v >= 0 ? '#3a3a3a' : '#8a8a8a');
+        d.save().rect(bx0, y, len, bh).fillColor(col).fill().restore();
+        d.save().moveTo(zero, y - z(1.5)).lineTo(zero, y + bh + z(1.5)).lineWidth(0.6).strokeColor(C.ink).stroke().restore();
+      }
+      const t = r.text ?? fmt(r.v);
+      this.text(t, x + w - this.width(t, F.sb, ls, ['tnum']), y + (bh - ls) / 2, F.sb, ls, dirColor(r.v), { features: ['tnum'] });
+      this.y += rowH;
+    }
+    this.y += z(3);
+    return true;
+  }
+
   /** linierte Fläche für Notizen bis zum Spaltenende (mindestens lines Zeilen) */
   notes(title, lines = 6, { optional = false } = {}) {
     const step = this.z(17);
@@ -352,7 +477,7 @@ function newDoc(info) {
 }
 
 /** Zeichner, der im Probelauf nur misst: liefert die Seitenzahlen; dann Echtlauf */
-async function twoPass(info, dev, opts, body) {
+export async function twoPass(info, dev, opts, body) {
   // Probelauf: Seiten werden angelegt (nötig für die Messung), das Dokument wird verworfen
   const probe = newDoc(info);
   const L0 = new Layout(probe.doc, dev, { ...opts, dry: true });
@@ -615,7 +740,7 @@ function drawKurier(L, m, imgs, marks) {
 }
 
 /** Text auf eine Breite kürzen */
-function fitText(L, t, f, s, w) {
+export function fitText(L, t, f, s, w) {
   let x = String(t);
   while (x.length > 3 && L.width(x, f, s) > w) x = `${x.slice(0, -2).trimEnd()}…`;
   return x;

@@ -1,5 +1,7 @@
 // reMarkable koppeln (Dialog „Profil & Einstellungen“, Selten gebraucht): Anleitung, Einmalcode, Zustand, Morgenausgabe
-// „Wiborischer Kurier“ und Wochenplan an/aus mit Uhrzeit, Gerät, Aufbewahren, Testversand, Vorschau als PDF, Entkoppeln.
+// „Wiborischer Kurier“, Wochenplan und die weiteren Unterlagen an/aus (mit Uhrzeit), Gerät, Aufbewahren, Tagesgrenze,
+// Testversand, Vorschau als PDF, Handbuch senden, Entkoppeln. Dazu der Knopf „Auf reMarkable senden“ (Analystenmappe) für
+// die Wertpapier-Seite (rmSendBtn).
 // Server: src/remarkable/service.js, src/routes/remarkable.js. Das Token der reMarkable-Cloud sieht der Browser nie.
 import { api } from './net.js';
 import { toast, ask } from './ui.js';
@@ -11,7 +13,34 @@ export function remarkableFieldsetHtml() {
   return `<fieldset class="agent-fs rm-fs" id="rmFs"><legend>${icon('reader')} reMarkable koppeln</legend><div id="rmBody"><p class="muted small">Lade …</p></div></fieldset>`;
 }
 
-const KIND = { kurier: 'Morgenausgabe', woche: 'Wochenplan' };
+const KIND = {
+  kurier: 'Morgenausgabe', woche: 'Wochenplan', abend: 'Abendbericht', wochenbericht: 'Wochenbericht', mappe: 'Analystenmappe',
+  prospekt: 'Börsenprospekt', hv: 'HV-Einladung', vorstand: 'Vorstandsmappe', handbuch: 'Handbuch',
+};
+/** Vorschau-Auswahl (Handbuch: EPUB zum Herunterladen) */
+const PREVIEW = ['kurier', 'woche', 'abend', 'wochenbericht', 'mappe', 'prospekt', 'hv', 'vorstand', 'handbuch'];
+const previewHtml = () => `<div class="inline-form rm-preview"><label class="sr" for="rmPrevKind">Vorschau für</label>
+  <select id="rmPrevKind">${PREVIEW.map((k) => `<option value="${k}">${esc(KIND[k])}</option>`).join('')}</select>
+  <button type="button" class="btn ghost small" data-rm="preview">${icon('doc')} Vorschau öffnen</button></div>`;
+
+let sendBound = false;
+/** Knopf „Auf reMarkable senden“ für die Wertpapier-Seite (Analystenmappe der Aktie; zählt zur Tagesgrenze) */
+export function rmSendBtn(sym) {
+  if (!sendBound && typeof document !== 'undefined') {
+    sendBound = true;
+    document.addEventListener('click', async (e) => {
+      const b = e.target?.closest?.('[data-rmsend]');
+      if (!b) return;
+      b.disabled = true;
+      try {
+        const v = await api('/api/remarkable/send', { method: 'POST', body: { kind: 'mappe', symbol: b.dataset.rmsend }, feedback: false });
+        toast(`Analystenmappe ${b.dataset.rmsend} wird übertragen (heute ${v.daily?.used ?? '?'} von ${v.daily?.max ?? '?'} Sendungen).`, 'ok');
+      } catch (ex) { toast(ex.message, 'err'); }
+      setTimeout(() => { b.disabled = false; }, 3000);
+    });
+  }
+  return `<button type="button" class="btn ghost small rm-send" data-rmsend="${esc(sym)}" title="Analystenmappe mit Porträt, Bilanz, Kennzahlen, Chronik und Kursverlauf als PDF auf das gekoppelte reMarkable">${icon('reader')}<span>Auf reMarkable senden</span></button>`;
+}
 
 /** @param {HTMLElement} root Dialog */
 export function bindRemarkable(root) {
@@ -21,9 +50,8 @@ export function bindRemarkable(root) {
   const pendingText = () => (st.pending ?? []).map((j) => `${j.test ? 'Testversand' : KIND[j.kind]}${j.running ? ' wird gerade übertragen' : j.tries ? ` – neuer Versuch ${j.at ? `in ${Math.max(1, Math.round((j.at - Date.now()) / 60_000))} Min.` : 'gleich'}` : ' wartet'}`).join(' · ');
   const render = () => {
     if (!st) return;
-    const intro = `<p class="muted small">Jeden Handelstag liegt morgens der <b>Wiborische Kurier</b> auf deinem reMarkable – deine persönliche Zeitung mit Depot, Merkliste, Top-Meldungen, Kursursachen, Terminen und Coach-Tipp. Montags kommt der <b>Wochenplan</b> mit Platz für Notizen dazu. Gemacht für den Paper Pro Move (Farbe), lesbar auch auf reMarkable 2 und Paper Pro.</p>`;
-    const preview = `<div class="calsub-actions"><button type="button" class="btn ghost small" data-rm="preview" data-kind="kurier">${icon('doc')} Vorschau Morgenausgabe</button>
-      <button type="button" class="btn ghost small" data-rm="preview" data-kind="woche">${icon('calendar')} Vorschau Wochenplan</button></div>`;
+    const intro = `<p class="muted small">Jeden Handelstag liegt morgens der <b>Wiborische Kurier</b> auf deinem reMarkable – deine persönliche Zeitung mit Depot, Merkliste, Top-Meldungen, Kursursachen, Terminen und Coach-Tipp. Montags kommt der <b>Wochenplan</b> mit Platz für Notizen dazu, auf Wunsch abends der <b>Abendbericht</b>, samstags der <b>Wochenbericht</b>, zu Börsengängen und Hauptversammlungen die Unterlagen und auf Knopfdruck die <b>Analystenmappe</b> einer Aktie oder das <b>Handbuch</b>. Gemacht für den Paper Pro Move (Farbe), lesbar auch auf reMarkable 2 und Paper Pro.</p>`;
+    const preview = previewHtml();
     if (!st.available && !st.paired) {
       box.innerHTML = `${intro}<p class="muted small">${icon('lock')} ${esc(st.reason)}</p>${preview}`;
       return;
@@ -43,6 +71,9 @@ export function bindRemarkable(root) {
     const p = st.prefs;
     const kindRow = (k, hint) => `<div class="rm-kind"><label class="check"><input type="checkbox" data-rmp="${k}.on" ${p[k].on ? 'checked' : ''}> ${esc(KIND[k])}</label>
       <label class="rm-time">um <input type="time" data-rmp="${k}.time" value="${esc(p[k].time)}" step="300" aria-label="${esc(KIND[k])}: Uhrzeit"></label><span class="muted small">${esc(hint)}</span></div>`;
+    const flagRow = (k, f, label, hint) => `<div class="rm-kind"><label class="check"><input type="checkbox" data-rmp="${k}.${f}" ${p[k]?.[f] ? 'checked' : ''}> ${esc(label)}</label><span class="muted small">${esc(hint)}</span></div>`;
+    const lim = st.daily ?? { used: 0, max: 6, adminMax: 6 };
+    const limOpts = [...new Set([1, 2, 3, 4, 6, 8, 10, 15, 20, lim.adminMax])].filter((n) => n <= lim.adminMax).sort((a, b) => a - b);
     const tone = st.state === 'ok' ? 'up' : 'down';
     box.innerHTML = `${intro}
       <p class="small"><b>Zustand:</b> <span class="${tone}">${esc(st.stateText)}</span>${st.pairedAt ? ` <span class="muted">· gekoppelt ${esc(ago(st.pairedAt))}</span>` : ''}</p>
@@ -54,16 +85,26 @@ export function bindRemarkable(root) {
         <p class="small"><b>Was kommt wann?</b> <span class="muted">(Uhrzeit der Börse, ${esc(st.tz)})</span></p>
         ${kindRow('kurier', `an Handelstagen – Eröffnung ${st.openTime}`)}
         ${kindRow('woche', 'montags')}
+        ${kindRow('abend', `an Handelstagen – Schluss ${st.closeTime ?? '17:30'}: Tagesbilanz, Branchen, Kursursachen, Termine morgen`)}
+        ${kindRow('wochenbericht', 'samstags: Woche gegen den Index, Rangliste, Entscheidungen, Lernimpuls')}
+        <p class="small"><b>Zu Ereignissen</b></p>
+        ${flagRow('prospekt', 'on', 'Börsenprospekt zu jedem Börsengang', 'sonst nur für Börsengänge auf deiner Merkliste')}
+        ${flagRow('hv', 'on', 'HV-Einladung', 'für Aktien in deinem Depot: Tagesordnung und Stimmzettel')}
+        ${flagRow('mappe', 'auto', 'Analystenmappe vor Quartalszahlen', 'für Depotwerte am Vortag der Zahlen')}
+        ${flagRow('vorstand', 'on', 'Vorstandsmappe deiner Firma', 'nach jedem Quartalsbericht')}
+        ${p.vorstand?.on ? flagRow('vorstand', 'monthly', 'auch den Monats-Zwischenstand', '') : ''}
         <div class="field"><label for="rmDev">Gerät</label><select id="rmDev" data-rmp="dev">${st.devices.map((d) => `<option value="${esc(d.id)}" ${p.dev === d.id ? 'selected' : ''}>${esc(d.label)}</option>`).join('')}</select></div>
-        <div class="field"><label for="rmKeep">Aufbewahren</label><select id="rmKeep" data-rmp="keep">${[3, 5, 7, 10, 14, 30].map((n) => `<option value="${n}" ${p.keep === n ? 'selected' : ''}>die letzten ${n} Ausgaben</option>`).join('')}</select></div>
-        <p class="muted small">Ordner auf dem Gerät: „${esc(st.folder)}“. Ältere Ausgaben räumt WiBoSim selbst weg – nur eigene, andere Dokumente im Ordner bleiben unberührt.</p>
+        <div class="field"><label for="rmKeep">Aufbewahren</label><select id="rmKeep" data-rmp="keep">${[3, 5, 7, 10, 14, 30].map((n) => `<option value="${n}" ${p.keep === n ? 'selected' : ''}>die letzten ${n} je Art</option>`).join('')}</select></div>
+        <div class="field"><label for="rmLimit">Höchstens je Tag</label><select id="rmLimit" data-rmp="limit">${limOpts.map((n) => `<option value="${n}" ${(p.limit ?? lim.adminMax) === n ? 'selected' : ''}>${n} Sendungen</option>`).join('')}</select></div>
+        <p class="muted small">Heute: ${lim.used} von ${lim.max} Sendungen (Testversand zählt nicht). Ordner auf dem Gerät: „${esc(st.folder)}“. Ältere Ausgaben räumt WiBoSim je Art selbst weg – nur eigene, andere Dokumente im Ordner bleiben unberührt.</p>
       </div>
       <div class="calsub-actions">
         <button type="button" class="btn small" data-rm="test" ${st.state === 'abgelaufen' ? 'disabled' : ''}>${icon('go')} Jetzt testweise senden</button>
-        <button type="button" class="btn ghost small" data-rm="preview" data-kind="kurier">${icon('doc')} Vorschau Morgenausgabe</button>
-        <button type="button" class="btn ghost small" data-rm="preview" data-kind="woche">${icon('calendar')} Vorschau Wochenplan</button>
+        <button type="button" class="btn ghost small" data-rm="handbuch" ${st.state === 'abgelaufen' ? 'disabled' : ''}>${icon('book')} Handbuch senden</button>
         <button type="button" class="btn sell small" data-rm="unpair">Entkoppeln</button>
       </div>
+      ${preview}
+      <p class="muted small">Die Analystenmappe einer Aktie schickst du auf der Wertpapier-Seite mit „Auf reMarkable senden“. Das Handbuch kommt als E-Book (EPUB) mit Inhaltsverzeichnis und Glossar.</p>
       <p class="muted small">Termine im Kalender des Handys: unter „Kalender abonnieren“ (der Paper Pro Move kann über die reMarkable-Cloud keine Kalender abonnieren – dafür gibt es den Wochenplan).</p>`;
   };
   const load = async () => {
@@ -89,7 +130,8 @@ export function bindRemarkable(root) {
     const [k, sub] = f.dataset.rmp.split('.');
     if (k === 'dev') save({ dev: f.value });
     else if (k === 'keep') save({ keep: Number(f.value) });
-    else if (sub === 'on') save({ [k]: { on: f.checked } });
+    else if (k === 'limit') save({ limit: Number(f.value) });
+    else if (sub === 'on' || sub === 'auto' || sub === 'monthly') save({ [k]: { [sub]: f.checked } });
     else if (sub === 'time' && /^\d{2}:\d{2}$/.test(f.value)) save({ [k]: { time: f.value } });
   });
   box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'rmCode') { e.preventDefault(); $('[data-rm="pair"]', box)?.click(); } });
@@ -105,11 +147,16 @@ export function bindRemarkable(root) {
     } else if (a === 'test') {
       b.disabled = true;
       try { st = await api('/api/remarkable/test', { method: 'POST' }); render(); toast('Wird übertragen – das dauert meist unter einer Minute.', 'ok'); follow(); } catch (ex) { toast(ex.message, 'err'); b.disabled = false; }
+    } else if (a === 'handbuch') {
+      b.disabled = true;
+      try { st = await api('/api/remarkable/send', { method: 'POST', body: { kind: 'handbuch' } }); render(); toast('Das Handbuch wird übertragen.', 'ok'); follow(); } catch (ex) { toast(ex.message, 'err'); b.disabled = false; }
     } else if (a === 'preview') {
-      // Fenster sofort öffnen (sonst blockt der Browser es nach dem await), dann zur einmaligen Adresse
-      const w = window.open('about:blank', '_blank');
+      const kind = $('#rmPrevKind', box)?.value ?? 'kurier';
+      // Fenster sofort öffnen (sonst blockt der Browser es nach dem await), dann zur einmaligen Adresse; das Handbuch
+      // (EPUB) wird nur heruntergeladen, dafür kein leeres Fenster
+      const w = kind === 'handbuch' ? null : window.open('about:blank', '_blank');
       try {
-        const r = await api('/api/remarkable/preview', { method: 'POST', body: { kind: b.dataset.kind, dev: st?.prefs?.dev }, feedback: false });
+        const r = await api('/api/remarkable/preview', { method: 'POST', body: { kind, dev: st?.prefs?.dev }, feedback: false });
         if (w) w.location.href = r.url; else location.assign(r.url);
       } catch (ex) { w?.close(); toast(ex.message, 'err'); }
     } else if (a === 'unpair') {
