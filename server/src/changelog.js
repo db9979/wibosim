@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.176.0', date: '2026-12-15', title: 'Marktanalyse: Warum bewegt sich der Markt heute?', items: [
+    { type: 'neu', text: 'Die Bewegung des WIBO-10 wird in Ursachen zerlegt: Meldungen, Zentralbank, Politik, Firmenzahlen, Rohstoffe. Was ohne Ereignis bleibt, wird in Marktschwung, Branchenbewegung und Handel/Orderfluss aufgeteilt.' },
+    { type: 'neu', text: 'Zeitleiste des Tages mit Meldungen, Zinsentscheiden und großen Aufträgen; ein Klick öffnet die Kursursachen der betroffenen Aktie.' },
+    { type: 'neu', text: 'Neue Karte auf „Mein Tag“ und eine Leiste im Handel; Hinweis, wenn der Markt in einer unruhigen oder ruhigen Phase ist. Die Einschätzung kommt auch ohne Sprachmodell.' },
+    { type: 'neu', text: 'Spielleitung: Ampel nach Erklärbarkeit, Anteile am Umsatz, Konzentration je Konto mit Prüffällen und Empfehlungen mit Aktionen (Durchsage-Entwurf, Fall bei der Aufsicht, Balancing).' },
+  ] },
   { version: '0.175.1', date: '2026-12-13', title: 'Prüfungen stabiler', items: [
     { type: 'fix', text: 'Interne Prüfung der Stop-Loss-Orders wartet eine mögliche Volatilitätsunterbrechung ab, statt zufällig fehlzuschlagen.' },
   ] },
