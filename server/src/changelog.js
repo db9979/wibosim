@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.182.0', date: '2026-12-15', title: 'Nachrichtenbilder mit echten Oberflächen', items: [
+    { type: 'besser', text: 'Asphalt mit Flicken, Rissen und Reifenspuren, Sichtbeton mit Schalungsfugen, Ziegel mit Fugen, leicht fleckiger Putz, Gras mit Halmen, Wasser mit Wellen und Metall mit Glanzkante.' },
+    { type: 'besser', text: 'Glasfassaden spiegeln Himmel und Gegenüber.' },
+    { type: 'besser', text: 'Bei Regen glänzt der Boden unter Laternen und Schaufenstern, Schnee bleibt auf Plätzen und Straßen liegen, nachts sind die Oberflächen gedämpft.' },
+  ] },
   { version: '0.181.0', date: '2026-12-15', title: 'Nachrichtenbilder: Licht wie im Foto', items: [
     { type: 'besser', text: 'Weiche Schatten mit Halbschatten, Umgebungsverdeckung an Wandfüßen und unter Dingen, Himmelslicht und Gegenlicht-Kanten an Figuren und Gebäuden.' },
     { type: 'besser', text: 'Himmel mit Dunst am Horizont, Sonne mit Streulicht, Mond mit Hof und Wolken mit Volumen und dunklerer Unterseite.' },
