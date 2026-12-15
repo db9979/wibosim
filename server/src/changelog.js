@@ -2,6 +2,15 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.186.0', date: '2026-12-15', title: 'Ausführlicherer Diagnose-Export', items: [
+    { type: 'neu', text: 'Diagnose-Export: Zeitraum wählbar (letzte 7 Tage, 30 Tage oder ganze Saison); der Verlauf wird 180 statt 120 Tage aufbewahrt.' },
+    { type: 'neu', text: 'Diagnose-Export: neue Tagesreihen je Aktie (Schluss, innerer Wert, Abstand, Market-Maker-Bestand, Volatilitätsunterbrechungen, Tagesvolatilität, Umsatz), Nachrichtenbilanz je Gruppe sowie Konjunktur und Stimmung je Tag.' },
+    { type: 'neu', text: 'Diagnose-Export: Kurzbefund ganz oben mit roten und gelben Kennzahlen und dem Tag, seit dem sie so stehen.' },
+    { type: 'neu', text: 'Diagnose-Export: Versionsverlauf der Serverstarts und ausführlicher Sicherungsstatus mit Grund, wenn keine Sicherung gelaufen ist; die letzte tägliche Sicherung bleibt nach einem Neustart sichtbar.' },
+    { type: 'besser', text: 'Spielstand: Eingestellte Aktien, Chronik, Ursachen der Kursbewegung und einige Archive werden gekürzt; der gespeicherte Stand bleibt über eine ganze Saison unter 4 MB.' },
+    { type: 'besser', text: 'Prüflauf: neue Marktprüfungen für Indexrendite, Tagesschwankung, Volatilitätsunterbrechungen, Abstand zum inneren Wert und Market-Maker-Bestand.' },
+    { type: 'fix', text: 'Nach einem Absturz direkt nach einem Börsengang konnte eine zugeteilte Position auf eine unbekannte Aktie zeigen.' },
+  ] },
   { version: '0.185.1', date: '2026-12-15', title: 'Prüfung der Köpfe angepasst', items: [
     { type: 'fix', text: 'Eine automatische Prüfung der Köpfe kannte die neuen Ohren noch nicht und hielt die Auslieferung der glaubwürdigeren Menschen auf.' },
   ] },
