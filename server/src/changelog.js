@@ -2,6 +2,14 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.190.0', date: '2026-12-15', title: 'reMarkable: Berichte, Mappen und Handbuch', items: [
+    { type: 'neu', text: 'reMarkable: Abendbericht nach Handelsschluss (wahlweise) und Wochenbericht am Samstag mit Diagrammen, Rangliste und Lernimpuls.' },
+    { type: 'neu', text: 'reMarkable: Analystenmappe je Aktie mit breitem Notizrand – „Auf reMarkable senden“ auf der Wertpapier-Seite, auf Wunsch automatisch vor Quartalszahlen.' },
+    { type: 'neu', text: 'reMarkable: Börsenprospekt zu Börsengängen, HV-Einladung mit Stimmzettel und Vorstandsmappe für die eigene Firma.' },
+    { type: 'neu', text: 'reMarkable: Handbuch und Glossar als E-Book (EPUB) mit Inhaltsverzeichnis – „Handbuch senden“ in den Einstellungen.' },
+    { type: 'besser', text: 'reMarkable: Jede Unterlage einzeln ein- und ausschaltbar, Vorschau für alle Arten, Aufräumen je Art; höchstens 6 Sendungen am Tag (einstellbar). Die PDFs entstehen im Hintergrund und bremsen das Spiel nicht.' },
+    { type: 'fix', text: 'Beim Vorstandsanlass „Schlüsselkraft will gehen“ stand statt des Namens „[object Object]“.' },
+  ] },
   { version: '0.189.0', date: '2026-12-15', title: 'Bilder: belebter und glaubwürdiger', items: [
     { type: 'besser', text: 'Straßen, Märkte und Plätze sind belebter: Passanten gehen auf den Gehwegen, kommen hinter Häusern hervor und verschwinden wieder, Radfahrer fahren mit.' },
     { type: 'besser', text: 'Gehende Figuren laufen natürlicher (Hüfte, Armschwung, Abrollen) und haben richtige Schuhe und Frisuren.' },

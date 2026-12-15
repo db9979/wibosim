@@ -373,7 +373,7 @@ function drawProspekt(L, m, marks) {
   const z = (x) => L.z(x);
   const c = m.company, o = m.offer;
   L.newPage();
-  titleBlock(L, { kicker: `Wertpapierprospekt · Börsengang · ${c.sector}`, title: c.name, sub: `${c.symbol} · Zeichnungsfrist bis ${o.closeWhen}${m.firm ? ' · Spielerfirma' : ''}` });
+  titleBlock(L, { kicker: `Börsenprospekt zum Börsengang · ${c.sector}`, title: c.name, sub: `${c.symbol} · Zeichnungsfrist bis ${o.closeWhen}${m.firm ? ' · Spielerfirma' : ''}` });
   strip(L, [[`Preisspanne ${num(o.lo)} bis ${num(o.hi)} €`, '', null], [`${de(o.offered)} Aktien`, '', null], [`noch ${o.daysLeft} Handelstag${o.daysLeft === 1 ? '' : 'e'}`, '', C.accent]]);
   tocBox(L, marks, [['angebot', 'Das Angebot'], ['geschaeft', 'Geschäftsmodell'], ['mittel', 'Mittelverwendung'], ['risiken', 'Chancen und Risiken'], ['zeichnen', 'So zeichnest du']]);
 
