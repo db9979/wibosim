@@ -41,7 +41,7 @@ function dateLong(g, ts, day) {
 const FW = 'firmen';
 const isFw = (x) => x?.kind === FW;
 /** aktuelle Ausgaben aus dem Archiv (neueste zuerst): Tages- bzw. Sonderausgabe und „Firmen der Woche“ */
-function issuesOf(g) {
+export function issuesOf(g) {
   const all = Array.isArray(g.press?.issues) ? g.press.issues : [];
   return { daily: all.find((x) => x && !isFw(x)) ?? null, fw: all.find(isFw) ?? null };
 }
@@ -52,7 +52,7 @@ const FIRST_KEYS = ['week', 'review', 'night', 'market', 'weekend', 'monday'];
 const LATER_KEYS = ['politics', 'pop', 'players', 'events', 'budget', 'feature', 'next'];
 
 /** Artikel einer Ausgabe: {toc, kicker, title, paras[], items[]} */
-function articlesOf(x) {
+export function articlesOf(x) {
   const out = [];
   const sec = (s, kicker) => {
     if (!s?.text) return;

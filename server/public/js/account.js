@@ -12,6 +12,7 @@ import { themeChooser } from './theme.js';
 import { pendingInvite, inviteHeadHtml, afterRegister, inviteFieldsetHtml } from './invite.js';
 import { agentKeysFieldsetHtml, bindAgentKeys } from './agentkeys.js';
 import { calSubFieldsetHtml, bindCalSub } from './calsub.js';   // Kalender abonnieren (iCal)
+import { remarkableFieldsetHtml, bindRemarkable } from './remarkable.js';   // reMarkable koppeln (PDF-Ausgaben)
 import { tabyFieldsetHtml, bindTaby } from './taby.js';
 import { privacyFieldsetHtml, bindPrivacy, policyLink } from './privacy.js';
 import { unlFieldsetHtml } from './unlockui.js';
@@ -186,6 +187,7 @@ export function openSettings(opt = {}) {
       </div></div>
       <h3 class="set-more-h">Selten gebraucht</h3>
       <details class="set-more" id="sMoreCal"><summary>Kalender abonnieren <small class="muted">Termine in der Kalender-App auf iPhone, Mac, Google, Outlook</small></summary>${calSubFieldsetHtml()}</details>
+      <details class="set-more" id="sMoreRm"><summary>reMarkable koppeln <small class="muted">Morgenausgabe und Wochenplan als PDF aufs Tablet</small></summary>${remarkableFieldsetHtml()}</details>
       <details class="set-more" id="sMoreAgents"><summary>KI-Agenten (MCP) <small class="muted">eigene Programme mit deinem Depot verbinden</small></summary>${agentKeysFieldsetHtml()}</details>
       <details class="set-more" id="sMoreTaby"><summary>Taby (Mac) <small class="muted">Erinnerungen und Animationen auf dem Mac</small></summary>${tabyFieldsetHtml()}</details>
       <details class="trail-box"><summary>Meine letzten Aktionen</summary>
@@ -203,6 +205,8 @@ export function openSettings(opt = {}) {
     </form>`, { label: 'Profil und Einstellungen', cls: 'modal-set' });
   bindAgentKeys(el);
   bindCalSub(el);
+  bindRemarkable(el);
+  if (opt.section === 'remarkable') { const d = el.querySelector('#sMoreRm'); if (d) { d.open = true; setTimeout(() => d.scrollIntoView({ block: 'start' }), 50); } }
   if (opt.section === 'kalender') { const d = el.querySelector('#sMoreCal'); if (d) { d.open = true; setTimeout(() => d.scrollIntoView({ block: 'start' }), 50); } }
   bindTaby(el);
   bindPrivacy(el, () => close());

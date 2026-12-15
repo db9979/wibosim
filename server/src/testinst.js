@@ -3,7 +3,7 @@
 // Nur mit WIBOSIM_TEST=1: Liegt im eigenen Datenverzeichnis noch keine Datenbank (oder die Datei „.neu-kopieren“),
 // wird die neueste Sicherung der Live-Instanz als Spielstand kopiert, dazu settings.json. Die Live-Daten sind nur
 // lesend eingebunden; kopiert wird immer eine fertige Sicherung (VACUUM INTO), nie die laufende Datenbank.
-// Mails, Push-Benachrichtigungen, Taby, Sicherung außer Haus und Update-Hinweis sind in der Test-Instanz aus.
+// Mails, Push-Benachrichtigungen, Taby, reMarkable, Sicherung außer Haus und Update-Hinweis sind in der Test-Instanz aus.
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -43,11 +43,12 @@ export function applyTestMode(settings) {
   if (!TEST) return;
   settings.upkeep.sysBackupDir = '';   // nie in den NAS-Ordner der Live-Instanz kopieren
   settings.upkeep.updImmediate = false;
+  if (settings.game) settings.game.remarkable = false;   // keine doppelten Ausgaben auf die reMarkables der Spieler
 }
 
 if (TEST) {
   try {
     seedTestData({ dataDir: process.env.DATA_DIR ?? path.resolve('data'), liveDir: process.env.TEST_LIVE_DIR ?? '/live', force: process.env.TEST_RESEED === '1' });
   } catch (e) { console.error('[testinstanz] Kopieren fehlgeschlagen:', e.message); }
-  console.log('[testinstanz] TESTINSTANZ: Mails, Push, Taby und Sicherung außer Haus sind abgeschaltet');
+  console.log('[testinstanz] TESTINSTANZ: Mails, Push, Taby, reMarkable und Sicherung außer Haus sind abgeschaltet');
 }

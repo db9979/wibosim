@@ -33,7 +33,7 @@ export const ALARMS = [0, 5, 10, 15, 30, 60, 120, 1440];
 export const KIND_LABEL = {
   earnings: 'Quartalszahlen', exdiv: 'Ex-Dividende', macro: 'Konjunktur', cb: 'Zentralbank', bill: 'Parlament', law: 'Gesetz',
   auction: 'Auktion', season: 'Saison', corporate: 'Unternehmen', election: 'Wahl', agm: 'Hauptversammlung', ipo: 'Börsengang',
-  rating: 'Rating', split: 'Aktiensplit', expiry: 'Fälligkeit Optionsschein', politics: 'Politik',
+  rating: 'Rating', split: 'Aktiensplit', expiry: 'Fälligkeit Optionsschein', politics: 'Politik', battle: 'Battle',
 };
 /** Auswahl im Spiel (Parameter arten): Gruppe → Arten. „sonstige“ fängt neue Arten auf. */
 export const GROUPS = {
@@ -42,6 +42,7 @@ export const GROUPS = {
   hv: { label: 'Hauptversammlungen', kinds: ['agm'] },
   unternehmen: { label: 'Unternehmen: Kapitalmaßnahmen, Übernahmen, Produkte, Splits, Ratings', kinds: ['corporate', 'split', 'rating', 'ipo'] },
   faellig: { label: 'Fälligkeit eigener Optionsscheine', kinds: ['expiry'] },
+  battle: { label: 'Wertung eigener Battles', kinds: ['battle'] },
   konjunktur: { label: 'Konjunkturdaten und Gasspeicher', kinds: ['macro'] },
   zins: { label: 'Zinsentscheid der Zentralbank', kinds: ['cb'] },
   politik: { label: 'Politik: Abstimmungen, Gesetze, Wahl', kinds: ['bill', 'law', 'election', 'politics'] },
@@ -172,9 +173,26 @@ export function symbolsOf(g, p, nur) {
   return s;
 }
 
+/** Wertung der laufenden eigenen Battles als Termine (Ende nach der Battle-Uhr, Gegner mit Spielnamen wie in der Rangliste) */
+export function battleItems(g, p) {
+  const out = [];
+  for (const b of g.bat?.list ?? []) {
+    if (!b || b.status !== 'running' || (b.a !== p.id && b.b !== p.id)) continue;
+    let end = b.endsAt;
+    try { end = g.bat.projEnd(b); } catch { /* Battle-Uhr nicht bereit: geplantes Ende */ }
+    if (!Number.isFinite(end)) continue;
+    const other = String((b.a === p.id ? b.bName : b.aName) ?? '').replace(/[\u0000-\u001f]/g, '').slice(0, 30);
+    out.push({ ts: end, kind: 'battle', title: `Battle-Wertung gegen ${other}`, detail: `${String(b.modeName ?? '').slice(0, 40)}${b.tournament?.name ? ` · ${String(b.tournament.name).slice(0, 60)}` : ''}` });
+  }
+  return out;
+}
+
 /** Termine für den Feed: Fenster, Filter, ohne private Angaben; url = Seite im Spiel */
 export function feedItems(g, p, f, base) {
   const cal = g.calendar(p, { pastMs: PAST_MS, aheadMs: AHEAD_MS, limit: 2000 });
+  const now = g.clock?.now?.() ?? Date.now();
+  const bat = battleItems(g, p).filter((i) => i.ts >= now - PAST_MS && i.ts <= now + AHEAD_MS);
+  if (bat.length) cal.items = [...cal.items, ...bat].sort((a, b) => a.ts - b.ts);
   const mine = f.nur.size ? symbolsOf(g, p, f.nur) : null;
   const out = [];
   for (const i of cal.items) {
@@ -186,7 +204,7 @@ export function feedItems(g, p, f, base) {
       ts: i.ts, kind: i.kind, symbol: i.symbol, title: String(i.title ?? ''),
       // eigene Optionsscheine: nur Produktname, keine Stückzahl
       detail: i.kind === 'expiry' ? 'Barausgleich zum Schlusskurs' : String(i.detail ?? ''),
-      url: base ? (stock ? `${base}/firma/${encodeURIComponent(i.symbol)}` : `${base}/#termine`) : '',
+      url: base ? (stock ? `${base}/firma/${encodeURIComponent(i.symbol)}` : i.kind === 'battle' ? `${base}/#battles` : `${base}/#termine`) : '',
     });
     if (out.length >= MAX_ITEMS) break;
   }

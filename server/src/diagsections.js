@@ -643,6 +643,10 @@ registerDiagnose('kalenderAbo', (c) => safe(() => c.ctx?.calFeed?.diag() ?? {
   eingeschaltet: c.settings?.game?.calFeed !== false, aktiveSchluessel: [...c.g.players.values()].filter((p) => p.calFeed && !p.banned).length,
 }, null), { label: 'Kalender-Abo (iCal): eingeschaltet, Anzahl aktiver Schlüssel, davon in 24 h und 7 Tagen abgerufen, Abrufe seit Start (zwischengespeichert, gebremst, nicht gefunden) – keine Schlüssel, keine Spieler', covers: ['player:calFeed'] });
 
+// ================================================================ reMarkable
+registerDiagnose('remarkable', (c) => safe(() => c.ctx?.remarkable?.diag() ?? { eingeschaltet: c.settings?.game?.remarkable !== false }, null),
+  { label: 'reMarkable (PDF über die reMarkable-Cloud): eingeschaltet, Schlüssel und Programm vorhanden, Zahl der Kopplungen je Zustand und Gerät, Morgenausgabe/Wochenplan eingeschaltet, Warteschlange, Versand, Wiederholungen und Fehler je Art seit Start – keine Spieler, keine Token, keine Fehlertexte', covers: ['table:remarkable'] });
+
 // ================================================================ E-Ink-Infomonitor
 registerDiagnose('infomonitor', (c) => safe(() => c.g.eink?.diag() ?? null, null),
   { label: 'E-Ink-Infomonitore (nur Kennzahlen: Geräte, Abrufe, 304 auch bei unwesentlicher Änderung, Nachtbilder, Renderzeit, Firmwarestände, Taktung und Nachtruhe je Einstellung, Akku-Prognosen als Median aus dem Akku-Verlauf je Gerät – keine Schlüssel, keine Spieler, kein Verlauf einzelner Geräte; Spieler-Einstellungen p.eink nur als Zählung je Modus und Nachtruhe, ab Firmware 1.4.0 auch Tageszeit-Profile, Ereignis-Sprung, Lieblingsseite und Unterseiten je Seite als Zählung; Update-Fenster je Gerät, erzwungene Updates, Unterseiten-Abrufe, Sprünge, WLAN-Aufträge als Zähler – nie SSIDs oder Passwörter; Anzeige-Einstellungen p.eink.view in infomonitorAnsicht)', covers: ['table:eink_devices', 'player:eink'] });

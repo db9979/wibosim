@@ -890,6 +890,12 @@ h2 .ki-badge { font-size: var(--fs-xs); vertical-align: 3px; }
 .calsub-howto { margin: 6px 0; padding-left: 18px; }
 .calsub-howto li { margin: 4px 0; }
 .calsub-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+/* reMarkable koppeln (js/remarkable.js) */
+.rm-steps { margin: 6px 0; padding-left: 20px; }
+.rm-steps li { margin: 4px 0; }
+.rm-kind { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 6px 0; }
+.rm-kind .check { min-width: 9.5em; }
+.rm-time input { width: 8.5em; }
 /* Taby (Mac-App) im Profil: Status, Schalter je Funktion, Animationen, Einrichtung */
 .taby-fs legend .ico { width: 16px; height: 16px; vertical-align: -3px; }
 .taby-status { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2); font-size: var(--fs-sm); overflow-wrap: anywhere; }
