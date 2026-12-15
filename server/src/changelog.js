@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.191.1', date: '2026-12-15', title: 'Diagnose kennt die reMarkable-Formulare', items: [
+    { type: 'fix', text: 'Die Prüfung des Diagnose-Exports kannte die neuen Tabellen für reMarkable-Formulare und -Tagebuch noch nicht und hielt die Auslieferung des Rückkanals auf. Beide sind als personenbezogen vom Export ausgenommen.' },
+  ] },
   { version: '0.191.0', date: '2026-12-15', title: 'reMarkable: Ankreuzen und Tagebuch', items: [
     { type: 'neu', text: 'reMarkable: Rückkanal vom Stift ins Spiel. Im neuen Bereich „Vom reMarkable“ schickst du Ordermappe, Zeichnungsschein, Tipp-Bogen und Stimmzettel zum Ankreuzen aufs Gerät und holst sie ausgefüllt wieder ab, per Knopf oder automatisch.' },
     { type: 'neu', text: 'Aus den Kreuzen werden Vorschläge mit aktuellem Kurs, Kosten und Warnungen. Gehandelt wird erst, wenn du im Spiel bestätigst; unklare Kreuze entscheidest du selbst. Formulare gelten 3 Handelstage.' },

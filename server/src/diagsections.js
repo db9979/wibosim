@@ -978,5 +978,7 @@ for (const [area, why] of Object.entries({
   'meta:pai': `${P}KI-Texte je Spieler (Wochenbrief, Spielbericht, Chronik, Laudatio, Urkunden); Aufrufe und Rückfälle zählt ki`,
   'modul:pai': `${P}KI-Texte je Spieler; Aufrufzahlen stehen in ki`,
   'modul:bundle': 'Sammelmeldungen (bundle.js): Puffer für wenige Minuten nur im Speicher, nicht gespeichert – die Meldungen selbst stehen im Posteingang',
+  'table:rm_forms': `${P}ausgefüllte reMarkable-Formulare je Spieler (Kreuze, Vorschläge); Zahlen in der reMarkable-Karte der Verwaltung`,
+  'table:rm_diary': `${P}handschriftliche Tagebuchseiten der Spieler (Striche als Bild)`,
   'core:repairs': 'nur Zeitstempel erledigter einmaliger Reparaturen (game/persist.js), ohne Spiel- oder Balancing-Wert',
 })) excludeDiagnose(area, why);
