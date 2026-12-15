@@ -84,6 +84,7 @@ const GAME_SCHEMA = {
   startCash:       [num('START_CASH', 100_000), { group: 'Spieler & Saison', label: 'Startkapital', unit: '€', min: 1000, max: 100_000_000 }],
   newsImpact:      [num('NEWS_IMPACT', 1), { group: 'Markt', label: 'Wirkung von Nachrichten', unit: '×', min: 0, max: 5 }],
   newsBudget:      [process.env.NEWS_BUDGET !== 'off', { group: 'Markt', label: 'Wirkungsbudget für echte Nachrichten (dieselbe Geschichte aus vielen Quellen wirkt nur einmal voll, je Thema sättigend)' }],
+  newsToneDays:    [14, { group: 'Markt', label: 'Grundton echter Nachrichten wird eingepreist: Ein Dauerton (viel mehr schlechte als gute Meldungen) wirkt nach einer vollen Budgetgrenze je Kanal gedämpft; Halbwertszeit des Gedächtnisses (0 = aus)', unit: 'Tage', min: 0, max: 60 }],
   pullHalfLifeDays:[P.pullHalfLifeDays, { group: 'Markt', label: 'Halbwertszeit Rückkehr zum Fundamentalwert', unit: 'Handelstage', min: 1, max: 120 }],
   fundIdioSd:           [process.env.NODE_ENV === 'test' ? 0 : 0.15, { group: 'Markt', label: 'Firmeneigene Gewinnentwicklung: Streuung der Schätzungsänderungen je Spieljahr (Zufallspfad; mehr Gewinner und Verlierer, Splits und Insolvenzen)', unit: 'Anteil', min: 0, max: 0.5 }],
   growthAccrual:   [process.env.NODE_ENV !== 'test', { group: 'Markt', label: 'Erwartetes Gewinnwachstum fließt zwischen den Quartalszahlen täglich in den Wert ein (keine planbare Kurslücke am Zahlentag)' }],
@@ -108,7 +109,8 @@ const GAME_SCHEMA = {
   intradayU:       [true, { group: 'Markt', label: 'Aktien: Schwankung und Umsatz U-förmig über den Handelstag (Eröffnung und Schluss lebhafter, Mittag ruhiger)' }],
   intradayConsensus: [true, { group: 'Markt', label: 'Schätzungsänderungen der Analysten laufen während des Handels ein (statt als Sprung zur Vorbörse)' }],
   weekendStockVol: [process.env.NODE_ENV === 'test' ? 1 : 0.15, { group: 'Abend & Wochenende', label: 'Aktien am Wochenende: Modellbewegung im Verhältnis zum Abendhandel (Nachrichten wirken unabhängig davon)', unit: 'Anteil', min: 0, max: 1 }],
-  botImpactScale:  [process.env.NODE_ENV === 'test' ? 1 : 0.35, { group: 'Markt', label: 'Kursimpuls der Bot-Orders im Verhältnis zu Spielerorders (abklingend; Krypto ausgenommen)', unit: '×', min: 0, max: 1 }],
+  botImpactScale:  [process.env.NODE_ENV === 'test' ? 1 : 0.1, { group: 'Markt', label: 'Kursimpuls der Bot-Orders im Verhältnis zu Spielerorders (abklingend; Krypto ausgenommen)', unit: '×', min: 0, max: 1 }],
+  mmInvHalfLifeDays: [0.5, { group: 'Markt', label: 'Lagerbestand des Market Makers baut sich mit dieser Halbwertszeit ab (Absicherung außerhalb des Orderbuchs; 0 = nie)', unit: 'Handelstage', min: 0, max: 20 }],
   impactHalfLifeDays: [P.impactHalfLifeDays, { group: 'Markt', label: 'Abklingen des Market Impact', unit: 'Handelstage', min: 0.005, max: 2 }],
   impactPerDepth:  [0.01, { group: 'Markt', label: 'Kursimpuls je Markttiefe-Einheit', unit: 'Anteil', min: 0, max: 0.1 }],
   // Dauerhafter Kursimpuls großer Spieleraufträge (exchange.js #permImpact, BALANCING.md Abschnitt „Geld und Kosten“)
@@ -966,6 +968,13 @@ function persist() {
  */
 export const TIME_MIGRATION = { from: null };
 
+/**
+ * Standardwerte, die sich geändert haben: Abschnitt → Schlüssel → alter Standard. Ein gespeicherter Wert, der genau dem alten
+ * Standard entspricht, wurde nie bewusst gewählt (das Admin-Menü speichert immer alle Werte) und weicht dem neuen.
+ * botImpactScale 0,35 → 0,1 (docs/BALANCING.md, Abschnitt 62).
+ */
+export const DEFAULT_MOVES = { game: { botImpactScale: 0.35 } };
+
 // gespeicherte Werte laden (unbekannte/ungültige Einträge werden ignoriert)
 // Bestehende Installation ohne gespeicherte Feed-Liste: die bisherige Standardauswahl bleibt aktiv (der neue Katalog
 // erscheint im Admin-Menü als wählbare Ergänzung). Nur neue Installationen starten mit der empfohlenen Auswahl.
@@ -978,6 +987,8 @@ try {
   if (saved.smtp?.from === 'WiBoSim <noreply@wibosim.local>') saved.smtp.from = '';
   // Stufentabelle 1–10 (unlschema.js): unveränderte alte Vorgaben übernehmen die neuen, firmMinLevel → unlFirmLvl
   if (saved.game) { const m = unlMigrate(saved.game, settings.game); if (m.length) console.log(`[einstellungen] Stufentabelle umgestellt: ${m.join(', ')}`); }
+  // geänderte Standardwerte: steht noch der alte Standard gespeichert, gilt der neue (eigene Werte bleiben)
+  for (const [section, keys] of Object.entries(DEFAULT_MOVES)) for (const [k, old] of Object.entries(keys)) if (saved[section]?.[k] === old) delete saved[section][k];
   for (const section of Object.keys(SCHEMA)) {
     for (const [k, v] of Object.entries(saved[section] ?? {})) {
       if (!Object.hasOwn(SCHEMA[section], k)) continue;

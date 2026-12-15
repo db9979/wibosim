@@ -15,7 +15,7 @@ const { Store } = await import('./store.js');
 const { Game } = await import('./game.js');
 const { analyze } = await import('./newsanalysis.js');
 const { newsItem } = await import('./news.js');
-const { NewsBudget, storyKey, sameStory, echoFactor, saturate, BUDGET } = await import('./newsbudget.js');
+const { NewsBudget, storyKey, sameStory, echoFactor, saturate, BUDGET, toneFactor, TONE_SOFT } = await import('./newsbudget.js');
 const { STORIES, SOURCES, schedule } = await import('../scripts/newsstories.mjs');
 settings.news.enabled = false;
 
@@ -63,6 +63,36 @@ test('Budget: bis zur Kniestelle voll, darüber sättigend; Gegenrichtung hat ei
   // nach dem Fenster wieder frisch
   assert.equal(b.take({ 'topic:oil': 0.5 }, t + 7 * 3_600_000)['topic:oil'], 1);
   assert.equal(saturate(10, { knee: 1, cap: 2 }) < 2, true);
+});
+
+test('Grundton (Abschnitt 62): Dauerton 3 : 1 summiert sich nicht auf, neue Lage und Gegenmeldung wirken voll', (t) => {
+  const t0 = Date.UTC(2027, 0, 4, 0);
+  // 20 Tage lang je Tag 9 schlechte und 3 gute Meldungen (Last 0,5) gleichmäßig über den Tag
+  const run = (toneHalfLifeMs) => {
+    const b = new NewsBudget(toneHalfLifeMs === undefined ? {} : { toneHalfLifeMs });
+    let net = 0;
+    for (let i = 0; i < 20 * 12; i++) {
+      const x = i % 4 === 3 ? 0.5 : -0.5;
+      net += b.take({ mood: x }, t0 + i * 2 * 3_600_000).mood * x;
+    }
+    return { b, net };
+  };
+  const off = run(0), on = run();
+  t.diagnostic(`wirksame Nettolast nach 20 Tagen: ohne Grundton ${off.net.toFixed(1)}, mit ${on.net.toFixed(1)}`);
+  assert.ok(off.net < -40, `Messung ohne Dauerton? ${off.net}`);
+  assert.ok(on.net > 0.3 * off.net, `Dauerton summiert sich weiter auf: ${on.net.toFixed(1)} gegenüber ${off.net.toFixed(1)}`);
+  // Gegenmeldung wirkt voll, eine neue Lage auf frischem Budget bis zur Sättigungsgrenze ebenfalls
+  const tEnd = t0 + 20 * 24 * 3_600_000;
+  assert.equal(on.b.take({ mood: 0.5 }, tEnd).mood, 1);
+  const fresh = new NewsBudget();
+  let eff = 0;
+  for (let i = 0; i < 6; i++) eff += fresh.take({ 'sector:tech': -0.15 }, t0 + i * 60_000)['sector:tech'] * 0.15;
+  assert.ok(Math.abs(eff - 0.9) < 1e-9, `neue Lage gedämpft: ${eff}`);
+  assert.equal(toneFactor(-5, 3), 1);
+  assert.equal(toneFactor(3, 3), 1);
+  assert.ok(Math.abs(toneFactor(3 + TONE_SOFT, 3) - 0.5) < 1e-9);
+  // Gedächtnis klingt ab: nach 8 Wochen ohne Meldungen wieder voll
+  assert.equal(on.b.take({ mood: -0.5 }, tEnd + 56 * 24 * 3_600_000).mood, 1);
 });
 
 /** Spiel mit festem Zufall; liefert Summe |Sprung des fairen Werts| (Indexwerte Ø + Öl/Gas/Gold) über alle Meldungen */

@@ -9,6 +9,13 @@
 //    die Summe der Impulse bei 3 und bei 20 Feeds in derselben Größenordnung; eine Gegenmeldung (andere Richtung)
 //    hat ihr eigenes Budget und wirkt voll.
 // 3. Das Gewicht der Quelle (feeds.js) skaliert Last und Wirkung.
+// 4. Grundton (seit Abschnitt 62): Die Feeds melden deutlich mehr Schlechtes als Gutes (Live-Server: rund dreimal so viele
+//    negative wie positive Meldungen). Ein Markt preist den üblichen Ton ein – sonst summierten sich die vorübergehenden
+//    Sprünge Tag für Tag schneller, als die Rückkehr zum inneren Wert sie abbauen kann (Kurse 20–45 % unter dem inneren
+//    Wert, Stimmung am Anschlag). Je Kanal zählt deshalb die wirksame Nettolast (abklingend, Halbwertszeit TONE_HALF_LIFE_MS);
+//    liegt sie über einem freien Rest (eine volle Sättigungsgrenze des Kanals), wirken Meldungen in derselben Richtung
+//    schwächer (1 / (1 + Überhang / TONE_SOFT)), Gegenmeldungen voll. Eine neue Lage wirkt so zuerst voll, ein Dauerton
+//    gleicht sich über die Tage aus.
 //
 // Nur echte Meldungen (RSS) laufen durch das Budget; Ereignisse der Spielwelt (Zahlen, Zentralbank, Szenarien)
 // und simulierte Ticker-Meldungen sind dosiert und bleiben unberührt.
@@ -25,6 +32,9 @@ export const BUDGET = {
   sector: { knee: 1.0, cap: 2.0 },
 };
 /** Wirkung der k-ten Folgemeldung derselben Geschichte (k = 1 für die erste Wiederholung) */
+/** Grundton: Halbwertszeit der Nettolast je Kanal und Weichheit der Dämpfung (Last-Einheiten) */
+export const TONE_HALF_LIFE_MS = 14 * 24 * H;
+export const TONE_SOFT = 1.5;
 export const echoFactor = (k) => (k <= 0 ? 1 : 0.3 * 0.6 ** (k - 1));
 
 // ------------------------------------------------------------ Geschichten erkennen
@@ -148,9 +158,20 @@ export function saturate(x, { knee, cap }) {
   return knee + room * (1 - Math.exp(-(x - knee) / room));
 }
 
+/**
+ * Dämpfung durch den Grundton: `along` = Nettolast in Richtung der neuen Meldung (positiv: derselbe Ton wie bisher),
+ * bis `free` (eine Sättigungsgrenze des Kanals) voll, darüber 1 / (1 + Überhang / TONE_SOFT); Gegenmeldungen voll
+ */
+export function toneFactor(along, free) {
+  const over = along - free;
+  return over > 0 ? 1 / (1 + over / TONE_SOFT) : 1;
+}
+
 export class NewsBudget {
-  constructor({ windowMs = BUDGET_WINDOW_MS, storyWindowMs = STORY_WINDOW_MS, limits = BUDGET } = {}) {
+  constructor({ windowMs = BUDGET_WINDOW_MS, storyWindowMs = STORY_WINDOW_MS, limits = BUDGET, toneHalfLifeMs = TONE_HALF_LIFE_MS } = {}) {
     this.windowMs = windowMs;
+    this.toneHalfLifeMs = toneHalfLifeMs;
+    this.tone = {};       // key → { net: abklingende wirksame Nettolast, ts }
     this.storyWindowMs = storyWindowMs;
     this.limits = limits;
     this.log = [];        // { ts, key ('mood' | 'topic:oil' | 'sector:energy'), sign, load }
@@ -201,18 +222,31 @@ export class NewsBudget {
       const sign = Math.sign(raw);
       const lim = key === 'mood' ? this.limits.mood : key.startsWith('topic:') ? this.limits.topic : this.limits.sector;
       const u = this.used(key, sign, now);
-      f[key] = Math.max(0, Math.min(1, (saturate(u + r, lim) - saturate(u, lim)) / r));
+      const tn = this.#tone(key, now);
+      f[key] = Math.max(0, Math.min(1, (saturate(u + r, lim) - saturate(u, lim)) / r)) * toneFactor(tn.net * sign, lim.cap);
+      if (this.toneHalfLifeMs > 0) tn.net += sign * r * f[key];
       this.log.push({ ts: now, key, sign, load: r });
     }
     if (this.log.length > 20_000) this.log = this.log.slice(-10_000);
     return f;
   }
 
-  /** Überblick (Admin): Auslastung je Kanal in % der Kniestelle */
+  /** Grundton eines Kanals auf `now` abklingen lassen */
+  #tone(key, now) {
+    const t = (this.tone[key] ??= { net: 0, ts: now });
+    if (this.toneHalfLifeMs > 0 && now > t.ts) t.net *= Math.exp((-Math.LN2 * (now - t.ts)) / this.toneHalfLifeMs);
+    else if (!(this.toneHalfLifeMs > 0)) t.net = 0;
+    t.ts = Math.max(t.ts, now);
+    return t;
+  }
+
+  /** Überblick (Admin): Auslastung je Kanal in % der Kniestelle, Grundton je Kanal (wirksame Nettolast) */
   view(now) {
     this.#prune(now);
     const sum = {};
     for (const e of this.log) { const k = `${e.key}${e.sign > 0 ? '+' : '-'}`; sum[k] = (sum[k] ?? 0) + e.load; }
-    return { stories: this.stories.length, channels: sum };
+    const tone = {};
+    for (const k of Object.keys(this.tone)) { const v = this.#tone(k, now).net; if (Math.abs(v) >= 0.05) tone[k] = Math.round(v * 100) / 100; }
+    return { stories: this.stories.length, channels: sum, tone };
   }
 }

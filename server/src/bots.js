@@ -34,8 +34,20 @@ const SKEW_BY_VOL = new Set(['commodity', 'fx', 'bond']);
  */
 export function mmSkew(s) {
   const cap = SKEW_BY_VOL.has(s.kind) ? 0.004 * clamp((s.vol ?? 0.3) / 0.3, 0.1, 1) : 0.004;
-  return clamp((s.mmInv ?? 0) / 20_000, -cap, cap);
+  if (s.kind !== 'stock') return clamp((s.mmInv ?? 0) / 20_000, -cap, cap);
+  // Aktien: Abschlag wächst linear mit dem Bestand in Losgrößen (lot: Stückzahlen der Bots wachsen bei billigen Aktien mit
+  // √(100/Kurs)) und erreicht die Grenze bei MM_SKEW_LOTS_STOCK Losen
+  const px = s.last > 0 ? s.last : s.fair > 0 ? s.fair : 100;
+  return clamp((0.004 * (s.mmInv ?? 0)) / Math.sqrt(100 / Math.max(5, px)) / MM_SKEW_LOTS_STOCK, -cap, cap);
 }
+
+/**
+ * Aktien: Bestand in Losgrößen (bei einem Kurs von 100 € = Stück), bei dem der Lagerabschlag seine Grenze (0,4 %) erreicht
+ * (docs/BALANCING.md, Abschnitt 62). Vorher Bestand / 20 000 als Anteil: Die Grenze war schon bei 80 Stück erreicht, der
+ * Abschlag sprang also bei jedem Vorzeichenwechsel des Bestands um 0,8 % zwischen −0,4 und +0,4 % – neben dem Kursimpuls
+ * der Bots die Hauptquelle des Minutenrauschens. Rohstoffe, Devisen und Anleihen unverändert (Abschnitt 58).
+ */
+export const MM_SKEW_LOTS_STOCK = 200_000;
 
 /**
  * Market Maker: quotiert nur neu, wenn sich die Mitte spürbar bewegt hat oder Quotes aufgebraucht sind. Beim Neuquotieren

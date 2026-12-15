@@ -42,6 +42,20 @@ export const SUPPLY = {
 
 const VOL_MIN = 0.4, VOL_MAX = 9;   // relative Varianz: 9 ≙ dreifache Volatilität
 /** Volatilitätsschock (Faktor auf die relative Varianz), gedeckelt */
+
+/**
+ * Lagerbestand des Market Makers baut sich im Handel mit Halbwertszeit `mmInvHalfLifeDays` (Handelstage) Richtung null ab:
+ * Er sichert ab bzw. gibt Bestand außerhalb des Orderbuchs weiter (docs/BALANCING.md, Abschnitt 62). Vorher blieb jeder
+ * Bestand für immer stehen und mit ihm der Lagerabschlag der Quote-Mitte (bots.js mmSkew, bis 0,4 %). Kein Umsatz, kein
+ * Kursimpuls: Nur der Lagerabschlag klingt mit ab (bei 0,5 Handelstagen höchstens rund 0,06 % je Handelsstunde).
+ */
+export function decayMmInv(s, dtDays, halfLifeDays) {
+  const hl = Number(halfLifeDays);
+  if (!s.mmInv || !(hl > 0) || !(dtDays > 0)) return;
+  s.mmInv *= Math.exp((-Math.LN2 * dtDays) / hl);
+  if (Math.abs(s.mmInv) < 0.5) s.mmInv = 0;
+}
+
 export function bumpVol(s, f) { s.hDay = clamp((s.hDay ?? 1) * f, VOL_MIN, VOL_MAX); }
 
 // ---------------------------------------------------------------- Kursverlauf der Aktien (docs/BALANCING.md, Abschnitt 60)
@@ -409,6 +423,7 @@ export class Economy {
   #stepPrice(s, dtDays, ctx, grow = true) {
     if (s.delisted) return;                  // von der Börse genommen: Kurs eingefroren
     const cfg = this.cfg;
+    decayMmInv(s, dtDays, cfg.mmInvHalfLifeDays);
     const misK = (Math.LN2 / (cfg.misHalfLifeDays ?? 15)) * dtDays;
     const impDecay = Math.exp((-Math.LN2 * dtDays) / cfg.impactHalfLifeDays);
     if (s.kind === 'etf') {

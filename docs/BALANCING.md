@@ -4823,3 +4823,160 @@ Die Konjunktur bewegt sich innerhalb einer Saison spürbar (eine Rezession begin
 ohne dass Inflation oder Leitzins zappeln. Das Defizit läuft glatt und folgt Gesetzen und Konjunktur mit Verzögerung.
 Kurswirkungen (Zinserwartung, Rezessionsabschlag, Wahlüberraschung) sind unverändert parametriert; sie treten nur
 häufiger bzw. seltener auf. Fixture `test/fixtures/prt2-before.json`: Spielteil neu erzeugt (Konjunktur ändert die Kurse).
+
+## 62. Minutenrauschen, Lager des Market Makers, Vorjahr, Haushalt, Kalender, Abwärtsspirale (2026-12-15)
+
+Anlass: Realismus-Analyse (Restpunkte nach den Abschnitten 56–61) und eine Diagnose des Live-Servers (0.182.0): WIBO-10
+seit Tag 182 von rund 10 700 auf 6 513 (Saison −21,8 %), Kurse im Median 21 % unter dem inneren Wert (bis −46 %), die
+Fehlbewertung `mis` dabei klein; Market Maker in fast allen Aktien mit Millionen Stück short; Börsenstimmung −0,58,
+Branchenstimmung Konsum −0,98, Auto −0,83, Industrie −0,64, Verteidigung +0,99.
+
+### 62.1 Minutenrauschen (`bots.js mmSkew`, `MM_SKEW_LOTS_STOCK`, `settings.js botImpactScale`)
+
+Ursache: Der Lagerabschlag des Market Makers (`mmSkew`) war Bestand / 20 000 als Anteil, gedeckelt bei 0,4 %. Die Grenze
+war schon bei 80 Stück erreicht; bei Bot-Umsätzen von Tausenden Stück je Minute stand der Abschlag praktisch immer an der
+Grenze (100 % der Aktien) und sprang bei jedem Vorzeichenwechsel des Bestands um 0,8 % – ein Ein-Aus-Signal in der Mitte,
+das die Minutenrenditen fast verdoppelte. Dazu kam der vorübergehende Kursimpuls der Bot-Orders (`botImpactScale` 0,35).
+
+- Aktien: Abschlag linear im Bestand, gemessen in Losgrößen (die Stückzahlen der Bots wachsen bei billigen Aktien mit
+  √(100/Kurs)); die Grenze 0,4 % gilt ab 200 000 Losen. Rohstoffe, Devisen und Anleihen unverändert (Abschnitt 58).
+- Eröffnungstaxe ohne Umsatz enthält bei Aktien den Lagerabschlag wie die Quotes im Handel (sonst eine Lücke um den
+  Abschlag zwischen Schluss und Eröffnung).
+- `botImpactScale` 0,35 → 0,1. Gespeichert ist bei bestehenden Installationen meist der alte Standard (das Admin-Menü
+  speichert alle Werte): `settings.js DEFAULT_MOVES` ersetzt einen gespeicherten Wert, der genau dem alten Standard
+  entspricht, durch den neuen; eigene Werte bleiben.
+
+Messung `scripts/kursverlauf.mjs --mode real` (neu: `minSd` Std. der Minutenrenditen der Mitte, `minNoise` Std. der
+Minutenrendite der Mitte abzüglich der des fairen Kurses, `minSdLast` letzter Preis, `mmSkewMean`, `mmCapShare`):
+
+| Echtzeit, Mittel je Lauf | vorher | nachher |
+| --- | --- | --- |
+| Seeds 1–3, 3 Handelstage: Minutenrendite Mitte (`minSd`) | 0,116 % | 0,081 % |
+| … davon Rauschen gegenüber dem fairen Kurs (`minNoise`) | 0,084 % | 0,050 % |
+| … letzter Preis (`minSdLast`) | 0,254 % | 0,210 % |
+| … realisierte Varianz aus Minuten / Tagesvarianz | 2,11 | 1,85 |
+| Seeds 7–8, 8 Handelstage: `minNoise` | 0,076 % | 0,066 % |
+| … `minSd` / Minutenvola des fairen Kurses allein (`minSdIdeal`) | 1,32 | 1,31 |
+| Lagerabschlag: Mittel / Anteil an der Grenze | 0,40 % / 100 % | 0,03 % / 1–2 % |
+| mittlerer Bot-Impuls \|imp\| | 0,078 % | 0,022 % |
+
+Ohne jeden Bot-Impuls (`botImpactScale` 0) bleibt `minNoise` bei rund 0,05 %: Ticks und die Schwelle für neue Quotes
+des Market Makers. Das Rauschen sinkt damit um 13–40 % je nach Seeds, die Halbierung der Minutenvola gelingt nur in den
+kurzen Läufen; der Rest ist Marktmikrostruktur (Tickgröße, Neuquotierung) und Bewegung des fairen Kurses selbst.
+
+Tages- und Wochenvola (Zeitraffer 250 Handelstage, 8 Seeds): Median der Aktien 38,9 % → 35,1 %, WIBO-10 22,2 % → 20,1 %,
+Wochenvola 37,1 % → 34,4 % bzw. 21,9 % → 19,4 %. Der Rückgang ist das herausgenommene Rauschen, das sich vorher über den
+Tag nicht ganz aufhob; die Werte liegen jetzt in den Kalibrierzielen von Abschnitt 60 (Median 33–35 %, Index 18–20 %).
+Deshalb kein Ausgleich über `STOCK_CORE_K` (0,86); wer die Tagesvola wieder anheben will, nimmt diesen Hebel.
+
+### 62.2 Lagerabbau des Market Makers (`economy.js decayMmInv`, `mmInvHalfLifeDays`)
+
+Der Bestand des Market Makers baute sich nie ab (Live: Millionen Stück short je Aktie, Abschlag dauerhaft an der Grenze).
+Neu: Der Bestand halbiert sich je `mmInvHalfLifeDays` (0,5 Handelstage) – Absicherung außerhalb des Orderbuchs, ohne
+Kurswirkung; mit dem linearen Abschlag sinkt der Lagerabschlag gleichmäßig mit. Kein Spielerhebel: Die Änderung des
+Abschlags je Handelsstunde liegt unter 0,06 % und damit unter den Kosten eines Hin- und Rückkaufs (2 × Gebühr + Spread),
+Test `mminv.test.js`. Kurswirkung: keine direkte (der Bestand wirkt nur über den Abschlag auf die Quotes).
+
+### 62.3 Vorjahr (`prehistory.js`, Messung `scripts/vorjahr.mjs`, neu)
+
+Nachmessung nach den Abschnitten 59–61 (Stimmung „ruhig“, je Seed ein simuliertes Jahr):
+
+| Vorjahr „ruhig“ | vorher (3 Seeds) | nachher (10 Seeds) | Ziel |
+| --- | --- | --- | --- |
+| WIBO-10 Jahresrendite, Mittel (Streuung über Läufe) | −7,9 % | +4,1 % (18,4 %) | |
+| Vola WIBO-10 / Median Aktien | 17,5 % / 32,6 % | 18,1 % / 32,8 % | 18–20 % / 33–35 % |
+| größter Rückgang WIBO-10 / Median Aktien | −21,8 % / −33,3 % | −18,7 % / −28,9 % | |
+| Streuung der Einzelrenditen | 28,2 % | 27,9 % | |
+| Defizit, Schuldenquote am Ende | 1,75 % / 61,9 % | 1,90 % / 61,9 % | Quote stabil |
+
+„Gemischt“ (je Quartal ein Zufallsszenario) bleibt bewusst rauer (Schuldenkrise: Quote bis 111 %). Alle Werte im
+Zielbereich; keine Parameteränderung.
+
+### 62.4 Haushalt: mittleres Defizit 2,2 %
+
+Das Defizit, das die Schuldenquote hält, ist Schuldenquote × nominales Wachstum ≈ 62 % × (1,0 + 2,0…2,2) % ≈ 2,0 %.
+`scripts/zeitskalen.mjs` (ganzes Spiel, Seeds 1–3 × 4 Saisons) gibt dafür jetzt eine eigene Zeile aus:
+
+| ganzes Spiel | Wert |
+| --- | --- |
+| mittleres Defizit (je Saison Median, p10–p90) | 2,31 % (2,34; 1,66–2,76) |
+| haltendes Defizit (Schuldenquote × veröffentlichtes nominales Wachstum) | 1,94 % |
+| strukturelles Defizit | 0,70 % |
+| Schuldenquote Anfang → Ende | 62,0 → 61,6 / 62,2 / 63,3 % (Drift +0,4 Pp. je Spieljahr) |
+| höchstes Defizit je Saison (Median, p90) | 2,57 %, 3,29 % |
+
+Das Defizit liegt knapp über dem haltenden Wert; die Quote steigt um rund 0,1 Pp. je Saison, im Vorjahr („ruhig“) bleibt
+sie bei 61,9 %. Das passt zum Zielbild (Quote stabil um 60 %, Defizit meist unter 3 %, Sparpakete und Ratingdruck erst bei
+deutlichen Ausreißern). Ein tieferes Konsolidierungsziel (−2,5 → −3) würde das Mittel nach 61.3 (−1: 2,7 %, −2,5: 2,2 %) um etwa 0,2 Pp. senken und die
+Quote leicht fallen lassen – dafür gibt es keinen Anlass; keine Änderung.
+
+### 62.5 Termine: ferne Wahl und Saisonende immer dabei (`game/views.js capCalendar`)
+
+Die Terminliste war auf 60 Einträge gekürzt; in einer frischen Welt stehen 104–106 Termine an, die Wahl auf Platz ≈ 70,
+das Saisonende auf ≈ 85 – beide fielen heraus. Neu: Wahl und Saisonende (`CAL_PINNED`) bleiben immer in der Liste; für
+sie fallen die spätesten übrigen Einträge weg, die Länge bleibt beim Limit. Tests `calcap.test.js`, `legislatur.test.js`.
+
+### 62.6 Live: Abwärtsspirale durch den Grundton der Nachrichten (`newsbudget.js` Grundton, `newsToneDays`)
+
+Befund (Diagnose 0.182.0): Der Abstand Kurs/innerer Wert entsteht fast ganz zwischen fairem Kurs und Ziel der Rückkehr
+(innerer Wert × e^Fehlbewertung); Kurs und fairer Kurs liegen dicht beieinander. Der Abstand folgt der Branchenstimmung
+(Verteidigung +0,99 → bis +31 %, Konsum −0,98 → bis −46 %), aber auch Branchen mit neutraler Stimmung liegen rund 20 %
+darunter (Pharma −24 %). Ursache sind die echten Meldungen: Die Feeds bringen deutlich mehr Schlechtes als Gutes
+(Auswertung: 1 416 negative gegen 468 positive Meldungen; Budget-Fenster 6 h: Börsenstimmung −1,23 gegen +0,77, Konsum
+−0,62 gegen +0,15, Auto −0,49 gegen +0,16). Das Wirkungsbudget begrenzt jede Richtung für sich, die Differenz aber nicht.
+
+- Rechnung: netto rund −1,8 Lasteinheiten je Tag auf die Börsenstimmung, je Einheit ≈ 0,4 % vorübergehend auf alle
+  Aktien → ≈ −0,7 % je Tag; die Rückkehr (Halbwertszeit 20 Handelstage, 3,5 % des Abstands je Tag) hält dagegen erst bei
+  −21 %. Konsum zusätzlich netto −1,9 Einheiten je Tag aus Branchenmeldungen (zur Hälfte vorübergehend) und eine an −1
+  gepinnte Branchenstimmung (Drift −0,8/252 je Tag): zusammen −30 %. Das passt zu den Live-Werten (Median −21 %,
+  Konsum −31 %).
+- Market Maker und Bots sind nicht die Ursache: Kurs/fair liegt in der Reproduktion bei ±0,3 %. Der Lagerabschlag hebt
+  bei einem Short-Bestand die Quotes (höchstens +0,4 %), er drückt sie nicht. Die Wert-Bots kaufen die billigen Aktien,
+  der Market Maker verkauft ihnen – daher die Millionen Stück short (ohne Abbau, 62.2).
+- Unterbrechungen und Tagesvola folgen daraus: fallender Markt → Vola-Cluster und Leverage → mehr Korridorverletzungen.
+  Die Live-Kennzahl 16,25 je Tag enthält eine marktweite Unterbrechung (alle Werte auf einmal); die Tagesverläufe zeigen
+  sonst 0–9 je Tag (Mittel ≈ 3).
+
+Neu – Grundton: Je Kanal (Börsenstimmung, Thema, Branche) zählt die wirksame Nettolast mit einem Gedächtnis von
+`newsToneDays` (14 Tage Halbwertszeit). Bis zu einer vollen Sättigungsgrenze des Kanals (Börsenstimmung 3,2, Thema 2,4,
+Branche 2,0) wirkt alles wie bisher – eine neue Lage kommt voll an. Darüber wirken Meldungen in derselben Richtung mit
+1 / (1 + Überhang / 1,5), Gegenmeldungen voll. Gilt für Kurs, Stimmung und Branchenstimmung (alles über die Dämpfung
+`a.damp`). Ein Dauerton von 3 : 1 liefert so über 20 Tage nur noch rund ein Sechstel der Nettowirkung (Test
+`newsbudget.test.js`). Der Grundton wird gespeichert (`meta.econ.newsTone`) und übersteht Neustarts. Keine eigene
+Migration nötig: Nach dem Update baut sich die Dämpfung über die ersten Stunden auf, Stimmungen klingen mit ihrer
+Halbwertszeit (2 Tage) ab, die Kurse kehren mit der bestehenden Rückkehr (Halbwertszeit 20 Handelstage) allmählich zum
+inneren Wert zurück – ohne Sprung.
+
+Reproduktion `scripts/abwaertsspirale.mjs` (neu): Echtzeit-Kalender, 21 Kalendertage (15 Handelstage), Nachrichtenlage
+wie live (je Tag ≈ 15 schlechte und 10 gute Meldungen, Lasten je Kanal wie im Budget-Fenster der Diagnose), Start neutral
+bzw. wie live (Stimmung −0,58, Branchenstimmung wie live, Kurse je Branche um den Live-Median unter dem inneren Wert).
+
+| Start neutral, Seeds 1–2, Mittel | ohne Grundton | mit Grundton |
+| --- | --- | --- |
+| WIBO-10 nach 15 Handelstagen | −10,5 % (−7,6 / −13,3) | +1,1 % (+10,7 / −8,4) |
+| Median Kurs/innerer Wert − 1 | −1,6 → −8,9 % (Seed 2 fallend bis −11,5 %) | −1,6 → −1,2 % (0,6 / −2,9) |
+| davon fairer Kurs / Ziel der Rückkehr (Seed 2, Wiederholungslauf) | −8,4 % | −3,3 % |
+| Tagesvola WIBO-10 | 2,66 % | 1,19 % |
+| Vola-Faktor (Median hDay × eigene × Markt) | 2,95 | 1,55 |
+| Unterbrechungen je Handelstag | 26,8 (5,3 / 48,4) | 5,8 (0,7 / 10,9) |
+| Börsenstimmung am Ende | −0,33 | −0,10 |
+
+| Start wie live, Seeds 1–2, Mittel | Stand 0.179.0 | ohne Grundton | mit Grundton (Weichheit 3, Vorversion) |
+| --- | --- | --- | --- |
+| WIBO-10 nach 15 Handelstagen | +4,7 % | +2,8 % | +1,7 % |
+| Median Kurs/innerer Wert − 1 | −18,9 → −12,6 % | −18,9 → −13,3 % | −18,9 → −13,3 % |
+| Tagesvola WIBO-10 / Unterbrechungen je Tag | 1,98 % / 3,2 | 1,62 % / 5,3 | 1,68 % / 2,1 |
+| Market Maker, Median Bestand | −3,7 Mio. Stück | −0,15 Mio. | −0,16 Mio. |
+
+Vom Live-Stand aus kehren die Kurse in allen Varianten allmählich zurück (rund 0,4 Pp. Abstand je Handelstag; der Index
+schwankt dabei mit einzelnen Tagen bis ±5 %, ohne Sprung zum Start): Bei −19 % überwiegt die Rückkehr den Nachrichtendruck. Ohne Grundton bleibt der
+Gleichgewichtsabstand aber bei rund −20 %, aus dem neutralen Start läuft der Markt in die Spirale. Die Messung streut je
+Seed stark (dieselbe Lage: Unterbrechungen 0,3 bis 10,9 je Tag); die Unterbrechungen liegen mit Grundton im Mittel noch
+über dem Ziel (< 1,5), aber eine Größenordnung unter dem Lauf ohne.
+
+Einstellungen des Live-Servers (nicht geändert): `misSd` 0,08 und `misHalfLifeDays` 45 sind die alten
+Echtzeit-Standardwerte vor Abschnitt 60.3 (jetzt 0,04 und 100) – gespeichert, weil das Admin-Menü alle Werte speichert.
+Sie passen nicht zum neuen Modell (90 % des Rauschens bleiben dauerhaft; die Fehlbewertung soll klein und langsam sein)
+und verdoppeln die verborgene Fehlbewertung. Empfehlung: im Admin-Menü auf 0,04 / 100 setzen oder beide als
+`DEFAULT_MOVES` (`game: { misSd: 0.08, misHalfLifeDays: 45 }`) aufnehmen. Wirkung: Die Rückkehrziele bewegen sich
+allmählich (Ornstein-Uhlenbeck), kein Kurssprung. Für die Spirale sind sie nicht ursächlich (`mis` im Median nahe 0).
