@@ -2,6 +2,14 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.184.0', date: '2026-12-15', title: 'Kursursachen in Klartext', items: [
+    { type: 'neu', text: 'Mein Tag erklärt jede Aktie in einem Satz: was sie heute vor allem bewegt, was mitzieht und was dagegenhält. Die Prozentzahlen stehen aufklappbar darunter.' },
+    { type: 'neu', text: 'Wirkungskette: Ein Tipp auf eine Meldung zeigt ihren Weg zur betroffenen Branche oder Firma, zu dem, was Anleger erwarten, zu mehr Käufern oder Verkäufern und schließlich zum Kurs.' },
+    { type: 'neu', text: 'Ein Balken je Aktie zeigt, was nach oben zieht (grün) und was nach unten (rot): Meldungen, der ganze Markt, die Branche und Handel ohne Nachricht.' },
+    { type: 'neu', text: '„Was heißt das für mich?“: Für Aktien im Depot steht, wie viel Euro die Bewegung heute ausmacht und ob sie im Rahmen liegt oder ungewöhnlich stark ist.' },
+    { type: 'neu', text: '„Heute in Kürze“ fasst oben in ein, zwei Sätzen zusammen, welche Nachrichten den Markt heute prägen.' },
+    { type: 'besser', text: 'Statt Fachbegriffen stehen in Mein Tag und unter „Warum bewegt sich der Kurs?“ Alltagsworte („der ganze Markt bewegt sich mit“, „mehr Verkäufer als Käufer, ohne neue Nachricht“), mit ?-Hilfe; Glossar und Handbuch sind ergänzt.' },
+  ] },
   { version: '0.183.0', date: '2026-12-15', title: 'Kursfix: keine Abwärtsspirale mehr bei schlechter Nachrichtenlage', items: [
     { type: 'fix', text: 'Die Börse rutscht nicht mehr in eine Abwärtsspirale, wenn die Nachrichtenlage dauerhaft negativ ist: Ein Dauerton wird eingepreist, eine neue Lage wirkt weiter voll, und die Kurse kehren allmählich zum inneren Wert zurück.' },
     { type: 'fix', text: 'Der Market Maker baut seinen Lagerbestand über den Tag ab; sein Lagerabschlag springt nicht mehr hin und her.' },
