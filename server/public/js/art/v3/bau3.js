@@ -3,7 +3,7 @@
 // Die Kamera blickt waagerecht in die Tiefe (ein Fluchtpunkt): Vorderseiten liegen parallel zur Bildebene, Schrift und
 // Logos darauf werden nur skaliert. Jedes stehende Ding meldet seinen Fußpunkt (c.foot), Dinge mit bekannter
 // wirklicher Größe (Tür, Einkaufswagen, Pult …) zusätzlich ihre Höhe (c.dim) für die Größenprüfung.
-import { mix, lighten, darken, n, dq, P, R, C, E, Ln, O, clamp, glow, contact, castBox, castPole, aoFoot, faceLight, litRooms } from './core.js';
+import { mix, lighten, darken, n, dq, P, R, C, E, Ln, G, O, clamp, glow, contact, castBox, castPole, aoFoot, faceLight, litRooms } from './core.js';
 import { FONT } from '../cue.js';
 import { glassFace, texOn, texBig } from './material.js';
 
@@ -112,7 +112,7 @@ export function grid(c, x0, x1, y0, y1, Z, r, o = {}) {
     if (!c.lite || c.sx(ww, Z) > 4) sill += rqd(c, a - 0.08, b - 0.14, a + ww + 0.08, b, Z);
   }
   const glass = o.glass ?? (c.T.night ? '#1a2240' : mix(c.T.sky[2], '#2a3550', 0.45));
-  return P(off, c.air(glass, Z, 0.85)) + litRooms(c, on, (a, b, a2, b2) => rqd(c, a, b, a2, b2, Z), Z, c.sx(ww, Z), rw) + (sill ? P(sill, c.air(o.sill ?? '#e8e2d6', Z, 0.85), O(0.8)) : '');
+  return P(off, c.air(glass, Z, 0.85)) + litRooms(c, on, (a, b, a2, b2) => rqd(c, a, b, a2, b2, Z), Z, c.sx(ww, Z), rw, 0.4, { office: !!o.office }) + (sill ? P(sill, c.air(o.sill ?? '#e8e2d6', Z, 0.85), O(0.8)) : '');
 }
 
 /** Glasfassade (Vorhangfassade) auf einer Fläche F (Breite w, Höhe h) mit Himmelsspiegelung und Pfosten */
@@ -138,10 +138,11 @@ function curtainLights(c, F, w, h, Z, o) {
   let s = '';
   if (T.night || T.win > 0.15) {
     // erleuchtete Büros: einzelne Felder hell
-    let on = '';
+    // Räume hinter dem Glas wie bei den Fensterbändern: Lichtfarbe je Raum, Deckenleuchten, Schreibtische
+    const on = [];
     const rr = o.r;
-    for (let j = 0; j < ky; j++) for (let i = 0; i < kx; i++) if (rr && rr() < T.win * 0.9) on += F.q((w * i) / kx + 0.1, (h * j) / ky + 0.4, (w * (i + 1)) / kx - 0.1, (h * (j + 1)) / ky - 0.5);
-    if (on) s += P(on, c.air('#ffd690', Z, 0.4), O(T.night ? 0.9 : 0.6));
+    for (let j = 0; j < ky; j++) for (let i = 0; i < kx; i++) if (rr && rr() < T.win * 0.9) on.push([(w * i) / kx + 0.1, (h * j) / ky + 0.4, w / kx - 0.2, h / ky - 0.9]);
+    if (on.length) s += G(litRooms(c, on, F.q, Z, c.sx(w / kx, Z), T.night && rr?.fork ? rr.fork('licht') : null, 0.4, { office: true }), T.night ? '' : 'opacity=".7"');
   }
   return s;
 }

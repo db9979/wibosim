@@ -10,7 +10,10 @@ import { openModal } from './ui.js';
 import { markSvg, markColor } from './logos.js';
 import { wiboMapHtml, wiboMapSvg, regionView } from './art/map.js';
 import { setMapView } from './mapzoom.js';   // Zoom und Verschieben (Element wibo-karte)
-import { hq, todOf, hqStage, tierIdx } from './art/hq.js';
+import { hq, hqStage, tierIdx, weatherOf } from './art/hq.js';
+import { illHtml } from './art/ill.js';   // Bilder der Stufe 3 (gerastert, mit Wetter- und Bewegtbild-Ebene)
+import { firmPlan, FIRM_STAGES } from './art/v3/firma.js';   // Firmensitz als Szene der Stufe 3
+import { rasterOk } from './art/v3/raster.js';
 import { REGIONS, regionOfHq, regionOfLabel } from './art/geodata.js';
 import { store } from './util.js';
 
@@ -98,8 +101,13 @@ export function hqFigHtml(o) {
     const logo = o.sym ? markSvg(o.sym, o.name ?? '', o.mark !== undefined || o.sector ? { mark: o.mark ?? null, sector: o.sector } : {}) : null;
     let brand = null;
     try { brand = markColor(o.sym, o.name ?? '', o.mark !== undefined || o.sector ? { mark: o.mark ?? null, sector: o.sector } : {}); } catch { /* egal */ }
-    const svg = hq({ seed: o.seed ?? o.sym, stage, sector: o.sector, crisis: o.crisis ?? f?.crisis ?? false, build: o.build ?? f?.build ?? false,
-      phase: hqTod(), after: null, weather: geo?.weather?.[region]?.art ?? null, brand, logo, label: o.sym, name: o.name });
+    const crisis = o.crisis ?? f?.crisis ?? false, build = o.build ?? f?.build ?? false, art = geo?.weather?.[region]?.art ?? null;
+    // Stufe 3 (Szene wie die Nachrichtenbilder: Perspektive, Licht nach Tageszeit und Wetter, bewegtes Wetter und
+    // Bewegtbild im großen Bild); ohne Canvas bzw. Blob-URLs die einfache Zeichnung (art/hq.js)
+    const svg = rasterOk
+      ? illHtml(firmPlan({ seed: o.seed ?? o.sym, stage, sector: o.sector, crisis, build, tod: hqTod(), weather: weatherOf(art), brand, logo, label: o.sym }),
+        { cls: 'hq-svg', big: true, label: `Firmensitz ${o.name ?? o.sym ?? ''}: ${FIRM_STAGES[stage]}${crisis ? ', eingerüstet' : ''}${build ? ', mit Baustelle' : ''}` })
+      : hq({ seed: o.seed ?? o.sym, stage, sector: o.sector, crisis, build, phase: hqTod(), after: null, weather: art, brand, logo, label: o.sym, name: o.name });
     const R = REGIONS[region];
     const sites = (f?.sites ?? []).length > 1 ? f.sites.filter((x) => !x.main).map((x) => REGIONS[x.region]?.short).filter(Boolean) : (o.sites ?? []).slice(1);
     return `<figure class="hq-fig ${o.cls ?? ''}" data-geo-frag="${key}"><div class="hq-pic">${svg}</div>

@@ -567,26 +567,41 @@ export function shadowLayer(c) {
   return G(body, `opacity="${n(c.shA ? 0.35 + c.shA : 0.85)}"` + (c.lite ? '' : ` filter="${c.blur(2.6)}"`));
 }
 
-/** Erleuchtete Fenster: nachts Lichtfarbe je Raum (Glühlampe, warmweiß, Bildschirm), groß genug mit hellerer Decke,
- *  dunklem Raum unten (Möbel, Brüstung) und Vorhängen an den Seiten. L: Liste [a, b, ww, wh] in Flächenmaßen, q(a, b, a2, b2)
- *  liefert die Fläche als Pfad; px: Fensterbreite in Pixeln; r: eigener Zweig des Zufalls (Rest der Szene bleibt gleich). */
-export function litRooms(c, L, q, Z, px, r, k = 0.4) {
+/**
+ * Erleuchtete Fenster: nachts Lichtfarbe je Raum (Glühlampe, warmweiß, kaltweiß, nur Schreibtischlampe), groß genug mit
+ * hellerer Decke (Deckenleuchte), dunklem Raum unten (Möbel, Brüstung, Schreibtische) und bei Wohnungen Vorhängen an
+ * den Seiten (nur nachts; bei Tag ein Farbton). L: Liste [a, b, ww, wh] in Flächenmaßen, q(a, b, a2, b2)
+ * liefert die Fläche als Pfad; px: Fensterbreite in Pixeln; r: eigener Zweig des Zufalls (Rest der Szene bleibt
+ * gleich), ohne r fest aus der Lage des Fensters. o.office: Büros (Deckenleuchten, Schreibtische, keine Vorhänge).
+ */
+export function litRooms(c, L, q, Z, px, r, k = 0.4, o = {}) {
   if (!L.length) return '';
-  if (!c.T.night || !r) return P(L.map(([a, b, w, h]) => q(a, b, a + w, b + h)).join(''), c.air(c.T.night ? '#ffcf7a' : '#ffe2a6', Z, k));
-  const tone = ['', '', ''], big = px > 7 && !c.lite;
+  const night = !!c.T.night;
+  // bei Tag ein Farbton (das Licht geht im Tageslicht unter, jeder weitere Pfad kostet Text)
+  if (!night) return P(L.map(([a, b, w, h]) => q(a, b, a + w, b + h)).join(''), c.air('#ffe2a6', Z, k));
+  const h0 = (a, b, i) => { const v = Math.sin(a * 12.9898 + b * 78.233 + i * 37.719) * 43758.5453; return v - Math.floor(v); };
+  const rnd = (a, b, i) => (r ? r() : h0(a, b, i));
+  const pal = o.office ? ['#ffeabc', '#d2dcee', '#ffd18a', '#c89a5a'] : ['#ffc56a', '#ffe0a8', '#cfdcec', '#d8904a'];
+  const tone = ['', '', '', ''], big = px > (o.office ? 6 : 7) && !c.lite;
   let top = '', low = '', cur = '';
   for (const [a, b, w, h] of L) {
-    const t = r();
-    tone[t < 0.6 ? 0 : t < 0.86 ? 1 : 2] += q(a, b, a + w, b + h);
+    const t = rnd(a, b, 0);
+    tone[t < 0.5 ? 0 : t < 0.78 ? 1 : t < 0.92 ? 2 : 3] += q(a, b, a + w, b + h);
     if (!big) continue;
-    top += q(a, b + h * 0.64, a + w, b + h);
-    low += q(a, b, a + w, b + h * (0.2 + r() * 0.18));
-    if (r() < 0.7) { const e = w * (0.13 + r() * 0.1); cur += q(a, b, a + e, b + h) + q(a + w - e * (0.6 + r() * 0.6), b, a + w, b + h); }
+    if (o.office) {
+      // Deckenleuchten als helles Band unter dem Sturz, Schreibtische und Stellwände als dunkles Band unten
+      top += q(a, b + h * 0.82, a + w, b + h * 0.94);
+      low += q(a, b, a + w, b + h * (0.26 + rnd(a, b, 1) * 0.12));
+    } else {
+      top += q(a, b + h * 0.64, a + w, b + h);
+      low += q(a, b, a + w, b + h * (0.2 + rnd(a, b, 1) * 0.18));
+      if (night && rnd(a, b, 2) < 0.7) { const e = w * (0.13 + rnd(a, b, 3) * 0.1); cur += q(a, b, a + e, b + h) + q(a + w - e * (0.6 + rnd(a, b, 4) * 0.6), b, a + w, b + h); }
+    }
   }
   let s = '';
-  ['#ffc56a', '#ffe0a8', '#cfdcec'].forEach((col, i) => { if (tone[i]) s += P(tone[i], c.air(col, Z, k)); });
-  if (top) s += P(top, c.air('#fff4dc', Z, k), O(0.35));
-  if (low) s += P(low, c.air('#4a3020', Z, 0.5), O(0.4));
+  pal.forEach((col, i) => { if (tone[i]) s += P(tone[i], c.air(col, Z, k), i === 3 ? O(0.75) : ''); });
+  if (top) s += P(top, c.air('#fffaf0', Z, k), O(o.office ? 0.6 : 0.35));
+  if (low) s += P(low, c.air(o.office ? '#3a3430' : '#4a3020', Z, 0.5), O(0.4));
   if (cur) s += P(cur, c.air('#a8643a', Z, 0.45), O(0.55));
   return s;
 }

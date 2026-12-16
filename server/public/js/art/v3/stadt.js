@@ -190,7 +190,7 @@ export function build(c, p, r, pl) {
     const zA = Math.max(6, (c.f * (c.camY - 0)) / (c.H - c.hz));
     if (!pl.noPlaza && lr.chance(0.7)) for (const [z, f] of alley(c, lr.fork('allee'), zA, Math.min(zr0 - 3, pl.Z + 2), (X2, Z2) => dfrei(X2, Z2, 7.5), (X2, Z2, rr, lod) => streetTree(c, X2, Z2, rr, 7.5, lod))) add(z, f);
     const zf = zA * lr.range(1.5, 2.2), xf = lr.sign() * ((c.W * 0.3 * zf) / c.f);
-    if (!pl.noPlaza && lr.chance(0.45) && zf < Math.min(zr0 - 6, pl.Z - 5) && dfrei(xf, zf, 2.6)) add(zf, () => fountain(c, xf, zf, lr.fork('brunnen')));
+    if (!pl.noPlaza && lr.chance(0.45) && !pl.noFountain && zf < Math.min(zr0 - 6, pl.Z - 5) && dfrei(xf, zf, 2.6)) add(zf, () => fountain(c, xf, zf, lr.fork('brunnen')));
     lr.chance(0.5);   // früher: unscharfes Laub in einer Bildecke (wirkte wie ein Fleck), Zufallszug bleibt für stabile Bilder
   }
   if (!pl.noFlags && (bg === 'bankenviertel' || or.chance(0.3))) {

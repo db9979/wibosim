@@ -8,13 +8,15 @@ import { newsCat } from '../newscat.js';
 import { S } from '../state.js';
 import { uid, esc, store } from '../util.js';
 import { wfxWatch } from '../fx/wxanim.js';   // bewegtes Wetter über sichtbaren Bildern
+import { stillWxHtml } from './parts/weatherfx.js';   // stiller Niederschlag über gerasterten Bildern
 import { renderV3, v3Supports } from './v3/index.js';   // Stufe 3 („Illustration“) für umgebaute Kulissen
 import { order as v3Order, cached as v3Cached, now as v3Now, rasterOk } from './v3/raster.js';
 
 const LRU_MAX = 180;
 const cache = new Map();   // Schlüssel → SVG mit Platzhalter „§“ für die Kennungen
 const plans = new Map();   // Schlüssel → Plan (für das spätere Zeichnen)
-const keyOf = (p) => `${p.key}|${p.w}x${p.h}`;
+// Firmensitz (v3/firma.js): gleicher Aufbau zu jeder Tageszeit (Schlüssel ohne Tageszeit), Bild aber je Tageszeit
+const keyOf = (p) => `${p.key}${p.firm ? `|${p.tod}` : ''}|${p.w}x${p.h}`;
 function cacheGet(k) { const v = cache.get(k); if (v !== undefined) { cache.delete(k); cache.set(k, v); } return v; }
 function cachePut(k, v) { cache.set(k, v); if (cache.size > LRU_MAX) cache.delete(cache.keys().next().value); }
 const fresh = (t) => t.replaceAll('§', uid('il'));   // eindeutige Kennungen je Einbau (patch() blendet sie beim Vergleich aus)
@@ -42,9 +44,16 @@ function metaOf(k) {
 // nur noch anzeigen. Kennungen im SVG können so auch mit mehreren Bildern auf einer Seite nicht kollidieren (jedes Bild
 // ist ein eigenes Dokument).
 const useV3 = (p) => rasterOk && v3Supports(p);
+/**
+ * Regen und Schnee zeichnet die Stufe 3 hier nicht ins Raster (wx: false), sondern als eigene Ebene darüber: bewegt
+ * (fx/wxanim.js) oder still (.wst, stillWxHtml). Sonst stünden gezeichnete Striche unter dem fallenden Regen der
+ * Animationsebene. Eigener Schlüssel (RV) für diese Raster, damit sie nie mit Bildern samt Niederschlag verwechselt werden.
+ */
+const RV = 'ow';
+const rkey = (k, detail) => `${k}|${detail}|${RV}`;
 /** Stufe-3-SVG zeichnen und die Merkdaten der Animationsebene mitnehmen */
 function drawV3(k, p, detail, foto = false) {
-  const fx = {}, fo = foto ? {} : null, t = renderV3(p, { detail, idp: 'v', label: false, fx, foto: fo });
+  const fx = {}, fo = foto ? {} : null, t = renderV3(p, { detail, idp: 'v', label: false, fx, foto: fo, wx: false });
   metas.set(k, fx);
   if (metas.size > 400) metas.delete(metas.keys().next().value);
   // mit Foto-Nachbearbeitung (v3/foto.js) zusätzlich die Merkdaten für Tiefe und Licht
@@ -64,8 +73,9 @@ function v3Size(el) {
 /** Platzhalter füllen: Bild bestellen (Warteschlange in raster.js), dann einsetzen */
 function fillV3(el, p, prio = false) {
   const k = el.dataset.ill, { detail, w, h } = v3Size(el);
-  v3Order(`${k}|${detail}`, (foto) => drawV3(k, p, detail, foto), w, h, (url) => {
+  v3Order(rkey(k, detail), (foto) => drawV3(k, p, detail, foto), w, h, (url) => {
     if (!el.isConnected) return;
+    still(el);
     const cur = el.querySelector(':scope > img.ill-img');
     if (cur) {
       // schon ein Bild da (SVG sofort gezeigt): erst dekodieren, dann tauschen – kein Aufblitzen
@@ -79,6 +89,16 @@ function fillV3(el, p, prio = false) {
     watch(el);
   }, prio || detail === 'big', detail);
 }
+/** Ebene mit stillem Niederschlag zum Bild (nur Stufe 3; ersetzt eine veraltete eines anderen Bildes) */
+function still(el) {
+  const k = el.dataset.ill, old = el.querySelector(':scope > .wst');
+  if (old?.dataset.k === k) return;
+  old?.remove();
+  const h = wstHtml(k, metas.get(k) ?? metaOf(k));
+  if (h) el.insertAdjacentHTML('beforeend', h);
+}
+/** stiller Niederschlag mit dem Bild-Schlüssel (data-k: erkennt veraltete Ebenen) */
+const wstHtml = (k, m) => (m ? stillWxHtml(m).replace('<span class="wst"', `<span class="wst" data-k="${esc(k)}"`) : '');
 
 /** fertiges SVG zu einem Plan (aus dem Zwischenspeicher oder neu gezeichnet) */
 export function svgFor(p) {
@@ -90,7 +110,7 @@ export function svgFor(p) {
 
 /**
  * Bild-Platzhalter (HTML). Ist das Bild schon gezeichnet, steht es sofort drin; sonst zeichnet es der Beobachter,
- * sobald es sichtbar wird. o: { cls, tag, label, eager }
+ * sobald es sichtbar wird. o: { cls, tag, label, eager, big (große Detailstufe ohne sofortiges Zeichnen) }
  */
 export function illHtml(p, o = {}) {
   const k = keyOf(p);
@@ -98,11 +118,12 @@ export function illHtml(p, o = {}) {
   if (plans.size > 800) plans.delete(plans.keys().next().value);
   if (useV3(p)) {
     // Stufe 3: fertiges Bild aus dem Zwischenspeicher, sonst Platzhalter (bzw. sofort als SVG-Bild, wenn eager)
-    let url = o.eager ? null : v3Cached(`${k}|list`);
-    if (o.eager) url = v3Cached(`${k}|big`) ?? v3Now(`${k}|svg`, drawV3(k, p, 'big'), 1920);
+    let url = o.eager ? null : v3Cached(rkey(k, o.big ? 'big' : 'list')) ?? (o.big ? v3Cached(rkey(k, 'list')) : null);
+    if (o.eager) url = v3Cached(rkey(k, 'big')) ?? v3Now(rkey(k, 'svg'), drawV3(k, p, 'big'), 1920);
     queueScan();
     const tag = o.tag ?? 'span';
-    return `<${tag} class="ill${o.cls ? ` ${o.cls}` : ''}${url ? ' ill-on' : ''}" role="img" aria-label="${esc(o.label ?? sceneLabel(p))}" data-ill="${esc(k)}" data-v3=""${o.eager ? ' data-v3-big=""' : ''}>${url ? imgTag(url) : ''}</${tag}>`;
+    const wst = url ? wstHtml(k, metas.get(k)) : '';
+    return `<${tag} class="ill${o.cls ? ` ${o.cls}` : ''}${url ? ' ill-on' : ''}" role="img" aria-label="${esc(o.label ?? sceneLabel(p))}" data-ill="${esc(k)}" data-v3=""${o.eager || o.big ? ' data-v3-big=""' : ''}>${url ? imgTag(url) : ''}${wst}</${tag}>`;
   }
   let t = cacheGet(k);
   if (!t && o.eager) t = draw(k, p);
@@ -144,6 +165,8 @@ function scan() {
     if (io) io.observe(el); else enqueue(el);
   }
   for (const el of document.querySelectorAll('.ill.ill-on[data-ill]:not([data-wfx-w])')) watch(el);
+  // stiller Niederschlag eines anderen Bildes (Rahmen beim Nachziehen der Seite weiterverwendet): ersetzen
+  for (const x of document.querySelectorAll('.ill[data-v3] > .wst')) if (x.dataset.k !== x.parentElement.dataset.ill) still(x.parentElement);
   // sofort gezeigte Stufe-3-Bilder (SVG) im Hintergrund rastern und tauschen; Listenbilder aus kleinerem Vorrat nachschärfen
   for (const el of document.querySelectorAll('.ill.ill-on[data-v3]:not([data-v3-r])')) {
     el.setAttribute('data-v3-r', '');

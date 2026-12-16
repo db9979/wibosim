@@ -224,7 +224,7 @@ try {
         const cards = ['briefCard', 'calCard', 'tipCard', 'agmCard', 'ipoCard'].filter((id) => !document.getElementById(id));
         const wide = [];
         for (const el of document.querySelectorAll('#v-termine *')) {
-          if (el.closest('.scroll-x, .tm-jump, .tm-filter, .ill svg, .wfx, .wmv')) continue;
+          if (el.closest('.scroll-x, .tm-jump, .tm-filter, .ill svg, .wfx, .wmv, .wst')) continue;
           const r = el.getBoundingClientRect();
           if (r.width && r.right > W + 1) wide.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}`);
         }
@@ -399,7 +399,7 @@ try {
           const wide = [];
           for (const el of document.querySelectorAll('#v-parlament *')) {
             // .map-frame schneidet die Karte ab (overflow: hidden): Hintergrund über den Kartenrand hinaus zählt nicht; ebenso die Bewegungsebene .wfx der Bilder
-            if (el.closest('.scroll-x, .map-frame, .wfx, .wmv') || el.offsetParent === null || (el.closest('svg') && el.tagName.toLowerCase() !== 'svg')) continue;
+            if (el.closest('.scroll-x, .map-frame, .wfx, .wmv, .wst') || el.offsetParent === null || (el.closest('svg') && el.tagName.toLowerCase() !== 'svg')) continue;
             const r = el.getBoundingClientRect();
             if (r.width && r.right > W + 1) wide.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}`);
           }
@@ -480,7 +480,7 @@ try {
           const W = document.documentElement.clientWidth;
           const wide = [];
           for (const el of document.querySelectorAll(`#v-${v} *`)) {
-            if (el.closest('.scroll-x, .nw-filter, .ib-folders, .tabs, .ill svg, .wfx, .wmv') || el.offsetParent === null || (el.closest('svg') && el.tagName.toLowerCase() !== 'svg')) continue; // Bildinhalt schneidet das SVG selbst ab
+            if (el.closest('.scroll-x, .nw-filter, .ib-folders, .tabs, .ill svg, .wfx, .wmv, .wst') || el.offsetParent === null || (el.closest('svg') && el.tagName.toLowerCase() !== 'svg')) continue; // Bildinhalt schneidet das SVG selbst ab
             const r = el.getBoundingClientRect();
             if (r.width && r.right > W + 1) wide.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}`);
           }
@@ -566,7 +566,7 @@ try {
       const fmGeo = (pg) => pg.evaluate((phone) => {
         const W = document.documentElement.clientWidth, wide = [], small = [];
         for (const el of document.querySelectorAll('#v-gruender *')) {
-          if (el.closest('.scroll-x, .firm-tabs, .firm-subtabs, .fd-cc-row') || el.offsetParent === null || (el.closest('svg') && el.tagName.toLowerCase() !== 'svg')) continue;
+          if (el.closest('.scroll-x, .firm-tabs, .firm-subtabs, .fd-cc-row, .wfx, .wmv, .wst') || el.offsetParent === null || (el.closest('svg') && el.tagName.toLowerCase() !== 'svg')) continue;
           const r = el.getBoundingClientRect();
           if (r.width && r.right > W + 1) wide.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}`);
         }
@@ -1352,7 +1352,7 @@ try {
       await clean();
       // Firmenporträt: Großansicht mit Firmensitz und Logo
       await page.goto(`${BASE}/firma/NVLT`);
-      if (!await page.waitForSelector('.prt-doc .lk-hero .lk-hero-art svg', { timeout: 15_000 }).then(() => true).catch(() => false)) errors.push(`[${where}] Firmenporträt ohne Großansicht`);
+      if (!await page.waitForSelector('.prt-doc .lk-hero .lk-hero-art svg, .prt-doc .lk-hero .lk-hero-art .ill', { timeout: 15_000 }).then(() => true).catch(() => false)) errors.push(`[${where}] Firmenporträt ohne Großansicht`);
       const ph = await page.evaluate(() => ({ big: !!document.querySelector('.lk-hero svg.lg-big'), sw: document.documentElement.scrollWidth, W: document.documentElement.clientWidth }));
       if (!ph.big) errors.push(`[${where}] Großansicht ohne Logo`);
       if (ph.sw > ph.W + 1) errors.push(`[${where}] Firmenporträt breiter als der Bildschirm (${ph.sw} > ${ph.W})`);

@@ -44,6 +44,33 @@ function winLit(r, P, wpx) {
 }
 const blob = (col, a, at = '50% 50%', size = '100% 100%') => `radial-gradient(closest-side,${al(col, a)},${al(col, 0)}) ${at}/${size} no-repeat`;
 
+/** Enthält eine Animationsebene fallenden Niederschlag (Regen- oder Schneeschleier)? Dann blendet sie den stillen aus. */
+export const fxHasPrecip = (html) => /\bwfx-(?:rn|sf)\b/.test(html ?? '');
+
+/**
+ * Stiller Niederschlag (eine Ebene über dem stehenden Bild): Regen- und Schneeschleier aus denselben Kacheln wie die
+ * Animationsebene, nur ohne Bewegung (style.css: .wst). Für Bilder, die ohne Niederschlag gezeichnet wurden
+ * (renderV3(p, { wx: false }), Merkdaten still): Läuft die Animation, blendet sie diese Ebene aus (Klasse wfx-wx am
+ * Bild, fx/wxanim.js); steht das Bild (reduzierte Bewegung, Wetter aus, Liste, Hintergrund), bleibt das Wetter so
+ * erkennbar. Liefert HTML (span.wst, aria-hidden, data-inj) oder ''.
+ */
+export function stillWxHtml(m) {
+  if (!m || !m.W || !m.still) return '';
+  const wx = m.wx;
+  if (wx !== 'rain' && wx !== 'storm' && wx !== 'snow') return '';
+  const W = m.W, H = m.H, r = rng(`${m.seed ?? ''}|wst`);
+  const box = (x, y, w, h) => `left:${pc((x / W) * 100)};top:${pc((y / H) * 100)};width:${pc((w / W) * 100)};height:${pc((h / H) * 100)}`;
+  const off = () => `background-position:${r.int(0, 119)}px ${r.int(0, 159)}px`;
+  const rain = wx !== 'snow', deg = (rain ? m.rainDeg : m.snowDeg) ?? 0;
+  const veil = (fine) => (rain
+    ? `<i class="wfx-tl" style="--a:${deg.toFixed(1)}deg"><i class="wfx-rn${fine ? ' wfx-rf' : ''}" style="${off()}"></i></i>`
+    : `<i class="wfx-tl" style="--a:${deg.toFixed(1)}deg"><i class="wfx-sf${fine ? ' wfx-sff' : ''}" style="${off()}"></i></i>`);
+  let s = '';
+  if (!m.room) s = veil(true) + veil(false);
+  else for (const p of (m.hooks ?? []).filter((h) => h.t === 'pane').slice(0, 4)) s += `<i class="wfx-pn" style="${box(p.x, p.y, p.w, p.h)}">${veil(false)}</i>`;
+  return s ? `<span class="wst" data-inj aria-hidden="true" data-ar="${(W / H).toFixed(4)}">${s}</span>` : '';
+}
+
 /**
  * Animationsebene zu den Merkdaten einer Szene (renderScene(p, { fx })). o.level: 1 dezent, 2 voll.
  * Liefert HTML (span.wfx, aria-hidden, data-inj: patch/morph lassen sie stehen) oder '' ohne bewegtes Wetter.
