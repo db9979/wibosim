@@ -3,6 +3,15 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.206.0', date: '2026-12-16', title: 'reMarkable: Tipp-Bogen mit Fristen, Abgelaufenes verschwindet',
+    items: [
+      { type: 'neu', text: 'Auf dem Tipp-Bogen steht unter jeder Frage, bis wann getippt werden kann (z. B. „Tipp bis morgen 08:00“). Der Bogen gilt bis zur letzten Frist, nicht mehr pauschal drei Tage; im Kopf jedes Formulars steht jetzt die echte Frist.' },
+      { type: 'neu', text: 'Abends kommt mit dem Abendbericht ein eigener Tipp-Bogen für die Abendrunde (abschaltbar in den reMarkable-Einstellungen). 15 Minuten vor jeder Tippfrist holt das Spiel ausgefüllte Bögen zusätzlich ab.' },
+      { type: 'besser', text: 'Abgelaufene und abgelöste Formulare verschwinden gleich vom reMarkable. Wer sie lieber aufhebt, stellt „nach Erledigt verschieben“ ein.' },
+      { type: 'besser', text: 'Kam ein Kreuz zu spät, steht beim Vorschlag und im Posteingang, wann die Frage schloss und wann abgeholt wurde.' },
+    ],
+  },
+  {
     version: '0.205.0',
     date: '2026-12-16',
     title: 'reMarkable: Analystenmappe zum Ankreuzen, Woche in Notizen',
