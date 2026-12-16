@@ -235,7 +235,11 @@ test('Rating und Insolvenz: neue Note mit Begründung und eigenem Bestand; Insol
   p.positions[s.symbol] = { qty: 25, avgCost: s.last };
   const ebitda = (await import('./credit.js')).metrics(s).ebitda;
   s.fund.bs.nd = ebitda * 6.5; s.fund.bs.debt = s.fund.bs.nd + s.fund.bs.cash;
+  // Ab CCC+ kann jede Überprüfung zufällig einen Ausfall auslösen (credit.js review, Math.random) – hier geht es um die
+  // Ratingmeldung; der Ausfall kommt unten gezielt. Sonst stünde dort eine zweite Insolvenz (Abwicklung, anderer Restwert).
+  g.credit.defaultProb = () => 0;
   for (let i = 0; i < 4; i++) g.credit.review(s, 'Test');
+  delete g.credit.defaultProb;
   const r = last(p, 'corporate', /^Rating /);
   wellFormed(r);
   assert.match(r.text, /senkt die Bonitätsnote/);

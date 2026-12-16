@@ -215,7 +215,7 @@ export function mappeModel(g, symbol, p = null, { now = nowOf(g) } = {}) {
       cmp: (pr.cmp ?? []).map((c) => ({ label: c.label, stock: c.stock, index: c.index, sector: c.sector })), year: pr.year ?? null, vola: pr.vola ?? null,
       raw: ser.map((x) => [x[0], x[1]]),
     },
-    peers: (pkg.peers ?? []).slice(0, 6).map((x) => ({ symbol: x.symbol, name: clip(x.name, 30), pe: x.pe ?? null, perf: x.perf ?? x.q ?? null, mcap: x.mcap ?? null })),
+    peers: (pkg.peers ?? []).slice(0, 6).map((x) => ({ symbol: x.symbol, name: clip(x.name, 60), pe: x.pe ?? null, perf: x.perf ?? x.q ?? null, mcap: x.mcap ?? null })),
     news, position: pos,
     nextEarnings: Number.isFinite(pkg.kpi?.nextEarningsIn) ? pkg.kpi.nextEarningsIn : null,
   };

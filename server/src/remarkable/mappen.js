@@ -28,17 +28,31 @@ async function make(kind, m, dev, opts, draw) {
 /** Titelkopf über die ganze Breite: Linie, Dachzeile, Titel, Unterzeile, Doppellinie */
 function titleBlock(L, { kicker, title, sub, right = '' }) {
   const z = (x) => L.z(x);
+  // Titel erst verkleinern (bis 14 pt), dann auf höchstens zwei Zeilen umbrechen – nie über den Rand hinaus
   let ts = z(22);
-  while (L.width(title, F.d, ts) > L.fullW && ts > 11) ts -= 0.5;
-  const sl = sub ? L.wrap(sub, F.sb, z(7), L.fullW).slice(0, 2) : [];
-  const h = z(14) + ts * 1.12 + sl.length * z(7) * 1.3 + z(10);
+  while (L.width(title, F.d, ts) > L.fullW && ts > z(14)) ts -= 0.5;
+  let tl = [String(title)];
+  if (L.width(title, F.d, ts) > L.fullW) {
+    tl = L.wrap(title, F.d, ts, L.fullW, { hyph: false });
+    while (tl.length > 2 && ts > z(12)) { ts -= 0.5; tl = L.wrap(title, F.d, ts, L.fullW, { hyph: false }); }
+    if (tl.length > 2) {
+      const first = tl[0].replace(/-$/, '');
+      const rest = String(title).startsWith(first) ? String(title).slice(first.length).trim() : tl.slice(1).join(' ');
+      tl = [tl[0], fitText(L, rest, F.d, ts, L.fullW)];
+    }
+  }
+  const tlh = tl.length * ts * 1.12;
+  // Unterzeile vollständig (bis drei Zeilen, dann mit Auslassung)
+  let sl = sub ? L.wrap(sub, F.sb, z(7), L.fullW) : [];
+  if (sl.length > 3) sl = [sl[0], sl[1], fitText(L, `${sl[2]} …`, F.sb, z(7), L.fullW)];
+  const h = z(14) + tlh + sl.length * z(7) * 1.3 + z(10);
   L.span(h, (x, y, w) => {
     L.rule(x, y, x + w, 2.2, C.ink);
     const ks = z(5.8);
-    L.text(fitText(L, String(kicker).toUpperCase(), F.b, ks, w - (right ? L.width(right, F.r, ks) + z(6) : 0)), x, y + z(4.5), F.b, ks, C.accent, { characterSpacing: 0.5 });
+    L.text(fitText(L, String(kicker).toUpperCase(), F.b, ks, w - (right ? L.width(right, F.r, ks) + z(6) : 0), 0.5), x, y + z(4.5), F.b, ks, C.accent, { characterSpacing: 0.5 });
     if (right) L.text(right, x + w - L.width(right, F.r, ks), y + z(4.5), F.r, ks, C.grey);
-    L.text(title, x, y + z(13), F.d, ts, C.ink);
-    sl.forEach((l, i) => L.text(l, x, y + z(13) + ts * 1.12 + i * z(7) * 1.3, F.sb, z(7), C.ink));
+    tl.forEach((l, i) => L.text(l, x, y + z(13) + i * ts * 1.12, F.d, ts, C.ink));
+    sl.forEach((l, i) => L.text(l, x, y + z(13) + tlh + i * z(7) * 1.3, F.sb, z(7), C.ink));
     L.rule(x, y + h - z(5), x + w, 0.6, C.ink);
     L.rule(x, y + h - z(3), x + w, 0.6, C.ink);
   });
@@ -48,7 +62,11 @@ function titleBlock(L, { kicker, title, sub, right = '' }) {
 function strip(L, parts) {
   const z = (x) => L.z(x);
   const s = z(6.8);
-  const list = parts.filter(Boolean);
+  // ein einzelner Teil breiter als die Zeile (lange Branchennamen o. Ä.): mit Auslassung kürzen
+  const list = parts.filter(Boolean).map((p) => {
+    const vw = p[1] ? L.width(p[1], F.sb, s) + L.width(' ', F.sb, s) : 0;
+    return L.width(p[0], F.sb, s) + vw > L.fullW - z(4) ? [fitText(L, p[0], F.sb, s, L.fullW - vw - z(4)), p[1], p[2]] : p;
+  });
   if (!list.length) return;
   // umbrechen, wenn die Leiste nicht in eine Zeile passt
   const lines = [[]];
@@ -84,45 +102,73 @@ function tocBox(L, marks, toc) {
 
 /**
  * Tabelle in Spaltenbreite: cols [{label, w (Anteil), align: 'r'|'l'}], rows [[Zelle …]] (Zelle: Text oder {t, c (Farbe), b (fett)}).
- * Kopf wiederholt sich nach einem Spaltenwechsel. Zeilen atomar.
+ * Kopf wiederholt sich nach einem Spaltenwechsel. Zeilen atomar. Rechtsbündige Spalten (Zahlen) werden so breit wie ihr
+ * längster Wert (auf Kosten der Textspalten); Text in linksbündigen Spalten bricht um (bis drei Zeilen) statt gekappt zu werden.
  */
 function table(L, cols, rows, { size } = {}) {
   const z = (x) => L.z(x);
-  const fs = size ?? z(6.6), hs = z(5.6), rh = fs * 1.55;
+  const fs = size ?? z(6.6), hs = z(5.6), rh = fs * 1.55, lh = fs * 1.25, pad = z(2.5);
   const sum = cols.reduce((a, c) => a + c.w, 0);
   const headH = hs * 1.9;
+  const cellOf = (cell) => (cell && typeof cell === 'object' ? cell : { t: cell });
+  const fontOf = (o) => (o.b ? F.sb : F.r);
+  // Spaltenbreiten: Zahlen bekommen ihren Platz, Textspalten geben bis zur Hälfte ab
+  const ws = cols.map((c) => L.colW * c.w / sum);
+  const needR = cols.map((c, i) => (c.align === 'r' ? Math.max(0, ...rows.map((r) => { const o = cellOf(r[i]); return L.width(String(o.t ?? ''), fontOf(o), fs, ['tnum']); })) + pad : 0));
+  const extra = cols.reduce((a, c, i) => a + (c.align === 'r' ? Math.max(0, needR[i] - ws[i]) : 0), 0);
+  const give = cols.map((c, i) => (c.align === 'r' ? 0 : ws[i] * 0.5));
+  const giveSum = give.reduce((a, b) => a + b, 0);
+  if (extra > 0 && giveSum > 0) {
+    const k = Math.min(1, giveSum / extra);
+    cols.forEach((c, i) => { if (c.align === 'r') ws[i] = Math.max(ws[i], ws[i] + (needR[i] - ws[i]) * k); else ws[i] -= give[i] * Math.min(1, extra / giveSum); });
+  }
   const drawHead = () => {
     const x0 = L.x();
     let cx = x0;
-    for (const c of cols) {
-      const w = L.colW * c.w / sum;
+    cols.forEach((c, i) => {
+      const w = ws[i];
       const t = fitText(L, c.label.toUpperCase(), F.b, hs, w - z(2));
       L.text(t, c.align === 'r' ? cx + w - L.width(t, F.b, hs) : cx, L.y, F.b, hs, C.grey);
       cx += w;
-    }
+    });
     L.rule(x0, L.y + hs * 1.35, x0 + L.colW, 0.6, C.ink);
     L.y += headH;
   };
-  L.need(headH + Math.min(rows.length, 3) * rh);
+  // Zellen vorbereiten (Zeilenumbruch in Textspalten)
+  const prepared = rows.map((r) => cols.map((c, i) => {
+    const o = cellOf(r[i]);
+    const f = fontOf(o), t = String(o.t ?? '');
+    let lines;
+    if (c.align === 'r') lines = [fitText(L, t, f, fs, ws[i] - pad)];
+    else {
+      lines = L.wrap(t, f, fs, ws[i] - pad);
+      if (lines.length > 3) lines = [lines[0], lines[1], fitText(L, `${lines[2]} …`, f, fs, ws[i] - pad)];
+      if (!lines.length) lines = [''];
+    }
+    return { lines, f, c: o.c };
+  }));
+  const heights = prepared.map((cells) => rh + (Math.max(...cells.map((x) => x.lines.length)) - 1) * lh);
+  L.need(headH + heights.slice(0, 3).reduce((a, b) => a + b, 0));
   drawHead();
   let col = L.col, page = L.pageNo;
-  for (const r of rows) {
-    L.need(rh);
+  prepared.forEach((cells, ri) => {
+    const h = heights[ri];
+    L.need(h);
     if (L.col !== col || L.pageNo !== page) { col = L.col; page = L.pageNo; drawHead(); }
     const x0 = L.x();
     let cx = x0;
-    cols.forEach((c, i) => {
-      const w = L.colW * c.w / sum;
-      const cell = r[i];
-      const o = cell && typeof cell === 'object' ? cell : { t: cell };
-      const f = o.b ? F.sb : F.r;
-      const t = fitText(L, String(o.t ?? ''), f, fs, w - z(2.5));
-      L.text(t, c.align === 'r' ? cx + w - L.width(t, f, fs, ['tnum']) : cx, L.y + (rh - fs) / 2 - fs * 0.05, f, fs, o.c ?? C.ink, { features: ['tnum'] });
+    cells.forEach((cell, i) => {
+      const w = ws[i];
+      cell.lines.forEach((t, k) => {
+        // Zahlenspalten mit Tabellenziffern (gemessen wie gezeichnet), Textspalten mit normaler Laufweite (so umbrochen)
+        const r = cols[i].align === 'r';
+        L.text(t, r ? cx + w - L.width(t, cell.f, fs, ['tnum']) : cx, L.y + (rh - fs) / 2 - fs * 0.05 + k * lh, cell.f, fs, cell.c ?? C.ink, r ? { features: ['tnum'] } : {});
+      });
       cx += w;
     });
-    L.rule(x0, L.y + rh, x0 + L.colW, 0.3, '#c8c8c8');
-    L.y += rh;
-  }
+    L.rule(x0, L.y + h, x0 + L.colW, 0.3, '#c8c8c8');
+    L.y += h;
+  });
   L.y += z(5);
 }
 
@@ -165,11 +211,11 @@ function drawAbend(L, m, marks) {
     if (m.rows.length) L.barChart(m.rows.filter((r) => Number.isFinite(r.ch)).slice(0, 12).map((r) => ({ label: r.sym, v: r.ch })), { title: 'Tagesveränderung deiner Werte' });
     if (m.winners.length) {
       L.kicker('Gewinner des Tages', { color: C.up });
-      for (const r of m.winners) L.row(`${r.sym}  ${r.name}`, pct(r.ch), { rc: dirColor(r.ch), lines: 1, sub: `${de(r.qty)} Stück zu ${de(r.px, 2)} € · Wert ${eur(r.value)}${Number.isFinite(r.dayEur) ? ` · heute ${sgnEur(r.dayEur)}` : ''}` });
+      for (const r of m.winners) L.row(`${r.sym}  ${r.name}`, pct(r.ch), { rc: dirColor(r.ch), lines: 2, sub: `${de(r.qty)} Stück zu ${de(r.px, 2)} € · Wert ${eur(r.value)}${Number.isFinite(r.dayEur) ? ` · heute ${sgnEur(r.dayEur)}` : ''}` });
     }
     if (m.losers.length) {
       L.kicker('Verlierer des Tages', { color: C.down });
-      for (const r of m.losers) L.row(`${r.sym}  ${r.name}`, pct(r.ch), { rc: dirColor(r.ch), lines: 1, sub: `${de(r.qty)} Stück zu ${de(r.px, 2)} € · Wert ${eur(r.value)}${Number.isFinite(r.dayEur) ? ` · heute ${sgnEur(r.dayEur)}` : ''}` });
+      for (const r of m.losers) L.row(`${r.sym}  ${r.name}`, pct(r.ch), { rc: dirColor(r.ch), lines: 2, sub: `${de(r.qty)} Stück zu ${de(r.px, 2)} € · Wert ${eur(r.value)}${Number.isFinite(r.dayEur) ? ` · heute ${sgnEur(r.dayEur)}` : ''}` });
     }
     if (!m.rows.length) L.para('Noch keine Positionen im Depot.', { color: C.grey });
   }
@@ -192,7 +238,8 @@ function drawAbend(L, m, marks) {
     L.section('why', 'Warum sich die Kurse bewegten', 'Die wichtigsten Ursachen des Handelstags');
     if (w.text) L.para(w.text);
     for (const s of w.stocks) {
-      L.heading(`${s.name} ${pct(s.change)}`, { f: F.b, size: z(8), keep: z(20), after: z(1.5) });
+      // Überschrift nie allein am Spaltenende: Platz für den Vermerk und zwei Zeilen Text
+      L.heading(`${s.name} ${pct(s.change)}`, { f: F.b, size: z(8), keep: z(s.mine ? 34 : 25), after: z(1.5) });
       if (s.mine) L.para(s.mine === 'Depot' ? 'in deinem Depot' : 'auf deiner Merkliste', { size: z(6.2), color: C.accent, after: z(1) });
       L.para(s.text);
     }
@@ -248,11 +295,11 @@ function drawWochenbericht(L, m, marks) {
   if (!m.ranking.weekRank && !m.depot?.rank) L.para(`Du bist noch nicht in der Wertung${m.ranking.minTrades ? ` – sie beginnt ab ${m.ranking.minTrades} Trades (bisher ${m.ranking.trades})` : ''}.`, { color: C.grey });
   if (m.ranking.top.length) {
     L.kicker('Beste der Woche', { color: C.ink });
-    m.ranking.top.forEach((r, i) => L.row(`${i + 1}.  ${r.name}`, pct(r.pct), { lf: r.me ? F.b : F.r, rc: dirColor(r.pct), lines: 1 }));
+    m.ranking.top.forEach((r, i) => L.row(`${i + 1}.  ${r.name}`, pct(r.pct), { lf: r.me ? F.b : F.r, rc: dirColor(r.pct), lines: 2 }));
   }
 
   L.section('dec', 'Entscheidungen der Woche', m.trades.closed ? `${m.trades.closed} geschlossene Trades, ${m.trades.wins} mit Gewinn · realisiert ${sgnEur(m.trades.realized)}` : 'Keine geschlossenen Trades in dieser Woche');
-  const decRow = (x) => L.row(`${x.sym}  ${x.name}`, sgnEur(x.pnl), { rc: dirColor(x.pnl), lines: 1, sub: `${x.when} · ${de(x.qty)} Stück${Number.isFinite(x.pct) ? ` · ${pct(x.pct, 1)} auf den Einsatz` : ''}${x.side === 'short' ? ' · Leerverkauf' : ''}` });
+  const decRow = (x) => L.row(`${x.sym}  ${x.name}`, sgnEur(x.pnl), { rc: dirColor(x.pnl), lines: 2, sub: `${x.when} · ${de(x.qty)} Stück${Number.isFinite(x.pct) ? ` · ${pct(x.pct, 1)} auf den Einsatz` : ''}${x.side === 'short' ? ' · Leerverkauf' : ''}` });
   if (m.trades.best.length) { L.kicker('Beste Entscheidungen', { color: C.up }); m.trades.best.forEach(decRow); }
   if (m.trades.worst.length) { L.kicker('Schlechteste Entscheidungen', { color: C.down }); m.trades.worst.forEach(decRow); }
   if (!m.trades.closed) L.para('Erst ein Verkauf macht aus einer Idee eine Entscheidung mit Ergebnis. Offene Positionen zählen hier noch nicht.', { color: C.grey });
@@ -435,16 +482,19 @@ function drawHv(L, m, marks) {
   L.section('top', 'Tagesordnung', `${m.items.length} Punkt${m.items.length === 1 ? '' : 'e'} zur Abstimmung`);
   for (const it of m.items) {
     // ein Tagesordnungspunkt bleibt zusammen, wenn er in eine Spalte passt
+    // ein Tagesordnungspunkt bleibt zusammen, wenn er in eine Spalte passt und dafür nicht viel Platz frei bliebe;
+    // sonst beginnt er hier (Dachzeile und Titel halten ihren Text bei sich)
     const fill = () => drawTop(L, m, it);
-    const hh = L.boxHeight(fill) - L.z(10);
-    if (hh < L.bottom - L.top) L.need(hh);
+    L.keepTogether(L.boxHeight(fill) - L.z(10), 0.25);
     fill();
   }
 
   L.section('weisung', 'Deine Weisungen', 'Zum Ankreuzen mit dem Stift – abgestimmt wird im Spiel');
   for (const it of m.items) {
-    L.para(`${it.n}. ${it.title}`, { f: F.sb, size: z(7.6), after: z(2.5) });
-    ballot(L, ['Ja', 'Nein', 'Enthaltung'], it.mine);
+    // Titel und Kästchen zusammen in einer Spalte
+    const fill = () => { L.para(`${it.n}. ${it.title}`, { f: F.sb, size: z(7.6), after: z(2.5) }); ballot(L, ['Ja', 'Nein', 'Enthaltung'], it.mine); };
+    L.need(L.boxHeight(fill) - L.z(10));
+    fill();
   }
 
   L.section('ablauf', 'Ablauf', 'So läuft die Hauptversammlung im Spiel');
@@ -457,7 +507,7 @@ function drawHv(L, m, marks) {
 function drawTop(L, m, it) {
   const z = (x) => L.z(x);
   L.kicker(`Tagesordnungspunkt ${it.n}${it.counter ? ' · Gegenantrag' : ''}`, { keep: z(40) });
-  L.heading(it.title, { f: F.d, size: z(10), keep: z(18) });
+  L.heading(it.title, { f: F.d, size: z(10), keep: z(26) });
   if (it.desc) L.para(it.desc);
   if (it.advice) L.row(m.advisor ? `Empfehlung ${m.advisor}` : 'Empfehlung der Stimmrechtsberatung', it.advice, { lf: F.r, size: z(7) });
   if (it.avw) L.row(`Leitlinie ${m.avw || 'Aktionärsvereinigung'}`, it.avw, { lf: F.r, size: z(7), sub: it.avwWhy });
