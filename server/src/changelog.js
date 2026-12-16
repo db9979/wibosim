@@ -3,6 +3,15 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.194.0',
+    date: '2026-12-16',
+    title: 'Mehr Leben in Stadion und Baustelle',
+    items: [
+      { type: 'besser', text: 'Bewegtbild: In Stadion- und Baustellenbildern gehen jetzt auch Menschen – Ordner an der Bande, Passanten vor dem Bauzaun, Arbeiter mit Helm –, nicht nur Autos. Sie laufen um Hindernisse herum und bleiben auf dem Boden.' },
+      { type: 'fix', text: 'Fotografen blitzen nur noch, wenn die Kamera am Auge ist, und der Blitz sitzt am Blitzgerät. Abgesetzte Kameras halten sie jetzt in den Händen statt vor dem Gesicht.' },
+    ],
+  },
+  {
     version: '0.193.0',
     date: '2026-12-15',
     title: 'Natürlichere Texte auch ohne Sprachmodell',
