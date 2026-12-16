@@ -1,7 +1,7 @@
 // „Vom reMarkable“: Rückkanal vom Stift ins Spiel. Formulare zum Ankreuzen senden (Ordermappe, Zeichnungsschein,
-// Tipp-Bogen, Stimmzettel, Tagebuch-Vorlage), ausgefüllte Formulare abholen, Vorschläge prüfen und bestätigen, Tagebuch
-// ansehen. Gehandelt wird nur nach Bestätigung hier – je Vorschlag oder „alle klaren bestätigen“; davor stehen aktueller
-// Kurs, Kosten und Warnungen. Unklares (zwei Kreuze, Kreuz am Rand, Stückzahl fehlt) entscheidet der Spieler.
+// Tipp-Bogen, Stimmzettel, Tagebuch-Vorlage; auf Wunsch täglich mit der Morgenausgabe), ausgefüllte Formulare abholen
+// (auch automatisch zu festen Zeiten), Vorschläge prüfen und bestätigen, Tagebuch ansehen. Gehandelt wird nur nach Bestätigung hier – je Vorschlag oder „alle klaren bestätigen“; davor stehen aktueller
+// Kurs, Kosten und Warnungen. Unklares (zwei Kreuze, Kreuz am Rand, zwei Mengen, Stückzahl fehlt) entscheidet der Spieler.
 // Geöffnet über data-act="rmBack" (Posteingang, Einstellungen → reMarkable). Server: src/remarkable/service.js backView.
 import { api } from './net.js';
 import { toast, ask, openModal } from './ui.js';
@@ -16,8 +16,8 @@ const VOTE = { yes: 'Ja', no: 'Nein', abstain: 'Enthaltung' };
 const STATE = { wartet: 'wird übertragen', offen: 'offen', verfallen: 'verfallen', fehler: 'nicht übertragen', erledigt: 'erledigt' };
 const PSTATE = { offen: 'zu bestätigen', unklar: 'unklar – bitte entscheiden', bestaetigt: 'bestätigt', verworfen: 'verworfen', verfallen: 'verfallen' };
 const FORM_HINT = {
-  ordermappe: 'Werte aus Depot und Merkliste: Kauf/Verkauf, Stückzahl, Limit, Gültigkeit',
-  zeichnung: 'offene Börsengänge: Stückzahl zeichnen oder streichen',
+  ordermappe: 'Werte aus Depot und Merkliste: Kauf/Verkauf, feste Menge (1 bis 1000, „alle“ beim Verkauf), Limit, Gültigkeit',
+  zeichnung: 'offene Börsengänge: feste Menge zeichnen oder streichen',
   tippbogen: 'offene Fragen des Prognose-Tippspiels',
   stimmzettel: 'Hauptversammlungen deiner Depotwerte: Ja, Nein, Enthaltung',
   tagebuch: 'Seiten mit Datum für die nächsten 20 Handelstage zum Schreiben',
@@ -41,8 +41,10 @@ function openInputs(p) {
   return (p.open ?? []).map((o, i) => {
     const id = `rmb-${esc(p.id).replace(/[^\w-]/g, '_')}-${i}`;
     if (o.field === 'qty') {
+      // angekreuzte Mengen als Auswahl, frei überschreibbar
+      const nums = (o.cands ?? []).filter((c) => Number.isInteger(c));
       return `<div class="rmb-open"><label for="${id}">${esc(o.label)} <span class="muted small">(${esc(o.why)})</span></label>
-        <input id="${id}" type="number" min="${p.type === 'ipo' ? 0 : 1}" max="9999" step="1" inputmode="numeric" data-rmf="${esc(o.field)}" placeholder="Stück"></div>`;
+        <input id="${id}" type="number" min="${p.type === 'ipo' ? 0 : 1}" max="99999" step="1" inputmode="numeric" data-rmf="${esc(o.field)}" placeholder="Stück"${nums.length ? ` list="${id}-l"` : ''}>${nums.length ? `<datalist id="${id}-l">${nums.map((n) => `<option value="${n}"></option>`).join('')}</datalist>` : ''}</div>`;
     }
     const cands = o.cands?.length ? o.cands : [];
     return `<fieldset class="rmb-open"><legend>${esc(o.label)} <span class="muted small">(${esc(o.why)})</span></legend>
@@ -95,10 +97,14 @@ export function backHtml(st, tab = 'vorschlaege', diary = null) {
       ${open.length ? `<ul class="rmb-list" role="list">${open.map(proposalHtml).join('')}</ul>` : '<p class="muted small">Keine offenen Vorschläge. Fülle ein Formular auf dem reMarkable aus und drücke „Formulare abholen“.</p>'}
       ${done.length ? `<details class="rmb-done"><summary>Erledigt und verfallen (${done.length})</summary><ul class="rmb-list" role="list">${done.map(proposalHtml).join('')}</ul></details>` : ''}`;
   } else if (tab === 'formulare') {
-    body = `<p class="small">Formulare kommen in den Ordner „WiBoSim“ auf deinem reMarkable. Jedes gilt <b>3 Handelstage</b>; danach verfällt es. Kreuze deutlich – verschrieben? Kästchen ganz ausmalen, dann zählt es nicht.</p>
+    const fo = st.folders ?? { formulare: 'WiBoSim/Formulare', erledigt: 'WiBoSim/Formulare/Erledigt' };
+    const au = st.auto ?? {};
+    body = `<p class="small">Formulare kommen in den Ordner „${esc(fo.formulare)}“ auf deinem reMarkable. Jedes gilt <b>3 Handelstage</b>; danach verfällt es. Abgeholte und verfallene wandern nach „${esc(fo.erledigt)}“ – dort erkannte Kreuze bleiben hier bestätigbar, solange das Formular gilt.</p>
+      <p class="small">Ein Kreuz je Frage, deutlich ins Kästchen. Mengen gibt es fest (1, 5, 10, 25, 50, 100, 250, 500, 1000; „alle“ nur beim Verkauf ganzer Bestände) – zwei angekreuzte Mengen sind unklar. Verschrieben? Kästchen ganz ausmalen, dann zählt es nicht.</p>
+      <p class="muted small">${au.on ? `Täglich mit der Morgenausgabe${au.time ? ` (${esc(au.time)})` : ''}: alle Formulare mit Inhalt, zusammen eine Sendung.` : 'Täglich mit der Morgenausgabe: aus – einschalten unter Profil &amp; Einstellungen → reMarkable.'}${au.slots?.length ? ` Solange Formulare offen sind, holt WiBoSim sie alle 15 Minuten bis 2 Stunden ab, an Handelstagen zusätzlich um ${esc(au.slots.join(', '))} Uhr.` : ''}</p>
       <ul class="rmb-send" role="list">${(st.kinds ?? []).map((k) => `<li><button type="button" class="btn ghost small" data-rmb="senden" data-kind="${esc(k.id)}" ${st.state === 'abgelaufen' ? 'disabled' : ''}>${icon(k.id === 'tagebuch' ? 'book' : 'doc')} ${esc(k.label)} senden</button> <span class="muted small">${esc(FORM_HINT[k.id] ?? '')}</span></li>`).join('')}</ul>
       <p class="muted small">Heute ${st.daily?.used ?? 0} von ${st.daily?.max ?? '?'} Sendungen. Abholen zählt nicht mit.</p>
-      ${st.forms.length ? `<table class="rmb-forms small"><thead><tr><th scope="col">Formular</th><th scope="col">Zustand</th><th scope="col">gültig bis</th></tr></thead><tbody>${st.forms.map((x) => `<tr><td>${esc(x.title)} <span class="muted">${esc(x.id)}</span>${x.err ? `<br><span class="down">${esc(x.err)}</span>` : ''}${x.missing && x.state === 'offen' ? '<br><span class="warn">auf dem Gerät nicht gefunden (umbenannt oder gelöscht?)</span>' : ''}${x.alt ? '<br><span class="warn">Lage nicht eindeutig – Kreuze prüfen</span>' : ''}</td><td>${esc(STATE[x.state] ?? x.state)}${x.open ? ` · ${x.open} offen` : ''}${x.fetchedAt ? `<br><span class="muted">abgeholt ${esc(ago(x.fetchedAt))}</span>` : ''}</td><td>${x.kind === 'tagebuch' ? '–' : esc(new Date(x.expires).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' }))}</td></tr>`).join('')}</tbody></table>` : '<p class="muted small">Noch kein Formular gesendet.</p>'}`;
+      ${st.forms.length ? `<table class="rmb-forms small"><thead><tr><th scope="col">Formular</th><th scope="col">Zustand</th><th scope="col">gültig bis</th></tr></thead><tbody>${st.forms.map((x) => `<tr><td>${esc(x.title)} <span class="muted">${esc(x.id)}</span>${x.err ? `<br><span class="down">${esc(x.err)}</span>` : ''}${x.missing && x.state === 'offen' ? '<br><span class="warn">auf dem Gerät nicht gefunden (umbenannt oder gelöscht?)</span>' : ''}${x.alt ? '<br><span class="warn">Lage nicht eindeutig – Kreuze prüfen</span>' : ''}</td><td>${esc(STATE[x.state] ?? x.state)}${x.open ? ` · ${x.open} offen` : ''}${x.auto ? '<br><span class="muted">mit der Morgenausgabe</span>' : ''}${x.dir ? `<br><span class="muted">Ordner ${esc(x.dir)}</span>` : ''}${x.fetchedAt ? `<br><span class="muted">abgeholt ${esc(ago(x.fetchedAt))}</span>` : ''}</td><td>${x.kind === 'tagebuch' ? '–' : esc(new Date(x.expires).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' }))}</td></tr>`).join('')}</tbody></table>` : '<p class="muted small">Noch kein Formular gesendet.</p>'}`;
   } else {
     const d = diary;
     body = `<p class="small">Schreib in die Vorlage „WiBoSim Tagebuch“ (je Seite ein Handelstag) oder lege eigene Notizbücher in den Ordner „WiBoSim/Tagebuch“. Neue und geänderte Seiten kommen beim Abholen als Bild hierher. Ohne Texterkennung – gesucht wird nach Datum.</p>

@@ -4,9 +4,11 @@
 // Drei Teile, alle ohne Zufall und ohne pdfkit im Hauptthread:
 // - formModel(): Inhalt aus dem Spielstand (Werte aus Depot und Merkliste, offene Börsengänge, Tippfragen, Versammlungen).
 // - formLayout(): feste Lage jedes Kästchens in pt (Ursprung oben links, wie pdfkit) je Gerät. Diese Lage wird mit dem
-//   Formular gespeichert und beim Zurücklesen mit den Strichen verglichen (rueck.js). Kästchen und Abstände sind bewusst
-//   groß (Move: ≈ 16,5 pt ≈ 5,8 mm, Abstand ≥ 4,5 pt; große Geräte bis 24 pt), damit kleine Abweichungen der Abbildung
-//   nicht schaden. In den Ecken jeder Seite Passermarken (Ring mit Kreuz) als Bezug fürs Auge und für Overlays.
+//   Formular gespeichert und beim Zurücklesen mit den Strichen verglichen (rueck.js). Ein Raster für alle Formulare
+//   (geometry): gleich große Kästchen auf denselben Spalten (Move 13 pt ≈ 4,6 mm, große Geräte 18,4 pt ≈ 6,5 mm).
+//   Stückzahlen nur über feste Mengen (QTY_STEPS, dazu „alle“ bei Depotbestand). Gespeicherte Formulare älterer Fassung
+//   (Stückzahl als Ziffernzeilen) behalten ihre Lage und werden weiter ausgewertet. In den Ecken jeder Seite
+//   Passermarken (Ring mit Kreuz) als Bezug fürs Auge und für Overlays.
 // - FORM_DRAW: Satz als PDF (läuft im PDF-Worker, pdfjob.js) genau an den Koordinaten aus formLayout().
 //
 // Jedes Formular trägt eine eindeutige Kennung (z. B. „OM-7K3QX“) im Kopf, im Fuß jeder Seite und im Dateinamen.
@@ -26,7 +28,9 @@ export const FORM_IDS = Object.keys(FORM_KINDS);
 /** Formulare mit Ankreuzfeldern (das Tagebuch ist frei) */
 export const CHECK_KINDS = ['ordermappe', 'zeichnung', 'tippbogen', 'stimmzettel'];
 export const VALID_TRADING_DAYS = 3;
-export const MAX_ROWS = { ordermappe: 8, zeichnung: 4, tippbogen: 8, stimmzettel: 4 };
+export const MAX_ROWS = { ordermappe: 10, zeichnung: 4, tippbogen: 8, stimmzettel: 4 };
+/** feste Mengen zum Ankreuzen (Ordermappe, Zeichnungsschein) */
+export const QTY_STEPS = Object.freeze([1, 5, 10, 25, 50, 100, 250, 500, 1000]);
 export const LIMIT_STEPS = [{ v: 'markt', l: 'Markt', pct: 0 }, { v: '1', l: '1 %', pct: 1 }, { v: '2', l: '2 %', pct: 2 }, { v: '5', l: '5 %', pct: 5 }];
 export const VALID_OPTS = [{ v: 'heute', l: 'heute' }, { v: 'woche', l: '1 Woche' }];
 export const CONF_OPTS = [{ v: '1', l: 'vorsichtig' }, { v: '2', l: 'normal' }, { v: '3', l: 'sicher' }];
@@ -123,98 +127,147 @@ export function formDocName(m) {
 }
 
 // ================================================================ Lage der Felder
-/** Maße je Gerät (pt) */
+/**
+ * Maße je Gerät (pt). Ein Raster für alle Formulare: links eine Spalte für Zeilenbeschriftungen („Stück“, „Limit“), rechts
+ * n gleich breite Spalten (Move 6, Paper Pro 10; reMarkable 2 6, weil dort zehn Spalten die Beschriftungen nicht fassen).
+ * Jedes Kästchen steht am Anfang einer Spalte, die Beschriftung rechts daneben. Die letzte Spalte ist breiter (Platz für
+ * „Verkauf“, „1 Woche“, „streichen“ bis zum rechten Rand). Alle Kästchen gleich groß, gleiche Strichstärke:
+ * Move 13 pt ≈ 4,6 mm (Untergrenze für die Erkennung: 12 pt), Paper Pro und reMarkable 2 18,4 pt ≈ 6,5 mm.
+ */
 export function geometry(dev) {
-  const d = DEVICES[dev] ?? DEVICES.move;
-  const [W, H] = pageSize(dev);
+  const id = DEVICES[dev] ? dev : 'move';
+  const d = DEVICES[id];
+  const [W, H] = pageSize(id);
   const s = d.s;
-  const M = 14 * s, labelW = 26 * s, gap = 4 * s;
-  const usable = W - 2 * M;
-  const b = Math.max(14, Math.min(24 * s, (usable - labelW - 9 * gap) / 10));
-  return { dev: DEVICES[dev] ? dev : 'move', W, H, s, M, usable, labelW, gap, b, cellW: (usable - labelW) / 4, head1: 62 * s, head2: 36 * s, foot: 18 * s };
+  const M = 14 * s, usable = W - 2 * M;
+  const big = id !== 'move';
+  const b = big ? 18.4 : 13;
+  const fs = big ? 7 : 6.2;                       // Beschriftung der Kästchen (InterSemi)
+  const tg = big ? 2.6 : 1.9;                     // Abstand Kästchen → Beschriftung
+  const labelW = big ? 26 : 19;                   // Zeilenbeschriftung („Stück“, „Limit“)
+  const lastW = b + tg + (big ? 28.5 : 24.5);     // letzte Spalte: Kästchen und längste Beschriftung („1 Woche“)
+  const need = fs * 2.84 + 1;                     // breiteste Beschriftung einer normalen Spalte („Markt“) und Luft
+  let n = 10, cw = (usable - labelW - lastW) / (n - 1);
+  if (cw - b - tg < need) { n = 6; cw = (usable - labelW - lastW) / (n - 1); }
+  const rowGap = big ? 5.5 * s : 4.5;
+  return {
+    dev: id, W, H, s, M, usable, labelW, b, fs, tg, n, cw, x0: M + labelW, rowGap, pitch: b + rowGap,
+    head1: 57 * s, head2: 34 * s, labFs: big ? 6 * s : 5.8, foot: 18 * s, formFoot: 13 * s,
+    // ältere Namen (Tagebuch, Satz älterer gespeicherter Formulare)
+    gap: 4 * s, cellW: (usable - labelW) / 4,
+  };
 }
 const R1 = (x) => Math.round(x * 10) / 10;
+/** Breite eines Texts grob geschätzt (Inter, ohne Schriftmessung – die Lage muss rein rechnerisch entstehen) */
+const estW = (t, size) => String(t ?? '').length * size * 0.56;
+
+/** Fassung der Lage: 1 = Stückzahl als Ziffernzeilen (bis 0.193), 2 = Raster mit festen Mengen */
+export const LAYOUT_V = 2;
 
 /**
- * Lage aller Kästchen und Blöcke. groups: [{key, row, label, opts: [{v, l, p, x, y, w, h}]}], blocks: [{row, p, x, y, w, h, title}].
- * Rein rechnerisch (keine Schriftmessung): Texte werden beim Satz in feste Flächen eingepasst.
+ * Lage aller Kästchen und Blöcke (Fassung 2). groups: [{key, row, label, opts: [{v, l, p, x, y, w, h}], nolabel?, cap?}],
+ * blocks: [{row, p, x, y, w, h, title, head?, item?}], caps: [{p, x, y, l, align}] (Spaltenköpfe und Beschriftungen in
+ * einer Zeile). Rein rechnerisch (keine Schriftmessung): Texte werden beim Satz in feste Flächen eingepasst.
+ * Gespeicherte Formulare behalten ihre Lage (auch Fassung 1 mit Ziffernzeilen) – ausgewertet wird immer die gespeicherte.
  */
 export function formLayout(m, dev) {
   const G = geometry(dev);
-  const { M, usable, labelW, b, gap, cellW, s, H } = G;
-  const groups = [], blocks = [];
+  const { M, usable, b, s, n, cw, x0, pitch, rowGap, H } = G;
+  const groups = [], blocks = [], caps = [];
   let page = 0, y = M + G.head1;
-  const bottom = H - M - G.foot;
+  const bottom = H - M - G.formFoot;
   const fit = (h) => { if (y + h > bottom && y > M + G.head2 + 1) { page++; y = M + G.head2; } };
-  const box = (x, yy) => ({ p: page, x: R1(x), y: R1(yy), w: R1(b), h: R1(b) });
-  const optRow = (key, row, label, opts, yy, { cols = 4, x0 = M + labelW, cw = cellW } = {}) => {
-    const g = { key, row, label, opts: [] };
-    opts.forEach((o, i) => { const c = i % cols, r = Math.floor(i / cols); g.opts.push({ v: o.v, l: o.l, ...box(x0 + c * cw, yy + r * (b + 6 * s)) }); });
-    groups.push(g);
-    return Math.ceil(opts.length / cols) * (b + 6 * s);
-  };
-  const digits = (row, yy) => {
-    // Kopfzeile mit 0 … 9, darunter Tausender, Hunderter, Zehner, Einer
-    const y0 = yy + 9 * s;
-    ['q3', 'q2', 'q1', 'q0'].forEach((q, r) => {
-      const g = { key: `${row}.${q}`, row, label: ['Tausender', 'Hunderter', 'Zehner', 'Einer'][r], place: 10 ** (3 - r), opts: [] };
-      for (let d = 0; d <= 9; d++) g.opts.push({ v: String(d), l: String(d), ...box(M + labelW + d * (b + gap), y0 + r * (b + gap)) });
-      groups.push(g);
+  const colX = (i) => x0 + i * cw;
+  const box = (c, yy) => ({ p: page, x: R1(colX(c)), y: R1(yy), w: R1(b), h: R1(b) });
+  /** Gruppe in Rasterzeilen: Optionen nacheinander ab Spalte `from`, je Option `span` Spalten; liefert die Zahl der Zeilen */
+  const place = (key, row, label, opts, yy, { span = 1, from = 0, at = null, nolabel = false, cap = false } = {}) => {
+    const g = { key, row, label, opts: [], ...(nolabel ? { nolabel: true } : {}), ...(cap ? { cap: true } : {}) };
+    const per = Math.max(1, Math.floor((n - from) / span));
+    let rows = 0;
+    opts.forEach((o, i) => {
+      const c = at ? at[i] : from + (i % per) * span, r = at ? 0 : Math.floor(i / per);
+      rows = Math.max(rows, r + 1);
+      g.opts.push({ v: o.v, l: o.l, ...box(c, yy + r * pitch) });
     });
-    return 9 * s + 4 * (b + gap);
+    groups.push(g);
+    return rows;
   };
+  const spanFor = (labels) => {
+    const w = Math.max(...labels.map((l) => estW(l, G.fs)));
+    for (let k = 1; k <= n; k++) if ((k === n ? usable - G.labelW - (k - 1) * cw : k * cw) - b - G.tg - 1 >= w) return k;
+    return n;
+  };
+  const rowsH = (k) => k * pitch - rowGap;
+  const hT = 17 * s, sep = 5 * s;
   for (const row of m.rows ?? []) {
     if (row.type === 'order') {
-      const hT = Math.max(24 * s, b + 6 * s);
-      const h = hT + 2 * s + 9 * s + 4 * (b + gap) + 3 * s + 2 * (b + 7 * s) + 6 * s;
+      const qty = [...QTY_STEPS.map((q) => ({ v: String(q), l: de(q) })), ...(row.held > 0 ? [{ v: 'alle', l: 'alle' }] : [])];
+      const qRows = Math.ceil(qty.length / n);
+      // Kauf/Verkauf in der Titelzeile, darunter im selben Zeilenabstand die Mengen, dann Limit und Gültigkeit
+      const off = Math.max(0, (hT - b) / 2);
+      const h = off + (qRows + 1) * pitch + b + sep;
       fit(h);
       const y0 = y;
-      blocks.push({ row: row.key, p: page, x: M, y: R1(y0), w: R1(usable), h: R1(h), title: `${row.symbol} · ${row.name}` });
-      optRow(`${row.key}.side`, row.key, 'Auftrag', [{ v: 'buy', l: 'Kauf' }, { v: 'sell', l: 'Verkauf' }], y0 + (hT - b) / 2 - 1 * s, { cols: 2, x0: M + usable - 2 * cellW + 4 * s });
-      let yy = y0 + hT + 2 * s;
-      yy += digits(row.key, yy) + 3 * s;
-      yy += optRow(`${row.key}.lim`, row.key, 'Limit', LIMIT_STEPS, yy + 1 * s) + 1 * s;
-      optRow(`${row.key}.val`, row.key, 'Gültig', VALID_OPTS, yy + 1 * s);
+      blocks.push({ row: row.key, p: page, x: M, y: R1(y0), w: R1(usable), h: R1(h), title: `${row.symbol} · ${row.name}`, textW: R1(colX(n - 2) - M - 4 * s) });
+      place(`${row.key}.side`, row.key, 'Auftrag', [{ v: 'buy', l: 'Kauf' }, { v: 'sell', l: 'Verkauf' }], y0 + off, { at: [n - 2, n - 1], nolabel: true });
+      let yy = y0 + off + pitch;
+      place(`${row.key}.qty`, row.key, 'Stück', qty, yy);
+      yy += qRows * pitch;
+      place(`${row.key}.lim`, row.key, 'Limit', LIMIT_STEPS, yy);
+      place(`${row.key}.val`, row.key, 'Gültig', VALID_OPTS, yy, { at: [n - 2, n - 1], nolabel: true });
+      if (n - 2 >= LIMIT_STEPS.length + 2) caps.push({ p: page, x: R1(colX(n - 2) - 4 * s), y: R1(yy + (b - G.fs) / 2), l: 'Gültig', align: 'right', label: true });
       y = y0 + h;
     } else if (row.type === 'ipo') {
-      const hT = 26 * s;
-      const h = hT + 2 * s + 9 * s + 4 * (b + gap) + 3 * s + (b + 7 * s) + 6 * s;
+      const qty = [...QTY_STEPS.map((q) => ({ v: String(q), l: de(q) })), { v: '0', l: 'streichen' }];
+      const at = qty.map((_, i) => (i < QTY_STEPS.length ? i % n : Math.max(QTY_STEPS.length % n, n - 2)));
+      const rowOf = qty.map((_, i) => (i < QTY_STEPS.length ? Math.floor(i / n) : Math.floor((QTY_STEPS.length - 1) / n) + (QTY_STEPS.length % n === 0 ? 1 : 0)));
+      const qRows = Math.max(...rowOf) + 1;
+      const h = hT + 2 * s + rowsH(qRows) + sep;
       fit(h);
       const y0 = y;
-      blocks.push({ row: row.key, p: page, x: M, y: R1(y0), w: R1(usable), h: R1(h), title: `${row.symbol} · ${row.name}` });
-      let yy = y0 + hT + 2 * s;
-      yy += digits(row.key, yy) + 3 * s;
-      optRow(`${row.key}.del`, row.key, 'Streichen', [{ v: 'del', l: 'Zeichnung streichen (0 Stück)' }], yy + 1 * s, { cols: 1, cw: usable - labelW });
+      blocks.push({ row: row.key, p: page, x: M, y: R1(y0), w: R1(usable), h: R1(h), title: `${row.symbol} · ${row.name}`, textW: R1(usable) });
+      const yy = y0 + hT + 2 * s;
+      const g = { key: `${row.key}.qty`, row: row.key, label: 'Stück', opts: qty.map((o, i) => ({ v: o.v, l: o.l, ...box(at[i], yy + rowOf[i] * pitch) })) };
+      groups.push(g);
       y = y0 + h;
     } else if (row.type === 'tip') {
-      const long = row.options.length > 4 || row.options.some((o) => o.l.length > 9);
-      const cols = long ? 2 : 4;
-      const hQ = 30 * s;
-      const rowsN = Math.ceil(row.options.length / cols);
-      const h = hQ + rowsN * (b + 6 * s) + (b + 6 * s) + 8 * s;
+      const lines = Math.max(1, Math.min(3, Math.ceil((String(row.text ?? '').length * 7 * s * 0.53) / usable)));
+      const hQ = lines * 8.6 * s + 3 * s;
+      const span = spanFor(row.options.map((o) => o.l));
+      const per = Math.max(1, Math.floor(n / span));
+      const oRows = Math.ceil(row.options.length / per);
+      const cSpan = spanFor(CONF_OPTS.map((o) => o.l));
+      const h = hQ + rowsH(oRows + 1) + sep;
       fit(h);
       const y0 = y;
-      blocks.push({ row: row.key, p: page, x: M, y: R1(y0), w: R1(usable), h: R1(h), title: row.text });
+      blocks.push({ row: row.key, p: page, x: M, y: R1(y0), w: R1(usable), h: R1(h), title: row.text, lines });
       let yy = y0 + hQ;
-      yy += optRow(`${row.key}.opt`, row.key, 'Tipp', row.options, yy, { cols, cw: (usable - labelW) / cols });
-      optRow(`${row.key}.conf`, row.key, 'Sicher', CONF_OPTS, yy, { cols: 3, cw: (usable - labelW) / 3 });
+      yy += place(`${row.key}.opt`, row.key, 'Tipp', row.options, yy, { span }) * pitch;
+      place(`${row.key}.conf`, row.key, 'Sicher', CONF_OPTS, yy, { span: cSpan });
       y = y0 + h;
     } else if (row.type === 'agm') {
-      const hT = 24 * s;
-      fit(hT + 46 * s);
-      blocks.push({ row: row.key, p: page, x: M, y: R1(y), w: R1(usable), h: R1(hT), title: `${row.symbol} · ${row.name}`, head: true });
-      y += hT;
-      for (const it of row.items) {
-        const h = 20 * s + (b + 6 * s) + 4 * s;
-        fit(h);
-        blocks.push({ row: row.key, item: it.key, p: page, x: M, y: R1(y), w: R1(usable), h: R1(h), title: `${it.n}. ${it.title}` });
-        optRow(`${row.key}.${it.key}`, row.key, `TOP ${it.n}`, VOTE_OPTS, y + 20 * s, { cols: 3, cw: (usable - labelW) / 3 });
+      // Stimmzettel: Text links, die drei Kästchen in den letzten drei Spalten, Spaltenköpfe einmal je Versammlung
+      const hT2 = 19 * s, hC = 9 * s;
+      const textW = colX(n - 3) - M - 4 * s;
+      const perLine = Math.max(10, Math.floor(textW / (6.6 * s * 0.53)));
+      fit(hT2 + hC + pitch + 8 * s);
+      blocks.push({ row: row.key, p: page, x: M, y: R1(y), w: R1(usable), h: R1(hT2), title: `${row.symbol} · ${row.name}`, head: true });
+      y += hT2;
+      const capsAt = (yy) => VOTE_OPTS.forEach((o, i) => caps.push({ p: page, x: R1(colX(n - 3 + i) + b / 2), y: R1(yy), l: o.l, align: 'center' }));
+      capsAt(y);
+      y += hC;
+      row.items.forEach((it) => {
+        const lines = Math.max(1, Math.min(3, Math.ceil(`${it.n}. ${it.title}`.length / perLine)));
+        const h = Math.max(pitch, lines * 7.8 * s + 3 * s) + 2 * s;
+        if (y + h > bottom && y > M + G.head2 + 1) { page++; y = M + G.head2; capsAt(y); y += hC; }
+        blocks.push({ row: row.key, item: it.key, p: page, x: M, y: R1(y), w: R1(usable), h: R1(h), title: `${it.n}. ${it.title}`, lines, textW: R1(textW), boxY: R1(y + (h - 2 * s - b) / 2) });
+        place(`${row.key}.${it.key}`, row.key, `TOP ${it.n}`, VOTE_OPTS, y + (h - 2 * s - b) / 2, { at: [n - 3, n - 2, n - 1], nolabel: true, cap: true });
         y += h;
-      }
-      y += 6 * s;
+      });
+      y += 5 * s;
     }
   }
-  return { W: R1(G.W), H: R1(G.H), dev: G.dev, b: R1(b), pages: page + 1, groups, blocks };
+  return { v: LAYOUT_V, W: R1(G.W), H: R1(G.H), dev: G.dev, b: R1(b), n, pages: page + 1, groups, blocks, caps };
 }
 
 /** Lage der Hilfslinien einer Tagebuchseite (Satz und Darstellung im Spiel) */
@@ -227,6 +280,8 @@ export function diaryGuides(dev) {
 }
 
 // ================================================================ Satz (PDF-Worker)
+/** Strichstärke aller Kästchen (pt) */
+const BOX_LW = 0.8;
 /** Passermarke: Ring mit Kreuz */
 function mark(doc, x, y, r) {
   doc.save().lineWidth(0.7).strokeColor(C.ink).circle(x, y, r).stroke()
@@ -261,40 +316,62 @@ function wrapN(doc, t, f, size, w, n) {
 }
 const txt = (doc, t, x, y, f, size, color = C.ink, o = {}) => { doc.font(f).fontSize(size).fillColor(color).text(String(t), x, y, { lineBreak: false, ...o }); };
 
+const HINTS = {
+  ordermappe: 'Limit: Kauf unter, Verkauf über dem Kurs; leer = Markt, heute. „alle“ = ganzer Bestand, nur beim Verkauf.',
+  zeichnung: 'Je Börsengang eine Menge; „streichen“ löscht deine Zeichnung. Reserviert wird der Höchstpreis.',
+  tippbogen: 'Je Frage eine Antwort; Sicherheit leer = normal.',
+  stimmzettel: 'Je Punkt Ja, Nein oder Enthaltung; leer = keine Stimme.',
+};
+
 function header(doc, m, G, pageIdx, pages) {
   const { M, usable, s } = G;
   const right = `Formular ${m.id}`;
   txt(doc, `WIBOSIM · ${m.title.toUpperCase()}`, M, M, F.b, 6 * s, C.accent, { characterSpacing: 0.5 });
   txt(doc, right, M + usable - (doc.font(F.b).fontSize(8.5 * s).widthOfString(right)), M - 1 * s, F.b, 8.5 * s, C.ink);
   if (pageIdx === 0) {
-    txt(doc, m.title, M, M + 9 * s, F.d, 15 * s);
-    txt(doc, fitW(doc, `${m.player} · erstellt ${m.created} · gültig bis ${m.valid}${m.kind === 'tagebuch' ? '' : ` (${VALID_TRADING_DAYS} Handelstage)`}`, F.r, 6.4 * s, usable), M, M + 28 * s, F.r, 6.4 * s, C.grey);
-    const hint = m.kind === 'ordermappe'
-      ? 'Limit: Kauf unter, Verkauf über dem Kurs. Leer = Markt, heute.'
-      : '';
-    const lines = wrapN(doc, `Deutlich ankreuzen, verschrieben: Kästchen ausmalen. ${hint} Gilt erst nach Bestätigung im Spiel.`, F.r, 6 * s, usable, 2);
-    lines.forEach((l, i) => txt(doc, l, M, M + 38 * s + i * 7.6 * s, F.r, 6 * s, C.ink));
-    doc.save().moveTo(M, M + G.head1 - 5 * s).lineTo(M + usable, M + G.head1 - 5 * s).lineWidth(0.8).strokeColor(C.ink).stroke().restore();
+    txt(doc, m.title, M, M + 7 * s, F.d, 14 * s);
+    txt(doc, fitW(doc, `${m.player} · erstellt ${m.created} · gültig bis ${m.valid}${m.kind === 'tagebuch' ? '' : ` (${VALID_TRADING_DAYS} Handelstage)`}`, F.r, 6.2 * s, usable), M, M + 24.5 * s, F.r, 6.2 * s, C.grey);
+    const lines = wrapN(doc, `Deutlich ins Kästchen kreuzen, je Frage nur eines; verschrieben: Kästchen ausmalen. ${HINTS[m.kind] ?? ''} Gilt erst nach Bestätigung im Spiel.`, F.r, 5.8 * s, usable, 3);
+    lines.forEach((l, i) => txt(doc, l, M, M + 32.3 * s + i * 6.8 * s, F.r, 5.8 * s, C.ink));
+    const ry = (m.layout?.v ?? 1) >= 2 ? M + G.head1 - 2 * s : M + 62 * s - 5 * s;
+    doc.save().moveTo(M, ry).lineTo(M + usable, ry).lineWidth(0.8).strokeColor(C.ink).stroke().restore();
   } else {
     txt(doc, `${m.title} · Fortsetzung`, M, M + 10 * s, F.sb, 9 * s);
-    doc.save().moveTo(M, M + G.head2 - 6 * s).lineTo(M + usable, M + G.head2 - 6 * s).lineWidth(0.6).strokeColor(C.ink).stroke().restore();
+    const ry = (m.layout?.v ?? 1) >= 2 ? M + G.head2 - 5 * s : M + 36 * s - 6 * s;
+    doc.save().moveTo(M, ry).lineTo(M + usable, ry).lineWidth(0.6).strokeColor(C.ink).stroke().restore();
   }
   const foot = `Formular ${m.id} · Seite ${pageIdx + 1} von ${pages} · WiBoSim · fiktive Spielwelt Wiborien`;
   txt(doc, fitW(doc, foot, F.r, 5.6 * s, usable), M, G.H - M - 8 * s, F.r, 5.6 * s, C.grey);
 }
 
+/** Kästchen mit Beschriftung rechts daneben (bis zum nächsten Kästchen derselben Zeile bzw. zum rechten Rand) */
 function drawBoxes(doc, lay, pg, G) {
-  const fs = Math.min(7.4, 6.6 * G.s + 0.4);
+  const v2 = (lay.v ?? 1) >= 2;
+  const fs = v2 ? G.fs : Math.min(7.4, 6.6 * G.s + 0.4);
+  const tg = v2 ? G.tg : 2.6 * G.s;
+  const all = lay.groups.flatMap((g) => g.opts.filter((o) => o.p === pg));
+  const right = G.M + G.usable + 2 * G.s;
   for (const g of lay.groups) {
+    const digits = /^q\d$/.test(g.key.split('.').pop());
     for (const o of g.opts) {
       if (o.p !== pg) continue;
-      doc.save().rect(o.x, o.y, o.w, o.h).lineWidth(0.9).strokeColor(C.ink).stroke().restore();
-      if (/^q\d$/.test(g.key.split('.').pop())) continue;   // Ziffern: Beschriftung steht über der Spalte
-      const avail = (g.opts.length === 1 ? G.usable - G.labelW : g.opts.length > 1 && g.opts[1].p === o.p && g.opts[1].y === o.y ? Math.abs(g.opts[1].x - g.opts[0].x) : G.cellW) - o.w - 4 * G.s;
-      txt(doc, fitW(doc, o.l, F.sb, fs, Math.max(12, avail)), o.x + o.w + 2.6 * G.s, o.y + (o.h - fs) / 2, F.sb, fs, C.ink);
+      doc.save().rect(o.x, o.y, o.w, o.h).lineWidth(v2 ? BOX_LW : 0.9).strokeColor(C.ink).stroke().restore();
+      if (digits || g.cap) continue;   // Ziffern bzw. Stimmzettel: Beschriftung steht über der Spalte
+      const next = all.filter((q) => Math.abs(q.y - o.y) < 0.5 && q.x > o.x + 0.5).reduce((a, q) => Math.min(a, q.x), right);
+      const avail = next - (o.x + o.w + tg) - 1;
+      txt(doc, fitW(doc, o.l, F.sb, fs, Math.max(10, avail)), o.x + o.w + tg, o.y + (o.h - fs * 0.96) / 2, F.sb, fs, C.ink);
     }
     const first = g.opts[0];
-    if (first?.p === pg && g.label && !/\.(q\d|side|del)$/.test(g.key)) txt(doc, fitW(doc, g.label, F.b, 6 * G.s, G.labelW - 2), G.M, first.y + (first.h - 6 * G.s) / 2, F.b, 6 * G.s, C.grey);
+    const noLab = g.nolabel || (!v2 && /\.(q\d|side|del)$/.test(g.key));
+    const lf = v2 ? G.labFs : 6 * G.s;
+    if (first?.p === pg && g.label && !noLab) txt(doc, fitW(doc, g.label, F.b, lf, G.labelW - 0.8), G.M, first.y + (first.h - lf) / 2, F.b, lf, C.grey);
+  }
+  for (const c of lay.caps ?? []) {
+    if (c.p !== pg) continue;
+    const size = c.label ? G.labFs : 5.9 * G.s, f = c.label ? F.b : F.sb;
+    doc.font(f).fontSize(size);
+    const w = doc.widthOfString(c.l);
+    txt(doc, c.l, c.align === 'right' ? c.x - w : c.align === 'center' ? c.x - w / 2 : c.x, c.y, f, size, C.grey);
   }
 }
 
@@ -303,43 +380,50 @@ export async function formPdf(m, { dev = 'move' } = {}) {
   if (!(await pdfReady())) throw new Error('PDF-Erzeugung nicht verfügbar (Paket pdfkit fehlt)');
   const G = geometry(dev);
   const lay = m.layout ?? formLayout(m, dev);
+  const mm = { ...m, layout: lay };
+  const v2 = (lay.v ?? 1) >= 2;
   const { doc, done } = newDoc({ Title: `${m.title} ${m.id}`, Author: 'WiBoSim', Subject: `${m.title} zum Ankreuzen (Formular ${m.id})`, Keywords: `WiBoSim, Formular, ${m.id}` });
   const s = G.s;
   const byRow = new Map((m.rows ?? []).map((r) => [r.key, r]));
   for (let pg = 0; pg < lay.pages; pg++) {
     doc.addPage({ size: [G.W, G.H], margin: 0 });
     marks(doc, G.W, G.H, s);
-    header(doc, m, G, pg, lay.pages);
+    header(doc, mm, G, pg, lay.pages);
     for (const bl of lay.blocks) {
       if (bl.p !== pg) continue;
       const row = byRow.get(bl.row);
       if (!row) continue;
       const x = bl.x, y = bl.y, w = bl.w;
+      const tw = bl.textW ?? (w - 2 * G.cellW);
       if (row.type === 'order') {
-        txt(doc, fitW(doc, `${row.symbol}  ${row.name}`, F.b, 8.6 * s, w - 2 * G.cellW), x, y + 1.5 * s, F.b, 8.6 * s);
+        txt(doc, fitW(doc, `${row.symbol}  ${row.name}`, F.b, (v2 ? 8.2 : 8.6) * s, tw), x, y + (v2 ? 0.5 : 1.5) * s, F.b, (v2 ? 8.2 : 8.6) * s);
         const info = `Kurs ${de(row.ref, 2)} €${row.held ? ` · Depot ${de(row.held)} St.` : ' · Merkliste'}`;
-        txt(doc, fitW(doc, info, F.r, 6.2 * s, w - 2 * G.cellW), x, y + 13 * s, F.r, 6.2 * s, C.grey);
+        txt(doc, fitW(doc, info, F.r, (v2 ? 5.9 : 6.2) * s, tw), x, y + (v2 ? 10.5 : 13) * s, F.r, (v2 ? 5.9 : 6.2) * s, C.grey);
       } else if (row.type === 'ipo') {
-        txt(doc, fitW(doc, `${row.symbol}  ${row.name}`, F.b, 8.6 * s, w), x, y + 1.5 * s, F.b, 8.6 * s);
-        txt(doc, fitW(doc, `Spanne ${de(row.lo, 2)}–${de(row.hi, 2)} € · noch ${row.daysLeft} Tag${row.daysLeft === 1 ? '' : 'e'}${row.mine ? ` · bisher ${de(row.mine)} St.` : ''} · reserviert: Höchstpreis`, F.r, 6.2 * s, w), x, y + 13 * s, F.r, 6.2 * s, C.grey);
+        txt(doc, fitW(doc, `${row.symbol}  ${row.name}`, F.b, (v2 ? 8.2 : 8.6) * s, v2 ? tw : w), x, y + (v2 ? 0.5 : 1.5) * s, F.b, (v2 ? 8.2 : 8.6) * s);
+        txt(doc, fitW(doc, `Spanne ${de(row.lo, 2)}–${de(row.hi, 2)} € · noch ${row.daysLeft} Tag${row.daysLeft === 1 ? '' : 'e'}${row.mine ? ` · bisher ${de(row.mine)} St.` : ''} · reserviert: Höchstpreis`, F.r, (v2 ? 5.9 : 6.2) * s, w), x, y + (v2 ? 10.5 : 13) * s, F.r, (v2 ? 5.9 : 6.2) * s, C.grey);
       } else if (row.type === 'tip') {
-        wrapN(doc, row.text, F.sb, 7 * s, w, 3).forEach((l, i) => txt(doc, l, x, y + 1 * s + i * 8.6 * s, F.sb, 7 * s));
+        wrapN(doc, row.text, F.sb, 7 * s, w, bl.lines ?? 3).forEach((l, i) => txt(doc, l, x, y + 1 * s + i * 8.6 * s, F.sb, 7 * s));
       } else if (row.type === 'agm') {
         if (bl.head) {
-          txt(doc, fitW(doc, `Hauptversammlung ${row.symbol}  ${row.name}`, F.b, 8.6 * s, w), x, y + 2 * s, F.b, 8.6 * s);
-          txt(doc, fitW(doc, `Du stimmst mit ${de(row.qty)} Aktien ab · Ja / Nein / Enthaltung je Punkt`, F.r, 6.2 * s, w), x, y + 13.5 * s, F.r, 6.2 * s, C.grey);
+          txt(doc, fitW(doc, `Hauptversammlung ${row.symbol}  ${row.name}`, F.b, (v2 ? 8.2 : 8.6) * s, w), x, y + (v2 ? 1 : 2) * s, F.b, (v2 ? 8.2 : 8.6) * s);
+          txt(doc, fitW(doc, `Du stimmst mit ${de(row.qty)} Aktien ab · Ja / Nein / Enthaltung je Punkt`, F.r, (v2 ? 5.9 : 6.2) * s, w), x, y + (v2 ? 11 : 13.5) * s, F.r, (v2 ? 5.9 : 6.2) * s, C.grey);
+        } else if (v2) {
+          const ls = wrapN(doc, bl.title, F.sb, 6.6 * s, bl.textW, bl.lines ?? 2);
+          const ty = y + (bl.h - 2 * s - ls.length * 7.8 * s) / 2 + 0.6 * s;
+          ls.forEach((l, i) => txt(doc, l, x, ty + i * 7.8 * s, F.sb, 6.6 * s));
         } else {
           wrapN(doc, bl.title, F.sb, 6.8 * s, w, 2).forEach((l, i) => txt(doc, l, x, y + 1 * s + i * 8.2 * s, F.sb, 6.8 * s));
         }
       }
-      // Ziffernköpfe 0 … 9
+      // ältere Formulare (Fassung 1): Ziffernköpfe 0 … 9
       const q3 = lay.groups.find((g) => g.key === `${row.key}.q3`);
       if (q3 && q3.opts[0].p === pg && !bl.item) for (const o of q3.opts) { const t = o.l; doc.font(F.b).fontSize(6.4 * s); txt(doc, t, o.x + (o.w - doc.widthOfString(t)) / 2, o.y - 8.4 * s, F.b, 6.4 * s, C.grey); }
       // Trennlinie unter dem Block
       if (!bl.head) doc.save().moveTo(x, y + bl.h - 2.5 * s).lineTo(x + w, y + bl.h - 2.5 * s).lineWidth(0.4).strokeColor(C.rule).stroke().restore();
     }
     drawBoxes(doc, lay, pg, G);
-    // Zifferzeilen beschriften (T H Z E)
+    // ältere Formulare (Fassung 1): Ziffernzeilen beschriften
     for (const g of lay.groups) {
       const q = /\.q(\d)$/.exec(g.key);
       if (!q || g.opts[0].p !== pg) continue;

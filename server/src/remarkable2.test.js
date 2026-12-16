@@ -270,8 +270,8 @@ test('Tagesgrenze: Knopfdruck zählt mit, 429 darüber, Termin gilt als erledigt
   assert.equal(rm.view(a).daily.used, 3);
   await rm.drain();
   const names = cloud(rm.env).map((d) => d.path);
-  assert.ok(names.includes(`/WiBoSim/Analystenmappe ${syms[0]} 2026-12-16`), names.join(', '));
-  assert.ok(names.includes('/WiBoSim/WiBoSim Handbuch'));
+  assert.ok(names.includes(`/WiBoSim/Mappen/Analystenmappe ${syms[0]} 2026-12-16`), names.join(', '));
+  assert.ok(names.includes('/WiBoSim/Handbuch/WiBoSim Handbuch'));
   // geplante Ausgabe über der Grenze: ausgelassen, nicht jede Minute neu versucht
   rm.setPrefs(a, { abend: { on: true } });
   rm.tick(berlin(2026, 12, 16, 18, 0));
@@ -329,7 +329,7 @@ test('Auslöser: Börsengang, Hauptversammlung, Quartalszahlen, Firmenbericht �
   if (!(await P.pdfReady())) { t.skip('pdfkit nicht installiert'); store.close?.(); return; }
   await rm.drain();
   const docs = cloud(env).filter((d) => d.type === 'DocumentType');
-  const names = docs.map((d) => d.path.replace('/WiBoSim/', ''));
+  const names = docs.map((d) => d.path.split('/').pop());
   for (const re of [S.OWN_RE.hv, S.OWN_RE.prospekt, S.OWN_RE.mappe, S.OWN_RE.vorstand]) assert.ok(names.some((x) => re.test(x)), `${re} in ${names.join(', ')}`);
   for (const d of docs) assert.ok(d.size > 5000 && d.size < 3 * 1024 * 1024, `${d.path}: ${d.size}`);
   assert.equal(rm.stats.versendet, 4);
@@ -367,9 +367,11 @@ test('Aufräumen je Art nach Datum: Mappen aller Aktien zusammen, fremde und and
   fs.writeFileSync(`${env.RMAPI_FAKE_LOG}.cloud.json`, JSON.stringify({ docs }));
   rm.send(a, { kind: 'mappe', symbol: sym });
   await rm.drain();
-  const names = cloud(env).map((d) => d.path.replace('/WiBoSim/', '')).sort();
-  assert.ok(names.includes('Meine Notizen'));
-  assert.ok(names.includes('Abendbericht 2026-12-01'), 'andere Art bleibt');
+  const paths = cloud(env).map((d) => d.path);
+  const names = paths.map((x) => x.split('/').pop()).sort();
+  assert.ok(paths.includes('/WiBoSim/Meine Notizen'), 'fremdes Dokument bleibt, wo es ist');
+  assert.ok(paths.includes('/WiBoSim/Zeitung/Abendbericht 2026-12-01'), 'andere Art bleibt (in ihren Ordner verschoben)');
+  assert.ok(paths.filter((x) => x.includes('Analystenmappe')).every((x) => x.startsWith('/WiBoSim/Mappen/')), 'Mappen im Ordner Mappen');
   assert.deepEqual(names.filter((n) => n.startsWith('Analystenmappe')).sort(S.byStamp), ['Analystenmappe MMM 2026-12-03', 'Analystenmappe BBB 2026-12-04', `Analystenmappe ${sym} 2026-12-16`]);
   store.close?.();
 });

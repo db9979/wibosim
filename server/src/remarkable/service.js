@@ -21,6 +21,20 @@
 // Aktie auf der Merkliste), HV-Einladung an Aktionäre, Analystenmappe für Depotwerte am Vortag der Quartalszahlen (aus),
 // Vorstandsmappe nach dem Bericht der eigenen Firma (aus). Analystenmappe und Handbuch zusätzlich auf Knopfdruck (send).
 //
+// Formulare des Tages (Einstellung „Formulare täglich mit der Morgenausgabe“): an Handelstagen zur Uhrzeit der
+// Morgenausgabe alle Formulare, die an dem Tag Inhalt haben (Ordermappe, Tipp-Bogen, Zeichnungsschein nur bei laufendem
+// Börsengang, Stimmzettel nur bei offener Hauptversammlung) – jedes ein eigenes Dokument, zusammen EIN Auftrag
+// („formulare“), der als eine Sendung zählt (mit der Morgenausgabe zusammen eine). Vorher wird abgeholt; offene Formulare
+// derselben Arten von früheren Tagen gelten danach als erledigt und wandern nach WiBoSim/Formulare/Erledigt (ihre
+// Vorschläge bleiben bis zum Verfall bestätigbar). Abholen zusätzlich zu festen Zeiten an Handelstagen (kurz vor der
+// Eröffnung, mittags, 30 Minuten vor Schluss).
+//
+// Ordner auf dem Gerät (SUB): WiBoSim/Zeitung (Morgenausgabe, Wochenplan, Abend- und Wochenbericht), WiBoSim/Mappen
+// (Analystenmappe, Prospekt, HV-Einladung, Vorstandsmappe), WiBoSim/Formulare (nur offene), WiBoSim/Formulare/Erledigt,
+// WiBoSim/Tagebuch (Vorlage und eigene Notizbücher), WiBoSim/Handbuch. Ordner legt der Versand bei Bedarf an (mkdir).
+// Einmalig je Kopplung (rec.dirs) verschiebt der erste Auftrag die Dokumente der früheren flachen Ablage in /WiBoSim mit
+// `rmapi mv` in ihren Ordner – fehlertolerant (was nicht klappt, bleibt liegen und wird am alten Ort weiter abgeholt).
+//
 // Drosselung: höchstens N Sendungen je Spieler und Tag (Spielleitung remarkableDailyMax, Vorgabe 6; der Spieler kann
 // weniger wählen). Es zählt jeder eingereihte Auftrag außer dem Testversand – auch die Mappe auf Knopfdruck.
 // PDF-Satz im Worker-Thread (pdfjob.js): Der Hauptthread baut nur das Modell (wenige Millisekunden).
@@ -41,6 +55,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 export const FOLDER = 'WiBoSim';
+/** Unterordner im Ordner WiBoSim */
+export const SUB = Object.freeze({ zeitung: 'Zeitung', mappen: 'Mappen', formulare: 'Formulare', erledigt: 'Formulare/Erledigt', tagebuch: 'Tagebuch', handbuch: 'Handbuch' });
+/** Ordner je Art */
+export const DIR_OF = Object.freeze({
+  kurier: SUB.zeitung, woche: SUB.zeitung, abend: SUB.zeitung, wochenbericht: SUB.zeitung,
+  mappe: SUB.mappen, prospekt: SUB.mappen, hv: SUB.mappen, vorstand: SUB.mappen, handbuch: SUB.handbuch,
+  ordermappe: SUB.formulare, zeichnung: SUB.formulare, tippbogen: SUB.formulare, stimmzettel: SUB.formulare, tagebuch: SUB.tagebuch,
+});
+/** Pfad auf dem Gerät ('' = Ordner WiBoSim selbst, frühere flache Ablage) */
+export const dirPath = (sub) => (sub ? `/${FOLDER}/${sub}` : `/${FOLDER}`);
 export const KINDS = ['kurier', 'woche', 'abend', 'wochenbericht', 'mappe', 'prospekt', 'hv', 'vorstand', 'handbuch'];
 /** Formulare zum Ankreuzen und die Tagebuch-Vorlage (Schritt 3, Rückkanal) – eigene Aufträge, zählen zur Tagesgrenze */
 export const FORMS = ['ordermappe', 'zeichnung', 'tippbogen', 'stimmzettel', 'tagebuch'];
@@ -48,8 +72,13 @@ export const KIND_NAME = {
   kurier: 'Morgenausgabe', woche: 'Wochenplan', abend: 'Abendbericht', wochenbericht: 'Wochenbericht', mappe: 'Analystenmappe',
   prospekt: 'Börsenprospekt', hv: 'HV-Einladung', vorstand: 'Vorstandsmappe', handbuch: 'Handbuch',
   ordermappe: 'Ordermappe', zeichnung: 'Zeichnungsschein', tippbogen: 'Tipp-Bogen', stimmzettel: 'Stimmzettel', tagebuch: 'Tagebuch-Vorlage',
-  abholen: 'Formulare abholen',
+  abholen: 'Formulare abholen', formulare: 'Formulare des Tages',
 };
+/** Formulare des Tages: Arten in dieser Reihenfolge (nur wenn es Inhalt gibt) */
+export const DAILY_FORMS = ['ordermappe', 'tippbogen', 'zeichnung', 'stimmzettel'];
+/** Abholen zu festen Zeiten an Handelstagen: Minuten vor der Eröffnung bzw. vor Schluss, dazu mittags */
+export const FETCH_BEFORE_OPEN = 10, FETCH_BEFORE_CLOSE = 30, FETCH_NOON = 12 * 60;
+const FETCH_SLOT_SKIP_MS = 10 * 60_000;   // gerade erst abgeholt: Termin entfällt
 /** Rückkanal: Abholen höchstens alle FETCH_MIN_MS (zyklisch), nach Leerlauf bis FETCH_MAX_MS; Knopf gedrosselt */
 export const FETCH_MIN_MS = 15 * 60_000;
 export const FETCH_MAX_MS = 2 * 3_600_000;
@@ -58,7 +87,9 @@ const FETCH_BTN_MAX = 6, FETCH_BTN_WINDOW = 3_600_000, FETCH_BTN_GAP = 60_000;
 export const DOC_MAX_BYTES = 20 * 1024 * 1024;
 const FORMS_KEEP = 40;            // je Spieler höchstens so viele Formulare (älteste abgeschlossene zuerst weg)
 const DIARY_KEEP = 120;           // Tagebuchseiten je Spieler
-const DIARY_FOLDER = 'Tagebuch';  // Unterordner im Ordner WiBoSim für eigene Notizbücher
+const DIARY_FOLDER = SUB.tagebuch;   // Unterordner für die Vorlage und eigene Notizbücher
+export const ERLEDIGT_KEEP = 30;     // erledigte Formulare im Ordner Formulare/Erledigt höchstens
+const ARCHIVE_PER_JOB = 10;          // je Auftrag höchstens so viele Formulare nach Erledigt verschieben
 /** Arten mit festem Termin (Uhrzeit) bzw. mit Bezug (Aktie, Börsengang, Versammlung) */
 export const TIMED = ['kurier', 'woche', 'abend', 'wochenbericht'];
 const WITH_REF = new Set(['mappe', 'prospekt', 'hv', 'vorstand']);
@@ -115,6 +146,9 @@ export function defaultPrefs(cfg = {}) {
     prospekt: { on: false },
     hv: { on: true },
     vorstand: { on: false, monthly: false },
+    // Formulare täglich mit der Morgenausgabe: für bestehende Kopplungen aus (niemand wird überrascht), neue Kopplungen
+    // bekommen es eingeschaltet (pair)
+    formulare: { on: false },
     dev: 'move', keep: KEEP_DEFAULT, limit: null,
   };
 }
@@ -132,6 +166,7 @@ export function mergePrefs(stored, cfg = {}) {
 export function cleanPrefs(body, cur) {
   const out = structuredClone(cur);
   const b = body && typeof body === 'object' ? body : {};
+  if (b.formulare && typeof b.formulare === 'object' && typeof b.formulare.on === 'boolean') out.formulare = { ...(out.formulare ?? {}), on: b.formulare.on };
   for (const k of KINDS) {
     const x = b[k];
     if (!x || typeof x !== 'object' || !out[k]) continue;
@@ -182,8 +217,12 @@ export const OWN_RE = {
   mappe: new RegExp(`^Analystenmappe ${SYM} ${D}$`), prospekt: new RegExp(`^Börsenprospekt ${SYM} ${D}$`),
   hv: new RegExp(`^HV-Einladung ${SYM} ${D}$`), vorstand: new RegExp(`^Vorstandsmappe ${SYM} ${D}$`),
   handbuch: /^WiBoSim Handbuch$/,
-  // Formulare und Tagebuch räumt der Versand nie weg – darin stehen die Eintragungen des Spielers
+  // Formulare und Tagebuch räumt der Versand nie weg – darin stehen die Eintragungen des Spielers (nur erledigte Formulare
+  // im Ordner Formulare/Erledigt über ERLEDIGT_KEEP hinaus)
 };
+/** Namen der Formulare zum Ankreuzen und der Tagebuch-Vorlage (formulare.js formDocName) */
+export const FORM_NAME_RE = new RegExp(`^(Ordermappe|Zeichnungsschein|Tipp-Bogen|Stimmzettel) ${D} (OM|ZS|TB|SZ)-[A-HJ-NP-Z2-9]{5}$`);
+export const DIARY_NAME_RE = new RegExp(`^WiBoSim Tagebuch ${D}$`);
 /** Datumsstempel am Ende des Namens (zum Sortieren beim Aufräumen; Aktienkürzel zählen nicht) */
 const stampOf = (name) => /(\d{4}-(?:\d{2}-\d{2}|KW\d{2}))$/.exec(name)?.[1] ?? '';
 const byStamp = (a, b) => (stampOf(a) < stampOf(b) ? -1 : stampOf(a) > stampOf(b) ? 1 : a < b ? -1 : a > b ? 1 : 0);
@@ -241,7 +280,7 @@ export class Remarkable {
     this.previews = new Map();     // `${pid}:${kind}:${dev}` → {at, pdf, name}
     this.snap = null;              // Kursursachen vom letzten Handelsschluss
     this.stats = { kopplungen: 0, entkoppelt: 0, versendet: 0, fehler: 0, abgelaufen: 0, wiederholt: 0, aufgegeben: 0, vorschau: 0, aufrufe: 0, aufraeumen: 0, gedrosselt: 0, fehlerArten: {}, jeArt: {}, satzMs: 0, satzMaxMs: 0,
-      abgeholt: 0, heruntergeladen: 0, unveraendert: 0, vorschlaege: 0, bestaetigt: 0, verworfen: 0, verfallen: 0, tagebuchSeiten: 0, dokFehler: 0 };
+      abgeholt: 0, heruntergeladen: 0, unveraendert: 0, vorschlaege: 0, bestaetigt: 0, verworfen: 0, verfallen: 0, tagebuchSeiten: 0, dokFehler: 0, verschoben: 0, erledigtVerschoben: 0, abholTermine: 0 };
     this.binOk = null;             // Programm vorhanden? (zwischengespeichert)
     cleanStale(tmpBase);           // Arbeitsordner eines abgestürzten Laufs
     this.autoPump = false;         // routes/remarkable.js schaltet es ein
@@ -305,7 +344,7 @@ export class Remarkable {
       paired: !!r?.box, pairedAt: r?.pairedAt ?? null,
       state: r?.box ? (r.state ?? 'ok') : 'frei',
       stateText: r?.box ? stateText(r) : '',
-      prefs, folder: FOLDER, keepMax: KEEP_MAX,
+      prefs, folder: FOLDER, subfolders: SUB, keepMax: KEEP_MAX, sorted: (r?.dirs?.v ?? 0) >= 1,
       devices: DEVICE_IDS.map((id) => ({ id, label: DEVICES[id].label })),
       last: r?.last ?? {}, sent: r?.sent ?? null, lastError: r?.err ? { kind: r.err.kind, at: r.err.at, text: kindText(r.err.kind) } : null,
       pending, connectUrl: CONNECT_URL, openTime: cfg.openTime ?? '09:00', closeTime: cfg.closeTime ?? '17:30', tz: cfg.timezone ?? 'Europe/Berlin',
@@ -331,7 +370,7 @@ export class Remarkable {
     const old = this.recs.get(p.id);
     const rec = {
       box: seal('remarkable', p.id, configText({ devicetoken: token }), this.env), key: keyId(this.env),
-      pairedAt: this.now(), state: 'ok', prefs: old?.prefs ?? defaultPrefs(this.cfg()), last: old?.last ?? {}, sent: null, err: null, n: 0,
+      pairedAt: this.now(), state: 'ok', prefs: old?.prefs ?? { ...defaultPrefs(this.cfg()), formulare: { on: true } }, last: old?.last ?? {}, sent: null, err: null, n: 0,
     };
     token = null;
     this.recs.set(p.id, rec);
@@ -566,51 +605,71 @@ export class Remarkable {
       // Schlüssel gewechselt oder Eintrag beschädigt: wie abgelaufen behandeln
       throw new RmError('abgelaufen', kindText('abgelaufen'));
     }
-    const conf = { text, dir: '' };
+    const conf = { text, dir: '', made: new Set() };
     const before = text;
     try {
-      if (job.kind === 'abholen') {
-        // Rückkanal: ausgefüllte Formulare und Tagebuch herunterladen und auswerten (nichts wird gehandelt)
-        await withRmapiDir(async (dir) => { conf.dir = dir; await this.#fetch(job, p, conf, dir); }, this.tmpBase);
+      if (job.kind === 'abholen' || job.kind === 'formulare') {
+        // Rückkanal: ausgefüllte Formulare und Tagebuch herunterladen und auswerten (nichts wird gehandelt); Formulare des
+        // Tages: erst abholen, dann die Formulare von früher nach Erledigt, dann die neuen aufs Gerät
+        const fresh = job.kind === 'formulare' ? this.#dailyForms(job, p, rec) : null;
+        if (fresh && !fresh.length) { rec.last = { ...(rec.last ?? {}), formulare: job.key }; this.#save(job.pid); return; }
+        let sent = 0;
+        await withRmapiDir(async (dir) => {
+          conf.dir = dir;
+          await this.#prepare(conf, job.pid);
+          await this.#fetch(job, p, conf, dir);
+          if (fresh) sent = await this.#putDaily(job, p, conf, fresh);
+          await this.#archive(conf, job.pid);
+        }, this.tmpBase);
         const cur = this.recs.get(job.pid);
         if (!cur) return;
         if (conf.text !== before) cur.box = seal('remarkable', job.pid, conf.text, this.env);
         cur.state = 'ok';
         cur.err = null;
+        if (fresh) {
+          cur.last = { ...(cur.last ?? {}), formulare: job.key };
+          cur.sent = { kind: 'formulare', at: this.now(), name: `${sent} Formular${sent === 1 ? '' : 'e'} des Tages`, test: false };
+          cur.n = (cur.n ?? 0) + 1;
+          cur.back = { ...(cur.back ?? {}), gap: FETCH_MIN_MS, at: this.now() };
+          this.stats.versendet++;
+          this.stats.jeArt.formulare = (this.stats.jeArt.formulare ?? 0) + 1;
+        }
         this.#save(job.pid);
         return;
       }
       const form = FORMS.includes(job.kind) ? this.forms.get(job.ref) : null;
       if (FORMS.includes(job.kind) && !form) return;   // Formular inzwischen gelöscht (entkoppelt)
       const r = await this.render(p, job.kind, rec.prefs?.dev ?? 'move', job.key, job.ref ?? null);
+      const sub = DIR_OF[job.kind];
       await withRmapiDir(async (dir) => {
         conf.dir = dir;
         const file = `${r.name}.${r.ext === 'epub' ? 'epub' : 'pdf'}`;
-        await this.#call(conf, ['mkdir', `/${FOLDER}`]);
+        await this.#prepare(conf, job.pid);
+        await this.#ensureDir(conf, sub);
         if (job.kind === 'tagebuch') {
           // Tagebuch nie überschreiben: Liegt der Band schon auf dem Gerät, stehen darin die Einträge des Spielers
-          const have = listOf(await this.#call(conf, ['-json', 'ls', `/${FOLDER}`])).some((x) => x.type !== 'CollectionType' && x.name === r.name);
-          if (!have) await this.#call(conf, ['put', `@${file}`, `/${FOLDER}`], { [file]: r.pdf });
+          const have = listOf(await this.#call(conf, ['-json', 'ls', dirPath(sub)])).some((x) => x.type !== 'CollectionType' && x.name === r.name);
+          if (!have) await this.#call(conf, ['put', `@${file}`, dirPath(sub)], { [file]: r.pdf });
           return;
         }
-        await this.#call(conf, ['put', '--force', `@${file}`, `/${FOLDER}`], { [file]: r.pdf });
-        if (form) return;   // Formulare räumt der Versand nie weg
-        // alte eigene Ausgaben dieser Art aufräumen (nur Dokumente mit unserem Namensmuster, nie fremde)
+        await this.#call(conf, ['put', '--force', `@${file}`, dirPath(sub)], { [file]: r.pdf });
+        if (form) { await this.#archive(conf, job.pid); return; }   // Formulare räumt der Versand nie weg
+        // alte eigene Ausgaben dieser Art im Ordner der Art aufräumen (nur Dokumente mit unserem Namensmuster, nie fremde)
         try {
-          const out = await this.#call(conf, ['-json', 'ls', `/${FOLDER}`]);
-          const list = JSON.parse(out.slice(out.indexOf('[')));
+          const list = listOf(await this.#call(conf, ['-json', 'ls', dirPath(sub)]));
           // je Art nach Datumsstempel (bei Mappen über alle Aktien hinweg), das Handbuch gibt es nur einmal (put --force)
-          const own = (Array.isArray(list) ? list : []).filter((x) => x && x.type !== 'CollectionType' && OWN_RE[job.kind].test(String(x.name ?? '')))
+          const own = list.filter((x) => x.type !== 'CollectionType' && OWN_RE[job.kind].test(String(x.name ?? '')))
             .map((x) => String(x.name)).sort(byStamp);
           const keep = rec.prefs?.keep ?? KEEP_DEFAULT;
           for (const name of own.slice(0, Math.max(0, own.length - keep))) {
-            await this.#call(conf, ['rm', `/${FOLDER}/${name}`]);
+            await this.#call(conf, ['rm', `${dirPath(sub)}/${name}`]);
             this.stats.aufraeumen++;
           }
         } catch (e) {
           if (e instanceof RmError && e.kind === 'abgelaufen') throw e;
           // Aufräumen ist Nebensache: Ausgabe ist angekommen
         }
+        await this.#archive(conf, job.pid);
       }, this.tmpBase);
       const cur = this.recs.get(job.pid);
       if (!cur) return;   // inzwischen entkoppelt
@@ -623,6 +682,7 @@ export class Remarkable {
       if (form) {
         form.state = 'offen';
         form.sentAt = this.now();
+        form.dir = sub;
         this.#saveForm(form);
         // neues Formular: Abholen wieder im kürzesten Abstand
         cur.back = { ...(cur.back ?? {}), gap: FETCH_MIN_MS, at: this.now() };
@@ -636,6 +696,174 @@ export class Remarkable {
       throw e;
     } finally {
       conf.text = '';
+    }
+  }
+
+  // ---------------------------------------------------------------- Formulare des Tages
+  /** Arten mit Inhalt für heute (ohne die, von denen heute schon ein Formular unterwegs bzw. offen ist) */
+  #dailyKinds(p, key) {
+    const out = [];
+    for (const kind of DAILY_FORMS) {
+      if (this.#formsOf(p.id).some((f) => f.kind === kind && f.model?.createdKey === key && (f.state === 'offen' || f.state === 'wartet'))) continue;
+      try { if (formModel(this.g, p, kind, { now: this.now() }).rows.length) out.push(kind); } catch { /* kein Inhalt (404) */ }
+    }
+    return out;
+  }
+
+  /** Formulare des Tages anlegen (bei einem neuen Versuch dieselben); Inhalt und Lage stehen ab jetzt fest */
+  #dailyForms(job, p, rec) {
+    if (job.refs) return job.refs.map((id) => this.forms.get(id)).filter((f) => f && f.state === 'wartet');
+    const now = this.now(), dev = this.prefsOf(rec).dev;
+    const out = [];
+    for (const kind of this.#dailyKinds(p, job.key)) {
+      let model;
+      try { model = formModel(this.g, p, kind, { id: newFormId(kind), now }); } catch { continue; }
+      const f = { id: model.id, pid: p.id, kind, name: formDocName(model), dev, created: now, expires: model.expires, state: 'wartet', auto: true, model, layout: formLayout(model, dev), proposals: [] };
+      this.forms.set(f.id, f);
+      this.#saveForm(f);
+      out.push(f);
+      this.stats.jeArt[`form_${kind}`] = (this.stats.jeArt[`form_${kind}`] ?? 0) + 1;
+    }
+    job.refs = out.map((f) => f.id);
+    this.#trimForms(p.id);
+    return out;
+  }
+
+  /** Formulare des Tages hochladen; offene Formulare derselben Arten von früheren Tagen gelten danach als erledigt */
+  async #putDaily(job, p, conf, fresh) {
+    const now = this.now();
+    await this.#ensureDir(conf, SUB.formulare);
+    let n = 0;
+    for (const f of fresh) {
+      const r = await this.render(p, f.kind, f.dev, f.name, f.id);
+      const file = `${r.name}.pdf`;
+      await this.#call(conf, ['put', '--force', `@${file}`, dirPath(SUB.formulare)], { [file]: r.pdf });
+      Object.assign(f, { state: 'offen', sentAt: now, dir: SUB.formulare });
+      this.#saveForm(f);
+      n++;
+    }
+    const kinds = new Set(fresh.map((f) => f.kind));
+    const ids = new Set(fresh.map((f) => f.id));
+    for (const f of this.#formsOf(p.id)) {
+      if (f.state !== 'offen' || ids.has(f.id) || !kinds.has(f.kind) || !((f.model?.createdKey ?? '') < job.key)) continue;
+      f.state = 'erledigt';   // Vorschläge bleiben bis zum Verfall bestätigbar; auf dem Gerät nach Erledigt (#archive)
+      f.doneAt = now;
+      this.#saveForm(f);
+    }
+    return n;
+  }
+
+  /** höchstens FORMS_KEEP Formulare je Spieler: älteste abgeschlossene zuerst */
+  #trimForms(pid) {
+    const mine = this.#formsOf(pid).sort((a, b) => a.created - b.created);
+    let extra = mine.length - FORMS_KEEP;
+    for (const old of mine) {
+      if (extra <= 0) break;
+      if (old.state === 'offen' || old.state === 'wartet' || (old.state === 'erledigt' && (old.proposals ?? []).some((x) => OPEN_STATES.has(x.status)))) continue;
+      this.forms.delete(old.id);
+      this.q.fDel.run(old.id);
+      extra--;
+    }
+  }
+
+  // ---------------------------------------------------------------- Ordner auf dem Gerät
+  /** Ordner anlegen (mit allen Eltern; je Auftrag nur einmal versucht – mkdir meldet „entry already exists“ ohne Fehler) */
+  async #ensureDir(conf, sub) {
+    const parts = sub ? sub.split('/') : [];
+    for (let i = 0; i <= parts.length; i++) {
+      const p = dirPath(parts.slice(0, i).join('/'));
+      if (conf.made?.has(p)) continue;
+      await this.#call(conf, ['mkdir', p]);
+      conf.made?.add(p);
+    }
+  }
+
+  /** Inhalt eines Ordners ([] wenn es ihn nicht gibt); top: Liste von /WiBoSim */
+  async #lsDir(conf, sub, top) {
+    if (!sub) return top;
+    if (!top.some((x) => x.type === 'CollectionType' && x.name === sub.split('/')[0])) return [];
+    try { return listOf(await this.#call(conf, ['-json', 'ls', dirPath(sub)])); } catch (e) {
+      if (e instanceof RmError && e.kind === 'abgelaufen') throw e;
+      return [];
+    }
+  }
+
+  /**
+   * Vor jedem Auftrag: einmalig je Kopplung die frühere flache Ablage in /WiBoSim in die Unterordner verschieben
+   * (rmapi mv). Fehlertolerant: Was nicht verschoben werden kann, bleibt liegen (Abholen sucht dort weiter); der Merker
+   * rec.dirs wird trotzdem gesetzt, damit nicht jeder Auftrag es erneut versucht. Fremde Dokumente bleiben unberührt.
+   */
+  async #prepare(conf, pid) {
+    const rec = this.recs.get(pid);
+    if (!rec || rec.dirs?.v >= 1) return;
+    await this.#ensureDir(conf, '');
+    const top = listOf(await this.#call(conf, ['-json', 'ls', `/${FOLDER}`]));
+    const byName = new Map(this.#formsOf(pid).map((f) => [f.name, f]));
+    const there = new Map();   // Ordner → Namen darin (nur Ordner, die es schon gab)
+    let moved = 0, failed = 0;
+    for (const e of top) {
+      if (e.type === 'CollectionType') continue;
+      const name = String(e.name ?? '');
+      const f = byName.get(name);
+      let sub = null;
+      for (const [k, re] of Object.entries(OWN_RE)) if (re.test(name)) { sub = DIR_OF[k]; break; }
+      if (!sub && FORM_NAME_RE.test(name)) sub = !f || f.state === 'offen' || f.state === 'wartet' ? SUB.formulare : SUB.erledigt;
+      if (!sub && DIARY_NAME_RE.test(name)) sub = SUB.tagebuch;
+      if (!sub) continue;
+      try {
+        await this.#ensureDir(conf, sub);
+        if (!there.has(sub)) there.set(sub, new Set((await this.#lsDir(conf, sub, top)).map((x) => String(x.name ?? ''))));
+        if (there.get(sub).has(name)) continue;   // gleichnamiges Dokument schon im Ordner: liegen lassen
+        await this.#call(conf, ['mv', `/${FOLDER}/${name}`, dirPath(sub)]);
+        there.get(sub).add(name);
+        moved++;
+        if (f) { f.dir = sub; this.#saveForm(f); }
+      } catch (err) {
+        if (err instanceof RmError && err.kind === 'abgelaufen') throw err;
+        failed++;
+      }
+    }
+    for (const f of this.#formsOf(pid)) if (f.dir === undefined && f.state !== 'wartet' && f.state !== 'fehler') { f.dir = ''; this.#saveForm(f); }
+    rec.dirs = { v: 1, at: this.now(), moved, failed };
+    this.stats.verschoben += moved;
+    this.#save(pid);
+  }
+
+  /**
+   * Nicht mehr offene Formulare (erledigt, verfallen) von WiBoSim/Formulare nach WiBoSim/Formulare/Erledigt verschieben;
+   * dort höchstens ERLEDIGT_KEEP (älteste zuerst weg, nur Formularnamen). Je Auftrag höchstens ARCHIVE_PER_JOB.
+   */
+  async #archive(conf, pid) {
+    const todo = this.#formsOf(pid).filter((f) => f.dir === SUB.formulare && f.kind !== 'tagebuch' && !(f.state === 'offen' || f.state === 'wartet')).slice(0, ARCHIVE_PER_JOB);
+    if (!todo.length) return;
+    let moved = 0;
+    for (const f of todo) {
+      try {
+        await this.#ensureDir(conf, SUB.erledigt);
+        await this.#call(conf, ['mv', `${dirPath(SUB.formulare)}/${f.name}`, dirPath(SUB.erledigt)]);
+        f.dir = SUB.erledigt;
+        moved++;
+      } catch (e) {
+        if (e instanceof RmError && e.kind === 'abgelaufen') throw e;
+        // nicht mehr da (vom Spieler gelöscht oder verschoben) oder Cloud gestört: nach drei Versuchen nicht mehr verfolgt
+        f.archiveTries = (f.archiveTries ?? 0) + 1;
+        if (f.archiveTries >= 3) f.dir = null;
+      }
+      this.#saveForm(f);
+    }
+    if (!moved) return;
+    this.stats.erledigtVerschoben += moved;
+    try {
+      const list = listOf(await this.#call(conf, ['-json', 'ls', dirPath(SUB.erledigt)]));
+      const day = (n) => /\d{4}-\d{2}-\d{2}/.exec(n)?.[0] ?? '';
+      const own = list.filter((x) => x.type !== 'CollectionType' && FORM_NAME_RE.test(String(x.name ?? ''))).map((x) => String(x.name))
+        .sort((a, b) => (day(a) < day(b) ? -1 : day(a) > day(b) ? 1 : a < b ? -1 : a > b ? 1 : 0));
+      for (const name of own.slice(0, Math.max(0, own.length - ERLEDIGT_KEEP))) {
+        await this.#call(conf, ['rm', `${dirPath(SUB.erledigt)}/${name}`]);
+        this.stats.aufraeumen++;
+      }
+    } catch (e) {
+      if (e instanceof RmError && e.kind === 'abgelaufen') throw e;
     }
   }
 
@@ -678,6 +906,7 @@ export class Remarkable {
       if (job.kind === 'abholen') rec.back = { ...(rec.back ?? {}), at: this.now() };
       const f = FORMS.includes(job.kind) ? this.forms.get(job.ref) : null;
       if (f && f.state === 'wartet') { f.state = 'fehler'; this.#saveForm(f); }
+      for (const id of job.refs ?? []) { const x = this.forms.get(id); if (x?.state === 'wartet') { x.state = 'fehler'; this.#saveForm(x); } }
       rec.state = 'fehler';
     }
     this.#save(job.pid);
@@ -701,6 +930,7 @@ export class Remarkable {
         if (!this.g.players.has(pid)) { this.recs.delete(pid); this.#save(pid); this.#dropPlayerData(pid); continue; }   // Konto gelöscht
         if (!rec.box || rec.state === 'abgelaufen') continue;
         const prefs = this.prefsOf(rec);
+        let morning = false;   // Morgenausgabe in diesem Durchgang eingereiht
         for (const kind of TIMED) {
           const pr = prefs[kind];
           if (!pr?.on) continue;
@@ -711,16 +941,36 @@ export class Remarkable {
           if (at === null || min < at || (min - at) * 60_000 > CATCHUP_MS) continue;
           const key = this.editionKey(kind, now);
           if (rec.last?.[kind] === key) continue;
+          const r = this.enqueue(pid, kind, { key });
+          if (kind === 'kurier' && r === true) morning = true;
           // Tagesgrenze erreicht: Termin gilt als erledigt (sonst jede Minute ein neuer Versuch)
-          if (this.enqueue(pid, kind, { key }) === 'limit') { rec.last = { ...(rec.last ?? {}), [kind]: key }; this.#save(pid); }
+          if (r === 'limit') { rec.last = { ...(rec.last ?? {}), [kind]: key }; this.#save(pid); }
         }
+        try { this.#dailyTick(pid, rec, prefs, now, { min, trading, morning }); } catch (e) { console.warn('[remarkable] Formulare des Tages:', e?.message); }
         try { this.#events(pid, rec, prefs, now); } catch (e) { console.warn('[remarkable] Ereignisse:', e?.message); }
-        try { this.#backTick(pid, rec, now); } catch (e) { console.warn('[remarkable] Rückkanal:', e?.message); }
+        try { this.#backTick(pid, rec, now, { min, trading }); } catch (e) { console.warn('[remarkable] Rückkanal:', e?.message); }
       }
     } catch (e) {
       console.warn('[remarkable] Zeitplan:', e?.message);
     }
     try { this.pump(); } catch (e) { console.warn('[remarkable] Warteschlange:', e?.message); }
+  }
+
+  /**
+   * Formulare des Tages: an Handelstagen zur Uhrzeit der Morgenausgabe (auch wenn die Morgenausgabe selbst aus ist), wenn
+   * eingeschaltet und es Inhalt gibt. Mit der Morgenausgabe zusammen zählt der Durchgang als eine Sendung.
+   */
+  #dailyTick(pid, rec, prefs, now, { min, trading, morning }) {
+    if (!prefs.formulare?.on || !trading) return;
+    const at = hhmm(prefs.kurier?.time);
+    if (at === null || min < at || (min - at) * 60_000 > CATCHUP_MS) return;
+    const key = this.editionKey('kurier', now);
+    if (rec.last?.formulare === key) return;
+    const p = this.g.players.get(pid);
+    const done = () => { rec.last = { ...(rec.last ?? {}), formulare: key }; this.#save(pid); };
+    if (!p || !this.#dailyKinds(p, key).length) { done(); return; }   // heute ohne Inhalt: nichts senden
+    const withMorning = morning || this.queue.some((j) => j.pid === pid && j.kind === 'kurier' && j.key === key) || (this.busy?.pid === pid && this.busy.kind === 'kurier');
+    if (this.enqueue(pid, 'formulare', { key, free: withMorning }) === 'limit') done();
   }
 
   /** Ereignis-Unterlagen eines Spielers einreihen (je Ereignis einmal; rec.seen merkt sich die letzten SEEN_MAX je Art) */
@@ -823,16 +1073,7 @@ export class Remarkable {
       throw Object.assign(new Error('Dieses Formular ist schon unterwegs.'), { status: 409 });
     }
     this.#saveForm(f);
-    // höchstens FORMS_KEEP je Spieler: älteste abgeschlossene zuerst
-    const mine = this.#formsOf(p.id).sort((a, b) => a.created - b.created);
-    let extra = mine.length - FORMS_KEEP;
-    for (const old of mine) {
-      if (extra <= 0) break;
-      if (old.state === 'offen' || old.state === 'wartet') continue;
-      this.forms.delete(old.id);
-      this.q.fDel.run(old.id);
-      extra--;
-    }
+    this.#trimForms(p.id);
     this.stats.jeArt[`form_${kind}`] = (this.stats.jeArt[`form_${kind}`] ?? 0) + 1;
     return this.backView(p);
   }
@@ -852,25 +1093,50 @@ export class Remarkable {
     return this.backView(p);
   }
 
-  /** zyklisch: offene Formulare abholen – höchstens alle 15 Minuten, ohne Änderung seltener (bis 2 Stunden) */
-  #backTick(pid, rec, now) {
+  /** Uhrzeiten (Minuten des Tages, Zeitzone der Börse) für das Abholen zu festen Zeiten an Handelstagen */
+  fetchSlots() {
+    const cfg = this.cfg();
+    const open = hhmm(cfg.openTime) ?? 9 * 60, close = hhmm(cfg.closeTime) ?? 17 * 60 + 30;
+    const noon = FETCH_NOON > open + 30 && FETCH_NOON < close - 60 ? FETCH_NOON : Math.round((open + close) / 2);
+    return [Math.max(0, open - FETCH_BEFORE_OPEN), noon, Math.max(open, close - FETCH_BEFORE_CLOSE)];
+  }
+
+  /**
+   * Abholen, solange ein Formular offen ist: zyklisch höchstens alle 15 Minuten, ohne Änderung seltener (bis 2 Stunden);
+   * dazu an Handelstagen zu festen Zeiten (fetchSlots) – nicht, wenn gerade (in den 10 Minuten davor) abgeholt wurde.
+   */
+  #backTick(pid, rec, now, { min = null, trading = false } = {}) {
     const open = this.#formsOf(pid).some((f) => f.state === 'offen');
     if (!open) return;
     const back = rec.back ?? {};
+    if (trading && min !== null) {
+      for (const at of this.fetchSlots()) {
+        if (min < at || min - at > 60) continue;
+        const slotTs = now - (min - at) * 60_000;
+        if ((back.at ?? 0) >= slotTs - FETCH_SLOT_SKIP_MS) continue;   // gerade erst (bzw. seit dem Termin schon) abgeholt
+        if (this.enqueue(pid, 'abholen', { free: true }) === true) this.stats.abholTermine++;
+        return;
+      }
+    }
     const gap = Math.max(FETCH_MIN_MS, Math.min(FETCH_MAX_MS, back.gap ?? FETCH_MIN_MS));
     if (now - (back.at ?? 0) < gap) return;
     this.enqueue(pid, 'abholen', { free: true });
   }
 
-  /** Formulare nach 3 Handelstagen verfallen lassen (mit Hinweis), Tagebuchbände still schließen */
+  /**
+   * Formulare nach 3 Handelstagen verfallen lassen (mit Hinweis), Tagebuchbände still schließen. Erledigte Formulare
+   * (vom Formular des nächsten Tages abgelöst) behalten ihren Zustand; ihre offenen Vorschläge verfallen ebenso.
+   */
   #expire(now) {
     for (const f of this.forms.values()) {
-      if (!(f.state === 'offen' || f.state === 'wartet') || !(now > f.expires)) continue;
-      f.state = 'verfallen';
+      if (!(now > f.expires)) continue;
+      const done = f.state === 'erledigt';
+      if (!(f.state === 'offen' || f.state === 'wartet' || (done && (f.proposals ?? []).some((x) => OPEN_STATES.has(x.status))))) continue;
+      if (!done) f.state = 'verfallen';
       let n = 0;
       for (const pr of f.proposals ?? []) if (OPEN_STATES.has(pr.status)) { pr.status = 'verfallen'; pr.updated = now; n++; }
       this.#saveForm(f);
-      if (f.kind === 'tagebuch') continue;
+      if (f.kind === 'tagebuch' || (done && !n)) continue;
       this.stats.verfallen++;
       try {
         this.g.notify(f.pid, {
@@ -906,17 +1172,24 @@ export class Remarkable {
     const back = (rec.back ??= { gap: FETCH_MIN_MS, at: 0 });
     back.docs ??= {};
     this.stats.abgeholt++;
-    const list = listOf(await this.#call(conf, ['-json', 'ls', `/${FOLDER}`]));
+    const top = listOf(await this.#call(conf, ['-json', 'ls', `/${FOLDER}`]));
+    const lists = new Map([['', top]]);
+    const listIn = async (sub) => { if (!lists.has(sub)) lists.set(sub, await this.#lsDir(conf, sub, top)); return lists.get(sub); };
     let added = 0, changed = 0, pages = 0;
     const touched = [];
     for (const f of this.#formsOf(pid).filter((x) => x.state === 'offen')) {
-      const e = list.find((x) => x.type !== 'CollectionType' && x.name === f.name);
+      // im eigenen Ordner, sonst (noch nicht verschoben) am alten flachen Ort
+      const doc = (l) => l.find((x) => x.type !== 'CollectionType' && x.name === f.name);
+      const sub = f.dir ?? DIR_OF[f.kind] ?? '';
+      let where = sub, e = doc(await listIn(sub));
+      if (!e && sub) { e = doc(top); where = ''; }
       f.missing = !e;
       if (!e) { this.#saveForm(f); continue; }
+      if (where !== f.dir) f.dir = where;
       const sig = `${e.version ?? ''}|${e.modifiedClient ?? ''}`;
       if (sig === f.sig && !f.err) { this.stats.unveraendert++; continue; }
       let buf;
-      try { buf = await this.#download(conf, dir, `/${FOLDER}/${f.name}`, f.name); } catch (err) {
+      try { buf = await this.#download(conf, dir, `${dirPath(where)}/${f.name}`, f.name); } catch (err) {
         if (err instanceof RmError) throw err;
         f.err = { at: now, text: String(err.message).slice(0, 120) }; this.stats.dokFehler++; this.#saveForm(f); continue;
       }
@@ -940,9 +1213,9 @@ export class Remarkable {
       }
       this.#saveForm(f);
     }
-    // eigene Notizbücher im Unterordner WiBoSim/Tagebuch (höchstens zehn je Abholung)
-    if (list.some((x) => x.type === 'CollectionType' && x.name === DIARY_FOLDER)) {
-      const sub = listOf(await this.#call(conf, ['-json', 'ls', `/${FOLDER}/${DIARY_FOLDER}`])).filter((x) => x.type !== 'CollectionType' && SAFE_DOC.test(String(x.name ?? '')) && !String(x.name).includes('..'));
+    // eigene Notizbücher im Unterordner WiBoSim/Tagebuch (höchstens zehn je Abholung; die Vorlagen sind Formulare)
+    if (top.some((x) => x.type === 'CollectionType' && x.name === DIARY_FOLDER)) {
+      const sub = (await listIn(DIARY_FOLDER)).filter((x) => x.type !== 'CollectionType' && SAFE_DOC.test(String(x.name ?? '')) && !String(x.name).includes('..') && !DIARY_NAME_RE.test(String(x.name)));
       let n = 0;
       for (const e of sub) {
         const key = String(e.id ?? e.name).slice(0, 80);
@@ -1020,7 +1293,7 @@ export class Remarkable {
     const props = [];
     for (const f of forms) {
       for (const pr of f.proposals ?? []) {
-        const open = OPEN_STATES.has(pr.status) && f.state === 'offen';
+        const open = OPEN_STATES.has(pr.status) && (f.state === 'offen' || f.state === 'erledigt') && now <= f.expires;
         props.push({
           id: pr.id, form: f.model?.id ?? f.id, formKind: f.kind, row: pr.row, rev: pr.rev, type: pr.type, status: pr.status, note: pr.note ?? '',
           text: propSummary(pr), values: pr.values, open: pr.open ?? [], result: pr.result ?? '', created: pr.created, updated: pr.updated, decided: pr.decided ?? null,
@@ -1038,13 +1311,15 @@ export class Remarkable {
       available: !this.unavailable(), reason: this.unavailable(), paired: !!r?.box, state: r?.box ? (r.state ?? 'ok') : 'frei',
       forms: forms.slice(0, 20).map((f) => ({
         id: f.model?.id ?? f.id, kind: f.kind, title: KIND_NAME[f.kind], name: f.name, created: f.created, expires: f.expires, state: f.state,
-        sentAt: f.sentAt ?? null, fetchedAt: f.fetchedAt ?? null, missing: !!f.missing, err: f.err?.text ?? '', grid: f.cal?.grid ?? null, alt: f.cal?.alt ?? null,
+        sentAt: f.sentAt ?? null, fetchedAt: f.fetchedAt ?? null, missing: !!f.missing, dir: f.dir ?? null, auto: !!f.auto, err: f.err?.text ?? '', grid: f.cal?.grid ?? null, alt: f.cal?.alt ?? null,
         open: (f.proposals ?? []).filter((x) => OPEN_STATES.has(x.status)).length,
       })),
       proposals: props.slice(0, 80),
       openCount: props.filter((x) => OPEN_STATES.has(x.status) && x.live).length,
       fetch: { at: back.at ?? null, queued, next: hasOpen ? (back.at ?? 0) + Math.max(FETCH_MIN_MS, back.gap ?? FETCH_MIN_MS) : null, last: back.last ?? null },
       diary, kinds: FORMS.map((k) => ({ id: k, label: KIND_NAME[k] })), daily: { used: this.dailyUsed(r), max: this.dailyMax(r) }, now,
+      auto: { on: !!this.prefsOf(r).formulare?.on, time: this.prefsOf(r).kurier?.time ?? null, slots: this.fetchSlots().map(fmtMin) },
+      folders: { formulare: `${FOLDER}/${SUB.formulare}`, erledigt: `${FOLDER}/${SUB.erledigt}`, tagebuch: `${FOLDER}/${SUB.tagebuch}` },
     };
   }
 
@@ -1060,7 +1335,7 @@ export class Remarkable {
   confirm(p, id, input = {}) {
     const { f, pr } = this.#prop(p, id);
     if (!OPEN_STATES.has(pr.status)) throw Object.assign(new Error('Über diesen Vorschlag ist schon entschieden.'), { status: 409 });
-    if (f.state !== 'offen' || this.now() > f.expires) throw Object.assign(new Error('Das Formular ist verfallen – bitte ein neues senden.'), { status: 409 });
+    if (!(f.state === 'offen' || f.state === 'erledigt') || this.now() > f.expires) throw Object.assign(new Error('Das Formular ist verfallen – bitte ein neues senden.'), { status: 409 });
     const r = execProp(this.g, p, pr, input);   // wirft bei Fehlern: Vorschlag bleibt offen
     Object.assign(pr, { status: 'bestaetigt', values: r.values, open: [], result: r.text, decided: this.now(), updated: this.now() });
     this.#saveForm(f);
@@ -1072,7 +1347,7 @@ export class Remarkable {
   confirmAll(p) {
     const out = [];
     for (const f of this.#formsOf(p.id)) {
-      if (f.state !== 'offen' || this.now() > f.expires) continue;
+      if (!(f.state === 'offen' || f.state === 'erledigt') || this.now() > f.expires) continue;
       for (const pr of f.proposals ?? []) {
         if (pr.status !== 'offen') continue;
         try { out.push({ id: pr.id, ok: true, text: this.confirm(p, pr.id).text }); } catch (e) { out.push({ id: pr.id, ok: false, text: String(e?.message ?? 'Fehler').slice(0, 200) }); }
@@ -1112,13 +1387,14 @@ export class Remarkable {
       enabled: this.enabled(), secretReady: secretReady(this.env), program: this.binReady(), keyMatches: by((r) => r.key === keyId(this.env)),
       kopplungen: by((r) => r.box), aktiv: by((r) => r.box && (r.state ?? 'ok') === 'ok'), abgelaufen: by((r) => r.state === 'abgelaufen'), mitFehler: by((r) => r.state === 'fehler'),
       morgenausgabe: by((r) => r.box && r.prefs?.kurier?.on), wochenplan: by((r) => r.box && r.prefs?.woche?.on),
+      formulareTaeglich: by((r) => r.box && this.prefsOf(r).formulare?.on), ordnerUmgestellt: by((r) => r.box && (r.dirs?.v ?? 0) >= 1),
       eingeschaltet: Object.fromEntries(['abend', 'wochenbericht', 'prospekt', 'hv', 'vorstand'].map((k) => [k, by((r) => r.box && this.prefsOf(r)[k].on)]).concat([['mappeAuto', by((r) => r.box && this.prefsOf(r).mappe.auto)]])),
       tagesgrenze: this.dailyMax(null),
       geraete: Object.fromEntries(DEVICE_IDS.map((d) => [d, by((r) => r.box && (r.prefs?.dev ?? 'move') === d)])),
       warteschlange: this.queue.length, laeuft: !!this.busy,
       // Rückkanal: nur Zahlen (keine Namen, keine Inhalte)
       formulare: [...this.forms.values()].reduce((a, f) => { a[f.state] = (a[f.state] ?? 0) + 1; return a; }, {}),
-      vorschlaegeOffen: [...this.forms.values()].reduce((a, f) => a + (f.state === 'offen' ? (f.proposals ?? []).filter((x) => OPEN_STATES.has(x.status)).length : 0), 0),
+      vorschlaegeOffen: [...this.forms.values()].reduce((a, f) => a + (f.state === 'offen' || f.state === 'erledigt' ? (f.proposals ?? []).filter((x) => OPEN_STATES.has(x.status)).length : 0), 0),
       seitStart: { ...this.stats, fehlerArten: { ...this.stats.fehlerArten }, jeArt: { ...this.stats.jeArt } },
     };
   }

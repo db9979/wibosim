@@ -5,9 +5,12 @@
 // put nimmt PDF und EPUB (wie rmapi; Prüfung der Dateikennung).
 // get <pfad> legt wie rmapi „<Name>.rmdoc“ ins aktuelle Verzeichnis: liegt unter RMAPI_FAKE_LOG.docs/<Name>.rmdoc ein
 // vorbereitetes (annotiertes) Dokument, kommt dieses, sonst ein Dokument ohne Striche (.content, .metadata, .pdf).
-// ls listet nur direkte Einträge (wie rmapi) mit version und modifiedClient (Feld v bzw. t im Cloud-Eintrag).
+// ls listet nur direkte Einträge (wie rmapi) mit version und modifiedClient (Feld v bzw. t im Cloud-Eintrag); ls auf
+// einen fehlenden Ordner scheitert. mkdir braucht den Elternordner (wie rmapi: „directory doesn't exist“), mv <quelle>
+// <ordner> verschiebt in einen vorhandenen Ordner, sonst wird umbenannt (wie rmapi shell/mv.go).
 // RMAPI_FAKE_MODE: ok (Vorgabe) | expired (wie rmapi bei ungültigem Geräte-Token: Token leeren, „missing token“, Exit 1)
 //                  | netz (DNS-Fehler, Exit 1) | slow (hängt 30 s) | putfail (nur put scheitert) | getfail (nur get scheitert)
+//                  | mvfail (nur mv scheitert)
 import fs from 'node:fs';
 import path from 'node:path';
 import { zipStore } from '../src/remarkable/epub.js';
@@ -47,13 +50,26 @@ else {
   fs.writeFileSync(confPath, `devicetoken: "${dt}"\nusertoken: "fake-user-${Date.now()}"\n`);
   const save = () => { if (cloudFile) fs.writeFileSync(cloudFile, JSON.stringify(cloud)); };
   const [cmd, ...rest] = args;
+  const isDir = (p) => p === '/' || p === '' || cloud.docs.some((d) => d.path === p && d.type === 'CollectionType');
+  const parent = (p) => p.replace(/\/[^/]*$/, '') || '/';
   if (cmd === 'mkdir') {
     if (cloud.docs.some((d) => d.path === rest[0])) out('entry already exists');
+    else if (!isDir(parent(rest[0]))) fail('Error: directory doesn\'t exist');
     else { cloud.docs.push({ path: rest[0], type: 'CollectionType' }); save(); }
+  } else if (cmd === 'mv') {
+    if (mode === 'mvfail') fail('Error: failed to move entry request failed with status 500');
+    const [src, dst] = rest;
+    const d = cloud.docs.find((x) => x.path === src);
+    if (!d) fail('Error: no nodes found');
+    const target = isDir(dst) ? `${dst}/${src.replace(/^.*\//, '')}` : dst;
+    if (!isDir(dst) && !isDir(parent(dst))) fail('Error: cannot move');
+    for (const x of cloud.docs) if (x.path === src || x.path.startsWith(`${src}/`)) x.path = target + x.path.slice(src.length);
+    save();
   } else if (cmd === 'put') {
     if (mode === 'putfail') fail('Error: upload failed: request failed with status 400');
     const files = rest.filter((a) => !a.startsWith('--'));
     const [src, dir] = files;
+    if (!isDir(dir)) fail('Error: directory doesn\'t exist');
     const epub = /\.epub$/.test(src);
     const name = src.replace(/^.*\//, '').replace(/\.(pdf|epub)$/, '');
     const buf = fs.readFileSync(src);
@@ -67,6 +83,7 @@ else {
     out(`uploading: [${src}]...`);
   } else if (cmd === 'ls') {
     const dir = rest[0];
+    if (dir && dir !== '/' && !isDir(dir)) fail('Error: directory doesn\'t exist');
     const list = cloud.docs.map((d, i) => ({ d, i })).filter(({ d }) => d.path.startsWith(`${dir}/`) && !d.path.slice(dir.length + 1).includes('/'))
       .map(({ d, i }) => ({ id: d.id ?? `id-${i}`, name: d.path.slice(dir.length + 1), type: d.type, version: d.v ?? 1, modifiedClient: new Date(d.t ?? 0).toISOString() }));
     out(JSON.stringify(list));

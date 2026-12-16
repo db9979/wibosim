@@ -35,6 +35,20 @@ function digitsOf(d, row) {
   }
   return any ? { qty } : { leer: true };
 }
+/**
+ * Stückzahl einer Zeile: Fassung 2 eine Gruppe „qty“ mit festen Mengen („alle“ = ganzer Bestand, „0“ = Zeichnung
+ * streichen), Fassung 1 die Ziffernzeilen. {qty} | {all} | {unklar, why, cands} | {leer}
+ */
+function qtyOf(d, row) {
+  const x = d[`${row}.qty`];
+  if (!x) return digitsOf(d, row);
+  if (x.state === 'unklar') return { unklar: true, why: x.why, cands: x.cands ?? [] };
+  if (x.state !== 'ok') return { leer: true };
+  return x.value === 'alle' ? { all: true } : { qty: Number(x.value) };
+}
+/** Angekreuzte Mengen als Vorschlag für die Eingabe (Zahlen; „alle“ = Bestand der Zeile) */
+const qtyCands = (q, held = 0) => [...new Set((q.cands ?? []).map((c) => (c === 'alle' ? held : Number(c))).filter((n) => Number.isInteger(n) && n >= 0))];
+const qtyWhy = (q) => (q.cands?.length > 1 ? `${q.why}: ${q.cands.map((c) => (c === 'alle' ? 'alle' : c === '0' ? 'streichen' : c)).join(', ')}` : q.why);
 const anyKorr = (d, row) => Object.entries(d).some(([k, v]) => k.startsWith(`${row}.`) && v.korr?.length);
 
 /**
@@ -48,21 +62,25 @@ export function build(form, d) {
     const g = (name) => d[`${k}.${name}`] ?? { state: 'leer' };
     let values = null;
     if (row.type === 'order') {
-      const side = g('side'), lim = g('lim'), val = g('val'), q = digitsOf(d, k);
+      const side = g('side'), lim = g('lim'), val = g('val'), q = qtyOf(d, k);
       if (side.state === 'leer' && q.leer && lim.state === 'leer' && val.state === 'leer') continue;
       values = { symbol: row.symbol, name: row.name, ref: row.ref, side: side.state === 'ok' ? side.value : null, qty: q.qty ?? null, limit: lim.state === 'ok' ? lim.value : lim.state === 'leer' ? 'markt' : null, valid: val.state === 'ok' ? val.value : val.state === 'leer' ? 'heute' : null };
       if (side.state === 'unklar') open.push({ field: 'side', label: 'Kauf oder Verkauf', cands: side.cands, why: side.why });
       else if (side.state === 'leer') open.push({ field: 'side', label: 'Kauf oder Verkauf', cands: ['buy', 'sell'], why: 'nicht angekreuzt' });
-      if (q.unklar) open.push({ field: 'qty', label: 'Stückzahl', cands: [], why: q.why });
-      else if (!q.qty) { values.qty = null; open.push({ field: 'qty', label: 'Stückzahl', cands: [], why: 'keine Stückzahl angekreuzt' }); }
+      if (q.unklar) open.push({ field: 'qty', label: 'Stückzahl', cands: qtyCands(q, row.held ?? 0).filter((n) => n > 0), why: qtyWhy(q) });
+      else if (q.all) {
+        // „alle“ = ganzer Bestand, nur beim Verkauf eindeutig; die Stückzahl gilt beim Bestätigen (aktueller Bestand)
+        if (values.side === 'sell') { values.all = true; values.qty = Math.max(0, Math.floor(row.held ?? 0)) || null; }
+        else open.push({ field: 'qty', label: 'Stückzahl', cands: [], why: values.side === 'buy' ? '„alle“ gilt nur beim Verkauf' : '„alle“ angekreuzt, Kauf oder Verkauf offen' });
+      } else if (!q.qty) { values.qty = null; open.push({ field: 'qty', label: 'Stückzahl', cands: [], why: 'keine Stückzahl angekreuzt' }); }
       if (lim.state === 'unklar') open.push({ field: 'limit', label: 'Limit', cands: lim.cands, why: lim.why });
       if (val.state === 'unklar') open.push({ field: 'valid', label: 'Gültig', cands: val.cands, why: val.why });
     } else if (row.type === 'ipo') {
-      const del = g('del'), q = digitsOf(d, k);
+      const del = g('del'), q = qtyOf(d, k);
       if (del.state === 'leer' && q.leer) continue;
       values = { ipoId: row.ipoId, symbol: row.symbol, name: row.name, hi: row.hi, qty: del.state === 'ok' && (q.leer || q.qty === 0) ? 0 : q.qty ?? null };
-      if (q.unklar || del.state === 'unklar' || (del.state === 'ok' && q.qty > 0)) { values.qty = null; open.push({ field: 'qty', label: 'Stückzahl', cands: [], why: del.state === 'ok' ? 'Stückzahl und „streichen“ zugleich angekreuzt' : q.why ?? 'Kreuz undeutlich' }); }
-      else if (q.qty === 0 && del.state !== 'ok') { values.qty = null; open.push({ field: 'qty', label: 'Stückzahl', cands: [], why: 'Stückzahl 0 – zum Streichen „Zeichnung streichen“ ankreuzen' }); }
+      if (q.unklar || del.state === 'unklar' || (del.state === 'ok' && q.qty > 0)) { values.qty = null; open.push({ field: 'qty', label: 'Stückzahl', cands: q.unklar ? qtyCands(q) : [], why: del.state === 'ok' ? 'Stückzahl und „streichen“ zugleich angekreuzt' : q.unklar ? qtyWhy(q) : 'Kreuz undeutlich' }); }
+      else if (q.qty === 0 && del.state !== 'ok' && !d[`${k}.qty`]) { values.qty = null; open.push({ field: 'qty', label: 'Stückzahl', cands: [], why: 'Stückzahl 0 – zum Streichen „Zeichnung streichen“ ankreuzen' }); }
     } else if (row.type === 'tip') {
       const opt = g('opt'), conf = g('conf');
       if (opt.state === 'leer' && conf.state === 'leer') continue;
@@ -132,7 +150,7 @@ export function limitPrice(last, side, step) {
 /** Kurztext eines Vorschlags */
 export function summary(prop) {
   const v = prop.values ?? {};
-  if (prop.type === 'order') return `${v.side ? SIDE[v.side] : 'Kauf/Verkauf?'} ${v.qty ?? '?'} × ${v.symbol} · ${v.limit === 'markt' ? 'Markt' : v.limit ? `Limit ${LIM[v.limit]?.l}` : 'Limit?'} · ${v.valid ? VAL[v.valid] : 'Gültig?'}`;
+  if (prop.type === 'order') return `${v.side ? SIDE[v.side] : 'Kauf/Verkauf?'} ${v.all ? `alle (${v.qty ?? '?'})` : v.qty ?? '?'} × ${v.symbol} · ${v.limit === 'markt' ? 'Markt' : v.limit ? `Limit ${LIM[v.limit]?.l}` : 'Limit?'} · ${v.valid ? VAL[v.valid] : 'Gültig?'}`;
   if (prop.type === 'ipo') return v.qty === 0 ? `Zeichnung ${v.symbol} streichen` : `Zeichnen ${v.qty ?? '?'} × ${v.symbol}`;
   if (prop.type === 'tip') return `Tipp: ${v.choice ? v.labels?.[v.choice] ?? v.choice : '?'} (${v.conf ? CONF[v.conf] : '?'})`;
   if (prop.type === 'agm') return `HV ${v.symbol}: ${Object.entries(v.choices ?? {}).map(([k, c]) => `${k} ${VOTE[c]}`).join(', ') || 'Stimmen offen'}`;
@@ -153,11 +171,15 @@ export function live(g, p, prop) {
       if (!s || s.delisted) return { text: summary(prop), price, limit, cost, warn, err: 'Das Wertpapier wird nicht mehr gehandelt.' };
       price = s.last;
       const side = v.side ?? 'buy';
+      // „alle“: es gilt der Bestand beim Bestätigen
+      const qty = v.all ? Math.max(0, Math.floor(p.positions?.[v.symbol]?.qty ?? 0)) : v.qty;
+      if (v.all && !qty) return { text: summary(prop), price, limit, cost, warn, err: 'Kein Bestand mehr im Depot – „alle“ ergibt 0 Stück.' };
+      if (v.all && qty !== v.qty) warn.push(`„alle“ heißt jetzt ${qty} Stück (beim Formular ${v.qty ?? '?'}).`);
       limit = v.limit && v.limit !== 'markt' ? limitPrice(s.last, side, v.limit) : null;
       const px = limit ?? (side === 'buy' ? s.book?.bestAsk?.() ?? s.last : s.book?.bestBid?.() ?? s.last);
-      if (v.qty > 0) {
-        const fee = v.qty * px * (g.cfg?.feeRate ?? 0) + (g.cfg?.fixedFee ?? 0);
-        cost = Math.round((v.qty * px + (side === 'buy' ? fee : -fee)) * 100) / 100;
+      if (qty > 0) {
+        const fee = qty * px * (g.cfg?.feeRate ?? 0) + (g.cfg?.fixedFee ?? 0);
+        cost = Math.round((qty * px + (side === 'buy' ? fee : -fee)) * 100) / 100;
         if (side === 'buy') {
           const free = g.freeCash(p);
           if (cost > free + 1e-6) warn.push(`Zu wenig Geld: frei sind ${fmt(Math.max(0, free))} €, nötig etwa ${fmt(cost)} €.`);
@@ -165,7 +187,7 @@ export function live(g, p, prop) {
           if (eq > 0 && cost / eq > 0.3) warn.push(`Große Order: etwa ${Math.round(cost / eq * 100)} % deines Depotwerts.`);
         } else {
           const held = Math.max(0, p.positions?.[v.symbol]?.qty ?? 0);
-          if (v.qty > held) warn.push(held ? `Mehr als im Depot (${held} Stück) – der Rest wäre ein Leerverkauf.` : 'Nicht im Depot – das wäre ein Leerverkauf.');
+          if (qty > held) warn.push(held ? `Mehr als im Depot (${held} Stück) – der Rest wäre ein Leerverkauf.` : 'Nicht im Depot – das wäre ein Leerverkauf.');
         }
       }
       if (LIM[v.limit]?.pct >= 5) warn.push(`Limit ${LIM[v.limit].l} vom Kurs entfernt – Ausführung heute eher unwahrscheinlich.`);
@@ -207,6 +229,7 @@ export function resolve(prop, input = {}) {
       const n = Number(x);
       if (!Number.isInteger(n) || n < (prop.type === 'ipo' ? 0 : 1) || n > 9999) throw bad('Stückzahl: ganze Zahl von 1 bis 9999');
       v.qty = n;
+      delete v.all;
     } else if (o.field.startsWith('vote.')) {
       if (!VOTE[x]) throw bad('Ungültige Stimme');
       v.choices = { ...(v.choices ?? {}), [o.field.slice(5)]: String(x) };
@@ -226,6 +249,10 @@ export function execute(g, p, prop, input = {}) {
   if (prop.type === 'order') {
     const s = g.stocks.get(v.symbol);
     if (!s) throw bad('Unbekanntes Wertpapier');
+    if (v.all) {
+      v.qty = Math.max(0, Math.floor(p.positions?.[v.symbol]?.qty ?? 0));
+      if (v.qty < 1) throw bad('Kein Bestand mehr im Depot – „alle“ ergibt 0 Stück.');
+    }
     if (!['buy', 'sell'].includes(v.side) || !(v.qty >= 1)) throw bad('Order unvollständig');
     const price = v.limit && v.limit !== 'markt' ? limitPrice(s.last, v.side, v.limit) : null;
     const o = { symbol: v.symbol, side: v.side, qty: v.qty, type: price ? 'limit' : 'market', ...(price ? { price } : {}), tif: v.valid === 'woche' ? 'gtd' : 'day', clientId: cid };
