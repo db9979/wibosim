@@ -3,6 +3,17 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.200.0',
+    date: '2026-12-16',
+    title: 'Mehr Texte vom Sprachmodell',
+    items: [
+      { type: 'besser', text: 'Sprachmodell: Viele brauchbare Antworten wurden von den eigenen Prüfungen verworfen – wegen kleiner Formfehler, Zahlen in anderer Schreibweise, Firmennamen ohne Rechtsform oder dem Zusatz „keine Anlageempfehlung“. Das ist behoben; in der Messung sinkt der Anteil fälschlich verworfener Antworten von 45 % auf 1 %.' },
+      { type: 'neu', text: 'Sprachmodell: Wird eine Antwort verworfen, fragt das Spiel einmal neu und nennt den Grund. Die Verwaltung zeigt die häufigsten Ablehnungsgründe über alle Bereiche.' },
+      { type: 'besser', text: 'Schutz strenger: Hilfe-Chat und Coach verwerfen jetzt auch echte Firmen, Orte und direkte Kaufaufforderungen; die Analystenreaktion verwirft Kaufaufforderungen.' },
+      { type: 'fix', text: 'Eine reMarkable-Prüfung schlug je nach Zufallsstart fehl und hielt 0.199.0 auf; sie ist jetzt unabhängig davon.' },
+    ],
+  },
+  {
     version: '0.199.0',
     date: '2026-12-16',
     title: 'Verlässlichere Prüfungen',
