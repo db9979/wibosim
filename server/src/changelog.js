@@ -3,6 +3,16 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.203.0',
+    date: '2026-12-16',
+    title: 'Tageszahlen für die eigene Firma',
+    items: [
+      { type: 'neu', text: 'Meine Firma → Geld hat eine neue Karte „Tageszahlen“: Umsatz nach Herkunft, Kosten nach Art, Ergebnis und Wirkung auf die Kasse für heute, dazu der Verlauf der letzten 30 Tage mit euren Beschlüssen und Quartalsberichten.' },
+      { type: 'neu', text: 'Vergleich mit dem Plan des Quartals und mit der Branche (je 100 € Umsatz), Hinweise „Wo gegensteuern?“ mit dem passenden Hebel und seiner ungefähren Wirkung sowie eine Hochrechnung für das Quartal.' },
+      { type: 'besser', text: 'Die Tageszahlen kommen aus demselben Modell wie die Quartalszahlen und ergeben am Quartalsende zusammen genau den Bericht. Nur die Gründergruppe sieht sie; öffentlich bleiben die berichteten Quartale. Auf der Übersicht zeigt eine Zeile die Zahlen von heute.' },
+    ],
+  },
+  {
     version: '0.202.0',
     date: '2026-12-16',
     title: 'Firmenbild als Szene, Regen nur noch einmal',
