@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.211.0', date: '2026-12-16', title: 'reMarkable-Handbuch neu gegliedert, als PDF ohne leere Seiten', items: [
+    { type: 'besser', text: 'Das Handbuch für das reMarkable kommt jetzt als PDF in der Seitengröße deines Geräts: feste Seiten, keine leeren Seiten mehr, am Move einspaltig, am Paper Pro zweispaltig.' },
+    { type: 'besser', text: 'Neue Gliederung in sieben Teile mit nummerierten Kapiteln, Inhaltsverzeichnis mit Seitenzahlen zum Antippen und Lesezeichen; die Kartenhilfe steht beim passenden Kapitel, das Glossar ist nach Buchstaben geordnet.' },
+    { type: 'neu', text: 'Eigenes Kapitel zum reMarkable: Koppeln, was wann kommt, Ordner, Formulare, Tipp-Bogen und Fristen, Abholen, Vorschläge bestätigen und Ersatz nach dem Bestätigen.' },
+    { type: 'neu', text: 'Einstellung „Handbuch als“: PDF (Standard) oder EPUB. Auch das EPUB hat keine leere Titelseite und keine Leerseiten am Kapitelende mehr.' },
+  ] },
   {
     version: '0.210.0', date: '2026-12-16', title: 'Beschlussbogen: Kapital, Absicherung und Verantwortung',
     items: [
