@@ -402,6 +402,8 @@ test('Auslöser: Börsengang, Hauptversammlung, Quartalszahlen, Firmenbericht �
   const noon = berlin(2026, 12, 16, 12, 0);   // Mittwoch, kein fester Termin fällig
   // Vorgaben: HV an (Aktionär), Prospekt nur bei Merkliste, Mappe und Vorstand aus
   a.watch = a.watch.filter((s) => s !== ipo.symbol);
+  // je nach Zufallsstart beruft eine zweite Firma aus dem Depot ebenfalls eine Hauptversammlung ein: für diesen Test nur eine
+  for (const m of g.agm.open) if (m.id !== hv.id && a.positions[m.symbol]?.qty > 0) m.status = 'done';
   rm.tick(noon);
   assert.deepEqual(pend(), [`hv:${hv.id}`]);
   a.watch.push(ipo.symbol);
