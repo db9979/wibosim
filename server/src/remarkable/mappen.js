@@ -530,7 +530,7 @@ function drawVorstand(L, m, marks) {
     f.rating && [`Bonität ${f.rating}`, '', null],
     Number.isFinite(f.nextReportIn) && [`Nächster Bericht in ${f.nextReportIn} Tag${f.nextReportIn === 1 ? '' : 'en'}`, '', null],
   ]);
-  tocBox(L, marks, [['zahlen', 'Zahlen'], ['bruecke', 'Gewinnbrücke'], ['kasse', 'Kasse'], ['termine', 'Termine und Aufgaben'], ['gruppe', 'Gründergruppe']].filter(([k]) => (k !== 'bruecke' || m.bridge) && (k !== 'kasse' || m.cash)));
+  tocBox(L, marks, [['zahlen', 'Zahlen'], ['bruecke', 'Gewinnbrücke'], ['kasse', 'Kasse'], ['termine', 'Termine und Aufgaben'], ['gruppe', 'Gründergruppe'], ['tages', 'Tageszahlen']].filter(([k]) => (k !== 'bruecke' || m.bridge) && (k !== 'kasse' || m.cash) && (k !== 'tages' || m.daily)));
 
   L.section('zahlen', 'Zahlen', m.report ? `${m.report.kind} vom Handelstag ${m.report.day}` : 'Lage der Firma');
   if (m.report) {
@@ -580,8 +580,153 @@ function drawVorstand(L, m, marks) {
   L.section('gruppe', 'Gründergruppe', `Gegründet von ${f.founder}`);
   for (const h of m.holders) L.row(`${h.name}${h.me ? ' (du)' : ''}`, `${de(h.pct, 1)} %`, { lf: h.me ? F.sb : F.r, sub: h.role });
   if (m.decisions.length) { L.kicker('Letzte Beschlüsse', { color: C.ink }); for (const d of m.decisions) L.para(d.text, { size: z(7.2), after: z(2.5) }); }
+  if (m.daily) drawTageszahlen(L, m.daily);
   L.gapY(z(6));
   L.notes('Notizen zur Vorstandssitzung', 6);
+}
+
+// ---------------------------------------------------------------- Vorstandsmappe: Tageszahlen
+// E-Ink: nur Graustufen; Vorzeichen und Wörter („besser“, „schwächer“) statt Grün und Rot, Balken mit Muster (Umsatz voll,
+// Kosten schraffiert), Marken für Beschlüsse und Quartalsberichte mit Legende.
+const LVL = { warn: 'Warnung', hint: 'Hinweis', idea: 'Idee' };
+const sh = (v, total) => (total > 0 && Number.isFinite(v) ? ` (${de((v / total) * 100, 0)} %)` : '');
+const per100 = (x) => (Number.isFinite(x) ? `${num(x * 100, 1)} €` : '–');
+const vsPct = (cur, ref) => (Number.isFinite(cur) && Number.isFinite(ref) && ref ? pct((cur / Math.abs(ref) - Math.sign(ref)) * 100, 1) : '');
+function drawTageszahlen(L, d) {
+  const z = (x) => L.z(x);
+  const t = d.today, q = d.quarter;
+  const K = d.kindLabel || 'Umsatz';
+  // eigene Seite – außer die laufende ist noch kaum gefüllt (sonst bliebe sie halb leer)
+  if (L.col > 0 || (L.y - L.M) / (L.bottom - L.M) > 0.5) L.newPage();
+  L.section('tages', 'Tageszahlen', `${t.fresh ? 'Heute' : `Handelstag ${t.d}`} · Quartal ${q.label}, Tag ${q.n} von ${q.per} · bis zum Bericht vorläufig`);
+  L.para(`Vertraulich: nur für die Gründergruppe.${d.insider ? ' Für eine notierte Firma ist das Insiderwissen – öffentlich sind nur die berichteten Quartale.' : ' Öffentlich sind nur die berichteten Quartale.'}`, { size: z(6.6), color: C.grey });
+
+  L.kicker('Heute in Zahlen', { color: C.ink });
+  L.row(K, big(t.income), { lf: F.r, sub: Number.isFinite(d.prev?.perDayU) && d.prev.perDayU ? `${vsPct(t.u, d.prev.perDayU)} gegenüber ${d.prev.label} je Tag` : '' });
+  L.row('Kosten', big(t.cost), { lf: F.r, sub: t.b < 0 ? `davon Buchungen ${big(-t.b)}` : 'nur laufende Kosten' });
+  L.row('Ergebnis', bigS(t.res), { lf: F.sb, sub: `operativ ${bigS(t.o)}${t.b ? ` · Sondereffekte ${bigS(t.b)}` : ''}` });
+  L.row('Kassenwirkung heute', bigS(t.b ?? 0), { lf: F.r, sub: `Buchungen gehen sofort in die Kasse, das operative Ergebnis mit dem Bericht.${Number.isFinite(t.cash) ? ` Kasse jetzt ${big(t.cash)}.` : ''}` });
+
+  L.kicker(`${K} nach Herkunft`, { color: C.ink });
+  for (const r of t.rev) L.row(r.label, `${big(r.v)}${sh(r.v, t.u)}`, { lf: F.r, size: z(7.1) });
+  if (t.of.length) L.para(`davon ${t.of.map((x) => `${x.label} ${big(x.v)}`).join(' · ')}`, { size: z(6.6), color: C.grey });
+  L.kicker('Kosten nach Art', { color: C.ink });
+  for (const r of t.costs) L.row(r.label, `${big(r.v)}${sh(r.v, t.costTotal)}`, { lf: F.r, size: z(7.1) });
+  L.row(`Summe (${K} minus operatives Ergebnis)`, big(t.costTotal), { lf: F.sb, size: z(7.1) });
+  if (t.k.length) { L.kicker('Heute gebucht (Sondereffekte)', { color: C.ink }); for (const r of t.k) L.row(r.label, bigS(r.v), { lf: F.r, size: z(7.1) }); }
+
+  dayBars(L, d);
+
+  L.kicker('Gegen den Plan', { color: C.ink, keep: z(30) });
+  if (q.plan) {
+    L.row(`${K} bis heute`, big(q.u), { lf: F.r, sub: `Plan ${big(q.plan.uToDate)} · ${vsPct(q.u, q.plan.uToDate) || '–'}` });
+    L.row('Operatives Ergebnis bis heute', big(q.o), { lf: F.r, sub: `Plan ${big(q.plan.oToDate)} · ${vsPct(q.o, q.plan.oToDate) || '–'}` });
+    L.para(`Plan: die Erwartung des Vorstands zu Quartalsbeginn, gleichmäßig auf die ${q.per} Tage verteilt.${Number.isFinite(q.cons) ? ` Erwartung der Analysten fürs ganze Quartal: ${big(q.cons)}.` : ''}`, { size: z(6.6), color: C.grey });
+  } else L.para('Der Plan steht ab dem ersten vollen Quartal mit Tageszahlen.', { size: z(7), color: C.grey });
+  if (d.ratios && d.bench) {
+    L.kicker(`Je 100 € ${K} gegen die Branche`, { color: C.ink, keep: z(30) });
+    for (const [label, k, hi] of [['Gewinn nach Steuern', 'net', true], ['Betriebskosten', 'opex', false], ['Abschreibungen', 'da', false], ['Zinsen', 'zins', false]]) {
+      const o = d.ratios[k], b = d.bench[k];
+      const word = Number.isFinite(o) && Number.isFinite(b) ? (Math.abs(o - b) < 0.0005 ? 'wie die Branche' : (hi ? o > b : o < b) ? 'besser' : 'schwächer') : '';
+      L.row(label, per100(o), { lf: F.r, size: z(7.1), sub: `Branche ${per100(b)}${word ? ` · ${word}` : ''}` });
+    }
+    L.para(`Branche: ${d.sectorName || 'eure Branche'}, Mittel von ${d.bench.n} ${d.bench.n === 1 ? 'Firma' : 'Firmen'} mit ihrem letzten Quartal.`, { size: z(6.6), color: C.grey });
+  }
+
+  L.kicker('Wo gegensteuern?', { color: C.ink, keep: z(30) });
+  if (!d.hints.length) L.para('Kein Posten fällt gerade auf.', { size: z(7.2), color: C.grey });
+  for (const h of d.hints) {
+    L.heading(`${LVL[h.lvl] ?? 'Hinweis'}: ${h.title}`, { f: F.b, size: z(7.8), keep: z(18), after: z(1.5) });
+    if (Number.isFinite(h.gain) && h.gain > 0) L.para(`Wirkung etwa ${bigS(h.gain)} je Quartal${h.sheet ? ' · Hebel auf dem Beschlussbogen' : ''}`, { f: F.sb, size: z(6.8), after: z(1.5) });
+    else if (h.sheet) L.para('Hebel auf dem Beschlussbogen', { f: F.sb, size: z(6.8), after: z(1.5) });
+    L.para(h.text, { size: z(7.2) });
+  }
+
+  if (q.proj) {
+    const p = q.proj, pv = d.prev;
+    L.kicker('Hochrechnung fürs Quartal', { color: C.ink, keep: z(30) });
+    L.row(K, big(p.u), { lf: F.r, sub: pv && Number.isFinite(pv.u) ? `${pv.label}: ${big(pv.u)}` : '' });
+    L.row('Operatives Ergebnis', big(p.o), { lf: F.r, sub: pv && Number.isFinite(pv.o) ? `${pv.label}: ${big(pv.o)}` : '' });
+    L.row('Sondereffekte', bigS(p.b), { lf: F.r, sub: `bisher ${bigS(q.b)}${p.energy ? ` · Energie ${bigS(p.energy)}` : ''}` });
+    L.row('Quartalsergebnis', bigS(p.res), { lf: F.sb, sub: pv && Number.isFinite(pv.o) ? `${pv.label}: ${bigS(pv.o + (pv.sp ?? 0))}` : '' });
+    L.para(`Bisher plus ${q.left} weitere${q.left === 1 ? 'r Tag' : ' Tage'} wie heute${Number.isFinite(p.known) ? `; die Abweichung des Quartals steht schon fest (${pct(p.known * 100, 0)} gegenüber der Erwartung)` : ''}. Weitere Buchungen und die Überraschung der Zahlen können das Ergebnis noch verschieben.`, { size: z(6.6), color: C.grey });
+  }
+}
+
+/** 30 Tage: je Tag zwei Balken (Erträge voll, Kosten schraffiert), Marken für Beschlüsse und Berichte; atomar */
+function dayBars(L, d) {
+  const z = (x) => L.z(x);
+  const hist = d.hist ?? [];
+  const K = d.kindLabel || 'Umsatz';
+  if (hist.length < 2) { L.para('Der Verlauf füllt sich mit jedem Handelstag.', { size: z(7), color: C.grey }); return; }
+  const ts = z(6.2), ls = z(5.6);
+  const h = Math.min(L.colW * 0.5, z(110));
+  const legend = [['u', K], ['c', 'Kosten'], ['dec', 'Beschluss'], ['rep', 'Quartalsbericht'], ['pre', 'vorläufig']];
+  const legendH = Math.ceil(legend.length / 2) * ls * 1.6;
+  L.need(ts * 1.6 + h + ls * 1.8 + legendH + z(16));
+  const x = L.x(), w = L.colW;
+  let y = L.y;
+  L.text(`VERLAUF DER LETZTEN ${hist.length} HANDELSTAGE`, x, y, F.b, ts, C.ink, { characterSpacing: 0.4 });
+  y += ts * 1.6;
+  const max = Math.max(1, ...hist.map((r) => Math.max(r.income ?? 0, r.cost ?? 0)));
+  const labW = Math.max(...[0, max / 2, max].map((v) => L.width(big(v), F.r, ls))) + z(3);
+  const px = x + labW, pw = w - labW, top = y + ls * 0.6, ph = h - ls * 0.6, base = top + ph;
+  const Y = (v) => base - (Math.max(0, v) / max) * (ph - z(4));
+  const slot = pw / hist.length, bw = Math.max(0.6, slot * 0.36);
+  if (!L.dry) {
+    const doc = L.doc;
+    for (const v of [0, max / 2, max]) {
+      const yy = Y(v);
+      doc.save().moveTo(px, yy).lineTo(px + pw, yy).lineWidth(0.3).strokeColor('#c8c8c8').stroke().restore();
+      L.text(big(v), x, yy - ls * 0.55, F.r, ls, C.grey, { features: ['tnum'] });
+    }
+    hist.forEach((r, i) => {
+      const sx = px + i * slot;
+      if (r.rep) doc.save().moveTo(sx + 0.3, top).lineTo(sx + 0.3, base).lineWidth(0.6).dash(1, { space: 1.2 }).strokeColor(C.ink).stroke().undash().restore();
+      const yu = Y(r.income ?? 0), yc = Y(r.cost ?? 0);
+      // Erträge: voll dunkel; Kosten: hell mit Schraffur und Rand
+      doc.save().rect(sx + slot * 0.1, yu, bw, base - yu).fillColor('#2b2b2b').fill().restore();
+      const cx = sx + slot * 0.1 + bw + slot * 0.06;
+      doc.save().rect(cx, yc, bw, base - yc).fillColor('#e2e2e2').fill().restore();
+      doc.save().rect(cx, yc, bw, base - yc).clip();
+      for (let k = yc - bw; k < base; k += 1.8) doc.moveTo(cx, k + bw).lineTo(cx + bw, k);
+      doc.lineWidth(0.35).strokeColor('#4a4a4a').stroke().restore();
+      doc.save().rect(cx, yc, bw, base - yc).lineWidth(0.4).strokeColor(C.ink).stroke().restore();
+      if (r.dec) doc.save().moveTo(sx + slot / 2 - z(2), top - z(0.5)).lineTo(sx + slot / 2 + z(2), top - z(0.5)).lineTo(sx + slot / 2, top + z(3)).closePath().fillColor(C.ink).fill().restore();
+      if (!r.fin) doc.save().moveTo(sx, base + z(2)).lineTo(sx + slot, base + z(2)).lineWidth(1.1).dash(1.4, { space: 1 }).strokeColor(C.grey).stroke().undash().restore();
+    });
+    doc.save().moveTo(px, base).lineTo(px + pw, base).lineWidth(0.6).strokeColor(C.ink).stroke().restore();
+  }
+  y = base + z(4);
+  const a = `Tag ${hist[0].d}`, b = hist.at(-1).d === d.day ? 'heute' : `Tag ${hist.at(-1).d}`;
+  L.text(a, px, y, F.r, ls, C.grey);
+  L.text(b, px + pw - L.width(b, F.r, ls), y, F.r, ls, C.grey);
+  y += ls * 1.8;
+  const cw2 = w / 2;
+  legend.forEach(([k, label], i) => {
+    const lx = x + (i % 2) * cw2, ly = y + Math.floor(i / 2) * ls * 1.6, sw = z(10);
+    if (!L.dry) {
+      const doc = L.doc, my = ly + ls * 0.5;
+      if (k === 'u') doc.save().rect(lx, ly, sw, ls).fillColor('#2b2b2b').fill().restore();
+      if (k === 'c') {
+        doc.save().rect(lx, ly, sw, ls).fillColor('#e2e2e2').fill().restore();
+        doc.save().rect(lx, ly, sw, ls).clip();
+        for (let q = -ls; q < sw; q += 1.8) doc.moveTo(lx + q, ly + ls).lineTo(lx + q + ls, ly);
+        doc.lineWidth(0.35).strokeColor('#4a4a4a').stroke().restore();
+        doc.save().rect(lx, ly, sw, ls).lineWidth(0.4).strokeColor(C.ink).stroke().restore();
+      }
+      if (k === 'dec') doc.save().moveTo(lx + sw / 2 - z(2), ly).lineTo(lx + sw / 2 + z(2), ly).lineTo(lx + sw / 2, ly + z(3.5)).closePath().fillColor(C.ink).fill().restore();
+      if (k === 'rep') doc.save().moveTo(lx + sw / 2, ly - z(0.5)).lineTo(lx + sw / 2, ly + ls + z(0.5)).lineWidth(0.6).dash(1, { space: 1.2 }).strokeColor(C.ink).stroke().undash().restore();
+      if (k === 'pre') doc.save().moveTo(lx, my).lineTo(lx + sw, my).lineWidth(1.1).dash(1.4, { space: 1 }).strokeColor(C.grey).stroke().undash().restore();
+    }
+    L.text(label, lx + sw + z(3), ly, F.r, ls, C.ink);
+  });
+  L.y = y + legendH + z(3);
+  const sumU = hist.reduce((s2, r) => s2 + (r.income ?? 0), 0), sumC = hist.reduce((s2, r) => s2 + (r.cost ?? 0), 0);
+  // nur die letzten Entscheidungen ausschreiben, die übrigen zählen (die Liste kann lang werden)
+  const dec = d.dec.slice(0, 3).map((x) => `Tag ${x.d} ${x.text}`).join('; ');
+  const more = d.dec.length > 3 ? ` und ${d.dec.length - 3} weitere` : '';
+  L.para(`Zusammen ${K} ${big(sumU)} gegen Kosten ${big(sumC)} – Ergebnis ${bigS(sumU - sumC)}.${dec ? ` Zuletzt entschieden: ${dec}${more}.` : ''}`, { size: z(6.6), color: C.grey });
 }
 
 /** Satzfunktion je Art (pdfjob.js, Worker) */

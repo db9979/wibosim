@@ -9,9 +9,11 @@
 //   Vorschlag wird bei geänderter Erkennung aktualisiert; nach einer Entscheidung entsteht eine neue Fassung (rev).
 // - live(g, p, prop): Kurs, Kosten, Warnungen zum Zeitpunkt der Ansicht.
 // - execute(g, p, prop, values): erst jetzt wird gehandelt (game.placeOrder, ipo.subscribe, predict.tip, agm.vote).
+// - Beschlussbogen (Hebel der eigenen Firma): Bildung, Ansicht und Ausführung in beschluss.js.
 import crypto from 'node:crypto';
 import { LIMIT_STEPS, VALID_OPTS, CONF_OPTS, VOTE_OPTS } from './formulare.js';
 import { roundTick } from '../orderbook.js';
+import { buildLevers, summaryLever, liveLever, resolveLever, executeLever } from './beschluss.js';
 
 const DAY = 86_400_000;
 const SIDE = { buy: 'Kauf', sell: 'Verkauf' };
@@ -56,6 +58,8 @@ const anyKorr = (d, row) => Object.entries(d).some(([k, v]) => k.startsWith(`${r
  * @returns {Array<{row: string, type: string, values: any, open: any[], note: string}>}
  */
 export function build(form, d) {
+  // Beschlussbogen: eigene Regeln (Vorstandssitzung = ein Vorschlag), beschluss.js
+  if ((form.rows ?? []).some((r) => r.type === 'lever')) return buildLevers(form, d);
   const out = [];
   for (const row of form.rows ?? []) {
     const k = row.key, open = [];
@@ -149,6 +153,7 @@ export function limitPrice(last, side, step) {
 
 /** Kurztext eines Vorschlags */
 export function summary(prop) {
+  if (prop.type === 'beschluss') return summaryLever(prop);
   const v = prop.values ?? {};
   if (prop.type === 'order') return `${v.side ? SIDE[v.side] : 'Kauf/Verkauf?'} ${v.all ? `alle (${v.qty ?? '?'})` : v.qty ?? '?'} × ${v.symbol} · ${v.limit === 'markt' ? 'Markt' : v.limit ? `Limit ${LIM[v.limit]?.l}` : 'Limit?'} · ${v.valid ? VAL[v.valid] : 'Gültig?'}`;
   if (prop.type === 'ipo') return v.qty === 0 ? `Zeichnung ${v.symbol} streichen` : `Zeichnen ${v.qty ?? '?'} × ${v.symbol}`;
@@ -162,6 +167,7 @@ export function summary(prop) {
  * @returns {{text: string, price: number|null, limit: number|null, cost: number|null, warn: string[], err: string}}
  */
 export function live(g, p, prop) {
+  if (prop.type === 'beschluss') return liveLever(g, p, prop);
   const v = prop.values ?? {};
   const warn = [];
   let err = '', price = null, limit = null, cost = null;
@@ -220,6 +226,7 @@ export function live(g, p, prop) {
 const bad = (t) => Object.assign(new Error(t), { status: 400 });
 /** offene Teile mit den Angaben des Spielers füllen (nur erlaubte Werte) */
 export function resolve(prop, input = {}) {
+  if (prop.type === 'beschluss') return resolveLever(prop, input);
   const v = structuredClone(prop.values ?? {});
   const inp = input && typeof input === 'object' ? input : {};
   for (const o of prop.open ?? []) {
@@ -244,6 +251,7 @@ export function resolve(prop, input = {}) {
 
 /** Vorschlag ausführen – NUR aus der Bestätigung im Spiel aufrufen. Wirft bei Fehlern (Vorschlag bleibt offen). */
 export function execute(g, p, prop, input = {}) {
+  if (prop.type === 'beschluss') return executeLever(g, p, prop, input);   // firm.decide / staff / brand wie die Oberfläche
   const v = resolve(prop, input);
   const cid = `rm${crypto.createHash('sha1').update(`${p.id}:${prop.id}`).digest('hex').slice(0, 24)}`;
   if (prop.type === 'order') {

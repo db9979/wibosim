@@ -16,6 +16,7 @@ import { randomBytes } from 'node:crypto';
 import { DEVICES, pageSize, C, F, de, newDoc, pdfReady } from './pdf.js';
 import { plain, clip, dateLong, dateKey, WD_LONG, MON, wdOf } from './kurier.js';
 import { tzParts, isTradingDate, zonedTs } from '../calendar.js';
+import { beschlussModel } from './beschluss.js';
 
 export const FORM_KINDS = Object.freeze({
   ordermappe: { prefix: 'OM', title: 'Ordermappe' },
@@ -23,12 +24,13 @@ export const FORM_KINDS = Object.freeze({
   tippbogen: { prefix: 'TB', title: 'Tipp-Bogen' },
   stimmzettel: { prefix: 'SZ', title: 'Stimmzettel' },
   tagebuch: { prefix: 'TG', title: 'WiBoSim Tagebuch' },
+  beschluss: { prefix: 'BB', title: 'Beschlussbogen' },
 });
 export const FORM_IDS = Object.keys(FORM_KINDS);
 /** Formulare mit Ankreuzfeldern (das Tagebuch ist frei) */
-export const CHECK_KINDS = ['ordermappe', 'zeichnung', 'tippbogen', 'stimmzettel'];
+export const CHECK_KINDS = ['ordermappe', 'zeichnung', 'tippbogen', 'stimmzettel', 'beschluss'];
 export const VALID_TRADING_DAYS = 3;
-export const MAX_ROWS = { ordermappe: 10, zeichnung: 4, tippbogen: 8, stimmzettel: 4 };
+export const MAX_ROWS = { ordermappe: 10, zeichnung: 4, tippbogen: 8, stimmzettel: 4, beschluss: 10 };
 /** feste Mengen zum Ankreuzen (Ordermappe, Zeichnungsschein) */
 export const QTY_STEPS = Object.freeze([1, 5, 10, 25, 50, 100, 250, 500, 1000]);
 export const LIMIT_STEPS = [{ v: 'markt', l: 'Markt', pct: 0 }, { v: '1', l: '1 %', pct: 1 }, { v: '2', l: '2 %', pct: 2 }, { v: '5', l: '5 %', pct: 5 }];
@@ -43,7 +45,7 @@ export function newFormId(kind) {
   const b = randomBytes(5);
   return `${FORM_KINDS[kind]?.prefix ?? 'FX'}-${[...b].map((x) => ALPHA[x % 32]).join('')}`;
 }
-export const FORM_ID_RE = /^(OM|ZS|TB|SZ|TG)-[A-HJ-NP-Z2-9]{5}$/;
+export const FORM_ID_RE = /^(OM|ZS|TB|SZ|TG|BB)-[A-HJ-NP-Z2-9]{5}$/;
 
 const tzOf = (g) => g.cfg?.timezone ?? 'Europe/Berlin';
 const short = (ts, tz) => { const p = tzParts(ts, tz); return `${WD_LONG[wdOf(p)].slice(0, 2)} ${String(p.d).padStart(2, '0')}.${String(p.m).padStart(2, '0')}.${p.y}`; };
@@ -116,6 +118,11 @@ export function formModel(g, p, kind, { id = newFormId(kind), now = g.clock?.now
     base.valid = short(base.expires, tz);
     base.title = 'WiBoSim Tagebuch';
     base.long = dateLong(now, tz);
+  } else if (kind === 'beschluss') {
+    // Beschlussbogen der eigenen Firma (beschluss.js): nur Hebel, die der Spieler gerade ändern darf; vertraulich
+    const b = beschlussModel(g, p);
+    Object.assign(base, b.head);
+    base.rows = b.rows.slice(0, MAX_ROWS.beschluss);
   } else throw Object.assign(new Error('Unbekanntes Formular'), { status: 400 });
   return base;
 }
@@ -265,9 +272,46 @@ export function formLayout(m, dev) {
         y += h;
       });
       y += 5 * s;
+    } else if (row.type === 'lever') {
+      // Beschlussbogen: Kopf je Teil (Vorstandssitzung, laufender Betrieb), je Hebel Titel mit jetzigem Wert, darunter die
+      // Empfehlung aus den Tageszahlen, dann die festen Stufen im Raster; unter den Kästchen die Marken „jetzt“ und
+      // „empfohlen“ (gedruckt, keine Tinte)
+      if (row.head) {
+        const hH = 13 * s;
+        fit(hH + 20 * s + pitch);
+        blocks.push({ row: row.key, p: page, x: M, y: R1(y), w: R1(usable), h: R1(hH), title: row.head, head: true });
+        y += hH;
+      }
+      const recText = row.rec ? leverRecText(row) : '';
+      const recLines = recText ? Math.max(1, Math.min(2, Math.ceil(estW(recText, 5.9 * s) / usable))) : 0;
+      const hTop = 20 * s + recLines * 7.4 * s + (recLines ? 1 * s : 0);
+      // etwas Luft hinter der Beschriftung: die Stufen sind kurz, sollen aber nicht am nächsten Kästchen kleben
+      const span = spanFor(row.options.map((o) => `${o.l}nn`));
+      const per = Math.max(1, Math.floor(n / span));
+      const oRows = Math.ceil(row.options.length / per);
+      const tagH = 7 * s, rp = pitch + tagH;
+      const h = hTop + oRows * rp - rowGap + sep;
+      fit(h);
+      const y0 = y;
+      blocks.push({ row: row.key, p: page, x: M, y: R1(y0), w: R1(usable), h: R1(h), title: row.title, lines: recLines, textW: R1(usable) });
+      const g = { key: `${row.key}.v`, row: row.key, label: 'Stufe', opts: [] };
+      row.options.forEach((o, i) => {
+        const bx = box((i % per) * span, y0 + hTop + Math.floor(i / per) * rp);
+        g.opts.push({ v: o.v, l: o.l, ...bx });
+        const tag = o.v === row.cur ? 'jetzt' : row.rec?.v === o.v ? 'empfohlen' : '';
+        if (tag) caps.push({ p: page, x: bx.x, y: R1(bx.y + b + 1.2 * s), l: tag, align: 'left', tag: tag === 'jetzt' ? 'cur' : 'rec' });
+      });
+      groups.push(g);
+      y = y0 + h;
     }
   }
   return { v: LAYOUT_V, W: R1(G.W), H: R1(G.H), dev: G.dev, b: R1(b), n, pages: page + 1, groups, blocks, caps };
+}
+
+/** Empfehlung einer Zeile des Beschlussbogens als Text (Lage und Satz) */
+function leverRecText(row) {
+  const r = row.rec;
+  return `Empfohlen: ${r.l}${r.effect ? ` – ${r.effect}` : ''}`;
 }
 
 /** Lage der Hilfslinien einer Tagebuchseite (Satz und Darstellung im Spiel) */
@@ -321,12 +365,13 @@ const HINTS = {
   zeichnung: 'Je Börsengang eine Menge; „streichen“ löscht deine Zeichnung. Reserviert wird der Höchstpreis.',
   tippbogen: 'Je Frage eine Antwort; Sicherheit leer = normal.',
   stimmzettel: 'Je Punkt Ja, Nein oder Enthaltung; leer = keine Stimme.',
+  beschluss: 'Ein Kreuz je Hebel, „jetzt“ = bleibt. Vertraulich: nur für die Gründergruppe.',
 };
 
 function header(doc, m, G, pageIdx, pages) {
   const { M, usable, s } = G;
   const right = `Formular ${m.id}`;
-  txt(doc, `WIBOSIM · ${m.title.toUpperCase()}`, M, M, F.b, 6 * s, C.accent, { characterSpacing: 0.5 });
+  txt(doc, `WIBOSIM · ${(m.kicker ?? m.title).toUpperCase()}`, M, M, F.b, 6 * s, C.accent, { characterSpacing: 0.5 });
   txt(doc, right, M + usable - (doc.font(F.b).fontSize(8.5 * s).widthOfString(right)), M - 1 * s, F.b, 8.5 * s, C.ink);
   if (pageIdx === 0) {
     txt(doc, m.title, M, M + 7 * s, F.d, 14 * s);
@@ -340,7 +385,7 @@ function header(doc, m, G, pageIdx, pages) {
     const ry = (m.layout?.v ?? 1) >= 2 ? M + G.head2 - 5 * s : M + 36 * s - 6 * s;
     doc.save().moveTo(M, ry).lineTo(M + usable, ry).lineWidth(0.6).strokeColor(C.ink).stroke().restore();
   }
-  const foot = `Formular ${m.id} · Seite ${pageIdx + 1} von ${pages} · WiBoSim · fiktive Spielwelt Wiborien`;
+  const foot = `Formular ${m.id} · Seite ${pageIdx + 1} von ${pages}${m.confidential ? ' · vertraulich' : ''} · WiBoSim · fiktive Spielwelt Wiborien`;
   txt(doc, fitW(doc, foot, F.r, 5.6 * s, usable), M, G.H - M - 8 * s, F.r, 5.6 * s, C.grey);
 }
 
@@ -368,10 +413,10 @@ function drawBoxes(doc, lay, pg, G) {
   }
   for (const c of lay.caps ?? []) {
     if (c.p !== pg) continue;
-    const size = c.label ? G.labFs : 5.9 * G.s, f = c.label ? F.b : F.sb;
+    const size = c.label ? G.labFs : c.tag ? 5.4 * G.s : 5.9 * G.s, f = c.label || c.tag === 'rec' ? F.b : F.sb;
     doc.font(f).fontSize(size);
     const w = doc.widthOfString(c.l);
-    txt(doc, c.l, c.align === 'right' ? c.x - w : c.align === 'center' ? c.x - w / 2 : c.x, c.y, f, size, C.grey);
+    txt(doc, c.l, c.align === 'right' ? c.x - w : c.align === 'center' ? c.x - w / 2 : c.x, c.y, f, size, c.tag === 'rec' ? C.ink : C.grey);
   }
 }
 
@@ -404,6 +449,20 @@ export async function formPdf(m, { dev = 'move' } = {}) {
         txt(doc, fitW(doc, `Spanne ${de(row.lo, 2)}–${de(row.hi, 2)} € · noch ${row.daysLeft} Tag${row.daysLeft === 1 ? '' : 'e'}${row.mine ? ` · bisher ${de(row.mine)} St.` : ''} · reserviert: Höchstpreis`, F.r, (v2 ? 5.9 : 6.2) * s, w), x, y + (v2 ? 10.5 : 13) * s, F.r, (v2 ? 5.9 : 6.2) * s, C.grey);
       } else if (row.type === 'tip') {
         wrapN(doc, row.text, F.sb, 7 * s, w, bl.lines ?? 3).forEach((l, i) => txt(doc, l, x, y + 1 * s + i * 8.6 * s, F.sb, 7 * s));
+      } else if (row.type === 'lever') {
+        if (bl.head) {
+          txt(doc, fitW(doc, bl.title, F.b, 6.6 * s, w), x, y + 2 * s, F.b, 6.6 * s, C.ink);
+          doc.save().moveTo(x, y + bl.h - 3 * s).lineTo(x + w, y + bl.h - 3 * s).lineWidth(0.8).strokeColor(C.ink).stroke().restore();
+        } else {
+          const right = `jetzt: ${row.curLabel}`;
+          doc.font(F.sb).fontSize(6.4 * s);
+          const rw = doc.widthOfString(right);
+          txt(doc, fitW(doc, row.title, F.b, 8.2 * s, w - rw - 6 * s), x, y + 0.5 * s, F.b, 8.2 * s);
+          txt(doc, right, x + w - rw, y + 1.6 * s, F.sb, 6.4 * s, C.ink);
+          const sub = row.group === 'board' ? 'Vorstandssitzung · gilt mit den anderen Kreuzen dieses Teils' : row.lever === 'wage' ? 'Personal · höchstens einmal je Quartal' : 'Marke · laufende Kosten gegen Markenwert';
+          txt(doc, fitW(doc, sub, F.r, 5.9 * s, w), x, y + 10.5 * s, F.r, 5.9 * s, C.grey);
+          if (row.rec && bl.lines) wrapN(doc, leverRecText(row), F.sb, 5.9 * s, w, bl.lines).forEach((l, i) => txt(doc, l, x, y + 18.6 * s + i * 7.4 * s, F.sb, 5.9 * s, C.ink));
+        }
       } else if (row.type === 'agm') {
         if (bl.head) {
           txt(doc, fitW(doc, `Hauptversammlung ${row.symbol}  ${row.name}`, F.b, (v2 ? 8.2 : 8.6) * s, w), x, y + (v2 ? 1 : 2) * s, F.b, (v2 ? 8.2 : 8.6) * s);
@@ -454,4 +513,4 @@ export async function tagebuchPdf(m, { dev = 'move' } = {}) {
   return { pdf: await done, pages: m.rows.length };
 }
 
-export const FORM_DRAW = { ordermappe: formPdf, zeichnung: formPdf, tippbogen: formPdf, stimmzettel: formPdf, tagebuch: tagebuchPdf };
+export const FORM_DRAW = { ordermappe: formPdf, zeichnung: formPdf, tippbogen: formPdf, stimmzettel: formPdf, tagebuch: tagebuchPdf, beschluss: formPdf };

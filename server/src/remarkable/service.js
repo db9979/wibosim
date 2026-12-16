@@ -29,6 +29,10 @@
 // Vorschläge bleiben bis zum Verfall bestätigbar). Abholen zusätzlich zu festen Zeiten an Handelstagen (kurz vor der
 // Eröffnung, mittags, 30 Minuten vor Schluss).
 //
+// Beschlussbogen (Hebel der eigenen Firma, beschluss.js): kommt mit jeder Vorstandsmappe in WiBoSim/Formulare (im selben
+// Auftrag, keine eigene Sendung) und auf Wunsch täglich mit den Formularen des Tages (Einstellung beschluss.on, Vorgabe
+// aus; wirkt auch ohne „Formulare täglich“). Nur für den Vorstand, nur wenn es gerade Hebel gibt.
+//
 // Ordner auf dem Gerät (SUB): WiBoSim/Zeitung (Morgenausgabe, Wochenplan, Abend- und Wochenbericht), WiBoSim/Mappen
 // (Analystenmappe, Prospekt, HV-Einladung, Vorstandsmappe), WiBoSim/Formulare (nur offene), WiBoSim/Formulare/Erledigt,
 // WiBoSim/Tagebuch (Vorlage und eigene Notizbücher), WiBoSim/Handbuch. Ordner legt der Versand bei Bedarf an (mkdir).
@@ -62,17 +66,19 @@ export const DIR_OF = Object.freeze({
   kurier: SUB.zeitung, woche: SUB.zeitung, abend: SUB.zeitung, wochenbericht: SUB.zeitung,
   mappe: SUB.mappen, prospekt: SUB.mappen, hv: SUB.mappen, vorstand: SUB.mappen, handbuch: SUB.handbuch,
   ordermappe: SUB.formulare, zeichnung: SUB.formulare, tippbogen: SUB.formulare, stimmzettel: SUB.formulare, tagebuch: SUB.tagebuch,
+  beschluss: SUB.formulare,
 });
 /** Pfad auf dem Gerät ('' = Ordner WiBoSim selbst, frühere flache Ablage) */
 export const dirPath = (sub) => (sub ? `/${FOLDER}/${sub}` : `/${FOLDER}`);
 export const KINDS = ['kurier', 'woche', 'abend', 'wochenbericht', 'mappe', 'prospekt', 'hv', 'vorstand', 'handbuch'];
 /** Formulare zum Ankreuzen und die Tagebuch-Vorlage (Schritt 3, Rückkanal) – eigene Aufträge, zählen zur Tagesgrenze */
-export const FORMS = ['ordermappe', 'zeichnung', 'tippbogen', 'stimmzettel', 'tagebuch'];
+export const FORMS = ['ordermappe', 'zeichnung', 'tippbogen', 'stimmzettel', 'tagebuch', 'beschluss'];
 export const KIND_NAME = {
   kurier: 'Morgenausgabe', woche: 'Wochenplan', abend: 'Abendbericht', wochenbericht: 'Wochenbericht', mappe: 'Analystenmappe',
   prospekt: 'Börsenprospekt', hv: 'HV-Einladung', vorstand: 'Vorstandsmappe', handbuch: 'Handbuch',
   ordermappe: 'Ordermappe', zeichnung: 'Zeichnungsschein', tippbogen: 'Tipp-Bogen', stimmzettel: 'Stimmzettel', tagebuch: 'Tagebuch-Vorlage',
   abholen: 'Formulare abholen', formulare: 'Formulare des Tages',
+  beschluss: 'Beschlussbogen',
 };
 /** Formulare des Tages: Arten in dieser Reihenfolge (nur wenn es Inhalt gibt) */
 export const DAILY_FORMS = ['ordermappe', 'tippbogen', 'zeichnung', 'stimmzettel'];
@@ -149,6 +155,8 @@ export function defaultPrefs(cfg = {}) {
     // Formulare täglich mit der Morgenausgabe: für bestehende Kopplungen aus (niemand wird überrascht), neue Kopplungen
     // bekommen es eingeschaltet (pair)
     formulare: { on: false },
+    // Beschlussbogen täglich mit der Morgenausgabe (nur Vorstand einer eigenen Firma): aus
+    beschluss: { on: false },
     dev: 'move', keep: KEEP_DEFAULT, limit: null,
   };
 }
@@ -167,6 +175,7 @@ export function cleanPrefs(body, cur) {
   const out = structuredClone(cur);
   const b = body && typeof body === 'object' ? body : {};
   if (b.formulare && typeof b.formulare === 'object' && typeof b.formulare.on === 'boolean') out.formulare = { ...(out.formulare ?? {}), on: b.formulare.on };
+  if (b.beschluss && typeof b.beschluss === 'object' && typeof b.beschluss.on === 'boolean') out.beschluss = { ...(out.beschluss ?? {}), on: b.beschluss.on };
   for (const k of KINDS) {
     const x = b[k];
     if (!x || typeof x !== 'object' || !out[k]) continue;
@@ -209,6 +218,7 @@ export const docName = {
   handbuch: () => 'WiBoSim Handbuch',
   // Formulare: der Schlüssel ist schon der ganze Name (formulare.js formDocName)
   ordermappe: (key) => key, zeichnung: (key) => key, tippbogen: (key) => key, stimmzettel: (key) => key, tagebuch: (key) => key,
+  beschluss: (key) => key,
 };
 const D = '\\d{4}-\\d{2}-\\d{2}', SYM = '[A-Z0-9.]{1,16}';
 export const OWN_RE = {
@@ -221,7 +231,7 @@ export const OWN_RE = {
   // im Ordner Formulare/Erledigt über ERLEDIGT_KEEP hinaus)
 };
 /** Namen der Formulare zum Ankreuzen und der Tagebuch-Vorlage (formulare.js formDocName) */
-export const FORM_NAME_RE = new RegExp(`^(Ordermappe|Zeichnungsschein|Tipp-Bogen|Stimmzettel) ${D} (OM|ZS|TB|SZ)-[A-HJ-NP-Z2-9]{5}$`);
+export const FORM_NAME_RE = new RegExp(`^(Ordermappe|Zeichnungsschein|Tipp-Bogen|Stimmzettel|Beschlussbogen) ${D} (OM|ZS|TB|SZ|BB)-[A-HJ-NP-Z2-9]{5}$`);
 export const DIARY_NAME_RE = new RegExp(`^WiBoSim Tagebuch ${D}$`);
 /** Datumsstempel am Ende des Namens (zum Sortieren beim Aufräumen; Aktienkürzel zählen nicht) */
 const stampOf = (name) => /(\d{4}-(?:\d{2}-\d{2}|KW\d{2}))$/.exec(name)?.[1] ?? '';
@@ -349,6 +359,7 @@ export class Remarkable {
       last: r?.last ?? {}, sent: r?.sent ?? null, lastError: r?.err ? { kind: r.err.kind, at: r.err.at, text: kindText(r.err.kind) } : null,
       pending, connectUrl: CONNECT_URL, openTime: cfg.openTime ?? '09:00', closeTime: cfg.closeTime ?? '17:30', tz: cfg.timezone ?? 'Europe/Berlin',
       kinds: KINDS.map((k) => ({ id: k, label: KIND_NAME[k] })),
+      founder: this.g.firm?.firmOf?.(p.id)?.owner === p.id,   // Beschlussbogen (nur Vorstand einer eigenen Firma)
       daily: { used: this.dailyUsed(r), max: this.dailyMax(r), adminMax: this.dailyMax(null) },
     };
   }
@@ -654,6 +665,7 @@ export class Remarkable {
         }
         await this.#call(conf, ['put', '--force', `@${file}`, dirPath(sub)], { [file]: r.pdf });
         if (form) { await this.#archive(conf, job.pid); return; }   // Formulare räumt der Versand nie weg
+        if (job.kind === 'vorstand' && !job.test) await this.#beschlussWithMappe(job, p, conf);
         // alte eigene Ausgaben dieser Art im Ordner der Art aufräumen (nur Dokumente mit unserem Namensmuster, nie fremde)
         try {
           const list = listOf(await this.#call(conf, ['-json', 'ls', dirPath(sub)]));
@@ -701,9 +713,10 @@ export class Remarkable {
 
   // ---------------------------------------------------------------- Formulare des Tages
   /** Arten mit Inhalt für heute (ohne die, von denen heute schon ein Formular unterwegs bzw. offen ist) */
-  #dailyKinds(p, key) {
+  #dailyKinds(p, key, prefs = null) {
     const out = [];
-    for (const kind of DAILY_FORMS) {
+    const kinds = [...(!prefs || prefs.formulare?.on ? DAILY_FORMS : []), ...(prefs?.beschluss?.on ? ['beschluss'] : [])];
+    for (const kind of kinds) {
       if (this.#formsOf(p.id).some((f) => f.kind === kind && f.model?.createdKey === key && (f.state === 'offen' || f.state === 'wartet'))) continue;
       try { if (formModel(this.g, p, kind, { now: this.now() }).rows.length) out.push(kind); } catch { /* kein Inhalt (404) */ }
     }
@@ -715,7 +728,7 @@ export class Remarkable {
     if (job.refs) return job.refs.map((id) => this.forms.get(id)).filter((f) => f && f.state === 'wartet');
     const now = this.now(), dev = this.prefsOf(rec).dev;
     const out = [];
-    for (const kind of this.#dailyKinds(p, job.key)) {
+    for (const kind of this.#dailyKinds(p, job.key, this.prefsOf(rec))) {
       let model;
       try { model = formModel(this.g, p, kind, { id: newFormId(kind), now }); } catch { continue; }
       const f = { id: model.id, pid: p.id, kind, name: formDocName(model), dev, created: now, expires: model.expires, state: 'wartet', auto: true, model, layout: formLayout(model, dev), proposals: [] };
@@ -751,6 +764,34 @@ export class Remarkable {
       this.#saveForm(f);
     }
     return n;
+  }
+
+  /**
+   * Beschlussbogen mit der Vorstandsmappe (im selben Auftrag, keine eigene Sendung): nur wenn der Spieler gerade Hebel
+   * ändern darf. Ältere offene Beschlussbögen gelten danach als erledigt. Fehler hier lassen die Mappe gelten.
+   */
+  async #beschlussWithMappe(job, p, conf) {
+    const now = this.now(), rec = this.recs.get(p.id);
+    let model;
+    try { model = formModel(this.g, p, 'beschluss', { id: newFormId('beschluss'), now }); } catch { return; }   // nichts zu ändern
+    const dev = this.prefsOf(rec).dev;
+    const f = { id: model.id, pid: p.id, kind: 'beschluss', name: formDocName(model), dev, created: now, expires: model.expires, state: 'wartet', withMappe: true, model, layout: formLayout(model, dev), proposals: [] };
+    this.forms.set(f.id, f);
+    this.#saveForm(f);
+    try {
+      await this.#ensureDir(conf, SUB.formulare);
+      const r = await this.render(p, 'beschluss', dev, f.name, f.id);
+      await this.#call(conf, ['put', '--force', `@${r.name}.pdf`, dirPath(SUB.formulare)], { [`${r.name}.pdf`]: r.pdf });
+      Object.assign(f, { state: 'offen', sentAt: now, dir: SUB.formulare });
+      for (const o of this.#formsOf(p.id)) if (o.kind === 'beschluss' && o.state === 'offen' && o.id !== f.id) { o.state = 'erledigt'; o.doneAt = now; this.#saveForm(o); }
+      if (rec) rec.back = { ...(rec.back ?? {}), gap: FETCH_MIN_MS, at: now };
+      this.stats.jeArt.form_beschluss = (this.stats.jeArt.form_beschluss ?? 0) + 1;
+    } catch (e) {
+      f.state = 'fehler';
+      if (e instanceof RmError && e.kind === 'abgelaufen') { this.#saveForm(f); throw e; }
+    }
+    this.#saveForm(f);
+    this.#trimForms(p.id);
   }
 
   /** höchstens FORMS_KEEP Formulare je Spieler: älteste abgeschlossene zuerst */
@@ -961,14 +1002,14 @@ export class Remarkable {
    * eingeschaltet und es Inhalt gibt. Mit der Morgenausgabe zusammen zählt der Durchgang als eine Sendung.
    */
   #dailyTick(pid, rec, prefs, now, { min, trading, morning }) {
-    if (!prefs.formulare?.on || !trading) return;
+    if ((!prefs.formulare?.on && !prefs.beschluss?.on) || !trading) return;
     const at = hhmm(prefs.kurier?.time);
     if (at === null || min < at || (min - at) * 60_000 > CATCHUP_MS) return;
     const key = this.editionKey('kurier', now);
     if (rec.last?.formulare === key) return;
     const p = this.g.players.get(pid);
     const done = () => { rec.last = { ...(rec.last ?? {}), formulare: key }; this.#save(pid); };
-    if (!p || !this.#dailyKinds(p, key).length) { done(); return; }   // heute ohne Inhalt: nichts senden
+    if (!p || !this.#dailyKinds(p, key, prefs).length) { done(); return; }   // heute ohne Inhalt: nichts senden
     const withMorning = morning || this.queue.some((j) => j.pid === pid && j.kind === 'kurier' && j.key === key) || (this.busy?.pid === pid && this.busy.kind === 'kurier');
     if (this.enqueue(pid, 'formulare', { key, free: withMorning }) === 'limit') done();
   }
@@ -1317,7 +1358,7 @@ export class Remarkable {
       proposals: props.slice(0, 80),
       openCount: props.filter((x) => OPEN_STATES.has(x.status) && x.live).length,
       fetch: { at: back.at ?? null, queued, next: hasOpen ? (back.at ?? 0) + Math.max(FETCH_MIN_MS, back.gap ?? FETCH_MIN_MS) : null, last: back.last ?? null },
-      diary, kinds: FORMS.map((k) => ({ id: k, label: KIND_NAME[k] })), daily: { used: this.dailyUsed(r), max: this.dailyMax(r) }, now,
+      diary, kinds: FORMS.filter((k) => k !== 'beschluss' || this.g.firm?.firmOf?.(p.id)?.owner === p.id).map((k) => ({ id: k, label: KIND_NAME[k] })), daily: { used: this.dailyUsed(r), max: this.dailyMax(r) }, now,
       auto: { on: !!this.prefsOf(r).formulare?.on, time: this.prefsOf(r).kurier?.time ?? null, slots: this.fetchSlots().map(fmtMin) },
       folders: { formulare: `${FOLDER}/${SUB.formulare}`, erledigt: `${FOLDER}/${SUB.erledigt}`, tagebuch: `${FOLDER}/${SUB.tagebuch}` },
     };
@@ -1336,7 +1377,12 @@ export class Remarkable {
     const { f, pr } = this.#prop(p, id);
     if (!OPEN_STATES.has(pr.status)) throw Object.assign(new Error('Über diesen Vorschlag ist schon entschieden.'), { status: 409 });
     if (!(f.state === 'offen' || f.state === 'erledigt') || this.now() > f.expires) throw Object.assign(new Error('Das Formular ist verfallen – bitte ein neues senden.'), { status: 409 });
-    const r = execProp(this.g, p, pr, input);   // wirft bei Fehlern: Vorschlag bleibt offen
+    let r;
+    try { r = execProp(this.g, p, pr, input); } catch (e) {
+      // wirft bei Fehlern: Vorschlag bleibt offen; beim Beschlussbogen steht der Grund am Vorschlag
+      if (pr.type === 'beschluss') { pr.fail = { at: this.now(), text: String(e?.message ?? 'Fehler').slice(0, 200) }; pr.note = `Nicht ausgeführt: ${pr.fail.text}`; this.#saveForm(f); }
+      throw e;
+    }
     Object.assign(pr, { status: 'bestaetigt', values: r.values, open: [], result: r.text, decided: this.now(), updated: this.now() });
     this.#saveForm(f);
     this.stats.bestaetigt++;

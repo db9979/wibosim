@@ -95,6 +95,7 @@ export function bindRemarkable(root) {
         ${flagRow('mappe', 'auto', 'Analystenmappe vor Quartalszahlen', 'für Depotwerte am Vortag der Zahlen')}
         ${flagRow('vorstand', 'on', 'Vorstandsmappe deiner Firma', 'nach jedem Quartalsbericht')}
         ${p.vorstand?.on ? flagRow('vorstand', 'monthly', 'auch den Monats-Zwischenstand', '') : ''}
+        ${st.founder ? flagRow('beschluss', 'on', 'Beschlussbogen täglich mit der Morgenausgabe', 'Hebel deiner Firma zum Ankreuzen, an Handelstagen mit den Formularen – sonst nur zusammen mit der Vorstandsmappe. Vertraulich, gilt erst nach Bestätigung im Spiel.') : ''}
         <div class="field"><label for="rmDev">Gerät</label><select id="rmDev" data-rmp="dev">${st.devices.map((d) => `<option value="${esc(d.id)}" ${p.dev === d.id ? 'selected' : ''}>${esc(d.label)}</option>`).join('')}</select></div>
         <div class="field"><label for="rmKeep">Aufbewahren</label><select id="rmKeep" data-rmp="keep">${[3, 5, 7, 10, 14, 30].map((n) => `<option value="${n}" ${p.keep === n ? 'selected' : ''}>die letzten ${n} je Art</option>`).join('')}</select></div>
         <div class="field"><label for="rmLimit">Höchstens je Tag</label><select id="rmLimit" data-rmp="limit">${limOpts.map((n) => `<option value="${n}" ${(p.limit ?? lim.adminMax) === n ? 'selected' : ''}>${n} Sendungen</option>`).join('')}</select></div>
@@ -107,7 +108,7 @@ export function bindRemarkable(root) {
         <button type="button" class="btn sell small" data-rm="unpair">Entkoppeln</button>
       </div>
       ${preview}
-      <p class="muted small">„Vom reMarkable“: Ordermappe, Zeichnungsschein, Tipp-Bogen und Stimmzettel zum Ankreuzen aufs Gerät schicken, ausgefüllt abholen und hier bestätigen – ohne Bestätigung wird nichts gehandelt. Dazu das Handelstagebuch als Bilder.</p>
+      <p class="muted small">„Vom reMarkable“: Ordermappe, Zeichnungsschein, Tipp-Bogen, Stimmzettel und – für Gründer – den Beschlussbogen mit den Hebeln der eigenen Firma zum Ankreuzen aufs Gerät schicken, ausgefüllt abholen und hier bestätigen – ohne Bestätigung wird nichts gehandelt. Dazu das Handelstagebuch als Bilder.</p>
       <p class="muted small">Die Analystenmappe einer Aktie schickst du auf der Wertpapier-Seite mit „Auf reMarkable senden“. Das Handbuch kommt als E-Book (EPUB) mit Inhaltsverzeichnis und Glossar.</p>
       <p class="muted small">Termine im Kalender des Handys: unter „Kalender abonnieren“ (der Paper Pro Move kann über die reMarkable-Cloud keine Kalender abonnieren – dafür gibt es den Wochenplan).</p>`;
   };

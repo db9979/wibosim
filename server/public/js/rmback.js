@@ -21,6 +21,7 @@ const FORM_HINT = {
   tippbogen: 'offene Fragen des Prognose-Tippspiels',
   stimmzettel: 'Hauptversammlungen deiner Depotwerte: Ja, Nein, Enthaltung',
   tagebuch: 'Seiten mit Datum für die nächsten 20 Handelstage zum Schreiben',
+  beschluss: 'Hebel deiner Firma, die du gerade ändern darfst: feste Stufen, „jetzt“ und „empfohlen“ markiert – vertraulich, gilt erst nach Bestätigung',
 };
 const fmt = (x, d = 2) => Number(x ?? 0).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
 const OPEN = new Set(['offen', 'unklar']);
@@ -33,6 +34,7 @@ function label(p, field, v) {
   if (field === 'conf') return CONF[v] ?? v;
   if (field === 'choice') return p.values?.labels?.[v] ?? v;
   if (field.startsWith('vote.')) return VOTE[v] ?? v;
+  if (field.startsWith('lever.')) return p.values?.labels?.[field.slice(6)]?.[v] ?? v;
   return v;
 }
 
@@ -62,10 +64,12 @@ export function proposalHtml(p) {
   if (lv?.cost) facts.push(`${p.values?.side === 'sell' ? 'Erlös' : 'Kosten'} ca. <b>${fmt(lv.cost)} €</b>`);
   const agm = p.type === 'agm' ? `<ul class="rmb-votes small">${Object.entries(p.values?.choices ?? {}).map(([k, c]) => `<li>${esc(p.values?.items?.[k] ?? k)}: <b>${esc(VOTE[c] ?? c)}</b></li>`).join('')}</ul>` : '';
   const tip = p.type === 'tip' ? `<p class="small muted">${esc(p.values?.text ?? '')}</p>` : '';
+  // Beschlussbogen: je Hebel alt und neu
+  const lev = p.type === 'beschluss' ? `<ul class="rmb-votes small">${Object.entries(p.values?.changes ?? {}).map(([k, v]) => `<li>${esc(p.values?.titles?.[k] ?? k)}: ${esc(p.values?.labels?.[k]?.[p.values?.cur?.[k]] ?? p.values?.cur?.[k] ?? '')} → <b>${esc(p.values?.labels?.[k]?.[v] ?? v)}</b></li>`).join('')}</ul>` : '';
   return `<li class="rmb-prop rmb-${esc(p.status)}" data-id="${esc(p.id)}">
     <div class="rmb-head"><b>${esc(p.text)}</b><span class="rmb-st small">${esc(PSTATE[p.status] ?? p.status)}</span></div>
     <p class="small muted">Formular ${esc(p.form)}${p.rev > 1 ? ` · Fassung ${p.rev}` : ''} · ${esc(ago(p.updated))}</p>
-    ${tip}${agm}
+    ${tip}${agm}${lev}
     ${facts.length ? `<p class="small rmb-facts">${facts.join(' · ')}</p>` : ''}
     ${lv?.err ? `<p class="small down">${icon('warn')} ${esc(lv.err)}</p>` : ''}
     ${(lv?.warn ?? []).map((w) => `<p class="small warn">${icon('warn')} ${esc(w)}</p>`).join('')}

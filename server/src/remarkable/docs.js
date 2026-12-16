@@ -8,6 +8,7 @@
 import { tzParts, isTradingDate } from '../calendar.js';
 import { SECTORS } from '../world.js';
 import { dayClock, whenLabel } from '../steckbrief.js';
+import { HINT_LEVER } from './beschluss.js';
 import { plain, clip, r2, safe, realTitles, mentionsReal, dateLong, dateKey, hm, KIND_LABEL, WD_LONG, MON, wdOf, quote, whyOf, moodText, isoWeek } from './kurier.js';
 
 const DAY = 86_400_000;
@@ -302,6 +303,42 @@ export function vorstandModel(g, p, { now = nowOf(g) } = {}) {
     listed: v.listedInfo ? { last: r2(v.listedInfo.last), mcap: v.listedInfo.mcap, ipoPrice: v.listedInfo.ipoPrice } : null,
     decisions: (v.decisions ?? []).slice(0, 6).map((d) => ({ text: clip(d.text ?? '', 180), day: d.day ?? null })),
     key: last ? `${last.report}-${last.kind}-${last.day}` : `r${pf.reports}`,
+    daily: safe(() => tagesModel(v.daily)) ?? null,
+  };
+}
+
+// ================================================================ Vorstandsmappe: Tageszahlen (firmdaily.js view)
+const fin = (x) => (Number.isFinite(x) ? Math.round(x) : null);
+const ratio = (x) => (Number.isFinite(x) ? Math.round(x * 1e5) / 1e5 : null);
+/**
+ * Seite „Tageszahlen“ der Vorstandsmappe aus firmdaily.view (nur Gründergruppe; firm.js #detail liefert sie): heute nach
+ * Herkunft und Art, 30 Tage Umsatz gegen Kosten, Plan und Branche, „Wo gegensteuern?“, Hochrechnung. Reines JSON.
+ */
+export function tagesModel(d) {
+  if (!d?.today) return null;
+  const t = d.today, q = d.quarter ?? {};
+  const costOf = (x) => x.u - x.o + Math.max(0, -x.b), incomeOf = (x) => x.u + Math.max(0, x.b);
+  const decDays = new Set((d.dec ?? []).map((x) => x.d));
+  return {
+    kindLabel: plain(d.kindLabel ?? 'Umsatz'), sectorName: plain(d.sectorName ?? ''), insider: !!d.insider, day: d.day,
+    today: {
+      d: t.d, fresh: !!t.fresh, income: fin(incomeOf(t)), cost: fin(costOf(t)), u: fin(t.u), o: fin(t.o), b: fin(t.b), res: fin(t.res), cash: fin(t.cash),
+      rev: (t.rev?.rows ?? []).map((r) => ({ label: clip(r.label, 60), v: fin(r.v) })),
+      of: (t.rev?.of ?? []).map((r) => ({ label: clip(r.label, 60), v: fin(r.v) })),
+      costs: (t.costs?.lines ?? []).map((r) => ({ label: clip(r.label, 70), v: fin(r.v) })), costTotal: fin(t.costs?.total), bank: !!t.costs?.bank,
+      k: (t.k ?? []).slice(0, 6).map((r) => ({ label: clip(r.label, 60), v: fin(r.v) })),
+    },
+    hist: (d.hist ?? []).slice(-30).map((x) => ({ d: x.d, income: fin(incomeOf(x)), cost: fin(costOf(x)), res: fin(x.o + x.b), fin: !!x.fin, rep: !!x.rep, dec: decDays.has(x.d) })),
+    dec: (d.dec ?? []).slice(-6).map((x) => ({ d: x.d, text: clip(x.text ?? '', 140) })),
+    quarter: {
+      label: q.label ?? '', n: q.n ?? 0, per: q.per ?? 0, left: q.left ?? 0, u: fin(q.u), o: fin(q.o), b: fin(q.b), partial: !!q.partial, cons: fin(q.cons),
+      plan: q.plan ? { uToDate: fin(q.plan.uToDate), oToDate: fin(q.plan.oToDate), u: fin(q.plan.u), o: fin(q.plan.o) } : null,
+      proj: q.proj ? { u: fin(q.proj.u), o: fin(q.proj.o), b: fin(q.proj.b), res: fin(q.proj.res), known: ratio(q.proj.known), energy: fin(q.proj.energy) } : null,
+    },
+    prev: d.prev ? { label: d.prev.label, u: fin(d.prev.u), o: fin(d.prev.o), sp: fin(d.prev.sp), perDayU: fin(d.prev.perDay?.u), perDayO: fin(d.prev.perDay?.o) } : null,
+    ratios: d.ratios ? { net: ratio(d.ratios.net), opex: ratio(d.ratios.opex), da: ratio(d.ratios.da), zins: ratio(d.ratios.zins) } : null,
+    bench: d.bench ? { n: d.bench.n, net: ratio(d.bench.net), opex: ratio(d.bench.opex), da: ratio(d.bench.da), zins: ratio(d.bench.zins) } : null,
+    hints: (d.hints ?? []).map((h) => ({ k: h.k, lvl: h.lvl, title: clip(h.title ?? '', 90), text: clip(h.text ?? '', 420), gain: fin(h.gain), sheet: !!HINT_LEVER[h.k] })),
   };
 }
 

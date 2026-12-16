@@ -36,7 +36,14 @@ Inhalte:
 - **HV-Einladung:** Anschreiben, Tagesordnung mit Empfehlungen (Stimmrechtsberatung, Aktionärsvereinigung,
   Markterwartung), Stimmzettel zum Ankreuzen, Ablauf.
 - **Vorstandsmappe:** Zahlen des letzten Berichts, Ergebnis je Quartal, Bilanz, Gewinnbrücke mit Brief des Vorstands,
-  Kasse, Termine und offene Aufgaben, Gründergruppe, letzte Beschlüsse, Notizen. „Vertraulich“: nur für Beteiligte.
+  Kasse, Termine und offene Aufgaben, Gründergruppe, letzte Beschlüsse, **Tageszahlen**, Notizen. „Vertraulich“: nur für
+  Beteiligte. Die Seite „Tageszahlen“ (aus `firmdaily.view`, Modell `docs.js` `tagesModel`) zeigt den heutigen Tag
+  (Umsatz nach Herkunft, Kosten nach Art, Ergebnis, Kassenwirkung), die letzten 30 Handelstage als Balkenpaare Umsatz/Kosten
+  (Graustufen: Umsatz voll, Kosten schraffiert mit Rand; Quartalsbericht gepunktet, Beschluss als Dreieck, vorläufige Tage
+  gestrichelt unterstrichen; Achsen und Legende beschriftet), den Vergleich mit Plan und Branche (in Worten „besser“/
+  „schwächer“), „Wo gegensteuern?“ (Stufe als Wort, Wirkung, Verweis auf den Beschlussbogen) und die Hochrechnung fürs
+  Quartal. Mit jeder Vorstandsmappe kommt der **Beschlussbogen** nach `WiBoSim/Formulare` (im selben Auftrag, keine
+  eigene Sendung), sofern der Spieler gerade einen Hebel ändern darf.
 - **Handbuch:** EPUB 3 aus den vorhandenen Hilfetexten (`helptext.js`), Handbuchkapiteln (`handbook.js`) und dem Glossar
   (`public/js/glossary.js` und Fachbegriffe), mit Inhaltsverzeichnis (`nav.xhtml`, dazu `toc.ncx`), Titelseite und
   Glossar von A bis Z. Das ZIP schreibt `epub.js` selbst (`zlib`, keine neue Abhängigkeit): `mimetype` als erster
@@ -84,6 +91,14 @@ senden, dann ältere offene Formulare derselben Art auf „erledigt“ setzen un
 Erkannte Vorschläge erledigter Formulare bleiben bestätigbar, bis das Formular verfällt. Ist nichts zu senden, gilt
 der Tag als erledigt (`last.formulare`), ohne Sendung.
 
+**Beschlussbogen täglich** (Einstellung `prefs.beschluss.on`, Vorgabe aus, nur Gründern angezeigt): der Bogen kommt
+zusätzlich mit den Formularen des Tages (auch wenn die übrigen Formulare des Tages aus sind), wenn gerade ein Hebel
+änderbar ist. Sonst nur mit der Vorstandsmappe. Auswertung: Kreuze werden Vorschläge – alle Hebel der Vorstandssitzung
+zusammen ein Vorschlag (ein Beschluss je Quartal), Lohn und Werbung je einer; ein Kreuz bei „jetzt“ heißt „bleibt“.
+Bestätigen ruft dieselben Funktionen wie die Oberfläche (`firm.decide` wie `firmDecide`, `firm.staff` wie `firmStaff`,
+`firm.brand` wie `firmBrand`) mit allen ihren Prüfungen; scheitert eine, bleibt der Vorschlag offen und zeigt den Grund.
+Nur der Gründer sieht die Art und kann bestätigen (`beschluss.js`).
+
 **Ereignisse** prüft der Minutentakt (`#events`): je Ereignis nur einmal (`seen[art]`, die letzten 60 Kennungen je
 Art). Fehlen beim Satz die Daten (Börsengang vorbei, Versammlung geschlossen), gibt der Auftrag ohne neuen Versuch auf.
 
@@ -111,7 +126,8 @@ dabei höchstens 6–14 ms am Stück statt 0,17–0,84 s. Größen (Move): 28–
 | Oberfläche | `server/public/js/remarkable.js`, `adminremarkable.js` | Profil → Selten gebraucht → „reMarkable koppeln“ (alle Arten, Tagesgrenze, Vorschau-Auswahl, „Handbuch senden“); Wertpapier-Seite → „Auf reMarkable senden“; Admin → Betrieb → Karte „reMarkable“ |
 | Rückkanal: ZIP | `server/src/remarkable/rmzip.js` | `.rmdoc` sicher lesen (nur zlib): Größen-, Anzahl-, Verhältnis- und Zeitgrenzen, keine Pfade mit `..`, CRC |
 | Rückkanal: Striche | `server/src/remarkable/rmlines.js` | Parser für das Format v6 (`.rm`) ohne Python; Schreiber für Tests |
-| Rückkanal: Formulare | `server/src/remarkable/formulare.js` | Ordermappe, Zeichnungsschein, Tipp-Bogen, Stimmzettel (Kästchen und ihre Lage), Tagebuch-Vorlage |
+| Rückkanal: Formulare | `server/src/remarkable/formulare.js` | Ordermappe, Zeichnungsschein, Tipp-Bogen, Stimmzettel, Beschlussbogen (Kästchen und ihre Lage), Tagebuch-Vorlage |
+| Beschlussbogen | `server/src/remarkable/beschluss.js` | Hebel und Stufen, Modell, Vorschläge, Ausführung über `firm.decide`/`staff`/`brand` |
 | Rückkanal: Auswertung | `server/src/remarkable/rueck.js` | Dokument lesen, Abbildung je Gerät finden, Tinte je Kästchen messen, entscheiden; Tagebuchseite als SVG |
 | Rückkanal: Vorschläge | `server/src/remarkable/vorschlaege.js` | Vorschläge bilden, ohne Dubletten zusammenführen, Kurs/Kosten/Warnungen, Ausführen nur nach Bestätigung |
 | Oberfläche Rückkanal | `server/public/js/rmback.js` | Dialog „Vom reMarkable“ (Vorschläge, Formulare, Tagebuch); geöffnet aus dem Posteingang und den Einstellungen |
@@ -190,6 +206,7 @@ Spiel** (einzeln oder „Alle klaren bestätigen“). Ohne Bestätigung passiert
 | **Zeichnungsschein** (`ZS-…`) | laufende Börsengänge (Spanne, Restfrist, bisherige Zeichnung), höchstens 4 | feste Menge wie oben · „streichen“ (0 Stück) |
 | **Tipp-Bogen** (`TB-…`) | offene Fragen des Prognose-Tippspiels, höchstens 8 | eine Antwort · Sicherheit vorsichtig / normal / sicher |
 | **Stimmzettel** (`SZ-…`) | offene Hauptversammlungen von Depotwerten, höchstens 4 | je Tagesordnungspunkt Ja / Nein / Enthaltung |
+| **Beschlussbogen** (`BB-…`, vertraulich) | Hebel der eigenen Spielerfirma, die der Spieler **jetzt** ändern darf (dieselben Regeln wie im Spiel: nur der Gründer; Vorstandssitzung einmal je Quartal und nicht in der Zeichnungsfrist, Dividende und Prognose erst nach dem Börsengang; Lohnniveau einmal je Quartal; Steuerung eingeschaltet). Je Hebel der jetzige Wert („jetzt“) und die Empfehlung aus „Wo gegensteuern?“ („empfohlen“, mit grober Wirkung) | feste Stufen: Preis Masse/Premium · Forschung wenig/normal/offensiv · Ausrichtung ausgewogen/Wachstum/Sparen · Kredit keiner/wenig/mittel/viel · Dividende 0/25/50/75 % · Prognose vorsichtig/realistisch/optimistisch · Lohn unter Tarif/Tarif/über Tarif · Werbung keine/wenig/viel |
 | **Tagebuch-Vorlage** (`TG-…`) | je Seite ein Handelstag (20) mit Linien, dazu 2 freie Seiten | – (Handschrift) |
 
 - Im Kopf jedes Formulars steht die **Formular-ID** (`OM-7K3QX`, 5 Zeichen ohne 0/O/1/I), auch im Dokumentnamen
@@ -372,6 +389,9 @@ Token und Geheimnisse stehen in keiner Ansicht, keinem Export und keinem Protoko
   Nachbarn; „alle“ und „streichen“; ältere Formulare mit Ziffern aus `server/test/fixtures/rmform-v1.json`; Formulare des
   Tages als eine Sendung; feste Abholtermine; Umstellung der flachen Ablage mit `fake-rmapi.mjs mv`, auch mit
   `RMAPI_FAKE_MODE=mvfail`).
+- Tests Beschlussbogen und Tageszahlen: `server/src/remarkable5.test.js` (Raster und Seite je Gerät, Kreuze aus
+  `rmsynth` → Vorschlag → Bestätigung → Hebel geändert, gescheiterte Prüfung bleibt offen, kein Zugang ohne Gründer,
+  Tageszahlen in der Vorstandsmappe, Bogen mit der Mappe, Einstellung „täglich“).
 - Tests: `server/src/remarkable.test.js` und `server/src/remarkable2.test.js` (alle Unterlagen auf allen Geräten,
   Worker, EPUB-Aufbau, Einstellungen, Tagesgrenze, Auslöser Börsengang/HV/Quartalszahlen/Firmenbericht, Aufräumen) mit dem Ersatzprogramm `server/test/fake-rmapi.mjs` (protokolliert Aufrufe
   ohne Token, simuliert Cloud, abgelaufene Kopplung, Netzfehler, Zeitüberschreitung) und einem nachgebauten
