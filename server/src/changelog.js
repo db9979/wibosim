@@ -3,6 +3,13 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.210.0', date: '2026-12-16', title: 'Beschlussbogen: Kapital, Absicherung und Verantwortung',
+    items: [
+      { type: 'neu', text: 'Der Beschlussbogen auf dem reMarkable hat drei neue Teile: Kapitalmaßnahme (Aktienrückkauf oder Kapitalerhöhung, nach dem Börsengang mit der Vorstandssitzung), Absicherung gegen steigende Energie- und Rohstoffpreise (25, 50 oder 100 %, zwei Quartale, nur was unter die Grenze passt) und Verantwortung (Umbau und Nachhaltigkeitsbericht).' },
+      { type: 'besser', text: 'Bei hohen Energiepreisen markiert der Bogen eine Absicherung als Empfehlung. Ausgeführt wird erst nach deiner Bestätigung im Spiel, mit denselben Prüfungen wie in Meine Firma.' },
+    ],
+  },
+  {
     version: '0.209.1', date: '2026-12-16', title: 'reMarkable: erledigte Formulare werden ersetzt',
     items: [
       { type: 'neu', text: 'Hast du alle Vorschläge eines abgeholten Formulars bestätigt oder verworfen, verschwindet das ausgefüllte vom reMarkable und ein leeres derselben Art (Ordermappe, Zeichnungsschein, Tipp-Bogen, Stimmzettel, Beschlussbogen) kommt an seine Stelle. Das zählt nicht zur Tagesgrenze. Gibt es gerade nichts anzukreuzen, wird nur aufgeräumt.' },
