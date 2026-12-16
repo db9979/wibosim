@@ -137,7 +137,8 @@ test('Analystenreaktion: Sprachmodell glättet, fremde Zahlen und fremde Einstuf
   // fremde Zahl
   const s2 = npcs(g)[1];
   // die fremde Zahl darf in den Daten nicht vorkommen (sonst wäre sie gedeckt und der Text gültig)
-  const foreign = (u) => [37, 83, 97, 413, 761].find((x) => !u.includes(String(x)));
+  // Die Zahlenprüfung vergleicht nur Ziffern („4,13“ deckt 413), daher ohne Punkt und Komma suchen
+  const foreign = (u) => { const flat = u.replace(/[.,]/g, ''); for (let x = 413; ; x += 7) if (!flat.includes(String(x))) return x; };
   reply = (u) => { const d = data(u); return `${d.analysehaus} senkt das Kursziel für ${d.firma} auf ${d.kursziel_neu}, erwartet aber ${foreign(u)} % mehr Umsatz. Einstufung „${d.einstufung_neu}“.`; };
   const r2 = g.firmPress.release(s2, { kind: 'warning', level: 'adhoc', facts: { expChangePct: -12 } });
   await g.firmPress.arReady;

@@ -9,7 +9,7 @@ export const CHANGELOG = [
     items: [
       { type: 'besser', text: 'reMarkable: Abendbericht und Mappen nutzen die Seiten besser. Diagramme, Kästen und Tagesordnungspunkte laufen weiter statt als Ganzes auf die nächste Seite zu springen; Überschriften bleiben bei ihrem Text.' },
       { type: 'fix', text: 'reMarkable: Lange Firmennamen, Tabellenzellen und Unterzeilen werden nicht mehr abgeschnitten, sondern umbrochen. Nur Kopf- und Dachzeilen kürzen bei Bedarf mit Auslassung.' },
-      { type: 'fix', text: 'Zwei Prüfungen (Rating und Insolvenz, Hebelprodukte) schlugen je nach Zufallspfad gelegentlich fehl; sie laufen jetzt verlässlich.' },
+      { type: 'fix', text: 'Vier Prüfungen (Rating und Insolvenz, Hebelprodukte, Optionsschein-Abrechnung, Analystenreaktion) schlugen je nach Zufallspfad gelegentlich fehl und hielten die Auslieferung von 0.194.0 auf; sie laufen jetzt verlässlich.' },
     ],
   },
   {
