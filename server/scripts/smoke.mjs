@@ -1148,7 +1148,8 @@ try {
         const b0 = page.locator('.chart-wrap .cc-evb').first();
         if (dk === 'phone') await b0.tap({ timeout: 5000 }).catch((e) => errors.push(`[${where}] Ereignismarker nicht antippbar: ${e.message.split('\n')[0]}`));
         else await b0.click({ timeout: 5000 }).catch((e) => errors.push(`[${where}] Ereignismarker nicht anklickbar: ${e.message.split('\n')[0]}`));
-        await page.waitForTimeout(250);
+        // auf langsamen Läufern braucht das Öffnen länger als einen festen Moment: bis zu 3 s warten
+        await page.waitForFunction(() => { const p = document.querySelector('.chart-wrap .cc-evpop'); return p && !p.hidden; }, null, { timeout: 3000 }).catch(() => {});
         const pop = await page.evaluate(() => { const p = document.querySelector('.chart-wrap .cc-evpop'); if (!p || p.hidden) return null; const r = p.getBoundingClientRect(); return { txt: p.textContent, left: r.left, right: r.right, W: document.documentElement.clientWidth }; });
         if (!pop) errors.push(`[${where}] Ereignis-Hinweis öffnet nicht`);
         else {
