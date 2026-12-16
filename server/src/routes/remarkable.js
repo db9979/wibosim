@@ -23,7 +23,7 @@
 //   GET    /api/remarkable/hinweis                       offene Vorschläge: Zahl, Stapel, Arten (remarkable/hinweis.js; Rückfall ohne WebSocket)
 //   POST   /api/remarkable/test/vorschlaege              nur NODE_ENV=test und Spielleitung: Vorschläge ohne Cloud (Smoketest)
 // Ohne Sitzung, nur mit der einmaligen Adresse:
-//   GET    /rm/vorschau/<schlüssel>.pdf    PDF inline (einmal abrufbar); .epub als Download
+//   GET    /rm/vorschau/<schlüssel>.pdf    PDF inline (einmal abrufbar); .epub (Handbuch als EPUB) als Download
 // Spielleitung:
 //   GET    /api/admin/remarkable           Zahlen: Kopplungen, Versand, Fehler je Art – keine Spieler, keine Geheimnisse
 import { randomBytes } from 'node:crypto';
@@ -86,8 +86,10 @@ export function installRemarkable(app, ctx) {
     const ref = kind === 'mappe' && /^[A-Z0-9.]{1,16}$/.test(sym) ? sym : null;
     const t = randomBytes(18).toString('base64url');
     for (const [k, x] of links) if (x.exp < Date.now() || x.pid === req.player.id) links.delete(k);
-    links.set(t, { pid: req.player.id, kind, dev, ref, exp: Date.now() + PREVIEW_TTL });
-    return { url: `/rm/vorschau/${t}.${kind === 'handbuch' ? 'epub' : 'pdf'}` };
+    // Handbuch: PDF oder EPUB (Anfrage, sonst Einstellung des Spielers)
+    const format = kind === 'handbuch' ? rm.handbuchFormat(req.player, req.body?.format) : 'pdf';
+    links.set(t, { pid: req.player.id, kind, dev, ref, format, exp: Date.now() + PREVIEW_TTL });
+    return { url: `/rm/vorschau/${t}.${format}` };
   }));
 
   // Vorschau im Browser: einmaliger Schlüssel im Pfad (wie /cal/…: kein Protokoll schreibt ihn)
@@ -99,7 +101,7 @@ export function installRemarkable(app, ctx) {
     const p = game.players.get(x.pid);
     if (!p) return res.status(404).type('text/plain; charset=utf-8').send('Nicht gefunden');
     try {
-      const r = await rm.preview(p, x.kind, x.dev, x.ref);
+      const r = await rm.preview(p, x.kind, x.dev, x.ref, { format: x.format });
       const epub = r.ext === 'epub';
       // PDF-Anzeige des Browsers: die Seiten-CSP (object-src 'none' …) gilt für HTML, nicht für dieses Dokument
       res.removeHeader('Content-Security-Policy');

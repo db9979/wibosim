@@ -101,6 +101,7 @@ export function bindRemarkable(root) {
         <div class="field"><label for="rmDev">Gerät</label><select id="rmDev" data-rmp="dev">${st.devices.map((d) => `<option value="${esc(d.id)}" ${p.dev === d.id ? 'selected' : ''}>${esc(d.label)}</option>`).join('')}</select></div>
         <div class="field"><label for="rmExpired">Abgelaufene Formulare</label><select id="rmExpired" data-rmp="abgelaufen.mode" aria-describedby="rmExpiredHint">${[['entfernen', 'sofort vom reMarkable entfernen'], ['verschieben', 'nach „Formulare/Erledigt“ verschieben']].map(([v, l]) => `<option value="${v}" ${(p.abgelaufen?.mode ?? 'entfernen') === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
         <p class="muted small" id="rmExpiredHint">Gilt für verfallene und vom nächsten Formular abgelöste Formulare: Sie verschwinden gleich nach dem Verfall aus „Formulare“. Erkannte Kreuze bleiben im Spiel unter „Vom reMarkable“ sichtbar. Mappen bleiben immer liegen.</p>
+        <div class="field"><label for="rmHbFormat">Handbuch als</label><select id="rmHbFormat" data-rmp="handbuch.format">${[['pdf', 'PDF – Seiten für dein Gerät, mit Seitenzahlen'], ['epub', 'EPUB – E-Book, Schrift am Gerät einstellbar']].map(([v, l]) => `<option value="${v}" ${(p.handbuch?.format ?? 'pdf') === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
         <div class="field"><label for="rmKeep">Aufbewahren</label><select id="rmKeep" data-rmp="keep">${[3, 5, 7, 10, 14, 30].map((n) => `<option value="${n}" ${p.keep === n ? 'selected' : ''}>die letzten ${n} je Art</option>`).join('')}</select></div>
         <div class="field"><label for="rmLimit">Höchstens je Tag</label><select id="rmLimit" data-rmp="limit">${limOpts.map((n) => `<option value="${n}" ${(p.limit ?? lim.adminMax) === n ? 'selected' : ''}>${n} Sendungen</option>`).join('')}</select></div>
         <p class="muted small">Heute: ${lim.used} von ${lim.max} Sendungen (Testversand zählt nicht). Ordner auf dem Gerät: „${esc(st.folder)}“ mit den Unterordnern ${esc(Object.values(st.subfolders ?? {}).filter((x) => !x.includes('/')).join(', '))} (Formulare zusätzlich mit „Erledigt“). Ältere Ausgaben räumt WiBoSim je Ordner und Art selbst weg – nur eigene, andere Dokumente bleiben unberührt.</p>
@@ -113,7 +114,7 @@ export function bindRemarkable(root) {
       </div>
       ${preview}
       <p class="muted small">„Vom reMarkable“: Ordermappe, Zeichnungsschein, Tipp-Bogen, Stimmzettel und – für Gründer – den Beschlussbogen mit den Hebeln der eigenen Firma zum Ankreuzen aufs Gerät schicken, ausgefüllt abholen und hier bestätigen – ohne Bestätigung wird nichts gehandelt. Dazu das Handelstagebuch als Bilder.</p>
-      <p class="muted small">Die Analystenmappe einer Aktie schickst du auf der Wertpapier-Seite mit „Auf reMarkable senden“; auf der letzten Seite kreuzt du Merkliste, Kursalarm oder „morgen in die Ordermappe“ an und bestätigst es nach dem Abholen hier. Das Handbuch kommt als E-Book (EPUB) mit Inhaltsverzeichnis und Glossar.</p>
+      <p class="muted small">Die Analystenmappe einer Aktie schickst du auf der Wertpapier-Seite mit „Auf reMarkable senden“; auf der letzten Seite kreuzt du Merkliste, Kursalarm oder „morgen in die Ordermappe“ an und bestätigst es nach dem Abholen hier. Das Handbuch kommt als PDF im Format deines Geräts (Teile, nummerierte Kapitel, Inhaltsverzeichnis mit Seitenzahlen, Lesezeichen, Glossar von A bis Z) – oder unter „Handbuch als“ als E-Book (EPUB).</p>
       <p class="muted small">Termine im Kalender des Handys: unter „Kalender abonnieren“ (der Paper Pro Move kann über die reMarkable-Cloud keine Kalender abonnieren – dafür gibt es den Wochenplan).</p>`;
   };
   const load = async () => {
@@ -141,6 +142,7 @@ export function bindRemarkable(root) {
     else if (k === 'keep') save({ keep: Number(f.value) });
     else if (k === 'limit') save({ limit: Number(f.value) });
     else if (k === 'abgelaufen' && sub === 'mode') save({ abgelaufen: { mode: f.value } });
+    else if (k === 'handbuch' && sub === 'format') save({ handbuch: { format: f.value } });
     else if (sub === 'on' || sub === 'auto' || sub === 'monthly') save({ [k]: { [sub]: f.checked } });
     else if (sub === 'time' && /^\d{2}:\d{2}$/.test(f.value)) save({ [k]: { time: f.value } });
   });
@@ -163,8 +165,9 @@ export function bindRemarkable(root) {
     } else if (a === 'preview') {
       const kind = $('#rmPrevKind', box)?.value ?? 'kurier';
       // Fenster sofort öffnen (sonst blockt der Browser es nach dem await), dann zur einmaligen Adresse; das Handbuch
-      // (EPUB) wird nur heruntergeladen, dafür kein leeres Fenster
-      const w = kind === 'handbuch' ? null : window.open('about:blank', '_blank');
+      // als EPUB wird nur heruntergeladen, dafür kein leeres Fenster
+      const epub = kind === 'handbuch' && st?.prefs?.handbuch?.format === 'epub';
+      const w = epub ? null : window.open('about:blank', '_blank');
       try {
         const r = await api('/api/remarkable/preview', { method: 'POST', body: { kind, dev: st?.prefs?.dev }, feedback: false });
         if (w) w.location.href = r.url; else location.assign(r.url);

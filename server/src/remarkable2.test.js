@@ -40,8 +40,8 @@ const envFor = () => ({
 const cloud = (env) => { try { return JSON.parse(fs.readFileSync(`${env.RMAPI_FAKE_LOG}.cloud.json`, 'utf8')).docs; } catch { return []; } };
 const fakeFetch = () => async () => new Response(TOKEN, { status: 200 });
 const tinyPdf = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n');
-const tinyZip = Buffer.from('PK\x03\x04 kleines Ersatz-EPUB', 'latin1');
-const stub = async (p, kind, dev, key) => ({ pdf: kind === 'handbuch' ? tinyZip : tinyPdf, name: S.docName[kind](key) });
+// Handbuch kommt in der Vorgabe als PDF (Einstellung „Handbuch als“)
+const stub = async (p, kind, dev, key) => ({ pdf: tinyPdf, name: S.docName[kind](key) });
 const berlin = (y, m, d, hh, mm) => Date.UTC(y, m - 1, d, hh - 1, mm);   // Dezember: UTC+1
 
 /** Spielwelt mit Verlauf (Tagesbalken, Index, Depot, Ausführungen von heute), Börsengang, Hauptversammlung, eigener Firma */
@@ -439,12 +439,15 @@ test('Auslöser: Börsengang, Hauptversammlung, Quartalszahlen, Firmenbericht �
   assert.equal(rm.stats.aufgegeben, failed + 1);
   assert.equal(rm.queue.length, 0);
   assert.ok(rendered.length >= 5);
-  // Vorschau mit Bezug, Handbuch als EPUB
+  // Vorschau mit Bezug; Handbuch als PDF (Vorgabe) oder EPUB
   const pv = await rm.preview(a, 'mappe', 'move', picks[2]);
   assert.match(pv.name, new RegExp(`^Analystenmappe ${picks[2]} `));
   const hb = await rm.preview(a, 'handbuch', 'move');
-  assert.equal(hb.ext, 'epub');
-  assert.equal(hb.pdf.subarray(0, 2).toString(), 'PK');
+  assert.equal(hb.ext, 'pdf');
+  assert.equal(hb.pdf.subarray(0, 5).toString(), '%PDF-');
+  const hbe = await rm.preview(a, 'handbuch', 'move', null, { format: 'epub' });
+  assert.equal(hbe.ext, 'epub');
+  assert.equal(hbe.pdf.subarray(0, 2).toString(), 'PK');
   J.stopPdfWorker();
   store.close?.();
 });

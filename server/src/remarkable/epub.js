@@ -1,18 +1,25 @@
-// Handbuch und Glossar als EPUB 3 für den reMarkable (Knopf „Handbuch senden“). Ohne neue Abhängigkeit: EPUB ist ein
-// ZIP-Archiv mit XHTML-Dateien – das ZIP schreibt zipStore() selbst (zlib: deflateRaw, crc32).
+// Handbuch und Glossar als EPUB 3 für den reMarkable (Einstellung „Handbuch als: EPUB“; Vorgabe ist das PDF aus
+// handbuch.js). Ohne neue Abhängigkeit: EPUB ist ein ZIP-Archiv mit XHTML-Dateien – das ZIP schreibt zipStore() selbst
+// (zlib: deflateRaw, crc32).
 //
 // Aufbau (EPUB 3.3): „mimetype“ als erste Datei, unkomprimiert und ohne Zusatzfeld; META-INF/container.xml zeigt auf
-// OEBPS/content.opf (Metadaten, Manifest, Lesereihenfolge); nav.xhtml ist das Inhaltsverzeichnis (properties="nav"),
-// dazu toc.ncx für ältere Lesegeräte. Inhalt: Titelseite, die Kapitel des Handbuchs (public/js/helptext.js MANUAL), die
-// Karten-Hilfen („?“ an jeder Überschrift, CARD_HELP) und das Glossar (TERMS und die Kurztexte aus public/js/glossary.js),
-// nach Anfangsbuchstaben auf mehrere Dateien verteilt. „Siehe auch“ verlinkt innerhalb des Buchs.
+// OEBPS/content.opf (Metadaten, Manifest, Lesereihenfolge); nav.xhtml ist das Inhaltsverzeichnis (properties="nav", drei
+// Ebenen: Teil, Kapitel, Abschnitt), dazu toc.ncx für ältere Lesegeräte. Gliederung und Nummern wie im PDF
+// (handbuch.js bookModel): Titelseite mit Übersicht, je Kapitel eine Datei, der Teilkopf steht vor dem ersten Kapitel
+// seines Teils (keine Datei nur für einen Teiltitel), die Karten-Hilfen beim Kapitel, das Glossar nach Buchstaben auf
+// wenige Dateien verteilt. „Siehe auch“ verlinkt innerhalb des Buchs.
+//
+// Leere Seiten vermeiden: Der Leser des reMarkable beginnt jede Datei auf einer neuen Seite. Darum keine Datei ohne Text,
+// kein CSS mit page-break-*/break-* und keine Abstände in Prozent (früher: eigene Titeldatei mit margin-top: 30 % und
+// page-break-after an jeder Überschrift).
 //
 // Die Hilfetexte enthalten etwas HTML (b, i, kbd, span): erlaubte Auszeichnungen bleiben, alles andere wird zu Text;
 // Sonderzeichen werden für XML maskiert (xhtml()). Ergebnis ist wohlgeformtes XHTML.
 import zlib from 'node:zlib';
 import { createHash } from 'node:crypto';
-import { MANUAL, TERMS, CARD_HELP } from '../../public/js/helptext.js';
-import { GLOSSARY } from '../../public/js/glossary.js';
+import { bookModel, glossaryEntries } from './handbuch.js';
+
+export { glossaryEntries };
 
 // ---------------------------------------------------------------- ZIP
 let CRC_TABLE = null;
@@ -102,7 +109,6 @@ export function xhtml(html) {
   return out.join('').replace(/&nbsp;/g, '&#160;');
 }
 const strip = (h) => String(h ?? '').replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').trim();
-const slug = (t) => `g-${String(t).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'x'}-${createHash('sha1').update(String(t)).digest('hex').slice(0, 6)}`;
 
 function page(title, body) {
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -116,116 +122,147 @@ ${body}
 `;
 }
 
-const CSS = `body { font-family: serif; line-height: 1.45; margin: 0 4%; }
-h1 { font-size: 1.6em; margin: 0.6em 0 0.3em; border-bottom: 2px solid #9e1b1b; padding-bottom: 0.15em; }
-h2 { font-size: 1.2em; margin: 1.1em 0 0.3em; page-break-after: avoid; }
-h3 { font-size: 1.05em; margin: 0.9em 0 0.2em; page-break-after: avoid; }
-p.lead { font-size: 1.08em; font-style: italic; }
-.box { border-left: 3px solid #9e1b1b; padding: 0.2em 0.6em; margin: 0.6em 0; background: #f2f2f2; }
+// Stil: keine erzwungenen Seitenumbrüche (page-break-*/break-*), keine Abstände in Prozent und keine Abstände nach unten
+// (nur margin-top): Ein unterer Rand des letzten Elements schiebt sonst am Kapitelende eine leere Seite nach, wenn der
+// Text die Seite gerade füllt. Neue Seiten entstehen nur am Dateianfang (je Kapitel eine Datei).
+const CSS = `body { font-family: serif; line-height: 1.45; margin: 0; padding: 0 0.4em; }
+p, ul, ol, dl, table, .box, h1, h2, h3, h4 { margin-bottom: 0; }
+p { margin-top: 0.5em; }
+ul, ol { margin-top: 0.4em; padding-left: 1.4em; }
+li { margin: 0.15em 0 0; }
+h1, h2, h3, h4 { line-height: 1.2; }
+.part-k, .chap-k { font-family: sans-serif; font-size: 0.72em; font-weight: bold; letter-spacing: 0.08em; text-transform: uppercase; color: #444; margin: 0.6em 0 0; }
+h1.part { font-size: 1.7em; margin-top: 0.1em; border-bottom: 3px solid #9e1b1b; padding-bottom: 0.15em; }
+p.part-intro { font-weight: bold; }
+ol.part-toc { margin-top: 0.5em; list-style: none; padding-left: 0.6em; }
+h2.chap { font-size: 1.45em; margin-top: 0.2em; border-top: 1px solid #222; padding-top: 0.2em; }
+h3 { font-size: 1.15em; margin-top: 1.1em; }
+h4 { font-size: 1em; margin-top: 0.9em; }
+p.lead { font-weight: bold; }
+.box { border-left: 3px solid #555; padding: 0.1em 0.6em 0.3em; margin-top: 0.6em; background: #f0f0f0; }
 .box-t { font-weight: bold; text-transform: uppercase; font-size: 0.8em; letter-spacing: 0.05em; }
-table { border-collapse: collapse; width: 100%; font-size: 0.9em; }
+table { border-collapse: collapse; width: 100%; font-size: 0.9em; margin-top: 0.5em; }
 th, td { border-bottom: 1px solid #999; padding: 0.2em 0.3em; text-align: left; vertical-align: top; }
+dl { margin-top: 0.4em; }
 dt { font-weight: bold; margin-top: 0.6em; }
-dd { margin: 0.1em 0 0.3em 1em; }
-.see, .meta { font-size: 0.9em; color: #444; }
-nav ol { list-style: none; padding-left: 0.6em; }
-.title { text-align: center; margin-top: 30%; }
-.title h1 { border: none; font-size: 2.2em; }
-.small { font-size: 0.85em; color: #444; }
+dd { margin: 0.1em 0 0 1em; }
+dd p { margin-top: 0.2em; }
+.see, .meta, .small { font-size: 0.9em; color: #444; }
+h3.letter { font-size: 1.5em; border-bottom: 2px solid #9e1b1b; }
+nav ol { list-style: none; padding-left: 0.8em; }
+.title h1 { font-size: 2.2em; margin-top: 0.4em; }
 `;
 
 const BOX = { tip: 'Tipp', note: 'Hinweis', warn: 'Achtung' };
-const many = (v) => (Array.isArray(v) ? v : [v]);
-function sectionXhtml(b) {
-  if (typeof b === 'string') return `<p>${xhtml(b)}</p>`;
-  const parts = [];
-  if (b.h) parts.push(`<h2>${b.num != null ? `${esc(b.num)}. ` : ''}${xhtml(b.h)}${b.badge ? ` <span class="small">(${xhtml(b.badge)})</span>` : ''}</h2>`);
-  for (const [k, v] of Object.entries(b)) {
-    if (k === 'text') parts.push(many(v).map((p) => `<p>${xhtml(p)}</p>`).join('\n'));
-    else if (k === 'steps') parts.push(`<ol>${v.map((x) => `<li>${xhtml(x)}</li>`).join('')}</ol>`);
-    else if (k === 'list') parts.push(`<ul>${v.map((x) => `<li>${xhtml(x)}</li>`).join('')}</ul>`);
-    else if (k === 'defs') parts.push(`<dl>${v.map(([t, d]) => `<dt>${xhtml(t)}</dt><dd>${xhtml(d)}</dd>`).join('')}</dl>`);
-    else if (k === 'table') parts.push(`<table><thead><tr>${v.head.map((h) => `<th>${xhtml(h)}</th>`).join('')}</tr></thead><tbody>${v.rows.map((r) => `<tr>${r.map((c) => `<td>${xhtml(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`);
-    else if (BOX[k]) parts.push(`<div class="box"><p class="box-t">${BOX[k]}</p>${many(v).map((p) => `<p>${xhtml(p)}</p>`).join('')}</div>`);
-  }
-  return parts.join('\n');
+function blockXhtml([k, v]) {
+  if (k === 'text') return v.map((p) => `<p>${xhtml(p)}</p>`).join('\n');
+  if (k === 'steps') return `<ol>${v.map((x) => `<li>${xhtml(x)}</li>`).join('')}</ol>`;
+  if (k === 'list') return `<ul>${v.map((x) => `<li>${xhtml(x)}</li>`).join('')}</ul>`;
+  if (k === 'defs') return `<dl>${v.map(([t, d]) => `<dt>${xhtml(t)}</dt><dd>${xhtml(d)}</dd>`).join('')}</dl>`;
+  if (k === 'table') return `<table><thead><tr>${v.head.map((h) => `<th>${xhtml(h)}</th>`).join('')}</tr></thead><tbody>${v.rows.map((r) => `<tr>${r.map((c) => `<td>${xhtml(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  if (BOX[k]) return `<div class="box"><p class="box-t">${BOX[k]}</p>${v.map((p) => `<p>${xhtml(p)}</p>`).join('')}</div>`;
+  return '';
 }
 
-/** Glossar: Begriffe aus TERMS (ausführlich) und GLOSSARY (Kurztext „Begriff: Erklärung“), alphabetisch */
-export function glossaryEntries() {
-  const keys = [...new Set([...Object.keys(TERMS), ...Object.keys(GLOSSARY)])].sort((a, b) => a.localeCompare(b, 'de'));
-  return keys.map((k) => {
-    const t = TERMS[k] ?? {};
-    const short = String(t.short ?? GLOSSARY[k] ?? '').replace(/^[^:]{1,80}:\s*/, '');
-    return { term: k, id: slug(k), short, long: t.long ?? '', example: t.example ?? '', effect: t.effect ?? '', see: (t.see ?? []).filter((x) => TERMS[x] || GLOSSARY[x]) };
-  });
-}
-const letterOf = (t) => { const c = String(t).normalize('NFKD').charAt(0).toUpperCase(); return /[A-Z]/.test(c) ? c : '#'; };
-/** Buchstabengruppen (je Datei etwa gleich viel Text) */
-function glossaryGroups(entries) {
-  const groups = [];
-  let cur = null;
-  for (const e of entries) {
-    const L = letterOf(e.term);
-    const size = e.long.length + e.short.length + e.example.length + 200;
-    if (!cur || (cur.size > 40_000 && cur.last !== L)) { cur = { from: L, to: L, items: [], size: 0, last: L }; groups.push(cur); }
-    cur.items.push(e); cur.size += size; cur.to = L; cur.last = L;
+/** Glossar auf Dateien verteilen: je Datei etwa MAX Zeichen, nur an Buchstabengrenzen, kein kleiner Rest am Ende */
+function glossaryFiles(letters, max = 40_000) {
+  const size = (g) => g.entries.reduce((a, e) => a + e.long.length + e.short.length + e.example.length + e.effect.length + 120, 0);
+  const files = [];
+  for (const g of letters) {
+    const cur = files.at(-1);
+    if (!cur || cur.size > max) files.push({ letters: [g], size: size(g) }); else { cur.letters.push(g); cur.size += size(g); }
   }
-  groups.forEach((g, i) => { g.file = `glossar-${i + 1}.xhtml`; g.title = g.from === g.to ? `Glossar ${g.from}` : `Glossar ${g.from}–${g.to}`; });
-  return groups;
+  if (files.length > 1 && files.at(-1).size < max / 4) { const last = files.pop(); files.at(-1).letters.push(...last.letters); }
+  return files.map((f, i) => ({ ...f, file: i === 0 ? 'glossar.xhtml' : `glossar-${i + 1}.xhtml` }));
 }
 
 /**
- * Handbuch als EPUB bauen. o: {version, now} (Zeitpunkt für dcterms:modified).
- * @returns {{epub: Buffer, name: string, chapters: number, terms: number}}
+ * Handbuch als EPUB bauen (Gliederung aus handbuch.js bookModel). o: {version, now} (Zeitpunkt für dcterms:modified).
+ * Aufbau: Titelseite mit Übersicht, je Kapitel eine Datei (Teilkopf mit Einleitung vor dem ersten Kapitel eines Teils),
+ * Glossar nach Buchstaben auf wenige Dateien verteilt. Inhaltsverzeichnis in drei Ebenen (Teil, Kapitel, Abschnitt).
+ * @returns {{epub: Buffer, name: string, chapters: number, terms: number, files: number}}
  */
 export function handbuchEpub({ version = '', now = Date.now() } = {}) {
+  const book = bookModel();
   const files = [];
   const spine = [];   // [{id, file, title}]
-  const add = (file, title, body, id = file.replace(/\W/g, '_')) => { files.push({ name: `OEBPS/${file}`, data: page(title, body) }); spine.push({ id, file, title }); };
-  add('titel.xhtml', 'WiBoSim – Handbuch und Glossar', `<section class="title" epub:type="titlepage"><h1>WiBoSim</h1><p><b>Handbuch und Glossar</b></p><p class="small">Die Börsensimulation in der fiktiven Spielwelt Wiborien. Alle Firmen, Personen und Meldungen sind erfunden.${version ? ` Stand: Version ${esc(version)}.` : ''}</p><p class="small">Alle Zahlen beziehen sich auf die Standardeinstellungen; die Spielleitung kann sie ändern.</p></section>`);
-  const chapFile = (id) => `kap-${id}.xhtml`;
-  for (const c of MANUAL) {
-    const body = [`<h1>${xhtml(c.title)}</h1>`, c.lead ? `<p class="lead">${xhtml(c.lead)}</p>` : '', ...c.body.map(sectionXhtml)].join('\n');
-    add(chapFile(c.id), strip(c.title), `<section epub:type="chapter">\n${body}\n</section>`);
-  }
-  const entries = glossaryEntries();
-  const groups = glossaryGroups(entries);
+  const add = (file, title, body) => { files.push({ name: `OEBPS/${file}`, data: page(title, body) }); spine.push({ id: file.replace(/\W/g, '_'), file, title }); };
+  // Wo steht was (Datei#Anker) – für Inhaltsverzeichnis und Verweise
   const where = new Map();
-  for (const g of groups) for (const e of g.items) where.set(e.term, `${g.file}#${e.id}`);
-  // Karten-Hilfen
-  const cards = Object.values(CARD_HELP).sort((a, b) => String(a.title).localeCompare(String(b.title), 'de'));
-  const chapTitle = Object.fromEntries(MANUAL.map((c) => [c.id, strip(c.title)]));
-  const cardBody = cards.map((h) => [
-    `<h2>${xhtml(h.title)}</h2>`, h.what ? `<p>${xhtml(h.what)}</p>` : '',
-    h.how?.length ? `<ul>${many(h.how).map((x) => `<li>${xhtml(x)}</li>`).join('')}</ul>` : '',
-    h.effect ? `<p><b>Wirkung:</b> ${xhtml(many(h.effect).join(' '))}</p>` : '',
-    h.tip ? `<div class="box"><p class="box-t">Tipp</p><p>${xhtml(many(h.tip).join(' '))}</p></div>` : '',
-    h.terms?.length ? `<p class="see">Begriffe: ${h.terms.filter((t) => where.has(t)).map((t) => `<a href="${attr(where.get(t))}">${esc(t)}</a>`).join(', ')}</p>` : '',
-    h.chapter && chapTitle[h.chapter] ? `<p class="see">Handbuch: <a href="${attr(chapFile(h.chapter))}">${esc(chapTitle[h.chapter])}</a></p>` : '',
-  ].filter(Boolean).join('\n')).join('\n');
-  add('karten.xhtml', 'Hilfe zu den Karten', `<section epub:type="chapter"><h1>Hilfe zu den Karten</h1><p class="lead">Was jede Karte im Spiel zeigt – dieselben Texte wie hinter dem „?“ an den Überschriften.</p>\n${cardBody}</section>`);
-  for (const g of groups) {
-    const body = g.items.map((e) => [
-      `<dt id="${attr(e.id)}">${esc(e.term)}</dt>`,
-      `<dd>${e.long ? `<p>${xhtml(e.long)}</p>` : `<p>${xhtml(e.short)}</p>`}`,
-      e.example ? `<p class="meta"><b>Beispiel:</b> ${xhtml(e.example)}</p>` : '',
-      e.effect ? `<p class="meta"><b>Wirkung im Spiel:</b> ${xhtml(e.effect)}</p>` : '',
-      e.see.length ? `<p class="see">Siehe auch: ${e.see.map((x) => `<a href="${attr(where.get(x))}">${esc(x)}</a>`).join(', ')}</p>` : '',
-      '</dd>',
-    ].join('')).join('\n');
-    add(g.file, g.title, `<section epub:type="glossary"><h1>${esc(g.title)}</h1>\n<dl>\n${body}\n</dl></section>`);
+  const chapFile = (c) => (c.glossary ? 'glossar.xhtml' : `${c.id}.xhtml`);
+  const gFiles = glossaryFiles(book.glossary.letters);
+  for (const f of gFiles) for (const g of f.letters) { where.set(g.id, `${f.file}#${g.id}`); for (const e of g.entries) where.set(`term:${e.term}`, `${f.file}#${e.id}`); }
+  for (const p of book.parts) {
+    where.set(p.id, `${chapFile(p.chapters[0])}#${p.id}`);
+    for (const c of p.chapters) { where.set(c.id, `${chapFile(c)}#${c.id}`); for (const s of c.sections) where.set(s.id, `${chapFile(c)}#${s.id}`); }
   }
-  // Inhaltsverzeichnis (EPUB 3) und NCX (ältere Geräte)
-  const navItems = spine.map((s) => `<li><a href="${attr(s.file)}">${esc(s.title)}</a></li>`).join('\n');
-  files.push({ name: 'OEBPS/nav.xhtml', data: page('Inhalt', `<nav epub:type="toc" id="toc"><h1>Inhalt</h1><ol>\n${navItems}\n</ol></nav>\n<nav epub:type="landmarks" hidden="hidden"><ol><li><a epub:type="bodymatter" href="${attr(chapFile(MANUAL[0].id))}">Handbuch</a></li><li><a epub:type="glossary" href="${attr(groups[0]?.file ?? 'titel.xhtml')}">Glossar</a></li></ol></nav>`) });
+  const link = (key, text) => (where.has(key) ? `<a href="${attr(where.get(key))}">${text}</a>` : text);
+  const termLinks = (list) => list.map((t) => link(`term:${t}`, esc(t))).join(', ');
+
+  // Titelseite mit Übersicht (kein leeres Deckblatt)
+  // Übersicht knapp (je Teil eine Zeile), damit sie auch auf dem Move auf die erste Seite passt; alle Kapitel und
+  // Abschnitte stehen im Inhaltsverzeichnis des Lesegeräts (nav)
+  const span = (p) => (p.chapters.length > 1 ? `Kapitel ${p.chapters[0].num}–${p.chapters.at(-1).num}` : `Kapitel ${p.chapters[0].num}`);
+  const overview = book.parts.map((p) => `<li>${link(p.id, `Teil ${esc(p.num)} · ${esc(p.title)}`)} <span class="small">(${span(p)})</span></li>`).join('\n');
+  add('titel.xhtml', 'WiBoSim – Handbuch', `<section class="title" epub:type="titlepage"><h1>WiBoSim Handbuch</h1><p class="small">Die Börsensimulation in der fiktiven Spielwelt Wiborien. Alle Firmen, Personen und Meldungen sind erfunden.${version ? ` Stand: Version ${esc(version)}.` : ''} Alle Zahlen beziehen sich auf die Standardeinstellungen; die Spielleitung kann sie ändern.</p></section>
+<nav class="overview"><p class="chap-k">Inhalt</p><ol>
+${overview}
+</ol></nav>`);
+
+  for (const p of book.parts) {
+    p.chapters.forEach((c, ci) => {
+      const head = ci === 0
+        ? `<section epub:type="part" id="${attr(p.id)}"><p class="part-k">Teil ${esc(p.num)}</p><h1 class="part">${esc(p.title)}</h1><p class="part-intro">${xhtml(p.intro)}</p>${p.chapters.length > 1 ? `<ol class="part-toc">${p.chapters.map((x) => `<li>${link(x.id, `${x.num} ${esc(x.title)}`)}</li>`).join('')}</ol>` : ''}</section>\n`
+        : '';
+      const chapHead = `<p class="chap-k">Kapitel ${c.num}</p><h2 class="chap">${esc(c.title)}</h2>${c.lead ? `<p class="lead">${xhtml(c.lead)}</p>` : ''}${(c.loose ?? []).map((t) => `<p>${xhtml(t)}</p>`).join('')}`;
+      if (c.glossary) {
+        gFiles.forEach((f, fi) => {
+          const body = f.letters.map((g) => `<h3 class="letter" id="${attr(g.id)}">${esc(g.letter)}</h3>\n<dl>\n${g.entries.map((e) => [
+            `<dt id="${attr(e.id)}">${esc(e.term)}</dt>`,
+            `<dd><p>${xhtml(e.long || e.short)}</p>`,
+            e.example ? `<p class="meta"><b>Beispiel:</b> ${xhtml(e.example)}</p>` : '',
+            e.effect ? `<p class="meta"><b>Wirkung im Spiel:</b> ${xhtml(e.effect)}</p>` : '',
+            e.see.length ? `<p class="see">Siehe auch: ${termLinks(e.see)}</p>` : '',
+            '</dd>',
+          ].join('')).join('\n')}\n</dl>`).join('\n');
+          const first = f.letters[0].letter, last = f.letters.at(-1).letter;
+          add(f.file, fi === 0 ? 'Glossar' : `Glossar ${first}–${last}`, `${fi === 0 ? `${head}<section epub:type="glossary" id="${attr(c.id)}">${chapHead}` : '<section epub:type="glossary">'}\n${body}</section>`);
+        });
+        return;
+      }
+      const secs = c.sections.map((s) => [
+        `<h3 id="${attr(s.id)}">${esc(s.num)} ${s.step != null ? `Schritt ${esc(s.step)}: ` : ''}${xhtml(s.h)}${s.badge ? ` <span class="small">(${xhtml(s.badge)})</span>` : ''}</h3>`,
+        ...s.blocks.map(blockXhtml),
+        ...(s.cards ?? []).map((k) => [`<h4 id="${attr(k.id)}">${xhtml(k.title)}</h4>`, ...k.blocks.map(blockXhtml), k.terms.length ? `<p class="see">Begriffe: ${termLinks(k.terms)}</p>` : ''].join('\n')),
+      ].join('\n')).join('\n');
+      add(chapFile(c), `${c.num} ${c.title}`, `${head}<section epub:type="chapter" id="${attr(c.id)}">${chapHead}\n${secs}</section>`);
+    });
+  }
+
+  // Inhaltsverzeichnis (EPUB 3, verschachtelt: Teil → Kapitel → Abschnitt bzw. Buchstabe) und NCX (ältere Geräte)
+  const subOf = (c) => (c.glossary ? book.glossary.letters.map((g) => [g.id, g.letter]) : c.sections.map((s) => [s.id, `${s.num} ${strip(s.h)}`]));
+  const navItems = book.parts.map((p) => `<li><a href="${attr(where.get(p.id))}">Teil ${esc(p.num)} · ${esc(p.title)}</a>\n<ol>${p.chapters.map((c) => {
+    const sub = subOf(c);
+    return `<li><a href="${attr(where.get(c.id))}">${c.num} ${esc(c.title)}</a>${sub.length ? `<ol>${sub.map(([id, t]) => `<li><a href="${attr(where.get(id))}">${esc(t)}</a></li>`).join('')}</ol>` : ''}</li>`;
+  }).join('\n')}</ol></li>`).join('\n');
+  files.push({ name: 'OEBPS/nav.xhtml', data: page('Inhalt', `<nav epub:type="toc" id="toc"><h1>Inhalt</h1><ol>\n<li><a href="titel.xhtml">Titel und Übersicht</a></li>\n${navItems}\n</ol></nav>\n<nav epub:type="landmarks" hidden="hidden"><ol><li><a epub:type="bodymatter" href="${attr(where.get(book.parts[0].id))}">Handbuch</a></li><li><a epub:type="glossary" href="glossar.xhtml">Glossar</a></li></ol></nav>`) });
   const uid = `urn:uuid:${(() => { const h = createHash('sha1').update('wibosim-handbuch').digest('hex'); return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`; })()}`;
+  let po = 0;
+  const np = (label, href, inner = '') => `<navPoint id="np${++po}" playOrder="${po}"><navLabel><text>${esc(label)}</text></navLabel><content src="${attr(href)}"/>${inner}</navPoint>`;
+  const navMap = [np('Titel und Übersicht', 'titel.xhtml'), ...book.parts.map((p) => {
+    const head = np(`Teil ${p.num} · ${p.title}`, where.get(p.id), '\u0000');
+    const kids = p.chapters.map((c) => {
+      const h2 = np(`${c.num} ${c.title}`, where.get(c.id), '\u0000');
+      return h2.replace('\u0000', subOf(c).map(([id, t]) => np(t, where.get(id))).join(''));
+    }).join('\n');
+    return head.replace('\u0000', `\n${kids}\n`);
+  })].join('\n');
   const ncx = `<?xml version="1.0" encoding="UTF-8"?>
 <ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1" xml:lang="de">
-<head><meta name="dtb:uid" content="${uid}"/><meta name="dtb:depth" content="1"/><meta name="dtb:totalPageCount" content="0"/><meta name="dtb:maxPageNumber" content="0"/></head>
-<docTitle><text>WiBoSim – Handbuch und Glossar</text></docTitle>
+<head><meta name="dtb:uid" content="${uid}"/><meta name="dtb:depth" content="3"/><meta name="dtb:totalPageCount" content="0"/><meta name="dtb:maxPageNumber" content="0"/></head>
+<docTitle><text>WiBoSim – Handbuch</text></docTitle>
 <navMap>
-${spine.map((s, i) => `<navPoint id="np${i + 1}" playOrder="${i + 1}"><navLabel><text>${esc(s.title)}</text></navLabel><content src="${attr(s.file)}"/></navPoint>`).join('\n')}
+${navMap}
 </navMap>
 </ncx>
 `;
@@ -236,11 +273,11 @@ ${spine.map((s, i) => `<navPoint id="np${i + 1}" playOrder="${i + 1}"><navLabel>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid" xml:lang="de">
 <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
 <dc:identifier id="bookid">${uid}</dc:identifier>
-<dc:title>WiBoSim – Handbuch und Glossar</dc:title>
+<dc:title>WiBoSim – Handbuch</dc:title>
 <dc:language>de</dc:language>
 <dc:creator>WiBoSim</dc:creator>
 <dc:publisher>WiBoSim</dc:publisher>
-<dc:description>Handbuch, Karten-Hilfen und Glossar der Börsensimulation WiBoSim (fiktive Spielwelt Wiborien).</dc:description>
+<dc:description>Handbuch und Glossar der Börsensimulation WiBoSim (fiktive Spielwelt Wiborien).</dc:description>
 <meta property="dcterms:modified">${modified}</meta>
 </metadata>
 <manifest>
@@ -265,5 +302,5 @@ ${spine.map((s) => `<itemref idref="${s.id}"/>`).join('\n')}
     { name: 'OEBPS/content.opf', data: opf },
     ...files,
   ];
-  return { epub: zipStore(all), name: 'WiBoSim Handbuch', chapters: MANUAL.length, terms: entries.length };
+  return { epub: zipStore(all), name: 'WiBoSim Handbuch', chapters: book.chapters, terms: book.glossary.count, files: spine.length };
 }

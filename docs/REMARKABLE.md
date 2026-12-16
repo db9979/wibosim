@@ -17,7 +17,7 @@ Warteschlange, je Art ein- und ausschaltbar, Aufräumen je Art:
 | Börsenprospekt | neuer Börsengang in der Zeichnungsfrist: für alle, die es einschalten, sonst wenn die Aktie auf der Merkliste steht | aus (Merkliste immer) | `Börsenprospekt SYM JJJJ-MM-TT` |
 | HV-Einladung | offene Hauptversammlung einer Aktie im Depot | an | `HV-Einladung SYM JJJJ-MM-TT` |
 | Vorstandsmappe | nach dem Quartalsbericht der eigenen Spielerfirma (wahlweise auch Monats-Zwischenstand) | aus | `Vorstandsmappe SYM JJJJ-MM-TT` |
-| Handbuch (EPUB) | Knopf „Handbuch senden“ | – | `WiBoSim Handbuch` (ersetzt die vorige Fassung) |
+| Handbuch (PDF, wahlweise EPUB) | Knopf „Handbuch senden“ | PDF | `WiBoSim Handbuch` (ersetzt die vorige Fassung, auch beim Formatwechsel) |
 
 Inhalte:
 
@@ -55,11 +55,42 @@ Inhalte:
   „schwächer“), „Wo gegensteuern?“ (Stufe als Wort, Wirkung, Verweis auf den Beschlussbogen) und die Hochrechnung fürs
   Quartal. Mit jeder Vorstandsmappe kommt der **Beschlussbogen** nach `WiBoSim/Formulare` (im selben Auftrag, keine
   eigene Sendung), sofern der Spieler gerade einen Hebel ändern darf.
-- **Handbuch:** EPUB 3 aus den vorhandenen Hilfetexten (`helptext.js`), Handbuchkapiteln (`handbook.js`) und dem Glossar
-  (`public/js/glossary.js` und Fachbegriffe), mit Inhaltsverzeichnis (`nav.xhtml`, dazu `toc.ncx`), Titelseite und
-  Glossar von A bis Z. Das ZIP schreibt `epub.js` selbst (`zlib`, keine neue Abhängigkeit): `mimetype` als erster
-  Eintrag unkomprimiert, `META-INF/container.xml`, `OEBPS/content.opf` (stabile `urn:uuid` je Version), XHTML
-  wohlgeformt (erlaubt: `b i em strong code kbd sub sup small`). Etwa 170 KB.
+- **Handbuch** (`handbuch.js`, `epub.js`): aus den Texten des Spiels – Kapitel aus `helptext.js` `MANUAL`, die
+  Karten-Hilfen (`CARD_HELP`) beim Kapitel, zu dem sie gehören („Karten im Spiel“), das Glossar aus `TERMS` und
+  `public/js/glossary.js`, dazu ein eigenes Kapitel **reMarkable** (`REMARKABLE_CHAPTER`: Koppeln, was kommt wann, Ordner,
+  Formulare, Tipp-Bogen mit Fristen, Abholen, Vorschläge bestätigen – Text der Hilfe „Vorschläge vom reMarkable“ –,
+  Ersatz nach dem Bestätigen, Beschlussbogen, Tagebuch, Einstellungen). **Gliederung** (`bookModel()`, für PDF und EPUB
+  gleich): sieben Teile mit kurzer Einleitung – I Erste Schritte (start, app), II Handeln & Märkte (handeln, kurse,
+  bilanz, werkzeuge, hebel, steuern, feierabend), III Deine Firma, IV Politik & Wirtschaft (wirtschaft, energie,
+  politik), V Wettbewerbe & Wertung (wettbewerb, punkte), VI reMarkable & Infomonitor, VII Nachschlagen (Glossar) –,
+  Kapitel fortlaufend nummeriert (1–18), Abschnitte „3.2“, Glossar alphabetisch mit Buchstabenköpfen (Umlaute unter dem
+  Grundbuchstaben, Ziffern unter „0–9“). Ein neues `MANUAL`-Kapitel ohne Teil landet am Ende von Teil VI (nichts geht
+  verloren; Test prüft die Zuordnung).
+  - **PDF (Vorgabe):** Satz mit `pdf.js` `Layout` wie die übrigen Unterlagen (Inter, Graustufen-tauglich), Seitengröße =
+    Bildschirm, Move eine Spalte, Paper Pro und reMarkable 2 zwei; Grundschrift 9 pt × Gerätefaktor (Move etwa
+    Taschenbuchgröße). Seite 1: Titel und Inhaltsverzeichnis (Teile und Kapitel mit Seitenzahlen aus dem Probelauf,
+    antippbar), Lesezeichen in drei Ebenen (Teil, Kapitel, Abschnitt bzw. Buchstabe), Kopfzeile mit Kapitel und
+    Seitenzahl. Text mit Auszeichnung (fett) und Tabellen (Raster, wenn die Spalten genug Breite haben, sonst je Zeile
+    gestapelt), Hinweiskästen grau hinterlegt. Jeder Teil beginnt auf einer neuen Seite, das erste Kapitel folgt direkt
+    unter der Teileinleitung; ein weiteres Kapitel beginnt auf derselben Seite, solange mindestens die Hälfte frei ist,
+    sonst auf einer neuen. **Keine leere Seite:** Seitenwechsel nur über `fresh()` – eine gerade begonnene, noch leere
+    Seite wird nicht noch einmal umgebrochen –, Überschriften halten Platz für die ersten Zeilen (`keep`), der Hinweis
+    unter dem Inhaltsverzeichnis entfällt, wenn er nicht mehr auf Seite 1 passt. Etwa 310 Seiten (Move) bzw. 140 (Paper
+    Pro), 1,1 MB, Satz im Worker 4–5 s (Laptop).
+  - **EPUB** (Einstellung „Handbuch als: EPUB“): EPUB 3, Titelseite mit Übersicht der Teile, je Kapitel eine Datei (der
+    Teilkopf steht vor dem ersten Kapitel des Teils, keine Datei nur für einen Titel), Glossar auf wenige Dateien
+    (an Buchstabengrenzen, kein kleiner Rest), Inhaltsverzeichnis `nav.xhtml` und `toc.ncx` in drei Ebenen. CSS ohne
+    `page-break-*`/`break-*`, ohne Prozent-Abstände und nur mit Abständen nach oben (`margin-top`). Das ZIP schreibt
+    `epub.js` selbst (`zlib`, keine neue Abhängigkeit): `mimetype` als erster Eintrag unkomprimiert,
+    `META-INF/container.xml`, `OEBPS/content.opf` (stabile `urn:uuid`), XHTML wohlgeformt (erlaubt:
+    `b i em strong code kbd sub sup small`). Etwa 185 KB.
+  - **Leere Seiten im früheren EPUB (bis 0.209):** eigene Titeldatei mit nur drei Zeilen (`margin-top: 30%`), Karten-Hilfen
+    als eigener Anhang, `page-break-after: avoid` an jeder Überschrift und untere Ränder an Listen, Kästen und `dd`: Füllt
+    ein Kapitel die letzte Seite fast, schiebt der untere Rand des letzten Elements eine leere Seite nach (in der
+    Nachstellung mit Seitenrand 3 leere Seiten auf dem Move, z. B. am Ende von „WiBoSim als App“). Der Leser des
+    reMarkable bricht EPUBs selbst um – darum ist das Handbuch jetzt als PDF mit festen Seiten die Vorgabe.
+  - Wechselt das Format, löscht der Versand vorher jedes Dokument `WiBoSim Handbuch` im Ordner (`put --force` ersetzt
+    ein EPUB nicht durch ein PDF gleichen Namens).
 
 Diagramme sind Vektorgrafik (pdfkit): farbige Linien mit Strichmustern (Depot durchgezogen, Index gestrichelt, Branche
 gepunktet), Balken grün/rot – auf dem reMarkable 2 in Grautönen. Satz je Gerät: Move eine Spalte, Paper Pro und
@@ -80,7 +111,7 @@ der Börse.
 | `WiBoSim/Formulare` | nur offene Formulare |
 | `WiBoSim/Formulare/Erledigt` | nur mit Einstellung „Abgelaufene Formulare: verschieben“: abgelöste und verfallene Formulare, höchstens 30 (älteste zuerst weg) |
 | `WiBoSim/Tagebuch` | Tagebuch-Vorlage und eigene Notizbücher |
-| `WiBoSim/Handbuch` | Handbuch (EPUB) |
+| `WiBoSim/Handbuch` | Handbuch (PDF oder EPUB) |
 
 Ordner legt der Dienst bei Bedarf an (`mkdir` je Ebene, je Auftrag einmal; „entry already exists“ ist in Ordnung).
 Aufräumen („Aufbewahren“, je Art) läuft im Ordner der Art. **Umstellung:** Vor dem ersten Auftrag nach dem Update
@@ -160,11 +191,11 @@ dabei höchstens 6–14 ms am Stück statt 0,17–0,84 s. Größen (Move): 28–
 | Satz | `server/src/remarkable/pdf.js` | PDF mit pdfkit: Spalten, Notizrand, Linien- und Balkendiagramme, Inter aus `src/eink/fonts`, echte Schrift (durchsuchbar), Lesezeichen, Seitenzahlen |
 | Satz (Schritt 2) | `server/src/remarkable/mappen.js` | Satz der weiteren Unterlagen (`DRAW`) |
 | Worker | `server/src/remarkable/pdfjob.js`, `pdfworker.js` | PDF-Satz in einem Worker-Thread, Rückfall in den Hauptthread |
-| Handbuch | `server/src/remarkable/epub.js` | EPUB 3 aus Hilfe, Handbuch und Glossar; ZIP ohne Abhängigkeit |
+| Handbuch | `server/src/remarkable/handbuch.js`, `epub.js` | Gliederung (`bookModel`), Kapitel reMarkable, Satz als PDF je Gerät; EPUB 3 aus derselben Gliederung, ZIP ohne Abhängigkeit |
 | Bilder | `server/src/eink/sceneart.js` `sceneJpeg`, `scenejob.js`, `colorjob.js` | Szenenbilder im Worker (resvg wie beim Infomonitor), in Farbe als JPEG, Tonwerte für E-Ink, Zwischenspeicher im Speicher und unter `DATA_DIR/papier-bilder` |
 | Dienst | `server/src/remarkable/service.js` | Tabelle `remarkable`, Zeitplan, Warteschlange, Drosselung, Posteingang, Admin- und Diagnosezahlen |
-| HTTP | `server/src/routes/remarkable.js` | `/api/remarkable…`, `/rm/vorschau/<schlüssel>.pdf\|.epub`, `/api/admin/remarkable` |
-| Oberfläche | `server/public/js/remarkable.js`, `adminremarkable.js` | Profil → Selten gebraucht → „reMarkable koppeln“ (alle Arten, Tagesgrenze, Vorschau-Auswahl, „Handbuch senden“); Wertpapier-Seite → „Auf reMarkable senden“; Admin → Betrieb → Karte „reMarkable“ |
+| HTTP | `server/src/routes/remarkable.js` | `/api/remarkable…`, `/rm/vorschau/<schlüssel>.pdf\|.epub` (Handbuch im gewählten Format), `/api/admin/remarkable` |
+| Oberfläche | `server/public/js/remarkable.js`, `adminremarkable.js` | Profil → Selten gebraucht → „reMarkable koppeln“ (alle Arten, Tagesgrenze, Vorschau-Auswahl, „Handbuch als“ PDF/EPUB, „Handbuch senden“); Wertpapier-Seite → „Auf reMarkable senden“; Admin → Betrieb → Karte „reMarkable“ |
 | Rückkanal: ZIP | `server/src/remarkable/rmzip.js` | `.rmdoc` sicher lesen (nur zlib): Größen-, Anzahl-, Verhältnis- und Zeitgrenzen, keine Pfade mit `..`, CRC |
 | Rückkanal: Striche | `server/src/remarkable/rmlines.js` | Parser für das Format v6 (`.rm`) ohne Python; Schreiber für Tests |
 | Rückkanal: Formulare | `server/src/remarkable/formulare.js` | Ordermappe, Zeichnungsschein, Tipp-Bogen, Stimmzettel, Beschlussbogen (Kästchen und ihre Lage), Tagebuch-Vorlage |
@@ -198,7 +229,8 @@ Konfiguration (0600), das PDF und der Zwischenspeicher des Dokumentbaums von rma
 1. `mkdir /WiBoSim` und `mkdir /WiBoSim/<Ordner>` (existiert schon: in Ordnung); beim ersten Auftrag einer Kopplung
    die Umstellung (oben)
 2. `put --force "<Name>.pdf" /WiBoSim/<Ordner>` – Namen `Wiborischer Kurier JJJJ-MM-TT`, `Wochenplan JJJJ-KWnn` und die Namen
-   der weiteren Unterlagen (Tabelle oben); das Handbuch als `WiBoSim Handbuch.epub`
+   der weiteren Unterlagen (Tabelle oben); das Handbuch als `WiBoSim Handbuch.pdf` bzw. `.epub` (vorher `rm` einer
+   vorhandenen Fassung)
 3. `-json ls /WiBoSim/<Ordner>` und `rm` für die ältesten eigenen Ausgaben **dieser Art** über „Aufbewahren“ hinaus (Vorgabe 7;
    sortiert nach dem Datumsstempel am Namensende, Mappen aller Aktien zusammen; nur Dokumente mit genau dem
    Namensmuster der Art – andere Dateien im Ordner bleiben)
