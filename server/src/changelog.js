@@ -3,6 +3,16 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.195.0',
+    date: '2026-12-16',
+    title: 'reMarkable-Unterlagen ohne Leerraum und Abschneiden',
+    items: [
+      { type: 'besser', text: 'reMarkable: Abendbericht und Mappen nutzen die Seiten besser. Diagramme, Kästen und Tagesordnungspunkte laufen weiter statt als Ganzes auf die nächste Seite zu springen; Überschriften bleiben bei ihrem Text.' },
+      { type: 'fix', text: 'reMarkable: Lange Firmennamen, Tabellenzellen und Unterzeilen werden nicht mehr abgeschnitten, sondern umbrochen. Nur Kopf- und Dachzeilen kürzen bei Bedarf mit Auslassung.' },
+      { type: 'fix', text: 'Zwei Prüfungen (Rating und Insolvenz, Hebelprodukte) schlugen je nach Zufallspfad gelegentlich fehl; sie laufen jetzt verlässlich.' },
+    ],
+  },
+  {
     version: '0.194.0',
     date: '2026-12-16',
     title: 'Mehr Leben in Stadion und Baustelle',
