@@ -75,10 +75,11 @@ function stocksTable() {
 function concTable() {
   const cs = mw.conc ?? [];
   if (!cs.length) return '<p class="muted small">Heute keine Konten mit nennenswertem Anteil (Spieler und KI-Rivalen).</p>';
-  return `<table class="mw-conc"><thead><tr><th>Wert</th><th>Konto</th><th class="num">Kauf</th><th class="num">Verkauf</th><th class="num">Umsatz</th><th></th></tr></thead><tbody>${cs.map((c) => `<tr class="${c.flagged ? 'is-flag' : ''}">
+  // schmale Bildschirme: die Tabelle scrollt in sich (mit Prüffall-Knopf ist sie breiter als ein Handy)
+  return `<div class="scroll-x"><table class="mw-conc"><thead><tr><th>Wert</th><th>Konto</th><th class="num">Kauf</th><th class="num">Verkauf</th><th class="num">Umsatz</th><th></th></tr></thead><tbody>${cs.map((c) => `<tr class="${c.flagged ? 'is-flag' : ''}">
     <td>${esc(c.stockName)}</td><td><button type="button" class="linkish" data-mw="akte" data-name="${esc(c.name)}" title="In der Spielerliste öffnen">${esc(c.name)}</button> <small class="mw-tag">${c.kind === 'rivale' ? 'KI-Rivale' : 'Spieler'}</small></td>
     <td class="num">${de(c.buy * 100)} %</td><td class="num">${de(c.sell * 100)} %</td><td class="num">${eur(c.eur)}</td>
-    <td>${c.flagged ? `<span class="mw-flag">über ${de(mw.cfg.concPct)} %</span> <button type="button" class="btn small ghost" data-mw="case" data-sym="${esc(c.symbol)}" data-acc="${esc(c.id)}" data-reason="konzentration">Prüffall</button>` : ''}</td></tr>`).join('')}</tbody></table>`;
+    <td>${c.flagged ? `<span class="mw-flag">über ${de(mw.cfg.concPct)} %</span> <button type="button" class="btn small ghost" data-mw="case" data-sym="${esc(c.symbol)}" data-acc="${esc(c.id)}" data-reason="konzentration">Prüffall</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
 function casesHtml() {

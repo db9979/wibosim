@@ -250,9 +250,10 @@ Spiel** (einzeln oder „Alle klaren bestätigen“). Ohne Bestätigung passiert
 - **Passermarken** (Fadenkreuze) in allen vier Ecken. **Einheitliches Raster** (Lage-Fassung `layout.v = 2`,
   `formulare.js` `geometry`/`formLayout`): alle Kästchen eines Formulars gleich groß, gleiche Strichstärke (0,8 pt),
   feste Spalten (Move 6, Paper Pro 10, reMarkable 2 6) mit Beschriftungsspalte links; die letzte Spalte ist breiter
-  für längere Beschriftungen. Kästchen **Move 13 pt ≈ 4,6 mm**, **Paper Pro und reMarkable 2 18,4 pt = 6,5 mm**
-  (Move kleiner als die Zielgröße 6,5 mm, damit 5 Werte auf eine Seite passen; Erkennung bei 13 pt mit Kreuzläufen
-  geprüft, `remarkable4.test.js`; Untergrenze 12 pt); Beschriftung
+  für längere Beschriftungen. Kästchen **Move 12 pt ≈ 4,2 mm** (seit 0.209 nach dem
+  Test am Move, vorher 13 pt ≈ 4,6 mm; gespeicherte Formulare behalten ihre Lage), **Paper Pro und reMarkable 2 18,4 pt
+  = 6,5 mm** (Move kleiner als die Zielgröße 6,5 mm, damit mehr auf eine Seite passt; Erkennung mit Kreuzläufen geprüft,
+  `remarkable4.test.js`; 12 pt ist zugleich die Untergrenze); Beschriftung
   neben dem Kästchen, nicht darin; Abstand zwischen Kästchen ≥ 3 pt. Ordermappe: Move 5 Werte je Seite, Paper Pro 8.
 - **Mengen:** nur feste Mengen statt Ziffernreihen. „alle“ steht nur bei Werten im Depot und heißt: ganze Position
   verkaufen (beim Ausführen der aktuelle Bestand); „alle“ mit Kauf ist unklar. Zwei angekreuzte Mengen sind unklar –

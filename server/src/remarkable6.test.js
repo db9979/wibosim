@@ -80,7 +80,7 @@ test('Analystenmappe: Ankreuzseite im einheitlichen Raster, innerhalb der Seite,
       const opts = lay.groups.flatMap((g) => g.opts);
       const cols = Array.from({ length: G.n }, (_, i) => Math.round((G.x0 + i * G.cw) * 10) / 10);
       for (const o of opts) {
-        assert.ok(o.w === lay.b && o.h === lay.b && lay.b === (dev === 'move' ? 13 : 18.4), `${dev}: Kästchengröße wie alle Formulare`);
+        assert.ok(o.w === lay.b && o.h === lay.b && lay.b === (dev === 'move' ? 12 : 18.4), `${dev}: Kästchengröße wie alle Formulare`);
         assert.ok(cols.includes(o.x), `${dev}: ${o.v} bei x = ${o.x} nicht im Raster`);
         assert.ok(o.x >= G.M && o.x + o.w <= G.W - G.M && o.y >= G.M + G.head1 - 1 && o.y + o.h <= G.H - G.M - G.formFoot, `${dev}: ${o.v} innerhalb der Seite`);
         assert.equal(o.p, 0);

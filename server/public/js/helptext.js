@@ -549,6 +549,13 @@ export const CARD_HELP = {
     effect: 'Die Tageszahlen sind dieselbe Rechnung wie das Quartal, auf die Tage verteilt: Jeder Tag trägt seinen Anteil am erwarteten Quartal. Mit dem Bericht wird das Quartal festgestellt – die Abweichung (Überraschung, Konjunktur, Rundung des Umsatzes) wird gleichmäßig auf die Tage verteilt, danach ergeben sie auf den Euro die berichteten Zahlen. Öffentlich bleiben nur die berichteten Quartale.',
     tip: 'Ein einzelner Tag mit hohen Kosten ist oft eine Buchung (Projektstufe, Standort, Absicherung) – der Tooltip und die Tabelle zeigen, was an dem Tag beschlossen wurde.',
   },
+  remarkablevorschlaege: {
+    match: ['Vorschläge vom reMarkable', 'reMarkable-Vorschläge'], title: 'Vorschläge vom reMarkable', chapter: 'feierabend', terms: ['Tipp-Bogen', 'Ordermappe'],
+    what: 'Was du auf dem reMarkable ankreuzt (Ordermappe, Tipp-Bogen, Analystenmappe, Beschlussbogen), wird beim Abholen zu Vorschlägen. Ausgeführt wird nichts, bevor du es im Spiel bestätigst.',
+    how: ['Warten Vorschläge, steht in der Kopfleiste neben der Glocke ein Tablet-Symbol mit der Zahl. Ein Klick öffnet seitlich die Liste: bestätigen, verwerfen oder bei unklaren Kreuzen die gemeinte Antwort wählen.', 'Nach jedem Abholen erscheint einmal unten ein Hinweis „Jetzt prüfen / Später“. Hat sich ein Kurs seit dem Ankreuzen um mehr als 3 % bewegt, steht das dabei.', 'In „Mein Tag“ stehen offene Vorschläge oben unter „Heute fällig“ und zählen bei „zu tun“ mit.', 'Aufs Handy kommt je Abholung eine Mitteilung; abschaltbar unter Benachrichtigungen („reMarkable-Vorschläge“).'],
+    effect: 'Ein Vorschlag gilt so lange wie sein Formular; Tipps nur bis zum Tippschluss ihrer Frage. Beim Bestätigen gelten dieselben Prüfungen wie im Spiel.',
+    tip: 'Abgeholt wird zu festen Zeiten und 15 Minuten vor jedem Tippschluss. Wer gleich nach dem Ankreuzen bestätigen will, tippt unter „Vom reMarkable“ auf „Formulare abholen“.',
+  },
   firmagehaelter: {
     match: ['Gehälter und Personalkosten', 'Bewerber im Vergleich', 'Bewerbungen'], title: 'Meine Firma: Gehälter und Personalkosten', chapter: 'firma', terms: ['Schlüsselperson'],
     what: 'Die Karte im Reiter „Personal & Standorte“ zeigt, was die Führungskräfte kosten, wie viel davon schon gezahlt ist und wie Bewerber im Vergleich abschneiden.',

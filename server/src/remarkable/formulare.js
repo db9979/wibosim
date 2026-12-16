@@ -5,7 +5,7 @@
 // - formModel(): Inhalt aus dem Spielstand (Werte aus Depot und Merkliste, offene Börsengänge, Tippfragen, Versammlungen).
 // - formLayout(): feste Lage jedes Kästchens in pt (Ursprung oben links, wie pdfkit) je Gerät. Diese Lage wird mit dem
 //   Formular gespeichert und beim Zurücklesen mit den Strichen verglichen (rueck.js). Ein Raster für alle Formulare
-//   (geometry): gleich große Kästchen auf denselben Spalten (Move 13 pt ≈ 4,6 mm, große Geräte 18,4 pt ≈ 6,5 mm).
+//   (geometry): gleich große Kästchen auf denselben Spalten (Move 12 pt ≈ 4,2 mm, große Geräte 18,4 pt ≈ 6,5 mm).
 //   Stückzahlen nur über feste Mengen (QTY_STEPS, dazu „alle“ bei Depotbestand). Gespeicherte Formulare älterer Fassung
 //   (Stückzahl als Ziffernzeilen) behalten ihre Lage und werden weiter ausgewertet. In den Ecken jeder Seite
 //   Passermarken (Ring mit Kreuz) als Bezug fürs Auge und für Overlays.
@@ -174,7 +174,8 @@ export function formDocName(m) {
  * n gleich breite Spalten (Move 6, Paper Pro 10; reMarkable 2 6, weil dort zehn Spalten die Beschriftungen nicht fassen).
  * Jedes Kästchen steht am Anfang einer Spalte, die Beschriftung rechts daneben. Die letzte Spalte ist breiter (Platz für
  * „Verkauf“, „1 Woche“, „streichen“ bis zum rechten Rand). Alle Kästchen gleich groß, gleiche Strichstärke:
- * Move 13 pt ≈ 4,6 mm (Untergrenze für die Erkennung: 12 pt), Paper Pro und reMarkable 2 18,4 pt ≈ 6,5 mm.
+ * Move 12 pt ≈ 4,2 mm (seit 0.209, vorher 13 pt; zugleich Untergrenze für die Erkennung), Paper Pro und reMarkable 2
+ * 18,4 pt ≈ 6,5 mm.
  */
 export function geometry(dev) {
   const id = DEVICES[dev] ? dev : 'move';
@@ -183,7 +184,7 @@ export function geometry(dev) {
   const s = d.s;
   const M = 14 * s, usable = W - 2 * M;
   const big = id !== 'move';
-  const b = big ? 18.4 : 13;
+  const b = big ? 18.4 : 12;
   const fs = big ? 7 : 6.2;                       // Beschriftung der Kästchen (InterSemi)
   const tg = big ? 2.6 : 1.9;                     // Abstand Kästchen → Beschriftung
   const labelW = big ? 26 : 19;                   // Zeilenbeschriftung („Stück“, „Limit“)
@@ -191,7 +192,7 @@ export function geometry(dev) {
   const need = fs * 2.84 + 1;                     // breiteste Beschriftung einer normalen Spalte („Markt“) und Luft
   let n = 10, cw = (usable - labelW - lastW) / (n - 1);
   if (cw - b - tg < need) { n = 6; cw = (usable - labelW - lastW) / (n - 1); }
-  const rowGap = big ? 5.5 * s : 4.5;
+  const rowGap = big ? 5.5 * s : 4;
   return {
     dev: id, W, H, s, M, usable, labelW, b, fs, tg, n, cw, x0: M + labelW, rowGap, pitch: b + rowGap,
     head1: 57 * s, head2: 34 * s, labFs: big ? 6 * s : 5.8, foot: 18 * s, formFoot: 13 * s,

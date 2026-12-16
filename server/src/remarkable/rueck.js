@@ -18,7 +18,7 @@
 //   die Abbildung, bei der am meisten Tinte in Kästchen fällt (bei Gleichstand die zum Raster der Datei passende).
 //   Kommt ein zweites Raster fast gleich gut weg und ergibt eine andere Antwort, wird die Gruppe „unklar“.
 //
-// Erkennung je Kästchen (Strichlänge in pt, s = Kantenlänge; alle Schwellen relativ zu s, gelten so für 13 pt auf dem
+// Erkennung je Kästchen (Strichlänge in pt, s = Kantenlänge; alle Schwellen relativ zu s, gelten so für 12 pt auf dem
 // Move wie für 18,4 pt auf großen Geräten und für ältere Formulare mit 17–24 pt):
 // - jeder Strich zählt nur für das Kästchen, in dem am meisten von ihm liegt (Nachbarn in engen Zeilen stören nicht);
 // - innen = Kästchen um 12 % je Seite verkleinert, Rand = bis 30 % um das Kästchen herum (ohne innen);

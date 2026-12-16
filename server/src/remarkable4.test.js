@@ -100,7 +100,7 @@ test('Raster: gleich große Kästchen auf denselben Spalten, feste Mengen statt 
     const perPage = {};
     for (const bl of lay.blocks) perPage[bl.p] = (perPage[bl.p] ?? 0) + 1;
     if (dev === 'move') {
-      assert.equal(lay.b, 13);
+      assert.equal(lay.b, 12);
       assert.deepEqual(perPage, { 0: 5, 1: 5 }, 'Move: 5 Werte je Seite');
     } else assert.ok(perPage[0] >= (dev === 'pro' ? 7 : 5), `${dev}: ${JSON.stringify(perPage)}`);
   }

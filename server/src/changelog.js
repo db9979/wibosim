@@ -3,6 +3,14 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.209.0', date: '2026-12-16', title: 'reMarkable: kleinere Kästchen am Move, Hilfe zu den Vorschlägen',
+    items: [
+      { type: 'besser', text: 'Nach dem Test am reMarkable Move sind die Kästchen dort etwas kleiner (4,2 statt 4,6 mm) und die Zeilen enger; die Bögen wirken ruhiger. Schon verschickte Formulare werden weiter mit ihrer alten Lage ausgewertet.' },
+      { type: 'neu', text: 'Neuer Hilfe-Eintrag „Vorschläge vom reMarkable“: Symbol neben der Glocke, Hinweis nach dem Abholen, Seitenleiste, Mein Tag und Mitteilung aufs Handy.' },
+      { type: 'fix', text: 'Spielleitung, Marktwache am Handy: Die Tabelle der Konten mit großem Anteil am Handel scrollt jetzt in sich, statt die Seite zu verbreitern.' },
+    ],
+  },
+  {
     version: '0.208.0', date: '2026-12-16', title: 'reMarkable: kurzer Tipp-Bogen nach Börsenstart',
     items: [
       { type: 'neu', text: 'An Handelstagen kommt 15 Minuten nach der Eröffnung ein kurzer Tipp-Bogen mit den Fragen der Tagesrunde („Schließt der WIBO-10 höher?“ bis Handelsschluss, Zahlen und Zinsentscheid bis zur nächsten Vorbörse). Vorher gab es diese Fragen auf dem reMarkable erst am Abend oder gar nicht. Abschaltbar in den reMarkable-Einstellungen.' },
