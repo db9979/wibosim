@@ -3,6 +3,13 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.208.0', date: '2026-12-16', title: 'reMarkable: kurzer Tipp-Bogen nach Börsenstart',
+    items: [
+      { type: 'neu', text: 'An Handelstagen kommt 15 Minuten nach der Eröffnung ein kurzer Tipp-Bogen mit den Fragen der Tagesrunde („Schließt der WIBO-10 höher?“ bis Handelsschluss, Zahlen und Zinsentscheid bis zur nächsten Vorbörse). Vorher gab es diese Fragen auf dem reMarkable erst am Abend oder gar nicht. Abschaltbar in den reMarkable-Einstellungen.' },
+      { type: 'fix', text: 'Auf dem Tipp-Bogen am Move war die Zeilenbeschriftung „Sicher“ abgeschnitten; sie wird jetzt etwas kleiner gesetzt und passt.' },
+    ],
+  },
+  {
     version: '0.207.0', date: '2026-12-16', title: 'reMarkable: Vorschläge zum Bestätigen sofort sichtbar',
     items: [
       { type: 'neu', text: 'Warten Vorschläge vom reMarkable auf deine Bestätigung, zeigt die Kopfleiste neben der Glocke ein Tablet-Symbol mit Zähler. Ein Klick öffnet seitlich die Liste: bestätigen oder verwerfen, ohne den Posteingang zu suchen.' },

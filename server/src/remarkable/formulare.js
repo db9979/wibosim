@@ -456,7 +456,13 @@ function drawBoxes(doc, lay, pg, G) {
     const first = g.opts[0];
     const noLab = g.nolabel || (!v2 && /\.(q\d|side|del)$/.test(g.key));
     const lf = v2 ? G.labFs : 6 * G.s;
-    if (first?.p === pg && g.label && !noLab) txt(doc, fitW(doc, g.label, F.b, lf, G.labelW - 0.8), G.M, first.y + (first.h - lf) / 2, F.b, lf, C.grey);
+    if (first?.p === pg && g.label && !noLab) {
+      // passt die Beschriftung nicht („Sicher“ am Move), erst die Schrift bis 80 % verkleinern, dann kürzen
+      doc.font(F.b).fontSize(lf);
+      const fw = doc.widthOfString(String(g.label)), room = G.labelW - 0.8;
+      const lfs = fw > room ? Math.max(lf * 0.8, lf * room / fw) : lf;
+      txt(doc, fitW(doc, g.label, F.b, lfs, room), G.M, first.y + (first.h - lfs) / 2, F.b, lfs, C.grey);
+    }
   }
   for (const c of lay.caps ?? []) {
     if (c.p !== pg) continue;

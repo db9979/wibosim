@@ -113,6 +113,14 @@ eigener Auftrag `tippabend` mit einem Tipp-Bogen, wenn es Fragen gibt, die auf k
 Abendbericht im selben Takt zusammen **eine** Sendung, sonst eine eigene. Einmal je Abend (`last.tippabend`). Am Formular
 steht `evening: true`.
 
+**Tipp-Bogen nach Börsenstart** (Einstellung „Tipp-Bogen nach Börsenstart“, `prefs.tippstart.on`, Vorgabe an; wirkt
+nur mit „Formulare täglich“): Die Tagesrunde des Tippspiels entsteht mit der Eröffnung (`predict.onOpen` → `#dayRound`:
+„Schließt der WIBO-10 höher?“ bis Handelsschluss, Zahlen und Zinsentscheid bis zur nächsten Vorbörse) – nach der
+Morgenausgabe. Darum an Handelstagen 15 Minuten nach der Eröffnung (`tipStartMin()`, Eröffnung aus der Spielleitung +
+`TIPSTART_AFTER_OPEN_MIN`, Vorgabe 09:15; nachgeholt bis 3 Stunden) ein eigener Auftrag `tippstart` mit einem kurzen
+Tipp-Bogen, nur mit Fragen, die auf keinem offenen Bogen stehen. Eigene Sendung (zählt zur Tagesgrenze), einmal je Tag
+(`last.tippstart`). Am Formular steht `slot: 'start'`. Abends kommen dann nur die neuen Fragen der Abendrunde.
+
 **Beschlussbogen täglich** (Einstellung `prefs.beschluss.on`, Vorgabe aus, nur Gründern angezeigt): der Bogen kommt
 zusätzlich mit den Formularen des Tages (auch wenn die übrigen Formulare des Tages aus sind), wenn gerade ein Hebel
 änderbar ist. Sonst nur mit der Vorstandsmappe. Auswertung: Kreuze werden Vorschläge – alle Hebel der Vorstandssitzung
@@ -506,7 +514,8 @@ Token und Geheimnisse stehen in keiner Ansicht, keinem Export und keinem Protoko
   Gültigkeit bis zur letzten Frage, gedruckte Fristen im PDF; Abholen 15 Minuten vor dem Tippschluss; Verfall mit Grund
   und sofortigem `rm`; Tipp-Bogen am Abend mit dem Abendbericht als eine Sendung, keine doppelten Fragen; zu spät
   abgeholte Kreuze; Einstellung „verschieben“, schon gelöschte Dokumente, `RMAPI_FAKE_MODE=rmfail`; Analystenmappe
-  bleibt).
+  bleibt; Tipp-Bogen nach Börsenstart um 09:15 mit den Tagesfragen, einmal je Tag, eigene Sendung, abschaltbar, nicht
+  am Wochenende).
 - Tests: `server/src/remarkable.test.js` und `server/src/remarkable2.test.js` (alle Unterlagen auf allen Geräten,
   Worker, EPUB-Aufbau, Einstellungen, Tagesgrenze, Auslöser Börsengang/HV/Quartalszahlen/Firmenbericht, Aufräumen) mit dem Ersatzprogramm `server/test/fake-rmapi.mjs` (protokolliert Aufrufe
   ohne Token, simuliert Cloud, abgelaufene Kopplung, Netzfehler, Zeitüberschreitung) und einem nachgebauten

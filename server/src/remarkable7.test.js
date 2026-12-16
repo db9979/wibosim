@@ -298,3 +298,62 @@ test('Abgelaufene Formulare: „verschieben“ legt nach Erledigt, schon fehlend
   assert.ok(cloud(env).some((d) => d.path === `/WiBoSim/Formulare/${fC.name}`), 'bleibt liegen');
   store.close?.();
 });
+
+// ================================================================ Tipp-Bogen nach Börsenstart
+test('Tipp-Bogen nach Börsenstart: 15 Minuten nach der Eröffnung mit den Fragen der Tagesrunde, einmal je Tag, eigene Sendung, abschaltbar', { timeout: 120_000 }, async () => {
+  const { g, store, a, clock } = await world(berlin(2026, 12, 16, 9, 0));
+  const env = envFor();
+  const rm = new S.Remarkable(g, { store, env, fetch: fakeFetch(), cfg: () => cfg, playerGapMs: 0, render: stub });
+  await rm.pair(a, 'abcd2345');
+  assert.equal(rm.view(a).prefs.tippstart.on, true, 'Vorgabe: an');
+  rm.setPrefs(a, { hv: { on: false }, prospekt: { on: false }, formulare: { on: true } });
+  // 09:14: Morgenausgabe (nachgeholt), noch kein Tipp-Bogen nach Börsenstart
+  clock.t = berlin(2026, 12, 16, 9, 14);
+  rm.tick(clock.t);
+  assert.ok(!kinds(rm).includes('tippstart'));
+  await rm.drain();
+  // mit der Eröffnung entsteht die Tagesrunde
+  const qDay = ask(g, berlin(2026, 12, 16, 17, 30), 'Schließt der WIBO-10 heute höher?');
+  const qCb = ask(g, berlin(2026, 12, 17, 8, 0), 'Zinsentscheid am nächsten Handelstag?', [['down', 'Senken'], ['hold', 'Halten'], ['up', 'Erhöhen']]);
+  // 09:15: eigene Sendung (zählt zur Tagesgrenze)
+  clock.t = berlin(2026, 12, 16, 9, 15);
+  const used = rm.view(a).daily.used;
+  rm.tick(clock.t);
+  assert.deepEqual(kinds(rm), ['tippstart']);
+  assert.equal(rm.view(a).daily.used, used + 1);
+  await rm.drain();
+  const tbs = () => [...rm.forms.values()].filter((f) => f.pid === a.id && f.kind === 'tippbogen');
+  const tb = tbs().find((f) => f.slot === 'start');
+  assert.ok(tb && tb.state === 'offen' && tb.dir === 'Formulare');
+  assert.deepEqual(tb.model.rows.map((r) => [r.qid, r.until]), [[qDay.id, 'heute 17:30'], [qCb.id, 'morgen (Do) 08:00']]);
+  assert.equal(rm.recs.get(a.id).last.tippstart, '2026-12-16');
+  assert.equal(rm.recs.get(a.id).sent.name, 'Tipp-Bogen nach Börsenstart');
+  assert.equal(rm.backView(a).auto.start, '09:15');
+  // einmal je Tag
+  rm.tick(berlin(2026, 12, 16, 9, 30));
+  assert.ok(!kinds(rm).includes('tippstart'), 'einmal je Tag');
+  // abends nur neue Fragen: die Tagesfragen stehen schon auf dem Bogen von 09:15 – ohne neue Fragen kein Abendbogen
+  clock.t = berlin(2026, 12, 16, 18, 0);
+  rm.tick(clock.t);
+  assert.ok(!kinds(rm).includes('tippabend'), 'keine doppelten Fragen');
+  await rm.drain();
+  // nächster Tag: ohne neue Fragen nichts, Tag gilt als erledigt
+  clock.t = berlin(2026, 12, 17, 9, 15);
+  rm.tick(clock.t);
+  assert.ok(!kinds(rm).includes('tippstart'));
+  assert.equal(rm.recs.get(a.id).last.tippstart, '2026-12-17');
+  // Einstellung aus: nichts (Freitag)
+  rm.setPrefs(a, { tippstart: { on: false } });
+  assert.equal(rm.view(a).prefs.tippstart.on, false);
+  ask(g, berlin(2026, 12, 18, 17, 30), 'Schließt der WIBO-10 am Freitag höher?');
+  clock.t = berlin(2026, 12, 18, 9, 15);
+  rm.tick(clock.t);
+  assert.ok(!kinds(rm).includes('tippstart'), 'abgeschaltet');
+  // Samstag: kein Handelstag
+  rm.setPrefs(a, { tippstart: { on: true } });
+  clock.t = berlin(2026, 12, 19, 9, 15);
+  rm.tick(clock.t);
+  assert.ok(!kinds(rm).includes('tippstart'), 'Wochenende');
+  await rm.drain();
+  store.close?.();
+});

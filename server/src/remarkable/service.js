@@ -36,6 +36,11 @@
 // offenen Tipp-Bogen stehen (formModel skipQids), und nur Fragen mit mindestens 20 Minuten bis zum Tippschluss. Ein
 // Tipp-Bogen gilt bis zum spätesten Tippschluss seiner Fragen; je Frage steht ihre Frist auf dem Bogen.
 //
+// Tipp-Bogen nach Börsenstart (Einstellung „Tipp-Bogen nach Börsenstart“, prefs.tippstart.on, Vorgabe an; nur mit
+// „Formulare täglich“): an Handelstagen 15 Minuten nach der Eröffnung (dann steht die Tagesrunde des Tippspiels: „Schließt
+// der WIBO-10 höher?“ bis Handelsschluss, Zahlen und Zinsentscheid bis zur nächsten Vorbörse), nur mit neuen Fragen –
+// eigener Auftrag „tippstart“, eigene Sendung.
+//
 // Vor einer Frist abholen: Solange ein Tipp-Bogen offen ist, zusätzlich FETCH_BEFORE_LOCK_MS vor dem nächsten
 // Tippschluss einer Frage darauf (z. B. 07:45 vor der Vorbörse um 08:00, 17:15 vor Schluss). Kreuze zu einer Frage,
 // die beim Abholen schon geschlossen ist, werden ein verfallener Vorschlag mit Grund („Frage schloss um …“).
@@ -101,7 +106,7 @@ export const KIND_NAME = {
   abholen: 'Formulare abholen', formulare: 'Formulare des Tages',
   beschluss: 'Beschlussbogen',
   analyse: 'Analystenmappe',
-  tippabend: 'Tipp-Bogen am Abend', aufraeumen: 'Abgelaufene Formulare wegräumen',
+  tippabend: 'Tipp-Bogen am Abend', tippstart: 'Tipp-Bogen nach Börsenstart', aufraeumen: 'Abgelaufene Formulare wegräumen',
 };
 /** Einstellung „Abgelaufene Formulare“ */
 export const EXPIRED_MODES = ['entfernen', 'verschieben'];
@@ -125,6 +130,10 @@ const OM_INCLUDE_MAX = 5, OM_INCLUDE_DAYS = 5;   // „morgen in die Ordermappe�
 export const ERLEDIGT_KEEP = 30;     // erledigte Formulare im Ordner Formulare/Erledigt höchstens
 const ARCHIVE_PER_JOB = 10;          // je Auftrag höchstens so viele Formulare nach Erledigt verschieben
 /** Arten mit festem Termin (Uhrzeit) bzw. mit Bezug (Aktie, Börsengang, Versammlung) */
+/** Tipp-Bogen als eigener Auftrag (abends mit dem Abendbericht, nach Börsenstart allein) */
+const TIP_JOBS = new Set(['tippabend', 'tippstart']);
+/** Tipp-Bogen nach Börsenstart: so viele Minuten nach der Eröffnung (dann steht die Tagesrunde des Tippspiels) */
+const TIPSTART_AFTER_OPEN_MIN = 15;
 export const TIMED = ['kurier', 'woche', 'abend', 'wochenbericht'];
 const WITH_REF = new Set(['mappe', 'prospekt', 'hv', 'vorstand']);
 /** auf Knopfdruck erlaubt (zählen zur Tagesgrenze) */
@@ -188,6 +197,8 @@ export function defaultPrefs(cfg = {}) {
     beschluss: { on: false },
     // Tipp-Bogen am Abend (nur zusammen mit „Formulare täglich“): an
     tippabend: { on: true },
+    // kurzer Tipp-Bogen nach Börsenstart (Tagesrunde des Tippspiels, nur zusammen mit „Formulare täglich“): an
+    tippstart: { on: true },
     // abgelaufene, erledigte und abgelöste Formulare vom Gerät entfernen (oder nach Formulare/Erledigt verschieben)
     abgelaufen: { mode: 'entfernen' },
     dev: 'move', keep: KEEP_DEFAULT, limit: null,
@@ -210,6 +221,7 @@ export function cleanPrefs(body, cur) {
   if (b.formulare && typeof b.formulare === 'object' && typeof b.formulare.on === 'boolean') out.formulare = { ...(out.formulare ?? {}), on: b.formulare.on };
   if (b.beschluss && typeof b.beschluss === 'object' && typeof b.beschluss.on === 'boolean') out.beschluss = { ...(out.beschluss ?? {}), on: b.beschluss.on };
   if (b.tippabend && typeof b.tippabend === 'object' && typeof b.tippabend.on === 'boolean') out.tippabend = { ...(out.tippabend ?? {}), on: b.tippabend.on };
+  if (b.tippstart && typeof b.tippstart === 'object' && typeof b.tippstart.on === 'boolean') out.tippstart = { ...(out.tippstart ?? {}), on: b.tippstart.on };
   if (b.abgelaufen && typeof b.abgelaufen === 'object' && b.abgelaufen.mode !== undefined) {
     if (!EXPIRED_MODES.includes(b.abgelaufen.mode)) throw Object.assign(new Error('Abgelaufene Formulare: entfernen oder verschieben'), { status: 400 });
     out.abgelaufen = { ...(out.abgelaufen ?? {}), mode: b.abgelaufen.mode };
@@ -368,6 +380,8 @@ export class Remarkable {
 
   /** Einstellungen eines Eintrags (mit Vorgaben ergänzt) */
   prefsOf(rec) { return mergePrefs(rec?.prefs, this.cfg()); }
+  /** Uhrzeit (Minuten) des Tipp-Bogens nach Börsenstart: Eröffnung + TIPSTART_AFTER_OPEN_MIN */
+  tipStartMin() { return Math.min(23 * 60 + 59, (hhmm(this.cfg().openTime) ?? 9 * 60) + TIPSTART_AFTER_OPEN_MIN); }
   /** Tagesgrenze für einen Spieler: Wahl des Spielers, höchstens der Wert der Spielleitung */
   dailyMax(rec) {
     const adm = Number(this.cfg().remarkableDailyMax);
@@ -668,10 +682,10 @@ export class Remarkable {
     const before = text;
     try {
       if (job.kind === 'aufraeumen') { await this.#cleanupJob(job, conf, before); return; }
-      if (job.kind === 'abholen' || job.kind === 'formulare' || job.kind === 'tippabend') {
+      if (job.kind === 'abholen' || job.kind === 'formulare' || job.kind === 'tippabend' || job.kind === 'tippstart') {
         // Rückkanal: ausgefüllte Formulare und Tagebuch herunterladen und auswerten (nichts wird gehandelt); Formulare des
         // Tages (bzw. Tipp-Bogen am Abend): erst abholen, dann die neuen aufs Gerät, dann die abgelösten weg
-        const daily = job.kind === 'formulare' || job.kind === 'tippabend';
+        const daily = job.kind === 'formulare' || TIP_JOBS.has(job.kind);
         const fresh = daily ? this.#dailyForms(job, p, rec) : null;
         if (fresh && !fresh.length) { rec.last = { ...(rec.last ?? {}), [job.kind]: job.key }; this.#save(job.pid); return; }
         let sent = 0;
@@ -689,7 +703,7 @@ export class Remarkable {
         cur.err = null;
         if (fresh) {
           cur.last = { ...(cur.last ?? {}), [job.kind]: job.key };
-          cur.sent = { kind: job.kind, at: this.now(), name: job.kind === 'tippabend' ? 'Tipp-Bogen am Abend' : `${sent} Formular${sent === 1 ? '' : 'e'} des Tages`, test: false };
+          cur.sent = { kind: job.kind, at: this.now(), name: TIP_JOBS.has(job.kind) ? KIND_NAME[job.kind] : `${sent} Formular${sent === 1 ? '' : 'e'} des Tages`, test: false };
           cur.n = (cur.n ?? 0) + 1;
           cur.back = { ...(cur.back ?? {}), gap: FETCH_MIN_MS, at: this.now() };
           this.stats.versendet++;
@@ -805,12 +819,12 @@ export class Remarkable {
     if (job.refs) return job.refs.map((id) => this.forms.get(id)).filter((f) => f && f.state === 'wartet');
     const now = this.now(), dev = this.prefsOf(rec).dev;
     const out = [];
-    const evening = job.kind === 'tippabend';
-    for (const kind of this.#dailyKinds(p, job.key, this.prefsOf(rec), evening)) {
+    const evening = job.kind === 'tippabend', tipOnly = TIP_JOBS.has(job.kind);
+    for (const kind of this.#dailyKinds(p, job.key, this.prefsOf(rec), tipOnly)) {
       let model;
       try { model = formModel(this.g, p, kind, { id: newFormId(kind), now, include: kind === 'ordermappe' ? this.#omInclude(p.id) : [], skipQids: this.#tipQidsOpen(p.id, now) }); } catch { continue; }
       if (kind === 'ordermappe') this.#omTaken(p.id, model);
-      const f = { id: model.id, pid: p.id, kind, name: formDocName(model), dev, created: now, expires: model.expires, state: 'wartet', auto: true, ...(evening ? { evening: true } : {}), model, layout: formLayout(model, dev), proposals: [] };
+      const f = { id: model.id, pid: p.id, kind, name: formDocName(model), dev, created: now, expires: model.expires, state: 'wartet', auto: true, ...(evening ? { evening: true } : {}), ...(job.kind === 'tippstart' ? { slot: 'start' } : {}), model, layout: formLayout(model, dev), proposals: [] };
       this.forms.set(f.id, f);
       this.#saveForm(f);
       out.push(f);
@@ -1112,6 +1126,7 @@ export class Remarkable {
         }
         try { this.#dailyTick(pid, rec, prefs, now, { min, trading, morning }); } catch (e) { console.warn('[remarkable] Formulare des Tages:', e?.message); }
         try { this.#eveningTick(pid, rec, prefs, now, { min, trading, evening }); } catch (e) { console.warn('[remarkable] Tipp-Bogen am Abend:', e?.message); }
+        try { this.#startTick(pid, rec, prefs, now, { min, trading }); } catch (e) { console.warn('[remarkable] Tipp-Bogen nach Börsenstart:', e?.message); }
         try { this.#events(pid, rec, prefs, now); } catch (e) { console.warn('[remarkable] Ereignisse:', e?.message); }
         try { this.#backTick(pid, rec, now, { min, trading }); } catch (e) { console.warn('[remarkable] Rückkanal:', e?.message); }
       }
@@ -1154,6 +1169,24 @@ export class Remarkable {
     if (!p || !this.#dailyKinds(p, key, prefs, true).length) { done(); return; }   // keine neuen Fragen: nichts senden
     const withEvening = evening || this.queue.some((j) => j.pid === pid && j.kind === 'abend' && j.key === key) || (this.busy?.pid === pid && this.busy.kind === 'abend');
     if (this.enqueue(pid, 'tippabend', { key, free: withEvening }) === 'limit') done();
+  }
+
+  /**
+   * Kurzer Tipp-Bogen nach Börsenstart: an Handelstagen zur Uhrzeit prefs.tippstart.time (Vorgabe Eröffnung + 15 Min),
+   * wenn „Formulare täglich“ und „Tipp-Bogen nach Börsenstart“ an sind und die Tagesrunde des Tippspiels Fragen hat, die
+   * auf keinem offenen Bogen stehen. Eigene Sendung (zählt zur Tagesgrenze).
+   */
+  #startTick(pid, rec, prefs, now, { min, trading }) {
+    if (!prefs.formulare?.on || !prefs.tippstart?.on || !trading) return;
+    const at = this.tipStartMin();
+    if (at === null || min < at || (min - at) * 60_000 > CATCHUP_MS) return;
+    const key = this.editionKey('kurier', now);
+    if (rec.last?.tippstart === key) return;
+    if (this.queue.some((j) => j.pid === pid && j.kind === 'tippstart' && j.key === key)) return;
+    const p = this.g.players.get(pid);
+    const done = () => { rec.last = { ...(rec.last ?? {}), tippstart: key }; this.#save(pid); };
+    if (!p || !this.#dailyKinds(p, key, prefs, true).length) { done(); return; }   // keine neuen Fragen: nichts senden
+    if (this.enqueue(pid, 'tippstart', { key }) === 'limit') done();
   }
 
   /** Ereignis-Unterlagen eines Spielers einreihen (je Ereignis einmal; rec.seen merkt sich die letzten SEEN_MAX je Art) */
@@ -1591,6 +1624,7 @@ export class Remarkable {
       diary, kinds: FORMS.filter((k) => k !== 'beschluss' || this.g.firm?.firmOf?.(p.id)?.owner === p.id).map((k) => ({ id: k, label: KIND_NAME[k] })), daily: { used: this.dailyUsed(r), max: this.dailyMax(r) }, now,
       auto: { on: !!this.prefsOf(r).formulare?.on, time: this.prefsOf(r).kurier?.time ?? null, slots: this.fetchSlots().map(fmtMin),
         evening: this.prefsOf(r).formulare?.on && this.prefsOf(r).tippabend?.on ? (this.prefsOf(r).abend?.time ?? null) : null,
+        start: this.prefsOf(r).formulare?.on && this.prefsOf(r).tippstart?.on ? fmtMin(this.tipStartMin()) : null,
         expired: this.prefsOf(r).abgelaufen?.mode ?? 'entfernen', beforeLock: FETCH_BEFORE_LOCK_MS / 60_000 },
       folders: { formulare: `${FOLDER}/${SUB.formulare}`, erledigt: `${FOLDER}/${SUB.erledigt}`, tagebuch: `${FOLDER}/${SUB.tagebuch}` },
     };
