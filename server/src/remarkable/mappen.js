@@ -6,6 +6,8 @@
 // Spalten: Der Move bekommt bei Unterlagen mit Tabellen eine Spalte (Lesbarkeit auf 7,3″), die großen Geräte zwei; die
 // Analystenmappe hat auf jedem Gerät eine Spalte und rechts einen breiten Notizrand.
 import { DEVICES, C, F, de, eur, pct, sgnEur, dirColor, fitText, twoPass, pdfReady } from './pdf.js';
+import { appendMappeCheck } from './formulare.js';
+import { drawDiaryWeek } from './wochennotizen.js';
 
 const MINUS = '−';
 /** Spaltenzahl je Gerät für Unterlagen mit Tabellen */
@@ -272,7 +274,7 @@ function drawWochenbericht(L, m, marks) {
     Number.isFinite(m.index?.week) && [m.index.name, pct(m.index.week), dirColor(m.index.week)],
     m.ranking?.weekRank && [`Wochenplatz ${m.ranking.weekRank} von ${m.ranking.weekOf}`, '', null],
   ]);
-  tocBox(L, marks, [['perf', 'Woche gegen den Index'], ['rank', 'Rangliste'], ['dec', 'Entscheidungen der Woche'], ['lesson', 'Lernimpuls']]);
+  tocBox(L, marks, [['perf', 'Woche gegen den Index'], ['rank', 'Rangliste'], ['dec', 'Entscheidungen der Woche'], ['lesson', 'Lernimpuls'], ...(m.diary?.pages?.length ? [['notizen', 'Deine Woche in Notizen']] : [])]);
 
   L.section('perf', 'Woche gegen den Index', `${m.tradingDays} Handelstag${m.tradingDays === 1 ? '' : 'e'} · Veränderung seit Wochenbeginn`);
   if (m.depot) {
@@ -315,17 +317,21 @@ function drawWochenbericht(L, m, marks) {
   if (m.tip) { L.heading(m.tip.title, { f: F.b, size: z(8), keep: z(14), after: z(2) }); L.para(m.tip.text); }
   L.gapY(z(6));
   L.notes('Vorsätze für die nächste Woche', 5);
+  // Tagebuchseiten der Woche (wochennotizen.js), nur wenn es welche gibt
+  drawDiaryWeek(L, m);
 }
 
 // ================================================================ Analystenmappe
 export async function mappePdf(m, { dev = 'move' } = {}) {
-  return make('mappe', m, dev, { head: `Analystenmappe · ${m.head.name}`, titleSub: `${m.head.name} (${m.symbol}) · ${m.date}`, cols: 1, rail: (DEVICES[dev] ?? DEVICES.move).cols > 2 ? 0.3 : 0.32, subject: `Analystenmappe ${m.head.name} (${m.symbol})` }, drawMappe);
+  // mit Ankreuzseite (m.form: {model, layout}, formulare.js): Formular-ID auf der Titelseite und in jeder Fußzeile
+  const fid = m.form?.model?.id;
+  return make('mappe', m, dev, { head: `Analystenmappe · ${m.head.name}`, titleSub: `${m.head.name} (${m.symbol}) · ${m.date}`, cols: 1, rail: (DEVICES[dev] ?? DEVICES.move).cols > 2 ? 0.3 : 0.32, subject: `Analystenmappe ${m.head.name} (${m.symbol})${fid ? ` · Formular ${fid}` : ''}`, ...(fid ? { foot: `Formular ${fid} · ${FOOT}` } : {}) }, drawMappe);
 }
 function drawMappe(L, m, marks) {
   const z = (x) => L.z(x);
   const h = m.head;
   L.newPage();
-  titleBlock(L, { kicker: `Analystenmappe · ${h.sector}${h.index ? ` · ${h.index}` : ''}`, title: h.name, sub: `${h.symbol} · Stand ${m.date}, ${m.stand}${h.listed ? '' : ' · nicht mehr notiert'}` });
+  titleBlock(L, { kicker: `Analystenmappe · ${h.sector}${h.index ? ` · ${h.index}` : ''}`, title: h.name, sub: `${h.symbol} · Stand ${m.date}, ${m.stand}${h.listed ? '' : ' · nicht mehr notiert'}`, right: m.form?.model?.id ? `Formular ${m.form.model.id}` : '' });
   strip(L, [
     [`Kurs ${num(h.last)} €`, Number.isFinite(h.change) ? pct(h.change) : '', dirColor(h.change)],
     Number.isFinite(h.mcap) && [`Börsenwert ${big(h.mcap)}`, '', null],
@@ -333,7 +339,8 @@ function drawMappe(L, m, marks) {
   ]);
   if (m.position) L.para(`In deinem Depot: ${de(m.position.qty)} Stück, Einstand ${num(m.position.avg)} €${Number.isFinite(m.position.pnlPct) ? `, ${pct(m.position.pnlPct, 1)} seit Kauf` : ''}.`, { f: F.sb, size: z(7.2), color: dirColor(m.position.pnlPct) });
   tocBox(L, marks, [['portrait', 'Firmenporträt'], ['kurs', 'Kursverlauf'], ['bilanz', 'Bilanzverlauf'], ['kpi', 'Kennzahlen'], ['chronik', 'Chronik'], ['analysten', 'Analystenstimmen']]
-    .filter(([k]) => k !== 'bilanz' || m.quarters.length).filter(([k]) => k !== 'chronik' || m.chronicle.length).filter(([k]) => k !== 'kpi' || m.kpi));
+    .filter(([k]) => k !== 'bilanz' || m.quarters.length).filter(([k]) => k !== 'chronik' || m.chronicle.length).filter(([k]) => k !== 'kpi' || m.kpi)
+    .concat(m.form ? [['form', 'Zum Ankreuzen: Merkliste, Kursalarm, Ordermappe']] : []));
 
   L.section('portrait', 'Firmenporträt', [h.hq && `Sitz ${h.hq}`, h.founded && `gegründet ${h.founded}`, Number.isFinite(h.employees) && `${de(h.employees)} Beschäftigte`, h.founder && `Spielerfirma von ${h.founder}`].filter(Boolean).join(' · '));
   if (m.desc) L.para(m.desc);
@@ -410,6 +417,7 @@ function drawMappe(L, m, marks) {
   }
   L.gapY(z(6));
   L.notes('Eigene Einschätzung', 6);
+  if (m.form) appendMappeCheck(L, m.form);
 }
 
 // ================================================================ Börsenprospekt

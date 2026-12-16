@@ -13,7 +13,7 @@ Warteschlange, je Art ein- und ausschaltbar, Aufräumen je Art:
 |---|---|---|---|
 | Abendbericht | Handelstage, 30 min nach Handelsschluss (18:00) | aus | `Abendbericht JJJJ-MM-TT` |
 | Wochenbericht | samstags 09:00 | an | `Wochenbericht JJJJ-KWnn` |
-| Analystenmappe | Knopf „Auf reMarkable senden“ auf der Wertpapier-Seite; automatisch für Depotwerte am Vortag der Quartalszahlen | Automatik aus | `Analystenmappe SYM JJJJ-MM-TT` |
+| Analystenmappe | Knopf „Auf reMarkable senden“ auf der Wertpapier-Seite; automatisch für Depotwerte am Vortag der Quartalszahlen | Automatik aus | `Analystenmappe SYM JJJJ-MM-TT AM-XXXXX` (mit Formularkennung, siehe unten) |
 | Börsenprospekt | neuer Börsengang in der Zeichnungsfrist: für alle, die es einschalten, sonst wenn die Aktie auf der Merkliste steht | aus (Merkliste immer) | `Börsenprospekt SYM JJJJ-MM-TT` |
 | HV-Einladung | offene Hauptversammlung einer Aktie im Depot | an | `HV-Einladung SYM JJJJ-MM-TT` |
 | Vorstandsmappe | nach dem Quartalsbericht der eigenen Spielerfirma (wahlweise auch Monats-Zwischenstand) | aus | `Vorstandsmappe SYM JJJJ-MM-TT` |
@@ -26,11 +26,22 @@ Inhalte:
   Handelstags, Notizlinien.
 - **Wochenbericht:** Woche gegen den Index (Linien Depot/WIBO-10 seit Wochenstart und über 20 Handelstage), Werte im Depot
   (Balken), Rangliste der Woche, beste und schlechteste Entscheidungen (geschlossene Trades, `tradejournal.js`),
-  Lernimpuls aus der Trade-Auswertung bzw. vom Coach, Vorsätze.
+  Lernimpuls aus der Trade-Auswertung bzw. vom Coach, Vorsätze, dann **„Deine Woche in Notizen“**: die beim Abholen
+  gespeicherten Tagebuchseiten (Tabelle `rm_diary`, siehe Rückkanal) von Montag bis Sonntag der Woche – je Seite eine
+  PDF-Seite, auf die Satzfläche eingepasst (Seitenverhältnis bleibt), mit Wochentag, Datum, Dokument und Seitenzahl;
+  höchstens 10 Seiten (`WEEK_PAGES_MAX`, älteste zuerst), gezeichnet nur die Striche aus dem gespeicherten SVG (keine
+  Texterkennung, Graustufen auf dem reMarkable 2). Ohne Tagebuchseiten in der Woche fehlt der Teil samt Eintrag im
+  Inhaltsverzeichnis. Nichts wird zusätzlich gespeichert: Es gilt die bestehende Aufbewahrung (`DIARY_KEEP`).
+  `server/src/remarkable/wochennotizen.js`.
 - **Analystenmappe:** Firmenporträt, Geschäftsmodell, Produkte, Geschichte, Chancen und Risiken, Kursverlauf (Linien
   Aktie/Index/Branche, auf 100 gesetzt) mit Zeiträumen, Bilanzverlauf (Quartale, Geschäftsjahr), Kennzahlen,
   Analystenstimmen (fiktive Häuser), Fazit, Wettbewerber, Chronik und Meldungen (nur Spielinhalte). Auf jeder Seite ein
-  breiter **Notizrand** rechts (Move 32 %, große Geräte 30 % der Satzbreite) mit Linien.
+  breiter **Notizrand** rechts (Move 32 %, große Geräte 30 % der Satzbreite) mit Linien. Zum Schluss die Seite
+  **„Zum Ankreuzen“** (Formular `AM`, siehe Rückkanal): Merkliste (aufnehmen bzw. streichen, je nachdem, ob die Aktie
+  schon darauf steht), Kursalarm (steigt bzw. fällt um 5 oder 10 %, dazu „unter/über“ einer Marke: ein Euro-Betrag aus
+  dem Fazit, 2–50 % vom Kurs entfernt, sonst das mittlere Kursziel der Analysten; ohne Marke fehlt das Kästchen) und
+  „morgen in die Ordermappe aufnehmen“, dazu Notizlinien. Formularkennung in Kopfzeile, Fußzeile jeder Seite und im
+  Dokumentnamen.
 - **Börsenprospekt:** Angebot (Spanne, Aktien, Streubesitz, Volumen, Zeichnungsfrist), Geschäftsmodell, Geschichte,
   Mittelverwendung, Chancen und Risiken, „So zeichnest du“.
 - **HV-Einladung:** Anschreiben, Tagesordnung mit Empfehlungen (Stimmrechtsberatung, Aktionärsvereinigung,
@@ -65,7 +76,7 @@ der Börse.
 | Ordner | Inhalt |
 |---|---|
 | `WiBoSim/Zeitung` | Morgenausgabe, Wochenplan, Abend- und Wochenbericht |
-| `WiBoSim/Mappen` | Analystenmappe, Börsenprospekt, HV-Einladung, Vorstandsmappe |
+| `WiBoSim/Mappen` | Analystenmappe (auch zum Abholen, siehe unten), Börsenprospekt, HV-Einladung, Vorstandsmappe |
 | `WiBoSim/Formulare` | nur offene Formulare |
 | `WiBoSim/Formulare/Erledigt` | abgeholte bzw. vom nächsten Tag abgelöste und verfallene Formulare, höchstens 30 (älteste zuerst weg) |
 | `WiBoSim/Tagebuch` | Tagebuch-Vorlage und eigene Notizbücher |
@@ -208,6 +219,7 @@ Spiel** (einzeln oder „Alle klaren bestätigen“). Ohne Bestätigung passiert
 | **Stimmzettel** (`SZ-…`) | offene Hauptversammlungen von Depotwerten, höchstens 4 | je Tagesordnungspunkt Ja / Nein / Enthaltung |
 | **Beschlussbogen** (`BB-…`, vertraulich) | Hebel der eigenen Spielerfirma, die der Spieler **jetzt** ändern darf (dieselben Regeln wie im Spiel: nur der Gründer; Vorstandssitzung einmal je Quartal und nicht in der Zeichnungsfrist, Dividende und Prognose erst nach dem Börsengang; Lohnniveau einmal je Quartal; Steuerung eingeschaltet). Je Hebel der jetzige Wert („jetzt“) und die Empfehlung aus „Wo gegensteuern?“ („empfohlen“, mit grober Wirkung) | feste Stufen: Preis Masse/Premium · Forschung wenig/normal/offensiv · Ausrichtung ausgewogen/Wachstum/Sparen · Kredit keiner/wenig/mittel/viel · Dividende 0/25/50/75 % · Prognose vorsichtig/realistisch/optimistisch · Lohn unter Tarif/Tarif/über Tarif · Werbung keine/wenig/viel |
 | **Tagebuch-Vorlage** (`TG-…`) | je Seite ein Handelstag (20) mit Linien, dazu 2 freie Seiten | – (Handschrift) |
+| **Analystenmappe** (`AM-…`) | letzte Seite „Zum Ankreuzen“ der Mappe, eine Aktie | Merkliste aufnehmen bzw. streichen · Kursalarm steigt um 5 / 10 %, fällt um 5 / 10 %, unter/über Marke · morgen in die Ordermappe |
 
 - Im Kopf jedes Formulars steht die **Formular-ID** (`OM-7K3QX`, 5 Zeichen ohne 0/O/1/I), auch im Dokumentnamen
   („Ordermappe 2026-12-16 OM-7K3QX“) und in der Fußzeile jeder Seite. Inhalt (Zeilen) und **Lage jedes Kästchens in pt**
@@ -228,6 +240,16 @@ Spiel** (einzeln oder „Alle klaren bestätigen“). Ohne Bestätigung passiert
 - Formulare zählen zur Tagesgrenze, Abholen nicht. Ein Formular gilt **3 Handelstage** (bis 23:59:59 Uhr Börsenzeit des
   dritten Handelstags, Wochenenden und Feiertage zählen nicht). Danach „verfallen“: offene Vorschläge sind hinfällig,
   Hinweis im Posteingang („… ausgeführt wurde nichts“). Die Tagebuch-Vorlage läuft 25 Handelstage und verfällt still.
+- **Analystenmappe als Formular** (Art `analyse`, `formulare.js` `mappeFormModel`/`mappeFormLayout`/`appendMappeCheck`):
+  Jede gesendete Analystenmappe (Knopf oder Automatik, nicht die Vorschau und nicht der Testversand) bekommt eine
+  Formular-ID `AM-xxxxx`. Die Ankreuzseite nutzt dasselbe Raster wie die übrigen Formulare (`geometry`: gleiche
+  Kästchen, Spalten, Passermarken), Seitengröße = Bildschirm wie bei allen Formularen. Die Lage wird relativ zur
+  Ankreuzseite berechnet und nach dem Satz auf die tatsächliche PDF-Seite verschoben (`shiftLayout`, die Mappe ist je
+  nach Inhalt unterschiedlich lang); gespeichert wird sie wie bei allen Formularen in `rm_forms`. Die Mappe bleibt in
+  `WiBoSim/Mappen` und wird **dort abgeholt** (`f.dir`, gleicher Ablauf wie in `WiBoSim/Formulare`, auch für den
+  zyklischen Takt und die festen Termine, solange sie offen ist); sie wird nicht nach `Formulare/Erledigt` verschoben.
+  Das Aufräumen in `WiBoSim/Mappen` lässt offene Mappen-Formulare liegen. Gültig 3 Handelstage; verfällt still, wenn
+  nichts angekreuzt war (sonst wie oben mit Hinweis). Scheitert der Versand, steht das Formular auf „fehler“.
 
 ### Abholen
 
@@ -245,7 +267,9 @@ Spiel** (einzeln oder „Alle klaren bestätigen“). Ohne Bestätigung passiert
 - Tagebuch: die Vorlage und **eigene Notizbücher im Unterordner `WiBoSim/Tagebuch`** (höchstens 10 je Abholung, Namen
   nur aus Buchstaben, Ziffern und `äöüß .,()+&-`). Neue oder geänderte Seiten (Prüfsumme der `.rm`-Datei) werden als SVG
   gespeichert (Tabelle `rm_diary`, höchstens 120 Seiten je Spieler), Datum aus der Vorlage bzw. Tag des Abholens.
-  Suche nach Datum (`JJJJ`, `JJJJ-MM`, `JJJJ-MM-TT`). **Keine Texterkennung:** Die angebundenen Sprachmodelle sind
+  Suche nach Datum (`JJJJ`, `JJJJ-MM`, `JJJJ-MM-TT`). **Wochenansicht** im Spiel (Tagebuch → „Woche“,
+  `public/js/rmweek.js`): Seiten einer Woche (Montag bis Sonntag) nach Tagen gruppiert, vorige/nächste Woche, Sprung
+  zu Wochen mit Seiten (`GET /api/remarkable/tagebuch?woche=JJJJ-MM-TT` → `{week, today, pages, weeks}`). **Keine Texterkennung:** Die angebundenen Sprachmodelle sind
   reine Text-Schnittstellen (OpenAI-kompatibel, ohne Bildeingang); Handschrift bleibt Bild.
 
 ### Format und Koordinaten (Annahmen)
@@ -304,6 +328,17 @@ Stückzahl unklar.
   > 3 % bewegt, Leerverkauf, Börse nicht fortlaufend, bisherige Zeichnung/Tipp wird ersetzt, keine Aktien der Firma).
 - Bestätigen ruft die normalen Spielfunktionen auf (`placeOrder` mit fester `clientId` je Vorschlag, `ipo.subscribe`,
   `predict.tip`, `agm.vote`); deren Prüfungen gelten unverändert. Scheitert etwas, bleibt der Vorschlag offen.
+- **Analystenmappe** (`vorschlaege.js` `buildMappe`/`liveMappe`/`executeMappe`), je Kästchengruppe ein Vorschlag:
+  *Merkliste* → `toggleWatch` (nur wenn sich der Zustand dadurch ändert; steht die Aktie inzwischen schon auf bzw.
+  nicht mehr auf der Liste, gibt es nur einen Hinweis). *Kursalarm* → `addAlert` wie im Spiel (Abstand 0,1–50 %,
+  Höchstzahl, nicht delistet), Notiz „aus der Analystenmappe“; die Prozentmarke wird vom **Kurs bei der Bestätigung**
+  aus gerechnet (die Karte zeigt „Alarm bei … €“), die Marke aus dem Fazit fest; ist sie schon überschritten, lässt
+  sich der Vorschlag nicht bestätigen. 5 und 10 % zugleich angekreuzt → unklar, der Spieler wählt. *Vormerken* („morgen
+  in die Ordermappe“) → Merker `rec.omInclude` (höchstens 5 Werte, je 5 Handelstage gültig): Die nächste Ordermappe
+  (Formulare des Tages oder Knopf) führt diese Werte zuerst, gekennzeichnet „vorgemerkt aus der Analystenmappe“, auch
+  wenn sie weder im Depot noch auf der Merkliste stehen; danach ist der Merker verbraucht. Kein eigener Speicher, keine
+  Order: gehandelt wird erst über die Ordermappe. Ein fremder Spieler kann Vorschläge nicht sehen, bestätigen oder
+  verwerfen (404).
 
 ### Sicherheit (heruntergeladene Dateien sind nicht vertrauenswürdig)
 
@@ -392,6 +427,10 @@ Token und Geheimnisse stehen in keiner Ansicht, keinem Export und keinem Protoko
 - Tests Beschlussbogen und Tageszahlen: `server/src/remarkable5.test.js` (Raster und Seite je Gerät, Kreuze aus
   `rmsynth` → Vorschlag → Bestätigung → Hebel geändert, gescheiterte Prüfung bleibt offen, kein Zugang ohne Gründer,
   Tageszahlen in der Vorstandsmappe, Bogen mit der Mappe, Einstellung „täglich“).
+- Tests Analystenmappe als Formular und Woche in Notizen: `server/src/remarkable6.test.js` (Ankreuzseite im Raster und
+  auf der Seite, Formular-ID auf allen Seiten, Move/Paper Pro/reMarkable 2; Ende zu Ende senden → `WiBoSim/Mappen` →
+  Kreuze mit `rmsynth` → Abholen → Vorschläge → Bestätigen über `toggleWatch`/`addAlert`, fremder Spieler `404`,
+  Vormerken in der nächsten Ordermappe, stilles Verfallen; Wochenbericht mit und ohne Tagebuchseiten; Wochenansicht).
 - Tests: `server/src/remarkable.test.js` und `server/src/remarkable2.test.js` (alle Unterlagen auf allen Geräten,
   Worker, EPUB-Aufbau, Einstellungen, Tagesgrenze, Auslöser Börsengang/HV/Quartalszahlen/Firmenbericht, Aufräumen) mit dem Ersatzprogramm `server/test/fake-rmapi.mjs` (protokolliert Aufrufe
   ohne Token, simuliert Cloud, abgelaufene Kopplung, Netzfehler, Zeitüberschreitung) und einem nachgebauten

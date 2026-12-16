@@ -25,6 +25,8 @@ export const FORM_KINDS = Object.freeze({
   stimmzettel: { prefix: 'SZ', title: 'Stimmzettel' },
   tagebuch: { prefix: 'TG', title: 'WiBoSim Tagebuch' },
   beschluss: { prefix: 'BB', title: 'Beschlussbogen' },
+  // Ankreuzseite am Ende der Analystenmappe (Merkliste, Kursalarm, Ordermappe) – gesendet als Unterlage „mappe“
+  analyse: { prefix: 'AM', title: 'Analystenmappe' },
 });
 export const FORM_IDS = Object.keys(FORM_KINDS);
 /** Formulare mit Ankreuzfeldern (das Tagebuch ist frei) */
@@ -45,7 +47,7 @@ export function newFormId(kind) {
   const b = randomBytes(5);
   return `${FORM_KINDS[kind]?.prefix ?? 'FX'}-${[...b].map((x) => ALPHA[x % 32]).join('')}`;
 }
-export const FORM_ID_RE = /^(OM|ZS|TB|SZ|TG|BB)-[A-HJ-NP-Z2-9]{5}$/;
+export const FORM_ID_RE = /^(OM|ZS|TB|SZ|TG|BB|AM)-[A-HJ-NP-Z2-9]{5}$/;
 
 const tzOf = (g) => g.cfg?.timezone ?? 'Europe/Berlin';
 const short = (ts, tz) => { const p = tzParts(ts, tz); return `${WD_LONG[wdOf(p)].slice(0, 2)} ${String(p.d).padStart(2, '0')}.${String(p.m).padStart(2, '0')}.${p.y}`; };
@@ -66,19 +68,21 @@ export function tradingDeadline(ts, tz = 'Europe/Berlin', n = VALID_TRADING_DAYS
  * Inhalt eines Formulars aus dem Spielstand (reines JSON).
  * @returns {{kind: string, id: string, title: string, player: string, created: string, valid: string, expires: number, rows: any[]}}
  */
-export function formModel(g, p, kind, { id = newFormId(kind), now = g.clock?.now?.() ?? Date.now() } = {}) {
+export function formModel(g, p, kind, { id = newFormId(kind), now = g.clock?.now?.() ?? Date.now(), include = [] } = {}) {
   const tz = tzOf(g);
   const expires = tradingDeadline(now, tz);
   const base = { kind, id, title: FORM_KINDS[kind]?.title ?? kind, player: plain(p?.name ?? '').slice(0, 40), created: short(now, tz), createdKey: dateKey(now, tz), valid: short(expires, tz), expires, rows: [] };
   const err = (t) => Object.assign(new Error(t), { status: 404 });
   if (kind === 'ordermappe') {
     const seen = new Set();
-    const add = (sym) => {
+    const add = (sym, pick = false) => {
       const s = g.stocks?.get(sym);
       if (!s || s.delisted || seen.has(sym) || base.rows.length >= MAX_ROWS.ordermappe) return;
       seen.add(sym);
-      base.rows.push({ key: `r${base.rows.length}`, type: 'order', symbol: s.symbol, name: clip(s.name ?? s.symbol, 34), ref: r2(s.last), held: Math.max(0, Math.floor(p.positions?.[sym]?.qty ?? 0)) });
+      base.rows.push({ key: `r${base.rows.length}`, type: 'order', symbol: s.symbol, name: clip(s.name ?? s.symbol, 34), ref: r2(s.last), held: Math.max(0, Math.floor(p.positions?.[sym]?.qty ?? 0)), ...(pick ? { pick: true } : {}) });
     };
+    // aus der Analystenmappe vorgemerkt („morgen in die Ordermappe“): zuerst, damit sie sicher dabei sind
+    for (const sym of include ?? []) add(sym, true);
     for (const [sym, x] of Object.entries(p.positions ?? {}).sort((a, b) => (b[1]?.qty ?? 0) * (g.stocks?.get(b[0])?.last ?? 0) - (a[1]?.qty ?? 0) * (g.stocks?.get(a[0])?.last ?? 0))) if (x?.qty > 0) add(sym);
     for (const sym of p.watch ?? []) add(sym);
     if (!base.rows.length) throw err('Für die Ordermappe fehlen Werte – lege Aktien auf die Merkliste oder ins Depot.');
@@ -178,6 +182,7 @@ export const LAYOUT_V = 2;
  * Gespeicherte Formulare behalten ihre Lage (auch Fassung 1 mit Ziffernzeilen) – ausgewertet wird immer die gespeicherte.
  */
 export function formLayout(m, dev) {
+  if (m?.kind === 'analyse') return mappeFormLayout(m, dev);
   const G = geometry(dev);
   const { M, usable, b, s, n, cw, x0, pitch, rowGap, H } = G;
   const groups = [], blocks = [], caps = [];
@@ -442,7 +447,7 @@ export async function formPdf(m, { dev = 'move' } = {}) {
       const tw = bl.textW ?? (w - 2 * G.cellW);
       if (row.type === 'order') {
         txt(doc, fitW(doc, `${row.symbol}  ${row.name}`, F.b, (v2 ? 8.2 : 8.6) * s, tw), x, y + (v2 ? 0.5 : 1.5) * s, F.b, (v2 ? 8.2 : 8.6) * s);
-        const info = `Kurs ${de(row.ref, 2)} €${row.held ? ` · Depot ${de(row.held)} St.` : ' · Merkliste'}`;
+        const info = `Kurs ${de(row.ref, 2)} €${row.held ? ` · Depot ${de(row.held)} St.` : row.pick ? ' · vorgemerkt aus der Analystenmappe' : ' · Merkliste'}`;
         txt(doc, fitW(doc, info, F.r, (v2 ? 5.9 : 6.2) * s, tw), x, y + (v2 ? 10.5 : 13) * s, F.r, (v2 ? 5.9 : 6.2) * s, C.grey);
       } else if (row.type === 'ipo') {
         txt(doc, fitW(doc, `${row.symbol}  ${row.name}`, F.b, (v2 ? 8.2 : 8.6) * s, v2 ? tw : w), x, y + (v2 ? 0.5 : 1.5) * s, F.b, (v2 ? 8.2 : 8.6) * s);
@@ -514,3 +519,159 @@ export async function tagebuchPdf(m, { dev = 'move' } = {}) {
 }
 
 export const FORM_DRAW = { ordermappe: formPdf, zeichnung: formPdf, tippbogen: formPdf, stimmzettel: formPdf, tagebuch: tagebuchPdf, beschluss: formPdf };
+
+// ================================================================ Analystenmappe zum Ankreuzen
+// Die Analystenmappe (mappen.js) endet mit einer Ankreuzseite: Merkliste (auf bzw. von), Kursalarm (steigt/fällt um 5 oder
+// 10 %, dazu wahlweise eine Marke), „morgen in die Ordermappe“. Dasselbe Raster wie alle Formulare (geometry): gleich
+// große Kästchen am Anfang der Rasterspalten, Beschriftung daneben. Die Lage wird relativ zur Ankreuzseite berechnet und
+// nach dem ersten Satz um die Seiten der Mappe davor verschoben (shiftLayout, Feld p0) – gespeichert und ausgewertet wird
+// die verschobene Lage, damit rueck.js evaluate unverändert gegen die PDF-Seiten des Dokuments misst.
+export const ALERT_STEPS = Object.freeze([5, 10]);
+const EUR_RE = /(\d{1,3}(?:\.\d{3})*,\d{2})\s?€/g;
+
+/** Marke für den Kursalarm: ein Eurobetrag aus dem Fazit (2–50 % vom Kurs), sonst das mittlere Kursziel der Analysten */
+export function mappeLevel(mappe) {
+  const last = Number(mappe?.head?.last);
+  if (!(last > 0)) return null;
+  const ok = (v) => Number.isFinite(v) && v > 0 && Math.abs(v / last - 1) >= 0.02 && Math.abs(v / last - 1) <= 0.5;
+  const mk = (v, src) => ({ dir: v > last ? 'above' : 'below', price: r2(v), src });
+  for (const m of String(mappe?.fazit ?? '').matchAll(EUR_RE)) {
+    const v = Number(m[1].replace(/\./g, '').replace(',', '.'));
+    if (ok(v)) return mk(v, 'fazit');
+  }
+  const t = Number(mappe?.analysts?.target);
+  return ok(t) ? mk(t, 'ziel') : null;
+}
+const levelText = (lv) => `${lv.dir === 'above' ? 'steigt über' : 'fällt unter'} ${de(lv.price, 2)} € (${lv.src === 'fazit' ? 'Marke aus dem Fazit' : 'Kursziel der Analysten'})`;
+
+/**
+ * Inhalt der Ankreuzseite aus dem Modell der Analystenmappe (docs.js mappeModel) und dem Spielstand des Spielers.
+ * Eine Zeile (type 'mappe'); die Merkliste bietet, was zutrifft: „auf die Merkliste“ oder „von der Merkliste“.
+ */
+export function mappeFormModel(g, p, mappe, { id = newFormId('analyse'), now = g?.clock?.now?.() ?? Date.now() } = {}) {
+  const tz = tzOf(g ?? {});
+  const expires = tradingDeadline(now, tz);
+  const sym = String(mappe?.symbol ?? '');
+  return {
+    kind: 'analyse', id, title: FORM_KINDS.analyse.title, player: plain(p?.name ?? '').slice(0, 40), created: short(now, tz), createdKey: dateKey(now, tz), valid: short(expires, tz), expires, symbol: sym,
+    rows: [{
+      key: 'r0', type: 'mappe', symbol: sym, name: clip(mappe?.head?.name ?? sym, 34), ref: r2(Number(mappe?.head?.last) || 0),
+      watched: (p?.watch ?? []).includes(sym), held: Math.max(0, Math.floor(p?.positions?.[sym]?.qty ?? 0)), level: mappeLevel(mappe),
+    }],
+  };
+}
+
+/** Lage der Ankreuzseite (Seite 0 = erste Ankreuzseite; nach dem Satz verschoben, siehe shiftLayout) */
+export function mappeFormLayout(m, dev) {
+  const G = geometry(dev);
+  const { M, usable, b, s, n, cw, x0, pitch } = G;
+  const groups = [], blocks = [], caps = [];
+  const p = 0;
+  const row = m.rows?.[0];
+  const colX = (i) => x0 + i * cw;
+  const box = (c, yy) => ({ p, x: R1(colX(c)), y: R1(yy), w: R1(b), h: R1(b) });
+  const spanFor = (labels) => {
+    const w = Math.max(...labels.map((l) => estW(l, G.fs)));
+    for (let k = 1; k < n; k++) if (k * cw - b - G.tg - 1 >= w) return k;
+    return n;
+  };
+  let y = M + G.head1;
+  if (!row) return { v: LAYOUT_V, W: R1(G.W), H: R1(G.H), dev: G.dev, b: R1(b), n, pages: 1, groups, blocks, caps };
+  const hT = 22 * s, hC = 9 * s, sep = 7 * s;
+  blocks.push({ row: row.key, part: 'head', p, x: M, y: R1(y), w: R1(usable), h: R1(hT), title: `${row.symbol} · ${row.name}` });
+  y += hT + 3 * s;
+  const cap = (l) => { caps.push({ p, x: R1(M), y: R1(y), l, align: 'left', label: true }); y += hC; };
+  const single = (key, label, o) => { groups.push({ key: `${row.key}.${key}`, row: row.key, label, nolabel: true, opts: [{ v: o.v, l: o.l, ...box(0, y) }] }); y += pitch; };
+  cap('MERKLISTE');
+  single('watch', 'Merkliste', row.watched ? { v: 'remove', l: 'von der Merkliste nehmen' } : { v: 'add', l: 'auf die Merkliste setzen' });
+  y += sep;
+  cap('KURSALARM');
+  const span = spanFor(ALERT_STEPS.flatMap((x) => [`steigt um ${x} %`, `fällt um ${x} %`]));
+  for (const [key, word, label] of [['up', 'steigt', 'Kursalarm steigt'], ['down', 'fällt', 'Kursalarm fällt']]) {
+    const g = { key: `${row.key}.${key}`, row: row.key, label, nolabel: true, opts: [] };
+    ALERT_STEPS.forEach((x, i) => {
+      const c = i * span < n ? i * span : 0, r = i * span < n ? 0 : 1;
+      g.opts.push({ v: String(x), l: `${word} um ${x} %`, ...box(c, y + r * pitch) });
+    });
+    groups.push(g);
+    y += (Math.max(...g.opts.map((o) => o.y)) - y) + pitch;
+  }
+  if (row.level) single('lvl', 'Kursalarm Marke', { v: row.level.dir, l: levelText(row.level) });
+  y += sep;
+  cap('ORDERMAPPE');
+  single('order', 'Ordermappe', { v: 'ja', l: 'morgen in die Ordermappe aufnehmen' });
+  y += sep;
+  blocks.push({ row: row.key, part: 'hint', p, x: M, y: R1(y), w: R1(usable), h: R1(20 * s) });
+  y += 26 * s;
+  blocks.push({ row: row.key, part: 'notes', p, x: M, y: R1(y), w: R1(usable), h: R1(G.H - M - G.formFoot - y) });
+  return { v: LAYOUT_V, W: R1(G.W), H: R1(G.H), dev: G.dev, b: R1(b), n, pages: 1, groups, blocks, caps };
+}
+
+/** Lage um off Seiten verschieben (p0 = Seiten davor; aus einer schon verschobenen Lage wird neu verschoben) */
+export function shiftLayout(lay, off) {
+  const d = off - (lay.p0 ?? 0);
+  const mv = (o) => ({ ...o, p: o.p + d });
+  return {
+    ...lay, p0: off, pages: lay.pages + d,
+    groups: lay.groups.map((g) => ({ ...g, opts: g.opts.map(mv) })), blocks: (lay.blocks ?? []).map(mv), caps: (lay.caps ?? []).map(mv),
+  };
+}
+/** Zahl der Ankreuzseiten einer (auch verschobenen) Lage */
+export const checkPages = (lay) => lay.pages - (lay.p0 ?? 0);
+
+/** eine Ankreuzseite zeichnen; pg = Seitenindex im ganzen Dokument, no = Seitenzahl für die Fußzeile */
+function mappeCheckPage(doc, m, lay, pg, no, G) {
+  const { M, usable, s } = G;
+  const row = m.rows?.[0] ?? {};
+  marks(doc, G.W, G.H, s);
+  const right = `Formular ${m.id}`;
+  const rw = doc.font(F.b).fontSize(8.5 * s).widthOfString(right);
+  txt(doc, fitW(doc, 'WIBOSIM · ANALYSTENMAPPE', F.b, 6 * s, usable - rw - 8 * s), M, M, F.b, 6 * s, C.accent, { characterSpacing: 0.5 });
+  txt(doc, right, M + usable - rw, M - 1 * s, F.b, 8.5 * s, C.ink);
+  if (pg === (lay.p0 ?? 0)) {
+    txt(doc, 'Zum Ankreuzen', M, M + 7 * s, F.d, 14 * s);
+    txt(doc, fitW(doc, `${m.player} · erstellt ${m.created} · gültig bis ${m.valid} (${VALID_TRADING_DAYS} Handelstage)`, F.r, 6.2 * s, usable), M, M + 24.5 * s, F.r, 6.2 * s, C.grey);
+    const lines = wrapN(doc, 'Deutlich ins Kästchen kreuzen; verschrieben: Kästchen ausmalen. Abholen im Spiel unter „Vom reMarkable“ – ausgeführt wird erst nach deiner Bestätigung. Kursalarme gelten ab dem Kurs beim Bestätigen.', F.r, 5.8 * s, usable, 3);
+    lines.forEach((l, i) => txt(doc, l, M, M + 32.3 * s + i * 6.8 * s, F.r, 5.8 * s, C.ink));
+    doc.save().moveTo(M, M + G.head1 - 2 * s).lineTo(M + usable, M + G.head1 - 2 * s).lineWidth(0.8).strokeColor(C.ink).stroke().restore();
+  }
+  for (const bl of lay.blocks ?? []) {
+    if (bl.p !== pg) continue;
+    if (bl.part === 'head') {
+      txt(doc, fitW(doc, `${row.symbol}  ${row.name}`, F.b, 8.2 * s, bl.w), bl.x, bl.y + 0.5 * s, F.b, 8.2 * s);
+      const info = `Kurs ${de(row.ref, 2)} € am ${m.created}${row.held ? ` · im Depot ${de(row.held)} St.` : ''} · ${row.watched ? 'steht auf deiner Merkliste' : 'nicht auf deiner Merkliste'}`;
+      txt(doc, fitW(doc, info, F.r, 5.9 * s, bl.w), bl.x, bl.y + 10.5 * s, F.r, 5.9 * s, C.grey);
+      doc.save().moveTo(bl.x, bl.y + bl.h - 1 * s).lineTo(bl.x + bl.w, bl.y + bl.h - 1 * s).lineWidth(0.4).strokeColor(C.rule).stroke().restore();
+    } else if (bl.part === 'hint') {
+      wrapN(doc, '„Morgen in die Ordermappe“: Die Aktie steht in der nächsten Ordermappe ganz oben – auch ohne Depot oder Merkliste. Merkliste und Kursalarm prüft das Spiel wie sonst auch.', F.r, 5.6 * s, bl.w, 3)
+        .forEach((l, i) => txt(doc, l, bl.x, bl.y + i * 6.6 * s, F.r, 5.6 * s, C.grey));
+    } else if (bl.part === 'notes') {
+      txt(doc, 'NOTIZEN', bl.x, bl.y, F.b, 5.8 * s, C.light, { characterSpacing: 0.45 });
+      for (let yy = bl.y + 8 * s + 17 * s; yy <= bl.y + bl.h; yy += 17 * s) doc.save().moveTo(bl.x, yy).lineTo(bl.x + bl.w, yy).lineWidth(0.35).strokeColor('#c4c4c4').stroke().restore();
+    }
+  }
+  drawBoxes(doc, lay, pg, G);
+  const foot = `Formular ${m.id} · Seite ${no} · ${m.symbol} · WiBoSim · fiktive Spielwelt Wiborien`;
+  txt(doc, fitW(doc, foot, F.r, 5.6 * s, usable), M, G.H - M - 8 * s, F.r, 5.6 * s, C.grey);
+}
+
+/**
+ * Ankreuzseiten an eine Unterlage im Spaltenfluss anhängen (L: pdf.js Layout; im Probelauf nur Seiten zählen).
+ * form: {model, layout} – die Lage darf schon verschoben sein (neuer Versuch), gezeichnet wird relativ zur ersten
+ * Ankreuzseite.
+ */
+export function appendMappeCheck(L, form) {
+  const G = geometry(L.dev);
+  const base = form.layout;
+  const k = checkPages(base);
+  const first = L.pageNo;   // Seiten davor
+  const lay = shiftLayout(base, first);
+  L.marks.form ??= first + 1;
+  for (let i = 0; i < k; i++) {
+    L.doc.addPage({ size: [G.W, G.H], margin: 0 });
+    L.pageNo++;
+    if (L.dry) continue;
+    if (i === 0) L.doc.outline.addItem('Zum Ankreuzen');
+    mappeCheckPage(L.doc, form.model, lay, first + i, L.pageNo, G);
+  }
+}

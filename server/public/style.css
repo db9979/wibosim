@@ -9760,3 +9760,14 @@ body.has-ticker .tv-dock { bottom: 44px; }
   .tvh-legend { display: none; }
   .tvh-map { margin: 0 -8px; border-radius: 0; border-left: 0; border-right: 0; }
 }
+/* Tagebuch je Woche (js/rmweek.js) */
+.rmb-view { padding: 0; margin: 6px 0 10px; }
+.rmb-view button[aria-pressed="true"] { color: var(--text); border-color: var(--accent); }
+.rmb-week-nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin: 4px 0 8px; }
+.rmb-week-title { text-align: center; flex: 1 1 auto; }
+.rmb-week-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.rmb-week-chips .chip { border: 0; cursor: pointer; font: inherit; font-size: 12px; }
+.rmb-week-chips .chip.on { background: var(--accent-fill); color: #fff; }
+.rmb-week-chips .chip.on .muted { color: inherit; }
+.rmb-day { margin: 10px 0 4px; }
+.rmb-day-h { font-size: 15px; margin: 0 0 4px; border-bottom: 1px solid var(--row-line); padding-bottom: 3px; }

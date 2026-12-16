@@ -1753,6 +1753,7 @@ Aufbau, Datenschutz und Grenzen: `docs/REMARKABLE.md`. Einstellung `remarkable` 
 | `POST /api/remarkable/vorschlaege/alle` | alle **klaren** offenen Vorschläge bestätigen, unklare bleiben → `{results[{id, ok, text}], view}`. Audit `remarkableConfirm` |
 | `POST /api/remarkable/vorschlaege/:id/nein` | verwerfen → wie `GET /vorschlaege` |
 | `GET /api/remarkable/tagebuch?q=JJJJ[-MM[-TT]]&n=1…60` | `{q, pages[{id, date, doc, page, label, svg, w, h, changed}]}` (neueste zuerst; anderes `q` wird ignoriert) |
+| `GET /api/remarkable/tagebuch?woche=JJJJ-MM-TT` | Wochenansicht: `{week{from, to, kw, year, label}, today, pages[{… wie oben, day}], weeks[{from, kw, year, n}]}` – Seiten der Woche (Montag bis Sonntag) aufsteigend nach Tag, `weeks` alle Wochen mit Seiten; ungültiges Datum = aktuelle Woche |
 | `GET /api/admin/remarkable` | nur Admin: `{enabled, secretReady, program, keyMatches, kopplungen, aktiv, abgelaufen, mitFehler, morgenausgabe, wochenplan, eingeschaltet{abend, wochenbericht, prospekt, hv, vorstand, mappeAuto}, tagesgrenze, geraete{}, warteschlange, laeuft, seitStart{versendet, jeArt{}, gedrosselt, satzMs, satzMaxMs, fehler, wiederholt, aufgegeben, abgelaufen, vorschau, aufrufe, aufraeumen, kopplungen, entkoppelt, fehlerArten{}}}` |
 
 Tabelle `remarkable (player, data JSON, updated)`: `box` (verschlüsselte rmapi-Konfiguration, `secretbox.js`), `key`

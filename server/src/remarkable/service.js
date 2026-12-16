@@ -55,6 +55,8 @@ import { sceneJpeg } from '../eink/sceneart.js';
 import { FORM_KINDS, CHECK_KINDS, FORM_ID_RE, formModel, formLayout, formDocName, newFormId, diaryGuides } from './formulare.js';
 import { readDoc, evaluate, pageSvg, diaryMapping } from './rueck.js';
 import { build as buildProps, merge as mergeProps, live as liveProp, execute as execProp, summary as propSummary, OPEN_STATES } from './vorschlaege.js';
+import { mappeFormModel, shiftLayout, checkPages, tradingDeadline } from './formulare.js';
+import { weekRange, dayLabel, WEEK_PAGES_MAX } from './wochennotizen.js';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -67,6 +69,8 @@ export const DIR_OF = Object.freeze({
   mappe: SUB.mappen, prospekt: SUB.mappen, hv: SUB.mappen, vorstand: SUB.mappen, handbuch: SUB.handbuch,
   ordermappe: SUB.formulare, zeichnung: SUB.formulare, tippbogen: SUB.formulare, stimmzettel: SUB.formulare, tagebuch: SUB.tagebuch,
   beschluss: SUB.formulare,
+  // Analystenmappe mit Ankreuzseite: bleibt als Mappe in WiBoSim/Mappen (dort wird sie auch abgeholt)
+  analyse: SUB.mappen,
 });
 /** Pfad auf dem Gerät ('' = Ordner WiBoSim selbst, frühere flache Ablage) */
 export const dirPath = (sub) => (sub ? `/${FOLDER}/${sub}` : `/${FOLDER}`);
@@ -79,6 +83,7 @@ export const KIND_NAME = {
   ordermappe: 'Ordermappe', zeichnung: 'Zeichnungsschein', tippbogen: 'Tipp-Bogen', stimmzettel: 'Stimmzettel', tagebuch: 'Tagebuch-Vorlage',
   abholen: 'Formulare abholen', formulare: 'Formulare des Tages',
   beschluss: 'Beschlussbogen',
+  analyse: 'Analystenmappe',
 };
 /** Formulare des Tages: Arten in dieser Reihenfolge (nur wenn es Inhalt gibt) */
 export const DAILY_FORMS = ['ordermappe', 'tippbogen', 'zeichnung', 'stimmzettel'];
@@ -93,7 +98,8 @@ const FETCH_BTN_MAX = 6, FETCH_BTN_WINDOW = 3_600_000, FETCH_BTN_GAP = 60_000;
 export const DOC_MAX_BYTES = 20 * 1024 * 1024;
 const FORMS_KEEP = 40;            // je Spieler höchstens so viele Formulare (älteste abgeschlossene zuerst weg)
 const DIARY_KEEP = 120;           // Tagebuchseiten je Spieler
-const DIARY_FOLDER = SUB.tagebuch;   // Unterordner für die Vorlage und eigene Notizbücher
+const DIARY_FOLDER = SUB.tagebuch;
+const OM_INCLUDE_MAX = 5, OM_INCLUDE_DAYS = 5;   // „morgen in die Ordermappe“: höchstens so viele, so viele Handelstage   // Unterordner für die Vorlage und eigene Notizbücher
 export const ERLEDIGT_KEEP = 30;     // erledigte Formulare im Ordner Formulare/Erledigt höchstens
 const ARCHIVE_PER_JOB = 10;          // je Auftrag höchstens so viele Formulare nach Erledigt verschieben
 /** Arten mit festem Termin (Uhrzeit) bzw. mit Bezug (Aktie, Börsengang, Versammlung) */
@@ -224,7 +230,8 @@ const D = '\\d{4}-\\d{2}-\\d{2}', SYM = '[A-Z0-9.]{1,16}';
 export const OWN_RE = {
   kurier: new RegExp(`^Wiborischer Kurier ${D}$`), woche: /^Wochenplan \d{4}-KW\d{2}$/,
   abend: new RegExp(`^Abendbericht ${D}$`), wochenbericht: /^Wochenbericht \d{4}-KW\d{2}$/,
-  mappe: new RegExp(`^Analystenmappe ${SYM} ${D}$`), prospekt: new RegExp(`^Börsenprospekt ${SYM} ${D}$`),
+  // Analystenmappe: ab der Ankreuzseite mit Formular-ID am Ende („Analystenmappe SYM JJJJ-MM-TT AM-7K3QX“)
+  mappe: new RegExp(`^Analystenmappe ${SYM} ${D}( AM-[A-HJ-NP-Z2-9]{5})?$`), prospekt: new RegExp(`^Börsenprospekt ${SYM} ${D}$`),
   hv: new RegExp(`^HV-Einladung ${SYM} ${D}$`), vorstand: new RegExp(`^Vorstandsmappe ${SYM} ${D}$`),
   handbuch: /^WiBoSim Handbuch$/,
   // Formulare und Tagebuch räumt der Versand nie weg – darin stehen die Eintragungen des Spielers (nur erledigte Formulare
@@ -234,7 +241,7 @@ export const OWN_RE = {
 export const FORM_NAME_RE = new RegExp(`^(Ordermappe|Zeichnungsschein|Tipp-Bogen|Stimmzettel|Beschlussbogen) ${D} (OM|ZS|TB|SZ|BB)-[A-HJ-NP-Z2-9]{5}$`);
 export const DIARY_NAME_RE = new RegExp(`^WiBoSim Tagebuch ${D}$`);
 /** Datumsstempel am Ende des Namens (zum Sortieren beim Aufräumen; Aktienkürzel zählen nicht) */
-const stampOf = (name) => /(\d{4}-(?:\d{2}-\d{2}|KW\d{2}))$/.exec(name)?.[1] ?? '';
+const stampOf = (name) => /(\d{4}-(?:\d{2}-\d{2}|KW\d{2}))(?: [A-Z]{2}-[A-HJ-NP-Z2-9]{5})?$/.exec(name)?.[1] ?? '';
 const byStamp = (a, b) => (stampOf(a) < stampOf(b) ? -1 : stampOf(a) > stampOf(b) ? 1 : a < b ? -1 : a > b ? 1 : 0);
 export { byStamp };
 
@@ -428,7 +435,7 @@ export class Remarkable {
    * Unterlage für einen Spieler bauen: Modell im Hauptthread, Satz im Worker (pdfjob.js); Handbuch als EPUB.
    * @returns {Promise<{pdf: Buffer, name: string, ext: 'pdf'|'epub', pages: number}>}
    */
-  async render(p, kind, dev, key = this.editionKey(kind), ref = null) {
+  async render(p, kind, dev, key = this.editionKey(kind), ref = null, form = null) {
     if (this.renderFn) return { ext: kind === 'handbuch' ? 'epub' : 'pdf', ...(await this.renderFn(p, kind, dev, key, ref)) };
     if (FORMS.includes(kind)) {
       // Formular: Inhalt und Lage der Kästchen stehen fest (beim Anlegen gespeichert) – ein neuer Versuch ergibt dasselbe PDF
@@ -456,8 +463,16 @@ export class Remarkable {
         break;
       case 'woche': m = wochenplanModel(g, p, { now }); break;
       case 'abend': m = abendModel(g, p, { now }); break;
-      case 'wochenbericht': m = wochenberichtModel(g, p, { now }); break;
-      case 'mappe': m = mappeModel(g, ref, p, { now }); break;
+      case 'wochenbericht':
+        m = wochenberichtModel(g, p, { now });
+        m.diary = this.diaryWeek(p, { key: this.editionKey('kurier', now), limit: WEEK_PAGES_MAX });   // „Deine Woche in Notizen“
+        break;
+      case 'mappe':
+        if (form) return this.#renderMappeForm(form, key);
+        m = mappeModel(g, ref, p, { now });
+        m.form = { model: mappeFormModel(g, p, m, { now }), layout: null };   // Vorschau: Ankreuzseite mit Beispiel-ID
+        m.form.layout = formLayout(m.form.model, dev);
+        break;
       case 'prospekt': m = prospektModel(g, ref, p, { now }); break;
       case 'hv': m = hvModel(g, ref, p, { now }); break;
       case 'vorstand': m = vorstandModel(g, p, { now }); break;
@@ -650,7 +665,8 @@ export class Remarkable {
       }
       const form = FORMS.includes(job.kind) ? this.forms.get(job.ref) : null;
       if (FORMS.includes(job.kind) && !form) return;   // Formular inzwischen gelöscht (entkoppelt)
-      const r = await this.render(p, job.kind, rec.prefs?.dev ?? 'move', job.key, job.ref ?? null);
+      const mform = job.kind === 'mappe' && !job.test ? this.#mappeForm(job, p, rec) : null;   // Analystenmappe mit Ankreuzseite
+      const r = await this.render(p, job.kind, rec.prefs?.dev ?? 'move', job.key, job.ref ?? null, mform);
       const sub = DIR_OF[job.kind];
       await withRmapiDir(async (dir) => {
         conf.dir = dir;
@@ -670,7 +686,8 @@ export class Remarkable {
         try {
           const list = listOf(await this.#call(conf, ['-json', 'ls', dirPath(sub)]));
           // je Art nach Datumsstempel (bei Mappen über alle Aktien hinweg), das Handbuch gibt es nur einmal (put --force)
-          const own = list.filter((x) => x.type !== 'CollectionType' && OWN_RE[job.kind].test(String(x.name ?? '')))
+          const busy = new Set(this.#formsOf(job.pid).filter((f) => f.state === 'offen' || f.state === 'wartet').map((f) => f.name));   // offene Mappen bleiben
+          const own = list.filter((x) => x.type !== 'CollectionType' && OWN_RE[job.kind].test(String(x.name ?? '')) && !busy.has(String(x.name)))
             .map((x) => String(x.name)).sort(byStamp);
           const keep = rec.prefs?.keep ?? KEEP_DEFAULT;
           for (const name of own.slice(0, Math.max(0, own.length - keep))) {
@@ -699,6 +716,11 @@ export class Remarkable {
         // neues Formular: Abholen wieder im kürzesten Abstand
         cur.back = { ...(cur.back ?? {}), gap: FETCH_MIN_MS, at: this.now() };
       }
+      if (mform) {
+        Object.assign(mform, { state: 'offen', sentAt: this.now(), dir: sub });
+        this.#saveForm(mform);
+        cur.back = { ...(cur.back ?? {}), gap: FETCH_MIN_MS, at: this.now() };
+      }
       this.#save(job.pid);
       this.stats.versendet++;
       this.stats.jeArt[job.kind] = (this.stats.jeArt[job.kind] ?? 0) + 1;
@@ -718,7 +740,7 @@ export class Remarkable {
     const kinds = [...(!prefs || prefs.formulare?.on ? DAILY_FORMS : []), ...(prefs?.beschluss?.on ? ['beschluss'] : [])];
     for (const kind of kinds) {
       if (this.#formsOf(p.id).some((f) => f.kind === kind && f.model?.createdKey === key && (f.state === 'offen' || f.state === 'wartet'))) continue;
-      try { if (formModel(this.g, p, kind, { now: this.now() }).rows.length) out.push(kind); } catch { /* kein Inhalt (404) */ }
+      try { if (formModel(this.g, p, kind, { now: this.now(), include: kind === 'ordermappe' ? this.#omInclude(p.id) : [] }).rows.length) out.push(kind); } catch { /* kein Inhalt (404) */ }
     }
     return out;
   }
@@ -730,7 +752,8 @@ export class Remarkable {
     const out = [];
     for (const kind of this.#dailyKinds(p, job.key, this.prefsOf(rec))) {
       let model;
-      try { model = formModel(this.g, p, kind, { id: newFormId(kind), now }); } catch { continue; }
+      try { model = formModel(this.g, p, kind, { id: newFormId(kind), now, include: kind === 'ordermappe' ? this.#omInclude(p.id) : [] }); } catch { continue; }
+      if (kind === 'ordermappe') this.#omTaken(p.id, model);
       const f = { id: model.id, pid: p.id, kind, name: formDocName(model), dev, created: now, expires: model.expires, state: 'wartet', auto: true, model, layout: formLayout(model, dev), proposals: [] };
       this.forms.set(f.id, f);
       this.#saveForm(f);
@@ -948,6 +971,8 @@ export class Remarkable {
       const f = FORMS.includes(job.kind) ? this.forms.get(job.ref) : null;
       if (f && f.state === 'wartet') { f.state = 'fehler'; this.#saveForm(f); }
       for (const id of job.refs ?? []) { const x = this.forms.get(id); if (x?.state === 'wartet') { x.state = 'fehler'; this.#saveForm(x); } }
+      const mf = job.formId ? this.forms.get(job.formId) : null;
+      if (mf?.state === 'wartet') { mf.state = 'fehler'; this.#saveForm(mf); }
       rec.state = 'fehler';
     }
     this.#save(job.pid);
@@ -1100,7 +1125,7 @@ export class Remarkable {
     if (!FORMS.includes(kind)) throw Object.assign(new Error('Unbekanntes Formular'), { status: 400 });
     const now = this.now();
     const dev = this.prefsOf(r).dev;
-    const model = formModel(this.g, p, kind, { id: newFormId(kind), now });
+    const model = formModel(this.g, p, kind, { id: newFormId(kind), now, include: kind === 'ordermappe' ? this.#omInclude(p.id) : [] });
     const name = formDocName(model);
     if (kind === 'tagebuch' && this.#formsOf(p.id).some((f) => f.kind === 'tagebuch' && f.name === name && f.state !== 'fehler')) {
       throw Object.assign(new Error('Die Tagebuch-Vorlage von heute ist schon unterwegs bzw. auf dem Gerät.'), { status: 409 });
@@ -1115,6 +1140,7 @@ export class Remarkable {
     }
     this.#saveForm(f);
     this.#trimForms(p.id);
+    if (kind === 'ordermappe') this.#omTaken(p.id, model);
     this.stats.jeArt[`form_${kind}`] = (this.stats.jeArt[`form_${kind}`] ?? 0) + 1;
     return this.backView(p);
   }
@@ -1177,7 +1203,7 @@ export class Remarkable {
       let n = 0;
       for (const pr of f.proposals ?? []) if (OPEN_STATES.has(pr.status)) { pr.status = 'verfallen'; pr.updated = now; n++; }
       this.#saveForm(f);
-      if (f.kind === 'tagebuch' || (done && !n)) continue;
+      if (f.kind === 'tagebuch' || (done && !n) || (f.kind === 'analyse' && !n)) continue;   // Mappe ohne offene Vorschläge: still
       this.stats.verfallen++;
       try {
         this.g.notify(f.pid, {
@@ -1378,7 +1404,7 @@ export class Remarkable {
     if (!OPEN_STATES.has(pr.status)) throw Object.assign(new Error('Über diesen Vorschlag ist schon entschieden.'), { status: 409 });
     if (!(f.state === 'offen' || f.state === 'erledigt') || this.now() > f.expires) throw Object.assign(new Error('Das Formular ist verfallen – bitte ein neues senden.'), { status: 409 });
     let r;
-    try { r = execProp(this.g, p, pr, input); } catch (e) {
+    try { r = execProp(this.g, p, pr, input, { includeOrder: (sym) => this.#includeOrder(p.id, sym) }); } catch (e) {
       // wirft bei Fehlern: Vorschlag bleibt offen; beim Beschlussbogen steht der Grund am Vorschlag
       if (pr.type === 'beschluss') { pr.fail = { at: this.now(), text: String(e?.message ?? 'Fehler').slice(0, 200) }; pr.note = `Nicht ausgeführt: ${pr.fail.text}`; this.#saveForm(f); }
       throw e;
@@ -1413,7 +1439,8 @@ export class Remarkable {
   }
 
   /** Tagebuchseiten (neueste zuerst), Suche nach Datum „JJJJ“, „JJJJ-MM“ oder „JJJJ-MM-TT“ */
-  diary(p, { q = '', limit = 24 } = {}) {
+  diary(p, { q = '', limit = 24, week = '' } = {}) {
+    if (week) return this.diaryWeek(p, { key: week, limit: 60 });
     const qq = /^\d{4}(-\d{2}(-\d{2})?)?$/.test(String(q ?? '')) ? String(q) : '';
     const n = Math.max(1, Math.min(60, Number(limit) || 24));
     let rows = [];
@@ -1422,6 +1449,91 @@ export class Remarkable {
       q: qq,
       pages: rows.map((r) => { let d = {}; try { d = JSON.parse(r.data); } catch { d = {}; } return { id: r.id.split(':').slice(1).join(':'), date: r.date, doc: d.doc ?? '', page: d.page ?? null, label: d.label ?? '', svg: d.svg ?? '', w: d.w, h: d.h, changed: d.changed ?? r.updated }; }),
     };
+  }
+
+  // ---------------------------------------------------------------- Analystenmappe mit Ankreuzseite
+  /**
+   * Formular zur Analystenmappe anlegen (bei einem neuen Versuch dasselbe): Modell der Mappe, Inhalt und Lage der
+   * Ankreuzseite stehen ab jetzt fest und werden gespeichert (rm_forms) – ausgewertet wird gegen diese Lage. Mit dem
+   * Ersatz-Satz der Tests (render-Option) gibt es keine Ankreuzseite und damit kein Formular.
+   */
+  #mappeForm(job, p, rec) {
+    if (this.renderFn) return null;
+    const have = job.formId ? this.forms.get(job.formId) : null;
+    if (have) return have;
+    const now = this.now(), dev = this.prefsOf(rec).dev;
+    const mappe = mappeModel(this.g, job.ref, p, { now });
+    if (mappe.price) delete mappe.price.raw;   // nur für Berechnungen, nicht für den Satz
+    const model = mappeFormModel(this.g, p, mappe, { id: newFormId('analyse'), now });
+    const f = { id: model.id, pid: p.id, kind: 'analyse', name: `${docName.mappe(job.key)} ${model.id}`, symbol: model.symbol, dev, created: now, expires: model.expires, state: 'wartet', model, mappe, layout: formLayout(model, dev), proposals: [] };
+    this.forms.set(f.id, f);
+    this.#saveForm(f);
+    this.#trimForms(p.id);
+    job.formId = f.id;
+    this.stats.jeArt.form_analyse = (this.stats.jeArt.form_analyse ?? 0) + 1;
+    return f;
+  }
+
+  /** Satz der Analystenmappe aus dem gespeicherten Modell; danach liegt die Ankreuzseite auf den letzten Seiten (p0) */
+  async #renderMappeForm(f, key) {
+    if (!(await pdfReady())) throw new RmError('fehler', 'PDF-Erzeugung auf dem Server nicht verfügbar.');
+    const t = performance.now();
+    const r = await renderPdf('mappe', { ...f.mappe, form: { model: f.model, layout: f.layout } }, { dev: f.dev, inline: this.inlinePdf });
+    const ms = Math.round(performance.now() - t);
+    this.stats.satzMs += ms; this.stats.satzMaxMs = Math.max(this.stats.satzMaxMs, ms);
+    const off = r.pages - checkPages(f.layout);
+    if (off !== f.layout.p0) { f.layout = shiftLayout(f.layout, off); this.#saveForm(f); }
+    return { pdf: r.pdf, name: f.name ?? `${docName.mappe(key)} ${f.id}`, ext: 'pdf', pages: r.pages };
+  }
+
+  /** vorgemerkte Aktien für die nächste Ordermappe („morgen in die Ordermappe“, rec.omInclude), abgelaufene fallen weg */
+  #omInclude(pid) {
+    const rec = this.recs.get(pid);
+    const list = (rec?.omInclude ?? []).filter((x) => x && typeof x.s === 'string' && x.until > this.now());
+    if (rec && list.length !== (rec.omInclude ?? []).length) { rec.omInclude = list; this.#save(pid); }
+    return list.map((x) => x.s);
+  }
+  /** vormerken (höchstens OM_INCLUDE_MAX, gilt OM_INCLUDE_DAYS Handelstage oder bis zur nächsten Ordermappe) */
+  #includeOrder(pid, sym) {
+    const rec = this.recs.get(pid);
+    if (!rec) throw Object.assign(new Error('Erst unter Einstellungen das reMarkable koppeln.'), { status: 409 });
+    const until = tradingDeadline(this.now(), this.cfg().timezone ?? 'Europe/Berlin', OM_INCLUDE_DAYS);
+    const list = (rec.omInclude ?? []).filter((x) => x?.s !== sym && x?.until > this.now());
+    if (list.length >= OM_INCLUDE_MAX) throw Object.assign(new Error(`Höchstens ${OM_INCLUDE_MAX} Aktien vormerken – die nächste Ordermappe nimmt sie auf.`), { status: 409 });
+    list.push({ s: sym, until, at: this.now() });
+    rec.omInclude = list;
+    this.#save(pid);
+  }
+  /** in eine Ordermappe aufgenommene Vormerkungen sind erledigt */
+  #omTaken(pid, model) {
+    const rec = this.recs.get(pid);
+    if (!rec?.omInclude?.length) return;
+    const took = new Set((model.rows ?? []).filter((r) => r.pick).map((r) => r.symbol));
+    if (!took.size) return;
+    rec.omInclude = rec.omInclude.filter((x) => !took.has(x.s));
+    this.#save(pid);
+  }
+
+  // ---------------------------------------------------------------- Tagebuch je Woche
+  /**
+   * Tagebuchseiten einer Woche (Montag bis Sonntag um den Tag key), nach Datum aufsteigend, dazu die Wochen mit Seiten
+   * (für das Blättern im Spiel). Liest nur die gespeicherten SVG-Seiten (rm_diary, höchstens DIARY_KEEP je Spieler).
+   */
+  diaryWeek(p, { key = '', limit = 60 } = {}) {
+    const tz = this.cfg().timezone ?? 'Europe/Berlin';
+    const today = ymd(tzParts(this.now(), tz));
+    const wk = weekRange(key) ?? weekRange(today);
+    this.qw ??= {
+      range: this.db.prepare('SELECT id, date, data, updated FROM rm_diary WHERE player = ? AND date >= ? AND date <= ? ORDER BY date ASC, updated ASC LIMIT ?'),
+      days: this.db.prepare('SELECT date, COUNT(*) AS n FROM rm_diary WHERE player = ? GROUP BY date'),
+    };
+    let rows = [], days = [];
+    try { rows = this.qw.range.all(p.id, wk.from, wk.to, Math.max(1, Math.min(60, Number(limit) || 60))); days = this.qw.days.all(p.id); } catch { rows = []; days = []; }
+    const pages = rows.map((r) => { let d = {}; try { d = JSON.parse(r.data); } catch { d = {}; } return { id: r.id.split(':').slice(1).join(':'), date: r.date, day: dayLabel(r.date), doc: d.doc ?? '', page: d.page ?? null, label: d.label ?? '', svg: d.svg ?? '', w: d.w, h: d.h, changed: d.changed ?? r.updated }; })
+      .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.doc < b.doc ? -1 : a.doc > b.doc ? 1 : (a.page ?? 0) - (b.page ?? 0)));
+    const weeks = new Map();
+    for (const d of days) { const w = weekRange(d.date); if (!w) continue; const x = weeks.get(w.from) ?? { from: w.from, kw: w.kw, year: w.year, n: 0 }; x.n += d.n; weeks.set(w.from, x); }
+    return { week: wk, today, pages, weeks: [...weeks.values()].sort((a, b) => (a.from < b.from ? -1 : 1)) };
   }
 
   // ---------------------------------------------------------------- Spielleitung und Diagnose

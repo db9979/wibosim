@@ -3,7 +3,10 @@
 // (auch automatisch zu festen Zeiten), Vorschläge prüfen und bestätigen, Tagebuch ansehen. Gehandelt wird nur nach Bestätigung hier – je Vorschlag oder „alle klaren bestätigen“; davor stehen aktueller
 // Kurs, Kosten und Warnungen. Unklares (zwei Kreuze, Kreuz am Rand, zwei Mengen, Stückzahl fehlt) entscheidet der Spieler.
 // Geöffnet über data-act="rmBack" (Posteingang, Einstellungen → reMarkable). Server: src/remarkable/service.js backView.
+// Analystenmappe: deren Ankreuzseite (Merkliste, Kursalarm, „morgen in die Ordermappe“) liefert ebenfalls Vorschläge.
+// Tagebuch als Liste (neueste zuerst, Suche nach Datum) oder je Woche (rmweek.js).
 import { api } from './net.js';
+import { weekHtml } from './rmweek.js';
 import { toast, ask, openModal } from './ui.js';
 import { esc, ago } from './util.js';
 import { icon } from './icons.js';
@@ -35,6 +38,8 @@ function label(p, field, v) {
   if (field === 'choice') return p.values?.labels?.[v] ?? v;
   if (field.startsWith('vote.')) return VOTE[v] ?? v;
   if (field.startsWith('lever.')) return p.values?.labels?.[field.slice(6)]?.[v] ?? v;
+  if (field === 'pct') return `${v} %`;
+  if (field === 'go') return v === 'ja' ? 'ja, so gemeint' : v;
   return v;
 }
 
@@ -62,6 +67,7 @@ export function proposalHtml(p) {
   if (lv?.price) facts.push(`Kurs <b>${fmt(lv.price)} €</b>`);
   if (lv?.limit) facts.push(`Limit <b>${fmt(lv.limit)} €</b>`);
   if (lv?.cost) facts.push(`${p.values?.side === 'sell' ? 'Erlös' : 'Kosten'} ca. <b>${fmt(lv.cost)} €</b>`);
+  if (lv?.alarm) facts.push(`Alarm bei <b>${fmt(lv.alarm)} €</b>`);
   const agm = p.type === 'agm' ? `<ul class="rmb-votes small">${Object.entries(p.values?.choices ?? {}).map(([k, c]) => `<li>${esc(p.values?.items?.[k] ?? k)}: <b>${esc(VOTE[c] ?? c)}</b></li>`).join('')}</ul>` : '';
   const tip = p.type === 'tip' ? `<p class="small muted">${esc(p.values?.text ?? '')}</p>` : '';
   // Beschlussbogen: je Hebel alt und neu
@@ -82,7 +88,7 @@ export function proposalHtml(p) {
 }
 
 /** Inhalt des Dialogs (auch für Bildschirmfotos ohne Server nutzbar) */
-export function backHtml(st, tab = 'vorschlaege', diary = null) {
+export function backHtml(st, tab = 'vorschlaege', diary = null, week = null, view = 'liste') {
   if (!st) return '<p class="muted small">Lade …</p>';
   if (!st.paired) return `<p class="small">${icon('lock')} Erst unter Profil &amp; Einstellungen → „reMarkable koppeln“ dein Gerät verbinden.</p>`;
   const f = st.fetch ?? {};
@@ -103,7 +109,7 @@ export function backHtml(st, tab = 'vorschlaege', diary = null) {
   } else if (tab === 'formulare') {
     const fo = st.folders ?? { formulare: 'WiBoSim/Formulare', erledigt: 'WiBoSim/Formulare/Erledigt' };
     const au = st.auto ?? {};
-    body = `<p class="small">Formulare kommen in den Ordner „${esc(fo.formulare)}“ auf deinem reMarkable. Jedes gilt <b>3 Handelstage</b>; danach verfällt es. Abgeholte und verfallene wandern nach „${esc(fo.erledigt)}“ – dort erkannte Kreuze bleiben hier bestätigbar, solange das Formular gilt.</p>
+    body = `<p class="small">Formulare kommen in den Ordner „${esc(fo.formulare)}“ auf deinem reMarkable; die Analystenmappe (mit Ankreuzseite für Merkliste, Kursalarm und Ordermappe) liegt in „WiBoSim/Mappen“ und wird dort abgeholt. Jedes gilt <b>3 Handelstage</b>; danach verfällt es. Abgeholte und verfallene wandern nach „${esc(fo.erledigt)}“ – dort erkannte Kreuze bleiben hier bestätigbar, solange das Formular gilt.</p>
       <p class="small">Ein Kreuz je Frage, deutlich ins Kästchen. Mengen gibt es fest (1, 5, 10, 25, 50, 100, 250, 500, 1000; „alle“ nur beim Verkauf ganzer Bestände) – zwei angekreuzte Mengen sind unklar. Verschrieben? Kästchen ganz ausmalen, dann zählt es nicht.</p>
       <p class="muted small">${au.on ? `Täglich mit der Morgenausgabe${au.time ? ` (${esc(au.time)})` : ''}: alle Formulare mit Inhalt, zusammen eine Sendung.` : 'Täglich mit der Morgenausgabe: aus – einschalten unter Profil &amp; Einstellungen → reMarkable.'}${au.slots?.length ? ` Solange Formulare offen sind, holt WiBoSim sie alle 15 Minuten bis 2 Stunden ab, an Handelstagen zusätzlich um ${esc(au.slots.join(', '))} Uhr.` : ''}</p>
       <ul class="rmb-send" role="list">${(st.kinds ?? []).map((k) => `<li><button type="button" class="btn ghost small" data-rmb="senden" data-kind="${esc(k.id)}" ${st.state === 'abgelaufen' ? 'disabled' : ''}>${icon(k.id === 'tagebuch' ? 'book' : 'doc')} ${esc(k.label)} senden</button> <span class="muted small">${esc(FORM_HINT[k.id] ?? '')}</span></li>`).join('')}</ul>
@@ -111,19 +117,20 @@ export function backHtml(st, tab = 'vorschlaege', diary = null) {
       ${st.forms.length ? `<table class="rmb-forms small"><thead><tr><th scope="col">Formular</th><th scope="col">Zustand</th><th scope="col">gültig bis</th></tr></thead><tbody>${st.forms.map((x) => `<tr><td>${esc(x.title)} <span class="muted">${esc(x.id)}</span>${x.err ? `<br><span class="down">${esc(x.err)}</span>` : ''}${x.missing && x.state === 'offen' ? '<br><span class="warn">auf dem Gerät nicht gefunden (umbenannt oder gelöscht?)</span>' : ''}${x.alt ? '<br><span class="warn">Lage nicht eindeutig – Kreuze prüfen</span>' : ''}</td><td>${esc(STATE[x.state] ?? x.state)}${x.open ? ` · ${x.open} offen` : ''}${x.auto ? '<br><span class="muted">mit der Morgenausgabe</span>' : ''}${x.dir ? `<br><span class="muted">Ordner ${esc(x.dir)}</span>` : ''}${x.fetchedAt ? `<br><span class="muted">abgeholt ${esc(ago(x.fetchedAt))}</span>` : ''}</td><td>${x.kind === 'tagebuch' ? '–' : esc(new Date(x.expires).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' }))}</td></tr>`).join('')}</tbody></table>` : '<p class="muted small">Noch kein Formular gesendet.</p>'}`;
   } else {
     const d = diary;
-    body = `<p class="small">Schreib in die Vorlage „WiBoSim Tagebuch“ (je Seite ein Handelstag) oder lege eigene Notizbücher in den Ordner „WiBoSim/Tagebuch“. Neue und geänderte Seiten kommen beim Abholen als Bild hierher. Ohne Texterkennung – gesucht wird nach Datum.</p>
-      <div class="inline-form"><label for="rmbQ">Datum</label><input id="rmbQ" type="search" placeholder="JJJJ-MM oder JJJJ-MM-TT" value="${esc(d?.q ?? '')}" maxlength="10" pattern="\\d{4}(-\\d{2}(-\\d{2})?)?"><button type="button" class="btn ghost small" data-rmb="suche">${icon('search')} Suchen</button></div>
-      ${!d ? '<p class="muted small">Lade …</p>' : d.pages.length ? `<ul class="rmb-diary" role="list">${d.pages.map((pg) => `<li><figure><img alt="Tagebuchseite ${esc(pg.date ?? '')}${pg.label ? `: ${esc(pg.label)}` : ''}" loading="lazy" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(pg.svg)}"><figcaption class="small"><b>${esc(pg.date ?? '')}</b> · ${esc(pg.doc)} S. ${esc(pg.page ?? '')} <span class="muted">· ${esc(ago(pg.changed))}</span></figcaption></figure></li>`).join('')}</ul>` : '<p class="muted small">Noch keine Seiten. Tagebuch-Vorlage unter „Formulare“ senden, schreiben, dann „Formulare abholen“.</p>'}`;
+    const sw = `<div class="tabs rmb-view" role="group" aria-label="Ansicht"><button type="button" class="tab ${view === 'woche' ? '' : 'on'}" aria-pressed="${view !== 'woche'}" data-rmb="ansicht" data-view="liste">Liste</button><button type="button" class="tab ${view === 'woche' ? 'on' : ''}" aria-pressed="${view === 'woche'}" data-rmb="ansicht" data-view="woche">Woche</button></div>`;
+    body = `<p class="small">Schreib in die Vorlage „WiBoSim Tagebuch“ (je Seite ein Handelstag) oder lege eigene Notizbücher in den Ordner „WiBoSim/Tagebuch“. Neue und geänderte Seiten kommen beim Abholen als Bild hierher. Ohne Texterkennung – gesucht wird nach Datum.</p>${sw}
+      ${view === 'woche' ? weekHtml(week, week?.today ?? '') : `<div class="inline-form"><label for="rmbQ">Datum</label><input id="rmbQ" type="search" placeholder="JJJJ-MM oder JJJJ-MM-TT" value="${esc(d?.q ?? '')}" maxlength="10" pattern="\\d{4}(-\\d{2}(-\\d{2})?)?"><button type="button" class="btn ghost small" data-rmb="suche">${icon('search')} Suchen</button></div>
+      ${!d ? '<p class="muted small">Lade …</p>' : d.pages.length ? `<ul class="rmb-diary" role="list">${d.pages.map((pg) => `<li><figure><img alt="Tagebuchseite ${esc(pg.date ?? '')}${pg.label ? `: ${esc(pg.label)}` : ''}" loading="lazy" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(pg.svg)}"><figcaption class="small"><b>${esc(pg.date ?? '')}</b> · ${esc(pg.doc)} S. ${esc(pg.page ?? '')} <span class="muted">· ${esc(ago(pg.changed))}</span></figcaption></figure></li>`).join('')}</ul>` : '<p class="muted small">Noch keine Seiten. Tagebuch-Vorlage unter „Formulare“ senden, schreiben, dann „Formulare abholen“.</p>'}`}`;
   }
   return `<h2>${icon('reader')} Vom reMarkable</h2>${head}${tl}<div class="rmb-body">${body}</div>`;
 }
 
 /** Dialog öffnen */
 export async function openRmBack(tab = 'vorschlaege') {
-  let st = null, diary = null, cur = tab;
+  let st = null, diary = null, cur = tab, week = null, view = 'liste';
   const m = openModal('<div class="rmb"><p class="muted small">Lade …</p></div>', { wide: true, cls: 'rmb-dlg', label: 'Vom reMarkable' });
   const box = m.el.querySelector('.rmb');
-  const paint = () => { if (box.isConnected) box.innerHTML = backHtml(st, cur, diary); };
+  const paint = () => { if (box.isConnected) box.innerHTML = backHtml(st, cur, diary, week, view); };
   const load = async () => {
     try { st = await api('/api/remarkable/vorschlaege', { feedback: false }); } catch (e) { box.innerHTML = `<p class="err-line">${esc(e.message)}</p>`; return; }
     paint();
@@ -132,11 +139,15 @@ export async function openRmBack(tab = 'vorschlaege') {
     try { diary = await api(`/api/remarkable/tagebuch?q=${encodeURIComponent(q)}`, { feedback: false }); } catch (e) { diary = { q, pages: [] }; toast(e.message, 'err'); }
     paint();
   };
+  const loadWeek = async (key = '') => {
+    try { week = await api(`/api/remarkable/tagebuch?woche=${encodeURIComponent(key)}`, { feedback: false }); } catch (e) { toast(e.message, 'err'); }
+    paint();
+  };
   let poll = null;
   const follow = () => {
     clearTimeout(poll);
     let n = 0;
-    const step = async () => { if (!box.isConnected || ++n > 30) return; await load(); if (st?.fetch?.queued) poll = setTimeout(step, 3000); else if (cur === 'tagebuch') loadDiary(diary?.q ?? ''); };
+    const step = async () => { if (!box.isConnected || ++n > 30) return; await load(); if (st?.fetch?.queued) poll = setTimeout(step, 3000); else if (cur === 'tagebuch') { if (view === 'woche') loadWeek(week?.week?.from ?? ''); else loadDiary(diary?.q ?? ''); } };
     poll = setTimeout(step, 2500);
   };
   box.addEventListener('click', async (e) => {
@@ -151,6 +162,12 @@ export async function openRmBack(tab = 'vorschlaege') {
     } else if (a === 'senden') {
       b.disabled = true;
       try { st = await api('/api/remarkable/formular', { method: 'POST', body: { kind: b.dataset.kind } }); paint(); toast('Formular wird übertragen.', 'ok'); } catch (ex) { toast(ex.message, 'err'); b.disabled = false; }
+    } else if (a === 'ansicht') {
+      view = b.dataset.view === 'woche' ? 'woche' : 'liste';
+      paint();
+      if (view === 'woche' && !week) loadWeek();
+    } else if (a === 'woche') {
+      if (b.dataset.week) loadWeek(b.dataset.week);
     } else if (a === 'suche') {
       loadDiary(String(box.querySelector('#rmbQ')?.value ?? '').trim());
     } else if (a === 'ok' && li) {
