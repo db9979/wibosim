@@ -16,6 +16,7 @@ import { BALANCE_TARGETS, targetsTable } from './diagtargets.js';
 import { causeGroup, HIST_DAYS } from './diaglog.js';
 import { seasonBase, realizedVol, kpis, rateAt, loadDays, firstDay, seriesView, sinceDay, AKTIEN_FELDER, NEWS_GROUPS, SERIES_KEEP } from './diagseries.js';
 import { checkReport } from './diagreport.js';
+import { HEALTH_KEEP, HEALTH_LIMITS } from './markthealth.js';
 import { SCHEMA, TIME_MIGRATION, DEV_CLOCK } from './settings.js';
 import { VERSION, versionLabel } from './version.js';
 import { feedInfo } from './feeds.js';
@@ -892,6 +893,16 @@ registerDiagnose('tagesreihen', (c) => {
     ...v,
   };
 }, { label: 'Tagesreihen je Aktie, Nachrichtenbilanz, Konjunktur und Kennzahlen (gewählter Zeitraum)', covers: ['table:diag_days'] });
+
+// Marktgesundheit (markthealth.js): je Handelstag Handelsstopps je Klasse, Lager des Market Makers, Abstand zum inneren Wert,
+// große Kurssprünge, Sprünge des Preisabschlags, Ersatztexte statt Sprachmodell – mit Ampel wie in der Admin-Karte
+registerDiagnose('marktgesundheit', (c) => {
+  const h = c.g.health;
+  if (!h) return null;
+  const v = h.view({ days: HEALTH_KEEP, now: c.now ?? Date.now() });
+  const von = period(c).vonTag;
+  return { ...v, zeitraum: period(c), tage: v.tage.filter((r) => r.tag >= von), grenzenAmpel: HEALTH_LIMITS };
+}, { label: `Marktgesundheit je Handelstag (aufbewahrt ${HEALTH_KEEP} Handelstage): Handelsstopps je Klasse, Market-Maker-Lager, Abstand zum inneren Wert, Kurssprünge, Ersatztexte`, covers: ['kv:mktHealth', 'modul:health'] });
 
 // Versionsverlauf (diaglog.js noteStart): Versionswechsel mit Zeitpunkt und Spieltag, letzte Starts
 registerDiagnose('versionen', (c) => {

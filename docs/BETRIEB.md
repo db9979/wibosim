@@ -251,6 +251,34 @@ Die Tagesreihen stehen in einer eigenen Tabelle `diag_days` (eine Zeile je Hande
 Versionsverlauf (`diagVersions`) wird einmal je Serverstart geschrieben, der letzte Lauf der täglichen Sicherung
 (`sysDailyBackup`) nach jeder Sicherung.
 
+### Marktgesundheit (Admin → Protokoll & Sicherungen → Betrieb)
+
+Die Karte zeigt ohne Export, wie ruhig der Markt läuft – gedacht, um die Kursregeln aus 0.192 (Korridor nach Volatilität,
+schnellere Rückkehr zum inneren Wert, gleitender Preisabschlag des Market Makers) im echten Spiel nachzumessen. Je
+Kennzahl: Ampel, Wert, Verlauf der letzten 30 Handelstage mit den Ampelgrenzen als Hilfslinien und eine kurze Erklärung;
+darüber der Stand des laufenden Tags. Die Ampel zählt nur abgeschlossene Handelstage.
+
+| Kennzahl | Messung | grün / gelb (darüber rot) |
+| --- | --- | --- |
+| Handelsstopps je Tag | Volatilitätsunterbrechungen einzelner Werte, Mittel der letzten 7 Handelstage; je Klasse und betroffene Werte im Detail | ≤ 2 / ≤ 4 |
+| Marktweite Handelsstopps | alle Werte zugleich angehalten, Summe der letzten 7 Handelstage | 0 / 1 |
+| Abstand zum inneren Wert | Median von \|Kurs ÷ innerer Wert − 1\| der Aktien am letzten Handelsschluss (wie die Marktprüfung im Dauerlauf) | ≤ 15 % / ≤ 30 % |
+| Lager des Market Makers | \|Preisabschlag\| ÷ Grenze je Klasse gemittelt, höchstes Klassenmittel (ohne Krypto); dazu Aktien: Bestand ÷ Aktienzahl, Median ≤ 2 % / 8 %, größter ≤ 10 % / 30 % – es gilt die schlechtere Ampel | ≤ 50 % / ≤ 80 % |
+| Große Kurssprünge je Tag | einmal je Minute die Mitte aus Geld und Brief, Sprung ab Aktien/Rohstoffe 1,5 %, ETFs 1 %, Anleihen 0,75 %, Devisen 0,25 % (ohne Eröffnung, Unterbrechung, Krypto); Mittel 7 Tage | ≤ 5 / ≤ 15 |
+| Sprünge des Preisabschlags je Tag | Preisabschlag des Market Makers ändert sich in einer Minute um ≥ 0,1 Prozentpunkte; Mittel 7 Tage | ≤ 2 / ≤ 10 |
+| Ersatztexte statt Sprachmodell | Vorlagen ÷ (Antworten + Vorlagen) über die letzten 7 Handelstage; ohne Sprachmodell offen | ≤ 20 % / ≤ 50 % |
+
+Die Schwellen orientieren sich an den Messungen in docs/BALANCING.md, Abschnitt 63 (Start wie live etwa 1,6
+Handelsstopps je Tag, Abstand über 91 Tage etwa 12 %; nach 0.192 praktisch keine Sprünge des Preisabschlags) und an den
+Grenzen der Marktprüfungen des Dauerlaufs (`test/soak-run.js`, `MARKET_LIMITS`); im Code: `HEALTH_LIMITS` in
+`server/src/markthealth.js`. Die Werte stehen auch im Diagnose-Export (Abschnitt `marktgesundheit`).
+
+Gespeichert wird eine Zeile je Handelstag im eigenen Meta-Eintrag `mktHealth` (nicht im Meta-Schnappschuss), höchstens
+60 Handelstage, etwa 0,3 KB je Tag (rund 20 KB voll). Der laufende Tag wird gebündelt alle 5 Minuten gesichert, die
+Tageszeile sofort zum Handelsschluss. Die Zähler des Sprachmodells beginnen mit jedem Serverstart neu; die Karte zählt nur
+den Zuwachs. Ältere Spielstände ohne Eintrag zeigen bis zum ersten Handelsschluss „offen“. Schnittstelle (nur Admins):
+`GET /api/admin/markthealth`.
+
 ## Hinter einem Proxy (TRUST_PROXY)
 
 Grenzen je Adresse (Login-Bremse, Ratenbegrenzung für Anmeldung, Registrierung und Fehlerberichte, WebSocket-Grenzen)

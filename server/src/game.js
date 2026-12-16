@@ -450,6 +450,7 @@ export class Game {
     this.agm.tick();
     this.causes.set(null);
     this.ex.tick(dt);
+    try { this.health?.tick(now); } catch (e) { console.warn('[marktgesundheit]', e.message); }   // nur messen (markthealth.js)
     try { this.derivs.tick(); } catch (e) { console.warn('[hebel]', e.message); }
     this.bat.tick();
     this.predict.tick();

@@ -4,6 +4,7 @@
 //        ?zeitraum=7|30|saison              Zeitraum der Abschnitte mit Verlauf (Standard: ganze Saison)
 //   GET  /api/admin/diagnose?format=kurz   Prüfbericht als Text (≤ 15 KB) zum Kopieren
 //   POST /api/clienterr                    {msg, where} – window.onerror/unhandledrejection, gedrosselt, ohne Personenbezug
+//   GET  /api/admin/markthealth            Marktgesundheit (markthealth.js): Kennzahlen mit Ampel, 30-Tage-Verlauf, heute (Admin)
 import { settings } from '../settings.js';
 import { VERSION } from '../version.js';
 import { buildDiagnose, gzipExport, exportName } from '../diagnose.js';
@@ -50,6 +51,11 @@ export function installDiag(app, ctx) {
       res.status(500).json({ error: 'Diagnose-Export fehlgeschlagen – Details im Server-Protokoll' });
     }
   });
+  // Marktgesundheit (markthealth.js): Tageskennzahlen der Kursregeln mit Ampel, ohne Diagnose-Export
+  app.get('/api/admin/markthealth', admin, wrap(() => {
+    if (!game.health) throw new Error('Marktgesundheit nicht verfügbar');
+    return game.health.view({ now: game.clock?.now?.() ?? Date.now() });
+  }));
   // Browser-Fehler: nur Text und Fundstelle (ohne Abfrageteil), keine Spieler-Kennung; Zählung im Diagnose-Export
   app.post('/api/clienterr', errLimit, optAuth, wrap((req) => {
     const msg = String(req.body?.msg ?? '').slice(0, 200);

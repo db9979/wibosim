@@ -400,6 +400,10 @@ Gruppe „KI-Auswertung“: `news.llmEnabled`, `news.llmUrl` (OpenAI-kompatibel,
 - Beide mit `?zeitraum=7|30|saison` (Standard `saison`): Zeitraum der Abschnitte mit Verlauf (`tagesreihen`, `verlauf`,
   `zeitreihen`, `geldstroeme.jeTag`). Oben im Export stehen `zeitraum` `{wahl, label, vonTag, bisTag}` und `kurzbefund`
   `{ampel, rot: [], gelb: []}` (Kennzahlen mit `seitTag`), siehe BETRIEB.md.
+- `GET /api/admin/markthealth` (Admin) → Marktgesundheit (`src/markthealth.js`): `{tag, phase, aufbewahrt, aufzeichnungAb,
+  ampelTage, klassen: [{k, label}], kennzahlen: [{key, label, einheit, wert, ampel: gruen|gelb|rot|offen, basis, grenzen: {gruen, gelb},
+  reihe: [{tag, wert}], detail, erklaerung}], heute, tage: [...], grenzen: {sprung, abschlagSprung}}` – Kennzahlen `halts`,
+  `marktweit`, `abstand`, `lager`, `spruenge`, `skew`, `ersatz`; auch im Export als Abschnitt `marktgesundheit`, siehe BETRIEB.md.
 - `POST /api/clienterr` (Anmeldung optional; 30 je Stunde) `{msg, where}` → `{ok}`. Meldet Browser-Fehler
   (`window.onerror`, `unhandledrejection`) ohne Spieler-Kennung; `where` ohne Abfrageteil. Gezählt je Signatur
   (höchstens 60) im Abschnitt `betrieb.clientFehler`. Der Client meldet höchstens 5 Fehler je Seitenaufruf.
