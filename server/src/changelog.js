@@ -3,6 +3,16 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.202.0',
+    date: '2026-12-16',
+    title: 'Firmenbild als Szene, Regen nur noch einmal',
+    items: [
+      { type: 'fix', text: 'Bei Regen und Schnee stand ein Teil der Tropfen still im Bild, während darüber bewegter Regen lief. Jetzt gibt es nur noch eine Ebene: bewegt, wenn Animationen laufen, sonst ruhend. Nasser Boden und Spiegelungen bleiben.' },
+      { type: 'besser', text: 'Das Firmenbild unter „Meine Firma“, im Firmenporträt und in der Unternehmensansicht ist jetzt eine echte Szene mit Perspektive, Licht nach Tageszeit und Wetter: von der Garage über Büro, Bürohaus und Hochhaus bis zum Campus, für Industrie und Logistik ein Werk.' },
+      { type: 'neu', text: 'Das Firmenbild zeigt laufende Projekte als Erweiterungsbaustelle mit Kran und eine Krise mit Gerüst und dunklen Fenstern. Nachts haben die Fenster unterschiedliches Licht wie echte Büros.' },
+    ],
+  },
+  {
     version: '0.201.0',
     date: '2026-12-16',
     title: 'Straßennetz auf der Karte',
