@@ -160,3 +160,19 @@ test('Spielstand: kompakter Ringpuffer, Neuaufsetzen verschiebt die Tage, beende
   assert.equal(pf.status, 'closed');
   assert.equal(pf.daily, undefined);
 });
+
+test('Nach einem Update mitten am Tag gibt es den Eintrag für heute sofort (ohne auf den nächsten Handelstag zu warten)', async () => {
+  const g = new Game({ store: new Store(dir()) });
+  const { p, pf } = await startup(g);
+  day(g, 3);
+  const snap = JSON.parse(JSON.stringify(g.firm.snapshot()));
+  const sp = snap.list.find((x) => x.id === pf.id);
+  sp.daily = undefined;   // Stand von vor dem Update: noch keine Tageszahlen
+  const F2 = new Firms(g, snap);
+  const q = F2.get(pf.id);
+  assert.equal(q.daily?.log?.length, 1, 'ein Eintrag für heute');
+  assert.equal(q.daily.log[0][0], g.day);
+  const again = new Firms(g, JSON.parse(JSON.stringify(F2.snapshot())));
+  assert.equal(again.get(pf.id).daily.log.length, 1, 'kein doppelter Eintrag beim nächsten Start');
+  assert.ok(p);
+});

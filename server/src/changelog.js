@@ -3,6 +3,14 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.203.1',
+    date: '2026-12-16',
+    title: 'Tageszahlen sofort sichtbar',
+    items: [
+      { type: 'fix', text: 'Die Karte „Tageszahlen“ unter Meine Firma → Geld erschien erst ab dem nächsten Handelstag und fehlte bis dahin ohne Hinweis. Der Eintrag für den laufenden Tag entsteht jetzt sofort; vor dem ersten Eintrag erklärt die Karte, ab wann die Zahlen kommen.' },
+    ],
+  },
+  {
     version: '0.203.0',
     date: '2026-12-16',
     title: 'Tageszahlen für die eigene Firma',

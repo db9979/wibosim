@@ -121,7 +121,10 @@ function projHtml(d) {
 /** Karte „Tageszahlen“ im Reiter „Geld“ */
 export function dailyHtml(f) {
   const d = f.daily;
-  if (!d?.today) return '';
+  if (!d?.today) {
+    if (f.status === 'closed') return '';
+    return card('firmDayCard', 'Tageszahlen', `<p class="small muted">Die Tageszahlen beginnen mit dem nächsten Handelstag (zur Vorbörse). Ab dann siehst du hier Umsatz, Kosten und Ergebnis je Tag, den Verlauf, den Vergleich mit Plan und Branche, Hinweise zum Gegensteuern und die Hochrechnung fürs Quartal.</p>`);
+  }
   const closed = (d.closes ?? [])[0];
   const closeNote = closed ? (closed.full
     ? `Quartal ${esc(closed.label)} ist festgestellt: Die Tage ergeben zusammen genau die berichteten Zahlen (${esc(d.kindLabel)} ${mio(closed.u)}, operativ ${mio(closed.o)}, Sondereffekte ${sMio(closed.sp ?? 0)}); die Abschlussdifferenz von ${sMio(closed.dop ?? 0)} operativ wurde gleichmäßig auf die ${int(closed.n)} Tage verteilt.`

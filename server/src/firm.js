@@ -141,6 +141,11 @@ export class Firms {
       if (pf.status !== 'startup' && pf.status !== 'listed') continue;
       try { I.ensureCashStart(pf, this.stockOf(pf)); } catch (e) { console.warn('[firma/kasse]', e.message); }
     }
+    // Tageszahlen: fehlt der Eintrag für den laufenden Handelstag (z. B. nach einem Update mitten am Tag), gleich anlegen
+    if (!st.dayShift) for (const pf of this.list) {
+      if (pf.status !== 'startup' && pf.status !== 'listed') continue;
+      try { DL.day(this, pf); } catch (e) { console.warn('[firma/tageszahlen]', pf.id, e.message); }
+    }
   }
   /**
    * Zeitpunkt der Gründung für ältere Stände: Buchung „found“ im Journal, sonst Eintrag im Admin-Verlauf. foundedDay ist
