@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.211.1', date: '2026-12-16', title: 'Kursliste: Branchenzeile überdeckt den Spaltenkopf nicht mehr', items: [
+    { type: 'fix', text: 'Beim Blättern in der nach Branche gruppierten Kursliste blieb der Branchenname oben über dem Spaltenkopf „Kürzel“ stehen und Zeilen schienen durch. Der Spaltenkopf ist jetzt deckend, Branchenzeilen laufen normal mit.' },
+  ] },
   { version: '0.211.0', date: '2026-12-16', title: 'reMarkable-Handbuch neu gegliedert, als PDF ohne leere Seiten', items: [
     { type: 'besser', text: 'Das Handbuch für das reMarkable kommt jetzt als PDF in der Seitengröße deines Geräts: feste Seiten, keine leeren Seiten mehr, am Move einspaltig, am Paper Pro zweispaltig.' },
     { type: 'besser', text: 'Neue Gliederung in sieben Teile mit nummerierten Kapiteln, Inhaltsverzeichnis mit Seitenzahlen zum Antippen und Lesezeichen; die Kartenhilfe steht beim passenden Kapitel, das Glossar ist nach Buchstaben geordnet.' },
