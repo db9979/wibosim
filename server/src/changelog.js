@@ -3,6 +3,17 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.196.0',
+    date: '2026-12-16',
+    title: 'reMarkable: Formulare jeden Morgen, ruhiges Raster, Ordner',
+    items: [
+      { type: 'neu', text: 'reMarkable: Auf Wunsch kommen alle Formulare mit Inhalt an jedem Handelstag zusammen mit der Morgenausgabe aufs Gerät (Ordermappe, Tipp-Bogen; Zeichnungsschein nur bei laufendem Börsengang, Stimmzettel nur vor einer Hauptversammlung). Der Durchgang zählt als eine Sendung. Einstellung „Formulare täglich mit der Morgenausgabe“; bei neuen Kopplungen an.' },
+      { type: 'neu', text: 'reMarkable: Ausgefüllte Formulare werden an Handelstagen zusätzlich vor Handelsbeginn, mittags und vor Handelsschluss abgeholt.' },
+      { type: 'besser', text: 'reMarkable: Ordner auf dem Gerät – Zeitung, Mappen, Formulare (mit Erledigt), Tagebuch, Handbuch. Vorhandene Dokumente werden einmal einsortiert, fremde bleiben, wo sie sind.' },
+      { type: 'besser', text: 'reMarkable: Formulare in einem ruhigen Raster mit gleich großen Kästchen. Die Stückzahl der Ordermappe kreuzt du über feste Mengen (1 bis 1.000, „alle“ beim Verkauf) an – so passen 5 Werte auf eine Seite des Move und 7 auf den Paper Pro. Ältere Formulare werden weiter richtig gelesen.' },
+    ],
+  },
+  {
     version: '0.195.0',
     date: '2026-12-16',
     title: 'reMarkable-Unterlagen ohne Leerraum und Abschneiden',
