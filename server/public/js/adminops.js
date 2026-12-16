@@ -103,7 +103,7 @@ function statusBody() {
       <div class="ops-p-h"><b>${esc(p.label)}</b><span class="muted small">${p.perHour ? `${int(p.used)} / ${int(p.perHour)} je Std.` : 'aus (Budget 0)'}</span></div>
       <div class="ops-bar${share >= 1 ? ' full' : share >= 0.8 ? ' near' : ''}" role="meter" aria-label="Budget ${esc(p.label)}" aria-valuemin="0" aria-valuemax="${int(p.perHour)}" aria-valuenow="${int(p.used)}"><i style="width:${(share * 100).toFixed(1)}%"></i></div>
       <div class="ops-p-s small"><span class="up">${int(p.ok)} KI</span><span>${int(p.fallback)} Vorlage</span><span class="${p.failed ? 'down' : 'muted'}">${int(p.failed)} Fehler</span>
-        ${total ? `<span class="muted">${num((p.ok / total) * 100, 0)} % KI</span>` : ''}${p.repaired ? `<span class="muted" title="Satz mit echtem Ort, Geldzahl oder fremder Schrift entfernt statt die Antwort zu verwerfen">${int(p.repaired)} repariert</span>` : ''}${p.retried ? `<span class="muted" title="Nach einer Ablehnung einmal mit dem Grund als Hinweis neu gefragt">${int(p.retried)} zweiter Versuch</span>` : ''}${p.lastMs ? `<span class="muted">zuletzt ${num(p.lastMs / 1000, 1)} s${p.lastAt ? `, ${ago(p.lastAt)}` : ''}</span>` : ''}</div>
+        ${total ? `<span class="muted">${num((p.ok / total) * 100, 0)} % KI</span>` : ''}${p.repaired ? `<span class="muted" title="Satz mit echtem Ort, Geldzahl oder fremder Schrift entfernt statt die Antwort zu verwerfen">${int(p.repaired)} repariert</span>` : ''}${p.retried ? `<span class="muted" title="Nach einer Ablehnung einmal mit dem Grund als Hinweis neu gefragt; übernommen = die zweite Antwort hat die Prüfung bestanden">${int(p.retried)} zweiter Versuch${p.rescued ? `, ${int(p.rescued)} übernommen` : ''}</span>` : ''}${p.lastMs ? `<span class="muted">zuletzt ${num(p.lastMs / 1000, 1)} s${p.lastAt ? `, ${ago(p.lastAt)}` : ''}</span>` : ''}</div>
       ${p.off?.n ? `<div class="ops-p-s small"><span class="muted" title="Texte aus dem Offline-Bestand; Wiederholung = Text enthielt einen Satz aus den letzten Texten desselben Zwecks">${int(p.off.n)} offline</span>${p.off.quote != null ? `<span class="${p.off.quote > 0.1 ? 'down' : 'muted'}">${num(p.off.quote * 100, 0)} % Wiederholung</span>` : ''}${p.off.fehlschlag ? `<span class="down">${int(p.off.fehlschlag)} ohne Text</span>` : ''}</div>` : ''}
       ${rejectsHtml(p)}
       <div class="ops-p-f"><button type="button" class="btn ghost small" data-a="opsProbe" data-purpose="${esc(p.name)}" ${p.probe && !probing ? '' : 'disabled'} title="${p.probe ? 'Beispielanfrage an das Modell schicken und Vorlage, Antwort und Prüfung vergleichen' : 'Noch keine Beispieldaten für diesen Zweck'}">${icon('target')}<span>${probing === p.name ? 'Prüfe …' : 'Probelauf'}</span></button></div></li>`;
@@ -116,6 +116,7 @@ function statusBody() {
       ${kpi('Antworten', int(t.ok), `${int(t.cached)} aus Zwischenspeicher`)}
       ${kpi('Fehler', `<span class="${t.failed ? 'down' : ''}">${int(t.failed)}</span>`, t.unusable ? `davon ${int(t.unusable)} unbrauchbar (Modell erreichbar)` : 'unbrauchbar oder Ausfall')}
       ${kpi('Abgewiesen', int(t.rejected + t.dropped), `${int(t.rejected)} Sperre/Budget · ${int(t.dropped)} verdrängt`)}
+      ${t.retried ? kpi('Zweiter Versuch', int(t.retried), `${int(t.rescued ?? 0)} übernommen`) : ''}
     </div>
     <div class="admin-actions ops-actions">
       <button type="button" class="btn" data-a="opsTest" ${testing ? 'disabled aria-busy="true"' : ''}>${icon('bolt')}<span>${testing ? 'Teste Verbindung …' : 'Verbindung testen'}</span></button>
@@ -123,6 +124,7 @@ function statusBody() {
     </div>
     ${st.lastUnusable ? `<p class="small muted">Letzte unbrauchbare Antwort: ${esc(st.lastUnusable)}</p>` : ''}
     ${testHtml()}
+    ${topRejectsHtml(st.purposes)}
     <h3 class="h4">Zwecke <span class="muted small">(Budget je Stunde, seit Serverstart${nFlag ? ` · ${int(nFlag)} auffällig, oben` : ' · auffällige stehen oben'})</span></h3>
     ${rows ? `<ul class="ops-plist">${rows}</ul>${moreBtn}` : '<p class="muted small">Noch keine Zwecke angemeldet.</p>'}`;
 }
@@ -135,6 +137,30 @@ function rejectsHtml(p) {
   const parts = Object.entries(REJ_KIND).map(([k, l]) => [n(k), l]).filter(([c]) => c).map(([c, l]) => `<span class="ops-rej-n num">${int(c)}</span> ${l}`);
   return `<details class="ops-rej"><summary>${parts.join(' · ')} <span class="muted">– häufigster Grund: ${esc(list[0].reason)}</span></summary>
     <ul>${list.map((r) => `<li><b class="num">${int(r.n)}×</b><span><span class="ops-rej-k k-${esc(r.kind ?? 'abgelehnt')}">${REJ_KIND[r.kind] ?? 'abgelehnt'}</span> ${esc(r.reason)}${r.example ? ` <span class="muted">– zuletzt ${esc(r.example)}</span>` : ''}</span></li>`).join('')}</ul></details>`;
+}
+/** Häufigste Ablehnungsgründe über alle Zwecke: Grund, Art, Anzahl und die Zwecke mit den meisten Fällen */
+function topRejectsHtml(purposes) {
+  const by = new Map();
+  for (const p of purposes) {
+    for (const r of p.rejects ?? []) {
+      const key = `${r.kind ?? 'abgelehnt'}|${r.reason}`;
+      const x = by.get(key) ?? { kind: r.kind ?? 'abgelehnt', reason: r.reason, n: 0, where: [] };
+      x.n += r.n;
+      x.where.push([p.label, r.n, r.example]);
+      by.set(key, x);
+    }
+  }
+  const top = [...by.values()].sort((a, b) => b.n - a.n).slice(0, 8);
+  if (!top.length) return '';
+  const total = [...by.values()].reduce((a, x) => a + x.n, 0);
+  const rows = top.map((x) => {
+    const where = x.where.sort((a, b) => b[1] - a[1]);
+    const ex = where.find((w) => w[2])?.[2];
+    return `<tr><td class="num">${int(x.n)}</td><td><span class="ops-rej-k k-${esc(x.kind)}">${REJ_KIND[x.kind] ?? 'abgelehnt'}</span> ${esc(x.reason)}${ex ? ` <span class="muted small">– zuletzt ${esc(ex)}</span>` : ''}</td>
+      <td class="small">${where.slice(0, 3).map((w) => `${esc(w[0])} <span class="muted num">(${int(w[1])})</span>`).join(', ')}${where.length > 3 ? ` <span class="muted">+${int(where.length - 3)}</span>` : ''}</td></tr>`;
+  }).join('');
+  return `<h3 class="h4">Häufigste Ablehnungsgründe <span class="muted small">(${int(total)} seit Serverstart, alle Zwecke)</span></h3>
+    <div class="scroll-x"><table class="small ops-rej-top"><thead><tr><th class="num">Anzahl</th><th>Grund</th><th>Zwecke (meiste Fälle)</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 /** getrennte Fälle der Statistik: Prüfung abgelehnt, Antwort unbrauchbar, Ausfall */
 const REJ_KIND = { abgelehnt: 'abgelehnt', unbrauchbar: 'unbrauchbar', ausfall: 'Ausfall' };

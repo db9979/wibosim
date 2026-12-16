@@ -273,7 +273,7 @@ export class PopVoice {
   // ---------------------------------------------------------------- gemeinsamer Weg zum Modell
   /** gemeinsame Prüfung (kicheck.js): POP_FORBID, echte Welt, Links, Emoji, KI-Selbstauskunft, Zahlwörter, Zahlen aus den Daten */
   #nums(t, data, why = () => null) {
-    const bad = kiIssue(t, { lang: true, forbid: POP_FORBID, real: REAL, facts: data, tolPct: this.cfg[ROUND_KEY] ?? 0, minDigits: 2 });
+    const bad = kiIssue(t, { lang: true, forbid: POP_FORBID, real: REAL, advice: true, facts: data, tolPct: this.cfg[ROUND_KEY] ?? 0, minDigits: 2 });
     return bad ? why(bad) : t;
   }
   #forbidden(t) { for (const re of POP_FORBID) { const m = String(t).match(re); if (m) return m[0]; } return null; }

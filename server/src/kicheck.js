@@ -88,7 +88,13 @@ export const REAL_BRANDS = word("siemens|basf|bayer|sap|volkswagen|vw|bmw|merced
 export const REAL_PARTIES = word('CDU|CSU|SPD|FDP|AfD|BSW|DGB|IG Metall|Bundestag|Bundesrat|Bundesregierung|Bundeskanzler\\p{L}*|Kanzleramt', 'u');
 /** Anlageempfehlungen und Kursziele – der Kern, den jedes Modul verbietet (Module ergänzen eigene, strengere Muster) */
 export const ADVICE_CORE = word('kaufen Sie|verkaufen Sie|jetzt (?:kaufen|einsteigen)|wir empfehlen|empfehlen wir|(?:Anlage|Kauf|Verkaufs|Halte)empfehlung\\p{L}*|Kursziel\\p{L}*');
+/** direkte Kaufaufforderung an die Leser – auch dort verboten, wo Kursziele und Einstufungen zum Inhalt gehören (Analysten, Coach) */
+export const ADVICE_DIRECT = word('kaufen Sie|verkaufen Sie|jetzt (?:kaufen|verkaufen|einsteigen|zugreifen)|wir empfehlen|empfehlen wir');
 export const REAL = [REAL_MARKETS, REAL_PLACES, REAL_BRANDS];
+/** Hinweis „keine Anlageempfehlung“ (auch „stellt keine Kaufempfehlung dar“): verneint, also keine Empfehlung – fügen Modelle gern an */
+export const DISCLAIMER_RE = /(?<![\p{L}])(?:keine|keinerlei)\s+(?:(?:Anlage|Kauf|Verkaufs|Halte)?empfehlung|Anlageberatung)(?:en)?(?![\p{L}])/giu;
+/** Text ohne verneinte Empfehlungs-Hinweise (für die Muster der Anlageempfehlungen) */
+export const maskDisclaimer = (s) => String(s ?? '').replace(DISCLAIMER_RE, ' Hinweis ');
 const escRe = (x) => String(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** Namen der Firmen und Parteien von Wiborien – für die Muster der echten Welt erlaubt */
 const LEGAL = /\s+(?:AG|SE|GmbH|KGaA|AG & Co\.? KGaA|Holding|Group|Gruppe)$/;
@@ -125,10 +131,34 @@ function stepOf(s) {
   const z = (t.replace(/\D/g, '').match(/0+$/)?.[0].length) ?? 0;
   return 10 ** z;
 }
+/** signifikante Stellen einer geschriebenen Zahl („12“ → 2, „0,5“ → 1, „10.000“ → 1, „12,30“ → 4) */
+function sigOf(s) {
+  const t = String(s).replace(/\.+$/, '');
+  const dec = t.includes(',') || /^\d+\.\d{1,2}$/.test(t);
+  let d = t.replace(/\D/g, '').replace(/^0+/, '');
+  if (!dec) d = d.replace(/0+$/, '');
+  return d.length;
+}
+/** Werte der Zahlen in den Fakten; „12.345“ (JSON-Zahl mit drei Nachkommastellen oder Tausenderpunkt) zählt in beiden Lesarten */
+function factValues(facts) {
+  const out = [];
+  for (const raw of String(facts ?? '').match(NUM_RE) ?? []) {
+    const v = parseDe(raw);
+    if (v != null) out.push(v);
+    const t = raw.replace(/\.+$/, '');
+    if (/^\d{1,3}\.\d{3}$/.test(t)) out.push(Number(t));
+  }
+  return out;
+}
+/** Abweichung, bis zu der eine korrekt gerundete Zahl mit Nachkommastelle und mindestens zwei signifikanten Stellen als gedeckt gilt (in %) */
+export const ROUND_SIG_PCT = 5;
 /**
  * Jede Zahl des Textes muss in den Fakten vorkommen. Liefert {ok, bad} mit der ersten nicht belegten Zahl.
+ * Gleicher Wert in anderer Schreibweise ist immer gedeckt („15 €“ bei 15,00 €, „1234,5“ bei 1.234,50, „1,05“ bei 1.05).
  * tolPct > 0: gerundete Zahlen sind erlaubt, wenn sie eine Zahl der Fakten korrekt runden und höchstens tolPct %
- * abweichen („rund 10.000“ bei 10.123, „12,3 %“ bei 12,34 %).
+ * abweichen („rund 10.000“ bei 10.123, „12,3 %“ bei 12,34 %); mit Nachkommastelle und mindestens zwei signifikanten
+ * Stellen bis ROUND_SIG_PCT % („1,1“ bei 1,05) – eine falsch gerundete Zahl („1,2“ bei 1,05) bleibt verworfen, ganze
+ * Zahlen („12“ bei 12,34) gelten nur innerhalb von tolPct.
  * minDigits: kürzere Zahlen sind frei (Zeitung: 2 – einstellige Zählwörter; Spielerfirmen, Politik, Märkte: 1).
  */
 export function factsCheck(text, facts, tolPct = 0, { minDigits = 2 } = {}) {
@@ -138,14 +168,32 @@ export function factsCheck(text, facts, tolPct = 0, { minDigits = 2 } = {}) {
   for (const raw of String(text ?? '').match(NUM_RE) ?? []) {
     const n = norm(raw);
     if (!n || n.length < minDigits || allowed.has(n)) continue;
-    if (tol > 0) {
-      vals ??= (String(facts ?? '').match(NUM_RE) ?? []).map(parseDe).filter((v) => v);
-      const v = parseDe(raw), step = stepOf(raw);
-      if (v != null && vals.some((f) => Math.abs(v - f) <= step / 2 + 1e-9 && Math.abs(v - f) <= tol * Math.abs(f) + 1e-9)) continue;
+    vals ??= factValues(facts);
+    const v = parseDe(raw);
+    if (v != null && vals.some((f) => Math.abs(v - f) <= 1e-9 * Math.max(1, Math.abs(f)))) continue;
+    if (tol > 0 && v != null) {
+      const step = stepOf(raw);
+      const lim = step < 1 && sigOf(raw) >= 2 ? Math.max(tol, ROUND_SIG_PCT / 100) : tol;
+      if (vals.some((f) => Math.abs(v - f) <= step / 2 + 1e-9 && Math.abs(v - f) <= lim * Math.abs(f) + 1e-9)) continue;
     }
     return { ok: false, bad: raw.replace(/\.+$/, '') };
   }
   return { ok: true, bad: null };
+}
+/** Kommt der Wert x (Zahl) im Text vor – in irgendeiner Schreibweise („15 €“, „15,00 €“, „15.0“)? */
+export function hasValue(text, x) {
+  const want = Number(x);
+  if (!Number.isFinite(want)) return false;
+  return (String(text ?? '').match(NUM_RE) ?? []).some((raw) => { const v = parseDe(raw); return v != null && Math.abs(v - Math.abs(want)) <= 1e-9 * Math.max(1, Math.abs(want)); });
+}
+/** Steht der Firmenname im Text – voll oder ohne Rechtsform (mindestens 4 Zeichen, „Novalith Systems“ für „Novalith Systems AG“)? */
+export function nameIn(text, name) {
+  const low = String(text ?? '').toLowerCase();
+  const full = String(name ?? '').trim().toLowerCase();
+  if (!full) return true;
+  if (low.includes(full)) return true;
+  const short = full.replace(/\s+(?:ag|se|gmbh|kgaa|ag & co\.? kgaa|holding|gruppe|group)$/, '');
+  return short !== full && short.length >= 4 && low.includes(short);
 }
 /** Wie factsCheck, nur ja/nein */
 export function factsOnly(text, facts, tolPct = 0) { return factsCheck(text, facts, tolPct).ok; }
@@ -169,7 +217,8 @@ export function kiIssue(t, o = {}) {
     return null;
   };
   const real = o.real === true ? REAL : (o.real || []);
-  const bad = hit([...(o.base === false ? [] : BASE), ...(o.advice ? [ADVICE_CORE] : []), ...(o.forbid ?? [])], s)
+  const bad = hit([...(o.base === false ? [] : BASE), ...(o.forbid ?? [])], s)
+    ?? (o.advice ? hit([ADVICE_CORE], maskDisclaimer(s)) : null)
     ?? (real.length ? hit(real, maskNames(s, o.allow)) : null);
   if (bad) return bad;
   if (o.words !== false) { const w = numberWord(s); if (w) return `Zahl als Wort: „${clip(w)}“`; }

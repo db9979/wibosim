@@ -18,6 +18,12 @@
 // - Sprachprüfung (kisprache.js) für jede Antwort, vor der Prüfung des Aufrufers: fremde Schriften, englische
 //   Satzbausteine und zusammengeklebte Wörter führen zur Ablehnung (Rückfall auf die Vorlage). Abschalten nur mit
 //   o.lang === false (z. B. wenn die Antwort keine deutschen Fließtexte enthält).
+// - Zweiter Versuch: Verwirft die Prüfung eine Antwort, fragt der Hub einmal neu – mit der abgelehnten Antwort und dem
+//   konkreten Grund als Hinweis (retryHint). Die neue Antwort durchläuft dieselbe Prüfung; der Versuch zählt aufs
+//   Stundenbudget, Hintergrundtexte nur bei kurzer Warteschlange (settings.news.llmRetry, llmRetryQueueMax; je Anfrage
+//   o.retry === false). Statistik: retried (zweite Versuche), rescued (davon übernommen).
+// - Form statt Inhalt: askText nimmt den Text auch unter anderem Feldnamen („Text“, „antwort“, einziges Textfeld –
+//   textField); kleine JSON-Formfehler repariert newsanalysis.js (extractJson).
 
 import { languageIssueDeep } from './kisprache.js';
 
@@ -42,6 +48,40 @@ export function cleanText(s, max = 600) {
     t = end > max * 0.5 ? cut.slice(0, end + 1) : `${cut.replace(/\s+\S*$/, '')} …`;
   }
   return t;
+}
+
+/** Hinweis zur Form der JSON-Antwort (häufige Formfehler kleiner Modelle) */
+export const JSON_HINT = 'Absätze im Text als \\n, Anführungszeichen im Text als „…“.';
+
+/** Feldnamen, unter denen Modelle den Text statt „text“ liefern */
+const TEXT_KEYS = ['text', 'antwort', 'inhalt', 'content', 'message', 'nachricht', 'meldung', 'fazit', 'absatz', 'beitrag', 'kommentar', 'zusammenfassung'];
+/**
+ * Text aus einer Antwort mit anderem Feldnamen holen: „Text“, „antwort“ … (Groß/klein egal) oder das einzige Feld mit
+ * einem Text. Nur die Form – geprüft wird der Text danach wie jeder andere. null, wenn nichts eindeutig passt.
+ */
+export function textField(obj) {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
+  const entries = Object.entries(obj).filter(([, v]) => typeof v === 'string' && v.trim());
+  for (const k of TEXT_KEYS) { const e = entries.find(([key]) => key.toLowerCase() === k); if (e) return e[1]; }
+  return entries.length === 1 && Object.keys(obj).length <= 2 ? entries[0][1] : null;
+}
+
+/**
+ * Hinweis für den zweiten Versuch nach einer Ablehnung: der konkrete Grund und was zu tun ist. Die neue Antwort durchläuft
+ * dieselbe Prüfung – der Hinweis lockert nichts.
+ */
+export function retryHint(reason) {
+  const r = String(reason ?? '');
+  let todo = 'Behebe genau diesen Punkt und lass alles andere, wie es war.';
+  if (/Zahl nicht in den Daten|Zahl im Text|Kursziel fehlt|Gewinnerwartung fehlt/.test(r)) todo = 'Übernimm Zahlen genau so, wie sie in den Daten stehen (gleiche Ziffern), oder lass die Zahl weg. Rechne nichts aus und erfinde keine Zahlen.';
+  else if (/Zahl als Wort/.test(r)) todo = 'Schreib Zahlen in Ziffern wie in den Daten, nie als Wörter.';
+  else if (/verbotenes Wort|fremder Name|fremde (?:Firma|Person|Einstufung)|Empfehlung|Kursprognose/.test(r)) todo = 'Lass diese Stelle weg. Nenne nur Namen aus den Daten – keine echten Firmen, Länder, Städte, Börsen oder Personen – und gib keine Kauf- oder Verkaufsempfehlung.';
+  else if (/zu kurz/.test(r)) todo = 'Schreib etwas ausführlicher, in ganzen Sätzen.';
+  else if (/zu lang/.test(r)) todo = 'Fasse dich kürzer.';
+  else if (/fehlt|nicht alle/.test(r)) todo = 'Nimm den fehlenden Teil genau so auf, wie er in den Daten steht.';
+  else if (/Sprach|Sprache|englisch|Schrift|Wort/.test(r)) todo = 'Schreib in einfachem, korrektem Deutsch ohne englische Wörter und ohne zusammengeklebte Wörter.';
+  else if (/kein Feld|keine JSON|JSON/.test(r)) todo = 'Antworte nur mit dem JSON-Objekt in der verlangten Form.';
+  return `Deine Antwort wurde verworfen. Grund: ${cleanText(r, 160)}. ${todo} Antworte erneut in derselben Form, nur mit dem JSON-Objekt.`;
 }
 
 export class LlmHub {
@@ -230,6 +270,7 @@ export class LlmHub {
       // o.coerce(obj): Antwort in anderer Form (eigene Feldnamen, verschachtelt) in den Text übersetzen – nur Form, keine Prüfung
       let raw = typeof obj?.text === 'string' ? obj.text : null;
       if (raw == null && o.coerce && obj && typeof obj === 'object') { try { raw = o.coerce(obj); } catch { raw = null; } }
+      if (raw == null) raw = textField(obj);   // anderer Feldname („Text“, „antwort“) oder genau ein Textfeld – nur Form
       if (typeof raw !== 'string') return why(obj && typeof obj === 'object' ? 'kein Feld „text“ in der Antwort' : 'keine JSON-Antwort');
       const t = cleanText(raw, maxLen);
       if (t.length < minLen) return why(`zu kurz: ${t.length} Zeichen, mindestens ${minLen}`);
@@ -243,7 +284,7 @@ export class LlmHub {
     };
     return {
       messages: [
-        { role: 'system', content: `${sys}\nAntworte NUR mit einem JSON-Objekt {"text": "..."} auf Deutsch, ohne weiteren Text.` },
+        { role: 'system', content: `${sys}\nAntworte NUR mit einem JSON-Objekt {"text": "..."} auf Deutsch, ohne weiteren Text. ${JSON_HINT}` },
         { role: 'user', content: user },
       ],
       o: { ...o, maxTokens: o.maxTokens ? Math.round(o.maxTokens * Math.max(1, k)) : o.maxTokens, validate },
@@ -281,8 +322,8 @@ export class LlmHub {
     return {
       configured: !!this.backend, available: this.available, offline: this.offline,
       breaker: { open: now < this.breaker.openUntil, until: this.breaker.openUntil || null, fails: this.breaker.fails, opened: this.breaker.opened, lastError: this.breaker.lastError },
-      queue: this.queue.length, running: this.running, totals: { ...this.totals, unusable: this.unusable ?? 0 }, lastUnusable: this.lastUnusable ?? null,
-      purposes: [...this.purposes].map(([name, p]) => { this.#roll(p); return { name, label: p.label, perHour: this.#limit(p), used: p.used, ok: p.ok, failed: p.failed, fallback: p.fallback, lastMs: p.lastMs, lastAt: p.lastAt || null, repaired: p.repaired ?? 0, retried: p.retried ?? 0, rejects: this.rejects(name), probe: this.samplers.has(name) || this.lastReq.has(name), off: this.offStats?.(name) ?? null }; }),
+      queue: this.queue.length, running: this.running, totals: { retried: 0, rescued: 0, ...this.totals, unusable: this.unusable ?? 0 }, lastUnusable: this.lastUnusable ?? null,
+      purposes: [...this.purposes].map(([name, p]) => { this.#roll(p); return { name, label: p.label, perHour: this.#limit(p), used: p.used, ok: p.ok, failed: p.failed, fallback: p.fallback, lastMs: p.lastMs, lastAt: p.lastAt || null, repaired: p.repaired ?? 0, retried: p.retried ?? 0, rescued: p.rescued ?? 0, rejects: this.rejects(name), probe: this.samplers.has(name) || this.lastReq.has(name), off: this.offStats?.(name) ?? null }; }),
     };
   }
 
@@ -418,7 +459,25 @@ export class LlmHub {
       if (out == null) err = this.backend.stats?.lastError ?? 'keine Antwort';
       else {
         let why = null;
-        try { val = job.o.validate ? job.o.validate(out, (r) => { why ??= String(r); return null; }) : out; } catch (e) { val = null; why = `Prüfung fehlgeschlagen: ${String(e?.message ?? e).slice(0, 120)}`; }
+        const check = (o2) => {
+          why = null;
+          try { return job.o.validate ? job.o.validate(o2, (r) => { why ??= String(r); return null; }) : o2; } catch (e) { why = `Prüfung fehlgeschlagen: ${String(e?.message ?? e).slice(0, 120)}`; return null; }
+        };
+        val = check(out);
+        // Prüfung abgelehnt: einmal gezielt mit dem Grund als Hinweis neu fragen (gleiche Prüfung, eigenes Budget)
+        if (val == null && why && this.#mayRetry(job, why)) {
+          this.noteReject(job.purpose, why);
+          job.p.retried = (job.p.retried ?? 0) + 1;
+          job.p.used++;
+          this.totals.retried = (this.totals.retried ?? 0) + 1;
+          const msgs = [...job.messages, { role: 'assistant', content: JSON.stringify(out).slice(0, 4000) }, { role: 'user', content: retryHint(why) }];
+          let out2 = null;
+          try { out2 = await this.backend.chat(msgs, { temperature: job.o.temperature ?? 0.7, maxTokens: job.o.maxTokens ?? 400, rethrow: true }); } catch (e) {
+            out2 = null; why = `${e?.unusable ? 'zweiter Versuch unbrauchbar' : 'zweiter Versuch ohne Antwort'}: ${String(e?.message ?? e).slice(0, 120)}`;
+          }
+          if (out2 != null) { val = check(out2); if (val != null) { job.p.rescued = (job.p.rescued ?? 0) + 1; this.totals.rescued = (this.totals.rescued ?? 0) + 1; } }
+          else why ??= 'zweiter Versuch ohne Antwort';
+        }
         if (val == null) { job.p.failed++; job.p.fallback++; this.totals.failed++; this.noteReject(job.purpose, why ?? 'Antwort unbrauchbar'); }   // Prüfung abgelehnt: keine Sicherung
       }
     } catch (e) { err = String(e?.message ?? e).slice(0, 200); }
@@ -436,6 +495,22 @@ export class LlmHub {
       }
     }
     job.resolve(val);
+  }
+
+  /**
+   * Zweiter Versuch nach einer Ablehnung? Nur einmal je Anfrage, wenn eingeschaltet (settings.news.llmRetry, Standard an;
+   * je Anfrage abschaltbar mit o.retry === false, z. B. wenn der Aufrufer selbst neu fragt), das Stundenbudget des Zwecks
+   * noch Platz hat und – für Hintergrundtexte (Vorrang niedrig) – die Warteschlange kurz ist (llmRetryQueueMax, Standard 2),
+   * damit Texte, auf die Spieler warten, nicht leer ausgehen.
+   */
+  #mayRetry(job, why) {
+    const c = this.cfg() ?? {};
+    if (c.llmRetry === false || job.o.retry === false || !this.backend || this.offline) return false;
+    if (/^Prüfung fehlgeschlagen/.test(why)) return false;
+    this.#roll(job.p);
+    if (job.p.used >= this.#limit(job.p)) return false;
+    if (job.prio === PRIO.niedrig && this.queue.length > Math.max(0, c.llmRetryQueueMax ?? 2)) return false;
+    return true;
   }
 
   #ok() { this.breaker.fails = 0; this.breaker.backoffSec = 0; this.breaker.probing = false; }

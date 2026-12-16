@@ -849,6 +849,8 @@ const NEWS_SCHEMA = {
   llmQueueMax:       [num('LLM_QUEUE_MAX', 40), { group: 'KI-Auswertung', label: 'Warteschlange höchstens', unit: 'Anfragen', min: 1, max: 500 }],
   llmBreakerFails:   [num('LLM_BREAKER_FAILS', 3), { group: 'KI-Auswertung', label: 'Sicherung löst aus nach Fehlschlägen in Folge', min: 1, max: 20 }],
   llmBreakerSec:     [num('LLM_BREAKER_SEC', 60), { group: 'KI-Auswertung', label: 'Erste Sperrzeit nach Auslösen (verdoppelt sich bis 30 min)', unit: 's', min: 5, max: 1800 }],
+  llmRetry:          [process.env.LLM_RETRY !== 'off', { group: 'KI-Auswertung', label: 'Nach einer Ablehnung durch die Prüfung einmal mit dem Grund als Hinweis neu fragen (gleiche Prüfung, zählt aufs Stundenbudget des Zwecks)' }],
+  llmRetryQueueMax:  [num('LLM_RETRY_QUEUE_MAX', 2), { group: 'KI-Auswertung', label: 'Zweiter Versuch für Hintergrundtexte nur, solange höchstens so viele Anfragen warten', unit: 'Anfragen', min: 0, max: 100 }],
 };
 
 // Echte Energiedaten (energydata.js, energy.js): Strom und Gas in Deutschland setzen langsam die Richtung für Energie-,

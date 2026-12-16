@@ -1113,10 +1113,60 @@ function stripThink(t) {
   return s.replace(/^\s*<\/think>/i, '');
 }
 
-/** Erstes vollständiges JSON-Objekt aus einem Modelltext holen (Codeblöcke, Text davor/danach, kleine Formfehler) */
+/** Kommas vor schließenden Klammern entfernen (nur außerhalb von Zeichenketten) */
+function dropTrailingCommas(x) {
+  let out = '', inStr = false, esc = false;
+  for (let i = 0; i < x.length; i++) {
+    const ch = x[i];
+    if (inStr) { out += ch; if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === '"') inStr = false; continue; }
+    if (ch === '"') { inStr = true; out += ch; continue; }
+    if (ch === ',' && /^\s*[}\]]/.test(x.slice(i + 1))) continue;
+    out += ch;
+  }
+  return out;
+}
+/** Steuerzeichen (Zeilenumbruch, Tabulator) innerhalb von Zeichenketten schützen – JSON erlaubt sie dort nicht roh */
+function escapeControls(x) {
+  let out = '', inStr = false, esc = false;
+  for (const ch of x) {
+    if (inStr) {
+      if (esc) { esc = false; out += ch; continue; }
+      if (ch === '\\') { esc = true; out += ch; continue; }
+      if (ch === '"') { inStr = false; out += ch; continue; }
+      out += ch === '\n' ? '\\n' : ch === '\r' ? '' : ch === '\t' ? ' ' : ch;
+      continue;
+    }
+    if (ch === '"') inStr = true;
+    out += ch;
+  }
+  return out;
+}
+/** typografische Anführungszeichen als JSON-Zeichen („“ statt ""): nur, wenn das Objekt gar keine geraden Anführungszeichen hat */
+function typoDelims(x) {
+  if (x.includes('"')) return x;
+  return x.replace(/([{,:\[]\s*)[\u201c\u201d\u201e]/g, '$1"').replace(/[\u201c\u201d](\s*[:,}\]])/g, '"$1');
+}
+const REPAIRS = [(x) => x, dropTrailingCommas, escapeControls, (x) => escapeControls(dropTrailingCommas(x)), (x) => escapeControls(dropTrailingCommas(typoDelims(x)))];
+/**
+ * Rettung eines Objekts mit genau einem Textfeld, dessen Wert ungeschützte Anführungszeichen enthält
+ * ({"text": "Er sagte "gut" dazu"}): Wert vom ersten bis zum letzten Anführungszeichen nehmen.
+ */
+function salvageSingle(t) {
+  const m = String(t).trim().match(/^\{\s*["\u201c\u201d]([A-Za-z_][\w]{0,30})["\u201c\u201d]\s*:\s*["\u201c\u201e]([\s\S]*)["\u201c\u201d]\s*,?\s*\}$/);
+  if (!m || /"\s*,\s*"[A-Za-z_]\w*"\s*:/.test(m[2])) return null;
+  let v = m[2].replace(/\\"/g, '"');
+  try { v = JSON.parse(`"${v.replace(/\\(?!["\\/bfnrtu])/g, '\\\\').replace(/"/g, '\\"').replace(/\r?\n/g, '\\n').replace(/\t/g, ' ')}"`); } catch { return null; }
+  return { [m[1]]: v };
+}
+
+/**
+ * Erstes vollständiges JSON-Objekt aus einem Modelltext holen (Codeblöcke, Text davor/danach, kleine Formfehler:
+ * Komma am Ende, Zeilenumbruch in einer Zeichenkette, typografische Anführungszeichen als JSON-Zeichen, ungeschützte
+ * Anführungszeichen in einem einzelnen Textfeld)
+ */
 export function extractJson(text) {
   const t = stripThink(text).replace(/```(?:json)?/gi, '');
-  for (let start = t.indexOf('{'); start >= 0; start = t.indexOf('{', start + 1)) {
+  for (let start = t.search(/[{]/); start >= 0; start = t.indexOf('{', start + 1)) {
     let depth = 0, inStr = false, esc = false, closed = false;
     for (let i = start; i < t.length; i++) {
       const ch = t[i];
@@ -1126,14 +1176,21 @@ export function extractJson(text) {
       else if (ch === '}' && --depth === 0) {
         closed = true;
         const cand = t.slice(start, i + 1);
-        for (const fix of [(x) => x, (x) => x.replace(/,\s*([}\]])/g, '$1').replace(/[\u201c\u201d\u201e]/g, '"')]) {
+        for (const fix of REPAIRS) {
           try { const o = JSON.parse(fix(cand)); if (o && typeof o === 'object' && !Array.isArray(o)) return o; } catch { /* nächster Versuch */ }
         }
+        const o = salvageSingle(cand);
+        if (o) return o;
         break;
       }
     }
-    // abgeschnittenes JSON-Objekt (Tokenlimit): kein inneres Teilobjekt (z. B. einen einzelnen Meilenstein) als Antwort nehmen
-    if (!closed && /^\{\s*"/.test(t.slice(start))) return null;
+    if (!closed) {
+      // ungerade Zahl ungeschützter Anführungszeichen: die Klammer am Ende schließt das Objekt
+      const end = t.lastIndexOf('}');
+      if (end > start) { const o = salvageSingle(t.slice(start, end + 1)); if (o) return o; }
+      // abgeschnittenes JSON-Objekt (Tokenlimit): kein inneres Teilobjekt (z. B. einen einzelnen Meilenstein) als Antwort nehmen
+      if (/^\{\s*"/.test(t.slice(start))) return null;
+    }
   }
   return null;
 }

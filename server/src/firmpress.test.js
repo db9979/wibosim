@@ -185,7 +185,7 @@ test('Sprachmodell: gültiger Text ersetzt die Vorlage, fremde Zahlen, echte Nam
     calls = stub(g2, text.replaceAll(s.name, s2.name));
     const x = g2.firmPress.release(s2, { kind: 'warning', level: 'pm', facts: FACTS.warning, ceo });
     await g2.firmPress.ready;
-    assert.equal(calls.length, 1, `Fall ${i}: gefragt`);
+    assert.equal(calls.length, 2, `Fall ${i}: gefragt, dann einmal mit dem Grund als Hinweis neu`);
     const y = g2.firmPress.item(x.id);
     assert.equal(y.by, 'vorlage', `Fall ${i}: Vorlage bleibt`);
     assert.deepEqual(y.paras, x.paras);
