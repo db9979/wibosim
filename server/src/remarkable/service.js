@@ -106,7 +106,7 @@ export const KIND_NAME = {
   abholen: 'Formulare abholen', formulare: 'Formulare des Tages',
   beschluss: 'Beschlussbogen',
   analyse: 'Analystenmappe',
-  tippabend: 'Tipp-Bogen am Abend', tippstart: 'Tipp-Bogen nach Börsenstart', aufraeumen: 'Abgelaufene Formulare wegräumen',
+  tippabend: 'Tipp-Bogen am Abend', tippstart: 'Tipp-Bogen nach Börsenstart', ersatz: 'Neues Formular nach dem Bestätigen', aufraeumen: 'Abgelaufene Formulare wegräumen',
 };
 /** Einstellung „Abgelaufene Formulare“ */
 export const EXPIRED_MODES = ['entfernen', 'verschieben'];
@@ -134,6 +134,8 @@ const ARCHIVE_PER_JOB = 10;          // je Auftrag höchstens so viele Formulare
 const TIP_JOBS = new Set(['tippabend', 'tippstart']);
 /** Tipp-Bogen nach Börsenstart: so viele Minuten nach der Eröffnung (dann steht die Tagesrunde des Tippspiels) */
 const TIPSTART_AFTER_OPEN_MIN = 15;
+/** Arten, die nach dem Bestätigen (alle Vorschläge entschieden) durch ein leeres Formular ersetzt werden */
+const RENEW_KINDS = new Set(['ordermappe', 'zeichnung', 'tippbogen', 'stimmzettel', 'beschluss']);
 export const TIMED = ['kurier', 'woche', 'abend', 'wochenbericht'];
 const WITH_REF = new Set(['mappe', 'prospekt', 'hv', 'vorstand']);
 /** auf Knopfdruck erlaubt (zählen zur Tagesgrenze) */
@@ -342,7 +344,7 @@ export class Remarkable {
     this.snap = null;              // Kursursachen vom letzten Handelsschluss
     this.stats = { kopplungen: 0, entkoppelt: 0, versendet: 0, fehler: 0, abgelaufen: 0, wiederholt: 0, aufgegeben: 0, vorschau: 0, aufrufe: 0, aufraeumen: 0, gedrosselt: 0, fehlerArten: {}, jeArt: {}, satzMs: 0, satzMaxMs: 0,
       abgeholt: 0, heruntergeladen: 0, unveraendert: 0, vorschlaege: 0, bestaetigt: 0, verworfen: 0, verfallen: 0, tagebuchSeiten: 0, dokFehler: 0, verschoben: 0, erledigtVerschoben: 0, abholTermine: 0,
-      abholFristen: 0, entfernt: 0, tippZuSpaet: 0 };
+      abholFristen: 0, entfernt: 0, tippZuSpaet: 0, ersetzt: 0 };
     this.binOk = null;             // Programm vorhanden? (zwischengespeichert)
     cleanStale(tmpBase);           // Arbeitsordner eines abgestürzten Laufs
     this.autoPump = false;         // routes/remarkable.js schaltet es ein
@@ -682,12 +684,13 @@ export class Remarkable {
     const before = text;
     try {
       if (job.kind === 'aufraeumen') { await this.#cleanupJob(job, conf, before); return; }
-      if (job.kind === 'abholen' || job.kind === 'formulare' || job.kind === 'tippabend' || job.kind === 'tippstart') {
+      if (job.kind === 'abholen' || job.kind === 'formulare' || job.kind === 'tippabend' || job.kind === 'tippstart' || job.kind === 'ersatz') {
         // Rückkanal: ausgefüllte Formulare und Tagebuch herunterladen und auswerten (nichts wird gehandelt); Formulare des
         // Tages (bzw. Tipp-Bogen am Abend): erst abholen, dann die neuen aufs Gerät, dann die abgelösten weg
-        const daily = job.kind === 'formulare' || TIP_JOBS.has(job.kind);
+        const daily = job.kind === 'formulare' || TIP_JOBS.has(job.kind) || job.kind === 'ersatz';
         const fresh = daily ? this.#dailyForms(job, p, rec) : null;
-        if (fresh && !fresh.length) { rec.last = { ...(rec.last ?? {}), [job.kind]: job.key }; this.#save(job.pid); return; }
+        // Ersatz ohne neuen Inhalt: das erledigte Formular trotzdem wegräumen (#archive)
+        if (fresh && !fresh.length && job.kind !== 'ersatz') { rec.last = { ...(rec.last ?? {}), [job.kind]: job.key }; this.#save(job.pid); return; }
         let sent = 0;
         await withRmapiDir(async (dir) => {
           conf.dir = dir;
@@ -703,7 +706,7 @@ export class Remarkable {
         cur.err = null;
         if (fresh) {
           cur.last = { ...(cur.last ?? {}), [job.kind]: job.key };
-          cur.sent = { kind: job.kind, at: this.now(), name: TIP_JOBS.has(job.kind) ? KIND_NAME[job.kind] : `${sent} Formular${sent === 1 ? '' : 'e'} des Tages`, test: false };
+          cur.sent = { kind: job.kind, at: this.now(), name: TIP_JOBS.has(job.kind) || job.kind === 'ersatz' ? KIND_NAME[job.kind] : `${sent} Formular${sent === 1 ? '' : 'e'} des Tages`, test: false };
           cur.n = (cur.n ?? 0) + 1;
           cur.back = { ...(cur.back ?? {}), gap: FETCH_MIN_MS, at: this.now() };
           this.stats.versendet++;
@@ -797,6 +800,33 @@ export class Remarkable {
     return out;
   }
 
+  /**
+   * Nach dem Bestätigen: Sind alle Vorschläge eines abgeholten Formulars entschieden (bestätigt oder verworfen), gilt es
+   * als erledigt – es verschwindet vom Gerät (bzw. nach Erledigt, Einstellung „Abgelaufene Formulare“) und ein leeres
+   * Formular derselben Art kommt an seine Stelle (Auftrag „ersatz“, zählt nicht zur Tagesgrenze; ohne Inhalt nur das
+   * Wegräumen). Verfallene oder unklare Vorschläge halten es offen, bis sie entschieden sind oder das Formular abläuft.
+   */
+  #maybeRenew(f) {
+    if (!RENEW_KINDS.has(f.kind) || f.state !== 'offen' || f.dir !== SUB.formulare) return false;
+    const props = f.proposals ?? [];
+    if (!props.length || props.some((x) => OPEN_STATES.has(x.status))) return false;
+    f.state = 'erledigt';
+    f.doneAt = this.now();
+    f.renew = true;
+    this.#saveForm(f);
+    this.stats.ersetzt = (this.stats.ersetzt ?? 0) + 1;
+    if (this.unavailable()) return false;
+    return this.enqueue(f.pid, 'ersatz', { free: true, ref: f.id, key: this.editionKey('kurier', this.now()) }) === true;
+  }
+
+  /** Ersatz für ein erledigtes Formular: dieselbe Art, wenn es gerade Inhalt gibt (sonst nichts) */
+  #renewKinds(p, job) {
+    const old = this.forms.get(job.ref);
+    if (!old || old.pid !== p.id || !RENEW_KINDS.has(old.kind)) return [];
+    if (this.#formsOf(p.id).some((f) => f.kind === old.kind && f.id !== old.id && (f.state === 'offen' || f.state === 'wartet') && f.created > old.created)) return [];   // schon ein neueres da
+    try { return formModel(this.g, p, old.kind, { now: this.now(), include: old.kind === 'ordermappe' ? this.#omInclude(p.id) : [], skipQids: this.#tipQidsOpen(p.id) }).rows.length ? [old.kind] : []; } catch { return []; }
+  }
+
   /** Fragen, die schon auf einem offenen (bzw. gerade übertragenen) Tipp-Bogen stehen und noch nicht geschlossen sind */
   #tipQidsOpen(pid, now = this.now()) {
     const out = new Set();
@@ -820,7 +850,8 @@ export class Remarkable {
     const now = this.now(), dev = this.prefsOf(rec).dev;
     const out = [];
     const evening = job.kind === 'tippabend', tipOnly = TIP_JOBS.has(job.kind);
-    for (const kind of this.#dailyKinds(p, job.key, this.prefsOf(rec), tipOnly)) {
+    const kinds = job.kind === 'ersatz' ? this.#renewKinds(p, job) : this.#dailyKinds(p, job.key, this.prefsOf(rec), tipOnly);
+    for (const kind of kinds) {
       let model;
       try { model = formModel(this.g, p, kind, { id: newFormId(kind), now, include: kind === 'ordermappe' ? this.#omInclude(p.id) : [], skipQids: this.#tipQidsOpen(p.id, now) }); } catch { continue; }
       if (kind === 'ordermappe') this.#omTaken(p.id, model);
@@ -1652,6 +1683,7 @@ export class Remarkable {
     Object.assign(pr, { status: 'bestaetigt', values: r.values, open: [], result: r.text, decided: this.now(), updated: this.now() });
     this.#saveForm(f);
     this.stats.bestaetigt++;
+    this.#maybeRenew(f);
     return { ok: true, text: r.text };
   }
 
@@ -1675,6 +1707,7 @@ export class Remarkable {
     Object.assign(pr, { status: 'verworfen', decided: this.now(), updated: this.now() });
     this.#saveForm(f);
     this.stats.verworfen++;
+    this.#maybeRenew(f);
     return this.backView(p);
   }
 

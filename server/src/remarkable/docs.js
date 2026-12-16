@@ -203,7 +203,8 @@ export function mappeModel(g, symbol, p = null, { now = nowOf(g) } = {}) {
     desc: clip(st?.short ?? h.desc ?? '', 700), model: clip(st?.model ?? '', 600), products: (st?.products ?? []).slice(0, 6).map((x) => clip(x, 120)),
     founding: clip(st?.founding ?? '', 900), milestones: (st?.milestones ?? []).slice(-8).map((m) => ({ year: m.year, text: clip(m.text, 160) })),
     chances: (st?.chances ?? []).map((x) => clip(x, 260)), risks: (st?.risks ?? []).map((x) => clip(x, 260)),
-    quarters: (pkg.quarters ?? []).slice(-8).map((q) => ({ label: q.label, revenue: q.revenue, netIncome: q.netIncome, margin: q.margin, eps: q.eps, est: q.est, surprise: q.surprise, div: q.div })),
+    quarters: (pkg.quarters ?? []).slice(-8).map((q) => ({ label: q.label, revenue: q.revenue, netIncome: q.netIncome, margin: q.margin, eps: q.eps, est: q.est, surprise: q.surprise === 0 ? 0 : q.surprise,   // -0 (aus Rundung) als 0, das Modell geht als JSON in den PDF-Worker
+    div: q.div })),
     years: (pkg.years ?? []).map((y) => ({ label: y.label, revenue: y.revenue, netIncome: y.netIncome, margin: y.margin, eps: y.eps, div: y.div })),
     kpi: pkg.kpi ? { ...pkg.kpi } : null,
     chronicle: (pkg.chronicle?.items ?? []).filter((c) => !mentionsReal(`${c.title} ${c.text ?? ''}`, reals)).slice(0, 14).map((c) => ({ day: c.day ?? null, when: Number.isFinite(c.ts) && c.ts > 0 ? dateLong(c.ts, tzOf(g)) : (c.day ? `Tag ${c.day}` : ''), title: clip(c.title, 140), text: clip(c.text ?? '', 260) })),

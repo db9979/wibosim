@@ -357,3 +357,42 @@ test('Tipp-Bogen nach Börsenstart: 15 Minuten nach der Eröffnung mit den Frage
   await rm.drain();
   store.close?.();
 });
+
+// ================================================================ Ersatz nach dem Bestätigen
+test('Nach dem Bestätigen: Formular mit lauter entschiedenen Vorschlägen verschwindet und ein leeres derselben Art kommt', { timeout: 120_000 }, async () => {
+  const { g, store, a, clock } = await world(berlin(2026, 12, 16, 10, 0));
+  const env = envFor();
+  const rm = new S.Remarkable(g, { store, env, fetch: fakeFetch(), cfg: () => cfg, playerGapMs: 0, render: stub });
+  await rm.pair(a, 'abcd2345');
+  rm.setPrefs(a, { hv: { on: false }, prospekt: { on: false }, formulare: { on: false } });
+  rm.sendForm(a, 'ordermappe');
+  await rm.drain();
+  const oms = () => [...rm.forms.values()].filter((f) => f.pid === a.id && f.kind === 'ordermappe');
+  const f = oms()[0];
+  assert.equal(f.state, 'offen');
+  const inCloud = (name) => cloud(env).some((d) => d.path === `/WiBoSim/Formulare/${name}`);
+  assert.ok(inCloud(f.name), 'liegt auf dem Gerät');
+  // zwei erkannte Vorschläge (wie nach dem Abholen)
+  f.proposals = [
+    { id: `${f.id}.r0.x.1`, type: 'order', status: 'offen', values: {}, open: [] },
+    { id: `${f.id}.r1.x.1`, type: 'order', status: 'unklar', values: {}, open: [{ field: 'qty' }] },
+  ];
+  const used = rm.view(a).daily.used;
+  rm.reject(a, f.proposals[0].id);
+  assert.equal(f.state, 'offen', 'ein Vorschlag ist noch offen');
+  assert.ok(!kinds(rm).includes('ersatz'));
+  clock.t += 60_000;
+  rm.reject(a, f.proposals[1].id);
+  assert.equal(f.state, 'erledigt');
+  assert.deepEqual(kinds(rm), ['ersatz']);
+  assert.equal(rm.view(a).daily.used, used, 'zählt nicht zur Tagesgrenze');
+  await rm.drain();
+  assert.ok(!inCloud(f.name), 'das ausgefüllte ist weg');
+  const nu = oms().find((x) => x.id !== f.id);
+  assert.ok(nu && nu.state === 'offen' && inCloud(nu.name), 'ein leeres liegt an seiner Stelle');
+  assert.equal(rm.recs.get(a.id).sent.name, 'Neues Formular nach dem Bestätigen');
+  assert.equal(rm.stats.ersetzt, 1);
+  // Formular ohne Vorschläge (nichts angekreuzt) bleibt, wie es ist
+  assert.equal(nu.state, 'offen');
+  store.close?.();
+});

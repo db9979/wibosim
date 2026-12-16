@@ -553,7 +553,7 @@ export const CARD_HELP = {
     match: ['Vorschläge vom reMarkable', 'reMarkable-Vorschläge'], title: 'Vorschläge vom reMarkable', chapter: 'feierabend', terms: ['Tipp-Bogen', 'Ordermappe'],
     what: 'Was du auf dem reMarkable ankreuzt (Ordermappe, Tipp-Bogen, Analystenmappe, Beschlussbogen), wird beim Abholen zu Vorschlägen. Ausgeführt wird nichts, bevor du es im Spiel bestätigst.',
     how: ['Warten Vorschläge, steht in der Kopfleiste neben der Glocke ein Tablet-Symbol mit der Zahl. Ein Klick öffnet seitlich die Liste: bestätigen, verwerfen oder bei unklaren Kreuzen die gemeinte Antwort wählen.', 'Nach jedem Abholen erscheint einmal unten ein Hinweis „Jetzt prüfen / Später“. Hat sich ein Kurs seit dem Ankreuzen um mehr als 3 % bewegt, steht das dabei.', 'In „Mein Tag“ stehen offene Vorschläge oben unter „Heute fällig“ und zählen bei „zu tun“ mit.', 'Aufs Handy kommt je Abholung eine Mitteilung; abschaltbar unter Benachrichtigungen („reMarkable-Vorschläge“).'],
-    effect: 'Ein Vorschlag gilt so lange wie sein Formular; Tipps nur bis zum Tippschluss ihrer Frage. Beim Bestätigen gelten dieselben Prüfungen wie im Spiel.',
+    effect: 'Ein Vorschlag gilt so lange wie sein Formular; Tipps nur bis zum Tippschluss ihrer Frage. Beim Bestätigen gelten dieselben Prüfungen wie im Spiel. Ist über alle Vorschläge eines Formulars entschieden, verschwindet es vom reMarkable und ein leeres derselben Art kommt an seine Stelle.',
     tip: 'Abgeholt wird zu festen Zeiten und 15 Minuten vor jedem Tippschluss. Wer gleich nach dem Ankreuzen bestätigen will, tippt unter „Vom reMarkable“ auf „Formulare abholen“.',
   },
   firmagehaelter: {

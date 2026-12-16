@@ -113,6 +113,13 @@ eigener Auftrag `tippabend` mit einem Tipp-Bogen, wenn es Fragen gibt, die auf k
 Abendbericht im selben Takt zusammen **eine** Sendung, sonst eine eigene. Einmal je Abend (`last.tippabend`). Am Formular
 steht `evening: true`.
 
+**Ersatz nach dem Bestätigen** (`#maybeRenew`, seit 0.209.1): Sind alle Vorschläge eines abgeholten Formulars
+entschieden (bestätigt oder verworfen; unklare oder offene halten es), gilt es als erledigt: Auftrag `ersatz` (je
+Formular einer, zählt nicht zur Tagesgrenze) räumt es vom Gerät (Einstellung „Abgelaufene Formulare“: entfernen oder
+nach Erledigt) und legt ein leeres Formular derselben Art mit neuer ID hin – nur wenn es gerade Inhalt gibt und noch
+kein neueres derselben Art offen ist. Gilt für Ordermappe, Zeichnungsschein, Tipp-Bogen, Stimmzettel und
+Beschlussbogen; nicht für die Analystenmappe (Lesestoff in `WiBoSim/Mappen`) und die Tagebuch-Vorlage.
+
 **Tipp-Bogen nach Börsenstart** (Einstellung „Tipp-Bogen nach Börsenstart“, `prefs.tippstart.on`, Vorgabe an; wirkt
 nur mit „Formulare täglich“): Die Tagesrunde des Tippspiels entsteht mit der Eröffnung (`predict.onOpen` → `#dayRound`:
 „Schließt der WIBO-10 höher?“ bis Handelsschluss, Zahlen und Zinsentscheid bis zur nächsten Vorbörse) – nach der

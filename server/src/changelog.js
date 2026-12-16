@@ -3,6 +3,13 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.209.1', date: '2026-12-16', title: 'reMarkable: erledigte Formulare werden ersetzt',
+    items: [
+      { type: 'neu', text: 'Hast du alle Vorschläge eines abgeholten Formulars bestätigt oder verworfen, verschwindet das ausgefüllte vom reMarkable und ein leeres derselben Art (Ordermappe, Zeichnungsschein, Tipp-Bogen, Stimmzettel, Beschlussbogen) kommt an seine Stelle. Das zählt nicht zur Tagesgrenze. Gibt es gerade nichts anzukreuzen, wird nur aufgeräumt.' },
+      { type: 'fix', text: 'Analystenmappe: ein seltener Rundungsfall („-0“) bei der Quartalsüberraschung brachte einen Selbsttest durcheinander.' },
+    ],
+  },
+  {
     version: '0.209.0', date: '2026-12-16', title: 'reMarkable: kleinere Kästchen am Move, Hilfe zu den Vorschlägen',
     items: [
       { type: 'besser', text: 'Nach dem Test am reMarkable Move sind die Kästchen dort etwas kleiner (4,2 statt 4,6 mm) und die Zeilen enger; die Bögen wirken ruhiger. Schon verschickte Formulare werden weiter mit ihrer alten Lage ausgewertet.' },
