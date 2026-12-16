@@ -3,6 +3,14 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.198.0',
+    date: '2026-12-16',
+    title: 'Marktgesundheit in der Verwaltung',
+    items: [
+      { type: 'neu', text: 'Verwaltung: Karte „Marktgesundheit“ (Protokoll & Sicherungen → Betrieb). Je Handelstag werden Handelsstopps, marktweite Unterbrechungen, Abstand der Aktien zum inneren Wert, Lager des Market Makers, große Kurssprünge, Sprünge des Preisabschlags und der Anteil der Ersatztexte gemessen – mit Verlauf, Ampel und kurzer Erklärung. Aufbewahrt werden 60 Handelstage; auch im Diagnose-Export.' },
+    ],
+  },
+  {
     version: '0.197.0',
     date: '2026-12-16',
     title: 'Bilder aktualisieren sich ohne Neuladen',
