@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { tapFailures } from './flakyreport.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -48,25 +49,8 @@ function runOnce(n) {
   });
 }
 
-// Liefert fehlgeschlagene Blatt-Tests als "datei:zeile › name".
-function failures(tap) {
-  const lines = tap.split('\n');
-  const res = [];
-  for (let i = 0; i < lines.length; i++) {
-    const m = /^(\s*)not ok \d+ - (.*)$/.exec(lines[i]);
-    if (!m) continue;
-    let loc = '';
-    let isParent = false;
-    for (let j = i + 1; j < lines.length && j < i + 40; j++) {
-      if (/^\s*(not )?ok \d+ - /.test(lines[j])) break;
-      const l = /location: '(.*)'/.exec(lines[j]);
-      if (l && !loc) loc = path.relative(root, l[1].replace(/:\d+$/, ''));
-      if (/failureType: 'subtestsFailed'/.test(lines[j])) isParent = true;
-    }
-    if (!isParent) res.push(`${loc} › ${m[2]}`);
-  }
-  return res;
-}
+// fehlgeschlagene Blatt-Tests als "datei:zeile › name" (gemeinsam mit dem Wochenbericht)
+const failures = (tap) => tapFailures(tap, root);
 
 const count = new Map();
 let bad = 0;
