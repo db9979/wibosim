@@ -3,6 +3,14 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.207.0', date: '2026-12-16', title: 'reMarkable: Vorschläge zum Bestätigen sofort sichtbar',
+    items: [
+      { type: 'neu', text: 'Warten Vorschläge vom reMarkable auf deine Bestätigung, zeigt die Kopfleiste neben der Glocke ein Tablet-Symbol mit Zähler. Ein Klick öffnet seitlich die Liste: bestätigen oder verwerfen, ohne den Posteingang zu suchen.' },
+      { type: 'neu', text: 'Nach jedem Abholen erscheint einmal ein Hinweis „Jetzt prüfen / Später“ mit der Zahl und Art der Vorschläge; hat sich ein Kurs seit dem Ankreuzen um mehr als 3 % bewegt, steht das dabei.' },
+      { type: 'neu', text: 'Offene Vorschläge stehen in „Mein Tag“ oben unter „Heute fällig“ und zählen bei „zu tun“ mit. Aufs Handy kommt je Abholung eine Mitteilung; abschaltbar unter Benachrichtigungen („reMarkable-Vorschläge“).' },
+    ],
+  },
+  {
     version: '0.206.0', date: '2026-12-16', title: 'reMarkable: Tipp-Bogen mit Fristen, Abgelaufenes verschwindet',
     items: [
       { type: 'neu', text: 'Auf dem Tipp-Bogen steht unter jeder Frage, bis wann getippt werden kann (z. B. „Tipp bis morgen 08:00“). Der Bogen gilt bis zur letzten Frist, nicht mehr pauschal drei Tage; im Kopf jedes Formulars steht jetzt die echte Frist.' },
