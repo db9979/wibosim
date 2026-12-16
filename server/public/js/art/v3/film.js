@@ -37,8 +37,24 @@ export function filmOn({ level = 0, reduced = false, hidden = false, v3 = true }
 export function filmSetup(c, p) {
   const r = rng(`${p.key}|film`);
   const T = FILM.tMin + 0.5 * r.int(0, (FILM.tMax - FILM.tMin) * 2);
-  c.film = { T, r, key: p.key, list: [], n: FILM.fixed, used: {}, seq: 0, done: new Map(), reserved: 0, occl: [], roads: [] };
+  c.film = { T, r, key: p.key, list: [], n: FILM.fixed, used: {}, seq: 0, done: new Map(), reserved: 0, occl: [], roads: [], spots: [] };
   return c.film;
+}
+
+/**
+ * Hindernis für Gehende im Film anmelden (Grundriss: Mitte X, Z, halbe Ausdehnung rx, rz in m): Menschen, Bänke,
+ * Fahrzeuge, Material. Die Kulisse meldet beim Planen (vor dem Zeichnen); gelesen wird beim Zeichnen. Ohne Film nichts.
+ */
+export function spot(c, X, Z, rx = 0.45, rz = rx) {
+  if (c.film) c.film.spots.push([X, Z, rx, rz]);
+}
+/**
+ * Ist die Stelle (X, Z) frei von angemeldeten Hindernissen (Abstand m)? Ein Hindernis genau in der Tiefe Z ist die
+ * Figur selbst (sie hat sich dort angemeldet) und zählt nicht.
+ */
+export function clearOf(c, X, Z, m = 0.4) {
+  for (const [sx, sz, rx, rz] of c.film?.spots ?? []) if (sz !== Z && Math.abs(X - sx) < rx + m && Math.abs(Z - sz) < rz + m) return false;
+  return true;
 }
 
 /** passt der Akteur noch ins Budget (Elemente gesamt und je Art)? */
@@ -117,24 +133,85 @@ export function paceFig(c, X, Z, r, o, still, ok = () => true) {
   const sv = still(), look = o.look?.() ?? null;
   const hm = look?.hm ?? o.hm ?? 1.75, Y = o.Y ?? c.ground(X, Z), h = c.sx(hm, Z);
   if (h < FILM.minH || !room(F, 'walk', 2, false)) return sv;
-  // Doppelschritt etwa 1 m (je Körpergröße), Taktzahl gerade (Wende genau zwischen zwei Doppelschritten)
   const wr = rng(`${F.key}|geh|${Math.round(X * 10)}|${Math.round(Z * 10)}`);
+  const t = paceTiming(F, wr, hm);
+  let dir = o.dir ?? wr.sign();
+  const good = (d) => { const x0 = X - (d * t.half) / 2, x1 = X + (d * t.half) / 2; for (let i = 0; i <= 6; i++) { const x = x0 + ((x1 - x0) * i) / 6; if (!ok(x, Z) || Math.abs(c.ground(x, Z) - Y) > 0.05) return false; } return true; };
+  if (!good(dir)) { dir = -dir; if (!good(dir)) return sv; }
+  return paceMover(c, X, Z, wr, { dir, hm, Y, umbrella: o.umbrella, look }, t, { src: 'fig', drop, still: () => sv }) ?? sv;
+}
+/** Takt eines Hin-und-her-Gehenden: Doppelschritt etwa 1 m (je Körpergröße), Taktzahl gerade (Wende genau zwischen zwei Doppelschritten) */
+function paceTiming(F, wr, hm) {
   let K = Math.round(F.T / wr.range(0.92, 1.12));
   if (K % 2) K += 1;
-  const cyc = F.T / K, stride = Math.min(maxStride() / 100 * hm * 0.97, (wr.range(0.92, 1.04) * hm) / 1.75), half = (K / 2) * stride;
-  let dir = o.dir ?? wr.sign();
-  const good = (d) => { const x0 = X - (d * half) / 2, x1 = X + (d * half) / 2; for (let i = 0; i <= 6; i++) { const x = x0 + ((x1 - x0) * i) / 6; if (!ok(x, Z) || Math.abs(c.ground(x, Z) - Y) > 0.05) return false; } return true; };
-  if (!good(dir)) { dir = -dir; if (!good(dir)) return sv; }
-  const Xh = X - (dir * half) / 2;
-  const mk = (n) => walker(c, Xh, Z, wr.fork('figur'), { dir, hm, stride, n, umbrella: o.umbrella, look, Y });
+  const stride = Math.min(maxStride() / 100 * hm * 0.97, (wr.range(0.92, 1.04) * hm) / 1.75);
+  return { K, cyc: F.T / K, stride, half: (K / 2) * stride };
+}
+/** gehende Figur, die um X auf der Tiefe Z hin und her geht (Weg t.half in Richtung o.dir), als Akteur; null: zu groß */
+function paceMover(c, X, Z, wr, o, t, extra = {}) {
+  const Xh = X - (o.dir * t.half) / 2, h = c.sx(o.hm, Z);
+  const mk = (n) => walker(c, Xh, Z, wr.fork('figur'), { dir: o.dir, hm: o.hm, stride: t.stride, n, umbrella: o.umbrella, look: o.look, Y: o.Y, coat: o.coat, kind: o.kind, cap: o.cap });
   let nF = posesFor(h), wk = mk(nF);
-  if (!wk) return sv;
+  if (!wk) return null;
   const nF2 = posesFit(h, wk.box[2] - wk.box[0]);
-  if (!nF2) return sv;
+  if (!nF2) return null;
   if (nF2 !== nF) { nF = nF2; wk = mk(nF); }
-  const dpx = c.sx(half, Z);
-  return mover(c, { kind: 'walk', z: Z, el: 2, frames: wk.frames, shadow: wk.shadow, box: wk.box, fade: wk.fade, foot: wk.foot, src: 'fig', drop, still: () => sv,
-    anim: { t: 'pace', d: dir * dpx, n: nF, cyc, steps: K * nF } }, () => '');
+  const dpx = c.sx(t.half, Z);
+  return mover(c, { kind: 'walk', z: Z, el: 2, frames: wk.frames, shadow: wk.shadow, box: wk.box, fade: wk.fade, foot: wk.foot, ...extra,
+    anim: { t: 'pace', d: o.dir * dpx, n: nF, cyc: t.cyc, steps: t.K * nF } }, () => '');
+}
+
+/**
+ * Gehende auf festen Bahnen einer Szene (nur im Film; das stehende Bild bleibt, wie es ist): Ordner an der Bande,
+ * Passanten auf dem Gehweg vor dem Bauzaun, Arbeiter zwischen Zaun und Rohbau. Eine Bahn ist ein Streifen des Bodens
+ * { z0, z1 (Tiefen), x0, x1 (Weltbreite), ok(X, Z) (begehbar), k (Menschen), o: { coat, kind, cap, hm } }. Jede Figur
+ * geht auf ihrer Tiefe hin und her (wie paceFig): Der ganze Weg ist begehbar, eben und frei von angemeldeten
+ * Hindernissen (spot), in Schritten von 0,25 m geprüft; die Figur steht im Bild und ist groß genug. Die Tiefe steht
+ * beim Planen fest (Reihenfolge der Zeichenaufträge), die Stelle auf der Bahn wird erst beim Zeichnen gesucht: Dann
+ * sind alle Hindernisse gemeldet, auch die Menschen, die renderV3 nach dem Motiv aufstellt. Liefert Zeichenaufträge
+ * (z, f) für die Szene.
+ */
+export function strollers(c, lanes) {
+  const F = c.film;
+  if (!F || !lanes?.length) return [];
+  const out = [], used = [], r = F.r.fork('bahnen');
+  lanes.forEach((L, li) => {
+    for (let i = 0; i < (L.k ?? 1); i++) {
+      const wr = r.fork(`b${li}|${i}`), hm = L.o?.hm ?? wr.range(1.64, 1.86), t = paceTiming(F, wr, hm);
+      if (L.x1 - L.x0 < t.half + 1) continue;
+      // Tiefe: Figur groß genug, Fuß über dem unteren Bildrand, Kopf unter dem oberen
+      let Z = null;
+      for (let k = 0; k < 12 && Z == null; k++) {
+        const z = wr.range(L.z0, L.z1), Y = c.ground(c.camX, z), y = c.p(c.camX, Y, z)[1], h = c.sx(hm, z);
+        if (h >= FILM.minH * 1.1 && y <= H0 - 6 && y - h * 1.1 >= 0 && !used.some((u) => u.lane !== li && Math.abs(u.z - z) < 1)) Z = z;
+      }
+      if (Z == null) continue;
+      const dir = wr.sign(), us = Array.from({ length: 40 }, () => wr()), me = { lane: li, z: Z, a: null, b: null };
+      used.push(me);
+      out.push({ z: Z, f: () => {
+        if (!room(F, 'walk', 2, false)) return '';
+        for (const u of us) {
+          const X = L.x0 + t.half / 2 + 0.5 + u * (L.x1 - L.x0 - t.half - 1);
+          if (used.some((v) => v !== me && v.a != null && Math.abs(v.z - Z) < 1 && X + t.half / 2 > v.a - 1 && X - t.half / 2 < v.b + 1)) continue;
+          const Y = c.ground(X, Z), x = c.p(X, Y, Z)[0];
+          // Weg großteils im Bild
+          if (x < W0 * 0.06 || x > W0 * 0.94) continue;
+          let fine = true;
+          for (let d = -t.half / 2; d <= t.half / 2 + 1e-6 && fine; d += 0.25) {
+            const Xd = X + d;
+            if (!(L.ok?.(Xd, Z) ?? true) || !clearOf(c, Xd, Z) || Math.abs(c.ground(Xd, Z) - Y) > 0.05) fine = false;
+          }
+          if (!fine) continue;
+          me.a = X - t.half / 2; me.b = X + t.half / 2;
+          // der eigene Weg ist für später Gezeichnete (näher an der Kamera) ein Hindernis
+          spot(c, X, Z, t.half / 2 + 0.3, 0.3);
+          return paceMover(c, X, Z, wr, { dir, hm, Y, coat: L.o?.coat, kind: L.o?.kind, cap: L.o?.cap }, t) ?? '';
+        }
+        return '';
+      } });
+    }
+  });
+  return out;
 }
 
 /**
@@ -397,6 +474,33 @@ export function poseLoop(c, kind, Z, box, frames, seq, per, fn, still = fn) {
   if (!F || c.mirror != null) return still();
   const keep = (f) => () => { const nd = c.dims?.length ?? 0, nf = c.feet?.length ?? 0, t = f(); if (c.dims) c.dims.length = nd; if (c.feet) c.feet.length = nf; return t; };
   return mover(c, { kind, z: Z, el: 1, box, src: 'fig', frames: frames.map(keep), consume: true, still, anim: { t: 'frames', n: frames.length, cyc: per, seq } }, fn);
+}
+
+/**
+ * Blitzlicht eines Fotografen: kurzer Lichtblitz am Blitzkopf (Mitte x, y, Radius rad in px), im Takt seiner
+ * Posenfolge seq (je Schlag eine Pose, 0 = Kamera am Auge; die Folge dauert per). Es blitzt nur in Schlägen, in denen
+ * die Kamera ruhig am Auge ist (auch davor und danach): einmal kurz bevor sie sinkt (Bild prüfen) und einmal sonst.
+ * Animiert wird nur die Deckkraft; der Blitz liegt in derselben Ebene wie der Fotograf (gleicher Takt, gleicher
+ * Start). Ohne Film: nichts (das stehende Bild blitzt über die Merkpunkte der Wetterebene).
+ */
+export function flashAt(c, Z, x, y, rad, seq, per) {
+  const F = c.film;
+  if (!F || c.mirror != null || !seq?.length) return '';
+  const S = seq.length, up = (j) => seq[((j % S) + S) % S] === 0;
+  const steady = [];
+  for (let j = 0; j < S; j++) if (up(j - 1) && up(j) && up(j + 1)) steady.push(j);
+  if (!steady.length) return '';
+  const wr = rng(`${F.key}|blitz|${Math.round(x)}|${Math.round(y)}`);
+  // vor dem Senken (letzter ruhiger Schlag vor einer gesenkten Pose), sonst ein beliebiger ruhiger Schlag
+  const before = steady.filter((j) => !up(j + 2));
+  const at = [before.length ? before[0] : wr.pick(steady)];
+  const far = steady.filter((j) => at.every((a) => Math.min(Math.abs(j - a), S - Math.abs(j - a)) >= 4));
+  if (far.length) at.push(wr.pick(far));
+  at.sort((a, b) => a - b);
+  const box = [x - rad, y - rad, x + rad, y + rad];
+  const frame = () => `<circle cx="${r2(x)}" cy="${r2(y)}" r="${r2(rad)}" fill="${c.rg([[0, '#ffffff', 0.95], [0.45, '#e6f0ff', 0.35], [1, '#e6f0ff', 0]])}"/>`;
+  // Mitte des Schlags (die Pose steht dort sicher)
+  return mover(c, { kind: 'flash', z: Z - 0.01, el: 1, box, frames: [frame], anim: { t: 'flash', per, at: at.map((j) => r3((j + 0.5) / S)) } }, () => '');
 }
 
 /**
@@ -704,6 +808,11 @@ function moverHtml(m, i, id, kf, T, W, H) {
     const tf = a.dx ? `translate(${wPc(a.dx)}%,${hPc(a.dy)}%)` : `translateY(${hPc(a.dy)}%)`, hd = r2((a.hold ?? 0) * 50);
     kf.push(hd ? `@keyframes ${nm}{0%,${hd}%,100%{transform:none}${r2(50 - hd)}%,${r2(50 + hd)}%{transform:${tf}}}` : `@keyframes ${nm}{0%,100%{transform:none}50%{transform:${tf}}}`);
     win = `animation:${nm} ${s(a.per)} ease-in-out infinite`;
+  } else if (a.t === 'flash') {
+    // Lichtblitz: aus, an den Stellen at (Anteil der Folge) kurz voll an, dann rasch abklingend (etwa 0,15 s)
+    const k = (v) => r3(Math.min(99.9, v * 100)), d1 = 0.05 / a.per, d2 = 0.15 / a.per;
+    kf.push(`@keyframes ${nm}{0%,100%{opacity:0}${a.at.map((t) => `${k(t - 0.002)}%{opacity:0}${k(t)}%{opacity:1}${k(t + d1)}%{opacity:.18}${k(t + d2)}%{opacity:0}`).join('')}}`);
+    win = `opacity:0;animation:${nm} ${s(a.per)} linear infinite`;
   } else if (a.t === 'rope') {
     kf.push(`@keyframes ${nm}{0%,100%{transform:none}50%{transform:scaleY(${a.sy})}}`);
     org = 'transform-origin:50% 0;';

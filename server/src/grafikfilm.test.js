@@ -186,3 +186,72 @@ test('Gebärden: Rednerin und Fotografen der Pressekonferenz, Händler im Handel
   for (const m of hf.movers) if (m.anim.per) assert.ok(divides(hf.T, m.anim.per));
   assert.ok(filmCount(filmHtml(hf, { grain: 'k' })) <= FILM.maxEl);
 });
+
+test('Stadion und Baustelle: auch aus großer Höhe gehen Menschen (Ordner, Passanten, Arbeiter), nicht nur Autos', () => {
+  const list = [['sport', 'arena'], ['sport', 'anzeigetafel'], ['sport', 'pokal'], ['sport', 'podest'], ['bau', 'rohbau'], ['bau', 'geruest'], ['bau', 'bagger'], ['bau', 'ziegel']];
+  for (const [category, motif] of list) {
+    let n = 0, ok = 0;
+    for (let s = 0; s < 4; s++) {
+      const p = planScene({ w: 1280, h: 720, seed: `mv${s}`, category, motif });
+      if (!v3Supports(p) || p.motif !== motif) continue;
+      const { fm } = film(p);
+      n++;
+      const walk = fm.movers.filter((m) => m.kind === 'walk' && m.cell[3] >= 30);
+      if (walk.length) ok++;
+      for (const m of walk) {
+        assert.equal(m.anim.t, 'pace', `${p.key}: geht hin und her`);
+        assert.ok(near(m.anim.steps / m.n, Math.round(m.anim.steps / m.n)), `${p.key}: Schritte passen zu den Posen`);
+        assert.ok(m.foot, `${p.key}: Fuß am Boden`);
+      }
+    }
+    assert.ok(n >= 2, `${motif}: geprüft ${n}`);
+    assert.equal(ok, n, `${motif}: Gehende in ${ok}/${n}`);
+  }
+  // Baustelle von hoch oben: Gehende neben den Autos
+  let hi = 0;
+  for (let s = 0; s < 30 && hi < 2; s++) {
+    const p = planScene({ w: 1280, h: 720, seed: `hb${s}`, category: 'bau', motif: 'rohbau' });
+    if (!v3Supports(p) || p.motif !== 'rohbau' || p.framing !== 'high') continue;
+    const { fm } = film(p);
+    assert.ok(fm.movers.some((m) => m.kind === 'walk'), `${p.key}: Gehende bei hoher Kamera: ${fm.movers.map((m) => m.kind)}`);
+    hi++;
+  }
+  assert.ok(hi >= 1, 'hohe Kamera kommt vor');
+});
+
+test('Fotografen: Blitz am Blitzkopf der erhobenen Kamera, nie bei gesenkter Kamera', () => {
+  const S = (seq) => seq.length;
+  let n = 0;
+  for (const seed of ['bw4', 'bw1', 'bw7']) {
+    const p = planScene({ w: 1280, h: 720, seed, category: 'politik', motif: 'presse' });
+    if (p.motif !== 'presse') continue;
+    const { fm } = film(p);
+    fm.movers.forEach((m, i) => {
+      if (m.kind !== 'foto') return;
+      const fl = fm.movers[i + 1];
+      assert.equal(fl?.kind, 'flash', `${p.key}: Fotograf ${i} hat seinen Blitz`);
+      n++;
+      // Blitzkopf je Pose (Kamera am Auge, halb gesenkt, vor der Brust)
+      const head = fm.frames[i].map((f) => { const r = f.match(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)" fill="#e8eef4"\/>/); return r && [+r[1] + r[3] / 2, +r[2] + r[4] / 2]; });
+      assert.ok(head[0], `${p.key}: Blitzkopf in Pose 0`);
+      for (let k = 1; k < head.length; k++) if (head[k]) assert.ok(head[k][1] > head[0][1] + 5, `${p.key}: gesenkte Kamera liegt tiefer`);
+      // Blitz sitzt am Blitzkopf der erhobenen Kamera
+      const c = fm.frames[i + 1][0].match(/cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"/).slice(1).map(Number);
+      assert.ok(Math.hypot(c[0] - head[0][0], c[1] - head[0][1]) < 4, `${p.key}: Blitz ${c} am Blitzkopf ${head[0]}`);
+      const bx = fl.box;
+      assert.ok(head[0][0] > bx[0] && head[0][0] < bx[2] && head[0][1] > bx[1] && head[0][1] < bx[3]);
+      // Zeitpunkte: nur mitten in ruhigen Abschnitten mit erhobener Kamera, im Takt der Schleife
+      assert.equal(fl.anim.t, 'flash');
+      assert.ok(divides(fm.T, fl.anim.per));
+      const seq = m.anim.seq, L = S(seq);
+      assert.ok(fl.anim.at.length >= 1);
+      for (const t of fl.anim.at) {
+        const j = Math.floor(t * L);
+        for (const d of [-1, 0, 1]) assert.equal(seq[(j + d + L) % L], 0, `${p.key}: Blitz bei ${t} nur mit Kamera am Auge (${seq})`);
+      }
+    });
+    const html = filmHtml(fm, { grain: 'k' });
+    assert.ok(filmCount(html) <= FILM.maxEl);
+  }
+  assert.ok(n >= 4, `Fotografen geprüft: ${n}`);
+});

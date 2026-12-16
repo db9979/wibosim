@@ -51,6 +51,12 @@ export function solve(S, W, a, b, el, side) {
   return [e, w];
 }
 
+/**
+ * Kamera gesenkt? Die Hand an der Kamera liegt unter Augenhöhe (am Auge: Handgelenk bei 90 bzw. 93,5 Einheiten; vor
+ * der Brust etwa 72): dann sitzt die Kamera in den Händen, und es blitzt nicht.
+ */
+export const camLow = (a) => a.w[1] < 88;
+
 /** Haltungen: Arm-Ziele (Handgelenk, Einheiten im Stehrahmen), Ellbogen, Ebene, Gegenstand. m = führende Seite (±1) */
 export function POSE(name, m = 1, view = 'front') {
   const p = poseOf(name, m, view);
@@ -311,6 +317,7 @@ function bodyRaw(c, x, y, h, o) {
   if (o.scarf && lod > 0) torso += P(`M${pt(-4.4, 86)}Q${pt(0, 83.5)} ${pt(4.4, 86)}L${pt(4.2, 82.5)}Q${pt(0, 80.5)} ${pt(-4.2, 82.5)}z`, o.scarf);
   // ------------------------------------------------ Arme
   const rimS = lod === 2 ? ` stroke="${darken(sleeve, 0.32)}" stroke-width="${F(0.9 * s)}"` : '';
+  const wrist = {};   // Handgelenke im Bild je Seite (Kamera in den gesenkten Händen)
   const armOf = (a, side) => {
     // Schulter nach Bau und Neigung (Kontrapost), Handziel im Rahmen ohne Becken-Verschiebung (Gegenstände der Szenen
     // werden an derselben Stelle gezeichnet)
@@ -319,6 +326,7 @@ function bodyRaw(c, x, y, h, o) {
     const col = side === lit ? lighten(sleeve, 0.05) : darken(sleeve, 0.1);
     const XA = (u, v) => x + (u + (v > HIP ? lean * Math.max(0, Math.min(1.6, (v - HIP) / 30)) : 0)) * s, YA = (v) => y - (v + H0 - (v > HIP ? sink : 0)) * s;
     const sx = XA(S[0], S[1]), sy = YA(S[1]), ex = XA(e[0], e[1]), ey = YA(e[1]), wx = XA(w[0], w[1]), wy = YA(w[1]);
+    wrist[side] = [wx, wy];
     let t = '';
     const pocket = a.hold === 'pocket', tuck = a.hold === 'tuck';   // tuck: Hand unter dem anderen Oberarm (verschränkt)
     // in der Tasche: Unterarm endet an der Hüfte (Hand verdeckt), etwas kürzer
@@ -373,8 +381,9 @@ function bodyRaw(c, x, y, h, o) {
     else if (a.layer === 'top') armsT += t;
     else armsM += t;
   }
-  // Kamera vor dem Gesicht (Fotograf): zwischen den Händen
-  const cam = arms.some((a) => a.hold === 'camera');
+  // Kamera vor dem Gesicht (Fotograf): zwischen den Händen; gesenkt (Bild auf dem Display prüfen) sitzt sie in den
+  // Händen vor der Brust und nicht mehr vor dem Gesicht
+  const camA = arms.find((a) => a.hold === 'camera'), cam = !!camA, low = cam && camLow(camA);
   // ------------------------------------------------ Hals und Kopf
   const rad = 6.65 * s;
   const cx = X(0, 93.35) + (back ? 0 : 0.35 * (o.dir ?? 1) * s), cy = Y(93.35);
@@ -398,13 +407,15 @@ function bodyRaw(c, x, y, h, o) {
   if (o.cap) hs += `<path d="M${F(cx - rad * 1.04)} ${F(cy - rad * 0.3)}Q${F(cx)} ${F(cy - rad * 1.6)} ${F(cx + rad * 1.04)} ${F(cy - rad * 0.3)}z" fill="${o.cap}"/>` + R(cx - rad * 1.18, cy - rad * 0.4, rad * 2.36, rad * 0.22, darken(o.cap, 0.25));
   let camS = '';
   if (cam) {
-    const kx = cx, ky = cy + 0.5 * s;
+    const kx = low ? (wrist[-1][0] + wrist[1][0]) / 2 : cx, ky = low ? (wrist[-1][1] + wrist[1][1]) / 2 - 1.5 * s : cy + 0.5 * s;
     if (back) {
       // von hinten: Kamerakörper breiter als der Kopf (ragt links und rechts heraus), Aufsteckblitz an der Seite m auf
       // einer Schiene, Blitzkopf über Kopfhöhe – fest mit der Kamera verbunden
       const cw = 19 * s, chh = 8.5 * s, fx = kx + m * 7.6 * s;
       camS = R(kx - cw / 2, ky - chh / 2, cw, chh, '#1b1d22', ` rx="${F(1.2 * s)}"`) + R(kx - cw / 2, ky - chh / 2, cw, 1.6 * s, '#2c3038');
       camS += R(fx - 0.7 * s, ky - chh / 2 - 6 * s, 1.4 * s, 6 * s, '#2a2d34') + R(fx - 2.6 * s, ky - chh / 2 - 10.4 * s, 5.2 * s, 4.6 * s, '#22252b') + R(fx - 2.2 * s, ky - chh / 2 - 10 * s, 4.4 * s, 1.5 * s, '#e8eef4');
+      // Mitte des Blitzkopfs melden (Animationsebene: dort blitzt es, und nur bei Kamera am Auge)
+      o.onFlash?.(fx, ky - chh / 2 - 8.1 * s, !low);
     } else {
       const cw = 13 * s, chh = 8 * s;
       camS = R(kx - cw / 2, ky - chh / 2, cw, chh, '#17191e') + R(kx - cw * 0.12, ky - chh / 2 - 2.6 * s, cw * 0.32, 2.6 * s, '#22252b');
@@ -413,8 +424,10 @@ function bodyRaw(c, x, y, h, o) {
   }
   head += tilt && !own ? `<g transform="rotate(${Math.round(tilt)} ${F(cx)} ${F(cy + rad)})">${hs}</g>` : hs;
   if (o.onHead) o.onHead(cx, cy, rad, hs);
-  // Fotograf von hinten: Kamera vor dem Gesicht (also hinter dem Kopf gezeichnet), Hände seitlich sichtbar
-  if (cam && back) head = camS + head;
+  // Fotograf von hinten: Kamera vor dem Gesicht (also hinter dem Kopf gezeichnet), Hände seitlich sichtbar; gesenkt
+  // vor der Brust hinter dem Rumpf (nur der Blitzkopf ragt über die Schulter)
+  if (cam && back && low) armsB = camS + armsB;
+  else if (cam && back) head = camS + head;
   else if (cam) armsT = camS + armsT;
   // Brustbild (hinter Bildschirmen): Arme unterhalb der Schultern sind ohnehin verdeckt
   // Gegenlicht: Kopf und Schulterlinie (der Rumpf hat seine Lichtkante oben)
@@ -466,6 +479,7 @@ function bodyLite(c, x, y, s, o, k) {
   if (k.walking && c.moves && s > 0.4) for (const q of A) c.moves.push([X(q.w[0], q.w[1]), Y(q.w[1]), 5 * s, 0, 2 * s]);
   const armP = (list) => list.length ? `<path d="${list.map((q) => q.d).join('')}" stroke="${darken(top, 0.08)}" stroke-width="${F(4.8 * s)}" stroke-linecap="round" stroke-linejoin="round" fill="none"/>` + (lod > 0 ? list.filter((q) => q.a.hold !== 'pocket' && q.a.hold !== 'tuck').map((q) => C(X(q.w[0], q.w[1]), Y(q.w[1]), 2.2 * s, hand)).join('') : '') : '';
   const under = o.bust ? [] : A.filter((q) => q.a.layer === 'back'), over = A.filter((q) => q.a.layer !== 'back' && (!o.bust || q.a.layer === 'top'));
+  const tc = t.length;   // hier steht die gesenkte Kamera (von hinten hinter Armen und Rumpf)
   t += armP(under);
   t += P(`M${pt(-3.4, 85)}L${pt(-10.5, 83)}L${pt(-12, 77)}L${pt(-8, 62)}L${pt(-hw, hem)}L${pt(hw, hem)}L${pt(8, 62)}L${pt(12, 77)}L${pt(10.5, 83)}L${pt(3.4, 85)}z`, top);
   if (o.vest) t += P(`M${pt(-8.2, 78)}L${pt(-8, 53)}L${pt(8, 53)}L${pt(8.2, 78)}z`, o.vest);
@@ -482,9 +496,14 @@ function bodyLite(c, x, y, s, o, k) {
     if (o.suit) hs += back ? C(cx, cy, rad * 1.14, top) : P(`M${F(cx - rad * 1.14)} ${F(cy + rad * 1.0)}V${F(cy - rad * 0.1)}C${F(cx - rad * 1.14)} ${F(cy - rad * 1.65)} ${F(cx + rad * 1.14)} ${F(cy - rad * 1.65)} ${F(cx + rad * 1.14)} ${F(cy - rad * 0.1)}V${F(cy + rad * 1.0)}H${F(cx + rad * 0.7)}V${F(cy - rad * 0.2)}H${F(cx - rad * 0.7)}V${F(cy + rad * 1.0)}z`, top);
     if (o.headset) hs += `<path d="M${F(cx - rad)} ${F(cy)}C${F(cx - rad)} ${F(cy - rad * 1.4)} ${F(cx + rad)} ${F(cy - rad * 1.4)} ${F(cx + rad)} ${F(cy)}" stroke="#1d1f26" stroke-width="${F(rad * 0.2)}" fill="none"/>`;
   }
-  // Kamera vor dem Gesicht: von hinten hinter dem Kopf (ragt seitlich heraus), von vorn davor
-  const cam = A.some((q) => q.a.hold === 'camera') ? R(cx - (back ? 9.5 : 6.5) * s, cy - 3.5 * s, (back ? 19 : 13) * s, 8 * s, '#17191e') + (back ? R(cx + k.m * 7.6 * s - 2.4 * s, cy - 13.5 * s, 4.8 * s, 10 * s, '#22252b') + R(cx + k.m * 7.6 * s - 2 * s, cy - 13.1 * s, 4 * s, 1.5 * s, '#e8eef4') : '') : '';
-  if (back) t += cam;
+  // Kamera vor dem Gesicht: von hinten hinter dem Kopf (ragt seitlich heraus), von vorn davor; gesenkt in den Händen
+  // vor der Brust (von hinten hinter dem Rumpf, nur der Blitzkopf ragt heraus)
+  const cq = A.find((q) => q.a.hold === 'camera'), low = !!cq && camLow(cq.a);
+  const kx = low ? (X(A[0].w[0], A[0].w[1]) + X(A[1].w[0], A[1].w[1])) / 2 : cx, ky = low ? (Y(A[0].w[1]) + Y(A[1].w[1])) / 2 - 1 * s : cy;
+  const cam = cq ? R(kx - (back ? 9.5 : 6.5) * s, ky - 3.5 * s, (back ? 19 : 13) * s, 8 * s, '#17191e') + (back ? R(kx + k.m * 7.6 * s - 2.4 * s, ky - 13.5 * s, 4.8 * s, 10 * s, '#22252b') + R(kx + k.m * 7.6 * s - 2 * s, ky - 13.1 * s, 4 * s, 1.5 * s, '#e8eef4') : '') : '';
+  if (cq && back) o.onFlash?.(kx + k.m * 7.6 * s, ky - 12.35 * s, !low);
+  if (back && low) t = t.slice(0, tc) + cam + t.slice(tc);
+  else if (back) t += cam;
   t += hs;
   if (o.onHead) o.onHead(cx, cy, rad, hs);
   t += armP(over.filter((q) => q.a.layer === 'top'));

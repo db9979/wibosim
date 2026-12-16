@@ -16,7 +16,7 @@ import { chimney } from './land.js';
 import { funnel, bentTree, stormScene, rainbowScene } from './wetter.js';
 import { bikes } from './platz.js';
 import { hqItems } from './motive.js';
-import { driveBy } from './film.js';
+import { driveBy, spot, clearOf, strollers } from './film.js';
 
 const VEST = ['#f2c230', '#f07a28', '#d8e840'];
 /** Strecke zwischen zwei Weltpunkten */
@@ -437,6 +437,7 @@ export function passers(c, items, za, zb, r, k) {
   if (zb <= za + 0.5) return;
   for (let i = 0; i < k; i++) {
     const Z = r.range(za, zb), X = ((r.range(0.04, 0.96) * c.W - c.cx) * Z) / c.f;
+    spot(c, X, Z, 2.8, 0.45);   // Bewegtbild: Hindernis für Gehende (geht die Person selbst, braucht sie ihren Weg)
     items.push({ z: Z, f: ((X, Z, rr, i) => () => strolling(c, Z, 1.6 + (i % 3) * 0.7, i, () => human(c, X, Z, rr, { back: false })))(X, Z, r.fork(`p${i}`), i) });
   }
 }
@@ -635,8 +636,17 @@ function siteItems(c, p, pl, r, sc, stage = 'rohbau') {
   items.push({ z: Z0 - 4.6, f: () => material(c, X - dir * ir.range(2, 6), Z0 - 4.6, ir, 'stahl') });
   if (stage === 'bagger') items.push({ z: Z0 - 4, f: () => excavator(c, X - dir * bw * 0.25, Z0 - 4, dir, ir) });
   else items.push({ z: Z0 - 3, f: () => material(c, X - dir * (bw * 0.5 - 2), Z0 - 3, ir, 'mulde') });
+  // Bewegtbild: Grundrisse als Hindernisse für Gehende (Lage des Materials wird erst beim Zeichnen ausgewürfelt:
+  // ganzer Bereich); Bauzaun als Linie über die ganze Breite
+  spot(c, gx + dir * 1.5, Zf + 3.75, 5, 1.5);
+  spot(c, dir > 0 ? x1 + 4.5 : x0 - 4.5, Z0 - 2.25, 3.8, 1.4);
+  spot(c, X, Z0 - 1.5, bw * 0.3 + 0.7, 0.6);
+  spot(c, X - dir * 4, Z0 - 4.2, 5.2, 0.5);
+  if (stage === 'bagger') spot(c, X - dir * bw * 0.25 + dir * 2, Z0 - 2.5, 4.8, 1.6);
+  else spot(c, X - dir * (bw * 0.5 - 2), Z0 - 2.1, 2.2, 1);
+  spot(c, 0, Zf + 0.06, 1e4, 0.2);
   const wr = r.fork('arbeiter');
-  for (let i = 0; i < 4; i++) { const Z = Z0 - wr.range(1, 5), Xw = X + wr.range(-bw * 0.45, bw * 0.45); items.push({ z: Z, f: () => worker(c, Xw, Z, wr.fork(`w${i}`), i === 1 ? { hands: [[-14, 70], [12, 50]] } : {}) }); }
+  for (let i = 0; i < 4; i++) { const Z = Z0 - wr.range(1, 5), Xw = X + wr.range(-bw * 0.45, bw * 0.45); spot(c, Xw, Z); items.push({ z: Z, f: () => worker(c, Xw, Z, wr.fork(`w${i}`), i === 1 ? { hands: [[-14, 70], [12, 50]] } : {}) }); }
   // Arbeiter oben auf der Decke (stehen auf der obersten Decke: eigener Boden im Grundriss)
   const yt = (fl - 1) * 3.1 + 0.3;
   if (stage !== 'bagger') for (let i = 0; i < 3; i++) { const Zt = Z0 + 1 + wr.range(0, 3), Xt = x0 + bw * (0.2 + i * 0.3) + wr.range(-1, 1); items.push({ z: Zt, f: () => worker(c, Xt, Zt, wr.fork(`o${i}`), { Y: yt }) }); }
@@ -645,12 +655,23 @@ function siteItems(c, p, pl, r, sc, stage = 'rohbau') {
   for (let i = 0; i < 3; i++) {
     const Zp = Zf - 1.3, Xp = (i % 2 ? 1 : -1) * (bw * 0.55 + 3 + Math.floor(i / 2) * 5.2) + pr.range(-0.5, 0.5);
     if (Math.abs(Xp - gx) < 6) continue;
+    spot(c, Xp, Zp + 0.9, 2.5, 1.1);
     items.push({ z: Zp, f: () => car(c, Xp, Zp, pr.sign(), pr.pick(['#2f5d8a', '#e2e0d8', '#8c2f2f', '#3a3a40', '#9aa2ac']), pr) });
   }
-  for (const sd of [-1, 1]) { const Zl = Zw, Xl = sd * bw * 0.75; items.push({ z: Zl, f: () => lamp(c, Xl, Zl, -sd) }); }
-  for (const sd of [-1, 1]) { const Zt = Zw + 0.4, Xt = sd * (bw * 0.75 + 6); items.push({ z: Zt, f: () => realTree(c, Xt, Zt, r.fork(`baum${sd}`), 9) }); }
+  for (const sd of [-1, 1]) { const Zl = Zw, Xl = sd * bw * 0.75; spot(c, Xl, Zl, 0.3); items.push({ z: Zl, f: () => lamp(c, Xl, Zl, -sd) }); }
+  for (const sd of [-1, 1]) { const Zt = Zw + 0.4, Xt = sd * (bw * 0.75 + 6); spot(c, Xt, Zt, 0.7); items.push({ z: Zt, f: () => realTree(c, Xt, Zt, r.fork(`baum${sd}`), 9) }); }
   passers(c, items, zNear(c, 0, 4) * 1.1, Zw, r.fork('passanten'), 5);
-  return { items, people: 3, keep: (Xp, Zp) => Zp < Zf - 1 };
+  // Bewegtbild: Gehweg vor dem Bauzaun (von hoch oben gesehen) als Bahn für Passanten, hinter dem Zaun eine Bahn
+  // zwischen Material und Container für Arbeiter mit Helm und Warnjacke; frei von allen Grundrissen
+  const walk = (Xq, Zq) => Zq < Zf - 0.7 && clearOf(c, Xq, Zq);
+  const hwf2 = halfW(c, Zw, 1.0), lr = r.fork('bahnen');
+  const lanes = [
+    { z0: Math.max(zNear(c, 0, 12) + 0.3, Zw - 3), z1: Zw - 0.7, x0: -hwf2, x1: hwf2, k: 1, ok: walk },
+    { z0: Zf + 0.9, z1: Z0 - 1.1, x0: Math.max(-hwf, x0 - 8), x1: Math.min(hwf, x1 + 8), k: 1, ok: (Xq, Zq) => Zq > Zf + 0.6 && Zq < Z0 - 0.6,
+      o: { coat: lr.pick(['#f07a28', '#e8d22a']), cap: lr.pick(['#f4f1e8', '#f2c230', '#e8e4dc']), kind: 'jacke' } },
+  ];
+  for (const it of strollers(c, lanes)) items.push(it);
+  return { items, people: 3, keep: (Xp, Zp) => Zp < Zf - 1, walk };
 }
 
 

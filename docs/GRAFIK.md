@@ -654,11 +654,18 @@ Akteure und liefert sie getrennt:
   Kulisse in `c.film.roads` anmeldet: Profil mit Stadtrad (Schutzbleche, Korb) oder Sportrad (Helm, tiefer), Beine per
   Gelenkrechnung an den Pedalen, Kurbel dreht sich, 3 bis 8,5 m/s, Periode T/k; nur wenn die Spur zu mindestens 30 %
   frei liegt, nicht im Schnee. Bilanz (10 Seeds je Kategorie, Straßen-, Markt- und Platzszenen samt Stadtkulisse im
-  Großbild): vorher 44 %, jetzt 79 % mit sichtbarer Menschenbewegung (Rest: Stadion- und Baustellenmotive mit hoher
-  Kamera, wo kein Weg in eine Schleife passt – dort fahren Autos).
+  Großbild): vorher 44 %, jetzt 79 % mit sichtbarer Menschenbewegung. (4) **Bahnen** (`film.js: strollers`) für
+  Stadion und Baustelle, auch von hoch oben: Ordner in Warnjacke an der Bande, Betreuer auf dem Rasen, Passanten auf dem
+  Gehweg vor dem Bauzaun, Arbeiter mit Helm zwischen Zaun und Rohbau. Jede Figur geht auf ihrer Tiefe hin und her
+  (`paceMover` wie `paceFig`); der Weg ist in Schritten von 0,25 m begehbar, eben und frei von Hindernissen, die die
+  Szene vorher mit `spot(c, X, Z, rx, rz)` anmeldet (Mischer, Container, Steine, Bagger, Zaun, Arbeiter, Spieler,
+  Bühne, Bank, aufgestellte Menschen); die Stelle wird erst beim Zeichnen gesucht, wenn alle Hindernisse gemeldet sind.
+  Das stehende Bild bleibt unverändert. Alle acht Stadion- und Baumotive zeigen damit Gehende (vorher 23 von 80 Seeds).
 - **Gebärden** (`poseLoop`): Posen in fester Folge je Schlag (`anim.seq`, Sprung statt Gleiten, `step-end`). Die
   Rednerin am Podium der Pressekonferenz hebt und senkt die offene Hand (saal.js `SPEAK`), Fotografen nehmen die Kamera
-  ab und wieder ans Auge (`FOTO`), der Blitz kommt aus den `flash`-Merkpunkten (nur Deckkraft); Händler im Handelssaal
+  ab und wieder ans Auge (`FOTO`). Bei gesenkter Kamera (`koerper.js: camLow`) hält die Figur sie vor der Brust, der
+  Körper meldet den Blitzkopf über `onFlash`; der Blitz (`flashAt`, Akteur `flash`, nur Deckkraft) sitzt dort und
+  zündet nur mitten in ruhigen Schlägen mit der Kamera am Auge (der Blitz der Wetterebene entfällt im Film); Händler im Handelssaal
   telefonieren und reden dabei mit der freien Hand, geben Handzeichen (offene Hand, Faust, Zeigen) oder jubeln
   (handel.js `gestOf`); das Laufband der Kurse zieht durch (leben.js). Maße und Fußpunkte meldet nur die stehende Fassung.
 - **Hafen:** der Frachter am Kai hebt sich kaum merklich (`moored`, 0,1 m, 0,05°, Periode etwa 6 s), am Bug kräuselt

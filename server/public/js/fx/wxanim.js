@@ -120,6 +120,9 @@ async function film(el, lv) {
     if (!f || !el.isConnected || !active.has(el) || wxLevel(isBig(el)) !== lv || el.querySelector(':scope > .wmv')) return;
     const x = m.filmMount(el, f);
     const wx = el.querySelector(':scope > .wfx');
+    // Fotografen bewegen sich im Film (Kamera am Auge, gesenkt): dann blitzt der Film selbst im Takt ihrer Posen und
+    // an der Kamera; die freien Blitze der Wetterebene (stehendes Bild, Kamera immer am Auge) fallen weg
+    if (wx && f.d.movers.some((m) => m.kind === 'foto' || m.kind === 'flash')) for (const b of wx.querySelectorAll('.wfx-bl')) b.remove();
     if (wx) x.querySelector('.wmv-wx')?.append(wx);
     fit(el, seen.get(el));
     requestAnimationFrame(() => x.classList.add('on'));

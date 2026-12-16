@@ -10,7 +10,7 @@ import { solid, shadowBox, rq, mark } from './bau3.js';
 import { seatedBack, standing } from './figur.js';
 import { head3, headStyle, SKIN3, HAIR3 } from './kopf.js';
 import { body, dress, hallChair, pickPose, POSE } from './koerper.js';
-import { poseLoop } from './film.js';
+import { poseLoop, flashAt } from './film.js';
 import { moodOf, panel, hook } from './raum.js';
 
 const SUITS = ['#2b3550', '#33373f', '#4a505c', '#1f2633', '#5a4a44', '#3a4a5a', '#6a6f78'];
@@ -261,18 +261,26 @@ export function presse() {
         const nd = c.dims?.length ?? 0;
         const m = rr.sign();
         let s;
+        // Blitzkopf, wie koerper.js ihn auf die Kamera am Auge zeichnet (nur diese Lage blitzt)
+        let fl = null;
+        const onFlash = (x, y, up) => { if (up) fl = [x, y]; };
+        const [fx, fy] = c.p(X, c.ground(X, Z), Z), sc = c.sx(hm, Z) / 100, rad = Math.max(6, 18 * sc);
         if (c.film && c.mirror == null) {
           // Bewegtbild: Kamera meist am Auge, ab und zu gesenkt (Bild auf dem Display prüfen) und wieder gehoben
-          const draw = (pz) => () => { const q = fr.fork(key); q.range(1, 2); q(); q.sign(); return standing(c, X, Z, q, { hm, ...dress(q, 'presse'), back: true, kneel, pose: pz, m, shadow: false, noFilm: true }); };
-          const [fx, fy] = c.p(X, c.ground(X, Z), Z), h = c.sx(hm, Z);
+          const draw = (pz) => () => { const q = fr.fork(key); q.range(1, 2); q(); q.sign(); return standing(c, X, Z, q, { hm, ...dress(q, 'presse'), back: true, kneel, pose: pz, m, shadow: false, noFilm: true, onFlash }); };
+          const h = c.sx(hm, Z);
           const ph = (i * 5) % FOTO.length, seq = FOTO.map((_, j) => FOTO[(j + ph) % FOTO.length]);
           s = poseLoop(c, 'foto', Z, [fx - 0.6 * h, fy - 1.1 * h, fx + 0.6 * h, fy + 0.08 * h], [draw('foto'), draw(camPose(-0.5)), draw(camPose(-1))], seq, c.film.T, draw('foto'));
-        } else s = standing(c, X, Z, rr, { hm, ...dress(rr, 'presse'), back: true, kneel, pose: 'foto', m, shadow: false });
+          // Blitz in derselben Ebene und im Takt der Posen: nur, wenn die Kamera am Auge ist; steht der Fotograf still
+          // (Budget), ist sie immer am Auge
+          if (fl) s += flashAt(c, Z, fl[0], fl[1], rad, s.includes('<!--mv') ? seq : FOTO.map(() => 0), c.film.T);
+        } else s = standing(c, X, Z, rr, { hm, ...dress(rr, 'presse'), back: true, kneel, pose: 'foto', m, shadow: false, onFlash });
         // Kniende nicht als stehende Menschen melden (sonst verschiebt sich der Maßstab der Größenprüfung)
         if (kneel && c.dims && c.dims.length > nd) c.dims[c.dims.length - 1][0] = 'Mensch kniend';
-        // Blitzkopf sitzt auf der Kamera (von koerper.js gezeichnet): nur der Merkpunkt für die Animationsebene
-        const [fx, fy] = c.p(X, c.ground(X, Z), Z), sc = c.sx(hm, Z) / 100, cy = fy - (93.6 - (kneel ? 21 : 0)) * sc;
-        hook(c, { t: 'flash', x: fx + m * 7.6 * sc, y: cy - 12.5 * sc, r: Math.max(6, 18 * sc) });
+        // Merkpunkt für die Wetterebene (stehendes Bild: Kamera am Auge); im Film blitzt flashAt
+        const cy = fy - (93.6 - (kneel ? 21 : 0)) * sc;
+        const [bx, by] = fl ?? [fx + m * 7.6 * sc, cy - 12.5 * sc];
+        hook(c, { t: 'flash', x: bx, y: by, r: rad });
         return s;
       })(X, Z, `f${i}`) });
     }

@@ -17,7 +17,7 @@ import { V3M } from './motive.js';
 import { protest } from './figur.js';
 import { tickerItems } from './szenen.js';
 import { wetSheen } from './material.js';
-import { filmSetup, filmFinish, filmSplit, crossers, cyclists, occluder, usedDefs } from './film.js';
+import { filmSetup, filmFinish, filmSplit, crossers, cyclists, occluder, usedDefs, spot } from './film.js';
 
 const FAMILIES = [stadt, wasser, land];
 const FAM = { stadt, wasser, land, innen };
@@ -193,6 +193,8 @@ export function renderV3(p, o = {}) {
     // nicht hinter dem Hauptmotiv, wo es die Figur ganz oder teilweise verdeckt (abgeschnittene Körper)
     if (Z > pl.Z && hiddenBy(c, pl, X, Z)) continue;
     items.push({ z: Z, f: ((X, Z, rr) => () => human(c, X, Z, rr))(X, Z, hr.fork(`m${i}`)) });
+    // Bewegtbild: Hindernis für Gehende auf festen Bahnen (geht die Person selbst, braucht sie ihren Weg)
+    spot(c, X, Z, 2.8, 0.45);
     i++;
   }
   // Bewegtbild: begehbarer Boden für gehende Menschen; draußen gehen im Vordergrund Passanten quer durchs Bild
@@ -216,7 +218,9 @@ export function renderV3(p, o = {}) {
         occluder(c, pl.Z, Math.min(a[0], b[0]) + 2, Math.max(a[0], b[0]) - 2, b[1], a[1]);
       }
       const zMin = Math.max(4.5, (c.f * c.camY) / (H - 8 - c.hz)) + 0.4, zMax = Math.min(sc.zFront ?? 60, 30), zFar = Math.min(sc.zFront ?? 60, 70);
-      for (const it of crossers(c, p, walkOk, zMin, zMax, zFar)) items.push(it);
+      // mres.crossOk: nur dort quer durchs Bild (z. B. an der Seitenlinie, nicht über das Spielfeld)
+      const crossOk = mres?.crossOk ? (X, Z) => walkOk(X, Z) && mres.crossOk(X, Z) : walkOk;
+      for (const it of crossers(c, p, crossOk, zMin, zMax, zFar)) items.push(it);
       if (T.wx !== 'snow') for (const it of cyclists(c, p)) items.push(it);
     }
   }

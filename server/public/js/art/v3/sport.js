@@ -7,6 +7,7 @@ import { groundTex, stains } from './material.js';
 import { standing } from './figur.js';
 import { zNear, halfW, flat, seg, realTree, withFore } from './szenen.js';
 import { cylV, handAt, quad, PLATZ } from './orte.js';
+import { spot, clearOf, strollers } from './film.js';
 
 const lit = (c) => !!(c.T.night || c.T.lamps);
 const hook = (c, o) => { if (c.mirror == null && c.hooks && c.hooks.length < 150) c.hooks.push(o); };
@@ -199,7 +200,7 @@ function sideline(c, items, r, club) {
     { dx: 0.75 * in1 * -1, dz: 0.35, o: { back: false, dir: in1, coat: club[2], kind: 'jacke', pose: 'notiz' } },
     { dx: 1.5 * in1 * -1, dz: 0.6, o: { back: true, dir: in1, coat: club[2], pants: club[3], kind: 'pulli', vest: '#ff8a2a', hands: [[-9, 56], [9, 56]] } },
   ];
-  ppl.forEach(({ dx, dz, o }, i) => { const rr = r.fork(`s${i}`), X = X0 + dx, Z = Z0 + dz; items.push({ z: Z, f: () => standing(c, X, Z, rr, { hm: rr.range(1.68, 1.86), ...o }) }); });
+  ppl.forEach(({ dx, dz, o }, i) => { const rr = r.fork(`s${i}`), X = X0 + dx, Z = Z0 + dz; spot(c, X, Z); items.push({ z: Z, f: () => standing(c, X, Z, rr, { hm: rr.range(1.68, 1.86), ...o }) }); });
   return Z0 + 1.6;
 }
 
@@ -217,6 +218,7 @@ function arenaItems(c, p, pl, r, o = {}) {
   if (o.board) { const w = o.boardW ?? 17, h = w * 0.42; items.push({ z: zs - 0.4, f: () => scoreboard(c, X, st.roofY - 0.2, st.zr - 0.9, w, h, home, away, r.fork('tafel')) }); }
   // Trainerbank am Rand (überdacht, Plexiglas), Ersatzspieler
   const sb = r.sign(), xb = X + sb * r.range(12, 18), zb = zt + 0.5;
+  spot(c, xb, zb + 0.75, 3.3, 0.8);
   items.push({ z: zb, f: () => {
     c.foot('Trainerbank', xb, 0, zb);
     shadowBox(c, xb - 3, xb + 3, zb, zb + 1.4, 2.1, 0, 0.35);
@@ -231,15 +233,30 @@ function arenaItems(c, p, pl, r, o = {}) {
     for (let i = 0; i < k; i++) {
       const Zi = Math.max(zMin, zBall + pr.range(-8, 14)), Xi = xBall + pr.range(-18, 18), rr = pr.fork(`s${i}`), cl = i % 2 ? home : away;
       const run = rr.chance(0.6);
+      // Hindernis im Film; wer läuft, braucht seinen Weg (hin und her, etwa 5 m)
+      spot(c, Xi, Zi, run ? 2.8 : 0.5, 0.5);
       items.push({ z: Zi, f: () => player(c, Xi, Zi, rr, cl, { dir: rr.sign(), back: rr.chance(0.45), walk: run, hands: run ? undefined : [[-12, 52], [12, 52]] }) });
     }
     items.push({ z: zBall + 3, f: () => standing(c, xBall + pr.range(-6, 6), zBall + 3, pr.fork('sr'), { coat: '#1e2024', pants: '#1e2024', kind: 'pulli', dir: pr.sign(), walk: true }) });
+    // Schiedsrichter (Stelle erst beim Zeichnen bekannt: ganzer Bereich) und Ball als Hindernisse im Film
+    spot(c, xBall, zBall + 3, 6 + 2.8, 0.5);
+    spot(c, xBall, zBall, 0.3);
     items.push({ z: zBall, f: () => { const q = c.p(xBall, 0.11, zBall), rr = Math.max(1, c.sx(0.11, zBall)); c.foot('Ball', xBall, 0, zBall); return C(q[0], q[1], rr, '#f4f4f0') + C(q[0] + rr * 0.2, q[1] - rr * 0.2, rr * 0.35, '#2a2c30', O(0.7)); } });
   }
   // vorn: Seitenlinie mit Trainerteam (Kamera am Spielfeldrand), weiße Linie vor ihren Füßen
   const zl = sideline(c, items, r.fork('bank'), home);
   ground += flat(c, [[-hw, zl], [hw, zl], [hw, zl + 0.12], [-hw, zl + 0.12]], 0.012, c.air('#f4f6f2', zl, 0.6));
-  return { items, ground, people: 0, keep: () => false, st, home, away, zs, zt, za: zl, hw };
+  // Bewegtbild: begehbar sind der Rand vorn, das Spielfeld und der Streifen bis zur Bande (frei von Spielern, Bank,
+  // Trainerteam); quer durchs ganze Bild nur vorn an der Seitenlinie (nie über den Platz). Ein Ordner in Warnjacke
+  // geht hinten an der Bande entlang.
+  const walk = (Xq, Zq) => Zq > za + 0.3 && Zq < zt + 1.9 && clearOf(c, Xq, Zq);
+  const lanes = [{ z0: zt + 0.45, z1: zt + 1.6, x0: -hw, x1: hw, k: 1, ok: walk, o: { coat: r.fork('ordner').pick(['#f2c230', '#e8702a']), kind: 'jacke' } }];
+  return { items, ground, people: 0, keep: () => false, walk, crossOk: (Xq, Zq) => Zq < zl - 0.3, lanes, st, home, away, zs, zt, za: zl, hw };
+}
+/** Gehende auf den Bahnen der Szene (nur im Bewegtbild) zu den Zeichenaufträgen */
+function withLanes(c, res) {
+  for (const it of strollers(c, res.lanes)) res.items.push(it);
+  return res;
 }
 
 // ------------------------------------------------------------------------------------------------ Siegerpodest
@@ -301,7 +318,15 @@ function podiumItems(c, p, pl, r) {
   const fr = r.fork('foto');
   for (let i = 0; i < 3; i++) { const Xi = X + (i - 1) * fr.range(2.2, 3) + fr.range(-0.4, 0.4), Zi = Z0 - fr.range(4.5, 6.5), rr = fr.fork(`f${i}`); items.push({ z: Zi, f: () => standing(c, Xi, Zi, rr, { back: true, pose: 'foto', coat: rr.pick(['#2a2c30', '#3a3d44', '#4a4e58']) }) }); }
   fans(c, items, r.fork('fans'), home, { k: 2, fx: r.chance(0.5) ? [0.08, 0.18] : [0.82, 0.92] });
-  return { items, ground, people: 0, keep: () => false };
+  // Bewegtbild: Helferinnen und Kampfrichter gehen hinten über den Innenraum (Rasen), nur seitlich der Rückwand im
+  // Bild (sonst verdeckt), vor der hinteren Laufbahn
+  const lanes = [];
+  if (c.film) {
+    const wl = c.p(X - ww / 2, 0, zw)[0], wr = c.p(X + ww / 2, 0, zw)[0];
+    const ok = (Xq, Zq) => { const sx = c.p(Xq, 0, Zq)[0], m = c.sx(0.8, Zq); return (sx < wl - m || sx > wr + m) && clearOf(c, Xq, Zq); };
+    lanes.push({ z0: Z0 + 5, z1: zs - 9, x0: -hw, x1: hw, k: 2, ok, o: { coat: r.fork('helfer').pick(['#1f4f7a', '#e8702a', '#2e7d4f']), kind: 'jacke' } });
+  }
+  return { items, ground, people: 0, keep: () => false, lanes };
 }
 
 // ------------------------------------------------------------------------------------------------ Pokal
@@ -360,7 +385,15 @@ function trophyItems(c, p, pl, r) {
   }
   // Fotografen vor der Bühne
   const fr = r.fork('foto');
-  for (let i = 0; i < 3; i++) { const Xi = X + (i - 1) * fr.range(2.5, 3.2), Zi = Zb - fr.range(2.6, 4), rr = fr.fork(`f${i}`); items.push({ z: Zi, f: () => standing(c, Xi, Zi, rr, { back: true, pose: 'foto', coat: rr.pick(['#2a2c30', '#3a3d44', '#4a4e58']) }) }); }
+  for (let i = 0; i < 3; i++) { const Xi = X + (i - 1) * fr.range(2.5, 3.2), Zi = Zb - fr.range(2.6, 4), rr = fr.fork(`f${i}`); spot(c, Xi, Zi); items.push({ z: Zi, f: () => standing(c, Xi, Zi, rr, { back: true, pose: 'foto', coat: rr.pick(['#2a2c30', '#3a3d44', '#4a4e58']) }) }); }
+  // Bewegtbild: Bühne als Hindernis; hinter der Bühne gehen Betreuer übers Feld, nur wo die Rückwand sie nicht
+  // verdeckt (seitlich davon im Bild)
+  spot(c, X, Zb + 2, wb / 2 + 0.3, 2.3);
+  if (c.film) {
+    const wl = c.p(X - wb / 2, 0, Zb + 3.6)[0], wr = c.p(X + wb / 2, 0, Zb + 3.6)[0];
+    const beside = (Xq, Zq) => { const sx = c.p(Xq, 0, Zq)[0], m = c.sx(0.8, Zq); return sx < wl - m || sx > wr + m; };
+    res.lanes.push({ z0: Zb + 6, z1: res.zt - 3, x0: -res.hw, x1: res.hw, k: 1, ok: (Xq, Zq) => res.walk(Xq, Zq) && beside(Xq, Zq), o: { coat: r.fork('betreuer').pick(['#1f4f7a', '#2a2c30', home[2]]), kind: 'jacke' } });
+  }
   // Konfetti vor allem (oben dichter)
   const cr = r.fork('konfetti');
   res.front = confetti(c, cr, ['#ffd24a', '#f4f2ec', home[2], '#e8a23a'], 0, c.H * 0.75, c.lite ? 60 : 140);
@@ -522,10 +555,10 @@ function festItems(c, p, pl, r) {
 
 const STADION = (o) => ({ fam: 'stadt', own: true, fit: false, center: true, zMin: o.zMin ?? 36, zMax: o.zMax ?? 56, ...o, pre: (c, p, pl) => { pl.noPlaza = true; pl.noFlags = true; pl.noProps = true; pl.noTrees = true; pl.noPath = true; pl.hw = Math.max(pl.hw, 60); pl.band = [0, pl.Z + 60]; } });
 export const SPORT_M = {
-  'sport:arena': STADION({ dims: { w: 60, h: 16, d: 70 }, frac: 1.0, tf: { wide: 0.5, close: 0.55, low: 0.4, high: 0.6 }, cam: { wide: 3.4, close: 3.0, low: 1.7, high: 11 }, build: (c, p, pl, r) => arenaItems(c, p, pl, r) }),
-  'sport:anzeigetafel': STADION({ dims: { w: 50, h: 16, d: 70 }, frac: 1.0, zMin: 30, zMax: 44, tf: { wide: 0.5, close: 0.55, low: 0.4, high: 0.6 }, cam: { wide: 2.6, close: 2.4, low: 1.5, high: 8 }, build: (c, p, pl, r) => arenaItems(c, p, pl, r, { board: true, rows: 22 }) }),
-  'sport:pokal': STADION({ dims: { w: 50, h: 16, d: 70 }, frac: 1.0, zMin: 30, zMax: 40, tf: { wide: 0.5, close: 0.55, low: 0.4, high: 0.6 }, cam: { wide: 2.2, close: 2.0, low: 1.3, high: 7 }, build: trophyItems }),
-  'sport:podest': STADION({ dims: { w: 24, h: 6, d: 70 }, frac: 1.0, zMin: 13, zMax: 19, tf: { wide: 0.5, close: 0.55, low: 0.4, high: 0.6 }, cam: { wide: 1.9, close: 1.8, low: 1.2, high: 6 }, build: podiumItems }),
+  'sport:arena': STADION({ dims: { w: 60, h: 16, d: 70 }, frac: 1.0, tf: { wide: 0.5, close: 0.55, low: 0.4, high: 0.6 }, cam: { wide: 3.4, close: 3.0, low: 1.7, high: 11 }, build: (c, p, pl, r) => withLanes(c, arenaItems(c, p, pl, r)) }),
+  'sport:anzeigetafel': STADION({ dims: { w: 50, h: 16, d: 70 }, frac: 1.0, zMin: 30, zMax: 44, tf: { wide: 0.5, close: 0.55, low: 0.4, high: 0.6 }, cam: { wide: 2.6, close: 2.4, low: 1.5, high: 8 }, build: (c, p, pl, r) => withLanes(c, arenaItems(c, p, pl, r, { board: true, rows: 22 })) }),
+  'sport:pokal': STADION({ dims: { w: 50, h: 16, d: 70 }, frac: 1.0, zMin: 30, zMax: 40, tf: { wide: 0.5, close: 0.55, low: 0.4, high: 0.6 }, cam: { wide: 2.2, close: 2.0, low: 1.3, high: 7 }, build: (c, p, pl, r) => withLanes(c, trophyItems(c, p, pl, r)) }),
+  'sport:podest': STADION({ dims: { w: 24, h: 6, d: 70 }, frac: 1.0, zMin: 13, zMax: 19, tf: { wide: 0.5, close: 0.55, low: 0.4, high: 0.6 }, cam: { wide: 1.9, close: 1.8, low: 1.2, high: 6 }, build: (c, p, pl, r) => withLanes(c, podiumItems(c, p, pl, r)) }),
   'sport:ziel': { ...PLATZ({ fam: 'stadt', dims: { w: 16, h: 6, d: 26 }, frac: 1.45, keepW: 12, band: 60, tf: { wide: 0.5, close: 0.56, low: 0.38, high: 0.62 }, eye: { high: 9 }, build: finishItems }), cam: { wide: 1.9, close: 1.8, low: 1.1 } },
   'sport:wimpel': withFore({ ...PLATZ({ fam: 'land', dims: { w: 30, h: 6, d: 20 }, frac: 1.7, keepW: 20, band: 40, tf: { wide: 0.5, close: 0.56, low: 0.38, high: 0.62 }, eye: { high: 9 }, build: festItems }) }, { cam: { wide: 1.8, close: 1.7, low: 1.1 }, g: { mood: 'reden' } }),
 };

@@ -131,6 +131,7 @@ function profileKit(c, x0, y0, s, Z, r, o) {
   const hair = lk.hair ?? (hk.grey ? '#b8b4ac' : r.pick(HAIR3));
   const kind = o.kind ?? r.weighted([['jacke', 4], ['mantel', 2], ['pulli', 1.5]]);
   const umb = o.umbrella ? col(o.umbrella, 0.75) : null;
+  const helmet = o.cap ? col(o.cap, 0.75) : null;
   const lit = (c.side ?? 1) * dir;   // Licht von vorn (+1) oder von hinten (−1) im Profil
   const X2 = (u) => x0 + dir * u * s, Y2 = (v) => y0 - v * s;
   const pt = (q) => `${n(X2(q[0]))} ${n(Y2(q[1]))}`;
@@ -225,6 +226,11 @@ function profileKit(c, x0, y0, s, Z, r, o) {
       if (h > 130) t += Ln(`M${pt(q(2.6, 99.2))}Q${pt(q(-2.4, 99.4))} ${pt(q(-4.6, 95))}M${pt(q(1.2, 97.6))}Q${pt(q(-2.6, 97))} ${pt(q(-4, 92))}`, darken(hair, 0.35), lw(0.35), O(0.6));
     }
     if (st === 'zopf' && h > 50) t = P(cap(q(-6, 86), 1.8, q(-6.6, 76), 1.2), darken(hair, 0.08)) + t;
+    // Schutzhelm (Baustelle): Schale über dem Schädel, Schirm vorn über der Stirn
+    if (helmet) {
+      t += P(`M${pt(q(-6.4, 95.2))}C${pt(q(-6.8, 101.6))} ${pt(q(-2.4, 104.8))} ${pt(q(0.8, 104.8))}C${pt(q(4.6, 104.8))} ${pt(q(6.8, 101.4))} ${pt(q(6.6, 96.4))}L${pt(q(9, 95.9))}L${pt(q(8.8, 95))}L${pt(q(-6.4, 94.6))}z`, helmet);
+      if (h > 40) t += Ln(`M${pt(q(-2, 104.2))}Q${pt(q(2, 105.2))} ${pt(q(5.4, 102))}`, lighten(helmet, 0.3), lw(0.6), O(0.6));
+    }
     if (h > 40) {
       // Ohr vor dem Haar, Auge mit Braue, Nasenflügel, Mund
       const ear = [q(0.9, 94.6), q(-0.6, 94.4), q(-1.2, 92.6), q(-0.8, 90.6), q(0.4, 90.4), q(0.9, 92.2)];
