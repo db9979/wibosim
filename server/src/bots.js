@@ -26,6 +26,9 @@ function mmMid(s) {
 /** Wertarten, deren Lagerabschlag mit der Basisvolatilität schrumpft (BALANCING.md 58) */
 const SKEW_BY_VOL = new Set(['commodity', 'fx', 'bond']);
 
+/** Grenze des Lagerabschlags je Wert (Anteil der Mitte); auch für die Messung der Marktgesundheit (markthealth.js) */
+export const mmSkewCap = (s) => (SKEW_BY_VOL.has(s.kind) ? 0.004 * clamp((s.vol ?? 0.3) / 0.3, 0.1, 1) : 0.004);
+
 /**
  * Lagerabschlag des Market Makers (Anteil der Mitte): bei Rohstoffen, Devisen und Anleihen höchstens 0,4 % · vol/0,3
  * (mindestens ein Zehntel davon) – ein fester Abschlag von 0,4 % war bei Gold oder Anleihen größer als eine typische
@@ -33,7 +36,7 @@ const SKEW_BY_VOL = new Set(['commodity', 'fx', 'bond']);
  * Handel wieder zurückgab (BALANCING.md 58).
  */
 export function mmSkew(s) {
-  const cap = SKEW_BY_VOL.has(s.kind) ? 0.004 * clamp((s.vol ?? 0.3) / 0.3, 0.1, 1) : 0.004;
+  const cap = mmSkewCap(s);
   if (s.kind === 'crypto') return clamp((s.mmInv ?? 0) / 20_000, -cap, cap);
   // Abschlag wächst linear mit dem Bestand in Losgrößen (lot: Stückzahlen der Bots wachsen bei billigen Werten mit
   // √(100/Kurs)) und erreicht die Grenze bei MM_SKEW_LOTS_STOCK Losen. Seit Abschnitt 63 auch bei Rohstoffen, Devisen,

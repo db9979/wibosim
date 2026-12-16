@@ -227,12 +227,21 @@ test('Server: Diagnose nur für Admins, gzip mit Dateinamen, Kurzfassung, Audit,
   assert.equal((await call('/api/action/claimAdmin', { method: 'POST', token: ta, body: { code: 'diagcode' } })).status, 200);
   assert.equal((await call('/api/admin/diagnose', { token: tb })).status, 403);
   assert.equal((await call('/api/clienterr', { method: 'POST', token: tb, body: { msg: 'TypeError: x is undefined bei Bodo', where: '/js/app.js:1:2?a=b' } })).status, 200);
+  // Marktgesundheit (markthealth.js): nur für Admins
+  assert.equal((await call('/api/admin/markthealth')).status, 401);
+  assert.equal((await call('/api/admin/markthealth', { token: tb })).status, 403);
+  const mh = await call('/api/admin/markthealth', { token: ta });
+  assert.equal(mh.status, 200);
+  const mhv = JSON.parse(mh.buf);
+  assert.deepEqual(mhv.kennzahlen.map((k) => k.key), ['halts', 'marktweit', 'abstand', 'lager', 'spruenge', 'skew', 'ersatz']);
+  assert.ok(mhv.heute && Array.isArray(mhv.tage));
   const r = await call('/api/admin/diagnose', { token: ta });
   assert.equal(r.status, 200);
   assert.equal(r.headers.get('content-type'), 'application/gzip');
   assert.match(r.headers.get('content-disposition'), /attachment; filename="wibosim-diagnose-[\d.]+-\d{4}-\d{2}-\d{2}\.json\.gz"/);
   const data = JSON.parse(zlib.gunzipSync(r.buf).toString());
   assert.equal(data.format, 'wibosim-diagnose');
+  assert.ok(Array.isArray(data.marktgesundheit?.kennzahlen), 'Marktgesundheit im Export');
   const txt = JSON.stringify(data);
   for (const s of ['Adelheid', 'Bodo', 'adelheid@example.org', 'geheim123', ta, tb]) assert.ok(!txt.includes(s), `Export enthält ${s}`);
   assert.ok(Object.keys(data.betrieb.clientFehler).some((k) => /TypeError/.test(k)));

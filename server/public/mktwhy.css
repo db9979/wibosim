@@ -186,3 +186,18 @@ button.mw-bl { background: none; border: 0; padding: 0; font: inherit; color: va
   .mw-st-n.linkish, .mw-bl.linkish { min-height: 32px; display: inline-flex; align-items: center; }
   .mw-card .btn.small { min-height: 32px; }
 }
+
+/* Marktgesundheit (Admin → Protokoll & Sicherungen → Betrieb, js/adminhealth.js): Kacheln je Kennzahl mit Ampel und Verlauf */
+.mw-sdot.s-offen { background: var(--muted, #888); }
+.mgh-sub { font-size: 0.95rem; margin: 12px 0 6px; }
+.mgh-today { margin-bottom: 12px; }
+.mgh-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 10px; margin: 10px 0; }
+.mgh-tile { min-width: 0; border: 1px solid var(--line); border-left-width: 4px; border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+.mgh-tile.a-gruen { border-left-color: #1f9d55; } .mgh-tile.a-gelb { border-left-color: #d69e2e; } .mgh-tile.a-rot { border-left-color: #e53e3e; } .mgh-tile.a-offen { border-left-color: var(--line); }
+.mgh-tile p { margin: 0; overflow-wrap: anywhere; }
+.mgh-h { font-size: 0.95rem; margin: 0; display: flex; align-items: center; gap: 2px; }
+.mgh-v b { font-size: 1.35rem; }
+.mgh-amp { font-size: 0.8rem; color: var(--muted); }
+.mgh-chart { height: 96px; }
+.mgh-chart canvas { width: 100%; height: 100%; display: block; }
+.mgh-det { color: var(--text); }

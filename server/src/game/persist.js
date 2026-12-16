@@ -81,6 +81,7 @@ import { Story } from '../story.js';
 import { Firms } from '../firm.js';
 import { MktBonds } from '../mktbonds.js';
 import { DiagLog } from '../diaglog.js';
+import { MarketHealth } from '../markthealth.js';
 import { repairKiTexts } from '../kirepair.js';
 import { uid } from '../util.js';
 import { seasonMs } from './consts.js';
@@ -199,6 +200,7 @@ export function load(g) {
   g.causes = new Causes(g, meta.causes);
   g.wibo = new WiboNews(g, meta.wibo);   // Wiborien-Fassung echter Meldungen; Originale nur im Server (wibonews.js)
   g.diag = new DiagLog(g);   // Diagnose-Mitschrift (diaglog.js): eigene Meta-Einträge diag, diagNews, diagHist
+  g.health = new MarketHealth(g);   // Marktgesundheit je Handelstag (markthealth.js): eigener Meta-Eintrag mktHealth, nur messen
   g.mwhy = new MarketWhy(g);   // Marktanalyse „Warum bewegt sich der Markt?“ (marketwhy.js): eigener Meta-Eintrag marketWhy
   g.pop = new Population(g, meta.pop);
   g.press = new Press(g, meta.press);   // Firmenmeldungen und Börsenzeitung (press.js)
@@ -475,6 +477,7 @@ export function flush(g, force = false) {
   for (const p of w.players) g.persistedPlayers?.add(p.id);
   for (const id of w.deletedAccounts) g.persistedAccounts?.delete(id);
   if (force) g.coach?.saveNow?.();
+  if (force) g.health?.saveNow?.();   // Marktgesundheit (markthealth.js, sonst gebündelt alle 5 Minuten)
   if (force) g.diag?.saveNow?.();   // Diagnose-Zähler (diaglog.js, sonst gebündelt alle 5 Minuten)   // Coach-Notizen und -Antworten (eigener Meta-Eintrag, sonst verzögert gespeichert)
   g.dirtyPlayers.clear(); g.dirtyAccounts.clear(); g.deletedPlayers.clear(); g.deletedAccounts.clear();
 }

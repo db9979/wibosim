@@ -16,6 +16,7 @@ import { remarkableAdminHtml } from './adminremarkable.js';   // reMarkable: Kop
 import { panel, subtabsHtml } from './admincontrol.js';
 import { einkAdminCard } from './admineink.js';   // E-Ink-Infomonitore (Betrieb)
 import { diagHtml } from './admindiag.js';   // Diagnose-Export (Betrieb)
+import { healthAdminHtml } from './adminhealth.js';   // Marktgesundheit (Betrieb)
 import { areaHead, capList, dangerZone, fold, refreshHead } from './adminhead.js';
 import { imagesAdminCard } from './adminimg.js';   // eigene Bilder der Spieler   // Team App: Karte „Push-Benachrichtigungen“ (Betrieb)
 
@@ -84,7 +85,7 @@ export async function logHtml() {
   let audit = [];
   try { audit = await api('/api/admin/audit'); } catch (e) { toast(e.message, 'err'); }
   const fmtDetail = (d) => { try { const o = JSON.parse(d); return Object.entries(o).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · '); } catch { return d; } };
-  // Drei Unter-Reiter statt einer langen Seite: Sicherungen, Betrieb (Update, Meldungen, Datenpflege, Push, Testmail), Audit-Log
+  // Drei Unter-Reiter statt einer langen Seite: Sicherungen, Betrieb (Update, Meldungen, Marktgesundheit, Diagnose, Datenpflege, Push, Testmail), Audit-Log
   const LOG_TABS = [['backup', 'Sicherungen', 'archive'], ['ops', 'Betrieb', 'wrench'], ['audit', 'Audit-Log', 'doc']];
   const bkList = [...(A.ov.backupList ?? [])].sort((a, b) => b.ts - a.ts);
   const bkCap = capList('backups', bkList, 5);
@@ -101,6 +102,7 @@ export async function logHtml() {
     ${panel('log', 'ops', `
     <div class="card"><h2 class="card-h">Update ${goSet('upkeep', 'Einstellungen')}</h2><div class="body">${updHtml()}</div></div>
     <div class="card"><h2 class="card-h">Ausfall-Meldungen ${goSet('upkeep', 'Einstellungen')}</h2><div class="body">${sysAlertsHtml()}</div></div>
+    <div class="card" id="mghAdmin"><h2 class="card-h">Marktgesundheit</h2><div class="body">${healthAdminHtml()}</div></div>
     <div class="card"><h2 class="card-h">Diagnose-Export</h2><div class="body">${diagHtml()}</div></div>
     <div class="card"><h2 class="card-h">Datenpflege ${goSet('upkeep', 'Einstellungen')}</h2><div class="body">${upkeepHtml()}</div></div>
     ${einkAdminCard()}

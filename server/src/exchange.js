@@ -922,6 +922,7 @@ export class Exchange {
     this.g.log('halt', txt);
     this.g.diag?.count('handel', 'volaUnterbrechung');
     if (info?.kind === 'statisch' || info?.kind === 'dynamisch') this.g.diag?.count('handel', info.kind === 'statisch' ? 'volaKorridorStatisch' : 'volaKorridorDynamisch');
+    try { this.g.health?.onHalt(s, info); } catch { /* nur messen (markthealth.js) */ }
     this.g.addNews({ id: `halt-${this.now()}-${s.symbol}`, title: txt, source: 'Börse', real: false, sentiment: 0, sectors: [], symbol: s.symbol, ts: this.now() }, false);
   }
 
@@ -945,6 +946,7 @@ export class Exchange {
     const txt = `Marktweite Handelsunterbrechung (Stufe ${lvl}): WIBO-10 ${(ch * 100).toFixed(1)} %`;
     this.g.log('halt', txt);
     this.g.diag?.count('handel', 'marktweiteUnterbrechung');
+    try { this.g.health?.onMarketHalt(); } catch { /* nur messen */ }
   }
 
   // ================================================================ Margin

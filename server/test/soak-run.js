@@ -22,6 +22,7 @@ const { settings } = await import('../src/settings.js');
 const { Store } = await import('../src/store.js');
 const { Game } = await import('../src/game.js');
 const { packedJson } = await import('../src/metapack.js');
+const { stockSample, medianOf } = await import('../src/markthealth.js');
 
 const DAY_MS = 60_000;
 const MB = 1024 * 1024;
@@ -419,13 +420,9 @@ function watchMarket(g, mk) {
   };
 }
 
-const medianOf = (arr) => { const a = arr.filter(Number.isFinite).sort((x, y) => x - y); return a.length ? (a.length % 2 ? a[(a.length - 1) / 2] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2) : null; };
-
-/** Probe eines Handelstags (beim Tageswechsel) */
+/** Probe eines Handelstags (beim Tageswechsel); dieselbe Rechnung zeigt die Admin-Karte „Marktgesundheit“ (src/markthealth.js) */
 function sampleMarket(g, mk) {
-  const stocks = [...g.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted && s.last > 0);
-  const mis = stocks.filter((s) => s.fv > 0).map((s) => Math.abs(s.last / s.fv - 1));
-  const mm = stocks.filter((s) => s.shares > 0).map((s) => Math.abs(s.mmInv ?? 0) / s.shares);
+  const { mis, mm } = stockSample(g);
   mk.days.push({ day: g.day, idx: g.index().value, halts: mk.halts - mk.haltsAt, misMed: medianOf(mis), mis, mmMed: medianOf(mm), mmMax: mm.length ? Math.max(...mm) : 0 });
   mk.haltsAt = mk.halts;
 }
