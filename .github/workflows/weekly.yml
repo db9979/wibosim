@@ -1,0 +1,154 @@
+name: Wöchentlicher Volllauf
+
+# Einmal pro Woche alles mehrfach: volle Testsuite (4 Teile × 3 Wiederholungen), Smoketest, Prüf-Simulation mit zwei Seeds.
+# Am Ende ein Bericht in der Job-Zusammenfassung: welche Tests in wie vielen Wiederholungen fehlgeschlagen sind
+# (nur manchmal rot = wackelig). Kein Image, kein Deploy; die CI auf main (ci.yml) bleibt unverändert.
+on:
+  schedule:
+    - cron: '17 2 * * 0'   # Sonntag 02:17 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: weekly
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+        rep: [1, 2, 3]
+    name: test (${{ matrix.shard }}/4, Wdh. ${{ matrix.rep }})
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - name: Testsuite
+        run: |
+          mkdir -p ../lauf
+          set +e
+          node --disable-warning=ExperimentalWarning --test --test-reporter=tap --test-shard=${{ matrix.shard }}/4 "src/**/*.test.js" > ../lauf/out.log 2>&1
+          code=$?
+          grep -E '^# (tests|pass|fail|cancelled)' ../lauf/out.log || tail -n 40 ../lauf/out.log
+          printf '{"kind":"test","label":"Teil %s/4","rep":%s,"code":%s}\n' "${{ matrix.shard }}" "${{ matrix.rep }}" "$code" > ../lauf/meta.json
+          exit $code
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: lauf-test-${{ matrix.shard }}-${{ matrix.rep }}
+          path: lauf
+          retention-days: 14
+
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        rep: [1, 2, 3]
+    name: smoke (Wdh. ${{ matrix.rep }})
+    defaults:
+      run:
+        working-directory: server
+    env:
+      PLAYWRIGHT_VERSION: 1.63.0
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - run: npm install --no-save --no-audit --no-fund playwright@${{ env.PLAYWRIGHT_VERSION }}
+      - id: pwcache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ env.PLAYWRIGHT_VERSION }}-chromium-shell
+      - if: steps.pwcache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps --only-shell chromium
+      - if: steps.pwcache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+      - name: Smoketest
+        run: |
+          mkdir -p ../lauf
+          set +e
+          node scripts/smoke.mjs 2>&1 | tee ../lauf/out.log
+          code=${PIPESTATUS[0]}
+          printf '{"kind":"smoke","label":"Smoketest","rep":%s,"code":%s}\n' "${{ matrix.rep }}" "$code" > ../lauf/meta.json
+          exit $code
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: lauf-smoke-${{ matrix.rep }}
+          path: lauf
+          retention-days: 14
+
+  soak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [7, 4242]
+    name: soak (Seed ${{ matrix.seed }})
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - name: Prüf-Simulation
+        run: |
+          mkdir -p ../lauf
+          set +e
+          node scripts/soak.mjs --days 20 --seed ${{ matrix.seed }} 2>&1 | tee ../lauf/out.log
+          code=${PIPESTATUS[0]}
+          printf '{"kind":"soak","label":"Seed %s","rep":1,"code":%s}\n' "${{ matrix.seed }}" "$code" > ../lauf/meta.json
+          exit $code
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: lauf-soak-${{ matrix.seed }}
+          path: lauf
+          retention-days: 14
+
+  bericht:
+    # läuft auch, wenn einzelne Wiederholungen rot sind, und ist selbst rot, sobald eine davon rot war
+    needs: [test, smoke, soak]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: lauf-*
+          path: ergebnisse
+      - name: Bericht schreiben
+        run: node scripts/flakyreport.mjs ../ergebnisse --fail | tee -a "$GITHUB_STEP_SUMMARY"

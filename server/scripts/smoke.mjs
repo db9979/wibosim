@@ -773,21 +773,48 @@ try {
       await page.evaluate(() => document.querySelectorAll('.modal-bg, .tour, #splash, .cel').forEach((m) => m.remove()));
       const r = await page.evaluate(async () => {
         const out = [];
-        const { cheerAchievement } = await import('/js/fx/cheer.js');
+        const { cheerAchievement, closeCheer, CHEER_MS } = await import('/js/fx/cheer.js');
         const { setReducedMotion } = await import('/js/fx/motion.js');
         const wait = (f, ms = 2000) => new Promise((res) => { const t0 = performance.now(); const go = () => (f() ? res(true) : performance.now() - t0 > ms ? res(false) : setTimeout(go, 40)); go(); });
+        // Echte Feiern (Erfolg, Stufenaufstieg) kommen jederzeit vom Server und reihen sich vor oder zwischen die Testkarten.
+        // Darum: vorher die Warteschlange leeren und danach nur die eigenen Karten (am Titel erkennbar) prüfen.
+        const own = (t) => [...document.querySelectorAll('.fx-cheer')].find((e) => e.querySelector('.fx-cheer-t b')?.textContent === t);
+        const foreign = new Set();
+        const seen = new MutationObserver(() => { for (const e of document.querySelectorAll('.fx-cheer-t b')) if (!e.textContent.startsWith('Smoke: ')) foreign.add(e.textContent); });
+        seen.observe(document.body, { subtree: true, childList: true });
+        for (let i = 0; i < 10 && document.querySelector('.fx-cheer'); i++) { closeCheer(); await wait(() => !document.querySelector('.fx-cheer.out'), 800); }
+        const QUEUE_MS = 8000;   // höchstens ein paar fremde Karten zu je 2,5 s davor
         setReducedMotion(false);
         const before = document.activeElement;
-        cheerAchievement({ id: 'return_10', icon: 'chart-up', title: 'Zweistellig', desc: 'Smoketest' });
-        if (!await wait(() => document.querySelector('.fx-cheer.in'))) out.push('Einblendung erscheint nicht');
+        cheerAchievement({ id: 'return_10', icon: 'chart-up', title: 'Smoke: Zweistellig', desc: 'Smoketest' });
+        if (!await wait(() => own('Smoke: Zweistellig')?.classList.contains('in'), QUEUE_MS)) out.push('Einblendung erscheint nicht');
         const host = document.querySelector('.fx-cheer-host');
         if (host?.getAttribute('aria-live') !== 'polite' || host?.getAttribute('role') !== 'status') out.push('Einblendung ohne role/aria-live');
-        if (!document.querySelector('.fx-cheer svg.bdg')) out.push('Abzeichen fehlt');
+        if (!own('Smoke: Zweistellig')?.querySelector('svg.bdg')) out.push('Abzeichen fehlt');
         if (document.activeElement !== before) out.push('Einblendung nimmt den Fokus');
-        document.querySelector('.fx-cheer-x')?.click();
-        if (!await wait(() => !document.querySelector('.fx-cheer'), 1000)) out.push('Schließen-Knopf wirkt nicht');
-        cheerAchievement({ id: 'return_50', icon: 'rocket', title: 'Raketenstart', desc: 'Smoketest' });
-        if (!await wait(() => !document.querySelector('.fx-cheer'), 3500)) out.push('Einblendung schließt nicht von selbst (≤ 2,5 s)');
+        own('Smoke: Zweistellig')?.querySelector('.fx-cheer-x')?.click();
+        if (!await wait(() => !own('Smoke: Zweistellig'), 3000)) out.push('Schließen-Knopf wirkt nicht');
+        // Selbstschließen: ein Vergleichs-Zeitgeber über CHEER_MS startet, sobald die eigene Karte im DOM steht (dort
+        // startet auch ihr eigener Zeitgeber). Zeitgeber laufen in der Reihenfolge ihrer Fälligkeit, auch wenn die Seite
+        // gerade hängt (lange Aufgaben auf einem ausgelasteten CI-Rechner) – feste Fristen in Wanduhrzeit wären dann
+        // wackelig. Beim Vergleichs-Zeitgeber muss die Karte schon von selbst am Schließen (.out) oder weg sein.
+        const selfClose = new Promise((res) => {
+          let seenOwn = false;
+          const mo = new MutationObserver(() => {
+            const el = own('Smoke: Raketenstart');
+            if (!el) return;
+            seenOwn = true;
+            mo.disconnect();
+            setTimeout(() => res(!el.isConnected || el.classList.contains('out')), CHEER_MS);
+          });
+          mo.observe(document.body, { subtree: true, childList: true });
+          setTimeout(() => { if (!seenOwn) { mo.disconnect(); res(null); } }, QUEUE_MS);
+        });
+        cheerAchievement({ id: 'return_50', icon: 'rocket', title: 'Smoke: Raketenstart', desc: 'Smoketest' });
+        const closed = await selfClose;
+        if (closed === null) out.push('zweite Einblendung erscheint nicht');
+        else if (!closed) out.push(`Einblendung schließt nicht von selbst (≤ ${String(CHEER_MS / 1000).replace('.', ',')} s)`);
+        if (!await wait(() => !own('Smoke: Raketenstart'), 3000)) out.push('Einblendung verschwindet nach dem Schließen nicht');
         // Zahlen: Änderung am Depotwert blitzt auf; mit „Animationen reduzieren“ nicht
         scrollTo(0, 0);   // der Block davor scrollt zur Zeitung: Zahlen blitzen nur, wenn sie sichtbar sind
         const eq = document.getElementById('hEquity');
@@ -797,11 +824,15 @@ try {
         setReducedMotion(true);
         if (document.documentElement.dataset.motion !== 'reduce') out.push('data-motion fehlt');
         if (visible) { for (const an of eq.getAnimations()) an.finish(); await bump('100.300'); if (eq.getAnimations().length) out.push('Animation trotz „Animationen reduzieren“'); }
-        cheerAchievement({ id: 'voter', icon: 'ballot', title: 'Wähler', desc: 'Smoketest' });
-        if (!await wait(() => document.querySelector('.fx-cheer.fx-still'))) out.push('ruhige Einblendung fehlt');
-        if (document.querySelector('.fx-cheer-glow')) out.push('Glanz trotz reduzierter Bewegung');
-        document.querySelector('.fx-cheer-x')?.click();
-        await wait(() => !document.querySelector('.fx-cheer'), 1000);
+        cheerAchievement({ id: 'voter', icon: 'ballot', title: 'Smoke: Wähler', desc: 'Smoketest' });
+        if (!await wait(() => own('Smoke: Wähler'), QUEUE_MS)) out.push('ruhige Einblendung erscheint nicht');
+        else {
+          if (!own('Smoke: Wähler').classList.contains('fx-still')) out.push('ruhige Einblendung fehlt');
+          if (own('Smoke: Wähler').querySelector('.fx-cheer-glow, .fx-cheer-rays, .fx-cheer-shine')) out.push('Glanz trotz reduzierter Bewegung');
+          own('Smoke: Wähler').querySelector('.fx-cheer-x')?.click();
+          await wait(() => !own('Smoke: Wähler'), 1000);
+        }
+        seen.disconnect();
         setReducedMotion(null);
         // Schalter in den Einstellungen
         const { openSettings } = await import('/js/account.js');
@@ -816,9 +847,10 @@ try {
         }
         localStorage.removeItem('wibo.reduceMotion');
         setReducedMotion(null);
-        return out;
-      }).catch((e) => [`Ausnahme: ${e.message}`]);
-      for (const x of r) errors.push(`[${where}] ${x}`);
+        return { out, foreign: [...foreign] };
+      }).catch((e) => ({ out: [`Ausnahme: ${e.message}`], foreign: [] }));
+      for (const x of r.out) errors.push(`[${where}] ${x}`);
+      if (r.foreign.length) log(`${dk}: Feier – fremde Feiern während der Prüfung übersprungen: ${r.foreign.join(', ')}`);
       await page.evaluate(() => document.querySelectorAll('.modal-bg, .fx-cheer').forEach((m) => m.remove()));
       log(`${dk}: Feier-Einblendung (erscheint, schließt, Fokus bleibt) und „Animationen reduzieren“ geprüft`);
     }
