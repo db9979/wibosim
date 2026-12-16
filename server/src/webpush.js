@@ -9,6 +9,8 @@
 // Private Nachrichten (messages.js → dm()): eigener Weg „Private Nachrichten“ (Kategorie dm), Ruhezeit, Grenze je Stunde,
 // nie von blockierten, gesperrten, stummgeschalteten oder gemeldeten Absendern; mehrere Nachrichten derselben Unterhaltung
 // kurz hintereinander werden gebündelt (ein Push, danach höchstens einer je DM_BUNDLE_MS mit der Zahl der neuen).
+// reMarkable-Vorschläge (Kategorie remarkable): je Abholen mit neuen Vorschlägen eine Meldung, also höchstens ein Push je
+// Stapel; fester kurzer Text (rmPushText), Ziel ist die Bestätigungsliste (#vom-remarkable).
 // Margin (exchange.js → margin(), social.notify mit kind margin): Pflichtmeldung, auch in der Ruhezeit und über der
 // Grenze je Stunde – dafür je Stufe (Auslastung hoch, Margin Call, Depot gesperrt) höchstens ein Push je MARGIN_GAP_MS.
 // Die Schlüssel (VAPID) entstehen beim ersten Start im Datenverzeichnis (vapid.json) oder kommen aus der Umgebung.
@@ -42,6 +44,7 @@ const subId = (endpoint) => crypto.createHash('sha256').update(endpoint).digest(
 /** Deep-Link zu einer Meldung: Wert → Firmenporträt, sonst der passende Bereich, im Zweifel der Posteingang */
 export function pushUrl(item) {
   const a = item?.action ?? {};
+  if (a.rmBack === true) return '/#vom-remarkable';   // reMarkable: Bestätigungsliste öffnen (pwacore.js navTarget)
   if (['alert', 'corporate', 'agm', 'ipo'].includes(item?.kind) && symOk(a.symbol)) return `/#firma/${a.symbol}`;
   if (typeof a.tab === 'string' && /^[a-z]{2,20}$/.test(a.tab)) return `/#${a.tab}`;
   if (a.view === 'gruender' && typeof a.area === 'string' && /^[a-z]{3,12}(\/[a-z]{3,12})?$/.test(a.area)) return `/#gruender/${a.area}`;   // Meine Firma: Bereich
@@ -49,12 +52,16 @@ export function pushUrl(item) {
   return v ? `/#${v}` : '/#post';
 }
 
+/** reMarkable (remarkable/hinweis.js): Text des Pushs zu einem Stapel neuer Vorschläge */
+export const rmPushText = (n) => `${n} ${n === 1 ? 'Vorschlag' : 'Vorschläge'} vom reMarkable ${n === 1 ? 'wartet' : 'warten'} auf deine Bestätigung.`;
+
 /** Inhalt eines Pushs: kurze Überschrift, kurzer Text, Ziel – keine E-Mail-Adressen, Token oder Privatnachrichten */
 export function pushPayload(item, { unread = null } = {}) {
   const kind = String(item?.kind ?? 'info').replace(/[^a-z]/g, '').slice(0, 20) || 'info';
+  const rmN = kind === 'remarkable' ? Number(item?.action?.n) : NaN;   // reMarkable: kurzer fester Text je Stapel
   return {
     t: clip(item?.title, 80) || 'WiBoSim',
-    b: SHORT_ONLY.has(kind) ? 'Details im Posteingang.' : clip(item?.text, 160),
+    b: SHORT_ONLY.has(kind) ? 'Details im Posteingang.' : Number.isInteger(rmN) && rmN > 0 ? rmPushText(rmN) : clip(item?.text, 160),
     u: pushUrl(item),
     tag: `wibo-${kind}`,
     n: Number.isInteger(unread) ? unread : null,

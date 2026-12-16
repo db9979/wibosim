@@ -128,7 +128,7 @@ const ALIAS = {
   dividend: 'euro', earnings: 'bars', macro: 'chart-up', cb: 'bank', auction: 'bell', ipo: 'rocket', corporate: 'handshake',
   politics: 'ballot', policy: 'parliament', social: 'users', player: 'user', fund: 'pie', clanfund: 'pie',
   // Hauptnavigation (NAV_ICONS) und Bedienung
-  firma: 'firm', company: 'firm', apps: 'grid', expand: 'fullscreen', infomonitor: 'reader', eink: 'reader', gain: 'arrow-up', loss: 'arrow-down',
+  firma: 'firm', company: 'firm', apps: 'grid', expand: 'fullscreen', infomonitor: 'reader', eink: 'reader', remarkable: 'reader', gain: 'arrow-up', loss: 'arrow-down',
 };
 
 /** Symbole der Hauptnavigation je Ansicht (Leiste am Rechner, untere Leiste und „Mehr“ am Handy) */

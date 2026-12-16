@@ -13,7 +13,8 @@
 // sonst Stapel des hängenden Skripts in der Meldung), die
 // Grafik (Symbole in der Navigation statt bunter Bilder, Seitenwechsel ohne Animation bei „Bewegung reduzieren“, Kursrichtung mit
 // Pfeil oder Vorzeichen, Kontrast in Kopf und Navigation nach WCAG AA, Infomonitor-Vorschau im Vollbild) und öffnet die
-// Admin-Bereiche (je Bereich und Unter-Reiter Statuskopf, kein Querscrollen, am Handy Tippziele ≥ 32 px). Jeder Seitenfehler (pageerror) und jede
+// Admin-Bereiche (je Bereich und Unter-Reiter Statuskopf, kein Querscrollen, am Handy Tippziele ≥ 32 px), dazu den Hinweis auf
+// Vorschläge vom reMarkable (Testhaken: Symbol im Kopf, Einblendung, Seitenleiste, Bestätigen, Escape). Jeder Seitenfehler (pageerror) und jede
 // Konsolen-Fehlermeldung lässt den Test scheitern (Exit-Code 1).
 //
 //   node scripts/smoke.mjs [--shots ordner] [--only desk|phone] [--keep]
@@ -1668,6 +1669,74 @@ try {
       }
       await clean();
       log(`${dk}: Wetteranimation: ${li.n} Listenbilder dezent, Lesemodus ${rd.has ? `Stufe ${rd.l}` : 'ohne bewegtes Wetter'}, Karte mit ${m0.n} Wetterelementen, Knopf und Zoom in Ordnung`);
+    } catch (e) { errors.push(`[${where}] ${e.message}`); }
+    // ---------------------------------------------------------------- Vorschläge vom reMarkable: Symbol im Kopf, Einblendung, Seitenleiste
+    // Testhaken (nur NODE_ENV=test, Spielleitung): Kopplung ohne Cloud und ein Formular mit Vorschlägen (remarkable/hinweis.js)
+    where = `${dk}/remarkable-hinweis`;
+    try {
+      // frisch laden: Dialoge und Porträts der vorigen Schritte liegen sonst über der Seite
+      await page.goto(`${BASE}/`);
+      await page.waitForSelector('[data-act="view"]', { state: 'attached', timeout: 15_000 });
+      await page.waitForTimeout(800);
+      await clean();
+      const go = (v) => page.evaluate((v) => ([...document.querySelectorAll(`[data-act="view"][data-view="${v}"]`)].find((x) => x.offsetParent !== null) ?? document.querySelector(`[data-act="view"][data-view="${v}"]`))?.click(), v);
+      await go('heute');
+      const made = await post('/api/remarkable/test/vorschlaege', {}, token);
+      if (!(made.n >= 2)) errors.push(`[${where}] Testhaken lieferte keine Vorschläge (${JSON.stringify(made)})`);
+      // Symbol im Kopf: kommt live mit „Mein Tag“ (Nachricht „todo“)
+      await page.waitForFunction((n) => { const b = document.getElementById('rmHintBtn'); return b && !b.hidden && b.offsetParent !== null && document.getElementById('rmHintN')?.textContent === String(n); }, made.n, { timeout: 20_000 });
+      const bd = await page.evaluate(() => { const b = document.getElementById('rmHintBtn'), r = b.getBoundingClientRect(), bell = document.getElementById('bellBtn'); return { label: b.getAttribute('aria-label'), h: r.height, w: r.width, right: r.right, W: document.documentElement.clientWidth, sw: document.documentElement.scrollWidth, nextToBell: b.nextElementSibling === bell }; });
+      if (!/^Vom reMarkable: \d+ Vorschläge zu bestätigen$/.test(bd.label ?? '')) errors.push(`[${where}] Beschriftung des Symbols: ${bd.label}`);
+      if (!bd.nextToBell) errors.push(`[${where}] Symbol steht nicht neben der Glocke`);
+      if (bd.h < 31.5 || bd.w < 31.5) errors.push(`[${where}] Symbol kleiner als 32 px (${Math.round(bd.w)} × ${Math.round(bd.h)})`);
+      if (bd.right > bd.W + 1 || bd.sw > bd.W + 1) errors.push(`[${where}] Kopf mit Symbol breiter als der Bildschirm (${bd.sw} > ${bd.W} px)`);
+      // Einblendung unten rechts: Text, Hervorhebung des bewegten Kurses, zwei Knöpfe; bleibt stehen
+      await page.waitForSelector('#rmHintToast', { timeout: 5000 });
+      await page.waitForTimeout(5500);
+      const tt = await page.evaluate(() => { const el = document.getElementById('rmHintToast'); if (!el) return null; const r = el.getBoundingClientRect(); return { text: el.querySelector('.rmh-t-title')?.textContent ?? '', moved: el.classList.contains('rmh-moved'), btns: [...el.querySelectorAll('[data-rmh]')].map((b) => b.textContent.trim()), right: r.right, bottom: r.bottom, W: innerWidth, H: innerHeight }; });
+      if (!tt) errors.push(`[${where}] Einblendung verschwindet von selbst`);
+      else {
+        if (!/^Vom reMarkable: \d+ Vorschläge – \d+ Orders/.test(tt.text)) errors.push(`[${where}] Text der Einblendung: „${tt.text}“`);
+        if (!tt.moved) errors.push(`[${where}] Kursbewegung über 3 % nicht hervorgehoben`);
+        if (tt.btns.join('|') !== 'Jetzt prüfen|Später') errors.push(`[${where}] Knöpfe der Einblendung: ${tt.btns.join(', ')}`);
+        if (tt.right > tt.W + 1 || tt.bottom > tt.H + 1 || tt.right < tt.W * 0.6) errors.push(`[${where}] Einblendung nicht unten rechts im Bild (${Math.round(tt.right)}/${Math.round(tt.bottom)})`);
+      }
+      // „Mein Tag“: Eintrag in der Liste, zählt zu „zu tun“, ohne „Für heute ausblenden“
+      const td = await page.evaluate(() => { const li = document.querySelector('#tdList .td-item[data-id="rm-vorschlaege"]'); return { li: !!li, hide: !!li?.querySelector('.td-hide'), next: document.querySelector('#tdNext')?.textContent ?? '' }; });
+      if (!td.li) errors.push(`[${where}] Eintrag in „Mein Tag“ fehlt`);
+      if (td.hide) errors.push(`[${where}] Eintrag lässt sich ausblenden`);
+      if (td.next.trim() && !/Vom reMarkable/.test(td.next)) errors.push(`[${where}] „Als Nächstes“ zeigt nicht die Vorschläge: ${td.next.trim().slice(0, 80)}`);
+      await shot('rm-toast');
+      // „Jetzt prüfen“ → Seitenleiste über der Seite (am Handy ganzer Bildschirm), Fokus darin
+      await page.click('#rmHintToast [data-rmh="jetzt"]');
+      await page.waitForSelector('.rmh-drawer .rmb-prop.rmb-offen [data-rmb="ok"]', { timeout: 10_000 });
+      await page.waitForTimeout(400);   // Einblenden der Leiste abwarten
+      const dr = await page.evaluate(() => { const m = document.querySelector('.rmh-drawer'), r = m.getBoundingClientRect(); return { toast: !!document.getElementById('rmHintToast'), l: r.left, w: r.width, h: r.height, right: r.right, W: innerWidth, H: innerHeight, focus: m.contains(document.activeElement), modal: m.getAttribute('aria-modal'), unklar: !!m.querySelector('.rmb-unklar .rmb-open') || !m.querySelector('.rmb-unklar') }; });
+      if (dr.toast) errors.push(`[${where}] Einblendung bleibt nach „Jetzt prüfen“ stehen`);
+      if (!dr.focus || dr.modal !== 'true') errors.push(`[${where}] Seitenleiste ohne Fokus bzw. nicht modal`);
+      if (Math.abs(dr.right - dr.W) > 1 || Math.abs(dr.h - dr.H) > 1) errors.push(`[${where}] Seitenleiste nicht rechts über die ganze Höhe (${Math.round(dr.l)}–${Math.round(dr.right)} × ${Math.round(dr.h)})`);
+      if (dk === 'phone' ? dr.w < dr.W - 1 : dr.w > 500) errors.push(`[${where}] Breite der Seitenleiste ${Math.round(dr.w)} px`);
+      if (!dr.unklar) errors.push(`[${where}] unklarer Vorschlag ohne Auswahl`);
+      await shot('rm-drawer');
+      // einen klaren Vorschlag bestätigen: Karte wird „bestätigt“, Zahl im Kopf sinkt
+      await page.click('.rmh-drawer .rmb-prop.rmb-offen [data-rmb="ok"]');
+      await page.waitForSelector('.rmh-drawer .rmb-prop.rmb-bestaetigt', { timeout: 10_000 });
+      await page.waitForFunction((n) => document.getElementById('rmHintN')?.textContent === String(n), made.n - 1, { timeout: 10_000 }).catch(() => errors.push(`[${where}] Zahl im Kopf sinkt nach dem Bestätigen nicht`));
+      const fx = await page.evaluate(() => document.querySelector('.rmh-drawer')?.contains(document.activeElement));
+      if (!fx) errors.push(`[${where}] Fokus verlässt nach dem Bestätigen die Seitenleiste`);
+      // Escape schließt, Fokus kehrt zurück
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !document.querySelector('.rmh-drawer'), null, { timeout: 3000 }).catch(() => errors.push(`[${where}] Escape schließt die Seitenleiste nicht`));
+      // Symbol im Kopf öffnet die Liste direkt; nach Neuladen keine Einblendung für denselben Stapel
+      await page.click('#rmHintBtn');
+      await page.waitForSelector('.rmh-drawer .rmb-prop', { timeout: 10_000 }).catch(() => errors.push(`[${where}] Symbol im Kopf öffnet die Liste nicht`));
+      await page.keyboard.press('Escape');
+      await page.reload();
+      await page.waitForFunction(() => { const b = document.getElementById('rmHintBtn'); return b && !b.hidden; }, null, { timeout: 20_000 });
+      await page.waitForTimeout(1500);
+      if (await page.evaluate(() => !!document.getElementById('rmHintToast'))) errors.push(`[${where}] Einblendung nach Neuladen für denselben Stapel wieder da`);
+      await clean();
+      log(`${dk}: reMarkable-Hinweis: Symbol (${made.n}), Einblendung, Seitenleiste, Bestätigen und Escape in Ordnung`);
     } catch (e) { errors.push(`[${where}] ${e.message}`); }
     // ---------------------------------------------------------------- Admin
     where = `${dk}/admin`;

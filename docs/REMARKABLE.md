@@ -131,6 +131,8 @@ dabei höchstens 6–14 ms am Stück statt 0,17–0,84 s. Größen (Move): 28–
 | Rückkanal: Auswertung | `server/src/remarkable/rueck.js` | Dokument lesen, Abbildung je Gerät finden, Tinte je Kästchen messen, entscheiden; Tagebuchseite als SVG |
 | Rückkanal: Vorschläge | `server/src/remarkable/vorschlaege.js` | Vorschläge bilden, ohne Dubletten zusammenführen, Kurs/Kosten/Warnungen, Ausführen nur nach Bestätigung |
 | Oberfläche Rückkanal | `server/public/js/rmback.js` | Dialog „Vom reMarkable“ (Vorschläge, Formulare, Tagebuch); geöffnet aus dem Posteingang und den Einstellungen |
+| Hinweis im Spiel | `server/src/remarkable/hinweis.js` | Zahl offener Vorschläge, Stapel je Abholen, Eintrag in „Mein Tag“, `GET /api/remarkable/hinweis`, Testhaken (nur `NODE_ENV=test`) |
+| Oberfläche Hinweis | `server/public/js/rmhint.js`, `rmhintcore.js` | Symbol mit Zahl neben der Glocke, Einblendung je Stapel, Seitenleiste mit der Bestätigungsliste |
 
 ### Kopplung
 
@@ -242,6 +244,20 @@ Spiel** (einzeln oder „Alle klaren bestätigen“). Ohne Bestätigung passiert
   Stand (unverändert: kein Download) → `rmapi get` lädt `<Name>.rmdoc` in den privaten Arbeitsordner → nur reguläre
   Datei, höchstens 20 MB, sofort gelöscht → auswerten → Vorschläge zusammenführen → Posteingang „Vom reMarkable:
   n Vorschläge zum Bestätigen“ mit Knopf „Vom reMarkable öffnen“.
+- Hinweis im Spiel (`hinweis.js`, `rmhint.js`): Gekoppelte Spieler mit offenen Vorschlägen (offen und unklar, Formular
+  gültig) sehen neben der Glocke ein Tablet-Symbol mit der Zahl; ein Klick öffnet die Bestätigungsliste als Seitenleiste
+  über der aktuellen Seite (am Handy ganzer Bildschirm; Escape, Schließen und „Zurück“ schließen, der Fokus kehrt zurück).
+  Ein **Stapel** ist das Ergebnis eines Abholens (gleicher Zeitpunkt `updated` der neuen bzw. geänderten Vorschläge).
+  Je Stapel erscheint einmal unten rechts die Einblendung „Vom reMarkable: 3 Vorschläge – 2 Orders, 1 Tipp“ mit „Jetzt
+  prüfen“ und „Später“; sie bleibt bis zum Klick, hebt Orders mit mehr als 3 % Kursbewegung seit dem Formular hervor und
+  kommt für denselben Stapel auch nach Neuladen nicht wieder (gemerkt im Browser je Spieler). In „Mein Tag“ steht der
+  Eintrag „Vom reMarkable: n Vorschläge bestätigen“ (Heute fällig, zählt zu „zu tun“, nicht ausblendbar, in „Als Nächstes“
+  gleich nach Dringendem). Live kommt alles mit der Nachricht „todo“ über den WebSocket; ohne Verbindung fragt der Client
+  jede Minute `GET /api/remarkable/hinweis` ab.
+- Push: Die Posteingangsmeldung hat die Art `remarkable` (Kategorie „reMarkable-Vorschläge“ in den
+  Benachrichtigungs-Einstellungen; Posteingang, Push und Infomonitor, Vorgabe an). Gepusht wird wie jede Meldung nur ohne
+  offenen Tab, mit Ruhezeit und Grenze je Stunde – je Stapel genau einmal, Text „3 Vorschläge vom reMarkable warten auf
+  deine Bestätigung.“, Ziel `/#vom-remarkable` (öffnet die Liste).
 - Tagebuch: die Vorlage und **eigene Notizbücher im Unterordner `WiBoSim/Tagebuch`** (höchstens 10 je Abholung, Namen
   nur aus Buchstaben, Ziffern und `äöüß .,()+&-`). Neue oder geänderte Seiten (Prüfsumme der `.rm`-Datei) werden als SVG
   gespeichert (Tabelle `rm_diary`, höchstens 120 Seiten je Spieler), Datum aus der Vorlage bzw. Tag des Abholens.
@@ -389,6 +405,9 @@ Token und Geheimnisse stehen in keiner Ansicht, keinem Export und keinem Protoko
   Nachbarn; „alle“ und „streichen“; ältere Formulare mit Ziffern aus `server/test/fixtures/rmform-v1.json`; Formulare des
   Tages als eine Sendung; feste Abholtermine; Umstellung der flachen Ablage mit `fake-rmapi.mjs mv`, auch mit
   `RMAPI_FAKE_MODE=mvfail`).
+- Tests Hinweis im Spiel: `server/src/rmhint.test.js` (Zahl, Stapel, Arten, Kursbewegung; Eintrag in „Mein Tag“ und
+  Versand über das Gateway; genau ein Push je Stapel, Einstellung und offener Tab; Antwort der Abfrage; Testhaken nur mit
+  `NODE_ENV=test`; Einblendung). Im Browser: `scripts/smoke.mjs` (Schritt „remarkable-hinweis“).
 - Tests Beschlussbogen und Tageszahlen: `server/src/remarkable5.test.js` (Raster und Seite je Gerät, Kreuze aus
   `rmsynth` → Vorschlag → Bestätigung → Hebel geändert, gescheiterte Prüfung bleibt offen, kein Zugang ohne Gründer,
   Tageszahlen in der Vorstandsmappe, Bogen mit der Mappe, Einstellung „täglich“).

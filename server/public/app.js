@@ -27,6 +27,7 @@ import { initTheme, setTheme } from './js/theme.js';
 import { initVersion, mountVersion } from './js/version.js';
 import { supportTile } from './js/support.js';
 import { initToday, showToday, paintCounts, flashAnchor } from './js/today.js';
+import { initRmHint } from './js/rmhint.js';   // Vorschläge vom reMarkable: Symbol im Kopf, Einblendung, Seitenleiste
 import { initMarketWhy } from './js/mktwhy.js';   // „Warum bewegt sich der Markt heute?“ (Mein Tag, Leiste im Handel)
 import { initExp } from './js/exp.js';
 import { initBug } from './js/bug.js';
@@ -447,6 +448,7 @@ async function main() {
   for (const b of $$('#mainnav [data-view]')) if (NAV_ICONS[b.dataset.view] && !b.querySelector('.nav-ic')) b.insertAdjacentHTML('afterbegin', icon(NAV_ICONS[b.dataset.view], { cls: 'nav-ic' }));
   for (const b of $$('#bnav [data-view]')) { const ic = NAV_ICONS[b.dataset.view]; const old = b.querySelector('svg.ico'); if (ic && old) old.outerHTML = icon(ic, { cls: 'nav-ic' }); }
   initToday(go);
+  initRmHint();
   initMarketWhy();
   initExp(go);   // Rückkehr-Zusammenfassung, Leserbriefe, Saisonziele
   initBug();
