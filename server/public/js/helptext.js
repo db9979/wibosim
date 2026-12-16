@@ -542,6 +542,13 @@ export const CARD_HELP = {
     effect: 'Die KI schreibt nur Texte: Sie bekommt nur Zahlen, die der jeweilige Leser ohnehin sieht, und jede Zahl in ihrem Text muss darin vorkommen. Kurse, Kosten und Chancen ändert sie nie; Artikel der Börsenzeitung haben keine Kurswirkung. Ohne Sprachmodell stehen überall feste Vorlagen.',
     tip: 'Eine Antwort des Vorstandsbüros zählt nicht als beantwortete Frage – wer das Ansehen stärken will, antwortet vor dem Investorentag selbst.',
   },
+  firmatageszahlen: {
+    match: ['Tageszahlen'], title: 'Meine Firma: Tageszahlen', chapter: 'firma', terms: ['Umsatz', 'EBITDA', 'Sondereffekte'],
+    what: 'Die Karte im Reiter „Geld“ zeigt, was die Firma an einem Handelstag umsetzt, was sie kostet und was übrig bleibt – mit Verlauf, Vergleich, Hinweisen zum Gegensteuern und einer Hochrechnung fürs Quartal. Sie sieht nur die Gründergruppe.',
+    how: ['Heute in Zahlen: Umsatz nach Herkunft (Kerngeschäft, neue Produkte, Auslandsmärkte; dazu, wie viel davon mit Großkunden und in Tochterfirmen läuft), Kosten nach Art, Ergebnis und Wirkung auf die Kasse.', 'Kosten: Steuern, Zinsen und Abschreibungen kommen aus dem Bilanzmodell; in den Betriebskosten stehen die Posten, die das Spiel kennt – Energie, Forschung, Wachstumskurs oder Sparprogramm, Werbung, Standorte, Führungskräfte und Lohn gegenüber Tarif. Material, Belegschaft und Verwaltung sind nicht weiter aufgeteilt.', 'Verlauf: Umsatz und Kosten der letzten 30 Handelstage, Beschlüsse des Vorstands und Quartalsberichte als Marken; vorläufige Tage blasser.', 'Vergleich: Quartal bis heute gegen den Plan zu Quartalsbeginn, je 100 € Umsatz gegen die Computerfirmen der Branche.', 'Wo gegensteuern?: nur Hebel, die es gibt, mit ihrer Wirkung nach den Regeln und einem Knopf zum Hebel.'],
+    effect: 'Die Tageszahlen sind dieselbe Rechnung wie das Quartal, auf die Tage verteilt: Jeder Tag trägt seinen Anteil am erwarteten Quartal. Mit dem Bericht wird das Quartal festgestellt – die Abweichung (Überraschung, Konjunktur, Rundung des Umsatzes) wird gleichmäßig auf die Tage verteilt, danach ergeben sie auf den Euro die berichteten Zahlen. Öffentlich bleiben nur die berichteten Quartale.',
+    tip: 'Ein einzelner Tag mit hohen Kosten ist oft eine Buchung (Projektstufe, Standort, Absicherung) – der Tooltip und die Tabelle zeigen, was an dem Tag beschlossen wurde.',
+  },
   firmagehaelter: {
     match: ['Gehälter und Personalkosten', 'Bewerber im Vergleich', 'Bewerbungen'], title: 'Meine Firma: Gehälter und Personalkosten', chapter: 'firma', terms: ['Schlüsselperson'],
     what: 'Die Karte im Reiter „Personal & Standorte“ zeigt, was die Führungskräfte kosten, wie viel davon schon gezahlt ist und wie Bewerber im Vergleich abschneiden.',

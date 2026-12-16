@@ -18,7 +18,7 @@ import { clamp, rnd, fmt, r2 } from './util.js';
 
 const AGENCY = 'Ratingagentur Meridian';
 const nf = (x, d) => x.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
-const TAX = 0.25;
+export const TAX = 0.25;
 const G_STAR = 0.03;
 // Schuldenabbau über dem Verschuldungsziel: Anteil des freien Cashflows, der in die Tilgung geht, und Anteil der
 // Abschreibungen, der nicht für Ersatzinvestitionen gebraucht wird

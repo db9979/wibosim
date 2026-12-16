@@ -30,6 +30,7 @@ import { legacyAreaHtml, legacyBadge, playerLegacyHtml, initFirmLegacy } from '.
 import { initFirmNet } from './firmnet.js';   // Mentoring, Wirtschaftsrat
 import { riskBanners } from './firmrisk.js';   // Vorstandsanlass und Bankgespräch oben in der Übersicht
 import { skelHtml } from './skel.js';   // Platzhalter beim Laden
+import { dailyHtml, dailyLineHtml } from './firmdaily.js';   // Tageszahlen (Reiter „Geld“, Zeile auf der Übersicht)
 
 const STATUS = { startup: 'Startup', ipo: 'Zeichnung läuft', listed: 'an der Börse', closed: 'beendet' };
 const ENDED = {
@@ -273,6 +274,7 @@ function cockpitHtml(f, v) {
     ${hqFigHtml({ sym: f.symbol, name: f.name, sector: f.sector, hq: f.hq, mark: f.mark ?? null, tier: f.growth?.shown ?? 0, status: f.status, employees: f.employees ?? 0, w10: !!f.growth?.index?.member, player: true,
       sites: (f.ctl?.sites ?? []).slice().sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0)).map((x) => x.region), crisis: !!f.ctl?.crisis, build: (f.ctl?.projects?.length ?? 0) > 0 || (f.growth?.long?.list ?? []).some((x) => x.status === 'laeuft'), cls: 'hq-own' })}
     ${kpisHtml(f)}
+    ${dailyLineHtml(f)}
     ${loopHtml(f)}
     ${stepsHtml(f)}
     <div class="fm-cols">
@@ -587,7 +589,7 @@ function areaHtml(f, v) {
   if (a === 'vorstand') return vorstandHtml(f, v);
   if (a === 'kapitalmarkt') return kapitalmarktHtml(f, v);
   if (a === 'berichte') return `${quartersHtml(f)}${reportsHtml(f)}<div class="grid2">${milesCardHtml(f)}${historyHtml(f)}</div>`;
-  if (a === 'geld') return tabHtml(f, v, `${inboundHtml(f)}${cashHtml(f)}`) || cashHtml(f);
+  if (a === 'geld') return tabHtml(f, v, `${inboundHtml(f)}${dailyHtml(f)}${cashHtml(f)}`) || `${dailyHtml(f)}${cashHtml(f)}`;
   return tabHtml(f, v);
 }
 /** Ein Formularfeld der Seite ist gerade in Bearbeitung (offene Auswahlliste, Cursor im Feld)? */
@@ -754,7 +756,12 @@ export function firmArea(area) { if (area != null) setTab(area || 'uebersicht');
 
 // ================================================================ Ereignisse (Tabelle statt if/else-Ketten)
 const CLICK = {
-  firmGo: (a) => goArea(a.dataset.area),
+  firmGo: (a) => {
+    goArea(a.dataset.area);
+    // Sprungziel im Bereich (z. B. Tageszahlen im Reiter „Geld“)
+    const el = a.dataset.scroll ? document.getElementById(a.dataset.scroll) : null;
+    if (el) el.scrollIntoView?.({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  },
   firmMore: (a) => { const k = a.dataset.k; if (moreOpen.has(k)) moreOpen.delete(k); else moreOpen.add(k); render(true); },
   firmStep: (a) => {
     const to = Number(a.dataset.step);

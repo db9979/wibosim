@@ -619,6 +619,15 @@ function settleHedges(F, pf, s) {
     if (Math.abs(pnl) > qE(s) * 0.5 && pf.status === 'listed') news(F, pf, `${pf.name}: ${pnl >= 0 ? 'Gewinn' : 'Verlust'} von ${mio(Math.abs(pnl))} aus Preisabsicherungen (${R.HEDGE[h.inst].label})`, pnl >= 0 ? 0.1 : -0.2);
   }
 }
+/**
+ * Energie- und Dollarwirkung, die mit dem nächsten Bericht gebucht würde, wenn die Preise bleiben (nur lesen, für die
+ * Tageszahlen in firmdaily.js): dieselbe Rechnung wie quarterEnergy, ohne Buchung
+ */
+export function energyOutlook(F, pf, s) {
+  const dev = energyDev(F);
+  const E = qE(s);
+  return { cost: R.energyCost(pf.sector, dev, R.siteMargin(pf.sites).energy) * E, usd: R.usdGain(pf.sector, dev.usd) * E };
+}
 /** Energie- und Dollarwirkung des Quartals (Mehr- oder Minderkosten) */
 function quarterEnergy(F, pf, s) {
   const dev = energyDev(F);
