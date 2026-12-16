@@ -3,6 +3,15 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.197.0',
+    date: '2026-12-16',
+    title: 'Bilder aktualisieren sich ohne Neuladen',
+    items: [
+      { type: 'fix', text: 'Bilder: Wechselte im selben Rahmen das Bild (neue Meldung in der Liste, andere Meldung im Lesemodus), blieben Wetter und bewegte Menschen des alten Bildes darüber stehen. Die Bewegungsebene wird jetzt mit dem Bild neu aufgesetzt.' },
+      { type: 'fix', text: 'Bilder: Fertige Bilder wurden aus dem Zwischenspeicher freigegeben, obwohl sie noch angezeigt wurden. Lud der Browser sie später neu, blieben sie leer, bis die Seite neu geladen wurde. Angezeigte Bilder behalten ihre Daten jetzt; lässt sich ein Bild doch nicht laden, wird es neu gezeichnet.' },
+    ],
+  },
+  {
     version: '0.196.0',
     date: '2026-12-16',
     title: 'reMarkable: Formulare jeden Morgen, ruhiges Raster, Ordner',

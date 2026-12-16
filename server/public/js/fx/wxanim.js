@@ -38,8 +38,9 @@ export function wfxWatch(el, meta, film = null) {
   if (!hasDom || typeof IntersectionObserver !== 'function') return;
   init();
   getters.set(el, meta);
-  if (film) films.set(el, film);
+  if (film) films.set(el, film); else films.delete(el);
   io.observe(el);
+  queue();   // schon beobachtete Bilder (neuer Inhalt im selben Rahmen) melden sich sonst nicht erneut
 }
 function init() {
   if (io) return;
@@ -89,6 +90,10 @@ function detach(el) {
   for (const x of el.querySelectorAll(':scope > .wfx, :scope > .wmv')) x.remove();
 }
 function attach(el) {
+  // Anderes Bild im selben Rahmen (Liste oder Lesemodus nachgezogen, nicht neu aufgebaut): eingesetzte Ebenen bleiben
+  // beim Nachziehen stehen (data-inj) und zeigten Wetter und Akteure des alten Bildes – dann neu aufsetzen
+  const key = el.dataset.ill ?? '';
+  if (el._wfxKey !== key) { el._wfxKey = key; detach(el); }
   const lv = wxLevel(isBig(el));
   const cur = el.querySelector(':scope > .wfx') ?? el.querySelector(':scope > .wmv .wfx');
   if (active.has(el) && (cur ? Number(cur.dataset.l) === lv : lv === 2 && el.querySelector(':scope > .wmv'))) return;
@@ -112,12 +117,13 @@ function attach(el) {
 async function film(el, lv) {
   const src = films.get(el)?.();
   if (!src?.plan) return;
+  const key = el._wfxKey;
   let f = null;
   try {
     const m = await import('../art/v3/filmraster.js');
     const b = el.getBoundingClientRect(), dpr = Math.min(2, globalThis.devicePixelRatio || 1);
     f = await m.filmBuild(src.key, src.plan, Math.ceil((b.width * dpr) / 160) * 160);
-    if (!f || !el.isConnected || !active.has(el) || wxLevel(isBig(el)) !== lv || el.querySelector(':scope > .wmv')) return;
+    if (!f || !el.isConnected || !active.has(el) || el._wfxKey !== key || wxLevel(isBig(el)) !== lv || el.querySelector(':scope > .wmv')) return;
     const x = m.filmMount(el, f);
     const wx = el.querySelector(':scope > .wfx');
     // Fotografen bewegen sich im Film (Kamera am Auge, gesenkt): dann blitzt der Film selbst im Takt ihrer Posen und

@@ -152,6 +152,25 @@ function scan() {
   }
 }
 function queueScan() { if (!hasDom || scanQ) return; scanQ = true; requestAnimationFrame(scan); }
+// Bild lässt sich nicht (mehr) laden (z. B. URL freigegeben oder Speicher knapp): Platzhalter zurücksetzen und neu
+// zeichnen lassen statt leer stehen zu bleiben – höchstens zweimal je Bild, damit nichts im Kreis läuft
+const retried = new Map();
+if (hasDom) addEventListener('error', (e) => {
+  const img = e.target;
+  if (!(img instanceof HTMLImageElement) || !img.classList.contains('ill-img')) return;
+  const el = img.closest('.ill[data-ill]');
+  if (!el) return;
+  const k = el.dataset.ill, n = retried.get(k) ?? 0;
+  if (n >= 2) return;
+  retried.set(k, n + 1);
+  if (retried.size > 400) retried.delete(retried.keys().next().value);
+  img.remove();
+  el.classList.remove('ill-on');
+  el.removeAttribute('data-ill-w');
+  el.removeAttribute('data-v3-r');
+  el.removeAttribute('data-wfx-w');
+  queueScan();
+}, true);
 
 // ---------------------------------------------------------------- Meldungen: Pläne mit Abstand und Gedächtnis
 const MEMO = 'artMemo', RECENT = 'artRecent', MEMO_MAX = 400;

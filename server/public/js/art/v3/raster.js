@@ -25,9 +25,22 @@ export function cached(key, minW = 0) {
   stats.hits++;
   return v.url;
 }
+// Bild-URLs erst freigeben, wenn kein angezeigtes Bild sie mehr nutzt: Browser (besonders Safari) verwerfen die
+// dekodierten Daten von Bildern außerhalb des Blickfelds und laden sie später über die URL neu – eine schon
+// freigegebene URL ließe das Bild dann leer, bis die Seite neu geladen wird.
+const parked = new Set();
+const inDom = (url) => hasDom && !!document.querySelector(`img[src="${url}"]`);
+function release(url) {
+  if (inDom(url)) { parked.add(url); return; }
+  parked.delete(url);
+  URL.revokeObjectURL(url);
+}
+/** geparkte URLs freigeben, die inzwischen niemand mehr zeigt */
+function sweep() { for (const u of [...parked]) if (!inDom(u)) { parked.delete(u); URL.revokeObjectURL(u); } }
 function put(key, v) {
+  sweep();
   const old = cache.get(key);
-  if (old) { bytes -= old.bytes; cache.delete(key); if (old.url !== v.url) URL.revokeObjectURL(old.url); }
+  if (old) { bytes -= old.bytes; cache.delete(key); if (old.url !== v.url) release(old.url); }
   cache.set(key, v);
   bytes += v.bytes;
   while ((bytes > MAX_BYTES || cache.size > MAX_N) && cache.size > 1) {
@@ -35,12 +48,12 @@ function put(key, v) {
     cache.delete(k);
     bytes -= o.bytes;
     stats.evicted++;
-    // Angezeigte Bilder bleiben dekodiert stehen; ein späterer Neuaufbau rastert neu
-    URL.revokeObjectURL(o.url);
+    // noch angezeigte Bilder behalten ihre URL (geparkt), ein späterer Neuaufbau rastert neu
+    release(o.url);
   }
 }
 /** Speicherstand (für die Auswertung) */
-export const usage = () => ({ n: cache.size, bytes });
+export const usage = () => ({ n: cache.size, bytes, parked: parked.size });
 
 // ---------------------------------------------------------------- Warteschlange: eins nach dem anderen, nicht beim Scrollen
 let lastScroll = 0, busy = false;
