@@ -110,6 +110,8 @@ export const KIND_NAME = {
 };
 /** Einstellung „Abgelaufene Formulare“ */
 export const EXPIRED_MODES = ['entfernen', 'verschieben'];
+/** Format des Handbuchs auf dem Gerät: PDF (Seiten je Gerät, Vorgabe) oder EPUB (E-Book) */
+export const HANDBUCH_FORMATS = ['pdf', 'epub'];
 /** Abholen vor dem Tippschluss einer Frage auf einem offenen Tipp-Bogen */
 export const FETCH_BEFORE_LOCK_MS = 15 * 60_000;
 /** Formulare des Tages: Arten in dieser Reihenfolge (nur wenn es Inhalt gibt) */
@@ -203,6 +205,8 @@ export function defaultPrefs(cfg = {}) {
     tippstart: { on: true },
     // abgelaufene, erledigte und abgelöste Formulare vom Gerät entfernen (oder nach Formulare/Erledigt verschieben)
     abgelaufen: { mode: 'entfernen' },
+    // Handbuch als PDF (feste Seiten im Format des Geräts, Inhaltsverzeichnis mit Seitenzahlen) oder EPUB
+    handbuch: { format: 'pdf' },
     dev: 'move', keep: KEEP_DEFAULT, limit: null,
   };
 }
@@ -227,6 +231,10 @@ export function cleanPrefs(body, cur) {
   if (b.abgelaufen && typeof b.abgelaufen === 'object' && b.abgelaufen.mode !== undefined) {
     if (!EXPIRED_MODES.includes(b.abgelaufen.mode)) throw Object.assign(new Error('Abgelaufene Formulare: entfernen oder verschieben'), { status: 400 });
     out.abgelaufen = { ...(out.abgelaufen ?? {}), mode: b.abgelaufen.mode };
+  }
+  if (b.handbuch && typeof b.handbuch === 'object' && b.handbuch.format !== undefined) {
+    if (!HANDBUCH_FORMATS.includes(b.handbuch.format)) throw Object.assign(new Error('Handbuch: PDF oder EPUB'), { status: 400 });
+    out.handbuch = { ...(out.handbuch ?? {}), format: b.handbuch.format };
   }
   for (const k of KINDS) {
     const x = b[k];
@@ -484,8 +492,9 @@ export class Remarkable {
    * Unterlage für einen Spieler bauen: Modell im Hauptthread, Satz im Worker (pdfjob.js); Handbuch als EPUB.
    * @returns {Promise<{pdf: Buffer, name: string, ext: 'pdf'|'epub', pages: number}>}
    */
-  async render(p, kind, dev, key = this.editionKey(kind), ref = null, form = null) {
-    if (this.renderFn) return { ext: kind === 'handbuch' ? 'epub' : 'pdf', ...(await this.renderFn(p, kind, dev, key, ref)) };
+  async render(p, kind, dev, key = this.editionKey(kind), ref = null, form = null, { format } = {}) {
+    const hbFormat = kind === 'handbuch' ? this.handbuchFormat(p, format) : null;
+    if (this.renderFn) return { ext: hbFormat === 'epub' ? 'epub' : 'pdf', ...(await this.renderFn(p, kind, dev, key, ref)) };
     if (FORMS.includes(kind)) {
       // Formular: Inhalt und Lage der Kästchen stehen fest (beim Anlegen gespeichert) – ein neuer Versuch ergibt dasselbe PDF
       const f = this.forms.get(ref);
@@ -495,7 +504,7 @@ export class Remarkable {
       return { pdf: r.pdf, name: f.name, ext: 'pdf', pages: r.pages };
     }
     const now = this.now();
-    if (kind === 'handbuch') {
+    if (kind === 'handbuch' && hbFormat === 'epub') {
       const r = handbuchEpub({ version: VERSION.version, now });
       return { pdf: r.epub, name: docName.handbuch(key), ext: 'epub', pages: r.chapters };
     }
@@ -525,6 +534,7 @@ export class Remarkable {
       case 'prospekt': m = prospektModel(g, ref, p, { now }); break;
       case 'hv': m = hvModel(g, ref, p, { now }); break;
       case 'vorstand': m = vorstandModel(g, p, { now }); break;
+      case 'handbuch': { const t = tzParts(now, this.cfg().timezone ?? 'Europe/Berlin'); m = { version: VERSION.version, date: `${String(t.d).padStart(2, '0')}.${String(t.m).padStart(2, '0')}.${t.y}` }; break; }
       default: throw Object.assign(new Error('Unbekannte Unterlage'), { status: 400 });
     }
     const t = performance.now();
@@ -555,20 +565,24 @@ export class Remarkable {
   /** Schlüssel (Teil des Dateinamens) einer Unterlage mit Bezug: "SYM JJJJ-MM-TT" */
   refKey(symbol, ts = this.now()) { return `${String(symbol ?? '').toUpperCase().replace(/[^A-Z0-9.]/g, '').slice(0, 16) || 'X'} ${this.editionKey('kurier', ts)}`; }
 
-  /** Vorschau (gedrosselt, kurz zwischengespeichert). Handbuch: EPUB zum Herunterladen. */
-  async preview(p, kind = 'kurier', dev, ref = null) {
+  /** Format des Handbuchs: das gewünschte (pdf/epub) oder das aus den Einstellungen des Spielers */
+  handbuchFormat(p, format) { return HANDBUCH_FORMATS.includes(format) ? format : this.prefsOf(this.recs.get(p.id)).handbuch?.format ?? 'pdf'; }
+
+  /** Vorschau (gedrosselt, kurz zwischengespeichert). Handbuch: PDF oder EPUB (format, sonst die Einstellung). */
+  async preview(p, kind = 'kurier', dev, ref = null, { format } = {}) {
     if (!KINDS.includes(kind)) throw Object.assign(new Error('Unbekannte Ausgabe'), { status: 400 });
     const d = DEVICE_IDS.includes(dev) ? dev : (this.recs.get(p.id)?.prefs?.dev ?? 'move');
     const rf = this.#previewRef(p, kind, ref);
     if (WITH_REF.has(kind) && kind !== 'vorstand' && !rf) {
       throw Object.assign(new Error(kind === 'prospekt' ? 'Gerade läuft kein Börsengang.' : kind === 'hv' ? 'Gerade ist keine Hauptversammlung offen.' : 'Keine Aktie gewählt.'), { status: 404 });
     }
-    const key = `${p.id}:${kind}:${d}:${rf ?? ''}`;
+    const fmt = kind === 'handbuch' ? this.handbuchFormat(p, format) : '';
+    const key = `${p.id}:${kind}:${d}:${rf ?? ''}:${fmt}`;
     const hit = this.previews.get(key);
     if (hit && Date.now() - hit.at < PREVIEW_CACHE_MS) return hit;
     if (!this.#limit('preview', p.id, PREVIEW_MAX, PREVIEW_WINDOW)) throw Object.assign(new Error('Zu viele Vorschauen – bitte kurz warten.'), { status: 429 });
     const sym = kind === 'mappe' ? rf : kind === 'prospekt' ? this.g.ipo?.pending?.find((x) => x.id === rf)?.symbol : kind === 'hv' ? this.g.agm?.open?.find((x) => x.id === rf)?.symbol : kind === 'vorstand' ? this.g.firm?.firmOf?.(p.id)?.symbol : null;
-    const r = await this.render(p, kind, d, WITH_REF.has(kind) ? this.refKey(sym) : this.editionKey(kind), rf);
+    const r = await this.render(p, kind, d, WITH_REF.has(kind) ? this.refKey(sym) : this.editionKey(kind), rf, null, { format: fmt || undefined });
     const out = { at: Date.now(), pdf: r.pdf, name: r.name, ext: r.ext ?? 'pdf' };
     for (const [k, x] of this.previews) if (Date.now() - x.at >= PREVIEW_CACHE_MS) this.previews.delete(k);
     this.previews.set(key, out);
@@ -730,6 +744,13 @@ export class Remarkable {
           const have = listOf(await this.#call(conf, ['-json', 'ls', dirPath(sub)])).some((x) => x.type !== 'CollectionType' && x.name === r.name);
           if (!have) await this.#call(conf, ['put', `@${file}`, dirPath(sub)], { [file]: r.pdf });
           return;
+        }
+        // Handbuch: die vorige Fassung erst entfernen – wechselt das Format (PDF/EPUB), ersetzt „put --force“ sie nicht
+        if (job.kind === 'handbuch') {
+          try {
+            const old = listOf(await this.#call(conf, ['-json', 'ls', dirPath(sub)])).filter((x) => x.type !== 'CollectionType' && OWN_RE.handbuch.test(String(x.name ?? '')));
+            for (const x of old) await this.#call(conf, ['rm', `${dirPath(sub)}/${x.name}`]);
+          } catch (e) { if (e instanceof RmError && e.kind === 'abgelaufen') throw e; }
         }
         await this.#call(conf, ['put', '--force', `@${file}`, dirPath(sub)], { [file]: r.pdf });
         if (form) { await this.#archive(conf, job.pid); return; }   // Formulare räumt der Versand nie weg

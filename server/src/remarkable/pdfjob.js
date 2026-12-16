@@ -6,6 +6,7 @@ import { Worker } from 'node:worker_threads';
 import { kurierPdf, wochenplanPdf } from './pdf.js';
 import { DRAW } from './mappen.js';
 import { FORM_DRAW } from './formulare.js';
+import { handbuchPdf } from './handbuch.js';
 
 const IDLE_MS = 60_000;
 const JOB_MS = 60_000;
@@ -18,6 +19,7 @@ export async function renderInline(kind, model, { dev = 'move', imgs = {} } = {}
     return kurierPdf(model, { dev, imgs: im });
   }
   if (kind === 'woche') return wochenplanPdf(model, { dev });
+  if (kind === 'handbuch') return handbuchPdf(model, { dev });
   const fn = DRAW[kind] ?? FORM_DRAW[kind];
   if (!fn) throw new Error(`Unbekannte Unterlage ${kind}`);
   return fn(model, { dev });

@@ -37,8 +37,8 @@ const envFor = (extra = {}) => ({
 });
 const fakeFetch = () => async () => new Response(TOKEN, { status: 200 });
 const tinyPdf = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n');
-const tinyZip = Buffer.from('PK\x03\x04 kleines Ersatz-EPUB', 'latin1');
-const stub = async (p, kind, dev, key) => ({ pdf: kind === 'handbuch' ? tinyZip : tinyPdf, name: S.docName[kind](key) });
+// Handbuch kommt in der Vorgabe als PDF (Einstellung „Handbuch als“)
+const stub = async (p, kind, dev, key) => ({ pdf: tinyPdf, name: S.docName[kind](key) });
 const berlin = (y, m, d, hh, mm) => Date.UTC(y, m - 1, d, hh - 1, mm);   // Dezember: UTC+1
 const cfg = { openTime: '09:00', closeTime: '17:30', timezone: 'Europe/Berlin' };
 const cloudFile = (env) => `${env.RMAPI_FAKE_LOG}.cloud.json`;
