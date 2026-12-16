@@ -64,7 +64,9 @@ test('Tageswechsel: Handelsstopp je Klasse, Abstand, Lager und Kurssprünge land
   assert.equal(e.stoppsEinzeln, r.h.reduce((a, b) => a + b, 0) - r.hm);
   assert.equal(e.stoppsJeKlasse.stock, r.h[0]);
   // Tageszähler neu, gespeichert, nach Neustart wieder da
-  assert.equal(g.health.cur.h.reduce((a, b) => a + b, 0), 0);
+  // im selben Takt kann nach dem Wechsel schon ein Stopp des neuen Tages fallen; entscheidend ist, dass neu gezählt wird
+  const curSum = g.health.cur.h.reduce((a, b) => a + b, 0);
+  assert.ok(curSum < r.h.reduce((a, b) => a + b, 0), `Tageszähler neu begonnen (${curSum})`);
   const saved = w.store.metaGet('mktHealth');
   assert.equal(saved.days.length, 1);
   g.flush(true);

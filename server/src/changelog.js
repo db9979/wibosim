@@ -3,6 +3,14 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.203.2',
+    date: '2026-12-16',
+    title: 'Prüfung der Marktgesundheit verlässlich',
+    items: [
+      { type: 'fix', text: 'Eine Prüfung der Marktgesundheit schlug gelegentlich fehl, wenn gleich nach dem Tageswechsel ein Handelsstopp fiel, und hielt 0.203.1 auf. Sie ist jetzt unabhängig davon; die Tageszahlen kommen mit dieser Version sofort.' },
+    ],
+  },
+  {
     version: '0.203.1',
     date: '2026-12-16',
     title: 'Tageszahlen sofort sichtbar',
