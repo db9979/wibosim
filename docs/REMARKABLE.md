@@ -444,7 +444,7 @@ Token und Geheimnisse stehen in keiner Ansicht, keinem Export und keinem Protoko
 - Tests Beschlussbogen und Tageszahlen: `server/src/remarkable5.test.js` (Raster und Seite je Gerät, Kreuze aus
   `rmsynth` → Vorschlag → Bestätigung → Hebel geändert, gescheiterte Prüfung bleibt offen, kein Zugang ohne Gründer,
   Tageszahlen in der Vorstandsmappe, Bogen mit der Mappe, Einstellung „täglich“).
-- Tests Fristen und Wegräumen: `server/src/remarkable6.test.js` (Tipp-Bogen mit Frist je Frage aus `lockAt` und
+- Tests Fristen und Wegräumen: `server/src/remarkable7.test.js` (Tipp-Bogen mit Frist je Frage aus `lockAt` und
   Gültigkeit bis zur letzten Frage, gedruckte Fristen im PDF; Abholen 15 Minuten vor dem Tippschluss; Verfall mit Grund
   und sofortigem `rm`; Tipp-Bogen am Abend mit dem Abendbericht als eine Sendung, keine doppelten Fragen; zu spät
   abgeholte Kreuze; Einstellung „verschieben“, schon gelöschte Dokumente, `RMAPI_FAKE_MODE=rmfail`; Analystenmappe
