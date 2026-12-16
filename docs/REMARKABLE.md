@@ -131,9 +131,13 @@ Tipp-Bogen, nur mit Fragen, die auf keinem offenen Bogen stehen. Eigene Sendung 
 **Beschlussbogen täglich** (Einstellung `prefs.beschluss.on`, Vorgabe aus, nur Gründern angezeigt): der Bogen kommt
 zusätzlich mit den Formularen des Tages (auch wenn die übrigen Formulare des Tages aus sind), wenn gerade ein Hebel
 änderbar ist. Sonst nur mit der Vorstandsmappe. Auswertung: Kreuze werden Vorschläge – alle Hebel der Vorstandssitzung
-zusammen ein Vorschlag (ein Beschluss je Quartal), Lohn und Werbung je einer; ein Kreuz bei „jetzt“ heißt „bleibt“.
-Bestätigen ruft dieselben Funktionen wie die Oberfläche (`firm.decide` wie `firmDecide`, `firm.staff` wie `firmStaff`,
-`firm.brand` wie `firmBrand`) mit allen ihren Prüfungen; scheitert eine, bleibt der Vorschlag offen und zeigt den Grund.
+zusammen ein Vorschlag (ein Beschluss je Quartal, dazu die Kapitalmaßnahme), Lohn, Werbung und jede Absicherung je
+einer, Umbau und Nachhaltigkeitsbericht zusammen einer; ein Kreuz bei „jetzt“ heißt „bleibt“ (bei Kapital, Absicherung
+und Verantwortung „keine“ = nichts Neues). Bestätigen ruft dieselben Funktionen wie die Oberfläche (`firm.decide` wie
+`firmDecide`, auch `capital`; `firm.staff` wie `firmStaff`; `firm.brand` wie `firmBrand`; `firm.hedge` wie `firmHedge`
+mit `side: 'long'`, `quarters: 2`; `firm.esg` wie `firmEsg`, ohne Überziehen des Quartalsbudgets) mit allen ihren
+Prüfungen; scheitert eine, bleibt der Vorschlag offen und zeigt den Grund im Wortlaut des Spiels. Der Bogen kann am
+Move zwei, bei einer notierten Firma mit allen Teilen drei Seiten haben; ein Teilkopf steht nie allein unten.
 Nur der Gründer sieht die Art und kann bestätigen (`beschluss.js`).
 
 **Ereignisse** prüft der Minutentakt (`#events`): je Ereignis nur einmal (`seen[art]`, die letzten 60 Kennungen je
@@ -164,7 +168,7 @@ dabei höchstens 6–14 ms am Stück statt 0,17–0,84 s. Größen (Move): 28–
 | Rückkanal: ZIP | `server/src/remarkable/rmzip.js` | `.rmdoc` sicher lesen (nur zlib): Größen-, Anzahl-, Verhältnis- und Zeitgrenzen, keine Pfade mit `..`, CRC |
 | Rückkanal: Striche | `server/src/remarkable/rmlines.js` | Parser für das Format v6 (`.rm`) ohne Python; Schreiber für Tests |
 | Rückkanal: Formulare | `server/src/remarkable/formulare.js` | Ordermappe, Zeichnungsschein, Tipp-Bogen, Stimmzettel, Beschlussbogen (Kästchen und ihre Lage), Tagebuch-Vorlage |
-| Beschlussbogen | `server/src/remarkable/beschluss.js` | Hebel und Stufen, Modell, Vorschläge, Ausführung über `firm.decide`/`staff`/`brand` |
+| Beschlussbogen | `server/src/remarkable/beschluss.js` | Hebel und Stufen, Modell, Vorschläge, Ausführung über `firm.decide`/`staff`/`brand`/`hedge`/`esg` |
 | Rückkanal: Auswertung | `server/src/remarkable/rueck.js` | Dokument lesen, Abbildung je Gerät finden, Tinte je Kästchen messen, entscheiden; Tagebuchseite als SVG |
 | Rückkanal: Vorschläge | `server/src/remarkable/vorschlaege.js` | Vorschläge bilden, ohne Dubletten zusammenführen, Kurs/Kosten/Warnungen, Ausführen nur nach Bestätigung |
 | Oberfläche Rückkanal | `server/public/js/rmback.js` | Dialog „Vom reMarkable“ (Vorschläge, Formulare, Tagebuch); geöffnet aus dem Posteingang und den Einstellungen |
@@ -246,7 +250,7 @@ Spiel** (einzeln oder „Alle klaren bestätigen“). Ohne Bestätigung passiert
 | **Zeichnungsschein** (`ZS-…`) | laufende Börsengänge (Spanne, Restfrist, bisherige Zeichnung), höchstens 4 | feste Menge wie oben · „streichen“ (0 Stück) |
 | **Tipp-Bogen** (`TB-…`) | offene Fragen des Prognose-Tippspiels, höchstens 8 | eine Antwort · Sicherheit vorsichtig / normal / sicher |
 | **Stimmzettel** (`SZ-…`) | offene Hauptversammlungen von Depotwerten, höchstens 4 | je Tagesordnungspunkt Ja / Nein / Enthaltung |
-| **Beschlussbogen** (`BB-…`, vertraulich) | Hebel der eigenen Spielerfirma, die der Spieler **jetzt** ändern darf (dieselben Regeln wie im Spiel: nur der Gründer; Vorstandssitzung einmal je Quartal und nicht in der Zeichnungsfrist, Dividende und Prognose erst nach dem Börsengang; Lohnniveau einmal je Quartal; Steuerung eingeschaltet). Je Hebel der jetzige Wert („jetzt“) und die Empfehlung aus „Wo gegensteuern?“ („empfohlen“, mit grober Wirkung) | feste Stufen: Preis Masse/Premium · Forschung wenig/normal/offensiv · Ausrichtung ausgewogen/Wachstum/Sparen · Kredit keiner/wenig/mittel/viel · Dividende 0/25/50/75 % · Prognose vorsichtig/realistisch/optimistisch · Lohn unter Tarif/Tarif/über Tarif · Werbung keine/wenig/viel |
+| **Beschlussbogen** (`BB-…`, vertraulich) | Hebel der eigenen Spielerfirma, die der Spieler **jetzt** ändern darf (dieselben Regeln wie im Spiel: nur der Gründer; Vorstandssitzung einmal je Quartal und nicht in der Zeichnungsfrist, Dividende, Prognose und Kapitalmaßnahme erst nach dem Börsengang; Lohnniveau einmal je Quartal; Steuerung eingeschaltet; Absicherung nur mit Stufen, die neben den offenen Absicherungen noch in die Grenze je Instrument passen, und nicht bei sechs offenen; Umbau und Nachhaltigkeitsbericht je einmal im Quartal und nur mit eingeschaltetem Verantwortungs-Rating). Je Hebel der jetzige Wert („jetzt“) und die Empfehlung aus „Wo gegensteuern?“ („empfohlen“, mit grober Wirkung; „Energiepreise über normal“ → 50 % Absicherung des Energie-Instruments mit der größten Bezugsgröße und kleiner Umbau) | feste Stufen: Preis Masse/Premium · Forschung wenig/normal/offensiv · Ausrichtung ausgewogen/Wachstum/Sparen · Kredit keiner/wenig/mittel/viel · Dividende 0/25/50/75 % · Prognose vorsichtig/realistisch/optimistisch · Kapitalmaßnahme keine/Aktienrückkauf/Kapitalerhöhung · Lohn unter Tarif/Tarif/über Tarif · Werbung keine/wenig/viel · je Instrument mit eigenem Bedarf (Strom, Erdgas, Rohöl, US-Dollar; höchstens 2, größte Bezugsgröße zuerst) Absicherung keine/25/50/100 % gegen steigende Preise, 2 Quartale, mit Gebührenhinweis · Umbau keiner/kleiner/großer (mit Kosten) · Nachhaltigkeitsbericht keiner/sachlich/offensiv |
 | **Tagebuch-Vorlage** (`TG-…`) | je Seite ein Handelstag (20) mit Linien, dazu 2 freie Seiten | – (Handschrift) |
 | **Analystenmappe** (`AM-…`) | letzte Seite „Zum Ankreuzen“ der Mappe, eine Aktie | Merkliste aufnehmen bzw. streichen · Kursalarm steigt um 5 / 10 %, fällt um 5 / 10 %, unter/über Marke · morgen in die Ordermappe |
 
@@ -514,6 +518,13 @@ Token und Geheimnisse stehen in keiner Ansicht, keinem Export und keinem Protoko
 - Tests Beschlussbogen und Tageszahlen: `server/src/remarkable5.test.js` (Raster und Seite je Gerät, Kreuze aus
   `rmsynth` → Vorschlag → Bestätigung → Hebel geändert, gescheiterte Prüfung bleibt offen, kein Zugang ohne Gründer,
   Tageszahlen in der Vorstandsmappe, Bogen mit der Mappe, Einstellung „täglich“).
+- Tests Beschlussbogen mit Kapital, Absicherung und Verantwortung: `server/src/remarkable8.test.js` (Stufen und Schlüssel
+  wie `firmmodel` `CAPITAL`, `firmrules` `HEDGE`/`HEDGE_FEE` und `firmesg` Umbau/Bericht; Zeilen nur, wenn erlaubt:
+  Kapital nur notiert, Absicherung nach Bezugsgröße, Grenze je Instrument und sechs offenen, Umbau/Bericht schon im
+  Quartal, Rating bzw. Steuerung abgeschaltet; Empfehlung „Energie“; Kreuze → Vorschlag → Bestätigung → Absicherung über
+  `firm.hedge` mit Umfang und 2 Quartalen, Umbau und Bericht über `firm.esg`, Kapitalerhöhung über `firm.decide`;
+  Verwerfen ändert nichts; fremder Spieler `404`; gescheiterte Prüfung mit dem Wortlaut des Spiels, Vorschlag bleibt
+  offen; Satz am Move).
 - Tests Analystenmappe als Formular und Woche in Notizen: `server/src/remarkable6.test.js` (Ankreuzseite im Raster und
   auf der Seite, Formular-ID auf allen Seiten, Move/Paper Pro/reMarkable 2; Ende zu Ende senden → `WiBoSim/Mappen` →
   Kreuze mit `rmsynth` → Abholen → Vorschläge → Bestätigen über `toggleWatch`/`addAlert`, fremder Spieler `404`,

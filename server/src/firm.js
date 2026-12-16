@@ -1314,6 +1314,8 @@ export class Firms {
   crisis(p, o) { return C.respondCrisis(this, p, o); }
   staff(p, o) { return C.staff(this, p, o); }
   site(p, o) { return C.site(this, p, o); }
+  /** Verantwortung (firmesg act: Umbau, Nachhaltigkeitsbericht) – Aktion firmEsg und Beschlussbogen */
+  esg(p, o) { return EXT.esgAct(this, p, o); }
   hedge(p, o) { const r = C.hedge(this, p, o); const pf = this.founderFirm(p); try { RK.apply(this, pf, this.stockOf(pf)); } catch (e) { console.warn('[firma/risiko]', e.message); } return r; }
   brand(p, o) { return C.brand(this, p, o); }
   investorDay(p, o) { return C.investorDay(this, p, o); }

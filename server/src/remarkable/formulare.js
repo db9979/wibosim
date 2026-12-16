@@ -32,7 +32,7 @@ export const FORM_IDS = Object.keys(FORM_KINDS);
 /** Formulare mit Ankreuzfeldern (das Tagebuch ist frei) */
 export const CHECK_KINDS = ['ordermappe', 'zeichnung', 'tippbogen', 'stimmzettel', 'beschluss'];
 export const VALID_TRADING_DAYS = 3;
-export const MAX_ROWS = { ordermappe: 10, zeichnung: 4, tippbogen: 8, stimmzettel: 4, beschluss: 10 };
+export const MAX_ROWS = { ordermappe: 10, zeichnung: 4, tippbogen: 8, stimmzettel: 4, beschluss: 14 };
 /** feste Mengen zum Ankreuzen (Ordermappe, Zeichnungsschein) */
 export const QTY_STEPS = Object.freeze([1, 5, 10, 25, 50, 100, 250, 500, 1000]);
 export const LIMIT_STEPS = [{ v: 'markt', l: 'Markt', pct: 0 }, { v: '1', l: '1 %', pct: 1 }, { v: '2', l: '2 %', pct: 2 }, { v: '5', l: '5 %', pct: 5 }];
@@ -314,12 +314,6 @@ export function formLayout(m, dev) {
       // Beschlussbogen: Kopf je Teil (Vorstandssitzung, laufender Betrieb), je Hebel Titel mit jetzigem Wert, darunter die
       // Empfehlung aus den Tageszahlen, dann die festen Stufen im Raster; unter den Kästchen die Marken „jetzt“ und
       // „empfohlen“ (gedruckt, keine Tinte)
-      if (row.head) {
-        const hH = 13 * s;
-        fit(hH + 20 * s + pitch);
-        blocks.push({ row: row.key, p: page, x: M, y: R1(y), w: R1(usable), h: R1(hH), title: row.head, head: true });
-        y += hH;
-      }
       const recText = row.rec ? leverRecText(row) : '';
       const recLines = recText ? Math.max(1, Math.min(2, Math.ceil(estW(recText, 5.9 * s) / usable))) : 0;
       const hTop = 20 * s + recLines * 7.4 * s + (recLines ? 1 * s : 0);
@@ -329,6 +323,13 @@ export function formLayout(m, dev) {
       const oRows = Math.ceil(row.options.length / per);
       const tagH = 7 * s, rp = pitch + tagH;
       const h = hTop + oRows * rp - rowGap + sep;
+      if (row.head) {
+        // Kopf eines Teils nie allein unten auf der Seite: mit der ersten Zeile zusammen
+        const hH = 13 * s;
+        fit(hH + h);
+        blocks.push({ row: row.key, p: page, x: M, y: R1(y), w: R1(usable), h: R1(hH), title: row.head, head: true });
+        y += hH;
+      }
       fit(h);
       const y0 = y;
       blocks.push({ row: row.key, p: page, x: M, y: R1(y0), w: R1(usable), h: R1(h), title: row.title, lines: recLines, textW: R1(usable) });
@@ -406,7 +407,7 @@ const HINTS = {
   zeichnung: 'Je Börsengang eine Menge; „streichen“ löscht deine Zeichnung. Reserviert wird der Höchstpreis.',
   tippbogen: 'Je Frage eine Antwort bis zu ihrer Frist (steht unter der Frage); Sicherheit leer = normal.',
   stimmzettel: 'Je Punkt Ja, Nein oder Enthaltung; leer = keine Stimme.',
-  beschluss: 'Ein Kreuz je Hebel, „jetzt“ = bleibt. Vertraulich: nur für die Gründergruppe.',
+  beschluss: 'Ein Kreuz je Hebel, „jetzt“ = bleibt, „keine“ = nichts Neues. Vertraulich: nur für die Gründergruppe.',
 };
 
 /** Gültigkeit im Kopf: echte Frist des Formulars; ältere gespeicherte Formulare (ohne validText) wie bisher */
@@ -515,7 +516,7 @@ export async function formPdf(m, { dev = 'move' } = {}) {
           const rw = doc.widthOfString(right);
           txt(doc, fitW(doc, row.title, F.b, 8.2 * s, w - rw - 6 * s), x, y + 0.5 * s, F.b, 8.2 * s);
           txt(doc, right, x + w - rw, y + 1.6 * s, F.sb, 6.4 * s, C.ink);
-          const sub = row.group === 'board' ? 'Vorstandssitzung · gilt mit den anderen Kreuzen dieses Teils' : row.lever === 'wage' ? 'Personal · höchstens einmal je Quartal' : 'Marke · laufende Kosten gegen Markenwert';
+          const sub = row.sub ?? (row.group === 'board' ? 'Vorstandssitzung · gilt mit den anderen Kreuzen dieses Teils' : row.lever === 'wage' ? 'Personal · höchstens einmal je Quartal' : row.group === 'brand' ? 'Marke · laufende Kosten gegen Markenwert' : '');
           txt(doc, fitW(doc, sub, F.r, 5.9 * s, w), x, y + 10.5 * s, F.r, 5.9 * s, C.grey);
           if (row.rec && bl.lines) wrapN(doc, leverRecText(row), F.sb, 5.9 * s, w, bl.lines).forEach((l, i) => txt(doc, l, x, y + 18.6 * s + i * 7.4 * s, F.sb, 5.9 * s, C.ink));
         }
