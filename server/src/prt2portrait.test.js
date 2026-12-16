@@ -94,7 +94,7 @@ test('Abgelehntes Modell-Fazit wird nicht bei jedem Aufruf neu bestellt; „auss
     assert.equal(w.fazit.pending, false, 'nicht mehr ausstehend');
   }
   await settle(() => g.portrait.pending.size === 0);
-  assert.equal(calls, 1, 'nur eine Anfrage');
+  assert.equal(calls, 2, 'nur eine Bestellung (Anfrage und ein zweiter Versuch mit dem Ablehnungsgrund)');
   // nach der Sperrzeit wieder
   for (const k of g.portrait.failed.keys()) g.portrait.failed.set(k, Date.now() - 31 * 60_000);
   g.llm.setBackend(fake(() => { calls++; return { text: 'Die Firma ist im Branchenvergleich eher hoch bewertet. Umsatz und Gewinn sind stabil, die Bilanz wirkt solide.' }; }));

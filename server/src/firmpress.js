@@ -477,6 +477,7 @@ export class FirmPress {
     this.llm?.purpose?.(P_FP, { label: 'Pressemitteilungen (Firmen)', perHour: () => (this.cfg.npcPress === false || this.cfg.npcPressLlm === false ? 0 : this.cfg.npcPressPerHour ?? 20) });
     this.llm?.sampler?.(P_FP, () => this.#sample());
     this.llm?.purpose?.(P_AR, { label: 'Analystenreaktionen (Firmen)', perHour: () => (this.cfg.npcAnalystReact === false || this.cfg.npcAnalystLlm === false ? 0 : this.cfg.npcAnalystPerHour ?? 10) });
+    this.llm?.sampler?.(P_AR, () => this.#sampleAr());
   }
 
   get cfg() { return settings.game; }
@@ -713,6 +714,16 @@ export class FirmPress {
     const tpl = template(ctx);
     const rec = { id: 'fp-probe', sym: s.symbol, name: s.name, kind: 'warning', lvl: 'adhoc', tone: 'nuechtern', title: tpl.title, paras: tpl.paras };
     return this.request(rec, ctx, {});
+  }
+
+  /** Beispiel für den Probelauf der Analystenreaktion: Gewinnwarnung der ersten Aktie mit Analysten */
+  #sampleAr() {
+    const s = [...this.g.stocks.values()].find((x) => x.kind === 'stock' && !x.delisted && !x.firm && x.fund?.analysts?.ratings?.length);
+    const a = s && assess(this.g, s, { kind: 'warning', facts: { expChangePct: -12, eps: 1.05, oldEps: 1.19, daysToEarnings: 3 }, phase: 'reife', sym: s.symbol, day: this.g.day });
+    if (!a) return null;
+    const tpl = arTemplate(a, s.name, 'probe');
+    const r = arRequest(this.g, s, a, tpl, []);
+    return { system: r.system, user: r.user, o: r.o, template: tpl };
   }
 
   // ------------------------------------------------ Ansichten

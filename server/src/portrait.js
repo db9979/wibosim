@@ -18,7 +18,7 @@ import { epsTTM, payoutNow } from './fundamentals.js';
 import { policyView } from './politics.js';
 import { metrics, RATINGS } from './credit.js';
 import { cleanText } from './llmhub.js';
-import { kiIssue, REAL } from './kicheck.js';
+import { kiIssue, REAL, maskDisclaimer } from './kicheck.js';
 import { KiSaver } from './kisave.js';
 import { revenueKind, REVENUE_LABEL } from './margins.js';
 import { factCard } from './steckbrief.js';   // Firmen-Steckbrief oben im Porträt
@@ -486,7 +486,8 @@ export class Portrait {
 /** Prüfung eines Modell-Fazits: keine Empfehlung, kein Kursziel, nur Zahlen aus den Daten. Liefert Text oder null. */
 export function checkFazit(t, data, why = () => null) {
   const text = String(t ?? '');
-  const m = text.match(ADVICE_RE);
+  // verneinter Hinweis („Dies ist keine Anlageempfehlung.“) ist keine Empfehlung – das Fazit selbst endet mit einem solchen Satz
+  const m = maskDisclaimer(text).match(ADVICE_RE);
   if (m) return why(`Empfehlung: „${m[0]}“`);
   const k = text.match(TARGET_RE);
   if (k) return why(`Kursprognose: „${cleanText(k[0], 40)}“`);

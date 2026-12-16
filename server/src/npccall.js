@@ -25,6 +25,7 @@ import { SECTORS } from './world.js';
 import { RATINGS } from './ratings.js';
 import { cleanText } from './llmhub.js';
 import { kiIssue, REAL, LINK_RE } from './kicheck.js';
+import { ROUND_KEY } from './kistyle.js';
 import { hashUnit } from './margins.js';
 import { clamp, r2 } from './util.js';
 import { STYLES as PRESS_STYLES, normStyle } from './firmpress.js';
@@ -405,7 +406,7 @@ export class NpcCall {
       const paras = parasOf(t);
       if (paras.length !== qs.length) return `${paras.length} statt ${qs.length} Antworten`;
       for (const p of paras) {
-        const bad = kiIssue(p, { real: REAL_WORLD, advice: true, facts: factStr, tolPct: 0, minDigits: 1, allow: [...allow, ...people] });
+        const bad = kiIssue(p, { real: REAL_WORLD, advice: true, facts: factStr, tolPct: this.cfg?.[ROUND_KEY] ?? 0, minDigits: 1, allow: [...allow, ...people] });
         if (bad) return bad;
         if (p.length < 25 || p.length > 600) return 'Antwort zu kurz oder zu lang';
         if (/^\s*(?:\d+[.):]|antwort|frage)/i.test(p)) return 'Nummer oder Anrede vor der Antwort';

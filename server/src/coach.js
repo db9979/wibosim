@@ -13,7 +13,7 @@ import { CARD_HELP, TERMS, MANUAL, chapterParts } from '../public/js/helptext.js
 import { SECTORS } from './world.js';
 import { COND_LABEL } from './exchange.js';
 import { KiSaver } from './kisave.js';
-import { kiIssue } from './kicheck.js';
+import { kiIssue, REAL, ADVICE_DIRECT } from './kicheck.js';
 import { offRender, timeVars } from './offtext/index.js';
 import { hilfeSuche, hilfeTrifft, auszug, naechsteThemen, zustandThema } from './offtext/corpus/c-spieler/hilfe.js';
 import { levelOf, xpForLevel, TIERS } from './progress.js';
@@ -563,7 +563,7 @@ export class Coach {
   }
   /** Prüfung für Modelltexte: fremde Firma → verworfen (mit Grund für die Ablehnungsstatistik) */
   #checkForeign(t, why = () => null) {
-    const ki = kiIssue(t);   // kicheck.js: Links, Emoji, Selbstauskunft „als KI“, Zahlen als Wörter
+    const ki = kiIssue(t, { real: REAL, forbid: [ADVICE_DIRECT] });   // kicheck.js: Links, Emoji, Selbstauskunft „als KI“, Zahlen als Wörter, echte Börsen, Orte und Marken (Namen aus Wiborien ausgeblendet)
     if (ki) return why(ki);
     const bad = this.#foreignCompany(t);
     return bad ? why(`fremde Firma: „${bad.slice(0, 60)}“`) : t;

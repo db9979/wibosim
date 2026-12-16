@@ -279,6 +279,37 @@ Tageszeile sofort zum Handelsschluss. Die Zähler des Sprachmodells beginnen mit
 den Zuwachs. Ältere Spielstände ohne Eintrag zeigen bis zum ersten Handelsschluss „offen“. Schnittstelle (nur Admins):
 `GET /api/admin/markthealth`.
 
+## Quote der Sprachmodell-Texte (Dezember 2026)
+
+Live kamen nur rund 49–83 % der Texte vom Sprachmodell. Ein großer Teil der Ersatztexte lag nicht am Modell, sondern an
+Prüfungen, die korrekte Antworten verwarfen. Messung mit `node scripts/llmquote.mjs` (im Ordner `server/`, ohne Netz:
+Spiel im Speicher, Antworten über den echten Weg LlmAnalyzer → LlmHub-Probelauf; `--detail` zeigt jeden Fall, `--json`
+für Vergleiche). Für 14 Zwecke mit Beispiel-Erzeuger entstehen aus der Vorlage typische korrekte Antworten (andere
+Schreibweisen der Zahlen, sinnvoll gerundet, andere Anführungszeichen und Striche, Firmenname ohne Rechtsform, Hinweis
+„keine Anlageempfehlung“, JSON-Formfehler) und falsche Antworten (fremde Zahl, fremder Betrag, falsch gerundet, echte
+Firma, echtes Land, Anlageempfehlung, Kaufaufforderung).
+
+| | korrekte Antworten | davon verworfen | falsche Antworten | davon verworfen |
+| --- | --- | --- | --- | --- |
+| vorher (0.199.0) | 192 | 86 (45 %) | 93 | 77 |
+| nachher | 195 | 2 (1 %) | 93 | 91 |
+
+Ursachen vorher: JSON-Formfehler (Komma am Ende zusammen mit „…“ im Text, roher Zeilenumbruch, typografische
+Anführungszeichen als JSON-Zeichen, ungeschützte Anführungszeichen, anderer Feldname) in allen Zwecken; Zahlen in anderer
+Schreibweise („15 €“ bei 15,00 €) und sinnvoll gerundete Zahlen bei Analystenreaktion, Telefonkonferenz und
+Leerverkäufer-Studie (dort galt fest „nur exakt“); „Firmenname fehlt“ ohne Rechtsform (Leerverkäufer-Studie); das
+Firmenporträt-Fazit verwarf jeden Text mit dem Hinweis „keine Empfehlung“. Die beiden verbleibenden Fälle sind gewollt
+(gerundetes Kursziel in der Analystenreaktion, „0,9“ bei 0,86 – eine Stelle, 4,7 % daneben). Neu verworfen werden
+echte Firmen und Orte im Hilfe-Chat und im Coach, direkte Kaufaufforderungen („Kaufen Sie“, „wir empfehlen“) im Coach
+und in der Analystenreaktion sowie Anlageempfehlungen in den Bevölkerungstexten. Kein vorher verworfener falscher Fall
+wird nachher angenommen; offen bleiben fremde Zahlen im Hilfe-Chat (er hat keine Zahlendaten zum Abgleich). Die Zahlen
+schwanken zwischen Läufen leicht, weil das Spiel im Speicher nicht ganz gleich startet.
+
+Dazu fragt der Hub nach einer Ablehnung einmal gezielt neu (Grund als Hinweis, gleiche Prüfung, zählt aufs Budget;
+Einstellungen `llmRetry`, `llmRetryQueueMax` unter KI-Auswertung). Die häufigsten Ablehnungsgründe aller Zwecke stehen im
+KI-Leitstand über der Liste der Zwecke; je Zweck zeigt die Liste „zweiter Versuch, … übernommen“. Nicht abgedeckt vom
+Skript sind Zwecke mit eigenem JSON-Format (popVoices, popAsk, story, coach-Notiz).
+
 ## Hinter einem Proxy (TRUST_PROXY)
 
 Grenzen je Adresse (Login-Bremse, Ratenbegrenzung für Anmeldung, Registrierung und Fehlerberichte, WebSocket-Grenzen)

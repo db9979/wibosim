@@ -671,7 +671,7 @@ export class Story {
     if (!r) return false;
     this.pending.set(sym, { force });
     let chained = false;
-    Promise.resolve(llm.ask(P_STORY, r.messages, { ...r.o, priority }))
+    Promise.resolve(llm.ask(P_STORY, r.messages, { ...r.o, priority, retry: false }))
       .then((val) => {
         if (this.g.story !== this) return;
         const cur = this.by[sym];

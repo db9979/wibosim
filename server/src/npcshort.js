@@ -27,7 +27,8 @@ import { SECTORS } from './world.js';
 import { RATINGS } from './ratings.js';
 import { cleanText } from './llmhub.js';
 import { offRender } from './offtext/index.js';
-import { kiIssue, REAL } from './kicheck.js';
+import { kiIssue, REAL, nameIn } from './kicheck.js';
+import { ROUND_KEY } from './kistyle.js';
 import { pressCeo, triggerCeoChange, KINDS as STRAT_KINDS } from './npcstrat.js';
 
 export const P_SHORT = 'npcShort';
@@ -313,10 +314,10 @@ export class NpcShort {
     for (const x of g.stocks.values()) if (x.kind === 'stock' && x.name && x.name.length >= 4 && x.symbol !== s.symbol && !dataStr.includes(x.name)) forbid.push(x.name);
     for (const hh of HOUSES) if (hh !== r.house) forbid.push(hh);
     const chk = (t) => {
-      const bad = kiIssue(t, { real: REAL_WORLD, advice: true, facts: dataStr, minDigits: 1, allow: [s.name, r.house] });
+      const bad = kiIssue(t, { real: REAL_WORLD, advice: true, facts: dataStr, tolPct: this.cfg?.[ROUND_KEY] ?? 0, minDigits: 1, allow: [s.name, r.house] });
       if (bad) return bad;
       if (!t.includes(r.house)) return 'Analysehaus fehlt';
-      if (!t.toLowerCase().includes(String(s.name).toLowerCase().replace(/\s+(?:AG|SE|GmbH|KGaA)$/, ''))) return 'Firmenname fehlt';
+      if (!nameIn(t, s.name)) return 'Firmenname fehlt';
       for (const m of t.matchAll(PERSON_RE)) return `fremde Person: „${m[0]}“`;
       return null;
     };

@@ -165,7 +165,7 @@ test('Leitstand: Modelltext wird nach dem Eintreffen gespeichert, ein Ausfall l�
 
 // ================================================================ (5) Ablehnungsstatistik und Probelauf
 test('Ablehnungsgründe werden je Zweck gezählt; validate ohne zweiten Parameter bleibt gültig', async () => {
-  const hub = new LlmHub(() => ({ llmBreakerFails: 5 }));
+  const hub = new LlmHub(() => ({ llmBreakerFails: 5, llmRetry: false }));   // ohne zweiten Versuch: jede Antwort zählt einmal
   hub.purpose('x', { perHour: 50 });
   let reply = { text: 'zu kurz' };
   hub.setBackend(fake(() => reply));
