@@ -3,6 +3,15 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.199.0',
+    date: '2026-12-16',
+    title: 'Verlässlichere Prüfungen',
+    items: [
+      { type: 'fix', text: 'Die Prüfung der Feier-Einblendung auf dem Handy schlug gelegentlich fehl, weil sie fremde Einblendungen mitzählte und nach fester Uhrzeit wartete. Sie prüft jetzt nur ihre eigenen Einblendungen – und dabei strenger als vorher.' },
+      { type: 'neu', text: 'Wöchentlicher Volllauf: Sonntags laufen alle Prüfungen mehrfach, dazu Schnelltest und Dauerlauf mit zwei Startwerten. Ein Bericht zeigt, welche Prüfungen wackeln.' },
+    ],
+  },
+  {
     version: '0.198.0',
     date: '2026-12-16',
     title: 'Marktgesundheit in der Verwaltung',
