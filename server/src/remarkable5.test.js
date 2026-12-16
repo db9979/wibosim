@@ -97,8 +97,9 @@ test('Beschlussbogen: nur änderbare Hebel, „jetzt“ und „empfohlen“, Kä
   assert.match(m.id, F.FORM_ID_RE);
   assert.equal(m.title, 'Beschlussbogen');
   assert.ok(m.confidential, 'vertraulich');
-  // nicht notiert: keine Dividende und keine Prognose; Vorstand tagt: alle vier Hebel der Sitzung
-  assert.deepEqual(m.rows.map((r) => r.lever), ['price', 'invest', 'focus', 'debt', 'wage', 'ads']);
+  // nicht notiert: keine Dividende, Prognose und Kapitalmaßnahme; Vorstand tagt: alle vier Hebel der Sitzung; dazu
+  // Absicherung (Technik: Dollar und Strom) und Verantwortung (remarkable8.test.js)
+  assert.deepEqual(m.rows.map((r) => r.lever), ['price', 'invest', 'focus', 'debt', 'wage', 'ads', 'hedge', 'hedge', 'umbau', 'bericht']);
   assert.equal(rowOf(m, 'invest').cur, 'offensiv');
   for (const r of m.rows) assert.ok(r.options.some((o) => o.v === r.cur), `${r.lever}: jetziger Wert unter den Stufen`);
   // Empfehlungen aus den Tageszahlen tragen Wirkung und weichen vom jetzigen Wert ab
@@ -138,7 +139,8 @@ test('Beschlussbogen: nur änderbare Hebel, „jetzt“ und „empfohlen“, Kä
       assert.ok(cur.some((c) => c.x === box.x && c.p === box.p && c.y > box.y + box.h && c.y < box.y + box.h + 6 * G.s), `${dev}: „jetzt“ unter ${r.lever}`);
     }
     for (const c of lay.caps) assert.ok(c.x >= G.M && c.x < G.W - G.M && c.y < G.H - G.formFoot, `${dev}: Marke auf der Seite`);
-    if (dev === 'move' || dev === 'pro') assert.equal(lay.pages, 1, `${dev}: eine Seite`);
+    // mit Absicherung und Verantwortung (remarkable8.test.js): höchstens zwei Seiten
+    if (dev === 'move' || dev === 'pro') assert.ok(lay.pages <= 2, `${dev}: höchstens zwei Seiten`);
   }
   if (await P.pdfReady()) {
     for (const dev of ['move', 'pro']) {

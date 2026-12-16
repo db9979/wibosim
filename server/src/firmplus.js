@@ -108,9 +108,11 @@ registerTodo('firmplus', (g, p, ctx) => {
 });
 
 // ====================================================================== Aktionen (firm.js firmActions)
+/** Verantwortung: Umbau bzw. Nachhaltigkeitsbericht (firm.esg – Aktion firmEsg und Beschlussbogen) */
+export function esgAct(F, p, o) { return ESG.act(F, p, o); }
 export function actions(game, need) {
   return {
-    firmEsg: (p, m) => ({ firm: ESG.act(game.firm, need(p), { op: m.op, size: m.size, tone: m.tone, over: m.over === true }) }),
+    firmEsg: (p, m) => ({ firm: game.firm.esg(need(p), { op: m.op, size: m.size, tone: m.tone, over: m.over === true }) }),
     firmAbroad: (p, m) => ({ firm: AB.act(game.firm, need(p), { op: m.op, id: m.id, quarters: m.quarters, over: m.over === true }) }),
     firmSubs: (p, m) => ({ firm: SUBS.act(game.firm, need(p), { op: m.op, id: m.id, pct: m.pct, keep: m.keep }) }),
     firmLabor: (p, m) => ({ firm: LAB.act(game.firm, need(p), { choice: m.choice }) }),
