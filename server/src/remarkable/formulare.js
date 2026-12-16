@@ -63,15 +63,35 @@ export function tradingDeadline(ts, tz = 'Europe/Berlin', n = VALID_TRADING_DAYS
   return ts + n * 86_400_000;
 }
 
+/** Tipp-Bogen: nur Fragen, deren Tippschluss mindestens so weit nach dem Erstellen liegt (sonst lohnt kein Kreuz mehr) */
+export const TIP_LEAD_MS = 20 * 60_000;
+const hm = (p) => `${String(p.hh).padStart(2, '0')}:${String(p.mm).padStart(2, '0')}`;
+const dayNo = (p) => Date.UTC(p.y, p.m - 1, p.d) / 86_400_000;
+/**
+ * Frist als Text, bezogen auf den Tag von ref (Erstellen des Formulars): „heute 17:30“, „morgen (Do) 08:00“,
+ * „Mo 21.12. 08:00“; long (Kopf des Formulars, das Jahr steht bei „erstellt“): „heute 17:30 Uhr“, sonst „Do 17.12. 08:00 Uhr“.
+ */
+export function untilText(ts, ref, tz = 'Europe/Berlin', { long = false } = {}) {
+  const a = tzParts(ts, tz), r = tzParts(ref, tz);
+  const diff = dayNo(a) - dayNo(r), wd = WD_LONG[wdOf(a)].slice(0, 2), u = long ? ' Uhr' : '';
+  const dm = `${String(a.d).padStart(2, '0')}.${String(a.m).padStart(2, '0')}.`;
+  if (diff === 0) return `heute ${hm(a)}${u}`;
+  if (diff === 1 && !long) return `morgen (${wd}) ${hm(a)}`;
+  return `${wd} ${dm} ${hm(a)}${u}`;
+}
+
 // ================================================================ Inhalt
 /**
  * Inhalt eines Formulars aus dem Spielstand (reines JSON).
  * @returns {{kind: string, id: string, title: string, player: string, created: string, valid: string, expires: number, rows: any[]}}
  */
-export function formModel(g, p, kind, { id = newFormId(kind), now = g.clock?.now?.() ?? Date.now(), include = [] } = {}) {
+export function formModel(g, p, kind, { id = newFormId(kind), now = g.clock?.now?.() ?? Date.now(), include = [], skipQids = null } = {}) {
   const tz = tzOf(g);
   const expires = tradingDeadline(now, tz);
   const base = { kind, id, title: FORM_KINDS[kind]?.title ?? kind, player: plain(p?.name ?? '').slice(0, 40), created: short(now, tz), createdKey: dateKey(now, tz), valid: short(expires, tz), expires, rows: [] };
+  // Frist im Kopf: wann das Formular wirklich verfällt (unten ggf. angepasst)
+  const setExpiry = (ts) => { base.expires = ts; base.valid = short(ts, tz); base.validText = untilText(ts, now, tz, { long: true }); };
+  setExpiry(expires);
   const err = (t) => Object.assign(new Error(t), { status: 404 });
   if (kind === 'ordermappe') {
     const seen = new Set();
@@ -93,22 +113,34 @@ export function formModel(g, p, kind, { id = newFormId(kind), now = g.clock?.now
     }
     if (!base.rows.length) throw err('Gerade läuft kein Börsengang in der Zeichnungsfrist.');
   } else if (kind === 'tippbogen') {
-    const open = (g.predict?.qs ?? []).filter((q) => q.status === 'open' && (g.clock?.now?.() ?? now) < q.lockAt);
+    // Nur Fragen, die noch mindestens TIP_LEAD_MS offen sind; je Frage steht ihr Tippschluss (lockAt) auf dem Bogen.
+    // skipQids: Fragen, die schon auf einem offenen Tipp-Bogen stehen (Formulare des Tages, kein doppelter Versand).
+    // Der Bogen gilt bis zum spätesten Tippschluss seiner Fragen (nicht 3 Handelstage).
+    const skip = new Set(skipQids ?? []);
+    const all = (g.predict?.qs ?? []).filter((q) => q.status === 'open' && Number.isFinite(q.lockAt) && now < q.lockAt);
+    const open = all.filter((q) => q.lockAt >= now + TIP_LEAD_MS && !skip.has(q.id)).sort((a, b) => a.lockAt - b.lockAt);
     for (const q of open) {
       if (base.rows.length >= MAX_ROWS.tippbogen) break;
       let text = q.text;
       try { text = g.predict.publicQ(q, p)?.text ?? q.text; } catch { /* Rohtext */ }
-      base.rows.push({ key: `r${base.rows.length}`, type: 'tip', qid: q.id, text: clip(text, 170), options: q.options.slice(0, 12).map(([k, l]) => ({ v: String(k), l: clip(l, 24) })), mine: q.answers?.[p.id] ?? null });
+      base.rows.push({ key: `r${base.rows.length}`, type: 'tip', qid: q.id, text: clip(text, 170), options: q.options.slice(0, 12).map(([k, l]) => ({ v: String(k), l: clip(l, 24) })), mine: q.answers?.[p.id] ?? null, lockAt: q.lockAt, until: untilText(q.lockAt, now, tz) });
     }
-    if (!base.rows.length) throw err('Gerade sind keine Tippfragen offen.');
+    if (!base.rows.length) {
+      if (all.some((q) => !skip.has(q.id))) throw err('Die offenen Tippfragen schließen in weniger als 20 Minuten – dafür lohnt kein Bogen mehr.');
+      throw err(all.length ? 'Alle offenen Tippfragen stehen schon auf einem Tipp-Bogen.' : 'Gerade sind keine Tippfragen offen.');
+    }
+    setExpiry(Math.max(...base.rows.map((r) => r.lockAt)));
   } else if (kind === 'stimmzettel') {
     for (const m of g.agm?.open ?? []) {
       if (!m?.id || base.rows.length >= MAX_ROWS.stimmzettel) continue;
       if ((m.endsAt ?? Infinity) <= now) continue;
       if (!(p.positions?.[m.symbol]?.qty > 0)) continue;
-      base.rows.push({ key: `r${base.rows.length}`, type: 'agm', agmId: m.id, symbol: m.symbol, name: clip(m.name ?? m.symbol, 34), qty: Math.floor(p.positions[m.symbol].qty), items: (m.items ?? []).slice(0, 12).map((it, i) => ({ key: String(it.key), n: i + 1, title: clip(it.title ?? `Punkt ${i + 1}`, 110) })) });
+      base.rows.push({ key: `r${base.rows.length}`, type: 'agm', agmId: m.id, symbol: m.symbol, name: clip(m.name ?? m.symbol, 34), qty: Math.floor(p.positions[m.symbol].qty), items: (m.items ?? []).slice(0, 12).map((it, i) => ({ key: String(it.key), n: i + 1, title: clip(it.title ?? `Punkt ${i + 1}`, 110) })), ...(Number.isFinite(m.endsAt) ? { endsAt: m.endsAt } : {}) });
     }
     if (!base.rows.length) throw err('Gerade ist keine Hauptversammlung einer Aktie in deinem Depot offen.');
+    // Stimmzettel: höchstens bis zum Ende der letzten Abstimmung darauf
+    const ends = base.rows.map((r) => r.endsAt).filter(Number.isFinite);
+    if (ends.length === base.rows.length && Math.max(...ends) < base.expires) setExpiry(Math.max(...ends));
   } else if (kind === 'tagebuch') {
     // Seiten mit Datumszeilen: die nächsten DIARY_DAYS Handelstage ab heute, dazu zwei freie Seiten
     let t = now;
@@ -118,8 +150,7 @@ export function formModel(g, p, kind, { id = newFormId(kind), now = g.clock?.now
       base.rows.push({ key: `p${base.rows.length}`, type: 'day', date: `${q.y}-${String(q.m).padStart(2, '0')}-${String(q.d).padStart(2, '0')}`, label: `${WD_LONG[wdOf(q)]}, ${q.d}. ${MON[q.m - 1]} ${q.y}` });
     }
     base.rows.push({ key: `p${base.rows.length}`, type: 'free', date: null, label: 'Freie Seite' }, { key: `p${base.rows.length + 1}`, type: 'free', date: null, label: 'Freie Seite' });
-    base.expires = tradingDeadline(now, tz, DIARY_DAYS + 5);
-    base.valid = short(base.expires, tz);
+    setExpiry(tradingDeadline(now, tz, DIARY_DAYS + 5));
     base.title = 'WiBoSim Tagebuch';
     base.long = dateLong(now, tz);
   } else if (kind === 'beschluss') {
@@ -244,7 +275,8 @@ export function formLayout(m, dev) {
       y = y0 + h;
     } else if (row.type === 'tip') {
       const lines = Math.max(1, Math.min(3, Math.ceil((String(row.text ?? '').length * 7 * s * 0.53) / usable)));
-      const hQ = lines * 8.6 * s + 3 * s;
+      // Tippschluss der Frage als eigene Zeile unter dem Text (nur Bögen mit Frist je Frage)
+      const hQ = lines * 8.6 * s + 3 * s + (row.until ? TIP_UNTIL_H * s : 0);
       const span = spanFor(row.options.map((o) => o.l));
       const per = Math.max(1, Math.floor(n / span));
       const oRows = Math.ceil(row.options.length / per);
@@ -313,6 +345,9 @@ export function formLayout(m, dev) {
   return { v: LAYOUT_V, W: R1(G.W), H: R1(G.H), dev: G.dev, b: R1(b), n, pages: page + 1, groups, blocks, caps };
 }
 
+/** Höhe der Zeile „Tipp bis …“ unter einer Tippfrage (pt je Maßstab s) */
+const TIP_UNTIL_H = 7.6;
+
 /** Empfehlung einer Zeile des Beschlussbogens als Text (Lage und Satz) */
 function leverRecText(row) {
   const r = row.rec;
@@ -368,10 +403,17 @@ const txt = (doc, t, x, y, f, size, color = C.ink, o = {}) => { doc.font(f).font
 const HINTS = {
   ordermappe: 'Limit: Kauf unter, Verkauf über dem Kurs; leer = Markt, heute. „alle“ = ganzer Bestand, nur beim Verkauf.',
   zeichnung: 'Je Börsengang eine Menge; „streichen“ löscht deine Zeichnung. Reserviert wird der Höchstpreis.',
-  tippbogen: 'Je Frage eine Antwort; Sicherheit leer = normal.',
+  tippbogen: 'Je Frage eine Antwort bis zu ihrer Frist (steht unter der Frage); Sicherheit leer = normal.',
   stimmzettel: 'Je Punkt Ja, Nein oder Enthaltung; leer = keine Stimme.',
   beschluss: 'Ein Kreuz je Hebel, „jetzt“ = bleibt. Vertraulich: nur für die Gründergruppe.',
 };
+
+/** Gültigkeit im Kopf: echte Frist des Formulars; ältere gespeicherte Formulare (ohne validText) wie bisher */
+export function validLine(m) {
+  if (!m.validText) return `gültig bis ${m.valid}${m.kind === 'tagebuch' ? '' : ` (${VALID_TRADING_DAYS} Handelstage)`}`;
+  if (m.kind === 'tippbogen' && (m.rows ?? []).some((r) => r.until)) return `Tipps bis spätestens ${m.validText}`;
+  return `gültig bis ${m.validText}`;
+}
 
 function header(doc, m, G, pageIdx, pages) {
   const { M, usable, s } = G;
@@ -380,7 +422,7 @@ function header(doc, m, G, pageIdx, pages) {
   txt(doc, right, M + usable - (doc.font(F.b).fontSize(8.5 * s).widthOfString(right)), M - 1 * s, F.b, 8.5 * s, C.ink);
   if (pageIdx === 0) {
     txt(doc, m.title, M, M + 7 * s, F.d, 14 * s);
-    txt(doc, fitW(doc, `${m.player} · erstellt ${m.created} · gültig bis ${m.valid}${m.kind === 'tagebuch' ? '' : ` (${VALID_TRADING_DAYS} Handelstage)`}`, F.r, 6.2 * s, usable), M, M + 24.5 * s, F.r, 6.2 * s, C.grey);
+    txt(doc, fitW(doc, `${m.player} · erstellt ${m.created} · ${validLine(m)}`, F.r, 6.2 * s, usable), M, M + 24.5 * s, F.r, 6.2 * s, C.grey);
     const lines = wrapN(doc, `Deutlich ins Kästchen kreuzen, je Frage nur eines; verschrieben: Kästchen ausmalen. ${HINTS[m.kind] ?? ''} Gilt erst nach Bestätigung im Spiel.`, F.r, 5.8 * s, usable, 3);
     lines.forEach((l, i) => txt(doc, l, M, M + 32.3 * s + i * 6.8 * s, F.r, 5.8 * s, C.ink));
     const ry = (m.layout?.v ?? 1) >= 2 ? M + G.head1 - 2 * s : M + 62 * s - 5 * s;
@@ -453,7 +495,9 @@ export async function formPdf(m, { dev = 'move' } = {}) {
         txt(doc, fitW(doc, `${row.symbol}  ${row.name}`, F.b, (v2 ? 8.2 : 8.6) * s, v2 ? tw : w), x, y + (v2 ? 0.5 : 1.5) * s, F.b, (v2 ? 8.2 : 8.6) * s);
         txt(doc, fitW(doc, `Spanne ${de(row.lo, 2)}–${de(row.hi, 2)} € · noch ${row.daysLeft} Tag${row.daysLeft === 1 ? '' : 'e'}${row.mine ? ` · bisher ${de(row.mine)} St.` : ''} · reserviert: Höchstpreis`, F.r, (v2 ? 5.9 : 6.2) * s, w), x, y + (v2 ? 10.5 : 13) * s, F.r, (v2 ? 5.9 : 6.2) * s, C.grey);
       } else if (row.type === 'tip') {
-        wrapN(doc, row.text, F.sb, 7 * s, w, bl.lines ?? 3).forEach((l, i) => txt(doc, l, x, y + 1 * s + i * 8.6 * s, F.sb, 7 * s));
+        const ls = wrapN(doc, row.text, F.sb, 7 * s, w, bl.lines ?? 3);
+        ls.forEach((l, i) => txt(doc, l, x, y + 1 * s + i * 8.6 * s, F.sb, 7 * s));
+        if (row.until) txt(doc, fitW(doc, `Tipp bis ${row.until}`, F.b, 6 * s, w), x, y + 1.6 * s + (bl.lines ?? ls.length) * 8.6 * s, F.b, 6 * s, C.accent);
       } else if (row.type === 'lever') {
         if (bl.head) {
           txt(doc, fitW(doc, bl.title, F.b, 6.6 * s, w), x, y + 2 * s, F.b, 6.6 * s, C.ink);

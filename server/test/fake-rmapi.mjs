@@ -10,7 +10,7 @@
 // <ordner> verschiebt in einen vorhandenen Ordner, sonst wird umbenannt (wie rmapi shell/mv.go).
 // RMAPI_FAKE_MODE: ok (Vorgabe) | expired (wie rmapi bei ungültigem Geräte-Token: Token leeren, „missing token“, Exit 1)
 //                  | netz (DNS-Fehler, Exit 1) | slow (hängt 30 s) | putfail (nur put scheitert) | getfail (nur get scheitert)
-//                  | mvfail (nur mv scheitert)
+//                  | mvfail (nur mv scheitert) | rmfail (nur rm scheitert)
 import fs from 'node:fs';
 import path from 'node:path';
 import { zipStore } from '../src/remarkable/epub.js';
@@ -103,6 +103,7 @@ else {
     }
     out('OK');
   } else if (cmd === 'rm') {
+    if (mode === 'rmfail') fail('Error: failed to remove entry request failed with status 500');
     const i = cloud.docs.findIndex((d) => d.path === rest[0]);
     if (i < 0) fail('Error: entry doesn\'t exist');
     cloud.docs.splice(i, 1);

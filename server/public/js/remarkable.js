@@ -85,7 +85,8 @@ export function bindRemarkable(root) {
       <div class="rm-prefs">
         <p class="small"><b>Was kommt wann?</b> <span class="muted">(Uhrzeit der Börse, ${esc(st.tz)})</span></p>
         ${kindRow('kurier', `an Handelstagen – Eröffnung ${st.openTime}`)}
-        ${flagRow('formulare', 'on', 'Formulare täglich mit der Morgenausgabe', 'an Handelstagen zur Uhrzeit der Morgenausgabe: Ordermappe, Tipp-Bogen, Zeichnungsschein (nur bei laufendem Börsengang) und Stimmzettel (nur bei anstehender HV) – nur was Inhalt hat, je Formular ein Dokument, zusammen eine Sendung. Das Formular vom Vortag wandert nach „Formulare/Erledigt“.')}
+        ${flagRow('formulare', 'on', 'Formulare täglich mit der Morgenausgabe', 'an Handelstagen zur Uhrzeit der Morgenausgabe: Ordermappe, Tipp-Bogen, Zeichnungsschein (nur bei laufendem Börsengang) und Stimmzettel (nur bei anstehender HV) – nur was Inhalt hat, je Formular ein Dokument, zusammen eine Sendung. Das Formular vom Vortag verschwindet danach aus „Formulare“ (siehe „Abgelaufene Formulare“).')}
+        ${p.formulare?.on ? flagRow('tippabend', 'on', 'Tipp-Bogen abends', `an Handelstagen zur Uhrzeit des Abendberichts (${p.abend?.time ?? '18:00'}, auch wenn der Abendbericht aus ist): ein Tipp-Bogen mit den Fragen der Abendrunde, die bis zur Vorbörse am nächsten Morgen laufen – nur wenn es neue Fragen gibt; mit dem Abendbericht zusammen eine Sendung. Je Frage steht ihr Tippschluss auf dem Bogen.`) : ''}
         ${kindRow('woche', 'montags')}
         ${kindRow('abend', `an Handelstagen – Schluss ${st.closeTime ?? '17:30'}: Tagesbilanz, Branchen, Kursursachen, Termine morgen`)}
         ${kindRow('wochenbericht', 'samstags: Woche gegen den Index, Rangliste, Entscheidungen, Lernimpuls, deine Tagebuchseiten der Woche')}
@@ -97,6 +98,8 @@ export function bindRemarkable(root) {
         ${p.vorstand?.on ? flagRow('vorstand', 'monthly', 'auch den Monats-Zwischenstand', '') : ''}
         ${st.founder ? flagRow('beschluss', 'on', 'Beschlussbogen täglich mit der Morgenausgabe', 'Hebel deiner Firma zum Ankreuzen, an Handelstagen mit den Formularen – sonst nur zusammen mit der Vorstandsmappe. Vertraulich, gilt erst nach Bestätigung im Spiel.') : ''}
         <div class="field"><label for="rmDev">Gerät</label><select id="rmDev" data-rmp="dev">${st.devices.map((d) => `<option value="${esc(d.id)}" ${p.dev === d.id ? 'selected' : ''}>${esc(d.label)}</option>`).join('')}</select></div>
+        <div class="field"><label for="rmExpired">Abgelaufene Formulare</label><select id="rmExpired" data-rmp="abgelaufen.mode" aria-describedby="rmExpiredHint">${[['entfernen', 'sofort vom reMarkable entfernen'], ['verschieben', 'nach „Formulare/Erledigt“ verschieben']].map(([v, l]) => `<option value="${v}" ${(p.abgelaufen?.mode ?? 'entfernen') === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
+        <p class="muted small" id="rmExpiredHint">Gilt für verfallene und vom nächsten Formular abgelöste Formulare: Sie verschwinden gleich nach dem Verfall aus „Formulare“. Erkannte Kreuze bleiben im Spiel unter „Vom reMarkable“ sichtbar. Mappen bleiben immer liegen.</p>
         <div class="field"><label for="rmKeep">Aufbewahren</label><select id="rmKeep" data-rmp="keep">${[3, 5, 7, 10, 14, 30].map((n) => `<option value="${n}" ${p.keep === n ? 'selected' : ''}>die letzten ${n} je Art</option>`).join('')}</select></div>
         <div class="field"><label for="rmLimit">Höchstens je Tag</label><select id="rmLimit" data-rmp="limit">${limOpts.map((n) => `<option value="${n}" ${(p.limit ?? lim.adminMax) === n ? 'selected' : ''}>${n} Sendungen</option>`).join('')}</select></div>
         <p class="muted small">Heute: ${lim.used} von ${lim.max} Sendungen (Testversand zählt nicht). Ordner auf dem Gerät: „${esc(st.folder)}“ mit den Unterordnern ${esc(Object.values(st.subfolders ?? {}).filter((x) => !x.includes('/')).join(', '))} (Formulare zusätzlich mit „Erledigt“). Ältere Ausgaben räumt WiBoSim je Ordner und Art selbst weg – nur eigene, andere Dokumente bleiben unberührt.</p>
@@ -136,6 +139,7 @@ export function bindRemarkable(root) {
     if (k === 'dev') save({ dev: f.value });
     else if (k === 'keep') save({ keep: Number(f.value) });
     else if (k === 'limit') save({ limit: Number(f.value) });
+    else if (k === 'abgelaufen' && sub === 'mode') save({ abgelaufen: { mode: f.value } });
     else if (sub === 'on' || sub === 'auto' || sub === 'monthly') save({ [k]: { [sub]: f.checked } });
     else if (sub === 'time' && /^\d{2}:\d{2}$/.test(f.value)) save({ [k]: { time: f.value } });
   });

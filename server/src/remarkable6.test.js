@@ -224,6 +224,7 @@ test('Analystenmappe: senden nach Mappen, abholen, Kreuze → Vorschläge → Be
   assert.ok(!told.some((x) => /Analystenmappe/.test(x)), told.join(' | '));
   assert.ok(told.some((x) => /Ordermappe/.test(x)), 'die Ordermappe meldet ihren Verfall wie bisher');
   assert.ok(!JSON.stringify([rm.backView(a), rm.adminView()]).includes(TOKEN.slice(-20)));
+  await rm.drain();   // Verfall stößt das Wegräumen an: erst abarbeiten, dann schließen
   store.close?.();
 });
 

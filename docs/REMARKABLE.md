@@ -78,7 +78,7 @@ der Börse.
 | `WiBoSim/Zeitung` | Morgenausgabe, Wochenplan, Abend- und Wochenbericht |
 | `WiBoSim/Mappen` | Analystenmappe (auch zum Abholen, siehe unten), Börsenprospekt, HV-Einladung, Vorstandsmappe |
 | `WiBoSim/Formulare` | nur offene Formulare |
-| `WiBoSim/Formulare/Erledigt` | abgeholte bzw. vom nächsten Tag abgelöste und verfallene Formulare, höchstens 30 (älteste zuerst weg) |
+| `WiBoSim/Formulare/Erledigt` | nur mit Einstellung „Abgelaufene Formulare: verschieben“: abgelöste und verfallene Formulare, höchstens 30 (älteste zuerst weg) |
 | `WiBoSim/Tagebuch` | Tagebuch-Vorlage und eigene Notizbücher |
 | `WiBoSim/Handbuch` | Handbuch (EPUB) |
 
@@ -98,9 +98,20 @@ Fragen), Zeichnungsschein nur bei laufendem Börsengang, Stimmzettel nur bei ans
 Formulare werden nicht geschickt. Jedes Formular ist ein eigenes Dokument in `WiBoSim/Formulare`; der ganze Durchgang
 zählt als **eine** Sendung für die Tagesgrenze (und kostet nichts zusätzlich, wenn die Morgenausgabe im selben Takt
 eingereiht wird). Ablauf im Auftrag: erst abholen (Kreuze vom Vortag werden noch ausgewertet), dann die neuen Formulare
-senden, dann ältere offene Formulare derselben Art auf „erledigt“ setzen und nach `Formulare/Erledigt` verschieben.
-Erkannte Vorschläge erledigter Formulare bleiben bestätigbar, bis das Formular verfällt. Ist nichts zu senden, gilt
-der Tag als erledigt (`last.formulare`), ohne Sendung.
+senden, dann ältere offene Formulare derselben Art auf „erledigt“ setzen und wegräumen (siehe „Abgelaufene
+Formulare“). Erkannte Vorschläge erledigter Formulare bleiben bestätigbar, bis das Formular verfällt. Ist nichts zu
+senden, gilt der Tag als erledigt (`last.formulare`), ohne Sendung. **Tipp-Bögen** löst kein neuer Bogen ab: Sie laufen
+mit dem Tippschluss ihrer letzten Frage ab, und ein neuer Bogen (morgens, abends) enthält nur Fragen, die auf keinem
+offenen Tipp-Bogen stehen (`formModel(…, {skipQids})`) – so kommt keine Frage zweimal. Von Hand gesendete Tipp-Bögen
+enthalten alle offenen Fragen.
+
+**Tipp-Bogen am Abend** (Einstellung „Tipp-Bogen abends“, `prefs.tippabend.on`, Vorgabe an; wirkt nur, wenn
+„Formulare täglich“ an ist): Die meisten Tippfragen (Abendrunde des Tippspiels) entstehen erst nach Handelsschluss und
+schließen zur Vorbörse um 08:00 – vor der Morgenausgabe um 08:30. Deshalb kommt an Handelstagen zur Uhrzeit des
+Abendberichts (`prefs.abend.time`, Vorgabe Schluss + 30 = 18:00; auch wenn der Abendbericht selbst aus ist) ein
+eigener Auftrag `tippabend` mit einem Tipp-Bogen, wenn es Fragen gibt, die auf keinem offenen Bogen stehen. Mit dem
+Abendbericht im selben Takt zusammen **eine** Sendung, sonst eine eigene. Einmal je Abend (`last.tippabend`). Am Formular
+steht `evening: true`.
 
 **Beschlussbogen täglich** (Einstellung `prefs.beschluss.on`, Vorgabe aus, nur Gründern angezeigt): der Bogen kommt
 zusätzlich mit den Formularen des Tages (auch wenn die übrigen Formulare des Tages aus sind), wenn gerade ein Hebel
@@ -170,8 +181,9 @@ Konfiguration (0600), das PDF und der Zwischenspeicher des Dokumentbaums von rma
 3. `-json ls /WiBoSim/<Ordner>` und `rm` für die ältesten eigenen Ausgaben **dieser Art** über „Aufbewahren“ hinaus (Vorgabe 7;
    sortiert nach dem Datumsstempel am Namensende, Mappen aller Aktien zusammen; nur Dokumente mit genau dem
    Namensmuster der Art – andere Dateien im Ordner bleiben)
-4. nicht mehr offene Formulare `mv` von `WiBoSim/Formulare` nach `WiBoSim/Formulare/Erledigt` (höchstens 10 je
-   Auftrag; nach drei Fehlschlägen, z. B. vom Spieler gelöscht, nicht mehr verfolgt)
+4. nicht mehr offene Formulare aus `WiBoSim/Formulare` wegräumen: `rm` (Vorgabe) bzw. `mv` nach
+   `WiBoSim/Formulare/Erledigt` (Einstellung „Abgelaufene Formulare“; höchstens 10 je Auftrag; schon fehlende gelten
+   als weggeräumt; nach drei Fehlschlägen nicht mehr verfolgt)
 
 Danach wird der Ordner gelöscht, auch bei Fehlern und Zeitüberschreitung. Ordner eines abgestürzten Laufs (älter als
 eine Stunde, eigener Benutzer, Muster `wibo-rm-xxxxxx`) räumt der nächste Start weg.
@@ -237,9 +249,22 @@ Spiel** (einzeln oder „Alle klaren bestätigen“). Ohne Bestätigung passiert
   im Spiel stehen die angekreuzten Mengen zur Auswahl, jede andere Zahl kann man eintippen.
 - **Ältere Formulare** (Lage-Fassung 1, mit Ziffern T/H/Z/E) werden weiter gegen ihre gespeicherte Lage ausgewertet
   (Fixture `server/test/fixtures/rmform-v1.json`).
-- Formulare zählen zur Tagesgrenze, Abholen nicht. Ein Formular gilt **3 Handelstage** (bis 23:59:59 Uhr Börsenzeit des
-  dritten Handelstags, Wochenenden und Feiertage zählen nicht). Danach „verfallen“: offene Vorschläge sind hinfällig,
-  Hinweis im Posteingang („… ausgeführt wurde nichts“). Die Tagebuch-Vorlage läuft 25 Handelstage und verfällt still.
+- Formulare zählen zur Tagesgrenze, Abholen nicht. **Gültigkeit** (`expires`, im Kopf als echte Frist, `validText`,
+  z. B. „gültig bis Fr 18.12. 23:59 Uhr“): Ordermappe, Zeichnungsschein und Beschlussbogen **3 Handelstage** (bis
+  23:59:59 Uhr Börsenzeit des dritten Handelstags, Wochenenden und Feiertage zählen nicht); der Stimmzettel höchstens bis
+  zum Ende der letzten Abstimmung darauf; der **Tipp-Bogen bis zum spätesten Tippschluss (`lockAt`) seiner Fragen**.
+  Danach „verfallen“: offene Vorschläge sind hinfällig, Hinweis im Posteingang („… ausgeführt wurde nichts“; beim
+  Tipp-Bogen mit den geschlossenen Fragen und ihrer Uhrzeit). Die Tagebuch-Vorlage läuft 25 Handelstage und verfällt
+  still. Gespeicherte Formulare älterer Fassung (ohne `validText`) behalten den bisherigen Kopf.
+- **Tipp-Bogen:** nur Fragen, die beim Erstellen noch mindestens 20 Minuten offen sind (`TIP_LEAD_MS`), nach Frist
+  sortiert. Unter jeder Frage steht ihr Tippschluss („Tipp bis heute 17:30“, „Tipp bis morgen (Do) 08:00“, „Tipp bis
+  Mo 21.12. 08:00“; Zeile `lockAt`/`until`). Im Tippspiel schließen die Abendrunde zur nächsten Vorbörse (08:00,
+  `preOpenTime`), die Frage „Schließt der WIBO-10 höher?“ der Tagesrunde zum Handelsschluss (17:30), Zahlen und
+  Zinsentscheid der Tagesrunde zur nächsten Vorbörse. Schließt eine Frage, bevor ihr Vorschlag bestätigt ist, verfällt
+  dieser mit Grund („Frage schloss um 17:30 Uhr – nicht rechtzeitig bestätigt“) und einem Hinweis im Posteingang. Kreuze
+  zu einer Frage, die **beim Abholen schon geschlossen** ist, werden gleich ein verfallener Vorschlag („Frage schloss um
+  08:00 Uhr – beim Abholen um 08:10 Uhr war es zu spät“, Hinweis „Tipp kam zu spät“, Zähler `tippZuSpaet`), nicht
+  „zu bestätigen“.
 - **Analystenmappe als Formular** (Art `analyse`, `formulare.js` `mappeFormModel`/`mappeFormLayout`/`appendMappeCheck`):
   Jede gesendete Analystenmappe (Knopf oder Automatik, nicht die Vorschau und nicht der Testversand) bekommt eine
   Formular-ID `AM-xxxxx`. Die Ankreuzseite nutzt dasselbe Raster wie die übrigen Formulare (`geometry`: gleiche
@@ -260,6 +285,30 @@ Spiel** (einzeln oder „Alle klaren bestätigen“). Ohne Bestätigung passiert
   Konfiguration): 10 Minuten vor der Eröffnung (08:50), mittags (12:00) und 30 Minuten vor Schluss (17:00). Nur bei
   offenen Formularen; entfällt, wenn in den 10 Minuten davor schon abgeholt wurde; nie doppelt eingereiht. Zähler
   `abholTermine`.
+- **Vor einer Frist:** Solange ein Tipp-Bogen offen ist, zusätzlich 15 Minuten vor dem Tippschluss jeder Frage darauf
+  (`FETCH_BEFORE_LOCK_MS`, z. B. 07:45 vor der Vorbörse, 17:15 vor Schluss) – auch außerhalb der Handelstage; entfällt,
+  wenn seit diesem Zeitpunkt schon abgeholt wurde; dieselbe Warteschlange (je Spieler ein Abholauftrag, Abstand,
+  Wiederholungen nach 2/10/30 Minuten). Zähler `abholFristen`.
+
+### Abgelaufene Formulare
+
+Einstellung „Abgelaufene Formulare“ (`prefs.abgelaufen.mode`): **„entfernen“** (Vorgabe) oder **„verschieben“** (wie
+bisher nach `WiBoSim/Formulare/Erledigt`). Gilt für verfallene sowie erledigte (vom Formular des nächsten Tages bzw.
+einem neuen Beschlussbogen abgelöste) Formulare im Ordner `WiBoSim/Formulare`.
+
+- Verfällt ein Formular, reiht der Takt **sofort** einen eigenen Auftrag `aufraeumen` ein (zählt nicht zur Tagesgrenze;
+  je Spieler höchstens einer; Abstand und Wiederholungen wie jeder Auftrag; nicht bei abgelaufener Kopplung oder
+  ausgeschalteter Anbindung). Abgelöste Formulare räumt der Auftrag weg, der sie ablöst; jeder andere Auftrag räumt
+  Liegengebliebenes mit auf.
+- Ablauf: `-json ls /WiBoSim/Formulare`; liegt das Dokument nicht mehr dort (vom Spieler gelöscht oder verschoben),
+  gilt es als weggeräumt (`goneAt`). Sonst `rm /WiBoSim/Formulare/<Name>` (Zähler `entfernt`, `removedAt`) bzw. `mv`
+  nach `Formulare/Erledigt`. Scheitert es, höchstens drei Versuche je Formular (`archiveTries`), danach nicht mehr
+  verfolgt. Höchstens 10 Formulare je Auftrag.
+- Die Vorschläge bleiben im Spiel sichtbar („Erledigt und verfallen“); erkannte Kreuze erledigter Formulare bleiben
+  bestätigbar, solange das Formular gilt.
+- **Mappen** (Analystenmappe, Börsenprospekt, HV-Einladung, Vorstandsmappe in `WiBoSim/Mappen`) sind Lesestoff und
+  keine Formulare: Sie haben keinen Verfall und werden hierbei nie gelöscht (nur „Aufbewahren“ je Art wie bisher).
+  Tagebuch-Vorlagen bleiben ebenfalls liegen.
 - Ablauf: `rmapi -json ls /WiBoSim/Formulare` (dazu `/WiBoSim` für noch nicht verschobene) → je offenem Formular Vergleich von `version` und `modifiedClient` mit dem letzten
   Stand (unverändert: kein Download) → `rmapi get` lädt `<Name>.rmdoc` in den privaten Arbeitsordner → nur reguläre
   Datei, höchstens 20 MB, sofort gelöscht → auswerten → Vorschläge zusammenführen → Posteingang „Vom reMarkable:
@@ -367,8 +416,11 @@ Token und Geheimnisse stehen in keiner Ansicht, keinem Export und keinem Protoko
    Auswahl Kauf/Verkauf; im Reiter „Formulare“ kein Hinweis „Lage nicht eindeutig“. Zusätzlich eine Zeile mit zwei
    Mengen ankreuzen → „unklar“ mit beiden Mengen zur Auswahl.
 4a. Formulare des Tages: Einstellung einschalten; am nächsten Handelstag liegen zur Uhrzeit der Morgenausgabe die
-   Formulare in „WiBoSim/Formulare“, das vom Vortag in „WiBoSim/Formulare/Erledigt“; beim ersten Auftrag nach dem
-   Update werden ältere Dokumente aus „WiBoSim“ in die Unterordner verschoben.
+   Formulare in „WiBoSim/Formulare“, das vom Vortag ist dort verschwunden (Einstellung „verschieben“: in
+   „WiBoSim/Formulare/Erledigt“); beim ersten Auftrag nach dem Update werden ältere Dokumente aus „WiBoSim“ in die
+   Unterordner verschoben.
+4b. Tipp-Bogen: abends zur Uhrzeit des Abendberichts liegt ein Tipp-Bogen mit „Tipp bis morgen (Do) 08:00“ unter jeder
+   Frage; nach 08:00 (bzw. nach der letzten Frist) verschwindet er innerhalb weniger Minuten vom Gerät.
 5. Nichts bestätigen und Depot prüfen: keine Order. Dann einzeln bestätigen → Order im Orderbuch.
 6. Gleich noch einmal abholen: keine neuen Vorschläge. Auf dem Gerät eine Stückzahl ändern, abholen: Vorschlag
    aktualisiert bzw. neue Fassung.
@@ -431,6 +483,11 @@ Token und Geheimnisse stehen in keiner Ansicht, keinem Export und keinem Protoko
   auf der Seite, Formular-ID auf allen Seiten, Move/Paper Pro/reMarkable 2; Ende zu Ende senden → `WiBoSim/Mappen` →
   Kreuze mit `rmsynth` → Abholen → Vorschläge → Bestätigen über `toggleWatch`/`addAlert`, fremder Spieler `404`,
   Vormerken in der nächsten Ordermappe, stilles Verfallen; Wochenbericht mit und ohne Tagebuchseiten; Wochenansicht).
+- Tests Fristen und Wegräumen: `server/src/remarkable7.test.js` (Tipp-Bogen mit Frist je Frage aus `lockAt` und
+  Gültigkeit bis zur letzten Frage, gedruckte Fristen im PDF; Abholen 15 Minuten vor dem Tippschluss; Verfall mit Grund
+  und sofortigem `rm`; Tipp-Bogen am Abend mit dem Abendbericht als eine Sendung, keine doppelten Fragen; zu spät
+  abgeholte Kreuze; Einstellung „verschieben“, schon gelöschte Dokumente, `RMAPI_FAKE_MODE=rmfail`; Analystenmappe
+  bleibt).
 - Tests: `server/src/remarkable.test.js` und `server/src/remarkable2.test.js` (alle Unterlagen auf allen Geräten,
   Worker, EPUB-Aufbau, Einstellungen, Tagesgrenze, Auslöser Börsengang/HV/Quartalszahlen/Firmenbericht, Aufräumen) mit dem Ersatzprogramm `server/test/fake-rmapi.mjs` (protokolliert Aufrufe
   ohne Token, simuliert Cloud, abgelaufene Kopplung, Netzfehler, Zeitüberschreitung) und einem nachgebauten
