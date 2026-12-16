@@ -9559,6 +9559,9 @@ body.has-ticker .tv-host { --tv-h: calc(100dvh - var(--top-h, 104px) - 106px); }
 .tvl:not(.dense) .tvl-t td { padding-top: 10px; padding-bottom: 10px; }
 .tvl-t td.num { text-align: right; font-family: var(--mono); font-size: 13px; }
 .tvl-t .c-sym { position: sticky; left: 0; background: inherit; }
+.tvl-t tbody .c-sym, .tvl-t tbody .c-act { z-index: 1; }
+/* Kopfzellen bleiben deckend und liegen über Branchenzeilen und mitlaufenden Spalten */
+.tvl-t thead th.c-sym { background: var(--panel); z-index: 3; }
 .tvl-t tbody tr { background: var(--panel); }
 .tvl-r { cursor: pointer; outline: none; }
 .tvl-r:hover { background: var(--row-hover); }
@@ -9585,7 +9588,7 @@ body.has-ticker .tv-host { --tv-h: calc(100dvh - var(--top-h, 104px) - 106px); }
 .tvl-k, .tvl-v { border: 0; border-radius: 5px; width: 26px; height: 22px; margin-left: 4px; font: 700 12px var(--mono); color: #fff; }
 .tvl-k { background: var(--buy); } .tvl-v { background: var(--sell); }
 .tvl-k:hover, .tvl-v:hover { filter: brightness(1.12); }
-.tvl-g th { position: sticky; left: 0; text-align: left; padding: 8px 8px 6px; background: var(--panel2); border-bottom: 1px solid var(--row-line); font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.tvl-g th { position: sticky; left: 0; top: auto; z-index: 1; text-align: left; padding: 8px 8px 6px; background: var(--panel2); border-bottom: 1px solid var(--row-line); font-size: 12.5px; font-weight: 600; color: var(--muted); }
 .tvl-gl { color: var(--link); font-weight: 800; letter-spacing: .6px; text-transform: uppercase; }
 .tvl-ga { font-weight: 700; margin-left: 6px; font-variant-numeric: tabular-nums; }
 .tvl-empty { padding: 24px; text-align: center; }
