@@ -5,7 +5,7 @@
 // prefers-reduced-motion) schaltet ganz ab, Datensparen oder ein fast leerer Akku ohne Ladekabel stufen auf dezent.
 import { store } from '../util.js';
 import { reducedMotion } from './motion.js';
-import { weatherFxHtml } from '../art/parts/weatherfx.js';
+import { weatherFxHtml, fxHasPrecip } from '../art/parts/weatherfx.js';
 import { filmOn } from '../art/v3/film.js';
 
 const KEY = 'wxAnim';
@@ -23,7 +23,7 @@ export function wxLevel(big = true) {
 }
 const hasDom = typeof document !== 'undefined';
 const LIST_MAX = 3;
-const BIG = '.ill-hero, .zt-hero, .ill-brief';
+const BIG = '.ill-hero, .zt-hero, .ill-brief, .hq-pic, .lk-hero-art';   // Lesemodus, Zeitung, Firmensitz
 const getters = new WeakMap();   // Bild → () => Merkdaten
 const films = new WeakMap();     // Bild → () => { key, plan } (Bewegtbild, nur Stufe 3)
 const seen = new Map();          // Bild → {ratio, top, w, h} (letzte Meldung des Beobachters)
@@ -88,6 +88,7 @@ function update() {
 function detach(el) {
   active.delete(el);
   for (const x of el.querySelectorAll(':scope > .wfx, :scope > .wmv')) x.remove();
+  el.classList.remove('wfx-wx');
 }
 function attach(el) {
   // Anderes Bild im selben Rahmen (Liste oder Lesemodus nachgezogen, nicht neu aufgebaut): eingesetzte Ebenen bleiben
@@ -99,12 +100,16 @@ function attach(el) {
   if (active.has(el) && (cur ? Number(cur.dataset.l) === lv : lv === 2 && el.querySelector(':scope > .wmv'))) return;
   if (cur) cur.remove();
   if (lv !== 2) el.querySelector(':scope > .wmv')?.remove();
+  el.classList.remove('wfx-wx');
   if (!lv) { active.delete(el); return; }
   let html = '';
   try { html = weatherFxHtml(getters.get(el)?.(), { level: lv }); } catch { html = ''; }
   const mv = filmOn({ level: lv, hidden: document.hidden }) && isBig(el) && films.has(el);
   if (!html && !mv) { active.delete(el); return; }
   if (html) el.insertAdjacentHTML('afterbegin', html);
+  // Nur eine Regenebene: fällt Niederschlag in der Animationsebene, blendet die Klasse den stillen aus (die Ebene
+  // .wst über gerasterten Bildern ohne Niederschlag, ill.js, und die Gruppe .wst im SVG des alten Renderers)
+  el.classList.toggle('wfx-wx', fxHasPrecip(html));
   active.add(el);
   fit(el, seen.get(el));
   if (mv && !el.querySelector(':scope > .wmv')) film(el, lv);

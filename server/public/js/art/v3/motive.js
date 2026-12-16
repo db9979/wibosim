@@ -5,7 +5,7 @@
 // und wirft Schatten in die gemeinsame Richtung. Weitere Einträge: moebel.js (Innenräume), anlagen.js (Motive mit
 // eigener Umgebung), wetter.js (Wetterszenen).
 import { texOn, texBig } from './material.js';
-import { mix, lighten, darken, n, dq, P, R, C, E, Ln, O, clamp, glow, contact, castBox, castPole, human, windows, lamp } from './core.js';
+import { mix, lighten, darken, n, dq, P, R, C, E, Ln, O, clamp, glow, contact, castBox, castPole, human, windows, lamp, litRooms } from './core.js';
 import { car } from './bauten.js';
 import { solid, shadowBox, column, steps, door, grid, curtain, awning, logoFront, mark, mastFlag, fence, barrier, cart, crate, fireBarrel, warnTri, tapeLine, rq, rqd, textAt, lit, truck } from './bau3.js';
 import { standing, protest as protest0, placard, banner3, figure, outfit } from './figur.js';
@@ -146,7 +146,7 @@ function portalItems(c, p, pl, r, sc, o) {
  * Bürohaus x0…x1, Tiefe z0…z1, Höhe h; kind 'glas' (Vorhangfassade), 'band' (Fensterbänder), 'stein' (Lochfassade).
  * o: { lobby (Höhe der verglasten Eingangshalle), doorX, canopy, logo (Lage des Logos: 'top'|'lobby'|null), cue, col }
  */
-function office(c, b, r, o = {}) {
+export function office(c, b, r, o = {}) {
   const { x0, x1, z0, z1, h } = b, Y = b.Y ?? 0, w = x1 - x0, kind = b.kind;
   const col = o.col ?? (kind === 'glas' ? '#6f8aa6' : kind === 'band' ? r.pick(['#d8d4cc', '#c8ccd0', '#e2dccf', '#b8c0c8']) : r.pick(STONE));
   c.foot('Bürohaus', (x0 + x1) / 2, Y, z0);
@@ -161,16 +161,21 @@ function office(c, b, r, o = {}) {
     if (kind === 'glas') f += curtain(c, F, fw, fh, Z, { r: wr });
     else if (kind === 'band') {
       // Fensterbänder je Geschoss
+      // Fensterbänder je Geschoss, in Räume zu zwei bis vier Achsen (1,5 m) geteilt: jeder Raum für sich hell oder dunkel
       const fl = 3.6, k = Math.floor((fh - lobby - 0.8) / fl);
-      let d = '', on = '';
+      let d = '';
+      const on = [], lr = c.T.night ? wr.fork('licht') : null;
       for (let j = 0; j < k; j++) {
         const y0 = lobby + 0.9 + j * fl;
-        const q = F.q(0.4, y0, fw - 0.4, y0 + 1.7);
-        if (wr() < c.T.win) on += q; else d += q;
+        for (let x = 0.4; x < fw - 0.45;) {
+          const w = Math.min(fw - 0.4 - x, 1.5 * (2 + Math.floor(wr() * 3)));
+          if (wr() < c.T.win) on.push([x, y0, w, 1.7]); else d += F.q(x, y0, x + w, y0 + 1.7);
+          x += w;
+        }
       }
-      f += P(d, c.air(c.T.night ? '#1a2240' : mix(c.T.sky[2], '#2a3550', 0.42), Z, 0.85)) + P(on, c.air('#ffd690', Z, 0.4));
+      f += P(d, c.air(c.T.night ? '#1a2240' : mix(c.T.sky[2], '#2a3550', 0.42), Z, 0.85)) + litRooms(c, on, F.q, Z, c.sx(1.5, Z), lr, 0.4, { office: true });
       if (c.sx(1.5, Z) > 2.5) { let m = ''; for (let x = 1.5; x < fw; x += 1.5) { const a = F.pt(x, lobby + 0.9), e = F.pt(x, fh - 1); m += `M${n(a[0])} ${n(a[1])}L${n(e[0])} ${n(e[1])}`; } f += Ln(m, c.air(darken(col, 0.3), Z), Math.max(0.4, c.sx(0.06, Z)), O(0.5)); }
-    } else f += nm === 'front' ? grid(c, x0 + 1, x1 - 1, Y + lobby + 1, Y + h - 1.5, z0, wr, { dx: 3, dy: 3.4, ww: 1.4, wh: 1.9 }) : windows(c, F, fw, fh, Z, wr, { y0: lobby + 1 });
+    } else f += nm === 'front' ? grid(c, x0 + 1, x1 - 1, Y + lobby + 1, Y + h - 1.5, z0, wr, { dx: 3, dy: 3.4, ww: 1.4, wh: 1.9, office: true }) : windows(c, F, fw, fh, Z, wr, { y0: lobby + 1 });
     // Attika
     f += P(F.q(0, fh - 0.7, fw, fh), c.air(c.shade(o.attika ?? darken(col, 0.15), nv), Z));
     return f;
@@ -194,7 +199,7 @@ function office(c, b, r, o = {}) {
 }
 
 /** Logo auf der Attika bzw. über dem Eingang (Bildzeichen) oder ein erfundenes Hauszeichen */
-function brandOn(c, p, X, Ym, Z, size, r, plate) {
+export function brandOn(c, p, X, Ym, Z, size, r, plate) {
   if (p.cue?.logo) return logoFront(c, p.cue, X, Ym, Z, size, { plate });
   return mark(c, X, Ym, Z, size, c.air(r.pick([c.pal.a1, c.pal.a3, '#2f5d8a', '#b8413c']), Z, 0.6), r);
 }
@@ -334,7 +339,7 @@ function stack(c, X, Z, h, Y, smoke, r) {
  * Schornstein. mode: 'offen' (Lkw fährt aus), 'zu' (Insolvenz: Kette und Schloss, kein Rauch, dunkle Fenster),
  * 'streik' (Streikposten mit Transparent, Feuertonne), 'rueckruf' (Paletten hinter Absperrband, Warndreieck)
  */
-function factoryItems(c, p, pl, r, sc, mode) {
+export function factoryItems(c, p, pl, r, sc, mode) {
   const X0 = pl.X, Z0 = pl.Z, Y = pl.Y, Wd = pl.dims.w;
   const items = [];
   const side = pl.x < c.W / 2 ? 1 : -1;

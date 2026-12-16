@@ -110,7 +110,13 @@ export function build(c, p, r, pl) {
   let sideGlass = '';
   for (const [z0, z1] of sideWins) sideGlass += sideQ(c, side * half, z0, z1, sy0, sy1);
   // Draußen nur in den Fensteröffnungen sichtbar (Rückwand und Fensterseite)
-  if (glass) s += G(outside() + weatherOutside(c, r), `clip-path="${c.clip(glass + sideGlass)}"`);
+  // ohne Niederschlag im Bild (c.wxOff) fällt Regen in den Fenstern der Rückwand nur in der eigenen Ebene darüber
+  // (Merkpunkte 'pane', parts/weatherfx.js); die Seitenfenster ohne Merkpunkt behalten ihn im Bild
+  if (glass) {
+    const wo = weatherOutside(c, r);
+    s += G(outside() + wo.fog + (c.wxOff ? '' : wo.prec), `clip-path="${c.clip(glass + sideGlass)}"`);
+    if (c.wxOff && wo.prec && sideGlass) s += G(wo.prec, `clip-path="${c.clip(sideGlass)}"`);
+  }
   // Rückwand mit Löchern, Wandgestaltung
   const backHoles = back + holes;
   s += `<path d="${backHoles}" fill="${c.air(wall([0, 0, -1]), 8, 0.3)}" fill-rule="evenodd"/>`;
@@ -369,7 +375,7 @@ function floorFinish(c, kind, col, half, Zw, r, tile = 0.6) {
   return s;
 }
 
-/** Wetter hinter dem Fenster: Regenstriche, Schneeflocken, Nebelschleier */
+/** Wetter hinter dem Fenster: Niederschlag (prec: Regenstriche, Schneeflocken) und Nebelschleier (fog) */
 function weatherOutside(c, r) {
   const T = c.T;
   let s = '';
@@ -380,8 +386,7 @@ function weatherOutside(c, r) {
     s += Ln(d, '#dfe6ee', 1, O(0.4));
   }
   if (T.wx === 'snow') { let d = ''; const rr = r.fork('fensterschnee'); for (let i = 0; i < 160; i++) d += circ(rr.range(0, c.W), rr.range(0, c.H), rr.range(1, 2.6)); s += P(d, '#ffffff', O(0.85)); }
-  if (T.wx === 'fog') s += R(0, 0, c.W, c.H, T.haze, O(0.6));
-  return s;
+  return { prec: s, fog: T.wx === 'fog' ? R(0, 0, c.W, c.H, T.haze, O(0.6)) : '' };
 }
 
 /** Rechteck bzw. Pfadstück auf der Rückwand (Vorderseite bei Tiefe Z) */

@@ -8384,6 +8384,9 @@ html[data-motion="reduce"] .map-pulse, html[data-motion="reduce"] .map-rot { ani
 .hq-pic { grid-row: 1 / span 2; min-width: 0; border-radius: var(--r-md, 10px); overflow: hidden; line-height: 0; box-shadow: 0 1px 4px rgba(0,0,0,.12); }
 .hq-svg { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; }
 .hq-fig > .hq-pic .hq-svg { height: var(--hqh); width: auto; max-width: 100%; }
+/* Firmensitz als Szene der Stufe 3 (art/ill.js, v3/firma.js): Rahmen .ill im Format 16 : 9, gleiche Höhe wie der Lageplan */
+.hq-fig > .hq-pic .ill.hq-svg { width: calc(var(--hqh) * 16 / 9); height: auto; aspect-ratio: 16 / 9; border-radius: 0; }
+.lk-hero-art > .ill { position: absolute; inset: 0; width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; }
 .hq-side { display: contents; }
 .hq-loc { grid-row: 1 / span 2; line-height: 0; min-width: 0; }
 .hq-loc .map-svg { width: 100%; }
@@ -8403,6 +8406,7 @@ html[data-motion="reduce"] .map-pulse, html[data-motion="reduce"] .map-rot { ani
   .hq-fig { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
   .hq-pic { grid-row: auto; }
   .hq-fig > .hq-pic .hq-svg { width: 100%; height: auto; }
+  .hq-fig > .hq-pic .ill.hq-svg { width: 100%; }
   .hq-side { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 8px 10px; align-items: center; }
   .hq-fig > .hq-side .hq-loc .map-svg { width: 100%; height: auto; }
   .hq-info { grid-column: 2; grid-row: auto; gap: 8px; }
@@ -9374,6 +9378,16 @@ html[data-motion="reduce"] svg :is(.wrt, .wcr, .wbo, .wdv, .wwk) { animation: no
 .wfx-sp { opacity: 0; animation: wfx-swap 9s linear infinite; }
 .wfx-bl { border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 255, 255, .95), rgba(230, 240, 255, .35) 45%, rgba(230, 240, 255, 0)); opacity: 0; animation: wfx-blitzlicht 5s linear infinite; }
 .wfx .wfx-pn { overflow: hidden; will-change: auto; }
+/* Stiller Niederschlag (art/parts/weatherfx.js stillWxHtml, eingesetzt von art/ill.js) über Rasterbildern ohne
+   gezeichneten Regen: dieselben Kacheln wie oben, ohne Bewegung. Fällt Niederschlag in der Animationsebene (Klasse
+   wfx-wx, fx/wxanim.js), wird er ausgeblendet, ebenso die Gruppe .wst im SVG des alten Renderers: nur eine Regenebene. */
+.wst { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; contain: layout paint style; }
+.wst i { position: absolute; display: block; animation: none !important; }
+.wst .wfx-tl { inset: -35% -22%; transform: rotate(var(--a, 0deg)); }
+.wst .wfx-pn { overflow: hidden; }
+.wst .wfx-rn { opacity: .36; }
+.wst .wfx-rn.wfx-rf { opacity: .22; }
+.ill.wfx-wx > .wst, .ill.wfx-wx svg .wst { display: none; }
 .wfx-bd { left: 0; width: 18%; height: 12%; animation: wfx-bird 12s linear infinite; }
 .wfx-bd.rev { animation-direction: reverse; }
 .wfx-bd.wfx-bdf { animation-name: wfx-flock; }

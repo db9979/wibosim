@@ -58,7 +58,9 @@ async function build(p, w) {
   const t0 = performance.now();
   const step = tick;
   const fo = {}, fm = {};
-  const svg = renderV3(p, { detail: 'big', idp: 'v', label: false, fx: {}, foto: fo, film: fm });
+  // Niederschlag nicht ins Grundbild: Regen und Schnee fallen in der Wetterebene, die in die Kamera wandert
+  // (fx/wxanim.js); gezeichnete Striche stünden sonst still darunter
+  const svg = renderV3(p, { detail: 'big', idp: 'v', label: false, fx: {}, foto: fo, film: fm, wx: false });
   if (!fm.T) return null;
   w = Math.min(FOTO.bigMax, Math.max(320, Math.round(w)));
   const h = Math.round((w * 9) / 16), s = w / fm.W;

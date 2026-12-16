@@ -37,12 +37,17 @@ export function windLines(c, num) {
   for (let i = 0; i < num; i++) { const x = c.r() * c.W, y = c.r() * c.H * 0.8, w = c.r.range(18, 40); d += `M${n(x)} ${n(y)}q${n(w / 2)} -3 ${n(w)} 0`; }
   return path(d, 'none', ` stroke="#ffffff" stroke-width="0.8" stroke-linecap="round"${op(0.5)}`);
 }
+/**
+ * Niederschlag als Gruppe .wst: Läuft die Animationsebene mit fallendem Regen oder Schnee (fx/wxanim.js, Klasse
+ * wfx-wx am Bild), blendet style.css die stehenden Striche aus; sonst bliebe gezeichneter Regen unter dem fallenden stehen
+ */
+const still = (s) => `<g class="wst">${s}</g>`;
 /** Wetterschicht nach Tageszeit */
 export function weatherLayer(c) {
   const wx = c.T.wx;
-  if (wx === 'rain') return rain(c, 1);
-  if (wx === 'storm') return rain(c, 2) + (c.r.chance(0.7) ? lightning(c, c.r.range(0.15, 0.85) * c.W, 0, c.hz * c.r.range(0.7, 1)) : '') + rect(0, 0, c.W, c.H, '#101828', op(0.12));
-  if (wx === 'snow') return snow(c);
+  if (wx === 'rain') return still(rain(c, 1));
+  if (wx === 'storm') return still(rain(c, 2)) + (c.r.chance(0.7) ? lightning(c, c.r.range(0.15, 0.85) * c.W, 0, c.hz * c.r.range(0.7, 1)) : '') + rect(0, 0, c.W, c.H, '#101828', op(0.12));
+  if (wx === 'snow') return still(snow(c));
   if (wx === 'fog') return fog(c);
   if (c.r.chance(0.12)) return windLines(c, 4);
   return '';

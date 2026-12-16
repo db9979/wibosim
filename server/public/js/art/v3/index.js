@@ -14,6 +14,7 @@ import * as wasser from './wasser.js';
 import * as land from './land.js';
 import * as innen from './innen.js';
 import { V3M } from './motive.js';
+import { firmEntry } from './firma.js';   // Firmensitz (Meine Firma, Firmenporträt): Plan mit p.firm
 import { protest } from './figur.js';
 import { tickerItems } from './szenen.js';
 import { wetSheen } from './material.js';
@@ -46,12 +47,15 @@ const FS = { wide: 0.86, close: 1.22, low: 1.08, high: 0.8 };
 /** Lage des Motivfußes zwischen Horizont (0) und unterem Bildrand (1) je Ausschnitt */
 const TF = { wide: 0.6, close: 0.7, low: 0.42, high: 0.78 };
 
+/** 3D-Motiv zu einem Plan: Firmensitz (p.firm, firma.js) oder Eintrag des Verzeichnisses */
+const vmOf = (p) => (p.firm ? firmEntry(p) : V3M[`${p.cat}:${p.motif}`]);
+
 /** Kann die Stufe 3 diesen Plan zeichnen? (Seitenverhältnis 16 : 9, umgebaute Kulisse, Motiv ohne eigene Umgebung) */
 export function v3Supports(p) {
   if (!p || !p.w || !p.h || Math.abs(p.w / p.h - 16 / 9) > 0.02) return false;
   const m = MOTIFS[p.cat]?.find((x) => x.k === p.motif);
   if (!m) return false;
-  const vm = V3M[`${p.cat}:${p.motif}`];
+  const vm = vmOf(p);
   // Motive mit eigener Umgebung (Wasser, Fahrbahn, Gleise bis zum Bildrand) nur, wenn Stufe 3 sie als 3D-Motiv mit
   // eigener Kulisse kennt (Containerkran, Flughafen, Autobahn, Umspannwerk, Staudamm, Hochwasser)
   if (m.ground === false && !vm?.own) return false;
@@ -127,12 +131,12 @@ function motifItem(c, p, pl, lm, wetMirror) {
 
 /**
  * Plan → SVG der Stufe 3 oder null (alter Renderer). o: { detail: 'list'|'big', idp (Präfix der Kennungen), label,
- * fx (Objekt für die Merkdaten der Wetter-Animation) }
+ * fx (Objekt für die Merkdaten der Wetter-Animation), wx (false: Niederschlag nicht ins Bild, siehe unten) }
  */
 export function renderV3(p, o = {}) {
   if (!v3Supports(p)) return null;
   const m = MOTIFS[p.cat].find((x) => x.k === p.motif);
-  const vm0 = V3M[`${p.cat}:${p.motif}`];
+  const vm0 = vmOf(p);
   // 3D-Motive mit eigener Umgebung wählen ihre Kulisse selbst (z. B. Flughafen immer auf dem Land)
   const fam = m.room ? innen : vm0?.fam ? FAM[vm0.fam] : V3_BG[p.bg];
   const lite = o.detail !== 'big';
@@ -142,10 +146,14 @@ export function renderV3(p, o = {}) {
   const T = S.T;
   const c = kitScene({ W, H, L: 3, seed: `${p.key}|v3k`, hz: S.hz, f: S.cam.f, camY: S.cam.camY, camX: 0, sun: S.sun, sunCol: T.sunCol, skyCol: T.skyCol, amb: T.amb, lk: T.lk, cool: T.diffuse ? 0.05 : 0.12, haze: T.haze, hazeZ: T.hazeZ, prec: lite ? 1 : 10, idp });
   enrich(c, S, p, lite);
+  // o.wx === false: Regen und Schnee nicht ins stehende Bild zeichnen (Nässe, Pfützen und Himmel bleiben). Die Striche
+  // kommen dann als eigene Ebene darüber, die bewegt oder still ist (ill.js, parts/weatherfx.js): sonst stünde
+  // gezeichneter Regen still unter dem fallenden der Animationsebene
+  c.wxOff = o.wx === false;
   // Bewegtbild (film.js): Akteure getrennt vom Grundbild; nur im Großbild und nur auf Wunsch (o.film)
   if (o.film && !lite) { filmSetup(c, p); c.planInfo = { cat: p.cat, bg: p.bg, room: !!m.room, street: p.motif === 'strasse' }; }
   const fd = fam.prep(c, p, r.fork('prep'));
-  const vm = V3M[`${p.cat}:${p.motif}`];
+  const vm = vm0;
   const mr = r.fork('motiv');
   const dims = vm ? (typeof vm.dims === 'function' ? vm.dims(p, mr.fork('mass')) : vm.dims) : null;
   const pl = vm ? place3(c, p, vm, dims, mr, fd) : placeMotif(c, p, m, mr, fd);
@@ -244,7 +252,7 @@ export function renderV3(p, o = {}) {
   const shadows = shadowLayer(c);
   // im Innenraum fällt kein Regen und liegt kein Nebel: Wetter nur draußen vor dem Fenster (innen.js)
   const fogS = sc.room ? '' : fogLayer(c);
-  const wx = sc.room ? '' : T.wx === 'rain' || T.wx === 'storm' ? rainLayer(c) : T.wx === 'snow' ? snowLayer(c) : '';
+  const wx = sc.room || c.wxOff ? '' : T.wx === 'rain' || T.wx === 'storm' ? rainLayer(c) : T.wx === 'snow' ? snowLayer(c) : '';
   // Foto-Nachbearbeitung (foto.js): Vignette und Korn macht dann das Canvas, nicht das SVG
   if (o.foto) c.foto = true;
   // nasser Boden: Lichtbahnen unter Laternen, Fenstern und Scheinwerfern (Wasserflächen spiegeln selbst)
@@ -284,7 +292,7 @@ export function renderV3(p, o = {}) {
     if (!sc.room && !T.diffuse && !T.moon && sp[1] < c.hz && sp[0] > 0 && sp[0] < W) hooks.unshift({ t: 'sun', x: sp[0], y: sp[1], r: 21, rays: true });
     Object.assign(o.fx, {
       seed: p.key, W, H, hz: c.hz, wind: c.wind, lx: c.side, sunX: sp[0], sunY: sp[1], tod: p.tod, wx: T.wx ?? null, night: !!T.night, room: !!sc.room, bg: p.bg, mood: p.mood, hooks, v3: true,
-      rainDeg: -Math.atan(c.rainSlant) * 180 / Math.PI, snowDeg: -Math.atan(c.snowSlant) * 180 / Math.PI,
+      still: c.wxOff, rainDeg: -Math.atan(c.rainSlant) * 180 / Math.PI, snowDeg: -Math.atan(c.snowSlant) * 180 / Math.PI,
       P: { cloud: T.cloud, cloudSh: T.cloudSh, fog: T.haze, sun: T.sunCol ?? '#fff0b0', sunCore: T.disk ?? '#fff8e0', lamp: '#ffd27a', winOff: '#283152', smoke: '#e8e6e2' },
     });
   }
