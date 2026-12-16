@@ -50,6 +50,10 @@ export const NOTIF_CATS = [
   // Infomonitor (ab Firmware 1.3.0): Akku-Warnung und misslungene Updates des eigenen Geräts – nicht auf dem Gerät selbst
   { k: 'einkdev', label: 'Infomonitor-Gerät', desc: 'Der Akku deines Infomonitors wird schwach (Schwelle unter Einstellungen › Infomonitor) oder ein Firmware-Update ist misslungen.', ic: 'chip', art: 'bell',
     kinds: ['einkbatt', 'einkfw'], ch: ['toast', 'inbox', 'push'], def: { toast: true, inbox: true, push: true } },
+  // reMarkable (remarkable/hinweis.js): neue Vorschläge aus ausgefüllten Formularen – je Abholen eine Meldung, also höchstens
+  // ein Push je Stapel. Im Spiel zeigen sie unabhängig davon das Symbol im Kopf, die Einblendung und „Mein Tag“.
+  { k: 'remarkable', label: 'reMarkable-Vorschläge', desc: 'Aus deinen ausgefüllten Formularen sind neue Vorschläge zum Bestätigen da. Im Spiel zeigt sie immer das Symbol im Kopf.', ic: 'reader', art: 'bell',
+    kinds: ['remarkable'], ch: ['inbox', 'push', 'eink'], def: { inbox: true, push: true, eink: true } },
   // Team App: private Nachrichten nur als Push (In der App und im Posteingang → Nachrichten kommen sie ohnehin an)
   { k: 'dm', label: 'Private Nachrichten', desc: 'Ein Spieler schreibt dir. In der App und unter Posteingang → Nachrichten kommen sie immer an.', ic: 'chat', art: 'chat',
     kinds: ['dm'], ch: ['push'], def: { push: true }, preview: true },

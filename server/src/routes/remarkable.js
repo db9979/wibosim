@@ -20,6 +20,8 @@
 //   POST   /api/remarkable/vorschlaege/alle                alle klaren Vorschläge bestätigen (unklare bleiben)
 //   GET    /api/remarkable/tagebuch?q=JJJJ-MM            Tagebuchseiten (SVG), Suche nach Datum
 //   GET    /api/remarkable/tagebuch?woche=JJJJ-MM-TT     Seiten der Woche um diesen Tag (Montag bis Sonntag) und Wochen mit Seiten
+//   GET    /api/remarkable/hinweis                       offene Vorschläge: Zahl, Stapel, Arten (remarkable/hinweis.js; Rückfall ohne WebSocket)
+//   POST   /api/remarkable/test/vorschlaege              nur NODE_ENV=test und Spielleitung: Vorschläge ohne Cloud (Smoketest)
 // Ohne Sitzung, nur mit der einmaligen Adresse:
 //   GET    /rm/vorschau/<schlüssel>.pdf    PDF inline (einmal abrufbar); .epub als Download
 // Spielleitung:
@@ -29,6 +31,7 @@ import { settings } from '../settings.js';
 import { Remarkable, KINDS } from '../remarkable/service.js';
 import { wrap } from '../server/security.js';
 import { track } from '../server/lifecycle.js';
+import { installHint } from '../remarkable/hinweis.js';   // Hinweis im Spiel: Zähler im Kopf, Einblendung, „Mein Tag“, Rückfall-Abfrage
 
 const PREVIEW_TTL = 120_000;
 
@@ -38,6 +41,7 @@ export function installRemarkable(app, ctx) {
     store, enabled: () => settings.game.remarkable !== false, cfg: () => settings.game,
   });
   rm.autoPump = true;
+  installHint(app, { game, auth, admin, apiLimit }, rm);   // vor den Routen: Zähler nach jeder Entscheidung sofort neu
   /** @type {Map<string, {pid: string, kind: string, dev: string, ref: string|null, exp: number}>} */
   const links = new Map();
 

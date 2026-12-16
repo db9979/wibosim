@@ -39,6 +39,7 @@ export async function goTo(url) {
   const t = navTarget(url, location.origin);
   if (!t) return;
   if (t.symbol) { const m = await import('./portrait.js'); m.openPortrait(t.symbol); return; }
+  if (t.rm) { document.dispatchEvent(new CustomEvent('wibo:rmopen')); return; }   // Bestätigungsliste (rmhint.js)
   if (t.dm) {            // private Nachricht: Posteingang → Nachrichten → Unterhaltung (wartet kurz, bis die Liste da ist)
     for (let i = 0; i < 25 && !S.dms; i++) await new Promise((r) => setTimeout(r, 200));
     const m = await import('./inbox.js');

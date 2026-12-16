@@ -9771,3 +9771,47 @@ body.has-ticker .tv-dock { bottom: 44px; }
 .rmb-week-chips .chip.on .muted { color: inherit; }
 .rmb-day { margin: 10px 0 4px; }
 .rmb-day-h { font-size: 15px; margin: 0 0 4px; border-bottom: 1px solid var(--row-line); padding-bottom: 3px; }
+
+/* Vorschläge vom reMarkable (js/rmhint.js): Symbol im Kopf, Einblendung unten rechts, Seitenleiste mit der Bestätigungsliste */
+.rmh-btn .count { background: var(--accent-fill); }
+.rmh-btn { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.rmh-toast { position: fixed; right: max(16px, var(--safe-r)); bottom: max(16px, var(--safe-b)); z-index: 96; width: min(380px, calc(100vw - 32px)); display: flex; gap: 10px; align-items: flex-start;
+  background: var(--panel2); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 12px 14px; box-shadow: 0 8px 24px var(--shadow); animation: tin .25s; font-size: 13px; }
+.rmh-toast.rmh-moved { border-left-color: var(--gold); }
+.rmh-t-ic { color: var(--accent); flex: none; margin-top: 1px; }
+.rmh-t-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.rmh-t-title { font-size: 14px; overflow-wrap: anywhere; }
+.rmh-t-sub { font-size: 12px; }
+.rmh-t-warn { display: flex; gap: 5px; align-items: flex-start; color: var(--text); background: color-mix(in srgb, var(--gold) 16%, transparent); border-radius: var(--r-sm); padding: 4px 7px; font-weight: 600; }
+.rmh-t-warn .ico { color: var(--gold); flex: none; margin-top: 2px; }
+.rmh-t-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+body.rmh-on .toasts { bottom: calc(max(16px, var(--safe-b)) + var(--rmh-h, 140px) + 8px); }
+.modal-bg.rmh-bg { justify-content: flex-end; align-items: stretch; padding: 0; }
+.modal.rmh-drawer { width: min(480px, 100%); height: 100%; max-height: none; border-radius: var(--r-lg) 0 0 var(--r-lg); border-right: 0; padding: 18px 18px calc(18px + var(--safe-b));
+  display: flex; flex-direction: column; animation: rmh-in .22s ease-out; }
+@keyframes rmh-in { from { transform: translateX(32px); opacity: 0; } }
+.rmh-d { display: flex; flex-direction: column; gap: 6px; min-height: 100%; }
+.rmh-d-body { flex: 1; }
+.rmh-d-lead { margin: 0 0 4px; }
+.rmh-d-h { font-size: 13px; color: var(--muted); margin: 14px 0 0; }
+.rmh-d-empty { display: flex; gap: 8px; align-items: center; color: var(--up); font-weight: 600; }
+.rmh-d-foot { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 8px; }
+@media (min-width: 761px) {
+  /* über der Laufschrift; im Handel wie die übrigen Hinweise links, damit das Orderticket frei bleibt */
+  body.has-ticker .rmh-toast { bottom: calc(max(16px, var(--safe-b)) + 36px); }
+  body.has-ticker.rmh-on .toasts { bottom: calc(max(16px, var(--safe-b)) + 36px + var(--rmh-h, 140px) + 8px); }
+  body:is([data-view="markt"], [data-view="handeln"]) .rmh-toast { right: auto; left: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .rmh-toast, .modal.rmh-drawer { animation: none; } }
+@media (max-width: 760px) {
+  .rmh-toast { left: max(8px, var(--safe-l)); right: max(8px, var(--safe-r)); bottom: calc(64px + var(--safe-b)); width: auto; }
+  body.rmh-on .toasts { bottom: calc(64px + var(--safe-b) + var(--rmh-h, 140px) + 8px); }
+  .rmh-t-btns .btn { min-height: 40px; flex: 1; }
+  body[data-view="handeln"]:not(.ticket-visible) .rmh-toast { bottom: calc(128px + var(--safe-b)); }
+  /* Platz im Kopf: solange das Symbol steht, weicht der Farbschema-Knopf (bleibt unter Profil & Einstellungen) */
+  header.top:has(#rmHintBtn:not([hidden])) #themeBtn { display: none; }
+  .modal-bg.rmh-bg { padding: 0; }
+  .modal.rmh-drawer { width: 100%; height: 100%; max-height: none; border-radius: 0; border: 0; padding: calc(14px + var(--safe-t)) max(14px, var(--safe-r)) calc(18px + var(--safe-b)) max(14px, var(--safe-l)); animation: sheet-in .2s ease-out; }
+  .rmh-drawer .rmb-btns .btn { min-height: 40px; }
+  .rmh-d-foot .linkish { min-height: 40px; }
+}

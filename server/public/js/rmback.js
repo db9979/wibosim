@@ -170,30 +170,44 @@ export async function openRmBack(tab = 'vorschlaege') {
       if (b.dataset.week) loadWeek(b.dataset.week);
     } else if (a === 'suche') {
       loadDiary(String(box.querySelector('#rmbQ')?.value ?? '').trim());
-    } else if (a === 'ok' && li) {
-      const values = {};
-      for (const inp of li.querySelectorAll('[data-rmf]')) {
-        if (inp.type === 'radio') { if (inp.checked) values[inp.dataset.rmf] = inp.value; } else if (inp.value !== '') values[inp.dataset.rmf] = Number(inp.value);
-      }
-      b.disabled = true;
-      try { const r = await api(`/api/remarkable/vorschlaege/${encodeURIComponent(li.dataset.id)}/ok`, { method: 'POST', body: { values } }); st = r.view; paint(); toast(r.text, 'ok'); } catch (ex) { toast(ex.message, 'err'); b.disabled = false; }
-    } else if (a === 'nein' && li) {
-      try { st = await api(`/api/remarkable/vorschlaege/${encodeURIComponent(li.dataset.id)}/nein`, { method: 'POST' }); paint(); } catch (ex) { toast(ex.message, 'err'); }
-    } else if (a === 'alle') {
-      const list = st.proposals.filter((p) => p.status === 'offen' && p.live && !p.live.err);
-      const html = `<p>Diese Vorschläge werden jetzt ausgeführt:</p><ul>${list.map((p) => `<li>${esc(p.text)}${p.live?.cost ? ` – ca. ${fmt(p.live.cost)} €` : ''}${(p.live?.warn ?? []).map((w) => `<br><span class="warn small">${esc(w)}</span>`).join('')}</li>`).join('')}</ul><p class="muted small">Unklare Vorschläge bleiben stehen.</p>`;
-      if (!(await ask({ title: `${list.length} Vorschläge bestätigen?`, html, ok: 'Alle bestätigen' }))) return;
-      try {
-        const r = await api('/api/remarkable/vorschlaege/alle', { method: 'POST' });
-        st = r.view; paint();
-        const ok = r.results.filter((x) => x.ok).length, bad = r.results.filter((x) => !x.ok);
-        toast(`${ok} bestätigt${bad.length ? ` · ${bad.length} nicht möglich: ${bad[0].text}` : ''}`, bad.length ? 'warn' : 'ok');
-      } catch (ex) { toast(ex.message, 'err'); }
+    } else {
+      const ns = await proposalAct(a, b, li, st);
+      if (ns) { st = ns; paint(); }
     }
   });
   box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'rmbQ') { e.preventDefault(); box.querySelector('[data-rmb="suche"]')?.click(); } });
   await load();
   if (cur === 'tagebuch') loadDiary();
+}
+
+/**
+ * Bestätigen, Verwerfen, „Alle klaren bestätigen“ – gemeinsam für den Dialog und die Seitenleiste (rmhint.js).
+ * a: data-rmb des Knopfs, b: Knopf, li: Karte des Vorschlags, st: aktueller Stand. Liefert den neuen Stand oder null.
+ * Nach jeder Entscheidung meldet „wibo:rmback“ den neuen Stand (Zähler im Kopf sofort aktuell).
+ */
+export async function proposalAct(a, b, li, st) {
+  const done = (v) => { try { document.dispatchEvent(new CustomEvent('wibo:rmback', { detail: v })); } catch { /* ohne DOM */ } return v; };
+  if (a === 'ok' && li) {
+    const values = {};
+    for (const inp of li.querySelectorAll('[data-rmf]')) {
+      if (inp.type === 'radio') { if (inp.checked) values[inp.dataset.rmf] = inp.value; } else if (inp.value !== '') values[inp.dataset.rmf] = Number(inp.value);
+    }
+    b.disabled = true;
+    try { const r = await api(`/api/remarkable/vorschlaege/${encodeURIComponent(li.dataset.id)}/ok`, { method: 'POST', body: { values } }); toast(r.text, 'ok'); return done(r.view); } catch (ex) { toast(ex.message, 'err'); b.disabled = false; }
+  } else if (a === 'nein' && li) {
+    try { return done(await api(`/api/remarkable/vorschlaege/${encodeURIComponent(li.dataset.id)}/nein`, { method: 'POST' })); } catch (ex) { toast(ex.message, 'err'); }
+  } else if (a === 'alle') {
+    const list = st.proposals.filter((p) => p.status === 'offen' && p.live && !p.live.err);
+    const html = `<p>Diese Vorschläge werden jetzt ausgeführt:</p><ul>${list.map((p) => `<li>${esc(p.text)}${p.live?.cost ? ` – ca. ${fmt(p.live.cost)} €` : ''}${(p.live?.warn ?? []).map((w) => `<br><span class="warn small">${esc(w)}</span>`).join('')}</li>`).join('')}</ul><p class="muted small">Unklare Vorschläge bleiben stehen.</p>`;
+    if (!(await ask({ title: `${list.length} Vorschläge bestätigen?`, html, ok: 'Alle bestätigen' }))) return null;
+    try {
+      const r = await api('/api/remarkable/vorschlaege/alle', { method: 'POST' });
+      const ok = r.results.filter((x) => x.ok).length, bad = r.results.filter((x) => !x.ok);
+      toast(`${ok} bestätigt${bad.length ? ` · ${bad.length} nicht möglich: ${bad[0].text}` : ''}`, bad.length ? 'warn' : 'ok');
+      return done(r.view);
+    } catch (ex) { toast(ex.message, 'err'); }
+  }
+  return null;
 }
 
 if (typeof document !== 'undefined') {

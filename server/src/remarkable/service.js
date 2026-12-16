@@ -1512,9 +1512,9 @@ export class Remarkable {
       const n = added + changed;
       try {
         this.g.notify(pid, {
-          kind: 'info', title: `Vom reMarkable: ${n} ${n === 1 ? 'Vorschlag' : 'Vorschläge'} zum Bestätigen`,
+          kind: 'remarkable', title: `Vom reMarkable: ${n} ${n === 1 ? 'Vorschlag' : 'Vorschläge'} zum Bestätigen`,   // Kategorie „reMarkable-Vorschläge“ (Push abschaltbar)
           text: `Aus ${touched.map((f) => `„${KIND_NAME[f.kind]} ${f.model.id}“`).join(', ')}: ${touched.flatMap((f) => (f.proposals ?? []).filter((x) => OPEN_STATES.has(x.status))).slice(0, 4).map((x) => propSummary(x)).join(' · ')}. Ausgeführt wird erst, wenn du im Spiel bestätigst.`,
-          action: { rmBack: true },
+          action: { rmBack: true, n },
         });
       } catch { /* Posteingang nicht erreichbar */ }
     }

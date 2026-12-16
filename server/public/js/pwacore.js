@@ -49,6 +49,7 @@ export function navTarget(url, origin) {
   if (fa) return { view: 'gruender', area: fa[1] };
   const d = /^post\/nachrichten\/([^\0-\x1f/<>"'`]{1,40})$/u.exec(h);
   if (d) return { dm: d[1] };
+  if (h === 'vom-remarkable') return { rm: true };   // Vorschläge vom reMarkable bestätigen (rmhint.js)
   return VIEWS.has(h) ? { view: h } : null;
 }
 

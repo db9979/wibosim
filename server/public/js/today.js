@@ -35,6 +35,7 @@ const BTN = {
   margin: 'Zum Depot', recalls: 'Eindecken', takeover: 'Andienen', parliament: 'Abstimmen', agm: 'Abstimmen', ipo: 'Zeichnen',
   predict: 'Tippen', battles: 'Antworten', tournaments: 'Anmelden', clans: 'Ansehen', quests: 'Ansehen', achievements: 'Ansehen',
   recap: 'Ansehen', holdings: 'Zum Wert', plan: 'Ansehen', alerts: 'Zum Wert', orders: 'Orders prüfen', strikes: 'Ansehen',
+  remarkable: 'Prüfen',
 };
 // Wie viele Einträge je Bereich sofort sichtbar sind; der Rest hinter „Alle N anzeigen“ (Dringendes immer ganz)
 const LIMIT = { urgent: Infinity, today: 5, claim: 3, watch: 4, start: 3 };
@@ -232,7 +233,8 @@ function headHtml() {
 /** „Als Nächstes“: der wichtigste offene Eintrag mit seinem Knopf (im Einstieg übernimmt das die Einstiegskarte) */
 function nextHtml() {
   if (!loggedIn() || !S.todo || onbOn()) return '';
-  const it = counted().find((i) => i.group === 'urgent') ?? counted().find((i) => i.group === 'today');
+  // Vorschläge vom reMarkable (rmhint.js) gleich nach Dringendem: sie warten auf eine Bestätigung des Spielers
+  const it = counted().find((i) => i.group === 'urgent') ?? counted().find((i) => i.area === 'remarkable') ?? counted().find((i) => i.group === 'today');
   if (!it) return '';
   const t = it.target ?? {};
   const label = it.decide ? 'Ansehen' : it.btn ?? BTN[it.area] ?? 'Öffnen';
@@ -256,7 +258,7 @@ function itemHtml(it) {
   const quiet = it.claim || it.group === 'watch' || it.group === 'start';
   const jump = `<button type="button" class="btn small${quiet ? ' ghost' : ''}" data-act="todoGo" data-id="${esc(it.id)}" data-nofeedback>${esc(label)}</button>`;
   const claim = it.claim ? `<button type="button" class="btn small claim" data-act="todoClaim" data-id="${esc(it.id)}" title="Schon gutgeschrieben – nur noch als gesehen markieren">${icon('check', { size: 14 })} Gesehen</button>` : '';
-  const hide = `<button type="button" class="td-hide" data-act="todoHide" data-id="${esc(it.id)}" aria-label="Für heute ausblenden: ${esc(it.title)}" title="Für heute ausblenden – ab 0 Uhr wieder sichtbar">${icon('close', { size: 16 })}</button>`;
+  const hide = it.nohide ? '' : `<button type="button" class="td-hide" data-act="todoHide" data-id="${esc(it.id)}" aria-label="Für heute ausblenden: ${esc(it.title)}" title="Für heute ausblenden – ab 0 Uhr wieder sichtbar">${icon('close', { size: 16 })}</button>`;
   const ic = `<span class="td-ic">${sym ? `${logo(sym, { size: 28 })}<span class="td-badge">${icon(it.icon, { size: 13 })}</span>` : icon(it.icon, { size: 22 })}</span>`;
   const long = (it.detail?.length ?? 0) > (it.group === 'watch' || it.group === 'claim' ? LONG_DETAIL / 2 : LONG_DETAIL);
   const detail = !it.detail ? '' : long
@@ -303,6 +305,7 @@ function listHtml() {
   const fold = onb ? rest.filter(folded) : [];
   const all = onb ? rest.filter((i) => !folded(i)) : rest;
   const by = Object.fromEntries(GROUPS.map(([k]) => [k, all.filter((i) => i.group === k)]));
+  by.today.sort((a, b) => (b.area === 'remarkable') - (a.area === 'remarkable'));   // Vorschläge vom reMarkable oben (stabil)
   let html = onbCardHtml();
   const real = all.filter((i) => i.group !== 'start');
   if (!real.length) {
