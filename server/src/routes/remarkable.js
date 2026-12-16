@@ -19,6 +19,7 @@
 //   POST   /api/remarkable/vorschlaege/:id/nein           verwerfen
 //   POST   /api/remarkable/vorschlaege/alle                alle klaren Vorschläge bestätigen (unklare bleiben)
 //   GET    /api/remarkable/tagebuch?q=JJJJ-MM            Tagebuchseiten (SVG), Suche nach Datum
+//   GET    /api/remarkable/tagebuch?woche=JJJJ-MM-TT     Seiten der Woche um diesen Tag (Montag bis Sonntag) und Wochen mit Seiten
 // Ohne Sitzung, nur mit der einmaligen Adresse:
 //   GET    /rm/vorschau/<schlüssel>.pdf    PDF inline (einmal abrufbar); .epub als Download
 // Spielleitung:
@@ -72,7 +73,7 @@ export function installRemarkable(app, ctx) {
     return { ...r, view: rm.backView(req.player) };
   }));
   app.post('/api/remarkable/vorschlaege/:id/nein', apiLimit, auth, wrap((req) => rm.reject(req.player, String(req.params.id ?? '').slice(0, 60))));
-  app.get('/api/remarkable/tagebuch', apiLimit, auth, wrap((req) => rm.diary(req.player, { q: String(req.query?.q ?? '').slice(0, 10), limit: Number(req.query?.n ?? 24) })));
+  app.get('/api/remarkable/tagebuch', apiLimit, auth, wrap((req) => rm.diary(req.player, { q: String(req.query?.q ?? '').slice(0, 10), limit: Number(req.query?.n ?? 24), week: String(req.query?.woche ?? '').slice(0, 10) })));
   app.post('/api/remarkable/preview', authLimit, auth, wrap((req) => {
     if (!rm.enabled()) throw new Error(rm.unavailable());
     const kind = KINDS.includes(req.body?.kind) ? req.body.kind : 'kurier';

@@ -40,7 +40,7 @@ export function rmSendBtn(sym) {
       setTimeout(() => { b.disabled = false; }, 3000);
     });
   }
-  return `<button type="button" class="btn ghost small rm-send" data-rmsend="${esc(sym)}" title="Analystenmappe mit Porträt, Bilanz, Kennzahlen, Chronik und Kursverlauf als PDF auf das gekoppelte reMarkable">${icon('reader')}<span>Auf reMarkable senden</span></button>`;
+  return `<button type="button" class="btn ghost small rm-send" data-rmsend="${esc(sym)}" title="Analystenmappe mit Porträt, Bilanz, Kennzahlen, Chronik und Kursverlauf als PDF auf das gekoppelte reMarkable – mit Ankreuzseite für Merkliste, Kursalarm und Ordermappe">${icon('reader')}<span>Auf reMarkable senden</span></button>`;
 }
 
 /** @param {HTMLElement} root Dialog */
@@ -88,7 +88,7 @@ export function bindRemarkable(root) {
         ${flagRow('formulare', 'on', 'Formulare täglich mit der Morgenausgabe', 'an Handelstagen zur Uhrzeit der Morgenausgabe: Ordermappe, Tipp-Bogen, Zeichnungsschein (nur bei laufendem Börsengang) und Stimmzettel (nur bei anstehender HV) – nur was Inhalt hat, je Formular ein Dokument, zusammen eine Sendung. Das Formular vom Vortag wandert nach „Formulare/Erledigt“.')}
         ${kindRow('woche', 'montags')}
         ${kindRow('abend', `an Handelstagen – Schluss ${st.closeTime ?? '17:30'}: Tagesbilanz, Branchen, Kursursachen, Termine morgen`)}
-        ${kindRow('wochenbericht', 'samstags: Woche gegen den Index, Rangliste, Entscheidungen, Lernimpuls')}
+        ${kindRow('wochenbericht', 'samstags: Woche gegen den Index, Rangliste, Entscheidungen, Lernimpuls, deine Tagebuchseiten der Woche')}
         <p class="small"><b>Zu Ereignissen</b></p>
         ${flagRow('prospekt', 'on', 'Börsenprospekt zu jedem Börsengang', 'sonst nur für Börsengänge auf deiner Merkliste')}
         ${flagRow('hv', 'on', 'HV-Einladung', 'für Aktien in deinem Depot: Tagesordnung und Stimmzettel')}
@@ -108,7 +108,7 @@ export function bindRemarkable(root) {
       </div>
       ${preview}
       <p class="muted small">„Vom reMarkable“: Ordermappe, Zeichnungsschein, Tipp-Bogen und Stimmzettel zum Ankreuzen aufs Gerät schicken, ausgefüllt abholen und hier bestätigen – ohne Bestätigung wird nichts gehandelt. Dazu das Handelstagebuch als Bilder.</p>
-      <p class="muted small">Die Analystenmappe einer Aktie schickst du auf der Wertpapier-Seite mit „Auf reMarkable senden“. Das Handbuch kommt als E-Book (EPUB) mit Inhaltsverzeichnis und Glossar.</p>
+      <p class="muted small">Die Analystenmappe einer Aktie schickst du auf der Wertpapier-Seite mit „Auf reMarkable senden“; auf der letzten Seite kreuzt du Merkliste, Kursalarm oder „morgen in die Ordermappe“ an und bestätigst es nach dem Abholen hier. Das Handbuch kommt als E-Book (EPUB) mit Inhaltsverzeichnis und Glossar.</p>
       <p class="muted small">Termine im Kalender des Handys: unter „Kalender abonnieren“ (der Paper Pro Move kann über die reMarkable-Cloud keine Kalender abonnieren – dafür gibt es den Wochenplan).</p>`;
   };
   const load = async () => {

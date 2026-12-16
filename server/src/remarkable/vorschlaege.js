@@ -100,6 +100,9 @@ export function build(form, d) {
       }
       if (!any) continue;
       values = { agmId: row.agmId, symbol: row.symbol, name: row.name, choices, items };
+    } else if (row.type === 'mappe') {
+      out.push(...buildMappe(row, d));
+      continue;
     }
     if (values) out.push({ row: k, type: row.type, values, open, note: anyKorr(d, k) ? 'Ausgemalte Kästchen wurden als Korrektur nicht gezählt.' : '' });
   }
@@ -149,6 +152,7 @@ export function limitPrice(last, side, step) {
 
 /** Kurztext eines Vorschlags */
 export function summary(prop) {
+  if (MAPPE_TYPES.has(prop.type)) return summaryMappe(prop);
   const v = prop.values ?? {};
   if (prop.type === 'order') return `${v.side ? SIDE[v.side] : 'Kauf/Verkauf?'} ${v.all ? `alle (${v.qty ?? '?'})` : v.qty ?? '?'} × ${v.symbol} · ${v.limit === 'markt' ? 'Markt' : v.limit ? `Limit ${LIM[v.limit]?.l}` : 'Limit?'} · ${v.valid ? VAL[v.valid] : 'Gültig?'}`;
   if (prop.type === 'ipo') return v.qty === 0 ? `Zeichnung ${v.symbol} streichen` : `Zeichnen ${v.qty ?? '?'} × ${v.symbol}`;
@@ -162,6 +166,7 @@ export function summary(prop) {
  * @returns {{text: string, price: number|null, limit: number|null, cost: number|null, warn: string[], err: string}}
  */
 export function live(g, p, prop) {
+  if (MAPPE_TYPES.has(prop.type)) return liveMappe(g, p, prop);
   const v = prop.values ?? {};
   const warn = [];
   let err = '', price = null, limit = null, cost = null;
@@ -243,7 +248,8 @@ export function resolve(prop, input = {}) {
 }
 
 /** Vorschlag ausführen – NUR aus der Bestätigung im Spiel aufrufen. Wirft bei Fehlern (Vorschlag bleibt offen). */
-export function execute(g, p, prop, input = {}) {
+export function execute(g, p, prop, input = {}, ctx = {}) {
+  if (MAPPE_TYPES.has(prop.type)) return executeMappe(g, p, prop, input, ctx);
   const v = resolve(prop, input);
   const cid = `rm${crypto.createHash('sha1').update(`${p.id}:${prop.id}`).digest('hex').slice(0, 24)}`;
   if (prop.type === 'order') {
@@ -272,6 +278,120 @@ export function execute(g, p, prop, input = {}) {
     if (!Object.keys(v.choices ?? {}).length) throw bad('Keine Stimme angekreuzt');
     g.agm.vote(p, v.agmId, v.choices);
     return { text: `Stimmen zur HV ${v.symbol} abgegeben.`, values: v };
+  }
+  throw bad('Unbekannter Vorschlag');
+}
+
+// ================================================================ Analystenmappe (Ankreuzseite)
+// Je angekreuzter Gruppe ein eigener Vorschlag (Zeile „r0.watch“, „r0.up“ …), damit der Spieler einzeln bestätigt oder
+// verwirft. Ausgeführt wird über dieselben Spielfunktionen wie in der Oberfläche: Merkliste game.after.toggleWatch,
+// Kursalarm game.after.addAlert (gleiche Prüfungen: Abstand zum Kurs, Höchstzahl, nicht notiert). „Morgen in die
+// Ordermappe“ merkt die Aktie beim reMarkable-Dienst vor (ctx.includeOrder) – die nächste Ordermappe nimmt sie zuerst auf.
+export const MAPPE_TYPES = new Set(['merkliste', 'kursalarm', 'vormerken']);
+const ALERT_NOTE = 'aus der Analystenmappe';
+
+/** Vorschläge aus der Ankreuzseite der Analystenmappe */
+export function buildMappe(row, d) {
+  const out = [];
+  const k = row.key;
+  const base = { symbol: row.symbol, name: row.name, ref: row.ref };
+  const note = (x) => (x.korr?.length ? 'Ausgemalte Kästchen wurden als Korrektur nicht gezählt.' : '');
+  const one = (name, type, values, label) => {
+    const x = d[`${k}.${name}`];
+    if (!x || x.state === 'leer') return;
+    const open = x.state === 'ok' ? [] : [{ field: 'go', label, cands: ['ja'], why: x.why ?? 'Kreuz undeutlich' }];
+    out.push({ row: `${k}.${name}`, type, values: { ...base, ...values }, open, note: note(x) });
+  };
+  one('watch', 'merkliste', { action: row.watched ? 'remove' : 'add' }, row.watched ? 'Von der Merkliste nehmen?' : 'Auf die Merkliste setzen?');
+  for (const dir of ['up', 'down']) {
+    const x = d[`${k}.${dir}`];
+    if (!x || x.state === 'leer') continue;
+    const pct = x.state === 'ok' ? Number(x.value) : null;
+    const cands = [...new Set((x.cands ?? []).map(String))].filter((c) => ['5', '10'].includes(c));
+    const open = x.state === 'ok' ? [] : [{ field: 'pct', label: `Kursalarm ${dir === 'up' ? 'steigt' : 'fällt'} um`, cands: cands.length ? cands : ['5', '10'], why: x.why ?? 'Kreuz undeutlich' }];
+    out.push({ row: `${k}.${dir}`, type: 'kursalarm', values: { ...base, dir, pct }, open, note: note(x) });
+  }
+  if (row.level) one('lvl', 'kursalarm', { dir: row.level.dir, level: row.level.price, src: row.level.src }, 'Kursalarm an der Marke?');
+  one('order', 'vormerken', {}, 'In die nächste Ordermappe?');
+  return out;
+}
+
+const alertWord = (v) => (v.level ? `${v.dir === 'above' ? 'steigt über' : 'fällt unter'} ${fmt(v.level)} €` : `${v.dir === 'up' ? 'steigt' : 'fällt'} um ${v.pct ?? '?'} %`);
+function summaryMappe(prop) {
+  const v = prop.values ?? {};
+  if (prop.type === 'merkliste') return `${v.symbol} ${v.action === 'remove' ? 'von der Merkliste nehmen' : 'auf die Merkliste setzen'}`;
+  if (prop.type === 'kursalarm') return `Kursalarm ${v.symbol}: ${alertWord(v)}`;
+  if (prop.type === 'vormerken') return `${v.symbol} morgen in die Ordermappe`;
+  return '';
+}
+
+/** Alarmkurs: Prozent vom aktuellen Kurs (beim Bestätigen) bzw. die Marke */
+export function alertPrice(v, last) {
+  if (v.level) return Math.round(v.level * 100) / 100;
+  if (!(last > 0) || !(v.pct > 0)) return null;
+  return Math.round(last * (v.dir === 'up' ? 1 + v.pct / 100 : 1 - v.pct / 100) * 100) / 100;
+}
+
+function liveMappe(g, p, prop) {
+  const v = prop.values ?? {};
+  const warn = [];
+  let err = '', price = null, alarm = null;
+  try {
+    const s = g.stocks?.get(v.symbol);
+    if (!s || s.delisted) return { text: summaryMappe(prop), price, limit: null, cost: null, alarm, warn, err: 'Das Wertpapier wird nicht mehr gehandelt.' };
+    price = s.last;
+    const watched = (p.watch ?? []).includes(v.symbol);
+    if (prop.type === 'merkliste') {
+      if (v.action === 'add' && watched) warn.push('Steht schon auf deiner Merkliste – es ändert sich nichts.');
+      if (v.action === 'remove' && !watched) warn.push('Steht nicht mehr auf deiner Merkliste – es ändert sich nichts.');
+    } else if (prop.type === 'kursalarm') {
+      alarm = alertPrice(v, s.last);
+      if (v.level && ((v.dir === 'above' && s.last >= v.level) || (v.dir === 'below' && s.last <= v.level))) err = `Der Kurs (${fmt(s.last)} €) hat die Marke schon ${v.dir === 'above' ? 'überschritten' : 'unterschritten'}.`;
+      if (v.ref > 0 && Math.abs(s.last / v.ref - 1) > 0.03) warn.push(`Kurs seit der Mappe ${s.last > v.ref ? 'gestiegen' : 'gefallen'}: ${fmt(v.ref)} → ${fmt(s.last)} €.`);
+      const same = (p.alerts ?? []).find((a) => a.symbol === v.symbol && Number.isFinite(a.price) && alarm && Math.abs(a.price / alarm - 1) < 0.005);
+      if (same) warn.push(`Ein Kursalarm bei ${fmt(same.price)} € besteht schon.`);
+    } else if (prop.type === 'vormerken') {
+      if (p.positions?.[v.symbol]?.qty > 0 || watched) warn.push('Steht schon im Depot bzw. auf der Merkliste und ist ohnehin in der Ordermappe – vorgemerkt wird trotzdem (dann ganz oben).');
+    }
+  } catch (e) { err = String(e?.message ?? 'Nicht prüfbar').slice(0, 160); }
+  return { text: summaryMappe(prop), price, limit: null, cost: null, alarm, warn, err };
+}
+
+/** offene Teile füllen: Prozentstufe bzw. „ja“ bei undeutlichem Kreuz */
+function resolveMappe(prop, input = {}) {
+  const v = structuredClone(prop.values ?? {});
+  const inp = input && typeof input === 'object' ? input : {};
+  for (const o of prop.open ?? []) {
+    const x = inp[o.field];
+    if (x === undefined || x === null || x === '') throw bad(`Bitte „${o.label}“ wählen.`);
+    if (!(o.cands ?? []).map(String).includes(String(x))) throw bad(`Ungültige Angabe für „${o.label}“`);
+    if (o.field === 'pct') v.pct = Number(x);
+  }
+  return v;
+}
+
+/** Ankreuzseite ausführen – NUR aus der Bestätigung im Spiel. ctx.includeOrder(symbol) merkt für die Ordermappe vor. */
+export function executeMappe(g, p, prop, input = {}, ctx = {}) {
+  const v = resolveMappe(prop, input);
+  const s = g.stocks?.get(v.symbol);
+  if (!s) throw bad('Unbekanntes Wertpapier');
+  if (prop.type === 'merkliste') {
+    const on = (p.watch ?? []).includes(v.symbol);
+    if (v.action === 'remove' ? !on : on) return { text: `${v.symbol} ${on ? 'steht schon auf' : 'steht nicht auf'} der Merkliste – nichts geändert.`, values: v };
+    g.after.toggleWatch(p, v.symbol);
+    return { text: `${v.symbol} ${v.action === 'remove' ? 'von der Merkliste genommen' : 'auf die Merkliste gesetzt'}.`, values: v };
+  }
+  if (prop.type === 'kursalarm') {
+    if (v.level && ((v.dir === 'above' && s.last >= v.level) || (v.dir === 'below' && s.last <= v.level))) throw bad('Der Kurs hat die Marke schon erreicht – Kursalarm nicht gesetzt.');
+    const price = alertPrice(v, s.last);
+    if (!price) throw bad('Kursalarm unvollständig');
+    g.after.addAlert(p, { symbol: v.symbol, price, note: ALERT_NOTE });
+    return { text: `Kursalarm ${v.symbol} bei ${fmt(price)} € gesetzt.`, values: { ...v, price } };
+  }
+  if (prop.type === 'vormerken') {
+    if (typeof ctx.includeOrder !== 'function') throw bad('Vormerken gerade nicht möglich');
+    ctx.includeOrder(v.symbol);
+    return { text: `${v.symbol} kommt in die nächste Ordermappe.`, values: v };
   }
   throw bad('Unbekannter Vorschlag');
 }
