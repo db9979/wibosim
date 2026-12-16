@@ -216,14 +216,15 @@ test('Formulare des Tages: mit der Morgenausgabe, eigene Dokumente, eine Sendung
   // auf dem Gerät ankreuzen (Ordermappe vom Mittwoch)
   const om1 = day1.find((f) => f.kind === 'ordermappe');
   annotate(env, `/WiBoSim/Formulare/${om1.name}`, Y.synthRmdoc({ layout: om1.layout, marks: [{ key: 'r0.side', v: 'sell' }, Y.qtyMark('r0', 'alle')] }));
-  // Donnerstag 08:30: erst abholen, dann der Mittwoch nach Erledigt, neue Formulare
+  // Donnerstag 08:30: erst abholen, dann neue Formulare, der Mittwoch wird vom Gerät entfernt (Vorgabe „entfernen“)
   clock.t = berlin(2026, 12, 17, 8, 30);
   rm.tick(clock.t);
   await rm.drain();
   assert.equal(om1.state, 'erledigt');
-  assert.equal(om1.dir, 'Formulare/Erledigt');
+  assert.equal(om1.dir, null);
+  assert.ok(om1.removedAt);
   const p2 = cloud(env).map((d) => d.path);
-  assert.ok(p2.includes(`/WiBoSim/Formulare/Erledigt/${om1.name}`) && !p2.includes(`/WiBoSim/Formulare/${om1.name}`), p2.join(', '));
+  assert.ok(!p2.includes(`/WiBoSim/Formulare/Erledigt/${om1.name}`) && !p2.includes(`/WiBoSim/Formulare/${om1.name}`), p2.join(', '));
   const v = rm.backView(a);
   const pr = v.proposals.find((x) => x.form === om1.id);
   assert.ok(pr && pr.live, 'Vorschlag vom Vortag erkannt und bestätigbar');
@@ -286,7 +287,8 @@ test('Abholen zu festen Zeiten an Handelstagen (vor der Eröffnung, mittags, vor
   // Samstag: keine festen Termine (nur der Takt)
   rec.back = { gap: S.FETCH_MAX_MS, at: berlin(2026, 12, 19, 11, 0) };
   rm.tick(berlin(2026, 12, 19, 12, 0));
-  assert.equal(rm.queue.length, 0);
+  assert.equal(rm.queue.filter((j) => j.kind === 'abholen').length, 0);
+  assert.deepEqual(rm.queue.map((j) => j.kind), ['aufraeumen'], 'Formular inzwischen verfallen: gleich wegräumen');
   assert.ok(rm.stats.abholTermine >= 3);
   store.close?.();
 });
@@ -338,10 +340,14 @@ test('Ordner auf dem Gerät: einmalige Umstellung der flachen Ablage (mv), Formu
   rm.enqueue(a.id, 'abholen', { free: true });
   await rm.drain();
   assert.equal(rm.backView(a).proposals.find((x) => x.form === open.id && x.status === 'offen').values.qty, 100);
-  // Verfall: beim nächsten Auftrag nach Erledigt
+  // Verfall mit Einstellung „verschieben“: gleich ein eigener Auftrag nach Erledigt
+  rm.setPrefs(a, { abgelaufen: { mode: 'verschieben' } });
   clock.t = open.expires + 60_000;
   rm.tick(clock.t);
   assert.equal(open.state, 'verfallen');
+  assert.ok([rm.busy?.kind, ...rm.queue.map((j) => j.kind)].includes('aufraeumen'));
+  await rm.drain();
+  assert.equal(open.dir, 'Formulare/Erledigt');
   rm.send(a, { kind: 'handbuch' });
   await rm.drain();
   assert.equal(open.dir, 'Formulare/Erledigt');

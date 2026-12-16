@@ -330,10 +330,11 @@ test('Mit der Vorstandsmappe kommt der Bogen nach Formulare; täglich nur mit ei
   assert.equal(daily.length, 1, 'täglich: ein Bogen');
   assert.equal(daily[0].state, 'offen');
   assert.ok(![...rm.forms.values()].some((f) => f.pid === a.id && f.auto && f.kind !== 'beschluss'), 'übrige Formulare des Tages bleiben aus');
-  // der ältere Bogen (mit der Mappe) gilt als erledigt und liegt in Formulare/Erledigt
+  // der ältere Bogen (mit der Mappe) gilt als erledigt und ist vom Gerät entfernt (Vorgabe „entfernen“), die Mappe bleibt
   assert.equal(m1.state, 'erledigt');
-  assert.equal(m1.dir, 'Formulare/Erledigt');
-  assert.ok(paths().includes(`/WiBoSim/Formulare/Erledigt/${m1.name}`));
+  assert.equal(m1.dir, null);
+  assert.ok(!paths().some((p) => p.endsWith(m1.name)), paths().join(', '));
+  assert.ok(paths().some((p) => /^\/WiBoSim\/Mappen\/Vorstandsmappe /.test(p)), 'Vorstandsmappe bleibt');
   // Wochenende: nichts
   rm.tick(berlin(2026, 12, 19, 8, 30));
   assert.equal(rm.queue.filter((j) => j.kind === 'formulare').length, 0);
