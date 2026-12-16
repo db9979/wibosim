@@ -3,6 +3,16 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.201.0',
+    date: '2026-12-16',
+    title: 'Straßennetz auf der Karte',
+    items: [
+      { type: 'neu', text: 'Die Karte von Wiborien hat ein echtes Straßennetz: Autobahnen von Wiborg in die großen Städte und über die Grenzen, Fernstraßen mit Querverbindungen zwischen allen Städten, Landstraßen beim Heranzoomen und Wege zu den Dörfern in der nächsten Stufe. Keine Straße führt durch Seen oder Meer.' },
+      { type: 'besser', text: 'Autobahnen und Fernstraßen sind jetzt auch auf den kleinen Karten zu sehen, etwa im Lageplan unter „Meine Firma“ und im Firmenporträt. Eine Legende unter der Karte erklärt die Straßenarten.' },
+      { type: 'fix', text: 'Der Ortsname „Schilfwangen am See“ verdeckte auf der Grundkarte die Stadt Talheim; Städtenamen weichen jetzt aus.' },
+    ],
+  },
+  {
     version: '0.200.1',
     date: '2026-12-16',
     title: 'Prüfung der Insidergeschäfte verlässlich',
