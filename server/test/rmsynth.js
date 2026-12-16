@@ -13,12 +13,13 @@ function line(a, b) {
 
 /**
  * Striche (in pt) für ein Kästchen o = {x, y, w, h}.
- * kind: x (Kreuz) | check (Haken) | fill (ausgemalt) | edge (Kreuz auf der rechten Kante) | small (winziger Strich) | slash
+ * kind: x (Kreuz) | big (Kreuz 1,5-mal so groß wie das Kästchen) | check (Haken) | fill (ausgemalt) | edge (Kreuz auf der
+ * rechten Kante) | small (winziger Strich) | slash
  */
 export function marksPt(o, { kind = 'x', off = [0, 0], size = 0.7 } = {}) {
   const cx = o.x + o.w / 2 + off[0] + (kind === 'edge' ? o.w / 2 : 0), cy = o.y + o.h / 2 + off[1];
-  const r = (o.w * size) / 2;
-  if (kind === 'x') return [line([cx - r, cy - r], [cx + r, cy + r]), line([cx + r, cy - r], [cx - r, cy + r])];
+  const r = (o.w * (kind === 'big' ? 1.5 : size)) / 2;
+  if (kind === 'x' || kind === 'big') return [line([cx - r, cy - r], [cx + r, cy + r]), line([cx + r, cy - r], [cx - r, cy + r])];
   if (kind === 'edge') return [line([cx - r, cy - r], [cx + r, cy + r]), line([cx + r, cy - r], [cx - r, cy + r])];
   if (kind === 'check') return [[...line([cx - r, cy], [cx - r * 0.2, cy + r]), ...line([cx - r * 0.2, cy + r], [cx + r, cy - r]).slice(1)]];
   if (kind === 'slash') return [line([cx - r, cy + r], [cx + r, cy - r])];
@@ -39,7 +40,10 @@ export function optOf(layout, key, v) {
   return o;
 }
 
-/** Stückzahl als Kreuze in den Ziffergruppen (führende Nullen bleiben leer) */
+/** Stückzahl als Kreuz bei einer festen Menge (Formulare ab Fassung 2) */
+export const qtyMark = (row, qty, o = {}) => ({ key: `${row}.qty`, v: String(qty), ...o });
+
+/** Stückzahl als Kreuze in den Ziffergruppen (ältere Formulare, Fassung 1; führende Nullen bleiben leer) */
 export function qtyMarks(row, qty) {
   const s = String(qty);
   return s.split('').map((d, i) => ({ key: `${row}.q${s.length - 1 - i}`, v: d }));

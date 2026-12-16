@@ -230,7 +230,8 @@ test('Koordinaten je Gerät: Raster, Hin- und Rückweg, Kästchen groß, mit Abs
     // Seitenbreite in Einheiten passt zum Papier des Geräts (Bildschirm = Seite)
     assert.ok(Math.abs(lay.W / c.s - R.GRIDS[dev].paper[0]) / R.GRIDS[dev].paper[0] < 0.03, `${dev}: Breite`);
     const opts = lay.groups.flatMap((g) => g.opts);
-    assert.ok(lay.b >= 14, `${dev}: Kästchen ${lay.b} pt`);
+    assert.ok(lay.b >= 12, `${dev}: Kästchen ${lay.b} pt`);
+    assert.ok(opts.every((o) => o.w === lay.b && o.h === lay.b), `${dev}: alle Kästchen gleich groß`);
     for (const o of opts) assert.ok(o.x >= 10 && o.x + o.w <= lay.W - 10 && o.y >= 40 && o.y + o.h <= lay.H - 15, `${dev}: Kästchen auf der Seite`);
     // keine zwei Kästchen näher als 3 pt (Rand gegen Rand)
     for (const p of new Set(opts.map((o) => o.p))) {
@@ -251,7 +252,7 @@ test('Abbildung erkannt: jedes Gerät × jedes Raster, mit und ohne Papiergröß
   const m = orderModel();
   for (const dev of ['move', 'pro', 'rm2']) {
     const lay = F.formLayout(m, dev);
-    const marks = [{ key: 'r0.side', v: 'buy' }, ...Y.qtyMarks('r0', 25), { key: 'r0.lim', v: '2', kind: 'check' }, { key: 'r1.side', v: 'sell' }, ...Y.qtyMarks('r1', 1200)];
+    const marks = [{ key: 'r0.side', v: 'buy' }, Y.qtyMark('r0', 25), { key: 'r0.lim', v: '2', kind: 'check' }, { key: 'r1.side', v: 'sell' }, Y.qtyMark('r1', 1000)];
     for (const grid of ['move', 'pro', 'rm2']) {
       for (const [paper, f] of [[true, 1], [false, 1], [true, 1.01]]) {
         const ev = R.evaluate(R.readDoc(Y.synthRmdoc({ layout: lay, marks, grid, paper, f })), lay, { dev });
@@ -259,7 +260,7 @@ test('Abbildung erkannt: jedes Gerät × jedes Raster, mit und ohne Papiergröß
         const tag = `${dev}/${grid}/${paper ? 'P' : '-'}/${f}`;
         assert.equal(props.length, 2, tag);
         assert.deepEqual(props[0].values && [props[0].values.side, props[0].values.qty, props[0].values.limit, props[0].values.valid], ['buy', 25, '2', 'heute'], tag);
-        assert.deepEqual([props[1].values.side, props[1].values.qty, props[1].values.limit], ['sell', 1200, 'markt'], tag);
+        assert.deepEqual([props[1].values.side, props[1].values.qty, props[1].values.limit], ['sell', 1000, 'markt'], tag);
         assert.equal(props[0].open.length + props[1].open.length, 0, tag);
         if (paper) assert.equal(ev.cal.grid, grid, tag);
       }
@@ -301,8 +302,8 @@ test('Erkennung: klar, leer, unklar (zwei Kreuze, Kreuz am Rand), korrigiert (au
   // Textmarker und Radierer über einem Kästchen: zählen nicht
   d = ev([{ key: 'r2.side', v: 'buy', tool: L.PEN.HIGHLIGHTER_2 }, { key: 'r2.side', v: 'sell', tool: L.PEN.ERASER }]);
   assert.equal(d['r2.side'].state, 'leer');
-  // Stückzahl ohne Seite → offenes Feld; Ziffer unklar → Stückzahl offen
-  const p = V.build(m, ev([...Y.qtyMarks('r0', 30), { key: 'r1.side', v: 'buy' }, { key: 'r1.q0', v: '5', kind: 'edge' }]));
+  // Stückzahl ohne Seite → offenes Feld; Menge unklar → Stückzahl offen
+  const p = V.build(m, ev([Y.qtyMark('r0', 25), { key: 'r1.side', v: 'buy' }, { key: 'r1.qty', v: '5', kind: 'edge' }]));
   assert.deepEqual(p.find((x) => x.row === 'r0').open.map((o) => o.field), ['side']);
   assert.ok(p.find((x) => x.row === 'r1').open.some((o) => o.field === 'qty'));
 });
@@ -329,8 +330,7 @@ test('Formulare: alle Arten mit Kopf-ID, Lage gespeichert, PDF mit Passermarken;
     // Kreuze in der jeweils ersten Option jeder Gruppe der ersten Zeile → Vorschlag ohne offene Teile (außer Stückzahl leer)
     if (!m.rows.length) continue;
     const row = m.rows[0].key;
-    const marks = lay.groups.filter((gr) => gr.row === row && !/\.q\d$|\.del$/.test(gr.key)).map((gr) => ({ key: gr.key, v: gr.opts[0].v }));
-    if (kind === 'zeichnung' || kind === 'ordermappe') marks.push(...Y.qtyMarks(row, 10));
+    const marks = lay.groups.filter((gr) => gr.row === row).map((gr) => ({ key: gr.key, v: gr.opts[0].v }));
     const d = R.evaluate(R.readDoc(Y.synthRmdoc({ layout: lay, marks })), lay, { dev: 'move' }).decisions;
     const props = V.build(m, d);
     assert.equal(props.length, 1, kind);
@@ -352,16 +352,16 @@ test('Vorschläge: idempotent, Änderung auf dem Gerät aktualisiert, nach Entsc
   const lay = F.formLayout(m, 'move');
   const dec = (marks) => R.evaluate(R.readDoc(Y.synthRmdoc({ layout: lay, marks })), lay, { dev: 'move' }).decisions;
   const form = { id: m.id, proposals: [] };
-  const d1 = dec([{ key: 'r0.side', v: 'buy' }, ...Y.qtyMarks('r0', 7)]);
+  const d1 = dec([{ key: 'r0.side', v: 'buy' }, Y.qtyMark('r0', 5)]);
   assert.deepEqual(V.merge(form, V.build(m, d1), 1), { added: 1, changed: 0, dropped: 0 });
   assert.deepEqual(V.merge(form, V.build(m, d1), 2), { added: 0, changed: 0, dropped: 0 }, 'gleiche Kreuze: nichts Neues');
   assert.equal(form.proposals.length, 1);
-  const d2 = dec([{ key: 'r0.side', v: 'buy' }, ...Y.qtyMarks('r0', 8)]);
+  const d2 = dec([{ key: 'r0.side', v: 'buy' }, Y.qtyMark('r0', 10)]);
   assert.deepEqual(V.merge(form, V.build(m, d2), 3), { added: 0, changed: 1, dropped: 0 });
-  assert.equal(form.proposals[0].values.qty, 8);
+  assert.equal(form.proposals[0].values.qty, 10);
   assert.equal(form.proposals[0].id, `${m.id}.r0.1`);
   form.proposals[0].status = 'bestaetigt';
-  const d3 = dec([{ key: 'r0.side', v: 'buy' }, ...Y.qtyMarks('r0', 9)]);
+  const d3 = dec([{ key: 'r0.side', v: 'buy' }, Y.qtyMark('r0', 25)]);
   assert.deepEqual(V.merge(form, V.build(m, d3), 4), { added: 1, changed: 0, dropped: 0 });
   assert.equal(form.proposals[1].id, `${m.id}.r0.2`);
   assert.equal(V.merge(form, V.build(m, d3), 5).added, 0);
@@ -416,7 +416,7 @@ test('Ende zu Ende: Formular senden, auf dem Gerät ankreuzen, abholen → Vorsc
     await rm.drain();
     const fr = rm.forms.get(f.id);
     assert.equal(fr.state, 'offen');
-    const docPath = `/WiBoSim/${fr.name}`;
+    const docPath = `/WiBoSim/Formulare/${fr.name}`;
     const cloud = JSON.parse(fs.readFileSync(`${env.RMAPI_FAKE_LOG}.cloud.json`, 'utf8')).docs.map((d) => d.path);
     assert.ok(cloud.includes(docPath), cloud.join(', '));
     // Zeilen: Depot zuerst, dann Merkliste
@@ -428,9 +428,9 @@ test('Ende zu Ende: Formular senden, auf dem Gerät ankreuzen, abholen → Vorsc
     assert.equal(rm.backView(a).proposals.length, 0);
     // auf dem Gerät: Kauf 25 Stück Limit 2 %, Verkauf (Depotwert) 1 Woche; dritte Zeile mit zwei Kreuzen
     const lay = fr.layout;
-    const marks = [{ key: 'r0.side', v: 'sell' }, ...Y.qtyMarks('r0', 12), { key: 'r0.val', v: 'woche' },
-      { key: 'r1.side', v: 'buy' }, ...Y.qtyMarks('r1', 25), { key: 'r1.lim', v: '2' },
-      { key: 'r2.side', v: 'buy' }, { key: 'r2.side', v: 'sell' }, ...Y.qtyMarks('r2', 3)];
+    const marks = [{ key: 'r0.side', v: 'sell' }, Y.qtyMark('r0', 10), { key: 'r0.val', v: 'woche' },
+      { key: 'r1.side', v: 'buy' }, Y.qtyMark('r1', 25), { key: 'r1.lim', v: '2' },
+      { key: 'r2.side', v: 'buy' }, { key: 'r2.side', v: 'sell' }, Y.qtyMark('r2', 5)];
     annotate(env, docPath, Y.synthRmdoc({ layout: lay, marks, grid: 'move' }));
     rm.enqueue(a.id, 'abholen', { free: true });
     await rm.drain();
@@ -471,7 +471,7 @@ test('Ende zu Ende: Formular senden, auf dem Gerät ankreuzen, abholen → Vorsc
     // Verwerfen
     const f2 = sendNew(rm, a, 'ordermappe');
     await rm.drain();
-    annotate(env, `/WiBoSim/${f2.name}`, Y.synthRmdoc({ layout: f2.layout, marks: [{ key: 'r1.side', v: 'buy' }, ...Y.qtyMarks('r1', 2)] }));
+    annotate(env, `/WiBoSim/Formulare/${f2.name}`, Y.synthRmdoc({ layout: f2.layout, marks: [{ key: 'r1.side', v: 'buy' }, Y.qtyMark('r1', 1)] }));
     rm.enqueue(a.id, 'abholen', { free: true });
     await rm.drain();
     const p2 = rm.backView(a).proposals.find((x) => x.form === f2.id);
@@ -484,7 +484,7 @@ test('Ende zu Ende: Formular senden, auf dem Gerät ankreuzen, abholen → Vorsc
     // Verfall nach 3 Handelstagen: Hinweis, Vorschläge hinfällig, Bestätigung abgelehnt
     const f3 = sendNew(rm, a, 'ordermappe');
     await rm.drain();
-    annotate(env, `/WiBoSim/${f3.name}`, Y.synthRmdoc({ layout: f3.layout, marks: [{ key: 'r1.side', v: 'buy' }, ...Y.qtyMarks('r1', 4)] }));
+    annotate(env, `/WiBoSim/Formulare/${f3.name}`, Y.synthRmdoc({ layout: f3.layout, marks: [{ key: 'r1.side', v: 'buy' }, Y.qtyMark('r1', 5)] }));
     rm.enqueue(a.id, 'abholen', { free: true });
     await rm.drain();
     const p3 = rm.backView(a).proposals.find((x) => x.form === f3.id && x.status === 'offen');
@@ -525,7 +525,7 @@ test('Tagebuch: Vorlage und eigenes Notizbuch als SVG, Datumssuche, nur neue ode
   const lay = { W: F.diaryGuides('move').W, pages: f.model.rows.length, groups: [] };
   const scribble = (y) => [[60, y], [120, y + 8], [180, y], [240, y + 10]];
   const doc = Y.synthRmdoc({ layout: lay, extra: [{ p: 0, pts: scribble(200) }, { p: 2, pts: scribble(300) }, { p: 2, pts: scribble(340) }] });
-  annotate(env, `/WiBoSim/${f.name}`, doc);
+  annotate(env, `/WiBoSim/Tagebuch/${f.name}`, doc);
   rm.enqueue(a.id, 'abholen', { free: true });
   await rm.drain();
   let d = rm.diary(a);
@@ -541,11 +541,11 @@ test('Tagebuch: Vorlage und eigenes Notizbuch als SVG, Datumssuche, nur neue ode
   assert.equal(rm.diary(a, { q: '1999-01' }).pages.length, 0);
   assert.equal(rm.diary(a, { q: "'; DROP TABLE x" }).q, '', 'Suche nur nach Datum');
   // unverändert erneut: keine neuen Seiten; eine Seite geändert: genau eine
-  annotate(env, `/WiBoSim/${f.name}`, doc);
+  annotate(env, `/WiBoSim/Tagebuch/${f.name}`, doc);
   rm.enqueue(a.id, 'abholen', { free: true });
   await rm.drain();
   assert.equal(rm.backView(a).fetch.last.pages, 0);
-  annotate(env, `/WiBoSim/${f.name}`, Y.synthRmdoc({ layout: lay, extra: [{ p: 0, pts: scribble(200) }, { p: 0, pts: scribble(260) }, { p: 2, pts: scribble(300) }, { p: 2, pts: scribble(340) }] }));
+  annotate(env, `/WiBoSim/Tagebuch/${f.name}`, Y.synthRmdoc({ layout: lay, extra: [{ p: 0, pts: scribble(200) }, { p: 0, pts: scribble(260) }, { p: 2, pts: scribble(300) }, { p: 2, pts: scribble(340) }] }));
   rm.enqueue(a.id, 'abholen', { free: true });
   await rm.drain();
   assert.equal(rm.backView(a).fetch.last.pages, 1);
@@ -563,12 +563,12 @@ test('Tagebuch: Vorlage und eigenes Notizbuch als SVG, Datumssuche, nur neue ode
   // zu großes Dokument (über 20 MB): nicht gelesen, Fehler am Formular
   const f2 = sendNew(rm, a, 'ordermappe');
   await rm.drain();
-  annotate(env, `/WiBoSim/${f2.name}`, Buffer.alloc(21 * 1024 * 1024));
+  annotate(env, `/WiBoSim/Formulare/${f2.name}`, Buffer.alloc(21 * 1024 * 1024));
   rm.enqueue(a.id, 'abholen', { free: true });
   await rm.drain();
   assert.match(rm.forms.get(f2.id).err?.text ?? '', /zu groß/);
   // kaputtes Dokument: Fehler am Formular, kein Absturz
-  annotate(env, `/WiBoSim/${f2.name}`, Buffer.from('PK\x03\x04 kaputt'));
+  annotate(env, `/WiBoSim/Formulare/${f2.name}`, Buffer.from('PK\x03\x04 kaputt'));
   rm.enqueue(a.id, 'abholen', { free: true });
   await rm.drain();
   assert.match(rm.forms.get(f2.id).err?.text ?? '', /nicht lesbar/);

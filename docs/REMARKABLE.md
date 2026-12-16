@@ -2,7 +2,7 @@
 
 Spieler koppeln ihr reMarkable (Hauptziel: **Paper Pro Move**, 7,3″ Farb-E-Ink, 954 × 1696 Pixel bei 264 ppi; lesbar
 auch auf reMarkable 2 und Paper Pro) über die reMarkable-Cloud. Jeden Handelstag morgens liegt der **Wiborische Kurier**
-im Ordner „WiBoSim“ auf dem Gerät, montags zusätzlich der **Wochenplan** mit Notizfeldern. Termine fürs Handy gibt es
+im Ordner „WiBoSim/Zeitung“ auf dem Gerät, montags zusätzlich der **Wochenplan** mit Notizfeldern. Termine fürs Handy gibt es
 weiterhin über das Kalender-Abo (iCal, `docs/API.md` → „Kalender-Abo“) – der Move kann über die Cloud keine Kalender
 abonnieren, dafür ist der Wochenplan da.
 
@@ -52,6 +52,37 @@ reMarkable 2 zwei Spalten (Analystenmappe überall eine Spalte plus Notizrand).
 Analystenmappe und das Handbuch auf Knopfdruck (darüber `429`) –, nur der Testversand nicht. Eine geplante Ausgabe über
 der Grenze wird für diesen Termin ausgelassen. Zähler je Spieler im Datensatz (`daily {day, n}`), Tag in der Zeitzone
 der Börse.
+
+**Ordner auf dem Gerät:** alles liegt unter `/WiBoSim` in Unterordnern (`service.js` `SUB`, `DIR_OF`):
+
+| Ordner | Inhalt |
+|---|---|
+| `WiBoSim/Zeitung` | Morgenausgabe, Wochenplan, Abend- und Wochenbericht |
+| `WiBoSim/Mappen` | Analystenmappe, Börsenprospekt, HV-Einladung, Vorstandsmappe |
+| `WiBoSim/Formulare` | nur offene Formulare |
+| `WiBoSim/Formulare/Erledigt` | abgeholte bzw. vom nächsten Tag abgelöste und verfallene Formulare, höchstens 30 (älteste zuerst weg) |
+| `WiBoSim/Tagebuch` | Tagebuch-Vorlage und eigene Notizbücher |
+| `WiBoSim/Handbuch` | Handbuch (EPUB) |
+
+Ordner legt der Dienst bei Bedarf an (`mkdir` je Ebene, je Auftrag einmal; „entry already exists“ ist in Ordnung).
+Aufräumen („Aufbewahren“, je Art) läuft im Ordner der Art. **Umstellung:** Vor dem ersten Auftrag nach dem Update
+verschiebt der Dienst einmal je Kopplung die frühere flache Ablage aus `/WiBoSim` mit `rmapi mv <Dokument> <Ordner>` in
+die Unterordner – nur Dokumente mit eigenem Namensmuster (Ausgaben, Formulare je Zustand nach `Formulare` bzw.
+`Formulare/Erledigt`, Tagebuch-Vorlagen); fremde Dokumente bleiben. Liegt im Ziel schon ein gleichnamiges Dokument,
+bleibt das alte liegen. Fehlertolerant: Was nicht verschoben werden kann, bleibt am alten Ort (Abholen sucht offene
+Formulare dort weiter, `dir: ''` am Formular); der Merker `rec.dirs = {v: 1, at, moved, failed}` wird trotzdem
+gesetzt, damit nicht jeder Auftrag es neu versucht. Zähler `verschoben`, `ordnerUmgestellt` in der Admin-Karte.
+
+**Formulare des Tages** (Einstellung „Formulare täglich mit der Morgenausgabe“, `prefs.formulare.on`; neue Kopplungen:
+an, bestehende: aus, bis der Spieler es einschaltet): an Handelstagen zur Uhrzeit der Morgenausgabe ein Auftrag
+`formulare` mit allen Formularen, die Inhalt haben – Ordermappe (Depot/Merkliste nicht leer), Tipp-Bogen (offene
+Fragen), Zeichnungsschein nur bei laufendem Börsengang, Stimmzettel nur bei anstehender Hauptversammlung; leere
+Formulare werden nicht geschickt. Jedes Formular ist ein eigenes Dokument in `WiBoSim/Formulare`; der ganze Durchgang
+zählt als **eine** Sendung für die Tagesgrenze (und kostet nichts zusätzlich, wenn die Morgenausgabe im selben Takt
+eingereiht wird). Ablauf im Auftrag: erst abholen (Kreuze vom Vortag werden noch ausgewertet), dann die neuen Formulare
+senden, dann ältere offene Formulare derselben Art auf „erledigt“ setzen und nach `Formulare/Erledigt` verschieben.
+Erkannte Vorschläge erledigter Formulare bleiben bestätigbar, bis das Formular verfällt. Ist nichts zu senden, gilt
+der Tag als erledigt (`last.formulare`), ohne Sendung.
 
 **Ereignisse** prüft der Minutentakt (`#events`): je Ereignis nur einmal (`seen[art]`, die letzten 60 Kennungen je
 Art). Fehlen beim Satz die Daten (Börsengang vorbei, Versammlung geschlossen), gibt der Auftrag ohne neuen Versuch auf.
@@ -105,12 +136,15 @@ Konfiguration (0600), das PDF und der Zwischenspeicher des Dokumentbaums von rma
 `XDG_CACHE_HOME` zeigen dorthin; an rmapi gehen nur `PATH`, die `RMAPI_*`-Variablen, Proxy und Zertifikate – nie
 `WIBOSIM_SECRET_KEY`. Aufrufe (`rmapi -ni …`, je 90 s Zeitlimit, danach SIGKILL):
 
-1. `mkdir /WiBoSim` (existiert schon: in Ordnung)
-2. `put --force "<Name>.pdf" /WiBoSim` – Namen `Wiborischer Kurier JJJJ-MM-TT`, `Wochenplan JJJJ-KWnn` und die Namen
+1. `mkdir /WiBoSim` und `mkdir /WiBoSim/<Ordner>` (existiert schon: in Ordnung); beim ersten Auftrag einer Kopplung
+   die Umstellung (oben)
+2. `put --force "<Name>.pdf" /WiBoSim/<Ordner>` – Namen `Wiborischer Kurier JJJJ-MM-TT`, `Wochenplan JJJJ-KWnn` und die Namen
    der weiteren Unterlagen (Tabelle oben); das Handbuch als `WiBoSim Handbuch.epub`
-3. `-json ls /WiBoSim` und `rm` für die ältesten eigenen Ausgaben **dieser Art** über „Aufbewahren“ hinaus (Vorgabe 7;
+3. `-json ls /WiBoSim/<Ordner>` und `rm` für die ältesten eigenen Ausgaben **dieser Art** über „Aufbewahren“ hinaus (Vorgabe 7;
    sortiert nach dem Datumsstempel am Namensende, Mappen aller Aktien zusammen; nur Dokumente mit genau dem
    Namensmuster der Art – andere Dateien im Ordner bleiben)
+4. nicht mehr offene Formulare `mv` von `WiBoSim/Formulare` nach `WiBoSim/Formulare/Erledigt` (höchstens 10 je
+   Auftrag; nach drei Fehlschlägen, z. B. vom Spieler gelöscht, nicht mehr verfolgt)
 
 Danach wird der Ordner gelöscht, auch bei Fehlern und Zeitüberschreitung. Ordner eines abgestürzten Laufs (älter als
 eine Stunde, eigener Benutzer, Muster `wibo-rm-xxxxxx`) räumt der nächste Start weg.
@@ -152,8 +186,8 @@ Spiel** (einzeln oder „Alle klaren bestätigen“). Ohne Bestätigung passiert
 
 | Formular | Inhalt je Block | Kästchen |
 |---|---|---|
-| **Ordermappe** (`OM-xxxxx`) | Wertpapier vorgedruckt: erst Depot (nach Wert), dann Merkliste, höchstens 8 | Kauf / Verkauf · Stückzahl als Ziffern T/H/Z/E (je 0–9) · Limit Markt / 1 % / 2 % / 5 % · gültig heute / 1 Woche |
-| **Zeichnungsschein** (`ZS-…`) | laufende Börsengänge (Spanne, Restfrist, bisherige Zeichnung), höchstens 4 | Stückzahl T/H/Z/E · „Zeichnung streichen (0 Stück)“ |
+| **Ordermappe** (`OM-xxxxx`) | Wertpapier vorgedruckt: erst Depot (nach Wert), dann Merkliste, höchstens 10 | Kauf / Verkauf · feste Menge 1, 5, 10, 25, 50, 100, 250, 500, 1000, „alle“ (nur bei Bestand) · Limit Markt / 1 % / 2 % / 5 % · gültig heute / 1 Woche |
+| **Zeichnungsschein** (`ZS-…`) | laufende Börsengänge (Spanne, Restfrist, bisherige Zeichnung), höchstens 4 | feste Menge wie oben · „streichen“ (0 Stück) |
 | **Tipp-Bogen** (`TB-…`) | offene Fragen des Prognose-Tippspiels, höchstens 8 | eine Antwort · Sicherheit vorsichtig / normal / sicher |
 | **Stimmzettel** (`SZ-…`) | offene Hauptversammlungen von Depotwerten, höchstens 4 | je Tagesordnungspunkt Ja / Nein / Enthaltung |
 | **Tagebuch-Vorlage** (`TG-…`) | je Seite ein Handelstag (20) mit Linien, dazu 2 freie Seiten | – (Handschrift) |
@@ -162,8 +196,18 @@ Spiel** (einzeln oder „Alle klaren bestätigen“). Ohne Bestätigung passiert
   („Ordermappe 2026-12-16 OM-7K3QX“) und in der Fußzeile jeder Seite. Inhalt (Zeilen) und **Lage jedes Kästchens in pt**
   werden beim Senden in der Tabelle `rm_forms` gespeichert; ausgewertet wird immer gegen diese gespeicherte Lage, nie
   gegen ein neu berechnetes Layout.
-- **Passermarken** (Fadenkreuze) in allen vier Ecken; Kästchen 14–24 pt (Move: 17 pt ≈ 6 mm), Abstand zwischen Kästchen
-  mindestens 4 pt, Beschriftung neben dem Kästchen, nicht darin.
+- **Passermarken** (Fadenkreuze) in allen vier Ecken. **Einheitliches Raster** (Lage-Fassung `layout.v = 2`,
+  `formulare.js` `geometry`/`formLayout`): alle Kästchen eines Formulars gleich groß, gleiche Strichstärke (0,8 pt),
+  feste Spalten (Move 6, Paper Pro 10, reMarkable 2 6) mit Beschriftungsspalte links; die letzte Spalte ist breiter
+  für längere Beschriftungen. Kästchen **Move 13 pt ≈ 4,6 mm**, **Paper Pro und reMarkable 2 18,4 pt = 6,5 mm**
+  (Move kleiner als die Zielgröße 6,5 mm, damit 5 Werte auf eine Seite passen; Erkennung bei 13 pt mit Kreuzläufen
+  geprüft, `remarkable4.test.js`; Untergrenze 12 pt); Beschriftung
+  neben dem Kästchen, nicht darin; Abstand zwischen Kästchen ≥ 3 pt. Ordermappe: Move 5 Werte je Seite, Paper Pro 8.
+- **Mengen:** nur feste Mengen statt Ziffernreihen. „alle“ steht nur bei Werten im Depot und heißt: ganze Position
+  verkaufen (beim Ausführen der aktuelle Bestand); „alle“ mit Kauf ist unklar. Zwei angekreuzte Mengen sind unklar –
+  im Spiel stehen die angekreuzten Mengen zur Auswahl, jede andere Zahl kann man eintippen.
+- **Ältere Formulare** (Lage-Fassung 1, mit Ziffern T/H/Z/E) werden weiter gegen ihre gespeicherte Lage ausgewertet
+  (Fixture `server/test/fixtures/rmform-v1.json`).
 - Formulare zählen zur Tagesgrenze, Abholen nicht. Ein Formular gilt **3 Handelstage** (bis 23:59:59 Uhr Börsenzeit des
   dritten Handelstags, Wochenenden und Feiertage zählen nicht). Danach „verfallen“: offene Vorschläge sind hinfällig,
   Hinweis im Posteingang („… ausgeführt wurde nichts“). Die Tagebuch-Vorlage läuft 25 Handelstage und verfällt still.
@@ -173,7 +217,11 @@ Spiel** (einzeln oder „Alle klaren bestätigen“). Ohne Bestätigung passiert
 - Knopf **„Formulare abholen“** (höchstens 6 je Stunde, 1 je Minute) oder **zyklisch**: nur solange ein Formular
   offen ist, frühestens alle 15 Minuten; ohne Änderung verdoppelt sich der Abstand bis 2 Stunden, nach einer Änderung
   wieder 15 Minuten.
-- Ablauf: `rmapi -json ls /WiBoSim` → je offenem Formular Vergleich von `version` und `modifiedClient` mit dem letzten
+- **Feste Termine** an Handelstagen zusätzlich zum Takt (`fetchSlots`, Zeitzone und Handelszeiten aus der
+  Konfiguration): 10 Minuten vor der Eröffnung (08:50), mittags (12:00) und 30 Minuten vor Schluss (17:00). Nur bei
+  offenen Formularen; entfällt, wenn in den 10 Minuten davor schon abgeholt wurde; nie doppelt eingereiht. Zähler
+  `abholTermine`.
+- Ablauf: `rmapi -json ls /WiBoSim/Formulare` (dazu `/WiBoSim` für noch nicht verschobene) → je offenem Formular Vergleich von `version` und `modifiedClient` mit dem letzten
   Stand (unverändert: kein Download) → `rmapi get` lädt `<Name>.rmdoc` in den privaten Arbeitsordner → nur reguläre
   Datei, höchstens 20 MB, sofort gelöscht → auswerten → Vorschläge zusammenführen → Posteingang „Vom reMarkable:
   n Vorschläge zum Bestätigen“ mit Knopf „Vom reMarkable öffnen“.
@@ -203,25 +251,30 @@ Spiel** (einzeln oder „Alle klaren bestätigen“). Ohne Bestätigung passiert
   Gerät) ohne Skalierung. Probiert werden alle drei Raster mit ±0,5…2 % Skalierung; Wert = Tinte mittig in Kästchen
   minus Tinte auf Rändern. Eine andere Abbildung gewinnt nur deutlich (> 3 pt und > 15 %) und mit positivem Wert – sonst
   ginge z. B. ein einzelnes Kreuz auf dem Rand verloren. Liefert das zweitbeste Raster fast denselben Wert (≥ 85 %) und
-  eine andere Entscheidung, wird die Gruppe „unklar – Lage auf der Seite nicht eindeutig“.
+  eine andere Entscheidung, wird die Gruppe „unklar – Lage auf der Seite nicht eindeutig“. Fast gleiche Werte
+(≤ 0,5 pt oder 1 %) gelten als gleich; dann gewinnt die Vorgabe.
 
 ### Erkennung
 
 Je Kästchen wird die Länge der Tinte gemessen (Strecken in Stücken ≤ 1 pt): im Inneren (12 % Abstand vom Rand), im
-ganzen Kästchen und im Ring bis 30 % außerhalb. Größe s = Kantenlänge.
+ganzen Kästchen und im Ring bis 30 % außerhalb. Größe s = Kantenlänge. Bei kleinen Kästchen reicht ein großes Kreuz
+leicht in den Ring des Nachbarn; darum gehört **jeder Strich nur dem Kästchen, in dem er die meiste Tinte hat**
+(Ring und Inneres eines Nachbarn zählen für diesen Strich nicht). Für „ausgemalt“ zählt zusätzlich die
+**Abdeckung**: das Kästchen in 4 × 4 Felder geteilt, ein Feld gilt als bedeckt ab Tinte ≥ 0,35 × Feldkante.
 
 | Zustand | Regel |
 |---|---|
 | **angekreuzt** | Tinte innen ≥ 0,9 s und Ring ≤ 1,2 × innen (Kreuz, Haken, Schrägstrich) |
-| **korrigiert** | Tinte im Kästchen ≥ 5,5 s (ausgemalt) – zählt nicht, wird beim Vorschlag vermerkt |
+| **korrigiert** | mindestens 14 von 16 Feldern bedeckt und Tinte im Kästchen ≥ 3 s (ausgemalt) – zählt nicht, wird beim Vorschlag vermerkt; ein mehrfach nachgezogenes Kreuz bleibt ein Kreuz |
 | **unklar** | Tinte innen ≥ 0,3 s oder Ring ≥ 0,9 s, ohne klar angekreuzt zu sein (Kreuz auf dem Rand, zu klein, verrutscht) |
 | leer | sonst |
 
 Je Gruppe: genau ein Kreuz → Wert; keins → leer; mehrere Kreuze oder ein unklares → **unklar** mit Kandidaten, der
 Spieler entscheidet im Spiel (Auswahl bzw. Stückzahl eintippen). Einfache Korrektur: verschrieben → Kästchen ausmalen
 und das richtige ankreuzen. Vorgaben der Ordermappe: Limit leer = Markt, Gültigkeit leer = heute; fehlt Kauf/Verkauf oder
-die Stückzahl, ist der Vorschlag unklar. Stückzahl: Ziffern T/H/Z/E, leere Stellen zählen als 0 (105 = H 1, Z leer
-oder 0, E 5); eine unklare Ziffer macht die Stückzahl unklar.
+die Stückzahl, ist der Vorschlag unklar. Stückzahl: genau eine feste Menge; „alle“ nur mit Verkauf. Ältere
+Formulare (Ziffern T/H/Z/E): leere Stellen zählen als 0 (105 = H 1, Z leer oder 0, E 5); eine unklare Ziffer macht die
+Stückzahl unklar.
 
 ### Vorschläge
 
@@ -253,13 +306,17 @@ Token und Geheimnisse stehen in keiner Ansicht, keinem Export und keinem Protoko
 ### Test auf dem echten Gerät
 
 1. Einstellungen → reMarkable: Gerät wählen (Move / Paper Pro / reMarkable 2), dann „Vom reMarkable“ → Reiter
-   „Formulare“ → „Ordermappe senden“. Auf dem Gerät erscheint „Ordermappe <Datum> <ID>“ im Ordner „WiBoSim“.
+   „Formulare“ → „Ordermappe senden“. Auf dem Gerät erscheint „Ordermappe <Datum> <ID>“ im Ordner „WiBoSim/Formulare“.
 2. Prüfen: Formular füllt den Bildschirm ohne Rand, alle vier Passermarken sichtbar.
-3. Mit dem Fineliner ankreuzen: Zeile 1 Kauf, Stückzahl 25 (Z = 2, E = 5), Limit 2 %; Zeile 2 Verkauf, 1 Stück, ein
+3. Mit dem Fineliner ankreuzen: Zeile 1 Kauf, Menge 25, Limit 2 %; Zeile 2 Verkauf, „alle“, ein
    Kästchen bewusst ausmalen (Korrektur); Zeile 3 zwei Kreuze bei Kauf und Verkauf. Eine Zeile gezoomt
    ankreuzen (prüft die Annahme, dass Zoom die Koordinaten nicht ändert).
 4. Synchronisieren lassen (WLAN), im Spiel „Formulare abholen“. Erwartet: zwei klare Vorschläge, einer „unklar“ mit
-   Auswahl Kauf/Verkauf; im Reiter „Formulare“ kein Hinweis „Lage nicht eindeutig“.
+   Auswahl Kauf/Verkauf; im Reiter „Formulare“ kein Hinweis „Lage nicht eindeutig“. Zusätzlich eine Zeile mit zwei
+   Mengen ankreuzen → „unklar“ mit beiden Mengen zur Auswahl.
+4a. Formulare des Tages: Einstellung einschalten; am nächsten Handelstag liegen zur Uhrzeit der Morgenausgabe die
+   Formulare in „WiBoSim/Formulare“, das vom Vortag in „WiBoSim/Formulare/Erledigt“; beim ersten Auftrag nach dem
+   Update werden ältere Dokumente aus „WiBoSim“ in die Unterordner verschoben.
 5. Nichts bestätigen und Depot prüfen: keine Order. Dann einzeln bestätigen → Order im Orderbuch.
 6. Gleich noch einmal abholen: keine neuen Vorschläge. Auf dem Gerät eine Stückzahl ändern, abholen: Vorschlag
    aktualisiert bzw. neue Fassung.
@@ -310,6 +367,11 @@ Token und Geheimnisse stehen in keiner Ansicht, keinem Export und keinem Protoko
 - Abhängigkeiten: `pdfkit` (PDF) und `jpeg-js` (JPEG der Szenenbilder); beide werden erst bei Bedarf geladen. Fehlen
   sie, sind nur Vorschau und Versand aus.
 - Tests Rückkanal: `server/src/remarkable3.test.js` (Parser mit Vorlagen aus rmscene, MIT, `server/test/fixtures/rmscene/`; Fuzz; ZIP-Schutz; Koordinaten je Gerät; Erkennung; Vorschläge; Ende zu Ende mit `fake-rmapi.mjs get`, das vorbereitete Dokumente aus `<RMAPI_FAKE_LOG>.docs/<Name>.rmdoc` liefert; synthetische Dokumente: `server/test/rmsynth.js`).
+- Tests Raster, Ordner und Formulare des Tages: `server/src/remarkable4.test.js` (gleich große Kästchen und Spalten je
+  Gerät, Werte je Seite; Kreuzläufe auf kleinen Kästchen mit großen, schiefen, mehrfach nachgezogenen Kreuzen und
+  Nachbarn; „alle“ und „streichen“; ältere Formulare mit Ziffern aus `server/test/fixtures/rmform-v1.json`; Formulare des
+  Tages als eine Sendung; feste Abholtermine; Umstellung der flachen Ablage mit `fake-rmapi.mjs mv`, auch mit
+  `RMAPI_FAKE_MODE=mvfail`).
 - Tests: `server/src/remarkable.test.js` und `server/src/remarkable2.test.js` (alle Unterlagen auf allen Geräten,
   Worker, EPUB-Aufbau, Einstellungen, Tagesgrenze, Auslöser Börsengang/HV/Quartalszahlen/Firmenbericht, Aufräumen) mit dem Ersatzprogramm `server/test/fake-rmapi.mjs` (protokolliert Aufrufe
   ohne Token, simuliert Cloud, abgelaufene Kopplung, Netzfehler, Zeitüberschreitung) und einem nachgebauten

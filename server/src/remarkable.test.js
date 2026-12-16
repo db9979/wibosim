@@ -163,17 +163,24 @@ test('Kopplung, Versand mit Aufräumen, Token nie im Klartext (Datenbank, Ansich
   assert.throws(() => rm.test(a), /Minute/, 'Testversand gedrosselt');
   await rm.drain();
   const c = calls(env);
-  assert.deepEqual(c.map((x) => x.args[0]), ['mkdir', 'put', 'ls', 'rm', 'rm', 'rm']);
-  assert.ok(c[1].args.includes('--force'));
+  // erster Auftrag der Kopplung: flache Ablage einmalig in die Unterordner verschieben (mv), dann Versand nach Zeitung
+  assert.deepEqual(c.map((x) => x.args[0]), ['mkdir', 'ls', 'mkdir', ...Array(9).fill('mv'), 'put', 'ls', 'rm', 'rm', 'rm']);
+  assert.deepEqual(c[2].args, ['mkdir', '/WiBoSim/Zeitung']);
+  assert.deepEqual(c[3].args, ['mv', '/WiBoSim/Wiborischer Kurier 2026-12-01', '/WiBoSim/Zeitung']);
+  const put = c.find((x) => x.args[0] === 'put');
+  assert.ok(put.args.includes('--force'));
+  assert.equal(put.args.at(-1), '/WiBoSim/Zeitung');
   assert.ok(c.every((x) => x.flags.includes('-ni')));
-  assert.deepEqual(c[2].flags, ['-ni', '-json']);
+  assert.ok(c.filter((x) => x.args[0] === 'ls').every((x) => x.flags.includes('-json')));
   assert.deepEqual(fs.readdirSync(wdir), [], 'privater Arbeitsordner nach dem Auftrag gelöscht');
   assert.equal(new Set(c.map((x) => x.args.join(' '))).size, c.length);
   const names = cloud(env).map((d) => d.path).sort();
-  assert.ok(names.includes('/WiBoSim/Meine Notizen'), 'fremdes Dokument bleibt');
-  assert.ok(names.includes('/WiBoSim/Wiborischer Kurier 2026-12-15'), 'neue Ausgabe da');
-  assert.equal(names.filter((n) => n.startsWith('/WiBoSim/Wiborischer Kurier')).length, 7, 'nur die letzten 7');
-  assert.ok(!names.includes('/WiBoSim/Wiborischer Kurier 2026-12-01'));
+  assert.ok(names.includes('/WiBoSim/Meine Notizen'), 'fremdes Dokument bleibt (nicht verschoben)');
+  assert.ok(names.includes('/WiBoSim/Zeitung/Wiborischer Kurier 2026-12-15'), 'neue Ausgabe im Ordner Zeitung');
+  assert.equal(names.filter((n) => n.startsWith('/WiBoSim/Zeitung/Wiborischer Kurier')).length, 7, 'nur die letzten 7');
+  assert.ok(!names.some((n) => /^\/WiBoSim\/Wiborischer Kurier/.test(n)), 'nichts mehr flach');
+  assert.ok(!names.includes('/WiBoSim/Zeitung/Wiborischer Kurier 2026-12-01'));
+  assert.deepEqual([rm.recs.get(a.id).dirs.v, rm.recs.get(a.id).dirs.moved, rm.recs.get(a.id).dirs.failed], [1, 9, 0], 'Merker der Umstellung');
   const v2 = rm.view(a);
   assert.equal(v2.sent.test, true);
   assert.equal(v2.last.kurier, undefined, 'Testversand zählt nicht als Morgenausgabe');
@@ -287,7 +294,7 @@ test('Zeitplan: Morgenausgabe an Handelstagen zur gewählten Zeit, Wochenplan mo
   rm.tick(berlin(2026, 12, 21, 7, 0));   // Montag
   assert.deepEqual(pend().map((j) => [j.kind, j.key]), [['woche', '2026-KW52']]);
   await rm.drain();
-  assert.ok(cloud(env).some((d) => d.path === '/WiBoSim/Wochenplan 2026-KW52'));
+  assert.ok(cloud(env).some((d) => d.path === '/WiBoSim/Zeitung/Wochenplan 2026-KW52'));
   rm.setPrefs(a, { kurier: { on: false } });
   rm.tick(berlin(2026, 12, 22, 8, 31));
   assert.equal(pend().length, 0, 'ausgeschaltet');
@@ -439,7 +446,7 @@ test('Server: koppeln, Einstellungen, Testversand, Vorschau-Adresse nur einmal, 
   v = (await call('/api/remarkable/test', { method: 'POST', token: tk })).body;
   for (let i = 0; i < 100 && !v.sent; i++) { await sleep(200); v = (await call('/api/remarkable', { token: tk })).body; }
   assert.ok(v.sent, `versendet (${JSON.stringify(v.lastError)})`);
-  assert.ok(cloud(SRV_ENV).some((d) => /^\/WiBoSim\/Wiborischer Kurier \d{4}-\d\d-\d\d$/.test(d.path) && d.size > 1000));
+  assert.ok(cloud(SRV_ENV).some((d) => /^\/WiBoSim\/Zeitung\/Wiborischer Kurier \d{4}-\d\d-\d\d$/.test(d.path) && d.size > 1000));
   // Vorschau: einmalige Adresse
   const pv = (await call('/api/remarkable/preview', { method: 'POST', token: tk, body: { kind: 'kurier' } })).body;
   assert.match(pv.url, /^\/rm\/vorschau\/[A-Za-z0-9_-]{20,40}\.pdf$/);

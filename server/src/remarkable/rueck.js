@@ -18,9 +18,12 @@
 //   die Abbildung, bei der am meisten Tinte in Kästchen fällt (bei Gleichstand die zum Raster der Datei passende).
 //   Kommt ein zweites Raster fast gleich gut weg und ergibt eine andere Antwort, wird die Gruppe „unklar“.
 //
-// Erkennung je Kästchen (Strichlänge in pt, s = Kantenlänge):
+// Erkennung je Kästchen (Strichlänge in pt, s = Kantenlänge; alle Schwellen relativ zu s, gelten so für 13 pt auf dem
+// Move wie für 18,4 pt auf großen Geräten und für ältere Formulare mit 17–24 pt):
+// - jeder Strich zählt nur für das Kästchen, in dem am meisten von ihm liegt (Nachbarn in engen Zeilen stören nicht);
 // - innen = Kästchen um 12 % je Seite verkleinert, Rand = bis 30 % um das Kästchen herum (ohne innen);
-// - ausgemalt (≥ 5,5 · s Tinte im Kästchen) → „korrigiert“: zählt als nicht angekreuzt;
+// - ausgemalt (mindestens 14 von 16 Feldern des Kästchens bedeckt und ≥ 3 · s Tinte) → „korrigiert“: zählt als nicht
+//   angekreuzt;
 // - angekreuzt: ≥ 0,9 · s Tinte innen (ein Strich quer durchs Kästchen reicht) – liegt mehr Tinte auf dem Rand als innen,
 //   ist es „knapp“ → unklar;
 // - etwas Tinte (≥ 0,3 · s innen oder ≥ 0,9 · s am Rand) → unklar; sonst leer.
@@ -147,7 +150,11 @@ function cellIndex(opts, cell = 24) {
 
 /**
  * Tinte je Kästchen messen. pages: Seiten aus readDoc (pdf = Seitenindex), layout: Formularlage, c: Abbildung.
- * @returns {Map<any, {inner: number, box: number, ring: number}>} Kästchen → Tinte in pt
+ * Jeder Strich zählt nur für EIN Kästchen – das, in dem (bzw. an dessen Rand) am meisten von ihm liegt. So stört ein
+ * großes Kreuz, das über sein Kästchen hinausragt, nicht den Rand des Nachbarn darüber oder darunter (kleine Kästchen,
+ * enge Zeilen). Dazu je Kästchen, wie viele Felder eines 4 × 4-Rasters im Kästchen nennenswert Tinte haben (Bedeckung, für
+ * „ausgemalt“).
+ * @returns {Map<any, {inner: number, box: number, ring: number, cov: number}>} Kästchen → Tinte in pt
  */
 export function measure(pages, layout, c) {
   const ink = new Map();
@@ -156,27 +163,51 @@ export function measure(pages, layout, c) {
     const opts = layout.groups.flatMap((g) => g.opts).filter((o) => o.p === pg.pdf);
     if (!opts.length) continue;
     const find = cellIndex(opts);
-    walk(inkLines(pg.lines), { pageW: layout.W, s: c.s, dx: c.dx, dy: c.dy }, (x, y, len) => {
-      for (const o of find(x, y)) {
-        const pad = o.w * 0.3, inset = o.w * 0.12;
-        if (x < o.x - pad || x > o.x + o.w + pad || y < o.y - pad || y > o.y + o.h + pad) continue;
-        const v = ink.get(o) ?? { inner: 0, box: 0, ring: 0 };
-        const inBox = x >= o.x && x <= o.x + o.w && y >= o.y && y <= o.y + o.h;
-        const inInner = x >= o.x + inset && x <= o.x + o.w - inset && y >= o.y + inset && y <= o.y + o.h - inset;
-        if (inInner) v.inner += len; else v.ring += len;
-        if (inBox) v.box += len;
-        ink.set(o, v);
-      }
-    });
+    for (const line of inkLines(pg.lines)) {
+      const part = new Map();   // Kästchen → Anteil dieses Strichs
+      walk([line], { pageW: layout.W, s: c.s, dx: c.dx, dy: c.dy }, (x, y, len) => {
+        for (const o of find(x, y)) {
+          const pad = o.w * 0.3, inset = o.w * 0.12;
+          if (x < o.x - pad || x > o.x + o.w + pad || y < o.y - pad || y > o.y + o.h + pad) continue;
+          const v = part.get(o) ?? { inner: 0, box: 0, ring: 0, cells: new Array(16).fill(0) };
+          const inBox = x >= o.x && x <= o.x + o.w && y >= o.y && y <= o.y + o.h;
+          const inInner = x >= o.x + inset && x <= o.x + o.w - inset && y >= o.y + inset && y <= o.y + o.h - inset;
+          if (inInner) v.inner += len; else v.ring += len;
+          if (inBox) {
+            v.box += len;
+            const cx = Math.min(3, Math.floor(((x - o.x) / o.w) * 4)), cy = Math.min(3, Math.floor(((y - o.y) / o.h) * 4));
+            v.cells[cy * 4 + cx] += len;
+          }
+          part.set(o, v);
+        }
+      });
+      if (!part.size) continue;
+      // Besitzer: meiste Tinte im Kästchen, ohne Tinte im Kästchen der Rand mit der meisten Tinte
+      let own = null, best = -1;
+      for (const [o, v] of part) { const w = v.box > 0 ? 1e6 + v.box : v.ring; if (w > best) { best = w; own = o; } }
+      const v = part.get(own);
+      const t = ink.get(own) ?? { inner: 0, box: 0, ring: 0, cells: new Array(16).fill(0) };
+      t.inner += v.inner; t.box += v.box; t.ring += v.ring;
+      v.cells.forEach((x, i) => { t.cells[i] += x; });
+      ink.set(own, t);
+    }
   }
+  // Bedeckung: Felder mit nennenswert Tinte (mindestens 35 % der Feldkante), damit ein Strich, der ein Feld nur streift,
+  // nicht zählt
+  for (const [o, v] of ink) { const min = 0.35 * (o.w / 4); v.cov = v.cells.filter((x) => x >= min).length; delete v.cells; }
   return ink;
 }
 
-/** Zustand eines Kästchens: '-' leer, 'x' angekreuzt, '?' unklar, 'k' korrigiert (ausgemalt) */
+/**
+ * Zustand eines Kästchens: '-' leer, 'x' angekreuzt, '?' unklar, 'k' korrigiert (ausgemalt).
+ * Ausgemalt heißt: fast das ganze Kästchen bedeckt (mindestens 14 von 16 Feldern) und dichte Tinte (≥ 3 · s) – unabhängig
+ * von der Kästchengröße; ein Kreuz (auch mehrfach nachgezogen) bedeckt höchstens 8–10 Felder, ein Kreis um die Mitte 12.
+ * Ohne Bedeckungsangabe (ältere Messungen) gilt die frühere Regel ≥ 5,5 · s.
+ */
 export function boxState(v, size) {
   if (!v) return '-';
   const s = size;
-  if (v.box >= 5.5 * s) return 'k';
+  if (v.cov !== undefined ? v.cov >= 14 && v.box >= 3 * s : v.box >= 5.5 * s) return 'k';
   if (v.inner >= 0.9 * s) return v.ring > 1.2 * v.inner ? '?' : 'x';
   if (v.inner >= 0.3 * s || v.ring >= 0.9 * s) return '?';
   return '-';
@@ -220,8 +251,10 @@ export function evaluate(doc, layout, { dev = 'move' } = {}) {
     for (const [o, v] of ink) score += Math.min(v.inner, 6 * o.w) - v.ring;
     return { ...c, score, ink };
   });
-  // bestes je Raster; bei (fast) gleichem Wert gewinnt das bevorzugte Raster, dann die kleinste Abweichung
-  const better = (a, b) => (Math.abs(a.score - b.score) > 0.5 ? a.score > b.score : a.pref !== b.pref ? a.pref : Math.abs(a.f - 1) < Math.abs(b.f - 1));
+  // bestes je Raster; bei (fast) gleichem Wert (Unterschied höchstens 0,5 pt bzw. 1 %) gewinnt das bevorzugte Raster, dann
+  // die kleinste Abweichung – Paper Pro und reMarkable 2 liegen nur 1,3 % auseinander
+  const tie = (a, b) => Math.abs(a.score - b.score) <= Math.max(0.5, 0.01 * Math.max(Math.abs(a.score), Math.abs(b.score)));
+  const better = (a, b) => (!tie(a, b) ? a.score > b.score : a.pref !== b.pref ? a.pref : Math.abs(a.f - 1) < Math.abs(b.f - 1));
   const bestOf = new Map();
   for (const c of sc) { const b = bestOf.get(c.grid); if (!b || better(c, b)) bestOf.set(c.grid, c); }
   const ranked = [...bestOf.values()].sort((a, b) => (better(a, b) ? -1 : 1));

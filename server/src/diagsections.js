@@ -646,7 +646,7 @@ registerDiagnose('kalenderAbo', (c) => safe(() => c.ctx?.calFeed?.diag() ?? {
 
 // ================================================================ reMarkable
 registerDiagnose('remarkable', (c) => safe(() => c.ctx?.remarkable?.diag() ?? { eingeschaltet: c.settings?.game?.remarkable !== false }, null),
-  { label: 'reMarkable (PDF über die reMarkable-Cloud): eingeschaltet, Schlüssel und Programm vorhanden, Zahl der Kopplungen je Zustand und Gerät, Morgenausgabe/Wochenplan eingeschaltet, Warteschlange, Versand, Wiederholungen und Fehler je Art seit Start – keine Spieler, keine Token, keine Fehlertexte', covers: ['table:remarkable'] });
+  { label: 'reMarkable (PDF über die reMarkable-Cloud): eingeschaltet, Schlüssel und Programm vorhanden, Zahl der Kopplungen je Zustand und Gerät, Morgenausgabe/Wochenplan und Formulare des Tages eingeschaltet, auf Unterordner umgestellte Kopplungen, Warteschlange, Abholen zu festen Zeiten, nach Erledigt verschobene Formulare, Versand, Wiederholungen und Fehler je Art seit Start – keine Spieler, keine Token, keine Fehlertexte', covers: ['table:remarkable'] });
 
 // ================================================================ E-Ink-Infomonitor
 registerDiagnose('infomonitor', (c) => safe(() => c.g.eink?.diag() ?? null, null),

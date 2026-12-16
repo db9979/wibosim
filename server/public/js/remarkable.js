@@ -85,6 +85,7 @@ export function bindRemarkable(root) {
       <div class="rm-prefs">
         <p class="small"><b>Was kommt wann?</b> <span class="muted">(Uhrzeit der Börse, ${esc(st.tz)})</span></p>
         ${kindRow('kurier', `an Handelstagen – Eröffnung ${st.openTime}`)}
+        ${flagRow('formulare', 'on', 'Formulare täglich mit der Morgenausgabe', 'an Handelstagen zur Uhrzeit der Morgenausgabe: Ordermappe, Tipp-Bogen, Zeichnungsschein (nur bei laufendem Börsengang) und Stimmzettel (nur bei anstehender HV) – nur was Inhalt hat, je Formular ein Dokument, zusammen eine Sendung. Das Formular vom Vortag wandert nach „Formulare/Erledigt“.')}
         ${kindRow('woche', 'montags')}
         ${kindRow('abend', `an Handelstagen – Schluss ${st.closeTime ?? '17:30'}: Tagesbilanz, Branchen, Kursursachen, Termine morgen`)}
         ${kindRow('wochenbericht', 'samstags: Woche gegen den Index, Rangliste, Entscheidungen, Lernimpuls')}
@@ -97,7 +98,7 @@ export function bindRemarkable(root) {
         <div class="field"><label for="rmDev">Gerät</label><select id="rmDev" data-rmp="dev">${st.devices.map((d) => `<option value="${esc(d.id)}" ${p.dev === d.id ? 'selected' : ''}>${esc(d.label)}</option>`).join('')}</select></div>
         <div class="field"><label for="rmKeep">Aufbewahren</label><select id="rmKeep" data-rmp="keep">${[3, 5, 7, 10, 14, 30].map((n) => `<option value="${n}" ${p.keep === n ? 'selected' : ''}>die letzten ${n} je Art</option>`).join('')}</select></div>
         <div class="field"><label for="rmLimit">Höchstens je Tag</label><select id="rmLimit" data-rmp="limit">${limOpts.map((n) => `<option value="${n}" ${(p.limit ?? lim.adminMax) === n ? 'selected' : ''}>${n} Sendungen</option>`).join('')}</select></div>
-        <p class="muted small">Heute: ${lim.used} von ${lim.max} Sendungen (Testversand zählt nicht). Ordner auf dem Gerät: „${esc(st.folder)}“. Ältere Ausgaben räumt WiBoSim je Art selbst weg – nur eigene, andere Dokumente im Ordner bleiben unberührt.</p>
+        <p class="muted small">Heute: ${lim.used} von ${lim.max} Sendungen (Testversand zählt nicht). Ordner auf dem Gerät: „${esc(st.folder)}“ mit den Unterordnern ${esc(Object.values(st.subfolders ?? {}).filter((x) => !x.includes('/')).join(', '))} (Formulare zusätzlich mit „Erledigt“). Ältere Ausgaben räumt WiBoSim je Ordner und Art selbst weg – nur eigene, andere Dokumente bleiben unberührt.</p>
       </div>
       <div class="calsub-actions">
         <button type="button" class="btn small" data-act="rmBack">${icon('reader')} Vom reMarkable</button>
