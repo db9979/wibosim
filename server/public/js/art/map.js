@@ -5,10 +5,12 @@
 // Legende und Zoom-Knöpfen, daneben die Übersicht der Regionen oder die Detailtafel; wiboMap(el, data, opts) setzt das
 // Ergebnis in ein Element (für Einbindung ohne eigene Zustandsverwaltung). Klicks und Tasten verarbeitet karte.js.
 // Zoom: Ausschnitt als viewBox (clampView/viewBoxOf), Städte, Namen, Firmen und Werte bleiben über --iz gleich groß,
-// Straßen, weitere Orte und Dörfer (geodata.js DOERFER) erscheinen erst ab Detailstufe 2 bzw. 3.
+// Autobahnen und Fernstraßen sind immer zu sehen, Landstraßen, weitere Orte und Dörfer (geodata.js DOERFER) erst ab
+// Detailstufe 2 bzw. 3 (Straßennetz: roads.js).
 import { VIEW, REGION_D, OUTLINE_D, COAST_D, SEA_D, LAKE_D, RIVER_D, ISLANDS_D, NEIGHBOR_D, CITIES, LABEL_AT, DECO, SLOTS } from './geopaths.js';
 import { REGIONS, REGION_IDS, ORTE, DOERFER } from './geodata.js';
-import { mapWxHtml } from './mapwx.js';   // Wetterebene (ziehende Wolken, Regen, Schnee, Gewitter, Nebel, Wind)
+import { mapWxHtml } from './mapwx.js';
+import { roadPaths } from './roads.js';   // Straßennetz (Autobahn, Fernstraße, Landstraße, Weg)   // Wetterebene (ziehende Wolken, Regen, Schnee, Gewitter, Nebel, Wind)
 
 export const LAYERS = { firmen: 'Firmensitze', stimmung: 'Stimmung & Proteste', wahl: 'Wahl', energie: 'Energie & Wetter' };
 const SECTOR_HUE = {
@@ -102,49 +104,45 @@ export const lodCls = (z) => { const l = lodOf(z); return `${l >= 2 ? ' l2' : ''
 export const regionView = (k, z = 2) => (LABEL_AT[k] ? clampView({ z, cx: LABEL_AT[k][0], cy: LABEL_AT[k][1] }) : clampView(null));
 /** Gruppe, die beim Zoomen gegen die Vergrößerung gehalten wird (Punkt x,y bleibt fest): CSS skaliert mit --iz */
 const mk = (x, y) => `style="transform-origin:${x}px ${y}px"`;
-/** Kleine feste Zahl in [-1, 1] aus zwei Punkten (gleiche Strecke, gleicher Schwung, unabhängig von der Richtung) */
-function wobble(a, b, salt) {
-  const [p, q] = a.x < b.x || (a.x === b.x && a.y <= b.y) ? [a, b] : [b, a];
-  let h = 2166136261;
-  for (const ch of `${p.x},${p.y},${q.x},${q.y},${salt}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
-  return ((h >>> 0) % 2001) / 1000 - 1;
+/**
+ * Straßennetz (roads.js) als wenige Pfade: erst die Ränder (dunkle Kontur), dann die Füllung, Autobahnen zuletzt (als
+ * Brücken über den übrigen Straßen). Autobahn und Fernstraße auch auf kleinen Karten, Landstraßen ab Stufe 2, Wege ab 3.
+ */
+function roadsSvg(compact) {
+  const p = roadPaths();
+  if (compact) return `<g class="map-roads" aria-hidden="true"><path class="map-rd b0" d="${p.B}"/><path class="map-rd a0" d="${p.A}"/><path class="map-rd a1" d="${p.A}"/></g>`;
+  return `<g class="map-roads" aria-hidden="true"><path class="map-rd w lod3" d="${p.W}"/><path class="map-rd l0 lod2" d="${p.L}"/><path class="map-rd b0" d="${p.B}"/>`
+    + `<path class="map-rd l1 lod2" d="${p.L}"/><path class="map-rd b1" d="${p.B}"/><path class="map-rd a0" d="${p.A}"/><path class="map-rd a1" d="${p.A}"/></g>`;
 }
-/** Geschwungene Verbindung als kubische Kurve: zwei Stützpunkte seitlich versetzt, mal als Bogen, mal als S-Kurve */
-function curve(a, b, amt) {
-  const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
-  const nx = -dy / len, ny = dx / len;
-  const off = len * amt;
-  const w1 = wobble(a, b, 1), w2 = wobble(a, b, 2);
-  const s1 = (0.55 + 0.45 * Math.abs(w1)) * Math.sign(w1 || 1);
-  const s2 = Math.abs(w2) > 0.4 ? -s1 * 0.8 : s1 * (0.6 + 0.3 * Math.abs(w2));   // S-Kurve oder Bogen
-  const r = (v) => Math.round(v * 10) / 10;
-  const c1x = a.x + dx * 0.3 + nx * off * s1, c1y = a.y + dy * 0.3 + ny * off * s1;
-  const c2x = a.x + dx * 0.7 + nx * off * s2, c2y = a.y + dy * 0.7 + ny * off * s2;
-  return `M${a.x} ${a.y}C${r(c1x)} ${r(c1y)} ${r(c2x)} ${r(c2y)} ${b.x} ${b.y}`;
+
+/** ungefähre Ausdehnung eines Stadtnamens (Kartenkoordinaten bei Vergrößerung 1) */
+function labelBox(c, side) {
+  const w = c.name.length * (c.size === 3 ? 11.5 : 9.4), h = c.size === 3 ? 21 : 17, gap = c.size === 3 ? 12 : 8;
+  if (side === 'left') return { x0: c.x - gap - w, x1: c.x - gap, y0: c.y - h + 5, y1: c.y + 5, x: c.x - gap, y: c.y + 4, anchor: 'end' };
+  if (side === 'below') return { x0: c.x - w / 2, x1: c.x + w / 2, y0: c.y + 6, y1: c.y + 6 + h, x: c.x, y: c.y + 20, anchor: 'middle' };
+  return { x0: c.x + gap, x1: c.x + gap + w, y0: c.y - h + 5, y1: c.y + 5, x: c.x + gap, y: c.y + 4, anchor: '' };
 }
-/** Straßen: kleine Städte zur größten Stadt ihrer Region, große Städte zur Hauptstadt */
-function roadsD() {
-  const cap = CITIES.find((c) => c.size === 3);
-  const seg = [];
-  for (const c of CITIES) {
-    if (c.size === 3) continue;
-    const hub = c.size === 2 ? cap : (CITIES.find((x) => x.region === c.region && x.size >= 2) ?? cap);
-    if (hub && hub !== c) seg.push(curve(c, hub, 0.16));
+let LABELS = null;
+/** Lage der Stadtnamen: rechts vom Punkt, sonst links oder darunter, wenn rechts ein anderer Ort oder Name im Weg ist */
+function cityLabels() {
+  if (LABELS) return LABELS;
+  LABELS = new Map();
+  const hit = (b, c) => Math.abs(c.x - Math.max(b.x0, Math.min(b.x1, c.x))) < 7 && Math.abs(c.y - Math.max(b.y0, Math.min(b.y1, c.y))) < 7;
+  const clash = (b, o) => !(b.x1 < o.x0 || b.x0 > o.x1 || b.y1 < o.y0 || b.y0 > o.y1);
+  const placed = [];
+  for (const c of [...CITIES].sort((a, b) => b.size - a.size || a.x - b.x)) {
+    const box = ['right', 'left', 'below'].map((s) => labelBox(c, s))
+      .find((b) => !CITIES.some((o) => o !== c && hit(b, o)) && !placed.some((p) => clash(b, p))) ?? labelBox(c, 'right');
+    placed.push(box);
+    LABELS.set(c.name, box);
   }
-  return seg.join('');
-}
-/** Feldwege von den Dörfern zur nächsten Stadt ihrer Region */
-function tracksD() {
-  return DOERFER.map((d) => {
-    const near = CITIES.filter((c) => c.region === d.region).sort((a, b) => Math.hypot(a.x - d.x, a.y - d.y) - Math.hypot(b.x - d.x, b.y - d.y))[0];
-    return near ? curve(d, near, 0.24) : '';
-  }).join('');
+  return LABELS;
 }
 
 /**
  * Karte als SVG. opts: {id, layer, compact, focus (Kürzel), sites ([Regionen]), sel (Region), title, view ({z, cx, cy})}.
  * Die große Karte ist zoombar (Klasse zoomable): Städte, Beschriftungen, Firmen und Werte stehen in Gruppen (mk), die
- * beim Zoomen gegen die Vergrößerung gehalten werden; Straßen, weitere Orte und Dörfer erscheinen erst ab Stufe 2 bzw. 3.
+ * beim Zoomen gegen die Vergrößerung gehalten werden; Landstraßen, weitere Orte und Dörfer erscheinen erst ab Stufe 2 bzw. 3.
  */
 export function wiboMapSvg(data, opts = {}) {
   const d = data ?? {};
@@ -176,7 +174,7 @@ export function wiboMapSvg(data, opts = {}) {
   o.push(`<path class="map-coast" d="${COAST_D}" fill="none" stroke="#5f8fae" stroke-width="2.2" stroke-linejoin="round"/>`);
   o.push(`<path d="${RIVER_D}" fill="none" stroke="#79aed2" stroke-width="${compact ? 5 : 3.2}" stroke-linecap="round" stroke-linejoin="round"/><path d="${LAKE_D}" fill="#9dcbe6" stroke="#79aed2" stroke-width="1.5"/>`);
   o.push(`<g class="map-deco" aria-hidden="true">${decoSvg(compact)}</g>`);
-  if (!compact) o.push(`<g class="map-roads" aria-hidden="true"><path class="map-road lod2" d="${roadsD()}"/><path class="map-track lod3" d="${tracksD()}"/></g>`);
+  o.push(roadsSvg(compact));
   // Ebenen
   if (!compact && layer === 'firmen') {
     const max = Math.max(1, ...placed.map((f) => f.mcap ?? 0));
@@ -218,9 +216,9 @@ export function wiboMapSvg(data, opts = {}) {
       o.push(`<g class="map-city vil mk lod${v.lod}" ${mk(v.x, v.y)} aria-hidden="true"><circle cx="${v.x}" cy="${v.y}" r="2.6" fill="#5d6670" stroke="#fff" stroke-width="1.2"/><text x="${v.x + 6}" y="${v.y + 4}" class="map-ct vil">${esc(v.name)}</text></g>`);
     }
     for (const c of CITIES) {
-      const cap = c.size === 3;
+      const cap = c.size === 3, lp = cityLabels().get(c.name);
       o.push(`<g class="map-city mk${c.size === 1 ? ' minor' : ''}" ${mk(c.x, c.y)} aria-hidden="true">${cap ? `<path d="M${c.x} ${c.y - 9}l2.6 5.6 6.1.6-4.6 4.1 1.3 6-5.4-3.1-5.4 3.1 1.3-6-4.6-4.1 6.1-.6z" fill="#b8323b" stroke="#fff" stroke-width="1.4"/>` : `<circle cx="${c.x}" cy="${c.y}" r="${c.size === 2 ? 5 : 3.4}" fill="#3d4650" stroke="#fff" stroke-width="1.6"/>`}`
-        + `<text x="${c.x + (cap ? 12 : 8)}" y="${c.y + 4}" class="map-ct${cap ? ' cap' : ''}">${esc(c.name)}</text></g>`);
+        + `<text x="${lp.x}" y="${lp.y}"${lp.anchor ? ` text-anchor="${lp.anchor}"` : ''} class="map-ct${cap ? ' cap' : ''}">${esc(c.name)}</text></g>`);
     }
     for (const k of REGION_IDS) {
       const [x, y] = LABEL_AT[k];
@@ -256,6 +254,9 @@ function legendParts(d, layer) {
   return { ov: `<div class="map-scale" style="background:linear-gradient(90deg,${ENERGY_RAMP.join(',')})"></div><p class="map-scale-l"><span>günstig</span><span>üblich</span><span>teuer</span></p>`,
     foot: `<p>Energiekosten der Region (wie bei Standorten) mal Energieindex des Landes (${int(d.energy?.index ?? 100)}). Wetter des Tages je Region.</p>` };
 }
+/** Zeichenerklärung des Straßennetzes (unter jeder Ebene) */
+const ROAD_LEG = '<ul class="map-leg plain map-rdleg" aria-label="Straßen"><li><i class="rd a"></i>Autobahn</li><li><i class="rd b"></i>Fernstraße</li>'
+  + '<li><i class="rd l"></i>Landstraße (beim Heranzoomen)</li><li><i class="rd w"></i>Weg</li></ul>';
 /** Übersicht ohne Auswahl: Regionen mit dem Wert der Ebene, sortiert, mit Klick zur Region */
 function rankHtml(d, id, layer) {
   const placed = placeFirms(d.firms ?? []);
@@ -335,7 +336,7 @@ export function wiboMapHtml(data, opts = {}, state = {}) {
     + `${wiboMapSvg(d, { id, layer, sel, focus: opts.focus, sites: opts.sites, view: opts.view })}${wxl}${leg.ov ? `<div class="map-legend" aria-hidden="true">${leg.ov}</div>` : ''}${wxb}${ctl}`
     + '<div class="map-tip" aria-hidden="true">Strg + Mausrad zum Zoomen</div><span class="sr" aria-live="polite" data-zoom-live></span></wibo-karte>';
   return `<div class="map-wrap${sel ? ' has-sel' : ''}" id="${id}" data-layer="${layer}"><div class="map-grid"><div class="map-main">${chips}${frame}</div>`
-    + `<div class="map-side">${sel ? panelHtml(d, id, sel) : rankHtml(d, id, layer)}</div></div><div class="map-foot small muted">${leg.foot}</div></div>`;
+    + `<div class="map-side">${sel ? panelHtml(d, id, sel) : rankHtml(d, id, layer)}</div></div><div class="map-foot small muted">${leg.foot}${ROAD_LEG}</div></div>`;
 }
 /** Karte in ein Element setzen (ohne eigene Zustandsverwaltung) */
 export function wiboMap(el, data, opts = {}) {

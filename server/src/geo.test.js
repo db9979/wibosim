@@ -98,7 +98,7 @@ test('Zoom: Ausschnitt begrenzt, viewBox, Detailstufen, Gegenskalierung im SVG',
   assert.match(svg, /class="map-svg zoomable l2 l3"/);
   assert.match(svg, /--iz:0\.333/);
   assert.match(svg, /class="map-city vil mk lod3"/);
-  assert.match(svg, /class="map-road lod2"/);
+  assert.match(svg, /class="map-rd l0 lod2"/);
   const html = wiboMapHtml({ firms: [], mood: Object.fromEntries(REGION_IDS.map((k, i) => [k, 40 + i])) }, { id: 'h', layers: ['stimmung'] }, {});
   assert.match(html, /<wibo-karte class="map-frame" data-map="h" tabindex="0"/);
   for (const z of ['in', 'out', 'reset']) assert.match(html, new RegExp(`data-zoom="${z}" aria-label="[^"]+"`));

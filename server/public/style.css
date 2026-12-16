@@ -8226,9 +8226,31 @@ body.has-ticker .map-frame { --map-max-h: max(300px, calc(100dvh - var(--top-h, 
 .map-svg.zoomable .map-reg { stroke-width: 2px; }
 .map-svg.zoomable .map-reg:hover, .map-svg.zoomable .map-reg:focus-visible, .map-svg.zoomable .map-reg.sel { stroke-width: 3.5px; }
 .map-svg.zoomable .map-coast { stroke-width: 1.8px; }
-.map-road, .map-track { fill: none; stroke: #b9a77a; stroke-linecap: round; vector-effect: non-scaling-stroke; }
-.map-road { stroke-width: 1.6px; opacity: .8; }
-.map-track { stroke-width: 1px; stroke-dasharray: 3 3; opacity: .7; }
+/* Straßen (roads.js): Kontur und Füllung, Breite fest auf dem Bildschirm; Autobahn warm mit dunklem Rand */
+.map-rd { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.map-rd.a0 { stroke: #7a4a1f; stroke-width: 5px; stroke-opacity: .9; }
+.map-rd.a1 { stroke: #f2a93b; stroke-width: 2.8px; }
+.map-rd.b0 { stroke: #6f6556; stroke-width: 4px; stroke-opacity: .75; }
+.map-rd.b1 { stroke: #fbe9a8; stroke-width: 2.3px; }
+.map-rd.l0 { stroke: #7d7464; stroke-width: 3px; stroke-opacity: .65; }
+.map-rd.l1 { stroke: #fffdf7; stroke-width: 1.5px; }
+.map-rd.w { stroke: #6f6556; stroke-width: 1.3px; stroke-dasharray: 4 3; stroke-opacity: .8; }
+.map-svg.zoomable:not(.l2) .map-rd.a0 { stroke-width: 4.2px; }
+.map-svg.zoomable:not(.l2) .map-rd.a1 { stroke-width: 2.3px; }
+.map-svg.zoomable:not(.l2) .map-rd.b0 { stroke-width: 3.3px; stroke-opacity: .65; }
+.map-svg.zoomable:not(.l2) .map-rd.b1 { stroke-width: 1.8px; }
+/* kleine Karten (Lageplan): Breiten in Kartenmaß, damit sie mit der Bildgröße mitgehen (Vorschaubild schmaler als Kachel) */
+.map-svg.compact .map-rd { vector-effect: none; }
+.map-svg.compact .map-rd.a0 { stroke-width: 7.5px; stroke-opacity: .75; }
+.map-svg.compact .map-rd.a1 { stroke-width: 3.8px; }
+.map-svg.compact .map-rd.b0 { stroke: #fffdf6; stroke-width: 3.4px; stroke-opacity: .9; }
+/* schmale zoombare Karte (Handy): Grundstufe etwas feiner */
+@container wibomap (max-width: 560px) {
+  .map-svg.zoomable:not(.l2) .map-rd.a0 { stroke-width: 3.2px; }
+  .map-svg.zoomable:not(.l2) .map-rd.a1 { stroke-width: 1.7px; }
+  .map-svg.zoomable:not(.l2) .map-rd.b0 { stroke-width: 2.5px; }
+  .map-svg.zoomable:not(.l2) .map-rd.b1 { stroke-width: 1.3px; }
+}
 .map-svg:not(.l2) .lod2, .map-svg:not(.l3) .lod3 { display: none; }
 .map-ct { font: 600 17px system-ui, sans-serif; fill: #2d3640; paint-order: stroke; stroke: #fbf8ef; stroke-width: 4px; stroke-linejoin: round; }
 .map-ct.cap { font-size: 21px; font-weight: 800; }
@@ -8265,6 +8287,12 @@ body.has-ticker .map-frame { --map-max-h: max(300px, calc(100dvh - var(--top-h, 
 .map-leg i.sz { background: radial-gradient(circle, #6b7280 0 3px, transparent 3.5px), transparent; border: 1.5px solid #6b7280; width: 14px; height: 14px; }
 .map-scale { height: 9px; border-radius: 5px; }
 .map-scale-l { display: flex; justify-content: space-between; margin: 2px 0 4px; color: var(--muted); }
+.map-rdleg { margin-top: 4px; }
+.map-leg i.rd { width: 22px; height: 5px; border-radius: 3px; }
+.map-leg i.rd.a { background: #f2a93b; box-shadow: 0 0 0 1.2px #7a4a1f; }
+.map-leg i.rd.b { background: #fbe9a8; box-shadow: 0 0 0 1.2px #8a7f6c; height: 4px; }
+.map-leg i.rd.l { background: #fffdf7; box-shadow: 0 0 0 1px #9a9080; height: 3px; }
+.map-leg i.rd.w { height: 0; border-radius: 0; border-top: 1.5px dashed #6f6556; }
 .map-foot { font-size: 11.5px; line-height: 1.4; }
 .map-foot p { margin: 2px 0 0; }
 .map-foot .map-leg { font-size: 11.5px; color: var(--text); }
