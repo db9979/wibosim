@@ -3,6 +3,16 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.205.0',
+    date: '2026-12-16',
+    title: 'reMarkable: Analystenmappe zum Ankreuzen, Woche in Notizen',
+    items: [
+      { type: 'neu', text: 'Die Analystenmappe endet mit einer Seite „Zum Ankreuzen“: auf die oder von der Merkliste, Kursalarm (steigt oder fällt um 5 bzw. 10 %, dazu eine Marke aus dem Fazit oder dem Kursziel) und „morgen in die Ordermappe aufnehmen“. Gilt erst nach Bestätigung im Spiel.' },
+      { type: 'neu', text: '„Morgen in die Ordermappe“: Die Aktie steht in der nächsten Ordermappe ganz oben, auch ohne Depot oder Merkliste (höchstens 5 Werte, 5 Handelstage vorgemerkt).' },
+      { type: 'neu', text: 'Der Wochenbericht am Samstag bringt deine handschriftlichen Tagebuchseiten der Woche als „Deine Woche in Notizen“ zurück. Im Spiel hat das Tagebuch eine Wochenansicht mit Blättern von Woche zu Woche.' },
+    ],
+  },
+  {
     version: '0.204.0',
     date: '2026-12-16',
     title: 'reMarkable: Beschlussbogen und Tageszahlen in der Vorstandsmappe',
