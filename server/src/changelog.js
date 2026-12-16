@@ -3,6 +3,14 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.200.1',
+    date: '2026-12-16',
+    title: 'Prüfung der Insidergeschäfte verlässlich',
+    items: [
+      { type: 'fix', text: 'Eine Prüfung der Handelssperre für Insidergeschäfte schlug gelegentlich fehl, weil alte Einträge aus der gedeckelten Liste herausfielen, und hielt 0.200.0 auf. Sie zählt jetzt nur neue Einträge; die Inhalte von 0.200.0 kommen mit dieser Version.' },
+    ],
+  },
+  {
     version: '0.200.0',
     date: '2026-12-16',
     title: 'Mehr Texte vom Sprachmodell',

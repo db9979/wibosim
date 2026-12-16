@@ -171,9 +171,9 @@ test("Directors' Dealings: Handelssperre, nur veröffentlicht, Häufung, Signal 
     // keine Geschäfte in der Sperre
     const t = L[1];
     t.fund.nextEarningsDay = g.day + 2;
-    const before = g.npcDeals.list.filter((x) => x.sym === t.symbol).length;
     g.day++; g.npcDeals.newDay();
-    assert.equal(g.npcDeals.list.filter((x) => x.sym === t.symbol).length, before, 'Sperre');
+    // die Liste ist gedeckelt (ältere Einträge fallen heraus), darum nur neue Einträge von heute zählen
+    assert.equal(g.npcDeals.list.filter((x) => x.sym === t.symbol && x.day === g.day).length, 0, 'Sperre');
     const st = g.npcDeals.stats;
     assert.ok(st.cluster > 0, 'Häufungen');
     const rate = st.right / st.informed;
