@@ -1056,6 +1056,17 @@ Aktionen wie oben über `POST /api/action` (bzw. WebSocket), nur der Gründer, A
   - `press`: `{list[], why, every, title: [min, max], text: [min, max], lock}`.
 - `firmInfo`/`company.firm` zusätzlich `info = {bridge, press[]}`: `bridge` nur notierte Firmen und grob (`rows` Grundgeschäft und
   Sondereffekte), `press[]` die letzten sechs (`mine`: selbst gemeldet).
+- `firmView.firm.daily` (Tageszahlen, nur Gründergruppe; `null` ohne Aufzeichnung): `{day, kind, kindLabel, sectorName, today, quarter,
+  prev, ratios, bench, hist[], dec[], closes[], hints[], insider}`. `today = {d, u, o, b, res, rev {rows[], of[]}, costs {bank, total,
+  opex, ebitda, lines[]}, k[], cash, fresh}` (€: `u` Umsatz, `o` operatives Ergebnis, `b` Buchungen des Tages, `res = o + b`; `costs.lines[]`
+  `{k, label, v}` mit `k`: `energie, forschung, wachstum, werbung, standorte, personal, betrieb, abschreibung, zinsen, steuern`,
+  Summe = `u − o`; `rev.rows` Summe = `u`, `rev.of` überschneidende „davon“-Angaben). `quarter = {label, n, per, left, u, o, b, plan
+  {u, o, uToDate, oToDate}, cons, proj {u, o, b, res, known, energy}, partial}`; `prev = {label, u, o, sp, days, perDay {u, o}}`;
+  `ratios`/`bench` je Umsatz-€ (`net, ebitda, opex, zins, da`; `bench.n` Zahl der Computerfirmen der Branche); `hist[] = {d, u, o, b,
+  fin, rep}` (letzte 30 Handelstage, `fin` = festgestellt, `rep` = Quartalsbericht); `dec[] = {d, text}` Beschlüsse im Zeitraum;
+  `closes[] = {r, label, day, n, days, full, u, o, sp, du, dop}`; `hints[] = {k, lvl: warn|hint|idea, title, text, area, gain}` (`gain`
+  € je Quartal oder `null`). Die Tage eines festgestellten Quartals (`full`) ergeben zusammen exakt Umsatz (`revenue` × 1 Mio.),
+  operatives Ergebnis (`op`) und Sondereffekte (`sp`) des Berichts. `firmInfo`/`company.firm` enthalten keine Tageszahlen.
 - `firmPress {title, text}` → `{firm}`: Pressemitteilung (Titel 5–80, Text 20–280 Zeichen, Prüfung wie Firmenbeschreibung, dazu keine
   Kennzahlen, Prognosen oder Empfehlungen), höchstens eine je `firmPressDays` Handelstage. Erscheint als Nachricht
   (`source: 'Pressemitteilung'`, `sentiment: 0`, `press: {text, by: 'firma'}`, ohne Kurswirkung) und bei notierten Firmen in der

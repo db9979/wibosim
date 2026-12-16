@@ -5522,6 +5522,45 @@ body.firm-own[data-view="gruender"] #vhead { display: none; }
 .fi-cash dd { margin: 0; font-variant-numeric: tabular-nums; }
 .fi-cash > div.tot { border-bottom: 1px solid var(--line); font-weight: 700; }
 .fi-cash > div.tot dt { color: var(--text); }
+/* Meine Firma: Tageszahlen (firmdaily.js) – Reiter „Geld“ und Zeile auf der Übersicht */
+.fd-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 0 12px; padding: 8px 12px; border-radius: var(--r-md); background: var(--panel2); border: 1px solid var(--line); font-size: 14px; }
+.fd-line > span { flex: 1 1 220px; min-width: 0; font-variant-numeric: tabular-nums; }
+.fd-line .icon { color: var(--muted); }
+.fd-sec { padding: 10px 0 4px; border-top: 1px solid var(--line); }
+.fd-sec:first-child { border-top: 0; padding-top: 0; }
+.fd-h { margin: 0 0 8px; font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.fd-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-bottom: 10px; }
+.fd-kpis .td-kpi > span { font-size: 12px; color: var(--muted); }
+.fd-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 4px 24px; }
+.fd-cols h4 { margin: 4px 0 2px; }
+.fd-list dt { min-width: 0; overflow-wrap: anywhere; }
+.fd-list dd { white-space: nowrap; }
+.fd-chart svg { display: block; width: 100%; height: 150px; }
+.fd-chart .fd-u { fill: var(--accent); }
+.fd-chart .fd-c { fill: color-mix(in srgb, var(--down) 80%, transparent); }
+.fd-chart .fd-pre .fd-u, .fd-chart .fd-pre .fd-c { opacity: .5; }
+.fd-chart .fd-dec { fill: color-mix(in srgb, var(--gold) 45%, transparent); }
+.fd-chart .fd-rep { stroke: var(--muted); stroke-width: .6; stroke-dasharray: 3 2; vector-effect: non-scaling-stroke; }
+.fd-chart .fd-hit { fill: transparent; }
+.fd-chart g:hover .fd-hit { fill: color-mix(in srgb, var(--text) 6%, transparent); }
+.fd-axis { display: flex; justify-content: space-between; margin-top: 2px; }
+.fd-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0; color: var(--muted); }
+.fd-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.fd-legend i { display: inline-block; width: 12px; height: 10px; border-radius: 2px; }
+.fd-legend .fd-k-u { background: var(--accent); }
+.fd-legend .fd-k-c { background: color-mix(in srgb, var(--down) 80%, transparent); }
+.fd-legend .fd-k-dec { width: 4px; background: color-mix(in srgb, var(--gold) 70%, transparent); }
+.fd-legend .fd-k-rep { width: 0; height: 12px; border-left: 2px dashed var(--muted); border-radius: 0; }
+.fd-legend .fd-k-pre { background: color-mix(in srgb, var(--accent) 50%, transparent); }
+.fd-t td:first-child { overflow-wrap: anywhere; }
+.fd-hints { display: flex; flex-direction: column; gap: 8px; }
+.fd-hints .btn { margin-top: 6px; }
+.fd-proj { margin-bottom: 4px; }
+@media (max-width: 560px) {
+  .fd-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fd-kpis .td-kpi > b { font-size: var(--fs-md, 16px); }
+  .fd-chart svg { height: 120px; }
+}
 .dep { white-space: nowrap; text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
 .fi-cal-go { border: 0; background: none; color: var(--accent); padding: 0 4px 0 0; min-width: 24px; min-height: 24px; display: inline-flex; align-items: center; cursor: pointer; }
 

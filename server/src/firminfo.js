@@ -64,8 +64,29 @@ export function expE(s) {
 export function noteBridge(pf, key, booked = 0, level = 0) {
   const k = KEYS.has(key) && key !== 'markt' ? key : 'sonst';
   const b = bstate(pf);
-  if (Number.isFinite(booked) && booked) { b.bk[k] = (b.bk[k] ?? 0) + booked; cashNote(pf, k, booked); }
+  if (Number.isFinite(booked) && booked) { b.bk[k] = (b.bk[k] ?? 0) + booked; cashNote(pf, k, booked); dayBook(pf, k, booked); }
   if (Number.isFinite(level) && level) b.lv[k] = (b.lv[k] ?? 0) + level;
+}
+
+/**
+ * Tageszahlen (firmdaily.js): Buchung dem heutigen Eintrag zuschreiben, nach einem Bericht bis zum nächsten Tagestakt
+ * vormerken. Hier statt in firmdaily.js, damit firminfo.js nicht von firmdaily.js abhängt (firmdaily liest firminfo).
+ * Eintrag: [Handelstag, Quartal, Umsatz, operatives Ergebnis, Buchungen, {Ursache: €}]
+ */
+function dayBook(pf, k, v) {
+  if (!pf || pf.status === 'closed') return;
+  const D = (pf.daily ??= { log: [], cr: null });
+  D.log ??= [];
+  const e = D.log.at(-1);
+  if (e && !(D.cr != null && e[1] <= D.cr)) {
+    e[4] = (e[4] ?? 0) + v;
+    e[5] ??= {};
+    e[5][k] = (e[5][k] ?? 0) + v;
+  } else {
+    D.pend ??= { b: 0, k: {} };
+    D.pend.b += v;
+    D.pend.k[k] = (D.pend.k[k] ?? 0) + v;
+  }
 }
 
 // ====================================================================== Kasse: Geldfluss je Quartal
@@ -209,14 +230,14 @@ function bridgePublic(pf) {
 const qdOf = (F) => Math.max(3, F.cfg.quarterDays ?? 21);
 const stepOf = (F) => Math.max(2, Math.round(qdOf(F) / 3));
 /** erwarteter Quartalsgewinn, wie ihn der Vorstand kennt: notiert ohne eigene Prognose und Ad-hoc-Meldungen (keine Insiderwahrheit) */
-function knownE(pf, s) {
+export function knownE(pf, s) {
   const f = s?.fund;
   if (!f) return 0;
   if (pf.status === 'listed') return (f.consensus / (1 + (pf.guideB ?? 0)) / (pf.qAdj ?? 1)) * s.shares;
   return expE(s);
 }
 /** vorhandene Hochrechnung: notiert die vertrauliche aus firmgov.js, Startup die feststehende Abweichung kurz vor den Zahlen */
-function projection(pf, s) {
+export function projection(pf, s) {
   if (pf.status === 'listed') return pf.preDay != null && Number.isFinite(pf.proj) ? pf.proj : null;
   const pre = s?.fund?.pre;
   return pre ? r2((1 + pre.surprise) / (pre.cutF ?? 1) - 1) : null;

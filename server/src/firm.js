@@ -55,6 +55,7 @@ import * as LEG from './firmlegacy.js';   // [Vermächtnis] Tradition, Chronik, 
 import * as NET from './firmnet.js';   // Einfluss statt Geld: Wirtschaftsrat, Mentor, Lieferketten der Lieferverträge
 import * as RK from './firmrisk.js';   // Risiko: Zinsaufschlag, Kreditauflagen und Bankgespräch, Preisschocks (BALANCING 36)
 import * as AN from './firmanlass.js';   // Vorstandsanlässe: wöchentliche Dilemmata mit Frist bis zum Abend (BALANCING 36)
+import * as DL from './firmdaily.js';   // Tageszahlen: Umsatz, Kosten und Ergebnis je Handelstag (nur Gründergruppe)
 import { clamp, cleanText, fmt, r2, rnd, uid } from './util.js';
 import { markPrice } from './offex.js';   // Bewertungskurs der Beteiligung (abends Mitte des Market Makers)
 import { SITZ_LISTE } from '../public/js/art/places.js';   // Firmensitze in Wiborien (Gründung, Bots)
@@ -178,6 +179,7 @@ export class Firms {
       C.shiftDays(pf, d);
       D.shiftDays(pf, d); BUY.shiftDays(pf, d);
       I.shiftDays(pf, d);
+      DL.shiftDays(pf, d);
       P.shiftDays(pf, d);
       P1.shiftDays(pf, d);   // Paket 1
       EXT.shiftDays(pf, d);   // [Paket Strategie]
@@ -719,6 +721,7 @@ export class Firms {
     EXT.quarter(this, pf, s);   // [Paket Strategie] Tarifrunde, Ausland, Töchter, Verantwortungs-Rating (fängt Fehler selbst)
     GR.quarter(this, pf, s);   // Langzeitprojekte und Firmenstufe (fängt Fehler selbst)
     try { I.reportEnd(this, pf, s, q); } catch (e) { console.warn('[firma/info]', pf.id, e.message); }
+    try { DL.close(this, pf, s, q); } catch (e) { console.warn('[firma/tageszahlen]', pf.id, e.message); }   // Tage des Quartals an die berichteten Zahlen anpassen
     try { P.reportEnd(this, pf, s, q, cred); } catch (e) { console.warn('[firma/note]', pf.id, e.message); }   // Quartalsnote, Glaubwürdigkeit
     try { AN.quarter(this, pf, s); RK.quarter(this, pf, s); } catch (e) { console.warn('[firma/risiko]', pf.id, e.message); }   // Folgen der Anlässe, Zinsen, Kreditauflagen
     P1.quarter(this, pf, s, q);   // Paket 1: Patente, Großkunden, Telefonkonferenz, Bewertungsabschlag
@@ -777,6 +780,7 @@ export class Firms {
       try {
         if (pf.status === 'startup' || pf.status === 'ipo') this.#startupDay(pf);
         else if (pf.status === 'listed') this.#listedDay(pf);
+        if (pf.status !== 'closed') DL.day(this, pf);   // Tageszahlen: Eintrag für heute (nach den Quartalszahlen, vor den Buchungen des Tages)
         if (pf.status !== 'closed') C.day(this, pf);
         if (pf.status !== 'closed') I.day(this, pf);   // Fristen melden, Zwischenstand
         if (pf.status !== 'closed') EXT.day(this, pf);   // [Paket Strategie]
@@ -1182,6 +1186,7 @@ export class Firms {
     const s = this.stockOf(pf);
     P1.onClose(this, pf);   // Paket 1: Lizenzen anderer enden, Patentstreit erledigt
     LEG.onClose(this, pf, reason);   // [Vermächtnis] Chronik abschließen, Raten entfallen
+    delete pf.daily;   // Tageszahlen: nur für laufende Firmen (hält den Spielstand klein)
     const listed = pf.status === 'listed';
     const payK = reason === 'aufgeloest' || (reason === 'admin' && !listed) ? 1 - DISSOLVE_COST : reason === 'insolvenz' ? 0 : 1;
     const what = END_TEXT[reason] ?? reason;
@@ -1553,6 +1558,7 @@ export class Firms {
       depth: C.on(this) && s?.fund && pf.status !== 'ipo' && pf.status !== 'closed' ? D.view(this, pf, p) : null,
       buy: C.on(this) && s?.fund && pf.status !== 'ipo' && pf.status !== 'closed' ? BUY.view(this, pf, p) : null,
       info: I.view(this, pf, p),
+      daily: (() => { try { return DL.view(this, pf); } catch (e) { console.warn('[firma/tageszahlen]', pf.id, e.message); return null; } })(),   // Tageszahlen (vertraulich)
       p1: C.on(this) && s?.fund ? P1.view(this, pf, p) : null,   // Paket 1
       play: C.on(this) ? P.view(this, pf, s) : null,
       plus: EXT.view(this, pf, p),   // [Paket Strategie]
