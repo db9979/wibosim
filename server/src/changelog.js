@@ -3,6 +3,16 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.204.0',
+    date: '2026-12-16',
+    title: 'reMarkable: Beschlussbogen und Tageszahlen in der Vorstandsmappe',
+    items: [
+      { type: 'neu', text: 'Die Vorstandsmappe enthält die Tageszahlen der eigenen Firma: Umsatz nach Herkunft, Kosten nach Art, Verlauf als Balken in Graustufen, Vergleich mit Plan und Branche, „Wo gegensteuern?“ und die Hochrechnung fürs Quartal.' },
+      { type: 'neu', text: 'Neues Formular Beschlussbogen (BB-…): nur die Hebel, die du gerade ändern darfst, mit festen Stufen zum Ankreuzen; der aktuelle Stand ist mit „jetzt“, die Empfehlung aus den Tageszahlen mit „empfohlen“ markiert. Er kommt mit der Vorstandsmappe, auf Wunsch auch täglich mit der Morgenausgabe (Einstellung, Vorgabe aus).' },
+      { type: 'besser', text: 'Angekreuzte Hebel werden wie bei der Ordermappe erst nach Bestätigung im Spiel umgesetzt, über dieselben Wege wie im Browser. Klappt etwas nicht (etwa schon im Quartal entschieden), bleibt der Vorschlag mit Grund offen. Nur für den Gründer sichtbar.' },
+    ],
+  },
+  {
     version: '0.203.2',
     date: '2026-12-16',
     title: 'Prüfung der Marktgesundheit verlässlich',
