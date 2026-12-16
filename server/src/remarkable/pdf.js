@@ -137,11 +137,15 @@ export class Layout {
     this.pageNo++;
     this.col = 0;
     this.top = this.M;
+    // Kopf, Fuß und Notizrand gehören nicht zu einer Spalte (inSpan: für die Prüfung des Satzspiegels in den Tests)
+    this.inSpan = true;
     if (this.pageNo > 1 && this.head) {
       const s = this.z(6.4);
-      this.text(this.head.toUpperCase(), this.M, this.M, F.b, s, C.ink, { characterSpacing: 0.5 });
       const r = `Seite ${this.pageNo}`;
-      this.text(r, this.W - this.M - this.width(r, F.r, s), this.M, F.r, s, C.grey);
+      const rw = this.width(r, F.r, s);
+      // lange Firmennamen: Kopfzeile mit Auslassung kürzen, damit sie nicht in die Seitenzahl läuft
+      this.text(fitText(this, this.head.toUpperCase(), F.b, s, this.W - 2 * this.M - rw - this.z(8), 0.5), this.M, this.M, F.b, s, C.ink, { characterSpacing: 0.5 });
+      this.text(r, this.W - this.M - rw, this.M, F.r, s, C.grey);
       this.rule(this.M, this.M + s + 3, this.W - this.M, 0.8, C.ink);
       this.top = this.M + s + 9;
     }
@@ -154,6 +158,7 @@ export class Layout {
       this.text(fitText(this, this.foot, F.r, s, this.W - 2 * this.M - rw), this.M, y, F.r, s, C.light);
       if (r) this.text(r, this.W - this.M - this.width(r, F.r, s), y, F.r, s, C.light);
     }
+    this.inSpan = false;
     this.y = this.top;
   }
   /** Notizrand: senkrechte Linie, Überschrift, feine Linien bis zur Fußzeile (auf jeder Seite gleich) */
@@ -171,10 +176,23 @@ export class Layout {
   }
   /** Platz für h in der laufenden Spalte, sonst nächste Spalte (bzw. Seite) */
   need(h) { if (this.y + h > this.bottom && this.y > this.top + 0.5) this.nextCol(); }
+  /**
+   * Block zusammenhalten, ohne viel Platz zu verschenken: passt er nicht mehr in den Rest der Spalte, wohl aber in eine
+   * ganze, springt er nur dann in die nächste Spalte, wenn der Rest klein ist (unter share der Spaltenhöhe). Sonst beginnt
+   * er hier und bricht um (Rückgabe true = umbrechen; der Block sorgt selbst für seine Mindestzeilen).
+   */
+  keepTogether(h, share = 0.3) {
+    const room = this.bottom - this.y, colH = this.bottom - this.top;
+    if (h <= room) return false;
+    if (h <= colH && room < colH * share) { this.nextCol(); return false; }
+    return true;
+  }
   /** Block über die ganze Breite: nur ganz oben in der ersten Spalte bzw. unter ihrem Inhalt, sonst neue Seite */
   span(h, draw) {
     if (this.col !== 0 || this.y + h > this.bottom) this.newPage();
+    this.inSpan = true;
     draw(this.M, this.y, this.fullW);
+    this.inSpan = false;
     this.y += h;
     this.top = this.y;
   }
@@ -258,7 +276,7 @@ export class Layout {
   kicker(text, o = {}) {
     const size = o.size ?? this.z(6.2);
     this.need(size * 1.6 + (o.keep ?? this.z(40)));
-    this.text(String(text).toUpperCase(), this.x(), this.y, F.b, size, o.color ?? C.accent, { characterSpacing: 0.45 });
+    this.text(fitText(this, String(text).toUpperCase(), F.b, size, this.colW, 0.45), this.x(), this.y, F.b, size, o.color ?? C.accent, { characterSpacing: 0.45 });
     this.y += size * 1.55;
   }
   /** Rubrikkopf: Linie, Rubrik, Unterzeile */
@@ -297,14 +315,21 @@ export class Layout {
     const rw = right ? this.width(right, F.sb, size, ['tnum']) : 0;
     const lw = this.colW - (rw ? rw + this.z(5) : 0);
     let ll = this.wrap(left, lf, size, lw, { hyph: false });
-    if (ll.length > (o.lines ?? 2)) { ll = ll.slice(0, o.lines ?? 2); ll[ll.length - 1] = fitText(this, `${ll.at(-1)} …`, lf, size, lw); }
-    const subs = (Array.isArray(o.sub) ? o.sub : [o.sub]).filter(Boolean).flatMap((x) => this.wrap(x, F.r, ss, this.colW).slice(0, 2));
+    const maxL = o.lines ?? 3;
+    if (ll.length > maxL) { ll = ll.slice(0, maxL); ll[ll.length - 1] = fitText(this, `${ll.at(-1)} …`, lf, size, lw); }
+    // Unterzeilen vollständig (höchstens acht je Eintrag, dann mit Auslassung) – nie stillschweigend abschneiden
+    const subs = (Array.isArray(o.sub) ? o.sub : [o.sub]).filter(Boolean).flatMap((x) => {
+      const sl = this.wrap(x, F.r, ss, this.colW);
+      if (sl.length > 8) { sl.length = 8; sl[7] = fitText(this, `${sl[7]} …`, F.r, ss, this.colW); }
+      return sl;
+    });
     const h = ll.length * size * 1.28 + subs.length * ss * 1.32 + this.z(3);
     this.need(h);
     ll.forEach((l, i) => this.text(l, this.x(), this.y + i * size * 1.28, lf, size, C.ink));
     if (right) this.text(right, this.x() + this.colW - rw, this.y, F.sb, size, o.rc ?? C.ink, { features: ['tnum'] });
     this.y += ll.length * size * 1.28;
-    for (const sline of subs) { this.text(sline, this.x(), this.y, F.r, ss, C.grey, { features: ['tnum'] }); this.y += ss * 1.32; }
+    // ohne Tabellenziffern: umbrochen wurde mit normaler Laufweite (Tabellenziffern sind breiter und liefen über den Rand)
+    for (const sline of subs) { this.text(sline, this.x(), this.y, F.r, ss, C.grey); this.y += ss * 1.32; }
     this.y += this.z(3);
     if (o.line !== false) this.rule(this.x(), this.y - this.z(1.8), this.x() + this.colW, 0.3, '#c8c8c8');
   }
@@ -325,6 +350,8 @@ export class Layout {
     const h = this.boxHeight(fill);
     const dx0 = this.dx, colW0 = this.colW;
     if (h > this.bottom - this.M - this.z(24)) { fill(); return; }   // zu groß für eine Spalte: ohne Fläche
+    // passt er nicht mehr, bliebe beim Sprung aber mehr als die halbe Spalte leer: hier ohne Fläche weiterfließen
+    if (this.y + h > this.bottom && this.bottom - this.y > (this.bottom - this.top) * 0.5) { fill(); this.y += this.z(3); return; }
     if (this.y + h > this.bottom) this.nextCol();   // auch ganz oben in der Spalte: der Kasten darf nicht in die Fußzeile ragen
     this.box(this.x(), this.y, this.colW, h - this.z(1), C.tint);
     Object.assign(this, { dx: dx0 + pad, colW: colW0 - 2 * pad });
@@ -406,33 +433,45 @@ export class Layout {
   }
 
   /**
-   * Waagerechte Balken um eine Nulllinie (atomar je Diagramm): rows [{label, v, text?, mark?}], o: {title, fmt}. Grün
+   * Waagerechte Balken um eine Nulllinie (zusammen, wenn es ohne viel Leerraum geht, sonst mit Fortsetzung in der nächsten Spalte): rows [{label, v, text?, mark?}], o: {title, fmt}. Grün
    * für positive, Rot für negative Werte; auf Graustufen-Geräten negative Balken schraffiert.
    */
   barChart(rows, o = {}) {
     const list = (rows ?? []).filter((r) => Number.isFinite(r.v));
     if (!list.length) return false;
     const z = (v) => this.z(v);
-    const ts = z(6.2), ls = z(6.2), bh = z(7.4), rowH = z(11.5);
+    const ts = z(6.2), ls = z(6.2), bh = z(7.4), rowH = z(11.5), ll = ls * 1.2;
     const fmt = o.fmt ?? ((v) => pct(v, 1));
     const title = o.title ? ts * 1.6 : 0;
-    // ganz in einer Spalte, wenn es hineinpasst (sonst wenigstens drei Balken mit der Überschrift)
-    const whole = title + list.length * rowH + z(4);
-    this.need(whole <= this.bottom - this.top ? whole : title + Math.min(list.length, 3) * rowH + z(4));
-    if (o.title) { this.text(String(o.title).toUpperCase(), this.x(), this.y, F.b, ts, C.ink, { characterSpacing: 0.4 }); this.y += title; }
+    const w = this.colW;
+    const labW = Math.min(w * 0.42, Math.max(...list.map((q) => this.width(q.label, F.r, ls))) + z(4));
+    const valW = Math.max(...list.map((q) => this.width(q.text ?? fmt(q.v), F.sb, ls, ['tnum']))) + z(3);
+    // lange Beschriftungen auf bis zu drei Zeilen statt abgeschnitten (danach erst Auslassung)
+    const labs = list.map((r) => {
+      const f = r.mark ? F.sb : F.r;
+      let l = this.wrap(r.label, f, ls, labW - z(3), { hyph: false });
+      if (l.length > 3) l = [l[0], l[1], fitText(this, `${l[2]} …`, f, ls, labW - z(3))];
+      return l;
+    });
+    const hs = labs.map((l) => Math.max(rowH, l.length * ll + z(4.1)));
+    const drawTitle = (more) => { if (o.title) { this.text(`${String(o.title).toUpperCase()}${more ? ' (FORTSETZUNG)' : ''}`, this.x(), this.y, F.b, ts, C.ink, { characterSpacing: 0.4 }); this.y += title; } };
+    // ganz zusammen, wenn es in eine Spalte passt und dafür nicht viel Platz frei bliebe; sonst hier beginnen (mindestens drei Balken)
+    const whole = title + hs.reduce((a, b) => a + b, 0) + z(4);
+    if (this.keepTogether(whole, 0.3)) this.need(title + hs.slice(0, 3).reduce((a, b) => a + b, 0) + z(4));
+    drawTitle(false);
     const max = Math.max(...list.map((r) => Math.abs(r.v)), 1e-9);
     const anyNeg = list.some((r) => r.v < 0), anyPos = list.some((r) => r.v > 0);
-    for (const r of list) {
-      this.need(rowH);
-      const x = this.x(), w = this.colW;
-      const labW = Math.min(w * 0.42, Math.max(...list.map((q) => this.width(q.label, F.r, ls))) + z(4));
-      const valW = Math.max(...list.map((q) => this.width(q.text ?? fmt(q.v), F.sb, ls, ['tnum']))) + z(3);
+    list.forEach((r, i) => {
+      const rh = hs[i];
+      if (this.y + rh > this.bottom && this.y > this.top + 0.5) { this.nextCol(); drawTitle(true); }
+      const x = this.x();
       const bx = x + labW, bw = w - labW - valW;
       const zero = anyNeg && anyPos ? bx + bw / 2 : anyNeg ? bx + bw : bx;
       const span = anyNeg && anyPos ? bw / 2 : bw;
       const len = Math.max(0.8, Math.abs(r.v) / max * span);
-      const y = this.y;
-      this.text(fitText(this, r.label, r.mark ? F.sb : F.r, ls, labW - z(3)), x, y + (bh - ls) / 2, r.mark ? F.sb : F.r, ls, C.ink);
+      const y = this.y + (rh - rowH) / 2;
+      const f = r.mark ? F.sb : F.r;
+      labs[i].forEach((l, k) => this.text(l, x, y + (bh - ls) / 2 + (k - (labs[i].length - 1) / 2) * ll, f, ls, C.ink));
       if (!this.dry) {
         const d = this.doc;
         const bx0 = r.v >= 0 ? zero : zero - len;
@@ -442,8 +481,8 @@ export class Layout {
       }
       const t = r.text ?? fmt(r.v);
       this.text(t, x + w - this.width(t, F.sb, ls, ['tnum']), y + (bh - ls) / 2, F.sb, ls, dirColor(r.v), { features: ['tnum'] });
-      this.y += rowH;
-    }
+      this.y += rh;
+    });
     this.y += z(3);
     return true;
   }
@@ -740,9 +779,10 @@ function drawKurier(L, m, imgs, marks) {
 }
 
 /** Text auf eine Breite kürzen */
-export function fitText(L, t, f, s, w) {
+export function fitText(L, t, f, s, w, spacing = 0) {
   let x = String(t);
-  while (x.length > 3 && L.width(x, f, s) > w) x = `${x.slice(0, -2).trimEnd()}…`;
+  // spacing: Zeichenabstand (characterSpacing), den widthOfString nicht mitzählt
+  while (x.length > 3 && L.width(x, f, s) + spacing * x.length > w) x = `${x.slice(0, -2).trimEnd()}…`;
   return x;
 }
 

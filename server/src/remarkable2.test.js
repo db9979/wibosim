@@ -152,6 +152,101 @@ test('PDF-Satz im Worker-Thread: gleiches Ergebnis, Hauptthread frei', { timeout
   J.stopPdfWorker();
 });
 
+// ================================================================ Satzspiegel und Seitenfluss
+/** extreme Inhalte: sehr lange Firmennamen und Wörter, viele Einträge (Tabellen, Listen, Tagesordnung) */
+function extremeModels(src) {
+  const m = structuredClone(src);
+  const LONG = 'Nordwiborische Wasserstoff- und Energieinfrastruktur-Beteiligungsgesellschaft Kutterbrück-Süd';
+  const WORD = 'Donaudampfschifffahrtsgesellschaftskapitänsmützenfabrik';
+  const n = (k, f) => Array.from({ length: k }, (_, i) => f(i));
+  const a = m.abend;
+  a.player = 'Maximiliane Friederike von Hohenstein-Wiboriental';
+  a.rows = n(16, (i) => ({ sym: `SYM${i}`, name: `${LONG} ${i}`, qty: 99999, px: 123456.78, ch: (i - 8) * 0.7 || 0.3, value: 123456789, dayEur: -1234567 }));
+  a.winners = a.rows.filter((r) => r.ch > 0).slice(0, 4); a.losers = a.rows.filter((r) => r.ch < 0).slice(0, 4);
+  a.orders = n(14, (i) => ({ when: '09:15', side: i % 2 ? 'Verkauf' : 'Kauf', sym: `LANGSYM${i}`, name: LONG, qty: 123456789, px: 123456.78, realized: i % 2 ? -1234567.89 : 9876543.21 }));
+  a.sectors = n(14, (i) => ({ label: `Branche ${i} und ${WORD}`, v: (i - 7) * 0.5 }));
+  a.why = { ...(a.why ?? {}), index: a.index, text: 'Die Kurse bewegten sich, weil viele Anleger umschichteten. '.repeat(8), contrib: n(6, () => ({ name: LONG, change: 1.2 })), stocks: n(8, (i) => ({ name: `${LONG} ${i}`, change: i - 4, mine: i % 2 ? 'Depot' : '', text: 'Kurstreiber waren neue Zahlen und die Lage der Branche. '.repeat(6) })) };
+  a.tomorrow = { label: 'Donnerstag, 17. Dezember', items: n(12, (i) => ({ when: '09:00', kind: 'Quartalszahlen', title: `${LONG} legt Quartalszahlen vor ${i}`, detail: `${WORD} ${WORD}`, mine: i % 3 ? '' : 'Depot' })), more: 30 };
+  const w = m.wochenbericht;
+  w.ranking.top = n(5, (i) => ({ name: `${WORD}${i}`, pct: 3 - i, me: false }));
+  w.moves = n(12, (i) => ({ label: `SYM${i}${WORD}`, v: (i - 6) * 0.9 || 0.2 }));
+  const dec = (i, s) => ({ name: LONG, sym: `SYM${i}`, pnl: s * (i + 1) * 1234.5, pct: 12.3, qty: 99999, side: 'long', when: 'Mittwoch 14:22' });
+  w.trades = { closed: 6, wins: 3, realized: 4000, best: n(3, (i) => dec(i, 1)), worst: n(3, (i) => dec(i, -1)) };
+  w.lesson = { title: `${WORD} `.repeat(3), text: 'Sehr langer Lernimpuls zum eigenen Handeln. '.repeat(14), from: 'Trade-Auswertung' };
+  const mp = m.mappe;
+  mp.head.name = LONG; mp.head.sector = `${mp.head.sector} und ${WORD}`;
+  mp.desc = 'Beschreibung des Unternehmens. '.repeat(25); mp.model = 'Geschäftsmodell mit vielen Teilen. '.repeat(18);
+  mp.products = n(6, (i) => `${WORD} Produktlinie ${i} mit sehr langer Bezeichnung und Zusatz`);
+  mp.chances = n(6, () => 'Chance auf mehr Umsatz. '.repeat(10)); mp.risks = n(6, () => 'Risiko durch Wettbewerb. '.repeat(10));
+  mp.milestones = n(8, (i) => ({ year: 1990 + i, text: `${WORD} Meilenstein `.repeat(4) }));
+  mp.chronicle = n(14, (i) => ({ when: '12. Dezember 2026', title: `${LONG} – Ereignis ${i}`, text: 'Chronik eines Ereignisses. '.repeat(9) }));
+  if (mp.analysts) mp.analysts.ratings = n(20, (i) => ({ firm: `${LONG} Research ${i}`, rating: 'Kaufen', target: 123456.78 }));
+  mp.peers = n(6, (i) => ({ symbol: `PEER${i}`, name: LONG, pe: 12.3, mcap: 1.2e12 }));
+  mp.news = n(6, (i) => ({ title: `${LONG} meldet ${WORD} ${i}`, when: '12. Dezember 2026' }));
+  mp.fazit = 'Fazit mit vielen Sätzen. '.repeat(45);
+  const pr = m.prospekt;
+  pr.company.name = LONG; pr.company.sector = `${pr.company.sector} und ${WORD}`;
+  Object.assign(pr, { desc: mp.desc, model: mp.model, products: mp.products, risks: mp.risks, chances: mp.chances, milestones: mp.milestones.slice(0, 6), prospectusText: 'Prospekttext. '.repeat(100) });
+  pr.uses = n(6, (i) => ({ label: `${WORD} ${i}`, text: 'Verwendung des Erlöses. '.repeat(8), pct: 10 + i }));
+  const hv = m.hv;
+  hv.company.name = LONG;
+  hv.items = n(12, (i) => ({ n: i + 1, key: `k${i}`, title: `${WORD} Beschlussfassung über ${LONG} ${i}`, desc: 'Beschlussvorschlag der Verwaltung. '.repeat(11), avwWhy: 'Begründung der Leitlinie. '.repeat(8), avw: 'Ja', advice: 'Nein', p: 55, counter: false, mine: i % 2 ? 'Ja' : '' }));
+  const v = m.vorstand;
+  v.firm.name = LONG;
+  v.cal = n(10, (i) => ({ in: i, title: `${WORD} Frist ${i}`, detail: 'Detail zur Frist. '.repeat(6), level: i % 3 ? '' : 'warn' }));
+  v.todo = n(8, (i) => ({ title: `${LONG} Aufgabe ${i}`, detail: 'Aufgabe mit Erklärung. '.repeat(7) }));
+  v.holders = n(8, (i) => ({ name: WORD.slice(0, 30), role: 'Gründerin und Vorständin für Finanzen und Strategie', pct: 12.5, me: i === 0 }));
+  v.decisions = n(6, () => ({ text: 'Beschluss der Gründergruppe. '.repeat(6) }));
+  return m;
+}
+
+test('Satzspiegel: kein Text über Seiten- oder Spaltenrand, keine halb leeren Seiten, nichts gekappt – realistisch und extrem, Move und Pro', { timeout: 240_000 }, async (t) => {
+  if (!(await P.pdfReady())) { t.skip('pdfkit nicht installiert'); return; }
+  const { g, a, picks, ipo, hv } = await world();
+  const real = {
+    abend: D.abendModel(g, a), wochenbericht: D.wochenberichtModel(g, a), mappe: D.mappeModel(g, picks[0], a),
+    prospekt: D.prospektModel(g, ipo.id, a), hv: D.hvModel(g, hv.id, a), vorstand: D.vorstandModel(g, a),
+  };
+  // Die Modelle kürzen lange Texte bewusst (clip, „ …“ am Ende) – geprüft wird hier nur der Satz: Modell-Auslassungen weg
+  const unclip = (x) => (typeof x === 'string' ? x.replace(/ …$/, '.') : Array.isArray(x) ? x.map(unclip) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, unclip(v)])) : x);
+  const sets = { realistisch: unclip(real), extrem: extremeModels(real) };
+  // jede gezeichnete Textzeile mitschreiben (Lage, Breite, Spalte)
+  const orig = P.Layout.prototype.text;
+  let rec = null;
+  P.Layout.prototype.text = function (txt, x, y, f, size, color, o = {}) {
+    if (!this.dry && txt && rec) {
+      const sp = o.characterSpacing ?? 0;
+      rec.push({ p: this.pageNo, t: String(txt), x, y, size, sp, w: this.width(txt, f, size, o.features) + sp * String(txt).length, L: this, colR: this.inSpan ? null : this.M + this.col * this.pitch + this.dx + this.colW, rail: this.railW ? this.W - this.M - this.railW : null });
+    }
+    return orig.call(this, txt, x, y, f, size, color, o);
+  };
+  try {
+    for (const [set, models] of Object.entries(sets)) {
+      for (const [kind, m] of Object.entries(models)) {
+        for (const dev of ['move', 'pro']) {
+          rec = [];
+          const r = await M.DRAW[kind](m, { dev });
+          const tag = `${set}/${kind}/${dev}`;
+          const fill = new Map();
+          for (const e of rec) {
+            const L = e.L, tol = 0.6;
+            const where = `${tag} Seite ${e.p}: „${e.t.slice(0, 50)}“`;
+            assert.ok(e.x >= L.M - tol && e.x + e.w <= L.W - L.M + tol, `${where} über den Seitenrand (x ${e.x.toFixed(1)}, Breite ${e.w.toFixed(1)})`);
+            assert.ok(e.y >= L.M - tol && e.y + e.size <= L.H - L.M + 2.5, `${where} über Kopf- oder Fußrand`);
+            const inRail = e.rail != null && e.x >= e.rail - 1;
+            if (e.colR != null && !inRail) assert.ok(e.x + e.w <= e.colR + tol, `${where} über den Spaltenrand um ${(e.x + e.w - e.colR).toFixed(1)} pt`);
+            // realistische Inhalte: Fließtext, Tabellen und Listen vollständig; Auslassung nur in Kopf- und Dachzeilen
+            if (set === 'realistisch' && !e.sp) assert.ok(!e.t.includes('…'), `${where} gekürzt`);
+            if (!inRail && e.y + e.size < L.bottom + 1) fill.set(e.p, Math.max(fill.get(e.p) ?? 0, (e.y + e.size - L.M) / (L.bottom - L.M)));
+          }
+          // jede Seite außer der letzten mindestens zu 55 % gefüllt (gemessen an der tiefsten Textzeile)
+          for (let p = 1; p < r.pages; p++) assert.ok((fill.get(p) ?? 0) >= 0.55, `${tag}: Seite ${p} nur zu ${Math.round((fill.get(p) ?? 0) * 100)} % gefüllt`);
+        }
+      }
+    }
+  } finally { P.Layout.prototype.text = orig; }
+});
+
 // ================================================================ Handbuch als EPUB
 test('Handbuch als EPUB 3: mimetype zuerst und unkomprimiert, container.xml, nav mit Inhaltsverzeichnis, Verweise, unter 1 MB', () => {
   const r = E.handbuchEpub({ version: '9.9.9', now: Date.UTC(2026, 11, 15) });

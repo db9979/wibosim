@@ -140,8 +140,33 @@ test('Neustart während einer Volatilitätsunterbrechung: die Auktion wird danac
   assert.equal(g2.players.get(a.id).positions[s.symbol]?.qty, 10, 'die Market-Order wird in der Auktion ausgeführt');
 });
 
+/** kleiner Zufallsgenerator mit Startwert (Mulberry32) – feste Zufallspfade für Tests, die vom Marktgeschehen abhängen */
+function mulberry32(a) {
+  return () => {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const SEED_HEBEL = 20261216;
+// Bots, Rauschen und Volatilitätsunterbrechungen hängen am Zufall: mit festem Startwert (und fester Wanduhr) läuft der Test
+// allein immer denselben Pfad. Im Gesamtlauf der Datei bleibt ein Rest Abhängigkeit von den Tests davor (fortlaufende
+// Nummern, Zustand der Module) – darum fängt der Test zusätzlich ab, dass die Schutzfrist in einer Auktion oder nach
+// Handelsschluss endet (dort ruht der Handel mit Hebelprodukten zu Recht).
 test('Hebelprodukte: eigener Kursschub im Basiswert bringt beim Verkauf des Scheins nichts; Emissionsvolumen ist begrenzt', async (tc) => {
+  const rnd = Math.random, realNow = Date.now;
+  Math.random = mulberry32(SEED_HEBEL);
+  // auch die Wanduhr fest: Teile des Spiels stempeln mit Date.now (Ordern, Meldungen) – unter Last wären es andere Werte
+  const wall = { t: Date.UTC(2026, 0, 5, 7, 0) };
+  Date.now = () => wall.t;
+  try { await hebelSchub(tc, wall); } finally { Math.random = rnd; Date.now = realNow; }
+});
+async function hebelSchub(tc, wall) {
   const { g, ps: [m, other], clock } = await world(['Schieber', 'Zuschauerin']);
+  // Wanduhr läuft ab hier mit der Spieluhr
+  Object.defineProperty(wall, 't', { get: () => clock.t });
   const d = g.derivs;
   const u = 'GRNH';
   const s = g.stocks.get(u);
@@ -170,6 +195,13 @@ test('Hebelprodukte: eigener Kursschub im Basiswert bringt beim Verkauf des Sche
   // nach Ablauf der Schutzfrist gilt wieder der normale Kurs
   for (let i = 0; i < 4000 && d.touchRef(m.id, u); i++) { clock.t += 1000; g.tick(); }
   assert.ok(!d.quote(t.x, { pid: m.id }).guarded, 'die Schutzfrist läuft ab');
+  // Der Zeitlauf endet, wo die Schutzfrist endet – je nach Zufallspfad (Größe des Schubs, Nachlegen, Abklingen) auch in einer
+  // Auktion oder nach Handelsschluss. Dort ruht der Handel mit Hebelprodukten zu Recht: bis zum fortlaufenden Handel weiter.
+  const untilContinuous = () => {
+    for (let i = 0; i < 4000 && g.ex.status(s) !== 'continuous'; i++) { clock.t += 1000; g.tick(); }
+    assert.equal(g.ex.status(s), 'continuous', 'Testvoraussetzung: fortlaufender Handel im Basiswert');
+  };
+  untilContinuous();
   // Emissionsvolumen je Spieler und Basiswert
   other.cash = 50_000_000;
   const mult = settings.game.derivDepthMult;
@@ -182,12 +214,14 @@ test('Hebelprodukte: eigener Kursschub im Basiswert bringt beim Verkauf des Sche
   let err = null;
   for (let i = 0; i < 400 && !err; i++) {
     try { g.placeDeriv(other, { id: far.x.id, side: 'buy', qty: Math.min(n, Math.floor(20_000 / q.ask)), ack: true, key: `k${i}` }); } catch (e) { err = e; }
+    // Auktion oder Handelsschluss mitten in der Kaufserie: kein Ergebnis zur Grenze – weiter im fortlaufenden Handel
+    if (err && g.ex.status(s) !== 'continuous' && !/Emissionsvolumen/.test(err.message)) { err = null; untilContinuous(); }
   }
   const cap = d.cap(u), used = d.exposure(other.id, u);
   settings.game.derivDepthMult = mult;
   assert.match(err?.message ?? '', /Emissionsvolumen ausgeschöpft/);
   assert.ok(used <= cap * 1.001, 'Grenze wird eingehalten');
-});
+}
 
 test('Kauf, der erst einen Leerverkauf eindeckt und dann long geht: läuft durch alle Preisstufen, Buch nie gekreuzt', async () => {
   const { g, ps: [a, b] } = await world(['Eindeckerin', 'Verkaeufer']);
