@@ -154,7 +154,13 @@ Firmensitze und Orte (Stufen 3 und 4) hängen sich später an dasselbe Nachholen
   `<img src="/img/gen/<sha256>.jpg" loading="lazy">` (füllend, `object-fit: cover`) mit derselben Bildbeschreibung
   (`aria-label` aus `sceneLabel`) und der Wetterebene zur Tageszeit des Fotos: still (`.wst`) und bewegt (`fx/wxanim.js`,
   bei Fotos nur Regen, Schnee, Nebel und Blitzschein – keine Wolken oder Lichter, die zur Zeichnung gehören).
-- Lädt das Foto nicht, ersetzt der Platzhalter es durch die gezeichnete Szene.
+- Lädt das Foto nicht (Server startet gerade neu, Netz weg), ersetzt der Platzhalter es durch die gezeichnete Szene; nach
+  einer Minute versucht die nächste Darstellung das Foto wieder. Ein vorhandenes Foto bleibt also, bis es verworfen oder
+  gelöscht ist.
+- Kommt dieselbe Meldung mehrfach (gleiche Überschrift, z. B. aus mehreren Feeds oder nach einem Neustart), übernimmt die
+  Kopie das vorhandene Foto ohne neue Anfrage (`#twin`); „Verwerfen“ nimmt es allen Kopien.
+- Auch die Meldungen auf der Firmenseite (Porträt, `portrait.js`) tragen `gimg`/`gtod`.
+- Die Galerie im Admin-Bereich zeigt zuerst die 12 neuesten Bilder, weitere mit „… weitere zeigen“.
 - `newsImg` aktualisiert Nachrichtenliste, „Mein Tag“, Briefing, Firmenseite (`press.js`) und den offenen Lesemodus
   (`newsread.js`) ohne Neuladen.
 - Spieler können die Fotos unter Profil → Einstellungen → Darstellung abschalten („Fotos vom Bildmodell“, je Gerät, Standard an).

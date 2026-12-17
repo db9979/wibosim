@@ -174,9 +174,16 @@ function galleryBody() {
   if (!data) return '<p class="muted">Lade …</p>';
   const c = data.counts ?? {};
   if (!data.gallery.length) return '<p class="muted">Noch keine Bilder. Sobald das Bildmodell an ist, entsteht zu jeder neuen Meldung und zur Titelseite jeder Zeitungsausgabe ein Bild.</p>';
+  const list = data.gallery.slice(0, shown);
+  const more = data.gallery.length - list.length;
   return `<p class="small muted">${int(c.ok ?? 0)} sichtbar · ${int(c.verworfen ?? 0)} verworfen · ${int(c.fehler ?? 0)} Fehler. Bilder zu Meldungen und zur Zeitung werden nach 30 Tagen gelöscht.</p>
-    <div class="adm-tiles bild-grid">${data.gallery.map(tile).join('')}</div>`;
+    <div class="adm-tiles bild-grid">${list.map(tile).join('')}</div>
+    ${more > 0 || shown > GALLERY_STEP ? `<div class="btn-row">${more > 0 ? `<button type="button" class="btn ghost small" data-a="bildMore">${int(Math.min(more, GALLERY_STEP))} weitere zeigen</button>` : ''}${shown > GALLERY_STEP ? '<button type="button" class="btn ghost small" data-a="bildLess">Weniger zeigen</button>' : ''}</div>` : ''}`;
 }
+/** Galerie: zuerst nur die neuesten GALLERY_STEP Bilder, damit die Seite nicht überläuft */
+const GALLERY_STEP = 12;
+let shown = GALLERY_STEP;
+function galleryRedraw() { const g = $('#bildGallery'); if (g) g.innerHTML = galleryBody(); }
 async function act(op, id) {
   try {
     if (op === 'reject') {
@@ -198,6 +205,8 @@ export function bildClick(a) {
   if (k === 'bildReload') loadBild();
   else if (k === 'bildTest') runTest();
   else if (k === 'bildBackfill') runBackfill();
+  else if (k === 'bildMore') { shown += GALLERY_STEP; galleryRedraw(); }
+  else if (k === 'bildLess') { shown = GALLERY_STEP; galleryRedraw(); $('#bildGallery')?.scrollIntoView({ block: 'nearest' }); }
   else if (k === 'bildSave') save();
   else if (k === 'bildReject') act('reject', a.dataset.id);
   else if (k === 'bildRegen') act('regen', a.dataset.id);

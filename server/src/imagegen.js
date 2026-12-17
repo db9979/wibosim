@@ -158,7 +158,27 @@ export class ImageGen {
   /** Neue Meldung in der Liste (game.addNews): Bild bestellen, wenn eingeschaltet */
   onNews(n) {
     if (!n?.id || !n.title || n.gimg || !this.active('news')) return false;
+    if (this.#twin(n)) return false;
     return !!this.enqueue({ kind: 'news', ref: String(n.id) });
+  }
+
+  /**
+   * Dieselbe Meldung kommt oft mehrfach (mehrere Feeds, Neustart): Hat eine Meldung mit derselben Überschrift schon ein
+   * Foto, bekommt die neue es sofort – ohne Anfrage ans Bildmodell und ohne das Stundenbudget zu belasten. → true, wenn angehängt
+   */
+  #twin(n) {
+    const t = String(n.title ?? '').trim().toLowerCase();
+    if (!t) return false;
+    const src = (this.g.news ?? []).find((x) => x !== n && x?.gimg && FILE_RE.test(x.gimg) && String(x.title ?? '').trim().toLowerCase() === t);
+    if (!src) return false;
+    const sha = src.gimg.slice(0, 64);
+    const row = this.db.prepare("SELECT id FROM genimages WHERE sha256 = ? AND status = 'ok' AND bytes IS NOT NULL ORDER BY id DESC LIMIT 1").get(sha);
+    if (!row) return false;
+    n.gimg = src.gimg;
+    n.gtod = src.gtod;
+    this.g.metaDirty = true;
+    try { this.broadcast({ type: 'newsImg', id: n.id, gimg: n.gimg, gtod: n.gtod }); } catch (e) { console.warn('[bildmodell]', e.message); }
+    return true;
   }
 
   /**
@@ -220,6 +240,7 @@ export class ImageGen {
         if (rows.some((r) => r.status === 'verworfen' && r.checkedBy === 'admin' && r.reason !== 'ersetzt')) continue;
         const ok = rows.find((r) => r.status === 'ok' && r.has);
         if (ok) { this.#attach(n, `${ok.sha256}.jpg`, ok.tod ?? 'day', Number(ok.id)); continue; }
+        if (this.#twin(n)) continue;
         out.open++;
         if (free <= 0 || this.#recentMiss(rows)) continue;
         if (this.enqueue({ kind: 'news', ref: String(n.id), backfill: true })) { out.queued++; free--; }
@@ -563,12 +584,14 @@ export class ImageGen {
       return;
     }
     if (kind !== 'news') return;
-    const item = (this.g.news ?? []).find((x) => String(x?.id) === String(ref));
-    if (!item || item.gimg !== file) return;
-    delete item.gimg;
-    delete item.gtod;
-    this.g.metaDirty = true;
-    try { this.broadcast({ type: 'newsImg', id: item.id, gimg: null }); } catch (e) { console.warn('[bildmodell]', e.message); }
+    // die Meldung selbst und Kopien derselben Meldung, die das Foto übernommen haben (#twin)
+    for (const item of this.g.news ?? []) {
+      if (item?.gimg !== file) continue;
+      delete item.gimg;
+      delete item.gtod;
+      this.g.metaDirty = true;
+      try { this.broadcast({ type: 'newsImg', id: item.id, gimg: null }); } catch (e) { console.warn('[bildmodell]', e.message); }
+    }
   }
 
   /** Testbild (neutrale Beschreibung, auch bei ausgeschaltetem Bildmodell; zählt aufs Stundenbudget) */

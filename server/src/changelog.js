@@ -3,6 +3,15 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.215.2', date: '2026-12-17', title: 'Fotos bleiben stehen',
+    items: [
+      { type: 'fix', text: 'Ein Foto vom Bildmodell, das kurz nicht geladen werden konnte (etwa während eines Neustarts des Servers), fiel bis zum Neuladen der Seite auf das gezeichnete Bild zurück. Jetzt wird es nach einer Minute wieder versucht.' },
+      { type: 'fix', text: 'Die Meldungen auf der Firmenseite zeigen jetzt auch die Fotos vom Bildmodell statt immer der Zeichnung.' },
+      { type: 'besser', text: 'Kommt dieselbe Meldung mehrfach (gleiche Überschrift aus mehreren Quellen), übernimmt sie das vorhandene Foto sofort, ohne neue Anfrage ans Bildmodell – das schont das Stundenbudget.' },
+      { type: 'besser', text: 'Admin, Bereich Bildmodell: Die Galerie zeigt zuerst die 12 neuesten Bilder, weitere auf Knopfdruck.' },
+    ],
+  },
+  {
     version: '0.215.1', date: '2026-12-17', title: 'reMarkable: Handbuch kommt wieder an',
     items: [
       { type: 'fix', text: 'reMarkable: Das Handbuch kam nicht an, weil das Erstellen des großen PDFs (über 300 Seiten) auf dem Server länger als das Zeitlimit brauchte. Es darf jetzt bis zu 5 Minuten dauern, das Hochladen bis zu 4 Minuten.' },

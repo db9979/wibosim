@@ -64,7 +64,7 @@ function world(cfgOver = {}, model) {
   return { g, gen, cfg, sent, store };
 }
 let nid = 0;
-const item = (o = {}) => ({ id: `sim-${++nid}`, title: 'Werk in Wiborien nimmt Betrieb auf', source: 'Wirtschaftsdienst Wiborien', ts: Date.now(), sentiment: 0.3, sectors: ['industry'], ...o });
+const item = (o = {}) => ({ id: `sim-${++nid}`, title: `Werk in Wiborien nimmt Betrieb auf (${nid})`, source: 'Wirtschaftsdienst Wiborien', ts: Date.now(), sentiment: 0.3, sectors: ['industry'], ...o });
 async function addAndWait(w, n) {
   w.g.news.unshift(n);
   w.gen.onNews(n);

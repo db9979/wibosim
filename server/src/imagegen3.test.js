@@ -137,3 +137,24 @@ test('Nachholen: vorhandenes Foto ohne Verweis wird sofort angehängt, ohne neue
   assert.equal(g.news[0].gimg, file);
   assert.equal(m.gens().length, n);
 });
+
+test('Doppelte Meldung (gleiche Überschrift) übernimmt das vorhandene Foto ohne Anfrage; Verwerfen nimmt es beiden', async () => {
+  const m = await mockModel();
+  const { g, gen, sent } = world({}, m);
+  const a = newsOf('d1', 'Konflikt im Ausland verunsichert die Börse Wiboriens');
+  g.news.push(a);
+  gen.onNews(a);
+  await gen.drain();
+  assert.ok(a.gimg);
+  const n = m.gens().length;
+  const b = newsOf('d2', '  Konflikt im Ausland verunsichert die Börse Wiboriens ');
+  g.news.unshift(b);
+  assert.equal(gen.onNews(b), false, 'kein neuer Auftrag');
+  assert.equal(b.gimg, a.gimg);
+  assert.equal(m.gens().length, n);
+  assert.ok(sent.some((x) => x.type === 'newsImg' && x.id === 'd2' && x.gimg === a.gimg));
+  const id = gen.adminView().gallery.find((x) => x.ref === 'd1' && x.status === 'ok').id;
+  gen.adminAct({ name: 'Admin' }, id, 'reject', 'Test');
+  assert.equal(a.gimg ?? null, null);
+  assert.equal(b.gimg ?? null, null, 'Kopie verliert das Foto auch');
+});

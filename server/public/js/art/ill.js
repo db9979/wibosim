@@ -114,7 +114,7 @@ export function svgFor(p) {
  * sobald es sichtbar wird. o: { cls, tag, label, eager, big (große Detailstufe ohne sofortiges Zeichnen) }
  */
 export function illHtml(p, o = {}) {
-  if (p?.gimg && genOn() && !gfail.has(p.gimg)) return photoHtml(p, o);
+  if (p?.gimg && genOn() && !failedNow(p.gimg)) return photoHtml(p, o);
   if (p?.gimg) p = basePlan(p);
   const k = keyOf(p);
   plans.set(k, p);
@@ -144,7 +144,11 @@ const GEN_KEY = 'genPhotos';
 /** Fotos vom Bildmodell zeigen? (Einstellung „Darstellung“, je Gerät) */
 export const genOn = () => store.get(GEN_KEY, true) !== false;
 export function setGenOn(on) { store.set(GEN_KEY, !!on); if (hasDom) document.dispatchEvent(new CustomEvent('wibo:genphoto', { detail: { on: !!on } })); }
-const gfail = new Set();   // Fotos, die nicht geladen werden konnten (bis zum Neuladen der Seite)
+// Fotos, die gerade nicht geladen werden konnten (Server startet neu, Netz weg): Zeitpunkt des Fehlers. Nach GFAIL_MS
+// versucht die nächste Darstellung das Foto wieder – ein vorhandenes Foto fällt so nicht dauerhaft auf die Zeichnung zurück.
+const gfail = new Map();
+const GFAIL_MS = 60_000;
+const failedNow = (f) => { const t = gfail.get(f); if (t === undefined) return false; if (Date.now() - t < GFAIL_MS) return true; gfail.delete(f); return false; };
 const GEN_RE = /^[0-9a-f]{64}\.jpg$/;
 /** Plan mit Foto (gimg) aus einer Meldung; ohne gültiges Foto der Plan unverändert */
 const withGen = (p, n) => (p && n?.gimg && GEN_RE.test(n.gimg) ? { ...p, gimg: n.gimg, gtod: TODS[n.gtod] ? n.gtod : p.tod } : p);
@@ -169,7 +173,7 @@ function photoHtml(p, o) {
 /** Foto lädt nicht: Platzhalter durch die gezeichnete Szene ersetzen */
 function photoFail(el) {
   const p = plans.get(el.dataset.ill);
-  gfail.add(el.dataset.gimg);
+  gfail.set(el.dataset.gimg, Date.now());
   if (!p || !el.isConnected) return;
   const cls = [...el.classList].filter((c) => !['ill', 'ill-on', 'ill-gen'].includes(c)).join(' ');
   el.outerHTML = illHtml(basePlan(p), { tag: el.tagName.toLowerCase(), cls: cls || undefined, label: el.getAttribute('aria-label') ?? undefined, big: el.hasAttribute('data-v3-big') });
