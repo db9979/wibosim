@@ -100,6 +100,7 @@ Im Admin-Bereich **Bildmodell** (und unter Einstellungen → Nachrichten & KI �
 | `bildTimeoutSec` | 120 | Zeitlimit je Bild |
 | `bildNews` | an | Bilder für Meldungen |
 | `bildZeitung` | an | Bilder für die Titelseite der Zeitung (Stufe 2; wie `bildNews` an, gebremst durch `bildOn` und das Stundenbudget). Bestehende Installationen, deren `settings.json` den alten Wert `false` enthält, schalten es im Admin-Bereich ein. |
+| `bildNachholen` | an | ältere Meldungen und Zeitungsartikel ohne Foto nachholen (siehe unten) |
 | `bildFirmen`, `bildOrte` | aus | folgen (noch ohne Wirkung) |
 | `bildCheckModel` | leer | Prüfmodell mit Bildverständnis; leer = keine automatische Prüfung |
 | `bildCheckUrl` | leer | Endpunkt des Prüfmodells; leer = derselbe wie beim Bildmodell, gleicher Schlüssel |
@@ -116,6 +117,24 @@ werden bereinigt) und nicht im Diagnose-Export (dort nur „gesetzt“/„leer�
   Fehler, lösen die Sicherung aber nicht aus.
 - Über dem Stundenbudget fallen Aufträge weg.
 - Zahlen seit dem Start: ok, Fehler, verworfen, wegen Budget/Sicherung ausgelassen, verfallen, mittlere Dauer, letzter Fehler.
+
+## Nachholen
+
+War das Bildmodell aus, nicht erreichbar oder das Budget erschöpft, als eine Meldung oder Ausgabe erschien, behält sie das
+gezeichnete Bild. `ImageGen.backfill()` holt das nach (alle 5 Minuten, `routes/imagegen.js`; sofort mit
+„Jetzt nachholen“ im Admin-Bereich, `POST /api/admin/imagegen/backfill`, auch wenn `bildNachholen` aus ist):
+
+- Kandidaten: alle Meldungen der Liste (höchstens 100, neueste zuerst) und die Artikel der Titelseiten aller Ausgaben im
+  Archiv (neueste zuerst), soweit die Art eingeschaltet ist und sie kein `gimg` haben.
+- Gibt es zur Meldung schon ein gültiges Bild in `genimages`, wird es ohne Anfrage angehängt.
+- Nicht nachgeholt: von der Spielleitung verworfene Bilder. Nach einem Fehler oder einer Ablehnung durch das Prüfmodell
+  wartet die Meldung 6 Stunden.
+- Nicht bei ausgeschaltetem Bildmodell oder ausgelöster Sicherung. Bestellt wird nur aus dem Rest des Stundenbudgets;
+  ein Viertel bleibt für neue Meldungen frei, und nachgeholte Aufträge haben den kleinsten Vorrang
+  (`PRIO.nachholen`), neue Meldungen und Ausgaben kommen also zuerst dran.
+- Der Admin-Bereich zeigt, wie viele noch das gezeichnete Bild zeigen und wann zuletzt nachgeholt wurde.
+
+Firmensitze und Orte (Stufen 3 und 4) hängen sich später an dasselbe Nachholen.
 
 ## Prüfung
 
@@ -152,7 +171,7 @@ Spielstand und überstehen einen Neustart.
 ## Endpunkte
 
 Siehe [API.md](API.md#bildmodell-fotos-zu-meldungen-srcimagegenjs-srcroutesimagegenjs): `GET /img/gen/<sha256>.jpg`,
-`GET /api/admin/imagegen`, `POST /api/admin/imagegen/test`, `POST /api/admin/imagegen/:id` (`reject` | `regen`).
+`GET /api/admin/imagegen`, `POST /api/admin/imagegen/test`, `POST /api/admin/imagegen/backfill`, `POST /api/admin/imagegen/:id` (`reject` | `regen`).
 
 ## Annahmen zum Endpunkt
 

@@ -66,7 +66,25 @@ function statusBody() {
     ${s.breaker.open ? `<p class="err-line">Sicherung ausgelöst bis ${esc(when(s.breaker.until))} – bis dahin bleiben die gezeichneten Bilder.</p>` : ''}
     ${st.lastError ? `<p class="small muted">Letzter Fehler${st.lastErrorAt ? ` (${esc(when(st.lastErrorAt))})` : ''}: ${esc(st.lastError)}</p>` : ''}
     ${st.budget || st.breaker || st.dropped ? `<p class="small muted">Ausgelassen: ${int(st.budget)} wegen Stundenbudget, ${int(st.breaker)} wegen Sicherung, ${int(st.dropped)} verfallen.</p>` : ''}
+    ${backfillLine(s)}
     <p class="small muted">Bilder für: ${kinds.map(([k, l]) => `${esc(l)} ${s.kinds[k] ? (k === 'news' || k === 'zeitung' ? '<b>an</b>' : 'an (folgt)') : 'aus'}`).join(' · ')}. Ohne Bildmodell, bei Fehlern und nach dem Verwerfen zeigt das Spiel die gezeichneten Bilder.</p>`;
+}
+
+/** Nachholen: wie viele Meldungen und Zeitungsartikel noch das gezeichnete Bild zeigen, Knopf „Jetzt nachholen“ */
+function backfillLine(s) {
+  const b = s.backfill ?? {};
+  if (!s.configured) return '';
+  const open = b.open == null ? 'noch nicht gezählt' : b.open ? `${int(b.open)} noch mit gezeichnetem Bild` : 'alle haben ein Foto';
+  const last = b.at ? ` · zuletzt ${esc(when(b.at))}${b.queued ? `, ${int(b.queued)} bestellt` : ''}` : '';
+  return `<div class="btn-row"><span class="small muted">Nachholen ${b.on ? '<b>an</b>' : 'aus'}: ${open}${last}. Läuft alle 5 Minuten aus dem Rest des Stundenbudgets.</span>
+    <button type="button" class="btn ghost small" data-a="bildBackfill" ${!s.on || s.breaker.open ? 'disabled' : ''}>Jetzt nachholen</button></div>`;
+}
+async function runBackfill() {
+  try {
+    const r = await api('/api/admin/imagegen/backfill', { method: 'POST', body: {}, feedback: false });
+    toast(r.queued ? `${r.queued} Bilder bestellt, ${r.open} noch ohne Foto.` : r.open ? `Gerade nichts bestellt (Stundenbudget oder Pause nach Fehlern); ${r.open} noch ohne Foto.` : 'Alle Meldungen und Zeitungsartikel haben ein Foto.', 'info');
+  } catch (e) { toast(e.message, 'err'); }
+  loadBild();
 }
 
 // ---------------------------------------------------------------- Testbild
@@ -179,6 +197,7 @@ export function bildClick(a) {
   const k = a.dataset.a;
   if (k === 'bildReload') loadBild();
   else if (k === 'bildTest') runTest();
+  else if (k === 'bildBackfill') runBackfill();
   else if (k === 'bildSave') save();
   else if (k === 'bildReject') act('reject', a.dataset.id);
   else if (k === 'bildRegen') act('regen', a.dataset.id);

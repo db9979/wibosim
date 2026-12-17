@@ -5,7 +5,7 @@
 //   POST /api/admin/imagegen/test         Testbild aus neutraler Beschreibung → {ok, file, ms, error}
 //   POST /api/admin/imagegen/:id          {op: reject|regen, reason}
 // Der API-Schlüssel des Bildmodells steht in keiner Antwort (Einstellungen maskiert, settings.js).
-import { ImageGen } from '../imagegen.js';
+import { ImageGen, BACKFILL_EVERY } from '../imagegen.js';
 import { settings } from '../settings.js';
 import { wrap } from '../server/security.js';
 
@@ -27,8 +27,11 @@ export function installImageGen(app, ctx) {
   });
   app.get('/api/admin/imagegen', admin, wrap((req) => gen.adminView(Number(req.query.limit) || 60)));
   app.post('/api/admin/imagegen/test', admin, wrap(() => gen.test()));
+  app.post('/api/admin/imagegen/backfill', admin, wrap(() => gen.backfill({ force: true })));   // Nachholen sofort (auch wenn es in den Einstellungen aus ist)
   app.post('/api/admin/imagegen/:id', admin, wrap((req) => gen.adminAct(req.player, req.params.id, String(req.body?.op ?? ''), String(req.body?.reason ?? ''))));
 
+  // Nachholen: Meldungen und Zeitungsartikel ohne Foto bekommen nach und nach eins, sobald das Bildmodell erreichbar ist
+  every(BACKFILL_EVERY, 'bildmodell-nachholen', () => { try { gen.backfill(); } catch (e) { console.warn('[bildmodell]', e.message); } }).unref?.();
   every(3_600_000, 'bildmodell-pflege', () => { try { gen.cleanup(); } catch (e) { console.warn('[bildmodell]', e.message); } }).unref?.();
   return gen;
 }

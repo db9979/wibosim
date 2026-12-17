@@ -41,7 +41,11 @@ const QUEUE_MAX = 40;
 export const BREAKER_FAILS = 3;
 const BREAKER_BASE_MS = 60_000, BREAKER_MAX_MS = 30 * 60_000;
 /** Vorrang der Arten (kleiner = früher) */
-export const PRIO = { test: 0, regen: 1, news: 2, zeitung: 3, firmen: 4, orte: 5 };
+export const PRIO = { test: 0, regen: 1, news: 2, zeitung: 3, firmen: 4, orte: 5, nachholen: 6 };
+/** Nachholen: alle so viele ms nach Meldungen und Ausgaben ohne Foto sehen; Anteil des Stundenbudgets, der für neue bleibt; Pause nach Fehlern */
+export const BACKFILL_EVERY = 5 * 60_000;
+const BACKFILL_RESERVE = 0.25;
+export const BACKFILL_RETRY_MS = 6 * HOUR;
 export const KIND_LABEL = { news: 'Meldung', zeitung: 'Zeitung', firmen: 'Firmensitz', orte: 'Karte und Orte', test: 'Testbild' };
 const FILE_RE = /^([0-9a-f]{64})\.jpg$/;
 const FLAGS = { text: 'Schrift', logo: 'Logo', flag: 'Flagge', realPerson: 'echte Person', violence: 'Gewalt' };
@@ -124,6 +128,7 @@ export class ImageGen {
     this.breaker = { fails: 0, opens: 0, until: 0 };
     this.stats = { ok: 0, failed: 0, rejected: 0, budget: 0, breaker: 0, dropped: 0, msSum: 0, msN: 0, lastError: null, lastErrorAt: 0, lastOkAt: 0 };
     this.stopped = false;
+    this.lastBackfill = null;   // letzter Durchlauf des Nachholens {at, queued, open}
   }
   get db() { return this.g.store.db; }
 
@@ -134,6 +139,7 @@ export class ImageGen {
       on: !!c.bildOn, url: clean(c.bildUrl), model: String(c.bildModel ?? '').trim(), key: String(c.bildKey ?? ''), size: String(c.bildSize || '1024x576'),
       perHour: Math.max(1, Number(c.bildPerHour) || 30), timeoutMs: Math.max(1, Number(c.bildTimeoutSec) || 120) * 1000,
       kinds: { news: c.bildNews !== false, zeitung: c.bildZeitung !== false, firmen: !!c.bildFirmen, orte: !!c.bildOrte },
+      backfill: c.bildNachholen !== false,
       checkModel: String(c.bildCheckModel ?? '').trim(), checkUrl: clean(c.bildCheckUrl),
     };
   }
@@ -160,7 +166,7 @@ export class ImageGen {
    * Ein vorhandenes Bild derselben Szene (auch eine neu erzeugte Variante) hängt sofort am Artikel; ein von der Spielleitung
    * verworfenes wird nicht neu bestellt. → Zahl der neuen Aufträge
    */
-  onPaper(issue) {
+  onPaper(issue, { backfill = false } = {}) {
     if (!issue?.id || !this.active('zeitung')) return 0;
     let n = 0;
     for (const { key, a, plan } of paperPlans(issue, this.g.stocks)) {
@@ -172,7 +178,8 @@ export class ImageGen {
       const ok = same.find((r) => r.status === 'ok' && r.has);
       if (ok) { this.#attachPaper(issue.id, key, `${ok.sha256}.jpg`, ok.tod ?? plan.tod, Number(ok.id), scene); continue; }
       if (same.some((r) => r.status === 'verworfen' && r.checkedBy === 'admin' && r.reason !== 'ersetzt')) continue;
-      if (this.enqueue({ kind: 'zeitung', ref })) n++;
+      if (backfill && this.#recentMiss(rows)) continue;
+      if (this.enqueue({ kind: 'zeitung', ref, backfill })) n++;
     }
     return n;
   }
@@ -187,10 +194,57 @@ export class ImageGen {
     return hit ? { issue, ...hit } : null;
   }
 
+  /** letzter Versuch zu dieser Meldung oder diesem Artikel ging vor kurzem schief (Fehler oder vom Prüfmodell verworfen) */
+  #recentMiss(rows) {
+    const last = rows[0];
+    return !!last && (last.status === 'fehler' || (last.status === 'verworfen' && last.checkedBy === 'auto')) && this.now() - Number(last.created ?? 0) < BACKFILL_RETRY_MS;
+  }
+
+  /**
+   * Nachholen: Meldungen der Liste und Artikel der Titelseiten (aktuelle und Archiv), die noch das gezeichnete Bild
+   * zeigen, bekommen nach und nach ein Foto, sobald das Bildmodell erreichbar ist. Neueste zuerst, mit dem kleinsten
+   * Vorrang, nur aus dem Rest des Stundenbudgets (ein Viertel bleibt für neue Meldungen). Nicht erneut: von der
+   * Spielleitung verworfene Bilder; nach einem Fehler oder einer Ablehnung erst nach einer Pause.
+   * → {queued, open} (open: wie viele noch ohne Foto sind, ohne die verworfenen)
+   */
+  backfill({ force = false } = {}) {
+    const c = this.c;
+    const out = { queued: 0, open: 0 };
+    if (this.stopped || !this.active() || (!c.backfill && !force) || this.breakerOpen()) return out;
+    let free = c.perHour - Math.ceil(c.perHour * BACKFILL_RESERVE) - this.usedHour() - this.queue.length - (this.running ? 1 : 0);
+    const rowsOf = this.db.prepare('SELECT id, sha256, prompt, status, checkedBy, reason, created, tod, bytes IS NOT NULL AS has FROM genimages WHERE kind = ? AND ref = ? ORDER BY id DESC');
+    if (c.kinds.news) {
+      for (const n of this.g.news ?? []) {
+        if (!n?.id || !n.title || n.gimg) continue;
+        const rows = rowsOf.all('news', String(n.id));
+        if (rows.some((r) => r.status === 'verworfen' && r.checkedBy === 'admin' && r.reason !== 'ersetzt')) continue;
+        const ok = rows.find((r) => r.status === 'ok' && r.has);
+        if (ok) { this.#attach(n, `${ok.sha256}.jpg`, ok.tod ?? 'day', Number(ok.id)); continue; }
+        out.open++;
+        if (free <= 0 || this.#recentMiss(rows)) continue;
+        if (this.enqueue({ kind: 'news', ref: String(n.id), backfill: true })) { out.queued++; free--; }
+      }
+    }
+    if (c.kinds.zeitung) {
+      for (const issue of this.g.press?.issues ?? []) {
+        if (!issue?.id) continue;
+        let missing = 0;
+        try { for (const { a } of paperPlans(issue, this.g.stocks)) if (!a.gimg) missing++; } catch { continue; }
+        if (!missing) continue;
+        out.open += missing;
+        if (free <= 0) continue;
+        const q = this.onPaper(issue, { backfill: true });
+        out.queued += q; free -= q;
+      }
+    }
+    this.lastBackfill = { at: this.now(), ...out };
+    return out;
+  }
+
   /** Auftrag einreihen → Promise mit dem Ergebnis (oder null, wenn nicht angenommen) */
   enqueue(job) {
     if (this.stopped) return null;
-    const j = { ...job, prio: PRIO[job.regen ? 'regen' : job.kind] ?? 9, seq: ++this.seq, at: this.now() };
+    const j = { ...job, prio: PRIO[job.regen ? 'regen' : job.backfill ? 'nachholen' : job.kind] ?? 9, seq: ++this.seq, at: this.now() };
     if (!j.test && !j.regen && this.queue.some((x) => x.kind === j.kind && x.ref === j.ref)) return null;
     if (!j.test && !j.regen && this.running?.kind === j.kind && this.running?.ref === j.ref) return null;
     const p = new Promise((r) => { j.resolve = r; });
@@ -448,6 +502,7 @@ export class ImageGen {
       on: c.on, configured: !!c.url && !!c.model, model: c.model, size: c.size, kinds: c.kinds, check: !!c.checkModel, checkModel: c.checkModel,
       queue: this.queue.length, running: !!this.running, perHour: c.perHour, usedHour: this.usedHour(), timeoutSec: Math.round(c.timeoutMs / 1000),
       breaker: { open: this.breakerOpen(), until: this.breaker.until, fails: this.breaker.fails },
+      backfill: { on: c.backfill, at: this.lastBackfill?.at ?? 0, open: this.lastBackfill?.open ?? null, queued: this.lastBackfill?.queued ?? 0 },
       stats: { ok: this.stats.ok, failed: this.stats.failed, rejected: this.stats.rejected, budget: this.stats.budget, breaker: this.stats.breaker, dropped: this.stats.dropped,
         avgMs: this.stats.msN ? Math.round(this.stats.msSum / this.stats.msN) : null, lastError: this.stats.lastError, lastErrorAt: this.stats.lastErrorAt, lastOkAt: this.stats.lastOkAt },
     };

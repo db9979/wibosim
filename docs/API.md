@@ -1196,6 +1196,7 @@ Ausführlich in [BILDMODELL.md](BILDMODELL.md). Ohne Bildmodell, bei Fehlern und
 | `GET /img/gen/<sha256>.jpg` | Foto ausliefern (960 × 540, JPEG). Fester `Content-Type: image/jpeg`, `nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Cache-Control: public, max-age=31536000, immutable`. Verworfene und gelöschte Bilder: 404. |
 | `GET /api/admin/imagegen` | Admin: `{status, counts, gallery}` – Zustand (an/aus, eingerichtet, Modellname, Größe, Arten, Prüfmodell, Warteschlange, Stundenbudget, Sicherung, Zahlen seit Start, letzter Fehler ohne Geheimnisse) und die letzten Bilder (Art, Meldung, Beschreibung, Status `ok`/`verworfen`/`fehler`, Prüfung `auto`/`admin`, Grund, Dauer). Nie der Schlüssel. |
 | `POST /api/admin/imagegen/test` | Admin: Testbild aus neutraler Beschreibung → `{ok, file, ms, error}` (auch bei ausgeschaltetem Bildmodell; zählt aufs Stundenbudget) |
+| `POST /api/admin/imagegen/backfill` | Admin: Nachholen sofort – Meldungen und Zeitungsartikel ohne Foto bestellen (aus dem Rest des Stundenbudgets, auch bei `bildNachholen` aus) → `{queued, open}` |
 | `POST /api/admin/imagegen/:id` | Admin: `{op: 'reject', reason}` verwirft ein Bild (Meldung zeigt wieder das gezeichnete), `{op: 'regen'}` bestellt ein neues mit anderer Bildaufteilung |
 
 WebSocket: Rundruf `{type: 'newsImg', id, gimg, gtod}` sobald ein Foto zu einer Meldung fertig ist, `{type: 'newsImg', id, gimg: null}` nach dem Verwerfen.

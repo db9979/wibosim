@@ -3,6 +3,14 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.215.0', date: '2026-12-17', title: 'Fotos für ältere Meldungen und Zeitungen nachholen',
+    items: [
+      { type: 'neu', text: 'Meldungen und Zeitungsartikel, die noch das gezeichnete Bild zeigen, bekommen nach und nach ein Foto vom Bildmodell, sobald es erreichbar ist. Neueste zuerst; neue Meldungen haben immer Vorrang.' },
+      { type: 'neu', text: 'Admin, Bereich Bildmodell: Anzeige, wie viele noch ohne Foto sind, und der Knopf „Jetzt nachholen“. Das Nachholen lässt sich in den Einstellungen abschalten.' },
+      { type: 'besser', text: 'Das Nachholen nutzt nur den Rest des Stundenbudgets (ein Viertel bleibt für neue Meldungen), lässt von der Spielleitung verworfene Bilder aus und wartet nach einem Fehler sechs Stunden.' },
+    ],
+  },
+  {
     version: '0.214.0', date: '2026-12-17', title: 'Fotos vom Bildmodell auch in der Zeitung',
     items: [
       { type: 'neu', text: 'Die Titelseite der Zeitung zeigt zum Aufmacher und zu den beiden Nebengeschichten Fotos vom Bildmodell. Solange kein Foto da ist oder das Bildmodell nicht erreichbar ist, bleibt das gezeichnete Bild.' },
