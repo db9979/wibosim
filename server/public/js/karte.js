@@ -122,15 +122,14 @@ export function locatorHtml({ sym = '', region = null, sites = [] } = {}) {
   return wiboMapSvg(geo ?? { firms: f ? [f] : [] }, { id: `loc${String(sym).replace(/\W/g, '')}`, compact: true, focus: f ? sym : null, sites: regs });
 }
 /**
- * Foto des Firmensitzes vom Bildmodell (imagegen.js, Art „Firmensitze“): f.himg {day, night} gehört zum Zustand der Firma in
- * den Kartendaten. Nur, wenn die Zeichnung denselben Zustand zeigt (Stufe, Krise, Baustelle); Tagfoto morgens, tags und
- * abends, Nachtfoto nachts, sonst das andere. → Dateiname oder null
+ * Foto des Firmensitzes vom Bildmodell (imagegen.js, Art „Firmensitze“): f.himg {day} gehört zum Zustand der Firma in den
+ * Kartendaten. Nur, wenn die Zeichnung denselben Zustand zeigt (Stufe, Krise, Baustelle); immer das Tagfoto, zu jeder
+ * Uhrzeit (Nachtfotos gibt es seit 0.219 nicht mehr). → Dateiname oder null
  */
-function hqPhoto(f, stage, crisis, build, tod) {
+function hqPhoto(f, stage, crisis, build) {
   const h = f?.himg;
   if (!h || f.stage !== stage || !!f.crisis !== !!crisis || (!crisis && !!f.build !== !!build)) return null;
-  const want = tod === 'nacht' ? 'night' : 'day', other = want === 'day' ? 'night' : 'day';
-  return [h[want], h[other]].find((x) => genUsable(x)) ?? null;
+  return genUsable(h.day) ? h.day : null;
 }
 /**
  * Firmensitz mit Lageplan. o: {sym, name, sector, hq (Sitz), mark, tier (Stufenname oder Zahl), status, employees,
@@ -147,14 +146,14 @@ export function hqFigHtml(o) {
     let brand = null;
     try { brand = markColor(o.sym, o.name ?? '', o.mark !== undefined || o.sector ? { mark: o.mark ?? null, sector: o.sector } : {}); } catch { /* egal */ }
     const crisis = o.crisis ?? f?.crisis ?? false, build = o.build ?? f?.build ?? false, art = geo?.weather?.[region]?.art ?? null;
-    const tod = hqTod(), photo = hqPhoto(f, stage, crisis, build, tod);
+    const tod = hqTod(), photo = hqPhoto(f, stage, crisis, build);
     const label = `Firmensitz ${o.name ?? o.sym ?? ''}: ${FIRM_STAGES[stage]}${crisis ? ', eingerüstet' : ''}${build ? ', mit Baustelle' : ''}`;
     const plan = () => firmPlan({ seed: o.seed ?? o.sym, stage, sector: o.sector, crisis, build, tod, weather: weatherOf(art), brand, logo, label: o.sym });
     // Foto vom Bildmodell (ohne Wetterebene; lädt es nicht, zeichnet ill.js den Plan); sonst Stufe 3 (Szene wie die
     // Nachrichtenbilder: Perspektive, Licht nach Tageszeit und Wetter, bewegtes Wetter und Bewegtbild im großen Bild);
     // ohne Canvas bzw. Blob-URLs die einfache Zeichnung (art/hq.js)
     const svg = photo
-      ? illHtml({ ...plan(), gimg: photo, gtod: tod === 'nacht' ? 'night' : 'day' }, { cls: 'hq-svg', big: true, label })
+      ? illHtml({ ...plan(), gimg: photo, gtod: 'day' }, { cls: 'hq-svg', big: true, label })
       : rasterOk
         ? illHtml(plan(), { cls: 'hq-svg', big: true, label })
         : hq({ seed: o.seed ?? o.sym, stage, sector: o.sector, crisis, build, phase: tod, after: null, weather: art, brand, logo, label: o.sym, name: o.name });
@@ -196,9 +195,7 @@ export function initKarte() {
   on('hqImg', (m) => {
     const f = geoFirm(String(m?.sym ?? ''));
     if (!f) return;
-    const h = {};
-    for (const k of ['day', 'night']) if (typeof m.himg?.[k] === 'string') h[k] = m.himg[k];
-    if (h.day || h.night) f.himg = h; else delete f.himg;
+    if (typeof m.himg?.day === 'string') f.himg = { day: m.himg.day }; else delete f.himg;
     refresh(`hq:${f.sym}:`);
   });
   // Ortsbild fertig oder verworfen (imagegen.js): Kartendaten, offene Detailtafel der Region bzw. Firmensitze ohne Neuladen

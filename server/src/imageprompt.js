@@ -10,7 +10,7 @@ import { MOTIFS } from '../public/js/art/motifs/index.js';
 import { newsSpec, articleSpec, frontSpecs } from '../public/js/art/newsart.js';
 import { setFirmNames } from '../public/js/art/newsmatch.js';
 import { newsCat } from '../public/js/newscat.js';
-import { firmKind, firmBg, firmTraits } from '../public/js/art/v3/firma.js';
+import { firmKind, firmTraits } from '../public/js/art/v3/firma.js';
 import { REAL } from './kicheck.js';
 import { REGIONS, regionOfHq, hashStr } from '../public/js/art/geodata.js';
 
@@ -99,7 +99,7 @@ export const MOTIF_EN = {
   'konsum:ladenzeile': 'a row of small shops with awnings and shoppers',
   'konsum:markt': 'a busy weekly farmers market with stalls of produce',
   'konsum:tueten': 'shoppers carrying paper shopping bags on a pedestrian street',
-  'konsum:kaufhaus': 'a department store lit up in the evening with shoppers',
+  'konsum:kaufhaus': 'a large department store with shoppers at its entrance',
   'konsum:cafe': 'a cafe with a terrace full of guests',
   'konsum:pakete': 'a stack of parcels in front of a front door',
   'konsum:einkaufswagen': 'shopping carts in front of a supermarket entrance',
@@ -156,7 +156,7 @@ export const MOTIF_EN = {
   'proteste:megafon': 'a woman speaking through a megaphone to a crowd',
   'proteste:streik': 'striking workers picketing in front of a factory gate',
   'proteste:sitzblockade': 'protesters in a sit-in on a square',
-  'proteste:mahnwache': 'a vigil with candles at dusk',
+  'proteste:mahnwache': 'a quiet vigil with candles and flowers on a square',
   'proteste:fahnenmeer': 'a large crowd waving plain colored scarves',
   'proteste:parlamentsdemo': 'protesters with blank placards in front of a parliament building',
   'generic:brunnen': 'a town square with a fountain and passers-by',
@@ -271,15 +271,19 @@ const SETTING = {
   'firmen:werk': [BG_INDUSTRY, 'in an industrial area'], 'firmen:logistiksitz': [BG_INDUSTRY, 'in an industrial area'], 'firmen:insolvenz': [BG_INDUSTRY, 'in an industrial area'],
   'proteste:streik': [BG_INDUSTRY, 'in an industrial area'], 'bau:bagger': [[...BG_CITY, 'industrie', 'vorstadt', 'steinbruch'], 'in a town'],
 };
-/** Tageszeiten, die ein Motiv verträgt (sonst die erste) – Ernte nicht im Schnee, Hitze nicht im Regen, Mahnwache abends */
+/** Tageszeiten, die ein Motiv verträgt (sonst die erste) – Ernte nicht im Schnee, Hitze nicht im Regen */
 const TOD_OK = {
   'wetter:hitze': ['day', 'dusk'], 'wetter:duerre': ['day', 'dusk'], 'wetter:regenbogen': ['day', 'dusk'], 'wetter:gewitter': ['storm'],
   'wetter:schneesturm': ['snow'], 'wetter:hochwasser': ['rain', 'overcast', 'day'], 'wetter:windhose': ['storm', 'overcast'],
   'agrar:weizen': ['day', 'dusk', 'dawn', 'overcast'], 'agrar:maehdrescher': ['day', 'dusk'], 'agrar:weinlese': ['day', 'dusk', 'overcast'],
   'agrar:bewaesserung': ['day', 'dusk', 'dawn'], 'agrar:weide': ['day', 'dawn', 'dusk', 'overcast', 'fog', 'rain'], 'konsum:cafe': ['day', 'dusk'],
-  'konsum:markt': ['day', 'overcast', 'dawn'], 'konsum:kaufhaus': ['dusk', 'night'], 'proteste:mahnwache': ['dusk', 'night'], 'energie:solar': ['day', 'dawn', 'dusk', 'overcast'],
+  'konsum:markt': ['day', 'overcast', 'dawn'], 'konsum:kaufhaus': ['day', 'overcast'], 'proteste:mahnwache': ['day', 'overcast'], 'energie:solar': ['day', 'dawn', 'dusk', 'overcast'],
   'energie:dachsolar': ['day', 'dawn', 'dusk', 'overcast'], 'sport:ziel': ['day', 'overcast', 'dawn', 'dusk'], 'bau:rohbau': ['day', 'dawn', 'dusk', 'overcast', 'fog', 'rain', 'snow'],
 };
+/** Tageszeit des Plans → Tageszeit des Fotos (nur Tageslicht) */
+export const PHOTO_DAY = { dawn: 'day', dusk: 'day', night: 'day' };
+/** Wörter einer Beschreibung, die auf ein dunkles Foto deuten (ältere Fotos: imagegen.js holt sie neu) */
+export const DARK_RE = /\b(at night|night sky|at dusk|at dawn|evening light|morning light|street lights|artificial lighting at night)\b/i;
 /** Menschen nur, wo sie hingehören */
 const PEOPLE = 'Only ordinary anonymous people where they would naturally be, doing what they would really do there.';
 const NOBODY = 'No people in the scene.';
@@ -425,6 +429,9 @@ export function promptFor(plan, { variant = 0 } = {}) {
   const ok = TOD_OK[ref];
   let tod = TODS[plan?.tod] ? plan.tod : 'day';
   if (ok && !ok.includes(tod)) tod = ok[0];
+  // Fotos immer bei Tageslicht (seit 0.219: Nachtfotos waren zu dunkel): Morgen, Abend und Nacht werden Tag. Die Zeichnung
+  // behält ihre Tageszeit; gtod des Fotos ist danach nie eine Nacht.
+  tod = PHOTO_DAY[tod] ?? tod;
   // tod geht als gtod an die Meldung: Danach legt das Spiel die bewegte Wetterebene über das Foto. Drinnen und bei
   // Nahaufnahmen darf es darüber nicht regnen oder schneien – dort bleibt eine Tageszeit ohne Wetter.
   const dry = (t) => (TODS[t]?.wx ? (t === 'snow' || t === 'fog' ? 'overcast' : t === 'storm' || t === 'rain' ? 'overcast' : 'day') : t);
@@ -489,31 +496,133 @@ export function paperPlans(issue, stocks = null) {
 }
 
 // ---------------------------------------------------------------- Firmensitze (Stufe 3)
-// Foto des Firmensitzes passend zur Zeichnung (public/js/art/v3/firma.js): Bauform nach Stufe und Branche (firmKind),
-// feste Merkmale aus dem Startwert der Firma (Fassade und Farben wie traits, Umgebung wie firmPlan), Branchendetail aus
-// einem festen Wörterbuch. Tageszeit nur Tag oder Nacht, nie Wetter. Zustand: normal, Krise (Gerüst, dunkle Fenster,
+// Foto des Firmensitzes (nur bei Tag): Bauform nach Stufe und Branche wie in der Zeichnung (public/js/art/v3/firma.js firmKind), Firmenfarbe
+// wie traits. Jede Firma bekommt aus ihrem Startwert ein eigenes Gebäude: Baustil aus einem Wörterbuch je Bauform (nach
+// Branche gewichtet), Höhe, Fassadenmaterial und -farbe, Fenster, Dach, Eingang, Vordergrund, Umgebung und Kamerastandpunkt
+// als eigene Merkmale; Branchendetail aus einem festen Wörterbuch. Immer Tageslicht, nie Wetter. Zustand: normal, Krise (Gerüst, dunkle Fenster,
 // leerer Vorplatz) oder Baustelle (Turmdrehkran neben dem Haus). Kein Name, kein Kürzel, keine Region: Das Firmenschild
 // ist eine leere Tafel in der Firmenfarbe.
 
-/** Fassadenfarbe (traits.house) → Worte */
-const HOUSE_EN = { '#e8dcc4': 'warm cream', '#d8cbb0': 'sand-beige', '#e4e0d6': 'pale grey', '#c9b79a': 'light sandstone', '#dfd3c2': 'off-white', '#b8a58a': 'ochre-brown' };
 /** Firmenfarbe (traits.band) → Worte */
 const BAND_EN = { '#2f5d8a': 'deep blue', '#b8413c': 'brick red', '#2e7d4f': 'forest green', '#c98a2b': 'amber', '#5a4b8a': 'violet' };
-/** Fassadenstil (traits.kind bzw. traits.small) → Worte; {c} = Fassadenfarbe */
-const FACADE_EN = {
-  band: 'horizontal ribbon windows between bands of {c} cladding',
-  stein: 'a rendered facade in {c} with regular rows of tall windows',
-  glas: 'a glass curtain wall above a stone base in {c}',
+/** Fassadenmaterial mit Farbe je Gruppe (masonry: Stein, Putz, Ziegel; light: Holz, Metall; glass: Glas) */
+export const HQ_MATERIAL_EN = {
+  masonry: ['red brick', 'dark brown clinker brick', 'pale yellow brick', 'warm sandstone', 'pale limestone', 'white render', 'light grey render', 'ochre render',
+    'board-marked exposed concrete', 'terracotta panels', 'white glazed ceramic tiles', 'dark grey slate panels'],
+  light: ['vertical larch timber cladding', 'anthracite metal panels', 'weathered rust-brown steel panels', 'silver corrugated aluminium', 'white metal panels', 'dark-stained timber boards'],
+  glass: ['clear glass', 'blue-green tinted glass', 'bronze tinted glass', 'smoky grey glass', 'glass with white ceramic fritting'],
 };
-/** Bauform (firmKind) → Gebäude; {f} = Fassade, {c} = Fassadenfarbe, {b} = Firmenfarbe */
-export const HQ_KIND_EN = {
-  garage: 'a detached family house with a pitched tiled roof and rendered walls in {c}, and next to it an attached flat-roofed garage whose sectional door stands open, showing a workbench, shelves with boxes and a computer screen inside, a concrete driveway in front',
-  klein: 'a small company office in a three-storey older townhouse with {f}, a ground-floor entrance with a few steps and window boxes',
-  buero: 'a six-storey office building with {f}, a glazed entrance hall and a forecourt with young trees and bicycle racks',
-  werk: 'a factory site with a large production hall with a sawtooth roof, a tall brick chimney, a gate with a barrier and a four-storey administration building with {f}',
-  turm: 'a corporate high-rise headquarters of about thirty storeys with {f}, seen from a wide paved plaza at its foot',
-  bankturm: 'a stately high-rise headquarters with vertical stone ribs in {c}, tall windows and a columned entrance portico on a paved plaza',
-  campus: 'a corporate campus of several low modern buildings in glass and {c} panels, connected by covered walkways, with lawns, trees and footpaths',
+/** Fensterbild je Materialgruppe */
+const HQ_WINDOWS_EN = {
+  masonry: ['tall narrow windows in a regular grid', 'long horizontal ribbon windows', 'deep-set square windows', 'large windows with slim dark frames', 'arched windows on the ground floor and square windows above'],
+  light: ['long horizontal ribbon windows', 'large square windows with slim dark frames', 'staggered windows of different sizes'],
+  glass: ['floor-to-ceiling glazing with slim mullions', 'glazing with horizontal white sunshade louvres', 'glazing with vertical aluminium fins'],
+};
+/** Dachform (niedrige Bauten) bzw. Turmkrone */
+const HQ_ROOF_EN = {
+  low: ['a flat roof with a roof terrace', 'a planted green roof', 'a dark slate mansard roof', 'a shallow pitched zinc roof', 'a flat roof with a slim overhanging edge'],
+  tower: ['a flat crown hiding the roof plant', 'a slanted glass crown', 'a crown of open steel framing', 'a stepped crown'],
+};
+/** Eingang */
+const HQ_ENTRY_EN = ['a glazed revolving door under a cantilevered canopy', 'a recessed double-height glass entrance', 'a wide flight of stone steps with a ramp', 'an entrance under a steel-and-glass canopy',
+  'an arched entrance doorway', 'an entrance porch with timber posts', 'an entrance set back behind a row of slim columns'];
+/** Höhe je Bauform */
+const HQ_HEIGHT_EN = {
+  klein: ['two-storey', 'three-storey', 'three-storey'], buero: ['four-storey', 'five-storey', 'six-storey', 'seven-storey', 'eight-storey'], werk: ['three-storey', 'four-storey'],
+  turm: ['about twenty storeys', 'about twenty-eight storeys', 'about thirty-five storeys', 'about forty-five storeys'], campus: ['two-storey', 'three-storey', 'four-storey'],
+};
+/**
+ * Baustil je Bauform (firmKind): t mit {h} = Höhe; mat: Materialgruppe (null = steht im Stil); win: Fensterbild, wenn mat null ist
+ * (ohne: Fenster stehen im Stil); roof: false = Dach steht im Stil;
+ * water: steht am Wasser (Vordergrund Kai), hill: am Hang; prefer: Branchen, für die der Stil doppelt zählt
+ */
+export const HQ_STYLES = {
+  garage: [
+    { t: 'a detached 1960s bungalow with a low hipped roof', mat: 'masonry', roof: false },
+    { t: 'a two-storey family house with a steep tiled gable roof', mat: 'masonry', roof: false },
+    { t: 'a white cubic modernist family house with a flat roof', mat: null, roof: false },
+    { t: 'the end house of a row of brick terraced houses with a pitched roof', mat: null, roof: false },
+    { t: 'an old rendered farmhouse with a large tiled roof', mat: null, roof: false },
+    { t: 'a timber-clad family house with a shallow pitched roof', mat: null, roof: false },
+    { t: 'a semi-detached 1930s house with a hipped roof and a bay window', mat: 'masonry', roof: false },
+  ],
+  klein: [
+    { t: 'a {h} late-19th-century townhouse with ornate window surrounds, converted into offices', mat: 'masonry' },
+    { t: 'a small {h} glass-and-timber pavilion office', mat: null, win: 'glass', roof: false },
+    { t: 'a {h} former workshop with large steel-framed windows, converted into offices', mat: 'masonry' },
+    { t: 'a {h} corner building with the office above a glazed ground floor', mat: 'masonry' },
+    { t: 'a {h} villa with a small garden, converted into offices', mat: 'masonry' },
+    { t: 'a narrow {h} modern infill building between older houses', mat: 'light' },
+    { t: 'a {h} red-brick warehouse by the water, converted into offices', mat: null, win: 'masonry', water: true },
+    { t: 'a {h} modular office building', mat: 'light' },
+  ],
+  buero: [
+    { t: 'a {h} brick industrial loft building with large steel-framed windows', mat: null },
+    { t: 'a {h} red-brick office building from around 1900 with a small clock tower whose plain dial has no numerals', mat: null, win: 'masonry', roof: false, prefer: ['banks', 'realestate', 'consumer'] },
+    { t: 'a {h} brutalist office block of board-marked concrete with deep window recesses', mat: null },
+    { t: 'a {h} office building with a gently curved facade', mat: 'glass' },
+    { t: 'a long, low {h} timber-and-glass office building', mat: null, win: 'glass' },
+    { t: 'a {h} former warehouse by the water, converted into offices', mat: 'masonry', water: true },
+    { t: 'a {h} neoclassical stone building with columns at the entrance, like an old bank', mat: null, win: 'masonry', roof: false, prefer: ['banks', 'realestate'] },
+    { t: 'a {h} white modernist cube resting on slender columns', mat: null, win: 'glass' },
+    { t: 'a {h} terraced building with stepped roof terraces planted with shrubs', mat: 'masonry', roof: false, prefer: ['energy', 'health', 'pharma'] },
+    { t: 'a {h} office building with a projecting upper floor', mat: 'light' },
+    { t: 'a {h} L-shaped office building around a courtyard', mat: 'masonry' },
+    { t: 'a {h} office building with a double-skin glass facade', mat: 'glass', prefer: ['tech', 'telecom', 'media'] },
+  ],
+  werk: [
+    { t: 'a factory site with a steel-frame production hall with a sawtooth roof, a tall brick chimney and a {h} administration building', mat: 'masonry', roof: false },
+    { t: 'a red-brick factory complex with tall arched windows, a brick chimney and a {h} administration wing', mat: null, roof: false },
+    { t: 'a modern production hall clad in silver corrugated metal with a glazed {h} office block at its front', mat: null, roof: false },
+    { t: 'a converted historic {h} mill building next to new production halls', mat: 'masonry', roof: false },
+    { t: 'a long white high-bay warehouse hall with a {h} office head building', mat: 'light', roof: false },
+    { t: 'several concrete production halls with barrel-vaulted roofs and a {h} administration building', mat: 'masonry', roof: false },
+    { t: 'a factory with a row of tall grey silos beside a {h} administration building', mat: 'light', roof: false, prefer: ['materials', 'industry'] },
+  ],
+  turm: [
+    { t: 'a glass tower of {h} with gently rounded corners', mat: 'glass' },
+    { t: 'a round cylindrical tower of {h}', mat: 'glass' },
+    { t: 'a stepped tower of {h} with setbacks and planted roof terraces', mat: 'masonry', roof: false },
+    { t: 'a slender rectangular tower of {h} with vertical stone ribs and a columned entrance portico', mat: null, prefer: ['banks', 'realestate'] },
+    { t: 'a tower of {h} with a crisscross steel lattice on its glass facade', mat: null },
+    { t: 'a tower of {h} standing on a broad low podium building', mat: 'glass' },
+    { t: 'a tower of {h} with horizontal white sunshade louvres on every floor', mat: null },
+    { t: 'a brick-clad tower of {h} with deep-set windows', mat: null, prefer: ['banks', 'realestate', 'consumer'] },
+    { t: 'a twisting tower of {h} whose floors turn slightly one above the other', mat: 'glass', prefer: ['tech', 'media', 'telecom'] },
+  ],
+  campus: [
+    { t: 'a corporate campus of low {h} timber-and-glass buildings connected by covered walkways', mat: null },
+    { t: 'a ring-shaped {h} building around a large green inner courtyard', mat: 'masonry' },
+    { t: 'a group of {h} buildings with planted green roofs stepping down a gentle slope', mat: 'light', roof: false, hill: true },
+    { t: 'a cluster of white cubic {h} buildings around a central square', mat: null, win: 'light' },
+    { t: 'a converted factory campus of old brick halls and new {h} glass buildings', mat: null, roof: false },
+    { t: 'a long curved {h} building with continuous glass facades along the shore', mat: null, water: true },
+    { t: 'a campus of {h} buildings with dark timber facades among old trees', mat: null, win: 'light' },
+  ],
+};
+/** Vordergrund (Umgebung direkt am Haus) je Bauform; bg: nur mit diesen Hintergründen (am Wasser, am Hang) */
+const HQ_FORE_EN = {
+  garage: [{ t: 'on a quiet residential street with front gardens' }, { t: 'at the end of a cul-de-sac' }, { t: 'on the edge of a village with fields behind' }, { t: 'on a leafy street with parked cars' }],
+  low: [{ t: 'seen across a tree-lined street' }, { t: 'with a parking lot in front' }, { t: 'on a quay by the water', bg: ['fluss', 'kanal', 'hafen', 'bucht'] }, { t: 'facing an open paved plaza' }, { t: 'on a gentle hillside', bg: ['huegel', 'weinberge', 'berge'] },
+    { t: 'with a small park and benches in front' }, { t: 'at a busy crossroads with cyclists' }, { t: 'behind a low wall and a hedge' }],
+  werk: [{ t: 'with a large industrial yard and parked trucks' }, { t: 'with a staff parking lot and a gatehouse' }, { t: 'beside a railway siding with freight wagons' }, { t: 'on a canal quay with a loading crane', bg: ['kanal', 'hafen'] }],
+  turm: [{ t: 'rising from a wide paved plaza' }, { t: 'on a wide avenue with trees' }, { t: 'on a riverside quay', bg: ['fluss', 'bucht'] }, { t: 'beside a small city park' }, { t: 'next to a busy road junction' }],
+  campus: [{ t: 'set among lawns and old trees' }, { t: 'on a gentle hillside', bg: ['huegel', 'weinberge', 'berge'] }, { t: 'by a lake shore', bg: ['seewald', 'promenade'] }, { t: 'beside a large staff parking lot screened by trees' }],
+};
+/** Hintergrund (Umgebung, BG_EN) je Bauform, wenn der Vordergrund keinen verlangt */
+const HQ_BG = {
+  garage: ['vorstadt', 'huegel', 'felder', 'seewald', 'weinberge'],
+  klein: ['altstadt', 'vorstadt', 'kanal', 'fluss', 'promenade', 'huegel'],
+  buero: ['skyline', 'vorstadt', 'bankenviertel', 'altstadt', 'huegel', 'felder', 'berge'],
+  werk: ['industrie', 'hafen', 'felder', 'steinbruch', 'vorstadt', 'berge'],
+  turm: ['skyline', 'bankenviertel', 'altstadt', 'berge'],
+  campus: ['huegel', 'seewald', 'felder', 'weinberge', 'berge', 'kueste'],
+};
+/** Kamerastandpunkt */
+const HQ_CAMERA_EN = {
+  garage: ['view from the street across the front garden', 'corner view from the pavement', 'slightly elevated view from across the street'],
+  low: ['frontal architectural view from across the street', 'corner view showing two facades', 'slightly elevated view from a neighbouring building', 'street-level view from the pavement', 'angled view from the far side of the forecourt'],
+  turm: ['low-angle view from the foot of the tower', 'corner view from across a wide street', 'elevated view from a neighbouring building showing the full height', 'distant view across open space showing the whole tower'],
 };
 /** Branche → Detail am Sitz (ab Stufe 2; kleinere Sitze ohne) */
 export const HQ_SECTOR_EN = {
@@ -533,13 +642,9 @@ export const HQ_SECTOR_EN = {
   media: 'a satellite dish on the roof and a large dark video screen on the facade',
   materials: 'storage tanks and pipe bridges next to the building',
 };
-/** Tageszeit des Fotos (nur Tag und Nacht, kein Wetter) */
-const HQ_TOD_EN = {
-  day: 'in natural daylight, soft shadows',
-  night: 'at night under a dark night sky, many office windows lit warm from inside, street lamps glowing',
-  nightKrise: 'at night under a dark night sky, only a few windows lit and most windows dark, street lamps glowing',
-  nightHome: 'at night under a dark night sky, the house windows and the open garage lit warm from inside, street lamps glowing',
-};
+/** Licht des Fotos: immer Tag, kein Wetter (seit 0.219 keine Nachtfotos mehr: zu dunkel, und ein unabhängig erzeugtes
+ * Nachtfoto zeigte ein anderes Gebäude als das Tagfoto) */
+const HQ_LIGHT_EN = 'in natural daylight, soft shadows';
 /** Zustand → Bild */
 const HQ_STATE_EN = {
   normal: '',
@@ -549,48 +654,81 @@ const HQ_STATE_EN = {
 };
 /** Zustand zu {crisis, build}: Krise geht vor Baustelle */
 export const hqState = (f) => (f?.crisis ? 'krise' : f?.build ? 'bau' : 'normal');
-/** Kennung (zugleich ref in genimages): firma|<Kürzel>|<Stufe>|<normal|krise|bau>|<day|night> */
+/** Kennung (zugleich ref in genimages): firma|<Kürzel>|<Stufe>|<normal|krise|bau>|<day|night>; seit 0.219 nur noch day
+ * (night nur bei alten Zeilen) */
 export const hqRef = (f, tod) => `firma|${f?.sym ?? ''}|${Math.max(0, Math.min(4, Number(f?.stage) | 0))}|${hqState(f)}|${tod === 'night' ? 'night' : 'day'}`;
 /** Kennung zerlegen → {sym, stage, state, tod} oder null */
 export function hqParse(ref) {
   const m = /^firma\|(.+)\|([0-4])\|(normal|krise|bau)\|(day|night)$/.exec(String(ref ?? ''));
   return m ? { sym: m[1], stage: Number(m[2]), state: m[3], tod: m[4] } : null;
 }
-/** feste Merkmale der Firma in Worten (gleich für Tag, Nacht und alle Zustände einer Stufe) */
+
+/** Zufallszahl zum Startwert der Firma und einem Merkmal (fest, gut gemischt) */
+function hqHash(sym, what) {
+  let h = hashStr(`hqfoto|${sym ?? ''}|${what}`);
+  h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b) >>> 0; h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35) >>> 0; h ^= h >>> 16;
+  return h >>> 0;
+}
+const hqPick = (sym, what, list) => list[hqHash(sym, what) % list.length];
+
+/**
+ * feste Merkmale des Firmensitzes in Worten – aus dem Startwert der Firma (Kürzel), der Bauform (Stufe, Branche) und der
+ * Branche, gleich für normal, Krise und Baustelle: Baustil, Höhe, Fassadenmaterial und -farbe, Fenster, Dach, Eingang,
+ * Vordergrund, Umgebung und Kamerastandpunkt. Material und Firmenfarbe hängen nur an der Firma (bleiben über alle Stufen).
+ * → {kind, style, building, material, brand, bg, fore, where, camera}
+ */
 export function hqLook(sym, sector, stage) {
-  const t = firmTraits(sym);
   const kind = firmKind({ stage, sector });
-  const c = HOUSE_EN[t.house] ?? 'light stone', b = BAND_EN[t.band] ?? 'deep blue';
-  const style = kind === 'klein' ? t.small : kind === 'turm' || kind === 'campus' ? 'glas' : t.kind;
-  const f = FACADE_EN[style].replace('{c}', c);
-  const bk = kind === 'turm' && (sector === 'banks' || sector === 'realestate') ? 'bankturm' : kind;
-  const building = HQ_KIND_EN[bk].replaceAll('{f}', f).replaceAll('{c}', c).replaceAll('{b}', b);
-  const bg = firmBg(sym, { stage, sector });
-  return { kind, building, colour: c, brand: b, bg, where: BG_EN[bg] ?? 'in a small city' };
+  const t = firmTraits(sym);
+  const brand = BAND_EN[t.band] ?? 'deep blue';
+  const pool = [];
+  for (const s of HQ_STYLES[kind]) for (let i = 0; i < (s.prefer?.includes(sector) ? 2 : 1); i++) pool.push(s);
+  const style = hqPick(sym, `stil|${kind}`, pool);
+  const idx = HQ_STYLES[kind].indexOf(style);
+  const h = HQ_HEIGHT_EN[kind] ? hqPick(sym, `hoehe|${kind}`, HQ_HEIGHT_EN[kind]) : '';
+  const parts = [style.t.replace('{h}', h).replace(/\ba (?=[aeio])/g, 'an ')];
+  const material = style.mat ? hqPick(sym, `material|${style.mat}`, HQ_MATERIAL_EN[style.mat]) : null;
+  const detail = kind !== 'garage' && kind !== 'klein' ? HQ_SECTOR_EN[sector] ?? '' : '';
+  if (kind !== 'garage') {
+    const wg = style.mat ?? style.win, win = wg ? hqPick(sym, `fenster|${wg}`, HQ_WINDOWS_EN[wg].filter((x) => kind !== 'turm' || !/arched/.test(x))) : null;
+    if (material || win) parts.push(material && win ? `with a facade of ${material} and ${win}` : material ? `with a facade of ${material}` : `with ${win}`);
+    if (style.roof !== false) parts.push(kind === 'turm' ? `topped by ${hqPick(sym, 'krone', HQ_ROOF_EN.tower)}` : `under ${hqPick(sym, 'dach', HQ_ROOF_EN.low)}`);
+    if (!/entrance/.test(detail) && !/entrance/.test(style.t)) parts.push(`entered through ${hqPick(sym, `eingang|${kind}`, kind === 'turm' ? HQ_ENTRY_EN.slice(0, 4) : HQ_ENTRY_EN)}`);
+  } else {
+    if (material) parts.push(`with walls of ${material}`);
+    const shed = hqPick(sym, 'werkstatt', ['an attached flat-roofed garage', 'a detached double garage', 'a converted barn workshop', 'a timber workshop shed']);
+    const drive = hqPick(sym, 'zufahrt', ['a concrete driveway', 'a gravel driveway', 'a cobbled yard']);
+    parts.push(`and next to it ${shed} whose wide door stands open, showing a workbench, shelves with boxes and a computer screen inside, ${drive} in front`);
+  }
+  if (detail) parts.push(`with ${detail}`);
+  const fores = HQ_FORE_EN[kind === 'garage' || kind === 'werk' || kind === 'turm' || kind === 'campus' ? kind : 'low'];
+  const fit = style.water ? fores.filter((x) => /quay|shore/.test(x.t)) : style.hill ? fores.filter((x) => /hillside/.test(x.t)) : fores;
+  const fore = hqPick(sym, `vorn|${kind}`, fit.length ? fit : fores);
+  const bg = hqPick(sym, `umgebung|${kind}`, fore.bg ?? HQ_BG[kind]);
+  const camera = hqPick(sym, `kamera|${kind}`, HQ_CAMERA_EN[kind === 'garage' || kind === 'turm' ? kind : 'low']);
+  return { kind, style: `${kind}:${idx}`, building: parts.join(', '), material, brand, bg, fore: fore.t, where: `${fore.t}, ${BG_EN[bg] ?? 'in a small city'}`, camera };
 }
 
 /** neutrale Ersatzbeschreibung eines Firmensitzes (ohne Bezug zur Firma) */
 export const HQ_NEUTRAL = 'Press photo of the headquarters of a fictional company: a modern five-storey office building with a forecourt in a small invented city';
 
 /**
- * Beschreibung des Firmensitz-Fotos. f: {sym, sector, stage, crisis, build, tod ('day'|'night')}; variant > 0: andere
- * Kameraposition (zweiter Versuch). → {prompt, ref, tod, state, kind, neutral}. Kürzel und Branche wählen nur Merkmale und
- * Detail; in die Beschreibung gelangt nur fester englischer Text.
+ * Beschreibung des Firmensitz-Fotos (immer bei Tag). f: {sym, sector, stage, crisis, build}; variant > 0: andere
+ * Kameraposition (zweiter Versuch). → {prompt, ref, tod ('day'), state, kind, neutral}. Kürzel und Branche wählen nur
+ * Merkmale; in die Beschreibung gelangt nur fester englischer Text. Der erste Satz (sceneOf) beschreibt das Gebäude: Passt er
+ * bei einem gespeicherten Foto nicht mehr, holt imagegen.js das Foto neu.
  */
 export function hqPrompt(f = {}, { variant = 0 } = {}) {
   const stage = Math.max(0, Math.min(4, Number(f.stage) | 0));
-  const tod = f.tod === 'night' ? 'night' : 'day';
+  const tod = 'day';
   const state = hqState(f);
   const look = hqLook(f.sym, f.sector, stage);
-  const small = look.kind === 'garage' || look.kind === 'klein';
-  const detail = !small ? HQ_SECTOR_EN[f.sector] ?? '' : '';
-  const light = tod === 'night' ? (state === 'krise' ? HQ_TOD_EN.nightKrise : look.kind === 'garage' ? HQ_TOD_EN.nightHome : HQ_TOD_EN.night) : HQ_TOD_EN.day;
+  const light = HQ_LIGHT_EN;
   const st = state === 'bau' && look.kind === 'garage' ? HQ_STATE_EN.bauKlein : HQ_STATE_EN[state];
   const sign = `A blank ${look.brand} sign panel next to the entrance with no lettering, accents in ${look.brand}.`;
-  const people = state === 'krise' ? NOBODY : tod === 'night' ? 'At most one or two anonymous people near the entrance.' : 'A few anonymous employees walking near the entrance.';
-  const frame = look.kind === 'turm' ? 'low-angle architectural shot from the plaza' : 'wide-angle architectural shot from across the street';
+  const people = state === 'krise' ? NOBODY : 'A few anonymous employees walking near the entrance.';
   const vary = variant > 0 ? ` Alternative composition number ${variant + 1}, different camera position.` : '';
-  let prompt = `Press photo of the headquarters of a fictional company: ${look.building}${detail ? `, with ${detail}` : ''}, ${look.where}, ${light}, ${frame}.${st ? ` ${st}` : ''} ${sign} ${people}${vary} ${SUFFIX}`;
+  let prompt = `Press photo of the headquarters of a fictional company: ${look.building}, ${look.where}, ${light}, ${look.camera}.${st ? ` ${st}` : ''} ${sign} ${people}${vary} ${SUFFIX}`;
   let neutral = false;
   if (realHit(prompt)) { prompt = `${HQ_NEUTRAL}, ${light}, wide-angle architectural shot.${vary} ${PEOPLE} ${SUFFIX}`; neutral = true; }
   return { prompt, ref: hqRef({ ...f, stage }, tod), tod, state, kind: look.kind, neutral };

@@ -12,7 +12,7 @@ import '../test/tmpclean.js';
 import { freePort } from '../test/freeport.js';
 import { Store } from './store.js';
 import { ImageGen, PRIO, BACKFILL_RETRY_MS } from './imagegen.js';
-import { promptFor, MOTIF_EN, BG_EN, TOD_EN } from './imageprompt.js';
+import { promptFor, MOTIF_EN, BG_EN, TOD_EN, DARK_RE } from './imageprompt.js';
 import { TODS } from '../public/js/art/scene.js';
 
 const require = createRequire(import.meta.url);
@@ -181,10 +181,10 @@ test('Beschreibung physikalisch und räumlich stimmig: Innenräume ohne Landscha
   assert.match(dc, /windowless/); assert.doesNotMatch(dc.split('. ')[0], /snow|moor/);
   const vault = promptFor({ cat: 'boerse', motif: 'tresor', bg: 'skyline', tod: 'day', framing: 'wide', mood: 0 }).prompt;
   assert.match(vault, /no windows/); assert.doesNotMatch(vault.split('. ')[0], /skyline|large windows/);
-  // Motive mit eigener Umgebung: Schiffe auf Reede nie im Moor, Weinlese nie im Schnee, Mahnwache nie am hellen Tag
+  // Motive mit eigener Umgebung: Schiffe auf Reede nie im Moor, Weinlese nie im Schnee; Fotos seit 0.219 immer bei Tageslicht
   assert.doesNotMatch(promptFor({ cat: 'krise', motif: 'reede', bg: 'moor', tod: 'day' }).prompt, /moorland/);
   assert.notEqual(promptFor({ cat: 'agrar', motif: 'weinlese', bg: 'weinberge', tod: 'snow' }).tod, 'snow');
-  assert.ok(['dusk', 'night'].includes(promptFor({ cat: 'proteste', motif: 'mahnwache', bg: 'altstadt', tod: 'day' }).tod));
+  assert.equal(promptFor({ cat: 'proteste', motif: 'mahnwache', bg: 'altstadt', tod: 'night' }).tod, 'day');
   // leere Szenen ohne Menschen
   assert.match(promptFor({ cat: 'krise', motif: 'riss', bg: 'skyline', tod: 'day' }).prompt, /No people in the scene/);
 });
@@ -212,4 +212,42 @@ test('Nachziehen: Foto mit unpassendem Motiv (ältere Bildwahl) wird neu erzeugt
   g.news[0].ts = Date.now() - 2 * 24 * 3_600_000;
   gen.db.prepare("UPDATE genimages SET prompt = 'Press photo of a hydroelectric dam. x' WHERE ref = 's1' AND status = 'ok'").run();
   assert.equal(gen.backfill().refit ?? 0, 0);
+});
+
+test('Nachziehen: Nachtfoto einer jungen Meldung (vor 0.219) wird bei Tag neu erzeugt, geprüfte und alte Meldungen bleiben', async () => {
+  const m = await mockModel();
+  const { g, gen } = world({}, m);
+  g.news.push(newsOf('n1', 'Solaranlagen in den Nachbarländern so gefragt wie nie'), newsOf('n2', 'Kakao und Kaffee in Wiborien immer teurer'), newsOf('n3', 'Neue Werkshalle für Autoteile eröffnet'));
+  gen.backfill();
+  await gen.drain();
+  for (const r of gen.db.prepare("SELECT prompt, tod FROM genimages WHERE kind = 'news'").all()) {
+    assert.ok(!DARK_RE.test(r.prompt), 'neue Fotos immer bei Tag');
+    assert.ok(!['night', 'dusk', 'dawn'].includes(r.tod));
+  }
+  // Fotos von früher: n1 bei Nacht (Tageszeit), n2 mit Nachtwörtern, aber von der Spielleitung geprüft, n3 bei Nacht, aber alt
+  gen.db.prepare("UPDATE genimages SET tod = 'night' WHERE ref IN ('n1', 'n3')").run();
+  gen.db.prepare("UPDATE genimages SET prompt = 'Press photo of coffee sacks, outdoors in a city, at night with street lights and lit windows, wide-angle shot. x', checkedBy = 'admin' WHERE ref = 'n2'").run();
+  g.news[2].ts = Date.now() - 2 * 24 * 3_600_000;
+  const before = g.news.map((n) => n.gimg), n0 = m.gens().length;
+  const r = gen.backfill();
+  assert.equal(r.refit, 1, 'nur die junge, ungeprüfte Meldung');
+  await gen.drain();
+  assert.equal(m.gens().length, n0 + 1);
+  assert.notEqual(g.news[0].gimg, before[0], 'neues Foto');
+  assert.ok(!['night', 'dusk', 'dawn'].includes(g.news[0].gtod), 'gtod bei Tag');
+  assert.ok(!DARK_RE.test(m.gens().at(-1).body.prompt.split('.')[0]), 'Beschreibung bei Tag');
+  assert.deepEqual(g.news.slice(1).map((n) => n.gimg), before.slice(1), 'geprüftes und altes Foto bleiben');
+  assert.equal(gen.backfill().refit ?? 0, 0, 'danach nichts mehr');
+});
+
+test('Beschreibung: Fotos immer bei Tageslicht – keine Nacht, Dämmerung oder Abendlicht bei keiner Tageszeit des Plans', () => {
+  for (const ref of Object.keys(MOTIF_EN)) {
+    const [cat, motif] = ref.split(':');
+    for (const tod of Object.keys(TOD_EN)) for (const bg of ['altstadt', 'hafen', 'felder']) {
+      const r = promptFor({ cat, motif, bg, tod, framing: 'wide', mood: 0 });
+      assert.ok(!DARK_RE.test(r.prompt), `${ref} ${tod}: ${r.prompt.match(DARK_RE)?.[0]}`);
+      assert.ok(!/\bnight\b|\bdusk\b|\bdawn\b|evening/i.test(r.prompt.split('. ')[0]), `${ref} ${tod}`);
+      assert.ok(!['night', 'dusk', 'dawn'].includes(r.tod), `${ref} ${tod}: gtod ${r.tod}`);
+    }
+  }
 });

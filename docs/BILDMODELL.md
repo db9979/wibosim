@@ -3,8 +3,11 @@
 Stufe 1 (0.213.0): Meldungen der Nachrichtenliste bekommen ein Foto von einem Bildmodell statt der gezeichneten Szene.
 Stufe 2 (0.214.0): Die Titelseite der Schlussglocke (Aufmacher und bis zu zwei Nebengeschichten je Ausgabe) bekommt Fotos,
 der Wiborische Kurier (reMarkable) setzt das Foto des Aufmachers in Graustufen.
-Stufe 3 (0.217.0): Jeder Firmensitz (Spielerfirmen und notierte Computerfirmen) bekommt ein Tag- und ein Nachtfoto zu seinem
-Zustand (Stufe, normal, Krise, Baustelle).
+Stufe 3 (0.217.0): Jeder Firmensitz (Spielerfirmen und notierte Computerfirmen) bekommt ein Foto zu seinem Zustand (Stufe,
+normal, Krise, Baustelle); seit 0.219 nur noch bei Tag, jede Firma mit eigenem Gebäude.
+0.219: **Fotos immer bei Tageslicht** – für alle Arten (Meldungen, Zeitung, Firmensitze, Orte). Nachtfotos waren viel zu dunkel,
+und das unabhängig erzeugte Nachtfoto eines Firmensitzes zeigte ein anderes Gebäude als das Tagfoto. Die Zeichnungen behalten
+ihre echte Tageszeit.
 Stufe 4 (0.218.0): Ortsbilder – je Region drei Tagesansichten (Landschaft, Hauptort, Wirtschaft) oben in der Detailtafel der
 großen Karte, je Stadt mit Firmensitz ein Ortsbild neben dem Lageplan des Firmensitzes.
 
@@ -17,7 +20,7 @@ Code: `server/src/imagegen.js` (Dienst), `server/src/imageprompt.js` (Beschreibu
 (Titelseite der Zeitung), `server/public/js/art/newsart.js` (`articleSpec`, `frontSpecs`: Bildpläne der Titelseite, gemeinsam für
 Spiel, Server und E-Ink), `server/src/remarkable/pdf.js` (`einkPhoto`, Kurier). Tests: `server/src/imagegen.test.js` (Stufe 1),
 `server/src/imagegen2.test.js` (Zeitung und Kurier), `server/src/imagegen3.test.js` (Nachholen), `server/src/imagegen4.test.js`
-(Firmensitze), `server/src/imagegen5.test.js` (Orte). Firmensitz im Spiel: `server/public/js/karte.js` `hqFigHtml`; Ortsbilder:
+(Firmensitze), `server/src/imagegen5.test.js` (Orte), `server/src/imagegen6.test.js` (nur Tagfotos, eigenes Gebäude je Firma), `server/src/imagegen7.test.js` (Nachtlauf). Firmensitz im Spiel: `server/public/js/karte.js` `hqFigHtml`; Ortsbilder:
 `karte.js` `regionPhotoHtml`, `townPhotoHtml`, Detailtafel `server/public/js/art/map.js` `panelHtml`.
 
 ## Ablauf
@@ -82,37 +85,57 @@ für E-Ink (`einkPhoto`, jpeg-js), Bildunterschrift „KI-Bild: …“. Ohne Fot
    die nicht geschlossen sind. Zustand je Firma: Stufe (`npcStage` bzw. `firmStage`, 0 Garage … 4 Campus), Krise (Computerfirma
    in der Phase `niedergang`, Spielerfirma mit `crisis`) und Baustelle (Phase `wachstum`/`erneuerung` bzw. laufendes Projekt).
    Krise geht vor Baustelle.
-2. **Was:** je Firma und Zustand zwei Fotos, Tag und Nacht. Kennung (zugleich `ref` in `genimages`, Art `firmen`):
-   `firma|<Kürzel>|<Stufe>|<normal|krise|bau>|<day|night>`.
+2. **Was:** je Firma und Zustand ein Foto bei Tag. Kennung (zugleich `ref` in `genimages`, Art `firmen`):
+   `firma|<Kürzel>|<Stufe>|<normal|krise|bau>|day`. **Keine Nachtfotos** (seit 0.219): Sie waren zu dunkel, und weil Tag- und
+   Nachtfoto zwei unabhängige Anfragen waren, zeigte das Nachtfoto ein anderes Gebäude (andere Fassade, Höhe, Kranstellung).
+   Alte Zeilen mit `|night` nimmt der erste Abgleich nach dem Start außer Gebrauch (`status = 'verworfen'`, `reason = 'ersetzt'`,
+   Bytes frei); sie stehen nicht mehr in `himg`, die Galerie zeigt sie als „Nachtfoto, nicht mehr im Spiel“ ohne „Neu
+   erzeugen“, und ein alter Nachtauftrag fällt ohne Anfrage weg.
 3. **Wann:** Abgleich `ImageGen.onGeo()` im Takt des Nachholens (alle 5 Minuten, `backfill`) und sofort, wenn `geoView` eine
    Firma in einem neuen Zustand sieht (`hqImgFor` stößt den Abgleich an). Spielerfirmen zuerst (Vorrang „Firmensitze“, aus dem
    ganzen Stundenbudget), Computerfirmen mit dem Vorrang des Nachholens und nur aus dem Rest des Stundenbudgets (ein Viertel
    bleibt frei); Computerfirmen nur bei eingeschaltetem Nachholen (`bildNachholen`) oder mit „Jetzt nachholen“. Wartende oder
    laufende Aufträge derselben Kennung werden nicht doppelt bestellt; nach einem Fehler oder einer Ablehnung durch das
    Prüfmodell wartet die Kennung 6 Stunden, von der Spielleitung verworfene Fotos werden nicht neu bestellt.
+   **Neues Gebäude:** Passt der erste Satz (`sceneOf`, das Gebäude) eines gespeicherten Fotos nicht mehr zur heutigen
+   Beschreibung (z. B. Fotos von vor 0.219), holt das Nachholen es mit seinem Vorrang und aus dem Rest des Budgets neu
+   (`refit`); das alte bleibt sichtbar, bis das neue da ist. Fotos mit `checkedBy = 'admin'` bleiben.
 4. **Rückkehr:** Fotos früherer Zustände bleiben gespeichert. Kehrt eine Firma in einen Zustand zurück (z. B. nach der Krise),
    gelten die gespeicherten Fotos sofort und ohne neue Anfrage.
 5. **Zuordnung:** Kürzel → `{day, night}` der Fotos zum aktuellen Zustand, im Speicher (`ImageGen.hq`), aus `genimages`
-   aufgebaut. `geoView` hängt an jede Firma mit Foto `himg: {day?, night?}` (nur vorhandene). Ändert sich etwas (neues Foto,
+   aufgebaut. `geoView` hängt an jede Firma mit Foto `himg: {day}` (nur vorhandene, nie `night`). Ändert sich etwas (neues Foto,
    anderer Zustand, verworfen), bekommen alle Browser `{type: 'hqImg', sym, himg}`.
-6. **Beschreibung** (`imageprompt.js` `hqPrompt`), passend zur Zeichnung (`public/js/art/v3/firma.js`):
-   - Bauform nach `firmKind`: Garage am Wohnhaus mit offenem Tor und Werkbank, kleines Büro im Altbau, Bürohaus, Werk mit Halle,
-     Schornstein und Verwaltungsbau (Industrie, Auto, Chemie, Verteidigung, Logistik ab Stufe 2), Hochhaus mit Glasfassade
-     (Banken und Immobilien: Hochhaus mit Steinlisenen), Campus mit mehreren Bauten. Ab Stufe 2 ein Branchendetail aus festem
-     Wörterbuch (`HQ_SECTOR_EN`, z. B. Antennen, Laborflügel, Laderampen mit Lkw, Funkmast, Tanks und Rohrbrücken).
-   - Feste Merkmale aus dem Startwert der Firma, wie in der Zeichnung (`firmTraits`, `firmBg`): Fassadenfarbe und -stil in
-     Worten, Firmenfarbe, Umgebung über `BG_EN`. Bei Tag, Nacht, Krise und Baustelle gleich.
+6. **Beschreibung** (`imageprompt.js` `hqPrompt`, Merkmale `hqLook`) – jede Firma bekommt ein eigenes Gebäude (seit 0.219;
+   vorher sahen die Sitze fast gleich aus: Glasblock zwischen Fachwerkhäusern, Platz davor):
+   - Bauform nach `firmKind` wie in der Zeichnung (Garage, kleines Büro, Bürohaus, Werk für Industrie, Auto, Chemie,
+     Verteidigung und Logistik ab Stufe 2, Hochhaus, Campus). Je Bauform ein Wörterbuch von Baustilen (`HQ_STYLES`, 7 bis 12
+     je Bauform): Bungalow, Giebelhaus, weißer Kubus, Reihenendhaus, Bauernhaus, Holzhaus (Garage, daneben Garage oder
+     Werkstatt); Gründerzeit-Stadthaus, Pavillon aus Holz und Glas, umgebaute Werkstatt, Eckhaus, Villa, Speicher am Wasser
+     (kleines Büro); Backstein-Loft, Backsteinbau um 1900 mit Uhrturm ohne Ziffern, Betonbau im Stil des Brutalismus,
+     geschwungene Glasfassade, weißer Kubus auf Stützen, Terrassenbau mit begrünten Dächern, klassizistischer Steinbau wie eine
+     alte Bank (Bürohaus); Sheddachhalle, Backsteinfabrik, Wellblechhalle, alte Mühle, Hochregalhalle, Tonnendach-Hallen, Silos
+     (Werk); Glasturm mit runden Ecken, Rundturm, Stufenturm, Turm mit Steinlisenen, Turm mit Stahlgitter, Turm auf Sockelbau,
+     Turm mit Sonnenlamellen, Backsteinturm, gedrehter Turm (Hochhaus); Holz-Glas-Campus, Ringbau um einen Hof, begrünte Bauten
+     am Hang, weiße Kuben, Fabrik-Campus, langer Bau am Seeufer (Campus). Die Branche gewichtet passende Stile doppelt.
+   - Eigene Merkmale aus dem Startwert der Firma (Kürzel, gut gemischter Hash je Merkmal): Höhe, Fassadenmaterial mit Farbe
+     (Ziegel, Klinker, Sandstein, Putz, Sichtbeton, Keramik, Holz, Metall, getöntes Glas), Fensterbild, Dach bzw. Turmkrone,
+     Eingang, Vordergrund (Allee, Parkplatz, Kai, Platz, Hang, Park, Kreuzung, Werkhof, Bahngleis …), Umgebung über `BG_EN`
+     (passend zum Vordergrund; Altstadt nur noch eine von vielen) und Kamerastandpunkt (frontal, Ecke, leicht erhöht,
+     Straßenhöhe …). Firmenfarbe wie in der Zeichnung (`firmTraits`). Ab Stufe 2 ein Branchendetail (`HQ_SECTOR_EN`, z. B.
+     Antennen, Laborflügel, Laderampen mit Lkw, Funkmast). Alles gleich für normal, Krise, Baustelle und den zweiten Versuch;
+     Material und Firmenfarbe auch über alle Stufen. Ein Test verlangt bei 20 Firmen derselben Bauform mindestens 15
+     verschiedene Kombinationen aus Stil, Material, Vordergrund und Umgebung.
    - Firmenschild als leere Tafel in der Firmenfarbe ohne Schrift. Nie Name, Kürzel oder Region.
-   - Tag: Tageslicht. Nacht: Nachthimmel, beleuchtete Fenster, Straßenlaternen. **Nie Wetter.**
+   - Immer Tageslicht. **Nie Wetter, nie Nacht.**
    - Krise: Gerüst mit Netz an der Fassade, viele dunkle Fenster, leerer Vorplatz, keine Menschen. Baustelle: Turmdrehkran,
      Rohbau und Bauzaun neben dem Gebäude (bei der Garage ein kleiner Mobilkran).
    - Fester Anhang (`SUFFIX`) und Prüfung auf Namen der echten Welt (`realHit`); bei einem Treffer eine neutrale Beschreibung.
 7. **Im Spiel** (`karte.js` `hqFigHtml`, Firmenporträt, öffentliche Firmenansicht, Meine Firma): Hat die Firma in den
    Kartendaten ein Foto zum gezeigten Zustand und sind „Fotos vom Bildmodell“ an (`ill.js` `genUsable`), steht das Foto statt
-   der Zeichnung da – morgens, tags und abends das Tagfoto, nachts das Nachtfoto (`hqTod`), fehlt eines, das andere. Gleiche
+   der Zeichnung da – zu jeder Uhrzeit das Tagfoto, ohne Abdunkeln (die Zeichnung ohne Foto folgt weiter `hqTod`). Gleiche
    Darstellung wie bei Meldungen (`photoHtml`: ohne Wetterebene, `data-wfx-w`); lädt es nicht, zeichnet der Platzhalter den
    Firmensitz wie bisher. Bildunterschrift mit „KI-Bild“. `hqImg` aktualisiert Kartendaten und Bild ohne Neuladen.
-8. **Galerie:** Art „Firmensitz“ mit Firmenname, Stufe, Zustand und Tageszeit; Filter „Firmensitze“, Zählerzeile
+8. **Galerie:** Art „Firmensitz“ mit Firmenname, Stufe und Zustand; Filter „Firmensitze“, Zählerzeile
    „Firmensitze: n von m mit Foto“ (`status().firmen`). „Verwerfen“ nimmt das Foto aus `himg` (Rundruf `hqImg`), das Spiel zeigt
    wieder die Zeichnung; „Neu erzeugen“ bestellt eine andere Kameraposition und ersetzt das alte Foto.
 9. **Pflege:** Kein Löschen nach 30 Tagen. Fotos einer Firma gehen erst, wenn sie von der Börse genommen oder geschlossen ist
@@ -189,7 +212,12 @@ für E-Ink (`einkPhoto`, jpeg-js), Bildunterschrift „KI-Bild: …“. Ohne Fot
   nicht mehr passt.
 - **Nachziehen:** Beim Nachholen (alle 5 Minuten, nur mit übrigem Kontingent) bekommen Meldungen der letzten 24 h
   (`REFIT_MS`), deren Foto nach der alten Wahl ein anderes Motiv zeigt, ein neues Foto. Ausgenommen sind Fotos, die die
-  Spielleitung geprüft hat. `backfill()` meldet die Zahl als `refit`.
+  Spielleitung geprüft hat. `backfill()` meldet die Zahl als `refit`. Seit 0.219 ebenso Fotos der letzten 24 h, die bei Nacht,
+  in der Dämmerung oder am Morgen entstanden (`tod` der Zeile `night`/`dusk`/`dawn` oder Nachtwörter im ersten Satz,
+  `DARK_RE`) – für Meldungen und die Zeitung; ältere bleiben.
+- **Tageszeit: Fotos immer bei Tageslicht** (seit 0.219, `PHOTO_DAY`): Morgen, Abend und Nacht des Szenenplans werden für das
+  Foto zu Tag; Wetter (bedeckt, Regen, Schnee, Nebel, Gewitter) bleibt, wo es zum Motiv passt. `gtod` des Fotos ist damit nie
+  eine Nacht. Die Zeichnung behält ihre Tageszeit. Motive mit Abendwörtern (Kaufhaus, Mahnwache) sind tagsüber beschrieben.
 - **Nie** Schlagzeile, Meldungstext, Quelle oder Link – weder das Original eines echten Feeds (das steht ohnehin nur im
   Admin-Protokoll, `wibonews.js`) noch die Wiborien-Fassung. Auch keine Orts- oder Firmennamen aus Wiborien (das Modell
   würde sie als Schrift ins Bild setzen).
@@ -207,8 +235,8 @@ für E-Ink (`einkPhoto`, jpeg-js), Bildunterschrift „KI-Bild: …“. Ohne Fot
     Nahaufnahmen (`MACRO`: Chip, Münzen, Medaillen, Pokal) vor neutralem Hintergrund.
   - Motive mit eigener Umgebung (`SETTING`) nehmen die Umgebung des Plans nur, wenn sie passt – Schiffe auf Reede an der
     Küste statt im Moor, Staudamm im Gebirge, Straßenbahn in der Innenstadt –, sonst ihre natürliche.
-  - Tageszeit und Wetter passend zum Motiv (`TOD_OK`): Ernte nicht im Schnee, Hitze und Dürre nicht im Regen, Mahnwache in
-    der Dämmerung oder nachts, Gewitter im Gewitter.
+  - Tageszeit und Wetter passend zum Motiv (`TOD_OK`): Ernte nicht im Schnee, Hitze und Dürre nicht im Regen, Gewitter im
+    Gewitter; danach immer Tageslicht (`PHOTO_DAY`).
   - Menschen nur, wo sie hingehören; leere Szenen (`EMPTY`: gesperrte Straße, leerer Hafen, verschlossenes Werkstor) ohne.
   - Fester Anhang: richtige Perspektive und Größenverhältnisse, eine Lichtquelle mit passenden Schatten, einheitliches
     Wetter, jeder Gegenstand an seinem natürlichen Ort, keine unmögliche Architektur, nichts Verschmolzenes oder
@@ -235,7 +263,9 @@ Im Admin-Bereich **Bildmodell** (und unter Einstellungen → Nachrichten & KI �
 | `bildNews` | an | Bilder für Meldungen |
 | `bildZeitung` | an | Bilder für die Titelseite der Zeitung (Stufe 2; wie `bildNews` an, gebremst durch `bildOn` und das Stundenbudget). Bestehende Installationen, deren `settings.json` den alten Wert `false` enthält, schalten es im Admin-Bereich ein. |
 | `bildNachholen` | an | ältere Meldungen und Zeitungsartikel ohne Foto nachholen, ebenso die Firmensitze der Computerfirmen, die Regionsfotos und die Städte ohne Spielerfirma (siehe unten) |
-| `bildFirmen` | an | Fotos der Firmensitze (Stufe 3; Tag und Nacht je Firma und Zustand). Aus: keine Aufträge, das Spiel zeigt die Zeichnung. Bestehende Installationen, deren `settings.json` den alten Wert `false` enthält, schalten es im Admin-Bereich ein. |
+| `bildNachtVon` | 1 | Nachtlauf ab dieser Stunde (Ortszeit des Spiels): fehlende Bilder ohne Stundengrenze nachholen; gleich `bildNachtBis` = aus |
+| `bildNachtBis` | 4 | Ende des Nachtlaufs (Stunde, ausschließlich) |
+| `bildFirmen` | an | Fotos der Firmensitze (Stufe 3; ein Tagfoto je Firma und Zustand). Aus: keine Aufträge, das Spiel zeigt die Zeichnung. Bestehende Installationen, deren `settings.json` den alten Wert `false` enthält, schalten es im Admin-Bereich ein. |
 | `bildOrte` | an | Ortsbilder (Stufe 4; drei Tagesansichten je Region, ein Ortsbild je Stadt mit Firmensitz). Aus: keine Aufträge, keine Ortsbilder im Spiel. Bestehende Installationen, deren `settings.json` den alten Wert `false` enthält, schalten es im Admin-Bereich ein. |
 | `bildCheckModel` | leer | Prüfmodell mit Bildverständnis; leer = keine automatische Prüfung |
 | `bildCheckUrl` | leer | Endpunkt des Prüfmodells; leer = derselbe wie beim Bildmodell, gleicher Schlüssel |
@@ -250,13 +280,13 @@ werden bereinigt) und nicht im Diagnose-Export (dort nur „gesetzt“/„leer�
   bei erneutem Auslösen doppelt so lang, höchstens 30 Minuten. Während der Sperre fallen Aufträge weg (gezeichnetes Bild).
   Danach versucht der nächste Auftrag es wieder; ein Erfolg setzt die Sicherung zurück. Unbrauchbare Dateien zählen als
   Fehler, lösen die Sicherung aber nicht aus.
-- Über dem Stundenbudget fallen Aufträge weg.
+- Über dem Stundenbudget fallen Aufträge weg (nicht im Nachtlauf, siehe unten).
 - Zahlen seit dem Start: ok, Fehler, verworfen, wegen Budget/Sicherung ausgelassen, verfallen, mittlere Dauer, letzter Fehler.
 
 ## Nachholen
 
 War das Bildmodell aus, nicht erreichbar oder das Budget erschöpft, als eine Meldung oder Ausgabe erschien, behält sie das
-gezeichnete Bild. `ImageGen.backfill()` holt das nach (alle 5 Minuten, `routes/imagegen.js`; sofort mit
+gezeichnete Bild. `ImageGen.backfill()` holt das nach (alle 5 Minuten über `tick`, im Nachtlauf jede Minute, `routes/imagegen.js`; sofort mit
 „Jetzt nachholen“ im Admin-Bereich, `POST /api/admin/imagegen/backfill`, auch wenn `bildNachholen` aus ist):
 
 - Kandidaten: alle Meldungen der Liste (höchstens 100, neueste zuerst) und die Artikel der Titelseiten aller Ausgaben im
@@ -271,6 +301,23 @@ gezeichnete Bild. `ImageGen.backfill()` holt das nach (alle 5 Minuten, `routes/i
 
 Die Firmensitze (Stufe 3) und die Orte (Stufe 4) laufen im selben Takt mit (siehe „Firmensitze“ und „Orte“); `backfill()`
 meldet sie unter `firmen` bzw. `orte`, beide aus demselben Rest des Stundenbudgets.
+
+### Nachtlauf (seit 0.219)
+
+Von `bildNachtVon` bis `bildNachtBis` Uhr (Standard 01:00–04:00, Ortszeit des Spiels nach der Einstellung `timezone`, nicht nach
+der Uhr des Rechners; über Mitternacht möglich; gleiche Stunden schalten ihn ab) holt das Spiel fehlende Bilder ohne
+Beschränkung nach (`ImageGen.nightActive`, `tick`):
+
+- Kein Stundenbudget und keine Reserve – weder fürs Bestellen noch beim Abarbeiten (`#next`, zweiter Versuch).
+- Das Nachholen läuft jede Minute statt alle 5 Minuten (`NIGHT_TICK`), für alle Arten wie „Jetzt nachholen“ (Meldungen,
+  Zeitung, Firmensitze, Orte samt Nachbesserungen) und hält bis zu `NIGHT_BATCH` = 20 Aufträge in der Warteschlange; abgearbeitet
+  wird weiter eines nach dem anderen.
+- Es gelten weiter: Pause von 6 Stunden nach Fehler oder Ablehnung, die Sicherung, von der Spielleitung verworfene Bilder.
+- Ab dem Ende des Fensters gilt wieder das Stundenbudget, auch für Aufträge, die dann noch warten (sie fallen weg, wenn die
+  Stunde schon voll ist; das nächste Nachholen bestellt sie wieder).
+- Admin-Bereich: „Nachtlauf aktiv bis 04:00“ bzw. „Nachtlauf 01:00–04:00“ und die Zahl der Fotos des letzten Laufs
+  (`status().night: {from, to, on, active, lastStart, lastAt, lastMade}`; die Zahl lebt im Speicher und beginnt nach einem
+  Neustart neu).
 
 ## Prüfung
 

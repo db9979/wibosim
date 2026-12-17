@@ -71,9 +71,20 @@ function statusBody() {
     ${st.lastError ? `<p class="small muted">Letzter Fehler${st.lastErrorAt ? ` (${esc(when(st.lastErrorAt))})` : ''}: ${esc(st.lastError)}</p>` : ''}
     ${st.budget || st.breaker || st.dropped ? `<p class="small muted">Ausgelassen: ${int(st.budget)} wegen Stundenbudget, ${int(st.breaker)} wegen Sicherung, ${int(st.dropped)} verfallen.</p>` : ''}
     ${backfillLine(s)}
-    ${s.firmen ? `<p class="small muted">Firmensitze: <b>${int(s.firmen.withPhoto)} von ${int(s.firmen.total)}</b> mit Foto (Tag und Nacht je Firma, zum aktuellen Zustand).</p>` : ''}
+    ${nightLine(s.night)}
+    ${s.firmen ? `<p class="small muted">Firmensitze: <b>${int(s.firmen.withPhoto)} von ${int(s.firmen.total)}</b> mit Foto (ein Tagfoto je Firma zum aktuellen Zustand, jede Firma mit eigenem Gebäude).</p>` : ''}
     ${s.orte ? `<p class="small muted">Orte: <b>${int(s.orte.withPhoto)} von ${int(s.orte.total)}</b> mit Foto (drei Ansichten je Region, ein Ortsbild je Stadt mit Firmensitz).</p>` : ''}
     <p class="small muted">Bilder für: ${kinds.map(([k, l]) => `${esc(l)} ${s.kinds[k] ? '<b>an</b>' : 'aus'}`).join(' · ')}. Ohne Bildmodell, bei Fehlern und nach dem Verwerfen zeigt das Spiel die gezeichneten Bilder.</p>`;
+}
+
+/** Nachtlauf: Fenster ohne Stundengrenze (bildNachtVon bis bildNachtBis), ob er gerade läuft, Ergebnis des letzten */
+function nightLine(n) {
+  if (!n) return '';
+  const hh = (h) => `${String(h).padStart(2, '0')}:00`;
+  if (!n.on) return '<p class="small muted">Nachtlauf aus (Beginn und Ende gleich).</p>';
+  const head = n.active ? `<b>Nachtlauf aktiv bis ${hh(n.to)}</b> (ohne Stundengrenze)` : `Nachtlauf ${hh(n.from)}–${hh(n.to)} (fehlende Bilder ohne Stundengrenze)`;
+  const last = n.lastStart ? ` · ${n.active ? 'bisher' : 'zuletzt'} ${int(n.lastMade)} ${n.lastMade === 1 ? 'Foto' : 'Fotos'} (${esc(when(n.lastStart))})` : '';
+  return `<p class="small muted">${head}${last}.</p>`;
 }
 
 /** Nachholen: wie viele Meldungen, Zeitungsartikel, Firmensitze und Orte noch das gezeichnete Bild zeigen, Knopf „Jetzt nachholen“ */

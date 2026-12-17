@@ -1,4 +1,4 @@
-// Bildmodell (imagegen.js): Auslieferung der erzeugten Fotos und Admin-Bereich „Bildmodell“.
+// Bildmodell (imagegen.js): Auslieferung der erzeugten Fotos, Admin-Bereich „Bildmodell“ und Takt des Nachholens (tick, jede Minute).
 //
 //   GET  /img/gen/<sha256>.jpg            Foto (fester Typ image/jpeg, nosniff, eigene CSP, lange zwischenspeicherbar; verworfen → 404)
 //   GET  /api/admin/imagegen              Status (Sicherung, Warteschlange, Budget, Zahlen, Firmensitze und Orte mit Foto) und Galerie der
@@ -6,13 +6,13 @@
 //   POST /api/admin/imagegen/test         Testbild aus neutraler Beschreibung → {ok, file, ms, error}
 //   POST /api/admin/imagegen/:id          {op: reject|regen, reason}
 // Der API-Schlüssel des Bildmodells steht in keiner Antwort (Einstellungen maskiert, settings.js).
-import { ImageGen, BACKFILL_EVERY } from '../imagegen.js';
+import { ImageGen, NIGHT_TICK } from '../imagegen.js';
 import { settings } from '../settings.js';
 import { wrap } from '../server/security.js';
 
 export function installImageGen(app, ctx) {
   const { game, admin, hub, every } = ctx;
-  const gen = ctx.imagegen = game.imagegen = new ImageGen({ game, cfg: () => settings.news, broadcast: hub.broadcast });
+  const gen = ctx.imagegen = game.imagegen = new ImageGen({ game, cfg: () => settings.news, broadcast: hub.broadcast, tz: () => settings.game?.timezone });
 
   app.get('/img/gen/:file', (req, res) => {
     let data = null;
@@ -32,7 +32,8 @@ export function installImageGen(app, ctx) {
   app.post('/api/admin/imagegen/:id', admin, wrap((req) => gen.adminAct(req.player, req.params.id, String(req.body?.op ?? ''), String(req.body?.reason ?? ''))));
 
   // Nachholen: Meldungen, Zeitungsartikel, Firmensitze und Orte ohne Foto bekommen nach und nach eins, sobald das Bildmodell erreichbar ist
-  every(BACKFILL_EVERY, 'bildmodell-nachholen', () => { try { gen.backfill(); } catch (e) { console.warn('[bildmodell]', e.message); } }).unref?.();
+  // Nachholen alle 5 Minuten, im Nachtlauf (bildNachtVon bis bildNachtBis) jede Minute ohne Stundengrenze (imagegen.js tick)
+  every(NIGHT_TICK, 'bildmodell-nachholen', () => { try { gen.tick(); } catch (e) { console.warn('[bildmodell]', e.message); } }).unref?.();
   every(3_600_000, 'bildmodell-pflege', () => { try { gen.cleanup(); } catch (e) { console.warn('[bildmodell]', e.message); } }).unref?.();
   return gen;
 }

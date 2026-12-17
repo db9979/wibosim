@@ -62,8 +62,8 @@ export function geoFirms(g) {
 /** Ansicht für die Karte */
 export function geoView(g) {
   const firms = geoFirms(g);
-  // Fotos des Firmensitzes vom Bildmodell (imagegen.js): himg {day, night} mit den Dateien zum aktuellen Zustand, nur vorhandene
-  for (const f of firms) { const h = safe(() => g.imagegen?.hqImgFor?.(f)); if (h && (h.day || h.night)) f.himg = h; }
+  // Fotos des Firmensitzes vom Bildmodell (imagegen.js): himg {day} mit dem Tagfoto zum aktuellen Zustand (keine Nachtfotos seit 0.219), nur vorhandene
+  for (const f of firms) { const h = safe(() => g.imagegen?.hqImgFor?.(f)); if (h?.day) f.himg = h; }
   // Ortsbilder vom Bildmodell (imagegen.js, Art „Orte“): je Region bis zu drei Tagesansichten, je Firmensitz-Stadt ein Foto; nur vorhandene
   const places = safe(() => g.imagegen?.placesView?.(firms)) ?? { regions: {}, towns: {} };
   // Stimmung und Proteste
