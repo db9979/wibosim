@@ -10,6 +10,7 @@
 //   slogansFor(topic, group)                                        → kurze Losungen für Schilder
 import { rng, mix, escA, SKIN, portrait, moodOf, MOOD_LABEL, groupTraits } from './people.js';
 import { headStyle } from './v3/kopf.js';
+import { withPersonPhoto } from './personphoto.js';   // Porträtfotos vom Bildmodell (ohne Foto unverändert die Zeichnung)
 
 const f1 = (n) => +n.toFixed(1);
 const P = (d, fill, x = '') => `<path d="${d}" fill="${fill}"${x}/>`;
@@ -63,7 +64,7 @@ export function moodFaces({ group = 'buerger', mood = 50, n = 3, size = 32, seed
   const ts = groupTraits(Array.from({ length: n }, (_, i) => ({ seed: `${group}|${seed}|${i}`, role })));
   for (let i = 0; i < n; i++) {
     const m = Math.max(0, Math.min(100, mood + (i === 0 ? 0 : r.range(-9, 9))));
-    out.push(portrait({ seed: `${group}|${seed}|${i}`, role, mood: m, size, traits: ts[i], fine: true }));
+    out.push(withPersonPhoto(portrait({ seed: `${group}|${seed}|${i}`, role, mood: m, size, traits: ts[i], fine: true }), `${group}|${seed}|${i}`, m, size));
   }
   const word = MOOD_LABEL[moodOf(mood)];
   return `<span class="mood-faces" role="img" aria-label="${escA(`Gesichter der Gruppe: überwiegend ${word}`)}">${out.join('')}</span>`;

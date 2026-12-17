@@ -868,6 +868,7 @@ const NEWS_SCHEMA = {
   bildOrte:          [true, { group: 'Bildmodell', label: 'Bilder für Orte (je Region drei Tagesansichten: Landschaft, Hauptort, Wirtschaft; je Stadt mit Firmensitz ein Ortsbild; Städte der Spielerfirmen zuerst)' }],
   bildNachtVon:      [1, { group: 'Bildmodell', label: 'Nachtlauf: fehlende Bilder ohne Stundengrenze nachholen ab (Ortszeit des Spiels; gleich „bis“ = aus)', unit: 'Uhr', min: 0, max: 23 }],
   bildNachtBis:      [4, { group: 'Bildmodell', label: 'Nachtlauf: bis (Uhr, Ortszeit des Spiels)', unit: 'Uhr', min: 0, max: 23 }],
+  bildPersonen:      [true, { group: 'Bildmodell', label: 'Porträtfotos erfundener Figuren (Vorstände, Politik, Bürgerstimmen; je Person ernst, freundlich und besorgt; Schlüsselpersonen der Spielerfirmen zuerst; Spieler behalten ihren Avatar)' }],
   bildCheckModel:    ['', { group: 'Bildmodell', label: 'Prüfmodell mit Bildverständnis (prüft jedes Bild auf Schrift, Logos, Flaggen, echte Personen, Gewalt; leer = keine automatische Prüfung)', maxLen: 120 }],
   bildCheckUrl:      ['', { group: 'Bildmodell', label: 'Endpunkt des Prüfmodells (leer = derselbe wie beim Bildmodell, gleicher Schlüssel)', pattern: /^$|^https?:\/\/[^\s]+$/i, url: true }],
 };

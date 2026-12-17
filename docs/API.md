@@ -1195,6 +1195,7 @@ Ausführlich in [BILDMODELL.md](BILDMODELL.md). Ohne Bildmodell, bei Fehlern und
 |---|---|
 | `GET /img/gen/<sha256>.jpg` | Foto ausliefern (960 × 540, JPEG). Fester `Content-Type: image/jpeg`, `nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Cache-Control: public, max-age=31536000, immutable`. Verworfene und gelöschte Bilder: 404. |
 | `GET /api/admin/imagegen` | Admin: `{status, counts, gallery}` – Zustand (an/aus, eingerichtet, Modellname, Größe, Arten, Prüfmodell, Warteschlange, Stundenbudget, Sicherung, Zahlen seit Start, letzter Fehler ohne Geheimnisse, `firmen: {total, withPhoto}`, `orte: {total, withPhoto}`, `night: {from, to, on, active, lastStart, lastAt, lastMade}` – Nachtlauf ohne Stundengrenze) und die letzten Bilder (`?kind=news|zeitung|firmen|orte` filtert) (Art, Meldung, Beschreibung, Status `ok`/`verworfen`/`fehler`, Prüfung `auto`/`admin`, Grund, Dauer). Nie der Schlüssel. |
+| `GET /api/personimg` | Porträtfotos erfundener Figuren (Art „Personen“, ab 0.220.0), ohne Anmeldung: `{persons: {<Kennung>: {ernst, freundlich?, besorgt?}}}` – je Datei `<sha256>.jpg`, nur vorhandene Fotos (Kennung = `personId(Startwert)` aus `public/js/art/personphoto.js`, Prüfsumme des Startwerts des Porträts); `Cache-Control: no-cache` (ETag). Schalter `bildPersonen` aus: `{persons: {}}`. |
 | `POST /api/admin/imagegen/test` | Admin: Testbild aus neutraler Beschreibung → `{ok, file, ms, error}` (auch bei ausgeschaltetem Bildmodell; zählt aufs Stundenbudget) |
 | `POST /api/admin/imagegen/backfill` | Admin: Nachholen sofort – Meldungen, Zeitungsartikel, Firmensitze und Orte ohne Foto bestellen (aus dem Rest des Stundenbudgets, auch bei `bildNachholen` aus) → `{queued, open, firmen?, orte?}` |
 | `POST /api/admin/imagegen/:id` | Admin: `{op: 'reject', reason}` verwirft ein Bild (Meldung zeigt wieder das gezeichnete), `{op: 'regen'}` bestellt ein neues mit anderer Bildaufteilung |
@@ -1213,8 +1214,12 @@ Orte (Art „Orte“, ab 0.218.0): Aktion `geo` liefert `places: {regions: {<Reg
 – nur vorhandene Fotos, Städte nur, solange dort eine Firma ihren Sitz hat; bei ausgeschaltetem `bildOrte` leere Objekte. Rundruf
 `{type: 'placeImg', region, view, file}` bzw. `{type: 'placeImg', town, file}` bei neuem Foto, `file: null` nach dem Verwerfen.
 Galerie: `kind: 'orte'`, `ref: 'ort|region|<Region>|<landschaft|ort|wirtschaft>'` bzw. `'ort|stadt|<Stadt>'`.
+Personen (Art „Personen“, ab 0.220.0): Rundruf `{type: 'personImg', id: <Kennung>, img: {ernst, freundlich?, besorgt?}}` bei neuem Foto,
+`img: null`, wenn das ernste Foto verworfen ist (ein verworfener Ausdruck fehlt nur in `img`). Status: `personen: {total, withPhoto, edits}`
+(`edits: false`, solange das Bildmodell keine Bilder bearbeiten kann); `backfill` meldet `personen?`. Galerie: `kind: 'personen'`,
+`ref: 'person|<Startwert>|<ernst|freundlich|besorgt>'`, Titel mit Rolle und Name; „Neu erzeugen“ des ernsten Fotos leitet beide Ausdrücke neu ab.
 Einstellungen (Abschnitt `news`, Gruppe „Bildmodell“): `bildOn`, `bildUrl`, `bildModel`, `bildKey` (geheim, maskiert), `bildSize`, `bildPerHour`,
-`bildTimeoutSec`, `bildNachtVon`, `bildNachtBis` (Nachtlauf, Stunden in der Zeitzone des Spiels, gleich = aus), `bildNews`, `bildZeitung`, `bildNachholen`, `bildFirmen`, `bildOrte` (Standard an: Ortsbilder), `bildCheckModel`, `bildCheckUrl`.
+`bildTimeoutSec`, `bildNachtVon`, `bildNachtBis` (Nachtlauf, Stunden in der Zeitzone des Spiels, gleich = aus), `bildNews`, `bildZeitung`, `bildNachholen`, `bildFirmen`, `bildOrte` (Standard an: Ortsbilder), `bildPersonen` (Standard an: Porträtfotos), `bildCheckModel`, `bildCheckUrl`.
 Umgebung als Startwerte: `IMAGE_LLM_URL`, `IMAGE_LLM_MODEL`, `IMAGE_LLM_KEY`.
 
 ## Spielersuche und Vorschläge (`src/playersearch.js`, `src/routes/players.js`)
