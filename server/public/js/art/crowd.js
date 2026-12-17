@@ -8,6 +8,7 @@
 //   crowd({ seed, n, topic, group, place, w, h })                   → SVG-Text (Protest oder Streik)
 //   streetScene({ seed, kind, season, hour, w, h })                 → SVG-Text (ruhiger Alltag)
 //   slogansFor(topic, group)                                        → kurze Losungen für Schilder
+//   crowdPlan(o), streetPlan(o)                                     → Gruppe/Ort bzw. Art/Jahreszeit wie in der Zeichnung
 import { rng, mix, escA, SKIN, portrait, moodOf, MOOD_LABEL, groupTraits } from './people.js';
 import { headStyle } from './v3/kopf.js';
 
@@ -227,14 +228,25 @@ const PLACES = ['platz', 'strasse', 'parlament', 'werk', 'land'];
  * @param {{seed?:string, n?:number, topic?:string, group?:string, place?:string, w?:number, h?:number, hour?:number, label?:string}} o
  *   n: Zahl der Teilnehmenden (steuert die Dichte), place: platz | strasse | parlament | werk | land
  */
+/** Orte, an denen eine Gruppe am ehesten protestiert (crowd wählt daraus) */
+export const PLACE_PREFER = { rente: ['parlament', 'platz'], arbeit: ['werk', 'strasse', 'platz'], land: ['land', 'parlament'], jung: ['strasse', 'platz', 'parlament'], unter: ['platz', 'parlament', 'strasse'] };
+/**
+ * Gruppe und Ort einer Protestszene, genau wie crowd sie wählt (auch für das Foto der Szene, art/scenespec.js).
+ * r: Zufallsquelle von crowd (sonst eine neue mit demselben Startwert) → {group, place}
+ */
+export function crowdPlan(o = {}, r = rng(`crowd|${String(o.seed ?? 'demo')}`)) {
+  const topic = String(o.topic ?? '');
+  const group = o.group ?? groupOf(topic) ?? r.pick(['arbeit', 'rente', 'jung', 'land', 'unter']);
+  const prefer = PLACE_PREFER[group] ?? PLACES;
+  const place = PLACES.includes(o.place) ? o.place : r.pick(prefer);
+  return { group, place };
+}
 export function crowd(o = {}) {
   const w = o.w ?? 320, h = o.h ?? 180;
   const seed = String(o.seed ?? 'demo');
   const r = rng(`crowd|${seed}`);
   const topic = String(o.topic ?? '');
-  const group = o.group ?? groupOf(topic) ?? r.pick(['arbeit', 'rente', 'jung', 'land', 'unter']);
-  const prefer = { rente: ['parlament', 'platz'], arbeit: ['werk', 'strasse', 'platz'], land: ['land', 'parlament'], jung: ['strasse', 'platz', 'parlament'], unter: ['platz', 'parlament', 'strasse'] }[group] ?? PLACES;
-  const place = PLACES.includes(o.place) ? o.place : r.pick(prefer);
+  const { group, place } = crowdPlan(o, r);
   const n = Math.max(20, Number(o.n) || r.range(400, 40000));
   const t = tod(Number.isFinite(o.hour) ? o.hour : r.pick([10, 12, 14, 16, 18]));
   const night = t === 'nacht';
@@ -297,11 +309,16 @@ export function crowd(o = {}) {
  * Ruhige Straßenszene: Markt, Café oder Park, nach Jahreszeit und Tageszeit.
  * @param {{seed?:string, kind?:'markt'|'cafe'|'park', season?:string, hour?:number, w?:number, h?:number, label?:string}} o
  */
+/** Art und Jahreszeit einer Alltagsszene, genau wie streetScene sie wählt (auch für das Foto, art/scenespec.js) → {kind, season} */
+export function streetPlan(o = {}, r = rng(`street|${o.seed ?? 'alltag'}`)) {
+  const kind = ['markt', 'cafe', 'park'].includes(o.kind) ? o.kind : r.pick(['markt', 'cafe', 'park']);
+  const season = SEASON_TREE[o.season] ? o.season : r.pick(Object.keys(SEASON_TREE));
+  return { kind, season };
+}
 export function streetScene(o = {}) {
   const w = o.w ?? 320, h = o.h ?? 160;
   const r = rng(`street|${o.seed ?? 'alltag'}`);
-  const kind = ['markt', 'cafe', 'park'].includes(o.kind) ? o.kind : r.pick(['markt', 'cafe', 'park']);
-  const season = SEASON_TREE[o.season] ? o.season : r.pick(Object.keys(SEASON_TREE));
+  const { kind, season } = streetPlan(o, r);
   const t = tod(Number.isFinite(o.hour) ? o.hour : r.pick([8, 11, 14, 18, 22]));
   const night = t === 'nacht';
   const id = `s${(r.int(0, 1e9)).toString(36)}`;

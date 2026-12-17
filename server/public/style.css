@@ -7787,8 +7787,10 @@ blockquote.ppl-q > span:last-child { min-width: 0; }
 .mood-panel .mood-gauge { flex: none; max-width: 100%; height: auto; color: inherit; }
 .mood-cap { flex: 1 1 180px; min-width: 0; margin: 0; }
 .mood-scene { margin: 0 0 10px; }
-.mood-scene > svg { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: var(--r-md, 10px); }
-.mood-scene.calm > svg { aspect-ratio: 2 / 1; }
+.mood-scene > :is(svg, .scene-gimg) { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: var(--r-md, 10px); }
+.mood-scene.calm > :is(svg, .scene-gimg) { aspect-ratio: 2 / 1; }
+/* Foto vom Bildmodell statt der Zeichnung (art/scenephoto.js): gleicher Rahmen, füllend zugeschnitten */
+.mood-scene > .scene-gimg { object-fit: cover; background: var(--panel2); }
 .mood-scene figcaption { margin-top: 4px; }
 .ppl-org { display: grid; grid-template-columns: minmax(0, 1fr) minmax(120px, 170px); gap: 12px; margin: 2px 0 12px; }
 .ppl-org-main { display: flex; flex-direction: column; align-items: center; min-width: 0; }
@@ -7816,7 +7818,7 @@ blockquote.ppl-q > span:last-child { min-width: 0; }
   .ppl-org-row { gap: 6px; }
   .ppl-node { padding: 6px 4px; }
 }
-.mood-scene > svg { max-height: 260px; }
+.mood-scene > :is(svg, .scene-gimg) { max-height: 260px; }
 
 /* Depot-Journal: am Handy je Eintrag eine Karte statt der breiten Tabelle (kein Querscrollen in der Karte), am Desktop die Tabelle */
 #v-depot .dp-jlist { display: none; list-style: none; margin: 8px 0 0; padding: 0; }
@@ -8411,14 +8413,14 @@ body.has-ticker .map-frame { --map-max-h: max(300px, calc(100dvh - var(--top-h, 
 /* Politik, Reiter Bevölkerung: Proteste mit kleiner Szene neben der Liste statt großem Bild darüber */
 .pl-evgrid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 12px; align-items: start; }
 .pl-evgrid > .mood-scene { margin: 0; }
-.pl-evgrid > .mood-scene > svg { max-height: 190px; }
+.pl-evgrid > .mood-scene > :is(svg, .scene-gimg) { max-height: 190px; }
 .pl-evmain { min-width: 0; }
 .pl-evmain > .pl-strikes:first-child { margin-top: 0; }
 .pl-volk .col-stack > .card { margin: 0; }
 .pl-volk.pl-top { align-items: start; }
 @media (max-width: 760px) {
   .pl-evgrid { grid-template-columns: minmax(0, 1fr); }
-  .pl-evgrid > .mood-scene > svg { max-height: 180px; }
+  .pl-evgrid > .mood-scene > :is(svg, .scene-gimg) { max-height: 180px; }
 }
 .map-modal { max-width: 1180px; }
 .modal.wide.map-modal { width: min(1400px, 100%); max-width: none; }

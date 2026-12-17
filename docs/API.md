@@ -1194,10 +1194,11 @@ Ausführlich in [BILDMODELL.md](BILDMODELL.md). Ohne Bildmodell, bei Fehlern und
 | Route | Zweck |
 |---|---|
 | `GET /img/gen/<sha256>.jpg` | Foto ausliefern (960 × 540, JPEG). Fester `Content-Type: image/jpeg`, `nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Cache-Control: public, max-age=31536000, immutable`. Verworfene und gelöschte Bilder: 404. |
-| `GET /api/admin/imagegen` | Admin: `{status, counts, gallery}` – Zustand (an/aus, eingerichtet, Modellname, Größe, Arten, Prüfmodell, Warteschlange, Stundenbudget, Sicherung, Zahlen seit Start, letzter Fehler ohne Geheimnisse, `firmen: {total, withPhoto}`, `orte: {total, withPhoto}`, `night: {from, to, on, active, lastStart, lastAt, lastMade}` – Nachtlauf ohne Stundengrenze) und die letzten Bilder (`?kind=news|zeitung|firmen|orte` filtert) (Art, Meldung, Beschreibung, Status `ok`/`verworfen`/`fehler`, Prüfung `auto`/`admin`, Grund, Dauer). Nie der Schlüssel. |
+| `GET /api/admin/imagegen` | Admin: `{status, counts, gallery}` – Zustand (an/aus, eingerichtet, Modellname, Größe, Arten, Prüfmodell, Warteschlange, Stundenbudget, Sicherung, Zahlen seit Start, letzter Fehler ohne Geheimnisse, `firmen: {total, withPhoto}`, `orte: {total, withPhoto}`, `szenen: {total, withPhoto}`, `night: {from, to, on, active, lastStart, lastAt, lastMade}` – Nachtlauf ohne Stundengrenze) und die letzten Bilder (`?kind=news|zeitung|firmen|orte|szenen` filtert) (Art, Meldung, Beschreibung, Status `ok`/`verworfen`/`fehler`, Prüfung `auto`/`admin`, Grund, Dauer). Nie der Schlüssel. |
 | `POST /api/admin/imagegen/test` | Admin: Testbild aus neutraler Beschreibung → `{ok, file, ms, error}` (auch bei ausgeschaltetem Bildmodell; zählt aufs Stundenbudget) |
-| `POST /api/admin/imagegen/backfill` | Admin: Nachholen sofort – Meldungen, Zeitungsartikel, Firmensitze und Orte ohne Foto bestellen (aus dem Rest des Stundenbudgets, auch bei `bildNachholen` aus) → `{queued, open, firmen?, orte?}` |
+| `POST /api/admin/imagegen/backfill` | Admin: Nachholen sofort – Meldungen, Zeitungsartikel, Firmensitze und Orte ohne Foto bestellen (aus dem Rest des Stundenbudgets, auch bei `bildNachholen` aus) → `{queued, open, firmen?, orte?, szenen?}` |
 | `POST /api/admin/imagegen/:id` | Admin: `{op: 'reject', reason}` verwirft ein Bild (Meldung zeigt wieder das gezeichnete), `{op: 'regen'}` bestellt ein neues mit anderer Bildaufteilung |
+| `GET /api/sceneimg` | Fotos der Szenen der Bevölkerung (Art „Szenen“, ab 0.221, `src/imagescene.js`): `{on, map: {<Kennung>: '<sha256>.jpg'}}` – nur vorhandene Fotos; `bildSzenen` aus: `{on: false, map: {}}`. Ohne Anmeldung, nie der Schlüssel. |
 
 WebSocket: Rundruf `{type: 'newsImg', id, gimg, gtod}` sobald ein Foto zu einer Meldung fertig ist, `{type: 'newsImg', id, gimg: null}` nach dem Verwerfen.
 Meldungen (`news`) tragen dann `gimg` (`<sha256>.jpg`) und `gtod` (Tageszeit/Wetter der Beschreibung, für die Wetterebene).
@@ -1213,8 +1214,12 @@ Orte (Art „Orte“, ab 0.218.0): Aktion `geo` liefert `places: {regions: {<Reg
 – nur vorhandene Fotos, Städte nur, solange dort eine Firma ihren Sitz hat; bei ausgeschaltetem `bildOrte` leere Objekte. Rundruf
 `{type: 'placeImg', region, view, file}` bzw. `{type: 'placeImg', town, file}` bei neuem Foto, `file: null` nach dem Verwerfen.
 Galerie: `kind: 'orte'`, `ref: 'ort|region|<Region>|<landschaft|ort|wirtschaft>'` bzw. `'ort|stadt|<Stadt>'`.
+Szenen (Art „Szenen“, ab 0.221): Kennung aus den Merkmalen der gezeichneten Szene (`public/js/art/scenespec.js`):
+`'szene|protest|<platz|strasse|parlament|werk|land>|<Thema>|<arbeit|rente|unter|jung|land>|<klein|mittel|gross>|<fruehling|sommer|herbst|winter>'` bzw.
+`'szene|alltag|<markt|cafe|park>|<Jahreszeit>|<1|2>'`. Rundruf `{type: 'sceneImg', ref, file}` bei neuem Foto, `file: null` nach dem Verwerfen.
+Galerie: `kind: 'szenen'` mit deutschem Titel (Größe, Ort, Gruppe, Thema, Jahreszeit). `status.szenen: {total, withPhoto}`, `backfill` meldet `szenen?`.
 Einstellungen (Abschnitt `news`, Gruppe „Bildmodell“): `bildOn`, `bildUrl`, `bildModel`, `bildKey` (geheim, maskiert), `bildSize`, `bildPerHour`,
-`bildTimeoutSec`, `bildNachtVon`, `bildNachtBis` (Nachtlauf, Stunden in der Zeitzone des Spiels, gleich = aus), `bildNews`, `bildZeitung`, `bildNachholen`, `bildFirmen`, `bildOrte` (Standard an: Ortsbilder), `bildCheckModel`, `bildCheckUrl`.
+`bildTimeoutSec`, `bildNachtVon`, `bildNachtBis` (Nachtlauf, Stunden in der Zeitzone des Spiels, gleich = aus), `bildNews`, `bildZeitung`, `bildSzenen` (Standard an: Szenen der Bevölkerung), `bildNachholen`, `bildFirmen`, `bildOrte` (Standard an: Ortsbilder), `bildCheckModel`, `bildCheckUrl`.
 Umgebung als Startwerte: `IMAGE_LLM_URL`, `IMAGE_LLM_MODEL`, `IMAGE_LLM_KEY`.
 
 ## Spielersuche und Vorschläge (`src/playersearch.js`, `src/routes/players.js`)

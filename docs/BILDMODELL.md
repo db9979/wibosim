@@ -191,6 +191,57 @@ für E-Ink (`einkPhoto`, jpeg-js), Bildunterschrift „KI-Bild: …“. Ohne Fot
 7. **Pflege:** Kein Löschen nach 30 Tagen. Regionsfotos bleiben; Ortsbilder einer Stadt gehen, wenn keine Firma mehr ihren
    Sitz dort hat (stündliche Pflege, nur wenn Firmen geladen sind).
 
+## Szenen (Stufe 6)
+
+Seit 0.221: Fotos zu den Szenen der Bevölkerung im Reiter „Bevölkerung“ der Politik (Abschnitt „Proteste, Streiks &
+Zugeständnisse“): die Protest- oder Streikszene (`crowd.js` `crowd`), solange ein Protest läuft, sonst die ruhige Alltagsszene
+(`streetScene`: Wochenmarkt, Straßencafé, Stadtpark). Das Stimmungsbarometer (`moodGauge`) bleibt gezeichnet (ein Diagramm),
+die Gesichterreihe (`moodFaces`) gehört zu den Porträts. Code: `server/src/imagescene.js` (Dienst und Beschreibung),
+`server/public/js/art/scenespec.js` (Kennung, gemeinsam für Spiel und Server), `server/public/js/art/scenephoto.js` (Anzeige),
+`pplui.js` `volkSceneHtml`. Test: `server/src/imagegen8.test.js`.
+
+1. **Kennung aus der gezeichneten Szene, nicht aus der Protest-ID** (zugleich `ref` in `genimages`, Art `szenen`):
+   - Protest: `szene|protest|<Ort>|<Thema>|<Gruppe>|<Größe>|<Jahreszeit>`. Ort und Gruppe genau wie in der Zeichnung
+     (`crowd.js` `crowdPlan`, Startwert Protest-ID: Platz, Straße, vor dem Parlament, Werkstor, Landstraße); Thema aus der
+     Überschrift über feste Regeln (`topicOf`: Löhne, Arbeitsplätze, Renten, Mieten, Energiepreise, Preise, Landwirtschaft, Klima,
+     Bildung, Mittelstand), ohne Treffer das Thema der Gruppe; Größe aus der gezeichneten Teilnehmerzahl (`protestN`, auch nach
+     Stimmung): `klein` unter 3000, `mittel` unter 15 000, sonst `gross`; Jahreszeit nach dem Monat.
+   - Alltag: `szene|alltag|<markt|cafe|park>|<Jahreszeit>|<1|2>`. Art wie in der Zeichnung (`streetPlan`, Startwert
+     `alltag|<Handelstag>`), zwei Fassungen je Art und Jahreszeit (fest nach dem Handelstag), damit es nicht jeden Tag gleich aussieht.
+   - Kommt dieselbe Kombination wieder (anderer Protest derselben Gruppe am selben Ort, gleicher Größe und Jahreszeit), gilt das
+     gespeicherte Foto sofort und ohne Anfrage.
+2. **Wann und wer zuerst** (Abgleich `scn.sync` im Takt des Nachholens, `backfill`): der laufende Protest (`activeProtest`) und die
+   Alltagsszene des Tages mit Vorrang „Szenen“ (wie „Orte“) aus dem ganzen Stundenbudget, auch bei ausgeschaltetem Nachholen;
+   danach nur bei eingeschaltetem Nachholen (`bildNachholen`) oder „Jetzt nachholen“, mit dem Vorrang des Nachholens und aus dem
+   Rest des Stundenbudgets (ein Viertel bleibt frei): die Kombinationen der Proteste und Streiks der letzten zehn Handelstage, die
+   wahrscheinlichen Kombinationen jeder Gruppe mit Stimmung bis 35 (Protest droht: ihre Orte × mögliche Größen, Thema der Gruppe)
+   und alle 24 Alltagsszenen (3 Arten × 4 Jahreszeiten × 2 Fassungen), die aktuelle Jahreszeit zuerst. Im Nachtlauf ohne
+   Stundengrenze. Nur wenn die Stimmung der Bevölkerung eingeschaltet ist (sonst zeigt das Spiel keine Szene). Wartende oder
+   laufende Aufträge derselben Kennung werden nicht doppelt bestellt; nach Fehler oder Ablehnung wartet die Kennung 6 Stunden;
+   von der Spielleitung verworfene Fotos werden nicht neu bestellt.
+3. **Beschreibung** (`imagescene.js` `scenePrompt`, nur feste Wörterbücher): dokumentarisches Pressefoto; Größe (kleine
+   Kundgebung von etwa dreißig, Demonstration von einigen Hundert, große Demonstration von Tausenden), Gruppe (Beschäftigte in
+   Arbeitskleidung, Warnwesten und Helmen; Rentner in Mänteln; Selbstständige und Handwerker; Schüler und Studierende; Bauern,
+   auf der Landstraße mit einer Traktorkolonne), Thema (bei Beschäftigten vor dem Werk und auf der Straße ein Warnstreik), Ort,
+   Jahreszeit (Frühling, Sommer, Herbstlaub, Schnee bei klarem Winterwetter) und **immer Tageslicht – nie Nacht, nie Regen**.
+   Friedlich, keine Polizeigewalt, keine Verletzten, keine Waffen. **Schilder und Transparente leer oder nur mit abstrakten Formen
+   in erfundenen Farben, keine Buchstaben, Wörter, Zahlen; keine Flaggen echter Länder.** Alltag: Markt, Café oder Park je Fassung,
+   im Winter mit Decken bzw. Schnee; Markisen und Schirme ohne Schrift. Nie die Überschrift oder Losungen des Protests. Fester
+   Anhang `SUFFIX`, Prüfung auf Namen der echten Welt (`realHit`), bei einem Treffer eine neutrale Ersatzbeschreibung. Ein Test
+   prüft alle Kombinationen.
+4. **Zuordnung:** Kennung → Datei im Speicher (`ImageGen.scn`, aus `genimages`), `GET /api/sceneimg` → `{on, map}`; neues Foto
+   oder verworfen: Rundruf `{type: 'sceneImg', ref, file}` (`file: null` nach dem Verwerfen).
+5. **Im Spiel** (`scenephoto.js` `sceneFigHtml`): Hat die Kennung der gezeigten Szene ein Foto und sind „Fotos vom Bildmodell“ an
+   (`ill.js` `genUsable`), steht das Foto im selben Rahmen (Seitenverhältnis 16:9 bzw. 2:1 beim Alltag, füllend zugeschnitten, lazy)
+   mit der Bildunterschrift „<Überschrift> · KI-Bild“ bzw. „Ruhiger Alltag in Wiborien · KI-Bild“, sonst die Zeichnung wie bisher.
+   Lädt das Foto nicht, kommt die Zeichnung zurück (nach einer Minute neuer Versuch). `sceneImg` und das Umschalten der
+   Spieler-Einstellung tauschen offene Szenen ohne Neuladen.
+6. **Galerie:** Art „Szene“ mit deutschem Titel („Großdemonstration vor dem Parlament: Rentner, Thema Renten (Winter)“ bzw.
+   „Alltag: Wochenmarkt im Herbst (Fassung 2)“); Filter „Szenen“, Zählerzeile „Szenen: n von m mit Foto“ (`status().szenen`,
+   gewünschte Kennungen wie oben). „Verwerfen“ nimmt das Foto aus der Zuordnung (Spiel zeigt die Zeichnung), „Neu erzeugen“
+   bestellt eine andere Kameraposition und ersetzt das alte Foto.
+7. **Pflege:** Kein Löschen nach 30 Tagen – die Fotos sind wiederverwendbar und bleiben.
+
 ## Beschreibung (Prompt)
 
 - Englisch, Stil Pressefoto, fotorealistisch und lebendig.
@@ -262,6 +313,7 @@ Im Admin-Bereich **Bildmodell** (und unter Einstellungen → Nachrichten & KI �
 | `bildTimeoutSec` | 120 | Zeitlimit je Bild |
 | `bildNews` | an | Bilder für Meldungen |
 | `bildZeitung` | an | Bilder für die Titelseite der Zeitung (Stufe 2; wie `bildNews` an, gebremst durch `bildOn` und das Stundenbudget). Bestehende Installationen, deren `settings.json` den alten Wert `false` enthält, schalten es im Admin-Bereich ein. |
+| `bildSzenen` | an | Fotos der Szenen der Bevölkerung (Stufe 6; Proteste und Streiks nach Ort, Thema, Gruppe, Größe, Jahreszeit; Alltag auf Markt, Café, Park). Aus: keine Aufträge, das Spiel zeigt die Zeichnung. |
 | `bildNachholen` | an | ältere Meldungen und Zeitungsartikel ohne Foto nachholen, ebenso die Firmensitze der Computerfirmen, die Regionsfotos und die Städte ohne Spielerfirma (siehe unten) |
 | `bildNachtVon` | 1 | Nachtlauf ab dieser Stunde (Ortszeit des Spiels): fehlende Bilder ohne Stundengrenze nachholen; gleich `bildNachtBis` = aus |
 | `bildNachtBis` | 4 | Ende des Nachtlaufs (Stunde, ausschließlich) |
@@ -299,8 +351,8 @@ gezeichnete Bild. `ImageGen.backfill()` holt das nach (alle 5 Minuten über `tic
   (`PRIO.nachholen`), neue Meldungen und Ausgaben kommen also zuerst dran.
 - Der Admin-Bereich zeigt, wie viele noch das gezeichnete Bild zeigen und wann zuletzt nachgeholt wurde.
 
-Die Firmensitze (Stufe 3) und die Orte (Stufe 4) laufen im selben Takt mit (siehe „Firmensitze“ und „Orte“); `backfill()`
-meldet sie unter `firmen` bzw. `orte`, beide aus demselben Rest des Stundenbudgets.
+Die Firmensitze (Stufe 3), die Orte (Stufe 4) und die Szenen (Stufe 6) laufen im selben Takt mit (siehe „Firmensitze“, „Orte“
+und „Szenen“); `backfill()` meldet sie unter `firmen`, `orte` bzw. `szenen`, alle aus demselben Rest des Stundenbudgets.
 
 ### Nachtlauf (seit 0.219)
 
@@ -350,18 +402,18 @@ Beschränkung nach (`ImageGen.nightActive`, `tick`):
 
 ## Speicher
 
-Tabelle `genimages` (`store.js`, steckt in jeder Sicherung): `id, key, kind ('news'|'zeitung'|'firmen'|'orte'|'test'), ref (Kennung der Meldung
-bzw. '<Ausgabe>|<Teil>' bzw. 'firma|<Kürzel>|<Stufe>|<Zustand>|<day|night>' bzw. 'ort|region|<Region>|<Ansicht>' oder 'ort|stadt|<Stadt>'), sha256, bytes (JPEG),
+Tabelle `genimages` (`store.js`, steckt in jeder Sicherung): `id, key, kind ('news'|'zeitung'|'firmen'|'orte'|'szenen'|'test'), ref (Kennung der Meldung
+bzw. '<Ausgabe>|<Teil>' bzw. 'firma|<Kürzel>|<Stufe>|<Zustand>|<day|night>' bzw. 'ort|region|<Region>|<Ansicht>' oder 'ort|stadt|<Stadt>' bzw. 'szene|…'), sha256, bytes (JPEG),
 prompt, status ('ok'|'verworfen'|'fehler'), checkedBy ('auto'|'admin'|null), reason, created, ms, variant, tod`. Verworfene
 Bilder verlieren sofort ihre Bytes. Bilder zu Meldungen und zur Zeitung werden nach 30 Tagen gelöscht, Testbilder nach einem Tag (stündliche
-Pflege); Firmensitze bleiben, bis die Firma von der Börse geht oder schließt; Regionsfotos bleiben immer, Ortsbilder einer Stadt,
+Pflege); Firmensitze bleiben, bis die Firma von der Börse geht oder schließt; Regionsfotos und Szenen bleiben immer, Ortsbilder einer Stadt,
 bis dort keine Firma mehr ihren Sitz hat. Meldungen und Zeitungsartikel, deren Bild nicht mehr da ist, zeigen wieder die Zeichnung. `gimg`/`gtod` stehen an der Meldung bzw. am Artikel im
 Spielstand und überstehen einen Neustart.
 
 ## Endpunkte
 
 Siehe [API.md](API.md#bildmodell-fotos-zu-meldungen-srcimagegenjs-srcroutesimagegenjs): `GET /img/gen/<sha256>.jpg`,
-`GET /api/admin/imagegen` (`?kind=firmen`, `?kind=orte` usw. filtert die Galerie), `POST /api/admin/imagegen/test`, `POST /api/admin/imagegen/backfill`, `POST /api/admin/imagegen/:id` (`reject` | `regen`).
+`GET /api/sceneimg`, `GET /api/admin/imagegen` (`?kind=firmen`, `?kind=orte`, `?kind=szenen` usw. filtert die Galerie), `POST /api/admin/imagegen/test`, `POST /api/admin/imagegen/backfill`, `POST /api/admin/imagegen/:id` (`reject` | `regen`).
 
 ## Annahmen zum Endpunkt
 

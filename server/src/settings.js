@@ -863,6 +863,7 @@ const NEWS_SCHEMA = {
   bildTimeoutSec:    [120, { group: 'Bildmodell', label: 'Zeitlimit je Bild', unit: 's', min: 10, max: 600 }],
   bildNews:          [true, { group: 'Bildmodell', label: 'Bilder für Meldungen der Nachrichtenliste' }],
   bildZeitung:       [true, { group: 'Bildmodell', label: 'Bilder für die Titelseite der Zeitung (Aufmacher und bis zu zwei Nebengeschichten je Ausgabe)' }],
+  bildSzenen:        [true, { group: 'Bildmodell', label: 'Bilder für Szenen der Bevölkerung (Proteste und Streiks nach Ort, Thema, Gruppe, Größe und Jahreszeit; Alltag auf Markt, Café und Park je Jahreszeit; gleiche Kombination, gleiches Foto)' }],
   bildNachholen:     [true, { group: 'Bildmodell', label: 'Ältere Bilder nachholen: Meldungen und Zeitungsartikel, die noch das gezeichnete Bild zeigen, bekommen nach und nach ein Foto, sobald das Bildmodell erreichbar ist (aus dem Rest des Stundenbudgets)' }],
   bildFirmen:        [true, { group: 'Bildmodell', label: 'Bilder für Firmensitze (je Firma ein Foto bei Tag zur Stufe, auch in Krise und mit Baustelle; jede Firma mit eigenem Gebäude; Spielerfirmen zuerst)' }],
   bildOrte:          [true, { group: 'Bildmodell', label: 'Bilder für Orte (je Region drei Tagesansichten: Landschaft, Hauptort, Wirtschaft; je Stadt mit Firmensitz ein Ortsbild; Städte der Spielerfirmen zuerst)' }],

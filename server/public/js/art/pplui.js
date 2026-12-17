@@ -5,7 +5,9 @@
 import { esc } from '../util.js';
 import { avatar } from '../avatar.js';
 import { portrait, rng } from './people.js';
-import { moodGauge, moodFaces, crowd, streetScene, seasonOf, moodWordDe } from './crowd.js';
+import { moodGauge, moodFaces, crowd, streetScene, moodWordDe } from './crowd.js';
+import { activeProtest, protestScene, alltagScene } from './scenespec.js';   // Kennung der Szene fürs Foto
+import { sceneFigHtml } from './scenephoto.js';   // Foto vom Bildmodell statt der Zeichnung, wenn vorhanden
 
 /** Porträt in runder Plakette; name dient als Startwert und Beschriftung */
 export function pplPic(name, { size = 36, role, mood, seed, cls = '', label } = {}) {
@@ -50,20 +52,20 @@ export function moodPanelHtml(pop) {
 /** drei Gesichter einer Gruppe (Ausdruck folgt der Stimmung) */
 export const groupFacesHtml = (g, size = 32) => moodFaces({ group: g.id, mood: g.mood, n: 3, size });
 
-const BASE_N = { rente: 30000, jung: 25000, arbeit: 8000, land: 4000, unter: 1500 };
 /** laufender Protest (höchstens zwei Handelstage alt) oder null */
-export function activeProtest(pop, day) {
-  return (pop?.events ?? []).find((e) => (e.kind === 'protest' || e.kind === 'strike') && Number.isFinite(day) && day - e.day <= 2 && !e.outcome) ?? null;
-}
-/** Szene: Protest, wenn einer läuft, sonst ruhiger Alltag nach Jahreszeit und Tageszeit */
+export { activeProtest };
+/**
+ * Szene: Protest, wenn einer läuft, sonst ruhiger Alltag nach Jahreszeit und Tageszeit. Gibt es zur Szene ein Foto vom
+ * Bildmodell (Kennung aus Ort, Thema, Gruppe, Größe und Jahreszeit, art/scenespec.js), steht es statt der Zeichnung da
+ * (art/scenephoto.js; immer bei Tag, die Zeichnung behält ihre Tageszeit).
+ */
 export function volkSceneHtml(pop, { day, ts } = {}) {
   const e = activeProtest(pop, day);
   const when = new Date(Number.isFinite(ts) ? ts : Date.now());
   if (e) {
-    const g = (pop.groups ?? []).find((x) => x.id === e.group);
-    const r = rng(`n|${e.id}`);
-    const n = Math.round((BASE_N[e.group] ?? 3000) * r.range(0.5, 1.5) * (1 + Math.max(0, 30 - (g?.mood ?? 30)) / 30));
-    return `<figure class="mood-scene">${crowd({ seed: e.id, topic: e.title, group: e.group, n, hour: when.getHours() })}<figcaption class="small muted">Illustration: ${esc(e.title)}</figcaption></figure>`;
+    const sc = protestScene(e, pop.groups, when.getMonth());
+    return sceneFigHtml(sc.ref, { svg: crowd({ seed: e.id, topic: e.title, group: e.group, n: sc.n, hour: when.getHours() }), cap: `Illustration: ${e.title}`, capPhoto: e.title });
   }
-  return `<figure class="mood-scene calm">${streetScene({ seed: `alltag|${day ?? 0}`, season: seasonOf(when.getMonth()), hour: when.getHours() })}<figcaption class="small muted">Ruhiger Alltag in Wiborien</figcaption></figure>`;
+  const sc = alltagScene(day, when.getMonth());
+  return sceneFigHtml(sc.ref, { svg: streetScene({ seed: sc.seed, season: sc.season, hour: when.getHours() }), cap: 'Ruhiger Alltag in Wiborien', cls: 'calm' });
 }
