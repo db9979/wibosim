@@ -154,6 +154,25 @@ test('Gebäude: Tagfoto mit älterer Beschreibung holt das Nachholen neu, geprü
   assert.equal(gen.backfill().queued, 0, 'Budget erschöpft (Reserve bleibt frei)');
 });
 
+test('Gebäude: Tagfoto mit leerer Schildtafel (vor 0.221.2) holt das Nachholen neu, das neue hat keine', async () => {
+  const m = await mockModel();
+  const { g, gen } = world({}, m);
+  gen.onGeo();
+  await gen.drain();
+  const before = geoFirm(g, 'ALFA').himg.day;
+  const ok = rowsOf(gen, hqRef(ALFA, 'day')).find((x) => x.status === 'ok');
+  // gleiches Gebäude im ersten Satz, dahinter die alte Schildtafel
+  gen.db.prepare("UPDATE genimages SET prompt = ? WHERE id = ?").run(`${sceneOf(ok.prompt)}. A blank deep blue sign panel next to the entrance with no lettering.`, ok.id);
+  const r = gen.backfill();
+  assert.equal(r.firmen.refit, 1);
+  await gen.drain();
+  assert.notEqual(geoFirm(g, 'ALFA').himg.day, before);
+  const last = m.gens().at(-1).body.prompt;
+  assert.ok(!/blank [^.]* sign panel/.test(last), 'keine leere Schildtafel');
+  assert.match(last, /no signs, plaques or empty panels/);
+  assert.equal(gen.backfill().queued, 0, 'danach nichts mehr');
+});
+
 // ---------------------------------------------------------------- Beschreibung: eigenes Gebäude je Firma
 const SYMS = Array.from({ length: 20 }, (_, i) => `F${String.fromCharCode(65 + i)}${i * 7 % 10}X`);
 const variants = (sym, sector, stage) => ['normal', 'krise', 'bau'].map((state) => ({ sym, sector, stage, crisis: state === 'krise', build: state === 'bau' }));

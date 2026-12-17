@@ -516,7 +516,8 @@ export class ImageGen {
   #hqStale(f, row) {
     let want;
     try { want = sceneOf(hqPrompt({ sym: f.sym, sector: f.sector, stage: f.stage, crisis: f.crisis, build: f.build }).prompt); } catch { return false; }
-    return sceneOf(row.prompt) !== want;
+    // vor 0.221.2: leere Schildtafel in Firmenfarbe neben dem Eingang (wirkt wie ein unbefülltes Feld)
+    return sceneOf(row.prompt) !== want || /blank [^.]* sign panel/.test(String(row.prompt ?? ''));
   }
   /** alte Nachtfotos der Firmensitze (vor 0.219) einmal je Start aus dem Gebrauch nehmen: gelten als ersetzt, Bytes frei */
   #nightsRetire() {

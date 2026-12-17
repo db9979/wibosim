@@ -20,7 +20,7 @@ export const SUFFIX = 'Real documentary news photograph, indistinguishable from 
   + 'Physically plausible and spatially coherent: correct perspective and scale, one consistent light source with matching shadows, weather consistent across the whole scene, '
   + 'every object in its natural real-world place and context, realistic architecture, no impossible or merged structures, no floating objects, natural human anatomy. '
   + 'Not an illustration, not a painting, not a 3D render, not CGI, not a cartoon, not stylized. '
-  + 'Fictional place in an invented country. No text, no letters, no numbers, no signage with writing, no logos, no brand names, no flags, no coats of arms, no recognizable real people, no celebrities, no watermark.';
+  + 'Fictional place in an invented country. No text, no letters, no numbers, no signage with writing, no empty sign panels, blank boards or placeholder rectangles, no logos, no brand names, no flags, no coats of arms, no recognizable real people, no celebrities, no watermark.';
 
 /** Motive (Kategorie:Motiv) → Bildinhalt */
 export const MOTIF_EN = {
@@ -103,7 +103,7 @@ export const MOTIF_EN = {
   'konsum:cafe': 'a cafe with a terrace full of guests',
   'konsum:pakete': 'a stack of parcels in front of a front door',
   'konsum:einkaufswagen': 'shopping carts in front of a supermarket entrance',
-  'konsum:schaufenster': 'a shop window display with goods and blank price tags',
+  'konsum:schaufenster': 'a shop window display with goods neatly arranged on shelves',
   'bau:rohbau': 'a building shell under construction with a tower crane',
   'bau:geruest': 'a building facade covered in scaffolding with workers',
   'bau:neubau': 'a new housing development with freshly built homes',
@@ -111,7 +111,7 @@ export const MOTIF_EN = {
   'bau:ziegel': 'pallets of bricks and a concrete mixer on a construction site',
   'bau:wohnblock': 'an apartment block with balconies',
   'bau:brueckenbau': 'a bridge under construction with cranes',
-  'bau:makler': 'a detached house with a blank for-sale sign in the front garden',
+  'bau:makler': 'a detached house with a neat front garden on a quiet residential street',
   'agrar:weizen': 'a wheat field with a tractor working',
   'agrar:silos': 'tall grain silos next to farmland',
   'agrar:hof': 'a farm with a big barn and farmyard',
@@ -151,14 +151,14 @@ export const MOTIF_EN = {
   'sport:festhalle': 'an award ceremony in a festive hall',
   'sport:ziel': 'runners crossing a finish line ribbon',
   'sport:wimpel': 'strings of plain colored pennants over a tournament ground',
-  'proteste:demo': 'a demonstration with people holding blank placards',
+  'proteste:demo': 'a demonstration with people waving plain coloured cloth flags and scarves',
   'proteste:zug': 'a protest march with a blank banner',
   'proteste:megafon': 'a woman speaking through a megaphone to a crowd',
   'proteste:streik': 'striking workers picketing in front of a factory gate',
   'proteste:sitzblockade': 'protesters in a sit-in on a square',
   'proteste:mahnwache': 'a quiet vigil with candles and flowers on a square',
   'proteste:fahnenmeer': 'a large crowd waving plain colored scarves',
-  'proteste:parlamentsdemo': 'protesters with blank placards in front of a parliament building',
+  'proteste:parlamentsdemo': 'protesters waving plain coloured cloth flags in front of a parliament building',
   'generic:brunnen': 'a town square with a fountain and passers-by',
   'generic:zeitungsstapel': 'a newspaper kiosk with stacks of papers, headlines blurred and unreadable',
   'generic:funkturm': 'a television tower rising above a city',
@@ -178,7 +178,7 @@ export const MOTIF_EN = {
   'foto:ruestung': 'a defense industry factory hall with large grey vehicle hulls under construction',
   'foto:waehrung': 'banknotes and coins being counted by a cash-sorting machine in a bank',
   'foto:gold': 'stacked gold bars in a secure vault',
-  'foto:immobilien': 'a row of residential houses with an estate agent sign without lettering in a front garden',
+  'foto:immobilien': 'a row of residential houses with front gardens on a quiet street, a couple looking at one of the houses',
   'foto:supermarkt': 'shoppers comparing prices at a supermarket shelf',
   'foto:telekom': 'technicians installing fiber-optic cables in a street trench',
   'foto:software': 'software developers discussing code on large screens in a modern office',
@@ -639,7 +639,7 @@ export const HQ_SECTOR_EN = {
   realestate: 'carefully landscaped grounds with a fountain in the forecourt',
   telecom: 'a tall lattice telecommunications mast with antennas next to the building',
   logistics: 'loading docks with trucks and stacked plain shipping containers',
-  media: 'a satellite dish on the roof and a large dark video screen on the facade',
+  media: 'a satellite dish on the roof and a glass-walled studio wing on the ground floor',
   materials: 'storage tanks and pipe bridges next to the building',
 };
 /** Licht des Fotos: immer Tag, kein Wetter (seit 0.219 keine Nachtfotos mehr: zu dunkel, und ein unabhängig erzeugtes
@@ -725,7 +725,7 @@ export function hqPrompt(f = {}, { variant = 0 } = {}) {
   const look = hqLook(f.sym, f.sector, stage);
   const light = HQ_LIGHT_EN;
   const st = state === 'bau' && look.kind === 'garage' ? HQ_STATE_EN.bauKlein : HQ_STATE_EN[state];
-  const sign = `A blank ${look.brand} sign panel next to the entrance with no lettering, accents in ${look.brand}.`;
+  const sign = `Entrance canopy and a few facade details in ${look.brand}; no signs, plaques or empty panels anywhere on the building.`;
   const people = state === 'krise' ? NOBODY : 'A few anonymous employees walking near the entrance.';
   const vary = variant > 0 ? ` Alternative composition number ${variant + 1}, different camera position.` : '';
   let prompt = `Press photo of the headquarters of a fictional company: ${look.building}, ${look.where}, ${light}, ${look.camera}.${st ? ` ${st}` : ''} ${sign} ${people}${vary} ${SUFFIX}`;

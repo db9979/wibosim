@@ -14,7 +14,7 @@ import { freePort } from '../test/freeport.js';
 import { Store } from './store.js';
 import { ImageGen, PRIO, KEEP_NEWS_MS } from './imagegen.js';
 import { realHit } from './imageprompt.js';
-import { scenePrompt, SIZE_EN, kopfPlan } from './imagescene.js';
+import { scenePrompt, SIZE_EN, kopfPlan, SIGNS_OLD } from './imagescene.js';
 import { promptFor } from './imageprompt.js';
 import { protestScene, alltagScene, sceneParse, sceneTitle, sizesFor, protestRef, alltagRef, SCENE_SEASONS, ALLTAG_KINDS, ALLTAG_VARIANTS,
   PROTEST_PLACES, SCENE_TOPICS, SCENE_GROUPS, SCENE_SIZES, KOPF_MOTIFS, KOPF_BGS, kopfRef, kopfBg } from '../public/js/art/scenespec.js';
@@ -132,7 +132,9 @@ test('Szenen: je Kombination ein Auftrag, laufender Protest und Alltag des Tages
     assert.match(p, /No text, no letters/);
     for (const w of names) assert.ok(!p.toLowerCase().includes(w.toLowerCase()), `kein ${w}`);
     if (/^Documentary press photo of (a small rally|a demonstration|a large demonstration)/.test(p)) {
-      assert.match(p, /signs, placards and banners are blank or show only abstract shapes/);
+      assert.match(p, /no placards, boards or banners/);
+      assert.match(p, /plain coloured cloth flags/);
+      assert.ok(!p.includes(SIGNS_OLD), 'keine leeren Tafeln');
       assert.match(p, /no police violence/);
       assert.match(p, /no injuries/);
       assert.match(p, /no flags of real countries/);
@@ -192,6 +194,27 @@ test('Szenen: dieselbe Kombination nutzt das vorhandene Foto, ohne neue Anfrage;
   assert.equal(gen2.scn.view().map[first.ref], file, 'kein Löschen nach 30 Tagen');
   assert.ok(gen2.file(file));
   assert.equal(m.gens().length, n0);
+});
+
+test('Szenen: alte Protestfotos mit leeren Plakaten werden nach dem Neustart ersetzt, von Hand verworfene nicht', async () => {
+  const m = await mockModel();
+  const { g, gen, cfg, sent, pop } = world({ bildNachholen: false }, m);
+  gen.backfill();
+  await gen.drain();
+  const ref = protestScene(pop.events[0], groupsOf(pop), 6).ref;
+  assert.ok(gen.scn.view().map[ref]);
+  // Foto aus der Zeit vor 0.221.2: Beschreibung mit leeren Plakaten
+  gen.db.prepare("UPDATE genimages SET prompt = prompt || ? WHERE kind = 'szenen' AND ref = ? AND status = 'ok'").run(` Their signs, ${SIGNS_OLD} or show only abstract shapes.`, ref);
+  const n0 = m.gens().length;
+  const gen2 = new ImageGen({ game: g, cfg: () => cfg, broadcast: (x) => sent.push(x), now: () => T0, tz: () => 'UTC' });
+  g.imagegen = gen2;
+  assert.equal(gen2.scn.view().map[ref], undefined, 'altes Foto nicht mehr in Gebrauch');
+  const r = gen2.backfill();
+  assert.ok(r.szenen.queued >= 1, 'neues Foto bestellt');
+  await gen2.drain();
+  assert.ok(m.gens().length > n0);
+  assert.ok(gen2.scn.view().map[ref], 'neues Foto da');
+  assert.ok(!m.gens().slice(n0).some((c) => c.body.prompt.includes(SIGNS_OLD)), 'ohne leere Plakate');
 });
 
 test('Szenen: Verwerfen nimmt das Foto aus dem Spiel, kein neuer Auftrag; Neu erzeugen ersetzt es', async () => {

@@ -129,7 +129,9 @@ für E-Ink (`einkPhoto`, jpeg-js), Bildunterschrift „KI-Bild: …“. Ohne Fot
      Antennen, Laborflügel, Laderampen mit Lkw, Funkmast). Alles gleich für normal, Krise, Baustelle und den zweiten Versuch;
      Material und Firmenfarbe auch über alle Stufen. Ein Test verlangt bei 20 Firmen derselben Bauform mindestens 15
      verschiedene Kombinationen aus Stil, Material, Vordergrund und Umgebung.
-   - Firmenschild als leere Tafel in der Firmenfarbe ohne Schrift. Nie Name, Kürzel oder Region.
+   - Firmenfarbe nur am Vordach und an einigen Fassadendetails; kein Schild, keine Tafel, keine leeren Felder am Gebäude (seit
+     0.221.2; vorher eine leere Schildtafel, die wie ein unbefülltes Feld wirkte; solche Fotos holt das Nachholen bzw. der
+     Nachtlauf neu). Nie Name, Kürzel oder Region.
    - Immer Tageslicht. **Nie Wetter, nie Nacht.**
    - Krise: Gerüst mit Netz an der Fassade, viele dunkle Fenster, leerer Vorplatz, keine Menschen. Baustelle: Turmdrehkran,
      Rohbau und Bauzaun neben dem Gebäude (bei der Garage ein kleiner Mobilkran).
@@ -297,8 +299,10 @@ die Gesichterreihe (`moodFaces`) gehört zu den Porträts. Code: `server/src/ima
    Arbeitskleidung, Warnwesten und Helmen; Rentner in Mänteln; Selbstständige und Handwerker; Schüler und Studierende; Bauern,
    auf der Landstraße mit einer Traktorkolonne), Thema (bei Beschäftigten vor dem Werk und auf der Straße ein Warnstreik), Ort,
    Jahreszeit (Frühling, Sommer, Herbstlaub, Schnee bei klarem Winterwetter) und **immer Tageslicht – nie Nacht, nie Regen**.
-   Friedlich, keine Polizeigewalt, keine Verletzten, keine Waffen. **Schilder und Transparente leer oder nur mit abstrakten Formen
-   in erfundenen Farben, keine Buchstaben, Wörter, Zahlen; keine Flaggen echter Länder.** Alltag: Markt, Café oder Park je Fassung,
+   Friedlich, keine Polizeigewalt, keine Verletzten, keine Waffen. **Keine Schilder, Tafeln oder Transparente (leere Flächen wirken
+   wie unbefüllte Felder); stattdessen einfarbige Stofffahnen und Schals in erfundenen Farben, keine Buchstaben, Wörter, Zahlen,
+   Zeichen; keine Flaggen echter Länder.** Fotos mit leeren Plakaten (vor 0.221.2) nimmt der Dienst beim Start aus dem Gebrauch
+   und bestellt sie neu. Alltag: Markt, Café oder Park je Fassung,
    im Winter mit Decken bzw. Schnee; Markisen und Schirme ohne Schrift. Nie die Überschrift oder Losungen des Protests. Fester
    Anhang `SUFFIX`, Prüfung auf Namen der echten Welt (`realHit`), bei einem Treffer eine neutrale Ersatzbeschreibung. Ein Test
    prüft alle Kombinationen.

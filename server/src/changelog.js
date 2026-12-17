@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.221.2', date: '2026-12-17', title: 'Keine leeren Farbfelder mehr auf Fotos', items: [
+    { type: 'fix', text: 'Firmensitz-Fotos zeigen keine leere Schildtafel in Firmenfarbe mehr; die Firmenfarbe steckt jetzt im Vordach und in Details der Fassade. Bestehende Fotos mit Tafel werden nach und nach neu gemacht.' },
+    { type: 'fix', text: 'Protestfotos: statt leerer Plakate wehen einfarbige Stofffahnen. Alte Fotos mit leeren Plakaten werden ersetzt.' },
+    { type: 'besser', text: 'Schaufenster, Makler- und Immobilienmotive ohne leere Schilder; allgemein verbietet jedes Foto leere Tafeln und Platzhalterfelder.' },
+  ] },
   { version: '0.221.1', date: '2026-12-17', title: 'Porträts: Fehler beim Bearbeiten abgefangen', items: [
     { type: 'fix', text: 'Antwortet das Bildmodell beim Ableiten der Ausdrücke (freundlich, besorgt) mit einem Serverfehler, löst das nicht mehr die Sicherung aus – neue Fotos entstehen weiter. Nach drei Fehlschlägen nacheinander zeigen Personen 24 Stunden lang nur ihr ernstes Foto.' },
     { type: 'besser', text: 'Bei einem Serverfehler wird das Bearbeiten einmal mit einer schlankeren Anfrage wiederholt.' },

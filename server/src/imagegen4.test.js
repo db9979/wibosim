@@ -200,7 +200,8 @@ test('Firmensitz-Beschreibung: kein Name, Kürzel, keine Region, kein Wetter, ke
     assert.ok(!/\b(snow|rain|fog|storm)/i.test(prompt), `${ref}: kein Wetter`);
     assert.ok(!/\bnight|\bdusk|\bdawn|evening/i.test(prompt), `${ref}: nie Nacht`);
     assert.match(prompt, /in natural daylight/);
-    assert.match(prompt, /blank .* sign panel .* no lettering/);
+    assert.ok(!/blank [^.]* sign panel/.test(prompt), `${ref}: kein leeres Schildfeld`);
+    assert.match(prompt, /no signs, plaques or empty panels/);
     assert.deepEqual(hqParse(ref), { sym, stage, state: f.crisis ? 'krise' : f.build ? 'bau' : 'normal', tod: 'day' });
     if (f.crisis) assert.match(prompt, /scaffolding/), assert.match(prompt, /dark/), assert.match(prompt, /empty/);
     if (f.build) assert.match(prompt, /crane/);
@@ -225,7 +226,7 @@ test('Firmensitz-Beschreibung: jede Bauform und Branche beschrieben, Merkmale ü
       assert.ok(p.includes(look.building), 'gleiches Gebäude');
       assert.ok(p.includes(look.where), 'gleiche Umgebung');
       assert.ok(p.includes(look.camera), 'gleicher Standpunkt');
-      assert.ok(p.includes(`blank ${look.brand} sign panel`), 'gleiche Firmenfarbe');
+      assert.ok(p.includes(`details in ${look.brand}`), 'gleiche Firmenfarbe');
     }
     // Firmenfarbe hängt nur an der Firma, nicht an der Stufe
     assert.equal(look.brand, hqLook(sym, sector, 0).brand);

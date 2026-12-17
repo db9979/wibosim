@@ -72,7 +72,9 @@ export const ALLTAG_EN = {
 const ALLTAG_WINTER = { cafe: 'guests with blankets on their laps, some sitting by the window inside', park: 'snow-covered lawns and paths, the pond partly frozen', markt: 'stalls with warm drinks, people in winter coats' };
 export const LIGHT_EN = 'in natural daylight with soft shadows';
 export const PEACE_EN = 'Peaceful and orderly, calm faces and raised hands, no police violence, no clashes, no injuries, no weapons, no fire, no smoke bombs.';
-export const SIGNS_EN = 'All protest signs, placards and banners are blank or show only abstract shapes and solid invented colours, with no letters, no words and no numbers; no flags of real countries, only plain coloured cloth.';
+export const SIGNS_EN = 'People carry no placards, boards or banners; instead they wave plain coloured cloth flags and wear scarves in invented colours, with no letters, no words, no numbers and no symbols; no flags of real countries.';
+/** Satz älterer Beschreibungen (vor 0.221.2) mit leeren Plakaten: solche Fotos werden ersetzt */
+export const SIGNS_OLD = 'placards and banners are blank';
 const ALLTAG_PLAIN = 'Awnings, umbrellas and shop fronts are plain without any lettering.';
 const PEOPLE_EN = 'Only ordinary anonymous people, natural poses, nobody looking into the camera.';
 const NEUTRAL_EN = 'Documentary press photo of a peaceful crowd on a town square in an invented small country';
@@ -130,6 +132,8 @@ export class SceneImages {
 
   #load() {
     const m = new Map();
+    // Protestfotos mit leeren Plakaten (vor 0.221.2) außer Gebrauch: Zeichnung, bis das neue Foto da ist
+    try { this.db.prepare("UPDATE genimages SET status = 'verworfen', checkedBy = 'admin', reason = 'ersetzt', bytes = NULL WHERE kind = 'szenen' AND status = 'ok' AND IFNULL(checkedBy, '') != 'admin' AND instr(prompt, ?) > 0").run(SIGNS_OLD); } catch (e) { console.warn('[bildmodell]', e.message); }
     for (const r of this.db.prepare("SELECT ref, sha256 FROM genimages WHERE kind = 'szenen' AND status = 'ok' AND bytes IS NOT NULL ORDER BY id ASC").all()) if (sceneParse(r.ref)) m.set(r.ref, `${r.sha256}.jpg`);
     return m;
   }
