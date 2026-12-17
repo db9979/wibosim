@@ -3,6 +3,15 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.217.0', date: '2026-12-17', title: 'Fotos der Firmensitze',
+    items: [
+      { type: 'neu', text: 'Firmensitze zeigen jetzt ein Foto vom Bildmodell statt der Zeichnung: passend zu Branche und Größe (Garage bis Campus), tagsüber ein Tagfoto und nachts eines mit beleuchteten Fenstern.' },
+      { type: 'neu', text: 'Steckt eine Firma in der Krise, zeigt das Foto ein eingerüstetes Gebäude mit dunklen Fenstern; laufen Projekte, steht ein Baukran daneben.' },
+      { type: 'besser', text: 'Spielerfirmen bekommen ihre Fotos zuerst, die übrigen Firmen nach und nach. Bis dahin und ohne Bildmodell bleibt die Zeichnung.' },
+      { type: 'fix', text: 'Das große Kopfbild im Firmenporträt übernimmt jetzt auch ein Bild, das erst nach dem Öffnen der Seite geladen wird.' },
+    ],
+  },
+  {
     version: '0.216.0', date: '2026-12-17', title: 'Fotos passen zur Meldung',
     items: [
       { type: 'besser', text: 'Das Foto vom Bildmodell zeigt jetzt das Thema der Meldung: Solaranlagen statt Staudamm, Kaffeebohnen statt Weizenfeld, Mikrochip statt Bärenskulptur, Güterzug statt Kurstafel. Maßgeblich sind zuerst die Schlagzeile und dann der Meldungstext.' },
