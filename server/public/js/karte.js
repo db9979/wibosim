@@ -5,13 +5,13 @@
 // Neuzeichnen der Seiten (patch/morph) sie nicht zurücksetzt; nach dem Laden der Daten werden Platzhalter ersetzt.
 import { hqTod } from './daytime.js';
 import { S } from './state.js';
-import { request } from './net.js';
+import { request, on } from './net.js';
 import { openModal } from './ui.js';
 import { markSvg, markColor } from './logos.js';
 import { wiboMapHtml, wiboMapSvg, regionView } from './art/map.js';
 import { setMapView } from './mapzoom.js';   // Zoom und Verschieben (Element wibo-karte)
 import { hq, hqStage, tierIdx, weatherOf } from './art/hq.js';
-import { illHtml } from './art/ill.js';   // Bilder der Stufe 3 (gerastert, mit Wetter- und Bewegtbild-Ebene)
+import { illHtml, genUsable } from './art/ill.js';   // Bilder der Stufe 3 (gerastert, mit Wetter- und Bewegtbild-Ebene); Fotos vom Bildmodell
 import { firmPlan, FIRM_STAGES } from './art/v3/firma.js';   // Firmensitz als Szene der Stufe 3
 import { rasterOk } from './art/v3/raster.js';
 import { REGIONS, regionOfHq, regionOfLabel } from './art/geodata.js';
@@ -33,11 +33,21 @@ export function loadGeo(force = false) {
     .finally(() => { pending = null; });
   return pending;
 }
-function refresh() {
+function refresh(prefix = '') {
   for (const el of document.querySelectorAll('[data-geo-frag]')) {
-    const fn = frags.get(el.dataset.geoFrag);
-    if (fn) el.outerHTML = fn();
+    if (prefix && !el.dataset.geoFrag.startsWith(prefix)) continue;
+    const key = el.dataset.geoFrag, fn = frags.get(key);
+    if (!fn) continue;
+    el.outerHTML = fn();
+    if (key.startsWith('hq:')) heroSync(key);
   }
+}
+/** Großansicht des Firmensitzes im Porträt (portrait.js heroHtml, data-hq-hero) mit dem neuen Bild des Lageplans abgleichen */
+function heroSync(key) {
+  const sym = key.split(':')[1] ?? '';
+  const pic = document.querySelector(`[data-geo-frag="${CSS.escape(key)}"] .hq-pic`);
+  if (!pic || !sym) return;
+  for (const h of document.querySelectorAll(`[data-hq-hero="${CSS.escape(sym)}"]`)) h.innerHTML = pic.innerHTML.replace('<svg ', '<svg preserveAspectRatio="xMidYMid slice" ');
 }
 const frag = (key, fn) => { frags.set(key, fn); if (!geo || Date.now() - at > MAX_AGE) loadGeo(); return fn(); };
 
@@ -88,6 +98,17 @@ export function locatorHtml({ sym = '', region = null, sites = [] } = {}) {
   return wiboMapSvg(geo ?? { firms: f ? [f] : [] }, { id: `loc${String(sym).replace(/\W/g, '')}`, compact: true, focus: f ? sym : null, sites: regs });
 }
 /**
+ * Foto des Firmensitzes vom Bildmodell (imagegen.js, Art „Firmensitze“): f.himg {day, night} gehört zum Zustand der Firma in
+ * den Kartendaten. Nur, wenn die Zeichnung denselben Zustand zeigt (Stufe, Krise, Baustelle); Tagfoto morgens, tags und
+ * abends, Nachtfoto nachts, sonst das andere. → Dateiname oder null
+ */
+function hqPhoto(f, stage, crisis, build, tod) {
+  const h = f?.himg;
+  if (!h || f.stage !== stage || !!f.crisis !== !!crisis || (!crisis && !!f.build !== !!build)) return null;
+  const want = tod === 'nacht' ? 'night' : 'day', other = want === 'day' ? 'night' : 'day';
+  return [h[want], h[other]].find((x) => genUsable(x)) ?? null;
+}
+/**
  * Firmensitz mit Lageplan. o: {sym, name, sector, hq (Sitz), mark, tier (Stufenname oder Zahl), status, employees,
  * mcap, w10, crisis, build, sites (Regionen oder Bezeichnungen), player, cls, title}
  */
@@ -102,17 +123,22 @@ export function hqFigHtml(o) {
     let brand = null;
     try { brand = markColor(o.sym, o.name ?? '', o.mark !== undefined || o.sector ? { mark: o.mark ?? null, sector: o.sector } : {}); } catch { /* egal */ }
     const crisis = o.crisis ?? f?.crisis ?? false, build = o.build ?? f?.build ?? false, art = geo?.weather?.[region]?.art ?? null;
-    // Stufe 3 (Szene wie die Nachrichtenbilder: Perspektive, Licht nach Tageszeit und Wetter, bewegtes Wetter und
-    // Bewegtbild im großen Bild); ohne Canvas bzw. Blob-URLs die einfache Zeichnung (art/hq.js)
-    const svg = rasterOk
-      ? illHtml(firmPlan({ seed: o.seed ?? o.sym, stage, sector: o.sector, crisis, build, tod: hqTod(), weather: weatherOf(art), brand, logo, label: o.sym }),
-        { cls: 'hq-svg', big: true, label: `Firmensitz ${o.name ?? o.sym ?? ''}: ${FIRM_STAGES[stage]}${crisis ? ', eingerüstet' : ''}${build ? ', mit Baustelle' : ''}` })
-      : hq({ seed: o.seed ?? o.sym, stage, sector: o.sector, crisis, build, phase: hqTod(), after: null, weather: art, brand, logo, label: o.sym, name: o.name });
+    const tod = hqTod(), photo = hqPhoto(f, stage, crisis, build, tod);
+    const label = `Firmensitz ${o.name ?? o.sym ?? ''}: ${FIRM_STAGES[stage]}${crisis ? ', eingerüstet' : ''}${build ? ', mit Baustelle' : ''}`;
+    const plan = () => firmPlan({ seed: o.seed ?? o.sym, stage, sector: o.sector, crisis, build, tod, weather: weatherOf(art), brand, logo, label: o.sym });
+    // Foto vom Bildmodell (ohne Wetterebene; lädt es nicht, zeichnet ill.js den Plan); sonst Stufe 3 (Szene wie die
+    // Nachrichtenbilder: Perspektive, Licht nach Tageszeit und Wetter, bewegtes Wetter und Bewegtbild im großen Bild);
+    // ohne Canvas bzw. Blob-URLs die einfache Zeichnung (art/hq.js)
+    const svg = photo
+      ? illHtml({ ...plan(), gimg: photo, gtod: tod === 'nacht' ? 'night' : 'day' }, { cls: 'hq-svg', big: true, label })
+      : rasterOk
+        ? illHtml(plan(), { cls: 'hq-svg', big: true, label })
+        : hq({ seed: o.seed ?? o.sym, stage, sector: o.sector, crisis, build, phase: tod, after: null, weather: art, brand, logo, label: o.sym, name: o.name });
     const R = REGIONS[region];
     const sites = (f?.sites ?? []).length > 1 ? f.sites.filter((x) => !x.main).map((x) => REGIONS[x.region]?.short).filter(Boolean) : (o.sites ?? []).slice(1);
     return `<figure class="hq-fig ${o.cls ?? ''}" data-geo-frag="${key}"><div class="hq-pic">${svg}</div>
       <div class="hq-side"><div class="hq-loc" data-act="wiboMapOpen" data-reg="${esc(region ?? '')}" data-sym="${esc(o.sym ?? '')}" title="Karte groß öffnen">${locatorHtml({ sym: o.sym, region, sites: o.sites ?? [] })}</div>
-      <div class="hq-info"><figcaption class="small"><b>${esc(['Garage', 'Kleines Büro', 'Bürohaus', 'Hochhaus', 'Campus'][stage])}</b>${R ? ` ${esc(R.dat)}` : ''}${sites.length ? `<span class="muted"> · weitere Standorte: ${esc(sites.join(', '))}</span>` : ''}${(o.crisis ?? f?.crisis) ? '<span class="down"> · in der Krise</span>' : ''}${(o.build ?? f?.build) ? '<span class="muted"> · Baustelle</span>' : ''}</figcaption>${factsHtml(o, f, sites)}
+      <div class="hq-info"><figcaption class="small"><b>${esc(['Garage', 'Kleines Büro', 'Bürohaus', 'Hochhaus', 'Campus'][stage])}</b>${R ? ` ${esc(R.dat)}` : ''}${sites.length ? `<span class="muted"> · weitere Standorte: ${esc(sites.join(', '))}</span>` : ''}${(o.crisis ?? f?.crisis) ? '<span class="down"> · in der Krise</span>' : ''}${(o.build ?? f?.build) ? '<span class="muted"> · Baustelle</span>' : ''}${photo ? '<span class="muted hq-ki"> · KI-Bild</span>' : ''}</figcaption>${factsHtml(o, f, sites)}
       <button type="button" class="btn ghost small hq-mapbtn" data-act="wiboMapOpen" data-reg="${esc(region ?? '')}" data-sym="${esc(o.sym ?? '')}" aria-label="Karte von Wiborien groß öffnen">Karte groß</button></div></div></figure>`;
   });
 }
@@ -142,6 +168,17 @@ let inited = false;
 export function initKarte() {
   if (inited) return;
   inited = true;
+  // Foto des Firmensitzes fertig, verworfen oder Zustand gewechselt (imagegen.js): Kartendaten und Bild ohne Neuladen
+  on('hqImg', (m) => {
+    const f = geoFirm(String(m?.sym ?? ''));
+    if (!f) return;
+    const h = {};
+    for (const k of ['day', 'night']) if (typeof m.himg?.[k] === 'string') h[k] = m.himg[k];
+    if (h.day || h.night) f.himg = h; else delete f.himg;
+    refresh(`hq:${f.sym}:`);
+  });
+  // Fotos am Gerät an- oder abgeschaltet: Firmensitze neu
+  document.addEventListener('wibo:genphoto', () => refresh('hq:'));
   document.addEventListener('click', (e) => {
     const a = e.target.closest?.('[data-act="mapLayer"], [data-act="mapReg"], [data-act="wiboMapOpen"], [data-act="mapWx"]');
     if (!a) return;

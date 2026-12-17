@@ -149,6 +149,8 @@ const gfail = new Map();
 const GFAIL_MS = 60_000;
 const failedNow = (f) => { const t = gfail.get(f); if (t === undefined) return false; if (Date.now() - t < GFAIL_MS) return true; gfail.delete(f); return false; };
 const GEN_RE = /^[0-9a-f]{64}\.jpg$/;
+/** Foto gerade zeigbar? (Einstellung an, gültiger Dateiname, nicht eben erst fehlgeschlagen) – auch für den Firmensitz (karte.js) */
+export const genUsable = (f) => genOn() && GEN_RE.test(String(f ?? '')) && !failedNow(f);
 /** Plan mit Foto (gimg) aus einer Meldung; ohne gültiges Foto der Plan unverändert */
 const withGen = (p, n) => (p && n?.gimg && GEN_RE.test(n.gimg) ? { ...p, gimg: n.gimg, gtod: TODS[n.gtod] ? n.gtod : p.tod } : p);
 /** Plan mit dem Foto eines Artikels (Zeitung: a.gimg, a.gtod); ohne Foto der Plan unverändert. illHtml zeigt dann das Foto */

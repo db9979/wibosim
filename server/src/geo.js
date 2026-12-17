@@ -28,8 +28,11 @@ export function firmStage(F, pf, s) {
   return Math.min(4, t + 1);
 }
 
-/** Ansicht für die Karte */
-export function geoView(g) {
+/**
+ * Firmensitze aller notierten Firmen und Spielerfirmen (ohne Fotos): sym, name, sector, mcap, region, hq, stage, crisis,
+ * build, player – auch für die Firmensitz-Fotos (imagegen.js, Art „Firmensitze“)
+ */
+export function geoFirms(g) {
   const firms = [];
   const F = g.firm;
   const pfBySym = new Map((F?.list ?? []).filter((x) => x.status !== 'closed').map((x) => [x.symbol, x]));
@@ -53,6 +56,14 @@ export function geoView(g) {
       stage: firmStage(F, pf, s), crisis: !!pf.crisis, build: (pf.projects?.length ?? 0) > 0 || (pf.growth?.long ?? []).some((x) => x.status === 'laeuft'),
       player: true, status: pf.status, mark: safe(() => g.marks?.of?.(pf.symbol)) ?? pf.mark ?? null });
   }
+  return firms;
+}
+
+/** Ansicht für die Karte */
+export function geoView(g) {
+  const firms = geoFirms(g);
+  // Fotos des Firmensitzes vom Bildmodell (imagegen.js): himg {day, night} mit den Dateien zum aktuellen Zustand, nur vorhandene
+  for (const f of firms) { const h = safe(() => g.imagegen?.hqImgFor?.(f)); if (h && (h.day || h.night)) f.himg = h; }
   // Stimmung und Proteste
   const pop = safe(() => g.pop?.view?.());
   const mood = pop?.on ? regionMood(pop.groups) : null;

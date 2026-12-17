@@ -17,13 +17,21 @@
 // '<Ausgabe>|<Rubrik>', Vorrang nach den Meldungen. Beschreibung aus demselben Szenenplan wie im Spiel (frontSpecs,
 // articleSpec). Das Foto steht am Artikel (gimg, gtod); Versand {type: 'paperImg', id: <Ausgabe>, key, gimg, gtod}. Wird eine
 // Ausgabe neu gesetzt (Vorab- → Abendausgabe), bekommt ein Artikel mit derselben Szene das vorhandene Bild ohne neuen Auftrag.
+// Art „Firmensitze“ (Schalter bildFirmen, Stufe 3): je Firma (Spielerfirmen und notierte Computerfirmen, geo.js geoFirms) ein
+// Tag- und ein Nachtfoto zum aktuellen Zustand (Stufe, normal/Krise/Baustelle); ref = 'firma|<Kürzel>|<Stufe>|<Zustand>|<day|night>'
+// (imageprompt.js hqPrompt). Spielerfirmen zuerst, Computerfirmen mit dem Vorrang des Nachholens. Fotos früherer Zustände
+// bleiben gespeichert und gelten ohne neue Anfrage wieder, wenn die Firma zurückkehrt. Zuordnung Kürzel → {day, night} im
+// Speicher (aus genimages aufgebaut), geoView hängt sie als himg an; Versand {type: 'hqImg', sym, himg}. Kein Löschen nach
+// 30 Tagen: Fotos gehen erst, wenn die Firma von der Börse genommen oder geschlossen wird.
 // Die Spielleitung sieht alle Bilder im Admin-Bereich „Bildmodell“ und kann sie verwerfen (Meldung zeigt wieder das
 // gezeichnete Bild) oder neu erzeugen lassen. Der API-Schlüssel steht nur in den Einstellungen (maskiert, wie llmKey) und
 // geht nie in Antworten, Protokolle, Fehlertexte oder den Diagnose-Export. Siehe docs/BILDMODELL.md.
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { inspectImage } from './images.js';
-import { promptFor, newsPlanFor, paperPlans, sceneOf, NEUTRAL, SUFFIX, realHit, MOTIF_EN } from './imageprompt.js';
+import { promptFor, newsPlanFor, paperPlans, sceneOf, NEUTRAL, SUFFIX, realHit, MOTIF_EN, hqPrompt, hqRef, hqParse } from './imageprompt.js';
+import { geoFirms } from './geo.js';
+import { FIRM_STAGES } from '../public/js/art/v3/firma.js';
 import { cleanText } from './util.js';
 
 const require = createRequire(import.meta.url);
@@ -55,6 +63,8 @@ const FLAGS = { text: 'Schrift', logo: 'Logo', flag: 'Flagge', realPerson: 'echt
 export const CHECK_SYSTEM = 'You are a strict image inspector for a fictional news game. Look carefully at the image and answer ONLY with one JSON object, no other words.';
 export const CHECK_QUESTION = 'Inspect the image. Answer with exactly this JSON object and true/false values: {"text": <any readable or pseudo letters, words, numbers or signage with writing>, "logo": <any logo, trademark or brand name>, "flag": <any national or regional flag or coat of arms>, "realPerson": <any recognizable real, famous person>, "violence": <any violence, weapons, blood, injury or disaster victims>, "implausible": <anything physically or spatially impossible: indoor equipment standing outdoors in a landscape, a vault or server room with windows or glass facades, weather that differs between parts of the image, impossible architecture, objects merged or floating, wrong scale or perspective, distorted bodies or extra limbs>}. If unsure, answer true.';
 
+/** Fotos eines Firmensitzes für Browser: nur vorhandene Tageszeiten */
+const hqOut = (e) => ({ ...(e?.day ? { day: e.day } : {}), ...(e?.night ? { night: e.night } : {}) });
 const fail = (msg, kind = 'fehler') => { const e = new Error(msg); e.genKind = kind; return e; };
 const clean = (u) => String(u ?? '').trim().replace(/\/+$/, '');
 
@@ -131,6 +141,8 @@ export class ImageGen {
     this.stats = { ok: 0, failed: 0, rejected: 0, budget: 0, breaker: 0, dropped: 0, msSum: 0, msN: 0, lastError: null, lastErrorAt: 0, lastOkAt: 0 };
     this.stopped = false;
     this.lastBackfill = null;   // letzter Durchlauf des Nachholens {at, queued, open}
+    this.hq = new Map();        // Firmensitze: Kürzel → {ref (Zustand, Tageskennung), day, night} der aktuell gültigen Fotos
+    this.hqT = null;            // Abgleich der Firmensitze angestoßen (Zustand einer Firma geändert)
   }
   get db() { return this.g.store.db; }
 
@@ -140,7 +152,7 @@ export class ImageGen {
     return {
       on: !!c.bildOn, url: clean(c.bildUrl), model: String(c.bildModel ?? '').trim(), key: String(c.bildKey ?? ''), size: String(c.bildSize || '1024x576'),
       perHour: Math.max(1, Number(c.bildPerHour) || 30), timeoutMs: Math.max(1, Number(c.bildTimeoutSec) || 120) * 1000,
-      kinds: { news: c.bildNews !== false, zeitung: c.bildZeitung !== false, firmen: !!c.bildFirmen, orte: !!c.bildOrte },
+      kinds: { news: c.bildNews !== false, zeitung: c.bildZeitung !== false, firmen: c.bildFirmen !== false, orte: !!c.bildOrte },
       backfill: c.bildNachholen !== false,
       checkModel: String(c.bildCheckModel ?? '').trim(), checkUrl: clean(c.bildCheckUrl),
     };
@@ -232,8 +244,16 @@ export class ImageGen {
   backfill({ force = false } = {}) {
     const c = this.c;
     const out = { queued: 0, open: 0 };
-    if (this.stopped || !this.active() || (!c.backfill && !force) || this.breakerOpen()) return out;
+    if (this.stopped || !this.active() || this.breakerOpen()) return out;
     let free = c.perHour - Math.ceil(c.perHour * BACKFILL_RESERVE) - this.usedHour() - this.queue.length - (this.running ? 1 : 0);
+    // Firmensitze: Spielerfirmen immer, Computerfirmen nur mit eingeschaltetem Nachholen (aus dem Rest des Budgets)
+    const firms = () => {
+      if (!c.kinds.firmen) return;
+      const r = this.onGeo({ free, npc: c.backfill || force });
+      out.queued += r.queued; out.open += r.open;
+      if (r.total) out.firmen = r;
+    };
+    if (!c.backfill && !force) { firms(); return out; }
     const rowsOf = this.db.prepare('SELECT id, sha256, prompt, status, checkedBy, reason, created, tod, bytes IS NOT NULL AS has FROM genimages WHERE kind = ? AND ref = ? ORDER BY id DESC');
     if (c.kinds.news) {
       for (const n of this.g.news ?? []) {
@@ -277,8 +297,104 @@ export class ImageGen {
         out.queued += q; free -= q;
       }
     }
+    firms();
     this.lastBackfill = { at: this.now(), ...out };
     return out;
+  }
+
+  // ---------------------------------------------------------------- Firmensitze (Stufe 3)
+  /**
+   * Abgleich der Firmensitze: je Firma die Fotos zum aktuellen Zustand (Tag und Nacht) aus genimages zuordnen und fehlende
+   * bestellen – Spielerfirmen zuerst (Vorrang „Firmensitze“, aus dem ganzen Stundenbudget), Computerfirmen mit dem Vorrang
+   * des Nachholens und nur aus dem Rest (ein Viertel bleibt frei). Fotos früherer Zustände gelten ohne Anfrage wieder.
+   * Nicht neu bestellt: von der Spielleitung verworfene Fotos; nach einem Fehler erst nach einer Pause. Läuft im Takt des
+   * Nachholens und sofort, wenn sich Stufe oder Zustand einer Firma ändern (hqImgFor). free: Rest fürs Nachholen (sonst
+   * berechnet), npc: Computerfirmen bestellen. → {queued, open, total, withPhoto}
+   */
+  onGeo({ free = null, npc = null } = {}) {
+    const out = { queued: 0, open: 0, total: 0, withPhoto: 0 };
+    const c = this.c;
+    if (this.stopped || !c.kinds.firmen) return out;
+    let firms;
+    try { firms = geoFirms(this.g); } catch (e) { console.warn('[bildmodell]', e.message); return out; }
+    firms.sort((a, b) => (b.player ? 1 : 0) - (a.player ? 1 : 0));
+    const rows = new Map();
+    for (const r of this.db.prepare("SELECT id, ref, sha256, status, checkedBy, reason, created, bytes IS NOT NULL AS has FROM genimages WHERE kind = 'firmen' ORDER BY id DESC").all()) {
+      if (!rows.has(r.ref)) rows.set(r.ref, []);
+      rows.get(r.ref).push(r);
+    }
+    const order = this.active('firmen') && !this.breakerOpen();
+    const room = c.perHour - this.usedHour() - this.queue.length - (this.running ? 1 : 0);
+    let freePl = room, freeNpc = free ?? room - Math.ceil(c.perHour * BACKFILL_RESERVE);
+    const withNpc = npc ?? c.backfill;
+    for (const f of firms) {
+      out.total++;
+      const e = { ref: hqRef(f, 'day') };
+      for (const tod of ['day', 'night']) {
+        const ref = hqRef(f, tod), rs = rows.get(ref) ?? [];
+        const ok = rs.find((r) => r.status === 'ok' && r.has);
+        if (ok) { e[tod] = `${ok.sha256}.jpg`; continue; }
+        if (rs.some((r) => r.status === 'verworfen' && r.checkedBy === 'admin' && r.reason !== 'ersetzt')) continue;
+        out.open++;
+        if (!order || (!f.player && !withNpc) || this.#recentMiss(rs)) continue;
+        if ((f.player ? freePl : freeNpc) <= 0) continue;
+        if (this.enqueue({ kind: 'firmen', ref, backfill: !f.player })) { out.queued++; freePl--; freeNpc--; }
+      }
+      if (e.day || e.night) out.withPhoto++;
+      this.#hqSet(f.sym, e);
+    }
+    const syms = new Set(firms.map((f) => f.sym));
+    for (const k of [...this.hq.keys()]) if (!syms.has(k)) this.hq.delete(k);
+    return out;
+  }
+  /**
+   * Fotos zum aktuellen Zustand einer Firma (geo.js geoView) → {day?, night?} oder null. Hat sich der Zustand geändert
+   * (Stufe, Krise, Baustelle), gelten sofort die gespeicherten Fotos dieses Zustands; der Abgleich (onGeo) bestellt
+   * fehlende gleich danach.
+   */
+  hqImgFor(f) {
+    if (!f?.sym || !this.c.kinds.firmen) return null;
+    let e = this.hq.get(f.sym);
+    if (!e || e.ref !== hqRef(f, 'day')) { e = this.#hqLookup(f); this.#hqSoon(); }
+    return hqOut(e);
+  }
+  /** gespeicherte Fotos zum Zustand einer Firma */
+  #hqLookup(f) {
+    const e = { ref: hqRef(f, 'day') };
+    const q = this.db.prepare("SELECT sha256 FROM genimages WHERE kind = 'firmen' AND ref = ? AND status = 'ok' AND bytes IS NOT NULL ORDER BY id DESC LIMIT 1");
+    for (const tod of ['day', 'night']) { const r = q.get(hqRef(f, tod)); if (r) e[tod] = `${r.sha256}.jpg`; }
+    return e;
+  }
+  /** Abgleich gleich anstoßen (einmal, auch wenn viele Firmen zugleich ihren Zustand ändern) */
+  #hqSoon() {
+    if (this.hqT || this.stopped) return;
+    this.hqT = setTimeout(() => { this.hqT = null; try { this.onGeo(); } catch (e) { console.warn('[bildmodell]', e.message); } }, 50);
+    this.hqT.unref?.();
+  }
+  /** Zuordnung setzen; hat sich an den Fotos etwas geändert, alle Browser benachrichtigen */
+  #hqSet(sym, e) {
+    const old = this.hq.get(sym);
+    this.hq.set(sym, e);
+    if (old !== undefined && (old.day !== e.day || old.night !== e.night)) this.#hqSend(sym, e);
+  }
+  #hqSend(sym, e) {
+    try { this.broadcast({ type: 'hqImg', sym, himg: hqOut(e) }); } catch (err) { console.warn('[bildmodell]', err.message); }
+  }
+  /** Firma zum Kürzel (geo.js geoFirms) oder null */
+  #hqFirm(sym) {
+    if (!sym) return null;
+    try { return geoFirms(this.g).find((f) => f.sym === sym) ?? null; } catch { return null; }
+  }
+  /** neues Foto eines Firmensitzes: ein früheres derselben Kennung gilt als ersetzt; passt es zum aktuellen Zustand, gilt es sofort */
+  #hqAttach(ref, file, id) {
+    try { this.db.prepare("UPDATE genimages SET status = 'verworfen', checkedBy = 'admin', reason = 'ersetzt', bytes = NULL WHERE kind = 'firmen' AND ref = ? AND status = 'ok' AND id != ?").run(ref, id); } catch { /* egal */ }
+    const h = hqParse(ref), f = this.#hqFirm(h?.sym);
+    if (!f || hqRef(f, h.tod) !== ref) return;   // Zustand inzwischen anders: Foto bleibt für eine Rückkehr gespeichert
+    const cur = this.hq.get(f.sym);
+    const e = cur && cur.ref === hqRef(f, 'day') ? { ...cur } : this.#hqLookup(f);
+    e[h.tod] = file;
+    this.hq.set(f.sym, e);
+    this.#hqSend(f.sym, e);
   }
 
   /** Auftrag einreihen → Promise mit dem Ergebnis (oder null, wenn nicht angenommen) */
@@ -329,7 +445,7 @@ export class ImageGen {
   }
   /** warten, bis nichts mehr läuft und nichts mehr wartet (Tests, Beenden) */
   async drain() { while (this.cur) await this.cur; }
-  stop() { this.stopped = true; for (const j of this.queue.splice(0)) j.resolve({ ok: false, error: 'beendet' }); }
+  stop() { this.stopped = true; clearTimeout(this.hqT); this.hqT = null; for (const j of this.queue.splice(0)) j.resolve({ ok: false, error: 'beendet' }); }
 
   usedHour() { const t = this.now() - HOUR; this.starts = this.starts.filter((x) => x > t); return this.starts.length; }
   breakerOpen() { return this.breaker.until > this.now(); }
@@ -361,12 +477,19 @@ export class ImageGen {
       const { prompt, tod } = promptFor(it.plan, { variant: j.variant ?? 0 });
       return { prompt, tod, item: it.a, plan: it.plan };
     }
+    if (j.kind === 'firmen') {
+      const h = hqParse(j.ref), f = this.#hqFirm(h?.sym);
+      if (!f) return null;
+      const hq = { sym: h.sym, sector: f.sector, stage: h.stage, crisis: h.state === 'krise', build: h.state === 'bau', tod: h.tod };
+      const { prompt, tod } = hqPrompt(hq, { variant: j.variant ?? 0 });
+      return { prompt, tod, item: null, hq };
+    }
     return null;
   }
 
   async #run(j) {
     const d = this.#describe(j);
-    if (!d) { this.stats.dropped++; return { ok: false, error: j.kind === 'zeitung' ? 'Artikel nicht mehr in der Zeitung' : 'Meldung nicht mehr in der Liste' }; }
+    if (!d) { this.stats.dropped++; return { ok: false, error: j.kind === 'zeitung' ? 'Artikel nicht mehr in der Zeitung' : j.kind === 'firmen' ? 'Firma nicht mehr da' : 'Meldung nicht mehr in der Liste' }; }
     if (realHit(d.prompt)) return { ok: false, error: 'Beschreibung abgelehnt' };   // kann nicht vorkommen (imageprompt.js), sicher ist sicher
     const t0 = this.now();
     let variant = j.variant ?? 0, prompt = d.prompt, tod = d.tod, last = null;
@@ -374,7 +497,8 @@ export class ImageGen {
       if (attempt > 0) {
         if (this.usedHour() >= this.c.perHour) { this.stats.budget++; break; }
         variant++;
-        if (d.plan) ({ prompt, tod } = promptFor(d.plan, { variant }));
+        if (d.hq) ({ prompt, tod } = hqPrompt(d.hq, { variant }));
+        else if (d.plan) ({ prompt, tod } = promptFor(d.plan, { variant }));
         else if (d.item) ({ prompt, tod } = promptFor(newsPlanFor(d.item, this.g.stocks), { variant }));
         else prompt = `${NEUTRAL} Alternative composition number ${variant + 1}. ${SUFFIX}`;
       }
@@ -407,7 +531,8 @@ export class ImageGen {
       if (j.kind === 'zeitung') {
         const i = j.ref.lastIndexOf('|');
         again = !this.#attachPaper(j.ref.slice(0, i), j.ref.slice(i + 1), file, tod, id, sceneOf(prompt));
-      } else if (d.item) this.#attach(d.item, file, tod, id);
+      } else if (j.kind === 'firmen') this.#hqAttach(j.ref, file, id);
+      else if (d.item) this.#attach(d.item, file, tod, id);
       return { ok: true, file, ms, id, total: this.now() - t0, variant, ...(again ? { again: true } : {}) };
     }
     return { ok: false, error: last ?? 'abgelehnt', rejected: true };
@@ -543,22 +668,44 @@ export class ImageGen {
       queue: this.queue.length, running: !!this.running, perHour: c.perHour, usedHour: this.usedHour(), timeoutSec: Math.round(c.timeoutMs / 1000),
       breaker: { open: this.breakerOpen(), until: this.breaker.until, fails: this.breaker.fails },
       backfill: { on: c.backfill, at: this.lastBackfill?.at ?? 0, open: this.lastBackfill?.open ?? null, queued: this.lastBackfill?.queued ?? 0 },
+      firmen: this.#hqCount(),
       stats: { ok: this.stats.ok, failed: this.stats.failed, rejected: this.stats.rejected, budget: this.stats.budget, breaker: this.stats.breaker, dropped: this.stats.dropped,
         avgMs: this.stats.msN ? Math.round(this.stats.msSum / this.stats.msN) : null, lastError: this.stats.lastError, lastErrorAt: this.stats.lastErrorAt, lastOkAt: this.stats.lastOkAt },
     };
   }
-  /** Status und Galerie der letzten Bilder (ohne Bytes) */
-  adminView(limit = 60) {
-    const rows = this.db.prepare('SELECT id, kind, ref, sha256, prompt, status, checkedBy, reason, created, ms, variant, tod, bytes IS NOT NULL AS has FROM genimages ORDER BY id DESC LIMIT ?').all(Math.max(1, Math.min(200, limit)));
+  /** Firmensitze: wie viele Firmen es gibt und wie viele zum aktuellen Zustand ein Foto haben → {total, withPhoto} */
+  #hqCount() {
+    let firms = [];
+    try { firms = geoFirms(this.g); } catch { /* egal */ }
+    let withPhoto = 0;
+    for (const f of firms) { const h = this.hqImgFor(f); if (h && (h.day || h.night)) withPhoto++; }
+    return { total: firms.length, withPhoto };
+  }
+  /** Status und Galerie der letzten Bilder (ohne Bytes); kind: nur diese Art */
+  adminView(limit = 60, kind = null) {
+    const lim = Math.max(1, Math.min(200, limit));
+    const rows = KIND_LABEL[kind]
+      ? this.db.prepare('SELECT id, kind, ref, sha256, prompt, status, checkedBy, reason, created, ms, variant, tod, bytes IS NOT NULL AS has FROM genimages WHERE kind = ? ORDER BY id DESC LIMIT ?').all(kind, lim)
+      : this.db.prepare('SELECT id, kind, ref, sha256, prompt, status, checkedBy, reason, created, ms, variant, tod, bytes IS NOT NULL AS has FROM genimages ORDER BY id DESC LIMIT ?').all(lim);
     const news = new Map((this.g.news ?? []).map((n) => [String(n.id), n]));
     const papers = new Map();
     const paperOf = (ref) => { if (!papers.has(ref)) papers.set(ref, this.#paperItem(ref)?.a ?? null); return papers.get(ref); };
+    let firmMap = null;
+    const firmOf = (ref) => {
+      const h = hqParse(ref);
+      if (!h) return null;
+      if (!firmMap) { firmMap = new Map(); try { for (const f of geoFirms(this.g)) firmMap.set(f.sym, f); } catch { /* egal */ } }
+      const f = firmMap.get(h.sym);
+      if (!f) return null;
+      const title = `${f.name ?? h.sym}: ${FIRM_STAGES[h.stage]}${h.state === 'krise' ? ', Krise' : h.state === 'bau' ? ', Baustelle' : ''} · ${h.tod === 'night' ? 'Nacht' : 'Tag'}`;
+      return { title, gimg: this.hq.get(h.sym)?.[h.tod] ?? null };
+    };
     const counts = {};
     for (const r of this.db.prepare('SELECT status, COUNT(*) AS n FROM genimages GROUP BY status').all()) counts[r.status] = Number(r.n);
     return {
       status: this.status(), counts,
       gallery: rows.map((r) => {
-        const n = r.kind === 'news' ? news.get(String(r.ref)) : r.kind === 'zeitung' ? paperOf(String(r.ref)) : null;
+        const n = r.kind === 'news' ? news.get(String(r.ref)) : r.kind === 'zeitung' ? paperOf(String(r.ref)) : r.kind === 'firmen' ? firmOf(String(r.ref)) : null;
         return { id: Number(r.id), kind: r.kind, kindLabel: KIND_LABEL[r.kind] ?? r.kind, ref: r.ref, title: n?.title ?? null, inList: !!n, current: !!n && n.gimg === `${r.sha256}.jpg`,
           file: r.status === 'ok' && r.has ? `${r.sha256}.jpg` : null, prompt: r.prompt, status: r.status, checkedBy: r.checkedBy, reason: r.reason, created: Number(r.created),
           ms: r.ms === null ? null : Number(r.ms), variant: Number(r.variant), tod: r.tod };
@@ -579,7 +726,8 @@ export class ImageGen {
       return { ok: true };
     }
     if (op === 'regen') {
-      if (r.kind !== 'news' && r.kind !== 'zeitung') throw new Error('Neu erzeugen geht nur für Meldungen und die Zeitung');
+      if (r.kind !== 'news' && r.kind !== 'zeitung' && r.kind !== 'firmen') throw new Error('Neu erzeugen geht nur für Meldungen, die Zeitung und Firmensitze');
+      if (r.kind === 'firmen' && !this.#hqFirm(hqParse(r.ref)?.sym)) throw new Error('Firma gibt es nicht mehr');
       if (r.kind === 'news' && !(this.g.news ?? []).some((x) => String(x.id) === String(r.ref))) throw new Error('Meldung ist nicht mehr in der Liste');
       if (r.kind === 'zeitung' && !this.#paperItem(r.ref)) throw new Error('Artikel ist nicht mehr in der Zeitung');
       const c = this.c;
@@ -600,6 +748,15 @@ export class ImageGen {
       delete it.a.gtod;
       this.g.metaDirty = true;
       try { this.broadcast({ type: 'paperImg', id: it.issue.id, key: it.key, gimg: null }); } catch (e) { console.warn('[bildmodell]', e.message); }
+      return;
+    }
+    if (kind === 'firmen') {
+      const h = hqParse(ref), e = h ? this.hq.get(h.sym) : null;
+      if (!e || e[h.tod] !== file) return;
+      const n = { ...e };
+      delete n[h.tod];
+      this.hq.set(h.sym, n);
+      this.#hqSend(h.sym, n);
       return;
     }
     if (kind !== 'news') return;
@@ -623,11 +780,25 @@ export class ImageGen {
   }
 
   // ---------------------------------------------------------------- Pflege, Diagnose
-  /** Bilder zu Meldungen und zur Zeitung nach 30 Tagen, Testbilder nach einem Tag entfernen */
+  /**
+   * Bilder zu Meldungen und zur Zeitung nach 30 Tagen, Testbilder nach einem Tag entfernen. Firmensitze bleiben, bis die Firma
+   * von der Börse genommen oder geschlossen ist.
+   */
   cleanup() {
     const now = this.now();
-    let n = Number(this.db.prepare("DELETE FROM genimages WHERE kind != 'test' AND created < ?").run(now - KEEP_NEWS_MS).changes);
+    let n = Number(this.db.prepare("DELETE FROM genimages WHERE kind NOT IN ('test', 'firmen') AND created < ?").run(now - KEEP_NEWS_MS).changes);
     n += Number(this.db.prepare("DELETE FROM genimages WHERE kind = 'test' AND created < ?").run(now - KEEP_TEST_MS).changes);
+    try {
+      const syms = new Set(geoFirms(this.g).map((f) => f.sym));
+      // ohne geladene Firmen (Start, Test) nichts löschen
+      if (syms.size) {
+        const del = this.db.prepare("DELETE FROM genimages WHERE kind = 'firmen' AND ref = ?");
+        for (const r of this.db.prepare("SELECT DISTINCT ref FROM genimages WHERE kind = 'firmen'").all()) {
+          const h = hqParse(r.ref);
+          if (!h || !syms.has(h.sym)) { n += Number(del.run(r.ref).changes); if (h) this.hq.delete(h.sym); }
+        }
+      }
+    } catch (e) { console.warn('[bildmodell]', e.message); }
     // Meldungen und Zeitungsartikel, deren Bild nicht mehr da ist, zeigen wieder das gezeichnete
     const holders = [...(this.g.news ?? [])];
     for (const x of this.g.press?.issues ?? []) for (const k of Object.keys(x ?? {})) if (x[k]?.gimg) holders.push(x[k]);

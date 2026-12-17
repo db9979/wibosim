@@ -9,6 +9,7 @@ import { planScene, TODS } from '../public/js/art/scene.js';
 import { newsSpec, articleSpec, frontSpecs } from '../public/js/art/newsart.js';
 import { setFirmNames } from '../public/js/art/newsmatch.js';
 import { newsCat } from '../public/js/newscat.js';
+import { firmKind, firmBg, firmTraits } from '../public/js/art/v3/firma.js';
 import { REAL } from './kicheck.js';
 
 /** fester Anhang jeder Beschreibung */
@@ -436,4 +437,112 @@ export function paperPlans(issue, stocks = null) {
     catch { plan = planScene({ seed: sp.seed, category: sp.category ?? 'generic', mood: sp.mood, w: 320, h: 180 }); }
     return { key: sp.key, a: sp.a, plan: fitPlan(plan, sp.a.title, sp.a.text ?? '') };
   });
+}
+
+// ---------------------------------------------------------------- Firmensitze (Stufe 3)
+// Foto des Firmensitzes passend zur Zeichnung (public/js/art/v3/firma.js): Bauform nach Stufe und Branche (firmKind),
+// feste Merkmale aus dem Startwert der Firma (Fassade und Farben wie traits, Umgebung wie firmPlan), Branchendetail aus
+// einem festen Wörterbuch. Tageszeit nur Tag oder Nacht, nie Wetter. Zustand: normal, Krise (Gerüst, dunkle Fenster,
+// leerer Vorplatz) oder Baustelle (Turmdrehkran neben dem Haus). Kein Name, kein Kürzel, keine Region: Das Firmenschild
+// ist eine leere Tafel in der Firmenfarbe.
+
+/** Fassadenfarbe (traits.house) → Worte */
+const HOUSE_EN = { '#e8dcc4': 'warm cream', '#d8cbb0': 'sand-beige', '#e4e0d6': 'pale grey', '#c9b79a': 'light sandstone', '#dfd3c2': 'off-white', '#b8a58a': 'ochre-brown' };
+/** Firmenfarbe (traits.band) → Worte */
+const BAND_EN = { '#2f5d8a': 'deep blue', '#b8413c': 'brick red', '#2e7d4f': 'forest green', '#c98a2b': 'amber', '#5a4b8a': 'violet' };
+/** Fassadenstil (traits.kind bzw. traits.small) → Worte; {c} = Fassadenfarbe */
+const FACADE_EN = {
+  band: 'horizontal ribbon windows between bands of {c} cladding',
+  stein: 'a rendered facade in {c} with regular rows of tall windows',
+  glas: 'a glass curtain wall above a stone base in {c}',
+};
+/** Bauform (firmKind) → Gebäude; {f} = Fassade, {c} = Fassadenfarbe, {b} = Firmenfarbe */
+export const HQ_KIND_EN = {
+  garage: 'a detached family house with a pitched tiled roof and rendered walls in {c}, and next to it an attached flat-roofed garage whose sectional door stands open, showing a workbench, shelves with boxes and a computer screen inside, a concrete driveway in front',
+  klein: 'a small company office in a three-storey older townhouse with {f}, a ground-floor entrance with a few steps and window boxes',
+  buero: 'a six-storey office building with {f}, a glazed entrance hall and a forecourt with young trees and bicycle racks',
+  werk: 'a factory site with a large production hall with a sawtooth roof, a tall brick chimney, a gate with a barrier and a four-storey administration building with {f}',
+  turm: 'a corporate high-rise headquarters of about thirty storeys with {f}, seen from a wide paved plaza at its foot',
+  bankturm: 'a stately high-rise headquarters with vertical stone ribs in {c}, tall windows and a columned entrance portico on a paved plaza',
+  campus: 'a corporate campus of several low modern buildings in glass and {c} panels, connected by covered walkways, with lawns, trees and footpaths',
+};
+/** Branche → Detail am Sitz (ab Stufe 2; kleinere Sitze ohne) */
+export const HQ_SECTOR_EN = {
+  tech: 'rooftop antennas and a row of cooling units on the roof',
+  energy: 'solar panels on the roof and a few wind turbines far away on the horizon',
+  utilities: 'a small fenced electrical substation beside the building',
+  auto: 'rows of new cars parked in the yard and a short test track',
+  banks: 'a dignified entrance with polished stone steps',
+  pharma: 'a laboratory wing with exhaust stacks on the roof',
+  health: 'a laboratory wing with white ventilation units on the roof',
+  consumer: 'delivery vans at a loading bay and a showroom window on the ground floor',
+  industry: 'stacked steel parts and a forklift in the yard',
+  defense: 'a high security fence with a gatehouse around the site',
+  realestate: 'carefully landscaped grounds with a fountain in the forecourt',
+  telecom: 'a tall lattice telecommunications mast with antennas next to the building',
+  logistics: 'loading docks with trucks and stacked plain shipping containers',
+  media: 'a satellite dish on the roof and a large dark video screen on the facade',
+  materials: 'storage tanks and pipe bridges next to the building',
+};
+/** Tageszeit des Fotos (nur Tag und Nacht, kein Wetter) */
+const HQ_TOD_EN = {
+  day: 'in natural daylight, soft shadows',
+  night: 'at night under a dark night sky, many office windows lit warm from inside, street lamps glowing',
+  nightKrise: 'at night under a dark night sky, only a few windows lit and most windows dark, street lamps glowing',
+  nightHome: 'at night under a dark night sky, the house windows and the open garage lit warm from inside, street lamps glowing',
+};
+/** Zustand → Bild */
+const HQ_STATE_EN = {
+  normal: '',
+  krise: 'The company is in crisis: scaffolding with grey safety netting covers part of the facade, many windows are dark, the forecourt is empty.',
+  bau: 'Next to the building an extension is under construction: a tall tower crane, a concrete building shell with scaffolding and a construction fence.',
+  bauKlein: 'Next to the house an extension is under construction: a small mobile crane, a concrete building shell and a construction fence.',
+};
+/** Zustand zu {crisis, build}: Krise geht vor Baustelle */
+export const hqState = (f) => (f?.crisis ? 'krise' : f?.build ? 'bau' : 'normal');
+/** Kennung (zugleich ref in genimages): firma|<Kürzel>|<Stufe>|<normal|krise|bau>|<day|night> */
+export const hqRef = (f, tod) => `firma|${f?.sym ?? ''}|${Math.max(0, Math.min(4, Number(f?.stage) | 0))}|${hqState(f)}|${tod === 'night' ? 'night' : 'day'}`;
+/** Kennung zerlegen → {sym, stage, state, tod} oder null */
+export function hqParse(ref) {
+  const m = /^firma\|(.+)\|([0-4])\|(normal|krise|bau)\|(day|night)$/.exec(String(ref ?? ''));
+  return m ? { sym: m[1], stage: Number(m[2]), state: m[3], tod: m[4] } : null;
+}
+/** feste Merkmale der Firma in Worten (gleich für Tag, Nacht und alle Zustände einer Stufe) */
+export function hqLook(sym, sector, stage) {
+  const t = firmTraits(sym);
+  const kind = firmKind({ stage, sector });
+  const c = HOUSE_EN[t.house] ?? 'light stone', b = BAND_EN[t.band] ?? 'deep blue';
+  const style = kind === 'klein' ? t.small : kind === 'turm' || kind === 'campus' ? 'glas' : t.kind;
+  const f = FACADE_EN[style].replace('{c}', c);
+  const bk = kind === 'turm' && (sector === 'banks' || sector === 'realestate') ? 'bankturm' : kind;
+  const building = HQ_KIND_EN[bk].replaceAll('{f}', f).replaceAll('{c}', c).replaceAll('{b}', b);
+  const bg = firmBg(sym, { stage, sector });
+  return { kind, building, colour: c, brand: b, bg, where: BG_EN[bg] ?? 'in a small city' };
+}
+
+/** neutrale Ersatzbeschreibung eines Firmensitzes (ohne Bezug zur Firma) */
+export const HQ_NEUTRAL = 'Press photo of the headquarters of a fictional company: a modern five-storey office building with a forecourt in a small invented city';
+
+/**
+ * Beschreibung des Firmensitz-Fotos. f: {sym, sector, stage, crisis, build, tod ('day'|'night')}; variant > 0: andere
+ * Kameraposition (zweiter Versuch). → {prompt, ref, tod, state, kind, neutral}. Kürzel und Branche wählen nur Merkmale und
+ * Detail; in die Beschreibung gelangt nur fester englischer Text.
+ */
+export function hqPrompt(f = {}, { variant = 0 } = {}) {
+  const stage = Math.max(0, Math.min(4, Number(f.stage) | 0));
+  const tod = f.tod === 'night' ? 'night' : 'day';
+  const state = hqState(f);
+  const look = hqLook(f.sym, f.sector, stage);
+  const small = look.kind === 'garage' || look.kind === 'klein';
+  const detail = !small ? HQ_SECTOR_EN[f.sector] ?? '' : '';
+  const light = tod === 'night' ? (state === 'krise' ? HQ_TOD_EN.nightKrise : look.kind === 'garage' ? HQ_TOD_EN.nightHome : HQ_TOD_EN.night) : HQ_TOD_EN.day;
+  const st = state === 'bau' && look.kind === 'garage' ? HQ_STATE_EN.bauKlein : HQ_STATE_EN[state];
+  const sign = `A blank ${look.brand} sign panel next to the entrance with no lettering, accents in ${look.brand}.`;
+  const people = state === 'krise' ? NOBODY : tod === 'night' ? 'At most one or two anonymous people near the entrance.' : 'A few anonymous employees walking near the entrance.';
+  const frame = look.kind === 'turm' ? 'low-angle architectural shot from the plaza' : 'wide-angle architectural shot from across the street';
+  const vary = variant > 0 ? ` Alternative composition number ${variant + 1}, different camera position.` : '';
+  let prompt = `Press photo of the headquarters of a fictional company: ${look.building}${detail ? `, with ${detail}` : ''}, ${look.where}, ${light}, ${frame}.${st ? ` ${st}` : ''} ${sign} ${people}${vary} ${SUFFIX}`;
+  let neutral = false;
+  if (realHit(prompt)) { prompt = `${HQ_NEUTRAL}, ${light}, wide-angle architectural shot.${vary} ${PEOPLE} ${SUFFIX}`; neutral = true; }
+  return { prompt, ref: hqRef({ ...f, stage }, tod), tod, state, kind: look.kind, neutral };
 }

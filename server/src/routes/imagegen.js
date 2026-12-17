@@ -1,7 +1,8 @@
 // Bildmodell (imagegen.js): Auslieferung der erzeugten Fotos und Admin-Bereich „Bildmodell“.
 //
 //   GET  /img/gen/<sha256>.jpg            Foto (fester Typ image/jpeg, nosniff, eigene CSP, lange zwischenspeicherbar; verworfen → 404)
-//   GET  /api/admin/imagegen              Status (Sicherung, Warteschlange, Budget, Zahlen) und Galerie der letzten Bilder
+//   GET  /api/admin/imagegen              Status (Sicherung, Warteschlange, Budget, Zahlen, Firmensitze mit Foto) und Galerie der
+//                                         letzten Bilder (?kind=news|zeitung|firmen: nur diese Art)
 //   POST /api/admin/imagegen/test         Testbild aus neutraler Beschreibung → {ok, file, ms, error}
 //   POST /api/admin/imagegen/:id          {op: reject|regen, reason}
 // Der API-Schlüssel des Bildmodells steht in keiner Antwort (Einstellungen maskiert, settings.js).
@@ -25,12 +26,12 @@ export function installImageGen(app, ctx) {
     });
     res.end(data);
   });
-  app.get('/api/admin/imagegen', admin, wrap((req) => gen.adminView(Number(req.query.limit) || 60)));
+  app.get('/api/admin/imagegen', admin, wrap((req) => gen.adminView(Number(req.query.limit) || 60, typeof req.query.kind === 'string' ? req.query.kind : null)));
   app.post('/api/admin/imagegen/test', admin, wrap(() => gen.test()));
   app.post('/api/admin/imagegen/backfill', admin, wrap(() => gen.backfill({ force: true })));   // Nachholen sofort (auch wenn es in den Einstellungen aus ist)
   app.post('/api/admin/imagegen/:id', admin, wrap((req) => gen.adminAct(req.player, req.params.id, String(req.body?.op ?? ''), String(req.body?.reason ?? ''))));
 
-  // Nachholen: Meldungen und Zeitungsartikel ohne Foto bekommen nach und nach eins, sobald das Bildmodell erreichbar ist
+  // Nachholen: Meldungen, Zeitungsartikel und Firmensitze ohne Foto bekommen nach und nach eins, sobald das Bildmodell erreichbar ist
   every(BACKFILL_EVERY, 'bildmodell-nachholen', () => { try { gen.backfill(); } catch (e) { console.warn('[bildmodell]', e.message); } }).unref?.();
   every(3_600_000, 'bildmodell-pflege', () => { try { gen.cleanup(); } catch (e) { console.warn('[bildmodell]', e.message); } }).unref?.();
   return gen;

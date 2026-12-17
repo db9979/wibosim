@@ -228,7 +228,8 @@ function heroHtml(d, fig) {
   if (!m) return '';
   const h = d.head;
   const art = m[1].replace('<svg ', '<svg preserveAspectRatio="xMidYMid slice" ');
-  return `<figure class="lk-hero hq-fig"><div class="lk-hero-art">${art}</div><div class="lk-hero-in">${logoBig(h.symbol, { size: 96, name: h.name, mark: h.mark ?? undefined, sector: h.sector, label: `Logo von ${h.name}`, uid: `prt-${h.symbol}` })}
+  // data-hq-hero: karte.js tauscht das Bild, sobald die Kartendaten (und damit ein Foto vom Bildmodell) da sind
+  return `<figure class="lk-hero hq-fig"><div class="lk-hero-art" data-hq-hero="${esc(h.symbol)}">${art}</div><div class="lk-hero-in">${logoBig(h.symbol, { size: 96, name: h.name, mark: h.mark ?? undefined, sector: h.sector, label: `Logo von ${h.name}`, uid: `prt-${h.symbol}` })}
     <div class="lk-hero-t"><b>${esc(h.symbol)}</b><small>${h.hq ? `Firmensitz ${esc(h.hq)}` : esc(h.sectorName ?? '')}</small></div></div></figure>`;
 }
 

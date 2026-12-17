@@ -1,7 +1,8 @@
 // Admin-Bereich „Bildmodell“: Fotos zu Meldungen von einem Bildmodell (imagegen.js am Server, docs/BILDMODELL.md).
 // Einstellungen (Endpunkt, Modell, Schlüssel, Größe, Budget, Arten, Prüfmodell), Status (Sicherung, Warteschlange, Budget,
 // Zahlen, letzter Fehler), „Testbild erzeugen“ und die Galerie der letzten Bilder mit „Verwerfen“ und „Neu erzeugen“.
-// Verworfene Bilder verschwinden sofort aus dem Spiel; Meldung bzw. Zeitungsartikel zeigen wieder das gezeichnete Bild.
+// Verworfene Bilder verschwinden sofort aus dem Spiel; Meldung, Zeitungsartikel bzw. Firmensitz zeigen wieder das gezeichnete
+// Bild. Galerie mit Filter nach Art (Alle, Meldungen, Zeitung, Firmensitze), Zählerzeile „Firmensitze: n von m mit Foto“.
 import { api } from './net.js';
 import { toast, ask } from './ui.js';
 import { esc, $, $$, int, num, when } from './util.js';
@@ -15,6 +16,8 @@ let set = null;        // GET /api/admin/settings (nur die Gruppe Bildmodell wir
 let testRes = null, testing = false;
 let pollT = 0;
 let active = () => false;
+let galKind = '';      // Filter der Galerie: '' (alle), news, zeitung, firmen
+const GAL_KINDS = [['', 'Alle'], ['news', 'Meldungen'], ['zeitung', 'Zeitung'], ['firmen', 'Firmensitze']];
 const STATUS = { ok: ['sichtbar', 'up'], verworfen: ['verworfen', 'down'], fehler: ['Fehler', 'down'] };
 const TOD = { dawn: 'Morgen', day: 'Tag', dusk: 'Abend', night: 'Nacht', overcast: 'bedeckt', storm: 'Gewitter', snow: 'Schnee', fog: 'Nebel', rain: 'Regen' };
 
@@ -34,7 +37,7 @@ export function bildHtml() {
 
 export async function loadBild() {
   try {
-    [data, set] = await Promise.all([api('/api/admin/imagegen'), set ? Promise.resolve(set) : api('/api/admin/settings')]);
+    [data, set] = await Promise.all([api(`/api/admin/imagegen${galKind ? `?kind=${encodeURIComponent(galKind)}` : ''}`), set ? Promise.resolve(set) : api('/api/admin/settings')]);
     A.bild = data;
   } catch (e) { toast(e.message, 'err'); return; }
   draw();
@@ -67,10 +70,11 @@ function statusBody() {
     ${st.lastError ? `<p class="small muted">Letzter Fehler${st.lastErrorAt ? ` (${esc(when(st.lastErrorAt))})` : ''}: ${esc(st.lastError)}</p>` : ''}
     ${st.budget || st.breaker || st.dropped ? `<p class="small muted">Ausgelassen: ${int(st.budget)} wegen Stundenbudget, ${int(st.breaker)} wegen Sicherung, ${int(st.dropped)} verfallen.</p>` : ''}
     ${backfillLine(s)}
-    <p class="small muted">Bilder für: ${kinds.map(([k, l]) => `${esc(l)} ${s.kinds[k] ? (k === 'news' || k === 'zeitung' ? '<b>an</b>' : 'an (folgt)') : 'aus'}`).join(' · ')}. Ohne Bildmodell, bei Fehlern und nach dem Verwerfen zeigt das Spiel die gezeichneten Bilder.</p>`;
+    ${s.firmen ? `<p class="small muted">Firmensitze: <b>${int(s.firmen.withPhoto)} von ${int(s.firmen.total)}</b> mit Foto (Tag und Nacht je Firma, zum aktuellen Zustand).</p>` : ''}
+    <p class="small muted">Bilder für: ${kinds.map(([k, l]) => `${esc(l)} ${s.kinds[k] ? (k === 'orte' ? 'an (folgt)' : '<b>an</b>') : 'aus'}`).join(' · ')}. Ohne Bildmodell, bei Fehlern und nach dem Verwerfen zeigt das Spiel die gezeichneten Bilder.</p>`;
 }
 
-/** Nachholen: wie viele Meldungen und Zeitungsartikel noch das gezeichnete Bild zeigen, Knopf „Jetzt nachholen“ */
+/** Nachholen: wie viele Meldungen, Zeitungsartikel und Firmensitze noch das gezeichnete Bild zeigen, Knopf „Jetzt nachholen“ */
 function backfillLine(s) {
   const b = s.backfill ?? {};
   if (!s.configured) return '';
@@ -82,7 +86,7 @@ function backfillLine(s) {
 async function runBackfill() {
   try {
     const r = await api('/api/admin/imagegen/backfill', { method: 'POST', body: {}, feedback: false });
-    toast(r.queued ? `${r.queued} Bilder bestellt, ${r.open} noch ohne Foto.` : r.open ? `Gerade nichts bestellt (Stundenbudget oder Pause nach Fehlern); ${r.open} noch ohne Foto.` : 'Alle Meldungen und Zeitungsartikel haben ein Foto.', 'info');
+    toast(r.queued ? `${r.queued} Bilder bestellt, ${r.open} noch ohne Foto.` : r.open ? `Gerade nichts bestellt (Stundenbudget oder Pause nach Fehlern); ${r.open} noch ohne Foto.` : 'Alle Meldungen, Zeitungsartikel und Firmensitze haben ein Foto.', 'info');
   } catch (e) { toast(e.message, 'err'); }
   loadBild();
 }
@@ -159,24 +163,28 @@ function tile(x) {
   const check = x.checkedBy === 'auto' ? (x.status === 'ok' ? 'vom Prüfmodell freigegeben' : 'vom Prüfmodell verworfen') : x.checkedBy === 'admin' ? 'von der Spielleitung verworfen' : 'ungeprüft';
   const btns = [
     x.status === 'ok' ? `<button type="button" class="btn sell small" data-a="bildReject" data-id="${int(x.id)}">Verwerfen</button>` : '',
-    (x.kind === 'news' || x.kind === 'zeitung') && x.inList ? `<button type="button" class="btn ghost small" data-a="bildRegen" data-id="${int(x.id)}">Neu erzeugen</button>` : '',
+    (x.kind === 'news' || x.kind === 'zeitung' || x.kind === 'firmen') && x.inList ? `<button type="button" class="btn ghost small" data-a="bildRegen" data-id="${int(x.id)}">Neu erzeugen</button>` : '',
   ].join('');
   return `<div class="adm-tile bild-tile">${pic}
     <p class="small"><b>${esc(x.kindLabel)}</b> · <span class="${stc}">${esc(stl)}</span>${x.current ? ' · <span class="badge-s">im Spiel</span>' : ''}</p>
-    ${x.title ? `<p class="small bild-t">${esc(x.title)}</p>` : x.kind === 'news' ? '<p class="small muted">Meldung nicht mehr in der Liste</p>' : x.kind === 'zeitung' ? '<p class="small muted">Artikel nicht mehr in der Zeitung</p>' : ''}
+    ${x.title ? `<p class="small bild-t">${esc(x.title)}</p>` : x.kind === 'news' ? '<p class="small muted">Meldung nicht mehr in der Liste</p>' : x.kind === 'zeitung' ? '<p class="small muted">Artikel nicht mehr in der Zeitung</p>' : x.kind === 'firmen' ? '<p class="small muted">Firma nicht mehr da</p>' : ''}
     <p class="small muted">${esc(when(x.created))}${x.ms != null ? ` · ${num(x.ms / 1000, 1)} s` : ''}${x.tod ? ` · ${esc(TOD[x.tod] ?? x.tod)}` : ''}${x.variant ? ` · Versuch ${int(x.variant + 1)}` : ''} · ${esc(check)}</p>
     ${x.reason ? `<p class="small">Grund: ${esc(x.reason)}</p>` : ''}
     <details class="bild-prompt"><summary class="small">Beschreibung</summary><p class="small muted">${esc(x.prompt)}</p></details>
     ${btns ? `<div class="btn-row">${btns}</div>` : ''}
   </div>`;
 }
+/** Filter der Galerie nach Art */
+function galFilter() {
+  return `<div class="btn-row" role="group" aria-label="Galerie filtern">${GAL_KINDS.map(([k, l]) => `<button type="button" class="btn ghost small" data-a="bildKind" data-kind="${esc(k)}" aria-pressed="${galKind === k}">${esc(l)}</button>`).join('')}</div>`;
+}
 function galleryBody() {
   if (!data) return '<p class="muted">Lade …</p>';
   const c = data.counts ?? {};
-  if (!data.gallery.length) return '<p class="muted">Noch keine Bilder. Sobald das Bildmodell an ist, entsteht zu jeder neuen Meldung und zur Titelseite jeder Zeitungsausgabe ein Bild.</p>';
+  if (!data.gallery.length) return `${galFilter()}<p class="muted">${galKind ? 'Keine Bilder dieser Art.' : 'Noch keine Bilder. Sobald das Bildmodell an ist, entsteht zu jeder neuen Meldung, zur Titelseite jeder Zeitungsausgabe und zu jedem Firmensitz ein Bild.'}</p>`;
   const list = data.gallery.slice(0, shown);
   const more = data.gallery.length - list.length;
-  return `<p class="small muted">${int(c.ok ?? 0)} sichtbar · ${int(c.verworfen ?? 0)} verworfen · ${int(c.fehler ?? 0)} Fehler. Bilder zu Meldungen und zur Zeitung werden nach 30 Tagen gelöscht.</p>
+  return `${galFilter()}<p class="small muted">${int(c.ok ?? 0)} sichtbar · ${int(c.verworfen ?? 0)} verworfen · ${int(c.fehler ?? 0)} Fehler. Bilder zu Meldungen und zur Zeitung werden nach 30 Tagen gelöscht, Firmensitze erst, wenn die Firma von der Börse geht oder schließt.</p>
     <div class="adm-tiles bild-grid">${list.map(tile).join('')}</div>
     ${more > 0 || shown > GALLERY_STEP ? `<div class="btn-row">${more > 0 ? `<button type="button" class="btn ghost small" data-a="bildMore">${int(Math.min(more, GALLERY_STEP))} weitere zeigen</button>` : ''}${shown > GALLERY_STEP ? '<button type="button" class="btn ghost small" data-a="bildLess">Weniger zeigen</button>' : ''}</div>` : ''}`;
 }
@@ -187,7 +195,7 @@ function galleryRedraw() { const g = $('#bildGallery'); if (g) g.innerHTML = gal
 async function act(op, id) {
   try {
     if (op === 'reject') {
-      const reason = await ask({ title: 'Bild verwerfen', text: 'Meldung bzw. Zeitungsartikel zeigen danach wieder das gezeichnete Bild.', input: { label: 'Grund (z. B. Schrift im Bild, Logo, Flagge, echte Person)' }, ok: 'Verwerfen', danger: true });
+      const reason = await ask({ title: 'Bild verwerfen', text: 'Meldung, Zeitungsartikel bzw. Firmensitz zeigen danach wieder das gezeichnete Bild.', input: { label: 'Grund (z. B. Schrift im Bild, Logo, Flagge, echte Person)' }, ok: 'Verwerfen', danger: true });
       if (reason === null) return;
       await api(`/api/admin/imagegen/${encodeURIComponent(id)}`, { method: 'POST', body: { op: 'reject', reason } });
       toast('Bild verworfen.', 'ok');
@@ -208,6 +216,7 @@ export function bildClick(a) {
   else if (k === 'bildMore') { shown += GALLERY_STEP; galleryRedraw(); }
   else if (k === 'bildLess') { shown = GALLERY_STEP; galleryRedraw(); $('#bildGallery')?.scrollIntoView({ block: 'nearest' }); }
   else if (k === 'bildSave') save();
+  else if (k === 'bildKind') { galKind = GAL_KINDS.some(([x]) => x === a.dataset.kind) ? a.dataset.kind : ''; shown = GALLERY_STEP; loadBild(); }
   else if (k === 'bildReject') act('reject', a.dataset.id);
   else if (k === 'bildRegen') act('regen', a.dataset.id);
 }

@@ -33,6 +33,19 @@ export function firmKind(f) {
   return ['garage', 'klein', 'buero', 'turm', 'campus'][st];
 }
 
+/** Umgebung des Sitzes je Art (erster Zug aus dem Startwert der Firma) */
+function bgPick(kind, r) {
+  return kind === 'garage' ? 'vorstadt' : kind === 'werk' ? 'industrie' : kind === 'turm' ? r.pick(['altstadt', 'skyline', 'altstadt'])
+    : kind === 'campus' ? r.pick(['huegel', 'seewald', 'felder']) : kind === 'klein' ? r.pick(['altstadt', 'vorstadt', 'skyline']) : r.pick(['skyline', 'altstadt', 'vorstadt']);
+}
+/** Umgebung des Sitzes wie in firmPlan (seed: Kürzel; f: {stage, sector}) – auch für die Fotos (imageprompt.js hqPrompt) */
+export const firmBg = (seed, f) => bgPick(firmKind(f), rng(`firma|${seed ?? ''}`));
+/**
+ * Feste Merkmale wie in der Zeichnung (Fassade, Farben, Seite) zum Kürzel – auch für die Fotos (imageprompt.js hqPrompt).
+ * Der Plan trägt den Startwert „firma|<Kürzel>“, die Merkmale kommen aus „firma|<Startwert des Plans>“.
+ */
+export const firmTraits = (seed, brand = null) => traits({ firm: { brand } }, rng(`firma|firma|${seed ?? ''}`));
+
 /**
  * Plan für das Bild des Firmensitzes. o: { seed (Kürzel), stage 0–4, sector, crisis, build, tod ('morgen'|'tag'|
  * 'abend'|'nacht'), weather ('klar'|'wolkig'|'regen'|'schnee'|'nebel'), logo (SVG 40 × 40), label (Kürzel unter dem
@@ -43,8 +56,7 @@ export function firmPlan(o = {}) {
   const f = { stage, sector: o.sector ?? null, crisis: !!o.crisis, build: !!o.build, brand: o.brand ?? null };
   const kind = firmKind(f);
   const r = rng(`firma|${o.seed ?? ''}`);
-  const bg = kind === 'garage' ? 'vorstadt' : kind === 'werk' ? 'industrie' : kind === 'turm' ? r.pick(['altstadt', 'skyline', 'altstadt'])
-    : kind === 'campus' ? r.pick(['huegel', 'seewald', 'felder']) : kind === 'klein' ? r.pick(['altstadt', 'vorstadt', 'skyline']) : r.pick(['skyline', 'altstadt', 'vorstadt']);
+  const bg = bgPick(kind, r);
   let tod = TOD[o.tod] ?? 'day';
   if (tod !== 'night') {
     if (o.weather === 'regen') tod = 'rain';

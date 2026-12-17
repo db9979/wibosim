@@ -1,9 +1,10 @@
-# Bildmodell: Fotos zu Meldungen und zur Zeitung
+# Bildmodell: Fotos zu Meldungen, zur Zeitung und zu den Firmensitzen
 
 Stufe 1 (0.213.0): Meldungen der Nachrichtenliste bekommen ein Foto von einem Bildmodell statt der gezeichneten Szene.
 Stufe 2 (0.214.0): Die Titelseite der Schlussglocke (Aufmacher und bis zu zwei Nebengeschichten je Ausgabe) bekommt Fotos,
-der Wiborische Kurier (reMarkable) setzt das Foto des Aufmachers in Graustufen. Firmensitze sowie Karte und Orte haben
-schon Schalter in den Einstellungen, erzeugen aber noch keine Bilder (folgt).
+der Wiborische Kurier (reMarkable) setzt das Foto des Aufmachers in Graustufen.
+Stufe 3 (0.217.0): Jeder Firmensitz (Spielerfirmen und notierte Computerfirmen) bekommt ein Tag- und ein Nachtfoto zu seinem
+Zustand (Stufe, normal, Krise, Baustelle). Karte und Orte haben schon einen Schalter, erzeugen aber noch keine Bilder (folgt).
 
 Das Spiel braucht das Bildmodell nie: Ist es aus, nicht erreichbar, zu langsam, über dem Stundenbudget, die Sicherung
 ausgelöst, die Datei unbrauchbar oder ein Bild verworfen, zeigt das Spiel wie bisher die gezeichneten Bilder (`public/js/art`).
@@ -12,14 +13,15 @@ Code: `server/src/imagegen.js` (Dienst), `server/src/imageprompt.js` (Beschreibu
 `server/public/js/adminbild.js` (Admin-Bereich), `server/public/js/art/ill.js` (Anzeige im Spiel), `server/public/js/press.js`
 (Titelseite der Zeitung), `server/public/js/art/newsart.js` (`articleSpec`, `frontSpecs`: Bildpläne der Titelseite, gemeinsam für
 Spiel, Server und E-Ink), `server/src/remarkable/pdf.js` (`einkPhoto`, Kurier). Tests: `server/src/imagegen.test.js` (Stufe 1),
-`server/src/imagegen2.test.js` (Zeitung und Kurier).
+`server/src/imagegen2.test.js` (Zeitung und Kurier), `server/src/imagegen3.test.js` (Nachholen), `server/src/imagegen4.test.js`
+(Firmensitze). Firmensitz im Spiel: `server/public/js/karte.js` `hqFigHtml`.
 
 ## Ablauf
 
 1. Eine Meldung erscheint in der Nachrichtenliste (`game.addNews`, nur sichtbare Meldungen; unsichtbare echte Meldungen
    bekommen kein Bild). Ist das Bildmodell an und die Art „Meldungen“ eingeschaltet, kommt ein Auftrag in die Warteschlange.
-2. Die Warteschlange arbeitet **eine Anfrage zur Zeit** ab, nach Vorrang (Testbild, Neu erzeugen, Meldungen, Zeitung, später
-   Firmensitze, Orte). Aufträge älter als zwei Stunden verfallen, höchstens 40 warten.
+2. Die Warteschlange arbeitet **eine Anfrage zur Zeit** ab, nach Vorrang (Testbild, Neu erzeugen, Meldungen, Zeitung,
+   Firmensitze der Spielerfirmen, später Orte, zuletzt Nachholen samt Firmensitzen der Computerfirmen). Aufträge älter als zwei Stunden verfallen, höchstens 40 warten.
 3. Aus der Meldung wird der Szenenplan berechnet wie im Spiel (`newsSpec` und `planScene`, Variante 0) und daraus die
    Beschreibung (`imageprompt.js`).
 4. Anfrage `POST <Endpunkt>/images/generations` mit `{model, prompt, size, n: 1, response_format: 'b64_json'}` und
@@ -68,6 +70,48 @@ Wiborischer Kurier (reMarkable, `remarkable/kurier.js`, `pdf.js`): Hat der Aufma
 oder Meldung mit `gimg`), steht es im Rahmen des gezeichneten Bilds über der Schlagzeile – Graustufen, Kontrast gestreckt,
 für E-Ink (`einkPhoto`, jpeg-js), Bildunterschrift „KI-Bild: …“. Ohne Foto bleibt die Ausgabe wie bisher. Siehe
 [REMARKABLE.md](REMARKABLE.md).
+
+## Firmensitze (Stufe 3)
+
+1. **Wer:** alle Firmen der Karte (`geo.js` `geoFirms`, dieselbe Liste wie `geoView`): notierte Computerfirmen und Spielerfirmen,
+   die nicht geschlossen sind. Zustand je Firma: Stufe (`npcStage` bzw. `firmStage`, 0 Garage … 4 Campus), Krise (Computerfirma
+   in der Phase `niedergang`, Spielerfirma mit `crisis`) und Baustelle (Phase `wachstum`/`erneuerung` bzw. laufendes Projekt).
+   Krise geht vor Baustelle.
+2. **Was:** je Firma und Zustand zwei Fotos, Tag und Nacht. Kennung (zugleich `ref` in `genimages`, Art `firmen`):
+   `firma|<Kürzel>|<Stufe>|<normal|krise|bau>|<day|night>`.
+3. **Wann:** Abgleich `ImageGen.onGeo()` im Takt des Nachholens (alle 5 Minuten, `backfill`) und sofort, wenn `geoView` eine
+   Firma in einem neuen Zustand sieht (`hqImgFor` stößt den Abgleich an). Spielerfirmen zuerst (Vorrang „Firmensitze“, aus dem
+   ganzen Stundenbudget), Computerfirmen mit dem Vorrang des Nachholens und nur aus dem Rest des Stundenbudgets (ein Viertel
+   bleibt frei); Computerfirmen nur bei eingeschaltetem Nachholen (`bildNachholen`) oder mit „Jetzt nachholen“. Wartende oder
+   laufende Aufträge derselben Kennung werden nicht doppelt bestellt; nach einem Fehler oder einer Ablehnung durch das
+   Prüfmodell wartet die Kennung 6 Stunden, von der Spielleitung verworfene Fotos werden nicht neu bestellt.
+4. **Rückkehr:** Fotos früherer Zustände bleiben gespeichert. Kehrt eine Firma in einen Zustand zurück (z. B. nach der Krise),
+   gelten die gespeicherten Fotos sofort und ohne neue Anfrage.
+5. **Zuordnung:** Kürzel → `{day, night}` der Fotos zum aktuellen Zustand, im Speicher (`ImageGen.hq`), aus `genimages`
+   aufgebaut. `geoView` hängt an jede Firma mit Foto `himg: {day?, night?}` (nur vorhandene). Ändert sich etwas (neues Foto,
+   anderer Zustand, verworfen), bekommen alle Browser `{type: 'hqImg', sym, himg}`.
+6. **Beschreibung** (`imageprompt.js` `hqPrompt`), passend zur Zeichnung (`public/js/art/v3/firma.js`):
+   - Bauform nach `firmKind`: Garage am Wohnhaus mit offenem Tor und Werkbank, kleines Büro im Altbau, Bürohaus, Werk mit Halle,
+     Schornstein und Verwaltungsbau (Industrie, Auto, Chemie, Verteidigung, Logistik ab Stufe 2), Hochhaus mit Glasfassade
+     (Banken und Immobilien: Hochhaus mit Steinlisenen), Campus mit mehreren Bauten. Ab Stufe 2 ein Branchendetail aus festem
+     Wörterbuch (`HQ_SECTOR_EN`, z. B. Antennen, Laborflügel, Laderampen mit Lkw, Funkmast, Tanks und Rohrbrücken).
+   - Feste Merkmale aus dem Startwert der Firma, wie in der Zeichnung (`firmTraits`, `firmBg`): Fassadenfarbe und -stil in
+     Worten, Firmenfarbe, Umgebung über `BG_EN`. Bei Tag, Nacht, Krise und Baustelle gleich.
+   - Firmenschild als leere Tafel in der Firmenfarbe ohne Schrift. Nie Name, Kürzel oder Region.
+   - Tag: Tageslicht. Nacht: Nachthimmel, beleuchtete Fenster, Straßenlaternen. **Nie Wetter.**
+   - Krise: Gerüst mit Netz an der Fassade, viele dunkle Fenster, leerer Vorplatz, keine Menschen. Baustelle: Turmdrehkran,
+     Rohbau und Bauzaun neben dem Gebäude (bei der Garage ein kleiner Mobilkran).
+   - Fester Anhang (`SUFFIX`) und Prüfung auf Namen der echten Welt (`realHit`); bei einem Treffer eine neutrale Beschreibung.
+7. **Im Spiel** (`karte.js` `hqFigHtml`, Firmenporträt, öffentliche Firmenansicht, Meine Firma): Hat die Firma in den
+   Kartendaten ein Foto zum gezeigten Zustand und sind „Fotos vom Bildmodell“ an (`ill.js` `genUsable`), steht das Foto statt
+   der Zeichnung da – morgens, tags und abends das Tagfoto, nachts das Nachtfoto (`hqTod`), fehlt eines, das andere. Gleiche
+   Darstellung wie bei Meldungen (`photoHtml`: ohne Wetterebene, `data-wfx-w`); lädt es nicht, zeichnet der Platzhalter den
+   Firmensitz wie bisher. Bildunterschrift mit „KI-Bild“. `hqImg` aktualisiert Kartendaten und Bild ohne Neuladen.
+8. **Galerie:** Art „Firmensitz“ mit Firmenname, Stufe, Zustand und Tageszeit; Filter „Firmensitze“, Zählerzeile
+   „Firmensitze: n von m mit Foto“ (`status().firmen`). „Verwerfen“ nimmt das Foto aus `himg` (Rundruf `hqImg`), das Spiel zeigt
+   wieder die Zeichnung; „Neu erzeugen“ bestellt eine andere Kameraposition und ersetzt das alte Foto.
+9. **Pflege:** Kein Löschen nach 30 Tagen. Fotos einer Firma gehen erst, wenn sie von der Börse genommen oder geschlossen ist
+   (stündliche Pflege, nur wenn Firmen geladen sind).
 
 ## Beschreibung (Prompt)
 
@@ -130,8 +174,9 @@ Im Admin-Bereich **Bildmodell** (und unter Einstellungen → Nachrichten & KI �
 | `bildTimeoutSec` | 120 | Zeitlimit je Bild |
 | `bildNews` | an | Bilder für Meldungen |
 | `bildZeitung` | an | Bilder für die Titelseite der Zeitung (Stufe 2; wie `bildNews` an, gebremst durch `bildOn` und das Stundenbudget). Bestehende Installationen, deren `settings.json` den alten Wert `false` enthält, schalten es im Admin-Bereich ein. |
-| `bildNachholen` | an | ältere Meldungen und Zeitungsartikel ohne Foto nachholen (siehe unten) |
-| `bildFirmen`, `bildOrte` | aus | folgen (noch ohne Wirkung) |
+| `bildNachholen` | an | ältere Meldungen und Zeitungsartikel ohne Foto nachholen, ebenso die Firmensitze der Computerfirmen (siehe unten) |
+| `bildFirmen` | an | Fotos der Firmensitze (Stufe 3; Tag und Nacht je Firma und Zustand). Aus: keine Aufträge, das Spiel zeigt die Zeichnung. Bestehende Installationen, deren `settings.json` den alten Wert `false` enthält, schalten es im Admin-Bereich ein. |
+| `bildOrte` | aus | folgt (noch ohne Wirkung) |
 | `bildCheckModel` | leer | Prüfmodell mit Bildverständnis; leer = keine automatische Prüfung |
 | `bildCheckUrl` | leer | Endpunkt des Prüfmodells; leer = derselbe wie beim Bildmodell, gleicher Schlüssel |
 
@@ -164,7 +209,8 @@ gezeichnete Bild. `ImageGen.backfill()` holt das nach (alle 5 Minuten, `routes/i
   (`PRIO.nachholen`), neue Meldungen und Ausgaben kommen also zuerst dran.
 - Der Admin-Bereich zeigt, wie viele noch das gezeichnete Bild zeigen und wann zuletzt nachgeholt wurde.
 
-Firmensitze und Orte (Stufen 3 und 4) hängen sich später an dasselbe Nachholen.
+Die Firmensitze (Stufe 3) laufen im selben Takt mit (siehe „Firmensitze“); `backfill()` meldet sie unter `firmen`. Orte
+(Stufe 4) hängen sich später an dasselbe Nachholen.
 
 ## Prüfung
 
@@ -197,17 +243,17 @@ Firmensitze und Orte (Stufen 3 und 4) hängen sich später an dasselbe Nachholen
 
 ## Speicher
 
-Tabelle `genimages` (`store.js`, steckt in jeder Sicherung): `id, key, kind ('news'|'zeitung'|'test'), ref (Kennung der Meldung
-bzw. '<Ausgabe>|<Teil>'), sha256, bytes (JPEG),
+Tabelle `genimages` (`store.js`, steckt in jeder Sicherung): `id, key, kind ('news'|'zeitung'|'firmen'|'test'), ref (Kennung der Meldung
+bzw. '<Ausgabe>|<Teil>' bzw. 'firma|<Kürzel>|<Stufe>|<Zustand>|<day|night>'), sha256, bytes (JPEG),
 prompt, status ('ok'|'verworfen'|'fehler'), checkedBy ('auto'|'admin'|null), reason, created, ms, variant, tod`. Verworfene
 Bilder verlieren sofort ihre Bytes. Bilder zu Meldungen und zur Zeitung werden nach 30 Tagen gelöscht, Testbilder nach einem Tag (stündliche
-Pflege); Meldungen und Zeitungsartikel, deren Bild nicht mehr da ist, zeigen wieder die Zeichnung. `gimg`/`gtod` stehen an der Meldung bzw. am Artikel im
+Pflege); Firmensitze bleiben, bis die Firma von der Börse geht oder schließt. Meldungen und Zeitungsartikel, deren Bild nicht mehr da ist, zeigen wieder die Zeichnung. `gimg`/`gtod` stehen an der Meldung bzw. am Artikel im
 Spielstand und überstehen einen Neustart.
 
 ## Endpunkte
 
 Siehe [API.md](API.md#bildmodell-fotos-zu-meldungen-srcimagegenjs-srcroutesimagegenjs): `GET /img/gen/<sha256>.jpg`,
-`GET /api/admin/imagegen`, `POST /api/admin/imagegen/test`, `POST /api/admin/imagegen/backfill`, `POST /api/admin/imagegen/:id` (`reject` | `regen`).
+`GET /api/admin/imagegen` (`?kind=firmen` usw. filtert die Galerie), `POST /api/admin/imagegen/test`, `POST /api/admin/imagegen/backfill`, `POST /api/admin/imagegen/:id` (`reject` | `regen`).
 
 ## Annahmen zum Endpunkt
 
