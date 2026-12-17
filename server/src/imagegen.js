@@ -65,6 +65,8 @@ const BREAKER_BASE_MS = 60_000, BREAKER_MAX_MS = 30 * 60_000;
 /** Vorrang der Arten (kleiner = früher) */
 /** Fotos mit unpassendem Motiv werden nur für Meldungen der letzten 24 h neu erzeugt (backfill) */
 export const REFIT_MS = 24 * 3_600_000;
+/** im Nachtlauf zusätzlich: ältere Meldungen und Ausgaben bis so weit zurück (danach löscht die Pflege die Bilder ohnehin) */
+export const REFIT_OLD_MS = 30 * 24 * 3_600_000;
 export const PRIO = { test: 0, regen: 1, news: 2, zeitung: 3, firmen: 4, orte: 5, nachholen: 6 };
 /** Nachholen: alle so viele ms nach Meldungen und Ausgaben ohne Foto sehen; Anteil des Stundenbudgets, der für neue bleibt; Pause nach Fehlern */
 export const BACKFILL_EVERY = 5 * 60_000;
@@ -359,11 +361,10 @@ export class ImageGen {
     }
     // Fotos, deren Motiv nicht mehr zum Thema der Meldung passt (ältere Bildwahl, imageprompt.js fitPlan) oder die bei Nacht entstanden (vor 0.219): mit dem übrigen
     // Kontingent neu erzeugen – nur junge Meldungen, nie Bilder, die die Spielleitung geprüft hat
-    if (c.kinds.news && free > 0) {
-      const now = this.now();
+    const refitNews = (from, to) => {
       for (const n of this.g.news ?? []) {
         if (free <= 0) break;
-        if (!n?.gimg || !n.title || (n.ts ?? 0) < now - REFIT_MS) continue;
+        if (!n?.gimg || !n.title || (n.ts ?? 0) < from || (n.ts ?? 0) >= to) continue;
         const sha = String(n.gimg).replace(/\.jpg$/, '');
         const row = this.db.prepare("SELECT prompt, checkedBy, tod FROM genimages WHERE kind = 'news' AND sha256 = ? AND status = 'ok' ORDER BY id DESC").get(sha);
         if (!row || row.checkedBy === 'admin') continue;
@@ -376,7 +377,9 @@ export class ImageGen {
         const maxV = Number(this.db.prepare('SELECT MAX(variant) AS v FROM genimages WHERE kind = ? AND ref = ?').get('news', String(n.id))?.v ?? 0);
         if (this.enqueue({ kind: 'news', ref: String(n.id), backfill: true, variant: maxV + 1 })) { out.refit = (out.refit ?? 0) + 1; out.queued++; free--; }
       }
-    }
+    };
+    const t0 = this.now();
+    if (c.kinds.news && free > 0) refitNews(t0 - REFIT_MS, Infinity);
     if (c.kinds.zeitung) {
       for (const issue of this.g.press?.issues ?? []) {
         if (!issue?.id) continue;
@@ -392,6 +395,22 @@ export class ImageGen {
     }
     firms();
     places();
+    // Nachtlauf: mit dem, was nach allen fehlenden Fotos übrig bleibt, auch ältere Meldungen und Ausgaben (bis 30 Tage)
+    // nach den heutigen Regeln (Motiv, Tageslicht) neu
+    if (this.nightActive(t0) && free > 0) {
+      const from = t0 - REFIT_OLD_MS, to = t0 - REFIT_MS;
+      if (c.kinds.news) refitNews(from, to);
+      if (c.kinds.zeitung) {
+        for (const issue of this.g.press?.issues ?? []) {
+          if (free <= 0) break;
+          const ts = issue?.ts ?? 0;
+          if (!issue?.id || ts < from || ts >= to) continue;
+          let q = 0;
+          try { q = this.onPaper(issue, { backfill: true, refit: true }); } catch { continue; }
+          out.queued += q; out.refit = (out.refit ?? 0) + q; free -= q;
+        }
+      }
+    }
     this.lastBackfill = { at: this.now(), ...out };
     return out;
   }

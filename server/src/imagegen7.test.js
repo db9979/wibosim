@@ -149,3 +149,28 @@ test('Nachtlauf: die Sicherung hält ihn an, Fehlerpause gilt weiter', async () 
   assert.equal(gen.status().night.lastMade, 0);
   gen.stop();
 });
+
+test('Nachtlauf: ältere Meldungen (bis 30 Tage) nach den heutigen Regeln neu, erst nach den fehlenden; tagsüber nicht', async () => {
+  const m = await mockModel();
+  const { g, gen, clock } = world({ bildPerHour: 100 }, m, NOON);
+  gen.backfill({ force: true });
+  await gen.drain();
+  assert.ok(g.news.every((n) => n.gimg));
+  // drei Tage alt: ein Nachtfoto und eines mit unpassendem Motiv, eines von der Spielleitung geprüft, eines älter als 30 Tage
+  for (const n of g.news) n.ts = NOON - 3 * 24 * 3_600_000;
+  g.news[9].ts = NOON - 31 * 24 * 3_600_000;
+  gen.db.prepare("UPDATE genimages SET tod = 'night' WHERE ref IN ('n0', 'n9')").run();
+  gen.db.prepare("UPDATE genimages SET prompt = 'Press photo of a hydroelectric dam with water rushing from the spillway. x' WHERE ref = 'n1'").run();
+  gen.db.prepare("UPDATE genimages SET tod = 'night', checkedBy = 'admin' WHERE ref = 'n2'").run();
+  assert.equal(gen.backfill().refit ?? 0, 0, 'tagsüber nur die letzten 24 Stunden');
+  clock.t = NIGHT + 24 * 3_600_000;
+  const old = g.news.map((n) => n.gimg);
+  const r = gen.backfill();
+  assert.equal(r.refit, 2, 'Nachtfoto und falsches Motiv, nicht das geprüfte, nicht das zu alte');
+  await gen.drain();
+  assert.notEqual(g.news[0].gimg, old[0]);
+  assert.notEqual(g.news[1].gimg, old[1]);
+  assert.equal(g.news[2].gimg, old[2]);
+  assert.equal(g.news[9].gimg, old[9]);
+  assert.equal(gen.backfill().refit ?? 0, 0, 'danach nichts mehr');
+});

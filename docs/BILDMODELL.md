@@ -313,6 +313,9 @@ Beschränkung nach (`ImageGen.nightActive`, `tick`):
   Zeitung, Firmensitze, Orte samt Nachbesserungen) und hält bis zu `NIGHT_BATCH` = 20 Aufträge in der Warteschlange; abgearbeitet
   wird weiter eines nach dem anderen.
 - Es gelten weiter: Pause von 6 Stunden nach Fehler oder Ablehnung, die Sicherung, von der Spielleitung verworfene Bilder.
+- Seit 0.219.1: Bleibt nach allen fehlenden Bildern noch Platz, erneuert der Nachtlauf auch ältere Fotos von Meldungen und
+  Ausgaben (älter als 24 Stunden, bis 30 Tage, `REFIT_OLD_MS`) nach den heutigen Regeln: unpassendes Motiv oder bei Nacht
+  aufgenommen. Von der Spielleitung geprüfte Fotos bleiben. Tagsüber gilt das wie bisher nur für die letzten 24 Stunden.
 - Ab dem Ende des Fensters gilt wieder das Stundenbudget, auch für Aufträge, die dann noch warten (sie fallen weg, wenn die
   Stunde schon voll ist; das nächste Nachholen bestellt sie wieder).
 - Admin-Bereich: „Nachtlauf aktiv bis 04:00“ bzw. „Nachtlauf 01:00–04:00“ und die Zahl der Fotos des letzten Laufs

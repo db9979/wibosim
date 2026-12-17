@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.219.1', date: '2026-12-17', title: 'Nachtlauf erneuert auch ältere Fotos', items: [
+    { type: 'besser', text: 'Der Nachtlauf (01:00–04:00 Uhr) ersetzt jetzt auch ältere Fotos von Meldungen und Zeitung (bis 30 Tage), wenn ihr Motiv nicht passt oder sie bei Nacht entstanden sind – erst nachdem alle fehlenden Bilder bestellt sind. Von der Spielleitung geprüfte Fotos bleiben.' },
+  ] },
   { version: '0.219.0', date: '2026-12-17', title: 'Fotos nur bei Tag, eigene Gebäude, Nachtlauf', items: [
     { type: 'besser', text: 'Alle Fotos vom Bildmodell entstehen jetzt bei Tageslicht – Meldungen, Zeitung, Firmensitze und Orte. Die Zeichnungen folgen weiter der echten Tageszeit.' },
     { type: 'fix', text: 'Firmensitz: Tag und Nacht zeigen dasselbe Gebäude. Es gibt nur noch ein Tagesfoto je Firma, alte Nachtfotos werden aussortiert.' },
