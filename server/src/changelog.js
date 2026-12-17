@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.218.0', date: '2026-12-17', title: 'Fotos der Regionen und Orte', items: [
+    { type: 'neu', text: 'Karte: Die Regionstafel zeigt ein Foto der Region in drei Ansichten (Landschaft, Ort, Wirtschaft). Sie wechseln mit dem Spieltag oder per Knopf.' },
+    { type: 'neu', text: 'Firmensitz: Neben dem Gebäude erscheint ein Foto des Ortes, in dem die Firma sitzt.' },
+    { type: 'besser', text: 'Orte der Spielerfirmen bekommen ihr Foto zuerst. Fehlt ein Foto, bleibt die Tafel wie bisher.' },
+    { type: 'neu', text: 'Spielleitung: Galerie-Filter „Orte“ und Zähler, wie viele Orte schon ein Foto haben.' },
+  ] },
   { version: '0.217.1', date: '2026-12-17', title: 'Zeitungsfoto passt zum Marktbericht', items: [
     { type: 'fix', text: 'Marktberichte wie „Der WIBO-10 hebt ab“ zeigen wieder ein Börsenmotiv statt Lkw auf der Autobahn: Branchen, die nur im Text aufgezählt werden, bestimmen das Foto nicht mehr.' },
     { type: 'besser', text: 'Für das Motiv zählt aus dem Artikeltext nur noch der erste Satz.' },
