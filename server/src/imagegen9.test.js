@@ -15,7 +15,7 @@ import { freePort } from '../test/freeport.js';
 import { Store } from './store.js';
 import { ImageGen, PRIO } from './imagegen.js';
 import { realHit } from './imageprompt.js';
-import { personsOf, personPrompt, editPrompt, personRef, personParse, colorWord, editUnsupported, PERSON_GONE_MS } from './imageperson.js';
+import { personsOf, personPrompt, editPrompt, personRef, personParse, colorWord, editUnsupported, PERSON_GONE_MS, EDIT_FAILS_MAX } from './imageperson.js';
 import { portraitTraits, groupTraits } from '../public/js/art/people.js';
 import { personId, exprOf, setPersonImgs, setPhotoGate, personPhotoFile, personPhotoImg } from '../public/js/art/personphoto.js';
 import { pplPic } from '../public/js/art/pplui.js';
@@ -280,4 +280,23 @@ test('Personen: Beschreibung aus den Merkmalen der Zeichnung, ohne Nacht, ohne e
   assert.equal(exprOf('smile'), 'freundlich');
   assert.equal(exprOf(10), 'besorgt');
   assert.equal(exprOf('serious'), 'ernst');
+});
+
+test('Personen: Serverfehler beim Bearbeiten lösen nie die Sicherung aus, einmal schlank wiederholt, nach drei Fehlern aus', async () => {
+  const m = await mockModel({ editStatus: 500 });
+  const { g, gen } = world({ bildEditModel: 'bearbeiten-test' }, m);
+  const persons = personsOf(g);
+  gen.backfill();
+  await gen.drain();
+  for (let i = 0; i < 4; i++) { gen.backfill(); await gen.drain(); }
+  assert.equal(m.gens().length, persons.length, 'alle ernsten Fotos trotz kaputtem Bearbeiten');
+  assert.equal(gen.status().breaker.open, false, 'keine Sicherung');
+  const ed = m.edits();
+  assert.equal(ed.length, EDIT_FAILS_MAX * 2, 'je Auftrag einmal voll, einmal schlank; nach drei Fehlern aus');
+  assert.equal(ed[0].body.model, 'bearbeiten-test', 'eigenes Bildmodell für Bearbeitung');
+  assert.equal(ed[0].body.size, '1024x1024');
+  assert.equal(ed[1].body.size, null, 'schlanke Wiederholung ohne Zusatzfelder');
+  assert.equal(ed[1].body.response_format, null);
+  assert.equal(gen.status().personen.edits, false);
+  assert.ok(Object.values(gen.person.view()).every((e) => Object.keys(e).join() === 'ernst'));
 });

@@ -30,6 +30,8 @@ export const PERSON_W = 512, PERSON_SIZE = '1024x1024', PERSON_Q = 85;
 const MAX_IN = 12 * 1024 * 1024, MAX_BODY = 20 * 1024 * 1024, MAX_SIDE = 4096, MIN_SIDE = 64;
 /** Bearbeiten nicht unterstützt: so lange keine Ausdrücke bestellen */
 export const EDIT_OFF_MS = 24 * HOUR;
+/** so viele Serverfehler beim Bearbeiten nacheinander (ohne Erfolg dazwischen) gelten als „kann nicht bearbeiten“ */
+export const EDIT_FAILS_MAX = 3;
 /** Fotos von Personen, die nicht mehr im Spiel sind, nach so langer Zeit ohne Nutzung löschen */
 export const PERSON_GONE_MS = 30 * DAY;
 const RESERVE = 0.25;               // wie BACKFILL_RESERVE in imagegen.js: ein Viertel des Stundenbudgets bleibt für neue Meldungen
@@ -287,6 +289,7 @@ export class PersonImages {
     this.gen = gen;
     this.map = null;            // Startwert → {ernst, freundlich?, besorgt?, id: Zeile des ernsten Fotos}
     this.editOffUntil = 0;      // Bearbeiten nicht unterstützt bis
+    this.editFails = 0;         // Serverfehler beim Bearbeiten nacheinander
     this.seen = new Map();      // Startwert → zuletzt im Spiel gesehen
   }
   get db() { return this.gen.db; }
@@ -449,6 +452,15 @@ export class PersonImages {
     const t0 = Date.now();
     try { jpg = await call(); } catch (e) {
       const msg = api.scrub(e.message);
+      // Bearbeiten scheitert am Dienst (5xx, Zeitlimit, nicht erreichbar): nie die Sicherung auslösen – das Erzeugen neuer
+      // Fotos kann trotzdem gehen; nach EDIT_FAILS_MAX Fehlern nacheinander gilt Bearbeiten als nicht unterstützt
+      if (baseId != null && !e.unsupported && e.genKind !== 'ungueltig') {
+        this.editFails++;
+        gen.stats.failed++; gen.stats.lastError = msg; gen.stats.lastErrorAt = gen.now();
+        this.#row(j, { prompt, status: 'fehler', reason: msg, variant });
+        if (this.editFails >= EDIT_FAILS_MAX) { this.editOffUntil = gen.now() + EDIT_OFF_MS; this.editFails = 0; }
+        return { done: true, res: { ok: false, error: msg } };
+      }
       if (e.unsupported) {
         this.editOffUntil = gen.now() + EDIT_OFF_MS;
         gen.stats.lastError = msg; gen.stats.lastErrorAt = gen.now();
@@ -459,6 +471,7 @@ export class PersonImages {
       return { done: true, res: { ok: false, error: msg } };
     }
     const ms = Date.now() - t0;
+    if (baseId != null) this.editFails = 0;
     gen.breaker.fails = 0; gen.breaker.opens = 0; gen.breaker.until = 0;
     gen.stats.msSum += ms; gen.stats.msN++;
     const chk = await gen.check(jpg);
@@ -516,6 +529,13 @@ export class PersonImages {
   // ---------------------------------------------------------------- Anfragen
   /** Anfrage ans Bildmodell (generations: JSON; edits: multipart mit Bild) → JPEG 512 × 512 */
   async #request(op, { prompt, image = null }) {
+    try { return await this.#request1(op, { prompt, image }); } catch (e) {
+      // manche Dienste lehnen Zusatzfelder beim Bearbeiten mit einem Serverfehler ab: einmal schlank wiederholen
+      if (op !== 'edits' || !e.status5xx) throw e;
+      return this.#request1(op, { prompt, image, lean: true });
+    }
+  }
+  async #request1(op, { prompt, image = null, lean = false }) {
     const gen = this.gen, c = gen.c;
     if (!c.url || !c.model) throw fail('Bildmodell nicht eingerichtet');
     gen.starts.push(gen.now());
@@ -525,12 +545,14 @@ export class PersonImages {
     let body;
     if (op === 'edits') {
       body = new FormData();
-      body.append('model', c.model);
+      body.append('model', c.editModel || c.model);
       body.append('image', new Blob([image], { type: 'image/jpeg' }), 'person.jpg');
       body.append('prompt', prompt);
-      body.append('size', PERSON_SIZE);
-      body.append('n', '1');
-      body.append('response_format', 'b64_json');
+      if (!lean) {
+        body.append('size', PERSON_SIZE);
+        body.append('n', '1');
+        body.append('response_format', 'b64_json');
+      }
     } else {
       headers['content-type'] = 'application/json';
       body = JSON.stringify({ model: c.model, prompt, size: PERSON_SIZE, n: 1, response_format: 'b64_json' });
@@ -545,7 +567,7 @@ export class PersonImages {
     if (!res.ok) {
       try { await res.body?.cancel(); } catch { /* egal */ }
       if (op === 'edits' && editUnsupported(res.status)) throw fail(`Bearbeiten nicht unterstützt (HTTP ${res.status})`, 'fehler', { unsupported: true });
-      throw fail(`HTTP ${res.status}`);
+      throw fail(op === 'edits' ? `Bearbeiten: HTTP ${res.status}` : `HTTP ${res.status}`, 'fehler', res.status >= 500 ? { status5xx: true } : {});
     }
     let j;
     try { j = JSON.parse((await readCapped(res, MAX_BODY)).toString('utf8')); } catch (e) {

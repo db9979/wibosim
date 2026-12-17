@@ -220,7 +220,10 @@ Code: `server/src/imageperson.js` (Wer, Beschreibung, Anfragen, Zuordnung, Pfleg
    the facial expression to …“, `size`, `n=1`, `response_format=b64_json`; gleiches Zeitlimit, keine Weiterleitung, Fehlertexte
    ohne Adresse und Schlüssel). Antwortet der Dienst beim Bearbeiten mit 404, 405, 501 oder einem anderen 4xx außer 401, 403, 408
    und 429, merkt er sich das 24 Stunden (`status().personen.edits: false`): keine Ausdrücke, alle Stimmungen zeigen das ernste
-   Foto – nie ein zweites, unabhängig erzeugtes Foto (das wäre eine andere Person). Gespeichert wird quadratisch **512 × 512**
+   Foto – nie ein zweites, unabhängig erzeugtes Foto (das wäre eine andere Person). Seit 0.221.1: Ein Serverfehler (5xx) beim
+   Bearbeiten wird einmal ohne `size`, `n` und `response_format` wiederholt; Fehler beim Bearbeiten lösen nie die Sicherung aus;
+   nach `EDIT_FAILS_MAX` = 3 Fehlern nacheinander gilt Bearbeiten ebenfalls 24 Stunden als nicht unterstützt. Für das Bearbeiten
+   kann ein eigenes Bildmodell eingestellt werden (`bildEditModel`, leer = `bildModel`). Gespeichert wird quadratisch **512 × 512**
    (mittig füllend, JPEG neu kodiert). Kennung (`ref`): `person|<Startwert>|<ernst|freundlich|besorgt>`.
 4. **Wann und wer zuerst:** im Takt des Nachholens (`backfill` → `person.sync`). Schlüsselpersonen der Spielerfirmen mit Vorrang
    „Personen“ (5, wie Orte) aus dem ganzen Stundenbudget, auch bei ausgeschaltetem Nachholen; alle anderen mit dem Vorrang des

@@ -186,7 +186,7 @@ export class ImageGen {
   get c() {
     const c = this.cfg() ?? {};
     return {
-      on: !!c.bildOn, url: clean(c.bildUrl), model: String(c.bildModel ?? '').trim(), key: String(c.bildKey ?? ''), size: String(c.bildSize || '1024x576'),
+      on: !!c.bildOn, url: clean(c.bildUrl), model: String(c.bildModel ?? '').trim(), editModel: String(c.bildEditModel ?? '').trim(), key: String(c.bildKey ?? ''), size: String(c.bildSize || '1024x576'),
       perHour: Math.max(1, Number(c.bildPerHour) || 30), timeoutMs: Math.max(1, Number(c.bildTimeoutSec) || 120) * 1000,
       kinds: { news: c.bildNews !== false, zeitung: c.bildZeitung !== false, firmen: c.bildFirmen !== false, orte: c.bildOrte !== false, personen: c.bildPersonen !== false, szenen: c.bildSzenen !== false },
       backfill: c.bildNachholen !== false,
