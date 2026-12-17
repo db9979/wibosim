@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.219.0', date: '2026-12-17', title: 'Fotos nur bei Tag, eigene Gebäude, Nachtlauf', items: [
+    { type: 'besser', text: 'Alle Fotos vom Bildmodell entstehen jetzt bei Tageslicht – Meldungen, Zeitung, Firmensitze und Orte. Die Zeichnungen folgen weiter der echten Tageszeit.' },
+    { type: 'fix', text: 'Firmensitz: Tag und Nacht zeigen dasselbe Gebäude. Es gibt nur noch ein Tagesfoto je Firma, alte Nachtfotos werden aussortiert.' },
+    { type: 'neu', text: 'Jede Firma bekommt ihr eigenes Gebäude: Baustil, Höhe, Fassade, Dach, Fenster, Umgebung und Blickwinkel unterscheiden sich, bei Krise und Baustelle bleibt es dasselbe Haus.' },
+    { type: 'besser', text: 'Unpassende Fotos (alte Gebäude, dunkle Meldungsfotos der letzten 24 Stunden) werden nach und nach ersetzt; von der Spielleitung geprüfte bleiben.' },
+    { type: 'neu', text: 'Nachtlauf: Von 01:00 bis 04:00 Uhr holt das Spiel fehlende Fotos ohne Stundengrenze nach. Die Uhrzeiten lassen sich im Adminbereich einstellen.' },
+  ] },
   { version: '0.218.0', date: '2026-12-17', title: 'Fotos der Regionen und Orte', items: [
     { type: 'neu', text: 'Karte: Die Regionstafel zeigt ein Foto der Region in drei Ansichten (Landschaft, Ort, Wirtschaft). Sie wechseln mit dem Spieltag oder per Knopf.' },
     { type: 'neu', text: 'Firmensitz: Neben dem Gebäude erscheint ein Foto des Ortes, in dem die Firma sitzt.' },
