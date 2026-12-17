@@ -10,6 +10,8 @@ import { handbuchPdf } from './handbuch.js';
 
 const IDLE_MS = 60_000;
 const JOB_MS = 60_000;
+/** längeres Zeitlimit für große Unterlagen (Handbuch: über 300 Seiten, auf dem Raspberry Pi neben dem Spiel langsam) */
+export const JOB_MS_OF = { handbuch: 5 * 60_000 };
 
 /** Satz im aktuellen Thread (Worker selbst, Rückfall, Tests) */
 export async function renderInline(kind, model, { dev = 'move', imgs = {} } = {}) {
@@ -77,7 +79,7 @@ export function renderPdf(kind, model, { dev = 'move', imgs = {}, inline = false
   const im = {};
   for (const [k, v] of Object.entries(imgs ?? {})) if (v) im[k] = new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => { waiting.delete(id); reject(new Error('PDF-Satz: Zeitlimit')); stop(); }, JOB_MS);
+    const timer = setTimeout(() => { waiting.delete(id); reject(new Error('PDF-Satz: Zeitlimit')); stop(); }, JOB_MS_OF[kind] ?? JOB_MS);
     timer.unref?.();
     waiting.set(id, { resolve, reject, timer });
     try { w.postMessage({ id, kind, model, dev, imgs: im }); } catch (e) { clearTimeout(timer); waiting.delete(id); reject(e); }

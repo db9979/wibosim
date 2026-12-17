@@ -92,7 +92,11 @@ Inhalte:
     Nachstellung mit Seitenrand 3 leere Seiten auf dem Move, z. B. am Ende von „WiBoSim als App“). Der Leser des
     reMarkable bricht EPUBs selbst um – darum ist das Handbuch jetzt als PDF mit festen Seiten die Vorgabe.
   - Wechselt das Format, löscht der Versand vorher jedes Dokument `WiBoSim Handbuch` im Ordner (`put --force` ersetzt
-    ein EPUB nicht durch ein PDF gleichen Namens).
+    ein EPUB nicht durch ein PDF gleichen Namens). Jeder Versand ersetzt die Fassung auf dem Gerät, auch bei gleicher Version.
+  - Satz: Das Handbuch-PDF (Move über 300 Seiten) darf im PDF-Worker bis zu 5 Minuten brauchen (`pdfjob.js` `JOB_MS_OF`,
+    sonst 60 s), das Hochladen bis zu 4 Minuten. Es ist für alle Spieler gleich und wird je Version, Gerät und Tag nur
+    einmal gesetzt (Zwischenspeicher im Dienst, höchstens vier Fassungen). Scheitert ein Versand auf Knopfdruck
+    (Handbuch, Analystenmappe) auch nach den Wiederholungen, bekommt der Spieler eine Nachricht im Posteingang.
 
 Diagramme sind Vektorgrafik (pdfkit): farbige Linien mit Strichmustern (Depot durchgezogen, Index gestrichelt, Branche
 gepunktet), Balken grün/rot – auf dem reMarkable 2 in Grautönen. Satz je Gerät: Move eine Spalte, Paper Pro und

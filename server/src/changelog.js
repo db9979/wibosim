@@ -3,6 +3,15 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.215.1', date: '2026-12-17', title: 'reMarkable: Handbuch kommt wieder an',
+    items: [
+      { type: 'fix', text: 'reMarkable: Das Handbuch kam nicht an, weil das Erstellen des großen PDFs (über 300 Seiten) auf dem Server länger als das Zeitlimit brauchte. Es darf jetzt bis zu 5 Minuten dauern, das Hochladen bis zu 4 Minuten.' },
+      { type: 'besser', text: 'Das Handbuch wird je Version, Gerät und Tag nur einmal erstellt und danach für alle Spieler wiederverwendet – der Versand geht deutlich schneller.' },
+      { type: 'besser', text: 'Jeder Versand ersetzt das Handbuch auf dem Gerät, auch wenn schon eines derselben Version dort liegt.' },
+      { type: 'besser', text: 'Scheitert ein Versand auf Knopfdruck (Handbuch, Analystenmappe) auch nach mehreren Versuchen, kommt eine Nachricht in den Posteingang.' },
+    ],
+  },
+  {
     version: '0.215.0', date: '2026-12-17', title: 'Fotos für ältere Meldungen und Zeitungen nachholen',
     items: [
       { type: 'neu', text: 'Meldungen und Zeitungsartikel, die noch das gezeichnete Bild zeigen, bekommen nach und nach ein Foto vom Bildmodell, sobald es erreichbar ist. Neueste zuerst; neue Meldungen haben immer Vorrang.' },

@@ -240,3 +240,21 @@ test('Einstellung „Handbuch als“: Vorgabe PDF, EPUB wählbar; beim Formatwec
   assert.equal(rm.handbuchFormat(a, 'pdf'), 'pdf', 'Vorschau kann das Format wählen');
   store.close?.();
 });
+
+test('Handbuch: einmal gesetzt, danach aus dem Zwischenspeicher (gleich für alle Spieler); langes Zeitlimit für den Satz', async () => {
+  const { JOB_MS_OF } = await import('./remarkable/pdfjob.js');
+  assert.ok(JOB_MS_OF.handbuch >= 5 * 60_000, 'Handbuch darf auf dem Raspberry Pi länger brauchen');
+  const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-rmhbc-'));
+  const store = new Store(fs.mkdtempSync(path.join(TMP, 'g-')));
+  const g = new Game({ store });
+  const a = (await g.register({ name: 'Cora Cache', password: 'GeheimesPasswort99!' })).player;
+  const b = (await g.register({ name: 'Bert Buch', password: 'GeheimesPasswort99!' })).player;
+  const rm = new S.Remarkable(g, { store, env: {}, cfg: () => ({ timezone: 'Europe/Berlin' }), inlinePdf: true });
+  const r1 = await rm.render(a, 'handbuch', 'move');
+  const r2 = await rm.render(b, 'handbuch', 'move');
+  assert.ok(r1.pdf.length > 100_000 && r1.pages > 50);
+  assert.equal(r2.pdf, r1.pdf, 'zweites Mal aus dem Zwischenspeicher');
+  assert.equal(rm.stats.handbuchCache, 1);
+  assert.equal(r2.name, 'WiBoSim Handbuch');
+  store.close?.();
+});

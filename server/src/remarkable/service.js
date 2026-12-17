@@ -153,6 +153,8 @@ const TEST_MAX = 3, TEST_WINDOW = 3_600_000;           // Testversand je Spieler
 const TEST_GAP = 60_000;                               // … und mindestens so viel Abstand
 const PREVIEW_MAX = 10, PREVIEW_WINDOW = 600_000;      // Vorschau-PDFs je Spieler in zehn Minuten
 const PREVIEW_CACHE_MS = 5 * 60_000;
+const HB_CACHE_MAX = 4;   // gesetzte Handbücher (je Gerät und Tag) im Speicher
+const PUT_BIG_MS = 4 * 60_000;   // Zeitlimit beim Hochladen großer Dateien (Handbuch)
 const DAY = 86_400_000;
 const VALID_DAYS_TEXT = 'zum dritten Handelstag';   // ältere gespeicherte Formulare ohne validText
 
@@ -313,6 +315,7 @@ export class Remarkable {
     this.fetch = fetch;
     this.tmpBase = tmpBase;
     this.timeoutMs = timeoutMs;
+    this.hbCache = new Map();
     this.renderFn = render ?? null;
     this.playerGapMs = playerGapMs;   // Drosselung: Abstand zwischen zwei Aufträgen desselben Spielers
     this.inlinePdf = inlinePdf;       // true: Satz im Hauptthread (Tests); sonst Worker-Thread
@@ -542,8 +545,16 @@ export class Remarkable {
       case 'handbuch': { const t = tzParts(now, this.cfg().timezone ?? 'Europe/Berlin'); m = { version: VERSION.version, date: `${String(t.d).padStart(2, '0')}.${String(t.m).padStart(2, '0')}.${t.y}` }; break; }
       default: throw Object.assign(new Error('Unbekannte Unterlage'), { status: 400 });
     }
+    // Handbuch: für alle Spieler gleich (Version, Gerät, Datum) – einmal setzen, danach aus dem Zwischenspeicher
+    const hbKey = kind === 'handbuch' ? `${m.version}|${dev}|${m.date}` : null;
+    const hit = hbKey ? this.hbCache.get(hbKey) : null;
+    if (hit) { this.stats.handbuchCache = (this.stats.handbuchCache ?? 0) + 1; return { pdf: hit.pdf, name: docName[kind](key), ext: 'pdf', pages: hit.pages }; }
     const t = performance.now();
     const r = await renderPdf(kind, m, { dev, imgs, inline: this.inlinePdf });
+    if (hbKey) {
+      this.hbCache.set(hbKey, { pdf: r.pdf, pages: r.pages });
+      while (this.hbCache.size > HB_CACHE_MAX) this.hbCache.delete(this.hbCache.keys().next().value);
+    }
     const ms = Math.round(performance.now() - t);
     this.stats.satzMs += ms; this.stats.satzMaxMs = Math.max(this.stats.satzMaxMs, ms);
     return { pdf: r.pdf, name: docName[kind](key), ext: 'pdf', pages: r.pages };
@@ -678,10 +689,10 @@ export class Remarkable {
     }
   }
 
-  async #call(conf, args, files) {
+  async #call(conf, args, files, timeoutMs = this.timeoutMs) {
     this.stats.aufrufe++;
     try {
-      const r = await runRmapi({ bin: rmapiBin(this.env), config: conf.text, args, files, env: this.env, timeoutMs: this.timeoutMs, dir: conf.dir });
+      const r = await runRmapi({ bin: rmapiBin(this.env), config: conf.text, args, files, env: this.env, timeoutMs, dir: conf.dir });
       if (r.config !== null && r.config !== conf.text && parseConfig(r.config).devicetoken) conf.text = r.config;   // Nutzer-Token erneuert
       return r.out;
     } catch (e) {
@@ -757,7 +768,7 @@ export class Remarkable {
             for (const x of old) await this.#call(conf, ['rm', `${dirPath(sub)}/${x.name}`]);
           } catch (e) { if (e instanceof RmError && e.kind === 'abgelaufen') throw e; }
         }
-        await this.#call(conf, ['put', '--force', `@${file}`, dirPath(sub)], { [file]: r.pdf });
+        await this.#call(conf, ['put', '--force', `@${file}`, dirPath(sub)], { [file]: r.pdf }, job.kind === 'handbuch' ? Math.max(this.timeoutMs, PUT_BIG_MS) : this.timeoutMs);
         if (form) { await this.#archive(conf, job.pid); return; }   // Formulare räumt der Versand nie weg
         if (job.kind === 'vorstand' && !job.test) await this.#beschlussWithMappe(job, p, conf);
         // alte eigene Ausgaben dieser Art im Ordner der Art aufräumen (nur Dokumente mit unserem Namensmuster, nie fremde)
@@ -1141,6 +1152,15 @@ export class Remarkable {
       const mf = job.formId ? this.forms.get(job.formId) : null;
       if (mf?.state === 'wartet') { mf.state = 'fehler'; this.#saveForm(mf); }
       rec.state = 'fehler';
+      // Versand auf Knopfdruck (Handbuch, Analystenmappe): nicht still scheitern, sondern Bescheid geben
+      if (ON_DEMAND.includes(job.kind) && !job.test) {
+        try {
+          this.g.notify(job.pid, {
+            kind: 'info', title: `reMarkable: ${KIND_NAME[job.kind]} nicht angekommen`,
+            text: `${job.kind === 'handbuch' ? 'Das Handbuch' : 'Die Analystenmappe'} konnte nach mehreren Versuchen nicht auf dein reMarkable übertragen werden. ${e instanceof RmError ? kindText(kind) : 'Das Dokument ließ sich auf dem Server nicht erstellen.'} Du kannst es unter Einstellungen → reMarkable erneut senden.`,
+          });
+        } catch { /* Posteingang nicht erreichbar */ }
+      }
     }
     this.#save(job.pid);
     console.warn(`[remarkable] ${KIND_NAME[job.kind]} nicht übertragen (${kind})${job.notBefore > Date.now() ? ', neuer Versuch später' : ''}`);
