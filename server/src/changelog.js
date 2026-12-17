@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.221.0', date: '2026-12-17', title: 'Fotos für Szenen und das Kopfbild', items: [
+    { type: 'neu', text: 'Proteste, Streiks und Alltagsszenen (Markt, Café, Park je Jahreszeit) erscheinen als Pressefotos – friedlich, bei Tag, mit leeren Schildern ohne Schrift.' },
+    { type: 'neu', text: 'Mein Tag: Das Kopfbild ist jetzt ein Foto bei Tag passend zur Börsenlage (Stier, Bär, Börsenglocke, Kurstafel). Gruß, Wetter und WIBO-10 stehen weiter darauf.' },
+    { type: 'besser', text: 'Gleiche Szenen nutzen dasselbe Foto wieder; Szenenfotos werden nicht nach 30 Tagen gelöscht. Fehlt ein Foto, bleibt die Zeichnung.' },
+    { type: 'neu', text: 'Spielleitung: Galerie-Filter „Szenen“, Zähler und Schalter für Szenenfotos.' },
+  ] },
   { version: '0.220.0', date: '2026-12-17', title: 'Porträtfotos der Figuren', items: [
     { type: 'neu', text: 'Vorstände, Schlüsselpersonen, Politiker, Kandidaten und Bürgerstimmen bekommen Pressefotos vom Bildmodell statt der Zeichnung – erfundene Personen, keine Namen im Bild.' },
     { type: 'neu', text: 'Drei Ausdrücke je Person (ernst, freundlich, besorgt), aus demselben Foto abgeleitet, damit es dieselbe Person bleibt. Das Spiel wählt den Ausdruck nach der Stimmung.' },

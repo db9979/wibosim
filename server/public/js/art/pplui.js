@@ -4,7 +4,7 @@
 // Spieler behalten ihren selbst gewählten Avatar (avatar.js); Porträts gibt es nur für erfundene Figuren.
 import { esc } from '../util.js';
 import { avatar } from '../avatar.js';
-import { portrait, rng } from './people.js';
+import { portrait } from './people.js';
 import { moodGauge, moodFaces, crowd, streetScene, moodWordDe } from './crowd.js';
 import { personPhotoImg, personAttrs } from './personphoto.js';   // Porträtfotos vom Bildmodell (Server: imageperson.js)
 import { activeProtest, protestScene, alltagScene } from './scenespec.js';   // Kennung der Szene fürs Foto
