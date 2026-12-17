@@ -1221,7 +1221,7 @@ Personen (Art „Personen“, ab 0.220.0): Rundruf `{type: 'personImg', id: <Ken
 `ref: 'person|<Startwert>|<ernst|freundlich|besorgt>'`, Titel mit Rolle und Name; „Neu erzeugen“ des ernsten Fotos leitet beide Ausdrücke neu ab.
 Szenen (Art „Szenen“, ab 0.221): Kennung aus den Merkmalen der gezeichneten Szene (`public/js/art/scenespec.js`):
 `'szene|protest|<platz|strasse|parlament|werk|land>|<Thema>|<arbeit|rente|unter|jung|land>|<klein|mittel|gross>|<fruehling|sommer|herbst|winter>'` bzw.
-`'szene|alltag|<markt|cafe|park>|<Jahreszeit>|<1|2>'`. Rundruf `{type: 'sceneImg', ref, file}` bei neuem Foto, `file: null` nach dem Verwerfen.
+`'szene|alltag|<markt|cafe|park>|<Jahreszeit>|<1|2>'` bzw. (Kopfbild „Mein Tag“) `'szene|kopf|<stier|baer|glocke|laufschrift>|<bankenviertel|skyline|kanal|promenade|altstadt>'`. Rundruf `{type: 'sceneImg', ref, file}` bei neuem Foto, `file: null` nach dem Verwerfen.
 Galerie: `kind: 'szenen'` mit deutschem Titel (Größe, Ort, Gruppe, Thema, Jahreszeit). `status.szenen: {total, withPhoto}`, `backfill` meldet `szenen?`.
 Einstellungen (Abschnitt `news`, Gruppe „Bildmodell“): `bildOn`, `bildUrl`, `bildModel`, `bildKey` (geheim, maskiert), `bildSize`, `bildPerHour`,
 `bildTimeoutSec`, `bildNachtVon`, `bildNachtBis` (Nachtlauf, Stunden in der Zeitzone des Spiels, gleich = aus), `bildNews`, `bildZeitung`, `bildSzenen` (Standard an: Szenen der Bevölkerung), `bildNachholen`, `bildFirmen`, `bildOrte` (Standard an: Ortsbilder), `bildPersonen` (Standard an: Porträtfotos), `bildCheckModel`, `bildCheckUrl`.

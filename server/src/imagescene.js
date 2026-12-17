@@ -6,15 +6,17 @@
 //
 // Wer zuerst: der laufende Protest und die Alltagsszene des Tages (Vorrang „Szenen“, aus dem ganzen Stundenbudget, auch bei
 // ausgeschaltetem Nachholen); dann mit dem Vorrang des Nachholens und nur aus dem Rest des Stundenbudgets: die Kombinationen
-// der Proteste der letzten zehn Handelstage, die wahrscheinlichen Kombinationen der Gruppen mit schlechter Stimmung (Protest
+// der Proteste der letzten zehn Handelstage, das Kopfbild „Mein Tag“ (szene|kopf|<Motiv>|<Kulisse>, 4 × 5), die wahrscheinlichen Kombinationen der Gruppen mit schlechter Stimmung (Protest
 // droht) und alle Alltagsszenen (3 Arten × 4 Jahreszeiten × 2 Fassungen), die aktuelle Jahreszeit zuerst. Im Nachtlauf ohne
 // Stundengrenze (imagegen.js). Zuordnung Kennung → Datei im Speicher (aus genimages), GET /api/sceneimg, Rundruf sceneImg.
 //
 // Beschreibung nur aus festen Wörterbüchern: dokumentarisches Pressefoto, immer bei Tageslicht (Jahreszeit ja: Schnee,
 // Herbstlaub; nie Regen, nie Nacht), friedlich, Schilder und Transparente leer bzw. nur abstrakte Formen in erfundenen Farben,
 // keine lesbare Schrift, keine Flaggen echter Länder, keine Polizeigewalt, keine Verletzten. Nie die Überschrift des Protests.
-import { SUFFIX, realHit } from './imageprompt.js';
-import { protestScene, alltagScene, activeProtest, sceneParse, sceneTitle, sizesFor, placesFor, protestRef, alltagRef, GROUP_TOPIC,
+import { SUFFIX, realHit, promptFor } from './imageprompt.js';
+import { planScene } from '../public/js/art/scene.js';
+import { QUEUE_MAX } from './imagegen.js';   // nur zur Laufzeit gelesen (gegenseitiger Import)
+import { protestScene, alltagScene, activeProtest, sceneParse, sceneTitle, sizesFor, placesFor, protestRef, alltagRef, GROUP_TOPIC, kopfRef, kopfBg, KOPF_MOTIFS, KOPF_BGS,
   SCENE_SEASONS, ALLTAG_KINDS, ALLTAG_VARIANTS, SCENE_GROUPS } from '../public/js/art/scenespec.js';
 
 const HOUR = 3_600_000;
@@ -76,10 +78,18 @@ const PEOPLE_EN = 'Only ordinary anonymous people, natural poses, nobody looking
 const NEUTRAL_EN = 'Documentary press photo of a peaceful crowd on a town square in an invented small country';
 const vary = (variant) => (variant > 0 ? ` Alternative composition number ${variant + 1}, different camera position.` : '');
 
+/** Szenenplan des Kopfbilds „Mein Tag“ wie in today.js, aber immer bei Tag; Stimmung nach dem Motiv */
+export const kopfPlan = (motif, bg) => planScene({ seed: `kopf|${motif}|${bg}`, category: 'boerse', motif, bg, tod: 'day', framing: 'wide', w: 320, h: 180, mood: motif === 'stier' ? 0.5 : motif === 'baer' ? -0.5 : 0 });
+
 /** Beschreibung zu einer Kennung (variant > 0: andere Kameraposition) → {prompt, tod: 'day', neutral} oder null */
 export function scenePrompt(ref, { variant = 0 } = {}) {
   const p = sceneParse(ref);
   if (!p) return null;
+  if (p.type === 'kopf') {
+    // Kopfbild „Mein Tag“: dieselbe Beschreibung wie ein Nachrichtenfoto des Motivs (immer bei Tag, ohne Wetter)
+    const r = promptFor(kopfPlan(p.motif, p.bg), { variant });
+    return { prompt: r.prompt, tod: 'day', neutral: r.neutral };
+  }
   let prompt;
   if (p.type === 'protest') {
     const doing = p.group === 'arbeit' && STRIKE_EN[p.topic] && p.place !== 'land' ? STRIKE_EN[p.topic] : TOPIC_EN[p.topic];
@@ -113,8 +123,10 @@ export class SceneImages {
   get db() { return this.gen.db; }
   get g() { return this.gen.g; }
   on() { return !!this.gen.c.kinds.szenen; }
-  /** Szenen werden gebraucht: Schalter an und Stimmung der Bevölkerung eingeschaltet (sonst zeigt das Spiel keine Szene) */
-  needed() { return this.on() && !!this.g.pop?.on; }
+  /** Szenen der Bevölkerung nur mit eingeschalteter Stimmung (sonst zeigt das Spiel keine); Kopfbild „Mein Tag“ mit einem Handelstag */
+  #popOn() { return !!this.g.pop?.on; }
+  #kopfOn() { return Number.isFinite(this.g.day); }
+  needed() { return this.on() && (this.#popOn() || this.#kopfOn()); }
 
   #load() {
     const m = new Map();
@@ -139,16 +151,24 @@ export class SceneImages {
    * „Szenen“), sonst Vorrat (Vorrang des Nachholens)
    */
   wanted() {
-    const s = this.#state(), out = [], seen = new Set();
+    const s = this.#state(), out = [], seen = new Set(), pop = this.#popOn();
     const add = (ref, cur = false) => { if (!seen.has(ref)) { seen.add(ref); out.push({ ref, cur }); } };
     const season = alltagScene(s.day, s.month).season;
-    const act = activeProtest({ events: s.events }, s.day);
-    if (act) add(protestScene(act, s.groups, s.month).ref, true);
-    add(alltagScene(s.day, s.month).ref, true);
-    for (const e of s.events) {
-      if ((e.kind !== 'protest' && e.kind !== 'strike') || !SCENE_GROUPS.includes(e.group) || s.day - (e.day ?? -99) > RECENT_DAYS) continue;
-      add(protestScene(e, s.groups, s.month).ref);
+    if (pop) {
+      const act = activeProtest({ events: s.events }, s.day);
+      if (act) add(protestScene(act, s.groups, s.month).ref, true);
+      add(alltagScene(s.day, s.month).ref, true);
+      for (const e of s.events) {
+        if ((e.kind !== 'protest' && e.kind !== 'strike') || !SCENE_GROUPS.includes(e.group) || s.day - (e.day ?? -99) > RECENT_DAYS) continue;
+        add(protestScene(e, s.groups, s.month).ref);
+      }
     }
+    // Kopfbild „Mein Tag“: alle Motive × Kulissen (20), die Kulisse des Tages zuerst
+    if (this.#kopfOn()) {
+      const bg0 = kopfBg(s.day);
+      for (const bg of [bg0, ...KOPF_BGS.filter((x) => x !== bg0)]) for (const m of KOPF_MOTIFS) add(kopfRef(m, bg));
+    }
+    if (!pop) return out;
     // Gruppen mit schlechter Stimmung: Protest droht – wahrscheinliche Kombinationen vorab (Thema der Gruppe)
     for (const g of [...s.groups].sort((a, b) => a.mood - b.mood)) {
       if (g.mood > MOOD_PREFETCH) continue;
@@ -158,6 +178,7 @@ export class SceneImages {
     for (const se of seasons) for (const v of ALLTAG_VARIANTS) for (const kind of ALLTAG_KINDS) add(alltagRef({ kind, season: se, v }));
     return out;
   }
+
 
   /**
    * Abgleich (imagegen.js backfill): Zuordnung neu aus genimages, fehlende Fotos bestellen. pl: Plätze aus dem ganzen
@@ -187,6 +208,7 @@ export class SceneImages {
       const miss = !!last && (last.status === 'fehler' || (last.status === 'verworfen' && last.checkedBy === 'auto')) && now - Number(last.created ?? 0) < RETRY_MS;
       if (!order || miss || (!w.cur && !all)) continue;
       if ((w.cur ? pl : free) <= 0) continue;
+      if (this.gen.queue.length >= QUEUE_MAX) continue;   // Warteschlange voll: der Rest beim nächsten Abgleich
       if (this.gen.enqueue({ kind: 'szenen', ref: w.ref, backfill: !w.cur })) { out.queued++; pl--; free--; }
     }
     // geänderte Zuordnung (z. B. in einem anderen Prozess verworfen): Browser benachrichtigen

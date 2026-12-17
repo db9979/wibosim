@@ -1,7 +1,7 @@
 // Fotos der Szenen der Bevölkerung (Server: src/imagescene.js): Karte Kennung → Datei beim Start laden (GET /api/sceneimg),
 // Rundruf sceneImg einarbeiten und offene Szenen (figure[data-scene-ref], art/scenephoto.js) ohne Neuzeichnen tauschen.
 // Lädt ein Foto nicht, kommt die Zeichnung zurück; nach einer Minute versucht die nächste Darstellung es wieder.
-// Einstellung „Fotos vom Bildmodell“ (ill.js genUsable) gilt auch hier.
+// Einstellung „Fotos vom Bildmodell“ (ill.js genUsable) gilt auch hier. Ereignis wibo:sceneimg für das Kopfbild „Mein Tag“.
 import { on } from './net.js';
 import { genUsable } from './art/ill.js';
 import { setSceneGate, setSceneImgs, setSceneImg, sceneRefresh } from './art/scenephoto.js';
@@ -22,8 +22,12 @@ async function load() {
     const j = await r.json();
     setSceneImgs(j?.map ?? {});
     sceneRefresh();
+    changedNow();
   } catch { /* ohne Fotos bleiben die Zeichnungen */ }
 }
+
+/** andere Stellen mit Szenenfotos (Kopfbild „Mein Tag“, today.js) neu zeichnen lassen */
+const changedNow = () => document.dispatchEvent(new CustomEvent('wibo:sceneimg'));
 
 let inited = false;
 export function initSceneImg() {
@@ -40,6 +44,7 @@ export function initSceneImg() {
     if (typeof m?.ref !== 'string') return;
     setSceneImg(m.ref, m.file ?? null);
     sceneRefresh(m.ref);
+    changedNow();
   });
   document.addEventListener('wibo:genphoto', () => sceneRefresh());
   load();

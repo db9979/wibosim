@@ -14,9 +14,10 @@ import { freePort } from '../test/freeport.js';
 import { Store } from './store.js';
 import { ImageGen, PRIO, KEEP_NEWS_MS } from './imagegen.js';
 import { realHit } from './imageprompt.js';
-import { scenePrompt, SIZE_EN } from './imagescene.js';
+import { scenePrompt, SIZE_EN, kopfPlan } from './imagescene.js';
+import { promptFor } from './imageprompt.js';
 import { protestScene, alltagScene, sceneParse, sceneTitle, sizesFor, protestRef, alltagRef, SCENE_SEASONS, ALLTAG_KINDS, ALLTAG_VARIANTS,
-  PROTEST_PLACES, SCENE_TOPICS, SCENE_GROUPS, SCENE_SIZES } from '../public/js/art/scenespec.js';
+  PROTEST_PLACES, SCENE_TOPICS, SCENE_GROUPS, SCENE_SIZES, KOPF_MOTIFS, KOPF_BGS, kopfRef, kopfBg } from '../public/js/art/scenespec.js';
 import { crowd, slogansFor, streetScene } from '../public/js/art/crowd.js';
 
 const require = createRequire(import.meta.url);
@@ -96,8 +97,12 @@ test('Szenen: je Kombination ein Auftrag, laufender Protest und Alltag des Tages
   assert.ok(jobs.slice(2).every((j) => j.prio === PRIO.nachholen), 'Vorrat mit dem Vorrang des Nachholens');
   assert.equal(new Set(jobs.map((j) => j.ref)).size, jobs.length, 'jede Kombination nur einmal');
   assert.ok(jobs.every((j) => sceneParse(j.ref)), 'nur gültige Kennungen');
+  // ganze Wunschliste (die Warteschlange fasst nicht alles auf einmal)
+  const all = gen.scn.wanted().map((w) => ({ ref: w.ref }));
+  assert.equal(new Set(all.map((x) => x.ref)).size, all.length);
+  assert.equal(all.filter((x) => sceneParse(x.ref).type === 'kopf').length, 20, 'Kopfbild „Mein Tag“: 4 Motive × 5 Kulissen');
   // Alltag: 3 Arten × 4 Jahreszeiten × 2 Fassungen, aktuelle Jahreszeit vor den anderen
-  const alltag = jobs.filter((j) => sceneParse(j.ref).type === 'alltag');
+  const alltag = all.filter((j) => sceneParse(j.ref).type === 'alltag');
   assert.equal(alltag.length, ALLTAG_KINDS.length * SCENE_SEASONS.length * ALLTAG_VARIANTS.length);
   const firstOther = alltag.findIndex((j) => sceneParse(j.ref).season !== 'sommer');
   assert.ok(alltag.slice(0, firstOther).every((j) => sceneParse(j.ref).season === 'sommer') && firstOther === 6, 'Sommer zuerst');
@@ -105,13 +110,18 @@ test('Szenen: je Kombination ein Auftrag, laufender Protest und Alltag des Tages
   const strike = protestScene(pop.events[2], groups, 6);
   assert.ok(jobs.some((j) => j.ref === strike.ref), 'Streik der letzten Tage');
   assert.equal(sceneParse(strike.ref).topic, 'lohn');
-  assert.ok(!jobs.some((j) => sceneParse(j.ref).group === 'jung'), 'alter Protest und gut gestimmte Gruppen nicht');
-  for (const place of ['werk', 'strasse', 'platz']) for (const size of sizesFor('arbeit', 20)) assert.ok(jobs.some((j) => j.ref === protestRef({ place, topic: 'lohn', group: 'arbeit', size, season: 'sommer' })), `Vorrat ${place}/${size}`);
+  assert.ok(!all.some((j) => sceneParse(j.ref).group === 'jung'), 'alter Protest und gut gestimmte Gruppen nicht');
+  for (const place of ['werk', 'strasse', 'platz']) for (const size of sizesFor('arbeit', 20)) assert.ok(all.some((j) => j.ref === protestRef({ place, topic: 'lohn', group: 'arbeit', size, season: 'sommer' })), `Vorrat ${place}/${size}`);
   assert.equal(gen.backfill().queued, 0, 'wartende Aufträge nicht doppelt');
+  assert.ok(gen.queue.length <= 40, 'nicht mehr als die Warteschlange fasst');
   await gen.drain();
+  let total = jobs.length;
+  for (let q; (q = gen.backfill().queued); ) { total += q; await gen.drain(); }
+  assert.equal(total, all.length, 'am Ende jede gewünschte Kombination');
   const gens = m.gens();
-  assert.equal(gens.length, jobs.length, 'eine Anfrage je Kombination');
-  assert.equal(new Set(gens.map((c) => c.body.prompt)).size, gens.length, 'jede Beschreibung anders');
+  assert.equal(gens.length, total, 'eine Anfrage je Kombination');
+  const nonKopf = gens.filter((c) => !c.body.prompt.startsWith('Press photo of'));
+  assert.equal(new Set(nonKopf.map((c) => c.body.prompt)).size, nonKopf.length, 'jede Szene mit eigener Beschreibung');
   const names = ['Wiborg', 'Wiborien', 'Rentnerverb', 'Gewerkschaft', 'Industrie', 'Branche', 'Zukunft', 'Studierende', ...slogansFor(TITLE_R, 'rente'), ...slogansFor(TITLE_A, 'arbeit')];
   for (const c of gens) {
     const p = c.body.prompt;
@@ -121,7 +131,7 @@ test('Szenen: je Kombination ein Auftrag, laufender Protest und Alltag des Tages
     assert.match(p, /natural daylight/);
     assert.match(p, /No text, no letters/);
     for (const w of names) assert.ok(!p.toLowerCase().includes(w.toLowerCase()), `kein ${w}`);
-    if (!/calm everyday life/.test(p)) {
+    if (/^Documentary press photo of (a small rally|a demonstration|a large demonstration)/.test(p)) {
       assert.match(p, /signs, placards and banners are blank or show only abstract shapes/);
       assert.match(p, /no police violence/);
       assert.match(p, /no injuries/);
@@ -129,16 +139,16 @@ test('Szenen: je Kombination ein Auftrag, laufender Protest und Alltag des Tages
     }
   }
   const again = gen.backfill();
-  assert.deepEqual([again.szenen.queued, again.szenen.open, again.szenen.withPhoto], [0, 0, jobs.length], 'danach alles da');
+  assert.deepEqual([again.szenen.queued, again.szenen.open, again.szenen.withPhoto], [0, 0, total], 'danach alles da');
   const v = gen.scn.view();
   assert.equal(v.on, true);
   assert.match(v.map[cur.ref], /^[0-9a-f]{64}\.jpg$/);
   assert.match(v.map[today.ref], /^[0-9a-f]{64}\.jpg$/);
   assert.ok(gen.file(v.map[cur.ref]), 'Datei ausgeliefert');
   assert.ok(sent.some((x) => x.type === 'sceneImg' && x.ref === cur.ref && x.file === v.map[cur.ref]), 'Rundruf sceneImg');
-  assert.deepEqual(gen.status().szenen, { total: jobs.length, withPhoto: jobs.length });
+  assert.deepEqual(gen.status().szenen, { total, withPhoto: total });
   const gal = gen.adminView(200, 'szenen').gallery;
-  assert.equal(gal.length, jobs.length);
+  assert.equal(gal.length, total);
   assert.ok(gal.every((x) => x.kind === 'szenen' && x.kindLabel === 'Szene' && x.current && x.inList));
   assert.equal(gal.find((x) => x.ref === cur.ref).title, sceneTitle(cur.ref));
   assert.match(sceneTitle(cur.ref), /^Großdemonstration (vor dem Parlament|auf dem Platz): Rentner, Thema Renten \(Sommer\)$/);
@@ -217,14 +227,16 @@ test('Szenen: Schalter aus, Bevölkerung aus, Stundenbudget mit Reserve', async 
   assert.deepEqual(off.gen.scn.view(), { on: false, map: {} });
   assert.deepEqual(off.gen.status().szenen, { total: 0, withPhoto: 0 });
   const noPop = world({}, m, { popOn: false });
-  assert.equal(noPop.gen.backfill().queued, 0, 'ohne Bevölkerung keine Szene im Spiel, kein Auftrag');
+  const np = noPop.gen.backfill();
+  assert.equal(np.queued, 20, 'ohne Bevölkerung nur das Kopfbild „Mein Tag“');
+  assert.ok(jobsOf(noPop.gen).every((j) => sceneParse(j.ref).type === 'kopf'));
+  noPop.gen.stop();
   // Stundenbudget 8: laufender Protest und Alltag aus dem ganzen Budget, der Vorrat nur bis zur Reserve (ein Viertel frei)
   const b = world({ bildPerHour: 8 }, m);
   const r = b.gen.backfill();
   assert.equal(r.szenen.queued, 8 - Math.ceil(8 * 0.25), 'nur bis zur Reserve');
   assert.equal(jobsOf(b.gen).filter((j) => j.prio === PRIO.szenen).length, 2);
   b.gen.stop();
-  assert.equal(m.gens().length, 0, 'keine Anfrage, solange nichts abgearbeitet wurde');
 });
 
 test('Szenen: Kennung passt zur gezeichneten Szene (Ort, Gruppe, Jahreszeit) und ist stabil', () => {
@@ -263,4 +275,37 @@ test('Szenen: Kennung passt zur gezeichneten Szene (Ort, Gruppe, Jahreszeit) und
   assert.deepEqual(sizesFor('rente', 50), ['gross']);
   assert.deepEqual(sizesFor('arbeit', 20), ['mittel', 'gross']);
   assert.deepEqual(sizesFor('unter', 50), ['klein']);
+});
+
+test('Szenen: Kopfbild „Mein Tag“ – 20 Kennungen, Beschreibung wie das Nachrichtenfoto des Motivs, immer bei Tag, Wiederverwendung', async () => {
+  const m = await mockModel();
+  const { g, gen, sent } = world({}, m, { popOn: false });
+  const r = gen.backfill();
+  const jobs = jobsOf(gen);
+  assert.equal(r.szenen.total, 20);
+  assert.equal(jobs.length, 20);
+  assert.deepEqual(new Set(jobs.map((j) => j.ref)), new Set(KOPF_MOTIFS.flatMap((mo) => KOPF_BGS.map((bg) => kopfRef(mo, bg)))));
+  assert.ok(jobs.slice(0, 4).every((j) => sceneParse(j.ref).bg === kopfBg(100)), 'Kulisse des Tages zuerst');
+  assert.ok(jobs.every((j) => j.prio === PRIO.nachholen));
+  await gen.drain();
+  for (const mo of KOPF_MOTIFS) for (const bg of KOPF_BGS) {
+    const p = scenePrompt(kopfRef(mo, bg));
+    assert.equal(p.tod, 'day');
+    assert.equal(p.prompt, promptFor(kopfPlan(mo, bg)).prompt, 'wie das Foto einer Meldung zum Motiv');
+    assert.ok(!BAD_WORDS.test(p.prompt), `kein Nacht- oder Regenwort (${mo}/${bg}): ${p.prompt.match(BAD_WORDS)?.[0]}`);
+    assert.equal(realHit(p.prompt), null);
+    assert.equal(kopfPlan(mo, bg).motif, mo);
+  }
+  assert.match(scenePrompt(kopfRef('stier', 'bankenviertel')).prompt, /bull/);
+  assert.match(scenePrompt(kopfRef('baer', 'skyline')).prompt, /bear/);
+  const v = gen.scn.view().map;
+  assert.equal(Object.keys(v).length, 20);
+  assert.ok(sent.some((x) => x.type === 'sceneImg' && x.ref === kopfRef('glocke', 'kanal') && x.file === v[kopfRef('glocke', 'kanal')]));
+  assert.equal(sceneTitle(kopfRef('laufschrift', 'altstadt')), 'Kopfbild „Mein Tag“: Kurstafel, Kulisse Altstadt');
+  // anderer Handelstag: dieselben Fotos, keine neue Anfrage
+  const n0 = m.gens().length;
+  g.day = 101;
+  assert.equal(gen.backfill().queued, 0);
+  assert.equal(m.gens().length, n0);
+  assert.equal(sceneParse('szene|kopf|einhorn|kanal'), null);
 });

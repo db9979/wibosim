@@ -63,7 +63,7 @@ const HOUR = 3_600_000, DAY = 86_400_000;
 export const KEEP_NEWS_MS = 30 * DAY;
 const KEEP_TEST_MS = DAY;
 const JOB_MAX_AGE = 2 * HOUR;
-const QUEUE_MAX = 40;
+export const QUEUE_MAX = 40;
 export const BREAKER_FAILS = 3;
 const BREAKER_BASE_MS = 60_000, BREAKER_MAX_MS = 30 * 60_000;
 /** Vorrang der Arten (kleiner = früher) */

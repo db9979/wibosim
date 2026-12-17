@@ -23,6 +23,8 @@ import { mountWhyCard } from './mktwhy.js';   // Karte „Warum bewegt sich der 
 import { planScene, MOTIFS } from './art/index.js';   // Kopfbild: Szene von Wiborg (öffentliche Schnittstelle der Illustrationen)
 import { loadGeo, geoCached } from './karte.js';   // Wetter in Wiborg (Kartendaten)
 import { skelHtml } from './skel.js';   // Platzhalter beim Laden
+import { sceneFile } from './art/scenephoto.js';   // Kopfbild als Foto vom Bildmodell (Art „Szenen“), wenn vorhanden
+import { kopfRef } from './art/scenespec.js';
 import { reducedMotion } from './fx/motion.js';
 
 const GROUPS = [
@@ -140,6 +142,8 @@ const WX_OF = { regnerisch: 'rain', gewittrig: 'storm', stuermisch: 'storm', ver
 const SCENE_BG = ['bankenviertel', 'skyline', 'kanal', 'promenade', 'altstadt'];
 const motifOk = (k, tod) => { const m = MOTIFS.boerse.find((x) => x.k === k); return !!m && (!m.tods || m.tods.includes(tod)); };
 let geoTry = 0;
+// Szenenfotos geladen oder geändert (js/sceneimg.js): Kopfbild neu, wenn „Mein Tag“ offen ist
+if (typeof document !== 'undefined') document.addEventListener('wibo:sceneimg', () => { if (S.view === 'heute') paintScene(); });
 let picKey = '', picSvg = '';   // zuletzt gezeichnetes Kopfbild (render() läuft oft)
 /** Stimmung im Kopfbild: {tod, base, w (Wetter), chg (WIBO-10 in %), mood, motif} */
 function sceneState() {
@@ -154,7 +158,7 @@ function sceneState() {
   const mood = Math.max(-1, Math.min(1, chg / 1.5));
   const want = chg >= 0.4 ? 'stier' : chg <= -0.4 ? 'baer' : (m?.phase === 'closing' || m?.phase === 'opening') ? 'glocke' : 'laufschrift';
   const motif = motifOk(want, tod) ? want : 'laufschrift';
-  return { tod, base, w, chg, mood, motif };
+  return { tod, base, w, chg, mood, motif, want };
 }
 /** Kopfbild zeichnen: Bild nur bei neuer Stimmung, Text (Gruß, Wetter, Index) getrennt davon */
 function paintScene() {
@@ -164,8 +168,15 @@ function paintScene() {
   const day = S.market?.day ?? 0;
   const bg = SCENE_BG[Math.abs(Number(day) || 0) % SCENE_BG.length];
   const mood = Math.round(st.mood * 4) / 4;   // grob gestuft: das Bild entsteht nur neu, wenn sich die Lage spürbar ändert
-  const key = `${day}|${st.motif}|${bg}|${st.tod}|${mood}`;
-  if (picKey !== key) { picKey = key; picSvg = illHtml(planScene({ seed: `heute|${day}|${st.motif}`, category: 'boerse', motif: st.motif, bg, tod: st.tod, mood, framing: 'wide', w: 320, h: 180 }), { cls: 'td-scene-pic', eager: true }); }   // 16 : 9 wie alle Nachrichtenbilder (Stufe 3), das Band schneidet zu
+  // Foto vom Bildmodell zum gewünschten Motiv und zur Kulisse (immer bei Tag, ohne Wetterebene); lädt es nicht, zeichnet ill.js
+  // die Szene wie bisher (Motiv und Tageszeit wie ohne Foto)
+  const photo = sceneFile(kopfRef(st.want, bg));
+  const key = `${day}|${st.motif}|${bg}|${st.tod}|${mood}|${photo ?? ''}`;
+  if (picKey !== key) {
+    picKey = key;
+    const plan = planScene({ seed: `heute|${day}|${st.motif}`, category: 'boerse', motif: st.motif, bg, tod: st.tod, mood, framing: 'wide', w: 320, h: 180 });
+    picSvg = illHtml(photo ? { ...plan, gimg: photo, gtod: 'day' } : plan, { cls: 'td-scene-pic', eager: true });   // 16 : 9 wie alle Nachrichtenbilder (Stufe 3), das Band schneidet zu
+  }
   const name = loggedIn() ? S.profile?.name : '';
   const wtxt = st.w ? `${int(st.w.temp)} °C, ${esc(st.w.adj)}` : '';
   const mk = S.market?.index ? `${esc(S.market.indexLabel ?? 'WIBO-10')} ${chg(st.chg)}` : '';

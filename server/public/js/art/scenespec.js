@@ -5,6 +5,7 @@
 //   protestScene(e, groups, month)   → {ref, place, topic, group, size, season, n}   (laufender Protest oder Streik)
 //   alltagScene(day, month)          → {ref, kind, season, v, seed}                 (ruhiger Alltag, zwei Fassungen je Art und Jahreszeit)
 //   sceneParse(ref)                  → Merkmale oder null
+//   kopfRef(motif, bg), kopfBg(day)  → Kopfbild „Mein Tag“ (today.js): Börsenmotiv × Kulisse des Handelstags
 //   activeProtest(pop, day)          → laufender Protest (höchstens zwei Handelstage alt, ohne Ausgang) oder null
 //   sizesFor(group, mood)            → mögliche Größen eines Protests dieser Gruppe bei dieser Stimmung
 import { rng } from './people.js';
@@ -16,6 +17,11 @@ export const ALLTAG_VARIANTS = [1, 2];
 export const PROTEST_PLACES = ['platz', 'strasse', 'parlament', 'werk', 'land'];
 export const SCENE_GROUPS = ['arbeit', 'rente', 'unter', 'jung', 'land'];
 export const SCENE_SIZES = ['klein', 'mittel', 'gross'];
+/** Kopfbild „Mein Tag“ (today.js paintScene): Motive der Börse und Kulissen, je Handelstag eine Kulisse */
+export const KOPF_MOTIFS = ['stier', 'baer', 'glocke', 'laufschrift'];
+export const KOPF_BGS = ['bankenviertel', 'skyline', 'kanal', 'promenade', 'altstadt'];
+export const kopfBg = (day) => KOPF_BGS[Math.abs(Number(day) || 0) % KOPF_BGS.length];
+export const kopfRef = (motif, bg) => `szene|kopf|${motif}|${bg}`;
 export const SCENE_TOPICS = ['lohn', 'jobs', 'rente', 'miete', 'energie', 'preise', 'bauern', 'klima', 'bildung', 'mittelstand', 'allgemein'];
 /** Thema ohne Treffer in der Überschrift: das der Gruppe */
 export const GROUP_TOPIC = { arbeit: 'lohn', rente: 'rente', unter: 'mittelstand', jung: 'bildung', land: 'bauern' };
@@ -86,6 +92,7 @@ export function sceneParse(ref) {
     const [, , place, topic, group, size, season] = p;
     if (PROTEST_PLACES.includes(place) && SCENE_TOPICS.includes(topic) && SCENE_GROUPS.includes(group) && SCENE_SIZES.includes(size) && SCENE_SEASONS.includes(season)) return { type: 'protest', place, topic, group, size, season };
   }
+  if (p[1] === 'kopf' && p.length === 4 && KOPF_MOTIFS.includes(p[2]) && KOPF_BGS.includes(p[3])) return { type: 'kopf', motif: p[2], bg: p[3] };
   if (p[1] === 'alltag' && p.length === 5) {
     const [, , kind, season, vs] = p, v = Number(vs);
     if (ALLTAG_KINDS.includes(kind) && SCENE_SEASONS.includes(season) && ALLTAG_VARIANTS.includes(v)) return { type: 'alltag', kind, season, v };
@@ -100,10 +107,13 @@ export const GROUP_DE = { arbeit: 'Beschäftigte', rente: 'Rentner', unter: 'Sel
 export const SIZE_DE = { klein: 'kleine Kundgebung', mittel: 'Demonstration', gross: 'Großdemonstration' };
 export const SEASON_DE = { fruehling: 'Frühling', sommer: 'Sommer', herbst: 'Herbst', winter: 'Winter' };
 export const KIND_DE = { markt: 'Wochenmarkt', cafe: 'Straßencafé', park: 'Stadtpark' };
+export const KOPF_DE = { stier: 'Bulle', baer: 'Bär', glocke: 'Börsenglocke', laufschrift: 'Kurstafel' };
+export const BG_DE = { bankenviertel: 'Bankenviertel', skyline: 'Skyline', kanal: 'Kanal', promenade: 'Promenade', altstadt: 'Altstadt' };
 /** Titel einer Szene in Worten (Galerie) */
 export function sceneTitle(ref) {
   const p = sceneParse(ref);
   if (!p) return null;
+  if (p.type === 'kopf') return `Kopfbild „Mein Tag“: ${KOPF_DE[p.motif]}, Kulisse ${BG_DE[p.bg]}`;
   if (p.type === 'protest') return `${SIZE_DE[p.size][0].toUpperCase()}${SIZE_DE[p.size].slice(1)} ${PLACE_DE[p.place]}: ${GROUP_DE[p.group]}, Thema ${TOPIC_DE[p.topic]} (${SEASON_DE[p.season]})`;
   return `Alltag: ${KIND_DE[p.kind]} im ${SEASON_DE[p.season]} (Fassung ${p.v})`;
 }

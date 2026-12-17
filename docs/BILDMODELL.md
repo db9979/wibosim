@@ -12,6 +12,8 @@ Stufe 4 (0.218.0): Ortsbilder – je Region drei Tagesansichten (Landschaft, Hau
 großen Karte, je Stadt mit Firmensitz ein Ortsbild neben dem Lageplan des Firmensitzes.
 Stufe 5 (0.220.0): Porträtfotos erfundener Figuren – je Person ernst, freundlich und besorgt (dieselbe Person) statt der
 gezeichneten Porträts; Spieler behalten ihren Avatar.
+Stufe 6 (0.221): Szenen der Bevölkerung – Proteste und Streiks nach Ort, Thema, Gruppe, Größe und Jahreszeit sowie der ruhige
+Alltag (Markt, Café, Park je Jahreszeit) als Foto; gleiche Kombination, gleiches Foto. Dazu das Kopfbild „Mein Tag“ als Foto bei Tag.
 
 Das Spiel braucht das Bildmodell nie: Ist es aus, nicht erreichbar, zu langsam, über dem Stundenbudget, die Sicherung
 ausgelöst, die Datei unbrauchbar oder ein Bild verworfen, zeigt das Spiel wie bisher die gezeichneten Bilder (`public/js/art`);
@@ -309,6 +311,14 @@ die Gesichterreihe (`moodFaces`) gehört zu den Porträts. Code: `server/src/ima
    gewünschte Kennungen wie oben). „Verwerfen“ nimmt das Foto aus der Zuordnung (Spiel zeigt die Zeichnung), „Neu erzeugen“
    bestellt eine andere Kameraposition und ersetzt das alte Foto.
 7. **Pflege:** Kein Löschen nach 30 Tagen – die Fotos sind wiederverwendbar und bleiben.
+8. **Kopfbild „Mein Tag“** (`today.js` `paintScene`): Kennung `szene|kopf|<stier|baer|glocke|laufschrift>|<bankenviertel|skyline|
+   kanal|promenade|altstadt>` (4 × 5 = 20 Fotos). Beschreibung wie das Foto einer Meldung zum Motiv: `promptFor(planScene({category:
+   'boerse', motif, bg, tod: 'day', framing: 'wide'}))` (`imagescene.js` `kopfPlan`), immer bei Tag, ohne Wetter. Bestellt mit dem
+   Vorrang des Nachholens nach den Protesten der letzten Tage, die Kulisse des Tages zuerst; auch ohne Stimmung der Bevölkerung
+   (nur mit Handelstag). Im Spiel: Foto zum gewünschten Motiv (nach dem Leitindex, unabhängig von Tageszeit und Wetter) und der
+   Kulisse des Tages im selben 16:9-Band, sofort geladen, ohne Wetterebene und ohne Abdunkeln bei Nacht; Gruß, Wettertext und
+   Index bleiben als Text darüber. Ohne Foto oder wenn es nicht lädt: die Zeichnung wie bisher. `sceneImg` (Ereignis
+   `wibo:sceneimg`) tauscht es ohne Neuladen.
 
 ## Beschreibung (Prompt)
 
