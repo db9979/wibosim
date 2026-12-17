@@ -8196,9 +8196,11 @@ body.has-ticker #marketCol.vz-map-on { height: calc(100dvh - var(--top-h, 104px)
 .admin-wrap .ad-break { overflow-wrap: anywhere; }
 /* Navigation: auf großen Bildschirmen eine Zeile, aktiver Bereich deutlich */
 @media (min-width: 1200px) {
-  body.admin .mainnav { flex-wrap: nowrap; }
+  /* eine Zeile; reicht die Breite nicht (Schriftbreite, viele Bereiche), scrollt die Leiste in sich statt die Seite zu verbreitern */
+  body.admin .mainnav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
   body.admin .mainnav button { padding: 10px 10px; }
 }
+@media (min-width: 1200px) and (max-width: 1600px) { body.admin .mainnav button { padding: 10px 7px; } }
 body.admin .mainnav button[aria-current="page"] { background: color-mix(in srgb, var(--accent) 9%, transparent); }
 body.admin .mainnav .badge-s { min-width: 1.4em; text-align: center; }
 body.admin .mainnav #modCount, body.admin .mainnav #bugCount, body.admin .mainnav #botCount { background: color-mix(in srgb, var(--down) 22%, var(--panel2)); color: var(--text); }

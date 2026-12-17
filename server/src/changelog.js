@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.213.1', date: '2026-12-17', title: 'Admin-Leiste passt wieder in die Breite', items: [
+    { type: 'fix', text: 'Spielleitung: Mit dem neuen Bereich „Bildmodell“ konnte die Leiste der Admin-Bereiche auf manchen Bildschirmen die Seite verbreitern. Sie rückt jetzt enger zusammen und scrollt bei Bedarf in sich.' },
+  ] },
   { version: '0.213.0', date: '2026-12-17', title: 'Fotos vom Bildmodell zu den Meldungen', items: [
     { type: 'neu', text: 'Meldungen können ein Foto von einem Bildmodell bekommen, in der Liste und im Lesemodus. Bis es fertig ist – und wenn das Bildmodell aus, nicht erreichbar oder ein Bild verworfen ist – bleibt das gezeichnete Bild. Bewegter Regen oder Schnee liegt weiter darüber.' },
     { type: 'neu', text: 'Unter Einstellungen › Darstellung lassen sich die Fotos je Gerät abschalten.' },
