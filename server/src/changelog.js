@@ -2,6 +2,16 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  {
+    version: '0.214.0', date: '2026-12-17', title: 'Fotos vom Bildmodell auch in der Zeitung',
+    items: [
+      { type: 'neu', text: 'Die Titelseite der Zeitung zeigt zum Aufmacher und zu den beiden Nebengeschichten Fotos vom Bildmodell. Solange kein Foto da ist oder das Bildmodell nicht erreichbar ist, bleibt das gezeichnete Bild.' },
+      { type: 'neu', text: 'Neue Fotos erscheinen in der offenen Zeitung sofort, ohne die Seite neu zu laden.' },
+      { type: 'neu', text: 'Der Kurier fürs reMarkable bringt das Aufmacherfoto in Graustufen, mit verstärktem Kontrast für den E-Ink-Bildschirm. Ohne Foto bleibt die Seite wie bisher.' },
+      { type: 'besser', text: 'Admin: Die Art „Zeitung“ im Bereich Bildmodell ist jetzt schaltbar; Zeitungsbilder lassen sich in der Galerie verwerfen oder neu erzeugen.' },
+      { type: 'besser', text: 'Die Einstellung „Fotos vom Bildmodell“ gilt jetzt auch für die Zeitung.' },
+    ],
+  },
   { version: '0.213.1', date: '2026-12-17', title: 'Admin-Leiste passt wieder in die Breite', items: [
     { type: 'fix', text: 'Spielleitung: Mit dem neuen Bereich „Bildmodell“ konnte die Leiste der Admin-Bereiche auf manchen Bildschirmen die Seite verbreitern. Sie rückt jetzt enger zusammen und scrollt bei Bedarf in sich.' },
   ] },
