@@ -1187,16 +1187,16 @@ WebP: RIFF-Länge = Dateilänge, keine Animation, keine Metadaten), Abmessungen 
 WebSocket: `hello.imgs` und Rundruf `{type: 'imgs', imgs: {av: {Spielername: Datei}, logo: {Symbol: Datei}}}`, sobald sich sichtbare Bilder ändern.
 Einstellungen (Gruppe „Eigene Bilder“): `imgEnabled`, `imgAvatarReview`, `imgChangeHours`, `imgDailyMax`, `imgQueueMax`.
 
-## Bildmodell: Fotos zu Meldungen, zur Zeitung und zu den Firmensitzen (`src/imagegen.js`, `src/routes/imagegen.js`)
+## Bildmodell: Fotos zu Meldungen, zur Zeitung, zu den Firmensitzen und zu den Orten (`src/imagegen.js`, `src/routes/imagegen.js`)
 
 Ausführlich in [BILDMODELL.md](BILDMODELL.md). Ohne Bildmodell, bei Fehlern und nach dem Verwerfen zeigt das Spiel die gezeichneten Bilder.
 
 | Route | Zweck |
 |---|---|
 | `GET /img/gen/<sha256>.jpg` | Foto ausliefern (960 × 540, JPEG). Fester `Content-Type: image/jpeg`, `nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Cache-Control: public, max-age=31536000, immutable`. Verworfene und gelöschte Bilder: 404. |
-| `GET /api/admin/imagegen` | Admin: `{status, counts, gallery}` – Zustand (an/aus, eingerichtet, Modellname, Größe, Arten, Prüfmodell, Warteschlange, Stundenbudget, Sicherung, Zahlen seit Start, letzter Fehler ohne Geheimnisse, `firmen: {total, withPhoto}`) und die letzten Bilder (`?kind=news|zeitung|firmen` filtert) (Art, Meldung, Beschreibung, Status `ok`/`verworfen`/`fehler`, Prüfung `auto`/`admin`, Grund, Dauer). Nie der Schlüssel. |
+| `GET /api/admin/imagegen` | Admin: `{status, counts, gallery}` – Zustand (an/aus, eingerichtet, Modellname, Größe, Arten, Prüfmodell, Warteschlange, Stundenbudget, Sicherung, Zahlen seit Start, letzter Fehler ohne Geheimnisse, `firmen: {total, withPhoto}`, `orte: {total, withPhoto}`) und die letzten Bilder (`?kind=news|zeitung|firmen|orte` filtert) (Art, Meldung, Beschreibung, Status `ok`/`verworfen`/`fehler`, Prüfung `auto`/`admin`, Grund, Dauer). Nie der Schlüssel. |
 | `POST /api/admin/imagegen/test` | Admin: Testbild aus neutraler Beschreibung → `{ok, file, ms, error}` (auch bei ausgeschaltetem Bildmodell; zählt aufs Stundenbudget) |
-| `POST /api/admin/imagegen/backfill` | Admin: Nachholen sofort – Meldungen, Zeitungsartikel und Firmensitze ohne Foto bestellen (aus dem Rest des Stundenbudgets, auch bei `bildNachholen` aus) → `{queued, open, firmen?}` |
+| `POST /api/admin/imagegen/backfill` | Admin: Nachholen sofort – Meldungen, Zeitungsartikel, Firmensitze und Orte ohne Foto bestellen (aus dem Rest des Stundenbudgets, auch bei `bildNachholen` aus) → `{queued, open, firmen?, orte?}` |
 | `POST /api/admin/imagegen/:id` | Admin: `{op: 'reject', reason}` verwirft ein Bild (Meldung zeigt wieder das gezeichnete), `{op: 'regen'}` bestellt ein neues mit anderer Bildaufteilung |
 
 WebSocket: Rundruf `{type: 'newsImg', id, gimg, gtod}` sobald ein Foto zu einer Meldung fertig ist, `{type: 'newsImg', id, gimg: null}` nach dem Verwerfen.
@@ -1207,8 +1207,12 @@ In der Galerie hat ein Zeitungsbild `kind: 'zeitung'`, `ref: '<Ausgabe>|<Teil>'`
 Firmensitze (Art „Firmensitze“, ab 0.217.0): Aktion `geo` liefert je Firma mit Foto `himg: {day?, night?}` (`<sha256>.jpg`, Fotos zum
 aktuellen Zustand); Rundruf `{type: 'hqImg', sym, himg}` bei neuem Foto, Zustandswechsel oder nach dem Verwerfen (dann ohne die
 verworfene Tageszeit). Galerie: `kind: 'firmen'`, `ref: 'firma|<Kürzel>|<Stufe>|<normal|krise|bau>|<day|night>'`.
+Orte (Art „Orte“, ab 0.218.0): Aktion `geo` liefert `places: {regions: {<Region>: {landschaft?, ort?, wirtschaft?}}, towns: {<Stadt>: <sha256>.jpg}}`
+– nur vorhandene Fotos, Städte nur, solange dort eine Firma ihren Sitz hat; bei ausgeschaltetem `bildOrte` leere Objekte. Rundruf
+`{type: 'placeImg', region, view, file}` bzw. `{type: 'placeImg', town, file}` bei neuem Foto, `file: null` nach dem Verwerfen.
+Galerie: `kind: 'orte'`, `ref: 'ort|region|<Region>|<landschaft|ort|wirtschaft>'` bzw. `'ort|stadt|<Stadt>'`.
 Einstellungen (Abschnitt `news`, Gruppe „Bildmodell“): `bildOn`, `bildUrl`, `bildModel`, `bildKey` (geheim, maskiert), `bildSize`, `bildPerHour`,
-`bildTimeoutSec`, `bildNews`, `bildZeitung`, `bildNachholen`, `bildFirmen`, `bildOrte` (folgt), `bildCheckModel`, `bildCheckUrl`.
+`bildTimeoutSec`, `bildNews`, `bildZeitung`, `bildNachholen`, `bildFirmen`, `bildOrte` (Standard an: Ortsbilder), `bildCheckModel`, `bildCheckUrl`.
 Umgebung als Startwerte: `IMAGE_LLM_URL`, `IMAGE_LLM_MODEL`, `IMAGE_LLM_KEY`.
 
 ## Spielersuche und Vorschläge (`src/playersearch.js`, `src/routes/players.js`)

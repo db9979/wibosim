@@ -8468,6 +8468,21 @@ html[data-motion="reduce"] .map-pulse, html[data-motion="reduce"] .map-rot { ani
 }
 @media (prefers-reduced-motion: reduce) { .hq-rotor { animation: none; } }
 @media print { .hq-mapbtn, .map-chips { display: none; } }
+/* Ortsbilder vom Bildmodell (karte.js): Foto oben in der Detailtafel einer Region, Bild der Stadt neben dem Lageplan */
+.map-photo { margin: 8px 0 6px; min-width: 0; }
+.map-photo .ill { border-radius: 8px; }
+.map-photo figcaption { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; margin-top: 5px; }
+.map-pv { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.map-pvb { min-height: 34px; padding: 4px 10px; border: 1px solid var(--line); border-radius: var(--r-pill, 999px); background: var(--panel2, transparent); color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+.map-pvb[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-signal, #fff); font-weight: 600; }
+.map-pvb:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.hq-town { margin: 0; min-width: 0; max-width: 300px; }
+.hq-town .ill { border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.hq-town figcaption { margin-top: 4px; line-height: 1.3; overflow-wrap: anywhere; }
+.prt-has-hero .hq-fig.hq-prt .hq-town { flex: 0 0 100%; max-width: none; order: 3; }
+.prt-has-hero .hq-fig.hq-prt .hq-town > * { max-width: 320px; }
+@media (max-width: 760px) { .hq-town { max-width: 100%; } }
+@media print { .map-pv { display: none; } }
 
 /* ---------- Duell, Turnierbaum und Clan-Wappen (Team Grafik): Battle als Duellszene mit Tauziehen, grafischer
    K.-o.-Baum mit Pokal, Wappen-Baukasten und Wappen in Listen. Bewegung nur ohne „Bewegung reduzieren“. */

@@ -1,7 +1,8 @@
 // Karte von Wiborien und Firmensitz-Illustration in den Seiten: lädt die Kartendaten (Aktion „geo“, kurz
 // zwischengespeichert), liefert Karten als HTML-Text (mapHtml: Politik, Dialog „Karte von Wiborien“ aus „Mein Tag“),
 // den kleinen Lageplan (locatorHtml) und das Bild des Firmensitzes samt Lageplan (hqFigHtml: Firmenporträt,
-// öffentliche Firmenansicht, Meine Firma). Alle Bausteine sind reine Texte mit Zustand in diesem Modul, damit das
+// öffentliche Firmenansicht, Meine Firma). Ortsbilder vom Bildmodell (imagegen.js, Art „Orte“): oben in der Detailtafel einer
+// Region (drei Ansichten zum Umschalten) und neben dem Lageplan das Bild der Stadt des Firmensitzes. Alle Bausteine sind reine Texte mit Zustand in diesem Modul, damit das
 // Neuzeichnen der Seiten (patch/morph) sie nicht zurücksetzt; nach dem Laden der Daten werden Platzhalter ersetzt.
 import { hqTod } from './daytime.js';
 import { S } from './state.js';
@@ -11,7 +12,7 @@ import { markSvg, markColor } from './logos.js';
 import { wiboMapHtml, wiboMapSvg, regionView } from './art/map.js';
 import { setMapView } from './mapzoom.js';   // Zoom und Verschieben (Element wibo-karte)
 import { hq, hqStage, tierIdx, weatherOf } from './art/hq.js';
-import { illHtml, genUsable } from './art/ill.js';   // Bilder der Stufe 3 (gerastert, mit Wetter- und Bewegtbild-Ebene); Fotos vom Bildmodell
+import { illHtml, genUsable, genImgHtml } from './art/ill.js';   // Bilder der Stufe 3 (gerastert, mit Wetter- und Bewegtbild-Ebene); Fotos vom Bildmodell
 import { firmPlan, FIRM_STAGES } from './art/v3/firma.js';   // Firmensitz als Szene der Stufe 3
 import { rasterOk } from './art/v3/raster.js';
 import { REGIONS, regionOfHq, regionOfLabel } from './art/geodata.js';
@@ -58,10 +59,33 @@ export function mapHtml(id, opts = {}) {
   st.get(id).opts = opts;
   return frag(`map:${id}`, () => {
     const s = st.get(id);
-    const body = geo ? wiboMapHtml(geo, { ...s.opts, id }, { ...s, wx: mapWxOn() }) : '<p class="muted small map-load">Karte wird geladen …</p>';
+    const body = geo ? wiboMapHtml(geo, { ...s.opts, id }, { ...s, wx: mapWxOn(), photo: (k) => regionPhotoHtml(id, k) }) : '<p class="muted small map-load">Karte wird geladen …</p>';
     return `<div class="map-host" data-geo-frag="map:${id}">${body}</div>`;
   });
 }
+// ---------------------------------------------------------------- Ortsbilder
+/** Ansichten einer Region (imageprompt.js ORT_VIEWS) mit Namen und Bildbeschreibung */
+const VIEWS = [['landschaft', 'Landschaft', 'typische Landschaft'], ['ort', 'Ort', 'typisches Ortsbild'], ['wirtschaft', 'Wirtschaft', 'typische Wirtschaft']];
+/**
+ * Foto oben in der Detailtafel einer Region (geo.places.regions): eine der drei Ansichten, ohne eigene Wahl die des Spieltags
+ * (wechselt täglich), mit kleinen Knöpfen zum Umschalten. Kein Foto, Fotos am Gerät aus oder Foto lädt nicht: nichts.
+ */
+function regionPhotoHtml(id, k) {
+  const ph = geo?.places?.regions?.[k], R = REGIONS[k];
+  const avail = VIEWS.filter(([v]) => genUsable(ph?.[v]));
+  if (!avail.length || !R) return '';
+  const want = st.get(id)?.pv?.[k], def = VIEWS[(Number(geo?.day) || 0) % VIEWS.length][0];
+  const cur = avail.find(([v]) => v === want) ?? avail.find(([v]) => v === def) ?? avail[0];
+  const btns = avail.length > 1 ? `<span class="map-pv" role="group" aria-label="Ansicht des Fotos">${avail.map(([v, l]) => `<button type="button" class="map-pvb" data-act="mapPhoto" data-map="${esc(id)}" data-reg="${esc(k)}" data-view="${v}" aria-pressed="${v === cur[0]}">${esc(l)}</button>`).join('')}</span>` : '';
+  return `<figure class="map-photo" data-gen-box="">${genImgHtml(ph[cur[0]], { cls: 'map-photo-img', label: `Foto: ${cur[2]} der Region ${R.label}` })}<figcaption class="small"><span class="muted">${esc(cur[1])} · KI-Bild</span>${btns}</figcaption></figure>`;
+}
+/** Bild der Stadt des Firmensitzes (geo.places.towns) neben dem Lageplan; sonst '' */
+function townPhotoHtml(town) {
+  const file = town ? geo?.places?.towns?.[town] : null;
+  if (!genUsable(file)) return '';
+  return `<figure class="hq-town" data-gen-box="">${genImgHtml(file, { cls: 'hq-town-img', label: `Ortsbild von ${town}` })}<figcaption class="small muted">${esc(town)} · KI-Bild</figcaption></figure>`;
+}
+
 /** Detailtafel unter der Karte (schmale Ansicht) ins Bild holen, falls sie fast unter dem Bildschirmrand liegt */
 function showPanel(id) {
   const p = document.querySelector(`[data-geo-frag="map:${CSS.escape(id)}"] .map-panel`);
@@ -138,7 +162,7 @@ export function hqFigHtml(o) {
     const sites = (f?.sites ?? []).length > 1 ? f.sites.filter((x) => !x.main).map((x) => REGIONS[x.region]?.short).filter(Boolean) : (o.sites ?? []).slice(1);
     return `<figure class="hq-fig ${o.cls ?? ''}" data-geo-frag="${key}"><div class="hq-pic">${svg}</div>
       <div class="hq-side"><div class="hq-loc" data-act="wiboMapOpen" data-reg="${esc(region ?? '')}" data-sym="${esc(o.sym ?? '')}" title="Karte groß öffnen">${locatorHtml({ sym: o.sym, region, sites: o.sites ?? [] })}</div>
-      <div class="hq-info"><figcaption class="small"><b>${esc(['Garage', 'Kleines Büro', 'Bürohaus', 'Hochhaus', 'Campus'][stage])}</b>${R ? ` ${esc(R.dat)}` : ''}${sites.length ? `<span class="muted"> · weitere Standorte: ${esc(sites.join(', '))}</span>` : ''}${(o.crisis ?? f?.crisis) ? '<span class="down"> · in der Krise</span>' : ''}${(o.build ?? f?.build) ? '<span class="muted"> · Baustelle</span>' : ''}${photo ? '<span class="muted hq-ki"> · KI-Bild</span>' : ''}</figcaption>${factsHtml(o, f, sites)}
+      <div class="hq-info"><figcaption class="small"><b>${esc(['Garage', 'Kleines Büro', 'Bürohaus', 'Hochhaus', 'Campus'][stage])}</b>${R ? ` ${esc(R.dat)}` : ''}${sites.length ? `<span class="muted"> · weitere Standorte: ${esc(sites.join(', '))}</span>` : ''}${(o.crisis ?? f?.crisis) ? '<span class="down"> · in der Krise</span>' : ''}${(o.build ?? f?.build) ? '<span class="muted"> · Baustelle</span>' : ''}${photo ? '<span class="muted hq-ki"> · KI-Bild</span>' : ''}</figcaption>${factsHtml(o, f, sites)}${townPhotoHtml(f?.hq ?? o.hq ?? null)}
       <button type="button" class="btn ghost small hq-mapbtn" data-act="wiboMapOpen" data-reg="${esc(region ?? '')}" data-sym="${esc(o.sym ?? '')}" aria-label="Karte von Wiborien groß öffnen">Karte groß</button></div></div></figure>`;
   });
 }
@@ -177,16 +201,31 @@ export function initKarte() {
     if (h.day || h.night) f.himg = h; else delete f.himg;
     refresh(`hq:${f.sym}:`);
   });
-  // Fotos am Gerät an- oder abgeschaltet: Firmensitze neu
-  document.addEventListener('wibo:genphoto', () => refresh('hq:'));
+  // Ortsbild fertig oder verworfen (imagegen.js): Kartendaten, offene Detailtafel der Region bzw. Firmensitze ohne Neuladen
+  on('placeImg', (m) => {
+    if (!geo) return;
+    const p = (geo.places ??= { regions: {}, towns: {} });
+    const file = typeof m?.file === 'string' ? m.file : null;
+    if (REGIONS[m?.region] && VIEWS.some(([v]) => v === m.view)) {
+      const e = (p.regions[m.region] ??= {});
+      if (file) e[m.view] = file; else delete e[m.view];
+      for (const [id, s] of st) if (s.sel === m.region) redraw(id);
+    } else if (typeof m?.town === 'string' && m.town) {
+      if (file) p.towns[m.town] = file; else delete p.towns[m.town];
+      refresh('hq:');
+    }
+  });
+  // Fotos am Gerät an- oder abgeschaltet: Firmensitze und offene Detailtafeln neu
+  document.addEventListener('wibo:genphoto', () => { refresh('hq:'); for (const [id, s] of st) if (s.sel) redraw(id); });
   document.addEventListener('click', (e) => {
-    const a = e.target.closest?.('[data-act="mapLayer"], [data-act="mapReg"], [data-act="wiboMapOpen"], [data-act="mapWx"]');
+    const a = e.target.closest?.('[data-act="mapLayer"], [data-act="mapReg"], [data-act="wiboMapOpen"], [data-act="mapWx"], [data-act="mapPhoto"]');
     if (!a) return;
     e.preventDefault();
     if (a.dataset.act === 'mapWx') { toggleMapWx(); return; }
     if (a.dataset.act === 'wiboMapOpen') { openMap(a.dataset.layer || 'firmen', { sel: a.dataset.reg, focus: a.dataset.sym }); return; }
     const s = st.get(a.dataset.map);
     if (!s) return;
+    if (a.dataset.act === 'mapPhoto') { s.pv = { ...s.pv, [a.dataset.reg]: a.dataset.view }; redraw(a.dataset.map, `.map-pvb[data-view="${a.dataset.view}"]`); return; }
     if (a.dataset.act === 'mapLayer') { s.layer = a.dataset.layer; redraw(a.dataset.map, `[data-act="mapLayer"][data-layer="${a.dataset.layer}"]`); }
     else {
       const r = a.dataset.reg || null, fromList = !!a.closest('.map-rank'), prev = s.sel;

@@ -169,6 +169,17 @@ function photoHtml(p, o) {
   const tag = o.tag ?? 'span';
   return `<${tag} class="ill ill-on ill-gen${o.cls ? ` ${o.cls}` : ''}" role="img" aria-label="${esc(o.label ?? sceneLabel(basePlan(p)))}" data-ill="${esc(k)}" data-gimg="${esc(p.gimg)}" data-wfx-w=""${o.eager || o.big ? ' data-v3-big=""' : ''}><img class="ill-img ill-gimg" src="/img/gen/${esc(p.gimg)}" alt="" loading="${o.eager ? 'eager' : 'lazy'}" decoding="async" draggable="false"></${tag}>`;
 }
+/**
+ * Foto vom Bildmodell ohne gezeichneten Ersatz (Ortsbilder, imagegen.js Art „Orte“): gleiche Darstellung wie photoHtml
+ * (lazy, ohne Wetterebene, data-wfx-w), aber ohne Plan. Nicht zeigbar → ''. Lädt das Foto nicht, verschwindet der
+ * umgebende Rahmen mit data-gen-box (samt Bildunterschrift und Knöpfen) bzw. das Bild selbst – es bleibt nichts zurück.
+ * o: {cls, tag, label}
+ */
+export function genImgHtml(file, o = {}) {
+  if (!genUsable(file)) return '';
+  const tag = o.tag ?? 'span';
+  return `<${tag} class="ill ill-on ill-gen${o.cls ? ` ${o.cls}` : ''}" role="img" aria-label="${esc(o.label ?? 'Foto')}" data-gimg="${esc(file)}" data-gen-only="" data-wfx-w=""><img class="ill-img ill-gimg" src="/img/gen/${esc(file)}" alt="" loading="lazy" decoding="async" draggable="false"></${tag}>`;
+}
 /** Foto lädt nicht: Platzhalter durch die gezeichnete Szene ersetzen */
 function photoFail(el) {
   const p = plans.get(el.dataset.ill);
@@ -228,6 +239,8 @@ const retried = new Map();
 if (hasDom) addEventListener('error', (e) => {
   const img = e.target;
   if (!(img instanceof HTMLImageElement) || !img.classList.contains('ill-img')) return;
+  const only = img.closest('.ill[data-gen-only]');
+  if (only) { gfail.set(only.dataset.gimg, Date.now()); (only.closest('[data-gen-box]') ?? only).remove(); return; }
   const el = img.closest('.ill[data-ill]');
   if (!el) return;
   if (el.hasAttribute('data-gimg')) { photoFail(el); return; }
