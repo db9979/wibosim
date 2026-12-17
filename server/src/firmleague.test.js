@@ -222,6 +222,8 @@ test('Vorkaufsvorsprung: Teilangebot bis unter 30 %, anteilig, Sitz und Stimme; 
   stake(Q, T.s, 5);
   const q0 = Q.positions[T.s.symbol].qty;
   const nd0 = Bd.s.fund.bs.nd;
+  // zufällige Konzernangebote der Simulation aus den Testtagen nicht mit dieser Übernahme vermischen
+  if (g.corp?.offers) g.corp.offers = g.corp.offers.filter((x) => ![T.s.symbol, Bd.s.symbol].includes(x.target) && ![T.s.symbol, Bd.s.symbol].includes(x.bidder));
   const off = g.firm.league.bid(H, { prem: 12 });
   assert.equal(off.target, T.s.symbol);
   assert.equal(off.bidder, Bd.s.symbol);
