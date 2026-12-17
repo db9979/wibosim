@@ -117,6 +117,8 @@ export function kurierModel(g, p, { now = g.clock?.now?.() ?? Date.now(), snap =
     return {
       plan, kicker: plain(x.kicker), title: clip(x.title, 159), when: Number.isFinite(x.ts) ? `${WD[wdOf(tzParts(x.ts, tz))]} ${hm(x.ts, tz)}` : '',
       caption: plan ? clip(sceneCaption(plan), 160) : '',
+      // Foto vom Bildmodell (imagegen.js) nur zum Aufmacher; pdf.js setzt es in Graustufen über den Text
+      ...(i === 0 && x.gimg ? { photo: x.gimg } : {}),
       text: lead ? clip(issue.lead.text, 900) : '',
       stock: s ? { symbol: sym, name: s.name, ...q } : null,
     };

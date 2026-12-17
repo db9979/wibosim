@@ -174,7 +174,7 @@ export function openSettings(opt = {}) {
         ${motionPrefHtml()}
         ${wxPrefHtml()}
         <label class="check"><input type="checkbox" id="sGenPhoto" ${genOn() ? 'checked' : ''}> Fotos vom Bildmodell
-          <small class="muted block">Zeigt bei Meldungen Fotos, die ein Bildmodell erzeugt hat, sofern vorhanden. Aus: immer die gezeichneten Bilder.</small></label>
+          <small class="muted block">Zeigt bei Meldungen und auf der Titelseite der Zeitung Fotos, die ein Bildmodell erzeugt hat, sofern vorhanden. Aus: immer die gezeichneten Bilder.</small></label>
       </fieldset>
       </div><div class="set-col">
       <fieldset><legend>Passwort ändern</legend>

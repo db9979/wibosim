@@ -10,9 +10,11 @@
 // Farbe sparsam: Schwarz, ein dunkles Rot für Rubriken und Verluste, ein dunkles Grün für Gewinne, helles Grau als Fläche –
 // auf Farb-E-Ink gut sichtbar, auf dem reMarkable 2 werden daraus Grautöne.
 // Bilder: farbige JPEGs aus dem Zeichner (sceneart.js sceneJpeg) in der Auflösung des Geräts; fehlt ein Bild, steht der Text
-// ohne Bild da.
+// ohne Bild da. Hat der Aufmacher ein Foto vom Bildmodell (imagegen.js), steht an seiner Stelle das Foto – in Graustufen mit
+// angehobenem Kontrast (einkPhoto), im selben Rahmen wie das gezeichnete Bild.
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { FONT_DIR } from '../eink/fontmetrics.js';
 
 /** Geräte: Bildschirm in Pixeln, Auflösung, Farbe; Satzwerte je Gerät */
@@ -559,9 +561,52 @@ export function kurierImages(m, dev) {
   const full = (pageSize(dev)[0] - 2 * d.m);
   const col = (full - (d.cols - 1) * d.gap) / d.cols;
   const out = [];
-  if (m.lead?.plan) out.push({ key: 'lead', plan: m.lead.plan, w: pxFor(dev, full), h: Math.round(pxFor(dev, full) / leadWH(dev)) });
+  if (m.lead?.plan || m.lead?.photo) out.push({ key: 'lead', plan: m.lead.plan ?? null, photo: m.lead.photo ?? null, w: pxFor(dev, full), h: Math.round(pxFor(dev, full) / leadWH(dev)) });
   m.stories.forEach((s, i) => { if (s.plan) out.push({ key: `s${i}`, plan: s.plan, w: pxFor(dev, col), h: Math.round(pxFor(dev, col) / STORY_WH) }); });
   return out;
+}
+
+const require = createRequire(import.meta.url);
+let jpegLib = null;
+/**
+ * Foto vom Bildmodell (JPEG) für E-Ink: mittig auf das Seitenverhältnis w : h zugeschnitten, höchstens w Pixel breit (nie
+ * vergrößert, pdfkit skaliert), Graustufen (Luminanz), Kontrast gestreckt (1 %- bis 99 %-Perzentil) und Mitteltöne leicht
+ * aufgehellt – E-Ink zeigt dunkle Töne sonst zu flach. → JPEG (Qualität 85)
+ */
+export function einkPhoto(buf, w, h) {
+  jpegLib ??= require('jpeg-js');
+  const src = jpegLib.decode(buf, { useTArray: true, formatAsRGBA: true, maxResolutionInMP: 24, maxMemoryUsageInMB: 256 });
+  const sw = src.width, sh = src.height, sp = src.data;
+  const ar = w / h;
+  let cw = sw, ch = Math.round(sw / ar);
+  if (ch > sh) { ch = sh; cw = Math.round(sh * ar); }
+  const ox = (sw - cw) >> 1, oy = (sh - ch) >> 1;
+  const ow = Math.max(1, Math.min(Math.round(w), cw)), oh = Math.max(1, Math.round(ow / ar));
+  const gray = new Float32Array(ow * oh);
+  const hist = new Uint32Array(256);
+  for (let y = 0; y < oh; y++) {
+    const y0 = oy + Math.floor((y * ch) / oh), y1 = Math.max(y0 + 1, oy + Math.floor(((y + 1) * ch) / oh));
+    for (let x = 0; x < ow; x++) {
+      const x0 = ox + Math.floor((x * cw) / ow), x1 = Math.max(x0 + 1, ox + Math.floor(((x + 1) * cw) / ow));
+      let sum = 0, n = 0;
+      for (let yy = y0; yy < y1; yy++) {
+        for (let xx = x0; xx < x1; xx++) { const o = (yy * sw + xx) * 4; sum += 0.2126 * sp[o] + 0.7152 * sp[o + 1] + 0.0722 * sp[o + 2]; n++; }
+      }
+      const v = sum / n;
+      gray[y * ow + x] = v;
+      hist[Math.min(255, Math.round(v))]++;
+    }
+  }
+  const pick = (q) => { let acc = 0; const t = q * ow * oh; for (let i = 0; i < 256; i++) { acc += hist[i]; if (acc >= t) return i; } return 255; };
+  let lo = pick(0.01), hi = pick(0.99);
+  if (hi - lo < 24) { lo = Math.max(0, lo - 12); hi = Math.min(255, hi + 12); }
+  const out = Buffer.alloc(ow * oh * 4);
+  for (let i = 0; i < ow * oh; i++) {
+    const t = Math.max(0, Math.min(1, (gray[i] - lo) / (hi - lo)));
+    const v = Math.round(255 * t ** 0.85);
+    out[i * 4] = v; out[i * 4 + 1] = v; out[i * 4 + 2] = v; out[i * 4 + 3] = 255;
+  }
+  return Buffer.from(jpegLib.encode({ data: out, width: ow, height: oh }, 85).data);
 }
 
 /**
@@ -632,7 +677,7 @@ function drawKurier(L, m, imgs, marks) {
     const img = imgs.lead;
     if (img) {
       const ih = L.fullW / leadWH(L.dev);
-      const cap = lead.caption ? `Bild: ${lead.caption}` : '';
+      const cap = lead.caption ? `${lead.photo ? 'KI-Bild' : 'Bild'}: ${lead.caption}` : lead.photo ? 'KI-Bild' : '';
       const cs = z(5.8);
       const capH = cap ? cs * 1.35 : 0;
       L.span(ih + capH + z(5), (x, y, w) => {

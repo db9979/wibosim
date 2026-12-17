@@ -1,19 +1,24 @@
-# Bildmodell: Fotos zu Meldungen
+# Bildmodell: Fotos zu Meldungen und zur Zeitung
 
-Stufe 1: Meldungen der Nachrichtenliste bekommen ein Foto von einem Bildmodell statt der gezeichneten Szene. Zeitung,
-Firmensitze sowie Karte und Orte haben schon Schalter in den Einstellungen, erzeugen aber noch keine Bilder (folgt).
+Stufe 1 (0.213.0): Meldungen der Nachrichtenliste bekommen ein Foto von einem Bildmodell statt der gezeichneten Szene.
+Stufe 2 (0.214.0): Die Titelseite der Schlussglocke (Aufmacher und bis zu zwei Nebengeschichten je Ausgabe) bekommt Fotos,
+der Wiborische Kurier (reMarkable) setzt das Foto des Aufmachers in Graustufen. Firmensitze sowie Karte und Orte haben
+schon Schalter in den Einstellungen, erzeugen aber noch keine Bilder (folgt).
 
 Das Spiel braucht das Bildmodell nie: Ist es aus, nicht erreichbar, zu langsam, über dem Stundenbudget, die Sicherung
 ausgelöst, die Datei unbrauchbar oder ein Bild verworfen, zeigt das Spiel wie bisher die gezeichneten Bilder (`public/js/art`).
 
 Code: `server/src/imagegen.js` (Dienst), `server/src/imageprompt.js` (Beschreibung), `server/src/routes/imagegen.js` (Routen),
-`server/public/js/adminbild.js` (Admin-Bereich), `server/public/js/art/ill.js` (Anzeige im Spiel). Tests: `server/src/imagegen.test.js`.
+`server/public/js/adminbild.js` (Admin-Bereich), `server/public/js/art/ill.js` (Anzeige im Spiel), `server/public/js/press.js`
+(Titelseite der Zeitung), `server/public/js/art/newsart.js` (`articleSpec`, `frontSpecs`: Bildpläne der Titelseite, gemeinsam für
+Spiel, Server und E-Ink), `server/src/remarkable/pdf.js` (`einkPhoto`, Kurier). Tests: `server/src/imagegen.test.js` (Stufe 1),
+`server/src/imagegen2.test.js` (Zeitung und Kurier).
 
 ## Ablauf
 
 1. Eine Meldung erscheint in der Nachrichtenliste (`game.addNews`, nur sichtbare Meldungen; unsichtbare echte Meldungen
    bekommen kein Bild). Ist das Bildmodell an und die Art „Meldungen“ eingeschaltet, kommt ein Auftrag in die Warteschlange.
-2. Die Warteschlange arbeitet **eine Anfrage zur Zeit** ab, nach Vorrang (Testbild, Neu erzeugen, Meldungen, später Zeitung,
+2. Die Warteschlange arbeitet **eine Anfrage zur Zeit** ab, nach Vorrang (Testbild, Neu erzeugen, Meldungen, Zeitung, später
    Firmensitze, Orte). Aufträge älter als zwei Stunden verfallen, höchstens 40 warten.
 3. Aus der Meldung wird der Szenenplan berechnet wie im Spiel (`newsSpec` und `planScene`, Variante 0) und daraus die
    Beschreibung (`imageprompt.js`).
@@ -27,6 +32,42 @@ Code: `server/src/imagegen.js` (Dienst), `server/src/imageprompt.js` (Beschreibu
 7. Optional Prüfmodell (siehe unten). Abgelehnt → einmal neu mit anderer Bildaufteilung, dann bleibt das gezeichnete Bild.
 8. Speichern in der Tabelle `genimages`. Die Meldung bekommt `gimg = '<sha256>.jpg'` und `gtod` (Tageszeit/Wetter der
    Beschreibung), der Spielstand wird als geändert markiert, alle Browser bekommen `{type: 'newsImg', id, gimg, gtod}`.
+
+## Zeitung (Stufe 2)
+
+1. Eine Ausgabe der Schlussglocke erscheint (`press.js` `publish`, auch Vorab-, Wochenend-, Sonntags-, Feiertags-, Morgen-
+   und Firmenausgabe). Sobald ihre Texte stehen (Vorlage bzw. Modelltexte, `ready`), ruft die Zeitung `imagegen.onPaper`.
+   Ist das Bildmodell an und die Art „Zeitung“ eingeschaltet, kommt je Bild der Titelseite ein Auftrag in die Warteschlange:
+   der Aufmacher (`x.lead`) und bis zu zwei Nebengeschichten (erste zwei von `politics, events, players, pop, budget, feature,
+   weekend` mit Überschrift und Text) – genau die Bilder, die `frontHtml` im Spiel zeigt. `ref = '<Ausgabe>|lead'` bzw.
+   `'<Ausgabe>|<Rubrik>'`, Vorrang nach den Meldungen.
+2. Der Szenenplan entsteht wie im Spiel: `frontSpecs` (Startwert `<Ausgabe>|lead` bzw. `<Ausgabe>|<Rubrik>`, Kategorie
+   Firmen/Börse bzw. nach Rubrik, Stimmung aus dem Index, bei Ereignissen und Bevölkerung nie freundlich) und `articleSpec`
+   (Bildbezug aus Kicker, Überschrift und Text über `newsmatch.js`). Daraus die Beschreibung wie bei Meldungen; Überschrift
+   und Text wählen nur das Motiv, kein Wort davon geht in die Beschreibung. Die Prüfung auf Namen der echten Welt gilt ebenso.
+3. Das Foto hängt am Artikel (`gimg`, `gtod`, im Spielstand der Zeitung); Rundruf
+   `{type: 'paperImg', id: <Ausgabe>, key: 'lead'|<Rubrik>, gimg, gtod}`. Der Artikel wird beim Anhängen neu gesucht (die
+   Modelltexte ersetzen Artikel-Objekte); passt seine Szene nicht mehr (Ausgabe inzwischen neu gesetzt), bekommt er das Bild
+   nicht, und der neue Artikel wird neu bestellt.
+4. Keine doppelten Aufträge: Ein Artikel mit Foto, ein wartender oder laufender Auftrag für dieselbe `ref` wird nicht neu
+   bestellt. Wird eine Ausgabe neu gesetzt (z. B. Vorab- und danach Abendausgabe desselben Tags, gleiche Kennung), bekommt ein
+   Artikel mit **derselben Szene** (erster Satz der Beschreibung: Motiv, Ort, Licht, Ausschnitt, Stimmung) das vorhandene Bild
+   sofort und ohne Anfrage – auch eine neu erzeugte Variante. Hat die Spielleitung das Bild dieser Szene verworfen, wird es
+   nicht neu bestellt. Ändert sich die Szene, gibt es ein neues Bild.
+5. Galerie: Art „Zeitung“ mit der Überschrift des Artikels; „Verwerfen“ nimmt `gimg`/`gtod` vom Artikel und schickt
+   `{type: 'paperImg', id, key, gimg: null}`, „Neu erzeugen“ bestellt eine andere Bildaufteilung (ersetzt das alte Bild),
+   solange die Ausgabe im Archiv ist.
+6. Pflege wie bei Meldungen: nach 30 Tagen gelöscht; Artikel, deren Bild nicht mehr da ist, zeigen wieder die Zeichnung.
+
+Im Spiel (`public/js/press.js` `frontHtml`): Die Pläne kommen aus `frontSpecs`, `genPlan` (`art/ill.js`) hängt das Foto an,
+`illHtml` zeigt es wie bei Meldungen (Wetterebene, Rückfall auf die Zeichnung, wenn es nicht lädt; Spieler-Einstellung
+„Fotos vom Bildmodell“). Bildunterschrift dann „KI-Bild: Redaktion“ statt „Illustration: Redaktion“. `paperImg`
+aktualisiert die offene Ausgabe ohne Neuladen. Die Titelblätter im Archiv haben keine Bilder.
+
+Wiborischer Kurier (reMarkable, `remarkable/kurier.js`, `pdf.js`): Hat der Aufmacher ein Foto (Aufmacher der Schlussglocke
+oder Meldung mit `gimg`), steht es im Rahmen des gezeichneten Bilds über der Schlagzeile – Graustufen, Kontrast gestreckt,
+für E-Ink (`einkPhoto`, jpeg-js), Bildunterschrift „KI-Bild: …“. Ohne Foto bleibt die Ausgabe wie bisher. Siehe
+[REMARKABLE.md](REMARKABLE.md).
 
 ## Beschreibung (Prompt)
 
@@ -58,7 +99,8 @@ Im Admin-Bereich **Bildmodell** (und unter Einstellungen → Nachrichten & KI �
 | `bildPerHour` | 30 | Stundenbudget (alle Anfragen ans Bildmodell inkl. zweiter Versuch und Testbild) |
 | `bildTimeoutSec` | 120 | Zeitlimit je Bild |
 | `bildNews` | an | Bilder für Meldungen |
-| `bildZeitung`, `bildFirmen`, `bildOrte` | aus | folgen (noch ohne Wirkung) |
+| `bildZeitung` | an | Bilder für die Titelseite der Zeitung (Stufe 2; wie `bildNews` an, gebremst durch `bildOn` und das Stundenbudget). Bestehende Installationen, deren `settings.json` den alten Wert `false` enthält, schalten es im Admin-Bereich ein. |
+| `bildFirmen`, `bildOrte` | aus | folgen (noch ohne Wirkung) |
 | `bildCheckModel` | leer | Prüfmodell mit Bildverständnis; leer = keine automatische Prüfung |
 | `bildCheckUrl` | leer | Endpunkt des Prüfmodells; leer = derselbe wie beim Bildmodell, gleicher Schlüssel |
 
@@ -100,10 +142,11 @@ werden bereinigt) und nicht im Diagnose-Export (dort nur „gesetzt“/„leer�
 
 ## Speicher
 
-Tabelle `genimages` (`store.js`, steckt in jeder Sicherung): `id, key, kind, ref (Kennung der Meldung), sha256, bytes (JPEG),
+Tabelle `genimages` (`store.js`, steckt in jeder Sicherung): `id, key, kind ('news'|'zeitung'|'test'), ref (Kennung der Meldung
+bzw. '<Ausgabe>|<Teil>'), sha256, bytes (JPEG),
 prompt, status ('ok'|'verworfen'|'fehler'), checkedBy ('auto'|'admin'|null), reason, created, ms, variant, tod`. Verworfene
-Bilder verlieren sofort ihre Bytes. Bilder zu Meldungen werden nach 30 Tagen gelöscht, Testbilder nach einem Tag (stündliche
-Pflege); Meldungen, deren Bild nicht mehr da ist, zeigen wieder die Zeichnung. `gimg`/`gtod` stehen an der Meldung im
+Bilder verlieren sofort ihre Bytes. Bilder zu Meldungen und zur Zeitung werden nach 30 Tagen gelöscht, Testbilder nach einem Tag (stündliche
+Pflege); Meldungen und Zeitungsartikel, deren Bild nicht mehr da ist, zeigen wieder die Zeichnung. `gimg`/`gtod` stehen an der Meldung bzw. am Artikel im
 Spielstand und überstehen einen Neustart.
 
 ## Endpunkte

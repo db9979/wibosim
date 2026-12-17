@@ -2,8 +2,8 @@
 // (IntersectionObserver), Zwischenspeicher der fertigen SVG-Zeichenketten (LRU). Für Meldungen: Bildpläne mit
 // Abstand zu den Nachbarn und einem kleinen Gedächtnis je Gerät (localStorage), damit ein Bild stabil bleibt.
 import { renderScene, sceneLabel, planScene, TODS } from './scene.js';
-import { planFeed, newsSpec, comboOf } from './newsart.js';
-import { matchNews, setFirmNames } from './newsmatch.js';
+import { planFeed, newsSpec, comboOf, articleSpec } from './newsart.js';
+import { setFirmNames } from './newsmatch.js';
 import { newsCat } from '../newscat.js';
 import { S } from '../state.js';
 import { uid, esc, store } from '../util.js';
@@ -148,6 +148,8 @@ const gfail = new Set();   // Fotos, die nicht geladen werden konnten (bis zum N
 const GEN_RE = /^[0-9a-f]{64}\.jpg$/;
 /** Plan mit Foto (gimg) aus einer Meldung; ohne gültiges Foto der Plan unverändert */
 const withGen = (p, n) => (p && n?.gimg && GEN_RE.test(n.gimg) ? { ...p, gimg: n.gimg, gtod: TODS[n.gtod] ? n.gtod : p.tod } : p);
+/** Plan mit dem Foto eines Artikels (Zeitung: a.gimg, a.gtod); ohne Foto der Plan unverändert. illHtml zeigt dann das Foto */
+export const genPlan = withGen;
 /** gezeichneter Plan zu einem Plan mit Foto */
 function basePlan(p) { const b = { ...p }; delete b.gimg; delete b.gtod; return b; }
 /** Merkdaten der Wetterebene über dem Foto (ohne Ankerpunkte der Zeichnung) */
@@ -293,8 +295,5 @@ export const resized = (p, _w, _h) => p;
  */
 export function articlePlan(a, { seed, category, mood = 0, w = 320, h = 180 } = {}) {
   const sec = a?.symbol ? sectorMap().get(a.symbol) : null;
-  const n = { id: seed ?? a?.title ?? '', title: `${a?.kicker ?? ''} ${a?.title ?? ''}`, text: a?.text ?? '', symbol: a?.symbol ?? null, sentiment: mood };
-  const mt = matchNews(n, { sector: sec?.sector, name: sec?.name });
-  if (mt.fallback) return planScene({ seed: n.id, category: category ?? 'generic', mood, w, h });
-  return planScene({ seed: n.id, category: mt.motifs[0].split(':')[0], mood, w, h, motifs: mt.motifs, bgs: mt.bgs ?? undefined, tods: mt.tods ?? undefined, cue: mt.cue, topic: mt.topic, desc: mt.desc || undefined });
+  return planScene({ ...articleSpec(a, { seed, category, mood, sector: sec?.sector, name: sec?.name }), w, h });
 }

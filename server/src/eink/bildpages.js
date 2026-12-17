@@ -31,9 +31,11 @@ const HOUR = 3_600_000;
 const plain = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const strength = (n) => Math.abs(Number(n.sentiment) || 0) + (/Ad-hoc/i.test(String(n.source ?? '')) ? 0.5 : 0) + Math.min(1, Number(n.analysis?.strength) || 0) * 0.5;
 
+/** Foto vom Bildmodell zu Meldung oder Artikel (imagegen.js), falls da: {gimg} – für die Papier-Ausgaben (remarkable/kurier.js) */
+const gimgOf = (x) => (typeof x?.gimg === 'string' && /^[0-9a-f]{64}\.jpg$/.test(x.gimg) ? { gimg: x.gimg } : {});
 /**
  * Auswahl des Tages: Titelbild der neuesten Ausgabe (höchstens 36 Stunden alt), dann die stärksten Meldungen der letzten
- * 24 Stunden aus Wiborien – je Motiv nur einmal. [{ref, kicker, title, when}]
+ * 24 Stunden aus Wiborien – je Motiv nur einmal. [{ref, kicker, title, when, gimg?}]
  */
 export function dayScenes(g, now = Date.now()) {
   const out = [], seen = new Set();
@@ -46,13 +48,13 @@ export function dayScenes(g, now = Date.now()) {
   };
   const issue = (g.press?.issues ?? []).find((x) => x && x.kind !== 'firmen' && x.lead?.title);
   if (issue && Number.isFinite(issue.ts) && now - issue.ts < 36 * HOUR) {
-    add(leadPlan(g, issue), { kicker: `${plain(issue.name) || 'Die Schlussglocke'} · Aufmacher`, title: plain(issue.lead.title).slice(0, 160), ts: issue.ts });
+    add(leadPlan(g, issue), { kicker: `${plain(issue.name) || 'Die Schlussglocke'} · Aufmacher`, title: plain(issue.lead.title).slice(0, 160), ts: issue.ts, ...gimgOf(issue.lead) });
   }
   const news = (g.news ?? []).filter((n) => n && n.title && n.real !== true && Number.isFinite(n.ts) && n.ts <= now + 60_000 && now - n.ts < 24 * HOUR).slice(0, 80)
     .map((n, i) => ({ n, i, s: strength(n) })).sort((a, b) => b.s - a.s || b.n.ts - a.n.ts || a.i - b.i);
   for (const { n } of news) {
     if (out.length >= BILDER_MAX) break;
-    add(newsScenePlan(g, n), { kicker: n.symbol ? `Meldung · ${n.symbol}` : 'Meldung', title: plain(n.title).slice(0, 160), ts: n.ts });
+    add(newsScenePlan(g, n), { kicker: n.symbol ? `Meldung · ${n.symbol}` : 'Meldung', title: plain(n.title).slice(0, 160), ts: n.ts, ...gimgOf(n) });
   }
   return out;
 }

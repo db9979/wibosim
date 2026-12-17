@@ -68,7 +68,7 @@ import { seal, open, secretReady, keyId } from '../secretbox.js';
 import { tzParts, isTradingDate } from '../calendar.js';
 import { exchangeCode, runRmapi, withRmapiDir, cleanStale, rmapiBin, configText, parseConfig, RmError, kindText, CONNECT_URL, CALL_TIMEOUT_MS } from './rmapi.js';
 import { kurierModel, wochenplanModel, whySnapshot, isoWeek } from './kurier.js';
-import { DEVICES, DEVICE_IDS, kurierImages, pdfReady } from './pdf.js';
+import { DEVICES, DEVICE_IDS, kurierImages, pdfReady, einkPhoto } from './pdf.js';
 import { abendModel, wochenberichtModel, mappeModel, prospektModel, hvModel, vorstandModel } from './docs.js';
 import { renderPdf } from './pdfjob.js';
 import { handbuchEpub } from './epub.js';
@@ -516,7 +516,12 @@ export class Remarkable {
       case 'kurier':
         m = kurierModel(g, p, { now, snap: this.snap });
         for (const x of kurierImages(m, dev)) {
-          try { imgs[x.key] = await sceneJpeg(x.plan, x.w, x.h); } catch { imgs[x.key] = null; }
+          // Foto vom Bildmodell zum Aufmacher (imagegen.js): in Graustufen für E-Ink; geht das nicht, das gezeichnete Bild
+          if (x.photo) {
+            try { const raw = g.imagegen?.file?.(x.photo); if (raw) { imgs[x.key] = einkPhoto(raw, x.w, x.h); continue; } } catch { /* gezeichnetes Bild */ }
+            delete m.lead.photo;
+          }
+          try { imgs[x.key] = x.plan ? await sceneJpeg(x.plan, x.w, x.h) : null; } catch { imgs[x.key] = null; }
         }
         break;
       case 'woche': m = wochenplanModel(g, p, { now }); break;

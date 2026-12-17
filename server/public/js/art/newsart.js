@@ -75,6 +75,36 @@ export function newsSpec(n, o = {}) {
   return { seed, category: cat, mood, sector: sec, motifs: mt.motifs, bgs: mt.bgs ?? undefined, tods: mt.tods ?? undefined, cue: mt.cue, topic: mt.topic, desc: mt.desc || undefined, fam: mt.fam, level: mt.level, fallback: mt.fallback };
 }
 
+/**
+ * Startwert, Motive und Stimmung eines Zeitungsartikels für planScene() (articlePlan im Spiel, articleScenePlan am E-Ink,
+ * Bildmodell am Server): Bildbezug aus Kicker, Überschrift und Text (newsmatch.js); passt nichts, die vorgegebene Kategorie.
+ * o: { seed, category, mood, sector, name }
+ */
+export function articleSpec(a, { seed, category, mood = 0, sector, name } = {}) {
+  const n = { id: seed ?? a?.title ?? '', title: `${a?.kicker ?? ''} ${a?.title ?? ''}`, text: a?.text ?? '', symbol: a?.symbol ?? null, sentiment: mood };
+  const mt = matchNews(n, { sector, name });
+  if (mt.fallback) return { seed: n.id, category: category ?? 'generic', mood };
+  return { seed: n.id, category: mt.motifs[0].split(':')[0], mood, motifs: mt.motifs, bgs: mt.bgs ?? undefined, tods: mt.tods ?? undefined, cue: mt.cue, topic: mt.topic, desc: mt.desc || undefined };
+}
+
+/** Titelseite der Schlussglocke: Rubrik → Kategorie der Nebengeschichten, Reihenfolge der Nebengeschichten */
+export const FRONT_CAT = { politics: 'politik', events: 'krise', players: 'sport', pop: 'proteste', budget: 'politik', feature: 'firmen', weekend: 'boerse', week: 'boerse', next: 'boerse' };
+export const FRONT_KEYS = ['politics', 'events', 'players', 'pop', 'budget', 'feature', 'weekend'];
+/**
+ * Bilder der Titelseite einer Ausgabe (press.js frontHtml im Spiel, imagegen.js am Server): Aufmacher und bis zu zwei
+ * Nebengeschichten mit Startwert, Kategorie und Stimmung. → [{key: 'lead'|Rubrik, a: Artikel, seed, category, mood}]
+ */
+export function frontSpecs(x) {
+  const lead = x?.lead;
+  if (!lead || typeof lead !== 'object') return [];
+  const mood = Math.max(-1, Math.min(1, (Number(x.index?.change) || 0) / 1.5));
+  const out = [{ key: 'lead', a: lead, seed: `${x.id}|lead`, category: lead.symbol ? 'firmen' : 'boerse', mood }];
+  for (const k of FRONT_KEYS.filter((k) => x[k]?.title && x[k]?.text).slice(0, 2)) {
+    out.push({ key: k, a: x[k], seed: `${x.id}|${k}`, category: FRONT_CAT[k] ?? 'generic', mood: k === 'events' || k === 'pop' ? Math.min(0, mood) : mood * 0.5 });
+  }
+  return out;
+}
+
 /** Kennzeichen einer Kombination (Motiv, Hintergrund, Palette, Tageszeit) */
 export const comboOf = (p) => ({ m: `${p.cat}:${p.motif}`, bg: p.bg, pal: p.pal, tod: p.tod });
 /** zu ähnlich? gleiches Motiv mit gleichem Hintergrund oder gleicher Palette, oder gleicher Hintergrund mit gleicher Palette */

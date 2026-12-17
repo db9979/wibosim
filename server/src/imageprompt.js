@@ -6,7 +6,8 @@
 // (wibonews.js), und Namen würde das Modell als Schrift ins Bild setzen. Die fertige Beschreibung läuft zusätzlich durch die
 // Prüfung auf Namen der echten Welt (kicheck.js REAL); bei einem Treffer gilt eine neutrale Ersatzbeschreibung.
 import { planScene, TODS } from '../public/js/art/scene.js';
-import { newsSpec } from '../public/js/art/newsart.js';
+import { newsSpec, articleSpec, frontSpecs } from '../public/js/art/newsart.js';
+import { setFirmNames } from '../public/js/art/newsmatch.js';
 import { newsCat } from '../public/js/newscat.js';
 import { REAL } from './kicheck.js';
 
@@ -225,8 +226,38 @@ export function promptFor(plan, { variant = 0 } = {}) {
  * gelangt davon kein Wort.
  */
 export function newsPlanFor(n, stocks = null) {
+  syncNames(stocks);
   const st = n?.symbol && typeof stocks?.get === 'function' ? stocks.get(n.symbol) : null;
   let spec;
   try { spec = newsSpec(n, { sector: st?.sector, name: st?.name, cat: newsCat(n) }); } catch { spec = { seed: String(n?.id ?? ''), category: 'generic', mood: 0 }; }
   return planScene({ ...spec, variant: 0, w: 320, h: 180 });
+}
+
+/** Teil der Beschreibung, der die Szene festlegt (erster Satz: Motiv, Ort, Licht, Ausschnitt, Stimmung) – ohne Bildaufteilung */
+export const sceneOf = (prompt) => String(prompt ?? '').split('.')[0];
+
+// Firmennamen an den Bildbezug geben (Wörter im Namen zählen nicht als Thema) – wie im Spiel (ill.js) und am E-Ink (sceneart.js)
+let namesSig = '';
+function syncNames(stocks) {
+  if (typeof stocks?.values !== 'function') return;
+  const list = [];
+  for (const s of stocks.values()) if (s && (s.kind === 'stock' || !s.kind) && s.name) list.push(s.name);
+  const sig = `${list.length}|${list[0] ?? ''}|${list.at(-1) ?? ''}`;
+  if (sig !== namesSig) { namesSig = sig; setFirmNames(list); }
+}
+
+/**
+ * Bilder der Titelseite einer Ausgabe der Schlussglocke wie im Spiel (press.js frontHtml: frontSpecs, articlePlan mit
+ * Startwert „<Ausgabe>|lead“ bzw. „<Ausgabe>|<Rubrik>“). → [{key, a (Artikel), plan}]. Kicker, Überschrift und Text wählen nur
+ * das Motiv; in die Beschreibung gelangt davon kein Wort.
+ */
+export function paperPlans(issue, stocks = null) {
+  syncNames(stocks);
+  return frontSpecs(issue).filter((sp) => sp.a?.title).map((sp) => {
+    const st = sp.a.symbol && typeof stocks?.get === 'function' ? stocks.get(sp.a.symbol) : null;
+    let plan;
+    try { plan = planScene({ ...articleSpec(sp.a, { seed: sp.seed, category: sp.category, mood: sp.mood, sector: st?.sector, name: st?.name }), w: 320, h: 180 }); }
+    catch { plan = planScene({ seed: sp.seed, category: sp.category ?? 'generic', mood: sp.mood, w: 320, h: 180 }); }
+    return { key: sp.key, a: sp.a, plan };
+  });
 }

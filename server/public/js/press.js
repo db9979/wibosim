@@ -14,7 +14,8 @@ import { mktNewsBtn } from './mktai.js';   // Volltext zu Meldungen (Märkte: KI
 import { npcPressNewsHtml } from './npcpress.js';   // Ad-hoc- und Pressemitteilungen der Firmen im Wortlaut
 import { callNewsBtn } from './npcdesk.js';   // Telefonkonferenz zu den Quartalszahlen
 import { rateHtml } from './textrate.js';   // Daumen an Offline-Texten (Aufmacher, Markt, Kommentar, Firmen der Woche)
-import { illHtml, articlePlan } from './art/ill.js';   // Illustrationen der Titelseite
+import { illHtml, articlePlan, genPlan, genOn } from './art/ill.js';   // Illustrationen der Titelseite (mit Foto vom Bildmodell, falls da)
+import { frontSpecs } from './art/newsart.js';   // Bilder der Titelseite: dieselben Pläne wie am Server (imagegen.js)
 import { sceneLabel } from './art/index.js';   // Bildunterschriften
 import { cartoon, cartoonMotif } from './art/cartoon.js';   // Karikatur zum Kommentar
 import { skelHtml } from './skel.js';   // Platzhalter beim Laden
@@ -54,10 +55,11 @@ const mv = (x) => `<span class="${dirCls(x)}"><span aria-hidden="true">${arrow(x
 // ---------------------------------------------------------------- Bausteine des Zeitungslayouts
 /** Rubrik-Überschrift über die ganze Breite (Linie links und rechts) */
 const rubrik = (t) => `<h3 class="pr-rubrik"><span>${esc(t)}</span></h3>`;
-/** Bildunterschrift aus der Bildbeschreibung (ohne „Illustration:“), dazu die Quelle */
+/** Bildunterschrift aus der Bildbeschreibung (ohne „Illustration:“), dazu die Quelle (Foto vom Bildmodell: „KI-Bild“) */
 function caption(plan) {
   const d = sceneLabel(plan).replace(/^Illustration:\s*/, '');
-  return `<figcaption class="zt-cap"><span>${esc(d.charAt(0).toUpperCase() + d.slice(1))}</span> <span class="zt-cap-src">Illustration: Redaktion</span></figcaption>`;
+  const src = plan?.gimg && genOn() ? 'KI-Bild: Redaktion' : 'Illustration: Redaktion';
+  return `<figcaption class="zt-cap"><span>${esc(d.charAt(0).toUpperCase() + d.slice(1))}</span> <span class="zt-cap-src">${src}</span></figcaption>`;
 }
 const fig = (plan, cls) => `<figure class="zt-fig">${illHtml(plan, { cls })}${caption(plan)}</figure>`;
 
@@ -142,21 +144,21 @@ function mastHtml(x, edition) {
 }
 
 // ---------------------------------------------------------------- Titelseite: Aufmacher mit großem Bild, Nebengeschichten mit kleinen
-const FRONT_CAT = { politics: 'politik', events: 'krise', players: 'sport', pop: 'proteste', budget: 'politik', feature: 'firmen', weekend: 'boerse', week: 'boerse', next: 'boerse' };
-const FRONT_KEYS = ['politics', 'events', 'players', 'pop', 'budget', 'feature', 'weekend'];
-const clampMood = (v) => Math.max(-1, Math.min(1, Number(v) || 0));
+// Startwerte, Kategorien und Stimmung der Bilder: frontSpecs (art/newsart.js) – dieselben Pläne bestellt der Server beim
+// Bildmodell (imagegen.js, Art „Zeitung“). Hat ein Artikel ein Foto (gimg) und sind „Fotos vom Bildmodell“ an, steht es
+// statt der Zeichnung da (art/ill.js); lädt es nicht, die Zeichnung. Das Archiv zeigt keine Bilder.
 /** Titelseite einer Ausgabe; merkt sich die Nebengeschichten (onFront), damit die Spalten sie nicht wiederholen */
 function frontHtml(x) {
   onFront = new Set();
   const lead = x.lead;
-  const mood = clampMood((x.index?.change ?? 0) / 1.5);
-  const leadPic = articlePlan(lead, { seed: `${x.id}|lead`, category: lead.symbol ? 'firmen' : 'boerse', mood });   // 16 : 9 (Stufe 3), der Rahmen schneidet zu
-  const secs = FRONT_KEYS.filter((k) => x[k]?.title && x[k]?.text).slice(0, 2);
-  for (const k of secs) onFront.add(x[k]);
-  const sec = (k) => {
-    const a = x[k];
-    const pic = articlePlan(a, { seed: `${x.id}|${k}`, category: FRONT_CAT[k] ?? 'generic', mood: k === 'events' || k === 'pop' ? Math.min(0, mood) : mood * 0.5 });
-    return `<article class="pr-art zt-sec">${fig(pic, 'zt-pic')}<div class="zt-sec-t">${a.kicker ? `<p class="pr-kicker">${esc(a.kicker)}</p>` : ''}<h3 class="pr-h">${esc(a.title)}</h3><p class="pr-txt">${txt(a.text)} ${kiTag(a.by)}${rateHtml(a)}</p></div></article>`;
+  const specs = frontSpecs(x);
+  const picOf = (sp) => genPlan(articlePlan(sp.a, { seed: sp.seed, category: sp.category, mood: sp.mood }), sp.a);
+  const leadPic = picOf(specs[0]);   // 16 : 9 (Stufe 3), der Rahmen schneidet zu
+  const secs = specs.slice(1);
+  for (const sp of secs) onFront.add(sp.a);
+  const sec = (sp) => {
+    const a = sp.a;
+    return `<article class="pr-art zt-sec">${fig(picOf(sp), 'zt-pic')}<div class="zt-sec-t">${a.kicker ? `<p class="pr-kicker">${esc(a.kicker)}</p>` : ''}<h3 class="pr-h">${esc(a.title)}</h3><p class="pr-txt">${txt(a.text)} ${kiTag(a.by)}${rateHtml(a)}</p></div></article>`;
   };
   return `<div class="zt-front${secs.length ? '' : ' zt-solo'}">
     <section class="pr-lead zt-lead" aria-label="Aufmacher">
@@ -319,6 +321,17 @@ export function initPress({ render = () => {}, isOpen = () => false } = {}) {
     }
     if (hit) changed('news');
   });
+  // Foto vom Bildmodell zur Titelseite nachgereicht oder verworfen (imagegen.js, Art „Zeitung“): offene Ausgabe ohne Neuladen
+  on('paperImg', (m) => {
+    const x = paper?.issue;
+    if (!x || x.id !== m.id || typeof m.key !== 'string') return;
+    const a = m.key === 'lead' ? x.lead : x[m.key];
+    if (!a || typeof a !== 'object') return;
+    if (m.gimg) { a.gimg = m.gimg; a.gtod = m.gtod; } else { delete a.gimg; delete a.gtod; }
+    rerender();
+  });
+  // Fotos am Gerät an- oder abgeschaltet: Titelseite neu
+  document.addEventListener('wibo:genphoto', () => rerender());
   on('paper', (m) => {
     if (!paper || !wantId || wantId === m.id) { if (isOpen()) loadPaper(wantId); else paper = null; }
     // Angemeldete bekommen den Hinweis je nach Einstellung vom Server (notifyprefs.js), Zuschauer wie bisher hier

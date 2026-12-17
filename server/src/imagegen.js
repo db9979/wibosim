@@ -12,13 +12,18 @@
 //      eine unlesbare Antwort verwirft das Bild; einmal neu mit anderer Bildaufteilung, dann bleibt das gezeichnete Bild.
 //   5. Speichern in der Tabelle genimages (store.js, steckt in jeder Sicherung), Meldung bekommt gimg = '<sha256>.jpg' und
 //      gtod (Tageszeit/Wetter der Beschreibung, für die Wetterebene im Browser); Versand {type: 'newsImg', id, gimg, gtod}.
+// Art „Zeitung“ (Schalter bildZeitung): Nach jeder Ausgabe der Schlussglocke (press.js publish, sobald die Texte stehen)
+// je ein Auftrag für den Aufmacher und die bis zu zwei Nebengeschichten der Titelseite; ref = '<Ausgabe>|lead' bzw.
+// '<Ausgabe>|<Rubrik>', Vorrang nach den Meldungen. Beschreibung aus demselben Szenenplan wie im Spiel (frontSpecs,
+// articleSpec). Das Foto steht am Artikel (gimg, gtod); Versand {type: 'paperImg', id: <Ausgabe>, key, gimg, gtod}. Wird eine
+// Ausgabe neu gesetzt (Vorab- → Abendausgabe), bekommt ein Artikel mit derselben Szene das vorhandene Bild ohne neuen Auftrag.
 // Die Spielleitung sieht alle Bilder im Admin-Bereich „Bildmodell“ und kann sie verwerfen (Meldung zeigt wieder das
 // gezeichnete Bild) oder neu erzeugen lassen. Der API-Schlüssel steht nur in den Einstellungen (maskiert, wie llmKey) und
 // geht nie in Antworten, Protokolle, Fehlertexte oder den Diagnose-Export. Siehe docs/BILDMODELL.md.
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { inspectImage } from './images.js';
-import { promptFor, newsPlanFor, NEUTRAL, SUFFIX, realHit } from './imageprompt.js';
+import { promptFor, newsPlanFor, paperPlans, sceneOf, NEUTRAL, SUFFIX, realHit } from './imageprompt.js';
 import { cleanText } from './util.js';
 
 const require = createRequire(import.meta.url);
@@ -128,7 +133,7 @@ export class ImageGen {
     return {
       on: !!c.bildOn, url: clean(c.bildUrl), model: String(c.bildModel ?? '').trim(), key: String(c.bildKey ?? ''), size: String(c.bildSize || '1024x576'),
       perHour: Math.max(1, Number(c.bildPerHour) || 30), timeoutMs: Math.max(1, Number(c.bildTimeoutSec) || 120) * 1000,
-      kinds: { news: c.bildNews !== false, zeitung: !!c.bildZeitung, firmen: !!c.bildFirmen, orte: !!c.bildOrte },
+      kinds: { news: c.bildNews !== false, zeitung: c.bildZeitung !== false, firmen: !!c.bildFirmen, orte: !!c.bildOrte },
       checkModel: String(c.bildCheckModel ?? '').trim(), checkUrl: clean(c.bildCheckUrl),
     };
   }
@@ -148,6 +153,38 @@ export class ImageGen {
   onNews(n) {
     if (!n?.id || !n.title || n.gimg || !this.active('news')) return false;
     return !!this.enqueue({ kind: 'news', ref: String(n.id) });
+  }
+
+  /**
+   * Neue oder neu gesetzte Ausgabe der Schlussglocke (press.js publish): Bilder der Titelseite bestellen, wenn eingeschaltet.
+   * Ein vorhandenes Bild derselben Szene (auch eine neu erzeugte Variante) hängt sofort am Artikel; ein von der Spielleitung
+   * verworfenes wird nicht neu bestellt. → Zahl der neuen Aufträge
+   */
+  onPaper(issue) {
+    if (!issue?.id || !this.active('zeitung')) return 0;
+    let n = 0;
+    for (const { key, a, plan } of paperPlans(issue, this.g.stocks)) {
+      if (a.gimg) continue;
+      const ref = `${issue.id}|${key}`;
+      const scene = sceneOf(promptFor(plan).prompt);
+      const rows = this.db.prepare("SELECT id, sha256, prompt, status, checkedBy, reason, tod, bytes IS NOT NULL AS has FROM genimages WHERE kind = 'zeitung' AND ref = ? ORDER BY id DESC").all(ref);
+      const same = rows.filter((r) => sceneOf(r.prompt) === scene);
+      const ok = same.find((r) => r.status === 'ok' && r.has);
+      if (ok) { this.#attachPaper(issue.id, key, `${ok.sha256}.jpg`, ok.tod ?? plan.tod, Number(ok.id), scene); continue; }
+      if (same.some((r) => r.status === 'verworfen' && r.checkedBy === 'admin' && r.reason !== 'ersetzt')) continue;
+      if (this.enqueue({ kind: 'zeitung', ref })) n++;
+    }
+    return n;
+  }
+  /** Ausgabe und Artikel zu einem Auftrag der Art „Zeitung“ (nur Artikel der Titelseite) → {issue, key, a, plan} oder null */
+  #paperItem(ref) {
+    const s = String(ref ?? ''), i = s.lastIndexOf('|');
+    if (i <= 0) return null;
+    const id = s.slice(0, i), key = s.slice(i + 1);
+    const issue = (this.g.press?.issues ?? []).find((x) => x?.id === id);
+    if (!issue) return null;
+    const hit = paperPlans(issue, this.g.stocks).find((x) => x.key === key);
+    return hit ? { issue, ...hit } : null;
   }
 
   /** Auftrag einreihen → Promise mit dem Ergebnis (oder null, wenn nicht angenommen) */
@@ -191,6 +228,8 @@ export class ImageGen {
       try { r = await this.#run(j); } catch (e) { r = { ok: false, error: this.#scrub(e.message) }; }
       this.running = null;
       j.resolve(r);
+      // Ausgabe während des Auftrags neu gesetzt (andere Szene): für den neuen Artikel neu bestellen
+      if (r?.again) { try { const it = this.#paperItem(j.ref); if (it) this.onPaper(it.issue); } catch (e) { console.warn('[bildmodell]', e.message); } }
       this.#kick();
     })();
   }
@@ -222,12 +261,18 @@ export class ImageGen {
       const { prompt, tod } = promptFor(newsPlanFor(item, this.g.stocks), { variant: j.variant ?? 0 });
       return { prompt, tod, item };
     }
+    if (j.kind === 'zeitung') {
+      const it = this.#paperItem(j.ref);
+      if (!it) return null;
+      const { prompt, tod } = promptFor(it.plan, { variant: j.variant ?? 0 });
+      return { prompt, tod, item: it.a, plan: it.plan };
+    }
     return null;
   }
 
   async #run(j) {
     const d = this.#describe(j);
-    if (!d) { this.stats.dropped++; return { ok: false, error: 'Meldung nicht mehr in der Liste' }; }
+    if (!d) { this.stats.dropped++; return { ok: false, error: j.kind === 'zeitung' ? 'Artikel nicht mehr in der Zeitung' : 'Meldung nicht mehr in der Liste' }; }
     if (realHit(d.prompt)) return { ok: false, error: 'Beschreibung abgelehnt' };   // kann nicht vorkommen (imageprompt.js), sicher ist sicher
     const t0 = this.now();
     let variant = j.variant ?? 0, prompt = d.prompt, tod = d.tod, last = null;
@@ -235,7 +280,8 @@ export class ImageGen {
       if (attempt > 0) {
         if (this.usedHour() >= this.c.perHour) { this.stats.budget++; break; }
         variant++;
-        if (d.item) ({ prompt, tod } = promptFor(newsPlanFor(d.item, this.g.stocks), { variant }));
+        if (d.plan) ({ prompt, tod } = promptFor(d.plan, { variant }));
+        else if (d.item) ({ prompt, tod } = promptFor(newsPlanFor(d.item, this.g.stocks), { variant }));
         else prompt = `${NEUTRAL} Alternative composition number ${variant + 1}. ${SUFFIX}`;
       }
       let jpg;
@@ -263,8 +309,12 @@ export class ImageGen {
       const id = this.#row(j, { prompt, status: 'ok', checkedBy: chk.by, reason: null, variant, tod, ms, sha, bytes: jpg });
       this.stats.ok++; this.stats.lastOkAt = this.now();
       const file = `${sha}.jpg`;
-      if (d.item) this.#attach(d.item, file, tod, id);
-      return { ok: true, file, ms, id, total: this.now() - t0, variant };
+      let again = false;
+      if (j.kind === 'zeitung') {
+        const i = j.ref.lastIndexOf('|');
+        again = !this.#attachPaper(j.ref.slice(0, i), j.ref.slice(i + 1), file, tod, id, sceneOf(prompt));
+      } else if (d.item) this.#attach(d.item, file, tod, id);
+      return { ok: true, file, ms, id, total: this.now() - t0, variant, ...(again ? { again: true } : {}) };
     }
     return { ok: false, error: last ?? 'abgelehnt', rejected: true };
   }
@@ -289,6 +339,25 @@ export class ImageGen {
       try { this.db.prepare("UPDATE genimages SET status = 'verworfen', checkedBy = 'admin', reason = 'ersetzt', bytes = NULL WHERE kind = 'news' AND ref = ? AND status = 'ok' AND id != ?").run(String(item.id), id); } catch { /* egal */ }
     }
     try { this.broadcast({ type: 'newsImg', id: item.id, gimg: file, gtod: tod }); } catch (e) { console.warn('[bildmodell]', e.message); }
+  }
+
+  /**
+   * Bild an einen Artikel der Titelseite hängen. Der Artikel wird neu gesucht (die Texte der Ausgabe können inzwischen
+   * ersetzt sein); passt seine Szene nicht mehr zum Bild (Ausgabe neu gesetzt), bleibt er ohne → false.
+   */
+  #attachPaper(issueId, key, file, tod, id, scene) {
+    const it = this.#paperItem(`${issueId}|${key}`);
+    if (!it || sceneOf(promptFor(it.plan).prompt) !== scene) return false;
+    const a = it.a, old = a.gimg;
+    if (old === file) return true;
+    a.gimg = file;
+    a.gtod = tod;
+    this.g.metaDirty = true;
+    if (old) {
+      try { this.db.prepare("UPDATE genimages SET status = 'verworfen', checkedBy = 'admin', reason = 'ersetzt', bytes = NULL WHERE kind = 'zeitung' AND ref = ? AND status = 'ok' AND id != ?").run(`${issueId}|${key}`, id); } catch { /* egal */ }
+    }
+    try { this.broadcast({ type: 'paperImg', id: issueId, key, gimg: file, gtod: tod }); } catch (e) { console.warn('[bildmodell]', e.message); }
+    return true;
   }
 
   /** POST mit Zeitlimit, ohne Weiterleitung; Fehlertexte ohne Adresse und Schlüssel */
@@ -387,12 +456,14 @@ export class ImageGen {
   adminView(limit = 60) {
     const rows = this.db.prepare('SELECT id, kind, ref, sha256, prompt, status, checkedBy, reason, created, ms, variant, tod, bytes IS NOT NULL AS has FROM genimages ORDER BY id DESC LIMIT ?').all(Math.max(1, Math.min(200, limit)));
     const news = new Map((this.g.news ?? []).map((n) => [String(n.id), n]));
+    const papers = new Map();
+    const paperOf = (ref) => { if (!papers.has(ref)) papers.set(ref, this.#paperItem(ref)?.a ?? null); return papers.get(ref); };
     const counts = {};
     for (const r of this.db.prepare('SELECT status, COUNT(*) AS n FROM genimages GROUP BY status').all()) counts[r.status] = Number(r.n);
     return {
       status: this.status(), counts,
       gallery: rows.map((r) => {
-        const n = r.kind === 'news' ? news.get(String(r.ref)) : null;
+        const n = r.kind === 'news' ? news.get(String(r.ref)) : r.kind === 'zeitung' ? paperOf(String(r.ref)) : null;
         return { id: Number(r.id), kind: r.kind, kindLabel: KIND_LABEL[r.kind] ?? r.kind, ref: r.ref, title: n?.title ?? null, inList: !!n, current: !!n && n.gimg === `${r.sha256}.jpg`,
           file: r.status === 'ok' && r.has ? `${r.sha256}.jpg` : null, prompt: r.prompt, status: r.status, checkedBy: r.checkedBy, reason: r.reason, created: Number(r.created),
           ms: r.ms === null ? null : Number(r.ms), variant: Number(r.variant), tod: r.tod };
@@ -413,12 +484,13 @@ export class ImageGen {
       return { ok: true };
     }
     if (op === 'regen') {
-      if (r.kind !== 'news') throw new Error('Neu erzeugen geht nur für Meldungen');
-      if (!(this.g.news ?? []).some((x) => String(x.id) === String(r.ref))) throw new Error('Meldung ist nicht mehr in der Liste');
+      if (r.kind !== 'news' && r.kind !== 'zeitung') throw new Error('Neu erzeugen geht nur für Meldungen und die Zeitung');
+      if (r.kind === 'news' && !(this.g.news ?? []).some((x) => String(x.id) === String(r.ref))) throw new Error('Meldung ist nicht mehr in der Liste');
+      if (r.kind === 'zeitung' && !this.#paperItem(r.ref)) throw new Error('Artikel ist nicht mehr in der Zeitung');
       const c = this.c;
       if (!c.url || !c.model) throw new Error('Bildmodell nicht eingerichtet');
-      const maxV = Number(this.db.prepare("SELECT MAX(variant) AS v FROM genimages WHERE kind = 'news' AND ref = ?").get(r.ref)?.v ?? 0);
-      const p = this.enqueue({ kind: 'news', ref: String(r.ref), regen: true, variant: maxV + 1 });
+      const maxV = Number(this.db.prepare('SELECT MAX(variant) AS v FROM genimages WHERE kind = ? AND ref = ?').get(r.kind, r.ref)?.v ?? 0);
+      const p = this.enqueue({ kind: r.kind, ref: String(r.ref), regen: true, variant: maxV + 1 });
       this.g.store?.audit?.(actor?.name ?? 'Admin', 'bildNeu', { id: Number(r.id), ref: r.ref });
       return { ok: true, queued: !!p };
     }
@@ -426,6 +498,15 @@ export class ImageGen {
   }
   /** Bild von der Meldung lösen: Spiel zeigt wieder das gezeichnete Bild */
   #detach(kind, ref, file) {
+    if (kind === 'zeitung') {
+      const it = this.#paperItem(ref);
+      if (!it || it.a.gimg !== file) return;
+      delete it.a.gimg;
+      delete it.a.gtod;
+      this.g.metaDirty = true;
+      try { this.broadcast({ type: 'paperImg', id: it.issue.id, key: it.key, gimg: null }); } catch (e) { console.warn('[bildmodell]', e.message); }
+      return;
+    }
     if (kind !== 'news') return;
     const item = (this.g.news ?? []).find((x) => String(x?.id) === String(ref));
     if (!item || item.gimg !== file) return;
@@ -445,13 +526,15 @@ export class ImageGen {
   }
 
   // ---------------------------------------------------------------- Pflege, Diagnose
-  /** Bilder zu Meldungen nach 30 Tagen, Testbilder nach einem Tag entfernen */
+  /** Bilder zu Meldungen und zur Zeitung nach 30 Tagen, Testbilder nach einem Tag entfernen */
   cleanup() {
     const now = this.now();
     let n = Number(this.db.prepare("DELETE FROM genimages WHERE kind != 'test' AND created < ?").run(now - KEEP_NEWS_MS).changes);
     n += Number(this.db.prepare("DELETE FROM genimages WHERE kind = 'test' AND created < ?").run(now - KEEP_TEST_MS).changes);
-    // Meldungen, deren Bild nicht mehr da ist, zeigen wieder das gezeichnete
-    for (const item of this.g.news ?? []) {
+    // Meldungen und Zeitungsartikel, deren Bild nicht mehr da ist, zeigen wieder das gezeichnete
+    const holders = [...(this.g.news ?? [])];
+    for (const x of this.g.press?.issues ?? []) for (const k of Object.keys(x ?? {})) if (x[k]?.gimg) holders.push(x[k]);
+    for (const item of holders) {
       if (!item?.gimg) continue;
       const sha = FILE_RE.exec(item.gimg)?.[1];
       const ok = sha && this.db.prepare("SELECT 1 FROM genimages WHERE sha256 = ? AND status = 'ok' AND bytes IS NOT NULL LIMIT 1").get(sha);

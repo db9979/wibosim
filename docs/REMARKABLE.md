@@ -272,6 +272,13 @@ aus Pixeln und ppi des Geräts. Sparsame Farbe (Dunkelrot für Rubriken, Grün/R
 Spaltenbreite bei Geräteauflösung (Aufmacher ca. 860 × 490, Meldungen ca. 410 × 260 Pixel beim Move), typisch
 200–400 KB je Ausgabe (Ziel: unter 3 MB).
 
+Foto vom Bildmodell (ab 0.214.0, [BILDMODELL.md](BILDMODELL.md)): Hat der Aufmacher ein Foto (Aufmacher der Schlussglocke
+oder Meldung mit `gimg`), steht es statt des gezeichneten Bilds im selben Rahmen über der Schlagzeile – `pdf.js`
+`einkPhoto`: mittig auf das Seitenverhältnis des Rahmens zugeschnitten, höchstens so breit wie der Rahmen in Gerätepixeln
+(nie vergrößert, also höchstens 960 Pixel), Graustufen, Kontrast vom 1-%- zum 99-%-Perzentil gestreckt, Mitteltöne leicht
+aufgehellt, JPEG (jpeg-js, Qualität 85). Bildunterschrift „KI-Bild: …“. Seitenzahl und Satz bleiben wie mit dem
+gezeichneten Bild. Ohne Foto (oder wenn es sich nicht lesen lässt) bleibt alles wie bisher; kein leerer Rahmen.
+
 ## Rückkanal: vom Stift ins Spiel (Schritt 3)
 
 Der Spieler lässt sich Formulare zum Ankreuzen aufs Gerät schicken, füllt sie mit dem Stift aus und holt sie im Spiel

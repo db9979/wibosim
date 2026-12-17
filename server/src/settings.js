@@ -861,7 +861,7 @@ const NEWS_SCHEMA = {
   bildPerHour:       [30, { group: 'Bildmodell', label: 'Höchstens so viele Anfragen ans Bildmodell', unit: 'je Std.', min: 1, max: 600 }],
   bildTimeoutSec:    [120, { group: 'Bildmodell', label: 'Zeitlimit je Bild', unit: 's', min: 10, max: 600 }],
   bildNews:          [true, { group: 'Bildmodell', label: 'Bilder für Meldungen der Nachrichtenliste' }],
-  bildZeitung:       [false, { group: 'Bildmodell', label: 'Bilder für die Zeitung (folgt – noch ohne Wirkung)' }],
+  bildZeitung:       [true, { group: 'Bildmodell', label: 'Bilder für die Titelseite der Zeitung (Aufmacher und bis zu zwei Nebengeschichten je Ausgabe)' }],
   bildFirmen:        [false, { group: 'Bildmodell', label: 'Bilder für Firmensitze (folgt – noch ohne Wirkung)' }],
   bildOrte:          [false, { group: 'Bildmodell', label: 'Bilder für Karte und Orte (folgt – noch ohne Wirkung)' }],
   bildCheckModel:    ['', { group: 'Bildmodell', label: 'Prüfmodell mit Bildverständnis (prüft jedes Bild auf Schrift, Logos, Flaggen, echte Personen, Gewalt; leer = keine automatische Prüfung)', maxLen: 120 }],

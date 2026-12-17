@@ -1187,7 +1187,7 @@ WebP: RIFF-Länge = Dateilänge, keine Animation, keine Metadaten), Abmessungen 
 WebSocket: `hello.imgs` und Rundruf `{type: 'imgs', imgs: {av: {Spielername: Datei}, logo: {Symbol: Datei}}}`, sobald sich sichtbare Bilder ändern.
 Einstellungen (Gruppe „Eigene Bilder“): `imgEnabled`, `imgAvatarReview`, `imgChangeHours`, `imgDailyMax`, `imgQueueMax`.
 
-## Bildmodell: Fotos zu Meldungen (`src/imagegen.js`, `src/routes/imagegen.js`)
+## Bildmodell: Fotos zu Meldungen und zur Zeitung (`src/imagegen.js`, `src/routes/imagegen.js`)
 
 Ausführlich in [BILDMODELL.md](BILDMODELL.md). Ohne Bildmodell, bei Fehlern und nach dem Verwerfen zeigt das Spiel die gezeichneten Bilder.
 
@@ -1200,8 +1200,11 @@ Ausführlich in [BILDMODELL.md](BILDMODELL.md). Ohne Bildmodell, bei Fehlern und
 
 WebSocket: Rundruf `{type: 'newsImg', id, gimg, gtod}` sobald ein Foto zu einer Meldung fertig ist, `{type: 'newsImg', id, gimg: null}` nach dem Verwerfen.
 Meldungen (`news`) tragen dann `gimg` (`<sha256>.jpg`) und `gtod` (Tageszeit/Wetter der Beschreibung, für die Wetterebene).
+Zeitung (Art „Zeitung“, ab 0.214.0): Aufmacher und Nebengeschichten der Titelseite einer Ausgabe (Aktion `paper`: `issue.lead`, `issue.<Rubrik>`)
+tragen ebenso `gimg`/`gtod`; Rundruf `{type: 'paperImg', id: <Ausgabe>, key: 'lead'|<Rubrik>, gimg, gtod}` bzw. `gimg: null` nach dem Verwerfen.
+In der Galerie hat ein Zeitungsbild `kind: 'zeitung'`, `ref: '<Ausgabe>|<Teil>'`; „Verwerfen“ und „Neu erzeugen“ wirken wie bei Meldungen.
 Einstellungen (Abschnitt `news`, Gruppe „Bildmodell“): `bildOn`, `bildUrl`, `bildModel`, `bildKey` (geheim, maskiert), `bildSize`, `bildPerHour`,
-`bildTimeoutSec`, `bildNews`, `bildZeitung`, `bildFirmen`, `bildOrte` (die letzten drei folgen), `bildCheckModel`, `bildCheckUrl`.
+`bildTimeoutSec`, `bildNews`, `bildZeitung`, `bildFirmen`, `bildOrte` (die letzten zwei folgen), `bildCheckModel`, `bildCheckUrl`.
 Umgebung als Startwerte: `IMAGE_LLM_URL`, `IMAGE_LLM_MODEL`, `IMAGE_LLM_KEY`.
 
 ## Spielersuche und Vorschläge (`src/playersearch.js`, `src/routes/players.js`)

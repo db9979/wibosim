@@ -556,6 +556,11 @@ export class Press {
     // neue Ausgabe: Hinweis je nach Einstellung und Abo der Art (notifyprefs.js)
     if (old < 0) noticeAll(g, { kind: 'paper', paperKind: paperSubKey(kind), title: `Die Schlussglocke Nr. ${issue.nr}${daily ? '' : ` · ${issue.edition}`}`, text: issue.lead.title, action: { paper: issue.id } });
     this.ready = this.#improve(issue, facts);   // nur für Tests: wann sind die Modelltexte da
+    // Fotos vom Bildmodell zur Titelseite (imagegen.js, Art „Zeitung“): erst wenn die Texte stehen – sie wählen die Szene
+    this.ready.then(() => {
+      const cur = this.issues.find((x) => x.id === issue.id);
+      if (cur === issue) g.imagegen?.onPaper?.(cur);
+    }).catch((e) => console.warn('[bildmodell]', e.message));
     if (kind !== 'vorab' && this.cfg.pressPaper !== false) this.mailing = mailPaper(g, issue, this.ready).catch((e) => console.warn('[zeitung-mail]', e.message));
     return issue;
   }

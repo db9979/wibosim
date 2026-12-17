@@ -1,7 +1,7 @@
 // Admin-Bereich „Bildmodell“: Fotos zu Meldungen von einem Bildmodell (imagegen.js am Server, docs/BILDMODELL.md).
 // Einstellungen (Endpunkt, Modell, Schlüssel, Größe, Budget, Arten, Prüfmodell), Status (Sicherung, Warteschlange, Budget,
 // Zahlen, letzter Fehler), „Testbild erzeugen“ und die Galerie der letzten Bilder mit „Verwerfen“ und „Neu erzeugen“.
-// Verworfene Bilder verschwinden sofort aus dem Spiel; die Meldung zeigt wieder das gezeichnete Bild.
+// Verworfene Bilder verschwinden sofort aus dem Spiel; Meldung bzw. Zeitungsartikel zeigen wieder das gezeichnete Bild.
 import { api } from './net.js';
 import { toast, ask } from './ui.js';
 import { esc, $, $$, int, num, when } from './util.js';
@@ -66,7 +66,7 @@ function statusBody() {
     ${s.breaker.open ? `<p class="err-line">Sicherung ausgelöst bis ${esc(when(s.breaker.until))} – bis dahin bleiben die gezeichneten Bilder.</p>` : ''}
     ${st.lastError ? `<p class="small muted">Letzter Fehler${st.lastErrorAt ? ` (${esc(when(st.lastErrorAt))})` : ''}: ${esc(st.lastError)}</p>` : ''}
     ${st.budget || st.breaker || st.dropped ? `<p class="small muted">Ausgelassen: ${int(st.budget)} wegen Stundenbudget, ${int(st.breaker)} wegen Sicherung, ${int(st.dropped)} verfallen.</p>` : ''}
-    <p class="small muted">Bilder für: ${kinds.map(([k, l]) => `${esc(l)} ${s.kinds[k] ? (k === 'news' ? '<b>an</b>' : 'an (folgt)') : 'aus'}`).join(' · ')}. Ohne Bildmodell, bei Fehlern und nach dem Verwerfen zeigt das Spiel die gezeichneten Bilder.</p>`;
+    <p class="small muted">Bilder für: ${kinds.map(([k, l]) => `${esc(l)} ${s.kinds[k] ? (k === 'news' || k === 'zeitung' ? '<b>an</b>' : 'an (folgt)') : 'aus'}`).join(' · ')}. Ohne Bildmodell, bei Fehlern und nach dem Verwerfen zeigt das Spiel die gezeichneten Bilder.</p>`;
 }
 
 // ---------------------------------------------------------------- Testbild
@@ -141,11 +141,11 @@ function tile(x) {
   const check = x.checkedBy === 'auto' ? (x.status === 'ok' ? 'vom Prüfmodell freigegeben' : 'vom Prüfmodell verworfen') : x.checkedBy === 'admin' ? 'von der Spielleitung verworfen' : 'ungeprüft';
   const btns = [
     x.status === 'ok' ? `<button type="button" class="btn sell small" data-a="bildReject" data-id="${int(x.id)}">Verwerfen</button>` : '',
-    x.kind === 'news' && x.inList ? `<button type="button" class="btn ghost small" data-a="bildRegen" data-id="${int(x.id)}">Neu erzeugen</button>` : '',
+    (x.kind === 'news' || x.kind === 'zeitung') && x.inList ? `<button type="button" class="btn ghost small" data-a="bildRegen" data-id="${int(x.id)}">Neu erzeugen</button>` : '',
   ].join('');
   return `<div class="adm-tile bild-tile">${pic}
     <p class="small"><b>${esc(x.kindLabel)}</b> · <span class="${stc}">${esc(stl)}</span>${x.current ? ' · <span class="badge-s">im Spiel</span>' : ''}</p>
-    ${x.title ? `<p class="small bild-t">${esc(x.title)}</p>` : x.kind === 'news' ? '<p class="small muted">Meldung nicht mehr in der Liste</p>' : ''}
+    ${x.title ? `<p class="small bild-t">${esc(x.title)}</p>` : x.kind === 'news' ? '<p class="small muted">Meldung nicht mehr in der Liste</p>' : x.kind === 'zeitung' ? '<p class="small muted">Artikel nicht mehr in der Zeitung</p>' : ''}
     <p class="small muted">${esc(when(x.created))}${x.ms != null ? ` · ${num(x.ms / 1000, 1)} s` : ''}${x.tod ? ` · ${esc(TOD[x.tod] ?? x.tod)}` : ''}${x.variant ? ` · Versuch ${int(x.variant + 1)}` : ''} · ${esc(check)}</p>
     ${x.reason ? `<p class="small">Grund: ${esc(x.reason)}</p>` : ''}
     <details class="bild-prompt"><summary class="small">Beschreibung</summary><p class="small muted">${esc(x.prompt)}</p></details>
@@ -155,14 +155,14 @@ function tile(x) {
 function galleryBody() {
   if (!data) return '<p class="muted">Lade …</p>';
   const c = data.counts ?? {};
-  if (!data.gallery.length) return '<p class="muted">Noch keine Bilder. Sobald das Bildmodell an ist, entsteht zu jeder neuen Meldung ein Bild.</p>';
-  return `<p class="small muted">${int(c.ok ?? 0)} sichtbar · ${int(c.verworfen ?? 0)} verworfen · ${int(c.fehler ?? 0)} Fehler. Bilder zu Meldungen werden nach 30 Tagen gelöscht.</p>
+  if (!data.gallery.length) return '<p class="muted">Noch keine Bilder. Sobald das Bildmodell an ist, entsteht zu jeder neuen Meldung und zur Titelseite jeder Zeitungsausgabe ein Bild.</p>';
+  return `<p class="small muted">${int(c.ok ?? 0)} sichtbar · ${int(c.verworfen ?? 0)} verworfen · ${int(c.fehler ?? 0)} Fehler. Bilder zu Meldungen und zur Zeitung werden nach 30 Tagen gelöscht.</p>
     <div class="adm-tiles bild-grid">${data.gallery.map(tile).join('')}</div>`;
 }
 async function act(op, id) {
   try {
     if (op === 'reject') {
-      const reason = await ask({ title: 'Bild verwerfen', text: 'Die Meldung zeigt danach wieder das gezeichnete Bild.', input: { label: 'Grund (z. B. Schrift im Bild, Logo, Flagge, echte Person)' }, ok: 'Verwerfen', danger: true });
+      const reason = await ask({ title: 'Bild verwerfen', text: 'Meldung bzw. Zeitungsartikel zeigen danach wieder das gezeichnete Bild.', input: { label: 'Grund (z. B. Schrift im Bild, Logo, Flagge, echte Person)' }, ok: 'Verwerfen', danger: true });
       if (reason === null) return;
       await api(`/api/admin/imagegen/${encodeURIComponent(id)}`, { method: 'POST', body: { op: 'reject', reason } });
       toast('Bild verworfen.', 'ok');

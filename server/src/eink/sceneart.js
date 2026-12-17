@@ -25,8 +25,8 @@ import zlib from 'node:zlib';
 import { fork } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { planScene, sceneLabel } from '../../public/js/art/scene.js';
-import { newsSpec } from '../../public/js/art/newsart.js';
-import { matchNews, setFirmNames } from '../../public/js/art/newsmatch.js';
+import { newsSpec, articleSpec } from '../../public/js/art/newsart.js';
+import { setFirmNames } from '../../public/js/art/newsmatch.js';
 import { newsCat } from '../../public/js/newscat.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -120,10 +120,7 @@ export function newsRef(g, n) {
 export function articleScenePlan(g, a, { seed, category = 'generic', mood = 0 } = {}) {
   syncNames(g);
   const s = a?.symbol ? g.stocks?.get(a.symbol) : null;
-  const n = { id: seed ?? a?.title ?? '', title: `${a?.kicker ?? ''} ${a?.title ?? ''}`, text: a?.text ?? '', symbol: a?.symbol ?? null, sentiment: mood };
-  const mt = matchNews(n, { sector: s?.sector, name: s?.name });
-  if (mt.fallback) return planScene({ seed: n.id, category, mood, w: 320, h: 180 });
-  return planScene({ seed: n.id, category: mt.motifs[0].split(':')[0], mood, w: 320, h: 180, motifs: mt.motifs, bgs: mt.bgs ?? undefined, tods: mt.tods ?? undefined, cue: mt.cue, topic: mt.topic, desc: mt.desc || undefined });
+  return planScene({ ...articleSpec(a, { seed, category, mood, sector: s?.sector, name: s?.name }), w: 320, h: 180 });
 }
 /** Bildbeschreibung (deutsch, ohne „Illustration:“) – für Bildunterschriften */
 export function sceneCaption(plan) {
