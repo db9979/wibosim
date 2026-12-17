@@ -188,3 +188,28 @@ test('Beschreibung physikalisch und räumlich stimmig: Innenräume ohne Landscha
   // leere Szenen ohne Menschen
   assert.match(promptFor({ cat: 'krise', motif: 'riss', bg: 'skyline', tod: 'day' }).prompt, /No people in the scene/);
 });
+
+test('Nachziehen: Foto mit unpassendem Motiv (ältere Bildwahl) wird neu erzeugt, geprüfte und alte Meldungen bleiben', async () => {
+  const m = await mockModel();
+  const { g, gen } = world({}, m);
+  g.news.push(newsOf('s1', 'Solaranlagen in den Nachbarländern so gefragt wie nie'), newsOf('s2', 'Kakao und Kaffee in Wiborien immer teurer'));
+  gen.backfill();
+  await gen.drain();
+  assert.match(gen.db.prepare("SELECT prompt FROM genimages WHERE ref = 's1' AND status = 'ok'").get().prompt, /solar park/);
+  assert.deepEqual([gen.backfill().refit ?? 0], [0], 'passende Fotos bleiben');
+  // Bildwahl vor 0.216: Staudamm zur Solarmeldung, Weizenfeld zum Kaffee (von der Spielleitung geprüft)
+  gen.db.prepare("UPDATE genimages SET prompt = 'Press photo of a hydroelectric dam with water rushing from the spillway, outdoors in a mountain valley. x' WHERE ref = 's1'").run();
+  gen.db.prepare("UPDATE genimages SET prompt = 'Press photo of a wheat field with a tractor working, outdoors. x', checkedBy = 'admin' WHERE ref = 's2'").run();
+  const old = g.news[0].gimg, other = g.news[1].gimg, n = m.gens().length;
+  const r = gen.backfill();
+  assert.equal(r.refit, 1, 'nur die ungeprüfte');
+  await gen.drain();
+  assert.equal(m.gens().length, n + 1);
+  assert.notEqual(g.news[0].gimg, old, 'neues Foto');
+  assert.equal(g.news[1].gimg, other, 'geprüftes Foto bleibt');
+  assert.equal(gen.backfill().refit ?? 0, 0, 'danach nichts mehr');
+  // ältere Meldung: bleibt, wie sie ist
+  g.news[0].ts = Date.now() - 2 * 24 * 3_600_000;
+  gen.db.prepare("UPDATE genimages SET prompt = 'Press photo of a hydroelectric dam. x' WHERE ref = 's1' AND status = 'ok'").run();
+  assert.equal(gen.backfill().refit ?? 0, 0);
+});

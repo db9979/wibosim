@@ -23,7 +23,7 @@
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { inspectImage } from './images.js';
-import { promptFor, newsPlanFor, paperPlans, sceneOf, NEUTRAL, SUFFIX, realHit } from './imageprompt.js';
+import { promptFor, newsPlanFor, paperPlans, sceneOf, NEUTRAL, SUFFIX, realHit, MOTIF_EN } from './imageprompt.js';
 import { cleanText } from './util.js';
 
 const require = createRequire(import.meta.url);
@@ -41,6 +41,8 @@ const QUEUE_MAX = 40;
 export const BREAKER_FAILS = 3;
 const BREAKER_BASE_MS = 60_000, BREAKER_MAX_MS = 30 * 60_000;
 /** Vorrang der Arten (kleiner = früher) */
+/** Fotos mit unpassendem Motiv werden nur für Meldungen der letzten 24 h neu erzeugt (backfill) */
+export const REFIT_MS = 24 * 3_600_000;
 export const PRIO = { test: 0, regen: 1, news: 2, zeitung: 3, firmen: 4, orte: 5, nachholen: 6 };
 /** Nachholen: alle so viele ms nach Meldungen und Ausgaben ohne Foto sehen; Anteil des Stundenbudgets, der für neue bleibt; Pause nach Fehlern */
 export const BACKFILL_EVERY = 5 * 60_000;
@@ -244,6 +246,23 @@ export class ImageGen {
         out.open++;
         if (free <= 0 || this.#recentMiss(rows)) continue;
         if (this.enqueue({ kind: 'news', ref: String(n.id), backfill: true })) { out.queued++; free--; }
+      }
+    }
+    // Fotos, deren Motiv nicht mehr zum Thema der Meldung passt (ältere Bildwahl, imageprompt.js fitPlan): mit dem übrigen
+    // Kontingent neu erzeugen – nur junge Meldungen, nie Bilder, die die Spielleitung geprüft hat
+    if (c.kinds.news && free > 0) {
+      const now = this.now();
+      for (const n of this.g.news ?? []) {
+        if (free <= 0) break;
+        if (!n?.gimg || !n.title || (n.ts ?? 0) < now - REFIT_MS) continue;
+        const sha = String(n.gimg).replace(/\.jpg$/, '');
+        const row = this.db.prepare("SELECT prompt, checkedBy FROM genimages WHERE kind = 'news' AND sha256 = ? AND status = 'ok' ORDER BY id DESC").get(sha);
+        if (!row || row.checkedBy === 'admin') continue;
+        let want;
+        try { want = MOTIF_EN[promptFor(newsPlanFor(n, this.g.stocks)).motif]; } catch { continue; }
+        if (!want || sceneOf(row.prompt).includes(want)) continue;
+        const maxV = Number(this.db.prepare('SELECT MAX(variant) AS v FROM genimages WHERE kind = ? AND ref = ?').get('news', String(n.id))?.v ?? 0);
+        if (this.enqueue({ kind: 'news', ref: String(n.id), backfill: true, variant: maxV + 1 })) { out.refit = (out.refit ?? 0) + 1; out.queued++; free--; }
       }
     }
     if (c.kinds.zeitung) {

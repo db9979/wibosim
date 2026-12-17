@@ -3,6 +3,15 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.216.0', date: '2026-12-17', title: 'Fotos passen zur Meldung',
+    items: [
+      { type: 'besser', text: 'Das Foto vom Bildmodell zeigt jetzt das Thema der Meldung: Solaranlagen statt Staudamm, Kaffeebohnen statt Weizenfeld, Mikrochip statt Bärenskulptur, Güterzug statt Kurstafel. Maßgeblich sind zuerst die Schlagzeile und dann der Meldungstext.' },
+      { type: 'neu', text: 'Neue Fotomotive für Themen ohne gezeichnete Szene, etwa Stellenabbau, Cyberangriff, Autowerk und Autohaus, Ladesäule, Kaffee und Kakao, Goldreserven, Immobilien, Supermarktpreise, Glasfaserausbau und Pharmaproduktion.' },
+      { type: 'besser', text: 'Fotos der letzten 24 Stunden, die nach der alten Auswahl ein unpassendes Motiv zeigen, werden nach und nach neu erzeugt. Von der Spielleitung geprüfte Fotos bleiben.' },
+      { type: 'besser', text: 'Auch die Fotos der Zeitung richten sich nach Überschrift und Text des Artikels.' },
+    ],
+  },
+  {
     version: '0.215.3', date: '2026-12-17', title: 'Weniger Meldungsflut, keine Doppelmeldungen',
     items: [
       { type: 'fix', text: 'Nach einem Neustart des Servers bewegten die gerade nachgeladenen älteren Meldungen die Kurse ein wenig. Sie werden jetzt nur noch angezeigt.' },

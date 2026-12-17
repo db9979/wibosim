@@ -164,6 +164,27 @@ export const MOTIF_EN = {
   'generic:globus': 'a large globe sculpture on a plaza',
   'generic:leuchtturm': 'a lighthouse at the end of a harbor pier',
   'generic:stadtbruecke': 'a stone bridge over a river in a city',
+  // nur für Fotos (Thema der Meldung, fotoMotif): Motive, die keine Vektorszene haben
+  'foto:buero': 'an open-plan office with employees working at desks with laptops',
+  'foto:stellenabbau': 'office employees carrying cardboard boxes with their belongings out of a company building',
+  'foto:cyber': 'IT security staff in a dim operations room watching many monitors with abstract warning graphics',
+  'foto:autowerk': 'a car assembly line with car bodies and workers in a large factory hall',
+  'foto:autohaus': 'a car dealership forecourt with rows of new cars for sale',
+  'foto:ekauto': 'an electric car charging at a modern charging station',
+  'foto:kaffee': 'coffee and cocoa beans being sorted on a large table in a roasting plant',
+  'foto:ruestung': 'a defense industry factory hall with large grey vehicle hulls under construction',
+  'foto:waehrung': 'banknotes and coins being counted by a cash-sorting machine in a bank',
+  'foto:gold': 'stacked gold bars in a secure vault',
+  'foto:immobilien': 'a row of residential houses with an estate agent sign without lettering in a front garden',
+  'foto:supermarkt': 'shoppers comparing prices at a supermarket shelf',
+  'foto:telekom': 'technicians installing fiber-optic cables in a street trench',
+  'foto:software': 'software developers discussing code on large screens in a modern office',
+  'foto:fabrik': 'workers operating machines in a large industrial production hall',
+  'foto:bahn': 'a long freight train with containers passing a rail yard',
+  'foto:reederei': 'a large container ship sailing on open sea',
+  'foto:pharma': 'a pharmaceutical production line with workers in white protective suits',
+  'foto:konferenz': 'business people listening to a presentation in a conference hall',
+  'foto:handelskammer': 'business owners in conversation at a chamber of commerce reception',
 };
 const GENERIC = 'a town square with a fountain and passers-by';
 
@@ -260,6 +281,81 @@ const TOD_OK = {
 const PEOPLE = 'Only ordinary anonymous people where they would naturally be, doing what they would really do there.';
 const NOBODY = 'No people in the scene.';
 
+// Fotos zusätzlicher Motive: wo sie hingehören
+for (const k of ['foto:buero', 'foto:cyber', 'foto:autowerk', 'foto:kaffee', 'foto:ruestung', 'foto:waehrung', 'foto:supermarkt', 'foto:software', 'foto:fabrik', 'foto:pharma', 'foto:konferenz', 'foto:handelskammer']) ROOM.add(k);
+VAULT.add('foto:gold');
+Object.assign(SETTING, {
+  'foto:stellenabbau': [BG_DOWNTOWN, 'in a business district'], 'foto:autohaus': [[...BG_CITY, 'industrie'], 'on the edge of a town'],
+  'foto:ekauto': [[...BG_CITY, 'vorstadt'], 'in a city street'], 'foto:immobilien': [['vorstadt', 'altstadt', 'huegel'], 'in a suburb'],
+  'foto:telekom': [BG_CITY, 'in a city street'], 'foto:bahn': [['felder', 'huegel', 'fluss', 'industrie', 'vorstadt'], 'at a rail yard'], 'foto:reederei': [['kueste', 'bucht'], 'on the open sea'],
+});
+
+/**
+ * Thema der Meldung → Motiv des Fotos. Gesucht wird in der Schlagzeile und im Meldungstext des Spiels (Wiborien-Fassung,
+ * nie im Feedtext); die erste passende Regel gilt, spezielle Themen stehen vor allgemeinen. Ohne Treffer bleibt das Motiv
+ * der gezeichneten Szene. In die Beschreibung gelangt nur der feste englische Text des Motivs.
+ */
+export const FOTO_RULES = [
+  [/cyber|hacker|angriff aus dem netz|datenleck|schadsoftware|it-sicherheit/, 'foto:cyber'],
+  [/stellenabbau|stellen ab|entlass|kündigungswelle|jobabbau|streicht .*stellen/, 'foto:stellenabbau'],
+  [/elektroauto|e-auto|ladesäule|ladestation|elektromobil/, 'foto:ekauto'],
+  [/autobauer|autoindustrie|autowerk|autokonzern|fahrzeugbau|zulieferer/, 'foto:autowerk'],
+  [/autos|automarkt|neuwagen|autohändler|autohäuser|pkw/, 'foto:autohaus'],
+  [/halbleiter|chip/, 'technik:chip'],
+  [/rechenzentr|cloud|künstliche intelligenz|\bki\b/, 'technik:rechenzentrum'],
+  [/software|digitalbranche|technologiekonzern|technologiewerte|it-branche|tech-branche/, 'foto:software'],
+  [/telekom|mobilfunk|glasfaser|breitband|netzausbau/, 'foto:telekom'],
+  [/kakao|kaffee/, 'foto:kaffee'],
+  [/rüstung|verteidigung/, 'foto:ruestung'],
+  [/goldpreis|\bgold\b|sichere häfen|sicheren hafen/, 'foto:gold'],
+  [/solar|photovoltaik/, 'energie:solar'],
+  [/windkraft|windpark|windräder|windenergie/, 'energie:windpark'],
+  [/ölpreis|\böl\b|rohöl|ölförder|förderkartell|petrolia/, 'energie:oelpumpe'],
+  [/gaspreis|erdgas|gasspeicher|flüssiggas/, 'energie:gastanks'],
+  [/strompreis|stromnetz|stromversorg|versorger|versorgungswirtschaft|energieversorg/, 'energie:netz'],
+  [/fluggesellschaft|luftfahrt|flughafen|airline|flugverkehr/, 'verkehr:flughafen'],
+  [/bahnlogistik|güterverkehr auf der schiene|bahn\b|eisenbahn|güterzug/, 'foto:bahn'],
+  [/reeder|frachtraten|containerschiff|seefracht/, 'foto:reederei'],
+  [/spediteur|lastwagen|lkw|logistikwerte|logistik/, 'handel:lkw'],
+  [/hafen|nordhafen|umschlag/, 'handel:kran'],
+  [/zoll|handelsstreit|handelskrieg|handelskonflikt|strafzöll/, 'handel:container'],
+  [/export|ausfuhr/, 'handel:container'],
+  [/zinsentscheid|leitzins|zentralbank|währungshüter|notenbank|zinserhöhung|zinssenkung|drehen an der zinsschraube/, 'boerse:zinsentscheid'],
+  [/anleihe|rendite|verlangen mehr zinsen|staatsschulden/, 'firmen:bankturm'],
+  [/währung(?!sraum|shüter)|devisen|wechselkurs/, 'foto:waehrung'],
+  [/faule kredite|banken|bankensektor|kreditinstitut/, 'boerse:bankfassade'],
+  [/hauspreise|immobilien|wohnungsmarkt|mieten|baugenehmigung/, 'foto:immobilien'],
+  [/bauwirtschaft|baubranche|baustelle|wohnungsbau/, 'bau:rohbau'],
+  [/inflation|teuerung|preise steigen|verbraucherpreise|immer teurer/, 'foto:supermarkt'],
+  [/einzelhandel|innenstädte|kauflaune|konsum|verbraucher|kunden kaufen/, 'konsum:ladenzeile'],
+  [/arbeitsmarkt|arbeitslos|jobmotor|beschäftigung/, 'politik:jobboerse'],
+  [/insolvenz|pleite/, 'firmen:insolvenz'],
+  [/gerettet|rettung|gläubiger/, 'politik:runde'],
+  [/pharma|medikament|arznei|impfstoff/, 'foto:pharma'],
+  [/krankenhaus|klinik|gesundheitswesen/, 'gesundheit:klinik'],
+  [/ernte|landwirt|getreide|weizen/, 'agrar:weizen'],
+  [/industrie|produktion|fabrik|werke|betriebe/, 'foto:fabrik'],
+  [/handelskammer|unternehmerverband|wirtschaftsrat/, 'foto:handelskammer'],
+  [/streik|gewerkschaft/, 'proteste:streik'],
+  [/wahl|parlament|regierung|minister/, 'politik:parlament'],
+];
+
+/** Motiv des Fotos zum Thema der Meldung (title, text: Spieltexte) oder null */
+export function fotoMotif(title, text = '') {
+  const t = `${title ?? ''} ${text ?? ''}`.toLowerCase();
+  const head = String(title ?? '').toLowerCase();
+  // zuerst in der Schlagzeile, dann im Text: die Schlagzeile sagt, worum es geht
+  for (const src of [head, t]) for (const [re, m] of FOTO_RULES) if (re.test(src)) return m;
+  return null;
+}
+/** Plan mit dem Motiv zum Thema der Meldung (Umgebung, Tageszeit und Stimmung bleiben) */
+export function fitPlan(plan, title, text = '') {
+  const m = fotoMotif(title, text);
+  if (!m || !MOTIF_EN[m]) return plan;
+  const [cat, motif] = m.split(':');
+  return { ...plan, cat, motif };
+}
+
 /** Treffer der Prüfung auf Namen der echten Welt (kicheck.js) oder null */
 export function realHit(s) {
   for (const re of REAL) { re.lastIndex = 0; const m = re.exec(String(s ?? '')); if (m) return m[0]; }
@@ -310,7 +406,7 @@ export function newsPlanFor(n, stocks = null) {
   const st = n?.symbol && typeof stocks?.get === 'function' ? stocks.get(n.symbol) : null;
   let spec;
   try { spec = newsSpec(n, { sector: st?.sector, name: st?.name, cat: newsCat(n) }); } catch { spec = { seed: String(n?.id ?? ''), category: 'generic', mood: 0 }; }
-  return planScene({ ...spec, variant: 0, w: 320, h: 180 });
+  return fitPlan(planScene({ ...spec, variant: 0, w: 320, h: 180 }), n?.title, n?.press?.text ?? '');
 }
 
 /** Teil der Beschreibung, der die Szene festlegt (erster Satz: Motiv, Ort, Licht, Ausschnitt, Stimmung) – ohne Bildaufteilung */
@@ -338,6 +434,6 @@ export function paperPlans(issue, stocks = null) {
     let plan;
     try { plan = planScene({ ...articleSpec(sp.a, { seed: sp.seed, category: sp.category, mood: sp.mood, sector: st?.sector, name: st?.name }), w: 320, h: 180 }); }
     catch { plan = planScene({ seed: sp.seed, category: sp.category ?? 'generic', mood: sp.mood, w: 320, h: 180 }); }
-    return { key: sp.key, a: sp.a, plan };
+    return { key: sp.key, a: sp.a, plan: fitPlan(plan, sp.a.title, sp.a.text ?? '') };
   });
 }

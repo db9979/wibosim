@@ -72,8 +72,20 @@ für E-Ink (`einkPhoto`, jpeg-js), Bildunterschrift „KI-Bild: …“. Ohne Fot
 ## Beschreibung (Prompt)
 
 - Englisch, Stil Pressefoto, fotorealistisch und lebendig.
-- Nur aus festen Wörterbüchern: Motiv (`MOTIF_EN`, alle 143 Motive), Umgebung (`BG_EN`), Tageszeit und Wetter (`TOD_EN`,
+- Nur aus festen Wörterbüchern: Motiv (`MOTIF_EN`, 143 Motive der Szenen und 20 reine Fotomotive), Umgebung (`BG_EN`), Tageszeit und Wetter (`TOD_EN`,
   für Innenräume das Licht durch die Fenster), Bildausschnitt und Stimmung des Szenenplans.
+- **Motiv passend zur Meldung** (seit 0.216.0, `imageprompt.js` `fotoMotif`/`fitPlan`): Die gezeichnete Szene wählt ihr
+  Motiv mit Abwechslung und Zufall; für ein Foto war das zu ungenau (Solaranlagen als Staudamm, Kakao und Kaffee als
+  Weizenfeld, Halbleiter als Bärenskulptur). Jetzt bestimmt eine feste Themenliste (`FOTO_RULES`, 42 Regeln, spezielle
+  vor allgemeinen) das Motiv, zuerst aus der Schlagzeile, dann aus dem Meldungstext des Spiels (Wiborien-Fassung; bei der
+  Zeitung Überschrift und Text des Artikels). Ohne Treffer bleibt das Motiv der Szene. Umgebung, Tageszeit und Stimmung
+  kommen weiter aus dem Szenenplan und laufen durch dieselben Regeln für Ort und Licht. Für Themen ohne Vektorszene gibt es
+  eigene Fotomotive (`foto:*`, z. B. Stellenabbau, Cyberangriff, Autowerk, Autohaus, Ladesäule, Kaffee und Kakao,
+  Rüstungswerk, Goldbarren, Immobilien, Supermarktregal, Glasfaserbau, Güterbahnhof, Containerschiff, Pharmaproduktion).
+  Gelesen werden die Texte nur zur Wahl; in die Beschreibung gelangt nur der feste englische Text des Motivs.
+- **Nachziehen:** Beim Nachholen (alle 5 Minuten, nur mit übrigem Kontingent) bekommen Meldungen der letzten 24 h
+  (`REFIT_MS`), deren Foto nach der alten Wahl ein anderes Motiv zeigt, ein neues Foto. Ausgenommen sind Fotos, die die
+  Spielleitung geprüft hat. `backfill()` meldet die Zahl als `refit`.
 - **Nie** Schlagzeile, Meldungstext, Quelle oder Link – weder das Original eines echten Feeds (das steht ohnehin nur im
   Admin-Protokoll, `wibonews.js`) noch die Wiborien-Fassung. Auch keine Orts- oder Firmennamen aus Wiborien (das Modell
   würde sie als Schrift ins Bild setzen).
