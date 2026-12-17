@@ -1,7 +1,7 @@
 // Illustrationen im Spiel: Platzhalter mit deutscher Bildbeschreibung, gezeichnet erst, wenn sie ins Bild kommen
 // (IntersectionObserver), Zwischenspeicher der fertigen SVG-Zeichenketten (LRU). Für Meldungen: Bildpläne mit
 // Abstand zu den Nachbarn und einem kleinen Gedächtnis je Gerät (localStorage), damit ein Bild stabil bleibt.
-import { renderScene, sceneLabel, planScene } from './scene.js';
+import { renderScene, sceneLabel, planScene, TODS } from './scene.js';
 import { planFeed, newsSpec, comboOf } from './newsart.js';
 import { matchNews, setFirmNames } from './newsmatch.js';
 import { newsCat } from '../newscat.js';
@@ -34,6 +34,7 @@ function metaOf(k) {
   if (metas.has(k)) return metas.get(k);
   const p = plans.get(k);
   if (!p) return null;
+  if (p.gimg) { metas.set(k, photoMeta(p)); return metas.get(k); }
   if (useV3(p)) drawV3(k, p, 'list'); else draw(k, p);
   return metas.get(k) ?? null;
 }
@@ -113,6 +114,8 @@ export function svgFor(p) {
  * sobald es sichtbar wird. o: { cls, tag, label, eager, big (große Detailstufe ohne sofortiges Zeichnen) }
  */
 export function illHtml(p, o = {}) {
+  if (p?.gimg && genOn() && !gfail.has(p.gimg)) return photoHtml(p, o);
+  if (p?.gimg) p = basePlan(p);
   const k = keyOf(p);
   plans.set(k, p);
   if (plans.size > 800) plans.delete(plans.keys().next().value);
@@ -132,12 +135,51 @@ export function illHtml(p, o = {}) {
   return `<${tag} class="ill${o.cls ? ` ${o.cls}` : ''}${t ? ' ill-on' : ''}" role="img" aria-label="${esc(o.label ?? sceneLabel(p))}" data-ill="${esc(k)}">${t ? fresh(t) : ''}</${tag}>`;
 }
 
+// ---------------------------------------------------------------- Fotos vom Bildmodell (imagegen.js am Server)
+// Hat eine Meldung ein Foto (n.gimg, /img/gen/<sha256>.jpg) und ist „Fotos vom Bildmodell“ an (Gerät, Standard an), steht
+// statt der gezeichneten Szene das Foto da – mit derselben Bildbeschreibung (aria-label aus sceneLabel) und der Wetterebene
+// zur Tageszeit, mit der das Foto bestellt wurde (n.gtod): still (.wst) und bewegt (fx/wxanim.js, nur Niederschlag, Nebel,
+// Blitz). Lädt das Foto nicht (verworfen, gelöscht, offline), zeichnet der Platzhalter die Szene wie bisher.
+const GEN_KEY = 'genPhotos';
+/** Fotos vom Bildmodell zeigen? (Einstellung „Darstellung“, je Gerät) */
+export const genOn = () => store.get(GEN_KEY, true) !== false;
+export function setGenOn(on) { store.set(GEN_KEY, !!on); if (hasDom) document.dispatchEvent(new CustomEvent('wibo:genphoto', { detail: { on: !!on } })); }
+const gfail = new Set();   // Fotos, die nicht geladen werden konnten (bis zum Neuladen der Seite)
+const GEN_RE = /^[0-9a-f]{64}\.jpg$/;
+/** Plan mit Foto (gimg) aus einer Meldung; ohne gültiges Foto der Plan unverändert */
+const withGen = (p, n) => (p && n?.gimg && GEN_RE.test(n.gimg) ? { ...p, gimg: n.gimg, gtod: TODS[n.gtod] ? n.gtod : p.tod } : p);
+/** gezeichneter Plan zu einem Plan mit Foto */
+function basePlan(p) { const b = { ...p }; delete b.gimg; delete b.gtod; return b; }
+/** Merkdaten der Wetterebene über dem Foto (ohne Ankerpunkte der Zeichnung) */
+function photoMeta(p) {
+  const T = TODS[p.gtod] ?? TODS[p.tod] ?? TODS.day;
+  return { seed: `${p.gimg}|wx`, W: 320, H: 180, hz: 108, wind: 0.3, tod: p.gtod ?? p.tod, wx: T.wx ?? null, night: !!T.night, room: false, bg: p.bg, mood: p.mood, hooks: [], P: { fog: '#e9ecef' }, photo: true, still: true };
+}
+function photoHtml(p, o) {
+  const k = `gen|${p.gimg}|${p.gtod ?? ''}`;
+  plans.set(k, p);
+  const m = photoMeta(p);
+  metas.set(k, m);
+  queueScan();
+  const tag = o.tag ?? 'span';
+  return `<${tag} class="ill ill-on ill-gen${o.cls ? ` ${o.cls}` : ''}" role="img" aria-label="${esc(o.label ?? sceneLabel(basePlan(p)))}" data-ill="${esc(k)}" data-gimg="${esc(p.gimg)}"${o.eager || o.big ? ' data-v3-big=""' : ''}><img class="ill-img ill-gimg" src="/img/gen/${esc(p.gimg)}" alt="" loading="${o.eager ? 'eager' : 'lazy'}" decoding="async" draggable="false">${wstHtml(k, m)}</${tag}>`;
+}
+/** Foto lädt nicht: Platzhalter durch die gezeichnete Szene ersetzen */
+function photoFail(el) {
+  const p = plans.get(el.dataset.ill);
+  gfail.add(el.dataset.gimg);
+  if (!p || !el.isConnected) return;
+  const cls = [...el.classList].filter((c) => !['ill', 'ill-on', 'ill-gen'].includes(c)).join(' ');
+  el.outerHTML = illHtml(basePlan(p), { tag: el.tagName.toLowerCase(), cls: cls || undefined, label: el.getAttribute('aria-label') ?? undefined, big: el.hasAttribute('data-v3-big') });
+}
+
 // ---------------------------------------------------------------- Zeichnen, wenn sichtbar
 let io, scanQ = false, fillQ = [], fillOn = false;
 const hasDom = typeof document !== 'undefined' && typeof requestAnimationFrame === 'function';
 function fillNow(el) {
   const p = plans.get(el.dataset.ill);
   if (!p || !el.isConnected) return;
+  if (el.hasAttribute('data-gimg')) return;   // Foto: nichts zu zeichnen
   if (el.hasAttribute('data-v3')) { fillV3(el, p); return; }
   el.innerHTML = svgFor(p);
   el.classList.add('ill-on');
@@ -183,6 +225,7 @@ if (hasDom) addEventListener('error', (e) => {
   if (!(img instanceof HTMLImageElement) || !img.classList.contains('ill-img')) return;
   const el = img.closest('.ill[data-ill]');
   if (!el) return;
+  if (el.hasAttribute('data-gimg')) { photoFail(el); return; }
   const k = el.dataset.ill, n = retried.get(k) ?? 0;
   if (n >= 2) return;
   retried.set(k, n + 1);
@@ -227,14 +270,14 @@ export function newsPlans(list, { w = 320, h = 180 } = {}) {
   if (m.size !== before || ps.some((p, i) => m.get(String(items[i].id ?? items[i].title)) !== p.variant)) saveMemo();
   if (ps.length) store.set(RECENT, ps.slice(0, 3).map(comboOf));
   const out = new Map();
-  items.forEach((n, i) => out.set(String(n.id ?? n.title), ps[i]));
+  items.forEach((n, i) => out.set(String(n.id ?? n.title), withGen(ps[i], n)));
   return out;
 }
 /** Plan zu einer einzelnen Meldung (mit gemerkter Variante, falls vorhanden) */
 export function newsPlan(n, { w = 320, h = 180 } = {}) {
   const sec = sectorMap();
   const v = loadMemo().get(String(n?.id ?? n?.title ?? ''));
-  return planScene({ ...specFor(sec)(n), variant: Number.isInteger(v) ? v : 0, w, h });
+  return withGen(planScene({ ...specFor(sec)(n), variant: Number.isInteger(v) ? v : 0, w, h }), n);
 }
 /**
  * Derselbe Plan in anderem Format (z. B. groß im Lesemodus oder als Banner). Seit 0.152.0 wird NICHT neu im anderen

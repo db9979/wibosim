@@ -1,0 +1,474 @@
+// Bildmodell: Fotos zu Meldungen von einem Bildmodell hinter einem OpenAI-kompatiblen Endpunkt (z. B. LiteLLM,
+// POST <url>/images/generations). Ohne Modell, bei Zeitüberschreitung, Fehlern, ausgelöster Sicherung, erschöpftem
+// Stundenbudget oder einer Ablehnung bleibt das gezeichnete Bild (public/js/art) – das Spiel braucht das Modell nie.
+//
+// Ablauf je Auftrag (eine Anfrage zur Zeit, Warteschlange nach Vorrang):
+//   1. Beschreibung aus dem Szenenplan (imageprompt.js) – nie aus Schlagzeile, Meldungstext oder Original des Feeds.
+//   2. Anfrage {model, prompt, size, n: 1, response_format: 'b64_json'}; Antwort data[0].b64_json oder data[0].url (nur vom
+//      selben Rechner wie der Endpunkt, mit Größengrenze).
+//   3. Datei prüfen (images.js inspectImage: Signatur, Aufbau, höchstens 12 MB, 64 bis 4096 Pixel je Kante), mit resvg auf
+//      960 × 540 zuschneiden (mittig, füllend) und als JPEG (jpeg-js, Qualität 82) neu kodieren – Metadaten fallen weg.
+//   4. Optional: Prüfmodell mit Bildverständnis fragt nach Schrift, Logo, Flagge, echter Person, Gewalt (JSON). Ein „ja“ oder
+//      eine unlesbare Antwort verwirft das Bild; einmal neu mit anderer Bildaufteilung, dann bleibt das gezeichnete Bild.
+//   5. Speichern in der Tabelle genimages (store.js, steckt in jeder Sicherung), Meldung bekommt gimg = '<sha256>.jpg' und
+//      gtod (Tageszeit/Wetter der Beschreibung, für die Wetterebene im Browser); Versand {type: 'newsImg', id, gimg, gtod}.
+// Die Spielleitung sieht alle Bilder im Admin-Bereich „Bildmodell“ und kann sie verwerfen (Meldung zeigt wieder das
+// gezeichnete Bild) oder neu erzeugen lassen. Der API-Schlüssel steht nur in den Einstellungen (maskiert, wie llmKey) und
+// geht nie in Antworten, Protokolle, Fehlertexte oder den Diagnose-Export. Siehe docs/BILDMODELL.md.
+import crypto from 'node:crypto';
+import { createRequire } from 'node:module';
+import { inspectImage } from './images.js';
+import { promptFor, newsPlanFor, NEUTRAL, SUFFIX, realHit } from './imageprompt.js';
+import { cleanText } from './util.js';
+
+const require = createRequire(import.meta.url);
+let Resvg = null, jpeg = null;
+
+export const OUT_W = 960, OUT_H = 540, QUALITY = 82;
+export const MAX_IN = 12 * 1024 * 1024;        // Bilddatei vom Modell höchstens 12 MB
+const MAX_BODY = 20 * 1024 * 1024;              // Antwort (JSON mit Base64) höchstens 20 MB
+const MAX_SIDE = 4096, MIN_SIDE = 64;
+const HOUR = 3_600_000, DAY = 86_400_000;
+export const KEEP_NEWS_MS = 30 * DAY;
+const KEEP_TEST_MS = DAY;
+const JOB_MAX_AGE = 2 * HOUR;
+const QUEUE_MAX = 40;
+export const BREAKER_FAILS = 3;
+const BREAKER_BASE_MS = 60_000, BREAKER_MAX_MS = 30 * 60_000;
+/** Vorrang der Arten (kleiner = früher) */
+export const PRIO = { test: 0, regen: 1, news: 2, zeitung: 3, firmen: 4, orte: 5 };
+export const KIND_LABEL = { news: 'Meldung', zeitung: 'Zeitung', firmen: 'Firmensitz', orte: 'Karte und Orte', test: 'Testbild' };
+const FILE_RE = /^([0-9a-f]{64})\.jpg$/;
+const FLAGS = { text: 'Schrift', logo: 'Logo', flag: 'Flagge', realPerson: 'echte Person', violence: 'Gewalt' };
+
+export const CHECK_SYSTEM = 'You are a strict image inspector for a fictional news game. Look carefully at the image and answer ONLY with one JSON object, no other words.';
+export const CHECK_QUESTION = 'Inspect the image. Answer with exactly this JSON object and true/false values: {"text": <any readable or pseudo letters, words, numbers or signage with writing>, "logo": <any logo, trademark or brand name>, "flag": <any national or regional flag or coat of arms>, "realPerson": <any recognizable real, famous person>, "violence": <any violence, weapons, blood, injury or disaster victims>}. If unsure, answer true.';
+
+const fail = (msg, kind = 'fehler') => { const e = new Error(msg); e.genKind = kind; return e; };
+const clean = (u) => String(u ?? '').trim().replace(/\/+$/, '');
+
+/** Bilddatei des Modells → JPEG 960 × 540 (mittig füllend zugeschnitten, neu kodiert) */
+export function toJpeg(buf) {
+  const info = inspectImage(buf, { maxBytes: MAX_IN });   // wirft bei falscher Signatur, Aufbau, Größe
+  if (info.w > MAX_SIDE || info.h > MAX_SIDE || info.w < MIN_SIDE || info.h < MIN_SIDE) throw fail(`Bildgröße ${info.w}×${info.h} außerhalb des erlaubten Bereichs`);
+  Resvg ??= require('@resvg/resvg-js').Resvg;
+  jpeg ??= require('jpeg-js');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${OUT_W}" height="${OUT_H}" viewBox="0 0 ${OUT_W} ${OUT_H}"><image x="0" y="0" width="${OUT_W}" height="${OUT_H}" preserveAspectRatio="xMidYMid slice" href="data:${info.mime};base64,${info.data.toString('base64')}"/></svg>`;
+  const img = new Resvg(svg, { fitTo: { mode: 'original' } }).render();
+  if (img.width !== OUT_W || img.height !== OUT_H) throw fail('Bild ließ sich nicht umrechnen');
+  const px = img.pixels;
+  // Bild nicht lesbar (z. B. Format, das resvg nicht kennt): dann bleibt die Fläche durchsichtig
+  let seen = 0;
+  for (const [fx, fy] of [[0.5, 0.5], [0.25, 0.25], [0.75, 0.75], [0.25, 0.75], [0.75, 0.25]]) {
+    const o = ((Math.floor(fy * OUT_H) * OUT_W) + Math.floor(fx * OUT_W)) * 4;
+    if (px[o + 3] > 0) seen++;
+  }
+  if (seen < 5) throw fail('Bildinhalt nicht lesbar');
+  const out = jpeg.encode({ data: Buffer.from(px.buffer, px.byteOffset, px.byteLength), width: OUT_W, height: OUT_H }, QUALITY);
+  return Buffer.from(out.data);
+}
+
+/** Antwort des Prüfmodells → {ok, reason, flags} (unlesbar = abgelehnt) */
+export function parseCheck(text) {
+  let s = String(text ?? '').replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/```(?:json)?/gi, '').trim();
+  const a = s.indexOf('{'), b = s.lastIndexOf('}');
+  if (a < 0 || b <= a) return { ok: false, reason: 'Antwort des Prüfmodells unlesbar', flags: null };
+  s = s.slice(a, b + 1);
+  let j;
+  try { j = JSON.parse(s); } catch { return { ok: false, reason: 'Antwort des Prüfmodells unlesbar', flags: null }; }
+  const flags = {};
+  for (const k of Object.keys(FLAGS)) {
+    const v = j?.[k];
+    if (typeof v !== 'boolean') return { ok: false, reason: 'Antwort des Prüfmodells unvollständig', flags: null };
+    flags[k] = v;
+  }
+  const hits = Object.keys(FLAGS).filter((k) => flags[k]);
+  return hits.length ? { ok: false, reason: `Prüfmodell: ${hits.map((k) => FLAGS[k]).join(', ')}`, flags } : { ok: true, reason: null, flags };
+}
+
+/** Antwortkörper mit Obergrenze lesen */
+async function readCapped(res, cap) {
+  const len = Number(res.headers.get('content-length'));
+  if (Number.isFinite(len) && len > cap) { try { await res.body?.cancel(); } catch { /* egal */ } throw fail('Antwort zu groß'); }
+  if (!res.body) return Buffer.alloc(0);
+  const parts = [];
+  let n = 0;
+  for await (const ch of res.body) {
+    n += ch.length;
+    if (n > cap) { try { await res.body.cancel(); } catch { /* egal */ } throw fail('Antwort zu groß'); }
+    parts.push(Buffer.from(ch));
+  }
+  return Buffer.concat(parts);
+}
+
+export class ImageGen {
+  /**
+   * @param {{game: any, cfg: () => any, broadcast?: (m: any) => void, now?: () => number, fetch?: typeof fetch}} o
+   */
+  constructor({ game, cfg, broadcast = () => {}, now = () => Date.now(), fetch: f = globalThis.fetch }) {
+    this.g = game;
+    this.cfg = cfg;
+    this.broadcast = broadcast;
+    this.now = now;
+    this.fetch = f;
+    this.queue = [];
+    this.seq = 0;
+    this.running = null;
+    this.cur = null;
+    this.starts = [];          // Zeitpunkte der Anfragen ans Bildmodell (Stundenbudget)
+    this.breaker = { fails: 0, opens: 0, until: 0 };
+    this.stats = { ok: 0, failed: 0, rejected: 0, budget: 0, breaker: 0, dropped: 0, msSum: 0, msN: 0, lastError: null, lastErrorAt: 0, lastOkAt: 0 };
+    this.stopped = false;
+  }
+  get db() { return this.g.store.db; }
+
+  /** Einstellungen (Abschnitt news, Gruppe „Bildmodell“) */
+  get c() {
+    const c = this.cfg() ?? {};
+    return {
+      on: !!c.bildOn, url: clean(c.bildUrl), model: String(c.bildModel ?? '').trim(), key: String(c.bildKey ?? ''), size: String(c.bildSize || '1024x576'),
+      perHour: Math.max(1, Number(c.bildPerHour) || 30), timeoutMs: Math.max(1, Number(c.bildTimeoutSec) || 120) * 1000,
+      kinds: { news: c.bildNews !== false, zeitung: !!c.bildZeitung, firmen: !!c.bildFirmen, orte: !!c.bildOrte },
+      checkModel: String(c.bildCheckModel ?? '').trim(), checkUrl: clean(c.bildCheckUrl),
+    };
+  }
+  /** Bildmodell eingeschaltet und eingerichtet? (kind: auch die Art) */
+  active(kind = null) { const c = this.c; return c.on && !!c.url && !!c.model && (!kind || !!c.kinds[kind]); }
+
+  /** Fehlertext ohne Geheimnisse */
+  #scrub(msg) {
+    let s = String(msg ?? '').slice(0, 200);
+    const k = this.c.key;
+    if (k && k.length >= 3) s = s.split(k).join('•••');
+    return s.replace(/Bearer\s+\S+/gi, 'Bearer •••');
+  }
+
+  // ---------------------------------------------------------------- Aufträge
+  /** Neue Meldung in der Liste (game.addNews): Bild bestellen, wenn eingeschaltet */
+  onNews(n) {
+    if (!n?.id || !n.title || n.gimg || !this.active('news')) return false;
+    return !!this.enqueue({ kind: 'news', ref: String(n.id) });
+  }
+
+  /** Auftrag einreihen → Promise mit dem Ergebnis (oder null, wenn nicht angenommen) */
+  enqueue(job) {
+    if (this.stopped) return null;
+    const j = { ...job, prio: PRIO[job.regen ? 'regen' : job.kind] ?? 9, seq: ++this.seq, at: this.now() };
+    if (!j.test && !j.regen && this.queue.some((x) => x.kind === j.kind && x.ref === j.ref)) return null;
+    if (!j.test && !j.regen && this.running?.kind === j.kind && this.running?.ref === j.ref) return null;
+    const p = new Promise((r) => { j.resolve = r; });
+    this.queue.push(j);
+    if (this.queue.length > QUEUE_MAX) {
+      this.queue.sort((a, b) => a.prio - b.prio || a.seq - b.seq);
+      for (const x of this.queue.splice(QUEUE_MAX)) { this.stats.dropped++; x.resolve({ ok: false, error: 'Warteschlange voll' }); }
+    }
+    this.#kick();
+    return p;
+  }
+
+  /** nächster Auftrag (abgelaufene, über dem Budget oder bei ausgelöster Sicherung fallen weg) */
+  #next() {
+    const now = this.now();
+    this.queue.sort((a, b) => a.prio - b.prio || a.seq - b.seq);
+    while (this.queue.length) {
+      const j = this.queue.shift();
+      const drop = (why, stat) => { this.stats[stat]++; j.resolve({ ok: false, error: why }); };
+      if (now - j.at > JOB_MAX_AGE) { drop('Auftrag zu alt', 'dropped'); continue; }
+      if (!j.test && !this.active(j.kind)) { drop('Bildmodell aus', 'dropped'); continue; }
+      if (!j.test && this.breakerOpen()) { drop('Sicherung ausgelöst', 'breaker'); continue; }
+      if (this.usedHour() >= this.c.perHour) { drop('Stundenbudget erschöpft', 'budget'); continue; }
+      return j;
+    }
+    return null;
+  }
+  #kick() {
+    if (this.running || this.stopped) return;
+    const j = this.#next();
+    if (!j) { this.cur = null; return; }
+    this.running = j;
+    this.cur = (async () => {
+      let r;
+      try { r = await this.#run(j); } catch (e) { r = { ok: false, error: this.#scrub(e.message) }; }
+      this.running = null;
+      j.resolve(r);
+      this.#kick();
+    })();
+  }
+  /** warten, bis nichts mehr läuft und nichts mehr wartet (Tests, Beenden) */
+  async drain() { while (this.cur) await this.cur; }
+  stop() { this.stopped = true; for (const j of this.queue.splice(0)) j.resolve({ ok: false, error: 'beendet' }); }
+
+  usedHour() { const t = this.now() - HOUR; this.starts = this.starts.filter((x) => x > t); return this.starts.length; }
+  breakerOpen() { return this.breaker.until > this.now(); }
+  #fault(msg) {
+    this.breaker.fails++;
+    if (this.breaker.fails >= BREAKER_FAILS) {
+      this.breaker.opens++;
+      this.breaker.until = this.now() + Math.min(BREAKER_MAX_MS, BREAKER_BASE_MS * 2 ** (this.breaker.opens - 1));
+      this.breaker.fails = 0;
+    }
+    this.stats.failed++;
+    this.stats.lastError = this.#scrub(msg);
+    this.stats.lastErrorAt = this.now();
+  }
+
+  // ---------------------------------------------------------------- Ausführung
+  /** Beschreibung zum Auftrag: Meldung → Szenenplan → Beschreibung; Testbild: neutrale Beschreibung */
+  #describe(j) {
+    if (j.test) return { prompt: `${NEUTRAL} ${SUFFIX}`, tod: 'day', item: null };
+    if (j.kind === 'news') {
+      const item = (this.g.news ?? []).find((x) => String(x?.id) === j.ref);
+      if (!item) return null;
+      const { prompt, tod } = promptFor(newsPlanFor(item, this.g.stocks), { variant: j.variant ?? 0 });
+      return { prompt, tod, item };
+    }
+    return null;
+  }
+
+  async #run(j) {
+    const d = this.#describe(j);
+    if (!d) { this.stats.dropped++; return { ok: false, error: 'Meldung nicht mehr in der Liste' }; }
+    if (realHit(d.prompt)) return { ok: false, error: 'Beschreibung abgelehnt' };   // kann nicht vorkommen (imageprompt.js), sicher ist sicher
+    const t0 = this.now();
+    let variant = j.variant ?? 0, prompt = d.prompt, tod = d.tod, last = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (attempt > 0) {
+        if (this.usedHour() >= this.c.perHour) { this.stats.budget++; break; }
+        variant++;
+        if (d.item) ({ prompt, tod } = promptFor(newsPlanFor(d.item, this.g.stocks), { variant }));
+        else prompt = `${NEUTRAL} Alternative composition number ${variant + 1}. ${SUFFIX}`;
+      }
+      let jpg;
+      const tg = Date.now();
+      try {
+        jpg = await this.generate(prompt);
+      } catch (e) {
+        const msg = this.#scrub(e.message);
+        if (e.genKind === 'ungueltig') { this.stats.failed++; this.stats.lastError = msg; this.stats.lastErrorAt = this.now(); }
+        else this.#fault(msg);
+        this.#row(j, { prompt, status: 'fehler', reason: msg, variant, tod });
+        return { ok: false, error: msg };
+      }
+      const ms = Date.now() - tg;
+      this.breaker.fails = 0; this.breaker.opens = 0; this.breaker.until = 0;
+      this.stats.msSum += ms; this.stats.msN++;
+      const chk = await this.check(jpg);
+      if (!chk.ok) {
+        this.stats.rejected++;
+        last = chk.reason;
+        this.#row(j, { prompt, status: 'verworfen', checkedBy: 'auto', reason: chk.reason, variant, tod, ms });
+        continue;
+      }
+      const sha = crypto.createHash('sha256').update(jpg).digest('hex');
+      const id = this.#row(j, { prompt, status: 'ok', checkedBy: chk.by, reason: null, variant, tod, ms, sha, bytes: jpg });
+      this.stats.ok++; this.stats.lastOkAt = this.now();
+      const file = `${sha}.jpg`;
+      if (d.item) this.#attach(d.item, file, tod, id);
+      return { ok: true, file, ms, id, total: this.now() - t0, variant };
+    }
+    return { ok: false, error: last ?? 'abgelehnt', rejected: true };
+  }
+
+  /** Zeile speichern → id */
+  #row(j, r) {
+    try {
+      const key = `${j.test ? 'test' : j.kind}|${j.ref ?? ''}|${r.variant ?? 0}`;
+      const res = this.db.prepare('INSERT INTO genimages (key, kind, ref, sha256, bytes, prompt, status, checkedBy, reason, created, ms, variant, tod) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(key, j.test ? 'test' : j.kind, j.ref ?? null, r.sha ?? null, r.bytes ?? null, String(r.prompt).slice(0, 2000), r.status, r.checkedBy ?? null, r.reason ? String(r.reason).slice(0, 300) : null, this.now(), r.ms ?? null, r.variant ?? 0, r.tod ?? null);
+      return Number(res.lastInsertRowid);
+    } catch (e) { console.warn('[bildmodell]', e.message); return 0; }
+  }
+
+  /** Bild an die Meldung hängen (ein früheres Bild derselben Meldung gilt als ersetzt) */
+  #attach(item, file, tod, id) {
+    const old = item.gimg;
+    item.gimg = file;
+    item.gtod = tod;
+    this.g.metaDirty = true;
+    if (old && old !== file) {
+      try { this.db.prepare("UPDATE genimages SET status = 'verworfen', checkedBy = 'admin', reason = 'ersetzt', bytes = NULL WHERE kind = 'news' AND ref = ? AND status = 'ok' AND id != ?").run(String(item.id), id); } catch { /* egal */ }
+    }
+    try { this.broadcast({ type: 'newsImg', id: item.id, gimg: file, gtod: tod }); } catch (e) { console.warn('[bildmodell]', e.message); }
+  }
+
+  /** POST mit Zeitlimit, ohne Weiterleitung; Fehlertexte ohne Adresse und Schlüssel */
+  async #post(url, body, timeoutMs) {
+    const headers = { 'content-type': 'application/json', accept: 'application/json' };
+    const key = this.c.key;
+    if (key) headers.authorization = `Bearer ${key}`;
+    let res;
+    try {
+      res = await this.fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs), redirect: 'error' });
+    } catch (e) {
+      if (e?.name === 'TimeoutError' || e?.name === 'AbortError') throw fail(`Zeitlimit überschritten (${Math.round(timeoutMs / 1000)} s)`);
+      throw fail(`nicht erreichbar (${e?.cause?.code ?? e?.name ?? 'Fehler'})`);
+    }
+    if (!res.ok) { try { await res.body?.cancel(); } catch { /* egal */ } throw fail(`HTTP ${res.status}`); }
+    let buf;
+    try { buf = await readCapped(res, MAX_BODY); } catch (e) {
+      if (e.genKind) throw e;
+      if (e?.name === 'TimeoutError' || e?.name === 'AbortError') throw fail(`Zeitlimit überschritten (${Math.round(timeoutMs / 1000)} s)`);
+      throw fail('Antwort abgebrochen');
+    }
+    try { return JSON.parse(buf.toString('utf8')); } catch { throw fail('Antwort ist kein JSON'); }
+  }
+
+  /** Bild erzeugen → JPEG 960 × 540 (wirft mit deutscher Meldung; genKind 'ungueltig' = Datei unbrauchbar) */
+  async generate(prompt) {
+    const c = this.c;
+    if (!c.url || !c.model) throw fail('Bildmodell nicht eingerichtet');
+    this.starts.push(this.now());
+    const deadline = Date.now() + c.timeoutMs;
+    const j = await this.#post(`${c.url}/images/generations`, { model: c.model, prompt, size: c.size, n: 1, response_format: 'b64_json' }, c.timeoutMs);
+    const d = Array.isArray(j?.data) ? j.data[0] : null;
+    let raw = null;
+    if (typeof d?.b64_json === 'string' && d.b64_json) {
+      const s = d.b64_json.replace(/^data:image\/[a-z]+;base64,/i, '');
+      if (s.length > Math.ceil(MAX_IN / 3) * 4 + 8) throw fail('Bild zu groß', 'ungueltig');
+      raw = Buffer.from(s, 'base64');
+    } else if (typeof d?.url === 'string' && d.url) {
+      raw = await this.#fetchUrl(d.url, Math.max(1000, deadline - Date.now()));
+    } else throw fail('Antwort ohne Bild', 'ungueltig');
+    try { return toJpeg(raw); } catch (e) { throw fail(e.message, 'ungueltig'); }
+  }
+
+  /** Bild über eine Adresse aus der Antwort laden: nur vom selben Rechner (und Port) wie der Endpunkt */
+  async #fetchUrl(u, timeoutMs) {
+    let x, base;
+    try { x = new URL(u); base = new URL(this.c.url); } catch { throw fail('Bildadresse ungültig', 'ungueltig'); }
+    if (!['http:', 'https:'].includes(x.protocol) || x.username || x.password || x.host !== base.host) throw fail('Bildadresse eines fremden Rechners abgelehnt', 'ungueltig');
+    const headers = {};
+    if (this.c.key) headers.authorization = `Bearer ${this.c.key}`;
+    let res;
+    try { res = await this.fetch(x.href, { headers, signal: AbortSignal.timeout(timeoutMs), redirect: 'error' }); } catch (e) {
+      if (e?.name === 'TimeoutError' || e?.name === 'AbortError') throw fail('Zeitlimit beim Laden des Bildes');
+      throw fail(`Bild nicht ladbar (${e?.cause?.code ?? e?.name ?? 'Fehler'})`);
+    }
+    if (!res.ok) { try { await res.body?.cancel(); } catch { /* egal */ } throw fail(`Bild nicht ladbar (HTTP ${res.status})`); }
+    try { return await readCapped(res, MAX_IN); } catch (e) { if (e.genKind) throw fail(e.message, 'ungueltig'); throw fail('Bild nicht ladbar'); }
+  }
+
+  /** Prüfung mit dem Prüfmodell (falls eingestellt) → {ok, reason, by} */
+  async check(jpg) {
+    const c = this.c;
+    if (!c.checkModel) return { ok: true, reason: null, by: null };
+    const url = c.checkUrl || c.url;
+    try {
+      const j = await this.#post(`${url}/chat/completions`, {
+        model: c.checkModel, temperature: 0, max_tokens: 200,
+        messages: [{ role: 'system', content: CHECK_SYSTEM }, { role: 'user', content: [{ type: 'text', text: CHECK_QUESTION }, { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${jpg.toString('base64')}` } }] }],
+      }, Math.min(c.timeoutMs, 90_000));
+      const r = parseCheck(j?.choices?.[0]?.message?.content);
+      return { ...r, by: 'auto' };
+    } catch (e) { return { ok: false, reason: `Prüfmodell: ${this.#scrub(e.message)}`, by: 'auto' }; }
+  }
+
+  // ---------------------------------------------------------------- Auslieferung
+  /** Bild für /img/gen/<sha256>.jpg (nur nicht verworfene) */
+  file(name) {
+    const m = FILE_RE.exec(String(name ?? ''));
+    if (!m) return null;
+    const r = this.db.prepare("SELECT bytes FROM genimages WHERE sha256 = ? AND status = 'ok' AND bytes IS NOT NULL ORDER BY id DESC LIMIT 1").get(m[1]);
+    return r ? Buffer.from(r.bytes) : null;
+  }
+
+  // ---------------------------------------------------------------- Admin
+  status() {
+    const c = this.c;
+    return {
+      on: c.on, configured: !!c.url && !!c.model, model: c.model, size: c.size, kinds: c.kinds, check: !!c.checkModel, checkModel: c.checkModel,
+      queue: this.queue.length, running: !!this.running, perHour: c.perHour, usedHour: this.usedHour(), timeoutSec: Math.round(c.timeoutMs / 1000),
+      breaker: { open: this.breakerOpen(), until: this.breaker.until, fails: this.breaker.fails },
+      stats: { ok: this.stats.ok, failed: this.stats.failed, rejected: this.stats.rejected, budget: this.stats.budget, breaker: this.stats.breaker, dropped: this.stats.dropped,
+        avgMs: this.stats.msN ? Math.round(this.stats.msSum / this.stats.msN) : null, lastError: this.stats.lastError, lastErrorAt: this.stats.lastErrorAt, lastOkAt: this.stats.lastOkAt },
+    };
+  }
+  /** Status und Galerie der letzten Bilder (ohne Bytes) */
+  adminView(limit = 60) {
+    const rows = this.db.prepare('SELECT id, kind, ref, sha256, prompt, status, checkedBy, reason, created, ms, variant, tod, bytes IS NOT NULL AS has FROM genimages ORDER BY id DESC LIMIT ?').all(Math.max(1, Math.min(200, limit)));
+    const news = new Map((this.g.news ?? []).map((n) => [String(n.id), n]));
+    const counts = {};
+    for (const r of this.db.prepare('SELECT status, COUNT(*) AS n FROM genimages GROUP BY status').all()) counts[r.status] = Number(r.n);
+    return {
+      status: this.status(), counts,
+      gallery: rows.map((r) => {
+        const n = r.kind === 'news' ? news.get(String(r.ref)) : null;
+        return { id: Number(r.id), kind: r.kind, kindLabel: KIND_LABEL[r.kind] ?? r.kind, ref: r.ref, title: n?.title ?? null, inList: !!n, current: !!n && n.gimg === `${r.sha256}.jpg`,
+          file: r.status === 'ok' && r.has ? `${r.sha256}.jpg` : null, prompt: r.prompt, status: r.status, checkedBy: r.checkedBy, reason: r.reason, created: Number(r.created),
+          ms: r.ms === null ? null : Number(r.ms), variant: Number(r.variant), tod: r.tod };
+      }),
+    };
+  }
+
+  /** Verwerfen oder neu erzeugen (Spielleitung) */
+  async adminAct(actor, id, op, reason = '') {
+    const r = this.db.prepare('SELECT id, kind, ref, sha256, status, variant FROM genimages WHERE id = ?').get(Number(id));
+    if (!r) throw new Error('Bild nicht gefunden');
+    if (op === 'reject') {
+      if (r.status !== 'ok') throw new Error('Bild ist schon verworfen');
+      const why = cleanText(reason, 200) || 'von der Spielleitung verworfen';
+      this.db.prepare("UPDATE genimages SET status = 'verworfen', checkedBy = 'admin', reason = ?, bytes = NULL WHERE id = ?").run(why, r.id);
+      this.#detach(r.kind, r.ref, `${r.sha256}.jpg`);
+      this.g.store?.audit?.(actor?.name ?? 'Admin', 'bildVerworfen', { id: Number(r.id), kind: r.kind, ref: r.ref });
+      return { ok: true };
+    }
+    if (op === 'regen') {
+      if (r.kind !== 'news') throw new Error('Neu erzeugen geht nur für Meldungen');
+      if (!(this.g.news ?? []).some((x) => String(x.id) === String(r.ref))) throw new Error('Meldung ist nicht mehr in der Liste');
+      const c = this.c;
+      if (!c.url || !c.model) throw new Error('Bildmodell nicht eingerichtet');
+      const maxV = Number(this.db.prepare("SELECT MAX(variant) AS v FROM genimages WHERE kind = 'news' AND ref = ?").get(r.ref)?.v ?? 0);
+      const p = this.enqueue({ kind: 'news', ref: String(r.ref), regen: true, variant: maxV + 1 });
+      this.g.store?.audit?.(actor?.name ?? 'Admin', 'bildNeu', { id: Number(r.id), ref: r.ref });
+      return { ok: true, queued: !!p };
+    }
+    throw new Error('Unbekannte Aktion');
+  }
+  /** Bild von der Meldung lösen: Spiel zeigt wieder das gezeichnete Bild */
+  #detach(kind, ref, file) {
+    if (kind !== 'news') return;
+    const item = (this.g.news ?? []).find((x) => String(x?.id) === String(ref));
+    if (!item || item.gimg !== file) return;
+    delete item.gimg;
+    delete item.gtod;
+    this.g.metaDirty = true;
+    try { this.broadcast({ type: 'newsImg', id: item.id, gimg: null }); } catch (e) { console.warn('[bildmodell]', e.message); }
+  }
+
+  /** Testbild (neutrale Beschreibung, auch bei ausgeschaltetem Bildmodell; zählt aufs Stundenbudget) */
+  async test() {
+    const c = this.c;
+    if (!c.url || !c.model) return { ok: false, error: 'Erst Endpunkt und Modell eintragen und speichern.' };
+    const t0 = Date.now();
+    const r = await this.enqueue({ kind: 'test', test: true, ref: null });
+    return { ...(r ?? { ok: false, error: 'nicht angenommen' }), ms: r?.ms ?? Date.now() - t0 };
+  }
+
+  // ---------------------------------------------------------------- Pflege, Diagnose
+  /** Bilder zu Meldungen nach 30 Tagen, Testbilder nach einem Tag entfernen */
+  cleanup() {
+    const now = this.now();
+    let n = Number(this.db.prepare("DELETE FROM genimages WHERE kind != 'test' AND created < ?").run(now - KEEP_NEWS_MS).changes);
+    n += Number(this.db.prepare("DELETE FROM genimages WHERE kind = 'test' AND created < ?").run(now - KEEP_TEST_MS).changes);
+    // Meldungen, deren Bild nicht mehr da ist, zeigen wieder das gezeichnete
+    for (const item of this.g.news ?? []) {
+      if (!item?.gimg) continue;
+      const sha = FILE_RE.exec(item.gimg)?.[1];
+      const ok = sha && this.db.prepare("SELECT 1 FROM genimages WHERE sha256 = ? AND status = 'ok' AND bytes IS NOT NULL LIMIT 1").get(sha);
+      if (!ok) { delete item.gimg; delete item.gtod; this.g.metaDirty = true; }
+    }
+    return n;
+  }
+  /** Diagnose-Export: nur Zahlen (kein Endpunkt, kein Schlüssel, keine Beschreibungen) */
+  diag() {
+    const s = this.status();
+    let counts = {}, bytes = 0;
+    try {
+      for (const r of this.db.prepare('SELECT kind, status, COUNT(*) AS n FROM genimages GROUP BY kind, status').all()) counts[`${r.kind}.${r.status}`] = Number(r.n);
+      bytes = Number(this.db.prepare('SELECT COALESCE(SUM(LENGTH(bytes)), 0) AS b FROM genimages').get()?.b ?? 0);
+    } catch { /* ohne Tabelle */ }
+    return { eingeschaltet: s.on, eingerichtet: s.configured, pruefmodell: s.check, arten: s.kinds, warteschlange: s.queue, stundenBudget: s.perHour, genutztStunde: s.usedHour,
+      sicherungOffen: s.breaker.open, seitStart: { ok: s.stats.ok, fehler: s.stats.failed, verworfen: s.stats.rejected, budget: s.stats.budget, sicherung: s.stats.breaker, verfallen: s.stats.dropped, mittelMs: s.stats.avgMs },
+      bilder: counts, speicherBytes: bytes };
+  }
+}

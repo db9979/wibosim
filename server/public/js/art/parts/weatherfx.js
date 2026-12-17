@@ -93,7 +93,10 @@ export function weatherFxHtml(m, o = {}) {
   const add = (s, extra = false) => { if (!extra || L === 2) out.push(s); };
 
   // ------------------------------------------------ Wolkenschleier ziehen langsam durch den Himmel
-  const nCl = wx === 'storm' ? 3 : wx === 'rain' || m.tod === 'overcast' ? 3 : wx === 'snow' ? 2 : wx === 'fog' ? 0 : night ? 1 : 2;
+  // Foto vom Bildmodell (m.photo, art/ill.js): keine Ankerpunkte der Zeichnung – nur Niederschlag, Nebel und Blitzschein,
+  // keine Wolkenschleier und kein Hitzeflimmern über dem fotografierten Himmel
+  const ph = !!m.photo;
+  const nCl = ph ? 0 : wx === 'storm' ? 3 : wx === 'rain' || m.tod === 'overcast' ? 3 : wx === 'snow' ? 2 : wx === 'fog' ? 0 : night ? 1 : 2;
   const cCol = P.cloud ?? '#ffffff', cA = wx === 'storm' ? 0.55 : wx === 'rain' || m.tod === 'overcast' ? 0.45 : night ? 0.22 : 0.5;
   for (let i = 0; i < nCl; i++) {
     const w = W * r.range(0.32, 0.55), h = H * r.range(0.09, 0.16), y = Math.max(0, hz * r.range(0.04, 0.55) - h / 2);
@@ -113,7 +116,7 @@ export function weatherFxHtml(m, o = {}) {
     }
   }
   // ------------------------------------------------ Hitze: feines Flimmern über dem Horizont
-  if (m.tod === 'day' && !wx && (m.mood ?? 0) > 0.2 && HOT.has(m.bg)) {
+  if (!ph && m.tod === 'day' && !wx && (m.mood ?? 0) > 0.2 && HOT.has(m.bg)) {
     for (let i = 0; i < 2; i++) add(`<i class="wfx-ht" style="${box(-W * 0.05, hz - H * (0.035 - i * 0.04), W * 1.1, H * 0.035)};${del(2)}"></i>`, i > 0);
   }
   // ------------------------------------------------ Regen und Schnee: Schleier aus Kacheln, die endlos fallen
@@ -146,7 +149,7 @@ export function weatherFxHtml(m, o = {}) {
     const y1 = hz * r.range(0.6, 0.95);
     for (let i = 1; i <= 6; i++) { xx += r.range(-W * 0.03, W * 0.03); pth += `L${xx.toFixed(1)} ${((y1 * i) / 6).toFixed(1)}`; }
     add(`<i class="wfx-fl" style="animation-duration:${dur}s;${d}"></i>`);
-    if (!old) add(`<i class="wfx-bo" style="animation-duration:${dur}s;${d}"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path d="${pth}" fill="none" stroke="#fff8d8" stroke-width="${(W / 320).toFixed(2)}" stroke-linejoin="bevel"/><path d="${pth}" fill="none" stroke="#fff8d8" stroke-opacity=".25" stroke-width="${(W / 110).toFixed(2)}"/></svg></i>`, true);
+    if (!old && !ph) add(`<i class="wfx-bo" style="animation-duration:${dur}s;${d}"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path d="${pth}" fill="none" stroke="#fff8d8" stroke-width="${(W / 320).toFixed(2)}" stroke-linejoin="bevel"/><path d="${pth}" fill="none" stroke="#fff8d8" stroke-opacity=".25" stroke-width="${(W / 110).toFixed(2)}"/></svg></i>`, true);
     // Windböen als feine Streifen
     for (let i = 0; i < 3; i++) {
       const w = W * r.range(0.14, 0.24), y = H * r.range(0.15, 0.8), du = r.range(2.2, 3.6);

@@ -1,0 +1,34 @@
+// Bildmodell (imagegen.js): Auslieferung der erzeugten Fotos und Admin-Bereich „Bildmodell“.
+//
+//   GET  /img/gen/<sha256>.jpg            Foto (fester Typ image/jpeg, nosniff, eigene CSP, lange zwischenspeicherbar; verworfen → 404)
+//   GET  /api/admin/imagegen              Status (Sicherung, Warteschlange, Budget, Zahlen) und Galerie der letzten Bilder
+//   POST /api/admin/imagegen/test         Testbild aus neutraler Beschreibung → {ok, file, ms, error}
+//   POST /api/admin/imagegen/:id          {op: reject|regen, reason}
+// Der API-Schlüssel des Bildmodells steht in keiner Antwort (Einstellungen maskiert, settings.js).
+import { ImageGen } from '../imagegen.js';
+import { settings } from '../settings.js';
+import { wrap } from '../server/security.js';
+
+export function installImageGen(app, ctx) {
+  const { game, admin, hub, every } = ctx;
+  const gen = ctx.imagegen = game.imagegen = new ImageGen({ game, cfg: () => settings.news, broadcast: hub.broadcast });
+
+  app.get('/img/gen/:file', (req, res) => {
+    let data = null;
+    try { data = gen.file(req.params.file); } catch (e) { console.warn('[bildmodell]', e.message); }
+    if (!data) return res.status(404).set('Cache-Control', 'no-store').type('text/plain').send('Nicht gefunden');
+    res.set({
+      'Content-Type': 'image/jpeg', 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'inline; filename="bild.jpg"',
+      'Content-Security-Policy': "default-src 'none'; sandbox", 'Cross-Origin-Resource-Policy': 'same-origin',
+      // Inhalt hängt am Hash; nach dem Verwerfen kommt 404 (der Browser fällt dann aufs gezeichnete Bild zurück)
+      'Cache-Control': 'public, max-age=31536000, immutable',
+    });
+    res.end(data);
+  });
+  app.get('/api/admin/imagegen', admin, wrap((req) => gen.adminView(Number(req.query.limit) || 60)));
+  app.post('/api/admin/imagegen/test', admin, wrap(() => gen.test()));
+  app.post('/api/admin/imagegen/:id', admin, wrap((req) => gen.adminAct(req.player, req.params.id, String(req.body?.op ?? ''), String(req.body?.reason ?? ''))));
+
+  every(3_600_000, 'bildmodell-pflege', () => { try { gen.cleanup(); } catch (e) { console.warn('[bildmodell]', e.message); } }).unref?.();
+  return gen;
+}

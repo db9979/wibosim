@@ -132,11 +132,11 @@ function parseWebp(b) {
  * Bilddatei prüfen und von Metadaten befreien. Wirft einen Fehler mit deutscher Meldung, sonst
  * {mime, ext, w, h, data} – data ist die bereinigte Datei, die gespeichert wird.
  * @param {Buffer} buf
- * @param {{px?: number}} [o] verlangte Kantenlänge (quadratisch)
+ * @param {{px?: number, maxBytes?: number}} [o] verlangte Kantenlänge (quadratisch); maxBytes: Obergrenze (Bildmodell: größer)
  */
-export function inspectImage(buf, { px } = {}) {
+export function inspectImage(buf, { px, maxBytes = MAX_BYTES } = {}) {
   if (!Buffer.isBuffer(buf) || buf.length < 16) throw bad('Keine Bilddatei');
-  if (buf.length > MAX_BYTES) throw bad('Bild zu groß (höchstens 100 KB)');
+  if (buf.length > maxBytes) throw bad(`Bild zu groß (höchstens ${maxBytes >= 1024 * 1024 ? `${Math.round(maxBytes / 1024 / 1024)} MB` : `${Math.round(maxBytes / 1024)} KB`})`);
   let r;
   if (buf.subarray(0, 8).equals(PNG_SIG)) r = parsePng(buf);
   else if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) r = parseJpeg(buf);

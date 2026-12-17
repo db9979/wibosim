@@ -74,6 +74,11 @@ const SCHEMA = `
   CREATE INDEX IF NOT EXISTS images_sha ON images(sha256);
   CREATE TABLE IF NOT EXISTS image_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, image INTEGER NOT NULL,
     reporter TEXT NOT NULL, reason TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0);
+  -- Bildmodell (imagegen.js): Fotos zu Meldungen als JPEG 960 × 540; verworfene ohne Bytes, Meldungsbilder nach 30 Tagen gelöscht
+  CREATE TABLE IF NOT EXISTS genimages (id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT NOT NULL, kind TEXT NOT NULL, ref TEXT,
+    sha256 TEXT, bytes BLOB, prompt TEXT NOT NULL, status TEXT NOT NULL, checkedBy TEXT, reason TEXT, created INTEGER NOT NULL,
+    ms INTEGER, variant INTEGER NOT NULL DEFAULT 0, tod TEXT);
+  CREATE INDEX IF NOT EXISTS genimages_sha ON genimages(sha256);
   -- E-Ink-Infomonitore (eink/devices.js): gekoppelte Geräte; Geräte-Geheimnis und Lese-Schlüssel nur als SHA-256-Hash
   CREATE TABLE IF NOT EXISTS eink_devices (id TEXT PRIMARY KEY, player TEXT, data TEXT NOT NULL);
 `;

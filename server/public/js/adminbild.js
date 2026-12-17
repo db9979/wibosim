@@ -1,0 +1,191 @@
+// Admin-Bereich „Bildmodell“: Fotos zu Meldungen von einem Bildmodell (imagegen.js am Server, docs/BILDMODELL.md).
+// Einstellungen (Endpunkt, Modell, Schlüssel, Größe, Budget, Arten, Prüfmodell), Status (Sicherung, Warteschlange, Budget,
+// Zahlen, letzter Fehler), „Testbild erzeugen“ und die Galerie der letzten Bilder mit „Verwerfen“ und „Neu erzeugen“.
+// Verworfene Bilder verschwinden sofort aus dem Spiel; die Meldung zeigt wieder das gezeichnete Bild.
+import { api } from './net.js';
+import { toast, ask } from './ui.js';
+import { esc, $, $$, int, num, when } from './util.js';
+import { icon } from './icons.js';
+import { A } from './adminbase.js';
+import { refreshHead } from './adminhead.js';
+
+const GROUP = 'Bildmodell';
+let data = null;       // GET /api/admin/imagegen
+let set = null;        // GET /api/admin/settings (nur die Gruppe Bildmodell wird gezeigt)
+let testRes = null, testing = false;
+let pollT = 0;
+let active = () => false;
+const STATUS = { ok: ['sichtbar', 'up'], verworfen: ['verworfen', 'down'], fehler: ['Fehler', 'down'] };
+const TOD = { dawn: 'Morgen', day: 'Tag', dusk: 'Abend', night: 'Nacht', overcast: 'bedeckt', storm: 'Gewitter', snow: 'Schnee', fog: 'Nebel', rain: 'Regen' };
+
+export function initBild(isActive) { active = isActive; }
+
+export function bildHtml() {
+  set = null;   // Einstellungen bei jedem Öffnen frisch laden
+  return `<div class="bild">
+    <div class="card"><h2 class="card-h"><span class="ops-h-t">${icon('chip')} Bildmodell</span><button type="button" class="btn ghost small" data-a="bildReload">${icon('refresh')}<span>Aktualisieren</span></button></h2>
+      <div class="body" id="bildStatus" aria-live="polite">${statusBody()}</div></div>
+    <div class="card"><h2 class="card-h"><span class="ops-h-t">${icon('target')} Testbild</span></h2><div class="body" id="bildTest">${testBody()}</div></div>
+    <details class="card ad-card-fold" data-fold="bildSet"${A.folds.bildSet ? ' open' : ''}><summary class="card-h"><span class="ops-h-t">${icon('gear')} Einstellungen</span><small class="muted">Endpunkt, Modell, Schlüssel</small></summary>
+      <div class="body" id="bildSet">${setBody()}</div></details>
+    <div class="card"><h2 class="card-h"><span class="ops-h-t">${icon('news')} Letzte Bilder</span></h2><div class="body" id="bildGallery">${galleryBody()}</div></div>
+  </div>`;
+}
+
+export async function loadBild() {
+  try {
+    [data, set] = await Promise.all([api('/api/admin/imagegen'), set ? Promise.resolve(set) : api('/api/admin/settings')]);
+    A.bild = data;
+  } catch (e) { toast(e.message, 'err'); return; }
+  draw();
+  if (active()) refreshHead();
+}
+function draw() {
+  const s = $('#bildStatus'); if (s) s.innerHTML = statusBody();
+  const g = $('#bildGallery'); if (g) g.innerHTML = galleryBody();
+  const f = $('#bildSet'); if (f && !f.querySelector('.set-row.changed')) f.innerHTML = setBody();
+  clearTimeout(pollT);
+  pollT = setTimeout(() => { if (active()) loadBild(); }, data?.status?.queue || data?.status?.running ? 4000 : 20_000);
+}
+
+// ---------------------------------------------------------------- Status
+function statusBody() {
+  if (!data) return '<p class="muted">Lade …</p>';
+  const s = data.status, st = s.stats;
+  const state = !s.configured ? 'nicht eingerichtet' : !s.on ? 'aus' : s.breaker.open ? 'Sicherung ausgelöst' : 'an';
+  const kinds = [['news', 'Meldungen'], ['zeitung', 'Zeitung'], ['firmen', 'Firmensitze'], ['orte', 'Karte und Orte']];
+  return `<div class="kpis">
+      <div><small>Zustand</small><b class="${s.breaker.open || !s.configured ? 'down' : s.on ? 'up' : ''}">${esc(state)}</b><small>${s.model ? esc(s.model) : 'kein Modell'}</small></div>
+      <div><small>Warteschlange</small><b>${int(s.queue)}</b><small>${s.running ? 'ein Bild entsteht gerade' : 'nichts in Arbeit'}</small></div>
+      <div><small>Diese Stunde</small><b>${int(s.usedHour)} / ${int(s.perHour)}</b><small>Anfragen</small></div>
+      <div><small>Seit Serverstart</small><b>${int(st.ok)} ok</b><small>${int(st.failed)} Fehler · ${int(st.rejected)} verworfen</small></div>
+      <div><small>Dauer im Mittel</small><b>${st.avgMs == null ? '–' : `${num(st.avgMs / 1000, 1)} s`}</b><small>${st.lastOkAt ? `zuletzt ${esc(when(st.lastOkAt))}` : 'noch kein Bild'}</small></div>
+      <div><small>Prüfung</small><b class="small">${s.check ? 'Prüfmodell' : 'nur von Hand'}</b><small>${s.check ? esc(s.checkModel) : 'Galerie unten'}</small></div>
+    </div>
+    ${!s.configured ? '<p class="small">Noch nicht eingerichtet: unter <b>Einstellungen</b> (unten aufklappen) Endpunkt und Modell eintragen, speichern, dann ein Testbild erzeugen.</p>' : ''}
+    ${s.breaker.open ? `<p class="err-line">Sicherung ausgelöst bis ${esc(when(s.breaker.until))} – bis dahin bleiben die gezeichneten Bilder.</p>` : ''}
+    ${st.lastError ? `<p class="small muted">Letzter Fehler${st.lastErrorAt ? ` (${esc(when(st.lastErrorAt))})` : ''}: ${esc(st.lastError)}</p>` : ''}
+    ${st.budget || st.breaker || st.dropped ? `<p class="small muted">Ausgelassen: ${int(st.budget)} wegen Stundenbudget, ${int(st.breaker)} wegen Sicherung, ${int(st.dropped)} verfallen.</p>` : ''}
+    <p class="small muted">Bilder für: ${kinds.map(([k, l]) => `${esc(l)} ${s.kinds[k] ? (k === 'news' ? '<b>an</b>' : 'an (folgt)') : 'aus'}`).join(' · ')}. Ohne Bildmodell, bei Fehlern und nach dem Verwerfen zeigt das Spiel die gezeichneten Bilder.</p>`;
+}
+
+// ---------------------------------------------------------------- Testbild
+function testBody() {
+  const r = testRes;
+  const res = !r ? '' : r.ok
+    ? `<figure class="bild-test"><img src="/img/gen/${esc(r.file)}" width="480" height="270" alt="Testbild des Bildmodells" decoding="async"><figcaption class="small muted">Fertig nach ${num((r.ms ?? 0) / 1000, 1)} s${r.variant ? ` (Versuch ${int(r.variant + 1)})` : ''}.</figcaption></figure>`
+    : `<p class="err-line">${esc(r.error ?? 'fehlgeschlagen')}${r.ms ? ` (nach ${num(r.ms / 1000, 1)} s)` : ''}</p>`;
+  return `<p class="small muted">Erzeugt ein Bild aus einer neutralen Beschreibung (Stadtplatz mit Brunnen) – auch wenn das Bildmodell für das Spiel noch aus ist. Zählt aufs Stundenbudget; das Testbild verschwindet nach einem Tag.</p>
+    <div class="btn-row"><button type="button" class="btn" data-a="bildTest" ${testing ? 'disabled' : ''}>${testing ? 'Bild entsteht …' : 'Testbild erzeugen'}</button></div>${res}`;
+}
+async function runTest() {
+  testing = true; testRes = null;
+  const el = $('#bildTest'); if (el) el.innerHTML = testBody();
+  try { testRes = await api('/api/admin/imagegen/test', { method: 'POST', body: {}, feedback: false }); } catch (e) { testRes = { ok: false, error: e.message }; }
+  testing = false;
+  const el2 = $('#bildTest'); if (el2) el2.innerHTML = testBody();
+  loadBild();
+}
+
+// ---------------------------------------------------------------- Einstellungen (Gruppe „Bildmodell“)
+function fieldRow(k, m, v) {
+  const id = `bs-${k}`, data = `data-bk="${esc(k)}" data-type="${esc(m.type)}"`;
+  let input;
+  if (m.type === 'boolean') input = `<label class="toggle"><input type="checkbox" id="${id}" ${data} ${v ? 'checked' : ''}><span></span><span class="sr">${esc(m.label)}</span></label>`;
+  else if (m.enum) input = `<select id="${id}" ${data}>${Object.entries(m.enum).map(([x, l]) => `<option value="${esc(x)}" ${x === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  else if (m.type === 'number') input = `<input id="${id}" type="number" step="1" ${data} value="${esc(v)}" ${m.min !== null ? `min="${m.min}"` : ''} ${m.max !== null ? `max="${m.max}"` : ''}>`;
+  else input = `<input id="${id}" type="${m.secret ? 'password' : 'text'}" ${data} value="${esc(v ?? '')}" autocomplete="off">`;
+  const kind = m.type === 'boolean' ? 'set-bool' : m.type === 'number' ? 'set-num' : 'set-stack';
+  const hint = m.unit ? `<small>Einheit: ${esc(m.unit)}</small>` : '';
+  return `<div class="set-row ${kind}"><label for="${id}">${esc(m.label)}${hint}</label>${input}</div>`;
+}
+function setBody() {
+  if (!set) return '<p class="muted">Lade …</p>';
+  const rows = Object.entries(set.schema.news).filter(([, m]) => m.group === GROUP);
+  return `${rows.map(([k, m]) => fieldRow(k, m, set.values.news[k])).join('')}
+    <p class="small muted">Der Schlüssel wird nie angezeigt (••••••). Leer lassen, wenn der Endpunkt keinen braucht. Für das Prüfmodell eignet sich ein Sprachmodell mit Bildverständnis am selben oder einem eigenen Endpunkt.</p>
+    <div class="btn-row"><button type="button" class="btn" data-a="bildSave">Speichern</button><span class="muted small" id="bildSetMsg"></span></div>`;
+}
+function readRow(el) {
+  if (el.dataset.type === 'boolean') return el.checked;
+  if (el.dataset.type === 'number') return Number(el.value);
+  return el.value;
+}
+function setDiff() {
+  const patch = {};
+  for (const el of $$('#bildSet [data-bk]')) {
+    const k = el.dataset.bk, v = readRow(el);
+    const same = JSON.stringify(v) === JSON.stringify(set.values.news[k]);
+    el.closest('.set-row').classList.toggle('changed', !same);
+    if (!same) patch[k] = v;
+  }
+  return patch;
+}
+async function save() {
+  const patch = setDiff();
+  if (!Object.keys(patch).length) { toast('Keine Änderungen.', 'info'); return; }
+  try {
+    set = await api('/api/admin/settings', { method: 'PUT', body: { news: patch } });
+    toast('Einstellungen des Bildmodells gespeichert.', 'ok');
+    const f = $('#bildSet'); if (f) f.innerHTML = setBody();
+    loadBild();
+  } catch (e) { const m = $('#bildSetMsg'); if (m) m.textContent = e.message; toast(e.message, 'err', { title: 'Nicht gespeichert' }); }
+}
+
+// ---------------------------------------------------------------- Galerie
+function tile(x) {
+  const [stl, stc] = STATUS[x.status] ?? [x.status, ''];
+  const pic = x.file
+    ? `<img class="bild-pic" src="/img/gen/${esc(x.file)}" width="320" height="180" alt="Bild zu: ${esc(x.title ?? x.kindLabel)}" loading="lazy" decoding="async">`
+    : `<span class="bild-pic bild-gone" aria-hidden="true">${esc(stl)}</span>`;
+  const check = x.checkedBy === 'auto' ? (x.status === 'ok' ? 'vom Prüfmodell freigegeben' : 'vom Prüfmodell verworfen') : x.checkedBy === 'admin' ? 'von der Spielleitung verworfen' : 'ungeprüft';
+  const btns = [
+    x.status === 'ok' ? `<button type="button" class="btn sell small" data-a="bildReject" data-id="${int(x.id)}">Verwerfen</button>` : '',
+    x.kind === 'news' && x.inList ? `<button type="button" class="btn ghost small" data-a="bildRegen" data-id="${int(x.id)}">Neu erzeugen</button>` : '',
+  ].join('');
+  return `<div class="adm-tile bild-tile">${pic}
+    <p class="small"><b>${esc(x.kindLabel)}</b> · <span class="${stc}">${esc(stl)}</span>${x.current ? ' · <span class="badge-s">im Spiel</span>' : ''}</p>
+    ${x.title ? `<p class="small bild-t">${esc(x.title)}</p>` : x.kind === 'news' ? '<p class="small muted">Meldung nicht mehr in der Liste</p>' : ''}
+    <p class="small muted">${esc(when(x.created))}${x.ms != null ? ` · ${num(x.ms / 1000, 1)} s` : ''}${x.tod ? ` · ${esc(TOD[x.tod] ?? x.tod)}` : ''}${x.variant ? ` · Versuch ${int(x.variant + 1)}` : ''} · ${esc(check)}</p>
+    ${x.reason ? `<p class="small">Grund: ${esc(x.reason)}</p>` : ''}
+    <details class="bild-prompt"><summary class="small">Beschreibung</summary><p class="small muted">${esc(x.prompt)}</p></details>
+    ${btns ? `<div class="btn-row">${btns}</div>` : ''}
+  </div>`;
+}
+function galleryBody() {
+  if (!data) return '<p class="muted">Lade …</p>';
+  const c = data.counts ?? {};
+  if (!data.gallery.length) return '<p class="muted">Noch keine Bilder. Sobald das Bildmodell an ist, entsteht zu jeder neuen Meldung ein Bild.</p>';
+  return `<p class="small muted">${int(c.ok ?? 0)} sichtbar · ${int(c.verworfen ?? 0)} verworfen · ${int(c.fehler ?? 0)} Fehler. Bilder zu Meldungen werden nach 30 Tagen gelöscht.</p>
+    <div class="adm-tiles bild-grid">${data.gallery.map(tile).join('')}</div>`;
+}
+async function act(op, id) {
+  try {
+    if (op === 'reject') {
+      const reason = await ask({ title: 'Bild verwerfen', text: 'Die Meldung zeigt danach wieder das gezeichnete Bild.', input: { label: 'Grund (z. B. Schrift im Bild, Logo, Flagge, echte Person)' }, ok: 'Verwerfen', danger: true });
+      if (reason === null) return;
+      await api(`/api/admin/imagegen/${encodeURIComponent(id)}`, { method: 'POST', body: { op: 'reject', reason } });
+      toast('Bild verworfen.', 'ok');
+    } else {
+      await api(`/api/admin/imagegen/${encodeURIComponent(id)}`, { method: 'POST', body: { op: 'regen' } });
+      toast('Neues Bild bestellt.', 'info');
+    }
+  } catch (e) { toast(e.message, 'err'); }
+  loadBild();
+}
+
+/** Klicks im Bereich (admin.js reicht alle data-a mit Präfix „bild“ weiter) */
+export function bildClick(a) {
+  const k = a.dataset.a;
+  if (k === 'bildReload') loadBild();
+  else if (k === 'bildTest') runTest();
+  else if (k === 'bildSave') save();
+  else if (k === 'bildReject') act('reject', a.dataset.id);
+  else if (k === 'bildRegen') act('regen', a.dataset.id);
+}
+/** Eingaben im Einstellungsformular: geänderte Zeilen markieren */
+export function bildInput(e) {
+  if (!e.target.closest('#bildSet [data-bk]')) return false;
+  setDiff();
+  return true;
+}

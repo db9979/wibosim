@@ -307,6 +307,18 @@ export function initPress({ render = () => {}, isOpen = () => false } = {}) {
     for (const list of [S.news, S.company?.news]) for (const n of list ?? []) if (n.id === m.id) { n.press = m.press; if (m.mkt) n.mkt = m.mkt; hit = true; }
     if (hit) changed('news');
   });
+  // Foto vom Bildmodell nachgereicht oder verworfen (imagegen.js): Bilder in Listen und Lesemodus tauschen ohne Neuladen
+  on('newsImg', (m) => {
+    let hit = false;
+    for (const list of [S.news, S.briefing?.news, S.company?.news]) {
+      for (const n of list ?? []) {
+        if (n.id !== m.id) continue;
+        if (m.gimg) { n.gimg = m.gimg; n.gtod = m.gtod; } else { delete n.gimg; delete n.gtod; }
+        hit = true;
+      }
+    }
+    if (hit) changed('news');
+  });
   on('paper', (m) => {
     if (!paper || !wantId || wantId === m.id) { if (isOpen()) loadPaper(wantId); else paper = null; }
     // Angemeldete bekommen den Hinweis je nach Einstellung vom Server (notifyprefs.js), Zuschauer wie bisher hier

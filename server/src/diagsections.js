@@ -673,6 +673,12 @@ registerDiagnose('infomonitorAnsicht', (c) => safe(() => viewDiag(c.g), null),
 registerDiagnose('infomonitorAkku', (c) => safe(() => ({ akku: akkuDiag([...(c.g.eink?.byId?.values?.() ?? [])]), seiten: moreDiag(c.g) }), null),
   { label: 'E-Ink-Infomonitor: gemessener Akkuverbrauch (%/Tag und mAh/Tag ohne Ladezeiten, Messtage, Ladevorgänge) und geschätzte Verbrauchsanteile (WLAN, Zeichnen, Wachzeit, Tiefschlaf, größter Posten) als Mediane über alle Geräte; zugeschaltete Seiten Termine, Rangliste & Liga, Depot im Detail, Wochenrückblick, gewähltes Nachtbild und Urkunden – nur Zählungen, keine Geräte, keine Spieler', covers: ['table:eink_devices', 'player:eink'] });
 
+// ================================================================ Bildmodell (imagegen.js)
+// Nur Zahlen: eingeschaltet, Arten, Warteschlange, Budget, Sicherung, Ergebnisse seit Start, Bilder je Art und Zustand, Speicher –
+// kein Endpunkt, kein Modell- oder Prüfmodellname, kein Schlüssel, keine Bildbeschreibungen, keine Fehlertexte.
+registerDiagnose('bildmodell', (c) => safe(() => c.g.imagegen?.diag() ?? { eingeschaltet: !!c.settings?.news?.bildOn }, null),
+  { label: 'Bildmodell: eingeschaltet, Arten, Warteschlange, Stundenbudget, Sicherung, Ergebnisse seit Start (ok, Fehler, verworfen), Bilder je Art und Zustand, Speicher – ohne Endpunkt, Schlüssel und Beschreibungen', covers: ['table:genimages', 'modul:imagegen'] });
+
 // ================================================================ KI (Sprachmodell)
 registerDiagnose('ki', (c) => {
   const st = safe(() => c.g.llm.status(), {});
