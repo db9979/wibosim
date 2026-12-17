@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.221.1', date: '2026-12-17', title: 'Porträts: Fehler beim Bearbeiten abgefangen', items: [
+    { type: 'fix', text: 'Antwortet das Bildmodell beim Ableiten der Ausdrücke (freundlich, besorgt) mit einem Serverfehler, löst das nicht mehr die Sicherung aus – neue Fotos entstehen weiter. Nach drei Fehlschlägen nacheinander zeigen Personen 24 Stunden lang nur ihr ernstes Foto.' },
+    { type: 'besser', text: 'Bei einem Serverfehler wird das Bearbeiten einmal mit einer schlankeren Anfrage wiederholt.' },
+    { type: 'neu', text: 'Einstellung „Bildmodell für Bearbeitung“: eigenes Modell für die Ausdrücke, falls der Anbieter eines dafür hat (leer = dasselbe Bildmodell).' },
+  ] },
   { version: '0.221.0', date: '2026-12-17', title: 'Fotos für Szenen und das Kopfbild', items: [
     { type: 'neu', text: 'Proteste, Streiks und Alltagsszenen (Markt, Café, Park je Jahreszeit) erscheinen als Pressefotos – friedlich, bei Tag, mit leeren Schildern ohne Schrift.' },
     { type: 'neu', text: 'Mein Tag: Das Kopfbild ist jetzt ein Foto bei Tag passend zur Börsenlage (Stier, Bär, Börsenglocke, Kurstafel). Gruß, Wetter und WIBO-10 stehen weiter darauf.' },
