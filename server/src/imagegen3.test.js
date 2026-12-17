@@ -12,6 +12,8 @@ import '../test/tmpclean.js';
 import { freePort } from '../test/freeport.js';
 import { Store } from './store.js';
 import { ImageGen, PRIO, BACKFILL_RETRY_MS } from './imagegen.js';
+import { promptFor, MOTIF_EN, BG_EN, TOD_EN } from './imageprompt.js';
+import { TODS } from '../public/js/art/scene.js';
 
 const require = createRequire(import.meta.url);
 const { Resvg } = require('@resvg/resvg-js');
@@ -157,4 +159,32 @@ test('Doppelte Meldung (gleiche Überschrift) übernimmt das vorhandene Foto ohn
   gen.adminAct({ name: 'Admin' }, id, 'reject', 'Test');
   assert.equal(a.gimg ?? null, null);
   assert.equal(b.gimg ?? null, null, 'Kopie verliert das Foto auch');
+});
+
+test('Beschreibung physikalisch und räumlich stimmig: Innenräume ohne Landschaft, Tresor und Rechenzentrum ohne Fenster, kein Wetter drinnen', () => {
+  const weather = /in falling snow|in thick fog|in the rain|during a thunderstorm/;
+  for (const ref of Object.keys(MOTIF_EN)) {
+    const [cat, motif] = ref.split(':');
+    for (const bg of Object.keys(BG_EN)) for (const tod of Object.keys(TOD_EN)) {
+      const r = promptFor({ cat, motif, bg, tod, framing: 'wide', mood: 0 });
+      const scene = r.prompt.split('. ')[0];
+      if (/inside a|plain neutral background/.test(scene)) {
+        assert.doesNotMatch(scene, /outdoors|coast|hill|moor|forest|dunes|vineyard|skyline|harbor/, `${ref} ${bg}`);
+        assert.equal(TODS[r.tod]?.wx ?? null, null, `${ref} ${tod}: kein Wetter über einem Innenraum oder einer Nahaufnahme`);
+      }
+      if (/windowless/.test(scene)) assert.doesNotMatch(scene, /through (the |large )?windows|outside the windows|glass/, ref);
+      if (weather.test(scene)) assert.match(scene, /outdoors/, ref);
+    }
+  }
+  // die gemeldeten Fälle
+  const dc = promptFor({ cat: 'technik', motif: 'rechenzentrum', bg: 'moor', tod: 'snow', framing: 'wide', mood: 0 }).prompt;
+  assert.match(dc, /windowless/); assert.doesNotMatch(dc.split('. ')[0], /snow|moor/);
+  const vault = promptFor({ cat: 'boerse', motif: 'tresor', bg: 'skyline', tod: 'day', framing: 'wide', mood: 0 }).prompt;
+  assert.match(vault, /no windows/); assert.doesNotMatch(vault.split('. ')[0], /skyline|large windows/);
+  // Motive mit eigener Umgebung: Schiffe auf Reede nie im Moor, Weinlese nie im Schnee, Mahnwache nie am hellen Tag
+  assert.doesNotMatch(promptFor({ cat: 'krise', motif: 'reede', bg: 'moor', tod: 'day' }).prompt, /moorland/);
+  assert.notEqual(promptFor({ cat: 'agrar', motif: 'weinlese', bg: 'weinberge', tod: 'snow' }).tod, 'snow');
+  assert.ok(['dusk', 'night'].includes(promptFor({ cat: 'proteste', motif: 'mahnwache', bg: 'altstadt', tod: 'day' }).tod));
+  // leere Szenen ohne Menschen
+  assert.match(promptFor({ cat: 'krise', motif: 'riss', bg: 'skyline', tod: 'day' }).prompt, /No people in the scene/);
 });

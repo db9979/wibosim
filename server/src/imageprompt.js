@@ -13,7 +13,10 @@ import { REAL } from './kicheck.js';
 
 /** fester Anhang jeder Beschreibung */
 export const SUFFIX = 'Real documentary news photograph, indistinguishable from a real photo: natural daylight or available light, true-to-life colors and skin tones, real materials and textures, realistic proportions, slight film grain, '
-  + 'natural depth of field, shot with a 35mm lens on a full-frame camera, candid moment, lively scene with ordinary anonymous people in motion. Not an illustration, not a painting, not a 3D render, not CGI, not a cartoon, not stylized. '
+  + 'natural depth of field, shot with a 35mm lens on a full-frame camera, candid moment. '
+  + 'Physically plausible and spatially coherent: correct perspective and scale, one consistent light source with matching shadows, weather consistent across the whole scene, '
+  + 'every object in its natural real-world place and context, realistic architecture, no impossible or merged structures, no floating objects, natural human anatomy. '
+  + 'Not an illustration, not a painting, not a 3D render, not CGI, not a cartoon, not stylized. '
   + 'Fictional place in an invented country. No text, no letters, no numbers, no signage with writing, no logos, no brand names, no flags, no coats of arms, no recognizable real people, no celebrities, no watermark.';
 
 /** Motive (Kategorie:Motiv) → Bildinhalt */
@@ -189,10 +192,73 @@ const TOD_ROOM = {
 const FRAME_EN = { wide: 'wide-angle shot', close: 'medium close shot', low: 'low-angle shot', high: 'high-angle shot from above' };
 const moodEn = (m) => (m > 0.4 ? 'upbeat, optimistic atmosphere' : m > 0.15 ? 'calm, positive atmosphere' : m < -0.4 ? 'tense, somber atmosphere' : m < -0.15 ? 'subdued, serious atmosphere' : 'neutral documentary atmosphere');
 
-/** Innenraum-Motive (ohne Umgebung) */
-const ROOM = new Set(['politik:rednerpult', 'politik:runde', 'politik:presse', 'politik:plenarsaal', 'technik:chip', 'technik:labor', 'technik:quanten',
-  'boerse:parkett', 'boerse:kerzen', 'boerse:tresor', 'boerse:zinsentscheid', 'gesundheit:labor', 'gesundheit:mikroskop', 'gesundheit:kapseln',
-  'firmen:bilanz', 'firmen:chefwechsel', 'firmen:produkt', 'sport:medaillen', 'sport:festhalle']);
+/**
+ * Wo ein Motiv physikalisch hingehört (die Vektorszene darf frei kombinieren, ein Foto nicht):
+ * - VAULT: Innenraum ohne Fenster (Tresor, Rechenzentrum, Reinraum) – nur Kunstlicht, kein Wetter, keine Tageszeit
+ * - ROOM: Innenraum mit Fenstern – Licht und Wetter nur durch die Fenster
+ * - MACRO: Nahaufnahme eines Gegenstands – neutraler Hintergrund, keine Umgebung, kein Wetter
+ * - sonst draußen: Umgebung des Plans nur, wenn sie zum Motiv passt (SETTING), sonst die natürliche Umgebung des Motivs
+ */
+const VAULT = new Set(['boerse:tresor', 'technik:rechenzentrum', 'technik:quanten', 'gesundheit:kapseln', 'technik:roboter', 'handel:lager', 'firmen:rueckruf']);
+const ROOM = new Set(['politik:rednerpult', 'politik:runde', 'politik:presse', 'politik:plenarsaal', 'politik:wahlurne', 'politik:jobboerse', 'technik:labor',
+  'boerse:parkett', 'boerse:kerzen', 'boerse:laufschrift', 'boerse:zinsentscheid', 'gesundheit:labor', 'gesundheit:mikroskop',
+  'firmen:bilanz', 'firmen:chefwechsel', 'firmen:produkt', 'sport:festhalle', 'verkehr:bahnhof']);
+const MACRO = new Set(['technik:chip', 'technik:kryptomuenze', 'boerse:muenzen', 'sport:medaillen', 'sport:pokal']);
+/** draußen ohne Menschen (leere Szenen) */
+const EMPTY = new Set(['krise:schranke', 'krise:riss', 'krise:leerhafen', 'krise:zaun', 'firmen:insolvenz', 'politik:fahnen', 'energie:umspannwerk', 'energie:gastanks']);
+/** Gruppen passender Umgebungen */
+const BG_WATER = ['kueste', 'hafen', 'bucht', 'werft'];
+const BG_RIVER = ['fluss', 'kanal', 'bucht', 'hafen', 'promenade', 'seewald'];
+const BG_CITY = ['skyline', 'altstadt', 'bankenviertel', 'vorstadt', 'kanal', 'promenade', 'fluss', 'bucht'];
+const BG_DOWNTOWN = ['skyline', 'bankenviertel', 'altstadt'];
+const BG_LAND = ['huegel', 'felder', 'berge', 'seewald', 'moor', 'fluss', 'weinberge', 'kueste', 'duenen'];
+const BG_FARM = ['huegel', 'felder', 'fluss', 'weinberge', 'berge', 'seewald'];
+const BG_INDUSTRY = ['industrie', 'hafen', 'werft', 'kanal', 'steinbruch', 'felder', 'vorstadt'];
+/** Motiv → [passende Umgebungen, natürliche Umgebung, wenn die des Plans nicht passt] */
+const SETTING = {
+  'krise:reede': [BG_WATER, 'offshore near a coastline'], 'krise:leerhafen': [BG_WATER, 'in a container port by the sea'],
+  'handel:container': [[...BG_WATER, 'industrie', 'kanal'], 'in a container port'], 'handel:kran': [BG_WATER, 'in a seaport'],
+  'handel:hafen': [BG_WATER, 'in a seaport'], 'generic:leuchtturm': [['kueste', 'hafen', 'bucht', 'duenen'], 'on a rocky coast'],
+  'energie:staudamm': [['berge', 'huegel', 'seewald', 'fluss'], 'in a mountain valley'], 'energie:windpark': [[...BG_LAND, 'industrie'], 'on open farmland'],
+  'energie:solar': [BG_LAND, 'on open land'], 'energie:oelpumpe': [['felder', 'huegel', 'duenen', 'moor', 'industrie'], 'on flat open land'],
+  'energie:pipeline': [BG_LAND, 'across open land'], 'energie:netz': [BG_LAND, 'across open countryside'], 'energie:kraftwerk': [[...BG_INDUSTRY, 'fluss'], 'in an industrial area by a river'],
+  'energie:gastanks': [BG_INDUSTRY, 'in an industrial area'], 'energie:umspannwerk': [[...BG_INDUSTRY, ...BG_LAND], 'on the edge of a town'],
+  'energie:dachsolar': [['vorstadt', 'huegel', 'altstadt'], 'in a suburb'],
+  'agrar:weizen': [BG_FARM, 'in open farmland'], 'agrar:silos': [BG_FARM, 'in open farmland'], 'agrar:hof': [BG_FARM, 'in the countryside'],
+  'agrar:maehdrescher': [BG_FARM, 'in open farmland'], 'agrar:weide': [[...BG_FARM, 'moor', 'kueste'], 'in green countryside'],
+  'agrar:gewaechshaus': [BG_FARM, 'in flat farmland'], 'agrar:weinlese': [['weinberge', 'huegel', 'fluss'], 'on sunny vineyard hills'], 'agrar:bewaesserung': [BG_FARM, 'in open farmland'],
+  'wetter:gewitter': [BG_FARM, 'over open farmland'], 'wetter:duerre': [['felder', 'huegel', 'weinberge', 'duenen'], 'in open farmland'],
+  'wetter:hochwasser': [[...BG_CITY, 'fluss'], 'in a riverside town'], 'wetter:hitze': [BG_CITY, 'in a city'], 'wetter:schneesturm': [[...BG_CITY, 'berge'], 'in a town'],
+  'handel:gueterzug': [[...BG_LAND, 'industrie'], 'through open countryside'], 'handel:lkw': [[...BG_LAND, 'industrie'], 'on a motorway through the countryside'],
+  'handel:frachtflug': [['felder', 'industrie', 'huegel'], 'at a cargo airport'], 'verkehr:flughafen': [['felder', 'industrie', 'huegel', 'vorstadt'], 'on the outskirts of a city'],
+  'verkehr:autobahn': [[...BG_LAND, 'industrie', 'vorstadt'], 'through the countryside'], 'verkehr:viadukt': [['huegel', 'berge', 'fluss', 'seewald'], 'over a river valley'],
+  'handel:zoll': [['felder', 'huegel', 'berge', 'industrie'], 'at a land border'], 'krise:zaun': [['felder', 'huegel', 'berge', 'seewald'], 'at a land border'],
+  'verkehr:tram': [BG_DOWNTOWN, 'in a city center'], 'verkehr:bushaltestelle': [BG_CITY, 'in a city street'], 'verkehr:bruecke': [BG_RIVER, 'over a river in a city'],
+  'generic:stadtbruecke': [BG_RIVER, 'over a river in a city'], 'bau:brueckenbau': [[...BG_RIVER, 'huegel'], 'over a river'],
+  'konsum:ladenzeile': [BG_CITY, 'in a town center'], 'konsum:markt': [BG_CITY, 'on a town square'], 'konsum:tueten': [BG_CITY, 'in a pedestrian zone'],
+  'konsum:kaufhaus': [BG_CITY, 'in a city center'], 'konsum:cafe': [BG_CITY, 'in a town center'], 'konsum:schaufenster': [BG_CITY, 'in a shopping street'],
+  'konsum:einkaufswagen': [[...BG_CITY, 'industrie'], 'on the edge of a town'], 'konsum:pakete': [['vorstadt', 'altstadt'], 'in a residential street'],
+  'gesundheit:apotheke': [BG_CITY, 'in a shopping street'], 'boerse:bankfassade': [BG_DOWNTOWN, 'in a city center'], 'boerse:stier': [BG_DOWNTOWN, 'in a financial district'],
+  'boerse:baer': [BG_DOWNTOWN, 'in a financial district'], 'firmen:glasturm': [['skyline', 'bankenviertel', 'bucht', 'fluss'], 'in a business district'],
+  'firmen:bankturm': [['skyline', 'bankenviertel'], 'in a financial district'], 'politik:parlament': [BG_DOWNTOWN, 'in a capital city'],
+  'politik:platz': [BG_DOWNTOWN, 'in a capital city'], 'politik:ministerium': [BG_DOWNTOWN, 'in a capital city'], 'politik:gericht': [BG_DOWNTOWN, 'in a city center'],
+  'proteste:parlamentsdemo': [BG_DOWNTOWN, 'in a capital city'], 'generic:uhrturm': [['altstadt', 'kanal', 'fluss'], 'in a historic town'],
+  'generic:brunnen': [['altstadt', 'kanal', 'skyline', 'vorstadt', 'promenade'], 'in a town'], 'generic:funkturm': [BG_CITY, 'above a city'],
+  'firmen:werk': [BG_INDUSTRY, 'in an industrial area'], 'firmen:logistiksitz': [BG_INDUSTRY, 'in an industrial area'], 'firmen:insolvenz': [BG_INDUSTRY, 'in an industrial area'],
+  'proteste:streik': [BG_INDUSTRY, 'in an industrial area'], 'bau:bagger': [[...BG_CITY, 'industrie', 'vorstadt', 'steinbruch'], 'in a town'],
+};
+/** Tageszeiten, die ein Motiv verträgt (sonst die erste) – Ernte nicht im Schnee, Hitze nicht im Regen, Mahnwache abends */
+const TOD_OK = {
+  'wetter:hitze': ['day', 'dusk'], 'wetter:duerre': ['day', 'dusk'], 'wetter:regenbogen': ['day', 'dusk'], 'wetter:gewitter': ['storm'],
+  'wetter:schneesturm': ['snow'], 'wetter:hochwasser': ['rain', 'overcast', 'day'], 'wetter:windhose': ['storm', 'overcast'],
+  'agrar:weizen': ['day', 'dusk', 'dawn', 'overcast'], 'agrar:maehdrescher': ['day', 'dusk'], 'agrar:weinlese': ['day', 'dusk', 'overcast'],
+  'agrar:bewaesserung': ['day', 'dusk', 'dawn'], 'agrar:weide': ['day', 'dawn', 'dusk', 'overcast', 'fog', 'rain'], 'konsum:cafe': ['day', 'dusk'],
+  'konsum:markt': ['day', 'overcast', 'dawn'], 'konsum:kaufhaus': ['dusk', 'night'], 'proteste:mahnwache': ['dusk', 'night'], 'energie:solar': ['day', 'dawn', 'dusk', 'overcast'],
+  'energie:dachsolar': ['day', 'dawn', 'dusk', 'overcast'], 'sport:ziel': ['day', 'overcast', 'dawn', 'dusk'], 'bau:rohbau': ['day', 'dawn', 'dusk', 'overcast', 'fog', 'rain', 'snow'],
+};
+/** Menschen nur, wo sie hingehören */
+const PEOPLE = 'Only ordinary anonymous people where they would naturally be, doing what they would really do there.';
+const NOBODY = 'No people in the scene.';
 
 /** Treffer der Prüfung auf Namen der echten Welt (kicheck.js) oder null */
 export function realHit(s) {
@@ -210,13 +276,27 @@ export const NEUTRAL = `Press photo of ${GENERIC} in a small invented city in da
 export function promptFor(plan, { variant = 0 } = {}) {
   const ref = `${plan?.cat}:${plan?.motif}`;
   const what = MOTIF_EN[ref] ?? GENERIC;
-  const tod = TODS[plan?.tod] ? plan.tod : 'day';
-  const room = ROOM.has(ref);
-  const where = room ? `indoors, ${TOD_ROOM[tod]}` : `${BG_EN[plan?.bg] ?? 'in a small city'}, ${TOD_EN[tod]}`;
+  const ok = TOD_OK[ref];
+  let tod = TODS[plan?.tod] ? plan.tod : 'day';
+  if (ok && !ok.includes(tod)) tod = ok[0];
+  // tod geht als gtod an die Meldung: Danach legt das Spiel die bewegte Wetterebene über das Foto. Drinnen und bei
+  // Nahaufnahmen darf es darüber nicht regnen oder schneien – dort bleibt eine Tageszeit ohne Wetter.
+  const dry = (t) => (TODS[t]?.wx ? (t === 'snow' || t === 'fog' ? 'overcast' : t === 'storm' || t === 'rain' ? 'overcast' : 'day') : t);
+  let where, people = PEOPLE, frame = FRAME_EN[plan?.framing] ?? FRAME_EN.wide;
+  if (MACRO.has(ref)) { where = 'on a plain neutral background, soft even light'; people = ''; frame = 'macro close-up'; tod = 'day'; }
+  else if (VAULT.has(ref)) { where = 'inside a windowless room, lit only by artificial interior lighting, no windows and no daylight'; tod = 'day'; }
+  else if (ROOM.has(ref)) { where = `inside a building, ${TOD_ROOM[tod]}`; tod = dry(tod); }
+  else {
+    const set = SETTING[ref];
+    const bg = plan?.bg;
+    const place = set && !set[0].includes(bg) ? set[1] : BG_EN[bg] ?? set?.[1] ?? 'in a small city';
+    where = `outdoors ${place}, ${TOD_EN[tod]}`;
+    if (EMPTY.has(ref)) people = NOBODY;
+  }
   const vary = variant > 0 ? ` Alternative composition number ${variant + 1}, different camera position.` : '';
-  let prompt = `Press photo of ${what}, ${where}, ${FRAME_EN[plan?.framing] ?? FRAME_EN.wide}, ${moodEn(Number(plan?.mood) || 0)}.${vary} ${SUFFIX}`;
+  let prompt = `Press photo of ${what}, ${where}, ${frame}, ${moodEn(Number(plan?.mood) || 0)}.${vary}${people ? ` ${people}` : ''} ${SUFFIX}`;
   let neutral = false;
-  if (realHit(prompt)) { prompt = `${NEUTRAL}${vary} ${SUFFIX}`; neutral = true; }
+  if (realHit(prompt)) { prompt = `${NEUTRAL}${vary} ${PEOPLE} ${SUFFIX}`; neutral = true; }
   return { prompt, motif: ref, tod, neutral };
 }
 

@@ -3,8 +3,11 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
-    version: '0.215.2', date: '2026-12-17', title: 'Fotos bleiben stehen',
+    version: '0.215.2', date: '2026-12-17', title: 'Fotos bleiben stehen und passen zur Szene',
     items: [
+      { type: 'fix', text: 'Fotos vom Bildmodell sind jetzt physikalisch und räumlich stimmig: Rechenzentrum, Tresor und Fabrikhalle stehen in fensterlosen Räumen statt in einer Landschaft, Innenräume zeigen Wetter nur durch die Fenster, Schiffe liegen an der Küste, Ernte nicht im Schnee, Mahnwache in der Dämmerung. Menschen erscheinen nur dort, wo sie hingehören.' },
+      { type: 'besser', text: 'Über Innenraumfotos und Nahaufnahmen legt das Spiel keinen Regen oder Schnee mehr.' },
+      { type: 'besser', text: 'Ist ein Prüfmodell eingerichtet, verwirft es auch physikalisch oder räumlich unstimmige Bilder.' },
       { type: 'fix', text: 'Ein Foto vom Bildmodell, das kurz nicht geladen werden konnte (etwa während eines Neustarts des Servers), fiel bis zum Neuladen der Seite auf das gezeichnete Bild zurück. Jetzt wird es nach einer Minute wieder versucht.' },
       { type: 'fix', text: 'Die Meldungen auf der Firmenseite zeigen jetzt auch die Fotos vom Bildmodell statt immer der Zeichnung.' },
       { type: 'besser', text: 'Kommt dieselbe Meldung mehrfach (gleiche Überschrift aus mehreren Quellen), übernimmt sie das vorhandene Foto sofort, ohne neue Anfrage ans Bildmodell – das schont das Stundenbudget.' },

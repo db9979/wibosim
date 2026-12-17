@@ -84,6 +84,24 @@ für E-Ink (`einkPhoto`, jpeg-js), Bildunterschrift „KI-Bild: …“. Ohne Fot
 - Die fertige Beschreibung läuft durch die Prüfung auf Namen der echten Welt (`kicheck.js` `REAL`: Märkte, Orte, Marken).
   Bei einem Treffer gilt eine neutrale Ersatzbeschreibung (Stadtplatz mit Brunnen). Ein Test prüft alle Motive in allen
   Umgebungen und Tageszeiten.
+- **Physikalisch und räumlich stimmig** (`imageprompt.js`): Die Vektorszene darf Motiv, Umgebung und Wetter frei
+  kombinieren, ein Foto nicht. Darum:
+  - Innenräume ohne Fenster (`VAULT`: Tresor, Rechenzentrum, Reinraum, Fabrikhalle, Lager) nur mit Kunstlicht, ohne
+    Umgebung, Tageszeit und Wetter; Innenräume mit Fenstern (`ROOM`) zeigen Licht und Wetter nur durch die Fenster;
+    Nahaufnahmen (`MACRO`: Chip, Münzen, Medaillen, Pokal) vor neutralem Hintergrund.
+  - Motive mit eigener Umgebung (`SETTING`) nehmen die Umgebung des Plans nur, wenn sie passt – Schiffe auf Reede an der
+    Küste statt im Moor, Staudamm im Gebirge, Straßenbahn in der Innenstadt –, sonst ihre natürliche.
+  - Tageszeit und Wetter passend zum Motiv (`TOD_OK`): Ernte nicht im Schnee, Hitze und Dürre nicht im Regen, Mahnwache in
+    der Dämmerung oder nachts, Gewitter im Gewitter.
+  - Menschen nur, wo sie hingehören; leere Szenen (`EMPTY`: gesperrte Straße, leerer Hafen, verschlossenes Werkstor) ohne.
+  - Fester Anhang: richtige Perspektive und Größenverhältnisse, eine Lichtquelle mit passenden Schatten, einheitliches
+    Wetter, jeder Gegenstand an seinem natürlichen Ort, keine unmögliche Architektur, nichts Verschmolzenes oder
+    Schwebendes, natürliche Anatomie.
+  - Die Tageszeit, die an der Meldung landet (`gtod`), trägt drinnen und bei Nahaufnahmen kein Wetter – sonst würde das
+    Spiel Regen oder Schnee über ein Innenraumfoto legen.
+  - Das Prüfmodell (falls eingerichtet) fragt zusätzlich `implausible` ab (Innenausstattung in der Landschaft, Tresor mit
+    Fenstern, uneinheitliches Wetter, unmögliche Bauten, verzerrte Körper) und verwirft solche Bilder.
+  - Ein Test prüft alle Motive mit allen Umgebungen und Tageszeiten auf diese Regeln.
 
 ## Einstellungen
 
@@ -140,7 +158,7 @@ Firmensitze und Orte (Stufen 3 und 4) hängen sich später an dasselbe Nachholen
 
 - **Automatisch** (wenn `bildCheckModel` gesetzt): `POST <bildCheckUrl oder bildUrl>/chat/completions` mit dem fertigen JPEG
   als `image_url` (data-URL) und einer strengen Frage. Verlangt wird genau
-  `{"text": bool, "logo": bool, "flag": bool, "realPerson": bool, "violence": bool}`. Ein `true`, eine unlesbare oder
+  `{"text": bool, "logo": bool, "flag": bool, "realPerson": bool, "violence": bool, "implausible": bool}`. Ein `true`, eine unlesbare oder
   unvollständige Antwort oder ein Fehler des Prüfmodells verwirft das Bild (Status `verworfen`, geprüft `auto`, mit Grund).
   Danach ein zweiter Versuch mit anderer Bildaufteilung; wird auch er verworfen, bleibt das gezeichnete Bild.
 - **Von Hand**: Galerie im Admin-Bereich mit Vorschau, Art, Meldung, Beschreibung, Status und Prüfergebnis.

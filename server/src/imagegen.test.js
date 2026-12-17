@@ -80,9 +80,11 @@ test('Umrechnung: PNG → JPEG 960 × 540, ungültige Dateien abgelehnt; Antwort
   assert.throws(() => toJpeg(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>')), /Nur PNG, JPEG oder WebP/);
   assert.throws(() => toJpeg(Buffer.alloc(13 * 1024 * 1024, 1)), /zu groß/);
   assert.throws(() => toJpeg(photoPng(32, 32)), /außerhalb/);
-  assert.equal(parseCheck('{"text":false,"logo":false,"flag":false,"realPerson":false,"violence":false}').ok, true);
-  assert.equal(parseCheck('<think>hm</think>```json\n{"text":true,"logo":false,"flag":false,"realPerson":false,"violence":false}\n```').ok, false);
-  assert.match(parseCheck('{"text":true,"logo":false,"flag":true,"realPerson":false,"violence":false}').reason, /Schrift, Flagge/);
+  assert.equal(parseCheck('{"text":false,"logo":false,"flag":false,"realPerson":false,"violence":false,"implausible":false}').ok, true);
+  assert.equal(parseCheck('<think>hm</think>```json\n{"text":true,"logo":false,"flag":false,"realPerson":false,"violence":false,"implausible":false}\n```').ok, false);
+  assert.match(parseCheck('{"text":true,"logo":false,"flag":true,"realPerson":false,"violence":false,"implausible":false}').reason, /Schrift, Flagge/);
+  assert.match(parseCheck('{"text":false,"logo":false,"flag":false,"realPerson":false,"violence":false,"implausible":true}').reason, /räumlich unstimmig/);
+  assert.equal(parseCheck('{"text":false,"logo":false,"flag":false,"realPerson":false,"violence":false}').ok, false, 'ohne Plausibilität unvollständig');
   assert.equal(parseCheck('Alles gut').ok, false);
   assert.equal(parseCheck('{"text":false}').ok, false);
 });
@@ -206,7 +208,7 @@ test('Ungültige und zu große Dateien vom Modell: verworfen, gezeichnetes Bild 
 });
 
 test('Prüfmodell: Schrift erkannt → verworfen, ein zweiter Versuch, dann gezeichnetes Bild; sauberes Bild → gespeichert', async () => {
-  let verdict = { text: true, logo: false, flag: false, realPerson: false, violence: false };
+  let verdict = { text: true, logo: false, flag: false, realPerson: false, violence: false, implausible: false };
   const m = await mockModel((call, res) => {
     if (call.url === '/v1/chat/completions') return json(res, { choices: [{ message: { content: JSON.stringify(verdict) } }] });
     b64ok(call, res);
@@ -228,7 +230,7 @@ test('Prüfmodell: Schrift erkannt → verworfen, ein zweiter Versuch, dann geze
   // unlesbare Antwort ebenfalls verworfen
   verdict = 'kein json';
   assert.equal((await addAndWait(w, item())).gimg, undefined);
-  verdict = { text: false, logo: false, flag: false, realPerson: false, violence: false };
+  verdict = { text: false, logo: false, flag: false, realPerson: false, violence: false, implausible: false };
   const ok = await addAndWait(w, item());
   assert.match(ok.gimg ?? '', /\.jpg$/);
   assert.equal(w.gen.adminView().gallery[0].checkedBy, 'auto');

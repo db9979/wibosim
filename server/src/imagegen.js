@@ -48,10 +48,10 @@ const BACKFILL_RESERVE = 0.25;
 export const BACKFILL_RETRY_MS = 6 * HOUR;
 export const KIND_LABEL = { news: 'Meldung', zeitung: 'Zeitung', firmen: 'Firmensitz', orte: 'Karte und Orte', test: 'Testbild' };
 const FILE_RE = /^([0-9a-f]{64})\.jpg$/;
-const FLAGS = { text: 'Schrift', logo: 'Logo', flag: 'Flagge', realPerson: 'echte Person', violence: 'Gewalt' };
+const FLAGS = { text: 'Schrift', logo: 'Logo', flag: 'Flagge', realPerson: 'echte Person', violence: 'Gewalt', implausible: 'physikalisch oder räumlich unstimmig' };
 
 export const CHECK_SYSTEM = 'You are a strict image inspector for a fictional news game. Look carefully at the image and answer ONLY with one JSON object, no other words.';
-export const CHECK_QUESTION = 'Inspect the image. Answer with exactly this JSON object and true/false values: {"text": <any readable or pseudo letters, words, numbers or signage with writing>, "logo": <any logo, trademark or brand name>, "flag": <any national or regional flag or coat of arms>, "realPerson": <any recognizable real, famous person>, "violence": <any violence, weapons, blood, injury or disaster victims>}. If unsure, answer true.';
+export const CHECK_QUESTION = 'Inspect the image. Answer with exactly this JSON object and true/false values: {"text": <any readable or pseudo letters, words, numbers or signage with writing>, "logo": <any logo, trademark or brand name>, "flag": <any national or regional flag or coat of arms>, "realPerson": <any recognizable real, famous person>, "violence": <any violence, weapons, blood, injury or disaster victims>, "implausible": <anything physically or spatially impossible: indoor equipment standing outdoors in a landscape, a vault or server room with windows or glass facades, weather that differs between parts of the image, impossible architecture, objects merged or floating, wrong scale or perspective, distorted bodies or extra limbs>}. If unsure, answer true.';
 
 const fail = (msg, kind = 'fehler') => { const e = new Error(msg); e.genKind = kind; return e; };
 const clean = (u) => String(u ?? '').trim().replace(/\/+$/, '');
