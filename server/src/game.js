@@ -502,6 +502,8 @@ export class Game {
   addNews(n, applyImpact = true) {
     // echte Meldungen: eigene Kennung ohne Link und Schlagzeile (wibonews.js) – das Original bleibt im Server
     if (n.real) n.id = wiboId(n.id ?? n.title);
+    // erster Abruf eines Feeds (Start, Neustart): nur anzeigen, nie Kurse bewegen (news.js newsItem quiet)
+    if (n.real && n.quiet) applyImpact = false;
     if (this.news.some((x) => x.id === n.id) || (n.real && this.wibo?.knows(n.id))) return;
     n.title = cleanText(n.title, 300);
     n.source = cleanText(n.source, 80);
@@ -530,7 +532,7 @@ export class Game {
     const orig = n.real && n.analysis.followUp ? fx.get(storyId) ?? null : null;
     if (n.real && n.analysis.followUp) this.#alignFollowUp(n, orig);
     // klares Unterthema ohne Wirkung der Auswertung („Lufthansa streicht Flüge“): kleine Wirkung auf Stimmung und Branche (wibonews.js)
-    if (n.real && !n.analysis.followUp && this.wibo) enrichNews(n);
+    if (n.real && !n.quiet && !n.analysis.followUp && this.wibo) enrichNews(n);
     const topical = Object.keys(n.analysis.topics ?? {}).length > 0;
     // Wirkungsbudget: je Thema, Branche und Börsenstimmung sättigt die Wirkung über 6 h (mehr Quellen ≠ mehr Ausschläge)
     if (applyImpact && n.real && this.cfg.newsBudget && (n.sentiment || topical)) n.analysis.damp = this.#newsDamp(n);

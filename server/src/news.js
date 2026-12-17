@@ -265,6 +265,9 @@ export async function checkFeeds(urls, { timeoutMs = 8_000, parallel = 4, now = 
 }
 
 // ------------------------------------------------------------ Laufender Abruf
+/** erster Abruf eines Feeds: höchstens so viele Meldungen je Feed zeigen, und nur solche, die jünger sind als PRIME_MAX_AGE_MS */
+export const PRIME_MAX_PER_FEED = 3;
+export const PRIME_MAX_AGE_MS = 3 * 3_600_000;
 export class NewsFeed {
   /**
    * Feeds werden gestaffelt abgerufen: Das Abrufintervall wird auf alle Feeds verteilt (je Anbieter nicht direkt
@@ -334,11 +337,19 @@ export class NewsFeed {
   async pollOne(url) {
     const info = feedInfo(url, this.feedRegions?.() ?? null);
     const quiet = !this.primed.has(url);
-    let fresh = 0, dup = 0, delaySum = 0, delayN = 0;
+    let fresh = 0, dup = 0, delaySum = 0, delayN = 0, stale = 0;
     try {
       const f = await fetchFeed(url);
       for (const it of f.items.slice(0, 15)) {
         if (this.seen.has(it.key) || this.seen.has(it.link)) { dup++; continue; }
+        // erster Abruf (Start, Neustart): nur die jüngsten Meldungen zeigen – ältere gelten als gesehen, sonst flutet jeder
+        // Neustart die Liste (und das Bildmodell) mit Dutzenden alter Meldungen
+        if (quiet && (fresh >= PRIME_MAX_PER_FEED || (it.pub && it.pub < Date.now() - PRIME_MAX_AGE_MS))) {
+          this.seen.add(it.key);
+          if (it.link) this.seen.add(it.link);
+          stale++;
+          continue;
+        }
         if (!quiet && it.pub && it.pub <= Date.now()) { delaySum += Date.now() - it.pub; delayN++; }
         this.seen.add(it.key);
         if (it.link) this.seen.add(it.link);   // dieselbe Meldung in mehreren Rubriken desselben Anbieters
@@ -352,7 +363,7 @@ export class NewsFeed {
       // noch nicht bereit), wirkten sonst beim nächsten Abruf bis zu 15 alte Meldungen auf einmal mit voller Kraft auf die
       // Kurse – bei WiboCoin bis an den Hype-Deckel (+12,7 % in einer Minutenkerze, docs/BALANCING.md Abschnitt 30)
       this.primed.add(url);
-      try { this.onStat?.(url, { ok: true, items: f.items.length, fresh, dup, overflow: Math.max(0, f.items.length - 15), delaySum, delayN, quiet }); } catch { /* nur Statistik */ }
+      try { this.onStat?.(url, { ok: true, items: f.items.length, fresh, dup, stale, overflow: Math.max(0, f.items.length - 15), delaySum, delayN, quiet }); } catch { /* nur Statistik */ }
     } catch (e) {
       this.status[url] = { ok: false, at: Date.now(), error: String(e.message ?? e).slice(0, 160), items: 0, fresh: 0 };
       try { this.onStat?.(url, { ok: false, kind: e instanceof FeedError ? e.kind : 'error', error: this.status[url].error }); } catch { /* nur Statistik */ }

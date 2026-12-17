@@ -84,6 +84,7 @@ const GAME_SCHEMA = {
   startCash:       [num('START_CASH', 100_000), { group: 'Spieler & Saison', label: 'Startkapital', unit: '€', min: 1000, max: 100_000_000 }],
   newsImpact:      [num('NEWS_IMPACT', 1), { group: 'Markt', label: 'Wirkung von Nachrichten', unit: '×', min: 0, max: 5 }],
   newsBudget:      [process.env.NEWS_BUDGET !== 'off', { group: 'Markt', label: 'Wirkungsbudget für echte Nachrichten (dieselbe Geschichte aus vielen Quellen wirkt nur einmal voll, je Thema sättigend)' }],
+  newsShowPerHour: [num('NEWS_SHOW_PER_HOUR', 20), { group: 'Markt', label: 'Echte Meldungen: höchstens so viele je Stunde in der Liste (darüber nur noch Meldungen mit deutlicher Wirkung; die Kurswirkung bleibt)', unit: 'je Std.', min: 0, max: 200 }],
   newsToneDays:    [14, { group: 'Markt', label: 'Grundton echter Nachrichten wird eingepreist: Ein Dauerton (viel mehr schlechte als gute Meldungen) wirkt nach einer vollen Budgetgrenze je Kanal gedämpft; Halbwertszeit des Gedächtnisses (0 = aus)', unit: 'Tage', min: 0, max: 60 }],
   pullGapRef:      [0.12, { group: 'Markt', label: 'Aktien: Rückkehr zum inneren Wert wird bei großem Abstand (aus Nachrichten, nicht aus der Fehlbewertung) stärker – bei diesem Abstand doppelt so schnell, höchstens 6-fach; 0 = gleich schnell', unit: 'Anteil', min: 0, max: 1 }],
   pullHalfLifeDays:[P.pullHalfLifeDays, { group: 'Markt', label: 'Halbwertszeit Rückkehr zum Fundamentalwert', unit: 'Handelstage', min: 1, max: 120 }],

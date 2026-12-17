@@ -115,6 +115,9 @@ function effectOf(a) {
   return Math.max(t, s, si);
 }
 const EFFECT_MIN = 0.1;
+/** gleiche Schlagzeile innerhalb dieses Fensters → Nachtrag statt zweiter Meldung */
+export const SAME_TITLE_MS = 12 * 3_600_000;
+const titleKey = (t) => String(t ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 /** Ortsklasse der Fassung je Region der Auswertung */
 const REGION_CLASS = { inland: 'heim', europa: 'nachbar', usa: 'uebersee', asien: 'fernost', welt: 'welt' };
@@ -442,6 +445,23 @@ export class WiboNews {
       if (v) {
         const draft = typeof n.wiboDraft === 'string' && c.kind === 'wirtschaft' && !wiboIssue(n.wiboDraft, n.title) && !(closed && liveClaim(n.wiboDraft)) ? n.wiboDraft : null;
         if (draft) v = { ...v, title: draft, by: 'llm' };
+        // gleiche Schlagzeile wie eine sichtbare Meldung der letzten Stunden (vor allem Lagemeldungen ohne Fallschlüssel):
+        // keine zweite Meldung, sondern ein Nachtrag an der ersten
+        if (cluster) {
+          const twin = this.#sameTitle(v.title, now);
+          const merged = twin ? this.#merge({ id: twin.id, n: twin.wibo?.n ?? 1 }, now) : null;
+          if (merged) {
+            this.stats.still = (this.stats.still ?? 0) + 1;
+            this.stats.zusammengefasst = (this.stats.zusammengefasst ?? 0) + 1;
+            return { kind: 'still', why: 'Gleiche Schlagzeile wie eine frühere Meldung', region: c.region, merged, sub: c.cs?.sub, dir: c.cs?.dir };
+          }
+          // Meldungsgrenze je Stunde: darüber erscheinen nur noch Meldungen mit deutlicher Wirkung (die Kurswirkung bleibt)
+          if (this.#overHourCap(now) && (n.quiet || effectOf({ ...a, sentiment: n.sentiment }) < 2 * EFFECT_MIN)) {
+            this.stats.still = (this.stats.still ?? 0) + 1;
+            this.stats.gedrosselt = (this.stats.gedrosselt ?? 0) + 1;
+            return { kind: 'still', why: 'Meldungsgrenze je Stunde erreicht', region: c.region };
+          }
+        }
         this.mem.add(v.keys ?? [], now);
         if (key && n.id) this.mem.noteCase({ key, ts: now, id: n.id, title: v.title, n: 1 });
         if (fort) this.stats.fortsetzung = (this.stats.fortsetzung ?? 0) + 1;
@@ -451,6 +471,22 @@ export class WiboNews {
     this.stats[kind] = (this.stats[kind] ?? 0) + 1;
     if (v) this.stats[v.by] = (this.stats[v.by] ?? 0) + 1;
     return { kind, why: v || c.kind === 'still' ? c.why : 'keine Fassung', region: c.region, fort, ...(v ?? {}) };
+  }
+
+  /** sichtbare echte Meldung mit derselben Schlagzeile (ohne Groß-/Kleinschreibung, Satzzeichen) in den letzten SAME_TITLE_MS */
+  #sameTitle(title, now) {
+    const k = titleKey(title);
+    if (!k) return null;
+    return (this.g?.news ?? []).find((x) => x?.real && x.wibo && (x.ts ?? 0) >= now - SAME_TITLE_MS && titleKey(x.title) === k) ?? null;
+  }
+
+  /** schon so viele echte Meldungen in der letzten Stunde sichtbar, wie die Einstellung newsShowPerHour erlaubt? */
+  #overHourCap(now) {
+    const cap = Number(this.cfg.newsShowPerHour ?? 0);
+    if (!(cap > 0)) return false;
+    let k = 0;
+    for (const x of this.g?.news ?? []) if (x?.real && x.wibo && (x.ts ?? 0) >= now - 3_600_000) k++;
+    return k >= cap;
   }
 
   /** weiterer Bericht zur selben Lage: an die frühere Meldung anhängen (Satz im Meldungstext, einmal) → {id, title} oder null */

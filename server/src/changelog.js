@@ -3,6 +3,16 @@
 // type: neu | besser | fix
 export const CHANGELOG = [
   {
+    version: '0.215.3', date: '2026-12-17', title: 'Weniger Meldungsflut, keine Doppelmeldungen',
+    items: [
+      { type: 'fix', text: 'Nach einem Neustart des Servers bewegten die gerade nachgeladenen älteren Meldungen die Kurse ein wenig. Sie werden jetzt nur noch angezeigt.' },
+      { type: 'besser', text: 'Nach einem Neustart erscheinen je Nachrichtenquelle höchstens drei aktuelle Meldungen statt bis zu fünfzehn.' },
+      { type: 'fix', text: 'Meldungen mit genau derselben Schlagzeile erscheinen nicht mehr mehrmals; ein weiterer Bericht wird an die erste Meldung angehängt.' },
+      { type: 'besser', text: 'Je Stunde erscheinen höchstens 20 Meldungen aus dem Weltgeschehen (einstellbar). Darüber kommen nur noch Meldungen mit deutlicher Wirkung in die Liste; die Wirkung der übrigen auf die Kurse bleibt.' },
+      { type: 'besser', text: 'Über den Fotos vom Bildmodell liegt kein zusätzlicher Regen, Schnee oder Nebel mehr. Das Wetter steckt schon im Foto.' },
+    ],
+  },
+  {
     version: '0.215.2', date: '2026-12-17', title: 'Fotos bleiben stehen und passen zur Szene',
     items: [
       { type: 'fix', text: 'Fotos vom Bildmodell sind jetzt physikalisch und räumlich stimmig: Rechenzentrum, Tresor und Fabrikhalle stehen in fensterlosen Räumen statt in einer Landschaft, Innenräume zeigen Wetter nur durch die Fenster, Schiffe liegen an der Küste, Ernte nicht im Schnee, Mahnwache in der Dämmerung. Menschen erscheinen nur dort, wo sie hingehören.' },

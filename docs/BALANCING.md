@@ -5134,3 +5134,29 @@ Das Packen kostet je vollem Stand rund 32 ms statt 25 ms für einfaches JSON (Me
 Einstellungen: `corridorVolRef` und `pullGapRef` sind neu – gespeicherte Einstellungen kennen sie nicht, es gelten die
 neuen Standardwerte; kein `DEFAULT_MOVES` nötig. Im Test (`NODE_ENV=test`) ist `corridorVolRef` 0 (feste Korridore wie
 bisher), damit bestehende Tests ihre Korridore behalten.
+
+## 64. Nachrichtenflut nach Neustarts und Doppelmeldungen (2026-12-17)
+
+Befund am Live-Server (77 Meldungen in 50 Minuten): Nach jedem Neustart (Deploy) ruft der Server alle Feeds einmal auf.
+Bisher kamen dabei bis zu 15 Meldungen je Feed in die Liste, insgesamt 15 bis 22 auf einmal. Gedacht war diese erste
+Ladung als reine Anzeige, ohne Kurswirkung. Die Anreicherung von Meldungen mit klarem Unterthema (wibonews.js
+`enrichNews`) gab vielen davon aber nachträglich eine kleine Wirkung (Stimmung ±0,12 und Branche). Jeder Deploy bewegte
+die Kurse also ein wenig. Außerdem erschienen allgemeine Lagemeldungen („Konflikt im Ausland verunsichert die Börse
+Wiborien“) mehrmals mit genau derselben Zeile, weil sie keinen Fallschlüssel für Sammelmeldungen haben.
+
+Änderungen:
+- **Erster Abruf ohne Wirkung:** `game.addNews` wendet bei `quiet` keine Kurswirkung an und reichert nicht an.
+- **Erster Abruf knapp:** Beim ersten Abruf zeigt ein Feed höchstens `PRIME_MAX_PER_FEED` = 3 Meldungen, und nur solche,
+  die jünger als `PRIME_MAX_AGE_MS` = 3 h sind (news.js). Die übrigen gelten als gesehen.
+- **Gleiche Schlagzeile:** Hat eine sichtbare Meldung der letzten 12 h (`SAME_TITLE_MS`) dieselbe Zeile, ohne Groß- und
+  Kleinschreibung und Satzzeichen, wird die neue Meldung zum Nachtrag an der ersten („Zusammengefasst“). Ihre Kurswirkung
+  läuft wie bisher durch das Wirkungsbudget.
+- **Meldungsgrenze je Stunde:** Die Einstellung `newsShowPerHour` (Markt, Vorgabe 20) begrenzt die sichtbaren echten
+  Meldungen je Stunde. Darüber erscheinen nur noch Meldungen mit deutlicher Wirkung (mindestens 0,2). Die übrigen laufen
+  unsichtbar wie „still“; ihre Kurswirkung bleibt und ist durch das Wirkungsbudget gedeckelt. Der Admin sieht sie im
+  Protokoll der Wiborien-Fassungen mit „Meldungsgrenze je Stunde erreicht“, `stats.gedrosselt` zählt sie.
+
+Kurswirkung im laufenden Betrieb: Unverändert. Mehrere Quellen zur selben Geschichte wirken schon seit Abschnitt 11 nur
+einmal voll (Folgemeldungen 0,3 · 0,6^(k−1)), und je Kanal sättigt das Budget über 6 h.
+
+Tests: `src/newsflood.test.js`.

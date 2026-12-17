@@ -60,7 +60,7 @@ Spiel, Server und E-Ink), `server/src/remarkable/pdf.js` (`einkPhoto`, Kurier). 
 6. Pflege wie bei Meldungen: nach 30 Tagen gelöscht; Artikel, deren Bild nicht mehr da ist, zeigen wieder die Zeichnung.
 
 Im Spiel (`public/js/press.js` `frontHtml`): Die Pläne kommen aus `frontSpecs`, `genPlan` (`art/ill.js`) hängt das Foto an,
-`illHtml` zeigt es wie bei Meldungen (Wetterebene, Rückfall auf die Zeichnung, wenn es nicht lädt; Spieler-Einstellung
+`illHtml` zeigt es wie bei Meldungen (ohne Wetterebene, Rückfall auf die Zeichnung, wenn es nicht lädt; Spieler-Einstellung
 „Fotos vom Bildmodell“). Bildunterschrift dann „KI-Bild: Redaktion“ statt „Illustration: Redaktion“. `paperImg`
 aktualisiert die offene Ausgabe ohne Neuladen. Die Titelblätter im Archiv haben keine Bilder.
 
@@ -97,8 +97,8 @@ für E-Ink (`einkPhoto`, jpeg-js), Bildunterschrift „KI-Bild: …“. Ohne Fot
   - Fester Anhang: richtige Perspektive und Größenverhältnisse, eine Lichtquelle mit passenden Schatten, einheitliches
     Wetter, jeder Gegenstand an seinem natürlichen Ort, keine unmögliche Architektur, nichts Verschmolzenes oder
     Schwebendes, natürliche Anatomie.
-  - Die Tageszeit, die an der Meldung landet (`gtod`), trägt drinnen und bei Nahaufnahmen kein Wetter – sonst würde das
-    Spiel Regen oder Schnee über ein Innenraumfoto legen.
+  - Die Tageszeit, die an der Meldung landet (`gtod`), trägt drinnen und bei Nahaufnahmen kein Wetter (die gezeichnete
+    Ersatzszene bleibt so ebenfalls trocken).
   - Das Prüfmodell (falls eingerichtet) fragt zusätzlich `implausible` ab (Innenausstattung in der Landschaft, Tresor mit
     Fenstern, uneinheitliches Wetter, unmögliche Bauten, verzerrte Körper) und verwirft solche Bilder.
   - Ein Test prüft alle Motive mit allen Umgebungen und Tageszeiten auf diese Regeln.
@@ -170,8 +170,8 @@ Firmensitze und Orte (Stufen 3 und 4) hängen sich später an dasselbe Nachholen
 
 - `public/js/art/ill.js`: Pläne aus `newsPlans`/`newsPlan` tragen `gimg` und `gtod` der Meldung. `illHtml` zeigt dann
   `<img src="/img/gen/<sha256>.jpg" loading="lazy">` (füllend, `object-fit: cover`) mit derselben Bildbeschreibung
-  (`aria-label` aus `sceneLabel`) und der Wetterebene zur Tageszeit des Fotos: still (`.wst`) und bewegt (`fx/wxanim.js`,
-  bei Fotos nur Regen, Schnee, Nebel und Blitzschein – keine Wolken oder Lichter, die zur Zeichnung gehören).
+  (`aria-label` aus `sceneLabel`). Seit 0.215.3 liegt über Fotos keine Wetterebene mehr (weder still noch bewegt): Das
+  Wetter steckt schon im Foto. `data-wfx-w` am Platzhalter hält die Wetter-Animation fern.
 - Lädt das Foto nicht (Server startet gerade neu, Netz weg), ersetzt der Platzhalter es durch die gezeichnete Szene; nach
   einer Minute versucht die nächste Darstellung das Foto wieder. Ein vorhandenes Foto bleibt also, bis es verworfen oder
   gelöscht ist.

@@ -137,9 +137,8 @@ export function illHtml(p, o = {}) {
 
 // ---------------------------------------------------------------- Fotos vom Bildmodell (imagegen.js am Server)
 // Hat eine Meldung ein Foto (n.gimg, /img/gen/<sha256>.jpg) und ist „Fotos vom Bildmodell“ an (Gerät, Standard an), steht
-// statt der gezeichneten Szene das Foto da – mit derselben Bildbeschreibung (aria-label aus sceneLabel) und der Wetterebene
-// zur Tageszeit, mit der das Foto bestellt wurde (n.gtod): still (.wst) und bewegt (fx/wxanim.js, nur Niederschlag, Nebel,
-// Blitz). Lädt das Foto nicht (verworfen, gelöscht, offline), zeichnet der Platzhalter die Szene wie bisher.
+// statt der gezeichneten Szene das Foto da – mit derselben Bildbeschreibung (aria-label aus sceneLabel), ohne Wetterebene
+// darüber (das Wetter steckt schon im Foto; data-wfx-w hält die Wetter-Animation fern). Lädt das Foto nicht (verworfen, gelöscht, offline), zeichnet der Platzhalter die Szene wie bisher.
 const GEN_KEY = 'genPhotos';
 /** Fotos vom Bildmodell zeigen? (Einstellung „Darstellung“, je Gerät) */
 export const genOn = () => store.get(GEN_KEY, true) !== false;
@@ -164,11 +163,9 @@ function photoMeta(p) {
 function photoHtml(p, o) {
   const k = `gen|${p.gimg}|${p.gtod ?? ''}`;
   plans.set(k, p);
-  const m = photoMeta(p);
-  metas.set(k, m);
   queueScan();
   const tag = o.tag ?? 'span';
-  return `<${tag} class="ill ill-on ill-gen${o.cls ? ` ${o.cls}` : ''}" role="img" aria-label="${esc(o.label ?? sceneLabel(basePlan(p)))}" data-ill="${esc(k)}" data-gimg="${esc(p.gimg)}"${o.eager || o.big ? ' data-v3-big=""' : ''}><img class="ill-img ill-gimg" src="/img/gen/${esc(p.gimg)}" alt="" loading="${o.eager ? 'eager' : 'lazy'}" decoding="async" draggable="false">${wstHtml(k, m)}</${tag}>`;
+  return `<${tag} class="ill ill-on ill-gen${o.cls ? ` ${o.cls}` : ''}" role="img" aria-label="${esc(o.label ?? sceneLabel(basePlan(p)))}" data-ill="${esc(k)}" data-gimg="${esc(p.gimg)}" data-wfx-w=""${o.eager || o.big ? ' data-v3-big=""' : ''}><img class="ill-img ill-gimg" src="/img/gen/${esc(p.gimg)}" alt="" loading="${o.eager ? 'eager' : 'lazy'}" decoding="async" draggable="false"></${tag}>`;
 }
 /** Foto lädt nicht: Platzhalter durch die gezeichnete Szene ersetzen */
 function photoFail(el) {
