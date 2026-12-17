@@ -12,6 +12,7 @@ import { setFirmNames } from '../public/js/art/newsmatch.js';
 import { newsCat } from '../public/js/newscat.js';
 import { firmKind, firmBg, firmTraits } from '../public/js/art/v3/firma.js';
 import { REAL } from './kicheck.js';
+import { REGIONS, regionOfHq, hashStr } from '../public/js/art/geodata.js';
 
 /** fester Anhang jeder Beschreibung */
 export const SUFFIX = 'Real documentary news photograph, indistinguishable from a real photo: natural daylight or available light, true-to-life colors and skin tones, real materials and textures, realistic proportions, slight film grain, '
@@ -593,4 +594,172 @@ export function hqPrompt(f = {}, { variant = 0 } = {}) {
   let neutral = false;
   if (realHit(prompt)) { prompt = `${HQ_NEUTRAL}, ${light}, wide-angle architectural shot.${vary} ${PEOPLE} ${SUFFIX}`; neutral = true; }
   return { prompt, ref: hqRef({ ...f, stage }, tod), tod, state, kind: look.kind, neutral };
+}
+
+// ---------------------------------------------------------------- Orte (Stufe 4)
+// Ortsbilder: je Region drei Tagesansichten (Landschaft, Hauptort, Wirtschaft) und je Firmensitz-Stadt ein Ortsbild. Nur
+// fester englischer Text aus den Wörterbüchern unten: kein Name einer Region oder Stadt, keine Namen der echten Welt, nie
+// Wetter, immer Tageslicht. Der Charakter einer Stadt kommt aus ihrer Region und aus Wortteilen ihres Namens (-hafen,
+// -münde, -koog: Hafen; -wald, -grund: Bergdorf bzw. Waldort; -feld, -zeche, -schacht: Bergbau im Industriegürtel, sonst
+// Felder); der Name selbst geht nie in die Beschreibung.
+
+/** Ansichten einer Region (Reihenfolge wie im Spiel) */
+export const ORT_VIEWS = ['landschaft', 'ort', 'wirtschaft'];
+/** Region → Ansicht → Bildinhalt (passend zu geodata.js REGIONS: Klima und Wirtschaft) */
+export const REGION_EN = {
+  wiborg: {
+    landschaft: 'a broad river winding through a green valley with parkland, tree-lined avenues and the low outskirts of a large capital city in the distance',
+    ort: 'the historic centre of a capital city: a wide paved square framed by stately stone buildings with copper-green domes, a columned parliament building, a tram and pedestrians',
+    wirtschaft: 'a government quarter next to a modern financial district: classical ministry buildings in front of glass office towers, people in business clothes crossing a wide plaza',
+  },
+  nordhafen: {
+    landschaft: 'a flat northern coastline with a grassy dyke, salt marshes, a sandy beach, a red and white lighthouse and offshore wind turbines on the sea horizon',
+    ort: 'a harbour town on a northern coast: brick houses with stepped gables along a quay, fishing cutters moored in the inner harbour, cobbled streets',
+    wirtschaft: 'a large seaport with container gantry cranes, a shipyard with a ship hull in a dry dock, stacked plain shipping containers and offshore wind turbines in the distance',
+  },
+  talheim: {
+    landschaft: 'gently rolling hills with orchards, vineyards on the slopes and a calm lake in the valley, small villages with church towers between the fields',
+    ort: 'a prosperous small market town in hilly farmland: a cobbled market square with half-timbered houses, a stone fountain and cafes with tables outside',
+    wirtschaft: 'terraced vineyards and long rows of fruit trees in orchards above a lake, with a fruit cooperative warehouse and a small food factory at the edge of a village',
+  },
+  kesselbach: {
+    landschaft: 'an industrial river valley with low wooded hills, old spoil heaps overgrown with birch trees, a straight canal and a steel mine headframe',
+    ort: 'a working-class industrial town: rows of red brick terraced houses, a tram line, corner shops and factory chimneys behind the rooftops',
+    wirtschaft: 'a large steelworks with blast furnaces and cooling towers next to a chemical plant with pipe bridges and storage tanks, freight trains on the sidings',
+  },
+  oberwald: {
+    landschaft: 'a high mountain landscape with dark spruce forests, alpine meadows, a deep green valley and rocky peaks',
+    ort: 'a mountain village in a valley: wooden chalets with wide eaves and flower-decked balconies, a small white church with an onion dome, steep forested slopes all around',
+    wirtschaft: 'a concrete hydroelectric dam holding back a reservoir in a forested mountain valley, with stacks of timber logs at a sawmill below the dam',
+  },
+  rotenmoor: {
+    landschaft: 'a wide flat plain with peat moorland, birch trees, straight drainage ditches and endless grain fields reaching to the horizon',
+    ort: 'a small rural market town on a flat plain: low brick houses, a tall grain silo, a church with a pointed spire and wide quiet streets',
+    wirtschaft: 'large solar parks with long rows of photovoltaic panels beside golden grain fields, a biogas plant with green domes and a battery storage site of plain container units',
+  },
+};
+/** Ansicht → Bildausschnitt und Menschen */
+const VIEW_FRAME_EN = {
+  landschaft: 'wide panoramic landscape photograph from a raised viewpoint',
+  ort: 'wide-angle street-level photograph',
+  wirtschaft: 'wide-angle aerial-style photograph from a raised viewpoint',
+};
+const VIEW_PEOPLE_EN = {
+  landschaft: 'No people in the foreground.',
+  ort: 'A few anonymous passers-by going about their day.',
+  wirtschaft: 'Only a few distant anonymous workers, if any.',
+};
+/** Licht der Ortsbilder: immer Tag, nie Wetter */
+const ORT_LIGHT_EN = 'in natural daylight, soft shadows';
+
+/** Charakter einer Stadt → Bildinhalt (fest; ohne Namen) */
+export const TOWN_EN = {
+  seehafen: 'a small harbour town with brick houses with stepped gables along a quay, fishing boats and small cargo ships moored in the harbour basin',
+  flusshafen: 'an inland harbour town on a wide canal, with barges moored at a quay, old brick warehouses and loading cranes',
+  kueste: 'a small coastal town with brick houses behind a grassy dyke, a lighthouse and a long wooden pier',
+  berg: ['a mountain village with wooden chalets on a green slope, a small church and spruce forest climbing the steep hillsides',
+    'a small town in a narrow mountain valley with a fast clear stream, stone and timber houses and steep forested slopes behind'],
+  wald: 'a quiet small town at the edge of a large mixed forest, with tidy houses, gardens and a forest road',
+  zeche: 'a former coal mining town with rows of brick miners\' houses, a steel pit headframe and a spoil heap overgrown with birch trees',
+  stahl: 'an industrial town with a steelworks at its edge, brick workers\' housing and tall chimneys',
+  feld: ['a farming village among wide grain fields, with brick farmhouses, barns and a grain silo',
+    'a small rural town on a flat plain with a farm machinery yard, a grain elevator and long straight country roads lined with poplars'],
+  wein: 'a wine village with half-timbered houses at the foot of terraced vineyard slopes, wooden wine barrels in a courtyard',
+  hopfen: 'a village surrounded by hop gardens with tall wire trellises, a brewery with a copper roof and half-timbered houses',
+  obst: 'a village among orchards with rows of fruit trees, half-timbered farmhouses and a fruit stall by the road',
+  bruecke: 'a small town on a river with an old arched stone bridge, houses lining both banks',
+  quelle: 'a small spa town with a colonnaded spring pavilion, a landscaped park and elegant old villas',
+  moor: 'a village on the edge of a moor with low brick farmhouses, birch trees and straight drainage ditches',
+  sonne: 'a village with solar panels on many roofs amid meadows and grain fields',
+  muehle: 'a small town with an old water mill and its wooden wheel on a stream, houses along the millpond',
+  stein: 'a small town built of grey stone beneath rocky outcrops, with a quarry face in the distance',
+  burg: 'a small town clustered beneath a medieval castle on a wooded hill',
+  hauptstadt: ['a prosperous suburb of a capital city with elegant apartment buildings, tree-lined streets and a tram line',
+    'a modern business district on the edge of a capital city with glass office buildings, a park and a light rail station',
+    'a leafy residential town near a capital city with old villas, a small town hall square and a commuter rail station'],
+  markt: ['a small market town with half-timbered houses around a cobbled square and orchards on the surrounding hills',
+    'a tidy small town in rolling farmland with a church, a small food factory and fields reaching up to the houses',
+    'a small town of the hill country with a clinic building, a market square with a fountain and gardens behind the houses'],
+  industrie: 'an industrial town with brick factory buildings, workers\' housing and factory chimneys',
+};
+/** Wortteile des Stadtnamens → Charakter (spezielle zuerst); r: nur in diesen Regionen, alt: Charakter in den übrigen */
+const TOWN_RULES = [
+  { re: /hafen|haven|münde|koog|anker|kutter|wiek|siel/i, by: (k) => (k === 'nordhafen' ? 'seehafen' : 'flusshafen') },
+  { re: /zeche|schacht/i, by: (k) => (k === 'kesselbach' ? 'zeche' : 'feld') },
+  { re: /eisen|hütte|schlacke/i, by: () => 'stahl' },
+  { re: /quell|brunn/i, by: () => 'quelle' },
+  { re: /reben|traube|kelter|lese/i, by: () => 'wein' },
+  { re: /hopfen/i, by: () => 'hopfen' },
+  { re: /blüte|obst|kirsch/i, by: () => 'obst' },
+  { re: /moor/i, by: () => 'moor' },
+  { re: /sonn/i, by: () => 'sonne' },
+  { re: /ähren|korn|feld/i, by: (k) => (k === 'kesselbach' ? 'zeche' : 'feld') },
+  { re: /wald|grund|tann|nadel/i, by: (k) => (k === 'oberwald' ? 'berg' : 'wald') },
+  { re: /mühl/i, by: () => 'muehle' },
+  { re: /stein/i, by: () => 'stein' },
+  { re: /burg/i, by: (k) => (k === 'wiborg' ? 'hauptstadt' : 'burg') },
+  { re: /brück|furt/i, by: (k) => (k === 'oberwald' ? 'berg' : k === 'nordhafen' ? 'seehafen' : 'bruecke') },
+];
+/** Region → Umgebung der Stadt (passend zum Klima der Region, ohne Namen) */
+export const TOWN_SETTING_EN = {
+  wiborg: 'in the green lowland around a capital city', nordhafen: 'on a flat northern coast', talheim: 'in gentle hill country with orchards and a lake',
+  kesselbach: 'in an industrial river valley', oberwald: 'in a mountain valley with spruce forests', rotenmoor: 'on a wide flat plain with fields and moorland',
+};
+/** Charakter, wenn kein Wortteil passt */
+const TOWN_DEFAULT = { wiborg: 'hauptstadt', nordhafen: 'kueste', talheim: 'markt', kesselbach: 'industrie', oberwald: 'berg', rotenmoor: 'feld' };
+/** Charakter einer Stadt aus Region und Namen (fest) */
+export function townType(town, region = null) {
+  const k = REGIONS[region] ? region : regionOfHq(town);
+  const s = String(town ?? '');
+  for (const r of TOWN_RULES) if (r.re.test(s)) return r.by(k);
+  return TOWN_DEFAULT[k] ?? 'markt';
+}
+/** Bildinhalt zum Charakter; mehrere Fassungen je Charakter fest nach dem Namen verteilt (gleiche Stadt, gleiches Bild) */
+export function townWhat(town, type) {
+  const t = TOWN_EN[type] ?? TOWN_EN.markt;
+  return Array.isArray(t) ? t[hashStr(town) % t.length] : t;
+}
+
+/** Kennungen (zugleich ref in genimages, Art „orte“) */
+export const regionRef = (k, view) => `ort|region|${k}|${view}`;
+export const townRef = (town) => `ort|stadt|${String(town ?? '')}`;
+/** Kennung zerlegen → {type: 'region', region, view} | {type: 'town', town} | null */
+export function placeParse(ref) {
+  const s = String(ref ?? '');
+  let m = /^ort\|region\|([a-z]+)\|(landschaft|ort|wirtschaft)$/.exec(s);
+  if (m && REGIONS[m[1]]) return { type: 'region', region: m[1], view: m[2] };
+  m = /^ort\|stadt\|(.+)$/.exec(s);
+  return m ? { type: 'town', town: m[1] } : null;
+}
+
+/** neutrale Ersatzbeschreibung eines Ortsbilds */
+export const ORT_NEUTRAL = 'Documentary photo of a small invented town with tidy houses, a church tower and green hills around it';
+const ortVary = (variant) => (variant > 0 ? ` Alternative composition number ${variant + 1}, different camera position.` : '');
+
+/**
+ * Beschreibung eines Regionsfotos. k: Region (geodata.js REGIONS), view: landschaft|ort|wirtschaft; variant > 0: andere
+ * Kameraposition. → {prompt, ref, tod: 'day', view, neutral}
+ */
+export function regionPrompt(k, view, { variant = 0 } = {}) {
+  const v = ORT_VIEWS.includes(view) ? view : 'landschaft';
+  const what = REGION_EN[k]?.[v] ?? REGION_EN.talheim[v];
+  const vary = ortVary(variant);
+  let prompt = `Documentary photo of ${what}, ${ORT_LIGHT_EN}, ${VIEW_FRAME_EN[v]}. ${VIEW_PEOPLE_EN[v]}${vary} ${SUFFIX}`;
+  let neutral = false;
+  if (realHit(prompt)) { prompt = `${ORT_NEUTRAL}, ${ORT_LIGHT_EN}, wide-angle shot.${vary} ${PEOPLE} ${SUFFIX}`; neutral = true; }
+  return { prompt, ref: regionRef(k, v), tod: 'day', view: v, neutral };
+}
+
+/**
+ * Beschreibung eines Ortsbilds einer Firmensitz-Stadt (places.js SITZE). Der Name wählt nur den Charakter, er steht nie
+ * in der Beschreibung. → {prompt, ref, tod: 'day', type, neutral}
+ */
+export function townPrompt(town, { variant = 0, region = null } = {}) {
+  const k = REGIONS[region] ? region : regionOfHq(town);
+  const type = townType(town, k);
+  const vary = ortVary(variant);
+  let prompt = `Documentary photo of ${townWhat(town, type)}, ${TOWN_SETTING_EN[k] ?? 'in a small invented country'}, ${ORT_LIGHT_EN}, wide-angle photograph of the townscape. ${VIEW_PEOPLE_EN.ort}${vary} ${SUFFIX}`;
+  let neutral = false;
+  if (realHit(prompt)) { prompt = `${ORT_NEUTRAL}, ${ORT_LIGHT_EN}, wide-angle shot.${vary} ${PEOPLE} ${SUFFIX}`; neutral = true; }
+  return { prompt, ref: townRef(town), tod: 'day', type, neutral };
 }

@@ -2,7 +2,7 @@
 // Börsenwert, Branche und Stufe für die Gebäude-Illustration, dazu je Region die geschätzte Stimmung (aus der
 // Gruppenstimmung und der Bevölkerungsmischung), Proteste und Streiks der letzten Wochen, das Wahlergebnis (Landes-
 // ergebnis bzw. Umfrage, regional nach Parteinähe der Gruppen verteilt), Energie (Kostenfaktor der Region, Landesindex)
-// und das erfundene Wetter des Tages (offtext/kontext.js). Geografie: public/js/art/geodata.js (gemeinsam mit dem Browser).
+// und das erfundene Wetter des Tages (offtext/kontext.js), dazu die Ortsbilder vom Bildmodell (places). Geografie: public/js/art/geodata.js (gemeinsam mit dem Browser).
 import { REGIONS, REGION_IDS, regionOfHq, regionOfLabel, regionMood, regionVotes } from '../public/js/art/geodata.js';
 import { REGIONS as SITE_REGIONS } from './firmrules.js';
 import { GROUPS } from './population.js';
@@ -64,6 +64,8 @@ export function geoView(g) {
   const firms = geoFirms(g);
   // Fotos des Firmensitzes vom Bildmodell (imagegen.js): himg {day, night} mit den Dateien zum aktuellen Zustand, nur vorhandene
   for (const f of firms) { const h = safe(() => g.imagegen?.hqImgFor?.(f)); if (h && (h.day || h.night)) f.himg = h; }
+  // Ortsbilder vom Bildmodell (imagegen.js, Art „Orte“): je Region bis zu drei Tagesansichten, je Firmensitz-Stadt ein Foto; nur vorhandene
+  const places = safe(() => g.imagegen?.placesView?.(firms)) ?? { regions: {}, towns: {} };
   // Stimmung und Proteste
   const pop = safe(() => g.pop?.view?.());
   const mood = pop?.on ? regionMood(pop.groups) : null;
@@ -95,6 +97,6 @@ export function geoView(g) {
   const weather = kal ? Object.fromEntries(REGION_IDS.map((k) => { const w = safe(() => wetter(kal.y, kal.m, kal.d, k)); return [k, w ? { art: w.art, adj: w.adj, temp: w.temp } : null]; })) : null;
   const energy = { index: en?.index ?? 100, on: !!en?.on, ren: en?.power?.ren ?? null, gasPct: en?.gasPct ?? 0,
     regions: Object.fromEntries(REGION_IDS.map((k) => [k, { cost: r2(SITE_REGIONS[k]?.cost ?? 1), energy: r2(SITE_REGIONS[k]?.energy ?? 1) }])) };
-  return { day, firms, mood, protests, election, energy, weather, date: kal?.iso ?? null, season: kal?.jahreszeit ?? null,
+  return { day, firms, places, mood, protests, election, energy, weather, date: kal?.iso ?? null, season: kal?.jahreszeit ?? null,
     phase: g.market?.phase ?? 'closed', after: g.market?.after ?? null };
 }

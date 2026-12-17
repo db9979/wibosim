@@ -1,27 +1,32 @@
-# Bildmodell: Fotos zu Meldungen, zur Zeitung und zu den Firmensitzen
+# Bildmodell: Fotos zu Meldungen, zur Zeitung, zu den Firmensitzen und zu den Orten
 
 Stufe 1 (0.213.0): Meldungen der Nachrichtenliste bekommen ein Foto von einem Bildmodell statt der gezeichneten Szene.
 Stufe 2 (0.214.0): Die Titelseite der Schlussglocke (Aufmacher und bis zu zwei Nebengeschichten je Ausgabe) bekommt Fotos,
 der Wiborische Kurier (reMarkable) setzt das Foto des Aufmachers in Graustufen.
 Stufe 3 (0.217.0): Jeder Firmensitz (Spielerfirmen und notierte Computerfirmen) bekommt ein Tag- und ein Nachtfoto zu seinem
-Zustand (Stufe, normal, Krise, Baustelle). Karte und Orte haben schon einen Schalter, erzeugen aber noch keine Bilder (folgt).
+Zustand (Stufe, normal, Krise, Baustelle).
+Stufe 4 (0.218.0): Ortsbilder – je Region drei Tagesansichten (Landschaft, Hauptort, Wirtschaft) oben in der Detailtafel der
+großen Karte, je Stadt mit Firmensitz ein Ortsbild neben dem Lageplan des Firmensitzes.
 
 Das Spiel braucht das Bildmodell nie: Ist es aus, nicht erreichbar, zu langsam, über dem Stundenbudget, die Sicherung
-ausgelöst, die Datei unbrauchbar oder ein Bild verworfen, zeigt das Spiel wie bisher die gezeichneten Bilder (`public/js/art`).
+ausgelöst, die Datei unbrauchbar oder ein Bild verworfen, zeigt das Spiel wie bisher die gezeichneten Bilder (`public/js/art`);
+fehlt ein Ortsbild, steht an seiner Stelle nichts (die Karte bleibt rein gezeichnet).
 
 Code: `server/src/imagegen.js` (Dienst), `server/src/imageprompt.js` (Beschreibung), `server/src/routes/imagegen.js` (Routen),
 `server/public/js/adminbild.js` (Admin-Bereich), `server/public/js/art/ill.js` (Anzeige im Spiel), `server/public/js/press.js`
 (Titelseite der Zeitung), `server/public/js/art/newsart.js` (`articleSpec`, `frontSpecs`: Bildpläne der Titelseite, gemeinsam für
 Spiel, Server und E-Ink), `server/src/remarkable/pdf.js` (`einkPhoto`, Kurier). Tests: `server/src/imagegen.test.js` (Stufe 1),
 `server/src/imagegen2.test.js` (Zeitung und Kurier), `server/src/imagegen3.test.js` (Nachholen), `server/src/imagegen4.test.js`
-(Firmensitze). Firmensitz im Spiel: `server/public/js/karte.js` `hqFigHtml`.
+(Firmensitze), `server/src/imagegen5.test.js` (Orte). Firmensitz im Spiel: `server/public/js/karte.js` `hqFigHtml`; Ortsbilder:
+`karte.js` `regionPhotoHtml`, `townPhotoHtml`, Detailtafel `server/public/js/art/map.js` `panelHtml`.
 
 ## Ablauf
 
 1. Eine Meldung erscheint in der Nachrichtenliste (`game.addNews`, nur sichtbare Meldungen; unsichtbare echte Meldungen
    bekommen kein Bild). Ist das Bildmodell an und die Art „Meldungen“ eingeschaltet, kommt ein Auftrag in die Warteschlange.
 2. Die Warteschlange arbeitet **eine Anfrage zur Zeit** ab, nach Vorrang (Testbild, Neu erzeugen, Meldungen, Zeitung,
-   Firmensitze der Spielerfirmen, später Orte, zuletzt Nachholen samt Firmensitzen der Computerfirmen). Aufträge älter als zwei Stunden verfallen, höchstens 40 warten.
+   Firmensitze der Spielerfirmen, Orte (Städte der Spielerfirmen und Regionen), zuletzt Nachholen samt Firmensitzen der
+   Computerfirmen und den übrigen Städten). Aufträge älter als zwei Stunden verfallen, höchstens 40 warten.
 3. Aus der Meldung wird der Szenenplan berechnet wie im Spiel (`newsSpec` und `planScene`, Variante 0) und daraus die
    Beschreibung (`imageprompt.js`).
 4. Anfrage `POST <Endpunkt>/images/generations` mit `{model, prompt, size, n: 1, response_format: 'b64_json'}` und
@@ -113,6 +118,56 @@ für E-Ink (`einkPhoto`, jpeg-js), Bildunterschrift „KI-Bild: …“. Ohne Fot
 9. **Pflege:** Kein Löschen nach 30 Tagen. Fotos einer Firma gehen erst, wenn sie von der Börse genommen oder geschlossen ist
    (stündliche Pflege, nur wenn Firmen geladen sind).
 
+## Orte (Stufe 4)
+
+1. **Was:** je Region (`geodata.js` `REGIONS`: wiborg, nordhafen, talheim, kesselbach, oberwald, rotenmoor) drei Tagesansichten –
+   `landschaft` (typische Landschaft), `ort` (Hauptort, typisches Ortsbild der Region), `wirtschaft` (typische Wirtschaft nach
+   `REGIONS[k].econ`: Regierungsviertel und Bankenviertel, Seehafen mit Werft und Windrädern vor der Küste, Weinberge und
+   Obstgärten am See, Stahlwerk und Chemiepark, Talsperre und Sägewerk im Gebirge, Solarparks, Getreidefelder und Biogas) –,
+   zusammen 18 Fotos; dazu je Stadt aus `places.js` `SITZE`, in der gerade eine Firma ihren Sitz hat (`geoFirms`, Feld `hq`), ein
+   Ortsbild. Nur Tageslicht, nie Wetter. Kennung (zugleich `ref` in `genimages`, Art `orte`): `ort|region|<Region>|<Ansicht>`
+   bzw. `ort|stadt|<Stadt>`.
+2. **Wann und wer zuerst:** im Takt des Nachholens (`backfill`, alle 5 Minuten, `ImageGen.onPlaces`). Städte der Spielerfirmen
+   zuerst (Vorrang „Orte“, aus dem ganzen Stundenbudget, auch bei ausgeschaltetem Nachholen), dann die 18 Regionsansichten
+   (Vorrang „Orte“) und die übrigen Städte (Vorrang des Nachholens) – beide nur aus dem Rest des Stundenbudgets (ein Viertel
+   bleibt frei) und nur bei eingeschaltetem Nachholen (`bildNachholen`) oder mit „Jetzt nachholen“. Wartende oder laufende
+   Aufträge derselben Kennung werden nicht doppelt bestellt (mehrere Firmen in derselben Stadt: ein Bild); nach einem Fehler oder
+   einer Ablehnung durch das Prüfmodell wartet die Kennung 6 Stunden, von der Spielleitung verworfene Fotos werden nicht neu
+   bestellt.
+3. **Beschreibung** (`imageprompt.js` `regionPrompt`, `townPrompt`), nur aus festen Wörterbüchern:
+   - Regionen: `REGION_EN` (Bildinhalt je Region und Ansicht), Ausschnitt je Ansicht (Panorama von einem erhöhten Punkt,
+     Straßenansicht, Überblick über die Wirtschaft), Menschen nur, wo sie hingehören.
+   - Städte: Charakter aus Region und Wortteilen des Namens (`townType`, `TOWN_RULES`): -hafen, -haven, -münde, -koog, -wiek,
+     Anker, Kutter → Hafenstadt (an der Küste Seehafen, sonst Binnenhafen am Kanal); -zeche, -schacht und -feld im Industriegürtel
+     → Bergbaustadt, sonst Bauerndorf; Eisen → Stahlstadt; -quell, -brunn → Kurort; Reben, Traube, Kelter, Lese → Weindorf;
+     Hopfen, Blüte/Obst, Moor, Sonne, -mühl, -stein, -burg, -brück/-furt; -wald, -grund, Tann, Nadel → im Bergland Bergdorf, sonst
+     Waldort. Ohne Treffer der Charakter der Region (Vorort der Hauptstadt, Küstenort, Marktstädtchen, Industriestadt, Bergdorf,
+     Bauerndorf). Dazu die Umgebung der Region (`TOWN_SETTING_EN`). Mehrere Fassungen eines Charakters werden fest nach dem
+     Namen verteilt (gleiche Stadt, gleiche Beschreibung). Der Name selbst steht nie in der Beschreibung.
+   - Licht immer „in natural daylight, soft shadows“, kein Wetter, keine Tageszeit außer Tag. Fester Anhang `SUFFIX`, Prüfung
+     auf Namen der echten Welt (`realHit`); bei einem Treffer eine neutrale Ersatzbeschreibung (`ORT_NEUTRAL`).
+4. **Zuordnung:** im Speicher (`ImageGen.plc`, aus `genimages` aufgebaut, bei jedem Abgleich neu): Region → Ansicht → Datei,
+   Stadt → Datei. `geoView` liefert `places: {regions: {<Region>: {landschaft?, ort?, wirtschaft?}}, towns: {<Stadt>: <Datei>}}`
+   (nur vorhandene Fotos, nur Städte mit Firmensitz; Schalter `bildOrte` aus: leer). Neues Foto oder verworfen: Rundruf
+   `{type: 'placeImg', region, view, file}` bzw. `{type: 'placeImg', town, file}` (`file: null` nach dem Verwerfen).
+5. **Im Spiel** (`karte.js`): 
+   - Detailtafel einer Region auf der großen Karte (`map.js` `panelHtml`, über `state.photo`): oben das Foto einer Ansicht,
+     ohne eigene Wahl die des Spieltags (`day % 3`, wechselt täglich), darunter „<Ansicht> · KI-Bild“ und kleine Knöpfe
+     „Landschaft“, „Ort“, „Wirtschaft“ (`aria-pressed`, nur vorhandene Ansichten) zum Umschalten. Die Wahl gilt je Karte und
+     Region, solange die Seite offen ist.
+   - Firmensitz (`hqFigHtml`, Firmenporträt, öffentliche Firmenansicht, Meine Firma): im Textkasten neben dem Lageplan ein
+     kleines Bild der Stadt mit der Unterschrift „<Stadt> · KI-Bild“ (breit höchstens 300 px, am Handy in der Spalte neben dem
+     Lageplan, im Porträt mit Kopfbild über die ganze Zeile).
+   - Darstellung wie bei Meldungen (`ill.js` `genImgHtml`: lazy, `/img/gen/<sha256>.jpg`, `data-wfx-w`, keine Wetterebene).
+     Fehlt das Foto, ist es verworfen, lädt es nicht, ist der Schalter aus oder hat der Spieler „Fotos vom Bildmodell“
+     abgeschaltet, steht dort nichts (kein Ersatzbild, die Karte bleibt unverändert gezeichnet). `placeImg` aktualisiert offene
+     Detailtafeln und Firmensitze ohne Neuladen.
+6. **Galerie:** Art „Ort“ mit Titel „<Region>: <Ansicht>“ bzw. „<Stadt> (<Region>)“; Filter „Orte“, Zählerzeile „Orte: n von m
+   mit Foto“ (`status().orte`, 18 Regionsansichten plus je Firmensitz-Stadt eins). „Verwerfen“ nimmt das Foto aus `places`
+   (Rundruf `placeImg` mit `file: null`), „Neu erzeugen“ bestellt eine andere Kameraposition und ersetzt das alte Foto.
+7. **Pflege:** Kein Löschen nach 30 Tagen. Regionsfotos bleiben; Ortsbilder einer Stadt gehen, wenn keine Firma mehr ihren
+   Sitz dort hat (stündliche Pflege, nur wenn Firmen geladen sind).
+
 ## Beschreibung (Prompt)
 
 - Englisch, Stil Pressefoto, fotorealistisch und lebendig.
@@ -179,9 +234,9 @@ Im Admin-Bereich **Bildmodell** (und unter Einstellungen → Nachrichten & KI �
 | `bildTimeoutSec` | 120 | Zeitlimit je Bild |
 | `bildNews` | an | Bilder für Meldungen |
 | `bildZeitung` | an | Bilder für die Titelseite der Zeitung (Stufe 2; wie `bildNews` an, gebremst durch `bildOn` und das Stundenbudget). Bestehende Installationen, deren `settings.json` den alten Wert `false` enthält, schalten es im Admin-Bereich ein. |
-| `bildNachholen` | an | ältere Meldungen und Zeitungsartikel ohne Foto nachholen, ebenso die Firmensitze der Computerfirmen (siehe unten) |
+| `bildNachholen` | an | ältere Meldungen und Zeitungsartikel ohne Foto nachholen, ebenso die Firmensitze der Computerfirmen, die Regionsfotos und die Städte ohne Spielerfirma (siehe unten) |
 | `bildFirmen` | an | Fotos der Firmensitze (Stufe 3; Tag und Nacht je Firma und Zustand). Aus: keine Aufträge, das Spiel zeigt die Zeichnung. Bestehende Installationen, deren `settings.json` den alten Wert `false` enthält, schalten es im Admin-Bereich ein. |
-| `bildOrte` | aus | folgt (noch ohne Wirkung) |
+| `bildOrte` | an | Ortsbilder (Stufe 4; drei Tagesansichten je Region, ein Ortsbild je Stadt mit Firmensitz). Aus: keine Aufträge, keine Ortsbilder im Spiel. Bestehende Installationen, deren `settings.json` den alten Wert `false` enthält, schalten es im Admin-Bereich ein. |
 | `bildCheckModel` | leer | Prüfmodell mit Bildverständnis; leer = keine automatische Prüfung |
 | `bildCheckUrl` | leer | Endpunkt des Prüfmodells; leer = derselbe wie beim Bildmodell, gleicher Schlüssel |
 
@@ -214,8 +269,8 @@ gezeichnete Bild. `ImageGen.backfill()` holt das nach (alle 5 Minuten, `routes/i
   (`PRIO.nachholen`), neue Meldungen und Ausgaben kommen also zuerst dran.
 - Der Admin-Bereich zeigt, wie viele noch das gezeichnete Bild zeigen und wann zuletzt nachgeholt wurde.
 
-Die Firmensitze (Stufe 3) laufen im selben Takt mit (siehe „Firmensitze“); `backfill()` meldet sie unter `firmen`. Orte
-(Stufe 4) hängen sich später an dasselbe Nachholen.
+Die Firmensitze (Stufe 3) und die Orte (Stufe 4) laufen im selben Takt mit (siehe „Firmensitze“ und „Orte“); `backfill()`
+meldet sie unter `firmen` bzw. `orte`, beide aus demselben Rest des Stundenbudgets.
 
 ## Prüfung
 
@@ -248,17 +303,18 @@ Die Firmensitze (Stufe 3) laufen im selben Takt mit (siehe „Firmensitze“); `
 
 ## Speicher
 
-Tabelle `genimages` (`store.js`, steckt in jeder Sicherung): `id, key, kind ('news'|'zeitung'|'firmen'|'test'), ref (Kennung der Meldung
-bzw. '<Ausgabe>|<Teil>' bzw. 'firma|<Kürzel>|<Stufe>|<Zustand>|<day|night>'), sha256, bytes (JPEG),
+Tabelle `genimages` (`store.js`, steckt in jeder Sicherung): `id, key, kind ('news'|'zeitung'|'firmen'|'orte'|'test'), ref (Kennung der Meldung
+bzw. '<Ausgabe>|<Teil>' bzw. 'firma|<Kürzel>|<Stufe>|<Zustand>|<day|night>' bzw. 'ort|region|<Region>|<Ansicht>' oder 'ort|stadt|<Stadt>'), sha256, bytes (JPEG),
 prompt, status ('ok'|'verworfen'|'fehler'), checkedBy ('auto'|'admin'|null), reason, created, ms, variant, tod`. Verworfene
 Bilder verlieren sofort ihre Bytes. Bilder zu Meldungen und zur Zeitung werden nach 30 Tagen gelöscht, Testbilder nach einem Tag (stündliche
-Pflege); Firmensitze bleiben, bis die Firma von der Börse geht oder schließt. Meldungen und Zeitungsartikel, deren Bild nicht mehr da ist, zeigen wieder die Zeichnung. `gimg`/`gtod` stehen an der Meldung bzw. am Artikel im
+Pflege); Firmensitze bleiben, bis die Firma von der Börse geht oder schließt; Regionsfotos bleiben immer, Ortsbilder einer Stadt,
+bis dort keine Firma mehr ihren Sitz hat. Meldungen und Zeitungsartikel, deren Bild nicht mehr da ist, zeigen wieder die Zeichnung. `gimg`/`gtod` stehen an der Meldung bzw. am Artikel im
 Spielstand und überstehen einen Neustart.
 
 ## Endpunkte
 
 Siehe [API.md](API.md#bildmodell-fotos-zu-meldungen-srcimagegenjs-srcroutesimagegenjs): `GET /img/gen/<sha256>.jpg`,
-`GET /api/admin/imagegen` (`?kind=firmen` usw. filtert die Galerie), `POST /api/admin/imagegen/test`, `POST /api/admin/imagegen/backfill`, `POST /api/admin/imagegen/:id` (`reject` | `regen`).
+`GET /api/admin/imagegen` (`?kind=firmen`, `?kind=orte` usw. filtert die Galerie), `POST /api/admin/imagegen/test`, `POST /api/admin/imagegen/backfill`, `POST /api/admin/imagegen/:id` (`reject` | `regen`).
 
 ## Annahmen zum Endpunkt
 

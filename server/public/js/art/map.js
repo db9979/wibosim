@@ -288,8 +288,11 @@ function rankHtml(d, id, layer) {
     + `<i style="background:${esc(r.c)}"></i><span class="n">${esc(REGIONS[r.k].short)}</span><b class="v">${esc(r.txt)}</b><small>${esc(r.sub)}</small><span class="bar"><b style="width:${Math.max(4, Math.min(100, w(r.v))).toFixed(0)}%;background:${esc(r.c)}"></b></span></button></li>`).join('')}</ol>
     <p class="small muted map-hint">Region antippen für Firmen, Stimmung, Wahl und Wetter.</p></div>`;
 }
-/** Detailtafel einer Region */
-function panelHtml(d, id, k) {
+/**
+ * Detailtafel einer Region. photo: optional (k) → HTML des Ortsbilds oben in der Tafel (karte.js, Fotos vom Bildmodell);
+ * ohne Foto bleibt die Tafel wie bisher
+ */
+function panelHtml(d, id, k, photo = null) {
   if (!k) return '';
   const R = REGIONS[k];
   const firms = placeFirms(d.firms ?? []).filter((f) => f.region === k);
@@ -302,6 +305,7 @@ function panelHtml(d, id, k) {
   if (en) kpis.push(`<div class="map-k"><small>Kosten · Energie</small><b>${int(en.cost * 100)} · ${int(en.energy * 100)}</b><span>${R.sub ? 'Fördergebiet' : 'Index 100 = Landesmittel'}</span></div>`);
   return `<div class="map-panel open" id="${id}-panel" role="region" aria-label="${esc(R.label)}">
     <div class="map-ph"><h3>${esc(R.label)}</h3><button type="button" class="btn ghost small map-x" data-act="mapReg" data-map="${id}" data-reg="" aria-label="Detailtafel schließen">×</button></div>
+    ${typeof photo === 'function' ? photo(k) ?? '' : ''}
     <p class="small">${esc(R.econ)}. Orte: ${esc(ORTE[k].join(', '))}.</p>
     <div class="map-ks">${kpis.join('')}</div>
     ${pr.length ? `<h4 class="map-h4">Proteste und Streiks</h4><ul class="plain map-pr">${pr.slice(0, 3).map((p) => `<li class="small">${esc(p.title)}</li>`).join('')}</ul>` : ''}
@@ -317,7 +321,8 @@ const RESET_ICO = '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="
  * Vollständige Karte mit Ebenen-Chips, Zoom-Knöpfen, Legende in der Karte und daneben (am Handy darunter) entweder
  * der Übersicht der Regionen oder der Detailtafel der gewählten Region (HTML-Text). Das Element wibo-karte bekommt
  * Zoom und Verschieben von mapzoom.js (ohne dieses Modul bleibt es eine normale, nicht zoombare Karte).
- * opts: {id, layers (Liste der Chips), focus, sites, view}; state: {layer, sel, wx (Wetterebene sichtbar, Standard an)}.
+ * opts: {id, layers (Liste der Chips), focus, sites, view}; state: {layer, sel, wx (Wetterebene sichtbar, Standard an),
+ * photo ((k) → HTML des Ortsbilds oben in der Detailtafel, optional)}.
  * Mit Wetterdaten liegt über dem SVG die Wetterebene (mapwx.js), ein Knopf „Wetter“ blendet sie ein und aus.
  */
 export function wiboMapHtml(data, opts = {}, state = {}) {
@@ -336,7 +341,7 @@ export function wiboMapHtml(data, opts = {}, state = {}) {
     + `${wiboMapSvg(d, { id, layer, sel, focus: opts.focus, sites: opts.sites, view: opts.view })}${wxl}${leg.ov ? `<div class="map-legend" aria-hidden="true">${leg.ov}</div>` : ''}${wxb}${ctl}`
     + '<div class="map-tip" aria-hidden="true">Strg + Mausrad zum Zoomen</div><span class="sr" aria-live="polite" data-zoom-live></span></wibo-karte>';
   return `<div class="map-wrap${sel ? ' has-sel' : ''}" id="${id}" data-layer="${layer}"><div class="map-grid"><div class="map-main">${chips}${frame}</div>`
-    + `<div class="map-side">${sel ? panelHtml(d, id, sel) : rankHtml(d, id, layer)}</div></div><div class="map-foot small muted">${leg.foot}${ROAD_LEG}</div></div>`;
+    + `<div class="map-side">${sel ? panelHtml(d, id, sel, state.photo) : rankHtml(d, id, layer)}</div></div><div class="map-foot small muted">${leg.foot}${ROAD_LEG}</div></div>`;
 }
 /** Karte in ein Element setzen (ohne eigene Zustandsverwaltung) */
 export function wiboMap(el, data, opts = {}) {

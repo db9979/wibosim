@@ -23,15 +23,23 @@
 // bleiben gespeichert und gelten ohne neue Anfrage wieder, wenn die Firma zurückkehrt. Zuordnung Kürzel → {day, night} im
 // Speicher (aus genimages aufgebaut), geoView hängt sie als himg an; Versand {type: 'hqImg', sym, himg}. Kein Löschen nach
 // 30 Tagen: Fotos gehen erst, wenn die Firma von der Börse genommen oder geschlossen wird.
+// Art „Orte“ (Schalter bildOrte, Stufe 4): je Region drei Tagesansichten (Landschaft, Hauptort, Wirtschaft), ref =
+// 'ort|region|<Region>|<landschaft|ort|wirtschaft>', und je Stadt, in der eine Firma ihren Sitz hat, ein Ortsbild, ref =
+// 'ort|stadt|<Stadt>' (imageprompt.js regionPrompt, townPrompt). Städte der Spielerfirmen zuerst, Regionen und übrige Städte
+// mit dem Vorrang des Nachholens bzw. „Orte“ aus dem Rest des Stundenbudgets. Zuordnung im Speicher (aus genimages
+// aufgebaut), geoView hängt sie als places an; Versand {type: 'placeImg', region, view, file} bzw. {type: 'placeImg', town, file}.
+// Kein Löschen nach 30 Tagen; Ortsbilder einer Stadt gehen, wenn keine Firma mehr ihren Sitz dort hat.
 // Die Spielleitung sieht alle Bilder im Admin-Bereich „Bildmodell“ und kann sie verwerfen (Meldung zeigt wieder das
 // gezeichnete Bild) oder neu erzeugen lassen. Der API-Schlüssel steht nur in den Einstellungen (maskiert, wie llmKey) und
 // geht nie in Antworten, Protokolle, Fehlertexte oder den Diagnose-Export. Siehe docs/BILDMODELL.md.
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { inspectImage } from './images.js';
-import { promptFor, newsPlanFor, paperPlans, sceneOf, NEUTRAL, SUFFIX, realHit, MOTIF_EN, hqPrompt, hqRef, hqParse, photoCap } from './imageprompt.js';
+import { promptFor, newsPlanFor, paperPlans, sceneOf, NEUTRAL, SUFFIX, realHit, MOTIF_EN, hqPrompt, hqRef, hqParse, photoCap, regionPrompt, townPrompt, regionRef, townRef, placeParse, ORT_VIEWS } from './imageprompt.js';
 import { geoFirms } from './geo.js';
 import { FIRM_STAGES } from '../public/js/art/v3/firma.js';
+import { REGIONS, REGION_IDS } from '../public/js/art/geodata.js';
+import { regionOfSitz } from '../public/js/art/places.js';
 import { cleanText } from './util.js';
 
 const require = createRequire(import.meta.url);
@@ -56,7 +64,9 @@ export const PRIO = { test: 0, regen: 1, news: 2, zeitung: 3, firmen: 4, orte: 5
 export const BACKFILL_EVERY = 5 * 60_000;
 const BACKFILL_RESERVE = 0.25;
 export const BACKFILL_RETRY_MS = 6 * HOUR;
-export const KIND_LABEL = { news: 'Meldung', zeitung: 'Zeitung', firmen: 'Firmensitz', orte: 'Karte und Orte', test: 'Testbild' };
+export const KIND_LABEL = { news: 'Meldung', zeitung: 'Zeitung', firmen: 'Firmensitz', orte: 'Ort', test: 'Testbild' };
+/** Ansichten einer Region in Worten (Galerie) */
+export const VIEW_LABEL = { landschaft: 'Landschaft', ort: 'Ort', wirtschaft: 'Wirtschaft' };
 const FILE_RE = /^([0-9a-f]{64})\.jpg$/;
 const FLAGS = { text: 'Schrift', logo: 'Logo', flag: 'Flagge', realPerson: 'echte Person', violence: 'Gewalt', implausible: 'physikalisch oder räumlich unstimmig' };
 
@@ -143,6 +153,7 @@ export class ImageGen {
     this.lastBackfill = null;   // letzter Durchlauf des Nachholens {at, queued, open}
     this.hq = new Map();        // Firmensitze: Kürzel → {ref (Zustand, Tageskennung), day, night} der aktuell gültigen Fotos
     this.hqT = null;            // Abgleich der Firmensitze angestoßen (Zustand einer Firma geändert)
+    this.plc = null;            // Orte: {regions: Region → {landschaft, ort, wirtschaft}, towns: Stadt → Datei}; null = noch nicht aus genimages gelesen
   }
   get db() { return this.g.store.db; }
 
@@ -152,7 +163,7 @@ export class ImageGen {
     return {
       on: !!c.bildOn, url: clean(c.bildUrl), model: String(c.bildModel ?? '').trim(), key: String(c.bildKey ?? ''), size: String(c.bildSize || '1024x576'),
       perHour: Math.max(1, Number(c.bildPerHour) || 30), timeoutMs: Math.max(1, Number(c.bildTimeoutSec) || 120) * 1000,
-      kinds: { news: c.bildNews !== false, zeitung: c.bildZeitung !== false, firmen: c.bildFirmen !== false, orte: !!c.bildOrte },
+      kinds: { news: c.bildNews !== false, zeitung: c.bildZeitung !== false, firmen: c.bildFirmen !== false, orte: c.bildOrte !== false },
       backfill: c.bildNachholen !== false,
       checkModel: String(c.bildCheckModel ?? '').trim(), checkUrl: clean(c.bildCheckUrl),
     };
@@ -264,8 +275,17 @@ export class ImageGen {
       const r = this.onGeo({ free, npc: c.backfill || force });
       out.queued += r.queued; out.open += r.open;
       if (r.total) out.firmen = r;
+      free -= r.queued;
     };
-    if (!c.backfill && !force) { firms(); return out; }
+    // Orte: Städte der Spielerfirmen immer, Regionen und übrige Städte nur mit eingeschaltetem Nachholen (aus dem Rest)
+    const places = () => {
+      if (!c.kinds.orte) return;
+      const r = this.onPlaces({ free, all: c.backfill || force });
+      out.queued += r.queued; out.open += r.open;
+      if (r.total) out.orte = r;
+      free -= r.queued;
+    };
+    if (!c.backfill && !force) { firms(); places(); return out; }
     const rowsOf = this.db.prepare('SELECT id, sha256, prompt, status, checkedBy, reason, created, tod, bytes IS NOT NULL AS has FROM genimages WHERE kind = ? AND ref = ? ORDER BY id DESC');
     if (c.kinds.news) {
       for (const n of this.g.news ?? []) {
@@ -311,6 +331,7 @@ export class ImageGen {
       }
     }
     firms();
+    places();
     this.lastBackfill = { at: this.now(), ...out };
     return out;
   }
@@ -410,6 +431,121 @@ export class ImageGen {
     this.#hqSend(f.sym, e);
   }
 
+  // ---------------------------------------------------------------- Orte (Stufe 4)
+  /** Städte, in denen eine Firma ihren Sitz hat (places.js SITZE): Stadt → {region, player} (Spielerfirmen zuerst) */
+  #hqTowns(list = null) {
+    let firms = list ?? [];
+    if (!list) try { firms = geoFirms(this.g); } catch (e) { console.warn('[bildmodell]', e.message); }
+    const m = new Map();
+    for (const f of [...firms].sort((a, b) => (b.player ? 1 : 0) - (a.player ? 1 : 0))) {
+      const t = String(f.hq ?? ''), region = regionOfSitz(t);
+      if (!region) continue;
+      if (!m.has(t)) m.set(t, { region, player: !!f.player });
+    }
+    return { towns: m, firms: firms.length };
+  }
+  /** gültige Ortsbilder aus genimages → {regions, towns} (jüngstes Foto je Kennung) */
+  #placesLoad() {
+    const out = { regions: {}, towns: {} };
+    for (const r of this.db.prepare("SELECT ref, sha256 FROM genimages WHERE kind = 'orte' AND status = 'ok' AND bytes IS NOT NULL ORDER BY id ASC").all()) {
+      const p = placeParse(r.ref);
+      if (p?.type === 'region') (out.regions[p.region] ??= {})[p.view] = `${r.sha256}.jpg`;
+      else if (p?.type === 'town') out.towns[p.town] = `${r.sha256}.jpg`;
+    }
+    return out;
+  }
+  /** Zuordnung der Ortsbilder (beim ersten Zugriff aus genimages aufgebaut) */
+  #places() { this.plc ??= this.#placesLoad(); return this.plc; }
+  /**
+   * Abgleich der Ortsbilder: Zuordnung aus genimages neu aufbauen und fehlende bestellen – Städte der Spielerfirmen zuerst
+   * (Vorrang „Orte“, aus dem ganzen Stundenbudget), dann die 18 Regionsansichten (Vorrang „Orte“) und die übrigen Städte
+   * (Vorrang des Nachholens), beide nur aus dem Rest (ein Viertel bleibt frei) und nur mit all (Nachholen an oder „Jetzt
+   * nachholen“). Nicht neu bestellt: von der Spielleitung verworfene Fotos; nach einem Fehler erst nach einer Pause.
+   * → {queued, open, total, withPhoto}
+   */
+  onPlaces({ free = null, all = null } = {}) {
+    const out = { queued: 0, open: 0, total: 0, withPhoto: 0 };
+    const c = this.c;
+    if (this.stopped || !c.kinds.orte) return out;
+    const rows = new Map();
+    for (const r of this.db.prepare("SELECT id, ref, sha256, status, checkedBy, reason, created, bytes IS NOT NULL AS has FROM genimages WHERE kind = 'orte' ORDER BY id DESC").all()) {
+      if (!rows.has(r.ref)) rows.set(r.ref, []);
+      rows.get(r.ref).push(r);
+    }
+    const old = this.plc;
+    this.plc = this.#placesLoad();
+    const order = this.active('orte') && !this.breakerOpen();
+    const room = c.perHour - this.usedHour() - this.queue.length - (this.running ? 1 : 0);
+    let freePl = room, freeRest = free ?? room - Math.ceil(c.perHour * BACKFILL_RESERVE);
+    const withAll = all ?? c.backfill;
+    const { towns } = this.#hqTowns();
+    const want = [];
+    for (const [t, x] of towns) if (x.player) want.push({ ref: townRef(t), player: true });
+    for (const k of REGION_IDS) for (const v of ORT_VIEWS) want.push({ ref: regionRef(k, v), region: true });
+    for (const [t, x] of towns) if (!x.player) want.push({ ref: townRef(t) });
+    for (const w of want) {
+      out.total++;
+      const rs = rows.get(w.ref) ?? [];
+      if (rs.some((r) => r.status === 'ok' && r.has)) { out.withPhoto++; continue; }
+      if (rs.some((r) => r.status === 'verworfen' && r.checkedBy === 'admin' && r.reason !== 'ersetzt')) continue;
+      out.open++;
+      if (!order || (!w.player && !withAll) || this.#recentMiss(rs)) continue;
+      if ((w.player ? freePl : freeRest) <= 0) continue;
+      if (this.enqueue({ kind: 'orte', ref: w.ref, backfill: !w.player && !w.region })) { out.queued++; freePl--; freeRest--; }
+    }
+    // geänderte Zuordnung (z. B. Foto in einem anderen Prozess verworfen): Browser benachrichtigen
+    if (old) {
+      for (const k of REGION_IDS) for (const v of ORT_VIEWS) {
+        const a = old.regions[k]?.[v] ?? null, b = this.plc.regions[k]?.[v] ?? null;
+        if (a !== b) this.#placeSend({ region: k, view: v, file: b });
+      }
+      for (const t of new Set([...Object.keys(old.towns), ...Object.keys(this.plc.towns)])) if ((old.towns[t] ?? null) !== (this.plc.towns[t] ?? null)) this.#placeSend({ town: t, file: this.plc.towns[t] ?? null });
+    }
+    return out;
+  }
+  /**
+   * Ortsbilder für die Karte (geo.js geoView): {regions: {Region: {landschaft?, ort?, wirtschaft?}}, towns: {Stadt: Datei}},
+   * nur vorhandene Fotos und nur Städte mit einem Firmensitz (firms: Liste aus geoFirms, sonst neu bestimmt). Schalter aus: leer.
+   */
+  placesView(firms = null) {
+    const out = { regions: {}, towns: {} };
+    if (!this.c.kinds.orte) return out;
+    const p = this.#places();
+    for (const k of REGION_IDS) {
+      const e = {};
+      for (const v of ORT_VIEWS) if (p.regions[k]?.[v]) e[v] = p.regions[k][v];
+      if (Object.keys(e).length) out.regions[k] = e;
+    }
+    const { towns } = this.#hqTowns(firms);
+    for (const t of towns.keys()) if (p.towns[t]) out.towns[t] = p.towns[t];
+    return out;
+  }
+  /** Ortsbilder: wie viele es geben soll (18 Regionsansichten und je Firmensitz-Stadt eins) und wie viele ein Foto haben */
+  #placeCount() {
+    const p = this.#places();
+    let total = 0, withPhoto = 0;
+    for (const k of REGION_IDS) for (const v of ORT_VIEWS) { total++; if (p.regions[k]?.[v]) withPhoto++; }
+    for (const t of this.#hqTowns().towns.keys()) { total++; if (p.towns[t]) withPhoto++; }
+    return { total, withPhoto };
+  }
+  #placeSend(m) {
+    try { this.broadcast({ type: 'placeImg', ...m }); } catch (e) { console.warn('[bildmodell]', e.message); }
+  }
+  /** neues Ortsbild: ein früheres derselben Kennung gilt als ersetzt; Zuordnung setzen, alle Browser benachrichtigen */
+  #placeAttach(ref, file, id) {
+    try { this.db.prepare("UPDATE genimages SET status = 'verworfen', checkedBy = 'admin', reason = 'ersetzt', bytes = NULL WHERE kind = 'orte' AND ref = ? AND status = 'ok' AND id != ?").run(ref, id); } catch { /* egal */ }
+    const p = placeParse(ref), plc = this.#places();
+    if (p?.type === 'region') { (plc.regions[p.region] ??= {})[p.view] = file; this.#placeSend({ region: p.region, view: p.view, file }); }
+    else if (p?.type === 'town') { plc.towns[p.town] = file; this.#placeSend({ town: p.town, file }); }
+  }
+  /** Ort zur Kennung noch gültig? (Region bekannt bzw. Stadt aus places.js) → Beschreibung oder null */
+  #placeDescribe(ref, variant) {
+    const p = placeParse(ref);
+    if (p?.type === 'region') return regionPrompt(p.region, p.view, { variant });
+    if (p?.type === 'town' && regionOfSitz(p.town)) return townPrompt(p.town, { variant, region: regionOfSitz(p.town) });
+    return null;
+  }
+
   /** Auftrag einreihen → Promise mit dem Ergebnis (oder null, wenn nicht angenommen) */
   enqueue(job) {
     if (this.stopped) return null;
@@ -497,12 +633,17 @@ export class ImageGen {
       const { prompt, tod } = hqPrompt(hq, { variant: j.variant ?? 0 });
       return { prompt, tod, item: null, hq };
     }
+    if (j.kind === 'orte') {
+      const r = this.#placeDescribe(j.ref, j.variant ?? 0);
+      if (!r) return null;
+      return { prompt: r.prompt, tod: r.tod, item: null, place: true };
+    }
     return null;
   }
 
   async #run(j) {
     const d = this.#describe(j);
-    if (!d) { this.stats.dropped++; return { ok: false, error: j.kind === 'zeitung' ? 'Artikel nicht mehr in der Zeitung' : j.kind === 'firmen' ? 'Firma nicht mehr da' : 'Meldung nicht mehr in der Liste' }; }
+    if (!d) { this.stats.dropped++; return { ok: false, error: j.kind === 'zeitung' ? 'Artikel nicht mehr in der Zeitung' : j.kind === 'firmen' ? 'Firma nicht mehr da' : j.kind === 'orte' ? 'Ort unbekannt' : 'Meldung nicht mehr in der Liste' }; }
     if (realHit(d.prompt)) return { ok: false, error: 'Beschreibung abgelehnt' };   // kann nicht vorkommen (imageprompt.js), sicher ist sicher
     const t0 = this.now();
     let variant = j.variant ?? 0, prompt = d.prompt, tod = d.tod, last = null;
@@ -511,6 +652,7 @@ export class ImageGen {
         if (this.usedHour() >= this.c.perHour) { this.stats.budget++; break; }
         variant++;
         if (d.hq) ({ prompt, tod } = hqPrompt(d.hq, { variant }));
+        else if (d.place) ({ prompt, tod } = this.#placeDescribe(j.ref, variant));
         else if (d.plan) ({ prompt, tod } = promptFor(d.plan, { variant }));
         else if (d.item) ({ prompt, tod } = promptFor(newsPlanFor(d.item, this.g.stocks), { variant }));
         else prompt = `${NEUTRAL} Alternative composition number ${variant + 1}. ${SUFFIX}`;
@@ -545,6 +687,7 @@ export class ImageGen {
         const i = j.ref.lastIndexOf('|');
         again = !this.#attachPaper(j.ref.slice(0, i), j.ref.slice(i + 1), file, tod, id, sceneOf(prompt));
       } else if (j.kind === 'firmen') this.#hqAttach(j.ref, file, id);
+      else if (j.kind === 'orte') this.#placeAttach(j.ref, file, id);
       else if (d.item) this.#attach(d.item, file, tod, id);
       return { ok: true, file, ms, id, total: this.now() - t0, variant, ...(again ? { again: true } : {}) };
     }
@@ -690,6 +833,7 @@ export class ImageGen {
       breaker: { open: this.breakerOpen(), until: this.breaker.until, fails: this.breaker.fails },
       backfill: { on: c.backfill, at: this.lastBackfill?.at ?? 0, open: this.lastBackfill?.open ?? null, queued: this.lastBackfill?.queued ?? 0 },
       firmen: this.#hqCount(),
+      orte: this.#placeCount(),
       stats: { ok: this.stats.ok, failed: this.stats.failed, rejected: this.stats.rejected, budget: this.stats.budget, breaker: this.stats.breaker, dropped: this.stats.dropped,
         avgMs: this.stats.msN ? Math.round(this.stats.msSum / this.stats.msN) : null, lastError: this.stats.lastError, lastErrorAt: this.stats.lastErrorAt, lastOkAt: this.stats.lastOkAt },
     };
@@ -721,12 +865,23 @@ export class ImageGen {
       const title = `${f.name ?? h.sym}: ${FIRM_STAGES[h.stage]}${h.state === 'krise' ? ', Krise' : h.state === 'bau' ? ', Baustelle' : ''} · ${h.tod === 'night' ? 'Nacht' : 'Tag'}`;
       return { title, gimg: this.hq.get(h.sym)?.[h.tod] ?? null };
     };
+    let townSet = null;
+    const placeOf = (ref) => {
+      const p = placeParse(ref);
+      if (!p) return null;
+      const plc = this.#places();
+      if (p.type === 'region') return { title: `${REGIONS[p.region].short}: ${VIEW_LABEL[p.view]}`, gimg: plc.regions[p.region]?.[p.view] ?? null };
+      townSet ??= this.#hqTowns().towns;
+      if (!townSet.has(p.town)) return null;
+      const reg = REGIONS[regionOfSitz(p.town)]?.short;
+      return { title: `${p.town}${reg ? ` (${reg})` : ''}`, gimg: plc.towns[p.town] ?? null };
+    };
     const counts = {};
     for (const r of this.db.prepare('SELECT status, COUNT(*) AS n FROM genimages GROUP BY status').all()) counts[r.status] = Number(r.n);
     return {
       status: this.status(), counts,
       gallery: rows.map((r) => {
-        const n = r.kind === 'news' ? news.get(String(r.ref)) : r.kind === 'zeitung' ? paperOf(String(r.ref)) : r.kind === 'firmen' ? firmOf(String(r.ref)) : null;
+        const n = r.kind === 'news' ? news.get(String(r.ref)) : r.kind === 'zeitung' ? paperOf(String(r.ref)) : r.kind === 'firmen' ? firmOf(String(r.ref)) : r.kind === 'orte' ? placeOf(String(r.ref)) : null;
         return { id: Number(r.id), kind: r.kind, kindLabel: KIND_LABEL[r.kind] ?? r.kind, ref: r.ref, title: n?.title ?? null, inList: !!n, current: !!n && n.gimg === `${r.sha256}.jpg`,
           file: r.status === 'ok' && r.has ? `${r.sha256}.jpg` : null, prompt: r.prompt, status: r.status, checkedBy: r.checkedBy, reason: r.reason, created: Number(r.created),
           ms: r.ms === null ? null : Number(r.ms), variant: Number(r.variant), tod: r.tod };
@@ -747,7 +902,8 @@ export class ImageGen {
       return { ok: true };
     }
     if (op === 'regen') {
-      if (r.kind !== 'news' && r.kind !== 'zeitung' && r.kind !== 'firmen') throw new Error('Neu erzeugen geht nur für Meldungen, die Zeitung und Firmensitze');
+      if (r.kind !== 'news' && r.kind !== 'zeitung' && r.kind !== 'firmen' && r.kind !== 'orte') throw new Error('Neu erzeugen geht nur für Meldungen, die Zeitung, Firmensitze und Orte');
+      if (r.kind === 'orte' && !this.#placeDescribe(r.ref, 0)) throw new Error('Ort gibt es nicht mehr');
       if (r.kind === 'firmen' && !this.#hqFirm(hqParse(r.ref)?.sym)) throw new Error('Firma gibt es nicht mehr');
       if (r.kind === 'news' && !(this.g.news ?? []).some((x) => String(x.id) === String(r.ref))) throw new Error('Meldung ist nicht mehr in der Liste');
       if (r.kind === 'zeitung' && !this.#paperItem(r.ref)) throw new Error('Artikel ist nicht mehr in der Zeitung');
@@ -781,6 +937,12 @@ export class ImageGen {
       this.#hqSend(h.sym, n);
       return;
     }
+    if (kind === 'orte') {
+      const p = placeParse(ref), plc = this.#places();
+      if (p?.type === 'region' && plc.regions[p.region]?.[p.view] === file) { delete plc.regions[p.region][p.view]; this.#placeSend({ region: p.region, view: p.view, file: null }); }
+      else if (p?.type === 'town' && plc.towns[p.town] === file) { delete plc.towns[p.town]; this.#placeSend({ town: p.town, file: null }); }
+      return;
+    }
     if (kind !== 'news') return;
     // die Meldung selbst und Kopien derselben Meldung, die das Foto übernommen haben (#twin)
     for (const item of this.g.news ?? []) {
@@ -805,11 +967,12 @@ export class ImageGen {
   // ---------------------------------------------------------------- Pflege, Diagnose
   /**
    * Bilder zu Meldungen und zur Zeitung nach 30 Tagen, Testbilder nach einem Tag entfernen. Firmensitze bleiben, bis die Firma
-   * von der Börse genommen oder geschlossen ist.
+   * von der Börse genommen oder geschlossen ist; Regionsfotos bleiben immer, Ortsbilder einer Stadt, bis keine Firma mehr
+   * ihren Sitz dort hat.
    */
   cleanup() {
     const now = this.now();
-    let n = Number(this.db.prepare("DELETE FROM genimages WHERE kind NOT IN ('test', 'firmen') AND created < ?").run(now - KEEP_NEWS_MS).changes);
+    let n = Number(this.db.prepare("DELETE FROM genimages WHERE kind NOT IN ('test', 'firmen', 'orte') AND created < ?").run(now - KEEP_NEWS_MS).changes);
     n += Number(this.db.prepare("DELETE FROM genimages WHERE kind = 'test' AND created < ?").run(now - KEEP_TEST_MS).changes);
     try {
       const syms = new Set(geoFirms(this.g).map((f) => f.sym));
@@ -820,6 +983,20 @@ export class ImageGen {
           const h = hqParse(r.ref);
           if (!h || !syms.has(h.sym)) { n += Number(del.run(r.ref).changes); if (h) this.hq.delete(h.sym); }
         }
+      }
+    } catch (e) { console.warn('[bildmodell]', e.message); }
+    try {
+      const { towns, firms } = this.#hqTowns();
+      // ohne geladene Firmen (Start, Test) nichts löschen
+      if (firms) {
+        const del = this.db.prepare("DELETE FROM genimages WHERE kind = 'orte' AND ref = ?");
+        let gone = 0;
+        for (const r of this.db.prepare("SELECT DISTINCT ref FROM genimages WHERE kind = 'orte'").all()) {
+          const p = placeParse(r.ref);
+          if (p?.type === 'region' || (p?.type === 'town' && towns.has(p.town))) continue;
+          gone += Number(del.run(r.ref).changes);
+        }
+        if (gone) { n += gone; this.plc = this.#placesLoad(); }
       }
     } catch (e) { console.warn('[bildmodell]', e.message); }
     // Meldungen und Zeitungsartikel, deren Bild nicht mehr da ist, zeigen wieder das gezeichnete

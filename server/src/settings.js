@@ -865,7 +865,7 @@ const NEWS_SCHEMA = {
   bildZeitung:       [true, { group: 'Bildmodell', label: 'Bilder für die Titelseite der Zeitung (Aufmacher und bis zu zwei Nebengeschichten je Ausgabe)' }],
   bildNachholen:     [true, { group: 'Bildmodell', label: 'Ältere Bilder nachholen: Meldungen und Zeitungsartikel, die noch das gezeichnete Bild zeigen, bekommen nach und nach ein Foto, sobald das Bildmodell erreichbar ist (aus dem Rest des Stundenbudgets)' }],
   bildFirmen:        [true, { group: 'Bildmodell', label: 'Bilder für Firmensitze (je Firma ein Tag- und ein Nachtfoto zur Stufe, auch in Krise und mit Baustelle; Spielerfirmen zuerst)' }],
-  bildOrte:          [false, { group: 'Bildmodell', label: 'Bilder für Karte und Orte (folgt – noch ohne Wirkung)' }],
+  bildOrte:          [true, { group: 'Bildmodell', label: 'Bilder für Orte (je Region drei Tagesansichten: Landschaft, Hauptort, Wirtschaft; je Stadt mit Firmensitz ein Ortsbild; Städte der Spielerfirmen zuerst)' }],
   bildCheckModel:    ['', { group: 'Bildmodell', label: 'Prüfmodell mit Bildverständnis (prüft jedes Bild auf Schrift, Logos, Flaggen, echte Personen, Gewalt; leer = keine automatische Prüfung)', maxLen: 120 }],
   bildCheckUrl:      ['', { group: 'Bildmodell', label: 'Endpunkt des Prüfmodells (leer = derselbe wie beim Bildmodell, gleicher Schlüssel)', pattern: /^$|^https?:\/\/[^\s]+$/i, url: true }],
 };
