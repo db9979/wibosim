@@ -7,6 +7,8 @@ Stufe 3 (0.217.0): Jeder Firmensitz (Spielerfirmen und notierte Computerfirmen) 
 Zustand (Stufe, normal, Krise, Baustelle).
 Stufe 4 (0.218.0): Ortsbilder – je Region drei Tagesansichten (Landschaft, Hauptort, Wirtschaft) oben in der Detailtafel der
 großen Karte, je Stadt mit Firmensitz ein Ortsbild neben dem Lageplan des Firmensitzes.
+Stufe 5 (0.220.0): Porträtfotos erfundener Figuren – je Person ernst, freundlich und besorgt (dieselbe Person) statt der
+gezeichneten Porträts; Spieler behalten ihren Avatar.
 
 Das Spiel braucht das Bildmodell nie: Ist es aus, nicht erreichbar, zu langsam, über dem Stundenbudget, die Sicherung
 ausgelöst, die Datei unbrauchbar oder ein Bild verworfen, zeigt das Spiel wie bisher die gezeichneten Bilder (`public/js/art`);
@@ -17,7 +19,7 @@ Code: `server/src/imagegen.js` (Dienst), `server/src/imageprompt.js` (Beschreibu
 (Titelseite der Zeitung), `server/public/js/art/newsart.js` (`articleSpec`, `frontSpecs`: Bildpläne der Titelseite, gemeinsam für
 Spiel, Server und E-Ink), `server/src/remarkable/pdf.js` (`einkPhoto`, Kurier). Tests: `server/src/imagegen.test.js` (Stufe 1),
 `server/src/imagegen2.test.js` (Zeitung und Kurier), `server/src/imagegen3.test.js` (Nachholen), `server/src/imagegen4.test.js`
-(Firmensitze), `server/src/imagegen5.test.js` (Orte). Firmensitz im Spiel: `server/public/js/karte.js` `hqFigHtml`; Ortsbilder:
+(Firmensitze), `server/src/imagegen5.test.js` (Orte), `server/src/imagegen7.test.js` (Personen). Firmensitz im Spiel: `server/public/js/karte.js` `hqFigHtml`; Ortsbilder:
 `karte.js` `regionPhotoHtml`, `townPhotoHtml`, Detailtafel `server/public/js/art/map.js` `panelHtml`.
 
 ## Ablauf
@@ -168,6 +170,72 @@ für E-Ink (`einkPhoto`, jpeg-js), Bildunterschrift „KI-Bild: …“. Ohne Fot
 7. **Pflege:** Kein Löschen nach 30 Tagen. Regionsfotos bleiben; Ortsbilder einer Stadt gehen, wenn keine Firma mehr ihren
    Sitz dort hat (stündliche Pflege, nur wenn Firmen geladen sind).
 
+## Personen (Stufe 5)
+
+Code: `server/src/imageperson.js` (Wer, Beschreibung, Anfragen, Zuordnung, Pflege; `imagegen.js` ruft es für die Art
+`personen`), `server/public/js/art/personphoto.js` (Kennung, Ausdruck, Plakette; ohne DOM), `server/public/js/personimg.js`
+(Karte laden, Rundruf), `art/pplui.js` `pplPic` und `art/crowd.js` `moodFaces` (Anzeige). Test: `server/src/imagegen7.test.js`.
+
+1. **Wer** (`personsOf(g)`): feste Figuren – Schlüsselpersonen der Spielerfirmen (Organigramm, `firm.list[].keys`, zuerst),
+   Bewerber (`cands`), Vorstandschefs der Computerfirmen (`s.strat.ceo`), Regierungschef/in und Kabinett (`gov.coalition.head`,
+   `gov.ministers`, Rolle `minister`), Redner der Regierungserklärung und der Debatten (`coalition.declaration`,
+   `pol.pipeline[].debate`) und Spitzenkandidaten (`gov.election.pledges`, Rolle `politik`) – und Bürger: Stimmen aus dem Volk zum
+   letzten Gesetz (`pop.lastLaw.voices`), Reportage des Stimmungsberichts (`pop.voice.week.reportage.lines`) und je
+   Bevölkerungsgruppe die drei Gesichter (`moodFaces`, Merkmale aus `groupTraits` wie im Spiel). Je Startwert einmal.
+   Spielernamen kommen nie auf die Liste (Spieler behalten ihren Avatar; Regierungschef/in oder Minister/in, die Spieler sind,
+   fehlen ebenso). Die Antworten von „Frag das Volk“ sind persönlich und bleiben gezeichnet. Journalisten haben im Spiel kein
+   Porträt und daher kein Foto.
+2. **Startwert** genau wie im Spiel: `pplPic(name, {seed, role})` → `seed ?? name`, Bürgerstimmen `<wer>|<Text>`, Reportage
+   `<wer>|<Gruppe>|rep`, Gesichter `<Gruppe>||<0..2>`. Name und Rolle der Liste sind die des Spiels, damit `portraitTraits` dieselben
+   Merkmale liefert. Zeigt das Spiel denselben Startwert mit einer anderen Rolle (z. B. ein Minister als Redner), gilt das Foto
+   der zuerst gelisteten Rolle – es ist dieselbe Person.
+3. **Was:** je Person drei Fotos derselben Person. Zuerst **ernst** (`POST <Endpunkt>/images/generations`, Größe `1024x1024`),
+   dann **freundlich** und **besorgt** aus dem gespeicherten ernsten JPEG über `POST <Endpunkt>/images/edits` (multipart/form-data:
+   `model`, `image` (JPEG), `prompt` „Same person, same face, same hairstyle, same clothing, same background and framing. Only change
+   the facial expression to …“, `size`, `n=1`, `response_format=b64_json`; gleiches Zeitlimit, keine Weiterleitung, Fehlertexte
+   ohne Adresse und Schlüssel). Antwortet der Dienst beim Bearbeiten mit 404, 405, 501 oder einem anderen 4xx außer 401, 403, 408
+   und 429, merkt er sich das 24 Stunden (`status().personen.edits: false`): keine Ausdrücke, alle Stimmungen zeigen das ernste
+   Foto – nie ein zweites, unabhängig erzeugtes Foto (das wäre eine andere Person). Gespeichert wird quadratisch **512 × 512**
+   (mittig füllend, JPEG neu kodiert). Kennung (`ref`): `person|<Startwert>|<ernst|freundlich|besorgt>`.
+4. **Wann und wer zuerst:** im Takt des Nachholens (`backfill` → `person.sync`). Schlüsselpersonen der Spielerfirmen mit Vorrang
+   „Personen“ (5, wie Orte) aus dem ganzen Stundenbudget, auch bei ausgeschaltetem Nachholen; alle anderen mit dem Vorrang des
+   Nachholens, nur aus dem Rest (ein Viertel bleibt frei) und nur bei eingeschaltetem Nachholen oder mit „Jetzt nachholen“ – die
+   Bürger also vor allem im Nachholen (auch nachts). Ist das ernste Foto fertig, werden die beiden Ausdrücke gleich angeschlossen
+   (wenn Platz im Budget ist, sonst beim nächsten Abgleich). Nichts doppelt; nach einem Fehler oder einer Ablehnung durch das
+   Prüfmodell wartet die Kennung 6 Stunden; von der Spielleitung verworfene Fotos werden nicht neu bestellt (bei Ausdrücken zählen
+   nur Versuche seit dem aktuellen ernsten Foto).
+5. **Beschreibung** (`personPrompt`, nur feste englische Wörterbücher, nie Name, Firma, Ort oder Spielbegriff): Pressefoto einer
+   Wirtschaftszeitung, Kopf und Schultern, Geschlecht und Altersklasse (immer erwachsen: Mitte zwanzig bis Ende sechzig), Hautton
+   (`SKIN_EN`, zwölf neutrale Stufen), Gesichtsform, Augenfarbe, Frisur und Haarfarbe bzw. Kopftuch, Hidschab, Turban oder Mütze,
+   Bart, Brille, Sommersprossen, Ohrschmuck, Kleidung nach Rolle mit Farbe (Anzug mit Krawatte, Blazer, Laborkittel, Warnweste
+   ohne Aufdruck …, Einstecktuch, Anstecknadel ohne Zeichen, Schal, Helm ohne Aufdruck), ernster Ausdruck, unscharfer Hintergrund
+   zur Rolle (Büroflur, Ingenieurbüro, Flur eines Regierungsgebäudes, Werkhof, Hof mit Feldern, Werkstatt, Wohnstraße), immer
+   Tageslicht. Fester Anhang `PERSON_SUFFIX`: echtes Pressefoto, respektvoll und natürlich, keine Karikatur, keine übertriebenen
+   Merkmale, erwachsene erfundene Person, keine echte oder bekannte Person, keine Schrift, kein Logo, kein Namensschild, kein
+   Ausweis mit Schrift, keine Flagge, kein Wappen. Prüfung auf Namen der echten Welt (`realHit`); bei einem Treffer die neutrale
+   Beschreibung `PERSON_NEUTRAL`. Das Prüfmodell (falls eingerichtet) prüft jedes Foto wie bei den anderen Arten.
+6. **Zuordnung und Browser:** Startwert → `{ernst, freundlich?, besorgt?}` im Speicher (aus `genimages`, jüngstes Foto je Kennung,
+   Ausdrücke nur, wenn jünger als das ernste Foto). Der Browser holt beim Start `GET /api/personimg` (`{persons: {<Kennung>: …}}`,
+   Kennung = `personId(Startwert)`, eine Prüfsumme statt des Startwerts, damit keine Texte der Bürgerstimmen in der Karte stehen)
+   und bekommt `{type: 'personImg', id, img}` bei jeder Änderung (`img: null` nach dem Verwerfen des ernsten Fotos).
+7. **Im Spiel** (`pplPic`, `moodFaces`): Gibt es ein Foto und sind „Fotos vom Bildmodell“ an (`ill.js` `genUsable`), liegt das Foto
+   rund beschnitten über der Zeichnung (lazy). Ausdruck nach der Stimmung der Zeichnung: lächelnd/jubelnd → freundlich, besorgt
+   (auch Stimmung unter 25) → besorgt, gelassen/ernst → ernst; fehlt der Ausdruck, das ernste Foto. Lädt das Foto nicht, wird es
+   entfernt und die Zeichnung bleibt (nach einer Minute versucht die nächste Darstellung es wieder). Ein später eintreffendes Foto
+   erscheint ohne Neuzeichnen (Plaketten tragen `data-pid`, `data-px`, `data-ps`). **Kleine Größen:** unter 28 px bleibt die
+   Zeichnung (dort ist ein Foto nicht mehr zu erkennen); bis 40 px rückt das Foto näher ans Gesicht (`ppl-ph-s`, Ausschnitt um
+   ein Drittel vergrößert). So zeigen auch Bürgerstimmen (36 px), Gesichter der Gruppen (32 px) und das Kabinett (32 px) Fotos.
+   Spieler-Avatare (`avatar.js`, z. B. Gründer/in und Aufsichtsrat im Organigramm) bleiben immer, wie sie sind.
+8. **Galerie:** Art „Person“ mit Rolle, Name und Ausdruck (z. B. „Technikvorstand Lena Kerner (Firma) · freundlich“; der Name steht
+   nur hier, nie in der Beschreibung); Filter „Personen“, Zählerzeile „Personen: n von m mit Foto“ (`status().personen`).
+   „Verwerfen“ eines Ausdrucks nimmt nur ihn (die Stimmung zeigt dann das ernste Foto); „Verwerfen“ des ernsten Fotos nimmt die
+   Ausdrücke mit (dieselbe Person), das Spiel zeigt wieder die Zeichnung. „Neu erzeugen“ des ernsten Fotos ersetzt es, macht die
+   Ausdrücke ungültig und leitet beide aus dem neuen Foto neu ab; „Neu erzeugen“ eines Ausdrucks bearbeitet das aktuelle ernste
+   Foto erneut.
+9. **Pflege:** Kein Löschen nach 30 Tagen für Figuren im Spiel. Fotos von Personen, die nicht mehr im Spiel sind (z. B. Bürgerstimme
+   eines älteren Gesetzes, entlassene Schlüsselperson), werden nach 30 Tagen ohne Nutzung gelöscht (stündliche Pflege, nur wenn
+   Figuren geladen sind).
+
 ## Beschreibung (Prompt)
 
 - Englisch, Stil Pressefoto, fotorealistisch und lebendig.
@@ -237,6 +305,7 @@ Im Admin-Bereich **Bildmodell** (und unter Einstellungen → Nachrichten & KI �
 | `bildNachholen` | an | ältere Meldungen und Zeitungsartikel ohne Foto nachholen, ebenso die Firmensitze der Computerfirmen, die Regionsfotos und die Städte ohne Spielerfirma (siehe unten) |
 | `bildFirmen` | an | Fotos der Firmensitze (Stufe 3; Tag und Nacht je Firma und Zustand). Aus: keine Aufträge, das Spiel zeigt die Zeichnung. Bestehende Installationen, deren `settings.json` den alten Wert `false` enthält, schalten es im Admin-Bereich ein. |
 | `bildOrte` | an | Ortsbilder (Stufe 4; drei Tagesansichten je Region, ein Ortsbild je Stadt mit Firmensitz). Aus: keine Aufträge, keine Ortsbilder im Spiel. Bestehende Installationen, deren `settings.json` den alten Wert `false` enthält, schalten es im Admin-Bereich ein. |
+| `bildPersonen` | an | Porträtfotos erfundener Figuren (Stufe 5; je Person ernst, freundlich, besorgt). Aus: keine Aufträge, leere Karte, das Spiel zeigt die Zeichnungen. |
 | `bildCheckModel` | leer | Prüfmodell mit Bildverständnis; leer = keine automatische Prüfung |
 | `bildCheckUrl` | leer | Endpunkt des Prüfmodells; leer = derselbe wie beim Bildmodell, gleicher Schlüssel |
 
@@ -269,8 +338,8 @@ gezeichnete Bild. `ImageGen.backfill()` holt das nach (alle 5 Minuten, `routes/i
   (`PRIO.nachholen`), neue Meldungen und Ausgaben kommen also zuerst dran.
 - Der Admin-Bereich zeigt, wie viele noch das gezeichnete Bild zeigen und wann zuletzt nachgeholt wurde.
 
-Die Firmensitze (Stufe 3) und die Orte (Stufe 4) laufen im selben Takt mit (siehe „Firmensitze“ und „Orte“); `backfill()`
-meldet sie unter `firmen` bzw. `orte`, beide aus demselben Rest des Stundenbudgets.
+Die Firmensitze (Stufe 3), die Orte (Stufe 4) und die Personen (Stufe 5) laufen im selben Takt mit (siehe dort); `backfill()`
+meldet sie unter `firmen`, `orte` bzw. `personen`, alle aus demselben Rest des Stundenbudgets.
 
 ## Prüfung
 
@@ -303,7 +372,7 @@ meldet sie unter `firmen` bzw. `orte`, beide aus demselben Rest des Stundenbudge
 
 ## Speicher
 
-Tabelle `genimages` (`store.js`, steckt in jeder Sicherung): `id, key, kind ('news'|'zeitung'|'firmen'|'orte'|'test'), ref (Kennung der Meldung
+Tabelle `genimages` (`store.js`, steckt in jeder Sicherung): `id, key, kind ('news'|'zeitung'|'firmen'|'orte'|'personen'|'test'), ref (Kennung der Meldung
 bzw. '<Ausgabe>|<Teil>' bzw. 'firma|<Kürzel>|<Stufe>|<Zustand>|<day|night>' bzw. 'ort|region|<Region>|<Ansicht>' oder 'ort|stadt|<Stadt>'), sha256, bytes (JPEG),
 prompt, status ('ok'|'verworfen'|'fehler'), checkedBy ('auto'|'admin'|null), reason, created, ms, variant, tod`. Verworfene
 Bilder verlieren sofort ihre Bytes. Bilder zu Meldungen und zur Zeitung werden nach 30 Tagen gelöscht, Testbilder nach einem Tag (stündliche

@@ -3,6 +3,7 @@
 //   GET  /img/gen/<sha256>.jpg            Foto (fester Typ image/jpeg, nosniff, eigene CSP, lange zwischenspeicherbar; verworfen → 404)
 //   GET  /api/admin/imagegen              Status (Sicherung, Warteschlange, Budget, Zahlen, Firmensitze und Orte mit Foto) und Galerie der
 //                                         letzten Bilder (?kind=news|zeitung|firmen|orte: nur diese Art)
+//   GET  /api/personimg                   Porträtfotos erfundener Figuren: {persons: {<Kennung>: {ernst, freundlich?, besorgt?}}}
 //   POST /api/admin/imagegen/test         Testbild aus neutraler Beschreibung → {ok, file, ms, error}
 //   POST /api/admin/imagegen/:id          {op: reject|regen, reason}
 // Der API-Schlüssel des Bildmodells steht in keiner Antwort (Einstellungen maskiert, settings.js).
@@ -25,6 +26,12 @@ export function installImageGen(app, ctx) {
       'Cache-Control': 'public, max-age=31536000, immutable',
     });
     res.end(data);
+  });
+  // Porträtfotos (imageperson.js): Karte Kennung → {ernst, freundlich?, besorgt?}, nur vorhandene Fotos; ohne Anmeldung (nur Dateinamen)
+  app.get('/api/personimg', (req, res) => {
+    let persons = {};
+    try { persons = gen.person.view(); } catch (e) { console.warn('[bildmodell]', e.message); }
+    res.set('Cache-Control', 'no-cache').json({ persons });
   });
   app.get('/api/admin/imagegen', admin, wrap((req) => gen.adminView(Number(req.query.limit) || 60, typeof req.query.kind === 'string' ? req.query.kind : null)));
   app.post('/api/admin/imagegen/test', admin, wrap(() => gen.test()));
