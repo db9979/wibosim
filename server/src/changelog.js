@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.213.0', date: '2026-12-17', title: 'Fotos vom Bildmodell zu den Meldungen', items: [
+    { type: 'neu', text: 'Meldungen können ein Foto von einem Bildmodell bekommen, in der Liste und im Lesemodus. Bis es fertig ist – und wenn das Bildmodell aus, nicht erreichbar oder ein Bild verworfen ist – bleibt das gezeichnete Bild. Bewegter Regen oder Schnee liegt weiter darüber.' },
+    { type: 'neu', text: 'Unter Einstellungen › Darstellung lassen sich die Fotos je Gerät abschalten.' },
+    { type: 'neu', text: 'Spielleitung: neuer Bereich „Bildmodell“ mit Endpunkt, Modell und Schlüssel (verdeckt gespeichert), Bildgröße, Stundenbudget, optionalem Prüfmodell, Testbild und einer Galerie zum Verwerfen oder Neu-Erzeugen.' },
+    { type: 'besser', text: 'Die Bildbeschreibung entsteht nur aus der erfundenen Spielszene (Motiv, Umgebung, Tageszeit, Wetter, Stimmung) und verlangt ausdrücklich: keine Schrift, keine Logos, keine Flaggen, keine echten Personen.' },
+  ] },
   { version: '0.212.0', date: '2026-12-17', title: 'reMarkable-Handbuch: von jeder Seite zurück zum Inhalt', items: [
     { type: 'neu', text: 'Oben rechts auf jeder Handbuchseite steht ein Feld „Inhalt“: Antippen springt direkt zum Inhaltsverzeichnis auf Seite 1, ohne langes Zurückblättern. Einfach das Handbuch in den reMarkable-Einstellungen neu senden.' },
   ] },

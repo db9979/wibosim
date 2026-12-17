@@ -11,7 +11,8 @@ import { newsCat } from '../public/js/newscat.js';
 import { REAL } from './kicheck.js';
 
 /** fester Anhang jeder Beschreibung */
-export const SUFFIX = 'Photorealistic press photograph, realistic lighting, realistic proportions, lively scene with depth and fine detail, shot on a full-frame camera. '
+export const SUFFIX = 'Real documentary news photograph, indistinguishable from a real photo: natural daylight or available light, true-to-life colors and skin tones, real materials and textures, realistic proportions, slight film grain, '
+  + 'natural depth of field, shot with a 35mm lens on a full-frame camera, candid moment, lively scene with ordinary anonymous people in motion. Not an illustration, not a painting, not a 3D render, not CGI, not a cartoon, not stylized. '
   + 'Fictional place in an invented country. No text, no letters, no numbers, no signage with writing, no logos, no brand names, no flags, no coats of arms, no recognizable real people, no celebrities, no watermark.';
 
 /** Motive (Kategorie:Motiv) → Bildinhalt */
