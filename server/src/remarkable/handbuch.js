@@ -127,7 +127,7 @@ export const REMARKABLE_CHAPTER = {
         ['Abgelaufene Formulare', 'verfallene und abgelöste Formulare sofort vom reMarkable entfernen (Vorgabe) oder nach „Formulare/Erledigt“ verschieben. Erkannte Kreuze bleiben im Spiel unter „Vom reMarkable“ sichtbar. Mappen bleiben immer liegen.'],
         ['Aufbewahren', 'die letzten 3 bis 30 Ausgaben je Art'],
         ['Höchstens je Tag', 'Vorgabe 6 Sendungen; die Formulare des Tages zählen zusammen als eine. Testversand, Abholen und der Ersatz nach dem Bestätigen zählen nicht.'],
-        ['Handbuch als', 'PDF (Vorgabe): Seiten im Format deines Geräts mit Inhaltsverzeichnis, Seitenzahlen und Lesezeichen. EPUB: E-Book, Schriftgröße und Ränder stellst du am reMarkable selbst ein.'],
+        ['Handbuch als', 'PDF (Vorgabe): Seiten im Format deines Geräts mit Inhaltsverzeichnis, Seitenzahlen und Lesezeichen; „Inhalt“ oben rechts auf jeder Seite springt zurück zum Verzeichnis. EPUB: E-Book, Schriftgröße und Ränder stellst du am reMarkable selbst ein.'],
       ],
     },
   ],
@@ -423,7 +423,7 @@ export async function handbuchPdf(m = {}, { dev = 'move' } = {}) {
   const book = bookModel();
   const cols = (DEVICES[dev] ?? DEVICES.move).cols > 2 ? 2 : 1;
   return twoPass({ Title: 'WiBoSim – Handbuch', Author: 'WiBoSim', Subject: 'Handbuch und Glossar der Börsensimulation WiBoSim (fiktive Spielwelt Wiborien)', Keywords: 'WiBoSim, Wiborien, Börse, Handbuch, Glossar' },
-    dev, { head: 'WiBoSim Handbuch', foot: `WiBoSim · fiktive Spielwelt Wiborien${m.version ? ` · Version ${m.version}` : ''}`, cols }, (L, marks) => drawBook(L, book, m, marks));
+    dev, { head: 'WiBoSim Handbuch', back: { dest: 'inhalt', label: 'Inhalt' }, foot: `WiBoSim · fiktive Spielwelt Wiborien${m.version ? ` · Version ${m.version}` : ''}`, cols }, (L, marks) => drawBook(L, book, m, marks));
 }
 
 function drawBook(L, book, m, marks) {
@@ -446,7 +446,7 @@ function drawBook(L, book, m, marks) {
     subL.forEach((l, i) => L.text(l, x, y + z(14) + ts * 1.1 + z(3) + i * z(7.6) * 1.35, F.r, z(7.6), C.grey));
     L.rule(x, y + th - z(4), x + w, 0.6, C.ink);
   });
-  if (!L.dry) L.doc.outline.addItem('Inhalt');
+  if (!L.dry) { L.doc.outline.addItem('Inhalt'); L.doc.addNamedDestination('inhalt', 'XYZ', L.x(), L.y, null); }
   L.kicker('Inhalt', { color: C.ink, keep: z(60) });
   const tocRow = (label, page, dest, { bold = false, indent = 0 } = {}) => {
     const size = z(bold ? 8.4 : 8), f = bold ? F.sb : F.r, lead = size * 1.28;
@@ -465,7 +465,7 @@ function drawBook(L, book, m, marks) {
     for (const c of p.chapters) tocRow(`${c.num}  ${c.title}`, pg(c.id), c.id, { indent: z(10) });
   }
   // Hinweis nur, wenn er noch auf die Seite passt (keine Seite nur für diesen Satz)
-  const hint = 'Kapitel und Abschnitte findest du auch im Inhaltsverzeichnis des reMarkable (Lesezeichen). Oben auf jeder Seite stehen Kapitel und Seitenzahl.';
+  const hint = 'Kapitel und Abschnitte findest du auch im Inhaltsverzeichnis des reMarkable (Lesezeichen). Oben auf jeder Seite stehen Kapitel und Seitenzahl; „Inhalt“ oben rechts führt hierher zurück.';
   if (L.col === L.cols - 1 && L.y + z(4) + L.wrap(hint, F.r, z(SZ.small), L.colW).length * z(SZ.small) * SZ.lead > L.bottom) L.y += z(4);
   else { L.y += z(4); para(L, hint, { size: z(SZ.small), color: C.grey }); }
 

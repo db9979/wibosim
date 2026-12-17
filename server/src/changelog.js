@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.212.0', date: '2026-12-17', title: 'reMarkable-Handbuch: von jeder Seite zurück zum Inhalt', items: [
+    { type: 'neu', text: 'Oben rechts auf jeder Handbuchseite steht ein Feld „Inhalt“: Antippen springt direkt zum Inhaltsverzeichnis auf Seite 1, ohne langes Zurückblättern. Einfach das Handbuch in den reMarkable-Einstellungen neu senden.' },
+  ] },
   { version: '0.211.1', date: '2026-12-16', title: 'Kursliste: Branchenzeile überdeckt den Spaltenkopf nicht mehr', items: [
     { type: 'fix', text: 'Beim Blättern in der nach Branche gruppierten Kursliste blieb der Branchenname oben über dem Spaltenkopf „Kürzel“ stehen und Zeilen schienen durch. Der Spaltenkopf ist jetzt deckend, Branchenzeilen laufen normal mit.' },
   ] },

@@ -93,9 +93,11 @@ function fonts() {
  * Seiten mit Spalten füllen. dry = nur messen (Seitenzahlen der Rubriken). Koordinaten in pt, y = Oberkante.
  */
 export class Layout {
-  constructor(doc, dev, { dry = false, head = '', foot = '', cols = null, rail = 0 } = {}) {
+  constructor(doc, dev, { dry = false, head = '', foot = '', cols = null, rail = 0, back = null } = {}) {
     const d = DEVICES[dev] ?? DEVICES.move;
     this.doc = doc; this.d = d; this.dev = DEVICES[dev] ? dev : 'move'; this.dry = dry; this.head = head; this.foot = foot;
+    // Rücksprung im Seitenkopf (Handbuch): {dest, label} – Antippen springt zum benannten Ziel, z. B. zum Inhalt
+    this.back = back && back.dest ? { dest: String(back.dest), label: String(back.label ?? 'Inhalt') } : null;
     [this.W, this.H] = pageSize(dev);
     this.s = d.s;
     this.M = d.m;
@@ -143,8 +145,24 @@ export class Layout {
       const s = this.z(6.4);
       const r = `Seite ${this.pageNo}`;
       const rw = this.width(r, F.r, s);
+      // Rücksprung: Dreieck nach oben und „Inhalt“ vor der Seitenzahl, Tippfläche vom Seitenrand bis unter die Kopflinie
+      let bw = 0;
+      if (this.back) {
+        const lw = this.width(this.back.label, F.b, s), tri = s * 0.7, pad = this.z(4);
+        bw = tri + this.z(2.5) + lw + pad * 2;
+        const bx = this.W - this.M - rw - this.z(6) - bw;
+        if (!this.dry) {
+          const tx = bx + pad, ty = this.M + s * 0.12;
+          this.doc.save().polygon([tx, ty + tri], [tx + tri / 2, ty], [tx + tri, ty + tri]).fillColor(C.ink).fill().restore();
+          this.doc.save().roundedRect(bx, this.M - this.z(2), bw, s + this.z(4), this.z(2)).lineWidth(0.7).strokeColor(C.ink).stroke().restore();
+          const tapX = bx - this.z(4), tapW = this.W - tapX;
+          this.doc.goTo(tapX, 0, tapW, this.M + s + 8, this.back.dest);
+        }
+        this.text(this.back.label, bx + pad + tri + this.z(2.5), this.M, F.b, s, C.ink);
+        bw += this.z(6);
+      }
       // lange Firmennamen: Kopfzeile mit Auslassung kürzen, damit sie nicht in die Seitenzahl läuft
-      this.text(fitText(this, this.head.toUpperCase(), F.b, s, this.W - 2 * this.M - rw - this.z(8), 0.5), this.M, this.M, F.b, s, C.ink, { characterSpacing: 0.5 });
+      this.text(fitText(this, this.head.toUpperCase(), F.b, s, this.W - 2 * this.M - rw - bw - this.z(8), 0.5), this.M, this.M, F.b, s, C.ink, { characterSpacing: 0.5 });
       this.text(r, this.W - this.M - rw, this.M, F.r, s, C.grey);
       this.rule(this.M, this.M + s + 3, this.W - this.M, 0.8, C.ink);
       this.top = this.M + s + 9;

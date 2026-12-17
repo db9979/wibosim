@@ -70,7 +70,9 @@ Inhalte:
     Bildschirm, Move eine Spalte, Paper Pro und reMarkable 2 zwei; Grundschrift 9 pt × Gerätefaktor (Move etwa
     Taschenbuchgröße). Seite 1: Titel und Inhaltsverzeichnis (Teile und Kapitel mit Seitenzahlen aus dem Probelauf,
     antippbar), Lesezeichen in drei Ebenen (Teil, Kapitel, Abschnitt bzw. Buchstabe), Kopfzeile mit Kapitel und
-    Seitenzahl. Text mit Auszeichnung (fett) und Tabellen (Raster, wenn die Spalten genug Breite haben, sonst je Zeile
+    Seitenzahl. Rechts im Kopf jeder Seite ab Seite 2 ein umrandetes Feld „Inhalt“ mit Dreieck: Antippen springt zum
+    benannten Ziel `inhalt` auf Seite 1 (Layout-Option `back` in `pdf.js`; Tippfläche vom oberen Seitenrand bis unter
+    die Kopflinie über „Inhalt“ und Seitenzahl, damit sie mit Finger oder Stift sicher trifft). Text mit Auszeichnung (fett) und Tabellen (Raster, wenn die Spalten genug Breite haben, sonst je Zeile
     gestapelt), Hinweiskästen grau hinterlegt. Jeder Teil beginnt auf einer neuen Seite, das erste Kapitel folgt direkt
     unter der Teileinleitung; ein weiteres Kapitel beginnt auf derselben Seite, solange mindestens die Hälfte frei ist,
     sonst auf einer neuen. **Keine leere Seite:** Seitenwechsel nur über `fresh()` – eine gerade begonnene, noch leere

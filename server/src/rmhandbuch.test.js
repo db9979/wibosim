@@ -124,7 +124,7 @@ for (const dev of ['move', 'pro']) {
     // jede Seite hat Inhalt jenseits von Kopf- und Fußzeile
     const book = H.bookModel();
     pages.forEach((t, i) => {
-      const body = t.split('\n').filter((l) => l.trim() && !/^Seite \d+$/.test(l.trim()) && !/^WiBoSim · fiktive Spielwelt/.test(l.trim()) && !/^(TEIL [IVX]+ · |\d+ · |WIBOSIM HANDBUCH)/.test(l.trim())).join(' ');
+      const body = t.split('\n').filter((l) => l.trim() && !/^Seite \d+$/.test(l.trim()) && !/^WiBoSim · fiktive Spielwelt/.test(l.trim()) && !/^(TEIL [IVX]+ · |\d+ · |WIBOSIM HANDBUCH)/.test(l.trim()) && !/^Inhalt( Seite \d+)?$/.test(l.trim())).join(' ');
       assert.ok(body.replace(/\s+/g, '').length >= 40, `Seite ${i + 1} ist (fast) leer: ${JSON.stringify(t.slice(0, 120))}`);
       assert.match(t, new RegExp(`Seite ${i + 1}\\b`), `Seitenzahl auf Seite ${i + 1}`);
     });
@@ -140,6 +140,12 @@ for (const dev of ['move', 'pro']) {
       }
       assert.ok(pages.some((t) => t.includes(`TEIL ${p.num}\n`) || t.includes(`TEIL ${p.num}`)), `Teil ${p.num}`);
     }
+    // Rücksprung: jede Seite ab 2 hat im Kopf ein Feld „Inhalt“ mit Link auf das Ziel `inhalt` (Seite 1)
+    const raw = r.pdf.toString('latin1');
+    const backLinks = (raw.match(/\/S \/GoTo\s*\/D \(inhalt\)/g) ?? []).length;
+    assert.equal(backLinks, r.pages - 1, `${backLinks} Rücksprünge bei ${r.pages} Seiten`);
+    assert.equal((raw.match(/\(inhalt\)/g) ?? []).length, r.pages, 'benanntes Ziel inhalt (Namensbaum) und je Seite ein Link');
+    pages.slice(1).forEach((t, i) => assert.match(t, /\bInhalt\b/, `Feld „Inhalt“ auf Seite ${i + 2}`));
     // Lesezeichen: Inhalt, Teile (Ebene 1), Kapitel (2), Abschnitte und Buchstaben (3)
     const o = outlines(r.pdf);
     const at = (d) => o.filter((x) => x.depth === d);
