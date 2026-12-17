@@ -6,13 +6,19 @@ import { esc } from '../util.js';
 import { avatar } from '../avatar.js';
 import { portrait, rng } from './people.js';
 import { moodGauge, moodFaces, crowd, streetScene, moodWordDe } from './crowd.js';
+import { personPhotoImg, personAttrs } from './personphoto.js';   // Porträtfotos vom Bildmodell (Server: imageperson.js)
 import { activeProtest, protestScene, alltagScene } from './scenespec.js';   // Kennung der Szene fürs Foto
 import { sceneFigHtml } from './scenephoto.js';   // Foto vom Bildmodell statt der Zeichnung, wenn vorhanden
 
-/** Porträt in runder Plakette; name dient als Startwert und Beschriftung */
+/**
+ * Porträt in runder Plakette; name dient als Startwert und Beschriftung. Gibt es zur Figur ein Foto vom Bildmodell
+ * (art/personphoto.js) und sind Fotos an, liegt es über der Zeichnung – Ausdruck nach der Stimmung; lädt es nicht, bleibt
+ * die Zeichnung.
+ */
 export function pplPic(name, { size = 36, role, mood, seed, cls = '', label } = {}) {
   if (!name && !seed) return '';
-  return `<span class="ppl-av${cls ? ` ${cls}` : ''}" style="width:${size}px;height:${size}px">${portrait({ seed: seed ?? name, name, role, mood, size, label: label ?? (name ? `Porträt von ${name}` : undefined) })}</span>`;
+  const s = seed ?? name;
+  return `<span class="ppl-av${cls ? ` ${cls}` : ''}" style="width:${size}px;height:${size}px"${personAttrs(s, mood, size)}>${portrait({ seed: s, name, role, mood, size, label: label ?? (name ? `Porträt von ${name}` : undefined) })}${personPhotoImg(s, mood, size)}</span>`;
 }
 
 // ---------------------------------------------------------------- Organigramm der Spielerfirma

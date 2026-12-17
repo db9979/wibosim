@@ -1,40 +1,23 @@
-// Fotos zu den Szenen der Bevölkerung (Bildmodell, Art „Szenen“, server/src/imagescene.js): Zuordnung Kennung → Foto vom
-// Server (GET /api/sceneimg, Rundruf sceneImg) und Darstellung im Rahmen der gezeichneten Szene (pplui.js volkSceneHtml).
+// Fotos zu den Szenen der Bevölkerung (Bildmodell, Art „Szenen“, server/src/imagescene.js): Zuordnung Kennung → Foto und
+// Darstellung im Rahmen der gezeichneten Szene (pplui.js volkSceneHtml). Ohne DOM nutzbar; laden, Rundruf sceneImg und
+// Ladefehler verdrahtet js/sceneimg.js (setSceneGate, setSceneImgs, setSceneImg, sceneRefresh).
 // Gibt es zur Kennung der Szene (art/scenespec.js) ein Foto und sind „Fotos vom Bildmodell“ an, steht das Foto da (gleicher
 // Rahmen und gleiches Seitenverhältnis, lazy, Bildunterschrift mit „KI-Bild“), sonst die Zeichnung. Lädt das Foto nicht,
-// kommt die Zeichnung zurück; nach einer Minute versucht die nächste Darstellung das Foto wieder.
-import { genUsable } from './ill.js';
-import { api, on } from '../net.js';
+// kommt die Zeichnung zurück.
 import { esc } from '../util.js';
 
-const hasDom = typeof document !== 'undefined';
-let M = null;           // Kennung → Datei; null = noch nicht geladen
-let loading = false, loadedAt = 0;
-const RELOAD_MS = 60_000;
-const fail = new Map();  // Datei → Zeitpunkt des Ladefehlers
-const FAIL_MS = 60_000;
-const figs = new Map();  // Kennung → {svg, cap, capPhoto} der zuletzt gezeigten Szene (Rückfall, Aktualisieren ohne Neuladen)
+let M = {};                // Kennung → Datei
+let gate = () => false;    // Foto zeigbar? (Einstellung, Ladefehler; js/sceneimg.js) – ohne Verdrahtung nie
+const figs = new Map();    // Kennung → {svg, cap, capPhoto} der zuletzt gezeigten Szene (Rückfall, Aktualisieren ohne Neuladen)
 
-async function load() {
-  if (loading || !hasDom) return;
-  loading = true; loadedAt = Date.now();
-  try { const r = await api('/api/sceneimg', { auth: false, feedback: false }); M = r?.map && typeof r.map === 'object' ? { ...r.map } : {}; refresh(); } catch { /* ohne Fotos */ } finally { loading = false; }
-}
-if (hasDom) on('sceneImg', (m) => {
-  if (typeof m?.ref !== 'string') return;
-  M ??= {};
-  if (m.file) M[m.ref] = m.file; else delete M[m.ref];
-  refresh(m.ref);
-});
+export function setSceneGate(fn) { gate = typeof fn === 'function' ? fn : () => false; }
+export function setSceneImgs(map) { M = map && typeof map === 'object' ? { ...map } : {}; }
+export function setSceneImg(ref, file) { if (file) M[ref] = file; else delete M[ref]; }
 
-/** Foto zur Kennung, wenn zeigbar (Einstellung an, nicht eben fehlgeschlagen) – sonst null */
+/** Foto zur Kennung, wenn zeigbar – sonst null */
 export function sceneFile(ref) {
-  if (M === null && Date.now() - loadedAt > RELOAD_MS) load();
-  const f = M?.[ref] ?? null;
-  if (!f || !genUsable(f)) return null;
-  const t = fail.get(f);
-  if (t !== undefined && Date.now() - t < FAIL_MS) return null;
-  return f;
+  const f = M[ref] ?? null;
+  return f && /^[0-9a-f]{64}\.jpg$/.test(f) && gate(f) ? f : null;
 }
 
 const inner = (ref, e) => {
@@ -54,9 +37,9 @@ export function sceneFigHtml(ref, { svg, cap, capPhoto, cls = '' }) {
   return `<figure class="mood-scene${cls ? ` ${cls}` : ''}" data-scene-ref="${esc(ref)}">${inner(ref, e)}</figure>`;
 }
 
-/** offene Szenen neu setzen (Foto neu da, verworfen, Liste geladen) */
-function refresh(only = null) {
-  if (!hasDom) return;
+/** offene Szenen neu setzen (Foto neu da, verworfen, Liste geladen, Ladefehler, Einstellung umgeschaltet); only: nur diese Kennung */
+export function sceneRefresh(only = null) {
+  if (typeof document === 'undefined') return;
   for (const el of document.querySelectorAll('figure[data-scene-ref]')) {
     const ref = el.dataset.sceneRef;
     if (only && ref !== only) continue;
@@ -65,15 +48,4 @@ function refresh(only = null) {
     const want = sceneFile(ref), has = el.querySelector('img.scene-gimg')?.dataset.sceneFile ?? null;
     if (want !== has) el.innerHTML = inner(ref, e);
   }
-}
-// Foto lädt nicht: Zeichnung zurück
-if (hasDom) {
-  addEventListener('error', (ev) => {
-    const img = ev.target;
-    if (!(img instanceof HTMLImageElement) || !img.classList.contains('scene-gimg')) return;
-    fail.set(img.dataset.sceneFile, Date.now());
-    const el = img.closest('figure[data-scene-ref]'), e = el && figs.get(el.dataset.sceneRef);
-    if (e) el.innerHTML = inner(el.dataset.sceneRef, e);
-  }, true);
-  document.addEventListener('wibo:genphoto', () => refresh());
 }
