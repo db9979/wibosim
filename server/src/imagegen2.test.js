@@ -103,7 +103,8 @@ test('Zeitung: je Ausgabe Aufträge für die Titelseite, keine doppelten, Foto a
   assert.equal(x.players.gimg, undefined, 'nicht auf der Titelseite: kein Bild');
   const msgs = w.sent.filter((s) => s.type === 'paperImg');
   assert.deepEqual(msgs.map((s) => s.key).sort(), ['events', 'lead', 'politics']);
-  assert.deepEqual({ ...msgs.find((s) => s.key === 'lead') }, { type: 'paperImg', id: '1-42', key: 'lead', gimg: x.lead.gimg, gtod: x.lead.gtod });
+  assert.deepEqual({ ...msgs.find((s) => s.key === 'lead') }, { type: 'paperImg', id: '1-42', key: 'lead', gimg: x.lead.gimg, gtod: x.lead.gtod, gcap: x.lead.gcap });
+  assert.ok(x.lead.gcap, 'Bildunterschrift zum Foto');
   assert.ok(w.gen.file(x.lead.gimg));
   // schon Bilder: kein neuer Auftrag
   assert.equal(w.gen.onPaper(x), 0);
@@ -288,4 +289,32 @@ test('Kurier: Modell nimmt das Foto des Aufmachers aus der Zeitung', () => {
   assert.equal(kurierModel(g, { name: 'Rita', positions: {}, watch: [] }, { now }).lead?.photo, undefined);
   x.lead.gimg = '../../etc/passwd';
   assert.equal(kurierModel(g, { name: 'Rita', positions: {}, watch: [] }, { now }).lead?.photo, undefined, 'nur gültige Dateinamen');
+});
+
+test('Zeitung: Marktbericht behält das Börsenmotiv, unpassende Fotos der letzten 24 h werden ersetzt, Bildunterschrift passt', async () => {
+  const m = await mockModel();
+  const w = world({}, m);
+  // Fall aus dem Spiel: Schlagzeile ohne Thema, im Text werden Branchen aufgezählt (Logistik) – das Foto zeigte Lkw
+  const x = issueOf('1-50', { politics: null, events: null, players: null, lead: { kicker: 'Markt', title: 'Der WIBO-10 hebt ab', text: 'Der Leitindex legte kräftig zu. Gefragt waren vor allem Logistik & Transport sowie Lkw-Hersteller.' } });
+  w.g.press.issues.unshift(x);
+  const [{ plan }] = paperPlans(x, new Map());
+  assert.equal(plan.cat, 'boerse', 'Marktbericht: Motiv der Szene bleibt');
+  assert.equal(w.gen.onPaper(x), 1);
+  await w.gen.drain();
+  const first = x.lead.gimg;
+  assert.ok(first);
+  assert.ok(x.lead.gcap && !/lkw/i.test(x.lead.gcap), x.lead.gcap);
+  assert.equal(w.gen.backfill().queued, 0, 'passendes Foto bleibt');
+  // Foto aus der Zeit vor der Regel: Lkw statt Börse
+  w.gen.db.prepare("UPDATE genimages SET prompt = 'Press photo of a convoy of trucks on a motorway, outdoors. x' WHERE kind = 'zeitung' AND ref = '1-50|lead'").run();
+  const n = m.gens().length;
+  assert.equal(w.gen.backfill().queued, 1, 'unpassendes Foto wird neu bestellt');
+  await w.gen.drain();
+  assert.equal(m.gens().length, n + 1);
+  assert.notEqual(x.lead.gimg, first, 'neues Foto am Artikel');
+  assert.equal(w.gen.backfill().queued, 0, 'danach nichts mehr');
+  // ältere Ausgabe: bleibt, wie sie ist
+  x.ts = Date.now() - 2 * 24 * 3_600_000;
+  w.gen.db.prepare("UPDATE genimages SET prompt = 'Press photo of a convoy of trucks. x' WHERE kind = 'zeitung' AND ref = '1-50|lead' AND status = 'ok'").run();
+  assert.equal(w.gen.backfill().queued, 0);
 });

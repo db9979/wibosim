@@ -6,6 +6,7 @@
 // (wibonews.js), und Namen würde das Modell als Schrift ins Bild setzen. Die fertige Beschreibung läuft zusätzlich durch die
 // Prüfung auf Namen der echten Welt (kicheck.js REAL); bei einem Treffer gilt eine neutrale Ersatzbeschreibung.
 import { planScene, TODS } from '../public/js/art/scene.js';
+import { MOTIFS } from '../public/js/art/motifs/index.js';
 import { newsSpec, articleSpec, frontSpecs } from '../public/js/art/newsart.js';
 import { setFirmNames } from '../public/js/art/newsmatch.js';
 import { newsCat } from '../public/js/newscat.js';
@@ -343,11 +344,58 @@ export const FOTO_RULES = [
 
 /** Motiv des Fotos zum Thema der Meldung (title, text: Spieltexte) oder null */
 export function fotoMotif(title, text = '') {
-  const t = `${title ?? ''} ${text ?? ''}`.toLowerCase();
   const head = String(title ?? '').toLowerCase();
-  // zuerst in der Schlagzeile, dann im Text: die Schlagzeile sagt, worum es geht
-  for (const src of [head, t]) for (const [re, m] of FOTO_RULES) if (re.test(src)) return m;
+  // zuerst in der Schlagzeile: sie sagt, worum es geht
+  for (const [re, m] of FOTO_RULES) if (re.test(head)) return m;
+  // Marktbericht (Index, Börse, Kurse): das Motiv der Szene bleibt, der Text zählt dann oft nur Branchen auf
+  if (MARKET_HEAD.test(head)) return null;
+  // sonst nur der erste Satz des Textes (weiter hinten stehen Nebenthemen)
+  const first = `${head} ${firstSentence(text).toLowerCase()}`;
+  for (const [re, m] of FOTO_RULES) if (re.test(first)) return m;
   return null;
+}
+/** Schlagzeile eines Marktberichts (Leitindex, Börse, Kurse, Handelstag) */
+const MARKET_HEAD = /wibo-\d|leitindex|\bindex|indizes|börse|\bkurse?\b|kursrutsch|kurssturz|punkte|handelstag|parkett|marktbericht|\bdax|gewinner und verlierer|anleger|\bmärkte\b|\bmarkt\b/;
+/** erster Satz eines Textes (höchstens 240 Zeichen) */
+function firstSentence(text) {
+  const s = String(text ?? '').trim();
+  const m = /^.{20,}?[.!?](?=\s|$)/s.exec(s);
+  return (m ? m[0] : s).slice(0, 240);
+}
+
+/** deutsche Bildunterschrift der Fotos, die keine Vektorszene haben (fotoMotif) */
+const FOTO_DE = {
+  'foto:buero': 'Großraumbüro mit Beschäftigten an ihren Schreibtischen',
+  'foto:stellenabbau': 'Beschäftigte tragen Kartons mit ihren Sachen aus dem Bürogebäude',
+  'foto:cyber': 'Leitstand der IT-Sicherheit mit vielen Bildschirmen',
+  'foto:autowerk': 'Montageband mit Karosserien in einer Autofabrik',
+  'foto:autohaus': 'Autohaus mit Reihen von Neuwagen',
+  'foto:ekauto': 'Elektroauto an einer Ladesäule',
+  'foto:kaffee': 'Kaffee- und Kakaobohnen in einer Rösterei',
+  'foto:ruestung': 'Werkhalle der Rüstungsindustrie mit grauen Fahrzeugwannen',
+  'foto:waehrung': 'Zählmaschine für Banknoten und Münzen in einer Bank',
+  'foto:gold': 'Goldbarren im Tresor',
+  'foto:immobilien': 'Wohnhäuser mit Maklerschild im Vorgarten',
+  'foto:supermarkt': 'Kundschaft vergleicht Preise am Supermarktregal',
+  'foto:telekom': 'Techniker verlegen Glasfaserkabel',
+  'foto:software': 'Softwareentwickler besprechen Code an großen Bildschirmen',
+  'foto:fabrik': 'Produktionshalle mit Maschinen',
+  'foto:bahn': 'Güterzug mit Containern am Rangierbahnhof',
+  'foto:reederei': 'Containerschiff auf hoher See',
+  'foto:pharma': 'Pharma-Produktion mit Beschäftigten in Schutzanzügen',
+  'foto:konferenz': 'Fachpublikum bei einem Vortrag im Konferenzsaal',
+  'foto:handelskammer': 'Empfang der Handelskammer',
+};
+/**
+ * Bildunterschrift zum Foto eines Plans: was das Foto zeigt (Motiv nach fitPlan), ohne Ort und Tageszeit, die das
+ * Bildmodell frei gestaltet → Text oder null
+ */
+export function photoCap(plan) {
+  const ref = `${plan?.cat}:${plan?.motif}`;
+  if (FOTO_DE[ref]) return FOTO_DE[ref];
+  const m = MOTIFS[plan?.cat]?.find?.((x) => x.k === plan?.motif);
+  const topic = plan?.desc && m?.label && !m.label.startsWith(plan.desc) ? `${plan.desc} – ` : '';
+  return m?.label ? `${topic}${m.label}` : null;
 }
 /** Plan mit dem Motiv zum Thema der Meldung (Umgebung, Tageszeit und Stimmung bleiben) */
 export function fitPlan(plan, title, text = '') {

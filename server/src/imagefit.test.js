@@ -2,7 +2,7 @@
 // Meldungstext), nicht dem Zufall der gezeichneten Szene. Fälle aus dem Live-Betrieb, bei denen das Foto nicht passte.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fotoMotif, fitPlan, newsPlanFor, promptFor, MOTIF_EN, FOTO_RULES, realHit } from './imageprompt.js';
+import { fotoMotif, fitPlan, newsPlanFor, promptFor, MOTIF_EN, FOTO_RULES, realHit, photoCap } from './imageprompt.js';
 
 const CASES = [
   ['Erneut gute Nachrichten: Solaranlagen in den Nachbarländern so gefragt wie nie', 'energie:solar'],
@@ -53,4 +53,25 @@ test('Plan der Meldung: Motiv vom Thema, Umgebung passt zum Motiv, kein Spielert
   const base = { cat: 'boerse', motif: 'kerzen', bg: 'felder', tod: 'dusk', mood: 0.3 };
   assert.deepEqual(fitPlan(base, 'Solaranlagen gefragt'), { ...base, cat: 'energie', motif: 'solar' });
   assert.equal(fitPlan(base, 'Stimmung hellt sich auf'), base);
+});
+
+test('Marktbericht: Schlagzeile zum Index behält das Motiv der Szene, Text zählt nur im ersten Satz', () => {
+  // Fall aus dem Spiel: „Der WIBO-10 hebt ab“, im Text Logistik → das Foto zeigte Lkw auf der Autobahn
+  assert.equal(fotoMotif('Der WIBO-10 hebt ab', 'Der Leitindex legte zu. Gefragt waren Logistik & Transport.'), null);
+  assert.equal(fotoMotif('Börse schließt freundlich', 'Gewinne bei Ölwerten und Spediteuren.'), null);
+  // Thema in der Schlagzeile gilt weiter, auch bei Marktwörtern
+  assert.equal(fotoMotif('Ölpreis drückt die Börse'), 'energie:oelpumpe');
+  // Text: nur der erste Satz, Nebenthemen weiter hinten zählen nicht
+  assert.equal(fotoMotif('Neue Pläne vorgestellt', 'Das Kabinett will die Hauspreise dämpfen. Später ging es auch um Lkw-Maut und Logistik.'), 'foto:immobilien');
+  assert.equal(fotoMotif('Neue Pläne vorgestellt', 'Das Kabinett tagte lange. Später ging es auch um Lkw-Maut und Logistik.'), null);
+});
+
+test('Bildunterschrift zum Foto folgt dem Motiv des Fotos', () => {
+  assert.equal(photoCap({ cat: 'foto', motif: 'gold' }), 'Goldbarren im Tresor');
+  assert.equal(photoCap({ cat: 'boerse', motif: 'kerzen' }), 'Kerzenchart an der Wand');
+  for (const k of Object.keys(MOTIF_EN).filter((x) => x.startsWith('foto:'))) {
+    const [cat, motif] = k.split(':');
+    assert.ok(photoCap({ cat, motif }), k);
+  }
+  assert.equal(photoCap({ cat: 'gibtsnicht', motif: 'x' }), null);
 });

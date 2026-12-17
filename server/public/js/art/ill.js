@@ -152,11 +152,11 @@ const GEN_RE = /^[0-9a-f]{64}\.jpg$/;
 /** Foto gerade zeigbar? (Einstellung an, gültiger Dateiname, nicht eben erst fehlgeschlagen) – auch für den Firmensitz (karte.js) */
 export const genUsable = (f) => genOn() && GEN_RE.test(String(f ?? '')) && !failedNow(f);
 /** Plan mit Foto (gimg) aus einer Meldung; ohne gültiges Foto der Plan unverändert */
-const withGen = (p, n) => (p && n?.gimg && GEN_RE.test(n.gimg) ? { ...p, gimg: n.gimg, gtod: TODS[n.gtod] ? n.gtod : p.tod } : p);
+const withGen = (p, n) => (p && n?.gimg && GEN_RE.test(n.gimg) ? { ...p, gimg: n.gimg, gtod: TODS[n.gtod] ? n.gtod : p.tod, ...(typeof n.gcap === 'string' && n.gcap ? { gcap: n.gcap } : {}) } : p);
 /** Plan mit dem Foto eines Artikels (Zeitung: a.gimg, a.gtod); ohne Foto der Plan unverändert. illHtml zeigt dann das Foto */
 export const genPlan = withGen;
 /** gezeichneter Plan zu einem Plan mit Foto */
-function basePlan(p) { const b = { ...p }; delete b.gimg; delete b.gtod; return b; }
+function basePlan(p) { const b = { ...p }; delete b.gimg; delete b.gtod; delete b.gcap; return b; }
 /** Merkdaten der Wetterebene über dem Foto (ohne Ankerpunkte der Zeichnung) */
 function photoMeta(p) {
   const T = TODS[p.gtod] ?? TODS[p.tod] ?? TODS.day;
@@ -167,7 +167,7 @@ function photoHtml(p, o) {
   plans.set(k, p);
   queueScan();
   const tag = o.tag ?? 'span';
-  return `<${tag} class="ill ill-on ill-gen${o.cls ? ` ${o.cls}` : ''}" role="img" aria-label="${esc(o.label ?? sceneLabel(basePlan(p)))}" data-ill="${esc(k)}" data-gimg="${esc(p.gimg)}" data-wfx-w=""${o.eager || o.big ? ' data-v3-big=""' : ''}><img class="ill-img ill-gimg" src="/img/gen/${esc(p.gimg)}" alt="" loading="${o.eager ? 'eager' : 'lazy'}" decoding="async" draggable="false"></${tag}>`;
+  return `<${tag} class="ill ill-on ill-gen${o.cls ? ` ${o.cls}` : ''}" role="img" aria-label="${esc(o.label ?? (p.gcap ? `Foto: ${p.gcap}` : sceneLabel(basePlan(p))))}" data-ill="${esc(k)}" data-gimg="${esc(p.gimg)}" data-wfx-w=""${o.eager || o.big ? ' data-v3-big=""' : ''}><img class="ill-img ill-gimg" src="/img/gen/${esc(p.gimg)}" alt="" loading="${o.eager ? 'eager' : 'lazy'}" decoding="async" draggable="false"></${tag}>`;
 }
 /** Foto lädt nicht: Platzhalter durch die gezeichnete Szene ersetzen */
 function photoFail(el) {

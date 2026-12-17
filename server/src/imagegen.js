@@ -29,7 +29,7 @@
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { inspectImage } from './images.js';
-import { promptFor, newsPlanFor, paperPlans, sceneOf, NEUTRAL, SUFFIX, realHit, MOTIF_EN, hqPrompt, hqRef, hqParse } from './imageprompt.js';
+import { promptFor, newsPlanFor, paperPlans, sceneOf, NEUTRAL, SUFFIX, realHit, MOTIF_EN, hqPrompt, hqRef, hqParse, photoCap } from './imageprompt.js';
 import { geoFirms } from './geo.js';
 import { FIRM_STAGES } from '../public/js/art/v3/firma.js';
 import { cleanText } from './util.js';
@@ -190,8 +190,9 @@ export class ImageGen {
     if (!row) return false;
     n.gimg = src.gimg;
     n.gtod = src.gtod;
+    if (src.gcap) n.gcap = src.gcap; else delete n.gcap;
     this.g.metaDirty = true;
-    try { this.broadcast({ type: 'newsImg', id: n.id, gimg: n.gimg, gtod: n.gtod }); } catch (e) { console.warn('[bildmodell]', e.message); }
+    try { this.broadcast({ type: 'newsImg', id: n.id, gimg: n.gimg, gtod: n.gtod, gcap: n.gcap ?? null }); } catch (e) { console.warn('[bildmodell]', e.message); }
     return true;
   }
 
@@ -200,22 +201,33 @@ export class ImageGen {
    * Ein vorhandenes Bild derselben Szene (auch eine neu erzeugte Variante) hängt sofort am Artikel; ein von der Spielleitung
    * verworfenes wird nicht neu bestellt. → Zahl der neuen Aufträge
    */
-  onPaper(issue, { backfill = false } = {}) {
+  onPaper(issue, { backfill = false, refit = false } = {}) {
     if (!issue?.id || !this.active('zeitung')) return 0;
     let n = 0;
     for (const { key, a, plan } of paperPlans(issue, this.g.stocks)) {
-      if (a.gimg) continue;
+      // vorhandenes Foto bleibt, außer beim Nachholen das Motiv passt nicht mehr zum Artikel (Themenregeln, fotoMotif)
+      if (a.gimg && !(refit && this.#paperMisfit(a, plan))) continue;
       const ref = `${issue.id}|${key}`;
       const scene = sceneOf(promptFor(plan).prompt);
-      const rows = this.db.prepare("SELECT id, sha256, prompt, status, checkedBy, reason, tod, bytes IS NOT NULL AS has FROM genimages WHERE kind = 'zeitung' AND ref = ? ORDER BY id DESC").all(ref);
+      const rows = this.db.prepare("SELECT id, sha256, prompt, status, checkedBy, reason, tod, variant, bytes IS NOT NULL AS has FROM genimages WHERE kind = 'zeitung' AND ref = ? ORDER BY id DESC").all(ref);
       const same = rows.filter((r) => sceneOf(r.prompt) === scene);
       const ok = same.find((r) => r.status === 'ok' && r.has);
       if (ok) { this.#attachPaper(issue.id, key, `${ok.sha256}.jpg`, ok.tod ?? plan.tod, Number(ok.id), scene); continue; }
       if (same.some((r) => r.status === 'verworfen' && r.checkedBy === 'admin' && r.reason !== 'ersetzt')) continue;
       if (backfill && this.#recentMiss(rows)) continue;
-      if (this.enqueue({ kind: 'zeitung', ref, backfill })) n++;
+      const variant = a.gimg ? Math.max(0, ...rows.map((r) => Number(r.variant ?? 0))) + 1 : 0;
+      if (this.enqueue({ kind: 'zeitung', ref, backfill, ...(variant ? { variant } : {}) })) n++;
     }
     return n;
+  }
+  /** Foto eines Artikels zeigt ein anderes Motiv, als der Artikel heute verlangt (nicht bei Fotos der Spielleitung) */
+  #paperMisfit(a, plan) {
+    const sha = String(a.gimg ?? '').replace(/\.jpg$/, '');
+    const row = this.db.prepare("SELECT prompt, checkedBy FROM genimages WHERE kind = 'zeitung' AND sha256 = ? AND status = 'ok' ORDER BY id DESC").get(sha);
+    if (!row || row.checkedBy === 'admin') return false;
+    let want;
+    try { want = MOTIF_EN[promptFor(plan).motif]; } catch { return false; }
+    return !!want && !sceneOf(row.prompt).includes(want);
   }
   /** Ausgabe und Artikel zu einem Auftrag der Art „Zeitung“ (nur Artikel der Titelseite) → {issue, key, a, plan} oder null */
   #paperItem(ref) {
@@ -290,10 +302,11 @@ export class ImageGen {
         if (!issue?.id) continue;
         let missing = 0;
         try { for (const { a } of paperPlans(issue, this.g.stocks)) if (!a.gimg) missing++; } catch { continue; }
-        if (!missing) continue;
+        const refit = (issue.ts ?? 0) >= this.now() - REFIT_MS;   // Ausgaben der letzten 24 h: unpassende Motive neu
+        if (!missing && !refit) continue;
         out.open += missing;
         if (free <= 0) continue;
-        const q = this.onPaper(issue, { backfill: true });
+        const q = this.onPaper(issue, { backfill: true, refit });
         out.queued += q; free -= q;
       }
     }
@@ -553,11 +566,18 @@ export class ImageGen {
     const old = item.gimg;
     item.gimg = file;
     item.gtod = tod;
+    this.#setCap(item, () => newsPlanFor(item, this.g.stocks));
     this.g.metaDirty = true;
     if (old && old !== file) {
       try { this.db.prepare("UPDATE genimages SET status = 'verworfen', checkedBy = 'admin', reason = 'ersetzt', bytes = NULL WHERE kind = 'news' AND ref = ? AND status = 'ok' AND id != ?").run(String(item.id), id); } catch { /* egal */ }
     }
-    try { this.broadcast({ type: 'newsImg', id: item.id, gimg: file, gtod: tod }); } catch (e) { console.warn('[bildmodell]', e.message); }
+    try { this.broadcast({ type: 'newsImg', id: item.id, gimg: file, gtod: tod, gcap: item.gcap ?? null }); } catch (e) { console.warn('[bildmodell]', e.message); }
+  }
+  /** Bildunterschrift zum Foto (was es zeigt, photoCap); ohne passenden Text keine */
+  #setCap(x, planOf) {
+    let cap = null;
+    try { cap = photoCap(planOf()); } catch { /* ohne */ }
+    if (cap) x.gcap = cap; else delete x.gcap;
   }
 
   /**
@@ -568,14 +588,15 @@ export class ImageGen {
     const it = this.#paperItem(`${issueId}|${key}`);
     if (!it || sceneOf(promptFor(it.plan).prompt) !== scene) return false;
     const a = it.a, old = a.gimg;
-    if (old === file) return true;
+    if (old === file) { if (!a.gcap) this.#setCap(a, () => it.plan); return true; }
     a.gimg = file;
     a.gtod = tod;
+    this.#setCap(a, () => it.plan);
     this.g.metaDirty = true;
     if (old) {
       try { this.db.prepare("UPDATE genimages SET status = 'verworfen', checkedBy = 'admin', reason = 'ersetzt', bytes = NULL WHERE kind = 'zeitung' AND ref = ? AND status = 'ok' AND id != ?").run(`${issueId}|${key}`, id); } catch { /* egal */ }
     }
-    try { this.broadcast({ type: 'paperImg', id: issueId, key, gimg: file, gtod: tod }); } catch (e) { console.warn('[bildmodell]', e.message); }
+    try { this.broadcast({ type: 'paperImg', id: issueId, key, gimg: file, gtod: tod, gcap: a.gcap ?? null }); } catch (e) { console.warn('[bildmodell]', e.message); }
     return true;
   }
 
@@ -746,6 +767,7 @@ export class ImageGen {
       if (!it || it.a.gimg !== file) return;
       delete it.a.gimg;
       delete it.a.gtod;
+      delete it.a.gcap;
       this.g.metaDirty = true;
       try { this.broadcast({ type: 'paperImg', id: it.issue.id, key: it.key, gimg: null }); } catch (e) { console.warn('[bildmodell]', e.message); }
       return;
@@ -765,6 +787,7 @@ export class ImageGen {
       if (item?.gimg !== file) continue;
       delete item.gimg;
       delete item.gtod;
+      delete item.gcap;
       this.g.metaDirty = true;
       try { this.broadcast({ type: 'newsImg', id: item.id, gimg: null }); } catch (e) { console.warn('[bildmodell]', e.message); }
     }
@@ -806,7 +829,7 @@ export class ImageGen {
       if (!item?.gimg) continue;
       const sha = FILE_RE.exec(item.gimg)?.[1];
       const ok = sha && this.db.prepare("SELECT 1 FROM genimages WHERE sha256 = ? AND status = 'ok' AND bytes IS NOT NULL LIMIT 1").get(sha);
-      if (!ok) { delete item.gimg; delete item.gtod; this.g.metaDirty = true; }
+      if (!ok) { delete item.gimg; delete item.gtod; delete item.gcap; this.g.metaDirty = true; }
     }
     return n;
   }

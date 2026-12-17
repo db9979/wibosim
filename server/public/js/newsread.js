@@ -42,7 +42,7 @@ export function initNewsRead() {
     const n = findNews(String(m.id ?? ''));
     const fig = art?.querySelector('.ill-hero');
     if (!fig || !n) return;
-    const view = { ...n, gimg: m.gimg ?? undefined, gtod: m.gtod ?? undefined };
+    const view = { ...n, gimg: m.gimg ?? undefined, gtod: m.gtod ?? undefined, gcap: m.gcap ?? undefined };
     fig.innerHTML = illHtml(resized(newsPlan(view), 640, 300), { eager: true });
   });
   document.addEventListener('click', (e) => {

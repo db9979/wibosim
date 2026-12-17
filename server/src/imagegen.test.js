@@ -97,7 +97,7 @@ test('Auftrag mit b64_json: Bild gespeichert, an der Meldung, versandt und ausge
   assert.ok(n.gtod);
   assert.equal(w.g.metaDirty, true);
   const msg = w.sent.find((x) => x.type === 'newsImg');
-  assert.deepEqual({ ...msg }, { type: 'newsImg', id: n.id, gimg: n.gimg, gtod: n.gtod });
+  assert.deepEqual({ ...msg }, { type: 'newsImg', id: n.id, gimg: n.gimg, gtod: n.gtod, gcap: n.gcap ?? null });
   const g0 = m.gens()[0];
   assert.equal(g0.auth, 'Bearer sk-test-geheim-4711');
   assert.equal(g0.body.model, 'qwen-image-2.1');

@@ -127,6 +127,11 @@ für E-Ink (`einkPhoto`, jpeg-js), Bildunterschrift „KI-Bild: …“. Ohne Fot
   eigene Fotomotive (`foto:*`, z. B. Stellenabbau, Cyberangriff, Autowerk, Autohaus, Ladesäule, Kaffee und Kakao,
   Rüstungswerk, Goldbarren, Immobilien, Supermarktregal, Glasfaserbau, Güterbahnhof, Containerschiff, Pharmaproduktion).
   Gelesen werden die Texte nur zur Wahl; in die Beschreibung gelangt nur der feste englische Text des Motivs.
+  Seit 0.217.1: Marktberichte (Schlagzeile mit WIBO-10, Leitindex, Börse, Kurse, Punkte, Markt) behalten das Motiv der
+  Szene, denn ihr Text zählt meist nur Branchen auf (Fall: „Der WIBO-10 hebt ab“ zeigte Lkw, weil im Text Logistik stand).
+  Aus dem Text zählt nur der erste Satz. Die Bildunterschrift eines Fotos (`gcap`, `photoCap`) beschreibt das Motiv des
+  Fotos, nicht das der Zeichnung. Auch Fotos der Zeitung aus den letzten 24 h werden beim Nachholen ersetzt, wenn ihr Motiv
+  nicht mehr passt.
 - **Nachziehen:** Beim Nachholen (alle 5 Minuten, nur mit übrigem Kontingent) bekommen Meldungen der letzten 24 h
   (`REFIT_MS`), deren Foto nach der alten Wahl ein anderes Motiv zeigt, ein neues Foto. Ausgenommen sind Fotos, die die
   Spielleitung geprüft hat. `backfill()` meldet die Zahl als `refit`.

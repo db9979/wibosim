@@ -57,7 +57,8 @@ const mv = (x) => `<span class="${dirCls(x)}"><span aria-hidden="true">${arrow(x
 const rubrik = (t) => `<h3 class="pr-rubrik"><span>${esc(t)}</span></h3>`;
 /** Bildunterschrift aus der Bildbeschreibung (ohne „Illustration:“), dazu die Quelle (Foto vom Bildmodell: „KI-Bild“) */
 function caption(plan) {
-  const d = sceneLabel(plan).replace(/^Illustration:\s*/, '');
+  // Foto: was es zeigt (gcap vom Server, kann vom Motiv der Zeichnung abweichen), sonst die Beschreibung der Zeichnung
+  const d = plan?.gimg && genOn() && plan.gcap ? plan.gcap : sceneLabel(plan).replace(/^Illustration:\s*/, '');
   const src = plan?.gimg && genOn() ? 'KI-Bild: Redaktion' : 'Illustration: Redaktion';
   return `<figcaption class="zt-cap"><span>${esc(d.charAt(0).toUpperCase() + d.slice(1))}</span> <span class="zt-cap-src">${src}</span></figcaption>`;
 }
@@ -315,7 +316,7 @@ export function initPress({ render = () => {}, isOpen = () => false } = {}) {
     for (const list of [S.news, S.briefing?.news, S.company?.news]) {
       for (const n of list ?? []) {
         if (n.id !== m.id) continue;
-        if (m.gimg) { n.gimg = m.gimg; n.gtod = m.gtod; } else { delete n.gimg; delete n.gtod; }
+        if (m.gimg) { n.gimg = m.gimg; n.gtod = m.gtod; if (m.gcap) n.gcap = m.gcap; else delete n.gcap; } else { delete n.gimg; delete n.gtod; delete n.gcap; }
         hit = true;
       }
     }
@@ -327,7 +328,7 @@ export function initPress({ render = () => {}, isOpen = () => false } = {}) {
     if (!x || x.id !== m.id || typeof m.key !== 'string') return;
     const a = m.key === 'lead' ? x.lead : x[m.key];
     if (!a || typeof a !== 'object') return;
-    if (m.gimg) { a.gimg = m.gimg; a.gtod = m.gtod; } else { delete a.gimg; delete a.gtod; }
+    if (m.gimg) { a.gimg = m.gimg; a.gtod = m.gtod; if (m.gcap) a.gcap = m.gcap; else delete a.gcap; } else { delete a.gimg; delete a.gtod; delete a.gcap; }
     rerender();
   });
   // Fotos am Gerät an- oder abgeschaltet: Titelseite neu

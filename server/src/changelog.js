@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.217.1', date: '2026-12-17', title: 'Zeitungsfoto passt zum Marktbericht', items: [
+    { type: 'fix', text: 'Marktberichte wie „Der WIBO-10 hebt ab“ zeigen wieder ein Börsenmotiv statt Lkw auf der Autobahn: Branchen, die nur im Text aufgezählt werden, bestimmen das Foto nicht mehr.' },
+    { type: 'besser', text: 'Für das Motiv zählt aus dem Artikeltext nur noch der erste Satz.' },
+    { type: 'fix', text: 'Die Bildunterschrift unter einem KI-Bild beschreibt jetzt, was das Foto zeigt.' },
+    { type: 'besser', text: 'Unpassende Zeitungsfotos der letzten 24 Stunden werden automatisch neu erzeugt.' },
+  ] },
   {
     version: '0.217.0', date: '2026-12-17', title: 'Fotos der Firmensitze',
     items: [
