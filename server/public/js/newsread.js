@@ -8,6 +8,7 @@ import { icon } from './icons.js';
 import { logo } from './logos.js';
 import { newsTextHtml } from './press.js';
 import { illHtml, newsPlan, resized } from './art/ill.js';
+import { on } from './net.js';
 
 /** Meldung nach Kennung in allen bekannten Listen suchen */
 function findNews(id) {
@@ -29,11 +30,21 @@ export function openNewsRead(n) {
     ${aff.length ? `<div class="n-aff ill-rd-aff" aria-label="Betroffene Werte">${aff.slice(0, 8).map((x) => `<button type="button" class="n-affb" data-act="sym" data-sym="${esc(x)}">${logo(x, { size: 16 })}${esc(x)}</button>`).join('')}${aff.length > 8 ? `<span class="muted small">+${int(aff.length - 8)}</span>` : ''}</div>` : ''}
   </article>`;
   const m = openModal(html, { wide: true, cls: 'ill-modal' });
+  m.el.querySelector('.ill-read')?.setAttribute('data-nid', String(n.id ?? ''));
   m.el.addEventListener('click', (e) => { if (e.target.closest('[data-act="sym"]')) m.close(); });
   return m;
 }
 
 export function initNewsRead() {
+  // Foto vom Bildmodell nachgereicht oder verworfen: Titelbild im offenen Lesemodus tauschen (press.js aktualisiert die Listen)
+  on('newsImg', (m) => {
+    const art = document.querySelector(`.ill-read[data-nid="${CSS.escape(String(m.id ?? ''))}"]`);
+    const n = findNews(String(m.id ?? ''));
+    const fig = art?.querySelector('.ill-hero');
+    if (!fig || !n) return;
+    const view = { ...n, gimg: m.gimg ?? undefined, gtod: m.gtod ?? undefined };
+    fig.innerHTML = illHtml(resized(newsPlan(view), 640, 300), { eager: true });
+  });
   document.addEventListener('click', (e) => {
     const a = e.target.closest('[data-act="newsRead"]');
     if (!a) return;

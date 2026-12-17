@@ -45,6 +45,7 @@ import { installOpsDesk } from './routes/opsdesk.js';
 import { installWerkstatt } from './routes/werkstatt.js';
 import { installPush } from './routes/push.js';   // Team App: Web Push (/api/push/*, /api/admin/push)
 import { installImages } from './routes/images.js';   // eigene Bilder: Avatare und Firmenlogos (/img/*, /api/img/*)
+import { installImageGen } from './routes/imagegen.js';   // Bildmodell: Fotos zu Meldungen (/img/gen/*, /api/admin/imagegen)
 import { installPlayers } from './routes/players.js';   // Spielersuche und Vorschläge (/api/players/search)
 import { installEink } from './routes/eink.js';       // E-Ink-Infomonitor: Geräte-API, Kopplung, Vorschau, Firmware (/api/device/*, /api/eink/*)
 import { installDiag, httpTimer } from './routes/diag.js';
@@ -170,6 +171,7 @@ ctx.dat = installData({ app, game, store, auth, admin, wrap, ACTIONS, READ_ONLY,
   onlineIds: () => [...clients.values()].map((c) => c.playerId), limits: { auth: ctx.limits.authLimit, api: ctx.limits.apiLimit } });
 installPush(app, ctx);       // Team App: Web Push (Abos, Test-Push, Admin-Karte)
 installImages(app, ctx);     // eigene Bilder: Hochladen, Auslieferung, Moderation
+installImageGen(app, ctx);   // Bildmodell: Fotos zu Meldungen, Admin-Bereich „Bildmodell“
 installPlayers(app, ctx);    // Spielersuche und Vorschläge für Namensfelder (nach den Bildern: „Avatar vorhanden“)
 installEink(app, ctx);       // E-Ink-Infomonitor (Xteink X3): Geräte, Kopplung, Bilder, Firmware
 installDiag(app, ctx);       // Diagnose-Export für die Spielleitung, Browser-Fehler

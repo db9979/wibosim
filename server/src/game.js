@@ -574,6 +574,7 @@ export class Game {
     if (this.news.length > 100) this.news.pop();
     this.metaDirty = true;
     this.broadcast({ type: 'news', news: n });
+    try { this.imagegen?.onNews(n); } catch (e) { console.warn('[bildmodell]', e.message); }   // Foto vom Bildmodell bestellen (imagegen.js; sonst gezeichnetes Bild)
     this.rivals.onNews(n);
     if (!wb) {
       this.ipo?.onNews(n);

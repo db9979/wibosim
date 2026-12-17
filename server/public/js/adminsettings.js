@@ -76,7 +76,7 @@ const SET_CATS = [
   ['unlock', 'Freischaltungen', 'key', ['Freischaltungen']],
   ['rivals', 'Rivalen', 'swords', ['Rivalen']],
   ['safety', 'Aufsicht & Sicherheit', 'shield', ['Börsenaufsicht', 'Bot-Erkennung', 'KI-Agenten (MCP)', 'Mehrfachkonten', 'Eigene Bilder']],
-  ['news', 'Nachrichten & KI', 'news', ['Nachrichten', 'KI-Auswertung', 'KI-Funktionen', 'KI-Stil']],
+  ['news', 'Nachrichten & KI', 'news', ['Nachrichten', 'KI-Auswertung', 'KI-Funktionen', 'KI-Stil', 'Bildmodell']],
   ['energy', 'Energiedaten', 'bolt', ['Energiedaten']],
   ['mail', 'E-Mail', 'mail', ['E-Mail']],
   ['upkeep', 'Datenpflege & Betrieb', 'archive', ['Datenpflege', 'Sicherung außer Haus', 'Ausfall-Meldungen', 'Netz', 'Update-Fenster', 'Push-Benachrichtigungen' /* Team App */, 'reMarkable']],

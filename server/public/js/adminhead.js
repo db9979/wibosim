@@ -218,6 +218,16 @@ export function areaHead(sec) {
     ], st?.breaker?.open ? { title: 'Sicherung des Sprachmodells ausgelöst', text: 'Alle Texte kommen gerade aus Vorlagen. Verbindung testen und Sicherung zurücksetzen.', urgent: true, go: ki ? null : { sec: 'ki' }, btn: 'KI-Leitstand' }
       : ps.noText ? { title: `${int(ps.noText)} ${plural(ps.noText, 'Text', 'Texte')} ohne Ergebnis aus der Offline-Textmaschine`, text: ki ? 'Betroffene Zwecke stehen oben in der Liste.' : 'Zweck in der Liste wählen und die Vorschau prüfen.', urgent: true, go: ki ? { sec: 'werkstatt' } : null, btn: 'Text-Werkstatt' } : null);
   }
+  if (sec === 'bild') {
+    const st = A.bild?.status;
+    const state = !st ? '…' : !st.configured ? 'nicht eingerichtet' : !st.on ? 'aus' : st.breaker.open ? 'Sicherung ausgelöst' : 'an';
+    return adHead([
+      adKpi('Bildmodell', esc(state), st?.model ? esc(st.model) : '', st?.breaker?.open ? 'urgent' : ''),
+      adKpi('Bilder', st ? int(st.stats.ok) : '…', st ? `${int(st.stats.failed)} Fehler · ${int(st.stats.rejected)} verworfen seit Start` : '', st?.stats?.failed ? 'urgent' : ''),
+      adKpi('Diese Stunde', st ? `${int(st.usedHour)} / ${int(st.perHour)}` : '…', st ? `${int(st.queue)} in der Warteschlange` : ''),
+    ], st?.breaker?.open ? { title: 'Sicherung des Bildmodells ausgelöst', text: st.stats.lastError ?? 'Das Bildmodell antwortet nicht – bis zum Ablauf bleiben die gezeichneten Bilder.', urgent: true }
+      : st && !st.configured ? { title: 'Bildmodell noch nicht eingerichtet', text: 'Endpunkt und Modell unter „Einstellungen“ in diesem Bereich eintragen.' } : null);
+  }
   if (sec === 'bugs') {
     return adHead([
       adKpi('Offen', bg ? int(bg.open) : '…', bg ? `${int(bg.total)} gesamt` : '', bg?.open ? 'urgent' : ''),

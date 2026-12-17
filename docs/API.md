@@ -1187,6 +1187,23 @@ WebP: RIFF-Länge = Dateilänge, keine Animation, keine Metadaten), Abmessungen 
 WebSocket: `hello.imgs` und Rundruf `{type: 'imgs', imgs: {av: {Spielername: Datei}, logo: {Symbol: Datei}}}`, sobald sich sichtbare Bilder ändern.
 Einstellungen (Gruppe „Eigene Bilder“): `imgEnabled`, `imgAvatarReview`, `imgChangeHours`, `imgDailyMax`, `imgQueueMax`.
 
+## Bildmodell: Fotos zu Meldungen (`src/imagegen.js`, `src/routes/imagegen.js`)
+
+Ausführlich in [BILDMODELL.md](BILDMODELL.md). Ohne Bildmodell, bei Fehlern und nach dem Verwerfen zeigt das Spiel die gezeichneten Bilder.
+
+| Route | Zweck |
+|---|---|
+| `GET /img/gen/<sha256>.jpg` | Foto ausliefern (960 × 540, JPEG). Fester `Content-Type: image/jpeg`, `nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Cache-Control: public, max-age=31536000, immutable`. Verworfene und gelöschte Bilder: 404. |
+| `GET /api/admin/imagegen` | Admin: `{status, counts, gallery}` – Zustand (an/aus, eingerichtet, Modellname, Größe, Arten, Prüfmodell, Warteschlange, Stundenbudget, Sicherung, Zahlen seit Start, letzter Fehler ohne Geheimnisse) und die letzten Bilder (Art, Meldung, Beschreibung, Status `ok`/`verworfen`/`fehler`, Prüfung `auto`/`admin`, Grund, Dauer). Nie der Schlüssel. |
+| `POST /api/admin/imagegen/test` | Admin: Testbild aus neutraler Beschreibung → `{ok, file, ms, error}` (auch bei ausgeschaltetem Bildmodell; zählt aufs Stundenbudget) |
+| `POST /api/admin/imagegen/:id` | Admin: `{op: 'reject', reason}` verwirft ein Bild (Meldung zeigt wieder das gezeichnete), `{op: 'regen'}` bestellt ein neues mit anderer Bildaufteilung |
+
+WebSocket: Rundruf `{type: 'newsImg', id, gimg, gtod}` sobald ein Foto zu einer Meldung fertig ist, `{type: 'newsImg', id, gimg: null}` nach dem Verwerfen.
+Meldungen (`news`) tragen dann `gimg` (`<sha256>.jpg`) und `gtod` (Tageszeit/Wetter der Beschreibung, für die Wetterebene).
+Einstellungen (Abschnitt `news`, Gruppe „Bildmodell“): `bildOn`, `bildUrl`, `bildModel`, `bildKey` (geheim, maskiert), `bildSize`, `bildPerHour`,
+`bildTimeoutSec`, `bildNews`, `bildZeitung`, `bildFirmen`, `bildOrte` (die letzten drei folgen), `bildCheckModel`, `bildCheckUrl`.
+Umgebung als Startwerte: `IMAGE_LLM_URL`, `IMAGE_LLM_MODEL`, `IMAGE_LLM_KEY`.
+
 ## Spielersuche und Vorschläge (`src/playersearch.js`, `src/routes/players.js`)
 
 `GET /api/players/search?q=&for=clan|battle|dm|friend|profile` – angemeldet (`Authorization: Bearer …`), `Cache-Control: private, no-store`.

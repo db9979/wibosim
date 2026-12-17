@@ -699,6 +699,15 @@ body.admin .mainnav { flex-wrap: wrap; overflow-x: visible; }
 .adm-status:not(:empty) { margin-bottom: 10px; }
 /* Admin, übrige Bereiche im selben Stil (Ereignisse, Turniere, Logos, Spieler, Protokoll) */
 .adm-tiles-s { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+/* Admin „Bildmodell“ (adminbild.js): Galerie der erzeugten Fotos, Testbild */
+.bild-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }
+.bild-pic { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; background: var(--panel3); }
+.bild-gone { display: grid; place-items: center; color: var(--muted); font-size: 13px; border: 1px dashed var(--line); }
+.bild-t { overflow-wrap: anywhere; }
+.bild-prompt summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; }
+.bild-prompt p { overflow-wrap: anywhere; margin-top: 4px; }
+.bild-test { margin: 10px 0 0; max-width: 480px; }
+.bild-test img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; }
 .adm-tile.tall { grid-row: span 2; }
 @media (max-width: 620px) { .adm-tile.tall { grid-row: auto; } }
 .adm-tile .grid2 { grid-template-columns: minmax(0, 1fr); }

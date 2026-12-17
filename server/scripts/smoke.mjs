@@ -45,7 +45,7 @@ const { chromium, devices } = pw;
 const T0 = Date.now();
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const GAME_VIEWS = ['heute', 'markt', 'handeln', 'depot', 'termine', 'parlament', 'battles', 'clans', 'gruender', 'fortschritt', 'community', 'post', 'news', 'hilfe', 'mehr'];
-const ADMIN_SECS = ['overview', 'settings', 'players', 'control', 'moderation', 'bots', 'ki', 'werkstatt', 'bugs', 'data', 'log'];
+const ADMIN_SECS = ['overview', 'settings', 'players', 'control', 'moderation', 'bots', 'ki', 'bild', 'werkstatt', 'bugs', 'data', 'log'];
 // Unter-Reiter, die der Admin-Schritt zusätzlich auf Querscrollen und Tippziele prüft
 const ADMIN_SUBS = { control: ['events', 'econ', 'rivals', 'tours', 'marks', 'firms', 'reset'], log: ['backup', 'ops', 'audit'] };
 const DEVS = [['desk', { viewport: { width: 1440, height: 900 } }], ['phone', { ...devices['iPhone 13'] }]].filter(([k]) => !a.only || a.only === k);

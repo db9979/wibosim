@@ -851,6 +851,21 @@ const NEWS_SCHEMA = {
   llmBreakerSec:     [num('LLM_BREAKER_SEC', 60), { group: 'KI-Auswertung', label: 'Erste Sperrzeit nach Auslösen (verdoppelt sich bis 30 min)', unit: 's', min: 5, max: 1800 }],
   llmRetry:          [process.env.LLM_RETRY !== 'off', { group: 'KI-Auswertung', label: 'Nach einer Ablehnung durch die Prüfung einmal mit dem Grund als Hinweis neu fragen (gleiche Prüfung, zählt aufs Stundenbudget des Zwecks)' }],
   llmRetryQueueMax:  [num('LLM_RETRY_QUEUE_MAX', 2), { group: 'KI-Auswertung', label: 'Zweiter Versuch für Hintergrundtexte nur, solange höchstens so viele Anfragen warten', unit: 'Anfragen', min: 0, max: 100 }],
+  // Bildmodell (imagegen.js, docs/BILDMODELL.md): Fotos zu Meldungen von einem Bildmodell (OpenAI-kompatibel, /images/generations);
+  // ohne Modell, bei Fehlern oder nach einer Ablehnung bleibt das gezeichnete Bild
+  bildOn:            [!!process.env.IMAGE_LLM_URL, { group: 'Bildmodell', label: 'Bilder zu Meldungen von einem Bildmodell erzeugen lassen (sonst und als Ersatz: gezeichnete Bilder)' }],
+  bildUrl:           [process.env.IMAGE_LLM_URL ?? '', { group: 'Bildmodell', label: 'Endpunkt des Bildmodells (OpenAI-kompatibel, z. B. http://192.168.178.171:4000/v1)', pattern: /^$|^https?:\/\/[^\s]+$/i, url: true }],
+  bildModel:         [process.env.IMAGE_LLM_MODEL ?? 'qwen-image-2.1', { group: 'Bildmodell', label: 'Modellname des Bildmodells', maxLen: 120 }],
+  bildKey:           [process.env.IMAGE_LLM_KEY ?? '', { group: 'Bildmodell', label: 'API-Schlüssel des Bildmodells (leer, wenn keiner nötig ist)', secret: true }],
+  bildSize:          ['1024x576', { group: 'Bildmodell', label: 'Angefragte Bildgröße (gespeichert wird immer 960 × 540)', enum: { '1024x576': '1024 × 576 (16:9, Standard)', '1280x720': '1280 × 720 (16:9)', '1344x768': '1344 × 768 (16:9)', '1664x928': '1664 × 928 (16:9, groß)', '1024x1024': '1024 × 1024 (quadratisch, wird zugeschnitten)' } }],
+  bildPerHour:       [30, { group: 'Bildmodell', label: 'Höchstens so viele Anfragen ans Bildmodell', unit: 'je Std.', min: 1, max: 600 }],
+  bildTimeoutSec:    [120, { group: 'Bildmodell', label: 'Zeitlimit je Bild', unit: 's', min: 10, max: 600 }],
+  bildNews:          [true, { group: 'Bildmodell', label: 'Bilder für Meldungen der Nachrichtenliste' }],
+  bildZeitung:       [false, { group: 'Bildmodell', label: 'Bilder für die Zeitung (folgt – noch ohne Wirkung)' }],
+  bildFirmen:        [false, { group: 'Bildmodell', label: 'Bilder für Firmensitze (folgt – noch ohne Wirkung)' }],
+  bildOrte:          [false, { group: 'Bildmodell', label: 'Bilder für Karte und Orte (folgt – noch ohne Wirkung)' }],
+  bildCheckModel:    ['', { group: 'Bildmodell', label: 'Prüfmodell mit Bildverständnis (prüft jedes Bild auf Schrift, Logos, Flaggen, echte Personen, Gewalt; leer = keine automatische Prüfung)', maxLen: 120 }],
+  bildCheckUrl:      ['', { group: 'Bildmodell', label: 'Endpunkt des Prüfmodells (leer = derselbe wie beim Bildmodell, gleicher Schlüssel)', pattern: /^$|^https?:\/\/[^\s]+$/i, url: true }],
 };
 
 // Echte Energiedaten (energydata.js, energy.js): Strom und Gas in Deutschland setzen langsam die Richtung für Energie-,

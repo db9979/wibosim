@@ -10,6 +10,7 @@ import { initVersion } from './version.js';
 import { esc, $, $$, num } from './util.js';
 import { initOps, opsHtml, loadOps, opsClick, opsSubmit, opsInput } from './adminops.js';
 import { initWerk, werkHtml, loadWerk, werkClick, werkSubmit, werkInput, werkChange } from './adminwerk.js';
+import { initBild, bildHtml, loadBild, bildClick, bildInput } from './adminbild.js';   // Bildmodell: Fotos zu Meldungen
 import { initEvtAdmin, loadEvtAdmin } from './adminevt.js';
 import { initLettersAdmin } from './adminexp.js';
 import { initImagesAdmin } from './adminimg.js';
@@ -44,6 +45,7 @@ async function renderSection() {
   else if (A.sec === 'bots') { el.innerHTML = botsHtml(); loadBots(); loadMulti().then(() => { if (A.sec === 'bots') refreshHead(); }); }
   else if (A.sec === 'ki') { el.innerHTML = head + opsHtml(); loadOps(); }
   else if (A.sec === 'werkstatt') { el.innerHTML = head + werkHtml(); loadWerk(); }
+  else if (A.sec === 'bild') { el.innerHTML = head + bildHtml(); loadBild(); }
   else if (A.sec === 'data') { el.innerHTML = dataHtml(); loadData(); }
 }
 
@@ -78,6 +80,7 @@ document.addEventListener('click', async (e) => {
   const act = a.dataset.a;
   if (act.startsWith('ops')) { opsClick(act, a); return; }
   if (act.startsWith('werk')) { werkClick(act, a); return; }
+  if (act.startsWith('bild')) { bildClick(a); return; }
   if (act === 'adMore') { A.more[a.dataset.k] = !A.more[a.dataset.k]; render(); return; }   // gekürzte Liste auf- oder zuklappen
   if (act === 'plView') { A.pView = a.dataset.v; render(); return; }
   if (act === 'saveSettings') saveSettings();
@@ -153,6 +156,7 @@ document.addEventListener('submit', async (e) => {
 document.addEventListener('input', (e) => {
   if (opsInput(e)) return;
   if (werkInput(e)) return;
+  if (bildInput(e)) return;
   if (e.target.id === 'pFilter') { A.filter = e.target.value; render(); }
   else if (e.target.id === 'nSent') $('#nSentV').textContent = num(Number(e.target.value), 1);
   else if (e.target.id === 'oilSize') { const v = Number(e.target.value); $('#oilSizeV').textContent = `${v > 0 ? '+' : v < 0 ? '−' : '±'}${num(Math.abs(v), 2)}`; }
@@ -177,6 +181,7 @@ initTheme();
 initVersion();
 initOps(() => A.sec === 'ki');
 initWerk(() => A.sec === 'werkstatt');
+initBild(() => A.sec === 'bild');
 initDataAdmin();
 initEvtAdmin();
 initLettersAdmin();
