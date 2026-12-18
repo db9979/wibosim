@@ -292,3 +292,39 @@ test('Motive: Schalter aus, ohne Spiel, Stundenbudget mit Reserve, Fehlerpause',
   assert.ok(jobsOf(bad.gen).some((j) => failed.has(j.ref)), 'nach der Pause wieder');
   bad.gen.stop();
 });
+
+test('Übersicht je Bildart: Abdeckung, neue Fotos, Ablehnungen und Fehler mit häufigstem Grund, nie der Schlüssel', async () => {
+  const m = await mockModel();
+  const { gen } = world({}, m);
+  gen.backfill({ force: true });
+  await gen.drain();
+  const ins = gen.db.prepare("INSERT INTO genimages (key, kind, ref, sha256, bytes, prompt, status, checkedBy, reason, created, ms, variant, tod) VALUES (?, 'motive', ?, '', NULL, 'p', ?, ?, ?, ?, 0, 0, 'day')");
+  for (let i = 0; i < 6; i++) ins.run(`a${i}`, `motiv|x:y${i}`, 'verworfen', 'auto', 'Schrift im Bild', T0 - 3_600_000);
+  ins.run('b0', 'motiv|x:z', 'fehler', null, `HTTP 500 mit ${KEY}`, T0 - 3_600_000);
+  ins.run('c0', 'motiv|x:alt', 'fehler', null, 'uralt', T0 - 30 * 86_400_000);
+  ins.run('d0', 'motiv|x:w', 'verworfen', 'admin', 'von Hand', T0);
+  ins.run('d1', 'motiv|x:v', 'verworfen', 'admin', 'ersetzt', T0);
+  const ov = gen.adminView().overview;
+  assert.deepEqual(ov.map((r) => r.kind), ['news', 'zeitung', 'firmen', 'orte', 'personen', 'szenen', 'motive']);
+  const mo = ov.find((r) => r.kind === 'motive');
+  assert.equal(mo.label, 'Motive');
+  assert.ok(mo.on);
+  assert.ok(mo.total > 0 && mo.withPhoto > 0 && mo.missing === mo.total - mo.withPhoto);
+  assert.equal(mo.photos, m.gens().length);
+  assert.equal(mo.made24, mo.photos, 'alle in den letzten 24 Stunden');
+  assert.equal(mo.rejected7, 6);
+  assert.deepEqual(mo.topReject, { text: 'Schrift im Bild', n: 6 });
+  assert.equal(mo.failed7, 1, 'ältere Fehler zählen nicht');
+  assert.equal(mo.discarded, 1, 'ersetzte zählen nicht als verworfen');
+  assert.ok(['vollständig', 'wird aufgefüllt'].includes(mo.note), `wenige Ablehnungen neben vielen Fotos: ${mo.note}`);
+  // dieselben Ablehnungen, aber kaum neue Fotos in der Woche: Häufung
+  gen.db.prepare("UPDATE genimages SET created = ? WHERE kind = 'motive' AND status = 'ok'").run(T0 - 10 * 86_400_000);
+  const mo2 = gen.adminView().overview.find((r) => r.kind === 'motive');
+  assert.equal(mo2.made24, 0);
+  assert.equal(mo2.note, 'Prüfmodell lehnt viel ab');
+  const off = ov.find((r) => r.kind === 'firmen');
+  assert.equal(off.on, false);
+  assert.equal(off.note, 'ausgeschaltet');
+  assert.ok(!JSON.stringify(gen.adminView().overview).includes(KEY), 'nie der Schlüssel in der Übersicht');
+  assert.match(mo.topError.text, /^HTTP 500/);
+});

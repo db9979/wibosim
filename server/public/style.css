@@ -9852,3 +9852,10 @@ body.rmh-on .toasts { bottom: calc(max(16px, var(--safe-b)) + var(--rmh-h, 140px
   .rmh-drawer .rmb-btns .btn { min-height: 40px; }
   .rmh-d-foot .linkish { min-height: 40px; }
 }
+
+/* Admin Bildmodell: Übersicht je Bildart */
+.bo-h { margin: .8rem 0 .3rem; }
+.bo-t td, .bo-t th { white-space: nowrap; }
+.bo-t td:last-child { white-space: normal; }
+.bo-bar { display: inline-block; width: 4.5rem; height: .5rem; border-radius: 3px; background: var(--line, #ddd); vertical-align: middle; overflow: hidden; }
+.bo-bar > span { display: block; height: 100%; background: var(--up, #2e8b57); }

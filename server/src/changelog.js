@@ -2,6 +2,10 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.223.0', date: '2026-12-18', title: 'Bildmodell: Übersicht je Bildart', items: [
+    { type: 'neu', text: 'Admin, Bildmodell: Tabelle je Bildart mit Fortschrittsbalken (mit Foto von gesamt), fehlenden Fotos, Fotos insgesamt, neuen der letzten 24 Stunden, Ablehnungen und Fehlern der letzten 7 Tage samt häufigstem Grund und von Hand verworfenen.' },
+    { type: 'neu', text: 'Spalte „Stand“ sagt in Worten, wo es hakt: vollständig, wird aufgefüllt, wartet auf Budget oder Nachtlauf, Prüfmodell lehnt viel ab, viele Fehler oder ausgeschaltet. Klick auf eine Art öffnet sie in der Galerie.' },
+  ] },
   { version: '0.222.0', date: '2026-12-18', title: 'Fotos für Pressemitteilungen, Posteingang und Gesetze', items: [
     { type: 'neu', text: 'Pressemitteilungen der Firmen, Nachrichten im Posteingang und Gesetzesvorlagen zeigen jetzt ein Foto vom Bildmodell statt der Zeichnung: ein Foto je Bildmotiv, das alle Texte mit diesem Motiv teilen.' },
     { type: 'neu', text: 'Zuerst kommen die Motive aktueller Pressemitteilungen und Gesetze, den Rest holt der Nachtlauf nach. Bis ein Foto da ist, bleibt die Zeichnung.' },

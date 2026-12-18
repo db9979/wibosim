@@ -72,12 +72,43 @@ function statusBody() {
     ${st.budget || st.breaker || st.dropped ? `<p class="small muted">Ausgelassen: ${int(st.budget)} wegen Stundenbudget, ${int(st.breaker)} wegen Sicherung, ${int(st.dropped)} verfallen.</p>` : ''}
     ${backfillLine(s)}
     ${nightLine(s.night)}
-    ${s.firmen ? `<p class="small muted">Firmensitze: <b>${int(s.firmen.withPhoto)} von ${int(s.firmen.total)}</b> mit Foto (ein Tagfoto je Firma zum aktuellen Zustand, jede Firma mit eigenem Gebäude).</p>` : ''}
-    ${s.orte ? `<p class="small muted">Orte: <b>${int(s.orte.withPhoto)} von ${int(s.orte.total)}</b> mit Foto (drei Ansichten je Region, ein Ortsbild je Stadt mit Firmensitz).</p>` : ''}
-    ${s.personen ? `<p class="small muted">Personen: <b>${int(s.personen.withPhoto)} von ${int(s.personen.total)}</b> mit Foto (ernst, freundlich und besorgt je Person${s.personen.edits ? '' : '; das Bildmodell kann gerade keine Bilder bearbeiten, alle Stimmungen zeigen das ernste Foto'}).</p>` : ''}
-    ${s.szenen?.total ? `<p class="small muted">Szenen: <b>${int(s.szenen.withPhoto)} von ${int(s.szenen.total)}</b> mit Foto (laufender Protest, Alltag je Art und Jahreszeit, wahrscheinliche Proteste; gleiche Kombination, gleiches Foto).</p>` : ''}
-    ${s.motive?.total ? `<p class="small muted">Motive: <b>${int(s.motive.withPhoto)} von ${int(s.motive.total)}</b> mit Foto, davon gerade gezeigt ${int(s.motive.currentWithPhoto)} von ${int(s.motive.current)} (Pressemitteilungen, Posteingang, Gesetzesvorlagen; je Szenenmotiv ein Foto).</p>` : ''}
+    ${overviewHtml(data.overview, s)}
     <p class="small muted">Bilder für: ${kinds.map(([k, l]) => `${esc(l)} ${s.kinds[k] ? '<b>an</b>' : 'aus'}`).join(' · ')}. Ohne Bildmodell, bei Fehlern und nach dem Verwerfen zeigt das Spiel die gezeichneten Bilder.</p>`;
+}
+
+/**
+ * Übersicht je Bildart: mit Foto / gesamt, fehlend, Fotos insgesamt, neu in 24 Stunden, Ablehnungen und Fehler der letzten
+ * 7 Tage (häufigster Grund im Hinweis), von Hand verworfen, Zustand in Worten. Klick auf die Art filtert die Galerie.
+ */
+function overviewHtml(rows, s) {
+  if (!Array.isArray(rows) || !rows.length) return '';
+  const pct = (r) => (r.total ? Math.round((100 * r.withPhoto) / r.total) : null);
+  const bar = (r) => {
+    const p = pct(r);
+    if (p == null) return '<span class="muted">–</span>';
+    return `<span class="bo-bar" title="${p} %"><span style="width:${p}%"></span></span> ${int(r.withPhoto)} / ${int(r.total)}`;
+  };
+  const why = (x, n) => (x ? ` title="${esc(`Häufigster Grund (${int(x.n)}×): ${x.text}`)}"` : '') + (n ? ' class="down"' : '');
+  const extra = (r) => (r.kind === 'personen' && s.personen && s.personen.edits === false ? ' Für die Stimmungen freundlich und besorgt kann ein eigenes Bildmodell für Bearbeitung eingetragen werden.' : '');
+  const body = rows.map((r) => `<tr${r.on ? '' : ' class="muted"'}>
+      <th scope="row"><button type="button" class="linkish" data-a="bildKind" data-kind="${esc(r.kind)}" title="In der Galerie zeigen">${esc(r.label)}</button></th>
+      <td>${r.on ? bar(r) : 'aus'}</td>
+      <td>${r.missing == null ? '–' : int(r.missing)}</td>
+      <td>${int(r.photos)}</td>
+      <td>${int(r.made24)}</td>
+      <td${why(r.topReject, r.note === 'Prüfmodell lehnt viel ab')}>${int(r.rejected7)}</td>
+      <td${why(r.topError, r.note === 'viele Fehler' || (r.kind === 'personen' && r.failed7 > 0))}>${int(r.failed7)}</td>
+      <td>${int(r.discarded)}</td>
+      <td class="small">${esc(r.note)}${extra(r) ? `.<span class="muted">${esc(extra(r))}</span>` : ''}</td>
+    </tr>`).join('');
+  const reasons = rows.flatMap((r) => [r.topReject && r.rejected7 >= 3 ? `${r.label}, abgelehnt: ${r.topReject.text}` : null, r.topError && r.failed7 >= 3 ? `${r.label}, Fehler: ${r.topError.text}` : null]).filter(Boolean);
+  return `<h4 class="bo-h">Übersicht je Bildart</h4>
+    <div class="scroll-x"><table class="small bo-t">
+      <thead><tr><th scope="col">Art</th><th scope="col">Mit Foto</th><th scope="col">Fehlt</th><th scope="col">Fotos gesamt</th><th scope="col">Neu (24 h)</th><th scope="col">Abgelehnt (7 T.)</th><th scope="col">Fehler (7 T.)</th><th scope="col">Verworfen</th><th scope="col">Stand</th></tr></thead>
+      <tbody>${body}</tbody>
+    </table></div>
+    ${reasons.length ? `<p class="small muted">Häufigste Gründe: ${reasons.map((x) => esc(x)).join(' · ')}</p>` : ''}
+    <p class="small muted">„Mit Foto“ zählt, was das Spiel gerade zeigt bzw. zeigen will; „Fotos gesamt“ alle gespeicherten. Klick auf eine Art zeigt sie in der Galerie.</p>`;
 }
 
 /** Nachtlauf: Fenster ohne Stundengrenze (bildNachtVon bis bildNachtBis), ob er gerade läuft, Ergebnis des letzten */

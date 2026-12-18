@@ -82,6 +82,8 @@ export const NIGHT_TICK = 60_000;
 export const NIGHT_BATCH = 20;
 const BACKFILL_RESERVE = 0.25;
 export const BACKFILL_RETRY_MS = 6 * HOUR;
+/** Bildarten als Gruppe (Übersicht) */
+export const KIND_GROUP = { news: 'Meldungen', zeitung: 'Zeitung', firmen: 'Firmensitze', orte: 'Orte', personen: 'Personen', szenen: 'Szenen', motive: 'Motive' };
 export const KIND_LABEL = { news: 'Meldung', zeitung: 'Zeitung', firmen: 'Firmensitz', orte: 'Ort', personen: 'Person', szenen: 'Szene', motive: 'Motiv', test: 'Testbild' };
 /** Ansichten einer Region in Worten (Galerie) */
 export const VIEW_LABEL = { landschaft: 'Landschaft', ort: 'Ort', wirtschaft: 'Wirtschaft' };
@@ -1000,6 +1002,66 @@ export class ImageGen {
         avgMs: this.stats.msN ? Math.round(this.stats.msSum / this.stats.msN) : null, lastError: this.stats.lastError, lastErrorAt: this.stats.lastErrorAt, lastOkAt: this.stats.lastOkAt },
     };
   }
+  /**
+   * Übersicht je Bildart für die Spielleitung: an/aus, Abdeckung (mit Foto / gesamt, soweit zählbar), Fotos insgesamt, neue der
+   * letzten 24 Stunden, Ablehnungen des Prüfmodells und Fehler der letzten 7 Tage mit dem häufigsten Grund, von Hand verworfene,
+   * Hinweis, wo es hakt. → [{kind, label, on, total, withPhoto, missing, photos, made24, rejected7, failed7, discarded, topReject, topError, note}]
+   */
+  overview() {
+    const c = this.c, t = this.now(), d1 = t - 86_400_000, d7 = t - 7 * 86_400_000;
+    const cover = {};
+    const safe = (f) => { try { return f(); } catch { return null; } };
+    cover.news = safe(() => { const l = (this.g.news ?? []).filter((n) => n?.title); return { total: l.length, withPhoto: l.filter((n) => n.gimg).length }; });
+    cover.zeitung = safe(() => {
+      let total = 0, withPhoto = 0;
+      for (const issue of this.g.press?.issues ?? []) for (const { a } of paperPlans(issue, this.g.stocks)) { total++; if (a.gimg) withPhoto++; }
+      return { total, withPhoto };
+    });
+    cover.firmen = safe(() => this.#hqCount());
+    cover.orte = safe(() => this.#placeCount());
+    cover.personen = safe(() => this.person.count());
+    cover.szenen = safe(() => this.scn.count());
+    cover.motive = safe(() => this.mot.count());
+    const agg = new Map();
+    for (const r of this.db.prepare(`SELECT kind,
+        SUM(status = 'ok' AND bytes IS NOT NULL) AS photos,
+        SUM(status = 'ok' AND bytes IS NOT NULL AND created >= ?) AS made24,
+        SUM(status = 'ok' AND created >= ?) AS made7,
+        SUM(status = 'verworfen' AND checkedBy = 'auto' AND created >= ?) AS rejected7,
+        SUM(status = 'fehler' AND created >= ?) AS failed7,
+        SUM(status = 'verworfen' AND checkedBy = 'admin' AND IFNULL(reason, '') != 'ersetzt') AS discarded
+      FROM genimages GROUP BY kind`).all(d1, d7, d7, d7)) agg.set(r.kind, r);
+    const top = (kind, where) => {
+      const r = this.db.prepare(`SELECT reason, COUNT(*) AS n FROM genimages WHERE kind = ? AND ${where} AND created >= ? AND reason IS NOT NULL AND reason != '' GROUP BY reason ORDER BY n DESC LIMIT 1`).get(kind, d7);
+      if (!r) return null;
+      const text = this.#scrub(String(r.reason));
+      return { text: text.length > 120 ? `${text.slice(0, 119)}…` : text, n: Number(r.n) };
+    };
+    const out = [];
+    for (const kind of ['news', 'zeitung', 'firmen', 'orte', 'personen', 'szenen', 'motive']) {
+      const a = agg.get(kind) ?? {}, cv = cover[kind];
+      const on = !!c.kinds[kind];
+      const total = cv && Number.isFinite(cv.total) ? cv.total : null, withPhoto = cv && Number.isFinite(cv.withPhoto) ? cv.withPhoto : null;
+      const row = {
+        kind, label: KIND_GROUP[kind], on, total, withPhoto, missing: total == null || withPhoto == null ? null : Math.max(0, total - withPhoto),
+        photos: Number(a.photos ?? 0), made24: Number(a.made24 ?? 0), rejected7: Number(a.rejected7 ?? 0), failed7: Number(a.failed7 ?? 0), discarded: Number(a.discarded ?? 0),
+        topReject: Number(a.rejected7) ? top(kind, "status = 'verworfen' AND checkedBy = 'auto'") : null,
+        topError: Number(a.failed7) ? top(kind, "status = 'fehler'") : null,
+      };
+      const made7 = Number(a.made7 ?? 0);
+      let note = '';
+      if (!on) note = 'ausgeschaltet';
+      else if (kind === 'personen' && cv && cv.edits === false) note = 'Bearbeiten pausiert: nur das ernste Foto';
+      // Anteil an allen Versuchen der letzten 7 Tage: ab 30 % (und mindestens 5) gilt es als Häufung
+      else if (row.failed7 >= 5 && row.failed7 >= 0.3 * (row.failed7 + row.rejected7 + made7)) note = 'viele Fehler';
+      else if (row.rejected7 >= 5 && row.rejected7 >= 0.3 * (row.failed7 + row.rejected7 + made7)) note = 'Prüfmodell lehnt viel ab';
+      else if (row.missing === 0 && total) note = 'vollständig';
+      else if (row.missing) note = row.made24 ? 'wird aufgefüllt' : 'wartet auf Budget oder Nachtlauf';
+      row.note = note;
+      out.push(row);
+    }
+    return out;
+  }
   /** Firmensitze: wie viele Firmen es gibt und wie viele zum aktuellen Zustand ein Foto haben → {total, withPhoto} */
   #hqCount() {
     let firms = [];
@@ -1044,7 +1106,7 @@ export class ImageGen {
     const counts = {};
     for (const r of this.db.prepare('SELECT status, COUNT(*) AS n FROM genimages GROUP BY status').all()) counts[r.status] = Number(r.n);
     return {
-      status: this.status(), counts,
+      status: this.status(), counts, overview: this.overview(),
       gallery: rows.map((r) => {
         const n = r.kind === 'news' ? news.get(String(r.ref)) : r.kind === 'zeitung' ? paperOf(String(r.ref)) : r.kind === 'firmen' ? firmOf(String(r.ref)) : r.kind === 'orte' ? placeOf(String(r.ref)) : r.kind === 'personen' ? personOf(String(r.ref)) : r.kind === 'szenen' ? this.scn.galleryItem(String(r.ref)) : r.kind === 'motive' ? this.mot.galleryItem(String(r.ref)) : null;
         return { id: Number(r.id), kind: r.kind, kindLabel: KIND_LABEL[r.kind] ?? r.kind, ref: r.ref, title: n?.title ?? null, inList: !!n && !n.retired, current: !!n && n.gimg === `${r.sha256}.jpg`,
