@@ -7,6 +7,7 @@
 //   POST /api/admin/imagegen/test         Testbild aus neutraler Beschreibung → {ok, file, ms, error}
 //   POST /api/admin/imagegen/:id          {op: reject|regen, reason}
 //   GET  /api/sceneimg                    Fotos der Szenen der Bevölkerung {on, map: {Kennung: Datei}} (imagescene.js; Rundruf sceneImg)
+//   GET  /api/motifimg                    Motivfotos {on, map: {<Kategorie>:<Motiv>: Datei}} (imagemotif.js; Rundruf motifImg)
 // Der API-Schlüssel des Bildmodells steht in keiner Antwort (Einstellungen maskiert, settings.js).
 import { ImageGen, NIGHT_TICK } from '../imagegen.js';
 import { settings } from '../settings.js';
@@ -35,6 +36,7 @@ export function installImageGen(app, ctx) {
     res.set('Cache-Control', 'no-cache').json({ persons });
   });
   app.get('/api/sceneimg', wrap(() => gen.scn.view()));
+  app.get('/api/motifimg', wrap(() => gen.mot.view()));
   app.get('/api/admin/imagegen', admin, wrap((req) => gen.adminView(Number(req.query.limit) || 60, typeof req.query.kind === 'string' ? req.query.kind : null)));
   app.post('/api/admin/imagegen/test', admin, wrap(() => gen.test()));
   app.post('/api/admin/imagegen/backfill', admin, wrap(() => gen.backfill({ force: true })));   // Nachholen sofort (auch wenn es in den Einstellungen aus ist)

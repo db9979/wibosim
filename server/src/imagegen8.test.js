@@ -70,7 +70,7 @@ function world(cfgOver = {}, model, { popOn = true } = {}) {
   let now = T0;
   const g = { store, news: [], stocks: new Map(), firm: { list: [], stockOf: () => null }, metaDirty: false, press: { issues: [] }, day: 100, pop };
   const cfg = { bildOn: true, bildUrl: model?.url ?? '', bildModel: 'bildmodell-test', bildKey: KEY, bildSize: '1024x576', bildPerHour: 200, bildTimeoutSec: 20,
-    bildNews: false, bildZeitung: false, bildFirmen: false, bildOrte: false, bildPersonen: false, ...cfgOver };
+    bildNews: false, bildZeitung: false, bildFirmen: false, bildOrte: false, bildPersonen: false, bildMotive: false, ...cfgOver };
   const gen = new ImageGen({ game: g, cfg: () => cfg, broadcast: (m) => sent.push(m), now: () => now, tz: () => 'UTC' });
   g.imagegen = gen;
   return { g, gen, cfg, sent, pop, setNow: (t) => { now = t; } };

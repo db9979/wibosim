@@ -10,7 +10,8 @@ import { icon } from './icons.js';
 import { itemBadge } from './badges.js';
 import { rateHtml } from './textrate.js';   // Daumen am Wochenbrief (nur Offline-Text)
 import { openAlerts } from './alerts.js';
-import { illHtml, articlePlan } from './art/ill.js';   // Szenenbild über Meldungen mit Nachrichtencharakter
+import { illHtml, articleMotifPlan } from './art/ill.js';   // Szenenbild über Meldungen mit Nachrichtencharakter (Motivfoto, sonst gezeichnet)
+import { inboxArticle } from './art/motifspec.js';
 import { initDm, dmListHtml, convRowHtml, convs, convBy, dmUnread, renderThreadPane, renderComposePane, loadThread, dmAct, threadState } from './dm.js';
 
 // ---------------------------------------------------------------- Ordner
@@ -229,17 +230,11 @@ function factsHtml(i) {
 }
 
 // Szenenbild im Lesebereich nur für Meldungen, die eine Nachricht tragen (Zeitung, Interview, Politik, Firmenereignisse);
-// Direktnachrichten, Orders, Fortschritt und Systemmeldungen bleiben ohne Bild. Wert = Rubrik, falls der Text kein Motiv trifft.
-const PIC_KINDS = { paper: 'boerse', interview: 'boerse', politics: 'politik', corporate: 'firmen', ipo: 'firmen' };
-const BAD_RE = /gescheitert|abgelehnt|ausgefallen|abgesagt|entfällt|verfallen|verworfen|Rücktritt|Misstrauen/i;
-const GOOD_RE = /angenommen|beschlossen|vollzogen|gewählt|Erfolg/i;
+// Direktnachrichten, Orders, Fortschritt und Systemmeldungen bleiben ohne Bild (art/motifspec.js inboxArticle). Mit Foto des
+// Motivs vom Bildmodell (Art „Motive“), wenn vorhanden – der Text der Meldung geht dafür nie ans Bildmodell.
 function picHtml(i) {
-  const cat = PIC_KINDS[i.kind];
-  if (!cat) return '';
-  const f = Array.isArray(i.facts) ? i.facts : [];
-  const tone = f.some((x) => x?.tone === 'neg') || BAD_RE.test(i.title ?? '') ? -0.4 : f.some((x) => x?.tone === 'pos') || GOOD_RE.test(i.title ?? '') ? 0.4 : 0;
-  const plan = articlePlan({ title: i.title, text: i.text ?? '', symbol: i.action?.symbol ?? null }, { seed: `ib|${i.id}`, category: cat, mood: tone });
-  return `<figure class="ib-pic">${illHtml(plan)}</figure>`;
+  const x = inboxArticle(i);
+  return x ? `<figure class="ib-pic">${illHtml(articleMotifPlan(x))}</figure>` : '';
 }
 
 function paneHtml() {

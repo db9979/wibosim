@@ -327,6 +327,46 @@ die Gesichterreihe (`moodFaces`) gehört zu den Porträts. Code: `server/src/ima
    Index bleiben als Text darüber. Ohne Foto oder wenn es nicht lädt: die Zeichnung wie bisher. `sceneImg` (Ereignis
    `wibo:sceneimg`) tauscht es ohne Neuladen.
 
+## Motive (Pressemitteilungen, Posteingang, Gesetze)
+
+Drei Stellen zeigen ein Szenenbild, das nicht zu einer Meldung der Nachrichtenliste oder einem Artikel der Zeitung gehört:
+das kleine Bild je Pressemitteilung (Spielerfirmen: `firminfo.js` `pressPic`; Computerfirmen: `npcpress.js` `npcPressPlan`),
+das Bild im Lesebereich des Posteingangs (`inbox.js` `picHtml`, nur Zeitung, Interview, Politik, Firmenereignisse, Börsengang)
+und das Bild zur Gesetzesvorlage in der Abstimmung (`politics.js` `votePic`). Statt eines Fotos je Text gibt es hier **ein Foto
+je Szenenmotiv** (Schalter `bildMotive`, Art `motive`). Code: `server/src/imagemotif.js` (Dienst und Beschreibung),
+`server/public/js/art/motifspec.js` (Artikelangaben der drei Stellen, gemeinsam für Spiel und Server), `ill.js`
+`motifPhoto`/`articleMotifPlan`/`motifRefresh` (Anzeige), `server/public/js/motifimg.js` (Karte laden, Rundruf). Test:
+`server/src/imagegen10.test.js`.
+
+1. **Kennung = Motiv des gezeichneten Plans** (zugleich `ref` in `genimages`): `motiv|<Kategorie>:<Motiv>` – genau das Motiv,
+   das `ill.js` `articlePlan` für die Stelle wählt (`motifspec.js` liefert Kicker, Überschrift, Text, Kürzel, Startwert,
+   Kategorie und Stimmung; Branche und Name aus dem Kurszettel). Alle 143 Motive der Szenen sind möglich. Kein Foto je
+   Mitteilung oder Meldung: Zwei Mitteilungen mit demselben Motiv zeigen dasselbe Foto.
+2. **Kein Text geht ans Bildmodell.** Die Texte der Pressemitteilungen, des Posteingangs (auch persönliche Meldungen) und der
+   Vorlagen wählen am Server nur aus, welche Motive gerade gebraucht werden; die Kennung wird lokal berechnet. Die Beschreibung
+   entsteht nur aus dem Motiv: `promptFor(planScene({seed: 'motiv|<Motiv>', category, motif, tod: 'day', framing: 'wide'}))`
+   (`imagemotif.js` `motifPlan`/`motifPrompt`) – **immer bei Tag**, weiter Ausschnitt, neutrale Stimmung, fester Anhang `SUFFIX`,
+   Prüfung auf Namen der echten Welt (`realHit`, sonst eine neutrale Straßenszene). Nur Motive, deren Wetter das Motiv selbst ist
+   (Gewitter, Windhose, Schneesturm, Unwetterfront), zeigen dieses Wetter.
+3. **Wann und wer zuerst** (Abgleich `mot.sync` im Takt des Nachholens, `backfill`): zuerst die Motive, die gerade zu sehen
+   sind – die letzten Pressemitteilungen der Spielerfirmen (bis sechs je Firma, drei Tage), die jüngsten 60 Mitteilungen der
+   Computerfirmen, alle Vorlagen im Gesetzgebungsgang und die Meldungen mit Bild im Posteingang der letzten drei Tage (höchstens
+   300), neueste zuerst – mit Vorrang „Motive“ (wie „Szenen“) aus dem ganzen Stundenbudget, auch bei ausgeschaltetem Nachholen;
+   danach nur bei eingeschaltetem Nachholen oder „Jetzt nachholen“, mit dem Vorrang des Nachholens und aus dem Rest des
+   Stundenbudgets, alle übrigen Motive. Im Nachtlauf ohne Stundengrenze. Nur mit laufendem Spiel (Handelstag). Nichts doppelt;
+   nach Fehler oder Ablehnung wartet ein Motiv 6 Stunden; von der Spielleitung verworfene Fotos werden nicht neu bestellt.
+4. **Zuordnung:** Motiv → Datei im Speicher (`ImageGen.mot`, aus `genimages`), `GET /api/motifimg` → `{on, map}`; neues Foto
+   oder verworfen: Rundruf `{type: 'motifImg', key, file}` (`file: null` nach dem Verwerfen).
+5. **Im Spiel:** Hat das Motiv des Plans ein Foto und sind „Fotos vom Bildmodell“ an, steht das Foto statt der Zeichnung da
+   (Tageslicht, ohne Wetterebene, Bildbeschreibung „Foto: <Motiv>“), sonst die Zeichnung wie bisher; lädt das Foto nicht, kommt
+   die Zeichnung zurück. Die Platzhalter tragen `data-motif`; `motifImg` und das Umschalten der Einstellung tauschen offene Bilder
+   ohne Neuzeichnen der Seite (`motifRefresh`). Das Foto des Firmensitzes ersetzt das Motivfoto nicht (Firmenmotive sind
+   allgemeine Gebäude, nicht der Sitz der Firma).
+6. **Galerie:** Art „Motiv“ mit Titel „<Kategorie>: <Motiv>“; Filter „Motive“, Zählerzeile „Motive: n von m mit Foto, davon gerade
+   gezeigt …“ (`status().motive: {total, withPhoto, current, currentWithPhoto}`). „Verwerfen“ nimmt das Foto aus der Zuordnung,
+   „Neu erzeugen“ bestellt eine andere Kameraposition und ersetzt das alte Foto. Diagnose: nur Zahlen.
+7. **Pflege:** Kein Löschen nach 30 Tagen – die Fotos sind wiederverwendbar und bleiben.
+
 ## Beschreibung (Prompt)
 
 - Englisch, Stil Pressefoto, fotorealistisch und lebendig.
@@ -399,6 +439,7 @@ Im Admin-Bereich **Bildmodell** (und unter Einstellungen → Nachrichten & KI �
 | `bildNews` | an | Bilder für Meldungen |
 | `bildZeitung` | an | Bilder für die Titelseite der Zeitung (Stufe 2; wie `bildNews` an, gebremst durch `bildOn` und das Stundenbudget). Bestehende Installationen, deren `settings.json` den alten Wert `false` enthält, schalten es im Admin-Bereich ein. |
 | `bildSzenen` | an | Fotos der Szenen der Bevölkerung (Stufe 6; Proteste und Streiks nach Ort, Thema, Gruppe, Größe, Jahreszeit; Alltag auf Markt, Café, Park). Aus: keine Aufträge, das Spiel zeigt die Zeichnung. |
+| `bildMotive` | an | Fotos je Szenenmotiv für Pressemitteilungen, Posteingang und Gesetzesvorlagen (gerade gezeigte Motive zuerst; Beschreibung nur aus dem Motiv). Aus: keine Aufträge, das Spiel zeigt die Zeichnung. |
 | `bildNachholen` | an | ältere Meldungen und Zeitungsartikel ohne Foto nachholen, ebenso die Firmensitze der Computerfirmen, die Regionsfotos und die Städte ohne Spielerfirma (siehe unten) |
 | `bildNachtVon` | 1 | Nachtlauf ab dieser Stunde (Ortszeit des Spiels): fehlende Bilder ohne Stundengrenze nachholen; gleich `bildNachtBis` = aus |
 | `bildNachtBis` | 4 | Ende des Nachtlaufs (Stunde, ausschließlich) |
@@ -438,7 +479,7 @@ gezeichnete Bild. `ImageGen.backfill()` holt das nach (alle 5 Minuten über `tic
 - Der Admin-Bereich zeigt, wie viele noch das gezeichnete Bild zeigen und wann zuletzt nachgeholt wurde.
 
 Die Firmensitze (Stufe 3), die Orte (Stufe 4), die Personen (Stufe 5) und die Szenen (Stufe 6) laufen im selben Takt mit (siehe
-dort); `backfill()` meldet sie unter `firmen`, `orte`, `personen` bzw. `szenen`, alle aus demselben Rest des Stundenbudgets.
+dort); `backfill()` meldet sie unter `firmen`, `orte`, `personen`, `szenen` bzw. `motive`, alle aus demselben Rest des Stundenbudgets.
 
 ### Nachtlauf (seit 0.219)
 
@@ -491,7 +532,7 @@ Beschränkung nach (`ImageGen.nightActive`, `tick`):
 
 ## Speicher
 
-Tabelle `genimages` (`store.js`, steckt in jeder Sicherung): `id, key, kind ('news'|'zeitung'|'firmen'|'orte'|'personen'|'szenen'|'test'), ref (Kennung der Meldung
+Tabelle `genimages` (`store.js`, steckt in jeder Sicherung): `id, key, kind ('news'|'zeitung'|'firmen'|'orte'|'personen'|'szenen'|'motive'|'test'), ref (Kennung der Meldung
 bzw. '<Ausgabe>|<Teil>' bzw. 'firma|<Kürzel>|<Stufe>|<Zustand>|<day|night>' bzw. 'ort|region|<Region>|<Ansicht>' oder 'ort|stadt|<Stadt>' bzw. 'szene|…'), sha256, bytes (JPEG),
 prompt, status ('ok'|'verworfen'|'fehler'), checkedBy ('auto'|'admin'|null), reason, created, ms, variant, tod`. Verworfene
 Bilder verlieren sofort ihre Bytes. Bilder zu Meldungen und zur Zeitung werden nach 30 Tagen gelöscht, Testbilder nach einem Tag (stündliche
@@ -502,7 +543,7 @@ Spielstand und überstehen einen Neustart.
 ## Endpunkte
 
 Siehe [API.md](API.md#bildmodell-fotos-zu-meldungen-srcimagegenjs-srcroutesimagegenjs): `GET /img/gen/<sha256>.jpg`,
-`GET /api/sceneimg`, `GET /api/admin/imagegen` (`?kind=firmen`, `?kind=orte`, `?kind=szenen` usw. filtert die Galerie), `POST /api/admin/imagegen/test`, `POST /api/admin/imagegen/backfill`, `POST /api/admin/imagegen/:id` (`reject` | `regen`).
+`GET /api/sceneimg`, `GET /api/motifimg`, `GET /api/admin/imagegen` (`?kind=firmen`, `?kind=orte`, `?kind=szenen` usw. filtert die Galerie), `POST /api/admin/imagegen/test`, `POST /api/admin/imagegen/backfill`, `POST /api/admin/imagegen/:id` (`reject` | `regen`).
 
 ## Annahmen zum Endpunkt
 

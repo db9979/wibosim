@@ -10,7 +10,8 @@ import { icon } from './icons.js';
 import { dayLbl } from './days.js';
 import { art, emptyArt } from './art.js';
 
-import { illHtml, articlePlan } from './art/ill.js';   // kleines Szenenbild je Pressemitteilung
+import { illHtml, articleMotifPlan } from './art/ill.js';   // kleines Szenenbild je Pressemitteilung (Motivfoto, sonst gezeichnet)
+import { firmPressArticle } from './art/motifspec.js';
 import { mio, sMio } from './firmfmt.js';   // eine Skala für alle Firmenbeträge
 const card = (title, body, extra = '') => `<div class="card"${extra}><h2 class="card-h">${title}</h2><div class="body">${body}</div></div>`;
 const inDays = (n) => (n <= 0 ? 'heute' : n === 1 ? 'morgen' : `in ${int(n)} T.`);
@@ -159,8 +160,11 @@ function letterHtml(b) {
 }
 
 // ================================================================ Marke: Pressemitteilungen
-/** kleines Szenenbild zu einer Pressemitteilung (Bildbezug aus Titel und Text, sonst ein Firmenmotiv; gezeichnet erst im Bild) */
-const pressPic = (x, sym, name) => `<span class="fi-press-pic">${illHtml(articlePlan({ kicker: 'Pressemitteilung', title: x.title, text: x.text, symbol: sym || null }, { seed: `fpr|${sym || name || ''}|${x.id ?? x.day}`, category: 'firmen', mood: 0.2 }))}</span>`;
+/**
+ * kleines Szenenbild zu einer Pressemitteilung (Bildbezug aus Titel und Text, sonst ein Firmenmotiv): Foto des Motivs vom
+ * Bildmodell (Art „Motive“), sonst gezeichnet erst im Bild
+ */
+const pressPic = (x, sym, name) => `<span class="fi-press-pic">${illHtml(articleMotifPlan(firmPressArticle(x, sym, name)))}</span>`;
 
 export function pressHtml(f) {
   const p = f.info?.press;

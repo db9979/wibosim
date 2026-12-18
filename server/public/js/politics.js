@@ -25,7 +25,8 @@ import { pollTable, factorDigits } from './sumround.js';
 import { mapHtml } from './karte.js';   // Karte von Wiborien: Stimmung und Wahl je Region   // Umfragen: Parteien + Sonstige = 100 %; Faktoren passend zum Produkt
 import { skelHtml } from './skel.js';   // Platzhalter beim Laden
 import { emptyArt } from './art.js';
-import { illHtml, articlePlan } from './art/ill.js';   // Szenenbild zur laufenden Abstimmung (Bildbezug aus Titel und Branchen)
+import { illHtml, articleMotifPlan } from './art/ill.js';   // Szenenbild zur laufenden Abstimmung (Bildbezug aus Titel und Branchen; Motivfoto, sonst gezeichnet)
+import { billArticle } from './art/motifspec.js';
 /** Nachkommastellen der Faktoren Parlament × Länderkammer × Gericht, damit das Produkt zum Ergebnis passt */
 const fdOf = (e) => factorDigits(e.probability, [e.pParl, e.pChamber, e.pCourt]);
 
@@ -258,10 +259,9 @@ function sectorBars(effects, sectors, { compact = false } = {}) {
   }).join('')}</ul>`;
 }
 
-/** Szenenbild zur Vorlage: Bildbezug aus Titel und den am stärksten betroffenen Branchen, sonst ein Politikmotiv */
+/** Szenenbild zur Vorlage: Bildbezug aus Titel und den am stärksten betroffenen Branchen, sonst ein Politikmotiv (Motivfoto, sonst gezeichnet) */
 function votePic(pa) {
-  const secs = Object.entries(pa.bill.effects ?? {}).filter(([, v]) => Number.isFinite(v) && v).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 2).map(([k]) => sectorName(k));
-  return illHtml(articlePlan({ kicker: 'Gesetz', title: pa.bill.title, text: secs.join(', ') }, { seed: `bill|${pa.id}`, category: 'politik', mood: 0 }));
+  return illHtml(articleMotifPlan(billArticle(pa.id, pa.bill, sectorName)));
 }
 
 /** Hinweis der Börsenaufsicht vor der Stimmabgabe: Handel in betroffenen Werten kurz davor lässt die Stimme ruhen */

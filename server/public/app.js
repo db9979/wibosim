@@ -49,6 +49,7 @@ import { initPortrait, portraitStart, afterPortrait } from './js/portrait.js';
 import { initKarte } from './js/karte.js';   // Karte von Wiborien, Firmensitz-Bilder
 import { initPersonImg } from './js/personimg.js';   // Porträtfotos erfundener Figuren vom Bildmodell
 import { initSceneImg } from './js/sceneimg.js';   // Fotos der Szenen der Bevölkerung vom Bildmodell
+import { initMotifImg } from './js/motifimg.js';   // Motivfotos: Pressemitteilungen, Posteingang, Gesetzesvorlage
 import { wireMessages } from './js/appmessages.js';
 import { initFirm, showFirm, firmLogoSource } from './js/firm.js';
 import { initImgUpload } from './js/imgupload.js';   // eigene Bilder: Avatar, Firmenlogo
@@ -462,6 +463,7 @@ async function main() {
   initKarte();       // Karte von Wiborien (karte.js): Ebenen, Regionen, Dialog
   initPersonImg();   // Porträtfotos (personimg.js): Karte laden, Rundruf personImg
   initSceneImg();   // Szenenfotos (sceneimg.js): Karte laden, Rundruf sceneImg
+  initMotifImg();   // Motivfotos (motifimg.js): Karte laden, Rundruf motifImg
   initPortrait();    // Firmenporträt (portrait.js): Knöpfe data-prt, Adresse #firma/SYM
   initFacts();       // Firmen-Steckbrief (steckbrief.js)
   sub('tutorial', () => runTour());

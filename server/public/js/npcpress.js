@@ -12,7 +12,8 @@ import { dayLbl } from './days.js';
 import { rateHtml } from './textrate.js';
 import { aidOn, normPrefs } from './notifycore.js';
 import { openSettings } from './account.js';
-import { illHtml, articlePlan } from './art/ill.js';   // Szenenbild über der Mitteilung (Archiv im Firmenporträt)
+import { illHtml, articleMotifPlan } from './art/ill.js';   // Szenenbild über der Mitteilung (Archiv im Firmenporträt; Motivfoto, sonst gezeichnet)
+import { npcPressArticle } from './art/motifspec.js';
 
 const KI_TITLE = 'Von einem Sprachmodell formuliert – alle Fakten und Zahlen stammen aus dem Spiel';
 const kiMark = (by) => (by === 'ki' ? ` <abbr class="pr-ki" title="${KI_TITLE}">KI</abbr>` : '');
@@ -47,13 +48,12 @@ export function aidHtml(r) {
   </aside>`;
 }
 
-// Stimmung des Bildes nach der Art der Mitteilung (wie die Polarität in src/firmpress.js, grob)
-const KIND_MOOD = { kasse: -0.6, umbau_fail: -0.5, product_fail: -0.5, recall: -0.6, takeover_fail: -0.5, warning: -0.7, default: -0.8,
-  umbau_ok: 0.4, product_announce: 0.4, product_ok: 0.6, takeover_done: 0.5, spinoff: 0.3 };
-/** Bildplan zu einer Mitteilung: Bildbezug aus Art, Titel und Text, sonst Firmensitz der Branche */
+/**
+ * Bildplan zu einer Mitteilung: Bildbezug aus Art, Titel und Text, sonst Firmensitz der Branche; Stimmung nach der Art
+ * (art/motifspec.js npcPressArticle). Mit Foto des Motivs vom Bildmodell (Art „Motive“), wenn vorhanden.
+ */
 export function npcPressPlan(r, { w = 320, h = 180 } = {}) {
-  const mood = r.kind === 'rating' ? (/herab|gesenkt|abgestuft/i.test(r.title ?? '') ? -0.5 : 0.3) : KIND_MOOD[r.kind] ?? 0;
-  return articlePlan({ kicker: r.kindLabel ?? '', title: r.title, text: (r.paras ?? []).slice(0, 2).join(' '), symbol: r.symbol }, { seed: `fp|${r.id}`, category: 'firmen', mood, w, h });
+  return articleMotifPlan(npcPressArticle(r), { w, h });
 }
 
 /** Volltext einer Mitteilung als Artikel; h = Überschriftenebene; pic = Szenenbild oben (nicht unter einer Meldung, die schon eines hat) */

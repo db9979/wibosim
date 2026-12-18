@@ -3,6 +3,8 @@
 // Abstand zu den Nachbarn und einem kleinen Gedächtnis je Gerät (localStorage), damit ein Bild stabil bleibt.
 import { renderScene, sceneLabel, planScene, TODS } from './scene.js';
 import { planFeed, newsSpec, comboOf, articleSpec } from './newsart.js';
+import { MOTIFS } from './motifs/index.js';
+import { motifKey } from './motifspec.js';   // Kennung des Motivfotos (Bildmodell, Art „Motive“)
 import { setFirmNames } from './newsmatch.js';
 import { newsCat } from '../newscat.js';
 import { S } from '../state.js';
@@ -126,13 +128,13 @@ export function illHtml(p, o = {}) {
     queueScan();
     const tag = o.tag ?? 'span';
     const wst = url ? wstHtml(k, metas.get(k)) : '';
-    return `<${tag} class="ill${o.cls ? ` ${o.cls}` : ''}${url ? ' ill-on' : ''}" role="img" aria-label="${esc(o.label ?? sceneLabel(p))}" data-ill="${esc(k)}" data-v3=""${o.eager || o.big ? ' data-v3-big=""' : ''}>${url ? imgTag(url) : ''}${wst}</${tag}>`;
+    return `<${tag} class="ill${o.cls ? ` ${o.cls}` : ''}${url ? ' ill-on' : ''}" role="img" aria-label="${esc(o.label ?? sceneLabel(p))}" data-ill="${esc(k)}"${moAttr(p)} data-v3=""${o.eager || o.big ? ' data-v3-big=""' : ''}>${url ? imgTag(url) : ''}${wst}</${tag}>`;
   }
   let t = cacheGet(k);
   if (!t && o.eager) t = draw(k, p);
   queueScan();
   const tag = o.tag ?? 'span';
-  return `<${tag} class="ill${o.cls ? ` ${o.cls}` : ''}${t ? ' ill-on' : ''}" role="img" aria-label="${esc(o.label ?? sceneLabel(p))}" data-ill="${esc(k)}">${t ? fresh(t) : ''}</${tag}>`;
+  return `<${tag} class="ill${o.cls ? ` ${o.cls}` : ''}${t ? ' ill-on' : ''}" role="img" aria-label="${esc(o.label ?? sceneLabel(p))}" data-ill="${esc(k)}"${moAttr(p)}>${t ? fresh(t) : ''}</${tag}>`;
 }
 
 // ---------------------------------------------------------------- Fotos vom Bildmodell (imagegen.js am Server)
@@ -155,6 +157,8 @@ export const genUsable = (f) => genOn() && GEN_RE.test(String(f ?? '')) && !fail
 const withGen = (p, n) => (p && n?.gimg && GEN_RE.test(n.gimg) ? { ...p, gimg: n.gimg, gtod: TODS[n.gtod] ? n.gtod : p.tod, ...(typeof n.gcap === 'string' && n.gcap ? { gcap: n.gcap } : {}) } : p);
 /** Plan mit dem Foto eines Artikels (Zeitung: a.gimg, a.gtod); ohne Foto der Plan unverändert. illHtml zeigt dann das Foto */
 export const genPlan = withGen;
+/** Kennung des Motivfotos als Attribut (Platzhalter, die motifRefresh tauschen darf) */
+const moAttr = (p) => (p?.mkey ? ` data-motif="${esc(p.mkey)}"` : '');
 /** gezeichneter Plan zu einem Plan mit Foto */
 function basePlan(p) { const b = { ...p }; delete b.gimg; delete b.gtod; delete b.gcap; return b; }
 /** Merkdaten der Wetterebene über dem Foto (ohne Ankerpunkte der Zeichnung) */
@@ -163,11 +167,12 @@ function photoMeta(p) {
   return { seed: `${p.gimg}|wx`, W: 320, H: 180, hz: 108, wind: 0.3, tod: p.gtod ?? p.tod, wx: T.wx ?? null, night: !!T.night, room: false, bg: p.bg, mood: p.mood, hooks: [], P: { fog: '#e9ecef' }, photo: true, still: true };
 }
 function photoHtml(p, o) {
-  const k = `gen|${p.gimg}|${p.gtod ?? ''}`;
+  // Motivfoto: dasselbe Foto steht über verschiedenen Zeichnungen – Schlüssel mit dem Plan, damit der Rückfall die richtige zeichnet
+  const k = `gen|${p.gimg}|${p.gtod ?? ''}${p.mkey ? `|${keyOf(p)}` : ''}`;
   plans.set(k, p);
   queueScan();
   const tag = o.tag ?? 'span';
-  return `<${tag} class="ill ill-on ill-gen${o.cls ? ` ${o.cls}` : ''}" role="img" aria-label="${esc(o.label ?? (p.gcap ? `Foto: ${p.gcap}` : sceneLabel(basePlan(p))))}" data-ill="${esc(k)}" data-gimg="${esc(p.gimg)}" data-wfx-w=""${o.eager || o.big ? ' data-v3-big=""' : ''}><img class="ill-img ill-gimg" src="/img/gen/${esc(p.gimg)}" alt="" loading="${o.eager ? 'eager' : 'lazy'}" decoding="async" draggable="false"></${tag}>`;
+  return `<${tag} class="ill ill-on ill-gen${o.cls ? ` ${o.cls}` : ''}" role="img" aria-label="${esc(o.label ?? (p.gcap ? `Foto: ${p.gcap}` : sceneLabel(basePlan(p))))}" data-ill="${esc(k)}"${moAttr(p)} data-gimg="${esc(p.gimg)}" data-wfx-w=""${o.eager || o.big ? ' data-v3-big=""' : ''}><img class="ill-img ill-gimg" src="/img/gen/${esc(p.gimg)}" alt="" loading="${o.eager ? 'eager' : 'lazy'}" decoding="async" draggable="false"></${tag}>`;
 }
 /**
  * Foto vom Bildmodell ohne gezeichneten Ersatz (Ortsbilder, imagegen.js Art „Orte“): gleiche Darstellung wie photoHtml
@@ -312,4 +317,42 @@ export const resized = (p, _w, _h) => p;
 export function articlePlan(a, { seed, category, mood = 0, w = 320, h = 180 } = {}) {
   const sec = a?.symbol ? sectorMap().get(a.symbol) : null;
   return planScene({ ...articleSpec(a, { seed, category, mood, sector: sec?.sector, name: sec?.name }), w, h });
+}
+
+// ---------------------------------------------------------------- Motivfotos (Bildmodell, Art „Motive“, server/src/imagemotif.js)
+// Pressemitteilungen, Lesebereich des Posteingangs und das Bild zur Gesetzesvorlage haben kein Foto je Text, sondern eines je
+// Szenenmotiv (Kennung „<Kategorie>:<Motiv>“, art/motifspec.js). Die Zuordnung Kennung → Datei lädt js/motifimg.js und
+// reicht sie über setMotifSource herein. Ohne Foto (oder wenn es nicht lädt) bleibt die Zeichnung.
+let motifFile = () => null;
+/** Quelle der Motivfotos setzen: fn(Kennung) → Dateiname oder null (js/motifimg.js) */
+export function setMotifSource(fn) { motifFile = typeof fn === 'function' ? fn : () => null; }
+/**
+ * Plan mit dem Motivfoto seines Motivs (gimg, Tageslicht, Bildunterschrift = Name des Motivs); ohne Foto der Plan mit
+ * Kennung (mkey), damit ein später eintreffendes Foto den Platzhalter tauschen kann
+ */
+export function motifPhoto(p) {
+  const k = motifKey(p);
+  if (!k) return p;
+  const q = p.mkey === k ? p : { ...p, mkey: k };
+  if (p.gimg) return q;
+  const f = motifFile(k);
+  if (!f || !GEN_RE.test(f)) return q;
+  const m = MOTIFS[p.cat]?.find((x) => x.k === p.motif);
+  return { ...q, gimg: f, gtod: 'day', ...(m?.label ? { gcap: m.label } : {}) };
+}
+/** Plan zu Artikelangaben aus art/motifspec.js ({a, seed, category, mood}) samt Motivfoto */
+export const articleMotifPlan = (x, { w = 320, h = 180 } = {}) => motifPhoto(articlePlan(x.a, { seed: x.seed, category: x.category, mood: x.mood, w, h }));
+/** offene Bilder mit Motivkennung neu belegen (Foto neu, verworfen, Liste geladen, Einstellung umgeschaltet); only: nur diese Kennung */
+export function motifRefresh(only = null) {
+  if (!hasDom) return;
+  for (const el of document.querySelectorAll('.ill[data-motif]')) {
+    if (only && el.dataset.motif !== only) continue;
+    const p = plans.get(el.dataset.ill);
+    if (!p || !el.isConnected) continue;
+    const np = motifPhoto(basePlan(p));
+    const want = np.gimg && genOn() && !failedNow(np.gimg) ? np.gimg : null;
+    if (want === (el.dataset.gimg ?? null)) continue;
+    const cls = [...el.classList].filter((c) => !['ill', 'ill-on', 'ill-gen'].includes(c)).join(' ');
+    el.outerHTML = illHtml(np, { tag: el.tagName.toLowerCase(), cls: cls || undefined, big: el.hasAttribute('data-v3-big') });
+  }
 }
