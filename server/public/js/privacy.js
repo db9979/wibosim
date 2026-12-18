@@ -126,8 +126,10 @@ export function initUsage() {
   document.addEventListener('click', (e) => {
     const t = e.target.closest?.('[role="tab"]');
     if (!t || t.getAttribute('aria-selected') === 'true') return;
-    const raw = Object.values(t.dataset)[0];
-    const id = String(raw ?? '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 24);
+    // Kennung des Reiters: data-tab bzw. data-k vor dem Rest; data-act (z. B. „firmTab“) ist der Handler für die ganze Leiste
+    const ds = t.dataset;
+    const raw = ds.tab ?? ds.k ?? Object.entries(ds).find(([k]) => k !== 'act')?.[1] ?? ds.act;
+    const id = String(raw ?? '').toLowerCase().replace(/\//g, '-').replace(/[^a-z0-9_-]/g, '').slice(0, 24);
     const v = String(document.body.dataset.view ?? '').slice(0, 24);
     if (id && KEY.test(v)) bump(tabs, `${v}.${id}`);
   }, { capture: true, passive: true });

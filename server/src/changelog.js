@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.224.0', date: '2026-12-18', title: 'Nutzungsstatistik verständlicher', items: [
+    { type: 'besser', text: 'Admin, Daten → Nutzung: neuer Bereich „Meine Firma“ für alle Aktionen der Spielerfirma; weitere Aktionen (Markttexte, Karte, Aktionärskampagnen, Karriere, Saisonziele, Leserbriefe) ihren Bereichen zugeordnet. „Sonstiges“ ist damit leer.' },
+    { type: 'besser', text: 'Funktionen und Reiter in Klartext statt interner Namen (z. B. „Meine Firma › Übersicht“ statt „gruender › firmtab“).' },
+    { type: 'fix', text: 'Reiter bei Meine Firma, Nachrichten, Aufgaben, Politik und Ranglisten wurden je Leiste zusammen gezählt; jetzt jeder Reiter einzeln. Ältere Zahlen stehen als „alle Reiter (bis 0.223 zusammen gezählt)“.' },
+    { type: 'besser', text: 'Was die App von selbst lädt (Kerzen, Sparklines, Kacheln, Steckbriefe), zählt nicht mehr als genutzte Funktion. Einstiegs-Trichter: Abbruchquoten erst ab 5 Registrierungen, darunter ein Hinweis statt roter Zahlen.' },
+  ] },
   { version: '0.223.0', date: '2026-12-18', title: 'Bildmodell: Übersicht je Bildart', items: [
     { type: 'neu', text: 'Admin, Bildmodell: Tabelle je Bildart mit Fortschrittsbalken (mit Foto von gesamt), fehlenden Fotos, Fotos insgesamt, neuen der letzten 24 Stunden, Ablehnungen und Fehlern der letzten 7 Tage samt häufigstem Grund und von Hand verworfenen.' },
     { type: 'neu', text: 'Spalte „Stand“ sagt in Worten, wo es hakt: vollständig, wird aufgefüllt, wartet auf Budget oder Nachtlauf, Prüfmodell lehnt viel ab, viele Fehler oder ausgeschaltet. Klick auf eine Art öffnet sie in der Galerie.' },

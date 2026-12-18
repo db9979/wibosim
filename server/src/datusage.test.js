@@ -124,3 +124,18 @@ test('Auswertung: Gruppen, wenig genutzt (inklusive nie genutzter Funktionen und
   assert.equal(nodb.flush(), 0);
   assert.equal(nodb.view().features.find((f) => f.name === 'order').d30, 1);
 });
+
+test('Statistik 0.224: jede Aktion hat einen Bereich oder wird übersprungen, Reiter in Klartext', async () => {
+  const { groupOf, isSkipped, tabLabel, FEATURE_GROUPS } = await import('./usage.js');
+  const { createActions } = await import('./server/actions.js');
+  const stub = new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : stub), apply: () => stub, construct: () => stub });
+  const { ACTIONS } = createActions({ game: stub, guard: stub });
+  const left = Object.keys(ACTIONS).filter((n) => !isSkipped(n) && groupOf(n) === 'Sonstiges');
+  assert.deepEqual(left, [], `ohne Bereich: ${left.join(', ')}`);
+  assert.ok(FEATURE_GROUPS.some(([g, l]) => g === 'Meine Firma' && l.includes('firmFound')));
+  for (const a of ['candles', 'sparks', 'todayWidget']) assert.ok(isSkipped(a), `${a} lädt die App von selbst`);
+  assert.equal(tabLabel('gruender.uebersicht'), 'Meine Firma › Übersicht');
+  assert.equal(tabLabel('news.nt-firmen'), 'Nachrichten › Firmen');
+  assert.equal(tabLabel('gruender.finanzen-bilanz'), 'Meine Firma › Finanzen › Bilanz');
+  assert.match(tabLabel('gruender.firmtab'), /alle Reiter .*bis 0\.223/);
+});

@@ -26,26 +26,50 @@ const MAX_KEYS_PER_DAY = 600;       // Schutz gegen Müll: mehr unterschiedliche
 const REPORT_MIN_MS = 20_000;       // Client-Meldungen je Spieler höchstens so oft
 
 /** Aktionen, die nur Ablauf/Technik sind – nicht als „Funktion“ zählen */
-const SKIP = new Set(['clientEnv', 'humanCheck', 'portfolio', 'me', 'dayDates', 'read', 'todo', 'subscribe', 'usage', 'surveyView']);
+const SKIP = new Set(['clientEnv', 'humanCheck', 'portfolio', 'me', 'dayDates', 'read', 'todo', 'subscribe', 'usage', 'surveyView',
+  // lädt die App von selbst (Chart, Sparklines, Kacheln, Steckbriefe, Freischaltungen, Rückkehr): keine bewusst genutzte Funktion
+  'candles', 'sparks', 'mstats', 'todayWidget', 'factCards', 'unlView', 'lookView', 'away', 'awayAck', 'popAskLast', 'ipShare']);
+/** auch in der Auswertung ausblenden (ältere Tageszähler aus der Zeit, bevor sie übersprungen wurden) */
+export const isSkipped = (name) => SKIP.has(name);
 
 /** Funktionsgruppen für die Auswertung im Admin (Aktionsname → Gruppe) */
 export const FEATURE_GROUPS = [
+  ['Meine Firma', ['firmView', 'firmCatalog', 'firmInfo', 'firmFound', 'firmInvite', 'firmJoin', 'firmDecline', 'firmDecide', 'firmIpo', 'firmDeal', 'firmDesc', 'firmDissolve',
+    'firmRanking', 'firmLeague', 'firmAdhoc', 'firmAgm', 'firmOffer', 'firmWithdraw', 'firmLobby', 'firmProject', 'firmCrisis', 'firmStaff', 'firmSite', 'firmHedge', 'firmBrand',
+    'firmIday', 'firmQuestion', 'firmAnswer', 'firmSubsidy', 'firmBid', 'firmBond', 'firmPartner', 'firmPreDiv', 'firmTopUp', 'firmBonds', 'firmTenders', 'firmProduct', 'firmKey',
+    'firmBuy', 'firmPress', 'firmPressDraft', 'firmPressReport', 'firmPatent', 'firmClient', 'firmActivist', 'firmActStatement', 'firmCallAnswer', 'firmEsg', 'firmAbroad', 'firmSubs',
+    'firmLabor', 'firmGrowth', 'firmLegacy', 'firmNet', 'firmCouncilPropose', 'firmMentor', 'firmBank', 'firmAnlass']],
   ['Handel', ['order', 'cancel', 'cancelAll', 'tender', 'squeezeOut', 'ipoSubscribe', 'watch', 'alertAdd', 'alertEdit', 'alertDel', 'plan']],
   ['Hebelprodukte', ['derivs', 'derivQuote', 'derivOrder']],
-  ['Information', ['company', 'chart', 'candles', 'calendar', 'briefing', 'indexDetail', 'curve', 'chronicle', 'formerList', 'population', 'regulator', 'ipoList']],
+  ['Information', ['company', 'chart', 'candles', 'calendar', 'briefing', 'indexDetail', 'curve', 'chronicle', 'formerList', 'population', 'regulator', 'ipoList',
+    'marketWhy', 'mktDoc', 'mktDocs', 'npcPress', 'npcPressList', 'npcCall', 'npcCallAsk', 'npcDesk', 'myTrades', 'geo', 'portrait', 'termExample']],
   ['Zeitung', ['paper']],
-  ['Politik', ['parliament', 'vote', 'propose', 'cosign', 'withdrawBill', 'government', 'partyFound', 'partyJoin', 'partyLeave', 'electionVote', 'noConfidenceVote', 'lobby', 'agmList', 'agmVote', 'agmProxy', 'agmCounter', 'agmPact']],
+  ['Politik', ['parliament', 'vote', 'propose', 'cosign', 'withdrawBill', 'government', 'partyFound', 'partyJoin', 'partyLeave', 'electionVote', 'noConfidenceVote', 'lobby', 'agmList', 'agmVote', 'agmProxy', 'agmCounter', 'agmPact',
+    'campaignLaunch', 'campaignPledge', 'popAsk', 'partyProgram', 'citizenAnswer']],
   ['Battles & Turniere', ['battles', 'challenge', 'respond', 'rematch', 'queue', 'queueLeave', 'wkEntry', 'liveBattles', 'tournaments', 'tourJoin', 'tourLeave', 'evtView']],
   ['Clans & Fonds', ['clans', 'clan', 'clanCreate', 'clanJoin', 'clanDecline', 'clanLeave', 'clanKick', 'clanInvite', 'clanSettings', 'clanEmblem', 'clanMarks', 'fundOpen', 'fundInvest', 'fundRedeem', 'fundMandate', 'fundAccess', 'fundVoteStart', 'fundVote']],
   ['Coach & KI', ['coach', 'coachAsk', 'coachHelp', 'coachResult', 'tradeJournal', 'rivalInterviews', 'seasonReview']],
-  ['Gemeinschaft', ['inbox', 'inboxAct', 'dmList', 'dmThread', 'dmSend', 'dmAct', 'dmBlock', 'dmUnblock', 'dmPolicy', 'dmReport', 'profile', 'friends', 'follow', 'unfollow', 'comments', 'comment', 'analyses', 'analysisPost', 'analysisLike', 'predictList', 'predictTip']],
-  ['Fortschritt', ['quests', 'league', 'leaderboard', 'todoHide', 'todoUnhide', 'todoClaim', 'todoDecide', 'todoPlan', 'onbSkip', 'journal', 'thesisFile']],
+  ['Gemeinschaft', ['inbox', 'inboxAct', 'dmList', 'dmThread', 'dmSend', 'dmAct', 'dmBlock', 'dmUnblock', 'dmPolicy', 'dmReport', 'profile', 'friends', 'follow', 'unfollow', 'comments', 'comment', 'analyses', 'analysisPost', 'analysisLike', 'predictList', 'predictTip', 'letterSend', 'letterMine', 'setLook']],
+  ['Fortschritt', ['quests', 'league', 'leaderboard', 'todoHide', 'todoUnhide', 'todoClaim', 'todoDecide', 'todoPlan', 'onbSkip', 'journal', 'thesisFile', 'myCerts', 'career', 'careerBoard', 'careerStyle',
+    'goals', 'goalsPick', 'unlOptOut']],
+  ['Konto', ['claimAdmin', 'ipShareRequest', 'ipShareWithdraw', 'surveyAnswer']],
 ];
 const GROUP_OF = new Map(FEATURE_GROUPS.flatMap(([g, list]) => list.map((a) => [a, g])));
 export const groupOf = (name) => GROUP_OF.get(name) ?? 'Sonstiges';
 
 /** Ansichten des Clients (Hauptnavigation) – für „wenig genutzt“ auch mit 0 */
-export const VIEW_NAMES = { heute: 'Mein Tag', markt: 'Handel', handeln: 'Handeln (Handy)', depot: 'Depot', termine: 'Termine & Briefing', parlament: 'Politik', battles: 'Battles', clans: 'Clans & Fonds', fortschritt: 'Aufgaben & Ligen', community: 'Community', post: 'Posteingang', news: 'Nachrichten', hilfe: 'Hilfe', mehr: 'Mehr (Handy)' };
+export const VIEW_NAMES = { gruender: 'Meine Firma', heute: 'Mein Tag', markt: 'Handel', handeln: 'Handeln (Handy)', depot: 'Depot', termine: 'Termine & Briefing', parlament: 'Politik', battles: 'Battles', clans: 'Clans & Fonds', fortschritt: 'Aufgaben & Ligen', community: 'Community', post: 'Posteingang', news: 'Nachrichten', hilfe: 'Hilfe', mehr: 'Mehr (Handy)' };
+
+/** Leisten, die bis 0.223 alle Reiter unter einer Kennung zählten (data-act statt data-tab) */
+const OLD_BAR = { firmtab: 'Meine Firma', newstab: 'Nachrichten', progtab: 'Aufgaben', polsub: 'Politik', lbtab: 'Ranglisten', embtab: 'Wappen' };
+/** Reiter in Klartext: „Ansicht › Reiter“; Kennung des Reiters lesbar gemacht (Bindestriche, Präfixe nt-/pt-/lb-) */
+export function tabLabel(name) {
+  const [v, id = ''] = String(name).split('.');
+  const view = VIEW_NAMES[v] ?? v;
+  if (OLD_BAR[id]) return `${view} › alle Reiter (${OLD_BAR[id]}, bis 0.223 zusammen gezählt)`;
+  const parts = id.replace(/^(nt|pt|lb)-/, '').split(/[-_]+/).filter(Boolean).map((x) => (x.charAt(0).toUpperCase() + x.slice(1)).replace(/^Ue/, 'Ü').replace(/^Oe/, 'Ö').replace(/^Ae/, 'Ä'));
+  return `${view} › ${parts.length ? parts.join(' › ') : '?'}`;
+}
 
 export function sessionClass(ms) {
   const min = ms / 60_000;
@@ -267,6 +291,7 @@ export class UsageStats {
     };
     const series = (key) => days.map((d) => data[d]?.[key] ?? 0);
     const features = sum('f:');
+    for (const k of [...features.keys()]) if (SKIP.has(k)) features.delete(k);
     for (const a of actions) if (!SKIP.has(a) && !features.has(a)) features.set(a, { name: a, d7: 0, d30: 0 });
     const views = sum('v:');
     for (const v of Object.keys(VIEW_NAMES)) if (!views.has(v)) views.set(v, { name: v, d7: 0, d30: 0 });
@@ -288,7 +313,7 @@ export class UsageStats {
       sessions,
       features: feat, groups: Object.values(groups).sort((a, b) => b.d30 - a.d30),
       views: viewList,
-      tabs: list(sum('t:'), (n) => n).slice(0, 60),
+      tabs: list(sum('t:'), tabLabel).slice(0, 60),
       orderTypes: list(sum('o:'), (n) => n), products: list(sum('pk:'), (n) => n),
       // wenig genutzt: Funktionen und Ansichten mit den wenigsten Aufrufen in 30 Tagen (inklusive 0)
       low: [...feat.map((e) => ({ kind: 'Funktion', name: e.name, label: e.name, group: e.group, d30: e.d30 })), ...viewList.map((e) => ({ kind: 'Ansicht', name: e.name, label: e.label, group: 'Ansicht', d30: e.d30 }))]

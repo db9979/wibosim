@@ -34,10 +34,32 @@ const FN_LABEL = {
   analysisLike: 'Analyse bewerten', predictList: 'Tippspiel', predictTip: 'Tipp abgeben', quests: 'Aufgaben', league: 'Liga', leaderboard: 'Rangliste',
   todoHide: 'Mein Tag: ausblenden', todoUnhide: 'Mein Tag: einblenden', todoClaim: 'Mein Tag: abholen', todoDecide: 'Mein Tag: Entscheidung', todoPlan: 'Mein Tag: Plan', onbSkip: 'Einstieg überspringen', journal: 'Journal', claimAdmin: 'Admin einrichten',
   surveyAnswer: 'Umfrage beantwortet',
+  // Meine Firma (Spielerfirma)
+  firmView: 'Meine Firma ansehen', firmCatalog: 'Firmen-Katalog', firmInfo: 'Firmenseite ansehen', firmFound: 'Firma gründen', firmInvite: 'Mitgründer einladen', firmJoin: 'Firma beitreten',
+  firmDecline: 'Einladung ablehnen', firmDecide: 'Firmen-Entscheidung', firmIpo: 'Börsengang der Firma', firmDeal: 'Eigengeschäft', firmDesc: 'Firmenbeschreibung', firmDissolve: 'Firma auflösen',
+  firmRanking: 'Firmen-Rangliste', firmLeague: 'Firmen-Liga', firmAdhoc: 'Ad-hoc-Meldung', firmAgm: 'Eigene Hauptversammlung', firmOffer: 'Übernahmeangebot', firmWithdraw: 'Angebot zurückziehen',
+  firmLobby: 'Firmen-Lobby', firmProject: 'Projekt starten', firmCrisis: 'Krise bewältigen', firmStaff: 'Personal', firmSite: 'Standort', firmHedge: 'Absicherung', firmBrand: 'Marke und Werbung',
+  firmIday: 'Investorentag', firmQuestion: 'Frage an die Firma', firmAnswer: 'Frage beantworten', firmSubsidy: 'Förderung beantragen', firmBid: 'Staatsauftrag bieten', firmBond: 'Anleihe ausgeben',
+  firmPartner: 'Partnerschaft', firmPreDiv: 'Vorabdividende', firmTopUp: 'Kapital nachschießen', firmBonds: 'Anleihen ansehen', firmTenders: 'Ausschreibungen ansehen', firmProduct: 'Produkt',
+  firmKey: 'Schlüsselperson', firmBuy: 'Zukauf', firmPress: 'Pressemitteilung', firmPressDraft: 'Pressemitteilung entwerfen (KI)', firmPressReport: 'Pressespiegel', firmPatent: 'Patent',
+  firmClient: 'Großkunde', firmActivist: 'Aktivist', firmActStatement: 'Stellungnahme zum Aktivisten', firmCallAnswer: 'Telefonkonferenz beantworten', firmEsg: 'Nachhaltiger Umbau',
+  firmAbroad: 'Auslandsmarkt', firmSubs: 'Tochterfirmen', firmLabor: 'Tarifrunde', firmGrowth: 'Wachstumspfad', firmLegacy: 'Firmenerbe', firmNet: 'Firmen-Netzwerk',
+  firmCouncilPropose: 'Aufsichtsrat vorschlagen', firmMentor: 'Mentor', firmBank: 'Hausbank', firmAnlass: 'Anlass melden',
+  // Information
+  marketWhy: 'Warum bewegt sich der Markt?', mktDoc: 'Markttext lesen', mktDocs: 'Markttexte', npcPress: 'Pressemitteilung lesen', npcPressList: 'Pressemitteilungen', npcCall: 'Telefonkonferenz lesen',
+  npcCallAsk: 'Frage zur Telefonkonferenz', npcDesk: 'Vorstandsbüro ansehen', myTrades: 'Eigene Trades im Chart', geo: 'Karte von Wiborien', portrait: 'Firmenporträt', termExample: 'Glossar-Beispiel (KI)',
+  // Politik und Volk
+  campaignLaunch: 'Aktionärskampagne starten', campaignPledge: 'Aktionärskampagne unterstützen', popAsk: 'Frag das Volk', partyProgram: 'Wahlprogramm', citizenAnswer: 'Bürgerfrage beantworten',
+  // Gemeinschaft, Fortschritt, Konto
+  letterSend: 'Leserbrief schreiben', letterMine: 'Eigene Leserbriefe', setLook: 'Aussehen ändern', myCerts: 'Urkunden', career: 'Karriere', careerBoard: 'Karriere-Rangliste',
+  careerStyle: 'Karriere-Rahmen', goals: 'Saisonziele', goalsPick: 'Saisonziele wählen', unlOptOut: 'Freischaltungen abwählen', ipShareRequest: 'Gemeinsamer Anschluss beantragen',
+  ipShareWithdraw: 'Antrag zurückziehen', thesisFile: 'Anlagethese ablegen',
 };
 const ORDER_LABEL = { limit: 'Limit', market: 'Market', stop: 'Stop', stoplimit: 'Stop-Limit', takeprofit: 'Take-Profit', trailing: 'Trailing-Stop', oco: 'OCO', bracket: 'Bracket' };
 const KIND_LABEL = { stock: 'Aktien', bond: 'Anleihen', commodity: 'Rohstoffe', etf: 'Indexfonds', crypto: 'Kryptowerte', fx: 'Devisen', hebel: 'Hebelprodukte' };
 const fnLabel = (n) => FN_LABEL[n] ?? n;
+/** Abbruchquoten im Einstiegs-Trichter erst ab so vielen Registrierungen (sonst wirkt eine einzelne wie ein Einbruch) */
+const FUNNEL_MIN = 5;
 
 // ---------------------------------------------------------------- Bausteine
 const bars = (rows, { key = 'd30', label = (r) => r.label, sub = null, max = null, cls = '' } = {}) => {
@@ -58,7 +80,7 @@ function usageHtml() {
   const sess30 = U.sessions.reduce((a, s) => a + s.d30, 0);
   const f0 = U.funnel[0]?.n || 0;
   const funnel = U.funnel.map((f, i) => ({ ...f, d30: f.n, pct: f0 ? f.n / f0 : 0, drop: i && U.funnel[i - 1].n ? 1 - f.n / U.funnel[i - 1].n : 0 }));
-  const tabsRows = U.tabs.slice(0, 20).map((t) => ({ ...t, label: t.name.replace('.', ' › ') }));
+  const tabsRows = U.tabs.slice(0, 20).map((t) => ({ ...t, label: t.label && t.label !== t.name ? t.label : t.name.replace('.', ' › ') }));
   return `${off}
     <p class="muted small">Anonym und zusammengefasst: nur Tageszähler, keine Einzelverläufe. Aufbewahrung ${int(U.keepDays)} Tage. Der heutige Tag ist noch nicht abgeschlossen.</p>
     <div class="kpis dat-kpis">
@@ -70,7 +92,8 @@ function usageHtml() {
     <div class="dat-grid">
       ${card(`${icon('users', { size: 18 })} Aktive Spieler je Tag`, '<div class="dat-chart"><canvas id="datActChart" role="img" aria-label="Aktive Spieler je Tag, letzte 30 Tage"></canvas></div>')}
       ${card(`${icon('target', { size: 18 })} Einstiegs-Trichter <small class="muted">Registrierungen der letzten 30 Tage</small>`, `<ol class="dat-funnel">${funnel.map((f, i) => `<li><span class="dat-fn-l">${esc(f.label)}</span>
-          <span class="dat-fn-t"><i style="width:${f0 ? Math.max(f.n ? 3 : 0, Math.round(f.pct * 100)) : 0}%"></i></span><b class="num">${int(f.n)}</b><small class="num muted">${f0 ? `${int(Math.round(f.pct * 100))} %` : ''}${i && f.drop > 0 ? ` <span class="down">−${int(Math.round(f.drop * 100))} %</span>` : ''}</small></li>`).join('')}</ol>
+          <span class="dat-fn-t"><i style="width:${f0 ? Math.max(f.n ? 3 : 0, Math.round(f.pct * 100)) : 0}%"></i></span><b class="num">${int(f.n)}</b><small class="num muted">${f0 ? `${int(Math.round(f.pct * 100))} %` : ''}${i && f.drop > 0 && f0 >= FUNNEL_MIN ? ` <span class="down">−${int(Math.round(f.drop * 100))} %</span>` : ''}</small></li>`).join('')}</ol>
+        ${f0 && f0 < FUNNEL_MIN ? `<p class="muted small">Erst ${int(f0)} ${f0 === 1 ? 'Registrierung' : 'Registrierungen'} in 30 Tagen – zu wenige für belastbare Abbruchquoten; sie erscheinen ab ${FUNNEL_MIN}.</p>` : ''}
         <p class="muted small">Tag 2 aktiv = 24–48 Std. nach der Registrierung wiedergekommen, Woche 1 aktiv = 6–14 Tage danach. Jüngste Registrierungen haben spätere Schritte noch nicht erreichen können.</p>
         ${U.cohorts.length ? `<details class="dat-det"><summary>Je Registrierungstag</summary><div class="scroll-x"><table class="small"><thead><tr><th>Tag</th><th class="num">Reg.</th><th class="num">Order</th><th class="num">Tag 2</th><th class="num">Woche 1</th><th class="num">Einstieg</th></tr></thead>
           <tbody>${U.cohorts.map((c) => `<tr><td>${dm(c.day)}</td><td class="num">${int(c.reg)}</td><td class="num">${int(c.order)}</td><td class="num">${int(c.d2)}</td><td class="num">${int(c.w1)}</td><td class="num">${int(c.onb)}</td></tr>`).join('')}</tbody></table></div></details>` : ''}`)}
