@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.222.0', date: '2026-12-18', title: 'Fotos für Pressemitteilungen, Posteingang und Gesetze', items: [
+    { type: 'neu', text: 'Pressemitteilungen der Firmen, Nachrichten im Posteingang und Gesetzesvorlagen zeigen jetzt ein Foto vom Bildmodell statt der Zeichnung: ein Foto je Bildmotiv, das alle Texte mit diesem Motiv teilen.' },
+    { type: 'neu', text: 'Zuerst kommen die Motive aktueller Pressemitteilungen und Gesetze, den Rest holt der Nachtlauf nach. Bis ein Foto da ist, bleibt die Zeichnung.' },
+    { type: 'besser', text: 'Texte aus dem Posteingang gehen nie an das Bildmodell, nur die Beschreibung des Motivs.' },
+    { type: 'neu', text: 'Admin: Galerie-Filter „Motive“ mit Zähler, eigener Schalter in den Bildmodell-Einstellungen.' },
+  ] },
   { version: '0.221.2', date: '2026-12-17', title: 'Keine leeren Farbfelder mehr auf Fotos', items: [
     { type: 'fix', text: 'Firmensitz-Fotos zeigen keine leere Schildtafel in Firmenfarbe mehr; die Firmenfarbe steckt jetzt im Vordach und in Details der Fassade. Bestehende Fotos mit Tafel werden nach und nach neu gemacht.' },
     { type: 'fix', text: 'Protestfotos: statt leerer Plakate wehen einfarbige Stofffahnen. Alte Fotos mit leeren Plakaten werden ersetzt.' },
