@@ -306,7 +306,9 @@ function integrate(F, pf, s, x) {
   if (q && !asSub) {
     for (const st of q.sites ?? []) if (pf.sites.length < R.SITE_MAX && !pf.sites.some((y) => y.region === st.region)) pf.sites.push({ region: st.region, main: false, day: g.day, cost: 0, from: q.name });
     const k = x.E / Math.max(1, Eb);
-    for (const pr of q.products ?? []) pf.products.push({ ...pr, id: uid(3), peak: Math.round(pr.peak * k * 1e4) / 1e4, cur: Math.round((pr.cur ?? 0) * k * 1e6) / 1e6, r0: pf.reports - (q.reports - pr.r0), from: q.name });
+    for (const pr of q.products ?? []) pf.products.push({ ...pr, id: uid(3), peak: Math.round(pr.peak * k * 1e4) / 1e4, cur: Math.round((pr.cur ?? 0) * k * 1e6) / 1e6, r0: pf.reports - (q.reports - pr.r0), from: q.name,
+      // Startprodukt: Plan-Kurve mit umgerechnet (firmdepth.stepPlan)
+      ...(pr.plan ? { off: Math.round((pr.off ?? 0) * k * 1e6) / 1e6, plan: { ...pr.plan, r0: pf.reports - (q.reports - (pr.plan.r0 ?? pr.r0)) } } : {}) });
     while (pf.products.length > R.PROD_MAX) { const old = pf.products.reduce((a, y) => (y.r0 < a.r0 ? y : a), pf.products[0]); pf.products = pf.products.filter((y) => y !== old); pf.prodOld = [{ name: old.name, day: g.day, launched: old.day, how: 'nach dem Zukauf vom Markt genommen', cur: old.cur }, ...(pf.prodOld ?? [])].slice(0, 8); }
     for (const kp of q.keys ?? []) {
       if (R.keyOf(pf, kp.role) || pf.keys.length >= R.KEY_MAX) continue;

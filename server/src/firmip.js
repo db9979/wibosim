@@ -133,7 +133,7 @@ export function day(F, pf) {
     if (x.seen.includes(p.id)) continue;
     x.seen.push(p.id);
     if (x.seen.length > 30) x.seen.splice(0, x.seen.length - 30);
-    if (p.jv) continue;   // Joint Venture: geteiltes Produkt, kein eigenes Patent
+    if (p.jv || p.plan) continue;   // Joint Venture: geteiltes Produkt, kein eigenes Patent; Startprodukt: kein neues Produkt
     const ch = (IP.chance[kindKey(pf.sector)] ?? IP.chance.std) * clamp(Number(F.cfg.firmIpChance ?? 1), 0, 2);
     if (Math.random() < ch && x.list.length < IP.maxPat) grant(F, pf, s, p);
   }

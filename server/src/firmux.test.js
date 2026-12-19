@@ -223,12 +223,15 @@ test('Porträt einer Spielerfirma: keine erfundenen Produkte, Meilensteine und B
   const g = new Game({ store: new Store(dir()) });
   const { pf, s } = await startup(g);
   const f = g.firm.storyFacts(pf.symbol);
-  assert.deepEqual(f.products, []);
+  // Produkte nur aus dem Spielstand: die Startprodukte der Gründung (firmdepth.starters), nichts Erfundenes
+  const live = pf.products.map((x) => (x.desc ? `${x.name} – ${x.desc}` : x.name));
+  assert.ok(live.length >= 2 && live.length <= 3);
+  assert.deepEqual(f.products, live);
   assert.match(f.milestones[0].text, /Gründung in Kutterbrück/);
   assert.equal(f.employees, s.employees);
   const st = g.story?.view?.(pf.symbol);
   if (st) {
-    assert.deepEqual(st.products, []);
+    assert.deepEqual(st.products, live);
     assert.ok(!/Einführung der Marke/.test(JSON.stringify(st.milestones)));
     const m = /rund ([\d.]+) (Menschen|Beschäftigte)/i.exec(st.founding ?? '');
     if (m) assert.equal(m[1], Math.round(s.employees).toLocaleString('de-DE'));

@@ -48,6 +48,7 @@ export const GLOSSARY = {
   Misstrauensvotum: 'Konstruktives Misstrauensvotum: Das Parlament kann die Regierung nur stürzen, indem es zugleich eine neue Mehrheit wählt. Gelingt es, übernimmt die neue Koalition.',
   Stückliste: 'Stückliste: Woraus ein Produkt besteht – zwei bis drei Vorprodukte (z. B. Stahl, Halbleiter, Verpackung) mit ihrem Anteil an den Materialkosten.',
   Preisklasse: 'Preisklasse: günstig, mittel oder hochwertig – wie Menge und Marge eines Produkts verteilt sind. Der erwartete Gewinn ist gleich, das Risiko nicht. Wechsel nur mit einem Relaunch.',
+  Startprodukt: 'Startprodukt: eines der zwei bis drei Produkte, mit denen eine neu gegründete Firma ihr Stammgeschäft mitbringt. Sein Lebenszyklus ist im Gewinnniveau schon eingeplant; Relaunch, Preisklasse und Nachfolger wirken gegenüber diesem Plan.',
   Deckungsbeitrag: 'Deckungsbeitrag: Absatz mal (Preis minus Stückkosten) – was ein Produkt zum Gewinn beiträgt.',
   Nachfolgeprodukt: 'Nachfolgeprodukt: Ein neues Projekt, das ein Produkt in später Reife oder im Rückgang ablöst. Bei der Markteinführung fällt der Vorgänger auf seinen Rest, der Nachfolger übernimmt einen Teil seiner Kundschaft.',
   Szenario: 'Szenario: Ausgangslage und Drehbuch einer Saison (z. B. Zinswende oder Energiekrise). Es setzt Anstöße – die Kurse entstehen weiterhin im Orderbuch durch Angebot und Nachfrage.',

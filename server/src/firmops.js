@@ -213,6 +213,8 @@ export function startProject(F, pf, s, { size = 'mittel', budget = 'normal', jv 
   ensure(pf);
   const k = R.kindOf(pf.sector);
   const x = { id: id ?? uid(3), name: name ?? projectNameFor(pf), kind: k, size, budget, stage: 0, due: pf.reports + 1, accel: false, spent: 0, paid: {}, day: g.day, stageStart: g.day, stageEnd: null, endBy: 'tage', desc: null, ...(jv ? { jv } : {}), ...(succOf && !jv ? { succOf } : {}) };
+  // Startbonus: das erste Projekt einer neu gegründeten Firma läuft je Stufe schneller (Kosten und Chancen wie sonst)
+  if (pf.firstProj && !jv) { x.fast = R.FIRST_PROJ_T; pf.firstProj = false; }
   pf.projects.push(x);
   stageWindow(F, pf, s, x);
   payStage(F, pf, s, x, R.stageCost(k, 0, { size, budget }));
@@ -256,9 +258,11 @@ export function stageWindow(F, pf, s, x) {
     x.endBy = 'tage';
     return x;
   }
-  if (!Number.isFinite(x.stageEnd)) x.stageEnd = x.stageStart + R.stageDays(x.kind, x.stage, { size: x.size, budget: x.budget, choice: x.mode ?? null, qd: F.cfg.quarterDays ?? 21 });
+  if (!Number.isFinite(x.stageEnd)) x.stageEnd = x.stageStart + fastDays(x, R.stageDays(x.kind, x.stage, { size: x.size, budget: x.budget, choice: x.mode ?? null, qd: F.cfg.quarterDays ?? 21 }));
   return x;
 }
+/** Startbonus (x.fast, erstes Projekt einer neuen Firma): kürzere Stufe, nicht unter STAGE_MIN_DAYS */
+function fastDays(x, days) { return x.fast ? Math.max(R.STAGE_MIN_DAYS, Math.round(days * x.fast)) : days; }
 /** Joint Venture: Fenster der laufenden Stufe auf die Partnerseite übertragen */
 function syncJv(F, x) {
   if (x.jv) partnerSync(F, x, (q, qs, y) => { y.stageStart = x.stageStart; y.stageEnd = x.stageEnd; y.endBy = 'tage'; });
@@ -400,9 +404,12 @@ function fail(F, pf, x, st) {
   F.tell(pf, `Projekt ${x.name} gescheitert`, `${st.label} nicht bestanden. Die bisherigen Entwicklungskosten (${mio(x.spent)}) sind abgeschrieben.`);
   if (x.jv) partnerSync(F, x, (q, qs, y) => { endProject(F, q, y, 'gescheitert'); F.tell(q, `Joint Venture ${x.name} gescheitert`, `${st.label} nicht bestanden.`); });
 }
-/** eigene Produkte am Markt, die noch nicht im Rückgang sind (Marktsättigung) */
+/**
+ * eigene Produkte am Markt, die noch nicht im Rückgang sind (Marktsättigung). Startprodukte (p.plan) zählen nicht: Sie
+ * sind das eingeplante Stammgeschäft, das erste eigene Projekt bringt so viel wie bei einer Firma ohne sie.
+ */
 export function activeProducts(pf) {
-  return (pf.products ?? []).filter((p) => R.prodCurve((pf.reports ?? 0) - (p.r0 ?? pf.reports ?? 0), p.care ?? 0).phase !== 'rueckgang').length;
+  return (pf.products ?? []).filter((p) => !p.plan && R.prodCurve((pf.reports ?? 0) - (p.r0 ?? pf.reports ?? 0), p.care ?? 0).phase !== 'rueckgang').length;
 }
 function launch(F, pf, s, x) {
   const g = F.g;
@@ -413,7 +420,7 @@ function launch(F, pf, s, x) {
   // Marktsättigung: eigene Produkte am Markt (nicht im Rückgang) teilen sich die Kundschaft (BALANCING 36). Ein
   // Nachfolger übernimmt die Kundschaft seines Vorgängers – der zählt nicht mit (Lieferkette Stufe 0)
   const pred = x.succOf ? (pf.products ?? []).find((y) => y.id === x.succOf) : null;
-  const predActive = pred && R.prodCurve((pf.reports ?? 0) - (pred.r0 ?? pf.reports ?? 0), pred.care ?? 0).phase !== 'rueckgang' ? 1 : 0;
+  const predActive = pred && !pred.plan && R.prodCurve((pf.reports ?? 0) - (pred.r0 ?? pf.reports ?? 0), pred.care ?? 0).phase !== 'rueckgang' ? 1 : 0;
   const sat = R.satK(activeProducts(pf) - predActive);
   // Tiefe (firmdepth.js): aus dem Projekt wird ein Produkt mit Lebenszyklus – Anlauf sofort, volle Wirkung in der Reife
   const peakE = R.PROD_PEAK[x.kind] * k * kRival * sat;
@@ -855,7 +862,7 @@ export function timeline(F, pf, s, x) {
     const exp = Math.round(R.stageCost(x.kind, i, { size: x.size, budget: x.budget }) * base);
     const p = status === 'done' ? null : r2(stagePOf(pf, x, i, { ...opt, accel: x.accel && i <= accelTo }));
     if (p != null) reach *= p;
-    if (status === 'open' && at != null) at += Math.max(R.STAGE_MIN_DAYS, Math.round(R.stageQuarters(x.kind, i, { size: x.size, budget: x.budget }) * qd));
+    if (status === 'open' && at != null) at += fastDays(x, Math.max(R.STAGE_MIN_DAYS, Math.round(R.stageQuarters(x.kind, i, { size: x.size, budget: x.budget }) * qd)));
     const end = status === 'done' ? null : at;
     return { label: y.label, status, cost: status === 'open' ? exp : paid != null ? Math.round(paid) : null, paid: status !== 'open' && paid != null, p, accel: x.accel && i === accelTo && i > x.stage, end };
   });
@@ -900,7 +907,7 @@ function pickView(F, pf, x, E) {
     cls: x.stage === R.STAGES[x.kind].length - 1 && !(x.jv && !x.jv.lead) ? { cur: x.cls ?? SR.defaultCls(pf.levers?.price), def: SR.defaultCls(pf.levers?.price), options: Object.entries(SR.CLASSES).map(([id, c]) => ({ id, label: c.label, short: c.short })) } : null,
     options: Object.entries(R.STAGE_CHOICE).map(([id, c]) => (id === 'stopp'
       ? { id, label: c.label, short: c.short, cost: 0, p: null, days: null, spent: Math.round(x.spent ?? 0) }
-      : { id, label: c.label, short: c.short, cost: Math.round(R.stageCost(x.kind, x.stage, { size: x.size, budget: x.budget, choice: id }) * base), p: r2(stagePOf(pf, x, x.stage, { choice: id })), days: Math.max(R.STAGE_MIN_DAYS, Math.round(R.stageQuarters(x.kind, x.stage, { size: x.size, budget: x.budget, choice: id }) * qd)) })),
+      : { id, label: c.label, short: c.short, cost: Math.round(R.stageCost(x.kind, x.stage, { size: x.size, budget: x.budget, choice: id }) * base), p: r2(stagePOf(pf, x, x.stage, { choice: id })), days: fastDays(x, Math.max(R.STAGE_MIN_DAYS, Math.round(R.stageQuarters(x.kind, x.stage, { size: x.size, budget: x.budget, choice: id }) * qd))) })),
   };
 }
 
@@ -916,7 +923,7 @@ export function view(F, pf) {
   const vq = valueOf(pf, s) / Math.max(1, E);
   const projects = pf.projects.map((x) => {
     const st = R.STAGES[x.kind][x.stage];
-    return { id: x.id, name: x.name, desc: x.desc, stage: x.stage, stages: R.STAGES[x.kind].map((y) => y.label), stageLabel: st?.label ?? '–', size: x.size, budget: x.budget, accel: x.accel, due: x.due, spent: x.spent,
+    return { id: x.id, name: x.name, desc: x.desc, stage: x.stage, stages: R.STAGES[x.kind].map((y) => y.label), stageLabel: st?.label ?? '–', size: x.size, budget: x.budget, accel: x.accel, due: x.due, spent: x.spent, fast: x.fast ?? null,
       p: r2(stagePOf(pf, x)), pick: pickView(F, pf, x, E), mode: x.mode ?? null, signal: x.signal ?? null, nextCost: Math.round(R.stageCost(x.kind, Math.min(x.stage + 1, R.STAGES[x.kind].length - 1), { size: x.size, budget: x.budget }) * (x.jv ? x.jv.E * x.jv.share : E)),
       jv: x.jv ? { partner: F.get(x.jv.partner)?.name ?? '–', share: x.jv.share, lead: !!x.jv.lead } : null, tl: timeline(F, pf, s, x), stageStart: x.stageStart, stageEnd: x.stageEnd ?? null };
   });

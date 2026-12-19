@@ -476,7 +476,10 @@ export function todo(F, pf, s, p = null) {
     }
   }
   if (pf.status === 'startup' && !pf.ipo && F.ipoCheck(pf).length === 0) add('ipo', 'idea', 'Börsengang möglich', 'Alle Voraussetzungen sind erfüllt – Prospekt prüfen und Zeichnung starten.', null, 'vorstand');
-  if (C.on(F) && (pf.projects?.length ?? 0) === 0 && !pf.crisis) add('proj', 'idea', 'Kein Projekt in Arbeit', 'Ohne Projekte entstehen keine neuen Produkte.', null, 'geschaeft/projekte');
+  if (C.on(F) && (pf.projects?.length ?? 0) === 0 && !pf.crisis) add('proj', 'idea', 'Kein Projekt in Arbeit', `Ohne Projekte entstehen keine neuen Produkte.${pf.firstProj ? ' Das erste Projekt läuft mit Startbonus: jede Stufe ein Viertel kürzer.' : ''}`, null, 'geschaeft/projekte');
+  // neue Gründung: die Startprodukte sind schon am Markt (bis zum ersten Quartalsbericht)
+  const starts = (pf.products ?? []).filter((x) => x.plan).length;
+  if (C.on(F) && starts && (pf.reports ?? 0) === 0) add('start', 'hint', `${starts} Startprodukte am Markt`, 'Euer Stammgeschäft läuft schon: Relaunch, Preisklasse und Nachfolgeprojekte sind sofort möglich (Reiter „Produkte“).', null, 'geschaeft/produkte');
   EXT.todo(F, pf, add);   // [Paket Strategie] Tarifrunde, Währungen, Töchter
   P1.todo(F, pf, add);   // Paket 1: Telefonkonferenz, Vertragsverlängerungen, Patentangebote und -klagen
   return out.sort((a, b) => TODO_RANK[a.level] - TODO_RANK[b.level] || (a.due ?? Infinity) - (b.due ?? Infinity));

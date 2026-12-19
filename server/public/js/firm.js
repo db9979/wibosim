@@ -129,7 +129,7 @@ function foundHtml(v) {
         <p class="muted small">Möglich: ${dep(r.minCapital)} bis ${dep(Math.max(r.minCapital, v.maxCapital))} aus dem Depot. Bis zum Börsengang kommst du nur durch Auflösen (5 % Abwicklungskosten) wieder an das Geld.</p>
         <div class="firm-preview" id="ffPreview" aria-live="polite"></div>
         <div class="row-actions"><button type="button" class="btn ghost" data-act="firmStep" data-step="2">Zurück</button><button type="submit" class="btn"${why.length ? ' disabled' : ''}>Firma gründen</button></div>
-        <p class="muted small">Die Firmengeschichte schreibt der Wirtschaftsredakteur (KI) im Hintergrund – bis dahin steht eine Vorlage mit deiner Kurzbeschreibung im Porträt. Produkte entstehen erst aus euren Projekten.</p>`)}
+        <p class="muted small">Die Firmengeschichte schreibt der Wirtschaftsredakteur (KI) im Hintergrund – bis dahin steht eine Vorlage mit deiner Kurzbeschreibung im Porträt. ${(r.startProducts ?? 0) >= 2 ? `Die Firma startet mit ${r.startProducts >= 3 ? `zwei bis drei Produkten (drei ab ${dep(r.startCap3)} Einlage, Pharma zwei)` : 'zwei Produkten'} aus dem Stammgeschäft am Markt – in verschiedenen Phasen und Preisklassen, ihr Lebenszyklus ist im Gewinnniveau eingeplant. Weitere Produkte entstehen aus euren Projekten, das erste läuft mit Startbonus schneller.` : 'Produkte entstehen erst aus euren Projekten.'}</p>`)}
     </form>${why.length ? '</div></details>' : ''}</div></section>`;
 }
 /** Vorschau der Gründung (Schritt 3), ohne Neuzeichnen der Seite */

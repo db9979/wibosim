@@ -256,7 +256,7 @@ export function askPremium(F, pf) {
   for (const ch of String(pf.id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   const quirk = -0.05 + (h % 1000) / 1000 * 0.15;
   const grow = 4 * Math.max(0, (f.g ?? M.G_STAR) - M.G_STAR);
-  const prods = 0.05 * (pf.products?.length ?? 0) + 0.03 * (pf.projects ?? []).filter((x) => x.stage >= 1).length;
+  const prods = 0.05 * (pf.products ?? []).filter((x) => !x.plan).length + 0.03 * (pf.projects ?? []).filter((x) => x.stage >= 1).length;
   const weak = (f.quarters?.at(-1)?.eps ?? 1) <= 0 || (f.cr?.n ?? 0) >= 13 ? -0.1 : 0;
   return clamp(0.2 + grow + prods + weak + quirk, 0.1, 0.5);
 }

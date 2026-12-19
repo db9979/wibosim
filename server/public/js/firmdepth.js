@@ -59,10 +59,11 @@ export function inboundHtml(f) {
 function productsCard(f) {
   const d = f.depth;
   const row = (x) => `<li class="fd-prod ${PHASE_CLS[x.phase] ?? ''}" id="fdProd-${esc(x.id)}">
-      <div class="fd-prod-h"><b>${esc(x.name)}</b>${x.jv ? ' <span class="badge-s">Joint Venture</span>' : ''}${prodBadgesHtml(x)} <span class="fd-phase">${esc(x.phaseLabel)}</span></div>
-      ${x.desc || x.code ? `<p class="small fd-prod-desc">${x.desc ? esc(x.desc) : ''}${x.code ? ` <span class="muted">(aus dem Projekt ${esc(x.code)})</span>` : ''}</p>` : ''}
+      <div class="fd-prod-h"><b>${esc(x.name)}</b>${x.jv ? ' <span class="badge-s">Joint Venture</span>' : ''}${x.start ? ' <span class="badge-s" title="Aus dem Stammgeschäft der Gründung">Startprodukt</span>' : ''}${prodBadgesHtml(x)} <span class="fd-phase">${esc(x.phaseLabel)}</span></div>
+      ${x.desc || x.code ? `<p class="small fd-prod-desc">${x.desc ? esc(x.desc) : ''}${x.code && !x.start ? ` <span class="muted">(aus dem Projekt ${esc(x.code)})</span>` : ''}</p>` : ''}
       <div class="fd-curve" role="img" aria-label="Lebenszyklus: ${esc(x.phaseLabel)}, ${int(x.age)} Quartale am Markt">${PHASE_ORDER.map((p) => `<span class="${p === x.phase ? 'on' : ''}">${esc(PHASE_LBL[p])}</span>`).join('')}</div>
       <p class="small muted">${int(x.age)} ${plural(x.age, 'Quartal', 'Quartale')} am Markt · Wirkung jetzt ${num(x.cur * 100, 1)} % des Gewinnniveaus (Höchstwert ${num(x.peak * 100, 1)} %)${x.phase === 'reife' && x.left != null ? ` · Reife noch ${int(x.left)} ${plural(x.left, 'Quartal', 'Quartale')}` : ''}${x.care ? ` · ${int(x.care)} Relaunch(es)` : ''}</p>
+      ${x.start ? '<p class="small muted fd-start">Startprodukt aus dem Stammgeschäft: Sein Lebenszyklus ist im Gewinnniveau schon eingeplant – das Stammgeschäft fängt den Rückgang auf. Ein Relaunch oder ein Nachfolgeprojekt bringt Gewinn über diesem Plan.</p>' : ''}
       ${prodScHtml(x)}
       ${f.isFounder && (x.phase === 'reife' || x.phase === 'rueckgang') ? `${relaunchClsHtml(x)}<button type="button" class="btn small${x.phase === 'rueckgang' ? '' : ' ghost'}" data-act="firmProdCare" data-id="${esc(x.id)}" data-name="${esc(x.name)}" data-cost="${esc(mio(x.careCost))}"${x.canCare ? '' : ' disabled'}>Relaunch (${mio(x.careCost)})</button>` : ''}
       ${f.isFounder ? `<button type="button" class="btn small ghost" data-act="firmProdRename" data-id="${esc(x.id)}" data-name="${esc(x.name)}">Umbenennen …</button>` : ''}
@@ -71,7 +72,7 @@ function productsCard(f) {
     ${d.products.length ? `<ul class="fd-prods">${d.products.map(row).join('')}</ul>` : '<p class="muted">Noch kein Produkt am Markt. Ein erfolgreich abgeschlossenes Projekt (Reiter „Projekte“) wird zum Produkt.</p>'}
     ${scDecHtml(f)}
     ${d.products.some((x) => x.cls) ? prodScHelp() : ''}
-    <p class="small">Jedes Produkt durchläuft <b>Anlauf → Wachstum → Reife → Rückgang</b>. Seine Wirkung auf das Gewinnniveau folgt der Kurve und wird mit jedem Quartalsbericht nachgeführt. Ein <b>Relaunch</b> kostet Geld aus der Firmenkasse und verlängert die Reife (höchstens zweimal je Produkt, im Rückgang zurück in die Reife). Bei mehr als ${int(d.prodMax)} Produkten nimmt die Firma das älteste vom Markt.</p>
+    <p class="small">Jedes Produkt durchläuft <b>Anlauf → Wachstum → Reife → Rückgang</b>. Seine Wirkung auf das Gewinnniveau folgt der Kurve und wird mit jedem Quartalsbericht nachgeführt. Ein <b>Relaunch</b> kostet Geld aus der Firmenkasse und verlängert die Reife (höchstens zweimal je Produkt, im Rückgang zurück in die Reife). Bei mehr als ${int(d.prodMax)} Produkten nimmt die Firma das älteste vom Markt.${d.products.some((x) => x.start) ? ' <b>Startprodukte</b> bringt die Firma von der Gründung mit; sie zählen nicht zur Marktsättigung neuer Projekte und nicht für die Meilensteine.' : ''}</p>
     ${d.prodOld.length ? `<details><summary class="small">Frühere Produkte (${int(d.prodOld.length)})</summary><ul class="small firm-dec">${d.prodOld.map((x) => `<li>${esc(x.name)} – ${esc(x.how)} (Tag ${int(x.day)})</li>`).join('')}</ul></details>` : ''}
     ${onlyFounder(f)}`, ' id="firmProductsCard"');
 }

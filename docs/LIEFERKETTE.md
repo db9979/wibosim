@@ -462,6 +462,21 @@ In `firmdepth.ensure` nach `migrate` (und für neue Produkte in `launch`): `SC0.
 Test „Stufe 0 ohne Sprung“: Konsens, Kasse, Bilanz und `cur` je Produkt vor und nach `ensure` gleich; zwölf simulierte
 Quartale mit und ohne Stufe 0 ergeben dieselbe Folge des Gewinnniveaus (auf 1e-9 genau), solange `firmScPrices` aus ist.
 
+### 3.8a Startprodukte der Gründung
+
+Neue Gründungen bringen 2–3 Produkte aus dem Stammgeschäft mit (`firmdepth.starters`, Regeln `firmrules.START_PROD`,
+Einstellung `firmStartProducts`): Reife, Wachstum und ab zweifachem Mindestkapital (nicht Pharma) Anlauf; Umfang `klein`,
+je eine Preisklasse (die zur Preispolitik passende zuerst), Qualität aus zwei gezogenen Befunden plus Rauschen wie bei einem
+Standardprojekt (im Mittel ohne Wirkung auf die Zufriedenheit), Stückrechnung über `ensureProduct` wie oben. Fester Zufall
+aus der Firmen-ID; kein `step`, kein `C.level`, kein `C.book` – Konsens, Kasse und Bilanz bleiben bitgleich.
+
+Drift: Ihr ungepflegter Lebenszyklus ist eingeplant (`x.plan = {w0, r0}`, `x.off = peak · (w_Plan − w0)`, wirksam
+`1 + cur − off`). Ohne Entscheidung bleibt das Gewinnniveau über alle Quartale gleich (Test: 20 Quartale, Abweichung < 1e-9;
+ohne Plan-Kurve verlören die Produkte im Mittel 2,3–5,6 %). Relaunch und Preisklasse wirken gegenüber dem Plan; ein
+Nachfolger oder die Höchstzahl mustert ein Startprodukt auf das Plan-Ende aus (kein Verlust, dafür keine Kundenübernahme).
+Startprodukte zählen nicht zur Marktsättigung (`activeProducts`), nicht für Meilensteine und Patente. Stufe 1 sieht sie wie
+jedes Produkt: Ihre Stückliste ist der Ansatzpunkt für Einkaufsentscheidungen ab dem ersten Tag.
+
 ### 3.9 Computerfirmen (Stufe 0)
 
 Keine Änderung am Verhalten. `npcproducts.SECTOR_PRODUCTS` bleibt; die Stückliste der Branche (Tabelle 3.2) dient
