@@ -2,6 +2,14 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.231.0', date: '2026-12-19', title: 'Produkte und Einkauf sofort, Beschlussbogen und Karte nachgebessert', items: [
+    { type: 'fix', text: 'Bestehende Firmen: Startprodukte, Einkauf, Lager und Vertrieb werden beim Öffnen von „Meine Firma“ sofort eingerichtet, nicht erst zur nächsten Vorbörse; Produkte und Einkauf bleiben übers Wochenende nicht mehr leer.' },
+    { type: 'fix', text: 'Spielleitung: Ohne eingerichteten Zielordner meldet die Kopie außer Haus keine Störung mehr alle sechs Stunden, sondern gibt einmal einen ruhigen Hinweis. Ist sie eingerichtet und schlägt fehl, kommt eine Meldung, danach höchstens eine Erinnerung am Tag und eine Entwarnung.' },
+    { type: 'fix', text: 'Beschlussbogen: Die Bankgebühr der Absicherung steht je Stufe auf den Euro genau wie gebucht (1,2 % je Quartal, mit Nachlass des Finanzvorstands); mehrere offene Absicherungen zählen gemeinsam gegen die Grenzen.' },
+    { type: 'besser', text: 'Der Beschlussbogen einer börsennotierten Firma passt auf zwei statt drei Seiten.' },
+    { type: 'fix', text: 'Karte: Ortsnamen überdecken keine Regionsnamen und Wertmarken mehr.' },
+    { type: 'besser', text: 'Betrieb: Die Proxy-Einstellung nimmt auch Anzahl, true oder false an; fehlerhafte Einträge werden mit Warnung übergangen, statt den Start zu verhindern.' },
+  ] },
   { version: '0.230.0', date: '2026-12-19', title: 'Lieferkette Stufe 3: Vertrieb', items: [
     { type: 'neu', text: 'Meine Firma, Geschäft → Vertrieb: Kundenanfragen mit Angebot (Standard, entgegenkommend oder hart) und Gegenangebot, Trichter von Anfrage bis Abschluss, neue Großkunden über die Pipeline.' },
     { type: 'neu', text: 'Vertriebswege (direkt, Händler, online, Ausland) und Forderungsmodus: Zahlungsziele, Kreditversicherung und Factoring; Kunden zahlen auch mal zu spät oder fallen aus.' },

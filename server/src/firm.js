@@ -788,6 +788,22 @@ export class Firms {
   }
 
   // ================================================================ Takt
+  /** Startprodukte und Lieferkette sofort einrichten, nicht erst zur nächsten Vorbörse (sonst bleiben Produkte und
+   *  Einkauf übers Wochenende leer): beim Öffnen der Firma. Bucht nichts, legt nur an, was der Tageslauf auch anlegt. */
+  setupNow(pf) {
+    if (!pf || pf.status === 'closed' || pf.status === 'ipo' || !C.on(this)) return;
+    try {
+      if (!pf.startFill && D.fillStarters(this, pf, this.stockOf(pf)).length) this.#dirty();
+      const st = SC.stage(this), s = this.stockOf(pf);
+      if (st < 1 || !s?.fund) return;
+      const had = !!pf.sc?.sup, hadLog = !!pf.sc?.lplan, hadSales = !!pf.sc?.sales;
+      SC.ensureSup(this, pf, s);
+      if (st >= 2) SCL.ensureLog(this, pf, s);
+      if (st >= 3) SLS.ensureSales(this, pf, s);
+      if (had !== !!pf.sc?.sup || hadLog !== !!pf.sc?.lplan || hadSales !== !!pf.sc?.sales) this.#dirty();
+    } catch (e) { console.warn('[firma/einrichten]', pf.id, e.message); }
+  }
+
   /** Vorbörse eines neuen Handelstags (nach economy.newDay): Startups rechnen, notierte Firmen prüfen */
   newDay() {
     const g = this.g;
@@ -1535,6 +1551,7 @@ export class Firms {
   view(p) {
     const g = this.g, cfg = this.cfg;
     const pf = p ? this.firmOf(p.id) : null;
+    if (pf) this.setupNow(pf);
     const invites = p ? this.active().filter((x) => x.invites.some((i) => i.pid === p.id)).map((x) => ({ id: x.id, name: x.name, sector: x.sector, sectorName: SECTORS[x.sector]?.name, founder: x.ownerName, founderPaid: x.holders[x.owner]?.paid ?? null })) : [];
     const rules = {
       minLevel: unlReq(UNL_BY_ID.firm, cfg).level, minCapital: cfg.firmMinCapital ?? 25_000, startProducts: Math.max(0, Math.min(3, Math.floor(Number(cfg.firmStartProducts ?? 3)) || 0)), startCap3: R_START.cap3 * (cfg.firmMinCapital ?? 25_000), maxCapitalPct: cfg.firmMaxCapitalPct ?? 50, scale: Math.round(Number(cfg.firmScale) || 2000),

@@ -224,3 +224,25 @@ test('Bestehende Firmen (vor den Startprodukten): einmalig auf 2–3 Produkte au
   assert.equal(e.pf.startFill, 1);
   } finally { settings.game.firmMaxPerSeason = oldMax; }
 });
+
+test('Bestehende Firma: Öffnen richtet Startprodukte und Lieferkette sofort ein (nicht erst zur nächsten Vorbörse)', async () => {
+  const g = new Game({ store: new Store(dir()) });
+  const oldMax = settings.game.firmMaxPerSeason, oldSt = settings.game.firmScStage;
+  settings.game.firmMaxPerSeason = 20;
+  try {
+    settings.game.firmScStage = 3;
+    const a = await startup(g, { capital: 60_000 });
+    a.pf.products = []; delete a.pf.startFill; delete a.pf.sc;
+    const before = [a.s.fund.consensus, a.s.fund.bs.eq];
+    const v = g.firm.view(a.p);
+    assert.ok(v, 'Ansicht');
+    assert.equal(a.pf.products.length, 3, 'Startprodukte sofort da');
+    assert.ok(Array.isArray(a.pf.sc?.sup) && a.pf.sc.sup.length > 0, 'Lieferanten sofort da');
+    assert.ok(a.pf.sc.lplan && a.pf.sc.sales, 'Logistik und Vertrieb eingerichtet');
+    assert.deepEqual([a.s.fund.consensus, a.s.fund.bs.eq], before, 'Gewinnniveau und Kasse unverändert');
+    const sup = JSON.stringify(a.pf.sc.sup);
+    g.firm.view(a.p);
+    assert.equal(JSON.stringify(a.pf.sc.sup), sup, 'zweites Öffnen ändert nichts');
+    assert.equal(a.pf.products.length, 3);
+  } finally { settings.game.firmMaxPerSeason = oldMax; settings.game.firmScStage = oldSt; }
+});
