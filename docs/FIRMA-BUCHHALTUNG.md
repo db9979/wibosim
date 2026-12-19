@@ -381,3 +381,127 @@ Mitarbeitende bei 68.000 € Jahreslohn; 1.923 Baugruppen zu 6.500 €; Plan-NI 
    ein Hinweis, wie stark die heutige Kassenformel Firmen mit hohem Verschuldungsziel schwächt; in E2 mitmessen.
 8. Spielerbanken: vereinfachte Bankbilanz (Kundenkredite folgen der Bilanzsumme, Einlagen gleichen aus) ist nur ein
    Abbild; Zinsüberschuss und Eigenkapitalquote in E2 genauer.
+
+## 14. Umsetzung E2 – Bilanz echt, Kasse aus Zahlungen
+
+Ab `firmAcc ≥ 2` (Vorgabe im Betrieb 2, in Tests 0; `scripts/cryptovol.mjs` `LIVE_DEFAULTS.firmAcc = 2`) ist das Hauptbuch maßgeblich: Kasse, Finanzschulden,
+Nettoschulden, Eigenkapital und Umlaufvermögen der Aktie (`s.fund.bs`) sind ein Spiegel von `pf.acc`
+(`credit.syncFromLedger` → `firm.accSync` → `ACC.sync`). Die Formeln für Zielverschuldung und Kasse in `onEarnings`
+laufen für diese Firmen nicht mehr. Computerfirmen und Spielerbanken (vereinfachte Bankbilanz) bleiben im alten Modell;
+Computerfirmen sind bitgleich (Test in `credit.test.js`).
+
+### Umstellung ohne Sprung
+
+- Bestehende Firmen werden beim ersten Tageslauf mit Stufe 2 umgestellt (`ACC.activate`, Markierung `bs.accV`). Vorher und
+  nachher werden innerer Wert (±1e-6), Konsens, Buchwert je Aktie und Notenpunktzahl (±1e-9) verglichen; weicht etwas
+  ab, wird der alte Stand wiederhergestellt, die Firma bleibt im alten Modell (`acc.e2fail`) und der Admin bekommt eine
+  Nachricht. Erfolgreiche Umstellungen meldet ebenfalls eine Admin-Nachricht (Kasse und Schulden alt → neu).
+- Überleitung für die Note: `bs.br = {cash, debt}` = alter Wert − Hauptbuch zum Umstellungstag. Die Ratingagentur
+  (Nettoschulden/EBITDA, Zinsdeckung, Verschuldungsgrad) rechnet mit `effNd`/`effDebt`/`effCash` = Hauptbuch +
+  Überleitung (`fundamentals.js`). Die Überleitung bleibt fest; nur spätere Änderungen wirken. Neu gegründete Firmen
+  haben keine Überleitung. Entscheidung: kein Abschmelzen in E2 – das hätte die Note ohne Anlass bewegt; das Abschmelzen
+  kommt mit der echten GuV in E3.
+- Überleitung für den Wert (NFP-Brücke): `post()` führt `acc.nfpRef` mit jeder Änderung der Nettofinanzposition mit,
+  außer dem Teil, den die Bewertung schon über den Gewinn kennt (`valNfp`). `bs.nfpBr = NFP − nfpRef` geht je Aktie in
+  `fundamentalValue` ein (nur Spielerfirmen mit `accV`). So wirken Zahlungen, die das alte Modell nicht kannte
+  (Anleihekupon über dem Schuldzins, Kapitalbedarf von Investitionen), genau einmal und ohne Sprung.
+- Rückweg (`firmAcc` < 2): `ACC.deactivate` schreibt den heutigen Spiegel ins alte Modell zurück (Überleitung
+  eingerechnet); der Wert springt dabei um `nfpBr` je Aktie (dokumentiert, im Test geprüft).
+
+### Treasury und Hebel „Verschuldung“
+
+- Der Hebel nimmt echte Kredite auf (`ACC.onLever`): Laufzeitkredit `FK_BANK` halbwegs zum Ziel `levT × EBITDA`
+  (wie bisher), Gegenwert ist eine Erweiterungsinvestition in Sachanlagen (40 Quartale AfA) oder Kasse. Senken des
+  Hebels tilgt aus der Kasse, reicht sie nicht, werden bis zu 25 % der Sachanlagen zum Buchwert verkauft. Die
+  Vorschau in der Vorstandssitzung zeigt Kredit, Zinsen, Schulden und Nettoschulden danach.
+- Zum Abschluss folgt die Treasury dem Pfad des alten Modells (`pathNd`: halbwegs zum Ziel unter dem Ziel,
+  Tilgung aus dem freien Mittelzufluss darüber, Verluste, Umlaufkern), ausgehend von den Nettoschulden zu Quartalsbeginn.
+  `steer` investiert die Differenz (Kasse, darüber Bankkredit) oder verkauft Anlagen; Kasse über der Mindestkasse
+  (15 % des Quartalsumsatzes) tilgt zuerst die Kreditlinie `FK_RCF`, dann `FK_BANK`. Entscheidung: Pfad nachbilden statt
+  freier Kassenhaltung – sonst würden Note und Wert gegenüber Computerfirmen derselben Branche systematisch driften
+  (Startkasse 60 % der Einlage gegen heute 5–25 % des EK). Folge: Das bisher „unsichtbare“ Anlagevermögen steht jetzt
+  als Sachanlagen (accsim: rund 106 % des EK) in der Bilanz.
+- Zinsen auf Bankkredite, Kreditlinie und Investitionskredite fallen im Abschluss an; Kupons der Anleihen am Kupontag.
+
+### Gründung, Anlagen, Investitionen
+
+- Gründungsinvestition (`accrules.foundingInvest`): von der Einlage C gehen `max(0,2·C, 0,4·C − Umlauf)` (höchstens
+  0,8·C − Umlauf) als Capex in Anlagen, der Rest bleibt Kasse (mindestens 20 %). Aufteilung je Branche (`anlSplit`,
+  z. B. Industrie Werk 55 %, Lager 25 %, Ausstattung 20 %), Nutzungsdauern aus Anlagenarten (`ANL_KINDS`: Werk und
+  Standort 80, Lager, Projekt und Erweiterung 40, Fuhrpark und Ausstattung 24 Quartale) statt aus `daRate`. Damit
+  frisst das Umlaufvermögen der Lieferkette die Anlagen nicht mehr auf.
+- Als Capex statt Aufwand (`ACC.asCapex`): Standorte (`firmops.openSite`, Schließen = Abgang), eigene Lager und Fuhrpark
+  (`firmlog`, Vertragslager bleiben Aufwand), Langzeitprojekte (`firmgrowth`, mit Kredit über `FK_INV`). Die Wirkung auf
+  den Konsens über `book()` bleibt bis E3 wie heute (keine direkte Preiswirkung).
+- Zukauf (`firmbuy`): Kaufpreis aus Kasse bzw. Kredit, Geschäftswert; Beteiligungen der Liga (`firmleague`) auf `AV_FIN`.
+- Ersatzinvestitionen im Abschluss mit 24 Quartalen Nutzungsdauer.
+
+### Anleihen, Dividende, Kasse
+
+- Firmenanleihen: Erlös in die Kasse und nach `FK_ANL`, voller Kupon aus der Kasse (`ACC.onCoupon`), Rückzahlung aus der
+  Kasse. Der bisherige Ausgleich der Zinsdifferenz über `book()` entfällt ab Stufe 2; der Aufschlag über dem Schuldzins
+  wirkt über die NFP-Brücke auf den Wert.
+- Dividende: erklärt → `VB_DIV` → am Ex-Tag aus der Kasse gezahlt; Vorabdividende und Ausschüttungsspielraum aus der
+  echten Kasse (`effCash`).
+- Kasse nie negativ: fehlt Geld, zieht die Firma die Kreditlinie (über den Rahmen hinaus Bankkredit). Insolvenz weiter
+  über die bestehenden Regeln (Kreditauflagen, Note), jetzt mit echten Schulden.
+
+### Anzeige
+
+- Reiter „Geld“: Karte „Bilanz“ (Aktiva und Passiva mit Vorquartal und Veränderung, Anlagenspiegel) und Karte
+  „Kapitalfluss“ (laufend, Investition, Finanzierung; laufendes Quartal und letztes Quartal nach Ursache), alle Beträge
+  in €. „Kasse im Quartal“ (Kassenbrücke) kommt aus dem Journal (`firminfo.cashFlowEnd`): jede Zahlung nach Ursache,
+  ohne Rest. Bilder: `/home/user/wibosim-bilder/bilanz/` (vor/nach, Desktop und Telefon).
+- Soak: Prüfung „Buchhaltung der Spielerfirmen“ in `invchecks` verlangt ab Stufe 2 für jede aktive Firma (ohne Banken und
+  Börsengang in Arbeit) ein Hauptbuch und `accV` oder eine dokumentierte Ausnahme (`e2fail`); `checkFirm` prüft zusätzlich
+  den Spiegel (Kasse, Schulden, Nettoschulden, NFP-Brücke). Soak und Prüf-Simulation laufen mit `firmAcc: 2`.
+
+### Tests
+
+`firmacc2.test.js`: Umstellung ohne Sprung (Wert, Konsens, Buchwert, Note) und Rückweg; Computerfirmen bitgleich Stufe 0
+gegen 2 mit Startups; Gründung auf Stufe 2 (Capex, Kasse, Aktiva = Passiva über viele Quartale, Kasse ≥ 0); Hebel
+„Verschuldung“ hoch (Kredit, Investition) und niedrig (Tilgung, Verkauf); Anleihezyklus (Erlös, Kupons, Rückzahlung) und
+Dividende aus der Kasse; Standort als Capex gegen Aufwand auf Stufe 1; hohe Verschuldung bis zur Insolvenz.
+`credit.test.js`: Computerfirmen bitgleich mit Stufe 2.
+
+### Messung E2
+
+`scripts/accsim.mjs --quartale 12` (8 Firmen, Lieferkette Stufe 2, 2 notiert; Note / Gründerwert je Einlage / Kasse,
+Schulden, Sachanlagen in Mio. € nach Quartal 12), Stufe 1 gegen Stufe 2:
+
+| Firma | Verschuldung | Seed 7: Stufe 1 | Seed 7: Stufe 2 | Seed 11: Stufe 1 | Seed 11: Stufe 2 |
+|---|---|---|---|---|---|
+| KIES industry | niedrig | BB+ · 1,06 · 5,4/16,5/1,1 | BBB- · 1,06 · 1,6/13,8/78,2 | BBB- · 1,12 | BBB- · 1,14 |
+| LIND tech | schuldenfrei | BBB · 1,30 · 11,8/1,1/42,6 | BBB · 1,30 · 10,7/0/190,2 | BBB · 1,02 | BBB · 1,02 |
+| MOOR consumer | mittel | B+ · 1,21 | B+ · 1,20 | BB- · 1,19 | B+ · 1,19 |
+| SAND logistics | hoch | Insolvenz (2 Auflagenbrüche) | Insolvenz (2) | Insolvenz (2) | Insolvenz (2) |
+| TANN energy | mittel | BBB- · 1,30 | BBB- · 1,30 | BBB- · 1,34 | BBB- · 1,36 |
+| ULME pharma | niedrig | BB+ · 1,27 | BBB- · 1,28 | BB+ · 1,20 | BBB- · 1,21 |
+| WEID materials | hoch | Insolvenz (2) | Insolvenz (2) | Insolvenz (2) | Insolvenz (2) |
+| ERLE health | niedrig | BBB+ · 1,19 | BBB+ · 1,19 | BBB+ · 1,17 | BBB+ · 1,16 |
+
+- Notenverteilung: höchstens eine Stufe Unterschied (KIES, ULME, MOOR), Insolvenzen und Auflagenbrüche gleich (SAND, WEID
+  mit Verschuldung „hoch“ an denselben Tagen), Gründerwert je Einlage ±0,02. Keine Befunde der Invarianten, keine Fehler
+  in Haken, Kasse nie negativ. Sachanlagen im Mittel 106 % des EK (Stufe 1: das „unsichtbare“ Vermögen), Hauptbuch
+  Ø 23 KB je Firma.
+- `scripts/firmsim.mjs --years 1 --seeds 4 --per 2` (6 Strategien, je 8 Firmen), Median der Gründerrendite Stufe 1 /
+  Stufe 2: Vorsichtig −7,2 / −1,0 %, Gierig +22,7 / +10,4 %, Anleihe + Pleite +18,3 / +7,9 %, Pump −3,4 / +25,0 %,
+  Holding +18,3 / +8,6 %, Ehrlich verkaufen +9,2 / +31,6 %; keine Pleite; Note je Strategie gleich (Gierig 11,9 / 12,0
+  Punkte). Gläubigerrendite −2,4 / −2,1 %. Auf Stufe 2 liegt keine Strategie über „Ehrlich verkaufen“; die Unterschiede
+  zwischen den Stufen liegen in der Streuung (der Markt läuft nach den ersten abweichenden Kursen auseinander, WIBO-10
+  +10,7 / +14,8 %). Ein Lauf mit allen 30 Strategien (2 Seeds, je 1 Firma) zeigte ebenfalls kein systematisches Muster
+  (Mittel +6,8 / +12,5 %, Streuung der Differenz je Strategie 23 Prozentpunkte).
+- Tagestakt accsim mit 8 Firmen bei paralleler Last 730–770 ms je Tag in beiden Stufen (kein messbarer Unterschied).
+
+### Offene Punkte für E3
+
+1. Gewinn und Verlust kommen weiter aus dem alten Quartalsgewinn (`q.eps`); das Hauptbuch verteilt ihn nur auf Konten.
+   AfA der neuen Anlagen, Zinsen der echten Kredite und Kupons gehören in E3 in die Plan-GuV (Konsens aus Plan-GuV).
+2. Die Treasury bildet den alten Schuldenpfad nach (`pathNd`). Mit echter GuV kann sie frei werden (Mindestkasse,
+   Kreditlinie, Laufzeitkredit nach Verschuldungsziel), dann die Überleitung `bs.br` über einige Quartale abschmelzen.
+3. Erweiterungsinvestitionen aus der Pfad-Nachbildung sind groß (Beispiel Industrie mit 60.000 € Einlage: 79 Mio. € oder rund 63 % des EK nach zwei Quartalen); in E4/E5 an
+   Kapazität und Wachstum koppeln, sonst bleibt Kapital ohne Wirkung gebunden.
+4. `book()` der Capex-Posten (Standorte, Lager, Fuhrpark, Projekte) wirkt noch als Aufwand auf den Konsens; in E3 nur
+   noch über AfA.
+5. Spielerbanken: eigene Bilanz bleibt im alten Modell (Zinsüberschuss, Eigenkapitalquote).
+6. Abschalten auf Stufe < 2 springt um die NFP-Brücke; für den Betrieb nur als Notbremse.

@@ -16,6 +16,7 @@
 import * as R from './firmrules.js';
 import * as C from './firmops.js';
 import { clamp } from './util.js';
+import { effCash } from './fundamentals.js';
 
 const mio = (x) => `${(x / 1e6).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: Math.abs(x) >= 1e8 ? 0 : 1 })} Mio. €`;
 
@@ -83,7 +84,8 @@ export const gradeLine = (g) => `${g.grade}${g.reasons.length ? `: ${g.reasons.s
 
 // ====================================================================== Budget (Zustand an der Firma)
 const on = (F) => C.on(F) && F.cfg.firmBudgetEnabled !== false;
-const cashOf = (s) => (s?.fund?.bs && !s.fund.bs.bank ? s.fund.bs.cash ?? 0 : 0);
+// Hauptbuch (Stufe 2): Kasse mit Überleitung aus der Umstellung, damit der Budgetrahmen nicht springt
+const cashOf = (s) => (s?.fund?.bs && !s.fund.bs.bank ? effCash(s.fund.bs) ?? 0 : 0);
 /** Budget des laufenden Quartals (legt beim ersten Zugriff im neuen Quartal einen neuen Rahmen an) */
 export function budget(F, pf, s) {
   const b = pf.budget;

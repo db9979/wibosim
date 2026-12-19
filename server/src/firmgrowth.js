@@ -35,6 +35,7 @@ import { seasonMs } from './game/consts.js';
 import { news, mio, pctS, seeded, front } from './firmstrat.js';
 import { clamp, r2, uid } from './util.js';
 import { RATINGS } from './ratings.js';
+import * as ACC from './firmacc.js';   // Hauptbuch (Stufe 2): Langzeitprojekte als Investition
 
 const DAY = 86_400_000;
 const PAPER = 'Börsenzeitung';
@@ -238,10 +239,10 @@ export function act(F, p, o = {}) {
 }
 function budgetKind() { if (!P.BUDGET_KINDS.wachstum) P.BUDGET_KINDS.wachstum = 'Langzeitprojekte und Schwerpunkt'; }
 /** Ausgabe aus dem Quartalsbudget (Rückfrage beim Überziehen) und der Firmenkasse; why: Gewinnbrücke */
-function pay(F, pf, s, real, o, what, why = 'projekte') {
+function pay(F, pf, s, real, o, what, why = 'projekte', cap = null) {
   budgetKind();
   const over = P.gate(F, pf, s, real, { over: !!o.over });
-  C.mut(F, pf, s, () => C.book(F, pf, s, -real), why);
+  C.mut(F, pf, s, () => (cap ? ACC.asCapex(() => C.book(F, pf, s, -real), cap) : C.book(F, pf, s, -real)), why);
   P.spend(F, pf, s, real, 'wachstum');
   if (over) P.charge(F, pf, s, over, what);
 }
@@ -266,10 +267,11 @@ function start(F, pf, s, kind, country, o) {
     const cw = creditWhy(F, pf, s);
     if (cw.length) throw new Error(cw[0]);
     const fee = Math.round(cost * LONG_CREDIT.fee);
-    C.mut(F, pf, s, () => C.book(F, pf, s, -cost), 'projekte');
+    // Hauptbuch (Stufe 2): Langzeitprojekt als Investition über einen Investitionskredit (Kasse an FK_INV, Anlage)
+    C.mut(F, pf, s, () => ACC.asCapex(() => C.book(F, pf, s, -cost), { kind: 'projekt', what: `Langzeitprojekt ${name}`, fin: 'FK_INV' }), 'projekte');
     C.mut(F, pf, s, () => C.book(F, pf, s, -fee), 'zinsen');
     F.logDecision(pf, { kind: 'wachstum', text: `${name} über einen Investitionskredit finanziert: ${mio(cost)}, Gebühr ${mio(fee)}` });
-  } else pay(F, pf, s, cost, o, name);
+  } else pay(F, pf, s, cost, o, name, 'projekte', { kind: 'projekt', what: `Langzeitprojekt ${name}` });
   const x = ensure(pf);
   const y = { id: uid(3), kind, name, country: L.abroad ? country : null, day: F.g.day, season: F.g.season.n, rep: pf.reports ?? 0, need: L.need, prog: 0, delays: 0, spent: cost, cost, status: 'laeuft', doneDay: null, doneSeason: null, log: [], kPre: 0, credit };
   x.long.push(y);

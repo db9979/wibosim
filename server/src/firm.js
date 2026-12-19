@@ -223,6 +223,15 @@ export class Firms {
   freezeQuarters(s) { I.freezeQuarters(s); }
   /** Haken der Schattenbuchhaltung aus credit.js (nur Spielerfirmen; ändert nichts außer pf.acc) */
   accHook(kind, s, amount, extra) { ACC.onCredit(this, kind, s, amount, extra); }
+  /** Stufe 2: Hauptbuch maßgeblich für diese Aktie (credit.js); unter Stufe 2 wird eine umgestellte Firma zurückgestellt */
+  accLedger(s) {
+    const pf = this.get(s?.firm);
+    if (!pf) return false;
+    if (ACC.stage(this) < 2 && s.fund?.bs?.accV) { ACC.deactivate(this, pf, s); return false; }
+    return ACC.ledgerOf(this, pf, s);
+  }
+  /** Stufe 2: Bilanz der Aktie aus dem Hauptbuch spiegeln (credit.syncFromLedger) */
+  accSync(s) { return ACC.syncStock(this, s); }
   founderFirm(p) { return this.#mine(p, { founder: true }); }
   unitPrice(pf) { return this.#unitPrice(pf); }
   // [Paket Strategie] Brücken für spinoff.js (Abspaltung einer Tochter) und ipo.js (Teilbörsengang einer Tochter)
@@ -435,7 +444,7 @@ export class Firms {
     // Startprodukte: das Stammgeschäft als 2–3 Produkte am Markt (im Gewinnniveau schon enthalten, bucht nichts)
     try { D.starters(this, pf, s, { capital }); } catch (e) { console.warn('[firma/start]', e.message); }
     pf.startFill = 1;   // Neugründung: nichts nachzufüllen
-    ACC.ensure(this, pf);   // Buchhaltung ab Stufe 1: Eröffnung nach dem Einrichten
+    ACC.ensure(this, pf, { founding: true });   // Buchhaltung ab Stufe 1: Eröffnung nach dem Einrichten (Stufe 2: Gründungsinvestition)
     // Firmengeschichte: Vorlage sofort, KI-Fassung im Hintergrund (story.js)
     try { g.story?.onFirm?.(pf); } catch (e) { console.warn('[firma]', e.message); }
     this.#decision(pf, { kind: 'found', text: `Gründung mit ${fmt(capital)} € Einlage: ${this.#leverText(levers)}` });
@@ -663,7 +672,9 @@ export class Firms {
     const b = f.bs;
     for (const id of M.DEBT_ORDER) {
       const o = { lvl: 0, g: Math.round(((M.DEBT[id]?.boost ?? 0) - (M.DEBT[l.debt]?.boost ?? 0)) * 10000) / 10000, once: 0 };
-      if (b && !b.bank && id !== l.debt) {
+      const pv = b && !b.bank && id !== l.debt && this.accLedger(s) ? ACC.onLever(this, pf, s, M.DEBT[id].levT, { apply: false }) : null;
+      if (pv) Object.assign(o, { credit: Math.round(pv.borrow - pv.repay), int: Math.round(((pv.borrow - pv.repay) * (b.kd ?? 0.035)) / 4), debtAfter: Math.round(pv.debtAfter), ndAfter: Math.round(pv.ndAfter), invest: Math.round(pv.invest - pv.sell) });
+      else if (b && !b.bank && id !== l.debt) {
         const e = Math.max(0, (b.ebitdaQ ?? []).reduce((a, x) => a + x, 0));
         const nd = b.nd + (M.DEBT[id].levT * e - b.nd) * 0.5;
         const cash = Math.max(b.cashK * e, -nd + 0.05 * e, 0);
@@ -702,6 +713,8 @@ export class Firms {
   #setDebt(s, levT) {
     const b = s.fund?.bs;
     if (!b || b.bank) return;
+    // Hauptbuch (Stufe 2): echte Kreditaufnahme mit Investition bzw. Anlagenverkauf und Tilgung (firmacc.js)
+    if (this.accLedger(s)) { b.levT = levT; ACC.onLever(this, this.get(s.firm), s, levT); return; }
     b.levT = levT;
     const e = Math.max(0, (b.ebitdaQ ?? []).reduce((a, x) => a + x, 0));
     b.nd += (levT * e - b.nd) * 0.5;
@@ -1673,7 +1686,9 @@ export class Firms {
       sectorNames: Object.fromEntries([...M.neighbors(pf.sector), pf.expanded].filter(Boolean).map((k) => [k, SECTORS[k]?.name ?? k])),
       board: { open: this.boardOpen(pf), lastDay: pf.boardDay ?? null, reports: pf.reports, fx: pf.owner === p.id ? this.boardFx(pf, s) : null },
       nextReportIn: f ? f.nextEarningsDay - g.day : null, reports: pf.reports,
-      quarters, balance: m ? { equity: m.eq, cash: m.cash ?? null, debt: m.debt, netDebt: m.nd ?? null, lev: Number.isFinite(m.lev) ? m.lev : null, ebitda: m.ebitda ?? null } : null,
+      quarters, balance: m ? { equity: m.eq, cash: m.cash ?? null, debt: m.debt, netDebt: m.nd ?? null, lev: Number.isFinite(m.lev) ? m.lev : null, ebitda: m.ebitda ?? null, ledger: !!f.bs.accV } : null,
+      // Buchhaltung (firmacc.js): Bilanz mit Vorquartal und Kapitalfluss aus dem Hauptbuch (nur Gründergruppe)
+      acc: me && s ? (() => { try { const v = ACC.view(this, pf, s); for (const r of v.kf.last?.rows ?? []) r.label = I.ledgerLabel(r.k); return v; } catch (e) { console.warn('[buchhaltung/ansicht]', e.message); return null; } })() : null,
       rating: f?.cr ? RATINGS[f.cr.n] : null, outlook: f?.cr?.outlook ?? null, growth: f?.g ?? null, rd: pf.rd, shares: s?.shares ?? 0,
       employees: s?.employees ?? null, consensus: f?.consensus ?? null, streak: f ? streakText(f) : '',
       // Gewinnniveau in € je Quartal (erwarteter Quartalsgewinn): Bezugsgröße, um Wirkungen „in % des Gewinnniveaus“ als € zu zeigen

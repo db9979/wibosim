@@ -4,7 +4,9 @@
 // Feste Zufallszahlen (Seed), damit Läufe vergleichbar sind.
 //
 // Aufruf (im Ordner server):  node scripts/accsim.mjs [--quartale 8] [--seed 7] [--sc 2] [--listed 2] [--acc 1]
-// (--acc 0: gleicher Lauf ohne Hauptbuch, nur zum Vergleich der Tagestakt-Zeit)
+// (--acc 0: gleicher Lauf ohne Hauptbuch, nur zum Vergleich der Tagestakt-Zeit; --acc 2: Bilanz und Kasse aus dem
+// Hauptbuch – „Schatten“ und „heute“ sind dann gleich, die Tabelle am Ende vergleicht Note, Kreditauflagen, Insolvenz
+// und Gründerwert mit einem Lauf --acc 1)
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -128,5 +130,17 @@ if (ended.length) console.log(`  Beendet: ${ended.map((x) => { const r = rows.fi
 console.log(`  Fehler in Haken: ${firms.reduce((a, x) => a + (x.pf.acc?.err ?? 0), 0)} · Befunde der Invarianten: ${issues.length}`);
 for (const i of issues.slice(0, 10)) console.log(`    ${i}`);
 console.log(`  Tagestakt: Ø ${(dayMs / Math.max(1, days)).toFixed(2)} ms je Handelstag (${days} Tage, ${firms.length} Firmen)`);
+// Note, Kreditauflagen, Insolvenz und Gründerwert je Firma (Vergleich Stufe 1 gegen Stufe 2, Abschnitt „Umsetzung E2“)
+const { RATINGS } = await import('../src/ratings.js');
+const per = firms.map((x) => {
+  const s = g.firm.stockOf(x.pf);
+  const paid = Object.values(x.pf.holders ?? {}).reduce((a, h) => a + (h.paid ?? 0), 0);
+  const val = x.pf.status === 'closed' ? 0 : g.firm.stakeValue(x.pf, x.p.id);
+  return { sym: x.pf.symbol, sector: x.sector, debt: x.debt, status: x.pf.status, reason: x.pf.ended?.reason ?? null, notch: s?.fund?.cr?.n ?? null, breaches: x.pf.bank?.breaches ?? 0,
+    stakeX: paid > 0 ? val / paid : null, accV: !!s?.fund?.bs?.accV, cash: s?.fund?.bs?.cash ?? null, debtNow: s?.fund?.bs?.debt ?? null, eq: s?.fund?.bs?.eq ?? null, av: x.pf.acc ? (x.pf.acc.bal.AV_SACH ?? 0) : null };
+});
+console.log('');
+console.log('Firma  Verschuldung  Note   Auflagenbrüche  Status       Gründerwert/Einlage  Kasse / Schulden / Sachanlagen (Mio. €)');
+for (const r of per) console.log(`${r.sym.padEnd(6)} ${r.debt.padEnd(12)}  ${String(r.notch == null ? '–' : RATINGS[r.notch]).padEnd(5)}  ${String(r.breaches).padStart(6)}          ${(r.status + (r.reason ? ` (${r.reason})` : '')).padEnd(12)} ${r.stakeX == null ? '–' : r.stakeX.toFixed(2).padStart(8)}             ${M(r.cash)} / ${M(r.debtNow)} / ${M(r.av)}`);
 Date.now = realNow;
-console.log(JSON.stringify({ firms: firms.length, quarters: QUARTERS, issues: issues.length, eqMax, kbAvg: kb.reduce((a, x) => a + x, 0) / Math.max(1, kb.length), msDay: dayMs / Math.max(1, days) }));
+console.log(JSON.stringify({ firms: firms.length, quarters: QUARTERS, issues: issues.length, eqMax, kbAvg: kb.reduce((a, x) => a + x, 0) / Math.max(1, kb.length), msDay: dayMs / Math.max(1, days), per }));

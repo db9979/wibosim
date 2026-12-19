@@ -11,6 +11,7 @@
 // Eröffnung, Haken aus credit.js, firmops.js, firminfo.js, firmmarket.js und firm.js, Abschluss im Schatten, Diagnose.
 import * as R from './accrules.js';
 import { baseMargin } from './margins.js';   // Nettomarge je Firma (Kalibrierung wie der Umsatz der Quartalsberichte)
+import { scoreNotch } from './credit.js';   // stetige Note für die Sprungprüfung der Umstellung (Stufe 2)
 
 export const RECENT_MAX = 40, HIST_MAX = 12, ANL_MAX = 24;
 const TOL = 1e-6;
@@ -23,11 +24,17 @@ export function newAcc({ day = 0, at = 0 } = {}) {
     tax: { lossCf: 0 }, q: newQ({}, day), recent: [], hist: [], open: null,
   };
 }
-function newQ(bal, day) { return { from: day, bal0: { ...bal }, rows: {}, cash: { lfd: 0, inv: 0, fin: 0 }, ni: 0, afa: 0, lv: {}, n: 0 }; }
+function newQ(bal, day) { return { from: day, bal0: { ...bal }, rows: {}, cash: { lfd: 0, inv: 0, fin: 0 }, ni: 0, afa: 0, lv: {}, n: 0, inEps: 0, old: 0 }; }
+/** Konten der Nettofinanzposition (Kasse minus Finanzschulden) */
+const NFP_ACC = new Set(['KASSE', 'FK_BANK', 'FK_RCF', 'FK_ANL', 'FK_INV']);
 
 // ====================================================================== Buchen (Abschnitt 3.3)
 /**
- * Buchung prüfen und schreiben. e = { why, kind, cf, text, lines: [[konto, € Soll positiv], …], at, day }
+ * Buchung prüfen und schreiben. e = { why, kind, cf, text, lines: [[konto, € Soll positiv], …], at, day, valNfp, inEps, old }
+ * Wertbrücke (Abschnitt 4): Jede Buchung verschiebt den Bezugswert nfpRef um ihre Wirkung auf die Nettofinanzposition,
+ * außer dem Teil valNfp (wertrelevant, z. B. Aufschlag eines Kupons über dem Kreditzins) – so ändert nur dieser Teil den
+ * Wert der Aktie. inEps: Teil der Ergebniswirkung, der schon im Quartalsgewinn steckt (Abschluss im Schatten rechnet ihn
+ * nicht zusätzlich); old: Kassenwirkung, die die bisherige Rechnung nicht kennt (Pfad des Verschuldungsziels).
  * Prüft: endliche Beträge, Summe 0, bekannte Konten und Ursache, Art; Buchungen mit Kasse brauchen eine
  * Kapitalflussklasse, und ihre übrigen Zeilen müssen zu dieser Klasse gehören (sonst wichen direkte und indirekte
  * Kapitalflussrechnung voneinander ab); Buchungen ohne Kasse müssen je Klasse ausgeglichen sein (Abschluss ausgenommen).
@@ -69,7 +76,9 @@ export function post(acc, e) {
   // Rundungsrest der Summe in die betragsgrößte Zeile, damit das Journal exakt bei 0 bleibt
   if (tot) { let i = 0; for (let j = 1; j < lines.length; j++) if (Math.abs(lines[j][1]) > Math.abs(lines[i][1])) i = j; lines[i][1] -= tot; }
   const q = acc.q;
+  let dNfp = 0;
   for (const [k, a] of lines) {
+    if (NFP_ACC.has(k)) dNfp += a;
     acc.bal[k] = (acc.bal[k] ?? 0) + a;
     if (Math.abs(acc.bal[k]) < 1e-9) delete acc.bal[k];
     acc.sum += a;
@@ -79,6 +88,10 @@ export function post(acc, e) {
     if (k === 'AFA' && kind !== 'abschluss') q.afa += a;
   }
   if (cashAmt && cf && kind !== 'eroeffnung') q.cash[cf] += cashAmt;
+  const valNfp = Number.isFinite(e?.valNfp) ? e.valNfp : 0;
+  acc.nfpRef = (acc.nfpRef ?? 0) + dNfp - valNfp;
+  if (Number.isFinite(e?.inEps) && e.inEps) q.inEps = (q.inEps ?? 0) + e.inEps;
+  if (Number.isFinite(e?.old) && e.old) q.old = (q.old ?? 0) + e.old;
   q.n++;
   acc.seq++;
   const rec = { id: acc.seq, day: e?.day ?? null, at: e?.at ?? null, why, kind, ...(cf ? { cf } : {}), text: String(e?.text ?? '').slice(0, 120), cash: r2(cashAmt), amt: r2(abs / 2) };
@@ -185,6 +198,8 @@ const val = (acc, k) => R.val(k, acc.bal[k] ?? 0);
 export function result(acc) { let x = 0; for (const [k, b] of Object.entries(acc.bal)) if (R.isPL(k)) x -= b; return x; }
 /** Eigenkapital: EK-Konten plus laufendes Ergebnis */
 export function equity(acc) { let x = 0; for (const [k, b] of Object.entries(acc.bal)) if (R.isEK(k) || R.isPL(k)) x -= b; return x; }
+/** Wertbrücke: Nettofinanzposition minus Bezugswert (nur wertrelevante Buchungen, Abschnitt 4) */
+export function nfpBridge(acc) { return (acc.bal.KASSE ?? 0) - finDebt(acc) - (acc.nfpRef ?? 0); }
 /** Finanzschulden (Bank, Linie, Anleihen, Investitionskredite) */
 export function finDebt(acc) { return ['FK_BANK', 'FK_RCF', 'FK_ANL', 'FK_INV'].reduce((s, k) => s + val(acc, k), 0); }
 /** Bilanz in üblicher Darstellung */
@@ -270,6 +285,7 @@ export function closeQuarter(acc, { day = null, at, label = null, extra = null }
     guv: roundObj(guv), bilanz: { ...roundObj(bal.groups), aktiva: r2(bal.aktiva), passiva: r2(bal.passiva), items: roundObj(bal.items) },
     kf: { direct: roundObj(cf.direct), indirect: roundObj(cf.indirect), dKasse: r2(cf.dKasse) },
     bridge: { gv: roundObj(br.gv), kasse: roundObj(br.kasse) }, lossCf: r2(acc.tax.lossCf), lv: roundObj(acc.q.lv),
+    kasse: { from: r2(acc.q.bal0.KASSE ?? 0), to: r2(acc.bal.KASSE ?? 0) }, nfpBr: r2(nfpBridge(acc)),
     ...(extra ? { extra } : {}),
   };
   // Ergebnisverwendung: GuV-Konten auf „Ergebnis des Quartals“, dann in die Gewinnrücklagen
@@ -293,7 +309,7 @@ export function declareDividend(acc, amount, opts = {}) { return amount > 0 ? ac
 export function payDividend(acc, amount = Infinity, opts = {}) {
   const due = Math.max(0, -(acc.bal.VB_DIV ?? 0));
   const x = Math.min(due, Math.max(0, amount));
-  return x > 0 ? post(acc, { why: 'dividende', kind: 'kapital', cf: 'fin', text: 'Dividende gezahlt', ...opts, lines: [['VB_DIV', x], ['KASSE', -x]] }) : null;
+  return x > 0 ? post(acc, { why: 'dividende', kind: 'kapital', cf: 'fin', text: 'Dividende gezahlt', old: -x, ...opts, lines: [['VB_DIV', x], ['KASSE', -x]] }) : null;
 }
 
 /**
@@ -428,16 +444,23 @@ export function open(F, pf, s = F.stockOf(pf), { force = false } = {}) {
 }
 
 /** Firma eröffnen, falls noch nicht geschehen (setup: vorher firm.setupNow, damit Produkte und Lieferkette stehen) */
-export function ensure(F, pf, { setup = true } = {}) {
-  if (stage(F) < 1 || !pf || pf.status === 'closed' || live(pf)) return false;
+export function ensure(F, pf, { setup = true, founding = false } = {}) {
+  if (stage(F) < 1 || !pf || pf.status === 'closed') return false;
+  if (live(pf)) { switchStage(F, pf); return false; }
   try {
     if (setup) F.setupNow?.(pf);
-    return !!open(F, pf);
+    const s = F.stockOf(pf);
+    const ok = founding && stage(F) >= 2 && !s?.fund?.bs?.bank ? !!openFounding(F, pf, s) : !!open(F, pf);
+    if (ok) switchStage(F, pf);
+    return ok;
   } catch (e) { console.warn('[buchhaltung/eroeffnung]', pf.id, e.message); return false; }
 }
-/** alle aktiven Firmen eröffnen (Laden, Tageslauf); gibt die Zahl der neu eröffneten zurück */
+/** alle aktiven Firmen eröffnen (Laden, Tageslauf); gibt die Zahl der neu eröffneten zurück. Stufe 2: umstellen */
 export function ensureAll(F, opts = {}) {
-  if (stage(F) < 1) return 0;
+  if (stage(F) < 1) {
+    for (const pf of F.active?.() ?? []) if (F.stockOf(pf)?.fund?.bs?.accV) deactivate(F, pf, F.stockOf(pf));
+    return 0;
+  }
   let n = 0;
   for (const pf of F.active?.() ?? []) if (ensure(F, pf, opts)) n++;
   return n;
@@ -459,7 +482,11 @@ export function onCredit(F, kind, s, amount, extra = {}) {
     switch (kind) {
       case 'payout': {
         if (!(amount > 0)) return;
-        if (CUR.src === 'book') {
+        if (CUR.src === 'book' && CUR.capex && ledgerOf(F, pf, s)) {
+          // Stufe 2: Standorte, Lager, Fuhrpark und Langzeitprojekte als Investition (Anlagenspiegel, Abschreibung)
+          const c = CUR.capex, kd = R.ANL_KINDS[c.kind] ?? R.ANL_KINDS.erweiterung;
+          capex(a, { what: c.what ?? kd.label, cost: amount, life: c.life ?? kd.life, why: whyOk(CUR.why), fin: c.fin === 'FK_INV' ? 'FK_INV' : 'KASSE', pool: c.pool ?? null, day });
+        } else if (CUR.src === 'book') {
           const k = CUR.konto ?? R.costAccount(CUR.why);
           cash(a, k, -amount, { why: whyOk(CUR.why), kind: 'einmal', day, text: R.account(k).label });
         } else cash(a, 'EK_GRL', -amount, { why: 'ausschuettung', kind: 'kapital', cf: 'fin', day, text: 'Ausschüttung an die Inhaber' });
@@ -486,7 +513,7 @@ export function onCredit(F, kind, s, amount, extra = {}) {
         capex(a, { what: extra.name ? `Zukauf ${String(extra.name).slice(0, 40)}` : 'Zukauf', konto: 'AV_IMM', cost: amount, life: 40, why: 'zukauf', day, text: 'Geschäftswert aus Zukauf' });
         break;
       }
-      case 'wc': wcSync(a, amount, extra.parts, day); break;
+      case 'wc': wcSync(a, amount, extra.parts, day, ledgerOf(F, pf, s)); break;
       case 'earnings': closeShadow(F, pf, s, amount, extra); break;
       case 'sanierung': {
         let rest = Math.max(0, amount);
@@ -506,7 +533,7 @@ export function onCredit(F, kind, s, amount, extra = {}) {
  * Umlaufvermögen der Lieferkette (credit.onWorkingCapital): Bestände wie in der Bilanz; der Geldteil (dNWC) geht über die
  * Kasse, der Rest (Basis, die die heutige Rechnung nicht bezahlt) wird gegen Sachanlagen umgegliedert.
  */
-function wcSync(a, dNWC, parts, day) {
+function wcSync(a, dNWC, parts, day, full = false) {
   if (!parts) return;
   const tgt = { UV_VOR: parts.inv, UV_FORD: parts.ar, VB_LUL: Number.isFinite(parts.ap) ? -parts.ap : undefined };
   const lines = [];
@@ -520,6 +547,8 @@ function wcSync(a, dNWC, parts, day) {
   a.wcMode = 'sc';
   if (!lines.length) return;
   post(a, { why: 'umlauf', kind: 'op', cf: 'lfd', day, text: 'Umlaufvermögen (Lieferkette)', lines: [...lines, ['KASSE', -tot]] });
+  // Stufe 2: Bestände werden voll aus der Kasse bezahlt (keine Umgliederung gegen Sachanlagen mehr)
+  if (full) return;
   const cashPart = Number.isFinite(dNWC) ? dNWC : 0;
   const rest = tot - cashPart;
   if (Math.abs(rest) > 1e-6) sellAv(a, rest, { why: 'umlauf', day, text: 'Umgliederung Anlagen und Umlaufvermögen (Basis)' });
@@ -541,20 +570,24 @@ function expectedNi(q, ni) {
 function closeShadow(F, pf, s, ni, extra) {
   const a = pf.acc, g = F.g, day = g.day ?? null, f = s.fund, b = f.bs, q = extra?.ev?.quarter ?? f.quarters?.at(-1);
   const bank = !!b.bank;
+  const led = ledgerOf(F, pf, s);
+  // Pfad des Verschuldungsziels (Stufe 2): Nettoschulden zu Beginn, wie die bisherige Rechnung sie sähe
+  const nd0 = led ? effNdOf(a, b) + (a.q.old ?? 0) : 0;
   // offene Verpflichtungen des Vorquartals: Steuern und nicht gezahlte Dividende
   const vb = -(a.bal.VB_SONST ?? 0);
   if (vb > 0) cash(a, 'VB_SONST', -vb, { why: 'steuern', kind: 'op', day, text: 'Steuern des Vorquartals gezahlt' });
   payDividend(a, Infinity, { day });
   keepCash(a, day);
-  // Ziel: Ergebnis des Quartals = schon gebucht + heutiger Quartalsgewinn
+  // Ziel: Ergebnis des Quartals = schon gebucht + heutiger Quartalsgewinn (ohne den Teil, der schon im Gewinn steckt)
   const pre = a.q.ni;
-  const target = pre + ni;
+  const target = pre - (a.q.inEps ?? 0) + ni;
   const ebtTot = R.ebtFor(target, a.tax.lossCf);
   const opEbt = ebtTot - pre;
   // echte Abschreibungen und Zinsen auf die Finanzschulden des Hauptbuchs (Schuldzins der Bilanz)
   const afa = depreciate(a, { day });
   const kd = bank ? 0 : Math.max(0, b.kd ?? 0.04);
-  const zins = (kd * finDebt(a)) / 4;
+  // Stufe 2: Kupons der Anleihen sind am Kupontag gebucht (onCoupon) – hier nur Bank, Linie und Investitionskredite
+  const zins = (kd * (finDebt(a) - (led ? val(a, 'FK_ANL') : 0))) / 4;
   if (zins > 0) cash(a, 'FIN_A', -zins, { why: 'zinsen', kind: 'op', day, text: 'Zinsen auf Finanzschulden' });
   // Plan-GuV des Quartals (wahre Erwartung), Zusammensetzung des operativen Ergebnisses
   const sp = paramsOf(F, pf);
@@ -575,7 +608,7 @@ function closeShadow(F, pf, s, ni, extra) {
   post(a, { why: 'markt', kind: 'op', cf: 'lfd', day, text: `Geschäft des Quartals ${q?.label ?? ''}`.trim(), lines: [...lines, ['KASSE', -net]] });
   // Ersatzinvestitionen (Abschreibungen plus Wachstum)
   const capexAmt = afa * (1 + Math.max(0, f.g ?? 0) / 4);
-  if (capexAmt > 0) capex(a, { what: 'Ersatz- und Erweiterungsinvestitionen', cost: capexAmt, life: a.life ?? 40, why: 'investition', pool: 'ersatz', day });
+  if (capexAmt > 0) capex(a, { what: 'Ersatz- und Erweiterungsinvestitionen', cost: capexAmt, life: led ? R.ANL_KINDS.ausstattung.life : a.life ?? 40, why: 'investition', pool: 'ersatz', day });
   // Umlaufvermögen aus Tagen (ohne Lieferkette)
   if (a.wcMode === 'tage') {
     const d = sp.days;
@@ -589,11 +622,13 @@ function closeShadow(F, pf, s, ni, extra) {
   keepCash(a, day);
   a.drv = cal.drv;
   a.plan = { ...roundObj(p), at: day };
+  const div = Number(extra?.div) || 0;
+  // Stufe 2: Treasury vor dem Abschluss (Investition und Kredite gehören in den Kapitalfluss dieses Quartals)
+  if (led) treasuryPath(F, pf, s, { nd0, ni, div, da: extra?.da ?? 0, e: extra?.e ?? 0, day });
   const rep = closeQuarter(a, { day, at: null, label: q?.label ?? null });
   // Dividende erklären (bs.eq hat sie schon abgezogen), Zahlung am Ex-Tag
-  const div = Number(extra?.div) || 0;
   if (div > 0) declareDividend(a, div, { day });
-  treasury(a, { minCash: bank ? 0 : minCashOf(a), rcfMax: rcfMaxOf(a), repay: true, day });
+  if (!led) treasury(a, { minCash: bank ? 0 : minCashOf(a), rcfMax: rcfMaxOf(a), repay: true, day });
   a.rcfMax = rcfMaxOf(a);
   rep.cmp = compare(a, b);
   rep.ni = Math.round(ni); rep.target = Math.round(target);
@@ -624,7 +659,7 @@ export function compare(a, b) {
 /** Ex-Tag der Dividende (firm.onDividend): erklärte Dividende aus der Kasse zahlen */
 export function onExDiv(F, pf) {
   if (stage(F) < 1 || !live(pf)) return;
-  try { payDividend(pf.acc, Infinity, { day: F.g.day }); keepCash(pf.acc, F.g.day); } catch (e) { pf.acc.err = (pf.acc.err ?? 0) + 1; console.warn('[buchhaltung/dividende]', pf.id, e.message); }
+  try { payDividend(pf.acc, Infinity, { day: F.g.day }); keepCash(pf.acc, F.g.day); sync(F, pf); } catch (e) { pf.acc.err = (pf.acc.err ?? 0) + 1; console.warn('[buchhaltung/dividende]', pf.id, e.message); }
 }
 /** Firmenanleihe ausgegeben (Erlös in die Kasse) bzw. zurückgezahlt (aus der Kasse); amount in Firmen-€ */
 export function onBond(F, pf, op, amount) {
@@ -637,6 +672,7 @@ export function onBond(F, pf, op, amount) {
       if (x > 0) post(a, { why: 'anleihe', kind: 'fin', cf: 'fin', day, text: 'Anleihe zurückgezahlt', lines: [['FK_ANL', x], ['KASSE', -x]] });
       keepCash(a, day);
     }
+    sync(F, pf);
   } catch (e) { a.err = (a.err ?? 0) + 1; console.warn('[buchhaltung/anleihe]', pf.id, e.message); }
 }
 /** Änderung des Gewinnniveaus (firminfo.track): nur gemerkt, keine Buchung (Plan, nicht Ist) */
@@ -646,10 +682,359 @@ export function onLevel(pf, why, lv) {
   pf.acc.q.lv[k] = (pf.acc.q.lv[k] ?? 0) + lv;
 }
 
+// ====================================================================== Stufe 2: Bilanz echt, Kasse aus Zahlungen (Abschnitt 13 E2)
+// Ab firmAcc ≥ 2 ist das Hauptbuch maßgeblich für die Bilanz der Aktie: f.bs (eq, cash, debt, nd) wird nach jeder Buchung
+// gespiegelt (credit.syncFromLedger), die Ziel-Verschuldungs- und Kassenformel in credit.onEarnings entfällt. Gewinn und
+// Konsens bleiben bis Stufe 3 wie bisher. Beim Umschalten springen Kasse und Schulden (Schattenkasse ≈ +63 % des EK);
+// damit Wert und Note nicht springen, hält die Überleitung b.br = { cash, debt } (alt − Hauptbuch zum Umschaltzeitpunkt)
+// die Bewertungs- und Notengrößen (Nettoschulden, Schulden für die Zinsdeckung) fest: Nur spätere Änderungen wirken.
+// Neue Firmen starten ohne Überleitung. Computerfirmen und Spielerbanken (vereinfachte Bankbilanz) bleiben unberührt.
+
+/** Hauptbuch ist für diese Firma maßgeblich (Stufe 2, umgestellt) */
+export function ledgerOf(F, pf, s = F?.stockOf?.(pf)) { return stage(F) >= 2 && live(pf) && !!s?.fund?.bs?.accV && !s.fund.bs.bank; }
+/** Nettoschulden für Bewertung, Note und Verschuldungsziel: Hauptbuch plus Überleitung aus der Umstellung */
+function effNdOf(a, b) { const br = b?.br; return finDebt(a) - (a.bal.KASSE ?? 0) + (br ? (br.debt ?? 0) - (br.cash ?? 0) : 0); }
+
+/** Bilanz der Aktie aus dem Hauptbuch spiegeln (Eigenkapital, Kasse, Schulden, Nettoschulden, Wertbrücke) */
+export function mirror(pf, s) {
+  const a = pf?.acc, b = s?.fund?.bs;
+  if (!a || !b || b.bank) return false;
+  const bl = balance(a);
+  b.eq = bl.eq; b.cash = bl.cash; b.debt = bl.debt; b.nd = bl.debt - bl.cash;
+  b.nfpBr = nfpBridge(a);
+  if (Math.abs(b.nfpBr) < 1e-6) b.nfpBr = 0;
+  return true;
+}
+/** nach einer Buchung außerhalb von credit.js: spiegeln, wenn die Firma umgestellt ist */
+function sync(F, pf, s = F.stockOf?.(pf)) { if (ledgerOf(F, pf, s)) mirror(pf, s); }
+/** Spiegel für credit.syncFromLedger (gibt true zurück, wenn gespiegelt wurde) */
+export function syncStock(F, s) {
+  const pf = F.get?.(s?.firm);
+  return ledgerOf(F, pf, s) ? mirror(pf, s) : false;
+}
+
+/** Stufe der Firma an die Einstellung anpassen (umstellen bzw. zurück) */
+function switchStage(F, pf) {
+  const s = F.stockOf(pf);
+  if (!s?.fund?.bs || s.fund.bs.bank) return;
+  if (stage(F) >= 2 && !s.fund.bs.accV && !pf.acc?.e2fail) activate(F, pf, s);
+  else if (stage(F) < 2 && s.fund.bs.accV) deactivate(F, pf, s);
+}
+
+/** Sachanlagen des Bestands (Eröffnung als Saldo) auf Anlagenarten mit eigener Nutzungsdauer verteilen */
+function resplit(a, sector, day) {
+  const best = a.anl.filter((x) => x.pool === 'bestand' && x.konto === 'AV_SACH' && x.book > 0);
+  if (!best.length) return;
+  const book = best.reduce((t, x) => t + x.book, 0);
+  a.anl = a.anl.filter((x) => !best.includes(x));
+  for (const [k, sh] of Object.entries(R.anlSplit(sector))) {
+    const kd = R.ANL_KINDS[k], v = book * sh;
+    if (v > 0) a.anl.push({ id: `a0${k}`, what: `${kd.label} (Bestand)`, ref: null, konto: 'AV_SACH', cost: v, book: v, life: kd.life, left: kd.life, rate: v / kd.life, start: day, why: 'eroeffnung', pool: k });
+  }
+}
+
+/**
+ * Umstellen auf Stufe 2 (laufende Firma, Hauptbuch schon eröffnet): Überleitung festhalten, spiegeln, Sprungprüfung
+ * (innerer Wert ±1e-6, Konsens gleich, Buchwert je Aktie, stetige Note). Schlägt sie fehl, bleibt die Firma im alten
+ * Modell (Hauptbuch weiter im Schatten) und die Spielleitung bekommt eine Meldung.
+ */
+export function activate(F, pf, s = F.stockOf(pf)) {
+  const b = s?.fund?.bs, a = pf?.acc;
+  if (!b || b.bank || b.accV || !live(pf)) return false;
+  const g = F.g, day = g.day ?? 0;
+  const snap = JSON.stringify(b);
+  const pre = jumpProbe(g, s);
+  resplit(a, pf.sector, day);
+  const bl = balance(a);
+  b.br = { cash: (b.cash ?? 0) - bl.cash, debt: (b.debt ?? 0) - bl.debt };
+  b.accV = R.ACC_V;
+  a.nfpRef = bl.cash - bl.debt;
+  mirror(pf, s);
+  const post_ = jumpProbe(g, s);
+  const why = jumpWhy(pre, post_);
+  if (why) {
+    for (const k of Object.keys(b)) delete b[k];
+    Object.assign(b, JSON.parse(snap));
+    a.e2fail = { day, why };
+    F.adminNote?.(`Buchhaltung Stufe 2: ${pf.name} bleibt im alten Modell (${why})`, pf.id);
+    return false;
+  }
+  a.e2 = { day, from: 'umstellung', br: { cash: Math.round(b.br.cash), debt: Math.round(b.br.debt) }, cash: [Math.round(pre.cash), Math.round(b.cash)], debt: [Math.round(pre.debt), Math.round(b.debt)] };
+  F.adminNote?.(`Buchhaltung Stufe 2: ${pf.name} umgestellt – Kasse ${Math.round(pre.cash / 1e6)} auf ${Math.round(b.cash / 1e6)} Mio. €, Schulden ${Math.round(pre.debt / 1e6)} auf ${Math.round(b.debt / 1e6)} Mio. €; Wert und Note unverändert (Überleitung)`, pf.id);
+  return true;
+}
+/** Messpunkte der Sprungprüfung */
+function jumpProbe(g, s) {
+  const f = s.fund;
+  let v = null;
+  try { v = g.econ?.fv ? g.econ.fv(s) : null; } catch { v = null; }
+  let n = null;
+  try { n = scoreNotch(s, f); } catch { n = null; }
+  return { v, cons: f.consensus, bv: s.shares > 0 ? f.bs.eq / s.shares : 0, n, cash: f.bs.cash ?? 0, debt: f.bs.debt ?? 0 };
+}
+function jumpWhy(a, b) {
+  const rel = (x, y, t) => !(Math.abs(x - y) <= t * Math.max(1, Math.abs(x)));
+  if (a.v !== null && (b.v === null || rel(a.v, b.v, 1e-6))) return `innerer Wert ${a.v} auf ${b.v}`;
+  if (a.cons !== b.cons) return 'Konsens geändert';
+  if (rel(a.bv, b.bv, 1e-6)) return `Buchwert je Aktie ${a.bv} auf ${b.bv}`;
+  if (a.n !== null && (b.n === null || Math.abs(a.n - b.n) > 1e-9)) return `Note ${a.n} auf ${b.n}`;
+  return null;
+}
+
+/** Zurück auf das alte Modell (Stufe < 2): Überleitung in die Bilanz zurückrechnen, Hauptbuch läuft im Schatten weiter */
+export function deactivate(F, pf, s = F.stockOf(pf)) {
+  const b = s?.fund?.bs;
+  if (!b?.accV) return false;
+  const br = b.br ?? { cash: 0, debt: 0 };
+  b.cash = Math.max(0, (b.cash ?? 0) + (br.cash ?? 0));
+  b.debt = Math.max(0, (b.debt ?? 0) + (br.debt ?? 0));
+  b.nd = b.debt - b.cash;
+  delete b.br; delete b.accV; delete b.nfpBr;
+  if (pf?.acc) pf.acc.e2 = { ...(pf.acc.e2 ?? {}), back: F.g.day };
+  return true;
+}
+
+/**
+ * Gründung auf Stufe 2: Einlage in die Kasse, Bestände der Lieferkette aus der Kasse bezahlt, Gründungsinvestition als
+ * echte Investition je Anlagenart (Werk 80, Lager 40, Ausstattung 24 Quartale …) statt Saldo; Kasse ist, was übrig bleibt.
+ * Danach Spiegel in die Bilanz und Startnote neu (es gibt noch keinen Kurs, der springen könnte).
+ */
+export function openFounding(F, pf, s = F.stockOf(pf)) {
+  const g = F.g, f = s.fund, b = f.bs, day = g.day ?? 0;
+  const eq = Math.max(0, b.eq ?? 0);
+  const gez = Math.min(eq, Math.max(0, Math.round((s.shares ?? 0) * R.PAR)));
+  const acc = newAcc({ day, at: null });
+  openFrom(acc, { KASSE: eq, EK_GEZ: -gez, EK_KRL: -(eq - gez) }, { day, text: 'Eröffnungsbilanz (Gründung)' });
+  const wc = b.wc ?? null;
+  const inv = Math.max(0, wc?.inv ?? 0), ar = Math.max(0, wc?.ar ?? 0), ap = Math.max(0, wc?.ap ?? 0);
+  const nwc = inv + ar - ap;
+  if (inv || ar || ap) post(acc, { why: 'gruendung', kind: 'op', cf: 'lfd', day, text: 'Anfangsbestände (Lieferkette)', lines: [['UV_VOR', inv], ['UV_FORD', ar], ['VB_LUL', -ap], ['KASSE', -nwc]] });
+  const fi = R.foundingInvest(eq, nwc);
+  for (const [k, sh] of Object.entries(R.anlSplit(pf.sector))) {
+    const kd = R.ANL_KINDS[k];
+    if (fi.av * sh > 0) capex(acc, { what: kd.label, cost: fi.av * sh, life: kd.life, why: 'gruendung', pool: k, day, text: `Gründungsinvestition: ${kd.label}` });
+  }
+  if ((acc.bal.KASSE ?? 0) < 0) treasury(acc, { minCash: 0, rcfMax: Infinity, repay: false, day });
+  const sp = paramsOf(F, pf);
+  const E = calE(expE(s), s);
+  const cal = R.calibrate({ E, m: baseMargin(s), afa: afaPlan(acc), zins: 0, kalMin: kalMinOf(F), ...sp });
+  acc.drv = cal.drv;
+  acc.plan = { ...roundObj(cal.plan), at: day };
+  acc.nfpRef = (acc.bal.KASSE ?? 0) - finDebt(acc);
+  acc.wcMode = wc ? 'sc' : 'tage';
+  acc.life = R.ANL_KINDS.werk.life;
+  acc.open = { day, eq: Math.round(eq), cash: Math.round(acc.bal.KASSE ?? 0), debt: 0, bonds: 0, E: Math.round(E), U: Math.round(cal.U), N: Math.round(cal.N * 10) / 10, life: acc.life, lifeRaw: null, avGap: 0, unit: sp.unit, founding: true, av: Math.round(fi.av), nwc: Math.round(nwc) };
+  acc.err = 0;
+  pf.acc = acc;
+  // Bilanz der Aktie aus dem Hauptbuch, Startnote neu (Gründung: kein Sprung, weil es noch keinen Kurs gibt)
+  b.br = { cash: 0, debt: 0 };
+  b.accV = R.ACC_V;
+  mirror(pf, s);
+  acc.e2 = { day, from: 'gruendung', br: { cash: 0, debt: 0 } };
+  try {
+    const v = scoreNotch(s, f);
+    if (Number.isFinite(v) && f.cr) { const n = Math.min(19, Math.round(v)); Object.assign(f.cr, { n, ref: n, val: v }); }
+  } catch { /* Note bleibt */ }
+  if (Array.isArray(f.bsHist) && f.bsHist.length === 1) Object.assign(f.bsHist[0], { cash: Math.round(b.cash), debt: Math.round(b.debt), nd: Math.round(b.nd) });
+  return acc;
+}
+
+/**
+ * Treasury mit Verschuldungsziel (Stufe 2, im Abschluss): Die Nettoschulden folgen dem Pfad der bisherigen Rechnung –
+ * unter dem Ziel halber Weg je Bericht, darüber Tilgung aus dem freien Cashflow, Verluste verbrennen Kasse – aber mit
+ * Gegenwert: Liegen die Nettoschulden unter dem Pfad, investiert der Autopilot die Differenz (Sachanlagen mit
+ * Abschreibung), bezahlt aus der Kasse und, wo sie nicht reicht, über einen Laufzeitkredit (Kasse an Bankkredit). Liegen
+ * sie darüber, verkauft er Anlagen zum Buchwert (höchstens ein Viertel je Quartal) und tilgt. Überschüssige Kasse über
+ * der Mindestkasse tilgt zuerst die Kreditlinie, dann Bankkredite. Kein Abfluss ohne Gegenbuchung.
+ * o = { nd0 (Nettoschulden vor dem Quartal, wie die alte Rechnung sie sähe), ni, div, da, e (EBITDA der letzten 4 Quartale) }
+ */
+export function pathNd(b, { nd0, ni = 0, div = 0, da = 0, e = 0 }) {
+  const target = (b.levT ?? 0) * Math.max(0, e);
+  const wd = b.wc && Number.isFinite(b.wc.delta) ? b.wc.delta : 0;
+  let nd = nd0 - wd;
+  if (nd > target) {
+    const fcf = Math.max(0, ni - div) + 0.2 * Math.max(0, da);
+    nd -= Math.min(nd - target, Math.max((nd - target) * 0.14, 0.8 * fcf));
+  } else nd += (target - nd) * 0.5;
+  if (ni < 0) nd += -ni * 0.5;
+  return nd + wd;
+}
+function treasuryPath(F, pf, s, o) {
+  const a = pf.acc, b = s.fund.bs, day = o.day;
+  const want = pathNd(b, o);
+  steer(a, b, want, { day, sector: pf.sector, why: 'treasury' });
+}
+/** Nettoschulden (mit Überleitung) auf want bringen: investieren bzw. Anlagen verkaufen, dann Kasse und Kredite ordnen */
+function steer(a, b, want, { day, why = 'treasury', apply = true } = {}) {
+  const now = effNdOf(a, b);
+  const minCash = minCashOf(a);
+  const out = { invest: 0, sell: 0, borrow: 0, repay: 0 };
+  let k = a.bal.KASSE ?? 0;
+  const debt0 = finDebt(a);
+  if (want - now > 1) {
+    out.invest = want - now;
+    out.borrow = Math.max(0, out.invest + minCash - k);
+  } else if (now - want > 1) {
+    const av = Math.max(0, a.bal.AV_SACH ?? 0);
+    out.sell = Math.min(now - want, 0.25 * av);
+  }
+  // Kasse nach Investition bzw. Verkauf, Überschuss tilgt Linie und Bankkredite
+  k += out.borrow - out.invest + out.sell;
+  const repayable = Math.max(0, -(a.bal.FK_RCF ?? 0)) + Math.max(0, -(a.bal.FK_BANK ?? 0));
+  out.repay = out.borrow > 0 ? 0 : Math.min(Math.max(0, k - minCash), repayable);
+  out.debtAfter = debt0 + out.borrow - out.repay;
+  out.ndAfter = out.debtAfter - (k - out.repay);
+  if (!apply) return out;
+  if (out.borrow > 0) post(a, { why, kind: 'fin', cf: 'fin', day, text: 'Laufzeitkredit aufgenommen (Verschuldungsziel)', lines: [['KASSE', out.borrow], ['FK_BANK', -out.borrow]] });
+  if (out.invest > 0) capex(a, { what: R.ANL_KINDS.erweiterung.label, cost: out.invest, life: R.ANL_KINDS.erweiterung.life, why: 'investition', pool: 'erweiterung', day, text: 'Erweiterungsinvestition (Verschuldungsziel)' });
+  if (out.sell > 0) sellAv(a, out.sell, { why: 'investition', day, text: 'Anlagenverkauf (Verschuldungsziel)' });
+  let rest = out.repay;
+  for (const kk of ['FK_RCF', 'FK_BANK']) {
+    const x = Math.min(rest, Math.max(0, -(a.bal[kk] ?? 0)));
+    if (x > 0) { post(a, { why, kind: 'fin', cf: 'fin', day, text: kk === 'FK_RCF' ? 'Kreditlinie zurückgezahlt' : 'Bankkredit getilgt', lines: [[kk, x], ['KASSE', -x]] }); rest -= x; }
+  }
+  keepCash(a, day);
+  return out;
+}
+
+/** Hebel „Verschuldung“ geändert (firm.js): halber Weg sofort, wie bisher – mit echter Kreditaufnahme bzw. Tilgung */
+export function onLever(F, pf, s, levT, { apply = true } = {}) {
+  if (!ledgerOf(F, pf, s)) return null;
+  const a = pf.acc, b = s.fund.bs;
+  const e = Math.max(0, (b.ebitdaQ ?? []).reduce((t, x) => t + x, 0));
+  const now = effNdOf(a, b);
+  const want = now + (levT * e - now) * 0.5;
+  try {
+    const out = steer(a, b, want, { day: F.g.day, apply });
+    if (apply) mirror(pf, s);
+    return out;
+  } catch (err) { a.err = (a.err ?? 0) + 1; console.warn('[buchhaltung/verschuldung]', pf.id, err.message); return null; }
+}
+
+/** Kupon einer Firmenanleihe (Stufe 2): voller Zinsaufwand aus der Kasse; Aufschlag über dem Kreditzins ändert den Wert */
+export function onCoupon(F, pf, full, kdPart) {
+  const s = F.stockOf(pf);
+  if (!ledgerOf(F, pf, s) || !(full > 0)) return false;
+  const a = pf.acc, day = F.g.day;
+  const base = Math.max(0, Math.min(full, kdPart));
+  try {
+    post(a, { why: 'zinsen', kind: 'op', cf: 'lfd', day, text: 'Kupon der Firmenanleihen', lines: [['FIN_A', full], ['KASSE', -full]], valNfp: -(full - base), inEps: -base, old: -base });
+    keepCash(a, day);
+    mirror(pf, s);
+  } catch (e) { a.err = (a.err ?? 0) + 1; console.warn('[buchhaltung/kupon]', pf.id, e.message); }
+  return true;
+}
+
+/** Anlage abgehen lassen (Stufe 2, z. B. geschlossener Standort): Restbuchwert als Abgangsergebnis in die Abschreibungen */
+export function disposeAsset(F, pf, s, what) {
+  if (!ledgerOf(F, pf, s)) return false;
+  const a = pf.acc, x = a.anl.find((y) => y.what === what && y.book > 0);
+  if (!x) return false;
+  try { dispose(a, x.id, 0, { why: 'standorte', day: F.g.day }); mirror(pf, s); } catch (e) { a.err = (a.err ?? 0) + 1; console.warn('[buchhaltung/abgang]', pf.id, e.message); }
+  return true;
+}
+/** Buchungen der Steuerung als Investition (Stufe 2): o = { kind (R.ANL_KINDS), what, life, fin: 'KASSE' | 'FK_INV' } */
+export function asCapex(fn, o = {}) { const p = CUR; CUR = { ...CUR, capex: o }; try { return fn(); } finally { CUR = p; } }
+
+/**
+ * Zusammenlegung mit einer Startup-Firma (firmbuy.js, Stufe 2): Kasse und Schulden der Zielfirma kommen dazu; was netto
+ * an Kasse mitkommt, mindert den Geschäftswert, netto übernommene Schulden stehen als Sachanlagen der Zielfirma da.
+ */
+export function onIntegrate(F, pf, s, cashIn, ndIn) {
+  if (!ledgerOf(F, pf, s)) return false;
+  const a = pf.acc, day = F.g.day;
+  try {
+    const c = Math.max(0, cashIn || 0), d = Math.max(0, (ndIn || 0) + c);
+    if (d > 0) post(a, { why: 'zukauf', kind: 'fin', cf: 'fin', day, text: 'Übernommene Schulden der Zielfirma', lines: [['KASSE', d], ['FK_BANK', -d]] });
+    const net = c - d;   // > 0: netto Kasse mitgebracht, < 0: Schulden ohne Kasse
+    if (net < 0) capex(a, { what: 'Sachanlagen der Zielfirma', cost: -net, life: R.ANL_KINDS.werk.life, why: 'zukauf', day, text: 'Übernommene Anlagen der Zielfirma' });
+    else if (net > 0) {
+      const gw = a.anl.filter((x) => x.konto === 'AV_IMM' && x.book > 0).at(-1);
+      const x = Math.min(net, gw?.book ?? 0);
+      if (x > 0) {
+        post(a, { why: 'zukauf', kind: 'op', cf: 'inv', day, text: 'Mitgebrachte Kasse der Zielfirma', lines: [['KASSE', x], ['AV_IMM', -x]] });
+        gw.book -= x; gw.cost -= x; gw.rate = gw.book / Math.max(1, gw.left ?? gw.life);
+        if (gw.book <= 1e-6) a.anl = a.anl.filter((y) => y !== gw);
+      }
+      if (net - x > 1e-6) sellAv(a, net - x, { why: 'zukauf', day, text: 'Mitgebrachte Kasse der Zielfirma' });
+    }
+    keepCash(a, day);
+    mirror(pf, s);
+  } catch (e) { a.err = (a.err ?? 0) + 1; console.warn('[buchhaltung/zukauf]', pf.id, e.message); }
+  return true;
+}
+/** Beteiligungspaket gekauft (amount > 0, auf Kredit) bzw. verkauft (amount < 0, Erlös), firmleague.js – Stufe 2 */
+export function onStake(F, pf, s, amount) {
+  if (!ledgerOf(F, pf, s) || !Number.isFinite(amount) || !amount) return false;
+  const a = pf.acc, day = F.g.day;
+  try {
+    if (amount > 0) {
+      post(a, { why: 'beteiligung', kind: 'fin', cf: 'fin', day, text: 'Kredit für Beteiligung', lines: [['KASSE', amount], ['FK_BANK', -amount]] });
+      post(a, { why: 'beteiligung', kind: 'op', cf: 'inv', day, text: 'Beteiligung gekauft', lines: [['AV_FIN', amount], ['KASSE', -amount]] });
+    } else {
+      const p = -amount, book = Math.max(0, a.bal.AV_FIN ?? 0), x = Math.min(p, book);
+      if (x > 0) post(a, { why: 'beteiligung', kind: 'op', cf: 'inv', day, text: 'Beteiligung verkauft', lines: [['KASSE', x], ['AV_FIN', -x]] });
+      // Erlös über dem Buchwert: zuerst die Kreditlinie und Bankkredite tilgen wie bisher (Nettoschulden sinken)
+      if (p - x > 1e-6) post(a, { why: 'beteiligung', kind: 'fin', cf: 'fin', day, text: 'Erlös aus Beteiligung (Kreditrahmen)', lines: [['KASSE', p - x], ['FK_RCF', -(p - x)]] });
+    }
+    keepCash(a, day);
+    mirror(pf, s);
+  } catch (e) { a.err = (a.err ?? 0) + 1; console.warn('[buchhaltung/beteiligung]', pf.id, e.message); }
+  return true;
+}
+
+/** Karten „Bilanz“ und „Kapitalfluss“ im Reiter Geld (Gründergruppe): Aktiva und Passiva mit Vorquartal, Kapitalfluss */
+export function view(F, pf, s = F.stockOf(pf)) {
+  const a = pf?.acc;
+  if (!a || !s?.fund?.bs || s.fund.bs.bank) return null;
+  const led = ledgerOf(F, pf, s);
+  const bl = balance(a);
+  const prev = a.hist.at(-1) ?? null;
+  const pv = prev?.bilanz?.items ?? null;
+  const it = (k, items) => Math.round(items ? items[k] ?? 0 : 0);
+  const AKT = [['AV_SACH', 'Sachanlagen'], ['AV_IMM', 'Geschäftswert und Patente'], ['AV_FIN', 'Beteiligungen'], ['UV_VOR', 'Vorräte'], ['UV_FORD', 'Forderungen'], ['UV_SONST', 'Sonstiges Umlaufvermögen'], ['KASSE', 'Bank und Kasse']];
+  const PAS = [['EK', 'Eigenkapital'], ['RST', 'Rückstellungen'], ['FK_BANK', 'Bankkredite'], ['FK_RCF', 'Kreditlinie'], ['FK_ANL', 'Firmenanleihen'], ['FK_INV', 'Investitionskredite'], ['VB_LUL', 'Lieferanten'], ['VB_SONST', 'Steuern und Sonstiges'], ['VB_DIV', 'Erklärte Dividende']];
+  const eqPrev = prev ? Math.round(prev.bilanz?.EK ?? 0) : null;
+  const row = ([k, label]) => {
+    const now = k === 'EK' ? Math.round(bl.eq) : it(k, bl.items);
+    const was = prev ? (k === 'EK' ? eqPrev : it(k, pv)) : null;
+    return { k, label, now, prev: was };
+  };
+  const keep = (r) => r.now || r.prev;
+  const kf = cashFlow(a);
+  const last = prev?.kf ?? null;
+  return {
+    stage: stage(F), ledger: led, day: F.g.day, label: prev?.label ?? null,
+    aktiva: AKT.map(row).filter(keep), passiva: PAS.map(row).filter(keep),
+    sum: { aktiva: Math.round(bl.aktiva), passiva: Math.round(bl.passiva), prevAktiva: prev ? Math.round(prev.bilanz.aktiva) : null, prevPassiva: prev ? Math.round(prev.bilanz.passiva) : null },
+    anl: a.anl.filter((x) => x.book > 0).slice(0, 8).map((x) => ({ what: x.what, book: Math.round(x.book), left: x.left ?? x.life, life: x.life })),
+    kf: {
+      now: { lfd: Math.round(kf.direct.lfd), inv: Math.round(kf.direct.inv), fin: Math.round(kf.direct.fin), from: Math.round(a.q.bal0.KASSE ?? 0), to: Math.round(a.bal.KASSE ?? 0) },
+      last: last ? { label: prev.label, lfd: Math.round(last.direct.lfd ?? 0), inv: Math.round(last.direct.inv ?? 0), fin: Math.round(last.direct.fin ?? 0), from: Math.round(prev.kasse?.from ?? 0), to: Math.round(prev.kasse?.to ?? 0), rows: cashRows(prev.bridge?.kasse) } : null,
+    },
+    br: led && s.fund.bs.br ? { cash: Math.round(s.fund.bs.br.cash ?? 0), debt: Math.round(s.fund.bs.br.debt ?? 0) } : null,
+    nfpBr: led ? Math.round(s.fund.bs.nfpBr ?? 0) : 0,
+  };
+}
+/** Kassenbewegungen je Ursache (größte zuerst) */
+export function cashRows(kasse) {
+  return Object.entries(kasse ?? {}).map(([k, v]) => ({ k, v: Math.round(v) })).filter((r) => r.v).sort((x, y) => Math.abs(y.v) - Math.abs(x.v));
+}
+
 /** Prüfung je Firma (Invarianten, Eigenkapital = Bilanz) */
 export function checkFirm(pf, s) {
   if (!pf?.acc) return [];
-  return check(pf.acc, { rcfMax: pf.acc.rcfMax ?? Infinity, eqRef: s?.fund?.bs ? s.fund.bs.eq : null });
+  const out = check(pf.acc, { rcfMax: pf.acc.rcfMax ?? Infinity, eqRef: s?.fund?.bs ? s.fund.bs.eq : null });
+  const b = s?.fund?.bs;
+  if (b?.accV && !b.bank) {
+    // Stufe 2: Bilanz der Aktie ist der Spiegel des Hauptbuchs
+    const bl = balance(pf.acc), t = (x) => Math.max(1, 1e-6 * Math.abs(x));
+    if (Math.abs(bl.cash - b.cash) > t(bl.cash)) out.push(`Spiegel Kasse ${r2(b.cash)} ≠ Hauptbuch ${r2(bl.cash)}`);
+    if (Math.abs(bl.debt - b.debt) > t(bl.debt)) out.push(`Spiegel Schulden ${r2(b.debt)} ≠ Hauptbuch ${r2(bl.debt)}`);
+    if (Math.abs(b.debt - b.cash - b.nd) > t(b.nd)) out.push('Spiegel Nettoschulden ≠ Schulden − Kasse');
+    if (Math.abs((b.nfpBr ?? 0) - nfpBridge(pf.acc)) > t(b.nfpBr ?? 0)) out.push('Spiegel Wertbrücke ≠ Hauptbuch');
+  }
+  return out;
 }
 
 /** Zeile der Admin-Ansicht */

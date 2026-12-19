@@ -21,6 +21,7 @@ import { metrics } from './credit.js';
 import { RATINGS, spreadPp } from './ratings.js';
 import { mio, pctS } from './firmstrat.js';
 import { clamp, r2 } from './util.js';
+import { effNd } from './fundamentals.js';   // Nettoschulden mit Überleitung (Hauptbuch, Stufe 2)
 
 export const COV = {
   freeN: 8,            // bis BBB kein Zinsaufschlag
@@ -172,10 +173,11 @@ const fmt1 = (x) => (Math.round(x * 10) / 10).toLocaleString('de-DE');
 /** Zinsaufschlag des Quartals für Nettoschulden unterhalb von BBB (in €, ≥ 0) */
 export function spreadCost(s) {
   const f = s?.fund, b = f?.bs;
-  if (!b || b.bank || !(b.nd > 0)) return 0;
+  const nd = b && !b.bank ? effNd(b) : 0;   // Hauptbuch (Stufe 2): Nettoschulden mit Überleitung, wie die Note
+  if (!b || b.bank || !(nd > 0)) return 0;
   const n = f.cr?.n ?? 8;
   if (n <= COV.freeN) return 0;
-  return b.nd * Math.max(0, spreadPp(n) - spreadPp(COV.freeN)) / 100 / 4;
+  return nd * Math.max(0, spreadPp(n) - spreadPp(COV.freeN)) / 100 / 4;
 }
 
 /** nach jedem Quartalsbericht (firm.js #afterReport): Zinsaufschlag, Auflagen, Risikoabschläge */

@@ -147,11 +147,33 @@ export function ensureCashStart(pf, s) {
 export function freezeQuarters(s) {
   for (const q of s?.fund?.quarters ?? []) if (!Number.isFinite(q.op) && Number.isFinite(q.eps)) q.op = Math.round(q.eps * (s.shares ?? 0));
 }
-function cashFlowEnd(pf, s, op) {
+/** Kassenbewegungen je Ursache aus dem Hauptbuch (Stufe 2): Bezeichnungen wie in der Kassenbrücke */
+const LEDGER_LBL = {
+  markt: 'Laufendes Geschäft (Umsatz minus bezahlte Kosten)', steuern: 'Steuern', zinsen: 'Zinsen und Kupons', investition: 'Investitionen in Anlagen',
+  treasury: 'Kredite (Aufnahme und Tilgung, Verschuldungsziel)', umlauf: 'Umlaufvermögen (Vorräte, Forderungen, Lieferanten)', dividende: 'Dividende',
+  gruendung: 'Gründungsinvestition', beteiligung: 'Beteiligungen', abschluss: 'Abschluss', eroeffnung: 'Eröffnung', sanierung: 'Schuldenschnitt', bank: 'Bankgeschäft',
+};
+/** Bezeichnung einer Ursache der Kassenbewegung (Hauptbuch und gemerkte Bewegungen) */
+export const ledgerLabel = (k) => LEDGER_LBL[k] ?? CASH_LBL[k] ?? 'Sonstiges';
+const ledgerRows = (kasse) => ACC.cashRows(kasse).map((r) => ({ k: r.k, label: ledgerLabel(r.k), v: r.v }));
+const onLedger = (pf, s) => !!(pf?.acc && s?.fund?.bs?.accV && !s.fund.bs.bank);
+/**
+ * Kassenbrücke des Quartals. Mit Hauptbuch (Stufe 2) aus dem Journal: Kasse zu Beginn und am Ende des abgeschlossenen
+ * Quartals, jede Zahlung nach Ursache – die Posten ergeben genau die Veränderung (kein Rest). Sonst aus den gemerkten
+ * Bewegungen, der Rest als Kredite und Investitionen.
+ */
+function cashFlowEnd(pf, s, op, day = null) {
   const to = cashOf(s);
   const cf = pf.cashFlow;
   let out = null;
-  if (cf && cf.start != null && to != null) {
+  const rep = onLedger(pf, s) ? pf.acc.hist.at(-1) : null;
+  if (rep && rep.kasse && (day == null || rep.day === day)) {
+    const rows = ledgerRows(rep.bridge?.kasse);
+    out = { from: Math.round(rep.kasse.from), to: Math.round(rep.kasse.to), op: 0, rows, rest: 0, ledger: true, kf: rep.kf?.direct ?? null };
+    // Rundung der Posten auf volle € dem größten Posten zuschlagen: die Brücke geht ohne Rest auf
+    const rest = out.to - out.from - rows.reduce((a, r) => a + r.v, 0);
+    if (rows.length) rows[0].v += rest; else out.rest = rest;
+  } else if (cf && cf.start != null && to != null) {
     const rows = Object.entries(cf.items ?? {}).map(([k, v]) => ({ k, label: CASH_LBL[k] ?? 'Sonstiges', v: Math.round(v) })).filter((r) => r.v).sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
     const known = Math.round(op) + rows.reduce((a, r) => a + r.v, 0);
     out = { from: Math.round(cf.start), to: Math.round(to), op: Math.round(op), rows };
@@ -223,7 +245,7 @@ export function reportEnd(F, pf, s, q) {
   // Quartalszahlen festschreiben: operativer Gewinn und Sondereffekte zum Zeitpunkt des Berichts (ändern sich später
   // nicht mehr, auch wenn neue Aktien hinzukommen)
   if (q) { q.op = Math.round(op); q.sp = out.special; }
-  try { out.cash = cashFlowEnd(pf, s, op); } catch (e) { console.warn('[firma/kasse]', e.message); }
+  try { out.cash = cashFlowEnd(pf, s, op, F.g.day); } catch (e) { console.warn('[firma/kasse]', e.message); }
   b.hist = [out, ...(b.hist ?? [])].slice(0, HIST);
   // Vorstandsbrief: Brücke in Worten (vertraulich; notiert zusätzlich öffentlich aus der groben Brücke)
   try { A.letter(F, pf, out, pf.status === 'listed' ? coarse(out) : null); } catch (e) { console.warn('[firma/ki]', e.message); }
@@ -784,6 +806,12 @@ export function view(F, pf, p) {
 export function cashView(pf, s) {
   const now = cashOf(s);
   if (now == null) return null;
+  if (onLedger(pf, s)) {
+    // Hauptbuch (Stufe 2): Zahlungen des laufenden Quartals je Ursache aus dem Journal
+    const since = Math.round(pf.acc.q.bal0.KASSE ?? 0);
+    const rows = ledgerRows(ACC.bridgeOf(pf.acc.q.rows).kasse);
+    return { now: Math.round(now), since, rows, rest: Math.round(now) - since - rows.reduce((a, r) => a + r.v, 0), ledger: true };
+  }
   const cf = pf.cashFlow;
   const rows = Object.entries(cf?.items ?? {}).map(([k, v]) => ({ k, label: CASH_LBL[k] ?? 'Sonstiges', v: Math.round(v) })).filter((r) => r.v).sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
   const since = cf?.start != null ? Math.round(cf.start) : null;

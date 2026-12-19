@@ -32,6 +32,7 @@ import { initFirmNet } from './firmnet.js';   // Mentoring, Wirtschaftsrat
 import { riskBanners } from './firmrisk.js';   // Vorstandsanlass und Bankgespräch oben in der Übersicht
 import { skelHtml } from './skel.js';   // Platzhalter beim Laden
 import { dailyHtml, dailyLineHtml } from './firmdaily.js';   // Tageszahlen (Reiter „Geld“, Zeile auf der Übersicht)
+import { accHtml } from './firmbilanz.js';   // Bilanz und Kapitalfluss aus dem Hauptbuch (Reiter „Geld“)
 
 const STATUS = { startup: 'Startup', ipo: 'Zeichnung läuft', listed: 'an der Börse', closed: 'beendet' };
 const ENDED = {
@@ -620,7 +621,7 @@ function areaHtml(f, v) {
   if (a === 'vorstand') return vorstandHtml(f, v);
   if (a === 'kapitalmarkt') return kapitalmarktHtml(f, v);
   if (a === 'berichte') return `${quartersHtml(f)}${reportsHtml(f)}<div class="grid2">${milesCardHtml(f)}${historyHtml(f)}</div>`;
-  if (a === 'geld') return tabHtml(f, v, `${inboundHtml(f)}${dailyHtml(f)}${cashHtml(f)}`) || `${dailyHtml(f)}${cashHtml(f)}`;
+  if (a === 'geld') return tabHtml(f, v, `${inboundHtml(f)}${dailyHtml(f)}${cashHtml(f)}${accHtml(f)}`) || `${dailyHtml(f)}${cashHtml(f)}${accHtml(f)}`;
   return tabHtml(f, v);
 }
 /** Ein Formularfeld der Seite ist gerade in Bearbeitung (offene Auswahlliste, Cursor im Feld)? */

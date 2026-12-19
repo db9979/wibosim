@@ -148,7 +148,7 @@ export function cashFlowHtml(b) {
   return card(`Kasse im Quartal <span class="muted small">${esc(b.label)}</span>`, `<dl class="fi-cash"><div class="tot"><dt>Kasse vorher</dt><dd class="num">${mio(c.from)}</dd></div>
     ${rows.map((r) => `<div><dt>${esc(r.label)}</dt><dd class="num ${r.v >= 0 ? 'up' : 'down'}">${sMio(r.v)}</dd></div>`).join('')}
     <div class="tot"><dt>Kasse nachher</dt><dd class="num">${mio(c.to)}</dd></div></dl>
-    <p class="muted small">Die Kasse folgt dem Gewinn, den Buchungen der Steuerung, Einlagen und Ausschüttungen. Den Rest steuert die Verschuldung aus der Vorstandssitzung: Die Firma nimmt Kredite auf oder tilgt und investiert. Abschreibungen mindern den Gewinn, kosten aber kein Geld – sie sind bei den Investitionen gegengerechnet.</p>`, ' id="firmCashCard"');
+    ${c.ledger ? '<p class="muted small">Aus dem Hauptbuch: jede Zahlung des Quartals nach Ursache, bis zum Abschluss mit den Quartalszahlen. Kredite nimmt die Firma nach dem Verschuldungsziel auf oder tilgt sie; was sie aufnimmt, investiert der Autopilot in Anlagen oder hält es als Kasse.</p>' : '<p class="muted small">Die Kasse folgt dem Gewinn, den Buchungen der Steuerung, Einlagen und Ausschüttungen. Den Rest steuert die Verschuldung aus der Vorstandssitzung: Die Firma nimmt Kredite auf oder tilgt und investiert. Abschreibungen mindern den Gewinn, kosten aber kein Geld – sie sind bei den Investitionen gegengerechnet.</p>'}`, ' id="firmCashCard"');
 }
 
 const BY = { ki: 'formuliert vom Sprachmodell aus euren Zahlen', vorlage: 'aus der Vorlage' };

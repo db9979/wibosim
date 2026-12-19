@@ -24,6 +24,7 @@ import { metrics } from './credit.js';
 import { clamp, fmt, r2, rnd, uid } from './util.js';
 import * as A from './firmai.js';   // Börsenzeitung: Artikel zum Zukauf
 import * as EXT from './firmplus.js';   // [Paket Strategie] Zukauf als Tochter (firmsubs.js)
+import * as ACC from './firmacc.js';   // Hauptbuch (Stufe 2): Zusammenlegung bucht Kasse und Schulden der Zielfirma
 
 const PAPER = 'Börsenzeitung';
 const N_MIN = RATINGS.indexOf('BB-');
@@ -283,9 +284,11 @@ function integrate(F, pf, s, x) {
   C.mut(F, pf, s, () => {
     if (b && !b.bank) {
       g.credit.onAcquisition(s, x.stock, x.price);           // Kaufpreis: Nettoschulden steigen um den Kaufpreis
-      b.cash += Math.max(0, x.cash);
-      b.nd += x.nd;                                          // Nettoschulden (bzw. Kasse) der Zielfirma
-      b.debt = Math.max(0, b.nd + b.cash);
+      if (!ACC.onIntegrate(F, pf, s, x.cash, x.nd)) {         // Hauptbuch (Stufe 2): Kasse und Schulden der Zielfirma gebucht
+        b.cash += Math.max(0, x.cash);
+        b.nd += x.nd;                                          // Nettoschulden (bzw. Kasse) der Zielfirma
+        b.debt = Math.max(0, b.nd + b.cash);
+      }
     } else if (b) b.assets += x.total;
     f.consensus = Math.max(0.01, f.consensus + x.E / Math.max(1, s.shares));
   }, 'zukauf');

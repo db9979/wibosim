@@ -26,6 +26,7 @@ import { registerTodo } from './todo.js';
 import { baseMargin } from './margins.js';
 import { kalender, wetter } from './offtext/kontext.js';
 import { clamp, r2 } from './util.js';
+import * as ACC from './firmacc.js';   // Hauptbuch (Stufe 2): Fuhrpark und eigene Lager als Investition
 
 export const LOG_V = 3;
 const DAY = 86_400_000;
@@ -652,10 +653,11 @@ export function logistics(F, p, o = {}) {
   if (!x.lplan) throw new Error('Die Logistik ist noch nicht eingerichtet');
   const op = String(o.op ?? '');
   const E = C.qE(s);
-  const pay = (cost, label) => {
+  const pay = (cost, label, cap = null) => {
     const over = P.gate(F, pf, s, cost, { over: o.over === true });
     P.spend(F, pf, s, cost, 'logistik');
-    book(F, pf, s, -cost, 'logistik');
+    // Hauptbuch (Stufe 2): Fuhrpark und Lager als Investition (Anlagenspiegel), sonst Aufwand
+    if (cap) ACC.asCapex(() => book(F, pf, s, -cost, 'logistik'), cap); else book(F, pf, s, -cost, 'logistik');
     if (over) P.charge(F, pf, s, over, label);
   };
   if (op === 'mode') {
@@ -681,7 +683,7 @@ export function logistics(F, p, o = {}) {
     if (on) {
       if (!tierOk(pf)) throw new Error('Eigener Fuhrpark ab Mittelstand');
       if (x.fleet) throw new Error('Der Fuhrpark fährt schon');
-      pay(Number(F.cfg.firmScFleetCost ?? 0.3) * E, 'Fuhrpark');
+      pay(Number(F.cfg.firmScFleetCost ?? 0.3) * E, 'Fuhrpark', { kind: 'fuhrpark', what: 'Eigener Fuhrpark' });
       restructure(F, pf, s, x, () => { x.fleet = { day: F.g.day, size: 1 }; });
       SC.logEntry(F, pf, 'logistik', 'fuhrpark', 'Eigener Fuhrpark angeschafft: Fracht −20 %, Diesel über Energie');
     } else {
@@ -703,7 +705,7 @@ export function logistics(F, p, o = {}) {
     if (extra >= Number(F.cfg.firmScWhMax ?? 3)) throw new Error(`Höchstens ${Number(F.cfg.firmScWhMax ?? 3)} zusätzliche Lager`);
     if (x.wh.some((h) => h.kind === kind && h.region === region)) throw new Error('Dort gibt es schon ein solches Lager');
     const contract = !siteRegions(pf).has(region);
-    pay(W.open * E * (contract ? 1 + SR.WH_CONTRACT : 1), W.label);
+    pay(W.open * E * (contract ? 1 + SR.WH_CONTRACT : 1), W.label, contract ? null : { kind: 'lager', what: `${W.label} ${R.REGIONS[region]?.label ?? region}` });
     restructure(F, pf, s, x, () => { x.wh.push({ id: `w${hash32(`${pf.id}|${kind}|${region}|${F.g.day}`).toString(36).slice(0, 5)}`, kind, region, cap: W.cap, own: !contract, day: F.g.day }); });
     SC.logEntry(F, pf, 'logistik', 'lager', `${W.label} in ${R.REGIONS[region]?.label ?? region} eröffnet${contract ? ' (Kontraktlager, +20 %)' : ''}`);
   } else if (op === 'whClose') {

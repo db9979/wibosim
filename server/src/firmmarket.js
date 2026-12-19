@@ -21,6 +21,7 @@ function govOneOff(g, real) { g.gov?.applyOneOff?.(real / 1e9, 'subs'); }
 import { clamp, fmt, gauss, r2, rnd, uid, plural } from './util.js';
 import * as EXT from './firmplus.js';   // [Paket Strategie] Verantwortungs-Rating → Förderung
 import * as ACC from './firmacc.js';   // Schattenbuchhaltung: Anleihen mit Erlös und Rückzahlung
+import { effCash } from './fundamentals.js';
 
 const AMT = 'Ministerium für Wirtschaft Wiboriens';
 const BUY = 'Beschaffungsamt Wiborien';
@@ -233,7 +234,7 @@ export function issueBond(F, pf, s, face, term) {
   const n = pf.bonds.length + 1;
   const b = { id: uid(3), name: `${pf.name.replace(/\s+(AG|SE|Holding AG|Gruppe AG)$/, '')} ${String(coupon).replace('.', ',')} %-Anleihe ${n}`, face, coupon, term, issueDay: g.day, matDay: g.day + Math.round(term * Y(F)), lastCoupon: g.day, holders: {}, status: 'live', rating: RATINGS[s.fund.cr.n] };
   pf.bonds.push(b);
-  ACC.onBond(F, pf, 'issue', face * pf.scale);   // Schattenbuchhaltung: Erlös in die Kasse (heute ohne Erlös)
+  ACC.onBond(F, pf, 'issue', face * pf.scale);   // Hauptbuch: Erlös in die Kasse (bisheriges Modell ohne Erlös; Stufe 2 gespiegelt)
   F.logDecision(pf, { kind: 'bond', text: `Anleihe ausgegeben: ${fmt(face)} € (im Maßstab ${mio(face * pf.scale)}), Kupon ${String(coupon).replace('.', ',')} %, ${term} Jahre` });
   news(F, `${pf.name} begibt eine Anleihe: ${mio(face * pf.scale)}, Kupon ${String(coupon).replace('.', ',')} %, Laufzeit ${term} Jahre (Note ${b.rating}) – Mitspieler können über die Emissionsbank zeichnen`, 0, pf);
   F.touch();
@@ -283,9 +284,11 @@ function bondDay(F, pf) {
       const frac = Math.min(1, (g.day - b.lastCoupon) / qd);
       b.lastCoupon = g.day;
       for (const [pid, h] of Object.entries(b.holders)) pay(F, pid, pf, (h.face * b.coupon * frac) / 400, 'coupon', `Kupon ${b.name}`);
-      // Firma: Kupon statt Bankzins – nur der Unterschied zum laufenden Kreditzins kostet bzw. spart
+      // Firma: Kupon statt Bankzins – nur der Unterschied zum laufenden Kreditzins kostet bzw. spart. Mit Hauptbuch
+      // (Stufe 2): Kupon voll als Zinsaufwand aus der Kasse; der Aufschlag über dem Kreditzins wirkt über die Wertbrücke
       const kd = s?.fund?.bs?.kd ?? 0.04;
-      if (s?.fund) C.mut(F, pf, s, () => C.book(F, pf, s, -((b.face * pf.scale) * (b.coupon / 100 - kd) * frac) / 4), 'zinsen');
+      if (s?.fund && ACC.ledgerOf(F, pf, s)) C.mut(F, pf, s, () => ACC.onCoupon(F, pf, ((b.face * pf.scale) * (b.coupon / 100) * frac) / 4, ((b.face * pf.scale) * kd * frac) / 4), 'zinsen');
+      else if (s?.fund) C.mut(F, pf, s, () => C.book(F, pf, s, -((b.face * pf.scale) * (b.coupon / 100 - kd) * frac) / 4), 'zinsen');
     }
     if (g.day >= b.matDay) {
       for (const [pid, h] of Object.entries(b.holders)) pay(F, pid, pf, h.face, 'firmbond', `Rückzahlung ${b.name}`, h.face - h.cost);
@@ -405,7 +408,7 @@ function quarterPreDiv(F, pf, s) {
   if (why) { if ((pf.levers.payout ?? 0) > 0) pf.preDivSkip = { report: pf.reports, why }; return; }
   // Deckel: Eigenkapital bleibt mindestens bei 90 % der Einlagen, die Kasse wird nicht leer
   const paid = Object.values(pf.holders).reduce((a, h) => a + (h.paid ?? 0), 0) * pf.scale;
-  const room = Math.max(0, Math.min(f.bs.eq - 0.9 * paid, f.bs.bank ? Infinity : f.bs.cash * 0.5));
+  const room = Math.max(0, Math.min(f.bs.eq - 0.9 * paid, f.bs.bank ? Infinity : effCash(f.bs) * 0.5));   // Hauptbuch (Stufe 2): Kasse mit Überleitung
   const amount = Math.min(pf.levers.payout * q.eps * s.shares, room);
   if (!(amount > 1)) { pf.preDivSkip = { report: pf.reports, why: 'Eigenkapital oder Kasse zu knapp' }; return; }
   const eq0 = f.bs.eq;

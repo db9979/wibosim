@@ -5606,6 +5606,15 @@ body.firm-own[data-view="gruender"] #vhead { display: none; }
 .fi-cash dd { margin: 0; font-variant-numeric: tabular-nums; }
 .fi-cash > div.tot { border-bottom: 1px solid var(--line); font-weight: 700; }
 .fi-cash > div.tot dt { color: var(--text); }
+/* Meine Firma: Bilanz und Kapitalfluss aus dem Hauptbuch (firmbilanz.js) */
+.fb-bal { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.fb-bal > * { min-width: 0; }
+.fb-side { width: 100%; }
+.fb-side td small { display: block; }
+.fb-side tr.fb-total td { border-top: 1px solid var(--line); }
+.fb-flow { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.fb-flow h3 { margin: 0 0 4px; color: var(--muted); font-weight: 600; }
+.fb-anl, .fb-why { margin-top: 6px; }
 /* Meine Firma: Tageszahlen (firmdaily.js) – Reiter „Geld“ und Zeile auf der Übersicht */
 .fd-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 0 12px; padding: 8px 12px; border-radius: var(--r-md); background: var(--panel2); border: 1px solid var(--line); font-size: 14px; }
 .fd-line > span { flex: 1 1 220px; min-width: 0; font-variant-numeric: tabular-nums; }
