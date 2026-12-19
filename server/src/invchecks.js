@@ -4,6 +4,7 @@
 // entfallen dort). Die Geldregeln je Buchungsart (MONEY) erklärt der Kopf von test/simkit.js.
 import assert from 'node:assert/strict';
 import { taxState } from '../public/js/taxcalc.js';
+import { checkFirm as accCheckFirm } from './firmacc.js';
 
 const sgnOf = (f) => (f.side === 'buy' ? 1 : f.side === 'sell' ? -1 : 0);
 const xfer = (f) => -sgnOf(f) * f.qty * f.price - (f.fee ?? 0);
@@ -344,6 +345,20 @@ export const CHECKS = [
       if (ix) {
         finiteDeep(ix.st, `${where}: Einkaufsindizes`);
         for (const x of ix.view().list) if (x.x != null) assert.ok(x.x >= -0.5 - 1e-9 && x.x <= 0.8 + 1e-9, `${where}: Einkaufsindex ${x.id} = ${x.x} außerhalb [−0,5; 0,8]`);
+      }
+    },
+  },
+  {
+    // Buchhaltung der Spielerfirmen (firmacc.js, nur ab firmAcc 1): Aktiva = Passiva, Summe 0, Kapitalfluss direkt =
+    // indirekt = Änderung der Kasse, Kasse ≥ 0, Kreditlinie im Rahmen, Anlagenspiegel, Eigenkapital = heutige Bilanz
+    name: 'Schattenbuchhaltung der Spielerfirmen',
+    run(g, L, where) {
+      if (!(Number(g.cfg?.firmAcc) >= 1) || !g.firm?.active) return;
+      for (const pf of g.firm.active()) {
+        if (!pf.acc) continue;
+        const iss = accCheckFirm(pf, g.firm.stockOf(pf));
+        assert.deepEqual(iss, [], `${where}: Hauptbuch ${pf.symbol}: ${iss.join('; ')}`);
+        assert.equal(pf.acc.err ?? 0, 0, `${where}: Hauptbuch ${pf.symbol}: ${pf.acc.err} Fehler in Haken`);
       }
     },
   },

@@ -60,7 +60,8 @@ import * as SC from './firmsc.js';
 import * as SCL from './firmlog.js';   // Lieferkette Stufe 2: Lager & Logistik, Kapitalbindung (registriert sich bei firmsc.js)   // Lieferkette (docs/LIEFERKETTE.md): Stufe 0 Produkte mit Stückrechnung, Entscheidungen, Abweichungsrechnung
 import * as SLS from './firmsales.js';   // Lieferkette Stufe 3: Vertrieb (Anfragen, Angebote, Wege, Forderungen; registriert sich bei firmsc.js)
 import * as ROL from './firmroles.js';   // Lieferkette Stufe 4: Zuständigkeiten im Gründerteam (registriert sich bei firmsc.js)
-import * as B2B from './firmb2b.js';   // Lieferkette Stufe 4: Handel zwischen Spielerfirmen, Logistikfirmen als Spediteur
+import * as B2B from './firmb2b.js';
+import * as ACC from './firmacc.js';   // Buchhaltung (docs/FIRMA-BUCHHALTUNG.md): Stufe 1 Schattenbuchhaltung ohne Wirkung   // Lieferkette Stufe 4: Handel zwischen Spielerfirmen, Logistikfirmen als Spediteur
 import { clamp, cleanText, fmt, r2, rnd, uid } from './util.js';
 import { markPrice } from './offex.js';   // Bewertungskurs der Beteiligung (abends Mitte des Market Makers)
 import { SITZ_LISTE } from '../public/js/art/places.js';   // Firmensitze in Wiborien (Gründung, Bots)
@@ -153,6 +154,8 @@ export class Firms {
       if (pf.status !== 'startup' && pf.status !== 'listed') continue;
       try { DL.day(this, pf); } catch (e) { console.warn('[firma/tageszahlen]', pf.id, e.message); }
     }
+    // Buchhaltung ab Stufe 1: Hauptbuch der aktiven Firmen eröffnen (ohne Einrichten, das übernimmt der Tageslauf)
+    ACC.ensureAll(this, { setup: false });
   }
   /**
    * Zeitpunkt der Gründung für ältere Stände: Buchung „found“ im Journal, sonst Eintrag im Admin-Verlauf. foundedDay ist
@@ -218,6 +221,8 @@ export class Firms {
   /** Geldfluss der Firmenkasse merken (Quartalsbericht „Kasse“) und Quartalszahlen vor Änderungen der Aktienzahl festschreiben */
   cashNote(pf, key, amount) { I.cashNote(pf, key, amount); }
   freezeQuarters(s) { I.freezeQuarters(s); }
+  /** Haken der Schattenbuchhaltung aus credit.js (nur Spielerfirmen; ändert nichts außer pf.acc) */
+  accHook(kind, s, amount, extra) { ACC.onCredit(this, kind, s, amount, extra); }
   founderFirm(p) { return this.#mine(p, { founder: true }); }
   unitPrice(pf) { return this.#unitPrice(pf); }
   // [Paket Strategie] Brücken für spinoff.js (Abspaltung einer Tochter) und ipo.js (Teilbörsengang einer Tochter)
@@ -430,6 +435,7 @@ export class Firms {
     // Startprodukte: das Stammgeschäft als 2–3 Produkte am Markt (im Gewinnniveau schon enthalten, bucht nichts)
     try { D.starters(this, pf, s, { capital }); } catch (e) { console.warn('[firma/start]', e.message); }
     pf.startFill = 1;   // Neugründung: nichts nachzufüllen
+    ACC.ensure(this, pf);   // Buchhaltung ab Stufe 1: Eröffnung nach dem Einrichten
     // Firmengeschichte: Vorlage sofort, KI-Fassung im Hintergrund (story.js)
     try { g.story?.onFirm?.(pf); } catch (e) { console.warn('[firma]', e.message); }
     this.#decision(pf, { kind: 'found', text: `Gründung mit ${fmt(capital)} € Einlage: ${this.#leverText(levers)}` });
@@ -820,6 +826,7 @@ export class Firms {
     const g = this.g;
     const pf = this.bySymbol(s.symbol);
     if (!pf || !(amount > 0)) return;
+    ACC.onExDiv(this, pf);   // Schattenbuchhaltung: erklärte Dividende aus der Kasse zahlen
     // Rangliste: Ausschüttung je Ausgabeaktie (Splits herausgerechnet)
     pf.dpsCum = r2((pf.dpsCum ?? 0) + amount * ((s.splitF ?? 1) / (pf.splitF0 ?? s.splitF ?? 1)));
     if (!pf.dividends) for (const pid of Object.keys(pf.holders)) { const p = g.players.get(pid); if (p && !p.rival) g.achievements?.onEvent?.(p, 'firmDividend', { symbol: pf.symbol, special }); }
@@ -859,6 +866,7 @@ export class Firms {
   newDay() {
     const g = this.g;
     if (this.seasonCount.season !== g.season.n) this.seasonCount = { season: g.season.n, n: 0 };
+    ACC.ensureAll(this);   // Buchhaltung ab Stufe 1: noch nicht eröffnete Firmen einrichten und eröffnen
     for (const pf of this.active()) {
       try {
         if (pf.status === 'startup' || pf.status === 'ipo') this.#startupDay(pf);
@@ -1740,12 +1748,13 @@ export class Firms {
           reports: pf.reports, trust: pf.trust, credLog: pf.credLog ?? 0, misses: pf.misses ?? 0, dd: pf.dd.length, foundedDay: pf.foundedDay, ipoDay: pf.ipoDay ?? null,
           ended: pf.ended ?? null, levers: this.#publicLevers(pf.levers, pf.status === 'listed'),
           rival: !!g.players.get(pf.owner)?.rival, bot: pf.bot ?? null, notices: (pf.notices ?? []).length, adhoc: (pf.adhoc ?? []).length, scandals: pf.scandals ?? 0,
+          acc: pf.status !== 'closed' ? ACC.adminRow(this, pf, s) : null,
           ctl: pf.status !== 'closed' ? (() => { const a = C.adminRow(pf); return { ...a, ...X.adminRow(pf), ...EXT.adminRow(pf), ...GR.adminRow(pf), depth: D.adminRow(this, pf), undo: [...a.undo, ...X.undoItems(pf), ...D.undoItems(pf)] }; })() : null,
         };
       }),
       rivalMax: this.cfg.firmRivalMax ?? 1, fame: this.fame.slice(0, 5),
       ctlOn: C.on(this), tenders: X.tendersView(this), crisisKinds: C.crisisKinds(), buys: BUY.adminList(this),
-      log: this.log.slice(0, 30), day: g.day, press: I.adminPress(this),
+      log: this.log.slice(0, 30), day: g.day, press: I.adminPress(this), accStage: ACC.stage(this),
     };
   }
 

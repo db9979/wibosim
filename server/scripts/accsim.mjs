@@ -1,0 +1,132 @@
+// Schattenbuchhaltung der Spielerfirmen messen (docs/FIRMA-BUCHHALTUNG.md, Abschnitt „Umsetzung E0/E1“): mehrere
+// Firmen über mehrere Quartale, Abweichungen Hauptbuch gegenüber heutiger Bilanz bei Kasse, Schulden und Eigenkapital,
+// dazu das „unsichtbare“ Anlage- und Umlaufvermögen, Invarianten, Größe des Hauptbuchs und Tagestakt-Zeit.
+// Feste Zufallszahlen (Seed), damit Läufe vergleichbar sind.
+//
+// Aufruf (im Ordner server):  node scripts/accsim.mjs [--quartale 8] [--seed 7] [--sc 2] [--listed 2] [--acc 1]
+// (--acc 0: gleicher Lauf ohne Hauptbuch, nur zum Vergleich der Tagestakt-Zeit)
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? Number(process.argv[i + 1]) : d; };
+const QUARTERS = arg('--quartale', 8), SEED = arg('--seed', 7), SC = arg('--sc', 2), LISTED = arg('--listed', 2), STAGE = arg('--acc', 1);
+
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+Math.random = mulberry32(SEED * 7919 + 17);
+// feste Uhr (rückt je Handelstag vor), damit Zeitstempel und damit der ganze Lauf wiederholbar sind
+const clock = { t: Date.UTC(2026, 0, 5, 6, 0, 0) };
+const realNow = Date.now;
+Date.now = () => clock.t;
+process.env.NODE_ENV = 'test';
+process.env.TIME_MODE = 'turbo';
+process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-accsim-'));
+const { settings } = await import('../src/settings.js');
+const { setUidSource } = await import('../src/util.js');
+let uidN = 0;
+setUidSource((n) => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i] = (uidN++ * 37 + 11) & 255; return b; });
+const { Store } = await import('../src/store.js');
+const { Game } = await import('../src/game.js');
+const ACC = await import('../src/firmacc.js');
+Object.assign(settings.game, { dayMs: 60_000, tickMs: 1000, rivalsEnabled: false, ipoEveryDays: 0, firmInsideEvents: false, firmLobbyScandal: 0, firmAcc: STAGE, firmScStage: SC, firmMaxPerSeason: 20, firmMaxActive: 20 });
+settings.news.enabled = false;
+
+const store = new Store(fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-accsim-db-')));
+store.backup = () => null;
+const g = new Game({ store });
+const qd = settings.game.quarterDays;
+let dayMs = 0, days = 0;
+const day = (n = 1) => { for (let i = 0; i < n; i++) { const t0 = performance.now(); clock.t += 60_000; g.day += 1; g.econ.newDay(); g.ipo.newDay(); g.firm.newDay(); dayMs += performance.now() - t0; days++; } };
+
+const CASES = [
+  ['industry', 'niedrig', 25_000], ['tech', 'netcash', 60_000], ['consumer', 'mittel', 40_000], ['logistics', 'hoch', 30_000],
+  ['energy', 'mittel', 80_000], ['pharma', 'niedrig', 50_000], ['materials', 'hoch', 35_000], ['health', 'niedrig', 25_000],
+];
+const NAMES = ['Kiesel', 'Lindgrund', 'Moorfeld', 'Sandbach', 'Tannweg', 'Ulmenhof', 'Weidenau', 'Erlental'];
+const firms = [];
+for (const [i, [sector, debt, capital]] of CASES.entries()) {
+  const p = (await g.register({ name: `Gruender${i}`, password: 'geheim123' })).player;
+  p.xp = 5000; p.cash = 1_000_000;
+  g.firm.found(p, { legal: 'AG', hq: 'Kutterbrück', desc: 'Wir fertigen solide Waren für Kunden in ganz Wiborien.', capital, levers: { price: i % 2 ? 'premium' : 'masse', invest: 'normal', focus: 'ausgewogen', debt }, name: `${NAMES[i]} Werke`, sector });
+  firms.push({ p, pf: g.firm.firmOf(p.id), sector, debt });
+}
+// einige Firmen an die Börse bringen (wie firmctl.test.js), damit Dividende, Rückkauf und Anleihen vorkommen
+day(2 * qd + 1);
+if (LISTED > 0) {
+  settings.game.firmIpoMinRevenue = 0;
+  const inv = (await g.register({ name: 'Zeichner', password: 'geheim123' })).player; inv.cash = 5_000_000;
+  for (const x of firms.slice(0, LISTED)) {
+    const sh = g.firm.stockOf(x.pf);
+    if (sh.fund.quarters.at(-1).eps <= 0) sh.fund.quarters.at(-1).eps = 0.01;
+    if (sh.fund.cr.n >= 15) sh.fund.cr.n = 8;
+    try {
+      g.firm.applyIpo(x.p, { float: 0.3, payout: 0.25 });
+      const ipo = g.ipo.pending.find((y) => y.firm === x.pf.id);
+      g.ipo.subscribe(inv, ipo.id, 50);
+      ipo.fair = ipo.hi * 2; g.macro.sentiment = 1;
+    } catch (e) { console.log('Börsengang', x.pf.symbol, e.message); }
+  }
+  const close = Math.max(0, ...g.ipo.pending.map((y) => y.closeDay));
+  if (close > g.day) day(close - g.day);
+}
+
+const rows = [];
+const issues = [];
+const M = (x) => (x == null ? '–' : (x / 1e6).toFixed(1).padStart(7));
+for (let qn = 1; qn <= QUARTERS; qn++) {
+  for (let d = 0; d < qd; d++) {
+    day(1);
+    for (const x of firms) {
+      if (x.pf.status === 'closed') continue;
+      const iss = ACC.checkFirm(x.pf, g.firm.stockOf(x.pf));
+      if (iss.length) issues.push(`${x.pf.symbol} Tag ${g.day}: ${iss.join('; ')}`);
+    }
+  }
+  // Entscheidungen, damit Haken feuern: Projekt, Anleihe (notiert), Rückkauf
+  for (const x of firms) {
+    if (x.pf.status === 'closed') continue;
+    try { if (qn === 2) g.firm.project(x.p, { op: 'start', size: 'klein' }); } catch { /* nicht möglich */ }
+    try { if (qn === 3 && x.pf.status === 'listed') g.firm.bond?.(x.p, { op: 'issue', face: 2000, term: 2 }); } catch { /* nicht möglich */ }
+  }
+  for (const x of firms) {
+    const s = g.firm.stockOf(x.pf);
+    if (!x.pf.acc || !s) continue;
+    const c = ACC.compare(x.pf.acc, s.fund.bs);
+    rows.push({ q: qn, sym: x.pf.symbol, sector: x.sector, debt: x.debt, status: x.pf.status, ...c });
+  }
+}
+
+console.log(`Schattenbuchhaltung: ${firms.length} Firmen, ${QUARTERS} Quartale à ${qd} Tage, Seed ${SEED}, Lieferkette Stufe ${SC}, ${firms.filter((x) => x.pf.status === 'listed').length} notiert`);
+console.log('');
+console.log('Quartal  Firma  Branche     Kasse Schatten / heute   Schulden Schatten / heute   EK Schatten / heute   Sachanlagen  Umlauf netto (Mio. €)');
+for (const r of rows.filter((x) => x.q === QUARTERS || x.q === 1)) {
+  console.log(`${String(r.q).padStart(3)}      ${r.sym.padEnd(6)} ${r.sector.padEnd(10)} ${M(r.cash?.[0])} / ${M(r.cash?.[1])}         ${M(r.debt?.[0])} / ${M(r.debt?.[1])}          ${M(r.eq[0])} / ${M(r.eq[1])}   ${M(r.av)}     ${M(r.nwc)}`);
+}
+const last = rows.filter((x) => x.q === QUARTERS && x.cash);
+const avg = (f) => last.reduce((a, r) => a + f(r), 0) / Math.max(1, last.length);
+const eqMax = Math.max(0, ...rows.map((r) => Math.abs(r.eq[0] - r.eq[1])));
+console.log('');
+console.log('Zusammenfassung (letztes Quartal, Anteil am Eigenkapital):');
+console.log(`  Kasse:       Schatten − heute im Mittel ${(avg((r) => (r.cash[0] - r.cash[1]) / Math.max(1, r.eq[1])) * 100).toFixed(1)} % des EK (Spanne ${(Math.min(...last.map((r) => (r.cash[0] - r.cash[1]) / Math.max(1, r.eq[1]))) * 100).toFixed(1)} … ${(Math.max(...last.map((r) => (r.cash[0] - r.cash[1]) / Math.max(1, r.eq[1]))) * 100).toFixed(1)} %)`);
+console.log(`  Schulden:    Schatten − heute im Mittel ${(avg((r) => (r.debt[0] - r.debt[1]) / Math.max(1, r.eq[1])) * 100).toFixed(1)} % des EK`);
+console.log(`  Sachanlagen („unsichtbar“ heute): im Mittel ${(avg((r) => r.av / Math.max(1, r.eq[1])) * 100).toFixed(1)} % des EK; Umlauf netto ${(avg((r) => r.nwc / Math.max(1, r.eq[1])) * 100).toFixed(1)} %`);
+console.log(`  Nettofinanzposition (Kasse − Schulden): Schatten ${(avg((r) => (r.cash[0] - r.debt[0]) / Math.max(1, r.eq[1])) * 100).toFixed(1)} % des EK, heute ${(avg((r) => (r.cash[1] - r.debt[1]) / Math.max(1, r.eq[1])) * 100).toFixed(1)} %`);
+console.log(`  Übriges Vermögen (EK − Kasse + Schulden): heute ${(avg((r) => (r.eq[1] - r.cash[1] + r.debt[1]) / Math.max(1, r.eq[1])) * 100).toFixed(1)} % des EK ohne Gegenstand; im Hauptbuch Sachanlagen + Umlauf ${(avg((r) => (r.av + r.nwc) / Math.max(1, r.eq[1])) * 100).toFixed(1)} %`);
+console.log(`  Eigenkapital: größte Abweichung Schatten − heute ${eqMax.toFixed(2)} €`);
+const kb = firms.filter((x) => x.pf.acc).map((x) => JSON.stringify(x.pf.acc).length / 1024);
+console.log(`  Hauptbuch je Firma: Ø ${(kb.reduce((a, x) => a + x, 0) / Math.max(1, kb.length)).toFixed(1)} KB, höchstens ${Math.max(0, ...kb).toFixed(1)} KB`);
+console.log(`  Eröffnung: Nutzungsdauer roh ${firms.filter((x) => x.pf.acc).map((x) => x.pf.acc.open.lifeRaw ?? '–').join(', ')} Quartale (begrenzt 12–80)`);
+const ended = firms.filter((x) => x.pf.status === 'closed');
+if (ended.length) console.log(`  Beendet: ${ended.map((x) => { const r = rows.filter((y) => y.sym === x.pf.symbol).at(-1); return `${x.pf.symbol} (${x.pf.ended?.reason ?? '?'}, Tag ${x.pf.ended?.day ?? '?'}; zuletzt Kasse Schatten ${M(r?.cash?.[0]).trim()} / heute ${M(r?.cash?.[1]).trim()} Mio. €, Schulden heute ${M(r?.debt?.[1]).trim()} Mio. €)`; }).join(', ')}`);
+console.log(`  Fehler in Haken: ${firms.reduce((a, x) => a + (x.pf.acc?.err ?? 0), 0)} · Befunde der Invarianten: ${issues.length}`);
+for (const i of issues.slice(0, 10)) console.log(`    ${i}`);
+console.log(`  Tagestakt: Ø ${(dayMs / Math.max(1, days)).toFixed(2)} ms je Handelstag (${days} Tage, ${firms.length} Firmen)`);
+Date.now = realNow;
+console.log(JSON.stringify({ firms: firms.length, quarters: QUARTERS, issues: issues.length, eqMax, kbAvg: kb.reduce((a, x) => a + x, 0) / Math.max(1, kb.length), msDay: dayMs / Math.max(1, days) }));
