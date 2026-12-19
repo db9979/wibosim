@@ -121,14 +121,18 @@ export function planOff(pf, x, end = false) {
  * Preisklasse, Qualität wie bei einer üblichen Projektführung. Ihre Wirkung steckt schon im Gewinnniveau (bucht nichts,
  * ändert weder Gewinnniveau noch Konsens). Fester Zufall aus der Firmen-ID. Liefert die angelegten Produkte.
  */
-export function starters(F, pf, s, { capital = 0 } = {}) {
-  if (!C.on(F) || pf.products?.length) return [];
+export function starters(F, pf, s, { capital = 0, fill = false } = {}) {
+  if (!C.on(F)) return [];
+  // fill: bestehende Firma (vor 0.227) auf 2–3 Produkte auffüllen; ihre eigenen Produkte bleiben unverändert
+  if (!fill && pf.products?.length) return [];
   const max = clamp(Math.floor(Number(F.cfg.firmStartProducts ?? 3)), 0, 3);
   if (max < 2) { ensure(pf, F); return []; }
   const rnd = seeded(`${pf.id}:start`);
   const kind = R.kindOf(pf.sector);
   const big = kind !== 'pharma' && capital >= R.START_PROD.cap3 * (F.cfg.firmMinCapital ?? 25_000);
-  const n = Math.min(max, big ? 3 : 2);
+  const have = fill ? (ensure(pf, F).products ?? []).length : 0;
+  const n = Math.max(0, Math.min(max, big ? 3 : 2, R.PROD_MAX) - have);
+  if (!n) return [];
   const phases = ['reife', 'wachstum', 'anlauf'].slice(0, n);
   const pick = (a) => a[Math.floor(rnd() * a.length)];
   // Preisklassen: die zur Preispolitik passende zuerst, die übrigen gemischt – je Produkt eine andere
@@ -137,7 +141,7 @@ export function starters(F, pf, s, { capital = 0 } = {}) {
   const qd = Math.max(1, F.cfg.quarterDays ?? 21);
   const size = R.START_PROD.size;
   const peak = r4((R.PROD_PEAK[kind] ?? 0.05) * (R.PROJ_SIZE[size]?.gain ?? 1));
-  pf.products = [];
+  if (!fill) pf.products = [];
   const out = [];
   phases.forEach((ph, i) => {
     const age = pick(R.START_PROD.ages[ph]);
@@ -145,6 +149,7 @@ export function starters(F, pf, s, { capital = 0 } = {}) {
     let name = R.projectName(pf.sector, rnd);
     for (let j = 0; j < 12 && A.nameTaken(pf, name); j++) name = R.projectName(pf.sector, rnd);
     if (A.nameTaken(pf, name)) name = `${name} ${['II', 'III', 'IV'][i]}`;
+    if (A.nameTaken(pf, name)) name = `${name} ${uid(1).toUpperCase()}`;
     // Qualität: zwei Befunde und Rauschen wie bei einem Standardprojekt (im Mittel ohne Wirkung auf die Zufriedenheit)
     const sigs = [R.drawSignal(rnd), R.drawSignal(rnd)];
     const z = Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd());
@@ -159,6 +164,18 @@ export function starters(F, pf, s, { capital = 0 } = {}) {
     try { A.product(F, pf, p); } catch (e) { console.warn('[firma/ki]', e.message); }
     if (F.sc && s?.fund) SC.ensureProduct(F, pf, s, p, { cls: p.cls });
   }
+  return out;
+}
+/**
+ * Bestehende Firmen (gegründet vor den Startprodukten): einmalig auf 2–3 Produkte auffüllen, wie bei einer Neugründung.
+ * Neutral wie dort: die Startprodukte folgen ihrer Plankurve, das Gewinnniveau ändert sich dadurch nicht.
+ */
+export function fillStarters(F, pf, s) {
+  if (pf.startFill || !C.on(F) || !['startup', 'listed'].includes(pf.status)) return [];
+  pf.startFill = 1;
+  const capital = Object.values(pf.holders ?? {}).reduce((a, h) => a + (Number(h?.paid) || 0), 0);
+  const out = starters(F, pf, s, { capital, fill: true });
+  if (out.length) F.tell?.(pf, `${out.length === 1 ? 'Ein Startprodukt' : `${out.length} Startprodukte`} für ${pf.name}`, `Wie neue Firmen hat ${pf.name} jetzt ${out.map((x) => x.name).join(' und ')} am Markt. Sie bilden das Stammgeschäft ab, das im Gewinnniveau schon steckt: ohne eigenes Zutun bleibt es gleich; Relaunch, Preisklasse und Nachfolger sind sofort möglich (Reiter „Produkte“).`);
   return out;
 }
 /**

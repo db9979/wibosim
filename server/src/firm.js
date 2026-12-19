@@ -425,6 +425,7 @@ export class Firms {
     this.#reindex();
     // Startprodukte: das Stammgeschäft als 2–3 Produkte am Markt (im Gewinnniveau schon enthalten, bucht nichts)
     try { D.starters(this, pf, s, { capital }); } catch (e) { console.warn('[firma/start]', e.message); }
+    pf.startFill = 1;   // Neugründung: nichts nachzufüllen
     // Firmengeschichte: Vorlage sofort, KI-Fassung im Hintergrund (story.js)
     try { g.story?.onFirm?.(pf); } catch (e) { console.warn('[firma]', e.message); }
     this.#decision(pf, { kind: 'found', text: `Gründung mit ${fmt(capital)} € Einlage: ${this.#leverText(levers)}` });
@@ -799,6 +800,7 @@ export class Firms {
         if (pf.status !== 'closed') I.day(this, pf);   // Fristen melden, Zwischenstand
         if (pf.status !== 'closed') EXT.day(this, pf);   // [Paket Strategie]
         if (pf.status !== 'closed') AN.day(this, pf);   // Vorstandsanlass: Frist, neuer Anlass
+        if (!pf.startFill) { try { D.fillStarters(this, pf, this.stockOf(pf)); } catch (e) { console.warn('[firma/start]', e.message); } }   // ältere Firmen: einmalig Startprodukte
         if (pf.status !== 'closed') SC.day(this, pf);   // Lieferkette: fällige Entscheidungen (Autopilot)
       } catch (e) { console.warn('[firma]', pf.id, e.message); }
       // Einladungen verfallen nach einem Quartal
