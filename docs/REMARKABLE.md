@@ -179,8 +179,11 @@ Bogen nennt je Stufe die genaue Bankgebühr (ganze Euro, mit Rabatt des Finanzvo
 Ein Bogen hat nie mehr Absicherungszeilen, als neben den offenen noch erlaubt sind (höchstens sechs). Mehrere offene
 Absicherungs-Vorschläge (auch aus verschiedenen Bögen) werden zusammen gegen die Grenzen gezählt (`hedgeCheck`): je
 Instrument höchstens `firmHedgeMaxK` der Bezugsgröße, höchstens sechs offene – der ältere Vorschlag hat Vorrang, ein
-späterer, der zusammen darüber käme, wird mit Grund und den noch passenden Stufen abgelehnt. Der Bogen kann am
-Move zwei, bei einer notierten Firma mit allen Teilen drei Seiten haben; ein Teilkopf steht nie allein unten.
+späterer, der zusammen darüber käme, wird mit Grund und den noch passenden Stufen abgelehnt. Der Bogen hat am Move
+höchstens zwei Seiten, auch bei einer notierten Firma mit allen Teilen und Empfehlungen (Hebel der
+Vorstandssitzung ohne eigene Unterzeile – der Teilkopf sagt „alle Kreuze zusammen ein Beschluss je Quartal“; vier
+Stufen wie Kredit, Dividende und Absicherung stehen in einer Zeile im Raster, statt umzubrechen); ein Teilkopf steht
+nie allein unten. Gespeicherte ältere Bögen werden mit ihrer Lage unverändert gesetzt und ausgewertet.
 Nur der Gründer sieht die Art und kann bestätigen (`beschluss.js`).
 
 **Ereignisse** prüft der Minutentakt (`#events`): je Ereignis nur einmal (`seen[art]`, die letzten 60 Kennungen je

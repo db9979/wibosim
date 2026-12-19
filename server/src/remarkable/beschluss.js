@@ -59,7 +59,7 @@ export const GROUP_TEXT = Object.freeze({
   esg: 'Verantwortung',
 });
 const HEAD = {
-  board: 'Vorstandssitzung · ein Beschluss je Quartal',
+  board: 'Vorstandssitzung · alle Kreuze zusammen ein Beschluss je Quartal',
   ctl: 'Laufender Betrieb · wirkt sofort',
   hedge: `Energie und Rohstoffe absichern · gegen steigende Preise, ${HEDGE_QUARTERS} Quartale`,
   esg: 'Verantwortung · Umbau und Bericht je einmal im Quartal',
@@ -190,10 +190,10 @@ function hedgeRows(ctl) {
     .slice(0, Math.min(HEDGE_ROWS, left));
 }
 
-/** Unterzeile einer Absicherung: Bezugsgröße und die genaue Bankgebühr je Stufe (Stand Bogen, ganze Euro) */
+/** Unterzeile einer Absicherung (zwei Zeilen): Bezugsgröße, darunter die genaue Bankgebühr je Stufe (Stand Bogen, ganze Euro) */
 function hedgeSub(ctl, x) {
   const fees = x.opts.filter(([v]) => v !== 'keine').map(([v, l]) => `${l} ${euro(hedgeFee(ctl, x.inst, Number(v)))}`);
-  return `100 % = ${money(x.expo)} · Gebühr für ${HEDGE_QUARTERS} Quartale: ${fees.join(' · ')}`;
+  return `Bezugsgröße (100 %): ${money(x.expo)}\nGebühr für ${HEDGE_QUARTERS} Quartale: ${fees.join(' · ')}`;
 }
 
 /**

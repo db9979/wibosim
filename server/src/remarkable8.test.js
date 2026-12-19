@@ -136,7 +136,7 @@ test('Zeilen nur, wenn erlaubt: Kapital nur notiert, Absicherung nach Bezugsgrö
   assert.deepEqual(optsOf(h0), ['keine', '0.25', '0.5', '1']);
   assert.equal(h0.cur, 'keine');
   assert.match(h0.head, /Energie und Rohstoffe absichern/);
-  assert.match(h0.sub, /^100 % = .* · Gebühr für 2 Quartale: 25 % [\d.]+ € · 50 % [\d.]+ € · 100 % [\d.]+ €$/);
+  assert.match(h0.sub, /^Bezugsgröße \(100 %\): .*\nGebühr für 2 Quartale: 25 % [\d.]+ € · 50 % [\d.]+ € · 100 % [\d.]+ €$/);
   assert.doesNotMatch(h0.sub, /etwa/, 'genaue Gebühr, nicht „etwa“');
   // genau der Betrag, den firm.hedge bucht (dieselbe Rechnung wie firmops hedgeQuote)
   const fee100 = Number(h0.sub.match(/100 % ([\d.]+) €$/)[1].replace(/\./g, ''));
@@ -197,8 +197,43 @@ test('Zeilen nur, wenn erlaubt: Kapital nur notiert, Absicherung nach Bezugsgrö
     const G = F.geometry(dev), lay = F.formLayout(m, dev);
     assert.deepEqual(lay.groups.map((x) => x.key), m.rows.map((r) => `${r.key}.v`));
     for (const o of lay.groups.flatMap((x) => x.opts)) assert.ok(o.p < lay.pages && o.y + o.h <= G.H - G.formFoot && o.x + o.w <= G.W - G.M + 0.1, `${dev}: ${o.v}`);
-    assert.ok(lay.pages <= 3, `${dev}: ${lay.pages} Seiten`);
+    assert.ok(lay.pages <= 2, `${dev}: ${lay.pages} Seiten`);
   }
+  store.close?.();
+});
+
+test('Seitenzahl: notierte Firma mit allen Teilen und Empfehlungen höchstens zwei Seiten am Move (Lage = PDF), Inhalt vollständig', { timeout: 180_000 }, async () => {
+  const { g, store, a } = await listedWorld({ sector: 'auto' });
+  const daily = { hints: [{ k: 'energie', lvl: 'hint', gain: 12_000, title: 'Energiepreise über normal' }, { k: 'forschung', lvl: 'hint', gain: 30_000, title: 'Forschung zu knapp' }, { k: 'werbung', lvl: 'hint', gain: 8_000, title: 'Werbung lohnt nicht' }] };
+  const view = g.firm.view.bind(g.firm);
+  g.firm.view = (p) => { const v = view(p); v.firm.daily = daily; return v; };
+  try {
+    const m = model(g, a);
+    // alle Teile: Vorstandssitzung mit Dividende, Prognose und Kapital, Lohn, Werbung, zwei Absicherungen, Umbau, Bericht
+    assert.deepEqual(levers(m), ['price', 'invest', 'focus', 'debt', 'payout', 'guidance', 'capital', 'wage', 'ads', 'hedge', 'hedge', 'umbau', 'bericht']);
+    for (const dev of ['move', 'pro', 'rm2']) {
+      const G = F.geometry(dev), lay = F.formLayout(m, dev);
+      assert.ok(lay.pages <= 2, `${dev}: ${lay.pages} Seiten`);
+      for (const o of lay.groups.flatMap((x) => x.opts)) assert.ok(o.p < lay.pages && o.y + o.h <= G.H - G.formFoot && o.x + o.w <= G.W - G.M + 0.1, `${dev}: ${o.v}`);
+      // Kästchen einer Zeile überlappen sich nicht, Beschriftung hat Platz bis zum nächsten Kästchen
+      for (const gr of lay.groups) {
+        const xs = gr.opts.filter((o) => o.y === gr.opts[0].y).map((o) => o.x);
+        for (let i = 1; i < xs.length; i++) assert.ok(xs[i] - xs[i - 1] >= G.b + G.tg + 18, `${dev} ${gr.key}: Abstand ${xs[i] - xs[i - 1]}`);
+      }
+      // vier Stufen (Kredit, Dividende, Absicherung) in einer Zeile
+      for (const lev of ['debt', 'payout']) {
+        const gr = lay.groups.find((x) => x.key === `${rowOf(m, lev).key}.v`);
+        assert.equal(new Set(gr.opts.map((o) => o.y)).size, 1, `${dev}: ${lev} einzeilig`);
+      }
+    }
+    if (await P.pdfReady()) {
+      const r = await F.formPdf({ ...m, layout: F.formLayout(m, 'move') }, { dev: 'move' });
+      assert.ok(r.pages <= 2, `PDF ${r.pages} Seiten`);
+      const txt = pdfText(r.pdf).join('\n');
+      for (const re of [/Vorstandssitzung · alle Kreuze zusammen ein Beschluss je Quartal/, /Verschuldungsziel/, /Dividendenquote/, /Kapitalmaßnahme/, /Lohnniveau/, /Werbebudget/,
+        /Bezugsgröße \(100 %\)/, /Gebühr für 2 Quartale: 25 % [\d.]+ € · 50 % [\d.]+ € · 100 % [\d.]+ €/, /Empfohlen: 50 %/, /Nachhaltigkeitsbericht/]) assert.match(txt, re);
+    }
+  } finally { g.firm.view = view; }
   store.close?.();
 });
 
