@@ -340,11 +340,20 @@ gesetzten Kopf eine beliebige Adresse geben.
 - **Caddy (Profil `https`):** `docker-compose.yml` gibt Caddy eine feste Adresse (`10.86.86.10` im Netz `proxy`) und
   setzt `TRUST_PROXY` **fest** darauf. In der `.env` nur noch `WIBOSIM_BIND=127.0.0.1` eintragen: Port 8086 ist dann
   nur noch auf dem Pi selbst erreichbar (für die Update-Skripte), Spieler kommen ausschließlich über Caddy.
-  Ein altes `TRUST_PROXY=1` aus der `.env` wird überschrieben und kann gelöscht werden – eine reine Zahl wirkt in
-  Express als Adresse und hat nie gegriffen. Ist `10.86.86.0/28` bei dir belegt: Netz, Caddy-Adresse und
-  `WIBOSIM_TRUST_PROXY` passend ändern.
+  Ein altes `TRUST_PROXY=1` aus der `.env` wird überschrieben und kann gelöscht werden. Ist `10.86.86.0/28` bei dir
+  belegt: Netz, Caddy-Adresse und `WIBOSIM_TRUST_PROXY` passend ändern.
 - **Anderer Proxy** (z. B. Reverse-Proxy der NAS): `WIBOSIM_TRUST_PROXY=<Adresse des Proxys>` in die `.env`, mehrere
   durch Komma, auch Netze (`192.168.178.30/32`) und Namen wie `loopback` sind möglich.
+- **Hop-Zahl** (`WIBOSIM_TRUST_PROXY=1`, `2` …): wird als Anzahl vertrauter Stationen gelesen (Express-Semantik) –
+  der nächsten Station wird dann **ohne Prüfung ihrer Adresse** geglaubt. Nur sinnvoll, wenn Port 8086 nicht direkt
+  erreichbar ist (`WIBOSIM_BIND=127.0.0.1`); der Server meldet das beim Start als WARNUNG. Eine Adresse ist besser.
+- **Ohne Wert** (oder `false`, `0`): niemandem vertrauen – `req.ip` ist der Absender der Verbindung. Das ist der
+  sichere Standard ohne Proxy.
+- **Tippfehler** (ungültige Einträge) brechen den Start nicht ab: sie werden mit WARNUNG ignoriert, die gültigen
+  Einträge gelten weiter; bleibt keiner übrig, wird niemandem vertraut.
+- **Wofür die Adresse zählt:** Ratenbegrenzung (Anmeldung, Registrierung, Fehlerberichte), Login-Bremse,
+  WebSocket-Grenzen je Anschluss und die Erkennung von Mehrfachkonten (gemeinsamer Anschluss). REST und WebSocket
+  rechnen die Adresse auf dieselbe Weise aus (`server/src/server/security.js`, `parseTrustProxy` und `clientIp`).
 - **Nie `TRUST_PROXY=true`:** das vertraut jedem Absender. Ist der Port im Netz erreichbar, kann jeder per
   `X-Forwarded-For` beliebig viele Adressen vortäuschen – alle Grenzen je Adresse sind dann wirkungslos. Der Server
   meldet das beim Start als WARNUNG.

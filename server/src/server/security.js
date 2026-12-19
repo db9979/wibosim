@@ -22,6 +22,62 @@ export const PRIVATE_IP_RE = /^(::1$|127\.|::ffff:127\.|10\.|::ffff:10\.|192\.16
 export function untrustedProxy(trustFn, remote, xff) {
   return !!xff && PRIVATE_IP_RE.test(String(remote ?? '')) && !trustFn?.(String(remote ?? ''), 0);
 }
+
+const TRUST_NAMES = new Set(['loopback', 'linklocal', 'uniquelocal']);
+const IPV4_RE = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
+const IPV6_RE = /^[0-9a-f:.]{2,45}$/i;
+/** Ein Eintrag von TRUST_PROXY: Name (loopback …), IPv4/IPv6, optional mit /Präfix bzw. /Maske */
+function trustEntryOk(e) {
+  if (TRUST_NAMES.has(e)) return true;
+  const [ip, bits, ...rest] = e.split('/');
+  if (rest.length) return false;
+  const v4 = IPV4_RE.test(ip), v6 = !v4 && ip.includes(':') && IPV6_RE.test(ip);
+  if (!v4 && !v6) return false;
+  if (bits === undefined) return true;
+  if (/^\d{1,3}$/.test(bits)) return Number(bits) <= (v4 ? 32 : 128);
+  return v4 && IPV4_RE.test(bits);
+}
+
+/**
+ * TRUST_PROXY (bzw. WIBOSIM_TRUST_PROXY über docker-compose.yml) in den Wert für Express' „trust proxy“ übersetzen.
+ * Ohne Wert, „false“, „off“, „0“: niemandem vertrauen (sicherer Standard: req.ip = Absender der Verbindung).
+ * „true“: jedem direkten Absender (Warnung). Reine Zahl N: den N nächsten Stationen vertrauen (Hop-Zahl, Warnung:
+ * nur sicher, wenn der Port nicht direkt erreichbar ist). Sonst Liste aus Adressen, Netzen und loopback/linklocal/
+ * uniquelocal, durch Komma getrennt. Ungültige Einträge werden mit Warnung weggelassen statt den Start abzubrechen.
+ * @returns {{value: boolean|number|string[], warn: string[]}}
+ */
+export function parseTrustProxy(raw) {
+  const t = String(raw ?? '').trim();
+  const warn = [];
+  if (!t || /^(false|off|no|nein|0)$/i.test(t)) return { value: false, warn };
+  if (/^true$/i.test(t)) {
+    warn.push('TRUST_PROXY=true vertraut jedem Absender – Ratenbegrenzung und Login-Bremse lassen sich per X-Forwarded-For umgehen, sobald der Port direkt erreichbar ist. Besser die Adresse bzw. das Netz des Proxys eintragen (docs/BETRIEB.md, „Hinter einem Proxy“).');
+    return { value: true, warn };
+  }
+  if (/^\d+$/.test(t)) {
+    const n = Math.min(10, Number(t));
+    warn.push(`TRUST_PROXY=${t}: Hop-Zahl – den ${n} nächsten Stationen wird ohne Prüfung ihrer Adresse vertraut. Nur sicher, wenn der Port nicht direkt erreichbar ist (WIBOSIM_BIND=127.0.0.1); besser die Adresse bzw. das Netz des Proxys eintragen (docs/BETRIEB.md, „Hinter einem Proxy“).`);
+    return { value: n, warn };
+  }
+  const list = [], bad = [];
+  for (const e of t.split(',').map((x) => x.trim()).filter(Boolean)) (trustEntryOk(e) ? list : bad).push(e);
+  if (bad.length) warn.push(`TRUST_PROXY: ${bad.length === 1 ? 'Eintrag' : 'Einträge'} ${bad.map((b) => `„${b.slice(0, 60)}“`).join(', ')} ungültig und ignoriert (erlaubt: Adressen, Netze wie 10.86.86.0/28, loopback, linklocal, uniquelocal, eine Hop-Zahl).`);
+  return { value: list.length ? list : false, warn };
+}
+
+/**
+ * Adresse des Gegenübers wie req.ip bei Express (für WebSocket-Verbindungen, die nicht durch Express laufen):
+ * X-Forwarded-For wird von rechts gelesen, solange die jeweilige Station vertrauenswürdig ist – der linke Teil der
+ * Kette kommt vom Client und ist frei fälschbar.
+ * @param {(addr: string, i: number) => boolean} trustFn app.get('trust proxy fn')
+ */
+export function clientIp(trustFn, remote, xff) {
+  const addrs = [String(remote ?? ''), ...String(xff ?? '').split(',').map((x) => x.trim()).filter(Boolean).reverse()];
+  let i = 0;
+  while (i < addrs.length - 1 && trustFn(addrs[i], i)) i++;
+  return addrs[i];
+}
+
 export const PROXY_WARNING = 'WARNUNG: Anfragen kommen über einen Proxy (X-Forwarded-For von %s), aber TRUST_PROXY deckt diese Adresse nicht ab – '
   + 'alle Spieler teilen sich dann eine Adresse (Login-Bremse, Ratenbegrenzung und Verbindungsgrenzen treffen alle gemeinsam). '
   + 'TRUST_PROXY auf die Adresse bzw. das Netz des Proxys setzen (siehe docs/BETRIEB.md, „Hinter einem Proxy“).';

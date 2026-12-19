@@ -10,7 +10,7 @@ import { SECTORS } from '../world.js';
 import { ACHIEVEMENTS } from '../achievements.js';
 import { BATTLE_MODES } from '../battles.js';
 import { ASSET_CLASSES } from '../assets.js';
-import { badKeys, publicError, untrustedProxy, PROXY_WARNING } from './security.js';
+import { badKeys, publicError, untrustedProxy, clientIp, PROXY_WARNING } from './security.js';
 import { portfolioMsg } from './tick.js';
 import { looksMap } from '../look.js';
 import { clientCandles } from '../candlecap.js';
@@ -31,11 +31,7 @@ export function installWs(server, app, ctx) {
    * rechts gelesen – der linke Teil der Kette kommt vom Client und ist frei fälschbar.
    */
   function wsIp(req) {
-    const trust = app.get('trust proxy fn');
-    const addrs = [req.socket.remoteAddress ?? '', ...String(req.headers['x-forwarded-for'] ?? '').split(',').map((x) => x.trim()).filter(Boolean).reverse()];
-    let i = 0;
-    while (i < addrs.length - 1 && trust(addrs[i], i)) i++;
-    return addrs[i];
+    return clientIp(app.get('trust proxy fn'), req.socket.remoteAddress, req.headers['x-forwarded-for']);
   }
   /**
    * Grenzen (Sicherheitsprüfung M2): jede Verbindung bekommt Marktdaten in jedem Takt, darum

@@ -319,7 +319,8 @@ docker compose --profile https up -d
 Startet Caddy mit lokal erzeugtem Zertifikat (`tls internal`) vor dem Spiel. In der `.env` dann
 `WIBOSIM_BIND=127.0.0.1` (Port 8086 nur noch auf dem Pi selbst) und ggf. `WIBOSIM_HOST` sowie `ALLOWED_ORIGINS`
 setzen. `TRUST_PROXY` setzt `docker-compose.yml` fest auf die Adresse von Caddy – ein altes `TRUST_PROXY=1` in der
-`.env` bitte löschen (es hat nie gewirkt). Details: [docs/BETRIEB.md](docs/BETRIEB.md#hinter-einem-proxy-trust_proxy).
+`.env` wird überschrieben und kann weg. Anderer Proxy: `WIBOSIM_TRUST_PROXY` (Adresse/Netz des Proxys, `loopback`
+oder – nur mit `WIBOSIM_BIND=127.0.0.1` – eine Hop-Zahl); leer = niemandem vertrauen. Details: [docs/BETRIEB.md](docs/BETRIEB.md#hinter-einem-proxy-trust_proxy).
 
 Gegen Überlastung nimmt der Server höchstens `WS_MAX_PER_IP` (Standard 50) WebSocket-Verbindungen je Adresse,
 `WS_MAX_TOTAL` (Standard 400) insgesamt und ohne Anmeldung `WS_MAX_ANON` (Standard 100, je Adresse
