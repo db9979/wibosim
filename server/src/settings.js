@@ -452,6 +452,11 @@ const GAME_SCHEMA = {
   firmBoardMinValue: [5000, { group: 'Spielerfirmen: Steuerung', label: 'Aufsichtsrat: Sitz ab diesem Aktienbesitz (die drei größten Aktionäre außerhalb der Gründergruppe)', unit: '€', min: 0, max: 1_000_000 }],
   firmInvestorDay:   [true, { group: 'Spielerfirmen: Steuerung', label: 'Investorentag einmal je Saison (Aktionärsbrief, Fragen, Bericht der Börsenzeitung)' }],
   firmCtlLlm:        [true, { group: 'Spielerfirmen: Steuerung', label: 'Sprachmodell für Projektbeschreibungen und Berichte vom Investorentag (sonst Vorlagen)' }],
+  // Buchhaltung der Spielerfirmen (accrules.js, firmacc.js – docs/FIRMA-BUCHHALTUNG.md)
+  firmAcc:           [0, { group: 'Spielerfirmen: Buchhaltung', label: 'Echte Buchhaltung der Spielerfirmen: Stufe (0 aus · 1 Schattenbuchhaltung ohne Wirkung, nur Diagnose und Admin · 2 Bilanz und Kasse aus dem Hauptbuch · 3 GuV und Konsens aus der Plan-GuV · 4 Kosten in Euro je Treiber · 5 Investition, Kapazität und Liquidität)', unit: 'Stufe', min: 0, max: 5 }],
+  firmAccPersK:      [1, { group: 'Spielerfirmen: Buchhaltung', label: 'Personalanteil der Branchen (Tabelle in accrules.js) mit diesem Faktor', unit: '×', min: 0.5, max: 1.5 }],
+  firmAccWageK:      [1, { group: 'Spielerfirmen: Buchhaltung', label: 'Jahreslöhne der Branchen (Tabelle in accrules.js) mit diesem Faktor', unit: '×', min: 0.5, max: 2 }],
+  firmAccKalMin:     [0.08, { group: 'Spielerfirmen: Buchhaltung', label: 'Übrige Betriebskosten bei der Eröffnung mindestens dieser Anteil der Kosten vor Abschreibungen', unit: 'Anteil', min: 0.02, max: 0.3 }],
   // Lieferkette der Spielerfirmen (firmsc.js, scrules.js, scindex.js – docs/LIEFERKETTE.md Abschnitt 10)
   // Ausgeliefert ist Stufe 4 (Rollen und Handel). Tests und Messskripte (NODE_ENV=test) laufen ohne – sie schalten sie gezielt ein.
   firmScStage:       [process.env.NODE_ENV === 'test' ? 0 : 4, { group: 'Spielerfirmen: Lieferkette', label: 'Lieferkette der Spielerfirmen: höchste aktive Stufe (0 Produkte, 1 Einkauf, 2 Lager und Logistik, 3 Vertrieb, 4 Rollen)', unit: 'Stufe', min: 0, max: 4 }],
