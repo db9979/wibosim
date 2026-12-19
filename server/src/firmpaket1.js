@@ -12,6 +12,8 @@ import * as ACT from './firmactivist.js';
 import * as CALL from './firmcall.js';
 import { registerTodo } from './todo.js';
 import { r2 } from './util.js';
+import { revenueOf } from './firmops.js';
+import { mio } from './firmstrat.js';
 
 export { IP, CL, ACT, CALL };
 
@@ -138,8 +140,9 @@ registerTodo('firmpaket1', (g, p, ctx) => {
   if (CALL.on(F) && cur && !cur.done && cur.qs.some((q) => !cur.answers[q.id])) {
     out.push({ id: `firm-call-${cur.id}`, group: 'today', icon: 'alarm', title: `${pf.name}: Telefonkonferenz ${cur.label} beantworten`, detail: 'Drei Analystenfragen – ohne Antwort gilt „vorsichtig“.', deadline: ctx.dayStart(left(cur.due)), target: { ...target, area: 'kapitalmarkt' } });
   }
+  const revQ = pf.clients?.list?.some((y) => y.renew) ? revenueOf(F.stockOf(pf)).q : 0;
   for (const c of (CL.on(F) ? pf.clients?.list ?? [] : []).filter((y) => y.renew)) {
-    out.push({ id: `firm-client-${c.id}-${c.renew.due}`, group: 'today', icon: 'handshake', title: `${pf.name}: Vertrag mit ${c.name} verlängern`, detail: 'Halten, Rabatt oder Zusatzleistung – sonst „halten“.', deadline: ctx.dayStart(left(c.renew.due)), target: { ...target, area: 'geschaeft/kunden' } });
+    out.push({ id: `firm-client-${c.id}-${c.renew.due}`, group: 'today', icon: 'handshake', title: `${pf.name}: Vertrag mit ${c.name} verlängern`, detail: `${revQ > 0 ? `Umsatz etwa ${mio(c.share * revQ)} je Quartal. ` : ''}Halten, Rabatt oder Zusatzleistung – sonst „halten“.`, deadline: ctx.dayStart(left(c.renew.due)), target: { ...target, area: 'geschaeft/kunden' } });
   }
   for (const o of IP.on(F) ? pf.ip?.offers ?? [] : []) out.push({ id: `firm-ipoffer-${o.id}`, group: 'watch', icon: 'briefcase', title: `${pf.name}: Patentangebot von ${o.fromName}`, detail: o.kind === 'license' ? 'Lizenz annehmen oder ablehnen.' : 'Kauf annehmen oder ablehnen.', target: { ...target, area: 'geschaeft/patente' } });
   for (const c of (IP.on(F) ? pf.ip?.suits ?? [] : []).filter((y) => y.role === 'beklagt' && y.status === 'frist')) {

@@ -508,7 +508,7 @@ export function view(F, pf, p) {
       candidates: mentors.slice(0, 20),
       done: net.mentor.done.filter((d) => d.mentorPid === pf.owner || d.menteePid === pf.owner).slice(-5).map((d) => ({ firm: d.firm, season: d.season, counted: d.counted, role: d.mentorPid === pf.owner ? 'Mentor' : 'Mentee' })),
     } : null,
-    supply: o.chain ? { rows: supplyRows(F, pf), bonus: pf.netChain ?? 0, max: o.chainMax, revPct: o.revPct, hit: pf.netHit ?? null, hitCap: o.hitCap } : null,
+    supply: o.chain ? { rows: supplyRows(F, pf), bonus: pf.netChain ?? 0, max: o.chainMax, revPct: o.revPct, hit: pf.netHit ?? null, hitCap: o.hitCap, hitCapE: Math.round(Math.max(0, F.stockOf(pf)?.fund?.bs?.eq ?? 0) * o.hitCap / 100) } : null,
   };
 }
 /** öffentliche Firmenansicht: Liefernetz, Mentor, Ratssitz */

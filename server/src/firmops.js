@@ -12,6 +12,7 @@ import { INSTRUMENTS, gasSeason } from './assets.js';
 import { REAL, kiValidate } from './kicheck.js';
 import { ROUND_KEY } from './kistyle.js';
 import * as D from './firmdepth.js';
+import { baseMargin } from './margins.js';
 import * as SC from './firmsc.js';   // Lieferkette Stufe 0: Nachfolger, Preisklasse
 import * as SR from './scrules.js';
 import { clamp, cleanText, fmt, r2, uid } from './util.js';
@@ -68,6 +69,22 @@ export function qE(s) {
   const f = s?.fund;
   if (!f) return 0;
   return Math.max(Math.max(0, f.consensus) * s.shares, 0.004 * Math.max(0, f.bs?.eq ?? 0), 1);
+}
+/**
+ * Umsatz für die Anzeige (eine Quelle für alle Reiter): q = Umsatz des letzten Quartals in € (ohne Zahlen: erwartet,
+ * Gewinnniveau ÷ Marge der Firma), year = Jahresumsatz = Summe der letzten vier Quartale (weniger Quartale:
+ * hochgerechnet, est), n = Zahl der Quartale mit Zahlen.
+ */
+export function revenueOf(s) {
+  const qs = (s?.fund?.quarters ?? []).slice(-4).filter((q) => Number.isFinite(q.revenue));
+  if (qs.length) {
+    const sum = qs.reduce((a, q) => a + q.revenue, 0) * 1e6;
+    return { q: Math.round(qs.at(-1).revenue * 1e6), year: Math.round(qs.length >= 4 ? sum : (sum * 4) / qs.length), n: qs.length, est: qs.length < 4 };
+  }
+  let m = 0.08;
+  try { m = baseMargin(s); } catch { /* Standard */ }
+  const q = s?.fund ? (Math.max(0, s.fund.consensus) * s.shares) / Math.max(0.01, m) : 0;
+  return { q: Math.round(q), year: Math.round(q * 4), n: 0, est: true };
 }
 /** Wert der Firma in € (notiert: innerer Wert, sonst Buchwert) */
 export function valueOf(pf, s) {
@@ -956,12 +973,12 @@ export function view(F, pf) {
     crises: pf.crises, fx: pf.fx.length,
     staff: { wage: pf.staff.wage, mood: pf.staff.mood, moodText: moodText(pf.staff.mood), strikes: pf.staff.strikes ?? 0, employees: s?.employees ?? null, changed: pf.staff.changed === pf.reports, strikeP: r2(R.strikeP(pf.staff.mood, g.pop?.mood?.arbeit ?? 0)) },
     sites: pf.sites.map((x) => ({ region: x.region, label: R.REGIONS[x.region]?.label ?? x.region, main: !!x.main, day: x.day, sub: !!R.REGIONS[x.region]?.sub })), siteMax: R.SITE_MAX, siteCost: Math.round(R.SITE_OPEN * E),
-    energy: { need: R.ENERGY[pf.sector]?.need ?? 0.05, last: pf.energyQ ?? null, mix: R.ENERGY[pf.sector] ?? null },
+    energy: { need: R.ENERGY[pf.sector]?.need ?? 0.05, last: pf.energyQ ?? null, mix: R.ENERGY[pf.sector] ?? null, costQ: Math.round((R.ENERGY[pf.sector]?.need ?? 0.05) * Math.max(0, revenueOf(s).q - E)) },
     hedges: pf.hedges.map((h) => ({ ...h, now: r2(refPrice(F, h.inst)), left: h.due - g.day, pnl: Math.round(R.hedgePnl(h.side, h.lock, refPrice(F, h.inst)) * h.notional) })),
     hedgeLog: pf.hedgeLog ?? [], hedgePnl: pf.hedgePnl ?? 0, exposure, exposureMin: Object.keys(R.HEDGE).filter((k) => R.exposureIsMin(pf.sector, k)), hedgeMaxK: F.cfg.firmHedgeMaxK ?? 1.5,
     hedgeFee: R.HEDGE_FEE, hedgeFeeK: R.keyHedge(pf), hedgeOpenMax: HEDGE_OPEN_MAX,
     forwards: Object.fromEntries(Object.keys(R.HEDGE).map((k) => [k, { now: r2(refPrice(F, k)), q2: r2(hedgeForward(F, k, 2 * (F.cfg.quarterDays ?? 21))) }])),
-    brand: { ads: pf.brand.ads, value: pf.brand.value, text: brandText(pf.brand.value), mult: r2(pf.brand.mult ?? 1), adCost: Math.round((R.ADS[pf.brand.ads]?.cost ?? 0) * E), climate: g.pop?.on ? r2(g.pop.climateNow()) : 0, consumer: R.CONSUMER_FACING.has(pf.sector) },
+    brand: { ads: pf.brand.ads, value: pf.brand.value, text: brandText(pf.brand.value), mult: r2(pf.brand.mult ?? 1), multE: Math.round(E * (1 - 1 / Math.max(0.01, pf.brand.mult ?? 1))), adCost: Math.round((R.ADS[pf.brand.ads]?.cost ?? 0) * E), climate: g.pop?.on ? r2(g.pop.climateNow()) : 0, consumer: R.CONSUMER_FACING.has(pf.sector) },
     iday: pf.iday ?? null, idayDone: !!pf.iday && pf.iday.season === g.season.n, launches: pf.launches ?? 0,
   };
 }

@@ -63,7 +63,7 @@ function kpisHtml(f) {
   const h = f.head ?? {}, q = h.quarters ?? [], a = q.at(-1);
   const listed = f.status === 'listed';
   const next = Number.isFinite(h.nextReportIn) ? (h.nextReportIn <= 0 ? 'heute' : `in ${int(h.nextReportIn)} T.`) : '–';
-  const rev = a?.revenue != null ? `${num(a.revenue, 0)} Mio. €` : '–';
+  const rev = a?.revenue != null ? `${num(a.revenue, 1)} Mio. €` : '–';
   const tiles = listed ? [
     kpi('Kurs', `${num(h.last)} €`, Number.isFinite(h.change) ? `<span class="${h.change >= 0 ? 'up' : 'down'}">${sPct(h.change)}</span> heute` : ''),
     kpi('Börsenwert', mio(h.mcap)),
@@ -82,7 +82,7 @@ function kpisHtml(f) {
     kpi('Nächste Zahlen', next),
   ];
   const max = Math.max(1, ...q.map((x) => x.revenue ?? 0));
-  const bars = q.length > 1 ? `<ol class="fpb-rev" aria-label="Umsatz je Quartal">${q.map((x) => `<li title="${esc(`${x.label}: ${x.revenue != null ? `${num(x.revenue, 0)} Mio. €` : '–'}`)}"><i style="height:${Math.max(3, Math.round(((x.revenue ?? 0) / max) * 100))}%"></i><span>${esc(x.label.replace(/^Q(\d).*/, 'Q$1'))}</span></li>`).join('')}</ol>` : '';
+  const bars = q.length > 1 ? `<ol class="fpb-rev" aria-label="Umsatz je Quartal">${q.map((x) => `<li title="${esc(`${x.label}: ${x.revenue != null ? `${num(x.revenue, 1)} Mio. €` : '–'}`)}"><i style="height:${Math.max(3, Math.round(((x.revenue ?? 0) / max) * 100))}%"></i><span>${esc(x.label.replace(/^Q(\d).*/, 'Q$1'))}</span></li>`).join('')}</ol>` : '';
   return `<div class="fpb-kpis">${tiles.join('')}</div>${bars}`;
 }
 function productsHtml(f) {

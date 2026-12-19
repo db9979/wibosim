@@ -102,6 +102,7 @@ const CASH_LBL = {
   verguetung: 'Vergütung des Vorstands', lobby: 'Lobbyarbeit',
 };
 const cashOf = (s) => (s?.fund?.bs && !s.fund.bs.bank ? s.fund.bs.cash ?? 0 : null);
+const debtOf = (s) => (s?.fund?.bs && !s.fund.bs.bank && Number.isFinite(s.fund.bs.debt) ? s.fund.bs.debt : null);
 /** Geldbewegung zwischen zwei Berichten merken (amount in €, positiv = in die Kasse) */
 export function cashNote(pf, key, amount) {
   if (!pf || !Number.isFinite(amount) || !amount) return;
@@ -111,7 +112,7 @@ export function cashNote(pf, key, amount) {
 /** Anfangsstand der Kasse festhalten (Gründung, ältere Stände beim ersten Tagestakt) */
 export function cashStart(pf, s) {
   const c = cashOf(s);
-  pf.cashFlow = { start: c, items: pf.cashFlow?.start == null ? {} : pf.cashFlow.items ?? {} };
+  pf.cashFlow = { start: c, debt0: debtOf(s), items: pf.cashFlow?.start == null ? {} : pf.cashFlow.items ?? {} };
 }
 /**
  * Anfangsstand nachtragen, wo er fehlt (start null). So entstand es: Der Geldfluss wird erst seit „Meine Firma, Phase 1“
@@ -154,8 +155,21 @@ function cashFlowEnd(pf, s, op) {
     const known = Math.round(op) + rows.reduce((a, r) => a + r.v, 0);
     out = { from: Math.round(cf.start), to: Math.round(to), op: Math.round(op), rows };
     out.rest = out.to - out.from - known;
+    splitRest(out, cf, s);
   }
-  pf.cashFlow = { start: to, items: {} };
+  pf.cashFlow = { start: to, debt0: debtOf(s), items: {} };
+  return out;
+}
+/**
+ * Rest der Kassenbrücke aufteilen (nur Anzeige): Kreditaufnahme bzw. Tilgung = Veränderung der Schulden seit dem
+ * Anfangsstand; der Rest sind Investitionen und übrige Bilanzbewegungen (Abschreibungen kosten kein Geld – sie sind im
+ * Gewinn abgezogen und hier gegengerechnet). Ohne gemerkten Schuldenstand bleibt es bei einem Posten.
+ */
+function splitRest(out, cf, s) {
+  const d1 = debtOf(s);
+  if (!Number.isFinite(cf?.debt0) || d1 == null) return out;
+  out.credit = Math.round(d1 - cf.debt0);
+  out.invest = out.rest - out.credit;
   return out;
 }
 /** Änderung an den Zahlen ausführen und ihre Wirkung der Ursache zuschreiben (firmops.mut) */
@@ -773,7 +787,7 @@ export function cashView(pf, s) {
   // rest: was die Kasse seit dem Anfangsstand bewegt hat, ohne einer gemerkten Ursache zugeordnet zu sein (z. B. Stände
   // von vor der Aufzeichnung) – so ergeben Anfangsstand + Posten + Rest immer den heutigen Stand
   const rest = since != null ? Math.round(now) - since - rows.reduce((a, r) => a + r.v, 0) : 0;
-  return { now: Math.round(now), since, rows, rest };
+  return splitRest({ now: Math.round(now), since, rows, rest }, cf, s);
 }
 /** öffentliche Angaben (Unternehmensansicht, Firmenporträt, MCP): grobe Brücke nur notiert, Pressemitteilungen */
 export function publicView(F, pf, p = null) {

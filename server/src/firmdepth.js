@@ -130,8 +130,12 @@ export function starters(F, pf, s, { capital = 0, fill = false } = {}) {
   const rnd = seeded(`${pf.id}:start`);
   const kind = R.kindOf(pf.sector);
   const big = kind !== 'pharma' && capital >= R.START_PROD.cap3 * (F.cfg.firmMinCapital ?? 25_000);
-  const have = fill ? (ensure(pf, F).products ?? []).length : 0;
-  const n = Math.max(0, Math.min(max, big ? 3 : 2, R.PROD_MAX) - have);
+  // Auffüllen: eigene Produkte (aus Projekten) zählen nicht als Startprodukte – die Firma bekommt dieselbe Zahl wie
+  // eine Neugründung (2 bzw. 3), nur durch die Höchstzahl aktiver Produkte begrenzt (bis 0.232: eigene Produkte zählten
+  // mit, eine Altfirma mit Mindestkapital und einem Projektprodukt bekam nur ein Startprodukt)
+  const list = fill ? ensure(pf, F).products ?? [] : [];
+  const haveStart = list.filter((x) => x.plan).length;
+  const n = Math.max(0, Math.min(Math.min(max, big ? 3 : 2) - haveStart, R.PROD_MAX - list.length));
   if (!n) return [];
   const phases = ['reife', 'wachstum', 'anlauf'].slice(0, n);
   const pick = (a) => a[Math.floor(rnd() * a.length)];
@@ -167,7 +171,8 @@ export function starters(F, pf, s, { capital = 0, fill = false } = {}) {
   return out;
 }
 /**
- * Bestehende Firmen (gegründet vor den Startprodukten): einmalig auf 2–3 Produkte auffüllen, wie bei einer Neugründung.
+ * Bestehende Firmen (gegründet vor den Startprodukten): einmalig 2–3 Startprodukte dazu, wie bei einer Neugründung
+ * (eigene Produkte bleiben und zählen nicht mit; höchstens bis zur Höchstzahl aktiver Produkte).
  * Neutral wie dort: die Startprodukte folgen ihrer Plankurve, das Gewinnniveau ändert sich dadurch nicht.
  */
 export function fillStarters(F, pf, s) {
@@ -671,10 +676,13 @@ export function shiftDays(pf, d) {
 const loyalText = (l) => (l >= 75 ? 'sehr treu' : l >= 55 ? 'zufrieden' : l >= 35 ? 'unruhig' : 'auf dem Sprung');
 const dec = (x, d = 1) => (Math.round(x * 10 ** d) / 10 ** d).toLocaleString('de-DE', { maximumFractionDigits: d });
 /** Wirkung in Worten; pow = wirksame Stärke (Stärke × Schwerpunkt, firmrules.keyPow) */
-function keyEffect(role, pow) {
+const eurQ = (x) => (Math.abs(x) >= 50_000 ? `${(x / 1e6).toLocaleString('de-DE', { maximumFractionDigits: 1 })} Mio. €` : `${Math.round(x / 1000).toLocaleString('de-DE')} Tsd. €`);
+/** Gewinnwirkung in Worten: Betrag je Quartal beim heutigen Gewinnniveau E, Prozent dahinter */
+const lvlTxt = (k, E) => (E > 0 ? `Gewinn +${eurQ(k * E)} je Quartal (+${pctS(k, 2)})` : `Gewinn +${pctS(k, 2)}`);
+function keyEffect(role, pow, E = 0) {
   if (role === 'technik') return `Projektstufen +${dec(R.keyStageBonus(pow) * 100)} Prozentpunkte Erfolgschance`;
-  if (role === 'finanzen') return `Gewinnniveau +${pctS(R.keyLevel(role, pow), 2)}, Anleihekupon −${dec(R.keyCouponCut(pow), 2)} Punkte, Absicherungsgebühr −${dec((1 - R.keyHedgeK(pow)) * 100, 0)} %`;
-  return `Gewinnniveau +${pctS(R.keyLevel(role, pow), 2)}, Marke +${dec(R.keyBrandLift(pow))}, Absatz +${dec(3 * pow)} %`;
+  if (role === 'finanzen') return `${lvlTxt(R.keyLevel(role, pow), E)}, Anleihekupon −${dec(R.keyCouponCut(pow), 2)} Punkte, Absicherungsgebühr −${dec((1 - R.keyHedgeK(pow)) * 100, 0)} %`;
+  return `${lvlTxt(R.keyLevel(role, pow), E)}, Marke +${dec(R.keyBrandLift(pow))}, Absatz +${dec(3 * pow)} %`;
 }
 const traitView = (id) => { const t = R.KEY_TRAITS[id]; return t ? { id, label: t.label, pro: t.pro, con: t.con } : null; };
 function milesView(pf) {
@@ -682,9 +690,12 @@ function milesView(pf) {
 }
 function shareView(F, pf) {
   const x = shareNow(F, pf);
+  const rv = C.revenueOf(F.stockOf(pf));
   const last = pf.shareHist.at(-1);
   return {
     now: x.share, rank: x.rank, n: x.n, rev: x.rev, total: x.total,
+    // Jahresumsatz wie überall (Summe der letzten vier Quartale, sonst hochgerechnet bzw. erwartet)
+    year: rv.year, yearN: rv.n, yearEst: rv.est,
     hist: pf.shareHist.map((h) => ({ r: h.r, day: h.day, share: h.share, rank: h.rank })),
     delta: last ? r6(x.share - last.share) : null,
     top: x.rows.slice(0, 6).map((r) => ({ name: r.name, symbol: r.symbol, share: r.share, me: r.id === pf.id, player: r.player })),
@@ -701,10 +712,14 @@ function candMoney(c, E) {
   const net = netOf(c.role, pow, sal) * E;
   const fee = R.keyCandFee(c) * E;
   return {
-    gross: Math.round(gross), net: Math.round(net), payback: net > 0 ? r2(fee / net) : null,
+    gross: Math.round(gross), net: Math.round(net),
+    // Antrittsgeld zurück nach … Quartalen; über 40 Quartale (zehn Jahre) rechnet es sich nicht
+    payback: net > 0 && fee / net <= 40 ? r2(fee / net) : null, noPay: !(net > 0 && fee / net <= 40),
     extra: c.role === 'technik' ? 'bessere Projektchancen' : c.role === 'finanzen' ? 'günstigere Anleihen und Absicherung' : 'Marke und Absatz',
   };
 }
+/** übliche Personalkosten je Beschäftigtem und Quartal in € (Schätzwert für die Anzeige der Lohnsumme, 60 Tsd. € im Jahr) */
+const LOHN_KOPF_Q = 15_000;
 /** Personalkosten je Quartal: Führungsgehälter, Anteil am Gewinnniveau bzw. am letzten Quartalsgewinn, Lohnniveau der Belegschaft gegenüber Tarif */
 function payView(F, pf, s, E, keys) {
   const sum = keys.reduce((a, k) => a + k.salary, 0);
@@ -716,7 +731,10 @@ function payView(F, pf, s, E, keys) {
   return {
     keys: sum, E: Math.round(E), shareE: E > 0 ? Math.round(sum / E * 1e4) / 1e4 : null, lastE, lastLabel: lastQ?.label ?? null, shareLast: lastE > 0 ? Math.round(sum / lastE * 1e4) / 1e4 : null,
     paid: keys.reduce((a, k) => a + k.paid, 0),
-    staff: { wage: pf.staff?.wage ?? 'markt', label: w.label, employees: s?.employees ?? null, extra: wageExtra, mood: pf.staff?.mood ?? null },
+    // Lohnsumme: das Spiel führt sie nicht getrennt (sie steckt in „Material, Belegschaft und Verwaltung“) – Schätzung
+    // aus Mitarbeitenden × üblichen Personalkosten je Kopf, dazu die Abweichung des Lohnniveaus vom Tarif
+    staff: { wage: pf.staff?.wage ?? 'markt', label: w.label, employees: s?.employees ?? null, extra: wageExtra, mood: pf.staff?.mood ?? null,
+      lohnQ: s?.employees ? Math.round(s.employees * LOHN_KOPF_Q + Math.max(0, wageExtra)) : null, lohnKopf: LOHN_KOPF_Q, lohnEst: true },
     total: sum + wageExtra,
   };
 }
@@ -731,10 +749,12 @@ export function view(F, pf, p) {
     const age = pf.reports - x.r0;
     const c = R.prodCurve(age, x.care);
     return { id: x.id, name: x.name, kind: x.kind, size: x.size, start: !!x.plan, phase: x.phase ?? c.phase, phaseLabel: R.PHASES[x.phase ?? c.phase], w: c.w, age, care: x.care, left: c.left ?? null, cur: x.cur, peak: x.peak, day: x.day, jv: !!x.jv, desc: x.desc ?? null, code: x.code && x.code !== x.name ? x.code : null, named: !!x.named, descBy: x.descBy ?? null,
+      // Beitrag in € je Quartal (Stückrechnung: Absatz × Stückbeitrag = Anteil × E0; ohne Stückrechnung Anteil × Gewinnniveau)
+      eur: Math.round((x.cur ?? 0) * (x.u?.E0 ?? E)), eurPeak: Math.round((x.peak ?? 0) * (x.u?.E0 ?? E)),
       careCost: Math.round(careCost(pf, s, x)), canCare: (c.phase === 'reife' || c.phase === 'rueckgang') && x.care < R.PROD_CARE.max && x.careR !== pf.reports,
       ...SC.productView(pf, x, pf.products) };
   });
-  const keys = pf.keys.map((k) => ({ id: k.id, role: k.role, title: R.KEY_ROLES[k.role]?.title ?? k.role, name: k.name, past: k.past, str: k.str, trait: traitView(k.trait), salary: Math.round(k.sal * E), loyal: k.loyal, loyalText: loyalText(k.loyal), fee: k.fee, day: k.day, effect: keyEffect(k.role, R.keyPow(k)), from: k.from ?? null, cv: k.cv ?? null,
+  const keys = pf.keys.map((k) => ({ id: k.id, role: k.role, title: R.KEY_ROLES[k.role]?.title ?? k.role, name: k.name, past: k.past, str: k.str, trait: traitView(k.trait), salary: Math.round(k.sal * E), loyal: k.loyal, loyalText: loyalText(k.loyal), fee: k.fee, day: k.day, effect: keyEffect(k.role, R.keyPow(k), E), from: k.from ?? null, cv: k.cv ?? null,
     paid: Math.round((k.fee ?? 0) + (k.paidSal ?? 0)), paidSal: Math.round(k.paidSal ?? 0), paidSince: k.paidSince ?? k.day, raises: k.raises ?? 0, raiseDay: k.raiseDay ?? null, net: Math.round((k.applied ?? 0) * E),
     poach: k.poach ? { fromName: k.poach.fromName, due: k.poach.due, left: k.poach.due - g.day, abl: k.poach.abl, leaveP: r2(R.leaveP(k.loyal)), counter: Math.round(k.sal * R.KEY_POACH.raise * E) } : null }));
   const free = (role) => !R.keyOf(pf, role);
@@ -747,7 +767,7 @@ export function view(F, pf, p) {
     keysOn: keysOn(F), poachOn: F.cfg.firmKeyPoach !== false, keys,
     // Wechselbereitschaft bleibt verdeckt, bis ein Gespräch geführt ist (nicht in der Antwort)
     cands: keysOn(F) ? cands(pf, F).map((x) => { const { wb, salK, old, ...c } = x; return { ...c, title: R.KEY_ROLES[c.role].title, trait: traitView(c.trait), wb: c.talked ? wb : null, wbLabel: c.talked ? R.KEY_WB[wb]?.label ?? null : null, hired: !!c.hired, talked: !!c.talked,
-      fee: Math.round(R.keyCandFee(x) * E), salary: Math.round(R.keyCandSal(x) * E), pow: r2(R.keyPow(x)), effect: keyEffect(c.role, R.keyPow(x)), free: free(c.role), ...candMoney(x, E) }; }) : [],
+      fee: Math.round(R.keyCandFee(x) * E), salary: Math.round(R.keyCandSal(x) * E), pow: r2(R.keyPow(x)), effect: keyEffect(c.role, R.keyPow(x), E), free: free(c.role), ...candMoney(x, E) }; }) : [],
     candsN: R.keyCandsN(F.cfg), talkCost: Math.round(R.KEY_TALK * E),
     pay: payView(F, pf, s, E, keys),
     poachTargets: keysOn(F) && founderP ? F.active().filter((q) => q !== pf && q.owner !== pf.owner && q.status !== 'ipo' && (q.keys ?? []).length).map((q) => ({ symbol: q.symbol, name: q.name, keys: q.keys.map((k) => ({ role: k.role, title: R.KEY_ROLES[k.role]?.title, name: k.name, str: k.str, busy: !!k.poach, free: free(k.role) })) })) : [],

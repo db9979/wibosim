@@ -141,11 +141,14 @@ const BR_LBL = { projekte: 'Projekte', produkte: 'Produkte', energie: 'Energie u
 /** Geldfluss der Kasse im Quartal (aus den gemerkten Bewegungen; Rest = Kredite, Investitionen, Abschreibungen) */
 export function cashFlowHtml(b) {
   const c = b.cash;
-  const rows = [{ label: 'Operativer Gewinn', v: c.op }, ...c.rows.map((r) => ({ label: r.label, v: r.v })), { label: 'Kredite, Investitionen und Abschreibungen (Verschuldungsziel)', v: c.rest }].filter((r) => Math.abs(r.v) >= 1);
+  const tail = Number.isFinite(c.credit)
+    ? [{ label: c.credit >= 0 ? 'Kreditaufnahme (Verschuldungsziel)' : 'Tilgung von Krediten (Verschuldungsziel)', v: c.credit }, { label: 'Investitionen und übrige Bilanzbewegungen', v: c.invest }]
+    : [{ label: 'Kredite und Investitionen (Verschuldungsziel)', v: c.rest }];
+  const rows = [{ label: 'Operativer Gewinn', v: c.op }, ...c.rows.map((r) => ({ label: r.label, v: r.v })), ...tail].filter((r) => Math.abs(r.v) >= 1);
   return card(`Kasse im Quartal <span class="muted small">${esc(b.label)}</span>`, `<dl class="fi-cash"><div class="tot"><dt>Kasse vorher</dt><dd class="num">${mio(c.from)}</dd></div>
     ${rows.map((r) => `<div><dt>${esc(r.label)}</dt><dd class="num ${r.v >= 0 ? 'up' : 'down'}">${sMio(r.v)}</dd></div>`).join('')}
     <div class="tot"><dt>Kasse nachher</dt><dd class="num">${mio(c.to)}</dd></div></dl>
-    <p class="muted small">Die Kasse folgt dem Gewinn, den Buchungen der Steuerung, Einlagen und Ausschüttungen. Den Rest steuert die Verschuldung aus der Vorstandssitzung: Die Firma nimmt Kredite auf oder tilgt, investiert und schreibt ab.</p>`, ' id="firmCashCard"');
+    <p class="muted small">Die Kasse folgt dem Gewinn, den Buchungen der Steuerung, Einlagen und Ausschüttungen. Den Rest steuert die Verschuldung aus der Vorstandssitzung: Die Firma nimmt Kredite auf oder tilgt und investiert. Abschreibungen mindern den Gewinn, kosten aber kein Geld – sie sind bei den Investitionen gegengerechnet.</p>`, ' id="firmCashCard"');
 }
 
 const BY = { ki: 'formuliert vom Sprachmodell aus euren Zahlen', vorlage: 'aus der Vorlage' };

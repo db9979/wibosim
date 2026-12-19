@@ -298,7 +298,7 @@ export function view(F, pf, s) {
     talk: b.talk ? { ...b.talk, left: b.talk.due - F.g.day, options: options(F, pf, s) } : null,
     cov: { state: cv.state, lev: cv.lev ?? null, icr: cv.icr ?? null, rating: cv.rating ?? null, reasons: cv.reasons ?? [], limits: cv.limits ?? null },
     waivers: b.waivers, called: r.called, interest: b.interest ?? 0, lastFee: b.lastFee ?? 0, nextFee: Math.round(spreadCost(s)), log: b.log,
-    open: r.u, openE: Math.round(r.u * E), vol: r.vol, adj: r.adj, valueK: r2(1 - Math.exp(-r.log)), last: pf.risk?.last ?? null,
+    open: r.u, openE: Math.round(r.u * E), vol: r.vol, adj: r.adj, valueK: r2(1 - Math.exp(-r.log)), valueE: Math.round((1 - Math.exp(-r.log)) * C.valueOf(pf, s)), nd: (() => { try { const m = metrics(s, s.fund); return Number.isFinite(m?.nd) ? Math.round(m.nd) : null; } catch { return null; } })(), last: pf.risk?.last ?? null,
     insts: INSTS.map((k) => ({ inst: k, label: R.HEDGE[k].label, share: r2(shareOf(pf.sector, k)), cover: r2(coverOf(pf, k)), hit: Math.round(SHOCK.k * 1.5 * shareOf(pf.sector, k) * (1 - coverOf(pf, k)) * E) })),
     shockP: SHOCK.p,
   };

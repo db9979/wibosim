@@ -8,7 +8,7 @@ import { depthTilesHtml, productsTabHtml, keysCardHtml, candsCardHtml, payCardHt
 import { reportsHtml, pressHtml, publicInfoHtml } from './firminfo.js';   // Berichte, Pressemitteilungen (Überblick & Kommunikation)
 import { icon } from './icons.js';
 import { dayLbl } from './days.js';
-import { mio, help, tidy } from './firmfmt.js';   // eine Skala für alle Firmenbeträge; Erklärungen aufklappbar am Kartenende
+import { mio, sMio, help, tidy, levelE } from './firmfmt.js';   // eine Skala für alle Firmenbeträge; Erklärungen aufklappbar am Kartenende
 import { p1TilesHtml, patentsTabHtml, clientsTabHtml } from './firmpaket1.js';   // Paket 1: Patente, Großkunden
 import { PLUS_SUBS, plusTabHtml, plusTilesHtml } from './firmplus.js';   // [Paket Strategie] Verantwortung, Tarif, Ausland, Töchter
 import { growthTabHtml, growthTileHtml, longProjHtml } from './firmgrowth.js';   // Wachstum über Saisons
@@ -75,12 +75,12 @@ export function tabsHtml(f) {
 /** Kacheln im Cockpit: Kurzstand je Bereich, Klick öffnet ihn */
 export function tilesHtml(f) {
   const c = f.ctl, m = f.mkt;
-  if (!c) return f.fin ? `<div class="firm-tiles" id="firmTiles"><button type="button" class="firm-tile" data-act="firmTab" data-tab="geld"><small>Geld</small><b>${pc(f.fin.rate)}</b><span>Ausschüttungsquote</span></button></div>` : '';
+  if (!c) return f.fin ? `<div class="firm-tiles" id="firmTiles"><button type="button" class="firm-tile" data-act="firmTab" data-tab="geld"><small>Geld</small><b>${levelE() ? mio(f.fin.rate * levelE()) : pc(f.fin.rate)}</b><span>Ausschüttung je Quartal (${pc(f.fin.rate)})</span></button></div>` : '';
   const t = (k, label, big, small, cls = '') => `<button type="button" class="firm-tile${cls ? ` ${cls}` : ''}" data-act="firmTab" data-tab="${k}"><small>${esc(label)}</small><b>${big}</b><span>${small}</span></button>`;
   const all = `${t('geschaeft/projekte', 'Projekte', `${int(c.projects.length)} / ${int(c.projMax)}`, c.launches ? `${int(c.launches)} Produkt${c.launches === 1 ? '' : 'e'} eingeführt` : c.projects.length ? 'laufend' : 'keins in Arbeit')}
     ${t('geschaeft/lage', 'Lage & Krisen', c.crisis ? esc(c.crisis.title) : 'ruhig', c.crisis ? `Frist: noch ${int(Math.max(0, c.crisis.left))} T.` : `${int(m?.tenders?.open?.length ?? 0)} ${plural(m?.tenders?.open?.length ?? 0, 'Ausschreibung', 'Ausschreibungen')}`, c.crisis ? 'alert' : '')}
     ${t('team', 'Team', esc(c.staff.moodText), `Stimmung ${int(c.staff.mood)} · ${int(c.sites.length)} Standort${c.sites.length === 1 ? '' : 'e'}`)}
-    ${t('geld', 'Geld', f.fin ? pc(f.fin.rate) : `${int(c.hedges.length)} Absich.`, f.fin ? 'Ausschüttungsquote' : `${m?.bonds?.filter((b) => b.status === 'live').length ?? 0} ${plural(m?.bonds?.filter((b) => b.status === 'live').length ?? 0, 'Anleihe', 'Anleihen')}${m?.subsidy ? ' · Förderung' : ''}`)}
+    ${t('geld', 'Geld', f.fin ? (levelE() ? mio(f.fin.rate * levelE()) : pc(f.fin.rate)) : `${int(c.hedges.length)} Absich.`, f.fin ? `Ausschüttung je Quartal (${pc(f.fin.rate)})` : `${m?.bonds?.filter((b) => b.status === 'live').length ?? 0} ${plural(m?.bonds?.filter((b) => b.status === 'live').length ?? 0, 'Anleihe', 'Anleihen')}${m?.subsidy ? ' · Förderung' : ''}`)}
     ${t('geschaeft/partner', 'Partner', `${int((m?.supply?.length ?? 0) + c.projects.filter((x) => x.jv).length)}`, m?.boardReq ? 'Antrag beim Aufsichtsrat' : m?.jvIn?.length ? `${int(m.jvIn.length)} Vorschlag/Vorschläge` : 'Verträge und Joint Ventures')}
     ${t('geschaeft/marke', 'Marke', int(c.brand.value), esc(c.brand.text))}
     ${depthTilesHtml(f)}
@@ -251,7 +251,7 @@ function energyHtml(f) {
   const e = f.ctl.energy, l = e.last;
   const fw = f.ctl.forwards;
   return card('Energie & Dollar', `
-    <p class="small">Energie macht etwa ${pc(e.need)} der Kosten aus${e.mix ? ` (Strom ${pc(e.mix.strom)}, Gas ${pc(e.mix.gas)}, Öl ${pc(e.mix.oel)})` : ''}. Steigen Strom-, Gas- oder Ölpreise in Wiborien, wird es teurer; ein teurer Dollar hilft Exporteuren. Abgerechnet wird mit jedem Quartalsbericht.</p>
+    <p class="small">Energie kostet etwa ${e.costQ ? `<b>${mio(e.costQ)} je Quartal</b> (${pc(e.need)} der Kosten)` : `${pc(e.need)} der Kosten`}${e.mix ? ` (Strom ${pc(e.mix.strom)}, Gas ${pc(e.mix.gas)}, Öl ${pc(e.mix.oel)})` : ''}. Steigen Strom-, Gas- oder Ölpreise in Wiborien, wird es teurer; ein teurer Dollar hilft Exporteuren. Abgerechnet wird mit jedem Quartalsbericht.</p>
     ${l ? `<div class="kpis"><div><small>Mehrkosten Energie (letztes Quartal)</small><b class="${l.cost > 0 ? 'down' : 'up'}">${mio(l.cost)}</b></div><div><small>Dollarwirkung</small><b class="${l.usd >= 0 ? 'up' : 'down'}">${mio(l.usd)}</b></div></div>` : '<p class="muted small">Noch kein Quartal abgerechnet.</p>'}
     <p class="small muted">Bezugspreise heute (in Klammern der Terminpreis in zwei Quartalen): Strom-Index ${num(fw.strom.now, 1)} (${num(fw.strom.q2, 1)}) · Gas ${num(fw.gas.now)} € (${num(fw.gas.q2)} €) · Öl ${num(fw.oel.now)} € (${num(fw.oel.q2)} €) · Dollar ${num(fw.usd.now)} (${num(fw.usd.q2)}).</p>
     <p class="small muted">${BEZUG_HINT} Absichern im Bereich „Geld“ unter „Absicherung“.</p>`);
@@ -285,14 +285,16 @@ function financeHtml(f, cat) {
   if (f.mkt && f.status === 'listed') out.push(bondsHtml(f, cat));
   return out.join('');
 }
+/** eigener Anteil an der Firma (0…1) */
+const myShare = (f) => (f.shares > 0 ? (f.mine?.shares ?? 0) / f.shares : 0);
 function preFinanceHtml(f) {
   const x = f.fin;
   if (!x.on) return card('Finanzierung vor dem Börsengang', '<p class="muted">Derzeit abgeschaltet.</p>');
   return card('Finanzierung vor dem Börsengang', `
     ${help(`Vor dem Börsengang kann die Firma einen Teil des Quartalsgewinns an alle Inhaber ausschütten (anteilig, nach Abgeltungsteuer ins Depot). Was ausgeschüttet wird, fehlt der Firma als Eigenkapital und für Wachstum. Umgekehrt können Gründer und Mitgründer Geld nachschießen – zum Buchwert je Aktie, ohne die anderen zu verwässern.`)}
-    <div class="kpis"><div><small>Ausschüttungsquote</small><b>${pc(x.rate)}</b></div><div><small>Bisher ausgeschüttet</small><b>${int(x.paidOut)} Depot-€</b><small>an alle Inhaber</small></div><div><small>Buchwert je Aktie</small><b>${num(x.bps)} €</b></div></div>
+    <div class="kpis"><div><small>Ausschüttung je Quartal</small><b>${levelE() ? mio(x.rate * levelE()) : pc(x.rate)}</b><small>${levelE() ? `Quote ${pc(x.rate)} · dein Anteil etwa ${mio(x.rate * levelE() * myShare(f))} (≈ ${int((x.rate * levelE() * myShare(f)) / Math.max(1, f.scale ?? 1))} Depot-€ vor Steuer)` : 'Quote'}</small></div><div><small>Bisher ausgeschüttet</small><b>${int(x.paidOut)} Depot-€</b><small>an alle Inhaber</small></div><div><small>Buchwert je Aktie</small><b>${num(x.bps)} €</b></div></div>
     ${x.why && x.rate > 0 ? `<p class="note small">Nächste Ausschüttung: ${esc(x.why)}</p>` : x.skip ? `<p class="note small">Zuletzt nicht ausgeschüttet: ${esc(x.skip.why)}</p>` : ''}
-    ${f.isFounder ? `<form id="firmPreDivForm" class="firm-form"><div class="field"><label for="fnRate">Ausschüttung je Quartal (nur bei Gewinn)</label><select id="fnRate"${x.rateSet ? ' disabled' : ''}>${x.rates.map((r) => `<option value="${r}"${r === x.rate ? ' selected' : ''}>${int(r * 100)} % des Quartalsgewinns</option>`).join('')}</select></div>
+    ${f.isFounder ? `<form id="firmPreDivForm" class="firm-form"><div class="field"><label for="fnRate">Ausschüttung je Quartal (nur bei Gewinn)</label><select id="fnRate"${x.rateSet ? ' disabled' : ''}>${x.rates.map((r) => `<option value="${r}"${r === x.rate ? ' selected' : ''}>${levelE() ? `etwa ${mio(r * levelE())} je Quartal (${int(r * 100)} % des Quartalsgewinns)` : `${int(r * 100)} % des Quartalsgewinns`}</option>`).join('')}</select></div>
       <div class="row-actions"><button type="submit" class="btn"${x.rateSet ? ' disabled' : ''}>Quote festlegen</button></div></form>` : ''}
     <form id="firmTopUpForm" class="firm-form"><div class="field"><label for="fnAmount">Einlage nachschießen (Depot-€, Maßstab 1 : ${int(f.scale)})</label><input id="fnAmount" type="number" inputmode="numeric" min="${int(x.topUpMin)}" max="${Math.max(x.topUpMin, x.topUpMax)}" step="100" value="${Math.min(Math.max(x.topUpMin, x.topUpMax), 5000)}"></div>
       <p class="small muted">Mindestens ${int(x.topUpMin)}, höchstens ${int(x.topUpMax)} Depot-€ – das sind ${mio(x.topUpMin * f.scale)} bis ${mio(x.topUpMax * f.scale)} in der Firmenkasse (frei verfügbar; alle Einlagen zusammen höchstens der erlaubte Anteil deines Depotwerts). Einmal je Quartal, nicht im Quartal einer Ausschüttung – danach ruht die Ausschüttung ${int(x.hold)} Quartalsberichte.</p>
@@ -383,7 +385,7 @@ function boardHtml(f) {
 function brandHtml(f, cat) {
   const b = f.ctl.brand;
   return card('Marke', `
-    <div class="kpis"><div><small>Markenwert</small><b>${int(b.value)}</b><small>${esc(b.text)}</small></div><div><small>Wirkung aufs Gewinnniveau</small><b class="${b.mult >= 1 ? 'up' : 'down'}">${sgnP(b.mult - 1)}</b></div><div><small>Werbekosten je Quartal</small><b>${mio(b.adCost)}</b></div><div><small>Konsumklima</small><b>${sgnP(b.climate, 0)}</b></div></div>
+    <div class="kpis"><div><small>Markenwert</small><b>${int(b.value)}</b><small>${esc(b.text)}</small></div><div><small>Wirkung auf den Gewinn</small><b class="${b.mult >= 1 ? 'up' : 'down'}">${b.multE != null ? `${sMio(b.multE)}` : sgnP(b.mult - 1)}</b><small>${b.multE != null ? `je Quartal (${sgnP(b.mult - 1)})` : ''}</small></div><div><small>Werbekosten je Quartal</small><b>${mio(b.adCost)}</b></div><div><small>Konsumklima</small><b>${sgnP(b.climate, 0)}</b></div></div>
     ${help(`Werbung baut den Markenwert über mehrere Quartale auf; sie wirkt stärker, wenn die Leute in Wiborien gern einkaufen. ${b.consumer ? 'Eure Branche verkauft nah am Endkunden – die Marke zählt hier besonders.' : 'In eurer Branche zählt die Marke weniger als bei Endkunden-Geschäften.'} Eine starke Marke hilft auch bei Ausschreibungen und der Belegschaft.`)}
     ${f.isFounder ? `<form id="firmBrandForm" class="firm-form"><div class="field"><label for="fmAds">Werbebudget</label><select id="fmAds">${opt(cat.ads, b.ads)}</select></div><div class="row-actions"><button type="submit" class="btn">Übernehmen</button></div></form>` : ''}`);
 }

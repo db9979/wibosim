@@ -257,10 +257,14 @@ export function view(F, pf) {
   const s = F.stockOf(pf);
   const E = C.qE(s);
   const prem = pf.levers?.price === 'premium';
+  const rv = C.revenueOf(s);
   return {
+    revQ: rv.q, revEst: rv.n === 0,
     list: x.list.map((c) => ({
       id: c.id, name: c.name, share: c.share, sat: c.sat, left: Math.max(0, c.end - pf.reports), disc: c.disc,
-      renew: c.renew ? { due: c.renew.due, p: { halten: Math.min(CL.keep.max, keepP(c.sat, 'halten', prem) + loyalty(F, pf)), rabatt: Math.min(CL.keep.max, keepP(c.sat, 'rabatt', prem) + loyalty(F, pf)), service: Math.min(CL.keep.max, keepP(Math.min(100, c.sat + CL.service.sat), 'service', prem) + loyalty(F, pf)) }, rabatt: CL.rabatt.margin * c.share, service: Math.round(CL.service.cost * c.share * Math.max(0, E)) } : null,
+      // in €: Umsatz je Quartal (Anteil × Quartalsumsatz), Gewinn, der beim Verlust fehlt, laufender Rabatt je Quartal
+      rev: Math.round(c.share * rv.q), lossE: Math.round(lossK(F) * c.share * Math.max(0, E)), discE: Math.round((c.disc ?? 0) * Math.max(0, E)),
+      renew: c.renew ? { due: c.renew.due, p: { halten: Math.min(CL.keep.max, keepP(c.sat, 'halten', prem) + loyalty(F, pf)), rabatt: Math.min(CL.keep.max, keepP(c.sat, 'rabatt', prem) + loyalty(F, pf)), service: Math.min(CL.keep.max, keepP(Math.min(100, c.sat + CL.service.sat), 'service', prem) + loyalty(F, pf)) }, rabatt: CL.rabatt.margin * c.share, rabattE: Math.round(CL.rabatt.margin * c.share * Math.max(0, E)), termQ: CL.term, service: Math.round(CL.service.cost * c.share * Math.max(0, E)) } : null,
     })).sort((a, b) => b.share - a.share),
     total: totalOf(x), top: topOf(x), limit: clusterPct(F), cluster: x.cluster, risk: x.risk ?? 0, lossK: lossK(F),
     lost: x.lost.slice(0, 4), won: x.won.slice(0, 4),

@@ -4,7 +4,7 @@
 // Die Regeln stehen auf dem Server (scrules.js, firmsc.js); hier nur Darstellung.
 import { esc, int, num, plural } from './util.js';
 import { icon } from './icons.js';
-import { mio } from './firmfmt.js';
+import { mio, ofRev, kEur } from './firmfmt.js';
 import { areaDis, areaNote } from './firmroles.js';   // Stufe 4: Zuständigkeiten im Gründerteam
 
 const STORE_ICON = { normal: 'archive', verderblich: 'hourglass', sperrig: 'cart', digital: 'chip' };
@@ -12,7 +12,8 @@ const VIA_TXT = { energie: 'über Energie abgerechnet', makro: 'über die Konjun
 /** Stückpreis: kleine Beträge mit Cent, große in Tsd. bzw. Mio. € */
 const eur = (x) => (!Number.isFinite(x) ? '–' : x >= 50_000 ? mio(x) : `${num(x, x < 100 ? 2 : 0)} €`);
 /** Absatz: ganze Stück, kleine Zahlen mit einer Nachkommastelle */
-const qty = (v) => (!Number.isFinite(v) ? '–' : v >= 100 ? int(v) : num(v, v >= 10 ? 0 : 1));
+/** Absatz in ganzen Stück (unter einem Stück: „unter 1“) */
+const qty = (v) => (!Number.isFinite(v) ? '–' : v > 0 && v < 0.5 ? 'unter 1' : int(Math.round(v)));
 function trend(v, prev) {
   if (!Number.isFinite(prev) || !(prev > 0) || !Number.isFinite(v)) return '';
   const d = v / prev - 1;
@@ -56,7 +57,7 @@ export function prodScHtml(x) {
     <div class="sc-q${qCls ? ` ${qCls}` : ''}"><small>Qualität <b>${int(x.q)}</b>${x.qOld ? ' (eingeführt vor der Stückrechnung, zählt nicht)' : ` · Anspruch der Klasse ${int(x.claim)}`}</small>
       <span class="sc-qbar" role="img" aria-label="Qualität ${int(x.q)} von 100, Anspruch ${int(x.claim)}"><i style="width:${qPct}%"></i><em style="left:${Math.max(0, Math.min(100, x.claim))}%"></em></span></div>
     ${x.unitShown ? '<p class="small muted">Seit dem Aufstieg zum Konzern in der großen Einheit angezeigt – gerechnet wird weiter wie bei der Einführung.</p>' : ''}
-    ${x.predName || x.succName ? `<p class="small">${x.predName ? `Nachfolger von <b>${esc(x.predName)}</b>${x.carry > 0 ? ` – übernimmt noch ${num(x.carry * 100, 1)} % Gewinnniveau an Kundschaft` : ''}` : ''}${x.succName ? `Abgelöst durch <b>${esc(x.succName)}</b>` : ''}</p>` : ''}
+    ${x.predName || x.succName ? `<p class="small">${x.predName ? `Nachfolger von <b>${esc(x.predName)}</b>${x.carry > 0 ? ` – übernimmt noch Kundschaft für ${kEur(x.carry, { sign: false })}` : ''}` : ''}${x.succName ? `Abgelöst durch <b>${esc(x.succName)}</b>` : ''}</p>` : ''}
     <details class="sc-bill"><summary class="small">Stückliste (${int((x.bill ?? []).length)} Vorprodukte)</summary><ul>${bill}</ul></details>`;
 }
 
@@ -134,19 +135,13 @@ function spark(vals, label) {
   const d = v.map((x, i) => `${i ? 'L' : 'M'}${(2 + (i / (v.length - 1)) * (w - 4)).toFixed(1)} ${y(x).toFixed(1)}`).join('');
   return `<svg class="sc-spark" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}"><path class="sc-spark-0" d="M2 ${y(0).toFixed(1)}H${w - 2}"/><path class="sc-spark-l" d="${d}"/></svg>`;
 }
-/** Betrag als Anteil am Quartalsgewinn E („= 0,4 % des Quartalsgewinns“), leer ohne E */
-function ofE(v, E) {
-  if (!Number.isFinite(v) || !(E > 0)) return '';
-  const r = Math.abs(v) / E;
-  return ` <span class="muted">(${r < 0.001 ? 'unter 0,1' : num(r * 100, r < 0.1 ? 1 : 0)} % des Quartalsgewinns)</span>`;
-}
 /** Kopf: Ampel, Abweichung des Quartals gegenüber Plan, Autopilot */
 function buyHeadHtml(f, b, sc) {
   const [cls, short] = AMP[b.amp] ?? AMP.gruen;
   const dev = b.dev;
   const top = (dev?.posten ?? []).filter((p) => p.k !== 'gebuehr' && Math.abs(p.ab) >= 1).sort((a, c) => Math.abs(c.ab) - Math.abs(a.ab)).slice(0, 2);
   // Beträge mit Bezug: Anteil am Quartalsgewinn (bei kleinen Firmen sagen Tsd. € allein wenig)
-  const devTxt = dev ? `${Math.abs(dev.ab) < 1 ? '<b>genau im Plan</b>' : dev.ab < 0 ? `<b class="down">${mio(-dev.ab)} über Plan</b>` : `<b class="up">${mio(dev.ab)} unter Plan</b>`}${ofE(dev.ab, b.E)}${top.length ? ` <span class="muted">(davon ${top.map((p) => `${POSTEN[p.k] ?? p.k} ${p.ab <= 0 ? '+' : '−'}${mio(Math.abs(p.ab))}`).join(', ')})</span>` : ''}` : '<span class="muted">noch keine Zahlen in diesem Quartal</span>';
+  const devTxt = dev ? `${Math.abs(dev.ab) < 1 ? '<b>genau im Plan</b>' : dev.ab < 0 ? `<b class="down">${mio(-dev.ab)} über Plan</b>` : `<b class="up">${mio(dev.ab)} unter Plan</b>`}${ofRev(dev.ab, b.rev)}${top.length ? ` <span class="muted">(davon ${top.map((p) => `${POSTEN[p.k] ?? p.k} ${p.ab <= 0 ? '+' : '−'}${mio(Math.abs(p.ab))}`).join(', ')})</span>` : ''}` : '<span class="muted">noch keine Zahlen in diesem Quartal</span>';
   const mode = sc.auto?.einkauf ?? 'vorschlag';
   const dis = areaDis(f, 'einkauf');
   return `<div class="sc-buyhead">
@@ -179,13 +174,19 @@ function inputCardHtml(f, b, x) {
   const stockBtns = st.max > 0 ? b.opts.stock.filter((d) => d <= st.max).map((d) => `<button type="button" class="chip${d === st.tgt ? ' on' : ''}" data-act="firmScSup" data-op="stock" data-in="${esc(x.id)}" data-days="${d}" aria-pressed="${d === st.tgt}"${dis}>${int(d)} T.</button>`).join('') : '';
   return `<li class="sc-in${x.avail < 0.999 ? ' bad' : ''}">
       <div class="sc-in-h"><b>${esc(x.label)}</b>${idx}</div>
-      <p class="small muted">Bedarf ${mio(x.need)} je Quartal${b.E > 0 ? ` (${num((x.need / b.E) * 100, x.need < 0.1 * b.E ? 1 : 0)} % des Quartalsgewinns)` : ''}${x.mode ? ` · bei Lücken: ${esc(x.mode === 'spot' ? 'Spotmarkt' : x.mode === 'zweit' ? 'Zweitlieferant' : 'drosseln')}` : ''}${x.avail < 0.999 ? ` · <b class="down">heute ${int(Math.round(x.avail * 100))} % versorgt</b>` : ''}</p>
+      <p class="small muted">Bedarf ${mio(x.need)} je Quartal${ofRev(x.need, b.rev)}${Math.abs(x.x ?? 0) > 0.005 && !x.via ? ` · Preis ${x.x > 0 ? `<b class="down">${mio(x.need * x.x)} teurer</b>` : `<b class="up">${mio(-x.need * x.x)} günstiger</b>`} je Quartal als üblich` : ''}${x.mode ? ` · bei Lücken: ${esc(x.mode === 'spot' ? 'Spotmarkt' : x.mode === 'zweit' ? 'Zweitlieferant' : 'drosseln')}` : ''}${x.avail < 0.999 ? ` · <b class="down">heute ${int(Math.round(x.avail * 100))} % versorgt</b>` : ''}</p>
       <ul class="sc-supmini">${sups}</ul>
       ${st.max > 0 ? `<div class="sc-stock"><small>Sicherheitsbestand <b>${num(st.days, 1)}</b> von ${int(st.tgt)} Tagen${st.std ? ` <span class="muted">(üblich ${int(st.std)})</span>` : ''}</small>
         <span class="sc-stockbar" role="img" aria-label="Bestand ${num(st.days, 1)} von ${int(st.tgt)} Tagen"><i style="width:${fill.toFixed(0)}%"></i></span>
         <div class="sc-chips" role="group" aria-label="Sicherheitsbestand ${esc(x.label)}">${stockBtns}</div></div>` : '<p class="small muted">Nicht lagerbar – Ausfälle überbrücken Zweitlieferant und Spotmarkt.</p>'}
       <div class="sc-chips"><button type="button" class="chip${x.second ? ' on' : ''}" data-act="firmScSup" data-op="second" data-in="${esc(x.id)}" data-on="${x.second ? 'false' : 'true'}" data-cost="${esc(mio(b.opts.setup))}" aria-pressed="${x.second}"${dis}>Zweitlieferant ${x.second ? 'an' : 'aus'}</button></div>
     </li>`;
+}
+/** Auf-/Abschlag eines Lieferanten in € je Quartal: Bedarf je Vorprodukt × sein Anteil × Aufschlag (null ohne Bedarf) */
+function supEur(b, y) {
+  let v = 0, any = false;
+  for (const z of y.ins ?? []) { const x = b.inputs.find((i) => i.id === z.in); if (x?.need > 0) { v += x.need * z.share * (y.sur ?? 0); any = true; } }
+  return any ? v : null;
 }
 /** Karte je Lieferant: Region, Liefertreue, Qualität, Auf-/Abschlag, Vertrag, Warnhinweis, Wechsel */
 function supCardHtml(f, b, y) {
@@ -198,7 +199,7 @@ function supCardHtml(f, b, y) {
   return `<li class="sc-sup${y.out ? ' out' : ''}">
       <div class="sc-in-h"><b>${y.npc ? `<a href="#/aktie/${esc(y.npc)}" data-sym="${esc(y.npc)}">${esc(y.name)}</a> <small class="muted">${esc(y.npc)}</small>` : esc(y.name)}</b>${y.warn ? ' <span class="badge-s halt" title="öffentlicher Warnhinweis">in Schwierigkeiten</span>' : ''}${y.out ? ` <span class="badge-s halt">${esc(y.out.label)}${y.out.left != null ? `, noch ${int(Math.max(0, y.out.left))} T.` : ''}</span>` : ''}</div>
       <p class="small muted">${esc(y.regionLabel)} · liefert ${y.ins.map((z) => `${esc(z.label)} ${int(Math.round(z.share * 100))} %`).join(', ')}</p>
-      <div class="sc-unit"><div><small>Liefertreue</small><b>${int(y.rel)}</b></div><div><small>Qualität</small><b>${int(y.qual)}</b></div><div><small>Preis</small><b>${pctX(y.sur)}</b>${y.spec ? `<span class="up">Sonderkondition −${num(y.spec.d * 100, 0)} %</span>` : ''}</div></div>
+      <div class="sc-unit"><div><small>Liefertreue</small><b>${int(y.rel)}</b></div><div><small>Qualität</small><b>${int(y.qual)}</b></div><div><small>Preis</small><b>${supEur(b, y) != null ? `${supEur(b, y) >= 0 ? '+' : '−'}${mio(Math.abs(supEur(b, y)))}` : pctX(y.sur)}</b><span class="muted">${supEur(b, y) != null ? `je Quartal ggü. Index (${pctX(y.sur)})` : 'ggü. Index'}</span>${y.spec ? `<span class="up">Sonderkondition −${num(y.spec.d * 100, 0)} %</span>` : ''}</div></div>
       <p class="small">${esc(con)}</p>
       <div class="sc-chips">${btns}</div>
       ${offers ? `<details class="sc-offers"><summary class="small">Andere Angebote (${int((y.offers ?? []).length)})</summary><ul>${offers}</ul></details>` : ''}

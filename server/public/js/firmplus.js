@@ -5,7 +5,7 @@ import { ask } from './ui.js';
 import { S } from './state.js';
 import { esc, int, num, frac, tdIn, plural } from './util.js';
 import { dayLbl } from './days.js';
-import { mio, sMio, card, help } from './firmfmt.js';
+import { mio, sMio, card, help, kEur, levelE } from './firmfmt.js';
 
 export const PLUS_SUBS = [['verantwortung', 'Verantwortung'], ['tarif', 'Tarifrunde'], ['ausland', 'Ausland'], ['toechter', 'Töchter']];
 const pc = (x, d = 0) => frac(x, d);
@@ -59,7 +59,7 @@ function esgHtml(f, e) {
 }
 function umbauHtml(f, e) {
   const btns = e.umbau.map((u) => `<button type="button" class="btn small" data-act="fplUmbau" data-size="${esc(u.id)}" data-label="${esc(u.label)}" data-cost="${esc(mio(u.cost))}"${e.umbauDone || !f.isFounder ? ' disabled' : ''}>${esc(u.label)}: ${mio(u.cost)}</button>`).join('');
-  const pay = e.pay?.length ? `<p class="small">Wirkt noch: ${e.pay.map((p) => `${esc(p.label)} ab Quartal ${int(p.due)} (+${num(p.k * 100, 2)} % Gewinnniveau)`).join(', ')}</p>` : '';
+  const pay = e.pay?.length ? `<p class="small">Wirkt noch: ${e.pay.map((p) => `${esc(p.label)} ab Quartal ${int(p.due)} (${kEur(p.k, { d: 2 })})`).join(', ')}</p>` : '';
   return card('fplUmbau', 'Nachhaltig umbauen', `
     <p class="small">Effizientere Anlagen, Ökostrom, Wärmerückgewinnung: kostet heute Marge aus dem Quartalsbudget und senkt in etwa zwei Quartalen dauerhaft die Energiekosten – in energiehungrigen Branchen mehr. Je Quartal ein Umbau; die Punkte im Rating halten nur, wenn ihr dranbleibt.</p>
     <p class="small muted">Umbau-Punkte im Rating: ${int(e.green)} von 40</p>
@@ -83,9 +83,9 @@ function laborHtml(f, L) {
     return card('fplLabor', 'Tarifrunde', `
       <p>Nächste Runde: <b>${esc(dayLbl(L.next, { wd: true, year: false }))}</b> (${L.nextIn > 0 ? tdIn(L.nextIn) : 'demnächst'}).</p>
       <p class="small">Stand heute würde die Gewerkschaft etwa <b>${pP(d.demand)}</b> fordern; neutral (in den Zahlen schon enthalten) ist ein Abschluss in Höhe der Inflation von ${pP(d.neutral)}.</p>${parts}
-      ${help(`Einmal im Jahr. Jeder Prozentpunkt über der Inflation senkt das Gewinnniveau dauerhaft um ${num(L.costK, 2)} %. Angebote: annehmen, Kompromiss (meist angenommen) oder hart bleiben (Warnstreik wahrscheinlich). Danach nachbessern, Schlichtung (bindend, kleine Gebühr) oder Streik. Ein Streik kostet Produktion (${mio(L.strikeLoss[0])} bis ${mio(L.strikeLoss[1])}), verzögert Projekte, senkt Stimmung und Verantwortungs-Rating – notiert ist er eine Insiderinformation mit Ad-hoc-Pflicht. Ohne Antwort entscheidet eine Zwangsschlichtung (${mio(L.forceFee)}).`)}`);
+      ${help(`Einmal im Jahr. Jeder Prozentpunkt über der Inflation kostet dauerhaft ${levelE() ? `etwa ${mio((L.costK / 100) * levelE())} Gewinn je Quartal (${num(L.costK, 2)} % des Quartalsgewinns)` : `${num(L.costK, 2)} % des Quartalsgewinns`}. Angebote: annehmen, Kompromiss (meist angenommen) oder hart bleiben (Warnstreik wahrscheinlich). Danach nachbessern, Schlichtung (bindend, kleine Gebühr) oder Streik. Ein Streik kostet Produktion (${mio(L.strikeLoss[0])} bis ${mio(L.strikeLoss[1])}), verzögert Projekte, senkt Stimmung und Verantwortungs-Rating – notiert ist er eine Insiderinformation mit Ad-hoc-Pflicht. Ohne Antwort entscheidet eine Zwangsschlichtung (${mio(L.forceFee)}).`)}`);
   }
-  const opts = L.options.map((o) => `<li class="fpl-opt"><div><b>${esc(o.label)}</b> – Löhne +${pP(o.w)}<small class="block muted">${esc(o.short)} · Gewinnniveau ${o.level <= 0 ? '−' : '+'}${num(Math.abs(o.level) * 100, 2)} % (${sMio(-o.perQ)} je Quartal)${o.p < 1 ? ` · Annahme etwa ${pc(o.p)}` : ''}${o.fee ? ` · Gebühr ${mio(o.fee)}` : ''}</small></div>
+  const opts = L.options.map((o) => `<li class="fpl-opt"><div><b>${esc(o.label)}</b> – Löhne +${pP(o.w)}<small class="block muted">${esc(o.short)} · Gewinn ${sMio(-o.perQ)} je Quartal <span>(${o.level <= 0 ? '−' : '+'}${num(Math.abs(o.level) * 100, 2)} %)</span>${o.p < 1 ? ` · Annahme etwa ${pc(o.p)}` : ''}${o.fee ? ` · Gebühr ${mio(o.fee)}` : ''}</small></div>
     <button type="button" class="btn small${o.id === 'hart' ? ' ghost' : ''}" data-act="fplLabor" data-choice="${esc(o.id)}" data-label="${esc(o.label)}" data-w="${esc(pP(o.w))}" data-p="${esc(pc(o.p))}"${dis(f)}>Wählen</button></li>`).join('');
   return card('fplLabor', `Tarifrunde: ${r.stage === 'offen' ? 'Forderung' : 'nach dem Warnstreik'}`, `
     <p><b>Die Gewerkschaft fordert ${pP(r.demand)}</b> (Inflation ${pP(r.infl)}, neutral ${pP(r.neutral)})${r.offer != null ? ` – euer Angebot von ${pP(r.offer)} wurde abgelehnt` : ''}.</p>
@@ -106,11 +106,11 @@ function councilHtml(L) {
 function marketsHtml(f, a) {
   const rows = a.markets.map((m) => `<li class="fpl-mkt">
       <div><b>${esc(m.name)}</b> <span class="badge-s">${['Anlauf', 'Aufbau', 'etabliert'][m.stage] ?? 'etabliert'} · ${pc(m.ramp)}</span>${m.tariff ? ` <span class="badge-s halt">Zölle −${pc(m.tariff.k)}</span>` : ''}
-      <small class="block muted">Umsatzanteil ${pc(m.rev, 1)} · Gewinn ${sMio(m.gainE)} je Quartal · ${esc(m.code)} ${num(m.rate, 3)} (Bezug ${num(m.ref, 3)})${m.fxSum ? ` · Wechselkurs bisher ${sMio(m.fxSum)}` : ''}</small>
+      <small class="block muted">Umsatz ${a.revQ ? `etwa ${mio(m.rev * a.revQ)} je Quartal (${pc(m.rev, 1)})` : `Anteil ${pc(m.rev, 1)}`} · Gewinn ${sMio(m.gainE)} je Quartal${m.gainE > 0 && m.cost > 0 ? ` · Eintritt ${mio(m.cost)} ${m.cost / m.gainE > 40 ? 'rechnet sich erst nach über zehn Jahren' : `nach etwa ${int(Math.ceil(m.cost / m.gainE))} Quartalen herein`}` : ''} · ${esc(m.code)} ${num(m.rate, 3)} (Bezug ${num(m.ref, 3)})${m.fxSum ? ` · Wechselkurs bisher ${sMio(m.fxSum)}` : ''}</small>
       <small class="block">${m.hedge ? `Abgesichert zu ${num(m.hedge.rate, 3)}, noch ${int(Math.max(0, m.hedge.left))} ${plural(Math.max(0, m.hedge.left), 'Quartal', 'Quartale')}` : `<span class="muted">nicht abgesichert</span> – Gebühr etwa ${mio(m.hedgeFee)} je Quartal`}</small></div>
       <div class="row-actions">${m.hedge ? '' : `<button type="button" class="btn small ghost" data-act="fplHedge" data-id="${esc(m.id)}" data-name="${esc(m.name)}" data-cur="${esc(m.cur)}" data-fee="${esc(mio(m.hedgeFee))}"${dis(f)}>Absichern</button>`}<button type="button" class="btn small ghost danger" data-act="fplLeave" data-id="${esc(m.id)}" data-name="${esc(m.name)}" data-exit="${esc(mio(m.exit))}" data-cost="${esc(mio(m.cost))}"${dis(f)}>Rückzug</button></div></li>`).join('');
   return card('fplMarkets', `Auslandsmärkte <span class="muted small">${int(a.markets.length)} von ${int(a.max)}</span>`, `
-    ${a.markets.length ? `<p class="small">Auslandsanteil am Umsatz: <b>${pc(a.foreignShare, 1)}</b>${a.pressure > 0.2 ? ` · <span class="down">Zolldruck ${pc(a.pressure)}</span>` : ''}</p><ul class="plain fpl-list">${rows}</ul>` : `<p class="muted small">Noch kein Auslandsmarkt.${a.minReports ? ` Eintritt ab ${int(a.minReports)} Quartalsberichten.` : ''}</p>`}
+    ${a.markets.length ? `<p class="small">Auslandsanteil am Umsatz: <b>${a.revQ ? `${mio(a.foreignShare * a.revQ)} je Quartal` : pc(a.foreignShare, 1)}</b>${a.revQ ? ` (${pc(a.foreignShare, 1)})` : ''}${a.pressure > 0.2 ? ` · <span class="down">Zolldruck ${pc(a.pressure)}</span>` : ''}</p><ul class="plain fpl-list">${rows}</ul>` : `<p class="muted small">Noch kein Auslandsmarkt.${a.minReports ? ` Eintritt ab ${int(a.minReports)} Quartalsberichten.` : ''}</p>`}
     ${a.log?.length ? `<h3 class="h4">Zuletzt</h3><ul class="small firm-dec">${a.log.slice(0, 4).map((x) => `<li>${esc(dayLbl(x.day, { year: false }))}: ${esc(x.what)} ${sMio(x.v)}</li>`).join('')}</ul>` : ''}
     ${help('Markteintritt aus dem Quartalsbudget, Anlauf über drei Quartalsberichte (30 → 70 → 100 %). Die Marge im Ausland ist kleiner als zu Hause; dazu ein kleiner Wachstumsimpuls. Der Wechselkurs verschiebt je Quartal den Auslandsgewinn – eine Absicherung schreibt ihn gegen eine Gebühr fest. Zölle eines Nachbarlands senken die Wirkung, solange sie gelten. Rückzug: Abfindung, die Wirkung fällt weg, Wiedereintritt erst nach vier Quartalen.')}${founderNote(f)}`);
 }
@@ -125,7 +125,7 @@ function countriesHtml(f, a) {
       <div><b>${esc(c.name)}</b>${c.inside ? ' <span class="badge-s">aktiv</span>' : ''}${c.tariff ? ` <span class="badge-s halt">Zölle bis ${esc(dayLbl(c.tariff.until, { year: false }))}</span>` : ''}
       <small class="block muted">${esc(c.text)}</small>
       <small class="block">${esc(c.cur)}: ${num(c.rate, 3)} ${spark(c.hist)} · Schwankung ${pc(c.vol, 0)} je Quartal · Zollrisiko ${pc(c.tariffRisk, 0)}</small>
-      <small class="block">Eintritt ${mio(c.cost)} · bei voller Wirkung etwa ${sMio(c.gainFull)} Gewinn je Quartal${c.blocked ? ` · <span class="down">${esc(c.blocked)}</span>` : ''}</small></div>
+      <small class="block">Eintritt ${mio(c.cost)} · bei voller Wirkung etwa ${sMio(c.gainFull)} Gewinn je Quartal${c.gainFull > 0 && c.cost > 0 ? ` · ${c.cost / c.gainFull > 40 ? 'rechnet sich erst nach über zehn Jahren' : `Eintritt nach etwa ${int(Math.ceil(c.cost / c.gainFull + 2))} Quartalen wieder herein (mit Anlauf)`}` : ''}${c.blocked ? ` · <span class="down">${esc(c.blocked)}</span>` : ''}</small></div>
       ${c.inside ? '' : `<div class="row-actions"><button type="button" class="btn small" data-act="fplEnter" data-id="${esc(c.id)}" data-name="${esc(c.name)}" data-cost="${esc(mio(c.cost))}"${!a.canEnter || c.blocked || !f.isFounder ? ' disabled' : ''}>Eintreten</button></div>`}</li>`).join('');
   return card('fplCountries', 'Nachbarländer', `<ul class="plain fpl-list">${rows}</ul>${a.canEnter ? '' : '<p class="small muted">Gerade kein Eintritt möglich (Höchstzahl, ein Eintritt je Quartal oder zu wenige Quartalsberichte).</p>'}`);
 }

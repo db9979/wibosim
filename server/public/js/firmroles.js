@@ -3,7 +3,7 @@
 // (firmsc.areaFirm, firmroles.js, firmb2b.js); hier nur Darstellung, Formulare und Rückfragen.
 import { ask } from './ui.js';
 import { esc, $, int, num, plural } from './util.js';
-import { mio, help } from './firmfmt.js';
+import { mio, sMio, help, levelE } from './firmfmt.js';
 
 const LABEL = { einkauf: 'Einkauf', logistik: 'Lager & Logistik', vertrieb: 'Vertrieb' };
 const pctS = (x) => (Number.isFinite(x) ? `${x > 0 ? '+' : x < 0 ? '−' : '±'}${num(Math.abs(x) * 100, Math.abs(x) < 0.1 ? 1 : 0)} %` : '–');
@@ -49,7 +49,7 @@ function contractHtml(f, b, c) {
   const can = c.role === 'liefert' ? b.can.liefert : c.kind === 'fracht' ? b.can.logistik : b.can.einkauf;
   const txt = c.role === 'liefert' ? `Ihr liefert ${esc(c.inLabel)} an <b>${esc(c.partner)}</b>` : `Ihr bezieht ${esc(c.inLabel)} von <b>${esc(c.partner)}</b>`;
   return `<li class="sc-sup"><div class="sc-in-h"><span>${txt}</span><small class="muted">noch ${int(c.left)} ${plural(c.left, 'Quartal', 'Quartale')}</small></div>
-      <p class="small muted">${pc(c.share)} des Bedarfs · Aufschlag ${c.price ? pctS(c.price) : '±0 %'} auf den Einkaufspreis · rund ${mio(c.V)} je Quartal${c.quote != null ? ` · Lieferquote ${int(Math.round(c.quote * 100))} %` : ''}</p>
+      <p class="small muted">${pc(c.share)} des Bedarfs · rund ${mio(c.V)} je Quartal · Aufschlag ${c.price && c.V ? `${sMio((c.role === 'liefert' ? 1 : -1) * c.V * c.price)} je Quartal für euch (${pctS(c.price)})` : c.price ? pctS(c.price) : '±0 % (Index)'}${c.quote != null ? ` · Lieferquote ${int(Math.round(c.quote * 100))} %` : ''}</p>
       <p class="small">Bisher: Aufschlag ${c.fee >= 0 ? '+' : '−'}${mio(Math.abs(c.fee))}${c.pen ? `, Vertragsstrafen ${c.pen >= 0 ? '+' : '−'}${mio(Math.abs(c.pen))}` : ''}</p>
       ${can ? `<div class="sc-chips"><button type="button" class="chip" data-act="firmB2b" data-op="end" data-id="${esc(c.id)}" data-name="${esc(c.partner)}">Vorzeitig beenden</button></div>` : ''}</li>`;
 }
@@ -84,7 +84,7 @@ export function b2bCardHtml(f) {
       ${out ? `<h3 class="h4">Eure Vorschläge</h3><ul class="small firm-dec">${out}</ul>` : ''}
       ${form}
       ${b.done.length ? `<details><summary class="small">Beendete Verträge (${int(b.done.length)})</summary><ul class="small firm-dec">${b.done.map((d) => `<li>Tag ${int(d.end)}: ${d.role === 'liefert' ? 'an' : 'von'} ${esc(d.partner)} – ${esc(d.why)}${d.fee ? `, Aufschlag ${d.fee >= 0 ? '+' : '−'}${mio(Math.abs(d.fee))}` : ''}</li>`).join('')}</ul></details>` : ''}
-      ${help(`Eine Spielerfirma liefert euch einen Teil (${b.shares.map(pc).join(', ')}) eines Vorprodukts, das ihre Branche herstellt – oder, als Logistikfirma, eure Transporte. Der Preis hängt am Einkaufsindex: Ihr zahlt euren üblichen Einkaufspreis, dazu einen Aufschlag im Band ${b.prices.map((x) => (x ? pctS(x) : '±0 %')).join(' / ')}; zwischen Freunden und Clan-Mitgliedern nur ±0 %, zwischen Konten vom selben Anschluss gar nicht (Börsenaufsicht). Fließt Geld, dann nur der Aufschlag – was die eine Firma mehr einnimmt, zahlt die andere; alle Verträge einer Firma zusammen umfassen höchstens ${num(b.limits.volE * 100, 0)} % des Quartalsgewinns. Liefert der Partner nicht, kauft ihr am Spotmarkt nach und erhaltet eine Vertragsstrafe (${num(b.limits.pen * 100, 0)} % der Lücke). Beide Seiten müssen zustimmen; Gegenrichtung und Kreisgeschäfte sind ausgeschlossen. Vorzeitig beenden kostet eine Ablöse von einem Quartal Aufschlag, danach zwei Quartale Pause mit diesem Partner. Börsennotierte Firmen mit offener Ad-hoc-Pflicht schließen keine neuen Verträge.`)}
+      ${help(`Eine Spielerfirma liefert euch einen Teil (${b.shares.map(pc).join(', ')}) eines Vorprodukts, das ihre Branche herstellt – oder, als Logistikfirma, eure Transporte. Der Preis hängt am Einkaufsindex: Ihr zahlt euren üblichen Einkaufspreis, dazu einen Aufschlag im Band ${b.prices.map((x) => (x ? pctS(x) : '±0 %')).join(' / ')}; zwischen Freunden und Clan-Mitgliedern nur ±0 %, zwischen Konten vom selben Anschluss gar nicht (Börsenaufsicht). Fließt Geld, dann nur der Aufschlag – was die eine Firma mehr einnimmt, zahlt die andere; alle Verträge einer Firma zusammen umfassen höchstens ${levelE() ? `${mio(b.limits.volE * levelE())} je Quartal (${num(b.limits.volE * 100, 0)} % des Quartalsgewinns)` : `${num(b.limits.volE * 100, 0)} % des Quartalsgewinns`}. Liefert der Partner nicht, kauft ihr am Spotmarkt nach und erhaltet eine Vertragsstrafe (${num(b.limits.pen * 100, 0)} % der Lücke). Beide Seiten müssen zustimmen; Gegenrichtung und Kreisgeschäfte sind ausgeschlossen. Vorzeitig beenden kostet eine Ablöse von einem Quartal Aufschlag, danach zwei Quartale Pause mit diesem Partner. Börsennotierte Firmen mit offener Ad-hoc-Pflicht schließen keine neuen Verträge.`)}
     </div></div>`;
 }
 /** Kachel „Handel“: Verträge und offene Vorschläge */
