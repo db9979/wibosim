@@ -18,7 +18,7 @@ import { hash32, hrand } from './npcproducts.js';
 import { registerTodo } from './todo.js';
 import { clamp, r2, uid } from './util.js';
 
-export const SC_V = 2;   // 1: Stufe 0 (Produkte), 2: Stufe 1 (Einkauf: sup, stock, plan, buy)
+export const SC_V = 2;   // 1: Stufe 0 (Produkte), 2: Stufe 1 (Einkauf: sup, stock, plan, buy); 3: Stufe 2 (firmlog.js, LOG_V)
 const HIST = 8, LOG = 20;
 const r4 = (x) => Math.round(x * 1e4) / 1e4;
 const r6 = (x) => Math.round(x * 1e6) / 1e6;
@@ -184,10 +184,22 @@ function log(F, pf, area, kind, text, eff = null) {
   x.log = [{ day: F?.g?.day ?? 0, area, kind, text, ...(eff != null ? { eff } : {}) }, ...x.log].slice(0, LOG);
 }
 
+/**
+ * Weitere Stufen melden sich hier an (Stufe 2: firmlog.js) – so bleibt dieses Modul frei von ihren Einzelheiten:
+ * {day(F, pf, s), quarter(F, pf, s, entry), shift(pf, d), view(F, pf), adminRow(F, pf), diag(F, list), close(F, pf),
+ *  holdRate(F, pf, store) → Lagerkosten je Quartal ohne Finanzierung oder null, stockCap(F, pf) → Tage oder null}
+ */
+// var statt const: firmlog.js kann sich über den Importkreis (firmops → firminfo → firm.js) melden, bevor dieses Modul
+// ausgewertet ist – var ist dann schon angelegt (undefined), const wäre noch gesperrt
+var STAGES = STAGES ?? [];   // eslint-disable-line no-var
+export function registerStage(def) { STAGES ??= []; if (def && !STAGES.includes(def)) STAGES.push(def); }
+const hook = (k, ...a) => { for (const d of STAGES) if (d[k]) { const v = d[k](...a); if (v != null) return v; } return null; };
+export const logEntry = log;
+
 // ====================================================================== Entscheidungen (Abschnitt 2.4, 2.5)
 /** Arten je Stufe: apply(F, pf, s, d, opt, by) setzt die gewählte Möglichkeit um (Stufe 1–3 melden sich hier an) */
-const KINDS = new Map();
-export function registerKind(kind, def) { KINDS.set(kind, def); }
+var KINDS = KINDS ?? new Map();   // eslint-disable-line no-var -- siehe STAGES
+export function registerKind(kind, def) { (KINDS ??= new Map()).set(kind, def); }
 const isRival = (F, pf) => !!F.g?.players?.get?.(pf.owner)?.rival;
 const weekOf = (F) => Math.floor((F.g?.day ?? 0) / 5);
 function weekN(F, pf) {
@@ -270,12 +282,13 @@ export function day(F, pf) {
   const x = ensure(F, pf);
   // Stufe 1: Einkauf (Preise, Störungen, Versorgung)
   if (buyOn(F)) { const s = F.stockOf(pf); if (s?.fund) buyDay(F, pf, s); }
+  if (STAGES.length) { const s = F.stockOf(pf); if (s?.fund) for (const d of STAGES) d.day?.(F, pf, s); }   // Stufe 2: Logistik
   if (!x.dec.length) return;
   const s = F.stockOf(pf);
   for (const d of [...x.dec]) if (F.g.day > d.due) resolve(F, pf, s, d, d.rec, 'auto');
 }
 /** wo das Protokoll der automatisch getroffenen Entscheidungen steht (Reiter je Bereich; ohne eigenen Reiter: Produkte) */
-const AREA_TAB = { einkauf: 'Geschäft → Einkauf' };
+const AREA_TAB = { einkauf: 'Geschäft → Einkauf', logistik: 'Geschäft → Lager & Logistik' };
 function quietWhere(q) {
   const tabs = [...new Set(Object.keys(q.a ?? { einkauf: 1 }).map((a) => AREA_TAB[a] ?? 'Geschäft → Produkte'))];
   return tabs.map((t) => `„${t}“`).join(' und ');
@@ -305,6 +318,7 @@ export function quarter(F, pf, s) {
   const entry = { r: pf.reports, day: F.g.day, E: Math.round(E), plan: zero(), ist: zero(), ab: zero(), capped: zero(), posten: [] };
   if (buyOn(F)) buyQuarter(F, pf, s, entry);   // Stufe 1: Abweichung Einkauf, Plan, Vertragsende, Schwankungsbudget
   else if (s.fund.scVar != null) delete s.fund.scVar;
+  for (const d of STAGES) d.quarter?.(F, pf, s, entry);   // Stufe 2: Abweichung Logistik, Kapitalbindung
   x.hist = [...x.hist, entry].slice(-HIST);
   // einmalige Ereignisse (Abschnitt 2.8): nach dem Bericht, der sie enthielt, wieder aus dem Gewinnniveau
   const due = x.oneOff.filter((o) => pf.reports > o.r);
@@ -326,9 +340,10 @@ export function shiftDays(pf, d) {
     if (y.out && Number.isFinite(y.out.day)) y.out.day += d;
     if (y.spec && Number.isFinite(y.spec.until)) y.spec.until += d;
   }
+  for (const st of STAGES) st.shift?.(pf, d);
 }
 /** Firma endet: offene Entscheidungen verfallen */
-export function onClose(F, pf) { if (pf.sc) { pf.sc.dec = []; } }
+export function onClose(F, pf) { if (pf.sc) { pf.sc.dec = []; for (const d of STAGES) d.close?.(F, pf); } }
 
 // ====================================================================== Stufe 1: Einkauf (Abschnitt 4)
 // Lieferanten mit Anteil, Liefertreue, Qualität, Auf-/Abschlag und Vertrag; Preise aus den Einkaufsindizes; Störungen
@@ -379,12 +394,30 @@ export function planOf(F, pf, s) {
 }
 /** Bestandswert-Kosten je Quartal (Lagerart + Finanzierung) für Bestände in Tagen (Bezug RT_QD) */
 function holdOf(F, pf, need, days) {
-  const rate = SR.holdRate(buyStore(pf), Number(F.cfg.firmScHoldK ?? 0.0125));
+  // ab Stufe 2: Lagerart samt Kühllager/Halle, die Finanzierung läuft über die Kapitalbindung (firmlog.js)
+  const rate = hook('holdRate', F, pf, buyStore(pf)) ?? SR.holdRate(buyStore(pf), Number(F.cfg.firmScHoldK ?? 0.0125));
   let h = 0;
   for (const [i, n] of Object.entries(need)) h += (n * Math.max(0, days[i] ?? 0) / SR.RT_QD) * rate;
   return h;
 }
 const stdDays = (pf, need) => Object.fromEntries(Object.keys(need).map((i) => [i, SR.stockStd(i, buyStore(pf))]));
+/** Lagerkosten neu rechnen (Stufe 2: Lagerart, Kühllager, Halle): Plan und das laufende Quartal im selben Satz – kein Sprung */
+export function refreshHold(F, pf, oldRate, newRate) {
+  const x = pf.sc;
+  if (!x?.plan) return;
+  x.plan.hold = Math.round(holdOf(F, pf, x.plan.need, stdDays(pf, x.plan.need)));
+  if (x.buy && oldRate > 0 && Number.isFinite(newRate)) x.buy.hold *= newRate / oldRate;
+}
+/** heutiger Lagerkostensatz des Einkaufs (Anteil am Bestandswert je Quartal) */
+export const holdRateOf = (F, pf) => hook('holdRate', F, pf, buyStore(pf)) ?? SR.holdRate(buyStore(pf), Number(F.cfg.firmScHoldK ?? 0.0125));
+/** Bestandswert (€) je Vorprodukt bei den heutigen bzw. den üblichen Bestandstagen (Stufe 2: Vorräte, Verderb) */
+export function stockValue(F, pf, std = false) {
+  const x = pf.sc;
+  if (!x?.plan || !x.stock) return 0;
+  let v = 0;
+  for (const [i, n] of Object.entries(x.plan.need)) v += (n * Math.max(0, std ? SR.stockStd(i, buyStore(pf)) : (x.stock[i]?.days ?? 0))) / SR.RT_QD;
+  return v;
+}
 /** von einem Lieferanten gedeckter Bedarf je Quartal (nur Vorprodukte mit Preis) */
 const coveredOf = (x, sup) => Object.entries(sup.ins).reduce((a, [i, w]) => a + (pricedIn(i) ? (x.plan.need[i] ?? 0) * w : 0), 0);
 /** erwartete Rahmengebühr je Quartal unter Standardverträgen (steckt im Plan) */
@@ -599,7 +632,7 @@ export function buyDay(F, pf, s) {
     if (sup.npc) {
       const r = npcRel(F, sup.npc);
       if (r.gone) { if (sup.out?.kind !== 'insolvenz') supEvent(F, pf, s, sup, 'insolvenz'); continue; }
-      sup.rel = r.rel;
+      sup.rel = clamp(r.rel + (sup.payRel ?? 0), 40, 98);   // Stufe 2: längeres Zahlungsziel kostet Liefertreue
       if (r.warn && !sup.flags.warn) { sup.flags.warn = true; warnDecision(F, pf, s, sup); }
       else if (!r.warn) sup.flags.warn = false;
     }
@@ -783,6 +816,8 @@ function structural(F, pf, s, delta) {
   if (k && s?.fund) C.mut(F, pf, s, () => C.level(s, k), 'einkauf');
   return k;
 }
+/** Stufe 2 (Zahlungsziele an Lieferanten): strukturelle Aufschlagsänderung von außen */
+export const structuralSur = (F, pf, s, delta) => structural(F, pf, s, delta);
 /** Warnhinweis an einem Lieferanten (Computerfirma in Schwierigkeiten): Entscheidung „warnung“ */
 function warnDecision(F, pf, s, sup) {
   const x = pf.sc;
@@ -928,6 +963,14 @@ export function buyDeviation(F, pf, s, x = pf.sc) {
   return { ab: clamp(raw, -cap, cap), raw, plan: aPlan + nPlan + lPlan, ist: -preis + aIst + nIst + lIst - gPlan, posten };
 }
 
+/** Auswahl für den Sicherheitsbestand (ab Stufe 2 auch 30 und 40 Tage, wenn ein Lager sie fasst) */
+const stockOptsOf = (F, pf) => (hook('stockCap', F, pf) != null ? SR.STOCK_OPTS2 : SR.STOCK_OPTS);
+/** höchster Sicherheitsbestand je Vorprodukt: Lagerart, ab Stufe 2 bis zur Lagerkapazität (verderblich bleibt bei 10) */
+function stockMaxOf(F, pf, i) {
+  const m = SR.stockMax(i, buyStore(pf));
+  const cap = hook('stockCap', F, pf);
+  return cap != null && m >= 20 ? Math.max(0, Math.min(40, cap)) : cap != null ? Math.min(m, cap) : m;
+}
 // ---------------------------------------------------------------------- Spieler-Aktion firmScSupplier
 /**
  * {op: 'contract', sup, kind: 'rahmen'|'spot', q: 2|4} · {op: 'second', in, on} · {op: 'stock', in, days} ·
@@ -965,9 +1008,10 @@ export function supplier(F, p, o = {}) {
   } else if (op === 'stock') {
     const i = inOf();
     const days = Math.round(Number(o.days));
-    const max = SR.stockMax(i, buyStore(pf));
-    if (!SR.STOCK_OPTS.includes(days)) throw new Error('Sicherheitsbestand: 0, 5, 10 oder 20 Tage');
-    if (days > max) throw new Error(max ? `Höchstens ${max} Tage (Lagerart)` : 'Dieses Vorprodukt lässt sich nicht lagern');
+    const opts = stockOptsOf(F, pf);
+    const max = stockMaxOf(F, pf, i);
+    if (!opts.includes(days)) throw new Error(`Sicherheitsbestand: ${opts.slice(0, -1).join(', ')} oder ${opts.at(-1)} Tage`);
+    if (days > max) throw new Error(max ? `Höchstens ${max} Tage (${max < SR.stockMax(i, buyStore(pf)) || max > 20 ? 'Lagerkapazität' : 'Lagerart'})` : 'Dieses Vorprodukt lässt sich nicht lagern');
     x.stock[i] = { days: Math.min(x.stock[i]?.days ?? 0, days), tgt: days };
     log(F, pf, 'einkauf', 'bestand', `Sicherheitsbestand ${SR.INDICES[i]?.label ?? i}: ${days} Tage`);
   } else if (op === 'switch') {
@@ -1063,7 +1107,7 @@ function buyView(F, pf) {
   const inputs = Object.entries(x.plan.need).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([i, need]) => ({
     id: i, label: label(i), via: SR.INDICES[i]?.via ?? null, need: Math.round(need), x: pricedIn(i) ? r4(xOf(F, i)) : null, hist: pricedIn(i) ? (hist[i] ?? []).slice(-60) : [],
     sups: x.sup.filter((y) => (y.ins[i] ?? 0) > 0).map((y) => ({ id: y.id, name: y.name, share: y.ins[i], frame: framed(y, i), out: !!y.out })),
-    stock: { days: r2(x.stock[i]?.days ?? 0), tgt: x.stock[i]?.tgt ?? 0, max: SR.stockMax(i, store), std: SR.stockStd(i, store) },
+    stock: { days: r2(x.stock[i]?.days ?? 0), tgt: x.stock[i]?.tgt ?? 0, max: stockMaxOf(F, pf, i), std: SR.stockStd(i, store) },
     second: secondOf(x, i).length > 0, avail: av[i] ?? 1, mode: x.buy?.mode?.[i] ?? null,
   }));
   return {
@@ -1080,7 +1124,7 @@ function buyView(F, pf) {
     })),
     plan: { l: x.plan.l, rw: x.plan.rw, pi: x.plan.pi, hold: x.plan.hold, fee: x.plan.fee },
     ledger: x.ledger.einkauf ?? 0, risk: x.risk ?? null,
-    opts: { stock: SR.STOCK_OPTS, frameFee: Number(F.cfg.firmScFrameFee ?? 0.0015), setup: s?.fund ? Math.round(SR.SETUP_E * C.qE(s)) : null, holdRate: SR.holdRate(store, Number(F.cfg.firmScHoldK ?? 0.0125)), spotPrem: Number(F.cfg.firmScSpotPrem ?? 0.3), store, storeLabel: SR.STORES[store]?.label ?? store },
+    opts: { stock: stockOptsOf(F, pf), frameFee: Number(F.cfg.firmScFrameFee ?? 0.0015), setup: s?.fund ? Math.round(SR.SETUP_E * C.qE(s)) : null, holdRate: holdRateOf(F, pf), spotPrem: Number(F.cfg.firmScSpotPrem ?? 0.3), store, storeLabel: SR.STORES[store]?.label ?? store },
   };
 }
 
@@ -1096,6 +1140,7 @@ export function view(F, pf) {
     log: x.log.slice(0, LOG), hist: x.hist.slice(-4),   // Produkte zeigen Einträge ohne Einkauf, der Reiter Einkauf seine
     prices: !!F.cfg.firmScPrices,
     buy: buyOn(F) ? buyView(F, pf) : null,   // Stufe 1: Einkauf
+    ...Object.assign({}, ...STAGES.map((d) => d.view?.(F, pf) ?? {})),   // Stufe 2: lg (Lager und Logistik)
   };
 }
 /** Spielleitung: Kennzahlen je Firma */
@@ -1106,7 +1151,7 @@ export function adminRow(F, pf) {
   const buy = sup.length ? { sup: sup.length, frame: r4(sup.filter((y) => y.con?.kind === 'rahmen').length / sup.length), npc: r4(sup.filter((y) => y.npc).length / sup.length),
     out: sup.filter((y) => y.out).map((y) => `${y.name}: ${SR.SUP_EVENTS[y.out.kind] ?? y.out.kind}`), stockDays: st.length ? r2(st.reduce((a, v) => a + v.days, 0) / st.length) : 0, ledger: x.ledger?.einkauf ?? 0,
     list: sup.map((y) => ({ id: y.id, name: y.name, npc: y.npc ?? null, ins: Object.entries(y.ins).map(([i, w]) => `${i} ${Math.round(w * 100)} %`).join(', '), rel: y.rel, qual: y.qual, sur: y.sur, con: y.con?.kind ?? 'spot', out: y.out?.kind ?? null })) } : null;
-  return { dec: x?.dec?.length ?? 0, oneOff: x?.oneOff?.length ?? 0, buy, products: (pf.products ?? []).map((p) => ({ name: p.name, cls: p.cls ?? null, q: p.q ?? null, store: p.store ?? null, V: p.V ?? null, DB: p.DB ?? null, unit: p.u?.unit ?? null, P: p.u ? r2(p.u.P) : null, k: p.u ? r2(p.u.k) : null, bill: (p.bill ?? []).map((b) => `${b.in} ${Math.round(b.share * 100)} %${b.via ? ` (${b.via})` : ''}`).join(', ') })) };
+  return { dec: x?.dec?.length ?? 0, oneOff: x?.oneOff?.length ?? 0, buy, ...Object.assign({}, ...STAGES.map((d) => (x ? d.adminRow?.(F, pf) : null) ?? {})), products: (pf.products ?? []).map((p) => ({ name: p.name, cls: p.cls ?? null, q: p.q ?? null, store: p.store ?? null, V: p.V ?? null, DB: p.DB ?? null, unit: p.u?.unit ?? null, P: p.u ? r2(p.u.P) : null, k: p.u ? r2(p.u.k) : null, bill: (p.bill ?? []).map((b) => `${b.in} ${Math.round(b.share * 100)} %${b.via ? ` (${b.via})` : ''}`).join(', ') })) };
 }
 /** Diagnose (diagsections firmenLieferkette): ohne Namen */
 export function diag(F) {
@@ -1128,6 +1173,7 @@ export function diag(F) {
     nachfolger: prods.filter((p) => p.pred).length, dbJeE: e > 0 ? r4(db / e) : null,
     entscheidungen: { offen: list.reduce((a, pf) => a + (pf.sc?.dec?.length ?? 0), 0), auto: list.reduce((a, pf) => a + (pf.sc?.log ?? []).filter((l) => / \(Autopilot\)$/.test(l.text)).length, 0) },
     einkauf: buyOn(F) ? buyDiag(list) : null,
+    ...Object.assign({}, ...STAGES.map((d) => d.diag?.(F, list) ?? {})),   // Stufe 2: logistik
   };
 }
 /** Diagnose Einkauf (Stufe 1): Ereignisse je Art, Planquote gegen Ist je Kreislauf, Mittel der Abweichungen je E, Spieler gegen Autopilot */
@@ -1168,10 +1214,11 @@ registerTodo('firmsc', (g, p, ctx) => {
   const out = list.map((d) => {
     const left = d.due - g.day;
     // Einkauf (Stufe 1): Ausfall sofort, Vertrag und Ersatz heute, Warnhinweis im Blick
-    const group = d.kind === 'warnung' ? 'watch' : SR.prioOf(d.kind) === 0 ? 'urgent' : 'today';
+    // Logistik (Stufe 2): Unwetter und Streik heute (Abschnitt 5.12), Warnhinweis zum Spediteur im Blick
+    const group = d.kind === 'warnung' || d.kind === 'spedwarn' ? 'watch' : d.area === 'logistik' ? 'today' : SR.prioOf(d.kind) === 0 ? 'urgent' : 'today';
     return { id: `firm-sc-${d.id}`, group, icon: 'alarm', title: `${pf.name}: ${d.title}`,
       detail: `${SR.AREAS[d.area] ?? 'Lieferkette'} – Empfehlung „${d.opts.find((o) => o.id === d.rec)?.label ?? '–'}“ gilt ${left <= 0 ? 'ab morgen' : `nach ${left} Handelstag${left === 1 ? '' : 'en'}`}.`,
-      deadline: ctx.dayStart(Math.max(0, left)), target: { view: 'gruender', area: d.area === 'einkauf' ? 'geschaeft/einkauf' : 'geschaeft/produkte' } };
+      deadline: ctx.dayStart(Math.max(0, left)), target: { view: 'gruender', area: d.area === 'einkauf' ? 'geschaeft/einkauf' : d.area === 'logistik' ? 'geschaeft/logistik' : 'geschaeft/produkte' } };
   });
   return out;
 });

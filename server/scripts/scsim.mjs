@@ -18,6 +18,22 @@
 //   node scripts/scsim.mjs --worlds 20 --firms 40 --quarters 24 --qd 63 --seed 1 --json out.json
 //   node scripts/scsim.mjs --plan                misst die Planquoten ℓ je Kreislauf (Autopilot) für scrules.PLAN_L
 //   node scripts/scsim.mjs --set '{"firmScFrameFee":0.002}'
+//
+// Stufe 2 (Lager und Logistik, Kapitalbindung; docs/LIEFERKETTE.md 5.11): --stage 2 mit echtem src/firmlog.js, Wetter
+// fest je Tag und Region (offtext/kontext.js), Streiks im Transportgewerbe fest gewürfelt (STRIKE.p je Quartal), Kredit-
+// Attrappe mit onWorkingCapital wie credit.js. Gemessen je Politik: Gewinnwirkung (Niveau + Kasse inkl. Kapitalkosten und
+// Anschaffungen), Lieferquote und deren Wirkung auf die Zufriedenheit (Punkte), Umweltwert Transport, Kapitalbindungsdauer.
+// Politiken Stufe 2:
+//   auto      Autopilot (Ruhemodus): Standardwege, Standardbestand, Empfehlungen
+//   schlank   kein Sicherheitsbestand
+//   vorrat    Höchstbestand (mit zusätzlichem Lager für 30 bzw. 40 Tage)
+//   eigenlag  eigenes Lager am Standort        fremdlag  Kontraktlager in einer anderen Region
+//   schnell   Luft, wo möglich                  billig    Schiene bzw. Schiff, wo möglich
+//   fuhrpark  eigener Fuhrpark                  verteil   Verteilzentrum in der größten Kundenregion
+//   ziel90    Zahlungsziel 90 Tage bei allen Lieferanten
+//   gierig    billig + schlank + ziel90
+//   spam      Wege täglich hin und her, Bestand vor dem Stichtag hoch und danach runter (Ausnutzversuch)
+//   node scripts/scsim.mjs --stage 2 --worlds 4 --firms 30 --quarters 16 --policies auto,billig,schnell
 process.env.NODE_ENV ??= 'test';
 const SR = await import('../src/scrules.js');
 const R = await import('../src/firmrules.js');
@@ -191,6 +207,7 @@ function runPolicy(pol) {
   };
 }
 
+if (Number(arg('stage', 1)) >= 2) { await stage2(); process.exit(0); }
 const t0 = Date.now();
 const out = [];
 for (const pol of POLICIES) out.push(runPolicy(pol));
@@ -205,3 +222,138 @@ for (const r of out) {
 console.log(`Laufzeit ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 const j = arg('json', null);
 if (j) fs.writeFileSync(j, JSON.stringify(out, null, 2));
+
+// ====================================================================== Stufe 2
+async function stage2() {
+  const L = await import('../src/firmlog.js');
+  const POL = arg('policies', 'auto,schlank,vorrat,eigenlag,fremdlag,schnell,billig,fuhrpark,verteil,ziel90,gierig,spam').split(',');
+  const QD2 = Number(arg('qd', 63));
+  const fakeCredit = {
+    onPayout() {}, onCapitalIncrease() {},
+    onWorkingCapital(s, d, parts) {   // wie credit.js (ohne Kassenpolster)
+      const b = s.fund.bs;
+      b.wc ??= { inv: 0, ar: 0, ap: 0, base: 0, delta: 0 };
+      if (parts) for (const k of ['inv', 'ar', 'ap', 'base']) if (Number.isFinite(parts[k])) b.wc[k] = Math.round(parts[k]);
+      if (!d) return 0;
+      const c0 = b.cash;
+      b.nd += d; b.wc.delta += d;
+      if (d > 0) b.cash -= Math.min(d, Math.max(0, b.cash));
+      b.cash = Math.max(b.cash, -b.nd, 0);
+      b.debt = Math.max(0, b.nd + b.cash);
+      return b.cash - c0;
+    },
+  };
+  function world(w) {
+    const F = makeWorld(w);
+    Object.assign(F.cfg, { firmScStage: SET.firmScStage ?? 2, firmBudgetEnabled: false, quarterDays: QD2 });
+    F.g.credit = fakeCredit;
+    F.g.pop = { strikes: [] };
+    return F;
+  }
+  function firm(F, k, sector) {
+    const pf = makeFirm(F, k, sector);
+    pf.sites = [{ region: SR.LOG_REG[(k * 7 + 3) % SR.LOG_REG.length], main: true }];   // Hauptstandort (eigenes Lager dort ohne Kontraktaufschlag)
+    pf._s.fund.bs = { eq: 10 * E0, cash: E0, nd: 2 * E0, debt: 3 * E0, kd: 0.05, cashK: 0, ebitdaQ: [] };
+    pf.sc.auto.logistik = 'ruhe';
+    return pf;
+  }
+  const act = (F, pf, o) => { try { L.logistics(F, { id: pf.owner }, { ...o, over: true }); return true; } catch { return false; } };
+  const setStock = (F, pf, days) => {
+    for (const [i, st] of Object.entries(pf.sc.stock ?? {})) {
+      for (const t of SR.STOCK_OPTS2.filter((v) => v <= days).reverse()) {
+        if (st.tgt === t) break;
+        try { SC.supplier(F, { id: pf.owner }, { op: 'stock', in: i, days: t }); break; } catch { /* nicht möglich: kleiner */ }
+      }
+    }
+  };
+  const bigRegion = (pf) => { const w = SR.demandOf(pf.sector); return Object.entries(w).sort((a, b) => b[1] - a[1])[0]?.[0]; };
+  function setup(F, pf, pol) {
+    const x = pf.sc;
+    const home = x.wh?.[0]?.region;
+    if (pol === 'schlank' || pol === 'gierig') setStock(F, pf, 0);
+    if (pol === 'vorrat') { act(F, pf, { op: 'wh', kind: 'lager', region: home }) || act(F, pf, { op: 'wh', kind: 'kuehl', region: home }); setStock(F, pf, 40); }
+    if (pol === 'eigenlag') act(F, pf, { op: 'wh', kind: 'lager', region: home }) || act(F, pf, { op: 'wh', kind: 'kuehl', region: home });
+    if (pol === 'fremdlag') { const r = SR.LOG_REG.find((y) => y !== home); act(F, pf, { op: 'wh', kind: 'lager', region: r }) || act(F, pf, { op: 'wh', kind: 'kuehl', region: r }); }
+    if (pol === 'verteil') act(F, pf, { op: 'wh', kind: 'verteil', region: bigRegion(pf) });
+    if (pol === 'fuhrpark') act(F, pf, { op: 'fleet', on: true });
+    if (pol === 'ziel90' || pol === 'gierig') for (const sup of x.sup ?? []) act(F, pf, { op: 'pay', sup: sup.id, days: 90 });
+    const pick = (pref) => { for (const leg of Object.keys(SR.LEGS)) for (const m of pref) if (act(F, pf, { op: 'mode', leg, mode: m })) break; };
+    if (pol === 'schnell') pick(['luft']);
+    if (pol === 'billig' || pol === 'gierig') pick(['schiff', 'schiene']);
+  }
+  function daily(F, pf, pol, d) {
+    if (pol !== 'spam') return;
+    const leg = 'out', m = pf.sc.net?.mode?.[leg];
+    act(F, pf, { op: 'mode', leg, mode: m === 'strasse' ? 'schiene' : 'strasse' });
+    setStock(F, pf, d >= QD2 - 3 ? 0 : 20);   // vor dem Stichtag wenig Bestand (Kapitalbindung schönen)
+  }
+  const t0 = Date.now();
+  const rows = [];
+  for (const pol of POL) {
+    const acc = { n: 0, v: 0, sd: 0, perFirm: [], otif: 0, sat: 0, esg: 0, ccc: 0, cccRef: 0, wcE: 0, posten: {}, setup: 0 };
+    for (let w = 0; w < WORLDS; w++) {
+      const F = world(w);
+      const firms = [];
+      for (let k = 0; k < FIRMS; k++) firms.push(firm(F, w * 1000 + k, SECTOR_LIST[(k + w) % SECTOR_LIST.length]));
+      // Stufe 2 anlegen (erster Tag), dann Politik
+      F.g.day++; F.g.scIndex.day(F.g.day);
+      for (const pf of firms) SC.day(F, pf);
+      const tr = firms.map((pf) => ({ pf, c0: pf._s.fund.consensus, b0: pf.ctlBook ?? 0, vals: [] }));
+      for (const t of tr) { setup(F, t.pf, pol); if (A.includes('--debug') && w === 0) console.log(pol, t.pf.sector, 'Niveau', ((t.pf._s.fund.consensus / t.c0 - 1) * 100).toFixed(3), '% Kasse', (((t.pf.ctlBook ?? 0) - t.b0) / C.qE(t.pf._s) * 100).toFixed(2), '% fr/E', ((t.pf.sc.lplan?.fr ?? 0) / C.qE(t.pf._s) * 100).toFixed(2), 'wh', t.pf.sc.wh.map((h) => `${h.kind}@${h.region}${h.own ? '' : '*'}`).join(','), 'lrun', JSON.stringify(t.pf.sc.lrun)); }
+      for (let q = 0; q < QN; q++) {
+        // Streik im Transportgewerbe: fest gewürfelt je Welt und Quartal
+        if (hrand(SEED, w, q, 'streik') < SR.STRIKE.p) { const st = F.g.day + 1 + Math.floor(hrand(SEED, w, q, 'tag') * (QD2 - 3)); F.g.pop.strikes = [{ sector: 'logistics', start: st, until: st + SR.STRIKE.d - 1, size: 1, silent: false, _from: st }]; }
+        for (let d = 0; d < QD2; d++) {
+          F.g.day++;
+          F.g.scIndex.day(F.g.day);
+          const sk = F.g.pop.strikes[0];
+          const keep = F.g.pop.strikes;
+          if (sk && F.g.day < sk._from) F.g.pop.strikes = [];
+          for (const t of tr) { daily(F, t.pf, pol, d); SC.day(F, t.pf); }
+          F.g.pop.strikes = keep;
+        }
+        for (const t of tr) {
+          const pf = t.pf, s = pf._s;
+          pf.reports++;
+          SC.quarter(F, pf, s);
+          const E = C.qE(s);
+          const cash = (pf.ctlBook ?? 0) - t.b0;
+          t.b0 = pf.ctlBook ?? 0;
+          const lvl = s.fund.consensus / t.c0 - 1;
+          t.vals.push(lvl + cash / E);
+          (t.cash ??= []).push(q > 0 ? cash / E : 0);
+          const x = pf.sc;
+          acc.otif += x.otif?.q ?? 0;
+          acc.sat += SR.otifInput(x.otif?.q, x.otif?.ref, Number(F.cfg.firmScOtifK ?? 0.4));
+          acc.esg += (x.lplan?.w?.out ?? 0) > 0 ? SR.esgTransport(x.lplan?.co2Ratio ?? 1, Number(F.cfg.firmScEsgK ?? 6)) : 0;
+          const wc = s.fund.bs.wc;
+          acc.ccc += wc?.ccc ?? 0; acc.cccRef += wc?.ref?.ccc ?? 0; acc.wcE += (wc?.delta ?? 0) / E;
+          for (const p of x.hist.at(-1)?.posten ?? []) acc.posten[p.k] = (acc.posten[p.k] ?? 0) + p.ab / E;
+          acc.n++;
+        }
+      }
+      for (const t of tr) {
+        // Quartalswirkung: Niveauänderung (kumuliert) wird je Quartal gemittelt, Kasse je Quartal
+        const m = t.vals.reduce((a, v) => a + v, 0) / t.vals.length;
+        acc.perFirm.push(m); acc.v += m;
+        // Streuung: Kassenwirkung je Quartal (Niveauänderungen sind dauerhaft, die Schwankung steckt in der Kasse)
+        const cq = t.cash;
+        const mc = cq.reduce((a, v) => a + v, 0) / cq.length;
+        acc.sd += Math.sqrt(cq.reduce((a, v) => a + (v - mc) ** 2, 0) / Math.max(1, cq.length - 1)) ** 2;
+      }
+    }
+    const n = acc.perFirm.length, mean = acc.v / n;
+    const se = Math.sqrt(acc.perFirm.reduce((a, v) => a + (v - mean) ** 2, 0) / Math.max(1, n - 1) / n);
+    rows.push({ pol, mean, se, sd: Math.sqrt(acc.sd / n), otif: acc.otif / acc.n, sat: acc.sat / acc.n, esg: acc.esg / acc.n, ccc: acc.ccc / acc.n, cccRef: acc.cccRef / acc.n, wcE: acc.wcE / acc.n, posten: Object.fromEntries(Object.entries(acc.posten).map(([k, v]) => [k, v / acc.n])) });
+  }
+  const pc = (x, d = 2) => `${x >= 0 ? '+' : '−'}${Math.abs(x * 100).toFixed(d)} %`;
+  console.log(`Lieferkette Stufe 2 – ${WORLDS} Welten × ${FIRMS} Firmen × ${QN} Quartale (qd ${QD2}), Seed ${SEED}${Object.keys(SET).length ? `, ${JSON.stringify(SET)}` : ''}`);
+  const ref = rows.find((r) => r.pol === 'auto');
+  for (const r of rows) {
+    console.log(`${r.pol.padEnd(8)} Gewinn ${pc(r.mean, 3)} ± ${(r.se * 100).toFixed(3)}${ref && r !== ref ? ` (ggü. Autopilot ${pc(r.mean - ref.mean, 3)})` : ''} · Streuung ${(r.sd * 100).toFixed(2)} % · Lieferquote ${r.otif.toFixed(2)} % (Zufriedenheit ${r.sat >= 0 ? '+' : '−'}${Math.abs(r.sat).toFixed(2)} P.) · Umwelt ${r.esg >= 0 ? '+' : '−'}${Math.abs(r.esg).toFixed(2)} P. · KBD ${r.ccc.toFixed(1)} T. (Bezug ${r.cccRef.toFixed(1)}) · Kapitalbindung ${pc(r.wcE, 1)} E`);
+    console.log(`         Posten je E: ${Object.entries(r.posten).filter(([, v]) => Math.abs(v) > 1e-6).map(([k, v]) => `${k} ${pc(v, 3)}`).join(' · ')}`);
+  }
+  console.log(`Laufzeit ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  const j = arg('json', null);
+  if (j) fs.writeFileSync(j, JSON.stringify(rows, null, 2));
+}

@@ -56,5 +56,13 @@ export const GLOSSARY = {
   Zweitlieferant: 'Zweitlieferant: ein zweiter Lieferant für 30 % eines Vorprodukts. Etwas teurer, überbrückt aber Ausfälle des Hauptlieferanten und mildert die Krise „Lieferengpass“.',
   Sicherheitsbestand: 'Sicherheitsbestand: Vorrat eines Vorprodukts in Handelstagen. Überbrückt Ausfälle und mildert die Krise „Lieferengpass“, kostet aber Lagergeld je Quartal.',
   Liefertreue: 'Liefertreue (0–100): wie verlässlich ein Lieferant liefert. Höher heißt seltener Ausfälle – und meist ein etwas höherer Preis.',
+  Lieferquote: 'Lieferquote: Anteil der Lieferungen an die Kundschaft, die pünktlich und vollständig ankommen (englisch OTIF). Über dem Branchenschnitt steigt die Zufriedenheit der Großkunden, darunter sinkt sie.',
+  Verteilzentrum: 'Verteilzentrum: Lager nahe der Kundschaft, von dem aus die Ware in eine Region und ihre Nachbarregionen geht. Verkürzt die Lieferzeit um einen Tag und verbilligt die letzte Meile.',
+  Kontraktlogistik: 'Kontraktlogistik: Ein Spediteur übernimmt Transport und Lager auf Vertrag. Lager außerhalb der eigenen Standorte sind Kontraktlager und kosten etwas mehr.',
+  Kapitalbindung: 'Kapitalbindung: Geld, das in Vorräten und offenen Rechnungen der Kundschaft steckt, abzüglich der noch nicht bezahlten Rechnungen an Lieferanten. Mehr Bindung erhöht die Nettoschulden und kostet Zins.',
+  Kapitalbindungsdauer: 'Kapitalbindungsdauer (englisch Cash Conversion Cycle): Tage vom Bezahlen der Vorprodukte bis zum Geldeingang der Kundschaft – Vorratsreichweite plus Forderungslaufzeit minus Zahlungsziel an Lieferanten.',
+  Vorratsreichweite: 'Vorratsreichweite: Für wie viele Tage die Vorräte (Material, Ware unterwegs, fertige Ware) reichen.',
+  Forderungslaufzeit: 'Forderungslaufzeit: Wie viele Tage die Kundschaft im Schnitt bis zur Zahlung braucht.',
+  Zahlungsziel: 'Zahlungsziel: Frist bis zur Bezahlung einer Rechnung. Ein längeres Ziel bei Lieferanten setzt Kapital frei, kostet aber meist einen Preisaufschlag.',
   Szenario: 'Szenario: Ausgangslage und Drehbuch einer Saison (z. B. Zinswende oder Energiekrise). Es setzt Anstöße – die Kurse entstehen weiterhin im Orderbuch durch Angebot und Nachfrage.',
 };

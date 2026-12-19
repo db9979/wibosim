@@ -416,3 +416,219 @@ export const Q_NOISE_SD = 0.04;
 export const STOCK_LOW = 3;   // „Bestand knapp“ unter so vielen Tagen
 export const SUP_EVENTS = { teil: 'Teilausfall', total: 'Totalausfall', insolvenz: 'Insolvenz', mangel: 'Qualitätsmangel', sonder: 'Sonderkondition' };
 export const BUY_MODES = { spot: 'am Spotmarkt zukaufen', zweit: 'Zweitlieferant hochfahren', drossel: 'Produktion drosseln' };
+
+// ====================================================================== Stufe 2: Lager und Logistik, Kapitalbindung (Abschnitt 5)
+/**
+ * Anteil der Fracht und der Ware unterwegs, der über die Entscheidungen der Lieferkette läuft (wie EXPO_K im Einkauf): Der
+ * Rest steckt in festen Touren und Werksverkehr, die das Gewinnniveau schon enthält. Gemessen so, dass die Frachtabweichung
+ * unter dem Autopiloten mit dem Einkauf in das gemeinsame Schwankungsbudget passt (scripts/scsim.mjs --stage 2).
+ */
+export const LOG_EXPO = 0.5;
+/** Regionen (Knoten) und Entfernungen in km (Rückfalltabelle Abschnitt 5.2; Wege innerhalb einer Region: LOCAL_KM) */
+export const LOG_REG = ['wiborg', 'nordhafen', 'talheim', 'kesselbach', 'oberwald', 'rotenmoor'];
+const KM_T = {
+  wiborg: { nordhafen: 180, talheim: 140, kesselbach: 160, oberwald: 210, rotenmoor: 190 },
+  nordhafen: { talheim: 300, kesselbach: 220, oberwald: 330, rotenmoor: 260 },
+  talheim: { kesselbach: 150, oberwald: 260, rotenmoor: 230 },
+  kesselbach: { oberwald: 280, rotenmoor: 300 },
+  oberwald: { rotenmoor: 170 },
+};
+export const LOCAL_KM = 40, ABROAD_KM = 420;   // Ausland: über Nordhafen (Seeweg bzw. Grenzübergang) so viele km weiter
+const isReg = (r) => typeof r === 'string' && LOG_REG.includes(r);
+/** Entfernung zweier Regionen in km (fest; unbekannte Regionen: Wiborg) */
+export function dist(a, b) {
+  const x = isReg(a) ? a : 'wiborg', y = isReg(b) ? b : 'wiborg';
+  if (x === y) return LOCAL_KM;
+  return KM_T[x]?.[y] ?? KM_T[y]?.[x] ?? 200;
+}
+/** Nachbarregionen (Verteilzentrum: −1 Tag Lieferzeit und −15 % letzte Meile auch dorthin) */
+export const NEIGHBORS = {
+  wiborg: ['nordhafen', 'talheim', 'kesselbach', 'rotenmoor'], nordhafen: ['wiborg', 'kesselbach', 'rotenmoor'], talheim: ['wiborg', 'kesselbach', 'oberwald'],
+  kesselbach: ['wiborg', 'nordhafen', 'talheim'], oberwald: ['talheim', 'rotenmoor', 'wiborg'], rotenmoor: ['wiborg', 'nordhafen', 'oberwald'],
+};
+/**
+ * Transportwege (Abschnitt 5.2): cost = Kosten je Einheit und km (Straße 1), fix = Vor- und Nachlauf samt Umschlag in
+ * Straßen-km (gemessen: Schiene und Schiff lohnen sich erst auf längeren Wegen, sonst wäre Straße nie die beste Wahl bzw.
+ * immer), kmDay = Tagesleistung, hand = Umschlag in Tagen, rel = Zuverlässigkeit (Lieferquote), co2 = Emissionen je Einheit
+ * und km (Straße 1). Luft: ein Tag gesamt, nur Ausland, nicht für sperrige Ware.
+ */
+export const MODES = {
+  strasse: { label: 'Straße', cost: 1, fix: 0, kmDay: 500, hand: 0.5, rel: 96, co2: 1 },
+  schiene: { label: 'Schiene', cost: 0.65, fix: 55, kmDay: 300, hand: 1, rel: 92, co2: 0.25 },
+  schiff: { label: 'Schiff', cost: 0.45, fix: 110, kmDay: 250, hand: 2, rel: 88, co2: 0.15 },
+  luft: { label: 'Luft', cost: 4, fix: 0, days: 1, hand: 0.5, rel: 97, co2: 6 },
+};
+export const isMode = (m) => typeof m === 'string' && Object.hasOwn(MODES, m);
+/** Häfen (Schiff): Seehafen Nordhafen, Binnenhäfen Kesselbach (Kanal) und Talheim (Fluss und See); Ausland nur über Nordhafen */
+export const PORTS = ['nordhafen', 'kesselbach', 'talheim'];
+/** Bergstrecke: Schiene nach und in Oberwald teurer */
+export const RAIL_MOUNTAIN = 0.8;
+export const LEGS = { in: 'Eingang (Lieferanten → Werk)', out: 'Ausgang (Werk → Kundschaft)', export: 'Ausland' };
+export const isLeg = (l) => typeof l === 'string' && Object.hasOwn(LEGS, l);
+/** Gewicht je Lagerart (Fracht): normal 1, verderblich 1,2 (Kühlung), sperrig 1,8, digital 0 */
+export const WEIGHT = { normal: 1, verderblich: 1.2, sperrig: 1.8, digital: 0 };
+/** Mengenanteile der Ströme: Eingang, Ausgang (davon Ausland nach Exportanteil) */
+export const VOL = { in: 0.35, out: 0.65 };
+/** Lieferzusage je Branche in Tagen (Abschnitt 5.5) */
+export const PROMISE = { consumer: 2, pharma: 2, health: 2, media: 2, tech: 3, auto: 5, industry: 10, materials: 7, defense: 20, realestate: 10 };
+export const promiseOf = (sector) => PROMISE[sector] ?? 3;
+/** Ist der Weg für einen Strom möglich? (Ausland: Luft ja, Schiff nur über Nordhafen; verderblich per Schiff nur mit Hafenlager) */
+export function modeOk(mode, { a, b, abroad = false, store = 'normal', hafen = false } = {}) {
+  if (!isMode(mode) || store === 'digital') return false;
+  const st = STORES[store] ?? STORES.normal;
+  if (mode === 'luft') return abroad && store !== 'sperrig';
+  if (mode === 'schiff') {
+    if (store === 'verderblich' && !hafen) return false;
+    if (!st.modes.includes('schiff') && store !== 'verderblich') return false;
+    return abroad ? true : PORTS.includes(a) && PORTS.includes(b) && a !== b;
+  }
+  return st.modes.includes(mode) || mode === 'strasse';
+}
+/**
+ * Kosten (Straßen-km-Einheiten), Lieferzeit (Tage) und CO₂ eines Stroms a → b mit Weg mode. Nicht mögliche Wege fallen auf
+ * die Straße zurück. Ausland: Inlandsweg bis Nordhafen plus ABROAD_KM (Schiff: Inlandsteil per Straße, wenn das Werk kein
+ * Hafen ist; Hafenlager spart den Umschlagtag).
+ */
+export function flowOf(mode, { a, b, abroad = false, store = 'normal', hafen = false } = {}) {
+  const m = modeOk(mode, { a, b, abroad, store, hafen }) ? mode : 'strasse';
+  const M = MODES[m];
+  const mtn = m === 'schiene' && (a === 'oberwald' || b === 'oberwald') ? RAIL_MOUNTAIN : M.cost;
+  if (abroad) {
+    const dom = a === 'nordhafen' ? 0 : dist(a, 'nordhafen');
+    if (m === 'luft') { const km = dom + ABROAD_KM; return { mode: m, cost: M.cost * km, lead: M.days + M.hand, co2: M.co2 * km }; }
+    if (m === 'schiff') {
+      const pre = PORTS.includes(a) ? 0 : dom;   // Vorlauf per Straße bis zum Hafen
+      const sea = (PORTS.includes(a) ? dom : 0) + ABROAD_KM;
+      const hand = Math.max(0, M.hand - (hafen ? 1 : 0));
+      return { mode: m, cost: pre + M.cost * sea + M.fix, lead: hand + pre / MODES.strasse.kmDay + sea / M.kmDay, co2: pre + M.co2 * sea };
+    }
+    const km = dom + ABROAD_KM;
+    return { mode: m, cost: mtn * km + M.fix, lead: M.hand + km / M.kmDay, co2: M.co2 * km };
+  }
+  const km = dist(a, b);
+  return { mode: m, cost: mtn * km + M.fix, lead: M.hand + km / M.kmDay, co2: M.co2 * km };
+}
+/** Standardwege der Branche (Tabelle 3.2, Spalte „Transport“): Eingang, Ausgang, Ausland */
+export function stdModes(sector) {
+  const t = scOf(sector).transport ?? [];
+  const main = t.find((m) => m === 'schiene') ? 'schiene' : 'strasse';
+  const exp = t.includes('schiff') ? 'schiff' : t.includes('luft') ? 'luft' : main;
+  return { in: main, out: main, export: exp };
+}
+/** Bevölkerung je Region (Nachfrage der Endkundenbranchen) und Branchenballung (Geschäftskunden: × 2,2) */
+const POP = { wiborg: 0.28, nordhafen: 0.16, talheim: 0.17, kesselbach: 0.18, oberwald: 0.1, rotenmoor: 0.11 };
+const PULL2 = { wiborg: ['banks', 'tech', 'media', 'telecom', 'realestate'], nordhafen: ['logistics', 'energy', 'defense'], talheim: ['consumer', 'health', 'pharma'], kesselbach: ['industry', 'materials', 'auto'], oberwald: ['utilities', 'energy', 'health'], rotenmoor: ['energy', 'consumer', 'utilities'] };
+const B2B = new Set(['industry', 'auto', 'materials', 'defense', 'logistics']);
+/** Nachfrage je Region (Anteile, Summe 1; Abschnitt 5.2) */
+export function demandOf(sector) {
+  const w = {};
+  for (const r of LOG_REG) w[r] = POP[r] * (B2B.has(sector) && PULL2[r].includes(sector) ? 2.2 : 1);
+  const t = Object.values(w).reduce((a, v) => a + v, 0);
+  return Object.fromEntries(LOG_REG.map((r) => [r, Math.round((w[r] / t) * 1e4) / 1e4]));
+}
+/** Exportanteil (Dollar-Anteil der Branche aus R.ENERGY, gedeckelt) */
+export const exportShare = (usd = 0) => clamp(Number(usd) || 0, 0, 0.4);
+
+/** Lager und Verteilzentren (Abschnitt 5.4): Eröffnung in E (Budget „logistik“), laufend als Gewinnniveau, Wirkung */
+export const WH = {
+  werk: { label: 'Werkslager', open: 0, run: 0, cap: 20, own: true, note: 'am Hauptstandort, in den Startzahlen enthalten' },
+  lager: { label: 'Lager', open: 0.15, run: 0.0015, cap: 20, note: '+20 Tage Kapazität für Sicherheitsbestand' },
+  kuehl: { label: 'Kühllager', open: 0.25, run: 0.0025, cap: 20, store: 'verderblich', note: 'verderbliche Ware: Verderb 6 → 2 %, Lagerkosten 3 → 2,5 %' },
+  halle: { label: 'Halle (Freilager)', open: 0.15, run: 0.0015, cap: 20, store: 'sperrig', note: 'sperrige Ware: Lagerkosten 3,5 → 2,5 %' },
+  verteil: { label: 'Verteilzentrum', open: 0.3, run: 0.003, cap: 0, note: 'Lieferzeit in die Region und Nachbarregionen −1 Tag, letzte Meile −15 %' },
+  hafen: { label: 'Hafenlager', open: 0.25, run: 0.0025, cap: 10, region: 'nordhafen', note: 'nur Nordhafen: Schiff ins Ausland ohne Umschlagtag; Kühlversion für verderbliche Ware' },
+};
+export const isWh = (k) => typeof k === 'string' && Object.hasOwn(WH, k) && k !== 'werk';
+/** Kontraktlager (Region ohne eigenen Standort) kostet so viel mehr; Schließen schreibt so viel ab (Anteil von E) */
+export const WH_CONTRACT = 0.2, WH_CLOSE = 0.05;
+export const DC_MILE = 0.15, DC_DAYS = 1;
+/** Lagerarten mit Lager: Lagerkosten bzw. Verderb mit Kühllager/Halle (Abschnitt 3.6, 5.4) */
+/**
+ * Lagerkosten ab Stufe 2 (ohne Finanzierung): Satz der Lagerart abzüglich HOLD_WC – die Kapitalkosten der Kapitalbindung
+ * (Kreditzins + Aufschlag, rund 1,75 % je Quartal) ersetzen die Finanzierungspauschale (1,25 %), Summe wie in Stufe 1
+ */
+export const HOLD_WC = 0.005;
+export const holdRateWh = (store, { kuehl = false, halle = false } = {}) => Math.max(0, (store === 'verderblich' && kuehl ? STORES.verderblich.holdCold : store === 'sperrig' && halle ? 0.025 : (STORES[store]?.hold ?? 0.02)) - HOLD_WC);
+export const spoilRate = (store, kuehl = false) => (store === 'verderblich' ? (kuehl ? STORES.verderblich.spoilCold : STORES.verderblich.spoil) : 0);
+/** Sicherheitsbestand ab Stufe 2: auch 30 und 40 Tage, wenn die Lagerkapazität reicht */
+export const STOCK_OPTS2 = [0, 5, 10, 20, 30, 40];
+
+/** Eigener Fuhrpark (Abschnitt 5.7): Anschaffung (Einstellung firmScFleetCost), laufend, Fracht −20 %, Zuverlässigkeit +2, Diesel */
+export const FLEET = { run: 0.003, save: 0.2, rel: 2, oil: 0.4, co2W: 1 };
+/** Spediteur: Auf-/Abschlag aus Zuverlässigkeit und festem Zufall, Emissionen der Kontraktlogistik zählen zu 70 % */
+export const CARRIER_NPC = ['FRHT', 'KRFT', 'LFTX', 'PKTB'];
+export const CARRIER_REL = [86, 98], CARRIER_CO2W = 0.7;
+export const carrierSur = (rel, u = 0.5) => r6(0.006 * (rel - 92) / 5 + 0.012 * (2 * u - 1));
+/** Aufschläge bei Störungen: Umleiten (Unwetter), Ersatzspediteur (Streik), Notspediteur (Insolvenz) */
+export const LOG_SUR = { umleiten: 0.2, ersatz: 0.25, not: 0.25 };
+/** Streik im Transportgewerbe (für Plan und Messung): Lieferzeit +2 Tage, Kapazität −20 % */
+export const STRIKE = { days: 2, cap: 0.2, p: 0.15, d: 2 };
+/** Verspätung je Wetterlage und Weg in Tagen (Bezug Echtzeit; Abschnitt 5.6); Oberwald: Straße bei Schnee und Frost +2 */
+export const WX_DELAY = {
+  stuermisch: { schiff: 2, luft: 0.5 }, verschneit: { strasse: 1, schiene: 0.5 }, frostig: { strasse: 1, schiene: 0.5 },
+  gewittrig: { schiene: 0.5, luft: 0.5 }, neblig: { schiff: 1 },
+};
+export function wxDelay(art, mode, region) {
+  const d = WX_DELAY[art]?.[mode] ?? 0;
+  return mode === 'strasse' && region === 'oberwald' && (art === 'verschneit' || art === 'frostig') ? 2 : d;
+}
+/**
+ * Netzausfall (Netzbranchen) bei Sturm oder Gewitter in einer Standortregion: Entschädigung je Sturmtag im Mittel comp (Anteil
+ * von E, × Anteil der betroffenen Standorte, fest gewürfelt ±50 %), Lieferquote −5 % für die Betroffenen
+ */
+export const NET_OUT = { arts: ['stuermisch', 'gewittrig'], comp: 0.002, spread: 0.5, otif: 0.05 };
+/**
+ * Lieferquote eines Tages (pünktlich und vollständig) für einen Strom: Zuverlässigkeit × pünktlich (Zusage gegen Lieferzeit
+ * samt Verspätung, ein Tag Übergang) × vollständig.
+ */
+export function otifDay({ rel = 96, lead = 1, delay = 0, promise = 3, complete = 1 } = {}) {
+  const late = clamp(lead + delay - promise, 0, 1);
+  return clamp(rel / 100, 0, 1) * (1 - late) * clamp(complete, 0, 1);
+}
+/** Lieferquote über dem Bezug zählt nur bis zum Branchenbestwert (Bezug + so viele Prozentpunkte) */
+export const OTIF_BEST = 3;
+/** Eingang „Lieferquote“ der Zielzufriedenheit (firmclients.satTarget): K · (Lieferquote − Bezug), gedeckelt ±8 */
+export function otifInput(q, ref, K = 0.4) {
+  if (!Number.isFinite(q) || !Number.isFinite(ref)) return 0;
+  return clamp(K * (Math.min(q, ref + OTIF_BEST) - ref), -8, 8);
+}
+/** Emissionen im Verantwortungs-Rating: −K · (Intensität/Bezug − 1), gedeckelt ±K (Mittel 0 beim Standardnetz) */
+export function esgTransport(ratio, K = 6) {
+  if (!Number.isFinite(ratio) || !(K > 0)) return 0;
+  return clamp(-K * (ratio - 1), -K, K);
+}
+
+/**
+ * Umlaufvermögen (Abschnitt 5.9) in €: Umsatz und Kosten je Quartal aus Quartalsgewinn E und Marge; Vorräte, Forderungen,
+ * Verbindlichkeiten aus Tagen (Grundwerte der Branche) plus die Unterschiede aus Entscheidungen (in €). Kapitalumschlagsdauer
+ * CCC = DIO + DSO − DPO.
+ */
+export function wcOf({ E = 0, margin = 0.08, sector = 'industry', dInv = 0, dAr = 0, dAp = 0 } = {}) {
+  const days = scOf(sector).days;
+  if (!days || !(E > 0)) return null;
+  const rev = E / Math.max(0.01, margin), cost = Math.max(0, rev - E);
+  const [dio, dso, dpo] = days;
+  const mat = scOf(sector).matK;
+  const inv0 = (cost * dio) / 90, ar0 = (rev * dso) / 90, ap0 = (cost * mat * dpo) / 90;
+  const inv = Math.max(0, inv0 + dInv), ar = Math.max(0, ar0 + dAr), ap = Math.max(0, ap0 + dAp);
+  const perInv = cost / 90, perAr = rev / 90, perAp = (cost * mat) / 90;
+  const DIO = perInv > 0 ? inv / perInv : 0, DSO = perAr > 0 ? ar / perAr : 0, DPO = perAp > 0 ? ap / perAp : 0;
+  return { rev, cost, inv, ar, ap, base: inv0 + ar0 - ap0, nwc: inv + ar - ap, dio: DIO, dso: DSO, dpo: DPO, ccc: DIO + DSO - DPO, ref: { dio, dso, dpo, ccc: dio + dso - dpo } };
+}
+/** Zahlungsziel an Lieferanten (Tage): Preisaufschlag (entgangenes Skonto) und Liefertreue (Abschnitt 5.9) */
+export const PAY = { 30: { sur: 0, rel: 0 }, 60: { sur: 0.006, rel: -2 }, 90: { sur: 0.012, rel: -5 } };
+export const isPay = (d) => Object.hasOwn(PAY, String(d));
+
+// ---------------------------------------------------------------------- Autopilot Logistik (Abschnitt 5.6)
+/** Unwetter: umleiten, wenn der Verderb der betroffenen Ware mehr kostet als der Aufschlag; sonst abwarten */
+export const recUnwetter = ({ spoil = 0, surcharge = 0 } = {}) => (spoil > surcharge ? 'umleiten' : 'abwarten');
+/** Streik im Transportgewerbe: eigener Fuhrpark, wenn vorhanden; Ersatzspediteur nur, wenn Verderb teurer wäre */
+export const recStreik = ({ fleet = false, spoil = 0, surcharge = 0 } = {}) => (fleet ? 'fuhrpark' : spoil > surcharge ? 'ersatz' : 'abwarten');
+/** Spediteur insolvent bzw. in Schwierigkeiten: höchste Punktzahl (Zuverlässigkeit − 300 × Aufschlag); Warnung: abwarten */
+export const carrierScore = (o) => (o?.rel ?? 0) - 300 * (o?.sur ?? 0);
+export function recSpedErsatz(offers = []) {
+  let best = null;
+  for (const o of offers) if (!best || carrierScore(o) > carrierScore(best)) best = o;
+  return best?.id ?? null;
+}
+export const LOG_EVENTS = { unwetter: 'Unwetter', streik: 'Streik im Transportgewerbe', spedinsolvenz: 'Spediteur insolvent', brand: 'Brand im Lager', netz: 'Netzausfall' };

@@ -790,6 +790,80 @@ steht in `firmsc.js` (Abschnitt Einkauf), reine Regeln in `scrules.js`. Ändern:
 
 ## 5. Stufe 2: Lager und Logistik, Kapitalbindung
 
+**Stand: umgesetzt** (`firmScStage` Vorgabe 2 im Betrieb, 0 im Testbetrieb). Gebaut in `server/src/firmlog.js` (meldet sich
+über `firmsc.registerStage` und `registerKind` an, `firmsc.js` bleibt frei von Einzelheiten): Migration ohne Sprung (5.3,
+`pf.sc.v` 3 = `firmlog.LOG_V`; `firmsc.SC_V` bleibt 2, damit die Tests der Stufe 1 gelten), Werk und weitere Lager (5.4,
+ab Mittelstand), Wege je Strom mit Fracht, Lieferzeit, Lieferquote (5.5), Wetter und Streiks mit Entscheidungen
+`unwetter`, `streik`, `spedersatz`, `spedwarn` (5.6), Spediteur oder eigener Fuhrpark (5.7), Transport-CO₂ im
+Verantwortungs-Rating (5.8, Teil `transport` in `firmesg.target`), Umlaufvermögen `bs.wc` mit `credit.onWorkingCapital`
+(5.9), Wirkung der Lieferquote auf die Zufriedenheit (`firmclients.satTarget` Eingang `otif`), Zahlungsziele 30/60/90,
+Insider bei Spediteur-Insolvenz und Lagerbrand (5.11), Reiter **Geschäft → Lager & Logistik** mit kleiner Karte (Werk,
+Lager, Ströme), Kachel „Logistik“, Karte **Kapitalbindung** im Bereich Geld, öffentliche Lager in der Karte (`geo.js`
+`wh[]`, Lageplan im Porträt, Kartentitel), Mein Tag („Lager voll“ unter `watch`, Unwetter/Streik unter `today`, Deckel
+`firmScTodoMax` gemeinsam), Hilfe `firmalogistik` und Begriffe, Admin-Aktion `firmScLogEvent` (`streik`, `spedinsolvenz`,
+`brand`), Diagnose (Abschnitt „logistik“ in `firmenLieferkette`), Prüfregel „Lieferkette“ erweitert (Werkslager, Lieferquote
+0–100, `wc` endlich und ≥ 0, Kasse und Schulden ≥ 0), Dauerlauf mit Stufe 2. Tests: `src/firmlog.test.js`.
+
+Noch nicht gebaut (bewusst zurückgestellt): Analystenthemen `kapitalbindung`/`lieferkette` in der Telefonkonferenz, Satz in
+der Börsenzeitung, Coach-Hinweise und Gründe in `quarterGrade` (5.10); eigene Kartenebene „Meine Lieferkette“ in der großen
+Karte (stattdessen kleine Karte im Reiter); Diesel des Fuhrparks über `quarterEnergy` (stattdessen Ölanteil
+`FLEET.oil` im Tagespreis der Fracht); eigene Logistikfirmen als Spediteure anderer Spielerfirmen (Stufe 4).
+
+Abweichungen von der Vorlage:
+
+- Entfernungen aus einer festen Tabelle (`scrules.KM`, Ausland über `ABROAD_KM`) statt aus Kartenkoordinaten; Schiene und
+  Schiff zahlen festen Vor- und Nachlauf (`MODES.fix`), lohnen sich also erst auf langen Wegen. Nur der Anteil
+  `LOG_EXPO = 0,5` der Fracht und der Ware unterwegs wirkt (wie `EXPO_K` im Einkauf; mit vollem Anteil lag die Abweichung
+  über dem Schwankungsbudget).
+- Kapitalbindung: Grundwert `NWC0` wird mit dem heutigen Umsatz neu gerechnet; in die Nettoschulden geht nur `delta`
+  (Bestand über dem üblichen, Ware unterwegs, Zahlungsziele) – der Autopilot bindet also nichts. Kapitalkosten auf den
+  Mittelwert über das Quartal (`lacc.wcInv`, `lacc.wcAp`), nicht auf den Stichtag: Bestand vor dem Bericht absenken bringt
+  nichts (Messung „spam“). Satz `(kd + firmScWcSpread) / 4`. Frei gewordenes Kapital (`delta < 0`) senkt die
+  Nettoschulden, zählt in `credit.metrics.lev` aber nicht (kein Umgehen von Kreditauflagen); `onEarnings` steuert die
+  Bilanz ohne `delta`, damit es nicht „wegfinanziert“ wird.
+- Migration: Entscheidungen von vor der Umstellung (z. B. 20 Tage Bestand aus Stufe 1) stecken schon in den Zahlen;
+  `lplan.wc0` hält sie als Bezug fest, damit `delta` bei 0 beginnt (kein Sprung der Nettoschulden).
+- Lagerkosten ab Stufe 2 ohne Finanzierungspauschale: `holdRateWh = Satz der Lagerart − HOLD_WC (0,5 Punkte)`, weil die
+  Kapitalbindung die Finanzierung trägt (rund 1,75 % je Quartal statt 1,25 %); Summe wie in Stufe 1.
+- Zahlungsziele: Preisaufschlag 0,6 bzw. 1,2 Punkte (statt 0,5/1,2) auf dieselbe Basis wie die Kapitalbindung (bepreiste
+  Vorprodukte nach Weitergabe π). Mit der ganzen Materialbasis als Verbindlichkeit lag „90 Tage überall“ bei +0,38 % je
+  Quartal über dem Autopiloten, jetzt bei +0,05 %.
+- Erwartete Störungen und Bezug der Lieferquote: aus einem fest gerechneten Jahr Wetter (`expectOf`, 364 Tage, Streikquote
+  `STRIKE.p`) statt aus Simulation; Wetter am Eingang zählt nicht (Bestand puffert). Unwetter-Entscheidungen nur, wenn
+  eine Zusage verfehlt würde oder verderbliche Ware betroffen ist (Anteil ≥ 20 %), höchstens alle fünf Tage sichtbar.
+- Netzausfall: Entschädigung je Sturmtag im Mittel 0,2 % von E (× Anteil der betroffenen Standorte, fest ±50 %) statt
+  1–3 % je Ereignis.
+- Spediteurverträge verlängern sich selbst (keine Entscheidung „Vertragsende“); erfundene Spediteure im Mittel
+  Zuverlässigkeit 92 (`CARRIER_REL` 86–98) wie der Branchenbezug, sonst driftete die Lieferquote des Autopiloten.
+- Lager nur für Branchen mit eigenen Transporten; Sicherheitsbestand 30/40 Tage nur mit Kapazität (`stockCap`).
+
+**Messung** (`node scripts/scsim.mjs --stage 2 --worlds 4 --firms 30 --quarters 16 --seed 1|2|3`, echte Regeln aus
+`firmlog.js` und `firmsc.js`, Wetter fest je Tag und Region, Streiks fest gewürfelt; je Quartal in % von E, Mittel der drei
+Läufe, „Zufriedenheit“ = Wirkung der Lieferquote in Punkten, „Umwelt“ = Teil Transport im Verantwortungs-Rating):
+
+| Politik | gegen Autopilot | Lieferquote | Zufriedenheit | Umwelt | Kapitalbindung |
+|---|---|---|---|---|---|
+| Autopilot (Referenz, Gewinn −0,02 bis +0,08 %, Index-Rauschen) | – | 95,7 % | −0,03 | 0 | 0 |
+| schlank (kein Sicherheitsbestand) | +0,24 % | 95,7 % | −0,03 | 0 | −6,4 % E |
+| Vorrat (40 Tage, weiteres Lager) | −1,36 % | 95,7 % | −0,03 | 0 | +15,7 % E |
+| eigenes Lager am Standort | −0,65 % | 95,7 % | −0,03 | 0 | 0 |
+| Kontraktlager in anderer Region | −0,78 % | 95,7 % | −0,03 | 0 | 0 |
+| schnell (Luft, wo möglich) | −0,88 % | 95,8 % | −0,01 | −1,0 | −0,1 % E |
+| billig (Schiene/Schiff, wo möglich) | +0,19 % | 91,3 % | −1,24 | +0,5 | +1,5 % E |
+| eigener Fuhrpark | −0,54 % | 97,0 % | +0,44 | −1,5 | 0 |
+| Verteilzentrum | −1,28 % | 96,0 % | +0,08 | 0 | −2,5 % E |
+| Zahlungsziel 90 Tage überall | +0,05 % | 95,7 % | −0,03 | 0 | −16,7 % E |
+| gierig (billig + schlank + 90 Tage) | +0,47 % | 91,3 % | −1,24 | +0,5 | −21,6 % E |
+| Hin und Her (Wege täglich, Bestand vor dem Stichtag runter) | −0,31 % | 95,6 % | −0,08 | −0,3 | −6,5 % E |
+
+Lesart: Billige Wege und Zahlungsziele kosten etwa so viel, wie sie sparen, oder tauschen Geld gegen Lieferquote und
+Zufriedenheit der Großkunden; Lager, Fuhrpark und Verteilzentrum sind Anschaffungen, die sich erst über viele Quartale
+(Fuhrpark bei hohem Frachtanteil nach rund 25 Quartalen) oder in Krisen rechnen. Hin und Her und Stichtagsspiele verlieren.
+„Schlank“ liegt +0,24 % über dem Autopiloten; davon +0,20 % stammen schon aus Stufe 1 (gleiche Messung mit
+`--set '{"firmScStage":1}'`: +0,196 %), dazu der vermiedene Verderb – offener Punkt für die Abstimmung des Standardbestands
+in Stufe 1 (Streuung steigt dabei nur leicht, 1,78 → 1,83 %). Fracht- und Preisindex schwanken je Welt; der Autopilot
+selbst driftet in Störungen, Verderb und Kapital um weniger als 0,02 % je Quartal.
+
 ### 5.1 Ziel
 
 Die Ware muss vom Lieferanten ins Werk und vom Werk zum Kunden: über Lager und Verteilzentren auf der Karte von

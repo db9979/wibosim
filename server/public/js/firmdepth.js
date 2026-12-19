@@ -328,7 +328,8 @@ export function initFirmDepth({ run }) {
       // Lieferkette Stufe 1: Autopilot je Bereich (Vorschläge mit Frist oder Ruhe: der Autopilot entscheidet sofort)
       const mode = a.dataset.mode;
       if (a.getAttribute('aria-pressed') === 'true') return;
-      if (mode === 'vorschlag' || await ask({ title: 'Einkauf in Ruhe stellen?', text: 'Der Autopilot entscheidet ab jetzt alles im Einkauf sofort nach seiner Empfehlung, auch die offenen Punkte. Ihr könnt jederzeit zurück auf Vorschläge.', ok: 'Ruhe einschalten', cancel: 'Abbrechen' })) run('firmScAuto', { area: a.dataset.area, mode }, mode === 'ruhe' ? 'Einkauf: Autopilot entscheidet.' : 'Einkauf: Vorschläge mit Frist.');
+      const lbl = a.dataset.area === 'logistik' ? 'Logistik' : 'Einkauf';
+      if (mode === 'vorschlag' || await ask({ title: `${lbl} in Ruhe stellen?`, text: `Der Autopilot entscheidet ab jetzt alles in der ${lbl === 'Logistik' ? 'Logistik' : 'Einkaufsabteilung'} sofort nach seiner Empfehlung, auch die offenen Punkte. Ihr könnt jederzeit zurück auf Vorschläge.`, ok: 'Ruhe einschalten', cancel: 'Abbrechen' })) run('firmScAuto', { area: a.dataset.area, mode }, mode === 'ruhe' ? `${lbl}: Autopilot entscheidet.` : `${lbl}: Vorschläge mit Frist.`);
     }
     else if (act === 'firmScSup') {
       // Lieferkette Stufe 1: Vertrag, Zweitlieferant, Sicherheitsbestand, Lieferantenwechsel
@@ -343,6 +344,21 @@ export function initFirmDepth({ run }) {
       } else if (op === 'switch') {
         if (await ask({ title: `Zu ${a.dataset.name} wechseln?`, text: `Der Wechsel kostet ${a.dataset.cost} aus dem Quartalsbudget. Ein laufender Rahmenvertrag wird für zwei Quartale beim neuen Lieferanten neu abgeschlossen; liegt der feste Preis über dem heutigen Terminpreis, wird der Unterschied für die Restlaufzeit abgelöst.`, ok: 'Wechseln', cancel: 'Abbrechen' })) run('firmScSupplier', { op, sup: a.dataset.sup, offer: a.dataset.offer }, `Gewechselt zu ${a.dataset.name}.`);
       }
+    }
+    else if (act === 'firmScLog') {
+      // Lieferkette Stufe 2: Wege, Spediteur, Fuhrpark, Lager, Zahlungsziele
+      const op = a.dataset.op;
+      if (a.getAttribute('aria-pressed') === 'true') return;
+      if (op === 'mode') { if (await ask({ title: `${a.dataset.leglabel}: ${a.dataset.label}?`, text: `${a.dataset.note ? `${a.dataset.note}. ` : ''}Der Unterschied der Frachtkosten wirkt sofort und dauerhaft auf das Gewinnniveau; längere Wege binden mehr Kapital und können die Lieferquote senken.`, ok: 'Umstellen', cancel: 'Abbrechen' })) run('firmScLogistics', { op, leg: a.dataset.leg, mode: a.dataset.mode }, `${a.dataset.leglabel}: ${a.dataset.label}.`); }
+      else if (op === 'carrier') { if (await ask({ title: `Zu ${a.dataset.name} wechseln?`, text: `Der Wechsel kostet ${a.dataset.cost} aus dem Quartalsbudget. Preis und Zuverlässigkeit des neuen Spediteurs gelten ab sofort.`, ok: 'Wechseln', cancel: 'Abbrechen' })) run('firmScLogistics', { op, offer: a.dataset.offer }, `Gewechselt zu ${a.dataset.name}.`); }
+      else if (op === 'fleet') {
+        const on = a.dataset.on === 'true';
+        if (await ask({ title: on ? 'Eigenen Fuhrpark anschaffen?' : 'Fuhrpark abgeben?', text: on ? `Die Anschaffung kostet ${a.dataset.cost} aus dem Quartalsbudget. Danach: Fracht −20 %, Diesel über die Energiepreise, keine Verspätung bei Streiks – aber laufende Kosten und mehr CO₂ als ein großer Spediteur.` : 'Ein Spediteur übernimmt wieder (Kontraktlogistik). Die Anschaffung ist bezahlt.', ok: on ? 'Anschaffen' : 'Abgeben', cancel: 'Abbrechen' })) run('firmScLogistics', { op, on }, on ? 'Eigener Fuhrpark angeschafft.' : 'Fuhrpark abgegeben.');
+      } else if (op === 'wh') {
+        const region = a.closest('li')?.querySelector('select.lg-reg')?.value ?? '';
+        if (await ask({ title: `${a.dataset.label} eröffnen?`, text: `Die Eröffnung kostet ${a.dataset.cost} (Kontraktlager außerhalb eurer Standorte +20 %) aus dem Quartalsbudget, dazu laufende Kosten im Gewinnniveau. Das Lager ist öffentlich auf der Karte zu sehen.`, ok: 'Eröffnen', cancel: 'Abbrechen' })) run('firmScLogistics', { op, kind: a.dataset.kind, region }, `${a.dataset.label} eröffnet.`);
+      } else if (op === 'whClose') { if (await ask({ title: `${a.dataset.name} schließen?`, text: 'Die Schließung kostet eine kleine Abschreibung; Sicherheitsbestände über der verbleibenden Kapazität werden gekürzt.', ok: 'Schließen', danger: true, cancel: 'Abbrechen' })) run('firmScLogistics', { op, id: a.dataset.id }, 'Lager geschlossen.'); }
+      else if (op === 'pay') { if (await ask({ title: `Zahlungsziel ${a.dataset.days} Tage bei ${a.dataset.name}?`, text: 'Ein längeres Zahlungsziel setzt Kapital frei (die Nettoschulden sinken), kostet aber einen Preisaufschlag und etwas Liefertreue. Ein kürzeres bindet wieder Kapital.', ok: 'Vereinbaren', cancel: 'Abbrechen' })) run('firmScLogistics', { op, sup: a.dataset.sup, days: Number(a.dataset.days) }, `Zahlungsziel ${a.dataset.days} Tage.`); }
     }
     else if (act === 'firmProdRename') {
       const v = await ask({ title: `${name} umbenennen`, text: '3 bis 40 Zeichen, ohne Zahlen, Links, echte Marken oder Orte. Der Name erscheint im Firmenporträt.', input: { label: 'Neuer Produktname', value: name }, ok: 'Umbenennen' });

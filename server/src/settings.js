@@ -454,7 +454,7 @@ const GAME_SCHEMA = {
   firmCtlLlm:        [true, { group: 'Spielerfirmen: Steuerung', label: 'Sprachmodell für Projektbeschreibungen und Berichte vom Investorentag (sonst Vorlagen)' }],
   // Lieferkette der Spielerfirmen (firmsc.js, scrules.js, scindex.js – docs/LIEFERKETTE.md Abschnitt 10)
   // Ausgeliefert ist Stufe 1 (Einkauf). Tests und Messskripte (NODE_ENV=test) laufen ohne – sie schalten sie gezielt ein.
-  firmScStage:       [process.env.NODE_ENV === 'test' ? 0 : 1, { group: 'Spielerfirmen: Lieferkette', label: 'Lieferkette der Spielerfirmen: höchste aktive Stufe (0 Produkte, 1 Einkauf, 2 Lager und Logistik, 3 Vertrieb, 4 Rollen)', unit: 'Stufe', min: 0, max: 4 }],
+  firmScStage:       [process.env.NODE_ENV === 'test' ? 0 : 2, { group: 'Spielerfirmen: Lieferkette', label: 'Lieferkette der Spielerfirmen: höchste aktive Stufe (0 Produkte, 1 Einkauf, 2 Lager und Logistik, 3 Vertrieb, 4 Rollen)', unit: 'Stufe', min: 0, max: 4 }],
   firmScPrices:      [process.env.NODE_ENV !== 'test', { group: 'Spielerfirmen: Lieferkette', label: 'Einkaufsindizes bewegen sich (aus = alle Preise üblich)' }],
   firmScSuccCarry:   [0.5, { group: 'Spielerfirmen: Lieferkette', label: 'Nachfolgeprodukt übernimmt so viel des restlichen Absatzes des Vorgängers', unit: 'Anteil', min: 0, max: 1 }],
   firmScQualityK:    [0.15, { group: 'Spielerfirmen: Lieferkette', label: 'Wirkung der Produktqualität auf die Zufriedenheit der Großkunden je Punkt über 60', unit: 'Punkte', min: 0, max: 0.5 }],
@@ -474,6 +474,13 @@ const GAME_SCHEMA = {
   firmScHoldK:       [0.0125, { group: 'Spielerfirmen: Lieferkette', label: 'Finanzierungspauschale auf Sicherheitsbestände je Quartal (nur vor Stufe 2)', unit: 'Anteil am Bestandswert', min: 0, max: 0.05 }],
   firmScSpotPrem:    [0.3, { group: 'Spielerfirmen: Lieferkette', label: 'Aufschlag beim Notkauf am Spotmarkt', unit: 'Anteil', min: 0, max: 1 }],
   firmScCrisisCover: [0.25, { group: 'Spielerfirmen: Lieferkette', label: 'Krise „Lieferengpass“: Kostenminderung bei voller Absicherung (gegenüber Standardverträgen normiert)', unit: 'Anteil', min: 0, max: 1 }],
+  // Stufe 2: Lager und Logistik, Kapitalbindung (docs/LIEFERKETTE.md Abschnitt 5)
+  firmScWhMax:       [3, { group: 'Spielerfirmen: Lieferkette', label: 'Höchstens so viele zusätzliche Lager und Verteilzentren je Firma', unit: 'Lager', min: 0, max: 8 }],
+  firmScFleetCost:   [0.3, { group: 'Spielerfirmen: Lieferkette', label: 'Anschaffung eines eigenen Fuhrparks', unit: 'Quartalsgewinne', min: 0, max: 2 }],
+  firmScOtifK:       [0.4, { group: 'Spielerfirmen: Lieferkette', label: 'Wirkung der Lieferquote auf die Zufriedenheit der Großkunden je Prozentpunkt über bzw. unter Branchenschnitt', unit: 'Punkte', min: 0, max: 1.5 }],
+  firmScEsgK:        [6, { group: 'Spielerfirmen: Lieferkette', label: 'Wirkung des Transport-CO₂ auf den Umweltwert (bei halbem CO₂ gegenüber der Branche)', unit: 'Punkte', min: 0, max: 15 }],
+  firmScWcSpread:    [0.02, { group: 'Spielerfirmen: Lieferkette', label: 'Kapitalkosten der Kapitalbindung: Aufschlag auf den Schuldzins', unit: 'je Jahr', min: 0, max: 0.1 }],
+  firmScWhFire:      [false, { group: 'Spielerfirmen: Lieferkette', label: 'Lagerbrand als seltenes Ereignis (sonst nur über die Spielleitung)' }],
   firmScVarShare:    [0.35, { group: 'Spielerfirmen: Lieferkette', label: 'Schwankungsbudget: höchstens so viel der Quartalsstreuung ersetzt die Lieferkette', unit: 'Anteil', min: 0, max: 0.6 }],
   // Spielerfirmen: Finanzierung vor dem Börsengang (firmmarket.js)
   firmPreFinance:    [true, { group: 'Spielerfirmen: Finanzierung', label: 'Vor dem Börsengang: Gewinnausschüttung an die Inhaber und Nachschuss von Einlagen' }],
