@@ -1505,3 +1505,18 @@ Spieler-Aktionen (in `firm.js actions`, REST und MCP über `server/actions.js`):
 9. Abschnitt 4.6: Erstes Ausfallereignis für Startups frühestens nach zwei Berichten – auch für Rivalen?
 10. Messwerte der Planquoten (`PLAN_L`) je Branche: einmal beim Bauen festschreiben oder bei jedem Start aus
     einer Kurzsimulation ableiten (genauer, aber langsamer)?
+
+### Entscheidungen zu den offenen Fragen (vor Stufe 0 festgelegt)
+
+Der Nutzer hat „0–4 durchziehen“ beauftragt; die offenen Punkte werden so entschieden (änderbar, falls er anders will):
+
+1. Preisklasse nur über Relaunch bzw. Nachfolger – kein nachträglicher Wechsel (weniger Hebel, weniger Missbrauch).
+2. Laufende Produkte werden beim Aufstieg nur in der Anzeige umgestellt, die Rechnung bleibt.
+3. „Produktion“ wird keine eigene Rolle in Stufe 4; Qualität und Ausschuss bleiben bei Technik und Einkauf. Spätere Stufe möglich.
+4. Material bleibt physisch über Lieferanten und Rahmenverträge abgesichert; die bestehende Finanz-Absicherung (`firmops.hedge`) bleibt wie sie ist.
+5. Handel zwischen Spielerfirmen: nur Vorprodukte und Transport, keine Endprodukte.
+6. Echte Schlagzeilen wirken nur bei eindeutiger Zuordnung zu einem Index.
+7. Werk und Lager sind auf der öffentlichen Karte sichtbar (wie die Standorte heute); Verträge, Lieferanten und Bestände nur für die Gründergruppe.
+8. Freischaltung nach Firmenstufe wie in Abschnitt 9 vorgeschlagen.
+9. Ja, auch Rivalen: erstes Ausfallereignis frühestens nach zwei Berichten.
+10. Planquoten werden beim Bauen per Messlauf festgeschrieben (Test prüft die Werte gegen eine Kurzsimulation).
