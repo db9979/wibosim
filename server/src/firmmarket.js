@@ -20,6 +20,7 @@ import { fixedDirty } from './mktbonds.js';
 function govOneOff(g, real) { g.gov?.applyOneOff?.(real / 1e9, 'subs'); }
 import { clamp, fmt, gauss, r2, rnd, uid, plural } from './util.js';
 import * as EXT from './firmplus.js';   // [Paket Strategie] Verantwortungs-Rating → Förderung
+import * as ACC from './firmacc.js';   // Schattenbuchhaltung: Anleihen mit Erlös und Rückzahlung
 
 const AMT = 'Ministerium für Wirtschaft Wiboriens';
 const BUY = 'Beschaffungsamt Wiborien';
@@ -232,6 +233,7 @@ export function issueBond(F, pf, s, face, term) {
   const n = pf.bonds.length + 1;
   const b = { id: uid(3), name: `${pf.name.replace(/\s+(AG|SE|Holding AG|Gruppe AG)$/, '')} ${String(coupon).replace('.', ',')} %-Anleihe ${n}`, face, coupon, term, issueDay: g.day, matDay: g.day + Math.round(term * Y(F)), lastCoupon: g.day, holders: {}, status: 'live', rating: RATINGS[s.fund.cr.n] };
   pf.bonds.push(b);
+  ACC.onBond(F, pf, 'issue', face * pf.scale);   // Schattenbuchhaltung: Erlös in die Kasse (heute ohne Erlös)
   F.logDecision(pf, { kind: 'bond', text: `Anleihe ausgegeben: ${fmt(face)} € (im Maßstab ${mio(face * pf.scale)}), Kupon ${String(coupon).replace('.', ',')} %, ${term} Jahre` });
   news(F, `${pf.name} begibt eine Anleihe: ${mio(face * pf.scale)}, Kupon ${String(coupon).replace('.', ',')} %, Laufzeit ${term} Jahre (Note ${b.rating}) – Mitspieler können über die Emissionsbank zeichnen`, 0, pf);
   F.touch();
@@ -288,6 +290,7 @@ function bondDay(F, pf) {
     if (g.day >= b.matDay) {
       for (const [pid, h] of Object.entries(b.holders)) pay(F, pid, pf, h.face, 'firmbond', `Rückzahlung ${b.name}`, h.face - h.cost);
       b.status = 'repaid';
+      ACC.onBond(F, pf, 'repay', b.face * pf.scale);   // Schattenbuchhaltung: Rückzahlung aus der Kasse
       b.holders = {};
       F.reindexBonds?.();
       F.logDecision(pf, { kind: 'bond', text: `${b.name} zurückgezahlt` });

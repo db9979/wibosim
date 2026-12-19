@@ -249,6 +249,15 @@ export class Credit {
   stocks() { return [...this.g.stocks.values()].filter((s) => s.kind === 'stock' && !s.delisted); }
   bonds(issuer = null) { return [...this.g.stocks.values()].filter((s) => s.kind === 'bond' && s.issuer && !s.delisted && (!issuer || s.issuer === issuer)); }
 
+  /**
+   * Schattenbuchhaltung der Spielerfirmen (firmacc.js, ab firmAcc 1): dieselbe Bewegung parallel ins Hauptbuch der Firma.
+   * Nur für Spielerfirmen (s.firm); liest nur, ändert nichts an Bilanz, Konsens oder Kurs. Computerfirmen: kein Aufruf.
+   */
+  #acc(kind, s, amount, extra) {
+    if (!s?.firm) return;
+    try { this.g.firm?.accHook?.(kind, s, amount, extra); } catch (e) { console.warn('[buchhaltung]', e.message); }
+  }
+
   /** ältere Spielstände: Bilanz und Rating beim Laden erzeugen */
   ensure(s) {
     if (s.kind !== 'stock' || !s.fund) return;
@@ -355,6 +364,7 @@ export class Credit {
       b.kd += (this.#marketKd(s) - b.kd) * 0.08;               // Refinanzierung: alte Kredite laufen aus, neue zum Marktzins
     }
     if (ctx) updatePbRef(s, coreValue(s, ctx));
+    if (s.firm) this.#acc('earnings', s, ni, { ev, div });
   }
 
   /** Kapitalerhöhung: Erlös erhöht Eigenkapital und Kasse */
@@ -364,6 +374,7 @@ export class Credit {
     b.eq += proceeds;
     if (b.bank) b.assets += proceeds;
     else { b.cash += proceeds; b.nd -= proceeds; b.debt = Math.max(0, b.nd + b.cash); }
+    if (s.firm) this.#acc('capital', s, proceeds);
   }
   /** Rückkauf: Kasse (oder neue Schulden) gegen eigene Aktien */
   onBuyback(s, cost) {
@@ -371,6 +382,7 @@ export class Credit {
     if (!b) return;
     b.eq -= cost;
     b.paid12 = (b.paid12 ?? 0) + cost;
+    if (s.firm) this.#acc('buyback', s, cost);
     if (b.bank) { b.assets -= cost; return; }
     b.nd += cost;
     const use = Math.min(cost, Math.max(0, b.cash - b.cashK * Math.max(0, ttm(b.ebitdaQ))));
@@ -387,6 +399,7 @@ export class Credit {
     if (!b || b.bank || !Number.isFinite(dNWC)) return 0;
     b.wc ??= { inv: 0, ar: 0, ap: 0, base: 0, delta: 0 };
     if (parts) for (const k of ['inv', 'ar', 'ap', 'base']) if (Number.isFinite(parts[k])) b.wc[k] = Math.round(parts[k]);
+    if (s.firm) this.#acc('wc', s, dNWC, { parts: parts ? { inv: b.wc.inv, ar: b.wc.ar, ap: b.wc.ap } : null });
     if (!dNWC) return 0;
     const cash0 = b.cash;
     b.nd += dNWC;
@@ -402,6 +415,7 @@ export class Credit {
     if (!b || !(amount > 0)) return;
     b.eq -= amount;
     b.paid12 = (b.paid12 ?? 0) + amount;
+    if (s.firm) this.#acc('payout', s, amount);
     if (b.bank) { b.assets -= amount; return; }
     b.nd += amount;
     b.cash = Math.max(0, b.cash - amount);
@@ -430,6 +444,7 @@ export class Credit {
     const b = bidder.fund?.bs, t = target.fund?.bs;
     if (!b) return;
     const total = price * target.shares;
+    if (bidder.firm) this.#acc('acq', bidder, total, { name: target.name });
     if (b.bank) { b.assets += total; return; }
     b.nd += total;
     b.debt = Math.max(0, b.nd + b.cash);
@@ -573,6 +588,7 @@ export class Credit {
       else {
         const cut = b.debt * (1 - R);
         b.eq += cut; b.debt -= cut; b.nd -= cut;
+        if (s.firm) this.#acc('sanierung', s, cut);
         b.kd = this.#marketKd(s);
       }
       f.streak = { yoy: 0, beat: 0, hit: 0 };

@@ -391,6 +391,22 @@ export async function loadFirmsAdmin() {
   const el = $('#firmsAdmin');
   if (el) el.innerHTML = firmsHtml();
 }
+/** Schattenbuchhaltung (firmacc.js, ab Stufe 1): Hauptbuch gegen heutige Bilanz je Firma */
+function accAdmHtml(f) {
+  const list = f.firms.filter((x) => x.acc);
+  if (!list.length) return f.accStage ? '<p class="muted small">Buchhaltung Stufe ' + int(f.accStage) + ': noch kein Hauptbuch eröffnet (spätestens zum nächsten Handelstag).</p>' : '';
+  const pair = (p) => (p ? `${mioA(p[0])}<small class="block muted">heute ${mioA(p[1])}${Math.abs(p[0] - p[1]) >= 1 ? ` · Δ ${mioA(p[0] - p[1])}` : ''}</small>` : '–');
+  const rows = list.map((x) => {
+    const a = x.acc, c = a.cmp;
+    return `<tr><td><b>${esc(x.symbol)}</b><small class="block muted">${esc(x.name)} · seit Tag ${int(a.opened)} · ${int(a.quarters)} ${plural(a.quarters, 'Abschluss', 'Abschlüsse')}</small></td>
+      <td class="num">${pair(c.eq)}</td><td class="num">${pair(c.cash ?? c.assets)}</td><td class="num">${pair(c.debt)}</td>
+      <td class="num">${mioA(c.av)}</td><td class="num">${mioA(c.nwc)}</td><td class="num">${a.N != null ? int(a.N) : '–'}</td>
+      <td class="small">${a.issues.length || a.err ? `<b class="down">${esc([...a.issues, ...(a.err ? [`${a.err} Fehler in Haken`] : [])].join('; '))}</b>` : 'in Ordnung'}${a.last ? `<small class="block muted">${esc(a.last.label ?? '')}: Ergebnis ${mioA(a.last.ni)}, Umsatz ${mioA(a.last.erl)}, Kasse ${mioA(a.last.kasse)}</small>` : ''}</td></tr>`;
+  }).join('');
+  return `<section class="adm-sec"><h3 class="adm-sec-h">Schattenbuchhaltung (Stufe ${int(f.accStage)})</h3>
+    <p class="muted small">Hauptbuch mit doppelter Buchführung neben der heutigen Rechnung – ohne Wirkung auf Kurs, Konsens und Bilanz. Eigenkapital muss gleich sein; Kasse, Schulden, Sachanlagen und Umlaufvermögen zeigen, wie die Firma mit echter Buchführung dastünde (docs/FIRMA-BUCHHALTUNG.md).</p>
+    <div class="scroll-x"><table><thead><tr><th>Firma</th><th class="num">Eigenkapital</th><th class="num">Kasse</th><th class="num">Schulden</th><th class="num">Sachanlagen</th><th class="num">Umlauf netto</th><th class="num">Mitarb.</th><th>Prüfung</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+}
 function firmsHtml() {
   const f = firms;
   const rows = f.firms.map((x) => `<tr><td><b>${esc(x.name)}</b><small class="block muted">${esc(x.symbol)} · ${esc(x.sector)} · gegründet ${(dl(x.foundedDay))}${x.ipoDay ? ` · Börse seit ${(dl(x.ipoDay))}` : ''}</small></td>
@@ -437,6 +453,7 @@ function firmsHtml() {
   return `<p class="small">Spieler gründen ab der eingestellten Stufe eigene Firmen (${goSet('corp', 'Einstellungen → Spielerfirmen')}). Diese Saison ${int(f.seasonUsed)} von ${int(f.maxPerSeason)} Gründungen, höchstens ${int(f.maxActive)} aktive Firmen${f.enabled ? '' : ' · <b>Gründungen abgeschaltet</b>'}.
     Beteiligungswert = Anteile × Kurs (vor dem Börsengang Buchwert) ÷ Maßstab. Beenden zahlt vor dem Börsengang den Buchwert abzüglich 5 % aus; notierte Firmen nimmt die Börse zum letzten Kurs vom Markt, die Gründer erhalten ihren Beteiligungswert.</p>
     ${tiles}
+    ${accAdmHtml(f)}
     ${f.firms.length ? `<div class="scroll-x"><table><thead><tr><th>Firma</th><th>Gründer</th><th>Stand</th><th class="num">Einlagen</th><th class="num">Beteiligungen</th><th class="num">Wert</th><th>Note</th><th class="num">Quartale</th><th class="num">Vertrauen</th><th class="num">Eigengesch.</th><th>Steuerung</th><th><span class="sr">Aktionen</span></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">Noch keine Spielerfirmen.</p>'}
     ${f.log.length ? `<h3 class="h4">Verlauf</h3><ul class="small">${f.log.map((l) => `<li>${(dl(l.day))}: ${esc(l.text)}</li>`).join('')}</ul>` : ''}`;
 }

@@ -16,6 +16,7 @@ import { milePoints } from './firmrules.js';
 import { SECTORS } from './world.js';
 import { RATINGS } from './ratings.js';
 import { clamp, fmt, gauss, r2, rnd, uid } from './util.js';
+import * as ACC from './firmacc.js';   // Schattenbuchhaltung: Vergütung und Lobby als Aufwand
 
 export const AUTHORITY = 'Börsenaufsicht Wiborien';
 const PAPER = 'Börsenzeitung';
@@ -322,7 +323,7 @@ export function agmApply(F, m, s, results) {
     const pay = it('pay').pay;
     const founder = g.players.get(pf.owner);
     if (founder && pay > 0) {
-      g.econ.revalue(() => g.credit?.onPayout(s, pay * pf.scale));
+      g.econ.revalue(() => ACC.asBook(() => g.credit?.onPayout(s, pay * pf.scale), { why: 'verguetung', konto: 'PERS' }));   // Schattenbuchhaltung: Personalaufwand
       F.cashNote?.(pf, 'verguetung', -pay * pf.scale);
       founder.cash += pay;
       g.recordFill({ ts: g.clock.now(), owner: founder.id, account: founder.id, symbol: pf.symbol, side: 'pay', qty: 0, price: 0, fee: 0, realized: pay, kind: 'firm', cash: pay });
@@ -357,7 +358,7 @@ export function lobbyPay(F, pf, { title, dir, sector }) {
   const s = F.stockOf(pf);
   if (!s?.fund?.bs) throw new Error('Firma nicht gefunden');
   const cost = Math.max(0, M.LOBBY_COST * Math.max(0, s.fund.bs.eq));
-  const pay = () => { g.credit?.onPayout(s, cost); F.cashNote?.(pf, 'lobby', -cost); };
+  const pay = () => { ACC.asBook(() => g.credit?.onPayout(s, cost), { why: 'lobby', konto: 'SBA' }); F.cashNote?.(pf, 'lobby', -cost); };
   if (pf.status === 'listed') g.econ.revalue(pay); else pay();
   pf.rep = clamp((pf.rep ?? 60) - 5, 0, 100);
   const entry = { day: g.day, ts: Date.now(), firm: pf.id, name: pf.name, symbol: pf.symbol, founder: pf.ownerName, title, dir, sector, cost: Math.round(cost), costPlayer: r2(cost / pf.scale) };

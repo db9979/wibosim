@@ -271,3 +271,113 @@ Spielerbanken mit vereinfachter Bankbilanz; Computerfirmen unverändert; Töchte
 3. Steuer-Hochrechnung aller E-Kosten.
 4. Fixkosten in € mit Kostenindex, nicht mit E mitwachsend (Drift wird gemessen).
 5. Spielerbanken mit vereinfachter Bankbilanz.
+
+## 13. Umsetzung E0/E1
+
+### E0 – Rechenkern (keine Spielwirkung)
+
+- `server/src/accrules.js` (rein): Kontenrahmen aus 3.1 mit Gruppe, Bilanzgruppe und Kapitalflussklasse; Ursachen
+  (`WHY` = Schlüssel der Gewinnbrücke plus eigene); Aufwands- und Ertragskonto je Ursache; Branchentabelle aus 6
+  (`BRANCH`, Faktoren `firmAccPersK`, `firmAccWageK`); `sectorParams` (Material-, Energie-, Logistikanteil, Stückpreis,
+  Tage aus `scrules`/`firmrules`, Regionsfaktoren); `planGuv(drv)` als reine Funktion der Treiber; `calibrate` (Schritte
+  1–9, Rundungsrest in KAL, Plan-NI = E auf 1e-9); `taxOf`/`ebtFor` (25 % mit Verlustvortrag und Umkehrung);
+  `openingBalance` und `openingPlan` (Eröffnung aus heutigen Werten, Nutzungsdauer auf 12–80 Quartale begrenzt).
+- `server/src/firmacc.js`: `post(acc, e)` mit Prüfungen (endlich, Σ = 0, bekannte Konten und Ursache, Art; Kasse braucht
+  eine Klasse, die übrigen Zeilen müssen zu ihr gehören; Buchungen ohne Kasse je Klasse ausgeglichen; Abschluss nur
+  GuV ↔ EK; Eröffnung nur ins leere Hauptbuch). Hilfen `cash`, `accrue`, `capex` (Anlagenspiegel, wahlweise über
+  `FK_INV`), `depreciate`, `dispose`, `sellAv`, `provision`/`release`, `declareDividend`/`payDividend`, `treasury`.
+  `closeQuarter`: Steuern mit Verlustvortrag, Berichte (GuV, Bilanz, Kapitalfluss direkt und indirekt, Brücken je
+  Ursache), Ergebnisverwendung GuV → `EK_ERG` → `EK_GRL`. `check`: Invarianten aus 3.5. Journal verdichtet: Quartalszeilen
+  je Konto|Ursache|Art, letzte 40 Buchungen, 12 Berichte, Anlagenspiegel höchstens 24 Posten.
+- Vorzeichen: Salden „Soll positiv“ (Aktiva/Aufwand +, Passiva/Erträge −); `val()` rechnet in die übliche Darstellung um.
+- Ergänzte Konten: `VB_DIV` (erklärte Dividende, Klasse Finanzierung – sonst wichen direkte und indirekte
+  Kapitalflussrechnung bei der Dividende voneinander ab), `BK_KRED`/`BK_EINL` (vereinfachte Bankbilanz).
+  Abschreibungen gehören in der indirekten Rechnung zu den Investitionen (sie mindern Anlagen); Abgangsergebnisse
+  laufen über `AFA`, damit jede Buchung klassenrein bleibt.
+- Einstellungen (Gruppe „Spielerfirmen: Buchhaltung“): `firmAcc` (0–5), `firmAccPersK`, `firmAccWageK`, `firmAccKalMin`.
+- Tests: `accrules.test.js` (Kontenrahmen, Steuern, Plan-GuV, Kalibrierung 15 Branchen × 4 Verschuldungsprofile ×
+  3 Kapitalgrößen × Gründung/eingeschwungen, Beispiel Industrie), `firmacc.test.js` (Prüfungen, 5 geseedete Folgen über
+  je 8 Quartale: Σ = 0, Aktiva = Passiva, Kapitalfluss direkt = indirekt = ΔKasse, Steuern, Treasury, Anlagen).
+
+Beispiel Industrie (Test „Beispiel Industrie nachgerechnet“): E = 1 Mio. €, Marge 8 % → Umsatz 12,5 Mio. €;
+EBT 1,333 Mio., EBIT 1,433 Mio. (Zinsen 0,1 Mio.), AfA 0,4 Mio. → Kosten vor AfA 10,667 Mio. Anteile 0,55 + 0,10 + 0,06
++ 0,26 = 0,97 > 0,92, also je × 0,92/0,97; KAL genau 8 % = 0,853 Mio.; Personal 2,63 Mio. je Quartal → rund 155
+Mitarbeitende bei 68.000 € Jahreslohn; 1.923 Baugruppen zu 6.500 €; Plan-NI = 1,000 Mio. €.
+
+### E1 – Schattenbuchhaltung (keine Wirkung auf Kurs, Konsens, Kasse, Bilanz)
+
+- Ab `firmAcc ≥ 1` (Vorgabe im Betrieb 1, in Tests 0) eröffnet `ACC.ensureAll` beim Laden, zu Beginn des Tageslaufs und
+  bei der Gründung (nach `firm.setupNow`) ein Hauptbuch `pf.acc` je aktiver Firma: Kasse, Finanzschulden (laufende
+  Anleihen nach `FK_ANL` umgegliedert), Umlaufvermögen (Lieferkette: `bs.wc`, sonst aus Tagen) und Eigenkapital
+  (gezeichnetes Kapital 1 € je Aktie, Kapitalrücklage bis zu den Einlagen, Rest Gewinnrücklagen) wie heute, Sachanlagen
+  als Saldo. Treiber kalibriert auf die wahre Erwartung (Konsens ohne Prognose-Aufschlag).
+- Haken (nur Spielerfirmen, ziehen keinen Zufall, schreiben nur `pf.acc`): `credit.onEarnings` → Abschluss im Schatten;
+  `onPayout` (Steuerung über `firmops.book` als Aufwand je Ursache, Vergütung als Personal, Lobby als sonstiger Aufwand,
+  sonst Ausschüttung), `onCapitalIncrease` (Steuerung als Ertrag, sonst Einlage), `onBuyback` (eigene Anteile),
+  `onWorkingCapital` (Bestände wie `bs.wc`, Geldteil über die Kasse, Basis gegen Sachanlagen umgegliedert),
+  `onAcquisition` (Kaufpreis über Bankkredit, Geschäftswert 40 Quartale), Schuldenschnitt; `firminfo.track` setzt die
+  Ursache und merkt Änderungen des Gewinnniveaus (nur gemerkt, keine Buchung); `firm.onDividend` zahlt die erklärte
+  Dividende am Ex-Tag; Firmenanleihen buchen Erlös und Rückzahlung (heute ohne Erlös), Kupons über `book` als Zinsen.
+- Abschluss im Schatten: Das Ergebnis des Quartals trifft genau heutigen Quartalsgewinn plus schon gebuchte Kosten und
+  Erträge (Steuer über `ebtFor` mit Verlustvortrag), daher Eigenkapital des Hauptbuchs = `bs.eq` zu jedem Zeitpunkt. Die
+  Zusammensetzung kommt aus der Plan-GuV (wahre Erwartung, echte Abschreibungen aus dem Anlagenspiegel, Zinsen auf die
+  Finanzschulden des Hauptbuchs zum Schuldzins der Bilanz); die Überraschung als Mengenabweichung im Stammgeschäft
+  (Deckungsbeitrag, höchstens −80 % Umsatz, Rest KAL). Ersatzinvestitionen = AfA × (1 + g/4); Umlaufvermögen aus Tagen
+  ohne Lieferkette; Treasury: Mindestkasse 15 % des Quartalsumsatzes über die Kreditlinie (Rahmen max(Umsatz, 25 % EK),
+  darüber Bankkredit), Überschuss tilgt die Linie. Das Verschuldungsziel (Hebel „Verschuldung“) bildet der Schatten
+  bewusst nicht nach – das kommt mit der Treasury in E2.
+- Diagnose: Abschnitt `firmenBuchhaltung` (Bilanz des Hauptbuchs, Abgleich, Befunde, Größe). Admin → Spielerfirmen:
+  Tabelle „Schattenbuchhaltung“ (EK, Kasse, Schulden Schatten gegen heute mit Δ, Sachanlagen, Umlauf, Mitarbeitende,
+  Prüfung). Soak: Prüfung „Schattenbuchhaltung der Spielerfirmen“ in `invchecks` (aktiv ab `firmAcc ≥ 1`; die
+  Prüf-Simulation läuft mit `firmAcc: 1`).
+- Tests `firmaccshadow.test.js`: zwei gleiche Läufe mit fester Zufallsfolge (zwei Startups, Förderung, Projekt,
+  Nachschuss, Börsengang, Dividende, Anleihe, Rückkauf) mit `firmAcc` 0 und 1 – Kurs, innerer Wert und Fundamentaldaten
+  aller Aktien (Computerfirmen eingeschlossen) und der Schattenaktien bitgleich; an jedem Tag Invarianten und EK = `bs.eq`;
+  Eröffnung im laufenden Spiel ändert nichts außer `pf.acc`; Hauptbuch übersteht einen Neustart.
+- `scripts/cryptovol.mjs`: `LIVE_DEFAULTS.firmAcc = 1` (Live-Vorgabe, von `settings-defaults.test.js` verlangt).
+
+### Messung (scripts/accsim.mjs, Seed 7, 8 Firmen, 8 Quartale, Lieferkette Stufe 2, 2 notiert)
+
+| Firma | Branche/Verschuldung | Kasse Schatten / heute | Schulden Schatten / heute | EK | Sachanlagen | Umlauf netto |
+|---|---|---|---|---|---|---|
+| KIES | industry/niedrig (notiert) | 61,3 / 5,2 | 0 / 15,1 | 83,9 | 0,0 | 23,1 |
+| LIND | tech/schuldenfrei (notiert) | 153,0 / 12,0 | 0 / 1,1 | 200,8 | 42,4 | 6,0 |
+| MOOR | consumer/mittel | 59,4 / 5,2 | 0 / 41,5 | 91,5 | 17,0 | 15,5 |
+| TANN | energy/mittel | 128,1 / 10,1 | 0 / 87,5 | 191,7 | 48,0 | 16,9 |
+| ULME | pharma/niedrig | 77,5 / 7,2 | 0 / 21,8 | 117,0 | 20,3 | 20,0 |
+| ERLE | health/niedrig | 37,1 / 2,4 | 0 / 8,8 | 57,0 | 12,4 | 7,8 |
+
+(Mio. Firmen-€ nach Quartal 8; SAND logistics/hoch und WEID materials/hoch gingen im heutigen Modell an Tag 57 bzw. 49 in die Insolvenz – mit heute 4,8 bzw. 6,7 Mio. Kasse und 64 Mio. Schulden, im Schatten mit 41,7 bzw. 49,2 Mio. Kasse ohne Schulden.)
+
+- Eigenkapital: Schatten = heute auf den Cent (größte Abweichung 0,00 €), keine Befunde der Invarianten, keine Fehler.
+- Kasse: Schatten im Mittel um 63 % des EK höher (59–70 %). Die heutige Kassenformel (`cashK × EBITDA`) setzt die
+  Startkasse (60 % der Einlage) schon zum ersten Bericht auf rund 5–25 % des EK herab; das Geld verschwindet ohne
+  Gegenbuchung.
+- Schulden: heute im Mittel 24 % des EK mehr Finanzschulden (Verschuldungsziel läuft halb aufs Ziel), im Schatten keine.
+- Nettofinanzposition: Schatten +69 % des EK, heute −18 %. „Übriges Vermögen“ (EK − Kasse + Schulden) heute 118 % des EK
+  ohne Gegenstand; im Hauptbuch stehen dafür nur Sachanlagen + Umlauf von 32 %. Das ist das unsichtbare Anlagevermögen
+  des heutigen Modells – rund 86 % des EK.
+- Eröffnung: rohe Nutzungsdauer aus `daRate` 9–29 Quartale; drei von acht Firmen lagen unter 12 und wurden begrenzt.
+  Bei Industrie mit Lieferkette frisst das Umlaufvermögen (Basis aus `firmlog`) die Sachanlagen auf (Saldo ≈ 0).
+- Größe: Hauptbuch Ø 18,7 KB je Firma (höchstens 20,3 KB) nach 8 Quartalen, wächst nicht weiter (verdichtet).
+- Tagestakt (accsim, 8 Firmen): 184 ms ohne, 191 ms mit Hauptbuch je Handelstag (+4 %, in der Messstreuung bei
+  paralleler Last); `tickbench` ohne Spielerfirmen unverändert (Median 2,21 → 2,27 ms je Takt).
+
+### Offene Punkte für E2
+
+1. Treasury mit Verschuldungsziel: Laufzeitkredit bis `levT × EBITDA`, Tilgung, Kreditlinie mit Rahmen und Kosten;
+   sonst bleibt der Hebel „Verschuldung“ ohne Bilanzwirkung, und die Note driftet (Risiko 10).
+2. Startkasse: Mit `syncFromLedger` stünde die Firma mit 60–70 % des EK als Kasse da (heute 5–25 %). Bewertung (NFP-Brücke,
+   `nfpRef` = Startkasse) und Note (Nettoschulden/EBITDA) müssen darauf kalibriert werden, sonst springen Wert und Note.
+3. Sachanlagen der Gründung: `START_CASH` 0,6 lässt nur 40 % für Anlagen und Umlauf; mit Lieferkette bleibt bei Industrie
+   kaum Anlagevermögen. Vorschlag: Gründungsinvestition als echte Capex-Buchung (Werk, Lager) statt Saldo.
+4. Nutzungsdauer: `daRate` ergibt für Startups teils unter 12 Quartale; AfA-Plan aus Anlagenarten (Werk 80, Lager 40,
+   Fuhrpark 24 Quartale) statt aus der Rate.
+5. Ersatzinvestitionen und Umlauf aus Tagen sind Annahmen des Schattens; in E2 aus Entscheidungen (Standorte, Lager,
+   Fuhrpark, Langzeitprojekte als Capex) und aus der Lieferkette.
+6. Steuern des Vorquartals werden zum nächsten Abschluss gezahlt; Zinsen sofort. In E2 Zahlungstermine (Steuer
+   vierteljährlich, Kupon am Kupontag) und Kassenbrücke aus dem Journal statt `cashNote`.
+7. Insolvenzen: SAND und WEID (Verschuldung „hoch“) endeten im heutigen Modell, obwohl sie im Schatten viel Kasse hielten –
+   ein Hinweis, wie stark die heutige Kassenformel Firmen mit hohem Verschuldungsziel schwächt; in E2 mitmessen.
+8. Spielerbanken: vereinfachte Bankbilanz (Kundenkredite folgen der Bilanzsumme, Einlagen gleichen aus) ist nur ein
+   Abbild; Zinsüberschuss und Eigenkapitalquote in E2 genauer.
