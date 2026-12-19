@@ -69,6 +69,7 @@ import { Delist } from '../delist.js';
 import { Spinoff } from '../spinoff.js';
 import { Merger } from '../merger.js';
 import { NpcProducts } from '../npcproducts.js';
+import { ScIndex } from '../scindex.js';   // Einkaufsindizes der Lieferkette (docs/LIEFERKETTE.md 2.3)
 import { NpcGuide } from '../npcguide.js';
 import { NpcRss } from '../npcrss.js';
 import { Splits } from '../splits.js';
@@ -177,6 +178,7 @@ export function load(g) {
   g.npcProd = new NpcProducts(g, meta.npcProd);   // Produkte & Forschung der Computerfirmen (npcproducts.js)
   g.npcRss = new NpcRss(g, meta.npcRss);           // Firmenmeldungen aus echten Nachrichten (npcrss.js)
   // Logo-Pool für Börsenneulinge (alte Spielstände: gelistete Neulinge bekommen beim Laden einmalig eine Marke)
+  g.scIndex = new ScIndex(g, meta.scIndex);         // Einkaufsindizes der Lieferkette (scindex.js), vor den Spielerfirmen
   g.firm = new Firms(g, meta.firm);                 // Spielerfirmen (firm.js): vor dem Logo-Pool (reservierte Kürzel)
   g.marks = new MarkPool(g, meta.marks);
   g.marks.migrate();
@@ -412,7 +414,7 @@ export function metaSnapshot(g, { split = false } = {}) {
     econ: { cbExpect: g.econ.cbExpect, cbAt: g.econ.cbAt, lastDecision: g.econ.lastDecision, cascades: g.econ.cascades, newsTone: g.newsBudget?.tone ?? {} },
     assets: { foreignRate: g.assets.foreignRate }, corp: g.corp.snapshot(), credit: g.credit.snapshot(), gov: g.gov.snapshot(),
     pol: g.pol.snapshot(), bat: g.bat.snapshot(), prog: g.prog.snapshot(),
-    clubs: g.clubs.snapshot(), tour: g.tour.snapshot(), evt: g.evt.snapshot(), rivals: g.rivals.snapshot(), ipo: g.ipo.snapshot(), firm: g.firm.snapshot(), delist: g.delist.snapshot(), splits: g.splits.snapshot(), chronicle: g.chronicle.snapshot(), spinoff: g.spinoff.snapshot(), merger: g.merger.snapshot(), npcProd: g.npcProd.snapshot(), npcRss: g.npcRss.snapshot(), marks: g.marks.snapshot(), agm: g.agm.snapshot(), review: g.review.snapshot(), predict: g.predict.snapshot(), after: g.after.snapshot(), analyses: g.analyses.snapshot(), causes: g.causes.snapshot(), wibo: g.wibo?.snapshot(), pop: g.pop.snapshot(), energy: g.energy.snapshot(), press: g.press.snapshot(), firmPress: g.firmPress.snapshot(), watchAlerts: g.watchAlerts.snapshot(), mktai: g.mktai.snapshot(),
+    clubs: g.clubs.snapshot(), tour: g.tour.snapshot(), evt: g.evt.snapshot(), rivals: g.rivals.snapshot(), ipo: g.ipo.snapshot(), firm: g.firm.snapshot(), delist: g.delist.snapshot(), splits: g.splits.snapshot(), chronicle: g.chronicle.snapshot(), spinoff: g.spinoff.snapshot(), merger: g.merger.snapshot(), npcProd: g.npcProd.snapshot(), scIndex: g.scIndex?.snapshot() ?? null, npcRss: g.npcRss.snapshot(), marks: g.marks.snapshot(), agm: g.agm.snapshot(), review: g.review.snapshot(), predict: g.predict.snapshot(), after: g.after.snapshot(), analyses: g.analyses.snapshot(), causes: g.causes.snapshot(), wibo: g.wibo?.snapshot(), pop: g.pop.snapshot(), energy: g.energy.snapshot(), press: g.press.snapshot(), firmPress: g.firmPress.snapshot(), watchAlerts: g.watchAlerts.snapshot(), mktai: g.mktai.snapshot(),
     ex: { nextCondId: g.ex.nextCondId, marketHaltLevel: g.ex.marketHaltLevel }, derivs: g.derivs.snapshot(), indices: g.indices.snapshot(),
     career: g.career?.snapshot() ?? null,   // Jahresmeister, Saisonende-Hinweis (career.js)
     exp: g.exp.snapshot(),   // Leserbriefe (letters.js)

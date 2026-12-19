@@ -14,6 +14,7 @@ import { PLUS_SUBS, plusTabHtml, plusTilesHtml } from './firmplus.js';   // [Pak
 import { growthTabHtml, growthTileHtml, longProjHtml } from './firmgrowth.js';   // Wachstum über Saisons
 import { netPartnerHtml } from './firmnet.js';   // Mentoring, Liefernetz, Hinweis Wirtschaftsrat
 import { anlassHtml, bankHtml, pickHtml, riskAct } from './firmrisk.js';   // Vorstandsanlässe, Bank und Preisrisiko, Stufenwahl
+import { succSelectHtml } from './firmsc.js';   // Lieferkette: Projekt als Nachfolger eines Produkts
 
 // Bereiche (Cockpit + Bereiche): Übersicht ist das Cockpit; die übrigen Bereiche bündeln die früheren Reiter. Alte
 // Reiter-Schlüssel (Posteingang, Lesezeichen) bleiben als Aliase gültig.
@@ -197,6 +198,7 @@ function projectsHtml(f, cat) {
     ${f.isFounder ? `<h3 class="h4 firm-proj-new">Neues Projekt starten</h3><form id="firmProjForm" class="firm-form"><div class="row2">
       <div class="field"><label for="fpSize">Umfang</label><select id="fpSize">${opt(cat.sizes, 'mittel', (x) => (x.short ? `${x.label} – ${x.short}` : x.label))}</select></div>
       <div class="field"><label for="fpBudget">Budget</label><select id="fpBudget">${opt(cat.budgets, 'normal', (x) => `${x.label} – ${x.short}`)}</select></div></div>
+      ${succSelectHtml(f)}
       ${stageDaysHtml(f, cat)}
       <p class="small muted">Rechnerischer Wert bei normalem Budget – möglicher Ertrag mal Erfolgschance aller Stufen, minus erwartete Kosten: ${evs}. Ein großes Projekt muss der Aufsichtsrat genehmigen, wenn es einen gibt.</p>
       <div class="row-actions"><button type="submit" class="btn"${c.projects.length >= c.projMax ? ' disabled' : ''}>Projekt starten</button></div></form>` : onlyFounder(f)}
@@ -452,7 +454,7 @@ export function initFirmCtl({ run, render, reloadCompany, goArea }) {
     // Werte sofort festhalten: Während der Rückfrage kann die Seite im Hintergrund neu zeichnen und die Auswahl zurücksetzen
     const snap = Object.fromEntries([...(t.elements ?? [])].filter((x) => x.id).map((x) => [x.id, x.value]));
     const val = (id) => (id in snap ? snap[id] : $(`#${id}`)?.value);
-    if (t.id === 'firmProjForm') { e.preventDefault(); const size = val('fpSize'), budget = val('fpBudget'); run('firmProject', { op: 'start', size, budget }, (r) => { const p = fv(r)?.ctl?.projects?.at(-1); return p ? `Projekt „${p.name}“ gestartet (${p.size ?? size})${Number.isFinite(p.stageEnd) ? ` – erste Entscheidung am ${dayLbl(p.stageEnd, { year: false })}` : ''}.` : 'Projekt gestartet.'; }); }
+    if (t.id === 'firmProjForm') { e.preventDefault(); const size = val('fpSize'), budget = val('fpBudget'), succOf = val('fpSucc') || null; run('firmProject', { op: 'start', size, budget, ...(succOf ? { succOf } : {}) }, (r) => { const p = fv(r)?.ctl?.projects?.at(-1); return p ? `Projekt „${p.name}“ gestartet (${p.size ?? size})${Number.isFinite(p.stageEnd) ? ` – erste Entscheidung am ${dayLbl(p.stageEnd, { year: false })}` : ''}.` : 'Projekt gestartet.'; }); }
     else if (t.classList.contains('firm-proj-f')) { e.preventDefault(); run('firmProject', { op: 'budget', id: t.dataset.id, budget: t.querySelector('select').value }, 'Projektbudget geändert – gilt ab der nächsten Stufe.'); }
     else if (t.classList.contains('firm-bid-f')) { e.preventDefault(); const bid = t.querySelector('select').value; if (await ask({ title: 'Angebot abgeben?', text: 'Nach der Vergabe werden alle Angebote veröffentlicht. Kostenabweichungen gehen zulasten der Firma.', ok: 'Abgeben' })) run('firmBid', { id: t.dataset.id, bid }, 'Angebot abgegeben.'); }
     else if (t.id === 'firmStaffForm') { e.preventDefault(); run('firmStaff', { wage: val('fsWage') }, (r) => { const st = fv(r)?.ctl?.staff; return st ? `Lohnniveau geändert – Stimmung ${int(st.mood)} (${st.moodText}).` : 'Lohnniveau geändert.'; }); }

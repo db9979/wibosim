@@ -56,6 +56,7 @@ import * as NET from './firmnet.js';   // Einfluss statt Geld: Wirtschaftsrat, M
 import * as RK from './firmrisk.js';   // Risiko: Zinsaufschlag, Kreditauflagen und Bankgespräch, Preisschocks (BALANCING 36)
 import * as AN from './firmanlass.js';   // Vorstandsanlässe: wöchentliche Dilemmata mit Frist bis zum Abend (BALANCING 36)
 import * as DL from './firmdaily.js';   // Tageszahlen: Umsatz, Kosten und Ergebnis je Handelstag (nur Gründergruppe)
+import * as SC from './firmsc.js';   // Lieferkette (docs/LIEFERKETTE.md): Stufe 0 Produkte mit Stückrechnung, Entscheidungen, Abweichungsrechnung
 import { clamp, cleanText, fmt, r2, rnd, uid } from './util.js';
 import { markPrice } from './offex.js';   // Bewertungskurs der Beteiligung (abends Mitte des Market Makers)
 import { SITZ_LISTE } from '../public/js/art/places.js';   // Firmensitze in Wiborien (Gründung, Bots)
@@ -125,6 +126,8 @@ export class Firms {
     this.legacy = LEG.init(this, st.legacy);
     /** Wirtschaftsrat, Mentoring, Liefernetz (firmnet.js) */
     this.net = NET.init(this, st.net);
+    /** Lieferkette: Salz des festen Zufalls, Wochenzähler (firmsc.js) */
+    this.sc = SC.init(this, st.sc);
     /** Symbol der Firma, deren Quartalszahlen gerade laufen (die Neubewertung übernimmt dann economy.js) */
     this.inRep = null;
     try { C.registerLlm(g); } catch { /* ohne Sprachmodell */ }
@@ -166,7 +169,7 @@ export class Firms {
       const s = this.sh.get(pf.id);
       if (s) pf.shadow = { ...pf.shadow, fund: s.fund, shares: s.shares, last: s.last, vol: s.vol };
     }
-    return { list: this.list, seasonCount: this.seasonCount, log: this.log.slice(0, MAX_HIST), fame: this.fame, tenders: this.tenders, subsSeason: this.subsSeason, plus: this.plus, legacy: this.legacy, net: this.net, league: this.league.snapshot() };
+    return { list: this.list, seasonCount: this.seasonCount, log: this.log.slice(0, MAX_HIST), fame: this.fame, tenders: this.tenders, subsSeason: this.subsSeason, plus: this.plus, legacy: this.legacy, net: this.net, sc: this.sc, league: this.league.snapshot() };
   }
   #shiftDays(d) {
     for (const pf of this.list) {
@@ -190,6 +193,7 @@ export class Firms {
       EXT.shiftDays(pf, d);   // [Paket Strategie]
       GR.shiftDays(pf, d);   // Wachstum über Saisons
       RK.shiftDays(pf, d); AN.shiftDays(pf, d);   // Bankgespräch, Vorstandsanlässe
+      SC.shiftDays(pf, d);   // Lieferkette: Fristen, Protokoll
     }
     X.shiftDays(this, d);
     EXT.shiftAll(this, d);
@@ -723,6 +727,7 @@ export class Firms {
     try { X.quarter(this, pf, s); } catch (e) { console.warn('[firma/markt]', pf.id, e.message); }
     // Tiefe: Produkte, Schlüsselpersonen, Marktanteil, Meilensteine, Synergien aus Zukäufen (firmdepth.js, firmbuy.js)
     try { D.quarter(this, pf, s); BUY.quarter(this, pf, s); } catch (e) { console.warn('[firma/tiefe]', pf.id, e.message); }
+    try { SC.quarter(this, pf, s); } catch (e) { console.warn('[firma/lieferkette]', pf.id, e.message); }   // Abweichungsrechnung, Einmalanteile
     EXT.quarter(this, pf, s);   // [Paket Strategie] Tarifrunde, Ausland, Töchter, Verantwortungs-Rating (fängt Fehler selbst)
     GR.quarter(this, pf, s);   // Langzeitprojekte und Firmenstufe (fängt Fehler selbst)
     try { I.reportEnd(this, pf, s, q); } catch (e) { console.warn('[firma/info]', pf.id, e.message); }
@@ -790,6 +795,7 @@ export class Firms {
         if (pf.status !== 'closed') I.day(this, pf);   // Fristen melden, Zwischenstand
         if (pf.status !== 'closed') EXT.day(this, pf);   // [Paket Strategie]
         if (pf.status !== 'closed') AN.day(this, pf);   // Vorstandsanlass: Frist, neuer Anlass
+        if (pf.status !== 'closed') SC.day(this, pf);   // Lieferkette: fällige Entscheidungen (Autopilot)
       } catch (e) { console.warn('[firma]', pf.id, e.message); }
       // Einladungen verfallen nach einem Quartal
       const before = pf.invites.length;
@@ -801,6 +807,7 @@ export class Firms {
     // Schritt C: Anleihen, Aufsichtsrat, Ausschreibungen
     try { X.dayAll(this); } catch (e) { console.warn('[firma/markt]', e.message); }
     try { D.dayAll(this); BUY.dayAll(this); } catch (e) { console.warn('[firma/tiefe]', e.message); }
+    try { SC.dayAll(this); } catch (e) { console.warn('[firma/lieferkette]', e.message); }   // Wochenzusammenfassung
     P1.dayAll(this);   // Paket 1: Patente, Großkunden, Aktionärsanträge, Telefonkonferenz
     EXT.dayAll(this);   // [Paket Strategie] Wechselkurse, Zölle, Grünfonds
     try { this.league.newDay(); } catch (e) { console.warn('[firma/liga]', e.message); }   // Vorkaufsvorsprung: Fristen (firmleague.js)
@@ -1228,7 +1235,7 @@ export class Firms {
     try { NET.onClose(this, pf, reason); } catch (e) { console.warn('[firma/netz]', e.message); }   // Lieferausfall begrenzt, Mentoring endet
     // Schritt C: Anleihegläubiger (Insolvenzverfahren), Partnerverträge, offene Krise und Absicherungen
     try { X.onClose(this, pf, reason); } catch (e) { console.warn('[firma/ende]', e.message); }
-    try { D.onClose(this, pf); BUY.onClose(this, pf); } catch (e) { console.warn('[firma/ende]', e.message); }
+    try { D.onClose(this, pf); BUY.onClose(this, pf); SC.onClose(this, pf); } catch (e) { console.warn('[firma/ende]', e.message); }
     EXT.onClose(this, pf);   // [Paket Strategie] Grünfonds-Bestand verfällt
     pf.crisis = null; pf.hedges = []; pf.projects = [];
     if (this.sh.has(pf.id)) {
@@ -1299,6 +1306,8 @@ export class Firms {
   shareRows(sector) { return D.shareRows(this, sector); }
   buyDone(o) { return BUY.done(this, o); }
   product(p, o) { return D.product(this, p, o); }
+  scDecide(p, o) { return SC.decide(this, p, o); }   // Lieferkette: Entscheidung (firmsc.js)
+  scAuto(p, o) { return SC.setAuto(this, p, o); }
   keyPerson(p, o) { return D.key(this, p, o); }
   buyFirm(p, o) { return BUY.buy(this, p, o); }
   adminBuyStop(id) { const r = BUY.adminStop(this, id); this.#note(`Spielleitung: ${r.label} gestoppt`, id); return r; }
@@ -1693,7 +1702,7 @@ export class Firms {
 }
 
 /** Spieler-Aktionen (server/actions.js) */
-export const FIRM_READ = ['firmView', 'firmCatalog', 'firmInfo', 'firmRanking', 'firmBonds', 'firmTenders', ...NET.NET_READ];
+export const FIRM_READ = ['firmView', 'firmCatalog', 'firmInfo', 'firmRanking', 'firmBonds', 'firmTenders', 'scIndexView', ...NET.NET_READ];
 export function firmActions(game, need) {
   const acts = {
     firmView: (p) => ({ firm: game.firm.view(p ?? null) }),
@@ -1725,7 +1734,7 @@ export function firmActions(game, need) {
     firmWithdraw: (p, m) => ({ firm: game.firm.withdraw(need(p), { confirm: m.confirm === true }) }),
     firmLobby: (p, m) => ({ firm: (game.pol.lobby(need(p), m.id, Number(m.dir)), game.firm.view(p)) }),
     // Schritt C
-    firmProject: (p, m) => ({ firm: game.firm.project(need(p), { op: m.op, size: m.size, budget: m.budget, id: m.id, choice: m.choice, over: m.over === true }) }),
+    firmProject: (p, m) => ({ firm: game.firm.project(need(p), { op: m.op, size: m.size, budget: m.budget, id: m.id, choice: m.choice, cls: m.cls, succOf: m.succOf, over: m.over === true }) }),
     firmCrisis: (p, m) => ({ firm: game.firm.crisis(need(p), { option: m.option }) }),
     firmStaff: (p, m) => ({ firm: game.firm.staff(need(p), { wage: m.wage }) }),
     firmSite: (p, m) => ({ firm: game.firm.site(need(p), { open: m.open, close: m.close, over: m.over === true }) }),
@@ -1749,7 +1758,11 @@ export function firmActions(game, need) {
     firmBonds: (p) => ({ firmBonds: game.firm.bondsList(p ?? null) }),
     firmTenders: () => ({ firmTenders: game.firm.tendersList() }),
     // Tiefe: Produktpflege, Schlüsselpersonen, Zukäufe
-    firmProduct: (p, m) => ({ firm: game.firm.product(need(p), { op: m.op, id: m.id, name: m.name, over: m.over === true }) }),
+    firmProduct: (p, m) => ({ firm: game.firm.product(need(p), { op: m.op, id: m.id, name: m.name, cls: m.cls, over: m.over === true }) }),
+    // Lieferkette (firmsc.js): Entscheidungen, Autopilot je Bereich, Einkaufsindizes (lesend)
+    firmScDecide: (p, m) => ({ firm: game.firm.scDecide(need(p), { id: m.id, opt: m.opt }) }),
+    firmScAuto: (p, m) => ({ firm: game.firm.scAuto(need(p), { area: m.area, mode: m.mode }) }),
+    scIndexView: () => ({ scIndex: game.scIndex?.view() ?? null }),
     firmKey: (p, m) => ({ firm: game.firm.keyPerson(need(p), { op: m.op, id: m.id, to: m.to, role: m.role, over: m.over === true }) }),
     firmBuy: (p, m) => ({ firm: game.firm.buyFirm(need(p), { op: m.op, target: m.target, prem: m.prem, asSub: m.asSub === true }) }),
     ...I.actions(game, need),   // Pressemitteilungen (firminfo.js)

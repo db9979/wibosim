@@ -939,7 +939,10 @@ angegeben. Kosten und Erträge sind in Quartalsgewinnen der Firma bemessen und w
 
 - `firmProject {op: 'start'|'budget'|'accel'|'stop', size?: 'klein'|'mittel'|'gross', budget?: 'knapp'|'normal'|'hoch', id?}`:
   Produktprojekte (Stufen `std`: Forschung, Test, Markteinführung; Pharma: Phase I–III), höchstens `firmProjMax` gleichzeitig.
-  Großprojekte brauchen bei notierten Firmen den Aufsichtsrat.
+  Großprojekte brauchen bei notierten Firmen den Aufsichtsrat. Lieferkette Stufe 0: `succOf?` (Produkt-ID aus
+  `firm.depth.succCands`) macht das Projekt zum Nachfolger eines eigenen Produkts (Erfahrungsübertrag, das alte Produkt geht bei
+  der Markteinführung in den Auslauf); `firmStageOpt` nimmt an der letzten Stufe zusätzlich `cls?: 'guenstig'|'mittel'|'hochwertig'`
+  (Preisklasse, Vorschlag in `pick.cls`).
 - `firmCrisis {option}`: Antwort auf die laufende Krise (`firm.ctl.crisis.options[]`); ohne Antwort bis zur Frist gilt die
   Option mit `worst: true`.
 - `firmStaff {wage: 'niedrig'|'markt'|'hoch'}` (einmal je Quartal), `firmSite {open?: region, close?: region}`,
@@ -1013,8 +1016,15 @@ angegeben. Kosten und Erträge sind in Quartalsgewinnen der Firma bemessen und w
 
 Aktionen wie oben über `POST /api/action` (bzw. WebSocket), nur der Gründer, Antwort `{firm}`.
 
-- `firmProduct {op: 'care', id}`: Relaunch eines Produkts in Reife oder Rückgang (Kosten aus der Firmenkasse, höchstens
-  zweimal je Produkt, einmal je Quartal).
+- `firmProduct {op: 'care', id, cls?}`: Relaunch eines Produkts in Reife oder Rückgang (Kosten aus der Firmenkasse, höchstens
+  zweimal je Produkt, einmal je Quartal). `cls` wechselt dabei die Preisklasse (Lieferkette Stufe 0).
+- Lieferkette (`src/firmsc.js`, Regeln `src/scrules.js`, Index `src/scindex.js`, Stufe 0): Produkte in `firm.depth.products[]`
+  tragen zusätzlich `cls`, `clsLabel`, `bill [{id, label, share}]` (Stückliste), `store`, `unit`, `volume`, `db` (Deckungsbeitrag
+  je Stück), `q` (Qualität 0–100), `pred`/`succ`/`predName`. `firm.depth.sc` zeigt Stufe, Autopilot je Bereich, offene
+  Entscheidungen (`dec[] {id, kind, area, text, opts[], due}`) und das Protokoll. `firmScDecide {id, opt}` beantwortet eine
+  Entscheidung, `firmScAuto {area, mode}` stellt den Autopiloten eines Bereichs (`einkauf`, `logistik`, `vertrieb`;
+  Modi aus dem Katalog `sc`). `scIndexView` (jeder Spieler) → `{scIndex}`: Einkaufsindizes (in Stufe 0 alle bei 0, solange
+  `firmScPrices` aus ist).
 - `firmKey {op: 'hire', id, over?}` (Bewerbung aus `firm.depth.cands`: je Rolle `depth.candsN` Personen mit `trait {id, label, pro, con}`,
   `fee`, `salary`, `net`, `pow`, `hired`, `talked`, `wb`/`wbLabel` erst nach dem Gespräch; das Antrittsgeld zieht aus dem
   Quartalsbudget, `over: true` überzieht mit Aufschlag), `{op: 'talk', id, over?}` (Gespräch: Kosten `depth.talkCost`, deckt die

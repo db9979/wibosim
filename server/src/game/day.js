@@ -96,6 +96,7 @@ function newDay(g, st) {
   try { g.pop.newDay(); } catch (e) { console.warn('[bevoelkerung]', e.message); }
   g.prog.newDay();
   try { g.ipo.newDay(); } catch (e) { console.warn('[ipo]', e.message); }
+  try { g.scIndex?.day(); } catch (e) { console.warn('[einkaufsindex]', e.message); }   // Einkaufsindizes vor dem Firmentakt (scindex.js)
   try { g.firm.newDay(); } catch (e) { console.warn('[firma]', e.message); }   // Spielerfirmen: Startup-Zahlen, Splits, Ende
   try { g.spinoff.newDay(); } catch (e) { console.warn('[abspaltung]', e.message); }
   try { g.merger.newDay(); } catch (e) { console.warn('[fusion]', e.message); }

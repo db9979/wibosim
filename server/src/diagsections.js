@@ -27,6 +27,7 @@ import { moreDiag } from './eink/morepages.js';
 import { akkuDiag } from './eink/akku.js';
 import { diag as legacyDiag } from './firmlegacy.js';
 import { diag as diagNet } from './firmnet.js';
+import { diag as diagSc } from './firmsc.js';
 import { hasStrategyModule } from './npchooks.js';
 import { jeGebiet } from './offtext/index.js';
 
@@ -587,6 +588,10 @@ registerDiagnose('firmenVermaechtnis', (c) => safe(() => legacyDiag(c.g.firm), n
 // Einfluss statt Geld (firmnet.js): Wirtschaftsrat, Mentoring, Liefernetz – Zustand in meta:firm (Firms.net, pf.netChain,
 // pf.netHit), oben abgedeckt; hier Kennzahlen ohne Namen
 registerDiagnose('firmenNetz', (c) => (c.g.firm ? diagNet(c.g.firm) : null), { label: 'Spielerfirmen: Wirtschaftsrat, Mentoring, Liefernetz', covers: [] });
+// Lieferkette (firmsc.js, docs/LIEFERKETTE.md 3.10): pf.sc und die Stückrechnung an den Produkten in meta:firm (oben
+// abgedeckt); Einkaufsindizes (scindex.js) in meta:scIndex. Kennzahlen ohne Namen
+registerDiagnose('firmenLieferkette', (c) => (c.g.firm ? safe(() => diagSc(c.g.firm), null) : null), { label: 'Spielerfirmen: Lieferkette (Produkte nach Preisklasse und Lagerart, Qualität, Nachfolger, Entscheidungen)', covers: [] });
+registerDiagnose('scIndex', (c) => safe(() => c.g.scIndex?.view() ?? null, null), { label: 'Einkaufsindizes der Lieferkette', covers: ['meta:scIndex', 'modul:scIndex'] });
 
 // ================================================================ Rivalen und Bots
 registerDiagnose('rivalen', (c) => {

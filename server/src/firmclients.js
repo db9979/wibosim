@@ -16,6 +16,8 @@ import * as P from './firmplay.js';
 import { SECTORS } from './world.js';
 import { clamp, r2, uid } from './util.js';
 import { loyalty } from './firmlegacy.js';   // [Vermächtnis] Kundentreue nach Firmentradition
+import { insideShift } from './firminside.js';
+import * as SR from './scrules.js';   // Lieferkette: Qualität der Produkte   // gemeinsame Insider-Hilfe (auch Lieferkette)
 
 P.BUDGET_KINDS.kunden ??= 'Großkunden (Zusatzleistungen)';
 
@@ -79,8 +81,9 @@ export function keepP(sat, choice = 'halten', premium = false) {
   return clamp(b + (choice === 'rabatt' ? CL.rabatt.p : choice === 'service' ? CL.service.p : 0), 0, CL.keep.max);   // nie sicher
 }
 /** Ziel der Zufriedenheit aus den Unternehmenszahlen */
-export function satTarget({ brand = 50, mood = 60, price = 'masse', crises = 0, war = false, launch = false } = {}) {
-  return clamp(62 + 0.35 * (brand - 50) + 0.25 * (mood - 60) + (price === 'premium' ? -3 : 2) - 12 * crises + (war ? 5 : 0) + (launch ? 6 : 0), 5, 95);
+export function satTarget({ brand = 50, mood = 60, price = 'masse', crises = 0, war = false, launch = false, quality = 0 } = {}) {
+  // quality: Produktqualität (Lieferkette Stufe 0, scrules.qualityInput) – im Mittel 0, gekappt ±6
+  return clamp(62 + 0.35 * (brand - 50) + 0.25 * (mood - 60) + (price === 'premium' ? -3 : 2) - 12 * crises + (war ? 5 : 0) + (launch ? 6 : 0) + (Number(quality) || 0), 5, 95);
 }
 /** Chance auf einen Neukunden im Quartal */
 export function newP(n, { brand = 50, tender = false, sales = false } = {}) {
@@ -114,22 +117,8 @@ export function ensure(pf, F = null) {
 const totalOf = (x) => x.list.reduce((a, c) => a + c.share, 0);
 export const topOf = (x) => x.list.reduce((a, c) => Math.max(a, c.share), 0);
 
-/**
- * Wirkung auf das Gewinnniveau: notiert als Insiderinformation (Wahrheit ändert sich, der Konsens erst mit der Meldung bzw.
- * den Zahlen), kurz vor den Zahlen oder als Startup direkt.
- */
-export function insideShift(F, pf, s, x, kind, text, why) {
-  const f = s?.fund;
-  if (!f || !x) return;
-  // Insiderereignisse abgeschaltet (firmInsideEvents): die Wirkung geht direkt ins Gewinnniveau
-  if (pf.status === 'listed' && F.cfg.firmInsideEvents !== false && Number.isFinite(f.nextEarningsDay) && f.nextEarningsDay - F.g.day > 3) {
-    f.gbias = (1 + (f.gbias ?? 0)) / (1 + x) - 1;
-    pf.inside = [...(pf.inside ?? []), { id: uid(3), day: F.g.day, report: pf.reports, kind, x: r2(x * 1000) / 1000, text, src: why, published: false }].slice(-6);
-    return true;
-  }
-  C.mut(F, pf, s, () => C.level(s, x), why);
-  return false;
-}
+/** Wirkung auf das Gewinnniveau als Insiderinformation bzw. direkt – zieht nach firminside.js um, hier weitergeleitet */
+export { insideShift };
 
 // ====================================================================== Takt
 /** täglich: Verlängerungsfristen (ohne Entscheidung gilt „halten“) */
@@ -147,7 +136,8 @@ export function quarter(F, pf, s) {
   const crises = (pf.crises ?? []).filter((c) => g.day - c.day <= qd).length + (pf.crisis ? 1 : 0);
   const war = pf.lastWar === pf.reports - 1;
   const launch = (pf.products ?? []).some((p) => g.day - p.day <= qd && !p.jv);
-  const tgt = satTarget({ brand: pf.brand?.value ?? 50, mood: pf.staff?.mood ?? 60, price: pf.levers?.price, crises, war, launch });
+  const quality = SR.qualityInput(pf.products ?? [], Number(F.cfg.firmScQualityK ?? 0.15));   // Lieferkette: Produktqualität
+  const tgt = satTarget({ brand: pf.brand?.value ?? 50, mood: pf.staff?.mood ?? 60, price: pf.levers?.price, crises, war, launch, quality });
   for (const c of x.list) c.sat = Math.round(clamp(c.sat + 0.5 * (tgt - c.sat) + (Math.random() - 0.5) * 10, 0, 100));
   // sehr unzufrieden: Kündigung auch während der Laufzeit
   for (const c of [...x.list]) if (!c.renew && c.sat < CL.churn.sat && Math.random() < CL.churn.p) lose(F, pf, s, c, 'kündigt vorzeitig (sehr unzufrieden)');

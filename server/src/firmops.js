@@ -12,6 +12,8 @@ import { INSTRUMENTS, gasSeason } from './assets.js';
 import { REAL, kiValidate } from './kicheck.js';
 import { ROUND_KEY } from './kistyle.js';
 import * as D from './firmdepth.js';
+import * as SC from './firmsc.js';   // Lieferkette Stufe 0: Nachfolger, Preisklasse
+import * as SR from './scrules.js';
 import { clamp, cleanText, fmt, r2, uid } from './util.js';
 import * as I from './firminfo.js';   // Gewinnbrücke: Ursache je Buchung (track)
 import * as A from './firmai.js';     // KI-Texte: Krisenlage, Antworten am Investorentag
@@ -152,9 +154,12 @@ export function project(F, p, o = {}) {
     if (!R.PROJ_BUDGET[budget]) throw new Error('Bitte ein Budget wählen');
     const pMax = (F.cfg.firmProjMax ?? R.PROJ_MAX) + GR.projBonus(F, pf);
     if (pf.projects.length >= pMax) throw new Error(`Höchstens ${pMax} Projekte gleichzeitig`);
+    // Lieferkette Stufe 0: als Nachfolger eines Produkts in später Reife oder im Rückgang
+    const succOf = o.succOf != null && o.succOf !== '' ? String(o.succOf) : null;
+    if (succOf && !SC.succCands(pf).some((y) => y.id === succOf)) throw new Error('Als Nachfolger kommt nur ein eigenes Produkt in später Reife (höchstens zwei Quartale) oder im Rückgang infrage, das noch keinen Nachfolger hat');
     const over = o.approved ? 0 : P.gate(F, pf, s, R.stageCost(R.kindOf(pf.sector), 0, { size, budget }) * qE(s), o);
-    if (size === 'gross' && !o.approved && F.boardGate(pf, 'project', { size, budget }, p)) return F.view(p);
-    const x = startProject(F, pf, s, { size, budget });
+    if (size === 'gross' && !o.approved && F.boardGate(pf, 'project', { size, budget, ...(succOf ? { succOf } : {}) }, p)) return F.view(p);
+    const x = startProject(F, pf, s, { size, budget, succOf });
     P.charge(F, pf, s, over, `Projekt ${x.name}`);
     return F.view(p);
   }
@@ -203,17 +208,18 @@ export function project(F, p, o = {}) {
 }
 
 /** neues Projekt (auch nach Zustimmung des Aufsichtsrats); jv: {partner, share, lead, E} */
-export function startProject(F, pf, s, { size = 'mittel', budget = 'normal', jv = null, id = null, name = null } = {}) {
+export function startProject(F, pf, s, { size = 'mittel', budget = 'normal', jv = null, id = null, name = null, succOf = null } = {}) {
   const g = F.g;
   ensure(pf);
   const k = R.kindOf(pf.sector);
-  const x = { id: id ?? uid(3), name: name ?? projectNameFor(pf), kind: k, size, budget, stage: 0, due: pf.reports + 1, accel: false, spent: 0, paid: {}, day: g.day, stageStart: g.day, stageEnd: null, endBy: 'tage', desc: null, ...(jv ? { jv } : {}) };
+  const x = { id: id ?? uid(3), name: name ?? projectNameFor(pf), kind: k, size, budget, stage: 0, due: pf.reports + 1, accel: false, spent: 0, paid: {}, day: g.day, stageStart: g.day, stageEnd: null, endBy: 'tage', desc: null, ...(jv ? { jv } : {}), ...(succOf && !jv ? { succOf } : {}) };
   pf.projects.push(x);
   stageWindow(F, pf, s, x);
   payStage(F, pf, s, x, R.stageCost(k, 0, { size, budget }));
   x.desc = `${x.name}: ${R.STAGES[k][0].label} gestartet (${R.PROJ_SIZE[size].label}, Budget ${R.PROJ_BUDGET[budget].label}).`;
   if (!jv || jv.lead) describe(F, pf, x);
-  decide(F, pf, 'project', `Projekt ${x.name} gestartet: ${R.PROJ_SIZE[size].label}, Budget ${R.PROJ_BUDGET[budget].label}${jv ? `, Joint Venture (${pctS(jv.share)} Anteil)` : ''}`);
+  const pred = x.succOf ? (pf.products ?? []).find((y) => y.id === x.succOf) : null;
+  decide(F, pf, 'project', `Projekt ${x.name} gestartet: ${R.PROJ_SIZE[size].label}, Budget ${R.PROJ_BUDGET[budget].label}${jv ? `, Joint Venture (${pctS(jv.share)} Anteil)` : ''}${pred ? `, Nachfolger von ${pred.name}` : ''}`);
   if (pf.status === 'listed') news(F, pf, `${pf.name} startet ${k === 'pharma' ? 'die Entwicklung von' : 'das Projekt'} ${x.name}${jv ? ' als Joint Venture' : ''}`, 0.05, { chronicle: 'board', short: `Projekt ${x.name} gestartet` });
   F.touch();
   return x;
@@ -327,6 +333,8 @@ function openPick(F, pf, x) {
 }
 /** nächste Stufe beginnen (nach der Stufenentscheidung bzw. sofort) */
 function nextStage(F, pf, s, x, choice) {
+  // Lieferkette Stufe 0: Befund und Wahl je Stufe merken – daraus entsteht die Qualität des Produkts
+  x.trail = [...(x.trail ?? []), { sig: x.signal ?? null, mode: choice && R.STAGE_CHOICE[choice] ? choice : 'plan' }].slice(-6);
   x.pick = null;
   x.mode = choice && choice !== 'plan' && R.STAGE_CHOICE[choice] ? choice : null;
   x.due = pf.reports + 1;
@@ -337,13 +345,18 @@ function nextStage(F, pf, s, x, choice) {
   const st = R.STAGES[x.kind][x.stage];
   payStage(F, pf, s, x, R.stageCost(x.kind, x.stage, { size: x.size, budget: x.budget, choice: x.mode }));
   x.desc = `${x.name}: ${R.STAGES[x.kind][x.stage - 1].label} bestanden, jetzt ${st.label}${x.mode ? ` (${R.STAGE_CHOICE[x.mode].label.toLowerCase()})` : ''}.`;
-  if (x.jv) partnerSync(F, x, (q, qs, y) => { y.stage = x.stage; y.due = x.due; y.stageStart = x.stageStart; y.stageEnd = x.stageEnd; y.endBy = 'tage'; y.mid = null; y.desc = x.desc; y.mode = x.mode; y.signal = x.signal; payStage(F, q, qs, y, R.stageCost(y.kind, y.stage, { size: y.size, budget: y.budget, choice: y.mode })); });
+  if (x.jv) partnerSync(F, x, (q, qs, y) => { y.stage = x.stage; y.due = x.due; y.stageStart = x.stageStart; y.stageEnd = x.stageEnd; y.endBy = 'tage'; y.mid = null; y.desc = x.desc; y.mode = x.mode; y.signal = x.signal; y.trail = [...x.trail]; y.cls = x.cls; payStage(F, q, qs, y, R.stageCost(y.kind, y.stage, { size: y.size, budget: y.budget, choice: y.mode })); });
   F.tell(pf, `Projekt ${x.name}: Stufe geschafft`, `${R.STAGES[x.kind][x.stage - 1].label} bestanden – weiter mit ${st.label}${x.mode ? ` (${R.STAGE_CHOICE[x.mode].label})` : ''}. Die nächste Entscheidung fällt an Handelstag ${x.stageEnd} (in ${x.stageEnd - F.g.day} Handelstagen), Erfolgschance etwa ${pctS(stagePOf(pf, x))}.`);
 }
 /** Stufenentscheidung des Vorstands (bzw. „wie geplant“ nach Fristablauf) */
 function stageChoice(F, pf, s, x, choice, o = {}) {
   if (!x.pick) throw new Error('Für dieses Projekt steht gerade keine Stufenentscheidung an');
   if (!R.STAGE_CHOICE[choice]) throw new Error('Bitte wählen, wie es weitergeht');
+  // Lieferkette Stufe 0: Preisklasse bei der Entscheidung vor der Markteinführung
+  if (o.cls != null && o.cls !== '') {
+    if (!SR.CLASSES[o.cls]) throw new Error('Unbekannte Preisklasse');
+    x.cls = String(o.cls);
+  }
   const now = F.g.clock?.now?.() ?? Date.now();
   if (!o.auto && now > x.pick.dueAt) { nextStage(F, pf, s, x, 'plan'); F.touch(); throw new Error('Die Frist ist abgelaufen – das Projekt läuft wie geplant weiter'); }
   if (choice === 'stopp') {
@@ -397,14 +410,17 @@ function launch(F, pf, s, x) {
   const rival = F.active().some((q) => q !== pf && q.sector === pf.sector && q.lastLaunch != null && g.day - q.lastLaunch <= (F.cfg.quarterDays ?? 21) && (!x.jv || q.id !== x.jv.partner));
   const kRival = rival ? R.PROJ_RIVAL_K : 1;
   const k = R.PROJ_SIZE[x.size]?.gain ?? 1;
-  // Marktsättigung: eigene Produkte am Markt (nicht im Rückgang) teilen sich die Kundschaft (BALANCING 36)
-  const sat = R.satK(activeProducts(pf));
+  // Marktsättigung: eigene Produkte am Markt (nicht im Rückgang) teilen sich die Kundschaft (BALANCING 36). Ein
+  // Nachfolger übernimmt die Kundschaft seines Vorgängers – der zählt nicht mit (Lieferkette Stufe 0)
+  const pred = x.succOf ? (pf.products ?? []).find((y) => y.id === x.succOf) : null;
+  const predActive = pred && R.prodCurve((pf.reports ?? 0) - (pred.r0 ?? pf.reports ?? 0), pred.care ?? 0).phase !== 'rueckgang' ? 1 : 0;
+  const sat = R.satK(activeProducts(pf) - predActive);
   // Tiefe (firmdepth.js): aus dem Projekt wird ein Produkt mit Lebenszyklus – Anlauf sofort, volle Wirkung in der Reife
   const peakE = R.PROD_PEAK[x.kind] * k * kRival * sat;
   const gainE = peakE * R.prodCurve(0).w;
   const apply = (q, qs, share) => {
     const eNow = qE(qs);
-    const prod = D.launch(F, q, qs, x, x.jv ? peakE * share * x.jv.E / eNow : peakE);
+    const prod = D.launch(F, q, qs, x, x.jv ? peakE * share * x.jv.E / eNow : peakE, { succOf: q === pf ? x.succOf ?? null : null });
     F.regrow(q);
     q.lastLaunch = g.day;
     q.launches = (q.launches ?? 0) + 1;
@@ -880,6 +896,8 @@ function pickView(F, pf, x, E) {
   const sig = R.STAGE_SIGNAL[x.signal] ?? R.STAGE_SIGNAL.ordentlich;
   return {
     stage: R.STAGES[x.kind][x.stage]?.label ?? '–', signal: x.signal, signalLabel: sig.label, signalText: sig.text, dueAt: x.pick.dueAt,
+    // Lieferkette Stufe 0: vor der letzten Stufe (Markteinführung bzw. Zulassung) die Preisklasse wählen
+    cls: x.stage === R.STAGES[x.kind].length - 1 && !(x.jv && !x.jv.lead) ? { cur: x.cls ?? SR.defaultCls(pf.levers?.price), def: SR.defaultCls(pf.levers?.price), options: Object.entries(SR.CLASSES).map(([id, c]) => ({ id, label: c.label, short: c.short })) } : null,
     options: Object.entries(R.STAGE_CHOICE).map(([id, c]) => (id === 'stopp'
       ? { id, label: c.label, short: c.short, cost: 0, p: null, days: null, spent: Math.round(x.spent ?? 0) }
       : { id, label: c.label, short: c.short, cost: Math.round(R.stageCost(x.kind, x.stage, { size: x.size, budget: x.budget, choice: id }) * base), p: r2(stagePOf(pf, x, x.stage, { choice: id })), days: Math.max(R.STAGE_MIN_DAYS, Math.round(R.stageQuarters(x.kind, x.stage, { size: x.size, budget: x.budget, choice: id }) * qd)) })),

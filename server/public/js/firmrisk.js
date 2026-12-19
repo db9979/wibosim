@@ -4,6 +4,7 @@ import { ask } from './ui.js';
 import { esc, int } from './util.js';
 import { icon } from './icons.js';
 import { mio } from './firmfmt.js';
+import { clsPickHtml, pickedCls } from './firmsc.js';   // Lieferkette: Preisklasse vor der Markteinführung
 
 const card = (title, body, extra = '') => `<div class="card"${extra}><h2 class="card-h">${title}</h2><div class="body">${body}</div></div>`;
 const pc = (x) => `${Math.round((x ?? 0) * 100)} %`;
@@ -81,6 +82,7 @@ export function pickHtml(f, x) {
   if (!k) return '';
   return `<div class="fp-pick" id="fpPick-${esc(x.id)}" role="group" aria-label="Stufenentscheidung ${esc(x.name)}">
     <p class="small"><b>Befund: ${esc(k.signalLabel)}</b> – ${esc(k.signalText)} Wie geht es mit ${esc(k.stage)} weiter? Frist ${esc(dueTxt(k.dueAt))}, sonst wie geplant.</p>
+    ${clsPickHtml(x, k, dis(f))}
     <div class="firm-opts">${k.options.map((o) => `<button type="button" class="firm-opt${o.id === 'plan' ? ' worst' : ''}" data-act="firmStageOpt" data-id="${esc(x.id)}" data-opt="${esc(o.id)}" data-label="${esc(o.label)}"${dis(f)}>
       <b>${esc(o.label)}</b><span>${esc(o.short)}</span><small>${o.id === 'stopp' ? `bisher ${mio(o.spent)} verloren, keine weiteren Kosten` : `Kosten ${mio(o.cost)} · Chance ${pc(o.p)} · etwa ${int(o.days)} Handelstage`}</small></button>`).join('')}</div></div>`;
 }
@@ -97,7 +99,8 @@ export async function riskAct(act, a, run) {
   }
   if (act === 'firmStageOpt') {
     if (a.dataset.opt === 'stopp' && !(await ask({ title: 'Projekt beenden?', text: 'Die bisherigen Kosten sind verloren; es entstehen keine weiteren.', ok: 'Projekt beenden', cancel: 'Weiterlaufen lassen', danger: true }))) return true;
-    run('firmProject', { op: 'stage', id: a.dataset.id, choice: a.dataset.opt }, `Projekt: „${a.dataset.label}“.`);
+    const cls = a.dataset.opt === 'stopp' ? null : pickedCls(a);   // Lieferkette: Preisklasse vor der Markteinführung
+    run('firmProject', { op: 'stage', id: a.dataset.id, choice: a.dataset.opt, ...(cls ? { cls } : {}) }, `Projekt: „${a.dataset.label}“.`);
     return true;
   }
   return false;

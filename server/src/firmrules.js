@@ -6,6 +6,7 @@
 // Eigenkapitals). So bleiben die Entscheidungen für kleine und große Firmen gleich gewichtig. Alles wirkt über die
 // Unternehmenszahlen (Kasse, Gewinnniveau, Wachstum) – nie direkt auf den Kurs.
 import { clamp } from './util.js';
+import { catalog as scCatalog } from './scrules.js';   // Lieferkette: Preisklassen, Lagerarten
 
 /** Branchen, die nahe am Endkunden verkaufen (Marke wirkt stärker) */
 export const CONSUMER_FACING = new Set(['consumer', 'auto', 'media', 'telecom', 'tech', 'health']);
@@ -565,5 +566,6 @@ export function depthCatalog() {
     traits: Object.entries(KEY_TRAITS).map(([id, v]) => ({ id, label: v.label, pro: v.pro, con: v.con })),
     phases: PHASES, prodMax: PROD_MAX, keyMax: KEY_MAX, prems: BUY.prems, careMax: PROD_CARE.max,
     milestones: MILESTONES.map((m) => ({ id: m.id, label: m.label, text: m.text, pts: m.pts, art: m.art })), mileCap: MILE_RANK_CAP,
+    sc: scCatalog(),   // Lieferkette Stufe 0: Preisklassen, Lagerarten, Einkaufsindizes
   };
 }

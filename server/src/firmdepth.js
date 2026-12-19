@@ -14,6 +14,8 @@ import { clamp, r2, uid } from './util.js';
 import * as EXT from './firmplus.js';   // [Paket Strategie] Bewerberqualität nach Verantwortungs-Rating
 import { adjustCands as legacyCands } from './firmlegacy.js';   // [Vermächtnis] Bewerber nach Firmentradition
 import * as NET from './firmnet.js';   // Mentor: etwas besserer Bewerberpool für den Mentee
+import * as SC from './firmsc.js';
+import * as SR from './scrules.js';   // Lieferkette Stufe 0: Stückliste, Preisklasse, Absatz, Lagerart, Qualität, Nachfolger
 
 const r4 = (x) => Math.round(x * 1e4) / 1e4;
 const r6 = (x) => Math.round(x * 1e6) / 1e6;
@@ -39,6 +41,12 @@ export function keysOn(F) { return C.on(F) && F.cfg.firmKeyPeople !== false; }
 /** Zustand an der Firma anlegen; Firmen aus älteren Versionen übernehmen ihre eingeführten Produkte */
 export function ensure(pf, F = null) {
   if (!Array.isArray(pf.products)) pf.products = migrate(pf, F);
+  // Lieferkette Stufe 0: Stückrechnung an jedem Produkt (bucht nichts, ändert kein Gewinnniveau – docs/LIEFERKETTE.md 3.8)
+  if (F?.sc && pf.products.some((x) => !x.u)) {
+    let s = null;
+    try { s = F.stockOf?.(pf) ?? null; } catch { s = null; }
+    if (s?.fund) for (const x of pf.products) SC.ensureProduct(F, pf, s, x);
+  }
   pf.prodOld ??= [];
   pf.shareHist ??= [];
   pf.keys ??= [];
@@ -78,21 +86,31 @@ function news(F, pf, title, sentiment = 0, chron = null) {
 // ====================================================================== 5. Produkte
 /** relative Wirkung eines Produkts auf den Zielanteil w der Höchstwirkung nachführen */
 function step(F, pf, s, x, w) {
-  const t = x.peak * w;
+  // Lieferkette Stufe 0: t = Absatz × Stückbeitrag ÷ E0 = peak · w (plus auslaufende Kundenübernahme eines Nachfolgers)
+  const t = SC.productT(x, w, (pf.reports ?? 0) - (x.r0 ?? pf.reports ?? 0));
   const k = (1 + t) / (1 + (x.cur ?? 0)) - 1;
   if (Math.abs(k) > 1e-7 && s?.fund) C.mut(F, pf, s, () => C.level(s, k), 'produkte');
   x.cur = r6(t);
+  SC.afterStep(x);
 }
 /**
  * Markteinführung (aus firmops.launch): aus dem Projekt wird ein Produkt. rel = Höchstwirkung relativ zum Gewinnniveau
  * dieser Firma (Umfang, Wettbewerb und Joint-Venture-Anteil schon eingerechnet). Der Anlauf wirkt sofort.
  */
-export function launch(F, pf, s, x, rel) {
+export function launch(F, pf, s, x, rel, { succOf = null } = {}) {
   ensure(pf, F);
   const p = { id: uid(3), name: x.name, code: x.name, kind: x.kind, size: x.size, peak: r4(clamp(rel, 0, 0.4)), r0: pf.reports, day: F.g.day, care: 0, careR: null, cur: 0, phase: 'anlauf', jv: !!x.jv, desc: null };
   pf.products.push(p);
   // Name und Kurzbeschreibung: Vorlage sofort, das Sprachmodell schlägt einen Marktnamen vor (Gründer kann umbenennen)
   try { A.product(F, pf, p); } catch (e) { console.warn('[firma/ki]', e.message); }
+  // Lieferkette Stufe 0: Preisklasse (Wahl bei der Markteinführung), Stückliste, Lagerart, Qualität aus der Projektführung
+  if (F.sc) SC.ensureProduct(F, pf, s, p, { launch: true, cls: x.cls, project: x });
+  // Nachfolger: der Vorgänger fällt sofort auf seinen Rest und wird mit „abgelöst durch …“ ausgemustert
+  const pred = succOf && F.sc ? pf.products.find((y) => y.id === succOf && y !== p) : null;
+  if (pred && SC.linkSucc(F, pf, s, p, pred)) {
+    step(F, pf, s, pred, R.PROD_RESIDUAL);
+    retire(F, pf, pred, `abgelöst durch ${p.name}`);
+  }
   step(F, pf, s, p, R.prodCurve(0).w);
   // Höchstzahl: das älteste Produkt läuft aus (seine Restwirkung bleibt)
   while (pf.products.length > R.PROD_MAX) retire(F, pf, pf.products.reduce((a, y) => (y.r0 < a.r0 ? y : a), pf.products[0]), 'vom Markt genommen (Platz für neue Produkte)');
@@ -100,7 +118,7 @@ export function launch(F, pf, s, x, rel) {
 }
 function retire(F, pf, x, how) {
   pf.products = pf.products.filter((y) => y !== x);
-  pf.prodOld = [{ name: x.name, day: F.g.day, launched: x.day, how, cur: x.cur }, ...pf.prodOld].slice(0, 8);
+  pf.prodOld = [{ name: x.name, day: F.g.day, launched: x.day, how, cur: x.cur, ...(x.cls ? { cls: x.cls } : {}) }, ...pf.prodOld].slice(0, 8);
 }
 /** Relaunch/Pflege: kostet, verlängert die Reife (im Rückgang: zurück in die Reife), höchstens PROD_CARE.max je Produkt */
 export function product(F, p, o = {}) {
@@ -126,6 +144,9 @@ export function product(F, p, o = {}) {
   if (c.phase !== 'reife' && c.phase !== 'rueckgang') throw new Error('Ein Relaunch lohnt sich erst in der Reife oder im Rückgang');
   if (x.care >= R.PROD_CARE.max) throw new Error(`Höchstens ${R.PROD_CARE.max} Relaunches je Produkt`);
   if (x.careR === pf.reports) throw new Error('In diesem Quartal wurde das Produkt schon gepflegt');
+  // Lieferkette: Preisklasse nur mit einem Relaunch wechseln (Menge und Marge neu, Beitrag gleich)
+  const cls = o.cls != null && o.cls !== '' ? String(o.cls) : null;
+  if (cls && !SR.CLASSES[cls]) throw new Error('Unbekannte Preisklasse');
   const cost = careCost(pf, s, x);
   const over = P.gate(F, pf, s, cost, o);
   C.mut(F, pf, s, () => C.book(F, pf, s, -cost), 'produkte');
@@ -138,14 +159,15 @@ export function product(F, p, o = {}) {
   const end = R.PROD_MATURE + R.PROD_CARE.ext * x.care;
   if (c.phase === 'rueckgang') x.r0 = pf.reports - (end - R.PROD_CARE.ext);
   x.spent = r2((x.spent ?? 0) + cost);
-  decide(F, pf, `Relaunch von ${x.name} (${mio(cost)}) – die Reife verlängert sich um ${R.PROD_CARE.ext} Quartale`);
+  const clsTxt = cls && SC.setClass(F, pf, s, x, cls) ? `, neue Preisklasse ${SR.CLASSES[cls].label}` : '';
+  decide(F, pf, `Relaunch von ${x.name} (${mio(cost)}) – die Reife verlängert sich um ${R.PROD_CARE.ext} Quartale${clsTxt}`);
   if (pf.status === 'listed') news(F, pf, `${pf.name} bringt eine überarbeitete Fassung von ${x.name} auf den Markt`, 0.05, { title: `Relaunch ${x.name}` });
   F.touch();
   return F.view(p);
 }
 function careCost(pf, s, x) { return R.PROD_CARE.cost * (R.PROJ_SIZE[x.size]?.k ?? 1) * C.qE(s); }
-/** Quartal: Kurve nachführen, ausgelaufene Produkte in die Liste der früheren Produkte */
-function quarterProducts(F, pf, s) {
+/** Quartal: Kurve nachführen, ausgelaufene Produkte in die Liste der früheren Produkte (exportiert für Tests der Lieferkette) */
+export function quarterProducts(F, pf, s) {
   for (const x of [...pf.products]) {
     const age = pf.reports - x.r0;
     const c = R.prodCurve(age, x.care);
@@ -614,7 +636,8 @@ export function view(F, pf, p) {
     const age = pf.reports - x.r0;
     const c = R.prodCurve(age, x.care);
     return { id: x.id, name: x.name, kind: x.kind, size: x.size, phase: x.phase ?? c.phase, phaseLabel: R.PHASES[x.phase ?? c.phase], w: c.w, age, care: x.care, left: c.left ?? null, cur: x.cur, peak: x.peak, day: x.day, jv: !!x.jv, desc: x.desc ?? null, code: x.code && x.code !== x.name ? x.code : null, named: !!x.named, descBy: x.descBy ?? null,
-      careCost: Math.round(careCost(pf, s, x)), canCare: (c.phase === 'reife' || c.phase === 'rueckgang') && x.care < R.PROD_CARE.max && x.careR !== pf.reports };
+      careCost: Math.round(careCost(pf, s, x)), canCare: (c.phase === 'reife' || c.phase === 'rueckgang') && x.care < R.PROD_CARE.max && x.careR !== pf.reports,
+      ...SC.productView(pf, x, pf.products) };
   });
   const keys = pf.keys.map((k) => ({ id: k.id, role: k.role, title: R.KEY_ROLES[k.role]?.title ?? k.role, name: k.name, past: k.past, str: k.str, trait: traitView(k.trait), salary: Math.round(k.sal * E), loyal: k.loyal, loyalText: loyalText(k.loyal), fee: k.fee, day: k.day, effect: keyEffect(k.role, R.keyPow(k)), from: k.from ?? null, cv: k.cv ?? null,
     paid: Math.round((k.fee ?? 0) + (k.paidSal ?? 0)), paidSal: Math.round(k.paidSal ?? 0), paidSince: k.paidSince ?? k.day, raises: k.raises ?? 0, raiseDay: k.raiseDay ?? null, net: Math.round((k.applied ?? 0) * E),
@@ -623,6 +646,8 @@ export function view(F, pf, p) {
   return {
     E: Math.round(E),
     products, prodOld: pf.prodOld.slice(0, 6), prodMax: R.PROD_MAX,
+    // Lieferkette Stufe 0: Produkte, die ein neues Projekt als Nachfolger ablösen kann; Entscheidungen und Protokoll
+    succCands: SC.succCands(pf).map((x) => ({ id: x.id, name: x.name, phase: R.PHASES[x.phase] ?? x.phase })), sc: SC.view(F, pf),
     share: shareView(F, pf),
     keysOn: keysOn(F), poachOn: F.cfg.firmKeyPoach !== false, keys,
     // Wechselbereitschaft bleibt verdeckt, bis ein Gespräch geführt ist (nicht in der Antwort)
@@ -641,7 +666,7 @@ export function publicView(F, pf) {
   let share = null;
   try { const x = shareNow(F, pf); share = { now: x.share, rank: x.rank, n: x.n, hist: pf.shareHist.map((h) => ({ day: h.day, share: h.share })) }; } catch { share = null; }
   return {
-    products: pf.products.map((x) => ({ name: x.name, phase: R.PHASES[x.phase] ?? x.phase })), prodOld: pf.prodOld.slice(0, 4).map((x) => ({ name: x.name, how: x.how })),
+    products: pf.products.map((x) => ({ name: x.name, phase: R.PHASES[x.phase] ?? x.phase, ...SC.productPublic(x) })), prodOld: pf.prodOld.slice(0, 4).map((x) => ({ name: x.name, how: x.how })),
     share, keys: pf.keys.map((k) => ({ title: R.KEY_ROLES[k.role]?.title ?? k.role, name: k.name, str: k.str })),
     miles: R.MILESTONES.filter((m) => pf.miles[m.id]).map((m) => ({ id: m.id, label: m.label, art: m.art, pts: m.pts, day: pf.miles[m.id].day })), milePts: R.milePoints(pf.miles),
   };
@@ -649,7 +674,7 @@ export function publicView(F, pf) {
 /** Spielleitung: Kennzahlen je Firma */
 export function adminRow(F, pf) {
   ensure(pf, F);
-  return { products: pf.products.length, keys: pf.keys.length, miles: Object.keys(pf.miles).length, share: pf.shareHist.at(-1)?.share ?? null };
+  return { products: pf.products.length, keys: pf.keys.length, miles: Object.keys(pf.miles).length, share: pf.shareHist.at(-1)?.share ?? null, sc: SC.adminRow(F, pf) };
 }
 /** Fehlerkorrektur der Spielleitung: eingestellte Schlüsselpersonen (Antrittsgeld zurück, Wirkung heraus) */
 export function undoItems(pf) {

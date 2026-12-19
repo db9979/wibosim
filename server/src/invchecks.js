@@ -262,6 +262,31 @@ export const CHECKS = [
       }
     },
   },
+  {
+    // Lieferkette (firmsc.js, docs/LIEFERKETTE.md 11.7): Zahlen endlich, Stückrechnung plausibel, keine verpassten Fristen,
+    // Einkaufsindizes im Rahmen
+    name: 'Lieferkette',
+    run(g, L, where) {
+      for (const pf of g.firm?.list ?? []) {
+        if (pf.status === 'closed') continue;
+        if (pf.sc) finiteDeep(pf.sc, `${where}: Lieferkette ${pf.id}`);
+        for (const p of pf.products ?? []) {
+          if (!p.u) continue;
+          finiteDeep(p.u, `${where}: Stückrechnung ${pf.id}/${p.id}`);
+          assert.ok(p.u.P > p.u.k && p.u.k > 0 && p.u.Vpk >= 0, `${where}: Stückrechnung ${pf.id}/${p.id} unplausibel (P ${p.u.P}, k ${p.u.k}, Vpk ${p.u.Vpk})`);
+          const sh = (p.bill ?? []).reduce((a, b) => a + b.share, 0);
+          assert.ok(Math.abs(sh - 1) < 1e-6, `${where}: Stückliste ${pf.id}/${p.id} summiert sich zu ${sh}`);
+          assert.ok(p.q >= 0 && p.q <= 100, `${where}: Qualität ${pf.id}/${p.id} = ${p.q}`);
+        }
+        for (const d of pf.sc?.dec ?? []) assert.ok(d.due >= g.day - 1, `${where}: Entscheidung ${d.id} (${pf.id}) mit Frist ${d.due} nicht umgesetzt (Tag ${g.day})`);
+      }
+      const ix = g.scIndex;
+      if (ix) {
+        finiteDeep(ix.st, `${where}: Einkaufsindizes`);
+        for (const x of ix.view().list) if (x.x != null) assert.ok(x.x >= -0.5 - 1e-9 && x.x <= 0.8 + 1e-9, `${where}: Einkaufsindex ${x.id} = ${x.x} außerhalb [−0,5; 0,8]`);
+      }
+    },
+  },
 ];
 
 /** Ersatz für die Hauptbuch-Prüfungen im Live-Betrieb (ohne Hauptbuch prüfbar) */

@@ -30,7 +30,8 @@ export const BUDGET = {
   overMaxK: 1,           // höchstens so viel des Rahmens zusätzlich (Ausgaben eines Quartals ≤ 2 × Rahmen)
 };
 /** Kategorien, die aus dem Budget ziehen (Schlüssel wie die Gewinnbrücke) */
-export const BUDGET_KINDS = { projekte: 'Projekte', standorte: 'Standorte', marke: 'Werbung', preiskampf: 'Preiskampf', produkte: 'Relaunches', personal: 'Führungskräfte (Antrittsgeld, Gespräche)' };
+export const BUDGET_KINDS = { projekte: 'Projekte', standorte: 'Standorte', marke: 'Werbung', preiskampf: 'Preiskampf', produkte: 'Relaunches', personal: 'Führungskräfte (Antrittsgeld, Gespräche)',
+  einkauf: 'Einkauf (Lieferantenwechsel, Zweitlieferant)', logistik: 'Lager und Logistik (Eröffnungen, Fuhrpark)' };   // Lieferkette (ab Stufe 1)
 /** Investitionsbudget eines Quartals in € (E: Quartalsgewinn, cash: Kasse, invest: Hebel) */
 export function budgetLimit({ E = 0, cash = 0, invest = 'normal' } = {}) {
   const e = Math.max(0, E);

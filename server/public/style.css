@@ -5171,6 +5171,41 @@ html.cc-fs-open, html.cc-fs-open body { overflow: hidden; overscroll-behavior: n
   .fd-phase { margin-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .fd-mile .fd-mile-art * { animation: none !important; } }
+/* ---------- Meine Firma: Lieferkette Stufe 0 (public/js/firmsc.js) – Stückrechnung, Preisklasse, Qualität, Stückliste */
+.sc-cls, .sc-store { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.sc-cls.c-guenstig { color: var(--up); border-color: color-mix(in srgb, var(--up) 55%, var(--line)); }
+.sc-cls.c-mittel { color: var(--text); }
+.sc-cls.c-hochwertig { color: var(--gold); border-color: color-mix(in srgb, var(--gold) 60%, var(--line)); }
+.sc-store svg { opacity: .8; }
+.sc-unit { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 6px 0; }
+.sc-unit > div { display: flex; flex-direction: column; gap: 1px; padding: 6px 8px; border-radius: 8px; background: var(--panel2); min-width: 0; }
+.sc-unit small, .sc-unit span { font-size: 11px; color: var(--muted); }
+.sc-unit b { font-size: 14px; overflow-wrap: anywhere; }
+.sc-unit span .up, .sc-unit span .down { font-weight: 600; }
+.sc-q { display: flex; flex-direction: column; gap: 3px; margin: 4px 0 6px; }
+.sc-q small { font-size: 12px; color: var(--muted); }
+.sc-qbar { position: relative; display: block; height: 8px; border-radius: 999px; background: var(--panel2); overflow: visible; }
+.sc-qbar i { display: block; height: 100%; border-radius: 999px; background: var(--muted); }
+.sc-q.ok .sc-qbar i { background: var(--up); }
+.sc-q.low .sc-qbar i { background: var(--down); }
+.sc-qbar em { position: absolute; top: -3px; width: 2px; height: 14px; margin-left: -1px; background: var(--text); border-radius: 1px; }
+.sc-bill summary { cursor: pointer; }
+.sc-bill ul { list-style: none; margin: 4px 0 6px; padding: 0; }
+.sc-bill li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 13px; padding: 2px 0; border-bottom: 1px dotted var(--line); }
+.sc-bill li b { margin-left: auto; }
+.sc-bill li small { flex-basis: 100%; font-size: 11px; }
+.sc-relcls { display: inline-block; width: auto; max-width: 100%; margin: 0 6px 6px 0; font-size: 13px; }
+.sc-clspick { border: 1px solid var(--line); border-radius: 10px; margin: 6px 0; padding: 6px 10px 8px; display: grid; gap: 6px; }
+.sc-clspick legend { padding: 0 4px; }
+.sc-clsopt { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; min-height: 32px; }
+.sc-clsopt span { display: flex; flex-direction: column; }
+.sc-clsopt span small { color: var(--muted); font-size: 12px; }
+.sc-decs { list-style: none; margin: 0 0 10px; padding: 0; }
+.sc-dec { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.firm-opt.rec { border-color: var(--accent); }
+@media (max-width: 560px) {
+  .sc-unit { grid-template-columns: minmax(0, 1fr); }
+}
 /* ---------- Meine Firma: Überblick & Kommunikation (D1) */
 .fi-grid { margin-bottom: 14px; }
 ol.fi-cal { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }

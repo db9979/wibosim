@@ -9,6 +9,7 @@ import { paint, lineChart } from './charts.js';
 import { burstFrom } from './celebrate.js';
 import { art } from './art.js';
 import { pplPic, orgChartHtml } from './art/pplui.js';   // Porträts der Bewerber und Organigramm
+import { prodBadgesHtml, prodScHtml, prodScHelp, relaunchClsHtml, scDecHtml } from './firmsc.js';   // Lieferkette: Stückrechnung, Preisklasse, Qualität
 
 /** Beträge: gemeinsame Skala (firmfmt.js) – ab 50 Tsd. € in Mio. €, darunter Tsd. € bzw. € */
 import { mio, help, tidy, fold } from './firmfmt.js';   // eine Skala für alle Firmenbeträge; Erklärungen aufklappbar am Kartenende
@@ -58,15 +59,18 @@ export function inboundHtml(f) {
 function productsCard(f) {
   const d = f.depth;
   const row = (x) => `<li class="fd-prod ${PHASE_CLS[x.phase] ?? ''}" id="fdProd-${esc(x.id)}">
-      <div class="fd-prod-h"><b>${esc(x.name)}</b>${x.jv ? ' <span class="badge-s">Joint Venture</span>' : ''} <span class="fd-phase">${esc(x.phaseLabel)}</span></div>
+      <div class="fd-prod-h"><b>${esc(x.name)}</b>${x.jv ? ' <span class="badge-s">Joint Venture</span>' : ''}${prodBadgesHtml(x)} <span class="fd-phase">${esc(x.phaseLabel)}</span></div>
       ${x.desc || x.code ? `<p class="small fd-prod-desc">${x.desc ? esc(x.desc) : ''}${x.code ? ` <span class="muted">(aus dem Projekt ${esc(x.code)})</span>` : ''}</p>` : ''}
       <div class="fd-curve" role="img" aria-label="Lebenszyklus: ${esc(x.phaseLabel)}, ${int(x.age)} Quartale am Markt">${PHASE_ORDER.map((p) => `<span class="${p === x.phase ? 'on' : ''}">${esc(PHASE_LBL[p])}</span>`).join('')}</div>
       <p class="small muted">${int(x.age)} ${plural(x.age, 'Quartal', 'Quartale')} am Markt · Wirkung jetzt ${num(x.cur * 100, 1)} % des Gewinnniveaus (Höchstwert ${num(x.peak * 100, 1)} %)${x.phase === 'reife' && x.left != null ? ` · Reife noch ${int(x.left)} ${plural(x.left, 'Quartal', 'Quartale')}` : ''}${x.care ? ` · ${int(x.care)} Relaunch(es)` : ''}</p>
-      ${f.isFounder && (x.phase === 'reife' || x.phase === 'rueckgang') ? `<button type="button" class="btn small${x.phase === 'rueckgang' ? '' : ' ghost'}" data-act="firmProdCare" data-id="${esc(x.id)}" data-name="${esc(x.name)}" data-cost="${esc(mio(x.careCost))}"${x.canCare ? '' : ' disabled'}>Relaunch (${mio(x.careCost)})</button>` : ''}
+      ${prodScHtml(x)}
+      ${f.isFounder && (x.phase === 'reife' || x.phase === 'rueckgang') ? `${relaunchClsHtml(x)}<button type="button" class="btn small${x.phase === 'rueckgang' ? '' : ' ghost'}" data-act="firmProdCare" data-id="${esc(x.id)}" data-name="${esc(x.name)}" data-cost="${esc(mio(x.careCost))}"${x.canCare ? '' : ' disabled'}>Relaunch (${mio(x.careCost)})</button>` : ''}
       ${f.isFounder ? `<button type="button" class="btn small ghost" data-act="firmProdRename" data-id="${esc(x.id)}" data-name="${esc(x.name)}">Umbenennen …</button>` : ''}
     </li>`;
   return card(`Produkte <span class="muted small">${int(d.products.length)} von höchstens ${int(d.prodMax)}</span>`, `
     ${d.products.length ? `<ul class="fd-prods">${d.products.map(row).join('')}</ul>` : '<p class="muted">Noch kein Produkt am Markt. Ein erfolgreich abgeschlossenes Projekt (Reiter „Projekte“) wird zum Produkt.</p>'}
+    ${scDecHtml(f)}
+    ${d.products.some((x) => x.cls) ? prodScHelp() : ''}
     <p class="small">Jedes Produkt durchläuft <b>Anlauf → Wachstum → Reife → Rückgang</b>. Seine Wirkung auf das Gewinnniveau folgt der Kurve und wird mit jedem Quartalsbericht nachgeführt. Ein <b>Relaunch</b> kostet Geld aus der Firmenkasse und verlängert die Reife (höchstens zweimal je Produkt, im Rückgang zurück in die Reife). Bei mehr als ${int(d.prodMax)} Produkten nimmt die Firma das älteste vom Markt.</p>
     ${d.prodOld.length ? `<details><summary class="small">Frühere Produkte (${int(d.prodOld.length)})</summary><ul class="small firm-dec">${d.prodOld.map((x) => `<li>${esc(x.name)} – ${esc(x.how)} (Tag ${int(x.day)})</li>`).join('')}</ul></details>` : ''}
     ${onlyFounder(f)}`, ' id="firmProductsCard"');
@@ -250,7 +254,7 @@ export function buyTabHtml(f) {
 export function publicDepthHtml(d) {
   if (!d) return '';
   const parts = [];
-  if (d.products?.length) parts.push(`<p class="small">Produkte: ${d.products.map((x) => `${esc(x.name)} (${esc(x.phase)})`).join(', ')}</p>`);
+  if (d.products?.length) parts.push(`<p class="small">Produkte: ${d.products.map((x) => `${esc(x.name)} (${esc([x.phase, x.cls, x.store ? `Lager ${x.store}` : null].filter(Boolean).join(', '))})`).join(', ')}</p>`);
   if (d.share) parts.push(`<p class="small">Marktanteil in der Branche: <b>${pc(d.share.now)}</b>${d.share.rank ? `, Platz ${int(d.share.rank)} von ${int(d.share.n)}` : ''}</p>`);
   if (d.keys?.length) parts.push(`<p class="small muted">Führung: ${d.keys.map((k) => `${esc(k.name)} (${esc(k.title)})`).join(', ')}</p>`);
   if (d.buy?.pending) parts.push(`<p class="small">Zukauf: ${esc(d.buy.pending.name)} für ${mio(d.buy.pending.total)} – ${esc(d.buy.pending.status)}</p>`);
@@ -261,7 +265,7 @@ export function publicDepthHtml(d) {
 export function firmDepthSecHtml(d, sec) {
   const x = d?.firmDepth;
   if (!x) return '';
-  const prods = x.products?.length ? `<ul class="prt-list">${x.products.map((p) => `<li><b>${esc(p.name)}</b> – ${esc(p.phase)}</li>`).join('')}</ul>` : '<p class="muted">Noch kein eigenes Produkt am Markt.</p>';
+  const prods = x.products?.length ? `<ul class="prt-list">${x.products.map((p) => `<li><b>${esc(p.name)}</b> – ${esc(p.phase)}${p.cls ? ` · Preisklasse ${esc(p.cls)}` : ''}${p.store ? ` · Lager ${esc(p.store)}` : ''}</li>`).join('')}</ul>` : '<p class="muted">Noch kein eigenes Produkt am Markt.</p>';
   const share = x.share ? `<p>Marktanteil in der Branche: <b>${pc(x.share.now)}</b>${x.share.rank ? ` (Platz ${int(x.share.rank)} von ${int(x.share.n)})` : ''}.</p>` : '';
   const keys = x.keys?.length ? `<p class="small">Führung: ${x.keys.map((k) => `${esc(k.name)} (${esc(k.title)})`).join(', ')}.</p>` : '';
   const miles = x.miles?.length ? `<h3 class="prt-h3">Meilensteine</h3><ul class="fd-badges">${x.miles.map((m) => `<li>${art(m.art, { cls: 'fd-badge-art', label: m.label })}<span>${esc(m.label)}</span></li>`).join('')}</ul>` : '';
@@ -312,7 +316,14 @@ export function initFirmDepth({ run }) {
     if (!a) return;
     const act = a.dataset.act;
     const { id, name } = a.dataset;
-    if (act === 'firmProdCare') { if (await ask({ title: `Relaunch von ${name}?`, text: `Kostet ${a.dataset.cost} aus der Firmenkasse und verlängert die Reife.`, ok: 'Relaunch' })) run('firmProduct', { op: 'care', id }, 'Relaunch gestartet.'); }
+    if (act === 'firmProdCare') {
+      // Lieferkette: Preisklasse nur mit einem Relaunch wechseln (Auswahl neben dem Knopf)
+      const sel = document.getElementById(`fdCls-${id}`);
+      const cls = sel?.value || null;
+      const lbl = cls ? sel.selectedOptions?.[0]?.textContent ?? '' : '';
+      if (await ask({ title: `Relaunch von ${name}?`, text: `Kostet ${a.dataset.cost} aus der Firmenkasse und verlängert die Reife.${cls ? ` Preisklasse: ${lbl} – Menge und Marge ändern sich, der Beitrag bleibt.` : ''}`, ok: 'Relaunch' })) run('firmProduct', { op: 'care', id, ...(cls ? { cls } : {}) }, 'Relaunch gestartet.');
+    }
+    else if (act === 'firmScDecide') { if (await ask({ title: `„${a.dataset.label}“ wählen?`, text: 'Die Entscheidung der Lieferkette lässt sich nicht zurücknehmen.', ok: `„${a.dataset.label}“ wählen`, cancel: 'Noch überlegen' })) run('firmScDecide', { id, opt: a.dataset.opt }, `Lieferkette: „${a.dataset.label}“.`); }
     else if (act === 'firmProdRename') {
       const v = await ask({ title: `${name} umbenennen`, text: '3 bis 40 Zeichen, ohne Zahlen, Links, echte Marken oder Orte. Der Name erscheint im Firmenporträt.', input: { label: 'Neuer Produktname', value: name }, ok: 'Umbenennen' });
       if (v && String(v).trim() && String(v).trim() !== name) run('firmProduct', { op: 'rename', id, name: String(v).trim() }, 'Produkt umbenannt.');

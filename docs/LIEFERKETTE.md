@@ -276,6 +276,25 @@ In `firm.js`:
 
 ## 3. Stufe 0: Produkte mit Stückliste, Preisklasse, Absatz, Lagerart, Qualität und Nachfolger
 
+**Stand: umgesetzt** (Schalter `firmScStage`, Vorgabe 0). Gebaut sind Abschnitt 3 und die Grundlagen aus Abschnitt 2, die
+Stufe 0 braucht: `ScIndex` (flach, Dynamik vorhanden, aber aus, solange `firmScPrices` aus ist), `pf.sc` mit Protokoll,
+leerer Abweichungsrechnung je Quartal, Entscheidungsformat mit Autopilot-Rahmen, Überlastschutz (Ruhe, Wochenhöchstzahl,
+Rivalen), Mein-Tag-Eintrag, Brückenschlüssel `einkauf`/`logistik`/`vertrieb`, `firminside.js`, Diagnoseabschnitte,
+Prüfregel „Lieferkette“ und die Einstellungsgruppe. Computerfirmen unverändert (3.9). Abweichungen von der Vorlage:
+
+- `t` wird weiter direkt als `peak · w` gerechnet (bitgleich); die Stückrechnung zerlegt nur (`V · (P − k) = peak · E0`).
+- Qualität: der Signalanteil ist zentriert (Mittel genau 60 bei Standardwahl); der Anspruchsabzug `min(6, 0,6 · (Anspruch − q))`
+  gilt für alle Klassen und ist um seinen Erwartungswert je Klasse zentriert. Der Kundeneingang gewichtet die Produkte nach
+  ihrem Beitrag `cur` statt nach Absatz; übernommene Altprodukte (`qOld`) zählen nicht, damit die Übernahme keine
+  Zufriedenheit verschiebt.
+- Telekom und Banken haben feste Stücklisten (Telekom mit vier Posten). Pharma lagert „verderblich“ ab 60 % Wirkstoffanteil;
+  Technik klein „digital“, groß „normal“; Medien „digital“ außer bei Papier.
+- Ein Nachfolger zählt bei der Marktsättigung der Markteinführung sein aktives Vorgängerprodukt nicht mit.
+- Keine eigene Aktion `firmScProduct`: Preisklasse über Auswahl an der letzten Stufe und Relaunch (`firmProduct care cls`),
+  Nachfolger über `firmProject start succOf`. Entscheidungsarten der Stufe 1 gibt es noch nicht; der Rahmen ist mit
+  Testarten geprüft. `CASH_LBL` bleibt unverändert, da Stufe 0 keine Kasse bucht.
+- Eigene Indexwerte werden täglich auf sechs Stellen gerundet.
+
 ### 3.1 Ziel
 
 Produkte werden greifbar: woraus sie bestehen, was ein Stück kostet und bringt, wie viel sich verkauft und wie es

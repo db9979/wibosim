@@ -45,6 +45,8 @@ export const BRIDGE = [
   ['zinsen', 'Zinsen und Anleihen'], ['fuehrung', 'Führungskräfte'], ['zukauf', 'Zukäufe'], ['patente', 'Patente und Lizenzen'], ['kunden', 'Großkunden'],   // Paket 1
   // [Paket Strategie] firmesg.js, firmabroad.js, firmsubs.js, firmlabor.js
   ['verantwortung', 'Nachhaltiger Umbau und Ruf'], ['ausland', 'Auslandsmärkte und Wechselkurse'], ['toechter', 'Tochterfirmen'], ['tarif', 'Tarifrunde und Fluktuation'],
+  // Lieferkette (firmsc.js, docs/LIEFERKETTE.md 2.10): Abweichungen vom Plan je Bereich
+  ['einkauf', 'Einkauf und Lieferanten'], ['logistik', 'Lager, Logistik und Kapitalbindung'], ['vertrieb', 'Vertrieb, Rabatte und Zahlungsziele'],
   ['sonst', 'Sonstiges und Rundung'],
 ];
 const KEYS = new Set(BRIDGE.map(([k]) => k));

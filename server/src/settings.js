@@ -452,6 +452,16 @@ const GAME_SCHEMA = {
   firmBoardMinValue: [5000, { group: 'Spielerfirmen: Steuerung', label: 'Aufsichtsrat: Sitz ab diesem Aktienbesitz (die drei größten Aktionäre außerhalb der Gründergruppe)', unit: '€', min: 0, max: 1_000_000 }],
   firmInvestorDay:   [true, { group: 'Spielerfirmen: Steuerung', label: 'Investorentag einmal je Saison (Aktionärsbrief, Fragen, Bericht der Börsenzeitung)' }],
   firmCtlLlm:        [true, { group: 'Spielerfirmen: Steuerung', label: 'Sprachmodell für Projektbeschreibungen und Berichte vom Investorentag (sonst Vorlagen)' }],
+  // Lieferkette der Spielerfirmen (firmsc.js, scrules.js, scindex.js – docs/LIEFERKETTE.md Abschnitt 10)
+  firmScStage:       [0, { group: 'Spielerfirmen: Lieferkette', label: 'Lieferkette der Spielerfirmen: höchste aktive Stufe (0 Produkte, 1 Einkauf, 2 Lager und Logistik, 3 Vertrieb, 4 Rollen)', unit: 'Stufe', min: 0, max: 4 }],
+  firmScPrices:      [false, { group: 'Spielerfirmen: Lieferkette', label: 'Einkaufsindizes bewegen sich (aus = alle Preise üblich)' }],
+  firmScSuccCarry:   [0.5, { group: 'Spielerfirmen: Lieferkette', label: 'Nachfolgeprodukt übernimmt so viel des restlichen Absatzes des Vorgängers', unit: 'Anteil', min: 0, max: 1 }],
+  firmScQualityK:    [0.15, { group: 'Spielerfirmen: Lieferkette', label: 'Wirkung der Produktqualität auf die Zufriedenheit der Großkunden je Punkt über 60', unit: 'Punkte', min: 0, max: 0.5 }],
+  firmScDays:        [5, { group: 'Spielerfirmen: Lieferkette', label: 'Frist für Vertragsentscheidungen (sonst Empfehlung)', unit: 'Handelstage', min: 1, max: 20 }],
+  firmScEventDays:   [2, { group: 'Spielerfirmen: Lieferkette', label: 'Frist bei Ausfällen und Unwetter (bis dahin gilt die Empfehlung)', unit: 'Handelstage', min: 1, max: 10 }],
+  firmScTodoMax:     [3, { group: 'Spielerfirmen: Lieferkette', label: 'Höchstens so viele Einträge der Lieferkette gleichzeitig in „Mein Tag“', unit: 'Einträge', min: 1, max: 10 }],
+  firmScWeekMax:     [4, { group: 'Spielerfirmen: Lieferkette', label: 'Höchstens so viele neue sichtbare Entscheidungen je Firma und Woche (Rest: Autopilot)', unit: 'Entscheidungen', min: 1, max: 20 }],
+  firmScAdhocK:      [0.05, { group: 'Spielerfirmen: Lieferkette', label: 'Ereignis gilt als Insiderinformation ab dieser Wirkung', unit: 'Anteil am Quartalsgewinn', min: 0.01, max: 0.3 }],
   // Spielerfirmen: Finanzierung vor dem Börsengang (firmmarket.js)
   firmPreFinance:    [true, { group: 'Spielerfirmen: Finanzierung', label: 'Vor dem Börsengang: Gewinnausschüttung an die Inhaber und Nachschuss von Einlagen' }],
   firmPreDivMax:     [0.5, { group: 'Spielerfirmen: Finanzierung', label: 'Ausschüttungsquote höchstens (Anteil des Quartalsgewinns: 0, 0,25 oder 0,5)', unit: 'Anteil', min: 0, max: 0.5 }],
