@@ -297,6 +297,8 @@ test('Öffentlicher Brief nur aus der groben Brücke (Grundgeschäft, Sondereffe
 test('Projektnamen innerhalb der Firma eindeutig (auch KI-Produktnamen)', async () => {
   const g = new Game({ store: new Store(dir()) });
   const { pf } = await startup(g);
+  // ohne Startprodukte: deren Namen (aus dem Startwert der Firma) können mit den erwarteten Namen zusammenfallen
+  pf.products = [];
   const orig = Math.random;
   try {
     Math.random = () => 0;   // Bausteine würden immer denselben Namen ergeben
