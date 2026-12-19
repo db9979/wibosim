@@ -215,12 +215,130 @@ test('Stufe 0 bleibt unverändert: ohne Stufe 1 kein Einkauf, kein Schwankungsbu
   assert.equal(SC.supPublic(g.firm, pf), null);
 });
 
+test('Rahmen vorzeitig verlassen: Ablösung zum Marktwert bei gefallenem Preis, keine Ratsche, sonst kostenlos', async () => {
+  await withStage1(async () => {
+    const g = new Game({ store: new Store(dir()) });
+    const { p, pf, s } = await firmWithProducts(g, 'industry');
+    const x = SC.ensureSup(g.firm, pf, s);
+    const sup = x.sup.find((y) => Object.keys(y.ins).some((k) => !SR.INDICES[k]?.via));
+    if (sup.con?.kind === 'rahmen') g.firm.scSupplier(p, { op: 'contract', sup: sup.id, kind: 'spot' });
+    g.firm.scSupplier(p, { op: 'contract', sup: sup.id, kind: 'rahmen', q: 4 });
+    const ins = Object.keys(sup.con.lock);
+    assert.equal(SC.frameExitCost(g.firm, pf, x, sup), 0, 'gleich nach dem Abschluss: Terminpreis = fester Preis');
+    // Preise fallen: Ausstieg kostet den Unterschied für die Restlaufzeit
+    for (const i of ins) g.scIndex.jump(i, -0.3);
+    const exp = SC.frameExitCost(g.firm, pf, x, sup);
+    assert.ok(exp > 0, 'Ablösung fällig');
+    const led = pf.sc.ledger.einkauf;
+    g.firm.scSupplier(p, { op: 'contract', sup: sup.id, kind: 'spot' });
+    assert.ok(Math.abs(led - pf.sc.ledger.einkauf - exp) <= 2, `Ablösung gebucht: ${led - pf.sc.ledger.einkauf} gegen ${exp}`);
+    assert.match(pf.sc.log[0].text, /Ablösung/);
+    const v = g.firm.view(p).firm.depth.sc;
+    assert.ok(v.log.some((l) => l.area === 'einkauf'), 'Protokoll mit Bereich für den Reiter Einkauf');
+    // Preise steigen: Ausstieg kostet nichts (und bringt nichts)
+    g.firm.scSupplier(p, { op: 'contract', sup: sup.id, kind: 'rahmen', q: 2 });
+    for (const i of ins) g.scIndex.jump(i, 0.5);
+    assert.equal(SC.frameExitCost(g.firm, pf, x, sup), 0);
+    const led2 = pf.sc.ledger.einkauf;
+    g.firm.scSupplier(p, { op: 'contract', sup: sup.id, kind: 'spot' });
+    assert.equal(pf.sc.ledger.einkauf, led2);
+  });
+});
+
+test('Eingaben mit Prototyp-Schlüsseln werden abgewiesen, Zustand bleibt sauber', async () => {
+  await withStage1(async () => {
+    const g = new Game({ store: new Store(dir()) });
+    const { p, pf, s } = await firmWithProducts(g, 'industry');
+    SC.ensureSup(g.firm, pf, s);
+    const before = JSON.stringify(pf.sc.auto);
+    for (const k of ['__proto__', 'constructor', 'toString', 'hasOwnProperty']) {
+      assert.throws(() => g.firm.scAuto(p, { area: k, mode: 'ruhe' }), /Unbekannter Bereich/);
+      assert.throws(() => g.firm.scAuto(p, { area: 'einkauf', mode: k }), /vorschlag/);
+      assert.throws(() => g.firm.scSupplier(p, { op: 'stock', in: k, days: 5 }), /Unbekanntes Vorprodukt/);
+      assert.throws(() => g.firm.scSupplier(p, { op: 'second', in: k, on: true }), /Unbekanntes Vorprodukt/);
+      assert.throws(() => g.firm.scSupplier(p, { op: 'contract', sup: k, kind: 'spot' }), /Unbekannter Lieferant/);
+      assert.throws(() => g.firm.scSupplier(p, { op: 'switch', sup: pf.sc.sup[0].id, offer: k }), /Unbekanntes Angebot/);
+      assert.throws(() => g.firm.scDecide(p, { id: k, opt: k }), /nicht mehr vor/);
+    }
+    assert.equal(JSON.stringify(pf.sc.auto), before);
+    assert.equal(Object.getPrototypeOf(pf.sc.stock), Object.prototype);
+  });
+});
+
+test('Wochenzusammenfassung zeigt auf den Reiter Einkauf', async () => {
+  await withStage1(async () => {
+    const g = new Game({ store: new Store(dir()) });
+    const { p, pf, s } = await firmWithProducts(g, 'industry');
+    SC.ensureSup(g.firm, pf, s);
+    g.firm.scAuto(p, { area: 'einkauf', mode: 'ruhe' });
+    g.firm.adminScEvent(pf.id, pf.sc.sup[0].id, 'total');
+    assert.ok(pf.sc.quiet.n >= 1 && pf.sc.quiet.a?.einkauf >= 1, 'Ruhe zählt je Bereich');
+    const told = [];
+    const tell = g.firm.tell;
+    g.firm.tell = (f, title, text) => told.push(text);
+    try { g.day += 6; SC.dayAll(g.firm); } finally { g.firm.tell = tell; }
+    assert.equal(told.length, 1);
+    assert.match(told[0], /„Geschäft → Einkauf“/);
+    assert.doesNotMatch(told[0], /Produkte/);
+  });
+});
+
+test('Speichern und Laden mit Einkauf: pf.sc bitgleich, danach derselbe Verlauf', async () => {
+  await withStage1(async () => {
+    const d = dir();
+    const g = new Game({ store: new Store(d) });
+    const { pf, s } = await firmWithProducts(g, 'auto');
+    SC.ensureSup(g.firm, pf, s);
+    day(g, 12);
+    g.firm.adminScEvent(pf.id, pf.sc.sup[0].id, 'teil');
+    const sc = JSON.stringify(pf.sc), ix = JSON.stringify(g.scIndex.snapshot());
+    g.flush(true);
+    const g2 = new Game({ store: new Store(d) });
+    const pf2 = g2.firm.get(pf.id), s2 = g2.firm.stockOf(pf2);
+    assert.equal(JSON.stringify(pf2.sc), sc, 'pf.sc bitgleich');
+    assert.equal(JSON.stringify(g2.scIndex.snapshot()), ix, 'Einkaufsindizes bitgleich');
+    assert.equal(pf2.sc.v, SC.SC_V);
+    for (let i = 0; i < 5; i++) { SC.buyDay(g.firm, pf, s); SC.buyDay(g2.firm, pf2, s2); }
+    assert.equal(JSON.stringify(pf2.sc), JSON.stringify(pf.sc), 'gleicher Verlauf nach dem Laden');
+  });
+});
+
+test('Einkaufsindizes ohne Trend: Mittel über viele Welten und 500 Tage beim üblichen Preis, Abweichungen laufen zurück', async () => {
+  const { ScIndex } = await import('./scindex.js');
+  const W = 200, D = 500, ks = SR.DYN_INDICES;
+  const sum = Object.fromEntries(ks.map((k) => [k, 0])), sq = { ...sum };
+  const low = Object.fromEntries(ks.map((k) => [k, { n: 0, at: 0, later: 0 }]));
+  noRandom(() => {
+    for (let w = 0; w < W; w++) {
+      const g = { day: 0, season: { n: 1 }, cfg: { firmScPrices: true, quarterDays: 63 } };
+      const ix = new ScIndex(g, { seed: 1009 + 7919 * w });
+      const mark = {};
+      for (let d = 1; d <= D; d++) {
+        g.day = d; ix.day(d);
+        for (const k of ks) {
+          const v = ix.x(k);
+          sum[k] += v; sq[k] += v * v;
+          if (d === 140 && v < -0.08) mark[k] = v;
+          if (d === 280 && mark[k] != null) { low[k].n++; low[k].at += mark[k]; low[k].later += v; }
+        }
+      }
+    }
+  });
+  for (const k of ks) {
+    const m = sum[k] / (W * D), sd = Math.sqrt(sq[k] / (W * D));
+    assert.ok(Math.abs(m) < 0.015, `${k}: Mittel ${m} beim üblichen Preis`);
+    assert.ok(sd > 0.5 * SR.INDICES[k].sd && sd < 2 * SR.INDICES[k].sd + 0.05, `${k}: Schwankung ${sd} passend zu σ ${SR.INDICES[k].sd}`);
+    const L = low[k];
+    if (L.n >= 10) assert.ok(Math.abs(L.later / L.n) < 0.6 * Math.abs(L.at / L.n), `${k}: tiefer Stand (${L.at / L.n}) läuft zurück (${L.later / L.n})`);
+  }
+});
+
 test('Balance (kurze Simulation): Autopilot ohne Drift, keine Politik deutlich besser, Rahmen senkt die Streuung', () => {
   const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
   const out = path.join(dir(), 'scsim.json');
-  execFileSync(process.execPath, [path.join(root, 'scripts', 'scsim.mjs'), '--worlds', '2', '--firms', '20', '--quarters', '12', '--seed', '5', '--policies', 'auto,spot,rahmen,ohne', '--json', out], { stdio: 'ignore', timeout: 120_000 });
+  execFileSync(process.execPath, [path.join(root, 'scripts', 'scsim.mjs'), '--worlds', '2', '--firms', '20', '--quarters', '12', '--seed', '5', '--policies', 'auto,spot,rahmen,ohne,ratsche', '--json', out], { stdio: 'ignore', timeout: 120_000 });
   const r = Object.fromEntries(JSON.parse(fs.readFileSync(out, 'utf8')).map((x) => [x.pol, x]));
   assert.ok(Math.abs(r.auto.mean) < 0.002, `Autopilot ohne Drift: ${r.auto.mean}`);
-  for (const k of ['spot', 'rahmen', 'ohne']) assert.ok(r[k].mean - r.auto.mean < 0.005, `${k} schlägt den Autopiloten nicht um mehr als 0,5 %`);
+  for (const k of ['spot', 'rahmen', 'ohne', 'ratsche']) assert.ok(r[k].mean - r.auto.mean < 0.005, `${k} schlägt den Autopiloten nicht um mehr als 0,5 %`);
   assert.ok(r.rahmen.sdCh < r.spot.sdCh, 'Rahmenverträge senken die Streuung von Quartal zu Quartal');
 });

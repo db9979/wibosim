@@ -11,6 +11,8 @@
 //   gierig   Zeitpunkt wählen: Rahmenvertrag nur, wenn der Terminpreis mehr als 2 % unter üblich liegt, sonst Spot; kein Bestand
 //   rahmen   nur Verträge: Rahmenverträge (4 Quartale) bei allen Lieferanten, sonst wie Autopilot (misst den Wert des Rahmens)
 //   spot     nur Verträge: alles Spot, sonst wie Autopilot
+//   ratsche  Rahmen (4 Quartale) bei allen Lieferanten; fällt der Terminpreis der Restlaufzeit mehr als 2 % unter den
+//            festen Preis, auf Spot wechseln und sofort neu festschreiben (prüft, dass vorzeitiger Ausstieg nichts schenkt)
 // Aufruf (im Ordner server):
 //   node scripts/scsim.mjs                       10 Welten × 30 Firmen × 24 Quartale (Echtzeit: 63 Handelstage je Quartal)
 //   node scripts/scsim.mjs --worlds 20 --firms 40 --quarters 24 --qd 63 --seed 1 --json out.json
@@ -47,7 +49,7 @@ function makeWorld(w) {
   const cfg = cfgOf();
   const g = { day: 0, cfg, season: { n: 1 }, stocks: new Map(), players: new Map(), econ: { revalue: (fn) => fn() }, credit: { onPayout() {}, onCapitalIncrease() {} } };
   g.scIndex = new ScIndex(g, { seed: 7919 * (SEED * 1000 + w) + 13 });
-  const F = { cfg, g, list: [], touch() {}, tell() {}, logDecision() {}, adminNote() {}, bySymbol: () => null, active() { return this.list; } };
+  const F = { cfg, g, list: [], touch() {}, tell() {}, logDecision() {}, adminNote() {}, bySymbol: () => null, active() { return this.list; }, founderFirm(p) { return this.list.find((pf) => pf.owner === p.id); }, view: () => null };
   F.sc = SC.init(F, { seed: 104729 * (SEED * 1000 + w) + 7 });
   F.stockOf = (pf) => pf._s;
   return F;
@@ -65,6 +67,18 @@ function makeFirm(F, k, sector) {
 function policyDay(F, pf, pol) {
   const x = pf.sc, s = pf._s;
   if (pol === 'auto') return;
+  if (pol === 'ratsche') {
+    for (const sup of x.sup) {
+      const ins = Object.keys(sup.ins).filter((i) => !SR.INDICES[i]?.via);
+      if (!ins.length) continue;
+      const frame = sup.con?.kind === 'rahmen' && (sup.con.end ?? 0) > pf.reports;
+      if (!frame) { SC.lockFrame(F, pf, s, x, sup, 4); continue; }
+      const left = Math.max(1, (sup.con.end - pf.reports) * QD - (F.g.day % QD));
+      const gap = ins.reduce((a, i) => a + ((sup.con.lock?.[i] ?? 1) - F.g.scIndex.avgForward(i, left)), 0) / ins.length;
+      if (gap > 0.02) { SC.supplier(F, { id: pf.owner }, { op: 'contract', sup: sup.id, kind: 'spot' }); SC.lockFrame(F, pf, s, x, sup, 4); }
+    }
+    return;
+  }
   if (pol === 'rahmen' || pol === 'spot') {
     for (const sup of x.sup) {
       if (!Object.keys(sup.ins).some((i) => !SR.INDICES[i]?.via)) continue;

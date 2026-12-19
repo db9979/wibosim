@@ -540,6 +540,17 @@ Abweichungen von der Vorlage:
 - Kein Prüfzähler `npcTouch`: Der Einkauf liest Computerfirmen nur (Note, Streiks, Chronik, Fusionen) und schreibt nie.
 - Laufzeiten und Bestände in echten Handelstagen (`RT_QD = 63`, Skalierung `dayScale`), damit Turbo- und Kurzquartale
   dieselben Anteile ergeben.
+- Vorzeitiger Ausstieg aus einem laufenden Rahmenvertrag (auf Spot oder Lieferantenwechsel) kostet die Ablösung zum
+  Marktwert: `max(0, Σ_i (lock_i − avgForward_i(Rest)) · need_i · ins_i · Rest/qd) · (1 − π)` aus der Kasse
+  (`firmsc.frameExit`). Ohne sie lohnte die „Ratsche“ (bei fallenden Preisen aussteigen und neu festschreiben): Messung
+  `scsim.mjs --policies auto,ratsche` vorher +0,47 % je Quartal gegen den Autopiloten bei geringerer Streuung, nachher
+  −0,44 % (jede Neufestschreibung kostet die Gebühr, der Ausstieg nichts mehr ab).
+- Einkaufsindizes ohne Trend (Prüfung 200 Welten × 500 Tage, Test in `firmsc1.test.js`): Mittel je Index zwischen
+  −0,4 und +0,4 %, Schwankung wie σ plus Sprünge (Stahl 12,8 %, Fracht 21 %). Einzelne Läufe liegen über Monate bis zu
+  ±25 % neben dem üblichen Preis (Halbwertszeit 45–120 Tage) – das ist Schwankung, keine Drift.
+- Entscheidungen und Protokoll des Einkaufs stehen nur im Reiter Einkauf; der Reiter Produkte zeigt die übrigen und einen
+  Hinweis mit Sprung zum Einkauf. Die Wochenzusammenfassung nennt den Reiter des Bereichs. Beträge im Kopf und beim Bedarf
+  zusätzlich als Anteil am Quartalsgewinn.
 - Admin-Aktionen heißen `firmScEvent` und `scIndexJump` (nur Schnittstelle, ohne Knopf und ohne `adminUndo`).
 - Rivalen entscheiden sofort nach Empfehlung (wie Stufe 0). Störungen gibt es für alle Firmen, auch Rivalen, erst ab dem
   zweiten Bericht nach dem Anlegen (`scrules.FIRST_EVENT_R`).

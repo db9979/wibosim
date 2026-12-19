@@ -93,16 +93,26 @@ export function succSelectHtml(f) {
     <small class="muted">Bei der Markteinführung fällt der Vorgänger sofort auf seinen Rest und wird abgelöst; der Nachfolger übernimmt die Hälfte seines restlichen Absatzes (läuft in vier Quartalen aus).</small></div>`;
 }
 
-/** offene Entscheidungen der Lieferkette (ab Stufe 1 gefüllt) und Protokoll */
+/** Hinweis auf den Reiter Einkauf (Entscheidungen des Einkaufs stehen nur dort) */
+function buyHint(n) {
+  return `<p class="small sc-buyhint">${icon('alarm', { size: 14 })} ${int(n)} ${plural(n, 'Entscheidung', 'Entscheidungen')} im Einkauf offen – <button type="button" class="link-btn" data-act="firmTab" data-tab="geschaeft/einkauf">zum Reiter Einkauf</button></p>`;
+}
+/** offene Entscheidungen der Lieferkette außerhalb des Einkaufs und Protokoll (Reiter Produkte); Einkauf nur als Hinweis */
 export function scDecHtml(f) {
   const sc = f.depth?.sc;
-  if (!sc || (!sc.dec.length && !sc.log.length)) return '';
+  if (!sc) return '';
+  const buyN = (sc.dec ?? []).filter((d) => d.area === 'einkauf').length;
+  const own = (sc.dec ?? []).filter((d) => d.area !== 'einkauf');
+  const logs = (sc.log ?? []).filter((l) => l.area !== 'einkauf').slice(0, 10);
+  if (!own.length && !logs.length && !buyN) return '';
   const dis = f.isFounder ? '' : ' disabled';
-  const dec = sc.dec.map((d) => `<li class="sc-dec"><b>${esc(d.title)}</b> <span class="muted small">${esc(d.areaLabel)} · ${d.left <= 0 ? 'Frist heute' : `noch ${int(d.left)} ${plural(d.left, 'Handelstag', 'Handelstage')}`}</span>
+  const dec = own.map((d) => `<li class="sc-dec"><b>${esc(d.title)}</b> <span class="muted small">${esc(d.areaLabel)} · ${d.left <= 0 ? 'Frist heute' : `noch ${int(d.left)} ${plural(d.left, 'Handelstag', 'Handelstage')}`}</span>
       ${d.text ? `<p class="small">${esc(d.text)}</p>` : ''}
       <div class="firm-opts">${d.opts.map((o) => `<button type="button" class="firm-opt${o.id === d.rec ? ' rec' : ''}" data-act="firmScDecide" data-id="${esc(d.id)}" data-opt="${esc(o.id)}" data-label="${esc(o.label)}"${dis}><b>${esc(o.label)}</b>${o.short ? `<span>${esc(o.short)}</span>` : ''}${o.id === d.rec ? '<small>Empfehlung – gilt nach Ablauf der Frist</small>' : ''}</button>`).join('')}</div></li>`).join('');
-  const log = sc.log.length ? `<details><summary class="small">Protokoll der Lieferkette (${int(sc.log.length)})</summary><ul class="small firm-dec">${sc.log.map((l) => `<li>Tag ${int(l.day)}: ${esc(l.text)}</li>`).join('')}</ul></details>` : '';
-  return `${dec ? `<h3 class="h4">Entscheidungen der Lieferkette</h3><ul class="sc-decs">${dec}</ul>` : ''}${log}`;
+  return `${dec ? `<h3 class="h4">Entscheidungen der Lieferkette</h3><ul class="sc-decs">${dec}</ul>` : ''}${buyN ? buyHint(buyN) : ''}${logHtml(logs, 'Protokoll der Lieferkette')}`;
+}
+function logHtml(list, title) {
+  return list.length ? `<details><summary class="small">${esc(title)} (${int(list.length)})</summary><ul class="small firm-dec">${list.map((l) => `<li>Tag ${int(l.day)}: ${esc(l.text)}</li>`).join('')}</ul></details>` : '';
 }
 
 // ================================================================ Stufe 1: Einkauf (Reiter „Geschäft → Einkauf“)
@@ -119,12 +129,19 @@ function spark(vals, label) {
   const d = v.map((x, i) => `${i ? 'L' : 'M'}${(2 + (i / (v.length - 1)) * (w - 4)).toFixed(1)} ${y(x).toFixed(1)}`).join('');
   return `<svg class="sc-spark" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}"><path class="sc-spark-0" d="M2 ${y(0).toFixed(1)}H${w - 2}"/><path class="sc-spark-l" d="${d}"/></svg>`;
 }
+/** Betrag als Anteil am Quartalsgewinn E („= 0,4 % des Quartalsgewinns“), leer ohne E */
+function ofE(v, E) {
+  if (!Number.isFinite(v) || !(E > 0)) return '';
+  const r = Math.abs(v) / E;
+  return ` <span class="muted">(${r < 0.001 ? 'unter 0,1' : num(r * 100, r < 0.1 ? 1 : 0)} % des Quartalsgewinns)</span>`;
+}
 /** Kopf: Ampel, Abweichung des Quartals gegenüber Plan, Autopilot */
 function buyHeadHtml(f, b, sc) {
   const [cls, short] = AMP[b.amp] ?? AMP.gruen;
   const dev = b.dev;
   const top = (dev?.posten ?? []).filter((p) => p.k !== 'gebuehr' && Math.abs(p.ab) >= 1).sort((a, c) => Math.abs(c.ab) - Math.abs(a.ab)).slice(0, 2);
-  const devTxt = dev ? `${dev.ab <= 0 ? `<b class="down">${mio(-dev.ab)} über Plan</b>` : `<b class="up">${mio(dev.ab)} unter Plan</b>`}${top.length ? ` <span class="muted">(davon ${top.map((p) => `${POSTEN[p.k] ?? p.k} ${p.ab <= 0 ? '+' : '−'}${mio(Math.abs(p.ab))}`).join(', ')})</span>` : ''}` : '<span class="muted">noch keine Zahlen in diesem Quartal</span>';
+  // Beträge mit Bezug: Anteil am Quartalsgewinn (bei kleinen Firmen sagen Tsd. € allein wenig)
+  const devTxt = dev ? `${Math.abs(dev.ab) < 1 ? '<b>genau im Plan</b>' : dev.ab < 0 ? `<b class="down">${mio(-dev.ab)} über Plan</b>` : `<b class="up">${mio(dev.ab)} unter Plan</b>`}${ofE(dev.ab, b.E)}${top.length ? ` <span class="muted">(davon ${top.map((p) => `${POSTEN[p.k] ?? p.k} ${p.ab <= 0 ? '+' : '−'}${mio(Math.abs(p.ab))}`).join(', ')})</span>` : ''}` : '<span class="muted">noch keine Zahlen in diesem Quartal</span>';
   const mode = sc.auto?.einkauf ?? 'vorschlag';
   const dis = f.isFounder ? '' : ' disabled';
   return `<div class="sc-buyhead">
@@ -157,7 +174,7 @@ function inputCardHtml(f, b, x) {
   const stockBtns = st.max > 0 ? b.opts.stock.filter((d) => d <= st.max).map((d) => `<button type="button" class="chip${d === st.tgt ? ' on' : ''}" data-act="firmScSup" data-op="stock" data-in="${esc(x.id)}" data-days="${d}" aria-pressed="${d === st.tgt}"${dis}>${int(d)} T.</button>`).join('') : '';
   return `<li class="sc-in${x.avail < 0.999 ? ' bad' : ''}">
       <div class="sc-in-h"><b>${esc(x.label)}</b>${idx}</div>
-      <p class="small muted">Bedarf ${mio(x.need)} je Quartal${x.mode ? ` · bei Lücken: ${esc(x.mode === 'spot' ? 'Spotmarkt' : x.mode === 'zweit' ? 'Zweitlieferant' : 'drosseln')}` : ''}${x.avail < 0.999 ? ` · <b class="down">heute ${int(Math.round(x.avail * 100))} % versorgt</b>` : ''}</p>
+      <p class="small muted">Bedarf ${mio(x.need)} je Quartal${b.E > 0 ? ` (${num((x.need / b.E) * 100, x.need < 0.1 * b.E ? 1 : 0)} % des Quartalsgewinns)` : ''}${x.mode ? ` · bei Lücken: ${esc(x.mode === 'spot' ? 'Spotmarkt' : x.mode === 'zweit' ? 'Zweitlieferant' : 'drosseln')}` : ''}${x.avail < 0.999 ? ` · <b class="down">heute ${int(Math.round(x.avail * 100))} % versorgt</b>` : ''}</p>
       <ul class="sc-supmini">${sups}</ul>
       ${st.max > 0 ? `<div class="sc-stock"><small>Sicherheitsbestand <b>${num(st.days, 1)}</b> von ${int(st.tgt)} Tagen${st.std ? ` <span class="muted">(üblich ${int(st.std)})</span>` : ''}</small>
         <span class="sc-stockbar" role="img" aria-label="Bestand ${num(st.days, 1)} von ${int(st.tgt)} Tagen"><i style="width:${fill.toFixed(0)}%"></i></span>
@@ -170,7 +187,7 @@ function supCardHtml(f, b, y) {
   const dis = f.isFounder ? '' : ' disabled';
   const con = y.con.kind === 'rahmen' ? `Rahmenvertrag${y.con.left != null ? `, noch ${int(Math.max(0, y.con.left))} ${plural(Math.max(0, y.con.left), 'Bericht', 'Berichte')}` : ''}` : 'Spot (Tagespreis)';
   const btns = y.con.kind === 'rahmen'
-    ? `<button type="button" class="chip" data-act="firmScSup" data-op="contract" data-sup="${esc(y.id)}" data-kind="spot" data-name="${esc(y.name)}"${dis}>Auf Spot</button>`
+    ? `<button type="button" class="chip" data-act="firmScSup" data-op="contract" data-sup="${esc(y.id)}" data-kind="spot" data-name="${esc(y.name)}" data-exit="${esc(y.con.exit > 0 ? mio(y.con.exit) : '')}"${dis}>Auf Spot</button>`
     : `<button type="button" class="chip" data-act="firmScSup" data-op="contract" data-sup="${esc(y.id)}" data-kind="rahmen" data-q="2" data-name="${esc(y.name)}"${dis}>Rahmen 2 Q.</button><button type="button" class="chip" data-act="firmScSup" data-op="contract" data-sup="${esc(y.id)}" data-kind="rahmen" data-q="4" data-name="${esc(y.name)}"${dis}>Rahmen 4 Q.</button>`;
   const offers = (y.offers ?? []).map((o) => `<li><span><b>${esc(o.name)}</b><small class="muted">${esc(o.short)}</small></span><button type="button" class="chip" data-act="firmScSup" data-op="switch" data-sup="${esc(y.id)}" data-offer="${esc(o.id)}" data-name="${esc(o.name)}" data-cost="${esc(mio(b.opts.setup))}"${dis}>Wechseln</button></li>`).join('');
   return `<li class="sc-sup${y.out ? ' out' : ''}">
@@ -195,6 +212,7 @@ export function einkaufTabHtml(f) {
       <ul class="sc-ins">${b.inputs.map((x) => inputCardHtml(f, b, x)).join('')}</ul>
       <h3 class="h4">Lieferanten</h3>
       <ul class="sc-ins">${b.sups.map((y) => supCardHtml(f, b, y)).join('')}</ul>
+      ${logHtml((sc.log ?? []).filter((l) => l.area === 'einkauf').slice(0, 10), 'Protokoll des Einkaufs')}
       ${f.isFounder ? '' : '<p class="note small">Entscheidungen trifft der Gründer (Vorstand); Mitgründer sehen alles mit.</p>'}
       <details class="small"><summary>So wirkt der Einkauf</summary>
         <p>Preise der Vorprodukte schwanken um ihren üblichen Wert (Einkaufsindex). Was über dem Plan liegt, kostet Kasse, was darunter liegt, bringt Kasse – im Mittel gleicht sich das aus. Absicherung kostet etwa so viel, wie sie im Mittel erspart; sie lohnt sich, wenn ihr mehr wisst als der Durchschnitt.</p>

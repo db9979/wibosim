@@ -230,7 +230,7 @@ function resolve(F, pf, s, d, opt, by, { quiet = false } = {}) {
   const k = KINDS.get(d.kind);
   if (k?.apply) k.apply(F, pf, s, d, o, by);
   log(F, pf, d.area, d.kind, `${d.title}: ${o?.label ?? '–'}${by === 'auto' ? ' (Autopilot)' : ''}`);
-  if (quiet) x.quiet.n++;
+  if (quiet) { x.quiet.n++; x.quiet.a = { ...(x.quiet.a ?? {}), [d.area]: (x.quiet.a?.[d.area] ?? 0) + 1 }; }
   if (x.stat) { if (by === 'auto') { x.stat.auto++; if (!quiet) x.stat.missed++; } else x.stat.player++; }
   F.touch?.();
   return d;
@@ -252,8 +252,8 @@ export function setAuto(F, p, o = {}) {
   const pf = F.founderFirm(p);
   if (!C.on(F)) throw new Error('Die Lieferkette ist derzeit abgeschaltet');
   const area = String(o.area ?? ''), mode = String(o.mode ?? '');
-  if (!SR.AREAS[area]) throw new Error('Unbekannter Bereich');
-  if (!SR.AUTO_MODES[mode]) throw new Error('Bitte „vorschlag“ oder „ruhe“ wählen');
+  if (!Object.hasOwn(SR.AREAS, area)) throw new Error('Unbekannter Bereich');
+  if (!Object.hasOwn(SR.AUTO_MODES, mode)) throw new Error('Bitte „vorschlag“ oder „ruhe“ wählen');
   const x = ensure(F, pf);
   x.auto[area] = mode;
   // Ruhe: offene Entscheidungen des Bereichs übernimmt sofort der Autopilot
@@ -274,6 +274,12 @@ export function day(F, pf) {
   const s = F.stockOf(pf);
   for (const d of [...x.dec]) if (F.g.day > d.due) resolve(F, pf, s, d, d.rec, 'auto');
 }
+/** wo das Protokoll der automatisch getroffenen Entscheidungen steht (Reiter je Bereich; ohne eigenen Reiter: Produkte) */
+const AREA_TAB = { einkauf: 'Geschäft → Einkauf' };
+function quietWhere(q) {
+  const tabs = [...new Set(Object.keys(q.a ?? { einkauf: 1 }).map((a) => AREA_TAB[a] ?? 'Geschäft → Produkte'))];
+  return tabs.map((t) => `„${t}“`).join(' und ');
+}
 /** spielweit: Wochenzusammenfassung der automatisch getroffenen Entscheidungen */
 export function dayAll(F) {
   if (stage(F) < 0) return;
@@ -282,7 +288,7 @@ export function dayAll(F) {
     if (pf.status === 'ipo' || !pf.sc) continue;
     const q = pf.sc.quiet;
     if (!q?.n || g.day - (q.since ?? 0) < 5) continue;
-    if (!isRival(F, pf)) F.tell(pf, 'Lieferkette diese Woche', `${q.n} ${q.n === 1 ? 'Entscheidung' : 'Entscheidungen'} hat der Autopilot getroffen (Ruhemodus oder viele Anlässe auf einmal). Das Protokoll steht unter „Geschäft → Produkte“.`);
+    if (!isRival(F, pf)) F.tell(pf, 'Lieferkette diese Woche', `${q.n} ${q.n === 1 ? 'Entscheidung' : 'Entscheidungen'} hat der Autopilot getroffen (Ruhemodus oder viele Anlässe auf einmal). Das Protokoll steht unter ${quietWhere(q)}.`);
     pf.sc.quiet = { n: 0, since: g.day };
   }
   for (const id of Object.keys(F.sc.week)) if (F.sc.week[id].w < weekOf(F) - 1) delete F.sc.week[id];
@@ -443,6 +449,32 @@ export function lockFrame(F, pf, s, x, sup, q, { fee = true } = {}) {
     if (paid > 1) { bookBuy(F, pf, s, -paid); if (x.buy) x.buy.fee = (x.buy.fee ?? 0) + paid; }
   }
   sup.con = { kind: 'rahmen', lock, end: (pf.reports ?? 0) + q, fee: Math.round(paid), q };
+}
+/**
+ * Vorzeitiger Ausstieg aus einem laufenden Rahmenvertrag (Spot, Wechsel): Liegt der Terminpreis der Restlaufzeit unter dem
+ * festen Preis, zahlt die Firma den Unterschied für den gedeckten Bedarf der Restlaufzeit (Ablösung zum Marktwert, wie die
+ * Weitergabe an die Kunden gewichtet). Sonst ließe sich der feste Preis nach jedem Preisrückgang billig neu festschreiben
+ * (Ratsche: Ausstieg nur, wenn er sich lohnt). Liegt der Terminpreis darüber, gibt es nichts zurück. Gibt den Betrag zurück.
+ */
+export function frameExit(F, pf, s, x, sup) {
+  const cost = frameExitCost(F, pf, x, sup);
+  if (cost >= 1 && s?.fund) bookBuy(F, pf, s, -cost);
+  return Math.round(cost);
+}
+/** Ablösebetrag eines laufenden Rahmenvertrags (nur rechnen; 0, wenn der feste Preis nicht über dem Terminpreis liegt) */
+export function frameExitCost(F, pf, x, sup) {
+  const con = sup.con;
+  if (con?.kind !== 'rahmen' || !con.lock || !((con.end ?? 0) > (pf.reports ?? 0))) return 0;
+  const qd = qdOf(F);
+  const left = Math.max(1, (con.end - (pf.reports ?? 0)) * qd - Math.min(qd, x.buy?.n ?? 0));
+  let v = 0;
+  for (const [i, lk] of Object.entries(con.lock)) {
+    if (!pricedIn(i) || !Number.isFinite(lk)) continue;
+    const fw = F.g?.scIndex?.avgForward?.(i, left) ?? 1;
+    v += (x.plan.need[i] ?? 0) * (sup.ins[i] ?? 0) * (left / qd) * (lk - fw);
+  }
+  const cost = Math.max(0, v * (1 - (x.plan.pi ?? 0)));
+  return Number.isFinite(cost) ? cost : 0;
 }
 function bookBuy(F, pf, s, v) {
   if (!s?.fund || !Number.isFinite(v) || Math.abs(v) < 1) return;
@@ -915,8 +947,9 @@ export function supplier(F, p, o = {}) {
     const sup = supOf();
     if (o.kind === 'spot') {
       if (sup.con?.kind !== 'rahmen') throw new Error('Dieser Lieferant liefert schon zum Tagespreis');
+      const exit = frameExit(F, pf, s, x, sup);
       sup.con = { kind: 'spot', lock: null, end: null, fee: 0, q: 0 };
-      log(F, pf, 'einkauf', 'vertrag', `${sup.name}: auf Spot umgestellt (die Gebühr ist bezahlt)`);
+      log(F, pf, 'einkauf', 'vertrag', `${sup.name}: auf Spot umgestellt (die Gebühr ist bezahlt${exit > 0 ? `, Ablösung des festen Preises ${fmtE(exit)}` : ''})`);
     } else if (o.kind === 'rahmen') {
       const q = Math.round(Number(o.q ?? 2));
       if (q !== 2 && q !== 4) throw new Error('Laufzeit 2 oder 4 Quartale');
@@ -947,6 +980,7 @@ export function supplier(F, p, o = {}) {
     bookBuy(F, pf, s, -cost);
     if (over) P.charge(F, pf, s, over, 'Lieferantenwechsel');
     const wasFrame = sup.con?.kind === 'rahmen';
+    if (wasFrame) frameExit(F, pf, s, x, sup);
     replaceSup(F, pf, s, sup, offer, 'Wechsel');
     if (wasFrame) lockFrame(F, pf, s, x, sup, 2);
   } else throw new Error('Unbekannte Aktion');
@@ -1039,7 +1073,7 @@ function buyView(F, pf) {
     sups: x.sup.map((y) => ({
       id: y.id, name: y.name, npc: y.npc ?? null, region: y.region, regionLabel: R.REGIONS[y.region]?.label ?? y.region, rel: y.rel, qual: y.qual, sur: y.sur,
       ins: Object.entries(y.ins).map(([i, w]) => ({ in: i, label: label(i), share: w })), w: y.w ?? 0,
-      con: { kind: y.con?.kind ?? 'spot', end: y.con?.end ?? null, left: y.con?.end != null ? y.con.end - (pf.reports ?? 0) : null, fee: y.con?.fee ?? 0 },
+      con: { kind: y.con?.kind ?? 'spot', end: y.con?.end ?? null, left: y.con?.end != null ? y.con.end - (pf.reports ?? 0) : null, fee: y.con?.fee ?? 0, exit: Math.round(frameExitCost(F, pf, x, y)) },
       warn: !!y.flags?.warn, spec: y.spec ? { d: y.spec.d, until: y.spec.until } : null,
       out: y.out ? { kind: y.out.kind, label: SR.SUP_EVENTS[y.out.kind] ?? y.out.kind, f: y.out.f, until: y.out.until, left: y.out.until != null ? y.out.until - g.day : null } : null,
       offers: offersFor(F, pf, y, `w${pf.reports}`, 2).map((o) => ({ ...o, short: offerShort(o) })),
@@ -1059,7 +1093,7 @@ export function view(F, pf) {
   return {
     stage: stage(F), auto: { ...x.auto },
     dec: x.dec.map((d) => ({ id: d.id, area: d.area, areaLabel: SR.AREAS[d.area] ?? d.area, kind: d.kind, title: d.title, text: d.text, opts: d.opts, rec: d.rec, due: d.due, left: d.due - g.day })),
-    log: x.log.slice(0, 10), hist: x.hist.slice(-4),
+    log: x.log.slice(0, LOG), hist: x.hist.slice(-4),   // Produkte zeigen Einträge ohne Einkauf, der Reiter Einkauf seine
     prices: !!F.cfg.firmScPrices,
     buy: buyOn(F) ? buyView(F, pf) : null,   // Stufe 1: Einkauf
   };
