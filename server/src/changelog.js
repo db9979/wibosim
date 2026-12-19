@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.226.1', date: '2026-12-19', title: 'Lieferkette Stufe 1 ausgeliefert', items: [
+    { type: 'fix', text: 'Eine interne Prüfung der Push-Benachrichtigungen schlug zufällig fehl und hielt 0.226.0 zurück; die Neuerungen der Stufe 1 (Einkauf) kommen mit dieser Version.' },
+  ] },
   { version: '0.226.0', date: '2026-12-19', title: 'Lieferkette Stufe 1: Einkauf', items: [
     { type: 'neu', text: 'Meine Firma, Geschäft → Einkauf: Lieferanten mit Rahmenverträgen, Vorrat, Zweitlieferant und Einkauf zum Tagespreis; Einkaufspreise für Stahl, Chips, Fracht und weitere Vorprodukte mit Verlauf.' },
     { type: 'neu', text: 'Störungen bei Lieferanten (Teil- oder Totalausfall, Pleite, Mängel): erst hilft der Vorrat, dann der Zweitlieferant, dann der Tagesmarkt, sonst wird die Produktion gedrosselt.' },
