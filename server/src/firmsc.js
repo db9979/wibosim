@@ -17,6 +17,7 @@ import { SECTORS } from './world.js';
 import { hash32, hrand } from './npcproducts.js';
 import { registerTodo } from './todo.js';
 import { clamp, r2, uid } from './util.js';
+import { STAGES, KINDS, registerKind } from './scstages.js';
 
 export const SC_V = 2;   // 1: Stufe 0 (Produkte), 2: Stufe 1 (Einkauf: sup, stock, plan, buy); 3: Stufe 2 (firmlog.js, LOG_V)
 const HIST = 8, LOG = 20;
@@ -189,17 +190,12 @@ function log(F, pf, area, kind, text, eff = null) {
  * {day(F, pf, s), quarter(F, pf, s, entry), shift(pf, d), view(F, pf), adminRow(F, pf), diag(F, list), close(F, pf),
  *  holdRate(F, pf, store) → Lagerkosten je Quartal ohne Finanzierung oder null, stockCap(F, pf) → Tage oder null}
  */
-// var statt const: firmlog.js kann sich über den Importkreis (firmops → firminfo → firm.js) melden, bevor dieses Modul
-// ausgewertet ist – var ist dann schon angelegt (undefined), const wäre noch gesperrt
-var STAGES = STAGES ?? [];   // eslint-disable-line no-var
-export function registerStage(def) { STAGES ??= []; if (def && !STAGES.includes(def)) STAGES.push(def); }
+// Register in scstages.js (ohne Importe): firmlog.js meldet sich womöglich über den Importkreis, bevor dieses Modul läuft
+export { registerStage, registerKind } from './scstages.js';
 const hook = (k, ...a) => { for (const d of STAGES) if (d[k]) { const v = d[k](...a); if (v != null) return v; } return null; };
 export const logEntry = log;
 
 // ====================================================================== Entscheidungen (Abschnitt 2.4, 2.5)
-/** Arten je Stufe: apply(F, pf, s, d, opt, by) setzt die gewählte Möglichkeit um (Stufe 1–3 melden sich hier an) */
-var KINDS = KINDS ?? new Map();   // eslint-disable-line no-var -- siehe STAGES
-export function registerKind(kind, def) { (KINDS ??= new Map()).set(kind, def); }
 const isRival = (F, pf) => !!F.g?.players?.get?.(pf.owner)?.rival;
 const weekOf = (F) => Math.floor((F.g?.day ?? 0) / 5);
 function weekN(F, pf) {
