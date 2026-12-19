@@ -371,9 +371,11 @@ export function wcNow(F, pf, s, x = pf.sc) {
   }
   // Entscheidungen von vor der Umstellung stecken schon in den Nettoschulden (Migration ohne Sprung): Bezug wc0
   const dInv = fin(stock) + fin(transit) - fin(x.lplan.wc0?.inv), dApN = dAp - fin(x.lplan.wc0?.ap);
-  const w0 = SR.wcOf({ E, margin: m, sector: pf.sector, dInv: fin(stock) + fin(transit), dAp });
+  // Stufe 3 (firmsales.js): Forderungen über dem Grundwert (Wege, Zahlungsziele, Factoring) – 0 bei der Umstellung
+  const dAr = fin(SC.stageHook?.('dAr', F, pf, s));
+  const w0 = SR.wcOf({ E, margin: m, sector: pf.sector, dInv: fin(stock) + fin(transit), dAr, dAp });
   if (!w0) return null;
-  return { ...w0, dInv, dAp: dApN, delta: dInv - dApN };
+  return { ...w0, dInv, dAr, dAp: dApN, delta: dInv + dAr - dApN };
 }
 /** Kapitalkostensatz je Quartal: (Kreditzins + Aufschlag) ÷ 4 */
 const kcOf = (F, s) => (fin(s?.fund?.bs?.kd, 0.04) + Number(F.cfg.firmScWcSpread ?? 0.02)) / 4;

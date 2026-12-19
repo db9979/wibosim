@@ -1060,9 +1060,28 @@ Aktionen wie oben über `POST /api/action` (bzw. WebSocket), nur der Gründer, A
   Bilanz (`credit.companyView`, `balanceSnap`): `wc {inv, ar, ap, base, delta, ccc, dio, dso, dpo, ref, hist}` – Vorräte,
   Forderungen, Verbindlichkeiten, Kapitalbindungsdauer; `delta` (Kapitalbindung gegenüber der Branche) steckt in den
   Nettoschulden. Öffentlich: die Aktion `geo` (Karte) trägt bei Spielerfirmen `wh[] {kind, region}` (Werk und Lager, ohne Verträge).
+- Lieferkette Stufe 3, Vertrieb (`firmScStage` ≥ 3, `src/firmsales.js`, Regeln `src/salesrules.js`): `firm.depth.sc.sl` mit
+  `pipe[] {id, name, src: 'kunde'|'neu'|'ausland'|'haendler'|'gk', srcLabel, prod, cls, chan, chanLabel, qty, unit, R, rating
+  (nur bestehende Großkunden), stage: 'anfrage'|'angebot'|'verhandlung', due, left, p, plan, gk, offer {id, d, t, fast}, counter
+  {d, t}, vp {d, t}, decId}` (der Bedarf der Kundschaft bleibt verdeckt; `counter` erst im Gegenangebot, `vp` nur mit
+  Vertriebsvorstand), `done[] {id, name, prod, src, chan, out: 'abschluss'|'verloren'|'abgelehnt', R, offer, by, terms {d, t,
+  fast}, db, plan}`, `funnel {anfragen, angebote, abschluesse, verloren, umsatz, db}`, `prev` (Trichter des letzten Quartals),
+  `leadsQ`, `pdb` (Pipeline-Deckungsbeitrag im Plan je Quartal), `E`, `dev {ab, posten[{k: 'menge'|'rabatt'|'forderungen'|
+  'ausfall', area: 'vertrieb', plan, ist, ab}]}`, `chan[] {id: 'direkt'|'haendler'|'online'|'export', label, note, lv (0–3),
+  next, std, share, dso, ok, val, fit}`, `chanLvl`, `dso`, `ar {mode: 'keine'|'versicherung'|'factoring', label, next, lvl, open,
+  n, late, pool, items[{name, amt, t, rating, due}], fee {versicherung, factoring}, pd60, modes}`, `cyc` (Branchenstimmung gegen
+  ihr Mittel), `war` (Preiskampf: −2/0/+2 Punkte Rabattbedarf), `fastOk`, `vp`, `dealMax`, `dealDays`, `ledger`, `ev`.
+  Entscheidungsarten `angebot` (Möglichkeiten `standard`, `entgegen`, `hart`, mit Expresslieferung zusätzlich `standard_x`,
+  `entgegen_x`, `hart_x`; je Möglichkeit `short`, `p`, `ev`) und `gegenangebot` (`annehmen`, `mitte`, `ablehnen`) im Bereich
+  `vertrieb` laufen über `firmScDecide`; höchstens `firmScDealMax` gleichzeitig offen, Frist `firmScDealDays`.
+  `firmScSales {op, ...}` (nur der Gründer): `{op: 'chan', mix: {direkt, haendler, online, export}}` (Stufe 0–3 je Weg, nur
+  erlaubte Wege, mindestens einer > 0) und `{op: 'ar', mode: 'keine'|'versicherung'|'factoring'}` – beide gelten ab dem
+  nächsten Quartalsbericht (bis dahin änderbar). Bilanz: `bs.wc.ar` enthält ab Stufe 3 die Forderungen über dem Grundwert
+  (Wege, Zahlungsziele, Factoring); `hist[].funnel` im Verlauf der Lieferkette.
 - Admin (Testbetrieb und Spielleitung): `firmScEvent {value: {id, sup?, kind: 'teil'|'total'|'insolvenz'|'mangel'}}` löst eine
   Störung bei einem Lieferanten aus; `firmScLogEvent {value: {id, kind: 'streik'|'spedinsolvenz'|'brand'}}` eine Störung der
-  Logistik (Stufe 2); `scIndexJump {value: {i, jump}}` setzt einen Sprung im Einkaufsindex `i`. Alle ohne Knopf in der
+  Logistik (Stufe 2); `firmScSalesEvent {value: {id, kind: 'anfrage'|'grosskunde'|'ausfall'}}` eine Anfrage, die Anfrage eines
+  möglichen Großkunden oder den Ausfall der ältesten offenen Forderung (Stufe 3); `scIndexJump {value: {i, jump}}` setzt einen Sprung im Einkaufsindex `i`. Alle ohne Knopf in der
   Oberfläche (nur über die Admin-Schnittstelle).
 - `firmKey {op: 'hire', id, over?}` (Bewerbung aus `firm.depth.cands`: je Rolle `depth.candsN` Personen mit `trait {id, label, pro, con}`,
   `fee`, `salary`, `net`, `pow`, `hired`, `talked`, `wb`/`wbLabel` erst nach dem Gespräch; das Antrittsgeld zieht aus dem

@@ -1108,6 +1108,80 @@ des Fuhrparks), `firmcall`/`firmpaket1.js` (Themen), `firminfo.js` (Coach), `fir
 
 ## 6. Stufe 3: Vertrieb
 
+**Stand: umgesetzt** (`firmScStage` Vorgabe 3 im Betrieb, 0 im Testbetrieb). Gebaut in `server/src/firmsales.js` (Spielseite,
+meldet sich über `scstages.registerStage`/`registerKind` an) und `server/src/salesrules.js` (reine Regeln): Migration ohne
+Sprung (`pf.sc.v` 4 = `salesrules.SALES_V`; leere Pipeline, Wege nach Branchenstandard, keine Absicherung, Forderungs-
+unterschied 0), Anfragen über das Quartal mit festem Zufall (6.3), Angebote mit Expresslieferung, Gegenangebot mit
+Kundenbrief, Würfel `scRand('deal', id, Runde)` (6.4, 6.5), Vertriebswege mit Passung (6.6), Forderungen mit Bonität,
+Ausfall, Kreditversicherung und Factoring, Kundeninsolvenz eines Großkunden als Insider (6.7), Konjunktur über die
+Branchenstimmung, Preiskampf verschiebt den Rabattbedarf, Großkunden über die Pipeline (6.9, `firmclients.setPipe`,
+`addClient` mit festem Zufall), Forderungen in `bs.wc.ar` (Haken `dAr` in `firmlog.wcNow`, mit Stichtag/Quartalsmittel wie
+Stufe 2), Schwankungsbudget gemeinsam mit Einkauf und Logistik, Reiter **Geschäft → Vertrieb** (Trichter, Angebote,
+Ergebnisse, Wege, Forderungen), Kachel „Vertrieb“, Mein Tag (`angebot`, `gegenangebot` → `today`, „Forderungen überfällig“
+unter `watch`, Deckel `firmScTodoMax` gemeinsam), Hilfe `firmavertrieb` und sechs Begriffe, Aktion `firmScSales`,
+Admin-Aktion `firmScSalesEvent` (`anfrage`, `grosskunde`, `ausfall`), Diagnose (Abschnitt „vertrieb“), Prüfregel
+„Lieferkette“ (Pipeline, Forderungen, Wege, Absicherung), Dauerlauf mit Stufe 3, Messlauf `scripts/scsim.mjs --stage 3`.
+Tests: `src/firmsales.test.js`.
+
+Noch nicht gebaut (bewusst zurückgestellt): Ausschreibungen und Staatsaufträge als Abschluss (bleiben wie bisher in
+`firmmarket.js`); Computerfirmen als Kunden mit echter Note (Bonität A/B/C fest gewürfelt); `offtext`-Gebiet „Vertrieb“ und
+das Nachformulieren durch das Sprachmodell (`firmAiDeal`) – die Kundenbriefe kommen aus festen Vorlagen in `firmsales.js`;
+Hebel „Vertriebswege“ in der Vorstandssitzung; Aufteilung der Wirkung des Vertriebsvorstands (`keyLevel` bleibt).
+
+Abweichungen von der Vorlage:
+
+- Abschlusschance: βd je Preisklasse (günstig 0,28, mittel 0,2, hochwertig 0,14 je Punkt) und βt 0,3 je 30 Tage statt
+  0,35/0,6; Qualitätsgewicht βq je Klasse (hochwertig doppelt). Damit ist bei mittlerer Lage in jeder Klasse „Standard“
+  die Empfehlung, „Hart“ trägt erst mit starker Marke, Zufriedenheit oder Qualität. Gegenangebot nur, wenn das Angebot
+  hinter dem Bedarf zurückblieb und höchstens 3 Punkte und 30 Tage fehlen. Abschlussquote unter dem Autopiloten rund 73 %
+  (statt p̄ = 0,5); die Größe einer Anfrage ist darauf normiert.
+- Plan: je Anfrage beim Eingang die Erwartung unter der Empfehlung (über alle Bedarfe, inklusive Gegenangebot), nicht eine
+  Planmenge `PV` je Quartal. Abweichung bei Erledigung jeder Anfrage in vier Posten (`menge`, `rabatt`, `forderungen`,
+  `ausfall`), gedeckelt ±`firmScBuyCapE` · E. Die Empfehlung ist das Angebot mit dem höchsten erwarteten Wert (Deckungs-
+  beitrag, Rabatt, Express, Ausfall und Kapitalkosten des Zahlungsziels, Wert eines möglichen Großkunden = Anteil ×
+  `firmClientLossK` × 8 Quartale × E) – kein festes Angebot schlägt sie im Mittel.
+- Pipeline-Deckungsbeitrag `K_PIPE (0,1) · σ_Branche · E`; die Preisklasse ändert Zahl und Größe der Anfragen (günstig
+  viele kleine, hochwertig wenige große), Rabattempfindlichkeit und Konjunkturempfindlichkeit (1,3 / 1 / 0,75).
+- Vertriebswege firmenweit (nicht je Produkt), Änderung im Reiter Vertrieb statt in der Vorstandssitzung; gilt ab dem
+  nächsten Bericht (Hin-und-her-Schalten bringt nichts, Messung „wege“). Wirkung über `C.level` = `K_PIPE · σ · (Wert der
+  Mischung − Wert der Ausgangsmischung)`, je Quartal nachgeführt; Marge je Weg gemessen (Händler 0,95, online 1,08 mit
+  Retouren und Paketfracht, Ausland 0,97).
+- Forderungen: Ausfall je Abschluss täglich (pd je Quartal ÷ Handelstage), dazu ein Bestand „Stammgeschäft im Risiko“
+  (`POOL_K` = 10 % der üblichen Forderungen, 50 Schuldner) statt eines pauschalen Postens. Kreditversicherung 0,45 % und
+  Factoring 2 % + Zinsanteil je Quartal (statt 0,25 % / 1,2 %): mit der Vorlage wäre Factoring über die ersparten
+  Kapitalkosten im Mittel klar besser als der Autopilot gewesen. Absicherung gilt ab dem nächsten Bericht, wirkt über
+  `C.level` (Gebühr gegen erwarteten Ausfall und Zinsersparnis) und senkt die Streuung; Factoring setzt die Forderungen
+  im Risiko zu 75 % frei (`dAr`).
+- Neukunden: `firmclients.quarter` zieht weiter `Math.random()` (gleiche Zufallsfolge) und gibt den Zug an die Pipeline;
+  eine Anfrage „möglicher Großkunde“ entsteht mit `min(1, newP / p̄)` (p̄ = gleitende Abschlussquote dieser Anfragen), die
+  erwartete Zahl neuer Großkunden bleibt `newP`. Zufriedenheit bestehender Großkunden: gewonnen +6 · (1 − p̄), verloren
+  −6 · p̄ (abgelehnt −2 mehr) – im Mittel 0 unter dem Autopiloten.
+- Höchstens `firmScDealMax` Vertriebsentscheidungen gleichzeitig offen (Schalter `auto` in `addDecision`); der Vertriebs-
+  vorstand zeigt eine verrauschte Einschätzung des Bedarfs (Streuung 4 Punkte ÷ (1 + Stärke)), entscheidet aber nicht.
+
+Messung (`node scripts/scsim.mjs --stage 3 --worlds 3 --firms 30 --quarters 12 --seed 1|2|3`; Wirkung des Vertriebs je Firma
+und Quartal in % von E gegenüber dem Autopiloten: Kasse, Wege und Absicherung, Wert neuer Großkunden; „netto“ rechnet die
+Zufriedenheit der Großkunden mit `SAT_E` um; Seeds 1 / 2 / 3):
+
+| Politik | ggü. Autopilot | netto | Abschlussquote | Streuung Kasse | Neukunden je Jahr | Zufriedenheit |
+|---|---|---|---|---|---|---|
+| auto | 0 | 0 | 73,0 / 73,2 / 73,7 % | 1,08 / 1,15 / 1,07 % | 0,60 | 0 |
+| rabatt (immer entgegenkommend) | −0,49 / −0,68 / −0,64 % | −0,52 / −0,77 / −0,69 % | 71 % | 1,03–1,09 % | 0,59 | −0,2 bis −0,8 P. |
+| hart (immer hart, Gegenangebote ablehnen) | −2,70 / −2,81 / −2,72 % | −4,25 / −4,45 / −4,33 % | 32 % | 1,25–1,35 % | 0,42 | −14 bis −15 P. |
+| gierig (höchster angezeigter Wert) | −0,13 / −0,21 / −0,14 % | −0,12 / −0,21 / −0,14 % | 73 % | 1,06–1,11 % | 0,59 | 0 |
+| express, annehmen | −0,00 / +0,01 / +0,01 % | +0,00 / +0,01 / +0,02 % | 73 % | wie auto | 0,60 | 0 |
+| premium (alles hochwertig) | −0,36 / +0,19 / +0,17 % | −0,39 / +0,13 / +0,12 % | 74 % | 1,11–1,13 % | 0,60 | −0,4 P. |
+| günstig (alles günstig) | +0,02 / +0,17 / +0,06 % | +0,08 / +0,18 / +0,08 % | 70–71 % | 1,05–1,13 % | 0,60 | +0,3 P. |
+| online, wege (täglich umschalten) | −0,01 / −0,01 / −0,00 % | −0,05 / −0,03 / −0,02 % | 73 % | wie auto | 0,60 | −0,2 P. |
+| versich | −0,04 / −0,03 / +0,03 % | −0,04 / −0,04 / +0,03 % | 73 % | 0,89–0,94 % | 0,60 | 0 |
+| factoring, stichtag | −0,11 / −0,10 / −0,04 % | −0,11 / −0,11 / −0,03 % | 73 % | 0,89–0,93 % | 0,60 | 0 |
+
+Keine Politik liegt über ~0,2 % je Quartal vor dem Autopiloten; die Schwankung bei „premium“ und „günstig“ kommt aus
+den fest gewürfelten Anteilen neuer Großkunden (andere Anfrage-Kennungen), nicht aus der Klasse. Die Preisklasse ist im
+Vertrieb ein Tausch aus Menge (Abschlussquote, Zahl der Anfragen), Marge je Anfrage und Risiko (Konjunktur, Streuung),
+kein Gewinnhebel. Expresslieferung ist im Messlauf selten möglich (ohne Verteilzentrum und mit Standardbestand).
+„stichtag“ (Factoring nur über den Bericht) ist gleich „factoring“: Umstellungen gelten erst ab dem nächsten Bericht.
+
 ### 6.1 Ziel
 
 Aufträge fallen nicht mehr nur vom Himmel: Anfragen kommen herein, die Firma macht ein Angebot mit Rabatt, Zahlungsziel
@@ -1492,8 +1566,8 @@ Alle in `settings.js`, Form `name: [Vorgabe, { group, label, unit, min, max }]`.
 | `firmScDealDays` | 2 | G2 | Frist für Angebote und Gegenangebote | Handelstage | 1–10 |
 | `firmScDealMax` | 2 | G2 | Höchstens so viele Vertriebsentscheidungen gleichzeitig sichtbar | Entscheidungen | 1–6 |
 | `firmScPd60` | 0,008 | G2 | Forderungsausfall je Quartal bei 60 Tagen Zahlungsziel und Bonität B | je Quartal | 0–0,05 |
-| `firmScFactorFee` | 0,012 | G2 | Factoring: Gebühr je Quartal | Anteil der Forderungen | 0–0,05 |
-| `firmScInsureFee` | 0,0025 | G2 | Kreditversicherung: Gebühr je Quartal | Anteil der Forderungen | 0–0,02 |
+| `firmScFactorFee` | 0,02 | G2 | Factoring: Grundgebühr je Quartal (dazu Zinsanteil über 5 %) | Anteil der Forderungen | 0–0,05 |
+| `firmScInsureFee` | 0,0045 | G2 | Kreditversicherung: Gebühr je Quartal | Anteil der Forderungen | 0–0,02 |
 | `firmScRoles` | true ab Stufe 4 | G3 | Mitgründer können Einkauf, Logistik oder Vertrieb verantworten | – | – |
 | `firmScRoleMissMax` | 6 | G3 | Rolle wird frei nach so vielen verpassten Fristen in Folge | Fristen | 2–20 |
 | `firmScB2b` | false | G3 | Spielerfirmen liefern einander Vorprodukte und Transporte (Indexpreis ±2 %) | – | – |

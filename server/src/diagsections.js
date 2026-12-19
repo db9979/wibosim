@@ -590,7 +590,7 @@ registerDiagnose('firmenVermaechtnis', (c) => safe(() => legacyDiag(c.g.firm), n
 registerDiagnose('firmenNetz', (c) => (c.g.firm ? diagNet(c.g.firm) : null), { label: 'Spielerfirmen: Wirtschaftsrat, Mentoring, Liefernetz', covers: [] });
 // Lieferkette (firmsc.js, docs/LIEFERKETTE.md 3.10): pf.sc und die Stückrechnung an den Produkten in meta:firm (oben
 // abgedeckt); Einkaufsindizes (scindex.js) in meta:scIndex. Kennzahlen ohne Namen
-registerDiagnose('firmenLieferkette', (c) => (c.g.firm ? safe(() => diagSc(c.g.firm), null) : null), { label: 'Spielerfirmen: Lieferkette (Produkte nach Preisklasse und Lagerart, Qualität, Nachfolger, Entscheidungen; Einkauf: Lieferanten, Störungen, Abweichung, Planquote; Logistik: Lieferquote, Wege, Lager, Fuhrpark, Kapitalbindung)', covers: [] });
+registerDiagnose('firmenLieferkette', (c) => (c.g.firm ? safe(() => diagSc(c.g.firm), null) : null), { label: 'Spielerfirmen: Lieferkette (Produkte nach Preisklasse und Lagerart, Qualität, Nachfolger, Entscheidungen; Einkauf: Lieferanten, Störungen, Abweichung, Planquote; Logistik: Lieferquote, Wege, Lager, Fuhrpark, Kapitalbindung; Vertrieb: Anfragen, Abschlussquote, Wege, Absicherung, Abweichung)', covers: [] });
 registerDiagnose('scIndex', (c) => safe(() => c.g.scIndex?.view() ?? null, null), { label: 'Einkaufsindizes der Lieferkette', covers: ['meta:scIndex', 'modul:scIndex'] });
 
 // ================================================================ Rivalen und Bots
