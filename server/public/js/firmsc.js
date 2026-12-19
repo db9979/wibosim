@@ -20,6 +20,19 @@ function trend(v, prev) {
 }
 
 /** Kennzeichen hinter dem Produktnamen: Preisklasse und Lagerart */
+
+// Ganze Prozente, die zusammen genau 100 ergeben (groesster Rest).
+function roundTo100(vals) {
+  const sum = vals.reduce((a, v) => a + v, 0);
+  if (!(sum > 0)) return vals.map(() => 0);
+  const raw = vals.map((v) => (v / sum) * 100);
+  const out = raw.map(Math.floor);
+  let left = 100 - out.reduce((a, v) => a + v, 0);
+  const order = raw.map((v, i) => [v - Math.floor(v), i]).sort((a, b) => b[0] - a[0]);
+  for (let k = 0; left > 0 && k < order.length; k++, left--) out[order[k][1]]++;
+  return out;
+}
+
 export function prodBadgesHtml(x) {
   if (!x.cls) return '';
   return ` <span class="sc-cls c-${esc(x.cls)}" title="${esc(`Preisklasse: ${x.clsShort ?? ''}`)}">${esc(x.clsLabel)}</span>
@@ -32,7 +45,8 @@ export function prodScHtml(x) {
   const unitTxt = (v) => `${qty(v)} ${esc(Math.round(v) === 1 ? x.unit : x.units)}`;
   const qPct = Math.max(0, Math.min(100, x.q ?? 0));
   const qCls = x.qOld ? '' : x.q >= x.claim ? 'ok' : 'low';
-  const bill = (x.bill ?? []).map((b) => `<li><span>${esc(b.label)}</span><b>${num(b.share * 100, 0)} %</b>${b.via ? `<small class="muted">${esc(VIA_TXT[b.via] ?? '')}</small>` : ''}</li>`).join('');
+  const pcts = roundTo100((x.bill ?? []).map((b) => b.share * 100));
+  const bill = (x.bill ?? []).map((b, i) => `<li><span>${esc(b.label)}</span><b>${int(pcts[i])} %</b>${b.via ? `<small class="muted">${esc(VIA_TXT[b.via] ?? '')}</small>` : ''}</li>`).join('');
   return `<div class="sc-unit" role="group" aria-label="Stückrechnung ${esc(x.name)}">
       <div><small>Absatz je Quartal</small><b>${unitTxt(x.V)}</b><span>${trend(x.V, x.Vprev) || `<span class="muted">in der Reife ${unitTxt(x.Vpk)}</span>`}</span></div>
       <div><small>Preis / Stückkosten</small><b>${eur(x.P)} / ${eur(x.k)}</b><span class="muted">Marge ${num((x.m ?? 0) * 100, 0)} %, Material ${num((x.mat ?? 0) * 100, 0)} % der Kosten</span></div>
