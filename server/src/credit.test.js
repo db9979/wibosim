@@ -13,7 +13,8 @@ const { Store } = await import('./store.js');
 const { Game } = await import('./game.js');
 const { metrics, CORP_BONDS } = await import('./credit.js');
 const { RATINGS, N_BBB_MINUS, isHighYield, spreadPp } = await import('./ratings.js');
-const { streakLen, streakPremium, streakLog, streakHit, bookPerShare } = await import('./fundamentals.js');
+const fundamentalsMod = await import('./fundamentals.js');
+const { streakLen, streakPremium, streakLog, streakHit, bookPerShare } = fundamentalsMod;
 const { computeOutlook } = await import('./outlook.js');
 const { TREND_GDP, INFL_TARGET, NEUTRAL_RATE } = await import('./world.js');
 settings.news.enabled = false;
@@ -286,4 +287,35 @@ test('Alter Spielstand ohne Bilanzen und Ratings: wird beim Laden ergänzt, Wert
   const saved = g2.store.load().meta;
   assert.ok(saved.credit, 'Ratingzustand gespeichert');
   assert.ok(Object.values(saved.stocks).some((v) => v.fund?.bs), 'Bilanz gespeichert');
+});
+
+test('Computerfirmen bitgleich mit Buchhaltung Stufe 2: Fortschreibung, Kennzahlen und Note unverändert, kein Spiegel', () => {
+  const { effNd, effDebt, effCash } = fundamentalsMod;
+  const { g } = newGame();
+  const ops = (s) => {
+    const ev = { quarter: { eps: s.fund.consensus * 1.03, surprise: 0.03, label: 'Q1/1' }, dividend: s.fund.consensus * 0.3 };
+    g.credit.onEarnings(s, ev, g.econ.ctx());
+    g.credit.onCapitalIncrease(s, 1e6);
+    g.credit.onBuyback(s, 5e5);
+    g.credit.onPayout(s, 2e5);
+    g.credit.onWorkingCapital(s, 0);
+    assert.equal(g.credit.syncFromLedger(s), false, `${s.symbol}: kein Spiegel`);
+    const b = s.fund.bs;
+    if (!b.bank) { assert.equal(effNd(b), b.nd); assert.equal(effDebt(b), b.debt); assert.equal(effCash(b), b.cash); }
+    return JSON.stringify({ bs: b, m: metrics(s), n: g.credit.notch(s.symbol), fv: g.econ.fv(s), cap: g.credit.payoutCapacity(s) });
+  };
+  let n = 0;
+  for (const s of stocks(g)) {
+    const snap = JSON.stringify(s.fund);
+    settings.game.firmAcc = 0;
+    const a = ops(s);
+    s.fund = JSON.parse(snap);
+    settings.game.firmAcc = 2;
+    const b = ops(s);
+    s.fund = JSON.parse(snap);
+    assert.equal(b, a, `${s.symbol} weicht ab`);
+    n++;
+  }
+  settings.game.firmAcc = 0;
+  assert.ok(n > 10);
 });

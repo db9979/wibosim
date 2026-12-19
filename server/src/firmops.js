@@ -581,7 +581,7 @@ export function site(F, p, o = {}) {
     const old = R.siteMargin(pf.sites).margin;
     const E = qE(s);
     pf.sites = pf.sites.filter((y) => y !== x);
-    mut(F, pf, s, () => { book(F, pf, s, -R.SITE_CLOSE * E); level(s, R.siteMargin(pf.sites).margin / old - 1); }, 'standorte');
+    mut(F, pf, s, () => { book(F, pf, s, -R.SITE_CLOSE * E); level(s, R.siteMargin(pf.sites).margin / old - 1); ACC.disposeAsset(F, pf, s, `Standort ${R.REGIONS[x.region].label}`); }, 'standorte');
     syncRun(F, pf, s);   // Fixkosten des Standorts fallen weg
     F.regrow(pf);
     decide(F, pf, 'site', `Standort ${R.REGIONS[x.region].label} geschlossen`);
@@ -594,7 +594,8 @@ export function openSite(F, pf, s, r) {
   const old = R.siteMargin(pf.sites).margin;
   const E = qE(s);
   pf.sites.push({ region: r, main: false, day: F.g.day, cost: Math.round(R.SITE_OPEN * E) });   // cost: für die Fehlerkorrektur
-  mut(F, pf, s, () => { book(F, pf, s, -R.SITE_OPEN * E); level(s, R.siteMargin(pf.sites).margin / old - 1); }, 'standorte');
+  // Hauptbuch (Stufe 2): Eröffnung als Investition (Anlagenart Standort, 80 Quartale), nicht als Aufwand
+  mut(F, pf, s, () => { ACC.asCapex(() => book(F, pf, s, -R.SITE_OPEN * E), { kind: 'standort', what: `Standort ${R.REGIONS[r]?.label ?? r}` }); level(s, R.siteMargin(pf.sites).margin / old - 1); }, 'standorte');
   syncRun(F, pf, s);   // laufende Fixkosten des neuen Standorts
   P.spend(F, pf, s, R.SITE_OPEN * E, 'standorte');
   F.regrow(pf);

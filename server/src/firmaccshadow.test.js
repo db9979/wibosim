@@ -122,7 +122,7 @@ test('Schattenbuchhaltung ohne Wirkung: Kurse, Konsens und Bilanzen aller Aktien
   if ((B.pa.bonds ?? []).length) assert.ok(rows.includes('anleihe'), 'Anleihe im Kapitalfluss');
   assert.ok(rows.includes('dividende') || (B.g.stocks.get(B.pa.symbol)?.fund?.quarters ?? []).every((q) => !(q.dps > 0)), 'Dividende gezahlt');
   // Invarianten-Prüfung der Prüf-Simulation (invchecks) ist aktiv und grün
-  const chk = CHECKS.find((c) => c.name === 'Schattenbuchhaltung der Spielerfirmen');
+  const chk = CHECKS.find((c) => c.name === 'Buchhaltung der Spielerfirmen');
   assert.ok(chk);
   chk.run(B.g, null, 'Test');
   // Admin-Ansicht und Diagnose

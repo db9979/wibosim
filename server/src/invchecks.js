@@ -349,14 +349,22 @@ export const CHECKS = [
     },
   },
   {
-    // Buchhaltung der Spielerfirmen (firmacc.js, nur ab firmAcc 1): Aktiva = Passiva, Summe 0, Kapitalfluss direkt =
-    // indirekt = Änderung der Kasse, Kasse ≥ 0, Kreditlinie im Rahmen, Anlagenspiegel, Eigenkapital = heutige Bilanz
-    name: 'Schattenbuchhaltung der Spielerfirmen',
+    // Buchhaltung der Spielerfirmen (firmacc.js, ab firmAcc 1): Aktiva = Passiva, Summe 0, Kapitalfluss direkt =
+    // indirekt = Änderung der Kasse, Kasse ≥ 0, Kreditlinie im Rahmen, Anlagenspiegel, Eigenkapital = Bilanz der Aktie.
+    // Ab firmAcc 2 hart: jede aktive Firma (außer Banken) hat ein Hauptbuch und ist umgestellt (oder mit Grund im alten
+    // Modell geblieben), die Bilanz der Aktie ist der Spiegel des Hauptbuchs
+    name: 'Buchhaltung der Spielerfirmen',
     run(g, L, where) {
-      if (!(Number(g.cfg?.firmAcc) >= 1) || !g.firm?.active) return;
+      const st = Number(g.cfg?.firmAcc) || 0;
+      if (!(st >= 1) || !g.firm?.active) return;
       for (const pf of g.firm.active()) {
+        const s = g.firm.stockOf(pf);
+        if (st >= 2 && s?.fund?.bs && !s.fund.bs.bank && pf.status !== 'ipo') {
+          assert.ok(pf.acc, `${where}: ${pf.symbol} ohne Hauptbuch (Stufe 2)`);
+          assert.ok(s.fund.bs.accV || pf.acc.e2fail, `${where}: ${pf.symbol} nicht umgestellt (Stufe 2)`);
+        }
         if (!pf.acc) continue;
-        const iss = accCheckFirm(pf, g.firm.stockOf(pf));
+        const iss = accCheckFirm(pf, s);
         assert.deepEqual(iss, [], `${where}: Hauptbuch ${pf.symbol}: ${iss.join('; ')}`);
         assert.equal(pf.acc.err ?? 0, 0, `${where}: Hauptbuch ${pf.symbol}: ${pf.acc.err} Fehler in Haken`);
       }

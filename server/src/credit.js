@@ -12,7 +12,7 @@
 // tauschen Forderungen gegen Aktien (Schuldenschnitt), der Aktienkurs stürzt.
 import { SECTORS, TREND_GDP } from './world.js';
 import { RATINGS, spreadPp, defaultProbQ, isHighYield, SOV_NOTCH, N_CCC, N_C, N_D, N_BBB_MINUS } from './ratings.js';
-import { coreValue, updatePbRef, epsTTM, bookPerShare, levRateEps, streakText, streakLen, streakPremium, cancelPendingDividend } from './fundamentals.js';
+import { coreValue, updatePbRef, epsTTM, bookPerShare, levRateEps, streakText, streakLen, streakPremium, cancelPendingDividend, effNd, effDebt } from './fundamentals.js';
 import { applyFill } from './accounts.js';
 import { clamp, rnd, fmt, r2 } from './util.js';
 
@@ -184,16 +184,20 @@ export function metrics(s, f = s.fund) {
     return { bank: true, eq: b.eq, assets: b.assets, debt: b.assets - b.eq, eqRatio, ni, roe: ni / Math.max(1, b.eq) };
   }
   const ebitda = ttm(b.ebitdaQ) + (b.acqEbitda ?? 0);
-  const interest = b.debt * b.kd;
+  // Spielerfirmen mit Hauptbuch (firmacc.js, Stufe 2): Kennzahlen der Note mit Überleitung aus der Umstellung (b.br),
+  // angezeigt werden Kasse, Schulden und Nettoschulden des Hauptbuchs
+  const nd = b.br ? effNd(b) : b.nd, debt = b.br ? effDebt(b) : b.debt;
+  const interest = debt * b.kd;
   // Umlaufvermögen (Lieferkette Stufe 2): frei gewordenes Kapital (gestreckte Zahlungsziele, leere Lager) verbessert die
   // Verschuldung für Note und Kreditauflagen nicht – nur gebundenes Kapital zählt (sonst ließen sich Auflagen umgehen)
   const wcFree = b.wc && b.wc.delta < 0 ? -b.wc.delta : 0;
   return {
     bank: false, eq: b.eq, debt: b.debt, cash: b.cash, nd: b.nd, ebitda, interest, ni,
-    lev: ebitda > 0 ? (b.nd + wcFree) / ebitda : Infinity,
+    lev: ebitda > 0 ? (nd + wcFree) / ebitda : Infinity,
     icr: interest > 1 ? ebitda / interest : Infinity,
-    de: b.eq > 0 ? b.debt / b.eq : Infinity,
+    de: b.eq > 0 ? debt / b.eq : Infinity,
     roe: ni / Math.max(1, b.eq),
+    ...(b.br ? { ndRating: nd } : {}),
   };
 }
 
@@ -258,6 +262,20 @@ export class Credit {
     try { this.g.firm?.accHook?.(kind, s, amount, extra); } catch (e) { console.warn('[buchhaltung]', e.message); }
   }
 
+  /** Spielerfirma mit Hauptbuch (Stufe 2): Bilanz folgt dem Hauptbuch, die alte Fortschreibung entfällt */
+  #led(s) {
+    const b = s?.fund?.bs;
+    return !!(s?.firm && b?.accV && !b.bank && this.g.firm?.accLedger?.(s));
+  }
+  /**
+   * Bilanz einer Spielerfirma aus dem Hauptbuch spiegeln (firmacc.js, Stufe 2): Eigenkapital, Kasse, Schulden,
+   * Nettoschulden und Wertbrücke. Gibt false zurück, wenn die Firma nicht umgestellt ist (Computerfirmen: immer).
+   */
+  syncFromLedger(s) {
+    if (!s?.firm) return false;
+    try { return !!this.g.firm?.accSync?.(s); } catch (e) { console.warn('[buchhaltung/spiegel]', e.message); return false; }
+  }
+
   /** ältere Spielstände: Bilanz und Rating beim Laden erzeugen */
   ensure(s) {
     if (s.kind !== 'stock' || !s.fund) return;
@@ -319,6 +337,7 @@ export class Credit {
   onEarnings(s, ev, ctx) {
     const f = s.fund, b = f.bs;
     if (!b) return;
+    if (this.#led(s)) return this.#earningsLedger(s, ev, ctx);
     const ni = ev.quarter.eps * s.shares;
     const div = (ev.dividend ?? 0) * s.shares;
     b.eq += ni - div;
@@ -367,10 +386,36 @@ export class Credit {
     if (s.firm) this.#acc('earnings', s, ni, { ev, div });
   }
 
+  /**
+   * Quartalszahlen einer Spielerfirma mit Hauptbuch (Stufe 2): Kennzahlen der Note wie bisher (Gewinn, EBITDA mit Zinsen
+   * und Abschreibungen aus den Bewertungsgrößen), Refinanzierung; Eigenkapital, Kasse und Schulden kommen aus dem
+   * Abschluss des Hauptbuchs (Treasury mit Verschuldungsziel, Investitionen, Dividende) – keine Ziel- oder Kassenformel.
+   */
+  #earningsLedger(s, ev, ctx) {
+    const f = s.fund, b = f.bs;
+    const ni = ev.quarter.eps * s.shares;
+    const div = (ev.dividend ?? 0) * s.shares;
+    const chg = ev.quarter.charge;
+    const niA = Number.isFinite(chg) && chg < 0 && chg > -1 ? ni / (1 + chg) : ni;
+    b.niQ = [...(b.niQ ?? []), niA].slice(-4);
+    if (b.paid12) b.paid12 *= 0.75;
+    const interestQ = (effDebt(b) * b.kd) / 4;
+    const da = (b.daRate * (b.eq + ni - div + Math.max(0, effNd(b)))) / 4;
+    const ebitda = (niA > 0 ? niA / (1 - TAX) : niA) + interestQ + Math.max(0, da);
+    b.ebitdaQ = [...(b.ebitdaQ ?? []), ebitda].slice(-4);
+    const e = ttm(b.ebitdaQ) + (b.acqEbitda ?? 0);
+    if (b.acqEbitda) b.acqEbitda *= 1 + G_STAR / 4;
+    b.kd += (this.#marketKd(s) - b.kd) * 0.08;
+    this.#acc('earnings', s, ni, { ev, div, da, e });
+    this.syncFromLedger(s);
+    if (ctx) updatePbRef(s, coreValue(s, ctx));
+  }
+
   /** Kapitalerhöhung: Erlös erhöht Eigenkapital und Kasse */
   onCapitalIncrease(s, proceeds) {
     const b = s.fund?.bs;
     if (!b) return;
+    if (this.#led(s)) { this.#acc('capital', s, proceeds); this.syncFromLedger(s); return; }
     b.eq += proceeds;
     if (b.bank) b.assets += proceeds;
     else { b.cash += proceeds; b.nd -= proceeds; b.debt = Math.max(0, b.nd + b.cash); }
@@ -380,6 +425,7 @@ export class Credit {
   onBuyback(s, cost) {
     const b = s.fund?.bs;
     if (!b) return;
+    if (this.#led(s)) { b.paid12 = (b.paid12 ?? 0) + cost; this.#acc('buyback', s, cost); this.syncFromLedger(s); return; }
     b.eq -= cost;
     b.paid12 = (b.paid12 ?? 0) + cost;
     if (s.firm) this.#acc('buyback', s, cost);
@@ -399,6 +445,14 @@ export class Credit {
     if (!b || b.bank || !Number.isFinite(dNWC)) return 0;
     b.wc ??= { inv: 0, ar: 0, ap: 0, base: 0, delta: 0 };
     if (parts) for (const k of ['inv', 'ar', 'ap', 'base']) if (Number.isFinite(parts[k])) b.wc[k] = Math.round(parts[k]);
+    if (this.#led(s)) {
+      // Hauptbuch (Stufe 2): Bestände voll aus der Kasse, Bilanz gespiegelt; delta bleibt Maß für das gebundene Kapital
+      const cash0 = b.cash;
+      this.#acc('wc', s, dNWC, { parts: parts ? { inv: b.wc.inv, ar: b.wc.ar, ap: b.wc.ap } : null });
+      if (dNWC) b.wc.delta = Math.round((b.wc.delta + dNWC) * 100) / 100;
+      this.syncFromLedger(s);
+      return b.cash - cash0;
+    }
     if (s.firm) this.#acc('wc', s, dNWC, { parts: parts ? { inv: b.wc.inv, ar: b.wc.ar, ap: b.wc.ap } : null });
     if (!dNWC) return 0;
     const cash0 = b.cash;
@@ -413,6 +467,7 @@ export class Credit {
   onPayout(s, amount) {
     const b = s.fund?.bs;
     if (!b || !(amount > 0)) return;
+    if (this.#led(s)) { b.paid12 = (b.paid12 ?? 0) + amount; this.#acc('payout', s, amount); this.syncFromLedger(s); return; }
     b.eq -= amount;
     b.paid12 = (b.paid12 ?? 0) + amount;
     if (s.firm) this.#acc('payout', s, amount);
@@ -434,7 +489,7 @@ export class Credit {
     const m = metrics(s);
     let room = 0.6 * Math.max(0, m.ni) - (b.paid12 ?? 0);      // was im letzten Jahr schon zusätzlich ausgeschüttet wurde, zählt mit
     if (b.bank) room += Math.max(0, b.eq - b.eqT * 1.1 * b.assets);
-    else room += Math.max(0, b.levT * Math.max(0, m.ebitda) - b.nd) * 0.5;
+    else room += Math.max(0, b.levT * Math.max(0, m.ebitda) - (b.br ? effNd(b) : b.nd)) * 0.5;
     const mcap = Math.max(1, s.last * s.shares);
     return clamp(room / mcap, 0, 0.06);
   }
@@ -444,10 +499,14 @@ export class Credit {
     const b = bidder.fund?.bs, t = target.fund?.bs;
     if (!b) return;
     const total = price * target.shares;
+    const led = this.#led(bidder);
     if (bidder.firm) this.#acc('acq', bidder, total, { name: target.name });
     if (b.bank) { b.assets += total; return; }
-    b.nd += total;
-    b.debt = Math.max(0, b.nd + b.cash);
+    if (led) this.syncFromLedger(bidder);
+    else {
+      b.nd += total;
+      b.debt = Math.max(0, b.nd + b.cash);
+    }
     const te = t && !t.bank ? ttm(t.ebitdaQ) : (t ? ttm(t.niQ) / (1 - TAX) : 0);
     b.acqEbitda = (b.acqEbitda ?? 0) + Math.max(0, te);
     // ein Teil der neuen Schulden als handelbare Anleihe (mktbonds.js; nur Abbild, die Bilanz bleibt wie oben)
@@ -587,8 +646,10 @@ export class Credit {
       if (b.bank) { const lost = (b.assets - b.eq) * (1 - R) * 0.15; b.eq += lost; }
       else {
         const cut = b.debt * (1 - R);
-        b.eq += cut; b.debt -= cut; b.nd -= cut;
-        if (s.firm) this.#acc('sanierung', s, cut);
+        if (this.#led(s)) { this.#acc('sanierung', s, cut); this.syncFromLedger(s); } else {
+          b.eq += cut; b.debt -= cut; b.nd -= cut;
+          if (s.firm) this.#acc('sanierung', s, cut);
+        }
         b.kd = this.#marketKd(s);
       }
       f.streak = { yoy: 0, beat: 0, hit: 0 };

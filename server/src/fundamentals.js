@@ -95,8 +95,12 @@ export function fundamentalValue(s, ctx) {
   // über ein Spieljahr ab) und Umstellung der Bewertung älterer Spielstände (f.valLog, migrateValuation)
   // Kursverlauf (economy.js, Abschnitt 60): dauerhafter Teil des Kursrauschens (f.nLog) und die im Handel eingelaufenen
   // Schätzungsänderungen des Tages (f.rwLog, zur Vorbörse in den Konsens übernommen)
-  return Math.max(0.5, core * bookAnchor(s, core) * Math.exp(streakLog(f) - creditLog(f) - (f.credLog ?? 0) - (f.riskLog ?? 0) + (f.gdLog ?? 0) + (f.srLog ?? 0)
-    + (f.payLog ?? 0) + (f.evLog ?? 0) + (f.valLog ?? 0) + (f.nLog ?? 0) + (f.rwLog ?? 0) + (ctx.growthAccrual ? f.wLog ?? 0 : 0))) + accruedDividend(s, ctx.day, ctx.quarterDays);
+  const v = core * bookAnchor(s, core) * Math.exp(streakLog(f) - creditLog(f) - (f.credLog ?? 0) - (f.riskLog ?? 0) + (f.gdLog ?? 0) + (f.srLog ?? 0)
+    + (f.payLog ?? 0) + (f.evLog ?? 0) + (f.valLog ?? 0) + (f.nLog ?? 0) + (f.rwLog ?? 0) + (ctx.growthAccrual ? f.wLog ?? 0 : 0));
+  // Spielerfirmen mit Hauptbuch (firmacc.js, Stufe 2): Wertbrücke über die Nettofinanzposition – nur wertrelevante
+  // Zahlungen seit der Umstellung (z. B. Kupon über dem Kreditzins) ändern den Wert 1 : 1 (docs/FIRMA-BUCHHALTUNG.md 4)
+  const brg = s.firm && f.bs?.accV && f.bs.nfpBr ? f.bs.nfpBr / Math.max(1, s.shares) : 0;
+  return Math.max(0.5, brg ? v + brg : v) + accruedDividend(s, ctx.day, ctx.quarterDays);
 }
 
 /** Version des Kursmodells in fund.kvV (economy.migratePriceModel, docs/BALANCING.md Abschnitt 60) */
@@ -216,10 +220,20 @@ export function coreValue(s, ctx) {
  */
 export function levRateEps(s) {
   const b = s.fund?.bs;
-  if (!b || b.bank || !(b.nd > 0)) return 0;
+  const nd = b?.br ? effNd(b) : b?.nd;   // Spielerfirmen mit Hauptbuch: Nettoschulden mit Überleitung (firmacc.js)
+  if (!b || b.bank || !(nd > 0)) return 0;
   const ni = Math.max(1e-9, s.fund.consensus * 4 * s.shares);
-  return clamp((-0.5 * (1 - TAX) * b.nd * 0.01) / ni, -0.08, 0);
+  return clamp((-0.5 * (1 - TAX) * nd * 0.01) / ni, -0.08, 0);
 }
+
+/**
+ * Nettoschulden, Schulden und Kasse für Bewertung und Note. Spielerfirmen mit Hauptbuch (firmacc.js, Stufe 2) tragen in
+ * b.br die Überleitung aus der Umstellung (alte minus Hauptbuch-Werte zum Umschaltzeitpunkt), damit Wert und Note beim
+ * Umschalten nicht springen; ohne b.br (Computerfirmen) sind es die Bilanzwerte selbst.
+ */
+export function effNd(b) { return b.br ? b.nd + (b.br.debt ?? 0) - (b.br.cash ?? 0) : b.nd; }
+export function effDebt(b) { return b.br ? b.debt + (b.br.debt ?? 0) : b.debt; }
+export function effCash(b) { return b.br ? (b.cash ?? 0) + (b.br.cash ?? 0) : b.cash; }
 
 /** Buchwert je Aktie (Eigenkapital / Aktien) */
 export function bookPerShare(s) { const b = s.fund?.bs; return b && s.shares > 0 ? b.eq / s.shares : 0; }
@@ -380,7 +394,7 @@ export function recessionLev(s) {
   const b = s.fund?.bs;
   if (!b || b.bank) return 1;
   const e = (b.ebitdaQ ?? []).reduce((a, x) => a + x, 0);
-  const L = e > 0 ? b.nd / e : 6;
+  const L = e > 0 ? (b.br ? effNd(b) : b.nd) / e : 6;
   return clamp(0.7 + 0.2 * L, 0.6, 1.6);
 }
 

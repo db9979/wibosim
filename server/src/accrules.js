@@ -37,6 +37,7 @@ const AUF = (label, cf = 'lfd') => ({ grp: 'aufwand', sub: 'GUV', cf, label });
 export const ACCOUNTS = {
   AV_SACH: A('AV', 'inv', 'Sachanlagen'),
   AV_IMM: A('AV', 'inv', 'Geschäftswert und Patente'),
+  AV_FIN: A('AV', 'inv', 'Beteiligungen'),
   UV_VOR: A('UV', 'lfd', 'Vorräte'),
   UV_FORD: A('UV', 'lfd', 'Forderungen aus Lieferungen und Leistungen'),
   UV_SONST: A('UV', 'lfd', 'Sonstige Vermögensgegenstände'),
@@ -92,7 +93,7 @@ export const WHY = new Set([
   'preiskampf', 'partner', 'zinsen', 'fuehrung', 'zukauf', 'patente', 'kunden', 'verantwortung', 'ausland', 'toechter', 'tarif',
   'einkauf', 'logistik', 'vertrieb', 'sonst',
   'eroeffnung', 'abschluss', 'steuern', 'abschreibung', 'investition', 'kapital', 'ipo', 'ausschuettung', 'dividende',
-  'rueckkauf', 'anleihe', 'treasury', 'umlauf', 'verguetung', 'lobby', 'sanierung', 'bank',
+  'rueckkauf', 'anleihe', 'treasury', 'umlauf', 'verguetung', 'lobby', 'sanierung', 'bank', 'gruendung', 'beteiligung',
 ]);
 
 /** Aufwandskonto einer Kostenbuchung je Ursache (Schritt-C-Buchungen, Abschnitt 7) */
@@ -106,6 +107,42 @@ export const COST_ACCOUNT = {
 export const INCOME_ACCOUNT = { zinsen: 'FIN_E', absicherung: 'FIN_E', staat: 'ERL.staat', ausland: 'ERL.ausland', kunden: 'ERL.base', vertrieb: 'ERL.base' };
 export const costAccount = (why) => COST_ACCOUNT[why] ?? 'SBA';
 export const incomeAccount = (why) => INCOME_ACCOUNT[why] ?? 'SBE';
+
+// ====================================================================== Anlagenarten (Stufe 2, Abschnitt 13 E2)
+/**
+ * Anlagenarten mit Nutzungsdauer in Quartalen. Ab Stufe 2 schreibt der Anlagenspiegel nach diesen Dauern ab statt nach
+ * der heutigen Rate (daRate): Werk 80, Lager 40, Fuhrpark und Ausstattung 24 Quartale, Langzeitprojekte 40, Standorte 80.
+ */
+export const ANL_KINDS = {
+  werk: { label: 'Werk und Gebäude', life: 80 },
+  lager: { label: 'Lager und Verteilzentren', life: 40 },
+  fuhrpark: { label: 'Fuhrpark', life: 24 },
+  ausstattung: { label: 'Maschinen und Ausstattung', life: 24 },
+  standort: { label: 'Standort', life: 80 },
+  projekt: { label: 'Langzeitprojekt', life: 40 },
+  erweiterung: { label: 'Erweiterungsinvestitionen', life: 40 },
+};
+/** Aufteilung der Sachanlagen einer Gründung (bzw. des Bestands bei der Umstellung) auf Anlagenarten je Branche */
+const SPLIT_DEFAULT = { werk: 0.55, lager: 0.25, ausstattung: 0.2 };
+const SPLIT = {
+  tech: { werk: 0.3, ausstattung: 0.7 }, media: { werk: 0.3, ausstattung: 0.7 }, banks: { werk: 0.5, ausstattung: 0.5 },
+  health: { werk: 0.6, ausstattung: 0.4 }, logistics: { werk: 0.3, lager: 0.3, fuhrpark: 0.4 }, realestate: { werk: 0.9, ausstattung: 0.1 },
+  telecom: { werk: 0.5, ausstattung: 0.5 }, utilities: { werk: 0.8, ausstattung: 0.2 }, energy: { werk: 0.75, ausstattung: 0.25 },
+};
+export function anlSplit(sector) { return SPLIT[sector] ?? SPLIT_DEFAULT; }
+/** Gründungsinvestition: Anteile der Einlage (Kasse wie bisher 60 %, Anlagen mindestens 20 %, Kasse mindestens 20 %) */
+export const FOUND_CASH = 0.6, FOUND_AV_MIN = 0.2, FOUND_CASH_MIN = 0.2;
+/**
+ * Gründungsinvestition aus der Einlage C und dem Umlaufvermögen netto nwc der Lieferkette (Vorräte + Forderungen −
+ * Verbindlichkeiten): Anlagen = C × (1 − 60 %) − nwc, mindestens 20 % der Einlage, höchstens so viel, dass 20 % Kasse
+ * bleiben. So frisst das Umlaufvermögen die Anlagen nicht mehr auf (Abschnitt 13, offene Punkte 3 und 4).
+ */
+export function foundingInvest(C, nwc = 0) {
+  const c = Math.max(0, Number(C) || 0), w = Number.isFinite(nwc) ? nwc : 0;
+  const hi = Math.max(0, c * (1 - FOUND_CASH_MIN) - w);
+  const av = Math.min(hi, Math.max(FOUND_AV_MIN * c, c * (1 - FOUND_CASH) - w));
+  return { av: Math.max(0, av), cash: c - w - Math.max(0, av) };
+}
 
 // ====================================================================== Branchenwerte (Abschnitt 6)
 /** Personal als Anteil der Kosten vor Abschreibungen und Jahreslohn je Mitarbeitendem (Startwerte des Bauplans) */

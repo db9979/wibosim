@@ -59,6 +59,7 @@ import * as C from './firmops.js';
 import * as M from './firmmodel.js';
 import { clamp, fmt, r2, rnd, uid } from './util.js';
 import { offRender } from './offtext/index.js';   // Wortlaut ohne Modell (Gebiet D)
+import * as ACC from './firmacc.js';   // Hauptbuch (Stufe 2): Beteiligungen auf Kredit
 
 /** Ligapunkte für die Plätze 1 bis 10 der Unternehmer-Rangliste; jede weitere notierte Firma bekommt LEAGUE_REST */
 export const LEAGUE_PTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
@@ -539,6 +540,8 @@ export class FirmLeague {
   #finance(b, amount) {
     const bs = b?.fund?.bs;
     if (!bs || bs.bank || !Number.isFinite(amount) || !amount) return;
+    const F = this.g.firm, pf = F?.get?.(b.firm);
+    if (pf && ACC.onStake(F, pf, b, amount)) return;   // Hauptbuch (Stufe 2): Beteiligung auf Kredit bzw. Erlös gebucht
     bs.nd += amount;
     bs.debt = Math.max(0, bs.nd + bs.cash);
   }

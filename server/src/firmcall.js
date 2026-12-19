@@ -19,6 +19,7 @@ import { LINK_RE } from './messages.js';
 import { SECTORS } from './world.js';
 import { clamp, cleanText, fmt, r2, uid } from './util.js';
 import { offRender } from './offtext/index.js';   // Wortlaut ohne Modell (Gebiet D)
+import { effNd } from './fundamentals.js';   // Nettoschulden mit Überleitung (Hauptbuch, Stufe 2)
 
 A.extend('call', 'firmcallfragen', 'firmAiCall', 'Spielerfirmen: Fragen der Telefonkonferenz');
 
@@ -60,7 +61,7 @@ export function topics(F, pf, s, q) {
   else if (pat) out.push({ topic: 'patente', bad: false, facts: {}, text: `Sie haben das Patent „${pat.name}“ erhalten. Wollen Sie es selbst nutzen oder lizenzieren?` });
   const pd = (pf.projDone ?? []).find((x) => g.day - x.day <= qd + 3);
   if (pd) out.push({ topic: 'projekte', bad: !/erfolgreich/.test(pd.how ?? ''), facts: {}, text: /erfolgreich/.test(pd.how ?? '') ? `Das Projekt ${pd.name} ist am Markt. Wann sehen wir das in den Zahlen?` : `Das Projekt ${pd.name} ist ${pd.how}. Was bedeutet das für Ihre Forschung?` });
-  const lev = s?.fund?.bs && !s.fund.bs.bank ? s.fund.bs.nd / Math.max(1, (s.fund.bs.ebitdaQ ?? []).reduce((a, x) => a + x, 0)) : 0;
+  const lev = s?.fund?.bs && !s.fund.bs.bank ? effNd(s.fund.bs) / Math.max(1, (s.fund.bs.ebitdaQ ?? []).reduce((a, x) => a + x, 0)) : 0;
   if (lev > 2.5) out.push({ topic: 'verschuldung', bad: true, facts: { faktor: r2(lev) }, text: `Die Nettoverschuldung liegt beim ${r2(lev).toLocaleString('de-DE')}-fachen des operativen Ergebnisses. Planen Sie, Schulden abzubauen?` });
   const war = pf.lastWar != null && pf.reports - pf.lastWar <= 1;
   out.push({ topic: 'markt', bad: war, facts: {}, text: war ? 'Sie haben die Preise gesenkt. Wie lange halten Sie das durch, und was kostet es die Marge?' : `Wie entwickelt sich der Wettbewerb in der Branche ${SECTORS[pf.sector]?.name ?? ''}?`.replace(' ?', '?') });

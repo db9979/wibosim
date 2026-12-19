@@ -17,6 +17,7 @@ import { SECTORS } from './world.js';
 import { RATINGS } from './ratings.js';
 import { clamp, fmt, gauss, r2, rnd, uid } from './util.js';
 import * as ACC from './firmacc.js';   // Schattenbuchhaltung: Vergütung und Lobby als Aufwand
+import { effNd } from './fundamentals.js';   // Nettoschulden mit Überleitung (Hauptbuch, Stufe 2)
 
 export const AUTHORITY = 'Börsenaufsicht Wiborien';
 const PAPER = 'Börsenzeitung';
@@ -272,7 +273,7 @@ export function agmItems(F, s) {
     add('dividend', { amount, desc: `Einmalige Ausschüttung von ${fmt(amount)} € je Aktie aus den Rücklagen (Antrag des Vorstands).` }, capPay >= plan.dividend * 0.8 && growth < 0.15);
   }
   if (plan.capital > 0) {
-    const lev = f?.bs && !f.bs.bank ? f.bs.nd / Math.max(1, (f.bs.ebitdaQ ?? []).reduce((a, x) => a + x, 0)) : 0;
+    const lev = f?.bs && !f.bs.bank ? effNd(f.bs) / Math.max(1, (f.bs.ebitdaQ ?? []).reduce((a, x) => a + x, 0)) : 0;
     add('capital', { k: plan.capital, desc: `Ausgabe von ${Math.round(plan.capital * 100)} % neuen Aktien mit ${Math.round(M.CI_DISC * 100)} % Abschlag – stärkt die Bilanz, verwässert die Anteile.` }, growth > 0.15 || lev > 3);
   }
   if (plan.split > 0) {
