@@ -86,10 +86,13 @@ export const CLASSES = {
   mittel: { label: 'mittel', price: 1, m: 0.2, cyc: 1, pi: 0.4, claim: 55, short: 'übliche Menge und Marge' },
   hochwertig: { label: 'hochwertig', price: 1.5, m: 0.28, cyc: 0.75, pi: 0.55, claim: 70, short: 'weniger Menge, dicke Marge – empfindlich bei der Qualität' },
 };
+/** gültige Preisklasse (nur eigene Schlüssel – „__proto__“, „toString“ usw. aus Anfragen zählen nicht) */
+export const isCls = (c) => typeof c === 'string' && Object.hasOwn(CLASSES, c);
+const clsOf = (c) => (isCls(c) ? CLASSES[c] : CLASSES.mittel);
 /** Vorgabe aus dem Preishebel der Firma (bewusst nie „günstig“) */
 export const defaultCls = (price) => (price === 'premium' ? 'hochwertig' : 'mittel');
 /** Weitergabe von Kostensteigerungen (Stufe 1): Klasse × Preissetzungsmacht der Branche, höchstens 0,8 */
-export const passOn = (cls, pricing = 0.5) => Math.min(0.8, (CLASSES[cls]?.pi ?? 0.4) * (Number(pricing) || 0.5) / 0.5);
+export const passOn = (cls, pricing = 0.5) => Math.min(0.8, clsOf(cls).pi * (Number(pricing) || 0.5) / 0.5);
 
 // ====================================================================== Lagerarten (Abschnitt 3.6)
 /** hold: Lagerkosten je Quartal (Anteil am Bestandswert), spoil: Verderb je Quartal, modes: mögliche Transportwege */
@@ -155,7 +158,7 @@ export function unitOf(sector, big = false) {
  * volle Reife genau die bisherige Höchstwirkung peak (Anteil am Gewinnniveau E0 ohne die laufenden Produkte).
  */
 export function calcUnit({ sector, cls = 'mittel', big = false, peak = 0, E0 = 1 }) {
-  const c = CLASSES[cls] ?? CLASSES.mittel;
+  const c = clsOf(cls);
   const { unit, units, P0 } = unitOf(sector, big);
   const P = P0 * c.price;
   const k = P * (1 - c.m);
@@ -187,7 +190,7 @@ export function qualityOf({ sigs = [], modes = [], budget = 'normal', tech = nul
 /** Qualität des Nachfolgers: erbt 30 % des Abstands des Vorgängers zu 60 */
 export const inheritQ = (q, predQ) => Math.round(clamp(q + 0.3 * ((Number(predQ) || Q_MEAN) - Q_MEAN), Q_MIN, Q_MAX));
 /** Abschlag auf die Zufriedenheit, wenn die Qualität unter dem Anspruch der Klasse liegt (bis −6 bei 10 Punkten darunter) */
-export const claimPen = (q, cls) => Math.min(6, 0.6 * Math.max(0, (CLASSES[cls]?.claim ?? 55) - q));
+export const claimPen = (q, cls) => Math.min(6, 0.6 * Math.max(0, clsOf(cls).claim - q));
 /**
  * Erwarteter Abschlag je Klasse bei Standardwahl (zwei Befunde, Budget normal, ohne Technikvorstand): wird wieder
  * hinzugezählt, damit die Qualität im Mittel nichts verschiebt – der Anspruch ist eingepreist, nur Abweichungen wirken.
@@ -220,18 +223,24 @@ export function qualityInput(products = [], K = 0.15) {
     if (p.qOld || !Number.isFinite(p.q)) continue;
     const x = Math.max(0, p.cur ?? 0);
     if (!(x > 0)) continue;
-    w += x; qs += x * p.q; pen += x * (claimPen(p.q, p.cls) - (CLAIM_MEAN[p.cls] ?? 0));
+    w += x; qs += x * p.q; pen += x * (claimPen(p.q, p.cls) - CLAIM_MEAN[isCls(p.cls) ? p.cls : 'mittel']);
   }
   if (!(w > 0)) return 0;
   return clamp(K * (qs / w - Q_MEAN) - pen / w, -6, 6);
 }
 
 // ====================================================================== Nachfolger (Abschnitt 3.6)
-/** Kundenübernahme: zusätzlicher Anteil am Gewinnniveau des Nachfolgers, läuft in vier Quartalen linear aus */
+/**
+ * Kundenübernahme: zusätzlicher Anteil am Gewinnniveau des Nachfolgers, läuft in vier Quartalen linear aus. Gerechnet
+ * im selben Maß wie der Verlust des Vorgängers (Anteil am heutigen Gewinnniveau, ohne Umrechnung über E0): Sonst bekäme
+ * eine seit dem Start des Vorgängers geschrumpfte Firma mehr zurück, als sie aufgibt (E0 alt ÷ E0 neu, ungedeckelt),
+ * eine gewachsene weniger.
+ */
 export const CARRY_Q = 4;
 export const carryFade = (age) => Math.max(0, 1 - Math.max(0, age) / CARRY_Q);
-export function carryT({ predW = 0, residual = 0.25, predPeak = 0, predE0 = 1, succE0 = 1, K = 0.5 }) {
-  return Math.max(0, K * Math.max(0, predW - residual) * predPeak * predE0 / Math.max(1, succE0));
+export function carryT({ predW = 0, residual = 0.25, predPeak = 0, K = 0.5 }) {
+  const t = K * Math.max(0, (Number(predW) || 0) - residual) * (Number(predPeak) || 0);
+  return Number.isFinite(t) ? Math.max(0, t) : 0;
 }
 
 // ====================================================================== Entscheidungen und Autopilot (Abschnitt 2.4, 2.5)

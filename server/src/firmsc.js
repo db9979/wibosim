@@ -79,7 +79,7 @@ export function qualityFor(F, pf, p, x = {}) {
 export function ensureProduct(F, pf, s, p, o = {}) {
   if (p.u && Array.isArray(p.bill)) return p;
   const big = bigOf(pf);
-  p.cls = SR.CLASSES[p.cls] ? p.cls : SR.CLASSES[o.cls] ? o.cls : SR.defaultCls(pf.levers?.price);
+  p.cls = SR.isCls(p.cls) ? p.cls : SR.isCls(o.cls) ? o.cls : SR.defaultCls(pf.levers?.price);
   if (!Array.isArray(p.bill)) p.bill = SR.pickBill(pf.sector, (slot) => scRand(F, pf, 'bill', p.id, slot));
   p.store ??= SR.storeOf(pf.sector, p.bill, big);
   if (!Number.isFinite(p.q)) {
@@ -128,7 +128,7 @@ export function linkSucc(F, pf, s, p, pred) {
   if (!pred || pred === p) return null;
   const c = R.prodCurve((pf.reports ?? 0) - pred.r0, pred.care ?? 0);
   const K = clamp(Number(F.cfg.firmScSuccCarry ?? 0.5), 0, 1);
-  const t0 = SR.carryT({ predW: c.w, residual: R.PROD_RESIDUAL, predPeak: pred.peak ?? 0, predE0: pred.u?.E0 ?? p.u?.E0 ?? 1, succE0: p.u?.E0 ?? 1, K });
+  const t0 = SR.carryT({ predW: c.w, residual: R.PROD_RESIDUAL, predPeak: pred.peak ?? 0, K });
   if (t0 > 0) p.carry = { t0: r6(t0), from: pred.id };
   p.pred = pred.id;
   p.predName = pred.name;
@@ -139,7 +139,7 @@ export function linkSucc(F, pf, s, p, pred) {
 }
 /** Preisklasse beim Relaunch wechseln: Menge und Marge neu, Beitrag (und damit das Gewinnniveau) bleibt */
 export function setClass(F, pf, s, p, cls) {
-  if (!SR.CLASSES[cls] || p.cls === cls) return false;
+  if (!SR.isCls(cls) || p.cls === cls) return false;
   p.cls = cls;
   const E0 = p.u?.E0 ?? baseE(pf, s);
   p.u = SR.calcUnit({ sector: pf.sector, cls, big: p.u?.big ?? bigOf(pf), peak: p.peak ?? 0, E0 });
@@ -354,7 +354,10 @@ registerTodo('firmsc', (g, p, ctx) => {
   const F = g.firm;
   const pf = F?.firmOf?.(p.id);
   if (!pf?.sc?.dec?.length || pf.status === 'closed' || pf.owner !== p.id) return [];
-  return pf.sc.dec.map((d) => {
+  // höchstens firmScTodoMax Einträge, auch wenn die Spielleitung den Wert gesenkt hat (wichtigste und früheste zuerst)
+  const max = Math.max(1, Math.round(Number(F.cfg.firmScTodoMax ?? 3)));
+  const list = [...pf.sc.dec].sort((a, b) => SR.prioOf(a.kind) - SR.prioOf(b.kind) || a.due - b.due).slice(0, max);
+  return list.map((d) => {
     const left = d.due - g.day;
     return { id: `firm-sc-${d.id}`, group: SR.prioOf(d.kind) === 0 ? 'urgent' : 'today', icon: 'alarm', title: `${pf.name}: ${d.title}`,
       detail: `${SR.AREAS[d.area] ?? 'Lieferkette'} – Empfehlung „${d.opts.find((o) => o.id === d.rec)?.label ?? '–'}“ gilt ${left <= 0 ? 'ab morgen' : `nach ${left} Handelstag${left === 1 ? '' : 'en'}`}.`,

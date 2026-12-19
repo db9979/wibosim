@@ -162,6 +162,8 @@ test('Preisklasse: Wahl vor der Markteinführung, Vorgabe aus dem Preishebel, We
   assert.equal(pv.cls.def, 'hochwertig', 'Vorgabe aus dem Preishebel premium');
   assert.equal(pv.cls.options.length, 3);
   assert.throws(() => g.firm.project(p, { op: 'stage', id: x.id, choice: 'plan', cls: 'luxus' }), /Preisklasse/);
+  for (const bad of ['__proto__', 'constructor', 'toString']) assert.throws(() => g.firm.project(p, { op: 'stage', id: x.id, choice: 'plan', cls: bad }), /Preisklasse/, bad);
+  assert.equal(x.cls, undefined, 'abgelehnte Wahl setzt keine Klasse');
   g.firm.project(p, { op: 'stage', id: x.id, choice: 'plan', cls: 'guenstig' });
   Math.random = () => 0.01;
   try { for (let i = 0; i < 400 && pf.projects.includes(x); i++) day(g, 1); } finally { Math.random = r; }
@@ -191,6 +193,9 @@ test('Preisklasse: Wahl vor der Markteinführung, Vorgabe aus dem Preishebel, We
   assert.equal(s.fund.consensus, c0, 'Klassenwechsel ändert das Gewinnniveau nicht');
   assert.equal(prod.DB, db0, 'Deckungsbeitrag gleich');
   assert.throws(() => g.firm.product(p, { op: 'care', id: prod.id, cls: 'luxus' }), /Preisklasse|gepflegt/);
+  assert.throws(() => g.firm.product(p, { op: 'care', id: prod.id, cls: '__proto__' }), /Preisklasse|gepflegt/);
+  assert.equal(prod.cls, 'hochwertig');
+  assert.ok(Number.isFinite(prod.u.P) && Number.isFinite(prod.V) && Number.isFinite(prod.DB));
 });
 
 test('Nachfolger: Vorgänger fällt auf den Rest und wird ausgemustert, Kundenübernahme läuft aus, Qualität erbt', async () => {
@@ -219,7 +224,7 @@ test('Nachfolger: Vorgänger fällt auf den Rest und wird ausgemustert, Kundenü
   assert.equal(nu.pred, old.id);
   assert.ok(nu.carry?.t0 > 0, 'Kundenübernahme');
   const K = settings.game.firmScSuccCarry ?? 0.5;
-  const expT0 = K * (1 - R.PROD_RESIDUAL) * old.peak * old.u.E0 / nu.u.E0;
+  const expT0 = K * (1 - R.PROD_RESIDUAL) * old.peak;
   assert.ok(Math.abs(nu.carry.t0 - expT0) < 1e-6);
   // Gewinnniveau: Vorgänger runter auf den Rest, Nachfolger Anlauf + Übernahme
   const exp = c0 * ((1 + R.PROD_RESIDUAL * old.peak) / (1 + curOld)) * (1 + 0.04 * R.prodCurve(0).w + nu.carry.t0);
@@ -231,6 +236,52 @@ test('Nachfolger: Vorgänger fällt auf den Rest und wird ausgemustert, Kundenü
   // die Übernahme läuft in vier Quartalen aus
   for (let i = 0; i < 4; i++) { pf.reports++; D.quarterProducts(g.firm, pf, s); }
   assert.ok(Math.abs(nu.cur - nu.peak * R.prodCurve(4).w) < 1e-6, 'nach vier Quartalen nur noch die eigene Kurve');
+});
+
+test('Nachfolger: Kundenübernahme im Maß des Verlusts – geschrumpfte Firma bekommt nicht mehr zurück, als sie aufgibt', async () => {
+  const g = new Game({ store: new Store(dir()) });
+  const { pf, s } = await startup(g, { sector: 'industry' });
+  day(g, settings.game.quarterDays + 1);
+  C.ensure(pf); D.ensure(pf, g.firm);
+  const old = D.launch(g.firm, pf, s, { name: 'Presse Eins', kind: 'std', size: 'mittel' }, 0.05);
+  old.r0 = pf.reports - R.PROD_MATURE;
+  D.quarterProducts(g.firm, pf, s);
+  // seit dem Start des Vorgängers ist der Gewinn auf ein Zehntel gefallen (E0 alt = zehnfach)
+  old.u.E0 *= 10;
+  const c0 = s.fund.consensus, curOld = old.cur;
+  const nu = D.launch(g.firm, pf, s, { name: 'Presse Zwei', kind: 'std', size: 'mittel' }, 0.05, { succOf: old.id });
+  const K = settings.game.firmScSuccCarry ?? 0.5;
+  assert.ok(Math.abs(nu.carry.t0 - K * (1 - R.PROD_RESIDUAL) * old.peak) < 1e-9, 'Übernahme unabhängig von E0');
+  assert.ok(nu.carry.t0 < curOld - R.PROD_RESIDUAL * old.peak, 'Übernahme kleiner als der Verlust des Vorgängers');
+  const exp = c0 * ((1 + R.PROD_RESIDUAL * old.peak) / (1 + curOld)) * (1 + 0.05 * R.prodCurve(0).w + nu.carry.t0);
+  assert.ok(Math.abs(s.fund.consensus / exp - 1) < 1e-9);
+});
+
+test('Speichern und Laden: pf.sc, Stückrechnung und Einkaufsindizes (meta:scIndex) bleiben gleich', async () => {
+  const d = dir();
+  const g = new Game({ store: new Store(d) });
+  const { pf, s } = await startup(g, { sector: 'auto' });
+  day(g, settings.game.quarterDays + 1);
+  C.ensure(pf); D.ensure(pf, g.firm);
+  D.launch(g.firm, pf, s, { name: 'Antrieb Eins', kind: 'std', size: 'mittel', cls: 'hochwertig', trail: [{ sig: 'stark', mode: 'gruendlich' }] }, 0.05);
+  SC.registerKind('testart', { apply: () => {} });
+  SC.addDecision(g.firm, pf, s, { area: 'einkauf', kind: 'testart', title: 'Test', text: '…', opts: [{ id: 'a', label: 'A' }], rec: 'a' });
+  // Indizes einige Tage mit Bewegung (Preise an), damit der Zustand nicht trivial ist
+  const keep = settings.game.firmScPrices;
+  settings.game.firmScPrices = true;
+  try { for (let i = 1; i <= 30; i++) g.scIndex.day(g.day + i); } finally { settings.game.firmScPrices = keep; }
+  const ix = JSON.stringify(g.scIndex.snapshot());
+  assert.ok(Object.values(g.scIndex.st.own).some((v) => v !== 0), 'Indizes bewegt');
+  const sc = JSON.stringify(pf.sc), prods = JSON.stringify(pf.products), seed = g.firm.sc.seed;
+  g.flush(true);
+  const g2 = new Game({ store: new Store(d) });
+  const pf2 = g2.firm.get(pf.id);
+  assert.equal(JSON.stringify(g2.scIndex.snapshot()), ix, 'meta:scIndex bitgleich');
+  assert.equal(g2.firm.sc.seed, seed, 'Salz des festen Zufalls');
+  assert.equal(JSON.stringify(pf2.sc), sc, 'pf.sc bitgleich');
+  assert.equal(JSON.stringify(pf2.products), prods, 'Produkte mit Stückrechnung bitgleich');
+  // fester Zufall nach dem Laden: dieselben Zahlen
+  assert.equal(SC.scRand(g2.firm, pf2, 'x', 1), SC.scRand(g.firm, pf, 'x', 1));
 });
 
 test('Entscheidungen: Frist mit Empfehlung, Ruhemodus, Überlastungsschutz mit Vorrang, Aktion, Mein Tag, Tage verschieben', async () => {
@@ -276,6 +327,13 @@ test('Entscheidungen: Frist mit Empfehlung, Ruhemodus, Überlastungsschutz mit V
   assert.ok(pf.sc.dec.includes(urgent), 'Ausfall hat Vorrang');
   assert.equal(urgent.due, g.day + settings.game.firmScEventDays, 'kurze Frist bei Ausfällen');
   assert.equal(pf.sc.dec.length, max);
+  const mine = () => g.todo.items(p).filter((it) => it.area === 'firmsc');
+  assert.equal(mine().length, max, 'Mein Tag: so viele Einträge wie offen');
+  assert.ok(mine().some((it) => it.id === `firm-sc-${urgent.id}` && it.group === 'urgent'));
+  // Spielleitung senkt die Höchstzahl: Mein Tag zeigt trotzdem nur so viele (der Ausfall zuerst)
+  const keepMax = settings.game.firmScTodoMax;
+  settings.game.firmScTodoMax = 1;
+  try { assert.deepEqual(mine().map((it) => it.id), [`firm-sc-${urgent.id}`]); } finally { settings.game.firmScTodoMax = keepMax; }
   // Wochendeckel
   pf.sc.dec = [];
   F.sc.week = { [pf.id]: { w: Math.floor(g.day / 5), n: settings.game.firmScWeekMax } };

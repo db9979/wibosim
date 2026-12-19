@@ -96,6 +96,15 @@ test('Nachfolger: Übernahme läuft in vier Quartalen aus, Autopilot-Empfehlung 
   assert.equal(SR.carryFade(4), 0);
   near(SR.carryT({ predW: 1, residual: 0.25, predPeak: 0.05, predE0: 2e6, succE0: 2e6, K: 0.5 }), 0.5 * 0.75 * 0.05, 1e-12, 'Übernahme');
   assert.equal(SR.carryT({ predW: 0.25, residual: 0.25, predPeak: 0.05 }), 0);
+  // gleiches Maß wie der Verlust des Vorgängers: geschrumpfte oder gewachsene Firma ändert die Übernahme nicht
+  near(SR.carryT({ predW: 1, residual: 0.25, predPeak: 0.05, predE0: 2e6, succE0: 1e4, K: 0.5 }), 0.5 * 0.75 * 0.05, 1e-12, 'ohne E0-Verhältnis');
+  assert.equal(SR.carryT({ predW: NaN, residual: 0.25, predPeak: 0.05 }), 0, 'kein NaN');
+  // Preisklasse: nur eigene Schlüssel (keine Prototyp-Namen aus Anfragen)
+  for (const bad of ['__proto__', 'constructor', 'toString', 'luxus', '', null, undefined, 1]) assert.equal(SR.isCls(bad), false, String(bad));
+  for (const ok of Object.keys(SR.CLASSES)) assert.ok(SR.isCls(ok));
+  const u = SR.calcUnit({ sector: 'industry', cls: '__proto__', peak: 0.05, E0: 1e6 });
+  assert.ok(Number.isFinite(u.P) && Number.isFinite(u.Vpk), 'unbekannte Klasse rechnet als mittel');
+  assert.ok(Number.isFinite(SR.qualityInput([{ q: 70, cls: 'constructor', cur: 0.05 }])));
   assert.equal(SR.autoRec({ opts: [{ id: 'a' }, { id: 'b' }], rec: 'b' }), 'b');
   assert.equal(SR.autoRec({ opts: [{ id: 'a' }, { id: 'b' }], rec: 'x' }), 'a');
   assert.equal(SR.autoRec({ opts: [] }), null);
