@@ -4,6 +4,7 @@
 // Verbindlichkeiten, Kapitalbindungsdauer gegen die Branche). Die Regeln stehen auf dem Server (firmlog.js, scrules.js).
 import { esc, int, num, plural } from './util.js';
 import { mio } from './firmfmt.js';
+import { areaDis, areaNote } from './firmroles.js';   // Stufe 4: Zuständigkeiten im Gründerteam
 import { wiboMapSvg } from './art/map.js';
 
 const MODE_LBL = { strasse: 'Straße', schiene: 'Schiene', schiff: 'Schiff', luft: 'Luft' };
@@ -29,7 +30,7 @@ function headHtml(f, lg, sc) {
   const top = (dev?.posten ?? []).filter((p) => Math.abs(p.ab) >= 1).sort((a, c) => Math.abs(c.ab) - Math.abs(a.ab)).slice(0, 2);
   const devTxt = dev ? `${Math.abs(dev.ab) < 1 ? '<b>genau im Plan</b>' : dev.ab < 0 ? `<b class="down">${mio(-dev.ab)} über Plan</b>` : `<b class="up">${mio(dev.ab)} unter Plan</b>`}${ofE(dev.ab, lg.E)}${top.length ? ` <span class="muted">(davon ${top.map((p) => `${POSTEN[p.k] ?? p.k} ${p.ab <= 0 ? '+' : '−'}${mio(Math.abs(p.ab))}`).join(', ')})</span>` : ''}` : '<span class="muted">noch keine Zahlen in diesem Quartal</span>';
   const mode = sc.auto?.logistik ?? 'vorschlag';
-  const dis = f.isFounder ? '' : ' disabled';
+  const dis = areaDis(f, 'logistik');
   return `<div class="sc-buyhead">
       <div class="sc-amp ${cls}" role="status"><i aria-hidden="true"></i><b>${pctP(q)} pünktlich und vollständig</b><small>${esc(short)} (${pctP(o.ref)})</small></div>
       <p class="small">Logistikkosten des Quartals bisher: ${devTxt}. Ausgleich in der Kasse mit dem nächsten Quartalsbericht.</p>
@@ -42,7 +43,7 @@ function headHtml(f, lg, sc) {
 function decHtml(f, sc) {
   const list = decOf(sc);
   if (!list.length) return '';
-  const dis = f.isFounder ? '' : ' disabled';
+  const dis = areaDis(f, 'logistik');
   return `<ul class="sc-decs">${list.map((d) => {
     const rec = d.opts.find((o) => o.id === d.rec);
     return `<li class="sc-dec"><b>${esc(d.title)}</b> <span class="muted small">bis Handelstag ${int(d.due)} – sonst: ${esc(rec?.label ?? '–')}</span>
@@ -53,7 +54,7 @@ function decHtml(f, sc) {
 /** Wege je Strom (Eingang, Ausgang, Ausland): gewählter Weg, Lieferzeit, mögliche Wege als Chips */
 function modesHtml(f, lg) {
   if (!lg.flows) return '<p class="small muted">Eure Branche liefert ohne eigene Transporte (Leitungen, Netze oder digitale Leistungen) – die Lieferquote hängt an der Netzstabilität; Sturm und Gewitter können Netzausfälle mit Entschädigungen auslösen.</p>';
-  const dis = f.isFounder ? '' : ' disabled';
+  const dis = areaDis(f, 'logistik');
   return `<ul class="sc-ins lg-modes">${lg.modes.map((m) => `<li class="sc-in">
       <div class="sc-in-h"><b>${esc(m.label)}</b><small class="muted">${int(Math.round(m.w * 100))} % der Ware</small></div>
       <p class="small muted">${esc(MODE_LBL[m.mode] ?? m.mode)}${m.mode === m.std ? ' (üblich)' : ` – üblich ${esc(MODE_LBL[m.std] ?? m.std)}`} · Lieferzeit ${num(m.lead, 1)} T.${m.leg !== 'in' ? ` (Zusage ${int(lg.promise)} T.)` : ''}</p>
@@ -63,7 +64,7 @@ function modesHtml(f, lg) {
 /** Spediteur (Kontraktlogistik) oder eigener Fuhrpark */
 function carrierHtml(f, lg) {
   if (!lg.flows) return '';
-  const dis = f.isFounder ? '' : ' disabled';
+  const dis = areaDis(f, 'logistik');
   const tierTxt = lg.tierOk ? '' : ' <small class="muted">(ab Mittelstand)</small>';
   if (lg.fleet) {
     return `<div class="sc-sup"><div class="sc-in-h"><b>Eigener Fuhrpark</b>${lg.fleet.std ? '<small class="muted">gehört zum Geschäft</small>' : ''}</div>
@@ -83,7 +84,7 @@ function carrierHtml(f, lg) {
 }
 /** Lager: Werkslager und weitere, Kapazität, Eröffnen (ab Mittelstand), Karte mit Strömen */
 function whHtml(f, lg) {
-  const dis = f.isFounder ? '' : ' disabled';
+  const dis = areaDis(f, 'logistik');
   const extra = lg.wh.filter((h) => h.kind !== 'werk').length;
   const list = lg.wh.map((h) => `<li><span><b>${esc(h.label)}</b> <small class="muted">${esc(h.regionLabel)}${h.own ? '' : ', Kontraktlager'}</small></span><span>${int(h.cap)} T.</span>${h.kind === 'werk' ? '<span></span>' : `<button type="button" class="chip" data-act="firmScLog" data-op="whClose" data-id="${esc(h.id)}" data-name="${esc(`${h.label} ${h.regionLabel}`)}"${dis}>Schließen</button>`}</li>`).join('');
   const can = lg.tierOk && extra < lg.whMax && lg.store !== 'digital' && lg.flows;
@@ -104,7 +105,7 @@ function whHtml(f, lg) {
 /** Zahlungsziele an Lieferanten: länger bindet weniger Kapital, kostet Preisaufschlag und Liefertreue */
 function payHtml(f, lg) {
   if (!lg.pay?.length) return '';
-  const dis = f.isFounder ? '' : ' disabled';
+  const dis = areaDis(f, 'logistik');
   return `<ul class="sc-offers lg-pay">${lg.pay.map((y) => `<li><span><b>${esc(y.name)}</b></span><span class="sc-chips" role="group" aria-label="Zahlungsziel ${esc(y.name)}">${lg.payOpts.map((d) => `<button type="button" class="chip${d === y.pay ? ' on' : ''}" data-act="firmScLog" data-op="pay" data-sup="${esc(y.id)}" data-days="${d}" data-name="${esc(y.name)}" aria-pressed="${d === y.pay}"${dis}>${int(d)} T.</button>`).join('')}</span></li>`).join('')}</ul>
     <p class="small muted">60 Tage: Preis +0,6 Punkte, Liefertreue −2 · 90 Tage: +1,2 Punkte, −5. Das freie Kapital senkt die Nettoschulden, zählt für Note und Kreditauflagen aber nicht.</p>`;
 }
@@ -135,7 +136,7 @@ export function logistikTabHtml(f) {
       ${lg.pay?.length ? '<h3 class="h4">Zahlungsziele an Lieferanten</h3>' : ''}
       ${payHtml(f, lg)}
       ${logHtml((sc.log ?? []).filter((l) => l.area === 'logistik').slice(0, 10))}
-      ${f.isFounder ? '' : '<p class="note small">Entscheidungen trifft der Gründer (Vorstand); Mitgründer sehen alles mit.</p>'}
+      ${areaNote(f, 'logistik')}
       <details class="small"><summary>So wirken Lager und Logistik</summary>
         <p><b>Lieferquote</b> (pünktlich und vollständig): Sie hebt oder senkt die Zufriedenheit der Großkunden gegenüber dem Branchenschnitt (${pctP(lg.otif.ref)}); mehr als ${int(3)} Punkte darüber bringen nichts mehr. Wetter (Sturm, Gewitter, Schnee, Frost, Nebel) und Streiks im Transportgewerbe verzögern; gegen Unwetter hilft Umleiten (Fracht +20 %), gegen Streiks ein Ersatzspediteur (+25 %) oder der eigene Fuhrpark.</p>
         <p><b>Wege:</b> Schiene und Schiff sind auf langen Wegen billiger und sauberer, aber langsamer – die Ware ist länger unterwegs und bindet Kapital. Luftfracht lohnt sich in Wiborien nicht: Die Straße ist fast so schnell. Was sich am Plan ändert, wirkt sofort und dauerhaft auf das Gewinnniveau.</p>

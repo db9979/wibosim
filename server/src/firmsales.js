@@ -329,9 +329,11 @@ function satMove(F, pf, id, dv) {
 // ====================================================================== Takt
 /** ein Handelstag Vertrieb: neue Anfragen (fest je Tag), Forderungen (Ausfälle, Zahlungseingang) */
 function salesDay(F, pf, s) {
-  if (!salesOn(F) || !s?.fund) return;
+  if (!salesOn(F)) { salesOff(F, pf, s); return; }
+  if (!s?.fund) return;
   const x = ensureSales(F, pf, s);
   if (!x.sales) return;
+  if (x.sales.off) delete x.sales.off;   // wieder eingeschaltet: Wege und Absicherung wirken ab dem nächsten Bericht
   const g = F.g, qd = qdOf(F), day = g.day;
   x.sales.acc.n++;
   // Anfragen: Erwartung je Tag, ganzzahliger Teil sicher, Rest mit festem Zufall
@@ -367,6 +369,30 @@ function salesDay(F, pf, s) {
   }
   // abgelaufene Anfragen ohne Entscheidung (Schutz): Autopilot
   for (const L of [...x.pipe]) if (L.stage === 'anfrage' && !(x.dec ?? []).some((d) => d.ref === L.id && d.area === 'vertrieb') && day > L.due + 1) drop(x, L);
+}
+
+/**
+ * Rückstufung unter Stufe 3: dauerhafte Wirkung von Wegen und Absicherung zurück auf neutral (C.level), offene Anfragen
+ * und das laufende Quartal verfallen ohne Buchung, Forderungen der Abschlüsse gelten als bezahlt. Schaltet die Spielleitung
+ * wieder hoch, beginnt der Vertrieb mit den alten Wegen (Wirkung ab dem nächsten Bericht wieder über syncLevel).
+ */
+export function salesOff(F, pf, s) {
+  const x = pf.sc;
+  if (!x?.sales || x.sales.off) return;
+  if (s?.fund) {
+    for (const obj of [x.chan, x.ar]) {
+      const cur = fin(obj?.lvl);
+      if (Math.abs(cur) > 1e-9) C.mut(F, pf, s, () => C.level(s, 1 / (1 + cur) - 1), 'vertrieb');
+      if (obj) obj.lvl = 0;
+    }
+  }
+  x.pipe = [];
+  x.ar.items = [];
+  x.ar.next = null; x.chan.next = null;
+  x.sales.acc = newAcc();
+  x.sales.funnel = newFunnel();
+  x.sales.off = true;
+  SC.logEntry(F, pf, 'vertrieb', 'aus', 'Vertrieb abgeschaltet: Wege und Absicherung ohne Wirkung, offene Anfragen verfallen');
 }
 
 /** Quartalsbericht: Abweichung Vertrieb buchen, Wege und Absicherung umstellen, Gewinnniveau nachführen, Trichter */
@@ -512,7 +538,7 @@ function sanitizeMix(pf, m) {
 }
 /** {op: 'chan', mix: {direkt, haendler, online, export} je 0–3} · {op: 'ar', mode: 'keine'|'versicherung'|'factoring'} – gilt ab dem nächsten Bericht */
 export function sales(F, p, o = {}) {
-  const pf = F.founderFirm(p);
+  const pf = SC.areaFirm(F, p, 'vertrieb');   // Stufe 4: auch der Zuständige für den Vertrieb
   if (!salesOn(F)) throw new Error('Der Vertrieb (Stufe 3) ist derzeit abgeschaltet');
   if (pf.status === 'ipo') throw new Error('Während der Zeichnung ruht der Vertrieb');
   const s = F.stockOf(pf);
@@ -639,7 +665,7 @@ registerTodo('firmscSales', (g, p) => {
   const F = g.firm;
   const pf = F?.firmOf?.(p.id);
   const x = pf?.sc;
-  if (!x?.sales || pf.status === 'closed' || pf.owner !== p.id || !salesOn(F) || x.auto?.vertrieb === 'ruhe') return [];
+  if (!x?.sales || pf.status === 'closed' || !SC.todoOwner(F, pf, p, 'vertrieb') || !salesOn(F) || x.auto?.vertrieb === 'ruhe') return [];
   const max = Math.max(1, Math.round(Number(F.cfg.firmScTodoMax ?? 3)));
   if ((x.dec?.length ?? 0) >= max) return [];
   const late = x.ar.items.filter((it) => g.day > it.due + 2);

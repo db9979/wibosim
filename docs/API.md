@@ -1078,7 +1078,30 @@ Aktionen wie oben über `POST /api/action` (bzw. WebSocket), nur der Gründer, A
   erlaubte Wege, mindestens einer > 0) und `{op: 'ar', mode: 'keine'|'versicherung'|'factoring'}` – beide gelten ab dem
   nächsten Quartalsbericht (bis dahin änderbar). Bilanz: `bs.wc.ar` enthält ab Stufe 3 die Forderungen über dem Grundwert
   (Wege, Zahlungsziele, Factoring); `hist[].funnel` im Verlauf der Lieferkette.
-- Admin (Testbetrieb und Spielleitung): `firmScEvent {value: {id, sup?, kind: 'teil'|'total'|'insolvenz'|'mangel'}}` löst eine
+- Lieferkette Stufe 4, Zuständigkeiten und Handel (`firmScStage` ≥ 4, `src/firmroles.js`, `src/firmb2b.js`): Ab Stufe 4 gilt bei
+  `firmScSupplier`, `firmScLogistics`, `firmScSales`, `firmScDecide` und `firmScAuto` statt „nur der Gründer“: der Gründer oder der
+  für den Bereich zuständige Mitgründer (Server prüft mit `F.areaFirm(p, area)`; sonst Fehler „Das darf nur der Gründer
+  (Vorstand) oder wer für … zuständig ist“). `firm.depth.sc.mine[]` nennt die Bereiche, in denen der Betrachter entscheiden darf
+  (Gründer: alle). `firm.depth.sc.roles {areas[{id: 'einkauf'|'logistik'|'vertrieb', label, pid, name, since, missed, n, mode,
+  deputy, open}], cofounders[{pid, name, areas[]}], founder, canAssign, me, max, warn, missMax}`.
+  `firmRole {op: 'assign', role, pid}` (nur der Gründer, nur an einen Mitgründer dieser Firma, höchstens zwei Bereiche je
+  Person) und `{op: 'release', role}` (Gründer oder der Zuständige selbst). Entscheidungen tragen `by` = Spieler-ID; nach
+  `firmScRoleMissMax` verpassten Fristen in Folge wird der Bereich frei.
+  `firm.depth.sc.b2b {tierOk, minTier, sell[{id, label}], buy[{id, label}], can {liefert, einkauf, logistik}, contracts[{id, role:
+  'liefert'|'bezieht', kind: 'ware'|'fracht', in, inLabel, partner, share, price, left, q, V, quote, fee, pen}], inbox[{id, from,
+  role, in, inLabel, share, price, quarters, due}], out[], done[{id, partner, role, in, day, end, why, fee, pen}], partners[{symbol,
+  name, sector, near, sell[], canBuy[]}], limits {max, share, volE, pen}, prices, quarters, shares}`.
+  `firmScB2b {op: 'propose', to, role: 'liefert'|'bezieht', in, share: 0.1|0.2|0.3, price: -0.02|0|0.02, quarters: 2|4|6}`
+  (`to` = Kürzel oder Name; Lieferantenseite über den Bereich Vertrieb, Abnehmerseite über Einkauf, bei `in: 'fracht'` über
+  Logistik), `{op: 'accept'|'decline', id}` (die andere Firma, gleiche Bereichsregel), `{op: 'end', id}` (vorzeitig; Ablöse ein
+  Quartal Aufschlag an die Seite, die den Vorteil verliert, danach zwei Quartale Pause für das Paar). Abgelehnt werden u. a.:
+  gleicher Eigentümer, gleiche Branche, Konten vom selben Anschluss (Befund `multiaccount` an die Börsenaufsicht), Auf- oder
+  Abschlag zwischen Freunden oder Clan-Mitgliedern, Gegenrichtung und Ringe über dieselbe Ware, mehr als `firmScB2bShare` eines
+  Vorprodukts, mehr als zwei Verträge je Firma, Firmenstufe unter `firmScB2bMinTier`, offene Insiderinformation einer
+  notierten Firma. Abrechnung mit dem Quartalsbericht: Posten `{k: 'b2b', area, fee, pen, extra}` in `hist[].posten`.
+- Admin (Testbetrieb und Spielleitung): `firmScB2bEnd {value: <Vertrags-ID>}` beendet einen Liefervertrag zwischen Spielerfirmen
+  ohne Ablöse (Stufe 4); Admin-Zeile `sc.roles`, `sc.b2b`, Diagnose `firmenLieferkette` mit `rollen` und `handel`.
+  `firmScEvent {value: {id, sup?, kind: 'teil'|'total'|'insolvenz'|'mangel'}}` löst eine
   Störung bei einem Lieferanten aus; `firmScLogEvent {value: {id, kind: 'streik'|'spedinsolvenz'|'brand'}}` eine Störung der
   Logistik (Stufe 2); `firmScSalesEvent {value: {id, kind: 'anfrage'|'grosskunde'|'ausfall'}}` eine Anfrage, die Anfrage eines
   möglichen Großkunden oder den Ausfall der ältesten offenen Forderung (Stufe 3); `scIndexJump {value: {i, jump}}` setzt einen Sprung im Einkaufsindex `i`. Alle ohne Knopf in der

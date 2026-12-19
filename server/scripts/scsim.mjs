@@ -54,6 +54,21 @@
 //   versich   Kreditversicherung                    factoring Factoring
 //   stichtag  Factoring nur über den Stichtag (vor dem Bericht an, danach wieder aus; Ausnutzversuch)
 //   node scripts/scsim.mjs --stage 3 --worlds 3 --firms 30 --quarters 12 --qd 21 --policies auto,rabatt,hart
+//
+// Stufe 4 (Handel zwischen Spielerfirmen; docs/LIEFERKETTE.md 7, 11.2): --stage 4 mit echtem src/firmb2b.js (Einkauf,
+// Logistik und Vertrieb im Ruhemodus wie Stufe 3). Je Politik schließen die Firmen einer Welt Lieferverträge nach festen
+// Regeln (jede Firma höchstens zwei, Laufzeit 4 Quartale, danach neu); gemessen wird je Firma die Gewinnwirkung der
+// Lieferkette (Änderung des Gewinnniveaus + Kassenbuchungen aller Bereiche je Quartal ÷ Quartalsgewinn) gegen dieselbe
+// Firma unter dem Autopiloten (gleicher Seed, gepaart), getrennt nach Lieferanten und Abnehmern, dazu die Summe je Paar.
+// Politiken Stufe 4:
+//   auto      kein Handel (Bezug)
+//   fair      Indexpreis (±0 %), 30 % des Bedarfs
+//   rand      Preis am oberen Bandrand (+2 %, Lieferant gewinnt, Abnehmer zahlt)
+//   abschlag  Preis am unteren Bandrand (−2 %)
+//   spediteur Logistikfirmen fahren als Spediteur (Indexpreis)
+//   kreis     Ausnutzversuch: Gegenrichtung und Ringe über dieselbe Ware (muss gesperrt sein)
+//   freunde   Ausnutzversuch: alle Gründer befreundet, Vertrag mit +2 % (gesperrt; danach Indexpreis)
+//   node scripts/scsim.mjs --stage 4 --worlds 3 --firms 30 --quarters 12 --qd 21 --seed 1
 process.env.NODE_ENV ??= 'test';
 const SR = await import('../src/scrules.js');
 const R = await import('../src/firmrules.js');
@@ -227,6 +242,7 @@ function runPolicy(pol) {
   };
 }
 
+if (Number(arg('stage', 1)) >= 4) { await stage4(); process.exit(0); }
 if (Number(arg('stage', 1)) >= 3) { await stage3(); process.exit(0); }
 if (Number(arg('stage', 1)) >= 2) { await stage2(); process.exit(0); }
 const t0 = Date.now();
@@ -517,6 +533,145 @@ async function stage3() {
     const vs = ref && r !== ref ? ` (ggü. Autopilot ${pc(r.mean - ref.mean, 3)}, netto mit Zufriedenheit ${pc(r.mean - ref.mean + SR.SAT_E * (r.sat - ref.sat), 3)})` : '';
     console.log(`${r.pol.padEnd(9)} Gewinn ${pc(r.mean, 3)} ± ${(r.se * 100).toFixed(3)}${vs} · dauerhaft ${pc(r.lvl, 3)} · Kasse ${pc(r.cash, 3)} · Streuung ${(r.sd * 100).toFixed(2)} % · Abschlussquote ${(r.quote * 100).toFixed(1)} % · Neukunden ${r.gk.toFixed(2)} je Jahr · Zufriedenheit ${r.sat >= 0 ? '+' : '−'}${Math.abs(r.sat).toFixed(2)} P.`);
     console.log(`          Posten je E: ${Object.entries(r.posten).map(([k, v]) => `${k} ${pc(v, 3)}`).join(' · ')}`);
+  }
+  console.log(`Laufzeit ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  const j = arg('json', null);
+  if (j) fs.writeFileSync(j, JSON.stringify(rows, null, 2));
+}
+
+// ====================================================================== Stufe 4
+async function stage4() {
+  await import('../src/firmlog.js');
+  await import('../src/firmsales.js');
+  await import('../src/firmroles.js');
+  const B = await import('../src/firmb2b.js');
+  const CL = await import('../src/firmclients.js');
+  const POL = arg('policies', 'auto,fair,rand,abschlag,spediteur,kreis,freunde').split(',');
+  const QD4 = Number(arg('qd', 21));
+  const fakeCredit = {
+    onPayout() {}, onCapitalIncrease() {},
+    onWorkingCapital(s, d, parts) {
+      const b = s.fund.bs;
+      b.wc ??= { inv: 0, ar: 0, ap: 0, base: 0, delta: 0 };
+      if (parts) for (const k of ['inv', 'ar', 'ap', 'base']) if (Number.isFinite(parts[k])) b.wc[k] = Math.round(parts[k]);
+      if (!d) return 0;
+      b.nd += d; b.wc.delta += d;
+      return 0;
+    },
+  };
+  const PRICE = { fair: 0, rand: 0.02, abschlag: -0.02, spediteur: 0, kreis: 0, freunde: 0.02 };
+  const t0 = Date.now();
+  const base = new Map();   // Firma → mittlere Wirkung unter dem Autopiloten
+  const baseQ = new Map();   // Firma → mittlere Lieferquote unter dem Autopiloten
+  const rows = [];
+  for (const pol of POL) {
+    const acc = { all: [], sup: [], buy: [], lq: [], tries: 0, blocked: 0, why: {}, contracts: 0, cq: 0, flow: 0 };
+    for (let w = 0; w < WORLDS; w++) {
+      const F = makeWorld(w);
+      Object.assign(F.cfg, { firmScStage: 4, firmBudgetEnabled: false, quarterDays: QD4, firmScTodoMax: 99, firmScWeekMax: 999, firmInsideEvents: false, firmScB2bMinTier: 0, ...SET });
+      F.g.credit = fakeCredit;
+      F.g.pop = { strikes: [] };
+      F.g.macro = { sectorMood: {} };
+      F.get = (id) => F.list.find((y) => y.id === id) ?? null;
+      const firms = [];
+      for (let k = 0; k < FIRMS; k++) {
+        const pf = makeFirm(F, w * 1000 + k, SECTOR_LIST[(k + w) % SECTOR_LIST.length]);
+        pf.symbol = pf._s.symbol;
+        pf.sites = [{ region: SR.LOG_REG[(k * 7 + 3) % SR.LOG_REG.length], main: true }];
+        pf._s.fund.bs = { eq: 10 * E0, cash: E0, nd: 2 * E0, debt: 3 * E0, kd: 0.05, cashK: 0, ebitdaQ: [] };
+        pf.brand = { value: 40 + Math.floor(hrand(SEED, w, k, 'marke') * 40) };
+        pf.sc.auto.logistik = 'ruhe';
+        pf.sc.auto.vertrieb = 'ruhe';
+        for (const [i, cur] of [[1, 0.06], [2, 0.03]]) {
+          const p = { id: `${pf.id}p${i}`, name: `Produkt ${i}`, cur, peak: cur, r0: 0, day: 0 };
+          pf.products.push(p);
+          SC.ensureProduct(F, pf, pf._s, p, { cls: i === 1 ? 'mittel' : hrand(SEED, w, k, 'cls') < 0.5 ? 'guenstig' : 'hochwertig' });
+        }
+        CL.ensure(pf, F);
+        firms.push(pf);
+      }
+      // Freunde: alle Gründer folgen einander (Nähe → nur Indexpreis)
+      if (pol === 'freunde') for (const pf of firms) F.g.players.set(pf.owner, { id: pf.owner, follows: firms.map((q) => q.owner).filter((o) => o !== pf.owner) });
+      const mood = (sec, day) => Math.max(-1, Math.min(1, Math.sin((day / (QD4 * 6)) * Math.PI * 2 + hrand(SEED, w, sec, 'ph') * 6.28) * 0.6));
+      const setMood = () => { for (const sec of SECTOR_LIST) F.g.macro.sectorMood[sec] = mood(sec, F.g.day); };
+      setMood();
+      F.g.day++; F.g.scIndex.day(F.g.day);
+      for (const pf of firms) SC.day(F, pf);
+      const tryC = (sup, buy, o) => {
+        acc.tries++;
+        try { B.startDirect(F, sup, buy, { quarters: 4, share: 0.3, ...o }); return true; } catch (e) { acc.blocked++; const k = e.message.split(':')[0].slice(0, 40); acc.why[k] = (acc.why[k] ?? 0) + 1; return false; }
+      };
+      const sign = () => {
+        if (pol === 'auto') return;
+        for (const buy of firms) {
+          const need = Object.entries(buy.sc.plan?.need ?? {}).filter(([i, v]) => v > 0 && !SR.INDICES[i]?.via).sort((a, b) => b[1] - a[1]).map(([i]) => i);
+          const wants = pol === 'spediteur' ? (buy.sc.lplan?.fr > 0 ? ['fracht'] : []) : need;
+          for (const i of wants) {
+            for (const sup of firms) {
+              if (sup === buy || sup.sector === buy.sector || !(B.SELL[sup.sector] ?? []).includes(i)) continue;
+              if (pol === 'kreis') {
+                // erst regulär, dann Gegenrichtung und Ring (müssen scheitern)
+                if (tryC(sup, buy, { in: i, price: 0 })) {
+                  if ((B.SELL[buy.sector] ?? []).includes(i) && (sup.sc.plan?.need?.[i] ?? 0) > 0) tryC(buy, sup, { in: i, price: 0 });
+                  for (const c of firms) if (c !== sup && c !== buy && (B.SELL[c.sector] ?? []).includes(i) && B.contracts(F).some((y) => y.sup === buy.id && y.buy === c.id && y.in === i)) tryC(c, sup, { in: i, price: 0 });
+                }
+                continue;
+              }
+              if (pol === 'freunde') { if (!tryC(sup, buy, { in: i, price: 0.02 })) tryC(sup, buy, { in: i, price: 0 }); continue; }
+              tryC(sup, buy, { in: i, price: PRICE[pol] ?? 0 });
+            }
+          }
+        }
+      };
+      const tr = firms.map((pf) => ({ pf, vals: [], otif: [], role: { sup: 0, buy: 0 } }));
+      for (let q = 0; q < QN; q++) {
+        sign();
+        for (const c of B.contracts(F)) { const a = tr.find((t) => t.pf.id === c.sup), b = tr.find((t) => t.pf.id === c.buy); a.role.sup++; b.role.buy++; }
+        acc.contracts += B.contracts(F).length; acc.cq++;
+        const c0 = new Map(firms.map((pf) => [pf.id, pf._s.fund.consensus]));
+        for (let d = 0; d < QD4; d++) {
+          F.g.day++;
+          F.g.scIndex.day(F.g.day);
+          setMood();
+          for (const pf of firms) SC.day(F, pf);
+        }
+        for (const t of tr) {
+          const pf = t.pf, s = pf._s;
+          pf.reports++;
+          const E = C.qE(s);
+          SC.quarter(F, pf, s);
+          const h = pf.sc.hist.at(-1);
+          const cash = Object.values(h?.ab ?? {}).reduce((a, v) => a + (Number.isFinite(v) ? v : 0), 0) / E;
+          const lvl = s.fund.consensus / c0.get(pf.id) - 1;
+          t.vals.push(lvl + cash);
+          if (Number.isFinite(pf.sc.otif?.q)) t.otif.push(pf.sc.otif.q);
+          for (const pp of h?.posten ?? []) if (pp.k === 'b2b') acc.flow += Math.abs(pp.fee ?? 0) / E;
+        }
+      }
+      for (const t of tr) {
+        const m = t.vals.reduce((a, v) => a + v, 0) / t.vals.length;
+        const mq = t.otif.length ? t.otif.reduce((a, v) => a + v, 0) / t.otif.length : null;
+        if (pol === 'auto') { base.set(t.pf.id, m); baseQ.set(t.pf.id, mq); continue; }
+        if (t.role.buy > 0 && mq != null && baseQ.get(t.pf.id) != null) acc.lq.push(mq - baseQ.get(t.pf.id));
+        const d = m - (base.get(t.pf.id) ?? 0);
+        if (A.includes('--debug') && Math.abs(d) > 5e-4) console.log(pol, t.pf.id, t.pf.sector, (d * 100).toFixed(3), JSON.stringify(t.role), JSON.stringify(t.pf.sc.hist.at(-1)?.ab));
+        acc.all.push(d);
+        if (t.role.sup > t.role.buy) acc.sup.push(d);
+        else if (t.role.buy > 0) acc.buy.push(d);
+      }
+    }
+    const mean = (v) => (v.length ? v.reduce((a, x) => a + x, 0) / v.length : 0);
+    const se = (v) => { const m = mean(v); return v.length > 1 ? Math.sqrt(v.reduce((a, x) => a + (x - m) ** 2, 0) / (v.length - 1) / v.length) : 0; };
+    const max = (v) => (v.length ? Math.max(...v) : 0);
+    rows.push({ pol, all: mean(acc.all), seAll: se(acc.all), sup: mean(acc.sup), nSup: acc.sup.length, buy: mean(acc.buy), nBuy: acc.buy.length, best: max(acc.all), lq: mean(acc.lq), sum: acc.all.reduce((a, x) => a + x, 0) / Math.max(1, WORLDS), contracts: acc.cq ? acc.contracts / acc.cq / WORLDS : 0, tries: acc.tries, blocked: acc.blocked, why: acc.why, flow: acc.flow / Math.max(1, WORLDS * FIRMS * QN) });
+  }
+  const pc = (x, d = 3) => `${x >= 0 ? '+' : '−'}${Math.abs(x * 100).toFixed(d)} %`;
+  console.log(`Lieferkette Stufe 4 – ${WORLDS} Welten × ${FIRMS} Firmen × ${QN} Quartale (qd ${QD4}), Seed ${SEED}${Object.keys(SET).length ? `, ${JSON.stringify(SET)}` : ''} – Wirkung je Quartal gegen dieselbe Firma unter dem Autopiloten`);
+  for (const r of rows) {
+    if (r.pol === 'auto') { console.log('auto      Bezug (kein Handel)'); continue; }
+    console.log(`${r.pol.padEnd(9)} alle ${pc(r.all)} ± ${(r.seAll * 100).toFixed(3)} · Lieferanten ${pc(r.sup)} (${r.nSup}) · Abnehmer ${pc(r.buy)} (${r.nBuy}) · beste Firma ${pc(r.best)} · Summe aller Firmen je Welt ${pc(r.sum)} E · Lieferquote Abnehmer ${r.lq >= 0 ? '+' : '−'}${Math.abs(r.lq).toFixed(2)} P. · Verträge ${r.contracts.toFixed(1)} je Welt · Aufschlag ${pc(r.flow)} E je Firma · Versuche ${r.tries}, gesperrt ${r.blocked}`);
+    const why = Object.entries(r.why).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => `${k} ${v}`).join(' · ');
+    if (why) console.log(`          gesperrt: ${why}`);
   }
   console.log(`Laufzeit ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   const j = arg('json', null);

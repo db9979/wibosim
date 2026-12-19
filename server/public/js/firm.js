@@ -18,6 +18,7 @@ import { dayLbl } from './days.js';
 import { mio, sMio, dep, pct, sPct, pct1, n as nm, opts, card, help, fold, cashRowsHtml } from './firmfmt.js';
 import { tabsHtml, tilesHtml, tabHtml, curTab, setTab, tabPath, initFirmCtl } from './firmctl.js';
 import { inboundHtml, milesCardHtml, afterRender as depthAfter, initFirmDepth } from './firmdepth.js';   // Tiefe (Produkte, Meilensteine, Zukäufe)
+import { initFirmRoles } from './firmroles.js';   // Lieferkette Stufe 4
 import { foundLogoHtml, uploadFoundLogo, firmLogoCtlHtml } from './imgupload.js';   // eigenes Firmenlogo
 import { reportsHtml, cashFlowHtml, calendarHtml, coachHtml, monthlyHtml, initFirmInfo } from './firminfo.js';
 import { loopHtml, budgetHtml, stepsHtml, gradeHtml, leverPreview } from './firmloop.js';   // Spielschleife, Budget, erste Schritte, Note
@@ -894,6 +895,7 @@ export function initFirm() {
   initFirmCtl({ run, render, reloadCompany, goArea });
   initFirmPub();
   initFirmDepth({ run });
+  initFirmRoles({ run });   // Lieferkette Stufe 4: Zuständigkeiten, Handel mit Spielerfirmen
   initFirmPlus({ run });   // [Paket Strategie]
   initFirmGrowth({ run });   // Wachstum über Saisons
   initFirmLegacy({ run });   // [Vermächtnis]

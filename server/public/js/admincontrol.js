@@ -14,6 +14,13 @@ import { areaHead, dangerZone, refreshHead } from './adminhead.js';
 
 const T_STATUS = { signup: 'Anmeldung', running: 'läuft', done: 'beendet', cancelled: 'abgesagt' };
 
+/** Lieferkette Stufe 4: Zuständige und Lieferverträge zwischen Spielerfirmen (Admin-Zeile, firmroles.js/firmb2b.js) */
+function scRolesTxt(sc) {
+  if (!sc) return '';
+  const r = Object.entries(sc.roles ?? {}).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`);
+  const b = sc.b2b ?? [];
+  return `${r.length ? ` · Zuständig ${esc(r.join(', '))}` : ''}${b.length ? ` · Handel ${esc(b.join('; '))}` : ''}${sc.b2bVorschlaege ? ` · ${int(sc.b2bVorschlaege)} Vorschl.` : ''}`;
+}
 export const TOPIC_NAMES = { oil: 'Ölpreis', gas: 'Gaspreis', rates: 'Zinsen', inflation: 'Inflation', usd: 'Dollar', gold: 'Gold', risk: 'Krisenrisiko', tariffs: 'Zölle', labor: 'Arbeitsmarkt', growth: 'Konjunktur', supply: 'Lieferketten' };
 
 function newsStatusHtml(st) {
@@ -391,7 +398,7 @@ function firmsHtml() {
     <td>${esc(F_STATUS[x.status] ?? x.status)}${x.ended ? `<small class="block muted">${esc(F_END[x.ended.reason] ?? x.ended.reason)} (${(dl(x.ended.day))})</small>` : ''}</td>
     <td class="num">${eur(x.paid, 0)}</td><td class="num">${eur(x.stake, 0)}</td><td class="num">${x.mcap != null ? mioA(x.mcap) : mioA(x.book)}</td><td>${esc(x.rating ?? '–')}</td>
     <td class="num">${int(x.reports)}</td><td class="num">${num(x.trust, 2)}${x.misses ? `<small class="block muted">${int(x.misses)} verfehlt</small>` : ''}</td><td class="num">${int(x.dd)}${x.adhoc || x.notices || x.scandals ? `<small class="block muted">${int(x.adhoc)} Ad-hoc · ${int(x.notices)} Hinweise${x.scandals ? ` · ${int(x.scandals)} Skandale` : ''}</small>` : ''}</td>
-    <td class="small">${x.ctl ? `${int(x.ctl.projects)} Proj. · ${int(x.ctl.launches)} eingef.${x.ctl.crisis ? ` · <b class="down">${esc(x.ctl.crisis)}</b>` : ''}<small class="block muted">Stimmung ${int(x.ctl.mood)} · Marke ${int(x.ctl.brand)} · ${int(x.ctl.sites)} ${plural(x.ctl.sites, 'Standort', 'Standorte')} · ${int(x.ctl.hedges)} Absich.${x.ctl.bonds ? ` · Anleihen ${eur(x.ctl.bonds, 0)}` : ''}${x.ctl.subsidy ? ` · Förderung ${esc(x.ctl.subsidy)}` : ''}${x.ctl.supply || x.ctl.jv ? ` · ${int(x.ctl.supply)} Lieferv. · ${int(x.ctl.jv)} JV` : ''} · Buchungen ${eur(x.ctl.ctlBook, 0)}${x.ctl.depth ? ` · ${int(x.ctl.depth.products)} Produkte · ${int(x.ctl.depth.keys)} Schlüsselp. · ${int(x.ctl.depth.miles)} Meilenst.${x.ctl.depth.share != null ? ` · Marktanteil ${num(x.ctl.depth.share * 100, 1)} %` : ''}` : ''}</small>` : '–'}</td>
+    <td class="small">${x.ctl ? `${int(x.ctl.projects)} Proj. · ${int(x.ctl.launches)} eingef.${x.ctl.crisis ? ` · <b class="down">${esc(x.ctl.crisis)}</b>` : ''}<small class="block muted">Stimmung ${int(x.ctl.mood)} · Marke ${int(x.ctl.brand)} · ${int(x.ctl.sites)} ${plural(x.ctl.sites, 'Standort', 'Standorte')} · ${int(x.ctl.hedges)} Absich.${x.ctl.bonds ? ` · Anleihen ${eur(x.ctl.bonds, 0)}` : ''}${x.ctl.subsidy ? ` · Förderung ${esc(x.ctl.subsidy)}` : ''}${x.ctl.supply || x.ctl.jv ? ` · ${int(x.ctl.supply)} Lieferv. · ${int(x.ctl.jv)} JV` : ''} · Buchungen ${eur(x.ctl.ctlBook, 0)}${x.ctl.depth ? ` · ${int(x.ctl.depth.products)} Produkte · ${int(x.ctl.depth.keys)} Schlüsselp. · ${int(x.ctl.depth.miles)} Meilenst.${x.ctl.depth.share != null ? ` · Marktanteil ${num(x.ctl.depth.share * 100, 1)} %` : ''}${scRolesTxt(x.ctl.depth.sc)}` : ''}</small>` : '–'}</td>
     <td>${x.status === 'startup' || x.status === 'listed' ? `<button type="button" class="btn sell small" data-a="firmClose" data-id="${esc(x.id)}" data-name="${esc(x.name)}" data-listed="${x.status === 'listed' ? '1' : ''}">Beenden …</button>` : ''}</td></tr>`).join('');
   const listed = f.firms.filter((x) => x.status === 'listed');
   const active = f.firms.filter((x) => x.status === 'startup' || x.status === 'listed');

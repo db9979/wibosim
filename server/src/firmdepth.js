@@ -742,7 +742,7 @@ export function view(F, pf, p) {
     E: Math.round(E),
     products, prodOld: pf.prodOld.slice(0, 6), prodMax: R.PROD_MAX,
     // Lieferkette Stufe 0: Produkte, die ein neues Projekt als Nachfolger ablösen kann; Entscheidungen und Protokoll
-    succCands: SC.succCands(pf).map((x) => ({ id: x.id, name: x.name, phase: R.PHASES[x.phase] ?? x.phase })), sc: SC.view(F, pf),
+    succCands: SC.succCands(pf).map((x) => ({ id: x.id, name: x.name, phase: R.PHASES[x.phase] ?? x.phase })), sc: SC.view(F, pf, p),
     share: shareView(F, pf),
     keysOn: keysOn(F), poachOn: F.cfg.firmKeyPoach !== false, keys,
     // Wechselbereitschaft bleibt verdeckt, bis ein Gespräch geführt ist (nicht in der Antwort)

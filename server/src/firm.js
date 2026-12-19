@@ -59,6 +59,8 @@ import * as DL from './firmdaily.js';   // Tageszahlen: Umsatz, Kosten und Ergeb
 import * as SC from './firmsc.js';
 import * as SCL from './firmlog.js';   // Lieferkette Stufe 2: Lager & Logistik, Kapitalbindung (registriert sich bei firmsc.js)   // Lieferkette (docs/LIEFERKETTE.md): Stufe 0 Produkte mit Stückrechnung, Entscheidungen, Abweichungsrechnung
 import * as SLS from './firmsales.js';   // Lieferkette Stufe 3: Vertrieb (Anfragen, Angebote, Wege, Forderungen; registriert sich bei firmsc.js)
+import * as ROL from './firmroles.js';   // Lieferkette Stufe 4: Zuständigkeiten im Gründerteam (registriert sich bei firmsc.js)
+import * as B2B from './firmb2b.js';   // Lieferkette Stufe 4: Handel zwischen Spielerfirmen, Logistikfirmen als Spediteur
 import { clamp, cleanText, fmt, r2, rnd, uid } from './util.js';
 import { markPrice } from './offex.js';   // Bewertungskurs der Beteiligung (abends Mitte des Market Makers)
 import { SITZ_LISTE } from '../public/js/art/places.js';   // Firmensitze in Wiborien (Gründung, Bots)
@@ -202,6 +204,7 @@ export class Firms {
     this.league?.shiftDays(d);
     LEG.shiftAll(this, d);   // [Vermächtnis]
     NET.shiftDays(this, d);   // Mentoring: Anfragen und Beginn
+    B2B.shiftAll(this, d);   // Lieferkette Stufe 4: Verträge zwischen Spielerfirmen
   }
   #dirty() { this.g.metaDirty = true; }
   #note(text, firm = null) { this.log.unshift({ ts: Date.now(), day: this.g.day, firm, text }); if (this.log.length > MAX_HIST) this.log.length = MAX_HIST; }
@@ -1290,6 +1293,7 @@ export class Firms {
       if (pf.status !== 'listed' && pf.owner === pid) { this.#close(pf, 'admin'); continue; }
       delete pf.holders[pid];
       if (pf.owner === pid) { const next = Object.keys(pf.holders)[0]; pf.owner = next ?? null; pf.ownerName = next ? pf.holders[next].name : '–'; if (next) pf.holders[next].role = 'founder'; }
+      ROL.prune(this, pf);
     }
     this.#reindex();
     this.#dirty();
@@ -1333,7 +1337,13 @@ export class Firms {
   scAuto(p, o) { return SC.setAuto(this, p, o); }
   scSupplier(p, o) { return SC.supplier(this, p, o); }   // Lieferkette Stufe 1: Einkauf (Vertrag, Zweitlieferant, Bestand, Wechsel)
   scLogistics(p, o) { return SCL.logistics(this, p, o); }
-  scSales(p, o) { return SLS.sales(this, p, o); }   // Lieferkette Stufe 3: Vertriebswege, Absicherung der Forderungen   // Lieferkette Stufe 2: Wege, Spediteur, Fuhrpark, Lager, Zahlungsziele
+  scSales(p, o) { return SLS.sales(this, p, o); }   // Lieferkette Stufe 3: Vertriebswege, Absicherung der Forderungen
+  /** Lieferkette Stufe 4: Berechtigung für einen Bereich (Gründer oder zuständiger Mitgründer) */
+  areaFirm(p, area) { return SC.areaFirm(this, p, area); }
+  scRole(p, o) { return ROL.role(this, p, o); }   // Zuständigkeit zuweisen oder abgeben
+  scB2b(p, o) { return B2B.trade(this, p, o); }   // Handel zwischen Spielerfirmen (Vorschlag, Annahme, Kündigung)
+  /** Spielleitung: Liefervertrag zwischen Spielerfirmen beenden (ohne Ablöse) */
+  adminScB2bEnd(id) { const r = B2B.adminEnd(this, id); this.#note(`Spielleitung: Liefervertrag ${r.sup} → ${r.buy} beendet`); return r; }
   /** Spielleitung: Störung eines Lieferanten auslösen (Lieferkette Stufe 1, Testbetrieb) */
   adminScEvent(id, sup, kind) {
     const pf = this.get(id);
@@ -1813,6 +1823,8 @@ export function firmActions(game, need) {
     // Lieferkette (firmsc.js): Entscheidungen, Autopilot je Bereich, Einkaufsindizes (lesend)
     firmScDecide: (p, m) => ({ firm: game.firm.scDecide(need(p), { id: m.id, opt: m.opt }) }),
     firmScAuto: (p, m) => ({ firm: game.firm.scAuto(need(p), { area: m.area, mode: m.mode }) }),
+    firmRole: (p, m) => ({ firm: game.firm.scRole(need(p), { op: m.op, role: m.role, pid: m.pid }) }),
+    firmScB2b: (p, m) => ({ firm: game.firm.scB2b(need(p), { op: m.op, id: m.id, to: m.to, role: m.role, in: m.in, share: m.share, price: m.price, quarters: m.quarters }) }),
     firmScSales: (p, m) => ({ firm: game.firm.scSales(need(p), { op: m.op, mix: m.mix && typeof m.mix === 'object' ? { direkt: m.mix.direkt, haendler: m.mix.haendler, online: m.mix.online, export: m.mix.export } : null, mode: m.mode }) }),
     firmScLogistics: (p, m) => ({ firm: game.firm.scLogistics(need(p), { op: m.op, leg: m.leg, mode: m.mode, offer: m.offer, on: m.on, kind: m.kind, region: m.region, id: m.id, sup: m.sup, days: m.days, over: m.over === true }) }),
     firmScSupplier: (p, m) => ({ firm: game.firm.scSupplier(need(p), { op: m.op, sup: m.sup, kind: m.kind, q: m.q, in: m.in, on: m.on, days: m.days, offer: m.offer, over: m.over === true }) }),

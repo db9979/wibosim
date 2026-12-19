@@ -109,7 +109,9 @@ function netStats(pf, x, { modes, wh = [], fleet = false, carrierRel = 92 } = {}
   return { flows, fi: sum('cost'), co2: sum('co2'), lead, w: Object.fromEntries(Object.keys(SR.LEGS).map((l) => [l, wOf(l)])) };
 }
 const stdNet = (pf) => ({ modes: SR.stdModes(pf.sector), wh: [], fleet: pf.sector === 'logistics', carrierRel: 92 });
-const curNet = (pf, x) => ({ modes: x.net.mode, wh: x.wh, fleet: !!x.fleet, carrierRel: x.net.carrier?.rel ?? 92 });
+// Stufe 4 (firmb2b.js): fährt eine Spielerfirma als Spediteur einen Anteil phi, zählt ihre Zuverlässigkeit anteilig
+const carrierRelOf = (x) => { const r = x.net.carrier?.rel ?? 92, b = x.net.b2b; return b && b.phi > 0 && !x.fleet ? (1 - b.phi) * r + b.phi * fin(b.rel, r) : r; };
+const curNet = (pf, x) => ({ modes: x.net.mode, wh: x.wh, fleet: !!x.fleet, carrierRel: carrierRelOf(x) });
 /** Grundzuverlässigkeit ohne Ströme (Netzbranchen, digitale Leistung, Logistikfirmen) */
 const baseRel = (pf, x) => (SR.scOf(pf.sector).loop === 'netz' ? 99 : pf.sector === 'logistics' ? 96 + (x?.fleet || !x ? SR.FLEET.rel : 0) : 99);
 const hasFlows = (pf) => freightBase(pf, 1) > 0;
@@ -293,6 +295,17 @@ function syncRun(F, pf, s, x) {
     if (s?.fund) C.mut(F, pf, s, () => C.level(s, (1 - t[k]) / (1 - cur) - 1), 'logistik');
     x.lrun[k] = t[k];
   }
+}
+/**
+ * Stufe 4: Spielerfirma als Spediteur (firmb2b.js) – Anteil phi mit ihrer Zuverlässigkeit rel, null = Ende. Wie ein
+ * Spediteurwechsel strukturell: Unterschied der Plankosten (Störungen) dauerhaft ins Gewinnniveau. Gibt die Wirkung zurück.
+ */
+export function setB2bCarrier(F, pf, s, b2b) {
+  const x = pf.sc;
+  if (!x?.lplan || !x.net) return 0;
+  const same = JSON.stringify(x.net.b2b ?? null) === JSON.stringify(b2b ?? null);
+  if (same) return 0;
+  return restructure(F, pf, s, x, () => { if (b2b) x.net.b2b = { phi: r4(b2b.phi), rel: r2(b2b.rel) }; else delete x.net.b2b; });
 }
 /**
  * Strukturelle Änderung (Weg, Lager, Fuhrpark, Spediteur): Plankosten vorher und nachher, Unterschied dauerhaft ins
@@ -611,7 +624,7 @@ export function logDeviation(F, pf, s, x = pf.sc) {
  * {op: 'whClose', id} · {op: 'pay', sup, days: 30|60|90}. Einmalkosten ziehen aus dem Quartalsbudget „logistik“.
  */
 export function logistics(F, p, o = {}) {
-  const pf = F.founderFirm(p);
+  const pf = SC.areaFirm(F, p, 'logistik');   // Stufe 4: auch der Zuständige für Lager und Logistik
   if (!logOn(F)) throw new Error('Lager und Logistik (Stufe 2) sind derzeit abgeschaltet');
   if (pf.status === 'ipo') throw new Error('Während der Zeichnung ruht die Logistik');
   const s = F.stockOf(pf);
@@ -843,7 +856,7 @@ registerTodo('firmscLog', (g, p) => {
   const F = g.firm;
   const pf = F?.firmOf?.(p.id);
   const x = pf?.sc;
-  if (!x?.lplan || pf.status === 'closed' || pf.owner !== p.id || !logOn(F) || x.auto?.logistik === 'ruhe') return [];
+  if (!x?.lplan || pf.status === 'closed' || !SC.todoOwner(F, pf, p, 'logistik') || !logOn(F) || x.auto?.logistik === 'ruhe') return [];
   const max = Math.max(1, Math.round(Number(F.cfg.firmScTodoMax ?? 3)));
   const low = Object.values(x.stock ?? {}).some((v) => v.tgt >= 5 && v.days < SR.STOCK_LOW) ? 1 : 0;
   if ((x.dec?.length ?? 0) + low >= max) return [];

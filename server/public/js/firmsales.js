@@ -4,6 +4,7 @@
 // Server (firmsales.js, salesrules.js).
 import { esc, int, num, plural } from './util.js';
 import { mio } from './firmfmt.js';
+import { areaDis, areaNote } from './firmroles.js';   // Stufe 4: Zuständigkeiten im Gründerteam
 
 const POSTEN = { menge: 'Menge', rabatt: 'Rabatte', forderungen: 'Zahlungsziele und Ausfälle', ausfall: 'Ausfälle im Stammgeschäft' };
 const LV = ['aus', 'wenig', 'mittel', 'viel'];
@@ -24,7 +25,7 @@ function headHtml(f, sl, sc) {
   const top = (dev?.posten ?? []).filter((p) => Math.abs(p.ab) >= 1).sort((a, c) => Math.abs(c.ab) - Math.abs(a.ab)).slice(0, 2);
   const devTxt = dev ? `${Math.abs(dev.ab) < 1 ? '<b>genau im Plan</b>' : dev.ab > 0 ? `<b class="up">${mio(dev.ab)} über Plan</b>` : `<b class="down">${mio(-dev.ab)} unter Plan</b>`}${ofE(dev.ab, sl.E)}${top.length ? ` <span class="muted">(davon ${top.map((p) => `${POSTEN[p.k] ?? p.k} ${p.ab >= 0 ? '+' : '−'}${mio(Math.abs(p.ab))}`).join(', ')})</span>` : ''}` : '<span class="muted">noch keine Zahlen in diesem Quartal</span>';
   const mode = sc.auto?.vertrieb ?? 'vorschlag';
-  const dis = f.isFounder ? '' : ' disabled';
+  const dis = areaDis(f, 'vertrieb');
   const step = (l, v) => `<div><small>${esc(l)}</small><b>${int(v)}</b></div>`;
   return `<div class="sc-buyhead">
       <div class="sc-unit sl-funnel" role="group" aria-label="Trichter des Quartals">${step('Anfragen', fu.anfragen)}${step('Angebote', fu.angebote)}${step('Abschlüsse', fu.abschluesse)}<div><small>Umsatz</small><b>${mio(fu.umsatz)}</b></div></div>
@@ -38,7 +39,7 @@ function headHtml(f, sl, sc) {
 function decHtml(f, sl, sc) {
   const list = decOf(sc);
   if (!list.length) return `<p class="small muted">Keine offene Anfrage. Im Mittel kommen ${num(sl.leadsQ, 1)} Anfragen je Quartal herein; höchstens ${int(sl.dealMax)} stehen gleichzeitig zur Entscheidung, die übrigen nimmt der Autopilot.</p>`;
-  const dis = f.isFounder ? '' : ' disabled';
+  const dis = areaDis(f, 'vertrieb');
   return `<ul class="sc-decs">${list.map((d) => {
     const rec = d.opts.find((o) => o.id === d.rec);
     return `<li class="sc-dec"><b>${esc(d.title)}</b> <span class="muted small">bis Handelstag ${int(d.due)} – sonst: ${esc(rec?.label ?? '–')}</span>
@@ -55,7 +56,7 @@ function pipeHtml(sl) {
 }
 /** Vertriebswege: Stufe je Weg (aus, wenig, mittel, viel), Anteil, Forderungslaufzeit; gilt ab dem nächsten Bericht */
 function chanHtml(f, sl) {
-  const dis = f.isFounder ? '' : ' disabled';
+  const dis = areaDis(f, 'vertrieb');
   const pending = sl.chan.some((c) => c.next != null);
   const rows = sl.chan.filter((c) => c.ok || c.lv > 0).map((c) => `<li class="sc-in">
       <div class="sc-in-h"><b>${esc(c.label)}</b><small class="muted">${pctP(c.share)} der Anfragen · ${int(c.dso)} T. Zahlungsziel${c.std ? '' : ' · nicht üblich'}</small></div>
@@ -68,7 +69,7 @@ function chanHtml(f, sl) {
 /** Forderungen: offen, Bonität, Absicherung (keine, Kreditversicherung, Factoring) */
 function arHtml(f, sl) {
   const ar = sl.ar;
-  const dis = f.isFounder ? '' : ' disabled';
+  const dis = areaDis(f, 'vertrieb');
   const sel = ar.next ?? ar.mode;
   const NOTE = {
     keine: `Ausfälle trägt die Firma selbst (im Mittel ${num(ar.pd60 * 60, 2)} % der Forderungen je Quartal).`,
@@ -99,7 +100,7 @@ export function vertriebTabHtml(f) {
       <h3 class="h4">Forderungen</h3>
       ${arHtml(f, sl)}
       ${logHtml((sc.log ?? []).filter((l) => l.area === 'vertrieb').slice(0, 10))}
-      ${f.isFounder ? '' : '<p class="note small">Entscheidungen trifft der Gründer (Vorstand); Mitgründer sehen alles mit.</p>'}
+      ${areaNote(f, 'vertrieb')}
       <details class="small"><summary>So wirkt der Vertrieb</summary>
         <p><b>Anfragen</b> kommen über das Quartal herein – von Großkunden, Neukunden, Händlern und aus dem Ausland. Was der Kunde an Rabatt und Zahlungsziel braucht, bleibt verdeckt; die Chance je Angebot ist über alle möglichen Bedarfe geschätzt${sl.vp ? ', der Vertriebsvorstand schätzt den Bedarf genauer' : ''}. Passt ein Angebot fast, macht der Kunde ein <b>Gegenangebot</b>.</p>
         <p><b>Plan:</b> Das Gewinnniveau enthält die erwarteten Abschlüsse unter der Empfehlung. Mehr Rabatt gewinnt öfter, kostet aber Marge; ein hartes Angebot verliert mehr Anfragen und verstimmt Großkunden. Die Abweichung geht mit dem Bericht in die Kasse. Ein gewonnener möglicher Großkunde wird Großkunde.</p>

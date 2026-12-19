@@ -17,6 +17,7 @@ import { anlassHtml, bankHtml, pickHtml, riskAct } from './firmrisk.js';   // Vo
 import { succSelectHtml, einkaufTabHtml, einkaufTileHtml } from './firmsc.js';   // Lieferkette: Nachfolger eines Produkts, Einkauf (Stufe 1)
 import { logistikTabHtml, logistikTileHtml, kapitalCardHtml } from './firmlog.js';   // Lieferkette Stufe 2: Lager und Logistik, Kapitalbindung
 import { vertriebTabHtml, vertriebTileHtml } from './firmsales.js';   // Lieferkette Stufe 3: Vertrieb
+import { rolesCardHtml, b2bCardHtml, b2bTileHtml } from './firmroles.js';   // Lieferkette Stufe 4: Zuständigkeiten, Handel mit Spielerfirmen
 
 // Bereiche (Cockpit + Bereiche): Übersicht ist das Cockpit; die übrigen Bereiche bündeln die früheren Reiter. Alte
 // Reiter-Schlüssel (Posteingang, Lesezeichen) bleiben als Aliase gültig.
@@ -86,6 +87,7 @@ export function tilesHtml(f) {
     ${einkaufTileHtml(f)}
     ${logistikTileHtml(f)}
     ${vertriebTileHtml(f)}
+    ${b2bTileHtml(f)}
     ${p1TilesHtml(f)}
     ${plusTilesHtml(f)}
     ${growthTileHtml(f)}`;
@@ -117,7 +119,7 @@ export function tabHtml(f, v, part = null) {
   if (tab === 'geld') return `${part ?? ''}<div class="grid2">${financeHtml(f, cat)}${bankHtml(f)}</div>${kapitalCardHtml(f)}${f.ctl ? buyTabHtml(f) : ''}`;
   if (!f.ctl) return '';
   if (tab === 'strategie') return sub.strategie === 'wachstum' ? growthTabHtml(f) : plusTabHtml(f, sub.strategie);   // [Paket Strategie], Wachstum
-  if (tab === 'team') return `<div class="grid2">${staffHtml(f, cat)}${sitesHtml(f, cat)}${keysCardHtml(f, { cands: false })}${payCardHtml(f)}</div>${f.depth?.keysOn ? candsCardHtml(f) : ''}`;   // Bewerbungen in voller Breite (Vergleich nebeneinander)
+  if (tab === 'team') return `<div class="grid2">${staffHtml(f, cat)}${sitesHtml(f, cat)}${rolesCardHtml(f)}${keysCardHtml(f, { cands: false })}${payCardHtml(f)}</div>${f.depth?.keysOn ? candsCardHtml(f) : ''}`;   // Bewerbungen in voller Breite (Vergleich nebeneinander)
   if (tab !== 'geschaeft') return '';
   const k = sub.geschaeft;
   if (k === 'projekte') return `<div class="grid2">${projectsHtml(f, cat)}${longProjHtml(f)}</div>`;
@@ -126,7 +128,7 @@ export function tabHtml(f, v, part = null) {
   if (k === 'logistik') return logistikTabHtml(f);   // Lieferkette Stufe 2
   if (k === 'vertrieb') return vertriebTabHtml(f);   // Lieferkette Stufe 3
   if (k === 'lage') return `<div class="grid2">${anlassHtml(f)}${crisisHtml(f)}${tendersHtml(f, cat)}${energyHtml(f)}</div>`;
-  if (k === 'partner') return `<div class="grid2">${partnerHtml(f, cat)}${netPartnerHtml(f)}${competitionHtml(f)}${boardHtml(f)}</div>`;
+  if (k === 'partner') return `<div class="grid2">${partnerHtml(f, cat)}${b2bCardHtml(f)}${netPartnerHtml(f)}${competitionHtml(f)}${boardHtml(f)}</div>`;
   if (k === 'marke') return `<div class="grid2">${brandHtml(f, cat)}${shareMiniHtml(f)}${idayHtml(f, cat)}${pressHtml(f)}</div>`;
   if (k === 'patente') return patentsTabHtml(f);   // Paket 1
   if (k === 'kunden') return clientsTabHtml(f);   // Paket 1
