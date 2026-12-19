@@ -212,7 +212,7 @@ export function quarter(F, pf, s) {
   const mood = pf.staff?.mood ?? 60, wage = pf.staff?.wage ?? 'markt';
   const recentStrike = L.last?.how === 'streik' && F.g.day - L.last.day <= 4 * qdOf(F);
   L.turnover = r2(clamp(0.06 + (60 - mood) / 350 + (wage === 'niedrig' ? 0.03 : wage === 'hoch' ? -0.02 : 0) + (recentStrike ? 0.02 : 0), 0.03, 0.3));
-  if (L.turnover > 0.1) { const cost = (L.turnover - 0.1) * 1.5 * C.qE(s); C.mut(F, pf, s, () => C.book(F, pf, s, -cost), 'tarif'); }
+  if (L.turnover > 0.1) { const cost = (L.turnover - 0.1) * 1.5 * C.qE(s); C.mut(F, pf, s, () => C.bookRun(F, pf, s, -cost), 'tarif'); }
   if (L.moodAdj) {
     pf.staff.mood = Math.round(clamp(pf.staff.mood + 0.35 * L.moodAdj, 0, 100));
     L.moodAdj = r2(L.moodAdj * 0.8);

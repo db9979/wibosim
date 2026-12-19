@@ -110,6 +110,16 @@ export function book(F, pf, s, real) {
   if (pf.status === 'listed' && !plan) f.consensus = Math.max(0.01, f.consensus * clamp(1 + real / valueOf(pf, s), 0.5, 1.5));
   pf.ctlBook = r2((pf.ctlBook ?? 0) + real / pf.scale);   // Summe aller Schritt-C-Buchungen (Spielerkonto, für Admin und Simulation)
 }
+/**
+ * Laufender Posten (Quartalsabrechnung der Lieferkette, Tarif, Projekte, Spreads, Wechselkurse, Energie): wie book, auf
+ * Buchhaltungsstufe 4 als Abweichung vom Plan in der eigenen Kostenart statt als Einmalposten (firmacc.asRun).
+ */
+export function bookRun(F, pf, s, real, o = {}) { ACC.asRun(() => book(F, pf, s, real), o); }
+/**
+ * Deckel der Abweichungsrechnung (Einkauf, Logistik, Vertrieb): ±firmScBuyCapE · E. Auf Buchhaltungsstufe 4 entfällt er
+ * – die Abweichungen sind echte Kosten in Euro (Abschnitt 16 der Buchhaltung).
+ */
+export function scCap(F, pf, s, E) { return ACC.plan4Of(F, pf, s) ? Infinity : Number(F.cfg.firmScBuyCapE ?? 0.5) * E; }
 /** Gewinnniveau dauerhaft ändern (k = relative Änderung) */
 export function level(s, k) { if (s?.fund && Number.isFinite(k) && k) s.fund.consensus = Math.max(0.01, s.fund.consensus * (1 + k)); }
 /**
@@ -126,7 +136,8 @@ export function syncRun(F, pf, s) {
   for (const k of ['ads', 'sites']) {
     const cur = pf.run[k] ?? 0;
     if (Math.abs(t[k] - cur) < 1e-9) continue;
-    mut(F, pf, s, () => level(s, (1 - t[k]) / (1 - cur) - 1), k === 'ads' ? 'marke' : 'standorte');
+    // Stufe 4: als Kostenart Werbung bzw. Standorte (nicht in die Menge wie die Wirkung der Marke)
+    ACC.withLev(k === 'ads' ? 'werbung' : 'standorte', () => mut(F, pf, s, () => level(s, (1 - t[k]) / (1 - cur) - 1), k === 'ads' ? 'marke' : 'standorte'));
     pf.run[k] = t[k];
   }
 }
@@ -689,6 +700,21 @@ export function energyOutlook(F, pf, s) {
   const E = qE(s);
   return { cost: R.energyCost(pf.sector, dev, R.siteMargin(pf.sites).energy) * E, usd: R.usdGain(pf.sector, dev.usd) * E };
 }
+/**
+ * Stufe 4: Energie- und Dollarwirkung des Tages (Mehr- oder Minderkosten zum Tagespreis, Anteil eines Handelstags am
+ * Quartal) als laufende Abweichung in der Kostenart Energie bzw. im Finanzergebnis
+ */
+function energyDay(F, pf, s) {
+  const p4 = pf.acc?.p4;
+  if (!p4 || !ACC.plan4Of(F, pf, s)) return;
+  const per = ACC.perOf(F, pf, s);
+  const o = energyOutlook(F, pf, s);
+  const cost = o.cost / per, usd = o.usd / per;
+  p4.en ??= { cost: 0, usd: 0 };
+  p4.en.cost += cost; p4.en.usd += usd;
+  if (Math.abs(cost) >= 1) mut(F, pf, s, () => bookRun(F, pf, s, -cost, { quiet: true }), 'energie');
+  if (Math.abs(usd) >= 1) mut(F, pf, s, () => bookRun(F, pf, s, usd, { quiet: true }), 'ausland');
+}
 /** Energie- und Dollarwirkung des Quartals (Mehr- oder Minderkosten) */
 function quarterEnergy(F, pf, s) {
   const dev = energyDev(F);
@@ -697,6 +723,13 @@ function quarterEnergy(F, pf, s) {
   const usdE = R.usdGain(pf.sector, dev.usd);
   const E = qE(s);
   const net = (usdE - costE) * E;
+  // Stufe 4: Energie und Dollar sind täglich zum Tagespreis gebucht (energyDay) – hier nur die Anzeige des Quartals
+  const p4 = ACC.plan4Of(F, pf, s) ? pf.acc.p4 : null;
+  if (p4?.en) {
+    pf.energyQ = { day: F.g.day, cost: Math.round(p4.en.cost), usd: Math.round(p4.en.usd), daily: true, dev: { strom: r2(dev.strom), gas: r2(dev.gas), oel: r2(dev.oel), usd: r2(dev.usd) } };
+    p4.en = { cost: 0, usd: 0 };
+    return;
+  }
   if (Math.abs(net) > 1) mut(F, pf, s, () => book(F, pf, s, net), 'energie');
   pf.energyQ = { day: F.g.day, cost: Math.round(costE * E), usd: Math.round(usdE * E), dev: { strom: r2(dev.strom), gas: r2(dev.gas), oel: r2(dev.oel), usd: r2(dev.usd) } };
 }
@@ -834,6 +867,7 @@ export function day(F, pf) {
     if (rate > 0 && g.day - (pf.lastCrisis ?? -99) >= R.CRISIS_GAP && g.day - (pf.foundedDay ?? 0) >= per && Math.random() < rate / per) openCrisis(F, pf);
   }
   if (pf.hedges.length) settleHedges(F, pf, s);
+  energyDay(F, pf, s);
   if (pf.iday && !pf.iday.report && g.day >= pf.iday.day && pf.status === 'listed') holdIday(F, pf, s);
 }
 /** nach jedem Quartalsbericht (firm.js #afterReport) */

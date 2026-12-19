@@ -28,7 +28,7 @@ export const SERVER_DEFAULTS = { fundIdioSd: 0.15, growthAccrual: true, smallCap
 export const LIVE_DEFAULTS = { ...SERVER_DEFAULTS, botImpactScale: 0.1, corridorVolRef: 0.2, openGapNewsCap: 0.06, weekendStockVol: 0.15, turboEvening: 0.15,
   delistInsolvencyProb: 0.15, firmIpoMinQuarters: 1, firmRivalMax: 1, firmCrisisRate: 0.5,
   firmScStage: 4, firmScPrices: true,   // Lieferkette Stufe 4 (Einkauf, Lager und Logistik, Vertrieb, Rollen und Handel) im Betrieb an
-  firmAcc: 3 };   // Buchhaltung der Spielerfirmen im Betrieb: Stufe 3 (GuV und Konsens aus der Plan-GuV, E3)
+  firmAcc: 4 };   // Buchhaltung der Spielerfirmen im Betrieb: Stufe 4 (Umsatz und Kosten als Euro-Treiber, täglich gebucht, E4a)
 
 function mulberry32(a) {
   return function () {

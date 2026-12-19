@@ -403,7 +403,7 @@ function salesQuarter(F, pf, s, entry) {
   const r = salesDeviation(F, pf, s, x);
   if (r) {
     if (Math.abs(r.ab) >= 1) {
-      C.mut(F, pf, s, () => C.book(F, pf, s, r.ab), 'vertrieb');
+      C.mut(F, pf, s, () => C.bookRun(F, pf, s, r.ab), 'vertrieb');
       x.ledger.vertrieb = Math.round((x.ledger.vertrieb ?? 0) + r.ab);
     }
     entry.plan.vertrieb = Math.round(r.plan); entry.ist.vertrieb = Math.round(r.ist); entry.ab.vertrieb = Math.round(r.ab); entry.capped.vertrieb = Math.round(r.raw - r.ab);
@@ -453,7 +453,7 @@ export function salesDeviation(F, pf, s, x = pf.sc) {
     { k: 'ausfall', area: 'vertrieb', plan: Math.round(a.planPool), ist: Math.round(a.lossPool), ab: Math.round(ausfall) },
   ];
   const raw = menge + rabatt + ford + ausfall;
-  const cap = Number(F.cfg.firmScBuyCapE ?? 0.5) * Math.max(0, E);
+  const cap = C.scCap(F, pf, s, Math.max(0, E));
   return { ab: clamp(raw, -cap, cap), raw, plan: a.planStd - a.planRab - a.planAr - a.planPool, ist: a.std - a.rab - a.cap - a.lossItems - a.lossPool, posten };
 }
 

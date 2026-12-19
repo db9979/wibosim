@@ -306,7 +306,7 @@ function quarterLong(F, pf, s) {
     if (y.status !== 'laeuft' || (pf.reports ?? 0) <= y.rep) continue;
     const run = runOf(F, pf, s, y);
     if (run > 0) {
-      C.mut(F, pf, s, () => C.book(F, pf, s, -run), 'projekte');
+      C.mut(F, pf, s, () => C.bookRun(F, pf, s, -run), 'projekte');
       y.spent = Math.round(y.spent + run);
     }
     // feste Zufallsquelle je Firma, Projekt und Bericht (gleicher Spielstand → gleicher Ausgang)

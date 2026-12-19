@@ -185,7 +185,7 @@ export function quarter(F, pf, s) {
   if (F.cfg.firmRisk === false || !C.on(F) || !s?.fund) return;
   const b = state(pf);
   const fee = spreadCost(s);
-  if (fee >= 1) { C.mut(F, pf, s, () => C.book(F, pf, s, -fee), 'zinsen'); b.interest = Math.round((b.interest ?? 0) + fee); b.lastFee = Math.round(fee); } else b.lastFee = 0;
+  if (fee >= 1) { C.mut(F, pf, s, () => C.bookRun(F, pf, s, -fee), 'zinsen'); b.interest = Math.round((b.interest ?? 0) + fee); b.lastFee = Math.round(fee); } else b.lastFee = 0;
   if (!b.talk) {
     const cv = covenant(F, pf, s);
     if (cv.state === 'bruch') breach(F, pf, s, cv);

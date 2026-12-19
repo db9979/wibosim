@@ -353,7 +353,7 @@ export const CHECKS = [
     // indirekt = Änderung der Kasse, Kasse ≥ 0, Kreditlinie im Rahmen, Anlagenspiegel, Eigenkapital = Bilanz der Aktie.
     // Ab firmAcc 2 hart: jede aktive Firma (außer Banken) hat ein Hauptbuch und ist umgestellt (oder mit Grund im alten
     // Modell geblieben), die Bilanz der Aktie ist der Spiegel des Hauptbuchs; ab firmAcc 3 trifft die Plan-GuV nach dem
-    // täglichen Abgleich den erwarteten Quartalsgewinn
+    // täglichen Abgleich den erwarteten Quartalsgewinn; ab firmAcc 4 sind die Firmen auf Euro-Treiber umgestellt
     name: 'Buchhaltung der Spielerfirmen',
     run(g, L, where) {
       const st = Number(g.cfg?.firmAcc) || 0;
@@ -365,6 +365,8 @@ export const CHECKS = [
           assert.ok(s.fund.bs.accV || pf.acc.e2fail, `${where}: ${pf.symbol} nicht umgestellt (Stufe 2)`);
           // Stufe 3: Konsens aus der Plan-GuV (oder mit Grund auf Stufe 2 geblieben); Plan-GuV prüft accCheckFirm
           if (st >= 3 && s.fund.bs.accV) assert.ok(pf.acc.p3 || pf.acc.e3fail, `${where}: ${pf.symbol} nicht auf Stufe 3 umgestellt`);
+          // Stufe 4: Euro-Treiber mit täglicher Buchung (oder mit Grund auf Stufe 3 geblieben)
+          if (st >= 4 && pf.acc.p3) assert.ok(pf.acc.p4 || pf.acc.e4fail, `${where}: ${pf.symbol} nicht auf Stufe 4 umgestellt`);
         }
         if (!pf.acc) continue;
         const iss = accCheckFirm(pf, s);

@@ -5615,6 +5615,12 @@ body.firm-own[data-view="gruender"] #vhead { display: none; }
 .fb-flow { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .fb-flow h3 { margin: 0 0 4px; color: var(--muted); font-weight: 600; }
 .fb-anl, .fb-why { margin-top: 6px; }
+.fb-drv { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; margin-bottom: 8px; }
+.fb-drv-l { min-width: 0; padding: 8px 10px; border-radius: 8px; background: var(--panel2); border: 1px solid var(--line); }
+.fb-drv-l p { margin: 2px 0; font-variant-numeric: tabular-nums; }
+.fb-lines > div { flex-wrap: wrap; }
+.fb-lines dd { min-width: 0; margin-left: auto; text-align: right; }
+.fb-lines dd small { display: block; }
 .fg-wrap { overflow-x: auto; }
 .fg-t { width: 100%; }
 .fg-t td.num, .fg-t th.num { white-space: nowrap; }   /* eigene Klasse: die Karten-Ansicht von .firm-t passt nicht zu drei Zahlenspalten */

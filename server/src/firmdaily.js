@@ -80,6 +80,36 @@ export function day(F, pf) {
 
 // Buchungen schreibt firminfo.noteBridge (dayBook) dem heutigen Eintrag zu bzw. merkt sie in D.pend vor.
 
+/**
+ * Buchhaltung Stufe 4 (firm.js newDay, nach der Tagesbuchung firmacc.daily4): Umsatz und operatives Ergebnis des heutigen
+ * Eintrags sind die im Hauptbuch gebuchten Euro-Treiber (Umsatz je Linie, Plan-Ergebnis des Tages); der Plan des
+ * Quartals (erster Tag) ebenso. Der Abschluss gleicht wie bisher auf die berichteten Zahlen ab.
+ */
+export function fromLedger(F, pf) {
+  const t = pf.acc?.p4?.today, D = pf.daily;
+  if (!t || !D?.log?.length) return false;
+  const e = D.log.at(-1);
+  if (e[iD] !== t.day || e[iR] !== pf.reports) return false;
+  e[iU] = t.U; e[iO] = t.ni;
+  if (D.plan?.r === pf.reports && D.plan.d === t.day) { D.plan.u = t.U * D.plan.per; D.plan.o = t.ni * D.plan.per; D.plan.led = true; }
+  return true;
+}
+/** Kostenarten der Euro-Treiber (Stufe 4) für die Tageszahlen */
+const LED_COST = [
+  ['MAT', 'material', 'Material (Stückliste)'], ['PERS', 'personal', 'Personal (Lohn je Einheit, Führungskräfte)'], ['ENER', 'energie', 'Energie (Grundbedarf je Einheit)'],
+  ['LOG', 'fracht', 'Fracht und Lager'], ['FUE', 'forschung', 'Forschung und Entwicklung'], ['MKT', 'werbung', 'Werbung und Vertrieb'], ['STO', 'standorte', 'Standorte'],
+  ['SBA', 'betrieb', 'Verwaltung und sonstige Kosten'], ['KAL', 'leer', 'Leerkosten (Auslastung unter Plan)'],
+];
+function ledgerCosts(t, u, o) {
+  const lines = LED_COST.map(([acc, k, label]) => ({ k, label, v: Math.round(t.cost?.[acc] ?? 0) })).filter((x) => x.v);
+  if (!lines.some((x) => x.k === 'betrieb')) lines.push({ k: 'betrieb', label: 'Verwaltung und sonstige Kosten', v: 0 });
+  const ebitda = u - lines.reduce((a, x) => a + x.v, 0);
+  lines.push({ k: 'abschreibung', label: 'Abschreibungen', v: t.afa }, { k: 'zinsen', label: 'Zinsen', v: t.zins }, { k: 'steuern', label: 'Steuern', v: t.tax });
+  const diff = (u - o) - lines.reduce((a, x) => a + x.v, 0);
+  lines.find((x) => x.k === 'betrieb').v += diff;
+  return { bank: false, ledger: true, total: u - o, opex: Math.round(u - ebitda - diff), ebitda: Math.round(ebitda + diff), lines };
+}
+
 /** ganzzahlige Differenz gleichmäßig auf die Einträge verteilen (Rest auf den letzten) – Summe danach exakt */
 function spread(list, i, diff) {
   if (!list.length || !Number.isFinite(diff) || !diff) return;
@@ -104,10 +134,13 @@ export function close(F, pf, s, q) {
   // vollständig: ein Eintrag je Handelstag des Quartals (der Gründungstag darf fehlen – gegründet wird während des Handels)
   const full = !!plan && list.length >= days - 1 && list[0]?.[iD] <= plan.s0 + 1;
   const su = sum(list, iU), so = sum(list, iO);
-  const U = Number.isFinite(q.revenue) ? Math.round(q.revenue * 1e6) : null;
+  // Stufe 4: Umsatz des Quartals aus dem Hauptbuch (Erlöse der Euro-Treiber), auch wenn der Bericht noch den alten Umsatz zeigt
+  const rep = pf.acc?.hist?.at(-1);
+  const led = rep?.s4 && rep.label === q.label && Number.isFinite(rep.guv?.ERL);
+  const U = led ? Math.round(rep.guv.ERL) : Number.isFinite(q.revenue) ? Math.round(q.revenue * 1e6) : null;
   const O = Number.isFinite(q.op) ? Math.round(q.op) : null;
   const SP = Number.isFinite(q.sp) ? Math.round(q.sp) : null;
-  const out = { r, label: q.label, day: q.day ?? F.g.day, n: list.length, days, full, u: U, o: O, sp: SP, du: null, dop: null };
+  const out = { r, label: q.label, day: q.day ?? F.g.day, n: list.length, days, full, u: U, o: O, sp: SP, du: null, dop: null, ...(led ? { led: true } : {}) };
   if (full && list.length) {
     if (U != null) { out.du = U - su; spread(list, iU, U - su); }
     if (O != null) { out.dop = O - so; spread(list, iO, O - so); }
@@ -143,6 +176,9 @@ export function shiftDays(pf, d) {
 export function costLines(F, pf, s, e, per) {
   const b = s.fund.bs;
   const u = e[iU], o = e[iO];
+  // Stufe 4: Kostenarten aus der Tagesbuchung des Hauptbuchs
+  const t = pf.acc?.p4?.today;
+  if (t && t.day === e[iD] && t.U === u && t.ni === o) return ledgerCosts(t, u, o);
   if (!b || b.bank) return { bank: true, total: u - o, lines: [{ k: 'aufwand', label: 'Aufwand (Zinsen, Provisionen, Verwaltung, Risikovorsorge)', v: u - o }] };
   const tax = o > 0 ? (o * TAX) / (1 - TAX) : 0;
   const zins = (b.debt * b.kd) / 4 / per;
@@ -188,6 +224,16 @@ export function costLines(F, pf, s, e, per) {
 
 /** Umsatz eines Tages nach Herkunft: Auslandsmärkte und neue Produkte wirken im Spiel als Aufschlag aufs Geschäft */
 export function revenueLines(pf, u) {
+  // Stufe 4: Umsatz je Linie aus der Tagesbuchung (Stammgeschäft, Produkte mit Absatz × Stückpreis)
+  const t = pf.acc?.p4?.today;
+  if (t?.lines && t.U === u) {
+    const names = pf.acc.drv?.lines ?? {};
+    const rows = Object.entries(t.lines).filter(([, v]) => v).map(([id, v]) => ({ k: id === 'base' ? 'kern' : 'produkte', label: id === 'base' ? 'Stammgeschäft' : `Produkt ${names[id]?.name || id}`, v }));
+    rows.sort((x, y) => (x.k === 'kern' ? -1 : y.k === 'kern' ? 1 : y.v - x.v));
+    const diff = u - rows.reduce((a, x) => a + x.v, 0);
+    if (rows.length) rows[0].v += diff;
+    return { rows, of: [], ledger: true };
+  }
   const prod = (list, f) => list.reduce((a, x) => a * (1 + Math.max(0, Number(f(x)) || 0)), 1);
   const A = prod(pf.abroad?.markets ?? [], (m) => m.applied);
   const P = prod(pf.products ?? [], (x) => x.cur);
@@ -281,14 +327,14 @@ export function hints(F, pf, s, ctx) {
     text: `Bei der Stimmung ${Math.round(mood)} droht mit dem nächsten Bericht ein Streik (Chance etwa ${pctS(ps)}). Ein Streik kostet etwa ${eur(R.STRIKE_HIT * E)}. Ein höheres Lohnniveau hebt die Stimmung.` });
   // Energie: Preise über normal – Mehrkosten kommen mit dem Bericht
   const en = ctx.energy;
-  if (en && en.cost > 0.03 * E) {
+  if (en && (en.full ?? en.cost) > 0.03 * E) {
     const esgOn = C.on(F) && F.cfg.firmEsg !== false && !!ESG?.umbau?.klein;
     const U0 = esgOn ? ESG.umbau.klein : null;
     const sk = clamp(0.6 + 5 * (R.ENERGY[pf.sector]?.need ?? 0.06), 0.6, 1.4);
     const umbauGain = U0 ? (ESG.payK * U0.k * sk / VQ_REF) * E : 0;
     out.push({ k: 'energie', lvl: 'hint', area: esgOn ? 'strategie/verantwortung' : 'geld', gain: Math.round(umbauGain),
       title: 'Energiepreise über normal',
-      text: `Mit dem nächsten Bericht werden voraussichtlich etwa ${eur(en.cost)} Mehrkosten für Energie gebucht. Eine Absicherung (Reiter „Geld“) hält den Terminpreis für künftige Quartale fest.${U0 ? ` Ein ${U0.label} (einmalig etwa ${eur(U0.k * E)}) senkt die Energiekosten ab etwa ${ESG.payQ} Quartalen um rund ${eur(umbauGain)} je Quartal.` : ''}` });
+      text: `${en.daily ? `Die Mehrkosten für Energie werden täglich zum Tagespreis gebucht, bis zum Bericht noch etwa ${eur(en.cost)}.` : `Mit dem nächsten Bericht werden voraussichtlich etwa ${eur(en.cost)} Mehrkosten für Energie gebucht.`} Eine Absicherung (Reiter „Geld“) hält den Terminpreis für künftige Quartale fest.${U0 ? ` Ein ${U0.label} (einmalig etwa ${eur(U0.k * E)}) senkt die Energiekosten ab etwa ${ESG.payQ} Quartalen um rund ${eur(umbauGain)} je Quartal.` : ''}` });
   }
   // Zinsen: deutlich über der Branche bei hohem Verschuldungsziel
   if (own && sec?.zins != null && own.zins > Math.max(0.002, sec.zins * 1.5) && (l.debt === 'mittel' || l.debt === 'hoch')) {
@@ -341,6 +387,9 @@ export function view(F, pf) {
   const plan = D.plan?.r === r ? D.plan : null;
   const left = Math.max(0, (f.nextEarningsDay ?? g.day) - 1 - today[iD]);
   const energy = C.on(F) && f.bs && !f.bs.bank ? C.energyOutlook(F, pf, s) : null;
+  const led = !!pf.acc?.p4?.today;
+  // Stufe 4: Energie und Dollar werden täglich gebucht – für die Hochrechnung zählen nur die restlichen Tage
+  if (energy && led) { energy.full = energy.cost; energy.cost *= left / per; energy.usd *= left / per; energy.daily = true; }
   const pj = I.projection(pf, s);
   const projO0 = qo + today[iO] * left;
   const projO = Number.isFinite(pj) ? Math.round(projO0 * (1 + pj)) : Math.round(projO0);
@@ -386,5 +435,6 @@ export function view(F, pf) {
     closes: (D.qs ?? []).slice(0, 2),
     hints: hints(F, pf, s, ctx),
     insider: pf.status === 'listed',
+    ledger: led ? { lines: Object.keys(pf.acc.drv?.lines ?? {}).length, d: Math.round((pf.acc.drv?.d ?? 1) * 1000) / 1000 } : null,
   };
 }

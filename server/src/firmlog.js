@@ -565,8 +565,8 @@ function logQuarter(F, pf, s, entry) {
   const r = logDeviation(F, pf, s, x);
   const E = C.qE(s);
   if (r) {
-    book(F, pf, s, r.ab, 'logistik');
-    if (r.apCost) book(F, pf, s, r.apCost, 'einkauf');
+    book(F, pf, s, r.ab, 'logistik', true);
+    if (r.apCost) book(F, pf, s, r.apCost, 'einkauf', true);
     entry.plan.logistik = Math.round(r.plan); entry.ist.logistik = Math.round(r.ist); entry.ab.logistik = Math.round(r.ab); entry.capped.logistik = Math.round(r.raw - r.ab);
     if (r.apCost) entry.ab.einkauf = Math.round((entry.ab.einkauf ?? 0) + r.apCost);
     entry.posten = [...(entry.posten ?? []), ...r.posten];
@@ -605,9 +605,9 @@ function logQuarter(F, pf, s, entry) {
   }
   void E;
 }
-function book(F, pf, s, v, why) {
+function book(F, pf, s, v, why, run = false) {
   if (!s?.fund || !Number.isFinite(v) || Math.abs(v) < 1) return;
-  C.mut(F, pf, s, () => C.book(F, pf, s, v), why);
+  C.mut(F, pf, s, () => (run ? C.bookRun(F, pf, s, v) : C.book(F, pf, s, v)), why);
   pf.sc.ledger[why] = Math.round((pf.sc.ledger[why] ?? 0) + v);
 }
 /**
@@ -633,7 +633,7 @@ export function logDeviation(F, pf, s, x = pf.sc) {
     ...(apK ? [{ k: 'zahlungsziel', area: 'einkauf', plan: 0, ist: Math.round(-apK), ab: Math.round(apK) }] : []),
   ];
   const raw = frAb + stAb + vAb + invK;
-  const cap = Number(F.cfg.firmScBuyCapE ?? 0.5) * E;
+  const cap = C.scCap(F, pf, s, E);
   return { ab: clamp(raw, -cap, cap), raw, plan: a.frPlan + stPlan + vPlan, ist: a.fr + a.stoer + (a.extra ?? 0) + a.verderb - invK, apCost: clamp(apK, -cap, cap), posten, otif: (a.otif / a.n) * 100 };
 }
 
