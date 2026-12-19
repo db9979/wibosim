@@ -2,6 +2,9 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.227.1', date: '2026-12-19', title: 'Startprodukte ausgeliefert', items: [
+    { type: 'fix', text: 'Eine interne Prüfung der Firmenmeldungen aus echten Schlagzeilen hing vom Zeitpunkt eines zweiten Modellversuchs ab und hielt 0.227.0 zurück; Startprodukte und Posteingang-Fix kommen mit dieser Version.' },
+  ] },
   { version: '0.227.0', date: '2026-12-19', title: 'Neue Firmen starten mit Produkten', items: [
     { type: 'neu', text: 'Eine neu gegründete Firma hat sofort 2–3 Startprodukte am Markt (eines in der Reife, eines im Wachstum, bei genug Startkapital ein drittes im Anlauf), je mit Preisklasse und umbenennbar. Relaunch, Klassenwechsel und Nachfolger sind gleich möglich.' },
     { type: 'neu', text: 'Startbonus: Das erste Projekt einer neuen Firma ist in jeder Stufe ein Viertel schneller, Kosten und Erfolgschancen bleiben gleich.' },
