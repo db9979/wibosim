@@ -2,6 +2,14 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.226.0', date: '2026-12-19', title: 'Lieferkette Stufe 1: Einkauf', items: [
+    { type: 'neu', text: 'Meine Firma, Geschäft → Einkauf: Lieferanten mit Rahmenverträgen, Vorrat, Zweitlieferant und Einkauf zum Tagespreis; Einkaufspreise für Stahl, Chips, Fracht und weitere Vorprodukte mit Verlauf.' },
+    { type: 'neu', text: 'Störungen bei Lieferanten (Teil- oder Totalausfall, Pleite, Mängel): erst hilft der Vorrat, dann der Zweitlieferant, dann der Tagesmarkt, sonst wird die Produktion gedrosselt.' },
+    { type: 'neu', text: 'Entscheidungen mit Frist und Empfehlung; ohne Antwort übernimmt der Autopilot die Empfehlung. Höchstens drei Einträge gleichzeitig in Mein Tag, Ruhemodus möglich.' },
+    { type: 'besser', text: 'Abweichungen vom Plan (teurere Preise, Ausfälle, Nacharbeit) gehen nach jedem Quartalsbericht über die Firmenkasse, gedeckelt; der Kurs wird nie direkt bewegt. Beträge stehen auch als Anteil am Quartalsgewinn da.' },
+    { type: 'besser', text: 'Wer einen Rahmenvertrag vorzeitig verlässt, zahlt den Marktwert der Lücke; so lässt sich kein Preis nachträglich nach unten „nachrasten“.' },
+    { type: 'neu', text: 'Firmenporträt: die drei wichtigsten Lieferanten; börsennotierte Lieferanten werden nur nach öffentlichen Daten bewertet.' },
+  ] },
   { version: '0.225.1', date: '2026-12-19', title: 'Prüfung der Wochenausgabe stabilisiert', items: [
     { type: 'fix', text: 'Interne Prüfung der Ausgabe „Firmen der Woche“ hing vom Datum ab und verhinderte die Auslieferung von 0.225.0; die Neuerungen der Lieferkette Stufe 0 kommen jetzt mit dieser Version.' },
   ] },
