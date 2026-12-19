@@ -95,7 +95,7 @@ function whHtml(f, lg) {
     : `<p class="small muted">${!lg.tierOk ? 'Weitere Lager und Verteilzentren gibt es ab Mittelstand.' : extra >= lg.whMax ? `Höchstens ${int(lg.whMax)} zusätzliche Lager.` : ''}</p>`;
   const map = wiboMapSvg({ firms: [] }, { id: 'lgmap', compact: true, sites: lg.sites, wh: lg.wh, flows: lg.flowsMap, title: `Werk, Lager und Warenströme: ${lg.wh.map((h) => `${h.label} ${h.regionLabel}`).join(', ')}` });
   return `<div class="lg-wh">
-      <div class="lg-map">${map}<p class="small muted">Linien: Ware vom Lieferanten (grau) und zur Kundschaft (rot); gestrichelt Schiene, gepunktet Schiff oder Luft. Quadrate: Werk (dunkel) und Lager (hell).</p></div>
+      <div class="lg-map">${map}<p class="small muted">Linien: Ware vom Lieferanten (grau) und zur Kundschaft (rot); gestrichelt Schiene, gepunktet Schiff. Quadrate: Werk (dunkel) und Lager (hell).</p></div>
       <div><ul class="sc-offers lg-whlist">${list}</ul>
       <p class="small">Lagerkapazität für Sicherheitsbestand: <b>${int(lg.cap)} Tage</b>${lg.stockMax ? ` · genutzt bis ${int(lg.stockMax)} Tage` : ''} · Lagerart ${esc(lg.storeLabel)}</p>
       ${open}</div>
@@ -138,7 +138,7 @@ export function logistikTabHtml(f) {
       ${f.isFounder ? '' : '<p class="note small">Entscheidungen trifft der Gründer (Vorstand); Mitgründer sehen alles mit.</p>'}
       <details class="small"><summary>So wirken Lager und Logistik</summary>
         <p><b>Lieferquote</b> (pünktlich und vollständig): Sie hebt oder senkt die Zufriedenheit der Großkunden gegenüber dem Branchenschnitt (${pctP(lg.otif.ref)}); mehr als ${int(3)} Punkte darüber bringen nichts mehr. Wetter (Sturm, Gewitter, Schnee, Frost, Nebel) und Streiks im Transportgewerbe verzögern; gegen Unwetter hilft Umleiten (Fracht +20 %), gegen Streiks ein Ersatzspediteur (+25 %) oder der eigene Fuhrpark.</p>
-        <p><b>Wege:</b> Schiene und Schiff sind auf langen Wegen billiger und sauberer, aber langsamer – die Ware ist länger unterwegs und bindet Kapital. Luft ist schnell und teuer. Was sich am Plan ändert, wirkt sofort und dauerhaft auf das Gewinnniveau.</p>
+        <p><b>Wege:</b> Schiene und Schiff sind auf langen Wegen billiger und sauberer, aber langsamer – die Ware ist länger unterwegs und bindet Kapital. Luftfracht lohnt sich in Wiborien nicht: Die Straße ist fast so schnell. Was sich am Plan ändert, wirkt sofort und dauerhaft auf das Gewinnniveau.</p>
         <p><b>Lager:</b> Jedes weitere Lager gibt Platz für 30 oder 40 Tage Sicherheitsbestand; ein Kühllager senkt den Verderb, ein Verteilzentrum verkürzt die Lieferzeit in seine Region. Lager außerhalb eurer Standorte sind Kontraktlager (+20 %).</p>
         <p><b>Kapitalbindung:</b> Bestand, Ware unterwegs und Zahlungsziele verändern Vorräte und Verbindlichkeiten. Mehr gebundenes Kapital erhöht die Nettoschulden und kostet Zins (Kreditzins + 2 %), weniger setzt Kapital frei. Mittelwert über das Quartal – ein Stichtag lässt sich nicht schönen.</p></details>
     </div></div>`;

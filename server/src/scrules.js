@@ -56,10 +56,10 @@ export const xOf = (parts) => clamp(parts, X_MIN, X_MAX);
  * Verbindlichkeit in Tagen (null = keine Vorräte); transport: übliche Wege (Stufe 2).
  */
 export const SECTOR_SC = {
-  industry: { loop: 'voll', inputs: { stahl: 0.45, teile: 0.3, chips: 0.15, chemie: 0.1 }, small: ['Baugruppe', 'Baugruppen', 6500], large: ['Maschine', 'Maschinen', 85000], matK: 0.55, logK: 0.06, pipe: 0.35, days: [75, 55, 40], transport: ['strasse'] },
+  industry: { loop: 'voll', inputs: { stahl: 0.45, teile: 0.3, chips: 0.15, chemie: 0.1 }, small: ['Baugruppe', 'Baugruppen', 6500], large: ['Maschine', 'Maschinen', 85000], matK: 0.55, logK: 0.06, pipe: 0.35, days: [75, 55, 40], transport: ['schiene'] },
   auto: { loop: 'voll', inputs: { teile: 0.3, zellen: 0.25, stahl: 0.25, chips: 0.2 }, small: ['Umbausatz', 'Umbausätze', 4500], large: ['Fahrzeug', 'Fahrzeuge', 34000], matK: 0.6, logK: 0.05, pipe: 0.2, days: [45, 30, 45], transport: ['schiene'] },
   consumer: { loop: 'voll', inputs: { agrar: 0.4, papier: 0.25, chemie: 0.2, teile: 0.15 }, small: ['Packung', 'Packungen', 4.2], large: ['Packung', 'Packungen', 4.2], matK: 0.5, logK: 0.08, pipe: 0.1, days: [35, 12, 40], transport: ['strasse'] },
-  pharma: { loop: 'voll', inputs: { wirkstoff: 0.55, chemie: 0.25, papier: 0.2 }, small: ['Packung', 'Packungen', 38], large: ['Klinikpackung', 'Klinikpackungen', 380], matK: 0.3, logK: 0.03, pipe: 0.2, days: [120, 60, 50], transport: ['strasse', 'luft'] },
+  pharma: { loop: 'voll', inputs: { wirkstoff: 0.55, chemie: 0.25, papier: 0.2 }, small: ['Packung', 'Packungen', 38], large: ['Klinikpackung', 'Klinikpackungen', 380], matK: 0.3, logK: 0.03, pipe: 0.2, days: [120, 60, 50], transport: ['strasse'] },
   materials: { loop: 'voll', inputs: { gas: 0.4, chemie: 0.3, stahl: 0.15, papier: 0.15 }, small: ['Tonne', 'Tonnen', 1150], large: ['Tonne', 'Tonnen', 1150], matK: 0.65, logK: 0.08, pipe: 0.3, days: [50, 45, 35], transport: ['schiene', 'schiff'] },
   defense: { loop: 'voll', inputs: { stahl: 0.35, chips: 0.35, teile: 0.3 }, small: ['Modul', 'Module', 120000], large: ['System', 'Systeme', 2400000], matK: 0.45, logK: 0.03, pipe: 0.5, days: [110, 75, 45], transport: ['schiene'] },
   health: { loop: 'teilweise', inputs: { wirkstoff: 0.35, teile: 0.25, chemie: 0.2, rechen: 0.2 }, small: ['Behandlung', 'Behandlungen', 1800], large: ['Gerät', 'Geräte', 24000], matK: 0.35, logK: 0.02, pipe: 0.15, days: [20, 40, 35], transport: ['strasse'] },
@@ -97,9 +97,9 @@ export const passOn = (cls, pricing = 0.5) => Math.min(0.8, clsOf(cls).pi * (Num
 // ====================================================================== Lagerarten (Abschnitt 3.6)
 /** hold: Lagerkosten je Quartal (Anteil am Bestandswert), spoil: Verderb je Quartal, modes: mögliche Transportwege */
 export const STORES = {
-  normal: { label: 'normal', hold: 0.02, spoil: 0, modes: ['strasse', 'schiene', 'schiff', 'luft'], note: '' },
-  verderblich: { label: 'verderblich', hold: 0.03, holdCold: 0.025, spoil: 0.06, spoilCold: 0.02, modes: ['strasse', 'luft'], note: 'Kühlkette; Sicherheitsbestand höchstens 10 Tage, Schiff nur mit Kühllager im Hafen' },
-  sperrig: { label: 'sperrig', hold: 0.035, spoil: 0, modes: ['strasse', 'schiene', 'schiff'], note: 'Luftfracht nicht möglich' },
+  normal: { label: 'normal', hold: 0.02, spoil: 0, modes: ['strasse', 'schiene', 'schiff'], note: '' },
+  verderblich: { label: 'verderblich', hold: 0.03, holdCold: 0.025, spoil: 0.06, spoilCold: 0.02, modes: ['strasse'], note: 'Kühlkette; Sicherheitsbestand höchstens 10 Tage, Schiff nur mit Kühllager im Hafen' },
+  sperrig: { label: 'sperrig', hold: 0.035, spoil: 0, modes: ['strasse', 'schiene', 'schiff'], note: 'Fracht teurer (Gewicht 1,8), Schiene und Schiff lohnen eher' },
   digital: { label: 'digital', hold: 0, spoil: 0, modes: [], note: 'kein Lager, keine Logistik' },
 };
 export const MODE_LABEL = { strasse: 'Straße', schiene: 'Schiene', schiff: 'Schiff', luft: 'Luft', netz: 'Netz', fuhrpark: 'eigener Fuhrpark' };
@@ -456,7 +456,10 @@ export const MODES = {
   strasse: { label: 'Straße', cost: 1, fix: 0, kmDay: 500, hand: 0.5, rel: 96, co2: 1 },
   schiene: { label: 'Schiene', cost: 0.65, fix: 55, kmDay: 300, hand: 1, rel: 92, co2: 0.25 },
   schiff: { label: 'Schiff', cost: 0.45, fix: 110, kmDay: 250, hand: 2, rel: 88, co2: 0.15 },
-  luft: { label: 'Luft', cost: 4, fix: 0, days: 1, hand: 0.5, rel: 97, co2: 6 },
+  // Luft: nicht im Angebot (off) – innerhalb Wiboriens und zu den Nachbarländern ist die Straße fast so schnell (Ausland ab
+  // Wiborg 1,7 statt 1,5 Tage) bei einem Viertel der Kosten; gemessen kostete Luft wo möglich 0,9 % E je Quartal (Konsum
+  // über 10 %) für +0,04 Punkte Lieferquote. Bleibt für Bezeichnungen und alte Stände (fällt auf die Straße zurück).
+  luft: { label: 'Luft', cost: 4, fix: 0, days: 1, hand: 0.5, rel: 97, co2: 6, off: true },
 };
 export const isMode = (m) => typeof m === 'string' && Object.hasOwn(MODES, m);
 /** Häfen (Schiff): Seehafen Nordhafen, Binnenhäfen Kesselbach (Kanal) und Talheim (Fluss und See); Ausland nur über Nordhafen */
@@ -472,9 +475,9 @@ export const VOL = { in: 0.35, out: 0.65 };
 /** Lieferzusage je Branche in Tagen (Abschnitt 5.5) */
 export const PROMISE = { consumer: 2, pharma: 2, health: 2, media: 2, tech: 3, auto: 5, industry: 10, materials: 7, defense: 20, realestate: 10 };
 export const promiseOf = (sector) => PROMISE[sector] ?? 3;
-/** Ist der Weg für einen Strom möglich? (Ausland: Luft ja, Schiff nur über Nordhafen; verderblich per Schiff nur mit Hafenlager) */
+/** Ist der Weg für einen Strom möglich? (Luft nicht im Angebot; Schiff ins Ausland nur über Nordhafen; verderblich per Schiff nur mit Hafenlager) */
 export function modeOk(mode, { a, b, abroad = false, store = 'normal', hafen = false } = {}) {
-  if (!isMode(mode) || store === 'digital') return false;
+  if (!isMode(mode) || MODES[mode].off || store === 'digital') return false;
   const st = STORES[store] ?? STORES.normal;
   if (mode === 'luft') return abroad && store !== 'sperrig';
   if (mode === 'schiff') {
@@ -512,7 +515,7 @@ export function flowOf(mode, { a, b, abroad = false, store = 'normal', hafen = f
 export function stdModes(sector) {
   const t = scOf(sector).transport ?? [];
   const main = t.find((m) => m === 'schiene') ? 'schiene' : 'strasse';
-  const exp = t.includes('schiff') ? 'schiff' : t.includes('luft') ? 'luft' : main;
+  const exp = t.includes('schiff') ? 'schiff' : main;
   return { in: main, out: main, export: exp };
 }
 /** Bevölkerung je Region (Nachfrage der Endkundenbranchen) und Branchenballung (Geschäftskunden: × 2,2) */
@@ -585,6 +588,12 @@ export function otifDay({ rel = 96, lead = 1, delay = 0, promise = 3, complete =
   const late = clamp(lead + delay - promise, 0, 1);
   return clamp(rel / 100, 0, 1) * (1 - late) * clamp(complete, 0, 1);
 }
+/**
+ * Geldwert eines Punkts Zufriedenheit der Großkunden (eingeschwungen, Anteil am Gewinnniveau je Quartal; gemessen mit
+ * scripts/satvalue.mjs aus den Regeln in firmclients.js: rund 0,11 %, im Mittel der ersten 16 Quartale rund 0,08 %).
+ * Nur für Messung und Tests (scsim.mjs „netto“): billige Wege tauschen Fracht gegen Lieferquote.
+ */
+export const SAT_E = 0.0011;
 /** Lieferquote über dem Bezug zählt nur bis zum Branchenbestwert (Bezug + so viele Prozentpunkte) */
 export const OTIF_BEST = 3;
 /** Eingang „Lieferquote“ der Zielzufriedenheit (firmclients.satTarget): K · (Lieferquote − Bezug), gedeckelt ±8 */

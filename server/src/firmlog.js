@@ -19,6 +19,7 @@ import * as R from './firmrules.js';
 import * as C from './firmops.js';
 import * as P from './firmplay.js';
 import * as SC from './firmsc.js';
+import { registerStage, registerKind } from './scstages.js';   // nicht über SC: Importkreis (firm.js lädt dieses Modul)
 import { scInside } from './firminside.js';
 import { hash32 } from './npcproducts.js';
 import { registerTodo } from './todo.js';
@@ -211,7 +212,11 @@ function safeMargin(s, pf) {
  */
 export function ensureLog(F, pf, s) {
   const x = SC.ensure(F, pf);
-  if (x.lplan && x.net) return x;
+  if (x.lplan && x.net) {
+    // Wege, die es nicht mehr gibt (Luft), fahren schon heute als Straße (scrules.flowOf): nur die Anzeige nachziehen
+    for (const leg of Object.keys(SR.LEGS)) if (SR.MODES[x.net.mode?.[leg]]?.off) x.net.mode = { ...x.net.mode, [leg]: 'strasse' };
+    return x;
+  }
   if (!s?.fund || !x.sup || !x.plan) return x;   // braucht den Einkauf (Stufe 1)
   const werk = mainRegion(pf);
   x.wh = [{ id: 'w0', kind: 'werk', region: werk, cap: SR.WH.werk.cap, own: true, day: F.g?.day ?? 0 }];
@@ -509,10 +514,10 @@ function warehouseFire(F, pf, s, x) {
 }
 
 // ---------------------------------------------------------------------- Entscheidungsarten (Abschnitt 5.6)
-SC.registerKind('unwetter', { apply(F, pf, s, d, o) { const x = pf.sc; if (x?.lmode && o && x.lmode.wx?.day === Number(d.ref)) x.lmode.wx.opt = o.id; } });
-SC.registerKind('streik', { apply(F, pf, s, d, o) { const x = pf.sc; if (x?.lmode && o) x.lmode.streik = o.id === 'fuhrpark' ? 'abwarten' : o.id; } });
-SC.registerKind('spedersatz', { apply(F, pf, s, d, o) { const x = pf.sc; if (x?.net?.carrier && o?.offer && !x.fleet) setCarrier(F, pf, s, x, o.offer, 'Ersatz nach Insolvenz'); } });
-SC.registerKind('spedwarn', { apply(F, pf, s, d, o) {
+registerKind('unwetter', { apply(F, pf, s, d, o) { const x = pf.sc; if (x?.lmode && o && x.lmode.wx?.day === Number(d.ref)) x.lmode.wx.opt = o.id; } });
+registerKind('streik', { apply(F, pf, s, d, o) { const x = pf.sc; if (x?.lmode && o) x.lmode.streik = o.id === 'fuhrpark' ? 'abwarten' : o.id; } });
+registerKind('spedersatz', { apply(F, pf, s, d, o) { const x = pf.sc; if (x?.net?.carrier && o?.offer && !x.fleet) setCarrier(F, pf, s, x, o.offer, 'Ersatz nach Insolvenz'); } });
+registerKind('spedwarn', { apply(F, pf, s, d, o) {
   const x = pf.sc;
   if (!x?.net?.carrier || o?.id !== 'wechsel' || !o.offer || x.fleet) return;
   setCarrier(F, pf, s, x, o.offer, 'Wechsel nach Warnhinweis');
@@ -537,6 +542,8 @@ function logQuarter(F, pf, s, entry) {
     }
     entry.otif = x.otif.q;
   }
+  // Mittel der Kapitalbindung über das Quartal (vor dem Zurücksetzen): Bezug gegen Schönen zum Stichtag
+  const wcAvg = x.lacc?.n > 0 ? x.lacc.wcSum / x.lacc.n : null;
   x.lacc = newAcc();
   // Umlaufvermögen zum Stichtag in die Bilanz (nur die Änderung bewegt Geld)
   x.lplan.margin = safeMargin(s, pf);
@@ -546,7 +553,10 @@ function logQuarter(F, pf, s, entry) {
   const b = s.fund.bs;
   if (w && b && !b.bank) {
     b.wc ??= { inv: 0, ar: 0, ap: 0, base: 0, delta: 0 };
-    const dN = w.delta - (b.wc.delta ?? 0);
+    // Bilanzansatz: der höhere Wert aus Stichtag und Quartalsmittel – Bestand kurz vor dem Bericht abbauen senkt weder
+    // Nettoschulden noch Verschuldung (Kreditauflagen); echter Abbau zeigt sich im nächsten Bericht ganz
+    const post = Number.isFinite(wcAvg) ? Math.max(w.delta, wcAvg) : w.delta;
+    const dN = post - (b.wc.delta ?? 0);
     const dc = F.g.credit?.onWorkingCapital ? F.g.credit.onWorkingCapital(s, dN, { inv: w.inv, ar: w.ar, ap: w.ap, base: w.nwc - w.delta }) : 0;
     b.wc.ccc = r2(w.ccc); b.wc.dio = r2(w.dio); b.wc.dso = r2(w.dso); b.wc.dpo = r2(w.dpo); b.wc.ref = w.ref;
     b.wc.hist = [...(b.wc.hist ?? []), { r: pf.reports, ccc: r2(w.ccc), inv: Math.round(w.inv), ar: Math.round(w.ar), ap: Math.round(w.ap) }].slice(-8);
@@ -618,7 +628,7 @@ export function logistics(F, p, o = {}) {
   if (op === 'mode') {
     const leg = String(o.leg ?? ''), mode = String(o.mode ?? '');
     if (!SR.isLeg(leg)) throw new Error('Strom: Eingang, Ausgang oder Ausland');
-    if (!SR.isMode(mode)) throw new Error('Weg: Straße, Schiene, Schiff oder Luft');
+    if (!SR.isMode(mode) || SR.MODES[mode].off) throw new Error('Weg: Straße, Schiene oder Schiff');
     if (!hasFlows(pf)) throw new Error('Eure Branche liefert ohne eigene Transporte');
     if (x.net.mode[leg] === mode) throw new Error('Dieser Weg ist schon gewählt');
     if (!legModes(pf, x, leg).includes(mode)) throw new Error(`${SR.MODES[mode].label} ist für diesen Strom nicht möglich`);
@@ -801,7 +811,7 @@ export function esgPart(F, pf) {
 }
 
 // ====================================================================== Anmeldung bei firmsc.js
-SC.registerStage({
+registerStage({
   day: (F, pf, s) => logDay(F, pf, s),
   quarter: (F, pf, s, entry) => logQuarter(F, pf, s, entry),
   shift(pf, d) {
