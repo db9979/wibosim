@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.235.0', date: '2026-12-19', title: 'Spielerfirmen: echte Bilanz und Kasse aus Zahlungen (Etappe 2)', items: [
+    { type: 'neu', text: 'Zweite Etappe der Buchführung: Bei Spielerfirmen kommen Kasse, Schulden und Eigenkapital jetzt aus echten Zahlungen im Hauptbuch statt aus einer Formel. Die Umstellung erfolgt ohne Sprung bei Wert, Konsens, Buchwert und Rating.' },
+    { type: 'neu', text: 'Neue Karten im Reiter Geld: Bilanz (Aktiva und Passiva mit Vorquartal, Anlagenspiegel) und Kapitalfluss (laufend, Investition, Finanzierung), alles in Euro.' },
+    { type: 'besser', text: 'Gründungsinvestition, Standorte, eigene Lager, Fuhrpark und lange Projekte werden als Anlagen aktiviert und abgeschrieben. Der Schuldenhebel nimmt echte Bankkredite auf oder tilgt sie; Anleihen und Dividenden laufen über die Kasse.' },
+    { type: 'besser', text: 'Die Kassenbrücke kommt aus dem Journal und geht ohne Rest auf. Computerfirmen und Spielerbanken bleiben unverändert.' },
+  ] },
   { version: '0.234.0', date: '2026-12-19', title: 'Spielerfirmen: Buchhaltung läuft mit (Etappe 1)', items: [
     { type: 'neu', text: 'Erste Etappe des Umbaus auf eine echte Buchführung: Jede Spielerfirma führt ab jetzt im Hintergrund ein Hauptbuch mit Konten, Anlagenspiegel, Gewinn- und Verlustrechnung, Bilanz und Kapitalfluss. Es läuft zur Kontrolle neben der bisherigen Rechnung mit und ändert an Kurs, Kasse und Gewinn noch nichts.' },
     { type: 'besser', text: 'Spielleitung: Die Schattenbilanz jeder Firma steht in der Firmenübersicht und im Diagnose-Export, mit den Abweichungen zur bisherigen Rechnung.' },
