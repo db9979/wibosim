@@ -27,7 +27,7 @@ export const SERVER_DEFAULTS = { fundIdioSd: 0.15, growthAccrual: true, smallCap
  */
 export const LIVE_DEFAULTS = { ...SERVER_DEFAULTS, botImpactScale: 0.1, corridorVolRef: 0.2, openGapNewsCap: 0.06, weekendStockVol: 0.15, turboEvening: 0.15,
   delistInsolvencyProb: 0.15, firmIpoMinQuarters: 1, firmRivalMax: 1, firmCrisisRate: 0.5,
-  firmScStage: 2, firmScPrices: true };   // Lieferkette Stufe 2 (Einkauf, Lager und Logistik) im Betrieb an
+  firmScStage: 3, firmScPrices: true };   // Lieferkette Stufe 3 (Einkauf, Lager und Logistik, Vertrieb) im Betrieb an
 
 function mulberry32(a) {
   return function () {

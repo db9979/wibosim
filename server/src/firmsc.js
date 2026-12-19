@@ -194,6 +194,8 @@ function log(F, pf, area, kind, text, eff = null) {
 export { registerStage, registerKind } from './scstages.js';
 const hook = (k, ...a) => { for (const d of STAGES) if (d[k]) { const v = d[k](...a); if (v != null) return v; } return null; };
 export const logEntry = log;
+/** Haken einer Stufe abfragen (Stufe 3: dAr – Forderungen über dem Grundwert für firmlog.wcNow) */
+export const stageHook = (k, ...a) => hook(k, ...a);
 
 // ====================================================================== Entscheidungen (Abschnitt 2.4, 2.5)
 const isRival = (F, pf) => !!F.g?.players?.get?.(pf.owner)?.rival;
@@ -217,7 +219,8 @@ export function addDecision(F, pf, s, d) {
   if (!dec.opts.length || !dec.rec) throw new Error('Entscheidung ohne Möglichkeiten');
   const max = Math.max(1, Math.round(Number(F.cfg.firmScTodoMax ?? 3)));
   const wMax = Math.max(1, Math.round(Number(F.cfg.firmScWeekMax ?? 4)));
-  if (x.auto[dec.area] === 'ruhe' || isRival(F, pf) || weekN(F, pf) >= wMax) return resolve(F, pf, s, dec, dec.rec, 'auto', { quiet: true });
+  // d.auto: Überlastungsschutz einer Stufe (Vertrieb: höchstens firmScDealMax gleichzeitig sichtbar)
+  if (d.auto === true || x.auto[dec.area] === 'ruhe' || isRival(F, pf) || weekN(F, pf) >= wMax) return resolve(F, pf, s, dec, dec.rec, 'auto', { quiet: true });
   if (x.dec.length >= max) {
     const worst = [...x.dec].sort((a, b) => SR.prioOf(b.kind) - SR.prioOf(a.kind) || b.day - a.day)[0];
     if (!worst || SR.prioOf(worst.kind) <= SR.prioOf(dec.kind)) return resolve(F, pf, s, dec, dec.rec, 'auto', { quiet: true });
@@ -284,7 +287,7 @@ export function day(F, pf) {
   for (const d of [...x.dec]) if (F.g.day > d.due) resolve(F, pf, s, d, d.rec, 'auto');
 }
 /** wo das Protokoll der automatisch getroffenen Entscheidungen steht (Reiter je Bereich; ohne eigenen Reiter: Produkte) */
-const AREA_TAB = { einkauf: 'Geschäft → Einkauf', logistik: 'Geschäft → Lager & Logistik' };
+const AREA_TAB = { einkauf: 'Geschäft → Einkauf', logistik: 'Geschäft → Lager & Logistik', vertrieb: 'Geschäft → Vertrieb' };
 function quietWhere(q) {
   const tabs = [...new Set(Object.keys(q.a ?? { einkauf: 1 }).map((a) => AREA_TAB[a] ?? 'Geschäft → Produkte'))];
   return tabs.map((t) => `„${t}“`).join(' und ');
@@ -1211,10 +1214,11 @@ registerTodo('firmsc', (g, p, ctx) => {
     const left = d.due - g.day;
     // Einkauf (Stufe 1): Ausfall sofort, Vertrag und Ersatz heute, Warnhinweis im Blick
     // Logistik (Stufe 2): Unwetter und Streik heute (Abschnitt 5.12), Warnhinweis zum Spediteur im Blick
-    const group = d.kind === 'warnung' || d.kind === 'spedwarn' ? 'watch' : d.area === 'logistik' ? 'today' : SR.prioOf(d.kind) === 0 ? 'urgent' : 'today';
+    // Vertrieb (Stufe 3): Angebot und Gegenangebot heute (Abschnitt 6.10)
+    const group = d.kind === 'warnung' || d.kind === 'spedwarn' ? 'watch' : d.area === 'logistik' || d.area === 'vertrieb' ? 'today' : SR.prioOf(d.kind) === 0 ? 'urgent' : 'today';
     return { id: `firm-sc-${d.id}`, group, icon: 'alarm', title: `${pf.name}: ${d.title}`,
       detail: `${SR.AREAS[d.area] ?? 'Lieferkette'} – Empfehlung „${d.opts.find((o) => o.id === d.rec)?.label ?? '–'}“ gilt ${left <= 0 ? 'ab morgen' : `nach ${left} Handelstag${left === 1 ? '' : 'en'}`}.`,
-      deadline: ctx.dayStart(Math.max(0, left)), target: { view: 'gruender', area: d.area === 'einkauf' ? 'geschaeft/einkauf' : d.area === 'logistik' ? 'geschaeft/logistik' : 'geschaeft/produkte' } };
+      deadline: ctx.dayStart(Math.max(0, left)), target: { view: 'gruender', area: d.area === 'einkauf' ? 'geschaeft/einkauf' : d.area === 'logistik' ? 'geschaeft/logistik' : d.area === 'vertrieb' ? 'geschaeft/vertrieb' : 'geschaeft/produkte' } };
   });
   return out;
 });

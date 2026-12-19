@@ -329,8 +329,8 @@ export function initFirmDepth({ run }) {
       // Lieferkette Stufe 1: Autopilot je Bereich (Vorschläge mit Frist oder Ruhe: der Autopilot entscheidet sofort)
       const mode = a.dataset.mode;
       if (a.getAttribute('aria-pressed') === 'true') return;
-      const lbl = a.dataset.area === 'logistik' ? 'Logistik' : 'Einkauf';
-      if (mode === 'vorschlag' || await ask({ title: `${lbl} in Ruhe stellen?`, text: `Der Autopilot entscheidet ab jetzt alles in der ${lbl === 'Logistik' ? 'Logistik' : 'Einkaufsabteilung'} sofort nach seiner Empfehlung, auch die offenen Punkte. Ihr könnt jederzeit zurück auf Vorschläge.`, ok: 'Ruhe einschalten', cancel: 'Abbrechen' })) run('firmScAuto', { area: a.dataset.area, mode }, mode === 'ruhe' ? `${lbl}: Autopilot entscheidet.` : `${lbl}: Vorschläge mit Frist.`);
+      const lbl = a.dataset.area === 'logistik' ? 'Logistik' : a.dataset.area === 'vertrieb' ? 'Vertrieb' : 'Einkauf';
+      if (mode === 'vorschlag' || await ask({ title: `${lbl} in Ruhe stellen?`, text: `Der Autopilot entscheidet ab jetzt alles ${lbl === 'Logistik' ? 'in der Logistik' : lbl === 'Vertrieb' ? 'im Vertrieb (Angebote und Gegenangebote)' : 'in der Einkaufsabteilung'} sofort nach seiner Empfehlung, auch die offenen Punkte. Ihr könnt jederzeit zurück auf Vorschläge.`, ok: 'Ruhe einschalten', cancel: 'Abbrechen' })) run('firmScAuto', { area: a.dataset.area, mode }, mode === 'ruhe' ? `${lbl}: Autopilot entscheidet.` : `${lbl}: Vorschläge mit Frist.`);
     }
     else if (act === 'firmScSup') {
       // Lieferkette Stufe 1: Vertrag, Zweitlieferant, Sicherheitsbestand, Lieferantenwechsel
@@ -360,6 +360,17 @@ export function initFirmDepth({ run }) {
         if (await ask({ title: `${a.dataset.label} eröffnen?`, text: `Die Eröffnung kostet ${a.dataset.cost} (Kontraktlager außerhalb eurer Standorte +20 %) aus dem Quartalsbudget, dazu laufende Kosten im Gewinnniveau. Das Lager ist öffentlich auf der Karte zu sehen.`, ok: 'Eröffnen', cancel: 'Abbrechen' })) run('firmScLogistics', { op, kind: a.dataset.kind, region }, `${a.dataset.label} eröffnet.`);
       } else if (op === 'whClose') { if (await ask({ title: `${a.dataset.name} schließen?`, text: 'Die Schließung kostet eine kleine Abschreibung; Sicherheitsbestände über der verbleibenden Kapazität werden gekürzt.', ok: 'Schließen', danger: true, cancel: 'Abbrechen' })) run('firmScLogistics', { op, id: a.dataset.id }, 'Lager geschlossen.'); }
       else if (op === 'pay') { if (await ask({ title: `Zahlungsziel ${a.dataset.days} Tage bei ${a.dataset.name}?`, text: 'Ein längeres Zahlungsziel setzt Kapital frei (die Nettoschulden sinken), kostet aber einen Preisaufschlag und etwas Liefertreue. Ein kürzeres bindet wieder Kapital.', ok: 'Vereinbaren', cancel: 'Abbrechen' })) run('firmScLogistics', { op, sup: a.dataset.sup, days: Number(a.dataset.days) }, `Zahlungsziel ${a.dataset.days} Tage.`); }
+    }
+    else if (act === 'firmScSales') {
+      // Lieferkette Stufe 3: Vertriebswege (Stufe je Weg) und Absicherung der Forderungen – gelten ab dem nächsten Bericht
+      if (a.getAttribute('aria-pressed') === 'true') return;
+      const op = a.dataset.op;
+      if (op === 'chan') {
+        const mix = {};
+        for (const b of a.closest('.sl-chan')?.querySelectorAll('button[data-op="chan"][aria-pressed="true"]') ?? []) mix[b.dataset.chan] = Number(b.dataset.lv);
+        mix[a.dataset.chan] = Number(a.dataset.lv);
+        if (await ask({ title: `${a.dataset.label}?`, text: 'Die neue Mischung der Vertriebswege gilt ab dem nächsten Quartalsbericht: Marge, Fracht, Retouren und Zahlungsziel ändern sich dann dauerhaft. Bis dahin lässt sie sich noch ändern.', ok: 'Vormerken', cancel: 'Abbrechen' })) run('firmScSales', { op, mix }, `Vertriebswege vorgemerkt: ${a.dataset.label}.`);
+      } else if (op === 'ar') { if (await ask({ title: `${a.dataset.label}?`, text: `${a.dataset.note ? `${a.dataset.note} ` : ''}Gilt ab dem nächsten Quartalsbericht.`, ok: 'Vormerken', cancel: 'Abbrechen' })) run('firmScSales', { op, mode: a.dataset.mode }, `Forderungen: ${a.dataset.label} vorgemerkt.`); }
     }
     else if (act === 'firmProdRename') {
       const v = await ask({ title: `${name} umbenennen`, text: '3 bis 40 Zeichen, ohne Zahlen, Links, echte Marken oder Orte. Der Name erscheint im Firmenporträt.', input: { label: 'Neuer Produktname', value: name }, ok: 'Umbenennen' });

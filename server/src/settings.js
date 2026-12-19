@@ -454,7 +454,7 @@ const GAME_SCHEMA = {
   firmCtlLlm:        [true, { group: 'Spielerfirmen: Steuerung', label: 'Sprachmodell für Projektbeschreibungen und Berichte vom Investorentag (sonst Vorlagen)' }],
   // Lieferkette der Spielerfirmen (firmsc.js, scrules.js, scindex.js – docs/LIEFERKETTE.md Abschnitt 10)
   // Ausgeliefert ist Stufe 1 (Einkauf). Tests und Messskripte (NODE_ENV=test) laufen ohne – sie schalten sie gezielt ein.
-  firmScStage:       [process.env.NODE_ENV === 'test' ? 0 : 2, { group: 'Spielerfirmen: Lieferkette', label: 'Lieferkette der Spielerfirmen: höchste aktive Stufe (0 Produkte, 1 Einkauf, 2 Lager und Logistik, 3 Vertrieb, 4 Rollen)', unit: 'Stufe', min: 0, max: 4 }],
+  firmScStage:       [process.env.NODE_ENV === 'test' ? 0 : 3, { group: 'Spielerfirmen: Lieferkette', label: 'Lieferkette der Spielerfirmen: höchste aktive Stufe (0 Produkte, 1 Einkauf, 2 Lager und Logistik, 3 Vertrieb, 4 Rollen)', unit: 'Stufe', min: 0, max: 4 }],
   firmScPrices:      [process.env.NODE_ENV !== 'test', { group: 'Spielerfirmen: Lieferkette', label: 'Einkaufsindizes bewegen sich (aus = alle Preise üblich)' }],
   firmScSuccCarry:   [0.5, { group: 'Spielerfirmen: Lieferkette', label: 'Nachfolgeprodukt übernimmt so viel des restlichen Absatzes des Vorgängers', unit: 'Anteil', min: 0, max: 1 }],
   firmScQualityK:    [0.15, { group: 'Spielerfirmen: Lieferkette', label: 'Wirkung der Produktqualität auf die Zufriedenheit der Großkunden je Punkt über 60', unit: 'Punkte', min: 0, max: 0.5 }],
@@ -482,6 +482,12 @@ const GAME_SCHEMA = {
   firmScWcSpread:    [0.02, { group: 'Spielerfirmen: Lieferkette', label: 'Kapitalkosten der Kapitalbindung: Aufschlag auf den Schuldzins', unit: 'je Jahr', min: 0, max: 0.1 }],
   firmScWhFire:      [false, { group: 'Spielerfirmen: Lieferkette', label: 'Lagerbrand als seltenes Ereignis (sonst nur über die Spielleitung)' }],
   firmScVarShare:    [0.35, { group: 'Spielerfirmen: Lieferkette', label: 'Schwankungsbudget: höchstens so viel der Quartalsstreuung ersetzt die Lieferkette', unit: 'Anteil', min: 0, max: 0.6 }],
+  firmScLeadsQ:      [4, { group: 'Spielerfirmen: Vertrieb', label: 'Anfragen je Quartal im Mittel (Marke und Preisklasse verschieben)', unit: 'Anfragen', min: 0, max: 12 }],
+  firmScDealDays:    [2, { group: 'Spielerfirmen: Vertrieb', label: 'Frist für Angebote und Gegenangebote', unit: 'Handelstage', min: 1, max: 10 }],
+  firmScDealMax:     [2, { group: 'Spielerfirmen: Vertrieb', label: 'Höchstens so viele Vertriebsentscheidungen gleichzeitig sichtbar (die übrigen entscheidet der Autopilot)', unit: 'Entscheidungen', min: 1, max: 6 }],
+  firmScPd60:        [0.008, { group: 'Spielerfirmen: Vertrieb', label: 'Forderungsausfall je Quartal bei 60 Tagen Zahlungsziel und Bonität B', unit: 'je Quartal', min: 0, max: 0.05 }],
+  firmScFactorFee:   [0.02, { group: 'Spielerfirmen: Vertrieb', label: 'Factoring: Grundgebühr je Quartal (dazu der Zinsanteil über 5 %)', unit: 'Anteil der Forderungen', min: 0, max: 0.05 }],
+  firmScInsureFee:   [0.0045, { group: 'Spielerfirmen: Vertrieb', label: 'Kreditversicherung: Gebühr je Quartal (deckt 80 % der Ausfälle)', unit: 'Anteil der Forderungen', min: 0, max: 0.02 }],
   // Spielerfirmen: Finanzierung vor dem Börsengang (firmmarket.js)
   firmPreFinance:    [true, { group: 'Spielerfirmen: Finanzierung', label: 'Vor dem Börsengang: Gewinnausschüttung an die Inhaber und Nachschuss von Einlagen' }],
   firmPreDivMax:     [0.5, { group: 'Spielerfirmen: Finanzierung', label: 'Ausschüttungsquote höchstens (Anteil des Quartalsgewinns: 0, 0,25 oder 0,5)', unit: 'Anteil', min: 0, max: 0.5 }],

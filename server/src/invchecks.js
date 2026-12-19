@@ -302,6 +302,19 @@ export const CHECKS = [
             assert.ok(Number.isFinite(b.nd) && b.cash >= 0 && b.debt >= 0, `${where}: Bilanz ${pf.id} (nd ${b.nd}, Kasse ${b.cash}, Schulden ${b.debt})`);
           }
         }
+        // Stufe 3 (Vertrieb): Anfragen mit Plan und gültigem Stand, keine verwaisten Anfragen über die Frist, Forderungen ≥ 0,
+        // Absicherung bekannt, Wege 0–3 mit mindestens einem Weg
+        if (pf.sc?.sales) {
+          const x = pf.sc;
+          assert.ok(['keine', 'versicherung', 'factoring'].includes(x.ar?.mode), `${where}: Absicherung ${pf.id} = ${x.ar?.mode}`);
+          assert.ok(Object.values(x.chan?.mix ?? {}).every((v) => v >= 0 && v <= 3) && Object.values(x.chan?.mix ?? {}).some((v) => v > 0), `${where}: Vertriebswege ${pf.id}`);
+          for (const it of x.ar?.items ?? []) assert.ok(it.amt >= 0 && it.pd >= 0, `${where}: Forderung ${pf.id}/${it.id}`);
+          for (const L of x.pipe ?? []) {
+            assert.ok(['anfrage', 'angebot', 'verhandlung'].includes(L.stage), `${where}: Anfrage ${pf.id}/${L.id} im Stand ${L.stage}`);
+            assert.ok(L.R >= 0 && L.plan && L.plan.p >= 0 && L.plan.p <= 1, `${where}: Anfrage ${pf.id}/${L.id} ohne gültigen Plan`);
+            assert.ok(L.stage !== 'anfrage' || L.due >= g.day - 2, `${where}: Anfrage ${pf.id}/${L.id} über der Frist (${L.due}, Tag ${g.day})`);
+          }
+        }
       }
       const ix = g.scIndex;
       if (ix) {

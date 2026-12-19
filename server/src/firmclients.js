@@ -155,7 +155,11 @@ export function quarter(F, pf, s) {
   const tender = (F.tenders?.done ?? []).some((t) => t.winner?.firm === pf.id && g.day - (t.awarded ?? 0) <= qd);
   const sales = (pf.keys ?? []).some((k) => k.role === 'vertrieb');
   const p = newP(x.list.length, { brand: pf.brand?.value ?? 50, tender, sales }) * clamp(Number(F.cfg.firmClientNewK ?? 1), 0, 2);
-  if (Math.random() < p) win(F, pf, s, tender ? 'Ausschreibung gewonnen' : sales ? 'Vertriebsvorstand' : (pf.brand?.value ?? 50) >= 60 ? 'bekannte Marke' : 'Empfehlung');
+  // Lieferkette Stufe 3 (firmsales.js): Neukunden kommen als Anfrage „möglicher Großkunde“ über die Pipeline; der Zug
+  // bleibt (gleiche Zufallsfolge), die Pipeline rechnet die Chance auf die Abschlussquote um
+  const u = Math.random();
+  if (PIPE && Number(F.cfg.firmScStage ?? 0) >= 3 && PIPE(F, pf, s, { p, u })) { /* über die Pipeline */ }
+  else if (u < p) win(F, pf, s, tender ? 'Ausschreibung gewonnen' : sales ? 'Vertriebsvorstand' : (pf.brand?.value ?? 50) >= 60 ? 'bekannte Marke' : 'Empfehlung');
   cluster(F, pf);
   F.touch();
 }
@@ -170,10 +174,21 @@ function cluster(F, pf) {
     F.tell(pf, 'Analysten: Klumpenrisiko', `${c?.name ?? 'Ein Großkunde'} steht für ${pctS(top)} des Umsatzes – mehr als ${pctS(lim)}. Analysten rechnen einen Abschlag ein, bis die Abhängigkeit sinkt (Neukunden gewinnen).`);
   }
 }
-function win(F, pf, s, why) {
+/** Stufe 3: Neukunden über die Pipeline (firmsales.js meldet sich hier an) */
+// var: firmsales.js kann sich über den Importkreis melden, bevor dieses Modul ausgewertet ist (let wäre noch gesperrt)
+var PIPE;   // eslint-disable-line no-var
+export function setPipe(fn) { PIPE = typeof fn === 'function' ? fn : null; }
+/** Stufe 3: gewonnene Anfrage eines möglichen Großkunden wird Großkunde (fester Zufall rnd) – null, wenn kein Platz */
+export function addClient(F, pf, s, why, rnd) {
+  if (!on(F)) return null;
+  const x = ensure(pf, F);
+  if (x.list.length >= CL.max) return null;
+  return win(F, pf, s, why, rnd);
+}
+function win(F, pf, s, why, rnd = Math.random) {
   const x = pf.clients;
-  const share = Math.round((CL.newShare[0] + Math.random() * (CL.newShare[1] - CL.newShare[0])) * 1000) / 1000;
-  const c = { id: uid(3), name: clientName(pf.sector, Math.random, x.list.map((y) => y.name)), share, sat: 65, end: pf.reports + CL.term[0] + Math.floor(Math.random() * 3), since: F.g.day, disc: 0, renew: null };
+  const share = Math.round((CL.newShare[0] + rnd() * (CL.newShare[1] - CL.newShare[0])) * 1000) / 1000;
+  const c = { id: rnd === Math.random ? uid(3) : `k${Math.floor(rnd() * 2 ** 31).toString(36)}`, name: clientName(pf.sector, rnd, x.list.map((y) => y.name)), share, sat: 65, end: pf.reports + CL.term[0] + Math.floor(rnd() * 3), since: F.g.day, disc: 0, renew: null };
   x.list.push(c);
   x.won = [{ name: c.name, share, day: F.g.day, why }, ...x.won].slice(0, 6);
   x.n++;
@@ -181,6 +196,7 @@ function win(F, pf, s, why) {
   const ins = insideShift(F, pf, s, k, 'grossauftrag', `Neuer Großkunde ${c.name} (${pctS(share)} des Umsatzes)`, 'kunden');
   F.logDecision(pf, { kind: 'kunden', text: `Neuer Großkunde: ${c.name} (${pctS(share)} des Umsatzes, ${why})` });
   F.tell(pf, `Neuer Großkunde: ${c.name}`, `${why}: ${c.name} bringt etwa ${pctS(share)} Umsatz.${ins ? ' Das ist Insiderinformation – bis zur Ad-hoc-Meldung sind Eigengeschäfte gesperrt.' : ''}`);
+  return c;
 }
 function lose(F, pf, s, c, how) {
   const x = pf.clients;

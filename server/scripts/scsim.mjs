@@ -37,6 +37,23 @@
 //   --bysector  Wirkung je Branche ausgeben
 //   spam      Wege täglich hin und her, Bestand vor dem Stichtag hoch und danach runter (Ausnutzversuch)
 //   node scripts/scsim.mjs --stage 2 --worlds 4 --firms 30 --quarters 16 --policies auto,billig,schnell
+//
+// Stufe 3 (Vertrieb; docs/LIEFERKETTE.md 6, 11.2): --stage 3 mit echtem src/firmsales.js (dazu Einkauf und Logistik im
+// Ruhemodus), Branchenstimmung als fester Zufallspfad, Neukunden-Zug je Quartal wie firmclients (newP). Gemessen je
+// Politik: Gewinnwirkung (Niveau inkl. neuer Großkunden und Wege/Absicherung + Kasse), Streuung der Kasse,
+// Abschlussquote, neue Großkunden je Firma und Jahr, Zufriedenheit der Großkunden (Punkte; netto mit scrules.SAT_E).
+// Politiken Stufe 3:
+//   auto      Autopilot (Ruhemodus): Empfehlung je Anfrage und Gegenangebot
+//   rabatt    immer „Entgegenkommend“ (8 %, 90 Tage), Gegenangebote annehmen (aggressive Rabatte)
+//   hart      immer „Hart“ (2 %, 30 Tage), Gegenangebote ablehnen
+//   express   immer mit Expresslieferung, wenn möglich, sonst Empfehlung
+//   annehmen  Empfehlung, aber jedes Gegenangebot annehmen
+//   gierig    das Angebot mit dem höchsten angezeigten Wert (ohne den Wert eines möglichen Großkunden)
+//   premium   alle Produkte hochwertig (Autopilot)   guenstig  alle Produkte günstig (Autopilot)
+//   online    Wege: online und Händler „viel“, wo erlaubt   wege  Wege jeden Tag umstellen (Ausnutzversuch)
+//   versich   Kreditversicherung                    factoring Factoring
+//   stichtag  Factoring nur über den Stichtag (vor dem Bericht an, danach wieder aus; Ausnutzversuch)
+//   node scripts/scsim.mjs --stage 3 --worlds 3 --firms 30 --quarters 12 --qd 21 --policies auto,rabatt,hart
 process.env.NODE_ENV ??= 'test';
 const SR = await import('../src/scrules.js');
 const R = await import('../src/firmrules.js');
@@ -210,6 +227,7 @@ function runPolicy(pol) {
   };
 }
 
+if (Number(arg('stage', 1)) >= 3) { await stage3(); process.exit(0); }
 if (Number(arg('stage', 1)) >= 2) { await stage2(); process.exit(0); }
 const t0 = Date.now();
 const out = [];
@@ -363,6 +381,142 @@ async function stage2() {
     console.log(`${r.pol.padEnd(8)} Gewinn ${pc(r.mean, 3)} ± ${(r.se * 100).toFixed(3)}${ref && r !== ref ? ` (ggü. Autopilot ${pc(r.mean - ref.mean, 3)}, netto mit Zufriedenheit ${pc(r.mean - ref.mean + SR.SAT_E * (r.sat - ref.sat), 3)})` : ''} · Streuung ${(r.sd * 100).toFixed(2)} % · Lieferquote ${r.otif.toFixed(2)} % (Zufriedenheit ${r.sat >= 0 ? '+' : '−'}${Math.abs(r.sat).toFixed(2)} P.) · Umwelt ${r.esg >= 0 ? '+' : '−'}${Math.abs(r.esg).toFixed(2)} P. · KBD ${r.ccc.toFixed(1)} T. (Bezug ${r.cccRef.toFixed(1)}) · Kapitalbindung ${pc(r.wcE, 1)} E · Krise ggü. Standard ${pc(-r.crisis, 3)}`);
     if (A.includes('--bysector')) console.log(`         je Branche${ref && r !== ref ? ' ggü. Autopilot' : ''}: ${Object.entries(r.bySec).map(([k, v]) => `${k} ${pc(v.v - (ref && r !== ref ? ref.bySec[k]?.v ?? 0 : 0), 2)} (LQ ${v.otif.toFixed(1)})`).join(' · ')}`);
     console.log(`         Posten je E: ${Object.entries(r.posten).filter(([, v]) => Math.abs(v) > 1e-6).map(([k, v]) => `${k} ${pc(v, 3)}`).join(' · ')}`);
+  }
+  console.log(`Laufzeit ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  const j = arg('json', null);
+  if (j) fs.writeFileSync(j, JSON.stringify(rows, null, 2));
+}
+
+// ====================================================================== Stufe 3
+async function stage3() {
+  await import('../src/firmlog.js');
+  const S = await import('../src/firmsales.js');
+  const SL = await import('../src/salesrules.js');
+  const CL = await import('../src/firmclients.js');
+  const POL = arg('policies', 'auto,rabatt,hart,express,annehmen,gierig,premium,guenstig,online,wege,versich,factoring,stichtag').split(',');
+  const QD3 = Number(arg('qd', 21));
+  const fakeCredit = {
+    onPayout() {}, onCapitalIncrease() {},
+    onWorkingCapital(s, d, parts) {
+      const b = s.fund.bs;
+      b.wc ??= { inv: 0, ar: 0, ap: 0, base: 0, delta: 0 };
+      if (parts) for (const k of ['inv', 'ar', 'ap', 'base']) if (Number.isFinite(parts[k])) b.wc[k] = Math.round(parts[k]);
+      if (!d) return 0;
+      b.nd += d; b.wc.delta += d;
+      return 0;
+    },
+  };
+  const ROUTE = { rabatt: 'entgegen', hart: 'hart' };
+  function choose(pf, d, pol) {
+    const ids = d.opts.map((o) => o.id);
+    if (d.kind === 'gegenangebot') {
+      if (pol === 'rabatt' || pol === 'annehmen') return 'annehmen';
+      if (pol === 'hart') return 'ablehnen';
+      return d.rec;
+    }
+    if (ROUTE[pol]) return ids.includes(ROUTE[pol]) ? ROUTE[pol] : d.rec;
+    if (pol === 'express') { const x = d.rec.endsWith('_x') ? d.rec : `${d.rec}_x`; return ids.includes(x) ? x : d.rec; }
+    if (pol === 'gierig') return [...d.opts].sort((a, b) => b.ev - a.ev)[0].id;
+    return d.rec;
+  }
+  const QUIET = ['auto', 'premium', 'guenstig', 'online', 'wege', 'versich', 'factoring', 'stichtag'];
+  const t0 = Date.now();
+  const rows = [];
+  for (const pol of POL) {
+    const acc = { n: 0, perFirm: [], sd: 0, posten: {}, wins: 0, deals: 0, gk: 0, sat: 0, lvl: 0, cash: 0 };
+    for (let w = 0; w < WORLDS; w++) {
+      const F = makeWorld(w);
+      Object.assign(F.cfg, { firmScStage: 3, firmBudgetEnabled: false, quarterDays: QD3, firmScDealMax: 6, firmScTodoMax: 99, firmScWeekMax: 999, firmInsideEvents: false, ...SET });
+      F.g.credit = fakeCredit;
+      F.g.pop = { strikes: [] };
+      F.g.macro = { sectorMood: {} };
+      const firms = [];
+      for (let k = 0; k < FIRMS; k++) {
+        const pf = makeFirm(F, w * 1000 + k, SECTOR_LIST[(k + w) % SECTOR_LIST.length]);
+        pf.sites = [{ region: SR.LOG_REG[(k * 7 + 3) % SR.LOG_REG.length], main: true }];
+        pf._s.fund.bs = { eq: 10 * E0, cash: E0, nd: 2 * E0, debt: 3 * E0, kd: 0.05, cashK: 0, ebitdaQ: [] };
+        pf.brand = { value: 40 + Math.floor(hrand(SEED, w, k, 'marke') * 40) };
+        pf.sc.auto.logistik = 'ruhe';
+        pf.sc.auto.vertrieb = QUIET.includes(pol) ? 'ruhe' : 'vorschlag';
+        const cls = pol === 'premium' ? 'hochwertig' : pol === 'guenstig' ? 'guenstig' : null;
+        for (const [i, cur] of [[1, 0.06], [2, 0.03]]) {
+          const p = { id: `${pf.id}p${i}`, name: `Produkt ${i}`, cur, peak: cur, r0: 0, day: 0 };
+          pf.products.push(p);
+          SC.ensureProduct(F, pf, pf._s, p, { cls: cls ?? (i === 1 ? 'mittel' : hrand(SEED, w, k, 'cls') < 0.5 ? 'guenstig' : 'hochwertig') });
+        }
+        CL.ensure(pf, F);
+        firms.push(pf);
+      }
+      const mood = (sec, day) => Math.max(-1, Math.min(1, Math.sin((day / (QD3 * 6)) * Math.PI * 2 + hrand(SEED, w, sec, 'ph') * 6.28) * 0.6));
+      const setMood = () => { for (const sec of SECTOR_LIST) F.g.macro.sectorMood[sec] = mood(sec, F.g.day); };
+      setMood();
+      F.g.day++; F.g.scIndex.day(F.g.day);
+      for (const pf of firms) SC.day(F, pf);
+      const tr = firms.map((pf) => ({ pf, vals: [], cash: [], sat0: pf.clients.list.reduce((a, c) => a + c.sat, 0) / Math.max(1, pf.clients.list.length) }));
+      const act = (pf, o) => { try { S.sales(F, { id: pf.owner }, o); return true; } catch { return false; } };
+      for (const t of tr) {
+        if (pol === 'online') act(t.pf, { op: 'chan', mix: { direkt: 1, haendler: 3, online: 3, export: 0 } }) || act(t.pf, { op: 'chan', mix: { direkt: 1, haendler: 3, online: 0, export: 0 } }) || act(t.pf, { op: 'chan', mix: { direkt: 1, haendler: 0, online: 3, export: 0 } });
+        if (pol === 'versich') act(t.pf, { op: 'ar', mode: 'versicherung' });
+        if (pol === 'factoring') act(t.pf, { op: 'ar', mode: 'factoring' });
+      }
+      for (let q = 0; q < QN; q++) {
+        for (let d = 0; d < QD3; d++) {
+          F.g.day++;
+          F.g.scIndex.day(F.g.day);
+          setMood();
+          for (const t of tr) {
+            const pf = t.pf;
+            if (pol === 'wege') act(pf, { op: 'chan', mix: d % 2 ? { direkt: 3, haendler: 0, online: 0, export: 0 } : { direkt: 1, haendler: 3, online: 3, export: 0 } }) || act(pf, { op: 'chan', mix: d % 2 ? { direkt: 3, haendler: 0, online: 0, export: 0 } : { direkt: 1, haendler: 3, online: 0, export: 0 } });
+            if (pol === 'stichtag') act(pf, { op: 'ar', mode: d >= QD3 - 2 ? 'factoring' : 'keine' });
+            SC.day(F, pf);
+            for (const dec of [...(pf.sc.dec ?? [])].filter((y) => y.area === 'vertrieb')) { try { SC.decide(F, { id: pf.owner }, { id: dec.id, opt: choose(pf, dec, pol) }); } catch (e) { if (A.includes('--debug')) console.log(e.message); } }
+          }
+        }
+        for (const t of tr) {
+          const pf = t.pf, s = pf._s;
+          // Neukunden-Zug wie firmclients.quarter (fester Zufall)
+          const p = CL.newP(pf.clients.list.length, { brand: pf.brand.value });
+          const n0 = t.n0 ??= pf.clients.list.length;   // seit dem letzten Bericht (Gegenangebote enden auch erst im Quartal danach)
+          S.gkLead(F, pf, s, { p, u: hrand(SEED, w, pf.id, q, 'gk') });
+          for (const dec of [...(pf.sc.dec ?? [])].filter((y) => y.area === 'vertrieb')) { try { SC.decide(F, { id: pf.owner }, { id: dec.id, opt: choose(pf, dec, pol) }); } catch { /* */ } }
+          pf.reports++;
+          SC.quarter(F, pf, s);
+          acc.gk += Math.max(0, pf.clients.list.length - n0);
+          t.n0 = pf.clients.list.length;
+          // nur der Vertrieb: Kasse (Abweichung Vertrieb), dauerhafte Wirkung von Wegen und Absicherung, neue Großkunden
+          // (Anteil × firmClientLossK über GK_H Quartale, wie der Wert in der Empfehlung)
+          const E = C.qE(s);
+          const h = pf.sc.hist.at(-1);
+          const cash = (h?.ab?.vertrieb ?? 0) / E;
+          const won = pf.clients.list.slice(n0).reduce((a, c) => a + c.share, 0) * Number(F.cfg.firmClientLossK ?? 0.5) * SL.GK_H;
+          const lvl = (pf.sc.chan?.lvl ?? 0) + (pf.sc.ar?.lvl ?? 0) + won;
+          t.vals.push(lvl + cash);
+          t.cash.push(cash);
+          acc.lvl += lvl; acc.cash += cash;
+          for (const pp of h?.posten ?? []) if (pp.area === 'vertrieb') acc.posten[pp.k] = (acc.posten[pp.k] ?? 0) + pp.ab / E;
+          if (h?.funnel) { acc.wins += h.funnel.abschluesse; acc.deals += h.funnel.abschluesse + h.funnel.verloren; }
+          acc.n++;
+        }
+      }
+      for (const t of tr) {
+        const m = t.vals.reduce((a, v) => a + v, 0) / t.vals.length;
+        acc.perFirm.push(m);
+        const mc = t.cash.reduce((a, v) => a + v, 0) / t.cash.length;
+        acc.sd += t.cash.reduce((a, v) => a + (v - mc) ** 2, 0) / Math.max(1, t.cash.length - 1);
+        acc.sat += t.pf.clients.list.reduce((a, c) => a + c.sat, 0) / Math.max(1, t.pf.clients.list.length) - t.sat0;
+      }
+    }
+    const n = acc.perFirm.length, mean = acc.perFirm.reduce((a, v) => a + v, 0) / n;
+    const se = Math.sqrt(acc.perFirm.reduce((a, v) => a + (v - mean) ** 2, 0) / Math.max(1, n - 1) / n);
+    rows.push({ pol, mean, se, sd: Math.sqrt(acc.sd / n), quote: acc.deals ? acc.wins / acc.deals : 0, gk: (acc.gk / n) * (4 / QN), sat: acc.sat / n, lvl: acc.lvl / acc.n, cash: acc.cash / acc.n, posten: Object.fromEntries(Object.entries(acc.posten).map(([k, v]) => [k, v / acc.n])) });
+  }
+  const pc = (x, d = 2) => `${x >= 0 ? '+' : '−'}${Math.abs(x * 100).toFixed(d)} %`;
+  console.log(`Lieferkette Stufe 3 – ${WORLDS} Welten × ${FIRMS} Firmen × ${QN} Quartale (qd ${QD3}), Seed ${SEED}${Object.keys(SET).length ? `, ${JSON.stringify(SET)}` : ''}`);
+  const ref = rows.find((r) => r.pol === 'auto');
+  for (const r of rows) {
+    const vs = ref && r !== ref ? ` (ggü. Autopilot ${pc(r.mean - ref.mean, 3)}, netto mit Zufriedenheit ${pc(r.mean - ref.mean + SR.SAT_E * (r.sat - ref.sat), 3)})` : '';
+    console.log(`${r.pol.padEnd(9)} Gewinn ${pc(r.mean, 3)} ± ${(r.se * 100).toFixed(3)}${vs} · dauerhaft ${pc(r.lvl, 3)} · Kasse ${pc(r.cash, 3)} · Streuung ${(r.sd * 100).toFixed(2)} % · Abschlussquote ${(r.quote * 100).toFixed(1)} % · Neukunden ${r.gk.toFixed(2)} je Jahr · Zufriedenheit ${r.sat >= 0 ? '+' : '−'}${Math.abs(r.sat).toFixed(2)} P.`);
+    console.log(`          Posten je E: ${Object.entries(r.posten).map(([k, v]) => `${k} ${pc(v, 3)}`).join(' · ')}`);
   }
   console.log(`Laufzeit ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   const j = arg('json', null);

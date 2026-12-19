@@ -16,12 +16,13 @@ import { netPartnerHtml } from './firmnet.js';   // Mentoring, Liefernetz, Hinwe
 import { anlassHtml, bankHtml, pickHtml, riskAct } from './firmrisk.js';   // Vorstandsanlässe, Bank und Preisrisiko, Stufenwahl
 import { succSelectHtml, einkaufTabHtml, einkaufTileHtml } from './firmsc.js';   // Lieferkette: Nachfolger eines Produkts, Einkauf (Stufe 1)
 import { logistikTabHtml, logistikTileHtml, kapitalCardHtml } from './firmlog.js';   // Lieferkette Stufe 2: Lager und Logistik, Kapitalbindung
+import { vertriebTabHtml, vertriebTileHtml } from './firmsales.js';   // Lieferkette Stufe 3: Vertrieb
 
 // Bereiche (Cockpit + Bereiche): Übersicht ist das Cockpit; die übrigen Bereiche bündeln die früheren Reiter. Alte
 // Reiter-Schlüssel (Posteingang, Lesezeichen) bleiben als Aliase gültig.
 export const AREAS = [['uebersicht', 'Übersicht'], ['vorstand', 'Vorstand'], ['kapitalmarkt', 'Kapitalmarkt'], ['geschaeft', 'Geschäft'], ['team', 'Team'], ['geld', 'Geld'], ['strategie', 'Strategie'], ['berichte', 'Berichte']];   // [Paket Strategie] Bereich Strategie
-export const SUBS = { geschaeft: [['projekte', 'Projekte'], ['produkte', 'Produkte'], ['einkauf', 'Einkauf'], ['logistik', 'Lager & Logistik'], ['lage', 'Lage & Krisen'], ['partner', 'Partner'], ['marke', 'Marke'], ['patente', 'Patente'], ['kunden', 'Großkunden']], strategie: [...PLUS_SUBS, ['wachstum', 'Wachstum']] };   // Paket 1: patente, kunden
-const ALIAS = { einkauf: 'geschaeft/einkauf', lieferkette: 'geschaeft/einkauf', logistik: 'geschaeft/logistik', lager: 'geschaeft/logistik', kapitalbindung: 'geld', patente: 'geschaeft/patente', kunden: 'geschaeft/kunden', projekte: 'geschaeft/projekte', produkte: 'geschaeft/produkte', lage: 'geschaeft/lage', partner: 'geschaeft/partner', marke: 'geschaeft/marke', personal: 'team', finanz: 'geld', zukaeufe: 'geld', kasse: 'geld', boerse: 'kapitalmarkt', hv: 'kapitalmarkt', adhoc: 'kapitalmarkt', verantwortung: 'strategie/verantwortung', tarif: 'strategie/tarif', ausland: 'strategie/ausland', toechter: 'strategie/toechter', wachstum: 'strategie/wachstum' };
+export const SUBS = { geschaeft: [['projekte', 'Projekte'], ['produkte', 'Produkte'], ['einkauf', 'Einkauf'], ['logistik', 'Lager & Logistik'], ['vertrieb', 'Vertrieb'], ['lage', 'Lage & Krisen'], ['partner', 'Partner'], ['marke', 'Marke'], ['patente', 'Patente'], ['kunden', 'Großkunden']], strategie: [...PLUS_SUBS, ['wachstum', 'Wachstum']] };   // Paket 1: patente, kunden
+const ALIAS = { einkauf: 'geschaeft/einkauf', lieferkette: 'geschaeft/einkauf', logistik: 'geschaeft/logistik', lager: 'geschaeft/logistik', vertrieb: 'geschaeft/vertrieb', forderungen: 'geschaeft/vertrieb', kapitalbindung: 'geld', patente: 'geschaeft/patente', kunden: 'geschaeft/kunden', projekte: 'geschaeft/projekte', produkte: 'geschaeft/produkte', lage: 'geschaeft/lage', partner: 'geschaeft/partner', marke: 'geschaeft/marke', personal: 'team', finanz: 'geld', zukaeufe: 'geld', kasse: 'geld', boerse: 'kapitalmarkt', hv: 'kapitalmarkt', adhoc: 'kapitalmarkt', verantwortung: 'strategie/verantwortung', tarif: 'strategie/tarif', ausland: 'strategie/ausland', toechter: 'strategie/toechter', wachstum: 'strategie/wachstum' };
 AREAS.splice(AREAS.length - 1, 0, ['chronik', 'Chronik']);   // [Vermächtnis] Firmenchronik, Tradition, Nachfolge (firmlegacy.js)
 export const TABS = AREAS;   // ältere Aufrufer
 let tab = 'uebersicht';
@@ -66,7 +67,7 @@ export function tabsHtml(f) {
   const n = openBy(f);
   const crisis = !!f.ctl?.crisis;
   const badge = (k) => (k === 'geschaeft' && crisis ? ' <span class="badge-s halt">Krise</span>' : n[k] ? ` <span class="badge-s halt" aria-label="${int(n[k])} offen">${int(n[k])}</span>` : '');
-  const subs = SUBS[tab] && f.ctl ? `<div class="firm-subtabs" role="tablist" aria-label="Unterbereiche">${SUBS[tab].filter(([k]) => k !== 'logistik' || f.depth?.sc?.lg).map(([k, l]) => `<button type="button" role="tab" aria-selected="${sub[tab] === k}" data-act="firmTab" data-tab="${tab}/${k}">${esc(l)}${n[`${tab}/${k}`] ? ` <span class="badge-s halt">${int(n[`${tab}/${k}`])}</span>` : k === 'lage' && crisis ? ' <span class="badge-s halt">Krise</span>' : ''}</button>`).join('')}</div>` : '';
+  const subs = SUBS[tab] && f.ctl ? `<div class="firm-subtabs" role="tablist" aria-label="Unterbereiche">${SUBS[tab].filter(([k]) => (k !== 'logistik' || f.depth?.sc?.lg) && (k !== 'vertrieb' || f.depth?.sc?.sl)).map(([k, l]) => `<button type="button" role="tab" aria-selected="${sub[tab] === k}" data-act="firmTab" data-tab="${tab}/${k}">${esc(l)}${n[`${tab}/${k}`] ? ` <span class="badge-s halt">${int(n[`${tab}/${k}`])}</span>` : k === 'lage' && crisis ? ' <span class="badge-s halt">Krise</span>' : ''}</button>`).join('')}</div>` : '';
   return `<nav class="firm-nav" id="firmNav" aria-label="Bereiche der Firma"><div class="tabs firm-tabs" role="tablist">${list.map(([k, l]) => `<button type="button" role="tab" aria-selected="${k === tab}" data-act="firmTab" data-tab="${k}">${esc(l)}${badge(k)}</button>`).join('')}</div>${subs}</nav>`;
 }
 
@@ -84,6 +85,7 @@ export function tilesHtml(f) {
     ${depthTilesHtml(f)}
     ${einkaufTileHtml(f)}
     ${logistikTileHtml(f)}
+    ${vertriebTileHtml(f)}
     ${p1TilesHtml(f)}
     ${plusTilesHtml(f)}
     ${growthTileHtml(f)}`;
@@ -122,6 +124,7 @@ export function tabHtml(f, v, part = null) {
   if (k === 'produkte') return productsTabHtml(f);
   if (k === 'einkauf') return einkaufTabHtml(f);   // Lieferkette Stufe 1
   if (k === 'logistik') return logistikTabHtml(f);   // Lieferkette Stufe 2
+  if (k === 'vertrieb') return vertriebTabHtml(f);   // Lieferkette Stufe 3
   if (k === 'lage') return `<div class="grid2">${anlassHtml(f)}${crisisHtml(f)}${tendersHtml(f, cat)}${energyHtml(f)}</div>`;
   if (k === 'partner') return `<div class="grid2">${partnerHtml(f, cat)}${netPartnerHtml(f)}${competitionHtml(f)}${boardHtml(f)}</div>`;
   if (k === 'marke') return `<div class="grid2">${brandHtml(f, cat)}${shareMiniHtml(f)}${idayHtml(f, cat)}${pressHtml(f)}</div>`;

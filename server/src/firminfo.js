@@ -477,7 +477,7 @@ export function todo(F, pf, s, p = null) {
   }
   if (pf.status === 'startup' && !pf.ipo && F.ipoCheck(pf).length === 0) add('ipo', 'idea', 'Börsengang möglich', 'Alle Voraussetzungen sind erfüllt – Prospekt prüfen und Zeichnung starten.', null, 'vorstand');
   // Lieferkette: offene Entscheidungen (Einkauf unter „Geschäft → Einkauf“)
-  for (const d of pf.sc?.dec ?? []) add(`sc-${d.id}`, d.kind === 'ausfall' ? 'warn' : 'hint', d.title, `Ohne Entscheidung gilt „${d.opts?.find((o) => o.id === d.rec)?.label ?? 'die Empfehlung'}“.`, d.due, d.area === 'einkauf' ? 'geschaeft/einkauf' : 'geschaeft/produkte');
+  for (const d of pf.sc?.dec ?? []) add(`sc-${d.id}`, d.kind === 'ausfall' ? 'warn' : 'hint', d.title, `Ohne Entscheidung gilt „${d.opts?.find((o) => o.id === d.rec)?.label ?? 'die Empfehlung'}“.`, d.due, d.area === 'einkauf' ? 'geschaeft/einkauf' : d.area === 'logistik' ? 'geschaeft/logistik' : d.area === 'vertrieb' ? 'geschaeft/vertrieb' : 'geschaeft/produkte');
   if (C.on(F) && (pf.projects?.length ?? 0) === 0 && !pf.crisis) add('proj', 'idea', 'Kein Projekt in Arbeit', `Ohne Projekte entstehen keine neuen Produkte.${pf.firstProj ? ' Das erste Projekt läuft mit Startbonus: jede Stufe ein Viertel kürzer.' : ''}`, null, 'geschaeft/projekte');
   // neue Gründung: die Startprodukte sind schon am Markt (bis zum ersten Quartalsbericht)
   const starts = (pf.products ?? []).filter((x) => x.plan).length;

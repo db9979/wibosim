@@ -9948,3 +9948,10 @@ body.rmh-on .toasts { bottom: calc(max(16px, var(--safe-b)) + var(--rmh-h, 140px
   .lg-wc .sc-unit { grid-template-columns: minmax(0, 1fr); }
   .sc-offers.lg-pay li { flex-wrap: wrap; }
 }
+
+/* Lieferkette Stufe 3: Vertrieb (public/js/firmsales.js) – Trichter als eine Reihe, auf dem Handy zwei je Zeile */
+.sc-unit.sl-funnel { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.sl-pipe li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: baseline; }
+@media (max-width: 560px) {
+  .sc-unit.sl-funnel { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

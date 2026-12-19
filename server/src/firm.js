@@ -58,6 +58,7 @@ import * as AN from './firmanlass.js';   // Vorstandsanlässe: wöchentliche Dil
 import * as DL from './firmdaily.js';   // Tageszahlen: Umsatz, Kosten und Ergebnis je Handelstag (nur Gründergruppe)
 import * as SC from './firmsc.js';
 import * as SCL from './firmlog.js';   // Lieferkette Stufe 2: Lager & Logistik, Kapitalbindung (registriert sich bei firmsc.js)   // Lieferkette (docs/LIEFERKETTE.md): Stufe 0 Produkte mit Stückrechnung, Entscheidungen, Abweichungsrechnung
+import * as SLS from './firmsales.js';   // Lieferkette Stufe 3: Vertrieb (Anfragen, Angebote, Wege, Forderungen; registriert sich bei firmsc.js)
 import { clamp, cleanText, fmt, r2, rnd, uid } from './util.js';
 import { markPrice } from './offex.js';   // Bewertungskurs der Beteiligung (abends Mitte des Market Makers)
 import { SITZ_LISTE } from '../public/js/art/places.js';   // Firmensitze in Wiborien (Gründung, Bots)
@@ -1315,7 +1316,8 @@ export class Firms {
   scDecide(p, o) { return SC.decide(this, p, o); }   // Lieferkette: Entscheidung (firmsc.js)
   scAuto(p, o) { return SC.setAuto(this, p, o); }
   scSupplier(p, o) { return SC.supplier(this, p, o); }   // Lieferkette Stufe 1: Einkauf (Vertrag, Zweitlieferant, Bestand, Wechsel)
-  scLogistics(p, o) { return SCL.logistics(this, p, o); }   // Lieferkette Stufe 2: Wege, Spediteur, Fuhrpark, Lager, Zahlungsziele
+  scLogistics(p, o) { return SCL.logistics(this, p, o); }
+  scSales(p, o) { return SLS.sales(this, p, o); }   // Lieferkette Stufe 3: Vertriebswege, Absicherung der Forderungen   // Lieferkette Stufe 2: Wege, Spediteur, Fuhrpark, Lager, Zahlungsziele
   /** Spielleitung: Störung eines Lieferanten auslösen (Lieferkette Stufe 1, Testbetrieb) */
   adminScEvent(id, sup, kind) {
     const pf = this.get(id);
@@ -1330,6 +1332,14 @@ export class Firms {
     if (!pf || pf.status === 'closed' || pf.status === 'ipo') throw new Error('Unbekannte oder nicht aktive Firma');
     const r = SCL.adminEvent(this, pf, String(kind ?? ''));
     this.#note(`Spielleitung: ${r.kind === 'streik' ? 'Streik bei den Spediteuren' : r.kind === 'brand' ? 'Lagerbrand' : 'Spediteur-Insolvenz'} bei ${pf.name} ausgelöst`, pf.id);
+    return r;
+  }
+  /** Spielleitung: Vertriebsereignis auslösen (anfrage, grosskunde, ausfall; firmsales.js) */
+  adminScSalesEvent(id, kind) {
+    const pf = this.get(id);
+    if (!pf || pf.status === 'closed' || pf.status === 'ipo') throw new Error('Unbekannte oder nicht aktive Firma');
+    const r = SLS.adminEvent(this, pf, String(kind ?? ''));
+    this.#note(`Spielleitung: ${r.kind === 'anfrage' ? 'Anfrage' : r.kind === 'grosskunde' ? 'Anfrage eines möglichen Großkunden' : 'Forderungsausfall'} bei ${pf.name} ausgelöst`, pf.id);
     return r;
   }
   keyPerson(p, o) { return D.key(this, p, o); }
@@ -1786,6 +1796,7 @@ export function firmActions(game, need) {
     // Lieferkette (firmsc.js): Entscheidungen, Autopilot je Bereich, Einkaufsindizes (lesend)
     firmScDecide: (p, m) => ({ firm: game.firm.scDecide(need(p), { id: m.id, opt: m.opt }) }),
     firmScAuto: (p, m) => ({ firm: game.firm.scAuto(need(p), { area: m.area, mode: m.mode }) }),
+    firmScSales: (p, m) => ({ firm: game.firm.scSales(need(p), { op: m.op, mix: m.mix && typeof m.mix === 'object' ? { direkt: m.mix.direkt, haendler: m.mix.haendler, online: m.mix.online, export: m.mix.export } : null, mode: m.mode }) }),
     firmScLogistics: (p, m) => ({ firm: game.firm.scLogistics(need(p), { op: m.op, leg: m.leg, mode: m.mode, offer: m.offer, on: m.on, kind: m.kind, region: m.region, id: m.id, sup: m.sup, days: m.days, over: m.over === true }) }),
     firmScSupplier: (p, m) => ({ firm: game.firm.scSupplier(need(p), { op: m.op, sup: m.sup, kind: m.kind, q: m.q, in: m.in, on: m.on, days: m.days, offer: m.offer, over: m.over === true }) }),
     scIndexView: () => ({ scIndex: game.scIndex?.view() ?? null }),
