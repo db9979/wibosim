@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.232.0', date: '2026-12-19', title: 'Lieferkette Stufe 4: Zuständigkeiten und Handel zwischen Spielerfirmen', items: [
+    { type: 'neu', text: 'Meine Firma, Team → Zuständigkeiten: Der Gründer gibt Mitgründern bis zu zwei Bereiche (Einkauf, Lager und Logistik, Vertrieb). Wer zuständig ist, bekommt die Entscheidungen mit Frist in „Mein Tag“ und entscheidet; der Vorstand kann weiter eingreifen. Werden Fristen oft verpasst, fällt der Bereich zurück.' },
+    { type: 'neu', text: 'Geschäft → Partner: Lieferverträge mit anderen Spielerfirmen ab Mittelstand, Logistikfirmen auch als Spediteur. Beide Seiten stimmen zu; der Preis hängt am Einkaufsindex (Aufschlag höchstens ±2 %), es fließt nur der Aufschlag. Liefert der Partner nicht, gibt es eine Vertragsstrafe.' },
+    { type: 'besser', text: 'Börsenaufsicht: Konten vom selben Anschluss handeln nicht miteinander, unter Freunden und im Clan gilt der Indexpreis, Gegenrichtung und Kreisgeschäfte sind gesperrt, bei offener Ad-hoc-Pflicht keine neuen Verträge.' },
+    { type: 'fix', text: 'Wird der Vertrieb (Stufe 3) abgeschaltet, kehren Vertriebswege und Forderungsmodus ohne Sprung zum Ausgangswert zurück.' },
+  ] },
   { version: '0.231.0', date: '2026-12-19', title: 'Produkte und Einkauf sofort, Beschlussbogen und Karte nachgebessert', items: [
     { type: 'fix', text: 'Bestehende Firmen: Startprodukte, Einkauf, Lager und Vertrieb werden beim Öffnen von „Meine Firma“ sofort eingerichtet, nicht erst zur nächsten Vorbörse; Produkte und Einkauf bleiben übers Wochenende nicht mehr leer.' },
     { type: 'fix', text: 'Spielleitung: Ohne eingerichteten Zielordner meldet die Kopie außer Haus keine Störung mehr alle sechs Stunden, sondern gibt einmal einen ruhigen Hinweis. Ist sie eingerichtet und schlägt fehl, kommt eine Meldung, danach höchstens eine Erinnerung am Tag und eine Entwarnung.' },

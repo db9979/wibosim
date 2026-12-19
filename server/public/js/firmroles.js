@@ -64,9 +64,11 @@ export function b2bCardHtml(f) {
   const out = b.out.map((y) => `<li>An ${esc(y.to)}: ${y.role === 'liefert' ? 'ihr liefert' : 'ihr bezieht'} ${esc(y.inLabel)}, ${pc(y.share)}, ${int(y.quarters)} Q., ${y.price ? pctS(y.price) : '±0 %'} <span class="muted">– wartet bis Tag ${int(y.due)}</span></li>`).join('');
   const anyCan = b.can.liefert || b.can.einkauf || b.can.logistik;
   const parts = b.partners.filter((q) => q.sell.length || q.canBuy.length);
+  // schon bestehende Verträge und offene eigene Vorschläge nicht noch einmal anbieten
+  const have = new Set([...b.contracts.map((c) => `${c.partner}|${c.role}|${c.in}`), ...b.out.map((y) => `${y.to}|${y.role}|${y.in}`)]);
   const pick = parts.flatMap((q) => [
-    ...q.sell.map((i) => `<option value="${esc(q.symbol)}|bezieht|${esc(i)}"${(i === 'fracht' ? b.can.logistik : b.can.einkauf) ? '' : ' disabled'}>${esc(q.name)} liefert euch ${esc(b.buy.find((x) => x.id === i)?.label ?? i)}${q.near ? ' (befreundet: nur ±0 %)' : ''}</option>`),
-    ...q.canBuy.map((i) => `<option value="${esc(q.symbol)}|liefert|${esc(i)}"${b.can.liefert ? '' : ' disabled'}>ihr liefert ${esc(q.name)} ${esc(b.sell.find((x) => x.id === i)?.label ?? i)}${q.near ? ' (befreundet: nur ±0 %)' : ''}</option>`),
+    ...q.sell.filter((i) => !have.has(`${q.name}|bezieht|${i}`)).map((i) => `<option value="${esc(q.symbol)}|bezieht|${esc(i)}"${(i === 'fracht' ? b.can.logistik : b.can.einkauf) ? '' : ' disabled'}>${esc(q.name)} liefert euch ${esc(b.buy.find((x) => x.id === i)?.label ?? i)}${q.near ? ' (befreundet: nur ±0 %)' : ''}</option>`),
+    ...q.canBuy.filter((i) => !have.has(`${q.name}|liefert|${i}`)).map((i) => `<option value="${esc(q.symbol)}|liefert|${esc(i)}"${b.can.liefert ? '' : ' disabled'}>ihr liefert ${esc(q.name)} ${esc(b.sell.find((x) => x.id === i)?.label ?? i)}${q.near ? ' (befreundet: nur ±0 %)' : ''}</option>`),
   ]).join('');
   const form = !b.tierOk ? `<p class="small muted">Lieferverträge mit anderen Spielerfirmen gibt es ab ${b.minTier >= 2 ? 'Großunternehmen' : 'Mittelstand'}.</p>`
     : !anyCan ? '' : !pick ? '<p class="small muted">Gerade passt keine andere Spielerfirma: Eine Seite muss liefern können, was die andere einkauft (andere Branche, anderer Eigentümer).</p>'
