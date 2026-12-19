@@ -196,7 +196,7 @@ function offerDecision(F, pf, s, x, L) {
   const opts = SL.offerOpts(L.fastOk).map((o) => {
     const e = SL.leadEV(L, o, L.ctx, { ...L.k, G: kOf(F, pf, s, x).G });
     const base = SL.OFFERS[o.id.replace(/_x$/, '')];
-    return { id: o.id, label: `${base.label}${o.fast ? ' mit Express' : ''}`, short: `${termsTxt(o)} · Chance etwa ${pct(e.p)} · Wert ${fmtE(e.db - e.ar)}`, p: r4(e.p), ev: Math.round(e.db - e.ar) };
+    return { id: o.id, label: `${base.label}${o.fast ? ' mit Express' : ''}`, short: `${termsTxt(o)} · Chance etwa ${pct(e.p)} · erwarteter Deckungsbeitrag ${fmtE(e.db - e.ar)}`, p: r4(e.p), ev: Math.round(e.db - e.ar) };
   });
   const who = L.src === 'kunde' ? `Großkunde ${L.name}` : L.gk ? `${L.name} (möglicher Großkunde)` : `${L.name} (${SL.SRC_LABEL[L.src]})`;
   const vp = L.vp ? ` Einschätzung des Vertriebsvorstands: braucht etwa ${L.vp.d} % Rabatt und ${L.vp.t} Tage Zahlungsziel.` : '';
@@ -256,8 +256,8 @@ function counter(F, pf, s, x, L, need) {
   const mid = SL.midOf(L.offer, need);
   const mv = SL.dealVal(Lv, mid, k);
   const opts = [
-    { id: 'annehmen', label: 'Annehmen', short: `${need.d} % Rabatt, ${need.t} Tage – sicherer Abschluss, Wert ${fmtE(acc.db - acc.ar)}` },
-    { id: 'mitte', label: 'In der Mitte treffen', short: `${termsTxt(mid)} – Chance ${pct(SL.MID_P)}, Wert ${fmtE(mv.db - mv.ar)}` },
+    { id: 'annehmen', label: 'Annehmen', short: `${need.d} % Rabatt, ${need.t} Tage – sicherer Abschluss, Deckungsbeitrag ${fmtE(acc.db - acc.ar)}` },
+    { id: 'mitte', label: 'In der Mitte treffen', short: `${termsTxt(mid)} – Chance ${pct(SL.MID_P)}, Deckungsbeitrag bei Abschluss ${fmtE(mv.db - mv.ar)}` },
     { id: 'ablehnen', label: 'Ablehnen', short: L.src === 'kunde' ? 'kein Abschluss, der Großkunde ist verstimmt' : 'kein Abschluss' },
   ];
   const text = `${L.name} schreibt: „Ihr Angebot (${termsTxt(L.offer)}) passt fast. Mit ${need.d} % Rabatt und ${need.t} Tagen Zahlungsziel kommen wir zusammen.“`;
@@ -602,7 +602,7 @@ function salesView(F, pf) {
         offer: L.offer ? { id: L.offer.id, d: L.offer.d, t: L.offer.t, fast: L.offer.fast } : null, counter: L.counter ?? null, vp: L.vp ?? null, decId: (x.dec ?? []).find((d) => d.ref === L.id && d.area === 'vertrieb')?.id ?? null })),
       done: x.sales.done.slice(0, 8),
       funnel: { ...x.sales.funnel, umsatz: Math.round(x.sales.funnel.umsatz), db: Math.round(x.sales.funnel.db) }, prev: x.sales.prev,
-      leadsQ: r2(leadsPerQ(F, pf)), pdb: Math.round(pdbOf(pf, E)), E: Math.round(E),
+      leadsQ: r2(leadsPerQ(F, pf)), pdb: Math.round(pdbOf(pf, E)), E: Math.round(E), rev: s?.fund ? C.revenueOf(s).q : null,
       dev: dev ? { ab: Math.round(dev.ab), posten: dev.posten } : null,
       chan: Object.keys(SL.CHANNELS).map((c) => ({ id: c, label: SL.CHANNELS[c].label, note: SL.CHANNELS[c].note, lv: x.chan.mix[c] ?? 0, next: x.chan.next ? x.chan.next[c] ?? 0 : null, std: x.chan.base[c] ?? 0,
         share: r4(shares[c] ?? 0), dso: SL.CHANNELS[c].dso, ok: SL.chanAllowed(c, pf.sector, { abroad: abroadOf(pf) }), val: r4(SL.chanVal(c, { ...ctx, fit: fit(c) })), fit: r2(fit(c)) })),

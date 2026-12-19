@@ -62,7 +62,7 @@ function productsCard(f) {
       <div class="fd-prod-h"><b>${esc(x.name)}</b>${x.jv ? ' <span class="badge-s">Joint Venture</span>' : ''}${x.start ? ' <span class="badge-s" title="Aus dem Stammgeschäft der Gründung">Startprodukt</span>' : ''}${prodBadgesHtml(x)} <span class="fd-phase">${esc(x.phaseLabel)}</span></div>
       ${x.desc || x.code ? `<p class="small fd-prod-desc">${x.desc ? esc(x.desc) : ''}${x.code && !x.start ? ` <span class="muted">(aus dem Projekt ${esc(x.code)})</span>` : ''}</p>` : ''}
       <div class="fd-curve" role="img" aria-label="Lebenszyklus: ${esc(x.phaseLabel)}, ${int(x.age)} Quartale am Markt">${PHASE_ORDER.map((p) => `<span class="${p === x.phase ? 'on' : ''}">${esc(PHASE_LBL[p])}</span>`).join('')}</div>
-      <p class="small muted">${int(x.age)} ${plural(x.age, 'Quartal', 'Quartale')} am Markt · Wirkung jetzt ${num(x.cur * 100, 1)} % des Gewinnniveaus (Höchstwert ${num(x.peak * 100, 1)} %)${x.phase === 'reife' && x.left != null ? ` · Reife noch ${int(x.left)} ${plural(x.left, 'Quartal', 'Quartale')}` : ''}${x.care ? ` · ${int(x.care)} Relaunch(es)` : ''}</p>
+      <p class="small muted">${int(x.age)} ${plural(x.age, 'Quartal', 'Quartale')} am Markt · Beitrag <b>${mio(x.eur ?? 0)}</b> je Quartal (Höchstwert ${mio(x.eurPeak ?? 0)})${x.phase === 'reife' && x.left != null ? ` · Reife noch ${int(x.left)} ${plural(x.left, 'Quartal', 'Quartale')}` : ''}${x.care ? ` · ${int(x.care)} Relaunch(es)` : ''}</p>
       ${x.start ? '<p class="small muted fd-start">Startprodukt aus dem Stammgeschäft: Sein Lebenszyklus ist im Gewinnniveau schon eingeplant – das Stammgeschäft fängt den Rückgang auf. Ein Relaunch oder ein Nachfolgeprojekt bringt Gewinn über diesem Plan.</p>' : ''}
       ${prodScHtml(x)}
       ${f.isFounder && (x.phase === 'reife' || x.phase === 'rueckgang') ? `${relaunchClsHtml(x)}<button type="button" class="btn small${x.phase === 'rueckgang' ? '' : ' ghost'}" data-act="firmProdCare" data-id="${esc(x.id)}" data-name="${esc(x.name)}" data-cost="${esc(mio(x.careCost))}"${x.canCare ? '' : ' disabled'}>Relaunch (${mio(x.careCost)})</button>` : ''}
@@ -80,7 +80,7 @@ function shareCard(f, { chart = true } = {}) {
   const s = f.depth.share;
   const dl = s.delta != null && Math.abs(s.delta) >= 0.0005 ? ` <span class="${s.delta > 0 ? 'up' : 'down'}">${s.delta > 0 ? '+' : '−'}${num(Math.abs(s.delta) * 100, 1)} Pkt.</span>` : '';
   return card('Marktanteil in der Branche', `
-    <div class="kpis"><div><small>Anteil am Branchenumsatz</small><b>${pc(s.now)}</b><small>seit dem letzten Bericht${dl || ' unverändert'}</small></div><div><small>Platz</small><b>${s.rank ? int(s.rank) : '–'}</b><small>von ${int(s.n)} Anbietern</small></div><div><small>Umsatz (Jahr)</small><b>${mio(s.rev)}</b><small>Branche ${mio(s.total)}</small></div></div>
+    <div class="kpis"><div><small>Anteil am Branchenumsatz</small><b>${pc(s.now)}</b><small>Umsatz ${mio(s.rev)} von ${mio(s.total)} (erwartet, je Jahr) · seit dem letzten Bericht${dl || ' unverändert'}</small></div><div><small>Platz</small><b>${s.rank ? int(s.rank) : '–'}</b><small>von ${int(s.n)} Anbietern</small></div><div><small>Jahresumsatz</small><b>${mio(s.year ?? s.rev)}</b><small>${s.yearN >= 4 ? 'Summe der letzten vier Quartale' : s.yearN > 0 ? `hochgerechnet aus ${int(s.yearN)} ${plural(s.yearN, 'Quartal', 'Quartalen')}` : 'erwartet, noch keine Quartalszahlen'}</small></div></div>
     ${chart ? `<div class="chart-wrap fd-chart"><canvas id="fdShareChart" role="img" aria-label="Marktanteil je Quartal"></canvas></div>` : ''}
     <div class="scroll-x"><table class="mini-t"><thead><tr><th>Anbieter</th><th class="num">Anteil</th></tr></thead><tbody>
       ${s.top.map((r) => `<tr${r.me ? ' class="me"' : ''}><td>${esc(r.name)}${r.player && !r.me ? ' <span class="badge-s">Spielerfirma</span>' : ''}</td><td class="num">${pc(r.share)}</td></tr>`).join('')}</tbody></table></div>
@@ -165,7 +165,7 @@ export function keysCardHtml(f, { cands = true } = {}) {
   return `${card(`Schlüsselpersonen <span class="muted small">${int(d.keys.length)} von 3</span>`, `
     ${orgChartHtml(f)}
     ${d.keys.length ? `<ul class="fd-keys">${keys}</ul>` : '<p class="muted small">Noch keine Führungskraft eingestellt.</p>'}
-    ${help(`Höchstens drei: <b>Technik</b> (bessere Projektchancen), <b>Finanzen</b> (günstigere Anleihen und Absicherung) und <b>Vertrieb</b> (Marke und Absatz). Das Gehalt mindert laufend das Gewinnniveau. Die Loyalität folgt der Stimmung der Belegschaft, dem Gewinn und Gehaltserhöhungen; andere Firmen können abwerben – die Ablöse geht an die Firma, höchstens das gezahlte Antrittsgeld.`)}
+    ${help(`Höchstens drei: <b>Technik</b> (bessere Projektchancen), <b>Finanzen</b> (günstigere Anleihen und Absicherung) und <b>Vertrieb</b> (Marke und Absatz). Das Gehalt mindert laufend den Gewinn (Beträge unter „Gehälter und Personalkosten“). Die Loyalität folgt der Stimmung der Belegschaft, dem Gewinn und Gehaltserhöhungen; andere Firmen können abwerben – die Ablöse geht an die Firma, höchstens das gezahlte Antrittsgeld.`)}
     ${out}
     ${f.isFounder && d.poachOn ? `<form id="firmPoachForm" class="firm-form"><div class="field"><label for="fkPoach">Abwerben (einmal je Firmenmonat)</label><select id="fkPoach"${targets.length && !d.poachUsed ? '' : ' disabled'}>${targets.length ? targets.map((x) => `<option value="${esc(x.v)}">${esc(x.l)}</option>`).join('') : '<option value="">niemand für eine freie Stelle</option>'}</select></div>
       <div class="row-actions"><button type="submit" class="btn ghost"${targets.length && !d.poachUsed ? '' : ' disabled'}>Angebot machen</button></div>${d.poachUsed ? '<p class="small muted">In diesem Quartal schon versucht.</p>' : ''}</form>` : ''}
@@ -192,9 +192,10 @@ export function payCardHtml(f) {
     : '<p class="muted small">Noch keine Führungskraft – keine Führungsgehälter.</p>';
   const st = y.staff;
   const wage = `<p class="small" id="fdPayStaff"><b>Belegschaft:</b> ${st.employees != null ? `${int(st.employees)} Beschäftigte, ` : ''}Lohnniveau <b>${esc(st.label)}</b> – ${st.extra ? `${st.extra > 0 ? 'kostet' : 'spart'} gegenüber Tarif etwa <b>${mio(Math.abs(st.extra))}</b> je Quartal` : 'keine Abweichung vom Tarif'}.</p>
-    <p class="muted small">Die Lohnsumme selbst führt das Spiel nicht getrennt; sie steckt im Gewinnniveau. Gezeigt wird, was das gewählte Lohnniveau gegenüber Tarif ausmacht.</p>`;
+    ${st.lohnQ != null ? `<p class="small" id="fdPayLohn">Lohnsumme der Belegschaft etwa <b>${mio(st.lohnQ)} je Quartal</b> <span class="muted">(Schätzung: ${int(st.employees)} Beschäftigte × etwa ${mio(st.lohnKopf)} Personalkosten je Kopf und Quartal${st.extra > 0 ? ', dazu der Aufschlag über Tarif' : ''})</span></p>` : ''}
+    <p class="muted small">Das Spiel führt die Lohnsumme nicht als eigenen Posten – sie steckt in „Material, Belegschaft und Verwaltung“ der Tageszahlen. Die Lohnsumme oben ist deshalb eine Schätzung; genau gerechnet wird, was das gewählte Lohnniveau gegenüber Tarif ausmacht.</p>`;
   const kpi = `<div class="kpis fd-pay-kpis">
-      <div><small>Führungsgehälter je Quartal</small><b>${mio(y.keys)}</b><small>${y.shareE != null ? `${pc(y.shareE)} des Gewinnniveaus (${mio(y.E)})` : 'Gewinnniveau noch offen'}</small></div>
+      <div><small>Führungsgehälter je Quartal</small><b>${mio(y.keys)}</b><small>${y.shareE != null ? `${pc(y.shareE)} des erwarteten Quartalsgewinns (${mio(y.E)})` : 'Quartalsgewinn noch offen'}</small></div>
       <div><small>Anteil am letzten Quartalsgewinn</small><b>${y.shareLast != null ? pc(y.shareLast) : '–'}</b><small>${y.lastE != null ? `${esc(y.lastLabel ?? '')}: ${sgnMio(y.lastE)}` : 'noch kein Quartalsbericht'}</small></div>
       <div><small>Personalkosten über Tarif je Quartal</small><b>${sgnMio(y.total)}</b><small>Führung ${mio(y.keys)} ${y.staff.extra >= 0 ? '+' : '−'} Lohnniveau ${mio(Math.abs(y.staff.extra))}</small></div></div>`;
   const candRow = (c) => `<tr id="fdPayCand-${esc(c.id)}"${c.hired ? ' class="fd-pay-hired"' : ''}><th scope="row"><b>${esc(c.name)}</b> ${stars(c.str)}${c.hired ? ' <span class="badge-s">eingestellt</span>' : ''}${c.cv?.text ? `<small class="block fd-cv">${esc(c.cv.text)}</small>` : ''}</th>
@@ -204,7 +205,7 @@ export function payCardHtml(f) {
         <td class="num" data-l="Wirkung je Quartal">${c.gross ? sFine(c.gross) : '–'}<small class="block muted">${c.gross ? 'plus ' : ''}${esc(c.extra)}</small></td>
         <td class="num ${c.net > 0 ? 'up' : c.net < 0 ? 'down' : ''}" data-l="netto je Quartal"><b>${sFine(c.net)}</b></td>
         <td data-l="Wechselbereitschaft">${c.talked ? esc(c.wbLabel ?? '–') : '<span class="muted">nach Gespräch</span>'}</td>
-        <td data-l="Antrittsgeld herein">${c.payback != null ? `nach etwa ${num(c.payback, c.payback < 10 ? 1 : 0)} Quartalen` : 'nicht über den Gewinn – nur über die Zusatzwirkung'}</td></tr>`;
+        <td data-l="Antrittsgeld herein">${c.payback != null ? `nach etwa ${num(c.payback, c.payback < 10 ? 1 : 0)} Quartalen` : c.net > 0 ? 'rechnet sich nicht (über zehn Jahre)' : 'nicht über den Gewinn – nur über die Zusatzwirkung'}</td></tr>`;
   const cands = f.isFounder && d.cands.length ? fold(`Bewerber im Vergleich <small class="muted">${int(d.cands.length)} Bewerbungen, Kosten gegen Wirkung</small>`, `
     <div class="scroll-x"><table class="mini-t fd-pay" id="fdPayCands"><caption class="sr">Bewerber je Stelle: Kosten gegen Wirkung je Quartal</caption>
       <thead><tr><th scope="col">Bewerbung</th><th scope="col">Schwerpunkt</th><th scope="col" class="num">Gehalt je Quartal</th><th scope="col" class="num">Antrittsgeld</th><th scope="col" class="num">Wirkung je Quartal</th><th scope="col" class="num">netto je Quartal</th><th scope="col">Wechsel&shy;bereitschaft</th><th scope="col">Antrittsgeld herein</th></tr></thead>
@@ -350,7 +351,7 @@ export function initFirmDepth({ run }) {
       // Lieferkette Stufe 2: Wege, Spediteur, Fuhrpark, Lager, Zahlungsziele
       const op = a.dataset.op;
       if (a.getAttribute('aria-pressed') === 'true') return;
-      if (op === 'mode') { if (await ask({ title: `${a.dataset.leglabel}: ${a.dataset.label}?`, text: `${a.dataset.note ? `${a.dataset.note}. ` : ''}Der Unterschied der Frachtkosten wirkt sofort und dauerhaft auf das Gewinnniveau; längere Wege binden mehr Kapital und können die Lieferquote senken.`, ok: 'Umstellen', cancel: 'Abbrechen' })) run('firmScLogistics', { op, leg: a.dataset.leg, mode: a.dataset.mode }, `${a.dataset.leglabel}: ${a.dataset.label}.`); }
+      if (op === 'mode') { if (await ask({ title: `${a.dataset.leglabel}: ${a.dataset.label}?`, text: `${a.dataset.note ? `${a.dataset.note}. ` : ''}${a.dataset.gain ? `Wirkung auf den Gewinn: ${a.dataset.gain} je Quartal, sofort und dauerhaft;` : 'Der Unterschied der Frachtkosten wirkt sofort und dauerhaft auf den Gewinn;'} längere Wege binden mehr Kapital und können die Lieferquote senken.`, ok: 'Umstellen', cancel: 'Abbrechen' })) run('firmScLogistics', { op, leg: a.dataset.leg, mode: a.dataset.mode }, `${a.dataset.leglabel}: ${a.dataset.label}.`); }
       else if (op === 'carrier') { if (await ask({ title: `Zu ${a.dataset.name} wechseln?`, text: `Der Wechsel kostet ${a.dataset.cost} aus dem Quartalsbudget. Preis und Zuverlässigkeit des neuen Spediteurs gelten ab sofort.`, ok: 'Wechseln', cancel: 'Abbrechen' })) run('firmScLogistics', { op, offer: a.dataset.offer }, `Gewechselt zu ${a.dataset.name}.`); }
       else if (op === 'fleet') {
         const on = a.dataset.on === 'true';

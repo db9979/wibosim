@@ -183,7 +183,7 @@ test('Startbonus: das erste Projekt einer neuen Firma läuft je Stufe kürzer, d
   } finally { Math.random = r; }
 });
 
-test('Bestehende Firmen (vor den Startprodukten): einmalig auf 2–3 Produkte aufgefüllt, ohne Sprung im Gewinnniveau', async () => {
+test('Bestehende Firmen (vor den Startprodukten): einmalig 2–3 Startprodukte dazu, ohne Sprung im Gewinnniveau', async () => {
   const g = new Game({ store: new Store(dir()) });
   const oldMax = settings.game.firmMaxPerSeason;
   settings.game.firmMaxPerSeason = 20;
@@ -204,8 +204,9 @@ test('Bestehende Firmen (vor den Startprodukten): einmalig auf 2–3 Produkte au
   const got = [a, b, c].map(({ pf, s }) => D.fillStarters(g.firm, pf, s));
   assert.equal(got[0].length, 3, 'ohne Produkte: drei (genug Kapital)');
   assert.equal(a.pf.products.length, 3);
-  assert.equal(got[1].length, 1, 'ein eigenes: eines dazu');
-  assert.ok(b.pf.products.some((x) => x.name === 'Eigenbau') && b.pf.products.length === 2, 'eigenes Produkt bleibt');
+  assert.equal(got[1].length, 2, 'ein eigenes, Mindestkapital: zwei Startprodukte dazu (wie eine Neugründung)');
+  assert.ok(b.pf.products.some((x) => x.name === 'Eigenbau') && b.pf.products.length === 3, 'eigenes Produkt bleibt');
+  assert.equal(b.pf.products.filter((x) => x.plan).length, 2);
   assert.equal(got[2].length, 0, 'volle Firma: nichts');
   assert.equal(c.pf.products.length, 4);
   [a, b, c].forEach(({ s }, i) => assert.deepEqual([s.fund.consensus, s.fund.bs.eq], before[i], 'Gewinnniveau und Kasse unverändert'));
@@ -245,4 +246,22 @@ test('Bestehende Firma: Öffnen richtet Startprodukte und Lieferkette sofort ein
     assert.equal(JSON.stringify(a.pf.sc.sup), sup, 'zweites Öffnen ändert nichts');
     assert.equal(a.pf.products.length, 3);
   } finally { settings.game.firmMaxPerSeason = oldMax; settings.game.firmScStage = oldSt; }
+});
+
+test('Altfirma mit Mindestkapital und drei eigenen Produkten: Startprodukte nur bis zur Höchstzahl', async () => {
+  const g = new Game({ store: new Store(dir()) });
+  const oldMax = settings.game.firmMaxPerSeason;
+  settings.game.firmMaxPerSeason = 20;
+  try {
+    const a = await startup(g, { capital: 25_000 });
+    a.pf.products = [0, 1, 2].map((i) => ({ ...a.pf.products[0], id: `e${i}`, name: `Eigen${i}`, code: `Eigen${i}`, plan: undefined }));
+    delete a.pf.startFill;
+    const got = D.fillStarters(g.firm, a.pf, a.s);
+    assert.equal(got.length, 1, 'eine Lücke bis zur Höchstzahl');
+    assert.equal(a.pf.products.length, R.PROD_MAX);
+    // Großes Kapital, ohne eigene Produkte: drei
+    const b = await startup(g, { capital: 60_000 });
+    b.pf.products = []; delete b.pf.startFill;
+    assert.equal(D.fillStarters(g.firm, b.pf, b.s).length, 3);
+  } finally { settings.game.firmMaxPerSeason = oldMax; }
 });

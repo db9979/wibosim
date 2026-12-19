@@ -280,6 +280,24 @@ function planK(F, pf, s, x) {
   const hold = SC.stockValue(F, pf, true) * rateNow(F, pf, x);
   return (pl.fr + pl.stoer + pl.verderb + hold) / E;
 }
+/**
+ * Nur Anzeige: Wirkung eines anderen Wegs auf den Gewinn in € je Quartal (wie restructure, ohne etwas zu ändern –
+ * Plan und Wege werden danach exakt wiederhergestellt)
+ */
+function modeGainE(F, pf, s, x, leg, mode) {
+  if (!s?.fund || !x.lplan || x.net.mode[leg] === mode) return 0;
+  const snap = { ...x.lplan }, old = x.net.mode;
+  try {
+    const k0 = planK(F, pf, s, x);
+    x.net.mode = { ...old, [leg]: mode };
+    const k1 = planK(F, pf, s, x);
+    return Math.round(-(k1 - k0) * Math.max(1, C.qE(s)));
+  } catch { return null; } finally {
+    x.net.mode = old;
+    for (const k of Object.keys(x.lplan)) delete x.lplan[k];
+    Object.assign(x.lplan, snap);
+  }
+}
 /** laufende Kosten (Lager, Fuhrpark) als Anteil am Gewinnniveau – nachführen wie firmops.syncRun */
 function runTarget(pf, x) {
   const sites = siteRegions(pf);
@@ -764,9 +782,9 @@ function logView(F, pf) {
     lg: {
       flows, werk: mainRegion(pf), store: storeOf(pf), storeLabel: SR.STORES[storeOf(pf)]?.label ?? '', promise: SR.promiseOf(pf.sector),
       otif: { q: x.otif.q, ref: x.otif.ref, now: a?.n ? r2((a.otif / a.n) * 100) : null, exp: x.lplan.otifExp, best: r2(x.otif.ref + SR.OTIF_BEST), hist: x.otif.hist ?? [], sat: r2(SR.otifInput(x.otif.q, x.otif.ref, Number(F.cfg.firmScOtifK ?? 0.4))) },
-      dev: dev ? { ab: Math.round(dev.ab), posten: dev.posten } : null, E: E != null ? Math.round(E) : null,
+      dev: dev ? { ab: Math.round(dev.ab), posten: dev.posten } : null, E: E != null ? Math.round(E) : null, rev: s?.fund ? C.revenueOf(s).q : null,
       plan: { fr: x.lplan.fr, stoer: x.lplan.stoer, verderb: x.lplan.verderb, ratio: x.lplan.ratio, co2: x.lplan.co2Ratio, esg: r2(SR.esgTransport(x.lplan.co2Ratio, Number(F.cfg.firmScEsgK ?? 6))) },
-      modes: Object.keys(SR.LEGS).map((leg) => ({ leg, label: SR.LEGS[leg], mode: x.net.mode[leg], std: SR.stdModes(pf.sector)[leg], lead: x.lplan.lead?.[leg] ?? 0, w: r4(x.lplan.w?.[leg] ?? 0), opts: flows ? legModes(pf, x, leg) : [] })).filter((m) => m.w > 0),
+      modes: Object.keys(SR.LEGS).map((leg) => ({ leg, label: SR.LEGS[leg], mode: x.net.mode[leg], std: SR.stdModes(pf.sector)[leg], lead: x.lplan.lead?.[leg] ?? 0, w: r4(x.lplan.w?.[leg] ?? 0), opts: flows ? legModes(pf, x, leg) : [], gain: flows ? Object.fromEntries(legModes(pf, x, leg).map((md) => [md, modeGainE(F, pf, s, x, leg, md)])) : {} })).filter((m) => m.w > 0),
       flowsMap: cur.flows.map((f) => ({ leg: f.leg, a: f.a, b: f.b, w: r4(f.w), mode: f.mode })),
       carrier: c && !x.fleet ? { id: c.id, name: c.name, npc: c.npc, rel: c.rel, sur: c.sur, warn: !!c.warn, out: !!c.out, offers: carrierOffers(F, pf, `w${pf.reports}`, 2).map((o) => ({ ...o, short: carrierShort(o) })) } : null,
       fleet: x.fleet ? { day: x.fleet.day, std: !!x.fleet.std } : null,

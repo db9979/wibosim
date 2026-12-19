@@ -11,6 +11,29 @@ export function mio(x) {
   if (a >= 1000) return `${s}${num(a / 1000, 0)} Tsd. €`;
   return `${s}${num(a, 0)} €`;
 }
+/** Gewinnniveau der angezeigten Firma in € je Quartal (erwarteter Quartalsgewinn, Server: firm.js levelE) */
+let LEVEL_E = 0;
+export const setLevelE = (x) => { LEVEL_E = Number.isFinite(x) && x > 0 ? x : 0; };
+export const levelE = () => LEVEL_E;
+/**
+ * Wirkung „k (Anteil) des Gewinnniveaus“ als Euro-Betrag je Quartal: k × E, Prozent klein dahinter.
+ * sign: mit Vorzeichen; per: Zusatz („je Quartal“); plain: ohne HTML (Rückfragen, title); E: andere Bezugsgröße.
+ */
+export function kEur(k, { sign = true, per = 'je Quartal', plain = false, pct: showPct = true, d = 1, E = LEVEL_E } = {}) {
+  if (!Number.isFinite(k)) return '–';
+  const p = `${sign ? (k > 0 ? '+' : k < 0 ? MINUS : '±') : k < 0 ? MINUS : ''}${num(Math.abs(k) * 100, d)} %`;
+  if (!(E > 0)) return p;
+  const x = k * E;
+  const eur = sign ? (x > 0 ? `+${mio(x)}` : x < 0 ? mio(x) : '±0 €') : mio(Math.abs(x));
+  const tail = showPct ? (plain ? ` (${p})` : ` <small class="muted">(${p})</small>`) : '';
+  return `${eur}${per ? ` ${per}` : ''}${tail}`;
+}
+/** Betrag im Verhältnis zum Quartalsumsatz („0,4 % vom Quartalsumsatz“) als kleiner Zusatz, leer ohne Umsatz */
+export function ofRev(v, rev) {
+  if (!Number.isFinite(v) || !(rev > 0)) return '';
+  const r = Math.abs(v) / rev;
+  return ` <span class="muted">(${r < 0.001 ? 'unter 0,1' : num(r * 100, r < 0.1 ? 1 : 0)} % vom Quartalsumsatz)</span>`;
+}
 /** Firmenbetrag mit Vorzeichen (+/−) */
 export const sMio = (x) => (Number.isFinite(x) ? (x > 0 ? `+${mio(x)}` : x < 0 ? mio(x) : '±0 €') : '–');
 /** Depot-Betrag (Spielerkonto) mit Kennzeichnung */
@@ -61,7 +84,7 @@ export function cashRowsHtml(c, reports = 0) {
   if (!rows.length && !rest) return `<p class="muted small">${head} keine Buchungen der Steuerung.</p>`;
   const row = (label, v) => `<div><dt>${esc(label)}</dt><dd class="num ${v >= 0 ? 'up' : 'down'}">${sMio(v)}</dd></div>`;
   const sum = (label, v) => (c.since != null ? `<div class="tot"><dt>${esc(label)}</dt><dd class="num">${mio(v)}</dd></div>` : '');
-  return `<h3 class="small">${head}</h3><dl class="fi-cash">${sum(reports ? 'Kasse nach dem letzten Bericht' : 'Kasse bei der Gründung', c.since)}${rows.map((r) => row(r.label, r.v)).join('')}${rest ? row('Übrige Buchungen (keiner Ursache zugeordnet)', rest) : ''}${sum('Kasse heute', c.now)}</dl>`;
+  return `<h3 class="small">${head}</h3><dl class="fi-cash">${sum(reports ? 'Kasse nach dem letzten Bericht' : 'Kasse bei der Gründung', c.since)}${rows.map((r) => row(r.label, r.v)).join('')}${rest ? (Number.isFinite(c.credit) && Math.abs(c.credit) >= 1000 ? `${row(c.credit >= 0 ? 'Kreditaufnahme (Verschuldungsziel)' : 'Tilgung von Krediten (Verschuldungsziel)', c.credit)}${Math.abs(rest - c.credit) >= 1000 ? row('Übrige Buchungen (keiner Ursache zugeordnet)', rest - c.credit) : ''}` : row('Übrige Buchungen (keiner Ursache zugeordnet)', rest)) : ''}${sum('Kasse heute', c.now)}</dl>`;
 }
 
 export const help = (text, label = 'So funktioniert es') => `<details class="firm-help"><summary><span class="firm-help-q" aria-hidden="true">?</span> ${esc(label)}</summary><p class="small">${text}</p></details>`;

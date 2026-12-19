@@ -101,13 +101,14 @@ export function quarterMargin(s, label, { noise = null, macro = null } = {}) {
 }
 
 /**
- * Umsatz (Mio. €) aus dem erwarteten Gewinn je Aktie des Quartals (ref) und der Marge. Ohne positive Erwartung
+ * Umsatz (Mio. €, eine Nachkommastelle) aus dem erwarteten Gewinn je Aktie des Quartals (ref) und der Marge. Ohne positive Erwartung
  * (z. B. Verlustquartale alter Spielstände) dient der Betrag des Gewinns als Maßstab; null, wenn beides fehlt.
  */
 export function deriveRevenue(s, ref, eps, label, opt = {}) {
   const base = ref > 0 ? ref : Math.abs(eps ?? 0);
   if (!(base > 0) || !(s.shares > 0)) return null;
-  return Math.round((base * s.shares) / quarterMargin(s, label, opt) / 1e6);
+  // auf 0,1 Mio. € (früher volle Mio. – kleine Firmen zeigten dann 0 oder springende Umsätze)
+  return Math.round((base * s.shares) / quarterMargin(s, label, opt) / 1e5) / 10;
 }
 
 /**

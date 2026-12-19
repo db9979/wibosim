@@ -3,7 +3,7 @@
 // Gegenangeboten (Kundenbrief), Vertriebswegen und Forderungen (offen, Bonität, Absicherung). Die Regeln stehen auf dem
 // Server (firmsales.js, salesrules.js).
 import { esc, int, num, plural } from './util.js';
-import { mio } from './firmfmt.js';
+import { mio, sMio, ofRev } from './firmfmt.js';
 import { areaDis, areaNote } from './firmroles.js';   // Stufe 4: Zuständigkeiten im Gründerteam
 
 const POSTEN = { menge: 'Menge', rabatt: 'Rabatte', forderungen: 'Zahlungsziele und Ausfälle', ausfall: 'Ausfälle im Stammgeschäft' };
@@ -11,11 +11,6 @@ const LV = ['aus', 'wenig', 'mittel', 'viel'];
 const STAGE = { anfrage: 'Anfrage', angebot: 'Angebot', verhandlung: 'Gegenangebot' };
 const OUT = { abschluss: 'Abschluss', verloren: 'kein Abschluss', abgelehnt: 'abgelehnt' };
 const pctP = (v, d = 0) => (Number.isFinite(v) ? `${num(v * 100, d)} %` : '–');
-function ofE(v, E) {
-  if (!Number.isFinite(v) || !(E > 0)) return '';
-  const r = Math.abs(v) / E;
-  return ` <span class="muted">(${r < 0.001 ? 'unter 0,1' : num(r * 100, r < 0.1 ? 1 : 0)} % des Quartalsgewinns)</span>`;
-}
 const decOf = (sc) => (sc?.dec ?? []).filter((d) => d.area === 'vertrieb');
 
 /** Kopf: Trichter des Quartals, Abweichung gegenüber Plan, Autopilot */
@@ -23,7 +18,7 @@ function headHtml(f, sl, sc) {
   const fu = sl.funnel;
   const dev = sl.dev;
   const top = (dev?.posten ?? []).filter((p) => Math.abs(p.ab) >= 1).sort((a, c) => Math.abs(c.ab) - Math.abs(a.ab)).slice(0, 2);
-  const devTxt = dev ? `${Math.abs(dev.ab) < 1 ? '<b>genau im Plan</b>' : dev.ab > 0 ? `<b class="up">${mio(dev.ab)} über Plan</b>` : `<b class="down">${mio(-dev.ab)} unter Plan</b>`}${ofE(dev.ab, sl.E)}${top.length ? ` <span class="muted">(davon ${top.map((p) => `${POSTEN[p.k] ?? p.k} ${p.ab >= 0 ? '+' : '−'}${mio(Math.abs(p.ab))}`).join(', ')})</span>` : ''}` : '<span class="muted">noch keine Zahlen in diesem Quartal</span>';
+  const devTxt = dev ? `${Math.abs(dev.ab) < 1 ? '<b>genau im Plan</b>' : dev.ab > 0 ? `<b class="up">${mio(dev.ab)} über Plan</b>` : `<b class="down">${mio(-dev.ab)} unter Plan</b>`}${ofRev(dev.ab, sl.rev)}${top.length ? ` <span class="muted">(davon ${top.map((p) => `${POSTEN[p.k] ?? p.k} ${p.ab >= 0 ? '+' : '−'}${mio(Math.abs(p.ab))}`).join(', ')})</span>` : ''}` : '<span class="muted">noch keine Zahlen in diesem Quartal</span>';
   const mode = sc.auto?.vertrieb ?? 'vorschlag';
   const dis = areaDis(f, 'vertrieb');
   const step = (l, v) => `<div><small>${esc(l)}</small><b>${int(v)}</b></div>`;
@@ -64,7 +59,7 @@ function chanHtml(f, sl) {
       <div class="sc-chips" role="group" aria-label="Weg ${esc(c.label)}">${LV.map((l, i) => `<button type="button" class="chip${i === (c.next ?? c.lv) ? ' on' : ''}" data-act="firmScSales" data-op="chan" data-chan="${esc(c.id)}" data-lv="${i}" data-label="${esc(`${c.label}: ${l}`)}" aria-pressed="${i === (c.next ?? c.lv)}"${dis}>${esc(l)}</button>`).join('')}</div>
     </li>`).join('');
   return `<ul class="sc-ins sl-chan">${rows}</ul>
-    <p class="small muted">${pending ? '<b>Umstellung vorgemerkt</b> – gilt ab dem nächsten Quartalsbericht. ' : ''}Wirkung der Wege auf das Gewinnniveau derzeit ${sl.chanLvl >= 0 ? '+' : '−'}${num(Math.abs(sl.chanLvl) * 100, 2)} % · mittleres Zahlungsziel ${int(Math.round(sl.dso))} Tage.</p>`;
+    <p class="small muted">${pending ? '<b>Umstellung vorgemerkt</b> – gilt ab dem nächsten Quartalsbericht. ' : ''}Wirkung der Wege auf den Gewinn derzeit ${sl.E > 0 ? `${sMio(sl.chanLvl * sl.E)} je Quartal <span>(${sl.chanLvl >= 0 ? '+' : '−'}${num(Math.abs(sl.chanLvl) * 100, 2)} %)</span>` : `${sl.chanLvl >= 0 ? '+' : '−'}${num(Math.abs(sl.chanLvl) * 100, 2)} %`} · mittleres Zahlungsziel ${int(Math.round(sl.dso))} Tage.</p>`;
 }
 /** Forderungen: offen, Bonität, Absicherung (keine, Kreditversicherung, Factoring) */
 function arHtml(f, sl) {
@@ -77,7 +72,8 @@ function arHtml(f, sl) {
     factoring: `Gebühr ${ar.fee.factoring != null ? num(ar.fee.factoring * 100, 2) : '–'} % je Quartal: Forderungen gehen sofort in die Kasse, keine Ausfälle; im Mittel etwas teurer.`,
   };
   const items = (ar.items ?? []).map((it) => `<li><span><b>${esc(it.name)}</b> <small class="muted">${int(it.t)} T.${it.rating ? ` · Bonität ${esc(it.rating)}` : ''} · fällig Tag ${int(it.due)}</small></span><span>${mio(it.amt)}</span></li>`).join('');
-  return `<p class="small">Offene Forderungen aus Abschlüssen: <b>${mio(ar.open)}</b> (${int(ar.n)})${ar.late ? ` · <b class="down">${int(ar.late)} überfällig</b>` : ''} · Stammgeschäft im Risiko ${mio(ar.pool)}</p>
+  return `<p class="small">Offene Forderungen aus einzelnen Abschlüssen: <b>${mio(ar.open)}</b> (${int(ar.n)})${ar.late ? ` · <b class="down">${int(ar.late)} überfällig</b>` : ''} · Forderungen aus dem Stammgeschäft (Ausfallrisiko) ${mio(ar.pool)}</p>
+    <p class="small muted">Das ist der Teil der Forderungen, den der Vertrieb einzeln führt. Alle Forderungen der Firma zusammen (Stammgeschäft eingerechnet) stehen unter „Logistik → Kapitalbindung“.</p>
     ${items ? `<details class="sc-offers"><summary class="small">Größte offene Posten</summary><ul>${items}</ul></details>` : ''}
     <div class="sc-chips" role="group" aria-label="Absicherung der Forderungen">${Object.entries(ar.modes).map(([k, l]) => `<button type="button" class="chip${k === sel ? ' on' : ''}" data-act="firmScSales" data-op="ar" data-mode="${esc(k)}" data-label="${esc(l)}" data-note="${esc(NOTE[k] ?? '')}" aria-pressed="${k === sel}"${dis}>${esc(l)}</button>`).join('')}</div>
     <p class="small muted">${esc(NOTE[sel] ?? '')}${ar.next ? ' Gilt ab dem nächsten Quartalsbericht.' : ''}</p>`;

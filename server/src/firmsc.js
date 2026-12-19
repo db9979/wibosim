@@ -1152,7 +1152,7 @@ function buyView(F, pf) {
   }));
   return {
     amp, ampText: amp === 'rot' ? 'Produktion gedrosselt' : amp === 'gelb' ? 'Störung, durch Bestand und Ersatz gedeckt' : 'alles geliefert',
-    dev: dev ? { ab: Math.round(dev.ab), posten: dev.posten } : null, E: s?.fund ? Math.round(C.qE(s)) : null,
+    dev: dev ? { ab: Math.round(dev.ab), posten: dev.posten } : null, E: s?.fund ? Math.round(C.qE(s)) : null, rev: s?.fund ? C.revenueOf(s).q : null,
     inputs,
     sups: x.sup.map((y) => ({
       id: y.id, name: y.name, npc: y.npc ?? null, region: y.region, regionLabel: R.REGIONS[y.region]?.label ?? y.region, rel: y.rel, qual: y.qual, sur: y.sur,
@@ -1268,8 +1268,11 @@ registerTodo('firmsc', (g, p, ctx) => {
     // Logistik (Stufe 2): Unwetter und Streik heute (Abschnitt 5.12), Warnhinweis zum Spediteur im Blick
     // Vertrieb (Stufe 3): Angebot und Gegenangebot heute (Abschnitt 6.10)
     const group = d.kind === 'warnung' || d.kind === 'spedwarn' ? 'watch' : d.area === 'logistik' || d.area === 'vertrieb' ? 'today' : SR.prioOf(d.kind) === 0 ? 'urgent' : 'today';
+    // Vertrieb: Betrag der Anfrage nennen (Listenwert und erwarteter Deckungsbeitrag nach Forderungskosten)
+    const L = d.area === 'vertrieb' ? (pf.sc.pipe ?? []).find((y) => y.id === d.ref) : null;
+    const amt = L?.plan ? ` Listenwert ${fmtE(L.R)}, erwarteter Deckungsbeitrag ${fmtE((L.plan.db ?? 0) - (L.plan.ar ?? 0))}.` : '';
     return { id: `firm-sc-${d.id}`, group, icon: 'alarm', title: `${pf.name}: ${d.title}`,
-      detail: `${SR.AREAS[d.area] ?? 'Lieferkette'} – Empfehlung „${d.opts.find((o) => o.id === d.rec)?.label ?? '–'}“ gilt ${left <= 0 ? 'ab morgen' : `nach ${left} Handelstag${left === 1 ? '' : 'en'}`}.`,
+      detail: `${SR.AREAS[d.area] ?? 'Lieferkette'}${amt ? ` –${amt}` : ''} – Empfehlung „${d.opts.find((o) => o.id === d.rec)?.label ?? '–'}“ gilt ${left <= 0 ? 'ab morgen' : `nach ${left} Handelstag${left === 1 ? '' : 'en'}`}.`,
       deadline: ctx.dayStart(Math.max(0, left)), target: { view: 'gruender', area: d.area === 'einkauf' ? 'geschaeft/einkauf' : d.area === 'logistik' ? 'geschaeft/logistik' : d.area === 'vertrieb' ? 'geschaeft/vertrieb' : 'geschaeft/produkte' } };
   });
   return out;

@@ -5,7 +5,7 @@ import { request } from './net.js';
 import { toast, ask } from './ui.js';
 import { S, changed } from './state.js';
 import { esc, int, num, player, plural } from './util.js';
-import { card, help } from './firmfmt.js';
+import { card, help, mio, kEur, levelE } from './firmfmt.js';
 import { dayLbl } from './days.js';
 
 const pctK = (k) => `${num(k * 100, 2)} %`;
@@ -55,8 +55,8 @@ function supplyHtml(n) {
   const rows = x.rows.length ? `<ul class="firm-dec">${x.rows.map((r) => `<li>Ihr ${esc(ROLE[r.role] ?? r.role)} <b>${esc(r.partner)}</b>${r.partnerSector ? ` (${esc(r.partnerSector)})` : ''} – ${r.chain ? '<span class="badge-s earn">Lieferkette</span>' : '<span class="badge-s">ohne Lieferkette</span>'} · noch ${int(r.left)} ${plural(r.left, 'Quartal', 'Quartale')}${r.beyondSeason ? ' · läuft über die Saison hinaus' : ''}</li>`).join('')}</ul>` : '<p class="muted small">Keine Lieferverträge. Vorschläge macht ihr oben unter „Partner“.</p>';
   const hit = x.hit ? `<p class="small down">Ausfall durch die Insolvenz von ${esc(x.hit.from)} (${esc(dayLbl(x.hit.day, { year: false }))}).</p>` : '';
   return card('fnet-netz', 'Liefernetz', `${rows}
-    <p class="small">Aufschlag aus passenden Lieferketten: <b>${pctK(x.bonus)}</b> aufs Gewinnniveau (höchstens ${pctK(x.max)}).</p>${hit}
-    ${help(`Passen die Branchen entlang der Lieferketten Wiboriens (zum Beispiel Energie an Industrie), wirkt ein Liefervertrag stärker: ein kleiner Aufschlag aufs Gewinnniveau beider Seiten und beim Lieferanten Umsatz aus den Lieferungen (höchstens ${int(x.revPct)} % des Quartalsumsatzes). Verträge laufen über den Saisonwechsel weiter. Wird ein Partner insolvent, kostet der Ausfall höchstens ${num(x.hitCap, 1)} % des Eigenkapitals.`, 'Lieferketten')}`);
+    <p class="small">Aufschlag aus passenden Lieferketten: <b>${kEur(x.bonus, { d: 2 })}</b>${levelE() ? ` (höchstens ${mio(x.max * levelE())} je Quartal)` : ` (höchstens ${pctK(x.max)})`}.</p>${hit}
+    ${help(`Passen die Branchen entlang der Lieferketten Wiboriens (zum Beispiel Energie an Industrie), wirkt ein Liefervertrag stärker: ein kleiner Aufschlag auf den Gewinn beider Seiten und beim Lieferanten Umsatz aus den Lieferungen (höchstens ${int(x.revPct)} % des Quartalsumsatzes). Verträge laufen über den Saisonwechsel weiter. Wird ein Partner insolvent, kostet der Ausfall höchstens ${x.hitCapE ? `${mio(x.hitCapE)} (${num(x.hitCap, 1)} % des Eigenkapitals)` : `${num(x.hitCap, 1)} % des Eigenkapitals`}.`, 'Lieferketten')}`);
 }
 
 // ================================================================ Öffentliche Firmenansicht

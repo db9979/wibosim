@@ -635,6 +635,54 @@ export class Firms {
     return this.view(p);
   }
 
+  /**
+   * Erwartete Wirkung jeder Wahl der Vorstandssitzung in € (nur Anzeige, gleiche Formeln wie board()): Gewinnniveau je
+   * Quartal (lvl), einmalige Umbaukosten (once), Wachstum je Jahr (g, Anteil), beim Verschuldungsziel Kreditaufnahme bzw.
+   * Tilgung (credit) und Zinsen je Quartal (int), bei der Prognose das angekündigte operative Ergebnis und je Aktie.
+   */
+  boardFx(pf, s = this.stockOf(pf)) {
+    const f = s?.fund;
+    if (!f || !pf.levers) return null;
+    const E = C.qE(s), l = pf.levers, out = {};
+    const shares = Math.max(1, s.shares ?? 1);
+    const g0 = M.boostOf(l, { rd: pf.rd ?? 1, expanded: !!pf.expanded });
+    const one = (k, id) => {
+      const nx = { ...l, [k]: id };
+      const o = { lvl: Math.round(E * (M.levelOf(nx) / M.levelOf(l) - 1)), g: Math.round((M.boostOf(nx, { rd: pf.rd ?? 1, expanded: !!pf.expanded }) - g0) * 10000) / 10000, once: 0 };
+      if ((k === 'price' || k === 'focus') && id !== l[k]) o.once = -Math.round(E * M.SWITCH_COST * (M.levelOf(nx) / M.levelOf(l)));
+      if (k === 'focus' && id === 'effizienz' && l.focus !== 'effizienz') o.strike = Math.round(E * M.STRIKE_COST);
+      return o;
+    };
+    for (const [k, t] of [['price', M.PRICE], ['invest', M.INVEST], ['focus', M.FOCUS]]) for (const id of Object.keys(t)) out[`${k}:${id}`] = one(k, id);
+    const b = f.bs;
+    for (const id of M.DEBT_ORDER) {
+      const o = { lvl: 0, g: Math.round(((M.DEBT[id]?.boost ?? 0) - (M.DEBT[l.debt]?.boost ?? 0)) * 10000) / 10000, once: 0 };
+      if (b && !b.bank && id !== l.debt) {
+        const e = Math.max(0, (b.ebitdaQ ?? []).reduce((a, x) => a + x, 0));
+        const nd = b.nd + (M.DEBT[id].levT * e - b.nd) * 0.5;
+        const cash = Math.max(b.cashK * e, -nd + 0.05 * e, 0);
+        const debt = Math.max(0, nd + cash);
+        o.credit = Math.round(debt - b.debt);
+        o.int = Math.round(((debt - b.debt) * (b.kd ?? 0.035)) / 4);
+        o.debtAfter = Math.round(debt);
+        o.ndAfter = Math.round(nd);
+      }
+      out[`debt:${id}`] = o;
+    }
+    if (!pf.expanded) for (const n of M.neighbors(pf.sector)) out[`expand:${n}`] = { lvl: 0, g: M.EXPAND_BOOST, once: -Math.round(E * M.EXPAND_COST) };
+    // Prognose: der Konsens (E) enthält die bisherige Prognose (pf.guideB); angekündigt wird wahre Erwartung × (1 + neue Prognose)
+    const trueE = E / (1 + (pf.guideB ?? 0));
+    for (const id of Object.keys(M.GUIDE)) { const op = trueE * (1 + M.biasOf(id, pf.trust)); out[`guidance:${id}`] = { op: Math.round(op), eps: Math.round((op / shares) * 100) / 100 }; }
+    if (pf.status === 'listed') {
+      for (const p of M.PAYOUTS) out[`payout:${p}`] = { div: Math.round(E * p), g: Math.round(M.PAYOUT_BOOST * ((l.payout ?? 0) - p) * 10000) / 10000 };
+      let bbK = 0;
+      try { bbK = this.#buybackK(pf, s); } catch { bbK = 0; }
+      out['capital:rueckkauf'] = { k: bbK, cost: Math.round(s.shares * bbK * s.last * 1.02) };
+      out['capital:kapitalerhoehung'] = { k: M.CI_K, proceeds: Math.round(s.shares * M.CI_K * s.last * (1 - M.CI_DISC)), dil: Math.round((1 - (1 + M.CI_K * (1 - M.CI_DISC)) / (1 + M.CI_K)) * 10000) / 10000 };
+    }
+    return { E: Math.round(E), trueE: Math.round(trueE), shares, fx: out };
+  }
+
   /** Prognose-Anteil des Abstands Konsens zur wahren Erwartung setzen (pf.guideB); Ad-hoc und Insider bleiben erhalten */
   #setBias(pf, f, nb) {
     const ob = pf.guideB ?? f.gbias ?? 0;
@@ -1533,7 +1581,7 @@ export class Firms {
       notices: (pf.notices ?? []).slice(0, 6).map((n) => ({ day: n.day, kind: n.kind, text: n.text, fine: n.fine ?? 0 })),
       lobby: (pf.lobby ?? []).slice(0, 6).map((l) => ({ day: l.day, title: l.title, dir: l.dir, cost: l.cost })),
       scandals: pf.scandals ?? 0, reputation: Math.round(pf.rep ?? 60), refused: pf.refused ?? 0, payTotal: pf.payTotal ?? 0,
-      lastAgm: pf.lastAgm ?? null, coverage: pf.coverage ?? null, rank: rank ? { rank: rank.rank, score: rank.score, tsr: rank.tsr, of: rows.length, gap: ahead ? Math.max(1, ahead.score - rank.score) : null, ahead: ahead ? { name: ahead.name, founder: ahead.founder } : null } : null,
+      lastAgm: pf.lastAgm ?? null, coverage: pf.coverage ? { ...pf.coverage, why: [...(pf.coverage.why ?? []).filter((w) => !/^Bonität /.test(w)), ...(s?.fund?.cr ? [`Bonität ${RATINGS[s.fund.cr.n]}`] : [])] } : null, rank: rank ? { rank: rank.rank, score: rank.score, tsr: rank.tsr, of: rows.length, gap: ahead ? Math.max(1, ahead.score - rank.score) : null, ahead: ahead ? { name: ahead.name, founder: ahead.founder } : null } : null,
       tsr: listed ? G.tsrOf(pf, s) : null, rival: !!this.g.players.get(pf.owner)?.rival,
     };
   }
@@ -1615,11 +1663,14 @@ export class Firms {
       levers: pf.levers, expanded: pf.expanded, neighbors: M.neighbors(pf.sector),
       // Anzeigenamen der Nachbarbranchen (Auswahl „Expansion“) – Branchen ohne Gründungsprofil fehlen im Katalog
       sectorNames: Object.fromEntries([...M.neighbors(pf.sector), pf.expanded].filter(Boolean).map((k) => [k, SECTORS[k]?.name ?? k])),
-      board: { open: this.boardOpen(pf), lastDay: pf.boardDay ?? null, reports: pf.reports },
+      board: { open: this.boardOpen(pf), lastDay: pf.boardDay ?? null, reports: pf.reports, fx: pf.owner === p.id ? this.boardFx(pf, s) : null },
       nextReportIn: f ? f.nextEarningsDay - g.day : null, reports: pf.reports,
       quarters, balance: m ? { equity: m.eq, cash: m.cash ?? null, debt: m.debt, netDebt: m.nd ?? null, lev: Number.isFinite(m.lev) ? m.lev : null, ebitda: m.ebitda ?? null } : null,
       rating: f?.cr ? RATINGS[f.cr.n] : null, outlook: f?.cr?.outlook ?? null, growth: f?.g ?? null, rd: pf.rd, shares: s?.shares ?? 0,
       employees: s?.employees ?? null, consensus: f?.consensus ?? null, streak: f ? streakText(f) : '',
+      // Gewinnniveau in € je Quartal (erwarteter Quartalsgewinn): Bezugsgröße, um Wirkungen „in % des Gewinnniveaus“ als € zu zeigen
+      levelE: f ? Math.round(C.qE(s)) : null,
+      lobbyCost: f ? Math.round(M.LOBBY_COST * Math.max(0, f.bs?.eq ?? 0)) : null,
       valuation: val, ipoCheck: !listed && pf.status === 'startup' ? this.ipoCheck(pf) : null, ipo: pf.ipo ?? null,
       listedInfo: listed && s ? { last: s.last, mcap: s.last * s.shares, ipoPrice: pf.ipoPrice, ipoDay: pf.ipoDay, lockUntil: pf.lockUntil, payoutNow: payoutNow(s), eps: epsTTM(f), groupPct: this.groupShares(pf) / s.shares, analysts: f.analysts ? { target: f.analysts.target, buy: f.analysts.buy, hold: f.analysts.hold, sell: f.analysts.sell } : null } : null,
       window: { open: !window, why: window, used, max: listed && s ? Math.floor(((this.cfg.firmDealMaxPct ?? 2) / 100) * s.shares) : 0, sellPx: listed && s ? r2(s.last * (1 - DEAL_DISC)) : null, buyPx: listed && s ? r2(s.last * (1 + DEAL_DISC)) : null },

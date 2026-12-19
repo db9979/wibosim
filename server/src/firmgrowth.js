@@ -633,7 +633,7 @@ export function view(F, pf, p) {
     on: on(F), tier: x.tier, shown: tierOf(F, pf), label: TIERS[tierOf(F, pf)].label,
     tiers: TIERS.map((y, i) => ({ id: y.id, label: y.label, opens: y.opens, reached: i <= x.tier || (i === 3 && tierOf(F, pf) === 3), season: x.since[i] ?? null })),
     next: nextTier ? { label: TIERS[nextTier].label, checks: tierChecks(F, pf, s, nextTier) } : null,
-    revenue: annualRevenue(s), value: Math.round(valueOf(pf, s)), seasons: seasonsOld(F, pf),
+    revenue: annualRevenue(s), revN: C.revenueOf(s).n, value: Math.round(valueOf(pf, s)), seasons: seasonsOld(F, pf),
     long: longView(F, pf, s),
     kinds: Object.entries(LONG).map(([id, L]) => ({ id, label: L.label, text: L.text, tier: TIERS[L.tier].label, need: L.need, cost: L.abroad ? null : costOf(F, pf, s, id), run: Math.round(L.run * qE(s)), delay: r2(delayP(F, pf, id)), k: L.k, g: L.g, pre: LONG_PRE, abroad: !!L.abroad, why: L.abroad ? whyNot(F, pf, s, id).filter((w) => !/Land/.test(w))[0] ?? null : whyNot(F, pf, s, id)[0] ?? null })),
     credit: { fee: LONG_CREDIT.fee, why: creditWhy(F, pf, s)[0] ?? null, free: Math.max(0, Math.round((P.budget(F, pf, s).limit ?? 0) - (P.budget(F, pf, s).used ?? 0))) },

@@ -3,7 +3,7 @@
 import { ask } from './ui.js';
 import { esc, int } from './util.js';
 import { icon } from './icons.js';
-import { mio } from './firmfmt.js';
+import { mio, kEur } from './firmfmt.js';
 import { clsPickHtml, pickedCls } from './firmsc.js';   // Lieferkette: Preisklasse vor der Markteinführung
 
 const card = (title, body, extra = '') => `<div class="card"${extra}><h2 class="card-h">${title}</h2><div class="body">${body}</div></div>`;
@@ -43,9 +43,9 @@ export function anlassHtml(f, top = false) {
   const opts = a.options.map((o) => {
     const parts = [];
     if (o.cost) parts.push(`sofort ${mio(o.cost)}`);
-    if (o.level) parts.push(`Gewinnniveau ${o.level > 0 ? '+' : '−'}${Math.abs(o.level * 100).toLocaleString('de-DE', { maximumFractionDigits: 1 })} % dauerhaft`);
+    if (o.level) parts.push(`Gewinn ${kEur(o.level, { plain: true, per: 'je Quartal, dauerhaft' })}`);
     if (o.mood) parts.push(`Stimmung ${o.mood > 0 ? '+' : '−'}${int(Math.abs(o.mood))}`);
-    for (const l of o.later ?? []) if (l.v || l.level) parts.push(`${pc(l.p)}: ${l.v ? `${signed(l.v)} beim nächsten Bericht` : `Gewinnniveau ${(l.level * 100).toLocaleString('de-DE', { maximumFractionDigits: 1 })} %`}`);
+    for (const l of o.later ?? []) if (l.v || l.level) parts.push(`${pc(l.p)}: ${l.v ? `${signed(l.v)} beim nächsten Bericht` : `Gewinn ${kEur(l.level, { plain: true, per: 'je Quartal, dauerhaft' })}`}`);
     return `<button type="button" class="firm-opt${o.def ? ' worst' : ''}" data-act="firmAnlassOpt" data-opt="${esc(o.id)}" data-label="${esc(o.label)}"${dis(f)}>
       <b>${esc(o.label)}</b><span>${esc(o.short)}</span><small>${parts.length ? esc(parts.join(' · ')) : 'keine Kosten, kein Ertrag'} · im Mittel ${signed(o.ev)}${o.sd ? `, Streuung ± ${mio(o.sd)}` : ', sicher'}${o.def ? ' · gilt ohne Entscheidung' : ''}</small></button>`;
   }).join('');
@@ -67,10 +67,10 @@ export function bankHtml(f) {
   const insts = (r.insts ?? []).filter((x) => x.share > 0.001).map((x) => `<li>${esc(x.label)}: Anteil am Geschäft ${pc(x.share)}, abgesichert ${pc(x.cover)}${x.hit ? ` – ein deutlicher Schock kostet etwa ${mio(x.hit)}` : ''}</li>`).join('');
   return card(`Bank und Risiko${r.talk ? ' <span class="badge-s halt">Bankgespräch</span>' : ''}`, `
     ${r.talk ? `<p><b>Die Bank verlangt eine Antwort bis Handelstag ${int(r.talk.due)}</b> (noch ${int(Math.max(0, r.talk.left))} Handelstag${r.talk.left === 1 ? '' : 'e'}): ${esc((r.talk.reasons ?? []).join(', '))}. Ohne Antwort kündigt sie den Kredit; ein weiterer Bruch danach bedeutet die Insolvenz.</p>${talk}` : ''}
-    <p class="small">Kreditauflagen: <b>${esc(COV_TXT[c.state] ?? '–')}</b> · Verschuldung ${fx(c.lev)}-faches EBITDA${L ? ` (Grenze ${fx(L.lev)}, Vorwarnung ab ${fx(L.warnLev)})` : ''} · Zinsdeckung ${fx(c.icr)}${L ? ` (mindestens ${fx(L.icr)})` : ''} · Note ${esc(c.rating ?? '–')}${L ? ` (Grenze ${esc(L.n)})` : ''}.</p>
+    <p class="small">Kreditauflagen: <b>${esc(COV_TXT[c.state] ?? '–')}</b> · ${c.lev != null && c.lev < 0 ? `Nettokasse ${r.nd != null ? mio(-r.nd) : ''} (keine Nettoschulden)${L ? ` – Grenze ${fx(L.lev)}-faches EBITDA an Nettoschulden` : ''}` : `Verschuldung ${fx(c.lev)}-faches EBITDA${r.nd != null && r.nd > 0 ? ` (Nettoschulden ${mio(r.nd)})` : ''}${L ? ` (Grenze ${fx(L.lev)}, Vorwarnung ab ${fx(L.warnLev)})` : ''}`} · Zinsdeckung ${fx(c.icr)}${L ? ` (mindestens ${fx(L.icr)})` : ''} · Note ${esc(c.rating ?? '–')}${L ? ` (Grenze ${esc(L.n)})` : ''}.</p>
     <p class="small muted">Unterhalb von BBB kostet jede Notenstufe Zinsaufschlag auf die Nettoschulden${r.nextFee ? ` – beim nächsten Bericht etwa ${mio(r.nextFee)}` : ''}${r.interest ? `; bisher ${mio(r.interest)}` : ''}. ${r.waivers ? `Die Bank hat ${int(r.waivers)}-mal verzichtet (höchstens zweimal). ` : ''}${r.called ? '<b>Die Bank hat gekündigt</b> – ein weiterer Bruch in den nächsten Berichten bedeutet die Insolvenz.' : ''}</p>
     <h3 class="h4">Preisrisiko</h3>
-    <p class="small">Seltene Preisschocks (je Rohstoff und Dollar etwa ${pc(r.shockP)} je Quartal) treffen alle Firmen zugleich – nur den nicht abgesicherten Teil. Offenes Risiko: <b>${mio(r.openE)}</b> bei einem einfachen Schock${r.adj ? `, das kostet <b>${(r.adj).toLocaleString('de-DE', { maximumFractionDigits: 1 })} Notenstufen</b>` : ''}${r.valueK ? ` und ${pc(r.valueK)} Bewertung` : ''}. Schwankende Gewinne senken den Multiple ebenfalls (Streuung zuletzt ${pc(r.vol)}).</p>
+    <p class="small">Seltene Preisschocks (je Rohstoff und Dollar etwa ${pc(r.shockP)} je Quartal) treffen alle Firmen zugleich – nur den nicht abgesicherten Teil. Offenes Risiko: <b>${mio(r.openE)}</b> bei einem einfachen Schock${r.adj ? `, das kostet <b>${(r.adj).toLocaleString('de-DE', { maximumFractionDigits: 1 })} Notenstufen</b>` : ''}${r.valueK ? ` und ${r.valueE ? `etwa ${mio(r.valueE)} Firmenwert (${pc(r.valueK)})` : `${pc(r.valueK)} Bewertung`}` : ''}. Schwankende Gewinne senken den Multiple ebenfalls (Streuung zuletzt ${pc(r.vol)}).</p>
     ${insts ? `<ul class="small">${insts}</ul>` : ''}
     ${r.last ? `<p class="small muted">Letzter Schock (${esc(r.last.inst)}, Tag ${int(r.last.day)}): ${mio(r.last.hit)} Schaden${r.last.saved ? `, ${mio(r.last.saved)} abgesichert` : ''}.</p>` : ''}
     ${r.log?.length ? `<ul class="small firm-dec">${r.log.slice(0, 4).map((x) => `<li>Tag ${int(x.day)}: ${esc(x.what)}</li>`).join('')}</ul>` : ''}`, ' id="firmBankCard"');

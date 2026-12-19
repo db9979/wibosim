@@ -224,7 +224,7 @@ export function view(F, pf, s) {
   const rev = markets.reduce((a, m) => a + m.rev, 0);
   return {
     on: on(F), max: maxMarkets(F), minReports: AB.minReports, canEnter: (pf.reports ?? 0) >= AB.minReports && ab.markets.length < maxMarkets(F) && ab.enterQ !== pf.reports,
-    markets, foreignShare: r2((rev / (1 + rev)) * 1000) / 1000, pressure: r2(tariffPressure(F)), log: ab.log.slice(0, 8),
+    markets, foreignShare: r2((rev / (1 + rev)) * 1000) / 1000, revQ: s?.fund ? C.revenueOf(s).q : null, pressure: r2(tariffPressure(F)), log: ab.log.slice(0, 8),
     countries: Object.entries(COUNTRIES).map(([id, c]) => {
       const gone = ab.left.find((x) => x.id === id);
       const evK = gainOf(c.size);

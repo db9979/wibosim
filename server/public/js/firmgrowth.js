@@ -5,7 +5,7 @@ import { ask } from './ui.js';
 import { esc, int, frac } from './util.js';
 import { dayLbl } from './days.js';
 import { icon } from './icons.js';
-import { mio, card, help } from './firmfmt.js';
+import { mio, card, help, kEur, levelE } from './firmfmt.js';
 
 const pc = (x, d = 0) => frac(x, d);
 const dis = (f) => (f.isFounder ? '' : ' disabled');
@@ -33,7 +33,7 @@ function tierHtml(x) {
   const steps = x.tiers.map((t, i) => `<li class="fpt-st ${t.reached ? 'done' : i === x.shown + 1 ? 'now' : 'open'}"><span class="fpt-dot" aria-hidden="true">${t.reached ? icon('check', { size: 12 }) : int(i + 1)}</span><b>${esc(t.label)}</b><small>${esc(t.opens)}</small></li>`).join('');
   const next = x.next ? `<h3 class="h4">Bis zur Stufe ${esc(x.next.label)}</h3>${checksHtml(x.next.checks, 'fgrNext')}` : '';
   return card('fgrTier', `Firmenstufe: ${esc(x.label)}`, `<ol class="fpt-tl" id="fgrTiers" aria-label="Firmenstufen">${steps}</ol>
-    <p class="small muted">Jahresumsatz ${esc(String(x.revenue).replace('.', ','))} Mio. € · Wert ${mio(x.value)} · ${int(x.seasons)} Saisonwechsel seit der Gründung</p>${next}
+    <p class="small muted">Jahresumsatz ${x.revN === 0 ? 'noch offen (keine Quartalszahlen)' : `${mio((x.revenue ?? 0) * 1e6)}${x.revN != null && x.revN < 4 ? ` (hochgerechnet aus ${int(x.revN)} ${x.revN === 1 ? 'Quartal' : 'Quartalen'})` : ''}`} · Wert ${mio(x.value)} · ${int(x.seasons)} Saisonwechsel seit der Gründung</p>${next}
     ${help('Die Stufe richtet sich nach Jahresumsatz (letzte vier Quartale), Wert (notiert: Börsenwert, sonst Eigenkapital) und Dauer. Mittelstand und Konzern bleiben erreicht; Indexkandidat ist, wer gerade alle Regeln für den WIBO-10 erfüllt. Jede Stufe schaltet etwas frei – Langzeitprojekte ab Mittelstand, zwei davon, die Auslandsniederlassung und ein zusätzlicher Projektplatz ab Konzern.')}`);
 }
 function indexHtml(x) {
@@ -56,7 +56,7 @@ function themeHtml(f, x) {
       <button type="submit" class="btn small"${fo.can ? '' : ' disabled'} data-cost="${esc(mio(fo.cost))}">Umstellen</button></form>${fo.can ? '' : '<p class="small muted">In dieser Saison schon umgestellt.</p>'}` : founderNote(f)}` : '';
   return card('fgrTheme', `${icon('sun', { size: 18 })} Saisonthema`, `${one(t.now, t.fitNow, 'Diese Saison')}${t.next ? one(t.next, t.fitNext, `Angekündigt für Saison ${int(t.next.season)}`) : `<p class="small muted">Das nächste Thema wird eine Woche vor Saisonende angekündigt${t.announceAt ? ` (um den ${esc(new Date(t.announceAt).toLocaleDateString('de-DE'))})` : ''}.</p>`}
     ${form}
-    ${help(`Jede Saison begünstigt ein Thema zwei Branchen. Die Branchenstimmung dieser Branchen bekommt Rückenwind bis höchstens ${String(t.cap).replace('.', ',')} (Skala −1 bis 1) – das trifft alle Aktien der Branchen gleich. Spielerfirmen der Branche bekommen dazu ${pc(t.boost, 0)} mehr Gewinnniveau für die Saison (Schwerpunkt: die Hälfte). Mit dem Saisonwechsel fällt der Rückenwind des alten Themas wieder weg.`)}`);
+    ${help(`Jede Saison begünstigt ein Thema zwei Branchen. Die Branchenstimmung dieser Branchen bekommt Rückenwind bis höchstens ${String(t.cap).replace('.', ',')} (Skala −1 bis 1) – das trifft alle Aktien der Branchen gleich. Spielerfirmen der Branche bekommen dazu für die Saison mehr Gewinn: ${levelE() ? `bei euch etwa ${mio(t.boost * levelE())} je Quartal (${pc(t.boost, 0)} des Quartalsgewinns)` : `${pc(t.boost, 0)} des Quartalsgewinns`}, über einen Schwerpunkt die Hälfte. Mit dem Saisonwechsel fällt der Rückenwind des alten Themas wieder weg.`)}`);
 }
 function longStartHtml(f, x) {
   const L = x.long;
@@ -66,11 +66,11 @@ function longStartHtml(f, x) {
     const btn = k.abroad
       ? `<form class="inline-form fgr-abroad" data-kind="${esc(k.id)}"><label class="sr" for="fgrLand">Land</label><select id="fgrLand">${x.countries.map((c) => `<option value="${esc(c.id)}"${c.why ? ' disabled' : ''}>${esc(c.name)} – ${mio(c.cost)}${c.why ? ` (${esc(c.why)})` : ''}</option>`).join('')}</select><button type="submit" class="btn small"${blocked || !f.isFounder ? ' disabled' : ''}>Starten</button></form>`
       : `<button type="button" class="btn small" data-act="fgrStart" data-kind="${esc(k.id)}" data-label="${esc(k.label)}" data-cost="${esc(cost)}" data-need="${int(k.need)}"${blocked ? ' disabled' : dis(f)}>Starten</button>${x.credit ? ` <button type="button" class="btn small ghost" data-act="fgrStart" data-credit="1" data-kind="${esc(k.id)}" data-label="${esc(k.label)}" data-cost="${esc(cost)}" data-fee="${esc(mio(k.cost * x.credit.fee))}" data-need="${int(k.need)}"${blocked || x.credit.why ? ' disabled' : dis(f)} title="${esc(x.credit.why ?? `Ohne Quartalsbudget, Gebühr ${pc(x.credit.fee)} der Startkosten`)}">Mit Investitionskredit</button>` : ''}`;
-    return `<li class="fgr-kind"><p><b>${esc(k.label)}</b> <span class="muted small">ab ${esc(k.tier)} · ${int(k.need)} Quartale · Start ${cost}, dann etwa ${mio(k.run)} je Quartal · Verzögerungsrisiko ${pc(k.delay)} je Quartal</span></p>
+    return `<li class="fgr-kind"><p><b>${esc(k.label)}</b> <span class="muted small">ab ${esc(k.tier)} · ${int(k.need)} Quartale · Start ${cost}, dann etwa ${mio(k.run)} je Quartal${k.k && levelE() ? ` · danach Gewinn ${kEur(k.k, { pct: false })}` : ''} · Verzögerungsrisiko ${pc(k.delay)} je Quartal</span></p>
       <p class="small">${esc(k.text)}</p>${blocked ? `<p class="small muted">${esc(blocked)}</p>` : ''}${btn}</li>`;
   }).join('');
   return card('fgrLong', `Langzeitprojekte <span class="muted small">${int(L?.list?.length ?? 0)} von ${int(L?.max ?? 0)}</span>`, `<p class="small">Große Vorhaben über mehrere Quartale: Die Kosten fallen jetzt an, die volle Wirkung beginnt mit dem Quartal nach der Fertigstellung – dafür dauerhaft. Mit jedem Quartal Fortschritt preist der Markt schon einen Teil ein. Fortschritt gibt es je Quartalsbericht; verzögert sich ein Quartal, laufen die Kosten weiter. Beschleunigen lässt sich nichts.${x.credit ? ` Statt aus dem Quartalsbudget lässt sich der Start über einen Investitionskredit bezahlen (Gebühr ${pc(x.credit.fee)} der Startkosten, erhöht die Schulden; nur bei ordentlicher Bonität)${x.credit.why ? ` – gerade nicht: ${esc(x.credit.why)}` : ''}.` : ''}</p>
-    <ul class="plain fgr-kinds">${kinds}</ul>${L ? `<p class="small muted">Dauerhafte Wirkung bisher: Gewinnniveau +${pc(L.k, 1)} (höchstens ${pc(L.capK)}), Wachstum +${pc(L.g, 1)} je Jahr.</p>` : ''}${founderNote(f)}`);
+    <ul class="plain fgr-kinds">${kinds}</ul>${L ? `<p class="small muted">Dauerhafte Wirkung bisher: Gewinn ${levelE() ? `+${mio(L.k * levelE())} je Quartal (+${pc(L.k, 1)}, höchstens ${mio(L.capK * levelE())} bzw. ${pc(L.capK)})` : `+${pc(L.k, 1)} (höchstens ${pc(L.capK)})`}, Wachstum +${pc(L.g, 1)} je Jahr.</p>` : ''}${founderNote(f)}`);
 }
 
 // ================================================================ Geschäft → Projekte: Langzeitprojekte als Zeitleiste
