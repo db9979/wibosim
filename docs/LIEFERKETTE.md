@@ -315,10 +315,10 @@ sind Lizenzen, Rechenzentren, Energie, kaum Logistik; Netz = Logistik ist das Ne
 
 | Branche | Kreislauf | Vorprodukte (Index: Anteil an den Materialkosten) | Einheit klein / groß, Preis „mittel“ | Materialanteil an den Stückkosten `matK` | Logistikanteil an den Kosten `logK` | Lagerart (Standard) | Pipeline-Anteil `σ` (Stufe 3) | Tage Vorrat / Forderung / Verbindlichkeit (DIO/DSO/DPO) | Transport Standard |
 |---|---|---|---|---|---|---|---|---|---|
-| `industry` Industrie | voll | stahl .45, teile .30, chips .15, chemie .10 | Baugruppe 6.500 € / Maschine 85.000 € | 0,55 | 0,06 | sperrig | 0,35 | 75 / 55 / 40 | Straße |
+| `industry` Industrie | voll | stahl .45, teile .30, chips .15, chemie .10 | Baugruppe 6.500 € / Maschine 85.000 € | 0,55 | 0,06 | sperrig | 0,35 | 75 / 55 / 40 | Schiene (wie die übrigen sperrigen Branchen) |
 | `auto` Automobil | voll | teile .30, zellen .25, stahl .25, chips .20 | Umbausatz 4.500 € / Fahrzeug 34.000 € | 0,60 | 0,05 | sperrig | 0,20 | 45 / 30 / 45 | Schiene |
 | `consumer` Konsum | voll | agrar* .40, papier .25, chemie .20, teile .15 | Packung 4,20 € / Packung 4,20 € | 0,50 | 0,08 | verderblich (mit agrar), sonst normal | 0,10 | 35 / 12 / 40 | Straße |
-| `pharma` Pharma | voll | wirkstoff .55, chemie .25, papier .20 | Packung 38 € / Klinikpackung 380 € | 0,30 | 0,03 | verderblich (Kühlkette) oder normal | 0,20 | 120 / 60 / 50 | Straße, Luft (Ausland) |
+| `pharma` Pharma | voll | wirkstoff .55, chemie .25, papier .20 | Packung 38 € / Klinikpackung 380 € | 0,30 | 0,03 | verderblich (Kühlkette) oder normal | 0,20 | 120 / 60 / 50 | Straße (Luft gestrichen, siehe 5) |
 | `materials` Chemie & Rohstoffe | voll | gas* .40, chemie .30, stahl .15, papier .15 | Tonne 1.150 € / Tonne 1.150 € | 0,65 | 0,08 | sperrig | 0,30 | 50 / 45 / 35 | Schiene, Schiff |
 | `defense` Verteidigung | voll | stahl .35, chips .35, teile .30 | Modul 120.000 € / System 2,4 Mio. € | 0,45 | 0,03 | sperrig | 0,50 | 110 / 75 / 45 | Schiene |
 | `health` Gesundheit | teilweise | wirkstoff .35, teile .25, chemie .20, rechen .20 | Behandlung 1.800 € / Gerät 24.000 € | 0,35 | 0,02 | normal (verderblich bei wirkstoff) | 0,15 | 20 / 40 / 35 | Straße |
@@ -427,8 +427,8 @@ Rückgang markiert werden (`project(op: 'start', succOf)`). Bei Markteintritt de
 | Lagerart | Lagerkosten je Quartal (Anteil am Bestandswert) | Verderb je Quartal | Transport | Hinweis |
 |---|---|---|---|---|
 | normal | 2 % | 0 | alle | |
-| verderblich | 3 % (Kühllager 2,5 %) | 6 % (Kühllager 2 %) | Straße, Luft; Schiff nur mit Kühllager im Hafen | Sicherheitsbestand höchstens 10 Tage |
-| sperrig | 3,5 % | 0 | Straße, Schiene, Schiff | Luft nicht möglich |
+| verderblich | 3 % (Kühllager 2,5 %) | 6 % (Kühllager 2 %) | Straße (Luft gestrichen, Abschnitt 5); Schiff nur mit Kühllager im Hafen | Sicherheitsbestand höchstens 10 Tage |
+| sperrig | 3,5 % | 0 | Straße, Schiene, Schiff | Fracht teurer (Gewicht 1,8) |
 | digital | 0 | 0 | keiner | kein Lager, keine Logistik; Vorräte 0 |
 
 ### 3.7 Oberfläche (Stufe 0)
@@ -833,7 +833,9 @@ Abweichungen von der Vorlage:
 - Kapitalbindung: Grundwert `NWC0` wird mit dem heutigen Umsatz neu gerechnet; in die Nettoschulden geht nur `delta`
   (Bestand über dem üblichen, Ware unterwegs, Zahlungsziele) – der Autopilot bindet also nichts. Kapitalkosten auf den
   Mittelwert über das Quartal (`lacc.wcInv`, `lacc.wcAp`), nicht auf den Stichtag: Bestand vor dem Bericht absenken bringt
-  nichts (Messung „spam“). Satz `(kd + firmScWcSpread) / 4`. Frei gewordenes Kapital (`delta < 0`) senkt die
+  nichts (Messung „spam“). In die Bilanz geht der höhere Wert aus Stichtag und Quartalsmittel (`lacc.wcSum`): Bestand kurz
+  vor dem Bericht abbauen senkt weder Nettoschulden noch Verschuldung (Kreditauflagen); echter Abbau zeigt sich nach einem
+  vollen Quartal (Test „Stichtag“). Satz `(kd + firmScWcSpread) / 4`. Frei gewordenes Kapital (`delta < 0`) senkt die
   Nettoschulden, zählt in `credit.metrics.lev` aber nicht (kein Umgehen von Kreditauflagen); `onEarnings` steuert die
   Bilanz ohne `delta`, damit es nicht „wegfinanziert“ wird.
 - Migration: Entscheidungen von vor der Umstellung (z. B. 20 Tage Bestand aus Stufe 1) stecken schon in den Zahlen;
@@ -851,38 +853,53 @@ Abweichungen von der Vorlage:
 - Spediteurverträge verlängern sich selbst (keine Entscheidung „Vertragsende“); erfundene Spediteure im Mittel
   Zuverlässigkeit 92 (`CARRIER_REL` 86–98) wie der Branchenbezug, sonst driftete die Lieferquote des Autopiloten.
 - Lager nur für Branchen mit eigenen Transporten; Sicherheitsbestand 30/40 Tage nur mit Kapazität (`stockCap`).
+- Luftfracht gestrichen (`MODES.luft.off`, `modeOk` lehnt ab, alte Stände fahren als Straße): Ins Ausland braucht die
+  Straße ab Wiborg 1,7 Tage, Luft 1,5 Tage – bei vierfachen Kosten. Gemessen kostete „Luft, wo möglich“ 0,9 % E je Quartal
+  (Konsum über 10 %) für +0,04 Punkte Lieferquote; als Standard der Pharma (Ausland) lag „Straße statt Luft“ bei +2,25 % je
+  Quartal ohne Verlust an Lieferquote. Pharma fährt jetzt Straße. Eine Nische (Streik, Schnee, enge Zusage) trug die Kosten
+  nicht annähernd, deshalb kein Krisenwerkzeug „Luft“, sondern Ersatzspediteur und Umleiten.
+- Industrie fährt als sperrige Branche Schiene wie Automobil, Chemie und Verteidigung (vorher Straße: „billig“ brachte der
+  Industrie +0,78 % je Quartal bei −4,3 Punkten Lieferquote, jetzt +0,07 %).
+- Messung mit Krise „Lieferengpass“ wie in Stufe 1 (Wahrscheinlichkeit je Branche, Kosten der besten Möglichkeit × (Faktor
+  − 1)): Ohne sie fehlte der Nutzen des Sicherheitsbestands, „schlank“ lag scheinbar +0,24 % über dem Autopiloten.
+- Geldwert der Zufriedenheit (`scrules.SAT_E`, `scripts/satvalue.mjs` mit den Regeln aus `firmclients.js`): ein Punkt im
+  Ziel ändert über Verlängerung, Kündigung und Neukunden das Gewinnniveau eingeschwungen um rund 0,11 % (im Mittel der
+  ersten 16 Quartale 0,08 %); „netto“ in der Messung rechnet die Zufriedenheit damit in Geld um.
+- Register der Stufen und Entscheidungsarten in `scstages.js` (ohne Importe), damit sich `firmlog.js` über den Importkreis
+  (`firmsc → firmops → … → firm.js → firmlog`) anmelden kann, bevor `firmsc.js` ausgewertet ist.
 
 **Messung** (`node scripts/scsim.mjs --stage 2 --worlds 4 --firms 30 --quarters 16 --seed 1|2|3`, echte Regeln aus
-`firmlog.js` und `firmsc.js`, Wetter fest je Tag und Region, Streiks fest gewürfelt; je Quartal in % von E, Mittel der drei
-Läufe, „Zufriedenheit“ = Wirkung der Lieferquote in Punkten, „Umwelt“ = Teil Transport im Verantwortungs-Rating):
+`firmlog.js` und `firmsc.js`, Wetter fest je Tag und Region, Streiks fest gewürfelt, Krise „Lieferengpass“ wie in Stufe 1; je
+Quartal in % von E, Mittel der drei Läufe, „Zufriedenheit“ = Wirkung der Lieferquote in Punkten, „netto“ = Geld plus
+Zufriedenheit × `SAT_E` (0,11 % je Punkt), „Umwelt“ = Teil Transport im Verantwortungs-Rating):
 
-| Politik | gegen Autopilot | Lieferquote | Zufriedenheit | Umwelt | Kapitalbindung |
-|---|---|---|---|---|---|
-| Autopilot (Referenz, Gewinn −0,02 bis +0,08 %, Index-Rauschen) | – | 95,7 % | −0,03 | 0 | 0 |
-| schlank (kein Sicherheitsbestand) | +0,24 % | 95,7 % | −0,03 | 0 | −6,4 % E |
-| Vorrat (40 Tage, weiteres Lager) | −1,36 % | 95,7 % | −0,03 | 0 | +15,7 % E |
-| eigenes Lager am Standort | −0,65 % | 95,7 % | −0,03 | 0 | 0 |
-| Kontraktlager in anderer Region | −0,78 % | 95,7 % | −0,03 | 0 | 0 |
-| schnell (Luft, wo möglich) | −0,88 % | 95,8 % | −0,01 | −1,0 | −0,1 % E |
-| billig (Schiene/Schiff, wo möglich) | +0,19 % | 91,3 % | −1,24 | +0,5 | +1,5 % E |
-| eigener Fuhrpark | −0,54 % | 97,0 % | +0,44 | −1,5 | 0 |
-| Verteilzentrum | −1,28 % | 96,0 % | +0,08 | 0 | −2,5 % E |
-| Zahlungsziel 90 Tage überall | +0,05 % | 95,7 % | −0,03 | 0 | −16,7 % E |
-| gierig (billig + schlank + 90 Tage) | +0,47 % | 91,3 % | −1,24 | +0,5 | −21,6 % E |
-| Hin und Her (Wege täglich, Bestand vor dem Stichtag runter) | −0,31 % | 95,6 % | −0,08 | −0,3 | −6,5 % E |
+| Politik | gegen Autopilot | netto | Lieferquote | Zufriedenheit | Umwelt | Kapitalbindung |
+|---|---|---|---|---|---|---|
+| Autopilot (Referenz, Gewinn −0,12 bis +0,07 %, Index-Rauschen) | – | – | 95,3 % | −0,04 | 0 | 0 |
+| schlank (kein Sicherheitsbestand) | −0,01 % | −0,01 % | 95,3 % | −0,04 | 0 | −6,4 % E |
+| Vorrat (40 Tage, weiteres Lager) | −1,25 % | −1,25 % | 95,3 % | −0,04 | 0 | +15,7 % E |
+| eigenes Lager am Standort | −0,65 % | −0,65 % | 95,3 % | −0,04 | 0 | 0 |
+| Kontraktlager in anderer Region | −0,78 % | −0,78 % | 95,3 % | −0,04 | 0 | 0 |
+| billig (Schiene/Schiff, wo möglich) | +0,01 % | −0,11 % | 91,3 % | −1,12 | 0 | +1,0 % E |
+| Straße überall | −0,20 % | −0,16 % | 96,5 % | +0,28 | −1,6 | −2,6 % E |
+| eigener Fuhrpark | −0,54 % | −0,49 % | 96,6 % | +0,42 | −1,5 | 0 |
+| Verteilzentrum | −1,27 % | −1,26 % | 95,6 % | +0,06 | 0 | −2,6 % E |
+| Zahlungsziel 90 Tage überall | +0,05 % | +0,05 % | 95,3 % | −0,04 | 0 | −16,6 % E |
+| gierig (billig + schlank + 90 Tage) | +0,04 % | −0,08 % | 91,3 % | −1,12 | 0 | −22,1 % E |
+| Hin und Her (Wege täglich, Bestand vor dem Stichtag runter) | −0,55 % | −0,54 % | 95,4 % | −0,02 | −0,5 | +5,2 % E |
 
-Lesart: Billige Wege und Zahlungsziele kosten etwa so viel, wie sie sparen, oder tauschen Geld gegen Lieferquote und
-Zufriedenheit der Großkunden; Lager, Fuhrpark und Verteilzentrum sind Anschaffungen, die sich erst über viele Quartale
-(Fuhrpark bei hohem Frachtanteil nach rund 25 Quartalen) oder in Krisen rechnen. Hin und Her und Stichtagsspiele verlieren.
-„Schlank“ liegt +0,24 % über dem Autopiloten; davon +0,20 % stammen schon aus Stufe 1 (gleiche Messung mit
-`--set '{"firmScStage":1}'`: +0,196 %), dazu der vermiedene Verderb – offener Punkt für die Abstimmung des Standardbestands
-in Stufe 1 (Streuung steigt dabei nur leicht, 1,78 → 1,83 %). Fracht- und Preisindex schwanken je Welt; der Autopilot
-selbst driftet in Störungen, Verderb und Kapital um weniger als 0,02 % je Quartal.
+Lesart: Keine Politik schlägt den Autopiloten um mehr als 0,05 % je Quartal in Geld; billige Wege tauschen Fracht gegen
+Lieferquote und Zufriedenheit der Großkunden und liegen netto darunter. Ohne Sicherheitsbestand spart man Lager und Kapital
+(+0,16 % und +0,11 %), zahlt aber mehr bei Ausfällen und in der Krise „Lieferengpass“ (−0,25 %); in Stufe 1 allein −0,08 %.
+Je Branche bleiben Ausreißer bis rund ±0,3 % (z. B. „gierig“ Gesundheit +0,36 %, Automobil −0,29 %). Lager, Fuhrpark und
+Verteilzentrum sind Anschaffungen, die sich erst über viele Quartale (Fuhrpark bei hohem Frachtanteil nach rund
+25 Quartalen) oder in Krisen rechnen. Hin und Her und Stichtagsspiele verlieren. Streuung des Autopiloten 1,55–1,88 %,
+„schlank“ 1,59–1,93 %. Der Autopilot selbst driftet in Störungen, Verderb und Kapital um weniger als 0,02 % je Quartal.
 
 ### 5.1 Ziel
 
 Die Ware muss vom Lieferanten ins Werk und vom Werk zum Kunden: über Lager und Verteilzentren auf der Karte von
-Wiborien, per Straße, Schiene, Schiff oder (selten) Luft. Wetter, Streiks und Engpässe bei Spediteuren stören; die
+Wiborien, per Straße, Schiene oder Schiff (Luft gestrichen, siehe oben). Wetter, Streiks und Engpässe bei Spediteuren stören; die
 Lieferquote bestimmt die Zufriedenheit der Großkunden. Dazu kommt das Umlaufvermögen in die Bilanz: Vorräte,
 Forderungen, Verbindlichkeiten und die Kapitalumschlagsdauer (Cash Conversion Cycle).
 
@@ -908,7 +925,7 @@ Transportwege (`scrules.MODES`):
 | Straße | 1,00 | 500 | 0,5 | 96 % | 1,00 | überall |
 | Schiene | 0,65 | 300 | 1 | 92 % | 0,25 | Hauptstrecken: wiborg, nordhafen, kesselbach, talheim, rotenmoor; Oberwald über die Bergstrecke (Kosten 0,8) |
 | Schiff | 0,45 | 250 | 2 | 88 % | 0,15 | Seehafen Nordhafen (Region mit `klima: 'kueste'`), Binnenhäfen Kesselbach (Kanal) und Talheim (Fluss und See); Ausland nur über Nordhafen |
-| Luft | 4,00 | 1 Tag gesamt | 0,5 | 97 % | 6,00 | nur Ausland und nur für normal/verderblich |
+| Luft | 4,00 | 1 Tag gesamt | 0,5 | 97 % | 6,00 | gestrichen (siehe „Abweichungen“ oben); war: nur Ausland, normal/verderblich |
 | Netz | – | – | – | 99 % | – | Energie, Versorger, Telekommunikation: keine Fahrten; Störungen sind Netzausfälle |
 
 Die Annahmen zu Strecken und Häfen prüft der Umsetzer gegen `geopaths.js` (Küste, See, Flüsse) und `roads.js`; die

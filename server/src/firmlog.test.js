@@ -59,6 +59,8 @@ async function firmWithProducts(g, sector = 'industry') {
 }
 
 const credit = await import('./credit.js');
+// ohne Ausfälle beim Einkauf (auch keine notierten Lieferanten): Tests auf die Kapitalbindung dürfen nicht vom Zufallsstand abhängen (Ausfälle zehren am Bestand)
+const CALM = { firmScFailP: 0, firmScPartialK: 0, firmScInsolvP: 0, firmScNpcSupP: 0 };
 const tier1 = (pf) => { pf.growth = { ...(pf.growth ?? {}), tier: 1 }; };
 const snap = (pf, s) => JSON.stringify([s.fund.consensus, pf.cash ?? null, s.fund.cash ?? null, s.fund.bs?.eq, s.fund.bs?.nd, s.fund.bs?.cash, s.fund.bs?.debt, pf.ctlBook ?? 0]);
 
@@ -106,7 +108,7 @@ test('Migration ohne Sprung: Stufe 2 anlegen ändert weder Niveau, Kasse noch Ne
     noRandom(() => { for (let i = 0; i < settings.game.quarterDays; i++) SC.day(g.firm, pf); SC.quarter(g.firm, pf, s); });
     assert.ok(Math.abs(s.fund.bs.wc.delta) < 1, `Autopilot bindet kein Kapital (${s.fund.bs.wc.delta})`);
     assert.ok(Number.isFinite(s.fund.bs.nd));
-  });
+  }, CALM);
 });
 
 test('Aktionen mit Prüfungen: Stufe, Mittelstand, Prototyp-Schlüssel, NaN, Lagerart', async () => {
@@ -186,7 +188,7 @@ test('Zahlungsziel: Kapitalbindung bilanztreu – Nettoschulden sinken um genau 
     assert.ok(Math.abs(b.wc.delta) < 1, `Kapitalbindung zurück bei 0 (${b.wc.delta})`);
     assert.ok(Math.abs(calls.reduce((a, c) => a + c.dNd, 0)) < 1, 'Nettoschulden aus der Kapitalbindung zusammen 0 (kein Geld geschaffen)');
     assert.ok(Number.isFinite(b.cash) && b.cash >= 0 && Number.isFinite(b.debt) && b.debt >= 0);
-  });
+  }, CALM);
 });
 
 test('Streik und Spediteur-Insolvenz: Entscheidung mit Frist und Empfehlung, Ruhemodus entscheidet sofort, kein Math.random', async () => {
@@ -225,18 +227,23 @@ test('Wege: Schiene bzw. Schiff senken die Fracht und verlängern den Weg; Gewin
     SC.ensureSup(g.firm, pf, s);
     const x = L.ensureLog(g.firm, pf, s);
     const v0 = ((g.firm.view(p).firm ?? g.firm.view(p)).depth.sc.lg);
+    assert.ok(!v0.modes.some((y) => y.opts.includes('luft')), 'Luftfracht nicht im Angebot');
+    assert.throws(() => g.firm.scLogistics(p, { op: 'mode', leg: 'export', mode: 'luft' }), /Weg/);
     const m = v0.modes.find((y) => y.opts.some((o) => o === 'schiene' || o === 'schiff'));
     if (!m) return;   // Hauptstandort ohne Bahn- und Hafenweg
+    // Bezug Straße (Industrie fährt als sperrige Branche schon Schiene): von dort aus langsamer und sauberer
+    if (m.mode !== 'strasse') { g.firm.scLogistics(p, { op: 'mode', leg: m.leg, mode: 'strasse' }); m.mode = 'strasse'; }
     const to = m.opts.includes('schiff') ? 'schiff' : 'schiene';
+    const co20 = x.lplan.co2Ratio, inv0 = L.wcNow(g.firm, pf, s).dInv;
     const lvl0 = s.fund.consensus, ratio0 = x.lplan.ratio, lead0 = x.lplan.lead[m.leg];
     g.firm.scLogistics(p, { op: 'mode', leg: m.leg, mode: to });
     // Vor- und Nachlauf: auf kurzen Wegen kann Schiene teurer sein – das Gewinnniveau folgt den Plankosten
     assert.notEqual(x.lplan.ratio, ratio0, 'andere Fracht');
     assert.equal(Math.sign(s.fund.consensus - lvl0), Math.sign(ratio0 - x.lplan.ratio), 'Gewinnniveau folgt der Fracht');
     assert.ok(x.lplan.lead[m.leg] > lead0, 'längerer Weg');
-    assert.ok(x.lplan.co2Ratio < 1, 'weniger CO₂');
+    assert.ok(x.lplan.co2Ratio < co20, 'weniger CO₂');
     const w = L.wcNow(g.firm, pf, s);
-    assert.ok(w.dInv > 0, 'mehr Ware unterwegs');
+    assert.ok(w.dInv > inv0, 'mehr Ware unterwegs (gleicher Tag, gleicher Bestand)');
     assert.throws(() => g.firm.scLogistics(p, { op: 'mode', leg: m.leg, mode: to }), /schon gewählt/);
     // zurück: Gewinnniveau wie vorher (kein Gewinn aus Hin und Her)
     g.firm.scLogistics(p, { op: 'mode', leg: m.leg, mode: m.mode });
@@ -294,7 +301,7 @@ test('Öffentlich: Werk und Lager ohne Verträge; Zufriedenheit und Umweltwert n
 test('Balance (kurze Simulation): Autopilot ohne Drift, Hin und Her und Zahlungsziele schlagen ihn nicht, Kapitalbindung zum Bezug', () => {
   const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
   const out = path.join(dir(), 'scsim2.json');
-  execFileSync(process.execPath, [path.join(root, 'scripts', 'scsim.mjs'), '--stage', '2', '--worlds', '1', '--firms', '24', '--quarters', '8', '--seed', '5', '--policies', 'auto,spam,ziel90,billig', '--json', out], { stdio: 'ignore', timeout: 180_000 });
+  execFileSync(process.execPath, [path.join(root, 'scripts', 'scsim.mjs'), '--stage', '2', '--worlds', '1', '--firms', '24', '--quarters', '8', '--seed', '5', '--policies', 'auto,spam,ziel90,billig,schlank,gierig', '--json', out], { stdio: 'ignore', timeout: 180_000 });
   const r = Object.fromEntries(JSON.parse(fs.readFileSync(out, 'utf8')).map((x) => [x.pol, x]));
   // Index-Schwankungen (Preise, Fracht) prüft firmsc1.test.js; hier die Posten der Logistik ohne Index: Störungen, Verderb, Kapital
   const own = ['stoerung', 'verderb', 'kapital'].reduce((a, k) => a + (r.auto.posten[k] ?? 0), 0);
@@ -304,4 +311,90 @@ test('Balance (kurze Simulation): Autopilot ohne Drift, Hin und Her und Zahlungs
   assert.ok(r.spam.mean - r.auto.mean < 0.001, `Hin und Her bringt nichts (${r.spam.mean - r.auto.mean})`);
   assert.ok(r.ziel90.mean - r.auto.mean < 0.002, `Zahlungsziel 90 kostet etwa, was es spart (${r.ziel90.mean - r.auto.mean})`);
   assert.ok(r.billig.sat < r.auto.sat && r.billig.esg > 0, 'billige Wege: weniger Lieferquote, besserer Umweltwert');
+  // kein Sicherheitsbestand: Lagerkosten und Kapital gespart, dafür teurere Krise „Lieferengpass“ und mehr Ausfall
+  assert.ok(r.schlank.mean - r.auto.mean < 0.002, `schlank schlägt den Autopiloten nicht (${r.schlank.mean - r.auto.mean})`);
+  // billig + schlank + 90 Tage: was an Geld bleibt, kostet Zufriedenheit der Großkunden (Geldwert SR.SAT_E je Punkt)
+  const net = r.gierig.mean - r.auto.mean + SR.SAT_E * (r.gierig.sat - r.auto.sat);
+  assert.ok(net < 0.002, `gierig netto höchstens neutral (${net})`);
+});
+
+test('Neugründung mit Startprodukten unter Stufe 2: Lieferanten, Bestand, Lager, Wege, Kapitalbindung ohne Sprung; Plan-Kurve bleibt', async () => {
+  await withStage(2, async () => {
+    const g = new Game({ store: new Store(dir()) });
+    const p = await player(g, 'StartLogistik');
+    p.cash = Math.max(p.cash, 200_000);
+    g.firm.found(p, { ...FOUND, capital: 60_000, name: 'Quellgrund Werke', sector: 'consumer' });
+    const pf = g.firm.firmOf(p.id), s = g.firm.stockOf(pf);
+    assert.equal(pf.products.length, 3, 'drei Startprodukte');
+    const c0 = s.fund.consensus;
+    const before = snap(pf, s);
+    g.day++;
+    noRandom(() => SC.day(g.firm, pf));
+    const x = pf.sc;
+    assert.equal(snap(pf, s), before, 'erster Tag: Niveau, Kasse, Bilanz bitgleich');
+    assert.ok(x.sup.length >= 2 && Object.keys(x.stock).length >= 1, 'Lieferanten und Bestand');
+    assert.ok(x.wh[0]?.kind === 'werk' && x.net?.mode && x.lplan, 'Werkslager, Wege, Plan');
+    assert.equal(x.v, L.LOG_V);
+    assert.equal(s.fund.bs.wc.delta, 0, 'Kapitalbindung bei 0');
+    // Autopilot über 12 Quartale (ohne Ausfälle, Insolvenzen und notierte Lieferanten: Ausfälle zehren am Bestand,
+    // Ersatz ändert das Niveau bewusst – beides hängt am Zufallsstand der Welt): Plan-Kurve der
+    // Startprodukte und Lieferkette lassen das Gewinnniveau gleich, Nettoschulden bewegen sich nur mit der Kapitalbindung
+    const qd = settings.game.quarterDays;
+    const nd0 = s.fund.bs.nd;
+    // Buchungen an der Bilanz mitzählen (Kasse der Abweichung): Rückflüsse und Ausschüttungen der Firmenkasse
+    let booked = 0;
+    const cr = g.credit, inc = cr.onCapitalIncrease.bind(cr), out = cr.onPayout.bind(cr);
+    cr.onCapitalIncrease = (st, v) => { if (st === s) booked += v; return inc(st, v); };
+    cr.onPayout = (st, v) => { if (st === s) booked -= v; return out(st, v); };
+    const path = [];
+    noRandom(() => {
+      for (let q = 0; q < 12; q++) {
+        for (let i = 0; i < qd; i++) { g.day++; SC.day(g.firm, pf); }
+        pf.reports++;
+        D.quarterProducts(g.firm, pf, s);
+        SC.quarter(g.firm, pf, s);
+        path.push(s.fund.consensus / c0);
+        // Nettoschulden: Buchungen der Abweichung (Kasse) und die Kapitalbindung, sonst nichts
+        assert.ok(Math.abs(s.fund.bs.nd - nd0 + booked - s.fund.bs.wc.delta) < 2, `Nettoschulden nur mit Kasse und Kapitalbindung (${s.fund.bs.nd - nd0} / ${booked} / ${s.fund.bs.wc.delta})`);
+      }
+    });
+    assert.ok(path.every((v) => Math.abs(v - 1) < 1e-9), `Gewinnniveau unverändert: ${path.map((v) => v.toFixed(6)).join(' ')}`);
+    assert.ok(Math.abs(s.fund.bs.wc.delta) < 1, `Autopilot bindet kein Kapital (${s.fund.bs.wc.delta})`);
+    assert.ok(Number.isFinite(x.otif.q) && x.otif.q >= 0 && x.otif.q <= 100);
+  }, CALM);
+});
+
+test('Stichtag: Bestand kurz vor dem Bericht abbauen senkt Kapitalbindung und Nettoschulden nicht (kein Schönen)', async () => {
+  await withStage(2, async () => {
+    const g = new Game({ store: new Store(dir()) });
+    const { p, pf, s } = await firmWithProducts(g, 'industry');
+    SC.ensureSup(g.firm, pf, s);
+    const x = L.ensureLog(g.firm, pf, s);
+    tier1(pf);
+    const reg = [...new Set(pf.sites.map((y) => y.region))][0] ?? 'wiborg';
+    g.firm.scLogistics(p, { op: 'wh', kind: 'lager', region: reg, over: true });
+    const ins = Object.keys(x.stock).filter((i) => SR.stockMax(i, SC.buyStore(pf)) > 0);
+    assert.ok(ins.length, 'lagerbares Vorprodukt');
+    const setAll = (d) => { for (const i of ins) if (x.stock[i].tgt !== d) g.firm.scSupplier(p, { op: 'stock', in: i, days: d }); };
+    const qd = settings.game.quarterDays;
+    const run = (n) => noRandom(() => { for (let i = 0; i < n; i++) { g.day++; SC.day(g.firm, pf); } });
+    setAll(30);
+    run(qd + 3);   // Bestand aufgebaut
+    pf.reports++; SC.quarter(g.firm, pf, s);
+    run(qd); pf.reports++; SC.quarter(g.firm, pf, s);
+    const full = s.fund.bs.wc.delta;
+    assert.ok(full > 0, `voller Bestand bindet Kapital (${full})`);
+    const nd1 = s.fund.bs.nd;
+    // Schönen: bis kurz vor dem Stichtag voll, dann leer
+    run(qd - 2); setAll(0); run(2);
+    pf.reports++; SC.quarter(g.firm, pf, s);
+    // gebucht wird mindestens das Quartalsmittel (hier gut drei Viertel des Quartals voll), nicht der leere Stichtag
+    assert.ok(s.fund.bs.wc.delta > 0.5 * full, `Stichtag zählt nicht allein (${s.fund.bs.wc.delta} ggü. ${full})`);
+    assert.ok(s.fund.bs.nd > nd1 - 0.5 * full, 'Nettoschulden nicht geschönt');
+    const m = credit.metrics(s);
+    if (Number.isFinite(m.lev) && m.ebitda > 0) assert.ok(m.lev * m.ebitda >= s.fund.bs.nd - 1, 'Verschuldung mit gebundenem Kapital');
+    // echter Abbau: ein ganzes Quartal leer (unter dem üblichen Bestand) – dann ist das Kapital frei
+    run(qd); pf.reports++; SC.quarter(g.firm, pf, s);
+    assert.ok(s.fund.bs.wc.delta < 0, `nach einem Quartal ohne Bestand frei (${s.fund.bs.wc.delta})`);
+  }, CALM);
 });
