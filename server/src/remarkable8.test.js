@@ -136,7 +136,11 @@ test('Zeilen nur, wenn erlaubt: Kapital nur notiert, Absicherung nach Bezugsgrö
   assert.deepEqual(optsOf(h0), ['keine', '0.25', '0.5', '1']);
   assert.equal(h0.cur, 'keine');
   assert.match(h0.head, /Energie und Rohstoffe absichern/);
-  assert.match(h0.sub, /Gebühr 1,2 % je Quartal/);
+  assert.match(h0.sub, /^Bezugsgröße \(100 %\): .*\nGebühr für 2 Quartale: 25 % [\d.]+ € · 50 % [\d.]+ € · 100 % [\d.]+ €$/);
+  assert.doesNotMatch(h0.sub, /etwa/, 'genaue Gebühr, nicht „etwa“');
+  // genau der Betrag, den firm.hedge bucht (dieselbe Rechnung wie firmops hedgeQuote)
+  const fee100 = Number(h0.sub.match(/100 % ([\d.]+) €$/)[1].replace(/\./g, ''));
+  assert.equal(fee100, B.hedgeFee(ctl, want[0], 1));
   assert.deepEqual(levers(m).slice(-2), ['umbau', 'bericht']);
   assert.match(rowOf(m, 'umbau').sub, /kleiner etwa .*großer etwa/);
   // Grenze je Instrument (offene Absicherungen zählen mit): nur passende Stufen, ohne passende Stufe keine Zeile
@@ -193,8 +197,43 @@ test('Zeilen nur, wenn erlaubt: Kapital nur notiert, Absicherung nach Bezugsgrö
     const G = F.geometry(dev), lay = F.formLayout(m, dev);
     assert.deepEqual(lay.groups.map((x) => x.key), m.rows.map((r) => `${r.key}.v`));
     for (const o of lay.groups.flatMap((x) => x.opts)) assert.ok(o.p < lay.pages && o.y + o.h <= G.H - G.formFoot && o.x + o.w <= G.W - G.M + 0.1, `${dev}: ${o.v}`);
-    assert.ok(lay.pages <= 3, `${dev}: ${lay.pages} Seiten`);
+    assert.ok(lay.pages <= 2, `${dev}: ${lay.pages} Seiten`);
   }
+  store.close?.();
+});
+
+test('Seitenzahl: notierte Firma mit allen Teilen und Empfehlungen höchstens zwei Seiten am Move (Lage = PDF), Inhalt vollständig', { timeout: 180_000 }, async () => {
+  const { g, store, a } = await listedWorld({ sector: 'auto' });
+  const daily = { hints: [{ k: 'energie', lvl: 'hint', gain: 12_000, title: 'Energiepreise über normal' }, { k: 'forschung', lvl: 'hint', gain: 30_000, title: 'Forschung zu knapp' }, { k: 'werbung', lvl: 'hint', gain: 8_000, title: 'Werbung lohnt nicht' }] };
+  const view = g.firm.view.bind(g.firm);
+  g.firm.view = (p) => { const v = view(p); v.firm.daily = daily; return v; };
+  try {
+    const m = model(g, a);
+    // alle Teile: Vorstandssitzung mit Dividende, Prognose und Kapital, Lohn, Werbung, zwei Absicherungen, Umbau, Bericht
+    assert.deepEqual(levers(m), ['price', 'invest', 'focus', 'debt', 'payout', 'guidance', 'capital', 'wage', 'ads', 'hedge', 'hedge', 'umbau', 'bericht']);
+    for (const dev of ['move', 'pro', 'rm2']) {
+      const G = F.geometry(dev), lay = F.formLayout(m, dev);
+      assert.ok(lay.pages <= 2, `${dev}: ${lay.pages} Seiten`);
+      for (const o of lay.groups.flatMap((x) => x.opts)) assert.ok(o.p < lay.pages && o.y + o.h <= G.H - G.formFoot && o.x + o.w <= G.W - G.M + 0.1, `${dev}: ${o.v}`);
+      // Kästchen einer Zeile überlappen sich nicht, Beschriftung hat Platz bis zum nächsten Kästchen
+      for (const gr of lay.groups) {
+        const xs = gr.opts.filter((o) => o.y === gr.opts[0].y).map((o) => o.x);
+        for (let i = 1; i < xs.length; i++) assert.ok(xs[i] - xs[i - 1] >= G.b + G.tg + 18, `${dev} ${gr.key}: Abstand ${xs[i] - xs[i - 1]}`);
+      }
+      // vier Stufen (Kredit, Dividende, Absicherung) in einer Zeile
+      for (const lev of ['debt', 'payout']) {
+        const gr = lay.groups.find((x) => x.key === `${rowOf(m, lev).key}.v`);
+        assert.equal(new Set(gr.opts.map((o) => o.y)).size, 1, `${dev}: ${lev} einzeilig`);
+      }
+    }
+    if (await P.pdfReady()) {
+      const r = await F.formPdf({ ...m, layout: F.formLayout(m, 'move') }, { dev: 'move' });
+      assert.ok(r.pages <= 2, `PDF ${r.pages} Seiten`);
+      const txt = pdfText(r.pdf).join('\n');
+      for (const re of [/Vorstandssitzung · alle Kreuze zusammen ein Beschluss je Quartal/, /Verschuldungsziel/, /Dividendenquote/, /Kapitalmaßnahme/, /Lohnniveau/, /Werbebudget/,
+        /Bezugsgröße \(100 %\)/, /Gebühr für 2 Quartale: 25 % [\d.]+ € · 50 % [\d.]+ € · 100 % [\d.]+ €/, /Empfohlen: 50 %/, /Nachhaltigkeitsbericht/]) assert.match(txt, re);
+    }
+  } finally { g.firm.view = view; }
   store.close?.();
 });
 
@@ -272,7 +311,12 @@ test('Kreuze → Vorschläge → Bestätigung: Absicherung über firm.hedge, Umb
   assert.deepEqual(hS1.values.changes, { hedge: '1' });
   assert.deepEqual(esg1.values.changes, { umbau: 'klein', bericht: 'sachlich' }, 'Umbau und Bericht: ein Vorschlag');
   assert.match(hS1.text, /^Absicherung [A-Z0-9]+: Strom absichern: 100 %$/);
-  assert.ok(hS1.live.warn.some((w) => /Bankgebühr/.test(w)));
+  assert.ok(hS1.live.warn.some((w) => /Bankgebühr [\d.]+ €/.test(w)));
+  assert.equal(hS1.live.exact, true);
+  assert.equal(hS1.live.costLabel, 'Bankgebühr');
+  // zwei Bögen zusammen: Strom 100 % + 100 % > 150 % – der spätere Vorschlag wird schon vor der Bestätigung abgelehnt
+  assert.equal(hS2.live.err, 'Strom: zusammen mit 100 % aus einem früheren, noch offenen Vorschlag wären es 200 % – höchstens 150 % der Bezugsgröße. Passen würden noch 25 % oder 50 %. Bitte einen der Vorschläge verwerfen.');
+  assert.equal(hU2.live.err, '', 'anderes Instrument: passt');
   // ohne Bestätigung passiert nichts
   assert.equal(pf.hedges.length, 0);
   assert.equal(pf.esg?.umbauQ ?? -1, -1);
@@ -285,6 +329,7 @@ test('Kreuze → Vorschläge → Bestätigung: Absicherung über firm.hedge, Umb
   g.firm.hedge = (p, o) => { seen.push(['hedge', p.id, o]); return hedge(p, o); };
   g.firm.esg = (p, o) => { seen.push(['esg', p.id, o]); return esg(p, o); };
   const cash0 = g.firm.stockOf(pf).fund.bs?.cash;
+  const feeShown = hS1.live.cost;
   const r1 = rm.confirm(a, hS1.id);
   assert.match(r1.text, /^Beschlossen: Strom absichern „100 %“/);
   assert.deepEqual(seen[0], ['hedge', a.id, { inst: 'strom', side: 'long', frac: 1, quarters: 2 }]);
@@ -294,6 +339,7 @@ test('Kreuze → Vorschläge → Bestätigung: Absicherung über firm.hedge, Umb
   assert.equal(pf.hedges[0].side, 'long');
   assert.equal(pf.hedges[0].due - pf.hedges[0].day, 2 * (settings.game.quarterDays ?? 21), 'Laufzeit 2 Quartale');
   assert.ok(pf.hedges[0].fee > 0, 'Gebühr gebucht');
+  assert.equal(pf.hedges[0].fee, feeShown, 'gezeigte Gebühr = gebuchte Gebühr');
   if (Number.isFinite(cash0)) assert.ok(g.firm.stockOf(pf).fund.bs.cash <= cash0);
   rm.confirm(a, esg1.id);
   assert.deepEqual(seen.slice(1).map((x) => x[2]), [{ op: 'umbau', size: 'klein', over: false }, { op: 'bericht', tone: 'sachlich' }]);
@@ -305,6 +351,7 @@ test('Kreuze → Vorschläge → Bestätigung: Absicherung über firm.hedge, Umb
   assert.equal(props().find((x) => x.id === hU2.id).status, 'verworfen');
   assert.ok(!pf.hedges.some((h) => h.inst === 'usd'));
   // Bogen 2: Grenze je Instrument und „ein Umbau je Quartal“ – Wortlaut des Spiels, Vorschlag bleibt offen
+  assert.match(props().find((x) => x.id === hS2.id).live.err, /^Strom: höchstens 150 % der Bezugsgröße – offen sind schon 100 %, mit 100 % wären es 200 %\. Passen würden noch 25 % oder 50 %/);
   assert.throws(() => rm.confirm(a, hS2.id), /Höchstens 150 % der Bezugsgröße je Instrument \(offen: 100 %\)/);
   assert.equal(props().find((x) => x.id === hS2.id).status, 'offen');
   assert.match(props().find((x) => x.id === hS2.id).note, /^Nicht ausgeführt: Höchstens 150 %/);
@@ -329,6 +376,28 @@ test('Satz: Absicherung und Verantwortung im PDF (Gebühr, Kopf, „keine“), h
   const r = await F.formPdf({ ...m, layout: F.formLayout(m, 'move') }, { dev: 'move' });
   assert.ok(r.pages <= 2, `${r.pages} Seiten`);
   const txt = pdfText(r.pdf).join('\n');
-  for (const re of [/Energie und Rohstoffe absichern/, /Strom absichern/, /US-Dollar absichern/, /Gebühr 1,2 % je Quartal/, /Nachhaltiger Umbau/, /Nachhaltigkeitsbericht/, /keine/, /vertraulich/i]) assert.match(txt, re);
+  for (const re of [/Energie und Rohstoffe absichern/, /Strom absichern/, /US-Dollar absichern/, /Gebühr für 2 Quartale/, /Nachhaltiger Umbau/, /Nachhaltigkeitsbericht/, /keine/, /vertraulich/i]) assert.match(txt, re);
   store.close?.();
+});
+
+test('Absicherung: genaue Gebühr und Summe mehrerer Vorschläge gegen die Grenzen (je Instrument, sechs offene)', () => {
+  const ctl = { exposure: { strom: 1_000_000, gas: 400_000 }, hedgeMaxK: 1.5, hedgeFee: 0.012, hedgeFeeK: 0.91, hedgeOpenMax: 6, hedges: [] };
+  const v = (inst, frac) => ({ inst, changes: { hedge: String(frac) } });
+  // 1,2 % × 2 Quartale × 50 % × 1.000.000 € × 0,91 = 10.920 €
+  const ok = B.hedgeCheck(ctl, v('strom', 0.5));
+  assert.equal(ok.fee, 10_920);
+  assert.equal(ok.err, '');
+  assert.match(ok.warn[0], /^Bankgebühr 10\.920 € \(1,2 % des Nennwerts 500\.000 € je Quartal, 2 Quartale, mit Finanzvorstand 9 % günstiger\)/);
+  // frühere Vorschläge zählen mit: 1 + 1 > 1,5, anderes Instrument stört nicht
+  assert.match(B.hedgeCheck(ctl, v('strom', 1), [v('strom', 1)]).err, /zusammen mit 100 % .* wären es 200 % – höchstens 150 %.*Passen würden noch 25 % oder 50 %/);
+  assert.equal(B.hedgeCheck(ctl, v('strom', 0.5), [v('strom', 1)]).err, '');
+  assert.equal(B.hedgeCheck(ctl, v('gas', 1), [v('strom', 1)]).err, '');
+  // sechs offene: keine weitere; fünf offene + ein früherer Vorschlag: der spätere geht nicht mehr
+  const five = { ...ctl, hedges: Array.from({ length: 5 }, () => ({ inst: 'gas', frac: 0.1 })) };
+  assert.equal(B.hedgeCheck(five, v('strom', 0.25)).err, '');
+  assert.match(B.hedgeCheck(five, v('strom', 0.25), [v('gas', 0.25)]).err, /^Zusammen mit einem früheren, noch offenen Vorschlag wären es mehr als 6 offene Absicherungen/);
+  const six = { ...ctl, hedges: Array.from({ length: 6 }, () => ({ inst: 'gas', frac: 0.1 })) };
+  assert.match(B.hedgeCheck(six, v('strom', 0.25)).err, /^Es sind schon 6 Absicherungen offen/);
+  // Bogen: bei fünf offenen nur noch eine Absicherungszeile
+  assert.equal(B.hedgeFee(ctl, 'gas', 1), Math.round(0.012 * 2 * 400_000 * 0.91));
 });

@@ -19,6 +19,10 @@ import { Transform } from 'node:stream';
 
 const NAME_RE = /^wibosim-[A-Za-z0-9_.-]+\.db$/;
 const META_KEY = 'sysBackupSync';
+/** Hinweis, solange kein Zielordner eingestellt ist (kein Fehler, nur nicht eingerichtet) */
+export const NOT_SET_UP = 'Kopie außer Haus nicht eingerichtet';
+/** Frühere Versionen haben „kein Zielordner“ als fehlgeschlagenen Lauf gespeichert – das war nie eine Störung */
+const OLD_NOT_SET_UP_RE = /^kein Zielordner eingestellt/;
 
 /** Freier und gesamter Platz eines Ordners (Bytes); null, wenn nicht lesbar */
 export function diskSpace(dir) {
@@ -69,12 +73,16 @@ export class BackupSync {
   #load() {
     let st = null;
     try { st = this.store.metaGet?.(META_KEY) ?? null; } catch { /* egal */ }
-    return { last: null, lastOk: null, history: [], sizes: [], ...(st ?? {}) };
+    const out = { last: null, lastOk: null, history: [], sizes: [], ...(st ?? {}) };
+    if (out.last && !out.last.ok && OLD_NOT_SET_UP_RE.test(String(out.last.error ?? ''))) out.last = null;
+    return out;
   }
   #save() { try { this.store.metaPut?.(META_KEY, this.state); } catch (e) { console.warn('[sicherung-extern]', e.message); } }
   reload() { this.state = this.#load(); this.probe?.reload(); }
 
   get target() { try { return validTarget(this.cfg().sysBackupDir); } catch { return null; } }
+  /** Ist überhaupt ein Zielordner eingestellt? Ohne Zielordner ist die Kopie außer Haus aus – kein Fehler. */
+  get configured() { return !!String(this.cfg().sysBackupDir ?? '').trim(); }
 
   /** Warum kann gerade nicht kopiert werden? null = möglich */
   problem() {
@@ -149,6 +157,8 @@ export class BackupSync {
    */
   run({ by = null } = {}) {
     if (this.running) return this.running;
+    // nicht eingerichtet: nichts versuchen und nichts als Fehlschlag speichern (sonst meldet die Wache das als Störung)
+    if (!this.configured) return Promise.resolve({ ok: false, notSetUp: true, error: `${NOT_SET_UP}: kein Zielordner eingestellt (Einstellungen → Datenpflege → Sicherung außer Haus)`, ms: 0 });
     this.running = this.#run(by).finally(() => { this.running = null; });
     return this.running;
   }
@@ -255,6 +265,7 @@ export class BackupSync {
     const c = this.cfg();
     return {
       dir: String(c.sysBackupDir ?? '').trim() || null, keep: c.sysBackupKeep, problem: String(c.sysBackupDir ?? '').trim() ? this.problem() : null,
+      hint: this.configured ? null : NOT_SET_UP,
       running: !!this.running, last: this.state.last, lastOk: this.state.lastOk, history: this.state.history,
       copies: this.copies(dir), local: this.newestLocal(), due: this.due(),
       disk: { data: diskSpace(this.dataDir), target: dir ? diskSpace(dir) : null, sameDisk: dir ? this.sameDisk(dir) : null },

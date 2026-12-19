@@ -316,10 +316,26 @@ export function formLayout(m, dev) {
       // „empfohlen“ (gedruckt, keine Tinte)
       const recText = row.rec ? leverRecText(row) : '';
       const recLines = recText ? Math.max(1, Math.min(2, Math.ceil(estW(recText, 5.9 * s) / usable))) : 0;
-      const hTop = 20 * s + recLines * 7.4 * s + (recLines ? 1 * s : 0);
+      // ohne Unterzeile (Hebel der Vorstandssitzung: das sagt schon der Kopf des Teils) rückt alles eine Zeile hoch
+      const subText = leverSub(row);
+      const nosub = !subText;
+      // mehrzeilige Unterzeile (Absicherung: Bezugsgröße, darunter die Gebühr je Stufe): Zeilen durch „\n“ getrennt
+      const subLines = nosub ? 0 : Math.min(3, subText.split('\n').length);
+      const hTop = (20 + (subLines - 1) * LEVER_SUB_H) * s + recLines * 7.4 * s + (recLines ? 1 * s : 0);
       // etwas Luft hinter der Beschriftung: die Stufen sind kurz, sollen aber nicht am nächsten Kästchen kleben
       const span = spanFor(row.options.map((o) => `${o.l}nn`));
-      const per = Math.max(1, Math.floor(n / span));
+      let per = Math.max(1, Math.floor(n / span));
+      // passen alle Stufen knapp (ohne Luft) in eine Zeile, stehen sie verteilt in einer Zeile statt umzubrechen
+      // (Kredit, Dividende, Absicherung mit vier Stufen): spart je Hebel eine Zeile, der Bogen bleibt kürzer
+      let at = null;
+      if (row.options.length > per) {
+        // möglichst gleichmäßig über die Breite, aber im Raster: Spalte round bzw. floor von i·n/k; jede Beschriftung muss
+        // bis zum nächsten Kästchen passen (die letzte hat die breitere letzte Spalte)
+        const k = row.options.length;
+        const fits = (cols) => cols.every((c, i) => i === k - 1 || (cols[i + 1] - c) * cw - b - G.tg - 1 >= estW(row.options[i].l, G.fs));
+        at = [Math.round, Math.floor].map((f) => row.options.map((_, i) => f((i * n) / k))).find((cols) => cols.at(-1) < n && fits(cols)) ?? null;
+        if (at) per = k;
+      }
       const oRows = Math.ceil(row.options.length / per);
       const tagH = 7 * s, rp = pitch + tagH;
       const h = hTop + oRows * rp - rowGap + sep;
@@ -332,10 +348,10 @@ export function formLayout(m, dev) {
       }
       fit(h);
       const y0 = y;
-      blocks.push({ row: row.key, p: page, x: M, y: R1(y0), w: R1(usable), h: R1(h), title: row.title, lines: recLines, textW: R1(usable) });
+      blocks.push({ row: row.key, p: page, x: M, y: R1(y0), w: R1(usable), h: R1(h), title: row.title, lines: recLines, textW: R1(usable), ...(nosub ? { nosub: true } : subLines > 1 ? { subLines } : {}) });
       const g = { key: `${row.key}.v`, row: row.key, label: 'Stufe', opts: [] };
       row.options.forEach((o, i) => {
-        const bx = box((i % per) * span, y0 + hTop + Math.floor(i / per) * rp);
+        const bx = box(at ? at[i] : (i % per) * span, y0 + hTop + Math.floor(i / per) * rp);
         g.opts.push({ v: o.v, l: o.l, ...bx });
         const tag = o.v === row.cur ? 'jetzt' : row.rec?.v === o.v ? 'empfohlen' : '';
         if (tag) caps.push({ p: page, x: bx.x, y: R1(bx.y + b + 1.2 * s), l: tag, align: 'left', tag: tag === 'jetzt' ? 'cur' : 'rec' });
@@ -349,6 +365,18 @@ export function formLayout(m, dev) {
 
 /** Höhe der Zeile „Tipp bis …“ unter einer Tippfrage (pt je Maßstab s) */
 const TIP_UNTIL_H = 7.6;
+
+/** Höhe der Unterzeile eines Hebels (pt je Maßstab s) */
+const LEVER_SUB_H = 7.5;
+/**
+ * Unterzeile eines Hebels: eigene (row.sub) oder je Art. Die Hebel der Vorstandssitzung haben keine eigene mehr – der
+ * Kopf des Teils sagt, dass sie zusammen ein Beschluss sind (gespeicherte ältere Bögen ohne „nosub“ behalten sie).
+ */
+function leverSub(row, legacy = false) {
+  if (row.sub) return row.sub;
+  if (row.group === 'board') return legacy ? 'Vorstandssitzung · gilt mit den anderen Kreuzen dieses Teils' : '';
+  return row.lever === 'wage' ? 'Personal · höchstens einmal je Quartal' : row.group === 'brand' ? 'Marke · laufende Kosten gegen Markenwert' : '';
+}
 
 /** Empfehlung einer Zeile des Beschlussbogens als Text (Lage und Satz) */
 function leverRecText(row) {
@@ -516,9 +544,10 @@ export async function formPdf(m, { dev = 'move' } = {}) {
           const rw = doc.widthOfString(right);
           txt(doc, fitW(doc, row.title, F.b, 8.2 * s, w - rw - 6 * s), x, y + 0.5 * s, F.b, 8.2 * s);
           txt(doc, right, x + w - rw, y + 1.6 * s, F.sb, 6.4 * s, C.ink);
-          const sub = row.sub ?? (row.group === 'board' ? 'Vorstandssitzung · gilt mit den anderen Kreuzen dieses Teils' : row.lever === 'wage' ? 'Personal · höchstens einmal je Quartal' : row.group === 'brand' ? 'Marke · laufende Kosten gegen Markenwert' : '');
-          txt(doc, fitW(doc, sub, F.r, 5.9 * s, w), x, y + 10.5 * s, F.r, 5.9 * s, C.grey);
-          if (row.rec && bl.lines) wrapN(doc, leverRecText(row), F.sb, 5.9 * s, w, bl.lines).forEach((l, i) => txt(doc, l, x, y + 18.6 * s + i * 7.4 * s, F.sb, 5.9 * s, C.ink));
+          const subN = bl.nosub ? 0 : bl.subLines ?? 1;
+          if (subN) leverSub(row, true).split('\n').slice(0, subN).forEach((l, i) => txt(doc, fitW(doc, l, F.r, 5.9 * s, w), x, y + 10.5 * s + i * LEVER_SUB_H * s, F.r, 5.9 * s, C.grey));
+          const recY = 18.6 + (subN - 1) * LEVER_SUB_H;
+          if (row.rec && bl.lines) wrapN(doc, leverRecText(row), F.sb, 5.9 * s, w, bl.lines).forEach((l, i) => txt(doc, l, x, y + recY * s + i * 7.4 * s, F.sb, 5.9 * s, C.ink));
         }
       } else if (row.type === 'agm') {
         if (bl.head) {

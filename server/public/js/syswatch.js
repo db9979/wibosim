@@ -8,7 +8,7 @@ import { capList, fold } from './adminhead.js';
 
 // ---------------------------------------------------------------- Ausfall-Meldungen
 let al = null, alErr = '', alBusy = false;
-const KIND = { alarm: ['Störung', 'short'], ok: ['Entwarnung', 'earn'], test: ['Test', 'div'] };
+const KIND = { alarm: ['Störung', 'short'], ok: ['Entwarnung', 'earn'], test: ['Test', 'div'], hint: ['Hinweis', 'div'] };
 const chTxt = (ch) => Object.entries(ch ?? {}).map(([k, v]) => `${esc(k === 'posteingang' ? 'Posteingang' : k === 'mail' ? 'E-Mail' : k === 'taby' ? 'Taby' : k)}: ${esc(v)}`).join(' · ');
 
 export function sysAlertsHtml() { return `<div class="sys-al" aria-live="polite">${alBody()}</div>`; }

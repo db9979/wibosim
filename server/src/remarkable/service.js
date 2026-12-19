@@ -1671,14 +1671,25 @@ export class Remarkable {
     const r = this.recs.get(p.id);
     const now = this.now();
     const forms = this.#formsOf(p.id).sort((a, b) => b.created - a.created);
+    const isOpen = (f, pr) => OPEN_STATES.has(pr.status) && (f.state === 'offen' || f.state === 'erledigt') && now <= f.expires;
+    // Absicherungen aus Beschlussbögen: frühere offene Vorschläge zählen bei den Grenzen mit (ältester zuerst)
+    const ahead = new Map(), seen = [];
+    const byAge = [...forms].sort((a, b) => a.created - b.created || String(a.id).localeCompare(String(b.id)));
+    for (const f of byAge) {
+      for (const pr of f.proposals ?? []) {
+        if (pr.type !== 'beschluss' || pr.values?.group !== 'hedge' || !isOpen(f, pr)) continue;
+        ahead.set(pr.id, [...seen]);
+        seen.push(pr.values);
+      }
+    }
     const props = [];
     for (const f of forms) {
       for (const pr of f.proposals ?? []) {
-        const open = OPEN_STATES.has(pr.status) && (f.state === 'offen' || f.state === 'erledigt') && now <= f.expires;
+        const open = isOpen(f, pr);
         props.push({
           id: pr.id, form: f.model?.id ?? f.id, formKind: f.kind, row: pr.row, rev: pr.rev, type: pr.type, status: pr.status, note: pr.note ?? '',
           text: propSummary(pr), values: pr.values, open: pr.open ?? [], result: pr.result ?? '', created: pr.created, updated: pr.updated, decided: pr.decided ?? null,
-          live: open ? liveProp(this.g, p, pr) : null,
+          live: open ? liveProp(this.g, p, pr, { ahead: ahead.get(pr.id) ?? [] }) : null,
         });
       }
     }

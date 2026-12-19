@@ -41,7 +41,8 @@ function body() {
       <div><small>Ziel</small><b>${st.disk.target ? freeTxt(st.disk.target) : '–'}</b><small>${freePct(st.disk.target)}${st.disk.sameDisk ? ' · gleicher Datenträger wie die Daten' : ''}</small></div>
       <div><small>Datenbank</small><b>${mb(st.db.size)}</b><small>${g == null ? 'Wachstum: noch zu wenig Daten' : `≈ ${num(g / 1e6, 1)} MB je Tag`}</small></div>
     </div>
-    ${l && !l.ok ? `<p class="muted small">Letzter Versuch ${when(l.ts)} ohne Erfolg (Grund siehe Warnung oben).</p>` : ''}
+    ${st.hint ? `<p class="muted small">${esc(st.hint)}. Die tägliche Sicherung liegt nur im Datenverzeichnis auf dem Pi. Zum Einrichten einen Zielordner (NAS oder USB-Stick) unter Einstellungen → Datenpflege → Sicherung außer Haus eintragen, Anleitung in docs/BETRIEB.md.</p>` : ''}
+    ${st.dir && l && !l.ok ? `<p class="muted small">Letzter Versuch ${when(l.ts)} ohne Erfolg (Grund siehe Warnung oben).</p>` : ''}
     ${st.copies.length ? `<div class="scroll-x"><table class="small"><caption class="sr">Kopien im Zielordner</caption><thead><tr><th>Kopie</th><th class="num">Größe</th><th class="num">Zeit</th><th>SHA-256</th><th><span class="sr">Prüfung</span></th></tr></thead><tbody>
       ${st.copies.map((c) => `<tr><td class="num">${esc(c.name)}</td><td class="num">${mb(c.size)}</td><td class="num">${when(c.ts)}</td><td><code class="sys-sha" title="${esc(c.sha256 ?? '')}">${c.sha256 ? esc(c.sha256.slice(0, 12)) : '–'}</code></td><td>${verTxt(c.name)}</td></tr>`).join('')}</tbody></table></div>` : st.dir ? '<p class="muted small">Noch keine Kopien im Zielordner.</p>' : ''}
     ${probeHtml(st.probe)}
@@ -60,7 +61,8 @@ function probeHtml(p) {
   const next = !p.enabled ? 'ausgeschaltet' : typeof p.next === 'number' ? `nächste ${when(p.next)}` : (p.next ?? '');
   return `<section class="sys-probe" aria-label="Wiederherstellungsprobe">
     <h3 class="sys-probe-h">${icon('shield-check')} Wiederherstellungsprobe ${state}</h3>
-    ${l && !l.ok ? `<p class="err-line small">${when(l.ts)}: ${esc(l.error ?? 'Fehler')}</p>` : ''}
+    ${st.hint ? `<p class="muted small">${esc(st.hint)}. Die tägliche Sicherung liegt nur im Datenverzeichnis auf dem Pi. Zum Einrichten einen Zielordner (NAS oder USB-Stick) unter Einstellungen → Datenpflege → Sicherung außer Haus eintragen, Anleitung in docs/BETRIEB.md.</p>` : ''}
+    ${st.dir && l && !l.ok ? `<p class="err-line small">${when(l.ts)}: ${esc(l.error ?? 'Fehler')}</p>` : ''}
     ${r ? `<div class="kpis sys-probe-kpis">
       <div><small>Geprüft</small><b>${when(r.ts)}</b><small>${esc(SRC[r.source] ?? r.source ?? '')} · ${esc(r.file ?? '')}</small></div>
       <div><small>Integrität</small><b class="${r.integrity === 'ok' ? 'up' : 'down'}">${r.integrity === 'ok' ? 'in Ordnung' : esc(r.integrity ?? '–')}</b><small>Prüfsumme ${r.steps?.checksum ? 'stimmt' : '–'} · ${int(r.ms)} ms</small></div>
@@ -94,6 +96,7 @@ export async function sysBackupAction(act) {
       const r = await api('/api/admin/backupsync/run', { method: 'POST' });
       st = r.view;
       if (r.run.ok) toast(`${r.run.file} kopiert und geprüft (${mb(r.run.size)}).`, 'ok', { title: 'Sicherung außer Haus' });
+      else if (r.run.notSetUp) toast(r.run.error, 'info', { title: 'Sicherung außer Haus' });
       else toast(r.run.error, 'err', { title: 'Kopie fehlgeschlagen' });
     } else {
       const r = await api('/api/admin/backupsync/verify', { method: 'POST' });

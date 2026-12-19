@@ -3,7 +3,7 @@
 // Fehlerbehandlung (kurze JSON-Antworten, nie Stacktrace oder Pfade).
 import express from 'express';
 import { staticZip } from '../staticzip.js';
-import { badKeys, untrustedProxy, PROXY_WARNING } from '../server/security.js';
+import { badKeys, untrustedProxy, parseTrustProxy, PROXY_WARNING } from '../server/security.js';
 import { pwaStatic } from '../webpush.js';   // Team App
 
 /**
@@ -24,13 +24,12 @@ export const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), pay
 /** Express-App mit allem, was vor den Routen kommt */
 export function createApp({ metrics, PUBLIC, bugLimit = null, authed = () => false }) {
   const app = express();
-  const tp = process.env.TRUST_PROXY;
-  if (tp) app.set('trust proxy', tp === 'true' ? true : tp);
-  // „true“ vertraut jedem direkten Absender: ist der Port im Netz erreichbar, kann sich jeder per X-Forwarded-For eine
-  // beliebige Adresse geben und alle Grenzen je Adresse umgehen (Sicherheitsprüfung M3). Eine reine Zahl wird als
-  // Adresse gelesen (Express) und wirkt praktisch nie – beides deutlich melden.
-  if (tp === 'true') console.warn('[http] WARNUNG: TRUST_PROXY=true vertraut jedem Absender – Ratenbegrenzung und Login-Bremse lassen sich per X-Forwarded-For umgehen. Besser die Adresse bzw. das Netz des Proxys eintragen (docs/BETRIEB.md, „Hinter einem Proxy“).');
-  else if (/^\d+$/.test(String(tp ?? ''))) console.warn(`[http] WARNUNG: TRUST_PROXY=${tp} ist keine Proxy-Adresse und wirkt nicht – die Adresse bzw. das Netz des Proxys eintragen (docs/BETRIEB.md, „Hinter einem Proxy“).`);
+  // TRUST_PROXY: wem X-Forwarded-For geglaubt wird (req.ip, Ratenbegrenzung, Login-Bremse, Mehrfachkonten, WebSocket-
+  // Grenzen). Ohne Wert niemandem. „true“ und Hop-Zahlen vertrauen ohne Adressprüfung (Sicherheitsprüfung M3) – das wird
+  // gemeldet; ungültige Einträge werden mit Warnung ignoriert, statt den Start abzubrechen.
+  const tp = parseTrustProxy(process.env.TRUST_PROXY);
+  app.set('trust proxy', tp.value);
+  for (const w of tp.warn) console.warn(`[http] WARNUNG: ${w}`);
   app.disable('x-powered-by');
   // Proxy ohne passendes TRUST_PROXY: deutlich ins Protokoll (höchstens einmal je Stunde), sonst unverändert weiter
   let proxyWarnAt = 0;

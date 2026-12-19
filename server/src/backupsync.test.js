@@ -126,3 +126,21 @@ test('Warnungen: wenig Speicher, starkes Wachstum, keine Kopie seit langem', () 
   assert.ok(Array.isArray(v.warnings));
   store.close();
 });
+
+test('Sicherung außer Haus: ohne Zielordner ist „Jetzt kopieren“ kein Fehlschlag; alter Fehlschlag wird beim Laden verworfen', async () => {
+  const { store, bs, cfg } = setup();
+  store.backup('2026-12-07');
+  cfg.sysBackupDir = '';
+  const r = await bs.run({ by: 'Anna' });
+  assert.equal(r.ok, false);
+  assert.equal(r.notSetUp, true);
+  assert.match(r.error, /nicht eingerichtet/);
+  assert.equal(bs.state.last, null, 'nichts als Fehlschlag gespeichert');
+  assert.equal(bs.view().hint, 'Kopie außer Haus nicht eingerichtet');
+  // gespeicherter Zustand aus älteren Versionen
+  bs.state.last = { ts: 1, ok: false, error: 'kein Zielordner eingestellt' };
+  store.metaPut('sysBackupSync', bs.state);
+  bs.reload();
+  assert.equal(bs.state.last, null);
+  store.close();
+});

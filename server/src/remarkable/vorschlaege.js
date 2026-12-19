@@ -170,8 +170,8 @@ export function summary(prop) {
  * Kurs, Kosten und Warnungen zum jetzigen Zeitpunkt.
  * @returns {{text: string, price: number|null, limit: number|null, cost: number|null, warn: string[], err: string}}
  */
-export function live(g, p, prop) {
-  if (prop.type === 'beschluss') return liveLever(g, p, prop);
+export function live(g, p, prop, ctx = {}) {
+  if (prop.type === 'beschluss') return liveLever(g, p, prop, ctx);   // ctx.ahead: frühere offene Absicherungs-Vorschläge
   if (MAPPE_TYPES.has(prop.type)) return liveMappe(g, p, prop);
   const v = prop.values ?? {};
   const warn = [];

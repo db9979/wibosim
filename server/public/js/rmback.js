@@ -66,7 +66,7 @@ export function proposalHtml(p) {
   const facts = [];
   if (lv?.price) facts.push(`Kurs <b>${fmt(lv.price)} €</b>`);
   if (lv?.limit) facts.push(`Limit <b>${fmt(lv.limit)} €</b>`);
-  if (lv?.cost) facts.push(`${p.values?.side === 'sell' ? 'Erlös' : 'Kosten'} ca. <b>${fmt(lv.cost)} €</b>`);
+  if (lv?.cost) facts.push(`${lv.costLabel ?? (p.values?.side === 'sell' ? 'Erlös' : 'Kosten')} ${lv.exact ? '' : 'ca. '}<b>${fmt(lv.cost)} €</b>`);
   if (lv?.alarm) facts.push(`Alarm bei <b>${fmt(lv.alarm)} €</b>`);
   const agm = p.type === 'agm' ? `<ul class="rmb-votes small">${Object.entries(p.values?.choices ?? {}).map(([k, c]) => `<li>${esc(p.values?.items?.[k] ?? k)}: <b>${esc(VOTE[c] ?? c)}</b></li>`).join('')}</ul>` : '';
   const tip = p.type === 'tip' ? `<p class="small muted">${esc(p.values?.text ?? '')}</p>` : '';
@@ -198,7 +198,7 @@ export async function proposalAct(a, b, li, st) {
     try { return done(await api(`/api/remarkable/vorschlaege/${encodeURIComponent(li.dataset.id)}/nein`, { method: 'POST' })); } catch (ex) { toast(ex.message, 'err'); }
   } else if (a === 'alle') {
     const list = st.proposals.filter((p) => p.status === 'offen' && p.live && !p.live.err);
-    const html = `<p>Diese Vorschläge werden jetzt ausgeführt:</p><ul>${list.map((p) => `<li>${esc(p.text)}${p.live?.cost ? ` – ca. ${fmt(p.live.cost)} €` : ''}${(p.live?.warn ?? []).map((w) => `<br><span class="warn small">${esc(w)}</span>`).join('')}</li>`).join('')}</ul><p class="muted small">Unklare Vorschläge bleiben stehen.</p>`;
+    const html = `<p>Diese Vorschläge werden jetzt ausgeführt:</p><ul>${list.map((p) => `<li>${esc(p.text)}${p.live?.cost ? ` – ${p.live.exact ? '' : 'ca. '}${fmt(p.live.cost)} €` : ''}${(p.live?.warn ?? []).map((w) => `<br><span class="warn small">${esc(w)}</span>`).join('')}</li>`).join('')}</ul><p class="muted small">Unklare Vorschläge bleiben stehen.</p>`;
     if (!(await ask({ title: `${list.length} Vorschläge bestätigen?`, html, ok: 'Alle bestätigen' }))) return null;
     try {
       const r = await api('/api/remarkable/vorschlaege/alle', { method: 'POST' });

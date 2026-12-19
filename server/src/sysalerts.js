@@ -13,11 +13,33 @@
 // Entprellung: Dieselbe Meldung kommt höchstens alle N Stunden erneut, solange der Zustand anhält. Kurzes Flackern
 // (Speicher, Takt) wird erst gemeldet, wenn es bei zwei Prüfungen in Folge besteht. Läuft es wieder, kommt eine
 // Entwarnung – aber nur, wenn vorher auch gemeldet wurde.
+// Sicherung außer Haus: Ist kein Zielordner eingestellt, ist das keine Störung – es kommt nur einmal ein ruhiger Hinweis
+// („nicht eingerichtet“), bis ein Zielordner eingetragen wird. Ist sie eingerichtet und schlägt fehl, kommt die erste
+// Meldung sofort, danach höchstens einmal täglich eine Erinnerung (mindestens 24 Stunden, auch wenn die allgemeine
+// Wiederholung kürzer eingestellt ist) und bei Erfolg die Entwarnung. Gründe ohne Pfade und Zugangsdaten.
 // Fällt der ganze Server aus, kann er sich nicht selbst melden: dafür /healthz und ein externer Wächter (docs/BETRIEB.md).
 
 const META_KEY = 'sysAlerts';
 const MIN = 60_000, HOUR = 3_600_000;
 const ERR_WINDOW = 10 * MIN;
+/** Sicherung außer Haus läuft einmal täglich: Erinnerungen höchstens einmal je Tag */
+const BACKUP_REPEAT_H = 24;
+const repeatHours = (key, c) => (key === 'backup' ? Math.max(BACKUP_REPEAT_H, Number(c.sysAlertRepeatH) || 0) : c.sysAlertRepeatH);
+
+/** Fehlertext ohne Pfade und Zugangsdaten (absolute Pfade → [Pfad], Adressen mit Schema → [Adresse]) */
+export function publicReason(text) {
+  if (text == null) return null;
+  return String(text)
+    .replace(/[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s“"')]*/g, '[Adresse]')
+    .replace(/(^|[\s„"'(])\/\/?[^\s“"')]*/g, '$1[Pfad]')
+    .replace(/\b(password|passwort|pass|username|user|credentials)=[^\s,]*/gi, '$1=…')
+    .slice(0, 300);
+}
+/** Einmaliger Hinweis, solange die Sicherung außer Haus nicht eingerichtet ist */
+export const BACKUP_HINT = {
+  title: 'Hinweis: Kopie außer Haus nicht eingerichtet',
+  text: 'Die tägliche Sicherung liegt nur auf dem Pi selbst. Für eine Kopie auf NAS oder USB-Stick einen Zielordner unter Einstellungen → Datenpflege → Sicherung außer Haus eintragen (Anleitung in docs/BETRIEB.md). Dieser Hinweis kommt nur einmal.',
+};
 
 export const ALERT_KINDS = {
   backup: 'Sicherung außer Haus',
@@ -39,8 +61,11 @@ const CONFIRM = new Set(['disk', 'tickErr', 'tickSlow']);
 export function conditions(f, c, d) {
   const out = [];
   const add = (key, text) => out.push({ key, title: ALERT_KINDS[key], text: String(text).slice(0, 400) });
-  if (f.backupProblem) add('backup', `Sicherung außer Haus nicht möglich: ${f.backupProblem}`);
-  else if (f.backupLast && !f.backupLast.ok) add('backup', `Kopie außer Haus fehlgeschlagen: ${f.backupLast.error ?? 'unbekannter Fehler'}`);
+  // backupConfigured === false: kein Zielordner – keine Störung (ältere Fakten ohne das Feld gelten als eingerichtet)
+  if (f.backupConfigured !== false) {
+    if (f.backupProblem) add('backup', `Sicherung außer Haus nicht möglich: ${publicReason(f.backupProblem)}`);
+    else if (f.backupLast && !f.backupLast.ok && !f.backupLast.notSetUp) add('backup', `Kopie außer Haus fehlgeschlagen: ${publicReason(f.backupLast.error) ?? 'unbekannter Fehler'}`);
+  }
   if (f.probeLast && !f.probeLast.ok) add('probe', `Wiederherstellungsprobe fehlgeschlagen: ${f.probeLast.error ?? 'unbekannter Fehler'}`);
   if (f.disk?.length) add('disk', f.disk.join(' · '));
   if (c.sysAlertLlmMin > 0 && f.llm?.configured && d.llmBadMin >= c.sysAlertLlmMin) {
@@ -57,7 +82,7 @@ export function conditions(f, c, d) {
 export class SysAlerts {
   /**
    * @param {{store: any, cfg: () => any, facts: () => any, deliver: (msg: {kind: 'alarm'|'ok'|'test', key: string, title: string, text: string}) => Promise<Record<string, string>>, now?: () => number}} o
-   *   facts: {backupLast, backupProblem, probeLast, disk: string[], llm: {configured, bad, lastError}, tickErrors, tickMs, staleMs}
+   *   facts: {backupConfigured, backupLast, backupProblem, probeLast, disk: string[], llm: {configured, bad, lastError}, tickErrors, tickMs, staleMs}
    *   deliver: verschickt über alle eingestellten Wege und liefert je Weg ein Ergebnis (Text)
    */
   constructor({ store, cfg, facts, deliver, now = () => Date.now() }) {
@@ -70,7 +95,7 @@ export class SysAlerts {
   #load() {
     let st = null;
     try { st = this.store.metaGet?.(META_KEY) ?? null; } catch { /* egal */ }
-    return { active: {}, log: [], ...(st ?? {}) };
+    return { active: {}, log: [], hints: {}, ...(st ?? {}) };
   }
   #save() { try { this.store.metaPut?.(META_KEY, this.state); } catch (e) { console.warn('[ausfall-meldung]', e.message); } }
 
@@ -104,16 +129,38 @@ export class SysAlerts {
     const sent = [];
     const seen = new Set();
     let dirty = false;
+    this.state.hints ??= {};
+    if (f.backupConfigured === false) {
+      // Zielordner entfernt: eine laufende Störung still beenden (keine „Entwarnung“ – es läuft ja nichts)
+      if (this.state.active.backup) {
+        delete this.state.active.backup;
+        this.#note({ kind: 'ok', key: 'backup', text: 'Sicherung außer Haus: Zielordner entfernt – keine Störung mehr, nur noch nicht eingerichtet.', ch: {} });
+        dirty = true;
+      }
+      if (!this.state.hints.backupNotSetUp) {
+        this.state.hints.backupNotSetUp = now;
+        const ch = await this.#send({ kind: 'hint', key: 'backup', ...BACKUP_HINT });
+        this.#note({ kind: 'hint', key: 'backup', text: BACKUP_HINT.title, ch });
+        sent.push({ kind: 'hint', key: 'backup' });
+        dirty = true;
+      }
+    } else if (f.backupConfigured === true && this.state.hints.backupNotSetUp) {
+      delete this.state.hints.backupNotSetUp;   // eingerichtet: falls später wieder entfernt, kommt der Hinweis erneut einmal
+      dirty = true;
+    }
     for (const x of list) {
       seen.add(x.key);
       const a = this.state.active[x.key] ?? (this.state.active[x.key] = { since: now, n: 0, sentAt: 0 });
       a.n++; a.text = x.text; a.title = x.title;
       dirty = true;
       if (CONFIRM.has(x.key) && a.n < 2) continue;
-      if (a.sentAt && now - a.sentAt < c.sysAlertRepeatH * HOUR) continue;
+      if (a.sentAt && now - a.sentAt < repeatHours(x.key, c) * HOUR) continue;
+      const again = !!a.sentAt;
       a.sentAt = now;
-      const ch = await this.#send({ kind: 'alarm', key: x.key, title: `Störung: ${x.title}`, text: x.text });
-      this.#note({ kind: 'alarm', key: x.key, text: x.text, ch });
+      const hrs = Math.max(1, Math.round((now - a.since) / HOUR));
+      const text = again ? `${x.text} (besteht seit etwa ${hrs < 48 ? `${hrs} Stunden` : `${Math.round(hrs / 24)} Tagen`}; Erinnerung)` : x.text;
+      const ch = await this.#send({ kind: 'alarm', key: x.key, title: `Störung: ${x.title}`, text });
+      this.#note({ kind: 'alarm', key: x.key, text, ch });
       sent.push({ kind: 'alarm', key: x.key });
     }
     for (const [key, a] of Object.entries(this.state.active)) {

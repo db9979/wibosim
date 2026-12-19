@@ -594,6 +594,8 @@ export function refPrice(F, inst) {
   return st ? (st.fv > 0 ? st.fv : st.last) : BASE[HEDGE_SYM[inst]] ?? 1;
 }
 function baseOf(inst) { return inst === 'strom' ? 100 : BASE[HEDGE_SYM[inst]]; }
+/** höchstens so viele offene Absicherungen je Firma */
+export const HEDGE_OPEN_MAX = 6;
 /** Terminpreis für eine Laufzeit in Handelstagen */
 export function hedgeForward(F, inst, days) {
   const g = F.g, H = R.HEDGE[inst];
@@ -606,6 +608,17 @@ export function hedgeForward(F, inst, days) {
 function energyDev(F) {
   const ext = F.g.assets?.ext?.() ?? {};
   return { strom: 0.2 * (F.g.energy?.costPressure?.() ?? 0), gas: ext.gas ?? 0, oel: ext.oil ?? 0, usd: ext.usd ?? 0 };
+}
+/**
+ * Nennwert und Bankgebühr einer Absicherung – genau der Betrag, der gebucht wird. Bezugsgröße = Bedarf × Quartals-
+ * Bezugsgröße E, auf ganze Euro gerundet (so steht sie auch in der Firmenansicht: ctl.exposure); die Gebühr ist
+ * HEDGE_FEE je Quartal Laufzeit auf den Nennwert, mal Faktor des Finanzvorstands (ctl.hedgeFeeK), auf ganze Euro.
+ * Der Beschlussbogen (remarkable/beschluss.js hedgeFee) rechnet aus der Firmenansicht dasselbe.
+ */
+export function hedgeQuote(F, pf, s, inst, frac, qn) {
+  const expo = Math.round(R.exposure(pf.sector, inst) * qE(s));
+  const notional = frac * expo;
+  return { notional, fee: Math.round(R.HEDGE_FEE * qn * notional * R.keyHedge(pf)) };
 }
 /** Absicherung abschließen. o: {inst, side: long|short, frac (Anteil der Bezugsgröße), quarters} */
 export function hedge(F, p, o = {}) {
@@ -620,14 +633,12 @@ export function hedge(F, p, o = {}) {
   const maxK = F.cfg.firmHedgeMaxK ?? 1.5;
   const used = pf.hedges.filter((h) => h.inst === inst).reduce((a, h) => a + h.frac, 0);
   if (used + frac > maxK + 1e-9) throw new Error(`Höchstens ${pctS(maxK)} der Bezugsgröße je Instrument (offen: ${pctS(used)})`);
-  if (pf.hedges.length >= 6) throw new Error('Höchstens sechs offene Absicherungen');
-  const E = qE(s);
-  const notional = frac * R.exposure(pf.sector, inst) * E;
+  if (pf.hedges.length >= HEDGE_OPEN_MAX) throw new Error('Höchstens sechs offene Absicherungen');
+  const { notional, fee } = hedgeQuote(F, pf, s, inst, frac, qn);
   const days = qn * (F.cfg.quarterDays ?? 21);
   const lock = hedgeForward(F, inst, days);
-  const fee = R.HEDGE_FEE * qn * notional * R.keyHedge(pf);   // je Quartal Laufzeit; der Finanzvorstand senkt die Bankgebühr
   mut(F, pf, s, () => book(F, pf, s, -fee), 'absicherung');
-  const h = { id: uid(3), inst, side, frac, notional: Math.round(notional), lock, day: F.g.day, due: F.g.day + days, fee: Math.round(fee) };
+  const h = { id: uid(3), inst, side, frac, notional: Math.round(notional), lock, day: F.g.day, due: F.g.day + days, fee };
   pf.hedges.push(h);
   decide(F, pf, 'hedge', `Absicherung ${R.HEDGE[inst].label} ${side === 'long' ? 'gegen steigende' : 'gegen fallende'} Preise: ${pctS(frac)} der Bezugsgröße (${mio(notional)}), ${qn} Quartal${qn > 1 ? 'e' : ''}, Terminpreis ${fmt(lock)}`);
   F.touch();
@@ -948,6 +959,7 @@ export function view(F, pf) {
     energy: { need: R.ENERGY[pf.sector]?.need ?? 0.05, last: pf.energyQ ?? null, mix: R.ENERGY[pf.sector] ?? null },
     hedges: pf.hedges.map((h) => ({ ...h, now: r2(refPrice(F, h.inst)), left: h.due - g.day, pnl: Math.round(R.hedgePnl(h.side, h.lock, refPrice(F, h.inst)) * h.notional) })),
     hedgeLog: pf.hedgeLog ?? [], hedgePnl: pf.hedgePnl ?? 0, exposure, exposureMin: Object.keys(R.HEDGE).filter((k) => R.exposureIsMin(pf.sector, k)), hedgeMaxK: F.cfg.firmHedgeMaxK ?? 1.5,
+    hedgeFee: R.HEDGE_FEE, hedgeFeeK: R.keyHedge(pf), hedgeOpenMax: HEDGE_OPEN_MAX,
     forwards: Object.fromEntries(Object.keys(R.HEDGE).map((k) => [k, { now: r2(refPrice(F, k)), q2: r2(hedgeForward(F, k, 2 * (F.cfg.quarterDays ?? 21))) }])),
     brand: { ads: pf.brand.ads, value: pf.brand.value, text: brandText(pf.brand.value), mult: r2(pf.brand.mult ?? 1), adCost: Math.round((R.ADS[pf.brand.ads]?.cost ?? 0) * E), climate: g.pop?.on ? r2(g.pop.climateNow()) : 0, consumer: R.CONSUMER_FACING.has(pf.sector) },
     iday: pf.iday ?? null, idayDone: !!pf.iday && pf.iday.season === g.season.n, launches: pf.launches ?? 0,

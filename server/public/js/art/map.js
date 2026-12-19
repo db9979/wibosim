@@ -120,21 +120,44 @@ function labelBox(c, side) {
   const w = c.name.length * (c.size === 3 ? 11.5 : 9.4), h = c.size === 3 ? 21 : 17, gap = c.size === 3 ? 12 : 8;
   if (side === 'left') return { x0: c.x - gap - w, x1: c.x - gap, y0: c.y - h + 5, y1: c.y + 5, x: c.x - gap, y: c.y + 4, anchor: 'end' };
   if (side === 'below') return { x0: c.x - w / 2, x1: c.x + w / 2, y0: c.y + 6, y1: c.y + 6 + h, x: c.x, y: c.y + 20, anchor: 'middle' };
+  if (side === 'above') return { x0: c.x - w / 2, x1: c.x + w / 2, y0: c.y - 8 - h, y1: c.y - 8, x: c.x, y: c.y - 12, anchor: 'middle' };
   return { x0: c.x + gap, x1: c.x + gap + w, y0: c.y - h + 5, y1: c.y + 5, x: c.x + gap, y: c.y + 4, anchor: '' };
 }
+/**
+ * Flächen, die Stadtnamen meiden: Regionsname (groß, gesperrt) und darunter der Wert der Ebene (Stimmung, Wahl, Wetter;
+ * immer frei gehalten, damit die Namen beim Ebenenwechsel nicht springen).
+ */
+export function regionLabelZones() {
+  return REGION_IDS.filter((k) => LABEL_AT[k]).map((k) => {
+    const [x, y] = LABEL_AT[k], w = REGIONS[k].short.length * 15.5 + 6;
+    return [{ k, x0: x - w / 2, x1: x + w / 2, y0: y - 18, y1: y + 5 }, { k, x0: x - 48, x1: x + 62, y0: y + 6, y1: y + 39 }];
+  }).flat();
+}
+const SIDES = ['right', 'left', 'below', 'above'];
 let LABELS = null;
-/** Lage der Stadtnamen: rechts vom Punkt, sonst links oder darunter, wenn rechts ein anderer Ort oder Name im Weg ist */
-function cityLabels() {
+/**
+ * Lage der Stadtnamen (fest, ohne Zufall): größere Städte zuerst; je Name die erste Seite (rechts, links, darunter,
+ * darüber), die keinen anderen Ort, keinen schon gesetzten Namen und keinen Regionsnamen samt Wert berührt. Passt
+ * keine, die Seite mit der kleinsten Überdeckung (bei Gleichstand die frühere).
+ */
+export function cityLabels() {
   if (LABELS) return LABELS;
   LABELS = new Map();
+  const PAD = 2;
   const hit = (b, c) => Math.abs(c.x - Math.max(b.x0, Math.min(b.x1, c.x))) < 7 && Math.abs(c.y - Math.max(b.y0, Math.min(b.y1, c.y))) < 7;
-  const clash = (b, o) => !(b.x1 < o.x0 || b.x0 > o.x1 || b.y1 < o.y0 || b.y0 > o.y1);
+  const area = (b, o) => Math.max(0, Math.min(b.x1, o.x1) - Math.max(b.x0, o.x0) + PAD) * Math.max(0, Math.min(b.y1, o.y1) - Math.max(b.y0, o.y0) + PAD);
+  const zones = regionLabelZones();
   const placed = [];
-  for (const c of [...CITIES].sort((a, b) => b.size - a.size || a.x - b.x)) {
-    const box = ['right', 'left', 'below'].map((s) => labelBox(c, s))
-      .find((b) => !CITIES.some((o) => o !== c && hit(b, o)) && !placed.some((p) => clash(b, p))) ?? labelBox(c, 'right');
-    placed.push(box);
-    LABELS.set(c.name, box);
+  for (const c of [...CITIES].sort((a, b) => b.size - a.size || a.x - b.x || (a.name < b.name ? -1 : 1))) {
+    let best = null, bestCost = Infinity;
+    for (const side of SIDES) {
+      const b = labelBox(c, side);
+      const cost = CITIES.filter((o) => o !== c && hit(b, o)).length * 1e6 + [...placed, ...zones].reduce((a, o) => a + area(b, o), 0);
+      if (cost < bestCost) { best = b; bestCost = cost; }
+      if (cost === 0) break;
+    }
+    placed.push(best);
+    LABELS.set(c.name, best);
   }
   return LABELS;
 }
