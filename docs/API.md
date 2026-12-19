@@ -916,6 +916,12 @@ Client `public/js/firm.js`, Ansicht „Meine Firma“ = `#gruender`).
 - `firmCatalog` (nur lesend) → `{firmCatalog: {rev, catalog, ctlCatalog, hqs, legalForms, sectors}}` – einmal je Sitzung laden
   (Client: `localStorage` `wibo.firmCatalog`).
 - `firmFound` nimmt zusätzlich `region` (Hauptstandort, Schlüssel aus `ctlCatalog`-Regionen); `legal` nur `AG` oder `SE`.
+- Startprodukte: Jede neue Gründung bringt 2–3 Produkte aus dem Stammgeschäft mit (`firmStartProducts`, Standard 3: drei ab
+  `rules.startCap3` Einlage, Pharma und darunter zwei; 0 oder 1 schaltet ab). Sie stehen normal in `firm.depth.products[]` mit
+  `start: true`; ihr ungepflegter Lebenszyklus ist im Gewinnniveau eingeplant (Konsens bei der Gründung unverändert).
+  `firmView.rules` trägt dazu `startProducts` und `startCap3`. Bestehende Firmen bekommen keine Startprodukte.
+- Startbonus: Das erste Projekt einer neuen Gründung trägt `fast` (Faktor auf die Laufzeit je Stufe,
+  `depthCatalog.firstProjT` = 0,75) in `firm.ctl.projects[]`; Kosten und Chancen wie sonst.
 - Push `{type: 'firmRev'}` an alle Inhaber nach jedem Firmentag – der Client lädt dann (schlank, mit `rev`) nach.
 - `firm.info` (eigene Firma) zusätzlich: `todo[] {id, level: warn|hint|idea, title, text, due, area, founder}` („Jetzt
   entscheiden“), `recent[] {day, title, text, tone: good|bad|info, area}` („Zuletzt passiert“, höchstens 12), `cash {from, to, op,

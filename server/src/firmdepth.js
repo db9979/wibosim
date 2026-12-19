@@ -85,13 +85,81 @@ function news(F, pf, title, sentiment = 0, chron = null) {
 
 // ====================================================================== 5. Produkte
 /** relative Wirkung eines Produkts auf den Zielanteil w der Höchstwirkung nachführen */
-function step(F, pf, s, x, w) {
+function step(F, pf, s, x, w, { end = false } = {}) {
   // Lieferkette Stufe 0: t = Absatz × Stückbeitrag ÷ E0 = peak · w (plus auslaufende Kundenübernahme eines Nachfolgers)
   const t = SC.productT(x, w, (pf.reports ?? 0) - (x.r0 ?? pf.reports ?? 0));
+  if (x.plan) return stepPlan(F, pf, s, x, t, end);
   const k = (1 + t) / (1 + (x.cur ?? 0)) - 1;
   if (Math.abs(k) > 1e-7 && s?.fund) C.mut(F, pf, s, () => C.level(s, k), 'produkte');
   x.cur = r6(t);
   SC.afterStep(x);
+}
+/**
+ * Startprodukt (x.plan = {w0, r0}): Der ungepflegte Lebenszyklus ist im Gewinnniveau eingeplant. off = Plan-Änderung seit
+ * der Gründung (peak · (w_Plan − w0)); wirksam ist 1 + cur − off. Ohne Entscheidung folgt cur genau dem Plan, das
+ * Gewinnniveau bleibt (das Stammgeschäft fängt den Rückgang auf); Relaunch und Preisklasse wirken gegenüber dem Plan.
+ * end: Das Produkt wird ausgemustert (Nachfolger, Höchstzahl) – der Plan springt auf sein Ende, kein Verlust, keine
+ * Kundenübernahme für den Nachfolger.
+ */
+function stepPlan(F, pf, s, x, t, end) {
+  const tr = r6(t);
+  const off = planOff(pf, x, end);
+  const k = (1 + tr - off) / (1 + (x.cur ?? 0) - (x.off ?? 0)) - 1;
+  if (Math.abs(k) > 1e-7 && s?.fund) C.mut(F, pf, s, () => C.level(s, k), 'produkte');
+  x.cur = tr;
+  x.off = off;
+  SC.afterStep(x);
+}
+/** Plan-Änderung eines Startprodukts seit der Gründung (Anteil am Gewinnniveau); 0 für alle anderen Produkte */
+export function planOff(pf, x, end = false) {
+  if (!x?.plan) return 0;
+  const w = end ? R.PROD_RESIDUAL : R.prodCurve((pf.reports ?? 0) - (x.plan.r0 ?? x.r0 ?? 0)).w;
+  return r6(x.peak * w) - r6(x.peak * x.plan.w0);
+}
+/**
+ * Startprodukte bei der Gründung (firm.js found): 2–3 Produkte aus dem Stammgeschäft in verschiedenen Phasen, je eine
+ * Preisklasse, Qualität wie bei einer üblichen Projektführung. Ihre Wirkung steckt schon im Gewinnniveau (bucht nichts,
+ * ändert weder Gewinnniveau noch Konsens). Fester Zufall aus der Firmen-ID. Liefert die angelegten Produkte.
+ */
+export function starters(F, pf, s, { capital = 0 } = {}) {
+  if (!C.on(F) || pf.products?.length) return [];
+  const max = clamp(Math.floor(Number(F.cfg.firmStartProducts ?? 3)), 0, 3);
+  if (max < 2) { ensure(pf, F); return []; }
+  const rnd = seeded(`${pf.id}:start`);
+  const kind = R.kindOf(pf.sector);
+  const big = kind !== 'pharma' && capital >= R.START_PROD.cap3 * (F.cfg.firmMinCapital ?? 25_000);
+  const n = Math.min(max, big ? 3 : 2);
+  const phases = ['reife', 'wachstum', 'anlauf'].slice(0, n);
+  const pick = (a) => a[Math.floor(rnd() * a.length)];
+  // Preisklassen: die zur Preispolitik passende zuerst, die übrigen gemischt – je Produkt eine andere
+  const def = SR.defaultCls(pf.levers?.price);
+  const cls = [def, ...shuffled(Object.keys(SR.CLASSES).filter((c) => c !== def), rnd)];
+  const qd = Math.max(1, F.cfg.quarterDays ?? 21);
+  const size = R.START_PROD.size;
+  const peak = r4((R.PROD_PEAK[kind] ?? 0.05) * (R.PROJ_SIZE[size]?.gain ?? 1));
+  pf.products = [];
+  const out = [];
+  phases.forEach((ph, i) => {
+    const age = pick(R.START_PROD.ages[ph]);
+    const w0 = R.prodCurve(age).w;
+    let name = R.projectName(pf.sector, rnd);
+    for (let j = 0; j < 12 && A.nameTaken(pf, name); j++) name = R.projectName(pf.sector, rnd);
+    if (A.nameTaken(pf, name)) name = `${name} ${['II', 'III', 'IV'][i]}`;
+    // Qualität: zwei Befunde und Rauschen wie bei einem Standardprojekt (im Mittel ohne Wirkung auf die Zufriedenheit)
+    const sigs = [R.drawSignal(rnd), R.drawSignal(rnd)];
+    const z = Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd());
+    // Einführung vor der Gründung (Tag): ein Quartal mehr zurück, damit kein Startprodukt als frische Markteinführung zählt
+    const p = { id: uid(3), name, code: name, kind, size, peak, r0: (pf.reports ?? 0) - age, day: (F.g?.day ?? 0) - (age + 1) * qd - 1, care: 0, careR: null,
+      cur: r6(peak * w0), off: 0, phase: R.prodCurve(age).phase, jv: false, desc: null, cls: cls[i % cls.length], q: SR.qualityOf({ sigs, z }), plan: { w0, r0: (pf.reports ?? 0) - age } };
+    pf.products.push(p);
+    out.push(p);
+  });
+  ensure(pf, F);
+  for (const p of out) {
+    try { A.product(F, pf, p); } catch (e) { console.warn('[firma/ki]', e.message); }
+    if (F.sc && s?.fund) SC.ensureProduct(F, pf, s, p, { cls: p.cls });
+  }
+  return out;
 }
 /**
  * Markteinführung (aus firmops.launch): aus dem Projekt wird ein Produkt. rel = Höchstwirkung relativ zum Gewinnniveau
@@ -108,7 +176,9 @@ export function launch(F, pf, s, x, rel, { succOf = null } = {}) {
   // Nachfolger: der Vorgänger fällt sofort auf seinen Rest und wird mit „abgelöst durch …“ ausgemustert
   const pred = succOf && F.sc ? pf.products.find((y) => y.id === succOf && y !== p) : null;
   if (pred && SC.linkSucc(F, pf, s, p, pred)) {
-    step(F, pf, s, pred, R.PROD_RESIDUAL);
+    // Startprodukt als Vorgänger: sein Rückgang ist eingeplant (kein Verlust), also auch keine Kundenübernahme
+    if (pred.plan) delete p.carry;
+    step(F, pf, s, pred, R.PROD_RESIDUAL, { end: true });
     retire(F, pf, pred, `abgelöst durch ${p.name}`);
   }
   step(F, pf, s, p, R.prodCurve(0).w);
@@ -116,7 +186,7 @@ export function launch(F, pf, s, x, rel, { succOf = null } = {}) {
   // (vorher blieb seine volle Wirkung für immer stehen: häufige Neueinführungen stapelten so Gewinnniveau)
   while (pf.products.length > R.PROD_MAX) {
     const old = pf.products.reduce((a, y) => (y.r0 < a.r0 ? y : a), pf.products[0]);
-    if (old.cur > R.PROD_RESIDUAL * old.peak) step(F, pf, s, old, R.PROD_RESIDUAL);
+    if (old.plan || old.cur > R.PROD_RESIDUAL * old.peak) step(F, pf, s, old, R.PROD_RESIDUAL, { end: true });
     retire(F, pf, old, 'vom Markt genommen (Platz für neue Produkte)');
   }
   return p;
@@ -180,7 +250,9 @@ export function quarterProducts(F, pf, s) {
     step(F, pf, s, x, c.w);
     x.phase = c.phase;
     if (c.phase !== was) {
-      if (c.phase === 'rueckgang') F.tell(pf, `${x.name}: Die Nachfrage lässt nach`, `Das Produkt ist im Rückgang. Ein Relaunch (${R.PROD_CARE.max - x.care} möglich) bringt es zurück in die Reife; sonst sinkt seine Wirkung Quartal für Quartal.`);
+      if (c.phase === 'rueckgang') F.tell(pf, `${x.name}: Die Nachfrage lässt nach`, x.plan
+        ? `Das Startprodukt ist im Rückgang. Das war von der Gründung an eingeplant – das Stammgeschäft fängt es auf. Ein Relaunch (${R.PROD_CARE.max - x.care} möglich) bringt es zurück in die Reife und damit Gewinn über dem Plan; ein Nachfolgeprojekt löst es ab.`
+        : `Das Produkt ist im Rückgang. Ein Relaunch (${R.PROD_CARE.max - x.care} möglich) bringt es zurück in die Reife; sonst sinkt seine Wirkung Quartal für Quartal.`);
       else if (c.phase === 'reife') F.tell(pf, `${x.name} hat die Reife erreicht`, 'Das Produkt bringt jetzt seine volle Wirkung.');
     }
     if (R.prodOver(age, x.care)) retire(F, pf, x, 'ausgelaufen');
@@ -502,7 +574,8 @@ function mileOk(F, pf, id) {
   const s = F.stockOf(pf);
   const f = s?.fund;
   switch (id) {
-    case 'produkt': return (pf.launches ?? 0) > 0 || pf.products.length > 0;
+    // Startprodukte der Gründung zählen nicht als „eigene“ Produkte (sonst gäbe es die Punkte geschenkt)
+    case 'produkt': return (pf.launches ?? 0) > 0 || pf.products.some((x) => !x.plan);
     case 'dividende': return (pf.dividends ?? 0) > 0 || (pf.preDivs ?? 0) > 0;
     case 'staat': return (pf.contracts?.length ?? 0) + (pf.contractsDone?.length ?? 0) > 0;
     case 'boerse': return pf.status === 'listed';
@@ -510,7 +583,7 @@ function mileOk(F, pf, id) {
     case 'serie4': { const q = (f?.quarters ?? []).slice(-5); return q.length === 5 && q.every((x, i) => i === 0 || x.eps > q[i - 1].eps); }
     case 'marke70': return (pf.brand?.value ?? 0) > 70;
     case 'krisenfest': { const c = pf.crises ?? []; return c.length >= 3 && !c.some((x) => x.auto); }
-    case 'portfolio': return pf.products.length >= 3;
+    case 'portfolio': return pf.products.filter((x) => !x.plan).length >= 3;
     case 'team': return pf.keys.length >= R.KEY_MAX;
     case 'zukauf': return (pf.buysDone?.length ?? 0) > 0;
     default: return false;
@@ -640,7 +713,7 @@ export function view(F, pf, p) {
   const products = pf.products.map((x) => {
     const age = pf.reports - x.r0;
     const c = R.prodCurve(age, x.care);
-    return { id: x.id, name: x.name, kind: x.kind, size: x.size, phase: x.phase ?? c.phase, phaseLabel: R.PHASES[x.phase ?? c.phase], w: c.w, age, care: x.care, left: c.left ?? null, cur: x.cur, peak: x.peak, day: x.day, jv: !!x.jv, desc: x.desc ?? null, code: x.code && x.code !== x.name ? x.code : null, named: !!x.named, descBy: x.descBy ?? null,
+    return { id: x.id, name: x.name, kind: x.kind, size: x.size, start: !!x.plan, phase: x.phase ?? c.phase, phaseLabel: R.PHASES[x.phase ?? c.phase], w: c.w, age, care: x.care, left: c.left ?? null, cur: x.cur, peak: x.peak, day: x.day, jv: !!x.jv, desc: x.desc ?? null, code: x.code && x.code !== x.name ? x.code : null, named: !!x.named, descBy: x.descBy ?? null,
       careCost: Math.round(careCost(pf, s, x)), canCare: (c.phase === 'reife' || c.phase === 'rueckgang') && x.care < R.PROD_CARE.max && x.careR !== pf.reports,
       ...SC.productView(pf, x, pf.products) };
   });

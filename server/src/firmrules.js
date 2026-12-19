@@ -453,6 +453,16 @@ export function prodCurve(age, care = 0) {
 }
 /** ausgelaufen: der Rückgang hat den dauerhaften Rest erreicht */
 export function prodOver(age, care = 0) { const c = prodCurve(age, care); return c.phase === 'rueckgang' && c.w <= PROD_RESIDUAL + 1e-9; }
+/**
+ * Startprodukte (firmdepth.starters): Eine neu gegründete Firma bringt ihr Stammgeschäft als 2–3 Produkte mit – eines in
+ * der Reife, eines im Wachstum, ab genug Kapital (cap3 × Mindestkapital, nicht Pharma) eines im Anlauf. ages: Alter in
+ * Quartalen je Phase (fester Zufall wählt eines), size: Umfang (Höchstwirkung PROD_PEAK × Umfang, Relaunch-Kosten).
+ * Ihr ungepflegter Lebenszyklus ist im Gewinnniveau eingeplant (Plan-Kurve, x.plan): Ohne Entscheidung bleibt das
+ * Gewinnniveau genau wie bei einer Gründung ohne Produkte; Relaunch, Nachfolger und Preisklasse wirken gegenüber diesem Plan.
+ */
+export const START_PROD = { ages: { reife: [5, 6], wachstum: [2, 3], anlauf: [0, 1] }, size: 'klein', cap3: 2 };
+/** Startbonus: das erste Projekt einer Firma läuft je Stufe so viel schneller (Kosten und Chancen unverändert) */
+export const FIRST_PROJ_T = 0.75;
 
 /** Marktanteil: Umsatz (wie in den Quartalszahlen abgeleitet), bei Spielerfirmen gewichtet mit dem Absatz */
 export const SHARE_PRICE = { masse: 1.12, premium: 0.92 };
@@ -564,7 +574,7 @@ export function depthCatalog() {
   return {
     roles: Object.entries(KEY_ROLES).map(([id, v]) => ({ id, label: v.label, title: v.title, short: v.short })),
     traits: Object.entries(KEY_TRAITS).map(([id, v]) => ({ id, label: v.label, pro: v.pro, con: v.con })),
-    phases: PHASES, prodMax: PROD_MAX, keyMax: KEY_MAX, prems: BUY.prems, careMax: PROD_CARE.max,
+    phases: PHASES, prodMax: PROD_MAX, keyMax: KEY_MAX, prems: BUY.prems, careMax: PROD_CARE.max, firstProjT: FIRST_PROJ_T,
     milestones: MILESTONES.map((m) => ({ id: m.id, label: m.label, text: m.text, pts: m.pts, art: m.art })), mileCap: MILE_RANK_CAP,
     sc: scCatalog(),   // Lieferkette Stufe 0: Preisklassen, Lagerarten, Einkaufsindizes
   };

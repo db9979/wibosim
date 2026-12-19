@@ -182,7 +182,7 @@ function stageDaysHtml(f, cat) {
 function projectsHtml(f, cat) {
   const c = f.ctl;
   const list = c.projects.length ? c.projects.map((x) => `<div class="firm-proj" id="fpProj-${esc(x.id)}">
-      <p><b>${esc(x.name)}</b>${x.jv ? ` <span class="badge-s">Joint Venture mit ${esc(x.jv.partner)} (${pc(x.jv.share)})</span>` : ''} <span class="muted small">${esc(cat.sizes.find((s) => s.id === x.size)?.label ?? x.size)}, Budget ${esc(cat.budgets.find((s) => s.id === x.budget)?.label ?? x.budget)}${x.accel ? ', beschleunigt' : ''}</span></p>
+      <p><b>${esc(x.name)}</b>${x.jv ? ` <span class="badge-s">Joint Venture mit ${esc(x.jv.partner)} (${pc(x.jv.share)})</span>` : ''}${x.fast ? ` <span class="badge-s" title="Erstes Projekt der Firma: jede Stufe läuft kürzer, Kosten und Chancen wie sonst">Startbonus: Stufen ${pc(1 - x.fast, 0)} kürzer</span>` : ''} <span class="muted small">${esc(cat.sizes.find((s) => s.id === x.size)?.label ?? x.size)}, Budget ${esc(cat.budgets.find((s) => s.id === x.budget)?.label ?? x.budget)}${x.accel ? ', beschleunigt' : ''}</span></p>
       ${projBar(x)}
       ${pickHtml(f, x)}
       ${projTimeline(x)}

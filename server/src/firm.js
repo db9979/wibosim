@@ -43,7 +43,7 @@ import * as C from './firmops.js';
 import * as X from './firmmarket.js';
 import * as D from './firmdepth.js';
 import * as BUY from './firmbuy.js';
-import { REGIONS, MILESTONES as R_MILES } from './firmrules.js';
+import { REGIONS, MILESTONES as R_MILES, START_PROD as R_START } from './firmrules.js';
 import * as I from './firminfo.js';   // Überblick & Kommunikation: Termine, Gewinnbrücke, Zwischenstand, Coach, Pressemitteilungen
 import * as AI from './firmai.js';   // KI-Texte (Börsenzeitung zum Börsengang)
 import * as P from './firmplay.js';  // Spieltiefe: Spielschleife, Budget, erste Schritte, Quartalsnote, Glaubwürdigkeit
@@ -390,6 +390,7 @@ export class Firms {
       holders: { [p.id]: { name: p.name, role: 'founder', shares: 0, paid: capital, base: 0, baseSeason: g.season.n, day: g.day } },
       invites: [], levers, reports: 0, boardReport: 0, lastReportDay: g.day, rd: 1, pipe: [], expanded: null, expandDue: null, expandX: 0,
       tmpF: 1, trust: 0.8, credLog: 0, misses: 0, decisions: [], dd: [], ipoTries: 0, ipoCooldown: 0,
+      firstProj: true,   // Startbonus: das erste Projekt läuft schneller (firmops.startProject)
     };
     // Schattenaktie mit realer Größe: Kapital × Maßstab, Aktien zum Nennwert
     const real = capital * scale;
@@ -421,6 +422,8 @@ export class Firms {
     if (!p.rival) this.seasonCount.n++;
     if (p.rival) pf.bot = o.bot ?? 'ehrlich';
     this.#reindex();
+    // Startprodukte: das Stammgeschäft als 2–3 Produkte am Markt (im Gewinnniveau schon enthalten, bucht nichts)
+    try { D.starters(this, pf, s, { capital }); } catch (e) { console.warn('[firma/start]', e.message); }
     // Firmengeschichte: Vorlage sofort, KI-Fassung im Hintergrund (story.js)
     try { g.story?.onFirm?.(pf); } catch (e) { console.warn('[firma]', e.message); }
     this.#decision(pf, { kind: 'found', text: `Gründung mit ${fmt(capital)} € Einlage: ${this.#leverText(levers)}` });
@@ -1512,7 +1515,7 @@ export class Firms {
     const pf = p ? this.firmOf(p.id) : null;
     const invites = p ? this.active().filter((x) => x.invites.some((i) => i.pid === p.id)).map((x) => ({ id: x.id, name: x.name, sector: x.sector, sectorName: SECTORS[x.sector]?.name, founder: x.ownerName, founderPaid: x.holders[x.owner]?.paid ?? null })) : [];
     const rules = {
-      minLevel: unlReq(UNL_BY_ID.firm, cfg).level, minCapital: cfg.firmMinCapital ?? 25_000, maxCapitalPct: cfg.firmMaxCapitalPct ?? 50, scale: Math.round(Number(cfg.firmScale) || 2000),
+      minLevel: unlReq(UNL_BY_ID.firm, cfg).level, minCapital: cfg.firmMinCapital ?? 25_000, startProducts: Math.max(0, Math.min(3, Math.floor(Number(cfg.firmStartProducts ?? 3)) || 0)), startCap3: R_START.cap3 * (cfg.firmMinCapital ?? 25_000), maxCapitalPct: cfg.firmMaxCapitalPct ?? 50, scale: Math.round(Number(cfg.firmScale) || 2000),
       maxPerSeason: cfg.firmMaxPerSeason ?? 3, seasonUsed: this.#seasonUsed(), maxActive: cfg.firmMaxActive ?? 12, active: this.active().length,
       ipoMinQuarters: cfg.firmIpoMinQuarters ?? 2, ipoMinRevenue: cfg.firmIpoMinRevenue ?? 2, lockDays: this.lockDays(), windowDays: cfg.firmWindowDays ?? 5,
       dealMaxPct: cfg.firmDealMaxPct ?? 2, maxStakePct: cfg.firmMaxStakePct ?? 75, minJoin: cfg.firmMinJoin ?? 5000, quarterDays: cfg.quarterDays,

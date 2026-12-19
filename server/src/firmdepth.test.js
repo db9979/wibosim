@@ -20,6 +20,8 @@ const M = await import('./firmmodel.js');
 
 Object.assign(settings.game, { dayMs: 60_000, tickMs: 1000, rivalsEnabled: false, ipoEveryDays: 0, firmInsideEvents: false, firmLobbyScandal: 0 });
 settings.news.enabled = false;
+// Produktmechanik ab null: ohne Startprodukte der Gründung (eigene Tests in firmstart.test.js)
+settings.game.firmStartProducts = 0;
 
 const dir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'wibosim-firmd-'));
 const player = async (g, name, xp = 3000) => { const p = (await g.register({ name, password: 'geheim123' })).player; p.xp = xp; return p; };

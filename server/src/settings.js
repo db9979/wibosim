@@ -482,6 +482,7 @@ const GAME_SCHEMA = {
   firmTopUpMin:      [1000, { group: 'Spielerfirmen: Finanzierung', label: 'Nachschuss mindestens', unit: '€', min: 100, max: 1_000_000 }],
   // Spielerfirmen: Tiefe (firmdepth.js, firmbuy.js)
   firmKeyPeople:     [true, { group: 'Spielerfirmen: Tiefe', label: 'Schlüsselpersonen (Technik, Finanzen, Vertrieb) mit Gehalt, Loyalität und Wirkung' }],
+  firmStartProducts: [3, { group: 'Spielerfirmen: Tiefe', label: 'Startprodukte bei der Gründung höchstens (2 oder 3 je nach Kapital und Branche, im Gewinnniveau schon enthalten; 0 oder 1 = aus)', unit: 'Produkte', min: 0, max: 3 }],
   firmKeyCands:      [3, { group: 'Spielerfirmen: Tiefe', label: 'Bewerber je Führungsrolle und Firmenmonat (unterschiedlich in Stärke, Gehalt und Schwerpunkt)', unit: 'Personen', min: 1, max: 5 }],
   firmKeyPoach:      [true, { group: 'Spielerfirmen: Tiefe', label: 'Abwerben von Schlüsselpersonen zwischen Firmen (Ablöse an die Firma, gedeckelt)' }],
   firmBuy:           [true, { group: 'Spielerfirmen: Tiefe', label: 'Notierte Spielerfirmen dürfen Startups und kleine Computerfirmen kaufen' }],

@@ -58,6 +58,7 @@ test('Zahlenprüfung: nur Zahlen aus den Daten', () => {
 test('Projekt-Zeitleiste: Stufenbeginn, Entscheidungstag, Kosten je Stufe, Markteintritt, Beschleunigung, Altbestand', async () => {
   const g = new Game({ store: new Store(dir()) });
   const { p, pf, s } = await startup(g);
+  pf.firstProj = false;   // Laufzeiten ohne Startbonus (der steht in firmstart.test.js)
   toReport(g, pf);
   day(g, 2);
   g.firm.project(p, { op: 'start', size: 'mittel', budget: 'normal' });
