@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.237.0', date: '2026-12-19', title: 'Spielerfirmen: Umsatz und Kosten in echten Euro-Beträgen (Etappe 4a)', items: [
+    { type: 'neu', text: 'Vierte Etappe der Buchführung: Umsatz und Kosten einer Spielerfirma werden jetzt täglich im Hauptbuch gebucht. Der Umsatz kommt aus Produktlinien (Menge mal Stückpreis, dazu das Stammgeschäft); die Kosten kommen aus Material, Löhnen je Stück, Schlüsselpersonal, Energie, Fixkosten und den Kosten der Stellhebel.' },
+    { type: 'neu', text: 'Neue Karte „Euro-Treiber“ im Reiter Geld. Die Gewinn- und Verlustrechnung zeigt Plan, bereits Gebuchtes und Vorquartal sowie den Umsatz nach Linien.' },
+    { type: 'besser', text: 'Die Tageszahlen kommen aus den echten Tagesbuchungen. Wiederkehrende Posten wie Einkauf, Logistik, Vertrieb, Personalwechsel, Lieferverträge und Wechselkurse stehen als laufende Abweichungen in ihrer eigenen Kostenart statt als Einmaleffekte. Die frühere Kappung großer Abweichungen entfällt.' },
+    { type: 'besser', text: 'Berichte und Wachstumsstufen nutzen vorerst weiter den bisherigen Umsatz; die Umstellung folgt, sobald Stufen und Börsengang-Schwelle neu eingestellt sind.' },
+  ] },
   { version: '0.236.1', date: '2026-12-19', title: 'Technik: Etappe 3 nachgebessert', items: [
     { type: 'fix', text: 'Die Firmenansicht schreibt keine Warnung mehr ins Protokoll, wenn die Buchhaltung für eine Firma noch keine Zahlen hat. Ein Test hing von zufälligen Übernahmeangeboten ab und ist jetzt stabil.' },
   ] },
