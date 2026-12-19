@@ -42,6 +42,7 @@ export function soakSettings() {
     // Nachrichten zwischen Schluss und Eröffnung wie im Betrieb (in Tests sonst ohne Dämpfung und Deckel): Prüfung der Eröffnungslücke
     closedNewsImpact: 0.5, closedNewsCap: 0.03, openGapNewsCap: 0.06, newsBudget: true,
     firmScStage: 4, firmScPrices: true,   // Lieferkette Stufe 4 (Einkauf, Lager und Logistik, Vertrieb, Rollen und Handel) wie im Betrieb: Invarianten „Lieferkette“
+    firmAcc: 1,   // Schattenbuchhaltung der Spielerfirmen wie im Betrieb: Invarianten „Schattenbuchhaltung“ (ohne Wirkung auf den Lauf)
   });
   settings.news.enabled = false;
 }

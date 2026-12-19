@@ -16,6 +16,7 @@ import * as SC from './firmsc.js';   // Lieferkette Stufe 0: Nachfolger, Preiskl
 import * as SR from './scrules.js';
 import { clamp, cleanText, fmt, r2, uid } from './util.js';
 import * as I from './firminfo.js';   // Gewinnbrücke: Ursache je Buchung (track)
+import * as ACC from './firmacc.js';   // Schattenbuchhaltung: Buchung der Steuerung als Kosten bzw. Ertrag (nicht als Ausschüttung)
 import * as A from './firmai.js';     // KI-Texte: Krisenlage, Antworten am Investorentag
 import * as P from './firmplay.js';   // Budget-Rahmen je Quartal
 import { nextQuarterLabel } from './fundamentals.js';
@@ -85,7 +86,7 @@ export function mut(F, pf, s, fn, why = 'sonst') {
 export function book(F, pf, s, real) {
   const f = s?.fund;
   if (!f?.bs || !Number.isFinite(real) || !real) return;
-  if (real < 0) F.g.credit.onPayout(s, -real); else F.g.credit.onCapitalIncrease(s, real);
+  ACC.asBook(() => { if (real < 0) F.g.credit.onPayout(s, -real); else F.g.credit.onCapitalIncrease(s, real); });
   if (pf.status === 'listed') f.consensus = Math.max(0.01, f.consensus * clamp(1 + real / valueOf(pf, s), 0.5, 1.5));
   pf.ctlBook = r2((pf.ctlBook ?? 0) + real / pf.scale);   // Summe aller Schritt-C-Buchungen (Spielerkonto, für Admin und Simulation)
 }

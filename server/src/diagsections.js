@@ -28,6 +28,7 @@ import { akkuDiag } from './eink/akku.js';
 import { diag as legacyDiag } from './firmlegacy.js';
 import { diag as diagNet } from './firmnet.js';
 import { diag as diagSc } from './firmsc.js';
+import { diag as diagAcc } from './firmacc.js';
 import { hasStrategyModule } from './npchooks.js';
 import { jeGebiet } from './offtext/index.js';
 
@@ -591,6 +592,9 @@ registerDiagnose('firmenNetz', (c) => (c.g.firm ? diagNet(c.g.firm) : null), { l
 // Lieferkette (firmsc.js, docs/LIEFERKETTE.md 3.10): pf.sc und die Stückrechnung an den Produkten in meta:firm (oben
 // abgedeckt); Einkaufsindizes (scindex.js) in meta:scIndex. Kennzahlen ohne Namen
 registerDiagnose('firmenLieferkette', (c) => (c.g.firm ? safe(() => diagSc(c.g.firm), null) : null), { label: 'Spielerfirmen: Lieferkette (Produkte nach Preisklasse und Lagerart, Qualität, Nachfolger, Entscheidungen; Einkauf: Lieferanten, Störungen, Abweichung, Planquote; Logistik: Lieferquote, Wege, Lager, Fuhrpark, Kapitalbindung; Vertrieb: Anfragen, Abschlussquote, Wege, Absicherung, Abweichung; Rollen: Zuständigkeiten, Fristen; Handel: Lieferverträge zwischen Spielerfirmen)', covers: [] });
+// Buchhaltung der Spielerfirmen (firmacc.js, docs/FIRMA-BUCHHALTUNG.md): pf.acc in meta:firm (oben abgedeckt). Je Firma
+// Bilanz des Hauptbuchs, Abgleich mit der heutigen Bilanz (Kasse, Schulden, Eigenkapital), Befunde der Invarianten
+registerDiagnose('firmenBuchhaltung', (c) => (c.g.firm ? safe(() => diagAcc(c.g.firm), null) : null), { label: 'Spielerfirmen: Buchhaltung (Hauptbuch je Firma, Abgleich Schatten gegen heutige Bilanz bei Kasse, Schulden und Eigenkapital, Invarianten)', covers: [] });
 registerDiagnose('scIndex', (c) => safe(() => c.g.scIndex?.view() ?? null, null), { label: 'Einkaufsindizes der Lieferkette', covers: ['meta:scIndex', 'modul:scIndex'] });
 
 // ================================================================ Rivalen und Bots

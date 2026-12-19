@@ -30,6 +30,7 @@ import { offRender } from './offtext/index.js';
 import { anlassVon } from './offtext/corpus/c-spieler/presse.js';   // KI-Texte: Vorstandsbrief, Coach, Börsenzeitung, Vorprüfung
 import * as EXT from './firmplus.js';   // [Paket Strategie] Termine und offene Entscheidungen
 import * as P1 from './firmpaket1.js';   // Paket 1: offene Entscheidungen (Telefonkonferenz, Großkunden, Patente)
+import * as ACC from './firmacc.js';   // Schattenbuchhaltung: Ursache der laufenden Buchung, Änderungen des Gewinnniveaus
 
 const mio = (x) => `${(x / 1e6).toLocaleString('de-DE', { maximumFractionDigits: Math.abs(x) >= 1e8 ? 0 : 1 })} Mio. €`;
 const pctS = (x, d = 0) => `${(x * 100).toLocaleString('de-DE', { maximumFractionDigits: d })} %`;
@@ -162,8 +163,10 @@ function cashFlowEnd(pf, s, op) {
 export function track(pf, s, fn, why) {
   if (!pf || !s?.fund) return fn();
   const e0 = expE(s), b0 = pf.ctlBook ?? 0;
-  try { return fn(); } finally {
-    noteBridge(pf, why, ((pf.ctlBook ?? 0) - b0) * (pf.scale ?? 1), expE(s) - e0);
+  try { return ACC.withWhy(why, fn); } finally {
+    const lv = expE(s) - e0;
+    noteBridge(pf, why, ((pf.ctlBook ?? 0) - b0) * (pf.scale ?? 1), lv);
+    ACC.onLevel(pf, why, lv);   // Schattenbuchhaltung: Änderung des Gewinnniveaus nur merken
   }
 }
 /** Quartalsbericht beginnt (vor Schritt C): Gewinnniveau-Änderungen bis hierher gehören zu diesem Quartal */
