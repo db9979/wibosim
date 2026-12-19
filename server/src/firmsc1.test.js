@@ -290,7 +290,9 @@ test('Speichern und Laden mit Einkauf: pf.sc bitgleich, danach derselbe Verlauf'
     const { pf, s } = await firmWithProducts(g, 'auto');
     SC.ensureSup(g.firm, pf, s);
     day(g, 12);
-    g.firm.adminScEvent(pf.id, pf.sc.sup[0].id, 'teil');
+    // ein Lieferant ohne laufende Störung (zufällige Störungen in den 12 Tagen hängen vom Testlauf ab)
+    const free = pf.sc.sup.find((y) => !y.out);
+    if (free) g.firm.adminScEvent(pf.id, free.id, 'teil');
     const sc = JSON.stringify(pf.sc), ix = JSON.stringify(g.scIndex.snapshot());
     g.flush(true);
     const g2 = new Game({ store: new Store(d) });
