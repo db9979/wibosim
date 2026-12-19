@@ -71,6 +71,7 @@ export function mountWatch({ app, admin, wrap, game, store, backupSync, settings
       const llm = game.llm?.status?.() ?? null;
       const bs = backupSync.state ?? {};
       return {
+        backupConfigured: !!String(settings.upkeep.sysBackupDir ?? '').trim(),
         backupLast: bs.last ?? null,
         backupProblem: String(settings.upkeep.sysBackupDir ?? '').trim() ? backupSync.problem() : null,
         probeLast: probe.state.last,

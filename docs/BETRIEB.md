@@ -34,6 +34,24 @@ Admin-Menü → **Einstellungen → Datenpflege → Sicherung außer Haus**:
 | Freier Speicher: Warnschwelle | 1024 MB bzw. 10 % | gilt für das Datenverzeichnis (SD) und das Ziel |
 | Datenbankwachstum: Warnschwelle | 20 MB/Tag | Schnitt der letzten 7 Tage; Verkleinerungen durch die Datenpflege zählen als 0 |
 
+**Was auf dem Pi nötig ist** (Namen, keine Werte): ein auf dem Pi eingehängtes NAS bzw. ein USB-Stick, die
+Volume-Zeile in `docker-compose.yml` (siehe unten) und der Zielordner im Admin-Menü **oder** `BACKUP_DIR` in der `.env`
+neben `docker-compose.yml` (optional `BACKUP_KEEP`). Zugangsdaten für das NAS gehören nur in die Mount-Konfiguration des
+Pi (z. B. eine root-lesbare credentials-Datei), nie in WiBoSim-Einstellungen oder die `.env` – der Server sieht nur
+den eingehängten Ordner.
+
+**Nicht eingerichtet ist kein Fehler:** Ohne Zielordner zeigt die Karte nur den ruhigen Hinweis „Kopie außer Haus nicht
+eingerichtet“, und die Spielleitung bekommt **einmal** einen Hinweis in den Posteingang (nicht bei jedem Lauf). Ein
+Klick auf „Jetzt kopieren“ ohne Zielordner wird nicht als Fehlschlag gespeichert. Ältere Versionen haben genau das
+getan und dann alle paar Stunden „Störung: Sicherung außer Haus – Kopie außer Haus fehlgeschlagen: kein Zielordner
+eingestellt“ gemeldet; ein so gespeicherter Fehlschlag wird beim Start verworfen.
+
+**Eingerichtet, aber fehlgeschlagen:** Die erste Störungsmeldung kommt sofort, danach höchstens **einmal täglich** eine
+Erinnerung (mit Dauer), und sobald eine Kopie wieder klappt, eine Entwarnung. Der Grund steht auf Deutsch in der
+Meldung (z. B. „Zielordner [Pfad] nicht erreichbar – ist das NAS bzw. der USB-Stick eingehängt?“, „liegt auf demselben
+Datenträger“, „Keine Schreibrechte“, „Zu wenig Platz“). Pfade, Adressen und Zugangsdaten werden in Posteingang und Mail
+ausgeblendet; den vollständigen Pfad zeigt nur das Admin-Menü.
+
 Status und Kopien stehen unter **Protokoll → Sicherung außer Haus**. Dort gibt es auch die Knöpfe „Jetzt kopieren“
 und „Kopien prüfen“, wobei die zweite Funktion jede Kopie neu einliest und mit ihrer Prüfsumme vergleicht. Warnungen
 erscheinen zusätzlich oben in der **Übersicht**. Jede Kopie bekommt einen Eintrag im Audit-Log (`backupSync`).
@@ -136,7 +154,7 @@ Der Server prüft jede Minute, ob im Betrieb etwas klemmt (`server/src/sysalerts
 
 | Was | Wann |
 |---|---|
-| Sicherung außer Haus | letzte Kopie fehlgeschlagen oder Zielordner nicht bereit (NAS nicht eingehängt …) |
+| Sicherung außer Haus | nur wenn ein Zielordner eingestellt ist: letzte Kopie fehlgeschlagen oder Zielordner nicht bereit (NAS nicht eingehängt …) |
 | Wiederherstellungsprobe | letzte Probe fehlgeschlagen |
 | Speicherplatz | gleiche Schwellen wie die Speicherwarnungen (SD-Karte und Ziel), zwei Prüfungen in Folge |
 | Sprachmodell | länger als X Minuten nicht erreichbar (Sicherung im KI-Leitstand offen bzw. Fehlschläge in Folge), Standard 30 min |
@@ -148,7 +166,9 @@ Fehlerberichte, sonst an alle Admins mit E-Mail-Adresse) und **Taby**: Die Meldu
 angemeldeten Admins; wer dort Taby verbunden hat, bekommt eine Taby-Erinnerung. Der Server selbst kennt keine
 Taby-Zugangsdaten, und es wird nichts davon gespeichert oder protokolliert.
 
-Entprellung: Dieselbe Meldung kommt höchstens alle N Stunden erneut (Standard 6), solange die Störung anhält. Läuft es
+Entprellung: Dieselbe Meldung kommt höchstens alle N Stunden erneut (Standard 6), solange die Störung anhält – bei der
+Sicherung außer Haus höchstens einmal täglich, weil sie ohnehin nur einmal am Tag läuft. Ohne Zielordner gibt es dazu
+keine Störung, nur einmal einen Hinweis „nicht eingerichtet“. Läuft es
 wieder, kommt eine **Entwarnung**, aber nur, wenn vorher gemeldet wurde. Alles einstellbar unter **Einstellungen →
 Datenpflege → Ausfall-Meldungen**. Die Karte **Protokoll → Ausfall-Meldungen** zeigt aktuelle Störungen, die letzten
 Meldungen mit Ergebnis je Weg und hat den Knopf **„Testmeldung senden“** (Audit-Log: `sysAlertTest`).
