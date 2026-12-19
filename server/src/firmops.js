@@ -352,11 +352,10 @@ function nextStage(F, pf, s, x, choice) {
 function stageChoice(F, pf, s, x, choice, o = {}) {
   if (!x.pick) throw new Error('Für dieses Projekt steht gerade keine Stufenentscheidung an');
   if (!R.STAGE_CHOICE[choice]) throw new Error('Bitte wählen, wie es weitergeht');
-  // Lieferkette Stufe 0: Preisklasse bei der Entscheidung vor der Markteinführung
-  if (o.cls != null && o.cls !== '') {
-    if (!SR.CLASSES[o.cls]) throw new Error('Unbekannte Preisklasse');
-    x.cls = String(o.cls);
-  }
+  // Lieferkette Stufe 0: Preisklasse bei der Entscheidung vor der Markteinführung (gesetzt erst, wenn die Entscheidung
+  // gilt – nicht nach abgelaufener Frist oder abgelehntem Budget)
+  const cls = o.cls != null && o.cls !== '' ? String(o.cls) : null;
+  if (cls && !SR.isCls(cls)) throw new Error('Unbekannte Preisklasse');
   const now = F.g.clock?.now?.() ?? Date.now();
   if (!o.auto && now > x.pick.dueAt) { nextStage(F, pf, s, x, 'plan'); F.touch(); throw new Error('Die Frist ist abgelaufen – das Projekt läuft wie geplant weiter'); }
   if (choice === 'stopp') {
@@ -367,6 +366,7 @@ function stageChoice(F, pf, s, x, choice, o = {}) {
   // Mehrkosten von „gründlich“ ziehen aus dem Quartalsbudget (Überziehen nur mit Zustimmung)
   const extra = R.stageCost(x.kind, x.stage, { size: x.size, budget: x.budget, choice }) - R.stageCost(x.kind, x.stage, { size: x.size, budget: x.budget });
   const over = !o.auto && extra > 0 ? P.gate(F, pf, s, extra * (x.jv ? x.jv.E * x.jv.share : qE(s)), o) : 0;
+  if (cls) x.cls = cls;
   decide(F, pf, 'project', `Projekt ${x.name}: ${o.auto ? 'Frist verstrichen – ' : ''}${R.STAGE_CHOICE[choice].label} (Befund ${R.STAGE_SIGNAL[x.signal]?.label ?? '–'})`);
   nextStage(F, pf, s, x, choice);
   P.charge(F, pf, s, over, `Projekt ${x.name} gründlich`);

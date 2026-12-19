@@ -146,7 +146,7 @@ export function product(F, p, o = {}) {
   if (x.careR === pf.reports) throw new Error('In diesem Quartal wurde das Produkt schon gepflegt');
   // Lieferkette: Preisklasse nur mit einem Relaunch wechseln (Menge und Marge neu, Beitrag gleich)
   const cls = o.cls != null && o.cls !== '' ? String(o.cls) : null;
-  if (cls && !SR.CLASSES[cls]) throw new Error('Unbekannte Preisklasse');
+  if (cls && !SR.isCls(cls)) throw new Error('Unbekannte Preisklasse');
   const cost = careCost(pf, s, x);
   const over = P.gate(F, pf, s, cost, o);
   C.mut(F, pf, s, () => C.book(F, pf, s, -cost), 'produkte');

@@ -290,6 +290,11 @@ Prüfregel „Lieferkette“ und die Einstellungsgruppe. Computerfirmen unverän
 - Telekom und Banken haben feste Stücklisten (Telekom mit vier Posten). Pharma lagert „verderblich“ ab 60 % Wirkstoffanteil;
   Technik klein „digital“, groß „normal“; Medien „digital“ außer bei Papier.
 - Ein Nachfolger zählt bei der Marktsättigung der Markteinführung sein aktives Vorgängerprodukt nicht mit.
+- Kundenübernahme im selben Maß wie der Verlust des Vorgängers: `t0 = firmScSuccCarry · (w − Rest) · peak_Vorgänger`
+  (Anteil am heutigen Gewinnniveau, ohne Umrechnung über `E0`; sonst bekäme eine seit dem Start des Vorgängers
+  geschrumpfte Firma mehr zurück, als sie aufgibt). Messung (Produktmodell, 24–80 Quartale, Start alle 3–4 Quartale):
+  „immer Nachfolger“ liegt 0,1–0,9 % unter der Referenz ohne Nachfolger, also kein Pflichtzug.
+- Preisklassen werden nur als eigene Schlüssel angenommen (`scrules.isCls`).
 - Keine eigene Aktion `firmScProduct`: Preisklasse über Auswahl an der letzten Stufe und Relaunch (`firmProduct care cls`),
   Nachfolger über `firmProject start succOf`. Entscheidungsarten der Stufe 1 gibt es noch nicht; der Rahmen ist mit
   Testarten geprüft. `CASH_LBL` bleibt unverändert, da Stufe 0 keine Kasse bucht.
