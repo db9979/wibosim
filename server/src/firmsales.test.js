@@ -34,7 +34,7 @@ let no = 0;
 const NAMES = ['Ahornweg', 'Brachfeld', 'Distelhof', 'Erlengrund', 'Fichtenau', 'Ginsterbach', 'Haselmoor', 'Ilmenhain', 'Kiefernrod', 'Lärchtal'];
 async function startup(g, { sector = 'industry' } = {}) {
   const n = NAMES[no++ % NAMES.length];
-  const p = await player(g, `Vertrieb${n}${no}${process.pid % 1000}`);
+  const p = await player(g, `Vertrieb${n}${no}`);
   g.firm.found(p, { ...FOUND, name: `${n} Vertrieb ${no}`, sector });
   const pf = g.firm.firmOf(p.id);
   return { p, pf, s: g.firm.stockOf(pf) };

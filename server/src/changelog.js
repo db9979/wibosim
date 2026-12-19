@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.233.0', date: '2026-12-19', title: 'Meine Firma: Beträge in Euro statt Prozent', items: [
+    { type: 'besser', text: 'Jede Wirkung in „Meine Firma“ steht als Betrag in Euro je Quartal: Produkte, Großkunden, Einkauf, Logistik, Vertrieb, Marke, Energie, Bewerber, Patente, Ausland, Tarif, Hauptversammlung, Ad-hoc und Lobby. Prozent bleibt nur bei Chancen, Marktanteilen, Wachstum und Zahlungszielen.' },
+    { type: 'neu', text: 'Vorstand: Jede Hebelwahl zeigt die Wirkung in Euro, beim Verschuldungsziel Kreditbetrag und Zinsen je Quartal; die Prognosestufen nennen das erwartete Ergebnis in Euro und je Aktie.' },
+    { type: 'fix', text: 'Ein Jahresumsatz überall, Quartalsumsatz auf 0,1 Mio. genau; „operativ je Aktie“ klar beschriftet; Forderungen, Analysten und Kassenbrücke ohne Widersprüche; Auslandsmärkte mit Amortisationsdauer.' },
+    { type: 'fix', text: 'Ältere Firmen bekamen bei Mindestkapital nur ein Startprodukt, weil eigene Projektprodukte mitgezählt wurden; jetzt wieder zwei bzw. drei.' },
+  ] },
   { version: '0.232.0', date: '2026-12-19', title: 'Lieferkette Stufe 4: Zuständigkeiten und Handel zwischen Spielerfirmen', items: [
     { type: 'neu', text: 'Meine Firma, Team → Zuständigkeiten: Der Gründer gibt Mitgründern bis zu zwei Bereiche (Einkauf, Lager und Logistik, Vertrieb). Wer zuständig ist, bekommt die Entscheidungen mit Frist in „Mein Tag“ und entscheidet; der Vorstand kann weiter eingreifen. Werden Fristen oft verpasst, fällt der Bereich zurück.' },
     { type: 'neu', text: 'Geschäft → Partner: Lieferverträge mit anderen Spielerfirmen ab Mittelstand, Logistikfirmen auch als Spediteur. Beide Seiten stimmen zu; der Preis hängt am Einkaufsindex (Aufschlag höchstens ±2 %), es fließt nur der Aufschlag. Liefert der Partner nicht, gibt es eine Vertragsstrafe.' },
