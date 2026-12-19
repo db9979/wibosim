@@ -2,6 +2,12 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.227.0', date: '2026-12-19', title: 'Neue Firmen starten mit Produkten', items: [
+    { type: 'neu', text: 'Eine neu gegründete Firma hat sofort 2–3 Startprodukte am Markt (eines in der Reife, eines im Wachstum, bei genug Startkapital ein drittes im Anlauf), je mit Preisklasse und umbenennbar. Relaunch, Klassenwechsel und Nachfolger sind gleich möglich.' },
+    { type: 'neu', text: 'Startbonus: Das erste Projekt einer neuen Firma ist in jeder Stufe ein Viertel schneller, Kosten und Erfolgschancen bleiben gleich.' },
+    { type: 'besser', text: 'Startprodukte bilden das Stammgeschäft ab, das im Gewinnniveau schon steckt: ohne eigenes Zutun bleibt es gleich, mehr Gewinn bringen nur eigene Entscheidungen. Sie zählen nicht für Meilensteine und Patente.' },
+    { type: 'fix', text: 'Posteingang: Gebündelte Meldungen (z. B. „+35 XP für 2 Aufgaben“) haben jetzt auch Auswahlhaken und Stern; beides gilt für alle Meldungen im Bündel.' },
+  ] },
   { version: '0.226.0', date: '2026-12-19', title: 'Lieferkette Stufe 1: Einkauf', items: [
     { type: 'neu', text: 'Meine Firma, Geschäft → Einkauf: Lieferanten mit Rahmenverträgen, Vorrat, Zweitlieferant und Einkauf zum Tagespreis; Einkaufspreise für Stahl, Chips, Fracht und weitere Vorprodukte mit Verlauf.' },
     { type: 'neu', text: 'Störungen bei Lieferanten (Teil- oder Totalausfall, Pleite, Mängel): erst hilft der Vorrat, dann der Zweitlieferant, dann der Tagesmarkt, sonst wird die Produktion gedrosselt.' },
