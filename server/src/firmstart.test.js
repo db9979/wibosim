@@ -182,3 +182,45 @@ test('Startbonus: das erste Projekt einer neuen Firma läuft je Stufe kürzer, d
     assert.equal(pf.firstProj, false);
   } finally { Math.random = r; }
 });
+
+test('Bestehende Firmen (vor den Startprodukten): einmalig auf 2–3 Produkte aufgefüllt, ohne Sprung im Gewinnniveau', async () => {
+  const g = new Game({ store: new Store(dir()) });
+  const oldMax = settings.game.firmMaxPerSeason;
+  settings.game.firmMaxPerSeason = 20;
+  try {
+  // ohne Produkte (wie eine Gründung vor 0.227)
+  const a = await startup(g, { capital: 60_000 });
+  a.pf.products = []; delete a.pf.startFill;
+  // mit einem eigenen Produkt
+  const b = await startup(g);
+  const own = { ...b.pf.products[0], id: 'own1', name: 'Eigenbau', code: 'Eigenbau' };
+  delete own.plan; own.off = 0;
+  b.pf.products = [own]; delete b.pf.startFill;
+  // schon mit vier Produkten
+  const c = await startup(g);
+  c.pf.products = [0, 1, 2, 3].map((i) => ({ ...c.pf.products[0], id: `v${i}`, name: `Voll${i}`, code: `Voll${i}`, plan: undefined }));
+  delete c.pf.startFill;
+  const before = [a, b, c].map(({ s }) => [s.fund.consensus, s.fund.bs.eq]);
+  const got = [a, b, c].map(({ pf, s }) => D.fillStarters(g.firm, pf, s));
+  assert.equal(got[0].length, 3, 'ohne Produkte: drei (genug Kapital)');
+  assert.equal(a.pf.products.length, 3);
+  assert.equal(got[1].length, 1, 'ein eigenes: eines dazu');
+  assert.ok(b.pf.products.some((x) => x.name === 'Eigenbau') && b.pf.products.length === 2, 'eigenes Produkt bleibt');
+  assert.equal(got[2].length, 0, 'volle Firma: nichts');
+  assert.equal(c.pf.products.length, 4);
+  [a, b, c].forEach(({ s }, i) => assert.deepEqual([s.fund.consensus, s.fund.bs.eq], before[i], 'Gewinnniveau und Kasse unverändert'));
+  for (const { pf } of [a, b, c]) assert.equal(pf.startFill, 1);
+  // nur einmal
+  assert.equal(D.fillStarters(g.firm, a.pf, a.s).length, 0);
+  a.pf.products.pop();
+  assert.equal(D.fillStarters(g.firm, a.pf, a.s).length, 0, 'später ausgelaufene Produkte werden nicht nachgefüllt');
+  // über den Tagestakt: auch eine Firma ohne Merker wird aufgefüllt
+  const d = await startup(g);
+  d.pf.products = []; delete d.pf.startFill;
+  day(g, 1);
+  assert.ok(d.pf.products.length >= 2 && d.pf.products.every((x) => x.plan), 'Tagestakt füllt auf');
+  // neue Gründungen tragen den Merker gleich
+  const e = await startup(g);
+  assert.equal(e.pf.startFill, 1);
+  } finally { settings.game.firmMaxPerSeason = oldMax; }
+});
