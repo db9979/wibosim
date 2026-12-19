@@ -103,8 +103,11 @@ export function mut(F, pf, s, fn, why = 'sonst') {
 export function book(F, pf, s, real) {
   const f = s?.fund;
   if (!f?.bs || !Number.isFinite(real) || !real) return;
+  // Buchhaltung Stufe 3 (firmacc.js): Einmalaufwand und -ertrag wirken über die Wertbrücke (Kasse 1 : 1), Investitionen
+  // über die Abschreibung in der Plan-GuV – nicht mehr über den Konsens
+  const plan = ACC.planOf(F, pf, s);
   ACC.asBook(() => { if (real < 0) F.g.credit.onPayout(s, -real); else F.g.credit.onCapitalIncrease(s, real); });
-  if (pf.status === 'listed') f.consensus = Math.max(0.01, f.consensus * clamp(1 + real / valueOf(pf, s), 0.5, 1.5));
+  if (pf.status === 'listed' && !plan) f.consensus = Math.max(0.01, f.consensus * clamp(1 + real / valueOf(pf, s), 0.5, 1.5));
   pf.ctlBook = r2((pf.ctlBook ?? 0) + real / pf.scale);   // Summe aller Schritt-C-Buchungen (Spielerkonto, für Admin und Simulation)
 }
 /** Gewinnniveau dauerhaft ändern (k = relative Änderung) */

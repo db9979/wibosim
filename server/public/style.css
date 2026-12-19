@@ -5615,6 +5615,14 @@ body.firm-own[data-view="gruender"] #vhead { display: none; }
 .fb-flow { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .fb-flow h3 { margin: 0 0 4px; color: var(--muted); font-weight: 600; }
 .fb-anl, .fb-why { margin-top: 6px; }
+.fg-wrap { overflow-x: auto; }
+.fg-t { width: 100%; }
+.fg-t td.num, .fg-t th.num { white-space: nowrap; }   /* eigene Klasse: die Karten-Ansicht von .firm-t passt nicht zu drei Zahlenspalten */
+.fg-t th small { display: block; font-weight: 400; }
+.fg-t tr.fg-sum td, .fg-t tr.fg-tot td { border-top: 1px solid var(--line); }
+.fg-t tr.fg-tot td { font-weight: 700; }
+.fg-t tr.fg-sep td { border-top: 1px dashed var(--line); }
+@media (max-width: 560px) { .fg-t td, .fg-t th { padding: 5px 2px; font-size: 11px; } .fg-t td:first-child { white-space: normal; min-width: 84px; padding-left: 0; } .fg-t td:last-child, .fg-t th:last-child { padding-right: 0; } .fg-t th small { font-size: 10px; } }
 /* Meine Firma: Tageszahlen (firmdaily.js) – Reiter „Geld“ und Zeile auf der Übersicht */
 .fd-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 0 12px; padding: 8px 12px; border-radius: var(--r-md); background: var(--panel2); border: 1px solid var(--line); font-size: 14px; }
 .fd-line > span { flex: 1 1 220px; min-width: 0; font-variant-numeric: tabular-nums; }
