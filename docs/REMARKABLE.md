@@ -173,7 +173,13 @@ einer, Umbau und Nachhaltigkeitsbericht zusammen einer; ein Kreuz bei „jetzt�
 und Verantwortung „keine“ = nichts Neues). Bestätigen ruft dieselben Funktionen wie die Oberfläche (`firm.decide` wie
 `firmDecide`, auch `capital`; `firm.staff` wie `firmStaff`; `firm.brand` wie `firmBrand`; `firm.hedge` wie `firmHedge`
 mit `side: 'long'`, `quarters: 2`; `firm.esg` wie `firmEsg`, ohne Überziehen des Quartalsbudgets) mit allen ihren
-Prüfungen; scheitert eine, bleibt der Vorschlag offen und zeigt den Grund im Wortlaut des Spiels. Der Bogen kann am
+Prüfungen; scheitert eine, bleibt der Vorschlag offen und zeigt den Grund im Wortlaut des Spiels. **Absicherung:** Der
+Bogen nennt je Stufe die genaue Bankgebühr (ganze Euro, mit Rabatt des Finanzvorstands; `hedgeFee` rechnet wie
+`firmops.hedgeQuote`), die Bestätigung im Spiel zeigt die Gebühr, die jetzt gebucht würde (`live.cost`, „Bankgebühr“).
+Ein Bogen hat nie mehr Absicherungszeilen, als neben den offenen noch erlaubt sind (höchstens sechs). Mehrere offene
+Absicherungs-Vorschläge (auch aus verschiedenen Bögen) werden zusammen gegen die Grenzen gezählt (`hedgeCheck`): je
+Instrument höchstens `firmHedgeMaxK` der Bezugsgröße, höchstens sechs offene – der ältere Vorschlag hat Vorrang, ein
+späterer, der zusammen darüber käme, wird mit Grund und den noch passenden Stufen abgelehnt. Der Bogen kann am
 Move zwei, bei einer notierten Firma mit allen Teilen drei Seiten haben; ein Teilkopf steht nie allein unten.
 Nur der Gründer sieht die Art und kann bestätigen (`beschluss.js`).
 

@@ -101,6 +101,21 @@ const pct = (x) => `${de(x * 100)} %`;
 const err404 = (t) => Object.assign(new Error(t), { status: 404 });
 const bad = (t) => Object.assign(new Error(t), { status: 400 });
 const optLabel = (lev, v) => BY_ID[lev]?.opts.find(([k]) => k === String(v))?.[1] ?? String(v);
+/** ganze Euro mit Tausenderpunkt („12.345 €“) – für Beträge, die genau so gebucht werden */
+const euro = (x) => `${de(Math.round(x))} €`;
+
+/**
+ * Bankgebühr einer Absicherung aus der Firmenansicht (ctl: exposure, hedgeFeeK) – dieselbe Rechnung wie
+ * firmops.js hedgeQuote, also genau der Betrag, der beim Abschluss gebucht wird (ein Test hält das gleich).
+ */
+export function hedgeFee(ctl, inst, frac, quarters = HEDGE_QUARTERS) {
+  const expo = Number(ctl?.exposure?.[inst]) || 0;
+  const k = Number.isFinite(ctl?.hedgeFeeK) ? ctl.hedgeFeeK : 1;
+  const rate = Number.isFinite(ctl?.hedgeFee) ? ctl.hedgeFee : HEDGE_FEE;
+  return Math.round(rate * quarters * Number(frac) * expo * k);
+}
+/** Grenze je Instrument (Anteil der Bezugsgröße) aus der Firmenansicht */
+const maxKOf = (ctl) => (Number.isFinite(ctl?.hedgeMaxK) ? ctl.hedgeMaxK : 1.5);
 
 /** jetziger Wert eines Hebels (als Text wie die Stufen) */
 function current(pf, id) {
@@ -157,8 +172,11 @@ function recommendations(daily, pf) {
 function hedgeRows(ctl) {
   if (!ctl?.exposure) return [];
   const open = ctl.hedges ?? [];
-  if (open.length >= HEDGE_OPEN_MAX) return [];
-  const maxK = Number.isFinite(ctl.hedgeMaxK) ? ctl.hedgeMaxK : 1.5;
+  // nur so viele Zeilen, wie neben den offenen noch Absicherungen erlaubt sind – zwei Kreuze auf einem Bogen können
+  // die Grenze von sechs offenen so nicht gemeinsam überschreiten
+  const left = HEDGE_OPEN_MAX - open.length;
+  if (left <= 0) return [];
+  const maxK = maxKOf(ctl);
   const min = new Set(ctl.exposureMin ?? []);
   return Object.keys(HEDGE_LABEL)
     .filter((k) => !min.has(k) && ctl.exposure[k] > 0)
@@ -169,7 +187,13 @@ function hedgeRows(ctl) {
       return { inst, used, opts, expo: ctl.exposure[inst] };
     })
     .filter((x) => x.opts.length > 1)
-    .slice(0, HEDGE_ROWS);
+    .slice(0, Math.min(HEDGE_ROWS, left));
+}
+
+/** Unterzeile einer Absicherung: Bezugsgröße und die genaue Bankgebühr je Stufe (Stand Bogen, ganze Euro) */
+function hedgeSub(ctl, x) {
+  const fees = x.opts.filter(([v]) => v !== 'keine').map(([v, l]) => `${l} ${euro(hedgeFee(ctl, x.inst, Number(v)))}`);
+  return `100 % = ${money(x.expo)} · Gebühr für ${HEDGE_QUARTERS} Quartale: ${fees.join(' · ')}`;
 }
 
 /**
@@ -215,7 +239,7 @@ export function beschlussModel(g, p) {
       add(BY_ID.hedge, i === 0 ? HEAD.hedge : null, {
         title: `${HEDGE_LABEL[x.inst]} absichern`, inst: x.inst, opts: x.opts, rec: r,
         curLabel: x.used > 0 ? `${pct(x.used)} abgesichert` : 'nicht abgesichert',
-        sub: `Gebühr ${de(HEDGE_FEE * 100, 1)} % je Quartal · 100 % = ${money(x.expo)}, Gebühr etwa ${money(HEDGE_FEE * HEDGE_QUARTERS * x.expo)}`,
+        sub: hedgeSub(fv.ctl, x),
       });
     });
   }
@@ -295,11 +319,45 @@ export function resolveLever(prop, input = {}) {
   return v;
 }
 
+/**
+ * Absicherung zum Zeitpunkt der Ansicht: genaue Gebühr und die Grenzen (je Instrument höchstens hedgeMaxK der
+ * Bezugsgröße, höchstens sechs offene) – gezählt werden die offenen Absicherungen UND frühere, noch offene Vorschläge
+ * (ahead: deren values, ältester zuerst). So können mehrere Vorschläge zusammen die Grenze nicht überschreiten: der
+ * spätere wird mit Grund abgelehnt; wird der frühere verworfen, passt er wieder.
+ * @returns {{fee: number|null, err: string, warn: string[]}}
+ */
+export function hedgeCheck(ctl, v, ahead = []) {
+  const inst = v.inst, frac = Number(v.changes?.hedge);
+  if (!ctl || !HEDGE_LABEL[inst] || !(frac > 0)) return { fee: null, err: '', warn: [] };
+  const open = ctl.hedges ?? [];
+  const maxK = maxKOf(ctl);
+  const max = Number.isFinite(ctl.hedgeOpenMax) ? ctl.hedgeOpenMax : HEDGE_OPEN_MAX;
+  const fee = hedgeFee(ctl, inst, frac);
+  const name = HEDGE_LABEL[inst];
+  const used = open.filter((h) => h.inst === inst).reduce((a, h) => a + h.frac, 0);
+  const prev = ahead.filter((a) => Number(a?.changes?.hedge) > 0);
+  const prevSame = prev.filter((a) => a.inst === inst).reduce((a, x) => a + Number(x.changes.hedge), 0);
+  const fits = (base) => BY_ID.hedge.opts.filter(([o]) => o !== 'keine' && base + Number(o) <= maxK + 1e-9).map(([, l]) => l);
+  let err = '';
+  if (open.length >= max) err = `Es sind schon ${max} Absicherungen offen (höchstens ${max}) – eine neue geht erst, wenn eine fällig ist.`;
+  else if (open.length + prev.length >= max) err = `Zusammen mit ${prev.length === 1 ? 'einem früheren, noch offenen Vorschlag' : `${prev.length} früheren, noch offenen Vorschlägen`} wären es mehr als ${max} offene Absicherungen. Bitte erst über ${prev.length === 1 ? 'diesen' : 'diese'} entscheiden oder diesen Vorschlag verwerfen.`;
+  else if (used + frac > maxK + 1e-9) {
+    const f = fits(used);
+    err = `${name}: höchstens ${pct(maxK)} der Bezugsgröße – offen sind schon ${pct(used)}, mit ${pct(frac)} wären es ${pct(used + frac)}.${f.length ? ` Passen würden noch ${f.join(' oder ')} – bitte verwerfen und neu ankreuzen.` : ''}`;
+  } else if (used + prevSame + frac > maxK + 1e-9) {
+    const f = fits(used + prevSame);
+    err = `${name}: zusammen mit ${pct(prevSame)} aus einem früheren, noch offenen Vorschlag${used > 0 ? ` und ${pct(used)} offen` : ''} wären es ${pct(used + prevSame + frac)} – höchstens ${pct(maxK)} der Bezugsgröße.${f.length ? ` Passen würden noch ${f.join(' oder ')}.` : ''} Bitte einen der Vorschläge verwerfen.`;
+  }
+  const disc = Number.isFinite(ctl.hedgeFeeK) && ctl.hedgeFeeK < 1 - 1e-9 ? `, mit Finanzvorstand ${Number(((1 - ctl.hedgeFeeK) * 100).toFixed(1)).toLocaleString('de-DE')} % günstiger` : '';
+  const warn = err ? [] : [`Bankgebühr ${euro(fee)} (${de(HEDGE_FEE * 100, 1)} % des Nennwerts ${euro(frac * (ctl.exposure?.[inst] ?? 0))} je Quartal, ${HEDGE_QUARTERS} Quartale${disc}) wird sofort gebucht; abgerechnet wird bei Fälligkeit.`];
+  return { fee, err, warn };
+}
+
 /** Prüfung zum Zeitpunkt der Ansicht: wer, was, ob es gerade geht (dieselben Bedingungen wie beim Ausführen) */
-export function liveLever(g, p, prop) {
+export function liveLever(g, p, prop, ctx = {}) {
   const v = prop.values ?? {};
   const warn = [];
-  let err = '';
+  let err = '', cost = null;
   try {
     const ck = leverChecks(g, p);
     if (!ck.member || ck.pf.id !== v.firmId) err = 'Nur für die Gründergruppe dieser Firma.';
@@ -311,11 +369,18 @@ export function liveLever(g, p, prop) {
         else if (now !== was) warn.push(`${v.titles?.[k] ?? k} wurde seit dem Formular geändert: jetzt „${optLabel(k, now)}“.`);
       }
       if (v.group === 'board' && !err) warn.push('Die Vorstandssitzung gibt es einmal je Quartal – danach bis zu den nächsten Zahlen keine weiteren Beschlüsse.');
-      if (v.group === 'hedge' && !err) warn.push(`Die Bankgebühr (${de(HEDGE_FEE * 100, 1)} % des Nennwerts je Quartal, ${HEDGE_QUARTERS} Quartale) wird sofort gebucht; abgerechnet wird bei Fälligkeit.`);
+      if (v.group === 'hedge' && !err) {
+        let ctl = null;
+        try { ctl = g.firm.view(p)?.firm?.ctl ?? null; } catch { ctl = null; }
+        const h = hedgeCheck(ctl, v, ctx.ahead ?? []);
+        if (h.err) err = h.err;
+        else if (h.fee !== null) { cost = h.fee; warn.push(...h.warn); }
+        else warn.push(`Die Bankgebühr (${de(HEDGE_FEE * 100, 1)} % des Nennwerts je Quartal, ${HEDGE_QUARTERS} Quartale) wird sofort gebucht; abgerechnet wird bei Fälligkeit.`);
+      }
       if (v.group === 'esg' && !err && v.changes?.umbau) warn.push('Der Umbau wird aus dem Quartalsbudget bezahlt; reicht es nicht, wird nicht überzogen – dann bitte im Spiel entscheiden.');
     }
   } catch (e) { err = String(e?.message ?? 'Nicht prüfbar').slice(0, 160); }
-  return { text: summaryLever(prop), price: null, limit: null, cost: null, warn, err };
+  return { text: summaryLever(prop), price: null, limit: null, cost, ...(cost !== null ? { costLabel: 'Bankgebühr', exact: true } : {}), warn, err };
 }
 
 /**
