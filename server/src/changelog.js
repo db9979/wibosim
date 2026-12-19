@@ -2,6 +2,13 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.229.0', date: '2026-12-19', title: 'Lieferkette Stufe 2: Lager & Logistik', items: [
+    { type: 'neu', text: 'Meine Firma, Geschäft → Lager & Logistik: Werkslager und ab dem Mittelstand weitere Lager (normal, gekühlt, Halle, Verteilzentrum, Hafen), Transportart je Strecke über Spedition oder eigene Flotte, kleine Karte der Warenwege.' },
+    { type: 'neu', text: 'Lieferpünktlichkeit hängt von Wetter in der Region und Streiks ab und wirkt auf die Zufriedenheit der Großkunden; Entscheidungen mit Frist und Empfehlung wie im Einkauf.' },
+    { type: 'neu', text: 'Kapitalbindung: Vorräte, Forderungen und Verbindlichkeiten in der Bilanz, Kennzahl Kapitalbindungsdauer im Reiter Geld, Zahlungsziele 30/60/90 Tage.' },
+    { type: 'besser', text: 'Gebucht wird der höhere Wert aus Stichtag und Quartalsmittel: Bestände kurz vor dem Bericht abzubauen schönt Nettoschulden und Kennzahlen nicht.' },
+    { type: 'neu', text: 'Werk und Lager sind auf der Karte öffentlich, Verträge und Bestände sieht nur die Gründergruppe. CO2 der Transporte zählt im ESG-Rating.' },
+  ] },
   { version: '0.228.0', date: '2026-12-19', title: 'Startprodukte auch für bestehende Firmen', items: [
     { type: 'neu', text: 'Spielerfirmen, die vor den Startprodukten gegründet wurden, bekommen einmalig Startprodukte, bis sie 2 (bei genug Startkapital 3) Produkte am Markt haben. Eigene Produkte bleiben unverändert, Firmen mit 4 Produkten bekommen nichts.' },
     { type: 'besser', text: 'Wie bei Neugründungen bilden sie das Stammgeschäft ab: Gewinnniveau und Kasse ändern sich dadurch nicht; Relaunch, Preisklasse und Nachfolger sind sofort möglich. Die Gründergruppe bekommt eine Meldung.' },
