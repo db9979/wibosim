@@ -205,11 +205,29 @@ export function morph(from, to) {
  * @param {{morph?: boolean}} [o] morph: nur Geändertes im vorhandenen DOM nachziehen (für Ansichten, die
  *   laufend mit neuen Kursen gezeichnet werden), statt den ganzen Bereich zu ersetzen
  */
+// Fotos, deren Laden abbrach, weil ihr Bild ersetzt wurde: WebKit behält die halbe Datei im Speicher und zeigt sie beim
+// nächsten Mal nur als oberen Streifen. Solche Adressen bekommen beim nächsten Einsetzen einen eigenen Abruf (?r=…).
+const IMG_RETRY = new Map();
+function imgAborted(el) {
+  for (const im of el.querySelectorAll('img')) {
+    const src = im.getAttribute('src') ?? '';
+    if (!im.complete && src.startsWith('/img/')) IMG_RETRY.set(src.split('?')[0], Date.now().toString(36));
+  }
+}
+function imgRetry(el) {
+  if (!IMG_RETRY.size) return;
+  for (const im of el.querySelectorAll('img')) {
+    const src = im.getAttribute('src') ?? '';
+    const r = IMG_RETRY.get(src.split('?')[0]);
+    if (r && !src.includes('?')) im.setAttribute('src', `${src}?r=${r}`);
+  }
+}
 export function patch(el, html, { morph: soft = false } = {}) {
   if (!el) return false;
   const same = idFree(html);
   if (el._html === same) return false;
   watchDetails(el);
+  imgAborted(el);
   const a = document.activeElement;
   const key = a && el.contains(a) ? (a.dataset?.k ?? (a.id ? `#${a.id}` : null)) : null;
   if (soft && el._html) {
@@ -217,6 +235,7 @@ export function patch(el, html, { morph: soft = false } = {}) {
     t.innerHTML = html;
     morph(el, t.content);
   } else el.innerHTML = html;
+  imgRetry(el);
   el._html = same;
   if (el._det.size) for (const d of el.querySelectorAll('details')) { const o = el._det.get(detKey(el, d)); if (o !== undefined) d.open = o; }
   if (key) {

@@ -171,7 +171,8 @@ function paintScene() {
   // Foto vom Bildmodell zum gewünschten Motiv und zur Kulisse (immer bei Tag, ohne Wetterebene); lädt es nicht, zeichnet ill.js
   // die Szene wie bisher (Motiv und Tageszeit wie ohne Foto)
   const photo = sceneFile(kopfRef(st.want, bg));
-  const key = `${day}|${st.motif}|${bg}|${st.tod}|${mood}|${photo ?? ''}`;
+  // mit Foto hängt das Bild nur an der Datei (Stimmung und Tageszeit ändern nur die Zeichnung): kein Neuaufbau mitten im Laden
+  const key = photo ? `foto|${photo}` : `${day}|${st.motif}|${bg}|${st.tod}|${mood}`;
   if (picKey !== key) {
     picKey = key;
     const plan = planScene({ seed: `heute|${day}|${st.motif}`, category: 'boerse', motif: st.motif, bg, tod: st.tod, mood, framing: 'wide', w: 320, h: 180 });

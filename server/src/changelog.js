@@ -2,6 +2,11 @@
 // Beim Veröffentlichen einer neuen Version: Eintrag oben ergänzen und package.json-Version anheben.
 // type: neu | besser | fix
 export const CHANGELOG = [
+  { version: '0.234.0', date: '2026-12-19', title: 'Spielerfirmen: Buchhaltung läuft mit (Etappe 1)', items: [
+    { type: 'neu', text: 'Erste Etappe des Umbaus auf eine echte Buchführung: Jede Spielerfirma führt ab jetzt im Hintergrund ein Hauptbuch mit Konten, Anlagenspiegel, Gewinn- und Verlustrechnung, Bilanz und Kapitalfluss. Es läuft zur Kontrolle neben der bisherigen Rechnung mit und ändert an Kurs, Kasse und Gewinn noch nichts.' },
+    { type: 'besser', text: 'Spielleitung: Die Schattenbilanz jeder Firma steht in der Firmenübersicht und im Diagnose-Export, mit den Abweichungen zur bisherigen Rechnung.' },
+    { type: 'fix', text: 'Das Foto oben in „Mein Tag“ wurde auf dem iPhone manchmal nur als schmaler Streifen gezeigt: Es wurde mitten im Laden neu aufgebaut, und der Browser behielt die halbe Datei. Das Foto bleibt jetzt stehen, und ein abgebrochenes Bild wird beim nächsten Mal vollständig neu geladen.' },
+  ] },
   { version: '0.233.0', date: '2026-12-19', title: 'Meine Firma: Beträge in Euro statt Prozent', items: [
     { type: 'besser', text: 'Jede Wirkung in „Meine Firma“ steht als Betrag in Euro je Quartal: Produkte, Großkunden, Einkauf, Logistik, Vertrieb, Marke, Energie, Bewerber, Patente, Ausland, Tarif, Hauptversammlung, Ad-hoc und Lobby. Prozent bleibt nur bei Chancen, Marktanteilen, Wachstum und Zahlungszielen.' },
     { type: 'neu', text: 'Vorstand: Jede Hebelwahl zeigt die Wirkung in Euro, beim Verschuldungsziel Kreditbetrag und Zinsen je Quartal; die Prognosestufen nennen das erwartete Ergebnis in Euro und je Aktie.' },
